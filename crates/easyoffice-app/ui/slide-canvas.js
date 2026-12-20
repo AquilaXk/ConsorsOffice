@@ -514,6 +514,7 @@
     layer.className = "slide-canvas-layer slide-canvas-layer--static";
     const orientation = slide?.orientation === "portrait" ? "portrait" : (options.orientation || "landscape");
     const stage = stageSizeOf(aspect, orientation);
+    layer.style.setProperty("--slide-stage-w", String(round2(stage.w)));
     for (let i = 0; i < els.length; i += 1) {
       const norm = normalizeSlideElement(els[i], aspect, "el-" + (i + 1), orientation);
       if (norm) layer.appendChild(buildElementDom(document, norm, stage, { interactive: false, forPrint: Boolean(options.forPrint), slide }));

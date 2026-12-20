@@ -55,18 +55,19 @@
     const targets = [el];
     const frame = el?.closest?.(".slide-stage-frame");
     if (frame) targets.push(frame);
+    const { w, h } = stageSizeOf(aspect, orientation);
+    const stageW = String(Math.round(w * 100) / 100);
     for (const node of targets) {
       node.dataset.aspect = aspect;
       node.dataset.orientation = orientation;
+      node.style.setProperty("--slide-stage-w", stageW);
       if (customSizeOf(aspect)) {
-        const { w, h } = stageSizeOf(aspect, orientation);
         node.style.setProperty("--slide-ratio", String(Math.round((w / h) * 10000) / 10000));
       } else {
         node.style.removeProperty("--slide-ratio");
       }
     }
     if (customSizeOf(aspect)) {
-      const { w, h } = stageSizeOf(aspect, orientation);
       el.style.aspectRatio = w + " / " + h;
     } else {
       el.style.removeProperty("aspect-ratio");

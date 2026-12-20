@@ -26,6 +26,30 @@
 
   const columnsOf = (editor) => meta().readWordMeta(editor.dataset.eoWordMeta).columns ?? { gap: DEFAULT_GAP, sep: false, narrow: "none" };
 
+  const SECTION_COLS_RE = /^(\d+),([01]),(\d+)$/;
+
+  function syncSectionBlock(el) {
+    const m = SECTION_COLS_RE.exec(String(el?.dataset?.eoCols || ""));
+    if (!m) {
+      el.style.columnCount = "";
+      el.style.columnGap = "";
+      el.style.columnRule = "";
+      return;
+    }
+    const count = Number.parseInt(m[1], 10);
+    const gap = Number.parseInt(m[3], 10);
+    if (count >= 2 && count <= 16) {
+      el.style.columnCount = String(count);
+      el.style.columnGap = Math.round(gap / TWIPS_PER_PX) + "px";
+      const look = String(el.dataset?.eoColLook || el.dataset?.eoColsLook || "");
+      el.style.columnRule = look.startsWith("1,") ? RULE : "";
+    } else {
+      el.style.columnCount = "";
+      el.style.columnGap = "";
+      el.style.columnRule = "";
+    }
+  }
+
   // Draws the document's columns (including asymmetric left/right narrow column visual widths and per-section columns; PD-429).
   function sync(editor) {
     if (!editor) return;
@@ -44,6 +68,7 @@
       editor.style.removeProperty("--col-w1");
       editor.style.removeProperty("--col-w2");
     }
+    for (const el of editor.querySelectorAll("[data-eo-cols]")) syncSectionBlock(el);
   }
 
   // Finds top-level blocks in the section surrounding the active block (between `data-eo-section-break` markers).
@@ -82,6 +107,7 @@
             delete el.dataset.eoCols;
             delete el.dataset.eoColLook;
           }
+          syncSectionBlock(el);
         }
         return { changed: true };
       });
@@ -108,6 +134,7 @@
         delete el.dataset.eoCols;
         delete el.dataset.eoColLook;
         delete el.dataset.eoColsLook;
+        syncSectionBlock(el);
       }
       sync(root);
       return { changed: true };

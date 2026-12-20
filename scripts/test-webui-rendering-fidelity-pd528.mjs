@@ -29,7 +29,7 @@ test("versioned rendering fidelity fixture manifest and all 4 sample files are v
     const data = JSON.parse(readText(file));
     assert.equal(data.version, 1, `${rel} matches manifest version`);
   }
-  assert.ok(manifest.metrics.length >= 35, `expected >= 35 metrics, got ${manifest.metrics.length}`);
+  assert.ok(manifest.metrics.length >= 45, `expected >= 45 metrics, got ${manifest.metrics.length}`);
   const ids = new Set();
   for (const m of manifest.metrics) {
     assert.ok(m.id && !ids.has(m.id), `duplicate or empty metric id: ${m.id}`);
@@ -52,6 +52,25 @@ test("DOC: file-open-doc preserves explicit 100% single line spacing and rejects
   const pExact = nodes.find((n) => n.tag === "p" && n.data?.eoLineKind === "exact");
   assert.ok(pExact, "exact line spacing block present");
   assert.equal(pExact.style.lineHeight, "24px");
+
+  // Per-section multi-column block emits real CSS columnCount + columnGap
+  const pCols = nodes.find((n) => n.tag === "p" && n.data?.eoCols === "2,1,720");
+  assert.ok(pCols, "per-section 2-column block present");
+  assert.equal(pCols.style.columnCount, "2");
+  assert.equal(pCols.style.columnGap, "48px");
+
+  // doc-word-columns sync() and setColumns() apply and clear section column styles
+  const colsApi = h.host.__EASYOFFICE_DOC_WORD_COLUMNS__;
+  const editor = h.document.getElementById("doc-editor");
+  const pSec = h.document.createElement("p");
+  pSec.dataset.eoCols = "3,1,720";
+  pSec.dataset.eoColLook = "1,none";
+  pSec.textContent = "section columns";
+  editor.replaceChildren(pSec);
+  colsApi.sync(editor);
+  assert.equal(pSec.style.columnCount, "3");
+  assert.equal(pSec.style.columnGap, "48px");
+  assert.equal(pSec.style.columnRule, "1px solid #000000");
 
   // Boundary / invalid values fail closed without emitting invalid CSS
   const edgeNodes = fod.buildEditorNodes([
@@ -115,12 +134,104 @@ test("DOC pagination: doc-pages honors data-eo-keep-next and data-eo-keep-lines 
   assert.equal(oversizePlan.page[0], 0);
   assert.ok(oversizePlan.pageCount >= 2);
 
-  // Verify doc-pages.js source wires data-eo-keep-next and data-eo-keep-lines into styleInfo and WATCHED_ATTRS
-  const docPagesSrc = readText(UI("doc-pages.js"));
-  assert.match(docPagesSrc, /"data-eo-keep-next"/);
-  assert.match(docPagesSrc, /"data-eo-keep-lines"/);
-  assert.match(docPagesSrc, /el\.dataset\?\.eoKeepNext === "1"/);
-  assert.match(docPagesSrc, /el\.dataset\?\.eoKeepLines === "1"/);
+  // Exercise live doc-pages engine on DOM nodes with data-eo-keep-next (single + transitive chain), brk, and data-eo-keep-lines
+  function makeLivePages(specs) {
+    const heights = new Map();
+    const mkEl = (tag, ds = {}, h = 20, lh = 20) => {
+      const styleMap = new Map();
+      const el = {
+        nodeType: 1,
+        tagName: tag,
+        className: "",
+        dataset: { ...ds },
+        hidden: false,
+        isConnected: true,
+        children: [],
+        childNodes: [],
+        parentNode: null,
+        parentElement: null,
+        previousElementSibling: null,
+        offsetWidth: 794,
+        getAttribute: (k) => (k === "style" ? "" : null),
+        setAttribute: () => {},
+        removeAttribute: () => {},
+        classList: { contains: () => false, toggle: () => {}, add: () => {}, remove: () => {} },
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        appendChild: (c) => { c.parentNode = el; c.parentElement = el; el.children.push(c); return c; },
+        remove: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        getBoundingClientRect: () => ({ top: 0, bottom: h, width: 794, height: h }),
+        getClientRects: () => [el.getBoundingClientRect()],
+        style: {
+          marginTop: "",
+          getPropertyValue: (k) => styleMap.get(k) || "",
+          setProperty: (k, v) => styleMap.set(k, v),
+          removeProperty: (k) => styleMap.delete(k),
+        },
+        _lh: lh,
+      };
+      heights.set(el, h);
+      return el;
+    };
+    const editor = mkEl("DIV", { paperSize: "A4" }, 1123, 20);
+    editor.style.maxWidth = "";
+    const blocks = specs.map((s) => mkEl(s.tag || "P", s.ds || {}, s.h, s.lh || 20));
+    let y = 113.4;
+    blocks.forEach((b, i) => {
+      const top = y;
+      const h = heights.get(b);
+      b.getBoundingClientRect = () => ({ top, bottom: top + h, width: 602, height: h });
+      b.previousElementSibling = i > 0 ? blocks[i - 1] : null;
+      editor.appendChild(b);
+      y += h;
+    });
+    const fakeDoc = {
+      createElement: (tag) => mkEl(tag.toUpperCase()),
+      getSelection: () => null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const fakeEnv = {
+      CSS: { supports: () => true },
+      getComputedStyle: (el) => el === editor
+        ? { paddingTop: "113.4px", paddingRight: "96px", paddingBottom: "96px", paddingLeft: "96px", getPropertyValue: () => "" }
+        : { display: "block", fontSize: "13.33px", lineHeight: (el._lh || 20) + "px" },
+      setTimeout: (fn) => (fn(), 0),
+    };
+    const pages = env.__EASYOFFICE_CREATE_DOC_PAGES__({ document: fakeDoc, env: fakeEnv });
+    pages.attach(editor);
+    pages.layoutNow();
+    return { pages, blocks };
+  }
+
+  // Transitive keepNext chain: H1(keepNext, 20) + H2(keepNext, 20) + Body(60) in 50px remaining room -> all 3 move to page 2
+  const chain = makeLivePages([
+    { tag: "DIV", h: geo.contentHeight - 50 },
+    { tag: "P", ds: { eoKeepNext: "1" }, h: 20, lh: 20 },
+    { tag: "P", ds: { eoKeepNext: "1" }, h: 20, lh: 20 },
+    { tag: "DIV", h: 60, lh: 20 },
+  ]);
+  assert.equal(chain.pages.pageOf(chain.blocks[1]), 2, "first keepNext in chain moves to page 2");
+  assert.equal(chain.pages.pageOf(chain.blocks[2]), 2, "second keepNext in chain moves to page 2");
+  assert.equal(chain.pages.pageOf(chain.blocks[3]), 2, "body after chain moves to page 2");
+
+  // keepNext before an explicit page break does not needlessly push the preceding block to page 2
+  const beforeBreak = makeLivePages([
+    { tag: "DIV", h: geo.contentHeight - 30 },
+    { tag: "P", ds: { eoKeepNext: "1" }, h: 20, lh: 20 },
+    { tag: "P", ds: { eoBreak: "page" }, h: 60, lh: 20 },
+  ]);
+  assert.equal(beforeBreak.pages.pageOf(beforeBreak.blocks[1]), 1, "keepNext before forced page break stays on page 1");
+  assert.equal(beforeBreak.pages.pageOf(beforeBreak.blocks[2]), 2, "forced break starts page 2");
+
+  // keepLines prevents 5-line (100px) block from splitting 3+2 across page 1/2
+  const keepLinesLive = makeLivePages([
+    { tag: "DIV", h: geo.contentHeight - 60 },
+    { tag: "P", ds: { eoKeepLines: "1" }, h: 100, lh: 20 },
+  ]);
+  assert.equal(keepLinesLive.pages.pageOf(keepLinesLive.blocks[1]), 2, "keepLines moves whole paragraph to page 2");
 });
 
 test("Pages mode: CSS and page-setup/page-frame defaults match Pages ISO A4 Blank specification", async () => {
@@ -140,6 +251,12 @@ test("Pages mode: CSS and page-setup/page-frame defaults match Pages ISO A4 Blan
   assert.ok(pagesTblBody);
   assert.match(pagesTblBody, /padding:\s*5\.33px/);
 
+  const pagesPrintRule = ruleWithSelector(CONTENT_CSS, '.eo-print-doc-page[data-eo-doc-flavor="pages"]');
+  assert.ok(pagesPrintRule, "Pages print page inherits 11pt Helvetica Neue / 1.2 line-height");
+  assert.match(pagesPrintRule.body, /font-size:\s*11pt/);
+  assert.match(pagesPrintRule.body, /line-height:\s*1\.2/);
+
+  // Verify doc-page-setup and doc-page-print runtime behavior in Pages flavor
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pages-pd528" });
   await flushAsyncTurns(6);
   const editor = h.document.getElementById("doc-editor");
@@ -147,10 +264,44 @@ test("Pages mode: CSS and page-setup/page-frame defaults match Pages ISO A4 Blan
   delete editor.dataset.eoPage;
   editor.style.padding = "";
 
-  const setupSrc = readText(UI("doc-page-setup.js"));
-  const frameSrc = readText(UI("doc-page-frame.js"));
-  assert.match(setupSrc, /PAGES_DEFAULT_SIDE\s*=\s*\{\s*top:\s*1134,\s*bottom:\s*1134,\s*left:\s*1134,\s*right:\s*1134,\s*header:\s*709,\s*footer:\s*850\s*\}/);
-  assert.match(frameSrc, /PAGES_DEFAULT_MARGINS\s*=\s*\{\s*top:\s*1134,\s*bottom:\s*1134,\s*header:\s*709,\s*footer:\s*850\s*\}/);
+  const ps = h.host.__EASYOFFICE_CREATE_DOC_PAGE_SETUP__({
+    document: h.document,
+    env: { getComputedStyle: () => ({ paddingTop: "75.6px", paddingRight: "75.6px", paddingBottom: "75.6px", paddingLeft: "75.6px" }) },
+    getActiveModule: () => "DOC",
+  });
+  const pagesSetup = ps.current(editor);
+  assert.equal(pagesSetup.top, 1134, "Pages default top = 20mm (1134 twips)");
+  assert.equal(pagesSetup.bottom, 1134, "Pages default bottom = 20mm (1134 twips)");
+  assert.equal(pagesSetup.left, 1134, "Pages default left = 20mm (1134 twips)");
+  assert.equal(pagesSetup.right, 1134, "Pages default right = 20mm (1134 twips)");
+  assert.equal(pagesSetup.header, 709, "Pages default header = 12.5mm (709 twips)");
+  assert.equal(pagesSetup.footer, 850, "Pages default footer = 15mm (850 twips)");
+
+  // Switching flavor back to DOC restores Korean Word defaults
+  editor.dataset.eoDocFlavor = "";
+  const docPs = h.host.__EASYOFFICE_CREATE_DOC_PAGE_SETUP__({
+    document: h.document,
+    env: { getComputedStyle: () => ({ paddingTop: "113.4px", paddingRight: "96px", paddingBottom: "96px", paddingLeft: "96px" }) },
+    getActiveModule: () => "DOC",
+  });
+  const docSetup = docPs.current(editor);
+  assert.equal(docSetup.top, 1701, "DOC default top = 30mm (1701 twips)");
+  assert.equal(docSetup.left, 1440, "DOC default left = 25.4mm (1440 twips)");
+  editor.dataset.eoDocFlavor = "pages";
+
+  // Verify doc-page-print propagates data-eo-doc-flavor="pages" onto printed page boxes
+  const printEnv = {};
+  loadUiModule(UI("doc-page-print.js"), printEnv);
+  const printPages = printEnv.__EASYOFFICE_DOC_PAGE_PRINT__.buildPages({
+    document: h.document,
+    editor,
+    plan: { pageCount: 1, geo: { width: 794, height: 1123, padLeft: 75.6, padRight: 75.6, contentTop: 75.6, contentHeight: 971.8, pitch: 1133 }, units: [] },
+    frame: null,
+    rules: { classFor: () => "eo-paper-a4" },
+    pageClass: "eo-print-page",
+  });
+  assert.equal(printPages.length, 1);
+  assert.equal(printPages[0].dataset.eoDocFlavor, "pages");
 });
 
 test("SHEET: CSS cell inset, table-style padding, vertical-align bottom, and fitToCell inset align to ECMA-376 5px", () => {
@@ -178,10 +329,10 @@ test("SHEET: CSS cell inset, table-style padding, vertical-align bottom, and fit
   assert.match(fit("123456789012", 72 - env.__EASYOFFICE_SHEET_UTILS__.CELL_INSET_PX, measure8), /^#+$/);
 });
 
-test("SLIDE: DrawingML insets, 1.2 line-height, object-fit fill, table scaling, and static cqw font scaling", async () => {
+test("SLIDE: DrawingML insets, 1.2 line-height, object-fit fill (audio contain), aspect-aware scaling, and static cqw font scaling", async () => {
   const tbBox = ruleWithSelector(SHELL_CSS, ".slide-el--textbox");
   assert.ok(tbBox);
-  assert.match(tbBox.body, /padding:\s*0\.375cqw 0\.75cqw/);
+  assert.match(tbBox.body, /padding:\s*calc\(360cqw \/ var\(--slide-stage-w, 960\)\) calc\(720cqw \/ var\(--slide-stage-w, 960\)\)/);
 
   const tbStatic = ruleWithSelector(SHELL_CSS, ".slide-canvas-layer--static .slide-el--textbox");
   assert.ok(tbStatic);
@@ -193,20 +344,24 @@ test("SLIDE: DrawingML insets, 1.2 line-height, object-fit fill, table scaling, 
 
   const shText = ruleWithSelector(SHELL_CSS, ".slide-el-shape-text");
   assert.ok(shText);
-  assert.match(shText.body, /inset:\s*0\.375cqw 0\.75cqw/);
+  assert.match(shText.body, /inset:\s*calc\(360cqw \/ var\(--slide-stage-w, 960\)\) calc\(720cqw \/ var\(--slide-stage-w, 960\)\)/);
   assert.match(shText.body, /line-height:\s*1\.2/);
 
   const imgRule = ruleWithSelector(SHELL_CSS, ".slide-el-image");
   assert.ok(imgRule);
   assert.match(imgRule.body, /object-fit:\s*fill/);
 
+  const audioImgRule = ruleWithSelector(SHELL_CSS, '.slide-el--image[data-media="audio"] .slide-el-image');
+  assert.ok(audioImgRule);
+  assert.match(audioImgRule.body, /object-fit:\s*contain/);
+
   const tblRule = ruleWithSelector(SHELL_CSS, ".slide-el-table");
   assert.ok(tblRule);
-  assert.match(tblRule.body, /font-size:\s*1\.875cqw/);
+  assert.match(tblRule.body, /font-size:\s*calc\(1800cqw \/ var\(--slide-stage-w, 960\)\)/);
 
   const tblCellBody = rulesFor(SHELL_CSS, [".slide-el-table td"]).map((r) => r.body).join(" ");
   assert.ok(tblCellBody);
-  assert.match(tblCellBody, /padding:\s*0\.375cqw 0\.75cqw/);
+  assert.match(tblCellBody, /padding:\s*calc\(360cqw \/ var\(--slide-stage-w, 960\)\) calc\(720cqw \/ var\(--slide-stage-w, 960\)\)/);
 
   const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-slide-pd528" });
   await flushAsyncTurns(4);
@@ -223,4 +378,14 @@ test("SLIDE: DrawingML insets, 1.2 line-height, object-fit fill, table scaling, 
 
   const interactiveCard = codec.buildElementDom(h.document, el, stage16x9, { interactive: true });
   assert.equal(interactiveCard.querySelector(".slide-el-textbox").style.fontSize, "18pt");
+
+  // applyStageSize & renderStaticElementsLayer set --slide-stage-w accurately for 16:9, 4:3, and portrait
+  const probe = h.document.createElement("div");
+  codec.applyStageSize(probe, "4:3", "landscape");
+  assert.equal(probe.style.getPropertyValue("--slide-stage-w"), "720");
+  codec.applyStageSize(probe, "16:9", "portrait");
+  assert.equal(probe.style.getPropertyValue("--slide-stage-w"), "540");
+
+  const staticLayer43 = codec.renderStaticElementsLayer(h.document, { elements: [el] }, "4:3", { orientation: "landscape" });
+  assert.equal(staticLayer43.style.getPropertyValue("--slide-stage-w"), "720");
 });

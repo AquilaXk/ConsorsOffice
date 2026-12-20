@@ -163,21 +163,29 @@
   font-size: 11pt;
   line-height: 1.2;
 }
-#doc-editor[data-eo-doc-flavor="pages"] > p:not(.manuscript-notice) {
+#doc-editor[data-eo-doc-flavor="pages"] > p:not(.manuscript-notice),
+.eo-print-doc-page[data-eo-doc-flavor="pages"] .eo-print-unit > p:not(.manuscript-notice) {
   margin: 0;
+}
+.eo-print-doc-page[data-eo-doc-flavor="pages"] {
+  font-family: 'Helvetica Neue', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  font-size: 11pt;
+  line-height: 1.2;
 }
 /* WordprocessingML TableNormal defaults (ECMA-376-1 §17.4.42 tblCellMar 0/108 dxa, §17.4.84 vAlign top) and Pages 4pt cell inset (PD-528). */
 #doc-editor .doc-inline-table th,
 #doc-editor .doc-inline-table td,
-#eo-print-root .eo-print-doc-page .doc-inline-table th,
-#eo-print-root .eo-print-doc-page .doc-inline-table td {
+.eo-print-doc-page .doc-inline-table th,
+.eo-print-doc-page .doc-inline-table td {
   font-family: inherit;
   font-size: inherit;
   padding: 0 7.2px;
   vertical-align: top;
 }
 #doc-editor[data-eo-doc-flavor="pages"] .doc-inline-table th,
-#doc-editor[data-eo-doc-flavor="pages"] .doc-inline-table td {
+#doc-editor[data-eo-doc-flavor="pages"] .doc-inline-table td,
+.eo-print-doc-page[data-eo-doc-flavor="pages"] .doc-inline-table th,
+.eo-print-doc-page[data-eo-doc-flavor="pages"] .doc-inline-table td {
   padding: 5.33px;
 }
 #doc-editor :is(p:not([data-eo-toc]), li, h1, h2, h3, h4, h5, h6),

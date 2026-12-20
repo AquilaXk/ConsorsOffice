@@ -1000,7 +1000,8 @@
 #sheet-note-dialog #btn-sheet-note-delete[hidden] { display: none; }
 
 /* Slide coordinate object canvas, master layouts, smart snap guides and object dialogs (PD-257). */
-.slide-stage, .slide-show-frame { position: relative; }
+.slide-stage, .slide-show-frame { position: relative; --slide-stage-w: 960; }
+.slide-thumb-preview, .slide-sorter-thumb { --slide-stage-w: 960; }
 .slide-stage[data-layout="titleSlide"], .slide-show-frame[data-layout="titleSlide"] { justify-content: center; text-align: center; }
 .slide-stage[data-layout="titleSlide"] .slide-lower-zone { flex: 0 1 auto; border-top-color: transparent; color: var(--ui-text-secondary); }
 .slide-stage[data-layout="sectionHeader"], .slide-show-frame[data-layout="sectionHeader"] { justify-content: center; }
@@ -1017,21 +1018,21 @@
 .slide-canvas-layer--static .slide-el { pointer-events: none; cursor: default; }
 .slide-el:hover { border-color: var(--ui-border-strong); }
 .slide-el.is-selected, .slide-el:focus-visible { border-color: var(--accent-primary); }
-.slide-el--textbox { padding: 0.375cqw 0.75cqw; background: transparent; border-color: var(--ui-border-subtle); }
+.slide-el--textbox { padding: calc(360cqw / var(--slide-stage-w, 960)) calc(720cqw / var(--slide-stage-w, 960)); background: transparent; border-color: var(--ui-border-subtle); }
 .slide-canvas-layer--static .slide-el--textbox { border-color: transparent; }
 .slide-el-textbox { width: 100%; height: 100%; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.2; color: var(--ui-text); outline: none; }
 .slide-el-textbox[contenteditable="plaintext-only"] { cursor: text; user-select: text; }
 .slide-el-shape-svg { display: block; width: 100%; height: 100%; pointer-events: none; }
-.slide-el-shape-text { position: absolute; inset: 0.375cqw 0.75cqw; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.2; pointer-events: none; }
+.slide-el-shape-text { position: absolute; inset: calc(360cqw / var(--slide-stage-w, 960)) calc(720cqw / var(--slide-stage-w, 960)); display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.2; pointer-events: none; }
 .slide-el-crop { position: absolute; inset: 0; overflow: hidden; }
 .slide-el-image { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
 .slide-el-media { display: block; width: 100%; height: 100%; object-fit: contain; background: var(--ui-text); }
 .slide-el-media--audio { position: absolute; left: 0; right: 0; bottom: 0; height: 32px; background: transparent; }
 .slide-el-media.is-passive { pointer-events: none; }
-.slide-el--image[data-media="audio"] .slide-el-image { height: calc(100% - 32px); }
+.slide-el--image[data-media="audio"] .slide-el-image { height: calc(100% - 32px); object-fit: contain; }
 .slide-el--table { background: var(--doc-paper); overflow: hidden; }
-.slide-el-table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-size: 1.875cqw; color: var(--ui-text); }
-.slide-el-table th, .slide-el-table td { border: 1px solid var(--ui-border); padding: 0.375cqw 0.75cqw; overflow: hidden; overflow-wrap: anywhere; vertical-align: middle; }
+.slide-el-table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-size: calc(1800cqw / var(--slide-stage-w, 960)); color: var(--ui-text); }
+.slide-el-table th, .slide-el-table td { border: 1px solid var(--ui-border); padding: calc(360cqw / var(--slide-stage-w, 960)) calc(720cqw / var(--slide-stage-w, 960)); overflow: hidden; overflow-wrap: anywhere; vertical-align: middle; }
 .slide-el-table th { font-weight: 700; background: var(--ui-accent-bg-light); text-align: center; }
 .slide-el-table .is-cell-selected { background: var(--ui-accent-bg-light); outline: 1px solid var(--accent-primary); outline-offset: -1px; }
 .slide-el-table [contenteditable="plaintext-only"] { cursor: text; user-select: text; outline: 1px solid var(--accent-primary); outline-offset: -1px; }

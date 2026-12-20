@@ -152,6 +152,17 @@
       "toleranceReason": "+/-1px integer CSS px rounding"
     },
     {
+      "id": "doc.columns.count",
+      "module": "DOC",
+      "label": "Per-section multi-column block renders with column-count: 2",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §17.6.4 w:cols@num=2 on section block",
+      "unit": "count",
+      "target": 2,
+      "tolerance": 0,
+      "toleranceReason": "Exact CSS column-count on rendered [data-eo-cols] paragraph"
+    },
+    {
       "id": "doc.columns.gap",
       "module": "DOC",
       "label": "Multi-column default gap (720 twips = 0.5in)",
@@ -160,7 +171,7 @@
       "unit": "px",
       "target": 48.0,
       "tolerance": 0.5,
-      "toleranceReason": "720 / 15 = 48.0px exact"
+      "toleranceReason": "720 / 15 = 48.0px exact on rendered [data-eo-cols] paragraph"
     },
     {
       "id": "doc.footnote.separatorWidth",
@@ -190,6 +201,17 @@
       "label": "Paragraph with keepNext moves with following block to next page",
       "basis": "official-spec",
       "specRef": "ECMA-376-1 §17.3.1.15 w:keepNext",
+      "unit": "bool",
+      "target": true,
+      "tolerance": 0,
+      "toleranceReason": "Exact pagination invariant"
+    },
+    {
+      "id": "doc.pagination.keepNextChainMoved",
+      "module": "DOC",
+      "label": "Transitive keepNext chain (H1 -> H2 -> body) moves together without orphaning H1",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §17.3.1.15 w:keepNext transitive chain",
       "unit": "bool",
       "target": true,
       "tolerance": 0,
@@ -350,6 +372,28 @@
       "toleranceReason": "Exact display invariant"
     },
     {
+      "id": "sheet.numfmt.commaFormatted",
+      "module": "SHEET",
+      "label": "Explicit #,##0 number format displays grouped thousands (123,456) in 72px column",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §18.8.31 numFmt code #,##0",
+      "unit": "bool",
+      "target": true,
+      "tolerance": 0,
+      "toleranceReason": "Exact formatted display invariant"
+    },
+    {
+      "id": "sheet.cell.wrapApplied",
+      "module": "SHEET",
+      "label": "Auto-fitted wrapped cell keeps pre-wrap and expands row height",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §18.8.1 alignment@wrapText=1",
+      "unit": "enum",
+      "target": "pre-wrap",
+      "tolerance": 0,
+      "toleranceReason": "Exact CSS white-space keyword match"
+    },
+    {
       "id": "slide.stage.ratio16x9",
       "module": "SLIDE",
       "label": "16:9 slide stage aspect ratio (960/540)",
@@ -447,6 +491,28 @@
       "target": "fill",
       "tolerance": 0,
       "toleranceReason": "Exact CSS keyword match"
+    },
+    {
+      "id": "slide.aspect4x3.insetX",
+      "module": "SLIDE",
+      "label": "4:3 slide (720pt) textbox horizontal inset scales to 1.0cqw (7.2pt / 720pt)",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §19.2.1.36 (4:3 = 720pt) + §21.1.2.1.2 a:bodyPr lIns=91440 EMU (7.2pt)",
+      "unit": "pctStageW",
+      "target": 1.0,
+      "tolerance": 0.1,
+      "toleranceReason": "+/-0.1% stage width on 4:3 stage"
+    },
+    {
+      "id": "slide.aspect4x3.tableFontScale",
+      "module": "SLIDE",
+      "label": "4:3 slide (720pt) table font scales to 2.5cqw (18pt / 720pt)",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §19.2.1.36 (4:3 = 720pt) + §21.1.3.17 table default 18pt",
+      "unit": "pctStageW",
+      "target": 2.5,
+      "tolerance": 0.15,
+      "toleranceReason": "+/-0.15% stage width on 4:3 stage"
     }
   ]
 }

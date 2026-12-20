@@ -113,7 +113,10 @@
       scheduleThumbRefresh: () => scheduleThumbRefresh(),
       startShow: (fromCur, opts) => startShow(fromCur, opts),
       onCanvasRender: () => {
-        if (!inDeckRender) extraTools.forEach((m) => m?.onRender?.());
+        if (!inDeckRender) {
+          extraTools.forEach((m) => m?.onRender?.());
+          scheduleThumbRefresh();
+        }
       },
       onSelectionChange: () => {
         if (!inDeckRender) extraTools.forEach((m) => m?.onSelectionChange?.());

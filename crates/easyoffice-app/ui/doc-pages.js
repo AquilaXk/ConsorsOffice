@@ -24,7 +24,7 @@
   const SPLIT_DISPLAYS = new Set(["block", "list-item", "flow-root"]);
   const MAX_VERIFY_ROUNDS = 3;
   const VERIFY_TOLERANCE_PX = 0.5;
-  const WATCHED_ATTRS = ["style", "class", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "data-eo-widow", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation"];
+  const WATCHED_ATTRS = ["style", "class", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation"];
   // A block that follows a section break which starts a page (the continuous one starts none) begins a page, as after a page break.
   const startsPage = (el) => el.dataset.eoBreak === "page" || ["nextPage", "evenPage", "oddPage"].includes(el.previousElementSibling?.dataset?.eoSectionBreak);
   const DEFAULT_LINE_FACTOR = 1.2;
@@ -351,11 +351,15 @@
 
     function plan(list) {
       const recList = list.map((el) => recs.get(el));
-      for (let i = 0; i < recList.length; i += 1) {
+      for (let i = recList.length - 1; i >= 0; i -= 1) {
         const next = recList[i + 1];
-        recList[i].keepMin = next
-          ? Math.max(0, next.gap) + (next.lines ? Math.min(next.h, next.lh || next.h) : next.h)
-          : 0;
+        if (!next || next.brk) {
+          recList[i].keepMin = 0;
+        } else if (next.keep) {
+          recList[i].keepMin = Math.max(0, next.gap) + next.h + (next.keepMin || 0);
+        } else {
+          recList[i].keepMin = Math.max(0, next.gap) + (next.lines ? Math.min(next.h, next.lh || next.h) : next.h);
+        }
         recList[i].index = i;
       }
       const ed = editor.getBoundingClientRect();

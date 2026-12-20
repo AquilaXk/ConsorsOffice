@@ -71,6 +71,9 @@
     if (cols && Number.isInteger(cols.count) && cols.count >= 2 && cols.count <= 16) {
       const gap = Number.isInteger(cols.gapTwips) && cols.gapTwips >= 0 ? cols.gapTwips : 720;
       spec.data.eoCols = cols.count + "," + (cols.equal === false ? 0 : 1) + "," + gap;
+      spec.style.columnCount = String(cols.count);
+      spec.style.columnGap = twipsToPx(gap);
+      if (block.columnLook?.separator === true) spec.style.columnRule = "1px solid #000000";
     }
     return host.__EASYOFFICE_DOC_WORD_MODEL__.paragraph(spec, block, buildEditorNodes);
   }

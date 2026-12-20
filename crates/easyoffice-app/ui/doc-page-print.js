@@ -78,9 +78,11 @@
     const buckets = bucketUnits(plan);
     const style = editor.style;
     const pages = [];
+    const flavor = editor.dataset?.eoDocFlavor || "";
     for (let k = 0; k < plan.pageCount; k += 1) {
       const page = document.createElement("div");
       page.className = pageClass + " " + paper + " " + PAGE_BOX_CLASS;
+      if (flavor) page.dataset.eoDocFlavor = flavor;
       for (const name of GEOMETRY_PROPS) {
         const value = style.getPropertyValue(name);
         if (value) page.style.setProperty(name, value);

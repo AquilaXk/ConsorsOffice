@@ -87,14 +87,12 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
       editor.appendChild(sec);
     }
 
-    // Apply 2-column preview to the column paragraph or measure via doc-word-columns
+    // Measure real per-section 2-column paragraph rendered from doc-sample.json
+    colsApi?.sync?.(editor);
     const colPara = editor.querySelector("[data-eo-cols]");
-    const savedColCount = editor.style.columnCount;
-    editor.style.columnCount = "2";
-    colsApi?.sync?.(editor);
-    const colGapPx = Number.parseFloat(getComputedStyle(editor).columnGap) || 0;
-    editor.style.columnCount = savedColCount;
-    colsApi?.sync?.(editor);
+    const colCs = colPara ? getComputedStyle(colPara) : null;
+    const colCount = colCs ? Number.parseInt(colCs.columnCount, 10) : NaN;
+    const colGapPx = colCs ? Number.parseFloat(colCs.columnGap) : NaN;
 
     const edCs = getComputedStyle(editor);
     const edRect = editor.getBoundingClientRect();
@@ -128,6 +126,7 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
     // Check live doc-pages engine by creating a synthetic page-bottom situation on a scratch check
     const docPagesApi = window.__EASYOFFICE_DOC_PAGES__;
     let keepNextMoved = false;
+    let keepNextChainMoved = false;
     let keepLinesUnsplit = false;
     if (docPagesApi) {
       // Measure real pagination with a temporary spacer block pushing keepNext & keepLines across bottom of page 1
@@ -149,10 +148,34 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
       docPagesApi.layoutNow?.();
       keepNextMoved = docPagesApi.pageOf(kn) === 2 && docPagesApi.pageOf(knFollow) === 2;
 
-      // Now test keepLines: 5 lines (100px) starting with 60px room left on page 1 (3+2 split would satisfy orphan/widow, so only keepLines prevents split)
-      probe.style.height = Math.round(geo.contentHeight - 60) + "px";
+      // Test transitive keepNext chain: H1(keepNext, 20px) + H2(keepNext, 20px) + Body(60px) in 50px room -> all 3 move to page 2
+      probe.style.height = Math.round(geo.contentHeight - 50) + "px";
       kn.remove();
       knFollow.remove();
+      const ch1 = document.createElement("p");
+      ch1.dataset.eoKeepNext = "1";
+      ch1.style.margin = "0";
+      ch1.style.lineHeight = "20px";
+      ch1.textContent = "Chain heading 1";
+      const ch2 = document.createElement("p");
+      ch2.dataset.eoKeepNext = "1";
+      ch2.style.margin = "0";
+      ch2.style.lineHeight = "20px";
+      ch2.textContent = "Chain heading 2";
+      const chBody = document.createElement("div");
+      chBody.style.height = "60px";
+      chBody.textContent = "Chain body";
+      editor.insertBefore(ch1, keepLayer || null);
+      editor.insertBefore(ch2, keepLayer || null);
+      editor.insertBefore(chBody, keepLayer || null);
+      docPagesApi.layoutNow?.();
+      keepNextChainMoved = docPagesApi.pageOf(ch1) === 2 && docPagesApi.pageOf(ch2) === 2 && docPagesApi.pageOf(chBody) === 2;
+      ch1.remove();
+      ch2.remove();
+      chBody.remove();
+
+      // Now test keepLines: 5 lines (100px) starting with 60px room left on page 1 (3+2 split would satisfy orphan/widow, so only keepLines prevents split)
+      probe.style.height = Math.round(geo.contentHeight - 60) + "px";
       const kl = document.createElement("p");
       kl.dataset.eoKeepLines = "1";
       kl.style.lineHeight = "20px";
@@ -182,12 +205,13 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
       "doc.table.cellVerticalAlign": tdCs ? tdCs.verticalAlign : "",
       "doc.table.col0Width": firstTd ? firstTd.getBoundingClientRect().width : NaN,
       "doc.image.width": img ? img.getBoundingClientRect().width : NaN,
+      "doc.columns.count": colCount,
       "doc.columns.gap": colGapPx,
       "doc.footnote.separatorWidth": fnBeforeCs ? Number.parseFloat(fnBeforeCs.width) : NaN,
       "doc.footnote.fontSize": fnBodyCs ? Number.parseFloat(fnBodyCs.fontSize) : NaN,
       "doc.pagination.keepNextMoved": keepNextMoved,
+      "doc.pagination.keepNextChainMoved": keepNextChainMoved,
       "doc.pagination.keepLinesUnsplit": keepLinesUnsplit,
-      hasColPara: Boolean(colPara),
     };
   }, docFix);
   Object.assign(results, docData);
@@ -212,11 +236,14 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
     editor.style.fontFamily = "";
     delete editor.dataset.eoPage;
 
+    const notesWire = window.__EASYOFFICE_DOC_NOTES_WIRE__;
     const specs = [
       ...fod.buildEditorNodes(fix.blocks),
+      ...(notesWire?.annotationSectionSpecs ? notesWire.annotationSectionSpecs(fix) : []),
       ...fod.pageFrameNodes(fix),
     ];
     utils.restoreDomChildren(editor, specs, document);
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
     window.__EASYOFFICE_DOC_PAGES__?.layoutNow?.();
 
     const edCs = getComputedStyle(editor);
@@ -266,8 +293,10 @@ async function measureSheet(page, baseUrl, sheetFix, shotPath) {
           sheets: fix.sheets.map((s) => ({
             name: s.name,
             ...(s.defaultColWidth ? { defaultColWidth: s.defaultColWidth } : {}),
+            ...(Array.isArray(s.numFmts) && s.numFmts.length ? { numFmts: s.numFmts } : {}),
             defaultRowHeight: [fix.defaultRowHeightPt],
             rowHeights: s.rowHeights,
+            ...(Array.isArray(s.tables) && s.tables.length ? { tables: s.tables } : {}),
             cells: s.cells.map(({ ref, raw, style }) => ({ ref, raw, ...(style ? { style } : {}) })),
           })),
         }),
@@ -287,19 +316,21 @@ async function measureSheet(page, baseUrl, sheetFix, shotPath) {
 
     const tdA2 = document.querySelector('#pane-sheet td[data-cell="A2"]');
     const tdB2 = document.querySelector('#pane-sheet td[data-cell="B2"]');
-    const tdA3 = document.querySelector('#pane-sheet td[data-cell="A3"]');
-
-    if (tdA3) tdA3.dataset.ts = "1";
+    const tdB3 = document.querySelector('#pane-sheet td[data-cell="B3"]');
+    const tdC4 = document.querySelector('#pane-sheet td[data-cell="C4"]');
+    const tdTable = document.querySelector('#pane-sheet td[data-cell="A6"][data-ts]');
 
     const csA2 = tdA2 ? getComputedStyle(tdA2) : null;
-    const csA3 = tdA3 ? getComputedStyle(tdA3) : null;
+    const csC4 = tdC4 ? getComputedStyle(tdC4) : null;
+    const csTable = tdTable ? getComputedStyle(tdTable) : null;
     const cssInset = csA2
       ? Number.parseFloat(csA2.paddingLeft) + Number.parseFloat(csA2.paddingRight) + Number.parseFloat(csA2.borderRightWidth)
       : NaN;
-    const tsPadDelta = csA2 && csA3 ? Number.parseFloat(csA3.paddingLeft) - Number.parseFloat(csA2.paddingLeft) : NaN;
+    const tsPadDelta = csA2 && csTable ? Number.parseFloat(csTable.paddingLeft) - Number.parseFloat(csA2.paddingLeft) : NaN;
     const row2H = tdA2 ? tdA2.closest("tr").getBoundingClientRect().height : NaN;
     const colBWidth = tdB2 ? tdB2.getBoundingClientRect().width : NaN;
     const noFalseHash = tdB2 ? tdB2.textContent === "12345678" : false;
+    const commaFormatted = tdB3 ? tdB3.textContent === "123,456" : false;
 
     return {
       "sheet.cell.paddingInset": cssInset,
@@ -308,6 +339,8 @@ async function measureSheet(page, baseUrl, sheetFix, shotPath) {
       "sheet.row.explicitHeight30pt": row2H,
       "sheet.col.defaultWidthOpened": colBWidth,
       "sheet.numfmt.noFalseHash": noFalseHash,
+      "sheet.numfmt.commaFormatted": commaFormatted,
+      "sheet.cell.wrapApplied": csC4 ? csC4.whiteSpace : "",
     };
   }, sheetFix);
 
@@ -320,16 +353,21 @@ async function measureSlide(page, baseUrl, slideFix, shotPath) {
   await page.waitForSelector("#slide-thumb-list .slide-thumb");
   await sleep(250);
 
-  const slideData = await page.evaluate((fix) => {
+  const slideData = await page.evaluate(async (fix) => {
     const canvas = window.__EASYOFFICE_SLIDE_CANVAS__;
     const codec = window.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
     const stage = document.querySelector(".slide-stage");
 
-    // Clear existing elements and populate fixture elements on slide 1
+    // Clear existing elements and populate fixture elements on slide 1 (triggering real thumbnail refresh)
     for (const el of [...(canvas?.getElements?.() || [])]) canvas.deleteElement?.(el.id);
     const slide = fix.slides[0];
     for (const el of slide.elements) canvas?.addElement?.(el, { recordUndo: false });
     canvas?.clearSelection?.();
+    // Wait for the real left thumbnail rail to paint the updated slide elements
+    for (let i = 0; i < 20; i += 1) {
+      if (document.querySelector('#slide-thumb-list .slide-thumb-preview .slide-canvas-layer--static .slide-el[data-kind="textbox"]')) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
 
     const stageRect = stage.getBoundingClientRect();
     const tbCard = document.querySelector('#slide-canvas-layer .slide-el[data-kind="textbox"]');
@@ -346,28 +384,35 @@ async function measureSlide(page, baseUrl, slideFix, shotPath) {
       ? Number.parseFloat(tbNodeCs.lineHeight) / Number.parseFloat(tbNodeCs.fontSize)
       : NaN;
 
-    // Also render static layer inside a 204px thumbnail preview to measure proportional static scaling
-    const thumbHost = document.createElement("div");
-    thumbHost.className = "slide-thumb-preview";
-    thumbHost.style.position = "fixed";
-    thumbHost.style.left = "-9999px";
-    thumbHost.style.top = "0";
-    thumbHost.style.width = "204px";
-    const staticLayer = codec.renderStaticElementsLayer(document, { elements: canvas.getElements() }, fix.aspect, { orientation: fix.orientation });
-    thumbHost.appendChild(staticLayer);
-    document.body.appendChild(thumbHost);
-
-    const staticTbCard = staticLayer.querySelector('.slide-el[data-kind="textbox"]');
+    // Measure the REAL left thumbnail rail static layer (no synthetic offscreen copy)
+    const realThumb = document.querySelector("#slide-thumb-list .slide-thumb-preview");
+    const staticTbCard = realThumb?.querySelector('.slide-canvas-layer--static .slide-el[data-kind="textbox"]');
     const staticTbNode = staticTbCard?.querySelector(".slide-el-textbox");
     const staticTbCardCs = staticTbCard ? getComputedStyle(staticTbCard) : null;
     const staticTbNodeCs = staticTbNode ? getComputedStyle(staticTbNode) : null;
-    const thumbWidth = thumbHost.getBoundingClientRect().width;
+    const thumbWidth = realThumb ? realThumb.getBoundingClientRect().width : NaN;
     const staticFontPct = staticTbNodeCs && thumbWidth > 0
       ? (Number.parseFloat(staticTbNodeCs.fontSize) / thumbWidth) * 100
       : NaN;
     const staticBorderColor = staticTbCardCs ? staticTbCardCs.borderTopColor : "";
     const staticBorderless = staticBorderColor === "rgba(0, 0, 0, 0)" || staticBorderColor === "transparent";
-    thumbHost.remove();
+
+    // Also verify 4:3 (720pt) aspect-accurate scaling via renderStaticElementsLayer
+    const probe43 = document.createElement("div");
+    probe43.className = "slide-thumb-preview";
+    probe43.style.position = "fixed";
+    probe43.style.left = "-9999px";
+    probe43.style.width = "360px";
+    codec.applyStageSize(probe43, "4:3", "landscape");
+    const layer43 = codec.renderStaticElementsLayer(document, { elements: canvas.getElements() }, "4:3", { orientation: "landscape" });
+    probe43.appendChild(layer43);
+    document.body.appendChild(probe43);
+    const w43 = probe43.getBoundingClientRect().width;
+    const tb43Cs = getComputedStyle(layer43.querySelector('.slide-el[data-kind="textbox"]'));
+    const tbl43Cs = getComputedStyle(layer43.querySelector(".slide-el-table"));
+    const inset43X = w43 > 0 ? (Number.parseFloat(tb43Cs.paddingLeft) / w43) * 100 : NaN;
+    const tableFont43Pct = w43 > 0 ? (Number.parseFloat(tbl43Cs.fontSize) / w43) * 100 : NaN;
+    probe43.remove();
 
     return {
       "slide.stage.ratio16x9": stageRect.width / stageRect.height,
@@ -379,6 +424,8 @@ async function measureSlide(page, baseUrl, slideFix, shotPath) {
       "slide.table.cellInsetX": tblCellCs && stageRect.width > 0 ? (Number.parseFloat(tblCellCs.paddingLeft) / stageRect.width) * 100 : NaN,
       "slide.table.cellInsetY": tblCellCs && stageRect.width > 0 ? (Number.parseFloat(tblCellCs.paddingTop) / stageRect.width) * 100 : NaN,
       "slide.image.objectFit": imgCs ? imgCs.objectFit : "",
+      "slide.aspect4x3.insetX": inset43X,
+      "slide.aspect4x3.tableFontScale": tableFont43Pct,
     };
   }, slideFix);
 

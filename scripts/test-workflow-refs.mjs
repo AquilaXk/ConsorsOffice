@@ -155,7 +155,7 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
   const splitJobs = (text) =>
     text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
 
-  // Push gate (ci.yml, PD-532): lightweight tiered workflow with changes, checks, impacted node-tests,
+  // Push gate (ci.yml, PD-533): lightweight tiered workflow with changes, checks, impacted node-tests,
   // rust-clippy, shared hwp-bundle prebuild, representative webkit-dom shard, and HWP webkit job.
   const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
   const ciJobs = splitJobs(ci);
@@ -176,7 +176,7 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
     }
   }
 
-  // Full gate (ci-full.yml, PD-532): nightly schedule + workflow_dispatch + pre-release workflow_call,
+  // Full gate (ci-full.yml, PD-533): nightly schedule + workflow_dispatch + pre-release workflow_call,
   // with all 24 original jobs, shared hwp-bundle artifact producer, and notify-failure alert job.
   const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
   assert.match(ciFull, /^\s{2}schedule:\n(?:\s+#.*\n)*\s+- cron:/m, "ci-full.yml runs on a nightly schedule");
@@ -314,7 +314,7 @@ test("workflow and job-level env blocks do not reference step-only contexts (run
   }
 });
 
-test("the Node suites run as shards of the whole test glob in ci-full and impacted shards on push (PD-370, PD-532)", () => {
+test("the Node suites run as shards of the whole test glob in ci-full and impacted shards on push (PD-370, PD-533)", () => {
   const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
   const jobs = ciFull.slice(ciFull.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
   const jobText = (name) => jobs.find((job) => job.startsWith(`  ${name}:`));
@@ -368,7 +368,7 @@ test("the Node suites run as shards of the whole test glob in ci-full and impact
   assert.ok(limit >= 25 && limit <= 30, `node-tests timeout ${limit}m`);
 });
 
-test("webkit-dom shares prebuilt hwp-bundle artifacts across balanced shards in ci-full and representative shard on push (PD-469, PD-532)", () => {
+test("webkit-dom shares prebuilt hwp-bundle artifacts across balanced shards in ci-full and representative shard on push (PD-469, PD-533)", () => {
   const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
   const fullJobs = ciFull.slice(ciFull.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
   const fullJobText = (name) => fullJobs.find((job) => job.startsWith(`  ${name}:`));

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Computes the impacted push CI scope from a git diff (PD-532).
+ * Computes the impacted push CI scope from a git diff (PD-533).
  *
  * Uses native `git diff --name-only` with zero external action dependencies and fails open to the
  * full test set whenever the base commit is absent, unknown, not an ancestor, or when shared core
@@ -274,7 +274,7 @@ export function classifyChangedPaths(changedPaths) {
     ) {
       rustChanged = true;
       webkitChanged = true;
-      if (p.startsWith("crates/easyoffice-app/src/")) hwpChanged = true;
+      if (p !== "clippy.toml") hwpChanged = true;
       domains.add("all");
       continue;
     }

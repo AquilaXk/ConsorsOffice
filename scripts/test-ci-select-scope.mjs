@@ -122,6 +122,20 @@ test("HWP changes trigger hwp_changed, webkit_changed, and HWP node tests", () =
     "scripts/webkit-dom/run.mjs",
     "scripts/webkit-dom/support.mjs",
     "crates/easyoffice-app/src/http_server.rs",
+    "patches/rhwp/block-sort-permute.patch",
+    "vendor/svg2pdf/src/lib.rs",
+    "vendor/rhwp-core/rhwp_bg.wasm",
+    "Cargo.toml",
+    "Cargo.lock",
+    "crates/easyoffice-app/Cargo.toml",
+    "crates/easyoffice-formats/src/hwp5_codec.rs",
+    "crates/easyoffice-formats/src/hwpx_codec.rs",
+    "crates/easyoffice-formats/src/odf_hwpx_codecs.rs",
+    "crates/easyoffice-formats/src/rich_read_hwpx.rs",
+    "crates/easyoffice-formats/src/rich_read_hwpx/frame.rs",
+    "crates/easyoffice-formats/src/rich_char_fx_hwpx.rs",
+    "crates/easyoffice-formats/src/converter.rs",
+    "crates/easyoffice-layout/src/domain.rs",
   ]) {
     const triggerPlan = buildPushPlan({
       changedPaths: [hwpTrigger],
@@ -131,6 +145,14 @@ test("HWP changes trigger hwp_changed, webkit_changed, and HWP node tests", () =
     assert.equal(triggerPlan.hwpChanged, true, `${hwpTrigger} must enable webkit-dom-hwp`);
     assert.equal(triggerPlan.webkitChanged, true, `${hwpTrigger} must enable webkit-dom`);
   }
+
+  const clippyOnly = buildPushPlan({
+    changedPaths: ["clippy.toml"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(clippyOnly.rustChanged, true);
+  assert.equal(clippyOnly.hwpChanged, false);
 });
 
 test("shared WebUI core files fail open to all Node tests and webkit", () => {

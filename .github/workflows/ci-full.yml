@@ -1,6 +1,6 @@
 name: CI Full
 
-# Full 24-job verification suite (PD-532): runs nightly on schedule, manually on workflow_dispatch,
+# Full 24-job verification suite (PD-533): runs nightly on schedule, manually on workflow_dispatch,
 # and as a mandatory pre-release gate called from release.yml. Push/PR runs use the lightweight
 # tiered gate in .github/workflows/ci.yml.
 # The HWP WASM editor bundle and Linux debug engine binary are built once in `hwp-bundle` and
@@ -669,7 +669,7 @@ jobs:
             done
           done
 
-  # Dedicated HWP WASM prebuild and Linux debug engine artifact producer (PD-532): builds the
+  # Dedicated HWP WASM prebuild and Linux debug engine artifact producer (PD-533): builds the
   # hwp-studio WASM editor bundle and `consorsoffice-app` once on Ubuntu 22.04 and shares them with
   # all four `webkit-dom` shards and `webkit-dom-linux` so shards never recompile or re-bundle WASM.
   hwp-bundle:

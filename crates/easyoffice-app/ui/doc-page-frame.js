@@ -736,7 +736,7 @@
           characterData: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ["contenteditable", "data-eo-first-page", "data-eo-even-odd", "data-eo-hf-zones"],
+          attributeFilter: ["contenteditable", "data-eo-first-page", "data-eo-even-odd", "data-eo-hf-zones", "data-eo-word-meta"],
         });
       }
       listen(editor, "keydown", onKeydown);

@@ -129,8 +129,8 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
         loss.formats += 1;
     }
     // `TP.SectionArchive` (10011) native page-number start field is unconfirmed in `pages_schema.rs`,
-    // so an explicit `page_start` is reported honestly as format loss on `.pages` save.
-    if frame.page_start.is_some() {
+    // so a non-default `page_start` (> 1) is reported honestly as format loss on `.pages` save.
+    if frame.page_start.is_some_and(|n| n > 1) {
         loss.formats += 1;
     }
     if frame.paper.is_some() || frame.margins.is_some() {
@@ -154,13 +154,12 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
         }
     }
     let (emitted_notes, unreferenced_notes) = body::body_anchored_notes(doc);
-    let has_footnotes = emitted_notes
+    let (note_kind, _, _) = effective_note_settings(doc, &emitted_notes);
+    let footnote_count = emitted_notes
         .iter()
-        .any(|n| n.kind == RichNoteKind::Footnote);
-    let endnote_count = emitted_notes
-        .iter()
-        .filter(|n| n.kind == RichNoteKind::Endnote)
+        .filter(|n| n.kind == RichNoteKind::Footnote)
         .count();
+    let endnote_count = emitted_notes.len() - footnote_count;
     loss.elements += unreferenced_notes
         + doc
             .body_blocks()
@@ -172,14 +171,25 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
             })
             .sum::<usize>();
     // Pages supports one document-wide note kind (`NOTE_KIND`: footnotes or endnotes), so mixed
-    // documents report the converted endnotes honestly while pure footnote/endnote docs have 0 loss.
-    loss.formats += if has_footnotes { endnote_count } else { 0 } + usize::from(doc.track_changes);
+    // documents report the notes converted to the active `NOTE_KIND` honestly.
+    let converted_notes = if footnote_count > 0 && endnote_count > 0 {
+        if note_kind == 0 {
+            endnote_count
+        } else {
+            footnote_count
+        }
+    } else {
+        0
+    };
+    loss.formats += converted_notes + usize::from(doc.track_changes);
     loss
 }
 
 #[derive(Debug, PartialEq, Eq)]
 enum ExpectedBlock {
     Paragraph(String),
+    /// Paragraph whose literal text segments are separated by per-page-restarted note labels.
+    NoteTemplate(Vec<String>),
     Table(Vec<Vec<String>>, Vec<CellMerge>),
     Image(RichImageFormat, u32, u32),
 }
@@ -216,6 +226,7 @@ fn expected_blocks(
     doc: &RichDocument,
     endnotes_mode: bool,
     note_format: u64,
+    per_page_notes: bool,
     written_notes: &[crate::RichNote],
     ordered_comments: &[String],
 ) -> Vec<ExpectedBlock> {
@@ -225,20 +236,49 @@ fn expected_blocks(
     for block in doc.body_blocks() {
         match block {
             RichBlock::Paragraph(p) => {
-                let text: String = p
-                    .runs
-                    .iter()
-                    .filter(|r| !crate::rich_notes::is_deleted_run(r))
-                    .map(|r| match r.note_ref {
-                        Some(_) if next_note_ord < written_notes.len() => {
-                            next_note_ord += 1;
-                            note_label(note_format, next_note_ord)
+                if per_page_notes {
+                    let mut segments = vec![String::new()];
+                    for r in p
+                        .runs
+                        .iter()
+                        .filter(|r| !crate::rich_notes::is_deleted_run(r))
+                    {
+                        match r.note_ref {
+                            Some(_) if next_note_ord < written_notes.len() => {
+                                next_note_ord += 1;
+                                segments.push(String::new());
+                            }
+                            Some(_) => {}
+                            None => {
+                                if let Some(last) = segments.last_mut() {
+                                    last.push_str(&body::clean(&r.text).replace('\u{2028}', " "));
+                                }
+                            }
                         }
-                        Some(_) => String::new(),
-                        None => body::clean(&r.text).replace('\u{2028}', " "),
-                    })
-                    .collect();
-                out.push(ExpectedBlock::Paragraph(text));
+                    }
+                    if segments.len() > 1 {
+                        out.push(ExpectedBlock::NoteTemplate(segments));
+                    } else {
+                        out.push(ExpectedBlock::Paragraph(
+                            segments.into_iter().next().unwrap_or_default(),
+                        ));
+                    }
+                } else {
+                    let text: String = p
+                        .runs
+                        .iter()
+                        .filter(|r| !crate::rich_notes::is_deleted_run(r))
+                        .map(|r| match r.note_ref {
+                            Some(_) if next_note_ord < written_notes.len() => {
+                                next_note_ord += 1;
+                                note_label(note_format, next_note_ord)
+                            }
+                            Some(_) => String::new(),
+                            None => body::clean(&r.text).replace('\u{2028}', " "),
+                        })
+                        .collect();
+                    out.push(ExpectedBlock::Paragraph(text));
+                }
             }
             RichBlock::Table(t) => {
                 let cols = t.column_count();
@@ -369,14 +409,18 @@ fn expected_blocks(
             if endnotes_mode { "미주" } else { "각주" }.to_string(),
         ));
         for (idx, note) in written_notes.iter().enumerate() {
-            let label = note_label(note_format, idx + 1);
             let note_body = body::clean(&note.text.replace('\n', " ")).replace('\u{2028}', " ");
-            let line = if note_body.trim().is_empty() {
-                format!("{label} ")
+            let suffix = if note_body.trim().is_empty() {
+                " ".to_string()
             } else {
-                format!("{label} {note_body}")
+                format!(" {note_body}")
             };
-            out.push(ExpectedBlock::Paragraph(line));
+            if per_page_notes {
+                out.push(ExpectedBlock::NoteTemplate(vec![String::new(), suffix]));
+            } else {
+                let label = note_label(note_format, idx + 1);
+                out.push(ExpectedBlock::Paragraph(format!("{label}{suffix}")));
+            }
         }
     }
     if !ordered_comments.is_empty() {
@@ -457,62 +501,77 @@ pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
     ]);
     bp.put(document, ROOT, TYPE_DOCUMENT, &root_fields)?;
     let bytes = bp.finish()?;
+    let per_page_notes =
+        note_numbering == settings::NUMBERING_PER_PAGE && !written_notes.is_empty();
     verify_written(
         &bytes,
         &expected_blocks(
             doc,
             note_kind != 0,
             note_format,
+            per_page_notes,
             &written_notes,
             &ordered_comments,
         ),
         section_id.is_some(),
         expected_pages_notes(note_kind, note_format, note_numbering),
-        note_numbering == settings::NUMBERING_PER_PAGE && !written_notes.is_empty(),
+        per_page_notes,
         note_format,
         written_notes.len(),
     )?;
     Ok(bytes)
 }
 
-fn per_page_blocks_match(
+fn matches_note_template(text: &str, segments: &[String], valid_labels: &[String]) -> bool {
+    let Some((first, rest)) = segments.split_first() else {
+        return text.is_empty();
+    };
+    if !text.starts_with(first.as_str()) {
+        return false;
+    }
+    let mut positions = std::collections::BTreeSet::new();
+    positions.insert(first.len());
+    for seg in rest {
+        let mut next = std::collections::BTreeSet::new();
+        for &pos in &positions {
+            let tail = &text[pos..];
+            for lbl in valid_labels {
+                if let Some(after_lbl) = tail.strip_prefix(lbl.as_str()) {
+                    if after_lbl.starts_with(seg.as_str()) {
+                        next.insert(pos + lbl.len() + seg.len());
+                    }
+                }
+            }
+        }
+        if next.is_empty() {
+            return false;
+        }
+        positions = next;
+    }
+    positions.contains(&text.len())
+}
+
+fn blocks_match(
     got: &[ExpectedBlock],
     expected: &[ExpectedBlock],
+    per_page_notes: bool,
     note_format: u64,
     note_count: usize,
 ) -> bool {
     if got.len() != expected.len() {
         return false;
     }
+    if !per_page_notes {
+        return got == expected;
+    }
     let valid_labels: Vec<String> = (1..=note_count)
         .map(|ord| note_label(note_format, ord))
         .collect();
-    got.iter().zip(expected.iter()).all(|(g, e)| {
-        if g == e {
-            return true;
+    got.iter().zip(expected.iter()).all(|(g, e)| match (g, e) {
+        (ExpectedBlock::Paragraph(gt), ExpectedBlock::NoteTemplate(segments)) => {
+            matches_note_template(gt, segments, &valid_labels)
         }
-        match (g, e) {
-            (ExpectedBlock::Paragraph(gt), ExpectedBlock::Paragraph(et)) => {
-                // Allow a restarted per-page note ordinal label in body or note appendix paragraphs.
-                if let (Some((gl, gr)), Some((el, er))) = (gt.split_once(' '), et.split_once(' ')) {
-                    if gr == er
-                        && valid_labels.iter().any(|l| l == gl)
-                        && valid_labels.iter().any(|l| l == el)
-                    {
-                        return true;
-                    }
-                }
-                let strip = |s: &str| {
-                    let mut rest = s.to_string();
-                    for lbl in valid_labels.iter().rev() {
-                        rest = rest.replace(lbl, "");
-                    }
-                    rest
-                };
-                strip(gt) == strip(et)
-            }
-            _ => false,
-        }
+        _ => g == e,
     })
 }
 
@@ -543,8 +602,7 @@ fn verify_written(
         .collect();
     let frame_ok = !wrote_section || !read.page_frame.is_empty();
     let notes_ok = read.page_frame.pages_notes == expected_notes;
-    let blocks_ok = got == expected
-        || (per_page_notes && per_page_blocks_match(&got, expected, note_format, note_count));
+    let blocks_ok = blocks_match(&got, expected, per_page_notes, note_format, note_count);
     if blocks_ok && frame_ok && notes_ok {
         Ok(())
     } else {

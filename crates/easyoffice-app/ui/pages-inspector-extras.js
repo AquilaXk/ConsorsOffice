@@ -96,7 +96,11 @@
       const editor = byId("doc-editor");
       const metaApi = host.__EASYOFFICE_SAVE_DOC_META__;
       const runs = deps.getDocRuns?.();
-      if (!editor || !metaApi?.readWordMeta || !metaApi?.packWordMeta) return;
+      if (!editor || !metaApi?.readWordMeta || !metaApi?.packWordMeta) return false;
+      if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) {
+        syncMarginSummary();
+        return false;
+      }
       const run = () => {
         const meta = metaApi.readWordMeta(editor.dataset.eoWordMeta);
         mutator(meta, editor);
@@ -108,6 +112,7 @@
       if (runs?.withUndo) runs.withUndo(run);
       else run();
       syncMarginSummary();
+      return true;
     }
 
     function applyDocSidebarPage(mutator) {
@@ -115,6 +120,10 @@
       const core = host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
       const runs = deps.getDocRuns?.();
       if (!editor || !core) return false;
+      if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) {
+        syncMarginSummary();
+        return false;
+      }
       const next = { ...currentPageSetup() };
       mutator(next, core);
       next.gutter = next.gutter ?? 0;
@@ -142,6 +151,10 @@
       const editor = byId("doc-editor");
       const runs = deps.getDocRuns?.();
       if (!editor) return;
+      if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) {
+        syncMarginSummary();
+        return;
+      }
       const existing = Array.from(editor.children || []).find((el) => el.tagName === "SECTION" && el.dataset?.eoHf === kind);
       if (enabled) {
         if (!existing) triggerCmd(kind === "header" ? "mod-header" : "mod-footer");
@@ -573,7 +586,12 @@
       ]) {
         byId(id)?.addEventListener("change", (ev) => {
           updateWordMeta((meta) => {
-            meta.pagesNotes = { ...(meta.pagesNotes || {}), [key]: ev.target.value };
+            const next = { ...(meta.pagesNotes || {}), [key]: ev.target.value };
+            const isDefault = (next.kind || "footnote") === "footnote"
+              && (next.format || "decimal") === "decimal"
+              && (next.numbering || "continuous") === "continuous";
+            if (isDefault) delete meta.pagesNotes;
+            else meta.pagesNotes = next;
           });
         });
       }
@@ -582,6 +600,10 @@
         const editor = byId("doc-editor");
         const runs = deps.getDocRuns?.();
         if (!editor) return;
+        if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) {
+          syncMarginSummary();
+          return;
+        }
         const on = Boolean(ev.target.checked);
         const run = () => {
           if (on) editor.dataset.eoFirstPage = "true";
@@ -590,13 +612,17 @@
         };
         if (runs?.withUndo) runs.withUndo(run);
         else run();
-        deps.getPageFrame?.()?.sync?.();
+        (deps.getPageFrame?.() || host.__EASYOFFICE_DOC_PAGE_FRAME__)?.sync?.();
         syncMarginSummary();
       });
       byId("pages-doc-sec-even-odd")?.addEventListener("change", (ev) => {
         const editor = byId("doc-editor");
         const runs = deps.getDocRuns?.();
         if (!editor) return;
+        if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) {
+          syncMarginSummary();
+          return;
+        }
         const on = Boolean(ev.target.checked);
         const run = () => {
           if (on) editor.dataset.eoEvenOdd = "true";
@@ -605,18 +631,18 @@
         };
         if (runs?.withUndo) runs.withUndo(run);
         else run();
-        deps.getPageFrame?.()?.sync?.();
+        (deps.getPageFrame?.() || host.__EASYOFFICE_DOC_PAGE_FRAME__)?.sync?.();
         syncMarginSummary();
       });
       byId("pages-doc-sec-page-start")?.addEventListener("change", (ev) => {
         const raw = Number(ev.target.value);
         const n = Number.isFinite(raw) ? Math.max(0, Math.min(9999, Math.round(raw))) : 0;
         ev.target.value = String(n);
-        updateWordMeta((meta) => {
+        if (!updateWordMeta((meta) => {
           if (n > 0) meta.pageStart = n;
           else delete meta.pageStart;
-        });
-        deps.getPageFrame?.()?.sync?.();
+        })) return;
+        (deps.getPageFrame?.() || host.__EASYOFFICE_DOC_PAGE_FRAME__)?.sync?.();
       });
     }
 

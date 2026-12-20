@@ -180,6 +180,40 @@ test("Pages Document & Section sub-tabs wire facing pages, hyphenation, notes, h
     h.editor.appendChild(ftr);
     const printed = pf.printCopy("footer", 1, 3);
     assert.equal(printed?.textContent?.trim(), "5", "pageStart=5 offsets printed page number 1 to 5");
+    // Ensure page layer counter-reset reacts to Undo / applyDocLayoutStyle restoration of eoWordMeta
+    let layer = h.editor.querySelector(":scope > footer.doc-page-layer");
+    if (!layer) {
+      layer = doc.createElement("footer");
+      layer.className = "doc-page-layer";
+      layer.appendChild(doc.createElement("div"));
+      h.editor.appendChild(layer);
+    }
+    pf.sync();
+    assert.match(layer.style.getPropertyValue("counter-reset"), /eo-page 4\b/);
+    // Resetting all three pagesNotes dropdowns back to defaults clears pagesNotes from eoWordMeta
+    h.userClick(byId("btn-pages-doc-tab-doc"));
+    await flushAsyncTurns(3);
+    changeVal(byId("pages-doc-note-kind"), "footnote");
+    changeVal(byId("pages-doc-note-format"), "decimal");
+    changeVal(byId("pages-doc-note-numbering"), "continuous");
+    await flushAsyncTurns(4);
+    assert.equal(metaApi.readWordMeta(h.editor.dataset.eoWordMeta).pagesNotes, undefined, "resetting pagesNotes to defaults clears stale metadata");
+    // Clearing pageStart to 0 syncs page-frame counter-reset back to eo-page 0
+    h.userClick(byId("btn-pages-doc-tab-sec"));
+    await flushAsyncTurns(3);
+    changeVal(byId("pages-doc-sec-page-start"), "0");
+    await flushAsyncTurns(4);
+    assert.equal(metaApi.readWordMeta(h.editor.dataset.eoWordMeta).pageStart, undefined);
+    assert.match(layer.style.getPropertyValue("counter-reset"), /eo-page 0\b/);
+    // Edit-restricted document blocks Document/Section sidebar changes and reverts inputs
+    h.host.__EASYOFFICE_DOC_REVIEW_PANE__?.applyProtectionToEditor?.(doc, h.editor, { edit: "readOnly", enforcement: true });
+    changeVal(byId("pages-doc-sec-page-start"), "9");
+    changeChecked(byId("pages-doc-sec-diff-first"), false);
+    await flushAsyncTurns(4);
+    assert.equal(metaApi.readWordMeta(h.editor.dataset.eoWordMeta).pageStart, undefined, "readOnly protection blocks pageStart edit");
+    assert.equal(byId("pages-doc-sec-page-start").value, "0", "blocked pageStart input reverts to 0");
+    assert.equal(h.editor.dataset.eoFirstPage, "true", "readOnly protection blocks diff-first toggle");
+    h.host.__EASYOFFICE_DOC_REVIEW_PANE__?.applyProtectionToEditor?.(doc, h.editor, null);
   }
 });
 

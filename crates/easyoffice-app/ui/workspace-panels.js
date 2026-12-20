@@ -83,6 +83,7 @@
     const wm = host.__EASYOFFICE_SAVE_DOC_META__?.readWordMeta?.(editor.dataset.eoWordMeta);
     if (wm?.docTheme) host.__EASYOFFICE_DOC_DESIGN__?.applyThemeVisualToEditor?.(editor, wm.docTheme);
     host.__EASYOFFICE_DOC_REVIEW_PANE__?.applyProtectionToEditor?.(editor.ownerDocument || host.document, editor, wm?.docProtection || null);
+    host.__EASYOFFICE_DOC_PAGE_FRAME__?.sync?.();
   }
 
   const { serializeDomChildren, restoreDomChildren, releaseDocImageUrls } = host.__EASYOFFICE_SHEET_UTILS__;

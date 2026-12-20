@@ -147,7 +147,7 @@ impl DocxWalker {
 
     /// `w:pgNumType/@w:start` of the first section (ECMA-376 §17.6.12).
     pub(super) fn read_page_start(&mut self, attrs: &Attrs<'_>) {
-        if self.page_start.is_some() {
+        if self.cur_section != 0 || self.page_start.is_some() {
             return;
         }
         self.page_start = attr(attrs, "w:start")

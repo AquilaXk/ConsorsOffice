@@ -1051,3 +1051,223 @@ fn pages_note_settings_roundtrip_and_page_start_loss_and_docx_roundtrip() {
     };
     assert_eq!(docx_back.page_frame.page_start, Some(5));
 }
+
+#[test]
+fn per_page_notes_collision_mixed_loss_and_section1_page_start_edge_cases() {
+    use consorsoffice_formats::{
+        doc_save_loss, RichNote, RichNoteKind, RichPagesNoteFormat, RichPagesNoteKind,
+        RichPagesNoteNumbering, RichPagesNotes, ZipArchiveCodec, ZipSecurityPolicy,
+    };
+
+    // 1. Multi-page document with `numbering = Page` and Roman format where restarted label `"i"`
+    //    precedes `"version"` (forming `"iversion"` which collides with label `"iv"`).
+    let mut blocks = Vec::new();
+    let mut notes = Vec::new();
+    for idx in 1..=3u32 {
+        blocks.push(RichBlock::Paragraph(para(vec![
+            run(&format!("첫 페이지 항목 {idx}")),
+            RichRun {
+                note_ref: Some((RichNoteKind::Footnote, idx)),
+                ..RichRun::default()
+            },
+        ])));
+        notes.push(RichNote {
+            id: idx,
+            kind: RichNoteKind::Footnote,
+            text: format!("각주 {idx}"),
+        });
+    }
+    for idx in 0..65usize {
+        blocks.push(RichBlock::Paragraph(para(vec![run(&format!(
+            "긴 본문 채움 문단 {idx}"
+        ))])));
+    }
+    // Page 2 paragraph: restarted note #4 (`i`) right before `"version"` -> `"alphaiversion"`.
+    blocks.push(RichBlock::Paragraph(para(vec![
+        run("alpha"),
+        RichRun {
+            note_ref: Some((RichNoteKind::Footnote, 4)),
+            ..RichRun::default()
+        },
+        run("version"),
+    ])));
+    notes.push(RichNote {
+        id: 4,
+        kind: RichNoteKind::Footnote,
+        text: "둘째 페이지 첫 각주".to_string(),
+    });
+    let mut roman_per_page = doc(blocks);
+    roman_per_page.notes = notes;
+    roman_per_page.page_frame.pages_notes = Some(RichPagesNotes {
+        kind: RichPagesNoteKind::Footnote,
+        format: RichPagesNoteFormat::Roman,
+        numbering: RichPagesNoteNumbering::Page,
+    });
+    let (roman_back, _) = read_back(&write(&roman_per_page));
+    let roman_paras: Vec<String> = roman_back
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.plain_text()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        roman_paras.iter().any(|p| p == "alphaiversion"),
+        "restarted page-2 Roman note before 'version' must roundtrip cleanly: {roman_paras:?}"
+    );
+    assert!(
+        roman_paras.iter().any(|p| p == "i 둘째 페이지 첫 각주"),
+        "page-2 note appendix must restart at i: {roman_paras:?}"
+    );
+
+    // 2. Multi-page document with `numbering = Page` and Decimal format where 10th note restarts to
+    //    `"1"` right before `"0원"` (`"가격10원"` vs expected `"가격100원"`).
+    let mut dec_blocks = Vec::new();
+    let mut dec_notes = Vec::new();
+    for idx in 1..=9u32 {
+        dec_blocks.push(RichBlock::Paragraph(para(vec![
+            run(&format!("선행 각주 {idx}")),
+            RichRun {
+                note_ref: Some((RichNoteKind::Footnote, idx)),
+                ..RichRun::default()
+            },
+        ])));
+        dec_notes.push(RichNote {
+            id: idx,
+            kind: RichNoteKind::Footnote,
+            text: format!("설명 {idx}"),
+        });
+    }
+    for idx in 0..65usize {
+        dec_blocks.push(RichBlock::Paragraph(para(vec![run(&format!(
+            "페이지 넘김용 본문 줄 {idx}"
+        ))])));
+    }
+    dec_blocks.push(RichBlock::Paragraph(para(vec![
+        run("가격"),
+        RichRun {
+            note_ref: Some((RichNoteKind::Footnote, 10)),
+            ..RichRun::default()
+        },
+        run("0원"),
+    ])));
+    dec_notes.push(RichNote {
+        id: 10,
+        kind: RichNoteKind::Footnote,
+        text: "둘째 페이지 열 번째 각주".to_string(),
+    });
+    let mut dec_per_page = doc(dec_blocks);
+    dec_per_page.notes = dec_notes;
+    dec_per_page.page_frame.pages_notes = Some(RichPagesNotes {
+        kind: RichPagesNoteKind::Footnote,
+        format: RichPagesNoteFormat::Decimal,
+        numbering: RichPagesNoteNumbering::Page,
+    });
+    let (dec_back, _) = read_back(&write(&dec_per_page));
+    assert!(dec_back.blocks.iter().any(|b| matches!(
+        b,
+        RichBlock::Paragraph(p) if p.plain_text() == "가격10원"
+    )));
+
+    // 3. Mixed footnotes + endnotes with explicit `pages_notes.kind = Endnote` converts the
+    //    footnotes (3), not the endnote (1), so `pages_write_loss` must report 3.
+    let mut mixed_endnote = doc(vec![RichBlock::Paragraph(para(vec![
+        RichRun {
+            note_ref: Some((RichNoteKind::Footnote, 1)),
+            ..RichRun::default()
+        },
+        RichRun {
+            note_ref: Some((RichNoteKind::Footnote, 2)),
+            ..RichRun::default()
+        },
+        RichRun {
+            note_ref: Some((RichNoteKind::Footnote, 3)),
+            ..RichRun::default()
+        },
+        RichRun {
+            note_ref: Some((RichNoteKind::Endnote, 1)),
+            ..RichRun::default()
+        },
+    ]))]);
+    for id in 1..=3 {
+        mixed_endnote.notes.push(RichNote {
+            id,
+            kind: RichNoteKind::Footnote,
+            text: format!("각주 {id}"),
+        });
+    }
+    mixed_endnote.notes.push(RichNote {
+        id: 1,
+        kind: RichNoteKind::Endnote,
+        text: "미주 1".to_string(),
+    });
+    mixed_endnote.page_frame.pages_notes = Some(RichPagesNotes {
+        kind: RichPagesNoteKind::Endnote,
+        format: RichPagesNoteFormat::Decimal,
+        numbering: RichPagesNoteNumbering::Continuous,
+    });
+    assert_eq!(
+        pages_write_loss(&mixed_endnote),
+        PagesWriteLoss {
+            elements: 0,
+            formats: 3
+        }
+    );
+
+    // 4. `page_start = Some(1)` is the universal default for section 0 and must not report false loss.
+    let mut default_start = doc(vec![RichBlock::Paragraph(para(vec![run("기본 시작")]))]);
+    default_start.page_frame.page_start = Some(1);
+    assert_eq!(pages_write_loss(&default_start), PagesWriteLoss::default());
+    assert_eq!(
+        doc_save_loss(&default_start, DocumentFormat::Odt).word_features,
+        0
+    );
+
+    // 5. Multi-section DOCX where section 0 has no `w:pgNumType` and section 1 has `w:start="10"`
+    //    must NOT leak section 1's start number onto section 0's `page_frame.page_start`.
+    let mut two_sec = doc(vec![
+        RichBlock::Paragraph(RichParagraph {
+            runs: vec![run("표지 구역")],
+            section_break: Some(consorsoffice_formats::RichSectionBreak::NextPage),
+            ..RichParagraph::default()
+        }),
+        RichBlock::Paragraph(para(vec![run("본문 구역")])),
+    ]);
+    two_sec.page_frame.page_start = None;
+    let base_docx =
+        UniversalFormatConverter::encode_rich(&two_sec, DocumentFormat::Docx, None).unwrap();
+    let mut entries: Vec<(String, Vec<u8>)> =
+        ZipArchiveCodec::unpack(&base_docx, &ZipSecurityPolicy::default())
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.path, e.data))
+            .collect();
+    let doc_xml = entries
+        .iter_mut()
+        .find(|(p, _)| p == "word/document.xml")
+        .unwrap();
+    let xml = String::from_utf8(doc_xml.1.clone()).unwrap();
+    let replaced = xml.replacen(
+        "</w:sectPr></w:body>",
+        "<w:pgNumType w:start=\"10\"/></w:sectPr></w:body>",
+        1,
+    );
+    assert_ne!(
+        xml, replaced,
+        "expected final section sectPr in document.xml"
+    );
+    doc_xml.1 = replaced.into_bytes();
+    let patched_docx = ZipArchiveCodec::pack(&entries).unwrap();
+    let DecodedContent::Document(decoded_two_sec) =
+        UniversalFormatConverter::decode_rich(&patched_docx, Some("two-sec.docx"))
+            .unwrap()
+            .content
+    else {
+        panic!("expected DOCX document");
+    };
+    assert_eq!(
+        decoded_two_sec.page_frame.page_start, None,
+        "section 1's w:pgNumType/@w:start must not overwrite section 0's page_start"
+    );
+}

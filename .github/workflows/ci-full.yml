@@ -1,0 +1,1443 @@
+name: CI Full
+
+# Full 24-job verification suite (PD-532): runs nightly on schedule, manually on workflow_dispatch,
+# and as a mandatory pre-release gate called from release.yml. Push/PR runs use the lightweight
+# tiered gate in .github/workflows/ci.yml.
+# The HWP WASM editor bundle and Linux debug engine binary are built once in `hwp-bundle` and
+# shared as artifacts across all four `webkit-dom` shards and `webkit-dom-linux`, eliminating
+# redundant per-shard WASM bundling and compilation.
+on:
+  schedule:
+    # Daily nightly run at 18:00 UTC (03:00 KST).
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      expected_sha:
+        description: "Optional commit SHA asserted after checkout (set by release.yml)"
+        type: string
+        required: false
+        default: ""
+    secrets:
+      SONAR_TOKEN:
+        required: false
+      APPLE_SIGNING_IDENTITY:
+        required: false
+      CI_ALERT_WEBHOOK_URL:
+        required: false
+
+concurrency:
+  group: ci-full-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  # Retry transient registry/network failures instead of failing the gate on a single dropped connection.
+  CARGO_NET_RETRY: "10"
+  npm_config_fetch_retries: "10"
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Setup Node.js for repository hygiene guard
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Run repository hygiene & specification guard
+        run: node scripts/check-repo-hygiene.mjs
+
+      - name: Verify rhwp upstream pin (no submodule checkout)
+        run: node scripts/verify-rhwp-upstream.mjs
+
+      - name: Verify vendored rhwp WASM provenance and bundled fonts (no WASM build in CI)
+        run: |
+          node scripts/verify-rhwp-core.mjs
+          node scripts/verify-fonts.mjs
+
+  # Every scripts/test-*.mjs suite runs once across ten weighted shards and uploads its lcov
+  # coverage report for `sonar` to merge (PD-370).
+  node-tests:
+    name: node-tests (${{ matrix.shard }}/10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Run Node test suites with coverage (shard ${{ matrix.shard }}/10)
+        env:
+          MATRIX_SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          mkdir -p coverage
+          out="$(node scripts/shard-node-tests.mjs "${MATRIX_SHARD}/10")"
+          test -n "$out"
+          mapfile -t files <<< "$out"
+          node --test --experimental-test-coverage \
+            --test-coverage-include="crates/easyoffice-app/ui/*.js" \
+            --test-coverage-include="apps/hwp-studio/src/**/*.ts" \
+            --test-coverage-include="scripts/*.mjs" \
+            --test-coverage-exclude="scripts/test-*.mjs" \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=lcov --test-reporter-destination="coverage/js-${MATRIX_SHARD}.lcov" \
+            "${files[@]}"
+
+      - name: Upload the JavaScript coverage report of the shard
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: js-coverage-lcov-${{ matrix.shard }}
+          path: coverage/js-${{ matrix.shard }}.lcov
+          retention-days: 7
+          if-no-files-found: error
+
+  checks-rust:
+    name: checks-rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Setup Node.js for license and rhwp checkout scripts
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        id: rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Check Rust toolchain version
+        run: cargo --version && rustc --version
+
+      - name: Verify dependency licenses (Cargo, npm, vendored, WASM)
+        run: node scripts/verify-licenses.mjs
+
+      - name: Check Rust formatting across workspace
+        run: cargo fmt --all -- --check
+
+      - name: Run Rust Clippy lint gate across engine crates
+        run: cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings
+
+      - name: Run Rust cross-platform engine test suite
+        run: cargo test --workspace --exclude consorsoffice-desktop
+
+      - name: Run Rust engine self-test
+        run: cargo run -p consorsoffice-app -- --self-test
+
+  rust-linux:
+    name: rust-linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Setup Node.js for the rhwp checkout script
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        id: rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Check Rust toolchain version
+        run: cargo --version && rustc --version
+
+      - name: Run Rust Clippy lint gate across workspace
+        run: cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings
+
+      - name: Run Rust workspace test suite
+        run: cargo test --workspace --exclude consorsoffice-desktop
+
+  rust-windows:
+    name: rust-windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Assert the WebView2 runtime is present and log its version
+        shell: pwsh
+        run: ./scripts/check-windows-webview2.ps1
+
+      - name: Setup Node.js for the editor bundle and the rhwp checkout script
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+          cache: "true"
+
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
+        run: node scripts/build-hwp-studio.mjs
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        id: rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Check Rust toolchain version
+        run: cargo --version && rustc --version
+
+      - name: Check the Rust workspace and all targets (Windows)
+        run: cargo check --workspace --all-targets
+
+      - name: Run Rust workspace test suite (Windows)
+        run: cargo test --workspace
+
+  sonar:
+    name: sonar
+    needs: [checks, checks-rust, node-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Checkout repository
+        if: env.SONAR_TOKEN != ''
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: env.SONAR_TOKEN != '' && inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Setup Node.js for the coverage merge
+        if: env.SONAR_TOKEN != ''
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Download the JavaScript coverage reports of the ten Node shards
+        if: env.SONAR_TOKEN != ''
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: js-coverage-lcov-*
+          merge-multiple: true
+          path: coverage
+
+      - name: Merge the shard reports into coverage/js.lcov
+        if: env.SONAR_TOKEN != ''
+        run: node scripts/merge-lcov.mjs coverage/js.lcov coverage/js-1.lcov coverage/js-2.lcov coverage/js-3.lcov coverage/js-4.lcov coverage/js-5.lcov coverage/js-6.lcov coverage/js-7.lcov coverage/js-8.lcov coverage/js-9.lcov coverage/js-10.lcov
+
+      - name: Run the static analysis scan
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
+
+  verify:
+    name: verify
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      # Fail-open path gate (PD-521): schedule, workflow_dispatch, and workflow_call leave base empty
+      # so full verification always runs unconditionally.
+      - name: Decide whether macOS verification is needed
+        id: paths
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          run=true
+          base=""
+          case "$EVENT_NAME" in
+            pull_request) base="$PR_BASE_SHA" ;;
+            push) base="$PUSH_BEFORE" ;;
+          esac
+          head="$HEAD_SHA"
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "${base}^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "$base" "$head" 2>/dev/null; then
+            if changed="$(git diff --name-only "$base" "$head" 2>/dev/null)"; then
+              if [ -n "$changed" ]; then
+                run=false
+                while IFS= read -r changed_path; do
+                  [ -n "$changed_path" ] || continue
+                  case "$changed_path" in
+                    docs/*|docs-site/*|*.md) ;;
+                    *) run=true ;;
+                  esac
+                done <<< "$changed"
+              fi
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "macOS verification needed: $run"
+
+      - name: Setup Node.js for the hwp-studio bundle build and the Tauri CLI
+        if: steps.paths.outputs.run == 'true'
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+          cache: "true"
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        if: steps.paths.outputs.run == 'true'
+        id: rust
+        uses: ./.github/actions/setup-rust
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Install pinned cargo-nextest for parallel desktop shell tests
+        if: steps.paths.outputs.run == 'true'
+        uses: ./.github/actions/install-nextest
+
+      - name: Resolve version-neutral Cargo fallback cache key
+        if: steps.paths.outputs.run == 'true'
+        id: cargo-key
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="$(node scripts/cargo-cache-key.mjs Cargo.toml Cargo.lock apps/quicklook/rust/Cargo.lock)"
+          test -n "$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Rust dependencies and build artifacts
+        if: steps.paths.outputs.run == 'true'
+        id: macos-rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}
+          workspaces: |
+            . -> target
+            apps/quicklook/rust -> target
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Restore macOS Rust fallback cache on miss
+        id: macos-rust-fallback
+        if: steps.paths.outputs.run == 'true' && steps.macos-rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/deps
+            target/debug/build
+            target/release/deps
+            target/release/build
+          key: macos-rust-fallback-${{ steps.rust.outputs.version }}-${{ steps.cargo-key.outputs.key }}
+          restore-keys: |
+            macos-rust-fallback-${{ steps.rust.outputs.version }}-
+
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        if: steps.paths.outputs.run == 'true'
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
+        if: steps.paths.outputs.run == 'true'
+        run: node scripts/build-hwp-studio.mjs
+
+      - name: Check Rust toolchain version
+        if: steps.paths.outputs.run == 'true'
+        run: cargo --version && rustc --version
+
+      - name: Run Rust Clippy lint gate for the desktop shell (macOS)
+        if: steps.paths.outputs.run == 'true'
+        run: cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings
+
+      - name: Run desktop shell unit tests (macOS)
+        if: steps.paths.outputs.run == 'true'
+        run: cargo nextest run -p consorsoffice-desktop
+
+      - name: Build the Quick Look preview and thumbnail extensions (host architecture, ad-hoc signed)
+        if: steps.paths.outputs.run == 'true'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: |
+          node scripts/build-quicklook-macos.mjs --arch arm64
+
+      - name: Build desktop shell .app and .dmg (ad-hoc signed, not notarized)
+        if: steps.paths.outputs.run == 'true'
+        working-directory: crates/easyoffice-desktop
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --ci --bundles app,dmg
+
+      - name: Verify .app and .dmg output
+        if: steps.paths.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          APP="target/release/bundle/macos/ConsorsOffice.app"
+          test -x "$APP/Contents/MacOS/ConsorsOffice" || { echo "missing $APP/Contents/MacOS/ConsorsOffice"; exit 1; }
+          test -f "$APP/Contents/Info.plist" || { echo "missing Info.plist"; exit 1; }
+          APP_KB=$(du -sk "$APP" | cut -f1)
+          echo "ConsorsOffice.app: ${APP_KB} KiB"
+          test "$APP_KB" -ge 5120 || { echo "ConsorsOffice.app is unexpectedly small"; exit 1; }
+          PLIST="$APP/Contents/Info.plist"
+          plutil -extract CFBundleDocumentTypes xml1 -o - "$PLIST" > document-types.xml
+          for ext in hwp hwpx docx odt xlsx ods pptx odp pdf; do
+            grep -q "<string>${ext}</string>" document-types.xml || { echo "Info.plist does not register .${ext}"; exit 1; }
+          done
+          test "$(plutil -extract LSMinimumSystemVersion raw "$PLIST")" = "11.0"
+          test -f "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md" || { echo "missing THIRD_PARTY_NOTICES.md in the app"; exit 1; }
+          test -f "$APP/Contents/Resources/pdf-fonts/NotoSansKR-OFL.txt" || { echo "missing pdf-fonts/NotoSansKR-OFL.txt in the app"; exit 1; }
+          test ! -e "$APP/Contents/Resources/pdf-fonts/NotoSansKR-Regular.ttf" || { echo "pdf-fonts/NotoSansKR-Regular.ttf must not ship (PD-397)"; exit 1; }
+          DMGS=(target/release/bundle/dmg/ConsorsOffice_*.dmg)
+          test "${#DMGS[@]}" -eq 1 && test -f "${DMGS[0]}" || { echo "expected exactly one ConsorsOffice .dmg"; exit 1; }
+          DMG_BYTES=$(stat -f%z "${DMGS[0]}")
+          echo "${DMGS[0]}: ${DMG_BYTES} bytes"
+          test "$DMG_BYTES" -ge 1048576 || { echo ".dmg is unexpectedly small"; exit 1; }
+          node scripts/verify-macos-bundle.mjs "$APP" --arch arm64 --dmg "${DMGS[0]}"
+          {
+            echo "### macOS CI Bundle"
+            echo ""
+            echo "- \`ConsorsOffice.app\`: ${APP_KB} KiB"
+            echo "- \`$(basename "${DMGS[0]}")\`: $((DMG_BYTES / 1048576)) MiB (${DMG_BYTES} bytes)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify the Quick Look extensions are inside the app (identity, types, sandbox, host architecture)
+        if: steps.paths.outputs.run == 'true'
+        run: node scripts/verify-quicklook-bundle.mjs target/release/bundle/macos/ConsorsOffice.app --archs arm64
+
+      - name: Verify Quick Look extensions register and render fixtures
+        if: steps.paths.outputs.run == 'true'
+        run: |
+          node scripts/verify-quicklook-runtime.mjs target/release/bundle/macos/ConsorsOffice.app \
+            third_party/rhwp/rhwp-studio/public/samples/field-01.hwp \
+            third_party/rhwp/rhwp-studio/public/samples/form-002.hwpx --allow-runtime-unavailable
+
+      - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
+        if: steps.paths.outputs.run == 'true' && vars.MACOS_SMOKE != 'off'
+        run: |
+          set -u
+          target/release/bundle/macos/ConsorsOffice.app/Contents/MacOS/ConsorsOffice --smoke &
+          PID=$!
+          for _ in $(seq 1 90); do
+            kill -0 "$PID" 2>/dev/null || break
+            sleep 1
+          done
+          if kill -0 "$PID" 2>/dev/null; then
+            kill -9 "$PID" || true
+            echo "Desktop shell smoke test timed out"
+            exit 1
+          fi
+          wait "$PID" && CODE=0 || CODE=$?
+          if [ "$CODE" -ne 0 ]; then
+            echo "Desktop shell smoke test failed with exit code $CODE"
+            exit 1
+          fi
+
+      - name: Upload .dmg for review
+        if: steps.paths.outputs.run == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-macos-dmg-ci
+          path: target/release/bundle/dmg/ConsorsOffice_*.dmg
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Save macOS Rust fallback cache on failure
+        if: steps.paths.outputs.run == 'true' && failure() && github.event_name != 'pull_request' && steps.macos-rust-cache.outputs.cache-hit != 'true' && steps.macos-rust-fallback.outputs.cache-hit != 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/deps
+            target/debug/build
+            target/release/deps
+            target/release/build
+          key: macos-rust-fallback-${{ steps.rust.outputs.version }}-${{ steps.cargo-key.outputs.key }}
+
+  verify-quicklook:
+    name: verify-quicklook
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Decide whether macOS verification is needed
+        id: paths
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          run=true
+          base=""
+          case "$EVENT_NAME" in
+            pull_request) base="$PR_BASE_SHA" ;;
+            push) base="$PUSH_BEFORE" ;;
+          esac
+          head="$HEAD_SHA"
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "${base}^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "$base" "$head" 2>/dev/null; then
+            if changed="$(git diff --name-only "$base" "$head" 2>/dev/null)"; then
+              if [ -n "$changed" ]; then
+                run=false
+                while IFS= read -r changed_path; do
+                  [ -n "$changed_path" ] || continue
+                  case "$changed_path" in
+                    docs/*|docs-site/*|*.md) ;;
+                    *) run=true ;;
+                  esac
+                done <<< "$changed"
+              fi
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "macOS verification needed: $run"
+
+      - name: Setup Node.js for Quick Look scripts
+        if: steps.paths.outputs.run == 'true'
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        if: steps.paths.outputs.run == 'true'
+        id: rust
+        uses: ./.github/actions/setup-rust
+        with:
+          targets: aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Cache Quick Look Rust dependencies and build artifacts
+        if: steps.paths.outputs.run == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}-quicklook
+          workspaces: |
+            apps/quicklook/rust -> target
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        if: steps.paths.outputs.run == 'true'
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Run the Quick Look crate checks (format, Clippy, tests with hostile files)
+        if: steps.paths.outputs.run == 'true'
+        run: node scripts/run-quicklook-tests.mjs
+
+      - name: Build the Quick Look preview and thumbnail extensions (universal, ad-hoc signed)
+        if: steps.paths.outputs.run == 'true'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+        run: |
+          set -euo pipefail
+          node scripts/build-quicklook-macos.mjs --universal
+          set -- target/quicklook/PlugIns/*.appex
+          test "$#" -eq 2 || { echo "expected two Quick Look extensions, found $#"; exit 1; }
+          for appex in "$@"; do
+            codesign --verify --strict "$appex"
+            for ext in "$appex"/Contents/MacOS/*; do
+              test -f "$ext" || continue
+              archs="$(lipo "$ext" -archs)"
+              echo "$ext: $archs"
+              lipo "$ext" -verify_arch arm64
+              lipo "$ext" -verify_arch x86_64
+              [[ "$archs" == *"arm64"* && "$archs" == *"x86_64"* ]] || { echo "missing universal slice in $ext"; exit 1; }
+            done
+          done
+
+  # Dedicated HWP WASM prebuild and Linux debug engine artifact producer (PD-532): builds the
+  # hwp-studio WASM editor bundle and `consorsoffice-app` once on Ubuntu 22.04 and shares them with
+  # all four `webkit-dom` shards and `webkit-dom-linux` so shards never recompile or re-bundle WASM.
+  hwp-bundle:
+    name: hwp-bundle
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Setup Node.js for the editor bundle and rhwp checkout
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+          cache: "true"
+
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
+        run: node scripts/build-hwp-studio.mjs
+
+      - name: Record the hwp-studio bundle size
+        run: |
+          node scripts/check-hwp-studio-bundle.mjs | tee hwp-bundle-size.txt
+          {
+            echo "### Prebuilt hwp-studio WASM Bundle"
+            echo ""
+            cat hwp-bundle-size.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        id: rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Build the engine binary (debug)
+        run: cargo build --locked -p consorsoffice-app
+
+      - name: Upload prebuilt hwp-studio WASM editor bundle
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: hwp-studio-bundle
+          path: crates/easyoffice-app/ui/hwp-studio
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload rhwp HWP sample fixtures for webkit-dom shards
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: rhwp-samples
+          path: third_party/rhwp/rhwp-studio/public/samples
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload prebuilt Linux debug engine binary for webkit-dom shards
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-app-debug-linux
+          path: target/debug/consorsoffice-app
+          retention-days: 1
+          if-no-files-found: error
+
+  webkit-dom:
+    name: webkit-dom (${{ matrix.shard }}/4)
+    needs: [hwp-bundle]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      PLAYWRIGHT_VERSION: "1.56.1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Setup Node.js for the browser driver and runner
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Download prebuilt hwp-studio WASM editor bundle
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: hwp-studio-bundle
+          path: crates/easyoffice-app/ui/hwp-studio
+
+      - name: Download rhwp HWP sample fixtures
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: rhwp-samples
+          path: third_party/rhwp/rhwp-studio/public/samples
+
+      - name: Download prebuilt Linux debug engine binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: consorsoffice-app-debug-linux
+          path: target/debug
+
+      - name: Verify prebuilt WASM bundle and mark engine binary executable
+        run: |
+          chmod +x target/debug/consorsoffice-app
+          node scripts/check-hwp-studio-bundle.mjs
+
+      - name: Restore cached Playwright driver and WebKit browser
+        id: webkit-cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ${{ runner.temp }}/pw
+            ${{ runner.temp }}/pw-browsers
+          key: webkit-${{ runner.os }}-ubuntu-22.04-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
+
+      - name: Install the pinned browser driver and WebKit
+        if: steps.webkit-cache.outputs.cache-hit != 'true'
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pw" "$PLAYWRIGHT_BROWSERS_PATH"
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund --ignore-scripts "playwright-core@$PLAYWRIGHT_VERSION"
+          node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install webkit
+
+      - name: Save Playwright driver and WebKit cache (non-PR only)
+        if: steps.webkit-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && matrix.shard == 1
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ${{ runner.temp }}/pw
+            ${{ runner.temp }}/pw-browsers
+          key: webkit-${{ runner.os }}-ubuntu-22.04-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
+
+      - name: Install the system libraries of the WebKit build
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            | sudo tee /etc/apt/apt.conf.d/80-ci-network > /dev/null
+          sudo rm -f /var/lib/man-db/auto-update
+          for attempt in 1 2 3; do
+            output=""
+            if sudo timeout -k 10 120 apt-get update -qq \
+              && output="$(timeout -k 10 480 node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install-deps webkit 2>&1)" \
+              && printf '%s\n' "$output" \
+              && grep -q '^Installing dependencies\.\.\.$' <<<"$output" \
+              && ! grep -q 'Cannot install dependencies for\|BEWARE: your OS is not officially supported' <<<"$output"; then
+              exit 0
+            fi
+            printf '%s\n' "$output" >&2
+            echo "playwright install-deps attempt ${attempt}/3 failed; retrying..." >&2
+            sleep $((attempt * 5))
+          done
+          exit 1
+
+      - name: Run the WebKit DOM suite (shard ${{ matrix.shard }}/4)
+        env:
+          EO_APP: ${{ github.workspace }}/target/debug/consorsoffice-app
+          EO_PW_DIR: ${{ runner.temp }}/pw
+          EO_SHARD: ${{ matrix.shard }}/4
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
+        run: node scripts/webkit-dom/run.mjs "$RUNNER_TEMP/webkit-dom-captures"
+
+      - name: Upload the captures of the failed steps
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: webkit-dom-captures-${{ matrix.shard }}
+          path: ${{ runner.temp }}/webkit-dom-captures
+          retention-days: 7
+          if-no-files-found: ignore
+
+  webkit-dom-linux:
+    name: webkit-dom-linux
+    needs: [hwp-bundle]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      PLAYWRIGHT_VERSION: "1.56.1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Setup Node.js for the browser driver and runner
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Download prebuilt hwp-studio WASM editor bundle
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: hwp-studio-bundle
+          path: crates/easyoffice-app/ui/hwp-studio
+
+      - name: Download prebuilt Linux debug engine binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: consorsoffice-app-debug-linux
+          path: target/debug
+
+      - name: Verify prebuilt WASM bundle and mark engine binary executable
+        run: |
+          chmod +x target/debug/consorsoffice-app
+          node scripts/check-hwp-studio-bundle.mjs
+
+      - name: Restore cached Playwright driver and WebKit browser
+        id: webkit-cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ${{ runner.temp }}/pw
+            ${{ runner.temp }}/pw-browsers
+          key: webkit-${{ runner.os }}-ubuntu-22.04-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
+
+      - name: Install the pinned browser driver and WebKit
+        if: steps.webkit-cache.outputs.cache-hit != 'true'
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pw" "$PLAYWRIGHT_BROWSERS_PATH"
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund --ignore-scripts "playwright-core@$PLAYWRIGHT_VERSION"
+          node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install webkit
+
+      - name: Save Playwright driver and WebKit cache (non-PR only)
+        if: steps.webkit-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ${{ runner.temp }}/pw
+            ${{ runner.temp }}/pw-browsers
+          key: webkit-${{ runner.os }}-ubuntu-22.04-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
+
+      - name: Install the system libraries of the WebKit build
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            | sudo tee /etc/apt/apt.conf.d/80-ci-network > /dev/null
+          sudo rm -f /var/lib/man-db/auto-update
+          for attempt in 1 2 3; do
+            output=""
+            if sudo timeout -k 10 120 apt-get update -qq \
+              && output="$(timeout -k 10 480 node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install-deps webkit 2>&1)" \
+              && printf '%s\n' "$output" \
+              && grep -q '^Installing dependencies\.\.\.$' <<<"$output" \
+              && ! grep -q 'Cannot install dependencies for\|BEWARE: your OS is not officially supported' <<<"$output"; then
+              exit 0
+            fi
+            printf '%s\n' "$output" >&2
+            echo "playwright install-deps attempt ${attempt}/3 failed; retrying..." >&2
+            sleep $((attempt * 5))
+          done
+          exit 1
+
+      - name: Run the screen zoom steps in the Linux WebKit
+        env:
+          EO_APP: ${{ github.workspace }}/target/debug/consorsoffice-app
+          EO_ONLY: zoom
+          EO_PW_DIR: ${{ runner.temp }}/pw
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
+        run: node scripts/webkit-dom/run.mjs "$RUNNER_TEMP/webkit-dom-linux-captures"
+
+      - name: Upload the captures of the failed steps
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: webkit-dom-linux-captures
+          path: ${{ runner.temp }}/webkit-dom-linux-captures
+          retention-days: 7
+          if-no-files-found: ignore
+
+  verify-linux:
+    name: verify-linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Install the Linux build dependencies
+        uses: ./.github/actions/install-linux-deps
+
+      - name: Setup Node.js for the hwp-studio bundle build and the Tauri CLI
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+          cache: "true"
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        id: rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Install pinned cargo-nextest for parallel desktop shell tests
+        uses: ./.github/actions/install-nextest
+
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
+        run: node scripts/build-hwp-studio.mjs
+
+      - name: Check Rust toolchain version
+        run: cargo --version && rustc --version
+
+      - name: Run Rust Clippy lint gate for the desktop shell (Linux)
+        run: cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings
+
+      - name: Run desktop shell unit tests (Linux)
+        run: cargo nextest run -p consorsoffice-desktop
+
+      - name: Cache the Tauri bundler tools (linuxdeploy, AppRun)
+        uses: ./.github/actions/cache-tauri-tools
+        with:
+          tauri-cli-version: 2.12.4
+
+      - name: Build desktop shell Linux x64 packages
+        working-directory: crates/easyoffice-desktop
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: |
+          BUNDLES="$(node "$GITHUB_WORKSPACE/scripts/release-assets.mjs" bundles linux-x64)"
+          node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --ci --bundles "$BUNDLES"
+
+      - name: Assert exactly one AppImage, deb and rpm were built
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pattern in "target/release/bundle/appimage/*.AppImage" "target/release/bundle/deb/*.deb" "target/release/bundle/rpm/*.rpm"; do
+            mapfile -t matches < <(compgen -G "$pattern" || true)
+            if [ "${#matches[@]}" -ne 1 ]; then
+              echo "::error::expected exactly one ${pattern}, found ${#matches[@]}"
+              exit 1
+            fi
+          done
+
+      - name: Verify the package contents, GLIBC ceiling and desktop metadata (AppImage extraction, deb and rpm listings, desktop-file-validate, notices)
+        run: |
+          node scripts/verify-linux-bundles.mjs linux-x64
+          {
+            echo "### Linux x64 CI Packages"
+            echo ""
+            for f in target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm; do
+              echo "- \`$(basename "$f")\`: $(du -sh "$f" | cut -f1)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Assert the Linux binary requires no GLIBC version above 2.35
+        run: node scripts/check-linux-glibc.mjs target/release/ConsorsOffice
+
+      - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
+        run: |
+          set +e
+          timeout -k 5 100 xvfb-run -a -s "-screen 0 1280x1024x24" target/release/ConsorsOffice --smoke
+          CODE=$?
+          if [ "$CODE" -eq 124 ]; then
+            echo "Desktop shell smoke test timed out"
+            exit 1
+          fi
+          if [ "$CODE" -ne 0 ]; then
+            echo "Desktop shell smoke test failed with exit code $CODE"
+            exit 1
+          fi
+
+      - name: Smoke test the AppImage without FUSE (extract-and-run under Xvfb)
+        id: appimage-smoke
+        run: |
+          set +e
+          shopt -s nullglob
+          IMAGES=(target/release/bundle/appimage/*.AppImage)
+          shopt -u nullglob
+          if [ "${#IMAGES[@]}" -ne 1 ]; then
+            echo "expected exactly one AppImage, found ${#IMAGES[@]}"
+            exit 1
+          fi
+          APPIMAGE="${IMAGES[0]}"
+          chmod +x "$APPIMAGE"
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout -k 5 150 xvfb-run -a -s "-screen 0 1280x1024x24" "$APPIMAGE" --smoke > appimage-smoke-stdout.txt 2> appimage-smoke-stderr.txt
+          CODE=$?
+          cat appimage-smoke-stdout.txt
+          cat appimage-smoke-stderr.txt >&2
+          if [ "$CODE" -eq 124 ]; then
+            echo "AppImage smoke test timed out"
+            exit 1
+          fi
+          if [ "$CODE" -ne 0 ]; then
+            echo "AppImage smoke test failed with exit code $CODE"
+            exit 1
+          fi
+
+      - name: Upload the AppImage smoke logs on failure
+        if: failure() && steps.appimage-smoke.outcome == 'failure'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-linux-appimage-smoke-logs
+          path: |
+            appimage-smoke-stdout.txt
+            appimage-smoke-stderr.txt
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Upload Linux packages for review
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-linux-x64-ci
+          path: |
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/deb/*.deb
+            target/release/bundle/rpm/*.rpm
+          retention-days: 7
+          if-no-files-found: error
+
+  verify-windows:
+    name: Verify Rust Core & Tauri Shell (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches release trigger SHA
+        if: inputs.expected_sha != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ inputs.expected_sha }}
+
+      - name: Assert the WebView2 runtime is present and log its version
+        shell: pwsh
+        run: ./scripts/check-windows-webview2.ps1
+
+      - name: Setup Node.js for the hwp-studio bundle build
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+          cache: "true"
+
+      - name: Run repository hygiene guard on a Windows checkout
+        run: node scripts/check-repo-hygiene.mjs
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        id: rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Resolve version-neutral Cargo fallback cache key
+        id: cargo-key
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="$(node scripts/cargo-cache-key.mjs Cargo.toml Cargo.lock)"
+          test -n "$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Rust dependencies and build artifacts
+        id: win-rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Restore Windows Rust fallback cache on miss
+        id: win-rust-fallback
+        if: steps.win-rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/deps
+            target/debug/build
+            target/release/deps
+            target/release/build
+          key: win-rust-fallback-${{ steps.rust.outputs.version }}-${{ steps.cargo-key.outputs.key }}
+          restore-keys: |
+            win-rust-fallback-${{ steps.rust.outputs.version }}-
+
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
+        run: node scripts/build-hwp-studio.mjs
+
+      - name: Verify desktop icons match the generator
+        run: node scripts/generate-desktop-icons.mjs --check
+
+      - name: Check Rust toolchain version
+        run: cargo --version && rustc --version
+
+      - name: Run Rust cross-platform engine test suite (Windows)
+        run: cargo test --workspace --exclude consorsoffice-desktop
+
+      - name: Run Rust engine self-test (Windows)
+        run: cargo run -p consorsoffice-app -- --self-test
+
+      - name: Engine self-test and bundle serving with the editor embedded in the CLI binary
+        run: |
+          cargo test -p consorsoffice-app --features embed-hwp-studio
+          cargo run -p consorsoffice-app --features embed-hwp-studio -- --self-test
+
+      - name: Smoke test Windows x64 --serve loopback WebUI and CSP header
+        shell: pwsh
+        run: |
+          $proc = Start-Process -FilePath "target/debug/consorsoffice-app.exe" -ArgumentList @("--serve", "18787") -PassThru -NoNewWindow
+          try {
+            $resp = $null
+            for ($i = 0; $i -lt 20; $i++) {
+              try {
+                $candidate = Invoke-WebRequest -Uri "http://127.0.0.1:18787/" -UseBasicParsing -TimeoutSec 2
+                if ($candidate.StatusCode -eq 200) {
+                  $resp = $candidate
+                  break
+                }
+              } catch {
+                Start-Sleep -Milliseconds 250
+              }
+            }
+            if ($null -eq $resp -or $resp.StatusCode -ne 200) {
+              throw "Windows --serve loopback smoke test failed to return HTTP 200"
+            }
+            $csp = ($resp.Headers["Content-Security-Policy"] -join ", ").Trim()
+            if ($csp -ne "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'") {
+              throw "Unexpected Content-Security-Policy header: '$csp'"
+            }
+            $xfo = ($resp.Headers["X-Frame-Options"] -join ", ").Trim()
+            if ($xfo -ne "DENY") {
+              throw "Unexpected X-Frame-Options header: '$xfo'"
+            }
+          } finally {
+            if ($null -ne $proc -and -not $proc.HasExited) {
+              Stop-Process -Id $proc.Id -Force
+            }
+          }
+
+      - name: Run Rust Clippy lint gate for the desktop shell
+        run: cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings
+
+      - name: Run desktop shell unit tests
+        run: cargo test -p consorsoffice-desktop
+
+      - name: Cache the Tauri bundler tools (NSIS)
+        uses: ./.github/actions/cache-tauri-tools
+        with:
+          tauri-cli-version: 2.12.4
+
+      - name: Build desktop shell release binary and NSIS installer
+        working-directory: crates/easyoffice-desktop
+        shell: bash
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --ci --bundles nsis
+
+      - name: Verify NSIS installer output
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe")
+          if ($installers.Count -ne 1) {
+            throw "Expected exactly one ConsorsOffice NSIS installer, found $($installers.Count)"
+          }
+          if ($installers[0].Length -lt 1MB) {
+            throw "NSIS installer is unexpectedly small: $($installers[0].Length) bytes"
+          }
+          Write-Output "Installer: $($installers[0].Name) ($($installers[0].Length) bytes)"
+          "### Windows x64 CI Installer`n`n- ``$($installers[0].Name)``: $([math]::Round($installers[0].Length / 1MB, 2)) MiB ($($installers[0].Length) bytes)" >> $env:GITHUB_STEP_SUMMARY
+          $listing = & 7z l $installers[0].FullName
+          if (-not ($listing | Select-String -SimpleMatch "THIRD_PARTY_NOTICES.md")) {
+            throw "THIRD_PARTY_NOTICES.md is missing from the NSIS installer"
+          }
+          if (-not ($listing | Select-String -SimpleMatch "NotoSansKR-OFL.txt")) {
+            throw "NotoSansKR-OFL.txt (PDF export font license) is missing from the NSIS installer"
+          }
+          if ($listing | Select-String -SimpleMatch "NotoSansKR-Regular.ttf") {
+            throw "NotoSansKR-Regular.ttf must not ship in the NSIS installer (PD-397)"
+          }
+
+      - name: Assert the expected Authenticode signing state (unsigned until signing is enabled)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installerDir = "target/release/bundle/nsis"
+          $appExe = "target/release/ConsorsOffice.exe"
+          if (-not (Test-Path -LiteralPath $installerDir -PathType Container)) {
+            Write-Host "::error::NSIS installer directory not found: $installerDir"
+            exit 1
+          }
+          $installer = @(Get-ChildItem -Path $installerDir -Filter "ConsorsOffice_*_x64-setup.exe" -ErrorAction Stop)
+          Write-Host "NSIS installer count: $($installer.Count)"
+          if ($installer.Count -ne 1) {
+            $found = if ($installer.Count -eq 0) { "(none)" } else { ($installer | ForEach-Object { $_.FullName }) -join ", " }
+            Write-Host "::error::Expected exactly one ConsorsOffice NSIS installer in $installerDir, found $($installer.Count): $found"
+            exit 1
+          }
+          Write-Host "NSIS installer: $($installer[0].FullName)"
+          $paths = @($appExe, $installer[0].FullName)
+          foreach ($path in $paths) {
+            $exists = Test-Path -LiteralPath $path -PathType Leaf
+            Write-Host "Checking Authenticode status of: $path (exists: $exists)"
+          }
+          $verified = & ./scripts/verify-windows-signing.ps1 -Paths $paths
+          if (-not $verified) {
+            Write-Host "::error::Windows Authenticode signing assertion failed; see the Authenticode lines above."
+            exit 1
+          }
+          Write-Host "Windows Authenticode signing assertion passed for $($paths.Count) file(s)."
+
+      - name: Audit the desktop executable's PE imports
+        run: node scripts/audit-windows-pe-imports.mjs target/release/ConsorsOffice.exe
+
+      - name: Smoke test the NSIS installer lifecycle (silent install, launch, associations, silent uninstall)
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe" -ErrorAction Stop)
+          Write-Host "NSIS installer count: $($installer.Count)"
+          if ($installer.Count -ne 1) {
+            throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
+          }
+          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/easyoffice-desktop/tauri.conf.json"
+          if (-not $smokeOk) {
+            Write-Host "::error::Windows installer lifecycle smoke failed; see the error line above."
+            exit 1
+          }
+
+      - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
+        id: windows-smoke
+        if: vars.WINDOWS_SMOKE != 'off'
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $proc = Start-Process -FilePath "target/release/ConsorsOffice.exe" -ArgumentList @("--smoke") -PassThru -RedirectStandardOutput smoke-stdout.txt -RedirectStandardError smoke-stderr.txt
+          $null = $proc.Handle
+          $finished = $proc.WaitForExit(90000)
+          if (-not $finished) {
+            Stop-Process -Id $proc.Id -Force
+          }
+          foreach ($log in @("smoke-stdout.txt", "smoke-stderr.txt")) {
+            Write-Output "::group::$log"
+            Get-Content -Path $log -ErrorAction SilentlyContinue
+            Write-Output "::endgroup::"
+          }
+          if (-not $finished) {
+            throw "Desktop shell smoke test timed out"
+          }
+          if ($proc.ExitCode -ne 0) {
+            throw "Desktop shell smoke test failed with exit code $($proc.ExitCode)"
+          }
+
+      - name: Upload the desktop shell smoke logs on failure
+        if: failure() && steps.windows-smoke.outcome == 'failure'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-windows-smoke-logs
+          path: |
+            smoke-stdout.txt
+            smoke-stderr.txt
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Run the standalone hwp-studio harness (blank document, partial font size, export, reload)
+        if: vars.WINDOWS_SMOKE != 'off'
+        timeout-minutes: 6
+        run: node scripts/hwp-studio-harness.mjs
+
+      - name: Record the hwp-studio bundle size
+        shell: pwsh
+        run: |
+          node scripts/check-hwp-studio-bundle.mjs | Tee-Object -Variable sizes
+          "### hwp-studio bundle" >> $env:GITHUB_STEP_SUMMARY
+          $sizes >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload NSIS installer for review
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-windows-installer-ci
+          path: target/release/bundle/nsis/ConsorsOffice_*_x64-setup.exe
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Save Windows Rust fallback cache on failure
+        if: failure() && github.event_name != 'pull_request' && steps.win-rust-cache.outputs.cache-hit != 'true' && steps.win-rust-fallback.outputs.cache-hit != 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/deps
+            target/debug/build
+            target/release/deps
+            target/release/build
+          key: win-rust-fallback-${{ steps.rust.outputs.version }}-${{ steps.cargo-key.outputs.key }}
+
+  notify-failure:
+    name: Notify Full CI Failure
+    needs:
+      - checks
+      - node-tests
+      - checks-rust
+      - rust-linux
+      - rust-windows
+      - sonar
+      - verify
+      - verify-quicklook
+      - hwp-bundle
+      - webkit-dom
+      - webkit-dom-linux
+      - verify-linux
+      - verify-windows
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for failure alert delivery
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Emit failure summary, webhook alert, and nightly issue notification
+        env:
+          NEEDS_JSON: ${{ toJson(needs) }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CI_ALERT_WEBHOOK_URL: ${{ secrets.CI_ALERT_WEBHOOK_URL }}
+        run: node scripts/ci-full-alert.mjs

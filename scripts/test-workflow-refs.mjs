@@ -39,8 +39,12 @@ test("every external GitHub Action is pinned to a 40-char commit SHA with a vers
       if (!match) continue;
       const target = match[1];
       if (target.startsWith("./")) {
-        const localAction = path.join(REPO, target.slice(2), "action.yml");
-        assert.ok(fs.existsSync(localAction), `${rel}:${i + 1} local action '${target}' is missing action.yml`);
+        const relTarget = target.slice(2);
+        const localFile =
+          relTarget.endsWith(".yml") || relTarget.endsWith(".yaml")
+            ? path.join(REPO, relTarget)
+            : path.join(REPO, relTarget, "action.yml");
+        assert.ok(fs.existsSync(localFile), `${rel}:${i + 1} local target '${target}' is missing (${localFile})`);
       } else {
         assert.match(
           target,
@@ -63,7 +67,16 @@ test("every workflow declares top-level permissions and job timeouts", () => {
     assert.ok(jobs.length >= 1, `${rel} has no jobs`);
     for (const job of jobs) {
       const jobName = job.match(/^ {2}([\w-]+):/)[1];
-      assert.match(job, /^\s{4}timeout-minutes:\s+\d+/m, `${rel} job '${jobName}' must set timeout-minutes`);
+      const reusable = job.match(/^\s{4}uses:\s*(\.\/\.github\/workflows\/[^\s]+)\s*$/m);
+      if (reusable) {
+        assert.ok(
+          fs.existsSync(path.join(REPO, reusable[1].slice(2))),
+          `${rel} job '${jobName}' references missing reusable workflow '${reusable[1]}'`,
+        );
+        assert.doesNotMatch(job, /^\s{4}secrets:\s*inherit\b/m, `${rel} job '${jobName}' must pass explicit secrets, not secrets: inherit`);
+      } else {
+        assert.match(job, /^\s{4}timeout-minutes:\s+\d+/m, `${rel} job '${jobName}' must set timeout-minutes`);
+      }
     }
   }
 });
@@ -139,14 +152,55 @@ test("all workflow and composite-action caches keep pull_request runs read-only"
 });
 
 test("workflow job dependency and release-guard trigger contracts hold", () => {
+  const splitJobs = (text) =>
+    text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+
+  // Push gate (ci.yml, PD-532): lightweight tiered workflow with changes, checks, impacted node-tests,
+  // rust-clippy, shared hwp-bundle prebuild, representative webkit-dom shard, and HWP webkit job.
   const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
-  const ciJobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const ciJobs = splitJobs(ci);
+  const ciJobNames = ciJobs.map((job) => job.match(/^ {2}([\w-]+):/)[1]);
+  assert.deepEqual(
+    ciJobNames,
+    ["changes", "checks", "node-tests", "rust-clippy", "hwp-bundle", "webkit-dom", "webkit-dom-hwp"],
+    "ci.yml defines only the lightweight push gate jobs",
+  );
   for (const job of ciJobs) {
     const name = job.match(/^ {2}([\w-]+):/)[1];
-    if (name === "sonar") {
-      assert.match(job, /^\s{4}needs:\s*\[checks,\s*checks-rust,\s*node-tests\]/m, "ci.yml sonar must wait on checks, checks-rust and node-tests");
+    if (name === "changes" || name === "checks") {
+      assert.doesNotMatch(job, /^\s{4}needs:/m, `ci.yml job '${name}' must start immediately without needs:`);
+    } else if (name === "node-tests" || name === "rust-clippy" || name === "hwp-bundle") {
+      assert.match(job, /^\s{4}needs:\s*\[changes\]/m, `ci.yml job '${name}' must depend on changes`);
     } else {
-      assert.doesNotMatch(job, /^\s{4}needs:/m, `ci.yml job '${name}' must run in parallel without needs:`);
+      assert.match(job, /^\s{4}needs:\s*\[changes,\s*hwp-bundle\]/m, `ci.yml job '${name}' must reuse prebuilt hwp-bundle`);
+    }
+  }
+
+  // Full gate (ci-full.yml, PD-532): nightly schedule + workflow_dispatch + pre-release workflow_call,
+  // with all 24 original jobs, shared hwp-bundle artifact producer, and notify-failure alert job.
+  const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
+  assert.match(ciFull, /^\s{2}schedule:\n(?:\s+#.*\n)*\s+- cron:/m, "ci-full.yml runs on a nightly schedule");
+  assert.match(ciFull, /^\s{2}workflow_dispatch:/m, "ci-full.yml supports manual dispatch");
+  assert.match(ciFull, /^\s{2}workflow_call:/m, "ci-full.yml is callable from release.yml");
+  const fullJobs = splitJobs(ciFull);
+  for (const job of fullJobs) {
+    const name = job.match(/^ {2}([\w-]+):/)[1];
+    if (name === "sonar") {
+      assert.match(job, /^\s{4}needs:\s*\[checks,\s*checks-rust,\s*node-tests\]/m, "ci-full.yml sonar must wait on checks, checks-rust and node-tests");
+    } else if (name === "webkit-dom" || name === "webkit-dom-linux") {
+      assert.match(job, /^\s{4}needs:\s*\[hwp-bundle\]/m, `ci-full.yml job '${name}' must consume the prebuilt hwp-bundle artifact`);
+    } else if (name === "notify-failure") {
+      assert.match(job, /^\s{4}if:\s*always\(\)\s*&&\s*\(contains\(needs\.\*\.result,\s*'failure'\)\s*\|\|\s*contains\(needs\.\*\.result,\s*'cancelled'\)\)/m, "notify-failure runs on any failed or cancelled full-gate job");
+      assert.match(job, /node scripts\/ci-full-alert\.mjs/, "notify-failure delivers alerts via ci-full-alert.mjs");
+    } else {
+      assert.doesNotMatch(job, /^\s{4}needs:/m, `ci-full.yml job '${name}' must run in parallel without needs:`);
+    }
+    if (name !== "notify-failure") {
+      assert.match(
+        job,
+        /uses:\s*\.\/\.github\/actions\/assert-sha[\s\S]*?expected-sha:\s*\$\{\{\s*inputs\.expected_sha\s*\}\}/,
+        `ci-full.yml job '${name}' must assert release trigger SHA when called from release.yml`,
+      );
     }
   }
 
@@ -158,10 +212,19 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
   );
 
   const release = readText(path.join(REPO, ".github/workflows/release.yml"));
-  const releaseJobs = release.slice(release.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
-  assert.equal(releaseJobs.length, 6, "release.yml must define the 6 release jobs");
+  const releaseJobs = splitJobs(release);
+  assert.equal(releaseJobs.length, 7, "release.yml must define prepare, full-gate, and the 5 build/publish/timing jobs");
   for (const job of releaseJobs) {
     const jobName = job.match(/^ {2}([\w-]+):/)[1];
+    if (jobName === "full-gate") {
+      assert.match(job, /^\s{4}needs:\s*prepare\s*$/m, "release.yml full-gate waits on prepare");
+      assert.match(job, /^\s{4}uses:\s*\.\/\.github\/workflows\/ci-full\.yml\s*$/m, "release.yml full-gate runs ci-full.yml");
+      assert.match(job, /expected_sha:\s*\$\{\{\s*github\.sha\s*\}\}/, "release.yml full-gate passes the trigger SHA");
+      continue;
+    }
+    if (jobName === "release-macos" || jobName === "build-windows-release" || jobName === "build-linux-release") {
+      assert.match(job, /^\s{4}needs:\s*\[prepare,\s*full-gate\]/m, `release.yml ${jobName} must wait for full-gate`);
+    }
     assert.match(
       job,
       /uses:\s*\.\/\.github\/actions\/assert-sha[\s\S]*?expected-sha:\s*\$\{\{\s*github\.sha\s*\}\}/,
@@ -241,12 +304,12 @@ test("workflow and job-level env blocks do not reference step-only contexts (run
   }
 });
 
-test("the Node suites run as shards of the whole test glob and reach sonar as one report (PD-370)", () => {
-  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
-  const jobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+test("the Node suites run as shards of the whole test glob in ci-full and impacted shards on push (PD-370, PD-532)", () => {
+  const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
+  const jobs = ciFull.slice(ciFull.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
   const jobText = (name) => jobs.find((job) => job.startsWith(`  ${name}:`));
   const nodeTests = jobText("node-tests");
-  assert.ok(nodeTests, "ci.yml defines node-tests");
+  assert.ok(nodeTests, "ci-full.yml defines node-tests");
 
   const matrix = nodeTests.match(/^\s{8}shard:\s*\[([\d,\s]+)\]/m);
   assert.ok(matrix, "node-tests lists its shard numbers");
@@ -258,17 +321,24 @@ test("the Node suites run as shards of the whole test glob and reach sonar as on
 
   // The shard and its total, the lcov file and the artifact name all follow the matrix value.
   assert.ok(
-    nodeTests.includes(`files="$(node scripts/shard-node-tests.mjs "\${{ matrix.shard }}/${count}")"`),
+    nodeTests.includes(`out="$(node scripts/shard-node-tests.mjs "\${MATRIX_SHARD}/${count}")"`),
     "each shard asks the weighted shard script for its files with the matrix size",
   );
-  assert.match(nodeTests, /^\s+\$files$/m, "the shard file list is passed to node --test");
+  assert.match(nodeTests, /MATRIX_SHARD:\s*\$\{\{\s*matrix\.shard\s*\}\}/, "matrix shard is passed through env");
+  assert.match(nodeTests, /^\s+"\$\{files\[@\]\}"$/m, "the shard file list is passed safely as an array to node --test");
   assert.doesNotMatch(nodeTests, /--test-shard=/, "the built-in modulo sharding is replaced by the weighted plan");
   assert.match(nodeTests, /name: node-tests \(\$\{\{ matrix\.shard \}\}\/\d+\)/);
   assert.ok(nodeTests.includes(`name: node-tests (\${{ matrix.shard }}/${count})`), "the job name shows the total");
-  assert.match(nodeTests, /--test-reporter=lcov --test-reporter-destination=coverage\/js-\$\{\{ matrix\.shard \}\}\.lcov/);
+  assert.match(nodeTests, /--test-reporter=lcov --test-reporter-destination="coverage\/js-\$\{MATRIX_SHARD\}\.lcov"/);
   assert.match(nodeTests, /name: js-coverage-lcov-\$\{\{ matrix\.shard \}\}\n\s+path: coverage\/js-\$\{\{ matrix\.shard \}\}\.lcov/);
   assert.ok(fs.existsSync(path.join(REPO, "scripts/shard-node-tests.mjs")), "the weighted shard script exists");
   assert.ok(fs.existsSync(path.join(REPO, "scripts/node-test-weights.json")), "the weight manifest exists");
+
+  // The push workflow runs impacted shards computed by ci-select-scope.mjs.
+  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  assert.match(ci, /node scripts\/ci-select-scope\.mjs --github-output "\$GITHUB_OUTPUT"/);
+  assert.match(ci, /shard:\s*\$\{\{\s*fromJSON\(needs\.changes\.outputs\.node_shards\)\s*\}\}/);
+  assert.match(ci, /out="\$\(node scripts\/ci-select-scope\.mjs --files\)"/);
 
   // The job that merges reads one file per shard and nothing else.
   const sonar = jobText("sonar");
@@ -288,12 +358,19 @@ test("the Node suites run as shards of the whole test glob and reach sonar as on
   assert.ok(limit >= 25 && limit <= 30, `node-tests timeout ${limit}m`);
 });
 
-test("webkit-dom runs as balanced shards with distinct failure capture artifacts (PD-469)", () => {
-  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
-  const jobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
-  const jobText = (name) => jobs.find((job) => job.startsWith(`  ${name}:`));
-  const webkitDom = jobText("webkit-dom");
-  assert.ok(webkitDom, "ci.yml defines webkit-dom");
+test("webkit-dom shares prebuilt hwp-bundle artifacts across balanced shards in ci-full and representative shard on push (PD-469, PD-532)", () => {
+  const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
+  const fullJobs = ciFull.slice(ciFull.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const fullJobText = (name) => fullJobs.find((job) => job.startsWith(`  ${name}:`));
+  const fullHwpBundle = fullJobText("hwp-bundle");
+  const webkitDom = fullJobText("webkit-dom");
+  assert.ok(fullHwpBundle && webkitDom, "ci-full.yml defines hwp-bundle and webkit-dom");
+  assert.match(fullHwpBundle, /node scripts\/build-hwp-studio\.mjs/, "hwp-bundle builds the HWP WASM bundle once");
+  assert.match(fullHwpBundle, /name:\s*hwp-studio-bundle/, "hwp-bundle uploads the shared WASM bundle artifact");
+  assert.match(fullHwpBundle, /name:\s*consorsoffice-app-debug-linux/, "hwp-bundle uploads the shared debug engine artifact");
+  assert.doesNotMatch(webkitDom, /build-hwp-studio\.mjs/, "webkit-dom shards never rebuild HWP WASM per shard");
+  assert.doesNotMatch(webkitDom, /cargo build/, "webkit-dom shards reuse the prebuilt engine binary");
+  assert.match(webkitDom, /name:\s*hwp-studio-bundle/, "webkit-dom downloads the shared WASM bundle artifact");
 
   const matrix = webkitDom.match(/^\s{8}shard:\s*\[([\d,\s]+)\]/m);
   assert.ok(matrix, "webkit-dom lists its shard numbers");
@@ -323,21 +400,35 @@ test("webkit-dom runs as balanced shards with distinct failure capture artifacts
   const limit = Number(webkitDom.match(/^\s{4}timeout-minutes:\s+(\d+)/m)[1]);
   assert.ok(limit >= 30 && limit <= 50, `webkit-dom shard timeout ${limit}m must stay bounded well under 60m`);
 
-  const webkitLinux = jobText("webkit-dom-linux");
-  assert.ok(webkitLinux, "ci.yml defines webkit-dom-linux");
+  const webkitLinux = fullJobText("webkit-dom-linux");
+  assert.ok(webkitLinux, "ci-full.yml defines webkit-dom-linux");
   assert.match(webkitLinux, /^\s+EO_ONLY:\s*zoom\s*$/m, "webkit-dom-linux keeps EO_ONLY: zoom");
   assert.doesNotMatch(webkitLinux, /\bEO_SHARD\b/, "webkit-dom-linux runs the small zoom subset without sharding");
+  assert.doesNotMatch(webkitLinux, /build-hwp-studio\.mjs/, "webkit-dom-linux reuses the prebuilt WASM bundle");
+
+  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const pushJobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const pushJobText = (name) => pushJobs.find((job) => job.startsWith(`  ${name}:`));
+  const pushWebkit = pushJobText("webkit-dom");
+  const pushWebkitHwp = pushJobText("webkit-dom-hwp");
+  assert.ok(pushWebkit && pushWebkitHwp, "ci.yml defines representative webkit-dom and webkit-dom-hwp");
+  assert.match(pushWebkit, /^\s+EO_SHARD:\s*1\/4\s*$/m, "push webkit-dom runs representative shard 1/4");
+  assert.match(pushWebkitHwp, /^\s+EO_ONLY:\s*hwp\s*$/m, "push webkit-dom-hwp runs all HWP steps");
+  assert.doesNotMatch(pushWebkit, /build-hwp-studio\.mjs/, "push webkit-dom reuses prebuilt hwp-bundle");
+  assert.doesNotMatch(pushWebkitHwp, /build-hwp-studio\.mjs/, "push webkit-dom-hwp reuses prebuilt hwp-bundle");
 
   const linuxJobs = [
-    ["webkit-dom", webkitDom],
-    ["webkit-dom-linux", webkitLinux],
+    ["ci-full webkit-dom", webkitDom, 2],
+    ["ci-full webkit-dom-linux", webkitLinux, 2],
+    ["ci webkit-dom", pushWebkit, 2],
+    ["ci webkit-dom-hwp", pushWebkitHwp, 1],
   ];
-  for (const [name, job] of linuxJobs) {
+  for (const [name, job, expectedKeys] of linuxJobs) {
     const runner = job.match(/^\s{4}runs-on:\s*(ubuntu-[\d.]+)\s*$/m);
     assert.ok(runner, `${name} pins an explicit Ubuntu runner image`);
     assert.equal(runner[1], "ubuntu-22.04", `${name} runs on the Ubuntu image the pinned Playwright supports`);
     const cacheKeys = [...job.matchAll(/^\s+key:\s*(webkit-.+?)\s*$/gm)].map((match) => match[1]);
-    assert.equal(cacheKeys.length, 2, `${name} restores and saves one WebKit cache key`);
+    assert.equal(cacheKeys.length, expectedKeys, `${name} restores (and saves where configured) one WebKit cache key`);
     for (const key of cacheKeys) {
       assert.ok(key.includes("ubuntu-22.04"), `${name} WebKit cache key includes the runner image to avoid cross-distro browsers`);
     }
@@ -361,12 +452,12 @@ test("webkit-dom runs as balanced shards with distinct failure capture artifacts
 });
 
 test("macOS verify splits Quick Look checks into verify-quicklook and keeps release LTO intact (PD-466)", () => {
-  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const ci = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
   const jobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
   const jobText = (name) => jobs.find((job) => job.startsWith(`  ${name}:`));
   const verify = jobText("verify");
   const verifyQl = jobText("verify-quicklook");
-  assert.ok(verify && verifyQl, "ci.yml defines both verify and verify-quicklook");
+  assert.ok(verify && verifyQl, "ci-full.yml defines both verify and verify-quicklook");
   assert.doesNotMatch(verify, /run-quicklook-tests\.mjs/, "verify offloads Quick Look crate checks to verify-quicklook");
   assert.match(verifyQl, /run-quicklook-tests\.mjs/, "verify-quicklook runs Quick Look crate checks");
   assert.match(verifyQl, /build-quicklook-macos\.mjs --universal/, "verify-quicklook verifies universal Quick Look slices");
@@ -394,10 +485,10 @@ test("macOS verify splits Quick Look checks into verify-quicklook and keeps rele
   assert.doesNotMatch(
     ci,
     /echo\s+"key=\$\(node scripts\/cargo-cache-key\.mjs/,
-    "ci.yml must not embed cargo-cache-key.mjs inside echo (masks non-zero exit codes)",
+    "ci-full.yml must not embed cargo-cache-key.mjs inside echo (masks non-zero exit codes)",
   );
   const keyMatches = [...ci.matchAll(/id:\s*cargo-key[\s\S]*?echo "key=\$key" >> "\$GITHUB_OUTPUT"/g)];
-  assert.equal(keyMatches.length, 2, "ci.yml has two guarded cargo-key resolution steps");
+  assert.equal(keyMatches.length, 2, "ci-full.yml has two guarded cargo-key resolution steps");
   for (const [block] of keyMatches) {
     assert.match(block, /set -euo pipefail/);
     assert.match(block, /key="\$\(node scripts\/cargo-cache-key\.mjs [^)]+\)"/);
@@ -406,16 +497,17 @@ test("macOS verify splits Quick Look checks into verify-quicklook and keeps rele
 });
 
 test("macOS jobs pin explicit runner labels, fail-open gate documentation-only diffs and run bundle gates", () => {
-  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const ci = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
   const release = readText(path.join(REPO, ".github/workflows/release.yml"));
-  assert.doesNotMatch(ci, /macos-latest/, "ci.yml must pin explicit macOS runner labels");
+  assert.doesNotMatch(ci, /macos-latest/, "ci-full.yml must pin explicit macOS runner labels");
+  assert.doesNotMatch(readText(path.join(REPO, ".github/workflows/ci.yml")), /macos-latest/, "ci.yml must not use macos-latest");
   assert.doesNotMatch(release, /macos-latest/, "release.yml must pin explicit macOS runner labels");
 
   const jobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
   const jobText = (name) => jobs.find((job) => job.startsWith(`  ${name}:`));
   for (const name of ["verify", "verify-quicklook"]) {
     const job = jobText(name);
-    assert.ok(job, `ci.yml defines ${name}`);
+    assert.ok(job, `ci-full.yml defines ${name}`);
     assert.match(job, /^ {4}runs-on:\s*macos-15\s*$/m, `${name} pins the macOS runner label`);
     assert.match(job, /^ {4}timeout-minutes:\s+\d+/m, `${name} sets an explicit timeout`);
     assert.match(job, /id:\s*paths/, `${name} computes a path-gated decision`);
@@ -450,11 +542,11 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
 });
 
 test("Linux artifact jobs pin the oldest runner and verify package contents, GLIBC ceiling and the AppImage smoke (PD-522)", () => {
-  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const ci = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
   const jobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
   const jobText = (name) => jobs.find((job) => job.startsWith(`  ${name}:`));
   const verifyLinux = jobText("verify-linux");
-  assert.ok(verifyLinux, "ci.yml defines verify-linux");
+  assert.ok(verifyLinux, "ci-full.yml defines verify-linux");
   assert.match(verifyLinux, /^\s{4}runs-on:\s*ubuntu-22\.04\s*$/m, "verify-linux builds shipped packages on the glibc 2.35 baseline");
   assert.match(verifyLinux, /node scripts\/verify-linux-bundles\.mjs linux-x64/);
   assert.match(verifyLinux, /node scripts\/check-linux-glibc\.mjs target\/release\/ConsorsOffice/);

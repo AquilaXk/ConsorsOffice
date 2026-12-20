@@ -170,6 +170,23 @@ jobs:
             exit 1
           fi
 
+  # Mandatory full 24-job CI gate before any release build or publish (PD-532): invokes ci-full.yml
+  # with the exact trigger SHA and explicit least-privilege secrets (no secrets: inherit).
+  full-gate:
+    name: Run Full CI Gate Before Release
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/ci-full.yml
+    with:
+      expected_sha: ${{ github.sha }}
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      CI_ALERT_WEBHOOK_URL: ${{ secrets.CI_ALERT_WEBHOOK_URL }}
+
   # One job per macOS architecture (PD-297), so a user downloads one .dmg of about half the size of the
   # former universal one. Each architecture builds on a runner of its own: the Intel build runs on
   # `macos-15-intel`, so the smoke test starts the binary that was built. GitHub runs Intel macOS runners
@@ -177,7 +194,7 @@ jobs:
   # already names its target and its Quick Look architecture, only the smoke test needs Rosetta there).
   release-macos:
     name: Build ${{ matrix.platform }} Release Artifacts
-    needs: prepare
+    needs: [prepare, full-gate]
     if: needs.prepare.outputs.skip != 'true'
     runs-on: ${{ matrix.runner }}
     # Each job compiles one target with thin LTO and one codegen unit (PD-276), half of the two-target
@@ -309,7 +326,7 @@ jobs:
 
   build-windows-release:
     name: Build Windows x64 Installer & Release Artifacts
-    needs: prepare
+    needs: [prepare, full-gate]
     if: needs.prepare.outputs.skip != 'true'
     runs-on: windows-latest
     timeout-minutes: 90
@@ -451,7 +468,7 @@ jobs:
   # sets the glibc baseline of the packages. The Linux GUI smoke test runs in CI (`verify-linux`), not here.
   build-linux-release:
     name: Build ${{ matrix.platform }} Release Artifacts
-    needs: prepare
+    needs: [prepare, full-gate]
     if: needs.prepare.outputs.skip != 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90

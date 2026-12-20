@@ -66,11 +66,13 @@ const everything = [
   { module: "BOARD", steps: [...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps] },
   { module: "PDF", steps: [...pdfDialogSteps, ...pdfPd494Steps] },
 ];
-// EO_ONLY=zoom runs zoom steps alone; EO_ONLY=pd489 runs PD-489 steps; EO_ONLY=pd490 runs PD-490 steps; EO_ONLY=pd492 runs PD-492 steps; EO_ONLY=pd494 runs PD-494 steps.
+// EO_ONLY=zoom runs zoom steps alone; EO_ONLY=hwp runs all HWP steps alone; EO_ONLY=pd489 runs PD-489 steps; EO_ONLY=pd490 runs PD-490 steps; EO_ONLY=pd492 runs PD-492 steps; EO_ONLY=pd494 runs PD-494 steps.
 const onlyNames =
   onlyMode === "zoom"
     ? new Set(Object.values(zoomSteps).flat().map(([name]) => name))
-    : onlyMode === "pd489"
+    : onlyMode === "hwp"
+      ? new Set([...hwpMenuSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps].map(([name]) => name))
+      : onlyMode === "pd489"
       ? new Set([...sheetPd489Steps, ...docPd489Steps, ...slidePd489Steps].map(([name]) => name))
       : onlyMode === "pd490"
         ? new Set([...docP0Pd490Steps, ...slideP0Pd490Steps].map(([name]) => name))

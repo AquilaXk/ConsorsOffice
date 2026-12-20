@@ -13,6 +13,8 @@
   "test-cargo-audit-report.mjs": 1,
   "test-cargo-cache-key.mjs": 1,
   "test-check-linux-glibc.mjs": 1,
+  "test-ci-full-alert.mjs": 1,
+  "test-ci-select-scope.mjs": 1,
   "test-command-history.mjs": 1,
   "test-commit-messages.mjs": 1,
   "test-copilot-bridge-controls.mjs": 1,

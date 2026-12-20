@@ -1,0 +1,241 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  GUARD_TESTS,
+  MAX_PUSH_SHARDS,
+  buildPushPlan,
+  classifyChangedPaths,
+  computeShardCount,
+  resolveChangedPaths,
+  selectNodeTests,
+} from "./ci-select-scope.mjs";
+import { listTestFiles, loadWeights } from "./shard-node-tests.mjs";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SCRIPT = path.join(REPO, "scripts/ci-select-scope.mjs");
+
+test("classifyChangedPaths fails open on empty, null, or unknown paths", () => {
+  for (const input of [null, undefined, [], [""]]) {
+    const res = classifyChangedPaths(input);
+    assert.equal(res.failOpen, true);
+    assert.equal(res.domains.has("all"), true);
+    assert.equal(res.rustChanged, true);
+    assert.equal(res.webkitChanged, true);
+    assert.equal(res.hwpChanged, true);
+  }
+
+  const unknown = classifyChangedPaths(["fixtures/sheet-coercion-parity.json"]);
+  assert.equal(unknown.domains.has("all"), true);
+  assert.equal(unknown.rustChanged, true);
+  assert.equal(unknown.webkitChanged, true);
+});
+
+test("docs-only changes skip rust and webkit and run only lightweight guards", () => {
+  const allTests = listTestFiles();
+  const weights = loadWeights();
+  const plan = buildPushPlan({
+    changedPaths: ["docs/policy-decisions.md", "README.md", "docs/DEVELOPMENT.md"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(plan.docsOnly, true);
+  assert.equal(plan.rustChanged, false);
+  assert.equal(plan.webkitChanged, false);
+  assert.equal(plan.hwpChanged, false);
+  assert.equal(plan.shardTotal, 1);
+  assert.deepEqual(plan.shardMatrix, [1]);
+  assert.ok(plan.selectedTests.includes("test-design-guard.mjs"));
+  assert.ok(plan.selectedTests.includes("test-workflow-refs.mjs"));
+  assert.ok(plan.nodeTestCount < allTests.length / 5, "docs-only should run far fewer suites than full Node");
+});
+
+test("single-module WebUI changes narrow node-tests and enable webkit representative shard without rust clippy", () => {
+  const allTests = listTestFiles();
+  const weights = loadWeights();
+
+  const slidePlan = buildPushPlan({
+    changedPaths: ["crates/easyoffice-app/ui/slide-canvas.js"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(slidePlan.rustChanged, false);
+  assert.equal(slidePlan.webkitChanged, true);
+  assert.equal(slidePlan.hwpChanged, false);
+  assert.ok(slidePlan.selectedTests.includes("test-webui-slide-canvas-pd257.mjs"));
+  assert.ok(slidePlan.selectedTests.includes("test-design-guard.mjs"));
+  assert.equal(slidePlan.selectedTests.includes("test-webui-sheet-filter.mjs"), false);
+  assert.ok(slidePlan.shardTotal >= 1 && slidePlan.shardTotal <= MAX_PUSH_SHARDS);
+
+  const docPlan = buildPushPlan({
+    changedPaths: ["crates/easyoffice-app/ui/doc-font-dialog.js"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(docPlan.rustChanged, false);
+  assert.equal(docPlan.webkitChanged, true);
+  assert.ok(docPlan.selectedTests.includes("test-webui-doc-font-dialog.mjs"));
+  assert.equal(docPlan.selectedTests.includes("test-webui-slide-show.mjs"), false);
+
+  const sheetPlan = buildPushPlan({
+    changedPaths: ["crates/easyoffice-app/ui/sheet-filter.js"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(sheetPlan.rustChanged, false);
+  assert.equal(sheetPlan.webkitChanged, true);
+  assert.ok(sheetPlan.selectedTests.includes("test-webui-sheet-filter.mjs"));
+  assert.equal(sheetPlan.selectedTests.includes("test-webui-slide-show.mjs"), false);
+});
+
+test("HWP changes trigger hwp_changed, webkit_changed, and HWP node tests", () => {
+  const allTests = listTestFiles();
+  const weights = loadWeights();
+  const plan = buildPushPlan({
+    changedPaths: ["apps/hwp-studio/src/main.ts"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(plan.hwpChanged, true);
+  assert.equal(plan.webkitChanged, true);
+  assert.equal(plan.rustChanged, false);
+  assert.ok(plan.selectedTests.includes("test-hwp-studio.mjs"));
+  assert.ok(plan.selectedTests.includes("test-webui-hwp-host.mjs"));
+  assert.equal(plan.selectedTests.includes("test-webui-sheet-filter.mjs"), false);
+});
+
+test("shared WebUI core files fail open to all Node tests and webkit", () => {
+  const allTests = listTestFiles();
+  const weights = loadWeights();
+  for (const shared of [
+    "crates/easyoffice-app/ui/app.js",
+    "crates/easyoffice-app/ui/tokens.css",
+    "crates/easyoffice-app/ui/index.html",
+    "scripts/webui-dom-harness.mjs",
+  ]) {
+    const plan = buildPushPlan({
+      changedPaths: [shared],
+      allTestNames: allTests,
+      weights,
+    });
+    assert.equal(plan.nodeTestCount, allTests.length, `${shared} must select all Node tests`);
+    assert.equal(plan.shardTotal, MAX_PUSH_SHARDS);
+  }
+});
+
+test("Rust engine changes enable rust_changed and impacted scopes", () => {
+  const allTests = listTestFiles();
+  const weights = loadWeights();
+
+  const sheetRust = buildPushPlan({
+    changedPaths: ["crates/easyoffice-sheet/src/functions.rs"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(sheetRust.rustChanged, true);
+  assert.equal(sheetRust.webkitChanged, true);
+  assert.ok(sheetRust.selectedTests.includes("test-webui-sheet-filter.mjs"));
+
+  const appRust = buildPushPlan({
+    changedPaths: ["crates/easyoffice-app/src/lib.rs"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(appRust.rustChanged, true);
+  assert.equal(appRust.webkitChanged, true);
+  assert.equal(appRust.nodeTestCount, allTests.length);
+});
+
+test("workflow changes always run workflow contract tests and exercise CI gates", () => {
+  const allTests = listTestFiles();
+  const weights = loadWeights();
+  const plan = buildPushPlan({
+    changedPaths: [".github/workflows/ci.yml"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(plan.rustChanged, true);
+  assert.equal(plan.webkitChanged, true);
+  assert.ok(plan.selectedTests.includes("test-workflow-refs.mjs"));
+  assert.ok(plan.selectedTests.includes("test-windows-ci.mjs"));
+  assert.ok(plan.selectedTests.includes("test-webui-security-ipc.mjs"));
+  assert.ok(plan.selectedTests.includes("test-webui-review-regressions.mjs"));
+});
+
+test("resolveChangedPaths fails open on workflow_dispatch, zero SHA, invalid SHA, or git error", () => {
+  const sha = "a".repeat(40);
+  const sha2 = "b".repeat(40);
+  const zero = "0".repeat(40);
+  const neverRun = () => {
+    throw new Error("should not run git");
+  };
+
+  assert.equal(resolveChangedPaths({ eventName: "workflow_dispatch", baseSha: sha, headSha: sha2, runGit: neverRun }), null);
+  assert.equal(resolveChangedPaths({ eventName: "push", baseSha: zero, headSha: sha2, runGit: neverRun }), null);
+  assert.equal(resolveChangedPaths({ eventName: "push", baseSha: "not-a-sha", headSha: sha2, runGit: neverRun }), null);
+  assert.equal(
+    resolveChangedPaths({
+      eventName: "push",
+      baseSha: sha,
+      headSha: sha2,
+      runGit: () => {
+        throw new Error("missing object");
+      },
+    }),
+    null,
+  );
+  assert.deepEqual(
+    resolveChangedPaths({
+      eventName: "push",
+      baseSha: sha,
+      headSha: sha2,
+      runGit: (_cmd, args) => (args[0] === "diff" ? "docs/policy-decisions.md\n" : ""),
+    }),
+    ["docs/policy-decisions.md"],
+  );
+});
+
+test("every GUARD_TESTS entry exists in scripts/ and computeShardCount rejects empty selection", () => {
+  const allTests = new Set(listTestFiles());
+  for (const name of GUARD_TESTS) {
+    assert.ok(allTests.has(name), `GUARD_TESTS references missing test file ${name}`);
+  }
+  assert.throws(() => computeShardCount([], new Map()), /empty test selection/);
+  assert.equal(computeShardCount(["test-a.mjs"], new Map([["test-a.mjs", 9999]])), 1);
+  assert.deepEqual(selectNodeTests(classifyChangedPaths(["scripts/test-design-guard.mjs"]), [...allTests]).includes("test-design-guard.mjs"), true);
+});
+
+test("CLI writes safe GitHub outputs and prints shard files without error", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ci-select-scope-"));
+  const outFile = path.join(dir, "github-output.txt");
+  try {
+    const out = spawnSync(
+      process.execPath,
+      [SCRIPT, "--github-output", outFile, "--event", "workflow_dispatch"],
+      { encoding: "utf8" },
+    );
+    assert.equal(out.status, 0, out.stderr);
+    const content = fs.readFileSync(outFile, "utf8");
+    assert.match(content, /^rust_changed=true$/m);
+    assert.match(content, /^webkit_changed=true$/m);
+    assert.match(content, /^hwp_changed=true$/m);
+    assert.match(content, /^node_shards=\[1,2,3,4,5,6\]$/m);
+    assert.match(content, /^node_shard_total=6$/m);
+
+    const files = spawnSync(
+      process.execPath,
+      [SCRIPT, "--files", "--shard", "1/6", "--event", "workflow_dispatch"],
+      { encoding: "utf8" },
+    );
+    assert.equal(files.status, 0, files.stderr);
+    const lines = files.stdout.trim().split("\n");
+    assert.ok(lines.length > 0);
+    for (const line of lines) assert.match(line, /^scripts\/test-.+\.mjs$/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

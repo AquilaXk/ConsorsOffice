@@ -74,7 +74,7 @@ const CLI_BUILD = /@tauri-apps\/cli@(\d+\.\d+\.\d+) build/g;
 const RELEASE_CLI = 'node "$GITHUB_WORKSPACE/scripts/tauri-cli/node_modules/@tauri-apps/cli/tauri.js"';
 
 test("every Tauri build runs through the retry wrapper", () => {
-  for (const [file, runner] of [[".github/workflows/ci.yml", "npx "], [".github/workflows/release.yml", RELEASE_CLI]]) {
+  for (const [file, runner] of [[".github/workflows/ci-full.yml", "npx "], [".github/workflows/release.yml", RELEASE_CLI]]) {
     const lines = read(file).split("\n").filter((line) => line.includes(runner) && line.includes(" build "));
     assert.ok(lines.length > 0, `${file} has no bundling build`);
     for (const line of lines) {
@@ -84,7 +84,7 @@ test("every Tauri build runs through the retry wrapper", () => {
 });
 
 test("the tool cache is restored for the CI Linux and Windows builds and every release build", () => {
-  const ci = read(".github/workflows/ci.yml");
+  const ci = read(".github/workflows/ci-full.yml");
   assert.equal(ci.split("uses: ./.github/actions/cache-tauri-tools").length - 1, 2);
   assert.ok(read(".github/actions/prepare-desktop-build/action.yml").includes("uses: ./.github/actions/cache-tauri-tools"));
   const action = read(".github/actions/cache-tauri-tools/action.yml");
@@ -95,10 +95,10 @@ test("the tool cache is restored for the CI Linux and Windows builds and every r
 
 test("the cached CLI version equals the version the builds run", () => {
   const versions = new Set();
-  for (const file of [".github/workflows/ci.yml", ".github/workflows/release.yml"]) {
+  for (const file of [".github/workflows/ci-full.yml", ".github/workflows/release.yml"]) {
     for (const match of read(file).matchAll(CLI_BUILD)) versions.add(match[1]);
   }
-  for (const file of [".github/workflows/ci.yml", ".github/actions/prepare-desktop-build/action.yml"]) {
+  for (const file of [".github/workflows/ci-full.yml", ".github/actions/prepare-desktop-build/action.yml"]) {
     for (const match of read(file).matchAll(/tauri-cli-version: (\S+)/g)) versions.add(match[1]);
   }
   versions.add(JSON.parse(read("scripts/tauri-cli/package.json")).dependencies["@tauri-apps/cli"]);

@@ -1,0 +1,596 @@
+#!/usr/bin/env node
+/**
+ * Computes the impacted push CI scope from a git diff (PD-532).
+ *
+ * Uses native `git diff --name-only` with zero external action dependencies and fails open to the
+ * full test set whenever the base commit is absent, unknown, not an ancestor, or when shared core
+ * files change.
+ *
+ * Usage:
+ *   node scripts/ci-select-scope.mjs --json [--event <name>] [--base <sha>] [--head <sha>]
+ *   node scripts/ci-select-scope.mjs --github-output <file> [--event <name>] [--base <sha>] [--head <sha>]
+ *   node scripts/ci-select-scope.mjs --files --shard <i/N> [--event <name>] [--base <sha>] [--head <sha>]
+ */
+
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  DEFAULT_WEIGHT,
+  listTestFiles,
+  loadWeights,
+  parseShardSpec,
+  planShards,
+} from "./shard-node-tests.mjs";
+
+export const MAX_PUSH_SHARDS = 6;
+export const TARGET_WEIGHT_PER_SHARD = 450;
+const HEX_SHA_RE = /^[0-9a-f]{40}$/i;
+const ZERO_SHA = "0000000000000000000000000000000000000000";
+const MAX_DIFF_BYTES = 8 * 1024 * 1024;
+
+function compareCodeUnits(a, b) {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/** Fast structural guards that always run on every push, even for documentation-only changes. */
+export const GUARD_TESTS = [
+  "test-cargo-audit-report.mjs",
+  "test-cargo-cache-key.mjs",
+  "test-check-linux-glibc.mjs",
+  "test-ci-full-alert.mjs",
+  "test-ci-select-scope.mjs",
+  "test-commit-messages.mjs",
+  "test-design-guard.mjs",
+  "test-desktop-file-associations.mjs",
+  "test-drop-suppressed-sarif.mjs",
+  "test-html-sink-rule.mjs",
+  "test-latest-guard.mjs",
+  "test-macos-verification.mjs",
+  "test-merge-lcov.mjs",
+  "test-oss-names.mjs",
+  "test-post-release-check.mjs",
+  "test-quicklook-config.mjs",
+  "test-release-assets.mjs",
+  "test-release-notes-file.mjs",
+  "test-release-public-guard.mjs",
+  "test-release-serve-rule.mjs",
+  "test-release-timing-report.mjs",
+  "test-retry-on-download-failure.mjs",
+  "test-rust-toolchain-pin.mjs",
+  "test-shard-node-tests.mjs",
+  "test-sort-comparator-rule.mjs",
+  "test-verify-licenses.mjs",
+  "test-verify-linux-bundles.mjs",
+  "test-webkit-dom-shard.mjs",
+  "test-windows-ci.mjs",
+  "test-workflow-command.mjs",
+  "test-workflow-refs.mjs",
+];
+
+const WORKFLOW_EXTRA_TESTS = [
+  "test-webui-security-ipc.mjs",
+  "test-webui-review-regressions.mjs",
+];
+
+const DESKTOP_TESTS = [
+  "test-desktop-file-associations.mjs",
+  "test-macos-verification.mjs",
+  "test-quicklook-config.mjs",
+  "test-verify-linux-bundles.mjs",
+  "test-webui-desktop-bridge.mjs",
+  "test-webui-native-menu.mjs",
+  "test-webui-security-ipc.mjs",
+  "test-windows-ci.mjs",
+];
+
+const QUICKLOOK_TESTS = [
+  "test-quicklook-config.mjs",
+  "test-macos-verification.mjs",
+];
+
+const WORKFLOW_SCRIPT_RE =
+  /^scripts\/(?:verify-|release-|post-release-|latest-guard|updater-signatures|audit-windows-|smoke-windows-|check-windows-|check-linux-glibc|desktop-file-associations|quicklook-config|retry-on-download-failure|cargo-audit-report|cargo-cache-key|workflow-command|drop-suppressed-sarif|merge-lcov|ci-|shard-node-tests|node-test-weights)/;
+
+const DOC_ONLY_FILES = new Set([
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "LICENSE",
+  "NOTICE",
+  "README.md",
+  "SECURITY.md",
+  "THIRD_PARTY_NOTICES.md",
+  ".gitignore",
+  ".gitattributes",
+  ".semgrepignore",
+  "sonar-project.properties",
+]);
+
+function normalizePath(raw) {
+  return String(raw ?? "").trim().replaceAll("\\", "/").replace(/^\.\//, "");
+}
+
+function isDocPath(p) {
+  return p.startsWith("docs/") || p.startsWith("docs-site/") || p.endsWith(".md") || DOC_ONLY_FILES.has(p);
+}
+
+function classifyUiFile(baseName) {
+  if (
+    baseName.startsWith("sheet-") ||
+    baseName.startsWith("chart-kind-") ||
+    baseName === "find-sheet.js" ||
+    baseName === "native-menu-sheet.js" ||
+    baseName === "ribbon-home-sheet.js"
+  ) {
+    return "sheet";
+  }
+  if (
+    baseName.startsWith("doc-") ||
+    baseName.startsWith("pages-") ||
+    baseName === "find-doc.js" ||
+    baseName === "native-menu-doc.js" ||
+    baseName === "ribbon-doc-effects.js"
+  ) {
+    return "doc";
+  }
+  if (baseName.startsWith("slide-") || baseName === "native-menu-slide.js") {
+    return "slide";
+  }
+  if (baseName.startsWith("copilot-") || baseName === "copilot.css") {
+    return "copilot";
+  }
+  if (
+    baseName.startsWith("base-") ||
+    baseName.startsWith("board-") ||
+    baseName === "base.css" ||
+    baseName === "board.css" ||
+    baseName === "find-base.js"
+  ) {
+    return "base-board";
+  }
+  if (baseName.startsWith("pdf-")) {
+    return "pdf";
+  }
+  if (baseName.startsWith("hwp-") || baseName === "native-menu-hwp.js") {
+    return "hwp";
+  }
+  return "all";
+}
+
+/**
+ * Classifies a list of changed repo-relative paths into impacted CI targets.
+ * Empty or missing input fails open so ambiguous commits run the full push gate.
+ */
+export function classifyChangedPaths(changedPaths) {
+  const cleaned = Array.isArray(changedPaths)
+    ? [...new Set(changedPaths.map(normalizePath).filter(Boolean))]
+    : [];
+
+  if (cleaned.length === 0) {
+    return {
+      domains: new Set(["all"]),
+      extraTests: new Set(),
+      rustChanged: true,
+      webkitChanged: true,
+      hwpChanged: true,
+      docsOnly: false,
+      failOpen: true,
+      reason: "fail-open-no-diff",
+    };
+  }
+
+  const domains = new Set();
+  const extraTests = new Set();
+  let rustChanged = false;
+  let webkitChanged = false;
+  let hwpChanged = false;
+  let allDocs = true;
+
+  for (const p of cleaned) {
+    if (isDocPath(p)) {
+      if (p.startsWith("docs-site/") || p.startsWith("docs/media-src/")) {
+        extraTests.add("test-site-media.mjs");
+        extraTests.add("test-site-media-copilot.mjs");
+      }
+      continue;
+    }
+    allDocs = false;
+
+    if (p.startsWith(".github/")) {
+      domains.add("workflow");
+      if (
+        p === ".github/rust-toolchain-version" ||
+        p.startsWith(".github/actions/setup-rust/") ||
+        p.startsWith(".github/actions/prepare-desktop-build/")
+      ) {
+        rustChanged = true;
+      }
+      if (p === ".github/workflows/ci.yml" || p === ".github/workflows/ci-full.yml") {
+        rustChanged = true;
+        webkitChanged = true;
+      }
+      continue;
+    }
+
+    if (
+      p.startsWith("apps/hwp-studio/") ||
+      p.startsWith("config/rhwp-") ||
+      p.startsWith("vendor/rhwp-core/") ||
+      p === "scripts/build-hwp-studio.mjs" ||
+      p === "scripts/checkout-rhwp.mjs" ||
+      p === "scripts/check-hwp-studio-bundle.mjs" ||
+      p === "scripts/update-rhwp.mjs" ||
+      p.startsWith("scripts/hwp-") ||
+      p.startsWith("scripts/verify-rhwp-") ||
+      p.startsWith("scripts/vendor-rhwp-")
+    ) {
+      hwpChanged = true;
+      webkitChanged = true;
+      domains.add("hwp");
+      if (p.startsWith("vendor/rhwp-core/")) rustChanged = true;
+      continue;
+    }
+
+    if (p.startsWith("crates/easyoffice-app/ui/")) {
+      const relUi = p.slice("crates/easyoffice-app/ui/".length);
+      webkitChanged = true;
+      if (relUi.includes("/")) {
+        domains.add("all");
+      } else {
+        const domain = classifyUiFile(relUi);
+        domains.add(domain);
+        if (domain === "hwp") hwpChanged = true;
+      }
+      continue;
+    }
+
+    if (
+      p === "Cargo.toml" ||
+      p === "Cargo.lock" ||
+      p === "clippy.toml" ||
+      p.startsWith("crates/easyoffice-app/src/") ||
+      p === "crates/easyoffice-app/Cargo.toml" ||
+      p.startsWith("crates/easyoffice-formats/") ||
+      p.startsWith("crates/easyoffice-layout/") ||
+      p.startsWith("vendor/") ||
+      p.startsWith("patches/")
+    ) {
+      rustChanged = true;
+      webkitChanged = true;
+      domains.add("all");
+      continue;
+    }
+
+    if (p.startsWith("crates/easyoffice-sheet/")) {
+      rustChanged = true;
+      webkitChanged = true;
+      domains.add("sheet");
+      continue;
+    }
+
+    if (p.startsWith("crates/easyoffice-desktop/")) {
+      rustChanged = true;
+      domains.add("desktop");
+      continue;
+    }
+
+    if (p.startsWith("apps/quicklook/")) {
+      rustChanged = true;
+      domains.add("quicklook");
+      continue;
+    }
+
+    if (p.startsWith("scripts/webkit-dom/")) {
+      webkitChanged = true;
+      extraTests.add("test-webkit-dom-shard.mjs");
+      if (path.posix.basename(p).startsWith("hwp")) hwpChanged = true;
+      continue;
+    }
+
+    if (/^scripts\/test-[^/]+\.mjs$/.test(p)) {
+      extraTests.add(path.posix.basename(p));
+      continue;
+    }
+
+    if (
+      p === "scripts/webui-dom-harness.mjs" ||
+      p === "scripts/webui-css-selector.mjs" ||
+      p.startsWith("scripts/test-support/")
+    ) {
+      domains.add("all");
+      continue;
+    }
+
+    if (
+      p === "scripts/check-repo-hygiene.mjs" ||
+      p === "scripts/prohibited-terms.mjs" ||
+      p === "scripts/check-commit-messages.mjs" ||
+      p === "scripts/html-sink-rule.mjs" ||
+      p.startsWith("scripts/design-guard")
+    ) {
+      domains.add("guards");
+      continue;
+    }
+
+    if (WORKFLOW_SCRIPT_RE.test(p)) {
+      domains.add("workflow");
+      continue;
+    }
+
+    if (p.startsWith("scripts/bench-")) {
+      extraTests.add("test-webui-perf-equivalence.mjs");
+      continue;
+    }
+
+    // Unrecognized root/fixture/script change: fail open.
+    domains.add("all");
+    rustChanged = true;
+    webkitChanged = true;
+    hwpChanged = true;
+  }
+
+  if (allDocs) {
+    domains.add("guards");
+  }
+
+  const reason = allDocs
+    ? "docs-only"
+    : domains.has("all")
+      ? "shared-or-core"
+      : [...domains].sort(compareCodeUnits).join("+") || "targeted-tests";
+
+  return {
+    domains,
+    extraTests,
+    rustChanged,
+    webkitChanged,
+    hwpChanged,
+    docsOnly: allDocs,
+    failOpen: false,
+    reason,
+  };
+}
+
+function matchesDomain(testName, domain) {
+  switch (domain) {
+    case "sheet":
+      return (
+        testName.startsWith("test-sheet-") ||
+        testName.startsWith("test-webui-sheet-") ||
+        testName.startsWith("test-webui-chart-") ||
+        testName === "test-webui-table-merges.mjs" ||
+        testName === "test-webui-behavior.mjs"
+      );
+    case "doc":
+      return (
+        testName.startsWith("test-doc-") ||
+        testName.startsWith("test-webui-doc-") ||
+        testName.startsWith("test-webui-pages-") ||
+        testName.startsWith("test-webui-font-") ||
+        testName.startsWith("test-webui-find-") ||
+        testName === "test-webui-behavior.mjs"
+      );
+    case "slide":
+      return (
+        testName.startsWith("test-webui-slide-") ||
+        testName === "test-webui-behavior.mjs"
+      );
+    case "copilot":
+      return testName.startsWith("test-copilot-") || testName.startsWith("test-webui-copilot-");
+    case "base-board":
+      return (
+        testName.startsWith("test-base-") ||
+        testName.startsWith("test-board-") ||
+        testName.startsWith("test-webui-base-")
+      );
+    case "hwp":
+      return (
+        testName.startsWith("test-hwp-") ||
+        testName.startsWith("test-webui-hwp-") ||
+        testName.startsWith("test-rhwp-") ||
+        testName === "test-update-rhwp.mjs"
+      );
+    case "pdf":
+      return testName.startsWith("test-webui-pdf-");
+    case "workflow":
+      return WORKFLOW_EXTRA_TESTS.includes(testName);
+    case "desktop":
+      return DESKTOP_TESTS.includes(testName);
+    case "quicklook":
+      return QUICKLOOK_TESTS.includes(testName);
+    case "guards":
+      return false;
+    default:
+      return false;
+  }
+}
+
+/** Selects the sorted list of Node test basenames to execute for `classification`. */
+export function selectNodeTests(classification, allTestNames) {
+  const available = new Set(allTestNames);
+  if (classification.domains.has("all")) {
+    return [...available].sort(compareCodeUnits);
+  }
+  const selected = new Set();
+  for (const guard of GUARD_TESTS) {
+    if (available.has(guard)) selected.add(guard);
+  }
+  for (const extra of classification.extraTests) {
+    if (available.has(extra)) selected.add(extra);
+  }
+  for (const name of available) {
+    for (const domain of classification.domains) {
+      if (matchesDomain(name, domain)) {
+        selected.add(name);
+        break;
+      }
+    }
+  }
+  return [...selected].sort(compareCodeUnits);
+}
+
+/** Computes a bounded shard count [1..MAX_PUSH_SHARDS] proportional to total measured weight. */
+export function computeShardCount(selectedTests, weights, maxShards = MAX_PUSH_SHARDS) {
+  if (!Array.isArray(selectedTests) || selectedTests.length === 0) {
+    throw new Error("cannot compute shard count for an empty test selection");
+  }
+  let totalWeight = 0;
+  for (const name of selectedTests) {
+    totalWeight += weights.get(name) ?? DEFAULT_WEIGHT;
+  }
+  const ideal = Math.max(1, Math.ceil(totalWeight / TARGET_WEIGHT_PER_SHARD));
+  return Math.min(maxShards, selectedTests.length, ideal);
+}
+
+/** Resolves changed files via git diff; returns null (Fail-Open) when history cannot be trusted. */
+export function resolveChangedPaths({ eventName, baseSha, headSha, runGit = execFileSync }) {
+  if (eventName !== "push" && eventName !== "pull_request") return null;
+  if (!HEX_SHA_RE.test(baseSha || "") || !HEX_SHA_RE.test(headSha || "")) return null;
+  if (baseSha === ZERO_SHA) return null;
+
+  const git = (args) =>
+    runGit("git", args, {
+      encoding: "utf8",
+      maxBuffer: MAX_DIFF_BYTES,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+  try {
+    git(["cat-file", "-e", `${baseSha}^{commit}`]);
+    git(["cat-file", "-e", `${headSha}^{commit}`]);
+    const range = eventName === "pull_request" ? `${baseSha}...${headSha}` : `${baseSha}..${headSha}`;
+    if (eventName === "push") {
+      git(["merge-base", "--is-ancestor", baseSha, headSha]);
+    }
+    const output = git(["diff", "--name-only", range]);
+    const paths = output
+      .split(/\r?\n/)
+      .map(normalizePath)
+      .filter(Boolean);
+    return paths.length > 0 ? paths : null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildPushPlan({ eventName, baseSha, headSha, changedPaths, allTestNames, weights, runGit }) {
+  const paths = changedPaths !== undefined
+    ? changedPaths
+    : resolveChangedPaths({ eventName, baseSha, headSha, runGit });
+  const classification = classifyChangedPaths(paths);
+  const selectedTests = selectNodeTests(classification, allTestNames);
+  const shardTotal = computeShardCount(selectedTests, weights);
+  const shardMatrix = Array.from({ length: shardTotal }, (_, i) => i + 1);
+  let totalWeight = 0;
+  for (const name of selectedTests) totalWeight += weights.get(name) ?? DEFAULT_WEIGHT;
+
+  return {
+    rustChanged: classification.rustChanged,
+    webkitChanged: classification.webkitChanged,
+    hwpChanged: classification.hwpChanged,
+    docsOnly: classification.docsOnly,
+    failOpen: classification.failOpen,
+    scopeSummary: classification.reason,
+    selectedTests,
+    nodeTestCount: selectedTests.length,
+    totalWeight,
+    shardTotal,
+    shardMatrix,
+  };
+}
+
+function parseArgs(argv) {
+  const opts = {
+    mode: "json",
+    eventName: process.env.EVENT_NAME ?? process.env.GITHUB_EVENT_NAME ?? "",
+    baseSha: process.env.BASE_SHA ?? "",
+    headSha: process.env.HEAD_SHA ?? process.env.GITHUB_SHA ?? "",
+    githubOutput: "",
+    shard: process.env.SHARD_SPEC ?? "",
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--json") opts.mode = "json";
+    else if (arg === "--files") opts.mode = "files";
+    else if (arg === "--github-output") {
+      opts.mode = "github-output";
+      opts.githubOutput = argv[++i] ?? "";
+    } else if (arg === "--event") opts.eventName = argv[++i] ?? "";
+    else if (arg === "--base") opts.baseSha = argv[++i] ?? "";
+    else if (arg === "--head") opts.headSha = argv[++i] ?? "";
+    else if (arg === "--shard") opts.shard = argv[++i] ?? "";
+    else throw new Error(`unknown argument: ${arg}`);
+  }
+  return opts;
+}
+
+function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const allTestNames = listTestFiles();
+  const weights = loadWeights();
+  const plan = buildPushPlan({
+    eventName: opts.eventName,
+    baseSha: opts.baseSha,
+    headSha: opts.headSha,
+    allTestNames,
+    weights,
+  });
+
+  if (opts.mode === "files") {
+    const spec = parseShardSpec(opts.shard);
+    const shards = planShards(plan.selectedTests, weights, spec.total);
+    const files = shards[spec.index - 1];
+    if (!files || files.length === 0) {
+      throw new Error(`shard ${opts.shard} has no test files (${plan.selectedTests.length} selected)`);
+    }
+    process.stdout.write(`${files.map((name) => `scripts/${name}`).join("\n")}\n`);
+    return;
+  }
+
+  if (opts.mode === "github-output") {
+    if (!opts.githubOutput) throw new Error("--github-output requires a file path");
+    const lines = [
+      `rust_changed=${plan.rustChanged}`,
+      `webkit_changed=${plan.webkitChanged}`,
+      `hwp_changed=${plan.hwpChanged}`,
+      `docs_only=${plan.docsOnly}`,
+      `node_shards=${JSON.stringify(plan.shardMatrix)}`,
+      `node_shard_total=${plan.shardTotal}`,
+      `node_test_count=${plan.nodeTestCount}`,
+      `scope_summary=${plan.scopeSummary}`,
+    ];
+    fs.appendFileSync(opts.githubOutput, `${lines.join("\n")}\n`);
+    console.log(
+      `push CI scope: ${plan.scopeSummary} (failOpen=${plan.failOpen}, rust=${plan.rustChanged}, webkit=${plan.webkitChanged}, hwp=${plan.hwpChanged}, node=${plan.nodeTestCount}/${allTestNames.length} tests across ${plan.shardTotal} shard(s), weight=${plan.totalWeight}s)`,
+    );
+    const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+    if (summaryPath) {
+      const md = [
+        "### Push CI Impact Scope",
+        "",
+        `- **Scope**: \`${plan.scopeSummary}\`${plan.failOpen ? " (fail-open)" : ""}`,
+        `- **Node tests**: ${plan.nodeTestCount} / ${allTestNames.length} suites (${plan.shardTotal} shard(s), weight ${plan.totalWeight}s)`,
+        `- **Rust Clippy**: ${plan.rustChanged}`,
+        `- **WebKit DOM representative shard (1/4)**: ${plan.webkitChanged}`,
+        `- **WebKit DOM HWP full suite**: ${plan.hwpChanged}`,
+        "",
+      ].join("\n");
+      fs.appendFileSync(summaryPath, md);
+    }
+    return;
+  }
+
+  process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main();
+  } catch (error) {
+    process.stderr.write(`ci-select-scope: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  }
+}

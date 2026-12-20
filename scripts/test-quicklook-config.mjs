@@ -143,7 +143,7 @@ test("the build covers one architecture by default and by --arch, two only on --
 });
 
 test("CI and the release build the extensions before the app and check the bundle after", () => {
-  for (const [file, job] of [[".github/workflows/ci.yml", "verify"], [".github/workflows/release.yml", "release-macos"]]) {
+  for (const [file, job] of [[".github/workflows/ci-full.yml", "verify"], [".github/workflows/release.yml", "release-macos"]]) {
     const text = read(join(repoRoot, file));
     const section = text.slice(text.indexOf(`  ${job}:`));
     const build = section.search(/build-quicklook-macos\.mjs --(universal|arch)/);

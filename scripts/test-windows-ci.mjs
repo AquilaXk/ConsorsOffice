@@ -6,7 +6,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(REPO, rel));
-const ci = read(".github/workflows/ci.yml");
+const ci = read(".github/workflows/ci-full.yml");
 const release = read(".github/workflows/release.yml");
 const sizeProbe = read(".github/workflows/size-probe.yml");
 const lifecycle = read("scripts/smoke-windows-installer.ps1");

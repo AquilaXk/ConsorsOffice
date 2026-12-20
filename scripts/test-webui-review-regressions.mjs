@@ -480,7 +480,7 @@ test("Review #17: applying a DOC template clears prior open password", async () 
 });
 
 test("Review #18: Windows CI fallback cache save checks win-rust-cache miss as well as fallback miss", () => {
-  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const ci = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
   const saveBlock = ci.slice(ci.indexOf("Save Windows Rust fallback cache on failure"));
   assert.match(saveBlock, /steps\.win-rust-cache\.outputs\.cache-hit\s*!=\s*'true'/);
   assert.match(saveBlock, /steps\.win-rust-fallback\.outputs\.cache-hit\s*!=\s*'true'/);

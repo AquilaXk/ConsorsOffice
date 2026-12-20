@@ -496,11 +496,12 @@ test("only the Intel macOS job skips the Rust suite, and the suite still runs on
   assert.match(selfTest[1], /cargo run --locked -p consorsoffice-app -- --self-test/);
   assert.equal(action.match(/^\s+if:/gm).length, 1, "the hygiene guard, node suites and editor bundle are never skipped");
 
-  // The push CI runs the suite on x86_64 Linux and Windows for every commit as well.
-  const ci = read(".github/workflows/ci.yml");
-  assert.match(ci, /cargo test --workspace --exclude consorsoffice-desktop/);
-  assert.match(ci, /runs-on: ubuntu-latest/);
-  assert.match(ci, /runs-on: windows-latest/);
+  // The full CI gate (called before every release and nightly) runs the suite on x86_64 Linux and Windows as well.
+  const ciFull = read(".github/workflows/ci-full.yml");
+  assert.match(ciFull, /cargo test --workspace --exclude consorsoffice-desktop/);
+  assert.match(ciFull, /runs-on: ubuntu-latest/);
+  assert.match(ciFull, /runs-on: windows-latest/);
+  assert.match(jobs["full-gate"], /uses:\s*\.\/\.github\/workflows\/ci-full\.yml/);
   // The x64 build product is still started: the desktop smoke test and the self-test stay in the job.
   assert.match(jobs["release-macos"], /--smoke &/);
 });

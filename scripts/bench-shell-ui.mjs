@@ -95,9 +95,11 @@ function stats(values) {
 }
 
 async function measureStartup(browser, baseUrl) {
+  const domInteractiveList = [];
   const dclList = [];
   const loadList = [];
   const readyList = [];
+  let solidLoadedRuns = 0;
   for (let i = 0; i < BOOT_RUNS; i += 1) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
@@ -107,18 +109,35 @@ async function measureStartup(browser, baseUrl) {
     const readyMs = performance.now() - t0;
     const nav = await page.evaluate(() => {
       const entry = performance.getEntriesByType("navigation")[0];
+      const legacy = performance.timing;
+      const legacyBase = legacy && legacy.navigationStart > 0 ? legacy.navigationStart : 0;
+      const dcl = entry && entry.domContentLoadedEventEnd > 0
+        ? entry.domContentLoadedEventEnd
+        : legacyBase && legacy.domContentLoadedEventEnd > legacyBase
+          ? legacy.domContentLoadedEventEnd - legacyBase
+          : 0;
+      const domInteractive = entry && entry.domInteractive > 0
+        ? entry.domInteractive
+        : legacyBase && legacy.domInteractive > legacyBase
+          ? legacy.domInteractive - legacyBase
+          : 0;
       return {
-        dcl: entry ? entry.domContentLoadedEventEnd : 0,
+        domInteractive,
+        dcl,
         load: entry ? entry.loadEventEnd : 0,
         hasSolid: Boolean(globalThis.__EASYOFFICE_SOLID__),
       };
     });
+    domInteractiveList.push(nav.domInteractive);
     dclList.push(nav.dcl);
     loadList.push(nav.load);
     readyList.push(readyMs);
+    if (nav.hasSolid) solidLoadedRuns += 1;
     await context.close();
   }
   return {
+    solidLoadedRuns,
+    domInteractiveMs: stats(domInteractiveList),
     domContentLoadedMs: stats(dclList),
     loadMs: stats(loadList),
     workspaceReadyMs: stats(readyList),

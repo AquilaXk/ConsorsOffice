@@ -11,6 +11,10 @@
   // never writes innerHTML/outerHTML or inline style attributes.
 
   const MOUNTED_ROOTS = new WeakMap();
+  const FORBIDDEN_CSP_PROPS = new Set(["style", "innerhtml", "outerhtml", "srcdoc"]);
+  const HTML_BOOLEAN_ATTRS = new Set([
+    "disabled", "hidden", "checked", "readonly", "required", "multiple", "selected", "open",
+  ]);
 
   function getSolid() {
     const runtime = host.__EASYOFFICE_SOLID__;
@@ -22,6 +26,31 @@
 
   function isAvailable() {
     return getSolid() !== null;
+  }
+
+  function onReady(fn) {
+    if (typeof fn !== "function") {
+      throw new TypeError("onReady requires a callback function");
+    }
+    const runtime = getSolid();
+    if (runtime) {
+      fn(runtime);
+      return () => {};
+    }
+    if (!Array.isArray(host.__EASYOFFICE_SOLID_READY_CBS__)) {
+      host.__EASYOFFICE_SOLID_READY_CBS__ = [];
+    }
+    host.__EASYOFFICE_SOLID_READY_CBS__.push(fn);
+    return () => {
+      const list = host.__EASYOFFICE_SOLID_READY_CBS__;
+      if (!Array.isArray(list)) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    };
+  }
+
+  function isPlainObject(value) {
+    return Boolean(value && typeof value === "object" && !Array.isArray(value));
   }
 
   function isContainerElement(node) {
@@ -60,7 +89,18 @@
           if (!Object.hasOwn(props, key)) continue;
           const val = props[key];
           if (val === undefined || val === null) continue;
-          if (key === "className") {
+          const lower = key.toLowerCase();
+          if (FORBIDDEN_CSP_PROPS.has(lower)) {
+            throw new Error(`Prop "${key}" is forbidden by the shell CSP contract`);
+          }
+          if (lower.startsWith("on")) {
+            if (lower.length <= 2 || typeof val !== "function") {
+              throw new Error(`Inline event handler prop "${key}" is forbidden by the shell CSP contract`);
+            }
+            const eventName = lower.slice(2);
+            node.addEventListener(eventName, val);
+            Solid.onCleanup(() => node.removeEventListener?.(eventName, val));
+          } else if (key === "className") {
             node.className = String(val);
           } else if (key === "id") {
             node.id = String(val);
@@ -68,12 +108,9 @@
             node.textContent = String(val);
           } else if (key === "type") {
             node.type = String(val);
-          } else if (key.charCodeAt(0) === 111 && key.charCodeAt(1) === 110 && typeof val === "function") {
-            const eventName = key.slice(2).toLowerCase();
-            node.addEventListener(eventName, val);
-            Solid.onCleanup(() => node.removeEventListener?.(eventName, val));
-          } else if (key === "style") {
-            throw new Error("Inline style attributes are forbidden by the shell CSP contract");
+          } else if (HTML_BOOLEAN_ATTRS.has(lower) && typeof val === "boolean") {
+            if (val) node.setAttribute(lower, "");
+            else node.removeAttribute?.(lower);
           } else {
             node.setAttribute(key, String(val));
           }
@@ -96,22 +133,43 @@
      */
     function bindList(parent, itemsAccessor, renderItemFn, renderEmptyFn) {
       if (!isContainerElement(parent)) throw new TypeError("bindList requires a valid DOM container");
+      if (typeof itemsAccessor !== "function" || typeof renderItemFn !== "function") {
+        throw new TypeError("bindList requires itemsAccessor and renderItemFn functions");
+      }
       const mapped = Solid.createMemo(Solid.mapArray(itemsAccessor, (item, index) => renderItemFn(item, index)));
       let emptyNode = null;
+      let emptyDispose = null;
+
+      function ensureEmptyNode() {
+        if (emptyNode) return emptyNode;
+        if (typeof renderEmptyFn !== "function") return null;
+        let dispose = null;
+        try {
+          emptyNode = Solid.createRoot((d) => {
+            dispose = d;
+            return renderEmptyFn();
+          });
+          emptyDispose = dispose;
+          return emptyNode;
+        } catch (err) {
+          dispose?.();
+          emptyNode = null;
+          emptyDispose = null;
+          throw err;
+        }
+      }
 
       Solid.createEffect(() => {
         const nodes = mapped();
         if (!Array.isArray(nodes) || nodes.length === 0) {
+          const empty = ensureEmptyNode();
           let cur = parent.firstChild;
           while (cur) {
             const next = cur.nextSibling;
-            if (cur !== emptyNode) parent.removeChild(cur);
+            if (cur !== empty) parent.removeChild(cur);
             cur = next;
           }
-          if (typeof renderEmptyFn === "function") {
-            if (!emptyNode) emptyNode = Solid.untrack(() => renderEmptyFn());
-            if (emptyNode && emptyNode.parentNode !== parent) parent.appendChild(emptyNode);
-          }
+          if (empty && empty.parentNode !== parent) parent.appendChild(empty);
           return;
         }
 
@@ -119,12 +177,14 @@
           parent.removeChild(emptyNode);
         }
 
-        const keep = new Set(nodes);
-        let cur = parent.firstChild;
-        while (cur) {
-          const next = cur.nextSibling;
-          if (!keep.has(cur)) parent.removeChild(cur);
-          cur = next;
+        if (parent.firstChild) {
+          const keep = new Set(nodes);
+          let cur = parent.firstChild;
+          while (cur) {
+            const next = cur.nextSibling;
+            if (!keep.has(cur)) parent.removeChild(cur);
+            cur = next;
+          }
         }
 
         let cursor = parent.firstChild;
@@ -140,6 +200,11 @@
       });
 
       Solid.onCleanup(() => {
+        if (emptyDispose) {
+          const dispose = emptyDispose;
+          emptyDispose = null;
+          dispose();
+        }
         if (emptyNode && emptyNode.parentNode === parent) parent.removeChild(emptyNode);
         emptyNode = null;
       });
@@ -177,13 +242,14 @@
       throw new Error("Reactive runtime is not initialized");
     }
     const name = typeof options?.name === "string" && options.name.trim() ? options.name.trim() : "shell-island";
-    const initialState = options && Object.hasOwn(options, "initialState") ? options.initialState : {};
+    const hasInitialState = Boolean(options && Object.hasOwn(options, "initialState"));
+    const initialState = hasInitialState ? options.initialState : {};
     const doc = options?.document || container.ownerDocument || host.document;
 
     const existing = MOUNTED_ROOTS.get(container);
     if (existing) {
       if (existing.name === name) {
-        if (initialState && typeof initialState === "object") existing.controller.update(initialState);
+        if (hasInitialState) existing.controller.update(initialState);
         return existing.controller;
       }
       unmountIsland(container);
@@ -198,26 +264,34 @@
     let stateSetter = null;
     let api = null;
 
-    Solid.createRoot((dispose) => {
-      disposeRoot = dispose;
-      const [state, setState] = Solid.createSignal(
-        initialState && typeof initialState === "object" ? { ...initialState } : initialState
-      );
-      stateGetter = state;
-      stateSetter = setState;
+    try {
+      Solid.createRoot((dispose) => {
+        disposeRoot = dispose;
+        const [state, setState] = Solid.createSignal(
+          isPlainObject(initialState) ? { ...initialState } : initialState
+        );
+        stateGetter = state;
+        stateSetter = setState;
 
-      const dom = createDomHelpers(doc, Solid);
-      api = setupFn({
-        Solid,
-        container,
-        document: doc,
-        state,
-        setState,
-        el: dom.el,
-        bindList: dom.bindList,
-        createShellSignalBridge,
+        const dom = createDomHelpers(doc, Solid);
+        api = setupFn({
+          Solid,
+          container,
+          document: doc,
+          state,
+          setState,
+          el: dom.el,
+          bindList: dom.bindList,
+          createShellSignalBridge,
+        });
       });
-    });
+    } catch (err) {
+      mounted = false;
+      disposeRoot?.();
+      clearChildren(container);
+      if (container.dataset) delete container.dataset.eoSolidIsland;
+      throw err;
+    }
 
     const controller = {
       name,
@@ -229,7 +303,7 @@
         Solid.batch(() => {
           stateSetter((prev) => {
             if (typeof patch === "function") return patch(prev);
-            if (prev && typeof prev === "object" && patch && typeof patch === "object") {
+            if (isPlainObject(prev) && isPlainObject(patch)) {
               return { ...prev, ...patch };
             }
             return patch;
@@ -258,6 +332,7 @@
 
   host.__EASYOFFICE_SOLID_ISLAND__ = Object.freeze({
     isAvailable,
+    onReady,
     mountIsland,
     unmountIsland,
     getMountedIsland,

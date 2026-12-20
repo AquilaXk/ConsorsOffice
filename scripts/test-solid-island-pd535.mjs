@@ -141,6 +141,178 @@ test("PD-535: solid-island lifecycle, idempotent update, signal bridge, CSP guar
   assert.equal(hostBox.children.length, 0);
 });
 
+test("PD-535 regressions: emptyNode listener lifecycle, setup throw cleanup, CSP guards, array/primitive state", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd535-regressions" });
+  await flushAsyncTurns(8);
+
+  const island = h.host.__EASYOFFICE_SOLID_ISLAND__;
+  const box = h.document.createElement("div");
+  h.document.body.appendChild(box);
+
+  // 1. Setup throw must dispose reactive root, unsubscribe signal bridge, clear DOM, and clear dataset marker.
+  let leakedUnsub = 0;
+  assert.throws(
+    () =>
+      island.mountIsland(box, { name: "throw-check", document: h.document }, ({ el, container, createShellSignalBridge }) => {
+        createShellSignalBridge(
+          () => () => {
+            leakedUnsub += 1;
+          },
+          () => 1
+        );
+        container.appendChild(el("span", { textContent: "orphan" }));
+        el("div", { STYLE: "color:red" });
+      }),
+    /CSP/
+  );
+  assert.equal(leakedUnsub, 1, "signal bridge must unsubscribe when setup throws");
+  assert.equal(box.children.length, 0, "container must be emptied when setup throws");
+  assert.equal(box.dataset.eoSolidIsland, undefined, "dataset marker must be cleared when setup throws");
+  assert.equal(island.getMountedIsland(box), null);
+
+  // 2. CSP guard rejects case-variant style, inline on* string attributes, HTML sinks, and bare 'on'.
+  for (const badProps of [
+    { STYLE: "color:red" },
+    { onclick: "alert(1)" },
+    { onClick: "alert(1)" },
+    { on: () => {} },
+    { innerHTML: "<b>x</b>" },
+    { outerHTML: "<b>x</b>" },
+    { srcdoc: "<script></script>" },
+  ]) {
+    assert.throws(
+      () =>
+        island.mountIsland(box, { name: "csp-prop", document: h.document }, ({ el }) => {
+          el("div", badProps);
+        }),
+      /CSP/,
+      `prop ${Object.keys(badProps)[0]} must be rejected by CSP guard`
+    );
+    assert.equal(box.dataset.eoSolidIsland, undefined);
+  }
+
+  // 3. HTML boolean attributes omit when false and set when true; ARIA keeps string values.
+  const boolCtrl = island.mountIsland(box, { name: "bool-attrs", document: h.document }, ({ el, container }) => {
+    const enabledBtn = el("button", { type: "button", disabled: false, "aria-selected": "false" });
+    const disabledBtn = el("button", { type: "button", disabled: true, hidden: true });
+    container.appendChild(enabledBtn);
+    container.appendChild(disabledBtn);
+    return { enabledBtn, disabledBtn };
+  });
+  assert.equal(boolCtrl.api.enabledBtn.getAttribute("disabled"), null, "disabled:false must not set disabled attribute");
+  assert.equal(boolCtrl.api.enabledBtn.getAttribute("aria-selected"), "false");
+  assert.equal(boolCtrl.api.disabledBtn.getAttribute("disabled"), "");
+  assert.equal(boolCtrl.api.disabledBtn.getAttribute("hidden"), "");
+  boolCtrl.unmount();
+
+  // 4. bindList emptyNode event listeners survive [] -> [item] -> [] transitions and clean up on unmount.
+  let emptyClicks = 0;
+  const emptyCtrl = island.mountIsland(
+    box,
+    { name: "empty-lifecycle", document: h.document, initialState: { items: [] } },
+    ({ container, state, el, bindList }) => {
+      bindList(
+        container,
+        () => state().items,
+        (item) => el("div", { className: "row", textContent: item.name }),
+        () => el("button", { type: "button", className: "empty-cta", textContent: "새로 만들기", onClick: () => { emptyClicks += 1; } })
+      );
+    }
+  );
+  assert.equal(box.children.length, 1);
+  const emptyBtn = box.children[0];
+  emptyBtn.click();
+  assert.equal(emptyClicks, 1);
+  // Transition to non-empty, then back to empty.
+  emptyCtrl.update({ items: [{ name: "항목" }] });
+  assert.equal(box.children[0].className, "row");
+  emptyCtrl.update({ items: [] });
+  assert.equal(box.children[0], emptyBtn);
+  emptyBtn.click();
+  assert.equal(emptyClicks, 2, "emptyNode click listener must remain active after non-empty -> empty roundtrip");
+  emptyCtrl.unmount();
+  emptyBtn.click();
+  assert.equal(emptyClicks, 2, "emptyNode click listener must be removed on island unmount");
+
+  // 5. Array initialState/update preserves Array identity; primitive initialState updates on idempotent remount.
+  const arrCtrl = island.mountIsland(box, { name: "arr-state", document: h.document, initialState: [1, 2] }, () => {});
+  assert.equal(Array.isArray(arrCtrl.getState()), true, "array initialState must stay an Array");
+  assert.deepEqual(arrCtrl.getState(), [1, 2]);
+  arrCtrl.update([3, 4]);
+  assert.equal(Array.isArray(arrCtrl.getState()), true, "array update must stay an Array");
+  assert.deepEqual(arrCtrl.getState(), [3, 4]);
+  arrCtrl.unmount();
+
+  const numCtrl = island.mountIsland(box, { name: "num-state", document: h.document, initialState: 5 }, () => {});
+  assert.equal(numCtrl.getState(), 5);
+  island.mountIsland(box, { name: "num-state", document: h.document, initialState: 0 }, () => {});
+  assert.equal(numCtrl.getState(), 0, "idempotent remount with primitive falsy initialState (0) must update state");
+  numCtrl.unmount();
+});
+
+test("PD-535 regressions: palette pre-boot readiness queue, keydown module-switch refresh, and duplicate-key isolation", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd535-palette-edge" });
+  await flushAsyncTurns(8);
+
+  const doc = h.document;
+  const modal = doc.getElementById("cmd-palette-modal");
+  const input = doc.getElementById("cmd-search-input");
+  const list = doc.getElementById("cmd-palette-list");
+  const openBtn = doc.getElementById("btn-command-palette");
+
+  // 1. Pre-boot race: opening palette before solid-boot.js finishes queues mount cleanly via onReady.
+  const savedSolid = h.host.__EASYOFFICE_SOLID__;
+  h.host.__EASYOFFICE_SOLID__ = null;
+  h.host.__EASYOFFICE_SOLID_READY_CBS__ = [];
+  assert.doesNotThrow(() => openBtn.click(), "opening palette before solid-boot resolves must not throw");
+  assert.equal(modal.open, true);
+  input.value = "저장";
+  assert.doesNotThrow(() => input.dispatchEvent({ type: "input", target: input }));
+  assert.equal(list.children.length, 0);
+
+  // Simulate solid-boot.js finishing.
+  h.host.__EASYOFFICE_SOLID__ = savedSolid;
+  for (const fn of h.host.__EASYOFFICE_SOLID_READY_CBS__.splice(0)) fn(savedSolid);
+  assert.equal(list.dataset.eoSolidIsland, "command-palette");
+  assert.ok(list.children.length >= 1, "queued palette render must populate once Solid boots");
+  assert.equal(list.children[0].querySelector(".cp-item-label")?.textContent, "저장");
+
+  // 2. Module switch while palette stays open refreshes catalog on ArrowDown without typing.
+  input.value = "";
+  input.dispatchEvent({ type: "input", target: input });
+  await h.host.__EASYOFFICE_ACTIVATE_MODULE__("HWP");
+  await flushAsyncTurns(4);
+  h.sandbox.dispatchWindowKeydown({ key: "ArrowDown" });
+  const hwpTitles = [...list.querySelectorAll(".cp-item-label")].map((el) => el.textContent);
+  assert.ok(hwpTitles.includes("되돌리기"), "keydown while open after module switch must refresh catalog to active module");
+  modal.close();
+
+  // 3. Duplicate module|id|title|shortcut keys keep distinct run closures.
+  const ran = [];
+  const prevExtra = h.host.__EASYOFFICE_EXTRA_PALETTE_ITEMS__;
+  h.host.__EASYOFFICE_EXTRA_PALETTE_ITEMS__ = (mod, fmt, runNativeMenu) => [
+    ...(prevExtra ? prevExtra(mod, fmt, runNativeMenu) : []),
+    { id: "dup-cmd", module: mod, title: "중복키테스트", shortcut: "", searchKey: "중복키테스트", run: () => ran.push("first") },
+    { id: "dup-cmd", module: mod, title: "중복키테스트", shortcut: "", searchKey: "중복키테스트", run: () => ran.push("second") },
+  ];
+  try {
+    openBtn.click();
+    input.value = "중복키테스트";
+    input.dispatchEvent({ type: "input", target: input });
+    const rows = [...list.querySelectorAll(".cp-item")];
+    assert.equal(rows.length, 2);
+    rows[0].click();
+    openBtn.click();
+    input.value = "중복키테스트";
+    input.dispatchEvent({ type: "input", target: input });
+    const rows2 = [...list.querySelectorAll(".cp-item")];
+    rows2[1].click();
+    assert.deepEqual(ran, ["first", "second"], "duplicate palette keys must not overwrite each other's run closure");
+  } finally {
+    h.host.__EASYOFFICE_EXTRA_PALETTE_ITEMS__ = prevExtra;
+  }
+});
+
 test("PD-535: command palette pilot mounts reactively, reuses DOM nodes, and keeps editing cores isolated", async () => {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd535-palette" });
   await flushAsyncTurns(8);

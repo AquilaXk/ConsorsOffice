@@ -30,6 +30,8 @@
     let cachedItemByKey = new Map();
     let paletteIsland = null;
     let lastContextKey = "";
+    let pendingBootSync = null;
+    let cancelPendingBoot = null;
 
     function paletteContextKey() {
       const activeModule = getActiveModule();
@@ -57,19 +59,27 @@
     function collectStablePaletteItems() {
       const fresh = collectCommandPaletteItems();
       const nextCache = new Map();
+      const seenKeys = new Map();
       const stable = [];
       for (const raw of fresh) {
-        const key = `${raw.module}|${raw.id}|${raw.title}|${raw.shortcut || ""}`;
+        const title = String(raw.title || "");
+        const searchKey = String(raw.searchKey || "");
+        const baseKey = `${raw.module}|${raw.id}|${title}|${raw.shortcut || ""}`;
+        const dup = (seenKeys.get(baseKey) || 0) + 1;
+        seenKeys.set(baseKey, dup);
+        const key = dup === 1 ? baseKey : `${baseKey}#${dup}`;
         let entry = cachedItemByKey.get(key);
         if (entry) {
           entry.run = raw.run;
-          entry.searchKey = raw.searchKey;
-          entry.searchKeyLower = raw.searchKey.toLowerCase();
+          entry.searchKey = searchKey;
+          entry.searchKeyLower = searchKey.toLowerCase();
         } else {
           entry = {
             ...raw,
-            titleLower: raw.title.toLowerCase(),
-            searchKeyLower: raw.searchKey.toLowerCase(),
+            title,
+            searchKey,
+            titleLower: title.toLowerCase(),
+            searchKeyLower: searchKey.toLowerCase(),
           };
         }
         nextCache.set(key, entry);
@@ -79,15 +89,39 @@
       return stable;
     }
 
+    function queueBootSync(refresh, filterText) {
+      const islandRuntime = host.__EASYOFFICE_SOLID_ISLAND__;
+      if (!islandRuntime?.onReady) {
+        throw new Error("Shell reactive island runtime is unavailable for command palette");
+      }
+      pendingBootSync = {
+        refresh: Boolean(refresh || pendingBootSync?.refresh),
+        query: String(filterText || ""),
+      };
+      if (!cancelPendingBoot) {
+        cancelPendingBoot = islandRuntime.onReady(() => {
+          cancelPendingBoot = null;
+          const pending = pendingBootSync;
+          pendingBootSync = null;
+          if (!pending) return;
+          if (pending.refresh) refreshPaletteCatalog(pending.query);
+          else updatePaletteQuery(pending.query);
+        });
+      }
+    }
+
     function ensurePaletteIsland() {
       const listEl = document.getElementById("cmd-palette-list");
       if (!listEl) return null;
-      if (paletteIsland && paletteIsland.isMounted() && host.__EASYOFFICE_SOLID_ISLAND__?.getMountedIsland(listEl) === paletteIsland) {
+      const islandRuntime = host.__EASYOFFICE_SOLID_ISLAND__;
+      if (!islandRuntime) {
+        throw new Error("Shell reactive island adapter is unavailable for command palette");
+      }
+      if (paletteIsland && paletteIsland.isMounted() && islandRuntime.getMountedIsland(listEl) === paletteIsland) {
         return paletteIsland;
       }
-      const islandRuntime = host.__EASYOFFICE_SOLID_ISLAND__;
-      if (!islandRuntime?.isAvailable?.()) {
-        throw new Error("Shell reactive island runtime is unavailable for command palette");
+      if (!islandRuntime.isAvailable?.()) {
+        return null;
       }
       paletteIsland = islandRuntime.mountIsland(
         listEl,
@@ -234,8 +268,12 @@
     }
 
     function refreshPaletteCatalog(filterText) {
+      if (!document.getElementById("cmd-palette-list")) return;
       const island = ensurePaletteIsland();
-      if (!island) return;
+      if (!island) {
+        queueBootSync(true, filterText);
+        return;
+      }
       lastContextKey = paletteContextKey();
       island.update({
         allItems: collectStablePaletteItems(),
@@ -245,8 +283,12 @@
     }
 
     function updatePaletteQuery(filterText) {
+      if (!document.getElementById("cmd-palette-list")) return;
       const island = ensurePaletteIsland();
-      if (!island) return;
+      if (!island) {
+        queueBootSync(false, filterText);
+        return;
+      }
       const cur = island.getState();
       const ctxKey = paletteContextKey();
       const needsCatalog = ctxKey !== lastContextKey || !cur || !Array.isArray(cur.allItems) || cur.allItems.length === 0;
@@ -282,7 +324,13 @@
         e.preventDefault();
         return void cmdSearchInput?.focus();
       }
-      const island = ensurePaletteIsland();
+      const ctxKey = paletteContextKey();
+      let island = ensurePaletteIsland();
+      if (!island) return;
+      if (ctxKey !== lastContextKey) {
+        refreshPaletteCatalog(cmdSearchInput ? cmdSearchInput.value : "");
+        island = ensurePaletteIsland();
+      }
       const items = island?.api?.getFilteredItems?.() || [];
       const curIdx = island?.api?.getActiveIdx?.() ?? -1;
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key] || 0;

@@ -23,6 +23,35 @@
     return offsets;
   }
 
+  /** 첫 번째 유니코드 코드 포인트와 나머지를 서로게이트 쌍을 쪼개지 않고 분리한다(3단계 편집 ②→③용). */
+  function splitFirstCodePoint(text) {
+    const source = String(text ?? "");
+    if (!source) return { first: "", firstLen: 0, rest: "" };
+    const cp = source.codePointAt(0);
+    const firstLen = cp > 0xffff ? 2 : 1;
+    return {
+      first: source.slice(0, firstLen),
+      firstLen,
+      rest: source.slice(firstLen),
+    };
+  }
+
+  /**
+   * 3단계 편집 연출 계획:
+   * ① 교체할 기존 텍스트 선택 하이라이트(구조 변경이거나 교체할 기존 텍스트가 없으면 생략)
+   * ② 첫 글자(코드 포인트)로 선택 구간을 한 번에 교체
+   * ③ 나머지 텍스트를 글자 단위로 순차 삽입
+   */
+  function planThreeStageEdit(text, { hasExisting = false, structural = false } = {}) {
+    const { first, firstLen, rest } = splitFirstCodePoint(text);
+    return {
+      skipSelection: Boolean(structural) || !hasExisting,
+      firstChar: first,
+      firstLength: firstLen,
+      restText: rest,
+    };
+  }
+
   function createTypist({
     setTimeout = host.setTimeout.bind(host),
     clearTimeout = host.clearTimeout.bind(host),
@@ -150,6 +179,6 @@
   }
 
   host.__EASYOFFICE_COPILOT_TYPING__ = Object.freeze({
-    DEFAULT_TYPE_SPEED, MAX_TOTAL_MS, SENTENCE_PAUSE_MS, createTypist, stopsOf,
+    DEFAULT_TYPE_SPEED, MAX_TOTAL_MS, SENTENCE_PAUSE_MS, createTypist, stopsOf, splitFirstCodePoint, planThreeStageEdit,
   });
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

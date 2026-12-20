@@ -103,6 +103,7 @@
       return {
         steps: [
           ...insertSteps,
+          { act: "pan", label: "배치 위치로 이동", slideFrame: () => frameOf(want) },
           {
             act: "drag",
             label: "상자 옮기기",

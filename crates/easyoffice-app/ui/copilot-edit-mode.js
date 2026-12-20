@@ -291,6 +291,8 @@
       setStatusFeedback,
       panelExtras,
       runTurn,
+      onPresenceState,
+      onPresenceExit,
     } = deps;
 
     function itemHandlersFor(msg) {
@@ -366,6 +368,7 @@
     async function accept(msg, { below = false } = {}) {
       await runVerifiedReview(msg, async (change, ops, token) => {
         const opsToApply = below ? copilotActions.insertBelowOperations(change.mod, ops) : ops;
+        onPresenceState?.("editing");
         const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", opsToApply, msg.id);
         copilotActions.clearPreview();
         if (token !== getActiveRunToken()) return false;
@@ -379,6 +382,7 @@
           msg.locations = msg.locations.length === 0 ? appliedRes.locations : [...msg.locations, ...appliedRes.locations];
         }
         if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
+        onPresenceExit?.({ immediate: Boolean(appliedRes.interrupted) });
         return !appliedRes.interrupted;
       });
     }
@@ -386,10 +390,12 @@
     async function acceptItem(msg, entry) {
       if (!entry?.op || entryStatus(entry) !== "pending") return;
       await runVerifiedReview(msg, async (change, _curOps, token) => {
+        onPresenceState?.("editing");
         const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", [entry.op], msg.id);
         copilotActions.clearPreview();
         if (token !== getActiveRunToken()) return false;
         if (!appliedRes.applied) {
+          onPresenceState?.("reviewing");
           showPendingPreview(msg);
           return false;
         }
@@ -401,11 +407,13 @@
         if (restOps.length === 0) {
           change.state = "accepted";
           msg.updatedInPlace = msg.applied;
+          onPresenceExit?.({ immediate: Boolean(appliedRes.interrupted) });
           return !appliedRes.interrupted;
         }
         change.operations = restOps;
         change.insertBelow = canInsertBelow(change.mod, restOps);
         change.fingerprint = copilotActions.fingerprint(change.mod, restOps);
+        onPresenceState?.("reviewing");
         showPendingPreview(msg);
         return false;
       });
@@ -421,6 +429,7 @@
         const anyAccepted = (change.changes?.entries || []).some((e) => e.status === "accepted");
         change.state = anyAccepted ? "accepted" : "rejected";
         msg.updatedInPlace = anyAccepted && Boolean(msg.applied);
+        onPresenceExit?.();
         renderThread({ keepScroll: true });
         syncComposerControls();
         panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
@@ -443,6 +452,7 @@
       msg.change.state = anyAccepted ? "accepted" : "rejected";
       msg.updatedInPlace = anyAccepted && Boolean(msg.applied);
       copilotActions.clearPreview();
+      onPresenceExit?.();
       renderThread();
       panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
     }
@@ -450,6 +460,7 @@
     function keep(msg) {
       if (msg?.change?.state !== "draft" || isBusy()) return;
       msg.change.state = "kept";
+      onPresenceExit?.();
       renderThread();
     }
 
@@ -462,6 +473,7 @@
       }
       msg.undone = true;
       msg.change.state = "discarded";
+      onPresenceExit?.({ immediate: true });
       renderThread();
     }
 

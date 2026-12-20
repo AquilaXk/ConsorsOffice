@@ -1580,8 +1580,9 @@
   flex-shrink: 0;
 }
 
-/* ── 코파일럿 포인터·캐럿·선택 강조 (PD-268) ──────────────────────────────────────────
-   ConsorsOffice 자체 오버레이 포인터(14x18)와 캐럿·반투명 선택 강조 레이어. 참조 앱에 없는 부품이라 모서리는 직각이고 그림자·그러데이션이 없다. */
+/* ── 코파일럿 포인터·캐럿·선택 강조 및 에이전트 Presence (PD-268, PD-528) ──────────────
+   ConsorsOffice 자체 오버레이 포인터(14x18)와 캐럿·반투명 선택 강조 레이어.
+   코파일럿은 사람 협업자가 아닌 AI 에이전트로 전용 색(--copilot-presence-*)과 상태 배지를 표시한다. */
 .doc-scroll-container {
   position: relative;
 }
@@ -1595,20 +1596,23 @@
 .eo-copilot-cursor-layer[hidden] {
   display: none;
 }
+.eo-copilot-cursor-layer.is-exiting {
+  transition: opacity var(--copilot-presence-exit-duration) var(--copilot-ease);
+}
 .eo-copilot-selection-layer {
   position: absolute;
   inset: 0;
 }
 .eo-copilot-selection {
   position: absolute;
-  background: var(--accent-primary);
-  opacity: 0.3;
+  background: var(--copilot-presence-selection);
+  outline: 1px solid var(--copilot-presence-border);
 }
 .eo-copilot-text-caret {
   position: absolute;
   width: 0;
-  border-left: 1px solid var(--accent-primary);
-  border-right: 1px solid var(--accent-primary);
+  border-left: 1px solid var(--copilot-presence-color);
+  border-right: 1px solid var(--copilot-presence-color);
   margin-left: -1px;
 }
 .eo-copilot-text-caret.is-idle {
@@ -1635,14 +1639,14 @@
   overflow: visible;
 }
 .eo-copilot-arrow-outline {
-  fill: var(--ui-text-on-accent);
-  stroke: var(--ui-text-on-accent);
+  fill: var(--copilot-presence-fg);
+  stroke: var(--copilot-presence-fg);
   stroke-width: 5;
   stroke-linejoin: round;
 }
 .eo-copilot-arrow-body {
-  fill: var(--accent-primary);
-  stroke: var(--accent-primary);
+  fill: var(--copilot-presence-color);
+  stroke: var(--copilot-presence-color);
   stroke-width: 2;
   stroke-linejoin: round;
 }
@@ -1659,38 +1663,131 @@
   fill: none;
 }
 .eo-copilot-ring-outline {
-  stroke: color-mix(in srgb, var(--ui-text-on-accent) 53%, transparent);
+  stroke: color-mix(in srgb, var(--copilot-presence-fg) 53%, transparent);
   stroke-width: 3;
 }
 .eo-copilot-ring-body {
-  stroke: var(--accent-primary);
+  stroke: var(--copilot-presence-color);
   stroke-width: 1;
 }
-.eo-copilot-label {
+.eo-copilot-tag {
   position: absolute;
   left: 6px;
   top: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1);
+  white-space: nowrap;
+}
+.eo-copilot-label {
   box-sizing: border-box;
-  padding: var(--space-1) var(--space-3);
+  padding: var(--copilot-u-0_5) var(--copilot-u-1_5);
   font-family: var(--font-family-ui);
   font-size: var(--copilot-font-xs);
   font-weight: 600;
   line-height: var(--copilot-leading-xs);
   white-space: nowrap;
-  color: var(--ui-text-on-accent);
-  background: var(--accent-primary);
-  border: 1px solid var(--ui-text-on-accent);
-  border-radius: 0;
+  color: var(--copilot-presence-fg);
+  background: var(--copilot-presence-color);
+  border: 1px solid var(--copilot-presence-fg);
+  border-radius: var(--copilot-radius-sm);
 }
 .eo-copilot-label[hidden] {
   display: none;
 }
-:root[data-theme-effective="dark"] .eo-copilot-label {
-  color: var(--ui-bg);
+.eo-copilot-status {
+  box-sizing: border-box;
+  padding: var(--copilot-u-0_5) var(--copilot-u-1_5);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  font-weight: 500;
+  line-height: var(--copilot-leading-xs);
+  white-space: nowrap;
+  color: var(--copilot-foreground);
+  background: var(--copilot-popover);
+  border: 1px solid var(--copilot-presence-border);
+  border-radius: var(--copilot-radius-sm);
+}
+.eo-copilot-status[hidden] {
+  display: none;
+}
+.eo-copilot-pointer[data-presence-state="reading"] .eo-copilot-status {
+  border-color: var(--copilot-presence-reading);
+}
+.eo-copilot-pointer[data-presence-state="editing"] .eo-copilot-status {
+  border-color: var(--copilot-presence-editing);
+}
+.eo-copilot-pointer[data-presence-state="reviewing"] .eo-copilot-status {
+  border-color: var(--copilot-presence-reviewing);
+}
+
+/* ── 패널 머리글 에이전트 Presence 배지 (PD-534) ── */
+.eo-copilot-presence-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1);
+  flex-shrink: 0;
+  padding: var(--copilot-u-0_5) var(--copilot-u-2);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-foreground);
+  background: var(--copilot-presence-soft);
+  border: 1px solid var(--copilot-presence-border);
+  border-radius: var(--copilot-pill-radius);
+  white-space: nowrap;
+  transition: opacity var(--copilot-presence-exit-duration) var(--copilot-ease), transform var(--copilot-presence-exit-duration) var(--copilot-ease);
+}
+.eo-copilot-presence-pill[hidden] {
+  display: none;
+}
+.eo-copilot-presence-pill.is-exiting {
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--copilot-enter-rise-1)));
+}
+.eo-copilot-presence-dot {
+  width: var(--copilot-presence-dot-size);
+  height: var(--copilot-presence-dot-size);
+  border-radius: var(--copilot-pill-radius);
+  background: var(--copilot-presence-color);
+  flex-shrink: 0;
+  animation: eo-copilot-presence-pulse var(--copilot-presence-pulse-duration) var(--copilot-ease) infinite;
+}
+.eo-copilot-presence-pill[data-presence-state="reading"] .eo-copilot-presence-dot {
+  background: var(--copilot-presence-reading);
+}
+.eo-copilot-presence-pill[data-presence-state="editing"] .eo-copilot-presence-dot {
+  background: var(--copilot-presence-editing);
+}
+.eo-copilot-presence-pill[data-presence-state="reviewing"] .eo-copilot-presence-dot {
+  background: var(--copilot-presence-reviewing);
+}
+.eo-copilot-presence-name {
+  font-weight: 600;
+  color: var(--copilot-presence-color);
+}
+.eo-copilot-presence-state {
+  color: var(--copilot-muted-foreground);
+}
+.eo-copilot-presence-state[hidden] {
+  display: none;
+}
+@keyframes eo-copilot-presence-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .eo-copilot-text-caret.is-idle {
+  .eo-copilot-text-caret.is-idle,
+  .eo-copilot-presence-dot {
     animation: none;
+  }
+  .eo-copilot-cursor-layer.is-exiting,
+  .eo-copilot-presence-pill {
+    transition: none;
   }
 }
 

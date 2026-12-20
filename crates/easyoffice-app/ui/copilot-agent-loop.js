@@ -597,10 +597,16 @@
         onStreamText,
         onActiveRequestId,
         onToolStep,
+        onPresenceState,
       } = params;
 
       const streaming = Boolean(canStreamIpc?.());
       const compactApi = host.__EASYOFFICE_COPILOT_CONTEXT_COMPACT__;
+      const toolRegistry = copilotActions.getToolRegistry?.()
+        || host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__?.createDefaultToolRegistry?.()
+        || null;
+      let lastReview = null;
+      onPresenceState?.("reading");
       let priorHistory = compactApi
         ? compactApi.compactHistory(baseReq.history, MAX_HISTORY_SEND)
         : (Array.isArray(baseReq.history) ? baseReq.history.slice(-MAX_HISTORY_SEND) : []).map((h) => ({
@@ -732,6 +738,7 @@
 
         // 1. On-demand read tool execution when the model asked to inspect more context first.
         if (toolCalls.length > 0 && ops.length === 0 && turnIdx + 1 < MAX_TURNS) {
+          onPresenceState?.("reading");
           const toolJson = await executeToolCalls(baseReq.module, toolCalls, compactor);
           if (isCancelled()) return null;
           const describeToolCall = host.__EASYOFFICE_COPILOT_STEP_LABELS__.describeToolCall;
@@ -775,20 +782,28 @@
           continue;
         }
 
-        // 3. Deterministic post-verification gate before presenting edit preview (DOC / HWP / SLIDE / SHEET).
+        // 3. Pre-apply self-review stage (PD-528): action-unit schema & domain verification before presenting edits.
         if (
           baseReq.mode === "edit"
           && ops.length > 0
           && !baseReq.command
-          && lintRetries < MAX_LINT_RETRIES
-          && turnIdx + 1 < MAX_TURNS
-          && (baseReq.module === "DOC" || baseReq.module === "HWP" || baseReq.module === "SLIDE" || baseReq.module === "SHEET")
+          && (baseReq.module === "DOC" || baseReq.module === "HWP" || baseReq.module === "SLIDE" || baseReq.module === "SHEET" || baseReq.module === "BASE" || baseReq.module === "BOARD")
         ) {
+          onPresenceState?.("reviewing");
           const normalizedOps = copilotActions.normalizeOperations(baseReq.module, ops, params.frozenSelection);
-          const gate = await copilotActions.dryRunVerifyOperations(baseReq.module, normalizedOps, invokeIpc);
+          const verifyDomain = (m, list) => (
+            m === "DOC" || m === "HWP" || m === "SLIDE" || m === "SHEET"
+              ? copilotActions.dryRunVerifyOperations(m, list, invokeIpc)
+              : Promise.resolve({ ok: true, issues: [] })
+          );
+          const gate = toolRegistry?.reviewOperations
+            ? await toolRegistry.reviewOperations(baseReq.module, normalizedOps, { verifyDomain })
+            : await verifyDomain(baseReq.module, normalizedOps);
+          lastReview = gate || { ok: true, stage: "review", checkedCount: normalizedOps.length, issues: [] };
           if (isCancelled()) return null;
-          if (gate && !gate.ok && gate.issues.length > 0) {
+          if (gate && !gate.ok && gate.issues.length > 0 && lintRetries < MAX_LINT_RETRIES && turnIdx + 1 < MAX_TURNS) {
             lintRetries += 1;
+            onToolStep?.("변경 사항 자체 검토");
             if (compactor) {
               const pair = compactor.summarizeValidationFailure(res, normalizedOps, gate.issues);
               compactor.pushStepPair(loopSteps, pair.assistantText, pair.userText);
@@ -827,6 +842,7 @@
       return {
         ...finalRes,
         droppedOperations: totalDropped,
+        ...(lastReview ? { review: lastReview } : {}),
         ...(hasUsage ? { usage: finalUsage, lastContextTokens } : {}),
         ...(didOverflowCompact && priorHistory.length > 0 ? { compactedHistory: priorHistory } : {}),
       };

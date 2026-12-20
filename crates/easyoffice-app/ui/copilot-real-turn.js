@@ -245,6 +245,7 @@
       win: host,
       createCursor,
       createTypist,
+      onPresenceCursor: deps.onPresenceCursor,
       captureSnapshot: () => deps.captureWorkspaceSnapshot(false),
       restoreSnapshot: deps.restoreWorkspaceSnapshot,
       settle: async () => deps.getSheetController()?.drainInFlightSheetWork?.(),

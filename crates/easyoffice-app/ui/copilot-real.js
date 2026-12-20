@@ -13,6 +13,7 @@
   const MAX_REAL_UNITS = 60;
   const PRESS_MS = 90;
   const GAP_MS = 60;
+  const SELECT_HOLD_MS = 90;
   const DRAG_MS = 380;
   const EXPECT_MS = 1500;
   const POLL_MS = 25;
@@ -324,6 +325,7 @@
         const exact = textRange(el, from, to);
         win.getSelection().setBaseAndExtent(exact.startContainer, exact.startOffset, exact.endContainer, exact.endOffset);
         cursor.setSelection(liveSelectionRects());
+        if (to > from) await hold(SELECT_HOLD_MS);
         return start;
       }
 
@@ -339,14 +341,37 @@
           cursor.setSelection([]);
         }
         const caretHost = resolveDocBlock(target);
-        showCaret(caretHost);
+        const fullText = String(step.text ?? "");
+        const typingApi = host.__EASYOFFICE_COPILOT_TYPING__;
+        const split = typingApi?.splitFirstCodePoint
+          ? typingApi.splitFirstCodePoint(fullText)
+          : (() => {
+            if (!fullText) return { first: "", firstLen: 0, rest: "" };
+            const firstLen = fullText.codePointAt(0) > 0xffff ? 2 : 1;
+            return { first: fullText.slice(0, firstLen), firstLen, rest: fullText.slice(firstLen) };
+          })();
+
+        // 3단계 편집 ②: 첫 글자로 선택 영역을 즉시 교체하고 캐럿·이름표 커서를 따라가게 한다.
+        if (split.first) {
+          actuator.typeText(split.first);
+          showCaret(caretHost);
+          guard();
+        } else {
+          showCaret(caretHost);
+        }
+        if (!split.rest) {
+          cursor.setCaret(null);
+          return;
+        }
+
+        // 3단계 편집 ③: 나머지 글자 단위 순차 삽입.
         let typed = 0;
         let failure = null;
         const speedOpts = step.fast
           ? { typeSpeed: CELL_TYPE_SPEED, maxTotalMs: CELL_TYPE_MS, sentencePauseMs: 50 }
           : { typeSpeed: DOC_TYPE_SPEED, maxTotalMs: DOC_TYPE_MS, sentencePauseMs: DOC_SENTENCE_PAUSE_MS };
         typing = createTypist({ onBlink: (idle) => cursor.setIdle(idle), ...speedOpts });
-        await typing.type(step.text, (prefix) => {
+        await typing.type(split.rest, (prefix) => {
           try {
             actuator.typeText(prefix.slice(typed));
             typed = prefix.length;
@@ -557,6 +582,23 @@
           guard();
           if (!applied || applied.applied !== true) throw new StepFailed("한글 편집기 명령 적용 실패: " + (step.label || ""));
           await hold(GAP_MS);
+        } else if (step.act === "pan") {
+          const spatial = host.__EASYOFFICE_COPILOT_SPATIAL__;
+          const reducedMotion = Boolean(win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+          if (spatial && step.boardBounds) {
+            const studio = host.__EASYOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.() || host.__EASYOFFICE_BOARD_STUDIO__ || null;
+            const canvas = screenBoxOf(document.querySelector?.("#board-viewport"));
+            if (studio && canvas) {
+              await spatial.panBoardToBounds(studio, step.boardBounds, { canvasRect: canvas, cursor, reducedMotion });
+            }
+          } else if (spatial && typeof step.slideFrame === "function") {
+            const stage = document.getElementById("slide-stage-box");
+            const targetFrame = step.slideFrame();
+            if (stage && targetFrame) {
+              await spatial.focusSlideArea(stage, targetFrame, { cursor, reducedMotion });
+            }
+          }
+          guard();
         } else if (step.act === "wait") {
           await hold(step.ms);
         }
@@ -615,6 +657,8 @@
         for (const type of handEvents) document.addEventListener(type, onHands, true);
         try {
           cursor.show();
+          cursor.setStatus?.("editing");
+          deps.onPresenceCursor?.(cursor);
           const shell = screenRectOf(document.getElementById("eo-copilot-shell"));
           cursor.place(shell ? shell.left + 24 : 640, shell ? shell.top + 120 : 200);
           for (const op of operations) {
@@ -636,8 +680,13 @@
             completed += 1;
             locations.push(...plan.locations);
           }
+          if (!abort && !failure && typeof cursor.exit === "function") {
+            const reducedMotion = Boolean(win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+            await cursor.exit({ reducedMotion });
+          }
         } finally {
           for (const type of handEvents) document.removeEventListener(type, onHands, true);
+          deps.onPresenceCursor?.(null);
           cursor.hide();
           cursor.destroy();
           actuator.dispose();

@@ -265,8 +265,12 @@
         const el = byId(target.kind === "slide-title" ? "slide-title-zone" : "slide-lower-zone");
         if (!el) return { typed: 0 };
         session.remember(el);
-        await session.glideTo(session.caretAt(el));
-        if (!target.fresh) await session.drag([el]);
+        const hasExisting = !target.fresh && String(el.textContent || "").length > 0;
+        await session.glideTo(session.caretAt(el, 0));
+        if (typeof session.replaceThreeStage === "function") {
+          return session.replaceThreeStage(el, { text: target.text, hasExisting, structural: false });
+        }
+        if (hasExisting) await session.drag([el]);
         if (session.stopped()) return { typed: 0 };
         cursor.setSelection([]);
         el.textContent = "";
@@ -345,8 +349,17 @@
         });
       }
 
-      // 빈 곳에서 끌어 상자를 키우고 손을 떼면 개체가 선택된 채 놓인다.
+      // 빈 곳에서 끌어 상자를 키우고 손을 떼면 개체가 선택된 채 놓인다. 요소 위치가 화면 밖이면 무대를 이동한다.
       async function drawObject(layer, target) {
+        const stage = byId("slide-stage-box");
+        const spatial = host.__EASYOFFICE_COPILOT_SPATIAL__;
+        if (spatial?.focusSlideArea && stage) {
+          await spatial.focusSlideArea(stage, frameOf(target.element), {
+            cursor,
+            reducedMotion: Boolean(session.isReducedMotion?.()),
+          });
+          if (session.stopped()) return { typed: 0 };
+        }
         const frame = frameOf(target.element);
         await session.moveTo(frame.left, frame.top);
         await session.gesture(DRAW_MS, (k) => {
@@ -361,10 +374,19 @@
         return typeObjectText(card, target);
       }
 
-      // 있던 개체를 잡아 새 자리와 크기로 끌고 가고, 글이 바뀌었으면 새 글을 친다.
+      // 있던 개체를 잡아 새 자리와 크기로 끌고 가고, 글이 바뀌었으면 새 글을 친다. 목적지가 화면 밖이면 무대를 이동한다.
       async function reshapeObject(layer, old, target) {
         const api = codec();
+        const stage = byId("slide-stage-box");
+        const spatial = host.__EASYOFFICE_COPILOT_SPATIAL__;
         const size = api.stageSizeOf(aspectOf());
+        if (spatial?.focusSlideArea && stage) {
+          await spatial.focusSlideArea(stage, frameOf(target.element), {
+            cursor,
+            reducedMotion: Boolean(session.isReducedMotion?.()),
+          });
+          if (session.stopped()) return { typed: 0 };
+        }
         const from = frameOf(target.prev);
         await session.moveTo(from.left + from.width / 2, from.top + from.height / 2);
         cursor.setSelection([from]);

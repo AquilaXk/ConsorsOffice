@@ -152,6 +152,7 @@
             to: (el, from) => ({ x: from.x + (want.x - node().x) / unitsPerPx(), y: from.y + (want.y - node().y) / unitsPerPx() }),
             expect: () => near(node()?.x, want.x) && near(node()?.y, want.y),
           },
+          { act: "pan", label: `노드 ${index + 1} 위치로 이동`, boardBounds: want },
           {
             act: "drag",
             label: `노드 ${index + 1} 키우기`,

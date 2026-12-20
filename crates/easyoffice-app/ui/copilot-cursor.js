@@ -4,6 +4,7 @@
   "use strict";
 
   const SVG_NS = "http://www.w3.org/2000/svg";
+  const ACTOR = "copilot";
   const LABEL = "코파일럿";
   // ConsorsOffice 고유 포인터 기하: 원점 (0,0) 촉, 14x18 비대칭 꼬리 화살표, 반지름 14 누름 고리
   const POINTER_WIDTH = 14;
@@ -13,6 +14,13 @@
   const LABEL_PADDING_Y = 3;
   const INACTIVE_ALPHA = 0.35;
   const DOWN_RING_RADIUS = 14;
+  const EXIT_DURATION_MS = 220;
+  const EXIT_LIFT_PX = 6;
+  const STATUS_LABELS = Object.freeze({
+    reading: "읽는 중",
+    editing: "고치는 중",
+    reviewing: "검토 중",
+  });
 
   const cubicEaseOut = (t) => 1 - (1 - t) ** 3;
 
@@ -113,6 +121,8 @@
     layer.id = "eo-copilot-cursor-layer";
     layer.className = "eo-copilot-cursor-layer eo-copilot-transient";
     layer.setAttribute("aria-hidden", "true");
+    layer.dataset.presenceActor = ACTOR;
+    layer.dataset.presenceState = "idle";
     layer.hidden = true;
     const selectionLayer = document.createElement("div");
     selectionLayer.className = "eo-copilot-selection-layer";
@@ -121,6 +131,8 @@
     caret.hidden = true;
     const pointer = document.createElement("div");
     pointer.className = "eo-copilot-pointer";
+    pointer.dataset.presenceActor = ACTOR;
+    pointer.dataset.presenceState = "idle";
     const arrow = svgElement(document, "svg", { width: POINTER_WIDTH, height: POINTER_HEIGHT, viewBox: `0 0 ${POINTER_WIDTH} ${POINTER_HEIGHT}`, "aria-hidden": "true" });
     arrow.setAttribute("class", "eo-copilot-arrow");
     arrow.appendChild(svgElement(document, "polygon", { class: "eo-copilot-arrow-outline", points: ARROW_POINTS }));
@@ -130,14 +142,23 @@
     ring.appendChild(svgElement(document, "circle", { class: "eo-copilot-ring-outline", cx: 0, cy: 0, r: DOWN_RING_RADIUS }));
     ring.appendChild(svgElement(document, "circle", { class: "eo-copilot-ring-body", cx: 0, cy: 0, r: DOWN_RING_RADIUS }));
     ring.setAttribute("hidden", "");
+    const tag = document.createElement("div");
+    tag.className = "eo-copilot-tag";
     const name = document.createElement("span");
     name.className = "eo-copilot-label";
     name.textContent = label;
-    for (const part of [ring, arrow, name]) pointer.appendChild(part);
+    const statusBadge = document.createElement("span");
+    statusBadge.className = "eo-copilot-status";
+    statusBadge.textContent = "";
+    statusBadge.hidden = true;
+    tag.appendChild(name);
+    tag.appendChild(statusBadge);
+    for (const part of [ring, arrow, tag]) pointer.appendChild(part);
     for (const part of [selectionLayer, caret, pointer]) layer.appendChild(part);
 
     let position = { x: 0, y: 0 };
     let installed = false;
+    let status = null;
 
     function viewport() {
       const root = document.documentElement;
@@ -147,12 +168,19 @@
       };
     }
 
+    function syncStatusVisibility(isOutOfBounds) {
+      const statusText = status && Object.hasOwn(STATUS_LABELS, status) ? STATUS_LABELS[status] : "";
+      statusBadge.textContent = statusText;
+      statusBadge.hidden = isOutOfBounds || !statusText;
+    }
+
     function render() {
       const { width, height } = viewport();
       const placed = clampPointer(position.x, position.y, width, height);
       pointer.style.setProperty("transform", `translate(${placed.x}px, ${placed.y}px)`);
       pointer.classList.toggle("is-off", placed.isOutOfBounds);
       name.hidden = placed.isOutOfBounds;
+      syncStatusVisibility(placed.isOutOfBounds);
     }
 
     function install() {
@@ -166,27 +194,91 @@
       render();
     }
 
+    function setStatus(nextStatus) {
+      const key = typeof nextStatus === "string" ? nextStatus.trim() : "";
+      status = Object.hasOwn(STATUS_LABELS, key) ? key : null;
+      const attr = status || "idle";
+      layer.dataset.presenceState = attr;
+      pointer.dataset.presenceState = attr;
+      syncStatusVisibility(pointer.classList.contains("is-off"));
+    }
+
+    function clearExitStyles() {
+      layer.classList.remove("is-exiting");
+      layer.style.removeProperty("opacity");
+    }
+
+    function hideNow() {
+      runner.cancel();
+      clearExitStyles();
+      layer.hidden = true;
+      layer.dataset.presenceState = "idle";
+      pointer.dataset.presenceState = "idle";
+      selectionLayer.replaceChildren();
+      caret.hidden = true;
+      ring.setAttribute("hidden", "");
+    }
+
+    function destroyNow() {
+      runner.cancel();
+      clearExitStyles();
+      layer.remove();
+      installed = false;
+    }
+
     return {
       get element() { return layer; },
       get position() { return { ...position }; },
       get alpha() { return INACTIVE_ALPHA; },
+      get status() { return status; },
       get timing() { return { now: clock, requestAnimationFrame: frames.requestAnimationFrame, cancelAnimationFrame: frames.cancelAnimationFrame }; },
       show() {
         install();
+        clearExitStyles();
         layer.hidden = false;
         render();
       },
-      hide() {
-        runner.cancel();
-        layer.hidden = true;
+      hide: hideNow,
+      destroy: destroyNow,
+      setStatus,
+      getStatus: () => status,
+      exit({ duration = EXIT_DURATION_MS, reducedMotion = false } = {}) {
         selectionLayer.replaceChildren();
         caret.hidden = true;
         ring.setAttribute("hidden", "");
-      },
-      destroy() {
-        runner.cancel();
-        layer.remove();
-        installed = false;
+        if (reducedMotion || duration <= 0 || layer.hidden || !installed) {
+          hideNow();
+          destroyNow();
+          return Promise.resolve(true);
+        }
+        const from = { ...position };
+        layer.classList.add("is-exiting");
+        layer.dataset.presenceState = "exiting";
+        pointer.dataset.presenceState = "exiting";
+        return new Promise((resolve) => {
+          runner.start(duration, (progress) => {
+            const eased = cubicEaseOut(progress);
+            layer.style.setProperty("opacity", String(Math.max(0, 1 - eased)));
+            setPosition(from.x, from.y - EXIT_LIFT_PX * eased);
+            return progress < 1;
+          }, {
+            onFinish: () => {
+              hideNow();
+              destroyNow();
+              resolve(true);
+            },
+            onCancel: () => {
+              hideNow();
+              destroyNow();
+              resolve(false);
+            },
+            onAbort: () => {
+              hideNow();
+              destroyNow();
+              resolve(false);
+            },
+          });
+        });
       },
       place: setPosition,
       moveTo(x, y, { duration } = {}) {
@@ -252,7 +344,7 @@
   }
 
   host.__EASYOFFICE_COPILOT_CURSOR__ = Object.freeze({
-    LABEL, POINTER_WIDTH, POINTER_HEIGHT, ARROW_POINTS, LABEL_PADDING_X, LABEL_PADDING_Y, INACTIVE_ALPHA, DOWN_RING_RADIUS,
+    ACTOR, LABEL, STATUS_LABELS, EXIT_DURATION_MS, POINTER_WIDTH, POINTER_HEIGHT, ARROW_POINTS, LABEL_PADDING_X, LABEL_PADDING_Y, INACTIVE_ALPHA, DOWN_RING_RADIUS,
     cubicEaseOut, clampPointer, createTweenRunner, createCopilotCursor,
   });
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

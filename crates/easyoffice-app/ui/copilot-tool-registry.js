@@ -1,0 +1,756 @@
+// ConsorsOffice 코파일럿 액션 단위 도구 레지스트리 및 적용 전 자기 검토(Review) 파이프라인 (PD-528).
+// MCP tools/list · tools/call 계약과 호환되는 순수 JSON Schema 기반 정의를 공유해 코파일럿과 외부 MCP 서버가 같은 도구 목록을 쓸 수 있게 한다.
+
+(function (host) {
+  "use strict";
+
+  const MAX_SCHEMA_DEPTH = 6;
+  const MAX_OPERATIONS = 64;
+  const MAX_BOARD_COORD = 100000;
+  const compareNames = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
+
+  function jsonObjectSchema(properties, required = []) {
+    const schema = { type: "object", properties: { ...properties } };
+    if (Array.isArray(required) && required.length > 0) schema.required = [...required];
+    return schema;
+  }
+
+  function isDocItemStructural(item) {
+    if (typeof item === "string") {
+      return /^<(?:table|ul|ol|h[1-6]|blockquote)\b/i.test(item.trim());
+    }
+    if (!item || typeof item !== "object") return false;
+    if (item.table || Array.isArray(item.rows)) return true;
+    if (item.list || Array.isArray(item.items)) return true;
+    if (Number.isInteger(item.heading) && item.heading > 0) return true;
+    const tag = String(item.kind || item.tag || "").toLowerCase();
+    if (tag && tag !== "p" && tag !== "paragraph" && tag !== "text") return true;
+    if (item.align !== undefined || item.style !== undefined || item.attrs !== undefined) return true;
+    return false;
+  }
+
+  function isDocReplaceStructural(op) {
+    if (!op || typeof op !== "object") return false;
+    if (Array.isArray(op.replacements)) {
+      return op.replacements.some((rep) => isDocItemStructural(rep?.text ?? rep));
+    }
+    const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : [];
+    return items.some((item) => isDocItemStructural(item));
+  }
+
+  function isSlideUpdateStructural(op) {
+    if (!op || typeof op !== "object") return false;
+    const hasFormat = op.layout !== undefined || op.transition !== undefined || Array.isArray(op.elements);
+    const hasText = op.title !== undefined || op.body !== undefined || op.lower !== undefined || Array.isArray(op.bullets) || op.notes !== undefined;
+    return hasFormat && !hasText;
+  }
+
+  /** 액션 단위로 분리된 기본 코파일럿 도구 명세. */
+  const BUILTIN_TOOL_SPECS = Object.freeze([
+    // ---- 읽기(Read) 액션 도구
+    {
+      name: "doc.read_blocks",
+      aliases: ["read_doc_blocks"],
+      title: "문서 문단 읽기",
+      description: "문서 또는 한글 문서의 지정된 범위 문단을 읽습니다.",
+      category: "read",
+      modules: ["DOC", "HWP"],
+      structural: false,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        startIndex: { type: "integer", minimum: 0 },
+        endIndex: { type: "integer", minimum: 0 },
+        start: { type: "integer", minimum: 0 },
+        count: { type: "integer", minimum: 1, maximum: 200 },
+      }),
+    },
+    {
+      name: "sheet.read_range",
+      aliases: ["read_sheet_range"],
+      title: "시트 범위 읽기",
+      description: "스프레드시트 지정 범위의 셀 값과 수식을 읽습니다.",
+      category: "read",
+      modules: ["SHEET"],
+      structural: false,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        range: { type: "string" },
+      }),
+    },
+    {
+      name: "sheet.find_cells",
+      aliases: ["find_sheet_cells"],
+      title: "시트 셀 검색",
+      description: "스프레드시트에서 조건에 맞는 셀을 검색합니다.",
+      category: "read",
+      modules: ["SHEET"],
+      structural: false,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        query: { type: "string" },
+        sheet: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200 },
+      }),
+    },
+    {
+      name: "slide.read",
+      aliases: ["read_slides"],
+      title: "슬라이드 읽기",
+      description: "프레젠테이션의 지정된 슬라이드 내용과 요소 목록을 읽습니다.",
+      category: "read",
+      modules: ["SLIDE"],
+      structural: false,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        start: { type: "integer", minimum: 0 },
+        count: { type: "integer", minimum: 1, maximum: 64 },
+      }),
+    },
+    {
+      name: "base.read_records",
+      aliases: ["read_base_records"],
+      title: "데이터베이스 레코드 읽기",
+      description: "데이터베이스 테이블의 레코드 목록을 읽습니다.",
+      category: "read",
+      modules: ["BASE"],
+      structural: false,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        offset: { type: "integer", minimum: 0 },
+        limit: { type: "integer", minimum: 1, maximum: 200 },
+      }),
+    },
+    {
+      name: "pdf.search_pages",
+      aliases: ["search_pdf_pages"],
+      title: "PDF 페이지 검색",
+      description: "PDF 문서에서 검색어가 포함된 페이지와 발췌를 찾습니다.",
+      category: "read",
+      modules: ["PDF"],
+      structural: false,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+      }),
+    },
+    // ---- 편집(Edit) 액션 도구
+    {
+      name: "doc.replace_span",
+      aliases: ["replace_span"],
+      title: "문단 부분 텍스트 교체",
+      description: "지정한 문단에서 일치하는 문구를 새 텍스트로 교체합니다.",
+      category: "edit",
+      modules: ["DOC", "HWP"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        index: { type: "integer", minimum: 0 },
+        search: { type: "string", minLength: 1 },
+        replace: { type: "string" },
+      }, ["index", "search", "replace"]),
+    },
+    {
+      name: "doc.replace_paragraphs",
+      aliases: ["replace_paragraphs"],
+      title: "문단 교체",
+      description: "문단 번호 목록 또는 범위를 새 문단·블록으로 교체합니다.",
+      category: "edit",
+      modules: ["DOC", "HWP"],
+      structural: isDocReplaceStructural,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        replacements: { type: "array" },
+        startIndex: { type: "integer", minimum: 0 },
+        endIndex: { type: "integer", minimum: 0 },
+        blocks: { type: "array" },
+        paragraphs: { type: "array" },
+      }),
+    },
+    {
+      name: "doc.append",
+      aliases: ["append"],
+      title: "문단 추가",
+      description: "문서 끝에 새 문단 또는 블록을 추가합니다.",
+      category: "edit",
+      modules: ["DOC", "HWP"],
+      structural: (op) => {
+        const items = Array.isArray(op?.blocks) ? op.blocks : Array.isArray(op?.paragraphs) ? op.paragraphs : [];
+        return items.some((item) => isDocItemStructural(item));
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        blocks: { type: "array" },
+        paragraphs: { type: "array" },
+        text: { type: "string" },
+      }),
+    },
+    {
+      name: "doc.insert_below",
+      title: "문단 아래에 삽입",
+      description: "기존 문단을 유지한 채 바로 아래에 새 문단을 삽입합니다.",
+      category: "edit",
+      modules: ["DOC", "HWP"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ inserts: { type: "array" } }, ["inserts"]),
+    },
+    {
+      name: "doc.scrub_pii",
+      title: "개인정보 가리기",
+      description: "문서 내 개인정보 패턴을 가립니다.",
+      category: "edit",
+      modules: ["DOC", "HWP"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ categories: { type: "array" } }),
+    },
+    {
+      name: "sheet.write",
+      title: "시트 셀 쓰기",
+      description: "스프레드시트 셀에 값 또는 수식을 기록합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        cells: { type: "array" },
+      }, ["cells"]),
+    },
+    {
+      name: "sheet.format",
+      title: "시트 서식 적용",
+      description: "셀 범위의 글꼴·채우기·표시 형식 등 서식을 변경합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        range: { type: "string" },
+      }),
+    },
+    {
+      name: "sheet.chart",
+      title: "시트 차트 추가",
+      description: "선택 데이터 범위로 차트를 생성합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        range: { type: "string" },
+        chartType: { type: "string" },
+      }),
+    },
+    {
+      name: "sheet.structure",
+      title: "시트 행·열 구조 변경",
+      description: "행·열 삽입/삭제 또는 틀 고정을 수행합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        action: { type: "string" },
+      }, ["action"]),
+    },
+    {
+      name: "sheet.table",
+      title: "시트 표 설정",
+      description: "셀 범위를 구조화된 표로 변환하거나 요약 행을 설정합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ sheet: { type: "string" }, range: { type: "string" } }),
+    },
+    {
+      name: "sheet.pivot",
+      title: "시트 피벗 테이블",
+      description: "원본 셀 범위를 집계해 피벗 테이블을 생성합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        sourceRange: { type: "string" },
+        destSheet: { type: "string" },
+        destCell: { type: "string" },
+        rowField: { type: "string" },
+        colField: { type: "string" },
+        valueField: { type: "string" },
+        agg: { type: "string" },
+      }),
+    },
+    {
+      name: "sheet.cond_format",
+      title: "조건부 서식",
+      description: "셀 범위에 조건부 서식 규칙을 추가합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ sheet: { type: "string" }, range: { type: "string" } }),
+    },
+    {
+      name: "sheet.sort_filter",
+      title: "시트 정렬·필터",
+      description: "범위를 정렬하거나 필터를 적용합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ sheet: { type: "string" }, range: { type: "string" } }),
+    },
+    {
+      name: "sheet.note",
+      title: "시트 메모 설정",
+      description: "지정 셀에 메모를 추가하거나 수정합니다.",
+      category: "edit",
+      modules: ["SHEET"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ coord: { type: "string" }, text: { type: "string" } }, ["coord"]),
+    },
+    {
+      name: "slide.add",
+      title: "슬라이드 추가",
+      description: "새 슬라이드를 생성하고 제목·본문·요소를 배치합니다.",
+      category: "edit",
+      modules: ["SLIDE"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        title: { type: "string" },
+        body: { type: "string" },
+        bullets: { type: "array" },
+        layout: { type: "string" },
+        elements: { type: "array" },
+      }),
+    },
+    {
+      name: "slide.update",
+      title: "슬라이드 수정",
+      description: "기존 슬라이드의 제목·본문·레이아웃·전환·요소를 수정합니다.",
+      category: "edit",
+      modules: ["SLIDE"],
+      structural: isSlideUpdateStructural,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        index: { type: "integer", minimum: 0 },
+        title: { type: "string" },
+        body: { type: "string" },
+        layout: { type: "string" },
+        transition: { type: "string" },
+        elements: { type: "array" },
+      }),
+    },
+    {
+      name: "slide.add_element",
+      title: "슬라이드 개체 배치",
+      description: "슬라이드 캔버스에 텍스트 상자·도형·차트·그림을 배치합니다.",
+      category: "edit",
+      modules: ["SLIDE"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        index: { type: "integer", minimum: 0 },
+        element: { type: "object" },
+      }),
+    },
+    {
+      name: "base.add_field",
+      title: "데이터베이스 필드 추가",
+      description: "활성 테이블에 새 열(필드)을 추가합니다.",
+      category: "edit",
+      modules: ["BASE"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ name: { type: "string", minLength: 1 }, fieldType: { type: "string" } }, ["name"]),
+    },
+    {
+      name: "base.add_records",
+      title: "데이터베이스 레코드 추가",
+      description: "활성 테이블에 새 레코드 행을 추가합니다.",
+      category: "edit",
+      modules: ["BASE"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ records: { type: "array" } }, ["records"]),
+    },
+    {
+      name: "base.update_records",
+      title: "데이터베이스 레코드 수정",
+      description: "기존 레코드 행의 필드 값을 수정합니다.",
+      category: "edit",
+      modules: ["BASE"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ updates: { type: "array" } }, ["updates"]),
+    },
+    {
+      name: "base.set_view",
+      title: "데이터베이스 보기 설정",
+      description: "데이터베이스의 보기 방식·필터·정렬·그룹화를 설정합니다.",
+      category: "edit",
+      modules: ["BASE"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        view: { type: "string" },
+        filterField: { type: "string" },
+        filterOp: { type: "string" },
+        filterValue: { type: "string" },
+        sortField: { type: "string" },
+        sortDir: { type: "string" },
+        groupField: { type: "string" },
+      }),
+    },
+    {
+      name: "board.add_graph",
+      title: "보드 도형·연결선 배치",
+      description: "보드 공간 캔버스에 도형 노드와 연결선 그래프를 배치합니다.",
+      category: "edit",
+      modules: ["BOARD"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        nodes: { type: "array" },
+        edges: { type: "array" },
+      }, ["nodes"]),
+    },
+    // ---- 자기 검토(Review) 액션 도구
+    {
+      name: "copilot.review_edits",
+      aliases: ["review_proposed_edits"],
+      title: "변경 사항 자체 검토",
+      description: "편집 연산을 적용하기 전에 스키마·좌표·범위·레이아웃·수식 오류를 자체 검토합니다.",
+      category: "review",
+      modules: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD"],
+      structural: false,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        module: { type: "string", minLength: 1 },
+        operations: { type: "array" },
+      }, ["module", "operations"]),
+    },
+  ]);
+
+  function checkPrimitive(value, schema, fieldPath, errors, depth) {
+    if (depth > MAX_SCHEMA_DEPTH) {
+      errors.push(`${fieldPath}: 중첩 깊이가 상한(${MAX_SCHEMA_DEPTH})을 초과했습니다.`);
+      return;
+    }
+    const expected = schema?.type;
+    if (!expected) return;
+    if (expected === "integer") {
+      if (!Number.isInteger(value)) {
+        errors.push(`${fieldPath}: 정수여야 합니다.`);
+        return;
+      }
+      if (schema.minimum !== undefined && value < schema.minimum) errors.push(`${fieldPath}: 최솟값(${schema.minimum}) 미만입니다.`);
+      if (schema.maximum !== undefined && value > schema.maximum) errors.push(`${fieldPath}: 최댓값(${schema.maximum}) 초과입니다.`);
+      return;
+    }
+    if (expected === "number") {
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        errors.push(`${fieldPath}: 유한한 숫자여야 합니다.`);
+      }
+      return;
+    }
+    if (expected === "string") {
+      if (typeof value !== "string") {
+        errors.push(`${fieldPath}: 문자열이어야 합니다.`);
+        return;
+      }
+      if (schema.minLength !== undefined && value.length < schema.minLength) {
+        errors.push(`${fieldPath}: 비어 있을 수 없습니다.`);
+      }
+      return;
+    }
+    if (expected === "boolean") {
+      if (typeof value !== "boolean") errors.push(`${fieldPath}: 불리언이어야 합니다.`);
+      return;
+    }
+    if (expected === "array") {
+      if (!Array.isArray(value)) errors.push(`${fieldPath}: 배열이어야 합니다.`);
+      return;
+    }
+    if (expected === "object") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        errors.push(`${fieldPath}: 객체여야 합니다.`);
+      }
+    }
+  }
+
+  function validateAgainstSchema(schema, args) {
+    const errors = [];
+    if (!args || typeof args !== "object" || Array.isArray(args)) {
+      return { ok: false, errors: ["인자는 JSON 객체여야 합니다."] };
+    }
+    const required = Array.isArray(schema?.required) ? schema.required : [];
+    for (const key of required) {
+      if (args[key] === undefined || args[key] === null) {
+        errors.push(`필수 필드 '${key}'가 누락되었습니다.`);
+      }
+    }
+    const props = schema?.properties && typeof schema.properties === "object" ? schema.properties : {};
+    for (const [key, propSchema] of Object.entries(props)) {
+      if (args[key] === undefined || args[key] === null) continue;
+      checkPrimitive(args[key], propSchema, key, errors, 1);
+    }
+    return { ok: errors.length === 0, errors };
+  }
+
+  function checkDomainSanity(mod, op, index) {
+    const issues = [];
+    const kind = opKind(op);
+    if (kind === "board.add_graph") {
+      const nodes = Array.isArray(op.nodes) ? op.nodes : [];
+      if (nodes.length === 0) issues.push(`연산 #${index + 1}(board.add_graph): 배치할 노드가 비어 있습니다.`);
+      for (let i = 0; i < nodes.length; i += 1) {
+        const n = nodes[i];
+        if (!n || typeof n !== "object") {
+          issues.push(`연산 #${index + 1}(board.add_graph): 노드 #${i + 1}이 객체가 아닙니다.`);
+          continue;
+        }
+        for (const axis of ["x", "y"]) {
+          if (n[axis] !== undefined && (!Number.isFinite(Number(n[axis])) || Math.abs(Number(n[axis])) > MAX_BOARD_COORD)) {
+            issues.push(`연산 #${index + 1}(board.add_graph): 노드 #${i + 1}의 ${axis} 좌표가 허용 범위를 벗어났습니다.`);
+          }
+        }
+      }
+    } else if (kind === "base.add_records") {
+      if (!Array.isArray(op.records) || op.records.length === 0) {
+        issues.push(`연산 #${index + 1}(base.add_records): 추가할 레코드가 비어 있습니다.`);
+      }
+    } else if (kind === "base.update_records") {
+      if (!Array.isArray(op.updates) || op.updates.length === 0) {
+        issues.push(`연산 #${index + 1}(base.update_records): 수정할 레코드 목록이 비어 있습니다.`);
+      }
+    } else if (kind === "slide.add_element") {
+      const el = op.element && typeof op.element === "object" ? op.element : op;
+      if (!el || typeof el !== "object" || !String(el.kind || "").trim()) {
+        issues.push(`연산 #${index + 1}(slide.add_element): 요소 종류(kind)가 비어 있습니다.`);
+      }
+    } else if (kind === "doc.replace_paragraphs") {
+      const hasReps = Array.isArray(op.replacements) && op.replacements.length > 0;
+      const hasBlocks = (Array.isArray(op.blocks) && op.blocks.length > 0) || (Array.isArray(op.paragraphs) && op.paragraphs.length > 0) || op.text !== undefined;
+      if (!hasReps && !hasBlocks) {
+        issues.push(`연산 #${index + 1}(doc.replace_paragraphs): 교체할 문단 내용이 비어 있습니다.`);
+      }
+    }
+    return issues;
+  }
+
+  function createToolRegistry() {
+    const tools = new Map();
+    const aliases = new Map();
+
+    function registerTool(spec) {
+      if (!spec || typeof spec !== "object" || !String(spec.name || "").trim()) {
+        throw new Error("도구 명세에 유효한 name이 필요합니다.");
+      }
+      const name = String(spec.name).trim();
+      const entry = {
+        name,
+        aliases: Array.isArray(spec.aliases) ? spec.aliases.map((a) => String(a).trim()).filter(Boolean) : [],
+        title: String(spec.title || name),
+        description: String(spec.description || ""),
+        category: spec.category || "edit",
+        modules: Array.isArray(spec.modules) ? [...spec.modules] : ["*"],
+        structural: spec.structural ?? false,
+        annotations: spec.annotations ? { ...spec.annotations } : { readOnlyHint: spec.category === "read" || spec.category === "review", openWorldHint: false },
+        inputSchema: spec.inputSchema ? JSON.parse(JSON.stringify(spec.inputSchema)) : { type: "object", properties: {} },
+        execute: typeof spec.execute === "function" ? spec.execute : null,
+      };
+      tools.set(name, entry);
+      for (const alias of entry.aliases) aliases.set(alias, name);
+      return entry;
+    }
+
+    function unregisterTool(name) {
+      const entry = tools.get(name);
+      if (!entry) return false;
+      for (const alias of entry.aliases) aliases.delete(alias);
+      return tools.delete(name);
+    }
+
+    function resolveName(nameOrAlias) {
+      const raw = String(nameOrAlias || "").trim();
+      if (!raw) return "";
+      if (tools.has(raw)) return raw;
+      return aliases.get(raw) || "";
+    }
+
+    function getTool(nameOrAlias) {
+      const resolved = resolveName(nameOrAlias);
+      return resolved ? tools.get(resolved) || null : null;
+    }
+
+    function listTools({ module: mod, category } = {}) {
+      const out = [];
+      for (const entry of tools.values()) {
+        if (category && entry.category !== category) continue;
+        if (mod && !entry.modules.includes("*") && !entry.modules.includes(mod)) continue;
+        out.push(entry);
+      }
+      out.sort((a, b) => compareNames(a.name, b.name));
+      return out;
+    }
+
+    /** MCP tools/list 응답의 `tools` 배열과 같은 순수 JSON 명세를 내보낸다. */
+    function toMcpToolList(filter = {}) {
+      return {
+        tools: listTools(filter).map((entry) => ({
+          name: entry.name,
+          title: entry.title,
+          description: entry.description,
+          inputSchema: JSON.parse(JSON.stringify(entry.inputSchema)),
+          annotations: { ...entry.annotations },
+        })),
+      };
+    }
+
+    function validateArgs(nameOrAlias, args) {
+      const entry = getTool(nameOrAlias);
+      if (!entry) return { ok: false, errors: [`알 수 없는 도구입니다: ${nameOrAlias}`] };
+      return validateAgainstSchema(entry.inputSchema, args);
+    }
+
+    async function callTool(nameOrAlias, args, ctx) {
+      const entry = getTool(nameOrAlias);
+      if (!entry) {
+        const msg = `알 수 없는 도구입니다: ${nameOrAlias}`;
+        return { content: [{ type: "text", text: msg }], isError: true };
+      }
+      const check = validateAgainstSchema(entry.inputSchema, args ?? {});
+      if (!check.ok) {
+        const msg = check.errors.join("; ");
+        return { content: [{ type: "text", text: msg }], structuredContent: { errors: check.errors }, isError: true };
+      }
+      if (typeof entry.execute !== "function") {
+        const msg = `도구 실행기가 연결되지 않았습니다: ${entry.name}`;
+        return { content: [{ type: "text", text: msg }], isError: true };
+      }
+      try {
+        const result = await entry.execute(args ?? {}, ctx);
+        const text = typeof result === "string" ? result : JSON.stringify(result);
+        return {
+          content: [{ type: "text", text }],
+          structuredContent: result && typeof result === "object" ? result : { value: result },
+          isError: false,
+        };
+      } catch (err) {
+        const msg = String(err?.message || err);
+        return { content: [{ type: "text", text: msg }], isError: true };
+      }
+    }
+
+    function isStructuralOperation(op) {
+      const kind = opKind(op);
+      const entry = getTool(kind);
+      if (!entry) return false;
+      return typeof entry.structural === "function" ? Boolean(entry.structural(op)) : Boolean(entry.structural);
+    }
+
+    /** 적용 전 자기 검토(Review): 액션 스키마·모듈 적합성·도메인 검증을 통합 실행한다. */
+    async function reviewOperations(mod, operations, { verifyDomain, maxOperations = MAX_OPERATIONS } = {}) {
+      const list = Array.isArray(operations) ? operations : [];
+      if (list.length === 0) {
+        return { ok: true, stage: "review", checkedCount: 0, issues: [], summary: "검토할 편집 연산이 없습니다." };
+      }
+      const issues = [];
+      if (list.length > maxOperations) {
+        issues.push(`편집 연산 개수(${list.length})가 허용 상한(${maxOperations})을 초과했습니다.`);
+      }
+      for (let i = 0; i < Math.min(list.length, maxOperations); i += 1) {
+        const op = list[i];
+        if (!op || typeof op !== "object" || Array.isArray(op)) {
+          issues.push(`연산 #${i + 1}: 유효한 객체가 아닙니다.`);
+          continue;
+        }
+        const kind = opKind(op);
+        const entry = getTool(kind);
+        if (!entry || entry.category !== "edit") {
+          issues.push(`연산 #${i + 1}: 등록되지 않은 편집 액션입니다(${kind || "비어 있음"}).`);
+          continue;
+        }
+        if (mod && !entry.modules.includes("*") && !entry.modules.includes(mod)) {
+          issues.push(`연산 #${i + 1}(${entry.name}): 현재 모듈(${mod})에서 지원하지 않는 액션입니다.`);
+          continue;
+        }
+        const check = validateAgainstSchema(entry.inputSchema, op);
+        if (!check.ok) {
+          for (const err of check.errors) issues.push(`연산 #${i + 1}(${entry.name}): ${err}`);
+        }
+        issues.push(...checkDomainSanity(mod, op, i));
+      }
+      if (issues.length === 0 && typeof verifyDomain === "function") {
+        const domainRes = await verifyDomain(mod, list);
+        if (domainRes && !domainRes.ok && Array.isArray(domainRes.issues)) {
+          issues.push(...domainRes.issues);
+        }
+      }
+      const ok = issues.length === 0;
+      return {
+        ok,
+        stage: "review",
+        checkedCount: list.length,
+        issues,
+        summary: ok
+          ? `편집 액션 ${list.length}건 자체 검토 통과`
+          : `편집 액션 자체 검토에서 ${issues.length}건의 문제를 발견했습니다.`,
+      };
+    }
+
+    return {
+      registerTool,
+      unregisterTool,
+      resolveName,
+      getTool,
+      listTools,
+      toMcpToolList,
+      validateArgs,
+      callTool,
+      isStructuralOperation,
+      reviewOperations,
+    };
+  }
+
+  function createDefaultToolRegistry(executors = {}) {
+    const registry = createToolRegistry();
+    for (const spec of BUILTIN_TOOL_SPECS) {
+      const boundExecute = executors[spec.name]
+        || (spec.aliases || []).map((a) => executors[a]).find((fn) => typeof fn === "function")
+        || null;
+      registry.registerTool({ ...spec, execute: boundExecute });
+    }
+    if (!executors["copilot.review_edits"] && !executors.review_proposed_edits) {
+      const reviewEntry = registry.getTool("copilot.review_edits");
+      if (reviewEntry) {
+        reviewEntry.execute = (args, ctx) => registry.reviewOperations(args.module, args.operations, {
+          verifyDomain: ctx?.verifyDomain,
+        });
+      }
+    }
+    return registry;
+  }
+
+  host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__ = Object.freeze({
+    BUILTIN_TOOL_SPECS,
+    MAX_OPERATIONS,
+    isDocItemStructural,
+    isDocReplaceStructural,
+    isSlideUpdateStructural,
+    createToolRegistry,
+    createDefaultToolRegistry,
+  });
+})(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

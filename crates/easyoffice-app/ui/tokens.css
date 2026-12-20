@@ -497,6 +497,18 @@
   --copilot-menu-shadow: var(--shadow-dropdown);
   --copilot-focus-shadow: 0 0 0 1px var(--copilot-ring);
   --copilot-error-bg: var(--ui-danger-soft);
+  /* 코파일럿 에이전트 Presence 전용 색·상태·퇴장 토큰 (PD-534) */
+  --copilot-presence-color: #6d28d9;
+  --copilot-presence-fg: #ffffff;
+  --copilot-presence-selection: rgba(109, 40, 217, 0.24);
+  --copilot-presence-soft: rgba(109, 40, 217, 0.12);
+  --copilot-presence-border: rgba(109, 40, 217, 0.35);
+  --copilot-presence-reading: #0284c7;
+  --copilot-presence-editing: #6d28d9;
+  --copilot-presence-reviewing: #b45309;
+  --copilot-presence-dot-size: 6px;
+  --copilot-presence-pulse-duration: 1.4s;
+  --copilot-presence-exit-duration: 220ms;
 
   /* 터치 타겟 (모바일) */
   --touch-target-min: 44px;
@@ -615,6 +627,14 @@
   --copilot-primary-hover: var(--accent-strong);
   --copilot-code-bg: var(--ui-bg-light);
   --copilot-tool-pre-bg: var(--ui-bg-light);
+  --copilot-presence-color: #a78bfa;
+  --copilot-presence-fg: #18181b;
+  --copilot-presence-selection: rgba(167, 139, 250, 0.28);
+  --copilot-presence-soft: rgba(167, 139, 250, 0.18);
+  --copilot-presence-border: rgba(167, 139, 250, 0.42);
+  --copilot-presence-reading: #38bdf8;
+  --copilot-presence-editing: #a78bfa;
+  --copilot-presence-reviewing: #fbbf24;
 }
 
 .visually-hidden {

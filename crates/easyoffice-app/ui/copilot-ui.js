@@ -55,6 +55,12 @@
     let regenerating = false;
     let lastModuleForChange = getActiveModule();
     const isReducedMotion = () => Boolean(document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+    const presenceApi = host.__EASYOFFICE_COPILOT_PRESENCE__;
+    const presence = presenceApi?.createCopilotPresence?.({ document, win: document.defaultView || host, isReducedMotion }) || null;
+    if (presence) {
+      presenceApi?.registerActivePresence?.(presence);
+      copilotActions.setPresenceCursorHook?.((cursor) => (cursor ? presence.attachCursor(cursor) : presence.detachCursor()));
+    }
     const streamApi = host.__EASYOFFICE_COPILOT_STREAM__;
     let turnCounter = 0;
     let historyMenu = null;
@@ -492,6 +498,7 @@
       running = true;
       activeRunToken += 1;
       activeRequestId = newRequestId();
+      presence?.setState("reading");
       renderThread();
       syncComposerControls();
       return { assistantEntry, turnId, mod, mode, selection, frozenSelection, context, mentions, history, token: activeRunToken, requestId: activeRequestId, request, feedbackNote, allowPiiOnce: Boolean(request.allowPiiOnce) };
@@ -527,6 +534,7 @@
       const changes = copilotActions.buildChanges(mod, operations);
       const pendingOps = editMode.pendingOperations({ operations, changes });
       entry.change = { state: "pending", mod, operations: pendingOps, changes, fingerprint: copilotActions.fingerprint(mod, pendingOps), insertBelow: editMode.canInsertBelow(mod, pendingOps) };
+      presence?.setState("reviewing");
       reviewCtrl.showPendingPreview(entry);
     }
 
@@ -534,6 +542,7 @@
     async function applyDraft(entry, mod, operations) {
       const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
       entry.change = { state: "draft", mod, operations };
+      presence?.setState("editing");
       renderThread({ keepScroll: !stickToBottom });
       try {
         const res = await copilotActions.applyOperationsAnimated(mod, "edit", operations, entry.id);
@@ -558,6 +567,7 @@
     function dismissPreview() {
       for (const msg of messages) editMode.settle(msg.change);
       copilotActions.clearPreview();
+      if (!running) void presence?.exit({ immediate: true });
     }
 
     async function finishTurn(turn) {
@@ -627,6 +637,10 @@
             assistantEntry.steps.push(label);
             renderThread({ keepScroll: !stickToBottom });
           },
+          onPresenceState: (nextState) => {
+            if (token !== activeRunToken) return;
+            presence?.setState(nextState);
+          },
         };
         let res;
         try {
@@ -691,6 +705,7 @@
         if (token === activeRunToken) {
           const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
           running = false;
+          if (assistantEntry.change?.state !== "pending") void presence?.exit();
           settleTurnClock(assistantEntry);
           threadCtrl?.persistCurrent();
           renderThread({ keepScroll: !stickToBottom });
@@ -713,6 +728,8 @@
       setStatusFeedback,
       panelExtras,
       runTurn,
+      onPresenceState: (s) => presence?.setState(s),
+      onPresenceExit: (opts) => void presence?.exit(opts),
     });
 
     function undoTurn(msg) {
@@ -812,6 +829,7 @@
       activeSmoother = null;
       activeRunToken += 1;
       running = false;
+      void presence?.exit({ immediate: true });
       // The engine closes the model connection; the answer that may still arrive is dropped by the token.
       void Promise.resolve(invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_cancel", requestId: activeRequestId }))).catch(() => {});
       const last = messages.at(-1);
@@ -973,6 +991,8 @@
       syncSelection: () => syncSelectionBadge(),
       isPerforming: () => copilotActions.isPerforming(),
       whenIdle: () => copilotActions.whenIdle(),
+      getPresenceState: () => presence?.getState?.() || "idle",
+      getToolRegistry: () => copilotActions.getToolRegistry?.() || null,
       getSessionUsage: () => usageTracker?.snapshot?.() || null,
       ghost: copilotGhost,
     };

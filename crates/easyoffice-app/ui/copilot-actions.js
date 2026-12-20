@@ -89,45 +89,32 @@
       document, win: host, docBlocksOf, slideDeckState, getActiveSlideIndex, sheetDataStore, getActiveSheetName, getSheetController, extOps,
     });
     const cursorApi = host.__EASYOFFICE_COPILOT_CURSOR__;
+    let presenceCursorHook = null;
+    const onPresenceCursor = (cursor) => { presenceCursorHook?.(cursor); };
     const performer = host.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
       document, win: host, docBlocksOf, getWorkspacePanels, slideDeckState,
       getActiveSlideIndex, getActiveSheetName, getSheetController,
-      blockText: preview.blockText, isReducedMotion,
+      blockText: preview.blockText, isReducedMotion, onPresenceCursor,
       createCursor: () => cursorApi.createCopilotCursor({ document, win: host }),
       createTypist: host.__EASYOFFICE_COPILOT_TYPING__.createTypist,
       hwpApi: { isEmbed: () => Boolean(extOps.getEmbedHwpHost()), frame: extOps.getHwpFrame, paragraphRect: extOps.hwpParagraphRect },
       boardApi: { existing: extOps.boardExistingFrames, frames: extOps.boardNewFrames },
       goToPdfPage: (page) => extOps.locatePdfTarget({ page }),
     });
-
-    // 실제 조작(PD-392): 포인터가 화면 요소에 실제 이벤트를 보내 앱의 처리기가 변경을 만든다. 모듈별 계획 표는 `copilot-real-*.js`에 있다.
     const realTurn = host.__EASYOFFICE_COPILOT_REAL_TURN__.createRealPerformance({
-      ...deps,
-      document,
-      performer,
-      docBlocksOf,
-      blockText: preview.blockText,
-      buildDocBlockElement,
+      ...deps, document, performer, docBlocksOf, blockText: preview.blockText, buildDocBlockElement, onPresenceCursor,
       isEmbedHwp: () => Boolean(extOps.getEmbedHwpHost()),
-      hwpApi: {
-        frame: extOps.getHwpFrame,
-        paragraphRect: extOps.hwpParagraphRect,
-        paragraphInfo: extOps.hwpParagraphInfo,
-        previewText: extOps.previewHwpText,
-      },
+      hwpApi: { frame: extOps.getHwpFrame, paragraphRect: extOps.hwpParagraphRect, paragraphInfo: extOps.hwpParagraphInfo, previewText: extOps.previewHwpText },
       applyHwpOperations: (ops) => extOps.applyHwpOperations(ops),
       boardApi: { existing: extOps.boardExistingFrames, frames: extOps.boardNewFrames },
       createCursor: () => cursorApi.createCopilotCursor({ document, win: host }),
       applyOperations: (...args) => applyOperations(...args),
       commit: (beforeSnap, turnId, mod) => {
-        // 내장 HWP 편집기는 편집기 실행 취소가 한 턴이다.
         if (mod === "HWP" && extOps.getEmbedHwpHost()) lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration };
         else { commitDeferredUndoSnapshot(beforeSnap); lastUndoEntry = { turnId, snapshot: beforeSnap, epoch: getHistoryMutationEpoch?.() }; }
         noteActivity?.();
       },
-      setActiveRun: (run) => {
-        activeRun = run;
-      },
+      setActiveRun: (run) => { activeRun = run; },
       endRun,
     });
 
@@ -850,13 +837,24 @@
       });
     }
 
+    const readExecutors = {
+      "doc.read_blocks": (args, ctx) => extOps.readDocBlocksTool(ctx?.mod || getActiveModule(), args, docBlocksOf),
+      "base.read_records": (args) => extOps.readBaseRecordsTool(args),
+      "slide.read": (args) => slideRead.readSlidesTool(args),
+      "sheet.read_range": (args) => sheetOps.readSheetRangeTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
+      "sheet.find_cells": (args) => sheetOps.findSheetCellsTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
+      "pdf.search_pages": (args) => extOps.searchPdfPagesTool(args),
+    };
+    const toolRegistry = host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__?.createDefaultToolRegistry?.(readExecutors) || null;
+    const LEGACY_READ_MAP = { read_doc_blocks: "doc.read_blocks", read_base_records: "base.read_records", read_slides: "slide.read", read_sheet_range: "sheet.read_range", find_sheet_cells: "sheet.find_cells", search_pdf_pages: "pdf.search_pages" };
+
     async function executeReadTool(mod, toolName, args) {
-      if (toolName === "read_doc_blocks") return extOps.readDocBlocksTool(mod, args, docBlocksOf);
-      if (toolName === "read_base_records") return extOps.readBaseRecordsTool(args);
-      if (toolName === "read_slides") return slideRead.readSlidesTool(args);
-      if (toolName === "read_sheet_range") return sheetOps.readSheetRangeTool(args, { sheetDataStore, getActiveSheetName, getSheetController });
-      if (toolName === "find_sheet_cells") return sheetOps.findSheetCellsTool(args, { sheetDataStore, getActiveSheetName, getSheetController });
-      if (toolName === "search_pdf_pages") return extOps.searchPdfPagesTool(args);
+      if (toolRegistry) {
+        const entry = toolRegistry.getTool(toolName);
+        if (entry && entry.category === "read" && typeof entry.execute === "function") return entry.execute(args || {}, { mod });
+      }
+      const fn = readExecutors[LEGACY_READ_MAP[toolName] || toolName];
+      if (fn) return fn(args || {}, { mod });
       throw new Error("알 수 없는 조회 도구입니다: " + toolName);
     }
 
@@ -981,7 +979,8 @@
       getSelectionLabel, freezeSheetSelection, extractContext, extractContextAsync,
       refreshHwpSnapshot: extOps.refreshHwpSnapshot, getCommandTarget, snapshotTarget,
       applyOperations, applyOperationsAnimated, pointAtPdfPages, dryRunVerifyOperations,
-      executeReadTool, verifyFingerprintAsync,
+      executeReadTool, verifyFingerprintAsync, getToolRegistry: () => toolRegistry,
+      setPresenceCursorHook: (fn) => { presenceCursorHook = typeof fn === "function" ? fn : null; },
       // 쓰던 부분도 적용하지 않고 버린다(새 대화).
       stopPerformance: () => activeRun?.stop(), abortPerformance: () => activeRun?.discard(), whenIdle,
       // 제안 때 활성 슬라이드를 연산에 고정한다(수락 전에 다른 슬라이드로 옮겨도 제안한 슬라이드에 적용한다).

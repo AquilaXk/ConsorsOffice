@@ -9176,3 +9176,18 @@
 - **Alternatives rejected** Pages만 레거시 메뉴 줄에 남겨 두기(제품 전반 UI 일관성 저하), 대응 소스 없는 2종 아이콘에 억지로 다른 기하를 매핑하기(시각적 오해 유발), 각주·차트·댓글을 평문 단락으로 계속 평탄화하기(라운드트립 충실도 손실).
 - **Verified by** `node .scratch/verify-pages-icons-1to1.mjs` (172/174 1:1 일치, 불일치 0, 대응 없음 2), `node scripts/check-repo-hygiene.mjs`, `node scripts/design-guard.mjs`, `node --test scripts/test-webui-pages-ms-svg-pd533.mjs`, 전체 Node 스위트, Rust `cargo fmt`/`clippy`/`test` (`consorsoffice-desktop` `save_error` 포함), `consorsoffice-app --self-test`, 전체 WebKit DOM 4샤드.
 - **Revisit when** Pages 전용 협업 기능이나 페이지 레이아웃 전용(본문 흐름 비활성) 문서 모드를 별도 엔진 모델로 지원하게 될 때.
+
+## PD-534: 코파일럿 3단계 편집 연출·에이전트 Presence·액션 도구 레지스트리 및 공간 커서
+
+- **Status** Implemented (2026-12-20). UI: `crates/easyoffice-app/ui/{copilot-presence.js,copilot-tool-registry.js,copilot-spatial.js,copilot-cursor.js,copilot-typing.js,copilot-perform.js,copilot-perform-slide.js,copilot-perform-ext.js,copilot-real.js,copilot-real-turn.js,copilot-real-slide.js,copilot-real-ext.js,copilot-actions.js,copilot-agent-loop.js,copilot-edit-mode.js,copilot-ui.js,copilot.css,tokens.css,index.html}`, 자산: `crates/easyoffice-app/src/webui_assets.rs`, 시험: `scripts/{test-copilot-presence-pd528.mjs,node-test-weights.json,webui-dom-harness.mjs}`, 문서: `docs/policy-decisions.md`.
+- **Context** 기존 코파일럿 편집 연출은 텍스트 교체 시 기존 내용을 빈 문자열로 먼저 지워 깜박임이 생겼고, 구조 변경(제목·표·목록 등 노드 타입 변경)에서도 텍스트 드래그 선택을 그대로 재생했다. 포인터는 일반 브랜드 강조색(`--accent-primary`)을 그대로 써서 AI 에이전트 상태(읽는 중/고치는 중/검토 중)와 완료 퇴장 연출이 없었고, 도구는 모듈별 조건 분기에 흩어져 있어 적용 전 자기 검토(Review)와 외부 MCP 도구 레지스트리 공유 구조가 없었다. SLIDE·BOARD에서는 요소 배치·이동 시 화면 밖 좌표로 뷰포트가 따라가지 않았다.
+- **Decision (`PD-534`)**
+  1. **3단계 편집 연출**: 텍스트 교체는 ① 교체할 텍스트 선택 하이라이트 ② 첫 글자(유니코드 코드 포인트 단위, 서로게이트 쌍 비분할)로 즉시 교체 ③ 나머지 글자 단위 삽입 순으로 재생하며, 이름표+전용 색 커서가 캐럿을 따라간다. 제목·표·목록·레이아웃 같은 구조 변경과 빈 블록 신규 삽입은 ① 선택 연출을 생략한다. 모든 임시 연출은 기존 스냅숏·히스토리 그룹 경계 안에서 동작해 취소·유지·되돌리기·개별 수락/거절과 충돌하지 않는다.
+  2. **에이전트 Presence**: 코파일럿은 사람 협업자처럼 위장하지 않고 이름표 `'코파일럿'`과 `data-presence-actor="copilot"`으로 AI 에이전트임을 명시한다. 라이트·다크 전용 색 토큰(`--copilot-presence-*`)과 상태(`읽는 중`·`고치는 중`·`검토 중`)를 패널 머리글 배지(`#eo-copilot-presence-pill`)와 캔버스 커서에 함께 표시하고, 작업 완료 시 퇴장 연출(`exit()`)로 자연스럽게 사라진다. `prefers-reduced-motion: reduce`에서는 퇴장·펄스 애니메이션을 즉시 생략한다.
+  3. **액션 단위 도구 + Review + MCP 공유 레지스트리**: `copilot-tool-registry.js`가 읽기(`doc.read_blocks` 등)·편집(`doc.replace_span` 등)·검토(`copilot.review_edits`) 도구를 액션 단위 JSON Schema 명세로 통합 등록한다. `toMcpToolList()`·`callTool()`은 MCP `tools/list`·`tools/call` 형식과 호환되며 기존 읽기 도구 별칭도 유지한다. `copilot-agent-loop.js`는 편집 연산 제시 전 자기 검토 단계를 실행해 스키마·좌표·도메인 검증 오류를 모델에 되돌려 자가 수정하게 한다.
+  4. **SLIDE/BOARD 공간 커서**: `copilot-spatial.js`가 도형 배치·이동 시 대상 영역이 뷰포트 밖에 있으면 BOARD 카메라(`panX`/`panY`/`zoom`)와 SLIDE 무대 스크롤 컨테이너를 요소 위치로 이동한 뒤 가상 포인터가 배치·이동 경로를 따라 움직인다.
+- **Why** 3단계 편집과 에이전트 Presence로 사용자가 코파일럿의 현재 단계와 편집 대상을 오해 없이 추적할 수 있고, 액션 단위 도구 레지스트리와 자기 검토 단계를 MCP 형식으로 통일하면 추후 외부 MCP 서버와 같은 도구 계약을 공유하면서 잘못된 연산이 사용자에게 도달하기 전에 걸러낼 수 있다.
+- **Trade-offs** UI JS 모듈 3개(`copilot-presence.js`, `copilot-tool-registry.js`, `copilot-spatial.js`)와 전용 색 토큰 11개가 추가됐다. 패널 머리글에 Presence 배지가 활성 중에만 나타나며, 좁은 패널에서는 제목이 말줄임 처리된다.
+- **Alternatives rejected** 사람 이름·아바타로 협업자처럼 표시하기(QA 정정 위반), 외부 서드파티 패키지를 직접 끌어와 넣기(허용 라이선스 제약 및 기존 구조 불일치), 벽시계 고정 지연에 의존한 3단계 재생(테스트 불안정·움직임 줄이기 위반).
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-design-guard.mjs scripts/test-copilot-presence-pd528.mjs`, 전체 Node 스위트, `cargo test -p consorsoffice-app` 정적 자산 일치 시험, 전체 WebKit DOM 4샤드, `.scratch/shots/{before,after}/` 시각 캡처와 `.scratch/report-copilot-presence.md`.
+- **Revisit when** 외부 MCP 서버가 동일한 도구 레지스트리 스키마를 Rust/Node 프로세스에서 직접 로드하거나, BOARD 다중 요소 일괄 이동 연산이 추가될 때.

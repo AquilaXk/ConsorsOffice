@@ -54,6 +54,7 @@
       const last = Math.min(nodes.length, MAX_BOARD_NODES) - 1;
       // `drawn`: 이 그래프에서 이미 그린 노드의 화면 사각형들(뒤 노드를 그리는 동안 선택 강조로 남는다). 한 그래프의 노드가 나눠 쓴다.
       const drawn = [];
+      const drawnFrames = [];
       return nodes.map((node, entry) => ({
         owner: "ext",
         opIndex,
@@ -63,6 +64,7 @@
         world,
         last: entry === last,
         drawn,
+        drawnFrames,
         label: String(node?.text ?? node?.label ?? "").trim(),
         text: "",
       }));
@@ -155,21 +157,41 @@
         return { left: originX + frame.x * scale, top: originY + frame.y * scale, width: frame.w * scale, height: frame.h * scale };
       }
 
-      // 놓을 자리로 가서 눌러 끌어 도형을 키운다. 그린 노드는 마지막까지 선택 강조로 남는다.
+      // 놓을 자리로 카메라를 먼저 이동한 뒤 포인터가 눌러 끌어 도형을 키운다. 그린 노드는 마지막까지 선택 강조로 남는다.
       async function drawNode(target) {
         const canvas = session.visibleRect(document.querySelector("#board-viewport"));
         if (!canvas || !target.frame) return { typed: 0 };
-        const box = screenFrame(target, canvas);
+        const spatial = host.__EASYOFFICE_COPILOT_SPATIAL__;
+        const studio = host.__EASYOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.() || host.__EASYOFFICE_BOARD_STUDIO__ || null;
+        let box = null;
+        let prevBoxes = target.drawn;
+        if (spatial?.panBoardToBounds && studio?._styleHooks?.getMutableState?.()?.viewport) {
+          await spatial.panBoardToBounds(studio, target.frame, {
+            canvasRect: canvas,
+            cursor,
+            reducedMotion: Boolean(session.isReducedMotion?.()),
+          });
+          if (session.stopped()) return { typed: 0 };
+          const vp = studio._styleHooks.getMutableState().viewport;
+          box = spatial.worldRectToScreen(target.frame, vp, canvas);
+          if (Array.isArray(target.drawnFrames)) {
+            prevBoxes = target.drawnFrames
+              .map((f) => spatial.worldRectToScreen(f, vp, canvas))
+              .filter((r) => r && r.left >= canvas.left - 1 && r.left + r.width <= canvas.left + canvas.width + 1 && r.top >= canvas.top - 1 && r.top + r.height <= canvas.top + canvas.height + 1);
+          }
+        }
+        if (!box) box = screenFrame(target, canvas);
         await session.moveTo(box.left, box.top);
         await session.gesture(DRAW_MS, (k) => {
           const width = box.width * k;
           const height = box.height * k;
-          cursor.setSelection([...target.drawn, { left: box.left, top: box.top, width, height }]);
+          cursor.setSelection([...prevBoxes, { left: box.left, top: box.top, width, height }]);
           cursor.place(box.left + width, box.top + height);
         });
         if (session.stopped()) return { typed: 0 };
         target.drawn.push(box);
-        cursor.setSelection(target.drawn);
+        if (Array.isArray(target.drawnFrames)) target.drawnFrames.push(target.frame);
+        cursor.setSelection([...prevBoxes, box]);
         if (target.label && typeof session.typeInto === "function" && typeof document.createElement === "function") {
           const labelEl = document.createElement("div");
           labelEl.className = "eo-copilot-board-label";

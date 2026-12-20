@@ -18,11 +18,33 @@
   const MAX_ANIMATED_CELLS = 40;
   const MAX_ANIMATED_TARGETS = 60;
   const DRAG_MS = 380;
+  const SELECT_HOLD_MS = 110;
   // 셀 하나를 채우는 시간 상한(ms)과 글자 간격.
   const CELL_TYPE_MS = 500;
   const CELL_TYPE_SPEED = 12;
   const CLICK_MS = 160;
   const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
+
+  function splitFirstFallback(text) {
+    const source = String(text ?? "");
+    if (!source) return { first: "", firstLen: 0, rest: "" };
+    const cp = source.codePointAt(0);
+    const firstLen = cp > 0xffff ? 2 : 1;
+    return { first: source.slice(0, firstLen), firstLen, rest: source.slice(firstLen) };
+  }
+
+  function targetTagOf(item) {
+    if (typeof item === "string") {
+      const m = /^<(h[1-6]|ul|ol|table|blockquote|p)\b/i.exec(item.trim());
+      return m ? m[1].toUpperCase() : "P";
+    }
+    if (!item || typeof item !== "object") return "P";
+    if (item.table || Array.isArray(item.rows)) return "TABLE";
+    if (item.list || Array.isArray(item.items)) return item.list === "ordered" ? "OL" : "UL";
+    if (Number.isInteger(item.heading) && item.heading > 0) return "H" + Math.min(6, Math.max(1, item.heading));
+    const tag = String(item.kind || item.tag || "").toUpperCase();
+    return tag && tag !== "PARAGRAPH" && tag !== "TEXT" ? tag : "P";
+  }
 
   function createCopilotPerformer(deps) {
     const { document, win = host, docBlocksOf, getWorkspacePanels, slideDeckState, getActiveSlideIndex, getActiveSheetName, getSheetController, isReducedMotion, createCursor, createTypist } = deps;
@@ -61,6 +83,14 @@
       if (!item || typeof item !== "object") return false;
       return Boolean(item.table || String(item.kind || item.tag || "").toLowerCase() === "table" || Array.isArray(item.rows));
     };
+    const isStructuralDocItem = (item, existingEl) => {
+      const regHelper = host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__?.isDocItemStructural;
+      if (typeof regHelper === "function" && regHelper(item)) return true;
+      if (isTableDocItem(item)) return true;
+      const nextTag = targetTagOf(item);
+      if (existingEl?.tagName && String(existingEl.tagName).toUpperCase() !== nextTag) return true;
+      return nextTag !== "P";
+    };
     const hasInlineMarkup = (str) => typeof str === "string" && /<\/?(?:strong|b|em|i|u|s|del|strike|a|table|br)\b/i.test(str);
 
     // ---- 목표: 연산에서 한 자씩 칠 글을 순서대로 뽑는다. `cut(clone, typed)`가 쓰던 곳까지로 연산 복사본을 자른다.
@@ -90,21 +120,48 @@
               const before = unique ? cur.slice(0, at) : cur;
               const after = unique ? cur.slice(at + search.length) : "";
               const hasMarkup = Boolean(blockEl?.querySelector?.("span.eo-run, a, strong, em, u, s, del, ins")) || hasInlineMarkup(replace);
-              targets.push({ opIndex, kind: "doc-replace-span", entry: 0, index, before, after, text: replace, atomicDoc: hasMarkup });
+              targets.push({
+                opIndex,
+                kind: "doc-replace-span",
+                entry: 0,
+                index,
+                before,
+                search: unique ? search : "",
+                searchStart: unique ? at : 0,
+                searchEnd: unique ? at + search.length : cur.length,
+                after,
+                text: replace,
+                atomicDoc: hasMarkup,
+                structural: false,
+              });
             }
           } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+            const docBlocks = docBlocksOf?.(document.getElementById?.("doc-editor")) || [];
             op.replacements.forEach((rep, entry) => {
               const index = Number(rep?.index);
-              const raw = String(rep?.text ?? "");
+              const raw = rep?.text !== undefined && typeof rep.text === "object" ? rep.text : String(rep?.text ?? "");
               if (Number.isInteger(index) && index >= 0) {
-                targets.push({ opIndex, kind: "doc-replace", entry, index, text: blockText(raw), atomicDoc: isTableDocItem(raw) || hasInlineMarkup(raw) });
+                const existingEl = docBlocks[index] || null;
+                targets.push({
+                  opIndex,
+                  kind: "doc-replace",
+                  entry,
+                  index,
+                  text: blockText(raw),
+                  atomicDoc: isTableDocItem(raw) || hasInlineMarkup(String(raw)),
+                  structural: isStructuralDocItem(raw, existingEl) || Boolean(rep?.structural),
+                });
               }
             });
           } else if (kind === "doc.append" || kind === "doc.replace_paragraphs") {
+            const docBlocks = docBlocksOf?.(document.getElementById?.("doc-editor")) || [];
             const key = Array.isArray(op.blocks) ? "blocks" : Array.isArray(op.paragraphs) ? "paragraphs" : null;
             const range = kind === "doc.append" ? {} : { startIndex: op.startIndex, endIndex: op.endIndex };
             (key ? op[key] : []).forEach((item, entry) => {
               const rawItemText = typeof item === "string" ? item : String(item?.text ?? item?.content ?? "");
+              const existingEl = kind === "doc.replace_paragraphs" && Number.isInteger(op.startIndex)
+                ? (docBlocks[op.startIndex + entry] || null)
+                : null;
               targets.push({
                 opIndex,
                 kind: kind === "doc.append" ? "doc-append" : "doc-range",
@@ -113,6 +170,7 @@
                 text: blockText(item),
                 item,
                 atomicDoc: isTableDocItem(item) || hasInlineMarkup(rawItemText),
+                structural: isStructuralDocItem(item, existingEl),
                 ...range,
               });
             });
@@ -223,14 +281,19 @@
       }
     }
 
-    /** 글자 사이 캐럿이 설 자리: 마지막 글자의 오른쪽 가장자리. 글이 없으면 요소의 왼쪽 위. */
-    function caretAt(el) {
+    /** 글자 사이 캐럿이 설 자리: 지정 오프셋(생략 시 마지막 글자)의 오른쪽 가장자리. 글이 없으면 요소의 왼쪽 위. */
+    function caretAt(el, charOffset) {
       const node = textNodeOf(el);
       const length = node?.data?.length || 0;
-      if (length > 0) {
-        const rects = rangeRects(node, length - 1, length);
+      const offset = Number.isInteger(charOffset) ? Math.max(0, Math.min(length, charOffset)) : length;
+      if (offset > 0) {
+        const rects = rangeRects(node, offset - 1, offset);
         const last = rects.at(-1);
         if (last && last.height > 0) return { left: last.right, top: last.top, height: last.height };
+      } else if (length > 0) {
+        const rects = rangeRects(node, 0, 1);
+        const first = rects[0];
+        if (first && first.height > 0) return { left: first.left, top: first.top, height: first.height };
       }
       const rect = elementRect(el);
       return { left: rect.left, top: rect.top, height: Math.min(rect.height || 18, 22) };
@@ -345,6 +408,24 @@
         });
       }
 
+      // 요소의 특정 구간(`[from, to]`)만 끌어 선택 하이라이트하는 몸짓(3단계 편집 ①).
+      async function dragRange(el, from, to) {
+        const node = textNodeOf(el);
+        const total = Math.max(0, to - from);
+        if (total <= 0 || stopped) return;
+        const rectsOf = (take) => {
+          const rects = node ? rangeRects(node, from, from + take) : [];
+          return rects.length > 0 ? rects : [elementRect(el)];
+        };
+        await gesture(DRAG_MS, (t) => {
+          const take = Math.max(1, Math.round(total * t));
+          const rects = rectsOf(take);
+          cursor.setSelection(rects);
+          const last = rects.at(-1);
+          if (last) cursor.place(last.right, last.top + last.height / 2);
+        });
+      }
+
       async function typeInto(el, text, setText, { speed, totalMs, caret: caretFor } = {}) {
         typing = createTypist({ onBlink: (idle) => cursor.setIdle(idle), ...(speed ? { typeSpeed: speed, maxTotalMs: totalMs, sentencePauseMs: 40 } : {}) });
         // 타이머 안에서 던진 오류는 약속이 받지 못한다: 붙잡아 입력을 끝내고 다 기다린 뒤 다시 던진다.
@@ -369,13 +450,93 @@
         }
       }
 
-      // 선택한 글을 지우고 `el`에 새 글을 한 자씩 쳐 넣는다.
-      async function typeOver(el, t) {
-        if (stopped) return { typed: 0 };
-        cursor.setSelection([]);
-        el.textContent = "";
-        return typeInto(el, t.text, (prefix) => {
-          el.textContent = prefix;
+      /**
+       * 3단계 편집 연출 (PD-528):
+       * ① 교체할 텍스트 선택 하이라이트 (구조 변경이거나 교체 대상 기존 텍스트가 없으면 생략)
+       * ② 첫 글자(코드 포인트)로 교체하며 캐럿·이름표+색 커서를 즉시 이동
+       * ③ 나머지 텍스트를 글자 단위로 삽입
+       */
+      async function replaceThreeStage(el, {
+        before = "",
+        after = "",
+        text = "",
+        hasExisting = false,
+        structural = false,
+        selectRange = null,
+        speed,
+        totalMs,
+        keepSelectionRect = null,
+      } = {}) {
+        if (stopped) return { typed: 0, completed: false };
+        const typingApi = host.__EASYOFFICE_COPILOT_TYPING__;
+        const plan = typingApi?.planThreeStageEdit
+          ? typingApi.planThreeStageEdit(text, { hasExisting, structural })
+          : (() => {
+            const sp = splitFirstFallback(text);
+            return { skipSelection: Boolean(structural) || !hasExisting, firstChar: sp.first, firstLength: sp.firstLen, restText: sp.rest };
+          })();
+
+        // ① 교체할 텍스트 선택 하이라이트 (구조 변경·신규 삽입은 생략)
+        if (!plan.skipSelection) {
+          if (selectRange && selectRange.end > selectRange.start) {
+            await dragRange(el, selectRange.start, selectRange.end);
+          } else {
+            await drag([el]);
+          }
+          if (stopped) return { typed: 0, completed: false };
+          await play([{ duration: SELECT_HOLD_MS }]);
+          if (stopped) return { typed: 0, completed: false };
+        }
+
+        // ② 첫 글자로 즉시 교체 + 캐럿·커서 따라가기
+        cursor.setSelection(keepSelectionRect ? [keepSelectionRect] : []);
+        if (plan.firstLength === 0) {
+          el.textContent = before + after;
+          const emptyCaret = caretAt(el, before.length);
+          cursor.setCaret(emptyCaret);
+          cursor.place(emptyCaret.left + 2, emptyCaret.top + emptyCaret.height / 2);
+          cursor.setCaret(null);
+          return { typed: 0, completed: !stopped };
+        }
+
+        el.textContent = before + plan.firstChar + after;
+        const firstCaret = caretAt(el, before.length + plan.firstLength);
+        cursor.setCaret(firstCaret);
+        cursor.place(firstCaret.left + 2, firstCaret.top + firstCaret.height / 2);
+        if (stopped) {
+          cursor.setCaret(null);
+          return { typed: plan.firstLength, completed: false };
+        }
+        if (!plan.restText) {
+          cursor.setCaret(null);
+          return { typed: plan.firstLength, completed: true };
+        }
+
+        // ③ 나머지 글자 단위 삽입
+        const restResult = await typeInto(
+          el,
+          plan.restText,
+          (prefix) => {
+            el.textContent = before + plan.firstChar + prefix + after;
+          },
+          {
+            speed,
+            totalMs,
+            caret: (prefix) => caretAt(el, before.length + plan.firstLength + prefix.length),
+          },
+        );
+        return {
+          typed: plan.firstLength + (restResult?.typed ?? 0),
+          completed: restResult?.completed !== false && !stopped,
+        };
+      }
+
+      // 선택한 글을 지우고 `el`에 새 글을 3단계(또는 신규 삽입)로 쳐 넣는다.
+      async function typeOver(el, t, { hasExisting = false, structural = false } = {}) {
+        return replaceThreeStage(el, {
+          text: t.text,
+          hasExisting,
+          structural: structural || Boolean(t.structural),
         });
       }
 
@@ -392,7 +553,7 @@
         const block = tempBlock(t, before);
         block.scrollIntoView?.({ block: "nearest" });
         await glideTo(caretAt(block));
-        return typeOver(block, t);
+        return typeOver(block, t, { hasExisting: false, structural: Boolean(t.structural) });
       }
 
       async function docTarget(t) {
@@ -400,9 +561,9 @@
         if (!el) return typeInNewBlock(t, null);
         remember(el);
         el.scrollIntoView?.({ block: "nearest" });
-        await glideTo(caretAt(el));
-        await drag([el]);
-        return typeOver(el, t);
+        const hasExisting = String(el.textContent || "").length > 0;
+        await glideTo(caretAt(el, 0));
+        return typeOver(el, t, { hasExisting, structural: Boolean(t.structural) });
       }
 
       async function docSpanTarget(t) {
@@ -410,17 +571,19 @@
         if (!el) return typeInNewBlock(t, null);
         remember(el);
         el.scrollIntoView?.({ block: "nearest" });
-        await glideTo(caretAt(el));
-        await drag([el]);
-        if (stopped) return { typed: 0 };
-        cursor.setSelection([]);
-        el.textContent = t.before + t.after;
-        return typeInto(el, t.text, (prefix) => {
-          el.textContent = t.before + prefix + t.after;
+        const hasSpan = Number.isInteger(t.searchStart) && Number.isInteger(t.searchEnd) && t.searchEnd > t.searchStart;
+        await glideTo(caretAt(el, hasSpan ? t.searchStart : 0));
+        return replaceThreeStage(el, {
+          before: t.before,
+          after: t.after,
+          text: t.text,
+          hasExisting: hasSpan || String(el.textContent || "").length > 0,
+          structural: Boolean(t.structural),
+          selectRange: hasSpan ? { start: t.searchStart, end: t.searchEnd } : null,
         });
       }
 
-      // 범위 교체: 처음에 옛 범위를 끌어 선택해 가리고, 새 블록들을 그 자리에 차례로 쳐 넣는다.
+      // 범위 교체: 구조 변경이 아니면 옛 범위를 끌어 선택해 가리고, 새 블록들을 그 자리에 차례로 쳐 넣는다.
       const rangeAnchors = new Map();
 
       async function docRangeTarget(t) {
@@ -432,9 +595,14 @@
           rangeAnchors.set(t.opIndex, blocks[end + 1] || null);
           if (old.length > 0) {
             old[0].scrollIntoView?.({ block: "nearest" });
-            await glideTo(caretAt(old[0]));
-            await drag(old);
+            await glideTo(caretAt(old[0], 0));
+            if (!t.structural) {
+              await drag(old);
+              if (stopped) return { typed: 0 };
+              await play([{ duration: SELECT_HOLD_MS }]);
+            }
             if (stopped) return { typed: 0 };
+            cursor.setSelection([]);
             old.forEach(hide);
           }
         }
@@ -449,17 +617,27 @@
         cell.scrollIntoView?.({ block: "nearest" });
         const rect = elementRect(cell);
         await glideTo({ left: rect.left + 8, top: rect.top, height: rect.height });
+        const hasExisting = String(cell.textContent || "").length > 0;
         cursor.setSelection([rect]);
-        cell.textContent = "";
-        const result = await typeInto(cell, t.text, (prefix) => {
-          cell.textContent = prefix;
-        }, { speed: CELL_TYPE_SPEED, totalMs: CELL_TYPE_MS });
+        if (hasExisting) {
+          await play([{ duration: SELECT_HOLD_MS }]);
+          if (stopped) return { typed: 0, completed: false };
+        }
+        const result = await replaceThreeStage(cell, {
+          text: t.text,
+          hasExisting: false,
+          structural: false,
+          speed: CELL_TYPE_SPEED,
+          totalMs: CELL_TYPE_MS,
+          keepSelectionRect: rect,
+        });
         cursor.setSelection([]);
         return result;
       }
 
       const session = {
-        cursor, drag, typeInto, remember, onRevert, toggleClass, setProp, hide,
+        cursor, drag, dragRange, typeInto, replaceThreeStage, remember, onRevert, toggleClass, setProp, hide,
+        isReducedMotion: () => reduced,
         addTemp: (el) => createdEls.push(el),
         revert: revertCosmetics,
         stopped: () => stopped,
@@ -497,6 +675,8 @@
         let cutAt = null;
         try {
           cursor.show();
+          cursor.setStatus?.(mod === "PDF" ? "reading" : "editing");
+          deps.onPresenceCursor?.(cursor);
           const rect = document.getElementById("eo-copilot-shell")?.getBoundingClientRect?.();
           cursor.place(rect ? rect.left + 24 : 640, rect ? rect.top + 120 : 200);
           for (const target of targets) {
@@ -510,9 +690,13 @@
               break;
             }
           }
+          if (!stopped && !discarded && typeof cursor.exit === "function") {
+            await cursor.exit({ reducedMotion: reduced });
+          }
         } finally {
           // 오류가 나도 손 감지 리스너, 포인터, 임시로 쓴 글은 정리한다.
           for (const type of handEvents) document.removeEventListener(type, onHands, true);
+          deps.onPresenceCursor?.(null);
           cursor.hide();
           cursor.destroy();
           revertCosmetics();

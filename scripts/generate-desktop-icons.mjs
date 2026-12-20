@@ -2,15 +2,20 @@
 /**
  * Generates the desktop shell icons (PNG, multi-size ICO for Windows, ICNS for macOS), docs-site
  * logo/favicons, and WebUI SVG favicon from the ConsorsOffice master icon
- * (`assets/brand/consorsoffice-icon-source.png`, deep navy rounded square with a white
- * folded-corner document and a golden quill pen).
+ * (`assets/brand/consorsoffice-icon-source.png`, deep navy squircle with a white folded-corner
+ * document and a golden quill pen).
  *
- * The source PNG is decoded in pure Node.js (`node:zlib`), masked with an anti-aliased rounded
- * rectangle so the outer corners are transparent, and downsampled with premultiplied-alpha area
- * averaging so no external image toolchain is needed and `--check` is deterministic across hosts.
+ * The source PNG is decoded in pure Node.js (`node:zlib`), masked with an anti-aliased continuous
+ * squircle (Apple HIG continuous corner, r = 22.5% of tile side) so outer corners are transparent
+ * with zero baked white edge bleed, and placed onto each platform's icon grid via premultiplied-alpha
+ * exact area-box resampling:
+ *   - macOS (`icon.icns`, `icon.png`): Apple HIG grid (100/1024 ≈ 9.77% transparent margin, 824×824 squircle)
+ *   - Linux (`32x32.png`, `128x128.png`, `128x128@2x.png`): freedesktop hicolor grid (64/1024 = 6.25% margin)
+ *   - Windows (`icon.ico`) & Web/Docs (`logo.png`, `favicon.*`): Fluent/favicon optical grid (32/1024 = 3.125% margin)
  *
- *   node scripts/generate-desktop-icons.mjs          # (re)write desktop, docs-site and WebUI icons
- *   node scripts/generate-desktop-icons.mjs --check  # fail if committed icons are out of date
+ *   node scripts/generate-desktop-icons.mjs                    # (re)write all derived icons
+ *   node scripts/generate-desktop-icons.mjs --normalize-source # also normalize source PNG to RGBA squircle
+ *   node scripts/generate-desktop-icons.mjs --check            # fail if source lacks alpha or icons are stale
  */
 
 import fs from "node:fs";
@@ -28,9 +33,73 @@ const WEBUI_FAVICON_SVG = path.join(ROOT, "crates/easyoffice-app/ui/favicon.svg"
 const MAX_SOURCE_DIMENSION = 4096;
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-// Outer rounded-square mask in 1024x1024 source coordinates (trims the JPEG corner margin cleanly).
-const MASK = Object.freeze({ inset: 4, radius: 104 });
-const MASK_SUPERSAMPLE = 4;
+// Exact Apple HIG continuous-curvature squircle (r = 22.5% of tile side, 185.4px on an 824x824
+// macOS tile; flat 257.2px straight sides transitioning smoothly through 3 cubic Bezier segments).
+const SQUIRCLE_RADIUS_RATIO = 0.225;
+const SQUIRCLE_SPAN = 1.52866483; // distance from corner along straight edge in units of corner radius R
+const SQUIRCLE_LUT_STEPS = 4096;
+const SOURCE_EDGE_INSET = 2; // 2px trim in 1024 source coordinates removes outer compression edge
+const MASK_SUPERSAMPLE = 8;
+
+const SQUIRCLE_SEGMENTS = Object.freeze([
+  [
+    [SQUIRCLE_SPAN, 0.0],
+    [1.08849323, 0.0],
+    [0.86840689, 0.0],
+    [0.63149399, 0.07491176],
+  ],
+  [
+    [0.63149399, 0.07491176],
+    [0.37282392, 0.16906013],
+    [0.16906013, 0.37282392],
+    [0.07491176, 0.63149399],
+  ],
+  [
+    [0.07491176, 0.63149399],
+    [0.0, 0.86840689],
+    [0.0, 1.08849323],
+    [0.0, SQUIRCLE_SPAN],
+  ],
+]);
+
+function evalCubic(p0, p1, p2, p3, t) {
+  const m = 1 - t;
+  return m * m * m * p0 + 3 * m * m * t * p1 + 3 * m * t * t * p2 + t * t * t * p3;
+}
+
+// Precomputed monotonic y(x) boundary table in corner-radius units for x in [0, SQUIRCLE_SPAN].
+const SQUIRCLE_LUT = (() => {
+  const pts = [];
+  for (const [p0, p1, p2, p3] of SQUIRCLE_SEGMENTS) {
+    for (let i = 0; i <= 1024; i += 1) {
+      const t = i / 1024;
+      pts.push([evalCubic(p0[0], p1[0], p2[0], p3[0], t), evalCubic(p0[1], p1[1], p2[1], p3[1], t)]);
+    }
+  }
+  const lut = new Float64Array(SQUIRCLE_LUT_STEPS + 1);
+  let j = pts.length - 1;
+  for (let i = 0; i <= SQUIRCLE_LUT_STEPS; i += 1) {
+    const x = (i / SQUIRCLE_LUT_STEPS) * SQUIRCLE_SPAN;
+    while (j > 0 && pts[j - 1][0] < x) j -= 1;
+    if (j === 0) {
+      lut[i] = pts[0][1];
+      continue;
+    }
+    const [x1, y1] = pts[j];
+    const [x2, y2] = pts[j - 1];
+    const frac = x2 === x1 ? 0 : (x - x1) / (x2 - x1);
+    lut[i] = y1 + (y2 - y1) * frac;
+  }
+  return lut;
+})();
+
+// Platform outer transparent margin fractions relative to canvas size.
+const GRID_INSET = Object.freeze({
+  macos: 100 / 1024, // 824x824 squircle in 1024x1024 canvas (~9.77% margin per side)
+  linux: 64 / 1024, // 896x896 squircle in 1024x1024 canvas (6.25% margin; 8px on 128px hicolor)
+  windows: 32 / 1024, // 960x960 squircle in 1024x1024 canvas (3.125% Fluent optical margin)
+  web: 32 / 1024, // 960x960 squircle for browser favicons and docs logo
+});
 
 function paethPredictor(a, b, c) {
   const p = a + b - c;
@@ -57,8 +126,8 @@ function unfilterScanline(filter, raw, rawOff, recon, reconOff, stride, bpp) {
   }
 }
 
-/** Decodes an 8-bit RGB or RGBA non-interlaced PNG into `{ width, height, rgba }`. */
-function decodeSourcePng(png) {
+/** Decodes an 8-bit RGB or RGBA non-interlaced PNG into `{ width, height, colorType, rgba }`. */
+export function decodeSourcePng(png) {
   if (!png.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error("Source icon is not a PNG");
   let pos = 8;
   let width = 0;
@@ -121,84 +190,110 @@ function decodeSourcePng(png) {
     rgba[dstOff + 2] = recon[srcOff + 2];
     rgba[dstOff + 3] = bpp === 4 ? recon[srcOff + 3] : 255;
   }
-  return { width, height, rgba };
+  return { width, height, colorType, rgba };
 }
 
-function insideRoundedRect(x, y, left, top, right, bottom, radius) {
-  if (x < left || y < top || x > right || y > bottom) return false;
-  const cx = Math.min(Math.max(x, left + radius), right - radius);
-  const cy = Math.min(Math.max(y, top + radius), bottom - radius);
-  return (x - cx) ** 2 + (y - cy) ** 2 <= radius * radius;
+function insideSquircle(x, y, left, top, right, bottom, radius) {
+  if (x < left || x > right || y < top || y > bottom) return false;
+  const dx = Math.min(x - left, right - x) / radius;
+  const dy = Math.min(y - top, bottom - y) / radius;
+  if (dx >= SQUIRCLE_SPAN || dy >= SQUIRCLE_SPAN) return true;
+  const pos = (dx / SQUIRCLE_SPAN) * SQUIRCLE_LUT_STEPS;
+  const idx = Math.floor(pos);
+  const frac = pos - idx;
+  const next = idx < SQUIRCLE_LUT_STEPS ? SQUIRCLE_LUT[idx + 1] : SQUIRCLE_LUT[idx];
+  return dy >= SQUIRCLE_LUT[idx] + (next - SQUIRCLE_LUT[idx]) * frac;
 }
 
-/** Applies an anti-aliased rounded-square alpha mask matching the ConsorsOffice icon silhouette. */
-function applyRoundedMask({ width, height, rgba }) {
-  const scale = width / 1024;
-  const inset = MASK.inset * scale;
-  const radius = MASK.radius * scale;
-  const left = inset;
-  const top = inset;
-  const right = width - inset;
-  const bottom = height - inset;
+/**
+ * Applies an anti-aliased Apple continuous squircle alpha mask idempotently via `min(alpha, maskAlpha)`.
+ * Preserves inner artwork pixels 1:1 while removing outer corners cleanly with zero white halo.
+ */
+export function applySquircleMask({ width, height, colorType, rgba }) {
+  const out = Buffer.from(rgba);
+  const insetX = SOURCE_EDGE_INSET * (width / 1024);
+  const insetY = SOURCE_EDGE_INSET * (height / 1024);
+  const left = insetX;
+  const top = insetY;
+  const right = width - insetX;
+  const bottom = height - insetY;
+  const radius = Math.min(right - left, bottom - top) * SQUIRCLE_RADIUS_RATIO;
+  const cornerExtent = radius * SQUIRCLE_SPAN + 1;
   const samples = MASK_SUPERSAMPLE * MASK_SUPERSAMPLE;
 
   for (let py = 0; py < height; py += 1) {
-    const nearY = py < top + radius + 1 || py >= bottom - radius - 1;
+    const nearY = py < top + cornerExtent || py >= bottom - cornerExtent;
+    const onStraightBorderY = py < top + 1 || py >= bottom - 1;
     for (let px = 0; px < width; px += 1) {
-      if (!nearY && px >= left + radius + 1 && px < right - radius - 1) continue;
+      if (!onStraightBorderY && (!nearY || (px >= left + cornerExtent && px < right - cornerExtent))) {
+        if (px >= left + 1 && px < right - 1) continue;
+      }
       let covered = 0;
       for (let sy = 0; sy < MASK_SUPERSAMPLE; sy += 1) {
         const y = py + (sy + 0.5) / MASK_SUPERSAMPLE;
         for (let sx = 0; sx < MASK_SUPERSAMPLE; sx += 1) {
           const x = px + (sx + 0.5) / MASK_SUPERSAMPLE;
-          if (insideRoundedRect(x, y, left, top, right, bottom, radius)) covered += 1;
+          if (insideSquircle(x, y, left, top, right, bottom, radius)) covered += 1;
         }
       }
       const off = (py * width + px) * 4;
-      if (covered === 0) {
-        rgba[off] = 0;
-        rgba[off + 1] = 0;
-        rgba[off + 2] = 0;
-        rgba[off + 3] = 0;
-      } else if (covered < samples) {
-        rgba[off + 3] = Math.round((rgba[off + 3] * covered) / samples);
+      const maskAlpha = Math.round((covered * 255) / samples);
+      const nextAlpha = Math.min(out[off + 3], maskAlpha);
+      if (nextAlpha === 0) {
+        out[off] = 0;
+        out[off + 1] = 0;
+        out[off + 2] = 0;
+        out[off + 3] = 0;
+      } else {
+        out[off + 3] = nextAlpha;
       }
     }
   }
-  return { width, height, rgba };
+  return { width, height, colorType: colorType ?? 6, rgba: out };
 }
 
-const SOURCE = applyRoundedMask(decodeSourcePng(fs.readFileSync(SOURCE_ICON)));
+/**
+ * Premultiplied-alpha exact area-box resampler from the masked master RGBA buffer onto a target
+ * `size × size` square canvas with a transparent outer margin of `size * insetFraction` per side.
+ */
+export function rasterize(source, size, insetFraction) {
+  const { width: srcW, height: srcH, rgba: src } = source;
+  if (insetFraction === 0 && size === srcW && size === srcH) return Buffer.from(src);
 
-/** Premultiplied-alpha exact area-box downsampler from the masked master RGBA buffer. */
-function rasterize(size) {
-  const { width: srcW, height: srcH, rgba: src } = SOURCE;
-  if (size === srcW && size === srcH) return Buffer.from(src);
   const dst = Buffer.alloc(size * size * 4);
-  const scaleX = srcW / size;
-  const scaleY = srcH / size;
+  const pad = size * insetFraction;
+  const inner = size - 2 * pad;
+  const scaleX = srcW / inner;
+  const scaleY = srcH / inner;
 
   for (let dy = 0; dy < size; dy += 1) {
-    const sy0 = dy * scaleY;
-    const sy1 = (dy + 1) * scaleY;
-    const iy0 = Math.floor(sy0);
-    const iy1 = Math.min(srcH - 1, Math.ceil(sy1) - 1);
-    for (let dx = 0; dx < size; dx += 1) {
-      const sx0 = dx * scaleX;
-      const sx1 = (dx + 1) * scaleX;
-      const ix0 = Math.floor(sx0);
-      const ix1 = Math.min(srcW - 1, Math.ceil(sx1) - 1);
+    const sy0 = (dy - pad) * scaleY;
+    const sy1 = (dy + 1 - pad) * scaleY;
+    const cy0 = Math.max(0, sy0);
+    const cy1 = Math.min(srcH, sy1);
+    if (cy1 <= cy0) continue;
+    const iy0 = Math.floor(cy0);
+    const iy1 = Math.min(srcH - 1, Math.ceil(cy1) - 1);
 
+    for (let dx = 0; dx < size; dx += 1) {
+      const sx0 = (dx - pad) * scaleX;
+      const sx1 = (dx + 1 - pad) * scaleX;
+      const cx0 = Math.max(0, sx0);
+      const cx1 = Math.min(srcW, sx1);
+      if (cx1 <= cx0) continue;
+      const ix0 = Math.floor(cx0);
+      const ix1 = Math.min(srcW - 1, Math.ceil(cx1) - 1);
+
+      const fullW = (sx1 - sx0) * (sy1 - sy0);
       let sumR = 0;
       let sumG = 0;
       let sumB = 0;
       let sumA = 0;
-      let sumW = 0;
       for (let sy = iy0; sy <= iy1; sy += 1) {
-        const wy = Math.min(sy + 1, sy1) - Math.max(sy, sy0);
+        const wy = Math.min(sy + 1, cy1) - Math.max(sy, cy0);
         const rowOff = sy * srcW;
         for (let sx = ix0; sx <= ix1; sx += 1) {
-          const wx = Math.min(sx + 1, sx1) - Math.max(sx, sx0);
+          const wx = Math.min(sx + 1, cx1) - Math.max(sx, cx0);
           const w = wx * wy;
           const off = (rowOff + sx) * 4;
           const a = src[off + 3] / 255;
@@ -206,16 +301,18 @@ function rasterize(size) {
           sumG += src[off + 1] * a * w;
           sumB += src[off + 2] * a * w;
           sumA += a * w;
-          sumW += w;
         }
       }
 
       const dstOff = (dy * size + dx) * 4;
-      if (sumA > 1e-6 && sumW > 0) {
-        dst[dstOff] = Math.min(255, Math.round(sumR / sumA));
-        dst[dstOff + 1] = Math.min(255, Math.round(sumG / sumA));
-        dst[dstOff + 2] = Math.min(255, Math.round(sumB / sumA));
-        dst[dstOff + 3] = Math.min(255, Math.round((sumA / sumW) * 255));
+      if (sumA > 1e-6 && fullW > 0) {
+        const outA = Math.min(255, Math.round((sumA / fullW) * 255));
+        if (outA > 0) {
+          dst[dstOff] = Math.min(255, Math.round(sumR / sumA));
+          dst[dstOff + 1] = Math.min(255, Math.round(sumG / sumA));
+          dst[dstOff + 2] = Math.min(255, Math.round(sumB / sumA));
+          dst[dstOff + 3] = outA;
+        }
       }
     }
   }
@@ -247,31 +344,45 @@ function pngChunk(type, data) {
   return Buffer.concat([len, typed, crc]);
 }
 
-function scanlines(size) {
-  const rgba = rasterize(size);
-  const raw = Buffer.alloc(size * (size * 4 + 1));
-  for (let y = 0; y < size; y += 1) {
-    raw[y * (size * 4 + 1)] = 0;
-    rgba.copy(raw, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4);
+function encodeScanlinesSub(width, height, rgba) {
+  const stride = width * 4;
+  const raw = Buffer.alloc(height * (stride + 1));
+  for (let y = 0; y < height; y += 1) {
+    const dstRow = y * (stride + 1);
+    const srcRow = y * stride;
+    raw[dstRow] = 1; // PNG Sub filter reduces size cleanly while staying deterministic
+    for (let i = 0; i < stride; i += 1) {
+      const left = i >= 4 ? rgba[srcRow + i - 4] : 0;
+      raw[dstRow + 1 + i] = (rgba[srcRow + i] - left) & 0xff;
+    }
   }
   return raw;
 }
 
-// Decoded IHDR + scanlines of a PNG produced by this script. Comparing decoded pixels (not the
-// compressed bytes) keeps `--check` stable across zlib builds of different Node.js versions.
+export function encodeRgbaPng(width, height, rgba) {
+  const raw = encodeScanlinesSub(width, height, rgba);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // RGBA
+  return Buffer.concat([
+    PNG_SIGNATURE,
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", zlib.deflateSync(raw, { level: 9 })),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+// Decoded dimensions + RGBA pixels of a PNG produced by this script. Comparing reconstructed pixels
+// (not compressed bytes or filter choice) keeps `--check` stable across zlib versions.
 function decodePngPixels(png) {
-  let pos = 8;
-  let ihdr = null;
-  const idat = [];
-  while (pos + 8 <= png.length) {
-    const len = png.readUInt32BE(pos);
-    const type = png.toString("ascii", pos + 4, pos + 8);
-    const data = png.subarray(pos + 8, pos + 8 + len);
-    if (type === "IHDR") ihdr = Buffer.from(data);
-    if (type === "IDAT") idat.push(data);
-    pos += 12 + len;
-  }
-  return Buffer.concat([ihdr || Buffer.alloc(0), zlib.inflateSync(Buffer.concat(idat))]);
+  const { width, height, colorType, rgba } = decodeSourcePng(png);
+  const meta = Buffer.alloc(9);
+  meta.writeUInt32BE(width, 0);
+  meta.writeUInt32BE(height, 4);
+  meta[8] = colorType;
+  return Buffer.concat([meta, rgba]);
 }
 
 function decodeIcoPixels(ico) {
@@ -286,13 +397,18 @@ function decodeIcoPixels(ico) {
   return Buffer.concat(parts);
 }
 
-// ICNS elements: type code, then the pixel size of the PNG stored under it.
+// Complete 10-slot macOS PNG ICNS table matching Apple's iconutil standard (16px..512px@2x).
 const ICNS_ELEMENTS = [
-  ["ic07", 128],
-  ["ic08", 256],
-  ["ic09", 512],
+  ["icp4", 16], // 16x16 @1x
+  ["ic11", 32], // 16x16 @2x
+  ["icp5", 32], // 32x32 @1x
+  ["ic12", 64], // 32x32 @2x
+  ["ic07", 128], // 128x128 @1x
   ["ic13", 256], // 128x128 @2x
+  ["ic08", 256], // 256x256 @1x
   ["ic14", 512], // 256x256 @2x
+  ["ic09", 512], // 512x512 @1x
+  ["ic10", 1024], // 512x512 @2x (Retina)
 ];
 
 const ICNS_HEADER_BYTES = 8; // 4-byte type + 4-byte big-endian length
@@ -304,7 +420,7 @@ function pngElement(type, data) {
   return Buffer.concat([head, data]);
 }
 
-// macOS icon container with PNG-compressed elements (macOS 10.7 and later).
+// macOS icon container with PNG-compressed elements (macOS 10.8 and later).
 function encodeIcns(pngCache) {
   const body = Buffer.concat(ICNS_ELEMENTS.map(([type, size]) => pngElement(type, pngCache(size))));
   const head = Buffer.alloc(ICNS_HEADER_BYTES);
@@ -337,21 +453,6 @@ function decodeSvgPixels(svgBuf) {
   return decodePngPixels(Buffer.from(match[1], "base64"));
 }
 
-function encodePng(size) {
-  const raw = scanlines(size);
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(size, 0);
-  ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
-  return Buffer.concat([
-    PNG_SIGNATURE,
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", zlib.deflateSync(raw, { level: 9 })),
-    pngChunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
 // ICO container with PNG-compressed entries (supported by Windows Vista and later).
 function encodeIco(sizes, pngCache) {
   const images = sizes.map((s) => ({ size: s, data: pngCache(s) }));
@@ -374,54 +475,91 @@ function encodeIco(sizes, pngCache) {
   return Buffer.concat([header, ...entries, ...images.map((i) => i.data)]);
 }
 
-const pngBySize = new Map();
-function cachedPng(size) {
-  let bytes = pngBySize.get(size);
-  if (!bytes) {
-    bytes = encodePng(size);
-    pngBySize.set(size, bytes);
+function sourceHasTransparentCorners(raw) {
+  if (raw.colorType !== 6) return false;
+  const { width, height, rgba } = raw;
+  const corners = [
+    0,
+    (width - 1) * 4,
+    (height - 1) * width * 4,
+    ((height - 1) * width + (width - 1)) * 4,
+  ];
+  return corners.every((off) => rgba[off + 3] === 0);
+}
+
+function runCli(argv) {
+  const checkOnly = argv.includes("--check");
+  const normalizeSource = argv.includes("--normalize-source");
+
+  const rawSource = decodeSourcePng(fs.readFileSync(SOURCE_ICON));
+  const maskedSource = applySquircleMask(rawSource);
+
+  if (normalizeSource && !checkOnly) {
+    const normalizedBytes = encodeRgbaPng(maskedSource.width, maskedSource.height, maskedSource.rgba);
+    fs.writeFileSync(SOURCE_ICON, normalizedBytes);
+    console.log(`wrote ${path.relative(ROOT, SOURCE_ICON).replaceAll("\\", "/")} (${normalizedBytes.length} bytes)`);
   }
-  return bytes;
-}
 
-const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
-let cachedIco = null;
-function sharedIco() {
-  if (!cachedIco) cachedIco = encodeIco(ICO_SIZES, cachedPng);
-  return cachedIco;
-}
-
-const OUTPUTS = [
-  [path.join(DESKTOP_ICON_DIR, "32x32.png"), () => cachedPng(32)],
-  [path.join(DESKTOP_ICON_DIR, "128x128.png"), () => cachedPng(128)],
-  [path.join(DESKTOP_ICON_DIR, "128x128@2x.png"), () => cachedPng(256)],
-  [path.join(DESKTOP_ICON_DIR, "icon.png"), () => cachedPng(512)],
-  [path.join(DESKTOP_ICON_DIR, "icon.ico"), () => sharedIco()],
-  [path.join(DESKTOP_ICON_DIR, "icon.icns"), () => encodeIcns(cachedPng)],
-  [DOCS_LOGO, () => cachedPng(512)],
-  [DOCS_FAVICON_PNG, () => cachedPng(192)],
-  [DOCS_FAVICON_ICO, () => sharedIco()],
-  [WEBUI_FAVICON_SVG, () => encodeSvgFavicon(128, cachedPng)],
-];
-
-/** Pixel decoder per output extension; PNG is the default. */
-const PIXEL_DECODERS = Object.freeze({ ".ico": decodeIcoPixels, ".icns": decodeIcnsPixels, ".svg": decodeSvgPixels });
-const checkOnly = process.argv.includes("--check");
-const stale = [];
-for (const [target, build] of OUTPUTS) {
-  const rel = path.relative(ROOT, target).replaceAll("\\", "/");
-  const bytes = build();
-  if (checkOnly) {
-    const decode = PIXEL_DECODERS[path.extname(target)] ?? decodePngPixels;
-    if (!fs.existsSync(target) || !decode(fs.readFileSync(target)).equals(decode(bytes))) stale.push(rel);
-  } else {
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, bytes);
-    console.log(`wrote ${rel} (${bytes.length} bytes)`);
+  const pngCacheByGrid = new Map();
+  function cachedPng(gridName, size) {
+    const key = `${gridName}:${size}`;
+    let bytes = pngCacheByGrid.get(key);
+    if (!bytes) {
+      const rgba = rasterize(maskedSource, size, GRID_INSET[gridName]);
+      bytes = encodeRgbaPng(size, size, rgba);
+      pngCacheByGrid.set(key, bytes);
+    }
+    return bytes;
   }
+
+  const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
+  const icoByGrid = new Map();
+  function cachedIco(gridName) {
+    let bytes = icoByGrid.get(gridName);
+    if (!bytes) {
+      bytes = encodeIco(ICO_SIZES, (s) => cachedPng(gridName, s));
+      icoByGrid.set(gridName, bytes);
+    }
+    return bytes;
+  }
+
+  const OUTPUTS = [
+    [path.join(DESKTOP_ICON_DIR, "32x32.png"), () => cachedPng("linux", 32)],
+    [path.join(DESKTOP_ICON_DIR, "128x128.png"), () => cachedPng("linux", 128)],
+    [path.join(DESKTOP_ICON_DIR, "128x128@2x.png"), () => cachedPng("linux", 256)],
+    [path.join(DESKTOP_ICON_DIR, "icon.png"), () => cachedPng("macos", 512)],
+    [path.join(DESKTOP_ICON_DIR, "icon.ico"), () => cachedIco("windows")],
+    [path.join(DESKTOP_ICON_DIR, "icon.icns"), () => encodeIcns((s) => cachedPng("macos", s))],
+    [DOCS_LOGO, () => cachedPng("web", 512)],
+    [DOCS_FAVICON_PNG, () => cachedPng("web", 192)],
+    [DOCS_FAVICON_ICO, () => cachedIco("web")],
+    [WEBUI_FAVICON_SVG, () => encodeSvgFavicon(128, (s) => cachedPng("web", s))],
+  ];
+
+  const PIXEL_DECODERS = Object.freeze({ ".ico": decodeIcoPixels, ".icns": decodeIcnsPixels, ".svg": decodeSvgPixels });
+  const stale = [];
+  if (checkOnly && !sourceHasTransparentCorners(rawSource)) {
+    stale.push(`${path.relative(ROOT, SOURCE_ICON).replaceAll("\\", "/")} (missing RGBA alpha or opaque corners)`);
+  }
+  for (const [target, build] of OUTPUTS) {
+    const rel = path.relative(ROOT, target).replaceAll("\\", "/");
+    const bytes = build();
+    if (checkOnly) {
+      const decode = PIXEL_DECODERS[path.extname(target)] ?? decodePngPixels;
+      if (!fs.existsSync(target) || !decode(fs.readFileSync(target)).equals(decode(bytes))) stale.push(rel);
+    } else {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, bytes);
+      console.log(`wrote ${rel} (${bytes.length} bytes)`);
+    }
+  }
+  if (stale.length > 0) {
+    console.error(`Icons are out of date: ${stale.join(", ")}. Run node scripts/generate-desktop-icons.mjs`);
+    process.exit(1);
+  }
+  if (checkOnly) console.log(`Icons are up to date (${OUTPUTS.length} files + RGBA source).`);
 }
-if (stale.length > 0) {
-  console.error(`Icons are out of date: ${stale.join(", ")}. Run node scripts/generate-desktop-icons.mjs`);
-  process.exit(1);
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runCli(process.argv.slice(2));
 }
-if (checkOnly) console.log(`Icons are up to date (${OUTPUTS.length} files).`);

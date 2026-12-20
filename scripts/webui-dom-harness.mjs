@@ -569,27 +569,138 @@ function createStyleProxy(el) {
   });
 }
 
-// What a cached query answer depends on, counted for changes inside the document only: `structureEpoch` moves
-// when an element gets another parent, and `attributeEpochs` holds, per attribute name, how often a value of
-// that name changed. A selector reads only the attribute names `selectorAttributeNames` lists, so its answer
-// stays valid until the structure or one of those names moves (see `querySelectorAll`). Changes to a tree that
-// is not under the document element do not count: a query on the document never sees them, and a query on a
-// node outside the document is not cached.
-let structureEpoch = 0;
+// What a cached query answer depends on, counted for changes inside the document only: each element keeps
+// a subtree `_subEpoch` bumped on its ancestor chain when a descendant is attached or detached, each
+// document keeps `_attrStructEpochs` per attribute name present on attached/detached elements, and
+// `attributeEpochs` holds, per attribute name, how often an in-place attribute value changed. Simple
+// compound attribute selectors (`[data-icon]`, `.cls[data-foo]`) only invalidate when one of their
+// required attributes changes structurally or in place; all other selectors invalidate by root `_subEpoch`.
 const attributeEpochs = new Map();
 const QUERY_CACHE = new WeakMap();
+
+const SIMPLE_ATTR_COMPOUND_RE = /^(?:[A-Za-z0-9_*-]+)?(?:\.[A-Za-z0-9_-]+|#[A-Za-z0-9_-]+|\[[A-Za-z0-9_:-]+(?:[~|^$*]?=(?:"[^"]*"|'[^']*'|[^\s\]]*))?\])+$/;
+const ATTR_BRACKET_NAME_RE = /\[([A-Za-z0-9_:-]+)(?:[~|^$*]?=(?:"[^"]*"|'[^']*'|[^\s\]]*))?\]/g;
+const SIMPLE_STRUCT_ATTRS_CACHE = new Map();
+
+function simpleRequiredStructAttrs(sel) {
+  let cached = SIMPLE_STRUCT_ATTRS_CACHE.get(sel);
+  if (cached !== undefined) return cached;
+  const trimmed = String(sel || "").trim();
+  if (!SIMPLE_ATTR_COMPOUND_RE.test(trimmed)) {
+    cached = null;
+  } else {
+    const attrs = [];
+    ATTR_BRACKET_NAME_RE.lastIndex = 0;
+    let m;
+    while ((m = ATTR_BRACKET_NAME_RE.exec(trimmed)) !== null) {
+      const name = m[1].toLowerCase();
+      if (!attrs.includes(name)) attrs.push(name);
+    }
+    cached = attrs.length > 0 ? attrs : null;
+  }
+  if (SIMPLE_STRUCT_ATTRS_CACHE.size < 2048) SIMPLE_STRUCT_ATTRS_CACHE.set(sel, cached);
+  return cached;
+}
+
+class ByIdCache {
+  constructor(doc) {
+    this._doc = doc;
+    this._map = new Map();
+  }
+
+  add(id, el) {
+    if (!id) return;
+    const entry = this._map.get(id);
+    if (!entry) {
+      this._map.set(id, { element: el, count: 1 });
+    } else {
+      entry.element = null;
+      entry.count += 1;
+    }
+  }
+
+  delete(id, el) {
+    if (!id) return;
+    const entry = this._map.get(id);
+    if (!entry) return;
+    entry.count -= 1;
+    if (entry.count <= 0) this._map.delete(id);
+    else if (entry.element === el) entry.element = null;
+  }
+
+  get(id) {
+    const entry = this._map.get(id);
+    if (!entry) return null;
+    if (entry.element) return entry.element;
+    const root = this._doc.documentElement;
+    if (!root) return null;
+    const find = (parent) => {
+      for (const child of parent.childNodes) {
+        if (child.nodeType !== 1) continue;
+        if (child._attrs.get("id") === id) return child;
+        const inner = find(child);
+        if (inner) return inner;
+      }
+      return null;
+    };
+    const found = root._attrs.get("id") === id ? root : find(root);
+    if (found) {
+      entry.element = found;
+      return found;
+    }
+    this._map.delete(id);
+    return null;
+  }
+}
 
 /** True when `node` is the document element or lies below it. */
 function isUnderDocument(node) {
   const root = node?.ownerDocument?.documentElement;
+  if (!root) return false;
   for (let cur = node; cur; cur = cur._parent) {
     if (cur === root) return true;
   }
   return false;
 }
 
-function isQueryEntryFresh(entry) {
-  if (entry.structure !== structureEpoch) return false;
+function bumpAncestorsSubEpoch(start) {
+  for (let cur = start; cur; cur = cur._parent) {
+    cur._subEpoch += 1;
+  }
+}
+
+function syncConnectedSubtree(doc, rootEl, connected, bumpEpochs) {
+  const byId = doc._byId;
+  const attrStructEpochs = doc._attrStructEpochs;
+  const stack = [rootEl];
+  while (stack.length > 0) {
+    const el = stack.pop();
+    const id = el._attrs.get("id");
+    if (id) {
+      if (connected) byId.add(id, el);
+      else byId.delete(id, el);
+    }
+    if (bumpEpochs) {
+      for (const name of el._attrs.keys()) {
+        attrStructEpochs.set(name, (attrStructEpochs.get(name) ?? 0) + 1);
+      }
+    }
+    const kids = el.childNodes;
+    for (let i = kids.length - 1; i >= 0; i -= 1) {
+      if (kids[i].nodeType === 1) stack.push(kids[i]);
+    }
+  }
+}
+
+function isQueryEntryFresh(entry, root) {
+  if (entry.structAttrs) {
+    const map = root.ownerDocument._attrStructEpochs;
+    for (let i = 0; i < entry.structAttrs.length; i += 1) {
+      if ((map.get(entry.structAttrs[i]) ?? 0) !== entry.seenStructAttrs[i]) return false;
+    }
+  } else if (entry.structure !== root._subEpoch) {
+    return false;
+  }
   for (let i = 0; i < entry.names.length; i += 1) {
     if ((attributeEpochs.get(entry.names[i]) ?? 0) !== entry.seen[i]) return false;
   }
@@ -607,16 +718,36 @@ class TrackedAttrs extends Map {
   }
 
   set(name, value) {
-    if (!super.has(name) || super.get(name) !== value) this._changed(name);
+    const hasPrev = super.has(name);
+    const prev = hasPrev ? super.get(name) : undefined;
+    if (!hasPrev || prev !== value) {
+      if (name === "id" && isUnderDocument(this._owner)) {
+        const byId = this._owner.ownerDocument._byId;
+        if (prev) byId.delete(prev, this._owner);
+        if (value) byId.add(value, this._owner);
+      }
+      this._changed(name);
+    }
     return super.set(name, value);
   }
 
   delete(name) {
-    if (super.has(name)) this._changed(name);
+    if (super.has(name)) {
+      if (name === "id" && isUnderDocument(this._owner)) {
+        const prev = super.get("id");
+        if (prev) this._owner.ownerDocument._byId.delete(prev, this._owner);
+      }
+      this._changed(name);
+    }
     return super.delete(name);
   }
 
   clear() {
+    const connected = isUnderDocument(this._owner);
+    if (connected) {
+      const prev = super.get("id");
+      if (prev) this._owner.ownerDocument._byId.delete(prev, this._owner);
+    }
     for (const name of super.keys()) this._changed(name);
     super.clear();
   }
@@ -627,6 +758,7 @@ class MiniNode {
     this.nodeType = nodeType;
     this.ownerDocument = ownerDocument;
     this._parent = null;
+    this._subEpoch = 0;
   }
 
   get parentElement() {
@@ -635,8 +767,21 @@ class MiniNode {
 
   set parentElement(next) {
     if (next === this._parent) return;
-    if (this.nodeType === 1 && (isUnderDocument(this._parent) || isUnderDocument(next))) structureEpoch += 1;
+    const prev = this._parent;
+    const wasConnected = this.nodeType === 1 && isUnderDocument(prev);
+    const nowConnected = this.nodeType === 1 && isUnderDocument(next);
+    if (wasConnected) bumpAncestorsSubEpoch(prev);
     this._parent = next;
+    if (nowConnected) bumpAncestorsSubEpoch(next);
+    if (this.nodeType === 1 && (wasConnected || nowConnected)) {
+      const doc = this.ownerDocument;
+      if (wasConnected && nowConnected) {
+        syncConnectedSubtree(doc, this, false, false);
+        syncConnectedSubtree(doc, this, true, true);
+      } else {
+        syncConnectedSubtree(doc, this, nowConnected, true);
+      }
+    }
   }
 
   get parentNode() {
@@ -857,17 +1002,8 @@ class MiniElement extends MiniNode {
   }
 
   set id(v) {
-    const prev = this._attrs.get("id");
-    if (prev && this.ownerDocument?._byId?.get(prev) === this) this.ownerDocument._byId.delete(prev);
-    if (v) {
-      const next = String(v);
-      this._attrs.set("id", next);
-      if (this.ownerDocument?._byId && !this.ownerDocument._byId.has(next)) {
-        this.ownerDocument._byId.set(next, this);
-      }
-    } else {
-      this._attrs.delete("id");
-    }
+    if (v) this._attrs.set("id", String(v));
+    else this._attrs.delete("id");
   }
 
   get className() {
@@ -907,27 +1043,11 @@ class MiniElement extends MiniNode {
   }
 
   removeAttribute(name) {
-    const k = String(name || "").toLowerCase();
-    if (k === "id") {
-      const prev = this._attrs.get("id");
-      if (prev && this.ownerDocument?._byId?.get(prev) === this) this.ownerDocument._byId.delete(prev);
-    }
-    this._attrs.delete(k);
+    this._attrs.delete(String(name || "").toLowerCase());
   }
 
   setAttribute(name, value) {
-    const k = String(name || "").toLowerCase();
-    const strVal = String(value ?? "");
-    if (k === "id") {
-      const prev = this._attrs.get("id");
-      if (prev && prev !== strVal && this.ownerDocument?._byId?.get(prev) === this) {
-        this.ownerDocument._byId.delete(prev);
-      }
-      if (strVal && this.ownerDocument?._byId && !this.ownerDocument._byId.has(strVal)) {
-        this.ownerDocument._byId.set(strVal, this);
-      }
-    }
-    this._attrs.set(k, strVal);
+    this._attrs.set(String(name || "").toLowerCase(), String(value ?? ""));
   }
 
   // Table cell spans reflect their attributes like the real DOM (default 1).
@@ -1101,9 +1221,19 @@ class MiniElement extends MiniNode {
       QUERY_CACHE.set(this, entries);
     }
     let entry = entries.get(sel);
-    if (entry && isQueryEntryFresh(entry)) return entry;
+    if (entry && isQueryEntryFresh(entry, this)) return entry;
     const names = selectorAttributeNames(sel);
-    entry = { structure: structureEpoch, names, seen: names.map((name) => attributeEpochs.get(name) ?? 0), all: null, first: undefined };
+    const structAttrs = simpleRequiredStructAttrs(sel);
+    const attrStructMap = this.ownerDocument._attrStructEpochs;
+    entry = {
+      structure: this._subEpoch,
+      structAttrs,
+      seenStructAttrs: structAttrs ? structAttrs.map((a) => attrStructMap.get(a) ?? 0) : null,
+      names,
+      seen: names.map((name) => attributeEpochs.get(name) ?? 0),
+      all: null,
+      first: undefined,
+    };
     entries.set(sel, entry);
     return entry;
   }
@@ -1290,9 +1420,6 @@ function parseAttributesInto(attrText, el) {
     const name = m[1].toLowerCase();
     const val = decodeHtmlEntities(m[2] ?? m[3] ?? m[4] ?? "");
     el._attrs.set(name, val);
-    if (name === "id" && val && el.ownerDocument?._byId && !el.ownerDocument._byId.has(val)) {
-      el.ownerDocument._byId.set(val, el);
-    }
   }
 }
 
@@ -1352,11 +1479,14 @@ class MiniDocument {
 
   constructor(htmlSource) {
     this._listeners = new Map();
-    this._byId = new Map();
+    this._byId = new ByIdCache(this);
+    this._attrStructEpochs = new Map();
+    this.documentElement = null;
     const nodes = parseHtmlFragment(htmlSource, this);
     this.documentElement =
       nodes.find((n) => n.nodeType === 1 && n.tagName === "HTML") ||
       new MiniElement("html", this);
+    syncConnectedSubtree(this, this.documentElement, true, false);
     this.body =
       this.documentElement.querySelector("body") || new MiniElement("body", this);
     this.activeElement = this.body;
@@ -1404,12 +1534,7 @@ class MiniDocument {
   getElementById(id) {
     const key = String(id ?? "");
     if (!key) return null;
-    const hit = this._byId.get(key);
-    if (hit && hit._attrs.get("id") === key && this._isConnected(hit)) return hit;
-    this._byId.delete(key);
-    const found = this.documentElement.querySelector(`#${key}`);
-    if (found) this._byId.set(key, found);
-    return found;
+    return this._byId.get(key);
   }
 
   querySelector(sel) {

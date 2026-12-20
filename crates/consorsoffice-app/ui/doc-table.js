@@ -416,7 +416,6 @@
     }
 
     let cachedTableMenuItems = null;
-    let lastInTable = null;
 
     function isDocSurface() {
       const mod = deps.getActiveModule?.() ?? document.getElementById("app")?.dataset?.module;
@@ -424,20 +423,21 @@
     }
 
     function syncTableMenuState() {
-      if (!isDocSurface()) return;
       if (!cachedTableMenuItems) {
         cachedTableMenuItems = Array.from(document.querySelectorAll(".md-item[data-studio-menu-cmd]"))
           .filter((item) => TABLE_ONLY_COMMANDS.has(item.dataset.studioMenuCmd));
       }
-      const inTable = selectionAt() !== null;
-      if (inTable !== lastInTable) {
-        lastInTable = inTable;
-        const val = inTable ? "false" : "true";
-        for (let i = 0; i < cachedTableMenuItems.length; i += 1) {
-          cachedTableMenuItems[i].setAttribute("aria-disabled", val);
-        }
+      const val = selectionAt() !== null ? "false" : "true";
+      for (let i = 0; i < cachedTableMenuItems.length; i += 1) {
+        const item = cachedTableMenuItems[i];
+        if (item.getAttribute("aria-disabled") !== val) item.setAttribute("aria-disabled", val);
       }
       docImage?.syncResizer?.();
+    }
+
+    function onDocSelectionChange() {
+      if (!isDocSurface()) return;
+      syncTableMenuState();
     }
 
     function syncMenu() {
@@ -502,7 +502,7 @@
 
     function bind() {
       editor()?.addEventListener("keydown", onKeydown);
-      document.addEventListener?.("selectionchange", syncTableMenuState);
+      document.addEventListener?.("selectionchange", onDocSelectionChange);
       for (const menu of document.querySelectorAll('.menu-item[data-menu="table"], .menu-item[data-menu="table-pages"]')) {
         for (const type of ["mouseenter", "focusin", "click"]) menu.addEventListener(type, syncTableMenuState);
       }

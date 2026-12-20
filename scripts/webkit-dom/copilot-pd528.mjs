@@ -28,15 +28,19 @@ export const copilotPd528Steps = [
 
     const inlineBox = await page.evaluate(() => {
       const bar = document.getElementById("copilot-inline-bar").getBoundingClientRect();
+      const sel = window.getSelection();
+      const selRect = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).getBoundingClientRect() : null;
       const chipCount = document.querySelectorAll("#copilot-inline-chips button").length;
       return {
         visible: bar.width > 120 && bar.height > 40,
         inside: bar.left >= 0 && bar.right <= window.innerWidth + 1 && bar.top >= 0 && bar.bottom <= window.innerHeight + 1,
+        doesNotCoverSelection: !selRect || bar.top >= selRect.bottom - 1 || bar.bottom <= selRect.top + 1,
         chipCount,
       };
     });
     assert.equal(inlineBox.visible, true, "inline quick-edit bar renders with layout");
     assert.equal(inlineBox.inside, true, "inline quick-edit bar stays within viewport");
+    assert.equal(inlineBox.doesNotCoverSelection, true, "inline quick-edit bar does not cover selected text");
     assert.ok(inlineBox.chipCount >= 6, "inline quick-edit bar shows selection command chips");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.getElementById("copilot-inline-bar").hidden === true);
@@ -68,24 +72,29 @@ export const copilotPd528Steps = [
     await page.fill("#copilot-input", "@문서");
     await page.waitForSelector("#copilot-mention-menu:not([hidden])");
     await page.locator('#copilot-mention-menu [role="option"]').first().click();
-    await page.waitForSelector("#copilot-mention-row:not([hidden]) .eo-copilot-mention-chip");
+    await page.waitForSelector('#copilot-mention-row:not([hidden]) .eo-copilot-mention-chip[role="listitem"]');
     const mentionText = await page.locator("#copilot-mention-row .eo-copilot-mention-label").first().textContent();
     assert.equal(mentionText, "@현재 문서");
 
-    // 4. Pages mode awareness: Pages badge & save-loss indicator in Copilot panel
+    // 4. Pages mode awareness: pages-ui sync updates Pages badge & real save-loss attributes directly
     await page.evaluate(() => {
       const ed = document.getElementById("doc-editor");
       ed.dataset.eoDocFlavor = "pages";
       const p = ed.querySelector("p");
-      if (p) p.dataset.eoBorder = JSON.stringify({ box: true });
+      if (p) {
+        p.dataset.eoBorder = JSON.stringify({ box: true });
+        const ins = document.createElement("ins");
+        ins.dataset.eoRevId = "1";
+        ins.textContent = "수정";
+        p.appendChild(ins);
+      }
       window.__EASYOFFICE_PAGES_UI__?.sync?.("DOC");
-      document.dispatchEvent(new Event("click", { bubbles: true }));
     });
     await page.waitForSelector("#copilot-pages-row:not([hidden])");
     const pagesBadge = await page.locator("#copilot-pages-badge").textContent();
     const pagesLoss = await page.locator("#copilot-pages-loss").textContent();
     assert.equal(pagesBadge, "Pages");
-    assert.match(pagesLoss || "", /저장 제외 1종/);
+    assert.match(pagesLoss || "", /저장 제외 2종/);
 
     assert.deepEqual(errors, [], `unexpected pageerror: ${errors.join("; ")}`);
   }],

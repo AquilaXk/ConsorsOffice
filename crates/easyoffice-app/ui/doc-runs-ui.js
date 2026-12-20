@@ -602,13 +602,20 @@
           miniCopilot.addEventListener("mousedown", (ev) => ev.preventDefault?.());
           miniCopilot.addEventListener("click", () => {
             const curRoot = editor();
-            if (!canShowMiniToolbar(curRoot, currentRange()) || docRestricted()) {
+            const range = currentRange();
+            if (!canShowMiniToolbar(curRoot, range) || docRestricted()) {
               miniBar.hidden = true;
               return;
             }
-            const rect = miniBar.getBoundingClientRect?.();
+            const sel = typeof host.getSelection === "function" ? host.getSelection() : null;
+            const liveRange = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+            const rangeRect = liveRange?.getBoundingClientRect?.();
+            const barRect = miniBar.getBoundingClientRect?.();
+            const anchorRect = rangeRect && (rangeRect.width > 0 || rangeRect.height > 0)
+              ? rangeRect
+              : (barRect && (barRect.width > 0 || barRect.height > 0) ? barRect : undefined);
             miniBar.hidden = true;
-            host.__EASYOFFICE_COPILOT_INLINE_TRIGGER__?.({ anchorRect: rect && (rect.width > 0 || rect.height > 0) ? rect : undefined });
+            host.__EASYOFFICE_COPILOT_INLINE_TRIGGER__?.({ anchorRect });
           });
         }
       }

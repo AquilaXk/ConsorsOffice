@@ -401,6 +401,7 @@
         deps.getDocRuns?.()?.syncToolbar?.();
         syncInspectorValues();
       }
+      host.__EASYOFFICE_COPILOT_INLINE__?.syncPagesBadge?.(doc, mod);
       host.__EASYOFFICE_TOOLBAR_SCROLL__?.refreshAll?.(doc);
     }
 

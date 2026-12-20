@@ -46,19 +46,58 @@
     return { start: idx, end: text.length, query, raw: text.slice(idx) };
   }
 
+  function sanitizeLabel(raw) {
+    return String(raw ?? "").replace(/[\r\n\t\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
   function fileExtensionOf(name) {
-    const clean = String(name || "").trim().toLowerCase();
+    const clean = sanitizeLabel(name).toLowerCase();
     const dot = clean.lastIndexOf(".");
-    return dot >= 0 ? clean.slice(dot) : "";
+    return dot > 0 && dot < clean.length - 1 ? clean.slice(dot) : "";
+  }
+
+  function parseCellRef(coord) {
+    const m = /^([A-Z]+)(\d+)$/.exec(String(coord || "").trim().toUpperCase().replace(/\$/g, ""));
+    if (!m) return null;
+    let col = 0;
+    for (let i = 0; i < m[1].length; i += 1) col = col * 26 + (m[1].charCodeAt(i) - 64);
+    const row = Number.parseInt(m[2], 10);
+    return row >= 1 && col >= 1 ? { row, col } : null;
+  }
+
+  function parseRangeBounds(rangeStr) {
+    const clean = String(rangeStr || "").trim();
+    if (!clean) return null;
+    const parts = clean.split(":");
+    if (parts.length > 2) return null;
+    const p1 = parseCellRef(parts[0]);
+    const p2 = parts.length === 2 ? parseCellRef(parts[1]) : p1;
+    if (!p1 || !p2) return null;
+    return {
+      r1: Math.min(p1.row, p2.row),
+      r2: Math.max(p1.row, p2.row),
+      c1: Math.min(p1.col, p2.col),
+      c2: Math.max(p1.col, p2.col),
+    };
   }
 
   function summarizeDocument(mod, deps) {
     const { document, copilotActions, sheetDataStore, slideDeckState } = deps;
-    if (mod === "DOC" || mod === "HWP") {
+    if (mod === "DOC") {
       const blocks = host.__EASYOFFICE_COPILOT_DOC_HTML__?.docBlocksOf?.(document.getElementById("doc-editor")) || [];
       const lines = [];
       for (let i = 0; i < blocks.length && lines.length < 40; i += 1) {
         const txt = String(blocks[i]?.textContent || "").trim();
+        if (txt) lines.push(`[${i + 1}] ${txt}`);
+      }
+      return clipUtf8(lines.join("\n"), MAX_MENTION_CONTENT_BYTES);
+    }
+    if (mod === "HWP") {
+      const extracted = copilotActions?.extractContext?.("HWP");
+      const paras = Array.isArray(extracted?.context?.doc?.paragraphs) ? extracted.context.doc.paragraphs : [];
+      const lines = [];
+      for (let i = 0; i < paras.length && lines.length < 40; i += 1) {
+        const txt = String(paras[i] || "").trim();
         if (txt) lines.push(`[${i + 1}] ${txt}`);
       }
       return clipUtf8(lines.join("\n"), MAX_MENTION_CONTENT_BYTES);
@@ -85,21 +124,49 @@
   function summarizeSelection(mod, deps) {
     const { document, copilotActions } = deps;
     const label = copilotActions?.getSelectionLabel?.(mod) || "";
-    if (mod === "DOC" || mod === "HWP") {
+    if (mod === "DOC") {
       const sel = host.getSelection?.();
       const editor = document.getElementById("doc-editor");
-      if (sel && sel.rangeCount > 0 && !sel.isCollapsed && editor?.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-        return { label: label || "선택 텍스트", content: clipUtf8(String(sel.getRangeAt(0).toString?.() || "").trim(), MAX_MENTION_CONTENT_BYTES) };
+      if (sel && sel.rangeCount > 0 && editor?.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        const range = sel.getRangeAt(0);
+        if (!sel.isCollapsed) {
+          return { label: label || "선택 텍스트", content: clipUtf8(String(range.toString?.() || "").trim(), MAX_MENTION_CONTENT_BYTES) };
+        }
+        const blocks = host.__EASYOFFICE_COPILOT_DOC_HTML__?.docBlocksOf?.(editor) || [];
+        let cur = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+        while (cur && cur.parentElement !== editor) cur = cur.parentElement;
+        const idx = cur ? blocks.indexOf(cur) : -1;
+        if (idx >= 0) {
+          const text = String(blocks[idx]?.textContent || "").trim();
+          if (text) return { label: `문단 ${idx + 1}`, content: clipUtf8(text, MAX_MENTION_CONTENT_BYTES) };
+        }
       }
-      const target = copilotActions?.getCommandTarget?.(mod);
+      const target = copilotActions?.getCommandTarget?.("DOC");
       if (target?.selection?.selectedText) {
         return { label: label || "선택 텍스트", content: clipUtf8(target.selection.selectedText, MAX_MENTION_CONTENT_BYTES) };
       }
       return { label: "선택 영역", content: "" };
     }
+    if (mod === "HWP") {
+      const target = copilotActions?.getCommandTarget?.("HWP");
+      if (target?.selection?.selectedText) {
+        return { label: label || "선택 텍스트", content: clipUtf8(target.selection.selectedText, MAX_MENTION_CONTENT_BYTES) };
+      }
+      const extracted = copilotActions?.extractContext?.("HWP");
+      const selText = String(extracted?.context?.doc?.selectedText || "").trim();
+      return { label: label || "선택 영역", content: clipUtf8(selText, MAX_MENTION_CONTENT_BYTES) };
+    }
     if (mod === "SHEET") {
       const extracted = copilotActions?.extractContext?.("SHEET");
-      const cells = (extracted?.context?.sheet?.cells || []).slice(0, 32);
+      const allCells = extracted?.context?.sheet?.cells || [];
+      const bounds = parseRangeBounds(label || extracted?.selection?.range);
+      const filtered = bounds
+        ? allCells.filter((c) => {
+          const p = parseCellRef(c.coord);
+          return p && p.row >= bounds.r1 && p.row <= bounds.r2 && p.col >= bounds.c1 && p.col <= bounds.c2;
+        })
+        : allCells;
+      const cells = (filtered.length > 0 ? filtered : allCells).slice(0, 32);
       const text = cells.map((c) => `${c.coord}: ${c.raw || c.value}`).join("\n");
       return { label: label || "A1", content: clipUtf8(text, MAX_MENTION_CONTENT_BYTES) };
     }
@@ -151,7 +218,8 @@
           resolve: () => ({ id: "ctx:headings", kind: "heading", label: "문서 개요", content: clipUtf8(headings.join("\n"), MAX_MENTION_CONTENT_BYTES) }),
         });
       }
-      const tables = Array.from(editor?.querySelectorAll?.("table") || []);
+      const tables = Array.from(editor?.querySelectorAll?.("table") || [])
+        .filter((t) => !t.classList?.contains?.("eo-doc-chart-data"));
       if (tables.length > 0) {
         list.push({
           id: "ctx:tables",
@@ -220,9 +288,9 @@
 
   async function readTextFileBounded(file) {
     if (!file) return { ok: false, error: "첨부할 파일이 없습니다." };
-    const name = clipUtf8(String(file.name || "파일").trim() || "파일", MAX_MENTION_LABEL_BYTES);
+    const name = clipUtf8(sanitizeLabel(file.name) || "파일", MAX_MENTION_LABEL_BYTES);
     const ext = fileExtensionOf(name);
-    if (ext && !ALLOWED_FILE_EXTS.has(ext)) {
+    if (!ALLOWED_FILE_EXTS.has(ext)) {
       return { ok: false, error: "지원하지 않는 텍스트 파일 형식입니다." };
     }
     const size = Number(file.size);
@@ -230,7 +298,9 @@
       return { ok: false, error: "첨부 파일 크기 상한(64KB)을 초과했습니다." };
     }
     let raw = "";
-    if (typeof file.text === "function") {
+    if (typeof file.slice === "function" && typeof file.text === "function") {
+      raw = await file.slice(0, MAX_ATTACH_FILE_BYTES + 1).text();
+    } else if (typeof file.text === "function") {
       raw = await file.text();
     } else if (typeof file.content === "string") {
       raw = file.content;
@@ -266,6 +336,13 @@
     let visibleOptions = [];
     let activeIdx = 0;
     let composing = false;
+    let activePicker = null;
+
+    function disposeDynamicPicker() {
+      if (!activePicker) return;
+      activePicker.remove?.();
+      activePicker = null;
+    }
 
     function renderChips() {
       if (!chipRowEl) return;
@@ -273,6 +350,7 @@
       const nodes = attached.map((item) => {
         const chip = document.createElement("span");
         chip.className = "eo-copilot-mention-chip";
+        chip.setAttribute("role", "listitem");
         chip.dataset.mentionId = item.id;
         chip.dataset.mentionKind = item.kind;
         const label = document.createElement("span");
@@ -295,13 +373,14 @@
     }
 
     function addMention(item) {
-      if (!item || !item.label) return false;
-      const id = String(item.id || `${item.kind}:${item.label}`);
+      const cleanLabel = clipUtf8(sanitizeLabel(item?.label), MAX_MENTION_LABEL_BYTES);
+      if (!item || !cleanLabel) return false;
+      const id = String(item.id || `${item.kind}:${cleanLabel}`);
       const existing = attached.findIndex((m) => m.id === id);
       const normalized = {
         id,
         kind: String(item.kind || "doc"),
-        label: clipUtf8(String(item.label).trim(), MAX_MENTION_LABEL_BYTES),
+        label: cleanLabel,
         content: clipUtf8(String(item.content || ""), MAX_MENTION_CONTENT_BYTES),
       };
       if (existing >= 0) {
@@ -327,6 +406,7 @@
     }
 
     function clear() {
+      disposeDynamicPicker();
       if (attached.length === 0) return;
       attached = [];
       renderChips();
@@ -339,6 +419,7 @@
       activeIdx = 0;
       menuEl.hidden = true;
       textarea?.setAttribute?.("aria-expanded", "false");
+      textarea?.removeAttribute?.("aria-activedescendant");
     }
 
     function removeTriggerFromTextarea(match) {
@@ -367,14 +448,25 @@
         fileInputEl.click?.();
         return;
       }
+      disposeDynamicPicker();
       const picker = document.createElement("input");
       picker.type = "file";
       picker.accept = Array.from(ALLOWED_FILE_EXTS).join(",");
+      picker.hidden = true;
+      picker.tabIndex = -1;
       picker.setAttribute("aria-label", "문맥 파일 첨부");
+      const cleanup = () => {
+        if (activePicker === picker) activePicker = null;
+        picker.remove?.();
+      };
       picker.addEventListener("change", () => {
         const file = picker.files?.[0];
+        cleanup();
         if (file) void attachFile(file);
       });
+      picker.addEventListener("cancel", cleanup);
+      activePicker = picker;
+      document.body?.appendChild?.(picker);
       picker.click?.();
     }
 
@@ -388,7 +480,13 @@
         return;
       }
       const resolved = option.resolve?.();
-      if (resolved) addMention(resolved);
+      if (resolved) {
+        if (resolved.kind === "selection" && !String(resolved.content || "").trim()) {
+          onNotify?.("현재 선택된 영역이 없습니다");
+        } else {
+          addMention(resolved);
+        }
+      }
       textarea?.focus?.();
     }
 
@@ -399,9 +497,11 @@
         return;
       }
       activeIdx = Math.max(0, Math.min(activeIdx, visibleOptions.length - 1));
+      const menuId = menuEl.id || "copilot-mention-menu";
       const nodes = visibleOptions.map((opt, idx) => {
         const btn = document.createElement("button");
         btn.type = "button";
+        btn.id = `${menuId}-opt-${idx}`;
         btn.className = "eo-copilot-popup-item eo-copilot-mention-option";
         btn.setAttribute("role", "option");
         btn.setAttribute("aria-selected", idx === activeIdx ? "true" : "false");
@@ -425,6 +525,8 @@
       menuEl.replaceChildren(...nodes);
       menuEl.hidden = false;
       textarea.setAttribute("aria-expanded", "true");
+      if (menuEl.id) textarea.setAttribute("aria-controls", menuEl.id);
+      if (nodes[activeIdx]?.id) textarea.setAttribute("aria-activedescendant", nodes[activeIdx].id);
       const box = textarea.getBoundingClientRect?.();
       if (box && popup?.placeMenu) {
         popup.placeMenu({ view, menu: menuEl, box, preferred: "up", align: "start", gap: 6 });
@@ -434,7 +536,14 @@
     function syncActiveOption() {
       if (!menuEl) return;
       const opts = Array.from(menuEl.querySelectorAll('[role="option"]'));
-      opts.forEach((el, idx) => el.setAttribute("aria-selected", idx === activeIdx ? "true" : "false"));
+      opts.forEach((el, idx) => {
+        const active = idx === activeIdx;
+        el.setAttribute("aria-selected", active ? "true" : "false");
+        if (active) {
+          if (el.id) textarea?.setAttribute?.("aria-activedescendant", el.id);
+          el.scrollIntoView?.({ block: "nearest" });
+        }
+      });
     }
 
     function evaluateTrigger() {
@@ -499,6 +608,11 @@
       textarea.addEventListener("compositionend", () => { composing = false; evaluateTrigger(); });
       textarea.addEventListener("input", () => evaluateTrigger());
       textarea.addEventListener("click", () => evaluateTrigger());
+      textarea.addEventListener("keyup", (ev) => {
+        if (menuEl && !menuEl.hidden && (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Home" || ev.key === "End")) {
+          evaluateTrigger();
+        }
+      });
       if (!deps.skipKeydownBind) textarea.addEventListener("keydown", (ev) => { handleKeydown(ev); });
       document.addEventListener("mousedown", (ev) => {
         if (!menuEl || menuEl.hidden) return;

@@ -203,10 +203,43 @@ test("/ slash command menu in #doc-editor filters, removes trigger text, and run
   editor.dispatchEvent({ type: "keydown", key: "Escape", target: editor, preventDefault() {} });
   assert.equal(slashMenu.hidden, true);
   assert.equal(nodes[0].t.data, "/", "Escape keeps literal / text");
+
+  // Moving caret away from `/요` closes stale slash menu so Enter does not misfire.
+  nodes[0].t.data = "앞 /요";
+  setSelectionRange(host, document, makeRange(nodes[0].t, 5, 5));
+  editor.dispatchEvent({ type: "input", target: editor });
+  assert.equal(slashMenu.hidden, false);
+  setSelectionRange(host, document, makeRange(nodes[0].t, 1, 1));
+  editor.dispatchEvent({ type: "keyup", key: "ArrowLeft", target: editor });
+  assert.equal(slashMenu.hidden, true, "caret movement away from trigger closes slash menu");
+
+  // Inline sibling boundary guard: `<strong>1</strong>/2` must NOT trigger slash menu.
+  const fracP = document.createElement("p");
+  const strong = document.createElement("strong");
+  strong.textContent = "1";
+  const fracTail = document.createTextNode("/2");
+  fracP.appendChild(strong);
+  fracP.appendChild(fracTail);
+  editor.appendChild(fracP);
+  setSelectionRange(host, document, makeRange(fracTail, 2, 2));
+  editor.dispatchEvent({ type: "input", target: editor });
+  assert.equal(slashMenu.hidden, true, "inline sibling fraction <strong>1</strong>/2 does not trigger slash menu");
+
+  // Non-body subtree guard: typing `/` inside comments section must NOT trigger slash menu.
+  const commentsSec = document.createElement("section");
+  commentsSec.dataset.eoComments = "";
+  const commentArt = document.createElement("article");
+  const commentTxt = document.createTextNode("/요");
+  commentArt.appendChild(commentTxt);
+  commentsSec.appendChild(commentArt);
+  editor.appendChild(commentsSec);
+  setSelectionRange(host, document, makeRange(commentTxt, 2, 2));
+  editor.dispatchEvent({ type: "input", target: editor });
+  assert.equal(slashMenu.hidden, true, "comments section does not trigger slash menu");
 });
 
 test("@ context mentions attach document/selection/file context with fail-closed bounds", async () => {
-  const { document, userClick, runs } = await openHarness();
+  const { document, host, userClick, runs } = await openHarness();
   const { editor } = setDocParagraphs(document, ["매출 보고서 본문입니다."]);
   const h1 = document.createElement("h1");
   h1.textContent = "1분기 실적";
@@ -237,19 +270,41 @@ test("@ context mentions attach document/selection/file context with fail-closed
 
   const chipRow = document.getElementById("copilot-mention-row");
   assert.equal(chipRow.hidden, false);
-  assert.equal(chipRow.querySelectorAll(".eo-copilot-mention-chip").length, 1);
+  const chip = chipRow.querySelector(".eo-copilot-mention-chip");
+  assert.ok(chip);
+  assert.equal(chip.getAttribute("role"), "listitem", "mention chip carries role=listitem inside role=list");
 
-  // Submit with attached mention and verify payload + chip clear.
+  // Unsubmitted sidebar mentions must NOT leak into slash commands executed in the editor.
+  const slashPara = editor.querySelector("p");
+  const slashTxt = slashPara.firstChild;
+  slashTxt.data = "본문 /요";
+  setSelectionRange(host, document, makeRange(slashTxt, slashTxt.data.length, slashTxt.data.length));
+  editor.dispatchEvent({ type: "input", target: editor });
+  editor.dispatchEvent({ type: "keydown", key: "Enter", target: editor });
+  await flushAsyncTurns(16);
+  assert.equal(runs().length, 1);
+  assert.equal(runs()[0].mentions, undefined, "slash command does not steal unsubmitted sidebar mentions");
+  assert.equal(chipRow.querySelectorAll(".eo-copilot-mention-chip").length, 1, "sidebar mention chip stays intact");
+
+  // Submit with attached mention and verify payload + chip clear + regenerate preservation.
   input.value = "핵심 요약";
   input.dispatchEvent({ type: "input", target: input });
   userClick(document.getElementById("btn-copilot-send"));
   await flushAsyncTurns(16);
 
-  assert.equal(runs().length, 1);
-  assert.equal(Array.isArray(runs()[0].mentions), true);
-  assert.equal(runs()[0].mentions[0].kind, "doc");
-  assert.match(runs()[0].mentions[0].content, /1분기 실적/);
+  assert.equal(runs().length, 2);
+  assert.equal(Array.isArray(runs()[1].mentions), true);
+  assert.equal(runs()[1].mentions[0].kind, "doc");
+  assert.match(runs()[1].mentions[0].content, /1분기 실적/);
   assert.equal(chipRow.hidden, true, "attached mentions clear after submit");
+
+  const regenBtn = document.querySelector('#copilot-thread [data-copilot-action="regenerate"]');
+  assert.ok(regenBtn, "regenerate button rendered on assistant turn");
+  userClick(regenBtn);
+  await flushAsyncTurns(16);
+  assert.equal(runs().length, 3);
+  assert.equal(Array.isArray(runs()[2].mentions), true, "regenerate preserves attached mentions");
+  assert.equal(runs()[2].mentions[0].kind, "doc");
 
   // Fail-closed file validation unit checks.
   const env = {};
@@ -258,12 +313,17 @@ test("@ context mentions attach document/selection/file context with fail-closed
   const okFile = await readTextFileBounded({ name: "memo.md", size: 12, text: async () => "메모 본문" });
   assert.equal(okFile.ok, true);
   assert.equal(okFile.mention.kind, "file");
+  const noExt = await readTextFileBounded({ name: "secret_bin", size: 10, text: async () => "plain" });
+  assert.equal(noExt.ok, false, "extensionless file rejected fail-closed");
   const bigFile = await readTextFileBounded({ name: "big.txt", size: 70_000, text: async () => "x" });
   assert.equal(bigFile.ok, false, ">64KB file rejected");
   const badExt = await readTextFileBounded({ name: "run.exe", size: 10, text: async () => "mz" });
   assert.equal(badExt.ok, false, "unsupported extension rejected");
   const nulFile = await readTextFileBounded({ name: "bin.txt", size: 10, text: async () => "ab\u0000cd" });
   assert.equal(nulFile.ok, false, "NUL byte binary rejected");
+  const newlineLabel = await readTextFileBounded({ name: "a\nb.txt", size: 4, text: async () => "ok" });
+  assert.equal(newlineLabel.ok, true);
+  assert.equal(newlineLabel.mention.label, "a b.txt", "newline in filename normalized");
 });
 
 test("Pages mode exposes flavor, save-loss items, and dedicated shortcuts without breaking ⇧⌘K comment", async () => {
@@ -271,14 +331,38 @@ test("Pages mode exposes flavor, save-loss items, and dedicated shortcuts withou
   const { editor, nodes } = setDocParagraphs(document, ["Pages 본문 문단입니다."]);
   nodes[0].p.dataset.eoBorder = JSON.stringify({ box: true });
   nodes[0].p.dataset.eoDropcap = "dropped:3";
+  nodes[0].p.dataset.eoSectionBreak = "nextPage";
+  const revIns = document.createElement("ins");
+  revIns.dataset.eoRevId = "1";
+  revIns.textContent = "추가";
+  nodes[0].p.appendChild(revIns);
+  const noteRef = document.createElement("sup");
+  noteRef.className = "eo-note-ref";
+  noteRef.dataset.eoNoteKind = "footnote";
+  noteRef.dataset.eoNoteId = "1";
+  nodes[0].p.appendChild(noteRef);
+  const maskedImg = document.createElement("img");
+  maskedImg.dataset.eoImageMask = "ellipse";
+  maskedImg.dataset.eoObjLocked = "1";
+  editor.appendChild(maskedImg);
+  const chartFig = document.createElement("figure");
+  chartFig.className = "eo-doc-chart";
+  editor.appendChild(chartFig);
+  const commentsSec = document.createElement("section");
+  commentsSec.dataset.eoComments = "";
+  const commentItem = document.createElement("article");
+  commentItem.dataset.eoCommentId = "1";
+  commentsSec.appendChild(commentItem);
+  editor.appendChild(commentsSec);
 
+  // Opening panel or calling pages-ui sync updates Pages badge immediately without needing extra clicks.
   userClick(document.getElementById("btn-copilot-toggle"));
   await flushAsyncTurns(6);
 
   const pagesRow = document.getElementById("copilot-pages-row");
   assert.equal(pagesRow.hidden, false, "Pages badge row is visible in Pages mode");
   assert.equal(document.getElementById("copilot-pages-badge").textContent, "Pages");
-  assert.match(document.getElementById("copilot-pages-loss").textContent, /저장 제외 2종/);
+  assert.match(document.getElementById("copilot-pages-loss").textContent, /저장 제외 9종/);
 
   const input = document.getElementById("copilot-input");
   input.value = "저장 손실 확인";
@@ -288,7 +372,25 @@ test("Pages mode exposes flavor, save-loss items, and dedicated shortcuts withou
 
   assert.equal(runs().length, 1);
   assert.equal(runs()[0].context.doc.flavor, "pages");
-  assert.deepEqual(runs()[0].context.doc.pagesLossItems, ["문단 테두리·음영", "드롭 캡"]);
+  assert.deepEqual(runs()[0].context.doc.pagesLossItems, [
+    "구역 나누기",
+    "문단 테두리·음영",
+    "드롭 캡",
+    "메모",
+    "변경 내용 추적",
+    "각주·미주",
+    "도형 마스크",
+    "개체 그룹·잠금",
+    "차트",
+  ]);
+
+  // Toggling flavor via pages-ui sync updates Pages badge immediately without extra clicks.
+  delete editor.dataset.eoDocFlavor;
+  host.__EASYOFFICE_PAGES_UI__?.sync?.("DOC");
+  assert.equal(pagesRow.hidden, true, "pages-ui sync hides Pages badge when flavor clears");
+  editor.dataset.eoDocFlavor = "pages";
+  host.__EASYOFFICE_PAGES_UI__?.sync?.("DOC");
+  assert.equal(pagesRow.hidden, false, "pages-ui sync restores Pages badge immediately");
 
   // Pages shortcut isolation: Ctrl+Alt+K opens inline edit with Pages badge, while Ctrl+Shift+K stays 주석 추가.
   editor.focus();

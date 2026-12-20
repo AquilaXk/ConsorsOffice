@@ -631,14 +631,14 @@ fn parse_doc_context(obj: &[(String, StrictJsonValue)]) -> Result<DocContext, Co
                 "'context.doc.pagesLossItems' 항목은 문자열이어야 합니다.".to_string(),
             )
         })?;
-        let trimmed = s.trim();
-        if trimmed.len() > MAX_PAGES_LOSS_ITEM_BYTES {
+        let cleaned = sanitize_single_line_label(s);
+        if s.trim().len() > MAX_PAGES_LOSS_ITEM_BYTES {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 손실 항목 문자열이 상한을 초과했습니다.".to_string(),
             ));
         }
-        if !trimmed.is_empty() {
-            pages_loss_items.push(trimmed.to_string());
+        if !cleaned.is_empty() {
+            pages_loss_items.push(cleaned);
         }
     }
     Ok(DocContext {
@@ -648,6 +648,26 @@ fn parse_doc_context(obj: &[(String, StrictJsonValue)]) -> Result<DocContext, Co
         flavor,
         pages_loss_items,
     })
+}
+
+fn sanitize_single_line_label(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut prev_space = true;
+    for ch in raw.chars() {
+        if ch.is_control() || ch.is_whitespace() {
+            if !prev_space {
+                out.push(' ');
+                prev_space = true;
+            }
+        } else {
+            out.push(ch);
+            prev_space = false;
+        }
+    }
+    if out.ends_with(' ') {
+        out.pop();
+    }
+    out
 }
 
 pub(super) fn parse_mentions(
@@ -671,9 +691,8 @@ pub(super) fn parse_mentions(
                 "지원하지 않는 멘션 종류입니다: {kind}"
             )));
         }
-        let label = bounded_text(obj, "label", MAX_MENTION_LABEL_BYTES, "멘션 이름")?
-            .trim()
-            .to_string();
+        let raw_label = bounded_text(obj, "label", MAX_MENTION_LABEL_BYTES, "멘션 이름")?;
+        let label = sanitize_single_line_label(raw_label);
         if label.is_empty() {
             return Err(ConsorsOfficeError::InvalidArgument(
                 "멘션 이름은 비어 있을 수 없습니다.".to_string(),

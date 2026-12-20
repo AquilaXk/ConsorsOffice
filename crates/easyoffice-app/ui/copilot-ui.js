@@ -452,7 +452,7 @@
       const history = request.command ? [] : buildHistoryPayload(historyLimit);
       const frozenSelection = mod === "SHEET" ? copilotActions.freezeSheetSelection() : null;
       const { selection, context } = copilotActions.extractContext(mod, { target: request.target, frozenSelection });
-      const mentions = Array.isArray(request.mentions) ? request.mentions : (mentionsCtrl?.getMentions?.() || []);
+      const mentions = Array.isArray(request.mentions) ? request.mentions : (clearInput ? (mentionsCtrl?.getMentions?.() || []) : []);
 
       if (clearInput) {
         const inputEl = byId("copilot-input");
@@ -485,7 +485,7 @@
         locations: [],
         undone: false,
         error: false,
-        request: { prompt: request.prompt, command: request.command || "", target: request.target || null, targetSnapshot: copilotActions.snapshotTarget(mod, request.target), mode, mod },
+        request: { prompt: request.prompt, command: request.command || "", target: request.target || null, targetSnapshot: copilotActions.snapshotTarget(mod, request.target), mode, mod, ...(mentions.length > 0 ? { mentions } : {}) },
       };
       messages.push(assistantEntry);
 

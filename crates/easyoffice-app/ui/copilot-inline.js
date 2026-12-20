@@ -7,20 +7,24 @@
   const MAX_PAGES_LOSS_ITEMS = 16;
   const MAX_SLASH_QUERY_LEN = 32;
 
-  // `.pages` 쓰기 손실 항목(`pages_write_loss` · `doc_save_loss`)과 대응하는 편집기 DOM 선택자 표.
+  // `.pages` 쓰기 손실 항목(`pages_write_loss` · `doc_save_loss`) 라벨 표 (비트마스크 순서 고정).
   const PAGES_LOSS_RULES = Object.freeze([
-    ["[data-eo-toc]", "목차"],
+    ["nav.eo-doc-toc, [data-eo-toc]", "목차"],
     ['a[href^="#_Toc"]', "내부 목차 링크"],
+    ["[data-eo-section-break]", "구역 나누기"],
     ["[data-eo-border], [data-eo-shade]", "문단 테두리·음영"],
-    [".eo-tab", "탭 정지"],
+    ["[data-eo-tabs], .eo-tab", "탭 정지"],
     ["[data-eo-dropcap]", "드롭 캡"],
     [".eo-textbox", "텍스트 상자"],
-    ["[data-eo-comment]", "메모"],
-    ["ins[data-eo-rev], del[data-eo-rev]", "변경 내용 추적"],
-    ["[data-eo-footnote], [data-eo-endnote]", "각주·미주"],
-    ["[data-eo-shape-mask]", "도형 마스크"],
-    ["table td img, table th img", "표 안 그림"],
+    ["section[data-eo-comments] article, [data-eo-comment-id]", "메모"],
+    ["ins[data-eo-rev-id], del[data-eo-rev-id]", "변경 내용 추적"],
+    ["sup.eo-note-ref[data-eo-note-kind], section[data-eo-notes]", "각주·미주"],
+    ["[data-eo-image-mask]", "도형 마스크"],
+    ['[data-eo-obj-group], [data-eo-obj-locked="1"]', "개체 그룹·잠금"],
+    ["figure.eo-doc-chart", "차트"],
+    ["table:not(.eo-doc-chart-data) td img, table:not(.eo-doc-chart-data) th img", "표 안 그림"],
   ]);
+  const ALL_LOSS_MASK = (1 << PAGES_LOSS_RULES.length) - 1;
 
   const SLASH_COMMANDS = Object.freeze([
     { id: "inline", label: "코파일럿 편집…", icon: "message-square", keywords: ["편집", "코파일럿", "inline", "edit", "ai"] },
@@ -46,19 +50,51 @@
 
   function isPagesMode(document, mod) {
     if (mod !== "DOC") return false;
+    const app = document?.getElementById?.("app");
+    if (app?.dataset?.hwpEmbed === "true" || app?.dataset?.windowKind === "start") return false;
     return document?.getElementById?.("doc-editor")?.dataset?.eoDocFlavor === "pages";
   }
 
   function collectPagesLossItems(document) {
     const editor = document?.getElementById?.("doc-editor");
     if (!editor || editor.dataset?.eoDocFlavor !== "pages") return [];
+    let mask = editor.dataset?.eoTrackChanges === "true" ? (1 << 8) : 0;
+    const walk = (parent, inComments, inBodyTable, inTableCell) => {
+      if (mask === ALL_LOSS_MASK) return;
+      const children = parent?.children || parent?.childNodes || [];
+      for (const el of children) {
+        if (!el || el.nodeType !== 1) continue;
+        const tag = String(el.tagName || "").toUpperCase();
+        const ds = el.dataset;
+        const cls = el.classList;
+        if (cls?.contains?.("eo-doc-toc") || ds?.eoToc !== undefined) mask |= 1 << 0;
+        if (tag === "A" && String(el.getAttribute?.("href") || "").startsWith("#_Toc")) mask |= 1 << 1;
+        if (ds?.eoSectionBreak !== undefined) mask |= 1 << 2;
+        if (ds?.eoBorder !== undefined || ds?.eoShade !== undefined) mask |= 1 << 3;
+        if (ds?.eoTabs !== undefined || cls?.contains?.("eo-tab")) mask |= 1 << 4;
+        if (ds?.eoDropcap !== undefined) mask |= 1 << 5;
+        if (cls?.contains?.("eo-textbox")) mask |= 1 << 6;
+        if (ds?.eoCommentId !== undefined || (tag === "ARTICLE" && inComments)) mask |= 1 << 7;
+        if ((tag === "INS" || tag === "DEL") && ds?.eoRevId !== undefined) mask |= 1 << 8;
+        if (
+          (tag === "SUP" && (ds?.eoNoteKind === "footnote" || ds?.eoNoteKind === "endnote"))
+          || (tag === "SECTION" && (ds?.eoNotes === "footnote" || ds?.eoNotes === "endnote"))
+        ) mask |= 1 << 9;
+        if (ds?.eoImageMask && ds.eoImageMask !== "none") mask |= 1 << 10;
+        if (ds?.eoObjGroup || ds?.eoObjLocked === "1" || ds?.eoObjLocked === "true") mask |= 1 << 11;
+        if (tag === "FIGURE" && cls?.contains?.("eo-doc-chart")) mask |= 1 << 12;
+        if (tag === "IMG" && inTableCell) mask |= 1 << 13;
+        if (mask === ALL_LOSS_MASK) return;
+        const nextComments = inComments || (tag === "SECTION" && ds?.eoComments !== undefined);
+        const nextBodyTable = tag === "TABLE" ? !cls?.contains?.("eo-doc-chart-data") : inBodyTable;
+        const nextTableCell = inTableCell || (nextBodyTable && (tag === "TD" || tag === "TH"));
+        walk(el, nextComments, nextBodyTable, nextTableCell);
+      }
+    };
+    walk(editor, false, false, false);
     const found = [];
-    for (const [selector, label] of PAGES_LOSS_RULES) {
-      if (found.length >= MAX_PAGES_LOSS_ITEMS) break;
-      if (editor.querySelector?.(selector)) found.push(label);
-    }
-    if (editor.dataset?.eoTrackChanges === "true" && !found.includes("변경 내용 추적") && found.length < MAX_PAGES_LOSS_ITEMS) {
-      found.push("변경 내용 추적");
+    for (let i = 0; i < PAGES_LOSS_RULES.length && found.length < MAX_PAGES_LOSS_ITEMS; i += 1) {
+      if (mask & (1 << i)) found.push(PAGES_LOSS_RULES[i][1]);
     }
     return found;
   }
@@ -109,6 +145,39 @@
     let cur = node && node.nodeType === 1 ? node : node?.parentElement;
     while (cur && cur.parentElement !== editor) cur = cur.parentElement;
     return cur ? docBlocksOf(editor).indexOf(cur) : -1;
+  }
+
+  function isSlashDisallowedNode(node, editor) {
+    let cur = node && node.nodeType === 1 ? node : node?.parentElement;
+    while (cur && cur !== editor) {
+      const tag = String(cur.tagName || "").toUpperCase();
+      if (cur.getAttribute?.("contenteditable") === "false") return true;
+      if (tag === "SECTION" && (cur.dataset?.eoComments !== undefined || cur.dataset?.eoNotes !== undefined)) return true;
+      if (cur.classList?.contains?.("eo-doc-toc") || cur.classList?.contains?.("eo-math") || cur.dataset?.eoHf !== undefined) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  // 같은 블록 안에서 현재 텍스트 노드 바로 앞 형제에 비공백 문자가 붙어 있으면(예: `<strong>1</strong>/2`) 슬래시 트리거로 보지 않는다.
+  function prevCharBeforeNodeInBlock(node, editor) {
+    let cur = node;
+    while (cur && cur !== editor) {
+      let prev = cur.previousSibling;
+      while (prev) {
+        const text = String(prev.textContent || "");
+        if (text.length > 0) return text[text.length - 1];
+        prev = prev.previousSibling;
+      }
+      const parent = cur.parentElement;
+      if (!parent || parent === editor) break;
+      const pTag = String(parent.tagName || "").toUpperCase();
+      if (pTag === "P" || pTag === "DIV" || pTag === "LI" || pTag === "TD" || pTag === "TH" || pTag === "BLOCKQUOTE" || /^H[1-6]$/.test(pTag)) {
+        break;
+      }
+      cur = parent;
+    }
+    return "";
   }
 
   function isDocEditable(document) {
@@ -306,7 +375,11 @@
       const menu = byId("copilot-slash-menu");
       if (!menu) return;
       const opts = Array.from(menu.querySelectorAll('[role="option"]'));
-      opts.forEach((el, idx) => el.setAttribute("aria-selected", idx === slashActiveIdx ? "true" : "false"));
+      opts.forEach((el, idx) => {
+        const active = idx === slashActiveIdx;
+        el.setAttribute("aria-selected", active ? "true" : "false");
+        if (active) el.scrollIntoView?.({ block: "nearest" });
+      });
     }
 
     function removeSlashTrigger(ctx) {
@@ -322,6 +395,10 @@
         range.setEnd(ctx.node, start);
         sel.removeAllRanges?.();
         sel.addRange?.(range);
+      }
+      const editor = byId("doc-editor");
+      if (editor?.dispatchEvent) {
+        editor.dispatchEvent(typeof view.Event === "function" ? new view.Event("input", { bubbles: true }) : { type: "input", target: editor });
       }
     }
 
@@ -351,14 +428,14 @@
         return;
       }
       if (option.id === "continue") {
-        onRunRequest?.({ prompt: "현재 문단 뒤를 자연스럽게 이어 써 주세요.", target, mode: "edit", mod: "DOC" });
+        onRunRequest?.({ prompt: "현재 문단 뒤를 자연스럽게 이어 써 주세요.", target, mode: "edit", mod: "DOC", mentions: [] });
         return;
       }
       if (option.command) {
         if (target) {
-          onRunRequest?.({ prompt: option.label, command: option.command, target, mode: "edit", mod: "DOC" });
+          onRunRequest?.({ prompt: option.label, command: option.command, target, mode: "edit", mod: "DOC", mentions: [] });
         } else if (option.command === "summarize") {
-          onRunRequest?.({ prompt: "문서의 핵심 내용을 요약해 주세요.", mode: "edit", mod: "DOC" });
+          onRunRequest?.({ prompt: "문서의 핵심 내용을 요약해 주세요.", mode: "edit", mod: "DOC", mentions: [] });
         } else {
           openInline({ target: null, initialPrompt: option.label + " ", anchorRect: ctx.anchorRect });
         }
@@ -416,7 +493,7 @@
         return;
       }
       const range = sel.getRangeAt(0);
-      if (!editor.contains(range.startContainer) || range.startContainer.nodeType !== 3) {
+      if (!editor.contains(range.startContainer) || range.startContainer.nodeType !== 3 || isSlashDisallowedNode(range.startContainer, editor)) {
         closeSlash();
         return;
       }
@@ -427,6 +504,13 @@
       if (!match) {
         closeSlash();
         return;
+      }
+      if (match.start === 0) {
+        const prevCh = prevCharBeforeNodeInBlock(node, editor);
+        if (prevCh && !/[\s(\u00A0]/.test(prevCh)) {
+          closeSlash();
+          return;
+        }
       }
       const q = match.query.toLowerCase();
       slashOptions = q
@@ -504,6 +588,12 @@
         editor.addEventListener("compositionend", () => { editorComposing = false; evaluateSlashTrigger(); });
         editor.addEventListener("input", () => evaluateSlashTrigger());
         editor.addEventListener("click", () => evaluateSlashTrigger());
+        editor.addEventListener("keyup", (ev) => {
+          if (slashOpen && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) evaluateSlashTrigger();
+        });
+        document.addEventListener("selectionchange", () => {
+          if (slashOpen) evaluateSlashTrigger();
+        });
         editor.addEventListener("keydown", (ev) => {
           if (!slashOpen || slashOptions.length === 0) return;
           if (ev.isComposing || ev.keyCode === 229 || editorComposing) return;

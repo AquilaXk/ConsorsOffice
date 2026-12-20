@@ -109,7 +109,8 @@
       const domId = typeof host.document?.getElementById === "function"
         ? host.document.getElementById("doc-editor")?.dataset?.docId || ""
         : "";
-      return `${mod}:${domId}`;
+      const flavor = ctx.doc?.flavor || "";
+      return `${mod}:${domId}:${flavor}`;
     }
     if (mod === "HWP") {
       return `${mod}:hwp`;

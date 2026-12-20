@@ -468,6 +468,9 @@ pub struct RichParagraphWord {
     pub text_boxes: Vec<RichTextBox>,
     /// The name of the style of the user the paragraph has ([`crate::RichDocument::styles`]).
     pub style_name: Option<String>,
+    /// Cached verbatim `<w:p>...</w:p>` bytes and semantic fingerprint from an opened DOCX
+    /// package for lossless re-serialization of untouched paragraphs (PD-529).
+    pub source_xml: crate::docx_lossless::PreservedParagraphXmlSlot,
 }
 
 impl RichParagraphWord {

@@ -276,6 +276,12 @@ pub(super) fn write_document_readback(out: &mut String, doc: &RichDocument, max_
                     missing_alt_images.push(idx);
                 }
             }
+            RichBlock::ExternalImage(ext) => {
+                if ext.alt().trim().is_empty() {
+                    missing_alt_image_count += 1;
+                    missing_alt_images.push(idx);
+                }
+            }
             RichBlock::Chart(chart) => {
                 if chart.alt.as_deref().is_none_or(|a| a.trim().is_empty()) {
                     missing_alt_image_count += 1;
@@ -553,6 +559,15 @@ fn write_doc_block_summary(out: &mut String, index: usize, block: &RichBlock) {
         RichBlock::Image(img) => {
             let _ = write!(out, "{{\"index\":{index},\"type\":\"image\",");
             write_readback_image_meta(out, img);
+            out.push('}');
+        }
+        RichBlock::ExternalImage(ext) => {
+            let (width_emu, height_emu) = ext.display_emu();
+            let _ = write!(
+                out,
+                "{{\"index\":{index},\"type\":\"externalImage\",\"blocked\":true,\"widthEmu\":{width_emu},\"heightEmu\":{height_emu},\"alt\":"
+            );
+            push_json_preview(out, ext.alt());
             out.push('}');
         }
         RichBlock::Chart(chart) => {

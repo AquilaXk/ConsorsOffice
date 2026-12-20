@@ -339,7 +339,10 @@ pub(crate) fn encode_rtf_rich(doc: &RichDocument) -> String {
             .iter()
             .flat_map(|b| match b {
                 RichBlock::Paragraph(p) => p.runs.as_slice(),
-                RichBlock::Table(_) | RichBlock::Image(_) | RichBlock::Chart(_) => &[],
+                RichBlock::Table(_)
+                | RichBlock::Image(_)
+                | RichBlock::ExternalImage(_)
+                | RichBlock::Chart(_) => &[],
             })
             .filter(|r| !is_deleted_run(r)),
     );
@@ -413,6 +416,13 @@ pub(crate) fn encode_rtf_rich(doc: &RichDocument) -> String {
             RichBlock::Table(table) => {
                 lines.extend(rtf_table_lines(table, table_idx));
                 table_idx += 1;
+            }
+            RichBlock::ExternalImage(ext) => {
+                let stand_in = RichParagraph {
+                    runs: vec![RichRun::plain(ext.fallback_text())],
+                    ..RichParagraph::default()
+                };
+                lines.push(rtf_paragraph_line(&stand_in, &tables, &ordinals));
             }
             RichBlock::Chart(chart) => {
                 let stand_in = RichParagraph {

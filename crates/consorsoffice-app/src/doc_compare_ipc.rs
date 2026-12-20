@@ -123,7 +123,7 @@ fn decode_comparison_file_paragraphs(
                     push_line(&mut paragraphs, &mut total_bytes, joined)?;
                 }
             }
-            RichBlock::Image(_) => {}
+            RichBlock::Image(_) | RichBlock::ExternalImage(_) => {}
             RichBlock::Chart(chart) => {
                 push_line(
                     &mut paragraphs,

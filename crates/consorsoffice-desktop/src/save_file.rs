@@ -360,6 +360,18 @@ impl SaveOutcome {
         }
     }
 
+    /// Unsynced local edits were archived into a separate conflict recovery document while leaving
+    /// the externally modified original file untouched (PD-529). Reports file name only (PD-088).
+    pub fn conflict_saved(recovery_path: &Path, bytes: usize) -> Self {
+        Self {
+            status: "conflict_saved",
+            name: recovery_path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned()),
+            bytes,
+        }
+    }
+
     pub fn cancelled() -> Self {
         Self {
             status: "cancelled",
@@ -553,6 +565,77 @@ pub enum InPlaceResult {
     Declined,
 }
 
+/// Resolution chosen when an external disk change conflicts with unsynced local edits (PD-529).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConflictAction {
+    /// Keep the externally modified original untouched and save unsynced local edits as a separate
+    /// conflict recovery document.
+    SaveConflictCopy,
+    /// Overwrite the original file in place.
+    Overwrite,
+    /// Cancel without writing anything.
+    Cancel,
+}
+
+/// Result of an in-place save with conflict recovery support (PD-529).
+#[derive(Debug, PartialEq, Eq)]
+pub enum InPlaceConflictResult {
+    Saved(Written),
+    /// External change conflicted with unsynced local input; the local input was archived in a
+    /// separate conflict recovery document while leaving the original file untouched.
+    ConflictSaved {
+        recovery_path: PathBuf,
+        written: Written,
+    },
+    Declined,
+}
+
+/// Saves over the file the document came from, preserving unsynced local edits into a separate
+/// conflict recovery document when an external disk change conflicts and the user chooses
+/// [`ConflictAction::SaveConflictCopy`] (or when the file keeps changing across
+/// [`MAX_CONFIRMATIONS`] prompts while overwriting).
+pub fn save_in_place_with_conflict_recovery(
+    path: &Path,
+    expected: &Fingerprint,
+    bytes: &[u8],
+    fallback_data_dir: Option<&Path>,
+    mut resolve_conflict: impl FnMut(DiskState) -> ConflictAction,
+) -> Result<InPlaceConflictResult, SaveError> {
+    reject_if_directory(path)?;
+    let mut asked_about = disk_view(path, expected);
+    let mut questions = 0;
+    while asked_about.state != DiskState::Unchanged {
+        if questions == MAX_CONFIRMATIONS {
+            let (recovery_path, written) =
+                crate::conflict_recovery::write_conflict_copy(path, bytes, fallback_data_dir)?;
+            return Ok(InPlaceConflictResult::ConflictSaved {
+                recovery_path,
+                written,
+            });
+        }
+        match resolve_conflict(asked_about.state) {
+            ConflictAction::Cancel => return Ok(InPlaceConflictResult::Declined),
+            ConflictAction::SaveConflictCopy => {
+                let (recovery_path, written) =
+                    crate::conflict_recovery::write_conflict_copy(path, bytes, fallback_data_dir)?;
+                return Ok(InPlaceConflictResult::ConflictSaved {
+                    recovery_path,
+                    written,
+                });
+            }
+            ConflictAction::Overwrite => {
+                questions += 1;
+                let after = disk_view(path, expected);
+                if after == asked_about {
+                    break;
+                }
+                asked_about = after;
+            }
+        }
+    }
+    write_document_bytes(path, bytes).map(InPlaceConflictResult::Saved)
+}
+
 /// Saves over the file the document came from. If the file no longer matches the fingerprint taken
 /// when it was opened, or is gone (deleted or moved), `confirm_overwrite` decides with what was found
 /// (the shell shows a native dialog, as the reference app does); the write itself is the same
@@ -560,6 +643,7 @@ pub enum InPlaceResult {
 /// the disk is looked at again once it is answered: a file that turned into something else meanwhile
 /// (changed once more, or a link pointed at another file) is asked about again, and one that keeps
 /// changing is left alone after [`MAX_CONFIRMATIONS`] questions.
+#[allow(dead_code, reason = "exercised by save_file unit tests")]
 pub fn save_in_place(
     path: &Path,
     expected: &Fingerprint,

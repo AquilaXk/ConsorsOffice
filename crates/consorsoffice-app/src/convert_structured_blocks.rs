@@ -319,6 +319,31 @@ pub(crate) fn parse_paragraph_blocks(
     }) {
         return Err(invalid("구조화 저장: 'styleName'이 너무 깁니다."));
     }
+    let mut source_xml = consorsoffice_formats::docx_lossless::PreservedParagraphXmlSlot::default();
+    if let (Some(raw_xml), Some(fp_hex)) = (opt_str(obj, "sourceXml")?, opt_str(obj, "sourceFp")?) {
+        if !raw_xml.is_empty() {
+            let next_bytes = budget.preserved_xml_bytes.saturating_add(raw_xml.len());
+            if next_bytes > consorsoffice_formats::docx_lossless::MAX_PRESERVED_DOC_XML_BYTES {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                    "구조화 저장: 보존된 원본 문단 XML 합계 크기가 한도(8 MiB)를 넘었습니다."
+                        .to_string(),
+                ));
+            }
+            if let (Some(clean_xml), Some(fp)) = (
+                consorsoffice_formats::docx_lossless::validate_preserved_docx_paragraph(raw_xml),
+                consorsoffice_formats::docx_lossless::parse_fingerprint_hex(fp_hex),
+            ) {
+                budget.preserved_xml_bytes =
+                    budget.preserved_xml_bytes.saturating_add(clean_xml.len());
+                source_xml.set(
+                    consorsoffice_formats::docx_lossless::RichPreservedParagraphXml {
+                        raw_xml: clean_xml,
+                        fingerprint: fp,
+                    },
+                );
+            }
+        }
+    }
     Ok(RichParagraphWord {
         tab_stops: parse_tabs(obj)?,
         borders: parse_borders(obj)?,
@@ -332,7 +357,43 @@ pub(crate) fn parse_paragraph_blocks(
         },
         text_boxes,
         style_name,
+        source_xml,
     })
+}
+
+/// Parses a blocked externally linked picture block (`type: "externalImage"`, PD-529).
+pub(crate) fn parse_external_image(
+    obj: &JsonObject,
+    budget: &mut Budget,
+) -> Result<consorsoffice_formats::RichExternalImage, ConsorsOfficeError> {
+    budget.external_images += 1;
+    if budget.external_images > consorsoffice_formats::MAX_EXTERNAL_IMAGES_PER_DOCUMENT {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "구조화 저장: 외부 연결 그림이 한도({}개)를 넘었습니다.",
+            consorsoffice_formats::MAX_EXTERNAL_IMAGES_PER_DOCUMENT
+        )));
+    }
+    let target = opt_str(obj, "target")?
+        .ok_or_else(|| invalid("구조화 저장: externalImage에는 'target'이 필요합니다."))?;
+    let alt = opt_str(obj, "alt")?.unwrap_or_default();
+    let mut ext = consorsoffice_formats::RichExternalImage::new(target, alt)?;
+    let w = opt_bounded(obj, "widthEmu", 1, 182_880_000)?.map(|v| v as u64);
+    let h = opt_bounded(obj, "heightEmu", 1, 182_880_000)?.map(|v| v as u64);
+    if let (Some(w), Some(h)) = (w, h) {
+        ext.set_display_emu(w, h)?;
+    }
+    if let Some(wrap_name) = opt_str(obj, "wrap")?.filter(|w| !w.is_empty()) {
+        let wrap = RichImageWrap::from_wire_name(wrap_name).ok_or_else(|| {
+            invalid(format!(
+                "구조화 저장: 알 수 없는 외부 그림 배치 '{wrap_name}'"
+            ))
+        })?;
+        ext.set_layout(consorsoffice_formats::RichImageLayout {
+            wrap,
+            ..consorsoffice_formats::RichImageLayout::default()
+        })?;
+    }
+    Ok(ext)
 }
 
 /// `"styles"`: the styles of the user, each checked; a name the word processor owns, a repeated name and more than
@@ -563,6 +624,15 @@ pub(crate) fn write_paragraph_blocks(
     if let Some(name) = &w.style_name {
         out.push_str(",\"styleName\":");
         push_json_str(out, name);
+    }
+    if let Some(preserved) = w.source_xml.as_ref() {
+        out.push_str(",\"sourceXml\":");
+        push_json_str(out, &preserved.raw_xml);
+        let _ = write!(
+            out,
+            ",\"sourceFp\":\"{}\"",
+            consorsoffice_formats::docx_lossless::format_fingerprint_hex(preserved.fingerprint)
+        );
     }
 }
 

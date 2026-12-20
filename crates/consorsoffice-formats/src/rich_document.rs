@@ -563,6 +563,9 @@ pub enum RichBlock {
     Table(RichTable),
     /// A PNG/JPEG picture on its own line; formats without picture support get its alt text.
     Image(RichImage),
+    /// An externally linked DOCX picture (`a:blip r:link` + `TargetMode="External"`) blocked
+    /// from automatic download; displays a blocked placeholder and preserves its relationship on DOCX save.
+    ExternalImage(Box<crate::rich_external_image::RichExternalImage>),
     /// Native WordprocessingML embedded chart (`word/charts/chart*.xml`, PD-427 / PD-474).
     Chart(Box<crate::rich_doc_chart::RichDocChart>),
 }
@@ -667,6 +670,7 @@ impl RichDocument {
                 RichBlock::Paragraph(p) => paragraphs.push(p.plain_text()),
                 RichBlock::Table(table) => tables.push(table.rows.clone()),
                 RichBlock::Image(img) => paragraphs.push(img.fallback_text().to_string()),
+                RichBlock::ExternalImage(ext) => paragraphs.push(ext.fallback_text()),
                 RichBlock::Chart(chart) => {
                     paragraphs.push(chart.fallback_title().to_string());
                     tables.push(chart.fallback_table().rows);
@@ -697,6 +701,7 @@ impl UniversalFormatConverter {
         format: DocumentFormat,
         formula_cache: Option<&XlsxFormulaCache>,
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        crate::doc_invariants::check_rich_document_encode_invariants(doc)?;
         use crate::rich_writers as w;
         match format {
             DocumentFormat::Docx => w::pack_docx_rich(doc),

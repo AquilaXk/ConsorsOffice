@@ -14,10 +14,11 @@ use crate::rich_document::{
     RichAlignment, RichBlock, RichColumns, RichDocument, RichLineSpacing, RichListKind,
     RichParagraph, MAX_PARA_SPACING_TWIPS, TOC_BOOKMARK_PREFIX,
 };
+use crate::rich_external_image::check_document_external_images;
 use crate::rich_image::check_document_images;
 use crate::rich_image_writers::{
-    docx_content_types, docx_image_paragraph, docx_image_relationship, MediaParts,
-    DOCX_PICTURE_NAMESPACES,
+    docx_content_types, docx_external_image_paragraph, docx_external_image_relationship,
+    docx_image_paragraph, docx_image_relationship, MediaParts, DOCX_PICTURE_NAMESPACES,
 };
 use crate::rich_link_writers::{DocxLinks, DOCX_LINK_STYLE_XML};
 use crate::rich_list_writers::{
@@ -173,6 +174,28 @@ fn push_docx_paragraph(
     sect_pr: Option<&str>,
     styles: &[RichStyleDef],
 ) {
+    // Lossless preservation (PD-529): when the paragraph originated from DOCX, no semantic field
+    // changed since read, and no structural wrapper (list numbering, section break, TOC, bookmark,
+    // text box) overrides it, re-emit the validated verbatim `<w:p>...</w:p>` bytes.
+    if run.is_none()
+        && field.0.is_empty()
+        && field.1.is_empty()
+        && sect_pr.is_none()
+        && p.toc.is_none()
+        && p.bookmark.is_none()
+        && p.word.text_boxes.is_empty()
+        && p.word.style_name.is_none()
+        && !p.word.column_break_before
+    {
+        if let Some(preserved) = p.word.source_xml.as_ref() {
+            if preserved.fingerprint == crate::docx_lossless::docx_paragraph_fingerprint(p)
+                && crate::docx_lossless::is_valid_preserved_docx_paragraph(&preserved.raw_xml)
+            {
+                out.push_str(&preserved.raw_xml);
+                return;
+            }
+        }
+    }
     out.push_str("<w:p>");
     let list_kind = list_kind_of(p);
     let is_task = list_kind == Some(RichListKind::Task) && p.toc.is_none();
@@ -331,6 +354,7 @@ pub(crate) fn docx_rich_entries(
     doc: &RichDocument,
 ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
     check_document_images(doc)?;
+    check_document_external_images(doc)?;
     crate::rich_word_blocks::check_document_text_boxes(doc)?;
     check_document_charts(doc)?;
     let rels = concat!(
@@ -353,6 +377,7 @@ pub(crate) fn docx_rich_entries(
     body.push_str(DOCX_PICTURE_NAMESPACES);
     body.push_str(&docx_body_open(doc.page_frame.page_color));
     let mut media = MediaParts::new();
+    let mut external_img_seq = 0usize;
     let mut charts = DocxCharts::default();
     let mut image_rels = String::new();
     let mut links = DocxLinks::default();
@@ -449,6 +474,14 @@ pub(crate) fn docx_rich_entries(
                     image_rels.push_str(&docx_image_relationship(&rel_id, target));
                 }
                 body.push_str(&docx_image_paragraph(img, picture.ordinal, &rel_id));
+            }
+            RichBlock::ExternalImage(ext) => {
+                external_img_seq += 1;
+                let rel_id = format!("rIdExtImg{external_img_seq}");
+                image_rels.push_str(&docx_external_image_relationship(&rel_id, ext.target()));
+                // Drawing IDs offset past embedded media ordinals to keep wp:docPr IDs unique.
+                let drawing_id = 100_000 + external_img_seq;
+                body.push_str(&docx_external_image_paragraph(ext, drawing_id, &rel_id));
             }
             RichBlock::Table(table) => {
                 let mut ctx = DocxTableContext {

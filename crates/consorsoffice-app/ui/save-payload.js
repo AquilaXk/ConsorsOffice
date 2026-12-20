@@ -569,6 +569,22 @@
       blocks.push(block);
     }
 
+    function walkExternalImage(node) {
+      flush();
+      const data = node.dataset || {};
+      const target = String(data.eoExtImgTarget || "").trim();
+      if (!target) return;
+      const alt = host.__CONSORSOFFICE_SAVE_PAYLOAD_TABLE__.cleanAltText(data.eoExtImgAlt);
+      const block = { type: "externalImage", target, alt };
+      const width = Number(data.eoExtImgWidthEmu);
+      const height = Number(data.eoExtImgHeightEmu);
+      if (width > 0 && height > 0) Object.assign(block, { widthEmu: width, heightEmu: height });
+      if (typeof data.eoExtImgWrap === "string" && data.eoExtImgWrap && data.eoExtImgWrap !== "inline") {
+        block.wrap = data.eoExtImgWrap;
+      }
+      blocks.push(block);
+    }
+
     function walk(node, ctx, fmt) {
       if (node.nodeType === 3) {
         walkTextNode(node, ctx, fmt);
@@ -586,6 +602,7 @@
       if (tag === "SPAN" && node.dataset?.eoForm !== undefined) return walkFormControl(node, ctx);
       if (tag === "FIGURE" && node.dataset?.eoShape !== undefined) return walkDocShape(node);
       if (tag === "FIGURE" && node.dataset?.eoChart !== undefined) return walkDocChart(node);
+      if (tag === "FIGURE" && node.dataset?.eoExtImgTarget !== undefined) return walkExternalImage(node);
       if (tag === "SUP" && (node.dataset?.eoNoteKind === "footnote" || node.dataset?.eoNoteKind === "endnote")) {
         return walkNoteRef(node, ctx, fmt);
       }

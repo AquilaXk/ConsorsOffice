@@ -1569,3 +1569,6 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .eo-doc-mini-toolbar { position: absolute; top: var(--space-2); left: var(--space-4); z-index: 6; display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1); background: var(--ui-surface); border: var(--control-border-width) solid var(--ui-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-dialog); }
 .eo-doc-mini-toolbar[hidden] { display: none; }
 .eo-doc-mini-sep { width: var(--control-border-width); height: var(--space-8); margin: 0 var(--space-1); background: var(--ui-border); flex: none; }
+.eo-blocked-external-image { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--space-1); margin: var(--space-2) 0; padding: var(--space-4) var(--space-6); max-width: 100%; border: var(--control-border-width) dashed var(--ui-warning-border); border-radius: var(--radius-md); background: var(--ui-warning-bg); color: var(--ui-warning-text); text-align: center; user-select: none; box-sizing: border-box; }
+.eo-blocked-external-image-badge { font-size: var(--font-size-xs); font-weight: 700; color: var(--ui-warning-text); }
+.eo-blocked-external-image-detail { font-size: var(--font-size-xs); color: var(--ui-text-secondary); overflow-wrap: anywhere; }

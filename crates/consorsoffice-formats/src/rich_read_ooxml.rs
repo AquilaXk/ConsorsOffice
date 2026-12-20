@@ -104,6 +104,8 @@ pub(super) struct DocxWalker {
     dropped_merges: usize,
     image_count: usize,
     image_bytes: usize,
+    external_image_count: usize,
+    preserved_xml_bytes: usize,
     chart_count: usize,
     /// Relationship id -> address of the document's hyperlinks, and the one of the open `w:hyperlink`.
     links: HashMap<String, String>,
@@ -543,6 +545,15 @@ impl DocxWalker {
     }
 
     fn on_end(&mut self, name: &str, resolver: &Resolver<'_>) -> Result<(), ConsorsOfficeError> {
+        self.on_end_with_raw_p(name, resolver, None)
+    }
+
+    fn on_end_with_raw_p(
+        &mut self,
+        name: &str,
+        resolver: &Resolver<'_>,
+        raw_p_xml: Option<&str>,
+    ) -> Result<(), ConsorsOfficeError> {
         if self.tbl_depth == 0 {
             self.page_look.on_end(name);
         }
@@ -653,7 +664,7 @@ impl DocxWalker {
             }
             "w:hyperlink" => self.link = None,
             "w:p" => {
-                self.finish_paragraph(resolver)?;
+                self.finish_paragraph(resolver, raw_p_xml)?;
                 // A kept field (date, time, reference, number) lives in one paragraph: one that never ends closes here.
                 self.field_code = None;
             }
@@ -767,6 +778,25 @@ impl DocxWalker {
     ) -> Result<(), ConsorsOfficeError> {
         let img = match drawing_picture(events, media) {
             DrawingOutcome::Picture(img) => img,
+            DrawingOutcome::ExternalBlocked(ext) => {
+                self.warn_once(
+                    "외부 연결 그림의 자동 다운로드를 차단했습니다. 저장 시 원본 외부 연결 관계는 유지됩니다."
+                        .to_string(),
+                );
+                if self.tbl_depth == 0 {
+                    self.external_image_count += 1;
+                    if self.external_image_count > crate::MAX_EXTERNAL_IMAGES_PER_DOCUMENT {
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                            "DOCX 외부 연결 그림이 문서당 한도({}개)를 넘었습니다.",
+                            crate::MAX_EXTERNAL_IMAGES_PER_DOCUMENT
+                        )));
+                    }
+                    if let Some(top) = self.paras.last_mut() {
+                        top.external_images.push(ext);
+                    }
+                }
+                return Ok(());
+            }
             DrawingOutcome::Skipped(note) => {
                 self.warn_once(note);
                 return Ok(());
@@ -816,7 +846,11 @@ impl DocxWalker {
         self.sect_block_start = self.blocks.len();
     }
 
-    fn finish_paragraph(&mut self, resolver: &Resolver<'_>) -> Result<(), ConsorsOfficeError> {
+    fn finish_paragraph(
+        &mut self,
+        resolver: &Resolver<'_>,
+        raw_p_xml: Option<&str>,
+    ) -> Result<(), ConsorsOfficeError> {
         let Some(mut p) = self.paras.pop() else {
             return Ok(());
         };
@@ -824,6 +858,7 @@ impl DocxWalker {
         let sect_look = p.sect_look.take();
         let section_ordinal = p.section_ordinal.take();
         let images = std::mem::take(&mut p.images);
+        let external_images = std::mem::take(&mut p.external_images);
         let charts = std::mem::take(&mut p.charts);
         if self.tbl_depth > 0 {
             let para = resolver.finish(p);
@@ -852,25 +887,66 @@ impl DocxWalker {
                 }
             }
             self.blocks.extend(images.into_iter().map(RichBlock::Image));
+            self.blocks.extend(
+                external_images
+                    .into_iter()
+                    .map(|e| RichBlock::ExternalImage(Box::new(e))),
+            );
             self.blocks
                 .extend(charts.into_iter().map(|c| RichBlock::Chart(Box::new(c))));
         } else {
             let carried = p.page_break_before;
             let after = p.page_break_after;
             let (col_carried, col_after) = (p.word.column_break_before, p.column_break_after);
+            let has_sibling_objects = !images.is_empty()
+                || !external_images.is_empty()
+                || !charts.is_empty()
+                || !p.word.text_boxes.is_empty();
             let mut kept = false;
             if p.runs.iter().any(run_keeps_paragraph) || !p.word.text_boxes.is_empty() {
                 self.text_budget.charge_block(0, "DOCX 문단")?;
                 let mut paragraph = resolver.finish(p);
-                paragraph.page_break_before |= std::mem::take(&mut self.pending_page_break);
-                paragraph.word.column_break_before |=
-                    std::mem::take(&mut self.pending_column_break);
+                let pending_pb = std::mem::take(&mut self.pending_page_break);
+                let pending_cb = std::mem::take(&mut self.pending_column_break);
+                paragraph.page_break_before |= pending_pb;
+                paragraph.word.column_break_before |= pending_cb;
+                if !has_sibling_objects
+                    && !pending_pb
+                    && !pending_cb
+                    && sect_end.is_none()
+                    && section_ordinal.is_none()
+                {
+                    if let Some(raw) = raw_p_xml {
+                        let next_bytes = self.preserved_xml_bytes.saturating_add(raw.len());
+                        if next_bytes <= crate::docx_lossless::MAX_PRESERVED_DOC_XML_BYTES {
+                            if let Some(clean_raw) =
+                                crate::docx_lossless::validate_preserved_docx_paragraph(raw)
+                            {
+                                let fp =
+                                    crate::docx_lossless::docx_paragraph_fingerprint(&paragraph);
+                                self.preserved_xml_bytes =
+                                    self.preserved_xml_bytes.saturating_add(clean_raw.len());
+                                paragraph.word.source_xml.set(
+                                    crate::docx_lossless::RichPreservedParagraphXml {
+                                        raw_xml: clean_raw,
+                                        fingerprint: fp,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
                 self.blocks.push(RichBlock::Paragraph(paragraph));
                 kept = true;
             }
             self.pending_page_break |= (carried && !kept) || after;
             self.pending_column_break |= (col_carried && !kept) || col_after;
             self.blocks.extend(images.into_iter().map(RichBlock::Image));
+            self.blocks.extend(
+                external_images
+                    .into_iter()
+                    .map(|e| RichBlock::ExternalImage(Box::new(e))),
+            );
             self.blocks
                 .extend(charts.into_iter().map(|c| RichBlock::Chart(Box::new(c))));
             if let Some(ordinal) =

@@ -281,7 +281,7 @@ pub fn check_document_images(doc: &RichDocument) -> Result<(), ConsorsOfficeErro
                     charge(&ci.image)?;
                 }
             }
-            RichBlock::Paragraph(_) | RichBlock::Chart(_) => {}
+            RichBlock::Paragraph(_) | RichBlock::ExternalImage(_) | RichBlock::Chart(_) => {}
         }
     }
     Ok(())

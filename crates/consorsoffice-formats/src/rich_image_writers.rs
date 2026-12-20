@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use crate::bytes_hash::{hash_bytes, random_seed};
 use crate::rich_doc_design::DOCX_BASE_RELATIVE_HEIGHT;
+use crate::rich_external_image::RichExternalImage;
 use crate::rich_image::{RichImage, EMU_PER_POINT};
 use crate::rich_image_layout::{drawing_angle_of_degrees, RichImageWrap};
 use crate::{RichImageFormat, XmlSanitizer};
@@ -121,6 +122,74 @@ pub(crate) fn docx_image_relationship(rel_id: &str, target: &str) -> String {
         "<Relationship Id=\"{rel_id}\" Type=\"{DOCX_IMAGE_REL_TYPE}\" Target=\"{}\"/>",
         XmlSanitizer::escape(target)
     )
+}
+
+/// One external `Relationship` element (`TargetMode="External"`) for a blocked external DOCX picture.
+pub(crate) fn docx_external_image_relationship(rel_id: &str, target: &str) -> String {
+    format!(
+        "<Relationship Id=\"{rel_id}\" Type=\"{DOCX_IMAGE_REL_TYPE}\" Target=\"{}\" TargetMode=\"External\"/>",
+        XmlSanitizer::escape(target)
+    )
+}
+
+/// A DOCX paragraph preserving an externally linked picture via `<a:blip r:link="..."/>`
+/// without downloading or embedding remote bytes.
+pub(crate) fn docx_external_image_paragraph(
+    ext: &RichExternalImage,
+    number: usize,
+    rel_id: &str,
+) -> String {
+    let (cx, cy) = ext.display_emu();
+    let alt = XmlSanitizer::escape(ext.alt());
+    let layout = ext.layout();
+    let picture = format!(
+        concat!(
+            "<wp:extent cx=\"{cx}\" cy=\"{cy}\"/>",
+            "{effect}",
+            "{wrap}",
+            "<wp:docPr id=\"{n}\" name=\"External Picture {n}\" descr=\"{alt}\"/>",
+            "<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>",
+            "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
+            "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"external{n}\" descr=\"{alt}\"/><pic:cNvPicPr/></pic:nvPicPr>",
+            "<pic:blipFill><a:blip r:link=\"{rid}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>",
+            "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>",
+            "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>",
+            "</a:graphicData></a:graphic>"
+        ),
+        cx = cx,
+        cy = cy,
+        effect = if layout.wrap == RichImageWrap::Inline {
+            ""
+        } else {
+            "<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>"
+        },
+        wrap = match layout.wrap {
+            RichImageWrap::Inline => "",
+            RichImageWrap::Square => "<wp:wrapSquare wrapText=\"bothSides\"/>",
+            RichImageWrap::TopBottom => "<wp:wrapTopAndBottom/>",
+            RichImageWrap::Behind | RichImageWrap::InFront => "<wp:wrapNone/>",
+        },
+        n = number,
+        alt = alt,
+        rid = rel_id,
+    );
+    let frame = if layout.wrap == RichImageWrap::Inline {
+        format!("<wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">{picture}</wp:inline>")
+    } else {
+        format!(
+            concat!(
+                "<wp:anchor distT=\"0\" distB=\"0\" distL=\"114300\" distR=\"114300\" simplePos=\"0\" relativeHeight=\"{height}\" ",
+                "behindDoc=\"{behind}\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\"><wp:simplePos x=\"0\" y=\"0\"/>",
+                "<wp:positionH relativeFrom=\"column\"><wp:align>left</wp:align></wp:positionH>",
+                "<wp:positionV relativeFrom=\"paragraph\"><wp:posOffset>0</wp:posOffset></wp:positionV>",
+                "{picture}</wp:anchor>"
+            ),
+            height = DOCX_BASE_RELATIVE_HEIGHT as u64,
+            behind = u8::from(layout.wrap == RichImageWrap::Behind),
+            picture = picture,
+        )
+    };
+    format!("<w:p><w:r><w:drawing>{frame}</w:drawing></w:r></w:p>")
 }
 
 /// A DOCX paragraph holding one inline picture (`number`, the reference ordinal, is the drawing id).

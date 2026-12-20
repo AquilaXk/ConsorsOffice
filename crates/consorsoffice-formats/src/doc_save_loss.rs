@@ -140,6 +140,7 @@ fn word_features(doc: &RichDocument, format: DocumentFormat) -> usize {
                 };
                 usize::from(!image.layout().is_default() || arrange_lost)
             }
+            RichBlock::ExternalImage(_) => usize::from(format != DocumentFormat::Docx),
             RichBlock::Chart(_) => 1,
         })
         .sum();

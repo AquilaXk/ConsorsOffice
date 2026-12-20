@@ -726,6 +726,7 @@ pub fn lint_document(doc: &RichDocument) -> LayoutLintReport {
                     return report;
                 }
             }
+            RichBlock::ExternalImage(_) => {}
             RichBlock::Chart(chart) => {
                 let w_pt = f64::from(chart.width_emu) / EMU_PER_PT;
                 let h_pt = f64::from(chart.height_emu) / EMU_PER_PT;

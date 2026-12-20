@@ -506,6 +506,10 @@ impl SectionWalker {
                             self.table_images.push(img);
                         }
                     }
+                    RichBlock::ExternalImage(ext) => {
+                        self.cell_paras
+                            .push(vec![RichRun::plain(ext.fallback_text())]);
+                    }
                     RichBlock::Chart(chart) => {
                         self.cell_paras
                             .push(vec![RichRun::plain(chart.fallback_title())]);

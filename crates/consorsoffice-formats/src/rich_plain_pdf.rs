@@ -55,6 +55,7 @@ fn push_plain_lines(
             }
         }
         RichBlock::Image(img) => lines.push(img.fallback_text().to_string()),
+        RichBlock::ExternalImage(ext) => lines.push(ext.fallback_text()),
         RichBlock::Table(table) => {
             for row in table.rows.iter().filter(|r| !r.is_empty()) {
                 lines.push(row.join(cell_sep));
@@ -165,7 +166,7 @@ fn pdf_entries(
                     }
                 }
             }
-            RichBlock::Paragraph(_) | RichBlock::Chart(_) => {
+            RichBlock::Paragraph(_) | RichBlock::ExternalImage(_) | RichBlock::Chart(_) => {
                 push_plain_lines(block, " | ", &ordinals, &mut lines);
             }
         }

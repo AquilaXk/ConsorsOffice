@@ -657,6 +657,14 @@
           if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName);
           return failure(exported.format, delivery?.error || "파일 다운로드를 시작하지 못했습니다");
         }
+        if (delivery.conflictSaved) {
+          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName);
+          const tag = exported.format.toUpperCase();
+          return {
+            ok: true, cancelled: false, conflictSaved: true, name: delivery.name, format: exported.format,
+            message: "외부 변경 충돌 감지 · 미동기화 입력을 별도 복구 문서(" + delivery.name + " · " + tag + " · " + mib(exported.bytes.length) + ")로 보관했습니다",
+          };
+        }
         return await afterDelivery(delivery, exported, options.baseName, startSeq, gate.protectedDoc, proposedName, gate.withPassword);
       } catch (err) {
         return failure(wanted, describeError(err));

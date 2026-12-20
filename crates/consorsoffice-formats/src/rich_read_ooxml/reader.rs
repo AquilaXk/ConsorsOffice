@@ -124,12 +124,40 @@ pub(super) fn walk_part(
                 walker.on_form_data(&evs);
             }
             XmlEvent::Start { name, ref attrs } => {
+                let raw_p_start = if name == "w:p"
+                    && !walker.frame_mode
+                    && walker.tbl_depth == 0
+                    && walker.paras.is_empty()
+                {
+                    Some(reader.last_event_span().start)
+                } else {
+                    None
+                };
                 if walker.on_start(name, attrs)? {
                     reader.skip_subtree()?;
+                } else if let Some(start) = raw_p_start {
+                    if let Some(top) = walker.paras.last_mut() {
+                        top.raw_xml_start = Some(start);
+                    }
                 }
             }
             XmlEvent::Text(text) => walker.on_text(&text)?,
-            XmlEvent::End(name) => walker.on_end(name, resolver)?,
+            XmlEvent::End(name) => {
+                let raw_p_slice = if name == "w:p"
+                    && !walker.frame_mode
+                    && walker.tbl_depth == 0
+                    && walker.paras.len() == 1
+                {
+                    walker.paras.last().and_then(|top| {
+                        let start = top.raw_xml_start?;
+                        let end = reader.last_event_span().end;
+                        xml.get(start..end)
+                    })
+                } else {
+                    None
+                };
+                walker.on_end_with_raw_p(name, resolver, raw_p_slice)?;
+            }
         }
     }
     Ok(())

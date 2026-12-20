@@ -278,6 +278,10 @@ impl UniversalFormatConverter {
         ),
         ConsorsOfficeError,
     > {
+        crate::ingest_gate::check_upload_compression_gate(
+            bytes,
+            &crate::ingest_gate::IngestGatePolicy::for_open(),
+        )?;
         let format = detect_for_open(bytes, file_name_hint)?;
         let mut warnings: Vec<String> = Vec::new();
         let mut styling: Vec<(String, crate::SheetStyling)> = Vec::new();
@@ -421,16 +425,14 @@ impl UniversalFormatConverter {
             DecodedContent::Workbook(s) => s.first().map(|(n, _)| n.clone()).unwrap_or_default(),
             DecodedContent::Slides(s) => s.first().map(|(t, _, _)| t.clone()).unwrap_or_default(),
         };
-        Ok((
-            DecodedDocument {
-                format,
-                title,
-                content,
-                warnings,
-            },
-            styling,
-            slide_deck,
-        ))
+        let decoded = DecodedDocument {
+            format,
+            title,
+            content,
+            warnings,
+        };
+        crate::doc_invariants::check_decoded_document_invariants(&decoded)?;
+        Ok((decoded, styling, slide_deck))
     }
 }
 

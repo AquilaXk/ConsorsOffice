@@ -113,6 +113,9 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
                 }
             }
             RichBlock::Image(_) => {}
+            RichBlock::ExternalImage(_) => {
+                loss.elements += 1;
+            }
             RichBlock::Chart(chart) => {
                 if !chart.is_valid() {
                     loss.elements += 1;
@@ -339,6 +342,9 @@ fn expected_blocks(
                     img.width_px(),
                     img.height_px(),
                 ));
+            }
+            RichBlock::ExternalImage(ext) => {
+                out.push(ExpectedBlock::Paragraph(body::clean(&ext.fallback_text())));
             }
             RichBlock::Chart(chart) => {
                 if chart.is_valid() {
@@ -591,6 +597,7 @@ fn verify_written(
             RichBlock::Image(img) => {
                 ExpectedBlock::Image(img.format(), img.width_px(), img.height_px())
             }
+            RichBlock::ExternalImage(ext) => ExpectedBlock::Paragraph(ext.fallback_text()),
             RichBlock::Chart(chart) => ExpectedBlock::Paragraph(chart.fallback_title().to_string()),
         })
         .collect();

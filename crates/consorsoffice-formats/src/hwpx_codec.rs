@@ -810,6 +810,13 @@ impl HwpxCodec {
                     let picture = media.add(HWPX_MEDIA_DIR, img);
                     sec.picture_paragraph(img, picture.ordinal, picture.part);
                 }
+                RichBlock::ExternalImage(ext) => {
+                    let placeholder = RichParagraph {
+                        runs: vec![crate::RichRun::plain(ext.fallback_text())],
+                        ..RichParagraph::default()
+                    };
+                    shapes.write_paragraph(&mut sec, &placeholder, None);
+                }
                 RichBlock::Chart(chart) => {
                     let title_para = RichParagraph {
                         runs: vec![crate::RichRun::plain(chart.fallback_title())],

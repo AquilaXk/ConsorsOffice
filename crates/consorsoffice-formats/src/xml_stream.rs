@@ -215,6 +215,7 @@ pub(crate) struct XmlReader<'a> {
     emitted: usize,
     budget: usize,
     last_start_empty: bool,
+    last_event_span: Range<usize>,
 }
 
 impl<'a> XmlReader<'a> {
@@ -241,7 +242,13 @@ impl<'a> XmlReader<'a> {
             emitted: 0,
             budget,
             last_start_empty: false,
+            last_event_span: 0..0,
         }
+    }
+
+    /// Byte span in the source XML string of the most recently returned start or end tag event.
+    pub(crate) fn last_event_span(&self) -> Range<usize> {
+        self.last_event_span.clone()
     }
 
     /// A reader without an event limit, for consumers that keep no event: memory stays constant
@@ -329,7 +336,11 @@ impl<'a> XmlReader<'a> {
                 Event::End(tag) => {
                     self.emitted += 1;
                     self.depth = self.depth.saturating_sub(1);
-                    let name = self.slice(span_in(self.xml, tag.name().as_ref().trim_ascii()))?;
+                    let name_span = span_in(self.xml, tag.name().as_ref().trim_ascii());
+                    let end = (self.reader.buffer_position() as usize).min(self.xml.len());
+                    let start = name_span.start.saturating_sub(2);
+                    self.last_event_span = start..end;
+                    let name = self.slice(name_span)?;
                     return Ok(Some(XmlEvent::End(name)));
                 }
                 Event::CData(data) => {
@@ -396,7 +407,10 @@ impl<'a> XmlReader<'a> {
         empty: bool,
     ) -> Result<XmlEvent<'a>, ConsorsOfficeError> {
         let name_len = tag.name().as_ref().len();
-        let content = self.slice(span_in(self.xml, tag))?;
+        let tag_span = span_in(self.xml, tag);
+        let content = self.slice(tag_span.clone())?;
+        let end = (self.reader.buffer_position() as usize).min(self.xml.len());
+        self.last_event_span = tag_span.start.saturating_sub(1)..end;
         let (name, raw) = content.split_at(name_len);
         if name.is_empty() {
             return Err(corrupt("XML 태그 이름이 비어 있습니다."));

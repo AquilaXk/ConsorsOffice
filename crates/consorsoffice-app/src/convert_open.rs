@@ -246,10 +246,25 @@ fn write_table_links(out: &mut String, links: &[TableCellLink]) {
     out.push(']');
 }
 
+fn write_external_image(out: &mut String, ext: &consorsoffice_formats::RichExternalImage) {
+    let (width_emu, height_emu) = ext.display_emu();
+    out.push_str("{\"type\":\"externalImage\",\"blocked\":true,\"target\":");
+    push_json_str(out, ext.target());
+    out.push_str(",\"alt\":");
+    push_json_str(out, ext.alt());
+    let _ = write!(out, ",\"widthEmu\":{width_emu},\"heightEmu\":{height_emu}");
+    let layout = ext.layout();
+    if layout.wrap != consorsoffice_formats::RichImageWrap::Inline {
+        let _ = write!(out, ",\"wrap\":\"{}\"", layout.wrap.wire_name());
+    }
+    out.push('}');
+}
+
 fn write_block(out: &mut String, b: &RichBlock) {
     match b {
         RichBlock::Paragraph(p) => write_paragraph(out, p),
         RichBlock::Image(img) => write_image(out, img),
+        RichBlock::ExternalImage(ext) => write_external_image(out, ext),
         RichBlock::Chart(chart) => {
             crate::convert_structured::convert_structured_chart::write_doc_chart(out, chart)
         }
@@ -812,6 +827,15 @@ impl ConsorsOfficeIpcRouter {
                 actual: bytes.len(),
                 max: MAX_SOURCE_BYTES,
             });
+        }
+        // Engine-layer upload compression gate (PD-529): reject bombs/oversized/malformed headers
+        // before decoding; encrypted container errors defer to the password-prompt flow below.
+        match consorsoffice_formats::ingest_gate::check_upload_compression_gate(
+            &bytes,
+            &consorsoffice_formats::ingest_gate::IngestGatePolicy::for_upload(MAX_SOURCE_BYTES),
+        ) {
+            Ok(_) | Err(ConsorsOfficeError::EncryptedDocumentUnsupported(_)) => {}
+            Err(err) => return Err(err),
         }
         let file_name = Self::optional_json_str(entries, "fileName")?
             .map(str::trim)

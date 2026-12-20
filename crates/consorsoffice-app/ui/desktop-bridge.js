@@ -185,7 +185,7 @@
     if (exportOnly) args.exportOnly = true;
     if (typeof options?.thumbnailSvg === "string" && options.thumbnailSvg) args.thumbnailSvg = options.thumbnailSvg;
     const res = await callShell(SAVE_COMMAND, args);
-    if (res && (res.status === "saved" || res.status === "cancelled")) return res;
+    if (res && (res.status === "saved" || res.status === "conflict_saved" || res.status === "cancelled")) return res;
     throw new Error("저장 결과를 확인하지 못했습니다.");
   }
 

@@ -109,6 +109,47 @@
     return host.__CONSORSOFFICE_DOC_WORD_MODEL__.image(spec, block);
   }
 
+  // Safe visible summary for a blocked external image: never fetches or renders as <img>.
+  function describeBlockedExternalTarget(target) {
+    const raw = String(target || "").trim();
+    const httpMatch = /^https?:\/\/([^/?#]+)/i.exec(raw);
+    if (httpMatch && httpMatch[1]) return httpMatch[1];
+    return "외부 경로";
+  }
+
+  // Externally linked DOCX picture (`a:blip r:link` + `TargetMode="External"`, PD-529):
+  // renders a non-fetching blocked card and preserves target/size metadata for lossless DOCX save.
+  function externalImageSpec(block) {
+    const target = String(block.target || "").trim();
+    const alt = String(block.alt ?? "").trim();
+    const widthEmu = Number(block.widthEmu) || 0;
+    const heightEmu = Number(block.heightEmu) || 0;
+    const style = widthEmu > 0
+      ? { width: Math.max(120, Math.min(602, Math.round(widthEmu / EMU_PER_PX))) + "px" }
+      : {};
+    const detail = alt
+      ? alt + " (" + describeBlockedExternalTarget(target) + ")"
+      : describeBlockedExternalTarget(target) + " · 자동 다운로드 차단됨 (저장 시 관계 유지)";
+    const badge = elSpec("span", [textSpec("외부 연결 그림 차단됨")], {}, { class: "eo-blocked-external-image-badge" });
+    const desc = elSpec("figcaption", [textSpec(detail)], {}, { class: "eo-blocked-external-image-detail" });
+    const spec = elSpec("figure", [badge, desc], style, {
+      class: "eo-blocked-external-image",
+      contenteditable: "false",
+      role: "img",
+      "aria-label": "외부 연결 그림 차단됨" + (alt ? ": " + alt : ""),
+    });
+    spec.data = {
+      eoExtImgTarget: target,
+      eoExtImgAlt: alt,
+      eoExtImgWidthEmu: String(widthEmu),
+      eoExtImgHeightEmu: String(heightEmu),
+    };
+    if (typeof block.wrap === "string" && block.wrap && block.wrap !== "inline") {
+      spec.data.eoExtImgWrap = block.wrap;
+    }
+    return spec;
+  }
+
   // The page-number field of a header or footer (`doc-page-frame.js`): drawn by the page, not text.
   const FIELD_MARKS = { page: "page", pages: "pages", filename: "filename" };
   const fieldSpec = (mark) => ({ ...elSpec("span", [], {}, { class: "eo-page-field", contenteditable: "false" }), data: { eoField: mark } });
@@ -376,6 +417,11 @@
       if (block.type === "image") {
         openList = null;
         nodes.push(imageSpec(block));
+        return;
+      }
+      if (block.type === "externalImage") {
+        openList = null;
+        nodes.push(externalImageSpec(block));
         return;
       }
       if (block.type === "chart") {

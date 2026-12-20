@@ -12,6 +12,7 @@ use crate::rich_doc_design::{
     MAX_DOC_OBJECT_GROUP_ID,
 };
 use crate::rich_document::safe_link_target;
+use crate::rich_external_image::{sanitize_external_image_target, RichExternalImage};
 use crate::rich_image_layout::{
     degrees_of_drawing_angle, RichImageCrop, RichImageLayout, RichImageWrap,
 };
@@ -38,6 +39,7 @@ impl<'a> DocxRelationships<'a> {
         let mut links = HashMap::new();
         let mut frame_targets = HashMap::new();
         let mut by_rel = HashMap::new();
+        let mut external_by_rel = HashMap::new();
         let mut charts_by_rel = HashMap::new();
 
         let entry_by_path: HashMap<&str, &'a ZipArchiveEntry> =
@@ -79,6 +81,10 @@ impl<'a> DocxRelationships<'a> {
                     if let Some(entry) = entry {
                         by_rel.insert(id.to_string(), entry);
                     }
+                } else if rel_type.ends_with(IMAGE_REL_SUFFIX) && external {
+                    if let Some(clean_target) = sanitize_external_image_target(&target) {
+                        external_by_rel.insert(id.to_string(), clean_target);
+                    }
                 } else if rel_type.ends_with(CHART_REL_SUFFIX) && !external {
                     let entry = resolve_target(&target)
                         .and_then(|path| entry_by_path.get(path.as_str()).copied());
@@ -92,7 +98,7 @@ impl<'a> DocxRelationships<'a> {
         Ok(Self {
             links,
             frame_targets,
-            media: DocxMedia::new(by_rel, charts_by_rel),
+            media: DocxMedia::new(by_rel, external_by_rel, charts_by_rel),
         })
     }
 }
@@ -119,6 +125,9 @@ pub(crate) fn load_docx_frame_targets(
 /// Result of reading one `w:drawing`.
 pub(crate) enum DrawingOutcome {
     Picture(RichImage),
+    /// An externally linked picture (`a:blip r:link` + `TargetMode="External"`): never fetched;
+    /// displayed as a blocked placeholder and preserved as an external relationship on DOCX save.
+    ExternalBlocked(RichExternalImage),
     /// Not an embedded picture, or a picture that was rejected; the text is the warning.
     Skipped(String),
 }
@@ -126,6 +135,7 @@ pub(crate) enum DrawingOutcome {
 /// Relationship id -> media/chart entry of `word/document.xml`.
 pub(crate) struct DocxMedia<'a> {
     by_rel: HashMap<String, &'a ZipArchiveEntry>,
+    external_by_rel: HashMap<String, String>,
     charts_by_rel: HashMap<String, &'a ZipArchiveEntry>,
     /// The picture of each media entry read so far, so one referenced again is neither checked
     /// (PNG CRC) nor copied again. Its alternative text is set per reference.
@@ -150,10 +160,12 @@ impl<'a> DocxMedia<'a> {
 
     fn new(
         by_rel: HashMap<String, &'a ZipArchiveEntry>,
+        external_by_rel: HashMap<String, String>,
         charts_by_rel: HashMap<String, &'a ZipArchiveEntry>,
     ) -> Self {
         Self {
             by_rel,
+            external_by_rel,
             charts_by_rel,
             pictures: RefCell::default(),
         }
@@ -189,6 +201,7 @@ impl<'a> DocxMedia<'a> {
 #[derive(Default)]
 struct DrawingFields<'e> {
     embed: Option<Cow<'e, str>>,
+    link: Option<Cow<'e, str>>,
     alt: Option<Cow<'e, str>>,
     extent: Option<(u64, u64)>,
     /// `wp:anchor` (a floating picture), its `behindDoc`, and the wrap element it holds.
@@ -346,7 +359,14 @@ fn scan_drawing<'e>(events: &[XmlEvent<'e>]) -> DrawingFields<'e> {
                     fields.flip_h = flag("flipH");
                     fields.flip_v = flag("flipV");
                 }
-                "a:blip" if fields.embed.is_none() => fields.embed = attr(attrs, "r:embed"),
+                "a:blip" => {
+                    if fields.embed.is_none() {
+                        fields.embed = attr(attrs, "r:embed");
+                    }
+                    if fields.link.is_none() {
+                        fields.link = attr(attrs, "r:link");
+                    }
+                }
                 "a:prstGeom" if fields.mask_shape.is_none() => {
                     fields.mask_shape = attr(attrs, "prst")
                         .as_deref()
@@ -397,6 +417,27 @@ fn scan_drawing<'e>(events: &[XmlEvent<'e>]) -> DrawingFields<'e> {
 pub(crate) fn drawing_picture(events: &[XmlEvent<'_>], media: &DocxMedia<'_>) -> DrawingOutcome {
     let fields = scan_drawing(events);
     let Some(entry) = fields.embed.as_deref().and_then(|id| media.by_rel.get(id)) else {
+        let external_target = fields
+            .link
+            .as_deref()
+            .and_then(|id| media.external_by_rel.get(id))
+            .or_else(|| {
+                fields
+                    .embed
+                    .as_deref()
+                    .and_then(|id| media.external_by_rel.get(id))
+            });
+        if let Some(target) = external_target {
+            if let Ok(mut ext) =
+                RichExternalImage::new(target.clone(), fields.alt.as_deref().unwrap_or_default())
+            {
+                if let Some((cx, cy)) = fields.extent {
+                    let _ = ext.set_display_emu(cx, cy);
+                }
+                let _ = ext.set_layout(fields.layout());
+                return DrawingOutcome::ExternalBlocked(ext);
+            }
+        }
         return DrawingOutcome::Skipped(
             "포함된 그림이 아닌 도형·차트 등 그리기 개체는 가져오지 않았습니다.".to_string(),
         );

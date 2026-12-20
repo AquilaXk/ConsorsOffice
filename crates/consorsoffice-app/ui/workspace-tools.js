@@ -237,6 +237,9 @@
         try {
           const res = await desktopBridge.saveFile(base64Data, fileName, options);
           if (res.status === "cancelled") return { ok: false, cancelled: true, name: "", error: "" };
+          if (res.status === "conflict_saved") {
+            return { ok: true, cancelled: false, conflictSaved: true, name: String(res.name || fileName), error: "" };
+          }
           return { ok: true, cancelled: false, name: String(res.name || fileName), error: "" };
         } catch (err) {
           return { ok: false, cancelled: false, name: "", error: err?.message || String(err) };
@@ -258,7 +261,7 @@
         baseName: resolveSaveFileBase("HWP"),
       });
       if (fb) fb.textContent = result.message;
-      if (result.ok) noteSavedName(result.name);
+      if (result.ok && !result.conflictSaved) noteSavedName(result.name);
       return result.ok;
     }
 
@@ -361,6 +364,10 @@
         setStatusFeedback("문서 저장 실패 (" + label + "): " + (saved.failure || saved.error || "파일 다운로드를 시작하지 못했습니다"));
         return false;
       }
+      if (saved.conflictSaved) {
+        setStatusFeedback("외부 변경 충돌 감지 · 미동기화 입력을 별도 복구 문서(" + saved.name + " · " + saved.bytes + "B)로 보관했습니다");
+        return true;
+      }
       setStatusFeedback("문서 저장 완료 (" + saved.name + " · " + saved.bytes + "B)");
       noteSavedName(saved.name);
       return true;
@@ -420,6 +427,12 @@
         return false;
       }
       const res = converted.res;
+      if (delivery.conflictSaved) {
+        setStatusFeedback(
+          "외부 변경 충돌 감지 · 미동기화 입력을 별도 복구 문서(" + delivery.name + " · " + (res.outputBytes || 0) + "B)로 보관했습니다"
+        );
+        return true;
+      }
       setStatusFeedback(
         "문서 저장 완료 (" + delivery.name + " · " + (res.outputBytes || 0) + "B · " + describeConversionSpec(res) + ")" + describeApproximatedAlign(document, curMod)
       );

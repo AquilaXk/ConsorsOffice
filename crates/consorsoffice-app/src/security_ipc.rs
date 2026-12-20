@@ -398,6 +398,14 @@ impl ConsorsOfficeIpcRouter {
         if bytes.is_empty() {
             return Err(Self::empty_audit_error());
         }
+        let mut gate_policy = consorsoffice_formats::ingest_gate::IngestGatePolicy::for_open();
+        gate_policy.max_entries = policy.max_entries;
+        gate_policy.max_single_entry_bytes = policy.max_single_entry_uncompressed_bytes;
+        gate_policy.max_total_uncompressed_bytes = policy.max_total_uncompressed_bytes;
+        gate_policy.max_entry_ratio = policy.max_compression_ratio;
+        gate_policy.max_archive_ratio = policy.max_compression_ratio;
+        let _ =
+            consorsoffice_formats::ingest_gate::check_upload_compression_gate(bytes, &gate_policy)?;
         let fmt = FormatDetector::detect(bytes, file_name)?;
         let checked_entries = match fmt.container_family() {
             ContainerFamily::ZipOoxml

@@ -242,6 +242,13 @@ pub(crate) fn render_markdown_rich(doc: &RichDocument) -> String {
                     parts.push(CommonMarkCodec::render(&[MarkdownBlock::Table(rows)]));
                 }
             }
+            RichBlock::ExternalImage(ext) => {
+                flush(&mut parts, &mut list_buf);
+                ordinals = [0; 9];
+                parts.push(escape_markdown_line_start(&escape_markdown_inline(
+                    &ext.fallback_text(),
+                )));
+            }
             RichBlock::Chart(chart) => {
                 flush(&mut parts, &mut list_buf);
                 ordinals = [0; 9];

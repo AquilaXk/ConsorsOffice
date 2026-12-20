@@ -212,6 +212,21 @@ pub(crate) fn odt_rich_entries(
                     img_style.as_deref(),
                 ));
             }
+            RichBlock::ExternalImage(ext) => {
+                let placeholder = crate::RichParagraph {
+                    runs: vec![crate::RichRun::plain(ext.fallback_text())],
+                    ..crate::RichParagraph::default()
+                };
+                push_odt_paragraph_with_master(
+                    &mut body,
+                    &placeholder,
+                    next_master(&mut pending_section),
+                    &mut toc_master_styles,
+                    &mut para_styles,
+                    &mut text_styles,
+                    &mut notes_ctx,
+                );
+            }
             RichBlock::Chart(chart) => {
                 let title_para = crate::RichParagraph {
                     runs: vec![crate::RichRun::plain(chart.fallback_title())],

@@ -312,6 +312,7 @@ fn block_plain_text(block: &RichBlock) -> String {
                 format!("[그림: {}]", img.alt().trim())
             }
         }
+        RichBlock::ExternalImage(ext) => ext.fallback_text(),
         RichBlock::Chart(chart) => {
             if chart.title.trim().is_empty() {
                 "[차트]".to_string()

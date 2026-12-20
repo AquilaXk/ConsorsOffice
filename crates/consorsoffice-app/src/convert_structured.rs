@@ -192,6 +192,8 @@ pub(crate) struct Budget {
     text_boxes: usize,
     maths: usize,
     pub(super) form_controls: usize,
+    pub(super) preserved_xml_bytes: usize,
+    pub(super) external_images: usize,
     in_text_box: bool,
 }
 
@@ -716,6 +718,9 @@ fn parse_blocks(
             Some("image") => blocks.push(RichBlock::Image(
                 convert_structured_table::parse_image_budgeted(obj, &mut img_budget)?,
             )),
+            Some("externalImage") => blocks.push(RichBlock::ExternalImage(Box::new(
+                convert_structured_blocks::parse_external_image(obj, budget)?,
+            ))),
             Some("chart") => blocks.push(RichBlock::Chart(Box::new(
                 convert_structured_chart::parse_doc_chart(obj, &mut chart_count)?,
             ))),

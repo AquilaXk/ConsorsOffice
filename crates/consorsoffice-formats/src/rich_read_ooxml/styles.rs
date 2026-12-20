@@ -26,7 +26,10 @@ pub(super) struct ParaState {
     pub(super) ilvl: Option<usize>,
     pub(super) outline: Option<u8>,
     pub(super) images: Vec<RichImage>,
+    pub(super) external_images: Vec<crate::RichExternalImage>,
     pub(super) charts: Vec<crate::RichDocChart>,
+    /// Start byte offset in `word/document.xml` for top-level body `<w:p>` lossless XML capture.
+    pub(super) raw_xml_start: Option<usize>,
     pub(super) left_indent: Option<u32>,
     pub(super) right_indent: Option<u32>,
     pub(super) first_line: Option<i32>,

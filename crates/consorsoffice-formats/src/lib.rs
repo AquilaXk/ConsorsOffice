@@ -13,12 +13,15 @@ mod crc32;
 pub mod csv_markdown_codecs;
 mod decode_budget;
 pub mod deflate;
+pub mod doc_invariants;
 mod doc_save_loss;
 mod docx_default_xml;
+pub mod docx_lossless;
 mod docx_notes_writer;
 pub mod embedded_thumbnail;
 pub mod encrypted_container;
 mod error;
+pub mod ingest_gate;
 pub use error::ConsorsOfficeError;
 pub mod hwp5_codec;
 pub mod hwp_eqedit;
@@ -105,6 +108,7 @@ mod rich_defaults;
 pub mod rich_doc_chart;
 pub mod rich_doc_design;
 pub mod rich_document;
+pub mod rich_external_image;
 mod rich_font_face;
 pub mod rich_form_controls;
 mod rich_image;
@@ -232,6 +236,10 @@ pub use rich_document::{
     RichRun, RichScript, RichSectionBreak, RichSectionSetup, RichToc, RichTocSource,
     MAX_LINE_PERCENT, MAX_LINE_SPACING_TWIPS, MAX_PAGE_FRAME_PARAGRAPHS, MAX_PAGE_MARGIN_TWIPS,
     MAX_PAGE_START, MAX_PARA_SPACING_TWIPS, MAX_TOC_LEVEL, MAX_TOC_PAGE, TOC_BOOKMARK_PREFIX,
+};
+pub use rich_external_image::{
+    check_document_external_images, sanitize_external_image_target, RichExternalImage,
+    MAX_EXTERNAL_IMAGES_PER_DOCUMENT, MAX_EXTERNAL_IMAGE_TARGET_BYTES,
 };
 pub use rich_font_face::{font_face, MAX_FONT_FACE_BYTES};
 pub use rich_form_controls::{

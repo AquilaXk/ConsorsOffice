@@ -7,6 +7,7 @@
 mod app_commands;
 mod app_quit;
 mod confirm_dialog;
+mod conflict_recovery;
 mod copilot_http;
 mod copilot_keychain;
 mod copilot_shared;
@@ -121,12 +122,17 @@ mod menu_state {
 use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
 use consorsoffice_formats::PdfWriteOptions;
 use save_error::SaveError;
-use save_file::{save_in_place, write_document_bytes, InPlaceResult, SaveOutcome, SaveRequest};
+use save_file::{
+    save_in_place_with_conflict_recovery, write_document_bytes, ConflictAction,
+    InPlaceConflictResult, SaveOutcome, SaveRequest,
+};
 use serde::Serialize;
 use shell_caller::ShellCaller;
 use smoke::{SmokeProbe, SMOKE_TIMEOUT};
 use tauri::{AppHandle, Manager, WebviewWindow};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{
+    DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+};
 use tracked_files::DiskState;
 use window_commands::AppWindows;
 use windows::WindowKind;
@@ -387,6 +393,23 @@ fn report_save_failure(app: &AppHandle, window: &WebviewWindow, err: &SaveError)
 }
 
 const EXTERNAL_CHANGE_TITLE: &str = "외부 변경 감지";
+const CONFLICT_SAVE_COPY_LABEL: &str = "복구 문서로 보관";
+const CONFLICT_OVERWRITE_LABEL: &str = "원본 덮어쓰기";
+const CONFLICT_CANCEL_LABEL: &str = "저장 취소";
+
+fn conflict_choice(result: MessageDialogResult) -> ConflictAction {
+    match result {
+        MessageDialogResult::Yes => ConflictAction::SaveConflictCopy,
+        MessageDialogResult::No => ConflictAction::Overwrite,
+        MessageDialogResult::Custom(label) if label == CONFLICT_SAVE_COPY_LABEL => {
+            ConflictAction::SaveConflictCopy
+        }
+        MessageDialogResult::Custom(label) if label == CONFLICT_OVERWRITE_LABEL => {
+            ConflictAction::Overwrite
+        }
+        _ => ConflictAction::Cancel,
+    }
+}
 
 /// The reference app's wording for a file that changed behind the app's back, or that was deleted
 /// or moved (its reason line, `state.rs` `external_modification_status`); the file is named by its
@@ -403,8 +426,8 @@ fn external_change_message(file_name: &str, state: DiskState) -> String {
 }
 
 /// Writes the document back to its own file. If the file changed on disk since it was opened, or was
-/// deleted or moved, a native dialog asks before writing over it; declining leaves the file alone
-/// (nothing is recreated) and reports "cancelled".
+/// deleted or moved, a native dialog offers archiving unsynced local edits into a separate conflict
+/// recovery document, overwriting the original, or cancelling (PD-529).
 async fn save_tracked(
     app: &AppHandle,
     window: &WebviewWindow,
@@ -415,29 +438,43 @@ async fn save_tracked(
     let parent = window.clone();
     let path = tracked.path.clone();
     let file_name = windows::display_name(&tracked.shown);
+    let fallback_data_dir = app.path().app_data_dir().ok();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        save_in_place(&path, &tracked.fingerprint, request.bytes(), |state| {
-            dialog_app
-                .dialog()
-                .message(dialog_safe::message_text(&external_change_message(
-                    &file_name, state,
-                )))
-                .title(EXTERNAL_CHANGE_TITLE)
-                .kind(MessageDialogKind::Warning)
-                .parent(&parent)
-                .buttons(MessageDialogButtons::OkCancelCustom(
-                    "덮어쓰기".to_string(),
-                    "저장 취소".to_string(),
-                ))
-                .blocking_show()
-        })
+        save_in_place_with_conflict_recovery(
+            &path,
+            &tracked.fingerprint,
+            request.bytes(),
+            fallback_data_dir.as_deref(),
+            |state| {
+                conflict_choice(
+                    dialog_app
+                        .dialog()
+                        .message(dialog_safe::message_text(&external_change_message(
+                            &file_name, state,
+                        )))
+                        .title(EXTERNAL_CHANGE_TITLE)
+                        .kind(MessageDialogKind::Warning)
+                        .parent(&parent)
+                        .buttons(MessageDialogButtons::YesNoCancelCustom(
+                            CONFLICT_SAVE_COPY_LABEL.to_string(),
+                            CONFLICT_OVERWRITE_LABEL.to_string(),
+                            CONFLICT_CANCEL_LABEL.to_string(),
+                        ))
+                        .blocking_show_with_result(),
+                )
+            },
+        )
     })
     .await
     .map_err(|err| IpcError::new(format!("파일을 쓰지 못했습니다: {err}")))?
     .map_err(|err| report_save_failure(app, window, &err))?;
     match result {
-        InPlaceResult::Declined => Ok(SaveOutcome::cancelled()),
-        InPlaceResult::Saved(written) => {
+        InPlaceConflictResult::Declined => Ok(SaveOutcome::cancelled()),
+        InPlaceConflictResult::ConflictSaved {
+            recovery_path,
+            written,
+        } => Ok(SaveOutcome::conflict_saved(&recovery_path, written.bytes)),
+        InPlaceConflictResult::Saved(written) => {
             window_commands::note_written(app, window.label(), written.fingerprint);
             Ok(SaveOutcome::saved(&tracked.shown, written.bytes))
         }
@@ -693,6 +730,30 @@ mod tests {
             "원본 파일이 ConsorsOffice 밖에서 변경되었습니다.\n파일: 보고서.docx\n\n그대로 저장하면 외부에서 변경된 내용이 사라질 수 있습니다."
         );
         assert_eq!(EXTERNAL_CHANGE_TITLE, "외부 변경 감지");
+        assert_eq!(
+            conflict_choice(MessageDialogResult::Yes),
+            ConflictAction::SaveConflictCopy
+        );
+        assert_eq!(
+            conflict_choice(MessageDialogResult::Custom(
+                CONFLICT_SAVE_COPY_LABEL.to_string()
+            )),
+            ConflictAction::SaveConflictCopy
+        );
+        assert_eq!(
+            conflict_choice(MessageDialogResult::No),
+            ConflictAction::Overwrite
+        );
+        assert_eq!(
+            conflict_choice(MessageDialogResult::Custom(
+                CONFLICT_OVERWRITE_LABEL.to_string()
+            )),
+            ConflictAction::Overwrite
+        );
+        assert_eq!(
+            conflict_choice(MessageDialogResult::Cancel),
+            ConflictAction::Cancel
+        );
     }
 
     #[test]

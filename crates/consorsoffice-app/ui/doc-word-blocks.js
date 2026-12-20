@@ -175,6 +175,10 @@
     if (block.columnBreak === true) spec.data.eoColBreak = "1";
     if (block.suppressLineNumbers === true) spec.data.eoSuppressLn = "1";
     if (typeof block.styleName === "string" && block.styleName && block.styleName.length <= MAX_STYLE_NAME) spec.data.eoStyle = block.styleName;
+    if (typeof block.sourceXml === "string" && block.sourceXml && typeof block.sourceFp === "string" && /^[0-9a-f]{16}$/i.test(block.sourceFp)) {
+      spec.data.eoSrcXml = block.sourceXml;
+      spec.data.eoSrcFp = block.sourceFp.toLowerCase();
+    }
     const look = block.columnLook;
     if (look && (look.separator === true || look.narrow === "first" || look.narrow === "last")) spec.data.eoColLook = (look.separator === true ? 1 : 0) + "," + (look.narrow ?? "none");
     for (const box of Array.isArray(block.textBoxes) ? block.textBoxes.slice(0, 256) : []) {
@@ -238,6 +242,10 @@
     if (d.eoColBreak === "1") out.columnBreak = true;
     if (d.eoSuppressLn === "1") out.suppressLineNumbers = true;
     if (d.eoStyle && d.eoStyle.length <= MAX_STYLE_NAME) out.styleName = d.eoStyle;
+    if (typeof d.eoSrcXml === "string" && d.eoSrcXml && typeof d.eoSrcFp === "string" && /^[0-9a-f]{16}$/i.test(d.eoSrcFp)) {
+      out.sourceXml = d.eoSrcXml;
+      out.sourceFp = d.eoSrcFp.toLowerCase();
+    }
     const look = /^([01]),(none|first|last)$/.exec(d.eoColLook ?? "");
     if (look && (look[1] === "1" || look[2] !== "none")) out.columnLook = { separator: look[1] === "1", narrow: look[2] };
     if (collect) {

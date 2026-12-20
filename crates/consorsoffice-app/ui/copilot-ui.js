@@ -30,14 +30,7 @@
   const MAX_INPUT_ROWS = 5;
 
   function createCopilotUi(deps) {
-    const {
-      document,
-      invokeIpc,
-      canStreamIpc,
-      getActiveModule,
-      isImeComposing,
-      setStatusFeedback,
-    } = deps;
+    const { document, invokeIpc, canStreamIpc, getActiveModule, isImeComposing, setStatusFeedback } = deps;
     const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__(deps);
     const editMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
     const icons = host.__CONSORSOFFICE_ICONS__;
@@ -717,16 +710,10 @@
 
     const scrollControl = host.__CONSORSOFFICE_COPILOT_THREAD_VIEW__.createScrollControl({ document });
     const reviewCtrl = editMode.createChangeReviewController({
-      copilotActions,
+      copilotActions, scrollControl, renderThread, syncComposerControls, setStatusFeedback, panelExtras, runTurn,
       isBusy: () => running || regenerating,
       setRunning: (next) => { running = Boolean(next); },
       getActiveRunToken: () => activeRunToken,
-      scrollControl,
-      renderThread,
-      syncComposerControls,
-      setStatusFeedback,
-      panelExtras,
-      runTurn,
       onPresenceState: (s) => presence?.setState(s),
       onPresenceExit: (opts) => void presence?.exit(opts),
     });

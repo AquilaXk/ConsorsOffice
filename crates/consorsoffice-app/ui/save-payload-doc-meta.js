@@ -256,11 +256,21 @@
   let cachedWordMetaRaw;
   let cachedWordMetaVal = null;
 
+  function freezeWordMeta(val) {
+    if (!val || typeof val !== "object" || Object.isFrozen(val)) return val;
+    if (Array.isArray(val)) {
+      for (let i = 0; i < val.length; i += 1) freezeWordMeta(val[i]);
+    } else {
+      for (const k of Object.keys(val)) freezeWordMeta(val[k]);
+    }
+    return Object.freeze(val);
+  }
+
   // Read-only cached view of `readWordMeta(text)` keyed by exact string reference to avoid repeated JSON.parse.
   function peekWordMeta(text) {
     const key = text == null ? "" : String(text);
     if (key === cachedWordMetaRaw && cachedWordMetaVal !== null) return cachedWordMetaVal;
-    const parsed = readWordMeta(key);
+    const parsed = freezeWordMeta(readWordMeta(key));
     cachedWordMetaRaw = key;
     cachedWordMetaVal = parsed;
     return parsed;

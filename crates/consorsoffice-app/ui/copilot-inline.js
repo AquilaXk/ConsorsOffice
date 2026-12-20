@@ -154,6 +154,7 @@
     for (let i = 0; i < PAGES_LOSS_RULES.length && found.length < MAX_PAGES_LOSS_ITEMS; i += 1) {
       if (mask & (1 << i)) found.push(PAGES_LOSS_RULES[i].label);
     }
+    Object.freeze(found);
     if (cache) {
       cache.editor = editor;
       cache.flavor = flavor;

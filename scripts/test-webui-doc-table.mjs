@@ -150,6 +150,19 @@ test("R2-P0-03: doc-table selectionchange/input avoid review card rebuilds and p
   editor.dispatchEvent({ type: "pointermove", target: firstColCell, clientX: 101, clientY: 225 });
   assert.equal(editor.style.cursor, "", "outer left border of col 0 is not resizable");
 
+  // A cell inside a nested plain <table> (without doc-inline-table) inside an inline table must not get col-resize cursor.
+  const nestedTable = document.createElement("table");
+  const nestedRow = document.createElement("tr");
+  const nestedCell = document.createElement("td");
+  nestedCell.textContent = "nested";
+  nestedCell.getBoundingClientRect = () => ({ left: 120, right: 180, top: 205, bottom: 235, width: 60, height: 30 });
+  nestedRow.appendChild(nestedCell);
+  nestedTable.appendChild(nestedRow);
+  firstColCell.appendChild(nestedTable);
+  editor.dispatchEvent({ type: "pointermove", target: nestedCell, clientX: 179, clientY: 220 });
+  assert.equal(editor.style.cursor, "", "nested non-inline table cell must not show col-resize cursor");
+  nestedTable.remove();
+
   // Switching to SHEET skips doc-table selectionchange menu scans.
   await switchModule(document, "SHEET");
   let qsaCalls = 0;
@@ -161,7 +174,7 @@ test("R2-P0-03: doc-table selectionchange/input avoid review card rebuilds and p
   document.dispatchEvent({ type: "selectionchange" });
   assert.equal(qsaCalls, 0, "selectionchange outside DOC/HWP skips doc-table menu scan");
 
-  // Self-healing aria-checked in doc-notes-ui when menu attributes drift externally.
+  // Self-healing aria-checked and cleared review list in doc-notes-ui when DOM drifts externally.
   await switchModule(document, "DOC");
   const trackItem = document.querySelector('.md-item[data-studio-menu-cmd="review-track"]');
   const showItem = document.querySelector('.md-item[data-studio-menu-cmd="comment-show"]');
@@ -175,4 +188,9 @@ test("R2-P0-03: doc-table selectionchange/input avoid review card rebuilds and p
     assert.equal(trackItem.getAttribute("aria-checked"), expectedTrack, "syncTrackMenu self-heals external aria-checked drift");
     assert.equal(showItem.getAttribute("aria-checked"), expectedShow, "syncCommentShowMenu self-heals external aria-checked drift");
   }
+  assert.ok(reviewList.children.length > 0, "review list populated initially");
+  reviewList.replaceChildren();
+  assert.equal(reviewList.children.length, 0);
+  editor.dispatchEvent({ type: "input" });
+  assert.ok(reviewList.children.length > 0, "renderReviewPane self-heals externally cleared review list");
 });

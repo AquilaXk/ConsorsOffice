@@ -656,4 +656,11 @@ test("R2-P0-02 regression: custom-select detects optgroup boundary moves and Pag
   h.document.dispatchEvent({ type: "selectionchange" });
   assert.equal(styleSel.value, "강조 A", "custom style remains selected after selectionchange");
   assert.equal(valueWrites, 0, "selectionchange on unchanged custom style must not thrash pages-insp-style.value");
+
+  // 3. peekWordMeta returns a deeply frozen read-only object so callers cannot poison the shared cache.
+  const peeked = metaApi.peekWordMeta(h.editor.dataset.eoWordMeta);
+  assert.equal(Object.isFrozen(peeked), true, "peekWordMeta root is frozen");
+  assert.equal(Object.isFrozen(peeked.styles), true, "peekWordMeta styles array is frozen");
+  assert.equal(Object.isFrozen(peeked.styles[0]), true, "peekWordMeta style entries are frozen");
+  assert.throws(() => { peeked.styles.push({ name: "poison" }); }, TypeError);
 });

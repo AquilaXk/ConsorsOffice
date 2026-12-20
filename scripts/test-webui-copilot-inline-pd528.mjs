@@ -513,4 +513,10 @@ test("R2-P0-01: copilot typing avoids Pages DFS, BASE/BOARD full extract, and ic
     /목차/,
     "re-entering .pages mode with a clean document must not show stale loss items from previous .pages doc",
   );
+
+  // collectPagesLossItems returns a frozen array so callers cannot mutate PAGES_LOSS_CACHE.
+  editor.innerHTML = '<nav class="eo-doc-toc">목차</nav>';
+  const lossItems = inlineApi.collectPagesLossItems(document, { force: true });
+  assert.equal(Object.isFrozen(lossItems), true, "cached Pages loss items array is frozen");
+  assert.throws(() => { lossItems.push("poison"); }, TypeError);
 });

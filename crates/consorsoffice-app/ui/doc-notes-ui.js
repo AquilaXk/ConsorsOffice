@@ -177,7 +177,8 @@
       syncCommentShowMenu(true);
       if (title && title.textContent !== titleText) title.textContent = titleText;
       host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.updateReviewPaneSummary?.(document, root);
-      if (nextFp === lastReviewFingerprint && !wasHidden) return;
+      const needsRender = (comments.length > 0 || revisions.length > 0 || pinned) && !list.firstChild;
+      if (nextFp === lastReviewFingerprint && !wasHidden && !needsRender) return;
       lastReviewFingerprint = nextFp;
       syncDock();
       const cards = [];

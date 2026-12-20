@@ -319,7 +319,7 @@
       const nearLeft = !nearRight && Math.abs(x - rect.left) <= BORDER_HIT_PX;
       if (!nearRight && !nearLeft) return null;
       const table = cell.closest?.("table.doc-inline-table");
-      if (!table || !root.contains(table)) return null;
+      if (!table || !root.contains(table) || cell.closest?.("table") !== table) return null;
       return { cell, table, nearRight, nearLeft };
     }
 

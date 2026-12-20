@@ -9,15 +9,38 @@
 
 use crate::pages_proto::Message;
 use crate::pages_schema::settings;
-use crate::{RichListNumber, RichNumberEnclosure, RichNumberFormat};
+use crate::{
+    RichListNumber, RichNumberEnclosure, RichNumberFormat, RichPagesNoteFormat, RichPagesNoteKind,
+    RichPagesNoteNumbering, RichPagesNotes,
+};
 
 /// Footnote settings of a document.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct NoteSettings {
-    /// Notes are collected at the end of the document or section instead of the page.
-    pub endnotes: bool,
+    /// Raw `NOTE_KIND` (`0` footnotes, `1` document endnotes, `2` section endnotes).
+    pub kind: u64,
     pub format: u64,
     pub numbering: u64,
+}
+
+impl NoteSettings {
+    /// Notes are collected at the end of the document or section instead of the page.
+    pub(super) const fn endnotes(self) -> bool {
+        self.kind != 0
+    }
+
+    pub(super) const fn to_rich(self) -> Option<RichPagesNotes> {
+        let notes = RichPagesNotes {
+            kind: RichPagesNoteKind::from_pages_code(self.kind),
+            format: RichPagesNoteFormat::from_pages_code(self.format),
+            numbering: RichPagesNoteNumbering::from_pages_code(self.numbering),
+        };
+        if notes.is_default() {
+            None
+        } else {
+            Some(notes)
+        }
+    }
 }
 
 /// Document settings that change how the body is read.
@@ -34,7 +57,7 @@ impl DocumentSettings {
     pub(super) fn read(payload: &Message<'_>) -> Self {
         Self {
             notes: NoteSettings {
-                endnotes: payload.varint(settings::NOTE_KIND).unwrap_or(0) != 0,
+                kind: payload.varint(settings::NOTE_KIND).unwrap_or(0),
                 format: payload.varint(settings::NOTE_FORMAT).unwrap_or(0),
                 numbering: payload.varint(settings::NOTE_NUMBERING).unwrap_or(0),
             },
@@ -100,7 +123,7 @@ fn kanji(n: usize) -> String {
 }
 
 /// Text of the `number`-th (1-based) note mark in a note format.
-pub(super) fn note_label(format: u64, number: usize) -> String {
+pub(crate) fn note_label(format: u64, number: usize) -> String {
     match format {
         settings::FORMAT_ROMAN if (1..=MAX_ROMAN).contains(&number) => roman(number),
         settings::FORMAT_SYMBOLIC if number >= 1 => {

@@ -90,3 +90,48 @@ fn a_pictures_wrap_crop_and_rotation_survive_a_docx_save_and_a_bad_one_rejects_t
         );
     }
 }
+
+#[test]
+fn pages_notes_and_page_start_survive_ipc_roundtrip_and_reject_invalid() {
+    let pages_payload = concat!(
+        "{\"targetFormat\":\"pages\",\"title\":\"각주설정\",",
+        "\"pagesNotes\":{\"kind\":\"section-endnote\",\"format\":\"roman\",\"numbering\":\"page\"},",
+        "\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"본문\"}]}]}"
+    );
+    let pages_bytes = save(pages_payload).unwrap();
+    let pages_json = ConsorsOfficeIpcRouter::dispatch(
+        "convert_document_format",
+        &request(Some("decode"), "각주설정.pages", &pages_bytes, ""),
+    )
+    .unwrap();
+    assert!(
+        pages_json.contains("\"pagesNotes\":{\"kind\":\"section-endnote\",\"format\":\"roman\",\"numbering\":\"page\"}"),
+        "pagesNotes must roundtrip through .pages save/decode: {pages_json}"
+    );
+
+    let docx_payload = concat!(
+        "{\"targetFormat\":\"docx\",\"title\":\"시작번호\",",
+        "\"pageStart\":7,",
+        "\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"본문\"}]}]}"
+    );
+    let docx_bytes = save(docx_payload).unwrap();
+    let docx_json = reopen(&docx_bytes);
+    assert!(
+        docx_json.contains("\"pageStart\":7"),
+        "pageStart must roundtrip through DOCX save/decode: {docx_json}"
+    );
+
+    for bad in [
+        pages_payload.replace("section-endnote", "invalid-kind"),
+        pages_payload.replace("roman", "lowerAlpha"),
+        pages_payload.replace("page\"", "chapter\""),
+        docx_payload.replace("\"pageStart\":7", "\"pageStart\":0"),
+        docx_payload.replace("\"pageStart\":7", "\"pageStart\":10000"),
+        docx_payload.replace("\"pageStart\":7", "\"pageStart\":\"7\""),
+    ] {
+        assert!(
+            save(&bad).is_err(),
+            "invalid payload must be refused: {bad}"
+        );
+    }
+}

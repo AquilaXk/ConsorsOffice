@@ -145,6 +145,16 @@ impl DocxWalker {
         .checked();
     }
 
+    /// `w:pgNumType/@w:start` of the first section (ECMA-376 §17.6.12).
+    pub(super) fn read_page_start(&mut self, attrs: &Attrs<'_>) {
+        if self.page_start.is_some() {
+            return;
+        }
+        self.page_start = attr(attrs, "w:start")
+            .and_then(|v| v.trim().parse::<u16>().ok())
+            .filter(|&n| (1..=crate::MAX_PAGE_START).contains(&n));
+    }
+
     /// Puts the section breaks on the paragraphs that end a section: the break after a section starts the next section the way
     /// that section's `w:type` says (no type is a new page). A section that ended with something that is not a paragraph gets an
     /// empty paragraph for it.

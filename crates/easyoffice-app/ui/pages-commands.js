@@ -202,7 +202,6 @@
       ]),
       pGroup("보기 모드", [
         pCmd("레이아웃\n보기", "layout-settings", pMenu("pages-layout-view")),
-        pCmd("보이지 않는\n요소 보기", "pilcrow", "#btn-toggle-para-marks"),
         pCmd("읽기\n모드", "doc-reading", pMenu("view-reading")),
         pCmd("전체\n화면", "doc-present", pMenu("view-fullscreen"), { dropdown: true }),
       ]),

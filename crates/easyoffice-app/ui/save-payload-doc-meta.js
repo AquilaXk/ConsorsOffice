@@ -45,8 +45,8 @@
   const THEME_EFFECTS = ["office", "subtle", "moderate", "intense"];
   const EDIT_RESTRICTIONS = ["readOnly", "comments", "trackedChanges", "forms"];
   const SAFE_TOKEN_RE = /^[A-Za-z0-9+/=_-]+$/;
-  const PAGES_NOTE_KINDS = ["footnote", "endnote"];
-  const PAGES_NOTE_FORMATS = ["decimal", "lowerRoman", "lowerAlpha", "symbol"];
+  const PAGES_NOTE_KINDS = ["footnote", "endnote", "section-endnote"];
+  const PAGES_NOTE_FORMATS = ["decimal", "roman", "symbol"];
   const PAGES_NOTE_NUMBERINGS = ["continuous", "section", "page"];
   const MAX_PAGE_START = 9999;
   const MAX_SECTION_SETUPS = 1001;
@@ -267,6 +267,8 @@
     if (meta.bibliography) out.bibliography = meta.bibliography;
     if (meta.docTheme) out.docTheme = meta.docTheme;
     if (meta.docProtection) out.docProtection = meta.docProtection;
+    if (meta.pagesNotes) out.pagesNotes = meta.pagesNotes;
+    if (meta.pageStart) out.pageStart = meta.pageStart;
     if (meta.columns) {
       out.docColumnGap = meta.columns.gap;
       if (meta.columns.sep) out.docColumnSeparator = true;
@@ -289,7 +291,7 @@
     const own = title && title !== stem && title !== "문서" ? { title } : {};
     const first = (res?.blocks ?? []).find((b) => b.type === "paragraph" && b.columns?.count >= 2);
     const columns = first && { gap: first.columns.gapTwips, sep: first.columnLook?.separator === true, narrow: first.columnLook?.narrow ?? "none" };
-    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection });
+    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
   }
 
   function collectDocAnnotations(root) {

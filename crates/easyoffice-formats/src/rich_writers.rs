@@ -25,8 +25,8 @@ use crate::rich_list_writers::{
 };
 pub(crate) use crate::rich_markdown_writer::render_markdown_rich;
 use crate::rich_page_frame::{
-    docx_cols_xml, docx_frame_parts_and_refs, docx_line_numbers_xml, docx_paper, docx_settings,
-    page_text_width_twips, DOCX_SETTINGS_PART,
+    docx_cols_xml, docx_frame_parts_and_refs, docx_line_numbers_xml, docx_page_number_start_xml,
+    docx_paper, docx_settings, page_text_width_twips, DOCX_SETTINGS_PART,
 };
 use crate::rich_page_look::{docx_body_open, docx_section_margins_and_border};
 pub(crate) use crate::rich_plain_pdf::{render_plain_text, serialize_pdf_rich};
@@ -390,6 +390,7 @@ pub(crate) fn docx_rich_entries(
         }
     }
     let line_numbers_xml = docx_line_numbers_xml(doc.page_frame.line_numbers);
+    let page_num_type_xml = docx_page_number_start_xml(doc.page_frame.page_start);
     // How the section that the next `w:sectPr` closes began (the break before it); the first one starts the document.
     let mut section_start: Option<RichSectionBreak> = None;
     let mut cur_section_idx = 0usize;
@@ -409,10 +410,14 @@ pub(crate) fn docx_rich_entries(
                     let (pg_sz, pg_mar) = section_page_xml(cur_section_idx);
                     let cols_xml =
                         docx_cols_xml(cols, look, sec_paper.as_ref(), sec_margins.as_ref());
-                    let (refs, title_pg) = if first_section_end == Some(index) {
-                        (frame.section.as_str(), frame.title_pg)
+                    let (refs, title_pg, pg_num_xml) = if first_section_end == Some(index) {
+                        (
+                            frame.section.as_str(),
+                            frame.title_pg,
+                            page_num_type_xml.as_str(),
+                        )
                     } else {
-                        ("", "")
+                        ("", "", "")
                     };
                     // A section break names how the section after it begins, which the `w:type` of that section's own
                     // `w:sectPr` says: this one carries the type of the break before. A change of columns alone is continuous.
@@ -424,7 +429,7 @@ pub(crate) fn docx_rich_entries(
                         None => Some("continuous"),
                     };
                     let type_xml = kind.map_or(String::new(), |k| format!("<w:type w:val=\"{k}\"/>"));
-                    format!("<w:sectPr>{refs}{type_xml}{pg_sz}{pg_mar}{line_numbers_xml}{cols_xml}{title_pg}</w:sectPr>")
+                    format!("<w:sectPr>{refs}{type_xml}{pg_sz}{pg_mar}{line_numbers_xml}{pg_num_xml}{cols_xml}{title_pg}</w:sectPr>")
                 });
                 push_docx_paragraph(
                     &mut body,
@@ -492,16 +497,20 @@ pub(crate) fn docx_rich_entries(
         last_paper.as_ref(),
         last_margins.as_ref(),
     );
-    let (refs, title_pg) = if first_section_end.is_none() {
-        (frame.section.as_str(), frame.title_pg)
+    let (refs, title_pg, pg_num_xml) = if first_section_end.is_none() {
+        (
+            frame.section.as_str(),
+            frame.title_pg,
+            page_num_type_xml.as_str(),
+        )
     } else {
-        ("", "")
+        ("", "", "")
     };
     let last_type = section_start.map_or(String::new(), |k| {
         format!("<w:type w:val=\"{}\"/>", k.wire_name())
     });
     body.push_str(&format!(
-        "<w:sectPr>{refs}{last_type}{pg_sz}{pg_mar}{line_numbers_xml}{last_cols_xml}{title_pg}</w:sectPr>"
+        "<w:sectPr>{refs}{last_type}{pg_sz}{pg_mar}{line_numbers_xml}{pg_num_xml}{last_cols_xml}{title_pg}</w:sectPr>"
     ));
     body.push_str("</w:body></w:document>");
 

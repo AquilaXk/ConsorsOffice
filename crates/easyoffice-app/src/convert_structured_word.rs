@@ -15,8 +15,9 @@ use consorsoffice_formats::rich_word_features::{
 };
 use consorsoffice_formats::{
     safe_bookmark_name, safe_field_code, ConsorsOfficeError, RichDocument, RichHyphenation,
-    RichLineNumberRestart, RichLineNumbers, RichParagraph, RichProperties, RichRun,
-    RichSectionBreak, RichToc, RichTocSource,
+    RichLineNumberRestart, RichLineNumbers, RichPagesNoteFormat, RichPagesNoteKind,
+    RichPagesNoteNumbering, RichPagesNotes, RichParagraph, RichProperties, RichRun,
+    RichSectionBreak, RichToc, RichTocSource, MAX_PAGE_START,
 };
 
 use super::{as_object, field, invalid, opt_bool, opt_bounded, opt_str, JsonObject};
@@ -291,15 +292,52 @@ fn hyphenation(entries: &JsonObject) -> Result<Option<RichHyphenation>, ConsorsO
     .ok_or_else(|| invalid("구조화 저장: 'hyphenation'이 범위를 벗어났습니다."))
 }
 
+fn pages_notes(entries: &JsonObject) -> Result<Option<RichPagesNotes>, ConsorsOfficeError> {
+    let Some(value) = field(entries, "pagesNotes") else {
+        return Ok(None);
+    };
+    let obj = as_object(value, "pagesNotes")?;
+    let kind = match opt_str(obj, "kind")?.filter(|v| !v.is_empty()) {
+        None => RichPagesNoteKind::default(),
+        Some(name) => RichPagesNoteKind::from_wire_name(name)
+            .ok_or_else(|| invalid(format!("구조화 저장: 알 수 없는 Pages 각주 종류 '{name}'")))?,
+    };
+    let format = match opt_str(obj, "format")?.filter(|v| !v.is_empty()) {
+        None => RichPagesNoteFormat::default(),
+        Some(name) => RichPagesNoteFormat::from_wire_name(name)
+            .ok_or_else(|| invalid(format!("구조화 저장: 알 수 없는 Pages 각주 포맷 '{name}'")))?,
+    };
+    let numbering = match opt_str(obj, "numbering")?.filter(|v| !v.is_empty()) {
+        None => RichPagesNoteNumbering::default(),
+        Some(name) => RichPagesNoteNumbering::from_wire_name(name).ok_or_else(|| {
+            invalid(format!(
+                "구조화 저장: 알 수 없는 Pages 각주 번호 매기기 '{name}'"
+            ))
+        })?,
+    };
+    let notes = RichPagesNotes {
+        kind,
+        format,
+        numbering,
+    };
+    Ok((!notes.is_default()).then_some(notes))
+}
+
+fn page_start(entries: &JsonObject) -> Result<Option<u16>, ConsorsOfficeError> {
+    Ok(opt_bounded(entries, "pageStart", 1, i64::from(MAX_PAGE_START))?.map(|v| v as u16))
+}
+
 /// Word-style document settings parsed from a save payload.
 pub(crate) struct DocumentWordMeta {
     pub properties: RichProperties,
     pub line_numbers: Option<RichLineNumbers>,
     pub watermark: Option<String>,
     pub hyphenation: Option<RichHyphenation>,
+    pub pages_notes: Option<RichPagesNotes>,
+    pub page_start: Option<u16>,
 }
 
-/// Parses `(properties, lineNumbers, watermark, hyphenation)` of a document payload.
+/// Parses `(properties, lineNumbers, watermark, hyphenation, pagesNotes, pageStart)` of a document payload.
 pub(crate) fn parse_document_word(
     entries: &JsonObject,
 ) -> Result<DocumentWordMeta, ConsorsOfficeError> {
@@ -309,6 +347,8 @@ pub(crate) fn parse_document_word(
         line_numbers: line_numbers(entries)?,
         watermark,
         hyphenation: hyphenation(entries)?,
+        pages_notes: pages_notes(entries)?,
+        page_start: page_start(entries)?,
     })
 }
 
@@ -366,6 +406,22 @@ pub(crate) fn write_doc_word(out: &mut String, doc: &RichDocument) {
             let _ = write!(out, ",\"limit\":{limit}");
         }
         out.push('}');
+    }
+    if let Some(pn) = doc.page_frame.pages_notes.filter(|n| !n.is_default()) {
+        let _ = write!(
+            out,
+            ",\"pagesNotes\":{{\"kind\":\"{}\",\"format\":\"{}\",\"numbering\":\"{}\"}}",
+            pn.kind.wire_name(),
+            pn.format.wire_name(),
+            pn.numbering.wire_name()
+        );
+    }
+    if let Some(start) = doc
+        .page_frame
+        .page_start
+        .filter(|&n| (1..=MAX_PAGE_START).contains(&n))
+    {
+        let _ = write!(out, ",\"pageStart\":{start}");
     }
     crate::page_look_json::write_page_look(out, &doc.page_frame);
     super::convert_structured_blocks::write_doc_blocks(out, doc);

@@ -246,6 +246,8 @@ pub(crate) fn parse_structured_content(
         page_frame.line_numbers = word_meta.line_numbers;
         page_frame.watermark = word_meta.watermark;
         page_frame.hyphenation = word_meta.hyphenation;
+        page_frame.pages_notes = word_meta.pages_notes;
+        page_frame.page_start = word_meta.page_start;
         (page_frame.page_color, page_frame.page_border) =
             crate::page_look_json::parse_page_look(entries)?;
         let doc = RichDocument {
@@ -384,6 +386,8 @@ fn parse_page_frame(
         page_color: None,
         page_border: None,
         section_setups,
+        pages_notes: None,
+        page_start: None,
     })
 }
 

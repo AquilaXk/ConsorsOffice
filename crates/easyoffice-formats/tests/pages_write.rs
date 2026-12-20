@@ -910,3 +910,144 @@ fn charts_footnotes_endnotes_and_comments_roundtrip_with_honest_loss() {
     );
     let _ = write(&invalid_doc);
 }
+
+#[test]
+fn pages_note_settings_roundtrip_and_page_start_loss_and_docx_roundtrip() {
+    use consorsoffice_formats::{
+        doc_save_loss, RichNote, RichNoteKind, RichPagesNoteFormat, RichPagesNoteKind,
+        RichPagesNoteNumbering, RichPagesNotes,
+    };
+
+    // 1. Footnote document with Roman numerals + section restart roundtrips settings & labels.
+    let mut roman_doc = doc(vec![RichBlock::Paragraph(para(vec![
+        run("본문 첫째"),
+        RichRun {
+            note_ref: Some((RichNoteKind::Footnote, 1)),
+            ..RichRun::default()
+        },
+        run(" 둘째"),
+        RichRun {
+            note_ref: Some((RichNoteKind::Footnote, 2)),
+            ..RichRun::default()
+        },
+    ]))]);
+    roman_doc.notes.push(RichNote {
+        id: 1,
+        kind: RichNoteKind::Footnote,
+        text: "로마 첫 각주".to_string(),
+    });
+    roman_doc.notes.push(RichNote {
+        id: 2,
+        kind: RichNoteKind::Footnote,
+        text: "로마 둘째 각주".to_string(),
+    });
+    let roman_settings = RichPagesNotes {
+        kind: RichPagesNoteKind::Footnote,
+        format: RichPagesNoteFormat::Roman,
+        numbering: RichPagesNoteNumbering::Section,
+    };
+    roman_doc.page_frame.pages_notes = Some(roman_settings);
+    assert_eq!(pages_write_loss(&roman_doc), PagesWriteLoss::default());
+    let (roman_back, _) = read_back(&write(&roman_doc));
+    assert_eq!(roman_back.page_frame.pages_notes, Some(roman_settings));
+    let roman_text: String = roman_back
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.plain_text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(roman_text.contains("i 로마 첫 각주"), "{roman_text}");
+    assert!(roman_text.contains("ii 로마 둘째 각주"), "{roman_text}");
+
+    // 2. Section endnotes + symbolic format + per-page restart roundtrips even on note-bearing doc.
+    let mut sym_doc = doc(vec![RichBlock::Paragraph(para(vec![
+        run("기호 본문"),
+        RichRun {
+            note_ref: Some((RichNoteKind::Endnote, 1)),
+            ..RichRun::default()
+        },
+        run(" 다음"),
+        RichRun {
+            note_ref: Some((RichNoteKind::Endnote, 2)),
+            ..RichRun::default()
+        },
+    ]))]);
+    sym_doc.notes.push(RichNote {
+        id: 1,
+        kind: RichNoteKind::Endnote,
+        text: "별표 미주".to_string(),
+    });
+    sym_doc.notes.push(RichNote {
+        id: 2,
+        kind: RichNoteKind::Endnote,
+        text: "칼표 미주".to_string(),
+    });
+    let sym_settings = RichPagesNotes {
+        kind: RichPagesNoteKind::SectionEndnote,
+        format: RichPagesNoteFormat::Symbol,
+        numbering: RichPagesNoteNumbering::Page,
+    };
+    sym_doc.page_frame.pages_notes = Some(sym_settings);
+    assert_eq!(pages_write_loss(&sym_doc), PagesWriteLoss::default());
+    let (sym_back, _) = read_back(&write(&sym_doc));
+    assert_eq!(sym_back.page_frame.pages_notes, Some(sym_settings));
+    let sym_text: String = sym_back
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.plain_text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(sym_text.contains("미주"), "{sym_text}");
+    assert!(sym_text.contains("* 별표 미주"), "{sym_text}");
+    assert!(sym_text.contains("† 칼표 미주"), "{sym_text}");
+
+    // 3. Note settings persist in TP.SettingsArchive even before any note is inserted.
+    let mut meta_only = doc(vec![RichBlock::Paragraph(para(vec![run(
+        "각주 없는 문서",
+    )]))]);
+    meta_only.page_frame.pages_notes = Some(sym_settings);
+    let (meta_back, _) = read_back(&write(&meta_only));
+    assert_eq!(meta_back.page_frame.pages_notes, Some(sym_settings));
+
+    // 4. `page_start` is honestly reported in `pages_write_loss` (TP.SectionArchive field unconfirmed)
+    //    and roundtrips natively through DOCX `w:pgNumType/@w:start` with zero loss.
+    let mut start_doc = doc(vec![RichBlock::Paragraph(para(vec![run(
+        "시작 번호 문서",
+    )]))]);
+    start_doc.page_frame.page_start = Some(5);
+    assert_eq!(
+        pages_write_loss(&start_doc),
+        PagesWriteLoss {
+            elements: 0,
+            formats: 1
+        }
+    );
+    assert_eq!(
+        doc_save_loss(&start_doc, DocumentFormat::Pages).word_features,
+        0
+    );
+    assert_eq!(
+        doc_save_loss(&start_doc, DocumentFormat::Docx).word_features,
+        0
+    );
+    assert_eq!(
+        doc_save_loss(&start_doc, DocumentFormat::Odt).word_features,
+        1
+    );
+    let docx_bytes =
+        UniversalFormatConverter::encode_rich(&start_doc, DocumentFormat::Docx, None).unwrap();
+    let DecodedContent::Document(docx_back) =
+        UniversalFormatConverter::decode_rich(&docx_bytes, Some("start.docx"))
+            .unwrap()
+            .content
+    else {
+        panic!("expected DOCX document");
+    };
+    assert_eq!(docx_back.page_frame.page_start, Some(5));
+}

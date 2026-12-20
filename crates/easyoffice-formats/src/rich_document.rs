@@ -217,7 +217,8 @@ pub use crate::rich_page_setup::{
 pub use crate::rich_toc_source::RichTocSource;
 pub use crate::rich_word_features::{
     safe_bookmark_name, safe_field_code, RichHyphenation, RichLineNumberRestart, RichLineNumbers,
-    RichProperties, RichSectionBreak,
+    RichPagesNoteFormat, RichPagesNoteKind, RichPagesNoteNumbering, RichPagesNotes, RichProperties,
+    RichSectionBreak, MAX_PAGE_START,
 };
 
 /// Most paragraphs of one header or footer; a file with more keeps the first ones.
@@ -257,6 +258,10 @@ pub struct RichPageFrame {
     /// Per-section page setup overrides (paper, margins, binding, page border; PD-474).
     /// Empty when all sections share section 0's setup.
     pub section_setups: Vec<RichSectionSetup>,
+    /// Document-wide footnote/endnote settings for `.pages` (`TP.SettingsArchive` fields 30..=32).
+    pub pages_notes: Option<RichPagesNotes>,
+    /// Starting page number of the first section (`1..=MAX_PAGE_START`; DOCX `w:pgNumType/@w:start`).
+    pub page_start: Option<u16>,
 }
 
 impl RichPageFrame {

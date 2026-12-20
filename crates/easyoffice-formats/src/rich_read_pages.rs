@@ -23,6 +23,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use self::marks::FootnoteMark;
+pub(crate) use self::numbering::note_label;
 use self::numbering::DocumentSettings;
 use self::para_style::{alignment_of, heading_level, push_clean, styled_run, Fmt};
 use crate::decode_budget::DecodeBudget;
@@ -679,7 +680,8 @@ pub(crate) fn read_pages(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Co
     let body = reader
         .storage_message(body_id)
         .ok_or_else(|| corrupt("본문 저장소를 읽을 수 없습니다"))?;
-    let page_frame = reader.build_page_frame(setup, &body)?;
+    let mut page_frame = reader.build_page_frame(setup, &body)?;
+    page_frame.pages_notes = reader.settings.notes.to_rich();
     let mut blocks = reader.convert_storage(&body, Flow::Body)?;
     while matches!(blocks.last(), Some(RichBlock::Paragraph(p)) if p.runs.is_empty()) {
         blocks.pop();

@@ -35,11 +35,12 @@ mod styles;
 mod tables;
 mod wire;
 
-use crate::pages_schema::root;
-use crate::rich_read_pages::read_pages;
+use crate::pages_schema::{root, settings};
+use crate::rich_read_pages::{note_label, read_pages};
 use crate::{
     CellMerge, ConsorsOfficeError, RichBindingKind, RichBlock, RichDocument, RichImageFormat,
-    RichNoteKind, RichPageMargins, RichPaper,
+    RichNoteKind, RichPageMargins, RichPagesNoteFormat, RichPagesNoteKind, RichPagesNoteNumbering,
+    RichPagesNotes, RichPaper,
 };
 use package::{Blueprint, ROOT};
 use styles::Styles;
@@ -127,6 +128,11 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
     if frame.binding.kind == RichBindingKind::Top || frame.binding.gutter > 0 {
         loss.formats += 1;
     }
+    // `TP.SectionArchive` (10011) native page-number start field is unconfirmed in `pages_schema.rs`,
+    // so an explicit `page_start` is reported honestly as format loss on `.pages` save.
+    if frame.page_start.is_some() {
+        loss.formats += 1;
+    }
     if frame.paper.is_some() || frame.margins.is_some() {
         let paper = frame.paper.unwrap_or(RichPaper::A4);
         let margins = frame.margins.unwrap_or(RichPageMargins::PAGES_DEFAULT);
@@ -178,9 +184,38 @@ enum ExpectedBlock {
     Image(RichImageFormat, u32, u32),
 }
 
+fn effective_note_settings(
+    doc: &RichDocument,
+    emitted_notes: &[crate::RichNote],
+) -> (u64, u64, u64) {
+    let endnotes_only = !emitted_notes.is_empty()
+        && emitted_notes
+            .iter()
+            .all(|n| n.kind == RichNoteKind::Endnote);
+    let Some(pn) = doc.page_frame.pages_notes else {
+        return (u64::from(endnotes_only), 0, 0);
+    };
+    let kind = if endnotes_only && pn.kind == RichPagesNoteKind::Footnote {
+        1
+    } else {
+        pn.kind.pages_code()
+    };
+    (kind, pn.format.pages_code(), pn.numbering.pages_code())
+}
+
+fn expected_pages_notes(kind: u64, format: u64, numbering: u64) -> Option<RichPagesNotes> {
+    let notes = RichPagesNotes {
+        kind: RichPagesNoteKind::from_pages_code(kind),
+        format: RichPagesNoteFormat::from_pages_code(format),
+        numbering: RichPagesNoteNumbering::from_pages_code(numbering),
+    };
+    (!notes.is_default()).then_some(notes)
+}
+
 fn expected_blocks(
     doc: &RichDocument,
-    endnotes_only: bool,
+    endnotes_mode: bool,
+    note_format: u64,
     written_notes: &[crate::RichNote],
     ordered_comments: &[String],
 ) -> Vec<ExpectedBlock> {
@@ -197,7 +232,7 @@ fn expected_blocks(
                     .map(|r| match r.note_ref {
                         Some(_) if next_note_ord < written_notes.len() => {
                             next_note_ord += 1;
-                            next_note_ord.to_string()
+                            note_label(note_format, next_note_ord)
                         }
                         Some(_) => String::new(),
                         None => body::clean(&r.text).replace('\u{2028}', " "),
@@ -331,15 +366,15 @@ fn expected_blocks(
     }
     if !written_notes.is_empty() {
         out.push(ExpectedBlock::Paragraph(
-            if endnotes_only { "미주" } else { "각주" }.to_string(),
+            if endnotes_mode { "미주" } else { "각주" }.to_string(),
         ));
         for (idx, note) in written_notes.iter().enumerate() {
-            let ord = idx + 1;
+            let label = note_label(note_format, idx + 1);
             let note_body = body::clean(&note.text.replace('\n', " ")).replace('\u{2028}', " ");
             let line = if note_body.trim().is_empty() {
-                format!("{ord} ")
+                format!("{label} ")
             } else {
-                format!("{ord} {note_body}")
+                format!("{label} {note_body}")
             };
             out.push(ExpectedBlock::Paragraph(line));
         }
@@ -356,15 +391,18 @@ fn expected_blocks(
 /// Writes `doc` as a Pages package.
 pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
     let (emitted_notes, _) = body::body_anchored_notes(doc);
-    let endnotes_only = !emitted_notes.is_empty()
-        && emitted_notes
-            .iter()
-            .all(|n| n.kind == RichNoteKind::Endnote);
+    let (note_kind, note_format, note_numbering) = effective_note_settings(doc, &emitted_notes);
 
     let mut bp = Blueprint::new();
     let mut styles = Styles::define(&mut bp, doc.defaults.as_ref())?;
     let body_id = bp.allocate();
-    let setup = sections::resolve_page_setup(&mut bp, &doc.page_frame, endnotes_only)?;
+    let setup = sections::resolve_page_setup(
+        &mut bp,
+        &doc.page_frame,
+        note_kind,
+        note_format,
+        note_numbering,
+    )?;
     let section_id = sections::write_section(&mut bp, &mut styles, doc)?;
     let (body, written_notes, ordered_comments) = body::write_body(
         &mut bp,
@@ -421,17 +459,73 @@ pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
     let bytes = bp.finish()?;
     verify_written(
         &bytes,
-        &expected_blocks(doc, endnotes_only, &written_notes, &ordered_comments),
+        &expected_blocks(
+            doc,
+            note_kind != 0,
+            note_format,
+            &written_notes,
+            &ordered_comments,
+        ),
         section_id.is_some(),
+        expected_pages_notes(note_kind, note_format, note_numbering),
+        note_numbering == settings::NUMBERING_PER_PAGE && !written_notes.is_empty(),
+        note_format,
+        written_notes.len(),
     )?;
     Ok(bytes)
 }
 
-/// Reads `bytes` with this crate's own reader and compares the body blocks and section presence.
+fn per_page_blocks_match(
+    got: &[ExpectedBlock],
+    expected: &[ExpectedBlock],
+    note_format: u64,
+    note_count: usize,
+) -> bool {
+    if got.len() != expected.len() {
+        return false;
+    }
+    let valid_labels: Vec<String> = (1..=note_count)
+        .map(|ord| note_label(note_format, ord))
+        .collect();
+    got.iter().zip(expected.iter()).all(|(g, e)| {
+        if g == e {
+            return true;
+        }
+        match (g, e) {
+            (ExpectedBlock::Paragraph(gt), ExpectedBlock::Paragraph(et)) => {
+                // Allow a restarted per-page note ordinal label in body or note appendix paragraphs.
+                if let (Some((gl, gr)), Some((el, er))) = (gt.split_once(' '), et.split_once(' ')) {
+                    if gr == er
+                        && valid_labels.iter().any(|l| l == gl)
+                        && valid_labels.iter().any(|l| l == el)
+                    {
+                        return true;
+                    }
+                }
+                let strip = |s: &str| {
+                    let mut rest = s.to_string();
+                    for lbl in valid_labels.iter().rev() {
+                        rest = rest.replace(lbl, "");
+                    }
+                    rest
+                };
+                strip(gt) == strip(et)
+            }
+            _ => false,
+        }
+    })
+}
+
+/// Reads `bytes` with this crate's own reader and compares the body blocks, section presence, and
+/// document-wide note settings.
 fn verify_written(
     bytes: &[u8],
     expected: &[ExpectedBlock],
     wrote_section: bool,
+    expected_notes: Option<RichPagesNotes>,
+    per_page_notes: bool,
+    note_format: u64,
+    note_count: usize,
 ) -> Result<(), ConsorsOfficeError> {
     let (read, _) = read_pages(bytes)?;
     let got: Vec<ExpectedBlock> = read
@@ -448,7 +542,10 @@ fn verify_written(
         })
         .collect();
     let frame_ok = !wrote_section || !read.page_frame.is_empty();
-    if got == expected && frame_ok {
+    let notes_ok = read.page_frame.pages_notes == expected_notes;
+    let blocks_ok = got == expected
+        || (per_page_notes && per_page_blocks_match(&got, expected, note_format, note_count));
+    if blocks_ok && frame_ok && notes_ok {
         Ok(())
     } else {
         Err(ConsorsOfficeError::CorruptedContainer(

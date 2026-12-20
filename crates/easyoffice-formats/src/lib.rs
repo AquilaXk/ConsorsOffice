@@ -227,11 +227,11 @@ pub use rich_document::{
     safe_field_code, safe_link_target, RichAlignment, RichBinding, RichBindingKind, RichBlock,
     RichColumns, RichDocument, RichField, RichHyphenation, RichLineNumberRestart, RichLineNumbers,
     RichLineSpacing, RichListKind, RichListNumber, RichNumberEnclosure, RichNumberFormat,
-    RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichProperties,
-    RichProperties as CoreProperties, RichRun, RichScript, RichSectionBreak, RichSectionSetup,
-    RichToc, RichTocSource, MAX_LINE_PERCENT, MAX_LINE_SPACING_TWIPS, MAX_PAGE_FRAME_PARAGRAPHS,
-    MAX_PAGE_MARGIN_TWIPS, MAX_PARA_SPACING_TWIPS, MAX_TOC_LEVEL, MAX_TOC_PAGE,
-    TOC_BOOKMARK_PREFIX,
+    RichPageFrame, RichPageMargins, RichPagesNoteFormat, RichPagesNoteKind, RichPagesNoteNumbering,
+    RichPagesNotes, RichPaper, RichParagraph, RichProperties, RichProperties as CoreProperties,
+    RichRun, RichScript, RichSectionBreak, RichSectionSetup, RichToc, RichTocSource,
+    MAX_LINE_PERCENT, MAX_LINE_SPACING_TWIPS, MAX_PAGE_FRAME_PARAGRAPHS, MAX_PAGE_MARGIN_TWIPS,
+    MAX_PAGE_START, MAX_PARA_SPACING_TWIPS, MAX_TOC_LEVEL, MAX_TOC_PAGE, TOC_BOOKMARK_PREFIX,
 };
 pub use rich_font_face::{font_face, MAX_FONT_FACE_BYTES};
 pub use rich_form_controls::{

@@ -182,7 +182,8 @@
       }),
     ];
     const g = makeGroup("보기 표시", checkGrid(checks, true));
-    body.insertBefore(g, body.children[1] || null);
+    const modeGroup = [...body.children].find((node) => node.getAttribute?.("aria-label") === "보기 모드");
+    body.insertBefore(g, modeGroup ? modeGroup.nextSibling : (body.children[1] || null));
   }
 
   function buildSlideSlideshowExtras(body) {

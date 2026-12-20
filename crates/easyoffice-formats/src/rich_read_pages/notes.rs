@@ -170,7 +170,7 @@ impl Reader<'_> {
         &mut self,
         body: &Message<'_>,
     ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
-        let note_heading = if self.settings.notes.endnotes {
+        let note_heading = if self.settings.notes.endnotes() {
             ENDNOTE_HEADING
         } else {
             FOOTNOTE_HEADING

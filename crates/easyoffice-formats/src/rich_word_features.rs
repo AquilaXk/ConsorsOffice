@@ -26,6 +26,147 @@ pub const MAX_HYPHEN_ZONE_TWIPS: u32 = 14_400;
 pub const DEFAULT_HYPHEN_ZONE_TWIPS: u32 = 360;
 /// Largest consecutive hyphen limit (`w:consecutiveHyphenLimit`).
 pub const MAX_HYPHEN_LIMIT: u16 = 32_767;
+/// Largest section starting page number (`w:pgNumType/@w:start`, Pages section start number).
+pub const MAX_PAGE_START: u16 = 9_999;
+
+/// Document-wide note placement for `.pages` (`TP.SettingsArchive` `NOTE_KIND`, field 30).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RichPagesNoteKind {
+    #[default]
+    Footnote,
+    Endnote,
+    SectionEndnote,
+}
+
+impl RichPagesNoteKind {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::Footnote => "footnote",
+            Self::Endnote => "endnote",
+            Self::SectionEndnote => "section-endnote",
+        }
+    }
+
+    pub fn from_wire_name(name: &str) -> Option<Self> {
+        [Self::Footnote, Self::Endnote, Self::SectionEndnote]
+            .into_iter()
+            .find(|kind| kind.wire_name() == name)
+    }
+
+    pub const fn pages_code(self) -> u64 {
+        match self {
+            Self::Footnote => 0,
+            Self::Endnote => 1,
+            Self::SectionEndnote => 2,
+        }
+    }
+
+    pub const fn from_pages_code(code: u64) -> Self {
+        match code {
+            1 => Self::Endnote,
+            2 => Self::SectionEndnote,
+            _ => Self::Footnote,
+        }
+    }
+}
+
+/// Document-wide note number format for `.pages` (`TP.SettingsArchive` `NOTE_FORMAT`, field 31).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RichPagesNoteFormat {
+    #[default]
+    Decimal,
+    Roman,
+    Symbol,
+}
+
+impl RichPagesNoteFormat {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::Decimal => "decimal",
+            Self::Roman => "roman",
+            Self::Symbol => "symbol",
+        }
+    }
+
+    pub fn from_wire_name(name: &str) -> Option<Self> {
+        [Self::Decimal, Self::Roman, Self::Symbol]
+            .into_iter()
+            .find(|fmt| fmt.wire_name() == name)
+    }
+
+    pub const fn pages_code(self) -> u64 {
+        match self {
+            Self::Decimal => 0,
+            Self::Roman => 1,
+            Self::Symbol => 2,
+        }
+    }
+
+    pub const fn from_pages_code(code: u64) -> Self {
+        match code {
+            1 => Self::Roman,
+            2 => Self::Symbol,
+            _ => Self::Decimal,
+        }
+    }
+}
+
+/// Document-wide note numbering restart rule for `.pages` (`TP.SettingsArchive` `NOTE_NUMBERING`, field 32).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RichPagesNoteNumbering {
+    #[default]
+    Continuous,
+    Page,
+    Section,
+}
+
+impl RichPagesNoteNumbering {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::Continuous => "continuous",
+            Self::Page => "page",
+            Self::Section => "section",
+        }
+    }
+
+    pub fn from_wire_name(name: &str) -> Option<Self> {
+        [Self::Continuous, Self::Page, Self::Section]
+            .into_iter()
+            .find(|n| n.wire_name() == name)
+    }
+
+    pub const fn pages_code(self) -> u64 {
+        match self {
+            Self::Continuous => 0,
+            Self::Page => 1,
+            Self::Section => 2,
+        }
+    }
+
+    pub const fn from_pages_code(code: u64) -> Self {
+        match code {
+            1 => Self::Page,
+            2 => Self::Section,
+            _ => Self::Continuous,
+        }
+    }
+}
+
+/// Document-wide footnote/endnote configuration for `.pages` (`TP.SettingsArchive` fields 30..=32).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct RichPagesNotes {
+    pub kind: RichPagesNoteKind,
+    pub format: RichPagesNoteFormat,
+    pub numbering: RichPagesNoteNumbering,
+}
+
+impl RichPagesNotes {
+    pub const fn is_default(self) -> bool {
+        matches!(self.kind, RichPagesNoteKind::Footnote)
+            && matches!(self.format, RichPagesNoteFormat::Decimal)
+            && matches!(self.numbering, RichPagesNoteNumbering::Continuous)
+    }
+}
 
 /// The fields a document keeps; any other instruction (`INCLUDETEXT`, `DDE`, `MACROBUTTON`, `HYPERLINK`, ...) is read as its
 /// result text only. `PAGEREF` is the page of a bookmark (ECMA-376 17.16.5.45); `REF` with the `\p` switch is the position

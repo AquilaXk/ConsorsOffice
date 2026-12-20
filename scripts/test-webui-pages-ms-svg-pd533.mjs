@@ -56,6 +56,23 @@ test("Pages ribbon renders 9 reference-style tabs, valid targets/icons, Pages qu
     }
   }
 
+  // View tab renders 보이지 않는 요소 보기 once as checkbox (no duplicate big ribbon button)
+  h.userClick(doc.querySelector('.eo-ribbon-tab[data-ribbon-tab="view"]'));
+  await flushAsyncTurns(4);
+  const viewButtons = [...doc.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn")].map((b) =>
+    (b.textContent || "").replace(/\s+/g, " ").trim()
+  );
+  assert.equal(viewButtons.includes("보이지 않는 요소 보기"), false, "no duplicate 보이지 않는 요소 보기 ribbon button");
+  const paraCheck = doc.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="doc-para-marks"]');
+  assert.ok(paraCheck, "Pages View tab renders 보이지 않는 요소 보기 checkbox");
+  assert.equal(paraCheck.getAttribute("aria-label"), "보이지 않는 요소 보기");
+  changeChecked(paraCheck, false);
+  await flushAsyncTurns(4);
+  assert.equal(h.editor.dataset.showParaMarks, "false");
+  changeChecked(paraCheck, true);
+  await flushAsyncTurns(4);
+  assert.equal(h.editor.dataset.showParaMarks, "true");
+
   // File backstage uses Pages filter, template chooser entry, and 프린트 wording
   h.userClick(doc.querySelector('.eo-ribbon-tab[data-ribbon-tab="file"]'));
   await flushAsyncTurns(4);
@@ -105,18 +122,18 @@ test("Pages Document & Section sub-tabs wire facing pages, hyphenation, notes, h
   assert.equal(h.editor.dataset.eoHyphenation, "auto");
   assert.equal(metaApi.readWordMeta(h.editor.dataset.eoWordMeta).hyphenation?.auto, true);
 
-  // Notes config -> bounded in eoWordMeta.pagesNotes
-  changeVal(byId("pages-doc-note-kind"), "endnote");
-  changeVal(byId("pages-doc-note-format"), "lowerRoman");
+  // Notes config -> bounded in eoWordMeta.pagesNotes (matching index.html options) and serialized in wordMetaPayload/wordMetaOfOpen
+  changeVal(byId("pages-doc-note-kind"), "section-endnote");
+  changeVal(byId("pages-doc-note-format"), "roman");
   changeVal(byId("pages-doc-note-numbering"), "section");
   await flushAsyncTurns(4);
   assert.deepEqual(metaApi.readWordMeta(h.editor.dataset.eoWordMeta).pagesNotes, {
-    kind: "endnote",
-    format: "lowerRoman",
+    kind: "section-endnote",
+    format: "roman",
     numbering: "section",
   });
   // Hostile pagesNotes / pageStart values are stripped fail-closed
-  assert.deepEqual(metaApi.readWordMeta(JSON.stringify({ pagesNotes: { kind: "evil", format: "bad" }, pageStart: 99999 })), {});
+  assert.deepEqual(metaApi.readWordMeta(JSON.stringify({ pagesNotes: { kind: "evil", format: "lowerRoman" }, pageStart: 99999 })), {});
 
   // Section sub-tab: diff-first, even-odd, page start
   h.userClick(byId("btn-pages-doc-tab-sec"));
@@ -131,6 +148,20 @@ test("Pages Document & Section sub-tabs wire facing pages, hyphenation, notes, h
   assert.equal(h.editor.dataset.eoFirstPage, "true");
   assert.equal(h.editor.dataset.eoEvenOdd, "true");
   assert.equal(metaApi.readWordMeta(h.editor.dataset.eoWordMeta).pageStart, 5);
+  const saveMeta = metaApi.wordMetaPayload(h.editor.dataset.eoWordMeta);
+  assert.deepEqual(saveMeta.pagesNotes, { kind: "section-endnote", format: "roman", numbering: "section" });
+  assert.equal(saveMeta.pageStart, 5);
+  const reopenedMeta = metaApi.wordMetaOfOpen({ pagesNotes: saveMeta.pagesNotes, pageStart: saveMeta.pageStart }, "sample.pages");
+  assert.deepEqual(metaApi.readWordMeta(reopenedMeta), {
+    pagesNotes: { kind: "section-endnote", format: "roman", numbering: "section" },
+    pageStart: 5,
+  });
+  h.editor.dataset.eoWordMeta = reopenedMeta;
+  h.host.__EASYOFFICE_PAGES_UI__.syncInspectorValues();
+  assert.equal(byId("pages-doc-note-kind").value, "section-endnote");
+  assert.equal(byId("pages-doc-note-format").value, "roman");
+  assert.equal(byId("pages-doc-note-numbering").value, "section");
+  assert.equal(byId("pages-doc-sec-page-start").value, "5");
   const frame = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectPageFrame(h.editor);
   assert.equal(frame.firstPageDifferent, true);
   assert.equal(frame.evenOddDifferent, true);

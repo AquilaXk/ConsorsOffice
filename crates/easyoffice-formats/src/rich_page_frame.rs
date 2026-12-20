@@ -78,6 +78,15 @@ pub(crate) fn docx_line_numbers_xml(numbers: Option<crate::RichLineNumbers>) -> 
     )
 }
 
+/// `w:pgNumType` of the first section's properties (ECMA-376 §17.6.12) when an explicit starting
+/// page number (`1..=MAX_PAGE_START`) is set.
+pub(crate) fn docx_page_number_start_xml(page_start: Option<u16>) -> String {
+    match page_start.filter(|&n| (1..=crate::MAX_PAGE_START).contains(&n)) {
+        Some(n) => format!("<w:pgNumType w:start=\"{n}\"/>"),
+        None => String::new(),
+    }
+}
+
 /// `w:pgSz` for the section properties: A4 when the document has no paper of its own, `w:orient` when the page
 /// is wider than high.
 pub(crate) fn docx_paper(paper: Option<&RichPaper>) -> String {

@@ -226,6 +226,7 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
         page_frame.binding = binding;
     }
     page_frame.line_numbers = walker.line_numbers;
+    page_frame.page_start = walker.page_start;
     let look = walker
         .page_look
         .finish_look(&mut page_frame, settings.display_background);

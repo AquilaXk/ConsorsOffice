@@ -139,6 +139,7 @@ pub(super) struct DocxWalker {
     section_types: Vec<Option<RichSectionBreak>>,
     section_marks: Vec<(usize, usize)>,
     line_numbers: Option<RichLineNumbers>,
+    page_start: Option<u16>,
     /// PD-401: the look of the open section's columns, the text boxes and equations read, and a column break the next
     /// paragraph has to carry.
     col_look: word_blocks::ColumnLookState,
@@ -340,6 +341,7 @@ impl DocxWalker {
                     .and_then(RichSectionBreak::from_wire_name);
             }
             "w:lnNumType" if self.in_sect_pr => self.read_line_numbers(attrs),
+            "w:pgNumType" if self.in_sect_pr => self.read_page_start(attrs),
             "w:pgMar" if self.in_sect_pr => {
                 self.section_margins = page_margins(attrs);
                 self.section_gutter = page_gutter(attrs);

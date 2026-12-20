@@ -171,6 +171,9 @@ fn word_features(doc: &RichDocument, format: DocumentFormat) -> usize {
         + page_look
         + section_setup_loss
         + usize::from(doc.page_frame.line_numbers.is_some())
+        + usize::from(
+            !matches!(format, DocumentFormat::Pages) && doc.page_frame.page_start.is_some(),
+        )
         + usize::from(doc.page_frame.watermark.is_some())
         + usize::from(!keeps_hyphenation && doc.page_frame.hyphenation.is_some_and(|h| h.auto))
 }

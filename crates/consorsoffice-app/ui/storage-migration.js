@@ -81,6 +81,12 @@
     }
   }
 
+  function cleanRecoveryTitle(raw) {
+    const cleaned = String(raw || "").replaceAll(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim();
+    if (!cleaned) return "제목 없음";
+    return Array.from(cleaned).slice(0, 128).join("");
+  }
+
   function normalizeRecoveryMeta(raw) {
     if (!raw || typeof raw !== "object") return null;
     const id = String(raw.id || "").trim();
@@ -92,7 +98,7 @@
     return {
       id,
       module: mod,
-      title: String(raw.title || "제목 없음"),
+      title: cleanRecoveryTitle(raw.title),
       savedAt: Math.trunc(savedAt),
     };
   }
@@ -220,20 +226,89 @@
 
   function readStorageItem(storage, newKey) {
     if (!storage || typeof storage.getItem !== "function") return null;
+    const isManagedKey = typeof newKey === "string" && newKey.startsWith(CURRENT_PREFIX);
+    const suffix = isManagedKey ? newKey.slice(CURRENT_PREFIX.length) : "";
+    const allowed = isManagedKey && isAllowedSuffix(suffix);
+
+    if (allowed && suffix === RECOVERY_INDEX_SUFFIX) {
+      if (typeof storage.setItem === "function") {
+        const res = migrateSingleKey(storage, suffix);
+        if (res.value !== null && res.value !== undefined) return res.value;
+      } else {
+        try {
+          const cur = storage.getItem(newKey);
+          const leg = storage.getItem(LEGACY_PREFIX + suffix);
+          if (cur !== null && cur !== undefined && typeof leg === "string" && leg.length <= MAX_VALUE_CHARS) {
+            return mergeRecoveryIndexes(cur, leg);
+          }
+          if (cur !== null && cur !== undefined) return cur;
+          if (typeof leg === "string" && leg.length <= MAX_VALUE_CHARS) return leg;
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    }
+
     try {
       const current = storage.getItem(newKey);
       if (current !== null && current !== undefined) return current;
     } catch {
       return null;
     }
-    if (typeof newKey === "string" && newKey.startsWith(CURRENT_PREFIX)) {
-      const suffix = newKey.slice(CURRENT_PREFIX.length);
-      if (isAllowedSuffix(suffix)) {
+    if (allowed) {
+      if (typeof storage.setItem === "function") {
         const res = migrateSingleKey(storage, suffix);
         if (res.value !== null && res.value !== undefined) return res.value;
+      } else {
+        try {
+          const leg = storage.getItem(LEGACY_PREFIX + suffix);
+          if (typeof leg === "string" && leg.length <= MAX_VALUE_CHARS) {
+            return transformLegacyValue(suffix, leg);
+          }
+        } catch {
+          return null;
+        }
       }
     }
     return null;
+  }
+
+  function removeStorageItem(storage, newKey) {
+    if (!storage || typeof storage.removeItem !== "function") return;
+    try { storage.removeItem(newKey); } catch {}
+    if (typeof newKey === "string" && newKey.startsWith(CURRENT_PREFIX)) {
+      const suffix = newKey.slice(CURRENT_PREFIX.length);
+      if (isAllowedSuffix(suffix)) {
+        try { storage.removeItem(LEGACY_PREFIX + suffix); } catch {}
+      }
+    }
+  }
+
+  function deleteDatabaseAsync(indexedDB, dbName) {
+    if (!indexedDB || typeof indexedDB.deleteDatabase !== "function") {
+      return Promise.resolve(false);
+    }
+    return new Promise((resolve) => {
+      try {
+        const req = indexedDB.deleteDatabase(dbName);
+        if (!req || typeof req !== "object") {
+          resolve(true);
+          return;
+        }
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          resolve(ok);
+        };
+        req.onsuccess = () => finish(true);
+        req.onerror = () => finish(false);
+        req.onblocked = () => finish(false);
+      } catch {
+        resolve(false);
+      }
+    });
   }
 
   function openExistingLegacyDb(indexedDB, legacyDbName, storeNames) {
@@ -250,7 +325,8 @@
           if (createdEmpty || !hasAny) {
             try { db.close?.(); } catch {}
             if (createdEmpty) {
-              try { indexedDB.deleteDatabase?.(legacyDbName); } catch {}
+              deleteDatabaseAsync(indexedDB, legacyDbName).then(() => resolve(null));
+              return;
             }
             resolve(null);
             return;
@@ -258,6 +334,7 @@
           resolve(db);
         };
         req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
       } catch {
         resolve(null);
       }
@@ -266,19 +343,21 @@
 
   function readAllFromDb(db, storeNames, maxRecords) {
     const existingStores = storeNames.filter((name) => db.objectStoreNames?.contains?.(name));
-    if (existingStores.length === 0) return Promise.resolve(new Map());
+    if (existingStores.length === 0) return Promise.resolve({ data: new Map(), truncated: false });
     return new Promise((resolve, reject) => {
       try {
         const tx = db.transaction(existingStores, "readonly");
         const out = new Map();
+        let truncated = false;
         for (const name of existingStores) {
           const req = tx.objectStore(name).getAll();
           req.onsuccess = () => {
-            const rows = Array.isArray(req.result) ? req.result.slice(0, maxRecords) : [];
-            out.set(name, rows);
+            const all = Array.isArray(req.result) ? req.result : [];
+            if (all.length > maxRecords) truncated = true;
+            out.set(name, all.slice(0, maxRecords));
           };
         }
-        tx.oncomplete = () => resolve(out);
+        tx.oncomplete = () => resolve({ data: out, truncated });
         tx.onerror = () => reject(new Error("failed to read legacy IndexedDB"));
         tx.onabort = () => reject(new Error("aborted legacy IndexedDB read"));
       } catch (err) {
@@ -301,6 +380,7 @@
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(new Error("failed to open target IndexedDB"));
+        req.onblocked = () => reject(new Error("blocked opening target IndexedDB"));
       } catch (err) {
         reject(err);
       }
@@ -336,9 +416,9 @@
       return result;
     }
 
-    let legacyData;
+    let readResult;
     try {
-      legacyData = await readAllFromDb(legacyDb, storeNames, maxRecords);
+      readResult = await readAllFromDb(legacyDb, storeNames, maxRecords);
     } catch {
       try { legacyDb.close?.(); } catch {}
       result.skipped = true;
@@ -346,10 +426,11 @@
     }
     try { legacyDb.close?.(); } catch {}
 
+    const { data: legacyData, truncated } = readResult;
     let totalRows = 0;
     for (const rows of legacyData.values()) totalRows += rows.length;
     if (totalRows === 0) {
-      try { indexedDB.deleteDatabase?.(legacyDbName); result.deletedLegacy = true; } catch {}
+      result.deletedLegacy = await deleteDatabaseAsync(indexedDB, legacyDbName);
       return result;
     }
 
@@ -359,7 +440,9 @@
       const specByName = new Map(storeSpecs.map((s) => [s.name, s]));
       const activeStores = [...legacyData.keys()].filter((name) => targetDb.objectStoreNames?.contains?.(name));
       if (activeStores.length > 0) {
-        await new Promise((resolve, reject) => {
+        const committed = await new Promise((resolve, reject) => {
+          let txMigrated = 0;
+          let txKept = 0;
           const tx = targetDb.transaction(activeStores, "readwrite");
           for (const name of activeStores) {
             const spec = specByName.get(name);
@@ -371,24 +454,25 @@
               getReq.onsuccess = () => {
                 if (getReq.result === undefined) {
                   store.put(row);
-                  result.migrated += 1;
+                  txMigrated += 1;
                 } else {
-                  result.keptCurrent += 1;
+                  txKept += 1;
                 }
               };
             }
           }
-          tx.oncomplete = () => resolve();
+          tx.oncomplete = () => resolve({ migrated: txMigrated, keptCurrent: txKept });
           tx.onerror = () => reject(new Error("failed to commit IndexedDB migration"));
           tx.onabort = () => reject(new Error("aborted IndexedDB migration"));
         });
+        result.migrated = committed.migrated;
+        result.keptCurrent = committed.keptCurrent;
       }
       try { targetDb.close?.(); } catch {}
       targetDb = null;
-      try {
-        indexedDB.deleteDatabase?.(legacyDbName);
-        result.deletedLegacy = true;
-      } catch {}
+      if (!truncated) {
+        result.deletedLegacy = await deleteDatabaseAsync(indexedDB, legacyDbName);
+      }
       return result;
     } catch {
       if (targetDb) {
@@ -434,6 +518,7 @@
     LEGACY_IDB_NAMES,
     migrateWebStorage,
     readStorageItem,
+    removeStorageItem,
     migrateIndexedDb,
     runStartupMigration,
   });

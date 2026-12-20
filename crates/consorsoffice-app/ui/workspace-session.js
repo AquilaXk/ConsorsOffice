@@ -503,7 +503,11 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       if (storage) {
         try {
           if (docId && recHelper) recHelper.removeBrowserRecord(storage, docId);
-          else storage.removeItem(storageKey());
+          else {
+            const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
+            if (mig?.removeStorageItem) mig.removeStorageItem(storage, storageKey());
+            else storage.removeItem(storageKey());
+          }
         } catch {}
       }
       if (desktopRec && docId) return desktopRec.remove(docId).then(() => true, () => false);

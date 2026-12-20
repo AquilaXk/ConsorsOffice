@@ -47,7 +47,11 @@
   function writeEnabled(storage, enabled) {
     try {
       if (enabled) storage?.setItem?.(STORAGE_KEY, "1");
-      else storage?.removeItem?.(STORAGE_KEY);
+      else {
+        const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
+        if (mig?.removeStorageItem) mig.removeStorageItem(storage, STORAGE_KEY);
+        else storage?.removeItem?.(STORAGE_KEY);
+      }
     } catch {
       // Ignore storage quota or sandbox restrictions.
     }

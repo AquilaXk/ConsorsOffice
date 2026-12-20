@@ -41,11 +41,23 @@
     };
   }
 
+  function readManagedItem(storage, key) {
+    if (!storage) return null;
+    const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
+    return mig?.readStorageItem ? mig.readStorageItem(storage, key) : storage.getItem(key);
+  }
+
+  function removeManagedItem(storage, key) {
+    if (!storage) return;
+    const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
+    if (mig?.removeStorageItem) mig.removeStorageItem(storage, key);
+    else storage.removeItem?.(key);
+  }
+
   function readIndexArray(storage) {
     if (!storage) return [];
     try {
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const raw = mig?.readStorageItem ? mig.readStorageItem(storage, RECOVERY_INDEX_KEY) : storage.getItem(RECOVERY_INDEX_KEY);
+      const raw = readManagedItem(storage, RECOVERY_INDEX_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed.map(normalizeMeta).filter(Boolean) : [];
@@ -57,7 +69,7 @@
   function writeIndexArray(storage, entries) {
     if (!storage) return;
     try {
-      if (entries.length === 0) storage.removeItem(RECOVERY_INDEX_KEY);
+      if (entries.length === 0) removeManagedItem(storage, RECOVERY_INDEX_KEY);
       else storage.setItem(RECOVERY_INDEX_KEY, JSON.stringify(entries));
     } catch {
       // Ignore quota errors on cleanup writes.
@@ -66,6 +78,10 @@
 
   function sweepLegacyKeys(storage, indexedIds, entries, nowMs) {
     if (!storage || typeof storage.length !== "number" || typeof storage.key !== "function") return;
+    const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
+    if (mig?.migrateWebStorage) {
+      try { mig.migrateWebStorage(storage, { suffixes: [], includeDynamicAutosave: true }); } catch {}
+    }
     const keys = [];
     for (let i = 0; i < storage.length; i += 1) {
       const key = storage.key(i);
@@ -111,7 +127,7 @@
       let valid = !expired;
       if (valid && storage) {
         try {
-          const raw = storage.getItem(itemKey);
+          const raw = readManagedItem(storage, itemKey);
           if (!raw) valid = false;
           else if (typeof validateSnapshot === "function") {
             const parsed = JSON.parse(raw);
@@ -122,7 +138,7 @@
         }
       }
       if (!valid || kept.length >= maxCount) {
-        try { storage?.removeItem?.(itemKey); } catch {}
+        try { removeManagedItem(storage, itemKey); } catch {}
         continue;
       }
       seen.add(meta.id);
@@ -144,7 +160,7 @@
     const kept = pruneEntries(storage, existing, nowMs, undefined, MAX_BROWSER_RECOVERIES - 1);
     storage.setItem(key, serializedPayload);
     if (cleanReplaceId) {
-      try { storage.removeItem(safeKeyForId(cleanReplaceId)); } catch {}
+      try { removeManagedItem(storage, safeKeyForId(cleanReplaceId)); } catch {}
     }
     const next = [meta, ...kept].sort((a, b) => (b.savedAt - a.savedAt) || a.id.localeCompare(b.id));
     writeIndexArray(storage, next);
@@ -155,7 +171,7 @@
     const id = String(rawId || "").trim();
     const key = safeKeyForId(id);
     if (!storage || !key) return false;
-    try { storage.removeItem(key); } catch {}
+    try { removeManagedItem(storage, key); } catch {}
     const next = readIndexArray(storage).filter((entry) => entry.id !== id);
     writeIndexArray(storage, next);
     return true;
@@ -175,7 +191,7 @@
     const key = safeKeyForId(String(rawId || "").trim());
     if (!storage || !key) return null;
     try {
-      const raw = storage.getItem(key);
+      const raw = readManagedItem(storage, key);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;

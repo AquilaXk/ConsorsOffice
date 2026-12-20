@@ -33,6 +33,7 @@ import { docPhase5Steps, sheetPhase5Steps, slidePhase5Steps } from "./phase5-sur
 import { docPhase6Steps, sheetPhase6Steps, slidePhase6Steps } from "./phase6-c27-c30.mjs";
 import { docOfficialUxFixSteps, sheetOfficialUxFixSteps, slideOfficialUxFixSteps } from "./official-ux-fix.mjs";
 import { docPd494Steps, pdfPd494Steps, startPd494Steps } from "./ga-p0-pd494.mjs";
+import { storageMigrationPd533Steps } from "./storage-migration-pd533.mjs";
 import { slideBatchSteps } from "./slide-batch.mjs";
 import { slideParitySteps } from "./slide-parity.mjs";
 import { slidePd449Steps } from "./slide-pd449.mjs";
@@ -56,7 +57,7 @@ import {
 const onlyMode = parseOnlyMode(process.env.EO_ONLY);
 const shard = parseShardSpec(process.env.EO_SHARD);
 const everything = [
-  { module: "START", steps: startPd494Steps },
+  { module: "START", steps: [...startPd494Steps, ...storageMigrationPd533Steps] },
   { module: "SHEET", steps: [...sheetSteps, ...sheetPd448Steps, ...sheetPd454Steps, ...sheetPd468Steps, ...sheetPd470Steps, ...sheetPd489Steps, ...sheetP1Pd492Steps, ...sheetP1Pd493Steps, ...sheetRibbonHomePhase2Steps, ...sheetPhase3Steps, ...sheetPhase4Steps, ...sheetPhase5Steps, ...sheetPhase6Steps, ...sheetOfficialUxFixSteps, ...sheetA11yPd463Steps, ...zoomSteps.sheet, ...sheetDialogSteps, ...copilotSheetPointerSteps, ...copilotRealSheetSteps] },
   { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docPagesPd471Steps, ...docPd489Steps, ...docP0Pd490Steps, ...docP1Pd492Steps, ...docP1Pd493Steps, ...docRibbonHomePhase2Steps, ...docPhase4Steps, ...docPhase5Steps, ...docPhase6Steps, ...docOfficialUxFixSteps, ...docPd494Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotRealDocSteps, ...copilotPd495Steps, ...copilotPd498Steps, ...copilotPd528Steps, ...docDialogSteps] },
   { module: "HWP", initScript: keepEditorPort, recycleWeight: 10, steps: [...hwpMenuSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps] },

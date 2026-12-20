@@ -34,7 +34,7 @@ function makeMemoryStorage(initial = {}, { failSet = false } = {}) {
   };
 }
 
-function makeFakeIndexedDb(initialDbs = {}) {
+function makeFakeIndexedDb(initialDbs = {}, opts = {}) {
   // dbName -> Map(storeName -> { keyPath, rows: Map(key -> row) })
   const dbs = new Map();
   for (const [dbName, stores] of Object.entries(initialDbs)) {
@@ -60,13 +60,24 @@ function makeFakeIndexedDb(initialDbs = {}) {
         if (!storeMap.has(name)) storeMap.set(name, { keyPath, rows: new Map() });
         return {};
       },
-      transaction(names) {
+      transaction(names, mode) {
         const tx = { oncomplete: null, onerror: null, onabort: null };
         const pending = [];
+        const snapshot = mode === "readwrite"
+          ? new Map(Array.from(storeMap.entries()).map(([k, v]) => [k, { keyPath: v.keyPath, rows: new Map(v.rows) }]))
+          : null;
         const flush = () => {
           while (pending.length > 0) {
             const fn = pending.shift();
             fn();
+          }
+          if (mode === "readwrite" && opts.abortWriteTx) {
+            if (snapshot) {
+              storeMap.clear();
+              for (const [k, v] of snapshot.entries()) storeMap.set(k, v);
+            }
+            tx.onabort?.();
+            return;
           }
           tx.oncomplete?.();
         };
@@ -121,7 +132,7 @@ function makeFakeIndexedDb(initialDbs = {}) {
       return Array.from(dbs.keys()).map((name) => ({ name, version: 1 }));
     },
     open(dbName, version) {
-      const req = { result: null, onupgradeneeded: null, onsuccess: null, onerror: null };
+      const req = { result: null, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
       queueMicrotask(() => {
         const existed = dbs.has(dbName);
         if (!existed) dbs.set(dbName, new Map());
@@ -135,9 +146,15 @@ function makeFakeIndexedDb(initialDbs = {}) {
       return req;
     },
     deleteDatabase(dbName) {
-      dbs.delete(dbName);
-      const req = { onsuccess: null, onerror: null };
-      queueMicrotask(() => req.onsuccess?.());
+      const req = { onsuccess: null, onerror: null, onblocked: null };
+      queueMicrotask(() => {
+        if (opts.failDelete) {
+          req.onerror?.();
+          return;
+        }
+        dbs.delete(dbName);
+        req.onsuccess?.();
+      });
       return req;
     },
     hasDb(dbName) {
@@ -365,4 +382,135 @@ test("PD-535: IndexedDB migration preserves HWP autosave and user templates with
   );
   assert.equal(skipRes.skipped, true);
   assert.equal(emptyIdb.hasDb("easyoffice.user-templates.v1"), false);
+});
+
+test("PD-533: workspace-recovery preserves and removes late-injected or quota-failed legacy dynamic recovery records", async () => {
+  const ui = await createWorkspaceHarness();
+  const rec = ui.host.__CONSORSOFFICE_WORKSPACE_RECOVERY__;
+  const mig = ui.sandbox.__CONSORSOFFICE_STORAGE_MIGRATION__;
+  const now = 1_700_000_000_000;
+  const payload = JSON.stringify({
+    version: 1,
+    dirty: true,
+    savedAt: now,
+    titles: { DOC: "복구 문서" },
+    snapshot: { activeModule: "DOC" },
+  });
+
+  // 1) Late-injected storage with both current and legacy recovery indexes + legacy dynamic payload + unindexed legacy payload
+  const late = makeMemoryStorage({
+    "consorsoffice.workspace.recovery.index.v1": JSON.stringify([
+      { id: "cur-1", module: "SHEET", title: "신규 시트", savedAt: now + 100 },
+    ]),
+    "consorsoffice.workspace.autosave.v1.cur-1": JSON.stringify({
+      version: 1,
+      dirty: true,
+      savedAt: now + 100,
+      titles: { SHEET: "신규 시트" },
+      snapshot: { activeModule: "SHEET" },
+    }),
+    "easyoffice.workspace.recovery.index.v1": JSON.stringify([
+      { id: "leg-1", module: "DOC", title: "구 문서", savedAt: now },
+    ]),
+    "easyoffice.workspace.autosave.v1.leg-1": payload,
+    "easyoffice.workspace.autosave.v1.leg-orphan": JSON.stringify({
+      version: 1,
+      dirty: true,
+      savedAt: now - 50,
+      titles: { DOC: "미인덱스 구 문서" },
+      snapshot: { activeModule: "DOC" },
+    }),
+  });
+
+  const listed = rec.listBrowserRecoveries(late, () => true, now + 1_000);
+  assert.deepEqual(
+    listed.map((e) => e.id),
+    ["cur-1", "leg-1", "leg-orphan"],
+  );
+  assert.equal(rec.readBrowserRecovery(late, "leg-1")?.titles?.DOC, "복구 문서");
+  assert.equal(late.getItem("easyoffice.workspace.recovery.index.v1"), null);
+  assert.equal(late.getItem("easyoffice.workspace.autosave.v1.leg-1"), null);
+
+  // 2) QuotaExceededError leaves legacy dynamic payload intact; list/read still see it and remove clears legacy key too
+  const quotaStorage = makeMemoryStorage(
+    {
+      "easyoffice.workspace.recovery.index.v1": JSON.stringify([
+        { id: "win-q", module: "DOC", title: "쿼터 문서", savedAt: now },
+      ]),
+      "easyoffice.workspace.autosave.v1.win-q": payload,
+    },
+    { failSet: true },
+  );
+  const qListed = rec.listBrowserRecoveries(quotaStorage, () => true, now + 1_000);
+  assert.deepEqual(qListed.map((e) => e.id), ["win-q"]);
+  assert.equal(rec.readBrowserRecovery(quotaStorage, "win-q")?.titles?.DOC, "복구 문서");
+
+  rec.removeBrowserRecord(quotaStorage, "win-q");
+  assert.equal(quotaStorage.getItem("easyoffice.workspace.autosave.v1.win-q"), null);
+  assert.equal(quotaStorage.getItem("easyoffice.workspace.recovery.index.v1"), null);
+  assert.equal(rec.readBrowserRecovery(quotaStorage, "win-q"), null);
+
+  // 3) Read-only storage (no setItem) still returns normalized legacy values via readStorageItem
+  const roMap = new Map([
+    ["easyoffice.theme-mode", "dark"],
+    ["easyoffice.doc-default-theme", JSON.stringify({ id: "easyoffice", name: "EasyOffice", colorId: "easyoffice" })],
+  ]);
+  const roStorage = { getItem: (k) => (roMap.has(k) ? roMap.get(k) : null) };
+  assert.equal(mig.readStorageItem(roStorage, "consorsoffice.theme-mode"), "dark");
+  assert.equal(JSON.parse(mig.readStorageItem(roStorage, "consorsoffice.doc-default-theme")).id, "consorsoffice");
+});
+
+test("PD-533: IndexedDB migration reports accurate counters on abort, respects async delete errors, and preserves legacy DB when truncated", async () => {
+  const ui = await createWorkspaceHarness();
+  const mig = ui.sandbox.__CONSORSOFFICE_STORAGE_MIGRATION__;
+  const baseRows = [
+    { id: "0123456789abcdef", name: "A", format: "template", bytes: 4, updatedAt: 100, base64: "AAAA" },
+    { id: "fedcba9876543210", name: "B", format: "template", bytes: 4, updatedAt: 200, base64: "BBBB" },
+  ];
+
+  // 1) Aborted write transaction must report 0 migrated and keep legacy DB untouched
+  const abortIdb = makeFakeIndexedDb(
+    { "easyoffice.user-templates.v1": { templates: { keyPath: "id", rows: baseRows } } },
+    { abortWriteTx: true },
+  );
+  const abortRes = await mig.migrateIndexedDb(
+    abortIdb,
+    mig.LEGACY_IDB_NAMES.userTemplates,
+    "consorsoffice.user-templates.v1",
+    [{ name: "templates", keyPath: "id" }],
+  );
+  assert.equal(abortRes.migrated, 0);
+  assert.equal(abortRes.keptCurrent, 0);
+  assert.equal(abortRes.deletedLegacy, false);
+  assert.equal(abortIdb.hasDb("easyoffice.user-templates.v1"), true);
+
+  // 2) Failed async deleteDatabase reports deletedLegacy: false
+  const failDelIdb = makeFakeIndexedDb(
+    { "easyoffice.user-templates.v1": { templates: { keyPath: "id", rows: [baseRows[0]] } } },
+    { failDelete: true },
+  );
+  const failDelRes = await mig.migrateIndexedDb(
+    failDelIdb,
+    mig.LEGACY_IDB_NAMES.userTemplates,
+    "consorsoffice.user-templates.v1",
+    [{ name: "templates", keyPath: "id" }],
+  );
+  assert.equal(failDelRes.migrated, 1);
+  assert.equal(failDelRes.deletedLegacy, false);
+  assert.equal(failDelIdb.hasDb("easyoffice.user-templates.v1"), true);
+
+  // 3) Truncated read (maxRecords < row count) migrates bounded slice without deleting legacy DB
+  const truncIdb = makeFakeIndexedDb({
+    "easyoffice.user-templates.v1": { templates: { keyPath: "id", rows: baseRows } },
+  });
+  const truncRes = await mig.migrateIndexedDb(
+    truncIdb,
+    mig.LEGACY_IDB_NAMES.userTemplates,
+    "consorsoffice.user-templates.v1",
+    [{ name: "templates", keyPath: "id" }],
+    { maxRecords: 1 },
+  );
+  assert.equal(truncRes.migrated, 1);
+  assert.equal(truncRes.deletedLegacy, false);
+  assert.equal(truncIdb.hasDb("easyoffice.user-templates.v1"), true);
 });

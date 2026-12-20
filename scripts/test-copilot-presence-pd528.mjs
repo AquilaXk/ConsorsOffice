@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadPerformParts, loadUiModule } from "./test-support/load-ui-module.mjs";
@@ -1408,4 +1409,180 @@ test("tool registry validates whitespace search, reversed range, empty slide.add
     onPresenceState: (s) => presenceLog.push(s),
   });
   assert.deepEqual(presenceLog, ["reading", "reviewing", "reading", "reviewing"], "presence resets to reading during self-review retry turn");
+});
+
+test("PD-531 + PD-534: dark/light Presence header badge meets WCAG AA contrast and shrinks safely in dense dock", () => {
+  const tokensCss = fs.readFileSync(UI("tokens.css"), "utf8");
+  const copilotCss = fs.readFileSync(UI("copilot.css"), "utf8");
+  const darkIdx = tokensCss.lastIndexOf(':root[data-theme-effective="dark"]');
+  const lightBlock = tokensCss.slice(0, darkIdx);
+  const darkBlock = tokensCss.slice(darkIdx);
+
+  const readToken = (css, name) => {
+    const matches = [...css.matchAll(new RegExp(`${name}:\\s*([^;]+);`, "g"))];
+    return matches.length ? matches[matches.length - 1][1].trim() : null;
+  };
+  const parseHex = (hex) => {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex || "");
+    assert.ok(m, `expected 6-digit hex, got ${hex}`);
+    return [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16)];
+  };
+  const parseRgba = (str) => {
+    const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(str || "");
+    assert.ok(m, `expected rgb/rgba, got ${str}`);
+    return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+  };
+  const composite = (fgRgba, bgRgb) => {
+    const a = fgRgba[3];
+    return [0, 1, 2].map((i) => fgRgba[i] * a + bgRgb[i] * (1 - a));
+  };
+  const mixRgb = (a, b, pctA) => {
+    const w = pctA / 100;
+    return [0, 1, 2].map((i) => a[i] * w + b[i] * (1 - w));
+  };
+  const relLum = (rgb) => {
+    const lin = rgb.map((c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  };
+  const contrast = (c1, c2) => {
+    const l1 = relLum(c1);
+    const l2 = relLum(c2);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+
+  // Light theme: .eo-copilot-presence-name & .eo-copilot-label over PD-531 header (--ui-bg-light)
+  const lightHead = parseHex(readToken(lightBlock, "--ui-bg-light"));
+  const lightPillBg = composite(parseRgba(readToken(lightBlock, "--copilot-presence-soft")), lightHead);
+  const lightColor = parseHex(readToken(lightBlock, "--copilot-presence-color"));
+  const lightFg = parseHex(readToken(lightBlock, "--copilot-presence-fg"));
+  const lightStateText = parseHex(readToken(lightBlock, "--ui-text-secondary"));
+  assert.ok(contrast(lightColor, lightPillBg) >= 4.5, `light presence-name contrast must be >= 4.5:1 (got ${contrast(lightColor, lightPillBg).toFixed(2)})`);
+  assert.ok(contrast(lightStateText, lightPillBg) >= 4.5, `light presence-state contrast must be >= 4.5:1 (got ${contrast(lightStateText, lightPillBg).toFixed(2)})`);
+  assert.ok(contrast(lightFg, lightColor) >= 4.5, `light cursor label contrast must be >= 4.5:1 (got ${contrast(lightFg, lightColor).toFixed(2)})`);
+
+  // Dark theme: .eo-copilot-head uses PD-531 --ui-bg-light; .eo-copilot-presence-name uses color-mix with --copilot-foreground
+  const darkHead = parseHex(readToken(darkBlock, "--ui-bg-light"));
+  const darkPillBg = composite(parseRgba(readToken(darkBlock, "--copilot-presence-soft")), darkHead);
+  const darkColor = parseHex(readToken(darkBlock, "--copilot-presence-color"));
+  const darkFg = parseHex(readToken(darkBlock, "--copilot-presence-fg"));
+  const darkText = parseHex(readToken(darkBlock, "--ui-text"));
+  const darkStateText = parseHex(readToken(darkBlock, "--ui-text-secondary"));
+  const darkMixMatch = /:root\[data-theme-effective="dark"\]\s+\.eo-copilot-presence-name\s*\{[^}]*color:\s*color-mix\(in srgb,\s*var\(--copilot-presence-color\)\s*(\d+)%,\s*var\(--copilot-foreground\)\)/s.exec(copilotCss);
+  assert.ok(darkMixMatch, "dark .eo-copilot-presence-name must lighten via color-mix over PD-531 dark header");
+  const darkNameRgb = mixRgb(darkColor, darkText, Number(darkMixMatch[1]));
+  assert.ok(contrast(darkNameRgb, darkPillBg) >= 4.5, `dark presence-name contrast must be >= 4.5:1 over PD-531 header (got ${contrast(darkNameRgb, darkPillBg).toFixed(2)})`);
+  assert.ok(contrast(darkStateText, darkPillBg) >= 4.5, `dark presence-state contrast must be >= 4.5:1 over PD-531 header (got ${contrast(darkStateText, darkPillBg).toFixed(2)})`);
+  assert.ok(contrast(darkFg, darkColor) >= 4.5, `dark cursor label contrast must be >= 4.5:1 (got ${contrast(darkFg, darkColor).toFixed(2)})`);
+  assert.match(copilotCss, /\.eo-copilot-presence-state\s*\{[^}]*color:\s*var\(--ui-text-secondary\);/s);
+
+  // Dense-mode header safety: pill shrinks before clipping #btn-copilot-close, while '코파일럿' identity never truncates
+  assert.match(copilotCss, /\.eo-copilot-presence-pill\s*\{[^}]*flex:\s*0\s+1\s+auto;[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;/s);
+  assert.match(copilotCss, /\.eo-copilot-presence-name\s*\{[^}]*flex-shrink:\s*0;/s);
+  assert.match(copilotCss, /\.eo-copilot-presence-state\s*\{[^}]*text-overflow:\s*ellipsis;/s);
+});
+
+test("PD-532 + PD-534: inline quick edit in Pages mode drives Presence lifecycle and dismissTransientUi resets on module switch", async () => {
+  const seenPayloads = [];
+  let replyCount = 0;
+  const harness = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-pd534-inline-pages",
+    matchMedia: REDUCED_MOTION,
+    testIpc: async (command, payload) => {
+      if (command === "run_smart_assistant") {
+        const parsed = JSON.parse(payload);
+        if (parsed.action === "copilot_run") {
+          seenPayloads.push(parsed);
+          replyCount += 1;
+          return {
+            status: "ok",
+            mode: "edit",
+            reply: replyCount === 1 ? "Pages 문단을 다듬었습니다." : "두 번째 검토안입니다.",
+            operations: [{ op: "doc.replace_span", index: 0, search: replyCount === 1 ? "초안 문장" : "다듬은 문장", replace: replyCount === 1 ? "다듬은 문장" : "최종 문장" }],
+            locations: [],
+          };
+        }
+      }
+      const cat = harness.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
+      const offline = harness.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+        getActiveModule: () => "DOC",
+        ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
+        ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
+        contextualToolBadges: cat.CONTEXTUAL_TOOL_BADGES,
+        moduleSpecs: cat.MODULE_SPECS,
+        localRibbonState: cat.createDefaultRibbonState(),
+      });
+      return offline[command](payload);
+    },
+  });
+  const { document, host, userClick } = harness;
+  await flushAsyncTurns(10);
+
+  // Switch DOC into Pages flavor with a loss-tracked border attribute
+  const editor = document.getElementById("doc-editor");
+  editor.dataset.eoDocFlavor = "pages";
+  const p = document.createElement("p");
+  p.dataset.eoBorder = JSON.stringify({ box: true });
+  p.textContent = "Pages 초안 문장입니다.";
+  editor.replaceChildren(p);
+
+  // Configure local model via panel, then close panel so inline quick edit opens it
+  userClick(document.getElementById("btn-copilot-toggle"));
+  userClick(document.getElementById("btn-copilot-model"));
+  const ollama = Array.from(document.getElementById("copilot-model-menu").querySelectorAll('button[role="menuitemradio"]')).find((b) => b.dataset.quickKind === "ollama");
+  userClick(ollama);
+  await flushAsyncTurns(6);
+  userClick(document.getElementById("btn-copilot-close"));
+  await flushAsyncTurns(4);
+
+  // Trigger PD-532 inline quick edit bar and submit a prompt
+  const opened = host.__EASYOFFICE_COPILOT_INLINE_TRIGGER__?.({
+    target: { selection: { range: "문단 1", paragraphIndex: 0, paragraphEnd: 0 } },
+  });
+  assert.equal(opened, true, "inline quick edit bar opens in Pages mode");
+  const inlineInput = document.getElementById("copilot-inline-input");
+  inlineInput.value = "문장을 다듬어 주세요";
+  inlineInput.dispatchEvent({ type: "input", target: inlineInput });
+  userClick(document.getElementById("btn-copilot-inline-send"));
+  await flushAsyncTurns(20);
+
+  assert.equal(seenPayloads.length, 1, "inline submit invoked copilot_run");
+  assert.equal(seenPayloads[0].context?.doc?.flavor, "pages", "Pages flavor preserved across rebase");
+  assert.ok(Array.isArray(seenPayloads[0].context?.doc?.pagesLossItems) && seenPayloads[0].context.doc.pagesLossItems.length >= 1, "Pages save-loss items preserved");
+  assert.equal(document.getElementById("copilot-pages-row").hidden, false, "Pages badge stays visible in Copilot panel");
+
+  const pill = document.getElementById("eo-copilot-presence-pill");
+  assert.equal(pill.hidden, false, "Presence pill is active while inline edit proposal awaits review");
+  assert.equal(pill.dataset.presenceActor, "copilot", "Presence actor remains copilot");
+  assert.equal(pill.dataset.presenceState, "reviewing", "Presence enters reviewing state for inline replacement proposal");
+
+  // Accept proposed edit -> Presence exits cleanly back to idle
+  const acceptBtn = Array.from(document.querySelectorAll('#copilot-thread [data-copilot-action="accept"]'))[0];
+  assert.ok(acceptBtn, "accept button available for inline edit proposal");
+  userClick(acceptBtn);
+  await flushAsyncTurns(20);
+  assert.match(editor.textContent, /다듬은 문장/);
+  assert.equal(pill.hidden, true, "Presence exits to idle after accepting inline edit");
+
+  // Trigger a second pending proposal + open inline bar, then switch module -> dismissTransientUi clears both
+  host.__EASYOFFICE_COPILOT_INLINE_TRIGGER__?.({
+    target: { selection: { range: "문단 1", paragraphIndex: 0, paragraphEnd: 0 } },
+  });
+  inlineInput.value = "한 번 더 다듬어 주세요";
+  inlineInput.dispatchEvent({ type: "input", target: inlineInput });
+  userClick(document.getElementById("btn-copilot-inline-send"));
+  await flushAsyncTurns(20);
+  assert.equal(pill.dataset.presenceState, "reviewing");
+
+  host.__EASYOFFICE_COPILOT_INLINE_TRIGGER__?.({
+    target: { selection: { range: "문단 1", paragraphIndex: 0, paragraphEnd: 0 } },
+  });
+  assert.equal(document.getElementById("copilot-inline-bar").hidden, false);
+
+  host.__EASYOFFICE_ACTIVATE_MODULE__?.("SHEET");
+  await flushAsyncTurns(8);
+  assert.equal(document.getElementById("copilot-inline-bar").hidden, true, "dismissTransientUi closes inline bar on module switch");
+  assert.equal(pill.hidden, true, "dismissTransientUi exits Presence immediately on module switch");
 });

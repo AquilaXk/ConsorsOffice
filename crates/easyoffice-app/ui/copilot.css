@@ -1726,7 +1726,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--copilot-u-1);
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   padding: var(--copilot-u-0_5) var(--copilot-u-2);
   font-family: var(--font-family-ui);
   font-size: var(--copilot-font-xs);
@@ -1763,11 +1766,18 @@
   background: var(--copilot-presence-reviewing);
 }
 .eo-copilot-presence-name {
+  flex-shrink: 0;
   font-weight: 600;
   color: var(--copilot-presence-color);
 }
+:root[data-theme-effective="dark"] .eo-copilot-presence-name {
+  color: color-mix(in srgb, var(--copilot-presence-color) 60%, var(--copilot-foreground));
+}
 .eo-copilot-presence-state {
-  color: var(--copilot-muted-foreground);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ui-text-secondary);
 }
 .eo-copilot-presence-state[hidden] {
   display: none;

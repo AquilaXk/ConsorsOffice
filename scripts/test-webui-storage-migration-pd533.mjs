@@ -384,7 +384,7 @@ test("PD-535: IndexedDB migration preserves HWP autosave and user templates with
   assert.equal(emptyIdb.hasDb("easyoffice.user-templates.v1"), false);
 });
 
-test("PD-533: workspace-recovery preserves and removes late-injected or quota-failed legacy dynamic recovery records", async () => {
+test("PD-535: workspace-recovery preserves and removes late-injected or quota-failed legacy dynamic recovery records", async () => {
   const ui = await createWorkspaceHarness();
   const rec = ui.host.__CONSORSOFFICE_WORKSPACE_RECOVERY__;
   const mig = ui.sandbox.__CONSORSOFFICE_STORAGE_MIGRATION__;
@@ -460,7 +460,7 @@ test("PD-533: workspace-recovery preserves and removes late-injected or quota-fa
   assert.equal(JSON.parse(mig.readStorageItem(roStorage, "consorsoffice.doc-default-theme")).id, "consorsoffice");
 });
 
-test("PD-533: IndexedDB migration reports accurate counters on abort, respects async delete errors, and preserves legacy DB when truncated", async () => {
+test("PD-535: IndexedDB migration reports accurate counters on abort, respects async delete errors, and preserves legacy DB when truncated", async () => {
   const ui = await createWorkspaceHarness();
   const mig = ui.sandbox.__CONSORSOFFICE_STORAGE_MIGRATION__;
   const baseRows = [

@@ -7,7 +7,7 @@ const trackErrors = (page) => {
 };
 
 export const storageMigrationPd533Steps = [
-  ["PD-533: 실제 WebKit localStorage·sessionStorage·IndexedDB 구 키 마이그레이션", async (page) => {
+  ["PD-535: 실제 WebKit localStorage·sessionStorage·IndexedDB 구 키 마이그레이션", async (page) => {
     const errors = trackErrors(page);
     try {
       await page.evaluate(async () => {

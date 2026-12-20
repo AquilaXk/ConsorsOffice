@@ -1,6 +1,6 @@
 name: CI Full
 
-# Full 24-job verification suite (PD-533): runs nightly on schedule, manually on workflow_dispatch,
+# Full 24-job verification suite (PD-536): runs nightly on schedule, manually on workflow_dispatch,
 # and as a mandatory pre-release gate called from release.yml. Push/PR runs use the lightweight
 # tiered gate in .github/workflows/ci.yml.
 # The HWP WASM editor bundle and Linux debug engine binary are built once in `hwp-bundle` and
@@ -113,7 +113,7 @@ jobs:
           test -n "$out"
           mapfile -t files <<< "$out"
           node --test --experimental-test-coverage \
-            --test-coverage-include="crates/easyoffice-app/ui/*.js" \
+            --test-coverage-include="crates/consorsoffice-app/ui/*.js" \
             --test-coverage-include="apps/hwp-studio/src/**/*.ts" \
             --test-coverage-include="scripts/*.mjs" \
             --test-coverage-exclude="scripts/test-*.mjs" \
@@ -464,7 +464,7 @@ jobs:
 
       - name: Build desktop shell .app and .dmg (ad-hoc signed, not notarized)
         if: steps.paths.outputs.run == 'true'
-        working-directory: crates/easyoffice-desktop
+        working-directory: crates/consorsoffice-desktop
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
           CARGO_PROFILE_RELEASE_LTO: "off"
@@ -669,7 +669,7 @@ jobs:
             done
           done
 
-  # Dedicated HWP WASM prebuild and Linux debug engine artifact producer (PD-533): builds the
+  # Dedicated HWP WASM prebuild and Linux debug engine artifact producer (PD-536): builds the
   # hwp-studio WASM editor bundle and `consorsoffice-app` once on Ubuntu 22.04 and shares them with
   # all four `webkit-dom` shards and `webkit-dom-linux` so shards never recompile or re-bundle WASM.
   hwp-bundle:
@@ -726,7 +726,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hwp-studio-bundle
-          path: crates/easyoffice-app/ui/hwp-studio
+          path: crates/consorsoffice-app/ui/hwp-studio
           retention-days: 1
           if-no-files-found: error
 
@@ -778,7 +778,7 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: hwp-studio-bundle
-          path: crates/easyoffice-app/ui/hwp-studio
+          path: crates/consorsoffice-app/ui/hwp-studio
 
       - name: Download rhwp HWP sample fixtures
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
@@ -892,7 +892,7 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: hwp-studio-bundle
-          path: crates/easyoffice-app/ui/hwp-studio
+          path: crates/consorsoffice-app/ui/hwp-studio
 
       - name: Download prebuilt Linux debug engine binary
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
@@ -1031,7 +1031,7 @@ jobs:
           tauri-cli-version: 2.12.4
 
       - name: Build desktop shell Linux x64 packages
-        working-directory: crates/easyoffice-desktop
+        working-directory: crates/consorsoffice-desktop
         env:
           CARGO_PROFILE_RELEASE_LTO: "off"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
@@ -1262,7 +1262,7 @@ jobs:
           tauri-cli-version: 2.12.4
 
       - name: Build desktop shell release binary and NSIS installer
-        working-directory: crates/easyoffice-desktop
+        working-directory: crates/consorsoffice-desktop
         shell: bash
         env:
           CARGO_PROFILE_RELEASE_LTO: "off"
@@ -1335,7 +1335,7 @@ jobs:
           if ($installer.Count -ne 1) {
             throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
           }
-          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/easyoffice-desktop/tauri.conf.json"
+          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/consorsoffice-desktop/tauri.conf.json"
           if (-not $smokeOk) {
             Write-Host "::error::Windows installer lifecycle smoke failed; see the error line above."
             exit 1

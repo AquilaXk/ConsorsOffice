@@ -170,7 +170,7 @@ jobs:
             exit 1
           fi
 
-  # Mandatory full 24-job CI gate before any release build or publish (PD-533): invokes ci-full.yml
+  # Mandatory full 24-job CI gate before any release build or publish (PD-536): invokes ci-full.yml
   # with the exact trigger SHA and explicit least-privilege secrets (no secrets: inherit).
   full-gate:
     name: Run Full CI Gate Before Release

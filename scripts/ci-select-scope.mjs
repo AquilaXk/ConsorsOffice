@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Computes the impacted push CI scope from a git diff (PD-533).
+ * Computes the impacted push CI scope from a git diff (PD-536).
  *
  * Uses native `git diff --name-only` with zero external action dependencies and fails open to the
  * full test set whenever the base commit is absent, unknown, not an ancestor, or when shared core
@@ -80,11 +80,12 @@ const WORKFLOW_EXTRA_TESTS = [
   "test-webui-review-regressions.mjs",
 ];
 
-/** UI-wide security, wording, and design guards that inspect every file under crates/easyoffice-app/ui/. */
+/** UI-wide security, wording, storage migration, and design guards that inspect every file under crates/consorsoffice-app/ui/. */
 const UI_WIDE_TESTS = [
   "test-webui-design-rules-pd265.mjs",
   "test-webui-no-explanations.mjs",
   "test-webui-security-ipc.mjs",
+  "test-webui-storage-migration-pd533.mjs",
   "test-webui-wording-pd440.mjs",
 ];
 
@@ -252,8 +253,8 @@ export function classifyChangedPaths(changedPaths) {
       continue;
     }
 
-    if (p.startsWith("crates/easyoffice-app/ui/")) {
-      const relUi = p.slice("crates/easyoffice-app/ui/".length);
+    if (p.startsWith("crates/consorsoffice-app/ui/")) {
+      const relUi = p.slice("crates/consorsoffice-app/ui/".length);
       webkitChanged = true;
       for (const uiGuard of UI_WIDE_TESTS) extraTests.add(uiGuard);
       if (relUi.includes("/")) {
@@ -273,10 +274,10 @@ export function classifyChangedPaths(changedPaths) {
       p === "Cargo.toml" ||
       p === "Cargo.lock" ||
       p === "clippy.toml" ||
-      p.startsWith("crates/easyoffice-app/src/") ||
-      p === "crates/easyoffice-app/Cargo.toml" ||
-      p.startsWith("crates/easyoffice-formats/") ||
-      p.startsWith("crates/easyoffice-layout/") ||
+      p.startsWith("crates/consorsoffice-app/src/") ||
+      p === "crates/consorsoffice-app/Cargo.toml" ||
+      p.startsWith("crates/consorsoffice-formats/") ||
+      p.startsWith("crates/consorsoffice-layout/") ||
       p.startsWith("vendor/") ||
       p.startsWith("patches/")
     ) {
@@ -287,14 +288,14 @@ export function classifyChangedPaths(changedPaths) {
       continue;
     }
 
-    if (p.startsWith("crates/easyoffice-sheet/")) {
+    if (p.startsWith("crates/consorsoffice-sheet/")) {
       rustChanged = true;
       webkitChanged = true;
       domains.add("sheet");
       continue;
     }
 
-    if (p.startsWith("crates/easyoffice-desktop/")) {
+    if (p.startsWith("crates/consorsoffice-desktop/")) {
       rustChanged = true;
       domains.add("desktop");
       continue;
@@ -389,6 +390,7 @@ function matchesDomain(testName, domain) {
         testName.startsWith("test-webui-sheet-") ||
         testName.startsWith("test-webui-chart-") ||
         testName === "test-webui-table-merges.mjs" ||
+        testName === "test-webui-rendering-fidelity-pd528.mjs" ||
         testName === "test-webui-behavior.mjs"
       );
     case "doc":
@@ -398,11 +400,13 @@ function matchesDomain(testName, domain) {
         testName.startsWith("test-webui-pages-") ||
         testName.startsWith("test-webui-font-") ||
         testName.startsWith("test-webui-find-") ||
+        testName === "test-webui-rendering-fidelity-pd528.mjs" ||
         testName === "test-webui-behavior.mjs"
       );
     case "slide":
       return (
         testName.startsWith("test-webui-slide-") ||
+        testName === "test-webui-rendering-fidelity-pd528.mjs" ||
         testName === "test-webui-behavior.mjs"
       );
     case "copilot":

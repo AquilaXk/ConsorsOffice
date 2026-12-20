@@ -1,6 +1,6 @@
 name: CI
 
-# Tiered push/PR fast gate (PD-533): runs fast checks, impacted Node suites, Rust fmt/Clippy when
+# Tiered push/PR fast gate (PD-536): runs fast checks, impacted Node suites, Rust fmt/Clippy when
 # Rust inputs change, and the representative WebKit DOM shard (1/4, plus full HWP WebKit steps when
 # HWP inputs change) sharing a single prebuilt HWP WASM bundle artifact from `hwp-bundle`.
 # The complete 24-job cross-platform suite runs nightly and before every release in ci-full.yml.
@@ -191,7 +191,7 @@ jobs:
       - name: Run Rust Clippy lint gate across engine crates
         run: cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings
 
-  # Dedicated HWP WASM prebuild and Linux debug engine artifact producer (PD-533): builds the
+  # Dedicated HWP WASM prebuild and Linux debug engine artifact producer (PD-536): builds the
   # hwp-studio WASM bundle and `consorsoffice-app` once on Ubuntu 22.04 and shares them with
   # `webkit-dom` and `webkit-dom-hwp` so browser jobs never rebuild or re-bundle WASM per shard.
   hwp-bundle:
@@ -244,7 +244,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hwp-studio-bundle
-          path: crates/easyoffice-app/ui/hwp-studio
+          path: crates/consorsoffice-app/ui/hwp-studio
           retention-days: 1
           if-no-files-found: error
 
@@ -290,7 +290,7 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: hwp-studio-bundle
-          path: crates/easyoffice-app/ui/hwp-studio
+          path: crates/consorsoffice-app/ui/hwp-studio
 
       - name: Download rhwp HWP sample fixtures
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
@@ -401,7 +401,7 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: hwp-studio-bundle
-          path: crates/easyoffice-app/ui/hwp-studio
+          path: crates/consorsoffice-app/ui/hwp-studio
 
       - name: Download rhwp HWP sample fixtures
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Emits failure summaries and alerts when the full CI gate (ci-full.yml) fails (PD-533).
+ * Emits failure summaries and alerts when the full CI gate (ci-full.yml) fails (PD-536).
  *
  * Reads job statuses from `NEEDS_JSON` (`toJson(needs)` passed via env to avoid template injection):
  * 1. Writes a structured Markdown report to `GITHUB_STEP_SUMMARY` and `::error::` annotations.

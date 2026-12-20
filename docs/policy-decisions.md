@@ -9207,11 +9207,11 @@
 - **Verified by** 저장소 위생·디자인 가드, `test-webui-storage-migration-pd533.mjs`, Rust `fmt`/`clippy`/`test` 전수(`legacy_migration`·`copilot_keychain` 포함), 전체 Node 스위트, 전체 WebKit DOM 4샤드, 잔존 문자열 전수 검색(`.scratch/report-rename-cleanup.md`).
 - **Revisit when** 로컬 루트 폴더명 변경이 완료되어 `vendor/rhwp-core/PROVENANCE.json`을 재빌드하거나, 구 버전(`<= v0.2.x`) 업그레이드 지원 기간이 끝나 레거시 마이그레이션 코드를 단계적으로 회수할 때.
 
-## PD-533: CI 게이트 층 분리 — Push 경량 게이트, 야간·릴리스 전체 게이트, HWP 사전 빌드 아티팩트 공유
+## PD-536: CI 게이트 층 분리 — Push 경량 게이트, 야간·릴리스 전체 게이트, HWP 사전 빌드 아티팩트 공유
 
 - **Status** Accepted (2026-12-20, QA 승인). 워크플로: `.github/workflows/{ci,ci-full,release}.yml`, 스크립트: `scripts/{ci-select-scope,ci-full-alert,webkit-dom/support,webkit-dom/run}.mjs`, 시험: `scripts/{test-ci-select-scope,test-ci-full-alert,test-workflow-refs,test-windows-ci,test-rust-toolchain-pin,test-retry-on-download-failure,test-release-assets,test-quicklook-config,test-webkit-dom-shard,test-webui-security-ipc,test-webui-review-regressions,check-repo-hygiene,node-test-weights.json}`, 문서: `docs/{DEVELOPMENT,policy-decisions}.md`.
 - **Context** 기존 `.github/workflows/ci.yml`은 1,338줄 24개 잡(10 Node 샤드, 4 WebKit DOM 샤드, Linux/macOS/Windows 데스크톱 패키징, Quick Look, 정적 분석)을 push마다 전부 실행해 대기열이 길어지고 피드백이 60~90분까지 지연됐다. 또한 `webkit-dom` 4샤드와 `webkit-dom-linux`가 각각 `checkout-rhwp`·`build-hwp-studio`(WASM 번들 빌드)·`cargo build`를 중복 수행해 자원을 압박했다. 테스트를 삭제하거나 약화하지 않고 실행 시점만 층으로 나눠 빠른 피드백과 완전한 검증을 함께 유지해야 한다.
-- **Decision (`PD-533`)**
+- **Decision (`PD-536`)**
   1. **Push 경량 게이트 (`.github/workflows/ci.yml`)**: `changes` → `checks` + 영향 범위 `node-tests` + `rust-clippy` + `hwp-bundle` + `webkit-dom` 대표 샤드(`1/4`) + HWP 변경 시 `webkit-dom-hwp`(`EO_ONLY=hwp`)만 push/PR에서 실행한다.
   2. **영향 범위 판정 (`scripts/ci-select-scope.mjs`)**: 외부 경로 필터 액션 의존성 대신 저장소 내 순수 Node 스크립트가 `git diff --name-only`로 변경 경로를 분류한다. 기준 커밋 불명·빈 diff·수동 실행·공유 코어(`app.js`, `tokens.css`, `index.html`, `webui-dom-harness.mjs`, 엔진 핵심 크레이트 등) 변경 시에는 Fail-Open으로 전체 push 스위트(`all`, 최대 6샤드)를 실행한다. 문서 전용 변경은 구조·위생·워크플로 가드(`GUARD_TESTS`, 1샤드)만 실행해 수십 초 안에 끝나며, 단일 도메인(`doc`, `sheet`, `slide`, `copilot`, `base-board`, `hwp`, `pdf`) 변경은 해당 도메인 스위트와 가드만 동적 샤드 수(1~6)로 실행한다. `checks`와 디자인 가드는 매 push 무조건 실행한다.
   3. **전체 게이트 분리 (`.github/workflows/ci-full.yml` + `.github/workflows/release.yml`)**: 기존 24잡 전체(10 Node 샤드 + 커버리지 병합, 크로스플랫폼 Rust 시험·자체 점검, macOS/Linux/Windows 데스크톱 패키징·스모크, WebKit DOM 4샤드 + zoom)를 `ci-full.yml`로 분리해 매일 야간 스케줄(`0 18 * * *`, 03:00 KST), 수동 실행(`workflow_dispatch`), 릴리스 전 필수 관문(`release.yml`의 `full-gate` → `release-macos`/`build-windows-release`/`build-linux-release` 선행 `needs`)으로 실행한다. `workflow_call`은 `secrets: inherit` 없이 명시적 최소 시크릿과 `expected_sha` 검증을 사용한다.

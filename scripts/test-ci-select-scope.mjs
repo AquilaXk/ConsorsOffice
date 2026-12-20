@@ -59,7 +59,7 @@ test("single-module WebUI changes narrow node-tests and enable webkit representa
   const weights = loadWeights();
 
   const slidePlan = buildPushPlan({
-    changedPaths: ["crates/easyoffice-app/ui/slide-canvas.js"],
+    changedPaths: ["crates/consorsoffice-app/ui/slide-canvas.js"],
     allTestNames: allTests,
     weights,
   });
@@ -67,23 +67,28 @@ test("single-module WebUI changes narrow node-tests and enable webkit representa
   assert.equal(slidePlan.webkitChanged, true);
   assert.equal(slidePlan.hwpChanged, false);
   assert.ok(slidePlan.selectedTests.includes("test-webui-slide-canvas-pd257.mjs"));
+  assert.ok(slidePlan.selectedTests.includes("test-webui-rendering-fidelity-pd528.mjs"));
+  assert.ok(slidePlan.selectedTests.includes("test-webui-storage-migration-pd533.mjs"));
   assert.ok(slidePlan.selectedTests.includes("test-design-guard.mjs"));
   assert.equal(slidePlan.selectedTests.includes("test-webui-sheet-filter.mjs"), false);
   assert.ok(slidePlan.shardTotal >= 1 && slidePlan.shardTotal <= MAX_PUSH_SHARDS);
 
   const docPlan = buildPushPlan({
-    changedPaths: ["crates/easyoffice-app/ui/doc-font-dialog.js"],
+    changedPaths: ["crates/consorsoffice-app/ui/doc-font-dialog.js"],
     allTestNames: allTests,
     weights,
   });
   assert.equal(docPlan.rustChanged, false);
   assert.equal(docPlan.webkitChanged, true);
   assert.ok(docPlan.selectedTests.includes("test-webui-doc-font-dialog.mjs"));
+  assert.ok(docPlan.selectedTests.includes("test-webui-pages-ms-svg-pd533.mjs"));
+  assert.ok(docPlan.selectedTests.includes("test-webui-rendering-fidelity-pd528.mjs"));
+  assert.ok(docPlan.selectedTests.includes("test-webui-storage-migration-pd533.mjs"));
   assert.ok(docPlan.selectedTests.includes("test-webui-security-ipc.mjs"), "single-domain UI change still runs UI-wide security guard");
   assert.equal(docPlan.selectedTests.includes("test-webui-slide-show.mjs"), false);
 
   const pdfPlan = buildPushPlan({
-    changedPaths: ["crates/easyoffice-app/ui/pdf-edit.js"],
+    changedPaths: ["crates/consorsoffice-app/ui/pdf-edit.js"],
     allTestNames: allTests,
     weights,
   });
@@ -92,13 +97,14 @@ test("single-module WebUI changes narrow node-tests and enable webkit representa
   assert.ok(pdfPlan.selectedTests.includes("test-webui-security-ipc.mjs"));
 
   const sheetPlan = buildPushPlan({
-    changedPaths: ["crates/easyoffice-app/ui/sheet-filter.js"],
+    changedPaths: ["crates/consorsoffice-app/ui/sheet-filter.js"],
     allTestNames: allTests,
     weights,
   });
   assert.equal(sheetPlan.rustChanged, false);
   assert.equal(sheetPlan.webkitChanged, true);
   assert.ok(sheetPlan.selectedTests.includes("test-webui-sheet-filter.mjs"));
+  assert.ok(sheetPlan.selectedTests.includes("test-webui-rendering-fidelity-pd528.mjs"));
   assert.equal(sheetPlan.selectedTests.includes("test-webui-slide-show.mjs"), false);
 });
 
@@ -118,24 +124,24 @@ test("HWP changes trigger hwp_changed, webkit_changed, and HWP node tests", () =
   assert.equal(plan.selectedTests.includes("test-webui-sheet-filter.mjs"), false);
 
   for (const hwpTrigger of [
-    "crates/easyoffice-app/ui/copilot-perform-hwp.js",
+    "crates/consorsoffice-app/ui/copilot-perform-hwp.js",
     "scripts/webkit-dom/run.mjs",
     "scripts/webkit-dom/support.mjs",
-    "crates/easyoffice-app/src/http_server.rs",
+    "crates/consorsoffice-app/src/http_server.rs",
     "patches/rhwp/block-sort-permute.patch",
     "vendor/svg2pdf/src/lib.rs",
     "vendor/rhwp-core/rhwp_bg.wasm",
     "Cargo.toml",
     "Cargo.lock",
-    "crates/easyoffice-app/Cargo.toml",
-    "crates/easyoffice-formats/src/hwp5_codec.rs",
-    "crates/easyoffice-formats/src/hwpx_codec.rs",
-    "crates/easyoffice-formats/src/odf_hwpx_codecs.rs",
-    "crates/easyoffice-formats/src/rich_read_hwpx.rs",
-    "crates/easyoffice-formats/src/rich_read_hwpx/frame.rs",
-    "crates/easyoffice-formats/src/rich_char_fx_hwpx.rs",
-    "crates/easyoffice-formats/src/converter.rs",
-    "crates/easyoffice-layout/src/domain.rs",
+    "crates/consorsoffice-app/Cargo.toml",
+    "crates/consorsoffice-formats/src/hwp5_codec.rs",
+    "crates/consorsoffice-formats/src/hwpx_codec.rs",
+    "crates/consorsoffice-formats/src/odf_hwpx_codecs.rs",
+    "crates/consorsoffice-formats/src/rich_read_hwpx.rs",
+    "crates/consorsoffice-formats/src/rich_read_hwpx/frame.rs",
+    "crates/consorsoffice-formats/src/rich_char_fx_hwpx.rs",
+    "crates/consorsoffice-formats/src/converter.rs",
+    "crates/consorsoffice-layout/src/domain.rs",
   ]) {
     const triggerPlan = buildPushPlan({
       changedPaths: [hwpTrigger],
@@ -159,9 +165,10 @@ test("shared WebUI core files fail open to all Node tests and webkit", () => {
   const allTests = listTestFiles();
   const weights = loadWeights();
   for (const shared of [
-    "crates/easyoffice-app/ui/app.js",
-    "crates/easyoffice-app/ui/tokens.css",
-    "crates/easyoffice-app/ui/index.html",
+    "crates/consorsoffice-app/ui/app.js",
+    "crates/consorsoffice-app/ui/tokens.css",
+    "crates/consorsoffice-app/ui/index.html",
+    "crates/consorsoffice-app/ui/storage-migration.js",
     "scripts/webui-dom-harness.mjs",
   ]) {
     const plan = buildPushPlan({
@@ -179,7 +186,7 @@ test("Rust engine changes enable rust_changed and impacted scopes", () => {
   const weights = loadWeights();
 
   const sheetRust = buildPushPlan({
-    changedPaths: ["crates/easyoffice-sheet/src/functions.rs"],
+    changedPaths: ["crates/consorsoffice-sheet/src/functions.rs"],
     allTestNames: allTests,
     weights,
   });
@@ -188,7 +195,7 @@ test("Rust engine changes enable rust_changed and impacted scopes", () => {
   assert.ok(sheetRust.selectedTests.includes("test-webui-sheet-filter.mjs"));
 
   const appRust = buildPushPlan({
-    changedPaths: ["crates/easyoffice-app/src/lib.rs"],
+    changedPaths: ["crates/consorsoffice-app/src/lib.rs"],
     allTestNames: allTests,
     weights,
   });
@@ -241,8 +248,8 @@ test("workflow changes always run workflow contract tests and exercise CI gates"
     ["THIRD_PARTY_NOTICES.md", "test-about-notice.mjs"],
     ["scripts/prohibited-terms.mjs", "test-about-notice.mjs"],
     [".github/ISSUE_TEMPLATE/bug_report.yml", "test-intake-rules.mjs"],
-    ["crates/easyoffice-app/ui/hwp-session.js", "test-file-size-limits.mjs"],
-    ["crates/easyoffice-desktop/src/windows.rs", "test-file-size-limits.mjs"],
+    ["crates/consorsoffice-app/ui/hwp-session.js", "test-file-size-limits.mjs"],
+    ["crates/consorsoffice-desktop/src/windows.rs", "test-file-size-limits.mjs"],
   ]) {
     const guardPlan = buildPushPlan({
       changedPaths: [changed],
@@ -303,18 +310,18 @@ test("resolveChangedPaths fails open on workflow_dispatch, zero SHA, invalid SHA
     git(["init", "-q"]);
     git(["config", "user.email", "ci-test@example.invalid"]);
     git(["config", "user.name", "CI Test"]);
-    fs.mkdirSync(path.join(repoDir, "crates/easyoffice-app/ui"), { recursive: true });
-    fs.writeFileSync(path.join(repoDir, "crates/easyoffice-app/ui/hwp-host.js"), "export const host = 1;\n");
-    git(["add", "crates/easyoffice-app/ui/hwp-host.js"]);
+    fs.mkdirSync(path.join(repoDir, "crates/consorsoffice-app/ui"), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, "crates/consorsoffice-app/ui/hwp-host.js"), "export const host = 1;\n");
+    git(["add", "crates/consorsoffice-app/ui/hwp-host.js"]);
     git(["commit", "-q", "-m", "initial"]);
     const base = git(["rev-parse", "HEAD"]);
     fs.mkdirSync(path.join(repoDir, "docs"), { recursive: true });
-    git(["mv", "crates/easyoffice-app/ui/hwp-host.js", "docs/old-hwp-host.md"]);
+    git(["mv", "crates/consorsoffice-app/ui/hwp-host.js", "docs/old-hwp-host.md"]);
     git(["commit", "-q", "-m", "rename to docs"]);
     const head = git(["rev-parse", "HEAD"]);
 
     const renamedPaths = resolveChangedPaths({ eventName: "push", baseSha: base, headSha: head, runGit: runInRepo });
-    assert.ok(renamedPaths.includes("crates/easyoffice-app/ui/hwp-host.js"), "rename must preserve deleted source path");
+    assert.ok(renamedPaths.includes("crates/consorsoffice-app/ui/hwp-host.js"), "rename must preserve deleted source path");
     assert.ok(renamedPaths.includes("docs/old-hwp-host.md"), "rename must include destination path");
     const cls = classifyChangedPaths(renamedPaths);
     assert.equal(cls.docsOnly, false);

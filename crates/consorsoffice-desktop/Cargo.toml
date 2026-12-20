@@ -16,7 +16,7 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-consorsoffice-app = { path = "../consorsoffice-app" }
+consorsoffice-app = { path = "../consorsoffice-app", default-features = false }
 consorsoffice-formats = { path = "../consorsoffice-formats" }
 # PD-179: the grid of a spreadsheet card shows formula values.
 consorsoffice-sheet = { path = "../consorsoffice-sheet" }

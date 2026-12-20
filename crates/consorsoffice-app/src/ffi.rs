@@ -12,7 +12,7 @@ pub extern "C" fn consorsoffice_ffi_version() -> *const c_char {
 
 /// Longest command name the bridge reads; the commands are a few dozen bytes.
 const MAX_COMMAND_BYTES: usize = 1024;
-const MAX_PAYLOAD_BYTES: usize = crate::http_server::MAX_IPC_HTTP_BODY_BYTES;
+const MAX_PAYLOAD_BYTES: usize = crate::MAX_IPC_HTTP_BODY_BYTES;
 const PANIC_JSON: &str =
     "{\"ok\":false,\"error\":\"internal panic caught at FFI boundary (Fail-Closed)\"}";
 

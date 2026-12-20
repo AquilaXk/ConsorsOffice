@@ -1,11 +1,21 @@
-use crate::http_server::{MAX_HTTP_BODY_BYTES, MAX_IPC_HTTP_BODY_BYTES};
-use crate::{serve_http_on_listener, ConsorsOfficeIpcRouter};
+#[cfg(feature = "embed-webui")]
+use crate::http_server::MAX_HTTP_BODY_BYTES;
+#[cfg(feature = "embed-webui")]
+use crate::serve_http_on_listener;
+use crate::{ConsorsOfficeIpcRouter, MAX_IPC_HTTP_BODY_BYTES};
+#[cfg(feature = "embed-webui")]
 use std::io::{Read, Write};
+#[cfg(feature = "embed-webui")]
 use std::net::{TcpListener, TcpStream};
+#[cfg(feature = "embed-webui")]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(feature = "embed-webui")]
 use std::sync::Arc;
+#[cfg(feature = "embed-webui")]
 use std::thread;
-use std::time::{Duration, Instant};
+#[cfg(feature = "embed-webui")]
+use std::time::Duration;
+use std::time::Instant;
 
 const NUMBER_ROWS: u32 = 20_000;
 const FORMULA_ROWS: u32 = 4_000;
@@ -31,6 +41,7 @@ fn build_large_recalc_payload() -> String {
     )
 }
 
+#[cfg(feature = "embed-webui")]
 fn send_raw_http_request(port: u16, raw_request: &[u8], timeout: Duration) -> String {
     let mut stream =
         TcpStream::connect(("127.0.0.1", port)).expect("connect to local test listener");
@@ -43,6 +54,7 @@ fn send_raw_http_request(port: u16, raw_request: &[u8], timeout: Duration) -> St
     String::from_utf8_lossy(&out).into_owned()
 }
 
+#[cfg(feature = "embed-webui")]
 fn ipc_post(port: u16, body: &[u8]) -> Vec<u8> {
     let mut raw = format!(
         "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-ConsorsOffice-Ipc: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -73,6 +85,7 @@ fn test_large_workbook_recalc_dispatch_over_one_mebibyte() {
     assert!(res.contains("\"circular\":false"));
 }
 
+#[cfg(feature = "embed-webui")]
 #[test]
 fn test_large_workbook_recalc_over_http_and_bounded_413() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");

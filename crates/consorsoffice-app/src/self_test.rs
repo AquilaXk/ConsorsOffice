@@ -18,6 +18,7 @@ use crate::{
     DocumentSecurityAuditor, RibbonCommandRouter, RibbonWorkspaceState,
 };
 
+#[cfg(feature = "embed-webui")]
 #[path = "self_test_assets.rs"]
 mod self_test_assets;
 
@@ -302,6 +303,7 @@ fn check_ipc_responses() -> Result<(), ConsorsOfficeError> {
     Ok(())
 }
 
+#[cfg(feature = "embed-webui")]
 fn check_embedded_assets() -> Result<(), ConsorsOfficeError> {
     if self_test_assets::WEBUI_ASSET_MARKERS
         .iter()
@@ -311,6 +313,11 @@ fn check_embedded_assets() -> Result<(), ConsorsOfficeError> {
             "내장 WebUI 자산 무결성 검증 실패".to_string(),
         ));
     }
+    Ok(())
+}
+
+#[cfg(not(feature = "embed-webui"))]
+fn check_embedded_assets() -> Result<(), ConsorsOfficeError> {
     Ok(())
 }
 

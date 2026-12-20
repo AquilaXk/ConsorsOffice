@@ -406,7 +406,7 @@ fn source_limit_fits_the_http_ipc_body_with_room_for_the_other_fields() {
     let base64_len = MAX_SOURCE_BYTES.div_ceil(3) * 4;
     let envelope_room = 64 * 1024;
     assert!(
-        base64_len + envelope_room < crate::http_server::MAX_IPC_HTTP_BODY_BYTES,
+        base64_len + envelope_room < crate::MAX_IPC_HTTP_BODY_BYTES,
         "a source at the limit must still fit one HTTP IPC request"
     );
 }

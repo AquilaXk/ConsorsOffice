@@ -1,10 +1,14 @@
-use crate::http_server::MAX_IPC_HTTP_BODY_BYTES;
 use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use consorsoffice_layout::{
     DesktopPlatform, DocumentPageLayout, OfficeModuleKind, PageOrientation, PdfStudioLayout,
     RibbonLayoutStyle, SlideDeckTheme, SlideStageLayout,
 };
 use consorsoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
+
+/// Body ceiling for IPC payloads (both HTTP `POST /api/ipc` and direct desktop/FFI dispatch):
+/// whole workbooks on recalculation (20,000 numbers + 4,000 formulas is about 1.4 MB) get a
+/// bounded 16 MiB budget.
+pub const MAX_IPC_HTTP_BODY_BYTES: usize = 16 * 1_048_576;
 
 pub mod benchmark;
 mod benchmark_baselines;
@@ -29,6 +33,7 @@ mod eval_limit;
 #[cfg(test)]
 mod eval_limit_tests;
 pub mod ffi;
+#[cfg(feature = "embed-webui")]
 pub mod http_server;
 pub mod hwp_bundle;
 pub mod inspect_cli;
@@ -113,6 +118,7 @@ mod slide_text_cols_json;
 mod slide_transition_json;
 pub mod smart_tools;
 mod table_style_json;
+#[cfg(feature = "embed-webui")]
 mod webui_assets;
 
 pub use benchmark::*;
@@ -123,6 +129,7 @@ pub use copilot::{
     CopilotStreamClient, CopilotStreamEvent, WireTransportError,
 };
 pub use ffi::*;
+#[cfg(feature = "embed-webui")]
 pub use http_server::{
     serve_http_on_listener, serve_http_on_listener_with_handler, serve_webui, ConnectionSlotGuard,
     MAX_CONCURRENT_HTTP_THREADS, MAX_CONNECTION_DURATION,

@@ -18,9 +18,7 @@ const SERVE_DEV_ONLY_NOTICE: &str = "NOTICE: --serve is a developer/testing mode
 
 /// Body ceiling for static routes and the request-header block.
 pub const MAX_HTTP_BODY_BYTES: usize = 1_048_576;
-/// Body ceiling for `POST /api/ipc`: the WebUI sends whole workbooks on recalculation
-/// (20,000 numbers + 4,000 formulas is about 1.4 MB), so IPC gets a bounded 16 MiB budget.
-pub const MAX_IPC_HTTP_BODY_BYTES: usize = 16 * 1_048_576;
+pub use crate::MAX_IPC_HTTP_BODY_BYTES;
 pub const MAX_CONCURRENT_HTTP_THREADS: usize = 32;
 pub const MAX_CONNECTION_DURATION: Duration = Duration::from_secs(3);
 const MAX_KEEP_ALIVE_REQUESTS: usize = 128;

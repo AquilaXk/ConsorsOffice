@@ -497,6 +497,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "embed-webui")]
     #[test]
     fn explicit_busy_port_fails_while_default_port_may_fall_back() {
         let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

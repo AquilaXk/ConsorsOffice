@@ -1,8 +1,16 @@
 use consorsoffice_app::cli_args::{parse_cli_args, CliCommand, ServePort, CLI_USAGE};
 use consorsoffice_app::inspect_cli::run_inspect_cli;
-use consorsoffice_app::{run_self_test, serve_webui, ConsorsOfficeIpcRouter};
+#[cfg(feature = "embed-webui")]
+use consorsoffice_app::serve_webui;
+use consorsoffice_app::{run_self_test, ConsorsOfficeIpcRouter};
 use std::env;
 use std::process::ExitCode;
+
+#[cfg(not(feature = "embed-webui"))]
+fn serve_webui(_port: ServePort, _open_browser: bool) -> ExitCode {
+    eprintln!("error: --serve requires the 'embed-webui' feature");
+    ExitCode::FAILURE
+}
 
 /// Exit code for invalid command-line usage.
 const USAGE_ERROR_EXIT: u8 = 2;

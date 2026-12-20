@@ -7,24 +7,64 @@
   const MAX_PAGES_LOSS_ITEMS = 16;
   const MAX_SLASH_QUERY_LEN = 32;
 
-  // `.pages` 쓰기 손실 항목(`pages_write_loss` · `doc_save_loss`) 라벨 표 (비트마스크 순서 고정).
+  // `.pages` 쓰기 손실 항목(`pages_write_loss` · `doc_save_loss`) 단일 진실 표(배열 인덱스가 비트 위치).
   const PAGES_LOSS_RULES = Object.freeze([
-    ["nav.eo-doc-toc, [data-eo-toc]", "목차"],
-    ['a[href^="#_Toc"]', "내부 목차 링크"],
-    ["[data-eo-section-break]", "구역 나누기"],
-    ["[data-eo-border], [data-eo-shade]", "문단 테두리·음영"],
-    ["[data-eo-tabs], .eo-tab", "탭 정지"],
-    ["[data-eo-dropcap]", "드롭 캡"],
-    [".eo-textbox", "텍스트 상자"],
-    ["section[data-eo-comments] article, [data-eo-comment-id]", "메모"],
-    ["ins[data-eo-rev-id], del[data-eo-rev-id]", "변경 내용 추적"],
-    ["sup.eo-note-ref[data-eo-note-kind], section[data-eo-notes]", "각주·미주"],
-    ["[data-eo-image-mask]", "도형 마스크"],
-    ['[data-eo-obj-group], [data-eo-obj-locked="1"]', "개체 그룹·잠금"],
-    ["figure.eo-doc-chart", "차트"],
-    ["table:not(.eo-doc-chart-data) td img, table:not(.eo-doc-chart-data) th img", "표 안 그림"],
+    Object.freeze({ label: "목차", match: (_el, _tag, ds, cls) => Boolean(cls?.contains?.("eo-doc-toc") || ds?.eoToc !== undefined) }),
+    Object.freeze({ label: "내부 목차 링크", match: (el, tag) => tag === "A" && String(el.getAttribute?.("href") || "").startsWith("#_Toc") }),
+    Object.freeze({ label: "구역 나누기", match: (_el, _tag, ds) => ds?.eoSectionBreak !== undefined }),
+    Object.freeze({ label: "문단 테두리·음영", match: (_el, _tag, ds) => ds?.eoBorder !== undefined || ds?.eoShade !== undefined }),
+    Object.freeze({ label: "탭 정지", match: (_el, _tag, ds, cls) => Boolean(ds?.eoTabs !== undefined || cls?.contains?.("eo-tab")) }),
+    Object.freeze({ label: "드롭 캡", match: (_el, _tag, ds) => ds?.eoDropcap !== undefined }),
+    Object.freeze({ label: "텍스트 상자", match: (_el, _tag, _ds, cls) => Boolean(cls?.contains?.("eo-textbox")) }),
+    Object.freeze({ label: "메모", match: (_el, tag, ds, _cls, inComments) => ds?.eoCommentId !== undefined || (tag === "ARTICLE" && inComments) }),
+    Object.freeze({ label: "변경 내용 추적", editorMatch: (editor) => editor.dataset?.eoTrackChanges === "true", match: (_el, tag, ds) => (tag === "INS" || tag === "DEL") && ds?.eoRevId !== undefined }),
+    Object.freeze({
+      label: "각주·미주",
+      match: (_el, tag, ds) =>
+        (tag === "SUP" && (ds?.eoNoteKind === "footnote" || ds?.eoNoteKind === "endnote"))
+        || (tag === "SECTION" && (ds?.eoNotes === "footnote" || ds?.eoNotes === "endnote")),
+    }),
+    Object.freeze({ label: "도형 마스크", match: (_el, _tag, ds) => Boolean(ds?.eoImageMask && ds.eoImageMask !== "none") }),
+    Object.freeze({ label: "개체 그룹·잠금", match: (_el, _tag, ds) => Boolean(ds?.eoObjGroup || ds?.eoObjLocked === "1" || ds?.eoObjLocked === "true") }),
+    Object.freeze({ label: "차트", match: (_el, tag, _ds, cls) => Boolean(tag === "FIGURE" && cls?.contains?.("eo-doc-chart")) }),
+    Object.freeze({ label: "표 안 그림", match: (_el, tag, _ds, _cls, _inComments, inTableCell) => tag === "IMG" && inTableCell }),
   ]);
   const ALL_LOSS_MASK = (1 << PAGES_LOSS_RULES.length) - 1;
+  const PAGES_LOSS_CACHE = new WeakMap();
+
+  function getPagesLossCache(document) {
+    if (!document || typeof document !== "object") return null;
+    let entry = PAGES_LOSS_CACHE.get(document);
+    if (!entry) {
+      entry = { editor: null, flavor: "", trackChanges: "", items: [], dirty: true, observedEditor: null, observer: null };
+      PAGES_LOSS_CACHE.set(document, entry);
+    }
+    return entry;
+  }
+
+  function markPagesLossDirty(document) {
+    const entry = PAGES_LOSS_CACHE.get(document);
+    if (entry) entry.dirty = true;
+  }
+
+  function ensurePagesLossObserver(document, editor, entry) {
+    if (!entry || !editor || typeof host.MutationObserver !== "function") return;
+    if (entry.observedEditor === editor && entry.observer) return;
+    if (entry.observer) {
+      try { entry.observer.disconnect(); } catch {}
+    }
+    try {
+      const obs = new host.MutationObserver(() => {
+        entry.dirty = true;
+      });
+      obs.observe(editor, { childList: true, subtree: true, attributes: true });
+      entry.observer = obs;
+      entry.observedEditor = editor;
+    } catch {
+      entry.observer = null;
+      entry.observedEditor = null;
+    }
+  }
 
   const SLASH_COMMANDS = Object.freeze([
     { id: "inline", label: "코파일럿 편집…", icon: "message-square", keywords: ["편집", "코파일럿", "inline", "edit", "ai"] },
@@ -55,10 +95,28 @@
     return document?.getElementById?.("doc-editor")?.dataset?.eoDocFlavor === "pages";
   }
 
-  function collectPagesLossItems(document) {
+  function collectPagesLossItems(document, opts) {
     const editor = document?.getElementById?.("doc-editor");
-    if (!editor || editor.dataset?.eoDocFlavor !== "pages") return [];
-    let mask = editor.dataset?.eoTrackChanges === "true" ? (1 << 8) : 0;
+    const flavor = String(editor?.dataset?.eoDocFlavor || "");
+    if (!editor || flavor !== "pages") return [];
+    const trackChanges = String(editor.dataset?.eoTrackChanges || "");
+    const cache = getPagesLossCache(document);
+    if (cache) ensurePagesLossObserver(document, editor, cache);
+    if (
+      cache
+      && opts?.cached
+      && !opts?.force
+      && !cache.dirty
+      && cache.editor === editor
+      && cache.flavor === flavor
+      && cache.trackChanges === trackChanges
+    ) {
+      return cache.items;
+    }
+    let mask = 0;
+    for (let i = 0; i < PAGES_LOSS_RULES.length; i += 1) {
+      if (PAGES_LOSS_RULES[i].editorMatch?.(editor)) mask |= 1 << i;
+    }
     const walk = (parent, inComments, inBodyTable, inTableCell) => {
       if (mask === ALL_LOSS_MASK) return;
       const children = parent?.children || parent?.childNodes || [];
@@ -67,24 +125,13 @@
         const tag = String(el.tagName || "").toUpperCase();
         const ds = el.dataset;
         const cls = el.classList;
-        if (cls?.contains?.("eo-doc-toc") || ds?.eoToc !== undefined) mask |= 1 << 0;
-        if (tag === "A" && String(el.getAttribute?.("href") || "").startsWith("#_Toc")) mask |= 1 << 1;
-        if (ds?.eoSectionBreak !== undefined) mask |= 1 << 2;
-        if (ds?.eoBorder !== undefined || ds?.eoShade !== undefined) mask |= 1 << 3;
-        if (ds?.eoTabs !== undefined || cls?.contains?.("eo-tab")) mask |= 1 << 4;
-        if (ds?.eoDropcap !== undefined) mask |= 1 << 5;
-        if (cls?.contains?.("eo-textbox")) mask |= 1 << 6;
-        if (ds?.eoCommentId !== undefined || (tag === "ARTICLE" && inComments)) mask |= 1 << 7;
-        if ((tag === "INS" || tag === "DEL") && ds?.eoRevId !== undefined) mask |= 1 << 8;
-        if (
-          (tag === "SUP" && (ds?.eoNoteKind === "footnote" || ds?.eoNoteKind === "endnote"))
-          || (tag === "SECTION" && (ds?.eoNotes === "footnote" || ds?.eoNotes === "endnote"))
-        ) mask |= 1 << 9;
-        if (ds?.eoImageMask && ds.eoImageMask !== "none") mask |= 1 << 10;
-        if (ds?.eoObjGroup || ds?.eoObjLocked === "1" || ds?.eoObjLocked === "true") mask |= 1 << 11;
-        if (tag === "FIGURE" && cls?.contains?.("eo-doc-chart")) mask |= 1 << 12;
-        if (tag === "IMG" && inTableCell) mask |= 1 << 13;
-        if (mask === ALL_LOSS_MASK) return;
+        for (let i = 0; i < PAGES_LOSS_RULES.length; i += 1) {
+          const bit = 1 << i;
+          if ((mask & bit) === 0 && PAGES_LOSS_RULES[i].match(el, tag, ds, cls, inComments, inTableCell)) {
+            mask |= bit;
+            if (mask === ALL_LOSS_MASK) return;
+          }
+        }
         const nextComments = inComments || (tag === "SECTION" && ds?.eoComments !== undefined);
         const nextBodyTable = tag === "TABLE" ? !cls?.contains?.("eo-doc-chart-data") : inBodyTable;
         const nextTableCell = inTableCell || (nextBodyTable && (tag === "TD" || tag === "TH"));
@@ -94,7 +141,14 @@
     walk(editor, false, false, false);
     const found = [];
     for (let i = 0; i < PAGES_LOSS_RULES.length && found.length < MAX_PAGES_LOSS_ITEMS; i += 1) {
-      if (mask & (1 << i)) found.push(PAGES_LOSS_RULES[i][1]);
+      if (mask & (1 << i)) found.push(PAGES_LOSS_RULES[i].label);
+    }
+    if (cache) {
+      cache.editor = editor;
+      cache.flavor = flavor;
+      cache.trackChanges = trackChanges;
+      cache.items = found;
+      cache.dirty = false;
     }
     return found;
   }
@@ -102,11 +156,11 @@
   function docFlavorMeta(document) {
     const editor = document?.getElementById?.("doc-editor");
     if (!editor || editor.dataset?.eoDocFlavor !== "pages") return null;
-    const lossItems = collectPagesLossItems(document);
+    const lossItems = collectPagesLossItems(document, { force: true });
     return lossItems.length > 0 ? { flavor: "pages", pagesLossItems: lossItems } : { flavor: "pages" };
   }
 
-  function syncPagesBadge(document, mod) {
+  function syncPagesBadge(document, mod, opts) {
     const row = document?.getElementById?.("copilot-pages-row");
     const labelEl = document?.getElementById?.("copilot-pages-badge");
     const lossEl = document?.getElementById?.("copilot-pages-loss");
@@ -115,20 +169,18 @@
       row.hidden = true;
       return;
     }
-    const lossItems = collectPagesLossItems(document);
+    const lossItems = collectPagesLossItems(document, opts);
     const shortcutHint = isMacEnv() ? PAGES_SHORTCUT_HINT.mac : PAGES_SHORTCUT_HINT.other;
-    labelEl.textContent = "Pages";
-    labelEl.title = shortcutHint;
+    if (labelEl.textContent !== "Pages") labelEl.textContent = "Pages";
+    if (labelEl.title !== shortcutHint) labelEl.title = shortcutHint;
     if (lossEl) {
-      if (lossItems.length > 0) {
-        lossEl.textContent = "저장 제외 " + lossItems.length + "종: " + lossItems.slice(0, 3).join(", ") + (lossItems.length > 3 ? " 외" : "");
-        lossEl.title = lossItems.join(", ");
-        lossEl.hidden = false;
-      } else {
-        lossEl.textContent = shortcutHint;
-        lossEl.title = shortcutHint;
-        lossEl.hidden = false;
-      }
+      const nextText = lossItems.length > 0
+        ? "저장 제외 " + lossItems.length + "종: " + lossItems.slice(0, 3).join(", ") + (lossItems.length > 3 ? " 외" : "")
+        : shortcutHint;
+      const nextTitle = lossItems.length > 0 ? lossItems.join(", ") : shortcutHint;
+      if (lossEl.textContent !== nextText) lossEl.textContent = nextText;
+      if (lossEl.title !== nextTitle) lossEl.title = nextTitle;
+      lossEl.hidden = false;
     }
     row.hidden = false;
   }
@@ -301,7 +353,7 @@
       if (targetChip) targetChip.textContent = label;
       if (pagesChip) {
         if (isPagesMode(document, mod)) {
-          const lossItems = collectPagesLossItems(document);
+          const lossItems = collectPagesLossItems(document, { force: true });
           pagesChip.textContent = lossItems.length > 0 ? "Pages · 제외 " + lossItems.length + "종" : "Pages";
           pagesChip.title = lossItems.length > 0 ? lossItems.join(", ") : (isMacEnv() ? PAGES_SHORTCUT_HINT.mac : PAGES_SHORTCUT_HINT.other);
           pagesChip.hidden = false;
@@ -583,10 +635,12 @@
         }
       });
 
+      document.addEventListener("eo-doc-mutated", () => markPagesLossDirty(document));
+
       if (editor) {
         editor.addEventListener("compositionstart", () => { editorComposing = true; closeSlash(); });
         editor.addEventListener("compositionend", () => { editorComposing = false; evaluateSlashTrigger(); });
-        editor.addEventListener("input", () => evaluateSlashTrigger());
+        editor.addEventListener("input", () => { markPagesLossDirty(document); evaluateSlashTrigger(); });
         editor.addEventListener("click", () => evaluateSlashTrigger());
         editor.addEventListener("keyup", (ev) => {
           if (slashOpen && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) evaluateSlashTrigger();
@@ -638,7 +692,8 @@
       closeSlash,
       isSlashOpen: () => slashOpen,
       evaluateSlashTrigger,
-      syncPagesBadge: (mod) => syncPagesBadge(document, mod),
+      syncPagesBadge: (mod, opts) => syncPagesBadge(document, mod, opts),
+      markPagesLossDirty: () => markPagesLossDirty(document),
       dismissAll: () => { closeInline(false); closeSlash(); },
     };
   }

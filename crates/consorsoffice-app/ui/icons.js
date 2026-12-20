@@ -964,14 +964,17 @@
     return svg;
   }
 
+  const RENDERED_ICON = new WeakMap();
   // Replaces whatever the element showed (a glyph fallback) with the named drawing.
   function setIcon(document, el, name) {
     if (!el) return;
+    const first = el.firstChild;
+    if (RENDERED_ICON.get(el) === name && el.dataset.icon === name && first && el.childNodes.length === 1 && String(first.tagName || "").toLowerCase() === "svg") return;
     el.dataset.icon = name;
     while (el.firstChild) el.firstChild.remove();
     el.appendChild(createIcon(document, name));
+    RENDERED_ICON.set(el, name);
   }
-
   function applyIcons(document, root) {
     const scope = root || document;
     for (const el of scope.querySelectorAll("[data-icon]")) {

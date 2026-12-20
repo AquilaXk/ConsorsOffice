@@ -288,6 +288,30 @@
     return slice.length > 0 ? `${header}\n${slice.join("\n")}` : `${header}\n(해당 범위 레코드 없음)`;
   }
 
+  function getCopilotSelectionLabel(mod) {
+    if (mod === "BASE" && baseStudio) {
+      const M = host.__CONSORSOFFICE_BASE_MODEL__, st = baseStudio.getState();
+      const tbl = M?.getTable?.(st, st.activeTableId) || st.tables?.[0];
+      return tbl?.name || "테이블 1";
+    }
+    if (mod === "BOARD" && boardStudio) {
+      const st = boardStudio.getState();
+      const nodes = Array.isArray(st?.nodes) ? st.nodes : [];
+      const connectors = Array.isArray(st?.connectors) ? st.connectors : [];
+      let validConnectors = 0;
+      if (connectors.length > 0 && nodes.length > 0) {
+        const nodeIds = new Set();
+        for (let i = 0; i < nodes.length; i += 1) nodeIds.add(String(nodes[i].id));
+        for (let i = 0; i < connectors.length; i += 1) {
+          const c = connectors[i];
+          if (nodeIds.has(String(c?.fromId ?? "")) && nodeIds.has(String(c?.toId ?? ""))) validConnectors += 1;
+        }
+      }
+      return `요소 ${nodes.length}개 · 연결선 ${validConnectors}개`;
+    }
+    return "";
+  }
+
   function extractCopilotContext(mod) {
     if (mod === "BASE" && baseStudio) {
       const M = host.__CONSORSOFFICE_BASE_MODEL__, st = baseStudio.getState();
@@ -337,6 +361,7 @@
     buildPrintPages,
     outlineItems,
     extractPlainText,
+    getCopilotSelectionLabel,
     extractCopilotContext,
     readBaseRecordsTool,
     deliverExport,

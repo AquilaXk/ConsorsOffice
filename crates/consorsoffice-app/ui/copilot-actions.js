@@ -127,7 +127,9 @@
         return "슬라이드 " + (getActiveSlideIndex() + 1);
       }
       if (mod === "BASE" || mod === "BOARD") {
-        return host.__CONSORSOFFICE_BASE_BOARD_HOST__?.extractCopilotContext?.(mod)?.selection?.range || "";
+        const bbHost = host.__CONSORSOFFICE_BASE_BOARD_HOST__;
+        if (bbHost?.getCopilotSelectionLabel) return bbHost.getCopilotSelectionLabel(mod) || "";
+        return bbHost?.extractCopilotContext?.(mod)?.selection?.range || "";
       }
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         return extOps.getHwpSelectionLabel();

@@ -406,3 +406,90 @@ test("Pages mode exposes flavor, save-loss items, and dedicated shortcuts withou
   await flushAsyncTurns(4);
   assert.equal(pagesRow.hidden, true, "Pages row hides outside DOC Pages mode");
 });
+
+test("R2-P0-01: copilot typing avoids Pages DFS, BASE/BOARD full extract, and icon SVG churn", async () => {
+  const { document, host, userClick } = await openHarness({ flavor: "pages" });
+  const editor = document.getElementById("doc-editor");
+  for (let i = 0; i < 40; i += 1) {
+    const p = document.createElement("p");
+    p.textContent = "문단 " + i;
+    editor.appendChild(p);
+  }
+
+  // Open panel once; cache is populated on open.
+  userClick(document.getElementById("btn-copilot-toggle"));
+  await flushAsyncTurns(4);
+
+  const input = document.getElementById("copilot-input");
+  const sendBtn = document.getElementById("btn-copilot-send");
+  const initialSvg = sendBtn.firstChild;
+
+  // Count reads of editor.children during composer typing.
+  let editorChildReads = 0;
+  const protoDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(editor), "children");
+  Object.defineProperty(editor, "children", {
+    configurable: true,
+    get() {
+      editorChildReads += 1;
+      return protoDesc.get.call(this);
+    },
+  });
+
+  for (let i = 0; i < 20; i += 1) {
+    input.value = "질문 " + i;
+    input.dispatchEvent({ type: "input", target: input, bubbles: true });
+    document.dispatchEvent({ type: "input", target: input, bubbles: true });
+    document.dispatchEvent({ type: "keyup", target: input, key: "a", bubbles: true });
+  }
+  assert.equal(editorChildReads, 0, "typing in copilot input (and bubbled doc events) must not walk #doc-editor");
+  assert.equal(sendBtn.firstChild, initialSvg, "repeated setIcon with same name must reuse existing SVG");
+
+  // Selection activity outside shell hits Pages loss cache until a doc mutation fires.
+  document.dispatchEvent({ type: "click", target: editor, bubbles: true });
+  assert.equal(editorChildReads, 0, "selection activity without doc mutation hits Pages loss cache");
+
+  // Appending a loss element + firing eo-doc-mutated invalidates the cache.
+  const chart = document.createElement("figure");
+  chart.className = "eo-doc-chart";
+  editor.appendChild(chart);
+  document.dispatchEvent({ type: "eo-doc-mutated", target: editor });
+  editorChildReads = 0;
+  document.dispatchEvent({ type: "click", target: editor, bubbles: true });
+  assert.ok(editorChildReads > 0, "doc mutation invalidates Pages loss cache");
+  assert.match(document.getElementById("copilot-pages-loss").textContent, /차트/);
+
+  // BASE/BOARD selection badge uses lightweight label instead of full extractCopilotContext.
+  const baseHost = host.__CONSORSOFFICE_BASE_BOARD_HOST__;
+  let fullExtracts = 0;
+  const origExtract = baseHost.extractCopilotContext;
+  baseHost.extractCopilotContext = function (...args) {
+    fullExtracts += 1;
+    return origExtract.apply(this, args);
+  };
+  await switchModule(document, "BASE");
+  await flushAsyncTurns(4);
+  fullExtracts = 0;
+  for (let i = 0; i < 10; i += 1) {
+    input.value = "b" + i;
+    input.dispatchEvent({ type: "input", target: input, bubbles: true });
+    input.dispatchEvent({ type: "keyup", target: input, key: "b", bubbles: true });
+  }
+  document.dispatchEvent({ type: "click", target: document.getElementById("editor-area"), bubbles: true });
+  assert.equal(fullExtracts, 0, "BASE selection badge must not invoke full extractCopilotContext");
+  assert.ok(document.getElementById("copilot-selection-label").textContent.length > 0);
+
+  await switchModule(document, "BOARD");
+  await flushAsyncTurns(4);
+  fullExtracts = 0;
+  document.dispatchEvent({ type: "click", target: document.getElementById("editor-area"), bubbles: true });
+  assert.equal(fullExtracts, 0, "BOARD selection badge must not invoke full extractCopilotContext");
+  assert.match(document.getElementById("copilot-selection-label").textContent, /요소 \d+개 · 연결선 \d+개/);
+
+  // PAGES_LOSS_RULES entries are structured rule matchers with labels (no dead selector strings).
+  const rules = host.__CONSORSOFFICE_COPILOT_INLINE__.PAGES_LOSS_RULES;
+  assert.equal(rules.length, 14);
+  for (const rule of rules) {
+    assert.equal(typeof rule.label, "string");
+    assert.equal(typeof rule.match, "function");
+  }
+});

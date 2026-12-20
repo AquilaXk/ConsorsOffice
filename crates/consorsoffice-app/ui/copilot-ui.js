@@ -119,22 +119,25 @@
       return ASK_ONLY_MODULES.has(mod) ? "ask" : preferredMode;
     }
 
-    function syncSelectionBadge() {
+    let selectionBadgeFrame = 0;
+
+    function syncSelectionBadge(opts) {
       if (!isOpen) return;
-      const selRow = byId("copilot-selection-row");
-      const selText = byId("copilot-selection-label");
+      const selRow = byId("copilot-selection-row"), selText = byId("copilot-selection-label");
       if (selRow && selText) {
-        if (!isModuleSupported()) {
-          selRow.hidden = true;
-        } else {
-          const label = copilotActions.getSelectionLabel(getActiveModule());
-          selRow.hidden = !label;
-          if (label) selText.textContent = label;
-        }
+        const label = isModuleSupported() ? copilotActions.getSelectionLabel(getActiveModule()) : "";
+        selRow.hidden = !label;
+        if (label && selText.textContent !== label) selText.textContent = label;
       }
       syncCommandRow();
       syncMessageActions();
-      inlineCtrl?.syncPagesBadge?.(getActiveModule());
+      inlineCtrl?.syncPagesBadge?.(getActiveModule(), { cached: !opts?.forcePages });
+    }
+
+    function scheduleSelectionBadge() {
+      if (!isOpen) return;
+      if (typeof host.requestAnimationFrame !== "function") { syncSelectionBadge(); return; }
+      if (!selectionBadgeFrame) selectionBadgeFrame = host.requestAnimationFrame(() => { selectionBadgeFrame = 0; syncSelectionBadge(); });
     }
 
     // The selection commands show while a text selection in the document (or slide title or body) can take an edit.
@@ -185,21 +188,33 @@
     function syncMessageActions() {
       const threadEl = byId("copilot-thread");
       if (!threadEl) return;
-      for (const className of ["eo-copilot-undo-btn", "eo-copilot-chip-btn"]) {
-        for (const btn of threadEl.querySelectorAll("." + className)) {
-          const msg = messages.find((m) => m.id === btn.dataset.turn);
-          btn.disabled = actionDisabled(btn.dataset.copilotAction, msg);
+      const buttons = threadEl.querySelectorAll(".eo-copilot-undo-btn, .eo-copilot-chip-btn");
+      if (buttons.length > 0) {
+        const byTurn = new Map();
+        for (let i = 0; i < messages.length; i += 1) byTurn.set(messages[i].id, messages[i]);
+        for (const btn of buttons) {
+          btn.disabled = actionDisabled(btn.dataset.copilotAction, byTurn.get(btn.dataset.turn));
         }
       }
       threadView.sync(threadEl);
       reviewCtrl.syncOverlayState();
     }
 
-    function syncComposerControls() {
+    function syncSendButton() {
+      const sendBtn = byId("btn-copilot-send");
+      if (!sendBtn) return;
+      const inputEl = byId("copilot-input");
+      const hasDraft = Boolean(String(inputEl?.value || "").trim());
+      sendBtn.disabled = !running && !hasDraft;
+      const sendLabel = running ? "중지" : "보내기";
+      sendBtn.setAttribute("aria-label", sendLabel);
+      sendBtn.setAttribute("title", sendLabel);
+      icons.setIcon(document, sendBtn, running ? "stop" : "arrow-up");
+    }
+
+    function syncComposerControls(opts) {
       const mod = getActiveModule();
       const modeBtn = byId("btn-copilot-mode");
-      const sendBtn = byId("btn-copilot-send");
-      const inputEl = byId("copilot-input");
       const curMode = effectiveMode(mod);
 
       if (modeBtn) {
@@ -214,18 +229,11 @@
       modelUi.syncModelButton();
       const ghostBtn = byId("btn-copilot-ghost");
       if (ghostBtn) ghostBtn.hidden = mod !== "DOC";
-      if (sendBtn) {
-        const hasDraft = Boolean(String(inputEl?.value || "").trim());
-        sendBtn.disabled = !running && !hasDraft;
-        const sendLabel = running ? "중지" : "보내기";
-        sendBtn.setAttribute("aria-label", sendLabel);
-        sendBtn.setAttribute("title", sendLabel);
-        icons.setIcon(document, sendBtn, running ? "stop" : "arrow-up");
-      }
+      syncSendButton();
       const plusBtn = byId("btn-copilot-plus");
       if (plusBtn) plusBtn.disabled = running || !isModuleSupported(mod);
       reviewCtrl.syncOverlayState();
-      syncSelectionBadge();
+      syncSelectionBadge(opts);
     }
 
     const mkEl = (tag, cls, txt) => {
@@ -356,8 +364,7 @@
       syncHwpCopilotChrome();
       host.__CONSORSOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(document);
       renderWelcome();
-      syncComposerControls();
-      inlineCtrl?.syncPagesBadge?.(getActiveModule());
+      syncComposerControls({ forcePages: isOpen });
     }
 
     function refreshHwpBadgeAsync() {
@@ -380,7 +387,6 @@
       }
       syncPanelChrome();
       if (isOpen) {
-        syncSelectionBadge();
         byId("copilot-input")?.focus?.();
       }
       return isOpen;
@@ -876,7 +882,7 @@
         if (clipped !== inputEl.value) inputEl.value = clipped;
         autoGrowTextarea(inputEl);
         renderWelcome();
-        syncComposerControls();
+        syncSendButton();
         panelExtras?.onDraftChanged(messages.at(-1)?.id || "");
       });
       inputEl?.addEventListener("keydown", (ev) => {
@@ -894,9 +900,10 @@
       for (const evt of ["pointerenter", "focusin"]) {
         shellEl?.addEventListener(evt, () => refreshHwpBadgeAsync());
       }
-      const onDocSelectionActivity = () => {
+      const onDocSelectionActivity = (ev) => {
         if (!isOpen) return;
-        syncSelectionBadge();
+        if (shellEl && ev?.target && shellEl.contains(ev.target)) return;
+        scheduleSelectionBadge();
       };
       for (const type of ["focusin", "keyup", "input", "click"]) {
         document.addEventListener(type, onDocSelectionActivity);

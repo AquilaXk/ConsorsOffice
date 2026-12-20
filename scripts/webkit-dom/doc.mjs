@@ -676,7 +676,7 @@ export const docSteps = [
     await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="text-case-small"]').click());
     assert.ok((await runsOf()).every((r) => (r.textFx & 2) !== 0), "작은 대문자");
 
-    // PD-531: real clicks on Pages ribbon hidden-proxy buttons, Review markup combo, and reading mode
+    // PD-533: real clicks on Pages ribbon hidden-proxy buttons, Review markup combo, and reading mode
     await page.click('.eo-ribbon-tab[data-ribbon-tab="layout"]');
     const beforePage = await page.evaluate(() => document.getElementById("doc-editor").dataset.eoPage || "");
     await page.click('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target*="layout-margins"]');

@@ -41,19 +41,22 @@ export function extractFailedJobs(needsObj) {
 }
 
 function isPrivateOrLocalHost(hostname) {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   if (
     host === "localhost" ||
+    host === "localhost.localdomain" ||
+    host === "ip6-localhost" ||
     host.endsWith(".localhost") ||
-    host === "0.0.0.0" ||
     host === "::" ||
     host === "::1" ||
+    host.startsWith("0.") ||
     host.startsWith("127.") ||
     host.startsWith("169.254.") ||
     host.startsWith("10.") ||
     host.startsWith("192.168.") ||
+    /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^::ffff:(?:127\.|169\.254\.|10\.|192\.168\.|0\.0\.0\.0|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host) ||
+    /^::ffff:(?:0\.|127\.|169\.254\.|10\.|192\.168\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host) ||
     /^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(host) ||
     /^f[cd][0-9a-f]{2}:/.test(host) ||
     /^fe[89ab][0-9a-f]:/.test(host)
@@ -176,6 +179,7 @@ export async function deliverAlerts({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(report.payload),
+        redirect: "error",
         signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
       });
       if (!response.ok) {

@@ -38,6 +38,7 @@ function compareCodeUnits(a, b) {
 
 /** Fast structural guards that always run on every push, even for documentation-only changes. */
 export const GUARD_TESTS = [
+  "test-about-notice.mjs",
   "test-audit-windows-pe-imports.mjs",
   "test-cargo-audit-report.mjs",
   "test-cargo-cache-key.mjs",
@@ -48,7 +49,9 @@ export const GUARD_TESTS = [
   "test-design-guard.mjs",
   "test-desktop-file-associations.mjs",
   "test-drop-suppressed-sarif.mjs",
+  "test-file-size-limits.mjs",
   "test-html-sink-rule.mjs",
+  "test-intake-rules.mjs",
   "test-latest-guard.mjs",
   "test-macos-verification.mjs",
   "test-merge-lcov.mjs",
@@ -87,6 +90,7 @@ const UI_WIDE_TESTS = [
 
 const DESKTOP_TESTS = [
   "test-desktop-file-associations.mjs",
+  "test-generate-desktop-icons.mjs",
   "test-macos-verification.mjs",
   "test-quicklook-config.mjs",
   "test-verify-linux-bundles.mjs",
@@ -217,7 +221,11 @@ export function classifyChangedPaths(changedPaths) {
       ) {
         rustChanged = true;
       }
-      if (p === ".github/workflows/ci.yml" || p === ".github/workflows/ci-full.yml") {
+      if (
+        p === ".github/workflows/ci.yml" ||
+        p === ".github/workflows/ci-full.yml" ||
+        p.startsWith(".github/actions/setup-node-ci/")
+      ) {
         rustChanged = true;
         webkitChanged = true;
         hwpChanged = true;
@@ -335,6 +343,7 @@ export function classifyChangedPaths(changedPaths) {
 
     if (WORKFLOW_SCRIPT_RE.test(p)) {
       domains.add("workflow");
+      if (p === "scripts/verify-licenses.mjs") rustChanged = true;
       continue;
     }
 
@@ -483,7 +492,7 @@ export function resolveChangedPaths({ eventName, baseSha, headSha, runGit = exec
     if (eventName === "push") {
       git(["merge-base", "--is-ancestor", baseSha, headSha]);
     }
-    const output = git(["-c", "core.quotepath=false", "diff", "--name-only", "-z", range]);
+    const output = git(["-c", "core.quotepath=false", "diff", "--no-renames", "--name-only", "-z", range]);
     const rawEntries = output.includes("\0") ? output.split("\0") : output.split(/\r?\n/);
     const paths = rawEntries.map(normalizePath).filter(Boolean);
     return paths.length > 0 ? paths : null;

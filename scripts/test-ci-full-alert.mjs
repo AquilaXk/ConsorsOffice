@@ -36,6 +36,12 @@ test("validateWebhookUrl accepts HTTPS URLs and fails closed on insecure, privat
     "https://bad host/x",
     "https://user:pass@hooks.example.test/notify",
     "https://localhost/notify",
+    "https://localhost./notify",
+    "https://sub.localhost./notify",
+    "https://localhost.localdomain/notify",
+    "https://ip6-localhost/notify",
+    "https://0.1.2.3/notify",
+    "https://100.64.0.1/notify",
     "https://127.0.0.1/notify",
     "https://169.254.169.254/latest/meta-data",
     "https://[::1]/notify",
@@ -73,7 +79,7 @@ test("deliverAlerts writes summary, posts HTTPS webhook, and creates or updates 
   const res1 = await deliverAlerts({
     env,
     fetchImpl: async (url, init) => {
-      posted.push({ url, body: JSON.parse(init.body) });
+      posted.push({ url, redirect: init.redirect, body: JSON.parse(init.body) });
       return { ok: true, status: 200 };
     },
     execFile: (cmd, args, opts) => {
@@ -92,6 +98,7 @@ test("deliverAlerts writes summary, posts HTTPS webhook, and creates or updates 
   assert.equal(res1.webhookSent, true);
   assert.equal(res1.issueAction, "created");
   assert.equal(posted.length, 1);
+  assert.equal(posted[0].redirect, "error", "webhook POST must reject redirects fail-closed");
   assert.equal(posted[0].body.failedJobs.length, 2);
   assert.match(summaries[0], /webkit-dom/);
   assert.match(logs[0], /^::error::/);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -220,6 +220,37 @@ test("workflow changes always run workflow contract tests and exercise CI gates"
     weights,
   });
   assert.ok(peAuditPlan.selectedTests.includes("test-audit-windows-pe-imports.mjs"));
+
+  const nodeActionPlan = buildPushPlan({
+    changedPaths: [".github/actions/setup-node-ci/action.yml"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(nodeActionPlan.rustChanged, true);
+  assert.equal(nodeActionPlan.webkitChanged, true);
+  assert.equal(nodeActionPlan.hwpChanged, true);
+
+  const licenseScriptPlan = buildPushPlan({
+    changedPaths: ["scripts/verify-licenses.mjs"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(licenseScriptPlan.rustChanged, true, "verify-licenses.mjs executes inside rust-clippy");
+
+  for (const [changed, expectedGuard] of [
+    ["THIRD_PARTY_NOTICES.md", "test-about-notice.mjs"],
+    ["scripts/prohibited-terms.mjs", "test-about-notice.mjs"],
+    [".github/ISSUE_TEMPLATE/bug_report.yml", "test-intake-rules.mjs"],
+    ["crates/easyoffice-app/ui/hwp-session.js", "test-file-size-limits.mjs"],
+    ["crates/easyoffice-desktop/src/windows.rs", "test-file-size-limits.mjs"],
+  ]) {
+    const guardPlan = buildPushPlan({
+      changedPaths: [changed],
+      allTestNames: allTests,
+      weights,
+    });
+    assert.ok(guardPlan.selectedTests.includes(expectedGuard), `${changed} must run ${expectedGuard}`);
+  }
 });
 
 test("resolveChangedPaths fails open on workflow_dispatch, zero SHA, invalid SHA, or git error", () => {
@@ -259,9 +290,39 @@ test("resolveChangedPaths fails open on workflow_dispatch, zero SHA, invalid SHA
   );
   const diffArgs = capturedGitArgs.find((args) => args.includes("diff"));
   assert.ok(diffArgs.includes("core.quotepath=false"), "git diff must disable octal path quoting");
+  assert.ok(diffArgs.includes("--no-renames"), "git diff must disable rename collapsing so deleted source paths are classified");
   assert.ok(diffArgs.includes("-z"), "git diff must use NUL-delimited output");
   const koDocs = classifyChangedPaths(["docs/한글 가이드.md"]);
   assert.equal(koDocs.docsOnly, true);
+
+  // Real git repo rename check: renaming a source file into docs/ must still classify the old source path.
+  const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "ci-scope-rename-"));
+  try {
+    const runInRepo = (cmd, args, opts) => execFileSync(cmd, args, { ...opts, cwd: repoDir });
+    const git = (args) => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+    git(["init", "-q"]);
+    git(["config", "user.email", "ci-test@example.invalid"]);
+    git(["config", "user.name", "CI Test"]);
+    fs.mkdirSync(path.join(repoDir, "crates/easyoffice-app/ui"), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, "crates/easyoffice-app/ui/hwp-host.js"), "export const host = 1;\n");
+    git(["add", "crates/easyoffice-app/ui/hwp-host.js"]);
+    git(["commit", "-q", "-m", "initial"]);
+    const base = git(["rev-parse", "HEAD"]);
+    fs.mkdirSync(path.join(repoDir, "docs"), { recursive: true });
+    git(["mv", "crates/easyoffice-app/ui/hwp-host.js", "docs/old-hwp-host.md"]);
+    git(["commit", "-q", "-m", "rename to docs"]);
+    const head = git(["rev-parse", "HEAD"]);
+
+    const renamedPaths = resolveChangedPaths({ eventName: "push", baseSha: base, headSha: head, runGit: runInRepo });
+    assert.ok(renamedPaths.includes("crates/easyoffice-app/ui/hwp-host.js"), "rename must preserve deleted source path");
+    assert.ok(renamedPaths.includes("docs/old-hwp-host.md"), "rename must include destination path");
+    const cls = classifyChangedPaths(renamedPaths);
+    assert.equal(cls.docsOnly, false);
+    assert.equal(cls.hwpChanged, true);
+    assert.equal(cls.webkitChanged, true);
+  } finally {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+  }
 });
 
 test("every GUARD_TESTS entry exists in scripts/ and computeShardCount rejects empty selection", () => {

@@ -90,7 +90,7 @@
     sheetHistory.runtime = { getController: getSheetController, getActiveModule, getActiveSheetCellRef };
 
     const getHistoryMutationEpoch = () => workspaceHistory.getEpoch();
-    const pushRawUndoSnapshot = (snap) => workspaceHistory.pushRecord(snap);
+    const pushRawUndoSnapshot = (snap, meta) => workspaceHistory.pushRecord(snap, meta);
     const commitDeferredUndoSnapshot = pushRawUndoSnapshot;
 
     // Document names (opened or saved file names) are part of the undoable workspace state; the
@@ -786,6 +786,7 @@
       bindPdfHighlightDialog,
       setMaxSteps: (limit) => workspaceHistory?.setMaxSteps?.(limit),
       enforceStepCaps: () => workspaceHistory?.enforceStepCaps?.(),
+      setOnHistoryRecordCommitted: (fn) => workspaceHistory?.setOnRecordCommitted?.(fn),
     };
   }
 

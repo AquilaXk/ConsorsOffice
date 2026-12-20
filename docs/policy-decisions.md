@@ -9266,3 +9266,17 @@
 - **Trade-offs** 빈 시트 1화면 표시 행 수가 16px 밀도 대비 줄어들지만(1302×945 창 기준 42행→30행 이상) 11pt 본문 클리핑과 UI·엔진 기본값 분리가 해소된다. DOC `auto` 줄 높이는 등록된 주요 오피스 글꼴 표와 기본 `1.2` 폴백을 사용하며, 임의 서드파티 글꼴의 실시간 바이너리 OS/2 테이블 파싱은 포함하지 않는다.
 - **Verified by** `scripts/measure-rendering-fidelity.mjs --strict`(재현 45/54 실패 9건 → 수정 후 54/54 통과, 0건 이탈), `node scripts/check-repo-hygiene.mjs`, 전체 Node 스위트, 전체 실 WebKit DOM 4샤드, `.scratch/shots/{before,after}-*.png` 전/후 캡처 및 `.scratch/report-fidelity-web.md`.
 - **Revisit when** 웹 브라우저 원격 디버깅(CDP) 접근이 열린 환경에서 웹 오피스 실화면 DOM 실측을 표본 문서와 1:1 교차 대조하거나, 임의 시스템 글꼴의 OS/2 수직 메트릭을 Font Metrics API/엔진으로 직접 조회할 때.
+
+## PD-538: 코파일럿 편집 리비전(append-only·행위자 구분·복제 되돌리기) 및 내장 MCP 서버(stdio)
+
+- **Status** Implemented (2026-12-20).
+- **Context** 기존 코파일럿은 마지막 한 턴의 실행 취소만 보관해 후속 수동 편집이 생기면 AI 편집을 되돌릴 수 없었고, 사람과 AI의 편집 이력을 구분해 보거나 과거 시점으로 비파괴 복원할 수 없었다. 또한 내장 코파일럿의 문서·시트·슬라이드·PDF·베이스 읽기 도구를 외부 AI 앱과 공유하는 표준 MCP 서버가 없었다.
+- **Decision (`PD-538`)**
+  1. **Append-only 편집 리비전 (`copilot-revisions.js`)**: 작업공간 이력 커밋 경로(`workspace-history.js`, `copilot-actions.js`, `copilot-ghost.js`)를 행위자(`actor: "human" | "ai"`)로 구분해 append-only 리비전 로그(상한 64건·64 MiB)에 기록한다. 코파일럿 패널에 `"바뀐 곳 N"` 막대와 리비전 서랍 UI를 두고, AI 편집 한 번에 되돌리기를 제공한다. 해당 AI 편집 이후 수동 편집(또는 기록되지 않은 이력 epoch 변화)이 있으면 인라인 확인 막대로 함께 되돌릴지 확인한 뒤 실행한다. 되돌리기·복원은 과거 리비전을 삭제하거나 잘라내지 않고 과거 스냅숏을 깊은 복제해 새 `kind: "revert"` 리비전으로 추가한다.
+  2. **내장 MCP 서버 (`crates/consorsoffice-app/src/mcp/`)**: `consorsoffice-app --mcp [--document <FILE>] [--allowed-root <DIR>]`가 코파일럿 읽기 도구 레지스트리(`copilot::schema::shared_read_tool_registry`)와 `inspect_document`를 단일 진실 원천으로 공유하는 동기 JSON-RPC 2.0 stdio 서버를 제공한다. 모든 `tools/call` 입력은 실행 전 클린룸 JSON Schema 검증기(`schema_validate.rs`, 깊이 상한 16·`additionalProperties: false`·열거/범위/필수 필드 검증)를 통과해야 하며, 메시지 줄 크기 상한(2 MiB)·자격증명/숨김 파일 차단(`ensure_safe_inspect_target`)·`--allowed-root`/`--document` 경계를 Fail-Closed로 강제한다.
+  3. **외부 앱 원클릭 등록 UI (`copilot-mcp-ui.js`, `crates/consorsoffice-desktop/src/mcp_register.rs`)**: 코파일럿 더보기 메뉴에서 `외부 AI 앱 연동 (MCP)` 대화상자를 열어 공유 도구 목록과 표준 `mcpServers` 설정을 확인하고 원클릭으로 등록·해제(브라우저 미리 보기에서는 클립보드 복사)한다. WebView는 파일 경로와 실행 명령을 넘기지 않으며, 데스크톱 셸은 서버 측 허용 목록(`user_mcp_config`, `app_mcp_profile`)만 심볼릭 링크 거부·512 KiB 상한·원자적 형제 교체로 갱신한다.
+- **Why** 비파괴 append-only 리비전과 수동 편집 확인은 AI 편집 복구 중 사용자 작업 유실을 막고, 코파일럿과 MCP가 같은 도구 레지스트리와 JSON Schema 검증을 공유하면 외부 AI 앱 연동 시 드리프트와 비정상 입력을 동시에 차단한다.
+- **Trade-offs** 리비전 저장소는 메모리 상한(64건·64 MiB) 안에서 세션 동안 유지되며 파일 저장 시 영구 직렬화하지 않는다. 내장 MCP 서버는 동기 `BufRead`/`Write`로 구현해 외부 비동기 런타임 의존성과 바이너리 증가를 피했으며, 읽기 전용 도구만 노출한다.
+- **Alternatives rejected** 외부 Git 바이너리를 띄워 그림자 저장소로 체크포인트 관리(오프라인 단일 웹뷰 앱에서 외부 도구 의존·잠금 파일 위험), 되돌리기 시 기존 스택을 파괴적 팝(사용자 수동 편집 영구 유실), MCP 서버에 외부 비동기 프레임워크 추가(바이너리 크기·의존성 급증), WebView에서 임의 설정 파일 경로 전달(임의 파일 덮어쓰기 권한 상승 위험).
+- **Verified by** `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p consorsoffice-app` (`mcp`, `cli_args`), `node --test scripts/test-webui-copilot-revisions-mcp-pd528.mjs`, 저장소 위생·디자인 가드, 전체 Node 스위트, 전체 WebKit DOM 4샤드, `.scratch/shots/{before,after}/` 전후 캡처.
+- **Revisit when** 세션 간 리비전 영속화나 MCP 쓰기 도구(사용자 승인 게이트 포함)를 도입할 때.

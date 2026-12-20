@@ -2713,3 +2713,289 @@ del.eo-copilot-del + ins.eo-copilot-ins {
 .eo-copilot-inline-input:focus-visible {
   outline: none;
 }
+
+/* ── 편집 리비전("바뀐 곳 N" 막대 및 append-only 목록 서랍, PD-537) ── */
+.eo-copilot-rev-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--copilot-u-2);
+  padding: var(--copilot-u-1_5) var(--copilot-u-3);
+  background: var(--copilot-composer-bg);
+  border-bottom: 1px solid var(--copilot-composer-border);
+  flex-shrink: 0;
+}
+
+.eo-copilot-rev-bar[hidden] {
+  display: none;
+}
+
+.eo-copilot-rev-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1_5);
+  padding: var(--copilot-u-1) var(--copilot-u-2);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  font-weight: 500;
+  color: var(--copilot-foreground);
+  background: var(--copilot-background);
+  border: 1px solid var(--copilot-border);
+  border-radius: var(--copilot-radius-md);
+  cursor: pointer;
+}
+
+.eo-copilot-rev-toggle:hover {
+  background: var(--copilot-accent);
+}
+
+.eo-copilot-rev-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--copilot-muted-foreground);
+}
+
+.eo-copilot-rev-quick-undo {
+  padding: var(--copilot-u-1) var(--copilot-u-2);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  font-weight: 500;
+  color: var(--copilot-foreground);
+  background: var(--copilot-outline-bg);
+  border: 1px solid var(--copilot-border);
+  border-radius: var(--copilot-radius-md);
+  cursor: pointer;
+}
+
+.eo-copilot-rev-quick-undo:hover:not(:disabled) {
+  background: var(--copilot-accent);
+}
+
+.eo-copilot-rev-quick-undo:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.eo-copilot-rev-quick-undo[hidden] {
+  display: none;
+}
+
+.eo-copilot-rev-drawer {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--copilot-list-max-height);
+  background: var(--copilot-background);
+  border-bottom: 1px solid var(--copilot-composer-border);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.eo-copilot-rev-drawer[hidden] {
+  display: none;
+}
+
+.eo-copilot-rev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--copilot-u-1) var(--copilot-u-2) var(--copilot-u-1) var(--copilot-u-3);
+  border-bottom: 1px solid var(--copilot-composer-border);
+}
+
+.eo-copilot-rev-head-title {
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  font-weight: 600;
+  color: var(--copilot-muted-foreground);
+}
+
+.eo-copilot-rev-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-2);
+  padding: var(--copilot-u-2) var(--copilot-u-3);
+  background: var(--copilot-error-bg);
+  border-bottom: 1px solid var(--copilot-composer-border);
+}
+
+.eo-copilot-rev-confirm[hidden] {
+  display: none;
+}
+
+.eo-copilot-rev-confirm-text {
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-foreground);
+}
+
+.eo-copilot-rev-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--copilot-u-1_5);
+}
+
+.eo-copilot-rev-confirm-ok,
+.eo-copilot-rev-confirm-cancel,
+.eo-copilot-rev-act,
+.eo-copilot-rev-loc {
+  padding: var(--copilot-u-0_5) var(--copilot-u-2);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  border-radius: var(--copilot-radius-sm);
+  cursor: pointer;
+}
+
+.eo-copilot-rev-confirm-ok {
+  color: var(--copilot-primary-foreground);
+  background: var(--copilot-destructive);
+  border: 1px solid var(--copilot-destructive);
+}
+
+.eo-copilot-rev-confirm-cancel,
+.eo-copilot-rev-act {
+  color: var(--copilot-foreground);
+  background: var(--copilot-background);
+  border: 1px solid var(--copilot-border);
+}
+
+.eo-copilot-rev-act:hover:not(:disabled),
+.eo-copilot-rev-confirm-cancel:hover {
+  background: var(--copilot-accent);
+}
+
+.eo-copilot-rev-act:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.eo-copilot-rev-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: var(--copilot-u-1_5) var(--copilot-u-2);
+  gap: var(--copilot-u-1_5);
+}
+
+.eo-copilot-rev-empty {
+  padding: var(--copilot-u-3);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-muted-foreground);
+  text-align: center;
+}
+
+.eo-copilot-rev-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-1);
+  padding: var(--copilot-u-2);
+  background: var(--copilot-composer-bg);
+  border: 1px solid var(--copilot-border);
+  border-radius: var(--copilot-radius-md);
+}
+
+.eo-copilot-rev-item-top {
+  display: flex;
+  align-items: center;
+  gap: var(--copilot-u-1_5);
+  min-width: 0;
+}
+
+.eo-copilot-rev-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--copilot-u-1_5);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  font-weight: 600;
+  border-radius: var(--copilot-radius-sm);
+  flex-shrink: 0;
+}
+
+.eo-copilot-rev-badge--ai {
+  color: var(--copilot-primary-foreground);
+  background: var(--copilot-primary);
+}
+
+.eo-copilot-rev-badge--human {
+  color: var(--copilot-foreground);
+  background: var(--copilot-muted);
+}
+
+.eo-copilot-rev-badge--revert {
+  color: var(--copilot-foreground);
+  background: var(--copilot-accent);
+  border: 1px solid var(--copilot-border);
+}
+
+.eo-copilot-rev-seq,
+.eo-copilot-rev-time,
+.eo-copilot-rev-tag {
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-muted-foreground);
+  flex-shrink: 0;
+}
+
+.eo-copilot-rev-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-foreground);
+}
+
+.eo-copilot-rev-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--copilot-u-1);
+}
+
+.eo-copilot-rev-locs,
+.eo-copilot-rev-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--copilot-u-1);
+}
+
+.eo-copilot-rev-loc {
+  color: var(--copilot-muted-foreground);
+  background: var(--copilot-background);
+  border: 1px solid var(--copilot-border);
+}
+
+.eo-copilot-rev-loc:hover {
+  color: var(--copilot-foreground);
+  background: var(--copilot-accent);
+}
+
+#copilot-mcp-dialog .dialog-label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+#copilot-mcp-dialog .dialog-preview-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#copilot-mcp-dialog #copilot-mcp-config {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: 15em;
+  padding: var(--space-2) var(--space-3);
+  font-family: monospace;
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  resize: vertical;
+}

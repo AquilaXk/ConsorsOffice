@@ -62,6 +62,7 @@
       noteActivity,
       extractEditableDocumentText,
       localScrubPii,
+      onAiEditCommitted,
     } = deps;
 
     const { colName, parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
@@ -101,6 +102,12 @@
       boardApi: { existing: extOps.boardExistingFrames, frames: extOps.boardNewFrames },
       goToPdfPage: (page) => extOps.locatePdfTarget({ page }),
     });
+    function recordCommittedAiTurn(beforeSnap, turnId, mod, locations) {
+      commitDeferredUndoSnapshot(beforeSnap, { actor: "ai", turnId });
+      const epochAfter = getHistoryMutationEpoch?.();
+      lastUndoEntry = { turnId, snapshot: beforeSnap, epoch: epochAfter };
+      onAiEditCommitted?.({ module: mod, turnId, locations: locations || [], beforeSnapshot: beforeSnap, afterSnapshot: captureWorkspaceSnapshot(false), epochAfter });
+    }
     const realTurn = host.__CONSORSOFFICE_COPILOT_REAL_TURN__.createRealPerformance({
       ...deps, document, performer, docBlocksOf, blockText: preview.blockText, buildDocBlockElement, onPresenceCursor,
       isEmbedHwp: () => Boolean(extOps.getEmbedHwpHost()),
@@ -109,9 +116,9 @@
       boardApi: { existing: extOps.boardExistingFrames, frames: extOps.boardNewFrames },
       createCursor: () => cursorApi.createCopilotCursor({ document, win: host }),
       applyOperations: (...args) => applyOperations(...args),
-      commit: (beforeSnap, turnId, mod) => {
+      commit: (beforeSnap, turnId, mod, locations) => {
         if (mod === "HWP" && extOps.getEmbedHwpHost()) lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration };
-        else { commitDeferredUndoSnapshot(beforeSnap); lastUndoEntry = { turnId, snapshot: beforeSnap, epoch: getHistoryMutationEpoch?.() }; }
+        else recordCommittedAiTurn(beforeSnap, turnId, mod, locations);
         noteActivity?.();
       },
       setActiveRun: (run) => { activeRun = run; },
@@ -814,9 +821,8 @@
 
       // `noCommit`: 한 턴의 되돌리기 한 단계는 부르는 쪽이 마지막에 한 번 남긴다(실제 조작과 섞어 적용할 때).
       if (!options.dryRun && !options.noCommit) {
-        commitDeferredUndoSnapshot(beforeSnap);
+        recordCommittedAiTurn(beforeSnap, turnId, mod, derivedLocations);
         noteActivity?.();
-        lastUndoEntry = { turnId, snapshot: beforeSnap, epoch: getHistoryMutationEpoch?.() };
       }
       return { applied: true, locations: derivedLocations };
     }

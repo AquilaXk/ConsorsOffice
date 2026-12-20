@@ -48,4 +48,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "delete_recovery_snapshot",
     "get_copilot_shared_state",
     "set_copilot_shared_state",
+    "get_mcp_registration_status",
+    "register_mcp_server",
 ];

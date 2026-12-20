@@ -44,6 +44,10 @@
     get: "get_copilot_shared_state",
     set: "set_copilot_shared_state",
   });
+  const MCP_REGISTER_COMMANDS = Object.freeze({
+    status: "get_mcp_registration_status",
+    register: "register_mcp_server",
+  });
   // Update notice (PD-103): the shell checks for a newer release and installs it (signed package);
   // the page only reads the state, switches the check on or off and asks the shell to start the
   // install or to open the release page (it passes no address and no package).
@@ -263,6 +267,11 @@
     get: () => callShell(COPILOT_SHARED_COMMANDS.get, {}),
     set: (state) => callShell(COPILOT_SHARED_COMMANDS.set, { state: state && typeof state === "object" ? state : {} }),
   });
+  const mcpRegister = Object.freeze({
+    status: () => callShell(MCP_REGISTER_COMMANDS.status, {}),
+    apply: (targetId, action) =>
+      callShell(MCP_REGISTER_COMMANDS.register, { request: { targetId: String(targetId || ""), action: String(action || "") } }),
+  });
   const recovery = Object.freeze({
     save: (entry) => {
       const args = {
@@ -304,5 +313,5 @@
     return callShell(command, args || {});
   }
 
-  host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, recovery, copilotShared, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
+  host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, recovery, copilotShared, mcpRegister, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

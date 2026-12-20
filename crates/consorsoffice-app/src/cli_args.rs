@@ -27,6 +27,9 @@ Options:
   --sheet <NAME>     Target sheet name for --inspect on spreadsheet files.
   --range <A1[:B2]>  Target A1 cell/range (e.g. A1:D20 or Sheet1!A1:D20) for --inspect.
   --max-items <N>    Maximum items returned per readback collection (1-10000, default 1000).
+  --mcp              Run the embedded MCP stdio server sharing the Copilot tool registry.
+  --document <FILE>  Pin a default/single document path for --mcp.
+  --allowed-root <D> Restrict --mcp file reads to directory D.
   --self-test        Run the engine integrity self-test (alias: --doctor).
   --bootstrap        Print the workspace bootstrap JSON and exit (alias: --headless).
   -h, --help         Print this help and exit.
@@ -66,6 +69,13 @@ pub struct InspectArgs {
     pub max_items: Option<usize>,
 }
 
+/// Options for `--mcp` embedded stdio server (`PD-528`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct McpArgs {
+    pub document: Option<String>,
+    pub allowed_root: Option<String>,
+}
+
 /// Fully parsed command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CliCommand {
@@ -76,6 +86,7 @@ pub enum CliCommand {
         open_browser: bool,
     },
     Inspect(InspectArgs),
+    Mcp(McpArgs),
     Bootstrap,
     /// No arguments: the caller picks WebUI or bootstrap based on platform/environment.
     Implicit,
@@ -88,6 +99,7 @@ pub enum CliError {
     InvalidMaxItems(String),
     MissingOptionValue(String),
     InspectModifierWithoutTarget(String),
+    McpModifierWithoutTarget(String),
     ConflictingOptions(String),
     UnknownOption(String),
     UnsupportedFileArgument(String),
@@ -110,6 +122,9 @@ impl fmt::Display for CliError {
             }
             CliError::InspectModifierWithoutTarget(option) => {
                 write!(f, "option '{option}' requires --inspect <FILE>")
+            }
+            CliError::McpModifierWithoutTarget(option) => {
+                write!(f, "option '{option}' requires --mcp")
             }
             CliError::ConflictingOptions(detail) => write!(f, "conflicting options: {detail}"),
             CliError::UnknownOption(option) => write!(f, "unknown option '{option}'"),
@@ -174,6 +189,9 @@ pub fn parse_cli_args<S: AsRef<str>>(args: &[S]) -> Result<CliCommand, CliError>
     let mut inspect_sheet: Option<String> = None;
     let mut inspect_range: Option<String> = None;
     let mut inspect_max_items: Option<usize> = None;
+    let mut mcp = false;
+    let mut mcp_document: Option<String> = None;
+    let mut mcp_allowed_root: Option<String> = None;
 
     let mut index = 0;
     while index < args.len() {
@@ -220,6 +238,32 @@ pub fn parse_cli_args<S: AsRef<str>>(args: &[S]) -> Result<CliCommand, CliError>
                 }
                 let val = take_option_value(args, &mut index, "--max-items")?;
                 inspect_max_items = Some(parse_max_items(&val)?);
+            }
+            "--mcp" => mcp = true,
+            "--document" => {
+                if mcp_document.is_some() {
+                    return Err(CliError::DuplicateOption("--document".to_string()));
+                }
+                mcp_document = Some(take_option_value(args, &mut index, "--document")?);
+            }
+            "--allowed-root" => {
+                if mcp_allowed_root.is_some() {
+                    return Err(CliError::DuplicateOption("--allowed-root".to_string()));
+                }
+                mcp_allowed_root = Some(take_option_value(args, &mut index, "--allowed-root")?);
+            }
+            _ if arg.starts_with("--document=") => {
+                if mcp_document.is_some() {
+                    return Err(CliError::DuplicateOption("--document".to_string()));
+                }
+                mcp_document = Some(take_inline_value(arg, "--document=", "--document")?);
+            }
+            _ if arg.starts_with("--allowed-root=") => {
+                if mcp_allowed_root.is_some() {
+                    return Err(CliError::DuplicateOption("--allowed-root".to_string()));
+                }
+                mcp_allowed_root =
+                    Some(take_inline_value(arg, "--allowed-root=", "--allowed-root")?);
             }
             _ if arg.starts_with("--serve=") => {
                 if serve.is_some() {
@@ -282,6 +326,30 @@ pub fn parse_cli_args<S: AsRef<str>>(args: &[S]) -> Result<CliCommand, CliError>
                 "--max-items".to_string(),
             ));
         }
+    }
+
+    if !mcp {
+        if mcp_document.is_some() {
+            return Err(CliError::McpModifierWithoutTarget("--document".to_string()));
+        }
+        if mcp_allowed_root.is_some() {
+            return Err(CliError::McpModifierWithoutTarget(
+                "--allowed-root".to_string(),
+            ));
+        }
+    }
+
+    if mcp {
+        if inspect_path.is_some() || self_test || serve.is_some() || open_browser || bootstrap {
+            return Err(CliError::ConflictingOptions(
+                "--mcp cannot be combined with --inspect, --serve, --open, --self-test, or --bootstrap"
+                    .to_string(),
+            ));
+        }
+        return Ok(CliCommand::Mcp(McpArgs {
+            document: mcp_document,
+            allowed_root: mcp_allowed_root,
+        }));
     }
 
     if let Some(path) = inspect_path {
@@ -498,6 +566,33 @@ mod tests {
     }
 
     #[cfg(feature = "embed-webui")]
+    #[test]
+    fn mcp_parses_options_and_rejects_conflicts_or_orphan_modifiers() {
+        assert_eq!(parse(&["--mcp"]), Ok(CliCommand::Mcp(McpArgs::default())));
+        assert_eq!(
+            parse(&["--mcp", "--document", "a.docx", "--allowed-root=/tmp/work"]),
+            Ok(CliCommand::Mcp(McpArgs {
+                document: Some("a.docx".to_string()),
+                allowed_root: Some("/tmp/work".to_string()),
+            }))
+        );
+        assert_eq!(
+            parse(&["--document", "a.docx"]),
+            Err(CliError::McpModifierWithoutTarget("--document".to_string()))
+        );
+        assert_eq!(
+            parse(&["--allowed-root", "/tmp"]),
+            Err(CliError::McpModifierWithoutTarget(
+                "--allowed-root".to_string()
+            ))
+        );
+        assert!(matches!(
+            parse(&["--mcp", "--serve"]),
+            Err(CliError::ConflictingOptions(_))
+        ));
+        assert!(CLI_USAGE.contains("--mcp"));
+    }
+
     #[test]
     fn explicit_busy_port_fails_while_default_port_may_fall_back() {
         let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

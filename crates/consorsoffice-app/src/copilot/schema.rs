@@ -16,6 +16,59 @@ pub struct NativeToolInvocation {
     pub arguments_json: String,
 }
 
+/// 코파일럿과 내장 MCP 서버가 함께 공유하는 읽기 도구 명세 (PD-528).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CopilotToolSpec {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub parameters_json: &'static str,
+    pub module: CopilotModule,
+}
+
+const SHARED_READ_TOOLS: &[CopilotToolSpec] = &[
+    CopilotToolSpec {
+        name: "read_doc_blocks",
+        description: "지정 범위의 문단을 추가로 읽는다.",
+        parameters_json: READ_DOC_SCHEMA,
+        module: CopilotModule::Doc,
+    },
+    CopilotToolSpec {
+        name: "read_sheet_range",
+        description: "지정한 셀 범위의 수식과 값을 읽는다.",
+        parameters_json: READ_SHEET_SCHEMA,
+        module: CopilotModule::Sheet,
+    },
+    CopilotToolSpec {
+        name: "find_sheet_cells",
+        description: "시트에서 검색어가 들어 있는 셀을 찾는다.",
+        parameters_json: FIND_SHEET_SCHEMA,
+        module: CopilotModule::Sheet,
+    },
+    CopilotToolSpec {
+        name: "search_pdf_pages",
+        description: "PDF 전체 쪽에서 검색어가 있는 쪽과 발췌문을 찾는다.",
+        parameters_json: SEARCH_PDF_SCHEMA,
+        module: CopilotModule::Pdf,
+    },
+    CopilotToolSpec {
+        name: "read_base_records",
+        description: "현재 베이스 테이블의 레코드를 오프셋과 검색어로 추가 조회한다.",
+        parameters_json: READ_BASE_SCHEMA,
+        module: CopilotModule::Base,
+    },
+    CopilotToolSpec {
+        name: "read_slides",
+        description: "지정한 번호부터 슬라이드의 제목·항목·노트·개체를 모두 읽는다. 문맥에는 활성 슬라이드만 자세히 있다.",
+        parameters_json: READ_SLIDES_SCHEMA,
+        module: CopilotModule::Slide,
+    },
+];
+
+/// 코파일럿과 MCP 서버가 공유하는 단일 도구 레지스트리.
+pub fn shared_read_tool_registry() -> &'static [CopilotToolSpec] {
+    SHARED_READ_TOOLS
+}
+
 struct ToolDef {
     name: &'static str,
     description: &'static str,
@@ -119,41 +172,19 @@ fn read_tools_for_module(req: &CopilotRunRequest) -> Vec<ToolDef> {
     if req.lightweight || req.command.is_some() {
         return Vec::new();
     }
-    match req.module {
-        CopilotModule::Doc | CopilotModule::Hwp => vec![ToolDef {
-            name: "read_doc_blocks",
-            description: "지정 범위의 문단을 추가로 읽는다.",
-            parameters_json: READ_DOC_SCHEMA,
-        }],
-        CopilotModule::Sheet => vec![
-            ToolDef {
-                name: "read_sheet_range",
-                description: "지정한 셀 범위의 수식과 값을 읽는다.",
-                parameters_json: READ_SHEET_SCHEMA,
-            },
-            ToolDef {
-                name: "find_sheet_cells",
-                description: "시트에서 검색어가 들어 있는 셀을 찾는다.",
-                parameters_json: FIND_SHEET_SCHEMA,
-            },
-        ],
-        CopilotModule::Pdf => vec![ToolDef {
-            name: "search_pdf_pages",
-            description: "PDF 전체 쪽에서 검색어가 있는 쪽과 발췌문을 찾는다.",
-            parameters_json: SEARCH_PDF_SCHEMA,
-        }],
-        CopilotModule::Base => vec![ToolDef {
-            name: "read_base_records",
-            description: "현재 베이스 테이블의 레코드를 오프셋과 검색어로 추가 조회한다.",
-            parameters_json: READ_BASE_SCHEMA,
-        }],
-        CopilotModule::Slide => vec![ToolDef {
-            name: "read_slides",
-            description: "지정한 번호부터 슬라이드의 제목·항목·노트·개체를 모두 읽는다. 문맥에는 활성 슬라이드만 자세히 있다.",
-            parameters_json: READ_SLIDES_SCHEMA,
-        }],
-        _ => Vec::new(),
-    }
+    let target_module = match req.module {
+        CopilotModule::Hwp => CopilotModule::Doc,
+        other => other,
+    };
+    SHARED_READ_TOOLS
+        .iter()
+        .filter(|spec| spec.module == target_module)
+        .map(|spec| ToolDef {
+            name: spec.name,
+            description: spec.description,
+            parameters_json: spec.parameters_json,
+        })
+        .collect()
 }
 
 pub fn has_emitted_tools(req: &CopilotRunRequest) -> bool {

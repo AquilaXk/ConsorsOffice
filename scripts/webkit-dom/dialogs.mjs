@@ -459,6 +459,7 @@ const DOC_DIALOGS = [
   ["문장 진단 및 요약", "smart-dialog", [DOC_MENU("smart-diagnose")]],
   ["문서 엔진 성능 진단", "bench-dialog", [paletteCommand("성능 진단", "문서 엔진 성능 진단")]],
   ["코파일럿 모델 설정", "copilot-model-dialog", [press("#btn-copilot-toggle"), press("#btn-copilot-more"), press("#btn-copilot-settings")]],
+  ["코파일럿 MCP 연동", "copilot-mcp-dialog", [press("#btn-copilot-toggle"), press("#btn-copilot-more"), press("#btn-copilot-mcp")]],
 ];
 
 /** Violations the step may still have (`KNOWN_DIALOG_VIOLATIONS`), minus what the browser's fonts decide: a clipped box is listed but its absence is not an error. */

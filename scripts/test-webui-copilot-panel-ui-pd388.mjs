@@ -266,7 +266,7 @@ test("the header menu opens with 새 대화 and 모델 설정, and 새 대화 em
   userClick(more);
   assert.equal(menu.hidden, false);
   assert.equal(more.getAttribute("aria-expanded"), "true");
-  assert.deepEqual(Array.from(menu.querySelectorAll("button")).map((b) => b.textContent.trim()), ["새 대화", "텍스트 예측", "모델 설정"]);
+  assert.deepEqual(Array.from(menu.querySelectorAll("button")).map((b) => b.textContent.trim()), ["새 대화", "텍스트 예측", "외부 AI 앱 연동 (MCP)", "모델 설정"]);
   userClick(document.getElementById("btn-copilot-new"));
   assert.equal(menu.hidden, true, "picking an item closes the menu");
   assert.equal(document.getElementById("copilot-thread").children.length, 0);

@@ -1,0 +1,387 @@
+//! One-click external MCP client registration for the embedded stdio server (PD-528).
+//!
+//! Security boundary:
+//! - The WebView never passes or receives filesystem paths or executable commands.
+//! - Target config locations are selected strictly by an allowlisted opaque `targetId`.
+//! - Symlinks, oversized config files (> 512 KiB), and malformed JSON fail closed without writing.
+//! - Existing unrelated keys and other `mcpServers` entries are preserved; writes use atomic
+//!   sibling replacement (`write_document_bytes`).
+
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use tauri::{AppHandle, Manager};
+
+use crate::save_file::write_document_bytes;
+use crate::sensitive_path::ensure_safe_symlink_target;
+use crate::shell_caller::ShellCaller;
+use crate::IpcError;
+
+pub const MCP_SERVER_KEY: &str = "consorsoffice";
+pub const MAX_MCP_CONFIG_BYTES: usize = 512 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpTargetKind {
+    UserMcpConfig,
+    AppMcpProfile,
+}
+
+impl McpTargetKind {
+    pub fn parse(id: &str) -> Result<Self, String> {
+        match id.trim() {
+            "user_mcp_config" => Ok(Self::UserMcpConfig),
+            "app_mcp_profile" => Ok(Self::AppMcpProfile),
+            other => Err(format!("지원하지 않는 MCP 등록 대상입니다: {other}")),
+        }
+    }
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::UserMcpConfig => "user_mcp_config",
+            Self::AppMcpProfile => "app_mcp_profile",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::UserMcpConfig => "사용자 표준 MCP 설정",
+            Self::AppMcpProfile => "로컬 앱 MCP 프로필",
+        }
+    }
+
+    pub const fn all() -> &'static [Self] {
+        &[Self::UserMcpConfig, Self::AppMcpProfile]
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct McpRegisterRequest {
+    pub target_id: String,
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpTargetStatus {
+    pub id: String,
+    pub label: String,
+    pub registered: bool,
+    pub exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpRegistrationSnapshot {
+    pub server_name: String,
+    pub targets: Vec<McpTargetStatus>,
+}
+
+fn resolve_mcp_command() -> String {
+    let exe_name = if cfg!(target_os = "windows") {
+        "consorsoffice-app.exe"
+    } else {
+        "consorsoffice-app"
+    };
+    if let Ok(cur) = std::env::current_exe() {
+        if let Some(dir) = cur.parent() {
+            let sibling = dir.join(exe_name);
+            if sibling.is_file() {
+                if let Some(s) = sibling.to_str() {
+                    return s.to_string();
+                }
+            }
+        }
+    }
+    exe_name.to_string()
+}
+
+fn resolve_target_path(
+    kind: McpTargetKind,
+    config_root: Option<&Path>,
+    app_data_root: &Path,
+) -> Result<PathBuf, String> {
+    match kind {
+        McpTargetKind::UserMcpConfig => {
+            let base = config_root
+                .ok_or_else(|| "사용자 설정 디렉터리를 확인할 수 없습니다.".to_string())?;
+            Ok(base.join("mcp").join("servers.json"))
+        }
+        McpTargetKind::AppMcpProfile => Ok(app_data_root.join("mcp-servers.json")),
+    }
+}
+
+fn reject_symlink_if_exists(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err("심볼릭 링크로 연결된 설정 파일은 수정할 수 없습니다.".to_string());
+            }
+            if !meta.is_file() {
+                return Err("대상 경로가 일반 파일이 아닙니다.".to_string());
+            }
+            ensure_safe_symlink_target(path)
+                .map_err(|err| format!("설정 파일 경로 검증에 실패했습니다: {err}"))?;
+            Ok(())
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("설정 파일 상태를 확인할 수 없습니다: {err}")),
+    }
+}
+
+fn read_existing_config(path: &Path) -> Result<Option<Value>, String> {
+    reject_symlink_if_exists(path)?;
+    let file = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(format!("설정 파일을 열 수 없습니다: {err}")),
+    };
+    let meta = file
+        .metadata()
+        .map_err(|err| format!("설정 파일 메타데이터를 읽을 수 없습니다: {err}"))?;
+    if !meta.is_file() {
+        return Err("대상 경로가 일반 파일이 아닙니다.".to_string());
+    }
+    if meta.len() > MAX_MCP_CONFIG_BYTES as u64 {
+        return Err(format!(
+            "기존 MCP 설정 파일이 허용 상한({} KiB)을 초과했습니다.",
+            MAX_MCP_CONFIG_BYTES / 1024
+        ));
+    }
+    let mut raw = Vec::with_capacity(meta.len() as usize);
+    file.take((MAX_MCP_CONFIG_BYTES + 1) as u64)
+        .read_to_end(&mut raw)
+        .map_err(|err| format!("설정 파일을 읽지 못했습니다: {err}"))?;
+    if raw.len() > MAX_MCP_CONFIG_BYTES {
+        return Err(format!(
+            "기존 MCP 설정 파일이 허용 상한({} KiB)을 초과했습니다.",
+            MAX_MCP_CONFIG_BYTES / 1024
+        ));
+    }
+    if raw.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Some(json!({})));
+    }
+    let parsed: Value = serde_json::from_slice(&raw)
+        .map_err(|err| format!("기존 MCP 설정 JSON 형식이 올바르지 않습니다: {err}"))?;
+    if !parsed.is_object() {
+        return Err("기존 MCP 설정 최상위는 JSON 객체여야 합니다.".to_string());
+    }
+    Ok(Some(parsed))
+}
+
+fn inspect_target_status(path: &Path, kind: McpTargetKind) -> McpTargetStatus {
+    match read_existing_config(path) {
+        Ok(Some(doc)) => {
+            let registered = doc
+                .get("mcpServers")
+                .and_then(Value::as_object)
+                .is_some_and(|servers| servers.contains_key(MCP_SERVER_KEY));
+            McpTargetStatus {
+                id: kind.id().to_string(),
+                label: kind.label().to_string(),
+                registered,
+                exists: true,
+            }
+        }
+        Ok(None) | Err(_) => McpTargetStatus {
+            id: kind.id().to_string(),
+            label: kind.label().to_string(),
+            registered: false,
+            exists: false,
+        },
+    }
+}
+
+pub fn apply_registration_at_path(
+    path: &Path,
+    action: &str,
+    command: &str,
+) -> Result<bool, String> {
+    let register = match action.trim() {
+        "register" => true,
+        "unregister" => false,
+        other => return Err(format!("지원하지 않는 MCP 등록 작업입니다: {other}")),
+    };
+
+    if let Some(parent) = path.parent() {
+        if let Ok(meta) = fs::symlink_metadata(parent) {
+            if meta.file_type().is_symlink() {
+                return Err("심볼릭 링크 디렉터리에는 MCP 설정을 기록할 수 없습니다.".to_string());
+            }
+        }
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("MCP 설정 디렉터리를 만들지 못했습니다: {err}"))?;
+    }
+
+    let mut root_val = read_existing_config(path)?.unwrap_or_else(|| json!({}));
+    let root_obj = root_val
+        .as_object_mut()
+        .ok_or_else(|| "MCP 설정 최상위는 JSON 객체여야 합니다.".to_string())?;
+
+    let servers_val = root_obj
+        .entry("mcpServers".to_string())
+        .or_insert_with(|| Value::Object(Map::new()));
+    let servers = servers_val
+        .as_object_mut()
+        .ok_or_else(|| "기존 설정의 'mcpServers' 항목이 객체가 아닙니다.".to_string())?;
+
+    if register {
+        servers.insert(
+            MCP_SERVER_KEY.to_string(),
+            json!({
+                "command": command,
+                "args": ["--mcp"]
+            }),
+        );
+    } else {
+        servers.remove(MCP_SERVER_KEY);
+    }
+
+    let serialized = serde_json::to_vec_pretty(&root_val)
+        .map_err(|err| format!("MCP 설정 JSON 직렬화에 실패했습니다: {err}"))?;
+    if serialized.len() > MAX_MCP_CONFIG_BYTES {
+        return Err("MCP 설정 파일 크기가 허용 상한을 초과했습니다.".to_string());
+    }
+    write_document_bytes(path, &serialized)
+        .map_err(|err| format!("MCP 설정 파일을 저장하지 못했습니다: {err}"))?;
+    Ok(register)
+}
+
+fn collect_status(config_root: Option<&Path>, app_data_root: &Path) -> McpRegistrationSnapshot {
+    let targets = McpTargetKind::all()
+        .iter()
+        .map(
+            |&kind| match resolve_target_path(kind, config_root, app_data_root) {
+                Ok(path) => inspect_target_status(&path, kind),
+                Err(_) => McpTargetStatus {
+                    id: kind.id().to_string(),
+                    label: kind.label().to_string(),
+                    registered: false,
+                    exists: false,
+                },
+            },
+        )
+        .collect();
+    McpRegistrationSnapshot {
+        server_name: MCP_SERVER_KEY.to_string(),
+        targets,
+    }
+}
+
+#[tauri::command]
+pub async fn get_mcp_registration_status(
+    _caller: ShellCaller,
+    app: AppHandle,
+) -> Result<McpRegistrationSnapshot, IpcError> {
+    let app_data = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| IpcError::new("앱 데이터 폴더를 확인할 수 없습니다."))?;
+    let config_root = app.path().config_dir().ok();
+    tauri::async_runtime::spawn_blocking(move || collect_status(config_root.as_deref(), &app_data))
+        .await
+        .map_err(|_| IpcError::new("MCP 등록 상태를 확인하지 못했습니다."))
+}
+
+#[tauri::command]
+pub async fn register_mcp_server(
+    _caller: ShellCaller,
+    app: AppHandle,
+    request: McpRegisterRequest,
+) -> Result<McpRegistrationSnapshot, IpcError> {
+    let kind = McpTargetKind::parse(&request.target_id).map_err(IpcError::new)?;
+    let app_data = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| IpcError::new("앱 데이터 폴더를 확인할 수 없습니다."))?;
+    let config_root = app.path().config_dir().ok();
+    let action = request.action;
+    tauri::async_runtime::spawn_blocking(move || {
+        let target_path = resolve_target_path(kind, config_root.as_deref(), &app_data)?;
+        let command = resolve_mcp_command();
+        apply_registration_at_path(&target_path, &action, &command)?;
+        Ok::<McpRegistrationSnapshot, String>(collect_status(config_root.as_deref(), &app_data))
+    })
+    .await
+    .map_err(|_| IpcError::new("MCP 서버 등록 작업이 중단되었습니다."))?
+    .map_err(IpcError::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "consorsoffice-mcp-reg-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn register_preserves_existing_servers_and_unregisters_cleanly() {
+        let dir = temp_dir("roundtrip");
+        let cfg = dir.join("servers.json");
+        fs::write(
+            &cfg,
+            r#"{"mcpServers":{"other":{"command":"other-bin","args":[]}},"extraKey":true}"#,
+        )
+        .unwrap();
+
+        assert!(apply_registration_at_path(&cfg, "register", "/opt/consorsoffice-app").unwrap());
+        let saved: Value = serde_json::from_slice(&fs::read(&cfg).unwrap()).unwrap();
+        assert_eq!(saved["extraKey"], json!(true));
+        assert_eq!(saved["mcpServers"]["other"]["command"], json!("other-bin"));
+        assert_eq!(
+            saved["mcpServers"][MCP_SERVER_KEY]["command"],
+            json!("/opt/consorsoffice-app")
+        );
+        assert_eq!(
+            saved["mcpServers"][MCP_SERVER_KEY]["args"],
+            json!(["--mcp"])
+        );
+
+        assert!(!apply_registration_at_path(&cfg, "unregister", "/opt/consorsoffice-app").unwrap());
+        let after: Value = serde_json::from_slice(&fs::read(&cfg).unwrap()).unwrap();
+        assert!(after["mcpServers"].get(MCP_SERVER_KEY).is_none());
+        assert_eq!(after["mcpServers"]["other"]["command"], json!("other-bin"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_unknown_target_invalid_action_and_malformed_json() {
+        assert!(McpTargetKind::parse("arbitrary/../../path").is_err());
+
+        let dir = temp_dir("invalid");
+        let cfg = dir.join("broken.json");
+        fs::write(&cfg, "{not valid json").unwrap();
+        assert!(apply_registration_at_path(&cfg, "register", "consorsoffice-app").is_err());
+        assert!(apply_registration_at_path(&cfg, "delete-all", "consorsoffice-app").is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_symlink_config_file() {
+        use std::os::unix::fs::symlink;
+        let dir = temp_dir("symlink");
+        let real = dir.join("real.json");
+        let link = dir.join("servers.json");
+        fs::write(&real, "{}").unwrap();
+        symlink(&real, &link).unwrap();
+        let err = apply_registration_at_path(&link, "register", "consorsoffice-app").unwrap_err();
+        assert!(err.contains("심볼릭 링크"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

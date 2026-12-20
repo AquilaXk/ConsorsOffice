@@ -76,7 +76,7 @@
           return { applied: false, locations: [], interrupted: true, discarded: true };
         }
         if (state.discarded) return { applied: false, locations: [], interrupted: true, discarded: true };
-        if (applied) commit(beforeSnap, turnId, mod);
+        if (applied) commit(beforeSnap, turnId, mod, locations);
         return { applied, locations, interrupted };
       } finally {
         endRun();

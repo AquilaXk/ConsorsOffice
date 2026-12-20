@@ -1,5 +1,6 @@
 use consorsoffice_app::cli_args::{parse_cli_args, CliCommand, ServePort, CLI_USAGE};
 use consorsoffice_app::inspect_cli::run_inspect_cli;
+use consorsoffice_app::mcp::run_mcp_stdio;
 #[cfg(feature = "embed-webui")]
 use consorsoffice_app::serve_webui;
 use consorsoffice_app::{run_self_test, ConsorsOfficeIpcRouter};
@@ -50,6 +51,13 @@ fn main() -> ExitCode {
             }
             Err(err) => {
                 eprintln!("Inspect error: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        CliCommand::Mcp(ref mcp_args) => match run_mcp_stdio(mcp_args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("MCP server error: {err}");
                 ExitCode::FAILURE
             }
         },

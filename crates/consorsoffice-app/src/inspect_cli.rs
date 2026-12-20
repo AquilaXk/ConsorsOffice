@@ -56,7 +56,7 @@ pub fn ensure_safe_inspect_target(canonical: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn read_bounded_regular_file(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
+pub(crate) fn read_bounded_regular_file(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
     let sym_meta = fs::symlink_metadata(path)
         .map_err(|err| format!("파일을 확인할 수 없습니다 ('{}'): {err}", path.display()))?;
     #[expect(

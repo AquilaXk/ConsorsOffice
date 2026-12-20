@@ -23,6 +23,7 @@ mod linux_runtime;
 #[cfg(unix)]
 mod linux_signal;
 mod macos_language;
+mod mcp_register;
 mod open_feedback;
 mod open_link;
 mod os_recent;
@@ -562,6 +563,8 @@ fn main() {
             recovery::delete_recovery_snapshot,
             copilot_shared::get_copilot_shared_state,
             copilot_shared::set_copilot_shared_state,
+            mcp_register::get_mcp_registration_status,
+            mcp_register::register_mcp_server,
         ])
         .setup(move |app| {
             let app_data_dir = app.path().app_data_dir().ok();

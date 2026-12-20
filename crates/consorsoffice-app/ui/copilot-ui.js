@@ -31,7 +31,17 @@
 
   function createCopilotUi(deps) {
     const { document, invokeIpc, canStreamIpc, getActiveModule, isImeComposing, setStatusFeedback } = deps;
-    const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__(deps);
+    const revisionsApi = host.__CONSORSOFFICE_COPILOT_REVISIONS__;
+    let revisionsPanel = null;
+    const revisionStore = revisionsApi?.createRevisionStore?.({
+      captureSnapshot: deps.captureWorkspaceSnapshot, restoreSnapshot: deps.restoreWorkspaceSnapshot,
+      commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot, getHistoryMutationEpoch: deps.getHistoryMutationEpoch,
+      getActiveModule, syncAfterRestore: () => { host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.(); deps.noteActivity?.(); },
+      onChange: () => revisionsPanel?.render(),
+    }) || null;
+    const onAiEditCommitted = (info) => revisionStore?.recordAiEdit(info);
+    const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted });
+    const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const editMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
     const icons = host.__CONSORSOFFICE_ICONS__;
     const compact = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
@@ -78,7 +88,7 @@
       isModelConfigured: () => modelUi.isConfigured(),
       getProviderPayload: () => modelUi.currentProviderPayload(),
       getFastProviderPayload: () => modelUi.getFastProviderPayload(),
-      isPanelBusy: () => running || regenerating, isImeComposing,
+      isPanelBusy: () => running || regenerating, isImeComposing, onAiEditCommitted,
       captureWorkspaceSnapshot: deps.captureWorkspaceSnapshot, commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
       noteActivity: deps.noteActivity, getWorkspacePanels: deps.getWorkspacePanels,
     }) || null;
@@ -918,6 +928,17 @@
         onNotify: (t) => setStatusFeedback?.(t),
       }) || null;
       inlineCtrl?.bind?.();
+      revisionsPanel = revisionStore && revisionsApi?.createRevisionsPanel?.({
+        document, store: revisionStore, isBusy: () => running || regenerating,
+        onLocate: (loc) => void copilotActions.locateTarget(loc).then(() => syncSelectionBadge()),
+        onNotify: (msg) => setStatusFeedback?.(msg),
+      }) || null;
+      revisionsPanel?.bind();
+      deps.setOnHistoryRecordCommitted?.((record, meta, epochAfter) => {
+        if (meta?.actor === "ai" || meta?.actor === "revert") return;
+        revisionStore?.recordHumanEdit({ module: getActiveModule(), record, epochAfter });
+      });
+      mcpUi?.bind();
       copilotGhost?.bind?.();
       const ghostBtn = byId("btn-copilot-ghost");
       if (ghostBtn && copilotGhost) {
@@ -962,6 +983,8 @@
         dismissTransientUi();
         sessionAnchor?.resetSession(true);
         resetSessionExtras();
+        revisionStore?.reset();
+        revisionsPanel?.setOpen(false);
         threadCtrl?.syncUsageMeter();
         syncPanelChrome();
       },
@@ -986,6 +1009,8 @@
       getPresenceState: () => presence?.getState?.() || "idle",
       getToolRegistry: () => copilotActions.getToolRegistry?.() || null,
       getSessionUsage: () => usageTracker?.snapshot?.() || null,
+      revisions: revisionStore,
+      mcp: mcpUi,
       ghost: copilotGhost,
     };
   }

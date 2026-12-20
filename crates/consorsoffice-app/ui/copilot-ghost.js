@@ -25,6 +25,7 @@
       commitDeferredUndoSnapshot,
       noteActivity,
       getWorkspacePanels,
+      onAiEditCommitted,
     } = deps;
     const { clipCodePoints } = host.__CONSORSOFFICE_COPILOT_TEXT__;
     const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
@@ -438,7 +439,10 @@
         sel.addRange?.(r);
       }
 
-      if (beforeSnap) commitDeferredUndoSnapshot?.(beforeSnap);
+      if (beforeSnap) {
+        commitDeferredUndoSnapshot?.(beforeSnap, { actor: "ai", source: "ghost" });
+        onAiEditCommitted?.({ module: getActiveModule?.() || "DOC", label: "텍스트 예측 삽입", locations: [{ module: getActiveModule?.() || "DOC", label: "텍스트 예측" }], beforeSnapshot: beforeSnap, afterSnapshot: captureWorkspaceSnapshot?.(false) });
+      }
       host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
       host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);
       noteActivity?.();

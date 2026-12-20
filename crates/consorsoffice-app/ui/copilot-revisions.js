@@ -1,0 +1,644 @@
+// ConsorsOffice 코파일럿 편집 리비전(사람/AI 행위자 구분 append-only 기록, "바뀐 곳 N" 목록 UI,
+// AI 편집 한 번에 되돌리기 + 후속 수동 편집 확인, 과거 리비전 복제 방식) (PD-528).
+
+(function (host) {
+  "use strict";
+
+  const MAX_REVISIONS = 64;
+  const MAX_REVISION_BYTES = 64 * 1024 * 1024;
+  const BASE_SNAPSHOT_BYTES = 16 * 1024;
+  const MODULE_LABELS = Object.freeze({
+    DOC: "문서",
+    HWP: "한글",
+    SHEET: "시트",
+    SLIDE: "슬라이드",
+    BASE: "베이스",
+    BOARD: "보드",
+    PDF: "PDF",
+  });
+
+  function cloneSnapshot(snap) {
+    if (!snap || typeof snap !== "object") return null;
+    if (typeof structuredClone === "function") {
+      try {
+        return structuredClone(snap);
+      } catch {
+        // Fallback for non-cloneable test doubles.
+      }
+    }
+    return JSON.parse(JSON.stringify(snap));
+  }
+
+  function estimateSnapshotBytes(snap) {
+    if (!snap || typeof snap !== "object") return 0;
+    let bytes = BASE_SNAPSHOT_BYTES;
+    if (snap.sheets && typeof snap.sheets === "object") {
+      for (const sheet of Object.values(snap.sheets)) {
+        if (sheet && typeof sheet === "object") bytes += Object.keys(sheet).length * 96;
+      }
+    }
+    if (Array.isArray(snap.slides)) bytes += snap.slides.length * 1024;
+    return bytes;
+  }
+
+  function normalizeLocations(raw, fallbackModule) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object") continue;
+      const mod = String(item.module || fallbackModule || "DOC");
+      const label = String(item.label || "").trim();
+      if (!label) continue;
+      const key = `${mod}:${label}:${item.paragraphIndex ?? ""}:${item.sheet ?? ""}:${item.range ?? ""}:${item.slideIndex ?? ""}:${item.page ?? ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const loc = { module: mod, label };
+      if (typeof item.sheet === "string" && item.sheet) loc.sheet = item.sheet;
+      if (typeof item.range === "string" && item.range) loc.range = item.range;
+      if (Number.isInteger(item.paragraphIndex)) loc.paragraphIndex = item.paragraphIndex;
+      if (Number.isInteger(item.slideIndex)) loc.slideIndex = item.slideIndex;
+      if (Number.isInteger(item.page)) loc.page = item.page;
+      out.push(loc);
+    }
+    return out;
+  }
+
+  function defaultHumanLabel(mod, record) {
+    if (record?.kind === "delta") {
+      const sheetName = record.sheets?.[0]?.name;
+      return sheetName ? `${sheetName} 셀 편집` : "시트 편집";
+    }
+    if (record?.kind === "base-cells") return "베이스 셀 편집";
+    const modName = MODULE_LABELS[mod] || "문서";
+    return `${modName} 수동 편집`;
+  }
+
+  function defaultAiLabel(mod, locations) {
+    if (locations.length === 1) return `${locations[0].label} AI 편집`;
+    if (locations.length > 1) return `${locations[0].label} 외 ${locations.length - 1}곳 AI 편집`;
+    return `${MODULE_LABELS[mod] || "문서"} AI 편집`;
+  }
+
+  function isFullWorkspaceSnapshot(record) {
+    return Boolean(
+      record
+      && typeof record === "object"
+      && record.kind === undefined
+      && typeof record.activeModule === "string"
+    );
+  }
+
+  /**
+   * Append-only 편집 리비전 저장소.
+   * 되돌리기/복원은 과거 리비전을 파괴하거나 잘라내지 않고 과거 스냅숏을 깊은 복제해 새 리비전으로 추가한다.
+   */
+  function createRevisionStore(deps = {}) {
+    const {
+      captureSnapshot,
+      restoreSnapshot,
+      commitDeferredUndoSnapshot,
+      getHistoryMutationEpoch,
+      getActiveModule,
+      syncAfterRestore,
+      onChange,
+    } = deps;
+
+    const entries = [];
+    let nextSeq = 1;
+    let totalBytes = 0;
+    let lastRecordedEpoch = typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : 0;
+
+    function publicView(entry) {
+      return Object.freeze({
+        id: entry.id,
+        seq: entry.seq,
+        actor: entry.actor,
+        kind: entry.kind,
+        module: entry.module,
+        label: entry.label,
+        turnId: entry.turnId,
+        locations: entry.locations.map((loc) => Object.freeze({ ...loc })),
+        changeCount: entry.changeCount,
+        at: entry.at,
+        epochAfter: entry.epochAfter,
+        hasBeforeSnapshot: Boolean(entry.beforeSnapshot),
+        hasAfterSnapshot: Boolean(entry.afterSnapshot),
+        revertedRevisionId: entry.revertedRevisionId,
+        clonedFromRevisionId: entry.clonedFromRevisionId,
+        revertedById: entry.revertedById,
+        includedHumanIds: Object.freeze([...entry.includedHumanIds]),
+      });
+    }
+
+    function enforceCaps() {
+      while (entries.length > MAX_REVISIONS || (totalBytes > MAX_REVISION_BYTES && entries.length > 1)) {
+        const dropped = entries.shift();
+        totalBytes = Math.max(0, totalBytes - (dropped?.bytes || 0));
+      }
+    }
+
+    function backfillTailAfter(snapshot) {
+      const tail = entries.at(-1);
+      if (!tail || tail.afterSnapshot || !snapshot) return;
+      const cloned = cloneSnapshot(snapshot);
+      if (!cloned) return;
+      tail.afterSnapshot = cloned;
+      const added = estimateSnapshotBytes(cloned);
+      tail.bytes += added;
+      totalBytes += added;
+    }
+
+    function finalizeTailSnapshot() {
+      const tail = entries.at(-1);
+      if (!tail || tail.afterSnapshot || typeof captureSnapshot !== "function") return;
+      const live = captureSnapshot(false);
+      if (live) backfillTailAfter(live);
+    }
+
+    function appendEntry(entry) {
+      entries.push(entry);
+      totalBytes += entry.bytes;
+      lastRecordedEpoch = Number.isInteger(entry.epochAfter)
+        ? entry.epochAfter
+        : (typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : lastRecordedEpoch);
+      enforceCaps();
+      onChange?.();
+      return publicView(entry);
+    }
+
+    function recordHumanEdit({ module, label, locations, beforeSnapshot, afterSnapshot, record, epochAfter } = {}) {
+      const mod = String(module || record?.activeModule || getActiveModule?.() || "DOC");
+      const rawBefore = beforeSnapshot || (isFullWorkspaceSnapshot(record) ? record : null);
+      if (rawBefore) backfillTailAfter(rawBefore);
+      const locs = normalizeLocations(locations, mod);
+      const clonedBefore = cloneSnapshot(rawBefore);
+      const clonedAfter = cloneSnapshot(afterSnapshot);
+      const seq = nextSeq++;
+      const bytes = estimateSnapshotBytes(clonedBefore) + estimateSnapshotBytes(clonedAfter);
+      const epoch = Number.isInteger(epochAfter)
+        ? epochAfter
+        : (typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : 0);
+      return appendEntry({
+        id: "rev-" + seq,
+        seq,
+        actor: "human",
+        kind: "edit",
+        module: mod,
+        label: String(label || defaultHumanLabel(mod, record)),
+        turnId: null,
+        locations: locs,
+        changeCount: Math.max(1, locs.length),
+        at: Date.now(),
+        epochAfter: epoch,
+        beforeSnapshot: clonedBefore,
+        afterSnapshot: clonedAfter,
+        revertedRevisionId: null,
+        clonedFromRevisionId: null,
+        revertedById: null,
+        includedHumanIds: [],
+        bytes,
+      });
+    }
+
+    function recordAiEdit({ module, label, turnId, locations, beforeSnapshot, afterSnapshot, epochAfter } = {}) {
+      const mod = String(module || getActiveModule?.() || "DOC");
+      if (beforeSnapshot) backfillTailAfter(beforeSnapshot);
+      const locs = normalizeLocations(locations, mod);
+      const clonedBefore = cloneSnapshot(beforeSnapshot);
+      const resolvedAfter = afterSnapshot || (typeof captureSnapshot === "function" ? captureSnapshot(false) : null);
+      const clonedAfter = cloneSnapshot(resolvedAfter);
+      const seq = nextSeq++;
+      const bytes = estimateSnapshotBytes(clonedBefore) + estimateSnapshotBytes(clonedAfter);
+      const epoch = Number.isInteger(epochAfter)
+        ? epochAfter
+        : (typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : 0);
+      return appendEntry({
+        id: "rev-" + seq,
+        seq,
+        actor: "ai",
+        kind: "edit",
+        module: mod,
+        label: String(label || defaultAiLabel(mod, locs)),
+        turnId: turnId ? String(turnId) : null,
+        locations: locs,
+        changeCount: Math.max(1, locs.length),
+        at: Date.now(),
+        epochAfter: epoch,
+        beforeSnapshot: clonedBefore,
+        afterSnapshot: clonedAfter,
+        revertedRevisionId: null,
+        clonedFromRevisionId: null,
+        revertedById: null,
+        includedHumanIds: [],
+        bytes,
+      });
+    }
+
+    function findIndexById(id) {
+      return entries.findIndex((e) => e.id === id);
+    }
+
+    function inspectRevertAi(revisionId) {
+      const idx = findIndexById(revisionId);
+      if (idx < 0) return { ok: false, reason: "리비전을 찾을 수 없습니다." };
+      const rev = entries[idx];
+      if (rev.actor !== "ai" || rev.kind !== "edit") {
+        return { ok: false, reason: "AI 편집 리비전만 이 방식으로 되돌릴 수 있습니다." };
+      }
+      if (!rev.beforeSnapshot) {
+        return { ok: false, reason: "되돌릴 이전 스냅숏이 없습니다." };
+      }
+      const subsequentHuman = entries
+        .slice(idx + 1)
+        .filter((e) => e.actor === "human" && e.kind === "edit");
+      const curEpoch = typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : lastRecordedEpoch;
+      const unrecordedManual = curEpoch !== lastRecordedEpoch;
+      const subsequentHumanCount = subsequentHuman.length + (unrecordedManual && subsequentHuman.length === 0 ? 1 : 0);
+      return {
+        ok: true,
+        revision: publicView(rev),
+        hasSubsequentHumanEdits: subsequentHumanCount > 0,
+        subsequentHumanCount,
+        subsequentHumanIds: subsequentHuman.map((e) => e.id),
+      };
+    }
+
+    async function applyClonedSnapshot({ targetSnapshot, module, label, turnId, locations, revertedRevisionId, clonedFromRevisionId, includedHumanIds }) {
+      if (typeof restoreSnapshot !== "function" || typeof captureSnapshot !== "function") {
+        return { ok: false, reason: "작업공간 복원 경로를 사용할 수 없습니다." };
+      }
+      finalizeTailSnapshot();
+      const currentSnap = captureSnapshot(false);
+      const clonedTarget = cloneSnapshot(targetSnapshot);
+      if (!clonedTarget) return { ok: false, reason: "복제할 스냅숏이 없습니다." };
+      await restoreSnapshot(clonedTarget, undefined, { keepProtections: true, source: "undo" });
+      syncAfterRestore?.(module);
+      commitDeferredUndoSnapshot?.(currentSnap, { actor: "revert", clonedFromRevisionId });
+      const seq = nextSeq++;
+      const storedBefore = cloneSnapshot(currentSnap);
+      const storedAfter = cloneSnapshot(clonedTarget);
+      const bytes = estimateSnapshotBytes(storedBefore) + estimateSnapshotBytes(storedAfter);
+      const epoch = typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : lastRecordedEpoch;
+      const appended = appendEntry({
+        id: "rev-" + seq,
+        seq,
+        actor: "human",
+        kind: "revert",
+        module: String(module || getActiveModule?.() || "DOC"),
+        label,
+        turnId: turnId || null,
+        locations: normalizeLocations(locations, module),
+        changeCount: Math.max(1, Array.isArray(locations) ? locations.length : 1),
+        at: Date.now(),
+        epochAfter: epoch,
+        beforeSnapshot: storedBefore,
+        afterSnapshot: storedAfter,
+        revertedRevisionId: revertedRevisionId || null,
+        clonedFromRevisionId: clonedFromRevisionId || null,
+        revertedById: null,
+        includedHumanIds: Array.isArray(includedHumanIds) ? [...includedHumanIds] : [],
+        bytes,
+      });
+      return { ok: true, revision: appended };
+    }
+
+    async function revertAiRevision(revisionId, { includeSubsequentHuman = false } = {}) {
+      const info = inspectRevertAi(revisionId);
+      if (!info.ok) return info;
+      if (info.hasSubsequentHumanEdits && !includeSubsequentHuman) {
+        return {
+          ...info,
+          ok: false,
+          needsConfirmation: true,
+        };
+      }
+      const rev = entries[findIndexById(revisionId)];
+      const res = await applyClonedSnapshot({
+        targetSnapshot: rev.beforeSnapshot,
+        module: rev.module,
+        label: `AI 편집 되돌리기 (#${rev.seq})`,
+        turnId: rev.turnId,
+        locations: rev.locations,
+        revertedRevisionId: rev.id,
+        clonedFromRevisionId: rev.id,
+        includedHumanIds: info.subsequentHumanIds,
+      });
+      if (res.ok) {
+        rev.revertedById = res.revision.id;
+        onChange?.();
+        return {
+          ...res,
+          revertedRevisionId: rev.id,
+          includedHumanCount: info.subsequentHumanCount,
+        };
+      }
+      return res;
+    }
+
+    async function restoreRevision(revisionId) {
+      finalizeTailSnapshot();
+      const idx = findIndexById(revisionId);
+      if (idx < 0) return { ok: false, reason: "리비전을 찾을 수 없습니다." };
+      const rev = entries[idx];
+      if (!rev.afterSnapshot) return { ok: false, reason: "복원할 리비전 스냅숏이 없습니다." };
+      return applyClonedSnapshot({
+        targetSnapshot: rev.afterSnapshot,
+        module: rev.module,
+        label: `리비전 #${rev.seq} 복원`,
+        turnId: rev.turnId,
+        locations: rev.locations,
+        revertedRevisionId: null,
+        clonedFromRevisionId: rev.id,
+        includedHumanIds: [],
+      });
+    }
+
+    function latestRevertibleAiRevision() {
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        const e = entries[i];
+        if (e.actor === "ai" && e.kind === "edit" && !e.revertedById && e.beforeSnapshot) {
+          return publicView(e);
+        }
+      }
+      return null;
+    }
+
+    function changedCount() {
+      let count = 0;
+      for (const e of entries) {
+        if (e.kind === "edit") count += e.changeCount;
+      }
+      return count;
+    }
+
+    function reset() {
+      entries.length = 0;
+      totalBytes = 0;
+      lastRecordedEpoch = typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : 0;
+      onChange?.();
+    }
+
+    return {
+      MAX_REVISIONS,
+      MAX_REVISION_BYTES,
+      recordHumanEdit,
+      recordAiEdit,
+      inspectRevertAi,
+      revertAiRevision,
+      restoreRevision,
+      latestRevertibleAiRevision,
+      changedCount,
+      list: () => entries.map(publicView),
+      size: () => entries.length,
+      reset,
+    };
+  }
+
+  /**
+   * 코파일럿 패널 내부 "바뀐 곳 N" 막대 및 append-only 리비전 목록 서랍 UI 제어기.
+   */
+  function createRevisionsPanel({ document, store, onLocate, onNotify, isBusy }) {
+    const byId = (id) => document.getElementById(id);
+    const icons = host.__CONSORSOFFICE_ICONS__;
+    const relativeTime = host.__CONSORSOFFICE_COPILOT_THREAD_VIEW__?.relativeTime;
+    let isOpen = false;
+    let pendingConfirm = null;
+    let working = false;
+
+    const mkEl = (tag, cls, txt) => {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (txt !== undefined) el.textContent = txt;
+      return el;
+    };
+
+    function actorLabel(rev) {
+      if (rev.kind === "revert") return "복원";
+      return rev.actor === "ai" ? "AI" : "사람";
+    }
+
+    function closeConfirm() {
+      pendingConfirm = null;
+      renderConfirm();
+    }
+
+    function renderConfirm() {
+      const box = byId("copilot-revisions-confirm");
+      const textEl = byId("copilot-revisions-confirm-text");
+      if (!box || !textEl) return;
+      if (!pendingConfirm) {
+        box.hidden = true;
+        textEl.textContent = "";
+        return;
+      }
+      box.hidden = false;
+      const n = pendingConfirm.subsequentHumanCount;
+      textEl.textContent = n > 0
+        ? `이 AI 편집 이후에 수동 편집 ${n}건이 있습니다. 함께 되돌릴까요?`
+        : "이 AI 편집 이후에 수동 편집이 있습니다. 함께 되돌릴까요?";
+    }
+
+    async function requestRevertAi(revisionId, includeSubsequentHuman = false) {
+      if (working || isBusy?.()) return;
+      working = true;
+      render();
+      try {
+        const res = await store.revertAiRevision(revisionId, { includeSubsequentHuman });
+        if (res.needsConfirmation) {
+          pendingConfirm = {
+            revisionId,
+            subsequentHumanCount: res.subsequentHumanCount,
+          };
+          isOpen = true;
+          render();
+          byId("btn-copilot-revisions-confirm-ok")?.focus?.();
+          return;
+        }
+        pendingConfirm = null;
+        if (res.ok) {
+          const msg = res.includedHumanCount > 0
+            ? `AI 편집과 후속 수동 편집 ${res.includedHumanCount}건을 함께 되돌렸습니다`
+            : "AI 편집을 되돌렸습니다";
+          onNotify?.(msg);
+        } else if (res.reason) {
+          onNotify?.(res.reason);
+        }
+      } catch (err) {
+        onNotify?.(String(err?.message || "편집을 되돌리지 못했습니다"));
+      } finally {
+        working = false;
+        render();
+      }
+    }
+
+    async function requestRestore(revisionId) {
+      if (working || isBusy?.()) return;
+      working = true;
+      render();
+      try {
+        const res = await store.restoreRevision(revisionId);
+        pendingConfirm = null;
+        if (res.ok) onNotify?.("선택한 리비전을 복제해 복원했습니다");
+        else if (res.reason) onNotify?.(res.reason);
+      } catch (err) {
+        onNotify?.(String(err?.message || "리비전을 복원하지 못했습니다"));
+      } finally {
+        working = false;
+        render();
+      }
+    }
+
+    function renderList() {
+      const listEl = byId("copilot-revisions-list");
+      if (!listEl) return;
+      const revs = store.list();
+      if (revs.length === 0) {
+        listEl.replaceChildren(mkEl("div", "eo-copilot-rev-empty", "기록된 편집이 없습니다."));
+        return;
+      }
+      const busy = working || Boolean(isBusy?.());
+      const rows = [];
+      for (let i = revs.length - 1; i >= 0; i -= 1) {
+        const rev = revs[i];
+        const row = mkEl("div", "eo-copilot-rev-item");
+        row.setAttribute("role", "listitem");
+        row.dataset.revisionId = rev.id;
+        row.dataset.actor = rev.actor;
+        row.dataset.kind = rev.kind;
+
+        const top = mkEl("div", "eo-copilot-rev-item-top");
+        const badgeCls = rev.kind === "revert"
+          ? "eo-copilot-rev-badge eo-copilot-rev-badge--revert"
+          : rev.actor === "ai"
+            ? "eo-copilot-rev-badge eo-copilot-rev-badge--ai"
+            : "eo-copilot-rev-badge eo-copilot-rev-badge--human";
+        top.appendChild(mkEl("span", badgeCls, actorLabel(rev)));
+        top.appendChild(mkEl("span", "eo-copilot-rev-seq", `#${rev.seq}`));
+        top.appendChild(mkEl("span", "eo-copilot-rev-title", rev.label));
+        if (rev.revertedById) {
+          top.appendChild(mkEl("span", "eo-copilot-rev-tag", "되돌림"));
+        }
+        const timeText = typeof relativeTime === "function" ? relativeTime(rev.at) : "";
+        if (timeText) top.appendChild(mkEl("span", "eo-copilot-rev-time", timeText));
+        row.appendChild(top);
+
+        const bottom = mkEl("div", "eo-copilot-rev-item-foot");
+        const locsWrap = mkEl("div", "eo-copilot-rev-locs");
+        for (const loc of rev.locations) {
+          const locBtn = mkEl("button", "eo-copilot-rev-loc", loc.label);
+          locBtn.type = "button";
+          locBtn.addEventListener("click", () => onLocate?.(loc));
+          locsWrap.appendChild(locBtn);
+        }
+        bottom.appendChild(locsWrap);
+
+        const acts = mkEl("div", "eo-copilot-rev-actions");
+        if (rev.actor === "ai" && rev.kind === "edit" && !rev.revertedById && rev.hasBeforeSnapshot) {
+          const revertBtn = mkEl("button", "eo-copilot-rev-act", "되돌리기");
+          revertBtn.type = "button";
+          revertBtn.dataset.revAction = "revert-ai";
+          revertBtn.dataset.revisionId = rev.id;
+          revertBtn.disabled = busy;
+          revertBtn.addEventListener("click", () => void requestRevertAi(rev.id, false));
+          acts.appendChild(revertBtn);
+        }
+        if (rev.hasAfterSnapshot && i < revs.length - 1) {
+          const restoreBtn = mkEl("button", "eo-copilot-rev-act", "이 시점으로 복원");
+          restoreBtn.type = "button";
+          restoreBtn.dataset.revAction = "restore";
+          restoreBtn.dataset.revisionId = rev.id;
+          restoreBtn.disabled = busy;
+          restoreBtn.addEventListener("click", () => void requestRestore(rev.id));
+          acts.appendChild(restoreBtn);
+        }
+        bottom.appendChild(acts);
+        row.appendChild(bottom);
+        rows.push(row);
+      }
+      listEl.replaceChildren(...rows);
+    }
+
+    function render() {
+      const bar = byId("copilot-revisions-bar");
+      const toggleBtn = byId("btn-copilot-revisions");
+      const toggleLabel = byId("copilot-revisions-count");
+      const revertLatestBtn = byId("btn-copilot-revert-ai");
+      const drawer = byId("copilot-revisions-drawer");
+      if (!bar || !toggleBtn || !drawer) return;
+
+      const totalRevs = store.size();
+      const changed = store.changedCount();
+      const latestAi = store.latestRevertibleAiRevision();
+      const busy = working || Boolean(isBusy?.());
+
+      bar.hidden = totalRevs === 0;
+      if (toggleLabel) toggleLabel.textContent = `바뀐 곳 ${changed}`;
+      toggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      toggleBtn.disabled = totalRevs === 0;
+
+      if (revertLatestBtn) {
+        revertLatestBtn.hidden = !latestAi;
+        revertLatestBtn.disabled = busy || !latestAi;
+      }
+
+      drawer.hidden = !isOpen || totalRevs === 0;
+      renderConfirm();
+      if (!drawer.hidden) renderList();
+    }
+
+    function bind() {
+      const toggleBtn = byId("btn-copilot-revisions");
+      const closeBtn = byId("btn-copilot-revisions-close");
+      const revertLatestBtn = byId("btn-copilot-revert-ai");
+      const confirmOk = byId("btn-copilot-revisions-confirm-ok");
+      const confirmCancel = byId("btn-copilot-revisions-confirm-cancel");
+
+      toggleBtn?.addEventListener("click", () => {
+        isOpen = !isOpen;
+        if (!isOpen) pendingConfirm = null;
+        render();
+      });
+      closeBtn?.addEventListener("click", () => {
+        isOpen = false;
+        pendingConfirm = null;
+        render();
+      });
+      if (closeBtn && icons?.setIcon) icons.setIcon(document, closeBtn, "close");
+
+      revertLatestBtn?.addEventListener("click", () => {
+        const latestAi = store.latestRevertibleAiRevision();
+        if (latestAi) void requestRevertAi(latestAi.id, false);
+      });
+      confirmOk?.addEventListener("click", () => {
+        if (!pendingConfirm) return;
+        const targetId = pendingConfirm.revisionId;
+        void requestRevertAi(targetId, true);
+      });
+      confirmCancel?.addEventListener("click", () => {
+        closeConfirm();
+      });
+      render();
+    }
+
+    return {
+      bind,
+      render,
+      setOpen(next) {
+        isOpen = Boolean(next);
+        if (!isOpen) pendingConfirm = null;
+        render();
+      },
+      isOpen: () => isOpen,
+      requestRevertAi,
+      requestRestore,
+    };
+  }
+
+  host.__CONSORSOFFICE_COPILOT_REVISIONS__ = Object.freeze({
+    MAX_REVISIONS,
+    MAX_REVISION_BYTES,
+    createRevisionStore,
+    createRevisionsPanel,
+  });
+})(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

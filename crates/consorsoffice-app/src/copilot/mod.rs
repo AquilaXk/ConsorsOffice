@@ -72,6 +72,7 @@ pub(crate) fn handle_copilot_ipc_entries(
         "copilot_compact_summary" => compact_summary::handle_compact_summary(entries, host),
         "copilot_suggest_next" => compact_summary::handle_suggest_next(entries, host),
         "copilot_cancel" => handle_cancel(entries),
+        "copilot_mcp_info" => Ok(crate::mcp::mcp_registry_info_json()),
         other => Err(ConsorsOfficeError::InvalidArgument(format!(
             "지원하지 않는 코파일럿 액션입니다: {other}"
         ))),

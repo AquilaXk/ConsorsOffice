@@ -39,6 +39,7 @@ pub mod hwp_bundle;
 pub mod inspect_cli;
 mod layout_lint_json;
 mod line_spacing_json;
+pub mod mcp;
 mod native_package_ipc;
 mod page_look_json;
 mod page_setup_json;

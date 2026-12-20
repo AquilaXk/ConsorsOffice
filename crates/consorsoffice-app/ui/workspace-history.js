@@ -88,6 +88,7 @@
     // single record for the whole group when it ends. The copilot's pointer works the real controls of the app, and each of them records
     // its own step; one turn of the copilot is one step (PD-392).
     let grouped = false;
+    let onRecordCommitted = null;
     const beginGroup = () => {
       grouped = true;
     };
@@ -95,10 +96,13 @@
       grouped = false;
     };
 
-    function pushRecord(record) {
+    function pushRecord(record, meta) {
       if (!record) return;
       bumpEpoch();
-      if (!grouped) stacks.record(record);
+      if (!grouped) {
+        stacks.record(record);
+        if (typeof onRecordCommitted === "function") onRecordCommitted(record, meta || null, getEpoch());
+      }
     }
 
     // A step that was recorded for a change that did not happen (a cell entry cancelled with Esc).
@@ -213,6 +217,7 @@
       sizes: stacks.sizes,
       setMaxSteps: (limit) => stacks.setMaxSteps?.(limit),
       enforceStepCaps: () => stacks.enforceStepLimits?.(),
+      setOnRecordCommitted: (fn) => { onRecordCommitted = typeof fn === "function" ? fn : null; },
     };
   }
 

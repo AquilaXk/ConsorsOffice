@@ -332,6 +332,25 @@
         if (parsedObj.action === "copilot_test_provider") return offlineCopilotTestProvider(parsedObj);
         if (parsedObj.action === "copilot_list_models") return offlineCopilotListModels(parsedObj);
         if (parsedObj.action === "copilot_run") return offlineCopilotRun(parsedObj);
+        if (parsedObj.action === "copilot_mcp_info") {
+          return {
+            status: "ok",
+            serverName: "consorsoffice",
+            protocolVersion: "2025-03-26",
+            command: "consorsoffice-app",
+            args: ["--mcp"],
+            toolCount: 7,
+            tools: [
+              { name: "inspect_document", description: "문서·시트·슬라이드·한글·PDF 파일의 구조와 요약 정보를 읽는다." },
+              { name: "read_doc_blocks", description: "지정 범위의 문단을 추가로 읽는다." },
+              { name: "read_sheet_range", description: "지정한 셀 범위의 수식과 값을 읽는다." },
+              { name: "find_sheet_cells", description: "시트에서 검색어가 들어 있는 셀을 찾는다." },
+              { name: "search_pdf_pages", description: "PDF 전체 쪽에서 검색어가 있는 쪽과 발췌문을 찾는다." },
+              { name: "read_base_records", description: "현재 베이스 테이블의 레코드를 오프셋과 검색어로 추가 조회한다." },
+              { name: "read_slides", description: "지정한 번호부터 슬라이드의 제목·항목·노트·개체를 모두 읽는다." },
+            ],
+          };
+        }
       }
     }
     const envelopeText = tryParseAssistantEnvelope(rawText);

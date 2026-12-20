@@ -3146,10 +3146,32 @@
                 <div id="copilot-more-menu" class="eo-copilot-popup" role="menu" hidden>
                   <button id="btn-copilot-new" type="button" class="eo-copilot-popup-item" role="menuitem"><span class="eo-copilot-popup-icon" data-icon="plus" aria-hidden="true"></span>새 대화</button>
                   <button id="btn-copilot-ghost" type="button" class="eo-copilot-popup-item eo-copilot-ghost-btn" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" title="텍스트 예측 (Tab)"><span class="eo-copilot-popup-icon" data-icon="text-cursor" aria-hidden="true"></span>텍스트 예측</button>
+                  <button id="btn-copilot-mcp" type="button" class="eo-copilot-popup-item" role="menuitem"><span class="eo-copilot-popup-icon" data-icon="link" aria-hidden="true"></span>외부 AI 앱 연동 (MCP)</button>
                   <button id="btn-copilot-settings" type="button" class="eo-copilot-popup-item" role="menuitem"><span class="eo-copilot-popup-icon" data-icon="settings" aria-hidden="true"></span>모델 설정</button>
                 </div>
                 <button id="btn-copilot-close" type="button" class="eo-copilot-icon-btn" data-icon="close" aria-label="닫기" title="닫기"></button>
               </div>
+            </div>
+            <div id="copilot-revisions-bar" class="eo-copilot-rev-bar" hidden>
+              <button id="btn-copilot-revisions" type="button" class="eo-copilot-rev-toggle" aria-expanded="false" aria-controls="copilot-revisions-drawer">
+                <span class="eo-copilot-rev-icon" data-icon="history" aria-hidden="true"></span>
+                <span id="copilot-revisions-count">바뀐 곳 0</span>
+              </button>
+              <button id="btn-copilot-revert-ai" type="button" class="eo-copilot-rev-quick-undo" hidden>AI 편집 되돌리기</button>
+            </div>
+            <div id="copilot-revisions-drawer" class="eo-copilot-rev-drawer" role="region" aria-label="편집 리비전 목록" hidden>
+              <div class="eo-copilot-rev-head">
+                <span class="eo-copilot-rev-head-title">편집 기록</span>
+                <button id="btn-copilot-revisions-close" type="button" class="eo-copilot-icon-btn" data-icon="close" aria-label="편집 기록 닫기" title="닫기"></button>
+              </div>
+              <div id="copilot-revisions-confirm" class="eo-copilot-rev-confirm" role="alertdialog" aria-labelledby="copilot-revisions-confirm-text" hidden>
+                <span id="copilot-revisions-confirm-text" class="eo-copilot-rev-confirm-text"></span>
+                <div class="eo-copilot-rev-confirm-actions">
+                  <button id="btn-copilot-revisions-confirm-ok" type="button" class="eo-copilot-rev-confirm-ok">함께 되돌리기</button>
+                  <button id="btn-copilot-revisions-confirm-cancel" type="button" class="eo-copilot-rev-confirm-cancel">취소</button>
+                </div>
+              </div>
+              <div id="copilot-revisions-list" class="eo-copilot-rev-list" role="list"></div>
             </div>
             <div id="copilot-body-wrap" class="eo-copilot-body-wrap">
               <div id="copilot-body" class="eo-copilot-body">
@@ -4843,6 +4865,30 @@
           <button id="btn-copilot-test-provider" type="button" class="dialog-btn">연결 확인</button>
           <button id="btn-copilot-model-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="copilot-mcp-dialog" class="tool-dialog" aria-labelledby="copilot-mcp-dialog-title">
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="copilot-mcp-dialog-title">외부 AI 앱 연동 (MCP)</span><button id="btn-copilot-mcp-close" type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row"><span class="dialog-label">서버 상태</span><output id="copilot-mcp-summary" class="dialog-preview-code">consorsoffice · stdio</output></div>
+          <div class="dialog-row"><span class="dialog-label">공유 도구</span><output id="copilot-mcp-tools" class="dialog-preview-code"></output></div>
+          <div class="dialog-row">
+            <label class="dialog-label" for="copilot-mcp-target">등록 대상</label>
+            <select id="copilot-mcp-target" class="sb-combo dialog-select">
+              <option value="user_mcp_config">사용자 표준 MCP 설정</option>
+              <option value="app_mcp_profile">로컬 앱 MCP 프로필</option>
+            </select>
+          </div>
+          <div class="dialog-row"><label class="dialog-label" for="copilot-mcp-config">MCP 설정</label><textarea id="copilot-mcp-config" class="dialog-text-input" rows="10" readonly spellcheck="false"></textarea></div>
+          <div class="dialog-status-row"><span id="copilot-mcp-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button id="btn-copilot-mcp-copy" type="button" class="dialog-btn">설정 복사</button>
+          <button id="btn-copilot-mcp-register" type="button" class="dialog-btn dialog-btn-primary">원클릭 등록</button>
+          <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
     </dialog>
@@ -8006,6 +8052,8 @@
     <script src="./copilot-suggestions.js"></script>
     <script src="./copilot-mentions.js"></script>
     <script src="./copilot-inline.js"></script>
+    <script src="./copilot-revisions.js"></script>
+    <script src="./copilot-mcp-ui.js"></script>
     <script src="./copilot-ui.js"></script>
     <script src="./base-model.js"></script>
     <script src="./base-query-cache.js"></script>

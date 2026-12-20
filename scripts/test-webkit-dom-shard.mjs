@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { keepEditorPort } from "./webkit-dom/hwp.mjs";
 import {
   MAX_SHARDS,
   parseOnlyMode,
@@ -172,5 +175,103 @@ test("webkit-dom run.mjs fails closed before browser/engine startup on invalid E
         return true;
       },
     );
+  }
+});
+
+test("selectShardGroups preserves group initScript and runSteps installs it before page.goto and logs renderer crashes", async () => {
+  const events = [];
+  const initFn = () => {};
+  const groups = selectShardGroups(
+    [{ module: "HWP", initScript: initFn, steps: [["ok-step", async () => { events.push("body-ok"); }], ["crash-step", async () => { events.push("body-crash"); }]] }],
+    { index: 1, total: 1 },
+  );
+  assert.equal(groups[0].initScript, initFn, "sharding must preserve group.initScript");
+
+  const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-webkit-dom-unit-"));
+  let stepIndex = 0;
+  const fakeLaunch = async () => ({
+    async newContext() {
+      const listeners = new Map();
+      const current = stepIndex++;
+      const page = {
+        setDefaultTimeout() {},
+        on(event, fn) {
+          const list = listeners.get(event) || [];
+          list.push(fn);
+          listeners.set(event, list);
+        },
+        async addInitScript(fn) {
+          events.push(`addInitScript:${fn === initFn}`);
+        },
+        async goto(url) {
+          events.push(`goto:${url}`);
+        },
+        async waitForSelector(sel) {
+          events.push(`wait:${sel}`);
+          if (current === 1) {
+            for (const fn of listeners.get("crash") || []) fn();
+            throw new Error("Target page, context or browser has been closed");
+          }
+        },
+        frames() { return []; },
+        async screenshot() {},
+        async evaluate() { return ""; },
+      };
+      return {
+        async newPage() { return page; },
+        async close() {
+          for (const fn of listeners.get("close") || []) fn();
+        },
+      };
+    },
+    async close() {},
+  });
+
+  try {
+    const failed = await runSteps({ launch: fakeLaunch, baseUrl: "http://127.0.0.1:9999", captureDir, groups });
+    assert.equal(failed, 1);
+    assert.deepEqual(events.slice(0, 4), [
+      "addInitScript:true",
+      "goto:http://127.0.0.1:9999/?module=HWP&win=webkit-dom",
+      "wait:#hwp-frame",
+      "body-ok",
+    ]);
+    const capture = fs.readFileSync(path.join(captureDir, "hwp-crash-step.txt"), "utf8");
+    assert.match(capture, /\[page-crash\]/, "renderer crash must be recorded in failure capture");
+    assert.doesNotMatch(capture, /\[page-close\]/, "expected context close during cleanup must not log spurious page-close");
+  } finally {
+    fs.rmSync(captureDir, { recursive: true, force: true });
+  }
+});
+
+test("keepEditorPort wraps MessageChannel only in the top window and skips child frames", () => {
+  const prevWindow = globalThis.window;
+  try {
+    class FakeChannel {
+      constructor() {
+        this.port1 = { postMessage() {}, addEventListener() {}, removeEventListener() {} };
+      }
+    }
+    // Child frame: window !== window.top -> no-op.
+    const child = { top: {}, MessageChannel: FakeChannel };
+    globalThis.window = child;
+    keepEditorPort();
+    assert.equal(child.MessageChannel, FakeChannel);
+    assert.equal(child.__eoCall, undefined);
+
+    // Top frame: window === window.top -> installs __eoCall and captures port1/sessionId.
+    const top = { MessageChannel: FakeChannel };
+    top.top = top;
+    globalThis.window = top;
+    keepEditorPort();
+    assert.notEqual(top.MessageChannel, FakeChannel);
+    assert.equal(typeof top.__eoCall, "function");
+    const ch = new top.MessageChannel();
+    ch.port1.postMessage({ sessionId: "sess-1" });
+    assert.equal(top.__eoPort, ch.port1);
+    assert.equal(top.__eoSession, "sess-1");
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
   }
 });

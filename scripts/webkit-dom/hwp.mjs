@@ -15,7 +15,8 @@ const UNDO_CHIP = "#copilot-thread .eo-copilot-undo-btn";
 const READY_MS = 40000;
 
 /** Runs before the page's own scripts: keeps the shell's end of the editor's message port and offers `__eoCall(method, params)` over it. */
-function keepEditorPort() {
+export function keepEditorPort() {
+  if (window !== window.top) return;
   const Native = window.MessageChannel;
   window.MessageChannel = class extends Native {
     constructor() {
@@ -54,9 +55,14 @@ async function documentOf(page) {
 
 /** Opens the sample in the editor through the shell's own file input, with the panel's menu entry of the editor (도구 > 코파일럿) pressed. */
 export async function openSampleWithPanel(page) {
-  await page.addInitScript(keepEditorPort);
-  await page.reload();
-  await page.waitForSelector("#hwp-frame");
+  // run.mjs installs `keepEditorPort` before `page.goto` for the HWP group so the iframe compiles
+  // the WASM module once instead of reloading mid-compilation. Fall back only for standalone callers.
+  const hooked = await page.evaluate(() => typeof window.__eoCall === "function");
+  if (!hooked) {
+    await page.addInitScript(keepEditorPort);
+    await page.reload();
+    await page.waitForSelector("#hwp-frame");
+  }
   await page.waitForFunction(() => document.querySelector(".hwp-host-status")?.hidden === true, undefined, { timeout: READY_MS });
   // The page is a managed window, which opens a file in a new window; without `open` the picker opens it in place.
   await page.evaluate(() => { window.open = undefined; });

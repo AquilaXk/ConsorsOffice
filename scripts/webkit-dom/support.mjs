@@ -143,11 +143,26 @@ export async function startEngine(app) {
 const RECYCLE_EVERY = 20;
 
 /** One step on a fresh page of its module; true when it passed. */
-async function runStep(browser, { baseUrl, captureDir, module, name, body }) {
+async function runStep(browser, { baseUrl, captureDir, module, initScript, name, body }) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 700 } });
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   const log = [];
+  let crashed = false;
+  let closing = false;
+  page.on("crash", () => {
+    crashed = true;
+    const line = "[page-crash] WebKit renderer process terminated unexpectedly";
+    log.push(line);
+    console.log(`     ${module.toLowerCase()}: ${line}`);
+  });
+  page.on("close", () => {
+    if (!closing) {
+      const line = "[page-close] page closed before context teardown";
+      log.push(line);
+      console.log(`     ${module.toLowerCase()}: ${line}`);
+    }
+  });
   page.on("console", (msg) => {
     const line = `[${msg.type()}] ${msg.text()}`;
     log.push(line);
@@ -159,6 +174,7 @@ async function runStep(browser, { baseUrl, captureDir, module, name, body }) {
   page.on("pageerror", (err) => log.push(`[pageerror] ${err.message}`));
   const started = Date.now();
   try {
+    if (initScript) await page.addInitScript(initScript);
     await page.goto(`${baseUrl}/?module=${module}&win=webkit-dom`);
     await page.waitForSelector({ START: "#home-screen", SHEET: "#pane-sheet td[data-cell]", HWP: "#hwp-frame", BASE: "#pane-base .base-grid-table", BOARD: "#board-viewport", SLIDE: "#slide-thumb-list .slide-thumb", PDF: "#pane-pdf" }[module] || "#doc-editor");
     await body(page, captureDir);
@@ -176,13 +192,15 @@ async function runStep(browser, { baseUrl, captureDir, module, name, body }) {
     console.log(`ok   ${module.toLowerCase()}: ${name} (${Date.now() - started} ms)`);
     return true;
   } catch (err) {
-    console.log(`FAIL ${module.toLowerCase()}: ${name}\n     ${String(err.message).split("\n").join("\n     ")}`);
+    const suffix = crashed ? " (renderer process crashed)" : "";
+    console.log(`FAIL ${module.toLowerCase()}: ${name}${suffix}\n     ${String(err.message).split("\n").join("\n     ")}`);
     const stem = path.join(captureDir, `${module.toLowerCase()}-${name.replace(/[^\w가-힣]+/g, "-")}`);
     await page.screenshot({ path: `${stem}.png` }).catch(() => {});
     const text = await page.evaluate(() => document.body.innerText).catch(() => "");
     fs.writeFileSync(`${stem}.txt`, `${err.stack}\n\n--- console ---\n${log.join("\n")}\n\n--- page text ---\n${text}\n`);
     return false;
   } finally {
+    closing = true;
     await context.close();
   }
 }
@@ -196,14 +214,14 @@ export async function runSteps({ launch, baseUrl, captureDir, groups }) {
   let ran = 0;
   let browser = await launch();
   try {
-    for (const { module, steps } of groups) {
+    for (const { module, initScript, steps } of groups) {
       for (const [name, body] of steps) {
         if (ran > 0 && ran % RECYCLE_EVERY === 0) {
           await browser.close();
           browser = await launch();
         }
         ran += 1;
-        if (!(await runStep(browser, { baseUrl, captureDir, module, name, body }))) failed += 1;
+        if (!(await runStep(browser, { baseUrl, captureDir, module, initScript, name, body }))) failed += 1;
       }
     }
   } finally {

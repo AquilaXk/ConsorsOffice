@@ -729,13 +729,20 @@ export const hwpMenuSteps = [
   }],
 
   ["the editor hides its own menu row when the shell says the native menu bar is drawn (nativeMenu=1) and keeps the toolbar", async (page) => {
+    // Wait for the initial iframe's WASM init to settle and check the non-nativeMenu bar there first,
+    // then navigate once to `STUDIO_URL?nativeMenu=1` so WebKit never aborts streaming compilation mid-flight.
+    const studio = await connectedEditor(page);
+    assert.equal(await studio.locator("#menu-bar").isVisible(), true, "without the flag the row is shown");
+    assert.equal(await studio.locator("#icon-toolbar").isVisible(), true, "the toolbar stays");
     await page.goto(`${page.url().split("/?")[0]}${STUDIO_URL}?nativeMenu=1`);
     await page.waitForSelector("#icon-toolbar");
+    await page.waitForFunction(
+      () => document.getElementById("sb-message")?.textContent === "HWP 파일을 선택해주세요.",
+      undefined,
+      { timeout: READY_MS },
+    );
     assert.equal(await page.locator("#menu-bar").isVisible(), false, "no second menu row");
     assert.equal(await page.locator("#icon-toolbar").isVisible(), true, "the toolbar stays");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.nativeMenu), "true");
-    await page.goto(`${page.url().split("/hwp-studio/")[0]}${STUDIO_URL}`);
-    await page.waitForSelector("#icon-toolbar");
-    assert.equal(await page.locator("#menu-bar").isVisible(), true, "without the flag the row is shown");
   }],
 ];

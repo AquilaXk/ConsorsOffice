@@ -161,6 +161,42 @@ test("항목 표시 preserves the live selection when a modal dialog steals focu
   assert.equal(field?.dataset.eoFieldCode, 'XE "가지"');
 });
 
+test("direct showModal dialogs (TOC and Font) preserve the live selection before selectionchange fires", async () => {
+  const h = await createRunHarness([{ tag: "h1", children: ["제목"] }, p("앞문단"), p("끝문단")]);
+  const lastText = h.blocks[2].firstChild;
+  // Set caret in the last paragraph without firing selectionchange; showModal() in shell-chrome.js
+  // must snapshot it before clearing live selection so TOC inserts before the last paragraph.
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(lastText, 0, lastText, 0));
+  h.userClick(h.document.querySelector('.md-item[data-studio-menu-cmd="doc-mod-toc"]'));
+  await flushAsyncTurns(4);
+  assert.equal(byId(h, "doc-toc-dialog").open, true);
+  h.selection.removeAllRanges();
+  h.document.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(4);
+  await click(h, "btn-doc-toc-apply");
+  const nav = h.editor.querySelector("nav.eo-doc-toc");
+  assert.ok(nav, "TOC must be inserted");
+  assert.equal(nav.nextSibling, h.blocks[2], "TOC must be inserted at the live caret paragraph");
+
+  // Font dialog: select text in the middle paragraph without firing selectionchange, while lastRange
+  // still holds the previous paragraph's caret; applying small caps must hit the newly selected text.
+  const midText = h.blocks[1].firstChild;
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(midText, 0, midText, 2));
+  h.userClick(h.document.querySelector('.md-item[data-studio-menu-cmd="font-dialog"]'));
+  await flushAsyncTurns(4);
+  assert.equal(byId(h, "doc-font-dialog").open, true);
+  h.selection.removeAllRanges();
+  h.document.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(4);
+  const smallCaps = byId(h, "doc-font-smallcaps");
+  smallCaps.checked = true;
+  smallCaps.dispatchEvent({ type: "change", target: smallCaps, bubbles: true });
+  await click(h, "btn-doc-font-apply");
+  assert.ok(h.blocks[1].querySelector(".eo-run")?.style?.fontVariantCaps === "small-caps", "font dialog must apply to the live selection, not stale lastRange");
+});
+
 test("항목 표시 refuses an empty entry, a colon in a level and one the engine would refuse for its length", async () => {
   const h = await createRunHarness([p("가나다")]);
   await caretAt(h, h.blocks[0].firstChild, 1);

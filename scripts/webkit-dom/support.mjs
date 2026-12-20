@@ -161,7 +161,7 @@ export const WEBKIT_WASM_JSC_ENV = Object.freeze({
 export function webkitLaunchOptions(baseEnv = process.env) {
   const env = { ...baseEnv };
   for (const [key, value] of Object.entries(WEBKIT_WASM_JSC_ENV)) {
-    if (env[key] === undefined) env[key] = value;
+    if (env[key] === undefined || env[key] === "") env[key] = value;
   }
   return { env };
 }
@@ -241,7 +241,7 @@ export async function runSteps({ launch, baseUrl, captureDir, groups }) {
     for (const { module, initScript, recycleWeight, steps } of groups) {
       const weight = Number.isInteger(recycleWeight) && recycleWeight > 0 ? recycleWeight : 1;
       for (const [name, body] of steps) {
-        if (budgetUsed >= RECYCLE_EVERY) {
+        if (budgetUsed > 0 && budgetUsed + weight > RECYCLE_EVERY) {
           await browser.close();
           browser = await launch();
           budgetUsed = 0;

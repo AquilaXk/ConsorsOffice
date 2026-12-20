@@ -418,7 +418,7 @@
     // A modal dialog takes the selection from the editor (WebKit collapses it), so 확인 applies to the range the dialog opened on.
     current = {
       els, R, initial, runs, document, drawSample, syncValue, showPane, touched, setColor, colors, fxExt, fxMixed, fxDirty, fxNow,
-      range: runs.getLastRange?.() ?? null,
+      range: runs.rememberRange?.() ?? runs.currentRange?.() ?? runs.getLastRange?.() ?? null,
     };
     if (!bound) {
       bound = true;
@@ -886,7 +886,7 @@
       tglow: state.tglow === MIXED,
       treflect: state.treflect === MIXED,
     };
-    current = { fxExt, fxMixed, runs, document, range: runs.getLastRange?.() ?? runs.currentRange?.() ?? null, standalone: true };
+    current = { fxExt, fxMixed, runs, document, range: runs.rememberRange?.() ?? runs.currentRange?.() ?? runs.getLastRange?.() ?? null, standalone: true };
     return openTextFxDialog(document);
   }
 

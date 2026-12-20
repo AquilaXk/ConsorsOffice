@@ -279,7 +279,7 @@ test("keepEditorPort wraps MessageChannel only in the top window and skips child
 });
 
 test("webkitLaunchOptions applies deterministic JSC Wasm defaults and preserves explicit overrides", () => {
-  const defaults = webkitLaunchOptions({ PATH: "/usr/bin" });
+  const defaults = webkitLaunchOptions({ PATH: "/usr/bin", JSC_useWasmIPInt: "" });
   assert.equal(defaults.env.PATH, "/usr/bin");
   for (const [key, value] of Object.entries(WEBKIT_WASM_JSC_ENV)) {
     assert.equal(defaults.env[key], value, `default ${key} must be ${value}`);
@@ -334,6 +334,50 @@ test("selectShardGroups preserves recycleWeight and runSteps recycles browser by
     // Budget 20 with weight 10: s1(10), s2(20), recycle before s3(10), s4(20), recycle before s5(10) -> 3 launches.
     assert.equal(launches, 3);
     assert.equal(closes, 3);
+  } finally {
+    fs.rmSync(captureDir, { recursive: true, force: true });
+  }
+});
+
+test("runSteps recycles before a heavy group when adding its weight would exceed RECYCLE_EVERY", async () => {
+  const docSteps = Array.from({ length: 15 }, (_, i) => [`d${i}`, async () => {}]);
+  const groups = [
+    { module: "DOC", steps: docSteps },
+    { module: "HWP", recycleWeight: 10, steps: [["h1", async () => {}], ["h2", async () => {}]] },
+    { module: "SLIDE", steps: [["sl1", async () => {}]] },
+  ];
+  const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-webkit-dom-transition-"));
+  const batches = [];
+  let currentBatch = null;
+  const fakeLaunch = async () => {
+    currentBatch = [];
+    batches.push(currentBatch);
+    return {
+      async newContext() {
+        const page = {
+          setDefaultTimeout() {},
+          on() {},
+          async addInitScript() {},
+          async goto(url) {
+            currentBatch.push(new URL(url).searchParams.get("module"));
+          },
+          async waitForSelector() {},
+          frames() { return []; },
+        };
+        return { async newPage() { return page; }, async close() {} };
+      },
+      async close() {},
+    };
+  };
+  try {
+    const failed = await runSteps({ launch: fakeLaunch, baseUrl: "http://127.0.0.1:9999", captureDir, groups });
+    assert.equal(failed, 0);
+    // 15 DOC (budget 15), then HWP weight 10 would exceed 20 -> recycle before h1!
+    // h1+h2 fill budget 20 -> recycle before SLIDE sl1!
+    assert.equal(batches.length, 3);
+    assert.equal(batches[0].length, 15);
+    assert.deepEqual(batches[1], ["HWP", "HWP"]);
+    assert.deepEqual(batches[2], ["SLIDE"]);
   } finally {
     fs.rmSync(captureDir, { recursive: true, force: true });
   }

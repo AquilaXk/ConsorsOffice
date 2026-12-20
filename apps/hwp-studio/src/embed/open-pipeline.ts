@@ -399,7 +399,7 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
       try {
         wasm.releaseDocument();
       } catch {
-        /* teardown best effort */
+        dropTrappedDocument(wasm);
       }
     });
   }

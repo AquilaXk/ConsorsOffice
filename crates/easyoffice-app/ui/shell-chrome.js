@@ -926,7 +926,10 @@
         const open = dialog[method];
         if (typeof open !== "function") continue;
         dialog[method] = function (...args) {
-          if (method === "showModal") closePopups(document);
+          if (method === "showModal") {
+            host.__EASYOFFICE_DOC_RUNS_CONTROLLER__?.rememberRange?.();
+            closePopups(document);
+          }
           const out = open.apply(this, args);
           pushOpenDialogStack(this);
           document.removeEventListener("keydown", capture, true);

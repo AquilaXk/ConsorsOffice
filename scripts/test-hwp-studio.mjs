@@ -1305,7 +1305,7 @@ test("wasm guard: a new-document trap rejects the RPC and drops the published ha
 
 test("open pipeline: non-persisted pagehide disposes CanvasView and releases WASM document", () => {
   const pipeline = readText(path.join(REPO, "apps/hwp-studio/src/embed/open-pipeline.ts"));
-  assert.match(pipeline, /addEventListener\('pagehide',[\s\S]*?if \(event\?\.persisted\) return;[\s\S]*?getCanvasView\(\)\?\.dispose\(\);[\s\S]*?wasm\.releaseDocument\(\);/);
+  assert.match(pipeline, /addEventListener\('pagehide',[\s\S]*?if \(event\?\.persisted\) return;[\s\S]*?getCanvasView\(\)\?\.dispose\(\);[\s\S]*?wasm\.releaseDocument\(\);[\s\S]*?dropTrappedDocument\(wasm\);/);
 });
 
 test("wasm recovery: a trapped document handle is detached before releaseDocument touches it", async () => {

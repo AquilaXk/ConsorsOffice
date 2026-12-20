@@ -1419,8 +1419,11 @@ test("PD-531 + PD-534: dark/light Presence header badge meets WCAG AA contrast a
   const darkBlock = tokensCss.slice(darkIdx);
 
   const readToken = (css, name) => {
-    const matches = [...css.matchAll(new RegExp(`${name}:\\s*([^;]+);`, "g"))];
-    return matches.length ? matches[matches.length - 1][1].trim() : null;
+    let last = null;
+    for (const m of css.matchAll(/(?:^|[\s;{])(--[a-zA-Z0-9_-]+):\s*([^;]+);/g)) {
+      if (m[1] === name) last = m[2].trim();
+    }
+    return last;
   };
   const parseHex = (hex) => {
     const m = /^#([0-9a-f]{6})$/i.exec(hex || "");

@@ -84,6 +84,7 @@ RUSTUP_TOOLCHAIN="$(tr -d '[:space:]' < .github/rust-toolchain-version)" cargo -
 
 ```bash
 node scripts/check-repo-hygiene.mjs
+node scripts/check-security-local.mjs            # CI와 같은 npm audit(--audit-level=high) + Semgrep 검사 (--changed로 변경 파일만 빠르게 점검 가능)
 node --test scripts/test-*.mjs
 cargo fmt --all -- --check
 cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings

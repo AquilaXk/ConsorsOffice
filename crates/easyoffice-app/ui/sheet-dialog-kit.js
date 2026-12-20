@@ -49,6 +49,8 @@
       shown.push([el, fallback]);
     }
     const inspectorOpen = shown.some(([el]) => el.id === "pages-inspector");
+    const reviewOpen = shown.some(([el]) => el.id === "doc-review-pane");
+    const copilotOpen = shown.some(([el]) => el.id === "eo-copilot-shell");
     const dense = inspectorOpen && shown.length > 1;
     let sideWidth = 260;
     if (dense) {
@@ -57,8 +59,16 @@
       const thumbsOpen = Boolean(doc.querySelector?.("#pages-thumbs:not([hidden])"));
       const rulerHidden = doc.getElementById?.("app")?.dataset?.docRuler === "hidden";
       const overhead = (thumbsOpen ? 148 : 0) + (rulerHidden ? 0 : 20);
-      const fit = gridWidth > 0 ? Math.floor((gridWidth - overhead - 794) / 2) : 220;
-      sideWidth = Math.max(80, Math.min(220, fit));
+      if (reviewOpen && !copilotOpen) {
+        const fit = gridWidth > 0 ? Math.floor((gridWidth - overhead - 794) / 2) : 220;
+        sideWidth = Math.max(80, Math.min(220, fit));
+      } else if (reviewOpen) {
+        const fit = gridWidth > 0 ? Math.floor((gridWidth - overhead) * 0.24) : 220;
+        sideWidth = Math.max(180, Math.min(220, fit));
+      } else {
+        const fit = gridWidth > 0 ? Math.floor((gridWidth - overhead) * 0.28) : 240;
+        sideWidth = Math.max(232, Math.min(248, fit));
+      }
     }
     root.style.setProperty("--doc-side-width", `${sideWidth}px`);
     if (dense) root.setAttribute?.("data-eo-right-dock-dense", "true");

@@ -415,8 +415,7 @@ select:focus-visible,
   background: var(--ui-surface);
   border-width: 1px;
   border-style: solid;
-  border-color: var(--ui-border-light);
-  filter: drop-shadow(4px 4px 12px rgba(0, 0, 0, 0.2));
+  border-color: var(--ui-border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -469,8 +468,8 @@ select:focus-visible,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-4) var(--space-6);
-  margin: 0 4px;
+  padding: var(--space-3) var(--space-6);
+  margin: 0 var(--space-2);
   gap: var(--space-6);
   cursor: pointer;
   border-style: none;
@@ -478,7 +477,7 @@ select:focus-visible,
 .cp-item:hover,
 .cp-item.selected,
 .cp-item.cp-item--selected {
-  background: var(--ui-hover-strong);
+  background: var(--ui-selected);
   color: var(--color-primary-dark);
 }
 .cp-item:hover .cp-item-label,
@@ -486,8 +485,16 @@ select:focus-visible,
 .cp-item.cp-item--selected .cp-item-label {
   color: var(--color-primary-dark);
 }
+:root[data-theme-effective="dark"] .cp-item:hover,
+:root[data-theme-effective="dark"] .cp-item.selected,
+:root[data-theme-effective="dark"] .cp-item.cp-item--selected,
+:root[data-theme-effective="dark"] .cp-item:hover .cp-item-label,
+:root[data-theme-effective="dark"] .cp-item.selected .cp-item-label,
+:root[data-theme-effective="dark"] .cp-item.cp-item--selected .cp-item-label {
+  color: var(--ui-text);
+}
 .cp-item-label {
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-base);
   color: var(--ui-text);
   flex: 1;
   min-width: 0;
@@ -505,7 +512,7 @@ select:focus-visible,
   padding: var(--space-1) var(--space-2);
   white-space: nowrap;
   flex-shrink: 0;
-  font-family: "Consolas", "Menlo", monospace;
+  font-family: var(--font-mono);
 }
 .cp-empty {
   padding: var(--space-8) var(--space-6);

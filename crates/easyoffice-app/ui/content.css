@@ -497,6 +497,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .slide-path-draw svg { display: block; width: 100%; height: 100%; }
 .slide-path-draw polyline { fill: none; stroke: var(--accent-strong); stroke-width: 3; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 .slide-wa-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); }
+#doc-styles-gallery.slide-wa-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .slide-wa-style { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: var(--space-2); background: var(--doc-paper); border: 1px solid var(--ui-border); border-radius: var(--radius-sm); cursor: pointer; }
 .slide-wa-style:hover, .slide-wa-style:focus-visible { border-color: var(--accent-strong); }
 .slide-wa-sample { font-size: 22px; font-weight: 700; line-height: 1.2; }
@@ -903,8 +904,9 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   grid-row: 1 / -1;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
-  background: var(--ui-surface-raised);
+  background: var(--ui-surface);
   border-left: 1px solid var(--ui-border);
   color: var(--ui-text);
   font-family: var(--font-family-ui);
@@ -1145,19 +1147,36 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  box-sizing: border-box;
+  height: calc(var(--control-height-sm) + var(--space-6));
+  padding: 0 var(--space-4) 0 var(--space-6);
   background: var(--ui-bg-light);
-  border-bottom: 1px solid var(--ui-border);
+  border-bottom: 1px solid var(--ui-border-light);
+  flex-shrink: 0;
 }
 .doc-review-title {
-  font-size: var(--font-size-base);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-md);
   font-weight: 600;
   color: var(--ui-text);
 }
+.doc-review-head .dialog-unit {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .doc-review-close,
 .doc-review-btn {
-  padding: var(--space-1) var(--space-4);
-  font-size: var(--font-size-sm);
+  flex-shrink: 0;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-4);
+  font-size: var(--control-font-size);
+  white-space: nowrap;
 }
 .doc-review-list {
   flex: 1;
@@ -1165,11 +1184,12 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: var(--dialog-padding);
 }
 .doc-review-card {
-  background: var(--ui-surface);
+  background: var(--ui-surface-raised);
   border: 1px solid var(--ui-border-light);
+  border-radius: var(--radius-sm);
   padding: var(--space-4);
   display: flex;
   flex-direction: column;

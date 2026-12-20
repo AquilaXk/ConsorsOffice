@@ -1,0 +1,124 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { readText } from "./test-support/read-text.mjs";
+
+const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const readUi = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
+const stripComments = (css) => css.replaceAll(/\/\*[\s\S]*?\*\//g, "");
+
+function makeMockDockDoc({ gridWidth, copilotOpen, inspectorOpen, reviewOpen, thumbsOpen = false, rulerHidden = true }) {
+  const props = new Map();
+  const attrs = new Map();
+  const el = (id, hidden, width) => ({
+    id,
+    hidden,
+    dataset: {},
+    offsetWidth: hidden ? 0 : width,
+    getBoundingClientRect: () => ({ width: hidden ? 0 : width }),
+    closest: () => null,
+  });
+  const elements = {
+    "eo-copilot-shell": el("eo-copilot-shell", !copilotOpen, 320),
+    "pages-inspector": el("pages-inspector", !inspectorOpen, 240),
+    "doc-review-pane": el("doc-review-pane", !reviewOpen, 220),
+    "print-preview-pane": el("print-preview-pane", true, 0),
+    app: { dataset: { docRuler: rulerHidden ? "hidden" : "visible" } },
+  };
+  return {
+    props,
+    attrs,
+    documentElement: {
+      style: {
+        setProperty: (k, v) => props.set(k, v),
+      },
+      setAttribute: (k, v) => attrs.set(k, v),
+      removeAttribute: (k) => attrs.delete(k),
+    },
+    getElementById: (id) => elements[id] || null,
+    querySelector: (sel) => {
+      if (sel === ".doc-studio-grid") return { clientWidth: gridWidth };
+      if (sel === "#pages-thumbs:not([hidden])") return thumbsOpen ? {} : null;
+      return null;
+    },
+  };
+}
+
+test("PD-531: syncRightDockOffset keeps Pages format panel usable beside Copilot across viewports", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd531-dock" });
+  await flushAsyncTurns(8);
+  const { syncRightDockOffset } = h.host.__EASYOFFICE_DOCKED_PANELS__;
+
+  // Format panel only: full 260px, not dense.
+  const onlyFormat = makeMockDockDoc({ gridWidth: 1280, copilotOpen: false, inspectorOpen: true, reviewOpen: false });
+  syncRightDockOffset(onlyFormat);
+  assert.equal(onlyFormat.props.get("--doc-side-width"), "260px");
+  assert.equal(onlyFormat.attrs.get("data-eo-right-dock-dense"), undefined);
+
+  // Copilot only: not dense, 260px baseline.
+  const onlyCopilot = makeMockDockDoc({ gridWidth: 960, copilotOpen: true, inspectorOpen: false, reviewOpen: false });
+  syncRightDockOffset(onlyCopilot);
+  assert.equal(onlyCopilot.props.get("--doc-side-width"), "260px");
+  assert.equal(onlyCopilot.attrs.get("data-eo-right-dock-dense"), undefined);
+
+  // Format + Copilot at 1280px (gridWidth = 960px): Format stays 248px (never crushed to 80px).
+  const both1280 = makeMockDockDoc({ gridWidth: 960, copilotOpen: true, inspectorOpen: true, reviewOpen: false });
+  syncRightDockOffset(both1280);
+  assert.equal(both1280.attrs.get("data-eo-right-dock-dense"), "true");
+  assert.equal(both1280.props.get("--doc-side-width"), "248px");
+
+  // Format + Copilot at 1100px (gridWidth = 792px): Format stays >= 232px.
+  const both1100 = makeMockDockDoc({ gridWidth: 792, copilotOpen: true, inspectorOpen: true, reviewOpen: false });
+  syncRightDockOffset(both1100);
+  assert.equal(both1100.attrs.get("data-eo-right-dock-dense"), "true");
+  assert.equal(both1100.props.get("--doc-side-width"), "232px");
+
+  // Format + Review pane (without Copilot) keeps PD-527 2-track budget beside 794px paper.
+  const reviewPair = makeMockDockDoc({ gridWidth: 1080, copilotOpen: false, inspectorOpen: true, reviewOpen: true, rulerHidden: false });
+  syncRightDockOffset(reviewPair);
+  assert.equal(reviewPair.attrs.get("data-eo-right-dock-dense"), "true");
+  assert.equal(reviewPair.props.get("--doc-side-width"), "133px");
+
+  // Format + Review + Copilot keeps readable 180-220px tracks.
+  const allThree = makeMockDockDoc({ gridWidth: 960, copilotOpen: true, inspectorOpen: true, reviewOpen: true });
+  syncRightDockOffset(allThree);
+  assert.equal(allThree.attrs.get("data-eo-right-dock-dense"), "true");
+  assert.equal(allThree.props.get("--doc-side-width"), "220px");
+});
+
+test("PD-531: Format panel hides [hidden] rows and aligns headers, tokens, and recent panels", () => {
+  const shellCss = stripComments(readUi("shell.css"));
+  const stylesCss = stripComments(readUi("styles.css"));
+  const contentCss = stripComments(readUi("content.css"));
+  const copilotCss = stripComments(readUi("copilot.css"));
+  const tokensCss = stripComments(readUi("tokens.css"));
+
+  // Hidden format rows must never leak past `.pages-insp-row { display: flex }`.
+  assert.match(shellCss, /\.pages-insp-row\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(shellCss, /\.pages-insp-section\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(shellCss, /\.pages-insp-body\s*\{[^}]*scrollbar-gutter:\s*stable;/);
+
+  // Side-panel headers align at 36px across Format/Review/Thumbs and Copilot.
+  assert.match(contentCss, /\.doc-review-head\s*\{[^}]*height:\s*calc\(var\(--control-height-sm\)\s*\+\s*var\(--space-6\)\)/);
+  assert.match(tokensCss, /--copilot-u-11:\s*36px;/);
+  assert.match(copilotCss, /\.eo-copilot-head\s*\{[^}]*background:\s*var\(--ui-bg-light\);[^}]*border-bottom:\s*1px solid var\(--ui-border-light\);/s);
+
+  // Copilot palette, radii, shadows, and typography map to existing tokens.css semantic tokens.
+  const darkBlock = tokensCss.slice(tokensCss.lastIndexOf(':root[data-theme-effective="dark"]'));
+  assert.match(tokensCss, /--copilot-background:\s*var\(--ui-surface\);/);
+  assert.match(tokensCss, /--copilot-menu-shadow:\s*var\(--shadow-dropdown\);/);
+  assert.match(tokensCss, /--copilot-radius-menu:\s*var\(--radius-lg\);/);
+  assert.match(darkBlock, /--copilot-background:\s*var\(--ui-bg\);/);
+  assert.match(darkBlock, /--copilot-muted:\s*var\(--ui-surface-raised\);/);
+  assert.match(darkBlock, /--copilot-popover:\s*var\(--ui-surface\);/);
+
+  // Model settings dialog keeps single-line labels.
+  assert.match(copilotCss, /#copilot-model-dialog \.dialog-label\s*\{[^}]*width:\s*104px;[^}]*white-space:\s*nowrap;/s);
+
+  // Command palette and toast use tokens without duplicate drop-shadow filters.
+  assert.doesNotMatch(stylesCss, /\.cp-panel\s*\{[^}]*filter:\s*drop-shadow/);
+  assert.match(shellCss, /\.cp-panel\s*\{[^}]*border-radius:\s*var\(--radius-lg\);[^}]*box-shadow:\s*var\(--shadow-dialog\);/);
+  assert.match(shellCss, /\.shell-toast\s*\{[^}]*right:\s*calc\(var\(--space-8\)\s*\+\s*var\(--right-dock-offset\)\);[^}]*border-radius:\s*var\(--radius-lg\);[^}]*box-shadow:\s*var\(--shadow-dialog\);/);
+  assert.doesNotMatch(shellCss, /\.shell-toast\s*\{[^}]*filter:\s*drop-shadow/);
+});

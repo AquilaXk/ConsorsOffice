@@ -76,7 +76,7 @@
   min-height: 0;
   background: var(--copilot-background);
   color: var(--copilot-foreground);
-  border-left: 1px solid var(--copilot-border);
+  border-left: 1px solid var(--ui-border);
   font-family: var(--font-family-ui);
   font-size: var(--copilot-font-base);
   line-height: var(--copilot-leading-base);
@@ -151,9 +151,9 @@
   gap: var(--copilot-u-2);
   box-sizing: border-box;
   height: var(--copilot-u-11);
-  padding: 0 var(--copilot-u-2) 0 var(--copilot-u-3_5);
-  background: var(--copilot-background);
-  border-bottom: 1px solid var(--copilot-composer-border);
+  padding: 0 var(--copilot-u-2) 0 var(--copilot-u-3);
+  background: var(--ui-bg-light);
+  border-bottom: 1px solid var(--ui-border-light);
   flex-shrink: 0;
 }
 
@@ -165,7 +165,7 @@
   white-space: nowrap;
   font-size: var(--copilot-font-header);
   line-height: var(--copilot-leading-sm);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--copilot-foreground);
 }
 
@@ -1356,7 +1356,7 @@
   width: min(var(--copilot-u-72), calc(100vw - 24px));
   padding: var(--copilot-u-1);
   background: var(--copilot-popover);
-  border: 0;
+  border: 1px solid var(--copilot-border);
   border-radius: var(--copilot-radius-xl);
   box-shadow: var(--copilot-popover-ring);
   -webkit-backdrop-filter: none;
@@ -1559,8 +1559,9 @@
 }
 
 #copilot-model-dialog .dialog-label {
-  width: 76px;
-  min-width: 76px;
+  width: 104px;
+  min-width: 104px;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -1670,11 +1671,11 @@
   left: 6px;
   top: 16px;
   box-sizing: border-box;
-  padding: 3px 6px;
+  padding: var(--space-1) var(--space-3);
   font-family: var(--font-family-ui);
-  font-size: 12px;
+  font-size: var(--copilot-font-xs);
   font-weight: 600;
-  line-height: 14px;
+  line-height: var(--copilot-leading-xs);
   white-space: nowrap;
   color: var(--ui-text-on-accent);
   background: var(--accent-primary);

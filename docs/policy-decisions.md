@@ -9118,3 +9118,17 @@
 - **Alternatives rejected** 한 패널을 자동으로 닫기(사용자가 연 패널을 임의로 숨김), 패널을 같은 칸에 겹쳐 두기(원래 결함), 페이지를 무조건 축소(편집 좌표·인쇄 레이아웃 변형), HWP에도 `글꼴 색` 적용(참조 앱 공식 용어와 불일치).
 - **Verified by** `node --test scripts/test-webui-p1-pd492.mjs scripts/test-webui-hwp-session.mjs scripts/test-webui-copilot-pointer-pd432.mjs`, WebKit DOM `EO_ONLY=pd493`의 Pages 두 패널 배치, 저장소 위생·디자인 가드, 전체 Node 스위트, 전체 WebKit DOM 4샤드.
 - **Revisit when** Pages 창에 세 번째 상시 우측 패널이 생기거나, 1100px보다 좁은 창을 공식 지원하게 될 때.
+
+## PD-531: 코파일럿·포맷 패널 공존 배치 개선과 최근 창 디자인 토큰 통일
+
+- **Status** Accepted (2026-12-20). UI: `crates/easyoffice-app/ui/{sheet-dialog-kit.js,tokens.css,copilot.css,shell.css,content.css,styles.css}`, 시험: `scripts/{test-webui-design-consistency-pd531.mjs,node-test-weights.json,webkit-dom/p1-pd493.mjs}`, 문서: `docs/policy-decisions.md`.
+- **Context** Pages 창에서 포맷 패널(`#pages-inspector`)과 코파일럿 패널(`#eo-copilot-shell`)을 함께 열면 `syncRightDockOffset`이 그리드 트랙이 하나뿐인데도 두 패널 분기로 들어가 폭을 2로 나누고 794px 용지 폭을 빼면서 포맷 패널이 80–83px로 찌그러졌다. 또한 `.pages-insp-row { display: flex; }`가 `[hidden]`을 덮어써 그라디언트·이미지 채우기 줄이 항상 노출되었고, 코파일럿 패널·팝업·명령 팔레트·토스트·모델 설정·도킹 스타일 창이 기존 `tokens.css` 색·모서리·그림자·여백 규칙과 어긋나 있었다.
+- **Decision (`PD-531`)**
+  1. **포맷·코파일럿 공존 폭 분리**: `sheet-dialog-kit.js`의 `syncRightDockOffset`이 `#doc-review-pane`과 `#pages-inspector` 두 그리드 트랙이 함께 열릴 때(PD-527, 80–220px)와 단일 `#pages-inspector`가 `#eo-copilot-shell` 옆에 열릴 때를 분리한다. 코파일럿과 함께 열릴 때 포맷 패널은 232–248px, 코파일럿은 최소 260px(`min(var(--copilot-width, 320px), 28vw)`)을 보장하고, 세 패널이 모두 열릴 때도 180–220px를 유지한다.
+  2. **포맷 패널 내부 정렬·숨김 수정**: `.pages-insp-row[hidden]`·`.pages-insp-section[hidden]`을 숨기고, `.pages-insp-body`에 `--dialog-padding`과 `scrollbar-gutter: stable`을 적용하며, 단일 라벨-값 행은 오른쪽 정렬 축을 맞추고 2쌍 입력 행은 4열 그리드로 배치한다. `.doc-review-head`와 `.eo-copilot-head` 높이를 36px로 맞춰 나란히 열릴 때 머리글 경계선을 일치시킨다.
+  3. **기존 토큰 체계로 통일**: 새 토큰을 추가하지 않고 `--copilot-*` 색·모서리·그림자·글꼴 토큰을 기존 `--ui-*`·`--radius-*`·`--shadow-dropdown`·`--font-size-*` 토큰으로 매핑한다(다크 모드 `--copilot-primary`/`--copilot-primary-foreground`는 기존 명암비 계약 유지). 명령 팔레트(`.cp-panel`)의 중복 `drop-shadow`와 리터럴 `8px` 모서리, `.shell-toast`의 리터럴 크기·오프셋, `#copilot-model-dialog .dialog-label`의 2줄 줄바꿈, 도킹 대화상자의 리본 겹침 및 `#doc-styles-gallery` 5열 줄바꿈을 함께 바로잡는다.
+- **Why** 80px로 압축된 포맷 패널은 조작이 불가능했고, 다크 모드에서 칠흑색 코파일럿과 큰 둥근 모서리·리터럴 그림자가 앱 크롬과 이질감을 만들었다. 새 토큰을 늘리지 않고 기존 `tokens.css` 체계로 흡수하면 전 창이 한 가족 룩으로 맞고 유지 비용도 줄어든다.
+- **Trade-offs** 1100–1280px 창에서 포맷 패널과 코파일럿을 동시에 열면 794px 용지가 가로 스크롤을 쓸 수 있다. 두 패널을 모두 깨짐 없이 쓰기 위한 의도된 선택이며, 한쪽을 닫거나 1380px 이상에서는 스크롤 없이 용지 전체가 보인다.
+- **Alternatives rejected** 코파일럿을 열면 포맷 패널을 강제로 닫기(양쪽 동시 작업 차단), 새 `--panel-*` 토큰군 신설(기존 토큰 체계와 중복), 기존 PD-527 검토 창+포맷 패널 2트랙 시험 약화(회귀 위험).
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-design-guard.mjs scripts/test-webui-theme.mjs scripts/test-webui-design-consistency-pd531.mjs`, 전체 Node 스위트, 전체 WebKit DOM 4샤드, `.scratch/shots/` 전/후 라이트·다크 캡처.
+- **Revisit when** 포맷 패널이 자체 리사이저를 갖거나 코파일럿 인라인 바 등 새 오버레이 표면이 기본 브랜치에 병합될 때.

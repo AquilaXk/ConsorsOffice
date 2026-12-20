@@ -126,6 +126,44 @@ export const docP1Pd493Steps = [
     await page.waitForSelector("#doc-review-pane[hidden]", { state: "attached" });
     assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-eo-right-dock-dense")), null);
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--doc-side-width").trim()), "260px");
+
+    // PD-531: Format panel + Copilot open simultaneously keep usable widths, aligned headers, 0 clipped controls, and hidden fill rows collapsed.
+    await page.click("#btn-copilot-toggle");
+    await page.waitForSelector("#eo-copilot-shell:not([hidden])");
+    const formatAndCopilot = await page.evaluate(() => {
+      const insp = document.getElementById("pages-inspector");
+      const copilot = document.getElementById("eo-copilot-shell");
+      const ir = insp.getBoundingClientRect();
+      const cr = copilot.getBoundingClientRect();
+      const iHead = insp.querySelector(".doc-review-head").getBoundingClientRect();
+      const cHead = copilot.querySelector(".eo-copilot-head").getBoundingClientRect();
+      const grad = document.getElementById("pages-insp-grad-row").getBoundingClientRect();
+      const imgFill = document.getElementById("pages-insp-imgfill-row").getBoundingClientRect();
+      let clipped = 0;
+      for (const el of insp.querySelectorAll("button, input, select, label, span, .custom-select-trigger, .pages-insp-row")) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        if (r.right > ir.right + 1) clipped += 1;
+      }
+      return {
+        inspectorWidth: Math.round(ir.width),
+        copilotWidth: Math.round(cr.width),
+        overlap: !(ir.right <= cr.left + 1 || cr.right <= ir.left + 1),
+        headHeightDelta: Math.abs(iHead.height - cHead.height),
+        gradHeight: grad.height,
+        imgFillHeight: imgFill.height,
+        clipped,
+      };
+    });
+    assert.equal(formatAndCopilot.overlap, false, `Format panel and Copilot must not overlap: ${JSON.stringify(formatAndCopilot)}`);
+    assert.ok(formatAndCopilot.inspectorWidth >= 220, `Format panel keeps usable width beside Copilot: ${JSON.stringify(formatAndCopilot)}`);
+    assert.ok(formatAndCopilot.copilotWidth >= 260, `Copilot keeps usable width beside Format panel: ${JSON.stringify(formatAndCopilot)}`);
+    assert.ok(formatAndCopilot.headHeightDelta <= 1, `Format and Copilot headers align: ${JSON.stringify(formatAndCopilot)}`);
+    assert.equal(formatAndCopilot.gradHeight, 0, "hidden gradient row must stay collapsed in solid fill mode");
+    assert.equal(formatAndCopilot.imgFillHeight, 0, "hidden image fill row must stay collapsed in solid fill mode");
+    assert.equal(formatAndCopilot.clipped, 0, `no controls clip inside Format panel beside Copilot: ${JSON.stringify(formatAndCopilot)}`);
+    await page.click("#btn-copilot-close");
+    await page.waitForSelector("#eo-copilot-shell[hidden]", { state: "attached" });
     await page.click('#doc-editor [data-td="cell"]', { button: "right" });
     await page.waitForSelector("#doc-context-menu:not([hidden])");
     const pagesTd = await ctxLabels();

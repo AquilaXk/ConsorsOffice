@@ -565,7 +565,6 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "embed-webui")]
     #[test]
     fn mcp_parses_options_and_rejects_conflicts_or_orphan_modifiers() {
         assert_eq!(parse(&["--mcp"]), Ok(CliCommand::Mcp(McpArgs::default())));
@@ -593,6 +592,7 @@ mod tests {
         assert!(CLI_USAGE.contains("--mcp"));
     }
 
+    #[cfg(feature = "embed-webui")]
     #[test]
     fn explicit_busy_port_fails_while_default_port_may_fall_back() {
         let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

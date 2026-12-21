@@ -184,7 +184,9 @@ test("favorites (중요 문서) and trash (휴지통) persist locally, filter, r
   assert.deepEqual(ids(), ["rec-b"], "emptied item must not reappear in 최근 문서");
   userClick(document.querySelector('[data-home-nav="starred"]'));
   assert.deepEqual(ids(), ["rec-b"], "emptied item must be removed from 중요 문서");
-  assert.deepEqual(JSON.parse(storage.getItem("consorsoffice.home.dismissed.v1")), ["rec-a"]);
+  assert.deepEqual(JSON.parse(storage.getItem("consorsoffice.home.dismissed.v1")), {
+    "rec-a": { modifiedAt: entries[0].modifiedAt, ahead: [] },
+  });
 
   // Reload start window with persisted storage -> rec-a stays dismissed, and per-item purge removes rec-b
   const reloaded = await openStartWindow(
@@ -464,4 +466,151 @@ test("home screen preserves category tab focus, handles Escape, shows empty stat
   assert.equal(gallery.hidden, false, "first Escape clears search");
   gallery.dispatchEvent({ type: "keydown", key: "Escape", bubbles: true });
   assert.equal(gallery.hidden, true, "second Escape returns to home");
+});
+
+test("purged recent files resurface when later modified or reopened, without false positives", async () => {
+  const tA = Date.UTC(2026, 11, 10, 10, 0);
+  const tB = Date.UTC(2026, 11, 9, 10, 0);
+  const tC = Date.UTC(2026, 11, 11, 10, 0);
+  const visibleIds = (doc) =>
+    [...doc.querySelectorAll("#home-screen .home-recent-card[data-recent-id]")].map((b) => b.dataset.recentId);
+
+  // 1. Modified later: rec-a is purged at index 0, stays hidden when unchanged, then reappears when modifiedAt advances
+  const modStorage = createMemoryStorage();
+  let modEntries = [
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB },
+  ];
+  const s1 = await openStartWindow({ list_recent_documents: () => modEntries }, { localStorage: modStorage });
+  s1.userClick(s1.document.querySelector('[data-recent-trash="rec-a"]'));
+  s1.userClick(s1.document.querySelector('[data-home-nav="trash"]'));
+  s1.userClick(s1.document.querySelector('[data-recent-purge="rec-a"]'));
+  s1.userClick(s1.document.querySelector('[data-home-nav="home"]'));
+  assert.deepEqual(visibleIds(s1.document), ["rec-b"]);
+
+  // File modified -> modifiedAt increases -> rec-a resurfaces and dismissal entry is cleared
+  modEntries = [
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA + 60_000 },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB },
+  ];
+  s1.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  assert.deepEqual(visibleIds(s1.document), ["rec-a", "rec-b"], "modified file must resurface");
+  assert.deepEqual(JSON.parse(modStorage.getItem("consorsoffice.home.dismissed.v1")), {});
+
+  // 2. Reopened without modification: rec-b behind rec-a is purged; deleting rec-a must NOT falsely un-dismiss rec-b,
+  //    but reopening rec-b ahead of rec-a MUST resurface rec-b
+  const reopenStorage = createMemoryStorage();
+  let reopenEntries = [
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB },
+  ];
+  const s2 = await openStartWindow({ list_recent_documents: () => reopenEntries }, { localStorage: reopenStorage });
+  s2.userClick(s2.document.querySelector('[data-recent-trash="rec-b"]'));
+  s2.userClick(s2.document.querySelector('[data-home-nav="trash"]'));
+  s2.userClick(s2.document.querySelector('[data-recent-purge="rec-b"]'));
+  s2.userClick(s2.document.querySelector('[data-home-nav="home"]'));
+  assert.deepEqual(visibleIds(s2.document), ["rec-a"]);
+
+  // Predecessor rec-a disappears from disk -> rec-b shifts to index 0 but was NOT reopened, so stays hidden
+  reopenEntries = [{ id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB }];
+  s2.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  assert.deepEqual(visibleIds(s2.document), [], "disappearing predecessor must not falsely resurface rec-b");
+
+  // Restore [rec-a, rec-b], then reopen rec-b (moves ahead of rec-a with identical modifiedAt) -> rec-b resurfaces
+  reopenEntries = [
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB },
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA },
+  ];
+  s2.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  assert.deepEqual(visibleIds(s2.document), ["rec-a", "rec-b"], "reopened file moved ahead of predecessor resurfaces");
+
+  // 3. Top entry purged at index 0, another file rec-c opened in between, then top entry reopened without modification
+  const topStorage = createMemoryStorage();
+  let topEntries = [
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB },
+  ];
+  const s3 = await openStartWindow({ list_recent_documents: () => topEntries }, { localStorage: topStorage });
+  s3.userClick(s3.document.querySelector('[data-recent-trash="rec-a"]'));
+  s3.userClick(s3.document.querySelector('[data-home-nav="trash"]'));
+  s3.userClick(s3.document.querySelector('[data-recent-purge="rec-a"]'));
+  s3.userClick(s3.document.querySelector('[data-home-nav="home"]'));
+
+  topEntries = [
+    { id: "rec-c", name: "신규.docx", kind: "DOC", modifiedAt: tC },
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB },
+  ];
+  s3.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  assert.deepEqual(visibleIds(s3.document), ["rec-c", "rec-b"], "opening rec-c keeps rec-a hidden while tracking predecessor");
+
+  topEntries = [
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA },
+    { id: "rec-c", name: "신규.docx", kind: "DOC", modifiedAt: tC },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB },
+  ];
+  s3.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  assert.deepEqual(visibleIds(s3.document), ["rec-c", "rec-a", "rec-b"], "reopening rec-a ahead of rec-c resurfaces it");
+
+  // 4. Cleared/evicted from recents then reopened -> resurfaces
+  const evictStorage = createMemoryStorage();
+  let evictEntries = [{ id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA }];
+  const s4 = await openStartWindow({ list_recent_documents: () => evictEntries }, { localStorage: evictStorage });
+  s4.userClick(s4.document.querySelector('[data-recent-trash="rec-a"]'));
+  s4.userClick(s4.document.querySelector('[data-home-nav="trash"]'));
+  s4.userClick(s4.document.querySelector('[data-recent-purge="rec-a"]'));
+  s4.userClick(s4.document.querySelector('[data-home-nav="home"]'));
+  assert.deepEqual(visibleIds(s4.document), []);
+
+  evictEntries = [];
+  s4.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  evictEntries = [{ id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA }];
+  s4.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  assert.deepEqual(visibleIds(s4.document), ["rec-a"], "evicted/cleared item resurfaces when re-added");
+
+  // 5. Explicit openRecent from a document window's menu clears dismissal even at index 0 with identical modifiedAt
+  const menuStorage = createMemoryStorage();
+  menuStorage.setItem(
+    "consorsoffice.home.dismissed.v1",
+    JSON.stringify({ "rec-a": { modifiedAt: tA, ahead: [] } }),
+  );
+  const docWin = await createWorkspaceHarness({
+    search: "?module=DOC&win=menu-open-recent",
+    shellCommands: createMockShell({
+      list_recent_documents: () => [{ id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA }],
+    }).commands,
+    localStorage: menuStorage,
+  });
+  await flushAsyncTurns(16);
+  docWin.userClick(docWin.document.querySelector("#recent-menu-list .md-recent"));
+  await flushAsyncTurns(10);
+  assert.deepEqual(JSON.parse(menuStorage.getItem("consorsoffice.home.dismissed.v1")), {});
+
+  // 6. Legacy array storage format hydrates cleanly on first sight and resurfaces on subsequent modification
+  const legacyStorage = createMemoryStorage();
+  legacyStorage.setItem("consorsoffice.home.dismissed.v1", JSON.stringify(["rec-a", "../evil"]));
+  let legacyEntries = [
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB },
+  ];
+  const s6 = await openStartWindow({ list_recent_documents: () => legacyEntries }, { localStorage: legacyStorage });
+  assert.deepEqual(visibleIds(s6.document), ["rec-b"], "legacy dismissed array stays hidden on first load");
+  assert.deepEqual(JSON.parse(legacyStorage.getItem("consorsoffice.home.dismissed.v1")), {
+    "rec-a": { modifiedAt: tA, ahead: [] },
+  });
+
+  legacyEntries = [
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA + 120_000 },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB },
+  ];
+  s6.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  assert.deepEqual(visibleIds(s6.document), ["rec-a", "rec-b"], "hydrated legacy entry resurfaces when modified");
 });

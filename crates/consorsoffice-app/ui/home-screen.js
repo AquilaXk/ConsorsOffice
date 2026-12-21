@@ -15,6 +15,7 @@
   const TRASH_KEY = "consorsoffice.home.trash.v1";
   const DISMISSED_KEY = "consorsoffice.home.dismissed.v1";
   const MAX_STORED_IDS = 128;
+  const MAX_AHEAD_IDS = 16;
   const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
   const USER_TPL_ID_RE = /^[0-9a-f]{16}$/;
 
@@ -30,44 +31,13 @@
     { kind: "CONV", icon: "file-convert", shortLabel: "변환", title: "포맷 변환기" },
   ]);
   const KIND_LABELS = Object.freeze({
-    DOC: "문서",
-    PAGES: "Pages 문서",
-    HWP: "한글 문서",
-    SHEET: "스프레드시트",
-    SLIDE: "프레젠테이션",
-    BASE: "데이터베이스",
-    BOARD: "보드",
-    PDF: "PDF",
-    CONV: "포맷 변환기",
+    DOC: "문서", PAGES: "Pages 문서", HWP: "한글 문서", SHEET: "스프레드시트",
+    SLIDE: "프레젠테이션", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF", CONV: "포맷 변환기",
   });
-  const KIND_ICONS = Object.freeze({
-    DOC: "file-doc",
-    PAGES: "file-pages",
-    HWP: "file-hwp",
-    SHEET: "file-sheet",
-    SLIDE: "file-slide",
-    BASE: "file-base",
-    BOARD: "file-board",
-    PDF: "file-pdf",
-    CONV: "file-convert",
-  });
-  const SORT_FIELDS = Object.freeze([
-    { key: "kind", label: "형식" },
-    { key: "name", label: "이름" },
-    { key: "modifiedAt", label: "수정 날짜" },
-  ]);
-  const NAV_TITLES = Object.freeze({
-    home: "최근 문서",
-    recent: "최근 문서",
-    starred: "중요 문서",
-    trash: "휴지통",
-  });
-  const PREVIEW_LINES = [
-    "home-preview-line is-wide",
-    "home-preview-line",
-    "home-preview-line is-short",
-    "home-preview-line is-wide",
-  ];
+  const KIND_ICONS = Object.freeze(Object.fromEntries(NEW_DOCUMENTS.map((d) => [d.kind, d.icon])));
+  const SORT_FIELDS = Object.freeze([{ key: "kind", label: "형식" }, { key: "name", label: "이름" }, { key: "modifiedAt", label: "수정 날짜" }]);
+  const NAV_TITLES = Object.freeze({ home: "최근 문서", recent: "최근 문서", starred: "중요 문서", trash: "휴지통" });
+  const PREVIEW_LINES = ["home-preview-line is-wide", "home-preview-line", "home-preview-line is-short", "home-preview-line is-wide"];
   const PREVIEW_CELLS = 6;
   const PREVIEW_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/bmp"]);
   // Largest Base64 text accepted: the shell's 1 MiB limit for a drawn first page (PD-142; a picture
@@ -92,39 +62,41 @@
     }
   }
 
-  function formatModifiedAt(value) {
-    if (value === undefined || value === null || value === "") return "";
+  function parseModifiedAt(value) {
+    if (value === undefined || value === null || value === "") return 0;
     const ms = typeof value === "number" ? value : Date.parse(String(value));
-    if (!Number.isFinite(ms) || ms <= 0) return "";
+    return Number.isFinite(ms) && ms > 0 ? Math.floor(ms) : 0;
+  }
+
+  function formatModifiedAt(value) {
+    const ms = parseModifiedAt(value);
+    if (!ms) return "";
     const d = new Date(ms);
     if (Number.isNaN(d.getTime())) return "";
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
+    const pad = (n) => String(n).padStart(2, "0");
     const h24 = d.getHours();
-    const period = h24 < 12 ? "오전" : "오후";
-    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-    const min = String(d.getMinutes()).padStart(2, "0");
-    return `${yyyy}/${mm}/${dd} ${period} ${h12}:${min}`;
+    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${h24 < 12 ? "오전" : "오후"} ${h24 % 12 || 12}:${pad(d.getMinutes())}`;
+  }
+
+  function sanitizeIdList(raw, excludeId, limit) {
+    if (!Array.isArray(raw)) return [];
+    const out = new Set();
+    for (const item of raw) {
+      if (typeof item === "string" && item !== excludeId && ID_PATTERN.test(item)) {
+        out.add(item);
+        if (out.size >= limit) break;
+      }
+    }
+    return [...out];
   }
 
   function readIdSet(env, key) {
-    const out = new Set();
     try {
       const raw = env?.localStorage?.getItem(key);
-      if (!raw) return out;
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return out;
-      for (const item of parsed) {
-        if (typeof item === "string" && ID_PATTERN.test(item)) {
-          out.add(item);
-          if (out.size >= MAX_STORED_IDS) break;
-        }
-      }
+      return new Set(raw ? sanitizeIdList(JSON.parse(raw), null, MAX_STORED_IDS) : []);
     } catch {
-      // ignore corrupted storage fail-closed
+      return new Set();
     }
-    return out;
   }
 
   function writeIdSet(env, key, set) {
@@ -133,6 +105,56 @@
     } catch {
       // ignore unavailable storage
     }
+  }
+
+  function readDismissedMap(env, key) {
+    const out = new Map();
+    try {
+      const raw = env?.localStorage?.getItem(key);
+      if (!raw) return out;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const id of sanitizeIdList(parsed, null, MAX_STORED_IDS)) {
+          out.set(id, { modifiedAt: null, ahead: [] });
+        }
+        return out;
+      }
+      if (!parsed || typeof parsed !== "object") return out;
+      for (const id of Object.keys(parsed)) {
+        if (!ID_PATTERN.test(id)) continue;
+        const val = parsed[id];
+        if (!val || typeof val !== "object" || Array.isArray(val)) continue;
+        const modifiedAt = val.modifiedAt === null ? null : parseModifiedAt(val.modifiedAt);
+        out.set(id, { modifiedAt, ahead: sanitizeIdList(val.ahead, id, MAX_AHEAD_IDS) });
+        if (out.size >= MAX_STORED_IDS) break;
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+    return out;
+  }
+
+  function writeDismissedMap(env, key, map) {
+    try {
+      const obj = Object.create(null);
+      let count = 0;
+      for (const [id, rec] of map.entries()) {
+        if (count >= MAX_STORED_IDS) break;
+        obj[id] = { modifiedAt: rec.modifiedAt, ahead: rec.ahead.slice(0, MAX_AHEAD_IDS) };
+        count += 1;
+      }
+      env?.localStorage?.setItem(key, JSON.stringify(obj));
+    } catch {
+      // ignore unavailable storage
+    }
+  }
+
+  function undismissStoredRecent(env, id) {
+    if (typeof id !== "string" || !ID_PATTERN.test(id)) return;
+    const dismissed = readDismissedMap(env, DISMISSED_KEY);
+    if (dismissed.delete(id)) writeDismissedMap(env, DISMISSED_KEY, dismissed);
+    const trashed = readIdSet(env, TRASH_KEY);
+    if (trashed.delete(id)) writeIdSet(env, TRASH_KEY, trashed);
   }
 
   function createHomeScreen(deps) {
@@ -149,7 +171,7 @@
 
     const favoriteIds = readIdSet(env, FAVORITES_KEY);
     const trashedIds = readIdSet(env, TRASH_KEY);
-    const dismissedIds = readIdSet(env, DISMISSED_KEY);
+    const dismissedMap = readDismissedMap(env, DISMISSED_KEY);
 
     let recents = [];
     let recoveries = [];
@@ -188,14 +210,99 @@
       host.__CONSORSOFFICE_ICONS__?.applyIcons(document, scope);
     }
 
+    function onClick(el, fn) {
+      el.addEventListener("click", (ev) => { ev.stopPropagation?.(); fn(ev); });
+    }
+    function labelBtn(el, label) {
+      el.setAttribute("aria-label", label);
+      el.title = label;
+    }
+    function setPressed(el, active) {
+      el.classList.toggle("is-active", active);
+      el.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    function persistPurge() {
+      writeIdSet(env, TRASH_KEY, trashedIds);
+      writeDismissedMap(env, DISMISSED_KEY, dismissedMap);
+      writeIdSet(env, FAVORITES_KEY, favoriteIds);
+      render();
+    }
+
+    function dismissedSnapshot(id) {
+      const idx = recents.findIndex((e) => e && e.id === id);
+      const entry = idx >= 0 ? recents[idx] : null;
+      const ahead = idx > 0
+        ? sanitizeIdList(recents.slice(0, idx).map((e) => e?.id), id, MAX_AHEAD_IDS)
+        : [];
+      return { modifiedAt: parseModifiedAt(entry?.modifiedAt), ahead };
+    }
+
+    function reconcileDismissed(entries) {
+      if (dismissedMap.size === 0) return;
+      const posById = new Map();
+      const entryById = new Map();
+      const orderedIds = [];
+      for (const entry of entries) {
+        if (!entry || typeof entry.id !== "string" || !ID_PATTERN.test(entry.id) || posById.has(entry.id)) continue;
+        posById.set(entry.id, orderedIds.length);
+        entryById.set(entry.id, entry);
+        orderedIds.push(entry.id);
+      }
+      let changed = false;
+      for (const [id, rec] of [...dismissedMap.entries()]) {
+        const entry = entryById.get(id);
+        if (!entry) {
+          dismissedMap.delete(id);
+          changed = true;
+          continue;
+        }
+        const curPos = posById.get(id);
+        const curMod = parseModifiedAt(entry.modifiedAt);
+        const curAhead = orderedIds.slice(0, curPos).slice(0, MAX_AHEAD_IDS);
+        if (rec.modifiedAt === null) {
+          rec.modifiedAt = curMod;
+          rec.ahead = curAhead;
+          changed = true;
+          continue;
+        }
+        const promoted = rec.ahead.some((prev) => {
+          const prevPos = posById.get(prev);
+          return prevPos !== undefined && curPos < prevPos;
+        });
+        if (curMod > rec.modifiedAt || promoted) {
+          dismissedMap.delete(id);
+          changed = true;
+          continue;
+        }
+        const nextAhead = sanitizeIdList([...curAhead, ...rec.ahead], id, MAX_AHEAD_IDS);
+        if (nextAhead.length !== rec.ahead.length || nextAhead.some((x, i) => x !== rec.ahead[i])) {
+          rec.ahead = nextAhead;
+          changed = true;
+        }
+      }
+      if (changed) writeDismissedMap(env, DISMISSED_KEY, dismissedMap);
+    }
+
+    function undismissRecent(id) {
+      if (typeof id !== "string" || !ID_PATTERN.test(id)) return;
+      let changed = false;
+      if (dismissedMap.delete(id)) {
+        writeDismissedMap(env, DISMISSED_KEY, dismissedMap);
+        changed = true;
+      }
+      if (trashedIds.delete(id)) {
+        writeIdSet(env, TRASH_KEY, trashedIds);
+        changed = true;
+      }
+      if (changed) render();
+    }
+
     function railButton(title, shortLabel, icon, extraClass) {
       const el = button(extraClass ? "home-action " + extraClass : "home-action");
-      el.title = title;
-      el.setAttribute("aria-label", title);
-      const slot = iconSlot("home-action-icon", icon);
+      labelBtn(el, title);
       const text = element("span", "home-action-text");
       add(text, element("span", "home-action-title", shortLabel));
-      add(el, slot, text);
+      add(el, iconSlot("home-action-icon", icon), text);
       return el;
     }
 
@@ -209,11 +316,7 @@
     const shell = element("div", "home-shell");
     const aside = element("aside", "home-aside");
     const brand = element("div", "home-brand");
-    add(
-      brand,
-      iconSlot("home-brand-icon", "consorsoffice-logo"),
-      element("span", "home-brand-name", "ConsorsOffice"),
-    );
+    add(brand, iconSlot("home-brand-icon", "consorsoffice-logo"), element("span", "home-brand-name", "ConsorsOffice"));
 
     const asideBody = element("div", "home-aside-body");
 
@@ -256,20 +359,11 @@
     }
 
     const navPrimary = element("div", "home-nav-group");
-    add(
-      navPrimary,
-      createNavItem("home", "홈", "home", false),
-      createNavItem("computer", "내 컴퓨터", "monitor", true),
-    );
+    add(navPrimary, createNavItem("home", "홈", "home", false), createNavItem("computer", "내 컴퓨터", "monitor", true));
     const navSep = element("div", "home-nav-sep");
     navSep.setAttribute("aria-hidden", "true");
     const navSecondary = element("div", "home-nav-group");
-    add(
-      navSecondary,
-      createNavItem("recent", "최근 문서", "history", false),
-      createNavItem("starred", "중요 문서", "star", false),
-      createNavItem("trash", "휴지통", "trash", false),
-    );
+    add(navSecondary, createNavItem("recent", "최근 문서", "history", false), createNavItem("starred", "중요 문서", "star", false), createNavItem("trash", "휴지통", "trash", false));
     add(nav, navPrimary, navSep, navSecondary);
     add(asideBody, hero, nav);
     add(aside, brand, asideBody);
@@ -297,14 +391,11 @@
     emptyTrashBtn.hidden = true;
     emptyTrashBtn.addEventListener("click", () => {
       for (const id of trashedIds) {
-        dismissedIds.add(id);
+        if (recents.some((e) => e && e.id === id)) dismissedMap.set(id, dismissedSnapshot(id));
         favoriteIds.delete(id);
       }
       trashedIds.clear();
-      writeIdSet(env, TRASH_KEY, trashedIds);
-      writeIdSet(env, DISMISSED_KEY, dismissedIds);
-      writeIdSet(env, FAVORITES_KEY, favoriteIds);
-      render();
+      persistPurge();
     });
 
     const sortGroup = element("div", "home-sort-group");
@@ -334,19 +425,16 @@
     const viewToggle = element("div", "home-view-toggle");
     viewToggle.setAttribute("role", "group");
     viewToggle.setAttribute("aria-label", "보기 전환");
-    const listViewBtn = button("home-view-btn");
-    listViewBtn.dataset.homeView = "list";
-    listViewBtn.setAttribute("aria-label", "목록 보기");
-    listViewBtn.title = "목록 보기";
-    add(listViewBtn, iconSlot("home-view-icon", "view-list"));
-    listViewBtn.addEventListener("click", () => setViewMode("list"));
-
-    const gridViewBtn = button("home-view-btn");
-    gridViewBtn.dataset.homeView = "grid";
-    gridViewBtn.setAttribute("aria-label", "격자 보기");
-    gridViewBtn.title = "격자 보기";
-    add(gridViewBtn, iconSlot("home-view-icon", "view-grid"));
-    gridViewBtn.addEventListener("click", () => setViewMode("grid"));
+    const makeViewBtn = (mode, label, icon) => {
+      const btn = button("home-view-btn");
+      btn.dataset.homeView = mode;
+      labelBtn(btn, label);
+      add(btn, iconSlot("home-view-icon", icon));
+      btn.addEventListener("click", () => setViewMode(mode));
+      return btn;
+    };
+    const listViewBtn = makeViewBtn("list", "목록 보기", "view-list");
+    const gridViewBtn = makeViewBtn("grid", "격자 보기", "view-grid");
     add(viewToggle, listViewBtn, gridViewBtn);
 
     const pagination = element("div", "home-recent-pagination");
@@ -435,7 +523,7 @@
         .filter((entry) => entry && typeof entry.id === "string" && entry.id !== "")
         .map((entry, idx) => ({ entry, idx }));
       const base = indexed.filter(({ entry }) => {
-        if (dismissedIds.has(entry.id)) return false;
+        if (dismissedMap.has(entry.id)) return false;
         const isTrashed = trashedIds.has(entry.id);
         if (activeNav === "trash") return isTrashed;
         if (isTrashed) return false;
@@ -549,11 +637,8 @@
     function purgeFromTrash(id) {
       trashedIds.delete(id);
       favoriteIds.delete(id);
-      dismissedIds.add(id);
-      writeIdSet(env, TRASH_KEY, trashedIds);
-      writeIdSet(env, DISMISSED_KEY, dismissedIds);
-      writeIdSet(env, FAVORITES_KEY, favoriteIds);
-      render();
+      if (recents.some((e) => e && e.id === id)) dismissedMap.set(id, dismissedSnapshot(id));
+      persistPurge();
     }
 
     function recentRow(entry) {
@@ -579,50 +664,32 @@
       const box = previewSkeleton();
       previewBoxes.push({ id: entry.id, box });
       add(card, badge, meta, box);
-      card.addEventListener("click", (ev) => {
-        if (ev.stopPropagation) ev.stopPropagation();
-        onOpenRecent(entry.id);
-      });
+      onClick(card, () => onOpenRecent(entry.id));
 
       const rowActions = element("div", "home-recent-row-actions");
       if (activeNav === "trash") {
         const restoreBtn = button("home-row-action-btn is-text", "복원");
         restoreBtn.dataset.recentRestore = entry.id;
-        restoreBtn.addEventListener("click", (ev) => {
-          if (ev.stopPropagation) ev.stopPropagation();
-          restoreFromTrash(entry.id);
-        });
+        onClick(restoreBtn, () => restoreFromTrash(entry.id));
         const purgeBtn = button("home-row-action-btn is-text is-danger", "삭제");
         purgeBtn.dataset.recentPurge = entry.id;
-        purgeBtn.setAttribute("aria-label", "영구 삭제");
-        purgeBtn.title = "영구 삭제";
-        purgeBtn.addEventListener("click", (ev) => {
-          if (ev.stopPropagation) ev.stopPropagation();
-          purgeFromTrash(entry.id);
-        });
+        labelBtn(purgeBtn, "영구 삭제");
+        onClick(purgeBtn, () => purgeFromTrash(entry.id));
         add(rowActions, restoreBtn, purgeBtn);
       } else {
         const starred = favoriteIds.has(entry.id);
         const starBtn = button("home-row-action-btn" + (starred ? " is-starred" : ""));
         starBtn.dataset.recentStar = entry.id;
         starBtn.setAttribute("aria-pressed", starred ? "true" : "false");
-        starBtn.setAttribute("aria-label", starred ? "중요 문서 해제" : "중요 문서");
-        starBtn.title = starred ? "중요 문서 해제" : "중요 문서";
+        labelBtn(starBtn, starred ? "중요 문서 해제" : "중요 문서");
         add(starBtn, iconSlot("home-row-action-icon", starred ? "star-filled" : "star"));
-        starBtn.addEventListener("click", (ev) => {
-          if (ev.stopPropagation) ev.stopPropagation();
-          toggleFavorite(entry.id);
-        });
+        onClick(starBtn, () => toggleFavorite(entry.id));
 
         const trashBtn = button("home-row-action-btn");
         trashBtn.dataset.recentTrash = entry.id;
-        trashBtn.setAttribute("aria-label", "휴지통으로 이동");
-        trashBtn.title = "휴지통으로 이동";
+        labelBtn(trashBtn, "휴지통으로 이동");
         add(trashBtn, iconSlot("home-row-action-icon", "trash"));
-        trashBtn.addEventListener("click", (ev) => {
-          if (ev.stopPropagation) ev.stopPropagation();
-          moveToTrash(entry.id);
-        });
+        onClick(trashBtn, () => moveToTrash(entry.id));
         add(rowActions, starBtn, trashBtn);
       }
 
@@ -648,24 +715,14 @@
       for (const [key, { btn, dirSlot }] of sortButtons.entries()) {
         const active = key === sortKey;
         const labelDef = SORT_FIELDS.find((f) => f.key === key);
-        btn.classList.toggle("is-active", active);
-        btn.setAttribute("aria-pressed", active ? "true" : "false");
-        if (labelDef) {
-          btn.setAttribute(
-            "aria-label",
-            active ? `${labelDef.label} (${sortDir === "asc" ? "오름차순" : "내림차순"})` : labelDef.label,
-          );
-        }
+        setPressed(btn, active);
+        if (labelDef) btn.setAttribute("aria-label", active ? `${labelDef.label} (${sortDir === "asc" ? "오름차순" : "내림차순"})` : labelDef.label);
         dirSlot.hidden = !active;
         const iconName = sortDir === "asc" ? "chevron-up" : "chevron-down";
-        if (active && dirSlot.dataset.icon !== iconName) {
-          host.__CONSORSOFFICE_ICONS__?.setIcon(document, dirSlot, iconName);
-        }
+        if (active && dirSlot.dataset.icon !== iconName) host.__CONSORSOFFICE_ICONS__?.setIcon(document, dirSlot, iconName);
       }
-      listViewBtn.classList.toggle("is-active", viewMode === "list");
-      listViewBtn.setAttribute("aria-pressed", viewMode === "list" ? "true" : "false");
-      gridViewBtn.classList.toggle("is-active", viewMode === "grid");
-      gridViewBtn.setAttribute("aria-pressed", viewMode === "grid" ? "true" : "false");
+      setPressed(listViewBtn, viewMode === "list");
+      setPressed(gridViewBtn, viewMode === "grid");
       track.dataset.view = viewMode;
     }
 
@@ -685,10 +742,7 @@
         add(meta, element("span", "home-tpl-tag", entry.tag));
       }
       add(btn, thumbWrap, meta);
-      btn.addEventListener("click", (ev) => {
-        if (ev.stopPropagation) ev.stopPropagation();
-        onOpenTemplate(entry);
-      });
+      onClick(btn, () => onOpenTemplate(entry));
       return btn;
     }
 
@@ -782,23 +836,14 @@
       });
       gallerySection.classList.toggle("is-empty", list.length === 0);
       galleryEmpty.hidden = list.length > 0;
-      if (list.length === 0) {
-        galleryEmpty.textContent = tplQuery
-          ? "검색 결과 없음"
-          : tplCategory === "USER"
-            ? "나의 템플릿 없음"
-            : "템플릿 없음";
-      }
+      if (list.length === 0) galleryEmpty.textContent = tplQuery ? "검색 결과 없음" : tplCategory === "USER" ? "나의 템플릿 없음" : "템플릿 없음";
       for (const item of list) add(galleryGrid, templateButton(item, "home-tpl-gallery-card"));
       paintIcons(gallerySection);
     }
 
     async function refreshUserTemplates() {
       const store = host.__CONSORSOFFICE_USER_TEMPLATE_STORE__;
-      if (!store?.list) {
-        userTemplates = [];
-        return;
-      }
+      if (!store?.list) { userTemplates = []; return; }
       try {
         const items = await store.list();
         userTemplates = Array.isArray(items) ? items : [];
@@ -816,8 +861,7 @@
       templatesSection.hidden = activeNav !== "home";
       gallerySection.hidden = !isTemplates;
       if (NAV_TITLES[activeNav]) sectionTitle.textContent = NAV_TITLES[activeNav];
-      railTplBtn.classList.toggle("is-active", isTemplates);
-      railTplBtn.setAttribute("aria-pressed", isTemplates ? "true" : "false");
+      setPressed(railTplBtn, isTemplates);
       for (const [key, btn] of navButtons.entries()) {
         const active = key === activeNav;
         btn.classList.toggle("is-active", active);
@@ -898,16 +942,10 @@
       const rowActions = element("div", "home-recovery-actions");
       const restoreBtn = button("home-recovery-btn is-primary", "복구");
       restoreBtn.dataset.recoveryRestore = entry.id;
-      restoreBtn.addEventListener("click", (ev) => {
-        if (ev.stopPropagation) ev.stopPropagation();
-        onRecover(entry);
-      });
+      onClick(restoreBtn, () => onRecover(entry));
       const deleteBtn = button("home-recovery-btn", "삭제");
       deleteBtn.dataset.recoveryDelete = entry.id;
-      deleteBtn.addEventListener("click", (ev) => {
-        if (ev.stopPropagation) ev.stopPropagation();
-        onDiscardRecovery(entry.id);
-      });
+      onClick(deleteBtn, () => onDiscardRecovery(entry.id));
       add(rowActions, restoreBtn, deleteBtn);
       add(card, info, rowActions);
       return card;
@@ -921,6 +959,7 @@
 
     function setRecents(entries) {
       recents = Array.isArray(entries) ? entries : [];
+      reconcileDismissed(recents);
       render();
     }
 
@@ -944,14 +983,12 @@
       mount,
       setRecents,
       setRecoveries,
-      show: () => {
-        root.hidden = false;
-      },
-      hide: () => {
-        root.hidden = true;
-      },
+      undismissRecent,
+      show: () => { root.hidden = false; },
+      hide: () => { root.hidden = true; },
     };
   }
 
+  host.__CONSORSOFFICE_HOME_UNDISMISS__ = undismissStoredRecent;
   host.__CONSORSOFFICE_CREATE_HOME_SCREEN__ = createHomeScreen;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

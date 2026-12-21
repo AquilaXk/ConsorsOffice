@@ -233,8 +233,13 @@
 
     async function openRecent(id) {
       if (!desktopAvailable()) return null;
-      const res = await shell("openRecentDocument", { id: String(id) });
-      if (res && (res.status === "opened" || res.status === "focused")) finishStartWindow();
+      const key = String(id);
+      const res = await shell("openRecentDocument", { id: key });
+      if (res && (res.status === "opened" || res.status === "focused")) {
+        if (home?.undismissRecent) home.undismissRecent(key);
+        else host.__CONSORSOFFICE_HOME_UNDISMISS__?.(env, key);
+        finishStartWindow();
+      }
       return res;
     }
 

@@ -256,8 +256,9 @@
     });
     const tagLower = String(spec.tag).toLowerCase();
     if (tagLower === "img" && data.eoImageId) hydrateDocImage(el, data);
-    if (tagLower === "span" && data.icon && host.__CONSORSOFFICE_ICONS__?.ICONS?.[data.icon]) {
-      host.__CONSORSOFFICE_ICONS__.setIcon(doc, el, data.icon);
+    const iconApi = host.__CONSORSOFFICE_ICONS__;
+    if (tagLower === "span" && data.icon && iconApi?.ICONS && Object.hasOwn(iconApi.ICONS, data.icon)) {
+      iconApi.setIcon(doc, el, data.icon);
       return el;
     }
     const kids = Array.isArray(spec.children) ? spec.children : [];

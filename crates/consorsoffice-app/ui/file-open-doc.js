@@ -88,8 +88,10 @@
       return elSpec("p", [textSpec(String(block.alt || "[그림]"))]);
     }
     const alt = String(block.alt ?? "");
-    const widthEmu = Number(block.widthEmu) || 0;
-    const heightEmu = Number(block.heightEmu) || 0;
+    const rawW = Number(block.widthEmu);
+    const rawH = Number(block.heightEmu);
+    const widthEmu = Number.isFinite(rawW) && rawW > 0 ? Math.trunc(rawW) : 0;
+    const heightEmu = Number.isFinite(rawH) && rawH > 0 ? Math.trunc(rawH) : 0;
     const style = widthEmu > 0 && heightEmu > 0
       ? {
           width: Math.max(1, Math.round(widthEmu / EMU_PER_PX)) + "px",
@@ -130,8 +132,10 @@
   function externalImageSpec(block) {
     const target = String(block.target || "").trim();
     const alt = String(block.alt ?? "").trim();
-    const widthEmu = Number(block.widthEmu) || 0;
-    const heightEmu = Number(block.heightEmu) || 0;
+    const rawW = Number(block.widthEmu);
+    const rawH = Number(block.heightEmu);
+    const widthEmu = Number.isFinite(rawW) && rawW > 0 ? Math.trunc(rawW) : 0;
+    const heightEmu = Number.isFinite(rawH) && rawH > 0 ? Math.trunc(rawH) : 0;
     const style = {
       width: (widthEmu > 0 ? Math.max(180, Math.min(602, Math.round(widthEmu / EMU_PER_PX))) : 320) + "px",
     };

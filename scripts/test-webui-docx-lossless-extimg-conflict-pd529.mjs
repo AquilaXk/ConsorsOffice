@@ -185,6 +185,145 @@ test("blocked external image handles zero/extreme EMU bounds and ignores hostile
   assert.equal(figs[1].style.minHeight, "480px", "extreme heightEmu clamps to 480px");
 });
 
+test("focused blocked external image handles Backspace/Delete with preventDefault, respects read-only protection, and is skipped by Find & Replace (PD-540)", async () => {
+  const { document, host } = await createWebUiDom({ search: "?module=DOC" });
+  const openDoc = host.__CONSORSOFFICE_FILE_OPEN_DOC__;
+  const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+  const editor = document.getElementById("doc-editor");
+
+  const specs = openDoc.buildEditorNodes([
+    { type: "paragraph", runs: [{ text: "본문 그림 문단입니다." }] },
+    {
+      type: "externalImage",
+      blocked: true,
+      target: "https://tracker.invalid/logo.png",
+      alt: "회사 로고",
+      widthEmu: 1905000,
+      heightEmu: 952500,
+    },
+    { type: "paragraph", runs: [{ text: "다음 문단입니다." }] },
+  ]);
+  utils.restoreDomChildren(editor, specs, document);
+
+  // 1. Find & Replace must skip the non-editable blocked external image placeholder UI text.
+  const { buildMatcher, createFindIndex } = host.__CONSORSOFFICE_FIND_CORE__;
+  const findSrc = host.__CONSORSOFFICE_CREATE_DOC_FIND_SOURCE__({
+    root: editor,
+    document,
+    env: host,
+    withUndo: (fn) => fn(),
+  });
+  const findIdx = createFindIndex();
+  findSrc.sync(findIdx);
+  const matcher = buildMatcher({ query: "그림", matchCase: false });
+  const res = findIdx.search(matcher);
+  assert.equal(res.total, 1, "Find must match only document prose, never blocked image placeholder chrome");
+  assert.equal(findIdx.at(0).id.text, "본문 그림 문단입니다.");
+  findSrc.replace([{ id: findIdx.at(0).id, edits: [{ start: 3, end: 5, text: "이미지" }] }]);
+  const figBefore = editor.querySelector("figure.eo-blocked-external-image");
+  assert.match(figBefore.textContent, /연결된 그림을 표시할 수 없습니다\./, "Replace must not mutate placeholder headline");
+  assert.match(figBefore.textContent, /외부 연결 그림 차단됨/, "Replace must not mutate placeholder status");
+
+  // 2. In a read-only protected document, Backspace on a focused blocked image must still preventDefault (no navigation) and not delete.
+  editor.dataset.eoProtection = "readOnly";
+  figBefore.focus?.();
+  let prevented = false;
+  document.dispatchEvent({
+    type: "keydown",
+    key: "Backspace",
+    target: figBefore,
+    preventDefault() { prevented = true; },
+    stopPropagation() {},
+  });
+  assert.equal(prevented, true, "Backspace on focused blocked image in read-only doc must call preventDefault");
+  assert.equal(editor.querySelectorAll("figure.eo-blocked-external-image").length, 1, "read-only doc must not delete blocked image");
+  delete editor.dataset.eoProtection;
+
+  // 3. In an editable document, Backspace on a focused blocked image prevents default and deletes it cleanly.
+  prevented = false;
+  document.dispatchEvent({
+    type: "keydown",
+    key: "Backspace",
+    target: figBefore,
+    preventDefault() { prevented = true; },
+    stopPropagation() {},
+  });
+  assert.equal(prevented, true, "Backspace on focused blocked image must call preventDefault");
+  assert.equal(editor.querySelectorAll("figure.eo-blocked-external-image").length, 0, "focused blocked image must be removed");
+  assert.equal(editor.querySelectorAll("p").length, 2, "surrounding paragraphs stay intact");
+});
+
+test("blocked external image Escape lands on adjacent editable paragraph, word count skips nested placeholder, non-finite EMU clamps safely, and prototype data-icon is ignored (PD-540)", async () => {
+  const { document, host } = await createWebUiDom({ search: "?module=DOC" });
+  const openDoc = host.__CONSORSOFFICE_FILE_OPEN_DOC__;
+  const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+  const savePayload = host.__CONSORSOFFICE_SAVE_PAYLOAD__;
+  const wordCount = host.__CONSORSOFFICE_DOC_WORD_COUNT__;
+  const editor = document.getElementById("doc-editor");
+
+  // 1. Escape on a blocked image followed by another blocked image must fall back to the adjacent previous paragraph, not the first paragraph.
+  const specs = openDoc.buildEditorNodes([
+    { type: "paragraph", runs: [{ text: "첫 번째 문단" }] },
+    { type: "paragraph", runs: [{ text: "인접 문단" }] },
+    { type: "externalImage", blocked: true, target: "https://tracker.invalid/a.png", alt: "A", widthEmu: Infinity, heightEmu: -500 },
+    { type: "externalImage", blocked: true, target: "https://tracker.invalid/b.png", alt: "B", widthEmu: 1905000, heightEmu: 952500 },
+  ]);
+  utils.restoreDomChildren(editor, specs, document);
+  const figs = [...editor.querySelectorAll("figure.eo-blocked-external-image")];
+  assert.equal(figs.length, 2);
+  assert.equal(figs[0].dataset.eoExtImgWidthEmu, "0", "non-finite widthEmu normalizes to 0");
+  assert.equal(figs[0].dataset.eoExtImgHeightEmu, "0", "negative heightEmu normalizes to 0");
+  assert.equal(figs[0].style.width, "320px");
+  assert.equal(figs[0].style.minHeight || "", "");
+  const collected = savePayload.collectDocBlocks(editor, {});
+  const extA = collected.find((b) => b.type === "externalImage" && b.alt === "A");
+  assert.equal(extA.widthEmu, undefined, "non-finite widthEmu must not leak into save payload");
+  assert.equal(extA.heightEmu, undefined, "negative heightEmu must not leak into save payload");
+
+  let selectedNode = null;
+  const origRange = document.createRange;
+  const origGetSel = host.getSelection;
+  document.createRange = () => ({
+    selectNodeContents(node) { selectedNode = node; },
+    setStart(node) { selectedNode = node; },
+    collapse() {},
+  });
+  host.getSelection = () => ({ removeAllRanges() {}, addRange() {} });
+  try {
+    let escPrevented = false;
+    document.dispatchEvent({
+      type: "keydown",
+      key: "Escape",
+      target: figs[0],
+      preventDefault() { escPrevented = true; },
+      stopPropagation() {},
+    });
+    assert.equal(escPrevented, true);
+    assert.equal(selectedNode?.textContent, "인접 문단", "Escape skips non-editable next figure and lands on adjacent previous paragraph");
+  } finally {
+    document.createRange = origRange;
+    host.getSelection = origGetSel;
+  }
+
+  // 2. Word count must skip blocked external image chrome even when nested inside a table cell.
+  const td = document.createElement("td");
+  td.appendChild(document.createTextNode("표셀 "));
+  td.appendChild(figs[1]);
+  const tr = document.createElement("tr");
+  tr.appendChild(td);
+  const table = document.createElement("table");
+  table.appendChild(tr);
+  editor.replaceChildren(table);
+  const stats = wordCount.count(editor, { lines: false });
+  assert.equal(stats.words, 1, "word count counts only real cell text, never blocked external image chrome");
+
+  // 3. Prototype property names in data-icon must never be hydrated as icons.
+  utils.restoreDomChildren(editor, [{ t: "el", tag: "span", attrs: {}, data: { icon: "toString" }, style: {}, children: [{ t: "text", v: "keep" }] }], document);
+  const span = editor.querySelector("span");
+  assert.equal(span?.querySelector("svg"), null, "prototype key data-icon must not render an SVG");
+  assert.equal(span?.textContent, "keep");
+});
+
 test("desktop bridge accepts conflict_saved outcome and reports conflict recovery document name without path", async () => {
   const shellCalls = [];
   const { document, host, userClick } = await createWebUiDom({

@@ -11,6 +11,10 @@ The code of this project itself is released under the [Apache-2.0](https://githu
 
 The desktop shell runs on [Tauri](https://tauri.app) v2.
 
+## HWP public documentation notice
+
+This product was developed with reference to Hancom's public documentation of the Hangul document file format (.hwp).
+
 ## Sponsoring
 
 ConsorsOffice is free and open source. Sponsorship pays for development time and test costs. [github.com/sponsors/AquilaXk](https://github.com/sponsors/AquilaXk)

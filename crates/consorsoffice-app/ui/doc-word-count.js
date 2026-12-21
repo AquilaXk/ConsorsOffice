@@ -9,7 +9,7 @@
 
   const BLOCK_SELECTOR = "p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,td,th,.eo-doc-note-body";
   const ALL_SPACES = /[\s 　﻿]+/gu;
-  const SKIPPED_INLINE = ["eo-note-ref", "eo-page-field", "eo-doc-note-num"];
+  const SKIPPED_INLINE = ["eo-note-ref", "eo-page-field", "eo-doc-note-num", "eo-blocked-external-image"];
 
   const tagOf = (el) => String(el?.tagName || "").toUpperCase();
   const isMeta = (el) => tagOf(el) === "FOOTER" || el.id === "hwp-manuscript-preview" || Boolean(el.dataset && (el.dataset.eoHf !== undefined || el.dataset.eoComments !== undefined));

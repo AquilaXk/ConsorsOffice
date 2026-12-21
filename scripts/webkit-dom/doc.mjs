@@ -857,4 +857,88 @@ export const docSteps = [
     await run("toc-add-level-0");
     assert.equal(await page.$eval(`${EDITOR} > :first-child`, (el) => el.tagName), "P");
   }],
+
+  // PD-540: blocked external linked image placeholder renders 1:1 SVG without overflow, is skipped by Find & Replace,
+  // and handles Backspace/Delete when focused without triggering WebKit history-back navigation.
+  ["외부 연결 그림 차단 틀은 Backspace 삭제·Undo·찾기 제외와 좁은 폭 줄바꿈을 유지한다", async (page) => {
+    let navigated = false;
+    page.on("framenavigated", () => { navigated = true; });
+    const layout = await page.evaluate(() => {
+      const host = window.__CONSORSOFFICE_HOST_ENV__ || window;
+      const openDoc = host.__CONSORSOFFICE_FILE_OPEN_DOC__;
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      const ed = document.getElementById("doc-editor");
+      const specs = openDoc.buildEditorNodes([
+        { type: "paragraph", runs: [{ text: "본문 그림 문단입니다." }] },
+        {
+          type: "externalImage",
+          blocked: true,
+          target: "https://tracker.invalid/logo.png?token=secret",
+          alt: "회사 로고",
+          widthEmu: 2857500,
+          heightEmu: 1143000,
+        },
+        {
+          type: "externalImage",
+          blocked: true,
+          target: "https://very-long-subdomain.tracker-example.invalid/path/img.png",
+          alt: "초장문대체텍스트띄어쓰기없음ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+          widthEmu: 9525,
+          heightEmu: 9525,
+          wrap: "square",
+        },
+        { type: "paragraph", runs: [{ text: "아래 문단입니다." }] },
+      ]);
+      utils.restoreDomChildren(ed, specs, document);
+      return [...ed.querySelectorAll("figure.eo-blocked-external-image")].map((f) => ({
+        overflowX: f.scrollWidth > f.clientWidth + 1,
+        svgPaths: [...f.querySelectorAll("svg.eo-icon path")].map((p) => p.getAttribute("d") || ""),
+      }));
+    });
+    assert.equal(layout.length, 2);
+    assert.equal(layout[0].overflowX, false, "normal placeholder must not overflow horizontally");
+    assert.equal(layout[1].overflowX, false, "narrow 180px placeholder with long alt text must not overflow horizontally");
+    assert.equal(layout[0].svgPaths.length, 2);
+
+    // Find must skip blocked image placeholder UI text.
+    const findTotal = await page.evaluate(() => {
+      const host = window.__CONSORSOFFICE_HOST_ENV__ || window;
+      const { buildMatcher, createFindIndex } = host.__CONSORSOFFICE_FIND_CORE__;
+      const src = host.__CONSORSOFFICE_CREATE_DOC_FIND_SOURCE__({
+        root: document.getElementById("doc-editor"),
+        document,
+        env: window,
+        withUndo: (fn) => fn(),
+      });
+      const idx = createFindIndex();
+      src.sync(idx);
+      return idx.search(buildMatcher({ query: "그림", matchCase: false })).total;
+    });
+    assert.equal(findTotal, 1, "Find must match only body prose, not blocked external image chrome");
+
+    // Read-only protection: clicking + Backspace must neither delete nor navigate away.
+    await page.evaluate(() => { document.getElementById("doc-editor").dataset.eoProtection = "readOnly"; });
+    await page.locator(`${EDITOR} figure.eo-blocked-external-image`).first().click();
+    await page.keyboard.press("Backspace");
+    assert.equal(navigated, false, "Backspace on focused blocked image in read-only doc must never trigger navigation");
+    assert.equal(await page.locator(`${EDITOR} figure.eo-blocked-external-image`).count(), 2);
+
+    // Editable: Backspace deletes the focused placeholder in 1 undo step, and Undo restores it with hydrated 1:1 SVG.
+    await page.evaluate(() => { delete document.getElementById("doc-editor").dataset.eoProtection; });
+    await page.locator(`${EDITOR} figure.eo-blocked-external-image`).first().click();
+    await page.keyboard.press("Backspace");
+    assert.equal(navigated, false, "Backspace delete on focused blocked image must never trigger navigation");
+    assert.equal(await page.locator(`${EDITOR} figure.eo-blocked-external-image`).count(), 1);
+    await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="studio-undo"]')?.click());
+    await page.waitForFunction(() => document.querySelectorAll("#doc-editor figure.eo-blocked-external-image").length === 2);
+    const restoredPathCount = await page.evaluate(() => document.querySelector("#doc-editor figure.eo-blocked-external-image")?.querySelectorAll("svg.eo-icon path").length || 0);
+    assert.equal(restoredPathCount, 2, "Undo must restore hydrated 2-layer SVG icon on blocked external image");
+
+    // Delete again and press a second consecutive Backspace: focus stays inside editor and never navigates away.
+    await page.locator(`${EDITOR} figure.eo-blocked-external-image`).first().click();
+    await page.keyboard.press("Backspace");
+    assert.equal(await page.locator(`${EDITOR} figure.eo-blocked-external-image`).count(), 1);
+    await page.keyboard.press("Backspace");
+    assert.equal(navigated, false, "consecutive Backspace after deletion must stay in editor without navigating");
+  }],
 ];

@@ -426,6 +426,36 @@
       document.addEventListener("pointerup", onUp);
     }
 
+    const isCaretTarget = (el) => Boolean(el && !isTrailingMetaNode(el) && el.getAttribute?.("contenteditable") !== "false");
+
+    function adjacentElementSibling(el, delta) {
+      const direct = delta > 0 ? el?.nextElementSibling : el?.previousElementSibling;
+      if (direct !== undefined) return direct;
+      const siblings = Array.from(el?.parentElement?.children || []);
+      const idx = siblings.indexOf(el);
+      return idx >= 0 ? (siblings[idx + delta] || null) : null;
+    }
+
+    function placeCaretInBody(root, preferred, atEnd = false) {
+      if (!root) return;
+      root.focus?.();
+      const sel = env?.getSelection?.();
+      if (!sel || typeof document.createRange !== "function") return;
+      const target = isCaretTarget(preferred) && root.contains(preferred)
+        ? preferred
+        : Array.from(root.children || []).find(isCaretTarget) || null;
+      const range = document.createRange();
+      if (target) {
+        range.selectNodeContents(target);
+        range.collapse(!atEnd);
+      } else {
+        range.setStart(root, 0);
+        range.collapse(true);
+      }
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+
     function deleteImage(target = selectedImg) {
       const root = editor();
       if (!target || !root?.contains(target)) return false;
@@ -437,6 +467,12 @@
         setFeedback?.("잠긴 개체는 삭제할 수 없습니다");
         return false;
       }
+      const prev = adjacentElementSibling(target, -1);
+      const next = adjacentElementSibling(target, 1);
+      const restoreFocus =
+        document.activeElement === target
+        || Boolean(target.contains?.(document.activeElement))
+        || Boolean(target.classList?.contains?.("eo-blocked-external-image"));
       withUndo(() => {
         const parent = target.parentElement;
         target.remove();
@@ -449,20 +485,43 @@
         return { changed: true };
       });
       clearSelection();
+      if (restoreFocus) {
+        if (isCaretTarget(next)) placeCaretInBody(root, next, false);
+        else if (isCaretTarget(prev)) placeCaretInBody(root, prev, true);
+        else placeCaretInBody(root, null, false);
+      }
       setFeedback?.(msgDeleteDone(document, imageMod(document, getActiveModule)));
       return true;
     }
 
     function deleteSelectedImage(ev) {
-      if ((ev.key !== "Delete" && ev.key !== "Backspace") || (getActiveModule && getActiveModule() !== "DOC")) return;
+      if (getActiveModule && getActiveModule() !== "DOC") return;
       const root = editor();
       const hasModal = host.__CONSORSOFFICE_DOCKED_PANELS__
         ? host.__CONSORSOFFICE_DOCKED_PANELS__.hasForegroundModal(document)
         : Boolean(document.querySelector("dialog[open]"));
-      if (!selectedImg || !root?.contains(selectedImg) || hasModal || ev.target?.closest?.("dialog, input, textarea, select")) return;
+      if (hasModal || ev.target?.closest?.("dialog, input, textarea, select")) return;
+      const blockedTarget =
+        ev.target?.closest?.("figure.eo-blocked-external-image")
+        || document.activeElement?.closest?.("figure.eo-blocked-external-image")
+        || null;
+      if (ev.key === "Escape" && blockedTarget && root?.contains(blockedTarget)) {
+        ev.preventDefault?.();
+        const next = adjacentElementSibling(blockedTarget, 1);
+        const prev = adjacentElementSibling(blockedTarget, -1);
+        if (isCaretTarget(next)) placeCaretInBody(root, next, false);
+        else if (isCaretTarget(prev)) placeCaretInBody(root, prev, true);
+        else placeCaretInBody(root, null, false);
+        return;
+      }
+      if (ev.key !== "Delete" && ev.key !== "Backspace") return;
+      const target = selectedImg && root?.contains(selectedImg)
+        ? selectedImg
+        : (blockedTarget && root?.contains(blockedTarget) ? blockedTarget : null);
+      if (!target) return;
       ev.preventDefault?.();
       ev.stopPropagation?.();
-      deleteImage(selectedImg);
+      deleteImage(target);
     }
 
     function bind() {

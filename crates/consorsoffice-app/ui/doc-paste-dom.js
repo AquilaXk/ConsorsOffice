@@ -458,7 +458,7 @@
         if (n.nodeType === 3) { if (/\S|\t/.test(n.nodeValue || "")) return true; continue; }
         if (n.nodeType !== 1) continue;
         const t = tagOf(n), ds = n.dataset;
-        if (t === "BR" || t === "TABLE" || (t === "IMG" && ds?.eoImageId) || (t === "FIGURE" && (ds?.eoShape !== undefined || ds?.eoChart !== undefined)) || (t === "SUP" && (ds?.eoNoteKind === "footnote" || ds?.eoNoteKind === "endnote"))) return true;
+        if (t === "BR" || t === "TABLE" || (t === "IMG" && ds?.eoImageId) || (t === "FIGURE" && (ds?.eoShape !== undefined || ds?.eoChart !== undefined || ds?.eoExtImgTarget !== undefined)) || (t === "SUP" && (ds?.eoNoteKind === "footnote" || ds?.eoNoteKind === "endnote"))) return true;
         if (ds && (ds.eoField || ds.eoOmml !== undefined || ds.eoForm !== undefined || ds.eoBookmarkStart !== undefined || ds.eoBookmarkEnd !== undefined || (ds.eoCommentId !== undefined && n.classList?.contains("eo-comment-point")) || ds.eoFieldCode?.startsWith("XE"))) return true;
         if (hasKeepableContent(n)) return true;
       }

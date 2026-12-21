@@ -48,7 +48,11 @@
 
     function isSkipped(el) {
       // The header and footer sections (`doc-page-frame.js`) are drawn in the margins, not searched.
-      return SKIPPED_TAGS.has(el.tagName) || el.classList?.contains(SKIPPED_CLASS) === true || el.dataset?.eoHf !== undefined;
+      // Blocked external image placeholders (`file-open-doc.js`) carry system UI text, not document prose.
+      return SKIPPED_TAGS.has(el.tagName)
+        || el.classList?.contains(SKIPPED_CLASS) === true
+        || el.classList?.contains("eo-blocked-external-image") === true
+        || el.dataset?.eoHf !== undefined;
     }
 
     function collectGroups() {

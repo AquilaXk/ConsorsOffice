@@ -1582,3 +1582,4 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .eo-blocked-external-image.eo-wrap-behind,
 .eo-blocked-external-image.eo-wrap-front { float: left; margin: var(--space-2) var(--space-8) var(--space-2) 0; }
 .eo-blocked-external-image.eo-wrap-topBottom { clear: both; }
+.eo-blocked-external-image.eo-wrap-front { position: relative; z-index: 1; }

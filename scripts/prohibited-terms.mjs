@@ -56,6 +56,13 @@ export const NOTICE_EXCEPTIONS = [
       "THIRD_PARTY_NOTICES.md",
     ],
   },
+  {
+    // English HWP public-spec notice (rhwp-studio en.ts) for the English manual license page only.
+    textB64: "VGhpcyBwcm9kdWN0IHdhcyBkZXZlbG9wZWQgd2l0aCByZWZlcmVuY2UgdG8gSGFuY29tJ3MgcHVibGljIGRvY3VtZW50YXRpb24gb2YgdGhlIEhhbmd1bCBkb2N1bWVudCBmaWxlIGZvcm1hdCAoLmh3cCku",
+    files: [
+      "docs-site/src/content/docs/en/project/license.md",
+    ],
+  },
 ];
 
 // The registered HWPX MIME type (`application/vnd.<company>.hwpx`) is a standard identifier that file

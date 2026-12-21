@@ -11,9 +11,11 @@ import { readText } from "./test-support/read-text.mjs";
 const read = (rel) => readText(fileURLToPath(new URL(`../${rel}`, import.meta.url)));
 const INDEX = "crates/consorsoffice-app/ui/index.html";
 const DOCS_LICENSE = "docs-site/src/content/docs/project/license.md";
+const DOCS_LICENSE_EN = "docs-site/src/content/docs/en/project/license.md";
 const NOTICES = "THIRD_PARTY_NOTICES.md";
-const [{ textB64, files }] = NOTICE_EXCEPTIONS;
+const [{ textB64, files }, { textB64: enTextB64, files: enFiles }] = NOTICE_EXCEPTIONS;
 const NOTICE = Buffer.from(textB64, "base64").toString("utf8");
+const NOTICE_EN = Buffer.from(enTextB64, "base64").toString("utf8");
 const COMPANY = PROHIBITED_PATTERNS.at(-1).source;
 const index = read(INDEX);
 
@@ -33,10 +35,10 @@ test("the About dialog carries the required notice sentence once inside #about-d
   assert.equal(outsideAbout.includes(COMPANY), false, "everyday UI outside #about-dialog must not mention the company name");
 });
 
-test("manual/help license page and THIRD_PARTY_NOTICES.md carry the required HWP public-spec notice once (PD-540)", () => {
-  for (const rel of [DOCS_LICENSE, NOTICES]) {
+test("manual/help license pages (ko/en) and THIRD_PARTY_NOTICES.md carry the required HWP public-spec notice once (PD-540)", () => {
+  for (const [rel, expected] of [[DOCS_LICENSE, NOTICE], [DOCS_LICENSE_EN, NOTICE_EN], [NOTICES, NOTICE]]) {
     const text = read(rel);
-    assert.equal(text.split(NOTICE).length - 1, 1, `${rel} carries the exact notice once`);
+    assert.equal(text.split(expected).length - 1, 1, `${rel} carries the exact notice once`);
     assert.equal(prohibitedPatternsIn(rel, text).length, 0, `${rel} passes prohibited-terms check`);
   }
 });
@@ -71,13 +73,17 @@ test("the About dialog points to THIRD_PARTY_NOTICES.md as a label and carries n
   assert.doesNotMatch(about, /about-diagnostics|platform-pill|status-module|status-format-spec|ime-badge|status-engine/);
 });
 
-test("the exception is the exact sentence in the About page, manual license page, and THIRD_PARTY_NOTICES.md only", () => {
+test("the exception is the exact sentence in the About page, manual license pages, and THIRD_PARTY_NOTICES.md only", () => {
   assert.deepEqual(files, [INDEX, DOCS_LICENSE, NOTICES]);
+  assert.deepEqual(enFiles, [DOCS_LICENSE_EN]);
   assert.deepEqual(allowedNotices(INDEX), [NOTICE]);
   assert.deepEqual(allowedNotices(DOCS_LICENSE), [NOTICE]);
+  assert.deepEqual(allowedNotices(DOCS_LICENSE_EN), [NOTICE_EN]);
   assert.deepEqual(allowedNotices(NOTICES), [NOTICE]);
   assert.deepEqual(allowedNotices("crates/consorsoffice-app/ui/app.js"), []);
   assert.equal(prohibitedPatternsIn(INDEX, index).length, 0, "the shipped page passes");
+  assert.ok(prohibitedPatternsIn("docs/other.md", NOTICE_EN).length > 0, "English notice rejected in other files");
+  assert.ok(prohibitedPatternsIn(DOCS_LICENSE_EN, NOTICE_EN.replace(".hwp", ".hwpx")).length > 0, "reworded English notice rejected");
 });
 
 test("the company name stays prohibited outside the exact sentence", () => {

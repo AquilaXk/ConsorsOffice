@@ -20,7 +20,10 @@
     const byId = (id) => document.getElementById(id);
     const desktop = () => (typeof isDesktopMode === "function" ? Boolean(isDesktopMode()) : false);
 
+    const isDialogPending = () => Boolean(host.__CONSORSOFFICE_DIALOG_LAZY__?.isPending?.("copilot-model-dialog", document));
+
     function syncDialog(force = false) {
+      if (isDialogPending()) return;
       const toggle = byId("copilot-keychain-toggle");
       if (!toggle) return;
       const row = toggle.closest?.(".dialog-row");
@@ -36,6 +39,7 @@
       if (!snap || typeof snap !== "object") return;
       enabled = Boolean(snap.keychainEnabled);
       notice = cleanNotice(snap.keychainNotice);
+      if (isDialogPending()) return;
       syncDialog(force);
       const dialog = byId("copilot-model-dialog");
       const statusEl = byId("copilot-model-status");
@@ -47,6 +51,7 @@
       toggle?.addEventListener("change", () => {
         onDirty?.();
       });
+      syncDialog(true);
     }
 
     function applyToPatch(patch) {

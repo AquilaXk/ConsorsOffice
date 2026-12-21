@@ -10,8 +10,8 @@ function countSubtreeElements(node) {
   return count;
 }
 
-test("initial boot keeps all static <dialog> templates unhydrated across DOC, SHEET, and SLIDE", async () => {
-  for (const mod of ["DOC", "SHEET", "SLIDE"]) {
+test("initial boot keeps all static <dialog> templates unhydrated across all window modules", async () => {
+  for (const mod of ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "START"]) {
     const { document, host } = await createWorkspaceHarness({ search: `?module=${mod}&win=w-lazy-boot-${mod}` });
     const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
     assert.ok(lazy, "dialog-lazy registry is loaded");
@@ -114,4 +114,103 @@ test("Pages flavor dialog titles apply on hydration without eagerly hydrating di
   assert.equal(titleEl?.textContent, "북마크", "Pages flavor title syncs on first hydration");
   assert.equal(document.getElementById("doc-bm-list")?.getAttribute("aria-label"), "북마크 목록");
   assert.equal(lazy.stats(document).hydrated, 1);
+});
+
+test("desktop copilot shared state sync at boot does not eagerly hydrate #copilot-model-dialog and still syncs keychain on first open", async () => {
+  const { document, host } = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-lazy-desktop-keychain",
+    shellCommands: {
+      report_menu_state: () => null,
+      report_window_state: () => null,
+      take_pending_open: () => null,
+      list_recent_documents: () => [],
+      get_copilot_shared_state: () => ({
+        version: 1,
+        activeProvider: "openai",
+        activeModel: "gpt-5",
+        reasoningEffort: "medium",
+        urlsByProvider: {},
+        modelsByProvider: {},
+        fastModelsByProvider: {},
+        keysByProvider: {},
+        keyUrlsByProvider: {},
+        discoveredByProvider: {},
+        keychainEnabled: true,
+        keychainNotice: "",
+      }),
+    },
+  });
+  await flushAsyncTurns(16);
+  const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+  assert.equal(lazy.stats(document).hydrated, 0, "desktop boot with synced copilot prefs hydrates 0 static dialogs");
+  assert.equal(lazy.isPending("copilot-model-dialog", document), true);
+
+  // Opening #copilot-model-dialog hydrates it and reflects the synced keychainEnabled state.
+  const dlg = document.getElementById("copilot-model-dialog");
+  dlg.showModal();
+  assert.equal(lazy.isHydrated("copilot-model-dialog", document), true);
+  assert.equal(document.getElementById("copilot-keychain-toggle")?.checked, true);
+  dlg.close();
+});
+
+test("external showModal wrapper runs once on first open and selector edge cases avoid false hydration or misses", async () => {
+  const { document, host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-lazy-edges" });
+  const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+
+  // External wrapper added after dialog-lazy.install() must run exactly once on first showModal().
+  const fontDlg = document.getElementById("doc-font-dialog");
+  let wrapperCalls = 0;
+  const prevShowModal = fontDlg.showModal;
+  fontDlg.showModal = function (...args) {
+    wrapperCalls += 1;
+    return prevShowModal.apply(this, args);
+  };
+  fontDlg.showModal();
+  assert.equal(wrapperCalls, 1, "external showModal wrapper must not be re-invoked during hydration");
+  assert.equal(fontDlg.open, true);
+  fontDlg.close();
+
+  // Shell-only compound selectors, closed [open] descendant queries, :not() lists, sibling combinators,
+  // and quoted #hex attribute values must NOT hydrate unhydrated dialogs.
+  assert.equal(lazy.isPending("doc-paragraph-dialog", document), true);
+  assert.equal(lazy.isPending("doc-bookmark-dialog", document), true);
+  document.querySelector("dialog#doc-paragraph-dialog.tool-dialog");
+  document.querySelector("#doc-paragraph-dialog[open] .dialog-body");
+  document.querySelector("#doc-paragraph-dialog:open .dialog-body");
+  document.querySelector("#doc-paragraph-dialog + dialog");
+  document.querySelector(":not(.foo, #doc-bookmark-dialog)");
+  document.querySelector(":is(#doc-paragraph-dialog, #doc-bookmark-dialog)");
+  document.querySelector('[data-color="#ff0000"]');
+  assert.equal(lazy.isPending("doc-paragraph-dialog", document), true);
+  assert.equal(lazy.isPending("doc-bookmark-dialog", document), true);
+
+  // Unquoted [for=...] and [id="..."] / [id=...] must demand-hydrate their owning dialogs.
+  const bmLabel = document.querySelector("label[for=doc-bm-name]");
+  assert.ok(bmLabel, "unquoted label[for=...] demand-hydrates owning dialog");
+  assert.equal(lazy.isHydrated("doc-bookmark-dialog", document), true);
+
+  const exportSelect = document.querySelector('[id="export-format-select"]');
+  assert.ok(exportSelect, '[id="..."] demand-hydrates owning dialog');
+  assert.equal(lazy.isHydrated("export-dialog", document), true);
+
+  // Comma-separated selector hydrates only the branch querying descendants.
+  const paraWrap = document.querySelector("#about-dialog, #doc-paragraph-dialog > .dialog-wrap");
+  assert.ok(paraWrap);
+  assert.equal(lazy.isPending("about-dialog", document), true);
+  assert.equal(lazy.isHydrated("doc-paragraph-dialog", document), true);
+});
+
+test("onHydrate hook failure still runs remaining hooks and syncs custom selects before rethrowing", async () => {
+  const { document, host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-lazy-hook-err" });
+  const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+  let secondRan = false;
+  lazy.onHydrate("about-dialog", () => {
+    throw new Error("boom-hook");
+  }, document);
+  lazy.onHydrate("about-dialog", () => {
+    secondRan = true;
+  }, document);
+  assert.throws(() => lazy.hydrateDialog("about-dialog", document), /boom-hook/);
+  assert.equal(secondRan, true, "subsequent onHydrate hooks still execute after an earlier hook throws");
+  assert.equal(lazy.isHydrated("about-dialog", document), true);
 });

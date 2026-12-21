@@ -7,9 +7,7 @@
   // chrome enhancers on that dialog alone, and invokes deferred per-dialog bind callbacks.
 
   const STATE_BY_DOC = new WeakMap();
-  const ID_TOKEN_RE = /#([A-Za-z0-9_-]+)/g;
-  const FOR_ATTR_RE = /\bfor=["']([A-Za-z0-9_-]+)["']/g;
-  const DIALOG_ONLY_TAIL_RE = /^(?:\[open\]|:open|:not\(\[open\]\))+$/;
+  const IDENT_CHAR_RE = /[A-Za-z0-9_-]/;
   const WRAPPED_DIALOG_METHODS = Object.freeze(["showModal", "show", "querySelector", "querySelectorAll"]);
 
   function findLazyTemplate(dlg) {
@@ -90,7 +88,11 @@
     if (!shims) return;
     st.dialogShims.delete(dlg);
     for (const method of WRAPPED_DIALOG_METHODS) {
-      if (dlg[method] === shims[method]) {
+      const entry = shims[method];
+      if (!entry || dlg[method] !== entry.fn) continue;
+      if (entry.hadOwn) {
+        dlg[method] = entry.underlying;
+      } else {
         delete dlg[method];
       }
     }
@@ -100,18 +102,22 @@
     if (st.dialogShims.has(dlg)) return;
     const shims = {};
     for (const method of WRAPPED_DIALOG_METHODS) {
+      const hadOwn = Object.prototype.hasOwnProperty.call(dlg, method);
       const underlying = dlg[method];
       const fn = function (...args) {
         if (st.unhydrated.has(this)) {
+          const wasTop = this[method] === fn;
           hydrateDialog(this, doc);
-          const current = this[method];
-          if (typeof current === "function" && current !== fn) {
-            return current.apply(this, args);
+          if (wasTop) {
+            const current = this[method];
+            if (typeof current === "function" && current !== fn) {
+              return current.apply(this, args);
+            }
           }
         }
         return typeof underlying === "function" ? underlying.apply(this, args) : undefined;
       };
-      shims[method] = fn;
+      shims[method] = { fn, underlying, hadOwn };
       dlg[method] = fn;
     }
     st.dialogShims.set(dlg, shims);
@@ -174,56 +180,229 @@
       const hooks = st.perDialogHooks.get(dlg.id);
       if (hooks && hooks.length > 0) {
         st.perDialogHooks.delete(dlg.id);
-        for (let i = 0; i < hooks.length; i += 1) {
-          hooks[i](dlg, doc);
+        let firstErr = null;
+        try {
+          for (let i = 0; i < hooks.length; i += 1) {
+            try {
+              hooks[i](dlg, doc);
+            } catch (err) {
+              if (!firstErr) firstErr = err;
+            }
+          }
+        } finally {
+          const cs = host.__CONSORSOFFICE_CUSTOM_SELECT__;
+          if (cs?.syncCustomSelect) {
+            for (const sel of dlg.querySelectorAll("select")) cs.syncCustomSelect(sel);
+          }
         }
-        const cs = host.__CONSORSOFFICE_CUSTOM_SELECT__;
-        if (cs?.syncCustomSelect) {
-          for (const sel of dlg.querySelectorAll("select")) cs.syncCustomSelect(sel);
-        }
+        if (firstErr) throw firstErr;
       }
     }
     return dlg;
   }
 
-  function maybeHydrateForSelector(st, doc, sel) {
-    if (st.unhydrated.size === 0 || typeof sel !== "string") return;
-    const hasHash = sel.indexOf("#") >= 0;
-    const hasFor = sel.indexOf("for=") >= 0;
-    if (!hasHash && !hasFor) return;
+  function splitTopLevelSelectors(sel) {
+    const out = [];
+    let start = 0;
+    let paren = 0;
+    let bracket = 0;
+    let quote = "";
+    for (let i = 0; i < sel.length; i += 1) {
+      const ch = sel[i];
+      if (quote) {
+        if (ch === "\\") { i += 1; continue; }
+        if (ch === quote) quote = "";
+        continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === "(") { paren += 1; continue; }
+      if (ch === ")") { if (paren > 0) paren -= 1; continue; }
+      if (ch === "[") { bracket += 1; continue; }
+      if (ch === "]") { if (bracket > 0) bracket -= 1; continue; }
+      if (ch === "," && paren === 0 && bracket === 0) {
+        out.push(sel.slice(start, i));
+        start = i + 1;
+      }
+    }
+    out.push(sel.slice(start));
+    return out;
+  }
 
-    if (hasHash) {
-      ID_TOKEN_RE.lastIndex = 0;
-      let m;
-      while ((m = ID_TOKEN_RE.exec(sel)) !== null) {
-        const id = m[1];
-        const before = sel.slice(0, m.index);
-        if (/:not\(\s*$/.test(before)) continue;
-        const dlg = st.unhydratedById.get(id);
-        if (dlg) {
-          const rest = sel.slice(ID_TOKEN_RE.lastIndex).split(",")[0].trim();
-          if (rest && !DIALOG_ONLY_TAIL_RE.test(rest)) {
-            hydrateDialog(dlg, doc);
-          }
+  function readBracketEnd(str, openIdx) {
+    let quote = "";
+    for (let i = openIdx + 1; i < str.length; i += 1) {
+      const ch = str[i];
+      if (quote) {
+        if (ch === "\\") { i += 1; continue; }
+        if (ch === quote) quote = "";
+        continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === "]") return i;
+    }
+    return str.length - 1;
+  }
+
+  function readParenEnd(str, openIdx) {
+    let depth = 1;
+    let quote = "";
+    for (let i = openIdx + 1; i < str.length; i += 1) {
+      const ch = str[i];
+      if (quote) {
+        if (ch === "\\") { i += 1; continue; }
+        if (ch === quote) quote = "";
+        continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === "(") depth += 1;
+      else if (ch === ")") {
+        depth -= 1;
+        if (depth === 0) return i;
+      }
+    }
+    return str.length - 1;
+  }
+
+  function parseExactAttrSelector(inner) {
+    const m = /^\s*(id|for)\s*=\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*$/i.exec(inner);
+    if (!m) return null;
+    return { attr: m[1].toLowerCase(), value: m[2] ?? m[3] ?? m[4] ?? "" };
+  }
+
+  function shellSelectorNeedsHydration(branch, afterIdx, dlg) {
+    let i = afterIdx;
+    let requiresOpen = false;
+    let hasDescendantPseudo = false;
+    while (i < branch.length) {
+      const ch = branch[i];
+      if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === ">" || ch === "+" || ch === "~" || ch === ")" || ch === ",") {
+        break;
+      }
+      if (ch === "[") {
+        const end = readBracketEnd(branch, i);
+        const inside = branch.slice(i + 1, end).trim();
+        if (/^open(?:\s*=|$)/i.test(inside)) requiresOpen = true;
+        i = end + 1;
+        continue;
+      }
+      if (ch === ":") {
+        const start = i + 1;
+        let j = start;
+        while (j < branch.length && (IDENT_CHAR_RE.test(branch[j]) || branch[j] === ":")) j += 1;
+        const name = branch.slice(start, j).toLowerCase();
+        if (name === "open" || name === "modal") requiresOpen = true;
+        if (j < branch.length && branch[j] === "(") {
+          if (name === "has") hasDescendantPseudo = true;
+          i = readParenEnd(branch, j) + 1;
           continue;
         }
-        if (st.origGetElementById && !st.origGetElementById(id)) {
-          const owner = lookupInnerIdOwner(st, id);
-          if (owner) hydrateDialog(owner, doc);
+        i = j;
+        continue;
+      }
+      i += 1;
+    }
+    if (requiresOpen && !dlg.open) return false;
+    if (hasDescendantPseudo) return true;
+    if (i < branch.length && (branch[i] === "," || branch[i] === ")")) {
+      let depth = 1;
+      let quote = "";
+      if (branch[i] === ")") {
+        i += 1;
+        depth = 0;
+      }
+      while (i < branch.length && depth > 0) {
+        const ch = branch[i];
+        if (quote) {
+          if (ch === "\\") { i += 2; continue; }
+          if (ch === quote) quote = "";
+        } else if (ch === '"' || ch === "'") {
+          quote = ch;
+        } else if (ch === "(") {
+          depth += 1;
+        } else if (ch === ")") {
+          depth -= 1;
+        }
+        i += 1;
+      }
+    }
+    while (i < branch.length && (branch[i] === " " || branch[i] === "\t" || branch[i] === "\n" || branch[i] === "\r")) {
+      i += 1;
+    }
+    if (i >= branch.length) return false;
+    const next = branch[i];
+    if (next === "+" || next === "~" || next === ")" || next === ",") return false;
+    return true;
+  }
+
+  function hydrateForIdRef(st, doc, branch, afterIdx, id, allowShellCheck) {
+    if (!id) return;
+    if (allowShellCheck) {
+      const dlg = st.unhydratedById.get(id);
+      if (dlg) {
+        if (shellSelectorNeedsHydration(branch, afterIdx, dlg)) {
+          hydrateDialog(dlg, doc);
+        }
+        return;
+      }
+    }
+    if (st.origGetElementById && !st.origGetElementById(id)) {
+      const owner = lookupInnerIdOwner(st, id);
+      if (owner) hydrateDialog(owner, doc);
+    }
+  }
+
+  function scanSelectorBranch(st, doc, branch) {
+    let quote = "";
+    const parenIsNotStack = [];
+    let notDepth = 0;
+    for (let i = 0; i < branch.length && st.unhydrated.size > 0; i += 1) {
+      const ch = branch[i];
+      if (quote) {
+        if (ch === "\\") { i += 1; continue; }
+        if (ch === quote) quote = "";
+        continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === "(") {
+        const before = branch.slice(0, i);
+        const isNot = /:not$/i.test(before);
+        parenIsNotStack.push(isNot);
+        if (isNot) notDepth += 1;
+        continue;
+      }
+      if (ch === ")") {
+        const wasNot = parenIsNotStack.pop();
+        if (wasNot && notDepth > 0) notDepth -= 1;
+        continue;
+      }
+      if (ch === "[") {
+        const end = readBracketEnd(branch, i);
+        if (notDepth === 0) {
+          const parsed = parseExactAttrSelector(branch.slice(i + 1, end));
+          if (parsed && parsed.value) {
+            hydrateForIdRef(st, doc, branch, end + 1, parsed.value, parsed.attr === "id");
+          }
+        }
+        i = end;
+        continue;
+      }
+      if (ch === "#" && notDepth === 0) {
+        let j = i + 1;
+        while (j < branch.length && IDENT_CHAR_RE.test(branch[j])) j += 1;
+        if (j > i + 1) {
+          hydrateForIdRef(st, doc, branch, j, branch.slice(i + 1, j), true);
+          i = j - 1;
         }
       }
     }
+  }
 
-    if (hasFor && st.unhydrated.size > 0) {
-      FOR_ATTR_RE.lastIndex = 0;
-      let m;
-      while ((m = FOR_ATTR_RE.exec(sel)) !== null) {
-        const id = m[1];
-        if (st.origGetElementById && !st.origGetElementById(id)) {
-          const owner = lookupInnerIdOwner(st, id);
-          if (owner) hydrateDialog(owner, doc);
-        }
-      }
+  function maybeHydrateForSelector(st, doc, sel) {
+    if (st.unhydrated.size === 0 || typeof sel !== "string") return;
+    if (sel.indexOf("#") < 0 && sel.indexOf("[") < 0) return;
+    const branches = splitTopLevelSelectors(sel);
+    for (let i = 0; i < branches.length && st.unhydrated.size > 0; i += 1) {
+      scanSelectorBranch(st, doc, branches[i]);
     }
   }
 

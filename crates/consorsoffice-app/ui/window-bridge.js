@@ -548,8 +548,15 @@
         onOpenTemplate: (entry) => {
           const tplApi = host.__CONSORSOFFICE_HOME_TEMPLATES__;
           if (!entry || !entry.kind) return;
-          tplApi?.queuePending?.(entry, env);
-          newDocument(entry.kind).catch((err) => feedback("템플릿으로 새 문서를 열지 못했습니다: " + (err?.message || err)));
+          const token = tplApi?.queuePending?.(entry, env);
+          newDocument(entry.kind)
+            .then((opened) => {
+              if (!opened && token) tplApi?.cancelPending?.(token, env);
+            })
+            .catch((err) => {
+              if (token) tplApi?.cancelPending?.(token, env);
+              feedback("템플릿으로 새 문서를 열지 못했습니다: " + (err?.message || err));
+            });
         },
         onRecover: (entry) => recoverEntry(entry).catch((err) => feedback("문서 복구 실패: " + (err?.message || err))),
         onDiscardRecovery: (id) => discardRecoveryEntry(id).catch(() => {}),
@@ -570,12 +577,13 @@
       if (isStart) return;
       const pending = await takePendingOpen().catch(() => null);
       if (!pending) {
-        await host.__CONSORSOFFICE_HOME_TEMPLATES__?.applyPending?.({
+        const applied = await host.__CONSORSOFFICE_HOME_TEMPLATES__?.applyPending?.({
           document,
           env,
           module,
           flavor: launch.flavor,
-        }).catch(() => {});
+        }).catch(() => false);
+        if (applied === true) await afterShown?.();
         return;
       }
       let opened = false;

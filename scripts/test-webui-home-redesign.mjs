@@ -170,11 +170,35 @@ test("favorites (중요 문서) and trash (휴지통) persist locally, filter, r
   userClick(document.querySelector('[data-home-nav="home"]'));
   assert.deepEqual(ids(), ["rec-a", "rec-b"]);
 
-  // Move both to trash and empty trash
+  // Star rec-a, move to trash, and empty trash -> must NOT reappear in home, recent, starred, or after reload
+  userClick(document.querySelector('[data-recent-star="rec-a"]'));
   userClick(document.querySelector('[data-recent-trash="rec-a"]'));
   userClick(document.querySelector('[data-home-nav="trash"]'));
   userClick(document.querySelector('[data-home-trash-empty="true"]'));
   assert.deepEqual(ids(), []);
+  assert.equal(document.querySelector(".home-empty-state").hidden, false);
+
+  userClick(document.querySelector('[data-home-nav="home"]'));
+  assert.deepEqual(ids(), ["rec-b"], "emptied item must not reappear in 홈");
+  userClick(document.querySelector('[data-home-nav="recent"]'));
+  assert.deepEqual(ids(), ["rec-b"], "emptied item must not reappear in 최근 문서");
+  userClick(document.querySelector('[data-home-nav="starred"]'));
+  assert.deepEqual(ids(), ["rec-b"], "emptied item must be removed from 중요 문서");
+  assert.deepEqual(JSON.parse(storage.getItem("consorsoffice.home.dismissed.v1")), ["rec-a"]);
+
+  // Reload start window with persisted storage -> rec-a stays dismissed, and per-item purge removes rec-b
+  const reloaded = await openStartWindow(
+    { list_recent_documents: () => entries },
+    { localStorage: storage },
+  );
+  const reloadedIds = () =>
+    [...reloaded.document.querySelectorAll("#home-screen .home-recent-card[data-recent-id]")].map((b) => b.dataset.recentId);
+  assert.deepEqual(reloadedIds(), ["rec-b"]);
+  reloaded.userClick(reloaded.document.querySelector('[data-recent-trash="rec-b"]'));
+  reloaded.userClick(reloaded.document.querySelector('[data-home-nav="trash"]'));
+  reloaded.userClick(reloaded.document.querySelector('[data-recent-purge="rec-b"]'));
+  reloaded.userClick(reloaded.document.querySelector('[data-home-nav="home"]'));
+  assert.deepEqual(reloadedIds(), []);
 });
 
 test("templates card, 더보기(+) gallery, category filter, search, and user templates all work", async () => {
@@ -223,8 +247,9 @@ test("templates card, 더보기(+) gallery, category filter, search, and user te
   userClick(galleryCards()[0]);
   await flushAsyncTurns(10);
   const queued = JSON.parse(localStorage.getItem("consorsoffice.pending-template.v1"));
-  assert.equal(queued.id, "slide:marketing");
-  assert.equal(queued.kind, "SLIDE");
+  assert.equal(Array.isArray(queued), true);
+  assert.equal(queued[0].id, "slide:marketing");
+  assert.equal(queued[0].kind, "SLIDE");
   assert.deepEqual(shell.named("open_document_window")[0].args, { kind: "SLIDE" });
 
   // Back button returns to Home
@@ -264,8 +289,10 @@ test("pending templates apply real content on new DOC, SHEET, and SLIDE windows 
   await flushAsyncTurns(16);
   const snapSheet = sheetWin.host.__CONSORSOFFICE_CAPTURE_SNAPSHOT__(false);
   assert.equal(snapSheet.sheets.Sheet1.A1.value, "항목");
+  assert.equal(snapSheet.sheets.Sheet1.A1.style.fontWeight, "600");
   assert.equal(snapSheet.sheets.Sheet1.F2.formula, "=SUM(B2:E2)");
   assert.equal(snapSheet.sheets.Sheet1.F2.value, "50000");
+  assert.deepEqual(Object.keys(snapSheet.sheetRowCounts), ["Sheet1"]);
 
   // 3. SLIDE template handoff
   const slideStorage = createMemoryStorage();
@@ -283,7 +310,26 @@ test("pending templates apply real content on new DOC, SHEET, and SLIDE windows 
   assert.equal(snapSlide.slides.length, 3);
   assert.equal(snapSlide.slides[0].title, "브랜드 마케팅 제안서");
 
-  // 4. Fail-closed on expired / corrupt storage
+  // 4. PAGES built-in template handoff starts clean (no dirty close prompt)
+  const pagesStorage = createMemoryStorage();
+  const pagesShell = createMockShell({ confirm_close: () => "cancel" });
+  pagesStorage.setItem(
+    "consorsoffice.pending-template.v1",
+    JSON.stringify([{ id: "pages:report", kind: "PAGES", ts: Date.now() }]),
+  );
+  const pagesWin = await createWorkspaceHarness({
+    search: "?module=DOC&flavor=pages&win=tpl-pages",
+    shellCommands: pagesShell.commands,
+    localStorage: pagesStorage,
+  });
+  await flushAsyncTurns(16);
+  assert.equal(pagesStorage.getItem("consorsoffice.pending-template.v1"), null);
+  assert.ok(pagesWin.document.getElementById("doc-editor").textContent.includes("업무 추진 보고서"));
+  await pagesWin.host.__CONSORSOFFICE_CLOSE_REQUEST__();
+  assert.equal(pagesShell.named("confirm_close").length, 0, "freshly applied template starts clean");
+  assert.equal(pagesShell.named("close_current_window").length, 1);
+
+  // 5. Fail-closed on expired / corrupt storage
   const badStorage = createMemoryStorage();
   badStorage.setItem("consorsoffice.pending-template.v1", "{corrupt");
   badStorage.setItem("consorsoffice.home.favorites.v1", JSON.stringify(["../evil", "good_id-1"]));
@@ -298,4 +344,124 @@ test("pending templates apply real content on new DOC, SHEET, and SLIDE windows 
     "true",
     "valid favorite id survives while invalid id is dropped",
   );
+});
+
+test("template queue isolates unmatched modules, cancels failed launches, and applies user templates", async () => {
+  const sharedStorage = createMemoryStorage();
+  const start = await openStartWindow({}, { localStorage: sharedStorage });
+
+  // Rapidly click two different templates: SLIDE then DOC
+  start.userClick(start.document.querySelector('[data-home-template="slide:marketing"]'));
+  start.userClick(start.document.querySelector('[data-home-template="doc:report"]'));
+  await flushAsyncTurns(10);
+
+  // Opening an unrelated SHEET window must NOT consume either queued template
+  const sheetWin = await createWorkspaceHarness({
+    search: "?module=SHEET&win=unrelated-sheet",
+    shellCommands: createMockShell().commands,
+    localStorage: sharedStorage,
+  });
+  await flushAsyncTurns(16);
+  assert.equal(sheetWin.host.__CONSORSOFFICE_CAPTURE_SNAPSHOT__(false).sheets.Sheet1.A1?.value || "", "");
+  assert.equal(JSON.parse(sharedStorage.getItem("consorsoffice.pending-template.v1")).length, 2);
+
+  // Opening DOC consumes only doc:report and leaves slide:marketing intact
+  const docShell = createMockShell({ confirm_close: () => "cancel" });
+  const docWin = await createWorkspaceHarness({
+    search: "?module=DOC&win=queued-doc",
+    shellCommands: docShell.commands,
+    localStorage: sharedStorage,
+  });
+  await flushAsyncTurns(16);
+  assert.ok(docWin.document.getElementById("doc-editor").textContent.includes("업무 추진 보고서"));
+  assert.equal(JSON.parse(sharedStorage.getItem("consorsoffice.pending-template.v1")).length, 1);
+  await docWin.host.__CONSORSOFFICE_CLOSE_REQUEST__();
+  assert.equal(docShell.named("confirm_close").length, 0);
+
+  // Opening SLIDE consumes slide:marketing and clears the storage key
+  const slideWin = await createWorkspaceHarness({
+    search: "?module=SLIDE&win=queued-slide",
+    shellCommands: createMockShell().commands,
+    localStorage: sharedStorage,
+  });
+  await flushAsyncTurns(16);
+  assert.equal(slideWin.host.__CONSORSOFFICE_CAPTURE_SNAPSHOT__(false).slides[0].title, "브랜드 마케팅 제안서");
+  assert.equal(sharedStorage.getItem("consorsoffice.pending-template.v1"), null);
+
+  // Failed window spawn cancels its queued template entry
+  const failStorage = createMemoryStorage();
+  const failStart = await openStartWindow(
+    {
+      open_document_window: () => {
+        throw new Error("spawn refused");
+      },
+    },
+    { localStorage: failStorage },
+  );
+  failStart.userClick(failStart.document.querySelector('[data-home-template="doc:report"]'));
+  await flushAsyncTurns(10);
+  assert.equal(failStorage.getItem("consorsoffice.pending-template.v1"), null, "failed spawn cleans up pending template");
+
+  // User template handoff reads from user template store and opens bytes
+  const userStorage = createMemoryStorage();
+  userStorage.setItem(
+    "consorsoffice.pending-template.v1",
+    JSON.stringify([{ id: "user:0123456789abcdef", userTemplateId: "0123456789abcdef", kind: "DOC", ts: Date.now() }]),
+  );
+  const userShell = createMockShell({
+    read_user_template: ({ id }) => ({
+      id,
+      name: "사내 메모",
+      format: "dotx",
+      fileName: "사내 메모.txt",
+      base64: Buffer.from("사용자 템플릿 본문", "utf8").toString("base64"),
+    }),
+  });
+  const userWin = await createWorkspaceHarness({
+    search: "?module=DOC&win=user-tpl",
+    shellCommands: userShell.commands,
+    localStorage: userStorage,
+  });
+  await flushAsyncTurns(16);
+  assert.equal(userShell.named("read_user_template").length, 1);
+  assert.equal(userStorage.getItem("consorsoffice.pending-template.v1"), null);
+});
+
+test("home screen preserves category tab focus, handles Escape, shows empty states, and sorts NaN dates safely", async () => {
+  const entries = [
+    { id: "nan-1", name: "가.docx", kind: "DOC", modifiedAt: Number.NaN },
+    { id: "ok-2", name: "나.docx", kind: "DOC", modifiedAt: Date.UTC(2026, 11, 1, 10, 0) },
+    { id: "nan-3", name: "다.docx", kind: "DOC", modifiedAt: undefined },
+  ];
+  const { document, userClick } = await openStartWindow({
+    list_recent_documents: () => entries,
+  });
+  const ids = () => [...document.querySelectorAll("#home-screen .home-recent-card[data-recent-id]")].map((b) => b.dataset.recentId);
+  assert.deepEqual(ids(), ["ok-2", "nan-1", "nan-3"]);
+
+  // Empty 중요 문서 shows message, while empty 홈 does not show .home-empty-state
+  userClick(document.querySelector('[data-home-nav="starred"]'));
+  assert.equal(document.querySelector(".home-empty-state").hidden, false);
+  assert.ok(document.querySelector(".home-empty-state").textContent.includes("중요 문서"));
+
+  // Category tab DOM node stays stable when clicked (no focus loss)
+  userClick(document.querySelector('[data-home-nav="templates"]'));
+  const sheetTabBefore = document.querySelector('[data-tpl-category="SHEET"]');
+  userClick(sheetTabBefore);
+  const sheetTabAfter = document.querySelector('[data-tpl-category="SHEET"]');
+  assert.equal(sheetTabBefore, sheetTabAfter, "tab button must not be destroyed and recreated on click");
+  assert.equal(sheetTabAfter.getAttribute("aria-selected"), "true");
+
+  // Search with no results shows empty message; Escape clears search first, then returns to home
+  const search = document.querySelector(".home-tpl-search");
+  search.value = "존재하지않는서식";
+  search.dispatchEvent({ type: "input", target: search, bubbles: true });
+  assert.equal(document.querySelector(".home-tpl-empty").hidden, false);
+
+  const gallery = document.querySelector(".home-templates-gallery");
+  gallery.dispatchEvent({ type: "keydown", key: "Escape", bubbles: true });
+  assert.equal(search.value, "");
+  assert.equal(gallery.hidden, false, "first Escape clears search");
+  gallery.dispatchEvent({ type: "keydown", key: "Escape", bubbles: true });
+  assert.equal(gallery.hidden, true, "second Escape returns to home");
 });

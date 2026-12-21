@@ -13,8 +13,10 @@
   const RECENT_PER_PAGE = 5;
   const FAVORITES_KEY = "consorsoffice.home.favorites.v1";
   const TRASH_KEY = "consorsoffice.home.trash.v1";
+  const DISMISSED_KEY = "consorsoffice.home.dismissed.v1";
   const MAX_STORED_IDS = 128;
   const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+  const USER_TPL_ID_RE = /^[0-9a-f]{16}$/;
 
   const NEW_DOCUMENTS = Object.freeze([
     { kind: "DOC", icon: "file-doc", shortLabel: "DOCX", title: "문서" },
@@ -147,6 +149,7 @@
 
     const favoriteIds = readIdSet(env, FAVORITES_KEY);
     const trashedIds = readIdSet(env, TRASH_KEY);
+    const dismissedIds = readIdSet(env, DISMISSED_KEY);
 
     let recents = [];
     let recoveries = [];
@@ -293,8 +296,14 @@
     emptyTrashBtn.dataset.homeTrashEmpty = "true";
     emptyTrashBtn.hidden = true;
     emptyTrashBtn.addEventListener("click", () => {
+      for (const id of trashedIds) {
+        dismissedIds.add(id);
+        favoriteIds.delete(id);
+      }
       trashedIds.clear();
       writeIdSet(env, TRASH_KEY, trashedIds);
+      writeIdSet(env, DISMISSED_KEY, dismissedIds);
+      writeIdSet(env, FAVORITES_KEY, favoriteIds);
       render();
     });
 
@@ -351,7 +360,10 @@
 
     const track = element("div", "home-recent-track");
     track.dataset.view = viewMode;
-    add(recentSection, header, track);
+    const recentEmpty = element("div", "home-empty-state");
+    recentEmpty.setAttribute("role", "status");
+    recentEmpty.hidden = true;
+    add(recentSection, header, track, recentEmpty);
 
     // Templates summary card on Home.
     const templatesSection = element("section", "home-templates home-card");
@@ -390,15 +402,27 @@
     categoryTabs.setAttribute("aria-label", "템플릿 범주");
     const openTplFileBtn = button("home-tpl-open-btn");
     openTplFileBtn.dataset.homeOpenFile = "true";
+    openTplFileBtn.dataset.fileOpen = "true";
     add(openTplFileBtn, iconSlot("home-tpl-open-icon", "folder-open"), element("span", "", "서식 파일 열기"));
-    openTplFileBtn.addEventListener("click", () => {
-      const openTrigger = navPrimary.querySelector?.("[data-file-open]");
-      openTrigger?.click?.();
-    });
     add(galleryBar, categoryTabs, openTplFileBtn);
 
     const galleryGrid = element("div", "home-tpl-grid");
-    add(gallerySection, galleryHeader, galleryBar, galleryGrid);
+    const galleryEmpty = element("div", "home-tpl-empty");
+    galleryEmpty.setAttribute("role", "status");
+    galleryEmpty.hidden = true;
+    add(gallerySection, galleryHeader, galleryBar, galleryGrid, galleryEmpty);
+
+    gallerySection.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      if (tplQuery) {
+        tplQuery = "";
+        searchInput.value = "";
+        renderTemplateGallery();
+        searchInput.focus?.();
+      } else {
+        setActiveNav("home");
+      }
+    });
 
     add(main, recoverySection, recentSection, templatesSection, gallerySection);
     add(shell, aside, main);
@@ -407,8 +431,11 @@
     // ---- Filtering & Sorting ----------------------------------------------------------------
 
     function filteredRecents() {
-      const indexed = recents.map((entry, idx) => ({ entry, idx }));
+      const indexed = recents
+        .filter((entry) => entry && typeof entry.id === "string" && entry.id !== "")
+        .map((entry, idx) => ({ entry, idx }));
       const base = indexed.filter(({ entry }) => {
+        if (dismissedIds.has(entry.id)) return false;
         const isTrashed = trashedIds.has(entry.id);
         if (activeNav === "trash") return isTrashed;
         if (isTrashed) return false;
@@ -425,8 +452,8 @@
           const kb = KIND_LABELS[b.entry.kind] || String(b.entry.kind || "");
           cmp = ka.localeCompare(kb, "ko") || String(a.entry.name || "").localeCompare(String(b.entry.name || ""), "ko");
         } else {
-          const ta = typeof a.entry.modifiedAt === "number" ? a.entry.modifiedAt : -1;
-          const tb = typeof b.entry.modifiedAt === "number" ? b.entry.modifiedAt : -1;
+          const ta = typeof a.entry.modifiedAt === "number" && Number.isFinite(a.entry.modifiedAt) ? a.entry.modifiedAt : -1;
+          const tb = typeof b.entry.modifiedAt === "number" && Number.isFinite(b.entry.modifiedAt) ? b.entry.modifiedAt : -1;
           if (ta !== tb) cmp = ta < tb ? -1 : 1;
           else return sortDir === "desc" ? a.idx - b.idx : b.idx - a.idx;
         }
@@ -499,10 +526,12 @@
     // ---- Recent rows & cards ----------------------------------------------------------------
 
     function toggleFavorite(id) {
+      const wasFocused = document.activeElement?.dataset?.recentStar === id;
       if (favoriteIds.has(id)) favoriteIds.delete(id);
       else favoriteIds.add(id);
       writeIdSet(env, FAVORITES_KEY, favoriteIds);
       render();
+      if (wasFocused) track.querySelector?.(`[data-recent-star="${id}"]`)?.focus?.();
     }
 
     function moveToTrash(id) {
@@ -514,6 +543,16 @@
     function restoreFromTrash(id) {
       trashedIds.delete(id);
       writeIdSet(env, TRASH_KEY, trashedIds);
+      render();
+    }
+
+    function purgeFromTrash(id) {
+      trashedIds.delete(id);
+      favoriteIds.delete(id);
+      dismissedIds.add(id);
+      writeIdSet(env, TRASH_KEY, trashedIds);
+      writeIdSet(env, DISMISSED_KEY, dismissedIds);
+      writeIdSet(env, FAVORITES_KEY, favoriteIds);
       render();
     }
 
@@ -553,7 +592,15 @@
           if (ev.stopPropagation) ev.stopPropagation();
           restoreFromTrash(entry.id);
         });
-        add(rowActions, restoreBtn);
+        const purgeBtn = button("home-row-action-btn is-text is-danger", "삭제");
+        purgeBtn.dataset.recentPurge = entry.id;
+        purgeBtn.setAttribute("aria-label", "영구 삭제");
+        purgeBtn.title = "영구 삭제";
+        purgeBtn.addEventListener("click", (ev) => {
+          if (ev.stopPropagation) ev.stopPropagation();
+          purgeFromTrash(entry.id);
+        });
+        add(rowActions, restoreBtn, purgeBtn);
       } else {
         const starred = favoriteIds.has(entry.id);
         const starBtn = button("home-row-action-btn" + (starred ? " is-starred" : ""));
@@ -600,8 +647,15 @@
 
       for (const [key, { btn, dirSlot }] of sortButtons.entries()) {
         const active = key === sortKey;
+        const labelDef = SORT_FIELDS.find((f) => f.key === key);
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-pressed", active ? "true" : "false");
+        if (labelDef) {
+          btn.setAttribute(
+            "aria-label",
+            active ? `${labelDef.label} (${sortDir === "asc" ? "오름차순" : "내림차순"})` : labelDef.label,
+          );
+        }
         dirSlot.hidden = !active;
         const iconName = sortDir === "asc" ? "chevron-up" : "chevron-down";
         if (active && dirSlot.dataset.icon !== iconName) {
@@ -657,41 +711,68 @@
     function allTemplates() {
       const tplApi = host.__CONSORSOFFICE_HOME_TEMPLATES__;
       const builtIn = tplApi?.CATALOG ? [...tplApi.CATALOG] : [];
-      const userMapped = userTemplates.map((item) => ({
-        id: "user:" + item.id,
-        userTemplateId: item.id,
-        kind: item.format === "template" ? "PAGES" : "DOC",
-        name: item.name,
-        category: "USER",
-        tag: "나의 템플릿",
-        thumb: "user",
-        wide: false,
-      }));
+      const userMapped = userTemplates
+        .filter((item) => item && typeof item.id === "string" && USER_TPL_ID_RE.test(item.id) && typeof item.name === "string" && item.name.trim() !== "")
+        .map((item) => ({
+          id: "user:" + item.id,
+          userTemplateId: item.id,
+          kind: item.format === "template" ? "PAGES" : "DOC",
+          name: item.name.trim(),
+          category: "USER",
+          tag: "나의 템플릿",
+          thumb: "user",
+          wide: false,
+        }));
       return [...userMapped, ...builtIn];
     }
 
-    function renderTemplateCategories() {
-      clear(categoryTabs);
+    const categoryTabButtons = [];
+
+    function initTemplateCategories() {
+      if (categoryTabButtons.length > 0) return;
       const tplApi = host.__CONSORSOFFICE_HOME_TEMPLATES__;
       const cats = tplApi?.CATEGORIES || [];
       for (const cat of cats) {
         const tab = button("home-tpl-cat-btn");
         tab.setAttribute("role", "tab");
         tab.dataset.tplCategory = cat.id;
-        const active = cat.id === tplCategory;
-        tab.classList.toggle("is-active", active);
-        tab.setAttribute("aria-selected", active ? "true" : "false");
         tab.textContent = cat.label;
         tab.addEventListener("click", () => {
           tplCategory = cat.id;
           renderTemplateGallery();
         });
+        tab.addEventListener("keydown", (ev) => {
+          const idx = categoryTabButtons.indexOf(tab);
+          if (idx < 0) return;
+          let nextIdx = -1;
+          if (ev.key === "ArrowRight") nextIdx = (idx + 1) % categoryTabButtons.length;
+          else if (ev.key === "ArrowLeft") nextIdx = (idx - 1 + categoryTabButtons.length) % categoryTabButtons.length;
+          else if (ev.key === "Home") nextIdx = 0;
+          else if (ev.key === "End") nextIdx = categoryTabButtons.length - 1;
+          if (nextIdx < 0) return;
+          ev.preventDefault?.();
+          const nextTab = categoryTabButtons[nextIdx];
+          tplCategory = nextTab.dataset.tplCategory;
+          renderTemplateGallery();
+          nextTab.focus?.();
+        });
+        categoryTabButtons.push(tab);
         add(categoryTabs, tab);
       }
     }
 
+    function syncTemplateCategories() {
+      initTemplateCategories();
+      for (const tab of categoryTabButtons) {
+        const active = tab.dataset.tplCategory === tplCategory;
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        tab.tabIndex = active ? 0 : -1;
+      }
+    }
+
     function renderTemplateGallery() {
-      renderTemplateCategories();
+      syncTemplateCategories();
       clear(galleryGrid);
       const list = allTemplates().filter((item) => {
         if (tplCategory !== "all" && item.category !== tplCategory) return false;
@@ -700,6 +781,14 @@
         return hay.includes(tplQuery);
       });
       gallerySection.classList.toggle("is-empty", list.length === 0);
+      galleryEmpty.hidden = list.length > 0;
+      if (list.length === 0) {
+        galleryEmpty.textContent = tplQuery
+          ? "검색 결과 없음"
+          : tplCategory === "USER"
+            ? "나의 템플릿 없음"
+            : "템플릿 없음";
+      }
       for (const item of list) add(galleryGrid, templateButton(item, "home-tpl-gallery-card"));
       paintIcons(gallerySection);
     }
@@ -763,6 +852,13 @@
       page = pages === 0 ? 0 : Math.min(page, pages - 1);
       clear(track);
       recentSection.classList.toggle("is-empty", list.length === 0);
+      const emptyMsg = activeNav === "starred"
+        ? "중요 문서 없음"
+        : activeNav === "trash"
+          ? "휴지통 비어 있음"
+          : "";
+      recentEmpty.textContent = emptyMsg;
+      recentEmpty.hidden = list.length > 0 || !emptyMsg;
       const items = activeNav === "recent"
         ? list
         : list.slice(page * RECENT_PER_PAGE, (page + 1) * RECENT_PER_PAGE);

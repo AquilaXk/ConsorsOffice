@@ -7,7 +7,11 @@
 
   const PENDING_KEY = "consorsoffice.pending-template.v1";
   const PENDING_TTL_MS = 60 * 1000;
+  const MAX_PENDING_QUEUE = 16;
+  const MAX_TEMPLATE_B64_CHARS = Math.ceil((10 * 1024 * 1024) / 3) * 4;
   const VALID_USER_ID_RE = /^[0-9a-f]{16}$/;
+  const VALID_TOKEN_RE = /^[A-Za-z0-9_-]{1,64}$/;
+  let tokenSeq = 0;
 
   const CATEGORIES = Object.freeze([
     { id: "all", label: "전체" },
@@ -18,7 +22,7 @@
     { id: "USER", label: "나의 템플릿" },
   ]);
 
-  const HEADER_STYLE = Object.freeze({ fontWeight: "bold", fontStyle: "", textDecoration: "", fontSize: "" });
+  const HEADER_STYLE = Object.freeze({ fontWeight: "600", fontStyle: "", textDecoration: "", fontSize: "" });
   const cell = (value, formula = "", bold = false) =>
     bold ? { value: String(value), formula: String(formula), style: HEADER_STYLE } : { value: String(value), formula: String(formula) };
 
@@ -231,44 +235,87 @@
     return paper;
   }
 
-  function queuePending(entry, env) {
-    const targetEnv = env || host;
-    const storage = targetEnv?.localStorage;
-    if (!storage || !entry || typeof entry.id !== "string" || typeof entry.kind !== "string") return false;
-    const payload = { id: entry.id, kind: entry.kind, ts: Date.now() };
-    if (typeof entry.userTemplateId === "string" && VALID_USER_ID_RE.test(entry.userTemplateId)) {
-      payload.userTemplateId = entry.userTemplateId;
+  function makePendingToken() {
+    tokenSeq += 1;
+    return "t" + Date.now().toString(36) + "_" + tokenSeq.toString(36);
+  }
+
+  function normalizePendingItem(raw, now) {
+    if (!raw || typeof raw !== "object") return null;
+    const age = now - Number(raw.ts || 0);
+    if (!Number.isFinite(age) || age < 0 || age > PENDING_TTL_MS) return null;
+    if (typeof raw.id !== "string" || typeof raw.kind !== "string" || !raw.id || !raw.kind) return null;
+    const item = { id: raw.id, kind: raw.kind, ts: Number(raw.ts) };
+    if (typeof raw.token === "string" && VALID_TOKEN_RE.test(raw.token)) item.token = raw.token;
+    if (typeof raw.userTemplateId === "string" && VALID_USER_ID_RE.test(raw.userTemplateId)) {
+      item.userTemplateId = raw.userTemplateId;
     }
+    return item;
+  }
+
+  function readPendingQueue(storage, now) {
+    let raw = null;
     try {
-      storage.setItem(PENDING_KEY, JSON.stringify(payload));
+      raw = storage.getItem(PENDING_KEY);
+    } catch {
+      return { items: [], dirty: false };
+    }
+    if (!raw || typeof raw !== "string") return { items: [], dirty: false };
+    try {
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed) ? parsed : [parsed];
+      const items = [];
+      for (const entry of list) {
+        const clean = normalizePendingItem(entry, now);
+        if (clean) items.push(clean);
+        if (items.length >= MAX_PENDING_QUEUE) break;
+      }
+      return { items, dirty: items.length !== list.length || !Array.isArray(parsed) };
+    } catch {
+      // Fail-closed on corrupt storage: wipe the damaged key.
+      try {
+        storage.removeItem(PENDING_KEY);
+      } catch {
+        // ignore
+      }
+      return { items: [], dirty: false };
+    }
+  }
+
+  function writePendingQueue(storage, items) {
+    try {
+      if (!items.length) storage.removeItem(PENDING_KEY);
+      else storage.setItem(PENDING_KEY, JSON.stringify(items.slice(-MAX_PENDING_QUEUE)));
       return true;
     } catch {
       return false;
     }
   }
 
-  function consumePending(env) {
+  function queuePending(entry, env) {
     const targetEnv = env || host;
     const storage = targetEnv?.localStorage;
-    if (!storage) return null;
-    let raw = null;
-    try {
-      raw = storage.getItem(PENDING_KEY);
-      if (raw !== null) storage.removeItem(PENDING_KEY);
-    } catch {
-      return null;
+    if (!storage || !entry || typeof entry.id !== "string" || typeof entry.kind !== "string") return null;
+    const now = Date.now();
+    const token = makePendingToken();
+    const payload = { id: entry.id, kind: entry.kind, ts: now, token };
+    if (typeof entry.userTemplateId === "string" && VALID_USER_ID_RE.test(entry.userTemplateId)) {
+      payload.userTemplateId = entry.userTemplateId;
     }
-    if (!raw || typeof raw !== "string") return null;
-    try {
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== "object") return null;
-      const age = Date.now() - Number(parsed.ts || 0);
-      if (!Number.isFinite(age) || age < 0 || age > PENDING_TTL_MS) return null;
-      if (typeof parsed.id !== "string" || typeof parsed.kind !== "string") return null;
-      return parsed;
-    } catch {
-      return null;
-    }
+    const { items } = readPendingQueue(storage, now);
+    items.push(payload);
+    return writePendingQueue(storage, items) ? token : null;
+  }
+
+  function cancelPending(token, env) {
+    if (typeof token !== "string" || !VALID_TOKEN_RE.test(token)) return false;
+    const targetEnv = env || host;
+    const storage = targetEnv?.localStorage;
+    if (!storage) return false;
+    const { items } = readPendingQueue(storage, Date.now());
+    const next = items.filter((item) => item.token !== token);
+    if (next.length === items.length) return false;
+    return writePendingQueue(storage, next);
   }
 
   function matchesTarget(pending, module, flavor) {
@@ -278,21 +325,61 @@
     return wanted === mod;
   }
 
-  async function applyUserTemplateById(doc, rawId) {
+  function consumePending(env, target) {
+    const targetEnv = env || host;
+    const storage = targetEnv?.localStorage;
+    if (!storage) return null;
+    const { items, dirty } = readPendingQueue(storage, Date.now());
+    if (items.length === 0) {
+      if (dirty) writePendingQueue(storage, []);
+      return null;
+    }
+    const idx = target
+      ? items.findIndex((item) => matchesTarget(item, target.module, target.flavor))
+      : 0;
+    if (idx < 0) {
+      if (dirty) writePendingQueue(storage, items);
+      return null;
+    }
+    const [matched] = items.splice(idx, 1);
+    writePendingQueue(storage, items);
+    return matched;
+  }
+
+  function decodeBase64(b64, targetEnv) {
+    const text = String(b64 || "").trim();
+    if (!text || text.length > MAX_TEMPLATE_B64_CHARS) return null;
+    const shared = (targetEnv?.__CONSORSOFFICE_SHEET_UTILS__ || host.__CONSORSOFFICE_SHEET_UTILS__)?.base64ToBytes;
+    if (typeof shared === "function") {
+      try {
+        return shared(text, targetEnv?.atob || host.atob);
+      } catch {
+        return null;
+      }
+    }
+    try {
+      const atobFn = targetEnv?.atob || host.atob;
+      const raw = typeof atobFn === "function" ? atobFn(text) : Buffer.from(text, "base64").toString("binary");
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+      return bytes;
+    } catch {
+      return null;
+    }
+  }
+
+  async function applyUserTemplateById(doc, rawId, targetEnv) {
     if (!VALID_USER_ID_RE.test(String(rawId || ""))) return false;
-    const store = host.__CONSORSOFFICE_USER_TEMPLATE_STORE__;
-    const api = host.__CONSORSOFFICE_WORKSPACE_API__;
+    const store = targetEnv?.__CONSORSOFFICE_USER_TEMPLATE_STORE__ || host.__CONSORSOFFICE_USER_TEMPLATE_STORE__;
+    const api = targetEnv?.__CONSORSOFFICE_WORKSPACE_API__ || host.__CONSORSOFFICE_WORKSPACE_API__;
     if (!store?.read || !api?.openDocumentFromBytes) return false;
     try {
       const payload = await store.read(rawId);
-      const raw = typeof host.atob === "function"
-        ? host.atob(String(payload.base64 || ""))
-        : Buffer.from(String(payload.base64 || ""), "base64").toString("binary");
-      const bytes = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+      const bytes = decodeBase64(payload?.base64, targetEnv);
+      if (!bytes || bytes.length === 0) return false;
       const opened = await api.openDocumentFromBytes(payload.fileName || (payload.name + "." + payload.format), bytes);
       if (opened?.ok !== true) return false;
-      const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+      const bridge = targetEnv?.__CONSORSOFFICE_DESKTOP_BRIDGE__ || host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
       if (bridge?.isAvailable?.() && typeof bridge.windowCommand === "function") {
         await bridge.windowCommand("abandonTrackedOpen", {}).catch(() => {});
       }
@@ -303,24 +390,25 @@
   }
 
   async function applyPending({ document, env, module, flavor }) {
-    const pending = consumePending(env);
-    if (!pending || !matchesTarget(pending, module, flavor)) return false;
+    const targetEnv = env || host;
+    const pending = consumePending(targetEnv, { module, flavor });
+    if (!pending) return false;
 
     if (pending.userTemplateId) {
-      return applyUserTemplateById(document, pending.userTemplateId);
+      return applyUserTemplateById(document, pending.userTemplateId, targetEnv);
     }
 
     const tpl = findTemplate(pending.id);
     if (!tpl) return false;
 
     if (tpl.kind === "DOC" || tpl.kind === "PAGES") {
-      const docTemplates = host.__CONSORSOFFICE_DOC_TEMPLATES__;
+      const docTemplates = targetEnv?.__CONSORSOFFICE_DOC_TEMPLATES__ || host.__CONSORSOFFICE_DOC_TEMPLATES__;
       if (!docTemplates?.applyTemplate) return false;
       return Boolean(docTemplates.applyTemplate(document, tpl.docTemplateId || "blank", null));
     }
 
-    const capture = host.__CONSORSOFFICE_CAPTURE_SNAPSHOT__;
-    const restore = host.__CONSORSOFFICE_RESTORE_SNAPSHOT__;
+    const capture = targetEnv?.__CONSORSOFFICE_CAPTURE_SNAPSHOT__ || host.__CONSORSOFFICE_CAPTURE_SNAPSHOT__;
+    const restore = targetEnv?.__CONSORSOFFICE_RESTORE_SNAPSHOT__ || host.__CONSORSOFFICE_RESTORE_SNAPSHOT__;
     if (typeof capture !== "function" || typeof restore !== "function") return false;
 
     if (tpl.kind === "SHEET") {
@@ -330,6 +418,9 @@
       if (!snap) return false;
       snap.sheets = { Sheet1: structuredClone(def.cells) };
       snap.sheetOrder = ["Sheet1"];
+      snap.activeSheetName = "Sheet1";
+      snap.activeSheetCellRef = "A1";
+      snap.sheetRowCounts = { Sheet1: 12 };
       await restore(snap, null, { source: "user" });
       const fb = document.getElementById("status-command-feedback");
       if (fb) fb.textContent = "서식 파일 적용: " + tpl.name;
@@ -341,7 +432,7 @@
       if (!slidesDef) return false;
       const snap = capture(false);
       if (!snap) return false;
-      const emptyStyle = host.__CONSORSOFFICE_RIBBON_CATALOG__?.createEmptySlideStyleFields?.() || {};
+      const emptyStyle = (targetEnv?.__CONSORSOFFICE_RIBBON_CATALOG__ || host.__CONSORSOFFICE_RIBBON_CATALOG__)?.createEmptySlideStyleFields?.() || {};
       snap.slides = slidesDef.map((s) => ({
         title: s.title,
         lower: s.lower,
@@ -350,6 +441,7 @@
         ...emptyStyle,
         layout: s.layout,
       }));
+      snap.activeSlideIndex = 0;
       await restore(snap, null, { source: "user" });
       const fb = document.getElementById("status-command-feedback");
       if (fb) fb.textContent = "서식 파일 적용: " + tpl.name;
@@ -368,6 +460,7 @@
     featuredTemplates,
     renderThumb,
     queuePending,
+    cancelPending,
     consumePending,
     applyPending,
   };

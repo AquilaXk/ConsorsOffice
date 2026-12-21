@@ -215,6 +215,16 @@
     "view-grid": ["M4 4h6.5v6.5H4z", "M13.5 4H20v6.5h-6.5z", "M4 13.5h6.5V20H4z", "M13.5 13.5H20V20h-6.5z"],
     "home-template": ["M5 4h14v16H5z", "M8 7.5h8v3.5H8z", "M8 14h3.5v3H8z", "M13.5 14H16v3h-2.5z"],
     "home-plus": ["M12 5v14", "M5 12h14"],
+    "home-rail-template": ["M4.5 4.2h15v5.2h-15z", "M4.5 11.2h8.8v8.6h-8.8z", "M15 11.2h4.5v8.6h-4.5z"],
+    "home-rail-doc": ["M5 6.5H19", "M5 10.2H19", "M5 13.9H19", "M5 17.6H14"],
+    "home-rail-pages": ["M15.9 4.1l4 4L10.3 17.7 5.2 18.8l1.1-5.1z", "M11.8 19.6H19.4"],
+    "home-rail-hwp": ["M9.8 5H14.2", "M5.2 8.7H18.8", circle(12, 15.3, 4.2)],
+    "home-rail-sheet": ["M4.4 5.2h15.2v13.5H4.4z", "M4.4 9.7h15.2", "M4.4 14.2h15.2", "M9.5 5.2v13.5", "M14.5 5.2v13.5"],
+    "home-rail-slide": ["M10.8 6.2A7 7 0 1 0 17.8 13.2H10.8Z", "M13.2 4.6A6.2 6.2 0 0 1 19.4 10.8H13.2Z"],
+    "home-rail-base": ["M5.2 6.8A6.8 2.6 0 1 0 18.8 6.8A6.8 2.6 0 1 0 5.2 6.8Z", "M5.2 6.8v10.4a6.8 2.6 0 0 0 13.6 0V6.8", "M5.2 12a6.8 2.6 0 0 0 13.6 0"],
+    "home-rail-board": ["M4.4 5h4.3v14H4.4z", "M9.85 5h4.3v9.2h-4.3z", "M15.3 5h4.3v11.8h-4.3z"],
+    "home-rail-pdf": ["M3.4 15.6V8.4H5.8A1.9 1.9 0 0 1 5.8 12.2H3.4", "M9.9 15.6V8.4H11.8A3.6 3.6 0 0 1 11.8 15.6Z", "M17.5 15.6V8.4H20.8", "M17.5 11.9H20.1"],
+    "home-rail-convert": ["M5.2 8.4H18.6", "M15.0 4.9L18.6 8.4L15.0 11.9", "M18.8 15.6H5.4", "M9.0 12.1L5.4 15.6L9.0 19.1"],
   });
 
   // Colour pictograms: clipboard/format painter and effect-gallery tile drawings. Their colours live only in
@@ -243,6 +253,12 @@
   const ink2 = (d, stroke, width = 1.5) => ({ d, fill: "none", stroke, width, cap: "round", join: "round" });
   const fill = (d, color) => ({ d, fill: color, stroke: "none" });
   const shape = (d, color, stroke, width = 1.3) => ({ d, fill: color, stroke, width, cap: "round", join: "round" });
+  const rectPath = (x, y, w, h, r = 1) =>
+    `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+  const FILE_PAGE = "M5.5 2H14.5L20 7.5V20A2 2 0 0 1 18 22H5.5A2 2 0 0 1 3.5 20V4A2 2 0 0 1 5.5 2Z";
+  const FILE_FOLD = "M14.5 2V6.3A1.2 1.2 0 0 0 15.7 7.5H20Z";
+  const homeFile = (bg, fold, ...layers) => ({ layers: [fill(FILE_PAGE, bg), fill(FILE_FOLD, fold), ...layers] });
+  const gridCells = (xs, ys, w, h, r) => xs.flatMap((x) => ys.map((y) => rectPath(x, y, w, h, r))).join(" ");
   const COMMENT_BUBBLE = "M20.5 14.75V12.2678C21.051 11.9806 21.5557 11.6168 22 11.1904V14.75C22 16.5449 20.5449 18 18.75 18H13.0125L7.99868 21.7507C7.44585 22.1642 6.6625 22.0512 6.24901 21.4984C6.08736 21.2822 6 21.0196 6 20.7499L5.99921 18H5.25C3.45507 18 2 16.5449 2 14.75V6.25C2 4.45507 3.45507 3 5.25 3H12.0218C11.7253 3.46321 11.4858 3.96653 11.3135 4.5H5.25C4.2835 4.5 3.5 5.2835 3.5 6.25V14.75C3.5 15.7165 4.2835 16.5 5.25 16.5H7.49879L7.49986 20.2506L12.5135 16.5H18.75C19.7165 16.5 20.5 15.7165 20.5 14.75Z";
   const NOTE_GLYPH = "M17.75 3C19.5449 3 21 4.45507 21 6.25V13.1287C21 13.7254 20.7629 14.2977 20.341 14.7197L14.7197 20.341C14.2977 20.7629 13.7254 21 13.1287 21H6.25C4.45507 21 3 19.5449 3 17.75V6.25C3 4.45507 4.45507 3 6.25 3H17.75ZM17.75 4.5H6.25C5.2835 4.5 4.5 5.2835 4.5 6.25V17.75C4.5 18.7165 5.2835 19.5 6.25 19.5H13V16.25C13 14.517 14.3565 13.1008 16.0656 13.0051L16.25 13H19.5V6.25C19.5 5.2835 18.7165 4.5 17.75 4.5ZM18.439 14.5H16.25C15.3318 14.5 14.5788 15.2071 14.5058 16.1065L14.5 16.25V18.439L18.439 14.5Z";
   const LOCK_GLYPH = "M12 1C14.7614 1 17 3.23858 17 6V8.00977C18.6781 8.13743 20 9.5392 20 11.25V18.75C20 20.5449 18.5449 22 16.75 22H7.25C5.45507 22 4 20.5449 4 18.75V11.25C4 9.5392 5.3219 8.13743 7 8.00977V6C7 3.23858 9.23858 1 12 1ZM7.25 9.5C6.2835 9.5 5.5 10.2835 5.5 11.25V18.75C5.5 19.7165 6.2835 20.5 7.25 20.5H16.75C17.7165 20.5 18.5 19.7165 18.5 18.75V11.25C18.5 10.2835 17.7165 9.5 16.75 9.5H7.25ZM12 13.75C12.6904 13.75 13.25 14.3096 13.25 15C13.25 15.6904 12.6904 16.25 12 16.25C11.3096 16.25 10.75 15.6904 10.75 15C10.75 14.3096 11.3096 13.75 12 13.75ZM12 2.5C10.067 2.5 8.5 4.067 8.5 6V8H15.5V6C15.5 4.067 13.933 2.5 12 2.5Z";
@@ -475,13 +491,57 @@
         shape("M12 3.5L14.6 8.8L20.5 9.65L16.2 13.8L17.22 19.7L12 16.9L6.78 19.7L7.8 13.8L3.5 9.65L9.4 8.8Z", YELLOW, ORANGE, 1.3),
       ],
     },
+    // Confirmed navy squircle + white folded document + gold quill brand mark.
     "consorsoffice-logo": {
       layers: [
-        fill("M4.5 3.5A2 2 0 0 1 6.5 1.5H14.5L19.5 6.5V20.5A2 2 0 0 1 17.5 22.5H6.5A2 2 0 0 1 4.5 20.5Z", BLUE),
-        fill("M14.5 1.5V6.5H19.5Z", NAVY),
-        ink2("M8 11.5H16 M8 14.8H16 M8 18.1H13", "#ffffff", 1.7),
+        fill("M6.2 1.5H17.8C20.9 1.5 22.5 3.1 22.5 6.2V17.8C22.5 20.9 20.9 22.5 17.8 22.5H6.2C3.1 22.5 1.5 20.9 1.5 17.8V6.2C1.5 3.1 3.1 1.5 6.2 1.5Z", "#0b254c"),
+        fill("M6 4.2H14.6L17.4 7V19.6H6Z", "#ffffff"),
+        fill("M6 13.4L17.4 11.4V19.6H6Z", "#f1f5f9"),
+        fill("M14.6 4.2V7H17.4Z", "#cbd5e1"),
+        ink2("M7.6 14.6H15.4 M7.6 16.4H15.4 M7.6 18.2H15.4", "#e2e8f0", 0.6),
+        fill("M11.6 16.4L13.1 12.1C14.1 9.1 16.3 6.2 19.5 4.2C18.5 7.4 17.1 10.6 15.0 13.1L12.6 15.8Z", "#d4a234"),
+        ink2("M11.7 16.5C13.4 12.2 15.8 8.3 19.1 4.8", "#f6d365", 0.7),
+        ink2("M8.1 17.4C7.7 16.2 9.4 15.5 11.2 16.2C12.4 16.6 13.8 16.4 15.1 16.9", "#c59122", 0.85),
       ],
     },
+    // Home extension rail: direct white format glyphs rendered inside colored circles (no outer page wrapper).
+    "home-rail-template": { layers: [fill([rectPath(4.5, 4.2, 15, 5.2, 1.3), rectPath(4.5, 11.2, 8.8, 8.6, 1.3), rectPath(15, 11.2, 4.5, 8.6, 1.3)].join(" "), "#ffffff")] },
+    "home-rail-doc": { layers: [ink2("M5 6.5H19 M5 10.2H19 M5 13.9H19 M5 17.6H14", "#ffffff", 2.2)] },
+    "home-rail-pages": { layers: [fill("M15.9 4.1C16.7 3.3 18.0 3.3 18.8 4.1L19.9 5.2C20.7 6.0 20.7 7.3 19.9 8.1L10.3 17.7L5.2 18.8L6.3 13.7Z", "#ffffff"), ink2("M11.8 19.6H19.4", "#ffffff", 2.0)] },
+    "home-rail-hwp": { layers: [ink2("M9.8 5H14.2 M5.2 8.7H18.8", "#ffffff", 2.3), ink2(circle(12, 15.3, 4.2), "#ffffff", 2.3)] },
+    "home-rail-sheet": { layers: [fill(gridCells([4.4, 9.8, 15.2], [5.2, 10.2, 15.2], 4.4, 3.5, 0.9), "#ffffff")] },
+    "home-rail-slide": { layers: [fill("M10.8 6.2A7 7 0 1 0 17.8 13.2H10.8Z", "#ffffff"), fill("M13.2 4.6A6.2 6.2 0 0 1 19.4 10.8H13.2Z", "#ffffff")] },
+    "home-rail-base": {
+      layers: [
+        fill("M5.2 6.8A6.8 2.6 0 1 0 18.8 6.8A6.8 2.6 0 1 0 5.2 6.8Z", "#ffffff"),
+        fill("M5.2 10.1V12.5A6.8 2.6 0 0 0 18.8 12.5V10.1A6.8 2.6 0 0 1 5.2 10.1Z", "#ffffff"),
+        fill("M5.2 14.8V17.2A6.8 2.6 0 0 0 18.8 17.2V14.8A6.8 2.6 0 0 1 5.2 14.8Z", "#ffffff"),
+      ],
+    },
+    "home-rail-board": { layers: [fill([rectPath(4.4, 5, 4.3, 14, 1.1), rectPath(9.85, 5, 4.3, 9.2, 1.1), rectPath(15.3, 5, 4.3, 11.8, 1.1)].join(" "), "#ffffff")] },
+    "home-rail-pdf": { layers: [ink2("M3.4 15.6V8.4H5.8A1.9 1.9 0 0 1 5.8 12.2H3.4 M9.9 15.6V8.4H11.8A3.6 3.6 0 0 1 11.8 15.6Z M17.5 15.6V8.4H20.8 M17.5 11.9H20.1", "#ffffff", 1.85)] },
+    "home-rail-convert": { layers: [ink2("M5.2 8.4H18.6 M15.0 4.9L18.6 8.4L15.0 11.9 M18.8 15.6H5.4 M9.0 12.1L5.4 15.6L9.0 19.1", "#ffffff", 2.1)] },
+    // Home recent document file icons: colored folded-corner pages with direct format marks/labels.
+    "home-file-doc": homeFile("#2563eb", "#88b4ff", ink2("M6.8 11.2H16.7 M6.8 14.5H16.7 M6.8 17.8H13.4", "#ffffff", 1.9)),
+    "home-file-pages": homeFile("#e88918", "#ffc97d", fill("M14.7 10.3C15.2 9.8 16.0 9.8 16.5 10.3L17.1 10.9C17.6 11.4 17.6 12.2 17.1 12.7L11.2 18.6L7.7 19.3L8.4 15.8Z", "#ffffff"), ink2("M12.2 19.4H16.9", "#ffffff", 1.5)),
+    "home-file-hwp": homeFile(
+      "#1795f0",
+      "#85ceff",
+      ink2("M6.1 9.5V13.4 M8.2 9.5V13.4 M6.1 11.45H8.2 M9.8 9.5L10.55 13.4L11.75 10.8L12.95 13.4L13.7 9.5 M15.3 13.4V9.5H16.8A1.05 1.05 0 0 1 16.8 11.6H15.3", "#ffffff", 1.3),
+      { ...ink2("M10.8 15.1H12.7 M9.0 16.5H14.5 " + circle(11.75, 18.5, 1.3), "#ffffff", 1.15), opacity: 0.92 },
+    ),
+    "home-file-sheet": homeFile("#2ea043", "#84db94", fill(gridCells([6.6, 10.3, 14.0], [10.4, 13.4, 16.4], 2.9, 2.2, 0.55), "#ffffff")),
+    "home-file-slide": homeFile("#df4f26", "#ffa385", fill("M11.1 10.6A4.6 4.6 0 1 0 15.7 15.2H11.1Z", "#ffffff"), fill("M12.7 9.6A4.1 4.1 0 0 1 16.8 13.7H12.7Z", "#ffffff")),
+    "home-file-base": homeFile(
+      "#6258d3",
+      "#aba3ff",
+      fill("M7.25 11.4A4.5 1.6 0 1 0 16.25 11.4A4.5 1.6 0 1 0 7.25 11.4Z", "#ffffff"),
+      fill("M7.25 13.6V15.2A4.5 1.6 0 0 0 16.25 15.2V13.6A4.5 1.6 0 0 1 7.25 13.6Z", "#ffffff"),
+      fill("M7.25 16.6V18.2A4.5 1.6 0 0 0 16.25 18.2V16.6A4.5 1.6 0 0 1 7.25 16.6Z", "#ffffff"),
+    ),
+    "home-file-board": homeFile("#0d9488", "#6ad8cd", fill([rectPath(6.6, 10.4, 2.8, 8.6, 0.8), rectPath(10.35, 10.4, 2.8, 5.6, 0.8), rectPath(14.1, 10.4, 2.8, 7.2, 0.8)].join(" "), "#ffffff")),
+    "home-file-pdf": homeFile("#dc2626", "#f98a8a", fill("M3.5 11.6H20V19.0H3.5Z", "#991b1b"), ink2("M6.2 17.6V13.0H7.8A1.25 1.25 0 0 1 7.8 15.5H6.2 M10.5 17.6V13.0H11.8A2.3 2.3 0 0 1 11.8 17.6Z M15.4 17.6V13.0H17.6 M15.4 15.3H17.2", "#ffffff", 1.4)),
+    "home-file-convert": homeFile("#64748b", "#adb9c8", ink2("M7.0 12.6H16.4 M14.0 10.3L16.4 12.6L14.0 14.9 M16.5 16.6H7.1 M9.5 14.3L7.1 16.6L9.5 18.9", "#ffffff", 1.6)),
   });
 
   // Raw DEFLATE decoder for the embedded DOC/SHEET source-path payloads (stored, fixed and dynamic blocks).

@@ -696,3 +696,66 @@ test("file backstage formats numeric RecentView.modifiedAt cleanly instead of sh
   assert.equal(times[0].includes(String(ts)), false, "raw epoch ms must never appear in backstage UI");
   assert.equal(times[1], "", "NaN modifiedAt renders empty");
 });
+
+test("home screen uses confirmed brand logo asset, direct rail icons, folded-page file icons, and SVG template thumbnails", async () => {
+  const entries = [
+    { id: "r1", name: "보고서.docx", kind: "DOC", modifiedAt: Date.UTC(2026, 11, 16, 14, 24) },
+    { id: "r2", name: "계획.hwp", kind: "HWP", modifiedAt: Date.UTC(2026, 11, 15, 10, 0) },
+    { id: "r3", name: "예산.xlsx", kind: "SHEET", modifiedAt: Date.UTC(2026, 11, 14, 9, 0) },
+    { id: "r4", name: "발표.pptx", kind: "SLIDE", modifiedAt: Date.UTC(2026, 11, 13, 8, 0) },
+    { id: "r5", name: "초안.pages", kind: "PAGES", modifiedAt: Date.UTC(2026, 11, 12, 7, 0) },
+  ];
+  const { document, host, userClick } = await openStartWindow({
+    list_recent_documents: () => entries,
+    list_user_templates: () => [
+      { id: "0123456789abcdef", name: "사용자 양식", format: "dotx", bytes: 512, updatedAt: Date.now() },
+    ],
+  });
+
+  // 1. Home brand uses confirmed favicon.svg asset (navy+gold quill squircle) and icons.js logo is updated too
+  const brandImg = document.querySelector("#home-screen .home-brand-logo");
+  assert.ok(brandImg, "home brand renders <img> for confirmed favicon.svg logo");
+  assert.equal(brandImg.getAttribute("src"), "./favicon.svg");
+  const logoSpec = host.__CONSORSOFFICE_ICONS__.ICONS["consorsoffice-logo"];
+  assert.ok(logoSpec.layers.some((l) => l.fill === "#0b254c"), "icons.js consorsoffice-logo uses navy squircle");
+  assert.ok(logoSpec.layers.some((l) => l.fill === "#d4a234"), "icons.js consorsoffice-logo uses gold quill");
+  assert.equal(logoSpec.layers.some((l) => l.fill === "#357bff"), false, "old blue logo must not remain in icons.js");
+
+  // 2. Rail uses direct home-rail-* glyphs (never nested file-* document outlines)
+  const railIcons = [...document.querySelectorAll("#home-screen .home-hero .home-action-icon")].map((el) => el.dataset.icon);
+  assert.deepEqual(railIcons, [
+    "home-rail-template",
+    "home-rail-doc",
+    "home-rail-pages",
+    "home-rail-hwp",
+    "home-rail-sheet",
+    "home-rail-slide",
+    "home-rail-base",
+    "home-rail-board",
+    "home-rail-pdf",
+    "home-rail-convert",
+  ]);
+  for (const slot of document.querySelectorAll("#home-screen .home-hero .home-action-icon")) {
+    assert.ok(slot.querySelector("svg.eo-icon"), `rail icon ${slot.dataset.icon} renders SVG`);
+  }
+
+  // 3. Recent file rows use folded-page home-file-* icons and format-tagged preview skeletons
+  const recentIcons = [...document.querySelectorAll("#home-screen .home-recent-icon")].map((el) => el.dataset.icon);
+  assert.deepEqual(recentIcons, [
+    "home-file-doc",
+    "home-file-hwp",
+    "home-file-sheet",
+    "home-file-slide",
+    "home-file-pages",
+  ]);
+  const previewKinds = [...document.querySelectorAll("#home-screen .home-recent-preview[data-kind]")].map((el) => el.dataset.kind);
+  assert.deepEqual(previewKinds, ["DOC", "HWP", "SHEET", "SLIDE", "PAGES"]);
+
+  // 4. All 5 featured templates and all 13 gallery templates (12 built-in + 1 user) render crisp SVG thumbnails
+  const featuredSvgs = document.querySelectorAll("#home-screen .home-templates-strip .home-tpl-paper svg.home-tpl-svg");
+  assert.equal(featuredSvgs.length, 5);
+  userClick(document.querySelector('[data-home-tpl-more="true"]'));
+  await flushAsyncTurns(10);
+  const gallerySvgs = document.querySelectorAll("#home-screen .home-tpl-grid .home-tpl-paper svg.home-tpl-svg");
+  assert.equal(gallerySvgs.length, 13);
+});

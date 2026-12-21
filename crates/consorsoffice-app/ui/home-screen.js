@@ -20,21 +20,21 @@
   const USER_TPL_ID_RE = /^[0-9a-f]{16}$/;
 
   const NEW_DOCUMENTS = Object.freeze([
-    { kind: "DOC", icon: "file-doc", shortLabel: "DOCX", title: "문서" },
-    { kind: "PAGES", icon: "file-pages", shortLabel: "Pages", title: "Pages 문서" },
-    { kind: "HWP", icon: "file-hwp", shortLabel: "HWP", title: "한글 문서" },
-    { kind: "SHEET", icon: "file-sheet", shortLabel: "XLSX", title: "스프레드시트" },
-    { kind: "SLIDE", icon: "file-slide", shortLabel: "PPTX", title: "프레젠테이션" },
-    { kind: "BASE", icon: "file-base", shortLabel: "BASE", title: "데이터베이스" },
-    { kind: "BOARD", icon: "file-board", shortLabel: "BOARD", title: "보드" },
-    { kind: "PDF", icon: "file-pdf", shortLabel: "PDF", title: "PDF 스튜디오" },
-    { kind: "CONV", icon: "file-convert", shortLabel: "변환", title: "포맷 변환기" },
+    { kind: "DOC", railIcon: "home-rail-doc", fileIcon: "home-file-doc", shortLabel: "DOCX", title: "문서" },
+    { kind: "PAGES", railIcon: "home-rail-pages", fileIcon: "home-file-pages", shortLabel: "Pages", title: "Pages 문서" },
+    { kind: "HWP", railIcon: "home-rail-hwp", fileIcon: "home-file-hwp", shortLabel: "HWP", title: "한글 문서" },
+    { kind: "SHEET", railIcon: "home-rail-sheet", fileIcon: "home-file-sheet", shortLabel: "XLSX", title: "스프레드시트" },
+    { kind: "SLIDE", railIcon: "home-rail-slide", fileIcon: "home-file-slide", shortLabel: "PPTX", title: "프레젠테이션" },
+    { kind: "BASE", railIcon: "home-rail-base", fileIcon: "home-file-base", shortLabel: "BASE", title: "데이터베이스" },
+    { kind: "BOARD", railIcon: "home-rail-board", fileIcon: "home-file-board", shortLabel: "BOARD", title: "보드" },
+    { kind: "PDF", railIcon: "home-rail-pdf", fileIcon: "home-file-pdf", shortLabel: "PDF", title: "PDF 스튜디오" },
+    { kind: "CONV", railIcon: "home-rail-convert", fileIcon: "home-file-convert", shortLabel: "변환", title: "포맷 변환기" },
   ]);
   const KIND_LABELS = Object.freeze({
     DOC: "문서", PAGES: "Pages 문서", HWP: "한글 문서", SHEET: "스프레드시트",
     SLIDE: "프레젠테이션", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF", CONV: "포맷 변환기",
   });
-  const KIND_ICONS = Object.freeze(Object.fromEntries(NEW_DOCUMENTS.map((d) => [d.kind, d.icon])));
+  const KIND_ICONS = Object.freeze(Object.fromEntries(NEW_DOCUMENTS.map((d) => [d.kind, d.fileIcon])));
   const SORT_FIELDS = Object.freeze([{ key: "kind", label: "형식" }, { key: "name", label: "이름" }, { key: "modifiedAt", label: "수정 날짜" }]);
   const NAV_TITLES = Object.freeze({ home: "최근 문서", recent: "최근 문서", starred: "중요 문서", trash: "휴지통" });
   const PREVIEW_LINES = ["home-preview-line is-wide", "home-preview-line", "home-preview-line is-short", "home-preview-line is-wide"];
@@ -169,18 +169,9 @@
     const dismissedMap = readDismissedMap(env, DISMISSED_KEY);
     let storageWritable = Boolean(env?.localStorage);
 
-    let recents = [];
-    let recoveries = [];
-    let userTemplates = [];
-    let activeNav = "home";
-    let viewMode = "list";
-    let sortKey = "modifiedAt";
-    let sortDir = "desc";
-    let page = 0;
-    let tplCategory = "all";
-    let tplQuery = "";
-    let previewRun = 0;
-    let previewBoxes = [];
+    let recents = [], recoveries = [], userTemplates = [], previewBoxes = [];
+    let activeNav = "home", viewMode = "list", sortKey = "modifiedAt", sortDir = "desc";
+    let page = 0, tplCategory = "all", tplQuery = "", previewRun = 0;
 
     function element(tag, className, text) {
       const el = document.createElement(tag);
@@ -188,43 +179,15 @@
       if (text !== undefined) el.textContent = text;
       return el;
     }
-
-    function button(className, label) {
-      const el = element("button", className, label);
-      el.type = "button";
-      return el;
-    }
-
-    function iconSlot(className, iconName) {
-      const slot = element("span", className);
-      slot.dataset.icon = iconName;
-      slot.setAttribute("aria-hidden", "true");
-      return slot;
-    }
-
-    function paintIcons(scope) {
-      host.__CONSORSOFFICE_ICONS__?.applyIcons(document, scope);
-    }
-
-    function onClick(el, fn) {
-      el.addEventListener("click", (ev) => { ev.stopPropagation?.(); fn(ev); });
-    }
-    function labelBtn(el, label) {
-      el.setAttribute("aria-label", label);
-      el.title = label;
-    }
-    function setPressed(el, active) {
-      el.classList.toggle("is-active", active);
-      el.setAttribute("aria-pressed", active ? "true" : "false");
-    }
-    function saveSet(key, set) { if (!writeIdSet(env, key, set)) storageWritable = false; }
-    function saveDismissed() { if (!writeDismissedMap(env, DISMISSED_KEY, dismissedMap)) storageWritable = false; }
-    function persistPurge() {
-      saveSet(TRASH_KEY, trashedIds);
-      saveDismissed();
-      saveSet(FAVORITES_KEY, favoriteIds);
-      render();
-    }
+    const button = (className, label) => { const el = element("button", className, label); el.type = "button"; return el; };
+    const iconSlot = (className, iconName) => { const s = element("span", className); s.dataset.icon = iconName; s.setAttribute("aria-hidden", "true"); return s; };
+    const paintIcons = (scope) => host.__CONSORSOFFICE_ICONS__?.applyIcons(document, scope);
+    const onClick = (el, fn) => el.addEventListener("click", (ev) => { ev.stopPropagation?.(); fn(ev); });
+    const labelBtn = (el, label) => { el.setAttribute("aria-label", label); el.title = label; };
+    const setPressed = (el, active) => { el.classList.toggle("is-active", active); el.setAttribute("aria-pressed", active ? "true" : "false"); };
+    const saveSet = (key, set) => { if (!writeIdSet(env, key, set)) storageWritable = false; };
+    const saveDismissed = () => { if (!writeDismissedMap(env, DISMISSED_KEY, dismissedMap)) storageWritable = false; };
+    const persistPurge = () => { saveSet(TRASH_KEY, trashedIds); saveDismissed(); saveSet(FAVORITES_KEY, favoriteIds); render(); };
 
     function syncStoredState() {
       if (!storageWritable || !env?.localStorage) return;
@@ -310,7 +273,13 @@
     const shell = element("div", "home-shell");
     const aside = element("aside", "home-aside");
     const brand = element("div", "home-brand");
-    add(brand, iconSlot("home-brand-icon", "consorsoffice-logo"), element("span", "home-brand-name", "ConsorsOffice"));
+    const brandIcon = element("span", "home-brand-icon");
+    const brandLogo = element("img", "home-brand-logo");
+    brandLogo.setAttribute("src", "./favicon.svg");
+    brandLogo.setAttribute("alt", "");
+    brandLogo.setAttribute("aria-hidden", "true");
+    add(brandIcon, brandLogo);
+    add(brand, brandIcon, element("span", "home-brand-name", "ConsorsOffice"));
 
     const asideBody = element("div", "home-aside-body");
 
@@ -320,14 +289,14 @@
     actions.setAttribute("role", "group");
     actions.setAttribute("aria-label", "새 문서");
 
-    const railTplBtn = railButton("템플릿", "템플릿", "home-template", "is-rail-template");
+    const railTplBtn = railButton("템플릿", "템플릿", "home-rail-template", "is-rail-template");
     railTplBtn.dataset.homeNav = "templates";
     railTplBtn.setAttribute("aria-pressed", "false");
     railTplBtn.addEventListener("click", () => setActiveNav(activeNav === "templates" ? "home" : "templates"));
     add(actions, railTplBtn);
 
     for (const doc of NEW_DOCUMENTS) {
-      const el = railButton(doc.title, doc.shortLabel, doc.icon);
+      const el = railButton(doc.title, doc.shortLabel, doc.railIcon);
       el.dataset.windowNew = doc.kind;
       el.dataset.kind = doc.kind;
       add(actions, el);
@@ -552,8 +521,10 @@
 
     // ---- Previews ---------------------------------------------------------------------------
 
-    function previewSkeleton() {
+    function previewSkeleton(kind) {
       const preview = element("div", "home-recent-preview");
+      preview.dataset.kind = kind || "DOC";
+      add(preview, element("div", "home-preview-bar"));
       for (const cls of PREVIEW_LINES) add(preview, element("div", cls));
       const grid = element("div", "home-preview-grid");
       for (let i = 0; i < PREVIEW_CELLS; i += 1) add(grid, element("div", "home-preview-cell"));
@@ -644,7 +615,7 @@
 
       const badge = element("span", "home-recent-badge");
       badge.dataset.kind = entry.kind || "";
-      add(badge, iconSlot("home-recent-icon", KIND_ICONS[entry.kind] || "file-doc"));
+      add(badge, iconSlot("home-recent-icon", KIND_ICONS[entry.kind] || "home-file-doc"));
 
       const meta = element("div", "home-recent-meta");
       const nameEl = element("div", "home-recent-name", entry.name);
@@ -655,7 +626,7 @@
       if (dateText) add(sub, element("div", "home-recent-date", dateText));
       add(meta, nameEl, sub);
 
-      const box = previewSkeleton();
+      const box = previewSkeleton(entry.kind);
       previewBoxes.push({ id: entry.id, box });
       add(card, badge, meta, box);
       onClick(card, () => onOpenRecent(entry.id));

@@ -31,7 +31,6 @@
       origQuerySelectorAll: null,
       unhydrated: new Set(),
       unhydratedById: new Map(),
-      hydrated: new WeakSet(),
       hydratedCount: 0,
       totalLazy: 0,
       innerIdIndex: null,
@@ -136,12 +135,20 @@
     }
   }
 
+  function isDialogLike(node) {
+    if (!node || typeof node !== "object") return false;
+    if (node.tagName !== undefined && node.tagName !== null && node.tagName !== "") {
+      return String(node.tagName).toUpperCase() === "DIALOG";
+    }
+    return typeof node.showModal === "function";
+  }
+
   function resolveDialog(dialogOrId, doc, st) {
     if (!dialogOrId) return null;
-    if (typeof dialogOrId === "string") {
-      return st.origGetElementById ? st.origGetElementById(dialogOrId) : doc.getElementById(dialogOrId);
-    }
-    return typeof dialogOrId === "object" ? dialogOrId : null;
+    const candidate = typeof dialogOrId === "string"
+      ? (st.origGetElementById ? st.origGetElementById(dialogOrId) : doc.getElementById(dialogOrId))
+      : (typeof dialogOrId === "object" ? dialogOrId : null);
+    return isDialogLike(candidate) ? candidate : null;
   }
 
   function hydrateDialog(dialogOrId, doc = host.document) {
@@ -149,12 +156,11 @@
     const st = stateOf(doc);
     if (!st.installed) install(doc);
     const dlg = resolveDialog(dialogOrId, doc, st);
-    if (!dlg || String(dlg.tagName || "").toUpperCase() !== "DIALOG") return dlg || null;
+    if (!dlg) return null;
     if (!st.unhydrated.has(dlg)) return dlg;
 
     st.unhydrated.delete(dlg);
     if (dlg.id) st.unhydratedById.delete(dlg.id);
-    st.hydrated.add(dlg);
     st.hydratedCount += 1;
     unwrapDialogMethods(dlg, st);
 
@@ -262,9 +268,29 @@
   }
 
   function parseExactAttrSelector(inner) {
-    const m = /^\s*(id|for)\s*=\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*$/i.exec(inner);
+    const m = /^\s*(id|for)\s*=\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_-]+))(?:\s+[is])?\s*$/i.exec(inner);
     if (!m) return null;
     return { attr: m[1].toLowerCase(), value: m[2] ?? m[3] ?? m[4] ?? "" };
+  }
+
+  function skipToClosingParen(str, startIdx) {
+    let depth = 1;
+    let quote = "";
+    for (let i = startIdx; i < str.length; i += 1) {
+      const ch = str[i];
+      if (quote) {
+        if (ch === "\\") { i += 1; continue; }
+        if (ch === quote) quote = "";
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === "(") {
+        depth += 1;
+      } else if (ch === ")") {
+        depth -= 1;
+        if (depth === 0) return i + 1;
+      }
+    }
+    return str.length;
   }
 
   function shellSelectorNeedsHydration(branch, afterIdx, dlg) {
@@ -273,7 +299,25 @@
     let hasDescendantPseudo = false;
     while (i < branch.length) {
       const ch = branch[i];
-      if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === ">" || ch === "+" || ch === "~" || ch === ")" || ch === ",") {
+      if (ch === ")") {
+        i += 1;
+        continue;
+      }
+      if (ch === ",") {
+        i = skipToClosingParen(branch, i + 1);
+        continue;
+      }
+      if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+        let k = i + 1;
+        while (k < branch.length && (branch[k] === " " || branch[k] === "\t" || branch[k] === "\n" || branch[k] === "\r")) k += 1;
+        if (k < branch.length && (branch[k] === "," || branch[k] === ")")) {
+          i = k;
+          continue;
+        }
+        i = k;
+        break;
+      }
+      if (ch === ">" || ch === "+" || ch === "~") {
         break;
       }
       if (ch === "[") {
@@ -301,34 +345,9 @@
     }
     if (requiresOpen && !dlg.open) return false;
     if (hasDescendantPseudo) return true;
-    if (i < branch.length && (branch[i] === "," || branch[i] === ")")) {
-      let depth = 1;
-      let quote = "";
-      if (branch[i] === ")") {
-        i += 1;
-        depth = 0;
-      }
-      while (i < branch.length && depth > 0) {
-        const ch = branch[i];
-        if (quote) {
-          if (ch === "\\") { i += 2; continue; }
-          if (ch === quote) quote = "";
-        } else if (ch === '"' || ch === "'") {
-          quote = ch;
-        } else if (ch === "(") {
-          depth += 1;
-        } else if (ch === ")") {
-          depth -= 1;
-        }
-        i += 1;
-      }
-    }
-    while (i < branch.length && (branch[i] === " " || branch[i] === "\t" || branch[i] === "\n" || branch[i] === "\r")) {
-      i += 1;
-    }
     if (i >= branch.length) return false;
     const next = branch[i];
-    if (next === "+" || next === "~" || next === ")" || next === ",") return false;
+    if (next === "+" || next === "~") return false;
     return true;
   }
 

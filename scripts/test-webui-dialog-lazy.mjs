@@ -243,11 +243,96 @@ test("onHydrate accepts both <dialog> element references and string IDs cleanly"
   assert.equal(aboutElCalls, 1, "element-registered hook fires on showModal()");
   aboutDlg.close();
 
-  // 3. Invalid non-string, non-object targets are no-ops.
+  // 3. Invalid non-string, non-object, and non-<dialog> targets are no-ops.
   let invalidCalls = 0;
   lazy.onHydrate(123, () => { invalidCalls += 1; }, document);
   lazy.onHydrate(null, () => { invalidCalls += 1; }, document);
-  assert.equal(invalidCalls, 0);
+  lazy.onHydrate({}, () => { invalidCalls += 1; }, document);
+  lazy.onHydrate(document.body, () => { invalidCalls += 1; }, document);
+  lazy.onHydrate("doc-editor", () => { invalidCalls += 1; }, document);
+  assert.equal(invalidCalls, 0, "non-<dialog> targets must not invoke onHydrate");
+  assert.equal(lazy.isHydrated({}, document), false);
+  assert.equal(lazy.isHydrated(document.body, document), false);
+  assert.equal(lazy.isHydrated("doc-editor", document), false);
+  assert.equal(lazy.hydrateDialog(document.body, document), null);
+});
+
+test("nested :is()/:where() selectors, compound qualifiers after :is(), CSS4 attr flags, and id-less dialogs", async () => {
+  const { document, host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-lazy-nested-sel" });
+  const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+
+  // Shell-only compound selectors after :is() and closed [open] after :is() must NOT hydrate.
+  document.querySelector(":is(#doc-bookmark-dialog).tool-dialog");
+  document.querySelector(":is(#doc-bookmark-dialog , .other)");
+  document.querySelector(":is(#about-dialog)[open] .dialog-body");
+  assert.equal(lazy.isPending("doc-bookmark-dialog", document), true);
+  assert.equal(lazy.isPending("about-dialog", document), true);
+
+  // Nested :is(:where(#dlg)) and whitespace before ) with descendant combinator MUST hydrate.
+  document.querySelector(":is(:where(#doc-paragraph-dialog)) .dialog-body");
+  assert.equal(lazy.isHydrated("doc-paragraph-dialog", document), true);
+
+  document.querySelector(":is(:where(#export-dialog), .other) .dialog-body");
+  assert.equal(lazy.isHydrated("export-dialog", document), true);
+
+  document.querySelector(":is(#about-dialog ) .dialog-body");
+  assert.equal(lazy.isHydrated("about-dialog", document), true);
+
+  // CSS4 case-sensitivity flag in [id=... i] / [for=... i] must demand-hydrate owning dialog.
+  document.querySelector('label[for="doc-bm-name" i]');
+  assert.equal(lazy.isHydrated("doc-bookmark-dialog", document), true);
+
+  document.querySelector('[id="doc-font-dialog" i] .dialog-body');
+  assert.equal(lazy.isHydrated("doc-font-dialog", document), true);
+
+  // Id-less <dialog><template> in a separate document hydrates cleanly via element ref and counts in stats.
+  const innerSpan = { nodeType: 1, tagName: "SPAN", id: "", childNodes: [], getAttribute: () => null };
+  const tpl = {
+    nodeType: 1,
+    tagName: "TEMPLATE",
+    content: { nodeType: 11, childNodes: [innerSpan] },
+    removed: false,
+    remove() { this.removed = true; },
+  };
+  const idlessDlg = {
+    nodeType: 1,
+    tagName: "DIALOG",
+    id: "",
+    open: false,
+    childNodes: [tpl],
+    appended: [],
+    appendChild(node) {
+      this.appended.push(node);
+      this.childNodes = this.childNodes.filter((n) => n !== tpl);
+      for (const ch of node.childNodes || []) this.childNodes.push(ch);
+      return node;
+    },
+    showModal() { this.open = true; },
+    show() { this.open = true; },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+  };
+  const miniDoc = {
+    getElementById() { return null; },
+    querySelector() { return null; },
+    querySelectorAll(sel) { return sel === "dialog" ? [idlessDlg] : []; },
+  };
+  lazy.install(miniDoc);
+  assert.deepEqual(lazy.stats(miniDoc), { totalLazy: 1, pending: 1, hydrated: 0, indexBuilt: false });
+  assert.equal(lazy.isPending(idlessDlg, miniDoc), true);
+  assert.equal(lazy.isHydrated(idlessDlg, miniDoc), false);
+
+  let idlessHookTarget = null;
+  lazy.onHydrate(idlessDlg, (dlg) => { idlessHookTarget = dlg; }, miniDoc);
+  assert.equal(idlessHookTarget, null, "id-less dialog hook waits until hydration");
+
+  idlessDlg.showModal();
+  assert.equal(idlessDlg.open, true);
+  assert.equal(tpl.removed, true);
+  assert.equal(idlessHookTarget, idlessDlg);
+  assert.equal(lazy.isPending(idlessDlg, miniDoc), false);
+  assert.equal(lazy.isHydrated(idlessDlg, miniDoc), true);
+  assert.deepEqual(lazy.stats(miniDoc), { totalLazy: 1, pending: 0, hydrated: 1, indexBuilt: false });
 });
 
 test("onHydrate hook failure still runs remaining hooks and syncs custom selects before rethrowing", async () => {

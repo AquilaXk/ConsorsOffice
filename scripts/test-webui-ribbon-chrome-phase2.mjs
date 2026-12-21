@@ -191,3 +191,26 @@ test("리본 탭 줄은 화살표 키로 탭 사이를 이동한다", async () =
   const selected = document.querySelector('.eo-ribbon-tab[aria-selected="true"]');
   assert.equal(selected.dataset.ribbonTab, "insert");
 });
+
+test("80px 리본 큰 단추 치수(74px·32px·12px/15px)와 비리본 도구줄 평탄화 규칙이 전 확장자에 일관 적용된다", () => {
+  const tokens = new Map(cssDeclarations(readUi("tokens.css")));
+  assert.equal(tokens.get("--ribbon-btn-height"), "74px");
+  assert.equal(tokens.get("--ribbon-btn-min-width"), "50px");
+  assert.equal(tokens.get("--ribbon-btn-padding-top"), "var(--space-2)");
+  assert.equal(tokens.get("--ribbon-btn-padding-bottom"), "var(--space-1)");
+  assert.equal(tokens.get("--ribbon-btn-label-size"), "var(--font-size-sm)");
+  assert.equal(tokens.get("--ribbon-btn-label-line-height"), "15px");
+  assert.equal(tokens.get("--icon-size-ribbon-lg"), "32px");
+
+  const shell = readUi("shell.css");
+  assert.match(shell, /\.eo-ribbon-tab-group-row \{[^}]*height: 100%;/);
+  assert.match(shell, /\.eo-ribbon-btn \{[^}]*height: var\(--ribbon-btn-height\);[^}]*min-width: var\(--ribbon-btn-min-width\);/);
+  assert.match(shell, /\.eo-ribbon-btn \.eo-ribbon-btn-icon \.eo-icon \{ width: var\(--icon-size-ribbon-lg\); height: var\(--icon-size-ribbon-lg\); \}/);
+  assert.match(shell, /\.eo-home-btn \{[^}]*height: var\(--ribbon-btn-height\);[^}]*min-width: var\(--ribbon-btn-min-width\);/);
+  assert.match(shell, /\.eo-ribbon-tab-group\[aria-label="메모 표시"\] \.eo-ribbon-btn \{[^}]*height: var\(--control-height-sm\);/);
+  assert.match(shell, /#app:not\(\[data-eo-ribbon-chrome="true"\]\) #icon-toolbar \.eo-home-clipboard \{[^}]*align-items: stretch;/);
+  assert.match(shell, /#app:not\(\[data-eo-ribbon-chrome="true"\]\) #icon-toolbar \.eo-home-clipboard-side,\s*#app:not\(\[data-eo-ribbon-chrome="true"\]\) #icon-toolbar \.eo-home-clipboard-row \{ display: contents; \}/);
+
+  const toolbar = readUi("toolbar.css");
+  assert.match(toolbar, /#pdf-toolbar #pdf-rotation-badge, #pdf-toolbar #pdf-page-indicator/);
+});

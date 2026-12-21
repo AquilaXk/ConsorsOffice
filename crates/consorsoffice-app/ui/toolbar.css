@@ -152,7 +152,7 @@
   gap: var(--space-3);
 }
 #slide-toolbar .sb-field-grid, #slide-toolbar #slide-meta-status,
-#pdf-toolbar .sb-field-grid, #base-toolbar .base-view-tabs {
+#pdf-toolbar .sb-field-grid, #pdf-toolbar #pdf-rotation-badge, #pdf-toolbar #pdf-page-indicator, #base-toolbar .base-view-tabs {
   align-self: center;
 }
 .tb-scrollable:has(> .tb-scroll-nav-prev:not([hidden])),

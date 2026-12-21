@@ -163,14 +163,19 @@
   --ribbon-quick-size: var(--control-height-sm);
   --ribbon-quick-gap: var(--space-1);
   --ribbon-quick-padding-x: var(--space-4);
-  --ribbon-btn-min-width: 44px;
+  --ribbon-btn-height: 74px;
+  --ribbon-btn-min-width: 50px;
   --ribbon-toolbar-btn-min-width: 36px;
   --ribbon-btn-gap: var(--space-1);
+  --ribbon-btn-padding-top: var(--space-2);
+  --ribbon-btn-padding-bottom: var(--space-1);
   --ribbon-btn-padding-y: var(--space-1);
   --ribbon-btn-padding-x: var(--space-2);
   --ribbon-toolbar-btn-padding-x: var(--space-1);
   --ribbon-label-size: var(--font-size-xs);
   --ribbon-label-line-height: 12px;
+  --ribbon-btn-label-size: var(--font-size-sm);
+  --ribbon-btn-label-line-height: 15px;
   --ribbon-group-label-size: var(--font-size-xs);
   --ribbon-group-label-height: 12px;
   --ribbon-group-padding-x: var(--space-3);
@@ -232,6 +237,7 @@
   --icon-size-ribbon: 24px;
   --icon-size-ribbon-slide: 32px;
   --icon-size-ribbon-wide: 28px;
+  --icon-size-ribbon-lg: 32px;
   --icon-size-toolbar: 18px;
   --icon-size-statusbar: 18px;
   --ribbon-icon-scale: 1.3333;

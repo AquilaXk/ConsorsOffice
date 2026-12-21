@@ -11227,6 +11227,52 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Real-document test corpus (Apache-2.0 and MIT)
+
+`fixtures/real-corpus/` holds 420 real-world test documents indexed by SHA-256 in
+`fixtures/real-corpus/manifest.json` for decoder, Fail-Closed security, round-trip, and fuzz-seed
+verification. Every file is taken unmodified from the pinned commits of the permissive open-source
+repositories below (test fixtures only; none is shipped in application binaries):
+
+| Manifest source ID | Upstream repository | Pinned commit | License | Files | Formats |
+| :--- | :--- | :--- | :--- | ---: | :--- |
+| `ooxml-reference-suite` | https://github.com/apache/poi (`test-data/`) | `3f76a68f134886bee216bdbefddcde3c72891ec2` | Apache-2.0 | 207 | `.docx` (42), `.doc` (35), `.xlsx` (40), `.xls` (30), `.pptx` (35), `.ppt` (25) |
+| `docx-renderer-suite` | https://github.com/VolodymyrBaydalka/docxjs (`tests/`) | `28682e309a2b0e2a0162f72523ee42015cd2d1ee` | Apache-2.0 | 15 | `.docx` (15) |
+| `spreadsheet-reader-suite` | https://github.com/tafia/calamine (`tests/`) | `89850f232f0128fb886dc82201f9bb2c7c53dfbf` | MIT | 62 | `.xlsx` (25), `.xls` (15), `.ods` (22) |
+| `odf-suite` | https://github.com/apache/openoffice (`test/`) | `10fd6ff9f7d5bbbe1f524f12374f22d2a6885948` | Apache-2.0 | 33 | `.odt` (18), `.ods` (8), `.odp` (7) |
+| `content-parser-suite` | https://github.com/apache/tika (`tika-parsers/...`) | `2df1970715f248eec6522d87a3a08f90a846beb6` | Apache-2.0 | 33 | `.pdf` (15), `.rtf` (15), `.odp` (3) |
+| `pdf-library-suite` | https://github.com/apache/pdfbox (`pdfbox/src/test/resources/`) | `3b78ea9d66cd89b4da175f4fdbfc9cb52bbc3430` | Apache-2.0 | 30 | `.pdf` (30) |
+| `hangul-engine-suite` | https://github.com/edwardkim/rhwp (`tests/fixtures/`) | `d29161a12171a8dab4982089752b25414fd2bd4f` | MIT | 40 | `.hwp` (20), `.hwpx` (20) |
+
+The Apache License 2.0 text is in the repository `LICENSE` file (Apache POI, Apache OpenOffice,
+Apache Tika, Apache PDFBox: Copyright The Apache Software Foundation; docxjs: Copyright
+Volodymyr Baydalka). The MIT License text for `edwardkim/rhwp` appears at the top of this file,
+and the MIT License for `tafia/calamine` reads:
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2016 Johann Tuffe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## HWP 공개 문서 고지
 
 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.

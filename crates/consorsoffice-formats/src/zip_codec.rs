@@ -349,7 +349,11 @@ impl ZipArchiveCodec {
         let cd_size = read_u32_le(bytes, eocd_offset + 12).ok()? as usize;
         let cd_offset = read_u32_le(bytes, eocd_offset + 16).ok()? as usize;
         let cd_end = cd_offset.checked_add(cd_size)?;
-        (cd_end <= eocd_offset).then_some(&bytes[cd_offset..cd_end])
+        if cd_end <= eocd_offset {
+            bytes.get(cd_offset..cd_end)
+        } else {
+            None
+        }
     }
 
     /// Evaluates `pred` on entries selected by `path_filter`, decompressing only matching paths

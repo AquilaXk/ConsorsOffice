@@ -140,6 +140,8 @@
   --ribbon-body-height: 80px;
   --ribbon-doc-toolbar-height: 48px;
   --ribbon-doc-style-height: 32px;
+  --ribbon-slide-toolbar-height: 52px;
+  --ribbon-slide-style-height: 28px;
   --ribbon-compact-height: 34px;
   --ribbon-tab-mark-width: 25px;
   --ribbon-tab-mark-height: 3px;
@@ -156,11 +158,13 @@
   --ribbon-btn-min-width: 44px;
   --ribbon-toolbar-btn-min-width: 36px;
   --ribbon-btn-gap: var(--space-1);
+  --ribbon-slide-btn-gap: 1px;
   --ribbon-btn-padding-y: var(--space-1);
   --ribbon-btn-padding-x: var(--space-2);
   --ribbon-toolbar-btn-padding-x: var(--space-1);
   --ribbon-label-size: var(--font-size-xs);
   --ribbon-label-line-height: 12px;
+  --ribbon-slide-label-line-height: 11px;
   --ribbon-group-label-size: var(--font-size-xs);
   --ribbon-group-label-height: 12px;
   --ribbon-group-padding-x: var(--space-3);
@@ -205,7 +209,7 @@
   --ribbon-gallery-tile-width: 62px;
   --ribbon-gallery-tile-height: 52px;
   --ribbon-gallery-icon-size: 20px;
-  --ribbon-home-slide-add-height: 44px;
+  --ribbon-home-slide-add-height: 50px;
   --ribbon-shape-scroll-btn-width: 18px;
   --ribbon-shape-scroll-btn-height: 13px;
   --ribbon-shape-scroll-icon-size: 11px;
@@ -219,6 +223,7 @@
   --slide-ruler-v-gap: 10px;
   /* 아이콘 크기 단계(2단계 1단계 C24): 리본 24~28, 도구줄 16~18, 상태바 16~18. */
   --icon-size-ribbon: 24px;
+  --icon-size-ribbon-slide: 26px;
   --icon-size-ribbon-wide: 28px;
   --icon-size-toolbar: 18px;
   --icon-size-statusbar: 18px;

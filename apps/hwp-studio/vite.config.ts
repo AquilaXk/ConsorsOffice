@@ -7,29 +7,17 @@
  * Output: crates/consorsoffice-app/ui/hwp-studio (generated, not tracked).
  */
 import { defineConfig, normalizePath } from 'vite';
-import type { Plugin } from 'vite';
+import type { Plugin, UserConfig } from 'vite';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { verifyOverrides, readManifest } from '../../scripts/hwp-studio-overrides.mjs';
+import { checkManifestStructure, verifyOverrides, readManifest } from '../../scripts/hwp-studio-overrides.mjs';
 import { applyKoOverrides, readKoOverrides } from '../../scripts/hwp-studio-ko-overrides.mjs';
 
 const here = import.meta.dirname;
 const repoRoot = resolve(here, '../..');
-const upstreamStudio = resolve(repoRoot, 'third_party/rhwp/rhwp-studio');
-const upstreamSrc = resolve(upstreamStudio, 'src');
-const upstreamPublic = resolve(upstreamStudio, 'public');
 const overlaySrc = resolve(here, 'src');
 const staticDir = resolve(here, 'static');
-const vendorWasm = resolve(repoRoot, 'vendor/rhwp-core/rhwp.js');
 const fontsDir = resolve(repoRoot, 'assets/fonts');
-const outDir = resolve(repoRoot, 'crates/consorsoffice-app/ui/hwp-studio');
-const upstreamConfig = JSON.parse(readFileSync(resolve(repoRoot, 'config/rhwp-upstream.json'), 'utf-8'));
-
-const manifestErrors = verifyOverrides(repoRoot, upstreamConfig);
-if (manifestErrors.length > 0) {
-  throw new Error(`hwp-studio override manifest is invalid:\n${manifestErrors.join('\n')}`);
-}
-const manifest = readManifest(repoRoot);
 
 function listFiles(dir: string, extension: string): string[] {
   if (!existsSync(dir)) return [];
@@ -40,14 +28,22 @@ function listFiles(dir: string, extension: string): string[] {
 
 const bundledFontFiles = listFiles(fontsDir, '.woff2').map((name) => `fonts/${name}`);
 
+export interface StudioViteOptions {
+  upstreamStudio: string;
+  vendorWasm: string;
+  outDir: string;
+  version: string;
+  verifyBaseline: boolean;
+}
+
 /**
  * Replaces an upstream module with its overlay counterpart no matter how it is imported
  * (`@/core/font-loader`, `./font-loader.ts`, `../core/font-loader`). Resolving first and
  * mapping the resolved file keeps relative imports inside upstream sources covered.
  */
-function consorsOfficeOverrides(): Plugin {
+function consorsOfficeOverrides(upstreamSrc: string, manifest: { overrides: Array<{ id: string }> }): Plugin {
   const replacements = new Map<string, string>();
-  for (const { id } of manifest.overrides as Array<{ id: string }>) {
+  for (const { id } of manifest.overrides) {
     replacements.set(normalizePath(resolve(upstreamSrc, `${id}.ts`)), normalizePath(resolve(overlaySrc, `${id}.ts`)));
   }
   return {
@@ -95,7 +91,7 @@ function koLocaleOverrides(): Plugin {
 }
 
 /** Emits the non-bundled static files: init scripts, print surface and the shipped fonts. */
-function consorsOfficeStaticAssets(): Plugin {
+function consorsOfficeStaticAssets(upstreamStudio: string, manifest: { verbatimAssets: string[] }): Plugin {
   const emit = (ctx: { emitFile: (file: { type: 'asset'; fileName: string; source: Buffer }) => string }, fileName: string, file: string) => {
     ctx.emitFile({ type: 'asset', fileName, source: readFileSync(file) });
   };
@@ -109,7 +105,7 @@ function consorsOfficeStaticAssets(): Plugin {
           file.source = file.source.replaceAll('url(/images/', 'url(../images/');
         }
       }
-      for (const rel of manifest.verbatimAssets as string[]) {
+      for (const rel of manifest.verbatimAssets) {
         emit(this, rel.replace(/^public\//, ''), resolve(upstreamStudio, rel));
       }
       for (const name of ['.html', '.css', '.js'].flatMap((extension) => listFiles(staticDir, extension))) {
@@ -123,37 +119,74 @@ function consorsOfficeStaticAssets(): Plugin {
   };
 }
 
-export default defineConfig({
-  base: './',
-  root: here,
-  publicDir: false,
-  // Keep Vite's cache out of the read-only upstream checkout.
-  cacheDir: resolve(here, 'node_modules/.vite'),
-  plugins: [consorsOfficeOverrides(), neutralizeExternalFontUrls(), koLocaleOverrides(), consorsOfficeStaticAssets()],
-  define: {
-    __APP_VERSION__: JSON.stringify(upstreamConfig.version),
-    __RHWP_DISABLE_EXTERNAL_WEBFONTS__: JSON.stringify(true),
-    __RHWP_HWPCTRL__: JSON.stringify(false),
-    __EO_BUNDLED_FONT_FILES__: JSON.stringify(bundledFontFiles),
-  },
-  resolve: {
-    alias: [
-      { find: '@wasm/rhwp.js', replacement: vendorWasm },
-      { find: /^@noble\/hashes\/(.*)$/, replacement: `${resolve(here, 'node_modules/@noble/hashes')}/$1` },
-      { find: '@upstream', replacement: upstreamSrc },
-      { find: '@', replacement: upstreamSrc },
+export function buildStudioViteConfig(opts: StudioViteOptions): UserConfig {
+  const upstreamStudio = resolve(opts.upstreamStudio);
+  const upstreamSrc = resolve(upstreamStudio, 'src');
+  const upstreamPublic = resolve(upstreamStudio, 'public');
+  const vendorWasm = resolve(opts.vendorWasm);
+  const outDir = resolve(opts.outDir);
+  const manifest = readManifest(repoRoot);
+  if (opts.verifyBaseline) {
+    const upstreamConfig = JSON.parse(readFileSync(resolve(repoRoot, 'config/rhwp-upstream.json'), 'utf-8'));
+    const manifestErrors = verifyOverrides(repoRoot, upstreamConfig);
+    if (manifestErrors.length > 0) {
+      throw new Error(`hwp-studio override manifest is invalid:\n${manifestErrors.join('\n')}`);
+    }
+  } else {
+    const structErrors = checkManifestStructure(repoRoot, manifest);
+    if (structErrors.length > 0) {
+      throw new Error(`hwp-studio override structure is invalid:\n${structErrors.join('\n')}`);
+    }
+  }
+
+  return {
+    base: './',
+    root: here,
+    publicDir: false,
+    // Keep Vite's cache out of the read-only upstream checkout.
+    cacheDir: resolve(here, 'node_modules/.vite'),
+    plugins: [
+      consorsOfficeOverrides(upstreamSrc, manifest),
+      neutralizeExternalFontUrls(),
+      koLocaleOverrides(),
+      consorsOfficeStaticAssets(upstreamStudio, manifest),
     ],
-  },
-  build: {
-    outDir,
-    emptyOutDir: true,
-    sourcemap: false,
-    chunkSizeWarningLimit: 4000,
-    target: 'es2022',
-  },
-  server: {
-    host: '127.0.0.1',
-    port: 7711,
-    fs: { allow: [here, upstreamStudio, upstreamPublic, resolve(repoRoot, 'vendor/rhwp-core'), fontsDir] },
-  },
+    define: {
+      __APP_VERSION__: JSON.stringify(opts.version),
+      __RHWP_DISABLE_EXTERNAL_WEBFONTS__: JSON.stringify(true),
+      __RHWP_HWPCTRL__: JSON.stringify(false),
+      __EO_BUNDLED_FONT_FILES__: JSON.stringify(bundledFontFiles),
+    },
+    resolve: {
+      alias: [
+        { find: '@wasm/rhwp.js', replacement: vendorWasm },
+        { find: /^@noble\/hashes\/(.*)$/, replacement: `${resolve(here, 'node_modules/@noble/hashes')}/$1` },
+        { find: '@upstream', replacement: upstreamSrc },
+        { find: '@', replacement: upstreamSrc },
+      ],
+    },
+    build: {
+      outDir,
+      emptyOutDir: true,
+      sourcemap: false,
+      chunkSizeWarningLimit: 4000,
+      target: 'es2022',
+    },
+    server: {
+      host: '127.0.0.1',
+      port: 7711,
+      fs: { allow: [here, upstreamStudio, upstreamPublic, resolve(vendorWasm, '..'), fontsDir] },
+    },
+  };
+}
+
+export default defineConfig(() => {
+  const pinnedConfig = JSON.parse(readFileSync(resolve(repoRoot, 'config/rhwp-upstream.json'), 'utf-8'));
+  return buildStudioViteConfig({
+    upstreamStudio: resolve(repoRoot, 'third_party/rhwp/rhwp-studio'),
+    vendorWasm: resolve(repoRoot, 'vendor/rhwp-core/rhwp.js'),
+    outDir: resolve(repoRoot, 'crates/consorsoffice-app/ui/hwp-studio'),
+    version: pinnedConfig.version,
+    verifyBaseline: true,
+  });
 });

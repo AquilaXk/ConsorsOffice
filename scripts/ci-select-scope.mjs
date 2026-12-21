@@ -65,6 +65,7 @@ export const GUARD_TESTS = [
   "test-release-serve-rule.mjs",
   "test-release-timing-report.mjs",
   "test-retry-on-download-failure.mjs",
+  "test-rhwp-bump-check.mjs",
   "test-rust-toolchain-pin.mjs",
   "test-shard-node-tests.mjs",
   "test-sort-comparator-rule.mjs",
@@ -294,6 +295,7 @@ export function classifyChangedPaths(changedPaths) {
       p === "scripts/checkout-rhwp.mjs" ||
       p === "scripts/check-hwp-studio-bundle.mjs" ||
       p === "scripts/update-rhwp.mjs" ||
+      p.startsWith("scripts/rhwp-") ||
       p.startsWith("scripts/hwp-") ||
       p.startsWith("scripts/verify-rhwp-") ||
       p.startsWith("scripts/vendor-rhwp-")

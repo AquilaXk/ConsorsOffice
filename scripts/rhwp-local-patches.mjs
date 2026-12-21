@@ -25,14 +25,66 @@ export function blobOid(data) {
 }
 
 export const RHWP_PATCHES_REL = "config/rhwp-local-patches.json";
+export const RHWP_PATCHES_DIR_REL = "patches/rhwp";
 const SAFE_REL = /^[A-Za-z0-9_./-]+$/;
 const OID = /^[0-9a-f]{40}$/;
+
+function compareCodeUnits(a, b) {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
 
 /** `{ file: { base, patched, patches: [{ id, file, summary }] } }` as a Map; empty when there is no record. */
 export function loadRhwpPatches(root) {
   const file = path.join(root, RHWP_PATCHES_REL);
   if (!fs.existsSync(file)) return new Map();
   return new Map(Object.entries(JSON.parse(fs.readFileSync(file, "utf8")).files ?? {}));
+}
+
+/**
+ * Deduplicates multi-file patches (such as a patch touching four source files) while keeping
+ * deterministic manifest order. Returns `[{ file, ids, files: [{ rel, base, patched, summary }] }]`.
+ */
+export function listUniquePatchEntries(patches) {
+  const byFile = new Map();
+  for (const [rel, record] of patches) {
+    for (const patch of record?.patches ?? []) {
+      const patchFile = String(patch?.file ?? "");
+      if (!byFile.has(patchFile)) {
+        byFile.set(patchFile, { file: patchFile, ids: [], files: [] });
+      }
+      const entry = byFile.get(patchFile);
+      if (patch?.id && !entry.ids.includes(patch.id)) entry.ids.push(patch.id);
+      entry.files.push({
+        rel,
+        base: record.base,
+        patched: record.patched,
+        summary: patch?.summary ?? "",
+      });
+    }
+  }
+  return [...byFile.values()];
+}
+
+/** Fails closed when any `*.patch` file on disk under `patches/rhwp/` is missing from `config/rhwp-local-patches.json`. */
+export function checkRhwpPatchDirCoverage(root, patches) {
+  const errors = [];
+  const dir = path.join(root, RHWP_PATCHES_DIR_REL);
+  if (!fs.existsSync(dir)) {
+    return patches.size > 0 ? [`${RHWP_PATCHES_DIR_REL} directory is missing`] : [];
+  }
+  const recorded = new Set(listUniquePatchEntries(patches).map((entry) => entry.file));
+  const diskFiles = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".patch"))
+    .map((entry) => `${RHWP_PATCHES_DIR_REL}/${entry.name}`)
+    .sort(compareCodeUnits);
+  for (const rel of diskFiles) {
+    if (!recorded.has(rel)) {
+      errors.push(`${rel} is present on disk but not registered in ${RHWP_PATCHES_REL}`);
+    }
+  }
+  return errors;
 }
 
 /** Structural problems of the record (unsafe paths, bad ids, missing diffs). */

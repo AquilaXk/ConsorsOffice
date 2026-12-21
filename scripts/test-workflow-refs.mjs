@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { verifyBumpWorkflowContract } from "./rhwp-bump-report.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -579,4 +580,15 @@ test("Linux artifact jobs pin the oldest runner and verify package contents, GLI
   assert.match(release, /- platform: linux-x64\n\s+runner: ubuntu-22\.04\n/, "linux-x64 release builds on ubuntu-22.04");
   assert.match(release, /- platform: linux-arm64\n\s+runner: ubuntu-22\.04-arm\n/, "linux-arm64 release builds on the arm64 22.04 image");
   assert.doesNotMatch(release, /platform: linux-(?:x64|arm64)\n\s+runner: ubuntu-latest/);
+});
+
+test("rhwp-upstream-check workflow stays read-only, scheduled, and pinned to Ubuntu 22.04 WebKit HWP verification", () => {
+  assert.deepEqual(verifyBumpWorkflowContract(REPO), []);
+  const wf = readText(path.join(REPO, ".github/workflows/rhwp-upstream-check.yml"));
+  assert.match(wf, /^ {4}runs-on:\s*ubuntu-22\.04\s*$/m, "rhwp-upstream-check runs on ubuntu-22.04");
+  assert.doesNotMatch(wf, /ubuntu-latest/, "rhwp-upstream-check pins explicit Ubuntu runner image");
+  assert.match(wf, /key:\s*webkit-\$\{\{\s*runner\.os\s*\}\}-ubuntu-22\.04-\$\{\{\s*runner\.arch\s*\}\}-pw-\$\{\{\s*env\.PLAYWRIGHT_VERSION\s*\}\}/);
+  assert.match(wf, /--stage-bundle/, "rhwp-upstream-check stages isolated candidate hwp-studio bundle");
+  assert.match(wf, /--report-only/, "rhwp-upstream-check renders final verification report");
+  assert.match(wf, /--fail-on-candidate-failure/, "rhwp-upstream-check fails closed on candidate build or HWP test failure");
 });

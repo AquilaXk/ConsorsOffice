@@ -1,0 +1,378 @@
+name: rhwp Upstream Bump Check
+
+# Weekly read-only semi-automated bump candidate check for third_party/rhwp.
+# Discovers newer upstream releases/commits, tests all local patches in config/rhwp-local-patches.json,
+# and when all patches apply cleanly rebuilds candidate WASM + hwp-studio bundle and runs the full
+# webkit-dom HWP suite (EO_ONLY=hwp). Never commits, pushes, or opens PRs automatically; actual
+# submodule pointer updates happen manually after maintainer approval.
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: "Candidate upstream ref: auto (default), main, vX.Y.Z, or 40-hex commit SHA"
+        type: string
+        required: false
+        default: "auto"
+      allow_same_commit:
+        description: "Probe even when the candidate matches the pinned commit (baseline check)"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: rhwp-upstream-check-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_NET_RETRY: "10"
+  npm_config_fetch_retries: "10"
+
+jobs:
+  probe-and-build:
+    name: Probe rhwp upstream & build candidate WASM
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    outputs:
+      status: ${{ steps.probe.outputs.status }}
+      has_update: ${{ steps.probe.outputs.has_update }}
+      candidate_ref: ${{ steps.probe.outputs.candidate_ref }}
+      candidate_commit: ${{ steps.probe.outputs.candidate_commit }}
+      candidate_version: ${{ steps.probe.outputs.candidate_version }}
+      all_patches_clean: ${{ steps.probe.outputs.all_patches_clean }}
+      wasm_built: ${{ steps.wasm-build.outcome == 'success' }}
+      bundle_checked: ${{ steps.stage-bundle.outcome == 'success' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+          cache: "true"
+
+      - name: Verify rhwp bump workflow and local patch contracts
+        run: node scripts/rhwp-bump-check.mjs --verify-workflow-local
+
+      - name: Probe upstream rhwp and test all local patches sequentially
+        id: probe
+        env:
+          TARGET_REF: ${{ inputs.target_ref || 'auto' }}
+          ALLOW_SAME_COMMIT: ${{ inputs.allow_same_commit }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            scripts/rhwp-bump-check.mjs
+            --target "$TARGET_REF"
+            --probe-dir "$RUNNER_TEMP/rhwp-probe"
+            --keep-checkout
+            --json-out "$RUNNER_TEMP/rhwp-probe-result.json"
+            --markdown-out "$RUNNER_TEMP/rhwp-probe-report.md"
+            --github-output "$GITHUB_OUTPUT"
+          )
+          if [ "${ALLOW_SAME_COMMIT:-false}" = "true" ]; then
+            ARGS+=(--allow-same-commit)
+          fi
+          node "${ARGS[@]}"
+
+      - name: Publish probe summary when no clean candidate needs WebKit verification
+        if: steps.probe.outputs.all_patches_clean != 'true'
+        run: cat "$RUNNER_TEMP/rhwp-probe-report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload probe report artifacts
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: rhwp-bump-probe-report
+          path: |
+            ${{ runner.temp }}/rhwp-probe-result.json
+            ${{ runner.temp }}/rhwp-probe-report.md
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Check out pinned rhwp for workspace engine build
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Set up pinned Rust toolchain with wasm32 target
+        id: rust
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        uses: ./.github/actions/setup-rust
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Rust dependencies and build artifacts
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rhwp-bump-${{ steps.rust.outputs.version }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Restore pinned wasm-pack binary
+        id: wasm-pack-cache
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.wasm-pack-bin
+          key: wasm-pack-${{ steps.probe.outputs.wasm_pack_version }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install pinned wasm-pack
+        if: steps.probe.outputs.all_patches_clean == 'true' && steps.wasm-pack-cache.outputs.cache-hit != 'true'
+        env:
+          WASM_PACK_VERSION: ${{ steps.probe.outputs.wasm_pack_version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$WASM_PACK_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid wasm-pack version: $WASM_PACK_VERSION" >&2
+            exit 1
+          fi
+          cargo install --locked wasm-pack --version "$WASM_PACK_VERSION" --root "$HOME/.wasm-pack-bin"
+
+      - name: Save wasm-pack binary cache (non-PR only)
+        if: steps.probe.outputs.all_patches_clean == 'true' && steps.wasm-pack-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.wasm-pack-bin
+          key: wasm-pack-${{ steps.probe.outputs.wasm_pack_version }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Rebuild candidate rhwp WASM module
+        id: wasm-build
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        env:
+          CANDIDATE_DIR: ${{ steps.probe.outputs.checkout_dir }}
+          CANDIDATE_TOOLCHAIN: ${{ steps.probe.outputs.candidate_rust_toolchain }}
+          PINNED_TOOLCHAIN: ${{ steps.rust.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$CANDIDATE_TOOLCHAIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid candidate Rust toolchain: $CANDIDATE_TOOLCHAIN" >&2
+            exit 1
+          fi
+          if [ "$CANDIDATE_TOOLCHAIN" != "$PINNED_TOOLCHAIN" ]; then
+            rustup toolchain install "$CANDIDATE_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+          fi
+          WASM_TARGET="$RUNNER_TEMP/rhwp-wasm-target"
+          WASM_OUT="$RUNNER_TEMP/rhwp-wasm-out"
+          mkdir -p "$WASM_TARGET" "$WASM_OUT"
+          RUSTFLAGS_VAL="--remap-path-prefix=${CANDIDATE_DIR}=/build/rhwp --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/build/cargo --remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/build/rustup --remap-path-prefix=${WASM_TARGET}=/build/target"
+          (
+            cd "$CANDIDATE_DIR"
+            RUSTUP_TOOLCHAIN="$CANDIDATE_TOOLCHAIN" \
+              CARGO_TARGET_DIR="$WASM_TARGET" \
+              CARGO_PROFILE_RELEASE_OPT_LEVEL=s \
+              RUSTFLAGS="$RUSTFLAGS_VAL" \
+              "$HOME/.wasm-pack-bin/bin/wasm-pack" build \
+              --target web \
+              --out-dir "$WASM_OUT" \
+              --release \
+              -- --no-default-features --features console_error_panic_hook,wasm-api
+          )
+
+      - name: Stage and statically verify candidate hwp-studio bundle
+        id: stage-bundle
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        env:
+          CANDIDATE_DIR: ${{ steps.probe.outputs.checkout_dir }}
+          CANDIDATE_VERSION: ${{ steps.probe.outputs.candidate_version }}
+        run: |
+          set -euo pipefail
+          node scripts/rhwp-bump-check.mjs \
+            --stage-bundle \
+            --candidate-checkout "$CANDIDATE_DIR" \
+            --candidate-wasm "$RUNNER_TEMP/rhwp-wasm-out" \
+            --stage-dir "$RUNNER_TEMP/candidate-stage" \
+            --candidate-version "$CANDIDATE_VERSION"
+
+      - name: Build Linux debug engine binary
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        run: cargo build --locked -p consorsoffice-app
+
+      - name: Report build or bundle failure to Step Summary
+        if: failure() && steps.probe.outputs.all_patches_clean == 'true'
+        env:
+          WASM_BUILT: ${{ steps.wasm-build.outcome == 'success' }}
+          BUNDLE_CHECKED: ${{ steps.stage-bundle.outcome == 'success' }}
+        run: |
+          node scripts/rhwp-bump-check.mjs \
+            --report-only \
+            --result-json "$RUNNER_TEMP/rhwp-probe-result.json" \
+            --wasm-built "$WASM_BUILT" \
+            --bundle-checked "$BUNDLE_CHECKED" \
+            --markdown-out "$RUNNER_TEMP/rhwp-final-report.md" \
+            --github-summary
+
+      - name: Upload candidate hwp-studio bundle
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: rhwp-candidate-bundle
+          path: ${{ runner.temp }}/candidate-stage/ui/hwp-studio
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload candidate HWP sample fixtures
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: rhwp-candidate-samples
+          path: ${{ runner.temp }}/rhwp-probe/rhwp/rhwp-studio/public/samples
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload Linux debug engine binary
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: rhwp-candidate-engine
+          path: target/debug/consorsoffice-app
+          retention-days: 1
+          if-no-files-found: error
+
+  verify-candidate-webkit-hwp:
+    name: Verify candidate via webkit-dom HWP suite
+    needs: [probe-and-build]
+    if: needs.probe-and-build.outputs.all_patches_clean == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    env:
+      PLAYWRIGHT_VERSION: "1.56.1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Download probe report JSON
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: rhwp-bump-probe-report
+          path: ${{ runner.temp }}/probe-report
+
+      - name: Download candidate hwp-studio bundle
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: rhwp-candidate-bundle
+          path: ${{ runner.temp }}/candidate-run/ui/hwp-studio
+
+      - name: Download candidate HWP sample fixtures
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: rhwp-candidate-samples
+          path: third_party/rhwp/rhwp-studio/public/samples
+
+      - name: Download Linux debug engine binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: rhwp-candidate-engine
+          path: ${{ runner.temp }}/candidate-run
+
+      - name: Mark candidate engine binary executable
+        run: chmod +x "$RUNNER_TEMP/candidate-run/consorsoffice-app"
+
+      - name: Restore cached Playwright driver and WebKit browser
+        id: webkit-cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ${{ runner.temp }}/pw
+            ${{ runner.temp }}/pw-browsers
+          key: webkit-${{ runner.os }}-ubuntu-22.04-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
+
+      - name: Install pinned browser driver and WebKit
+        if: steps.webkit-cache.outputs.cache-hit != 'true'
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pw" "$PLAYWRIGHT_BROWSERS_PATH"
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund --ignore-scripts "playwright-core@$PLAYWRIGHT_VERSION"
+          node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install webkit
+
+      - name: Install the system libraries of the WebKit build
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            | sudo tee /etc/apt/apt.conf.d/80-ci-network > /dev/null
+          sudo rm -f /var/lib/man-db/auto-update
+          for attempt in 1 2 3; do
+            output=""
+            if sudo timeout -k 10 120 apt-get update -qq \
+              && output="$(timeout -k 10 480 node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install-deps webkit 2>&1)" \
+              && printf '%s\n' "$output" \
+              && grep -q '^Installing dependencies\.\.\.$' <<<"$output" \
+              && ! grep -q 'Cannot install dependencies for\|BEWARE: your OS is not officially supported' <<<"$output"; then
+              exit 0
+            fi
+            printf '%s\n' "$output" >&2
+            echo "playwright install-deps attempt ${attempt}/3 failed; retrying..." >&2
+            sleep $((attempt * 5))
+          done
+          exit 1
+
+      - name: Run full webkit-dom HWP suite against candidate WASM bundle
+        id: webkit-hwp
+        env:
+          EO_APP: ${{ runner.temp }}/candidate-run/consorsoffice-app
+          EO_ONLY: hwp
+          EO_PW_DIR: ${{ runner.temp }}/pw
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
+        run: |
+          set -uo pipefail
+          node scripts/webkit-dom/run.mjs "$RUNNER_TEMP/webkit-dom-hwp-captures" 2>&1 | tee "$RUNNER_TEMP/webkit-dom-hwp.log"
+          rc=${PIPESTATUS[0]}
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+
+      - name: Render final bump candidate report and enforce candidate gate
+        env:
+          WASM_BUILT: ${{ needs.probe-and-build.outputs.wasm_built }}
+          BUNDLE_CHECKED: ${{ needs.probe-and-build.outputs.bundle_checked }}
+          WEBKIT_EXIT: ${{ steps.webkit-hwp.outputs.exit_code }}
+        run: |
+          set -euo pipefail
+          node scripts/rhwp-bump-check.mjs \
+            --report-only \
+            --result-json "$RUNNER_TEMP/probe-report/rhwp-probe-result.json" \
+            --wasm-built "$WASM_BUILT" \
+            --bundle-checked "$BUNDLE_CHECKED" \
+            --webkit-log "$RUNNER_TEMP/webkit-dom-hwp.log" \
+            --webkit-exit "$WEBKIT_EXIT" \
+            --markdown-out "$RUNNER_TEMP/rhwp-final-report.md" \
+            --json-out "$RUNNER_TEMP/rhwp-final-report.json" \
+            --github-summary \
+            --fail-on-candidate-failure
+
+      - name: Upload final bump candidate report
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: rhwp-bump-final-report
+          path: |
+            ${{ runner.temp }}/rhwp-final-report.md
+            ${{ runner.temp }}/rhwp-final-report.json
+            ${{ runner.temp }}/webkit-dom-hwp.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload captures of failed HWP steps
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: rhwp-candidate-webkit-hwp-captures
+          path: ${{ runner.temp }}/webkit-dom-hwp-captures
+          retention-days: 7
+          if-no-files-found: ignore

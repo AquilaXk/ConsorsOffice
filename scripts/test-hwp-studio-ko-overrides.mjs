@@ -41,7 +41,7 @@ test("ko overrides include PD-493 Hangul wording fixes in alphabetical order", (
   for (const [key, expected] of Object.entries(PD493_OVERRIDES)) {
     assert.equal(overrides[key], expected, `missing/mismatched override for ${key}`);
   }
-  assert.equal("dialog.about.notice.text" in overrides, false, "HWP spec notice must stay intact in upstream catalog (PD-540)");
+  assert.equal("dialog.about.notice.text" in overrides, false, "HWP spec notice must stay intact in upstream catalog (PD-541)");
   const html = fs.readFileSync(HWP_HTML, "utf8");
   assert.equal(html.includes('title="오려두기 (Ctrl+X)"'), false, "apps/hwp-studio/index.html should use 오려 두기 (Ctrl+X)");
   assert.ok(html.includes('title="오려 두기 (Ctrl+X)"'), "apps/hwp-studio/index.html should contain title=\"오려 두기 (Ctrl+X)\"");

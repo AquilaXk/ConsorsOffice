@@ -41,7 +41,7 @@ export const PROHIBITED_PATTERNS = PROHIBITED_CONTENT_B64.map(
 
 const decode = (b64) => Buffer.from(b64, "base64").toString("utf8");
 
-// PD-122 / PD-540: the HWP public specification requires its copyright notice in the product
+// PD-122 / PD-541: the HWP public specification requires its copyright notice in the product
 // info / license notice UI, manual/help, and license/source files (never in everyday editing UI).
 // It names the company, so the exact sentence is the only text the hygiene guard lets carry that
 // name, and only in the files listed here. Any other occurrence of the name, in these files or

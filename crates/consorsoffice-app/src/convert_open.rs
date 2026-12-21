@@ -828,7 +828,7 @@ impl ConsorsOfficeIpcRouter {
                 max: MAX_SOURCE_BYTES,
             });
         }
-        // Engine-layer upload compression gate (PD-539): reject bombs/oversized/malformed headers
+        // Engine-layer upload compression gate (PD-540): reject bombs/oversized/malformed headers
         // before decoding; encrypted container errors defer to the password-prompt flow below.
         match consorsoffice_formats::ingest_gate::check_upload_compression_gate(
             &bytes,

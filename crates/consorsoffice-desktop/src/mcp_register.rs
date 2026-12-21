@@ -1,4 +1,4 @@
-//! One-click external MCP client registration for the embedded stdio server (PD-538).
+//! One-click external MCP client registration for the embedded stdio server (PD-539).
 //!
 //! Security boundary:
 //! - The WebView never passes or receives filesystem paths or executable commands.

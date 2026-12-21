@@ -1,4 +1,4 @@
-//! Synchronous newline-delimited JSON-RPC 2.0 MCP stdio server (PD-538).
+//! Synchronous newline-delimited JSON-RPC 2.0 MCP stdio server (PD-539).
 //!
 //! Reads one JSON-RPC message per line from `BufRead`, validates and dispatches MCP lifecycle
 //! and tool methods (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`),

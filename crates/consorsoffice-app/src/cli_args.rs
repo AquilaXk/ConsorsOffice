@@ -69,7 +69,7 @@ pub struct InspectArgs {
     pub max_items: Option<usize>,
 }
 
-/// Options for `--mcp` embedded stdio server (`PD-538`).
+/// Options for `--mcp` embedded stdio server (`PD-539`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct McpArgs {
     pub document: Option<String>,

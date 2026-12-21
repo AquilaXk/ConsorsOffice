@@ -1,4 +1,4 @@
-// ConsorsOffice 내장 MCP 서버(stdio) 도구 목록 조회 및 외부 AI 앱 원클릭 등록 대화상자 (PD-538).
+// ConsorsOffice 내장 MCP 서버(stdio) 도구 목록 조회 및 외부 AI 앱 원클릭 등록 대화상자 (PD-539).
 
 (function (host) {
   "use strict";

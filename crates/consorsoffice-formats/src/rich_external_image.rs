@@ -1,4 +1,4 @@
-//! Blocked externally linked picture model (`a:blip r:link` + `TargetMode="External"`, PD-539).
+//! Blocked externally linked picture model (`a:blip r:link` + `TargetMode="External"`, PD-540).
 //!
 //! External image targets in OOXML packages are never downloaded automatically (preventing
 //! tracking pixels, SSRF, and credential leaks). Instead, the reader records a validated

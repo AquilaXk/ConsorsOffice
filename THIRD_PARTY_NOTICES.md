@@ -11199,7 +11199,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Fluent UI System Icons (`PD-540`)
+## Fluent UI System Icons (`PD-541`)
 
 `crates/consorsoffice-app/ui/icons.js` (`"image-prohibited"`) uses the 24x24 SVG path geometry of `assets/Image Prohibited/SVG/ic_fluent_image_prohibited_24_regular.svg` from `microsoft/fluentui-system-icons` (MIT License).
 

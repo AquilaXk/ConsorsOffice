@@ -372,6 +372,14 @@ fn run_format_corpus(formats: &[&str], min_decoded: usize) -> FormatOutcome {
         outcome.total
     );
     assert_eq!(
+        outcome.roundtrip_attempted,
+        outcome.decoded_ok,
+        "format {formats:?} misclassified {} decoded documents (attempted {} of {} decoded)",
+        outcome.decoded_ok - outcome.roundtrip_attempted,
+        outcome.roundtrip_attempted,
+        outcome.decoded_ok
+    );
+    assert_eq!(
         outcome.roundtrip_err, 0,
         "format {formats:?} had {} round-trip failures out of {} attempted: {:?}",
         outcome.roundtrip_err, outcome.roundtrip_attempted, roundtrip_failures
@@ -669,18 +677,21 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
         b"{\\rtf1\\ansi}",
     ];
 
-    let sample_for = |exts: &[&str]| -> Vec<Vec<u8>> {
-        manifest
-            .documents
-            .iter()
-            .filter(|e| exts.contains(&e.format.as_str()))
-            .take(4)
-            .map(read_entry_bytes)
+    let sample_for = |exts: &[&str], per_format: usize| -> Vec<Vec<u8>> {
+        exts.iter()
+            .flat_map(|ext| {
+                manifest
+                    .documents
+                    .iter()
+                    .filter(move |e| e.format == *ext)
+                    .take(per_format)
+                    .map(read_entry_bytes)
+            })
             .collect()
     };
 
     // 1. decode_docx
-    for seed in sample_for(&["docx"])
+    for seed in sample_for(&["docx"], 4)
         .into_iter()
         .chain(edge_inputs.iter().map(|s| s.to_vec()))
     {
@@ -692,7 +703,7 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
     }
 
     // 2. decode_xlsx
-    for seed in sample_for(&["xlsx"])
+    for seed in sample_for(&["xlsx"], 4)
         .into_iter()
         .chain(edge_inputs.iter().map(|s| s.to_vec()))
     {
@@ -705,7 +716,7 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
     }
 
     // 3. decode_xls
-    for seed in sample_for(&["xls"])
+    for seed in sample_for(&["xls"], 4)
         .into_iter()
         .chain(edge_inputs.iter().map(|s| s.to_vec()))
     {
@@ -718,7 +729,7 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
     }
 
     // 4. decode_pptx
-    for seed in sample_for(&["pptx"])
+    for seed in sample_for(&["pptx"], 4)
         .into_iter()
         .chain(edge_inputs.iter().map(|s| s.to_vec()))
     {
@@ -730,8 +741,8 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
         }
     }
 
-    // 5. decode_odf
-    for seed in sample_for(&["odt", "ods", "odp"])
+    // 5. decode_odf (samples every ODF subtype so ODT, ODS, and ODP XML parsers are all mutated)
+    for seed in sample_for(&["odt", "ods", "odp"], 3)
         .into_iter()
         .chain(edge_inputs.iter().map(|s| s.to_vec()))
     {
@@ -746,13 +757,23 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
         }
     }
 
-    // 6. decode_pages
-    let pages_seed = std::fs::read(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pages/eo-pages-text.pages"),
-    )
-    .expect("pages seed");
-    for seed in std::iter::once(pages_seed).chain(edge_inputs.iter().map(|s| s.to_vec())) {
-        for _ in 0..8 {
+    // 6. decode_pages (mutates every checked-in real Pages fixture in deterministic order)
+    let mut pages_paths: Vec<PathBuf> =
+        std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pages"))
+            .expect("read pages fixtures")
+            .filter_map(|e| {
+                let p = e.expect("entry").path();
+                (p.extension().and_then(|s| s.to_str()) == Some("pages")).then_some(p)
+            })
+            .collect();
+    pages_paths.sort();
+    assert_eq!(pages_paths.len(), 5, "expected 5 real Pages seeds");
+    for seed in pages_paths
+        .into_iter()
+        .map(|p| std::fs::read(&p).expect("read pages seed"))
+        .chain(edge_inputs.iter().map(|s| s.to_vec()))
+    {
+        for _ in 0..6 {
             let m = rng.mutate(&seed);
             let _ = pages_package::load_package(&m);
             let _ = UniversalFormatConverter::decode_rich(&m, Some("fuzz.pages"));
@@ -760,7 +781,7 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
     }
 
     // 7. decode_pdf
-    for seed in sample_for(&["pdf"])
+    for seed in sample_for(&["pdf"], 4)
         .into_iter()
         .chain(edge_inputs.iter().map(|s| s.to_vec()))
     {
@@ -772,8 +793,8 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
         }
     }
 
-    // 8. decode_hwp_hwpx
-    for seed in sample_for(&["hwp", "hwpx"])
+    // 8. decode_hwp_hwpx (samples both HWP 5.0 OLE2 and HWPX ZIP/XML seeds)
+    for seed in sample_for(&["hwp", "hwpx"], 3)
         .into_iter()
         .chain(edge_inputs.iter().map(|s| s.to_vec()))
     {

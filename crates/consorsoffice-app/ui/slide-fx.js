@@ -13,7 +13,7 @@
     arabicPeriod: "1.", arabicParenR: "1)", alphaUcPeriod: "A.", alphaLcPeriod: "a.", romanUcPeriod: "I.",
   });
   const BULLET_CHARS = Object.freeze(["•", "–", "■", "○", "✓"]);
-  const LINE_FACTOR = 1.2;
+  const LINE_FACTOR = host.__CONSORSOFFICE_FONT_METRICS_DATA__?.DRAWINGML_SINGLE_LINE_FACTOR ?? 1.2;
   const MIN_LINE_PCT = 50;
   const MAX_LINE_PCT = 500;
   const MAX_SPACE_PT = 200;

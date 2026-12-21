@@ -16,8 +16,8 @@ test("document editor CSS matches Korean word processor defaults and full-width 
   assert.ok(editorRule, "expected #doc-editor layout block in content.css");
   assert.match(editorRule, /font-family:\s*'맑은 고딕'/);
   assert.match(editorRule, /font-size:\s*10pt;/);
-  assert.match(editorRule, /--doc-line-metric:\s*1\.3018;/);
-  assert.match(editorRule, /line-height:\s*calc\(1\.08 \* var\(--doc-line-metric, 1\.3018\)\);/);
+  assert.match(editorRule, /--doc-line-metric:\s*1\.3301;/);
+  assert.match(editorRule, /line-height:\s*calc\(1\.08 \* var\(--doc-line-metric, 1\.3301\)\);/);
   assert.match(editorRule, /text-align:\s*left;/);
 
   const paraRule = /#doc-editor > p:not\(\.manuscript-notice\)\s*\{([^}]*)\}/.exec(CONTENT_CSS)?.[1] || "";

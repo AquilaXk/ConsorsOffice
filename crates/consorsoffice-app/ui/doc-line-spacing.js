@@ -15,42 +15,14 @@
   // Value of the last entry of the line spacing list, which opens the paragraph dialog instead of choosing a value.
   const OPTIONS_VALUE = "options";
   // ECMA-376-1 §17.3.1.33 (w:spacing w:lineRule="auto"): 1.0x single line equals the font's intrinsic
-  // vertical metric height (usWinAscent + usWinDescent + lineGap) / unitsPerEm from OS/2 + hhea tables.
-  const FONT_LINE_METRICS = Object.freeze({
-    "맑은 고딕": 1.3018,
-    "malgun gothic": 1.3018,
-    "calibri": 1.2207,
-    "aptos": 1.1934,
-    "times new roman": 1.1499,
-    "arial": 1.1499,
-    "cambria": 1.1729,
-    "georgia": 1.1357,
-    "apple sd gothic neo": 1.2,
-    "noto sans kr": 1.448,
-    "바탕": 1.1416,
-    "batang": 1.1416,
-    "굴림": 1.1416,
-    "gulim": 1.1416,
-    "돋움": 1.1416,
-    "dotum": 1.1416,
-    "궁서": 1.1416,
-    "gungsuh": 1.1416,
-  });
-  const DEFAULT_LINE_METRIC = 1.3018;
-  const FALLBACK_LINE_METRIC = 1.2;
+  // vertical metric height. The table is shared with the sheet and slide renderers (`font-metrics-data.js`).
+  const METRICS = host.__CONSORSOFFICE_FONT_METRICS_DATA__ || {};
+  const FONT_LINE_METRICS = METRICS.FONT_LINE_METRICS || Object.freeze({});
+  const DEFAULT_LINE_METRIC = METRICS.DEFAULT_LINE_METRIC ?? 1.3301;
+  const FALLBACK_LINE_METRIC = METRICS.FALLBACK_LINE_METRIC ?? 1.2;
+  const fontLineMetric = METRICS.fontLineMetric || (() => FALLBACK_LINE_METRIC);
   const CALC_MULT_RE = /^calc\(\s*(\d+(?:\.\d+)?)\s*\*\s*var\(--doc-line-metric(?:,\s*\d+(?:\.\d+)?)?\)\s*\)$/i;
   const PLAIN_MULT_RE = /^(\d+(?:\.\d+)?)$/;
-
-  function fontLineMetric(fontFamily) {
-    const raw = String(fontFamily || "").trim();
-    if (!raw) return DEFAULT_LINE_METRIC;
-    const parts = raw.split(",").map((p) => p.trim().replace(/^["']|["']$/g, "").toLowerCase()).filter(Boolean);
-    if (parts.length === 0) return DEFAULT_LINE_METRIC;
-    for (const name of parts) {
-      if (Object.hasOwn(FONT_LINE_METRICS, name)) return FONT_LINE_METRICS[name];
-    }
-    return FALLBACK_LINE_METRIC;
-  }
 
   function multipleCss(mult) {
     const raw = typeof mult === "string" ? mult.trim() : String(mult);

@@ -8,6 +8,7 @@
   const PT_PER_PX = 0.75;
   const PT_PER_TWIP = 0.05;
   const EMU_PER_PT = 12700;
+  const LINE_FACTOR = host.__CONSORSOFFICE_FONT_METRICS_DATA__?.DRAWINGML_SINGLE_LINE_FACTOR ?? 1.2;
 
   const KIND_LABELS = Object.freeze({
     overflow: "개체 넘침",
@@ -172,7 +173,7 @@
           } else if (Number.isFinite(w) && Number.isFinite(h)) {
             const fontPt = Number(el.fontSizePt) > 0 ? Number(el.fontSizePt) : 18;
             const lines = estimateWrappedLines(text, Math.max(12, w - 12), fontPt);
-            const estH = lines * fontPt * 1.25;
+            const estH = lines * fontPt * LINE_FACTOR;
             if (estH > h + fontPt * 0.35) {
               if (!collector.push({
                 kind: "overflow",
@@ -202,7 +203,7 @@
           if (trimmed && Number.isFinite(w) && Number.isFinite(h)) {
             const fontPt = Number(el.fontSizePt) > 0 ? Number(el.fontSizePt) : 16;
             const lines = estimateWrappedLines(text, Math.max(12, w - 12), fontPt);
-            const estH = lines * fontPt * 1.25;
+            const estH = lines * fontPt * LINE_FACTOR;
             if (estH > h + fontPt * 0.35) {
               if (!collector.push({
                 kind: "overflow",

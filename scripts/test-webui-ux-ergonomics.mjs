@@ -508,7 +508,7 @@ test("SLIDE object insertion, non-duplicating lower-zone typing, inserted-node P
   userClick(document.getElementById("btn-ls-up"));
   assert.equal(document.getElementById("doc-linespacing-select").value, "115");
   const selectedBlock = docEditor.querySelector(".eo-h-title").closest("h1");
-  assert.equal(selectedBlock.style.lineHeight, "calc(1.15 * var(--doc-line-metric, 1.3018))", "line spacing is set on the selected paragraph");
+  assert.equal(selectedBlock.style.lineHeight, "calc(1.15 * var(--doc-line-metric, 1.3301))", "line spacing is set on the selected paragraph");
   assert.equal(docEditor.style.lineHeight, "");
   userClick(document.getElementById("btn-ls-down"));
   assert.equal(document.getElementById("doc-linespacing-select").value, "100", "the steps follow the official list 1.0, 1.15, 1.5, 2.0, 2.5, 3.0");

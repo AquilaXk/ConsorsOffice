@@ -228,6 +228,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "find-doc.js",
     "find-replace.js",
     "find-sheet.js",
+    "font-metrics-data.js",
     "frame-probe.js",
     "home-screen.js",
     "home-templates.js",

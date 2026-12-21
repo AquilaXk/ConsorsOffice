@@ -538,7 +538,7 @@ test("font-mono token, status bar interactive position/zoom, proportional fit zo
   lsInput.value = "225";
   lsInput.dispatchEvent({ type: "keydown", key: "Enter", target: lsInput, preventDefault() {} });
   assert.equal(lsSelect.value, "225");
-  assert.equal(titleText.parentElement.closest("h1").style.lineHeight, "calc(2.25 * var(--doc-line-metric, 1.3018))", "the custom value applies to the selected paragraph");
+  assert.equal(titleText.parentElement.closest("h1").style.lineHeight, "calc(2.25 * var(--doc-line-metric, 1.3301))", "the custom value applies to the selected paragraph");
 
   const recentPromise = document.defaultView.__CONSORSOFFICE_RECENT_DIALOG__.open(document, []);
   const recentDlg = document.querySelector(".recent-documents-dialog.recent-dialog");

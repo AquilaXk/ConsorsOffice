@@ -55,11 +55,11 @@
     {
       "id": "doc.body.defaultLineHeight",
       "module": "DOC",
-      "label": "Default body 1.08x auto line height with Malgun Gothic vertical metric (1.08 * 1.3018 * 10pt)",
+      "label": "Default body 1.08x auto line height with Malgun Gothic vertical metric (1.08 * 1.3301 * 10pt = 19.15px)",
       "basis": "official-spec",
-      "specRef": "ECMA-376-1 §17.3.1.33 w:spacing lineRule=auto line=259 (1.08x * Malgun Gothic (1075+258)/1024 * 13.33px = 18.75px)",
+      "specRef": "ECMA-376-1 §17.3.1.33 w:spacing lineRule=auto line=259 (1.08x * Malgun Gothic hhea (2229+495+0)/2048 = 1.3301 * 13.33px = 19.15px)",
       "unit": "px",
-      "target": 18.75,
+      "target": 19.15,
       "tolerance": 0.67,
       "toleranceReason": "+/-0.5pt line height tolerance at 96 dpi"
     },
@@ -68,7 +68,7 @@
       "module": "DOC",
       "label": "Calibri docDefaults font updates auto line metric to 1.2207 (1.08 * 1.2207 * 10pt)",
       "basis": "official-spec",
-      "specRef": "ECMA-376-1 §17.3.1.33 w:spacing lineRule=auto line=259 with Calibri OS/2+hhea (1536+512+452)/2048 = 1.2207 -> 17.58px",
+      "specRef": "ECMA-376-1 §17.3.1.33 w:spacing lineRule=auto line=259 with Calibri hhea (1536+512+452)/2048 = 1.2207 -> 17.58px",
       "unit": "px",
       "target": 17.58,
       "tolerance": 0.67,
@@ -99,11 +99,11 @@
     {
       "id": "doc.para.singleLineHeight",
       "module": "DOC",
-      "label": "Explicit 100% single line spacing with Malgun Gothic metric (1.0 * 1.3018 * 10pt, not overwritten by 1.08 default)",
+      "label": "Explicit 100% single line spacing with Malgun Gothic metric (1.0 * 1.3301 * 10pt = 17.73px, not overwritten by 1.08 default)",
       "basis": "official-spec",
-      "specRef": "ECMA-376-1 §17.3.1.33 w:spacing lineRule=auto line=240 (1.0x * Malgun Gothic 1.3018 * 13.33px = 17.36px)",
+      "specRef": "ECMA-376-1 §17.3.1.33 w:spacing lineRule=auto line=240 (1.0x * Malgun Gothic hhea 1.3301 * 13.33px = 17.73px)",
       "unit": "px",
-      "target": 17.36,
+      "target": 17.73,
       "tolerance": 0.67,
       "toleranceReason": "+/-0.5pt line height tolerance at 96 dpi for explicit 1.0x font-metric single spacing"
     },

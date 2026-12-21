@@ -47,20 +47,20 @@ test("DOC: file-open-doc preserves explicit 100% single line spacing and rejects
   const nodes = fod.buildEditorNodes(fix.blocks);
   const pSingle = nodes.find((n) => n.tag === "p" && n.data?.eoLineSpacing === "100");
   assert.ok(pSingle, "explicit lineSpacingPercent=100 must keep metric-scaled lineHeight and data-eo-line-spacing=100");
-  assert.equal(pSingle.style.lineHeight, "calc(1 * var(--doc-line-metric, 1.3018))");
+  assert.equal(pSingle.style.lineHeight, "calc(1 * var(--doc-line-metric, 1.3301))");
 
   // Font-metric line spacing engine (ECMA-376-1 §17.3.1.33) & save-payload round-trip
   const lsApi = h.host.__CONSORSOFFICE_DOC_LINE_SPACING__;
-  assert.equal(lsApi.fontLineMetric("맑은 고딕"), 1.3018);
+  assert.equal(lsApi.fontLineMetric("맑은 고딕"), 1.3301);
   assert.equal(lsApi.fontLineMetric("'Calibri', sans-serif"), 1.2207);
   assert.equal(lsApi.fontLineMetric("UnknownThemeFont, 'Calibri', sans-serif"), 1.2207);
   assert.equal(lsApi.fontLineMetric("Times New Roman"), 1.1499);
   assert.equal(lsApi.fontLineMetric("Unknown Custom Font"), 1.2);
-  assert.equal(lsApi.multipleCss("1.50"), "calc(1.50 * var(--doc-line-metric, 1.3018))");
+  assert.equal(lsApi.multipleCss("1.50"), "calc(1.50 * var(--doc-line-metric, 1.3301))");
   assert.equal(lsApi.multipleCss("0"), "");
   assert.equal(lsApi.multipleCss("-1.5"), "");
   assert.equal(lsApi.multipleCss("1.5; color: red"), "");
-  assert.equal(lsApi.parseMultipleCss("calc(1.15 * var(--doc-line-metric, 1.3018))"), 1.15);
+  assert.equal(lsApi.parseMultipleCss("calc(1.15 * var(--doc-line-metric, 1.3301))"), 1.15);
   assert.equal(lsApi.parseMultipleCss("1.50"), 1.5);
   assert.equal(lsApi.parseMultipleCss("24px"), null);
 

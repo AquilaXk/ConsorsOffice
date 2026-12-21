@@ -35,6 +35,7 @@ const PROD_PRE_SCRIPTS = [
   "../crates/consorsoffice-app/ui/icons.js",
   "../crates/consorsoffice-app/ui/dialog-lazy.js",
   "../crates/consorsoffice-app/ui/pii-local-scan.js",
+  "../crates/consorsoffice-app/ui/font-metrics-data.js",
   "../crates/consorsoffice-app/ui/sheet-utils.js",
   "../crates/consorsoffice-app/ui/solid-island.js",
 ].map((relPath) => ({

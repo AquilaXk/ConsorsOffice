@@ -92,8 +92,8 @@ test("a large font asks for a taller row than a short default has, and not for o
   const base = { px: 20 };
   const f = fit(map, base);
   f.sync();
-  assert.equal(f.heightOf(1), Math.ceil(18 * 1.275), "18 px needs 23 px, taller than 20 px default");
-  assert.equal(f.heightOf(2), Math.ceil(40 * 1.275));
+  assert.equal(f.heightOf(1), Math.ceil(18 * 1.3301), "18 px needs 24 px, taller than 20 px default");
+  assert.equal(f.heightOf(2), Math.ceil(40 * 1.3301));
   base.px = 60;
   assert.equal(f.sync(), true, "a new default is a change even when no row has an own height");
   assert.equal(f.any(), false, "both fonts fit 60 px");

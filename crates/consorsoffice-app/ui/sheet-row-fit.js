@@ -6,9 +6,10 @@
 
   const MAX_ROW_PX = 545; // 409 pt, the tallest row a spreadsheet file holds
   const FALLBACK_FONT_PX = 14.67; // Normal font (Malgun Gothic 11 pt) when `sheet-default-font.js` is absent
+  const METRICS = host.__CONSORSOFFICE_FONT_METRICS_DATA__ || {};
+  const lineMetricOf = METRICS.fontLineMetric || (() => METRICS.FALLBACK_LINE_METRIC ?? 1.2);
   const CACHE_LIMIT = 50000;
   const MIN_CELL_PX = 12; // a column narrower than this holds no text
-  const SINGLE_LINE_RATIO = 1.275; // a row of one line is about this many times the font size (22 px row, 11 pt, ECMA-376/PD-308/PD-528)
   const CELL_INSET_PX = host.__CONSORSOFFICE_SHEET_UTILS__?.CELL_INSET_PX ?? 5; // 2px each side and the 1px border (ECMA-376-1 §18.3.1.81, PD-528)
   const MAX_MEASURES = 200000; // measurements one sync may make
   const BUDGET_MS = 1500; // and the time it may take
@@ -28,7 +29,8 @@
     const baseFontFamily = () => (typeof deps.baseFontFamily === "function" ? deps.baseFontFamily() : dfApi?.baseFontFamily?.() ?? "");
     const fontVersion = () => (typeof deps.fontVersion === "function" ? deps.fontVersion() : dfApi?.version?.() ?? 0);
     const gridRowH = () => (typeof deps.gridRowH === "function" ? deps.gridRowH() : (host.__CONSORSOFFICE_SHEET_UTILS__?.GRID_METRICS?.ROW_H ?? 22));
-    const isDefaultFontTall = (base) => Math.ceil(baseFontPx() * SINGLE_LINE_RATIO) > Math.max(base, gridRowH());
+    const baseMetric = () => lineMetricOf(baseFontFamily());
+    const isDefaultFontTall = (base) => Math.ceil(baseFontPx() * baseMetric()) > Math.max(base, gridRowH());
     // The rows' own height may already fill the scrolled box (a tall default row height): the taller rows still get this much.
     const extraBudgetOf = (base) => Math.max(MAX_TOTAL_PX - maxRows * base, MIN_EXTRA_BUDGET);
     const look = host.__CONSORSOFFICE_SHEET_LOOK__;
@@ -95,11 +97,12 @@
 
     // The height a cell needs: its font on one line, or its lines when it wraps.
     function cellHeight(st, text, width, px) {
-      const oneLine = Math.ceil(px * SINGLE_LINE_RATIO);
+      const metric = lineMetricOf(st?.fontFamily || baseFontFamily());
+      const oneLine = Math.ceil(px * metric);
       if (!st?.wrap || text === "" || width < MIN_CELL_PX) return oneLine;
       const lines = linesOf(text, width, fontOf(st), st.fontFamily || baseFontFamily());
       if (lines <= 1) return oneLine;
-      const lineH = Math.round(px * look.LINE_HEIGHT_RATIO);
+      const lineH = Math.round(px * metric);
       return Math.min(MAX_ROW_PX, lines * lineH + 2 * look.WRAP_PAD_V + 1);
     }
 
@@ -116,7 +119,8 @@
         const st = entry.style;
         if (!st && (!defaultTall || entry.value === undefined || entry.value === null || entry.value === "")) continue;
         const px = st ? fontPx(st) : defaultPx;
-        if (!st?.wrap && !(st?.fontSize ? Math.ceil(px * SINGLE_LINE_RATIO) > base : defaultTall)) continue;
+        const metric = lineMetricOf(st?.fontFamily || baseFontFamily());
+        if (!st?.wrap && !(st?.fontFamily || st?.fontSize ? Math.ceil(px * metric) > base : defaultTall)) continue;
         const packed = packRef(ref);
         if (packed <= 0) continue;
         const col = packed & 32767;
@@ -126,7 +130,7 @@
         if (h > base && h > (auto.get(row) || 0)) auto.set(row, h);
         if (st?.wrap) {
           if (wrapRows) wrapRows.add(row);
-          if (multiWrap && h > Math.max(base, Math.ceil(px * SINGLE_LINE_RATIO))) multiWrap.add(row);
+          if (multiWrap && h > Math.max(base, Math.ceil(px * metric))) multiWrap.add(row);
         }
       }
       return auto;
@@ -142,7 +146,7 @@
       started = now();
       overBudget = false;
       const base = rowH();
-      const fontNeed = Math.ceil(baseFontPx() * SINGLE_LINE_RATIO);
+      const fontNeed = Math.ceil(baseFontPx() * baseMetric());
       const extraBudget = extraBudgetOf(base);
       const wrapRows = new Set();
       const multiWrap = new Set();

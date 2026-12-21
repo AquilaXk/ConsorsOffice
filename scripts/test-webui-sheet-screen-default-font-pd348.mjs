@@ -173,14 +173,14 @@ test("col-fit and row-fit invalidate caches and recompute when defaultFont chang
     assert.equal(rowFit.baseTall(), false);
     assert.equal(rowFit.sync(), true);
     assert.equal(rowFit.heightOf(1), 22, "11pt keeps 22px baseline row height");
-    assert.equal(rowFit.heightOf(2), 2 * 20 + 7, "11pt wrapped cell uses Math.round(14.67 * 1.35) = 20px line height");
+    assert.equal(rowFit.heightOf(2), 2 * 20 + 7, "11pt wrapped cell uses Math.round(14.67 * 1.3301) = 20px line height");
     assert.ok(seenRow[0][0].includes("14.67px"));
 
     df.set({ name: "Arial", size: 20 }, 112);
     assert.equal(rowFit.baseTall(), true);
     assert.equal(rowFit.sync(), true);
-    assert.equal(rowFit.heightOf(1), Math.ceil(26.67 * 1.275), "unstyled cell expands row for large defaultFont");
-    assert.equal(rowFit.heightOf(2), 2 * 36 + 7, "20pt wrapped cell uses Math.round(26.67 * 1.35) = 36px line height");
+    assert.equal(rowFit.heightOf(1), Math.ceil(26.67 * 1.1499), "unstyled cell expands row for large Arial defaultFont");
+    assert.equal(rowFit.heightOf(2), 2 * 31 + 7, "20pt Arial wrapped cell uses Math.round(26.67 * 1.1499) = 31px line height");
     assert.ok(seenRow.at(-1)[0].includes("26.67px") && seenRow.at(-1)[1].includes("Arial"));
 
     df.set(null);
@@ -229,7 +229,7 @@ test("opening a workbook with large defaultFont syncs grid row height, wrapped l
   const row = (n) => d.querySelector(`#pane-sheet tbody tr[data-row="${n}"]`);
   const cell = (ref) => d.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
 
-  // 1) Open file with non-standard large defaultFont (Arial 20pt -> 26.67px -> 30px single-line height).
+  // 1) Open file with non-standard large defaultFont (Arial 20pt -> 26.67px -> 31px single-line height).
   await pickFile(
     d,
     makeFixtureFile("큰글꼴.xlsx", {
@@ -250,8 +250,8 @@ test("opening a workbook with large defaultFont syncs grid row height, wrapped l
 
   assert.equal(d.documentElement.style.getPropertyValue("--sheet-cell-font-size"), "20pt");
   assert.match(d.documentElement.style.getPropertyValue("--sheet-cell-font-family"), /^'Arial'/);
-  assert.equal(row(1).style.height, "35px", "unstyled cell expands row to ceil(26.67 * 1.275) = 35px");
-  assert.equal(cell("A2").style.lineHeight, "36px", "wrapped line-height matches 20pt = 26.67px * 1.35");
+  assert.equal(row(1).style.height, "31px", "unstyled cell expands row to ceil(26.67 * 1.1499) = 31px");
+  assert.equal(cell("A2").style.lineHeight, "31px", "wrapped line-height matches 20pt Arial = 26.67px * 1.1499");
   assert.ok(seenFonts.some((f) => f.includes("Arial") && (f.includes("26.67px") || f.includes("20pt"))));
 
   // Print & preview rules carry Arial 20pt.
@@ -292,8 +292,8 @@ test("opening a workbook with large defaultFont syncs grid row height, wrapped l
   h.userClick(studioItem(d, "studio-undo"));
   await flushAsyncTurns(14);
   assert.equal(d.documentElement.style.getPropertyValue("--sheet-cell-font-size"), "20pt");
-  assert.equal(row(1).style.height, "35px");
-  assert.equal(cell("A2").style.lineHeight, "36px");
+  assert.equal(row(1).style.height, "31px");
+  assert.equal(cell("A2").style.lineHeight, "31px");
 });
 
 test("row-fit resets inactive sheets across font switch, printStyle sets overflowWrap, and plain/formula edits re-sync row heights", async () => {
@@ -334,10 +334,10 @@ test("row-fit resets inactive sheets across font switch, printStyle sets overflo
   df.set({ name: "Arial", size: 20 }, 112);
   active = "Sheet2";
   assert.equal(rowFit.sync(), true);
-  assert.equal(rowFit.heightOf(1), 35, "Sheet2 populated row expands to 35px under 20pt");
+  assert.equal(rowFit.heightOf(1), 31, "Sheet2 populated row expands to 31px under 20pt Arial");
   active = "Sheet1";
   assert.equal(rowFit.sync(), true);
-  assert.equal(rowFit.isCapped(1), true, "single-line wrap at 20pt caps padding/lineHeight inside 35px");
+  assert.equal(rowFit.isCapped(1), true, "single-line wrap at 20pt caps padding/lineHeight inside 31px");
   assert.equal(rowFit.isCapped(2), false, "multi-line wrap row keeps wrap line-height and vertical padding");
 
   // Switch back to 11pt while active Sheet1 is empty: Sheet2's cached 30px must clear before switch.
@@ -372,11 +372,11 @@ test("row-fit resets inactive sheets across font switch, printStyle sets overflo
   await flushAsyncTurns(14);
   const row = (n) => d.querySelector(`#pane-sheet tbody tr[data-row="${n}"]`);
   const cell = (ref) => d.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
-  assert.equal(row(1).style.height, "35px");
+  assert.equal(row(1).style.height, "31px");
   assert.equal(row(3).style.height, "");
 
   const press = (el, k) => el.dispatchEvent({ type: "keydown", key: k, target: el, bubbles: true });
-  // Plain edit into empty A3 -> Enter expands row 3 to 35px without full sheet reopen.
+  // Plain edit into empty A3 -> Enter expands row 3 to 31px without full sheet reopen.
   cell("A3").focus();
   await flushAsyncTurns(2);
   cell("A3").dispatchEvent({ type: "beforeinput", inputType: "insertText", data: "새값", target: cell("A3") });
@@ -384,9 +384,9 @@ test("row-fit resets inactive sheets across font switch, printStyle sets overflo
   cell("A3").dispatchEvent({ type: "input", inputType: "insertText", data: "새값", target: cell("A3") });
   press(cell("A3"), "Enter");
   await flushAsyncTurns(8);
-  assert.equal(row(3).style.height, "35px");
+  assert.equal(row(3).style.height, "31px");
 
-  // Formula entry =1+2 into A4 recalculates and expands row 4 to 35px.
+  // Formula entry =1+2 into A4 recalculates and expands row 4 to 31px.
   cell("A4").focus();
   await flushAsyncTurns(2);
   cell("A4").dispatchEvent({ type: "beforeinput", inputType: "insertText", data: "=1+2", target: cell("A4") });
@@ -394,7 +394,7 @@ test("row-fit resets inactive sheets across font switch, printStyle sets overflo
   cell("A4").dispatchEvent({ type: "input", inputType: "insertText", data: "=1+2", target: cell("A4") });
   press(cell("A4"), "Enter");
   await flushAsyncTurns(8);
-  assert.equal(row(4).style.height, "35px");
+  assert.equal(row(4).style.height, "31px");
 
   // Clearing A1 back to "" via F2 + empty input + Enter shrinks row 1 back to default 22px ("").
   cell("A1").focus();

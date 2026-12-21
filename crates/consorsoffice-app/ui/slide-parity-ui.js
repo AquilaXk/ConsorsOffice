@@ -33,6 +33,7 @@
   const MAX_LEVEL = 4;
   const MAX_TRIM_MS = 86400000;
   const MAX_SPACING_CPT = 400000; // `spc` of `ST_TextPoint`
+  const LINE_FACTOR = host.__CONSORSOFFICE_FONT_METRICS_DATA__?.DRAWINGML_SINGLE_LINE_FACTOR ?? 1.2;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const round2 = (v) => Math.round(v * 100) / 100;
   const hex6 = (raw, fb) => {
@@ -276,7 +277,7 @@
       if (p.level > 0) row.style.paddingLeft = round2(p.level * 1.2) + "em";
       if (pf.justify) row.style.textAlign = "justify";
       else if (p.align) row.style.textAlign = p.align;
-      if (pf.lineSpacingPct) row.style.lineHeight = String(round2((pf.lineSpacingPct / 100) * 1.2));
+      if (pf.lineSpacingPct) row.style.lineHeight = String(round2((pf.lineSpacingPct / 100) * LINE_FACTOR));
       if (pf.spaceBeforePt && idx > 0) row.style.marginTop = round2(pf.spaceBeforePt / baseSize) + "em";
       if (pf.spaceAfterPt) row.style.marginBottom = round2(pf.spaceAfterPt / baseSize) + "em";
       if (pf.bullet && markerFor) {

@@ -23,7 +23,7 @@
   const MIN_GLYPH_SCALE = 0.12;
   const MAX_GLYPH_SCALE = 6;
   const BASELINE_DROP = 0.35;
-  const LINE_FACTOR = 1.2;
+  const LINE_FACTOR = host.__CONSORSOFFICE_FONT_METRICS_DATA__?.DRAWINGML_SINGLE_LINE_FACTOR ?? 1.2;
   const SVG_NS = "http://www.w3.org/2000/svg";
   const XLINK_NS = "http://www.w3.org/1999/xlink";
   const NUMBER = /^-?\d+(?:\.\d+)?$/;

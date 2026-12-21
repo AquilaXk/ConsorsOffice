@@ -192,8 +192,10 @@
   }
 
   // ---- CSS of a cell -------------------------------------------------------------------------------
-  const LINE_HEIGHT_RATIO = 1.35;
-  const WRAP_PAD_V = 3;
+  const METRICS = host.__CONSORSOFFICE_FONT_METRICS_DATA__ || {};
+  const lineMetricOf = METRICS.fontLineMetric || (() => METRICS.FALLBACK_LINE_METRIC ?? 1.2);
+  const LINE_HEIGHT_RATIO = METRICS.DEFAULT_LINE_METRIC ?? 1.3301;
+  const WRAP_PAD_V = METRICS.SHEET_WRAP_PAD_V ?? 3;
 
   // Print draws the edge as a real border in its own color.
   function edgeCss(edge) {
@@ -379,7 +381,8 @@
       s.overflowWrap = "anywhere";
       s.textOverflow = "clip";
       const px = Number.parseFloat(st.fontSize) || basePx;
-      s.lineHeight = Math.round(px * LINE_HEIGHT_RATIO) + "px";
+      const family = st.fontFamily || host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__?.baseFontFamily?.() || "";
+      s.lineHeight = Math.round(px * lineMetricOf(family)) + "px";
       s.paddingTop = WRAP_PAD_V + "px";
       s.paddingBottom = WRAP_PAD_V + "px";
     } else if (s.whiteSpace) {

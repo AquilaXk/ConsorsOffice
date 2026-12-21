@@ -9,11 +9,11 @@ import { fileURLToPath } from "node:url";
 
 const requireModule = createRequire(import.meta.url);
 const COMPILED = new Map();
+const FONT_METRICS_DATA = requireModule.resolve(
+  fileURLToPath(new URL("../../crates/consorsoffice-app/ui/font-metrics-data.js", import.meta.url))
+);
 
-/** `modulePath` is an absolute path string or a `file:` URL. */
-export function loadUiModule(modulePath, env) {
-  const asPath = modulePath instanceof URL ? fileURLToPath(modulePath) : String(modulePath);
-  const resolved = requireModule.resolve(asPath);
+function runModule(resolved, env) {
   let entry = COMPILED.get(resolved);
   if (!entry) {
     const code = fs.readFileSync(resolved, "utf8");
@@ -33,6 +33,16 @@ export function loadUiModule(modulePath, env) {
     delete globalThis.__CONSORSOFFICE_HOST_ENV__;
   }
   return env;
+}
+
+/** `modulePath` is an absolute path string or a `file:` URL. */
+export function loadUiModule(modulePath, env) {
+  const asPath = modulePath instanceof URL ? fileURLToPath(modulePath) : String(modulePath);
+  const resolved = requireModule.resolve(asPath);
+  if (resolved !== FONT_METRICS_DATA && env && typeof env === "object" && !env.__CONSORSOFFICE_FONT_METRICS_DATA__) {
+    runModule(FONT_METRICS_DATA, env);
+  }
+  return runModule(resolved, env);
 }
 
 const PERFORM_PARTS = [

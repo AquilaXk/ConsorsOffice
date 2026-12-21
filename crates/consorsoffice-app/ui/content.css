@@ -121,14 +121,14 @@
   --pg-def-t: 113.4px;
   --pg-def-x: 96px;
   --pg-def-b: 96px;
-  --doc-line-metric: 1.3018;
+  --doc-line-metric: 1.3301;
   width: 794px;
   max-width: 794px;
   min-height: 1050px;
   padding: 113.4px 96px 96px;
   font-family: '맑은 고딕', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
   font-size: 10pt;
-  line-height: calc(1.08 * var(--doc-line-metric, 1.3018));
+  line-height: calc(1.08 * var(--doc-line-metric, 1.3301));
   text-align: left;
   background-color: var(--doc-page-color, var(--doc-paper));
   color: #111827;
@@ -171,8 +171,8 @@
   margin: 0;
 }
 .eo-print-doc-page {
-  --doc-line-metric: 1.3018;
-  line-height: calc(1.08 * var(--doc-line-metric, 1.3018));
+  --doc-line-metric: 1.3301;
+  line-height: calc(1.08 * var(--doc-line-metric, 1.3301));
 }
 .eo-print-doc-page[data-eo-doc-flavor="hwp"] {
   --doc-line-metric: 1;

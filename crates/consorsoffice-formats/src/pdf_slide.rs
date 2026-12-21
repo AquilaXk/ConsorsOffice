@@ -19,6 +19,8 @@ use crate::{ConsorsOfficeError, PdfSerializer};
 
 pub(super) const PALETTE: [u32; 6] = [0x2563EB, 0xDC2626, 0x16A34A, 0xD97706, 0x7C3AED, 0x0891B2];
 const KAPPA: f64 = 0.552_284_75;
+/// ECMA-376-1 §21.1.2.2.5 `a:lnSpc`: 100% single spacing is 1.2 times the text size.
+const SLIDE_SINGLE_LINE_FACTOR: f64 = 1.2;
 
 pub(super) fn parse_rgb(hex: Option<&str>) -> Option<u32> {
     normalize_hex_color(hex?).and_then(|s| u32::from_str_radix(&s, 16).ok())
@@ -240,7 +242,7 @@ impl PdfCanvas {
                 lines.push(&para[span]);
             }
         }
-        let line_h = st.pt * 1.28;
+        let line_h = st.pt * SLIDE_SINGLE_LINE_FACTOR;
         let max_lines = ((rect.h - 4.0).max(st.pt) / line_h).floor().max(1.0) as usize;
         let shown = lines.len().min(max_lines);
         let py = self.py(rect.y, rect.h);

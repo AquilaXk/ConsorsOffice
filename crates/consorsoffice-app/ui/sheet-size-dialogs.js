@@ -6,39 +6,13 @@
   // `sheet_default_col_width.rs` (ECMA-376 18.3.1.13).
   const MAX_ROW_PT = 409;
   const MAX_COL_CHARS = 255;
-  const DEFAULT_SIZE_PT = 11;
-  const MAX_DIGIT_PX = 64;
-  const UNITS_PER_EM = 2048;
+  const METRICS = host.__CONSORSOFFICE_FONT_METRICS_DATA__ || {};
+  const DEFAULT_SIZE_PT = METRICS.DEFAULT_FONT_SIZE_PT ?? 11;
+  const MAX_DIGIT_PX = METRICS.MAX_DIGIT_PX ?? 64;
+  const UNITS_PER_EM = METRICS.UNITS_PER_EM ?? 2048;
   const PX_PER_PT = 96 / 72;
-  const CALIBRI_ADVANCE = 1038;
-  const MALGUN_ADVANCE = 1116;
-
-  const DIGIT_ADVANCES = {
-    calibri: CALIBRI_ADVANCE,
-    carlito: CALIBRI_ADVANCE,
-    arial: 1139,
-    helvetica: 1139,
-    "liberation sans": 1139,
-    "times new roman": 1024,
-    "liberation serif": 1024,
-    tinos: 1024,
-    "courier new": 1229,
-    "liberation mono": 1229,
-    cousine: 1229,
-    verdana: 1302,
-    tahoma: 1118,
-    georgia: 1257,
-    "trebuchet ms": 1074,
-    cambria: 1135,
-    caladea: 1135,
-    "malgun gothic": MALGUN_ADVANCE,
-    "맑은 고딕": MALGUN_ADVANCE,
-    aptos: 1094,
-    "aptos narrow": CALIBRI_ADVANCE,
-    "aptos display": 1071,
-    "aptos mono": 1229,
-    "aptos serif": 1120,
-  };
+  const CALIBRI_ADVANCE = METRICS.DEFAULT_DIGIT_ADVANCE ?? 1038;
+  const DIGIT_ADVANCES = METRICS.DIGIT_ADVANCES || Object.freeze({});
 
   function workbookDigitPx() {
     const df = host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__?.get?.();

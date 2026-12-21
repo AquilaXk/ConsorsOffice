@@ -83,9 +83,9 @@ test("a larger font makes its row taller, a font that fits the row does not, and
     A5: { value: "가" },
   });
   f.sync();
-  assert.equal(f.heightOf(1), 22, "17 px needs 22: the row holds it");
-  assert.equal(f.heightOf(2), Math.ceil(21 * 1.275));
-  assert.equal(f.heightOf(3), Math.ceil(40 * 1.275), "a row of one line follows the standard ratio");
+  assert.equal(f.heightOf(1), Math.ceil(17 * 1.3301), "17 px needs 23, taller than the 22 px default");
+  assert.equal(f.heightOf(2), Math.ceil(21 * 1.3301));
+  assert.equal(f.heightOf(3), Math.ceil(40 * 1.3301), "a row of one line follows the Malgun Gothic metric");
   assert.equal(f.heightOf(4), 22);
   assert.equal(f.heightOf(5), 22);
   assert.equal(L.TALL_FONT_PX, 18, "the latch that tells a sheet to look for them agrees with the rule");
@@ -98,8 +98,8 @@ test("a wrapped cell with one line takes its font's height, with more lines its 
     B2: { value: "x", style: { fontSize: "40px" } },
   });
   f.sync();
-  assert.equal(f.heightOf(1), Math.ceil(30 * 1.275));
-  assert.equal(f.heightOf(2), Math.max(3 * 20 + 7, Math.ceil(40 * 1.275)));
+  assert.equal(f.heightOf(1), Math.ceil(30 * 1.3301));
+  assert.equal(f.heightOf(2), Math.max(3 * 20 + 7, Math.ceil(40 * 1.3301)));
 });
 
 test("a height a user set wins over the content, under the grid's row height too, and the rows below follow", () => {
@@ -407,14 +407,14 @@ test("wrapped text and large fonts make rows follow the text; a height of a user
   };
   const h = await open(model);
   const d = h.document;
-  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.275) + "px", "30 pt is 40 px");
+  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.3301) + "px", "30 pt is 40 px");
   assert.ok(parseInt(tr(d, 2).style.height, 10) > 24);
   assert.equal(tr(d, 3).style.height, "");
   await drag(d, 1, 100, 60);
-  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.275) - 40 > 4 ? Math.ceil(40 * 1.275) - 40 + "px" : "4px", "the height of the user, under the font's");
+  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.3301) - 40 > 4 ? Math.ceil(40 * 1.3301) - 40 + "px" : "4px", "the height of the user, under the font's");
   assert.equal(tr(d, 1).classList.contains("row-clip"), true, "its text is cut off, not pushed out");
   await doubleClick(d, 1);
-  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.275) + "px", "back to the content");
+  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.3301) + "px", "back to the content");
   assert.equal(tr(d, 1).classList.contains("row-clip"), false);
 });
 

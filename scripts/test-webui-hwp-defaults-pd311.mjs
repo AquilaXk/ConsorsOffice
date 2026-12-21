@@ -13,7 +13,7 @@ const HWPX_PARTS_RS = readText(path.join(REPO, "crates/consorsoffice-formats/src
 test("HWP mode CSS sets 함초롬바탕, 1.6 line-height, zero para margin, and 30/20/15mm padding while keeping DOC isolated", () => {
   const docRule = /#doc-editor\s*\{([^}]*padding:\s*113\.4px 96px 96px[^}]*)\}/.exec(CONTENT_CSS)?.[1] || "";
   assert.match(docRule, /font-family:\s*'맑은 고딕'/);
-  assert.match(docRule, /line-height:\s*calc\(1\.08 \* var\(--doc-line-metric, 1\.3018\)\);/);
+  assert.match(docRule, /line-height:\s*calc\(1\.08 \* var\(--doc-line-metric, 1\.3301\)\);/);
 
   const hwpRule =
     /\.app-shell\[data-module="HWP"\] #doc-editor\s*\{([^}]*)\}/.exec(CONTENT_CSS)?.[1] || "";

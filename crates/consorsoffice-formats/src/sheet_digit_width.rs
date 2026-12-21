@@ -9,15 +9,13 @@
 //! Georgia, Trebuchet MS) are read from the `hmtx` and `cmap` tables of the font files; the metric-compatible faces of
 //! the same names (Liberation, Tinos, Cousine, Carlito) have the same advances by design. Calibri's 1038 is the advance of
 //! its digits, which all have one width ("each digit is the same width for this font", the spec); the metric-compatible
-//! Carlito, read from its font file, has 1038 for every digit. Cambria's 1135 is the 0.554 em of its metric-compatible
-//! face Caladea (read from the font file, 554 of 1000 for every digit).
+//! Carlito, read from its font file, has 1038 for every digit. Cambria's digits have the 1134/2048 em advance of its
+//! metric-compatible face Caladea, read from the hmtx table.
 //!
-//! Malgun Gothic (the default font of the Korean edition of the spreadsheet program) has no font file here. Its 11 pt width is
-//! confirmed on the Korean edition (QA, 2026-11-22: the default column of a new workbook, Malgun Gothic 11 pt at 100 %, is
-//! 8.38 characters and 72 px), which is 8 characters of an 8 px digit and the padding, `(72 - 5) / 8 = 8.375`, so 11 pt gives
-//! 8 px, which `round(advance * 14.667 / 2048)` does for an advance from 1,047 to 1,185. The advance 1116 is the middle of that
-//! range and not a measured advance, so only 11 pt is confirmed; the other sizes are an estimate (12 pt gives 9 px, 10 pt gives
-//! 7 px). The standard office suite's Aptos font family (v4.40 hmtx table, 2048 upm) gives the exact digit advances below.
+//! Malgun Gothic (the default font of the Korean edition of the spreadsheet program) has digits of 1128/2048 em in its
+//! hmtx table, so `round(1128 * size_pt * 96 / 72 / 2048)` gives 8 px at 11 pt (the confirmed default column width:
+//! 8.38 characters and 72 px, `(72 - 5) / 8 = 8.375`), 7 px at 10 pt and 9 px at 12 pt. The standard office suite's
+//! Aptos font family gives the exact digit advances below.
 //!
 //! A font that is not in the table is read as Calibri: the workbook is shown in a substitute face on the machine that has
 //! not the font, and the size alone cannot say which. The width is never below 1 px and never above [`MAX_DIGIT_PX`], and a
@@ -34,8 +32,8 @@ const UNITS_PER_EM: f64 = 2048.0;
 
 /// The widest digit of the fallback face, Calibri.
 const CALIBRI_ADVANCE: u16 = 1038;
-/// Inside what 8 px at 11 pt allows (see the header; 11 pt is confirmed, the advance itself is not measured).
-const MALGUN_ADVANCE: u16 = 1116;
+/// Measured advance of the Malgun Gothic digits (2048 units per em; 1128 = 8 px at 11 pt).
+const MALGUN_ADVANCE: u16 = 1128;
 
 /// Face names (lowercase) and the widest advance of their digits in 1/2048 em.
 const DIGIT_ADVANCES: &[(&str, u16)] = &[
@@ -54,8 +52,8 @@ const DIGIT_ADVANCES: &[(&str, u16)] = &[
     ("tahoma", 1118),
     ("georgia", 1257),
     ("trebuchet ms", 1074),
-    ("cambria", 1135),
-    ("caladea", 1135),
+    ("cambria", 1134),
+    ("caladea", 1134),
     ("malgun gothic", MALGUN_ADVANCE),
     ("맑은 고딕", MALGUN_ADVANCE),
     ("aptos", 1094),

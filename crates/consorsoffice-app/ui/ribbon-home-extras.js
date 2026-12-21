@@ -262,7 +262,7 @@
       const detail = makeAction("효과 옵션", "anim-effect-options");
       detail.disabled = true;
       detail.addEventListener("click", () => clickMenu('.md-item[data-kinds="SLIDE"][data-slide-act="transition-dialog"]'));
-      const applyAll = makeAction("모두 적용", "slideshow-current");
+      const applyAll = makeAction("모두 적용", "slide-duplicate");
       applyAll.addEventListener("click", () => {
         const effect = select?.value || "none";
         const seconds = Math.max(0, Math.min(60, Number(input.value) || 0));

@@ -209,7 +209,7 @@
   --ribbon-gallery-tile-width: 62px;
   --ribbon-gallery-tile-height: 52px;
   --ribbon-gallery-icon-size: 20px;
-  --ribbon-home-slide-add-height: 50px;
+  --ribbon-home-slide-add-height: 100%;
   --ribbon-shape-scroll-btn-width: 18px;
   --ribbon-shape-scroll-btn-height: 13px;
   --ribbon-shape-scroll-icon-size: 11px;

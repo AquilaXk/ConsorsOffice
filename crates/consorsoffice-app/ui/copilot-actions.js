@@ -42,28 +42,11 @@
 
   function createCopilotActions(deps) {
     const {
-      document,
-      sheetDataStore,
-      sheetRowCounts,
-      slideDeckState,
-      getActiveModule,
-      getActiveSheetName,
-      getActiveSlideIndex,
-      getSheetController,
-      getWorkspacePanels,
-      getPdfEdit,
-      activatePane,
-      captureWorkspaceSnapshot,
-      restoreWorkspaceSnapshot,
-      commitDeferredUndoSnapshot,
-      getHistoryMutationEpoch,
-      beginHistoryGroup,
-      endHistoryGroup,
-      noteActivity,
-      extractEditableDocumentText,
-      localScrubPii,
-      onAiEditCommitted,
-      onAiTurnUndone,
+      document, sheetDataStore, sheetRowCounts, slideDeckState, getActiveModule,
+      getActiveSheetName, getActiveSlideIndex, getSheetController, getWorkspacePanels, getPdfEdit,
+      activatePane, captureWorkspaceSnapshot, restoreWorkspaceSnapshot, commitDeferredUndoSnapshot,
+      getHistoryMutationEpoch, beginHistoryGroup, endHistoryGroup, noteActivity,
+      extractEditableDocumentText, localScrubPii, onAiEditCommitted, onAiTurnUndone,
     } = deps;
 
     const { colName, parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;

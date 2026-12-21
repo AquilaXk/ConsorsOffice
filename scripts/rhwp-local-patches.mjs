@@ -152,14 +152,21 @@ export function applyRhwpPatches(root, dir, patches) {
  */
 export function checkPatchedTree(dir, patches, porcelainLines) {
   const errors = [];
+  // Every recorded patch that is checked out must be on disk in its patched state, even when git
+  // status is silent because the file was left at the upstream base (for example after a pin move
+  // or a new patch entry was pulled without running the checkout script).
+  for (const [rel, record] of patches) {
+    const current = blobOf(dir, rel);
+    if (current !== null && current !== record.patched) {
+      errors.push(`${rel} differs from the recorded patched version ${record.patched.slice(0, 10)} (run node scripts/checkout-rhwp.mjs)`);
+    }
+  }
   for (const line of porcelainLines) {
     // "XY path": the status may have lost its leading blank to a trim of the whole output.
     const [, status = "", rel = ""] = /^\s*(\S+)\s+(.*)$/.exec(line) ?? [];
     const record = patches.get(rel);
     if (!record || status !== "M") {
       errors.push(`${line.trim()} (not a recorded local patch)`);
-    } else if (blobOf(dir, rel) !== record.patched) {
-      errors.push(`${rel} differs from the recorded patched version ${record.patched.slice(0, 10)} (run node scripts/checkout-rhwp.mjs)`);
     }
   }
   return errors;

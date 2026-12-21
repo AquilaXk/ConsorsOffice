@@ -122,8 +122,9 @@ test("a file that is neither the base nor the patched version, or a diff that gi
 test("a modified work tree passes only when the modified files are the recorded ones in their recorded state", () => {
   const { root, dir } = makeSetup();
   const patches = loadRhwpPatches(root);
-  assert.deepEqual(checkPatchedTree(dir, patches, []), []);
+  assert.ok(checkPatchedTree(dir, patches, []).some((e) => e.includes("differs from the recorded patched version")), "a recorded patch left at the base is refused even when git status is clean");
   applyRhwpPatches(root, dir, patches);
+  assert.deepEqual(checkPatchedTree(dir, patches, []), []);
   assert.deepEqual(checkPatchedTree(dir, patches, [` M ${FILE}`]), []);
   fs.appendFileSync(path.join(dir, FILE), "// edit\n");
   assert.ok(checkPatchedTree(dir, patches, [` M ${FILE}`]).some((e) => e.includes("differs from the recorded patched version")));

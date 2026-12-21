@@ -109,11 +109,16 @@
     return host.__CONSORSOFFICE_DOC_WORD_MODEL__.image(spec, block);
   }
 
-  // Safe visible summary for a blocked external image: never fetches or renders as <img>.
+  // Safe visible summary for a blocked external image: never fetches, renders as <img>, or leaks userinfo/query.
   function describeBlockedExternalTarget(target) {
     const raw = String(target || "").trim();
     const httpMatch = /^https?:\/\/([^/?#]+)/i.exec(raw);
-    if (httpMatch && httpMatch[1]) return httpMatch[1];
+    if (httpMatch && httpMatch[1]) {
+      const authority = httpMatch[1];
+      const at = authority.lastIndexOf("@");
+      const hostPart = at >= 0 ? authority.slice(at + 1) : authority;
+      if (hostPart) return hostPart;
+    }
     return "외부 경로";
   }
 

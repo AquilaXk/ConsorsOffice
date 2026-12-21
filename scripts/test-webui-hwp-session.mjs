@@ -1163,3 +1163,43 @@ test("PDF smoke step: rejects when the shell is missing, the page count is wrong
   pdfPages(failing.ctx, 1);
   await assert.rejects(failing.ctx.session.smokePdf(), /1쪽 SVG를 읽지 못했습니다/);
 });
+
+test("conflict_saved on embedded HWP save clears dirty state, keeps original name, and triggers no in-place rewrite", async () => {
+  const deliveries = [];
+  const ctx = load({
+    canRewriteSavedFile: () => true,
+    deliverSavedFile: async (...args) => {
+      deliveries.push({ via: "rewrite", args });
+      return { ok: true, name: "unexpected.hwp" };
+    },
+  });
+  await ctx.session.openFromBytes("보고서.hwp", new Uint8Array([...HWP_MAGIC, 1, 2]));
+  ctx.fake.emit({ reason: "dirty_changed", dirty: true });
+  assert.equal(ctx.session.isDirty(), true);
+
+  const res = await ctx.session.save({
+    baseName: "보고서",
+    inPlace: true,
+    deliver: async (b64, baseName, ext) => {
+      deliveries.push({ via: "initial", baseName, ext, len: b64.length });
+      return {
+        ok: true,
+        cancelled: false,
+        conflictSaved: true,
+        name: "보고서 (충돌 복구 20261221-010203).hwp",
+      };
+    },
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.conflictSaved, true);
+  assert.equal(res.name, "보고서 (충돌 복구 20261221-010203).hwp");
+  assert.match(res.message, /외부 변경 충돌 감지/);
+  assert.match(res.message, /보고서 \(충돌 복구 20261221-010203\)\.hwp/);
+  assert.equal(ctx.session.isDirty(), false, "dirty state clears after conflict copy persists edits");
+  assert.equal(deliveries.length, 1, "conflict_saved must not trigger a filename-refresh rewrite");
+  assert.equal(
+    ctx.fake.calls.some((c) => c.method === "notifySaved"),
+    false,
+    "conflict_saved must not overwrite editor tracked filename via notifySaved",
+  );
+});

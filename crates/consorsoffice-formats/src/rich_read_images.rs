@@ -61,7 +61,9 @@ impl<'a> DocxRelationships<'a> {
                     continue;
                 };
                 let rel_type = attr(&attrs, "Type").unwrap_or_default();
-                let external = attr(&attrs, "TargetMode").as_deref() == Some("External");
+                let external = attr(&attrs, "TargetMode")
+                    .as_deref()
+                    .is_some_and(|v| v.eq_ignore_ascii_case("External"));
 
                 if rel_type.ends_with(HYPERLINK_REL_SUFFIX) {
                     if let Some(url) = safe_link_target(&target) {

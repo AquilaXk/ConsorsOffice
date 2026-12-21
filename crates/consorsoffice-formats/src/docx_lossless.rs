@@ -59,9 +59,17 @@ const DOCX_ROOT_NAMESPACES: [(&str, &str); 7] = [
     ),
 ];
 
+/// Built-in paragraph style IDs always emitted verbatim in `word/styles.xml` by `docx_styles_xml`.
+/// Any `<w:pStyle w:val="..."/>` outside this set (such as localized/numeric OOXML style IDs `"1"`,
+/// `"a3"`, `"Title"`, or custom styles regenerated as `EoStyleN`) disqualifies verbatim reuse so
+/// the paragraph is regenerated with the matching `w:styleId`.
+const GUARANTEED_BUILTIN_PARA_STYLES: [&str; 8] = [
+    "Normal", "Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6", "Caption",
+];
+
 /// Elements whose package-local IDs or container semantics are regenerated on DOCX save,
 /// disqualifying verbatim paragraph reuse.
-const DISQUALIFYING_ELEMENTS: [&str; 14] = [
+const DISQUALIFYING_ELEMENTS: [&str; 15] = [
     "w:sectPr",
     "w:hyperlink",
     "w:numPr",
@@ -76,7 +84,15 @@ const DISQUALIFYING_ELEMENTS: [&str; 14] = [
     "w:commentRangeEnd",
     "w:commentReference",
     "w:sdt",
+    "w:rStyle",
 ];
+
+fn pstyle_allowed(attrs: &[(String, String)]) -> bool {
+    attrs
+        .iter()
+        .find(|(k, _)| k == "w:val")
+        .is_some_and(|(_, v)| GUARANTEED_BUILTIN_PARA_STYLES.contains(&v.as_str()))
+}
 
 /// Verbatim `<w:p>...</w:p>` bytes and the semantic fingerprint computed at read time.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,6 +185,9 @@ pub fn validate_preserved_docx_paragraph(raw: &str) -> Option<String> {
                     return None;
                 }
                 let attrs = attrs_of(e)?;
+                if name == "w:pStyle" && !pstyle_allowed(&attrs) {
+                    return None;
+                }
                 match scopes.enter(name, &attrs) {
                     Ok(()) => {}
                     Err(NameProblem::Undeclared | NameProblem::Relationship) => return None,
@@ -194,6 +213,9 @@ pub fn validate_preserved_docx_paragraph(raw: &str) -> Option<String> {
                     return None;
                 }
                 let attrs = attrs_of(e)?;
+                if name == "w:pStyle" && !pstyle_allowed(&attrs) {
+                    return None;
+                }
                 match scopes.enter(name, &attrs) {
                     Ok(()) => scopes.leave(),
                     Err(NameProblem::Undeclared | NameProblem::Relationship) => return None,
@@ -250,6 +272,23 @@ pub fn validate_preserved_docx_paragraph(raw: &str) -> Option<String> {
 /// Returns `true` when `raw` is a validated preserved `<w:p>` fragment.
 pub fn is_valid_preserved_docx_paragraph(raw: &str) -> bool {
     validate_preserved_docx_paragraph(raw).is_some()
+}
+
+/// Extracts the opening `<w:p>` element's `w14:paraId` attribute (uppercased for case-insensitive
+/// uniqueness tracking across `word/document.xml`), or `None` when absent.
+pub fn extract_docx_para_id(raw: &str) -> Option<String> {
+    let mut reader = strict_reader(raw.trim());
+    match reader.read_event() {
+        Ok(Event::Start(ref e) | Event::Empty(ref e)) if e.name().as_ref() == "w:p" => {
+            let attrs = attrs_of(e)?;
+            attrs
+                .into_iter()
+                .find(|(k, _)| k == "w14:paraId")
+                .map(|(_, v)| v.trim().to_ascii_uppercase())
+                .filter(|v| !v.is_empty())
+        }
+        _ => None,
+    }
 }
 
 /// Formats a 64-bit paragraph fingerprint as 16 lowercase hexadecimal characters.
@@ -652,6 +691,21 @@ mod tests {
 
         let two_paras = r#"<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p>"#;
         assert!(validate_preserved_docx_paragraph(two_paras).is_none());
+
+        let canonical_style =
+            r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>h</w:t></w:r></w:p>"#;
+        assert!(validate_preserved_docx_paragraph(canonical_style).is_some());
+
+        let localized_style =
+            r#"<w:p><w:pPr><w:pStyle w:val="1"/></w:pPr><w:r><w:t>h</w:t></w:r></w:p>"#;
+        assert!(validate_preserved_docx_paragraph(localized_style).is_none());
+
+        let rstyle =
+            r#"<w:p><w:r><w:rPr><w:rStyle w:val="Emphasis"/></w:rPr><w:t>x</w:t></w:r></w:p>"#;
+        assert!(validate_preserved_docx_paragraph(rstyle).is_none());
+
+        assert_eq!(extract_docx_para_id(ok).as_deref(), Some("1A2B3C4D"));
+        assert_eq!(extract_docx_para_id(canonical_style), None);
     }
 
     #[test]

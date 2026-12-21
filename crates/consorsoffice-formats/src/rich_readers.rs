@@ -182,6 +182,10 @@ impl UniversalFormatConverter {
         open_password: Option<&str>,
     ) -> Result<DecodedDocument, ConsorsOfficeError> {
         if let Some(pw) = open_password {
+            crate::ingest_gate::check_upload_compression_gate(
+                bytes,
+                &crate::ingest_gate::IngestGatePolicy::for_open(),
+            )?;
             if crate::encrypted_container::is_ole2_offcrypto_encrypted(bytes) {
                 let decrypted = crate::ooxml_crypto::decrypt_ooxml(bytes, pw)?;
                 return Ok(Self::decode_rich_inner(&decrypted, file_name_hint, false, false)?.0);
@@ -244,6 +248,10 @@ impl UniversalFormatConverter {
         ConsorsOfficeError,
     > {
         if let Some(pw) = open_password {
+            crate::ingest_gate::check_upload_compression_gate(
+                bytes,
+                &crate::ingest_gate::IngestGatePolicy::for_open(),
+            )?;
             if crate::encrypted_container::is_ole2_offcrypto_encrypted(bytes) {
                 let decrypted = crate::ooxml_crypto::decrypt_ooxml(bytes, pw)?;
                 let (doc, styling, deck) =

@@ -659,6 +659,10 @@
         }
         if (delivery.conflictSaved) {
           if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName);
+          if (editSeq === startSeq) {
+            setDirty(false);
+            await store.remove(tabId).catch(() => null);
+          }
           const tag = exported.format.toUpperCase();
           return {
             ok: true, cancelled: false, conflictSaved: true, name: delivery.name, format: exported.format,

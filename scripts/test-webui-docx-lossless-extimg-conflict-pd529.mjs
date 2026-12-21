@@ -92,6 +92,36 @@ test("non-http external image target redacts raw path in visible placeholder whi
   assert.equal(collected[0].target, "file://server/share/secret.png");
 });
 
+test("http external image target with embedded userinfo redacts credentials from visible placeholder while preserving target", async () => {
+  const { document, host } = await createWebUiDom();
+  const openDoc = host.__CONSORSOFFICE_FILE_OPEN_DOC__;
+  const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+  const savePayload = host.__CONSORSOFFICE_SAVE_PAYLOAD__;
+
+  const specs = openDoc.buildEditorNodes([
+    {
+      type: "externalImage",
+      blocked: true,
+      target: "https://alice:s3cr3t@tracker.invalid:8443/pixel.png?token=xyz",
+      alt: "로고",
+      widthEmu: 952500,
+      heightEmu: 952500,
+    },
+  ]);
+  const editor = document.getElementById("doc-editor");
+  utils.restoreDomChildren(editor, specs, document);
+
+  const fig = editor.querySelector("figure.eo-blocked-external-image");
+  assert.ok(fig);
+  assert.match(fig.textContent, /tracker\.invalid:8443/);
+  assert.ok(!fig.textContent.includes("alice"), "userinfo username must not leak into visible DOM");
+  assert.ok(!fig.textContent.includes("s3cr3t"), "userinfo password must not leak into visible DOM");
+  assert.ok(!fig.textContent.includes("token=xyz"), "query tokens must not leak into visible DOM");
+
+  const collected = savePayload.collectDocBlocks(editor, {});
+  assert.equal(collected[0].target, "https://alice:s3cr3t@tracker.invalid:8443/pixel.png?token=xyz");
+});
+
 test("desktop bridge accepts conflict_saved outcome and reports conflict recovery document name without path", async () => {
   const shellCalls = [];
   const { document, host, userClick } = await createWebUiDom({

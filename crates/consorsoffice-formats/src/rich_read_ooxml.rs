@@ -779,11 +779,11 @@ impl DocxWalker {
         let img = match drawing_picture(events, media) {
             DrawingOutcome::Picture(img) => img,
             DrawingOutcome::ExternalBlocked(ext) => {
-                self.warn_once(
-                    "외부 연결 그림의 자동 다운로드를 차단했습니다. 저장 시 원본 외부 연결 관계는 유지됩니다."
-                        .to_string(),
-                );
                 if self.tbl_depth == 0 {
+                    self.warn_once(
+                        "외부 연결 그림의 자동 다운로드를 차단했습니다. 저장 시 원본 외부 연결 관계는 유지됩니다."
+                            .to_string(),
+                    );
                     self.external_image_count += 1;
                     if self.external_image_count > crate::MAX_EXTERNAL_IMAGES_PER_DOCUMENT {
                         return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
@@ -794,6 +794,10 @@ impl DocxWalker {
                     if let Some(top) = self.paras.last_mut() {
                         top.external_images.push(ext);
                     }
+                } else {
+                    self.warn_once(
+                        "표 안의 외부 연결 그림의 자동 다운로드를 차단했습니다.".to_string(),
+                    );
                 }
                 return Ok(());
             }

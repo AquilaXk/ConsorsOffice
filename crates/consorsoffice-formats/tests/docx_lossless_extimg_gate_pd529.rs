@@ -350,3 +350,176 @@ fn ingest_compression_gate_and_document_invariants_fail_closed() {
     let report = check_rich_document_invariants(&ok_doc).unwrap();
     assert_eq!(report.external_images_checked, 1);
 }
+
+#[test]
+fn docx_lossless_regenerates_localized_heading_style_and_deduplicates_para_id() {
+    // Part A: Localized/numeric styleId ("1") mapped to "heading 1" must NOT be emitted as an
+    // orphaned w:pStyle w:val="1" against regenerated word/styles.xml; must regenerate Heading1.
+    let ct = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">",
+        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>",
+        "<Default Extension=\"xml\" ContentType=\"application/xml\"/>",
+        "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>",
+        "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>",
+        "</Types>"
+    );
+    let root_rels = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>",
+        "</Relationships>"
+    );
+    let doc_rels = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>",
+        "</Relationships>"
+    );
+    let styles = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+        "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>",
+        "<w:style w:type=\"paragraph\" w:styleId=\"1\"><w:name w:val=\"heading 1\"/></w:style>",
+        "</w:styles>"
+    );
+    let doc_xml = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ",
+        "xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\">",
+        "<w:body>",
+        "<w:p w14:paraId=\"AA112233\"><w:pPr><w:pStyle w:val=\"1\"/></w:pPr><w:r><w:t>1장 개요</w:t></w:r></w:p>",
+        "<w:p w14:paraId=\"1A2B3C4D\"><w:pPr><w:contextualSpacing/></w:pPr><w:r><w:t>복사 대상 문단</w:t></w:r></w:p>",
+        "<w:sectPr/></w:body></w:document>"
+    );
+    let src = ZipArchiveCodec::pack_compressed(&[
+        ("[Content_Types].xml".to_string(), ct.as_bytes().to_vec()),
+        ("_rels/.rels".to_string(), root_rels.as_bytes().to_vec()),
+        ("word/document.xml".to_string(), doc_xml.as_bytes().to_vec()),
+        (
+            "word/_rels/document.xml.rels".to_string(),
+            doc_rels.as_bytes().to_vec(),
+        ),
+        ("word/styles.xml".to_string(), styles.as_bytes().to_vec()),
+    ])
+    .unwrap();
+
+    let decoded = UniversalFormatConverter::decode_rich(&src, Some("localized.docx")).unwrap();
+    let DecodedContent::Document(mut doc) = decoded.content else {
+        panic!("expected document");
+    };
+    assert_eq!(doc.blocks.len(), 2);
+
+    // Part B: Simulate copying/pasting the second untouched paragraph in the editor so two
+    // paragraphs carry the identical preserved raw_xml and w14:paraId="1A2B3C4D".
+    let dup = doc.blocks[1].clone();
+    doc.blocks.push(dup);
+
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap();
+    let out_doc_xml = entry_utf8(&saved, "word/document.xml");
+
+    assert!(
+        !out_doc_xml.contains("w:pStyle w:val=\"1\""),
+        "must not emit orphaned localized styleId; got:\n{out_doc_xml}"
+    );
+    assert!(
+        out_doc_xml.contains("w:pStyle w:val=\"Heading1\""),
+        "heading must bind to regenerated Heading1 style; got:\n{out_doc_xml}"
+    );
+    assert_eq!(
+        out_doc_xml.matches("w14:paraId=\"1A2B3C4D\"").count(),
+        1,
+        "duplicate w14:paraId must never be emitted twice; got:\n{out_doc_xml}"
+    );
+
+    // Re-opening must preserve heading_level == 1 and both copies of the paragraph text.
+    let reopened = UniversalFormatConverter::decode_rich(&saved, Some("localized.docx")).unwrap();
+    let DecodedContent::Document(doc2) = reopened.content else {
+        panic!("expected document");
+    };
+    assert_eq!(doc2.blocks.len(), 3);
+    let RichBlock::Paragraph(h1) = &doc2.blocks[0] else {
+        panic!("expected heading paragraph");
+    };
+    assert_eq!(h1.heading_level, 1);
+    assert_eq!(h1.runs[0].text, "1장 개요");
+}
+
+#[test]
+fn docx_external_image_table_warning_lowercase_target_mode_and_password_ole2_gate() {
+    // 1. Lowercase TargetMode="external" in body is still blocked & preserved; external image
+    // inside a table cell emits an accurate table-cell warning without claiming preservation.
+    let ext_rels = concat!(
+        "<Relationship Id=\"rIdExtLower\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"https://cdn.invalid/a.png\" TargetMode=\"external\"/>",
+        "<Relationship Id=\"rIdExtTbl\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"https://cdn.invalid/tbl.png\" TargetMode=\"External\"/>"
+    );
+    let doc_xml_tbl_only = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ",
+        "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" ",
+        "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" ",
+        "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" ",
+        "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
+        "<w:body><w:tbl><w:tr><w:tc><w:p><w:r><w:drawing><wp:inline><wp:extent cx=\"952500\" cy=\"952500\"/>",
+        "<wp:docPr id=\"1\" name=\"TblExt\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
+        "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"1\" name=\"t\"/><pic:cNvPicPr/></pic:nvPicPr>",
+        "<pic:blipFill><a:blip r:link=\"rIdExtTbl\"/></pic:blipFill>",
+        "<pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:tc></w:tr></w:tbl>",
+        "<w:sectPr/></w:body></w:document>"
+    );
+    let tbl_src = build_raw_docx(doc_xml_tbl_only, ext_rels);
+    let tbl_dec = UniversalFormatConverter::decode_rich(&tbl_src, Some("tbl-ext.docx")).unwrap();
+    assert!(
+        tbl_dec
+            .warnings
+            .iter()
+            .any(|w| w.contains("표 안의 외부 연결 그림의 자동 다운로드를 차단")),
+        "expected honest table-cell external image warning, got: {:?}",
+        tbl_dec.warnings
+    );
+    assert!(
+        !tbl_dec
+            .warnings
+            .iter()
+            .any(|w| w.contains("저장 시 원본 외부 연결 관계는 유지")),
+        "must not falsely claim relationship preservation for dropped table-cell external image"
+    );
+
+    let doc_xml_lower = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ",
+        "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" ",
+        "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" ",
+        "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" ",
+        "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
+        "<w:body><w:p><w:r><w:drawing><wp:inline><wp:extent cx=\"952500\" cy=\"952500\"/>",
+        "<wp:docPr id=\"2\" name=\"LowerExt\" descr=\"소문자\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
+        "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"2\" name=\"l\"/><pic:cNvPicPr/></pic:nvPicPr>",
+        "<pic:blipFill><a:blip r:link=\"rIdExtLower\"/></pic:blipFill>",
+        "<pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>",
+        "<w:sectPr/></w:body></w:document>"
+    );
+    let lower_src = build_raw_docx(doc_xml_lower, ext_rels);
+    let lower_dec = UniversalFormatConverter::decode_rich(&lower_src, Some("lower.docx")).unwrap();
+    let DecodedContent::Document(lower_doc) = lower_dec.content else {
+        panic!("expected document");
+    };
+    assert!(matches!(
+        lower_doc.blocks.first(),
+        Some(RichBlock::ExternalImage(ext)) if ext.target() == "https://cdn.invalid/a.png"
+    ));
+
+    // 2. Password-open entry point must reject OLE2 header amplification before decryption.
+    let mut fake_ole2 = vec![0u8; 512];
+    fake_ole2[..8].copy_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+    fake_ole2[30..32].copy_from_slice(&9u16.to_le_bytes());
+    fake_ole2[44..48].copy_from_slice(&1_000_000u32.to_le_bytes());
+    assert!(matches!(
+        UniversalFormatConverter::decode_rich_with_password(
+            &fake_ole2,
+            Some("enc.docx"),
+            Some("secret")
+        ),
+        Err(ConsorsOfficeError::SecurityViolation(_))
+    ));
+}

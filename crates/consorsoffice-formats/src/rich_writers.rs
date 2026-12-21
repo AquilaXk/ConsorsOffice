@@ -165,6 +165,10 @@ pub(crate) fn docx_paragraph_layout(p: &RichParagraph) -> String {
 }
 
 /// `run` is the list (see `rich_list_writers`) a list paragraph belongs to.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "single-pass DOCX paragraph writer shares links, styles, and paraId dedup state"
+)]
 fn push_docx_paragraph(
     out: &mut String,
     p: &RichParagraph,
@@ -173,10 +177,12 @@ fn push_docx_paragraph(
     field: &(String, &str),
     sect_pr: Option<&str>,
     styles: &[RichStyleDef],
+    seen_para_ids: &mut std::collections::HashSet<String>,
 ) {
     // Lossless preservation (PD-538): when the paragraph originated from DOCX, no semantic field
-    // changed since read, and no structural wrapper (list numbering, section break, TOC, bookmark,
-    // text box) overrides it, re-emit the validated verbatim `<w:p>...</w:p>` bytes.
+    // changed since read, no structural wrapper (list numbering, section break, TOC, bookmark,
+    // text box) overrides it, and its `w14:paraId` has not already been emitted, re-emit the
+    // validated verbatim `<w:p>...</w:p>` bytes.
     if run.is_none()
         && field.0.is_empty()
         && field.1.is_empty()
@@ -191,8 +197,17 @@ fn push_docx_paragraph(
             if preserved.fingerprint == crate::docx_lossless::docx_paragraph_fingerprint(p)
                 && crate::docx_lossless::is_valid_preserved_docx_paragraph(&preserved.raw_xml)
             {
-                out.push_str(&preserved.raw_xml);
-                return;
+                let para_id = crate::docx_lossless::extract_docx_para_id(&preserved.raw_xml);
+                let id_unique = para_id
+                    .as_deref()
+                    .is_none_or(|id| !seen_para_ids.contains(id));
+                if id_unique {
+                    if let Some(id) = para_id {
+                        seen_para_ids.insert(id);
+                    }
+                    out.push_str(&preserved.raw_xml);
+                    return;
+                }
             }
         }
     }
@@ -326,6 +341,7 @@ fn push_docx_paragraph(
                 &(String::new(), ""),
                 None,
                 styles,
+                seen_para_ids,
             );
         }
         if text_box.paragraphs.is_empty() {
@@ -381,6 +397,7 @@ pub(crate) fn docx_rich_entries(
     let mut charts = DocxCharts::default();
     let mut image_rels = String::new();
     let mut links = DocxLinks::default();
+    let mut seen_para_ids = std::collections::HashSet::new();
     let mut toc_scope = TocScope::docx();
     let mut toc_field_cache = None;
     let section_page_xml = |section_idx: usize| -> (String, String) {
@@ -464,6 +481,7 @@ pub(crate) fn docx_rich_entries(
                     &edges,
                     inline_sect.as_deref(),
                     &doc.styles,
+                    &mut seen_para_ids,
                 );
             }
             RichBlock::Image(img) => {

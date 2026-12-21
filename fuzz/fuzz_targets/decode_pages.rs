@@ -1,0 +1,18 @@
+#![no_main]
+
+use consorsoffice_formats::{
+    DecodedContent, DocumentFormat, FormatDetector, UniversalFormatConverter,
+};
+use libfuzzer_sys::fuzz_target;
+
+fuzz_target!(|data: &[u8]| {
+    if data.len() > 2 * 1024 * 1024 {
+        return;
+    }
+    let _ = FormatDetector::detect(data, Some("fuzz.pages"));
+    if let Ok(decoded) = UniversalFormatConverter::decode_rich(data, Some("fuzz.pages")) {
+        if let DecodedContent::Document(doc) = decoded.content {
+            let _ = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None);
+        }
+    }
+});

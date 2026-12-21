@@ -1,0 +1,71 @@
+[package]
+name = "consorsoffice-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+consorsoffice-formats = { path = "../crates/consorsoffice-formats" }
+
+[[bin]]
+name = "decode_docx"
+path = "fuzz_targets/decode_docx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_xlsx"
+path = "fuzz_targets/decode_xlsx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_xls"
+path = "fuzz_targets/decode_xls.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_pptx"
+path = "fuzz_targets/decode_pptx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_odf"
+path = "fuzz_targets/decode_odf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_pages"
+path = "fuzz_targets/decode_pages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_pdf"
+path = "fuzz_targets/decode_pdf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_hwp_hwpx"
+path = "fuzz_targets/decode_hwp_hwpx.rs"
+test = false
+doc = false
+bench = false

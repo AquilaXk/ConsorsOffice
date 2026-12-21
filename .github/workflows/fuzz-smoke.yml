@@ -1,0 +1,94 @@
+name: Fuzz Smoke
+
+# Nightly coverage-guided fuzz smoke across all 8 isolated `fuzz/` decoder targets, seeded from
+# the pinned real-document corpus (`fixtures/real-corpus/` and `crates/consorsoffice-formats/tests/fixtures/pages/`).
+on:
+  schedule:
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds_per_target:
+        description: "libFuzzer max_total_time per target in seconds"
+        type: string
+        required: false
+        default: "60"
+
+concurrency:
+  group: fuzz-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: "10"
+
+jobs:
+  fuzz-smoke:
+    name: fuzz-smoke (${{ matrix.target }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: decode_docx
+            seeds: fixtures/real-corpus/docx
+          - target: decode_xlsx
+            seeds: fixtures/real-corpus/xlsx
+          - target: decode_xls
+            seeds: fixtures/real-corpus/xls
+          - target: decode_pptx
+            seeds: fixtures/real-corpus/pptx
+          - target: decode_odf
+            seeds: fixtures/real-corpus/odt fixtures/real-corpus/ods fixtures/real-corpus/odp
+          - target: decode_pages
+            seeds: crates/consorsoffice-formats/tests/fixtures/pages
+          - target: decode_pdf
+            seeds: fixtures/real-corpus/pdf
+          - target: decode_hwp_hwpx
+            seeds: fixtures/real-corpus/hwp fixtures/real-corpus/hwpx
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install nightly Rust toolchain for libFuzzer sanitizer instrumentation
+        run: |
+          set -euo pipefail
+          rustup toolchain install nightly --profile minimal
+          rustup default nightly
+          rustc --version
+
+      - name: Cache fuzz build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz -> target
+          key: fuzz-nightly-${{ matrix.target }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Install cargo-fuzz
+        run: |
+          set -euo pipefail
+          if ! command -v cargo-fuzz >/dev/null 2>&1; then
+            cargo +nightly install cargo-fuzz --locked
+          fi
+
+      - name: Run bounded libFuzzer smoke on ${{ matrix.target }}
+        env:
+          TARGET: ${{ matrix.target }}
+          SEED_DIRS: ${{ matrix.seeds }}
+          SECONDS: ${{ inputs.seconds_per_target || '60' }}
+        run: |
+          set -euo pipefail
+          CORPUS_DIR="$RUNNER_TEMP/fuzz-corpus-$TARGET"
+          mkdir -p "$CORPUS_DIR"
+          for dir in $SEED_DIRS; do
+            cp -f "$dir"/* "$CORPUS_DIR/"
+          done
+          cargo +nightly fuzz run "$TARGET" "$CORPUS_DIR" -- \
+            -max_total_time="$SECONDS" \
+            -timeout=15 \
+            -rss_limit_mb=2048

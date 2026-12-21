@@ -49,7 +49,7 @@ ConsorsOffice/
 ├── crates/consorsoffice-formats/        # 포맷 레지스트리, 코덱, 보안 가드, BASE·BOARD 패키지 (`PD-269` 허용 의존 사용, `PD-411`·`PD-414`·`PD-415` 클린룸)
 ├── crates/consorsoffice-sheet/          # 수식 엔진(314종 내장 함수), 피벗, 증분 재계산 DAG (`PD-409`·`PD-412`·`PD-413` 클린룸)
 ├── crates/consorsoffice-layout/         # 쪽·슬라이드 조판 모델 (직접 외부 의존 0)
-├── crates/consorsoffice-app/            # IPC 라우터, 코파일럿 엔진, `--serve`, `--self-test`, `ui/` 모듈화 WebUI(1,000줄 미만 경계, `PD-375` 디자인 가드)
+├── crates/consorsoffice-app/            # IPC 라우터, 코파일럿 엔진, `--serve`, `--self-test`, `ui/` 모듈화 WebUI(`PD-375` 디자인 가드, `PD-543` 비차단 줄 수 안내)
 ├── crates/consorsoffice-desktop/        # Tauri v2 셸: 창, 저장, PDF 내보내기·편집 워커, 코파일럿 전송, macOS 네이티브 메뉴 (`native_menu/`)
 ├── apps/hwp-studio/                  # 고정된 rhwp 위의 한글 편집기 오버레이
 ├── apps/quicklook/                   # macOS 빠른 보기 확장(별도 워크스페이스)

@@ -22,6 +22,12 @@ import { findHtmlSinkViolations } from "./html-sink-rule.mjs";
 import { findIntakeViolations } from "./intake-rules.mjs";
 import { findServeReleaseViolations } from "./release-serve-rule.mjs";
 import { checkDesktopBundleConfig } from "./desktop-file-associations.mjs";
+import {
+  collectLineCountWarnings,
+  countSourceLines,
+  isLineAdvisoryScoped,
+  reportHygieneOutcome,
+} from "./line-count-advisory.mjs";
 
 const ROOT = process.cwd();
 
@@ -348,6 +354,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-sort-comparator-rule.mjs",
   "scripts/release-serve-rule.mjs",
   "scripts/test-release-serve-rule.mjs",
+  "scripts/line-count-advisory.mjs",
+  "scripts/test-line-count-advisory.mjs",
   "scripts/test-webui-sheet-format.mjs",
   "scripts/test-webui-sheet-styles.mjs",
   "scripts/verify-licenses.mjs",
@@ -486,6 +494,7 @@ function compareCodeUnits(a, b) {
 }
 
 const errors = [];
+const lineAdvisoryEntries = [];
 
 // PD-086: `--serve` is a developer/CI mode; the release workflow must not publish it.
 {
@@ -649,10 +658,7 @@ for (const uiRel of ["crates/consorsoffice-app/ui/index.html", "crates/consorsof
     }
   }
   if (uiRel.endsWith(".js")) {
-    const lineCount = uiText.split("\n").length - (uiText.endsWith("\n") ? 1 : 0);
-    if (lineCount >= 1000) {
-      errors.push(`WebUI JS file ${uiRel} exceeds 1,000-line ceiling (${lineCount} lines)`);
-    }
+    lineAdvisoryEntries.push({ rel: uiRel, lineCount: countSourceLines(uiText) });
     for (const violation of findHtmlSinkViolations(uiText, uiRel)) {
       errors.push(`Prohibited HTML sink in ${uiRel} (${violation})`);
     }
@@ -662,29 +668,12 @@ for (const uiRel of ["crates/consorsoffice-app/ui/index.html", "crates/consorsof
   }
 }
 
-// Sources under these roots stay below the 1,000-line ceiling (Rust and the hwp-studio overlay TypeScript).
-const LINE_CEILING_ROOTS = [
-  "crates/consorsoffice-sheet/src/",
-  "crates/consorsoffice-formats/src/",
-  "crates/consorsoffice-layout/src/",
-  "crates/consorsoffice-app/src/",
-  "crates/consorsoffice-desktop/src/",
-  "apps/hwp-studio/src/",
-  "apps/quicklook/rust/src/",
-];
-const LINE_CEILING_EXTENSIONS = [".rs", ".ts"];
-
+// Non-blocking line-count advisory (PD-543) and hwp-studio TypeScript HTML-sink checks.
 for (const file of files) {
   const rel = path.relative(ROOT, file).replaceAll("\\", "/");
-  if (
-    LINE_CEILING_ROOTS.some((root) => rel.startsWith(root)) &&
-    LINE_CEILING_EXTENSIONS.some((extension) => rel.endsWith(extension))
-  ) {
+  if (!rel.startsWith("crates/consorsoffice-app/ui/") && isLineAdvisoryScoped(rel)) {
     const sourceText = fs.readFileSync(file, "utf8");
-    const lineCount = sourceText.split("\n").length - (sourceText.endsWith("\n") ? 1 : 0);
-    if (lineCount >= 1000) {
-      errors.push(`Source file ${rel} exceeds 1,000-line ceiling (${lineCount} lines)`);
-    }
+    lineAdvisoryEntries.push({ rel, lineCount: countSourceLines(sourceText) });
     if (rel.startsWith("apps/hwp-studio/src/") && rel.endsWith(".ts")) {
       for (const violation of findHtmlSinkViolations(sourceText, rel)) {
         errors.push(`Prohibited HTML sink in ${rel} (${violation})`);
@@ -932,11 +921,12 @@ if (
   }
 }
 
-if (errors.length > 0) {
-  console.error(["Repository hygiene check failed:", ...errors.map((err) => `  - ${err}`)].join("\n"));
-  process.exitCode = 1;
-} else {
-  console.log(
-    `Repository hygiene check passed (${files.length} repository files inspected, ${REQUIRED_TRACKED_CONTRACTS.length} required contracts verified, 0 local-only files tracked, WebUI CSP/XSS & numeric doc-sync guards verified).`
-  );
+const lineCountWarnings = collectLineCountWarnings(lineAdvisoryEntries);
+const exitCode = reportHygieneOutcome({
+  errors,
+  warnings: lineCountWarnings,
+  passMessage: `Repository hygiene check passed (${files.length} repository files inspected, ${REQUIRED_TRACKED_CONTRACTS.length} required contracts verified, 0 local-only files tracked, WebUI CSP/XSS & numeric doc-sync guards verified).`,
+});
+if (exitCode !== 0) {
+  process.exitCode = exitCode;
 }

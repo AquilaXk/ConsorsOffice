@@ -9308,3 +9308,14 @@
 - **Alternatives rejected** 고지 문구 전수 제거(HWP 공개 문서 저작권 조건 위반), 제품 정보 창 상단 강조 상자 유지(일상 확인 시 과도한 시각 부각), 참조 앱 확인 없이 일치했다고 기재하기(사실 불일치), 차단 아이콘을 임의 도형으로 직접 그리기(소스 패스 1:1 불일치).
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/verify-licenses.mjs`, `node --test scripts/test-about-notice.mjs scripts/test-design-guard.mjs scripts/test-webui-theme.mjs scripts/test-webui-no-explanations.mjs scripts/test-hwp-studio-ko-overrides.mjs scripts/test-webui-docx-lossless-extimg-conflict-pd529.mjs`, 전체 Node 스위트, 전체 WebKit DOM 4샤드, `.scratch/shots/{before,after}/revisions-fix-{about,extimg}-{light,dark}.png`.
 - **Revisit when** 참조 앱의 외부 연결 그림 차단 화면을 실측으로 확인할 수 있게 되거나 사용자 명시 승인 단건 그림 로드 기능을 도입할 때.
+
+## PD-543: 소스 파일 1,000줄 하드 상한 제거 및 비차단 안내 경고 전환
+
+- **Status** Implemented (2026-12-21, QA 승인). 가드: `scripts/{check-repo-hygiene.mjs,line-count-advisory.mjs}`, 시험: `scripts/{test-line-count-advisory.mjs,test-webui-shell-chrome.mjs,test-webui-windows.mjs}`, CI 범위·가중치: `scripts/{ci-select-scope.mjs,node-test-weights.json}`, 문서: `docs/{DEVELOPMENT.md,architecture.md,policy-decisions.md}`.
+- **Context** 기존 위생 가드(`scripts/check-repo-hygiene.mjs`)와 일부 WebUI 시험이 UI `.js` 및 Rust/TypeScript 소스에 1,000줄 미만 하드 실패를 강제하면서 980~999줄 구간에 28개 파일이 밀집하는 인위 줄 조정·파편화 부작용이 생겼다. 대규모 오픈소스 편집기·UI·데스크톱 프레임워크 저장소 7곳의 린트·위생 설정을 직접 확인한 결과, 전원이 파일 줄 수 하드 제한(`max-lines`)을 두지 않고 실제 결함(보안·순환 의존·차단 I/O 등)만 차단한다.
+- **Decision (`PD-543`)**
+  1. **하드 실패 제거**: `scripts/check-repo-hygiene.mjs`의 WebUI `.js` 및 크레이트 `.rs`/오버레이 `.ts` 1,000줄 상한 `errors` 차단을 제거한다. `scripts/test-webui-shell-chrome.mjs`와 `scripts/test-webui-windows.mjs`의 `< 1000` 단언도 함께 정리하고 모듈 등록·스모크 배선 검증은 유지한다.
+  2. **비차단 안내 경고(`scripts/line-count-advisory.mjs`)**: 1,000줄 초과(`> 1000`) 파일만 단일 패스 무할당 라인 카운터로 집계해 비차단 경고(`console.warn`)로 출력하되 종료 코드는 항상 0을 유지한다(초과 파일 0건일 때는 경고 미출력). HTML 싱크·CSP·금지 용어 등 보안·정확성 가드는 그대로 Fail-Closed로 유지한다.
+- **Trade-offs** 대형 파일이 빌드 실패 없이 커질 수 있으므로 책임 경계 분리는 코드 리뷰와 중복·복잡도 점검에 맡긴다. 비차단 경고조차 CI 로그 노이즈로 누적되면 경고 출력 자체를 제거할 수 있다.
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-line-count-advisory.mjs scripts/test-webui-shell-chrome.mjs scripts/test-webui-windows.mjs scripts/test-ci-select-scope.mjs scripts/test-shard-node-tests.mjs scripts/test-sort-comparator-rule.mjs scripts/test-hwp-studio.mjs scripts/test-rhwp-upstream.mjs scripts/test-oss-names.mjs`.
+- **Revisit when** 1,000줄 초과 파일이 다수 누적되어 비차단 경고 출력이 CI 로그 노이즈가 될 때(경고 완전 제거 검토).

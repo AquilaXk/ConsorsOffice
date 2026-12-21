@@ -54,6 +54,7 @@ export const GUARD_TESTS = [
   "test-html-sink-rule.mjs",
   "test-intake-rules.mjs",
   "test-latest-guard.mjs",
+  "test-line-count-advisory.mjs",
   "test-macos-verification.mjs",
   "test-merge-lcov.mjs",
   "test-oss-names.mjs",
@@ -397,6 +398,7 @@ export function classifyChangedPaths(changedPaths) {
 
     if (
       p === "scripts/check-repo-hygiene.mjs" ||
+      p === "scripts/line-count-advisory.mjs" ||
       p === "scripts/prohibited-terms.mjs" ||
       p === "scripts/check-commit-messages.mjs" ||
       p === "scripts/html-sink-rule.mjs" ||

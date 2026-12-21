@@ -56,6 +56,7 @@
   "test-hwp-stylebar-combo-height.mjs": 1,
   "test-intake-rules.mjs": 1,
   "test-latest-guard.mjs": 1,
+  "test-line-count-advisory.mjs": 1,
   "test-merge-lcov.mjs": 1,
   "test-oss-names.mjs": 1,
   "test-post-release-check.mjs": 1,

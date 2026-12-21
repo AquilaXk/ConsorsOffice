@@ -1,42 +1,38 @@
-//! The style objects of the document: the stylesheet and the styles it lists, the list and column
-//! styles, the theme with its drawing presets, and the variations a document's own formatting
-//! needs (a paragraph with an alignment, a run with a look).
+//! Document stylesheet, default paragraph/list/column/cell styles, drawing presets, theme
+//! palette, and cached anonymous style variations.
 //!
-//! The graph follows the least document that the independent implementation named below reports
-//! the app opening. What is chosen rather than required (fonts, sizes, the colour palette, the
-//! margins) is this project's own: the values are not copied from any app's templates.
-//!
-//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig), `src/create.rs` 의 `pages`(592-790행),
-//! `stylesheet_archive`(841-883행), `paragraph_style`·`list_style`·`column_style`(919-1056행),
-//! `theme_presets`·`numbers_theme_with`(2263-2400행)와 `src/style.rs` 의 `register_variation`
-//! (1205-1225행), `src/document.rs` 의 `format_text`(8950-9090행)에서 객체 구성·필드 번호·
-//! 변형 스타일 규칙(이름·식별자 없음, 부모와 변형 표시, `override_count`)을 따름. 한 메시지 안의
-//! 반복 필드는 필드 번호 오름차순으로 모아 쓰도록 순서를 바꿈.
+//! Named styles carry display names and canonical identifiers registered in `DocumentStylesheet`.
+//! Formatting overrides on paragraphs, character runs, lists, multi-column sections, and table
+//! cells are materialized once per distinct key as anonymous variation styles (no name or
+//! identifier, parent reference, `is_variation = 1`, and accurate `override_count`).
+
+use std::collections::{BTreeMap, HashSet};
 
 use super::package::{Blueprint, ComponentId, ROOT};
 use super::wire::{bytes, float, msg, reference, string, varint, Fld};
+use crate::pages_schema::{compact_para, para_props, table, ty};
 use crate::{
     ConsorsOfficeError, RichAlignment, RichColumns, RichDefaults, RichLineSpacing, RichListNumber,
     RichNumberEnclosure, RichNumberFormat, RichScript, MAX_PARA_SPACING_TWIPS,
 };
-use std::collections::BTreeMap;
-
-use crate::pages_schema::{compact_para, para_props, table, ty};
 
 const TYPE_STYLESHEET: u32 = 401;
 const TYPE_CHARACTER_STYLE: u32 = 2021;
-const TYPE_PARAGRAPH_STYLE: u32 = 2022;
-const TYPE_LIST_STYLE: u32 = 2023;
-const TYPE_COLUMN_STYLE: u32 = 2024;
+const TYPE_PARAGRAPH_STYLE: u32 = ty::PARA_STYLE;
+const TYPE_LIST_STYLE: u32 = ty::LIST_STYLE;
+const TYPE_COLUMN_STYLE: u32 = ty::COLUMN_STYLE;
 const TYPE_SHAPE_STYLE: u32 = 2025;
 const TYPE_MEDIA_STYLE: u32 = 3016;
 const TYPE_CELL_STYLE: u32 = ty::CELL_STYLE;
 
-/// Body text: 11 pt, black (`AppleSDGothicNeo-Regular`). Headings 1-6 use `AppleSDGothicNeo-Bold`.
-pub(super) const BODY_POINTS: f32 = 11.0;
+const BODY_POINTS: f32 = 11.0;
 const HEADING_POINTS: [f32; 6] = [18.0, 16.0, 14.0, 13.0, 12.0, 11.0];
+const BODY_FONT: &str = "AppleSDGothicNeo-Regular";
+const HEADING_FONT: &str = "AppleSDGothicNeo-Bold";
+const DEFAULT_TAB_STOPS_PT: f32 = 36.0;
+const ALIGN_NATURAL: u64 = 4;
 
-/// Size in half-points of a paragraph's text (heading 1 to 6, else body): what a run without a size is drawn at.
+/// Default paragraph font size in half-points for `heading_level` (`0` = Body, `1..=6` = Heading).
 pub(super) fn default_half_points(heading_level: u8) -> u16 {
     let points = match usize::from(heading_level).min(6) {
         0 => BODY_POINTS,
@@ -44,15 +40,9 @@ pub(super) fn default_half_points(heading_level: u8) -> u16 {
     };
     (points * 2.0) as u16
 }
-const BODY_FONT: &str = "AppleSDGothicNeo-Regular";
-const HEADING_FONT: &str = "AppleSDGothicNeo-Bold";
-const DEFAULT_TAB_STOPS_PT: f32 = 36.0;
 
-/// Paragraph alignment values (`ParagraphStyle` bag field 1): 4 is "natural".
-const ALIGN_NATURAL: u64 = 4;
-
-/// `(kind, count, theme field, is a media style)`: six line styles, six shape styles, one text-box
-/// style, six picture styles, six movie styles and one drawing line style.
+/// Theme drawing preset groups: `(prefix, count, theme_field_number, is_media_style)`.
+/// Total: 26 presets (6 line, 6 shape, 1 text box, 6 image, 6 movie, 1 drawing line).
 const DRAWING_PRESETS: [(&str, usize, u32, bool); 6] = [
     ("line-style", 6, 4, false),
     ("shape-style", 6, 5, false),
@@ -70,9 +60,15 @@ const TEXT_BOX_IDENTIFIER: &str = "textbox-style-preset-0";
 const IMAGE_IDENTIFIER: &str = "image-style-preset-0";
 const TABLE_CELL_IDENTIFIER: &str = "tableCell-0-bodyStyle";
 
-/// `TSP.Color` in sRGB: model 1, three channels, alpha, the colour space (field 12) and the
-/// field that follows it. A colour is complete or it is nothing.
-fn color(red: f32, green: f32, blue: f32) -> Vec<Fld> {
+/// Twenty-seven theme palette colors (neutrals followed by two accent rows).
+const THEME_PALETTE: [u32; 27] = [
+    0xFFFFFF, 0xE6E6E6, 0xBFBFBF, 0x8C8C8C, 0x595959, 0x000000, 0xB3E0FF, 0x66B8FF, 0x1F7FD1,
+    0x0F4C8A, 0xE86A5C, 0xF08C3A, 0xF2C94C, 0x6FB05C, 0x4A74C9, 0x8A58A8, 0xC2527A, 0x666666,
+    0xA6A6A6, 0xF2F2F2, 0xFAD9D9, 0xD9FAD9, 0xD9D9FA, 0xFAFAD9, 0xD9FAFA, 0xFAD9FA, 0x7F7F7F,
+];
+
+/// Full sRGB `TSP.Color` fields: model 1, RGBA channels, color space 1, and trailing float.
+fn srgb_color(red: f32, green: f32, blue: f32) -> Vec<Fld> {
     vec![
         varint(1, 1),
         float(3, red),
@@ -84,15 +80,16 @@ fn color(red: f32, green: f32, blue: f32) -> Vec<Fld> {
     ]
 }
 
-pub(super) fn rgb(bytes: [u8; 3]) -> Vec<Fld> {
-    color(
-        f32::from(bytes[0]) / 255.0,
-        f32::from(bytes[1]) / 255.0,
-        f32::from(bytes[2]) / 255.0,
+/// Converts an 8-bit RGB triple into a complete `TSP.Color` field list.
+pub(super) fn rgb(channels: [u8; 3]) -> Vec<Fld> {
+    srgb_color(
+        f32::from(channels[0]) / 255.0,
+        f32::from(channels[1]) / 255.0,
+        f32::from(channels[2]) / 255.0,
     )
 }
 
-/// The look a run asks for; only set properties are written.
+/// Character formatting variation key; only non-default properties are emitted.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct CharLook {
     pub bold: bool,
@@ -104,7 +101,7 @@ pub(super) struct CharLook {
     pub color: Option<[u8; 3]>,
     pub highlight: Option<[u8; 3]>,
     pub script: u8,
-    /// Tracking (field 27), the letter spacing in per-mille of the font size; 0 is none.
+    /// Letter spacing (`tracking`, field 27) in per-mille of font size; `0` means unset.
     pub tracking_permille: i32,
 }
 
@@ -131,7 +128,7 @@ impl CharLook {
     }
 }
 
-/// Paragraph-level overrides relative to a base paragraph style (`Body` or `Heading 1..6`).
+/// Paragraph formatting variation key relative to a base paragraph style (`Body` or `Heading 1..6`).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub(super) struct ParaLook {
     pub alignment: Option<u64>,
@@ -155,7 +152,7 @@ impl ParaLook {
     }
 }
 
-/// List style variation key (`Bullet` or ordered `LIST_LEVEL_NUMBER_FORMATS` code).
+/// List style variation key: unordered bullets or an ordered number format code.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum ListLook {
     Bullet,
@@ -164,22 +161,23 @@ pub(super) enum ListLook {
 
 impl ListLook {
     pub(super) fn ordered_code(num: RichListNumber) -> u64 {
-        let group = match num.enclosure {
+        let enclosure_offset = match num.enclosure {
             RichNumberEnclosure::Dot => 0,
             RichNumberEnclosure::Parentheses => 1,
             RichNumberEnclosure::RightParenthesis => 2,
         };
         match num.format {
-            RichNumberFormat::Decimal => group,
-            RichNumberFormat::UpperRoman => 3 + group,
-            RichNumberFormat::LowerRoman => 6 + group,
-            RichNumberFormat::LowerLatin => 9 + group,
-            RichNumberFormat::UpperLatin => 12 + group,
+            RichNumberFormat::Decimal => enclosure_offset,
+            RichNumberFormat::UpperRoman => 3 + enclosure_offset,
+            RichNumberFormat::LowerRoman => 6 + enclosure_offset,
+            RichNumberFormat::LowerLatin => 9 + enclosure_offset,
+            RichNumberFormat::UpperLatin => 12 + enclosure_offset,
             RichNumberFormat::HangulSyllable => 45,
         }
     }
 }
 
+/// Manages `DocumentStylesheet`, named base styles, drawing presets, and deduplicated variations.
 pub(super) struct Styles {
     pub stylesheet: u64,
     pub body: u64,
@@ -191,22 +189,17 @@ pub(super) struct Styles {
     component: ComponentId,
     null_character: u64,
     column: u64,
-    /// `(internal identifier, style)` of the styles the stylesheet keys by name.
     named: Vec<(String, u64)>,
-    /// Variations by parent, in creation order: `(parent, children)`.
     families: Vec<(u64, Vec<u64>)>,
     paragraph_variations: BTreeMap<(u64, ParaLook), u64>,
     character_variations: BTreeMap<CharLook, u64>,
     list_variations: BTreeMap<ListLook, u64>,
     column_variations: BTreeMap<(u8, bool, u32), u64>,
     cell_variations: BTreeMap<[u8; 3], u64>,
-    /// `(theme field, style)` of every drawing preset.
     presets: Vec<(u32, u64)>,
 }
 
-/// The line spacing message of a paragraph property bag (`mode` 1, `amount` 2): the multiple as a
-/// fraction of the single line, the lengths in points.
-fn line_spacing_message(spacing: RichLineSpacing) -> Fld {
+fn line_spacing_field(spacing: RichLineSpacing) -> Fld {
     let (mode, amount) = match spacing {
         RichLineSpacing::Multiple(pct) => (compact_para::SPACING_MULTIPLE, f32::from(pct) / 100.0),
         RichLineSpacing::AtLeast(twips) => (compact_para::SPACING_MINIMUM, f32::from(twips) / 20.0),
@@ -222,14 +215,15 @@ fn line_spacing_message(spacing: RichLineSpacing) -> Fld {
     )
 }
 
-fn header(name: Option<(&str, &str)>, stylesheet: u64) -> Fld {
-    let mut fields = Vec::new();
-    if let Some((display, identifier)) = name {
-        fields.push(string(1, display));
-        fields.push(string(2, identifier));
-    }
-    fields.push(reference(5, stylesheet));
-    msg(1, fields)
+fn named_header(display: &str, identifier: &str, stylesheet: u64) -> Fld {
+    msg(
+        1,
+        vec![
+            string(1, display),
+            string(2, identifier),
+            reference(5, stylesheet),
+        ],
+    )
 }
 
 fn variation_header(parent: u64, stylesheet: u64) -> Fld {
@@ -239,9 +233,9 @@ fn variation_header(parent: u64, stylesheet: u64) -> Fld {
     )
 }
 
-fn list_style(stylesheet: u64) -> Vec<Fld> {
+fn build_list_style(stylesheet: u64) -> Vec<Fld> {
     let mut fields = vec![
-        header(Some(("None", LIST_IDENTIFIER)), stylesheet),
+        named_header("None", LIST_IDENTIFIER, stylesheet),
         varint(10, 4),
     ];
     fields.extend((0..9).map(|_| varint(11, 0)));
@@ -250,9 +244,9 @@ fn list_style(stylesheet: u64) -> Vec<Fld> {
     fields
 }
 
-fn column_style(stylesheet: u64) -> Vec<Fld> {
+fn build_column_style(stylesheet: u64) -> Vec<Fld> {
     vec![
-        header(Some(("None", "column-style-default")), stylesheet),
+        named_header("None", "column-style-default", stylesheet),
         varint(10, 9),
         msg(
             11,
@@ -268,7 +262,7 @@ fn column_style(stylesheet: u64) -> Vec<Fld> {
     ]
 }
 
-fn paragraph_style(
+fn build_paragraph_style(
     name: &str,
     identifier: &str,
     size: f32,
@@ -277,7 +271,7 @@ fn paragraph_style(
     list: u64,
     defaults: Option<&RichDefaults>,
 ) -> Vec<Fld> {
-    let ink = || color(0.0, 0.0, 0.0);
+    let default_font = if bold { HEADING_FONT } else { BODY_FONT };
     let (size_pt, font_name, align_code, tab_pt) = match defaults {
         Some(d) => {
             let sz = f32::from(d.size_half_points.clamp(12, 400)) / 2.0;
@@ -286,29 +280,25 @@ fn paragraph_style(
                 .as_deref()
                 .map(str::trim)
                 .filter(|s| !s.is_empty() && s.len() <= 128 && !s.chars().any(char::is_control))
-                .unwrap_or(if bold { HEADING_FONT } else { BODY_FONT });
+                .unwrap_or(default_font);
             let align = match d.alignment {
-                Some(RichAlignment::Left) => 0,
-                Some(RichAlignment::Right) => 1,
-                Some(RichAlignment::Center) => 2,
-                Some(RichAlignment::Justify) => 3,
+                Some(RichAlignment::Left) => para_props::ALIGN_LEFT,
+                Some(RichAlignment::Right) => para_props::ALIGN_RIGHT,
+                Some(RichAlignment::Center) => para_props::ALIGN_CENTER,
+                Some(RichAlignment::Justify) => para_props::ALIGN_JUSTIFY,
                 None => ALIGN_NATURAL,
             };
             let tab = d.tab_stop_twips.clamp(20, 31_680) as f32 / 20.0;
             (sz, f, align, tab)
         }
-        None => (
-            size,
-            if bold { HEADING_FONT } else { BODY_FONT },
-            ALIGN_NATURAL,
-            DEFAULT_TAB_STOPS_PT,
-        ),
+        None => (size, default_font, ALIGN_NATURAL, DEFAULT_TAB_STOPS_PT),
     };
-    let mut para_bag = vec![varint(1, align_code), float(4, tab_pt)];
+
+    let mut para_bag = vec![varint(para_props::ALIGNMENT, align_code), float(4, tab_pt)];
     if let Some(d) = defaults {
         if d.line_240ths > 0 && d.line_240ths != 240 {
             let pct = d.line_percent().clamp(10, 1_000) as u16;
-            para_bag.push(line_spacing_message(RichLineSpacing::Multiple(pct)));
+            para_bag.push(line_spacing_field(RichLineSpacing::Multiple(pct)));
         }
         if d.space_after_twips > 0 {
             para_bag.push(float(
@@ -324,11 +314,11 @@ fn paragraph_style(
         }
     }
     para_bag.push(reference(40, list));
+
+    // Six character properties plus all emitted paragraph properties.
     let override_count = 6u64 + para_bag.len() as u64;
     vec![
-        header(Some((name, identifier)), stylesheet),
-        // `override_count`: six character properties plus the paragraph properties below. A style
-        // whose bags hold properties while this says nothing is treated as setting none.
+        named_header(name, identifier, stylesheet),
         varint(10, override_count),
         msg(
             11,
@@ -337,41 +327,15 @@ fn paragraph_style(
                 varint(2, 0),
                 float(3, size_pt),
                 string(5, font_name),
-                msg(7, ink()),
-                // The fill drawn inside the glyphs is the colour the app paints with.
-                msg(46, vec![msg(1, ink())]),
+                msg(7, srgb_color(0.0, 0.0, 0.0)),
+                msg(46, vec![msg(1, srgb_color(0.0, 0.0, 0.0))]),
             ],
         ),
         msg(12, para_bag),
     ]
 }
 
-/// A drawing preset style (`kind-preset-n`): a shape-like style holds its property bag one level
-/// down, a media style has no fill so its bag starts one field lower.
-fn shape_preset(identifier: &str, stylesheet: u64, text_box: bool) -> Vec<Fld> {
-    let mut bag = vec![bytes(1, Vec::new())];
-    if text_box {
-        bag.push(no_stroke());
-    }
-    vec![msg(
-        1,
-        vec![
-            msg(1, vec![string(2, identifier), reference(5, stylesheet)]),
-            varint(10, if text_box { 2 } else { 1 }),
-            msg(11, bag),
-        ],
-    )]
-}
-
-fn media_preset(identifier: &str, stylesheet: u64) -> Vec<Fld> {
-    vec![
-        msg(1, vec![string(2, identifier), reference(5, stylesheet)]),
-        msg(11, vec![bytes(1, Vec::new())]),
-    ]
-}
-
-/// `TSD.StrokeArchive` saying "no outline": black, 1 pt, the empty pattern (type 2).
-fn no_stroke() -> Fld {
+fn no_stroke_field() -> Fld {
     msg(
         2,
         vec![
@@ -394,24 +358,39 @@ fn no_stroke() -> Fld {
     )
 }
 
-/// Twenty-seven theme colours: neutrals, then two rows of hues.
-const PALETTE: [u32; 27] = [
-    0xFFFFFF, 0xE6E6E6, 0xBFBFBF, 0x8C8C8C, 0x595959, 0x000000, 0xB3E0FF, 0x66B8FF, 0x1F7FD1,
-    0x0F4C8A, 0xE86A5C, 0xF08C3A, 0xF2C94C, 0x6FB05C, 0x4A74C9, 0x8A58A8, 0xC2527A, 0x666666,
-    0xA6A6A6, 0xF2F2F2, 0xFAD9D9, 0xD9FAD9, 0xD9D9FA, 0xFAFAD9, 0xD9FAFA, 0xFAD9FA, 0x7F7F7F,
-];
+fn shape_preset(identifier: &str, stylesheet: u64, with_no_stroke: bool) -> Vec<Fld> {
+    let mut bag = vec![bytes(1, Vec::new())];
+    if with_no_stroke {
+        bag.push(no_stroke_field());
+    }
+    vec![msg(
+        1,
+        vec![
+            msg(1, vec![string(2, identifier), reference(5, stylesheet)]),
+            varint(10, if with_no_stroke { 2 } else { 1 }),
+            msg(11, bag),
+        ],
+    )]
+}
+
+fn media_preset(identifier: &str, stylesheet: u64) -> Vec<Fld> {
+    vec![
+        msg(1, vec![string(2, identifier), reference(5, stylesheet)]),
+        msg(11, vec![bytes(1, Vec::new())]),
+    ]
+}
 
 impl Styles {
-    /// Creates the named styles and the drawing presets in a new `DocumentStylesheet` component.
+    /// Creates `DocumentStylesheet` and all base named styles and 26 drawing presets.
     pub(super) fn define(
         bp: &mut Blueprint,
         defaults: Option<&RichDefaults>,
     ) -> Result<Self, ConsorsOfficeError> {
         let (component, stylesheet) = bp.component("DocumentStylesheet");
-        let list = bp.add(component, TYPE_LIST_STYLE, &list_style(stylesheet))?;
+        let list = bp.add(component, TYPE_LIST_STYLE, &build_list_style(stylesheet))?;
         let mut named = vec![(LIST_IDENTIFIER.to_string(), list)];
 
-        let body_fields = paragraph_style(
+        let body_fields = build_paragraph_style(
             "Body",
             BODY_IDENTIFIER,
             BODY_POINTS,
@@ -422,14 +401,15 @@ impl Styles {
         );
         let body = bp.add(component, TYPE_PARAGRAPH_STYLE, &body_fields)?;
         named.push((BODY_IDENTIFIER.to_string(), body));
+
         let mut headings = [0u64; 6];
-        for (index, slot) in headings.iter_mut().enumerate() {
-            let name = format!("Heading {}", index + 1);
+        for (idx, slot) in headings.iter_mut().enumerate() {
+            let name = format!("Heading {}", idx + 1);
             let identifier = format!("text-0-paragraphstyle-{name}");
-            let fields = paragraph_style(
+            let fields = build_paragraph_style(
                 &name,
                 &identifier,
-                HEADING_POINTS[index],
+                HEADING_POINTS[idx],
                 true,
                 stylesheet,
                 list,
@@ -439,7 +419,11 @@ impl Styles {
             named.push((identifier, *slot));
         }
 
-        let column = bp.add(component, TYPE_COLUMN_STYLE, &column_style(stylesheet))?;
+        let column = bp.add(
+            component,
+            TYPE_COLUMN_STYLE,
+            &build_column_style(stylesheet),
+        )?;
         let body_column = bp.add(
             component,
             TYPE_COLUMN_STYLE,
@@ -448,36 +432,28 @@ impl Styles {
         let null_character = bp.add(
             component,
             TYPE_CHARACTER_STYLE,
-            &[header(
-                Some(("None", NULL_CHARACTER_IDENTIFIER)),
-                stylesheet,
-            )],
+            &[named_header("None", NULL_CHARACTER_IDENTIFIER, stylesheet)],
         )?;
         named.push((NULL_CHARACTER_IDENTIFIER.to_string(), null_character));
 
-        // The theme's drawing presets: without them the app looks for a preset at load and
-        // refuses the document. Nothing in the body uses them.
-        let mut presets = Vec::new();
-        for (kind, count, field, media) in DRAWING_PRESETS {
-            for index in 0..count {
-                let identifier = format!("{kind}-preset-{index}");
-                let fields = if media {
-                    media_preset(&identifier, stylesheet)
+        let mut presets = Vec::with_capacity(26);
+        for (kind, count, theme_field, is_media) in DRAWING_PRESETS {
+            for idx in 0..count {
+                let identifier = format!("{kind}-preset-{idx}");
+                let (type_id, fields) = if is_media {
+                    (TYPE_MEDIA_STYLE, media_preset(&identifier, stylesheet))
                 } else {
-                    shape_preset(&identifier, stylesheet, kind == "textbox-style")
-                };
-                let type_id = if media {
-                    TYPE_MEDIA_STYLE
-                } else {
-                    TYPE_SHAPE_STYLE
+                    (
+                        TYPE_SHAPE_STYLE,
+                        shape_preset(&identifier, stylesheet, kind == "textbox-style"),
+                    )
                 };
                 let id = bp.add(component, type_id, &fields)?;
                 named.push((identifier, id));
-                presets.push((field, id));
+                presets.push((theme_field, id));
             }
         }
 
-        // The styles a text box and a picture are drawn with, listed under their own names.
         let text_box = bp.add(
             component,
             TYPE_SHAPE_STYLE,
@@ -491,11 +467,12 @@ impl Styles {
         named.push((TEXT_BOX_IDENTIFIER.to_string(), text_box));
         named.push((IMAGE_IDENTIFIER.to_string(), image));
         named.push((DEFAULT_PARAGRAPH_IDENTIFIER.to_string(), body));
+
         let table_cell = bp.add(
             component,
             TYPE_CELL_STYLE,
             &[
-                header(Some(("Table Cell", TABLE_CELL_IDENTIFIER)), stylesheet),
+                named_header("Table Cell", TABLE_CELL_IDENTIFIER, stylesheet),
                 varint(10, 0),
             ],
         )?;
@@ -523,14 +500,14 @@ impl Styles {
         })
     }
 
-    fn register(&mut self, parent: u64, child: u64) {
+    fn register_variation(&mut self, parent: u64, child: u64) {
         match self.families.iter_mut().find(|(p, _)| *p == parent) {
             Some((_, children)) => children.push(child),
             None => self.families.push((parent, vec![child])),
         }
     }
 
-    /// The anonymous variation of `parent` setting alignment, indents and/or line spacing.
+    /// Returns a cached anonymous paragraph style variation of `parent` for `look`.
     pub(super) fn paragraph_variation(
         &mut self,
         bp: &mut Blueprint,
@@ -540,13 +517,13 @@ impl Styles {
         if look.is_plain() {
             return Ok(parent);
         }
-        if let Some(id) = self.paragraph_variations.get(&(parent, look)) {
-            return Ok(*id);
+        if let Some(&id) = self.paragraph_variations.get(&(parent, look)) {
+            return Ok(id);
         }
         let mut bag = Vec::new();
         let mut count = 0u64;
         if let Some(align) = look.alignment {
-            bag.push(varint(1, align));
+            bag.push(varint(para_props::ALIGNMENT, align));
             count += 1;
         }
         if let Some(first_tw) = look.first_line_indent_twips {
@@ -558,17 +535,16 @@ impl Styles {
             count += 1;
         }
         if let Some(spacing) = look.line_spacing {
-            bag.push(line_spacing_message(spacing));
+            bag.push(line_spacing_field(spacing));
             count += 1;
         }
         if let Some(right_tw) = look.right_indent_twips {
             bag.push(float(para_props::RIGHT_INDENT, right_tw as f32 / 20.0));
             count += 1;
         }
-        // Space after (20) and before (21), in points.
-        for (number, twips) in [(20, look.space_after_twips), (21, look.space_before_twips)] {
-            if let Some(twips) = twips {
-                bag.push(float(number, twips as f32 / 20.0));
+        for (field_num, twips) in [(20, look.space_after_twips), (21, look.space_before_twips)] {
+            if let Some(tw) = twips {
+                bag.push(float(field_num, tw as f32 / 20.0));
                 count += 1;
             }
         }
@@ -579,29 +555,31 @@ impl Styles {
         ];
         let id = bp.add(self.component, TYPE_PARAGRAPH_STYLE, &fields)?;
         self.paragraph_variations.insert((parent, look), id);
-        self.register(parent, id);
+        self.register_variation(parent, id);
         Ok(id)
     }
 
-    /// The anonymous variation of the null character style that sets `look`; one per distinct look.
+    /// Returns a cached anonymous character style variation of `null_character` for `look`.
     pub(super) fn character(
         &mut self,
         bp: &mut Blueprint,
         look: CharLook,
     ) -> Result<u64, ConsorsOfficeError> {
-        if let Some(id) = self.character_variations.get(&look) {
-            return Ok(*id);
+        if let Some(&id) = self.character_variations.get(&look) {
+            return Ok(id);
         }
         let mut bag = Vec::new();
         let mut count = 0u64;
-        for (number, on) in [(1, look.bold), (2, look.italic)] {
-            if on {
-                bag.push(varint(number, 1));
-                count += 1;
-            }
+        if look.bold {
+            bag.push(varint(1, 1));
+            count += 1;
         }
-        if let Some(half_points) = look.size_half_pt {
-            bag.push(float(3, f32::from(half_points) / 2.0));
+        if look.italic {
+            bag.push(varint(2, 1));
+            count += 1;
+        }
+        if let Some(half_pt) = look.size_half_pt {
+            bag.push(float(3, f32::from(half_pt) / 2.0));
             count += 1;
         }
         if let Some(ref font_name) = look.font {
@@ -642,18 +620,18 @@ impl Styles {
         ];
         let id = bp.add(self.component, TYPE_CHARACTER_STYLE, &fields)?;
         self.character_variations.insert(look, id);
-        self.register(self.null_character, id);
+        self.register_variation(self.null_character, id);
         Ok(id)
     }
 
-    /// The anonymous variation of `self.list` for bullet or numbered lists.
+    /// Returns a cached anonymous list style variation for bullet or ordered lists.
     pub(super) fn list_variation(
         &mut self,
         bp: &mut Blueprint,
         look: ListLook,
     ) -> Result<u64, ConsorsOfficeError> {
-        if let Some(id) = self.list_variations.get(&look) {
-            return Ok(*id);
+        if let Some(&id) = self.list_variations.get(&look) {
+            return Ok(id);
         }
         let (kind_val, override_count, number_code) = match look {
             ListLook::Bullet => (2u64, 4u64, None),
@@ -671,11 +649,11 @@ impl Styles {
         }
         let id = bp.add(self.component, TYPE_LIST_STYLE, &fields)?;
         self.list_variations.insert(look, id);
-        self.register(self.list, id);
+        self.register_variation(self.list, id);
         Ok(id)
     }
 
-    /// The anonymous variation of `self.column` for multi-column paragraph layouts (`count >= 2`).
+    /// Returns a cached anonymous column layout variation for multi-column paragraphs (`2..=16`).
     pub(super) fn column_variation(
         &mut self,
         bp: &mut Blueprint,
@@ -686,8 +664,8 @@ impl Styles {
         let body_w_twips = (body_width_pt * 20.0).max(1.0);
         let gap_frac = (f32::from(cols.gap_twips) / body_w_twips).clamp(0.0, 0.9);
         let key = (count, cols.equal, gap_frac.to_bits());
-        if let Some(id) = self.column_variations.get(&key) {
-            return Ok(*id);
+        if let Some(&id) = self.column_variations.get(&key) {
+            return Ok(id);
         }
         let columns_inner = if cols.equal {
             let mut eq = vec![varint(1, u64::from(count))];
@@ -711,68 +689,18 @@ impl Styles {
         ];
         let id = bp.add(self.component, TYPE_COLUMN_STYLE, &fields)?;
         self.column_variations.insert(key, id);
-        self.register(self.column, id);
+        self.register_variation(self.column, id);
         Ok(id)
     }
 
-    /// The theme's presets (drawing presets, and the text styles the paragraph-style menu offers).
-    pub(super) fn theme(&self) -> Vec<Fld> {
-        let mut theme = vec![reference(4, self.stylesheet)];
-        theme.extend(PALETTE.iter().map(|rgb_value| {
-            let [_, r, g, b] = rgb_value.to_be_bytes();
-            msg(10, rgb([r, g, b]))
-        }));
-        theme.push(msg(
-            100,
-            self.presets
-                .iter()
-                .map(|(field, id)| reference(*field, *id))
-                .collect(),
-        ));
-        let mut text = vec![reference(1, self.list), reference(6, self.null_character)];
-        text.push(reference(7, self.body));
-        text.extend(self.headings.iter().map(|id| reference(7, *id)));
-        theme.push(msg(110, text));
-        vec![msg(1, theme)]
-    }
-
-    /// Writes the stylesheet itself, last, once every variation is known.
-    pub(super) fn finish(self, bp: &mut Blueprint) -> Result<(), ConsorsOfficeError> {
-        let mut fields: Vec<Fld> = Vec::new();
-        for (_, children) in self.families.iter().filter(|(p, _)| *p != self.column) {
-            fields.extend(children.iter().map(|id| reference(1, *id)));
-        }
-        fields.push(varint(4, 0));
-        for (parent, children) in &self.families {
-            let mut family = vec![reference(1, *parent)];
-            family.extend(children.iter().map(|id| reference(2, *id)));
-            fields.push(msg(5, family));
-        }
-        // `can_cull_styles`: a style nothing refers to is removed at the next save.
-        fields.push(varint(6, 1));
-        let mut ids: Vec<u64> = Vec::new();
-        for (_, id) in &self.named {
-            if !ids.contains(id) {
-                ids.push(*id);
-            }
-        }
-        let mut listed: Vec<Fld> = ids.iter().map(|id| reference(1, *id)).collect();
-        listed.extend(
-            self.named
-                .iter()
-                .map(|(identifier, id)| msg(2, vec![string(1, identifier), reference(2, *id)])),
-        );
-        fields.push(msg(8, listed));
-        bp.put(self.component, self.stylesheet, TYPE_STYLESHEET, &fields)
-    }
-
+    /// Returns a cached anonymous `TST.CellStyleArchive` (6004) variation with a solid fill.
     pub(super) fn table_cell_fill(
         &mut self,
         bp: &mut Blueprint,
         fill_rgb: [u8; 3],
     ) -> Result<u64, ConsorsOfficeError> {
-        if let Some(id) = self.cell_variations.get(&fill_rgb) {
-            return Ok(*id);
+        if let Some(&id) = self.cell_variations.get(&fill_rgb) {
+            return Ok(id);
         }
         let fields = [
             variation_header(self.table_cell, self.stylesheet),
@@ -787,7 +715,62 @@ impl Styles {
         ];
         let id = bp.add(self.component, TYPE_CELL_STYLE, &fields)?;
         self.cell_variations.insert(fill_rgb, id);
-        self.register(self.table_cell, id);
+        self.register_variation(self.table_cell, id);
         Ok(id)
+    }
+
+    /// Builds the `TP.ThemeArchive` (10001) payload with the 27-color palette and preset lists.
+    pub(super) fn theme(&self) -> Vec<Fld> {
+        let mut theme = vec![reference(4, self.stylesheet)];
+        theme.extend(THEME_PALETTE.iter().map(|rgb_val| {
+            let [_, r, g, b] = rgb_val.to_be_bytes();
+            msg(10, rgb([r, g, b]))
+        }));
+        theme.push(msg(
+            100,
+            self.presets
+                .iter()
+                .map(|&(field, id)| reference(field, id))
+                .collect(),
+        ));
+        let mut text_presets = vec![
+            reference(1, self.list),
+            reference(6, self.null_character),
+            reference(7, self.body),
+        ];
+        text_presets.extend(self.headings.iter().map(|&id| reference(7, id)));
+        theme.push(msg(110, text_presets));
+        vec![msg(1, theme)]
+    }
+
+    /// Finalizes and writes the `TSS.StylesheetArchive` (401) object once all variations exist.
+    pub(super) fn finish(self, bp: &mut Blueprint) -> Result<(), ConsorsOfficeError> {
+        let mut fields: Vec<Fld> = Vec::new();
+        for (_, children) in self.families.iter().filter(|(p, _)| *p != self.column) {
+            fields.extend(children.iter().map(|&id| reference(1, id)));
+        }
+        fields.push(varint(4, 0));
+        for (parent, children) in &self.families {
+            let mut family = vec![reference(1, *parent)];
+            family.extend(children.iter().map(|&id| reference(2, id)));
+            fields.push(msg(5, family));
+        }
+        // `can_cull_styles`: allow unused styles to be culled on subsequent edits.
+        fields.push(varint(6, 1));
+
+        let mut seen = HashSet::with_capacity(self.named.len());
+        let mut listed: Vec<Fld> = Vec::with_capacity(self.named.len() * 2);
+        for (_, id) in &self.named {
+            if seen.insert(*id) {
+                listed.push(reference(1, *id));
+            }
+        }
+        listed.extend(
+            self.named
+                .iter()
+                .map(|(identifier, id)| msg(2, vec![string(1, identifier), reference(2, *id)])),
+        );
+        fields.push(msg(8, listed));
+        bp.put(self.component, self.stylesheet, TYPE_STYLESHEET, &fields)
     }
 }

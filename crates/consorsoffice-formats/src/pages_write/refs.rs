@@ -1,21 +1,18 @@
-//! Which references of an object it owns (`MessageInfo.object_references`).
+//! Ownership classification for `MessageInfo.object_references`.
 //!
-//! A reference in a payload is `{1: identifier}` and nothing in the bytes says whether its owner
-//! keeps the target alive. The apps write the strong ones next to the payload, in
-//! `object_references`, and newer versions resolve a strong reference only if the list names it.
-//! The measurement of which references are weak comes from the independent implementation named
-//! below; a path that is not in the table is strong.
-//!
-//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig), `src/references.rs` 의 `WEAK` 표
-//! (17-117행)에서 이 작성기가 쓰는 객체 형식(401, 2001, 2021-2025, 3016, 10001, 11006)의 항목만
-//! 옮김. 출처는 THIRD_PARTY_NOTICES.md 에 남김.
+//! Protobuf `TSP.Reference` payloads carry only `{ 1: target_id }` and do not distinguish strong
+//! ownership links from back-pointers or metadata pointers. IWA readers resolve strong references
+//! from `MessageInfo.object_references` (field 5). Every reference path not listed in
+//! [`WEAK_PATHS`] is treated as strong and emitted in `object_references`.
 
-use super::wire::{references, Fld};
 use std::collections::BTreeSet;
 
-/// `(message type, field path to the reference)` of every reference seen left out of the list.
-/// Sorted, for the binary search.
-const WEAK: &[(u32, &[u32])] = &[
+use super::wire::{for_each_reference, Fld};
+
+/// Sorted `(message_type_id, field_path)` table of non-owning (weak) reference paths across the
+/// 11 archive object types (`401, 2001, 2021..=2025, 3016, 6004, 10001, 11006`) that contain weak
+/// back-pointers or stylesheet links.
+const WEAK_PATHS: &[(u32, &[u32])] = &[
     (401, &[1]),
     (401, &[5, 1]),
     (401, &[5, 2]),
@@ -46,23 +43,26 @@ const WEAK: &[(u32, &[u32])] = &[
     (11006, &[3, 6]),
 ];
 
-/// Every referenced object of a payload, and the subset the object owns.
+/// Reference sets extracted from a single archive object payload.
 pub(super) struct Refs {
+    /// Every target object identifier referenced anywhere in the payload.
     pub all: BTreeSet<u64>,
+    /// Subset of `all` that this object strongly owns (`MessageInfo.object_references`).
     pub strong: BTreeSet<u64>,
 }
 
+/// Classifies all [`super::wire::Val::Ref`] targets in `fields` into `all` and `strong`.
 pub(super) fn classify(type_id: u32, fields: &[Fld]) -> Refs {
     let mut refs = Refs {
         all: BTreeSet::new(),
         strong: BTreeSet::new(),
     };
-    for (path, target) in references(fields) {
+    for_each_reference(fields, &mut |path, target| {
         refs.all.insert(target);
-        if WEAK.binary_search(&(type_id, path.as_slice())).is_err() {
+        if WEAK_PATHS.binary_search(&(type_id, path)).is_err() {
             refs.strong.insert(target);
         }
-    }
+    });
     refs
 }
 
@@ -72,15 +72,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_weak_table_is_sorted_for_the_binary_search() {
-        assert!(WEAK.windows(2).all(|pair| pair[0] < pair[1]));
+    fn weak_path_table_is_strictly_sorted() {
+        assert!(WEAK_PATHS.windows(2).all(|pair| pair[0] < pair[1]));
     }
 
     #[test]
-    fn a_style_does_not_own_its_stylesheet_but_owns_its_parent() {
+    fn style_owns_parent_but_not_stylesheet() {
         let fields = [msg(1, vec![reference(3, 7), reference(5, 9)])];
         let refs = classify(2022, &fields);
         assert_eq!(refs.all, BTreeSet::from([7, 9]));
         assert_eq!(refs.strong, BTreeSet::from([7]));
+    }
+
+    #[test]
+    fn cell_style_back_reference_to_stylesheet_is_weak() {
+        let fields = [msg(1, vec![reference(3, 42), reference(5, 9)])];
+        let refs = classify(6004, &fields);
+        assert_eq!(refs.all, BTreeSet::from([9, 42]));
+        assert_eq!(refs.strong, BTreeSet::from([42]));
     }
 }

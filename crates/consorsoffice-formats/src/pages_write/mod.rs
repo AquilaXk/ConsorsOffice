@@ -1,33 +1,29 @@
-//! Pages package writer (PD-162 · PD-246): encodes a [`RichDocument`] as an `.pages` package.
+//! Pages IWA package writer: encodes a [`RichDocument`] into a Stored ZIP `.pages` archive.
 //!
-//! Writes body paragraphs, headings 1-6, alignment, indents, line spacing, multi-column paragraph
-//! layouts, character styles (`bold`, `italic`, `underline`, `strike`, `size`, `font`, `color`,
-//! `highlight`, `superscript`/`subscript`), bullet and 9-level numbered lists, external hyperlinks,
-//! inline PNG/JPEG pictures, tables (merged regions and cell hyperlinks), page setup (paper size,
-//! margins, header/footer insets, duplex facing pages) and section headers/footers (3-zone strips,
-//! first-page and even-page variants, page-number and page-count fields). Features that `.pages`
-//! cannot represent directly (`RichToc` containers, empty `0x0` tables, `#_Toc<N>` internal
-//! anchors, `page_break_before`, top binding/gutter, `FileName` fields) are counted by
-//! [`pages_write_loss`] so a save can surface honest warnings.
+//! Supported features:
+//! - Body paragraphs, `Heading 1..=6`, document `RichDefaults`, alignment, left/right/first-line
+//!   indents, line spacing, paragraph spacing, and equal/unequal multi-column layouts.
+//! - Character formatting (`bold`, `italic`, `underline`, `strike`, font size, font family with
+//!   East Asian script splitting, text color, highlight, tracking, superscript/subscript) and
+//!   external hyperlinks (`http`, `https`, `mailto`, `tel`, `ftp`).
+//! - Bullet and 9-level numbered lists, inline PNG/JPEG pictures (`Data/` deduplication, alt text,
+//!   display size), inline charts (data grid, type code, title/alt), footnotes/endnotes with
+//!   document-wide numbering settings, and comment highlights.
+//! - Multi-tile tables (256 rows per tile) with merged regions, cell hyperlinks, column widths,
+//!   cell background fills, and RLE cell borders.
+//! - Page setup (paper dimensions, margins, header/footer insets, duplex facing pages) and
+//!   3-zone section headers/footers (first-page and even/odd variants, page-number and
+//!   page-count fields).
 //!
-//! Package rules the writer keeps (each one has a test): ZIP entries are stored, never deflated;
-//! every Snappy block of an `.iwa` chunk decompresses to at most 64 KiB; protobuf fields are in
-//! ascending order; `MessageInfo.object_references` lists the strong references of each object;
-//! the component index (`TSP.PackageMetadata`) names every component, lists `Data/` files and
-//! declares every reference that leaves one (a component root in the short form); new object
-//! identifiers lie above its field 1; every colour has all its fields; variation styles carry no
-//! name; the identity files get new UUIDs on every write; no preview picture is written.
-//!
-//! 구현 검토: (1) 허용 라이선스의 유지되는 크레이트로 Pages를 쓰는 것은 없음(iwork-rs 는
-//! MIT 이나 자체 객체 모델·`snap`·`/dev/urandom` 의존이라 Windows·상한·Fail-Closed 를 다시 짜야 함),
-//! (2) 이미 쓰는 의존성에는 protobuf·Snappy 인코더가 없음(워크스페이스 의존성 0), (3) 그래서
-//! iwork-rs 의 구조 지식(규칙·필드 번호·구성 요소 색인·표·그림·구역·머리글)만 이식하고 Snappy 리터럴
-//! 인코더·protobuf 인코더·binary plist 작성기는 최소로 직접 작성함. 이식한 함수의 출처는 각 파일 머리
-//! 주석과 THIRD_PARTY_NOTICES.md 에 있음.
+//! Unrepresentable features (`RichToc` containers, empty `0x0` tables, internal `#_Toc<N>`
+//! anchors, `page_break_before`, top binding/gutter, `page_start > 1`, `FileName` fields,
+//! mixed footnote/endnote conversions, tracked revisions) are tallied by [`pages_write_loss`].
+//! Every written package is round-trip verified through [`read_pages`] before returning.
 
 mod body;
 mod frame;
 mod identity;
+mod objects;
 mod package;
 mod refs;
 mod sections;
@@ -35,35 +31,35 @@ mod styles;
 mod tables;
 mod wire;
 
-use crate::pages_schema::{root, settings};
+use std::collections::BTreeSet;
+
+use crate::pages_schema::{root, settings, ty};
 use crate::rich_read_pages::{note_label, read_pages};
 use crate::{
     CellMerge, ConsorsOfficeError, RichBindingKind, RichBlock, RichDocument, RichImageFormat,
-    RichNoteKind, RichPageMargins, RichPagesNoteFormat, RichPagesNoteKind, RichPagesNoteNumbering,
-    RichPagesNotes, RichPaper,
+    RichNote, RichNoteKind, RichPageMargins, RichPagesNoteFormat, RichPagesNoteKind,
+    RichPagesNoteNumbering, RichPagesNotes, RichPaper, TableBorderKind,
 };
 use package::{Blueprint, ROOT};
 use styles::Styles;
 use wire::{float, msg, reference, string, varint};
 
-/// `TP.DocumentArchive`, `TP.ThemeArchive`, the floating-drawables list and the z-order list.
-const TYPE_DOCUMENT: u32 = 10000;
 const TYPE_THEME: u32 = 10001;
-const TYPE_FLOATING_DRAWABLES: u32 = 10010;
 const TYPE_ZORDER: u32 = 10015;
 const PAPER_NAME: &str = "iso-a4";
 
-/// What a write leaves out, for the save response's warnings.
+/// Counts of document elements and formatting attributes omitted when saving to `.pages`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PagesWriteLoss {
-    /// Unrepresentable structural elements (`RichToc` containers and degenerate `0x0` tables).
+    /// Structural elements omitted (`RichToc` containers, `0x0` tables, invalid charts,
+    /// unanchored notes, tracked revisions).
     pub elements: usize,
-    /// Runs, paragraphs, cell links or page-setup attributes that cannot be represented in `.pages`.
+    /// Formatting, link, table-style, or page-setup attributes omitted or approximated.
     pub formats: usize,
 }
 
 impl PagesWriteLoss {
-    /// The warnings of a save: one line per kind of loss, none when nothing is lost.
+    /// Formats user-facing Korean save warnings; empty when nothing is lost.
     pub fn warnings(&self) -> Vec<String> {
         let mut out = Vec::new();
         if self.elements > 0 {
@@ -76,7 +72,7 @@ impl PagesWriteLoss {
     }
 }
 
-/// Counts what [`pack_pages`] does not write.
+/// Computes the honest element and formatting loss that [`pack_pages`] incurs for `doc`.
 pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
     let mut loss = PagesWriteLoss::default();
     for block in doc.body_blocks() {
@@ -109,7 +105,7 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
                                 e.borders.left,
                             ]
                             .into_iter()
-                            .any(|edge| edge.kind() == crate::TableBorderKind::Double)
+                            .any(|edge| edge.kind() == TableBorderKind::Double)
                         })
                         .count();
                     loss.formats += t.validated_cell_images().len();
@@ -124,12 +120,11 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
             }
         }
     }
+
     let frame = &doc.page_frame;
     if frame.binding.kind == RichBindingKind::Top || frame.binding.gutter > 0 {
         loss.formats += 1;
     }
-    // `TP.SectionArchive` (10011) native page-number start field is unconfirmed in `pages_schema.rs`,
-    // so a non-default `page_start` (> 1) is reported honestly as format loss on `.pages` save.
     if frame.page_start.is_some_and(|n| n > 1) {
         loss.formats += 1;
     }
@@ -153,7 +148,8 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
                 + p.runs.iter().filter(|r| body::run_loses_format(r)).count();
         }
     }
-    let (emitted_notes, unreferenced_notes) = body::body_anchored_notes(doc);
+
+    let (emitted_notes, unreferenced_notes) = objects::body_anchored_notes(doc);
     let (note_kind, _, _) = effective_note_settings(doc, &emitted_notes);
     let footnote_count = emitted_notes
         .iter()
@@ -170,8 +166,6 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
                 _ => None,
             })
             .sum::<usize>();
-    // Pages supports one document-wide note kind (`NOTE_KIND`: footnotes or endnotes), so mixed
-    // documents report the notes converted to the active `NOTE_KIND` honestly.
     let converted_notes = if footnote_count > 0 && endnote_count > 0 {
         if note_kind == 0 {
             endnote_count
@@ -194,10 +188,7 @@ enum ExpectedBlock {
     Image(RichImageFormat, u32, u32),
 }
 
-fn effective_note_settings(
-    doc: &RichDocument,
-    emitted_notes: &[crate::RichNote],
-) -> (u64, u64, u64) {
+fn effective_note_settings(doc: &RichDocument, emitted_notes: &[RichNote]) -> (u64, u64, u64) {
     let endnotes_only = !emitted_notes.is_empty()
         && emitted_notes
             .iter()
@@ -227,12 +218,13 @@ fn expected_blocks(
     endnotes_mode: bool,
     note_format: u64,
     per_page_notes: bool,
-    written_notes: &[crate::RichNote],
+    written_notes: &[RichNote],
     ordered_comments: &[String],
 ) -> Vec<ExpectedBlock> {
     let mut out =
         Vec::with_capacity(doc.blocks.len() + written_notes.len() + ordered_comments.len() + 2);
     let mut next_note_ord = 0usize;
+
     for block in doc.body_blocks() {
         match block {
             RichBlock::Paragraph(p) => {
@@ -251,7 +243,7 @@ fn expected_blocks(
                             Some(_) => {}
                             None => {
                                 if let Some(last) = segments.last_mut() {
-                                    last.push_str(&body::clean(&r.text).replace('\u{2028}', " "));
+                                    last.push_str(&objects::clean_single_line(&r.text));
                                 }
                             }
                         }
@@ -274,7 +266,7 @@ fn expected_blocks(
                                 note_label(note_format, next_note_ord)
                             }
                             Some(_) => String::new(),
-                            None => body::clean(&r.text).replace('\u{2028}', " "),
+                            None => objects::clean_single_line(&r.text),
                         })
                         .collect();
                     out.push(ExpectedBlock::Paragraph(text));
@@ -301,7 +293,7 @@ fn expected_blocks(
                     .iter()
                     .enumerate()
                     .map(|(r_idx, r)| {
-                        let mut row: Vec<String> = (0..cols)
+                        (0..cols)
                             .map(|c_idx| {
                                 let raw = r.get(c_idx).map_or("", String::as_str);
                                 if has_links[r_idx][c_idx] {
@@ -319,9 +311,7 @@ fn expected_blocks(
                                     raw.to_string()
                                 }
                             })
-                            .collect();
-                        let _ = &mut row;
-                        row
+                            .collect()
                     })
                     .collect();
                 let merges: Vec<CellMerge> = t
@@ -352,24 +342,26 @@ fn expected_blocks(
             }
             RichBlock::Chart(chart) => {
                 if chart.is_valid() {
-                    let kind_label = body::pages_chart_type_label(chart.kind);
-                    let title = body::clean_chart_label(&chart.title);
-                    let heading_line = if !title.is_empty() {
-                        format!("차트: {title} ({kind_label})")
-                    } else {
+                    let kind_label = objects::pages_chart_type_label(chart.kind);
+                    let title = objects::clean_chart_label(&chart.title);
+                    let heading_line = if title.is_empty() {
                         format!("차트 ({kind_label})")
+                    } else {
+                        format!("차트: {title} ({kind_label})")
                     };
                     out.push(ExpectedBlock::Paragraph(heading_line));
+
                     let mut grid = Vec::with_capacity(chart.categories.len() + 1);
                     let mut hdr = Vec::with_capacity(chart.series.len() + 1);
                     hdr.push(String::new());
                     for ser in &chart.series {
-                        hdr.push(body::clean_chart_label(&ser.name));
+                        hdr.push(objects::clean_chart_label(&ser.name));
                     }
                     grid.push(hdr);
+
                     for (r, cat) in chart.categories.iter().enumerate() {
                         let mut row = Vec::with_capacity(chart.series.len() + 1);
-                        row.push(body::clean_chart_label(cat));
+                        row.push(objects::clean_chart_label(cat));
                         for ser in &chart.series {
                             let cell = ser.values.get(r).map_or_else(String::new, |v| {
                                 let n = v.get();
@@ -385,22 +377,24 @@ fn expected_blocks(
                         grid.push(row);
                     }
                     out.push(ExpectedBlock::Table(grid, Vec::new()));
+
                     if let Some(alt) = chart
                         .alt
                         .as_deref()
-                        .map(body::clean_chart_label)
+                        .map(objects::clean_chart_label)
                         .filter(|a| !a.is_empty() && a != &title)
                     {
                         out.push(ExpectedBlock::Paragraph(alt));
                     }
                 } else {
-                    out.push(ExpectedBlock::Paragraph(body::clean(
+                    out.push(ExpectedBlock::Paragraph(objects::clean_single_line(
                         chart.fallback_title(),
                     )));
                 }
             }
         }
     }
+
     while matches!(out.last(), Some(ExpectedBlock::Paragraph(s)) if s.is_empty()) {
         out.pop();
     }
@@ -409,7 +403,7 @@ fn expected_blocks(
             if endnotes_mode { "미주" } else { "각주" }.to_string(),
         ));
         for (idx, note) in written_notes.iter().enumerate() {
-            let note_body = body::clean(&note.text.replace('\n', " ")).replace('\u{2028}', " ");
+            let note_body = objects::clean_single_line(&note.text);
             let suffix = if note_body.trim().is_empty() {
                 " ".to_string()
             } else {
@@ -432,9 +426,9 @@ fn expected_blocks(
     out
 }
 
-/// Writes `doc` as a Pages package.
+/// Encodes `doc` into a Stored ZIP `.pages` archive and verifies the result by reading it back.
 pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
-    let (emitted_notes, _) = body::body_anchored_notes(doc);
+    let (emitted_notes, _) = objects::body_anchored_notes(doc);
     let (note_kind, note_format, note_numbering) = effective_note_settings(doc, &emitted_notes);
 
     let mut bp = Blueprint::new();
@@ -456,10 +450,9 @@ pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
         setup.body_width_pt,
         section_id,
     )?;
+
     let document = bp.document();
-    // Nothing floats on a page, but the list that would name it exists; the z-order holds the
-    // body flow alone.
-    let floating = bp.add(document, TYPE_FLOATING_DRAWABLES, &[])?;
+    let floating = bp.add(document, ty::FLOATING_DRAWABLES, &[])?;
     let zorder = bp.add(document, TYPE_ZORDER, &[reference(1, body)])?;
     let theme = bp.add(document, TYPE_THEME, &styles.theme())?;
     let stylesheet = styles.stylesheet;
@@ -475,7 +468,6 @@ pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
         root_fields.push(reference(root::SETTINGS, settings_id));
     }
     root_fields.extend([
-        // `TSA.DocumentArchive`: locales unset, never chosen by a user, no template.
         msg(
             15,
             vec![msg(
@@ -499,20 +491,22 @@ pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
         string(43, " "),
         string(44, PAPER_NAME),
     ]);
-    bp.put(document, ROOT, TYPE_DOCUMENT, &root_fields)?;
+    bp.put(document, ROOT, ty::DOCUMENT_ROOT, &root_fields)?;
+
     let bytes = bp.finish()?;
     let per_page_notes =
         note_numbering == settings::NUMBERING_PER_PAGE && !written_notes.is_empty();
+    let expected = expected_blocks(
+        doc,
+        note_kind != 0,
+        note_format,
+        per_page_notes,
+        &written_notes,
+        &ordered_comments,
+    );
     verify_written(
         &bytes,
-        &expected_blocks(
-            doc,
-            note_kind != 0,
-            note_format,
-            per_page_notes,
-            &written_notes,
-            &ordered_comments,
-        ),
+        &expected,
         section_id.is_some(),
         expected_pages_notes(note_kind, note_format, note_numbering),
         per_page_notes,
@@ -529,10 +523,10 @@ fn matches_note_template(text: &str, segments: &[String], valid_labels: &[String
     if !text.starts_with(first.as_str()) {
         return false;
     }
-    let mut positions = std::collections::BTreeSet::new();
+    let mut positions = BTreeSet::new();
     positions.insert(first.len());
     for seg in rest {
-        let mut next = std::collections::BTreeSet::new();
+        let mut next = BTreeSet::new();
         for &pos in &positions {
             let tail = &text[pos..];
             for lbl in valid_labels {
@@ -575,8 +569,8 @@ fn blocks_match(
     })
 }
 
-/// Reads `bytes` with this crate's own reader and compares the body blocks, section presence, and
-/// document-wide note settings.
+/// Reads back `bytes` through [`read_pages`] and verifies body blocks, section frame presence,
+/// and document-wide note settings.
 fn verify_written(
     bytes: &[u8],
     expected: &[ExpectedBlock],

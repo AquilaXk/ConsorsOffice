@@ -1,11 +1,5 @@
-//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig; see `THIRD_PARTY_NOTICES.md`), `FORMAT.md`
-//!
-//! Document-level note settings (`TP.SettingsArchive`: footnote or endnote kind, number format
-//! and restart rule) and the label text they produce, plus list number formats of list styles.
-//!
-//! `BODY` and the default note settings (`30..33 = 0, 0, 0, 10`) are confirmed against real Pages
-//! IWA samples (`pages_schema.rs`, PD-477); non-default note settings and facing-pages values
-//! remain 검증 필요 (fixtures carry the default settings only: footnotes, numeric, continuous).
+//! Document settings (`10012`), note label formatting, and list-style number format mapping
+//! for the Pages IWA reader.
 
 use crate::pages_proto::Message;
 use crate::pages_schema::settings;
@@ -14,17 +8,17 @@ use crate::{
     RichPagesNoteNumbering, RichPagesNotes,
 };
 
-/// Footnote settings of a document.
+/// Footnote and endnote configuration read from document settings (`10012`).
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct NoteSettings {
-    /// Raw `NOTE_KIND` (`0` footnotes, `1` document endnotes, `2` section endnotes).
+    /// Raw kind code (`0` = footnotes, `1` = document endnotes, `2` = section endnotes).
     pub kind: u64,
     pub format: u64,
     pub numbering: u64,
 }
 
 impl NoteSettings {
-    /// Notes are collected at the end of the document or section instead of the page.
+    /// Returns whether notes are collected as endnotes rather than page footnotes.
     pub(super) const fn endnotes(self) -> bool {
         self.kind != 0
     }
@@ -43,13 +37,13 @@ impl NoteSettings {
     }
 }
 
-/// Document settings that change how the body is read.
+/// Document-level switches read from settings (`10012`).
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct DocumentSettings {
     pub notes: NoteSettings,
-    /// A page-layout document: no flowing body, content lives in drawables on pages.
+    /// Page-layout mode (`BODY == 0`): content lives in floating drawables on pages.
     pub page_layout: bool,
-    /// Spreads with distinct left (even) and right (odd) pages (`TP.SettingsArchive.facing_pages`).
+    /// Facing-pages spread mode (`FACING_PAGES != 0`): distinct even/odd page templates.
     pub facing_pages: bool,
 }
 
@@ -70,7 +64,7 @@ impl DocumentSettings {
 const SYMBOLS: [&str; 6] = ["*", "\u{2020}", "\u{2021}", "\u{A7}", "\u{2016}", "\u{B6}"];
 const KANJI_DIGITS: [char; 10] = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 const KANJI_TEN: char = '十';
-const ROMAN: [(usize, &str); 13] = [
+const ROMAN_TABLE: [(usize, &str); 13] = [
     (1000, "m"),
     (900, "cm"),
     (500, "d"),
@@ -88,78 +82,100 @@ const ROMAN: [(usize, &str); 13] = [
 const MAX_ROMAN: usize = 3999;
 const MAX_SYMBOL_REPEAT: usize = 64;
 const FULLWIDTH_ZERO: u32 = 0xFF10;
+const MAX_USIZE_DIGITS: usize = 20;
 
-fn roman(mut n: usize) -> String {
-    let mut out = String::new();
-    for (value, text) in ROMAN {
+const LIST_FORMAT_GROUPS: [RichNumberFormat; 5] = [
+    RichNumberFormat::Decimal,
+    RichNumberFormat::UpperRoman,
+    RichNumberFormat::LowerRoman,
+    RichNumberFormat::LowerLatin,
+    RichNumberFormat::UpperLatin,
+];
+const LIST_ENCLOSURES: [RichNumberEnclosure; 3] = [
+    RichNumberEnclosure::Dot,
+    RichNumberEnclosure::Parentheses,
+    RichNumberEnclosure::RightParenthesis,
+];
+const HANGUL_SYLLABLE_FORMAT: u64 = 45;
+
+fn format_roman(mut n: usize) -> String {
+    let mut out = String::with_capacity(16);
+    for (value, token) in ROMAN_TABLE {
         while n >= value {
-            out.push_str(text);
+            out.push_str(token);
             n -= value;
         }
     }
     out
 }
 
-fn kanji(n: usize) -> String {
-    let digit = |d: usize| KANJI_DIGITS[d % 10];
+fn format_fullwidth_decimal(mut n: usize) -> String {
+    let mut rev_digits = [0u8; MAX_USIZE_DIGITS];
+    let mut len = 0usize;
+    loop {
+        rev_digits[len] = (n % 10) as u8;
+        len += 1;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    let mut out = String::with_capacity(len * 3);
+    for &digit in rev_digits[..len].iter().rev() {
+        if let Some(ch) = char::from_u32(FULLWIDTH_ZERO + u32::from(digit)) {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn format_kanji(n: usize) -> String {
     match n {
-        1..=9 => digit(n).to_string(),
+        1..=9 => KANJI_DIGITS[n].to_string(),
         10 => KANJI_TEN.to_string(),
         11..=99 => {
-            let tens = if n / 10 == 1 {
-                String::new()
-            } else {
-                digit(n / 10).to_string()
-            };
-            let ones = if n.is_multiple_of(10) {
-                String::new()
-            } else {
-                digit(n % 10).to_string()
-            };
-            format!("{tens}{KANJI_TEN}{ones}")
+            let mut out = String::with_capacity(9);
+            let tens = n / 10;
+            if tens > 1 {
+                out.push(KANJI_DIGITS[tens]);
+            }
+            out.push(KANJI_TEN);
+            let ones = n % 10;
+            if ones != 0 {
+                out.push(KANJI_DIGITS[ones]);
+            }
+            out
         }
         _ => n.to_string(),
     }
 }
 
-/// Text of the `number`-th (1-based) note mark in a note format.
+/// Formats the 1-based `number`-th note mark according to a settings note-format code.
 pub(crate) fn note_label(format: u64, number: usize) -> String {
     match format {
-        settings::FORMAT_ROMAN if (1..=MAX_ROMAN).contains(&number) => roman(number),
+        settings::FORMAT_ROMAN if (1..=MAX_ROMAN).contains(&number) => format_roman(number),
         settings::FORMAT_SYMBOLIC if number >= 1 => {
-            let k = number - 1;
-            SYMBOLS[k % SYMBOLS.len()].repeat((k / SYMBOLS.len() + 1).min(MAX_SYMBOL_REPEAT))
+            let zero_based = number - 1;
+            let repeat = (zero_based / SYMBOLS.len() + 1).min(MAX_SYMBOL_REPEAT);
+            SYMBOLS[zero_based % SYMBOLS.len()].repeat(repeat)
         }
-        settings::FORMAT_JAPANESE_NUMERIC => number
-            .to_string()
-            .chars()
-            .filter_map(|c| c.to_digit(10))
-            .filter_map(|d| char::from_u32(FULLWIDTH_ZERO + d))
-            .collect(),
-        settings::FORMAT_JAPANESE_IDEOGRAPHIC => kanji(number),
+        settings::FORMAT_JAPANESE_NUMERIC => format_fullwidth_decimal(number),
+        settings::FORMAT_JAPANESE_IDEOGRAPHIC => format_kanji(number),
         _ => number.to_string(),
     }
 }
 
-/// Number format of a list level from the style's number-format value; `None` for an unknown value.
-/// 0-2 decimal, 3-5 upper-case roman, 6-8 lower-case roman, 9-14 Latin letters (lower then upper
-/// case; 9 = `a.` is the fixtures' a-b-c list), each group as `1.`, `(1)`, `1)`; 45 is the Hangul
-/// syllable list of the Korean locale (fixtures). 검증 필요 beyond the fixture values.
+/// Maps a list-style number-format code (`0..=14` or `45`) to [`RichListNumber`].
 pub(super) fn list_number(value: u64) -> Option<RichListNumber> {
-    let (format, group) = match value {
-        0..=2 => (RichNumberFormat::Decimal, value),
-        3..=5 => (RichNumberFormat::UpperRoman, value - 3),
-        6..=8 => (RichNumberFormat::LowerRoman, value - 6),
-        9..=11 => (RichNumberFormat::LowerLatin, value - 9),
-        12..=14 => (RichNumberFormat::UpperLatin, value - 12),
-        45 => (RichNumberFormat::HangulSyllable, 0),
-        _ => return None,
-    };
-    let enclosure = match group {
-        0 => RichNumberEnclosure::Dot,
-        1 => RichNumberEnclosure::Parentheses,
-        _ => RichNumberEnclosure::RightParenthesis,
-    };
+    if value == HANGUL_SYLLABLE_FORMAT {
+        return Some(RichListNumber {
+            format: RichNumberFormat::HangulSyllable,
+            enclosure: RichNumberEnclosure::Dot,
+        });
+    }
+    let idx = usize::try_from(value).ok()?;
+    let format = *LIST_FORMAT_GROUPS.get(idx / LIST_ENCLOSURES.len())?;
+    let enclosure = LIST_ENCLOSURES[idx % LIST_ENCLOSURES.len()];
     Some(RichListNumber { format, enclosure })
 }
 
@@ -174,6 +190,7 @@ mod tests {
         assert_eq!(note_label(settings::FORMAT_ROMAN, 4000), "4000");
         assert_eq!(note_label(settings::FORMAT_SYMBOLIC, 1), "*");
         assert_eq!(note_label(settings::FORMAT_SYMBOLIC, 7), "**");
+        assert_eq!(note_label(settings::FORMAT_JAPANESE_NUMERIC, 0), "０");
         assert_eq!(note_label(settings::FORMAT_JAPANESE_NUMERIC, 12), "１２");
         assert_eq!(
             note_label(settings::FORMAT_JAPANESE_IDEOGRAPHIC, 12),
@@ -182,6 +199,14 @@ mod tests {
         assert_eq!(
             note_label(settings::FORMAT_JAPANESE_IDEOGRAPHIC, 20),
             "二十"
+        );
+        assert_eq!(
+            note_label(settings::FORMAT_JAPANESE_IDEOGRAPHIC, 99),
+            "九十九"
+        );
+        assert_eq!(
+            note_label(settings::FORMAT_JAPANESE_IDEOGRAPHIC, 100),
+            "100"
         );
         assert_eq!(note_label(99, 3), "3");
     }
@@ -209,6 +234,15 @@ mod tests {
             )
         );
         assert_eq!(list_number(0).unwrap().format, RichNumberFormat::Decimal);
-        assert!(list_number(7).is_some() && list_number(200).is_none());
+        assert_eq!(
+            list_number(45).unwrap(),
+            RichListNumber {
+                format: RichNumberFormat::HangulSyllable,
+                enclosure: RichNumberEnclosure::Dot,
+            }
+        );
+        assert!(
+            list_number(7).is_some() && list_number(15).is_none() && list_number(200).is_none()
+        );
     }
 }

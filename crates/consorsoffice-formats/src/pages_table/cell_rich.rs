@@ -1,11 +1,10 @@
-//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig; see THIRD_PARTY_NOTICES.md), src/table.rs, src/text.rs, src/drawable.rs
+//! Rich-text table cell storage (`2001`) decoder for Pages IWA tables.
 //!
-//! Rich-text table cell storage (`TSWP.StorageArchive`, type 2001) decoding: extracts cleaned cell
-//! text, UTF-8 byte-indexed hyperlinks (`SMARTFIELD_TABLE` 11 / `LANGUAGE_OR_FIELD_TABLE` 19),
-//! inline equations (`3005` extensions `100..=103` without raster, or `2015`), and picture
-//! drawable IDs (`3005`) while counting any unimported attachment marks.
+//! Extracts cleaned cell text, byte-indexed hyperlinks with strict scheme validation,
+//! inline equations (`2015` or `3005` extensions without raster), and picture anchors
+//! (`3005`) while tracking unimported attachments and rejected hyperlink counts.
 
-use crate::pages_proto::{read_reference, Message, ObjectTable};
+use crate::pages_proto::{read_reference, ArchiveObject, Message, ObjectTable};
 use crate::pages_schema::{attachment, hyperlink, storage, ty};
 use crate::rich_read_pages::equations::{
     image_equation_text, is_image_equation, standalone_equation_text,
@@ -15,6 +14,7 @@ use crate::ConsorsOfficeError;
 
 pub(crate) const MAX_CELL_MARK_ENTRIES: usize = 50_000;
 
+/// Decoded contents of a single rich-text table cell storage.
 #[derive(Debug, Default)]
 pub(crate) struct RichCellDecoded {
     pub text: String,
@@ -24,11 +24,20 @@ pub(crate) struct RichCellDecoded {
     pub unsafe_links: usize,
 }
 
-fn ref_of(m: &Message<'_>, field: u32) -> Option<u64> {
-    m.bytes(field).and_then(read_reference)
+enum CellAttachmentAction {
+    InlineText(String),
+    Image {
+        drawable_id: u64,
+        equation_alt: Option<String>,
+    },
+    Unimported,
 }
 
-fn parse_entry_table(
+fn ref_field(msg: &Message<'_>, field: u32) -> Option<u64> {
+    msg.bytes(field).and_then(read_reference)
+}
+
+fn parse_cell_table(
     st: &Message<'_>,
     field: u32,
     budget_label: &str,
@@ -37,147 +46,174 @@ fn parse_entry_table(
         return Ok(Vec::new());
     };
     let mut entries = Vec::new();
-    tbl.for_each_sub(storage::TABLE_ENTRIES, |e| {
+    tbl.for_each_sub(storage::TABLE_ENTRIES, |entry| {
         if entries.len() >= MAX_CELL_MARK_ENTRIES {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "Pages {budget_label} 항목 수 한도 초과"
             )));
         }
-        if let Some(idx) = e.varint(storage::ENTRY_INDEX) {
-            entries.push((idx, ref_of(&e, storage::ENTRY_OBJECT)));
+        if let Some(idx) = entry.varint(storage::ENTRY_INDEX) {
+            entries.push((idx, ref_field(&entry, storage::ENTRY_OBJECT)));
         }
         Ok(())
     })?;
-    entries.sort_by_key(|(i, _)| *i);
+    entries.sort_by_key(|(idx, _)| *idx);
     Ok(entries)
 }
 
-fn valid_cell_hyperlink_url(objects: &ObjectTable, id: u64) -> Option<String> {
-    let raw = objects
-        .get(id)
-        .filter(|o| o.type_id == ty::HYPERLINK)
-        .and_then(|o| Message::parse(&o.payload).ok())
-        .and_then(|m| m.string(hyperlink::URL).ok().flatten())?;
+fn is_disallowed_url_char(ch: char) -> bool {
+    ch <= ' ' || ('\u{7f}'..='\u{9f}').contains(&ch)
+}
+
+/// Validates an address against the allowlisted schemes without allocating a lowercase copy.
+fn sanitize_hyperlink_url(raw: &str) -> Option<String> {
     let url = raw.trim();
-    let bad_char = |c: char| c <= ' ' || ('\u{7f}'..='\u{9f}').contains(&c);
-    if url.is_empty() || url.len() > hyperlink::MAX_URL_BYTES || url.chars().any(bad_char) {
+    if url.is_empty()
+        || url.len() > hyperlink::MAX_URL_BYTES
+        || url.chars().any(is_disallowed_url_char)
+    {
         return None;
     }
-    let lower = url.to_ascii_lowercase();
-    let scheme = hyperlink::ALLOWED_SCHEMES
-        .iter()
-        .find(|s| lower.starts_with(**s))?;
+    let scheme = hyperlink::ALLOWED_SCHEMES.iter().find(|candidate| {
+        url.get(..candidate.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(candidate))
+    })?;
     let rest = &url[scheme.len()..];
     (!rest.is_empty() && !rest.starts_with(['/', '?', '#'])).then(|| url.to_string())
 }
 
+fn decode_hyperlink_object(obj: &ArchiveObject) -> Option<String> {
+    let msg = Message::parse(&obj.payload).ok()?;
+    let raw = msg.string(hyperlink::URL).ok().flatten()?;
+    sanitize_hyperlink_url(&raw)
+}
+
 type CellLinkCut = (u64, Option<String>);
 
-fn cell_link_runs(
+/// Resolves hyperlink cuts from the first field table containing hyperlink objects,
+/// performing at most one `objects.get` lookup per entry.
+fn extract_cell_link_runs(
     objects: &ObjectTable,
     st: &Message<'_>,
 ) -> Result<(Vec<CellLinkCut>, usize), ConsorsOfficeError> {
-    let mut chosen: Vec<(u64, Option<u64>)> = Vec::new();
     for field in [storage::SMARTFIELD_TABLE, storage::LANGUAGE_OR_FIELD_TABLE] {
-        let entries = parse_entry_table(st, field, "표 셀 하이퍼링크 표")?;
-        let has_link = entries.iter().any(|(_, id)| {
-            id.is_some_and(|id| objects.get(id).is_some_and(|o| o.type_id == ty::HYPERLINK))
-        });
-        if has_link {
-            chosen = entries;
-            break;
+        let entries = parse_cell_table(st, field, "표 셀 하이퍼링크 표")?;
+        if entries.is_empty() {
+            continue;
+        }
+        let mut found_hyperlink = false;
+        let mut unsafe_links = 0usize;
+        let mut runs: Vec<CellLinkCut> = Vec::new();
+        for (idx, maybe_id) in entries {
+            let hl_obj = maybe_id
+                .and_then(|id| objects.get(id))
+                .filter(|obj| obj.type_id == ty::HYPERLINK);
+            let kept = match hl_obj {
+                Some(obj) => {
+                    found_hyperlink = true;
+                    let url = decode_hyperlink_object(obj);
+                    if url.is_none() {
+                        unsafe_links += 1;
+                    }
+                    url
+                }
+                None => None,
+            };
+            if runs
+                .last()
+                .map_or(kept.is_some(), |(_, prev)| *prev != kept)
+            {
+                runs.push((idx, kept));
+            }
+        }
+        if found_hyperlink {
+            return Ok((runs, unsafe_links));
         }
     }
-    if chosen.is_empty() {
-        return Ok((Vec::new(), 0));
-    }
-    let mut unsafe_links = 0usize;
-    let mut runs: Vec<(u64, Option<String>)> = Vec::with_capacity(chosen.len());
-    for (idx, id) in chosen {
-        let link_id = id.filter(|&i| objects.get(i).is_some_and(|o| o.type_id == ty::HYPERLINK));
-        let kept = link_id.and_then(|i| valid_cell_hyperlink_url(objects, i));
-        if link_id.is_some() && kept.is_none() {
-            unsafe_links += 1;
-        }
-        if runs
-            .last()
-            .map_or(kept.is_some(), |(_, prev)| *prev != kept)
-        {
-            runs.push((idx, kept));
-        }
-    }
-    Ok((runs, unsafe_links))
+    Ok((Vec::new(), 0))
 }
 
-fn exact_attachment(entries: &[(u64, Option<u64>)], idx: u64) -> Option<u64> {
+fn lookup_attachment(entries: &[(u64, Option<u64>)], utf16_idx: u64) -> Option<u64> {
     entries
-        .binary_search_by_key(&idx, |(i, _)| *i)
+        .binary_search_by_key(&utf16_idx, |(idx, _)| *idx)
         .ok()
         .and_then(|pos| entries[pos].1)
 }
 
-fn resolve_cell_attachment(
+fn classify_cell_attachment(
     objects: &ObjectTable,
     images: &mut PageImages<'_>,
     att_id: u64,
-    out: &mut String,
-    cell_images: &mut Vec<(u64, Option<String>)>,
-    cell_objects: &mut usize,
-) -> Result<(), ConsorsOfficeError> {
-    let drawable_id = match objects.get(att_id) {
-        Some(o) if o.type_id == ty::EQUATION => Some(att_id),
-        Some(o) if o.type_id == ty::ATTACHMENT => Message::parse(&o.payload)
-            .ok()
-            .and_then(|m| ref_of(&m, attachment::DRAWABLE)),
-        _ => None,
+) -> Result<CellAttachmentAction, ConsorsOfficeError> {
+    let (drawable_id, target_obj) = match objects.get(att_id) {
+        Some(obj) if obj.type_id == ty::EQUATION => (att_id, obj),
+        Some(obj) if obj.type_id == ty::ATTACHMENT => {
+            let Some(did) = Message::parse(&obj.payload)
+                .ok()
+                .and_then(|m| ref_field(&m, attachment::DRAWABLE))
+            else {
+                return Ok(CellAttachmentAction::Unimported);
+            };
+            let Some(target) = objects.get(did) else {
+                return Ok(CellAttachmentAction::Unimported);
+            };
+            (did, target)
+        }
+        _ => return Ok(CellAttachmentAction::Unimported),
     };
-    let Some(did) = drawable_id else {
-        *cell_objects += 1;
-        return Ok(());
-    };
-    let Some(obj) = objects.get(did) else {
-        *cell_objects += 1;
-        return Ok(());
-    };
-    match obj.type_id {
+
+    match target_obj.type_id {
         ty::EQUATION => {
-            let msg = Message::parse(&obj.payload)?;
-            match standalone_equation_text(&msg)? {
-                Some(eq) => out.push_str(&eq),
-                None => *cell_objects += 1,
-            }
+            let msg = Message::parse(&target_obj.payload)?;
+            Ok(match standalone_equation_text(&msg)? {
+                Some(eq) => CellAttachmentAction::InlineText(eq),
+                None => CellAttachmentAction::Unimported,
+            })
         }
         ty::IMAGE => {
-            let Ok(msg) = Message::parse(&obj.payload) else {
-                *cell_objects += 1;
-                return Ok(());
+            let Ok(msg) = Message::parse(&target_obj.payload) else {
+                return Ok(CellAttachmentAction::Unimported);
             };
             if is_image_equation(&msg) {
                 let eq = image_equation_text(&msg)?;
-                if images.has_supported_raster(obj) {
-                    cell_images.push((did, eq));
-                } else if let Some(eq) = eq {
-                    out.push_str(&eq);
+                if images.has_supported_raster(target_obj) {
+                    Ok(CellAttachmentAction::Image {
+                        drawable_id,
+                        equation_alt: eq,
+                    })
+                } else if let Some(eq_text) = eq {
+                    Ok(CellAttachmentAction::InlineText(eq_text))
                 } else {
-                    *cell_objects += 1;
+                    Ok(CellAttachmentAction::Unimported)
                 }
             } else {
-                cell_images.push((did, None));
+                Ok(CellAttachmentAction::Image {
+                    drawable_id,
+                    equation_alt: None,
+                })
             }
         }
-        _ => *cell_objects += 1,
+        _ => Ok(CellAttachmentAction::Unimported),
     }
-    Ok(())
 }
 
+fn push_link_span(links: &mut Vec<(u32, u32, String)>, start: usize, end: usize, url: String) {
+    if end > start {
+        if let (Ok(s), Ok(e)) = (u32::try_from(start), u32::try_from(end)) {
+            links.push((s, e, url));
+        }
+    }
+}
+
+/// Decodes a rich-text cell storage into plain text, UTF-8 byte-indexed links, and cell objects.
 pub(crate) fn decode_rich_cell_storage(
     objects: &ObjectTable,
     images: &mut PageImages<'_>,
     st: &Message<'_>,
 ) -> Result<RichCellDecoded, ConsorsOfficeError> {
     let raw = st.text(storage::TEXT)?;
-    let attachments = parse_entry_table(st, storage::ATTACHMENT_TABLE, "표 셀 첨부 표")?;
-    let (link_runs, unsafe_links) = cell_link_runs(objects, st)?;
+    let attachments = parse_cell_table(st, storage::ATTACHMENT_TABLE, "표 셀 첨부 표")?;
+    let (link_runs, unsafe_links) = extract_cell_link_runs(objects, st)?;
 
     let mut out = String::with_capacity(raw.len());
     let mut links: Vec<(u32, u32, String)> = Vec::new();
@@ -189,35 +225,33 @@ pub(crate) fn decode_rich_cell_storage(
     let mut utf16 = 0u64;
 
     for ch in raw.chars() {
-        let mut changed = false;
-        let mut next_url: Option<String> = None;
+        let mut cut_reached = false;
+        let mut next_url: Option<&str> = None;
         while link_cursor < link_runs.len() && link_runs[link_cursor].0 <= utf16 {
-            next_url = link_runs[link_cursor].1.clone();
+            next_url = link_runs[link_cursor].1.as_deref();
             link_cursor += 1;
-            changed = true;
+            cut_reached = true;
         }
-        if changed && active_link.as_ref().map(|(_, u)| u) != next_url.as_ref() {
+        if cut_reached && active_link.as_ref().map(|(_, u)| u.as_str()) != next_url {
             if let Some((start_b, url)) = active_link.take() {
-                if out.len() > start_b {
-                    links.push((start_b as u32, out.len() as u32, url));
-                }
+                push_link_span(&mut links, start_b, out.len(), url);
             }
             if let Some(url) = next_url {
-                active_link = Some((out.len(), url));
+                active_link = Some((out.len(), url.to_string()));
             }
         }
         match ch {
             '\u{2028}' => out.push(' '),
             '\n' | '\t' => out.push(ch),
-            '\u{FFFC}' => match exact_attachment(&attachments, utf16) {
-                Some(att_id) => resolve_cell_attachment(
-                    objects,
-                    images,
-                    att_id,
-                    &mut out,
-                    &mut cell_images,
-                    &mut cell_objects,
-                )?,
+            '\u{FFFC}' => match lookup_attachment(&attachments, utf16) {
+                Some(att_id) => match classify_cell_attachment(objects, images, att_id)? {
+                    CellAttachmentAction::InlineText(eq) => out.push_str(&eq),
+                    CellAttachmentAction::Image {
+                        drawable_id,
+                        equation_alt,
+                    } => cell_images.push((drawable_id, equation_alt)),
+                    CellAttachmentAction::Unimported => cell_objects += 1,
+                },
                 None => cell_objects += 1,
             },
             c if c.is_control() => {}
@@ -225,15 +259,16 @@ pub(crate) fn decode_rich_cell_storage(
         }
         utf16 += ch.len_utf16() as u64;
     }
+
     if let Some((start_b, url)) = active_link.take() {
-        if out.len() > start_b {
-            links.push((start_b as u32, out.len() as u32, url));
-        }
+        push_link_span(&mut links, start_b, out.len(), url);
     }
+
     let trimmed_len = out.trim_end_matches('\n').len();
     out.truncate(trimmed_len);
+    let max_offset = u32::try_from(trimmed_len).unwrap_or(u32::MAX);
     links.retain_mut(|(s, e, _)| {
-        *e = (*e).min(trimmed_len as u32);
+        *e = (*e).min(max_offset);
         *s < *e
     });
 

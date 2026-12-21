@@ -1,11 +1,13 @@
-//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig; see THIRD_PARTY_NOTICES.md), src/chart.rs
+//! Chart importer for Pages IWA drawables (`5021` extension `10000`, and legacy `5000`/`5002`).
 //!
-//! Pages chart import (`TSCH.ChartDrawableArchive` 5021 with extension 10000 = `TSCH.ChartArchive`,
-//! and legacy `5000` / `5002`): 28 chart types, private `TSCH.ChartGridArchive` with preserved
-//! zero-byte blank cells, drawable titles/captions, and fail-closed row/column/cell budgets.
+//! Converts chart archives into a heading paragraph followed by a [`RichTable`] (plus an optional
+//! caption/description paragraph), preserving zero-byte blank grid values and enforcing fail-closed
+//! row, column, cell, and decoded-text budgets.
+
+use std::borrow::Cow;
 
 use super::{reference, Reader};
-use crate::pages_proto::{read_reference, ArchiveObject, Message};
+use crate::pages_proto::{read_reference, ArchiveObject, Message, ObjectTable};
 use crate::pages_schema::{chart, drawable, shape, storage, ty};
 use crate::pages_table::{format_iso_date, MAX_TABLE_CELLS, MAX_TABLE_COLS, MAX_TABLE_ROWS};
 use crate::{ConsorsOfficeError, RichBlock, RichParagraph, RichRun, RichTable};
@@ -44,64 +46,115 @@ const CHART_TYPE_LABELS: [&str; 28] = [
     "방사형",
 ];
 
-fn chart_type_korean(kind: u64) -> String {
-    usize::try_from(kind)
+fn chart_type_label(kind: u64) -> Cow<'static, str> {
+    match usize::try_from(kind)
         .ok()
         .and_then(|idx| CHART_TYPE_LABELS.get(idx).copied())
-        .map_or_else(|| format!("유형 {kind}"), str::to_string)
+    {
+        Some(label) => Cow::Borrowed(label),
+        None => Cow::Owned(format!("유형 {kind}")),
+    }
 }
 
 fn format_chart_number(v: f64) -> String {
     if !v.is_finite() {
         return String::new();
     }
-    let v = if v == 0.0 { 0.0 } else { v };
-    if v.fract() == 0.0 && v.abs() < 1e15 {
-        format!("{}", v as i64)
+    let normalized = if v == 0.0 { 0.0 } else { v };
+    if normalized.fract() == 0.0 && normalized.abs() < 1e15 {
+        format!("{}", normalized as i64)
     } else {
-        v.to_string()
+        normalized.to_string()
+    }
+}
+
+/// Normalizes a chart title, caption, or axis label in a single allocation.
+fn normalize_label(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        if matches!(ch, '\n' | '\r' | '\u{2028}') {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+        } else if !ch.is_control() && ch != '\u{FFFC}' && ch != storage::FOOTNOTE_MARK_CHAR {
+            if out.is_empty() && ch.is_whitespace() {
+                continue;
+            }
+            out.push(ch);
+        }
+    }
+    let trimmed_len = out.trim_end().len();
+    out.truncate(trimmed_len);
+    out
+}
+
+fn decode_label_bytes(raw: &[u8]) -> String {
+    match std::str::from_utf8(raw) {
+        Ok(s) => normalize_label(s),
+        Err(_) => normalize_label(&String::from_utf8_lossy(raw)),
     }
 }
 
 fn decode_grid_value(parent: &Message<'_>, raw: &[u8]) -> Result<String, ConsorsOfficeError> {
-    // A zero-length GridValue submessage is an explicit blank cell: never coerce to 0 or drop!
+    // An empty 0-byte GridValue submessage encodes an explicit blank cell.
     if raw.is_empty() {
         return Ok(String::new());
     }
     let val = parent.parse_sub(raw)?;
-    if let Some(v) = val.double(chart::VAL_NUMBER) {
-        return Ok(format_chart_number(v));
+    if let Some(num) = val.double(chart::VAL_NUMBER) {
+        return Ok(format_chart_number(num));
     }
-    if let Some(v) = val
+    if let Some(secs) = val
         .double(chart::VAL_DATE)
         .or_else(|| val.double(chart::VAL_LEGACY_DATE))
     {
-        return Ok(format_iso_date(v).unwrap_or_default());
+        return Ok(format_iso_date(secs).unwrap_or_default());
     }
-    if let Some(v) = val.double(chart::VAL_DURATION) {
-        let n = format_chart_number(v);
-        return Ok(if n.is_empty() {
+    if let Some(dur) = val.double(chart::VAL_DURATION) {
+        let formatted = format_chart_number(dur);
+        return Ok(if formatted.is_empty() {
             String::new()
         } else {
-            format!("{n}s")
+            format!("{formatted}s")
         });
     }
     Ok(String::new())
 }
 
-fn clean_label(s: &str) -> String {
-    s.chars()
-        .map(|c| {
-            if matches!(c, '\n' | '\r' | '\u{2028}') {
-                ' '
-            } else {
-                c
-            }
-        })
-        .filter(|c| !c.is_control() && *c != '\u{FFFC}' && *c != storage::FOOTNOTE_MARK_CHAR)
-        .collect::<String>()
-        .trim()
-        .to_string()
+fn extract_chart_archive<'a>(
+    type_id: u32,
+    drawable_msg: &Message<'a>,
+) -> Result<Option<Message<'a>>, ConsorsOfficeError> {
+    match drawable_msg.sub(chart::EXTENSION)? {
+        Some(ext) => Ok(Some(ext)),
+        None if type_id == ty::CHART_LEGACY && !drawable_msg.fields.is_empty() => {
+            Ok(Some(drawable_msg.clone()))
+        }
+        None => Ok(None),
+    }
+}
+
+fn resolve_chart_grid<'a>(
+    objects: &'a ObjectTable,
+    type_id: u32,
+    chart_msg: &Message<'a>,
+) -> Result<Option<Message<'a>>, ConsorsOfficeError> {
+    let Some(grid_raw) = chart_msg.bytes(chart::GRID) else {
+        return Ok(None);
+    };
+    if type_id == ty::CHART_LEGACY {
+        if let Some(grid_obj) = read_reference(grid_raw)
+            .and_then(|id| objects.get(id))
+            .filter(|obj| obj.type_id == ty::CHART_GRID_LEGACY)
+        {
+            return Ok(Some(Message::parse(&grid_obj.payload)?));
+        }
+        return Ok(Some(chart_msg.parse_sub(grid_raw)?));
+    }
+    if grid_raw.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(chart_msg.parse_sub(grid_raw)?))
 }
 
 impl Reader<'_> {
@@ -117,7 +170,7 @@ impl Reader<'_> {
             _ => return None,
         };
         let text = st_msg.text(storage::TEXT).ok()?;
-        let cleaned = clean_label(&text);
+        let cleaned = normalize_label(&text);
         (!cleaned.is_empty()).then_some(cleaned)
     }
 
@@ -143,7 +196,7 @@ impl Reader<'_> {
                     .string(drawable::DESCRIPTION)
                     .ok()
                     .flatten()
-                    .map(|s| clean_label(&s))
+                    .map(|s| normalize_label(&s))
                     .filter(|s| !s.is_empty());
             }
             let Ok(Some(next)) = cur.sub(drawable::GEOMETRY) else {
@@ -154,58 +207,15 @@ impl Reader<'_> {
         (title, caption.or(desc))
     }
 
-    fn skip_empty_chart(&mut self, type_id: u32, floating: bool) {
-        if floating {
-            self.skip(format!("쪽 위의 개체: 차트(형식 {type_id})"));
-        } else {
-            self.skip(format!("차트(형식 {type_id})"));
-        }
-    }
-
-    /// Imports a chart (`5021` or `5000`) into a title/type paragraph + `RichBlock::Table`,
-    /// or reports empty chart shells as skipped.
-    pub(super) fn read_chart(
+    fn decode_chart_grid(
         &mut self,
-        obj: &ArchiveObject,
-        floating: bool,
-    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
-        let drawable_msg = Message::parse(&obj.payload)?;
-        let chart_msg = match drawable_msg.sub(chart::EXTENSION)? {
-            Some(ext) => ext,
-            None if obj.type_id == ty::CHART_LEGACY && !drawable_msg.fields.is_empty() => {
-                drawable_msg.clone()
-            }
-            None => {
-                self.skip_empty_chart(obj.type_id, floating);
-                return Ok(Vec::new());
-            }
-        };
-
-        let Some(grid_raw) = chart_msg.bytes(chart::GRID) else {
-            self.skip_empty_chart(obj.type_id, floating);
-            return Ok(Vec::new());
-        };
-        let grid_msg = if obj.type_id == ty::CHART_LEGACY {
-            if let Some(grid_obj) =
-                read_reference(grid_raw).and_then(|id| self.object(id, ty::CHART_GRID_LEGACY))
-            {
-                Message::parse(&grid_obj.payload)?
-            } else {
-                chart_msg.parse_sub(grid_raw)?
-            }
-        } else if grid_raw.is_empty() {
-            self.skip_empty_chart(obj.type_id, floating);
-            return Ok(Vec::new());
-        } else {
-            chart_msg.parse_sub(grid_raw)?
-        };
-
+        grid_msg: &Message<'_>,
+    ) -> Result<Option<Vec<Vec<String>>>, ConsorsOfficeError> {
         let raw_row_names = grid_msg.all_bytes(chart::GRID_ROW_NAMES);
         let raw_col_names = grid_msg.all_bytes(chart::GRID_COL_NAMES);
         let raw_rows = grid_msg.all_bytes(chart::GRID_ROWS);
         if raw_row_names.is_empty() && raw_col_names.is_empty() && raw_rows.is_empty() {
-            self.skip_empty_chart(obj.type_id, floating);
-            return Ok(Vec::new());
+            return Ok(None);
         }
 
         let data_rows = raw_rows.len().max(raw_row_names.len());
@@ -244,9 +254,9 @@ impl Reader<'_> {
         let out_rows = data_rows + usize::from(has_col_header);
         let out_cols = data_cols + usize::from(has_row_header);
         if out_rows == 0 || out_cols == 0 {
-            self.skip_empty_chart(obj.type_id, floating);
-            return Ok(Vec::new());
+            return Ok(None);
         }
+
         let total_cells = out_rows
             .checked_mul(out_cols)
             .filter(|n| *n <= MAX_TABLE_CELLS)
@@ -263,8 +273,6 @@ impl Reader<'_> {
             "Pages 차트 격자 슬롯",
         )?;
 
-        let decode_name = |raw: &[u8]| -> String { clean_label(&String::from_utf8_lossy(raw)) };
-
         let mut grid_out: Vec<Vec<String>> = Vec::with_capacity(out_rows);
         if has_col_header {
             let mut hdr = Vec::with_capacity(out_cols);
@@ -274,7 +282,7 @@ impl Reader<'_> {
             for col_idx in 0..data_cols {
                 let label = raw_col_names
                     .get(col_idx)
-                    .map(|b| decode_name(b))
+                    .map(|raw| decode_label_bytes(raw))
                     .unwrap_or_default();
                 if !label.is_empty() {
                     self.text_budget.charge(
@@ -292,7 +300,7 @@ impl Reader<'_> {
             if has_row_header {
                 let r_name = raw_row_names
                     .get(r)
-                    .map(|b| decode_name(b))
+                    .map(|raw| decode_label_bytes(raw))
                     .unwrap_or_default();
                 if !r_name.is_empty() {
                     self.text_budget.charge(
@@ -305,7 +313,7 @@ impl Reader<'_> {
             let row_cells = parsed_rows.get(r).map_or(&[][..], Vec::as_slice);
             for c in 0..data_cols {
                 let text = match row_cells.get(c) {
-                    Some(raw) => decode_grid_value(&grid_msg, raw)?,
+                    Some(raw) => decode_grid_value(grid_msg, raw)?,
                     None => String::new(),
                 };
                 if !text.is_empty() {
@@ -317,8 +325,40 @@ impl Reader<'_> {
             grid_out.push(row_vec);
         }
 
+        Ok(Some(grid_out))
+    }
+
+    fn skip_empty_chart(&mut self, type_id: u32, floating: bool) {
+        if floating {
+            self.skip(format!("쪽 위의 개체: 차트(형식 {type_id})"));
+        } else {
+            self.skip(format!("차트(형식 {type_id})"));
+        }
+    }
+
+    /// Imports a chart (`5021` or `5000`) into a title paragraph and [`RichBlock::Table`],
+    /// reporting empty chart shells as skipped.
+    pub(super) fn read_chart(
+        &mut self,
+        obj: &ArchiveObject,
+        floating: bool,
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
+        let drawable_msg = Message::parse(&obj.payload)?;
+        let Some(chart_msg) = extract_chart_archive(obj.type_id, &drawable_msg)? else {
+            self.skip_empty_chart(obj.type_id, floating);
+            return Ok(Vec::new());
+        };
+        let Some(grid_msg) = resolve_chart_grid(self.objects, obj.type_id, &chart_msg)? else {
+            self.skip_empty_chart(obj.type_id, floating);
+            return Ok(Vec::new());
+        };
+        let Some(grid_out) = self.decode_chart_grid(&grid_msg)? else {
+            self.skip_empty_chart(obj.type_id, floating);
+            return Ok(Vec::new());
+        };
+
         let chart_kind = chart_msg.varint(chart::CHART_TYPE).unwrap_or(0);
-        let kind_label = chart_type_korean(chart_kind);
+        let kind_label = chart_type_label(chart_kind);
         let (title, caption) = self.chart_title_and_caption(&drawable_msg);
         let heading_line = match &title {
             Some(t) => format!("차트: {t} ({kind_label})"),

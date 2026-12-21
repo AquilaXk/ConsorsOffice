@@ -1,10 +1,8 @@
-//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig; see THIRD_PARTY_NOTICES.md), src/pages.rs
-//!
-//! Pages document geometry, section headers/footers (zone alignment, first/even/odd templates,
-//! page-number and page-count fields) and column styles (`TSWP.ColumnStyleArchive`, type 2024).
+//! Page geometry, section headers/footers, page-number fields (`2043`), and multi-column
+//! layout resolution (`2024`) for the Pages IWA reader.
 
 use super::{alignment_of, push_clean, reference, styled_run, AttrTable, Flow, Fmt, Reader};
-use crate::pages_proto::{read_reference, Message};
+use crate::pages_proto::{read_reference, FastU64Set, Message};
 use crate::pages_schema::{
     attachment, column, header_footer, number_attachment, root, section, storage, style, ty,
 };
@@ -14,11 +12,12 @@ use crate::{
     MAX_PAGE_FRAME_PARAGRAPHS, MAX_PAGE_MARGIN_TWIPS,
 };
 
-/// Default A4 text body width and height in PostScript points (`595.28 - 113.39`, `841.89 - 113.39`).
+/// Default A4 text body width and height in points (`595.28 - 113.39`, `841.89 - 113.39`).
 pub(super) const DEFAULT_BODY_WIDTH_PT: f32 = 481.89;
 pub(super) const DEFAULT_BODY_HEIGHT_PT: f32 = 728.50;
 const MAX_COLUMNS: u64 = 16;
 
+/// Parsed section flags and header/footer template identifiers (`10011`).
 #[derive(Debug, Clone)]
 pub(super) struct SectionInfo {
     pub index: usize,
@@ -37,6 +36,7 @@ impl SectionInfo {
     }
 }
 
+/// Paper dimensions, margins, binding mode, and effective text body dimensions.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PageSetupResult {
     pub paper: Option<RichPaper>,
@@ -44,6 +44,12 @@ pub(super) struct PageSetupResult {
     pub binding: RichBinding,
     pub body_width_pt: f32,
     pub body_height_pt: f32,
+}
+
+/// Catalog of document sections together with unreferenced header/footer template strips (`10143`).
+struct SectionCatalog {
+    sections: Vec<SectionInfo>,
+    unreferenced_templates: Vec<u64>,
 }
 
 fn pt_to_u32_twips(pt: f32) -> Option<u32> {
@@ -57,7 +63,14 @@ fn pt_to_u32_twips(pt: f32) -> Option<u32> {
     Some(twips as u32)
 }
 
-/// Reads paper size, margins and binding from `TP.DocumentArchive` (10000) and `facing_pages`.
+fn read_opt_margin(root_msg: &Message<'_>, field: u32, fallback: u32) -> Option<u32> {
+    match root_msg.float_any(field) {
+        Some(v) => pt_to_u32_twips(v),
+        None => Some(fallback),
+    }
+}
+
+/// Reads paper dimensions, margins, and binding from the document root (`10000`).
 pub(super) fn read_page_setup(root_msg: &Message<'_>, facing_pages: bool) -> PageSetupResult {
     let binding = RichBinding {
         kind: if facing_pages {
@@ -76,35 +89,29 @@ pub(super) fn read_page_setup(root_msg: &Message<'_>, facing_pages: bool) -> Pag
     if let (Some(width), Some(height)) = (width_tw, height_tw) {
         if width > 0 && height > 0 {
             let paper = RichPaper { width, height };
-            let opt_margin = |field: u32, fallback: u32| -> Option<u32> {
-                match root_msg.float_any(field) {
-                    Some(v) => pt_to_u32_twips(v),
-                    None => Some(fallback),
-                }
-            };
             let def = RichPageMargins::PAGES_DEFAULT;
-            let m_opt = (|| {
+            let margins = (|| {
                 Some(RichPageMargins {
-                    left: opt_margin(root::LEFT_MARGIN, def.left)?,
-                    right: opt_margin(root::RIGHT_MARGIN, def.right)?,
-                    top: opt_margin(root::TOP_MARGIN, def.top)?,
-                    bottom: opt_margin(root::BOTTOM_MARGIN, def.bottom)?,
-                    header: opt_margin(root::HEADER_MARGIN, def.header)?,
-                    footer: opt_margin(root::FOOTER_MARGIN, def.footer)?,
+                    left: read_opt_margin(root_msg, root::LEFT_MARGIN, def.left)?,
+                    right: read_opt_margin(root_msg, root::RIGHT_MARGIN, def.right)?,
+                    top: read_opt_margin(root_msg, root::TOP_MARGIN, def.top)?,
+                    bottom: read_opt_margin(root_msg, root::BOTTOM_MARGIN, def.bottom)?,
+                    header: read_opt_margin(root_msg, root::HEADER_MARGIN, def.header)?,
+                    footer: read_opt_margin(root_msg, root::FOOTER_MARGIN, def.footer)?,
                 })
             })();
-            if let Some(margins) = m_opt {
+            if let Some(margins) = margins {
                 if paper.holds_bound(&margins, binding) {
-                    let body_w = (paper.width - margins.left - margins.right) as f32
+                    let body_width_pt = (paper.width - margins.left - margins.right) as f32
                         / super::TWIPS_PER_POINT;
-                    let body_h = (paper.height - margins.top - margins.bottom) as f32
+                    let body_height_pt = (paper.height - margins.top - margins.bottom) as f32
                         / super::TWIPS_PER_POINT;
                     return PageSetupResult {
                         paper: Some(paper),
                         margins: Some(margins),
                         binding,
-                        body_width_pt: body_w,
-                        body_height_pt: body_h,
+                        body_width_pt,
+                        body_height_pt,
                     };
                 }
             }
@@ -119,8 +126,8 @@ pub(super) fn read_page_setup(root_msg: &Message<'_>, facing_pages: bool) -> Pag
     }
 }
 
-/// Preserves the original repeated-field slot index (`0 = Left`, `1 = Center`, `2 = Right`)
-/// BEFORE filtering out `{1: 0}` null references, when the template strip has at most 3 slots.
+/// Preserves 3-zone slot positions (`0 = Left`, `1 = Center`, `2 = Right`) before filtering
+/// out zero/absent storage references.
 fn indexed_template_storages(list: &Message<'_>, field: u32) -> Vec<(Option<RichAlignment>, u64)> {
     let raw_entries = list.all_bytes(field);
     let has_three_zones = raw_entries.len() <= 3;
@@ -148,16 +155,33 @@ fn non_zero_ref(m: &Message<'_>, field: u32) -> Option<u64> {
     reference(m, field).filter(|id| *id != 0)
 }
 
+fn same_appendix_block(a: &RichBlock, b: &RichBlock) -> bool {
+    match (a, b) {
+        (RichBlock::Paragraph(pa), RichBlock::Paragraph(pb)) => pa.runs == pb.runs,
+        _ => a == b,
+    }
+}
+
+fn column_gap_twips(body_width_twips: f32, fraction: Option<f32>) -> u16 {
+    match fraction {
+        Some(f) if f.is_finite() && f > 0.0 && f < 1.0 => (f * body_width_twips)
+            .round()
+            .clamp(0.0, f32::from(u16::MAX))
+            as u16,
+        _ => 0,
+    }
+}
+
 impl Reader<'_> {
-    /// Parses `TP.SectionArchive` (10011) entries from the body storage's `SECTION_TABLE` (17),
-    /// falling back to any `10011` objects in ascending ID order.
+    /// Parses sections (`10011`) referenced by `SECTION_TABLE` (17), falling back to loose
+    /// `10011` objects ordered by ascending identifier.
     pub(super) fn read_sections(&self, body: &Message<'_>) -> Vec<SectionInfo> {
         let mut pairs: Vec<(u64, u64)> = Vec::new();
         if let Ok(Some(tbl)) = body.sub(storage::SECTION_TABLE) {
-            let _ = tbl.for_each_sub(storage::TABLE_ENTRIES, |e| {
+            let _ = tbl.for_each_sub(storage::TABLE_ENTRIES, |entry| {
                 if let (Some(idx), Some(id)) = (
-                    e.varint(storage::ENTRY_INDEX),
-                    non_zero_ref(&e, storage::ENTRY_OBJECT),
+                    entry.varint(storage::ENTRY_INDEX),
+                    non_zero_ref(&entry, storage::ENTRY_OBJECT),
                 ) {
                     if self.object(id, ty::SECTION).is_some() {
                         pairs.push((idx, id));
@@ -172,12 +196,13 @@ impl Reader<'_> {
                 .objects
                 .objects
                 .iter()
-                .filter(|(_, o)| o.type_id == ty::SECTION)
+                .filter(|(_, obj)| obj.type_id == ty::SECTION)
                 .map(|(id, _)| *id)
                 .collect();
             loose.sort_unstable();
             pairs = loose.into_iter().map(|id| (0, id)).collect();
         }
+
         let mut out = Vec::with_capacity(pairs.len());
         for (index, (_, id)) in pairs.into_iter().enumerate() {
             let Some(obj) = self.object(id, ty::SECTION) else {
@@ -186,7 +211,7 @@ impl Reader<'_> {
             let Ok(m) = Message::parse(&obj.payload) else {
                 continue;
             };
-            let flag = |f: u32| m.varint(f).unwrap_or(0) != 0;
+            let flag = |field: u32| m.varint(field).unwrap_or(0) != 0;
             out.push(SectionInfo {
                 index,
                 inherits_header_footer: flag(section::INHERIT_PREVIOUS_HEADER_FOOTER),
@@ -201,6 +226,28 @@ impl Reader<'_> {
         out
     }
 
+    fn section_catalog(&self, body: &Message<'_>) -> SectionCatalog {
+        let sections = self.read_sections(body);
+        let mut referenced = FastU64Set::default();
+        for sec in &sections {
+            referenced.extend(sec.first_tpl);
+            referenced.extend(sec.even_tpl);
+            referenced.extend(sec.odd_tpl);
+        }
+        let mut unreferenced_templates: Vec<u64> = self
+            .objects
+            .objects
+            .iter()
+            .filter(|(id, obj)| obj.type_id == ty::HEADER_FOOTER_LIST && !referenced.contains(id))
+            .map(|(id, _)| *id)
+            .collect();
+        unreferenced_templates.sort_unstable();
+        SectionCatalog {
+            sections,
+            unreferenced_templates,
+        }
+    }
+
     fn number_attachment_field(&self, att_id: u64) -> Option<RichField> {
         let obj = match self.objects.get(att_id) {
             Some(o) if o.type_id == ty::NUMBER_ATTACHMENT => o,
@@ -212,11 +259,11 @@ impl Reader<'_> {
             _ => return None,
         };
         let msg = Message::parse(&obj.payload).ok()?;
-        let kind = if let Some(sup) = msg.sub(number_attachment::SUPER).ok().flatten() {
-            sup.varint(number_attachment::KIND)
-                .unwrap_or(number_attachment::KIND_PAGE_NUMBER)
-        } else {
-            msg.varint(number_attachment::KIND)?
+        let kind = match msg.sub(number_attachment::SUPER).ok().flatten() {
+            Some(sup) => sup
+                .varint(number_attachment::KIND)
+                .unwrap_or(number_attachment::KIND_PAGE_NUMBER),
+            None => msg.varint(number_attachment::KIND)?,
         };
         match kind {
             number_attachment::KIND_PAGE_NUMBER => Some(RichField::PageNumber),
@@ -225,8 +272,25 @@ impl Reader<'_> {
         }
     }
 
-    /// Reads one header/footer zone storage into `RichPageFrame` paragraphs, converting `2043`
-    /// attachments into `RichField` runs without charging picture or warning counters.
+    fn flush_frame_run(
+        &mut self,
+        runs: &mut Vec<RichRun>,
+        cur: &mut String,
+        char_styles: &AttrTable,
+        seg_start: u64,
+        pfmt: Option<&Fmt>,
+    ) -> Result<(), ConsorsOfficeError> {
+        if cur.is_empty() {
+            return Ok(());
+        }
+        self.count_run()?;
+        let cfmt = char_styles.at(seg_start).map(|id| self.style_fmt(id));
+        runs.push(styled_run(std::mem::take(cur), cfmt.as_deref(), pfmt));
+        Ok(())
+    }
+
+    /// Reads one header/footer zone storage into frame paragraphs, turning `2043` attachments
+    /// into [`RichField`] runs without incrementing body warning counters.
     fn frame_zone_paragraphs(
         &mut self,
         storage_id: u64,
@@ -245,7 +309,7 @@ impl Reader<'_> {
         let char_styles = AttrTable::parse(&st, storage::CHAR_STYLE_TABLE)?;
         let attachments = AttrTable::parse(&st, storage::ATTACHMENT_TABLE)?;
 
-        let mut pos: u64 = 0;
+        let mut pos = 0u64;
         for line in text.split(super::ends_paragraph) {
             if out.len() >= MAX_PAGE_FRAME_PARAGRAPHS {
                 break;
@@ -258,28 +322,19 @@ impl Reader<'_> {
             let mut seg_start = start;
             let mut utf16 = start;
 
-            let flush = |runs: &mut Vec<RichRun>,
-                         cur: &mut String,
-                         seg_start: u64,
-                         pfmt: Option<&Fmt>,
-                         this: &mut Self|
-             -> Result<(), ConsorsOfficeError> {
-                if cur.is_empty() {
-                    return Ok(());
-                }
-                this.count_run()?;
-                let cfmt = char_styles.at(seg_start).map(|id| this.style_fmt(id));
-                runs.push(styled_run(std::mem::take(cur), cfmt.as_deref(), pfmt));
-                Ok(())
-            };
-
             for ch in line.chars() {
                 let mut cut = false;
                 while style_cuts.next_if(|c| *c <= utf16).is_some() {
                     cut = true;
                 }
                 if cut {
-                    flush(&mut runs, &mut cur, seg_start, pfmt.as_deref(), self)?;
+                    self.flush_frame_run(
+                        &mut runs,
+                        &mut cur,
+                        &char_styles,
+                        seg_start,
+                        pfmt.as_deref(),
+                    )?;
                     seg_start = utf16;
                 }
                 if ch == '\u{FFFC}' {
@@ -287,7 +342,13 @@ impl Reader<'_> {
                         .exact(utf16)
                         .and_then(|aid| self.number_attachment_field(aid))
                     {
-                        flush(&mut runs, &mut cur, seg_start, pfmt.as_deref(), self)?;
+                        self.flush_frame_run(
+                            &mut runs,
+                            &mut cur,
+                            &char_styles,
+                            seg_start,
+                            pfmt.as_deref(),
+                        )?;
                         self.count_run()?;
                         let cfmt = char_styles.at(utf16).map(|id| self.style_fmt(id));
                         let mut f_run = styled_run(String::new(), cfmt.as_deref(), pfmt.as_deref());
@@ -300,7 +361,13 @@ impl Reader<'_> {
                 }
                 utf16 += ch.len_utf16() as u64;
             }
-            flush(&mut runs, &mut cur, seg_start, pfmt.as_deref(), self)?;
+            self.flush_frame_run(
+                &mut runs,
+                &mut cur,
+                &char_styles,
+                seg_start,
+                pfmt.as_deref(),
+            )?;
             pos = utf16.saturating_add(1);
 
             let has_content = runs
@@ -309,7 +376,7 @@ impl Reader<'_> {
             if !has_content {
                 continue;
             }
-            let mut para = RichParagraph {
+            let para = RichParagraph {
                 runs,
                 alignment: zone
                     .or_else(|| pfmt.as_ref().and_then(|f| f.align).and_then(alignment_of)),
@@ -319,8 +386,7 @@ impl Reader<'_> {
                 line_spacing: pfmt.as_ref().and_then(|f| f.line_spacing),
                 ..RichParagraph::default()
             };
-            para = frame_paragraph(&para);
-            out.push(para);
+            out.push(frame_paragraph(&para));
         }
         Ok(())
     }
@@ -338,20 +404,20 @@ impl Reader<'_> {
         for (zone, storage_id) in indexed_template_storages(&list, field) {
             let mut zone_paras = Vec::new();
             self.frame_zone_paragraphs(storage_id, zone, &mut zone_paras)?;
-            for p in zone_paras {
+            for para in zone_paras {
                 if !out
                     .iter()
-                    .any(|existing: &RichParagraph| existing.runs == p.runs)
+                    .any(|existing: &RichParagraph| existing.runs == para.runs)
                 {
-                    out.push(p);
+                    out.push(para);
                 }
             }
         }
         Ok(out)
     }
 
-    /// Builds `RichPageFrame` from `PageSetupResult` and the first section's templates (or the
-    /// first `10143` object when no section names a template).
+    /// Builds [`RichPageFrame`] from page setup and the first section's active templates,
+    /// falling back to the lowest-ID unreferenced template strip when no section defines one.
     pub(super) fn build_page_frame(
         &mut self,
         setup: PageSetupResult,
@@ -363,14 +429,8 @@ impl Reader<'_> {
             binding: setup.binding,
             ..RichPageFrame::default()
         };
-        let sections = self.read_sections(body);
-        let mut referenced = std::collections::HashSet::new();
-        for sec in &sections {
-            referenced.extend(sec.first_tpl);
-            referenced.extend(sec.even_tpl);
-            referenced.extend(sec.odd_tpl);
-        }
-        if let Some(sec0) = sections.first().filter(|s| s.has_any_template()) {
+        let catalog = self.section_catalog(body);
+        if let Some(sec0) = catalog.sections.first().filter(|s| s.has_any_template()) {
             frame.first_page_different = sec0.first_page_different;
             frame.even_odd_different = sec0.even_odd_different || self.settings.facing_pages;
             if let Some(odd_id) = sec0.odd_tpl {
@@ -385,8 +445,6 @@ impl Reader<'_> {
                         self.template_frame_paragraphs(first_id, header_footer::FOOTERS)?;
                 }
             } else if !sec0.hides_first_page {
-                // Synthetic fixture compatibility: when `odd_tpl` is blank and `first_page_different`
-                // is unset, check `first_tpl` as a fallback default strip.
                 if let Some(first_id) = sec0.first_tpl {
                     if frame.header.is_empty() {
                         frame.header =
@@ -410,38 +468,77 @@ impl Reader<'_> {
                 return Ok(frame);
             }
         }
-        let unreferenced_tpl = self
-            .objects
-            .objects
-            .iter()
-            .filter(|(id, o)| o.type_id == ty::HEADER_FOOTER_LIST && !referenced.contains(id))
-            .map(|(id, _)| *id)
-            .min();
-        if let Some(tpl_id) = unreferenced_tpl {
+        if let Some(&tpl_id) = catalog.unreferenced_templates.first() {
             frame.header = self.template_frame_paragraphs(tpl_id, header_footer::HEADERS)?;
             frame.footer = self.template_frame_paragraphs(tpl_id, header_footer::FOOTERS)?;
         }
         Ok(frame)
     }
 
-    /// Reads active header or footer blocks for the document appendix, preserving zone alignment,
-    /// `[첫 쪽] ` / `[짝수 쪽] ` prefixes on distinct variant paragraphs, and logo deduplication.
+    fn collect_appendix_templates(
+        &mut self,
+        templates: &[(u64, Option<&'static str>)],
+        field: u32,
+        out: &mut Vec<RichBlock>,
+    ) -> Result<(), ConsorsOfficeError> {
+        for &(tpl_id, prefix) in templates {
+            let Some(obj) = self.object(tpl_id, ty::HEADER_FOOTER_LIST) else {
+                continue;
+            };
+            let list = Message::parse(&obj.payload)?;
+            for (zone, storage_id) in indexed_template_storages(&list, field) {
+                let Some(st) = self.storage_message(storage_id) else {
+                    continue;
+                };
+                self.quiet = true;
+                let blocks = self.convert_storage(&st, Flow::Nested);
+                self.quiet = false;
+                for mut block in blocks? {
+                    if let RichBlock::Paragraph(p) = &mut block {
+                        if p.plain_text().trim().is_empty() {
+                            continue;
+                        }
+                        if let Some(z) = zone {
+                            p.alignment = Some(z);
+                        }
+                    }
+                    if out
+                        .iter()
+                        .any(|existing| same_appendix_block(existing, &block))
+                    {
+                        if let RichBlock::Image(image) = &block {
+                            self.images.release(image);
+                        }
+                        continue;
+                    }
+                    if let (Some(pfx), RichBlock::Paragraph(p)) = (prefix, &mut block) {
+                        p.runs.insert(0, RichRun::plain(pfx));
+                    }
+                    if !out
+                        .iter()
+                        .any(|existing| same_appendix_block(existing, &block))
+                    {
+                        out.push(block);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads active header or footer blocks for the document appendix, preserving zone
+    /// alignment, `[첫 쪽] ` / `[짝수 쪽] ` prefixes on distinct variants, and deduplication.
     pub(super) fn appendix_header_footer_blocks(
         &mut self,
         body: &Message<'_>,
         field: u32,
     ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
-        let sections = self.read_sections(body);
-        let mut referenced = std::collections::HashSet::new();
-        for sec in &sections {
-            referenced.extend(sec.first_tpl);
-            referenced.extend(sec.even_tpl);
-            referenced.extend(sec.odd_tpl);
-        }
+        let catalog = self.section_catalog(body);
         let mut templates: Vec<(u64, Option<&'static str>)> = Vec::new();
         let mut fallback_first: Vec<u64> = Vec::new();
-        if sections.iter().any(SectionInfo::has_any_template) {
-            for sec in &sections {
+
+        if catalog.sections.iter().any(SectionInfo::has_any_template) {
+            for sec in &catalog.sections {
                 if sec.index > 0 && sec.inherits_header_footer {
                     continue;
                 }
@@ -464,82 +561,24 @@ impl Reader<'_> {
                 }
             }
         }
-        let mut loose_ids: Vec<u64> = self
-            .objects
-            .objects
-            .iter()
-            .filter(|(id, o)| o.type_id == ty::HEADER_FOOTER_LIST && !referenced.contains(id))
-            .map(|(id, _)| *id)
-            .collect();
-        loose_ids.sort_unstable();
-        templates.extend(loose_ids.into_iter().map(|id| (id, None)));
+        templates.extend(
+            catalog
+                .unreferenced_templates
+                .into_iter()
+                .map(|id| (id, None)),
+        );
 
-        let same_appendix_block = |a: &RichBlock, b: &RichBlock| -> bool {
-            match (a, b) {
-                (RichBlock::Paragraph(pa), RichBlock::Paragraph(pb)) => pa.runs == pb.runs,
-                _ => a == b,
-            }
-        };
-        let mut out: Vec<RichBlock> = Vec::new();
-        let collect_pass = |this: &mut Self,
-                            list_tpls: &[(u64, Option<&'static str>)],
-                            out: &mut Vec<RichBlock>|
-         -> Result<(), ConsorsOfficeError> {
-            for &(tpl_id, prefix) in list_tpls {
-                let Some(obj) = this.object(tpl_id, ty::HEADER_FOOTER_LIST) else {
-                    continue;
-                };
-                let list = Message::parse(&obj.payload)?;
-                for (zone, storage_id) in indexed_template_storages(&list, field) {
-                    let Some(st) = this.storage_message(storage_id) else {
-                        continue;
-                    };
-                    this.quiet = true;
-                    let blocks = this.convert_storage(&st, Flow::Nested);
-                    this.quiet = false;
-                    for mut block in blocks? {
-                        if let RichBlock::Paragraph(p) = &mut block {
-                            if p.plain_text().trim().is_empty() {
-                                continue;
-                            }
-                            if let Some(z) = zone {
-                                p.alignment = Some(z);
-                            }
-                        }
-                        if out
-                            .iter()
-                            .any(|existing| same_appendix_block(existing, &block))
-                        {
-                            if let RichBlock::Image(image) = &block {
-                                this.images.release(image);
-                            }
-                            continue;
-                        }
-                        if let (Some(pfx), RichBlock::Paragraph(p)) = (prefix, &mut block) {
-                            p.runs.insert(0, RichRun::plain(pfx));
-                        }
-                        if !out
-                            .iter()
-                            .any(|existing| same_appendix_block(existing, &block))
-                        {
-                            out.push(block);
-                        }
-                    }
-                }
-            }
-            Ok(())
-        };
-
-        collect_pass(self, &templates, &mut out)?;
+        let mut out = Vec::new();
+        self.collect_appendix_templates(&templates, field, &mut out)?;
         if out.is_empty() && !fallback_first.is_empty() {
-            let fb: Vec<(u64, Option<&'static str>)> =
+            let fallback: Vec<(u64, Option<&'static str>)> =
                 fallback_first.into_iter().map(|id| (id, None)).collect();
-            collect_pass(self, &fb, &mut out)?;
+            self.collect_appendix_templates(&fallback, field, &mut out)?;
         }
         Ok(out)
     }
 
-    /// Resolves multi-column layout (`count > 1`) along a `TSWP.ColumnStyleArchive` (2024) chain.
+    /// Resolves a multi-column specification (`count > 1`) along a `2024` column-style chain.
     pub(super) fn resolve_columns(&self, style_id: u64) -> Option<RichColumns> {
         let chain = self.objects.chain(style_id, super::MAX_STYLE_CHAIN, |o| {
             let m = Message::parse(&o.payload).ok()?;
@@ -547,14 +586,7 @@ impl Reader<'_> {
             reference(&header, style::HEADER_PARENT)
         });
         let body_w_twips = (self.body_width_pt * super::TWIPS_PER_POINT).max(0.0);
-        let gap_of = |frac: Option<f32>| -> u16 {
-            match frac {
-                Some(f) if f.is_finite() && f > 0.0 && f < 1.0 => {
-                    (f * body_w_twips).round().clamp(0.0, f32::from(u16::MAX)) as u16
-                }
-                _ => 0,
-            }
-        };
+
         for id in chain {
             let Some(props) = self
                 .object(id, ty::COLUMN_STYLE)
@@ -577,22 +609,32 @@ impl Reader<'_> {
                 return Some(RichColumns {
                     count: count.min(MAX_COLUMNS) as u8,
                     equal: true,
-                    gap_twips: gap_of(equal.float_any(column::EQUAL_GAP)),
+                    gap_twips: column_gap_twips(body_w_twips, equal.float_any(column::EQUAL_GAP)),
                 });
             }
             if let Ok(Some(unequal)) = columns.sub(column::UNEQUAL) {
-                let following = unequal.subs(column::UNEQUAL_FOLLOWING).unwrap_or_default();
-                let count = (following.len() as u64).saturating_add(1);
+                let mut following_count = 0u64;
+                let mut first_gap = None;
+                if unequal
+                    .for_each_sub(column::UNEQUAL_FOLLOWING, |item| {
+                        if following_count == 0 {
+                            first_gap = item.float_any(column::UNEQUAL_GAP);
+                        }
+                        following_count = following_count.saturating_add(1);
+                        Ok(())
+                    })
+                    .is_err()
+                {
+                    return None;
+                }
+                let count = following_count.saturating_add(1);
                 if count <= 1 {
                     return None;
                 }
-                let first_gap = following
-                    .first()
-                    .and_then(|f| f.float_any(column::UNEQUAL_GAP));
                 return Some(RichColumns {
                     count: count.min(MAX_COLUMNS) as u8,
                     equal: false,
-                    gap_twips: gap_of(first_gap),
+                    gap_twips: column_gap_twips(body_w_twips, first_gap),
                 });
             }
         }

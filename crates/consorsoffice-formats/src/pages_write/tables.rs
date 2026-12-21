@@ -1,13 +1,13 @@
-//! Table writer for `.pages` packages: `TST.TableInfoArchive` (6000), `TST.TableModelArchive`
-//! (6001), `TST.Tile` (6002), string/rich-text `TST.TableDataList` (6005), `MergeRegionMap`
-//! (6007) and `TST.RichTextPayloadArchive` (6218) for cells carrying hyperlinks.
-//!
-//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig; see THIRD_PARTY_NOTICES.md),
-//! `src/table.rs`, `src/create.rs`, `FORMAT.md` §5.
+//! Multi-tile table writer for Pages IWA packages: `TST.TableInfoArchive` (6000),
+//! `TST.TableModelArchive` (6001), `TST.Tile` (6002), `TST.TableDataList` (6005) for strings,
+//! cell styles and rich-text payloads, `TST.HeaderStorageBucket` (6006) column widths,
+//! `MergeRegionMap` (6007), `TST.RichTextPayloadArchive` (6218), and RLE border sidecars
+//! (`TST.StrokeSidecarArchive` 6305 / `TST.StrokeLayerArchive` 6306).
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::body::{drawable_archive_fields, valid_pages_link};
+use super::body::valid_pages_link;
+use super::objects::{drawable_archive_fields, table_entry};
 use super::package::{Blueprint, ComponentId};
 use super::styles::{self, Styles};
 use super::wire::{bytes, float, msg, reference, string, varint, Fld};
@@ -22,7 +22,12 @@ const MAX_LIST_ENTRIES: usize = 2_000_000;
 const MAX_CELL_MARK_ENTRIES: usize = 50_000;
 const TYPE_MERGE_REGION_MAP: u32 = 6007;
 const TILE_ROWS: usize = 256;
+const DEFAULT_ROW_HEIGHT_PT: f32 = 22.0;
+const MIN_COL_WIDTH_PT: f32 = 36.0;
 
+const _: () = assert!(table::NO_CELL_OFFSET == 0xFFFF);
+
+/// Document-wide fail-closed resource budget for written tables and table data lists.
 #[derive(Default)]
 pub(super) struct TableWriteBudget {
     tables: usize,
@@ -45,7 +50,7 @@ impl TableWriteBudget {
         }
         let cells = rows
             .checked_mul(cols)
-            .filter(|n| *n <= MAX_TABLE_CELLS)
+            .filter(|&n| n <= MAX_TABLE_CELLS)
             .ok_or_else(|| {
                 ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 쓰기: 단일 표 셀 수가 열기 한도를 넘었습니다".to_string(),
@@ -54,7 +59,7 @@ impl TableWriteBudget {
         self.total_cells = self
             .total_cells
             .checked_add(cells)
-            .filter(|n| *n <= MAX_TOTAL_CELLS)
+            .filter(|&n| n <= MAX_TOTAL_CELLS)
             .ok_or_else(|| {
                 ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 쓰기: 문서 전체 표 셀 수가 열기 한도를 넘었습니다".to_string(),
@@ -63,52 +68,69 @@ impl TableWriteBudget {
         Ok(())
     }
 
-    fn charge_list_entry(&mut self) -> Result<u32, ConsorsOfficeError> {
+    fn charge_list_entry(&mut self) -> Result<(), ConsorsOfficeError> {
         self.total_list_entries = self
             .total_list_entries
             .checked_add(1)
-            .filter(|n| *n <= MAX_LIST_ENTRIES)
+            .filter(|&n| n <= MAX_LIST_ENTRIES)
             .ok_or_else(|| {
                 ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 쓰기: 표 데이터 목록 항목 수가 한도를 넘었습니다".to_string(),
                 )
             })?;
-        Ok(self.total_list_entries as u32)
+        Ok(())
     }
 }
 
-fn pack_string_cell(buf: &mut Vec<u8>, key: u32, cell_style_key: Option<u32>) {
-    let flags = (1u32 << cell::LEGACY_BIT_STRING_KEY)
-        | cell_style_key.map_or(0, |_| 1u32 << cell::LEGACY_BIT_CELL_STYLE);
-    buf.extend_from_slice(&[cell::LEGACY_VERSION, cell::TYPE_STRING, 0, 0, 0, 0, 0, 0]);
-    buf.extend_from_slice(&flags.to_le_bytes());
-    buf.extend_from_slice(&key.to_le_bytes());
-    if let Some(sk) = cell_style_key {
-        buf.extend_from_slice(&sk.to_le_bytes());
+/// Packs a version-5 table cell record into `buf`: 12-byte header (version 5, type byte, zero
+/// padding, flags word at byte 8) followed by optional 4-byte value key and optional 4-byte
+/// cell-style key in ascending flag-bit order.
+fn pack_v5_cell(
+    buf: &mut Vec<u8>,
+    cell_type: u8,
+    value_flag: u32,
+    value_key: Option<u32>,
+    cell_style_key: Option<u32>,
+) {
+    let flags = value_flag | cell_style_key.map_or(0, |_| 1u32 << cell::LEGACY_BIT_CELL_STYLE);
+    let mut header = [0u8; 12];
+    header[0] = cell::LEGACY_VERSION;
+    header[1] = cell_type;
+    header[8..12].copy_from_slice(&flags.to_le_bytes());
+    buf.extend_from_slice(&header);
+    if let Some(key) = value_key {
+        buf.extend_from_slice(&key.to_le_bytes());
+    }
+    if let Some(style_key) = cell_style_key {
+        buf.extend_from_slice(&style_key.to_le_bytes());
     }
 }
 
-fn pack_rich_text_cell(buf: &mut Vec<u8>, key: u32, cell_style_key: Option<u32>) {
-    let flags = cell::LEGACY_FLAG_RICH_TEXT_KEY
-        | cell_style_key.map_or(0, |_| 1u32 << cell::LEGACY_BIT_CELL_STYLE);
-    buf.extend_from_slice(&[cell::LEGACY_VERSION, cell::TYPE_RICH_TEXT, 0, 0, 0, 0, 0, 0]);
-    buf.extend_from_slice(&flags.to_le_bytes());
-    buf.extend_from_slice(&key.to_le_bytes());
-    if let Some(sk) = cell_style_key {
-        buf.extend_from_slice(&sk.to_le_bytes());
-    }
+fn checked_cell_offset(buf_len: usize) -> Result<u16, ConsorsOfficeError> {
+    u16::try_from(buf_len)
+        .ok()
+        .filter(|&o| o < table::NO_CELL_OFFSET)
+        .ok_or_else(|| {
+            ConsorsOfficeError::ResourceBudgetExceeded(
+                "Pages 쓰기: 표 행 셀 버퍼 크기 한도를 넘었습니다".to_string(),
+            )
+        })
 }
 
-fn pack_empty_styled_cell(buf: &mut Vec<u8>, cell_style_key: u32) {
-    buf.extend_from_slice(&[cell::LEGACY_VERSION, cell::TYPE_EMPTY, 0, 0, 0, 0, 0, 0]);
-    buf.extend_from_slice(&(1u32 << cell::LEGACY_BIT_CELL_STYLE).to_le_bytes());
-    buf.extend_from_slice(&cell_style_key.to_le_bytes());
+/// Records `offset` at `col_idx` in `row_offsets`, allocating the per-row offset buffer lazily
+/// on the first populated cell so completely empty rows perform zero heap allocations.
+fn record_row_offset(row_offsets: &mut Vec<u8>, cols: usize, col_idx: usize, offset: u16) {
+    if row_offsets.is_empty() {
+        row_offsets.reserve(cols * 2);
+        // `NO_CELL_OFFSET == 0xFFFF`, so every skipped leading column fills with `0xFF` bytes.
+        row_offsets.resize(col_idx * 2, 0xFF);
+    }
+    row_offsets.extend_from_slice(&offset.to_le_bytes());
 }
 
 fn encode_stroke(edge: TableBorderEdge) -> Vec<Fld> {
     let [_, r, g, b] = edge.rgb().to_be_bytes();
-    let kind = edge.kind();
-    let (color_rgb, width, pattern_fields) = match kind {
+    let (color_rgb, width, pattern_fields) = match edge.kind() {
         TableBorderKind::None => (
             [0u8, 0, 0],
             0.0f32,
@@ -168,7 +190,8 @@ fn emit_axis_layers(
     next_order: &mut u64,
 ) -> Result<Vec<u64>, ConsorsOfficeError> {
     let mut layer_ids = Vec::with_capacity(grouped.len());
-    for (axis_idx, items) in grouped {
+    for (axis_idx, mut items) in grouped {
+        items.sort_by_key(|&(pos, _)| pos);
         let mut layer_fields = vec![varint(table::STROKE_LAYER_INDEX, axis_idx as u64)];
         let mut cur_run: Option<(usize, usize, TableBorderEdge)> = None;
         let flush_run =
@@ -184,6 +207,7 @@ fn emit_axis_layers(
                     ],
                 ));
             };
+
         for (pos, edge) in items {
             match &mut cur_run {
                 Some((orig, len, prev_edge)) if *orig + *len == pos && *prev_edge == edge => {
@@ -215,32 +239,32 @@ fn write_stroke_sidecar(
     let mut right_cols: BTreeMap<usize, Vec<(usize, TableBorderEdge)>> = BTreeMap::new();
     let mut top_rows: BTreeMap<usize, Vec<(usize, TableBorderEdge)>> = BTreeMap::new();
     let mut bottom_rows: BTreeMap<usize, Vec<(usize, TableBorderEdge)>> = BTreeMap::new();
-    for e in styled {
-        let (r, c) = (e.row as usize, e.col as usize);
-        if !e.borders.left.is_unspecified() {
-            left_cols.entry(c).or_default().push((r, e.borders.left));
+
+    for entry in styled {
+        let (r, c) = (entry.row as usize, entry.col as usize);
+        if !entry.borders.left.is_unspecified() {
+            left_cols
+                .entry(c)
+                .or_default()
+                .push((r, entry.borders.left));
         }
-        if !e.borders.right.is_unspecified() {
-            right_cols.entry(c).or_default().push((r, e.borders.right));
+        if !entry.borders.right.is_unspecified() {
+            right_cols
+                .entry(c)
+                .or_default()
+                .push((r, entry.borders.right));
         }
-        if !e.borders.top.is_unspecified() {
-            top_rows.entry(r).or_default().push((c, e.borders.top));
+        if !entry.borders.top.is_unspecified() {
+            top_rows.entry(r).or_default().push((c, entry.borders.top));
         }
-        if !e.borders.bottom.is_unspecified() {
+        if !entry.borders.bottom.is_unspecified() {
             bottom_rows
                 .entry(r)
                 .or_default()
-                .push((c, e.borders.bottom));
+                .push((c, entry.borders.bottom));
         }
     }
-    for list in left_cols
-        .values_mut()
-        .chain(right_cols.values_mut())
-        .chain(top_rows.values_mut())
-        .chain(bottom_rows.values_mut())
-    {
-        list.sort_by_key(|(pos, _)| *pos);
-    }
+
     if left_cols.is_empty()
         && right_cols.is_empty()
         && top_rows.is_empty()
@@ -248,6 +272,7 @@ fn write_stroke_sidecar(
     {
         return Ok(None);
     }
+
     let mut next_order = 0u64;
     let left_ids = emit_axis_layers(bp, doc_comp, left_cols, &mut next_order)?;
     let right_ids = emit_axis_layers(bp, doc_comp, right_cols, &mut next_order)?;
@@ -282,14 +307,6 @@ fn write_stroke_sidecar(
     Ok(Some(bp.add(doc_comp, ty::STROKE_SIDECAR, &sidecar)?))
 }
 
-fn storage_entry(index: u64, object_id: Option<u64>) -> Fld {
-    let mut fields = vec![varint(storage::ENTRY_INDEX, index)];
-    if let Some(id) = object_id {
-        fields.push(reference(storage::ENTRY_OBJECT, id));
-    }
-    msg(storage::TABLE_ENTRIES, fields)
-}
-
 fn write_rich_cell_payload(
     bp: &mut Blueprint,
     styles: &Styles,
@@ -299,8 +316,8 @@ fn write_rich_cell_payload(
     let doc_comp = bp.document();
     let trimmed = raw.trim_end_matches('\n');
     let mut cleaned = String::with_capacity(trimmed.len());
-    let mut para_entries = vec![storage_entry(0, Some(styles.body))];
-    let mut smart_entries: Vec<Fld> = Vec::new();
+    let mut para_entries = vec![table_entry(0, Some(styles.body))];
+    let mut smart_entries = Vec::new();
     let mut u16_pos = 0u64;
     let mut link_idx = 0usize;
     let mut active_end: Option<usize> = None;
@@ -308,7 +325,7 @@ fn write_rich_cell_payload(
     for (byte_pos, ch) in trimmed.char_indices() {
         if let Some(end_b) = active_end {
             if byte_pos >= end_b {
-                smart_entries.push(storage_entry(u16_pos, None));
+                smart_entries.push(table_entry(u16_pos, None));
                 active_end = None;
             }
         }
@@ -325,7 +342,7 @@ fn write_rich_cell_payload(
                         ));
                     }
                     let hid = bp.add(doc_comp, ty::HYPERLINK, &[string(hyperlink::URL, url)])?;
-                    smart_entries.push(storage_entry(u16_pos, Some(hid)));
+                    smart_entries.push(table_entry(u16_pos, Some(hid)));
                     active_end = Some(candidate.end as usize);
                 }
                 link_idx += 1;
@@ -334,12 +351,12 @@ fn write_rich_cell_payload(
         match ch {
             '\n' => {
                 if active_end.is_some() {
-                    smart_entries.push(storage_entry(u16_pos, None));
+                    smart_entries.push(table_entry(u16_pos, None));
                     active_end = None;
                 }
                 cleaned.push('\n');
                 u16_pos += 1;
-                para_entries.push(storage_entry(u16_pos, Some(styles.body)));
+                para_entries.push(table_entry(u16_pos, Some(styles.body)));
             }
             '\t' => {
                 cleaned.push('\t');
@@ -358,7 +375,7 @@ fn write_rich_cell_payload(
         }
     }
     if active_end.is_some() {
-        smart_entries.push(storage_entry(u16_pos, None));
+        smart_entries.push(table_entry(u16_pos, None));
     }
 
     let mut st_fields = vec![varint(1, 5), reference(2, styles.stylesheet)];
@@ -377,11 +394,22 @@ fn write_rich_cell_payload(
     )
 }
 
-const DEFAULT_ROW_HEIGHT_PT: f32 = 22.0;
-const MIN_COL_WIDTH_PT: f32 = 36.0;
+fn write_data_list(
+    bp: &mut Blueprint,
+    doc_comp: ComponentId,
+    kind: u64,
+    last_key: u32,
+    entries: Vec<Fld>,
+) -> Result<u64, ConsorsOfficeError> {
+    let mut fields = Vec::with_capacity(entries.len() + 2);
+    fields.push(varint(1, kind));
+    fields.push(varint(2, u64::from(last_key).saturating_add(1)));
+    fields.extend(entries);
+    bp.add(doc_comp, ty::TABLE_DATA_LIST, &fields)
+}
 
-/// Writes `tbl` into the `Document` component and returns the `TSWP.DrawableAttachment` (2003)
-/// identifier, or `None` when `tbl` has zero rows or zero columns.
+/// Writes `tbl` into the `Document` component and returns its `TSWP.DrawableAttachment` (2003)
+/// identifier, or `None` for empty `0x0` tables.
 pub(super) fn write_table_attachment(
     bp: &mut Blueprint,
     styles: &mut Styles,
@@ -419,21 +447,20 @@ pub(super) fn write_table_attachment(
     let doc_comp = bp.document();
     let mut string_keys: HashMap<&str, u32> = HashMap::new();
     let mut style_keys: HashMap<[u8; 3], u32> = HashMap::new();
-    let mut string_entries: Vec<Fld> = Vec::new();
-    let mut style_entries: Vec<Fld> = Vec::new();
-    let mut rich_entries: Vec<Fld> = Vec::new();
+    let mut string_entries = Vec::new();
+    let mut style_entries = Vec::new();
+    let mut rich_entries = Vec::new();
     let mut next_string_key = 0u32;
     let mut next_style_key = 0u32;
     let mut next_rich_key = 0u32;
-    let mut tile_entries: Vec<Fld> = Vec::new();
+    let mut tile_entries = Vec::new();
 
     for (tile_idx, row_chunk) in tbl.rows.chunks(TILE_ROWS).enumerate() {
-        let mut tile_row_msgs: Vec<Fld> = Vec::new();
+        let mut tile_row_msgs = Vec::new();
         for (r_in_tile, row_cells) in row_chunk.iter().enumerate() {
             let abs_row = tile_idx * TILE_ROWS + r_in_tile;
-            let mut row_buf: Vec<u8> = Vec::new();
-            let mut row_offsets: Vec<u8> = Vec::with_capacity(cols * 2);
-            let mut has_any_cell = false;
+            let mut row_buf = Vec::new();
+            let mut row_offsets = Vec::new();
 
             for col_idx in 0..cols {
                 let text = row_cells.get(col_idx).map_or("", String::as_str);
@@ -459,14 +486,7 @@ pub(super) fn write_table_attachment(
                 };
 
                 if let Some(links) = cell_links.get(&(abs_row, col_idx)) {
-                    let offset = u16::try_from(row_buf.len())
-                        .ok()
-                        .filter(|o| *o < table::NO_CELL_OFFSET)
-                        .ok_or_else(|| {
-                            ConsorsOfficeError::ResourceBudgetExceeded(
-                                "Pages 쓰기: 표 행 셀 버퍼 크기 한도를 넘었습니다".to_string(),
-                            )
-                        })?;
+                    let offset = checked_cell_offset(row_buf.len())?;
                     budget.charge_list_entry()?;
                     next_rich_key += 1;
                     let payload_id = write_rich_cell_payload(bp, styles, text, links)?;
@@ -477,18 +497,16 @@ pub(super) fn write_table_attachment(
                             reference(table::ENTRY_RICH_TEXT, payload_id),
                         ],
                     ));
-                    pack_rich_text_cell(&mut row_buf, next_rich_key, style_key);
-                    row_offsets.extend_from_slice(&offset.to_le_bytes());
-                    has_any_cell = true;
+                    pack_v5_cell(
+                        &mut row_buf,
+                        cell::TYPE_RICH_TEXT,
+                        cell::LEGACY_FLAG_RICH_TEXT_KEY,
+                        Some(next_rich_key),
+                        style_key,
+                    );
+                    record_row_offset(&mut row_offsets, cols, col_idx, offset);
                 } else if !text.is_empty() {
-                    let offset = u16::try_from(row_buf.len())
-                        .ok()
-                        .filter(|o| *o < table::NO_CELL_OFFSET)
-                        .ok_or_else(|| {
-                            ConsorsOfficeError::ResourceBudgetExceeded(
-                                "Pages 쓰기: 표 행 셀 버퍼 크기 한도를 넘었습니다".to_string(),
-                            )
-                        })?;
+                    let offset = checked_cell_offset(row_buf.len())?;
                     let key = if let Some(&existing) = string_keys.get(text) {
                         existing
                     } else {
@@ -504,27 +522,24 @@ pub(super) fn write_table_attachment(
                         ));
                         next_string_key
                     };
-                    pack_string_cell(&mut row_buf, key, style_key);
-                    row_offsets.extend_from_slice(&offset.to_le_bytes());
-                    has_any_cell = true;
+                    pack_v5_cell(
+                        &mut row_buf,
+                        cell::TYPE_STRING,
+                        1u32 << cell::LEGACY_BIT_STRING_KEY,
+                        Some(key),
+                        style_key,
+                    );
+                    record_row_offset(&mut row_offsets, cols, col_idx, offset);
                 } else if let Some(sk) = style_key {
-                    let offset = u16::try_from(row_buf.len())
-                        .ok()
-                        .filter(|o| *o < table::NO_CELL_OFFSET)
-                        .ok_or_else(|| {
-                            ConsorsOfficeError::ResourceBudgetExceeded(
-                                "Pages 쓰기: 표 행 셀 버퍼 크기 한도를 넘었습니다".to_string(),
-                            )
-                        })?;
-                    pack_empty_styled_cell(&mut row_buf, sk);
-                    row_offsets.extend_from_slice(&offset.to_le_bytes());
-                    has_any_cell = true;
-                } else {
+                    let offset = checked_cell_offset(row_buf.len())?;
+                    pack_v5_cell(&mut row_buf, cell::TYPE_EMPTY, 0, None, Some(sk));
+                    record_row_offset(&mut row_offsets, cols, col_idx, offset);
+                } else if !row_offsets.is_empty() {
                     row_offsets.extend_from_slice(&table::NO_CELL_OFFSET.to_le_bytes());
                 }
             }
 
-            if has_any_cell {
+            if !row_offsets.is_empty() {
                 tile_row_msgs.push(msg(
                     table::TILE_ROWS,
                     vec![
@@ -568,22 +583,17 @@ pub(super) fn write_table_attachment(
     store_fields.push(msg(table::STORE_TILES, tile_entries));
 
     if !string_entries.is_empty() {
-        let mut list_fields = vec![
-            varint(1, 1),
-            varint(2, u64::from(next_string_key).saturating_add(1)),
-        ];
-        list_fields.extend(string_entries);
-        let str_list_id = bp.add(doc_comp, ty::TABLE_DATA_LIST, &list_fields)?;
+        let str_list_id = write_data_list(bp, doc_comp, 1, next_string_key, string_entries)?;
         store_fields.push(reference(table::STORE_STRING_LIST, str_list_id));
     }
-
     if !style_entries.is_empty() {
-        let mut list_fields = vec![
-            varint(1, table::LIST_KIND_STYLE),
-            varint(2, u64::from(next_style_key).saturating_add(1)),
-        ];
-        list_fields.extend(style_entries);
-        let style_list_id = bp.add(doc_comp, ty::TABLE_DATA_LIST, &list_fields)?;
+        let style_list_id = write_data_list(
+            bp,
+            doc_comp,
+            table::LIST_KIND_STYLE,
+            next_style_key,
+            style_entries,
+        )?;
         store_fields.push(reference(table::STORE_STYLE_LIST, style_list_id));
     }
 
@@ -610,12 +620,7 @@ pub(super) fn write_table_attachment(
     }
 
     if !rich_entries.is_empty() {
-        let mut list_fields = vec![
-            varint(1, 9),
-            varint(2, u64::from(next_rich_key).saturating_add(1)),
-        ];
-        list_fields.extend(rich_entries);
-        let rt_list_id = bp.add(doc_comp, ty::TABLE_DATA_LIST, &list_fields)?;
+        let rt_list_id = write_data_list(bp, doc_comp, 9, next_rich_key, rich_entries)?;
         store_fields.push(reference(table::STORE_RICH_TEXT_LIST, rt_list_id));
     }
 

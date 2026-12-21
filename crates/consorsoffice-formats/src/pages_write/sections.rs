@@ -1,13 +1,11 @@
-//! Page setup (`TP.DocumentArchive` dimensions/margins, `TP.SettingsArchive` duplex facing pages)
-//! and section header/footer 3-zone templates (`TP.SectionArchive` 10011, `TP.HeaderFooterList`
+//! Page setup (`TP.DocumentArchive` dimensions and margins, `TP.SettingsArchive` 10012) and
+//! section header/footer 3-zone templates (`TP.SectionArchive` 10011, `TP.HeaderFooterList`
 //! 10143, `TSWP.NumberAttachmentArchive` 2043).
-//!
-//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig; see THIRD_PARTY_NOTICES.md),
-//! `src/pages.rs`, `src/create.rs`.
 
 use super::body::{
     alignment_value, clean, look_of, look_of_for_script, para_look_of, split_script_slices,
 };
+use super::objects::{table_entry, zero_entry};
 use super::package::Blueprint;
 use super::styles::{default_half_points, Styles};
 use super::wire::{msg, reference, string, varint, Fld};
@@ -17,13 +15,15 @@ use crate::{
     RichPageMargins, RichPaper, RichParagraph, MAX_PAGE_FRAME_PARAGRAPHS,
 };
 
-/// Default ISO A4 in PostScript points (210 x 297 mm), 20 mm margins, 12.5 mm header and 15 mm footer insets.
+/// Default ISO A4 geometry in PostScript points (210 x 297 mm), 20 mm page margins,
+/// 12.5 mm header inset, and 15 mm footer inset.
 const DEFAULT_PAGE_WIDTH: f32 = 595.28;
 const DEFAULT_PAGE_HEIGHT: f32 = 841.89;
 const DEFAULT_MARGIN: f32 = 56.692_913;
 const DEFAULT_HEADER_INSET: f32 = 35.433_07;
 const DEFAULT_FOOTER_INSET: f32 = 42.519_684;
 
+/// Resolved page geometry (in points) and optional `TP.SettingsArchive` reference.
 pub(super) struct ResolvedPageSetup {
     pub page_width_pt: f32,
     pub page_height_pt: f32,
@@ -37,6 +37,9 @@ pub(super) struct ResolvedPageSetup {
     pub settings_id: Option<u64>,
 }
 
+/// Resolves page dimensions/margins (falling back to ISO A4 defaults when unset or invalid) and
+/// conditionally writes `TP.SettingsArchive` (10012) when facing pages or non-default note
+/// settings are active.
 pub(super) fn resolve_page_setup(
     bp: &mut Blueprint,
     frame: &RichPageFrame,
@@ -69,7 +72,7 @@ pub(super) fn resolve_page_setup(
         let paper = frame.paper.unwrap_or(RichPaper::A4);
         let margins = frame.margins.unwrap_or(RichPageMargins::PAGES_DEFAULT);
         if paper.holds_bound(&margins, frame.binding) {
-            let to_pt = |tw: u32| tw as f32 / 20.0;
+            let to_pt = |twips: u32| twips as f32 / 20.0;
             let (page_width_pt, page_height_pt) = if paper == RichPaper::A4 {
                 (DEFAULT_PAGE_WIDTH, DEFAULT_PAGE_HEIGHT)
             } else {
@@ -124,21 +127,6 @@ pub(super) fn resolve_page_setup(
     })
 }
 
-fn table_entry(index: u64, object_id: Option<u64>) -> Fld {
-    let mut fields = vec![varint(storage::ENTRY_INDEX, index)];
-    if let Some(id) = object_id {
-        fields.push(reference(storage::ENTRY_OBJECT, id));
-    }
-    msg(storage::TABLE_ENTRIES, fields)
-}
-
-fn zero_entry(number: u32) -> Fld {
-    msg(
-        number,
-        vec![msg(1, vec![varint(1, 0), varint(2, 0), varint(3, 0)])],
-    )
-}
-
 fn write_zone_storage(
     bp: &mut Blueprint,
     styles: &mut Styles,
@@ -151,9 +139,9 @@ fn write_zone_storage(
     let doc_comp = bp.document();
     let mut text = String::new();
     let mut offset = 0u64;
-    let mut para_entries: Vec<Fld> = Vec::new();
+    let mut para_entries = Vec::new();
     let mut char_entries: Vec<(u64, Option<u64>)> = Vec::new();
-    let mut att_entries: Vec<Fld> = Vec::new();
+    let mut att_entries = Vec::new();
     let mut current_char: Option<u64> = None;
     let mut written = 0usize;
 
@@ -304,15 +292,13 @@ fn write_three_zone_strip(
         };
         zones[slot].push(p);
     }
-    let mut ids = [None; 3];
     let mut any = false;
-    for (i, z) in zones.iter().enumerate() {
-        ids[i] = write_zone_storage(bp, styles, z, fallback_title)?;
-        any |= ids[i].is_some();
-    }
-    for slot_id in ids {
-        match slot_id {
-            Some(id) => out.push(reference(field_num, id)),
+    for zone in &zones {
+        match write_zone_storage(bp, styles, zone, fallback_title)? {
+            Some(id) => {
+                any = true;
+                out.push(reference(field_num, id));
+            }
             None => out.push(msg(field_num, vec![varint(1, 0)])),
         }
     }
@@ -327,7 +313,7 @@ fn write_template_list(
     fallback_title: &str,
 ) -> Result<(u64, bool), ConsorsOfficeError> {
     let mut fields = Vec::with_capacity(6);
-    let h_any = write_three_zone_strip(
+    let has_header = write_three_zone_strip(
         bp,
         styles,
         header_footer::HEADERS,
@@ -335,7 +321,7 @@ fn write_template_list(
         fallback_title,
         &mut fields,
     )?;
-    let f_any = write_three_zone_strip(
+    let has_footer = write_three_zone_strip(
         bp,
         styles,
         header_footer::FOOTERS,
@@ -345,11 +331,11 @@ fn write_template_list(
     )?;
     let doc_comp = bp.document();
     let tpl_id = bp.add(doc_comp, ty::HEADER_FOOTER_LIST, &fields)?;
-    Ok((tpl_id, h_any || f_any))
+    Ok((tpl_id, has_header || has_footer))
 }
 
-/// Writes `TP.SectionArchive` (10011) and its `TP.HeaderFooterList` (10143) templates when
-/// `doc.page_frame` carries headers, footers or first/even-odd flags.
+/// Writes `TP.SectionArchive` (10011) and its 3-zone `TP.HeaderFooterList` (10143) templates
+/// whenever `doc.page_frame` carries headers, footers, or first/even-odd flags.
 pub(super) fn write_section(
     bp: &mut Blueprint,
     styles: &mut Styles,

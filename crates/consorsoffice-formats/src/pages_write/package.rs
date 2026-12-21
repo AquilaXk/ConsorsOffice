@@ -1,85 +1,89 @@
-//! The package: components (one `Index/<name>.iwa` stream each), the component index
-//! (`TSP.PackageMetadata`, `Index/Metadata.iwa`), the identity files and the ZIP.
-//!
-//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig), `src/create.rs` 의 `Blueprint`
-//! (`component_index` 366-480행, `finish` 328-352행)와 `FORMAT.md` §14·"Writing documents"
-//! 규칙 3·8·22. 구성 요소 번호 체계와 `PackageMetadata` 필드 5·7·8, `ComponentInfo` 필드
-//! 1·2·4·5·6·10·12·21, 루트 참조는 `{component}`·그 밖은 `{component, object}` 형태를 따름.
-//! 객체별 UUID 표(`ComponentInfo` 11)는 Pages가 필요로 하지 않는다는 측정에 따라 쓰지 않음.
+//! Pages IWA package assembler: component streams (`Index/<Name>.iwa`), cross-component metadata
+//! (`Index/Metadata.iwa`, `TSP.PackageMetadata`), binary attachments (`Data/<name>`), identity
+//! files (`Metadata/*`), and Stored ZIP container output.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::frame::{chunks, stream, Record};
 use super::identity::{properties, uuid};
 use super::refs::classify;
 use super::wire::{bytes, encode, is_ascending, msg, string, varint, Fld};
 use crate::pages_iwa::{MAX_DOCUMENT_BYTES, MAX_IWA_FILE_BYTES};
+use crate::pages_schema::ty;
 use crate::{ConsorsOfficeError, ZipArchiveCodec};
-use std::collections::{BTreeMap, BTreeSet};
 
-/// The document archive, always object 1 and the root of the `Document` component.
+/// Object identifier of the document root (`TP.DocumentArchive`) and the `Document` component.
 pub(super) const ROOT: u64 = 1;
-/// `TSP.PackageMetadata`, object 2 of `Index/Metadata.iwa`.
+/// Object identifier of `TSP.PackageMetadata` in `Index/Metadata.iwa`.
 const PACKAGE_METADATA: u64 = 2;
-/// `TSP.DocumentMetadata`, the root of the `DocumentMetadata` component.
-pub(super) const DOCUMENT_METADATA: u64 = 71;
-/// Identifiers handed out by [`Blueprint::allocate`] start here, above the three fixed ones.
+/// Object identifier of `TSP.DocumentMetadata` in `Index/DocumentMetadata.iwa`.
+const DOCUMENT_METADATA: u64 = 71;
+/// First dynamically allocated object identifier (strictly above fixed identifiers).
 const FIRST_IDENTIFIER: u64 = 1000;
 
-/// `TSP.PackageMetadata` and `TSP.DocumentMetadata`.
-const TYPE_PACKAGE_METADATA: u32 = 11006;
+/// Type identifier for `TSP.DocumentMetadata`.
 const TYPE_DOCUMENT_METADATA: u32 = 11011;
 
-/// `ComponentInfo` fields 4 and 5 (`[2, 0, 0]`, packed) and `PackageMetadata` field 5.
+/// Packed `[2, 0, 0]` version vector used in `ComponentInfo` (4, 5) and `PackageMetadata` (5).
 const COMPONENT_VERSION: [u8; 3] = [2, 0, 0];
-/// `PackageMetadata` field 7 (`[26, 3, 1]`, packed). Left out, the document opens empty.
+/// Packed `[26, 3, 1]` package version vector written to `PackageMetadata` field 7.
 const PACKAGE_VERSION: [u8; 3] = [26, 3, 1];
-/// `PackageMetadata` field 8 and `ComponentInfo` field 12: the format generation, per app.
+/// Format generation identifier written to `PackageMetadata` field 8 and `ComponentInfo` field 12.
 const FORMAT_GENERATION: u64 = 835;
 
-/// Index of a component of the [`Blueprint`].
+/// Opaque handle to a component inside a [`Blueprint`].
 #[derive(Clone, Copy)]
 pub(super) struct ComponentId(usize);
 
-struct Entry {
+struct ObjectEntry {
     record: Record,
-    /// Every object the payload refers to, strong or weak.
+    /// All referenced object identifiers (strong and weak) for validation and cross-component indexing.
     refers_to: BTreeSet<u64>,
-    strong: BTreeSet<u64>,
 }
 
 struct Component {
     id: u64,
     name: &'static str,
     always_loaded: bool,
-    entries: Vec<Entry>,
+    entries: Vec<ObjectEntry>,
 }
 
-/// A document being assembled.
+/// In-memory Pages package builder enforcing ascending field order, referential integrity, and
+/// fail-closed size budgets.
 pub(super) struct Blueprint {
     components: Vec<Component>,
     data_files: Vec<(u64, String, Vec<u8>)>,
-    next: u64,
+    next_id: u64,
 }
 
-fn corrupt(detail: String) -> ConsorsOfficeError {
+fn write_error(detail: String) -> ConsorsOfficeError {
     ConsorsOfficeError::CorruptedContainer(format!("Pages 쓰기: {detail}"))
 }
 
+fn budget_exceeded(detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(format!("Pages 쓰기: {detail}"))
+}
+
 impl Blueprint {
-    /// A blueprint with the two components every document has.
+    /// Creates a package blueprint containing the required `Document` and `DocumentMetadata` components.
     pub(super) fn new() -> Self {
-        let component = |id, name, always_loaded| Component {
-            id,
-            name,
-            always_loaded,
-            entries: Vec::new(),
-        };
         Self {
             components: vec![
-                component(ROOT, "Document", false),
-                component(DOCUMENT_METADATA, "DocumentMetadata", true),
+                Component {
+                    id: ROOT,
+                    name: "Document",
+                    always_loaded: false,
+                    entries: Vec::new(),
+                },
+                Component {
+                    id: DOCUMENT_METADATA,
+                    name: "DocumentMetadata",
+                    always_loaded: true,
+                    entries: Vec::new(),
+                },
             ],
             data_files: Vec::new(),
-            next: FIRST_IDENTIFIER,
+            next_id: FIRST_IDENTIFIER,
         }
     }
 
@@ -87,13 +91,14 @@ impl Blueprint {
         ComponentId(0)
     }
 
+    /// Allocates a fresh unique object identifier.
     pub(super) fn allocate(&mut self) -> u64 {
-        let id = self.next;
-        self.next += 1;
+        let id = self.next_id;
+        self.next_id += 1;
         id
     }
 
-    /// A new component rooted at a fresh identifier (returned: that identifier).
+    /// Registers a new component rooted at a freshly allocated identifier.
     pub(super) fn component(&mut self, name: &'static str) -> (ComponentId, u64) {
         let id = self.allocate();
         self.components.push(Component {
@@ -105,8 +110,7 @@ impl Blueprint {
         (ComponentId(self.components.len() - 1), id)
     }
 
-    /// Puts an object into a component. A payload whose fields are out of order is refused: the
-    /// writer's rule is that no message is written any other way.
+    /// Inserts an object with explicit `id` into `component`, rejecting out-of-order fields.
     pub(super) fn put(
         &mut self,
         component: ComponentId,
@@ -115,25 +119,24 @@ impl Blueprint {
         fields: &[Fld],
     ) -> Result<(), ConsorsOfficeError> {
         if !is_ascending(fields) {
-            return Err(corrupt(format!(
+            return Err(write_error(format!(
                 "객체 {id}(형식 {type_id})의 필드 순서가 올바르지 않습니다"
             )));
         }
         let refs = classify(type_id, fields);
-        self.components[component.0].entries.push(Entry {
+        self.components[component.0].entries.push(ObjectEntry {
             record: Record {
                 id,
                 type_id,
                 payload: encode(fields),
-                owned: Vec::new(),
+                owned: refs.strong.into_iter().collect(),
             },
             refers_to: refs.all,
-            strong: refs.strong,
         });
         Ok(())
     }
 
-    /// Allocates an identifier and puts an object under it.
+    /// Allocates an identifier and inserts the object into `component`.
     pub(super) fn add(
         &mut self,
         component: ComponentId,
@@ -145,22 +148,24 @@ impl Blueprint {
         Ok(id)
     }
 
-    /// Registers a binary file stored at `Data/<name>` and returns its `DataInfo` identifier.
+    /// Registers a binary asset to be stored at `Data/<name>` and returns its `DataInfo` identifier.
     pub(super) fn add_data(&mut self, name: String, data: Vec<u8>) -> u64 {
         let id = self.allocate();
         self.data_files.push((id, name, data));
         id
     }
 
-    /// The ZIP entries of the package: object streams, the component index, data files and the identity.
+    /// Validates all references, builds `Index/Metadata.iwa`, enforces size budgets, and packs a
+    /// Stored ZIP archive.
     pub(super) fn finish(mut self) -> Result<Vec<u8>, ConsorsOfficeError> {
-        let metadata = self
-            .components
-            .iter()
-            .position(|c| c.id == DOCUMENT_METADATA);
-        let metadata = ComponentId(metadata.unwrap_or(1));
+        let metadata_comp = ComponentId(
+            self.components
+                .iter()
+                .position(|c| c.id == DOCUMENT_METADATA)
+                .unwrap_or(1),
+        );
         self.put(
-            metadata,
+            metadata_comp,
             DOCUMENT_METADATA,
             TYPE_DOCUMENT_METADATA,
             &[varint(1, 0)],
@@ -171,66 +176,66 @@ impl Blueprint {
             .iter()
             .flat_map(|c| c.entries.iter().map(move |e| (e.record.id, c.id)))
             .collect();
-        for component in &mut self.components {
-            for entry in &mut component.entries {
+        for component in &self.components {
+            for entry in &component.entries {
                 if let Some(target) = entry.refers_to.iter().find(|t| !home.contains_key(t)) {
-                    return Err(corrupt(format!(
+                    return Err(write_error(format!(
                         "객체 {}가 없는 객체 {target}를 참조합니다",
                         entry.record.id
                     )));
                 }
-                entry.record.owned = entry.strong.iter().copied().collect();
             }
         }
 
-        let index = self.component_index(&home)?;
-        let mut zip_entries: Vec<(String, Vec<u8>)> = Vec::new();
-        let mut total = 0usize;
+        let index_record = self.build_package_metadata(&home)?;
+        let mut zip_entries: Vec<(String, Vec<u8>)> =
+            Vec::with_capacity(self.components.len() + self.data_files.len() + 3);
+        let mut total_bytes = 0usize;
+
         for component in &mut self.components {
-            // The root of a component comes first in its stream, followed by ascending identifiers.
-            let id = component.id;
+            // Each component stream begins with its root object, then remaining objects ascending.
+            let root_id = component.id;
             component
                 .entries
-                .sort_by_key(|e| (e.record.id != id, e.record.id));
+                .sort_by_key(|e| (e.record.id != root_id, e.record.id));
             let records: Vec<&Record> = component.entries.iter().map(|e| &e.record).collect();
-            total += add_stream(&mut zip_entries, component.name, &records)?;
+            let stream_len = push_iwa_stream(&mut zip_entries, component.name, &records)?;
+            total_bytes = charge_doc_budget(total_bytes, stream_len)?;
         }
-        total += add_stream(&mut zip_entries, "Metadata", &[&index])?;
+
+        let meta_len = push_iwa_stream(&mut zip_entries, "Metadata", &[&index_record])?;
+        total_bytes = charge_doc_budget(total_bytes, meta_len)?;
+
         for (_, name, data) in self.data_files {
-            total = total
-                .checked_add(data.len())
-                .filter(|sum| *sum <= MAX_DOCUMENT_BYTES)
-                .ok_or_else(|| {
-                    ConsorsOfficeError::ResourceBudgetExceeded(
-                        "Pages 쓰기: 문서 전체 크기 한도 초과".to_string(),
-                    )
-                })?;
+            total_bytes = charge_doc_budget(total_bytes, data.len())?;
             zip_entries.push((format!("Data/{name}"), data));
         }
-        if total > MAX_DOCUMENT_BYTES {
-            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-                "Pages 쓰기: 문서 전체 크기 한도 초과".to_string(),
-            ));
-        }
-        let (plist, identifier) = properties();
+
+        let (plist, identifier) = properties()?;
         zip_entries.push(("Metadata/DocumentIdentifier".to_string(), identifier));
         zip_entries.push(("Metadata/Properties.plist".to_string(), plist));
-        // `ZipArchiveCodec::pack` stores every entry (no deflate): the apps read stored entries.
+
+        // Pages packages expect uncompressed (Stored) ZIP entries.
         ZipArchiveCodec::pack(&zip_entries)
     }
 
-    /// `TSP.PackageMetadata`: every component and every reference that leaves its component.
-    fn component_index(&self, home: &BTreeMap<u64, u64>) -> Result<Record, ConsorsOfficeError> {
+    /// Constructs `TSP.PackageMetadata` (11006) indexing all components, external cross-references,
+    /// and `Data/` assets.
+    fn build_package_metadata(
+        &self,
+        home: &BTreeMap<u64, u64>,
+    ) -> Result<Record, ConsorsOfficeError> {
         let highest = home
             .keys()
             .copied()
             .max()
             .unwrap_or(DOCUMENT_METADATA)
-            .max(self.next);
+            .max(self.next_id);
         let mut fields = vec![
             varint(1, highest),
             msg(2, vec![string(2, &uuid()), varint(3, 0)]),
         ];
+
         for component in &self.components {
             let mut info = vec![
                 varint(1, component.id),
@@ -238,22 +243,20 @@ impl Blueprint {
                 bytes(4, COMPONENT_VERSION.to_vec()),
                 bytes(5, COMPONENT_VERSION.to_vec()),
             ];
-            // The document and its metadata are open before anything else is read, so a
-            // reference into either needs no declaring; every other crossing does, roots too.
-            let mut declared = BTreeSet::new();
+
+            // Collect targets residing in other components (excluding always-open Document/Metadata roots).
+            let mut external = BTreeSet::new();
             for entry in &component.entries {
-                for target in &entry.refers_to {
-                    let owner = home[target];
-                    if owner != component.id && *target != ROOT && *target != DOCUMENT_METADATA {
-                        declared.insert(*target);
+                for &target in &entry.refers_to {
+                    let owner = home[&target];
+                    if owner != component.id && target != ROOT && target != DOCUMENT_METADATA {
+                        external.insert(target);
                     }
                 }
             }
-            for target in declared {
+            for target in external {
                 let owner = home[&target];
-                // `{component}` declares that component's root (its identifier is the
-                // component's own); the long form `{component, object}` declares an object
-                // inside it. They are not interchangeable.
+                // Short form `{ 1: owner }` for another component's root; `{ 1: owner, 2: target }` otherwise.
                 info.push(msg(
                     6,
                     if target == owner {
@@ -263,6 +266,7 @@ impl Blueprint {
                     },
                 ));
             }
+
             info.push(varint(10, 0));
             info.push(varint(12, FORMAT_GENERATION));
             if component.always_loaded {
@@ -270,6 +274,7 @@ impl Blueprint {
             }
             fields.push(msg(3, info));
         }
+
         for (id, name, _) in &self.data_files {
             fields.push(msg(
                 4,
@@ -279,33 +284,38 @@ impl Blueprint {
         fields.push(bytes(5, COMPONENT_VERSION.to_vec()));
         fields.push(bytes(7, PACKAGE_VERSION.to_vec()));
         fields.push(varint(8, FORMAT_GENERATION));
+
         if !is_ascending(&fields) {
-            return Err(corrupt(
+            return Err(write_error(
                 "구성 요소 목록의 필드 순서가 올바르지 않습니다".to_string(),
             ));
         }
         Ok(Record {
             id: PACKAGE_METADATA,
-            type_id: TYPE_PACKAGE_METADATA,
+            type_id: ty::PACKAGE_METADATA,
             payload: encode(&fields),
             owned: Vec::new(),
         })
     }
 }
 
-/// Frames `records` into `Index/<name>.iwa`; returns the size of the record stream.
-fn add_stream(
+fn charge_doc_budget(current: usize, add: usize) -> Result<usize, ConsorsOfficeError> {
+    current
+        .checked_add(add)
+        .filter(|&sum| sum <= MAX_DOCUMENT_BYTES)
+        .ok_or_else(|| budget_exceeded("문서 전체 크기 한도 초과"))
+}
+
+fn push_iwa_stream(
     out: &mut Vec<(String, Vec<u8>)>,
     name: &str,
     records: &[&Record],
 ) -> Result<usize, ConsorsOfficeError> {
-    let bytes = stream(records.iter().copied());
-    if bytes.len() > MAX_IWA_FILE_BYTES {
-        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-            "Pages 쓰기: .iwa 파일 크기 한도 초과".to_string(),
-        ));
+    let raw = stream(records.iter().copied());
+    if raw.len() > MAX_IWA_FILE_BYTES {
+        return Err(budget_exceeded(".iwa 파일 크기 한도 초과"));
     }
-    let len = bytes.len();
-    out.push((format!("Index/{name}.iwa"), chunks(&bytes)?));
+    let len = raw.len();
+    out.push((format!("Index/{name}.iwa"), chunks(&raw)?));
     Ok(len)
 }

@@ -1,159 +1,226 @@
-//! Document identity: `Metadata/Properties.plist` (a binary property list) and
+//! Document identity generator: `Metadata/Properties.plist` (`bplist00`) and
 //! `Metadata/DocumentIdentifier`.
 //!
-//! Every package the writer makes is a new document: new UUIDs, a new version, and a lineage of
-//! its own (`stableDocumentUUID` equals `documentUUID` for a document made from nothing).
-//!
-//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig), `FORMAT.md` §11 의 키 목록과
-//! `src/metadata.rs`(`write_identity`, 509-545행)의 값 구성. plist 는 공개된 binary plist
-//! 형식(`bplist00`)에 맞춰 키·문자열·불리언만 쓰는 최소 작성기를 직접 구현함.
+//! Each written package receives fresh uppercase RFC 4122 version-4 UUIDs and a self-contained
+//! binary property list with the ten standard package identity keys.
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// `fileFormatVersion` of the documents the app writes (also the package's format claim).
+use crate::ConsorsOfficeError;
+
+/// Package format version recorded in `Metadata/Properties.plist`.
 const FILE_FORMAT_VERSION: &str = "26.3.1";
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
+/// Maximum dictionary entries representable with 1-byte object references (`1 + 2 * 127 = 255`).
+const MAX_PLIST_ENTRIES: usize = 127;
 
-/// 64 bits that differ between calls, processes and runs: the standard library's randomly keyed
-/// hasher over the clock and a counter. Identity values only need to be unique, not secret.
-fn entropy() -> u64 {
-    let mut hasher = RandomState::new().build_hasher();
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    hasher.write_u128(nanos);
-    hasher.write_u64(COUNTER.fetch_add(1, Ordering::Relaxed));
-    hasher.write_u32(std::process::id());
-    hasher.finish()
+const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
+
+static ENTROPY_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Local SplitMix64 generator seeded once per identity batch from process clock, counter, and
+/// `RandomState`. Identity UUIDs require uniqueness across writes rather than cryptographic secrecy.
+struct EntropyPool {
+    state: u64,
 }
 
-/// A version-4 UUID in the apps' form: upper-case and hyphenated.
+impl EntropyPool {
+    fn seeded() -> Self {
+        let mut hasher = RandomState::new().build_hasher();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        hasher.write_u128(nanos);
+        hasher.write_u64(ENTROPY_COUNTER.fetch_add(1, Ordering::Relaxed));
+        hasher.write_u32(std::process::id());
+        Self {
+            state: hasher.finish(),
+        }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn next_uuid(&mut self) -> String {
+        let mut raw = [0u8; 16];
+        raw[..8].copy_from_slice(&self.next_u64().to_le_bytes());
+        raw[8..].copy_from_slice(&self.next_u64().to_le_bytes());
+        raw[6] = (raw[6] & 0x0F) | 0x40;
+        raw[8] = (raw[8] & 0x3F) | 0x80;
+        format_uuid_upper(raw)
+    }
+}
+
+fn format_uuid_upper(raw: [u8; 16]) -> String {
+    let mut buf = [0u8; 36];
+    let mut pos = 0usize;
+    for (idx, byte) in raw.into_iter().enumerate() {
+        if matches!(idx, 4 | 6 | 8 | 10) {
+            buf[pos] = b'-';
+            pos += 1;
+        }
+        buf[pos] = HEX_UPPER[usize::from(byte >> 4)];
+        buf[pos + 1] = HEX_UPPER[usize::from(byte & 0x0F)];
+        pos += 2;
+    }
+    // Every byte written into `buf` is ASCII hex or `'-'`.
+    String::from_utf8(buf.to_vec()).unwrap_or_default()
+}
+
+/// Generates a single uppercase hyphenated version-4 UUID.
 pub(super) fn uuid() -> String {
-    let mut bytes = [0u8; 16];
-    bytes[..8].copy_from_slice(&entropy().to_le_bytes());
-    bytes[8..].copy_from_slice(&entropy().to_le_bytes());
-    bytes[6] = (bytes[6] & 0x0F) | 0x40;
-    bytes[8] = (bytes[8] & 0x3F) | 0x80;
-    let hex: String = bytes.iter().map(|b| format!("{b:02X}")).collect();
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[0..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..32]
-    )
+    EntropyPool::seeded().next_uuid()
 }
 
-/// A value of the flat dictionary of [`Properties.plist`](properties).
-enum Item<'a> {
-    Text(&'a str),
-    Flag(bool),
+/// Flat dictionary value supported by [`BplistWriter`].
+#[derive(Clone, Copy)]
+enum PlistValue<'a> {
+    Ascii(&'a str),
+    Bool(bool),
 }
 
-/// Appends an integer object (`0001nnnn` marker) that holds `value`.
-fn push_int(out: &mut Vec<u8>, value: usize) {
-    if let Ok(byte) = u8::try_from(value) {
-        out.extend_from_slice(&[0x10, byte]);
-    } else {
-        out.push(0x11);
-        out.extend_from_slice(&(value as u16).to_be_bytes());
-    }
+/// Minimal `bplist00` writer for flat string-to-string/bool dictionaries with runtime bounds checks.
+struct BplistWriter {
+    body: Vec<u8>,
+    offsets: Vec<usize>,
 }
 
-/// Appends a marker with the object count (`0xN` below 15, else `0xF` plus an integer object).
-fn push_marker(out: &mut Vec<u8>, kind: u8, count: usize) {
-    if count < 15 {
-        out.push(kind << 4 | count as u8);
-    } else {
-        out.push(kind << 4 | 0x0F);
-        push_int(out, count);
-    }
-}
+impl BplistWriter {
+    fn encode_dict(entries: &[(&str, PlistValue<'_>)]) -> Result<Vec<u8>, ConsorsOfficeError> {
+        if entries.len() > MAX_PLIST_ENTRIES {
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "Pages 쓰기: 속성 목록 항목 수가 한도를 넘었습니다".into(),
+            ));
+        }
+        let object_count = 1 + entries.len() * 2;
+        let mut writer = Self {
+            body: Vec::with_capacity(entries.len() * 48 + 32),
+            offsets: Vec::with_capacity(object_count),
+        };
 
-/// A binary property list (`bplist00`): one dictionary of string keys to strings and booleans.
-/// At most 127 entries and 65,535 characters per string, which is far above what the fixed
-/// key set needs.
-fn binary_plist(entries: &[(&str, Item)]) -> Vec<u8> {
-    debug_assert!(entries.len() < 128);
-    // Objects: the dictionary (0), then every key, then every value.
-    let count = 1 + entries.len() * 2;
-    let mut body = Vec::new();
-    let mut offsets = vec![8usize];
-    let mut dict = Vec::new();
-    push_marker(&mut dict, 0xD, entries.len());
-    for index in 0..entries.len() {
-        dict.push((1 + index) as u8);
-    }
-    for index in 0..entries.len() {
-        dict.push((1 + entries.len() + index) as u8);
-    }
-    body.extend_from_slice(&dict);
-    let mut push_object = |bytes: &[u8], body: &mut Vec<u8>| {
-        offsets.push(8 + body.len());
-        body.extend_from_slice(bytes);
-    };
-    for (key, _) in entries {
-        let mut object = Vec::new();
-        push_marker(&mut object, 0x5, key.len());
-        object.extend_from_slice(key.as_bytes());
-        push_object(&object, &mut body);
-    }
-    for (_, item) in entries {
-        let mut object = Vec::new();
-        match item {
-            Item::Text(text) => {
-                push_marker(&mut object, 0x5, text.len());
-                object.extend_from_slice(text.as_bytes());
+        // Object 0: root dictionary referencing keys `1..=N` and values `(N+1)..=2N`.
+        writer.offsets.push(8);
+        Self::push_marker(&mut writer.body, 0x0D, entries.len())?;
+        for idx in 0..entries.len() {
+            writer.body.push((1 + idx) as u8);
+        }
+        for idx in 0..entries.len() {
+            writer.body.push((1 + entries.len() + idx) as u8);
+        }
+
+        for (key, _) in entries {
+            writer.push_ascii(key)?;
+        }
+        for (_, val) in entries {
+            match val {
+                PlistValue::Ascii(text) => writer.push_ascii(text)?,
+                PlistValue::Bool(flag) => {
+                    writer.offsets.push(8 + writer.body.len());
+                    writer.body.push(if *flag { 0x09 } else { 0x08 });
+                }
             }
-            Item::Flag(flag) => object.push(if *flag { 0x09 } else { 0x08 }),
         }
-        push_object(&object, &mut body);
+        writer.finish(object_count)
     }
-    let table_at = 8 + body.len();
-    let offset_size = if table_at <= 0xFF { 1 } else { 2 };
-    let mut out = Vec::with_capacity(table_at + count * offset_size + 32);
-    out.extend_from_slice(b"bplist00");
-    out.extend_from_slice(&body);
-    for offset in &offsets {
-        if offset_size == 1 {
-            out.push(*offset as u8);
+
+    fn push_marker(out: &mut Vec<u8>, kind: u8, count: usize) -> Result<(), ConsorsOfficeError> {
+        if count < 15 {
+            out.push((kind << 4) | count as u8);
+            return Ok(());
+        }
+        out.push((kind << 4) | 0x0F);
+        if let Ok(byte) = u8::try_from(count) {
+            out.extend_from_slice(&[0x10, byte]);
+            Ok(())
+        } else if let Ok(short) = u16::try_from(count) {
+            out.push(0x11);
+            out.extend_from_slice(&short.to_be_bytes());
+            Ok(())
         } else {
-            out.extend_from_slice(&(*offset as u16).to_be_bytes());
+            Err(ConsorsOfficeError::CorruptedContainer(
+                "Pages 쓰기: 속성 문자열 길이가 한도를 넘었습니다".into(),
+            ))
         }
     }
-    out.extend_from_slice(&[0; 6]);
-    out.push(offset_size as u8);
-    out.push(1); // object reference size
-    out.extend_from_slice(&(count as u64).to_be_bytes());
-    out.extend_from_slice(&0u64.to_be_bytes()); // top object
-    out.extend_from_slice(&(table_at as u64).to_be_bytes());
-    out
+
+    fn push_ascii(&mut self, text: &str) -> Result<(), ConsorsOfficeError> {
+        if !text.is_ascii() {
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "Pages 쓰기: 속성 목록에 비ASCII 문자열이 포함되었습니다".into(),
+            ));
+        }
+        self.offsets.push(8 + self.body.len());
+        Self::push_marker(&mut self.body, 0x05, text.len())?;
+        self.body.extend_from_slice(text.as_bytes());
+        Ok(())
+    }
+
+    fn finish(self, object_count: usize) -> Result<Vec<u8>, ConsorsOfficeError> {
+        let table_at = 8usize.checked_add(self.body.len()).ok_or_else(|| {
+            ConsorsOfficeError::CorruptedContainer("Pages 쓰기: 속성 목록 오프셋 오버플로".into())
+        })?;
+        let offset_size: usize = if table_at <= usize::from(u8::MAX) {
+            1
+        } else if table_at <= usize::from(u16::MAX) {
+            2
+        } else if u32::try_from(table_at).is_ok() {
+            4
+        } else {
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "Pages 쓰기: 속성 목록 크기가 한도를 넘었습니다".into(),
+            ));
+        };
+
+        let mut out = Vec::with_capacity(table_at + object_count * offset_size + 32);
+        out.extend_from_slice(b"bplist00");
+        out.extend_from_slice(&self.body);
+        for offset in self.offsets {
+            match offset_size {
+                1 => out.push(offset as u8),
+                2 => out.extend_from_slice(&(offset as u16).to_be_bytes()),
+                4 => out.extend_from_slice(&(offset as u32).to_be_bytes()),
+                _ => unreachable!(),
+            }
+        }
+        out.extend_from_slice(&[0u8; 6]);
+        out.push(offset_size as u8);
+        out.push(1); // 1-byte object reference size
+        out.extend_from_slice(&(object_count as u64).to_be_bytes());
+        out.extend_from_slice(&0u64.to_be_bytes()); // root object index 0
+        out.extend_from_slice(&(table_at as u64).to_be_bytes());
+        Ok(out)
+    }
 }
 
-/// `Metadata/Properties.plist` and `Metadata/DocumentIdentifier` of a new document.
-pub(super) fn properties() -> (Vec<u8>, Vec<u8>) {
-    let document = uuid();
-    let version = uuid();
-    let private = uuid();
+/// Builds `(Metadata/Properties.plist, Metadata/DocumentIdentifier)` for a new Pages package
+/// using a single entropy seed.
+pub(super) fn properties() -> Result<(Vec<u8>, Vec<u8>), ConsorsOfficeError> {
+    let mut rng = EntropyPool::seeded();
+    let document = rng.next_uuid();
+    let version = rng.next_uuid();
+    let private = rng.next_uuid();
     let revision = format!("0::{version}");
-    let plist = binary_plist(&[
-        ("documentUUID", Item::Text(&document)),
-        ("shareUUID", Item::Text(&document)),
-        ("stableDocumentUUID", Item::Text(&document)),
-        ("privateUUID", Item::Text(&private)),
-        ("versionUUID", Item::Text(&version)),
-        ("revision", Item::Text(&revision)),
-        ("fileFormatVersion", Item::Text(FILE_FORMAT_VERSION)),
-        ("isMultiPage", Item::Flag(false)),
-        ("hasExternalReferenceOrMissingData", Item::Flag(false)),
-        ("hasUnmaterializedRemoteData", Item::Flag(false)),
-    ]);
-    (plist, document.into_bytes())
+    let plist = BplistWriter::encode_dict(&[
+        ("documentUUID", PlistValue::Ascii(&document)),
+        ("shareUUID", PlistValue::Ascii(&document)),
+        ("stableDocumentUUID", PlistValue::Ascii(&document)),
+        ("privateUUID", PlistValue::Ascii(&private)),
+        ("versionUUID", PlistValue::Ascii(&version)),
+        ("revision", PlistValue::Ascii(&revision)),
+        ("fileFormatVersion", PlistValue::Ascii(FILE_FORMAT_VERSION)),
+        ("isMultiPage", PlistValue::Bool(false)),
+        ("hasExternalReferenceOrMissingData", PlistValue::Bool(false)),
+        ("hasUnmaterializedRemoteData", PlistValue::Bool(false)),
+    ])?;
+    Ok((plist, document.into_bytes()))
 }
 
 #[cfg(test)]
@@ -161,7 +228,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn uuids_are_version_4_and_differ() {
+    fn uuids_are_uppercase_v4_and_distinct() {
         let (a, b) = (uuid(), uuid());
         assert_ne!(a, b);
         assert_eq!(a.len(), 36);
@@ -170,8 +237,8 @@ mod tests {
     }
 
     #[test]
-    fn the_plist_trailer_describes_its_objects() {
-        let (plist, identifier) = properties();
+    fn properties_plist_has_valid_bplist00_trailer() {
+        let (plist, identifier) = properties().unwrap();
         assert_eq!(identifier.len(), 36);
         let trailer = &plist[plist.len() - 32..];
         let objects = u64::from_be_bytes(trailer[8..16].try_into().unwrap()) as usize;
@@ -180,7 +247,15 @@ mod tests {
         assert_eq!(objects, 21);
         assert_eq!(plist.len(), table_at + objects * offset_size + 32);
         assert_eq!(&plist[..8], b"bplist00");
-        // The dictionary starts right after the header and holds ten entries.
         assert_eq!(plist[8], 0xDA);
+    }
+
+    #[test]
+    fn bplist_writer_rejects_excess_entries_and_non_ascii_at_runtime() {
+        let too_many: Vec<(&str, PlistValue<'_>)> = (0..=MAX_PLIST_ENTRIES)
+            .map(|_| ("k", PlistValue::Bool(false)))
+            .collect();
+        assert!(BplistWriter::encode_dict(&too_many).is_err());
+        assert!(BplistWriter::encode_dict(&[("k", PlistValue::Ascii("한글"))]).is_err());
     }
 }

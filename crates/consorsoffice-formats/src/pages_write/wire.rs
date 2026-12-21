@@ -1,25 +1,35 @@
-//! Protobuf wire encoding of the Pages writer.
+//! Minimal protobuf wire encoder for Pages IWA archive messages.
 //!
-//! Messages are built as small trees ([`Fld`]) instead of byte strings so that a reference to
-//! another object is a typed leaf ([`Val::Ref`]), not something a later pass has to guess from
-//! bytes. [`encode`] writes the fields in the order given; [`is_ascending`] states the rule the
-//! writer keeps (every message lists its fields in ascending field-number order, as the apps do).
+//! Messages are represented as field trees ([`Fld`]) so object references remain typed
+//! ([`Val::Ref`]) until serialization. This allows [`super::refs`] to classify strong and weak
+//! references directly from the tree without re-parsing bytes, and [`is_ascending`] to verify
+//! canonical ascending field order before writing.
 
-/// One field value.
+/// Wire types defined by the protobuf binary encoding.
+const WIRE_VARINT: u64 = 0;
+const WIRE_FIXED64: u64 = 1;
+const WIRE_LEN: u64 = 2;
+const WIRE_FIXED32: u64 = 5;
+
+/// Tag byte for field 1 (`identifier`) with varint wire type inside `TSP.Reference`.
+const REF_ID_TAG: u8 = 0x08;
+
+/// A single protobuf field value.
 pub(super) enum Val {
     Varint(u64),
-    /// 64-bit IEEE-754 double (`fixed64`).
+    /// 64-bit IEEE-754 floating-point value (`fixed64`).
     F64(f64),
-    /// 32-bit float (`fixed32`).
+    /// 32-bit IEEE-754 floating-point value (`fixed32`).
     F32(f32),
-    /// Length-delimited bytes (strings, packed numbers).
+    /// Length-delimited payload (UTF-8 strings, raw bytes, or packed varints).
     Bytes(Vec<u8>),
+    /// Nested length-delimited message.
     Msg(Vec<Fld>),
-    /// `TSP.Reference`: the message `{1: identifier}`.
+    /// Typed `TSP.Reference` message (`{ 1: identifier }`).
     Ref(u64),
 }
 
-/// One field: number and value.
+/// A tagged protobuf field.
 pub(super) struct Fld {
     pub number: u32,
     pub val: Val,
@@ -71,29 +81,36 @@ pub(super) fn reference(number: u32, target: u64) -> Fld {
     }
 }
 
-/// Packed varints, as `MessageInfo.version` and `object_references` use.
+/// Returns the encoded byte length of a base-128 unsigned varint.
+#[inline]
+pub(super) fn varint_len(value: u64) -> usize {
+    if value == 0 {
+        1
+    } else {
+        ((63 - value.leading_zeros() as usize) / 7) + 1
+    }
+}
+
+/// Encodes a slice of varints as a single length-delimited packed field.
 pub(super) fn packed(number: u32, values: &[u64]) -> Fld {
-    let mut out = Vec::new();
-    for value in values {
-        write_varint(&mut out, *value);
+    let cap: usize = values.iter().map(|&v| varint_len(v)).sum();
+    let mut out = Vec::with_capacity(cap);
+    for &value in values {
+        write_varint(&mut out, value);
     }
     bytes(number, out)
 }
 
+/// Appends an unsigned 64-bit base-128 varint to `out`.
 pub(super) fn write_varint(out: &mut Vec<u8>, mut value: u64) {
     while value >= 0x80 {
-        out.push((value & 0x7F) as u8 | 0x80);
+        out.push((value as u8 & 0x7F) | 0x80);
         value >>= 7;
     }
     out.push(value as u8);
 }
 
-const WIRE_VARINT: u64 = 0;
-const WIRE_FIXED64: u64 = 1;
-const WIRE_FIXED32: u64 = 5;
-const WIRE_LEN: u64 = 2;
-
-/// Encodes `fields` in the order given.
+/// Serializes `fields` into protobuf wire bytes in the exact order given.
 pub(super) fn encode(fields: &[Fld]) -> Vec<u8> {
     let mut out = Vec::new();
     encode_into(fields, &mut out);
@@ -129,17 +146,25 @@ fn encode_into(fields: &[Fld], out: &mut Vec<u8>) {
             }
             Val::Ref(id) => {
                 write_varint(out, key | WIRE_LEN);
-                let mut body = Vec::with_capacity(11);
-                write_varint(&mut body, 1 << 3 | WIRE_VARINT);
-                write_varint(&mut body, *id);
-                write_varint(out, body.len() as u64);
-                out.extend_from_slice(&body);
+                let mut stack_buf = [0u8; 11];
+                stack_buf[0] = REF_ID_TAG;
+                let mut len = 1usize;
+                let mut v = *id;
+                while v >= 0x80 {
+                    stack_buf[len] = (v as u8 & 0x7F) | 0x80;
+                    v >>= 7;
+                    len += 1;
+                }
+                stack_buf[len] = v as u8;
+                len += 1;
+                write_varint(out, len as u64);
+                out.extend_from_slice(&stack_buf[..len]);
             }
         }
     }
 }
 
-/// True when every message of the tree lists its fields in non-decreasing number order.
+/// Returns `true` when every message in the tree lists field numbers in non-decreasing order.
 pub(super) fn is_ascending(fields: &[Fld]) -> bool {
     fields.windows(2).all(|w| w[0].number <= w[1].number)
         && fields.iter().all(|f| match &f.val {
@@ -148,20 +173,19 @@ pub(super) fn is_ascending(fields: &[Fld]) -> bool {
         })
 }
 
-/// Every reference leaf of the tree with the field path that leads to it (the path ends with the
-/// number of the field that holds the reference).
-pub(super) fn references(fields: &[Fld]) -> Vec<(Vec<u32>, u64)> {
-    let mut out = Vec::new();
-    collect(fields, &mut Vec::new(), &mut out);
-    out
+/// Visits every [`Val::Ref`] leaf in `fields`, passing its field-number path (ending with the
+/// holding field) and target object identifier to `visitor`.
+pub(super) fn for_each_reference(fields: &[Fld], visitor: &mut impl FnMut(&[u32], u64)) {
+    let mut path = Vec::with_capacity(8);
+    walk_references(fields, &mut path, visitor);
 }
 
-fn collect(fields: &[Fld], path: &mut Vec<u32>, out: &mut Vec<(Vec<u32>, u64)>) {
+fn walk_references(fields: &[Fld], path: &mut Vec<u32>, visitor: &mut impl FnMut(&[u32], u64)) {
     for field in fields {
         path.push(field.number);
         match &field.val {
-            Val::Ref(id) => out.push((path.clone(), *id)),
-            Val::Msg(inner) => collect(inner, path, out),
+            Val::Ref(id) => visitor(path, *id),
+            Val::Msg(inner) => walk_references(inner, path, visitor),
             _ => {}
         }
         path.pop();
@@ -173,32 +197,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_reference_is_a_message_with_one_varint() {
+    fn reference_encodes_with_stack_buffer_for_small_and_max_ids() {
         assert_eq!(encode(&[reference(2, 300)]), [0x12, 0x03, 0x08, 0xAC, 0x02]);
+        let max_encoded = encode(&[reference(1, u64::MAX)]);
+        assert_eq!(max_encoded[0], 0x0A);
+        assert_eq!(max_encoded[1], 11);
+        assert_eq!(max_encoded[2], 0x08);
+        assert_eq!(max_encoded.len(), 13);
     }
 
     #[test]
-    fn nested_order_is_checked() {
+    fn ascending_check_validates_nested_messages() {
         assert!(is_ascending(&[
             varint(1, 0),
-            msg(2, vec![varint(1, 1), varint(1, 2)])
+            msg(2, vec![varint(1, 1), varint(1, 2)]),
         ]));
         assert!(!is_ascending(&[varint(2, 0), varint(1, 0)]));
         assert!(!is_ascending(&[msg(1, vec![varint(3, 0), varint(2, 0)])]));
     }
 
     #[test]
-    fn reference_paths_end_at_the_holding_field() {
+    fn reference_walker_reports_exact_field_paths() {
         let tree = [
             msg(11, vec![msg(7, vec![reference(1, 9)])]),
             reference(2, 5),
         ];
-        assert_eq!(references(&tree), [(vec![11, 7, 1], 9), (vec![2], 5)]);
+        let mut found = Vec::new();
+        for_each_reference(&tree, &mut |path, id| found.push((path.to_vec(), id)));
+        assert_eq!(found, [(vec![11, 7, 1], 9), (vec![2], 5)]);
     }
 
     #[test]
-    fn float_and_packed_encode() {
+    fn float_double_and_packed_encode() {
         assert_eq!(encode(&[float(3, 1.0)]), [0x1D, 0, 0, 0x80, 0x3F]);
+        assert_eq!(
+            encode(&[double(1, 1.0)]),
+            [0x09, 0, 0, 0, 0, 0, 0, 0xF0, 0x3F]
+        );
         assert_eq!(encode(&[packed(2, &[1, 0, 5])]), [0x12, 3, 1, 0, 5]);
+        assert_eq!(varint_len(0), 1);
+        assert_eq!(varint_len(127), 1);
+        assert_eq!(varint_len(128), 2);
+        assert_eq!(varint_len(u64::MAX), 10);
     }
 }

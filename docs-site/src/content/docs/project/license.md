@@ -11,6 +11,10 @@ ConsorsOffice는 [rhwp](https://github.com/edwardkim/rhwp)(MIT)를 기반으로 
 
 데스크톱 셸은 [Tauri](https://tauri.app) v2 위에서 동작합니다.
 
+## HWP 공개 문서 고지
+
+본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
+
 ## 후원
 
 ConsorsOffice는 무료 오픈소스입니다. 후원금은 개발 시간과 테스트 비용에 쓰입니다. [github.com/sponsors/AquilaXk](https://github.com/sponsors/AquilaXk)

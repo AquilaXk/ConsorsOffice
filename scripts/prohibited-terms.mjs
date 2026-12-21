@@ -41,15 +41,20 @@ export const PROHIBITED_PATTERNS = PROHIBITED_CONTENT_B64.map(
 
 const decode = (b64) => Buffer.from(b64, "base64").toString("utf8");
 
-// PD-122: the HWP public specification requires its copyright notice (the sentence is shown in the
-// About dialog exactly as upstream words it). It names the company, so the sentence is the only text
-// the hygiene guard lets carry that name, and only in the files listed here. Any other occurrence of
-// the name, in these files or elsewhere, is still reported. Commit messages get no exception.
+// PD-122 / PD-540: the HWP public specification requires its copyright notice in the product
+// info / license notice UI, manual/help, and license/source files (never in everyday editing UI).
+// It names the company, so the exact sentence is the only text the hygiene guard lets carry that
+// name, and only in the files listed here. Any other occurrence of the name, in these files or
+// elsewhere, is still reported. Commit messages get no exception.
 export const NOTICE_EXCEPTIONS = [
   {
     // "본 제품은 …의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다." (rhwp-studio ko.ts)
     textB64: "67O4IOygnO2SiOydgCDtlZzquIDqs7zsu7Ttk6jthLDsnZgg7ZWc6riAIOusuOyEnCDtjIzsnbwoLmh3cCkg6rO16rCcIOusuOyEnOulvCDssLjqs6DtlZjsl6wg6rCc67Cc7ZWY7JiA7Iq164uI64ukLg==",
-    files: ["crates/consorsoffice-app/ui/index.html"],
+    files: [
+      "crates/consorsoffice-app/ui/index.html",
+      "docs-site/src/content/docs/project/license.md",
+      "THIRD_PARTY_NOTICES.md",
+    ],
   },
 ];
 

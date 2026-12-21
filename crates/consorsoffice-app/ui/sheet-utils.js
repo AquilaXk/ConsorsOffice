@@ -8,7 +8,7 @@
   const GRID_METRICS = Object.freeze({ ROW_H: 22, HEAD_H: 19, ROW_HEAD_W: 28, DEFAULT_COL_W: 72 });
   // Horizontal cell inset (2px left + 2px right + 1px gridline = 5px, ECMA-376-1 §18.3.1.81 baseColWidth, PD-528).
   const CELL_INSET_PX = 5;
-  const SAFE_SERIALIZED_ATTRS = ["id", "class", "contenteditable", "href", "target", "rel", "colspan", "rowspan", "title", "role", "aria-label"];
+  const SAFE_SERIALIZED_ATTRS = ["id", "class", "contenteditable", "href", "target", "rel", "colspan", "rowspan", "title", "role", "aria-label", "aria-hidden", "tabindex"];
 
   function asciiUpperJs(str) {
     const s = String(str ?? "");
@@ -169,7 +169,7 @@
       "fontVariantCaps", "fontVariantLigatures", "fontVariantNumeric", "fontFeatureSettings", "textTransform",
       "textEmphasisStyle", "textEmphasisPosition", "webkitTextFillColor", "webkitTextStroke", "textShadow",
       "borderStyle", "borderColor", "borderWidth", "borderTop", "borderRight", "borderBottom", "borderLeft",
-      "width", "height", "tableLayout", "columnCount", "columnGap", "columnRule", "clipPath", "writingMode", "textOrientation",
+      "width", "height", "minHeight", "tableLayout", "columnCount", "columnGap", "columnRule", "clipPath", "writingMode", "textOrientation",
       "padding", "paddingLeft", "paddingRight", "textIndent", "marginTop", "marginBottom", "marginLeft", "marginRight",
       "fontFamily", "lineHeight", "textAlign", "verticalAlign", "outline", "transform", "transformOrigin",
     ];
@@ -187,7 +187,7 @@
       });
     }
     const children = [];
-    const childList = node.childNodes || [];
+    const childList = tag === "span" && data.icon ? [] : (node.childNodes || []);
     for (const child of childList) {
       const serialized = serializeDomNode(child);
       if (serialized) children.push(serialized);
@@ -254,7 +254,12 @@
     Object.keys(data).forEach((k) => {
       el.dataset[k] = String(data[k]);
     });
-    if (String(spec.tag).toLowerCase() === "img" && data.eoImageId) hydrateDocImage(el, data);
+    const tagLower = String(spec.tag).toLowerCase();
+    if (tagLower === "img" && data.eoImageId) hydrateDocImage(el, data);
+    if (tagLower === "span" && data.icon && host.__CONSORSOFFICE_ICONS__?.ICONS?.[data.icon]) {
+      host.__CONSORSOFFICE_ICONS__.setIcon(doc, el, data.icon);
+      return el;
+    }
     const kids = Array.isArray(spec.children) ? spec.children : [];
     kids.forEach((childSpec) => {
       const childNode = buildDomNodeFromSpec(childSpec, doc);

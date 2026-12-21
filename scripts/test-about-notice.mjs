@@ -4,18 +4,41 @@ import { fileURLToPath } from "node:url";
 import { MIME_EXCEPTIONS, NOTICE_EXCEPTIONS, PROHIBITED_PATTERNS, UTI_EXCEPTIONS, allowedMimeTokens, allowedNotices, allowedUtiTokens, prohibitedPatternsIn } from "./prohibited-terms.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// About dialog notice and license table (PD-122) and the narrow hygiene exception that carries the notice.
+// About dialog notice and license table (PD-122, PD-540) and the narrow hygiene exception that
+// carries the required HWP public-spec notice only in the About dialog, manual/help license page,
+// and THIRD_PARTY_NOTICES.md (never in everyday editing/start/ribbon UI).
 
 const read = (rel) => readText(fileURLToPath(new URL(`../${rel}`, import.meta.url)));
 const INDEX = "crates/consorsoffice-app/ui/index.html";
+const DOCS_LICENSE = "docs-site/src/content/docs/project/license.md";
+const NOTICES = "THIRD_PARTY_NOTICES.md";
 const [{ textB64, files }] = NOTICE_EXCEPTIONS;
 const NOTICE = Buffer.from(textB64, "base64").toString("utf8");
 const COMPANY = PROHIBITED_PATTERNS.at(-1).source;
 const index = read(INDEX);
 
-test("the About dialog carries the required notice sentence exactly once, in a note block", () => {
+test("the About dialog carries the required notice sentence once inside #about-dialog and never in everyday UI (PD-122, PD-540)", () => {
   assert.equal(index.split(NOTICE).length - 1, 1);
-  assert.match(index, new RegExp(`<p class="about-notice">${NOTICE.replace(/[().]/g, "\\$&")}</p>`));
+  const aboutStart = index.indexOf('<dialog id="about-dialog"');
+  const aboutEnd = index.indexOf("</dialog>", aboutStart);
+  assert.ok(aboutStart >= 0 && aboutEnd > aboutStart, "#about-dialog must exist");
+  const about = index.slice(aboutStart, aboutEnd);
+  const outsideAbout = index.slice(0, aboutStart) + index.slice(aboutEnd);
+  assert.match(about, new RegExp(`<p class="about-notice">${NOTICE.replace(/[().]/g, "\\$&")}</p>`));
+  assert.ok(
+    about.indexOf('class="about-license-note"') < about.indexOf('class="about-notice"'),
+    "HWP spec notice sits in the license footer of #about-dialog, not as a top banner"
+  );
+  assert.equal(outsideAbout.includes(NOTICE), false, "everyday UI outside #about-dialog must not show HWP spec notice");
+  assert.equal(outsideAbout.includes(COMPANY), false, "everyday UI outside #about-dialog must not mention the company name");
+});
+
+test("manual/help license page and THIRD_PARTY_NOTICES.md carry the required HWP public-spec notice once (PD-540)", () => {
+  for (const rel of [DOCS_LICENSE, NOTICES]) {
+    const text = read(rel);
+    assert.equal(text.split(NOTICE).length - 1, 1, `${rel} carries the exact notice once`);
+    assert.equal(prohibitedPatternsIn(rel, text).length, 0, `${rel} passes prohibited-terms check`);
+  }
 });
 
 const licenseTokens = (text) => new Set(text.split(/[\s()/]+/).filter((t) => t && t !== "OR" && t !== "AND"));
@@ -48,9 +71,11 @@ test("the About dialog points to THIRD_PARTY_NOTICES.md as a label and carries n
   assert.doesNotMatch(about, /about-diagnostics|platform-pill|status-module|status-format-spec|ime-badge|status-engine/);
 });
 
-test("the exception is the exact sentence in the About page only", () => {
-  assert.deepEqual(files, [INDEX]);
+test("the exception is the exact sentence in the About page, manual license page, and THIRD_PARTY_NOTICES.md only", () => {
+  assert.deepEqual(files, [INDEX, DOCS_LICENSE, NOTICES]);
   assert.deepEqual(allowedNotices(INDEX), [NOTICE]);
+  assert.deepEqual(allowedNotices(DOCS_LICENSE), [NOTICE]);
+  assert.deepEqual(allowedNotices(NOTICES), [NOTICE]);
   assert.deepEqual(allowedNotices("crates/consorsoffice-app/ui/app.js"), []);
   assert.equal(prohibitedPatternsIn(INDEX, index).length, 0, "the shipped page passes");
 });
@@ -61,6 +86,7 @@ test("the company name stays prohibited outside the exact sentence", () => {
   assert.ok(prohibitedPatternsIn(INDEX, `${NOTICE} ${COMPANY}`).length > 0, "name added elsewhere in the page");
   assert.ok(prohibitedPatternsIn(INDEX, NOTICE.replace(".hwp", ".hwpx")).length > 0, "reworded sentence in the page");
   assert.ok(prohibitedPatternsIn(INDEX, `${COMPANY}의 소식`).length > 0, "another sentence with the name");
+  assert.ok(PROHIBITED_PATTERNS.some((pattern) => pattern.test(COMPANY)), "commit messages reject the company name");
 });
 
 test("a reverse-domain identifier of another company is rejected, this app's own is not", () => {

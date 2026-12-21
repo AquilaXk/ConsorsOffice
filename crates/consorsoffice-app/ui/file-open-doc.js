@@ -122,26 +122,43 @@
     return "외부 경로";
   }
 
-  // Externally linked DOCX picture (`a:blip r:link` + `TargetMode="External"`, PD-539):
-  // renders a non-fetching blocked card and preserves target/size metadata for lossless DOCX save.
+  // Externally linked DOCX picture (`a:blip r:link` + `TargetMode="External"`, PD-539, PD-540):
+  // renders an official desktop-office linked-image placeholder frame (top-left 24x24 source-path
+  // prohibited-image icon + left-aligned error headline and redacted target summary) with zero
+  // network fetching, while preserving target/size/wrap metadata for lossless DOCX save.
+  const ALLOWED_EXT_IMG_WRAPS = new Set(["square", "topBottom", "behind", "front"]);
   function externalImageSpec(block) {
     const target = String(block.target || "").trim();
     const alt = String(block.alt ?? "").trim();
     const widthEmu = Number(block.widthEmu) || 0;
     const heightEmu = Number(block.heightEmu) || 0;
-    const style = widthEmu > 0
-      ? { width: Math.max(120, Math.min(602, Math.round(widthEmu / EMU_PER_PX))) + "px" }
-      : {};
+    const style = {
+      width: (widthEmu > 0 ? Math.max(180, Math.min(602, Math.round(widthEmu / EMU_PER_PX))) : 320) + "px",
+    };
+    if (heightEmu > 0) {
+      style.minHeight = Math.max(64, Math.min(480, Math.round(heightEmu / EMU_PER_PX))) + "px";
+    }
+    const hostSummary = describeBlockedExternalTarget(target);
     const detail = alt
-      ? alt + " (" + describeBlockedExternalTarget(target) + ")"
-      : describeBlockedExternalTarget(target) + " · 자동 다운로드 차단됨 (저장 시 관계 유지)";
-    const badge = elSpec("span", [textSpec("외부 연결 그림 차단됨")], {}, { class: "eo-blocked-external-image-badge" });
-    const desc = elSpec("figcaption", [textSpec(detail)], {}, { class: "eo-blocked-external-image-detail" });
-    const spec = elSpec("figure", [badge, desc], style, {
-      class: "eo-blocked-external-image",
+      ? alt + " (" + hostSummary + ")"
+      : hostSummary + " · 자동 다운로드 차단됨 (저장 시 관계 유지)";
+    const icon = {
+      ...elSpec("span", [], {}, { class: "eo-blocked-external-image-icon", "aria-hidden": "true" }),
+      data: { icon: "image-prohibited" },
+    };
+    const headline = elSpec("span", [textSpec("연결된 그림을 표시할 수 없습니다.")], {}, { class: "eo-blocked-external-image-title" });
+    const status = elSpec("span", [textSpec("외부 연결 그림 차단됨")], {}, { class: "eo-blocked-external-image-status" });
+    const desc = elSpec("span", [textSpec(detail)], {}, { class: "eo-blocked-external-image-detail" });
+    const body = elSpec("figcaption", [headline, status, desc], {}, { class: "eo-blocked-external-image-body" });
+    const wrap = typeof block.wrap === "string" && ALLOWED_EXT_IMG_WRAPS.has(block.wrap) ? block.wrap : "";
+    const cls = wrap ? "eo-blocked-external-image eo-wrap-" + wrap : "eo-blocked-external-image";
+    const spec = elSpec("figure", [icon, body], style, {
+      class: cls,
       contenteditable: "false",
+      tabindex: "0",
       role: "img",
-      "aria-label": "외부 연결 그림 차단됨" + (alt ? ": " + alt : ""),
+      title: "외부 연결 그림 차단됨 — " + detail,
+      "aria-label": "연결된 그림을 표시할 수 없습니다. 외부 연결 그림 차단됨" + (alt ? ": " + alt : ""),
     });
     spec.data = {
       eoExtImgTarget: target,
@@ -149,8 +166,8 @@
       eoExtImgWidthEmu: String(widthEmu),
       eoExtImgHeightEmu: String(heightEmu),
     };
-    if (typeof block.wrap === "string" && block.wrap && block.wrap !== "inline") {
-      spec.data.eoExtImgWrap = block.wrap;
+    if (wrap) {
+      spec.data.eoExtImgWrap = wrap;
     }
     return spec;
   }

@@ -41,6 +41,7 @@ test("ko overrides include PD-493 Hangul wording fixes in alphabetical order", (
   for (const [key, expected] of Object.entries(PD493_OVERRIDES)) {
     assert.equal(overrides[key], expected, `missing/mismatched override for ${key}`);
   }
+  assert.equal("dialog.about.notice.text" in overrides, false, "HWP spec notice must stay intact in upstream catalog (PD-540)");
   const html = fs.readFileSync(HWP_HTML, "utf8");
   assert.equal(html.includes('title="오려두기 (Ctrl+X)"'), false, "apps/hwp-studio/index.html should use 오려 두기 (Ctrl+X)");
   assert.ok(html.includes('title="오려 두기 (Ctrl+X)"'), "apps/hwp-studio/index.html should contain title=\"오려 두기 (Ctrl+X)\"");
@@ -57,6 +58,7 @@ test("overrides leave no 커맨드 in the upstream ko catalog", { skip: !fs.exis
   assert.ok(out.includes('"ui.sbMessage.filePages": "{p1} — {p2}쪽"'));
   assert.ok(out.includes('"ui.sbMessage.filePagesTimed": "{p1} — {p2}쪽 ({p3}ms)"'));
   assert.ok(out.includes('"ui.sbMessage.newDocPages": "새 문서.hwp — {p1}쪽"'));
+  assert.ok(out.includes("공개 문서를 참고하여 개발하였습니다"), "upstream ko catalog keeps HWP spec notice");
   for (const [key, expected] of Object.entries(PD493_OVERRIDES)) {
     assert.ok(out.includes(`${JSON.stringify(key)}: ${JSON.stringify(expected)}`), `upstream catalog missing ${key}`);
   }
@@ -75,4 +77,5 @@ test("built bundle shows 명령 검색… and PD-493 Hangul labels", { skip: !fs
   assert.equal(text.includes('title="굵게 (Ctrl+B)"'), false);
   assert.ok(text.includes("진하게 (Ctrl+B)"));
   assert.ok(text.includes("오려 두기 (Ctrl+X)"));
+  assert.ok(text.includes("공개 문서를 참고하여 개발하였습니다"), "built bundle retains HWP spec notice in about catalog");
 });

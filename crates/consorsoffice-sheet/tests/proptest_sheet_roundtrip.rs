@@ -36,7 +36,10 @@ fn eval_approx_eq(a: &EvaluatedCellValue, b: &EvaluatedCellValue) -> bool {
 /// `AVERAGE`, `MIN`, `MAX`, `IF`, boolean comparison, division) and text labels in column H.
 fn arb_formula_sheet_cells() -> impl Strategy<Value = Vec<(u32, u32, String)>> {
     (
-        prop::collection::vec((-5_000i32..=5_000i32, -5_000i32..=5_000i32, 0i32..=1_000i32), 1..=6),
+        prop::collection::vec(
+            (-5_000i32..=5_000i32, -5_000i32..=5_000i32, 0i32..=1_000i32),
+            1..=6,
+        ),
         prop_oneof![
             Just("SUM"),
             Just("AVERAGE"),
@@ -50,19 +53,21 @@ fn arb_formula_sheet_cells() -> impl Strategy<Value = Vec<(u32, u32, String)>> {
             let row_count = rows.len() as u32;
             for (i, (a, b, c)) in rows.into_iter().enumerate() {
                 let r = i as u32;
-                let excel_row = r + 1;
+                let row_num = r + 1;
                 cells.push((r, 0, a.to_string()));
                 cells.push((r, 1, b.to_string()));
                 cells.push((r, 2, c.to_string()));
-                cells.push((r, 3, format!("=SUM(A{excel_row}:C{excel_row})")));
+                cells.push((r, 3, format!("=SUM(A{row_num}:C{row_num})")));
                 cells.push((
                     r,
                     4,
-                    format!("=IF(A{excel_row}>B{excel_row},A{excel_row}-B{excel_row},B{excel_row}-A{excel_row})"),
+                    format!(
+                        "=IF(A{row_num}>B{row_num},A{row_num}-B{row_num},B{row_num}-A{row_num})"
+                    ),
                 ));
-                cells.push((r, 5, format!("=(A{excel_row}+B{excel_row})/C{excel_row}")));
-                cells.push((r, 6, format!("=A{excel_row}>B{excel_row}")));
-                cells.push((r, 7, format!("Row_{excel_row}")));
+                cells.push((r, 5, format!("=(A{row_num}+B{row_num})/C{row_num}")));
+                cells.push((r, 6, format!("=A{row_num}>B{row_num}")));
+                cells.push((r, 7, format!("Row_{row_num}")));
             }
             cells.push((row_count, 0, format!("={agg_fn}(A1:A{row_count})")));
             cells.push((row_count, 3, format!("=SUM(D1:D{row_count})")));

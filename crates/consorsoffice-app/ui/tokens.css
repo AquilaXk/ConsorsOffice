@@ -596,13 +596,6 @@
   --home-tpl-paper: #ffffff;
   --home-tpl-paper-border: #d7dde6;
   --home-tpl-ink: #22262c;
-  --home-tpl-muted: #6f7a8a;
-  --home-tpl-line: #d8dee7;
-  --home-tpl-block: #eef2f7;
-  --home-tpl-accent-doc: #2b579a;
-  --home-tpl-accent-sheet: #2e7d32;
-  --home-tpl-accent-slide: #c8432b;
-  --home-tpl-accent-pages: #c86414;
 
   /* 터치 타겟 (모바일) */
   --touch-target-min: 44px;

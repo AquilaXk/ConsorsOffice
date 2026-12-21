@@ -758,4 +758,20 @@ test("home screen uses confirmed brand logo asset, direct rail icons, folded-pag
   await flushAsyncTurns(10);
   const gallerySvgs = document.querySelectorAll("#home-screen .home-tpl-grid .home-tpl-paper svg.home-tpl-svg");
   assert.equal(gallerySvgs.length, 13);
+
+  // 5. Dead home-template icon is removed, rail icons satisfy safe-paint white contract, and renderThumb guards edge entries
+  assert.equal(host.__CONSORSOFFICE_ICONS__.ICONS["home-template"], undefined, "dead home-template icon must be removed");
+  for (const name of railIcons) {
+    const spec = host.__CONSORSOFFICE_ICONS__.ICONS[name];
+    assert.ok(
+      spec?.layers?.every((l) => (l.fill && l.fill !== "none" ? l.fill : l.stroke) === "#ffffff"),
+      `${name} uses safe white paint`,
+    );
+  }
+  const tplApi = host.__CONSORSOFFICE_HOME_TEMPLATES__;
+  const fallbackUserThumb = tplApi.renderThumb(document, { thumb: "user" });
+  assert.equal(fallbackUserThumb.querySelector("text")?.textContent, "나의 템플릿");
+  const longUserThumb = tplApi.renderThumb(document, { thumb: "user", name: "2026년 1분기 사업계획서 양식" });
+  assert.equal(longUserThumb.querySelector("text")?.textContent, "2026년 1분기…");
+  assert.ok(tplApi.renderThumb(document, null).querySelector("svg.home-tpl-svg"), "null entry falls back to blank SVG");
 });

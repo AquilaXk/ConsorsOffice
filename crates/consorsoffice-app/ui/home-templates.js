@@ -160,8 +160,9 @@
   }
 
   function renderThumb(document, entry) {
-    const isWide = Boolean(entry.wide);
-    const kind = String(entry.thumb || "blank");
+    const safeEntry = entry && typeof entry === "object" ? entry : {};
+    const isWide = Boolean(safeEntry.wide);
+    const kind = String(safeEntry.thumb || "blank");
     const paper = document.createElement("div");
     paper.className = "home-tpl-paper is-" + kind + (isWide ? " is-wide" : "");
     paper.setAttribute("aria-hidden", "true");
@@ -379,8 +380,10 @@
         rect(20, 100 + i * 10, 82 - (i % 2) * 14, 2.5, "#cbd5e1", { rx: 1.2 });
       }
     } else if (kind === "user") {
+      const rawName = String(safeEntry.name || "나의 템플릿").trim() || "나의 템플릿";
+      const label = rawName.length > 10 ? rawName.slice(0, 9).trimEnd() + "…" : rawName;
       rect(0, 0, W, 5, "#6258d3");
-      txt(59, 24, entry.name.slice(0, 10), 8.2, "#4338ca", { "text-anchor": "middle" });
+      txt(59, 24, label, 8.2, "#4338ca", { "text-anchor": "middle" });
       rect(12, 34, 94, 24, "#eef2ff", { rx: 3 });
       path("M59 39L61 43.2L65.6 43.8L62.2 47L63 51.6L59 49.4L55 51.6L55.8 47L52.4 43.8L57 43.2Z", { fill: "#6258d3" });
       bars(12, 68, [94, 86, 92, 74, 88, 60], 8.5, 2.6, "#cbd5e1");

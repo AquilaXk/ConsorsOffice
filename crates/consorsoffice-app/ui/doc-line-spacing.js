@@ -44,14 +44,19 @@
   function fontLineMetric(fontFamily) {
     const raw = String(fontFamily || "").trim();
     if (!raw) return DEFAULT_LINE_METRIC;
-    const first = raw.split(",")[0].trim().replace(/^["']|["']$/g, "").toLowerCase();
-    if (!first) return DEFAULT_LINE_METRIC;
-    return Object.hasOwn(FONT_LINE_METRICS, first) ? FONT_LINE_METRICS[first] : FALLBACK_LINE_METRIC;
+    const parts = raw.split(",").map((p) => p.trim().replace(/^["']|["']$/g, "").toLowerCase()).filter(Boolean);
+    if (parts.length === 0) return DEFAULT_LINE_METRIC;
+    for (const name of parts) {
+      if (Object.hasOwn(FONT_LINE_METRICS, name)) return FONT_LINE_METRICS[name];
+    }
+    return FALLBACK_LINE_METRIC;
   }
 
   function multipleCss(mult) {
-    const n = typeof mult === "string" ? mult : String(mult);
-    return "calc(" + n + " * var(--doc-line-metric, " + DEFAULT_LINE_METRIC + "))";
+    const raw = typeof mult === "string" ? mult.trim() : String(mult);
+    const num = Number(raw);
+    if (!PLAIN_MULT_RE.test(raw) || !Number.isFinite(num) || num <= 0) return "";
+    return "calc(" + raw + " * var(--doc-line-metric, " + DEFAULT_LINE_METRIC + "))";
   }
 
   function parseMultipleCss(css) {
@@ -64,9 +69,15 @@
     return null;
   }
 
+  function isHwpEditor(editor) {
+    const app = editor?.ownerDocument?.getElementById?.("app") || host.document?.getElementById?.("app");
+    if (app?.dataset?.module === "HWP") return true;
+    return Boolean(editor?.closest?.('.app-shell[data-module="HWP"]'));
+  }
+
   function syncMetricVar(editor) {
     if (!editor?.style?.setProperty) return;
-    if (editor.dataset?.eoDocFlavor === "pages") {
+    if (editor.dataset?.eoDocFlavor === "pages" || isHwpEditor(editor)) {
       editor.style.removeProperty("--doc-line-metric");
       return;
     }

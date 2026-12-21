@@ -53,8 +53,13 @@ test("DOC: file-open-doc preserves explicit 100% single line spacing and rejects
   const lsApi = h.host.__CONSORSOFFICE_DOC_LINE_SPACING__;
   assert.equal(lsApi.fontLineMetric("맑은 고딕"), 1.3018);
   assert.equal(lsApi.fontLineMetric("'Calibri', sans-serif"), 1.2207);
+  assert.equal(lsApi.fontLineMetric("UnknownThemeFont, 'Calibri', sans-serif"), 1.2207);
   assert.equal(lsApi.fontLineMetric("Times New Roman"), 1.1499);
   assert.equal(lsApi.fontLineMetric("Unknown Custom Font"), 1.2);
+  assert.equal(lsApi.multipleCss("1.50"), "calc(1.50 * var(--doc-line-metric, 1.3018))");
+  assert.equal(lsApi.multipleCss("0"), "");
+  assert.equal(lsApi.multipleCss("-1.5"), "");
+  assert.equal(lsApi.multipleCss("1.5; color: red"), "");
   assert.equal(lsApi.parseMultipleCss("calc(1.15 * var(--doc-line-metric, 1.3018))"), 1.15);
   assert.equal(lsApi.parseMultipleCss("1.50"), 1.5);
   assert.equal(lsApi.parseMultipleCss("24px"), null);
@@ -63,10 +68,29 @@ test("DOC: file-open-doc preserves explicit 100% single line spacing and rejects
   pRoundTrip.style.lineHeight = lsApi.multipleCss("1.15");
   pRoundTrip.dataset.eoLineSpacing = "115";
   pRoundTrip.textContent = "metric line round-trip";
+  const pRoundTrip100 = h.document.createElement("p");
+  pRoundTrip100.style.lineHeight = lsApi.multipleCss(1);
+  pRoundTrip100.dataset.eoLineSpacing = "100";
+  pRoundTrip100.textContent = "explicit single line round-trip";
+  const pDefault = h.document.createElement("p");
+  pDefault.textContent = "default inherited line";
   const saveEditor = h.document.getElementById("doc-editor");
-  saveEditor.replaceChildren(pRoundTrip);
+  saveEditor.replaceChildren(pRoundTrip, pRoundTrip100, pDefault);
   const savedBlocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(saveEditor);
   assert.equal(savedBlocks[0].lineSpacingPercent, 115, "save-payload parses calc() metric lineHeight back to exact 115%");
+  assert.equal(savedBlocks[1].lineSpacingPercent, 100, "explicit 100% single line spacing survives save round-trip without reverting to 108%");
+  assert.equal(savedBlocks[2].lineSpacingPercent, undefined, "inherited default paragraph omits lineSpacingPercent");
+
+  // HWP mode syncMetricVar must never clobber CSS --doc-line-metric: 1 with inline font metric
+  const appEl = h.document.getElementById("app");
+  const prevMod = appEl.dataset.module;
+  appEl.dataset.module = "HWP";
+  saveEditor.style.fontFamily = '"함초롬바탕", serif';
+  lsApi.syncMetricVar(saveEditor);
+  assert.equal(saveEditor.style.getPropertyValue("--doc-line-metric"), "", "HWP mode removes inline --doc-line-metric so CSS 1 applies");
+  appEl.dataset.module = prevMod;
+  saveEditor.style.fontFamily = "";
+  lsApi.syncMetricVar(saveEditor);
 
   const pExact = nodes.find((n) => n.tag === "p" && n.data?.eoLineKind === "exact");
   assert.ok(pExact, "exact line spacing block present");
@@ -256,6 +280,7 @@ test("DOC pagination: doc-pages honors data-eo-keep-next and data-eo-keep-lines 
 test("Pages mode: CSS and page-setup/page-frame defaults match Pages ISO A4 Blank specification", async () => {
   const pagesRule = ruleWithSelector(CONTENT_CSS, '#doc-editor[data-eo-doc-flavor="pages"]');
   assert.ok(pagesRule, "Pages mode editor defaults exist in content.css");
+  assert.match(pagesRule.body, /--doc-line-metric:\s*1;/, "Pages uses unit line metric so explicit multiples are not double-multiplied");
   assert.match(pagesRule.body, /padding:\s*75\.6px/);
   assert.match(pagesRule.body, /font-size:\s*11pt/);
   assert.match(pagesRule.body, /line-height:\s*1\.2/);
@@ -272,8 +297,14 @@ test("Pages mode: CSS and page-setup/page-frame defaults match Pages ISO A4 Blan
 
   const pagesPrintRule = ruleWithSelector(CONTENT_CSS, '.eo-print-doc-page[data-eo-doc-flavor="pages"]');
   assert.ok(pagesPrintRule, "Pages print page inherits 11pt Helvetica Neue / 1.2 line-height");
+  assert.match(pagesPrintRule.body, /--doc-line-metric:\s*1;/, "Pages print uses unit line metric");
   assert.match(pagesPrintRule.body, /font-size:\s*11pt/);
   assert.match(pagesPrintRule.body, /line-height:\s*1\.2/);
+
+  const hwpPrintRule = ruleWithSelector(CONTENT_CSS, '.eo-print-doc-page[data-eo-doc-flavor="hwp"]');
+  assert.ok(hwpPrintRule, "HWP print page preserves --doc-line-metric: 1 and line-height: 1.6");
+  assert.match(hwpPrintRule.body, /--doc-line-metric:\s*1;/);
+  assert.match(hwpPrintRule.body, /line-height:\s*1\.6/);
 
   // Verify doc-page-setup and doc-page-print runtime behavior in Pages flavor
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pages-pd528" });

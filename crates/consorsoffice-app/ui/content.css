@@ -160,7 +160,7 @@
   --hf-band-h: 28.33px;
   --hf-ft: 56.67px;
   --hf-fband-h: 18.93px;
-  --doc-line-metric: 1.2;
+  --doc-line-metric: 1;
   padding: 75.6px;
   font-family: 'Helvetica Neue', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
   font-size: 11pt;
@@ -174,8 +174,12 @@
   --doc-line-metric: 1.3018;
   line-height: calc(1.08 * var(--doc-line-metric, 1.3018));
 }
+.eo-print-doc-page[data-eo-doc-flavor="hwp"] {
+  --doc-line-metric: 1;
+  line-height: 1.6;
+}
 .eo-print-doc-page[data-eo-doc-flavor="pages"] {
-  --doc-line-metric: 1.2;
+  --doc-line-metric: 1;
   font-family: 'Helvetica Neue', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
   font-size: 11pt;
   line-height: 1.2;

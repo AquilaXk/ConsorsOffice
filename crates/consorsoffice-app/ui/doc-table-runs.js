@@ -148,7 +148,7 @@
     return paragraphs.some(
       (p) =>
         NON_DEFAULT_CELL_ALIGNS.has(p.align) ||
-        (Number.isInteger(p.lineSpacingPercent) && p.lineSpacingPercent !== 100) ||
+        (Number.isInteger(p.lineSpacingPercent) && p.lineSpacingPercent > 0) ||
         Boolean(p.lineSpacingKind) ||
         (Array.isArray(p.runs) && p.runs.some(runHasRichFormat))
     );
@@ -363,7 +363,7 @@
       const lsApi = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
       const lengthRule = lsApi?.fromJson(p);
       if (lengthRule) lsApi.applyToSpec({ style: cellStyle, data: cellData }, lengthRule);
-      else if (Number.isInteger(p.lineSpacingPercent) && p.lineSpacingPercent > 0 && p.lineSpacingPercent !== 100) {
+      else if (Number.isInteger(p.lineSpacingPercent) && p.lineSpacingPercent > 0) {
         cellStyle.lineHeight = lsApi?.multipleCss ? lsApi.multipleCss(p.lineSpacingPercent / 100) : String(p.lineSpacingPercent / 100);
         cellData.eoLineSpacing = String(p.lineSpacingPercent);
       }
@@ -379,7 +379,7 @@
       const lsApi = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
       const lengthRule = lsApi?.fromJson(p);
       if (lengthRule) lsApi.applyToSpec({ style: st, data: ds }, lengthRule);
-      else if (Number.isInteger(p.lineSpacingPercent) && p.lineSpacingPercent > 0 && p.lineSpacingPercent !== 100) {
+      else if (Number.isInteger(p.lineSpacingPercent) && p.lineSpacingPercent > 0) {
         st.lineHeight = lsApi?.multipleCss ? lsApi.multipleCss(p.lineSpacingPercent / 100) : String(p.lineSpacingPercent / 100);
         ds.eoLineSpacing = String(p.lineSpacingPercent);
       }

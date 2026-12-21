@@ -1,5 +1,5 @@
 // ConsorsOffice 코파일럿 편집 리비전(사람/AI 행위자 구분 append-only 기록, "바뀐 곳 N" 목록 UI,
-// AI 편집 한 번에 되돌리기 + 후속 수동 편집 확인, 과거 리비전 복제 방식) (PD-539).
+// AI 편집 한 번에 되돌리기 + 후속 수동 편집 확인, 과거 리비전 복제 방식) (PD-540).
 
 (function (host) {
   "use strict";

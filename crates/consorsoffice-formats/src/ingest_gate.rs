@@ -1,4 +1,4 @@
-//! Engine-layer upload compression gate (PD-540).
+//! Engine-layer upload compression gate (PD-541).
 //!
 //! Runs before format decoders touch untrusted bytes so oversized uploads, ZIP decompression
 //! bombs (per-entry or aggregate expansion ratio), nested archive bombs, and malformed OLE2

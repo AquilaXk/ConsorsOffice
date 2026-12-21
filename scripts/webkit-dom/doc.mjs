@@ -858,7 +858,7 @@ export const docSteps = [
     assert.equal(await page.$eval(`${EDITOR} > :first-child`, (el) => el.tagName), "P");
   }],
 
-  // PD-541: blocked external linked image placeholder renders 1:1 SVG without overflow, is skipped by Find & Replace,
+  // PD-542: blocked external linked image placeholder renders 1:1 SVG without overflow, is skipped by Find & Replace,
   // and handles Backspace/Delete when focused without triggering WebKit history-back navigation.
   ["외부 연결 그림 차단 틀은 Backspace 삭제·Undo·찾기 제외와 좁은 폭 줄바꿈을 유지한다", async (page) => {
     let navigated = false;

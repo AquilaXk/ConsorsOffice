@@ -179,7 +179,7 @@ fn push_docx_paragraph(
     styles: &[RichStyleDef],
     seen_para_ids: &mut std::collections::HashSet<String>,
 ) {
-    // Lossless preservation (PD-540): when the paragraph originated from DOCX, no semantic field
+    // Lossless preservation (PD-541): when the paragraph originated from DOCX, no semantic field
     // changed since read, no structural wrapper (list numbering, section break, TOC, bookmark,
     // text box) overrides it, and its `w14:paraId` has not already been emitted, re-emit the
     // validated verbatim `<w:p>...</w:p>` bytes.

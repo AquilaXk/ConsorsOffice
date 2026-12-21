@@ -3,7 +3,7 @@ import test from "node:test";
 import { createWebUiDom, flushAsyncTurns, requireShellToken } from "./webui-dom-harness.mjs";
 import { studioItem } from "./test-support/modules.mjs";
 
-// PD-540: DOCX lossless untouched paragraph XML carrier, blocked external linked image
+// PD-541: DOCX lossless untouched paragraph XML carrier, blocked external linked image
 // placeholder (zero <img>/network fetch + relationship preservation), and conflict recovery
 // document save outcome handling in WebUI.
 
@@ -185,7 +185,7 @@ test("blocked external image handles zero/extreme EMU bounds and ignores hostile
   assert.equal(figs[1].style.minHeight, "480px", "extreme heightEmu clamps to 480px");
 });
 
-test("focused blocked external image handles Backspace/Delete with preventDefault, respects read-only protection, and is skipped by Find & Replace (PD-541)", async () => {
+test("focused blocked external image handles Backspace/Delete with preventDefault, respects read-only protection, and is skipped by Find & Replace (PD-542)", async () => {
   const { document, host } = await createWebUiDom({ search: "?module=DOC" });
   const openDoc = host.__CONSORSOFFICE_FILE_OPEN_DOC__;
   const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
@@ -253,7 +253,7 @@ test("focused blocked external image handles Backspace/Delete with preventDefaul
   assert.equal(editor.querySelectorAll("p").length, 2, "surrounding paragraphs stay intact");
 });
 
-test("blocked external image Escape lands on adjacent editable paragraph, word count skips nested placeholder, non-finite EMU clamps safely, and prototype data-icon is ignored (PD-541)", async () => {
+test("blocked external image Escape lands on adjacent editable paragraph, word count skips nested placeholder, non-finite EMU clamps safely, and prototype data-icon is ignored (PD-542)", async () => {
   const { document, host } = await createWebUiDom({ search: "?module=DOC" });
   const openDoc = host.__CONSORSOFFICE_FILE_OPEN_DOC__;
   const utils = host.__CONSORSOFFICE_SHEET_UTILS__;

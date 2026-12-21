@@ -6,7 +6,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { REDUCED_MOTION } from "./test-support/copilot-accept.mjs";
 import { typeIntoDocParagraph } from "./test-support/modules.mjs";
 
-// PD-539: Copilot append-only edit revisions (human/AI actor separation, "바뀐 곳 N" UI,
+// PD-540: Copilot append-only edit revisions (human/AI actor separation, "바뀐 곳 N" UI,
 // one-click AI revert with subsequent manual-edit confirmation, clone-on-revert) and
 // embedded MCP server registration UI.
 

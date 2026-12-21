@@ -124,7 +124,7 @@
     return "외부 경로";
   }
 
-  // Externally linked DOCX picture (`a:blip r:link` + `TargetMode="External"`, PD-540, PD-541):
+  // Externally linked DOCX picture (`a:blip r:link` + `TargetMode="External"`, PD-541, PD-542):
   // renders an official desktop-office linked-image placeholder frame (top-left 24x24 source-path
   // prohibited-image icon + left-aligned error headline and redacted target summary) with zero
   // network fetching, while preserving target/size/wrap metadata for lossless DOCX save.

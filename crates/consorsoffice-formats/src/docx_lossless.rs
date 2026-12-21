@@ -1,4 +1,4 @@
-//! DOCX lossless paragraph XML preservation (PD-540).
+//! DOCX lossless paragraph XML preservation (PD-541).
 //!
 //! When opening a DOCX package, each eligible top-level `<w:p>...</w:p>` element's exact UTF-8
 //! bytes are captured together with a deterministic 64-bit semantic fingerprint of the decoded

@@ -427,7 +427,7 @@ fn external_change_message(file_name: &str, state: DiskState) -> String {
 
 /// Writes the document back to its own file. If the file changed on disk since it was opened, or was
 /// deleted or moved, a native dialog offers archiving unsynced local edits into a separate conflict
-/// recovery document, overwriting the original, or cancelling (PD-540).
+/// recovery document, overwriting the original, or cancelling (PD-541).
 async fn save_tracked(
     app: &AppHandle,
     window: &WebviewWindow,

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { MIME_EXCEPTIONS, NOTICE_EXCEPTIONS, PROHIBITED_PATTERNS, UTI_EXCEPTIONS, allowedMimeTokens, allowedNotices, allowedUtiTokens, prohibitedPatternsIn } from "./prohibited-terms.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// About dialog notice and license table (PD-122, PD-541) and the narrow hygiene exception that
+// About dialog notice and license table (PD-122, PD-542) and the narrow hygiene exception that
 // carries the required HWP public-spec notice only in the About dialog, manual/help license page,
 // and THIRD_PARTY_NOTICES.md (never in everyday editing/start/ribbon UI).
 
@@ -19,7 +19,7 @@ const NOTICE_EN = Buffer.from(enTextB64, "base64").toString("utf8");
 const COMPANY = PROHIBITED_PATTERNS.at(-1).source;
 const index = read(INDEX);
 
-test("the About dialog carries the required notice sentence once inside #about-dialog and never in everyday UI (PD-122, PD-541)", () => {
+test("the About dialog carries the required notice sentence once inside #about-dialog and never in everyday UI (PD-122, PD-542)", () => {
   assert.equal(index.split(NOTICE).length - 1, 1);
   const aboutStart = index.indexOf('<dialog id="about-dialog"');
   const aboutEnd = index.indexOf("</dialog>", aboutStart);
@@ -35,7 +35,7 @@ test("the About dialog carries the required notice sentence once inside #about-d
   assert.equal(outsideAbout.includes(COMPANY), false, "everyday UI outside #about-dialog must not mention the company name");
 });
 
-test("manual/help license pages (ko/en) and THIRD_PARTY_NOTICES.md carry the required HWP public-spec notice once (PD-541)", () => {
+test("manual/help license pages (ko/en) and THIRD_PARTY_NOTICES.md carry the required HWP public-spec notice once (PD-542)", () => {
   for (const [rel, expected] of [[DOCS_LICENSE, NOTICE], [DOCS_LICENSE_EN, NOTICE_EN], [NOTICES, NOTICE]]) {
     const text = read(rel);
     assert.equal(text.split(expected).length - 1, 1, `${rel} carries the exact notice once`);

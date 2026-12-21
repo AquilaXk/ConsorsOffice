@@ -5,10 +5,10 @@
 
 use crate::save_file::write_document_bytes;
 use crate::windows::{display_name, path_key, WindowKind};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
 pub const MAX_RECENT: usize = 10;
@@ -28,6 +28,18 @@ pub fn notify_changed(app: &AppHandle) {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecentEntry {
     pub path: PathBuf,
+    pub opened_at: Option<u64>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+enum StoredRecent {
+    Legacy(String),
+    Entry {
+        path: String,
+        #[serde(default, rename = "openedAt", skip_serializing_if = "Option::is_none")]
+        opened_at: Option<u64>,
+    },
 }
 
 /// What the page sees of an entry.
@@ -39,12 +51,22 @@ pub struct RecentView {
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modified_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opened_at: Option<u64>,
 }
 
 fn modified_epoch_ms(path: &Path) -> Option<u64> {
     let modified = fs::metadata(path).ok()?.modified().ok()?;
     let millis = modified.duration_since(UNIX_EPOCH).ok()?.as_millis();
     u64::try_from(millis).ok()
+}
+
+fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| u64::try_from(d.as_millis()).ok())
+        .unwrap_or(0)
 }
 
 /// Opaque, stable id of a path (FNV-1a over the comparison key); it cannot be turned back into a path.
@@ -69,12 +91,29 @@ pub struct RecentList {
 }
 
 impl RecentList {
-    /// Moves (or inserts) a document to the front; the list never exceeds `MAX_RECENT`.
+    /// Moves (or inserts) a document to the front with a strictly advancing `opened_at`; the list
+    /// never exceeds `MAX_RECENT`.
     pub fn add(&mut self, path: PathBuf) {
+        let floor = self
+            .entries
+            .iter()
+            .filter_map(|e| e.opened_at)
+            .max()
+            .unwrap_or(0);
+        let opened_at = Some(now_epoch_ms().max(floor.saturating_add(1)));
         let key = path_key(&path);
         self.entries.retain(|e| path_key(&e.path) != key);
-        self.entries.insert(0, RecentEntry { path });
+        self.entries.insert(0, RecentEntry { path, opened_at });
         self.entries.truncate(MAX_RECENT);
+    }
+
+    fn push_loaded(&mut self, path: PathBuf, opened_at: Option<u64>) {
+        let key = path_key(&path);
+        if self.entries.len() >= MAX_RECENT || self.entries.iter().any(|e| path_key(&e.path) == key)
+        {
+            return;
+        }
+        self.entries.push(RecentEntry { path, opened_at });
     }
 
     /// Forgets every entry (the reference app's 목록 비우기).
@@ -101,6 +140,7 @@ impl RecentList {
                     name: display_name(&e.path),
                     kind: kind.param(),
                     modified_at: modified_epoch_ms(&e.path),
+                    opened_at: e.opened_at,
                 })
             })
             .collect()
@@ -110,12 +150,17 @@ impl RecentList {
         let Ok(text) = fs::read_to_string(dir.join(FILE_NAME)) else {
             return Self::default();
         };
-        let Ok(paths) = serde_json::from_str::<Vec<String>>(&text) else {
+        let Ok(stored) = serde_json::from_str::<Vec<StoredRecent>>(&text) else {
             return Self::default();
         };
         let mut list = Self::default();
-        for raw in paths.into_iter().rev() {
-            list.add(PathBuf::from(raw));
+        for item in stored {
+            match item {
+                StoredRecent::Legacy(raw) => list.push_loaded(PathBuf::from(raw), None),
+                StoredRecent::Entry { path, opened_at } => {
+                    list.push_loaded(PathBuf::from(path), opened_at);
+                }
+            }
         }
         list
     }
@@ -140,12 +185,15 @@ impl RecentList {
     /// leaves the old list or the new one, never a torn file.
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
         fs::create_dir_all(dir)?;
-        let paths: Vec<String> = self
+        let stored: Vec<StoredRecent> = self
             .entries
             .iter()
-            .map(|e| e.path.to_string_lossy().into_owned())
+            .map(|e| StoredRecent::Entry {
+                path: e.path.to_string_lossy().into_owned(),
+                opened_at: e.opened_at,
+            })
             .collect();
-        let json = serde_json::to_string(&paths).map_err(std::io::Error::other)?;
+        let json = serde_json::to_string(&stored).map_err(std::io::Error::other)?;
         write_document_bytes(&dir.join(FILE_NAME), json.as_bytes())
             .map(|_| ())
             .map_err(std::io::Error::other)
@@ -214,7 +262,16 @@ mod tests {
         assert_eq!(views[0].kind, "SHEET");
         assert_eq!(views[1].kind, "HWP");
         assert!(views[0].modified_at.is_some());
+        assert!(views[0].opened_at.is_some());
+        assert!(views[0].opened_at > views[1].opened_at);
         assert!(json.contains("\"modifiedAt\":"));
+        assert!(json.contains("\"openedAt\":"));
+        let prev_opened = views[0].opened_at.unwrap();
+        list.add(sheet.clone());
+        assert!(
+            list.views()[0].opened_at.unwrap() > prev_opened,
+            "re-adding the top entry advances opened_at strictly"
+        );
         let pages_file = dir.join("제안.pages");
         let tpl_file = dir.join("양식.template");
         let pages_bundle = dir.join("번들.PAGES");
@@ -296,6 +353,25 @@ mod tests {
         list.save(&dir).unwrap();
         let loaded = RecentList::load(&dir);
         assert_eq!(loaded.entries, list.entries);
+        assert!(loaded.entries[0].opened_at > loaded.entries[1].opened_at);
+        fs::write(
+            dir.join(FILE_NAME),
+            r#"["C:/d/two.pdf","C:/d/one.docx","C:/d/two.pdf"]"#,
+        )
+        .unwrap();
+        let legacy = RecentList::load(&dir);
+        assert_eq!(
+            legacy
+                .entries
+                .iter()
+                .map(|e| (e.path.as_path(), e.opened_at))
+                .collect::<Vec<_>>(),
+            vec![
+                (Path::new("C:/d/two.pdf"), None),
+                (Path::new("C:/d/one.docx"), None),
+            ],
+            "legacy path-array files load in order without fabricating opened_at"
+        );
         fs::write(dir.join(FILE_NAME), "not json").unwrap();
         assert!(
             RecentList::load(&dir).entries.is_empty(),

@@ -588,6 +588,7 @@ fn open_path_with_token(
     let existing = locked(&state.registry).find_by_path(&key).map(String::from);
     if let Some(label) = existing {
         focus::focus_window_with_token(app, &label, token);
+        state.remember(app, &shown);
         close_empty_start_windows(app);
         return Ok(OpenOutcome::FOCUSED);
     }

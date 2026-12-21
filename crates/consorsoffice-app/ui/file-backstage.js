@@ -105,6 +105,22 @@
     });
   }
 
+  function formatRecentTime(raw) {
+    if (raw === undefined || raw === null || raw === "") return "";
+    if (typeof raw === "string") {
+      const trimmed = raw.trim();
+      if (!trimmed) return "";
+      if (!/^\d+$/.test(trimmed)) return trimmed;
+      raw = Number(trimmed);
+    }
+    if (typeof raw !== "number" || !Number.isFinite(raw) || raw <= 0) return "";
+    const d = new Date(Math.floor(raw));
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    const h24 = d.getHours();
+    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${h24 < 12 ? "오전" : "오후"} ${h24 % 12 || 12}:${pad(d.getMinutes())}`;
+  }
+
   function renderRecentList(container, module) {
     clear(container);
     const kinds = FILTERS[module]?.kinds || [];
@@ -125,7 +141,7 @@
       text.appendChild(el("span", "file-backstage-recent-name", entry.name));
       text.appendChild(el("span", "file-backstage-recent-meta", entry.path || KIND_LABEL[entry.kind] || ""));
       item.appendChild(text);
-      const when = entry.modifiedAt || entry.savedAt || "";
+      const when = formatRecentTime(entry.modifiedAt ?? entry.savedAt);
       item.appendChild(el("span", "file-backstage-recent-time", when));
       item.addEventListener("click", () => {
         close();

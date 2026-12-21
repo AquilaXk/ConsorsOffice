@@ -563,6 +563,10 @@
   --home-tpl-thumb-h: 152px;
   --home-tpl-wide-w: 168px;
   --home-tpl-wide-h: 110px;
+  --home-tpl-thumb-w-compact: 98px;
+  --home-tpl-thumb-h-compact: 130px;
+  --home-tpl-wide-w-compact: 140px;
+  --home-tpl-wide-h-compact: 94px;
   --home-tpl-more-size: 46px;
   --home-tpl-card-w: 164px;
   --home-tpl-search-height: 30px;

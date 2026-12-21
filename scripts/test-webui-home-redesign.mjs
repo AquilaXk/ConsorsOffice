@@ -185,7 +185,7 @@ test("favorites (중요 문서) and trash (휴지통) persist locally, filter, r
   userClick(document.querySelector('[data-home-nav="starred"]'));
   assert.deepEqual(ids(), ["rec-b"], "emptied item must be removed from 중요 문서");
   assert.deepEqual(JSON.parse(storage.getItem("consorsoffice.home.dismissed.v1")), {
-    "rec-a": { modifiedAt: entries[0].modifiedAt, ahead: [] },
+    "rec-a": { modifiedAt: entries[0].modifiedAt, openedAt: 0, ahead: [] },
   });
 
   // Reload start window with persisted storage -> rec-a stays dismissed, and per-item purge removes rec-b
@@ -603,7 +603,7 @@ test("purged recent files resurface when later modified or reopened, without fal
   const s6 = await openStartWindow({ list_recent_documents: () => legacyEntries }, { localStorage: legacyStorage });
   assert.deepEqual(visibleIds(s6.document), ["rec-b"], "legacy dismissed array stays hidden on first load");
   assert.deepEqual(JSON.parse(legacyStorage.getItem("consorsoffice.home.dismissed.v1")), {
-    "rec-a": { modifiedAt: tA, ahead: [] },
+    "rec-a": { modifiedAt: tA, openedAt: 0, ahead: [] },
   });
 
   legacyEntries = [
@@ -613,4 +613,86 @@ test("purged recent files resurface when later modified or reopened, without fal
   s6.host.__CONSORSOFFICE_RECENTS_CHANGED__();
   await flushAsyncTurns(10);
   assert.deepEqual(visibleIds(s6.document), ["rec-a", "rec-b"], "hydrated legacy entry resurfaces when modified");
+
+  // 7. Index-0 purged file reopened unmodified via OS/dialog (openedAt advances) resurfaces deterministically
+  const openAtStorage = createMemoryStorage();
+  let openAtEntries = [
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA, openedAt: 1_766_000_000_000 },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB, openedAt: 1_765_000_000_000 },
+  ];
+  const s7 = await openStartWindow({ list_recent_documents: () => openAtEntries }, { localStorage: openAtStorage });
+  s7.userClick(s7.document.querySelector('[data-recent-trash="rec-a"]'));
+  s7.userClick(s7.document.querySelector('[data-home-nav="trash"]'));
+  s7.userClick(s7.document.querySelector('[data-recent-purge="rec-a"]'));
+  s7.userClick(s7.document.querySelector('[data-home-nav="home"]'));
+  assert.deepEqual(visibleIds(s7.document), ["rec-b"]);
+
+  // Reopened without modifying the file and without opening any other file first -> openedAt bumps
+  openAtEntries = [
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA, openedAt: 1_766_000_000_001 },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB, openedAt: 1_765_000_000_000 },
+  ];
+  s7.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  assert.deepEqual(visibleIds(s7.document), ["rec-a", "rec-b"], "top purged file resurfaces when openedAt advances");
+
+  // 8. Prior-schema storage (missing openedAt) hydrates without false positive, then resurfaces on next open
+  const upgradeStorage = createMemoryStorage();
+  upgradeStorage.setItem("consorsoffice.home.dismissed.v1", JSON.stringify({ "rec-a": { modifiedAt: tA, ahead: [] } }));
+  let upgradeEntries = [{ id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA, openedAt: 1_766_000_000_010 }];
+  const s8 = await openStartWindow({ list_recent_documents: () => upgradeEntries }, { localStorage: upgradeStorage });
+  assert.deepEqual(visibleIds(s8.document), [], "upgraded schema without openedAt stays hidden on first sight");
+  upgradeEntries = [{ id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA, openedAt: 1_766_000_000_011 }];
+  s8.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  assert.deepEqual(visibleIds(s8.document), ["rec-a"], "upgraded entry resurfaces once reopened afterwards");
+
+  // 9. Cross-window undismiss: open Start window picks up localStorage undismissal from another DOC window
+  const sharedStorage = createMemoryStorage();
+  const sharedEntries = [
+    { id: "rec-a", name: "계약서.docx", kind: "DOC", modifiedAt: tA, openedAt: 1_766_000_000_000 },
+    { id: "rec-b", name: "매출.xlsx", kind: "SHEET", modifiedAt: tB, openedAt: 1_765_000_000_000 },
+  ];
+  const liveStart = await openStartWindow({ list_recent_documents: () => sharedEntries }, { localStorage: sharedStorage });
+  liveStart.userClick(liveStart.document.querySelector('[data-recent-trash="rec-a"]'));
+  liveStart.userClick(liveStart.document.querySelector('[data-home-nav="trash"]'));
+  liveStart.userClick(liveStart.document.querySelector('[data-recent-purge="rec-a"]'));
+  liveStart.userClick(liveStart.document.querySelector('[data-home-nav="home"]'));
+  assert.deepEqual(visibleIds(liveStart.document), ["rec-b"]);
+
+  const otherDoc = await createWorkspaceHarness({
+    search: "?module=DOC&win=other-doc-undismiss",
+    shellCommands: createMockShell({
+      list_recent_documents: () => sharedEntries,
+      open_recent_document: () => ({ status: "focused" }),
+    }).commands,
+    localStorage: sharedStorage,
+  });
+  await flushAsyncTurns(16);
+  otherDoc.userClick(otherDoc.document.querySelector('#recent-menu-list .md-recent[data-recent-id="rec-a"]'));
+  await flushAsyncTurns(10);
+  liveStart.host.__CONSORSOFFICE_RECENTS_CHANGED__();
+  await flushAsyncTurns(10);
+  assert.deepEqual(visibleIds(liveStart.document), ["rec-a", "rec-b"], "open Start window syncs cross-window undismissal");
+});
+
+test("file backstage formats numeric RecentView.modifiedAt cleanly instead of showing raw epoch milliseconds", async () => {
+  const ts = Date.UTC(2026, 11, 16, 14, 24);
+  const h = await createWorkspaceHarness({
+    search: "?module=DOC&win=backstage-date",
+    shellCommands: createMockShell({
+      list_recent_documents: () => [
+        { id: "a1", name: "보고서.docx", kind: "DOC", modifiedAt: ts },
+        { id: "a2", name: "깨진날짜.docx", kind: "DOC", modifiedAt: Number.NaN },
+      ],
+    }).commands,
+  });
+  await flushAsyncTurns(16);
+  h.userClick(h.document.querySelector('.eo-ribbon-tab[data-ribbon-tab="file"]'));
+  await flushAsyncTurns(8);
+  const times = [...h.document.querySelectorAll("#eo-file-backstage .file-backstage-recent-time")].map((el) => el.textContent);
+  assert.equal(times.length, 2);
+  assert.match(times[0], /^\d{4}\/\d{2}\/\d{2} (?:오전|오후) \d{1,2}:\d{2}$/);
+  assert.equal(times[0].includes(String(ts)), false, "raw epoch ms must never appear in backstage UI");
+  assert.equal(times[1], "", "NaN modifiedAt renders empty");
 });

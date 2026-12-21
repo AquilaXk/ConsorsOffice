@@ -62,14 +62,14 @@
     }
   }
 
-  function parseModifiedAt(value) {
+  function parseTimestamp(value) {
     if (value === undefined || value === null || value === "") return 0;
     const ms = typeof value === "number" ? value : Date.parse(String(value));
     return Number.isFinite(ms) && ms > 0 ? Math.floor(ms) : 0;
   }
 
   function formatModifiedAt(value) {
-    const ms = parseModifiedAt(value);
+    const ms = parseTimestamp(value);
     if (!ms) return "";
     const d = new Date(ms);
     if (Number.isNaN(d.getTime())) return "";
@@ -94,17 +94,15 @@
     try {
       const raw = env?.localStorage?.getItem(key);
       return new Set(raw ? sanitizeIdList(JSON.parse(raw), null, MAX_STORED_IDS) : []);
-    } catch {
-      return new Set();
-    }
+    } catch { return new Set(); }
   }
 
   function writeIdSet(env, key, set) {
     try {
-      env?.localStorage?.setItem(key, JSON.stringify([...set].slice(0, MAX_STORED_IDS)));
-    } catch {
-      // ignore unavailable storage
-    }
+      if (!env?.localStorage) return false;
+      env.localStorage.setItem(key, JSON.stringify([...set].slice(0, MAX_STORED_IDS)));
+      return true;
+    } catch { return false; }
   }
 
   function readDismissedMap(env, key) {
@@ -114,9 +112,7 @@
       if (!raw) return out;
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        for (const id of sanitizeIdList(parsed, null, MAX_STORED_IDS)) {
-          out.set(id, { modifiedAt: null, ahead: [] });
-        }
+        for (const id of sanitizeIdList(parsed, null, MAX_STORED_IDS)) out.set(id, { modifiedAt: null, openedAt: null, ahead: [] });
         return out;
       }
       if (!parsed || typeof parsed !== "object") return out;
@@ -124,29 +120,28 @@
         if (!ID_PATTERN.test(id)) continue;
         const val = parsed[id];
         if (!val || typeof val !== "object" || Array.isArray(val)) continue;
-        const modifiedAt = val.modifiedAt === null ? null : parseModifiedAt(val.modifiedAt);
-        out.set(id, { modifiedAt, ahead: sanitizeIdList(val.ahead, id, MAX_AHEAD_IDS) });
+        const modifiedAt = val.modifiedAt === null ? null : parseTimestamp(val.modifiedAt);
+        const openedAt = val.openedAt === undefined || val.openedAt === null ? null : parseTimestamp(val.openedAt);
+        out.set(id, { modifiedAt, openedAt, ahead: sanitizeIdList(val.ahead, id, MAX_AHEAD_IDS) });
         if (out.size >= MAX_STORED_IDS) break;
       }
-    } catch {
-      // ignore corrupted storage
-    }
+    } catch { /* ignore corrupted storage */ }
     return out;
   }
 
   function writeDismissedMap(env, key, map) {
     try {
+      if (!env?.localStorage) return false;
       const obj = Object.create(null);
       let count = 0;
       for (const [id, rec] of map.entries()) {
         if (count >= MAX_STORED_IDS) break;
-        obj[id] = { modifiedAt: rec.modifiedAt, ahead: rec.ahead.slice(0, MAX_AHEAD_IDS) };
+        obj[id] = { modifiedAt: rec.modifiedAt, openedAt: rec.openedAt, ahead: rec.ahead.slice(0, MAX_AHEAD_IDS) };
         count += 1;
       }
-      env?.localStorage?.setItem(key, JSON.stringify(obj));
-    } catch {
-      // ignore unavailable storage
-    }
+      env.localStorage.setItem(key, JSON.stringify(obj));
+      return true;
+    } catch { return false; }
   }
 
   function undismissStoredRecent(env, id) {
@@ -172,6 +167,7 @@
     const favoriteIds = readIdSet(env, FAVORITES_KEY);
     const trashedIds = readIdSet(env, TRASH_KEY);
     const dismissedMap = readDismissedMap(env, DISMISSED_KEY);
+    let storageWritable = Boolean(env?.localStorage);
 
     let recents = [];
     let recoveries = [];
@@ -221,20 +217,30 @@
       el.classList.toggle("is-active", active);
       el.setAttribute("aria-pressed", active ? "true" : "false");
     }
+    function saveSet(key, set) { if (!writeIdSet(env, key, set)) storageWritable = false; }
+    function saveDismissed() { if (!writeDismissedMap(env, DISMISSED_KEY, dismissedMap)) storageWritable = false; }
     function persistPurge() {
-      writeIdSet(env, TRASH_KEY, trashedIds);
-      writeDismissedMap(env, DISMISSED_KEY, dismissedMap);
-      writeIdSet(env, FAVORITES_KEY, favoriteIds);
+      saveSet(TRASH_KEY, trashedIds);
+      saveDismissed();
+      saveSet(FAVORITES_KEY, favoriteIds);
       render();
+    }
+
+    function syncStoredState() {
+      if (!storageWritable || !env?.localStorage) return;
+      try {
+        const nextTrash = readIdSet(env, TRASH_KEY);
+        const nextDismissed = readDismissedMap(env, DISMISSED_KEY);
+        trashedIds.clear(); for (const id of nextTrash) trashedIds.add(id);
+        dismissedMap.clear(); for (const [k, v] of nextDismissed) dismissedMap.set(k, v);
+      } catch { storageWritable = false; }
     }
 
     function dismissedSnapshot(id) {
       const idx = recents.findIndex((e) => e && e.id === id);
       const entry = idx >= 0 ? recents[idx] : null;
-      const ahead = idx > 0
-        ? sanitizeIdList(recents.slice(0, idx).map((e) => e?.id), id, MAX_AHEAD_IDS)
-        : [];
-      return { modifiedAt: parseModifiedAt(entry?.modifiedAt), ahead };
+      const ahead = idx > 0 ? sanitizeIdList(recents.slice(0, idx).map((e) => e?.id), id, MAX_AHEAD_IDS) : [];
+      return { modifiedAt: parseTimestamp(entry?.modifiedAt), openedAt: parseTimestamp(entry?.openedAt), ahead };
     }
 
     function reconcileDismissed(entries) {
@@ -251,49 +257,37 @@
       let changed = false;
       for (const [id, rec] of [...dismissedMap.entries()]) {
         const entry = entryById.get(id);
-        if (!entry) {
-          dismissedMap.delete(id);
-          changed = true;
-          continue;
-        }
+        if (!entry) { dismissedMap.delete(id); changed = true; continue; }
         const curPos = posById.get(id);
-        const curMod = parseModifiedAt(entry.modifiedAt);
+        const curMod = parseTimestamp(entry.modifiedAt);
+        const curOpened = parseTimestamp(entry.openedAt);
         const curAhead = orderedIds.slice(0, curPos).slice(0, MAX_AHEAD_IDS);
         if (rec.modifiedAt === null) {
-          rec.modifiedAt = curMod;
-          rec.ahead = curAhead;
-          changed = true;
-          continue;
+          rec.modifiedAt = curMod; rec.openedAt = curOpened; rec.ahead = curAhead;
+          changed = true; continue;
         }
+        let hydratedOpened = false;
+        if (rec.openedAt === null) { rec.openedAt = curOpened; hydratedOpened = true; changed = true; }
         const promoted = rec.ahead.some((prev) => {
           const prevPos = posById.get(prev);
           return prevPos !== undefined && curPos < prevPos;
         });
-        if (curMod > rec.modifiedAt || promoted) {
-          dismissedMap.delete(id);
-          changed = true;
-          continue;
+        if (curMod > rec.modifiedAt || (!hydratedOpened && curOpened > rec.openedAt) || promoted) {
+          dismissedMap.delete(id); changed = true; continue;
         }
         const nextAhead = sanitizeIdList([...curAhead, ...rec.ahead], id, MAX_AHEAD_IDS);
         if (nextAhead.length !== rec.ahead.length || nextAhead.some((x, i) => x !== rec.ahead[i])) {
-          rec.ahead = nextAhead;
-          changed = true;
+          rec.ahead = nextAhead; changed = true;
         }
       }
-      if (changed) writeDismissedMap(env, DISMISSED_KEY, dismissedMap);
+      if (changed) saveDismissed();
     }
 
     function undismissRecent(id) {
       if (typeof id !== "string" || !ID_PATTERN.test(id)) return;
       let changed = false;
-      if (dismissedMap.delete(id)) {
-        writeDismissedMap(env, DISMISSED_KEY, dismissedMap);
-        changed = true;
-      }
-      if (trashedIds.delete(id)) {
-        writeIdSet(env, TRASH_KEY, trashedIds);
-        changed = true;
-      }
+      if (dismissedMap.delete(id)) { saveDismissed(); changed = true; }
+      if (trashedIds.delete(id)) { saveSet(TRASH_KEY, trashedIds); changed = true; }
       if (changed) render();
     }
 
@@ -617,20 +611,20 @@
       const wasFocused = document.activeElement?.dataset?.recentStar === id;
       if (favoriteIds.has(id)) favoriteIds.delete(id);
       else favoriteIds.add(id);
-      writeIdSet(env, FAVORITES_KEY, favoriteIds);
+      saveSet(FAVORITES_KEY, favoriteIds);
       render();
       if (wasFocused) track.querySelector?.(`[data-recent-star="${id}"]`)?.focus?.();
     }
 
     function moveToTrash(id) {
       trashedIds.add(id);
-      writeIdSet(env, TRASH_KEY, trashedIds);
+      saveSet(TRASH_KEY, trashedIds);
       render();
     }
 
     function restoreFromTrash(id) {
       trashedIds.delete(id);
-      writeIdSet(env, TRASH_KEY, trashedIds);
+      saveSet(TRASH_KEY, trashedIds);
       render();
     }
 
@@ -959,6 +953,7 @@
 
     function setRecents(entries) {
       recents = Array.isArray(entries) ? entries : [];
+      syncStoredState();
       reconcileDismissed(recents);
       render();
     }

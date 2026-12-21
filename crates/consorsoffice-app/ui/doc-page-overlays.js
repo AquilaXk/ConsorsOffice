@@ -30,7 +30,7 @@
   }
 
   function tableRowCount(el) {
-    const rows = el?.querySelectorAll ? el.querySelectorAll("tr").length : 1;
+    const rows = el?.querySelectorAll ? Array.from(el.querySelectorAll("tr")).filter((row) => row.dataset?.eoPgArtifact === undefined).length : 1;
     return Math.max(1, rows);
   }
 

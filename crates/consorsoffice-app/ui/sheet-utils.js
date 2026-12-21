@@ -147,6 +147,8 @@
     }
     if (node.nodeType !== 1) return null;
     if (node.classList?.contains("doc-page-layer")) return null;
+    // Spacer and repeated header rows the page layout inserts (`doc-pages.js`) are made again after a restore.
+    if (node.dataset?.eoPgArtifact !== undefined) return null;
     const tag = String(node.tagName || "div").toLowerCase();
     const attrs = {};
     SAFE_SERIALIZED_ATTRS.forEach((name) => {

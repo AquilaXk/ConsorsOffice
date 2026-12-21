@@ -7,8 +7,11 @@
   //
   // Coordinates are CSS px from the top of the editor. Page k starts at k * pitch (pitch = paper height + the
   // gap between pages); its content area is [k * pitch + contentTop, k * pitch + contentBottom].
-  //   - a block that does not split ("whole": tables, flex headings) moves to the next page as one piece
+  //   - a block that does not split ("whole": pictures, flex headings) moves to the next page as one piece
   //     (a margin), unless it is taller than a page;
+  //   - a table splits between its rows: each row keeps its measured height, a spacer carries the rest of
+  //     the page to the next content top, and the first `headerRows` rows repeat on every later page when
+  //     they leave room for at least one following row (rows taller than a page stay whole and overflow);
   //   - a block of text lines splits at the line that crosses the content bottom: the lines below the
   //     boundary move to the next page through a band (start, end in block-local px) that the page layer
   //     draws as an empty float shape, so the editing DOM keeps one element per paragraph;
@@ -78,16 +81,119 @@
 
   const bandSignature = (bands) => (bands ? bands.map((b) => b[0] + ":" + b[1]).join(",") : "");
 
-  // `units[i]`: `{ h, gap, lines, lh, brk, keep, keepMin, hAct, actSig }`: natural height, the natural gap to the
+  // Places the rows of a table unit (`u.table = { rows, headerRows, safeBreak }`) from `y` on page `k`:
+  // rows that fit stay, the rest breaks to the next content top with a spacer row, and column title rows
+  // (`headerRows`) are drawn again at the top of later pages when they leave room for a following row.
+  // Returns `{ height, breaks, fragments, sig }` or null when the table should move whole to the next page.
+  function layoutTable(u, y, k, geo, atTop) {
+    const spec = u.table;
+    const rows = Array.isArray(spec?.rows) ? spec.rows : [];
+    const count = rows.length;
+    if (count === 0) return null;
+    const { pitch, contentTop, contentBottom, contentHeight } = geo;
+    const sumRows = rows.reduce((a, b) => a + b, 0);
+    const extra = Math.max(0, (Number(u.h) || 0) - sumRows);
+    const rowHeight = (r) => rows[r] + (r === count - 1 ? extra : 0);
+    const rawHeader = Math.trunc(Number(spec.headerRows) || 0);
+    const repeatCount = rawHeader > 0 && rawHeader < count ? rawHeader : 0;
+    const repeatHeight = repeatCount > 0 ? rows.slice(0, repeatCount).reduce((a, b) => a + b, 0) : 0;
+    const safeBreak = (r) => r > 0 && r < count && spec.safeBreak?.[r] !== false;
+    const sumRange = (from, to) => {
+      let total = 0;
+      for (let r = from; r < to; r += 1) total += rowHeight(r);
+      return total;
+    };
+    const breaks = [];
+    const fragments = [];
+    let currentPage = k;
+    let cursor = y;
+    let pageStartCursor = y;
+    let pageStartRow = 0;
+    let pageRepeat = 0;
+    let pageRepeatHeight = 0;
+    let row = 0;
+    let guard = 0;
+    while (row < count) {
+      if (++guard > count * 8 + 64) return null;
+      const bottom = currentPage * pitch + contentBottom;
+      const placed = row - pageStartRow;
+      const hRow = rowHeight(row);
+      if (cursor + hRow <= bottom + EPS) {
+        cursor += hRow;
+        row += 1;
+        continue;
+      }
+      if (placed === 0) {
+        if (hRow > contentHeight + EPS) {
+          cursor += hRow;
+          row += 1;
+          continue;
+        }
+        if (currentPage === k && !atTop) return null;
+        cursor += hRow;
+        row += 1;
+        continue;
+      }
+      let cut = row;
+      if (!safeBreak(cut)) {
+        let back = cut - 1;
+        while (back > pageStartRow && !safeBreak(back)) back -= 1;
+        if (back <= pageStartRow) {
+          cursor += hRow;
+          row += 1;
+          continue;
+        }
+        cut = back;
+      }
+      const cutCursor = pageStartCursor + sumRange(pageStartRow, cut);
+      fragments.push({ page: currentPage, startRow: pageStartRow, endRow: cut, repeatHeaderRows: pageRepeat, repeatHeight: round2(pageRepeatHeight) });
+      let nextPage = currentPage + 1;
+      let nextTop = nextPage * pitch + contentTop;
+      let spacer = nextTop - cutCursor;
+      while (spacer < -EPS) {
+        nextPage += 1;
+        nextTop = nextPage * pitch + contentTop;
+        spacer = nextTop - cutCursor;
+      }
+      spacer = Math.max(0, round2(spacer));
+      let nextRepeat = repeatCount;
+      let nextRepeatHeight = repeatHeight;
+      const nextRowHeight = rowHeight(cut);
+      if (!(cut > repeatCount && nextRepeat > 0 && nextRepeatHeight + nextRowHeight <= contentHeight + EPS)) {
+        nextRepeat = 0;
+        nextRepeatHeight = 0;
+      }
+      breaks.push({ beforeRow: cut, spacer, repeatHeaderRows: nextRepeat, repeatHeight: round2(nextRepeatHeight), page: nextPage });
+      cursor = nextTop + nextRepeatHeight;
+      pageStartCursor = cursor;
+      currentPage = nextPage;
+      pageStartRow = cut;
+      pageRepeat = nextRepeat;
+      pageRepeatHeight = nextRepeatHeight;
+      row = cut;
+    }
+    const lastFragment = fragments.at(-1);
+    if (!lastFragment || lastFragment.page !== currentPage || lastFragment.endRow !== count) {
+      fragments.push({ page: currentPage, startRow: pageStartRow, endRow: count, repeatHeaderRows: pageRepeat, repeatHeight: round2(pageRepeatHeight) });
+    }
+    if (!atTop && fragments.length > 1 && fragments[0].endRow <= repeatCount && u.h <= contentHeight + EPS) return null;
+    const height = cursor - y;
+    const sig = breaks.map((b) => `${b.beforeRow}:${b.spacer}:${b.repeatHeaderRows}:${b.repeatHeight}`).join(",");
+    return { height, breaks, fragments, sig };
+  }
+
+  // `units[i]`: `{ h, gap, lines, lh, brk, keep, keepMin, hAct, actSig, table }`: natural height, the natural gap to the
   // previous unit's bottom, whether it splits at lines and its line height, a forced break before it, heading
-  // keep-with-next (with the height of the next block's first line), and the height measured with the bands
-  // whose signature is `actSig`. Returns per unit `top`, `bottom`, `page`, `endPage`, `push` (px added above the
-  // unit), `bands`, `sig` and `pageCount`.
+  // keep-with-next (with the height of the next block's first line), the height measured with the bands whose
+  // signature is `actSig`, and the measured rows of a table (`rows`, `headerRows`, optional `safeBreak`).
+  // Returns per unit `top`, `bottom`, `page`, `endPage`, `push` (px added above the unit), `bands`, `sig`,
+  // `table` (`{ breaks, fragments }` for a table unit) and `pageCount`.
   function paginate(units, geo) {
     const n = units.length;
     const out = {
       top: new Float64Array(n), bottom: new Float64Array(n), push: new Float64Array(n), height: new Float64Array(n),
-      page: new Int32Array(n), endPage: new Int32Array(n), bands: new Array(n).fill(null), sig: new Array(n).fill(""), pageCount: 1,
+      page: new Int32Array(n), endPage: new Int32Array(n), bands: new Array(n).fill(null), sig: new Array(n).fill(""),
+      table: new Array(n).fill(null), pageCount: 1,
     };
     const { pitch, contentTop, contentBottom, contentHeight } = geo;
     let prev = 0;
@@ -96,6 +202,7 @@
       const natural = prev + u.gap;
       let y = natural;
       let bands = null;
+      let tablePlan = null;
       let h = u.h;
       for (let attempt = 0; attempt < 3; attempt += 1) {
         let k = Math.floor((y + EPS) / pitch);
@@ -118,6 +225,16 @@
           y = (k + 1) * pitch + contentTop;
           continue;
         }
+        if (u.table?.rows?.length > 1) {
+          const planned = layoutTable(u, y, k, geo, atTop);
+          if (!planned) {
+            y = (k + 1) * pitch + contentTop;
+            continue;
+          }
+          tablePlan = planned;
+          h = planned.height;
+          break;
+        }
         if (!u.lines) {
           if (u.h > room + EPS && !atTop && u.h <= contentHeight + EPS) {
             y = (k + 1) * pitch + contentTop;
@@ -134,7 +251,7 @@
         h = split.h;
         break;
       }
-      const sig = bandSignature(bands);
+      const sig = tablePlan ? tablePlan.sig : bandSignature(bands);
       if (bands && u.actSig === sig && u.hAct > 0) h = u.hAct;
       out.top[i] = y;
       out.push[i] = Math.max(0, y - natural);
@@ -144,6 +261,7 @@
       out.endPage[i] = Math.max(out.page[i], Math.floor((y + h - EPS) / pitch));
       out.bands[i] = bands;
       out.sig[i] = sig;
+      if (tablePlan) out.table[i] = { breaks: tablePlan.breaks, fragments: tablePlan.fragments };
       if (out.endPage[i] + 1 > out.pageCount) out.pageCount = out.endPage[i] + 1;
       prev = y + h;
     }

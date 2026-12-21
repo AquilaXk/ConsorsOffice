@@ -850,6 +850,10 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 #doc-editor[data-eo-doc-flavor="pages"][data-eo-hf-edit] > section[data-eo-hf="evenFooter"]::after { content: "꼬리말(짝수 쪽)"; }
 .doc-scroll-container.hf-editing { background: var(--ui-active); }
 
+#doc-editor tr[data-eo-pg-artifact] { pointer-events: none; user-select: none; }
+#doc-editor tr[data-eo-pg-artifact="spacer"] { background: transparent; }
+#doc-editor tr[data-eo-pg-artifact="spacer"] > td { padding: 0 !important; border: 0 !important; background: transparent !important; line-height: 0; font-size: 0; }
+
 @media screen {
   #doc-editor [data-eo-pg~="m"] { margin-top: var(--pg-mt, 0px) !important; }
   #doc-editor [data-eo-pg~="b"]::before { content: ""; float: left; width: 100%; height: var(--pg-fh, 0px); shape-outside: var(--pg-shape, none); }

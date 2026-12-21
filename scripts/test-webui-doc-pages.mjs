@@ -172,6 +172,119 @@ test("the band shape is a polygon of one rectangle per band", () => {
   assert.equal(height, 1300);
 });
 
+// The row boxes of a table unit as the browser laid them out (px heights, no artifact rows).
+const tableUnit = (rowHeights, extra = {}) => ({
+  h: rowHeights.reduce((sum, h) => sum + h, 0), gap: 10, lines: false, lh: 0, brk: false, keep: false, keepMin: 0,
+  table: { rows: rowHeights, headerRows: 0 },
+  ...extra,
+});
+
+// Shows where the real rows of a table end up when the spacers and repeated header rows are inserted.
+function simulateTable(unit, plan, y) {
+  const rows = unit.table.rows;
+  const breaks = plan.breaks;
+  const pages = [];
+  let cursor = y;
+  let page = 0;
+  let nextBreak = 0;
+  const header = unit.table.headerRows || 0;
+  for (let r = 0; r < rows.length; r += 1) {
+    while (nextBreak < breaks.length && breaks[nextBreak].beforeRow === r) {
+      const br = breaks[nextBreak];
+      cursor += br.spacer;
+      page = br.page;
+      if (br.repeatHeaderRows > 0) {
+        pages.push({ page, row: `header:${br.repeatHeaderRows}`, top: cursor, height: br.repeatHeight });
+        cursor += br.repeatHeight;
+      }
+      nextBreak += 1;
+    }
+    pages.push({ page, row: r, top: cursor, height: rows[r] });
+    cursor += rows[r];
+  }
+  void header;
+  return { items: pages, bottom: cursor };
+}
+
+test("a table splits between rows at page bottoms, with spacers carrying rows to each content top", () => {
+  const unit = tableUnit(Array.from({ length: 50 }, () => 50));
+  const out = core.paginate([unit], A4);
+  const plan = out.table[0];
+  assert.equal(out.pageCount, 3);
+  assert.equal(plan.breaks.length, 2);
+  assert.deepEqual(plan.breaks.map((b) => b.beforeRow), [20, 40]);
+  assert.deepEqual(plan.fragments.map((f) => [f.page, f.startRow, f.endRow]), [[0, 0, 20], [1, 20, 40], [2, 40, 50]]);
+  assert.deepEqual(plan.breaks.map((b) => b.spacer), [133, 133]);
+  assert.equal(out.height[0], 2500 + 133 * 2, "the planned height includes the spacer rows");
+  const simulated = simulateTable(unit, plan, out.top[0]);
+  for (const item of simulated.items) {
+    const contentTop = item.page * A4.pitch + A4.contentTop;
+    const contentBottom = item.page * A4.pitch + A4.contentBottom;
+    assert.ok(item.top >= contentTop - 0.01 && item.top + item.height <= contentBottom + 0.01, `row ${item.row} stays in page ${item.page + 1}`);
+  }
+  assert.ok(Math.abs(simulated.bottom - out.bottom[0]) < 0.02);
+});
+
+test("a table repeats its header rows on later pages and keeps one row with them", () => {
+  const rows = [40, ...Array.from({ length: 30 }, () => 50)];
+  const unit = tableUnit(rows, { table: { rows, headerRows: 1 } });
+  const out = core.paginate([unit], A4);
+  const plan = out.table[0];
+  assert.equal(out.pageCount, 2);
+  assert.equal(plan.breaks.length, 1);
+  const br = plan.breaks[0];
+  assert.equal(br.beforeRow, 20);
+  assert.equal(br.repeatHeaderRows, 1);
+  assert.equal(br.repeatHeight, 40);
+  assert.equal(br.spacer, 143);
+  assert.deepEqual(plan.fragments.map((f) => [f.page, f.startRow, f.endRow, f.repeatHeaderRows]), [[0, 0, 20, 0], [1, 20, 31, 1]]);
+  assert.equal(out.height[0], rows.reduce((a, b) => a + b, 0) + br.spacer + br.repeatHeight);
+  const simulated = simulateTable(unit, plan, out.top[0]);
+  const secondHeader = simulated.items.find((item) => item.row === "header:1" && item.page === 1);
+  assert.ok(secondHeader, "the second page starts with a repeated header row");
+  assert.equal(secondHeader.top, A4.pitch + A4.contentTop);
+  const last = simulated.items.at(-1);
+  assert.ok(last.top + last.height <= A4.pitch + A4.contentBottom + 0.01);
+});
+
+test("a skipped repeated header leaves room for data, and a header taller than that is not repeated", () => {
+  const shortRows = [40, 50, 50, 50, 50, 50];
+  const short = tableUnit(shortRows, { table: { rows: shortRows, headerRows: 1 } });
+  const shortOut = core.paginate([whole(900), short], A4);
+  assert.equal(shortOut.table[1].breaks[0].repeatHeaderRows, 1, "the header fits with the first data row");
+  const tallRows = [500, 500, 50, 50];
+  const tall = tableUnit(tallRows, { table: { rows: tallRows, headerRows: 2 } });
+  const tallOut = core.paginate([tall], A4);
+  assert.equal(tallOut.table[0].breaks.length, 1);
+  assert.equal(tallOut.table[0].breaks[0].repeatHeaderRows, 0, "1000px header + 50px row does not fit a 1027px page");
+  assert.equal(tallOut.table[0].fragments[1].repeatHeaderRows, 0);
+});
+
+test("a table with an unsafe rowspan boundary splits at the previous safe row boundary", () => {
+  const rows = Array.from({ length: 40 }, () => 50);
+  const safeBreak = new Array(rows.length + 1).fill(true);
+  safeBreak[20] = false;
+  safeBreak[19] = false;
+  const unit = tableUnit(rows, { table: { rows, headerRows: 0, safeBreak } });
+  const out = core.paginate([unit], A4);
+  const plan = out.table[0];
+  assert.equal(plan.breaks[0].beforeRow, 18, "rows 18 and 19 move with the row that spans them");
+  assert.deepEqual(plan.fragments.map((f) => [f.startRow, f.endRow]), [[0, 18], [18, 38], [38, 40]]);
+  const simulated = simulateTable(unit, plan, out.top[0]);
+  assert.equal(simulated.items.at(-1).top + simulated.items.at(-1).height, out.bottom[0]);
+});
+
+test("a table moves whole to the next page when only its title rows would fit, and following blocks follow the split height", () => {
+  const rows = [40, 60, 60, 60, 60, 60, 60];
+  const unit = tableUnit(rows, { table: { rows, headerRows: 1 } });
+  const before = whole(A4.contentHeight - 30);
+  const after = whole(100);
+  const out = core.paginate([before, unit, after], A4);
+  assert.equal(out.page[1], 1, "the table moves to page 2 rather than leaving its header alone");
+  assert.equal(out.top[1], A4.pitch + A4.contentTop);
+  assert.ok(out.top[2] >= out.bottom[1] + after.gap - 0.02, "the block after the table stays below its last row");
+});
+
 // ---- the module on a fake layout -----------------------------------------------------------------
 
 const NATURAL_GAP = 10;

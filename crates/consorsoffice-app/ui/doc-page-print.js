@@ -42,6 +42,50 @@
     return pages;
   }
 
+  function tableRowsOf(table) {
+    const rows = [];
+    for (const child of Array.from(table.children || [])) {
+      const tag = String(child.tagName || "").toUpperCase();
+      if (tag === "TR") rows.push(child);
+      else if (tag === "THEAD" || tag === "TBODY" || tag === "TFOOT") {
+        for (const row of Array.from(child.children || [])) {
+          if (String(row.tagName || "").toUpperCase() === "TR" && row.dataset?.eoPgArtifact === undefined) rows.push(row);
+        }
+      }
+    }
+    return rows;
+  }
+
+  // The part of a split table that prints on one page: the repeated title rows (later pages only) followed by the
+  // rows the page owns. The page layout's spacer and repeated rows are not copied.
+  function cloneTableFragment(table, fragment, document) {
+    const copy = table.cloneNode(false);
+    copy.removeAttribute("id");
+    copy.removeAttribute("contenteditable");
+    copy.removeAttribute("data-eo-pg");
+    const colgroup = Array.from(table.children || []).find((child) => String(child.tagName || "").toUpperCase() === "COLGROUP");
+    if (colgroup) copy.appendChild(colgroup.cloneNode(true));
+    const body = document.createElement("tbody");
+    const rows = tableRowsOf(table);
+    const addRow = (source) => {
+      const row = source.cloneNode(true);
+      for (const node of [row, ...row.querySelectorAll("[id], [contenteditable]")]) {
+        node.removeAttribute("id");
+        node.removeAttribute("contenteditable");
+      }
+      row.removeAttribute("data-eo-pg");
+      body.appendChild(row);
+    };
+    for (let h = 0; h < (fragment.repeatHeaderRows || 0); h += 1) {
+      if (rows[h]) addRow(rows[h]);
+    }
+    for (let r = fragment.startRow || 0; r < fragment.endRow && r < rows.length; r += 1) {
+      addRow(rows[r]);
+    }
+    copy.appendChild(body);
+    return copy;
+  }
+
   // The clone of a unit as the page shows it. A list item or a table-of-contents entry keeps the list or block it sits in
   // (the marker and the number come from it); the page layout's own margin is not applied (the unit is placed by its top).
   function cloneUnit(unit, editor) {
@@ -100,8 +144,16 @@
       for (const unit of buckets[k]) {
         const slot = document.createElement("div");
         slot.className = UNIT_CLASS;
-        slot.style.top = px(unit.top - windowTop);
-        slot.appendChild(cloneUnit(unit, editor));
+        const tableFragment = unit.el?.tagName === "TABLE" && Array.isArray(unit.table?.fragments)
+          ? unit.table.fragments.find((fragment) => fragment.page === k)
+          : null;
+        if (tableFragment) {
+          slot.style.top = px(k === unit.page ? unit.top - windowTop : 0);
+          slot.appendChild(cloneTableFragment(unit.el, tableFragment, document));
+        } else {
+          slot.style.top = px(unit.top - windowTop);
+          slot.appendChild(cloneUnit(unit, editor));
+        }
         body.appendChild(slot);
       }
       page.appendChild(body);
@@ -122,5 +174,5 @@
     return pages;
   }
 
-  host.__CONSORSOFFICE_DOC_PAGE_PRINT__ = { buildPages, bucketUnits, MAX_PRINT_PAGES, MSG_TOO_BIG };
+  host.__CONSORSOFFICE_DOC_PAGE_PRINT__ = { buildPages, bucketUnits, cloneTableFragment, MAX_PRINT_PAGES, MSG_TOO_BIG };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -202,7 +202,7 @@
     const hit = tableAtCaret(env);
     if (!hit) return feedback(env, "머리글 행으로 반복할 표 안에 커서를 놓으세요");
     const row = hit.element.closest("tr");
-    const rows = Array.from(hit.table.querySelectorAll("tr"));
+    const rows = Array.from(hit.table.querySelectorAll("tr")).filter((tr) => tr.dataset?.eoPgArtifact === undefined);
     const count = rows.indexOf(row) + 1;
     const on = !hit.table.dataset.eoHeaderRows;
     env.runs.withUndo(() => {
@@ -261,7 +261,7 @@
     const char = sep === "other" ? kit.val("doc-tc-other") : SEPARATORS[sep];
     if (sep === "other" && !char) return "기타 구분 기호를 입력하세요";
     const paragraphs = [];
-    for (const tr of Array.from(hit.table.querySelectorAll("tr"))) {
+    for (const tr of Array.from(hit.table.querySelectorAll("tr")).filter((tr) => tr.dataset?.eoPgArtifact === undefined)) {
       const cells = Array.from(tr.querySelectorAll("td, th")).map((c) => String(c.textContent ?? "").trim());
       if (sep === "paragraph") paragraphs.push(...cells);
       else paragraphs.push(cells.join(char));

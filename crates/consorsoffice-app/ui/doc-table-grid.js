@@ -25,12 +25,15 @@
     return td;
   }
 
-  // The `tr` elements of a table in order.
+  // The `tr` elements of a table in order (the page layout's spacer and repeated header rows are not rows of the document).
   function rowsOf(table) {
     const rows = [];
     for (const child of Array.from(table.children)) {
-      if (tagOf(child) === "TR") rows.push(child);
-      else if (ROW_TAGS.has(tagOf(child))) rows.push(...Array.from(child.children).filter((el) => tagOf(el) === "TR"));
+      if (tagOf(child) === "TR") {
+        if (child.dataset?.eoPgArtifact === undefined) rows.push(child);
+      } else if (ROW_TAGS.has(tagOf(child))) {
+        rows.push(...Array.from(child.children).filter((el) => tagOf(el) === "TR" && el.dataset?.eoPgArtifact === undefined));
+      }
     }
     return rows;
   }

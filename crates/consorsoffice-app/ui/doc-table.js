@@ -331,7 +331,7 @@
       if (!table) return sortParagraphsAt(asc, options);
       const colIdx = grid.layoutOf(table).at.get(sel.from)?.col ?? 0;
       const tbody = table.tBodies?.[0] || table.querySelector("tbody") || table;
-      const allRows = Array.from(tbody.children || []).filter((r) => r.tagName === "TR");
+      const allRows = Array.from(tbody.children || []).filter((r) => r.tagName === "TR" && r.dataset?.eoPgArtifact === undefined);
       const rowCells = (r) => Array.from(r.children || []).filter((c) => c.tagName === "TD" || c.tagName === "TH");
       let start = 0;
       if (!table.tHead && tbody.tagName !== "THEAD") {
@@ -453,7 +453,7 @@
       }
       const { table, from } = sel;
       const tbody = table.querySelector("tbody") || table;
-      const rows = Array.from(tbody.children || []).filter((tr) => (tr.tagName || "").toUpperCase() === "TR");
+      const rows = Array.from(tbody.children || []).filter((tr) => (tr.tagName || "").toUpperCase() === "TR" && tr.dataset?.eoPgArtifact === undefined);
       const activeRow = from.closest?.("tr") || from.parentNode;
       const rowIdx = rows.indexOf(activeRow);
       if (rowIdx <= 0 || rowIdx >= rows.length) {

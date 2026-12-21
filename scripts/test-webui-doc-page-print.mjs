@@ -82,6 +82,47 @@ test("the real page frame prints its fields as text: the number of the page, the
   assert.equal(h.host.__CONSORSOFFICE_DOC_PAGE_FRAME__.printCopy("header", 1, 1), null, "no header, no copy");
 });
 
+test("a split table prints only its own rows on each page, with the header repeated on the later page", async () => {
+  const { h, editor, print } = await setup();
+  const table = h.document.createElement("table");
+  table.className = "doc-inline-table";
+  table.dataset.eoHeaderRows = "1";
+  table.id = "split-table";
+  const body = h.document.createElement("tbody");
+  for (let r = 0; r < 4; r += 1) {
+    const tr = h.document.createElement("tr");
+    for (let c = 0; c < 2; c += 1) {
+      const td = h.document.createElement("td");
+      td.textContent = `r${r}c${c}`;
+      tr.appendChild(td);
+    }
+    body.appendChild(tr);
+  }
+  table.appendChild(body);
+  editor.replaceChildren(table);
+  const plan = {
+    geo: GEO,
+    pageCount: 2,
+    units: [{
+      el: table, top: 1000, height: 220, lh: 20, lines: false, page: 0, endPage: 1,
+      table: {
+        breaks: [{ beforeRow: 2, spacer: 100, repeatHeaderRows: 1, repeatHeight: 30, page: 1 }],
+        fragments: [
+          { page: 0, startRow: 0, endRow: 2, repeatHeaderRows: 0, repeatHeight: 0 },
+          { page: 1, startRow: 2, endRow: 4, repeatHeaderRows: 1, repeatHeight: 30 },
+        ],
+      },
+    }],
+  };
+  const rules = { classFor: () => "paper-a4" };
+  const pages = print.buildPages({ document: h.document, editor, plan, frame: null, rules, pageClass: "eo-print-page" });
+  const rowsOf = (page) => Array.from(page.querySelectorAll(".eo-print-unit table tr"), (tr) => tr.textContent);
+  assert.deepEqual(rowsOf(pages[0]), ["r0c0r0c1", "r1c0r1c1"]);
+  assert.deepEqual(rowsOf(pages[1]), ["r0c0r0c1", "r2c0r2c1", "r3c0r3c1"], "the later page repeats the title row and continues at row 2");
+  assert.equal(pages.flatMap((page) => Array.from(page.querySelectorAll("[id]"))).length, 0);
+  assert.equal(pages[1].querySelector(".eo-print-unit").style.top, "0px");
+});
+
 test("a document past the page or clone limit is refused instead of built", async () => {
   const { build, plan, print, unit, editor } = await setup();
   assert.throws(() => build({ plan: { ...plan, pageCount: print.MAX_PRINT_PAGES + 1 } }), /너무 커서/);

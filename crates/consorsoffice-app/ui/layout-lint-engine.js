@@ -426,7 +426,7 @@
       const sum = cols.reduce((acc, col) => acc + (parseCssLengthPt(col.style?.width) || parseCssLengthPt(col.getAttribute("width"))), 0);
       if (sum > 0) return sum;
     }
-    const firstRow = tableEl.querySelector("tr");
+    const firstRow = Array.from(tableEl.querySelectorAll("tr")).find((row) => row.dataset?.eoPgArtifact === undefined);
     if (firstRow) {
       let rowSum = 0;
       for (const cell of firstRow.cells || []) {
@@ -439,7 +439,7 @@
 
   function hasTableMergeCollision(tableEl) {
     const occupied = new Set();
-    const rows = tableEl.querySelectorAll("tr");
+    const rows = Array.from(tableEl.querySelectorAll("tr")).filter((row) => row.dataset?.eoPgArtifact === undefined);
     if (rows.length === 0) return false;
     const rowWidths = new Array(rows.length).fill(0);
     let hasMerge = false;
@@ -537,7 +537,7 @@
             message: `표(블록 ${idx})의 병합 셀 영역이 서로 충돌합니다.`,
           })) return docBlocks;
         }
-        const cells = child.querySelectorAll("td, th");
+        const cells = Array.from(child.querySelectorAll("td, th")).filter((cell) => cell.closest?.("tr")?.dataset?.eoPgArtifact === undefined);
         if (cells.length > 0) {
           let allEmpty = child.querySelectorAll("img").length === 0;
           let hasToken = false;

@@ -18,7 +18,7 @@
     el.id === "hwp-manuscript-preview" ||
     Boolean(el.classList?.contains("doc-table-toolbar")) ||
     (typeof el.hasAttribute === "function" && el.hasAttribute("hidden")) ||
-    Boolean(el.dataset && (el.dataset.eoHf !== undefined || el.dataset.eoComments !== undefined || el.dataset.eoNotes !== undefined || el.dataset.eoTextbox !== undefined));
+    Boolean(el.dataset && (el.dataset.eoPgArtifact !== undefined || el.dataset.eoHf !== undefined || el.dataset.eoComments !== undefined || el.dataset.eoNotes !== undefined || el.dataset.eoTextbox !== undefined));
 
   function inBodyScope(el, root) {
     for (let cur = el; cur && cur !== root; cur = cur.parentElement) {

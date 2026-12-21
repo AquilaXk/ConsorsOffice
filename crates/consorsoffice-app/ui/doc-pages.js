@@ -24,10 +24,125 @@
   const SPLIT_DISPLAYS = new Set(["block", "list-item", "flow-root"]);
   const MAX_VERIFY_ROUNDS = 3;
   const VERIFY_TOLERANCE_PX = 0.5;
-  const WATCHED_ATTRS = ["style", "class", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation"];
+  const WATCHED_ATTRS = ["style", "class", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "data-eo-header-rows", "data-eo-table-repeat-hdr", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation"];
   // A block that follows a section break which starts a page (the continuous one starts none) begins a page, as after a page break.
   const startsPage = (el) => el.dataset.eoBreak === "page" || ["nextPage", "evenPage", "oddPage"].includes(el.previousElementSibling?.dataset?.eoSectionBreak);
   const DEFAULT_LINE_FACTOR = host.__CONSORSOFFICE_FONT_METRICS_DATA__?.DEFAULT_LINE_HEIGHT_FACTOR ?? 1.2;
+  const TABLE_TAG = "TABLE";
+  const isPageArtifactRow = (el) => el?.dataset?.eoPgArtifact !== undefined;
+
+  // The real rows of a table (the spacer and repeated header rows the page layout inserts are not rows of the document).
+  function tableRows(table) {
+    const rows = [];
+    for (const child of Array.from(table.children || [])) {
+      const tag = String(child.tagName || "").toUpperCase();
+      if (tag === "TR") {
+        if (!isPageArtifactRow(child)) rows.push(child);
+      } else if (tag === "THEAD" || tag === "TBODY" || tag === "TFOOT") {
+        for (const row of Array.from(child.children || [])) {
+          if (String(row.tagName || "").toUpperCase() === "TR" && !isPageArtifactRow(row)) rows.push(row);
+        }
+      }
+    }
+    return rows;
+  }
+
+  function tableColumns(table) {
+    let width = 1;
+    for (const row of tableRows(table)) {
+      let cols = 0;
+      for (const cell of Array.from(row.children || [])) {
+        const tag = String(cell.tagName || "").toUpperCase();
+        if (tag === "TD" || tag === "TH") cols += Math.max(1, Math.trunc(Number(cell.getAttribute?.("colspan") ?? cell.colSpan ?? 1)) || 1);
+      }
+      if (cols > width) width = cols;
+    }
+    return width;
+  }
+
+  // Measured row heights and repeated-header count of a table, the input of the page arithmetic.
+  function measureTable(table, scale, rectOf) {
+    const rows = tableRows(table);
+    if (rows.length === 0) return null;
+    const rowHeights = rows.map((row) => core.round2(rectOf(row).height / scale));
+    const rawHeader = Number.parseInt(table.dataset?.eoHeaderRows ?? "", 10);
+    const fallbackHeader = table.dataset?.eoTableRepeatHdr === "1" ? 1 : 0;
+    const headerRows = Math.max(0, Math.min(rows.length, Number.isInteger(rawHeader) && rawHeader > 0 ? rawHeader : fallbackHeader));
+    const blocked = new Array(rows.length + 1).fill(false);
+    rows.forEach((row, r) => {
+      for (const cell of Array.from(row.children || [])) {
+        const tag = String(cell.tagName || "").toUpperCase();
+        if (tag !== "TD" && tag !== "TH") continue;
+        const span = Math.max(1, Math.trunc(Number(cell.getAttribute?.("rowspan") ?? cell.rowSpan ?? 1)) || 1);
+        for (let k = r + 1; k < Math.min(rows.length, r + span); k += 1) blocked[k] = true;
+      }
+    });
+    const safeBreak = blocked.map((crossed) => !crossed);
+    return { rows: rowHeights, headerRows, safeBreak };
+  }
+
+  function sameTableMeta(a, b) {
+    if (a === b) return true;
+    if (!a || !b) return false;
+    if (a.headerRows !== b.headerRows || a.rows.length !== b.rows.length) return false;
+    for (let i = 0; i < a.rows.length; i += 1) {
+      if (Math.abs(a.rows[i] - b.rows[i]) > 0.01) return false;
+      if (a.safeBreak[i] !== b.safeBreak[i]) return false;
+    }
+    return true;
+  }
+
+  function clearTableArtifacts(table) {
+    for (const row of Array.from(table.querySelectorAll?.("tr[data-eo-pg-artifact]") || [])) row.remove();
+  }
+
+  function makeSpacerRow(document, table, height) {
+    const row = document.createElement("tr");
+    row.dataset.eoPgArtifact = "spacer";
+    row.setAttribute("aria-hidden", "true");
+    row.setAttribute("contenteditable", "false");
+    row.style.height = height + "px";
+    const cell = document.createElement("td");
+    cell.colSpan = tableColumns(table);
+    cell.style.height = height + "px";
+    cell.style.padding = "0";
+    cell.style.border = "0";
+    cell.style.background = "transparent";
+    cell.style.lineHeight = "0";
+    cell.style.fontSize = "0";
+    row.appendChild(cell);
+    return row;
+  }
+
+  function repeatHeaderRow(document, source) {
+    const clone = source.cloneNode(true);
+    for (const node of [clone, ...clone.querySelectorAll("[id], [contenteditable]")]) {
+      node.removeAttribute("id");
+      node.removeAttribute("contenteditable");
+    }
+    clone.removeAttribute("data-eo-pg");
+    clone.setAttribute("aria-hidden", "true");
+    clone.setAttribute("contenteditable", "false");
+    clone.dataset.eoPgArtifact = "repeat";
+    return clone;
+  }
+
+  // Inserts the spacer and repeated header rows of a table plan; the real rows stay where they are.
+  function applyTablePlan(document, table, plan) {
+    clearTableArtifacts(table);
+    const rows = tableRows(table);
+    if (!plan || !Array.isArray(plan.breaks)) return;
+    for (const br of plan.breaks) {
+      const target = rows[br.beforeRow];
+      const parent = target?.parentNode;
+      if (!parent) continue;
+      parent.insertBefore(makeSpacerRow(document, table, br.spacer), target);
+      for (let h = 0; h < (br.repeatHeaderRows || 0); h += 1) {
+        if (!rows[h]) break;
+        parent.insertBefore(repeatHeaderRow(document, rows[h]), target);
+      }
+    }
+  }
 
   function createDocPages(deps) {
     const document = deps.document;
@@ -164,6 +279,7 @@
     // ---- measuring --------------------------------------------------------------------------
 
     function clearApplied(el, rec) {
+      if (el.tagName === TABLE_TAG) clearTableArtifacts(el);
       if (!rec.flags) return;
       el.removeAttribute("data-eo-pg");
       el.style.removeProperty("--pg-mt");
@@ -200,13 +316,14 @@
         const info = styleInfo(el);
         const h = r.height / scale;
         const gap = (r.top - prevBottom) / scale;
+        const table = el.tagName === TABLE_TAG ? measureTable(el, scale, rectOf) : null;
         let rec = recs.get(el);
         if (!rec) {
-          rec = { flags: "", mt: 0, sig: "", h: NaN, gap: NaN, hAct: 0, actSig: "" };
+          rec = { flags: "", mt: 0, sig: "", h: NaN, gap: NaN, hAct: 0, actSig: "", table: null };
           recs.set(el, rec);
         }
-        if (Math.abs(rec.h - h) > 0.01 || Math.abs(rec.gap - gap) > 0.01) changed = true;
-        Object.assign(rec, { h, gap, lines: info.lines, lh: info.lh, keep: info.keep, brk: startsPage(el), hAct: 0, actSig: "" });
+        if (Math.abs(rec.h - h) > 0.01 || Math.abs(rec.gap - gap) > 0.01 || !sameTableMeta(rec.table, table)) changed = true;
+        Object.assign(rec, { h, gap, lines: info.lines, lh: info.lh, keep: info.keep, brk: startsPage(el), hAct: 0, actSig: "", table });
       }
       return changed;
     }
@@ -219,12 +336,22 @@
         const rec = recs.get(el);
         if (rec) clearApplied(el, rec);
       }
+      const rects = new Map();
+      const rectOf = (el) => {
+        let r = rects.get(el);
+        if (!r) {
+          r = el.getBoundingClientRect();
+          rects.set(el, r);
+        }
+        return r;
+      };
       let prevBottom = ed.top;
       for (const el of list) {
-        const r = el.getBoundingClientRect();
+        const r = rectOf(el);
         const info = styleInfo(el);
+        const table = el.tagName === TABLE_TAG ? measureTable(el, scale, rectOf) : null;
         const rec = { flags: "", mt: 0, sig: "", h: r.height / scale, gap: (r.top - prevBottom) / scale, hAct: 0, actSig: "",
-          lines: info.lines, lh: info.lh, keep: info.keep, brk: startsPage(el) };
+          lines: info.lines, lh: info.lh, keep: info.keep, brk: startsPage(el), table };
         recs.set(el, rec);
         prevBottom = r.bottom;
       }
@@ -251,8 +378,11 @@
           else el.style.removeProperty("--pg-mt");
           rec.mt = mt;
         }
+        const isTable = el.tagName === TABLE_TAG;
         if (sig !== rec.sig) {
-          if (plan.bands[i]) {
+          if (isTable) {
+            applyTablePlan(document, el, plan.table?.[i]);
+          } else if (plan.bands[i]) {
             const { shape, height } = core.bandShape(plan.bands[i]);
             el.style.setProperty("--pg-shape", shape);
             el.style.setProperty("--pg-fh", height + "px");
@@ -262,7 +392,7 @@
           }
           rec.sig = sig;
         }
-        const flags = (mt && sig ? "m b" : mt ? "m" : sig ? "b" : "");
+        const flags = isTable ? (mt ? "m t" : sig ? "t" : "") : (mt && sig ? "m b" : mt ? "m" : sig ? "b" : "");
         if (flags !== rec.flags) {
           if (flags) el.setAttribute("data-eo-pg", flags);
           else el.removeAttribute("data-eo-pg");
@@ -496,6 +626,7 @@
           lines: Boolean(recs.get(el)?.lines),
           page: result.page[i],
           endPage: result.endPage[i],
+          table: result.table?.[i] || null,
         })),
       };
     }

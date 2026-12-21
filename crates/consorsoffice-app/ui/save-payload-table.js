@@ -226,13 +226,13 @@
       const child = tableChildren[i];
       const tag = (child.tagName || "").toUpperCase();
       if (tag === "TR") {
-        trs.push(child);
+        if (child.dataset?.eoPgArtifact === undefined) trs.push(child);
       } else if (TABLE_SECTION_TAGS.has(tag)) {
         const secChildren = child.children;
         if (secChildren) {
           for (let j = 0; j < secChildren.length; j += 1) {
             const row = secChildren[j];
-            if ((row.tagName || "").toUpperCase() === "TR") trs.push(row);
+            if ((row.tagName || "").toUpperCase() === "TR" && row.dataset?.eoPgArtifact === undefined) trs.push(row);
           }
         }
       }

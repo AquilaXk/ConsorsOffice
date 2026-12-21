@@ -9,10 +9,13 @@ fuzz_target!(|data: &[u8]| {
     }
     let _ = FormatDetector::detect(data, Some("fuzz.pptx"));
     let _ = OoxmlCodec::unpack_pptx(data);
-    if let Ok((_, _, Some(deck))) =
+    let _ = OoxmlCodec::unpack_pptx_rich(data);
+    if let Ok((decoded, _, Some(deck))) =
         UniversalFormatConverter::decode_rich_full(data, Some("fuzz.pptx"))
     {
-        if !deck.slides.is_empty() {
+        if matches!(decoded.format, DocumentFormat::Pptx | DocumentFormat::Ppsx)
+            && !deck.slides.is_empty()
+        {
             let _ = UniversalFormatConverter::encode_rich_slides(&deck, DocumentFormat::Pptx);
         }
     }

@@ -4,6 +4,7 @@
 //! Provenance and permissive licenses (Apache-2.0 and MIT) for every fixture are recorded in
 //! `THIRD_PARTY_NOTICES.md`.
 
+use consorsoffice_formats::pages_package;
 use consorsoffice_formats::{
     DecodedContent, DocumentFormat, FormatDetector, Hwp5Codec, HwpxCodec, LegacyOle2Codec,
     LegacyPptPayload, LegacyPptSlide, LegacyXlsPayload, OdfCodec, OoxmlCodec, OoxmlPptxPayload,
@@ -84,6 +85,37 @@ struct FormatOutcome {
     roundtrip_err: usize,
 }
 
+fn non_empty_text_chars(doc: &consorsoffice_formats::RichDocument) -> usize {
+    let mut chars = 0usize;
+    for block in &doc.blocks {
+        match block {
+            RichBlock::Paragraph(p) => {
+                chars += p
+                    .plain_text()
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .count();
+            }
+            RichBlock::Table(t) => {
+                for row in &t.rows {
+                    for cell in row {
+                        chars += cell.chars().filter(|c| !c.is_whitespace()).count();
+                    }
+                }
+            }
+            RichBlock::Image(_) | RichBlock::ExternalImage(_) | RichBlock::Chart(_) => {}
+        }
+    }
+    chars
+}
+
+fn table_count(doc: &consorsoffice_formats::RichDocument) -> usize {
+    doc.blocks
+        .iter()
+        .filter(|b| matches!(b, RichBlock::Table(_)))
+        .count()
+}
+
 fn roundtrip_decoded(
     decoded: &consorsoffice_formats::DecodedDocument,
     deck: Option<&consorsoffice_formats::RichSlideDeck>,
@@ -91,6 +123,8 @@ fn roundtrip_decoded(
 ) -> Result<(), String> {
     match &decoded.content {
         DecodedContent::Document(doc) => {
+            let orig_chars = non_empty_text_chars(doc);
+            let orig_tables = table_count(doc);
             let saved = match target {
                 DocumentFormat::Docx
                 | DocumentFormat::Odt
@@ -131,8 +165,24 @@ fn roundtrip_decoded(
             };
             let reopened = UniversalFormatConverter::decode_rich(&saved, Some(target.extension()))
                 .map_err(|e| format!("re-decode({target:?}): {e}"))?;
-            if !matches!(reopened.content, DecodedContent::Document(_)) {
+            let DecodedContent::Document(re_doc) = reopened.content else {
                 return Err(format!("re-decoded {target:?} changed content kind"));
+            };
+            let re_chars = non_empty_text_chars(&re_doc);
+            if orig_chars > 0 && re_chars == 0 {
+                return Err(format!(
+                    "{target:?} round-trip dropped all text ({orig_chars} chars -> 0)"
+                ));
+            }
+            if matches!(
+                target,
+                DocumentFormat::Docx | DocumentFormat::Odt | DocumentFormat::Hwpx
+            ) && orig_tables > 0
+                && table_count(&re_doc) == 0
+            {
+                return Err(format!(
+                    "{target:?} round-trip dropped all tables ({orig_tables} -> 0)"
+                ));
             }
             Ok(())
         }
@@ -140,6 +190,21 @@ fn roundtrip_decoded(
             if sheets.is_empty() {
                 return Ok(());
             }
+            let expected_cells: usize = match target {
+                DocumentFormat::Xls => sheets
+                    .iter()
+                    .map(|(_, cells)| {
+                        cells
+                            .iter()
+                            .filter(|(r, c, _)| {
+                                *r <= consorsoffice_formats::MAX_BIFF8_ROW
+                                    && *c <= consorsoffice_formats::MAX_BIFF8_COL
+                            })
+                            .count()
+                    })
+                    .sum(),
+                _ => sheets.iter().map(|(_, cells)| cells.len()).sum(),
+            };
             let saved = match target {
                 DocumentFormat::Xlsx => OoxmlCodec::pack_xlsx_multi_with_formula_cache(sheets, &[])
                     .map_err(|e| format!("pack_xlsx: {e}"))?,
@@ -176,6 +241,12 @@ fn roundtrip_decoded(
                             re_sheets.len()
                         ));
                     }
+                    let actual_cells: usize = re_sheets.iter().map(|(_, c)| c.len()).sum();
+                    if expected_cells > 0 && actual_cells == 0 {
+                        return Err(format!(
+                            "{target:?} round-trip dropped all cells ({expected_cells} -> 0)"
+                        ));
+                    }
                     Ok(())
                 }
                 _ => Err(format!("re-decoded {target:?} is not a workbook")),
@@ -185,6 +256,14 @@ fn roundtrip_decoded(
             if slides.is_empty() {
                 return Ok(());
             }
+            let expected_slides = match (target, deck) {
+                (DocumentFormat::Pptx | DocumentFormat::Odp, Some(rich_deck))
+                    if !rich_deck.slides.is_empty() =>
+                {
+                    rich_deck.slides.len()
+                }
+                _ => slides.len(),
+            };
             let saved = match (target, deck) {
                 (DocumentFormat::Pptx | DocumentFormat::Odp, Some(rich_deck))
                     if !rich_deck.slides.is_empty() =>
@@ -219,8 +298,14 @@ fn roundtrip_decoded(
             let reopened =
                 UniversalFormatConverter::decode_rich_full(&saved, Some(target.extension()))
                     .map_err(|e| format!("re-decode({target:?}): {e}"))?;
-            if !matches!(reopened.0.content, DecodedContent::Slides(_)) {
+            let DecodedContent::Slides(re_slides) = reopened.0.content else {
                 return Err(format!("re-decoded {target:?} is not slides"));
+            };
+            if re_slides.len() != expected_slides {
+                return Err(format!(
+                    "{target:?} slide count changed: {expected_slides} -> {}",
+                    re_slides.len()
+                ));
             }
             Ok(())
         }
@@ -240,6 +325,7 @@ fn run_format_corpus(formats: &[&str], min_decoded: usize) -> FormatOutcome {
     );
 
     let mut outcome = FormatOutcome::default();
+    let mut roundtrip_failures: Vec<String> = Vec::new();
     for entry in entries {
         outcome.total += 1;
         let bytes = read_entry_bytes(entry);
@@ -255,7 +341,10 @@ fn run_format_corpus(formats: &[&str], min_decoded: usize) -> FormatOutcome {
                         outcome.roundtrip_attempted += 1;
                         match roundtrip_decoded(&decoded, deck.as_ref(), target) {
                             Ok(()) => outcome.roundtrip_ok += 1,
-                            Err(_) => outcome.roundtrip_err += 1,
+                            Err(err) => {
+                                outcome.roundtrip_err += 1;
+                                roundtrip_failures.push(format!("{}: {err}", entry.id));
+                            }
                         }
                     }
                 }
@@ -284,8 +373,8 @@ fn run_format_corpus(formats: &[&str], min_decoded: usize) -> FormatOutcome {
     );
     assert_eq!(
         outcome.roundtrip_err, 0,
-        "format {formats:?} had {} round-trip failures out of {} attempted",
-        outcome.roundtrip_err, outcome.roundtrip_attempted
+        "format {formats:?} had {} round-trip failures out of {} attempted: {:?}",
+        outcome.roundtrip_err, outcome.roundtrip_attempted, roundtrip_failures
     );
     outcome
 }
@@ -449,8 +538,13 @@ fn real_corpus_ppt_decode_and_roundtrip() {
 }
 
 #[test]
-fn real_corpus_odt_odp_decode_and_roundtrip() {
-    run_format_corpus(&["odt", "odp"], 15);
+fn real_corpus_odt_decode_and_roundtrip() {
+    run_format_corpus(&["odt"], 9);
+}
+
+#[test]
+fn real_corpus_odp_decode_and_roundtrip() {
+    run_format_corpus(&["odp"], 8);
 }
 
 #[test]
@@ -464,10 +558,15 @@ fn real_corpus_pdf_decode_and_roundtrip() {
 }
 
 #[test]
-fn real_corpus_hwp_hwpx_decode_and_roundtrip() {
-    // HWP 5.0 full binary rendering uses the embedded module; the engine codec handles HWPX
-    // natively and fails closed without panics on arbitrary HWP 5.0 streams.
-    run_format_corpus(&["hwp", "hwpx"], 10);
+fn real_corpus_hwp_decode_and_roundtrip() {
+    // HWP 5.0 full binary rendering uses the embedded module; the engine codec extracts
+    // text/tables from HWP 5.0 BodyText streams and fails closed without panics on others.
+    run_format_corpus(&["hwp"], 15);
+}
+
+#[test]
+fn real_corpus_hwpx_decode_and_roundtrip() {
+    run_format_corpus(&["hwpx"], 15);
 }
 
 #[test]
@@ -488,11 +587,21 @@ fn real_corpus_pages_fixtures_decode_and_roundtrip() {
         let DecodedContent::Document(doc) = decoded.content else {
             panic!("{name} did not decode to Document");
         };
+        let orig_chars = non_empty_text_chars(&doc);
         let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None)
             .unwrap_or_else(|e| panic!("failed to encode {name}: {e}"));
         let reopened = UniversalFormatConverter::decode_rich(&saved, Some(&name))
             .unwrap_or_else(|e| panic!("failed to re-decode {name}: {e}"));
         assert_eq!(reopened.format, DocumentFormat::Pages);
+        let DecodedContent::Document(re_doc) = reopened.content else {
+            panic!("{name} re-decoded into non-Document");
+        };
+        if orig_chars > 0 {
+            assert!(
+                non_empty_text_chars(&re_doc) > 0,
+                "{name} lost all text on Pages round-trip"
+            );
+        }
     }
     assert_eq!(count, 5);
 }
@@ -591,6 +700,7 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
             let m = rng.mutate(&seed);
             let _ = UniversalFormatConverter::decode_rich_with_styling(&m, Some("fuzz.xlsx"));
             let _ = OoxmlCodec::unpack_xlsx_multi(&m);
+            let _ = OoxmlCodec::unpack_xlsx_with_styling(&m);
         }
     }
 
@@ -601,8 +711,9 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
     {
         for _ in 0..8 {
             let m = rng.mutate(&seed);
-            let _ = UniversalFormatConverter::decode_rich(&m, Some("fuzz.xls"));
+            let _ = UniversalFormatConverter::decode_rich_with_styling(&m, Some("fuzz.xls"));
             let _ = LegacyOle2Codec::unpack_xls_multi(&m);
+            let _ = LegacyOle2Codec::unpack_xls_with_styling(&m);
         }
     }
 
@@ -615,6 +726,7 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
             let m = rng.mutate(&seed);
             let _ = UniversalFormatConverter::decode_rich_full(&m, Some("fuzz.pptx"));
             let _ = OoxmlCodec::unpack_pptx(&m);
+            let _ = OoxmlCodec::unpack_pptx_rich(&m);
         }
     }
 
@@ -625,9 +737,12 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
     {
         for _ in 0..6 {
             let m = rng.mutate(&seed);
-            let _ = UniversalFormatConverter::decode_rich_full(&m, Some("fuzz.odt"));
-            let _ = UniversalFormatConverter::decode_rich_with_styling(&m, Some("fuzz.ods"));
-            let _ = UniversalFormatConverter::decode_rich_full(&m, Some("fuzz.odp"));
+            let _ = OdfCodec::unpack_odt(&m);
+            let _ = OdfCodec::unpack_ods_multi(&m);
+            let _ = OdfCodec::unpack_ods_with_styling(&m);
+            let _ = OdfCodec::unpack_odp(&m);
+            let _ = OdfCodec::unpack_odp_rich(&m);
+            let _ = UniversalFormatConverter::decode_rich_full(&m, None);
         }
     }
 
@@ -639,6 +754,7 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
     for seed in std::iter::once(pages_seed).chain(edge_inputs.iter().map(|s| s.to_vec())) {
         for _ in 0..8 {
             let m = rng.mutate(&seed);
+            let _ = pages_package::load_package(&m);
             let _ = UniversalFormatConverter::decode_rich(&m, Some("fuzz.pages"));
         }
     }
@@ -650,6 +766,7 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
     {
         for _ in 0..8 {
             let m = rng.mutate(&seed);
+            let _ = consorsoffice_formats::is_pdf_encrypted(&m);
             let _ = UniversalFormatConverter::decode_rich(&m, Some("fuzz.pdf"));
             let _ = PdfSerializer::parse(&m);
         }
@@ -662,10 +779,10 @@ fn real_corpus_fuzz_mutation_smoke_all_eight_targets() {
     {
         for _ in 0..8 {
             let m = rng.mutate(&seed);
-            let _ = UniversalFormatConverter::decode_rich(&m, Some("fuzz.hwpx"));
-            let _ = UniversalFormatConverter::decode_rich(&m, Some("fuzz.hwp"));
+            let _ = UniversalFormatConverter::decode_rich(&m, None);
             let _ = HwpxCodec::unpack(&m);
             let _ = Hwp5Codec::unpack(&m);
+            let _ = Hwp5Codec::unpack_multi_tables(&m);
         }
     }
 }

@@ -11,9 +11,11 @@ fuzz_target!(|data: &[u8]| {
     }
     let _ = FormatDetector::detect(data, None);
     let _ = OdfCodec::unpack_odt(data);
-    if let Ok((decoded, _, deck)) =
-        UniversalFormatConverter::decode_rich_full(data, Some("fuzz.odt"))
-    {
+    let _ = OdfCodec::unpack_ods_multi(data);
+    let _ = OdfCodec::unpack_ods_with_styling(data);
+    let _ = OdfCodec::unpack_odp(data);
+    let _ = OdfCodec::unpack_odp_rich(data);
+    if let Ok((decoded, _, deck)) = UniversalFormatConverter::decode_rich_full(data, None) {
         match (decoded.format, &decoded.content, deck.as_ref()) {
             (DocumentFormat::Odt, DecodedContent::Document(doc), _) => {
                 let _ = UniversalFormatConverter::encode_rich(doc, DocumentFormat::Odt, None);

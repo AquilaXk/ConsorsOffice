@@ -11,13 +11,13 @@ fuzz_target!(|data: &[u8]| {
     }
     let _ = FormatDetector::detect(data, None);
     let _ = Hwp5Codec::unpack(data);
+    let _ = Hwp5Codec::unpack_multi_tables(data);
     let _ = HwpxCodec::unpack(data);
-    if let Ok(decoded) = UniversalFormatConverter::decode_rich(data, Some("fuzz.hwpx")) {
+    if let Ok(decoded) = UniversalFormatConverter::decode_rich(data, None) {
         if let DecodedContent::Document(doc) = decoded.content {
             if decoded.format == DocumentFormat::Hwpx {
                 let _ = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Hwpx, None);
             }
         }
     }
-    let _ = UniversalFormatConverter::decode_rich(data, Some("fuzz.hwp"));
 });

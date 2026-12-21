@@ -1,5 +1,6 @@
 #![no_main]
 
+use consorsoffice_formats::pages_package;
 use consorsoffice_formats::{
     DecodedContent, DocumentFormat, FormatDetector, UniversalFormatConverter,
 };
@@ -10,9 +11,12 @@ fuzz_target!(|data: &[u8]| {
         return;
     }
     let _ = FormatDetector::detect(data, Some("fuzz.pages"));
+    let _ = pages_package::load_package(data);
     if let Ok(decoded) = UniversalFormatConverter::decode_rich(data, Some("fuzz.pages")) {
-        if let DecodedContent::Document(doc) = decoded.content {
-            let _ = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None);
+        if decoded.format == DocumentFormat::Pages {
+            if let DecodedContent::Document(doc) = decoded.content {
+                let _ = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None);
+            }
         }
     }
 });

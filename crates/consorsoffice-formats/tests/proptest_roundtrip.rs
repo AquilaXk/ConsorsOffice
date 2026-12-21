@@ -2,9 +2,10 @@
 //! formats (`proptest`, >= 256 cases per property).
 
 use consorsoffice_formats::{
-    DecodedContent, DocumentFormat, FormatDetector, OdfCodec, OoxmlCodec, RichAlignment, RichBlock,
-    RichDocument, RichParagraph, RichRun, RichSlide, RichSlideDeck, RichTable, SlideBox,
-    SlideElement, SlideMasterLayout, SlideTextAlign, SlideTransition, UniversalFormatConverter,
+    DecodedContent, DocumentFormat, FormatDetector, LegacyOle2Codec, LegacyXlsPayload, OdfCodec,
+    OoxmlCodec, RichAlignment, RichBlock, RichDocument, RichParagraph, RichRun, RichSlide,
+    RichSlideDeck, RichTable, SlideBox, SlideElement, SlideMasterLayout, SlideTextAlign,
+    SlideTransition, UniversalFormatConverter,
 };
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -200,6 +201,72 @@ fn extract_block_texts(doc: &RichDocument) -> (Vec<String>, Vec<Vec<Vec<String>>
     (paras, tables)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StyledChar {
+    ch: char,
+    bold: bool,
+    italic: bool,
+    underline: bool,
+    strike: bool,
+    size_half_pt: Option<u16>,
+    color: Option<String>,
+}
+
+/// Expands every paragraph (or body paragraphs only when `body_only` is true) into per-character
+/// formatting tuples, filling in format defaults when `default_size` / `default_color` are
+/// supplied, so adjacent runs merged or split by a codec with identical styling compare equal.
+fn extract_char_styles(
+    doc: &RichDocument,
+    body_only: bool,
+    default_size: Option<u16>,
+    default_color: Option<&str>,
+) -> Vec<Vec<StyledChar>> {
+    doc.blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) if !body_only || p.heading_level == 0 => {
+                let mut out = Vec::new();
+                for r in &p.runs {
+                    for ch in r.text.chars() {
+                        out.push(StyledChar {
+                            ch,
+                            bold: r.bold,
+                            italic: r.italic,
+                            underline: r.underline,
+                            strike: r.strike,
+                            size_half_pt: r.size_half_pt.or(default_size),
+                            color: r
+                                .color
+                                .as_ref()
+                                .map(|c| c.to_ascii_uppercase())
+                                .or_else(|| default_color.map(str::to_string)),
+                        });
+                    }
+                }
+                Some(out)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Returns per-body-paragraph per-character bold flags (used to verify `ToggleFirstRunBold`
+/// independent of format-specific implicit heading bold).
+fn extract_body_paragraph_bold_flags(doc: &RichDocument) -> Vec<Vec<(char, bool)>> {
+    doc.blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) if p.heading_level == 0 => Some(
+                p.runs
+                    .iter()
+                    .flat_map(|r| r.text.chars().map(move |ch| (ch, r.bold)))
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .collect()
+}
+
 type WorkbookData = Vec<(String, Vec<(u32, u32, String)>)>;
 
 fn arb_workbook() -> impl Strategy<Value = WorkbookData> {
@@ -328,7 +395,7 @@ proptest! {
         prop_assert_eq!(out_p, orig_p);
         prop_assert_eq!(out_t, orig_t);
 
-        // Paragraph-level alignment and heading levels survive DOCX round-trip.
+        // Paragraph-level alignment, heading levels, and per-run formatting survive DOCX round-trip.
         let orig_meta: Vec<(Option<RichAlignment>, u8)> = doc.blocks.iter().filter_map(|b| match b {
             RichBlock::Paragraph(p) => Some((p.alignment, p.heading_level)),
             _ => None,
@@ -338,6 +405,10 @@ proptest! {
             _ => None,
         }).collect();
         prop_assert_eq!(out_meta, orig_meta);
+        prop_assert_eq!(
+            extract_char_styles(&out_doc, false, None, None),
+            extract_char_styles(&doc, false, None, None)
+        );
     }
 
     #[test]
@@ -355,6 +426,10 @@ proptest! {
         let (out_p, out_t) = extract_block_texts(&out_doc);
         prop_assert_eq!(out_p, orig_p);
         prop_assert_eq!(out_t, orig_t);
+        prop_assert_eq!(
+            extract_char_styles(&out_doc, false, None, None),
+            extract_char_styles(&doc, false, None, None)
+        );
     }
 
     #[test]
@@ -371,6 +446,11 @@ proptest! {
         let (orig_p, orig_t) = extract_block_texts(&doc);
         let (out_p, out_t) = extract_block_texts(&out_doc);
         prop_assert_eq!(out_p, orig_p);
+        // Body paragraphs preserve run formatting verbatim; headings inherit heading size/bold.
+        prop_assert_eq!(
+            extract_char_styles(&out_doc, true, None, None),
+            extract_char_styles(&doc, true, None, None)
+        );
         // RTF 1.9.1 has no separate table-wrapper control word, so directly adjacent tables merge
         // into one sequence of `\trowd...\row` rows; separated tables preserve exact boundaries.
         let has_adjacent_tables = doc
@@ -401,6 +481,33 @@ proptest! {
         let (out_p, out_t) = extract_block_texts(&out_doc);
         prop_assert_eq!(out_p, orig_p);
         prop_assert_eq!(out_t, orig_t);
+        // HWPX normalizes its 10pt (20 half-pt) default body height to None on read.
+        prop_assert_eq!(
+            extract_char_styles(&out_doc, true, Some(20), None),
+            extract_char_styles(&doc, true, Some(20), None)
+        );
+    }
+
+    #[test]
+    fn proptest_pages_rich_roundtrip(doc in arb_rich_document()) {
+        let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None)
+            .expect("Pages encode_rich");
+        let decoded = UniversalFormatConverter::decode_rich(&bytes, Some("prop.pages"))
+            .expect("Pages decode_rich");
+        prop_assert_eq!(decoded.format, DocumentFormat::Pages);
+        let DecodedContent::Document(out_doc) = decoded.content else {
+            prop_assert!(false, "expected Document");
+            unreachable!();
+        };
+        let (orig_p, orig_t) = extract_block_texts(&doc);
+        let (out_p, out_t) = extract_block_texts(&out_doc);
+        prop_assert_eq!(out_p, orig_p);
+        prop_assert_eq!(out_t, orig_t);
+        // Pages materializes explicit 11pt (22 half-pt) and black (000000) defaults on body runs.
+        prop_assert_eq!(
+            extract_char_styles(&out_doc, true, Some(22), Some("000000")),
+            extract_char_styles(&doc, true, Some(22), Some("000000"))
+        );
     }
 
     #[test]
@@ -410,6 +517,27 @@ proptest! {
         let decoded = UniversalFormatConverter::decode_rich(&bytes, Some("prop.xlsx"))
             .expect("XLSX decode_rich");
         prop_assert_eq!(decoded.format, DocumentFormat::Xlsx);
+        let DecodedContent::Workbook(out_sheets) = decoded.content else {
+            prop_assert!(false, "expected Workbook");
+            unreachable!();
+        };
+        prop_assert_eq!(out_sheets, sheets);
+    }
+
+    #[test]
+    fn proptest_xls_workbook_roundtrip(sheets in arb_workbook()) {
+        let payloads: Vec<LegacyXlsPayload> = sheets
+            .iter()
+            .map(|(name, cells)| LegacyXlsPayload {
+                sheet_name: name.clone(),
+                cells: cells.clone(),
+            })
+            .collect();
+        let bytes = LegacyOle2Codec::pack_xls_multi_values(&payloads)
+            .expect("XLS pack");
+        let decoded = UniversalFormatConverter::decode_rich(&bytes, Some("prop.xls"))
+            .expect("XLS decode_rich");
+        prop_assert_eq!(decoded.format, DocumentFormat::Xls);
         let DecodedContent::Workbook(out_sheets) = decoded.content else {
             prop_assert!(false, "expected Workbook");
             unreachable!();
@@ -466,6 +594,7 @@ proptest! {
         let out_deck = out_deck_opt.expect("ODP rich deck present");
         prop_assert_eq!(out_deck.slides.len(), deck.slides.len());
         for (orig_s, out_s) in deck.slides.iter().zip(out_deck.slides.iter()) {
+            prop_assert_eq!(out_s.notes.trim(), orig_s.notes.trim());
             let orig_texts: Vec<&str> = orig_s.elements.iter().filter_map(|e| match e {
                 SlideElement::TextBox { text, .. } => Some(text.as_str()),
                 _ => None,
@@ -487,6 +616,7 @@ proptest! {
             Just(DocumentFormat::Docx),
             Just(DocumentFormat::Odt),
             Just(DocumentFormat::Hwpx),
+            Just(DocumentFormat::Pages),
         ],
     ) {
         let mut model = initial;
@@ -502,6 +632,10 @@ proptest! {
             unreachable!();
         };
         prop_assert_eq!(extract_block_texts(&reopened_doc), extract_block_texts(&model));
+        prop_assert_eq!(
+            extract_body_paragraph_bold_flags(&reopened_doc),
+            extract_body_paragraph_bold_flags(&model)
+        );
 
         for op in &edits_phase2 {
             apply_edit_op(&mut reopened_doc, op);
@@ -515,6 +649,10 @@ proptest! {
             unreachable!();
         };
         prop_assert_eq!(extract_block_texts(&final_doc), extract_block_texts(&reopened_doc));
+        prop_assert_eq!(
+            extract_body_paragraph_bold_flags(&final_doc),
+            extract_body_paragraph_bold_flags(&reopened_doc)
+        );
     }
 
     #[test]

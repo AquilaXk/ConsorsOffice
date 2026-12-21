@@ -2,7 +2,7 @@
 //! workbook round-trip tests (`proptest`, >= 256 cases per property).
 
 use consorsoffice_formats::{DecodedContent, OdfCodec, OoxmlCodec, UniversalFormatConverter};
-use consorsoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, SheetEngine, WorkbookEngine};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
 
@@ -31,11 +31,12 @@ fn eval_approx_eq(a: &EvaluatedCellValue, b: &EvaluatedCellValue) -> bool {
     }
 }
 
-/// Generates a grid of 1..=6 rows of numeric inputs in columns A..=C plus derived formula cells
-/// in columns D..=F (`SUM`, `AVERAGE`, `MIN`, `MAX`, `IF`, arithmetic).
+/// Generates a grid of 1..=6 rows of numeric inputs in columns A..=C (including zero divisors to
+/// cover `#DIV/0!` error propagation) plus derived formula cells in columns D..=G (`SUM`,
+/// `AVERAGE`, `MIN`, `MAX`, `IF`, boolean comparison, division) and text labels in column H.
 fn arb_formula_sheet_cells() -> impl Strategy<Value = Vec<(u32, u32, String)>> {
     (
-        prop::collection::vec((-5_000i32..=5_000i32, -5_000i32..=5_000i32, 1i32..=1_000i32), 1..=6),
+        prop::collection::vec((-5_000i32..=5_000i32, -5_000i32..=5_000i32, 0i32..=1_000i32), 1..=6),
         prop_oneof![
             Just("SUM"),
             Just("AVERAGE"),
@@ -60,11 +61,27 @@ fn arb_formula_sheet_cells() -> impl Strategy<Value = Vec<(u32, u32, String)>> {
                     format!("=IF(A{excel_row}>B{excel_row},A{excel_row}-B{excel_row},B{excel_row}-A{excel_row})"),
                 ));
                 cells.push((r, 5, format!("=(A{excel_row}+B{excel_row})/C{excel_row}")));
+                cells.push((r, 6, format!("=A{excel_row}>B{excel_row}")));
+                cells.push((r, 7, format!("Row_{excel_row}")));
             }
             cells.push((row_count, 0, format!("={agg_fn}(A1:A{row_count})")));
             cells.push((row_count, 3, format!("=SUM(D1:D{row_count})")));
             cells
         })
+}
+
+type SheetCells = (String, Vec<(u32, u32, String)>);
+
+fn build_workbook(sheets: &[SheetCells]) -> WorkbookEngine {
+    let mut wb = WorkbookEngine::new();
+    for (name, cells) in sheets {
+        let sheet = wb.add_sheet(name.clone());
+        for (r, c, raw) in cells {
+            let coord = PackedCellCoordinate::new(*r, *c).expect("valid coord");
+            sheet.set_cell_coord(coord, raw.clone());
+        }
+    }
+    wb
 }
 
 fn build_engine(name: &str, cells: &[(u32, u32, String)]) -> SheetEngine {
@@ -214,6 +231,63 @@ proptest! {
                 coord,
                 live_v,
                 fresh_v
+            );
+        }
+    }
+
+    #[test]
+    fn proptest_multisheet_crossref_xlsx_ods_roundtrip(
+        rows in prop::collection::vec((-2_000i32..=2_000i32, -2_000i32..=2_000i32), 1..=5),
+        as_ods in any::<bool>(),
+    ) {
+        let mut data_cells = Vec::new();
+        for (i, (a, b)) in rows.iter().enumerate() {
+            let r = i as u32;
+            data_cells.push((r, 0, a.to_string()));
+            data_cells.push((r, 1, b.to_string()));
+        }
+        let n = rows.len() as u32;
+        let summary_cells = vec![
+            (0, 0, format!("=SUM(Data!A1:B{n})")),
+            (1, 0, format!("=MAX(Data!A1:A{n})-MIN(Data!B1:B{n})")),
+            (2, 0, "=Data!A1+Data!B1".to_string()),
+        ];
+        let orig_sheets = vec![
+            ("Data".to_string(), data_cells),
+            ("Summary".to_string(), summary_cells),
+        ];
+        let before_wb = build_workbook(&orig_sheets);
+        let expected: Vec<EvaluatedCellValue> = ["A1", "A2", "A3"]
+            .iter()
+            .map(|a1| before_wb.evaluate_cell("Summary", a1))
+            .collect();
+
+        let (bytes, hint) = if as_ods {
+            (
+                OdfCodec::pack_ods_multi_styled_with_cache(&orig_sheets, &[], &[])
+                    .expect("pack multisheet ods"),
+                "multi.ods",
+            )
+        } else {
+            (
+                OoxmlCodec::pack_xlsx_multi_with_formula_cache(&orig_sheets, &[])
+                    .expect("pack multisheet xlsx"),
+                "multi.xlsx",
+            )
+        };
+        let decoded = UniversalFormatConverter::decode_rich(&bytes, Some(hint))
+            .expect("decode multisheet");
+        let DecodedContent::Workbook(re_sheets) = decoded.content else {
+            prop_assert!(false, "expected Workbook");
+            unreachable!();
+        };
+        prop_assert_eq!(re_sheets.len(), 2);
+        let after_wb = build_workbook(&re_sheets);
+        for (a1, exp) in ["A1", "A2", "A3"].iter().zip(&expected) {
+            let act = after_wb.evaluate_cell("Summary", a1);
+            prop_assert!(
+                eval_approx_eq(&act, exp),
+                "cross-sheet mismatch ({hint}) at Summary!{a1}: actual={act:?} expected={exp:?}"
             );
         }
     }

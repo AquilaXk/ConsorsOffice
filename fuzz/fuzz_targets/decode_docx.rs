@@ -13,8 +13,10 @@ fuzz_target!(|data: &[u8]| {
     let _ = FormatDetector::detect(data, None);
     let _ = OoxmlCodec::unpack_docx(data);
     if let Ok(decoded) = UniversalFormatConverter::decode_rich(data, Some("fuzz.docx")) {
-        if let DecodedContent::Document(doc) = decoded.content {
-            let _ = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None);
+        if decoded.format == DocumentFormat::Docx {
+            if let DecodedContent::Document(doc) = decoded.content {
+                let _ = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None);
+            }
         }
     }
 });

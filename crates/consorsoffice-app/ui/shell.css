@@ -1737,6 +1737,11 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   cursor: pointer;
 }
 .eo-ribbon-btn:hover:not(:disabled) { background: var(--ui-hover-strong); border-color: var(--ui-border-light); }
+.eo-ribbon-btn:has(> .eo-ribbon-btn-caret),
+.eo-ribbon-btn:has(> .eo-ribbon-caret) {
+  padding-left: var(--ribbon-btn-caret-padding-x);
+  padding-right: var(--ribbon-btn-caret-padding-x);
+}
 .eo-ribbon-btn:active:not(:disabled) { background: var(--ui-active); }
 .eo-ribbon-btn[aria-pressed="true"] { background: var(--ui-active); border-color: var(--ui-border-strong); color: var(--ui-text); }
 .eo-ribbon-btn:disabled,
@@ -2228,6 +2233,10 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   min-width: var(--ribbon-btn-min-width);
   padding: var(--ribbon-btn-padding-top) var(--ribbon-btn-padding-x) var(--ribbon-btn-padding-bottom);
 }
+.eo-home-btn:has(> .eo-ribbon-caret) {
+  padding-left: var(--ribbon-btn-caret-padding-x);
+  padding-right: var(--ribbon-btn-caret-padding-x);
+}
 .eo-home-btn .eo-home-btn-icon .eo-icon { width: var(--icon-size-ribbon-lg); height: var(--icon-size-ribbon-lg); }
 .eo-home-btn-label { font-size: var(--ribbon-label-size); line-height: var(--ribbon-label-line-height); text-align: center; }
 .eo-home-btn .eo-home-btn-label { font-size: var(--ribbon-btn-label-size); line-height: var(--ribbon-btn-label-line-height); }
@@ -2271,11 +2280,11 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .eo-home-sheet-icon-btn[aria-disabled="true"] { opacity: 0.45; color: var(--ui-text-disabled); cursor: default; }
 .eo-home-sheet-icon-btn .eo-ribbon-btn-icon .eo-icon,
 .eo-home-sheet-text-btn > .eo-ribbon-btn-icon .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
-.eo-home-sheet-text-btn { padding-right: var(--space-4); }
-.eo-home-sheet-text-btn .eo-ribbon-caret { position: static; margin-left: calc(var(--space-1) * -1); }
 .eo-home-sheet-inline-label { font-size: var(--font-size-xs); line-height: 1; }
 .eo-home-sheet-icon-btn .eo-ribbon-caret { position: absolute; right: -3px; bottom: -1px; transform: scale(0.75); }
-.eo-home-sheet-cfgroup .eo-home-btn { position: relative; min-width: var(--ribbon-btn-min-width); max-width: none; padding: var(--ribbon-btn-padding-top) var(--ribbon-btn-padding-x) var(--ribbon-btn-padding-bottom); }
+.eo-home-sheet-text-btn { padding-right: var(--space-2); }
+.eo-home-sheet-text-btn .eo-ribbon-caret { position: static; margin-left: 0; transform: none; }
+.eo-home-sheet-cfgroup .eo-home-btn { position: relative; min-width: var(--ribbon-btn-min-width); max-width: none; padding: var(--ribbon-btn-padding-top) var(--ribbon-btn-caret-padding-x) var(--ribbon-btn-padding-bottom); }
 .eo-home-sheet-cfgroup .eo-home-btn-label { white-space: pre-line; line-height: var(--ribbon-btn-label-line-height); }
 .eo-home-sheet-cfgroup .eo-home-btn .eo-ribbon-caret { right: var(--space-1); bottom: var(--space-1); top: auto; transform: none; }
 .eo-home-sheet-font-top,
@@ -2759,13 +2768,68 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg .eo-icon { width: var(--icon-size-ribbon-lg); height: var(--icon-size-ribbon-lg); }
 #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-label { font-size: var(--ribbon-btn-label-size); line-height: var(--ribbon-btn-label-line-height); }
 #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-arrow { width: var(--ribbon-home-doc-control-height); height: var(--ribbon-home-doc-arrow-height); align-self: center; margin-top: 0; }
-:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard-paste-wrap,
-:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard-paste,
-:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-btn {
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-btn-label,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-style-tile-preview {
+  display: none;
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste-wrap,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste-wrap {
+  flex-direction: row;
+  align-items: center;
   height: auto;
-  min-width: auto;
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-btn,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-cfgroup .eo-home-btn {
+  flex-direction: row;
+  height: var(--control-height-sm);
+  min-width: var(--control-height-sm);
   justify-content: center;
-  padding: var(--space-1);
+  padding: 0 var(--space-1);
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg .eo-icon,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg .eo-icon,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-btn .eo-home-btn-icon .eo-icon {
+  width: var(--icon-size-toolbar);
+  height: var(--icon-size-toolbar);
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-btn .eo-ribbon-caret {
+  position: static;
+  margin-left: 1px;
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard-side,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-font,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-para,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-styles,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-strip,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard-side,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-font,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-align,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-numfmt,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-calc,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-quick {
+  flex-direction: row;
+  align-items: center;
+  height: auto;
+  width: auto;
+  min-width: auto;
+  gap: var(--space-1);
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-top,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-bottom {
+  height: auto;
+  min-height: 0;
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-style-gallery-wrap,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-style-tile {
+  height: var(--control-height-sm);
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-style-gallery-scroll-col {
+  flex-direction: row;
+  width: auto;
 }
 /* 비리본 창(BASE·BOARD)에서는 DOC 부팅 때 만든 홈 클립보드 래퍼를 기존 단일 행 도구줄로 되돌린다. */
 #app:not([data-eo-ribbon-chrome="true"]) #icon-toolbar .eo-home-clipboard { align-items: stretch; gap: 0; padding: 0; border-right: 0; }

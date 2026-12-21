@@ -800,22 +800,35 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       const bar = document.getElementById("icon-toolbar");
       if (!bar) return;
       // The header/footer edit group shows by the edit state alone (`doc-page-frame.js`).
+      const isRibbon = document.getElementById("app")?.dataset?.eoRibbonChrome === "true";
       const track = bar.querySelector(".tb-scroll-track") || bar;
       const kids = Array.from(track.children).filter((el) => el.dataset?.hfGroup === undefined);
-      const isGroup = (el) => String(el.className).split(/\s+/).includes("tb-group");
+      const hasClass = (el, name) => String(el.className).split(/\s+/).includes(name);
+      const isGroup = (el) => hasClass(el, "tb-group");
+      const isVisibleGroup = (el) => isGroup(el) && !el.hidden && (isRibbon || !hasClass(el, "eo-home-group"));
+      const isButtonHidden = (btn, group) => {
+        if (btn.hidden) return true;
+        let p = btn.parentElement;
+        while (p && p !== group) {
+          if (p.hidden) return true;
+          p = p.parentElement;
+        }
+        return false;
+      };
       kids.forEach((el) => {
         if (!isGroup(el)) return;
         const btns = Array.from(el.querySelectorAll("button"));
-        el.hidden = btns.length > 0 && btns.every((b) => b.hidden);
+        el.hidden = btns.length > 0 && btns.every((b) => isButtonHidden(b, el));
       });
       let seenVisible = false;
       kids.forEach((el, i) => {
         if (isGroup(el)) {
-          seenVisible = seenVisible || !el.hidden;
+          if (isVisibleGroup(el)) seenVisible = true;
           return;
         }
-        const next = kids[i + 1];
-        el.hidden = !seenVisible || !next || next.hidden;
+        const showSep = seenVisible && kids.slice(i + 1).some(isVisibleGroup);
+        el.hidden = !showSep;
+        if (showSep) seenVisible = false;
       });
     }
 

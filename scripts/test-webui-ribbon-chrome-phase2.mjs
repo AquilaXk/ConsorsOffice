@@ -192,25 +192,47 @@ test("리본 탭 줄은 화살표 키로 탭 사이를 이동한다", async () =
   assert.equal(selected.dataset.ribbonTab, "insert");
 });
 
-test("80px 리본 큰 단추 치수(74px·32px·12px/15px)와 비리본 도구줄 평탄화 규칙이 전 확장자에 일관 적용된다", () => {
+test("80px 리본 큰 단추 치수(74px·32px·12px/15px), 화살표 여백, 콤팩트 모드와 비리본 도구줄 규칙이 전 확장자에 일관 적용된다", () => {
   const tokens = new Map(cssDeclarations(readUi("tokens.css")));
   assert.equal(tokens.get("--ribbon-btn-height"), "74px");
   assert.equal(tokens.get("--ribbon-btn-min-width"), "50px");
   assert.equal(tokens.get("--ribbon-btn-padding-top"), "var(--space-2)");
   assert.equal(tokens.get("--ribbon-btn-padding-bottom"), "var(--space-1)");
+  assert.equal(tokens.get("--ribbon-btn-caret-padding-x"), "var(--space-5)");
   assert.equal(tokens.get("--ribbon-btn-label-size"), "var(--font-size-sm)");
   assert.equal(tokens.get("--ribbon-btn-label-line-height"), "15px");
   assert.equal(tokens.get("--icon-size-ribbon-lg"), "32px");
+  assert.equal(tokens.get("--ribbon-slide-btn-height"), "var(--ribbon-btn-height)");
+  assert.equal(tokens.get("--icon-size-ribbon-slide"), "var(--icon-size-ribbon-lg)");
 
   const shell = readUi("shell.css");
   assert.match(shell, /\.eo-ribbon-tab-group-row \{[^}]*height: 100%;/);
   assert.match(shell, /\.eo-ribbon-btn \{[^}]*height: var\(--ribbon-btn-height\);[^}]*min-width: var\(--ribbon-btn-min-width\);/);
+  assert.match(shell, /\.eo-ribbon-btn:has\(> \.eo-ribbon-btn-caret\),\s*\.eo-ribbon-btn:has\(> \.eo-ribbon-caret\) \{[^}]*padding-right: var\(--ribbon-btn-caret-padding-x\);/);
   assert.match(shell, /\.eo-ribbon-btn \.eo-ribbon-btn-icon \.eo-icon \{ width: var\(--icon-size-ribbon-lg\); height: var\(--icon-size-ribbon-lg\); \}/);
   assert.match(shell, /\.eo-home-btn \{[^}]*height: var\(--ribbon-btn-height\);[^}]*min-width: var\(--ribbon-btn-min-width\);/);
+  assert.match(shell, /\.eo-home-btn:has\(> \.eo-ribbon-caret\) \{[^}]*padding-right: var\(--ribbon-btn-caret-padding-x\);/);
+  assert.ok(
+    shell.indexOf(".eo-home-sheet-text-btn .eo-ribbon-caret") > shell.indexOf(".eo-home-sheet-icon-btn .eo-ribbon-caret"),
+    "SHEET text-btn inline caret must override icon-btn corner caret in cascade order",
+  );
   assert.match(shell, /\.eo-ribbon-tab-group\[aria-label="메모 표시"\] \.eo-ribbon-btn \{[^}]*height: var\(--control-height-sm\);/);
+  assert.match(shell, /:root\[data-toolbar-labels="hidden"\] #app\[data-eo-ribbon-chrome="true"\] #icon-toolbar \.eo-home-btn-label/);
+  assert.match(shell, /:root\[data-toolbar-labels="hidden"\] #app\[data-eo-ribbon-chrome="true"\]\[data-module="SHEET"\]\[data-eo-ribbon-tab="home"\] #icon-toolbar \.eo-home-btn \.eo-home-btn-icon \.eo-icon/);
   assert.match(shell, /#app:not\(\[data-eo-ribbon-chrome="true"\]\) #icon-toolbar \.eo-home-clipboard \{[^}]*align-items: stretch;/);
   assert.match(shell, /#app:not\(\[data-eo-ribbon-chrome="true"\]\) #icon-toolbar \.eo-home-clipboard-side,\s*#app:not\(\[data-eo-ribbon-chrome="true"\]\) #icon-toolbar \.eo-home-clipboard-row \{ display: contents; \}/);
 
   const toolbar = readUi("toolbar.css");
   assert.match(toolbar, /#pdf-toolbar #pdf-rotation-badge, #pdf-toolbar #pdf-page-indicator/);
+});
+
+test("비리본 창(BASE·BOARD) #icon-toolbar는 숨은 그룹을 접어 구분선을 1개만 표시한다", async () => {
+  for (const mod of ["BASE", "BOARD"]) {
+    const { document } = await openModule(mod);
+    const track = document.querySelector("#icon-toolbar .tb-scroll-track") || document.getElementById("icon-toolbar");
+    const visibleSeps = [...track.children].filter(
+      (el) => String(el.className).split(/\s+/).includes("tb-sep") && !el.hidden,
+    );
+    assert.equal(visibleSeps.length, 1, `${mod} #icon-toolbar should render exactly 1 separator, got ${visibleSeps.length}`);
+  }
 });

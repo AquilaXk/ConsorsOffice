@@ -140,15 +140,15 @@
   --ribbon-body-height: 80px;
   --ribbon-doc-toolbar-height: 48px;
   --ribbon-doc-style-height: 32px;
-  /* SLIDE 홈 단일 80px 리본: 참조 앱 실측(리본 80, 큰 버튼 74, 위/아래 여백 3, 아이콘 32, 라벨 12px/15px 2줄). */
+  /* 단일 80px 리본 공용 큰 버튼: 참조 앱 실측(리본 80, 큰 버튼 74, 위/아래 여백 3, 아이콘 32, 라벨 12px/15px 2줄). */
   --ribbon-slide-toolbar-height: var(--ribbon-body-height);
-  --ribbon-slide-btn-height: 74px;
-  --ribbon-slide-btn-min-width: 50px;
-  --ribbon-slide-btn-padding-top: var(--space-2);
-  --ribbon-slide-btn-padding-bottom: var(--space-1);
-  --ribbon-slide-btn-gap: var(--space-1);
-  --ribbon-slide-label-size: var(--font-size-sm);
-  --ribbon-slide-label-line-height: 15px;
+  --ribbon-slide-btn-height: var(--ribbon-btn-height);
+  --ribbon-slide-btn-min-width: var(--ribbon-btn-min-width);
+  --ribbon-slide-btn-padding-top: var(--ribbon-btn-padding-top);
+  --ribbon-slide-btn-padding-bottom: var(--ribbon-btn-padding-bottom);
+  --ribbon-slide-btn-gap: var(--ribbon-btn-gap);
+  --ribbon-slide-label-size: var(--ribbon-btn-label-size);
+  --ribbon-slide-label-line-height: var(--ribbon-btn-label-line-height);
   --ribbon-slide-field-row-gap: 1px;
   --ribbon-compact-height: 34px;
   --ribbon-tab-mark-width: 25px;
@@ -171,6 +171,7 @@
   --ribbon-btn-padding-bottom: var(--space-1);
   --ribbon-btn-padding-y: var(--space-1);
   --ribbon-btn-padding-x: var(--space-2);
+  --ribbon-btn-caret-padding-x: var(--space-5);
   --ribbon-toolbar-btn-padding-x: var(--space-1);
   --ribbon-label-size: var(--font-size-xs);
   --ribbon-label-line-height: 12px;
@@ -235,9 +236,9 @@
   --slide-ruler-v-gap: 10px;
   /* 아이콘 크기 단계(2단계 1단계 C24): 리본 24~32, 도구줄 16~18, 상태바 16~18. */
   --icon-size-ribbon: 24px;
-  --icon-size-ribbon-slide: 32px;
-  --icon-size-ribbon-wide: 28px;
   --icon-size-ribbon-lg: 32px;
+  --icon-size-ribbon-slide: var(--icon-size-ribbon-lg);
+  --icon-size-ribbon-wide: 28px;
   --icon-size-toolbar: 18px;
   --icon-size-statusbar: 18px;
   --ribbon-icon-scale: 1.3333;

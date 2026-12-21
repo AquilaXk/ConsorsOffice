@@ -332,6 +332,21 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     sc!("tool:doc-markup-none", "변경 내용 없음", "doc-markup-none"),
     sc!("tool:doc-markup-original", "원본", "doc-markup-original"),
     sc!(
+        "tool:doc-balloon-all",
+        "풍선에 변경 내용 표시",
+        "doc-balloon-all"
+    ),
+    sc!(
+        "tool:doc-balloon-comments",
+        "풍선에 메모만 표시",
+        "doc-balloon-comments"
+    ),
+    sc!(
+        "tool:doc-balloon-inline",
+        "인라인에 모든 변경 내용 표시",
+        "doc-balloon-inline"
+    ),
+    sc!(
         "tool:doc-restrict-editing",
         "편집 제한…",
         "doc-restrict-editing"

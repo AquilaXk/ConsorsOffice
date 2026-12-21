@@ -35,8 +35,9 @@ test("옵션 opens the 일반 tab first and switching to 표시 shows its offici
   h.userClick(dialog.querySelector('[data-opt-tab="display"]'));
   assert.deepEqual(
     Array.from(dialog.querySelectorAll("legend")).map((l) => l.textContent),
-    ["항상 화면에 이러한 서식 표시", "인쇄 옵션"],
+    ["페이지 표시 옵션", "항상 화면에 이러한 서식 표시", "인쇄 옵션"],
   );
+  assert.equal(byId(h, "doc-opt-show-highlight").checked, true);
   assert.equal(byId(h, "doc-opt-tab-marks").checked, false);
   assert.equal(byId(h, "doc-opt-para-marks").checked, true);
   assert.equal(byId(h, "doc-opt-ctrl-marks").checked, false);
@@ -69,6 +70,22 @@ test("탭 문자 sets the attribute the style sheet reads and 취소 changes not
   check(h, "doc-opt-tab-marks", false);
   await confirm(h);
   assert.equal(root.dataset.eoShowTabMarks, "false");
+});
+
+test("형광펜 표시 sets the root attribute the highlight rule reads", async () => {
+  const h = await createRunHarness([p("본문")]);
+  const root = h.document.documentElement;
+  assert.equal(root.dataset.eoShowHighlight, "true");
+  await run(h, "doc-options");
+  check(h, "doc-opt-show-highlight", false);
+  await confirm(h);
+  assert.equal(root.dataset.eoShowHighlight, "false");
+  assert.equal(h.host.__CONSORSOFFICE_DOC_OPTIONS__.showHighlight(), false);
+  await run(h, "doc-options");
+  assert.equal(byId(h, "doc-opt-show-highlight").checked, false, "the dialog shows the saved value");
+  check(h, "doc-opt-show-highlight", true);
+  await confirm(h);
+  assert.equal(root.dataset.eoShowHighlight, "true");
 });
 
 test("배경색 및 이미지 인쇄 is off by default: no page color on the printed pages and none in the PDF payload", async () => {

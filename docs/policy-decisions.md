@@ -9390,3 +9390,18 @@
 - **Alternatives rejected** 기존 4열 카드 대화상자 유지(참조와 구조·배치·동작 불일치), 모달 적용·취소 단계 유지(참조의 즉시 적용과 불일치), 세부 기능 제거(PD-467·470·471·489 회귀).
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 관련 Node 시험, 전체 Node 스위트, 전체 WebKit DOM 4샤드, `.scratch/shots/{before,after}/` 캡처, `.scratch/` 실측 보고서.
 - **Revisit when** 참조 앱 테마 팝업의 다른 테마 수·색·효과를 더 세밀히 맞추거나 테마 세부 설정을 별도 리본 메뉴로 분리할 때.
+
+## PD-549: 패리티·공통 잔여 점검 — 검토 창 검토자·풍선 모드, 형광펜 표시, 시트 테두리 이름, 위치 행 갱신
+
+- **Status** Implemented (QA 요청 2026-12-22). UI: `crates/consorsoffice-app/ui/{index.html,content.css,doc-options.js,doc-notes-ui.js,doc-review-pane-ui.js,doc-ribbon-identical.js,doc-word-commands.js,workspace-tools-chrome.js}`, 데스크톱: `crates/consorsoffice-desktop/src/native_menu/{items.rs,tests/contracts.rs}`, 시험: `scripts/{test-webui-doc-review-pane-pd549.mjs,test-webui-doc-options-pd462.mjs,test-webui-sheet-look.mjs,node-test-weights.json}`, 문서: `docs/{office-parity.md,parity/doc.md,parity/sheet.md,policy-decisions.md}`.
+- **Context** 2026-12-16 패리티 요약은 범위 안 586항목 중 같음 493·일부 74·없음 19였고, 그 뒤 PD-500~PD-544의 리본·검토·시트 개편이 일부 행에 반영되지 않았다. 남은 항목을 코드에서 전수 확인하니 문서 `위치·텍스트 줄 바꿈`은 PD-515의 10종 위치 프리셋과 5종 줄 바꿈으로 이미 충족했는데도 `일부`로 남아 있었고, 문서 `검토 창·변경 내용 표시 옵션`은 검토자 필터와 풍선 표시 모드가 빠져 있었으며, `옵션 ▸ 표시`의 `형광펜 표시`는 동작이 없어 빠져 있었다. 시트 테두리 하위 메뉴는 `위쪽`·`아래쪽`처럼 `테두리` 낱말을 뺀 이름을 쓰고 있었다.
+- **Decision (`PD-549`)**
+  1. **문서 검토 창 검토자·풍선 모드**: 검토 창 머리 아래에 `검토자` 콤보를 두고 메모·변경 내용 작성자 목록을 `모든 검토자`와 함께 채운다. 작성자를 고르면 검토 창 카드·삽입/삭제/메모 집계와 문서 안 `ins`/`del`·메모 범위 표시를 그 작성자만 남기고 거른다. `검토 ▸ 변경 내용`의 `풍선` 하위 메뉴와 리본 `변경 내용 표시` 메뉴에 `풍선에 변경 내용 표시`·`풍선에 메모만 표시`·`인라인에 모든 변경 내용 표시`를 더하고, 뒤 둘은 검토 창에서 변경 내용 카드를 숨겨 인라인 표시만 남긴다(서식 변경 추적이 없어 두 모드의 카드 처리는 같다).
+  2. **문서 옵션 형광펜 표시**: `옵션 ▸ 표시`에 공식 구역 `페이지 표시 옵션`과 `형광펜 표시` 체크 상자를 더한다. 기본 켬이고 `localStorage["consorsoffice.doc-options"]`에 저장하며, 끄면 `html[data-eo-show-highlight="false"]` 규칙으로 문서 글자의 형광펜 배경을 숨긴다. 나머지 페이지 표시·인쇄 옵션은 동작이 없어 두지 않는다.
+  3. **시트 테두리 이름**: 웹 서식 메뉴와 macOS 네이티브 메뉴의 기본 테두리 8종 이름을 공식 한국어(`위쪽 테두리`·`아래쪽 테두리`·`왼쪽 테두리`·`오른쪽 테두리`·`바깥쪽 테두리`·`안쪽 테두리`·`모든 테두리`·`테두리 없음`)로 맞추고 선 종류 도구 설명의 낱말 순서도 정리했다.
+  4. **패리티 표 갱신**: 문서 `위치·텍스트 줄 바꿈`, 문서 `검토 창·변경 내용 표시 옵션`, 시트 `테두리` 세 행을 `일부 → 같음`으로 올리고 문서 `옵션 ▸ 표시` 메모에 형광펜 표시를 더했다. 합계는 같음 496, 일부 71, 없음 19, 구성 차이 102, 문구 미검증 31이다.
+- **Why** 이미 구현된 기능을 표에 반영하고, 검토 창과 테두리 메뉴의 공식 한국어·동작 차이를 메뉴·시험·네이티브 메뉴에 함께 맞춰 웹과 데스크톱 화면이 같은 이름을 쓰게 한다.
+- **Trade-offs** 풍선 표시 모드는 검토 창 카드 표시만 바꾸며 문서 안 변경 내용을 풍선 위치로 옮겨 그리지는 않는다. `인쇄 레이아웃 보기에서 페이지 사이에 공백 표시`와 숨겨진 텍스트·선택적 하이픈 등 나머지 표시 옵션은 문서 모델·쪽 레이아웃 의존이 있어 남긴다.
+- **Alternatives rejected** 구현된 `위치` 행을 `일부`로 두기(코드와 표 불일치), 풍선 모드 셋 중 하나를 빈 항목으로 두기(죽은 메뉴), 테두리 이름을 웹에만 고치기(웹·macOS 메뉴 문구 불일치).
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 테스트, 전체 webkit-dom, `cargo test -p consorsoffice-desktop native_menu`, `cargo fmt --check`/`cargo clippy`(Rust 라벨 변경).
+- **Revisit when** 다음 패리티 잔여(검토 창 풍선 레이아웃, 나머지 표시 옵션, 슬라이드 전환·애니메이션 갤러리)를 다룰 때.

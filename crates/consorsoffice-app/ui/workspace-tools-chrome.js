@@ -27,7 +27,7 @@
     "mod-symbol": { label: "기호 삽입" },
     "mod-footnote": { hwp: false, target: "doc-mod-footnote", label: "각주" },
   };
-  const RESTRICTED_TABLE_ALLOW = new Set(["review-prev", "review-next", "comment-prev", "comment-next", "comment-show", "comment-delete", "note-next-footnote", "note-prev-footnote", "note-next-endnote", "note-prev-endnote", "note-show"]);
+  const RESTRICTED_TABLE_ALLOW = new Set(["review-prev", "review-next", "comment-prev", "comment-next", "comment-show", "comment-delete", "note-next-footnote", "note-prev-footnote", "note-next-endnote", "note-prev-endnote", "note-show", "doc-balloon-all", "doc-balloon-comments", "doc-balloon-inline"]);
   const PARA_LIST_CMDS = {
     "para-numbering": ["ordered", "문단 번호 서식 적용 완료", "번호 매기기 서식 적용 완료"],
     "para-bullet": ["bullet", "글머리표 서식 적용 완료", "글머리 기호 서식 적용 완료"],

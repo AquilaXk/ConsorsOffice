@@ -24,6 +24,7 @@
     "pages-toc-doc", "pages-toc-section", "pages-toc-next",
     "view-reading", "view-fullscreen", "view-multipage", "insert-caption",
     "doc-markup-all", "doc-markup-simple", "doc-markup-none", "doc-markup-original",
+    "doc-balloon-all", "doc-balloon-comments", "doc-balloon-inline",
     "doc-options", "table-header-repeat",
     "paste-text-only", "edit-delete", "edit-select-all",
     "para-tabs", "layout-columns-1", "layout-columns-2", "layout-columns-3", "layout-columns-left", "layout-columns-right", "layout-columns-dialog", "layout-column-break",
@@ -32,6 +33,7 @@
   const ALLOW_WHEN_RESTRICTED = new Set([
     "doc-restrict-editing", "doc-review-pane-toggle", "doc-review-pane-horizontal",
     "doc-markup-all", "doc-markup-simple", "doc-markup-none", "doc-markup-original",
+    "doc-balloon-all", "doc-balloon-comments", "doc-balloon-inline",
     "doc-obj-select-pane", "pages-layout-view", "view-reading", "view-page-thumbnails", "view-pages-toc",
     "doc-options", "doc-properties", "doc-compare", "doc-encrypt", "edit-select-all",
   ]);

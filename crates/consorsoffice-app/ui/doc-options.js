@@ -19,6 +19,7 @@
   const DEFAULTS = Object.freeze({
     // 표시 (PD-462)
     tabMarks: false,
+    showHighlight: true,
     printBackground: false,
     // 일반
     userName: "작성자",
@@ -64,6 +65,7 @@
       }
       options = {
         tabMarks: raw.tabMarks === true,
+        showHighlight: raw.showHighlight !== false,
         printBackground: raw.printBackground === true,
         userName: cleanStr(raw.userName, 64, DEFAULTS.userName),
         userInitials: cleanStr(raw.userInitials, 16, ""),
@@ -95,6 +97,7 @@
     const root = doc?.documentElement;
     if (root) {
       root.dataset[TAB_MARKS_ATTR] = String(options.tabMarks);
+      root.dataset.eoShowHighlight = String(options.showHighlight);
       root.dataset[RULER_UNIT_ATTR] = options.rulerUnit;
       root.dataset.eoMiniToolbar = String(options.miniToolbar);
       root.dataset.eoDragEdit = String(options.dragDropEdit);
@@ -167,6 +170,7 @@
       }
       options = {
         tabMarks: kit.checked("doc-opt-tab-marks"),
+        showHighlight: kit.checked("doc-opt-show-highlight"),
         printBackground: kit.checked("doc-opt-print-background"),
         userName: cleanStr(kit.val("doc-opt-user-name"), 64, DEFAULTS.userName),
         userInitials: cleanStr(kit.val("doc-opt-user-initials"), 16, ""),
@@ -189,6 +193,7 @@
       env = e;
       for (const [checkId, , key] of MARK_SWITCHES) kit.setChecked(checkId, e.editor?.dataset?.[key] === "true");
       kit.setChecked("doc-opt-tab-marks", options.tabMarks);
+      kit.setChecked("doc-opt-show-highlight", options.showHighlight);
       kit.setChecked("doc-opt-print-background", options.printBackground);
       kit.setVal("doc-opt-user-name", options.userName);
       kit.setVal("doc-opt-user-initials", options.userInitials);
@@ -235,6 +240,7 @@
     dragDropEdit: () => options.dragDropEdit,
     defaultPasteMode: () => options.defaultPasteMode,
     tabMarks: () => options.tabMarks,
+    showHighlight: () => options.showHighlight,
     setTabMarks,
     autoCorrectText,
     autoCorrectAtCaret,

@@ -60,13 +60,13 @@
 
   // ---- Reviewing Pane + Markup Mode
 
-  function updateReviewPaneSummary(document, editor) {
+  function updateReviewPaneSummary(document, editor, counts) {
     const pane = document.getElementById("doc-review-pane");
     const summary = document.getElementById("doc-review-summary");
     if (!pane || !editor) return;
-    const insCount = editor.querySelectorAll("ins[data-eo-rev-id]").length;
-    const delCount = editor.querySelectorAll("del[data-eo-rev-id]").length;
-    const commentCount = editor.querySelectorAll("[data-eo-comments] > article[data-eo-comment-id]").length;
+    const insCount = counts?.revisions ? counts.revisions.filter((r) => r.kind === "insert").length : editor.querySelectorAll("ins[data-eo-rev-id]").length;
+    const delCount = counts?.revisions ? counts.revisions.filter((r) => r.kind === "delete").length : editor.querySelectorAll("del[data-eo-rev-id]").length;
+    const commentCount = counts?.comments ? counts.comments.length : editor.querySelectorAll("[data-eo-comments] > article[data-eo-comment-id]").length;
     if (summary) summary.textContent = `삽입 ${insCount} · 삭제 ${delCount} · 메모 ${commentCount}`;
   }
 

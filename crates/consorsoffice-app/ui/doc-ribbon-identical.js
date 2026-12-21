@@ -417,6 +417,10 @@
     ["all", "모든 변경 내용"], ["simple", "메모 및 변경 내용 간단히"],
     ["none", "변경 내용 없음"], ["original", "원본"],
   ]);
+  const BALLOON_OPTIONS = Object.freeze([
+    ["all", "풍선에 변경 내용 표시"], ["comments", "풍선에 메모만 표시"],
+    ["inline", "인라인에 모든 변경 내용 표시"],
+  ]);
 
   function applyMarkupMode(mode) {
     const select = byId("doc-ribbon-markup-mode");
@@ -469,6 +473,29 @@
         });
         menu.appendChild(item);
       }
+      const sep = document.createElement("div");
+      sep.className = "md-sep";
+      sep.setAttribute("role", "separator");
+      menu.appendChild(sep);
+      for (const [value, label] of BALLOON_OPTIONS) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "md-item";
+        item.setAttribute("role", "menuitemradio");
+        item.setAttribute("aria-checked", "false");
+        item.dataset.balloon = value;
+        item.tabIndex = -1;
+        const text = document.createElement("span");
+        text.className = "md-label";
+        text.textContent = label;
+        item.appendChild(text);
+        item.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          closeMarkupMenu(false);
+          host.__CONSORSOFFICE_DOC_NOTES_API__?.setBalloonMode?.(value);
+        });
+        menu.appendChild(item);
+      }
       document.body.appendChild(menu);
       menu.addEventListener("keydown", (ev) => {
         const items = [...menu.querySelectorAll(".md-item")];
@@ -498,7 +525,11 @@
     const editor = byId("doc-editor");
     const current = editor?.dataset?.eoMarkupMode || "simple";
     for (const item of menu.querySelectorAll(".md-item")) {
-      item.setAttribute("aria-checked", String(item.dataset.markup === current));
+      if (item.dataset.markup) item.setAttribute("aria-checked", String(item.dataset.markup === current));
+    }
+    const currentBalloon = host.__CONSORSOFFICE_DOC_NOTES_API__?.balloonMode?.() || "all";
+    for (const item of menu.querySelectorAll(".md-item[data-balloon]")) {
+      item.setAttribute("aria-checked", String(item.dataset.balloon === currentBalloon));
     }
     menu.hidden = false;
     trigger?.setAttribute("aria-expanded", "true");
@@ -508,7 +539,7 @@
     menu.style.left = Math.max(0, Math.round(rect?.left || 0)) + "px";
     menu.style.top = Math.round((rect?.bottom || 0) + 2) + "px";
     document.addEventListener("mousedown", menu._eoOutside, true);
-    (menu.querySelector('.md-item[aria-checked="true"]') || menu.querySelector(".md-item"))?.focus?.();
+    (menu.querySelector('.md-item[data-markup][aria-checked="true"]') || menu.querySelector(".md-item"))?.focus?.();
     return true;
   }
 

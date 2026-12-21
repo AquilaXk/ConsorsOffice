@@ -21,11 +21,12 @@ pub const DOC_TOC_ADD: &str = "@doc-toc-add";
 pub const DOC_CITE_STYLE: &str = "@doc-cite-style";
 pub const DOC_ARRANGE: &str = "@doc-arrange";
 pub const DOC_MARKUP: &str = "@doc-markup";
+pub const DOC_BALLOON: &str = "@doc-balloon";
 pub const DOC_LINENUMBERS: &str = "@doc-linenumbers";
 pub const DOC_SYMBOL: &str = "@doc-symbol";
 
 /// Submenus belonging to the word-processor (`DOC`) native menu bar.
-pub const DOC_SUBMENUS: [TokenSubmenu; 15] = [
+pub const DOC_SUBMENUS: [TokenSubmenu; 16] = [
     TokenSubmenu {
         token: DOC_SYMBOL,
         title: "기호",
@@ -70,6 +71,15 @@ pub const DOC_SUBMENUS: [TokenSubmenu; 15] = [
             "tool:doc-markup-simple",
             "tool:doc-markup-none",
             "tool:doc-markup-original",
+        ],
+    },
+    TokenSubmenu {
+        token: DOC_BALLOON,
+        title: "풍선",
+        lines: &[
+            "tool:doc-balloon-all",
+            "tool:doc-balloon-comments",
+            "tool:doc-balloon-inline",
         ],
     },
     TokenSubmenu {
@@ -436,6 +446,7 @@ const TOOL_DOC: MenuSpec = menu(
         "tool:doc-review-pane",
         "tool:doc-review-pane-h",
         DOC_MARKUP,
+        DOC_BALLOON,
         "tool:doc-restrict-editing",
         "tool:review-comment",
         "tool:doc-comment-delete",

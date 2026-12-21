@@ -1219,6 +1219,18 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   font-weight: 600;
   color: var(--ui-text);
 }
+.doc-review-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-6);
+  background: var(--ui-bg-light);
+  border-bottom: 1px solid var(--ui-border-light);
+  flex-shrink: 0;
+}
+.doc-review-controls .dialog-label { flex: 0 0 auto; }
+.doc-review-select { flex: 1 1 auto; min-width: 0; }
 .doc-review-head .dialog-unit {
   min-width: 0;
   overflow: hidden;
@@ -1539,6 +1551,11 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 #doc-editor[data-eo-markup-mode="simple"] del[data-eo-rev-id] { display: none; }
 #doc-editor[data-eo-markup-mode="simple"] ins[data-eo-rev-id] { text-decoration: none; background: transparent; color: inherit; }
 #doc-editor[data-eo-markup-mode="simple"] p:has(ins[data-eo-rev-id], del[data-eo-rev-id]) { border-left: 2px solid var(--ui-danger); padding-left: 6px; }
+html[data-eo-show-highlight="false"] #doc-editor [data-eo-highlight] { background-color: transparent !important; }
+#doc-editor ins.eo-review-author-hidden,
+#doc-editor del.eo-review-author-hidden { display: none; }
+#doc-editor span.eo-comment-range.eo-review-author-hidden { background: transparent; border-bottom-color: transparent; }
+#doc-editor span.eo-comment-point.eo-review-author-hidden { display: none; }
 #doc-review-pane[data-eo-review-orient="horizontal"] { width: 100%; max-height: 220px; border-left: none; border-top: 1px solid var(--ui-border); }
 .eo-envelope-block { border: 1px solid var(--ui-border-strong); padding: 16px; margin-bottom: 16px; }
 .eo-envelope-from { font-size: 9pt; margin-bottom: 24px; }

@@ -8,7 +8,13 @@
     "mod-endnote", "review-accept-all", "review-reject-all", "review-accept", "review-reject", "review-prev", "review-next",
     "comment-delete", "comment-prev", "comment-next", "comment-show",
     "note-next-footnote", "note-prev-footnote", "note-next-endnote", "note-prev-endnote", "note-show",
+    "doc-balloon-all", "doc-balloon-comments", "doc-balloon-inline",
   ]);
+  const BALLOON_MODES = Object.freeze({
+    all: "풍선에 변경 내용 표시",
+    comments: "풍선에 메모만 표시",
+    inline: "인라인에 모든 변경 내용 표시",
+  });
 
   function formatDisplayDate(iso) {
     const raw = String(iso || "").trim();
@@ -24,6 +30,8 @@
     let savedCommentRange = null;
     let paneDismissed = false;
     let activeCommentId = null;
+    let reviewerFilter = "";
+    let balloonMode = "all";
 
     const editor = () => document.getElementById("doc-editor");
     const isDocOnly = () => getActiveModule?.() === "DOC";
@@ -125,9 +133,87 @@
       return btn;
     }
 
-    function reviewPaneFingerprint(visible, titleText, pinned, comments, revisions) {
+    function authorOf(entry) {
+      return String(entry?.author || N.DEFAULT_AUTHOR);
+    }
+
+    function syncBalloonMenuState() {
+      if (!Object.hasOwn(BALLOON_MODES, balloonMode)) balloonMode = "all";
+      for (const mode of Object.keys(BALLOON_MODES)) {
+        for (const item of document.querySelectorAll(`.md-item[data-studio-menu-cmd="doc-balloon-${mode}"]`)) {
+          item.setAttribute("aria-checked", mode === balloonMode ? "true" : "false");
+        }
+        const dynamic = document.querySelector(`#doc-markup-menu [data-balloon="${mode}"]`);
+        if (dynamic) dynamic.setAttribute("aria-checked", mode === balloonMode ? "true" : "false");
+      }
+      const pane = document.getElementById("doc-review-pane");
+      if (pane) pane.dataset.eoBalloonMode = balloonMode;
+    }
+
+    function setBalloonMode(mode) {
+      if (!Object.hasOwn(BALLOON_MODES, mode)) return { changed: false };
+      balloonMode = mode;
+      lastReviewFingerprint = "";
+      syncBalloonMenuState();
+      syncAll();
+      setFeedback?.(BALLOON_MODES[mode]);
+      return { changed: false };
+    }
+
+    function syncReviewerOptions(comments, revisions) {
+      const select = document.getElementById("doc-reviewer-filter");
+      if (!select) return;
+      const authors = [...new Set([...comments, ...revisions].map(authorOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
+      const signature = authors.join("\u001f");
+      if (select.dataset.eoReviewerSignature !== signature) {
+        select.replaceChildren();
+        const all = document.createElement("option");
+        all.value = "";
+        all.textContent = "모든 검토자";
+        select.appendChild(all);
+        for (const author of authors) {
+          const option = document.createElement("option");
+          option.value = author;
+          option.textContent = author;
+          select.appendChild(option);
+        }
+        select.dataset.eoReviewerSignature = signature;
+        host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select, { rebuild: true });
+      }
+      if (reviewerFilter && !authors.includes(reviewerFilter)) reviewerFilter = "";
+      if (select.value !== reviewerFilter) {
+        select.value = reviewerFilter;
+        host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select);
+      }
+      if (select.disabled !== !authors.length) select.disabled = !authors.length;
+    }
+
+    function setReviewerFilter(author) {
+      const next = String(author ?? "").slice(0, 128);
+      if (reviewerFilter === next) return { changed: false };
+      reviewerFilter = next;
+      lastReviewFingerprint = "";
+      syncAll();
+      setFeedback?.(reviewerFilter ? `검토자: ${reviewerFilter}` : "검토자: 모든 검토자");
+      return { changed: false };
+    }
+
+    function applyReviewerMarkupFilter(root, comments) {
+      if (!root) return;
+      const commentAuthor = new Map((comments || []).map((c) => [String(c.id), authorOf(c)]));
+      for (const el of root.querySelectorAll("ins[data-eo-rev-id], del[data-eo-rev-id]")) {
+        const hidden = Boolean(reviewerFilter) && String(el.dataset.eoRevAuthor || N.DEFAULT_AUTHOR) !== reviewerFilter;
+        el.classList.toggle("eo-review-author-hidden", hidden);
+      }
+      for (const el of root.querySelectorAll("span.eo-comment-range[data-eo-comment-id]")) {
+        const hidden = Boolean(reviewerFilter) && commentAuthor.get(String(el.dataset.eoCommentId)) !== reviewerFilter;
+        el.classList.toggle("eo-review-author-hidden", hidden);
+      }
+    }
+
+    function reviewPaneFingerprint(visible, titleText, pinned, comments, revisions, mode, reviewer) {
       if (!visible) return "hidden";
-      const parts = ["v", titleText, pinned ? "1" : "0", String(activeCommentId ?? ""), String(comments.length), String(revisions.length)];
+      const parts = ["v", titleText, pinned ? "1" : "0", String(activeCommentId ?? ""), String(comments.length), String(revisions.length), mode || "", reviewer || ""];
       for (let i = 0; i < comments.length; i += 1) {
         const c = comments[i];
         parts.push("c", String(c.id), c.author || "", c.date || "", c.initials || "", c.quote || "", c.text || "");
@@ -145,22 +231,28 @@
       const title = document.getElementById("doc-review-title");
       const root = editor();
       if (!pane || !list) return;
+      syncBalloonMenuState();
+      syncReviewerOptions(comments, revisions);
+      applyReviewerMarkupFilter(root, comments);
+      const shownComments = reviewerFilter ? comments.filter((c) => authorOf(c) === reviewerFilter) : comments;
+      const shownRevisions = reviewerFilter ? revisions.filter((r) => authorOf(r) === reviewerFilter) : revisions;
+      const balloonRevisions = balloonMode === "all" ? shownRevisions : [];
       const trackOn = root?.dataset?.eoTrackChanges === "true";
       const pinned = pane.dataset.eoReviewPinned === "1";
-      const hasAny = comments.length > 0 || revisions.length > 0 || trackOn;
+      const hasAny = shownComments.length > 0 || shownRevisions.length > 0 || trackOn;
       if (pinned) paneDismissed = false;
       else if (!hasAny) paneDismissed = false;
       const visible = isDocOnly() && (hasAny || pinned) && !paneDismissed;
       const titleText = !visible
         ? ""
-        : comments.length > 0 && (revisions.length > 0 || trackOn)
+        : shownComments.length > 0 && (shownRevisions.length > 0 || trackOn)
           ? "메모 · 변경 내용"
-          : (revisions.length > 0 || trackOn)
+          : (shownRevisions.length > 0 || trackOn)
             ? "변경 내용"
-            : comments.length > 0
+            : shownComments.length > 0
               ? "메모"
               : "검토 창";
-      const nextFp = reviewPaneFingerprint(visible, titleText, pinned, comments, revisions);
+      const nextFp = reviewPaneFingerprint(visible, titleText, pinned, shownComments, balloonRevisions, balloonMode, reviewerFilter);
       if (!visible) {
         const wasVisible = pane.hidden === false;
         if (pane.hidden !== true) pane.hidden = true;
@@ -176,13 +268,13 @@
       if (wasHidden) pane.hidden = false;
       syncCommentShowMenu(true);
       if (title && title.textContent !== titleText) title.textContent = titleText;
-      host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.updateReviewPaneSummary?.(document, root);
-      const needsRender = (comments.length > 0 || revisions.length > 0 || pinned) && !list.firstChild;
+      host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.updateReviewPaneSummary?.(document, root, { comments: shownComments, revisions: shownRevisions });
+      const needsRender = (shownComments.length > 0 || balloonRevisions.length > 0 || pinned) && !list.firstChild;
       if (nextFp === lastReviewFingerprint && !wasHidden && !needsRender) return;
       lastReviewFingerprint = nextFp;
       syncDock();
       const cards = [];
-      for (const c of comments) {
+      for (const c of shownComments) {
         const card = document.createElement("div");
         card.className = "doc-review-card" + (activeCommentId === c.id ? " active" : "");
         card.dataset.reviewCommentId = String(c.id);
@@ -203,7 +295,7 @@
         card.appendChild(actions);
         cards.push(card);
       }
-      for (const r of revisions) {
+      for (const r of balloonRevisions) {
         const card = document.createElement("div");
         card.className = "doc-review-card doc-review-card--" + r.kind;
         card.dataset.reviewRevId = String(r.id);
@@ -672,6 +764,7 @@
       if (cmd === "comment-delete") return deleteCommentAtCaret();
       if (cmd === "comment-prev" || cmd === "comment-next") return goToComment(cmd === "comment-next" ? 1 : -1);
       if (cmd === "comment-show") return toggleShowComments();
+      if (cmd.startsWith("doc-balloon-")) return setBalloonMode(cmd.slice("doc-balloon-".length));
       return { changed: false };
     }
 
@@ -717,6 +810,9 @@
         syncCommentShowMenu(false);
       });
       document.getElementById("doc-review-pane")?.addEventListener("click", onReviewPaneClick);
+      document.getElementById("doc-reviewer-filter")?.addEventListener("change", (ev) => {
+        setReviewerFilter(ev.target?.value || "");
+      });
       syncAll();
     }
 
@@ -726,6 +822,8 @@
       deleteCommentAtCaret, goToComment, toggleShowComments,
       toggleTrackChanges, recordInsertion, recordDeletion,
       acceptRevision, rejectRevision, acceptAllRevisions, rejectAllRevisions,
+      setBalloonMode, balloonMode: () => balloonMode, balloonModes: BALLOON_MODES,
+      setReviewerFilter, reviewerFilter: () => reviewerFilter,
     };
     host.__CONSORSOFFICE_DOC_NOTES_API__ = api;
     return api;

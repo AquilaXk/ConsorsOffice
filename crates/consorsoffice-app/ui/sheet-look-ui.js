@@ -56,6 +56,7 @@
     // The 글꼴 and 채우기 panes: the colors the selection has ("" none, "mixed", `rrggbb`) and the ones chosen.
     let loadedColors = { fill: "", fontColor: "" };
     let wantColors = {};
+    let suppressSample = false;
 
     const tabs = () => [...document.querySelectorAll("#sheet-numfmt-dialog [data-fmt-tab]")];
     const panes = () => [...document.querySelectorAll("#sheet-numfmt-dialog [data-fmt-pane]")];
@@ -190,11 +191,13 @@
       const availH = Math.max(1, ch - padY - 2);
       const textEl = sample.querySelector?.(".sheet-font-sample-text");
       const tr = textEl?.getBoundingClientRect?.();
+      const sw = sample.scrollWidth;
+      const sh = sample.scrollHeight;
       const hasBox = Boolean(tr && tr.width > 0 && tr.height > 0);
-      const needW = hasBox ? tr.width : (sample.scrollWidth > cw ? sample.scrollWidth : 0);
-      const needH = hasBox ? tr.height : (sample.scrollHeight > ch ? sample.scrollHeight : 0);
-      const overflowX = (hasBox && tr.width > availW) || sample.scrollWidth > cw;
-      const overflowY = (hasBox && tr.height > availH) || sample.scrollHeight > ch;
+      const needW = hasBox ? tr.width : (sw > cw ? sw : 0);
+      const needH = hasBox ? tr.height : (sh > ch ? sh : 0);
+      const overflowX = (hasBox && tr.width > availW) || sw > cw;
+      const overflowY = (hasBox && tr.height > availH) || sh > ch;
       if (!overflowX && !overflowY) return null;
       const ratioW = overflowX && needW > 0 ? availW / needW : 1;
       const ratioH = overflowY && needH > 0 ? availH / needH : 1;
@@ -202,6 +205,7 @@
     }
 
     function updateFontSample() {
+      if (suppressSample) return;
       const sample = $("sheet-font-sample");
       if (!sample) return;
       const ff = val("sheet-font-family-select");
@@ -250,8 +254,8 @@
       return { state, canMerge };
     }
 
-    function loadAlign(ranges) {
-      const states = ops.states(ranges);
+    function loadAlign(ranges, precomputed) {
+      const states = precomputed || ops.states(ranges);
       const { textAlign: h, verticalAlign: v, wrap, textRotation } = states;
       const indent = states.indent || "";
       const shrink = states.shrinkToFit || "";
@@ -288,19 +292,21 @@
       }
     }
 
-    function loadFont(ranges) {
-      const { fontFamily, fontSize } = ops.states(ranges);
+    function loadFont(ranges, precomputed, { sample = true } = {}) {
+      const { fontFamily, fontSize } = precomputed || ops.states(ranges);
       const sizePt = fontSize === "mixed" ? "mixed" : cssPxToPtStr(fontSize);
       loadedFont = { family: fontFamily || "", size: sizePt };
       const famPairs = [...FONT_FAMILIES];
       if (loadedFont.family && loadedFont.family !== "mixed" && !famPairs.some(([v]) => v === loadedFont.family)) {
         famPairs.push([loadedFont.family, loadedFont.family]);
       }
+      suppressSample = true;
       setOptions("sheet-font-family-select", loadedFont.family === "mixed" ? [...MIXED, ...famPairs] : famPairs, loadedFont.family);
       const sizePairs = FONT_SIZES.map((s) => [s, s === "" ? "자동" : s]);
       if (sizePt && sizePt !== "mixed" && !FONT_SIZES.includes(sizePt)) sizePairs.push([sizePt, sizePt]);
       setOptions("sheet-font-size-select", sizePt === "mixed" ? [...MIXED, ...sizePairs] : sizePairs, sizePt);
-      updateFontSample();
+      suppressSample = false;
+      if (sample) updateFontSample();
     }
 
     // The 보호 pane: 잠금 and 숨기기 of the selection. A protected sheet shows them but does not change them.
@@ -325,8 +331,8 @@
       $(sampleId)?.style?.setProperty(prop, rgb ? "#" + rgb : "");
     }
 
-    function loadColors(rg) {
-      const { fill, fontColor } = ops.states(rg);
+    function loadColors(rg, precomputed) {
+      const { fill, fontColor } = precomputed || ops.states(rg);
       loadedColors = { fill, fontColor };
       wantColors = {};
       showColor("fill");
@@ -351,12 +357,14 @@
     function open(pane) {
       ensureControls();
       const ranges = typeof getRanges === "function" ? getRanges() : [getRange()];
-      loadColors(ranges);
-      loadAlign(ranges);
-      loadFont(ranges);
+      const state = ops.states(ranges);
+      loadColors(ranges, state);
+      loadAlign(ranges, state);
+      loadFont(ranges, state, { sample: false });
       loadBorder(ranges);
       loadProtect(ranges);
       showPane(pane);
+      if (pane !== "font") updateFontSample();
     }
 
     // Loads all panes directly from a style object without reading or mutating any sheet cell (PD-476).
@@ -412,10 +420,12 @@
       if (loadedFont.family && !famPairs.some(([vOpt]) => vOpt === loadedFont.family)) {
         famPairs.push([loadedFont.family, loadedFont.family]);
       }
+      suppressSample = true;
       setOptions("sheet-font-family-select", famPairs, loadedFont.family);
       const sizePairs = FONT_SIZES.map((s) => [s, s === "" ? "자동" : s]);
       if (sizePt && !FONT_SIZES.includes(sizePt)) sizePairs.push([sizePt, sizePt]);
       setOptions("sheet-font-size-select", sizePairs, sizePt);
+      suppressSample = false;
       updateFontSample();
 
       const b = st.border || {};

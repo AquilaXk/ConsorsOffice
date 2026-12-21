@@ -265,12 +265,13 @@
     return ranges;
   }
 
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const SRC_ATTRIBUTE = /src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
   const DATA_SRC = /src\s*=\s*["']?data:/i;
   const DATA_GIF_OR_SVG_IMG = /src\s*=\s*["']?\s*data:image\/(?:gif\b|svg\+xml\b)/i;
 
   function utf8BytesOf(text) {
-    if (typeof TextEncoder === "function") return new TextEncoder().encode(text);
+    if (UTF8_ENCODER) return UTF8_ENCODER.encode(text);
     const out = [];
     for (let i = 0; i < text.length; i += 1) {
       const c = text.charCodeAt(i);

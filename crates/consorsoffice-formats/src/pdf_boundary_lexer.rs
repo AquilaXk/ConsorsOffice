@@ -22,30 +22,74 @@ pub(crate) struct PdfNonCodeStep {
     pub(crate) kind: PdfNonCodeKind,
 }
 
-pub(crate) fn is_pdf_ws(b: u8) -> bool {
-    matches!(b, 0x00 | 0x09 | 0x0A | 0x0C | 0x0D | 0x20)
+const BYTE_WS: u8 = 1;
+const BYTE_DELIM: u8 = 2;
+
+const fn pdf_byte_classes() -> [u8; 256] {
+    let mut table = [0u8; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        let b = i as u8;
+        let ws = matches!(b, 0x00 | 0x09 | 0x0A | 0x0C | 0x0D | 0x20);
+        if ws {
+            table[i] |= BYTE_WS;
+        }
+        if ws
+            || matches!(
+                b,
+                b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%'
+            )
+        {
+            table[i] |= BYTE_DELIM;
+        }
+        i += 1;
+    }
+    table
 }
 
+static PDF_BYTE_CLASSES: [u8; 256] = pdf_byte_classes();
+
+#[inline]
+pub(crate) fn is_pdf_ws(b: u8) -> bool {
+    PDF_BYTE_CLASSES[b as usize] & BYTE_WS != 0
+}
+
+#[inline]
 pub(crate) fn is_pdf_delim_or_ws(b: u8) -> bool {
-    is_pdf_ws(b) || b"()<>[]{}/%".contains(&b)
+    PDF_BYTE_CLASSES[b as usize] & BYTE_DELIM != 0
+}
+
+#[inline]
+const fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
 }
 
 pub(crate) fn decode_pdf_name(raw_after_slash: &[u8]) -> String {
+    if !raw_after_slash.contains(&b'#') {
+        if let Ok(text) = std::str::from_utf8(raw_after_slash) {
+            let mut out = String::with_capacity(text.len() + 1);
+            out.push('/');
+            out.push_str(text);
+            return out;
+        }
+    }
     let mut out = Vec::with_capacity(raw_after_slash.len() + 1);
     out.push(b'/');
     let mut i = 0usize;
     while i < raw_after_slash.len() {
-        if raw_after_slash[i] == b'#'
-            && i + 2 < raw_after_slash.len()
-            && raw_after_slash[i + 1].is_ascii_hexdigit()
-            && raw_after_slash[i + 2].is_ascii_hexdigit()
-        {
-            if let Ok(hex_str) = std::str::from_utf8(&raw_after_slash[i + 1..i + 3]) {
-                if let Ok(byte) = u8::from_str_radix(hex_str, 16) {
-                    out.push(byte);
-                    i += 3;
-                    continue;
-                }
+        if raw_after_slash[i] == b'#' && i + 2 < raw_after_slash.len() {
+            if let (Some(hi), Some(lo)) = (
+                hex_nibble(raw_after_slash[i + 1]),
+                hex_nibble(raw_after_slash[i + 2]),
+            ) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
             }
         }
         out.push(raw_after_slash[i]);
@@ -118,25 +162,26 @@ pub(crate) fn parse_indirect_obj_header(
         return None;
     }
     let mut q = pos;
+    let mut obj_num = 0u32;
     while q < limit && bytes[q].is_ascii_digit() {
+        obj_num = obj_num
+            .checked_mul(10)?
+            .checked_add(u32::from(bytes[q] - b'0'))?;
         q += 1;
     }
-    let obj_num = std::str::from_utf8(&bytes[pos..q])
-        .ok()?
-        .parse::<u32>()
-        .ok()?;
     let q_gen = skip_pdf_ws_only(bytes, q, limit);
     if q_gen == q || q_gen >= limit || !bytes[q_gen].is_ascii_digit() {
         return None;
     }
     let mut r = q_gen;
+    let mut gen_num = 0u32;
     while r < limit && bytes[r].is_ascii_digit() {
+        gen_num = gen_num
+            .checked_mul(10)?
+            .checked_add(u32::from(bytes[r] - b'0'))?;
         r += 1;
     }
-    let gen_num = std::str::from_utf8(&bytes[q_gen..r])
-        .ok()?
-        .parse::<u16>()
-        .ok()?;
+    let gen_num = u16::try_from(gen_num).ok()?;
     let r_obj = skip_pdf_ws_only(bytes, r, limit);
     if r_obj == r || r_obj + 3 > limit || !is_standalone_pdf_kw(&bytes[..limit], r_obj, b"obj") {
         return None;
@@ -606,4 +651,39 @@ pub(crate) fn skip_damaged_truncated_stream(bytes: &[u8], stream_start: usize) -
         q += 1;
     }
     bytes.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn byte_class_table_matches_pdf_whitespace_and_delimiters() {
+        for b in 0u8..=255 {
+            assert_eq!(is_pdf_ws(b), matches!(b, 0 | 9 | 10 | 12 | 13 | 32), "{b}");
+            let delim = b"()<>[]{}/%".contains(&b);
+            assert_eq!(is_pdf_delim_or_ws(b), is_pdf_ws(b) || delim, "{b}");
+        }
+    }
+
+    #[test]
+    fn indirect_header_parser_checks_overflow_and_accepts_digits() {
+        assert_eq!(
+            parse_indirect_obj_header(b"12 3 obj", 0, 8),
+            Some((12, 3, 8))
+        );
+        assert_eq!(parse_indirect_obj_header(b"4294967296 1 obj", 0, 16), None);
+        assert_eq!(parse_indirect_obj_header(b"1 70000 obj", 0, 11), None);
+        assert_eq!(parse_indirect_obj_header(b"7 0 obj", 0, 7), Some((7, 0, 7)));
+    }
+
+    #[test]
+    fn pdf_name_decoding_handles_hex_escapes_and_utf8_fallback() {
+        assert_eq!(decode_pdf_name(b"Type"), "/Type");
+        assert_eq!(decode_pdf_name(b"A#20B"), "/A B");
+        assert_eq!(decode_pdf_name(b"#23x23"), "/#x23");
+        assert_eq!(decode_pdf_name(b"F#C3#A9"), "/Fé");
+        assert_eq!(decode_pdf_name(b"bad#FF"), "/bad\u{FFFD}");
+        assert_eq!(decode_pdf_name(b"#ZZ"), "/#ZZ");
+    }
 }

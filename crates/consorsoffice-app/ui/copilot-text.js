@@ -56,9 +56,11 @@
     return cursor >= str.length ? str : str.slice(0, cursor);
   }
 
+  const UTF8_ENCODER = typeof host.TextEncoder === "function" ? new host.TextEncoder() : null;
+
   function utf8ByteLength(value) {
     const str = String(value ?? "");
-    if (typeof host.TextEncoder === "function") return new host.TextEncoder().encode(str).byteLength;
+    if (UTF8_ENCODER) return UTF8_ENCODER.encode(str).byteLength;
     let bytes = 0;
     for (let cursor = 0; cursor < str.length; ) {
       bytes += utf8ByteCost(str.codePointAt(cursor));

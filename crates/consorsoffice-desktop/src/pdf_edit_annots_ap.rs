@@ -11,12 +11,13 @@ use crate::pdf_edit_annots_safe::{
 };
 use hayro_syntax::object::{Dict, MaybeRef, Name, ObjRef, Object, Stream};
 use hayro_syntax::Pdf as ReadPdf;
+use std::collections::HashMap;
 
 /// Deepest nesting and node visits allowed across an `/AP` Form XObject resource graph.
 const MAX_AP_DEPTH: usize = 24;
 const MAX_AP_NODES: usize = 65_536;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum ApRole {
     Any,
     TopForm,
@@ -38,6 +39,8 @@ struct ApWalk<'a> {
     pdf: &'a ReadPdf,
     nodes: usize,
     active: Vec<ObjRef>,
+    /// Largest depth at which each indirect object in a role was already proven safe.
+    proven: HashMap<(ObjRef, ApRole), usize>,
 }
 
 pub(crate) fn is_safe_ap_stream(pdf: &ReadPdf, stream: &Stream<'_>, stream_ref: ObjRef) -> bool {
@@ -45,6 +48,7 @@ pub(crate) fn is_safe_ap_stream(pdf: &ReadPdf, stream: &Stream<'_>, stream_ref: 
         pdf,
         nodes: 0,
         active: vec![stream_ref],
+        proven: HashMap::new(),
     };
     walk.stream_safe(stream, ApRole::TopForm, 0)
 }
@@ -97,12 +101,25 @@ impl<'a> ApWalk<'a> {
                 if self.active.contains(r) {
                     return false;
                 }
+                if self
+                    .proven
+                    .get(&(*r, role))
+                    .is_some_and(|&proven_depth| depth <= proven_depth)
+                {
+                    return true;
+                }
                 let Some(obj) = self.pdf.xref().get::<Object<'a>>((*r).into()) else {
                     return false;
                 };
                 self.active.push(*r);
                 let ok = self.object_safe(&obj, role, depth, true);
                 self.active.pop();
+                if ok {
+                    self.proven
+                        .entry((*r, role))
+                        .and_modify(|proven_depth| *proven_depth = (*proven_depth).max(depth))
+                        .or_insert(depth);
+                }
                 ok
             }
             MaybeRef::NotRef(obj) => self.object_safe(obj, role, depth, false),
@@ -928,7 +945,7 @@ mod tests {
 
     #[test]
     fn ap_depth_and_node_bounds_reject_excessive_graphs_fail_closed() {
-        // 7 nested Form XObjects stay within MAX_AP_DEPTH (24); 9 nested exceed it.
+        // 8 nested Form XObjects stay within MAX_AP_DEPTH (24); 9 nested exceed it.
         let nested_forms = |count: usize| -> Vec<(u32, String)> {
             let mut objs = vec![(
                 5,
@@ -956,7 +973,7 @@ mod tests {
         let too_deep = rebuilt(page_doc("", "", "5 0 R", nested_forms(9)));
         assert!(!first_annot(&read(&too_deep.bytes)).contains_key(b"AP"));
 
-        // Shallow diamond DAG in /Resources /ColorSpace exceeding MAX_AP_NODES (65_536).
+        // Shared diamond DAG: 17 levels = 2^17 leaf paths (over MAX_AP_NODES) without memoization.
         let dag_graph = |levels: usize| -> Vec<(u32, String)> {
             let mut objs =
                 vec![
@@ -975,9 +992,7 @@ mod tests {
             objs.push((7 + levels as u32, "/DeviceRGB".to_string()));
             objs
         };
-        let ok_nodes = rebuilt(page_doc("", "", "5 0 R", dag_graph(14)));
-        assert!(first_annot(&read(&ok_nodes.bytes)).contains_key(b"AP"));
-        let too_many_nodes = rebuilt(page_doc("", "", "5 0 R", dag_graph(17)));
-        assert!(!first_annot(&read(&too_many_nodes.bytes)).contains_key(b"AP"));
+        let shared_dag = rebuilt(page_doc("", "", "5 0 R", dag_graph(17)));
+        assert!(first_annot(&read(&shared_dag.bytes)).contains_key(b"AP"));
     }
 }

@@ -296,7 +296,12 @@
     return "#".repeat(Math.max(1, mark > 0 ? Math.floor(width / mark) : 1));
   }
 
-  const codeWithinBounds = (code) => new TextEncoder().encode(String(code)).length <= MAX_CODE_BYTES && !/[\u0000-\u001f]/.test(code);
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
+  const codeWithinBounds = (code) => {
+    const text = String(code);
+    const byteLength = UTF8_ENCODER ? UTF8_ENCODER.encode(text).length : text.length * 3;
+    return byteLength <= MAX_CODE_BYTES && !/[\u0000-\u001f]/.test(code);
+  };
 
   host.__CONSORSOFFICE_SHEET_NUMFMT__ = Object.freeze({
     MAX_DECIMALS,

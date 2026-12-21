@@ -4,6 +4,7 @@
 (function (host) {
   "use strict";
 
+  const UTF8_ENCODER = typeof host.TextEncoder === "function" ? new host.TextEncoder() : null;
   const MAX_MENTIONS = 4;
   const MAX_ATTACH_FILE_BYTES = 64 * 1024;
   const MAX_MENTION_CONTENT_BYTES = 4096;
@@ -20,7 +21,7 @@
   function utf8Len(str) {
     const fn = host.__CONSORSOFFICE_COPILOT_TEXT__?.utf8ByteLength;
     if (typeof fn === "function") return fn(String(str ?? ""));
-    if (typeof host.TextEncoder === "function") return new host.TextEncoder().encode(String(str ?? "")).byteLength;
+    if (UTF8_ENCODER) return UTF8_ENCODER.encode(String(str ?? "")).byteLength;
     return String(str ?? "").length * 3;
   }
 
@@ -56,8 +57,34 @@
     return dot > 0 && dot < clean.length - 1 ? clean.slice(dot) : "";
   }
 
+  const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+  // The smallest `limit` keys in code-unit order without sorting the whole list (binary insertion,
+  // O(n log k)). Sheet summaries of 10k cells only need the first 12/40 coordinates.
+  function topCoords(coords, limit) {
+    if (!(limit > 0)) return [];
+    const out = [];
+    for (let i = 0; i < coords.length; i += 1) {
+      const key = coords[i];
+      if (out.length === limit && compareCodeUnits(key, out[limit - 1]) >= 0) continue;
+      let lo = 0;
+      let hi = out.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (compareCodeUnits(out[mid], key) <= 0) lo = mid + 1;
+        else hi = mid;
+      }
+      out.splice(lo, 0, key);
+      if (out.length > limit) out.pop();
+    }
+    return out;
+  }
+
   function parseCellRef(coord) {
-    const m = /^([A-Z]+)(\d+)$/.exec(String(coord || "").trim().toUpperCase().replace(/\$/g, ""));
+    const clean = String(coord || "").trim().toUpperCase().replace(/\$/g, "");
+    const shared = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
+    if (typeof shared === "function") return shared(clean);
+    const m = /^([A-Z]+)(\d+)$/.exec(clean);
     if (!m) return null;
     let col = 0;
     for (let i = 0; i < m[1].length; i += 1) col = col * 26 + (m[1].charCodeAt(i) - 64);
@@ -106,7 +133,7 @@
       const lines = [];
       for (const tab of Object.keys(sheetDataStore).slice(0, 8)) {
         const cells = sheetDataStore[tab] || {};
-        const coords = Object.keys(cells).sort((a, b) => a.localeCompare(b)).slice(0, 12);
+        const coords = topCoords(Object.keys(cells), 12);
         const sample = coords.map((c) => `${c}=${cells[c]?.formula || cells[c]?.value || ""}`).join(", ");
         lines.push(`${tab}: ${sample}`);
       }
@@ -205,22 +232,27 @@
 
     if (mod === "DOC") {
       const editor = document.getElementById("doc-editor");
-      const headings = Array.from(editor?.querySelectorAll?.("h1, h2, h3, h4") || [])
+      const collectHeadings = () => Array.from(editor?.querySelectorAll?.("h1, h2, h3, h4") || [])
         .map((h) => String(h.textContent || "").trim())
         .filter(Boolean);
-      if (headings.length > 0) {
+      const collectTables = () => Array.from(editor?.querySelectorAll?.("table") || [])
+        .filter((t) => !t.classList?.contains?.("eo-doc-chart-data"));
+      // On each keystroke only ask whether a heading/table exists; the full DOM walk waits until
+      // the user picks the candidate.
+      const hasHeadings = Boolean(editor?.querySelector?.("h1, h2, h3, h4"));
+      if (hasHeadings) {
         list.push({
           id: "ctx:headings",
           kind: "heading",
           label: "문서 개요",
           icon: "list-bullet",
           keywords: ["개요", "제목", "머리글", "heading", "outline"],
-          resolve: () => ({ id: "ctx:headings", kind: "heading", label: "문서 개요", content: clipUtf8(headings.join("\n"), MAX_MENTION_CONTENT_BYTES) }),
+          resolve: () => ({ id: "ctx:headings", kind: "heading", label: "문서 개요", content: clipUtf8(collectHeadings().join("\n"), MAX_MENTION_CONTENT_BYTES) }),
         });
       }
-      const tables = Array.from(editor?.querySelectorAll?.("table") || [])
-        .filter((t) => !t.classList?.contains?.("eo-doc-chart-data"));
-      if (tables.length > 0) {
+      const firstTable = editor?.querySelector?.("table");
+      const hasTables = Boolean(firstTable && (!firstTable.classList?.contains?.("eo-doc-chart-data") || collectTables().length > 0));
+      if (hasTables) {
         list.push({
           id: "ctx:tables",
           kind: "table",
@@ -228,7 +260,7 @@
           icon: "table",
           keywords: ["표", "테이블", "table"],
           resolve: () => {
-            const rows = tables.slice(0, 4).map((t, i) => `표 ${i + 1}: ${String(t.textContent || "").replace(/\s+/g, " ").trim()}`);
+            const rows = collectTables().slice(0, 4).map((t, i) => `표 ${i + 1}: ${String(t.textContent || "").replace(/\s+/g, " ").trim()}`);
             return { id: "ctx:tables", kind: "table", label: "문서 표", content: clipUtf8(rows.join("\n"), MAX_MENTION_CONTENT_BYTES) };
           },
         });
@@ -243,9 +275,7 @@
           keywords: ["시트", "sheet", tabName.toLowerCase()],
           resolve: () => {
             const cells = sheetDataStore[tabName] || {};
-            const lines = Object.keys(cells)
-              .sort((a, b) => a.localeCompare(b))
-              .slice(0, 40)
+            const lines = topCoords(Object.keys(cells), 40)
               .map((coord) => `${coord}=${cells[coord]?.formula || cells[coord]?.value || ""}`);
             return { id: "ctx:sheet:" + tabName, kind: "sheet", label: tabName, content: clipUtf8(lines.join("\n"), MAX_MENTION_CONTENT_BYTES) };
           },
@@ -645,5 +675,8 @@
     findTriggerMatch,
     readTextFileBounded,
     createMentionController,
+    topCoords,
+    parseCellRef,
+    parseRangeBounds,
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

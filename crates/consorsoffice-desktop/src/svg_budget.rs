@@ -105,22 +105,25 @@ impl NestedSvgGuard<'_> {
 }
 
 /// Checks an SVG document against element, filter, and `<use>`-amplification budgets before
-/// `usvg` parses it.
+/// `usvg` parses it. Element limits and the `<use>` reference graph are collected in one pass over
+/// the bytes (the previous two-pass version walked multi-MB documents twice when they had a
+/// `<use>` or `url()` reference).
 pub fn check_svg_structure(svg: &str) -> Result<(), &'static str> {
-    let (uses, has_url_refs) = scan_counts(svg.as_bytes())?;
-    if uses > 0 || has_url_refs {
-        check_use_expansion(svg)?;
-    }
-    Ok(())
-}
-
-fn scan_counts(bytes: &[u8]) -> Result<(usize, bool), &'static str> {
+    let bytes = svg.as_bytes();
     let mut tags = 0usize;
     let mut depth = 0usize;
     let mut filters = 0usize;
     let mut filter_primitives = 0usize;
     let mut uses = 0usize;
-    let mut has_url_refs = false;
+    let mut nodes: Vec<UseNode> = vec![UseNode {
+        direct: 0,
+        refs: Vec::new(),
+        child_indices: Vec::new(),
+    }];
+    let mut id_map: HashMap<String, usize> = HashMap::new();
+    let mut id_stack: Vec<usize> = vec![0];
+    let mut pushed_id: Vec<bool> = Vec::new();
+    let mut has_refs = false;
     let mut i = 0usize;
 
     while i < bytes.len() {
@@ -134,15 +137,29 @@ fn scan_counts(bytes: &[u8]) -> Result<(usize, bool), &'static str> {
         }
         if bytes.get(i + 1) == Some(&b'/') {
             depth = depth.saturating_sub(1);
+            if pushed_id.pop() == Some(true) && id_stack.len() > 1 {
+                id_stack.pop();
+            }
             i = skip_tag_end(bytes, i + 2);
             continue;
         }
         let (local, name_end) = read_local_name(bytes, i + 1);
         let tag_end = skip_tag_end(bytes, name_end);
+        let attr_end = if tag_end > name_end && bytes[tag_end - 1] == b'>' {
+            let before_gt = tag_end - 1;
+            if before_gt > name_end && bytes[before_gt - 1] == b'/' {
+                before_gt - 1
+            } else {
+                before_gt
+            }
+        } else {
+            tag_end
+        };
         let self_closing = tag_end > name_end
             && bytes[tag_end - 1] == b'>'
             && tag_end >= name_end + 2
             && bytes[tag_end - 2] == b'/';
+
         if !local.is_empty() {
             tags += 1;
             if tags > MAX_SVG_TAGS {
@@ -170,13 +187,45 @@ fn scan_counts(bytes: &[u8]) -> Result<(usize, bool), &'static str> {
                     return Err("SVG <use> 참조 수가 허용 한도를 초과했습니다.");
                 }
             }
-            if !has_url_refs && bytes[name_end..tag_end].windows(4).any(|w| w == b"url(") {
-                has_url_refs = true;
+            let (elem_id, refs) = parse_id_and_refs(svg, name_end, attr_end, local == b"use");
+            if !refs.is_empty() {
+                has_refs = true;
+            }
+            let parent = *id_stack.last().unwrap_or(&0);
+            let mut pushed = false;
+            let active = if let Some(id) = elem_id {
+                let idx = nodes.len();
+                nodes.push(UseNode {
+                    direct: 1,
+                    refs: Vec::new(),
+                    child_indices: Vec::new(),
+                });
+                id_map.entry(id).or_insert(idx);
+                nodes[parent].child_indices.push(idx);
+                if !self_closing {
+                    id_stack.push(idx);
+                    pushed = true;
+                }
+                idx
+            } else {
+                nodes[parent].direct = nodes[parent].direct.saturating_add(1);
+                parent
+            };
+            nodes[active].refs.extend(refs);
+            if !self_closing {
+                pushed_id.push(pushed);
             }
         }
         i = tag_end;
     }
-    Ok((uses, has_url_refs))
+
+    // With no <use> edges or url()/#id references there is no DAG to amplify; the tag count cap
+    // above still applied to a plain document. This preserves the previous fast path for SVGs
+    // that only draw shapes.
+    if uses == 0 && !has_refs {
+        return Ok(());
+    }
+    verify_dag_budget(&nodes, &id_map)
 }
 
 #[inline]
@@ -256,87 +305,6 @@ struct UseNode {
     child_indices: Vec<usize>,
 }
 
-fn check_use_expansion(svg: &str) -> Result<(), &'static str> {
-    let bytes = svg.as_bytes();
-    let mut nodes: Vec<UseNode> = vec![UseNode {
-        direct: 0,
-        refs: Vec::new(),
-        child_indices: Vec::new(),
-    }];
-    let mut id_map: HashMap<String, usize> = HashMap::new();
-    let mut id_stack: Vec<usize> = vec![0];
-    let mut pushed_id: Vec<bool> = Vec::new();
-    let mut i = 0usize;
-
-    while i < bytes.len() {
-        let Some(rel) = find_byte(bytes, i, b'<') else {
-            break;
-        };
-        i += rel;
-        if let Some(next) = skip_non_element(bytes, i) {
-            i = next;
-            continue;
-        }
-        if bytes.get(i + 1) == Some(&b'/') {
-            if pushed_id.pop() == Some(true) && id_stack.len() > 1 {
-                id_stack.pop();
-            }
-            i = skip_tag_end(bytes, i + 2);
-            continue;
-        }
-        let (local, name_end) = read_local_name(bytes, i + 1);
-        let tag_end = skip_tag_end(bytes, name_end);
-        let attr_end = if tag_end > name_end && bytes[tag_end - 1] == b'>' {
-            let before_gt = tag_end - 1;
-            if before_gt > name_end && bytes[before_gt - 1] == b'/' {
-                before_gt - 1
-            } else {
-                before_gt
-            }
-        } else {
-            tag_end
-        };
-        let self_closing = tag_end > name_end
-            && bytes[tag_end - 1] == b'>'
-            && tag_end >= name_end + 2
-            && bytes[tag_end - 2] == b'/';
-
-        if !local.is_empty() {
-            let (elem_id, refs) = parse_id_and_refs(svg, name_end, attr_end, local == b"use");
-            let parent = *id_stack.last().unwrap_or(&0);
-
-            let mut pushed = false;
-            let active = if let Some(id) = elem_id {
-                let idx = nodes.len();
-                nodes.push(UseNode {
-                    direct: 1,
-                    refs: Vec::new(),
-                    child_indices: Vec::new(),
-                });
-                id_map.entry(id).or_insert(idx);
-                nodes[parent].child_indices.push(idx);
-                if !self_closing {
-                    id_stack.push(idx);
-                    pushed = true;
-                }
-                idx
-            } else {
-                nodes[parent].direct = nodes[parent].direct.saturating_add(1);
-                parent
-            };
-
-            nodes[active].refs.extend(refs);
-
-            if !self_closing {
-                pushed_id.push(pushed);
-            }
-        }
-        i = tag_end;
-    }
-
-    verify_dag_budget(&nodes, &id_map)
-}
-
 fn decode_xml_entities(input: &str) -> Cow<'_, str> {
     if !input.contains('&') {
         return Cow::Borrowed(input);
@@ -346,8 +314,12 @@ fn decode_xml_entities(input: &str) -> Cow<'_, str> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'&' {
-            if let Some(semi) = bytes[i..].iter().position(|&b| b == b';') {
-                let entity = &input[i + 1..i + semi];
+            // XML entities are short (`&amp;`, `&#x10FFFF;`); cap the lookahead so a document
+            // full of bare `&` without a following `;` stays linear instead of rescanning.
+            let search_end = bytes.len().min(i + 16);
+            if let Some(rel) = bytes[i + 1..search_end].iter().position(|&b| b == b';') {
+                let semi = i + 1 + rel;
+                let entity = &input[i + 1..semi];
                 let decoded = if let Some(hex) = entity
                     .strip_prefix("#x")
                     .or_else(|| entity.strip_prefix("#X"))
@@ -367,7 +339,7 @@ fn decode_xml_entities(input: &str) -> Cow<'_, str> {
                 };
                 if let Some(ch) = decoded {
                     out.push(ch);
-                    i += semi + 1;
+                    i = semi + 1;
                     continue;
                 }
             }
@@ -458,12 +430,26 @@ fn parse_id_and_refs(
             &svg[val_start..i]
         };
 
+        let is_id = attr_name == b"id";
+        let is_href = is_use && (attr_name == b"href" || attr_name.ends_with(b":href"));
+        // Embedded `data:` URIs are common in multi-MB SVGs and never name an element id or a
+        // fragment reference; do not decode or scan their payload for `url(`.
+        if !is_id
+            && !is_href
+            && !val_raw.contains('&')
+            && (val_raw.trim_start().starts_with("data:") || !val_raw.contains("url("))
+        {
+            continue;
+        }
         let val = decode_xml_entities(val_raw);
         let val_trimmed = val.trim();
+        if !is_id && !is_href && val_trimmed.starts_with("data:") {
+            continue;
+        }
 
-        if attr_name == b"id" && !val_trimmed.is_empty() && elem_id.is_none() {
+        if is_id && !val_trimmed.is_empty() && elem_id.is_none() {
             elem_id = Some(val_trimmed.to_string());
-        } else if is_use && (attr_name == b"href" || attr_name.ends_with(b":href")) {
+        } else if is_href {
             if let Some(fragment) = val_trimmed.strip_prefix('#') {
                 if !fragment.is_empty() && !refs.iter().any(|r| r == fragment) {
                     refs.push(fragment.to_string());
@@ -642,6 +628,19 @@ mod tests {
             check_svg_structure(&filter_bomb).is_err(),
             "DAG amplification via url() attributes must be refused"
         );
+    }
+
+    #[test]
+    fn bare_ampersands_and_large_data_uris_are_scanned_once() {
+        let bare = format!("{};", "&".repeat(20_000));
+        assert_eq!(decode_xml_entities(&bare), bare);
+        assert_eq!(decode_xml_entities("a&amp;b&#x23;c"), "a&b#c");
+
+        let payload = "A".repeat(200_000);
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg"><defs><g id="b"><rect width="1" height="1"/></g></defs><image href="data:image/png;base64,{payload}"/><use href="#b"/></svg>"##
+        );
+        check_svg_structure(&svg).expect("data URI payload must not affect the use graph");
     }
 
     #[test]

@@ -130,6 +130,7 @@
   "test-webui-copilot-revisions-mcp-pd528.mjs": 24,
   "test-webui-copilot-sheet-table-target.mjs": 14,
   "test-webui-copilot-token-opt.mjs": 26,
+  "test-webui-deep-p1-regressions.mjs": 1,
   "test-webui-design-consistency-pd531.mjs": 4,
   "test-webui-design-rules-pd265.mjs": 1,
   "test-webui-desktop-bridge.mjs": 227,

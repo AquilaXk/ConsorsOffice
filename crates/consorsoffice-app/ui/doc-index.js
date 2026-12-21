@@ -39,7 +39,8 @@
   const MSG_COLON = "주 항목과 하위 항목에는 콜론(:)을 쓸 수 없습니다";
   const MSG_NO_PLACE = "본문에서 삽입할 위치를 먼저 선택하세요";
 
-  const bytes = (text) => new TextEncoder().encode(text).length;
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
+  const bytes = (text) => (UTF8_ENCODER ? UTF8_ENCODER.encode(text).length : String(text).length * 3);
   const clean = (text) => String(text ?? "").replaceAll(/\s+/g, " ").replaceAll('"', "'").trim();
   const inBody = (el) => !el.closest("[data-eo-notes], [data-eo-comments], [data-eo-hf], nav.eo-doc-toc");
 

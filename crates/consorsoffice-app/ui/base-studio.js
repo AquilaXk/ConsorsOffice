@@ -3,6 +3,7 @@
 (function (host) {
   "use strict";
 
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const WEEKDAYS_KO = ["일", "월", "화", "수", "목", "금", "토"];
   const VIEW_TABS = Object.freeze([
     { id: "grid", label: "데이터시트 보기" },
@@ -919,7 +920,8 @@
           return { ok: false, error };
         }
       } else if (fmt === "csv" || fmt === "tsv") {
-        const bytes = new TextEncoder().encode(M.toDelimitedText(state, tbl?.id, fmt === "tsv" ? "\t" : ","));
+        const text = M.toDelimitedText(state, tbl?.id, fmt === "tsv" ? "\t" : ",");
+        const bytes = UTF8_ENCODER ? UTF8_ENCODER.encode(text) : new Uint8Array([...text].map((ch) => ch.charCodeAt(0) & 0x7f));
         base64 = host.__CONSORSOFFICE_SHEET_UTILS__?.bytesToBase64?.(bytes) || (typeof Buffer !== "undefined" ? Buffer.from(bytes).toString("base64") : "");
       }
       if (!base64) { setFeedback("내보내기 결과가 비어 있습니다."); return { ok: false, error: "내보내기 결과가 비어 있습니다." }; }

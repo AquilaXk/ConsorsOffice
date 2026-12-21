@@ -19,7 +19,8 @@
   const CONTROLS = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g;
   const SUMMARY_CHARS = 30;
 
-  const utf8Bytes = (text) => new TextEncoder().encode(text).length;
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
+  const utf8Bytes = (text) => (UTF8_ENCODER ? UTF8_ENCODER.encode(text).length : String(text).length * 3);
   // As the file engine's `clean_comment_author`: the cut at the limit is trimmed again, so the name is the same after another pass.
   const cleanAuthor = (raw) => [...String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim()].slice(0, MAX_AUTHOR_CHARS).join("").trimEnd();
 

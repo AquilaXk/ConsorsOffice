@@ -12,6 +12,7 @@
     original: "원본",
   });
 
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const EDIT_LABELS = Object.freeze({
     readOnly: "변경 내용 없음(읽기 전용)",
     comments: "메모",
@@ -41,7 +42,8 @@
   }
 
   async function hashPassword(password, saltHex) {
-    const data = new TextEncoder().encode(String(saltHex) + ":" + String(password));
+    const text = String(saltHex) + ":" + String(password);
+    const data = UTF8_ENCODER ? UTF8_ENCODER.encode(text) : new Uint8Array([...text].map((ch) => ch.charCodeAt(0) & 0x7f));
     if (host.crypto?.subtle?.digest) {
       const digest = await host.crypto.subtle.digest("SHA-256", data);
       return toHex(new Uint8Array(digest));

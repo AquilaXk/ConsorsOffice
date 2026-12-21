@@ -10,6 +10,7 @@
 (function (host) {
   "use strict";
 
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const MAX_TURNS = 6;
   const MAX_LINT_RETRIES = 2;
   const MAX_EMPTY_RETRIES = 2;
@@ -22,10 +23,9 @@
   const PT_PER_TWIP = 0.05;
 
   function utf8ByteLength(str) {
-    if (typeof TextEncoder === "function") {
-      return new TextEncoder().encode(String(str ?? "")).byteLength;
-    }
-    return String(str ?? "").length * 3;
+    const text = String(str ?? "");
+    if (UTF8_ENCODER) return UTF8_ENCODER.encode(text).byteLength;
+    return text.length * 3;
   }
 
   function normalizeIssueSignature(it) {

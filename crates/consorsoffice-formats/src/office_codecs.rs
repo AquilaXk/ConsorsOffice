@@ -150,10 +150,7 @@ impl OoxmlCodec {
             )
         })?;
 
-        let core_title = entries
-            .iter()
-            .find(|e| e.path == "docProps/core.xml")
-            .and_then(|e| std::str::from_utf8(&e.data).ok())
+        let core_title = checked_part(&parts, "docProps/core.xml")
             .and_then(|c_xml| extract_tag_bodies(c_xml, "dc:title").into_iter().next())
             .map(XmlSanitizer::unescape)
             .filter(|s| !s.is_empty());
@@ -545,31 +542,21 @@ impl OoxmlCodec {
         with_styling: bool,
     ) -> Result<(Vec<OdsUnpacked>, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
         let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
-        validate_zip_xml_entries(&entries)?;
+        let parts = checked_zip_xml_entries(&entries)?;
+        let xml_by_path: std::collections::HashMap<&str, &str> = parts.iter().copied().collect();
         let entry_by_path: std::collections::HashMap<&str, &[u8]> = entries
             .iter()
             .map(|e| (e.path.as_str(), e.data.as_slice()))
             .collect();
-        let wb_data = entry_by_path
-            .get("xl/workbook.xml")
-            .copied()
-            .ok_or_else(|| {
-                ConsorsOfficeError::CorruptedContainer(
-                    "XLSX 필수 엔트리 'xl/workbook.xml'이 누락되었습니다.".to_string(),
-                )
-            })?;
-        let wb_xml = std::str::from_utf8(wb_data).map_err(|_| {
-            ConsorsOfficeError::InvalidUtf8("xl/workbook.xml UTF-8 오류".to_string())
+        let wb_xml = *xml_by_path.get("xl/workbook.xml").ok_or_else(|| {
+            ConsorsOfficeError::CorruptedContainer(
+                "XLSX 필수 엔트리 'xl/workbook.xml'이 누락되었습니다.".to_string(),
+            )
         })?;
-        XmlSanitizer::validate_safe_xml(wb_xml)?;
 
         let mut rel_targets: std::collections::HashMap<String, String> =
             std::collections::HashMap::new();
-        if let Some(&rels_data) = entry_by_path.get("xl/_rels/workbook.xml.rels") {
-            let rels_xml = std::str::from_utf8(rels_data).map_err(|_| {
-                ConsorsOfficeError::InvalidUtf8("xl/_rels/workbook.xml.rels UTF-8 오류".to_string())
-            })?;
-            XmlSanitizer::validate_safe_xml(rels_xml)?;
+        if let Some(&rels_xml) = xml_by_path.get("xl/_rels/workbook.xml.rels") {
             for (r_attrs, _) in extract_balanced_elements(rels_xml, "Relationship") {
                 if let (Some(id), Some(target)) = (
                     extract_attr_from_fragment(r_attrs, "Id"),
@@ -588,11 +575,7 @@ impl OoxmlCodec {
         }
 
         let mut shared_strings = SharedStrings::default();
-        if let Some(&sst_data) = entry_by_path.get("xl/sharedStrings.xml") {
-            let sst_xml = std::str::from_utf8(sst_data).map_err(|_| {
-                ConsorsOfficeError::InvalidUtf8("xl/sharedStrings.xml UTF-8 오류".to_string())
-            })?;
-            XmlSanitizer::validate_safe_xml(sst_xml)?;
+        if let Some(&sst_xml) = xml_by_path.get("xl/sharedStrings.xml") {
             shared_strings = read_shared_strings(sst_xml)?;
         }
 
@@ -622,14 +605,13 @@ impl OoxmlCodec {
             sheet_specs[0].2 = SheetState::Visible;
         }
 
-        let styles_xml = entry_by_path
-            .get("xl/styles.xml")
-            .and_then(|d| std::str::from_utf8(d).ok())
-            .filter(|_| with_styling);
+        let styles_xml = with_styling
+            .then(|| xml_by_path.get("xl/styles.xml").copied())
+            .flatten();
         let theme = with_styling.then(|| {
-            entry_by_path
+            xml_by_path
                 .get("xl/theme/theme1.xml")
-                .and_then(|d| std::str::from_utf8(d).ok())
+                .copied()
                 .map_or(DEFAULT_THEME, theme_palette)
         });
         let colors = theme.map(|theme| match styles_xml {
@@ -683,10 +665,18 @@ impl OoxmlCodec {
                     "XLSX 워크시트 파트 '{part_path}'를 여러 시트가 가리킵니다."
                 )));
             }
-            let sheet_xml = std::str::from_utf8(s_data).map_err(|_| {
-                ConsorsOfficeError::InvalidUtf8("xl/worksheets/sheet.xml UTF-8 오류".to_string())
-            })?;
-            XmlSanitizer::validate_safe_xml(sheet_xml)?;
+            let sheet_xml = match xml_by_path.get(part_path).copied() {
+                Some(xml) => xml,
+                None => {
+                    let xml = std::str::from_utf8(s_data).map_err(|_| {
+                        ConsorsOfficeError::InvalidUtf8(
+                            "xl/worksheets/sheet.xml UTF-8 오류".to_string(),
+                        )
+                    })?;
+                    XmlSanitizer::validate_safe_xml(xml)?;
+                    xml
+                }
+            };
             let scan = scan_worksheet(
                 sheet_xml,
                 &shared_strings,

@@ -54,6 +54,7 @@ enum Edit<'a> {
     Rename {
         from: &'a str,
         to: &'a str,
+        from_lower: String,
     },
     RenameBatch {
         pairs: Vec<(&'a str, &'a str)>,
@@ -62,6 +63,7 @@ enum Edit<'a> {
     Range {
         table: &'a SheetTable,
         sheet: &'a str,
+        name_lower: String,
     },
 }
 
@@ -70,8 +72,8 @@ impl Edit<'_> {
     fn may_apply(&self, body: &str) -> bool {
         match self {
             Self::Column { .. } => may_hold_structured_ref(body),
-            Self::Rename { from, .. } => {
-                may_hold_structured_ref(body) || body.to_lowercase().contains(&from.to_lowercase())
+            Self::Rename { from_lower, .. } => {
+                may_hold_structured_ref(body) || body.to_lowercase().contains(from_lower)
             }
             Self::RenameBatch { needles, .. } => {
                 if may_hold_structured_ref(body) {
@@ -80,9 +82,8 @@ impl Edit<'_> {
                 let lower = body.to_lowercase();
                 needles.iter().any(|n| lower.contains(n))
             }
-            Self::Range { table, .. } => {
-                may_hold_structured_ref(body)
-                    || body.to_lowercase().contains(&table.name.to_lowercase())
+            Self::Range { name_lower, .. } => {
+                may_hold_structured_ref(body) || body.to_lowercase().contains(name_lower)
             }
         }
     }
@@ -101,11 +102,12 @@ impl Edit<'_> {
             Self::Column { table, from, to } => {
                 rename_column_refs(body, own.map(|t| t.name.as_str()), table, from, to)
             }
-            Self::Rename { from, to } => rename_table_refs(body, from, to),
+            Self::Rename { from, to, .. } => rename_table_refs(body, from, to),
             Self::RenameBatch { pairs, .. } => rename_tables_refs(body, pairs),
             Self::Range {
                 table,
                 sheet: table_sheet,
+                ..
             } => {
                 let find = |name: &str| {
                     name.eq_ignore_ascii_case(&table.name)
@@ -145,10 +147,15 @@ impl ConsorsOfficeIpcRouter {
                 from: text_field(entries, "from")?,
                 to: text_field(entries, "to")?,
             },
-            "rename" => Edit::Rename {
-                from: text_field(entries, "table")?,
-                to: text_field(entries, "to")?,
-            },
+            "rename" => {
+                let from = text_field(entries, "table")?;
+                let to = text_field(entries, "to")?;
+                Edit::Rename {
+                    from,
+                    to,
+                    from_lower: from.to_lowercase(),
+                }
+            }
             "renameBatch" => {
                 let items = StrictJsonValue::get_field(entries, "renames")
                     .and_then(StrictJsonValue::as_array)
@@ -187,6 +194,7 @@ impl ConsorsOfficeIpcRouter {
                 Edit::Range {
                     table: found,
                     sheet,
+                    name_lower: found.name.to_lowercase(),
                 }
             }
             _ => return Err(bad("op")),

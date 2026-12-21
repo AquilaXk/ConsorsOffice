@@ -10,6 +10,8 @@
   const MAX_SHAPES_WORKBOOK = 256;
   const MAX_SHAPE_TEXT_BYTES = 8192;
   const MAX_SHAPE_OMML_BYTES = 32768;
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
+  const utf8ByteLength = (text) => (UTF8_ENCODER ? UTF8_ENCODER.encode(String(text)).length : String(text).length * 3);
   const MAX_OBJECT_ARRANGE_ENTRIES = 256;
   const MAX_OBJECT_GROUPS_PER_SHEET = 64;
   const MAX_OBJECT_GROUP_MEMBERS = 64;
@@ -56,8 +58,7 @@
   function trimUtf8(str, maxBytes) {
     const s = String(str ?? "");
     if (s.length * 3 <= maxBytes) return s;
-    const enc = new TextEncoder();
-    if (enc.encode(s).length <= maxBytes) return s;
+    if (utf8ByteLength(s) <= maxBytes) return s;
     let out = "";
     let used = 0;
     for (const ch of s) {
@@ -230,7 +231,6 @@
     if (rawList === undefined || rawList === null) return [];
     if (!Array.isArray(rawList)) throw new Error("셀 메모 목록 형식이 올바르지 않습니다.");
     if (rawList.length > MAX_NOTES_PER_SHEET) throw new Error("시트당 셀 메모 수 한도(" + MAX_NOTES_PER_SHEET + "개)를 초과했습니다.");
-    const enc = new TextEncoder();
     const byRef = new Map();
     for (const item of rawList) {
       if (!item || typeof item !== "object") throw new Error("셀 메모 항목이 올바르지 않습니다.");
@@ -238,8 +238,8 @@
       if (!p) throw new Error("유효하지 않은 셀 메모 참조입니다: " + String(item.ref ?? ""));
       const author = String(item.author ?? "");
       const text = String(item.text ?? "");
-      if (enc.encode(author).length > MAX_NOTE_AUTHOR_BYTES) throw new Error("메모 작성자 길이가 256바이트 한도를 초과했습니다.");
-      if (enc.encode(text).length > MAX_NOTE_TEXT_BYTES) throw new Error("메모 본문 길이가 32768바이트 한도를 초과했습니다.");
+      if (utf8ByteLength(author) > MAX_NOTE_AUTHOR_BYTES) throw new Error("메모 작성자 길이가 256바이트 한도를 초과했습니다.");
+      if (utf8ByteLength(text) > MAX_NOTE_TEXT_BYTES) throw new Error("메모 본문 길이가 32768바이트 한도를 초과했습니다.");
       const normRef = refOf(p.row, p.col);
       byRef.set(normRef, { ref: normRef, author, text, visible: item.visible === true });
     }
@@ -325,7 +325,7 @@
   function validateMathOmml(raw) {
     if (typeof raw !== "string") throw new Error("수식 OMML 형식이 올바르지 않습니다.");
     const trimmed = raw.trim();
-    const byteLen = new TextEncoder().encode(trimmed).length;
+    const byteLen = utf8ByteLength(trimmed);
     if (!trimmed.startsWith("<m:oMath") || byteLen > MAX_SHAPE_OMML_BYTES) {
       throw new Error("수식 OMML 크기가 허용 상한을 초과했거나 형식이 올바르지 않습니다.");
     }

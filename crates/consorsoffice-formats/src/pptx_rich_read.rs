@@ -3,10 +3,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::decode_budget::DecodeBudget;
-use crate::office_codecs::validate_zip_xml_entries;
+use crate::office_codecs::checked_zip_xml_entries;
 use crate::ooxml_presentation::{
-    extract_notes_xml_text, parse_slide_size_aspect, read_ppt_rels, resolve_ppt, utf8_entry,
-    SLIDESHOW_MAIN_CT,
+    extract_notes_xml_text, parse_slide_size_aspect, read_ppt_rels, resolve_ppt, SLIDESHOW_MAIN_CT,
 };
 use crate::pptx_comments as pcom;
 use crate::pptx_deck_settings::{
@@ -40,7 +39,14 @@ pub(crate) use crate::xml_stream::local_name as loc;
 /// Unpacks a `.pptx` or `.ppsx` OOXML package into a [`RichSlideDeck`].
 pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
-    validate_zip_xml_entries(&entries)?;
+    let parts = checked_zip_xml_entries(&entries)?;
+    let xml_by_path: HashMap<&str, &str> = parts.iter().copied().collect();
+    let xml_of = |entry: &ZipArchiveEntry| -> Result<&str, ConsorsOfficeError> {
+        xml_by_path
+            .get(entry.path.as_str())
+            .copied()
+            .ok_or_else(|| ConsorsOfficeError::InvalidUtf8(format!("{} UTF-8 오류", entry.path)))
+    };
     let entry_map: HashMap<&str, &ZipArchiveEntry> =
         entries.iter().map(|e| (e.path.as_str(), e)).collect();
     let &pres_entry = entry_map.get("ppt/presentation.xml").ok_or_else(|| {
@@ -48,7 +54,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
             "PPTX 필수 엔트리 'ppt/presentation.xml'이 누락되었습니다.".to_string(),
         )
     })?;
-    let pres_xml = utf8_entry(pres_entry, "ppt/presentation.xml")?;
+    let pres_xml = xml_of(pres_entry)?;
     let title = OoxmlCodec::pptx_title(&entry_map, pres_xml);
     let slideshow_ct = entry_map
         .get("[Content_Types].xml")
@@ -61,7 +67,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
     budget.charge(pres_xml.len(), "PPTX 프레젠테이션")?;
 
     let pres_rels = match entry_map.get("ppt/_rels/presentation.xml.rels") {
-        Some(&e) => read_ppt_rels(utf8_entry(e, "ppt/_rels/presentation.xml.rels")?, "ppt")?,
+        Some(&e) => read_ppt_rels(xml_of(e)?, "ppt")?,
         None => HashMap::new(),
     };
     let ordered_slides =
@@ -106,7 +112,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
     let mut comment_loss = crate::rich_slide_ext::CommentLoss::default();
     let mut consumed_modern: HashSet<String> = HashSet::new();
     for s_entry in ordered_slides {
-        let s_xml = utf8_entry(s_entry, &s_entry.path)?;
+        let s_xml = xml_of(s_entry)?;
         budget.charge(s_xml.len(), "PPTX 슬라이드 XML")?;
         let (dir, file) = s_entry.path.rsplit_once('/').unwrap_or(("", &s_entry.path));
         let rels_path = format!("{dir}/_rels/{file}.rels");
@@ -114,7 +120,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
         let mut legacy_comment_path: Option<String> = None;
         let mut modern_comment_paths: Vec<String> = Vec::new();
         if let Some(&re) = entry_map.get(rels_path.as_str()) {
-            let r_xml = utf8_entry(re, &rels_path)?;
+            let r_xml = xml_of(re)?;
             for (attrs, _) in extract_balanced_elements(r_xml, "Relationship") {
                 let (Some(id), Some(target)) = (
                     extract_attr_from_fragment(attrs, "Id"),
@@ -131,7 +137,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
                     layout_path = Some(tp.clone());
                 } else if rt.ends_with("/notesSlide") && notes.is_empty() {
                     if let Some(&ne) = entry_map.get(tp.as_str()) {
-                        let n_xml = utf8_entry(ne, &tp)?;
+                        let n_xml = xml_of(ne)?;
                         budget.charge(n_xml.len(), "PPTX 노트 XML")?;
                         if let Some(n) = extract_notes_xml_text(n_xml) {
                             notes = n;

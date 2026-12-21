@@ -82,12 +82,24 @@ fn is_number(text: &str) -> bool {
     if matches!(bytes.peek(), Some(b'+' | b'-')) {
         bytes.next();
     }
-    let rest: Vec<u8> = match bytes.peek() {
-        // A word: only these three are numbers, in any case.
-        Some(b'i' | b'I' | b'n' | b'N') => bytes.map(|b| b.to_ascii_lowercase()).collect(),
-        _ => return is_decimal(bytes),
-    };
-    matches!(rest.as_slice(), b"inf" | b"infinity" | b"nan")
+    match bytes.peek() {
+        // A word: only these three are numbers, in any case. Compare in a small stack buffer
+        // (no Vec allocation on cells that hold text).
+        Some(b'i' | b'I' | b'n' | b'N') => {
+            let mut word = [0u8; 8];
+            word[0] = bytes.next().expect("peeked").to_ascii_lowercase();
+            let mut len = 1usize;
+            for byte in bytes {
+                if len == word.len() {
+                    return false;
+                }
+                word[len] = byte.to_ascii_lowercase();
+                len += 1;
+            }
+            matches!(&word[..len], b"inf" | b"infinity" | b"nan")
+        }
+        _ => is_decimal(bytes),
+    }
 }
 
 /// Digits with at most one point (at least one digit around it) and an optional exponent (`e`, a sign, digits).
@@ -700,6 +712,30 @@ mod number_tests;
 
 #[cfg(test)]
 mod tests {
+    use super::is_number;
+
+    #[test]
+    fn is_number_accepts_parser_grammar_without_allocating_for_words() {
+        for yes in [
+            "1",
+            "-1.5",
+            ".5",
+            "1e3",
+            "1E-3",
+            "+inf",
+            "-Infinity",
+            "NAN",
+            "1,234.5",
+        ] {
+            assert!(is_number(yes), "{yes}");
+        }
+        for no in [
+            "", "infinit", "nann", "1e", "1e+", "abc", "--1", "1.2.3", "infinitx",
+        ] {
+            assert!(!is_number(no), "{no}");
+        }
+    }
+
     use super::*;
 
     fn edge_only(top: bool, bottom: bool) -> CellBorders {

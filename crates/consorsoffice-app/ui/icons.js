@@ -550,54 +550,83 @@
   });
 
   // Raw DEFLATE decoder for the embedded DOC/SHEET source-path payloads (stored, fixed and dynamic blocks).
+  const INFLATE_LB = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  const INFLATE_LE = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const INFLATE_DB = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  const INFLATE_DE = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  let INFLATE_FIXED_LIT = null;
+  let INFLATE_FIXED_DIST = null;
+
+  // Canonical Huffman table with an `Int32Array` lookup indexed by the next `max` stream bits:
+  // entry = (code length << 16) | symbol. One peek and shift per symbol instead of a Map lookup
+  // per bit.
+  function inflateHuffTable(lens) {
+    let max = 0;
+    for (const l of lens) if (l > max) max = l;
+    const bl = new Int32Array(max + 1), next = new Int32Array(max + 1);
+    for (const l of lens) if (l) bl[l]++;
+    let code = 0;
+    for (let b = 1; b <= max; b++) { code = (code + bl[b - 1]) << 1; next[b] = code; }
+    const size = 1 << max;
+    const table = new Int32Array(size);
+    for (let i = 0; i < lens.length; i++) {
+      const l = lens[i];
+      if (!l) continue;
+      let c = next[l]++, rev = 0;
+      for (let k = 0; k < l; k++) { rev = (rev << 1) | (c & 1); c >>>= 1; }
+      const entry = (l << 16) | i;
+      for (let idx = rev; idx < size; idx += 1 << l) table[idx] = entry;
+    }
+    return { max, mask: size - 1, table };
+  }
+
   function inflateRaw(bytes) {
     let pos = 0, bitBuf = 0, bitCnt = 0;
+    const loadByte = () => (pos < bytes.length ? bytes[pos++] : 0);
     const bits = (n) => {
-      while (bitCnt < n) { bitBuf |= bytes[pos++] << bitCnt; bitCnt += 8; }
+      while (bitCnt < n) { bitBuf |= loadByte() << bitCnt; bitCnt += 8; }
       const v = bitBuf & ((1 << n) - 1);
       bitBuf >>>= n; bitCnt -= n;
       return v;
     };
-    const huff = (lens) => {
-      let max = 0; for (const l of lens) if (l > max) max = l;
-      const bl = new Array(max + 1).fill(0), next = new Array(max + 1).fill(0), map = new Map();
-      for (const l of lens) if (l) bl[l]++;
-      let code = 0;
-      for (let b = 1; b <= max; b++) { code = (code + bl[b - 1]) << 1; next[b] = code; }
-      for (let i = 0; i < lens.length; i++) if (lens[i]) map.set((lens[i] << 16) | next[lens[i]]++, i);
-      return { max, map };
+    const readByte = () => {
+      if (bitCnt >= 8) { const b = bitBuf & 255; bitBuf >>>= 8; bitCnt -= 8; return b; }
+      return loadByte();
     };
     const decode = (h) => {
-      let code = 0;
-      for (let len = 1; len <= h.max; len++) {
-        code = (code << 1) | bits(1);
-        const sym = h.map.get((len << 16) | code);
-        if (sym !== undefined) return sym;
-      }
-      throw new Error("bad huffman code");
+      while (bitCnt < h.max) { bitBuf |= loadByte() << bitCnt; bitCnt += 8; }
+      const entry = h.table[bitBuf & h.mask];
+      if (!entry) throw new Error("bad huffman code");
+      const len = entry >>> 16;
+      bitBuf >>>= len; bitCnt -= len;
+      return entry & 0xffff;
     };
-    const LB = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258], LE = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
-    const DB = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577], DE = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
     const out = []; let last = 0;
     while (!last) {
       last = bits(1); const type = bits(2);
       if (type === 0) {
-        bitBuf = 0; bitCnt = 0;
-        const len = bytes[pos] | (bytes[pos + 1] << 8); pos += 4;
-        for (let i = 0; i < len; i++) out.push(bytes[pos++]);
+        const drop = bitCnt & 7;
+        bitBuf >>>= drop; bitCnt -= drop;
+        const len = readByte() | (readByte() << 8);
+        readByte(); readByte();
+        for (let i = 0; i < len; i++) out.push(readByte());
         continue;
       }
       let lit, dist;
       if (type === 1) {
-        const ll = new Array(288);
-        for (let i = 0; i < 288; i++) ll[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
-        lit = huff(ll); dist = huff(new Array(32).fill(5));
+        if (!INFLATE_FIXED_LIT) {
+          const ll = new Array(288);
+          for (let i = 0; i < 288; i++) ll[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+          INFLATE_FIXED_LIT = inflateHuffTable(ll);
+          INFLATE_FIXED_DIST = inflateHuffTable(new Array(32).fill(5));
+        }
+        lit = INFLATE_FIXED_LIT; dist = INFLATE_FIXED_DIST;
       } else if (type === 2) {
         const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
         const order = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
         const cl = new Array(19).fill(0);
         for (let i = 0; i < hclen; i++) cl[order[i]] = bits(3);
-        const clh = huff(cl), lens = [];
+        const clh = inflateHuffTable(cl), lens = [];
         while (lens.length < hlit + hdist) {
           const sym = decode(clh);
           if (sym < 16) lens.push(sym);
@@ -607,16 +636,16 @@
             for (let i = 0; i < rep; i++) lens.push(val);
           }
         }
-        lit = huff(lens.slice(0, hlit)); dist = huff(lens.slice(hlit, hlit + hdist));
+        lit = inflateHuffTable(lens.slice(0, hlit)); dist = inflateHuffTable(lens.slice(hlit, hlit + hdist));
       } else throw new Error("bad block type");
       for (;;) {
         const sym = decode(lit);
         if (sym < 256) out.push(sym);
         else if (sym === 256) break;
         else {
-          const len = LB[sym - 257] + bits(LE[sym - 257]);
+          const len = INFLATE_LB[sym - 257] + bits(INFLATE_LE[sym - 257]);
           const di = decode(dist);
-          const d = DB[di] + bits(DE[di]);
+          const d = INFLATE_DB[di] + bits(INFLATE_DE[di]);
           for (let i = 0; i < len; i++) out.push(out[out.length - d]);
         }
       }
@@ -667,10 +696,11 @@
     "XVU9b1w5DPwrwtZ7gvglkinv4YAt9spzEcNlggRI4SLAFUH++w2lt7ZxbvaNJFKc4Yj+dXm9fHq+/M3Ux4xo2Qf+6GDpLJkbqza2+uBGo/scdmJtxD2F/HjD0tOVG2u3mNRIC8+GfKHZyLoT5Z1mHzGllhXbB9anEBVOznVuTPNKw3NkpVHdWEXnPXoa2yojnf2IPpM8GyOv2mzRlWj63icHZh4khT2G4PzgsChsAdqOfOrrvAzg2nffNNXznt2mhTTCBw4e2V1SoxEKQT0ly/CiH11mamHUh30kJqU71jnCap2M9ECeUfuJOkGoMeJ58kP+9r92fL5c31tUuQ8EKO97qqgYRqs3hiTAUlpT56U1VStk1bq0pi4k6xirR50jss0tvOAgtAIwrZiHsEopD0HvaMRAyY3R90g5qjEkUhj8Vr/d2AvPcF6NLKLAWkLg15cQ2mcJUT5T+AWY0IIygJ0+Mp8f8MNnC3NbpCJ3XtpC1LmPIi3VkIgNGyhV+pywsiwna125LCtdxPIjdnvySjfoVoZF+AHDUgWvdUb9c9/nkGcFnzjqNryfd4w7h7dHPHqQCaOdeR8Nvp2XP6FIpNc7+G7eWkbSpyrqeCyuioNLlBA0fDHCo3zjupjnvgG1L9N50wdxeAfRChtMX97VBAV0jtzjCb9MM44lKVoKrCm+JaaK8wCXE1dcjDTf5ykKz/d9A8YT0X1thrblCMljYS7MwznXPvwLrHP5F1gM0B3xdVwQ1maXPNMTqnfMqUn1UjwYLo9OypZ44RmmNcDSEwbzLkx4WdBscJaGe4KUsWqCwFcmURKO0JKU8MDXdhgGkJwDAViN+UAUTd7pTCodaZb/CYMsCdigsS2fsusx8VzznJ88qmyfBlFrDgywwsAaNmsQmUJtlO8yUsDWs84Fnhdx4ZGbJsbPLHUM3ajzoINXC2w0awAiDDxs2WfBqaWt3WQ7ukw0l/zofto2UUGICz1PWM/5ePvetntELj+Bi5xGu23Hfb68XC8/8V/l+fL1+48vf3z79/VyfR5XuvJVsPXn/Z+/sPByHZDW6eXl938=",
   ];
   const decodeSourcePayload = (b64) => JSON.parse(new TextDecoder().decode(inflateRaw(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))));
-  const SOURCE_DATA = decodeSourcePayload(SOURCE_B64);
   const SOURCE_COLORS = { INK, MUTED, PAL, BLUE, BLUE_L, NAVY, GREEN, GREEN_L, RED, ORANGE, YELLOW, SKY, WHITE: "#ffffff" };
   const SOURCE_ICONS = {};
-  const SOURCE_GLYPHS = Object.freeze(Object.fromEntries(SOURCE_DATA.t.filter((row) => row[2] === null).map(([name, ids]) => [name, ids.map((i) => SOURCE_DATA.p[i])])));
+  let SOURCE_GLYPHS = null;
+  let ICONS = null;
+  let iconDataReady = false;
   const registerSourceData = (data) => {
     for (const [name, ids, base, accents, scale] of data.t) {
       if (base === null) continue;
@@ -680,11 +710,7 @@
       SOURCE_ICONS[name] = { layers };
     }
   };
-  registerSourceData(SOURCE_DATA);
-  for (const b64 of SHEET_SOURCE_B64) registerSourceData(decodeSourcePayload(b64));
-  for (const b64 of EXTRA_SOURCE_B64) registerSourceData(decodeSourcePayload(b64));
-  delete SOURCE_ICONS["chevron-down-thin"];
-  Object.assign(COLOR_ICONS, SOURCE_ICONS, {
+  const EXTRA_SOURCE_DEFS = {
     // Source Omega geometry rendered filled while SOURCE_GLYPHS keeps the 3-segment array contract.
     symbols: { layers: [{ d: "M12 2C17.5228 2 22 6.47715 22 12C22 14.5534 20.7622 16.7268 19.4785 18.3008C18.7209 19.2297 17.9248 19.9758 17.3047 20.5H21.25C21.6642 20.5 22 20.8358 22 21.25C22 21.6642 21.6642 22 21.25 22H16.0791C15.5222 22 15.0646 21.5766 15.0098 21.0342L15.0039 20.9248L15.0117 20.792C15.0494 20.4866 15.216 20.215 15.4619 20.04L15.9131 19.7012C16.4979 19.2418 17.4369 18.4305 18.3154 17.3535C19.4926 15.9103 20.5 14.0652 20.5 12C20.5 7.30558 16.6944 3.5 12 3.5C7.30558 3.5 3.5 7.30558 3.5 12C3.5 14.0652 4.5074 15.9103 5.68457 17.3535C6.85574 18.7893 8.13434 19.7527 8.53809 20.04C8.81907 20.24 8.99609 20.5662 8.99609 20.9248C8.99605 21.5186 8.51473 22 7.9209 22H2.75C2.33579 22 2 21.6642 2 21.25C2 20.8358 2.33579 20.5 2.75 20.5H6.69531C6.07518 19.9758 5.27914 19.2297 4.52148 18.3008C3.2378 16.7268 2 14.5534 2 12C2 6.47715 6.47715 2 12 2Z", fill: INK }] },
     // Blocked linked-picture placeholder icon (PD-542, 24x24 MIT source path 1:1, see THIRD_PARTY_NOTICES.md).
@@ -697,12 +723,27 @@
     // No source counterpart: kept as the reference ribbon drawings.
     "currency-won": { layers: [shape(circle(12, 12, 8.5), PAL, BLUE, 1.6), ink2("M7.2 8.2L9.8 15.8L12 10.6L14.2 15.8L16.8 8.2", BLUE, 1.6), ink2("M8.3 11.4H15.7 M8.3 13.8H15.7", BLUE_L, 1.2)] },
     "even-odd": { layers: [shape("M4 5H10V11H4Z", BLUE_L, BLUE, 1.4), shape("M14 5H20V11H14Z", PAL, INK, 1.4), shape("M4 13H10V19H4Z", PAL, INK, 1.4), shape("M14 13H20V19H14Z", BLUE_L, BLUE, 1.4)] },
-  });
-  Object.freeze(COLOR_ICONS);
+  };
 
-  const ICONS = Object.freeze({ ...STROKE_ICONS, ...COLOR_ICONS, ...SOURCE_GLYPHS });
+  // The base64 + DEFLATE source payloads are large; decode them on first icon use (or first
+  // `ICONS` read) instead of paying the cost on every page load.
+  function ensureIconData() {
+    if (iconDataReady) return;
+    const sourceData = decodeSourcePayload(SOURCE_B64);
+    SOURCE_GLYPHS = Object.freeze(Object.fromEntries(sourceData.t.filter((row) => row[2] === null).map(([name, ids]) => [name, ids.map((i) => sourceData.p[i])])));
+    registerSourceData(sourceData);
+    for (const b64 of SHEET_SOURCE_B64) registerSourceData(decodeSourcePayload(b64));
+    for (const b64 of EXTRA_SOURCE_B64) registerSourceData(decodeSourcePayload(b64));
+    delete SOURCE_ICONS["chevron-down-thin"];
+    Object.assign(COLOR_ICONS, SOURCE_ICONS, EXTRA_SOURCE_DEFS);
+    Object.freeze(COLOR_ICONS);
+    ICONS = Object.freeze({ ...STROKE_ICONS, ...COLOR_ICONS, ...SOURCE_GLYPHS });
+    iconDataReady = true;
+  }
 
-  function createIcon(document, name) {
+  const ICON_TEMPLATES = new WeakMap();
+
+  function buildIcon(document, name) {
     const colorSpec = COLOR_ICONS[name];
     if (colorSpec) {
       const make = typeof document.createElementNS === "function"
@@ -757,6 +798,21 @@
     return svg;
   }
 
+  function createIcon(document, name) {
+    ensureIconData();
+    if (document && typeof document === "object") {
+      const template = ICON_TEMPLATES.get(document)?.get(name);
+      if (template && typeof template.cloneNode === "function") return template.cloneNode(true);
+    }
+    const built = buildIcon(document, name);
+    if (document && typeof document === "object" && typeof built.cloneNode === "function") {
+      let cache = ICON_TEMPLATES.get(document);
+      if (!cache) { cache = new Map(); ICON_TEMPLATES.set(document, cache); }
+      cache.set(name, built.cloneNode(true));
+    }
+    return built;
+  }
+
   const RENDERED_ICON = new WeakMap();
   // Replaces whatever the element showed (a glyph fallback) with the named drawing.
   function setIcon(document, el, name) {
@@ -787,5 +843,7 @@
     setIcon(document, btn, dark ? "sun" : "moon");
   }
 
-  host.__CONSORSOFFICE_ICONS__ = { ICONS, createIcon, setIcon, applyIcons, syncThemeToggle };
+  const ICONS_API = { createIcon, setIcon, applyIcons, syncThemeToggle };
+  Object.defineProperty(ICONS_API, "ICONS", { enumerable: true, get() { ensureIconData(); return ICONS; } });
+  host.__CONSORSOFFICE_ICONS__ = ICONS_API;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

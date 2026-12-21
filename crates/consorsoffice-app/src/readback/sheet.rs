@@ -400,10 +400,8 @@ pub(super) fn write_session_readback(
 
         {
             let engine = session.workbook().sheet(sheet_name).expect("sheet exists");
-            let mut coords: Vec<PackedCellCoordinate> =
-                engine.raw_cells().keys().copied().collect();
-            coords.sort_unstable();
-            for coord in &coords {
+            // The used box is a min/max fold: a full coordinate sort is unnecessary.
+            for coord in engine.raw_cells().keys().copied() {
                 let b = CellBox::cell(coord.row(), coord.col());
                 used = Some(match used {
                     None => b,
@@ -414,7 +412,7 @@ pub(super) fn write_session_readback(
                         col1: prev.col1.max(b.col1),
                     },
                 });
-                if is_formula_cell(engine, *coord) {
+                if is_formula_cell(engine, coord) {
                     formula_count += 1;
                 }
             }
@@ -439,9 +437,16 @@ pub(super) fn write_session_readback(
                     },
                 });
             }
-            let mut val_coords: Vec<PackedCellCoordinate> = values.keys().copied().collect();
-            val_coords.sort_unstable();
-            for coord in val_coords {
+            // Only error cells are needed in coordinate order; sorting every evaluated cell is
+            // O(N log N) for a sheet that usually has few or no errors.
+            let mut error_coords: Vec<PackedCellCoordinate> = values
+                .iter()
+                .filter_map(|(&coord, value)| {
+                    matches!(value, EvaluatedCellValue::Error(_)).then_some(coord)
+                })
+                .collect();
+            error_coords.sort_unstable();
+            for coord in error_coords {
                 if let Some(EvaluatedCellValue::Error(err)) = values.get(&coord) {
                     hist.record(*err);
                     if all_errors.len() < query.max_items {

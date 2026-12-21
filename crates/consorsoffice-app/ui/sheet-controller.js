@@ -557,7 +557,8 @@
       getActiveSheetCellRef,
       onSelectionChanged: () => {
         format.scheduleToolbarSync();
-        lookOps?.sync();
+        if (typeof lookOps?.scheduleSync === "function") lookOps.scheduleSync();
+        else lookOps?.sync();
         rulesUi?.syncArrow();
         rulesUi?.syncClearMenu();
         host.__CONSORSOFFICE_SHEET_TABLE_BAR__?.sync();

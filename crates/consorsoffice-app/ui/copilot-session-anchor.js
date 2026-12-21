@@ -3,6 +3,7 @@
 (function (host) {
   "use strict";
 
+  const UTF8_ENCODER = typeof host.TextEncoder === "function" ? new host.TextEncoder() : null;
   const REANCHOR_DIFF_RATIO = 0.25;
   const MAX_DELTA_BYTES = 7680;
   const MAX_DELTA_PARAGRAPHS = 64;
@@ -22,9 +23,7 @@
 
   function utf8Len(text) {
     const str = String(text ?? "");
-    if (typeof host.TextEncoder === "function") {
-      return new host.TextEncoder().encode(str).byteLength;
-    }
+    if (UTF8_ENCODER) return UTF8_ENCODER.encode(str).byteLength;
     return str.length * 3;
   }
 

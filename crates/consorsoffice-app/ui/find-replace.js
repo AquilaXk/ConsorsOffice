@@ -28,6 +28,7 @@
     let origin = null; // where the next search starts: { id, offset }
     let composing = false;
     let countTimer = null;
+    let lastSearch = null; // { key, revision, result }: reuse while input blocks and options are unchanged
 
     // The dialog is static markup: its elements are looked up once.
     let elements = null;
@@ -125,15 +126,28 @@
     // ---- search -----------------------------------------------------------------------------
 
     function refresh() {
-      matcher = readMatcher();
-      if (!matcher.ok) {
+      const nextMatcher = readMatcher();
+      if (!nextMatcher.ok) {
+        matcher = nextMatcher;
         current = null;
+        lastSearch = null;
         source.clearHighlight();
         showStatus(matcher.error);
         return null;
       }
-      source.sync(index, sheetOptions());
-      return index.search(matcher);
+      const options = sheetOptions();
+      source.sync(index, options);
+      const optionsKey = (options.wholeCell ? "1" : "0") + (options.formula ? "1" : "0") + (options.workbook ? "1" : "0");
+      const key = nextMatcher.key + "|" + optionsKey;
+      const revision = index.revision();
+      if (lastSearch && lastSearch.key === key && lastSearch.revision === revision) {
+        matcher = nextMatcher;
+        return lastSearch.result;
+      }
+      matcher = nextMatcher;
+      const result = index.search(matcher);
+      lastSearch = { key, revision, result };
+      return result;
     }
 
     // A new query or option: the first match at or after the starting position.

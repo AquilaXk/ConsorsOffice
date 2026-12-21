@@ -3,7 +3,7 @@
 use std::fmt::Write;
 
 use crate::odf_hwpx_codecs::{OdfCodec, OdpUnpacked};
-use crate::office_codecs::validate_zip_xml_entries_for;
+use crate::office_codecs::{checked_part, checked_zip_xml_entries_for};
 use crate::pptx_master::odp_layout_boxes_pt;
 use crate::rich_image_writers::MediaParts;
 use crate::rich_slide::{
@@ -411,7 +411,7 @@ pub(crate) type ExtractedOdp = (
 
 pub(crate) fn extract_odp_rich_parts(bytes: &[u8]) -> Result<ExtractedOdp, ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
-    validate_zip_xml_entries_for(&entries, Some(DocumentFormat::Odp))?;
+    let parts = checked_zip_xml_entries_for(&entries, Some(DocumentFormat::Odp))?;
     if let Some(mime_e) = entries.iter().find(|e| e.path == "mimetype") {
         let actual = std::str::from_utf8(&mime_e.data).unwrap_or_default().trim();
         if actual != OdfCodec::MIMETYPE_ODP {
@@ -424,22 +424,15 @@ pub(crate) fn extract_odp_rich_parts(bytes: &[u8]) -> Result<ExtractedOdp, Conso
             });
         }
     }
-    let read_opt_xml = |path: &str| -> Result<Option<String>, ConsorsOfficeError> {
-        let Some(e) = entries.iter().find(|e| e.path == path) else {
-            return Ok(None);
-        };
-        let xml = std::str::from_utf8(&e.data)
-            .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("ODF {path} UTF-8 오류")))?;
-        XmlSanitizer::validate_safe_xml(xml)?;
-        Ok(Some(xml.to_string()))
-    };
-    let content_xml = read_opt_xml("content.xml")?.ok_or_else(|| {
-        ConsorsOfficeError::CorruptedContainer(
-            "ODF 필수 엔트리 'content.xml'이 누락되었습니다.".to_string(),
-        )
-    })?;
-    let meta_xml = read_opt_xml("meta.xml")?;
-    let styles_xml = read_opt_xml("styles.xml")?;
+    let content_xml = checked_part(&parts, "content.xml")
+        .map(str::to_string)
+        .ok_or_else(|| {
+            ConsorsOfficeError::CorruptedContainer(
+                "ODF 필수 엔트리 'content.xml'이 누락되었습니다.".to_string(),
+            )
+        })?;
+    let meta_xml = checked_part(&parts, "meta.xml").map(str::to_string);
+    let styles_xml = checked_part(&parts, "styles.xml").map(str::to_string);
     Ok((entries, content_xml, meta_xml, styles_xml))
 }
 
@@ -673,7 +666,7 @@ impl OdfCodec {
             Self::MIMETYPE_ODP => Some(DocumentFormat::Odp),
             _ => None,
         };
-        validate_zip_xml_entries_for(&entries, fallback_fmt)?;
+        let parts = checked_zip_xml_entries_for(&entries, fallback_fmt)?;
         if let Some(mime_entry) = entries.iter().find(|e| e.path == "mimetype") {
             let actual_mime = std::str::from_utf8(&mime_entry.data).unwrap_or_default();
             if actual_mime.trim() != expected_mime {
@@ -685,51 +678,14 @@ impl OdfCodec {
                 });
             }
         }
-        let content_entry = entries
-            .iter()
-            .find(|e| e.path == "content.xml")
-            .ok_or_else(|| {
-                ConsorsOfficeError::CorruptedContainer(
-                    "ODF 필수 엔트리 'content.xml'이 누락되었습니다.".to_string(),
-                )
-            })?;
-        let xml = std::str::from_utf8(&content_entry.data).map_err(|_| {
-            ConsorsOfficeError::InvalidUtf8("ODF content.xml UTF-8 오류".to_string())
+        let xml = checked_part(&parts, "content.xml").ok_or_else(|| {
+            ConsorsOfficeError::CorruptedContainer(
+                "ODF 필수 엔트리 'content.xml'이 누락되었습니다.".to_string(),
+            )
         })?;
-        XmlSanitizer::validate_safe_xml(xml)?;
-
-        let meta_xml = if let Some(m_entry) = entries.iter().find(|e| e.path == "meta.xml") {
-            let m_str = std::str::from_utf8(&m_entry.data).map_err(|_| {
-                ConsorsOfficeError::InvalidUtf8("ODF meta.xml UTF-8 오류".to_string())
-            })?;
-            XmlSanitizer::validate_safe_xml(m_str)?;
-            Some(m_str.to_string())
-        } else {
-            None
-        };
-
-        let settings_xml = match entries.iter().find(|e| e.path == "settings.xml") {
-            Some(entry) => {
-                let text = std::str::from_utf8(&entry.data).map_err(|_| {
-                    ConsorsOfficeError::InvalidUtf8("ODF settings.xml UTF-8 오류".to_string())
-                })?;
-                XmlSanitizer::validate_safe_xml(text)?;
-                Some(text.to_string())
-            }
-            None => None,
-        };
-
-        let styles_xml = match entries.iter().find(|e| e.path == "styles.xml") {
-            Some(entry) => {
-                let text = std::str::from_utf8(&entry.data).map_err(|_| {
-                    ConsorsOfficeError::InvalidUtf8("ODF styles.xml UTF-8 오류".to_string())
-                })?;
-                XmlSanitizer::validate_safe_xml(text)?;
-                Some(text.to_string())
-            }
-            None => None,
-        };
-
+        let meta_xml = checked_part(&parts, "meta.xml").map(str::to_string);
+        let settings_xml = checked_part(&parts, "settings.xml").map(str::to_string);
+        let styles_xml = checked_part(&parts, "styles.xml").map(str::to_string);
         Ok((xml.to_string(), meta_xml, settings_xml, styles_xml))
     }
 

@@ -263,6 +263,27 @@
         const boxes = formulaLocalBoxes(entry.formula, view.sheetName, view.maxRows, view.maxCols);
         if (boxes.length > 0) formulaBoxes.set(keyOf(row, col), boxes);
       });
+      // Dependents: build a reverse index (referenced cell -> formula owner cells) once, so each
+      // BFS level is a lookup instead of scanning every formula box against the whole frontier.
+      let dependentsOf = null;
+      if (kind === "dependents" && view.allLevels && formulaBoxes.size > 0) {
+        dependentsOf = new Map();
+        let expanded = 0;
+        for (const [owner, boxes] of formulaBoxes) {
+          for (const b of boxes) {
+            expanded += (b.r2 - b.r1 + 1) * (b.c2 - b.c1 + 1);
+            if (expanded > MAX_SCAN_CELLS) return { error: "scope" };
+            for (let row = b.r1; row <= b.r2; row += 1) {
+              for (let col = b.c1; col <= b.c2; col += 1) {
+                const target = keyOf(row, col);
+                let owners = dependentsOf.get(target);
+                if (!owners) { owners = new Set(); dependentsOf.set(target, owners); }
+                owners.add(owner);
+              }
+            }
+          }
+        }
+      }
       const found = new Set();
       let frontier = new Set(seedKeys);
       const maxSteps = view.allLevels ? MAX_GRAPH_DEPTH : 1;
@@ -284,6 +305,17 @@
                   }
                 }
               }
+            }
+          }
+        } else if (dependentsOf) {
+          for (const fk of frontier) {
+            const owners = dependentsOf.get(fk);
+            if (!owners) continue;
+            for (const k of owners) {
+              if (found.has(k) || seedKeys.has(k)) continue;
+              found.add(k);
+              if (found.size > MAX_SCAN_CELLS) return { error: "scope" };
+              next.add(k);
             }
           }
         } else {

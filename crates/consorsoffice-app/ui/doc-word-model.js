@@ -19,7 +19,8 @@
   const NAME_RE = /^[\p{Alphabetic}_][\p{Alphabetic}\p{N}_]{0,39}$/u;
   // The engine keeps an instruction of at most 256 bytes (`MAX_FIELD_CODE_BYTES`), so the page counts bytes too.
   const MAX_FIELD_CODE = 256;
-  const utf8Bytes = (text) => new TextEncoder().encode(text).length;
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
+  const utf8Bytes = (text) => (UTF8_ENCODER ? UTF8_ENCODER.encode(text).length : String(text).length * 3);
 
   const el = (tag, attrs, data, children) => ({ t: "el", tag, attrs: attrs || {}, data: data || {}, style: {}, children: children || [] });
 

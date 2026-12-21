@@ -441,9 +441,11 @@ impl ConsorsOfficeIpcRouter {
     fn conversion_response_for_save(
         input: SaveResponseInput<'_>,
     ) -> Result<String, ConsorsOfficeError> {
-        let detected_dst = if let Some(pw) = input.encrypted_pw {
-            let plain = decrypt_for_format(input.dst_fmt, input.dst_bytes, pw)?;
-            FormatDetector::detect(&plain, Some(input.dst_fmt.extension())).unwrap_or(input.dst_fmt)
+        // The encrypted bytes just came from `encrypt_for_format(input.dst_fmt, ..)`, so the
+        // container format is already known. Decrypting here only to detect it would run the
+        // 100k-iteration PBKDF2 again on every password-protected save.
+        let detected_dst = if input.encrypted_pw.is_some() {
+            input.dst_fmt
         } else {
             FormatDetector::detect(input.dst_bytes, Some(input.dst_fmt.extension()))
                 .unwrap_or(input.dst_fmt)

@@ -81,34 +81,62 @@
       shrinkToFit: (e) => (e?.style?.shrinkToFit ? "1" : ""),
     };
     const KEYS = Object.keys(readers);
+    const KEYS_WITH_LOCK = [...KEYS, "locked"];
+    let syncFrame = 0;
     const activeRanges = (rgOrList) => {
       if (Array.isArray(rgOrList)) return rgOrList;
       if (rgOrList) return [rgOrList];
       return typeof getRanges === "function" ? getRanges() : [getRange()];
     };
 
-    function states(rgOrList) {
+    function states(rgOrList, withLock = false) {
       const ranges = activeRanges(rgOrList);
-      const map = sheetDataStore[getActiveSheetName()] || {};
+      const sheet = getActiveSheetName();
+      const map = sheetDataStore[sheet] || {};
       const area = multiApi ? multiApi.totalArea(ranges) : (ranges[0].r2 - ranges[0].r1 + 1) * (ranges[0].c2 - ranges[0].c1 + 1);
-      const seen = {};
-      const take = (entry) => {
-        for (const key of KEYS) {
-          const value = readers[key](entry);
-          seen[key] = !(key in seen) ? value : seen[key] === value ? value : "mixed";
-        }
-      };
+      const keys = withLock ? KEYS_WITH_LOCK : KEYS;
+      const allMixed = () => Object.fromEntries(keys.map((key) => [key, "mixed"]));
       // A range past the limit is not scanned (the whole sheet is 17 billion cells): it counts as mixed.
-      if (area > STATE_SCAN_CELLS) return Object.fromEntries(KEYS.map((key) => [key, "mixed"]));
+      if (area > STATE_SCAN_CELLS) {
+        const result = allMixed();
+        if (withLock) result.locked = protectStates(rgOrList).locked;
+        return result;
+      }
+      const protectApi = host.__CONSORSOFFICE_SHEET_PROTECT__;
+      const seen = {};
+      let mixed = 0;
+      // One pass over the selection for every key (and the lock flag when the toolbar sync asks
+      // for it). Stop as soon as every key has mixed values: no later cell can change the answer.
+      const take = (r, c, entry) => {
+        for (let i = 0; i < keys.length; i += 1) {
+          const key = keys[i];
+          if (seen[key] === "mixed") continue;
+          const value = key === "locked"
+            ? (protectApi?.cellUnlocked(sheet, r, c, entry?.style) ? "" : "1")
+            : readers[key](entry);
+          if (!(key in seen)) seen[key] = value;
+          else if (seen[key] !== value) {
+            seen[key] = "mixed";
+            mixed += 1;
+            if (mixed === keys.length) return false;
+          }
+        }
+        return true;
+      };
+      let stop = false;
       if (ranges.length === 1 || !multiApi) {
         const rg = ranges[0];
-        for (let r = rg.r1; r <= rg.r2; r += 1) {
-          for (let c = rg.c1; c <= rg.c2; c += 1) take(map[gridUtils.refOf(r, c)]);
+        for (let r = rg.r1; r <= rg.r2 && !stop; r += 1) {
+          for (let c = rg.c1; c <= rg.c2; c += 1) {
+            if (!take(r, c, map[gridUtils.refOf(r, c)])) { stop = true; break; }
+          }
         }
       } else {
-        multiApi.forEachUniqueCoord(ranges, gridUtils.packCoord, (r, c) => take(map[gridUtils.refOf(r, c)]), STATE_SCAN_CELLS);
+        multiApi.forEachUniqueCoord(ranges, gridUtils.packCoord, (r, c) => {
+          if (!stop && !take(r, c, map[gridUtils.refOf(r, c)])) stop = true;
+        }, STATE_SCAN_CELLS);
       }
-      return Object.fromEntries(KEYS.map((key) => [key, seen[key] ?? ""]));
+      return Object.fromEntries(keys.map((key) => [key, seen[key] ?? ""]));
     }
 
     function walkRanges(ctx, fn) {
@@ -481,9 +509,10 @@
     }
 
     // Pressed and checked states of the buttons and menu items that carry `data-sheet-look`.
-    function sync() {
+    function syncNow() {
       if (getActiveModule() !== "SHEET") return;
-      const state = states(typeof getRanges === "function" ? getRanges() : getRange());
+      const ranges = typeof getRanges === "function" ? getRanges() : getRange();
+      const state = states(ranges, true);
       for (const el of document.querySelectorAll("[data-sheet-look]")) {
         const action = el.dataset.sheetLook;
         let on = null;
@@ -497,10 +526,26 @@
         if (on === null) continue;
         el.setAttribute(el.getAttribute("role") === "menuitemcheckbox" || el.getAttribute("role") === "menuitemradio" ? "aria-checked" : "aria-pressed", String(on));
       }
-      const lockedOn = protectStates().locked === "1";
+      const lockedOn = state.locked === "1";
       for (const el of document.querySelectorAll('.md-item[data-sheet-act="toggle-cell-lock"]')) {
         el.setAttribute("aria-checked", String(lockedOn));
       }
+    }
+
+    function sync() {
+      syncNow();
+    }
+
+    // Selection changes during drag/arrow-key runs arrive many times per frame; one animation
+    // frame coalesces the toolbar scan.
+    function scheduleSync() {
+      if (syncFrame) return;
+      const raf = host.requestAnimationFrame;
+      if (typeof raf !== "function") { syncNow(); return; }
+      syncFrame = raf(() => {
+        syncFrame = 0;
+        syncNow();
+      });
     }
 
     function bind() {
@@ -526,7 +571,7 @@
 
     bind();
     const api = {
-      run, paint, setLook, applyBorders, borderState, protectStates, setColor, setLine, sync, pen, states,
+      run, paint, setLook, applyBorders, borderState, protectStates, setColor, setLine, sync, scheduleSync, pen, states,
       getDrawMode: () => drawMode, setDrawMode,
     };
     host.__CONSORSOFFICE_SHEET_LOOK_OPS__ = api;

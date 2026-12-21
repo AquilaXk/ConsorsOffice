@@ -98,9 +98,17 @@
     let prefix = [0];
     let slotOf = new Map();
     let matcherKey = "";
+    let revision = 0;
 
     function setBlocks(blocks) {
       const n = blocks.length;
+      if (n === ids.length) {
+        let same = true;
+        for (let i = 0; i < n; i += 1) {
+          if (ids[i] !== blocks[i].id || texts[i] !== blocks[i].text) { same = false; break; }
+        }
+        if (same) return;
+      }
       const nextIds = new Array(n);
       const nextTexts = new Array(n);
       const nextMatches = new Array(n);
@@ -117,6 +125,7 @@
       texts = nextTexts;
       matches = nextMatches;
       slotOf = nextSlots;
+      revision += 1;
     }
 
     function updateBlock(id, text) {
@@ -124,6 +133,7 @@
       if (i === undefined || texts[i] === text) return;
       texts[i] = text;
       matches[i] = null;
+      revision += 1;
     }
 
     function search(matcher) {
@@ -185,7 +195,7 @@
       return i === undefined ? "" : texts[i];
     }
 
-    return { setBlocks, updateBlock, search, total, at, neighbour, matchesInBlock, blockText, blockIds: () => ids };
+    return { setBlocks, updateBlock, search, total, at, neighbour, matchesInBlock, blockText, blockIds: () => ids, revision: () => revision };
   }
 
   host.__CONSORSOFFICE_FIND_CORE__ = {

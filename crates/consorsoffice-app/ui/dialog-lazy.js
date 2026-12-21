@@ -32,11 +32,11 @@
       unhydrated: new Set(),
       unhydratedById: new Map(),
       hydrated: new WeakSet(),
-      hydratedIds: new Set(),
+      hydratedCount: 0,
       totalLazy: 0,
       innerIdIndex: null,
       globalEnhancers: [],
-      perDialogHooks: new Map(),
+      perDialogHooks: new WeakMap(),
       dialogShims: new WeakMap(),
       traceHydrate: null,
     };
@@ -141,7 +141,7 @@
     if (typeof dialogOrId === "string") {
       return st.origGetElementById ? st.origGetElementById(dialogOrId) : doc.getElementById(dialogOrId);
     }
-    return dialogOrId;
+    return typeof dialogOrId === "object" ? dialogOrId : null;
   }
 
   function hydrateDialog(dialogOrId, doc = host.document) {
@@ -155,7 +155,7 @@
     st.unhydrated.delete(dlg);
     if (dlg.id) st.unhydratedById.delete(dlg.id);
     st.hydrated.add(dlg);
-    if (dlg.id) st.hydratedIds.add(dlg.id);
+    st.hydratedCount += 1;
     unwrapDialogMethods(dlg, st);
 
     const tpl = findLazyTemplate(dlg);
@@ -176,27 +176,25 @@
 
     runScopedEnhancers(dlg, doc, st);
 
-    if (dlg.id) {
-      const hooks = st.perDialogHooks.get(dlg.id);
-      if (hooks && hooks.length > 0) {
-        st.perDialogHooks.delete(dlg.id);
-        let firstErr = null;
-        try {
-          for (let i = 0; i < hooks.length; i += 1) {
-            try {
-              hooks[i](dlg, doc);
-            } catch (err) {
-              if (!firstErr) firstErr = err;
-            }
-          }
-        } finally {
-          const cs = host.__CONSORSOFFICE_CUSTOM_SELECT__;
-          if (cs?.syncCustomSelect) {
-            for (const sel of dlg.querySelectorAll("select")) cs.syncCustomSelect(sel);
+    const hooks = st.perDialogHooks.get(dlg);
+    if (hooks && hooks.length > 0) {
+      st.perDialogHooks.delete(dlg);
+      let firstErr = null;
+      try {
+        for (let i = 0; i < hooks.length; i += 1) {
+          try {
+            hooks[i](dlg, doc);
+          } catch (err) {
+            if (!firstErr) firstErr = err;
           }
         }
-        if (firstErr) throw firstErr;
+      } finally {
+        const cs = host.__CONSORSOFFICE_CUSTOM_SELECT__;
+        if (cs?.syncCustomSelect) {
+          for (const sel of dlg.querySelectorAll("select")) cs.syncCustomSelect(sel);
+        }
       }
+      if (firstErr) throw firstErr;
     }
     return dlg;
   }
@@ -461,20 +459,20 @@
     return st;
   }
 
-  function onHydrate(dialogId, fn, doc = host.document) {
+  function onHydrate(dialogOrId, fn, doc = host.document) {
     if (typeof fn !== "function" || !doc) return;
     const st = stateOf(doc);
     if (!st.installed) install(doc);
-    const dlg = resolveDialog(dialogId, doc, st);
+    const dlg = resolveDialog(dialogOrId, doc, st);
     if (!dlg) return;
     if (!st.unhydrated.has(dlg)) {
       fn(dlg, doc);
       return;
     }
-    let list = st.perDialogHooks.get(dialogId);
+    let list = st.perDialogHooks.get(dlg);
     if (!list) {
       list = [];
-      st.perDialogHooks.set(dialogId, list);
+      st.perDialogHooks.set(dlg, list);
     }
     list.push(fn);
   }
@@ -508,7 +506,7 @@
     return {
       totalLazy: st.totalLazy,
       pending: st.unhydrated.size,
-      hydrated: st.hydratedIds.size,
+      hydrated: st.hydratedCount,
       indexBuilt: st.innerIdIndex !== null,
     };
   }

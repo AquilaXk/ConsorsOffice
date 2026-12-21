@@ -200,6 +200,56 @@ test("external showModal wrapper runs once on first open and selector edge cases
   assert.equal(lazy.isHydrated("doc-paragraph-dialog", document), true);
 });
 
+test("onHydrate accepts both <dialog> element references and string IDs cleanly", async () => {
+  const { document, host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-lazy-onhydrate-el" });
+  const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+
+  // 1. Register by element reference, hydrate via string ID.
+  const paraDlg = document.getElementById("doc-paragraph-dialog");
+  assert.equal(lazy.isPending(paraDlg, document), true);
+  const paraOrder = [];
+  lazy.onHydrate(paraDlg, (dlg, doc) => {
+    assert.equal(dlg, paraDlg);
+    assert.equal(doc, document);
+    paraOrder.push("by-element");
+  }, document);
+  lazy.onHydrate("doc-paragraph-dialog", (dlg) => {
+    assert.equal(dlg, paraDlg);
+    paraOrder.push("by-id");
+  }, document);
+  assert.deepEqual(paraOrder, [], "hooks must wait until hydration");
+
+  lazy.hydrateDialog("doc-paragraph-dialog", document);
+  assert.deepEqual(paraOrder, ["by-element", "by-id"], "both element- and ID-registered hooks fire in order");
+
+  // Re-hydrating must not re-fire already consumed hooks.
+  lazy.hydrateDialog(paraDlg, document);
+  assert.deepEqual(paraOrder, ["by-element", "by-id"]);
+
+  // Immediate invocation when already hydrated via element reference.
+  let immediateElCalls = 0;
+  lazy.onHydrate(paraDlg, () => { immediateElCalls += 1; }, document);
+  assert.equal(immediateElCalls, 1);
+
+  // 2. Register by element reference, hydrate via showModal().
+  const aboutDlg = document.getElementById("about-dialog");
+  assert.equal(lazy.isPending(aboutDlg, document), true);
+  let aboutElCalls = 0;
+  lazy.onHydrate(aboutDlg, (dlg) => {
+    assert.equal(dlg, aboutDlg);
+    aboutElCalls += 1;
+  }, document);
+  aboutDlg.showModal();
+  assert.equal(aboutElCalls, 1, "element-registered hook fires on showModal()");
+  aboutDlg.close();
+
+  // 3. Invalid non-string, non-object targets are no-ops.
+  let invalidCalls = 0;
+  lazy.onHydrate(123, () => { invalidCalls += 1; }, document);
+  lazy.onHydrate(null, () => { invalidCalls += 1; }, document);
+  assert.equal(invalidCalls, 0);
+});
+
 test("onHydrate hook failure still runs remaining hooks and syncs custom selects before rethrowing", async () => {
   const { document, host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-lazy-hook-err" });
   const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;

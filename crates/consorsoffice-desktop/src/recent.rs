@@ -8,6 +8,7 @@ use crate::windows::{display_name, path_key, WindowKind};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 use tauri::{AppHandle, Manager};
 
 pub const MAX_RECENT: usize = 10;
@@ -31,10 +32,19 @@ pub struct RecentEntry {
 
 /// What the page sees of an entry.
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct RecentView {
     pub id: String,
     pub name: String,
     pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modified_at: Option<u64>,
+}
+
+fn modified_epoch_ms(path: &Path) -> Option<u64> {
+    let modified = fs::metadata(path).ok()?.modified().ok()?;
+    let millis = modified.duration_since(UNIX_EPOCH).ok()?.as_millis();
+    u64::try_from(millis).ok()
 }
 
 /// Opaque, stable id of a path (FNV-1a over the comparison key); it cannot be turned back into a path.
@@ -90,6 +100,7 @@ impl RecentList {
                     id: recent_id(&e.path),
                     name: display_name(&e.path),
                     kind: kind.param(),
+                    modified_at: modified_epoch_ms(&e.path),
                 })
             })
             .collect()
@@ -202,6 +213,8 @@ mod tests {
         );
         assert_eq!(views[0].kind, "SHEET");
         assert_eq!(views[1].kind, "HWP");
+        assert!(views[0].modified_at.is_some());
+        assert!(json.contains("\"modifiedAt\":"));
         let pages_file = dir.join("제안.pages");
         let tpl_file = dir.join("양식.template");
         let pages_bundle = dir.join("번들.PAGES");

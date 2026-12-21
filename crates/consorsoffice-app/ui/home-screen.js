@@ -1,36 +1,71 @@
 (function (host) {
   "use strict";
 
-  // Start screen of a window that has no document yet (PD-098, step 2): a hero with the creation
-  // and open buttons, the recent documents as cards (five per page).
+  // Start screen of a window that has no document yet (PD-098, step 2): left extension rail,
+  // sidebar navigation, recent documents card with sorting and list/grid views, featured templates
+  // card and full template gallery.
   //
   // Adapted from the reference app `apps/studio-host/src/ui/home-screen.ts` (MIT, Copyright (c) 2025-2026
-  // Edward Kim; see THIRD_PARTY_NOTICES.md): the same section structure, class names, page size and
-  // pagination, rewritten as plain JavaScript. ConsorsOffice differences: six "new document" buttons
-  // instead of one, cards show the file name and its kind (the shell never hands paths or previews
-  // to the page, PD-088), and opening a file or a recent document goes through the window bridge.
-  //
-  // Previews (PD-106) follow the reference app's `loadRecentPreview`: the card keeps its skeleton until a picture
-  // arrives. The shell sends the picture embedded in the file as Base64 (never a path or the
-  // document); it is decoded with `createImageBitmap` and drawn into a canvas, so no URL is
-  // involved and the page's image policy does not matter. Any failure leaves the skeleton.
+  // Edward Kim; see THIRD_PARTY_NOTICES.md): keeps the recent-document pagination, opaque-id bridge
+  // contract and preview pipeline (`loadRecentPreview`, PD-106), expanded into the two-pane start
+  // layout with extension rail, local sidebar views, recent sort/view toggles and live templates.
 
   const RECENT_PER_PAGE = 5;
+  const FAVORITES_KEY = "consorsoffice.home.favorites.v1";
+  const TRASH_KEY = "consorsoffice.home.trash.v1";
+  const MAX_STORED_IDS = 128;
+  const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
   const NEW_DOCUMENTS = Object.freeze([
-    { kind: "DOC", icon: "file-doc", title: "문서" },
-    { kind: "PAGES", icon: "file-pages", title: "Pages 문서" },
-    { kind: "HWP", icon: "file-hwp", title: "한글 문서" },
-    { kind: "SHEET", icon: "file-sheet", title: "스프레드시트" },
-    { kind: "SLIDE", icon: "file-slide", title: "프레젠테이션" },
-    { kind: "BASE", icon: "file-base", title: "데이터베이스" },
-    { kind: "BOARD", icon: "file-board", title: "보드" },
-    { kind: "PDF", icon: "file-pdf", title: "PDF 스튜디오" },
-    { kind: "CONV", icon: "file-convert", title: "포맷 변환기" },
+    { kind: "DOC", icon: "file-doc", shortLabel: "DOCX", title: "문서" },
+    { kind: "PAGES", icon: "file-pages", shortLabel: "Pages", title: "Pages 문서" },
+    { kind: "HWP", icon: "file-hwp", shortLabel: "HWP", title: "한글 문서" },
+    { kind: "SHEET", icon: "file-sheet", shortLabel: "XLSX", title: "스프레드시트" },
+    { kind: "SLIDE", icon: "file-slide", shortLabel: "PPTX", title: "프레젠테이션" },
+    { kind: "BASE", icon: "file-base", shortLabel: "BASE", title: "데이터베이스" },
+    { kind: "BOARD", icon: "file-board", shortLabel: "BOARD", title: "보드" },
+    { kind: "PDF", icon: "file-pdf", shortLabel: "PDF", title: "PDF 스튜디오" },
+    { kind: "CONV", icon: "file-convert", shortLabel: "변환", title: "포맷 변환기" },
   ]);
   const KIND_LABELS = Object.freeze({
-    DOC: "문서", PAGES: "Pages 문서", HWP: "한글 문서", SHEET: "스프레드시트", SLIDE: "프레젠테이션", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF", CONV: "포맷 변환기",
+    DOC: "문서",
+    PAGES: "Pages 문서",
+    HWP: "한글 문서",
+    SHEET: "스프레드시트",
+    SLIDE: "프레젠테이션",
+    BASE: "데이터베이스",
+    BOARD: "보드",
+    PDF: "PDF",
+    CONV: "포맷 변환기",
   });
-  const PREVIEW_LINES = ["home-preview-line is-wide", "home-preview-line", "home-preview-line is-short", "home-preview-line is-wide"];
+  const KIND_ICONS = Object.freeze({
+    DOC: "file-doc",
+    PAGES: "file-pages",
+    HWP: "file-hwp",
+    SHEET: "file-sheet",
+    SLIDE: "file-slide",
+    BASE: "file-base",
+    BOARD: "file-board",
+    PDF: "file-pdf",
+    CONV: "file-convert",
+  });
+  const SORT_FIELDS = Object.freeze([
+    { key: "kind", label: "형식" },
+    { key: "name", label: "이름" },
+    { key: "modifiedAt", label: "수정 날짜" },
+  ]);
+  const NAV_TITLES = Object.freeze({
+    home: "최근 문서",
+    recent: "최근 문서",
+    starred: "중요 문서",
+    trash: "휴지통",
+  });
+  const PREVIEW_LINES = [
+    "home-preview-line is-wide",
+    "home-preview-line",
+    "home-preview-line is-short",
+    "home-preview-line is-wide",
+  ];
   const PREVIEW_CELLS = 6;
   const PREVIEW_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/bmp"]);
   // Largest Base64 text accepted: the shell's 1 MiB limit for a drawn first page (PD-142; a picture
@@ -45,7 +80,6 @@
     while (parent.firstChild) parent.firstChild.remove();
   }
 
-  // The picture bytes of a shell reply, or null when the reply is not a small known image.
   function decodePreview(view, env) {
     if (!view || !PREVIEW_MIMES.has(view.mime) || typeof view.base64 !== "string") return null;
     if (view.base64.length === 0 || view.base64.length > PREVIEW_MAX_BASE64_CHARS) return null;
@@ -56,13 +90,76 @@
     }
   }
 
+  function formatModifiedAt(value) {
+    if (value === undefined || value === null || value === "") return "";
+    const ms = typeof value === "number" ? value : Date.parse(String(value));
+    if (!Number.isFinite(ms) || ms <= 0) return "";
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return "";
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const h24 = d.getHours();
+    const period = h24 < 12 ? "오전" : "오후";
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    const min = String(d.getMinutes()).padStart(2, "0");
+    return `${yyyy}/${mm}/${dd} ${period} ${h12}:${min}`;
+  }
+
+  function readIdSet(env, key) {
+    const out = new Set();
+    try {
+      const raw = env?.localStorage?.getItem(key);
+      if (!raw) return out;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return out;
+      for (const item of parsed) {
+        if (typeof item === "string" && ID_PATTERN.test(item)) {
+          out.add(item);
+          if (out.size >= MAX_STORED_IDS) break;
+        }
+      }
+    } catch {
+      // ignore corrupted storage fail-closed
+    }
+    return out;
+  }
+
+  function writeIdSet(env, key, set) {
+    try {
+      env?.localStorage?.setItem(key, JSON.stringify([...set].slice(0, MAX_STORED_IDS)));
+    } catch {
+      // ignore unavailable storage
+    }
+  }
+
   function createHomeScreen(deps) {
     const { document, onOpenRecent } = deps;
+    const onOpenTemplate = typeof deps.onOpenTemplate === "function" ? deps.onOpenTemplate : () => {};
     const onRecover = typeof deps.onRecover === "function" ? deps.onRecover : () => {};
     const onDiscardRecovery = typeof deps.onDiscardRecovery === "function" ? deps.onDiscardRecovery : () => {};
     const env = deps.env || host;
     const loadPreview = typeof deps.loadPreview === "function" ? deps.loadPreview : null;
-    const canDecode = () => typeof env.createImageBitmap === "function" && typeof env.Blob === "function" && typeof env.atob === "function";
+    const canDecode = () =>
+      typeof env.createImageBitmap === "function" &&
+      typeof env.Blob === "function" &&
+      typeof env.atob === "function";
+
+    const favoriteIds = readIdSet(env, FAVORITES_KEY);
+    const trashedIds = readIdSet(env, TRASH_KEY);
+
+    let recents = [];
+    let recoveries = [];
+    let userTemplates = [];
+    let activeNav = "home";
+    let viewMode = "list";
+    let sortKey = "modifiedAt";
+    let sortDir = "desc";
+    let page = 0;
+    let tplCategory = "all";
+    let tplQuery = "";
+    let previewRun = 0;
+    let previewBoxes = [];
 
     function element(tag, className, text) {
       const el = document.createElement(tag);
@@ -77,65 +174,274 @@
       return el;
     }
 
-    function actionButton(title, icon) {
-      const el = button("home-action");
-      if (icon) {
-        const slot = element("span", "home-action-icon");
-        slot.dataset.icon = icon;
-        add(el, slot);
-      }
+    function iconSlot(className, iconName) {
+      const slot = element("span", className);
+      slot.dataset.icon = iconName;
+      slot.setAttribute("aria-hidden", "true");
+      return slot;
+    }
+
+    function paintIcons(scope) {
+      host.__CONSORSOFFICE_ICONS__?.applyIcons(document, scope);
+    }
+
+    function railButton(title, shortLabel, icon, extraClass) {
+      const el = button(extraClass ? "home-action " + extraClass : "home-action");
+      el.title = title;
+      el.setAttribute("aria-label", title);
+      const slot = iconSlot("home-action-icon", icon);
       const text = element("span", "home-action-text");
-      add(text, element("span", "home-action-title", title));
-      add(el, text);
+      add(text, element("span", "home-action-title", shortLabel));
+      add(el, slot, text);
       return el;
     }
 
-    function buildHero() {
-      const hero = element("div", "home-hero");
-      const actions = element("div", "home-actions");
-      const open = actionButton("문서 열기", "folder-open");
-      open.dataset.fileOpen = "true";
-      add(actions, open);
-      for (const doc of NEW_DOCUMENTS) {
-        const el = actionButton(doc.title, doc.icon);
-        el.dataset.windowNew = doc.kind;
-        add(actions, el);
-      }
-      add(hero, actions);
-      return hero;
-    }
+    // ---- Left rail + sidebar ----------------------------------------------------------------
 
     const root = element("section", "home-screen");
     root.id = "home-screen";
     root.hidden = true;
     root.setAttribute("aria-label", "시작 화면");
 
-    const recoverySection = element("section", "home-recovery");
+    const shell = element("div", "home-shell");
+    const aside = element("aside", "home-aside");
+    const brand = element("div", "home-brand");
+    add(
+      brand,
+      iconSlot("home-brand-icon", "consorsoffice-logo"),
+      element("span", "home-brand-name", "ConsorsOffice"),
+    );
+
+    const asideBody = element("div", "home-aside-body");
+
+    // Left narrow extension rail (reuses `.home-hero > .home-actions > .home-action` structure).
+    const hero = element("div", "home-hero");
+    const actions = element("div", "home-actions");
+    actions.setAttribute("role", "group");
+    actions.setAttribute("aria-label", "새 문서");
+
+    const railTplBtn = railButton("템플릿", "템플릿", "home-template", "is-rail-template");
+    railTplBtn.dataset.homeNav = "templates";
+    railTplBtn.setAttribute("aria-pressed", "false");
+    railTplBtn.addEventListener("click", () => setActiveNav(activeNav === "templates" ? "home" : "templates"));
+    add(actions, railTplBtn);
+
+    for (const doc of NEW_DOCUMENTS) {
+      const el = railButton(doc.title, doc.shortLabel, doc.icon);
+      el.dataset.windowNew = doc.kind;
+      el.dataset.kind = doc.kind;
+      add(actions, el);
+    }
+    add(hero, actions);
+
+    // Sidebar navigation menu.
+    const nav = element("nav", "home-nav");
+    nav.setAttribute("aria-label", "홈 메뉴");
+    const navButtons = new Map();
+
+    function createNavItem(key, label, iconName, isFileOpen) {
+      const btn = button("home-nav-item");
+      add(btn, iconSlot("home-nav-icon", iconName), element("span", "home-nav-label", label));
+      if (isFileOpen) {
+        btn.dataset.fileOpen = "true";
+      } else {
+        btn.dataset.homeNav = key;
+        btn.addEventListener("click", () => setActiveNav(key));
+        navButtons.set(key, btn);
+      }
+      return btn;
+    }
+
+    const navPrimary = element("div", "home-nav-group");
+    add(
+      navPrimary,
+      createNavItem("home", "홈", "home", false),
+      createNavItem("computer", "내 컴퓨터", "monitor", true),
+    );
+    const navSep = element("div", "home-nav-sep");
+    navSep.setAttribute("aria-hidden", "true");
+    const navSecondary = element("div", "home-nav-group");
+    add(
+      navSecondary,
+      createNavItem("recent", "최근 문서", "history", false),
+      createNavItem("starred", "중요 문서", "star", false),
+      createNavItem("trash", "휴지통", "trash", false),
+    );
+    add(nav, navPrimary, navSep, navSecondary);
+    add(asideBody, hero, nav);
+    add(aside, brand, asideBody);
+
+    // ---- Right main content -----------------------------------------------------------------
+
+    const main = element("main", "home-main");
+
+    // Recovery section (shown only when recovery snapshots exist).
+    const recoverySection = element("section", "home-recovery home-card");
     recoverySection.hidden = true;
-    const recoveryHeader = element("div", "home-section-header");
+    const recoveryHeader = element("div", "home-card-header");
     const recoveryList = element("div", "home-recovery-list");
     add(recoveryHeader, element("h2", "home-recovery-title", "문서 복구"));
     add(recoverySection, recoveryHeader, recoveryList);
 
-    const recentSection = element("section", "home-recent");
+    // Recent documents card.
+    const recentSection = element("section", "home-recent home-card");
     const header = element("div", "home-section-header");
+    const sectionTitle = element("h2", "home-section-title", "최근 문서");
+    const controls = element("div", "home-recent-controls");
+
+    const emptyTrashBtn = button("home-trash-empty-btn", "휴지통 비우기");
+    emptyTrashBtn.dataset.homeTrashEmpty = "true";
+    emptyTrashBtn.hidden = true;
+    emptyTrashBtn.addEventListener("click", () => {
+      trashedIds.clear();
+      writeIdSet(env, TRASH_KEY, trashedIds);
+      render();
+    });
+
+    const sortGroup = element("div", "home-sort-group");
+    sortGroup.setAttribute("role", "group");
+    sortGroup.setAttribute("aria-label", "정렬");
+    const sortButtons = new Map();
+    for (const def of SORT_FIELDS) {
+      const btn = button("home-sort-btn");
+      btn.dataset.homeSort = def.key;
+      const lbl = element("span", "home-sort-label", def.label);
+      const dirSlot = iconSlot("home-sort-dir", "chevron-down");
+      add(btn, lbl, dirSlot);
+      btn.addEventListener("click", () => {
+        if (sortKey === def.key) {
+          sortDir = sortDir === "desc" ? "asc" : "desc";
+        } else {
+          sortKey = def.key;
+          sortDir = def.key === "modifiedAt" ? "desc" : "asc";
+        }
+        page = 0;
+        render();
+      });
+      sortButtons.set(def.key, { btn, dirSlot });
+      add(sortGroup, btn);
+    }
+
+    const viewToggle = element("div", "home-view-toggle");
+    viewToggle.setAttribute("role", "group");
+    viewToggle.setAttribute("aria-label", "보기 전환");
+    const listViewBtn = button("home-view-btn");
+    listViewBtn.dataset.homeView = "list";
+    listViewBtn.setAttribute("aria-label", "목록 보기");
+    listViewBtn.title = "목록 보기";
+    add(listViewBtn, iconSlot("home-view-icon", "view-list"));
+    listViewBtn.addEventListener("click", () => setViewMode("list"));
+
+    const gridViewBtn = button("home-view-btn");
+    gridViewBtn.dataset.homeView = "grid";
+    gridViewBtn.setAttribute("aria-label", "격자 보기");
+    gridViewBtn.title = "격자 보기";
+    add(gridViewBtn, iconSlot("home-view-icon", "view-grid"));
+    gridViewBtn.addEventListener("click", () => setViewMode("grid"));
+    add(viewToggle, listViewBtn, gridViewBtn);
+
     const pagination = element("div", "home-recent-pagination");
     const prevButton = button("home-recent-page-btn home-recent-page-prev", "이전");
     const pageLabel = element("span", "home-recent-page-label");
     const nextButton = button("home-recent-page-btn home-recent-page-next", "다음");
-    const track = element("div", "home-recent-track");
     add(pagination, prevButton, pageLabel, nextButton);
-    add(header, element("h2", "home-section-title", "최근 문서"), pagination);
+
+    add(controls, emptyTrashBtn, sortGroup, viewToggle, pagination);
+    add(header, sectionTitle, controls);
+
+    const track = element("div", "home-recent-track");
+    track.dataset.view = viewMode;
     add(recentSection, header, track);
-    add(root, buildHero(), recoverySection, recentSection);
 
-    let recents = [];
-    let recoveries = [];
-    let page = 0;
-    let previewRun = 0;
-    let previewBoxes = [];
+    // Templates summary card on Home.
+    const templatesSection = element("section", "home-templates home-card");
+    const templatesHeader = element("div", "home-card-header");
+    add(templatesHeader, element("h2", "home-card-title", "템플릿"));
+    const templatesStrip = element("div", "home-templates-strip");
+    add(templatesSection, templatesHeader, templatesStrip);
 
-    const totalPages = () => Math.ceil(recents.length / RECENT_PER_PAGE);
+    // Expanded Templates gallery view (opened by `+ 더보기` or left rail `템플릿`).
+    const gallerySection = element("section", "home-templates-gallery home-card");
+    gallerySection.hidden = true;
+    const galleryHeader = element("div", "home-tpl-gallery-header");
+    const galleryHeaderLeft = element("div", "home-tpl-gallery-left");
+    const backBtn = button("home-tpl-back-btn");
+    backBtn.dataset.homeTplBack = "true";
+    backBtn.setAttribute("aria-label", "홈으로 돌아가기");
+    add(backBtn, iconSlot("home-tpl-back-icon", "chevron-left"), element("span", "", "홈"));
+    backBtn.addEventListener("click", () => setActiveNav("home"));
+    add(galleryHeaderLeft, backBtn, element("h2", "home-card-title", "템플릿"));
+
+    const searchWrap = element("div", "home-tpl-search-wrap");
+    const searchInput = element("input", "home-tpl-search");
+    searchInput.type = "search";
+    searchInput.placeholder = "템플릿 검색";
+    searchInput.setAttribute("aria-label", "템플릿 검색");
+    searchInput.addEventListener("input", () => {
+      tplQuery = String(searchInput.value || "").trim().toLowerCase();
+      renderTemplateGallery();
+    });
+    add(searchWrap, iconSlot("home-tpl-search-icon", "search"), searchInput);
+    add(galleryHeader, galleryHeaderLeft, searchWrap);
+
+    const galleryBar = element("div", "home-tpl-gallery-bar");
+    const categoryTabs = element("div", "home-tpl-cats");
+    categoryTabs.setAttribute("role", "tablist");
+    categoryTabs.setAttribute("aria-label", "템플릿 범주");
+    const openTplFileBtn = button("home-tpl-open-btn");
+    openTplFileBtn.dataset.homeOpenFile = "true";
+    add(openTplFileBtn, iconSlot("home-tpl-open-icon", "folder-open"), element("span", "", "서식 파일 열기"));
+    openTplFileBtn.addEventListener("click", () => {
+      const openTrigger = navPrimary.querySelector?.("[data-file-open]");
+      openTrigger?.click?.();
+    });
+    add(galleryBar, categoryTabs, openTplFileBtn);
+
+    const galleryGrid = element("div", "home-tpl-grid");
+    add(gallerySection, galleryHeader, galleryBar, galleryGrid);
+
+    add(main, recoverySection, recentSection, templatesSection, gallerySection);
+    add(shell, aside, main);
+    add(root, shell);
+
+    // ---- Filtering & Sorting ----------------------------------------------------------------
+
+    function filteredRecents() {
+      const indexed = recents.map((entry, idx) => ({ entry, idx }));
+      const base = indexed.filter(({ entry }) => {
+        const isTrashed = trashedIds.has(entry.id);
+        if (activeNav === "trash") return isTrashed;
+        if (isTrashed) return false;
+        if (activeNav === "starred") return favoriteIds.has(entry.id);
+        return true;
+      });
+      const dir = sortDir === "asc" ? 1 : -1;
+      base.sort((a, b) => {
+        let cmp = 0;
+        if (sortKey === "name") {
+          cmp = String(a.entry.name || "").localeCompare(String(b.entry.name || ""), "ko");
+        } else if (sortKey === "kind") {
+          const ka = KIND_LABELS[a.entry.kind] || String(a.entry.kind || "");
+          const kb = KIND_LABELS[b.entry.kind] || String(b.entry.kind || "");
+          cmp = ka.localeCompare(kb, "ko") || String(a.entry.name || "").localeCompare(String(b.entry.name || ""), "ko");
+        } else {
+          const ta = typeof a.entry.modifiedAt === "number" ? a.entry.modifiedAt : -1;
+          const tb = typeof b.entry.modifiedAt === "number" ? b.entry.modifiedAt : -1;
+          if (ta !== tb) cmp = ta < tb ? -1 : 1;
+          else return sortDir === "desc" ? a.idx - b.idx : b.idx - a.idx;
+        }
+        if (cmp !== 0) return cmp * dir;
+        return a.idx - b.idx;
+      });
+      return base.map((item) => item.entry);
+    }
+
+    const totalPagesFor = (list) => {
+      if (activeNav === "recent") return list.length === 0 ? 0 : 1;
+      return Math.ceil(list.length / RECENT_PER_PAGE);
+    };
+
+    // ---- Previews ---------------------------------------------------------------------------
 
     function previewSkeleton() {
       const preview = element("div", "home-recent-preview");
@@ -146,39 +452,6 @@
       return preview;
     }
 
-    function recentCard(entry) {
-      const card = button("home-recent-card");
-      card.dataset.recentId = entry.id;
-      card.dataset.kind = entry.kind || "";
-      card.title = entry.name;
-      const meta = element("div", "home-recent-meta");
-      add(meta, element("div", "home-recent-name", entry.name), element("div", "home-recent-path", KIND_LABELS[entry.kind] || ""));
-      const box = previewSkeleton();
-      previewBoxes.push({ id: entry.id, box });
-      add(card, meta, box);
-      card.addEventListener("click", (ev) => {
-        if (ev.stopPropagation) ev.stopPropagation();
-        onOpenRecent(entry.id);
-      });
-      return card;
-    }
-
-    function placeholderCard() {
-      const card = element("div", "home-recent-card is-placeholder");
-      card.setAttribute("aria-hidden", "true");
-      add(card, element("div", "home-recent-meta"), element("div", "home-recent-preview"));
-      return card;
-    }
-
-    function updatePagination() {
-      const pages = totalPages();
-      pagination.hidden = pages <= 1;
-      pageLabel.textContent = pages === 0 ? "" : `${page + 1} / ${pages}`;
-      prevButton.disabled = page === 0;
-      nextButton.disabled = pages === 0 || page >= pages - 1;
-    }
-
-    // Draws the decoded picture into a canvas that replaces the skeleton of one card.
     async function showPreview(box, view) {
       const bytes = decodePreview(view, env);
       if (!bytes) return;
@@ -198,8 +471,6 @@
       box.classList.add("is-loaded");
     }
 
-    // One card after the other, after the cards are on screen; a newer render cancels the run, and a
-    // failure of one card (no picture, decode error) leaves only that skeleton.
     async function loadOnePreview(run, id, box) {
       try {
         const view = await loadPreview(id);
@@ -220,32 +491,303 @@
       if (!loadPreview || !canDecode() || previewBoxes.length === 0) return;
       const run = previewRun;
       const boxes = previewBoxes;
-      env.setTimeout(() => { void loadPreviews(run, boxes); }, 0);
+      env.setTimeout(() => {
+        void loadPreviews(run, boxes);
+      }, 0);
+    }
+
+    // ---- Recent rows & cards ----------------------------------------------------------------
+
+    function toggleFavorite(id) {
+      if (favoriteIds.has(id)) favoriteIds.delete(id);
+      else favoriteIds.add(id);
+      writeIdSet(env, FAVORITES_KEY, favoriteIds);
+      render();
+    }
+
+    function moveToTrash(id) {
+      trashedIds.add(id);
+      writeIdSet(env, TRASH_KEY, trashedIds);
+      render();
+    }
+
+    function restoreFromTrash(id) {
+      trashedIds.delete(id);
+      writeIdSet(env, TRASH_KEY, trashedIds);
+      render();
+    }
+
+    function recentRow(entry) {
+      const row = element("div", "home-recent-row");
+      const card = button("home-recent-card");
+      card.dataset.recentId = entry.id;
+      card.dataset.kind = entry.kind || "";
+      card.title = entry.name;
+
+      const badge = element("span", "home-recent-badge");
+      badge.dataset.kind = entry.kind || "";
+      add(badge, iconSlot("home-recent-icon", KIND_ICONS[entry.kind] || "file-doc"));
+
+      const meta = element("div", "home-recent-meta");
+      const nameEl = element("div", "home-recent-name", entry.name);
+      const sub = element("div", "home-recent-sub");
+      const pathEl = element("div", "home-recent-path", KIND_LABELS[entry.kind] || "");
+      const dateText = formatModifiedAt(entry.modifiedAt);
+      add(sub, pathEl);
+      if (dateText) add(sub, element("div", "home-recent-date", dateText));
+      add(meta, nameEl, sub);
+
+      const box = previewSkeleton();
+      previewBoxes.push({ id: entry.id, box });
+      add(card, badge, meta, box);
+      card.addEventListener("click", (ev) => {
+        if (ev.stopPropagation) ev.stopPropagation();
+        onOpenRecent(entry.id);
+      });
+
+      const rowActions = element("div", "home-recent-row-actions");
+      if (activeNav === "trash") {
+        const restoreBtn = button("home-row-action-btn is-text", "복원");
+        restoreBtn.dataset.recentRestore = entry.id;
+        restoreBtn.addEventListener("click", (ev) => {
+          if (ev.stopPropagation) ev.stopPropagation();
+          restoreFromTrash(entry.id);
+        });
+        add(rowActions, restoreBtn);
+      } else {
+        const starred = favoriteIds.has(entry.id);
+        const starBtn = button("home-row-action-btn" + (starred ? " is-starred" : ""));
+        starBtn.dataset.recentStar = entry.id;
+        starBtn.setAttribute("aria-pressed", starred ? "true" : "false");
+        starBtn.setAttribute("aria-label", starred ? "중요 문서 해제" : "중요 문서");
+        starBtn.title = starred ? "중요 문서 해제" : "중요 문서";
+        add(starBtn, iconSlot("home-row-action-icon", starred ? "star-filled" : "star"));
+        starBtn.addEventListener("click", (ev) => {
+          if (ev.stopPropagation) ev.stopPropagation();
+          toggleFavorite(entry.id);
+        });
+
+        const trashBtn = button("home-row-action-btn");
+        trashBtn.dataset.recentTrash = entry.id;
+        trashBtn.setAttribute("aria-label", "휴지통으로 이동");
+        trashBtn.title = "휴지통으로 이동";
+        add(trashBtn, iconSlot("home-row-action-icon", "trash"));
+        trashBtn.addEventListener("click", (ev) => {
+          if (ev.stopPropagation) ev.stopPropagation();
+          moveToTrash(entry.id);
+        });
+        add(rowActions, starBtn, trashBtn);
+      }
+
+      add(row, card, rowActions);
+      return row;
+    }
+
+    function placeholderCard() {
+      const card = element("div", "home-recent-card is-placeholder");
+      card.setAttribute("aria-hidden", "true");
+      add(card, element("div", "home-recent-meta"), element("div", "home-recent-preview"));
+      return card;
+    }
+
+    function updateControls(list) {
+      const pages = totalPagesFor(list);
+      pagination.hidden = pages <= 1;
+      pageLabel.textContent = pages === 0 ? "" : `${page + 1} / ${pages}`;
+      prevButton.disabled = page === 0;
+      nextButton.disabled = pages === 0 || page >= pages - 1;
+      emptyTrashBtn.hidden = !(activeNav === "trash" && list.length > 0);
+
+      for (const [key, { btn, dirSlot }] of sortButtons.entries()) {
+        const active = key === sortKey;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+        dirSlot.hidden = !active;
+        const iconName = sortDir === "asc" ? "chevron-up" : "chevron-down";
+        if (active && dirSlot.dataset.icon !== iconName) {
+          host.__CONSORSOFFICE_ICONS__?.setIcon(document, dirSlot, iconName);
+        }
+      }
+      listViewBtn.classList.toggle("is-active", viewMode === "list");
+      listViewBtn.setAttribute("aria-pressed", viewMode === "list" ? "true" : "false");
+      gridViewBtn.classList.toggle("is-active", viewMode === "grid");
+      gridViewBtn.setAttribute("aria-pressed", viewMode === "grid" ? "true" : "false");
+      track.dataset.view = viewMode;
+    }
+
+    // ---- Templates card & gallery -----------------------------------------------------------
+
+    function templateButton(entry, cardClass) {
+      const btn = button(cardClass + (entry.wide ? " is-wide" : ""));
+      btn.dataset.homeTemplate = entry.id;
+      btn.dataset.kind = entry.kind;
+      btn.title = entry.name;
+      const tplApi = host.__CONSORSOFFICE_HOME_TEMPLATES__;
+      const thumbWrap = element("div", "home-tpl-thumb" + (entry.wide ? " is-wide" : ""));
+      if (tplApi?.renderThumb) add(thumbWrap, tplApi.renderThumb(document, entry));
+      const meta = element("div", "home-tpl-meta");
+      add(meta, element("span", "home-tpl-name", entry.name));
+      if (cardClass === "home-tpl-gallery-card" && entry.tag) {
+        add(meta, element("span", "home-tpl-tag", entry.tag));
+      }
+      add(btn, thumbWrap, meta);
+      btn.addEventListener("click", (ev) => {
+        if (ev.stopPropagation) ev.stopPropagation();
+        onOpenTemplate(entry);
+      });
+      return btn;
+    }
+
+    function renderFeaturedTemplates() {
+      clear(templatesStrip);
+      const tplApi = host.__CONSORSOFFICE_HOME_TEMPLATES__;
+      const items = tplApi?.featuredTemplates?.() || [];
+      for (const item of items) add(templatesStrip, templateButton(item, "home-tpl-item"));
+      const more = button("home-tpl-more");
+      more.dataset.homeTplMore = "true";
+      more.setAttribute("aria-label", "템플릿 더보기");
+      const circleWrap = element("span", "home-tpl-more-circle");
+      add(circleWrap, iconSlot("home-tpl-more-icon", "home-plus"));
+      add(more, circleWrap, element("span", "home-tpl-name", "더보기"));
+      more.addEventListener("click", () => setActiveNav("templates"));
+      add(templatesStrip, more);
+      paintIcons(templatesStrip);
+    }
+
+    function allTemplates() {
+      const tplApi = host.__CONSORSOFFICE_HOME_TEMPLATES__;
+      const builtIn = tplApi?.CATALOG ? [...tplApi.CATALOG] : [];
+      const userMapped = userTemplates.map((item) => ({
+        id: "user:" + item.id,
+        userTemplateId: item.id,
+        kind: item.format === "template" ? "PAGES" : "DOC",
+        name: item.name,
+        category: "USER",
+        tag: "나의 템플릿",
+        thumb: "user",
+        wide: false,
+      }));
+      return [...userMapped, ...builtIn];
+    }
+
+    function renderTemplateCategories() {
+      clear(categoryTabs);
+      const tplApi = host.__CONSORSOFFICE_HOME_TEMPLATES__;
+      const cats = tplApi?.CATEGORIES || [];
+      for (const cat of cats) {
+        const tab = button("home-tpl-cat-btn");
+        tab.setAttribute("role", "tab");
+        tab.dataset.tplCategory = cat.id;
+        const active = cat.id === tplCategory;
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        tab.textContent = cat.label;
+        tab.addEventListener("click", () => {
+          tplCategory = cat.id;
+          renderTemplateGallery();
+        });
+        add(categoryTabs, tab);
+      }
+    }
+
+    function renderTemplateGallery() {
+      renderTemplateCategories();
+      clear(galleryGrid);
+      const list = allTemplates().filter((item) => {
+        if (tplCategory !== "all" && item.category !== tplCategory) return false;
+        if (!tplQuery) return true;
+        const hay = `${item.name} ${item.tag || ""} ${KIND_LABELS[item.kind] || ""}`.toLowerCase();
+        return hay.includes(tplQuery);
+      });
+      gallerySection.classList.toggle("is-empty", list.length === 0);
+      for (const item of list) add(galleryGrid, templateButton(item, "home-tpl-gallery-card"));
+      paintIcons(gallerySection);
+    }
+
+    async function refreshUserTemplates() {
+      const store = host.__CONSORSOFFICE_USER_TEMPLATE_STORE__;
+      if (!store?.list) {
+        userTemplates = [];
+        return;
+      }
+      try {
+        const items = await store.list();
+        userTemplates = Array.isArray(items) ? items : [];
+      } catch {
+        userTemplates = [];
+      }
+      if (activeNav === "templates") renderTemplateGallery();
+    }
+
+    // ---- Navigation & render ----------------------------------------------------------------
+
+    function syncNavigation() {
+      const isTemplates = activeNav === "templates";
+      recentSection.hidden = isTemplates;
+      templatesSection.hidden = activeNav !== "home";
+      gallerySection.hidden = !isTemplates;
+      if (NAV_TITLES[activeNav]) sectionTitle.textContent = NAV_TITLES[activeNav];
+      railTplBtn.classList.toggle("is-active", isTemplates);
+      railTplBtn.setAttribute("aria-pressed", isTemplates ? "true" : "false");
+      for (const [key, btn] of navButtons.entries()) {
+        const active = key === activeNav;
+        btn.classList.toggle("is-active", active);
+        if (active) btn.setAttribute("aria-current", "page");
+        else btn.removeAttribute?.("aria-current");
+      }
+    }
+
+    function setActiveNav(next) {
+      activeNav = next;
+      page = 0;
+      syncNavigation();
+      if (next === "templates") {
+        renderTemplateGallery();
+        void refreshUserTemplates();
+      } else {
+        render();
+      }
+    }
+
+    function setViewMode(next) {
+      if (next !== "list" && next !== "grid") return;
+      viewMode = next;
+      render();
     }
 
     function render() {
-      const pages = totalPages();
+      syncNavigation();
+      const list = filteredRecents();
+      const pages = totalPagesFor(list);
       previewBoxes = [];
       page = pages === 0 ? 0 : Math.min(page, pages - 1);
       clear(track);
-      recentSection.classList.toggle("is-empty", recents.length === 0);
-      const items = recents.slice(page * RECENT_PER_PAGE, (page + 1) * RECENT_PER_PAGE);
+      recentSection.classList.toggle("is-empty", list.length === 0);
+      const items = activeNav === "recent"
+        ? list
+        : list.slice(page * RECENT_PER_PAGE, (page + 1) * RECENT_PER_PAGE);
       if (items.length > 0) {
-        for (const entry of items) add(track, recentCard(entry));
-        for (let i = items.length; i < RECENT_PER_PAGE; i += 1) add(track, placeholderCard());
+        for (const entry of items) add(track, recentRow(entry));
+        if (activeNav !== "recent") {
+          for (let i = items.length; i < RECENT_PER_PAGE; i += 1) add(track, placeholderCard());
+        }
       }
-      updatePagination();
+      updateControls(list);
+      paintIcons(recentSection);
       startPreviews();
     }
 
     function changePage(direction) {
+      const list = filteredRecents();
       const next = page + direction;
-      if (next < 0 || next >= totalPages()) return;
+      if (next < 0 || next >= totalPagesFor(list)) return;
       page = next;
       render();
     }
     prevButton.addEventListener("click", () => changePage(-1));
     nextButton.addEventListener("click", () => changePage(1));
+
+    // ---- Recovery section -------------------------------------------------------------------
 
     function recoveryCard(entry) {
       const card = element("div", "home-recovery-card");
@@ -257,7 +799,7 @@
       const kindText = KIND_LABELS[entry.module] || entry.module || "";
       const meta = element("div", "home-recovery-meta", when ? `${kindText} · ${when}` : kindText);
       add(info, title, meta);
-      const actions = element("div", "home-recovery-actions");
+      const rowActions = element("div", "home-recovery-actions");
       const restoreBtn = button("home-recovery-btn is-primary", "복구");
       restoreBtn.dataset.recoveryRestore = entry.id;
       restoreBtn.addEventListener("click", (ev) => {
@@ -270,8 +812,8 @@
         if (ev.stopPropagation) ev.stopPropagation();
         onDiscardRecovery(entry.id);
       });
-      add(actions, restoreBtn, deleteBtn);
-      add(card, info, actions);
+      add(rowActions, restoreBtn, deleteBtn);
+      add(card, info, rowActions);
       return card;
     }
 
@@ -291,16 +833,28 @@
       renderRecoveries();
     }
 
-    // Puts the screen into the window, between the menu bar and the status bar, and draws its icons.
     function mount(container) {
       const menuBar = container.querySelector(":scope > #menu-bar");
       container.insertBefore(root, menuBar ? menuBar.nextSibling : container.firstChild);
-      host.__CONSORSOFFICE_ICONS__?.applyIcons(document, root);
+      renderFeaturedTemplates();
+      renderTemplateGallery();
+      paintIcons(root);
       renderRecoveries();
       render();
     }
 
-    return { root, mount, setRecents, setRecoveries, show: () => { root.hidden = false; }, hide: () => { root.hidden = true; } };
+    return {
+      root,
+      mount,
+      setRecents,
+      setRecoveries,
+      show: () => {
+        root.hidden = false;
+      },
+      hide: () => {
+        root.hidden = true;
+      },
+    };
   }
 
   host.__CONSORSOFFICE_CREATE_HOME_SCREEN__ = createHomeScreen;

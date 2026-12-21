@@ -545,6 +545,12 @@
       home = create({
         document,
         onOpenRecent: (id) => openRecent(id).catch((err) => feedback("최근 문서 열기 실패: " + (err?.message || err))),
+        onOpenTemplate: (entry) => {
+          const tplApi = host.__CONSORSOFFICE_HOME_TEMPLATES__;
+          if (!entry || !entry.kind) return;
+          tplApi?.queuePending?.(entry, env);
+          newDocument(entry.kind).catch((err) => feedback("템플릿으로 새 문서를 열지 못했습니다: " + (err?.message || err)));
+        },
         onRecover: (entry) => recoverEntry(entry).catch((err) => feedback("문서 복구 실패: " + (err?.message || err))),
         onDiscardRecovery: (id) => discardRecoveryEntry(id).catch(() => {}),
         loadPreview: desktopAvailable() ? (id) => shell("recentPreview", { id }) : null,
@@ -563,7 +569,15 @@
     async function loadPending(openBytes, afterShown) {
       if (isStart) return;
       const pending = await takePendingOpen().catch(() => null);
-      if (!pending) return;
+      if (!pending) {
+        await host.__CONSORSOFFICE_HOME_TEMPLATES__?.applyPending?.({
+          document,
+          env,
+          module,
+          flavor: launch.flavor,
+        }).catch(() => {});
+        return;
+      }
       let opened = false;
       let tracked = false;
       try {

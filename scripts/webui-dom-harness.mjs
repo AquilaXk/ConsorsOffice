@@ -61,6 +61,7 @@ const TEST_SUPPORT_MODULES = [
 }));
 
 const PROD_APP_SCRIPTS = [
+  "../crates/consorsoffice-app/ui/home-templates.js",
   "../crates/consorsoffice-app/ui/home-screen.js",
   "../crates/consorsoffice-app/ui/recent-documents-dialog.js",
   "../crates/consorsoffice-app/ui/update-notice.js",

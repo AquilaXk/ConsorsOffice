@@ -529,6 +529,70 @@
   --copilot-presence-pulse-duration: 1.4s;
   --copilot-presence-exit-duration: 220ms;
 
+  /* 홈 화면 토큰: 좌측 확장자 레일 + 사이드바 + 본문 카드(최근 문서·템플릿·갤러리) */
+  --home-canvas-bg: var(--ui-bg);
+  --home-sidebar-bg: var(--ui-surface-raised);
+  --home-rail-bg: var(--ui-bg-light);
+  --home-card-bg: var(--ui-surface);
+  --home-card-border: var(--ui-border-light);
+  --home-card-hover-bg: var(--ui-surface-raised);
+  --home-nav-active-bg: var(--ui-selected);
+  --home-nav-active-text: var(--accent-strong);
+  --home-rail-icon-bg: var(--ui-surface);
+  --home-pill-bg: var(--ui-surface-muted);
+  --home-pill-active-bg: var(--ui-surface);
+  --home-sidebar-width: 280px;
+  --home-rail-width: 72px;
+  --home-brand-height: 46px;
+  --home-rail-icon-size: 30px;
+  --home-rail-label-size: 11px;
+  --home-nav-item-height: 36px;
+  --home-card-radius: 12px;
+  --home-card-padding-x: 24px;
+  --home-card-padding-y: 20px;
+  --home-main-padding-x: 32px;
+  --home-main-padding-y: 24px;
+  --home-sort-btn-height: 26px;
+  --home-view-btn-size: 28px;
+  --home-recent-icon-size: 36px;
+  --home-tpl-thumb-w: 118px;
+  --home-tpl-thumb-h: 152px;
+  --home-tpl-wide-w: 168px;
+  --home-tpl-wide-h: 110px;
+  --home-tpl-more-size: 46px;
+  --home-tpl-card-w: 164px;
+  --home-tpl-search-height: 30px;
+  --home-tpl-search-width: 240px;
+  --home-tpl-tab-height: 28px;
+  --home-kind-doc: #2556b8;
+  --home-kind-doc-bg: #e8f0fe;
+  --home-kind-pages: #b85600;
+  --home-kind-pages-bg: #fbead6;
+  --home-kind-hwp: #1d64c2;
+  --home-kind-hwp-bg: #e6f2ff;
+  --home-kind-sheet: #235f10;
+  --home-kind-sheet-bg: #dff2d2;
+  --home-kind-slide: #b04318;
+  --home-kind-slide-bg: #fce9e1;
+  --home-kind-base: #4c46b6;
+  --home-kind-base-bg: #ecebfd;
+  --home-kind-board: #0f6b7d;
+  --home-kind-board-bg: #e2f3f7;
+  --home-kind-pdf: #b42b2b;
+  --home-kind-pdf-bg: #fde8e8;
+  --home-kind-conv: #475569;
+  --home-kind-conv-bg: #e9edf2;
+  --home-tpl-paper: #ffffff;
+  --home-tpl-paper-border: #d7dde6;
+  --home-tpl-ink: #22262c;
+  --home-tpl-muted: #6f7a8a;
+  --home-tpl-line: #d8dee7;
+  --home-tpl-block: #eef2f7;
+  --home-tpl-accent-doc: #2b579a;
+  --home-tpl-accent-sheet: #2e7d32;
+  --home-tpl-accent-slide: #c8432b;
+  --home-tpl-accent-pages: #c86414;
+
   /* 터치 타겟 (모바일) */
   --touch-target-min: 44px;
 
@@ -654,6 +718,37 @@
   --copilot-presence-reading: #38bdf8;
   --copilot-presence-editing: #a78bfa;
   --copilot-presence-reviewing: #fbbf24;
+
+  /* 홈 화면 다크 토큰 */
+  --home-canvas-bg: var(--doc-workspace);
+  --home-sidebar-bg: var(--ui-bg);
+  --home-rail-bg: var(--ui-surface-muted);
+  --home-card-bg: var(--ui-bg-light);
+  --home-card-border: var(--ui-border-subtle);
+  --home-card-hover-bg: var(--ui-surface);
+  --home-nav-active-bg: var(--ui-hover-strong);
+  --home-nav-active-text: var(--ui-text);
+  --home-rail-icon-bg: var(--ui-surface-raised);
+  --home-pill-bg: var(--ui-bg);
+  --home-pill-active-bg: var(--ui-hover-strong);
+  --home-kind-doc: #7fb2ff;
+  --home-kind-doc-bg: #243754;
+  --home-kind-pages: #ffb366;
+  --home-kind-pages-bg: #453321;
+  --home-kind-hwp: #6cc4ff;
+  --home-kind-hwp-bg: #1f3c54;
+  --home-kind-sheet: #8fd66a;
+  --home-kind-sheet-bg: #264023;
+  --home-kind-slide: #ff9c6e;
+  --home-kind-slide-bg: #472e24;
+  --home-kind-base: #a9a6ff;
+  --home-kind-base-bg: #313054;
+  --home-kind-board: #67d4e8;
+  --home-kind-board-bg: #1e3d47;
+  --home-kind-pdf: #ff8c8c;
+  --home-kind-pdf-bg: #4a282c;
+  --home-kind-conv: #c2cad6;
+  --home-kind-conv-bg: #363d47;
 }
 
 .visually-hidden {

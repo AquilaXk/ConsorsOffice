@@ -230,6 +230,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "find-sheet.js",
     "frame-probe.js",
     "home-screen.js",
+    "home-templates.js",
     "hwp-host.js",
     "hwp-print.js",
     "hwp-session.js",

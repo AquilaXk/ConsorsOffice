@@ -122,9 +122,14 @@
       $("btn-slide-rehearse-pause")?.addEventListener("click", togglePause);
       $("btn-slide-rehearse-repeat")?.addEventListener("click", repeat);
       $("btn-slide-rehearse-next")?.addEventListener("click", () => host.__CONSORSOFFICE_SLIDE_SHOW_NEXT__?.());
-      $("btn-slide-rehearse-yes")?.addEventListener("click", save);
-      $("btn-slide-rehearse-no")?.addEventListener("click", discard);
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", discard));
+      const bindDialog = () => {
+        $("btn-slide-rehearse-yes")?.addEventListener("click", save);
+        $("btn-slide-rehearse-no")?.addEventListener("click", discard);
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", discard));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     // The studio tells the tool what the show does: it starts (`start`, with its options), shows a slide, or ends.

@@ -600,25 +600,30 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
-      $("btn-sheet-chart-ok")?.addEventListener("click", () => {
-        void handleSubmit().catch(() => {});
-      });
-      $("btn-sheet-chart-delete")?.addEventListener("click", () => {
-        const id = editingChartId;
-        editingChartId = null;
-        kit.closeDialog("sheet-chart-dialog");
-        if (id) void deleteChartById(id).catch(() => {});
-      });
-      $("sheet-chart-type")?.addEventListener("change", () => renderComboRows());
-      $("sheet-chart-range")?.addEventListener("change", () => renderComboRows());
-      $("sheet-chart-switch")?.addEventListener("change", () => renderComboRows());
-      const dialog = $("sheet-chart-dialog");
-      dialog?.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" && (ev.target?.id === "sheet-chart-range" || ev.target?.id === "sheet-chart-heading")) {
-          ev.preventDefault?.();
+      const bindDialog = () => {
+        $("btn-sheet-chart-ok")?.addEventListener("click", () => {
           void handleSubmit().catch(() => {});
-        }
-      });
+        });
+        $("btn-sheet-chart-delete")?.addEventListener("click", () => {
+          const id = editingChartId;
+          editingChartId = null;
+          kit.closeDialog("sheet-chart-dialog");
+          if (id) void deleteChartById(id).catch(() => {});
+        });
+        $("sheet-chart-type")?.addEventListener("change", () => renderComboRows());
+        $("sheet-chart-range")?.addEventListener("change", () => renderComboRows());
+        $("sheet-chart-switch")?.addEventListener("change", () => renderComboRows());
+        const dialog = $("sheet-chart-dialog");
+        dialog?.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" && (ev.target?.id === "sheet-chart-range" || ev.target?.id === "sheet-chart-heading")) {
+            ev.preventDefault?.();
+            void handleSubmit().catch(() => {});
+          }
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-chart-dialog", bindDialog, document);
+      else bindDialog();
       layoutApi.onChange(syncLayer);
     }
 

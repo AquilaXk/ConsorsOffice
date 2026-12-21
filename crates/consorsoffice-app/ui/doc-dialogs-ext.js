@@ -786,81 +786,136 @@
     function bind() {
       if (bound) return;
       bound = true;
-      $("btn-doc-mailmerge-add")?.addEventListener("click", () => {
-        const added = addMergeFieldRow("", "");
-        added?.keyInput?.focus?.();
-      });
-      $("btn-doc-mailmerge-token")?.addEventListener("click", insertMergeTokenField);
-      $("btn-doc-mailmerge-apply")?.addEventListener("click", applyMailMergeDialog);
-      $("btn-doc-mailmerge-all")?.addEventListener("click", applyMailMergeAllRecords);
-      $("btn-doc-mailmerge-source")?.addEventListener("click", () => $("doc-mailmerge-file-input")?.click?.());
-      $("doc-mailmerge-file-input")?.addEventListener("change", async (ev) => {
-        const file = ev.target?.files?.[0];
-        if (!file) return;
-        ev.target.value = "";
-        const maxBytes = host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__?.MAX_SOURCE_BYTES || (2 * 1024 * 1024);
-        if (typeof file.size === "number" && (!Number.isFinite(file.size) || file.size < 0 || file.size > maxBytes)) {
-          const st = $("doc-mailmerge-status");
-          if (st) st.textContent = "데이터 원본 크기가 2 MiB 한도를 초과했습니다.";
-          return;
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
+      const submitOnEnter = (ev, handler) => {
+        if (ev.key === "Enter" && !ev.isComposing && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) {
+          ev.preventDefault();
+          handler();
         }
-        const seq = (mergeLoadSeq += 1);
-        try {
-          if (String(file.name || "").toLowerCase().endsWith(".xlsx")) {
-            const buf = new Uint8Array(await file.arrayBuffer());
-            if (seq !== mergeLoadSeq) return;
-            await loadMergeXlsxBytes(buf, file.name, seq);
-          } else {
-            const text = await file.text();
-            if (seq !== mergeLoadSeq) return;
-            loadMergeDataText(text, file.name);
+      };
+      whenHydrated("doc-mailmerge-dialog", () => {
+        $("btn-doc-mailmerge-add")?.addEventListener("click", () => {
+          const added = addMergeFieldRow("", "");
+          added?.keyInput?.focus?.();
+        });
+        $("btn-doc-mailmerge-token")?.addEventListener("click", insertMergeTokenField);
+        $("btn-doc-mailmerge-apply")?.addEventListener("click", applyMailMergeDialog);
+        $("btn-doc-mailmerge-all")?.addEventListener("click", applyMailMergeAllRecords);
+        $("btn-doc-mailmerge-source")?.addEventListener("click", () => $("doc-mailmerge-file-input")?.click?.());
+        $("doc-mailmerge-file-input")?.addEventListener("change", async (ev) => {
+          const file = ev.target?.files?.[0];
+          if (!file) return;
+          ev.target.value = "";
+          const maxBytes = host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__?.MAX_SOURCE_BYTES || (2 * 1024 * 1024);
+          if (typeof file.size === "number" && (!Number.isFinite(file.size) || file.size < 0 || file.size > maxBytes)) {
+            const st = $("doc-mailmerge-status");
+            if (st) st.textContent = "데이터 원본 크기가 2 MiB 한도를 초과했습니다.";
+            return;
           }
-        } catch {
-          if (seq !== mergeLoadSeq) return;
-          const st = $("doc-mailmerge-status");
-          if (st) st.textContent = "데이터 원본을 읽지 못했습니다.";
+          const seq = (mergeLoadSeq += 1);
+          try {
+            if (String(file.name || "").toLowerCase().endsWith(".xlsx")) {
+              const buf = new Uint8Array(await file.arrayBuffer());
+              if (seq !== mergeLoadSeq) return;
+              await loadMergeXlsxBytes(buf, file.name, seq);
+            } else {
+              const text = await file.text();
+              if (seq !== mergeLoadSeq) return;
+              loadMergeDataText(text, file.name);
+            }
+          } catch {
+            if (seq !== mergeLoadSeq) return;
+            const st = $("doc-mailmerge-status");
+            if (st) st.textContent = "데이터 원본을 읽지 못했습니다.";
+          }
+        });
+        $("doc-mailmerge-sheet")?.addEventListener("change", (ev) => {
+          if (!mergeWorkbookSheets) return;
+          loadMergeWorkbookSheets(mergeWorkbookSheets, ev.target?.value || "");
+        });
+        $("btn-doc-mailmerge-prev")?.addEventListener("click", () => {
+          if (mergeRecords.length === 0) return;
+          mergeRecordIdx = (mergeRecordIdx - 1 + mergeRecords.length) % mergeRecords.length;
+          syncMergeRecordUi();
+        });
+        $("btn-doc-mailmerge-next")?.addEventListener("click", () => {
+          if (mergeRecords.length === 0) return;
+          mergeRecordIdx = (mergeRecordIdx + 1) % mergeRecords.length;
+          syncMergeRecordUi();
+        });
+        $("btn-doc-mailmerge-preview")?.addEventListener("click", () => {
+          mergePreviewOn = !mergePreviewOn;
+          syncMergePreview();
+        });
+        $("doc-mailmerge-rows")?.addEventListener("input", () => { if (mergePreviewOn) syncMergePreview(); });
+        $("doc-mailmerge-rows")?.addEventListener("keydown", (ev) => {
+          if (ev.target?.tagName === "INPUT") submitOnEnter(ev, applyMailMergeDialog);
+        });
+        const cancelMm = () => {
+          mergeLoadSeq += 1;
+          pendingMailMergeRun = null;
+          closeDialog?.("doc-mailmerge-dialog");
+        };
+        $("doc-mailmerge-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", cancelMm));
+        $("doc-mailmerge-dialog")?.addEventListener("close", () => {
+          mergeLoadSeq += 1;
+          pendingMailMergeRun = null;
+        });
+      });
+      whenHydrated("doc-shape-dialog", () => {
+        $("btn-doc-shape-ok")?.addEventListener("click", applyShapeDialog);
+        $("btn-doc-shape-delete")?.addEventListener("click", () => {
+          const target = editingShapeFig;
+          editingShapeFig = null;
+          closeDialog?.("doc-shape-dialog");
+          if (isDocEditBlocked()) return;
+          if (target && target.parentNode) {
+            withDocStyleUndo(() => { target.remove(); computeSmartStats(); renderModuleOutline(getActiveModule()); });
+            setFeedback?.("도형 삭제 완료");
+          }
+        });
+        ["doc-shape-text", "doc-shape-w", "doc-shape-h", "doc-shape-alt"].forEach((id) =>
+          $(id)?.addEventListener("keydown", (ev) => submitOnEnter(ev, applyShapeDialog))
+        );
+        const picker = host.__CONSORSOFFICE_COLOR_PICKER__;
+        for (const id of ["doc-shape-fill", "doc-shape-stroke"]) {
+          const hostEl = $(id + "-host");
+          const input = $(id);
+          if (!hostEl || !input) continue;
+          if (picker?.setupColorPicker && hostEl.querySelector?.("[data-color-toggle]") && hostEl.querySelector?.(".sb-hl-palette")) {
+            picker.setupColorPicker(hostEl, (color) => {
+              if (color) syncShapeSwatch(id);
+            });
+          } else {
+            input.addEventListener?.("change", () => syncShapeSwatch(id));
+          }
+          syncShapeSwatch(id);
         }
       });
-      $("doc-mailmerge-sheet")?.addEventListener("change", (ev) => {
-        if (!mergeWorkbookSheets) return;
-        loadMergeWorkbookSheets(mergeWorkbookSheets, ev.target?.value || "");
+      whenHydrated("doc-chart-dialog", () => {
+        $("btn-doc-chart-ok")?.addEventListener("click", applyChartDialog);
+        $("btn-doc-chart-delete")?.addEventListener("click", () => {
+          const target = editingChartFig;
+          editingChartFig = null;
+          closeDialog?.("doc-chart-dialog");
+          if (isDocEditBlocked()) return;
+          if (target && target.parentNode) {
+            withDocStyleUndo(() => { target.remove(); computeSmartStats(); renderModuleOutline(getActiveModule()); });
+            setFeedback?.("차트 삭제 완료");
+          }
+        });
+        ["doc-chart-title-input", "doc-chart-categories", "doc-chart-alt"].forEach((id) =>
+          $(id)?.addEventListener("keydown", (ev) => submitOnEnter(ev, applyChartDialog))
+        );
       });
-      $("btn-doc-mailmerge-prev")?.addEventListener("click", () => {
-        if (mergeRecords.length === 0) return;
-        mergeRecordIdx = (mergeRecordIdx - 1 + mergeRecords.length) % mergeRecords.length;
-        syncMergeRecordUi();
-      });
-      $("btn-doc-mailmerge-next")?.addEventListener("click", () => {
-        if (mergeRecords.length === 0) return;
-        mergeRecordIdx = (mergeRecordIdx + 1) % mergeRecords.length;
-        syncMergeRecordUi();
-      });
-      $("btn-doc-mailmerge-preview")?.addEventListener("click", () => {
-        mergePreviewOn = !mergePreviewOn;
-        syncMergePreview();
-      });
-      $("doc-mailmerge-rows")?.addEventListener("input", () => { if (mergePreviewOn) syncMergePreview(); });
-      $("btn-doc-shape-ok")?.addEventListener("click", applyShapeDialog);
-      $("btn-doc-shape-delete")?.addEventListener("click", () => {
-        const target = editingShapeFig;
-        editingShapeFig = null;
-        closeDialog?.("doc-shape-dialog");
-        if (isDocEditBlocked()) return;
-        if (target && target.parentNode) {
-          withDocStyleUndo(() => { target.remove(); computeSmartStats(); renderModuleOutline(getActiveModule()); });
-          setFeedback?.("도형 삭제 완료");
-        }
-      });
-      $("btn-doc-chart-ok")?.addEventListener("click", applyChartDialog);
-      $("btn-doc-chart-delete")?.addEventListener("click", () => {
-        const target = editingChartFig;
-        editingChartFig = null;
-        closeDialog?.("doc-chart-dialog");
-        if (isDocEditBlocked()) return;
-        if (target && target.parentNode) {
-          withDocStyleUndo(() => { target.remove(); computeSmartStats(); renderModuleOutline(getActiveModule()); });
-          setFeedback?.("차트 삭제 완료");
-        }
+      whenHydrated("doc-fn-dialog", () => {
+        $("doc-fn-name")?.addEventListener("change", syncFnPreview);
+        $("doc-fn-dir")?.addEventListener("change", syncFnPreview);
+        $("btn-doc-fn-ok")?.addEventListener("click", applyFnWizardDialog);
       });
       $("doc-editor")?.addEventListener("dblclick", (ev) => {
         const shapeFig = ev.target?.closest?.("figure.eo-doc-shape");
@@ -876,48 +931,6 @@
           if (isDocEditBlocked()) return;
           openChartDialog(chartFig);
         }
-      });
-      $("doc-fn-name")?.addEventListener("change", syncFnPreview);
-      $("doc-fn-dir")?.addEventListener("change", syncFnPreview);
-      $("btn-doc-fn-ok")?.addEventListener("click", applyFnWizardDialog);
-      const submitOnEnter = (ev, handler) => {
-        if (ev.key === "Enter" && !ev.isComposing && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) {
-          ev.preventDefault();
-          handler();
-        }
-      };
-      $("doc-mailmerge-rows")?.addEventListener("keydown", (ev) => {
-        if (ev.target?.tagName === "INPUT") submitOnEnter(ev, applyMailMergeDialog);
-      });
-      ["doc-shape-text", "doc-shape-w", "doc-shape-h", "doc-shape-alt"].forEach((id) =>
-        $(id)?.addEventListener("keydown", (ev) => submitOnEnter(ev, applyShapeDialog))
-      );
-      ["doc-chart-title-input", "doc-chart-categories", "doc-chart-alt"].forEach((id) =>
-        $(id)?.addEventListener("keydown", (ev) => submitOnEnter(ev, applyChartDialog))
-      );
-      const cancelMm = () => {
-        mergeLoadSeq += 1;
-        pendingMailMergeRun = null;
-        closeDialog?.("doc-mailmerge-dialog");
-      };
-      const picker = host.__CONSORSOFFICE_COLOR_PICKER__;
-      for (const id of ["doc-shape-fill", "doc-shape-stroke"]) {
-        const hostEl = $(id + "-host");
-        const input = $(id);
-        if (!hostEl || !input) continue;
-        if (picker?.setupColorPicker && hostEl.querySelector?.("[data-color-toggle]") && hostEl.querySelector?.(".sb-hl-palette")) {
-          picker.setupColorPicker(hostEl, (color) => {
-            if (color) syncShapeSwatch(id);
-          });
-        } else {
-          input.addEventListener?.("change", () => syncShapeSwatch(id));
-        }
-        syncShapeSwatch(id);
-      }
-      $("doc-mailmerge-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", cancelMm));
-      $("doc-mailmerge-dialog")?.addEventListener("close", () => {
-        mergeLoadSeq += 1;
-        pendingMailMergeRun = null;
       });
       host.__CONSORSOFFICE_DOC_FORM_CONTROLS__?.bindEditorInteractions?.(document, { document, runs: typeof getDocRuns === "function" ? getDocRuns() : null });
       const editorEl = $("doc-editor");

@@ -216,16 +216,21 @@
 
     function bind() {
       byId("btn-copilot-mcp")?.addEventListener("click", () => openDialog());
-      byId("copilot-mcp-target")?.addEventListener("change", () => renderDialog());
-      byId("btn-copilot-mcp-register")?.addEventListener("click", () => void handleRegisterClick());
-      byId("btn-copilot-mcp-copy")?.addEventListener("click", () => void copyConfigJson());
-      byId("btn-copilot-mcp-close")?.addEventListener("click", () => closeDialog());
-      const dlg = byId("copilot-mcp-dialog");
-      if (dlg) {
-        for (const closeBtn of dlg.querySelectorAll("[data-dialog-close]")) {
-          closeBtn.addEventListener("click", () => closeDialog());
+      const bindMcpDialog = () => {
+        byId("copilot-mcp-target")?.addEventListener("change", () => renderDialog());
+        byId("btn-copilot-mcp-register")?.addEventListener("click", () => void handleRegisterClick());
+        byId("btn-copilot-mcp-copy")?.addEventListener("click", () => void copyConfigJson());
+        byId("btn-copilot-mcp-close")?.addEventListener("click", () => closeDialog());
+        const dlg = byId("copilot-mcp-dialog");
+        if (dlg) {
+          for (const closeBtn of dlg.querySelectorAll("[data-dialog-close]")) {
+            closeBtn.addEventListener("click", () => closeDialog());
+          }
         }
-      }
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("copilot-mcp-dialog", bindMcpDialog, document);
+      else bindMcpDialog();
     }
 
     return {

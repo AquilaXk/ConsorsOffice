@@ -230,15 +230,19 @@ const CELL_FORMAT = click('[data-sheet-numfmt="dialog"]');
 const PAGE_SETUP = click('[data-sheet-act="page-setup"]');
 
 /** `[step name, dialog id, ways to open it]`. */
+const DATA_VALIDATION = async (page) => {
+  await click('[data-studio-menu-cmd="data-validation"]')(page);
+  await page.waitForSelector("#sheet-dv-dialog[open]");
+};
 const SHEET_DIALOGS = [
   ["셀 서식 표시 형식", "sheet-numfmt-dialog", [CELL_FORMAT]],
   ["셀 서식 맞춤", "sheet-numfmt-dialog", [CELL_FORMAT, click('[data-fmt-tab="align"]')]],
   ["셀 서식 글꼴", "sheet-numfmt-dialog", [CELL_FORMAT, click('[data-fmt-tab="font"]')]],
   ["셀 서식 테두리 및 채우기", "sheet-numfmt-dialog", [CELL_FORMAT, click('[data-fmt-tab="border"]')]],
   ["셀 서식 보호", "sheet-numfmt-dialog", [CELL_FORMAT, click('[data-fmt-tab="protect"]')]],
-  ["데이터 유효성 검사 설정", "sheet-dv-dialog", [click('[data-studio-menu-cmd="data-validation"]')]],
-  ["데이터 유효성 검사 설명 메시지", "sheet-dv-dialog", [click('[data-studio-menu-cmd="data-validation"]'), click('[data-dv-tab="prompt"]')]],
-  ["데이터 유효성 검사 오류 메시지", "sheet-dv-dialog", [click('[data-studio-menu-cmd="data-validation"]'), click('[data-dv-tab="error"]')]],
+  ["데이터 유효성 검사 설정", "sheet-dv-dialog", [DATA_VALIDATION]],
+  ["데이터 유효성 검사 설명 메시지", "sheet-dv-dialog", [DATA_VALIDATION, click('[data-dv-tab="prompt"]')]],
+  ["데이터 유효성 검사 오류 메시지", "sheet-dv-dialog", [DATA_VALIDATION, click('[data-dv-tab="error"]')]],
   ["조건부 서식", "sheet-cf-dialog", [click('[data-studio-menu-cmd="sheet-mod-condfmt"]')]],
   ["페이지 설정 페이지", "sheet-page-dialog", [PAGE_SETUP]],
   ["페이지 설정 여백", "sheet-page-dialog", [PAGE_SETUP, click('[data-sp-tab="margin"]')]],

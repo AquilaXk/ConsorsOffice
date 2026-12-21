@@ -193,13 +193,18 @@
     }
 
     function bind() {
-      $("slide-qs-category")?.addEventListener("change", refreshPresetList);
-      $("slide-qs-preset")?.addEventListener("change", () => {
-        const preset = activePresets.find((p) => p.id === kit.val("slide-qs-preset"));
-        renderPreview(preset || null);
-      });
-      $("btn-slide-qs-ok")?.addEventListener("click", apply);
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      const bindDialog = () => {
+        $("slide-qs-category")?.addEventListener("change", refreshPresetList);
+        $("slide-qs-preset")?.addEventListener("change", () => {
+          const preset = activePresets.find((p) => p.id === kit.val("slide-qs-preset"));
+          renderPreview(preset || null);
+        });
+        $("btn-slide-qs-ok")?.addEventListener("click", apply);
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     return { bind, run, closeAll: () => kit.closeDialog(DIALOG) };

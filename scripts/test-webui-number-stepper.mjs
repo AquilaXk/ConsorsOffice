@@ -19,6 +19,7 @@ function watch(input) {
 
 test("every number field of the page is wrapped in the stepper, with the field's classes on the box and two buttons", async () => {
   const h = await open();
+  h.host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateAll?.(h.document);
   const fields = [...h.document.querySelectorAll('input[type="number"]')];
   assert.ok(fields.length >= 50, "the pages have their number fields");
   for (const input of fields) {

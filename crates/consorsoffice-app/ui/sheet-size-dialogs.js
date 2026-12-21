@@ -286,13 +286,18 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
-      $("btn-sheet-size-ok")?.addEventListener("click", submit);
-      $("sheet-size-input")?.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter") {
-          ev.preventDefault();
-          submit();
-        }
-      });
+      const bindDialog = () => {
+        $("btn-sheet-size-ok")?.addEventListener("click", submit);
+        $("sheet-size-input")?.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            submit();
+          }
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-size-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     return {

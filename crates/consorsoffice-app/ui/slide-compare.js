@@ -453,46 +453,51 @@
     }
 
     function bind() {
-      const dlg = $(DIALOG);
-      let fileInput = $("slide-compare-file");
-      if (!fileInput && dlg) {
-        fileInput = document.createElement("input");
-        fileInput.id = "slide-compare-file";
-        fileInput.type = "file";
-        fileInput.hidden = true;
-        fileInput.setAttribute("accept", ".pptx,.ppsx,.odp");
-        fileInput.setAttribute("aria-label", "비교할 프레젠테이션 파일 선택");
-        dlg.appendChild(fileInput);
-      }
-      $("btn-slide-compare-pick")?.addEventListener("click", () => {
-        if (fileInput) { fileInput.value = ""; fileInput.click(); }
-      });
-      fileInput?.addEventListener("change", async () => {
-        const file = fileInput.files?.[0];
-        if (!file) return;
-        const size = Number(file.size ?? 0);
-        if (size > M.MAX_COMPARE_FILE_BYTES) {
-          await compareBytes(file.name, { byteLength: size });
-          return;
+      const bindDialog = () => {
+        const dlg = $(DIALOG);
+        let fileInput = $("slide-compare-file");
+        if (!fileInput && dlg) {
+          fileInput = document.createElement("input");
+          fileInput.id = "slide-compare-file";
+          fileInput.type = "file";
+          fileInput.hidden = true;
+          fileInput.setAttribute("accept", ".pptx,.ppsx,.odp");
+          fileInput.setAttribute("aria-label", "비교할 프레젠테이션 파일 선택");
+          dlg.appendChild(fileInput);
         }
-        const seq = (requestSeq += 1);
-        try {
-          const buf = await file.arrayBuffer();
-          if (seq !== requestSeq) return;
-          await compareBytes(file.name, new Uint8Array(buf));
-        } catch (err) {
-          if (seq !== requestSeq) return;
-          const statusEl = $("slide-compare-status");
-          if (statusEl) statusEl.textContent = err?.message || String(err);
-        }
-      });
-      $("slide-compare-only-changes")?.addEventListener("change", renderList);
-      $("btn-slide-compare-merge")?.addEventListener("click", applyMerge);
-      dlg?.addEventListener?.("cancel", () => {
-        requestSeq += 1;
-        resetView();
-      });
-      dlg?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", closeDialog));
+        $("btn-slide-compare-pick")?.addEventListener("click", () => {
+          if (fileInput) { fileInput.value = ""; fileInput.click(); }
+        });
+        fileInput?.addEventListener("change", async () => {
+          const file = fileInput.files?.[0];
+          if (!file) return;
+          const size = Number(file.size ?? 0);
+          if (size > M.MAX_COMPARE_FILE_BYTES) {
+            await compareBytes(file.name, { byteLength: size });
+            return;
+          }
+          const seq = (requestSeq += 1);
+          try {
+            const buf = await file.arrayBuffer();
+            if (seq !== requestSeq) return;
+            await compareBytes(file.name, new Uint8Array(buf));
+          } catch (err) {
+            if (seq !== requestSeq) return;
+            const statusEl = $("slide-compare-status");
+            if (statusEl) statusEl.textContent = err?.message || String(err);
+          }
+        });
+        $("slide-compare-only-changes")?.addEventListener("change", renderList);
+        $("btn-slide-compare-merge")?.addEventListener("click", applyMerge);
+        dlg?.addEventListener?.("cancel", () => {
+          requestSeq += 1;
+          resetView();
+        });
+        dlg?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", closeDialog));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     const api = {

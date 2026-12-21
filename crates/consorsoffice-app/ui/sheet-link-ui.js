@@ -309,21 +309,26 @@
       const viewport = byId("sheet-viewport");
       viewport?.addEventListener("mousedown", onMouseDown, true);
       viewport?.addEventListener("click", onClick);
-      byId("btn-sheet-link-apply")?.addEventListener("click", () => void apply());
-      byId("btn-sheet-link-remove")?.addEventListener("click", () => void remove());
-      for (const tab of ["web", "doc"]) byId("sheet-link-tab-" + tab)?.addEventListener("click", () => showTab(tab));
-      byId("btn-sheet-link-preview")?.addEventListener("click", () => {
-        const target = links.normalizeTarget(kit.val("sheet-link-address"));
-        if (target !== null && !links.isInternal(target)) void follow({ target }, state.sheet);
-      });
-      for (const id of ["sheet-link-address", "sheet-link-ref"]) byId(id)?.addEventListener("input", refreshButtons);
-      for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-text"]) {
-        byId(id)?.addEventListener("keydown", (ev) => {
-          if (ev.key !== "Enter") return;
-          ev.preventDefault();
-          void apply();
+      const bindDialog = () => {
+        byId("btn-sheet-link-apply")?.addEventListener("click", () => void apply());
+        byId("btn-sheet-link-remove")?.addEventListener("click", () => void remove());
+        for (const tab of ["web", "doc"]) byId("sheet-link-tab-" + tab)?.addEventListener("click", () => showTab(tab));
+        byId("btn-sheet-link-preview")?.addEventListener("click", () => {
+          const target = links.normalizeTarget(kit.val("sheet-link-address"));
+          if (target !== null && !links.isInternal(target)) void follow({ target }, state.sheet);
         });
-      }
+        for (const id of ["sheet-link-address", "sheet-link-ref"]) byId(id)?.addEventListener("input", refreshButtons);
+        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-text"]) {
+          byId(id)?.addEventListener("keydown", (ev) => {
+            if (ev.key !== "Enter") return;
+            ev.preventDefault();
+            void apply();
+          });
+        }
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-link-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     return { open, follow, autoLink, apply, remove, bind, actions: { "link-remove": remove } };

@@ -161,9 +161,14 @@
     }
 
     function bind() {
-      $("btn-slide-colors-ok")?.addEventListener("click", apply);
-      $("slide-colors-scheme")?.addEventListener("change", () => preview(chosen()));
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      const bindDialog = () => {
+        $("btn-slide-colors-ok")?.addEventListener("click", apply);
+        $("slide-colors-scheme")?.addEventListener("change", () => preview(chosen()));
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     return { bind, run, closeAll: () => kit.closeDialog(DIALOG) };

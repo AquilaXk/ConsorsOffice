@@ -304,9 +304,10 @@
       if (!modal) return;
       if (modal.open && typeof modal.close === "function") return void modal.close();
       if (typeof modal.showModal === "function") {
-        refreshPaletteCatalog(cmdSearchInput ? cmdSearchInput.value : "");
+        const input = cmdSearchInput || document.getElementById("cmd-search-input");
+        refreshPaletteCatalog(input ? input.value : "");
         modal.showModal();
-        if (cmdSearchInput) cmdSearchInput.focus();
+        if (input) input.focus();
       }
     }
 
@@ -350,29 +351,35 @@
     function setupCommandPaletteHandlers() {
       const modal = document.getElementById("cmd-palette-modal");
       const openPaletteBtn = document.getElementById("btn-command-palette");
-      const cmdSearchInput = document.getElementById("cmd-search-input");
+      const getSearchInput = () => document.getElementById("cmd-search-input");
       if (openPaletteBtn && modal) {
-        openPaletteBtn.addEventListener("click", () => togglePaletteModal(modal, cmdSearchInput));
+        openPaletteBtn.addEventListener("click", () => togglePaletteModal(modal, getSearchInput()));
       }
-      if (cmdSearchInput) {
-        cmdSearchInput.addEventListener("input", () => {
-          updatePaletteQuery(cmdSearchInput.value);
-        });
-      }
+      const bindSearchInput = () => {
+        const input = getSearchInput();
+        if (input) {
+          input.addEventListener("input", () => {
+            updatePaletteQuery(input.value);
+          });
+        }
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("cmd-palette-modal", bindSearchInput, document);
+      else bindSearchInput();
       modal?.addEventListener?.("click", (ev) => {
         if (ev.target === modal && typeof modal.close === "function") modal.close();
       });
       host.addEventListener("keydown", (e) => {
         if (e.defaultPrevented || e.isComposing || isDocImeComposing()) return;
         if (modal?.open) {
-          handleOpenPaletteKeydown(e, modal, cmdSearchInput);
+          handleOpenPaletteKeydown(e, modal, getSearchInput());
           return;
         }
         const hasModal = host.__CONSORSOFFICE_DOCKED_PANELS__
           ? host.__CONSORSOFFICE_DOCKED_PANELS__.hasForegroundModal(document)
           : Boolean(document.querySelector("dialog.tool-dialog[open]:not(.find-dialog):not(#slide-select-dialog):not(#slide-comments-dialog):not(#sheet-watch-dialog)"));
         if (hasModal) return;
-        handleWorkspaceShortcutKeydown(e, modal, cmdSearchInput);
+        handleWorkspaceShortcutKeydown(e, modal, null);
       });
     }
 

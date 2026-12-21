@@ -274,18 +274,23 @@
     }
 
     function bind() {
-      const els = ui();
-      if (!els.dialog) return;
-      const rerun = () => { if (!composing) search(); };
-      els.query.addEventListener("input", rerun);
-      els.query.addEventListener("compositionstart", () => { composing = true; });
-      els.query.addEventListener("compositionend", () => { composing = false; search(); });
-      for (const box of [els.caseBox, els.wholeBox, els.formulaBox, els.workbookBox]) box.addEventListener("change", search);
-      byId("btn-find-next").addEventListener("click", () => step(true));
-      byId("btn-find-prev").addEventListener("click", () => step(false));
-      byId("btn-find-replace").addEventListener("click", () => void replaceCurrent().catch((err) => showStatus(err.message)));
-      byId("btn-find-replace-all").addEventListener("click", () => void replaceAll().catch((err) => showStatus(err.message)));
-      els.dialog.addEventListener("close", close);
+      const bindDialog = () => {
+        const els = ui();
+        if (!els.dialog) return;
+        const rerun = () => { if (!composing) search(); };
+        els.query.addEventListener("input", rerun);
+        els.query.addEventListener("compositionstart", () => { composing = true; });
+        els.query.addEventListener("compositionend", () => { composing = false; search(); });
+        for (const box of [els.caseBox, els.wholeBox, els.formulaBox, els.workbookBox]) box.addEventListener("change", search);
+        byId("btn-find-next").addEventListener("click", () => step(true));
+        byId("btn-find-prev").addEventListener("click", () => step(false));
+        byId("btn-find-replace").addEventListener("click", () => void replaceCurrent().catch((err) => showStatus(err.message)));
+        byId("btn-find-replace-all").addEventListener("click", () => void replaceAll().catch((err) => showStatus(err.message)));
+        els.dialog.addEventListener("close", close);
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("find-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     // Key handling while the dialog is open, as in the reference (`find-dialog.ts` 318-357): a document

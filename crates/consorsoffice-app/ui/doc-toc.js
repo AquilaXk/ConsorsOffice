@@ -410,10 +410,15 @@
     }
 
     function bind() {
-      const els = ui();
-      if (!els.dialog) return;
-      els.apply.addEventListener("click", apply);
-      els.pages.addEventListener("change", syncFill);
+      const bindDialog = () => {
+        const els = ui();
+        if (!els.dialog) return;
+        els.apply.addEventListener("click", apply);
+        els.pages.addEventListener("change", syncFill);
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("doc-toc-dialog", bindDialog, document);
+      else bindDialog();
       byId("doc-editor")?.addEventListener("click", (ev) => {
         const generated = ev.target.closest?.(GENERATED_SELECTOR) ? ev.target.closest("p[data-eo-toc]") : null;
         if (generated?.querySelector("a")) {

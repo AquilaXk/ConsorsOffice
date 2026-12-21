@@ -170,38 +170,43 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
-      $("btn-sheet-bg-pick")?.addEventListener("click", () => $("sheet-bg-file")?.click?.());
-      $("sheet-bg-file")?.addEventListener("change", (ev) => {
-        const file = ev.target?.files?.[0];
-        if (!file) return;
-        kit.note("sheet-bg-status", "");
-        void decodeFile(file).then(
-          (decoded) => {
-            pending = decoded;
-            updatePreview(decoded);
-          },
-          (err) => {
-            pending = null;
-            kit.note("sheet-bg-status", err?.message || "그림 파일을 읽지 못했습니다.");
-            updatePreview(layoutApi.backgroundOf(getActiveSheetName()));
+      const bindDialog = () => {
+        $("btn-sheet-bg-pick")?.addEventListener("click", () => $("sheet-bg-file")?.click?.());
+        $("sheet-bg-file")?.addEventListener("change", (ev) => {
+          const file = ev.target?.files?.[0];
+          if (!file) return;
+          kit.note("sheet-bg-status", "");
+          void decodeFile(file).then(
+            (decoded) => {
+              pending = decoded;
+              updatePreview(decoded);
+            },
+            (err) => {
+              pending = null;
+              kit.note("sheet-bg-status", err?.message || "그림 파일을 읽지 못했습니다.");
+              updatePreview(layoutApi.backgroundOf(getActiveSheetName()));
+            }
+          );
+        });
+        $("btn-sheet-bg-apply")?.addEventListener("click", () => {
+          if (!pending) {
+            kit.note("sheet-bg-status", "배경 그림 파일이 선택되지 않았습니다.");
+            return;
           }
-        );
-      });
-      $("btn-sheet-bg-apply")?.addEventListener("click", () => {
-        if (!pending) {
-          kit.note("sheet-bg-status", "배경 그림 파일이 선택되지 않았습니다.");
-          return;
-        }
-        const target = pending;
-        pending = null;
-        kit.closeDialog(DIALOG);
-        void setBackground(getActiveSheetName(), target).then(() => focusAnchor?.());
-      });
-      $("btn-sheet-bg-clear")?.addEventListener("click", () => {
-        pending = null;
-        kit.closeDialog(DIALOG);
-        void clearBackground();
-      });
+          const target = pending;
+          pending = null;
+          kit.closeDialog(DIALOG);
+          void setBackground(getActiveSheetName(), target).then(() => focusAnchor?.());
+        });
+        $("btn-sheet-bg-clear")?.addEventListener("click", () => {
+          pending = null;
+          kit.closeDialog(DIALOG);
+          void clearBackground();
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
       layoutApi.onChange(syncLayer);
     }
 

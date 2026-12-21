@@ -359,15 +359,20 @@
         host.addEventListener("keydown", (ev) => host.__CONSORSOFFICE_SHEET_NOTE__?._handleShiftF2?.(ev));
       }
 
-      $("btn-sheet-note-apply")?.addEventListener("click", () => {
-        void applyNoteDialog().catch(() => {});
-      });
-      $("btn-sheet-note-delete")?.addEventListener("click", () => {
-        const ref = editingRef;
-        editingRef = "";
-        kit.closeDialog("sheet-note-dialog");
-        if (ref) void deleteNoteAt(ref).catch(() => {});
-      });
+      const bindDialog = () => {
+        $("btn-sheet-note-apply")?.addEventListener("click", () => {
+          void applyNoteDialog().catch(() => {});
+        });
+        $("btn-sheet-note-delete")?.addEventListener("click", () => {
+          const ref = editingRef;
+          editingRef = "";
+          kit.closeDialog("sheet-note-dialog");
+          if (ref) void deleteNoteAt(ref).catch(() => {});
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-note-dialog", bindDialog, document);
+      else bindDialog();
       layoutApi.onChange(syncLayer);
     }
 

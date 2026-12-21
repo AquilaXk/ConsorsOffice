@@ -543,11 +543,16 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
-      $("sheet-analysis-tool")?.addEventListener("change", syncFields);
-      $("sheet-analysis-output-mode")?.addEventListener("change", syncFields);
-      $("sheet-analysis-sample-method")?.addEventListener("change", syncFields);
-      $("sheet-analysis-rand-dist")?.addEventListener("change", syncFields);
-      $("btn-sheet-analysis-ok")?.addEventListener("click", () => void handleOk());
+      const bindDialog = () => {
+        $("sheet-analysis-tool")?.addEventListener("change", syncFields);
+        $("sheet-analysis-output-mode")?.addEventListener("change", syncFields);
+        $("sheet-analysis-sample-method")?.addEventListener("change", syncFields);
+        $("sheet-analysis-rand-dist")?.addEventListener("change", syncFields);
+        $("btn-sheet-analysis-ok")?.addEventListener("click", () => void handleOk());
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     const actions = {

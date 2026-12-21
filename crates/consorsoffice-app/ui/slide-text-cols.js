@@ -79,8 +79,13 @@
     }
 
     function bind() {
-      document.getElementById("btn-slide-cols-ok")?.addEventListener("click", confirmDialog);
-      document.getElementById(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      const bindDialog = () => {
+        document.getElementById("btn-slide-cols-ok")?.addEventListener("click", confirmDialog);
+        document.getElementById(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
       syncMenu();
     }
 

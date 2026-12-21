@@ -403,9 +403,12 @@
       paintSwatch("doc-cell-bg-color-host", mode === "solid" ? rgb : "", "doc-cell-bg-sample");
     }
 
-    function ensureControls() {
-      if (controlsReady) return;
-      controlsReady = true;
+    let borderControlsReady = false;
+    let propsControlsReady = false;
+
+    function ensureBorderControls() {
+      if (borderControlsReady) return;
+      borderControlsReady = true;
       document.querySelectorAll("#doc-cell-border-dialog [data-doc-cb-tab]").forEach((tab) => {
         tab.addEventListener("click", () => showBorderPane(tab.dataset.docCbTab));
       });
@@ -453,14 +456,25 @@
       $("doc-cell-bg-none")?.addEventListener("change", () => { if ($("doc-cell-bg-none").checked) setBgChoice("none", ""); });
       $("doc-cell-bg-solid")?.addEventListener("change", () => { if ($("doc-cell-bg-solid").checked) setBgChoice("solid", bgColor); });
       $("btn-doc-cell-border-ok")?.addEventListener("click", confirmBorderBgDialog);
+      $("doc-cell-border-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => $("doc-cell-border-dialog").close?.()));
+    }
+
+    function ensurePropsControls() {
+      if (propsControlsReady) return;
+      propsControlsReady = true;
       $("btn-doc-table-props-ok")?.addEventListener("click", confirmTablePropsDialog);
-      for (const id of ["doc-cell-border-dialog", "doc-table-props-dialog"]) {
-        $(id)?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => $(id).close?.()));
-      }
+      $("doc-table-props-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => $("doc-table-props-dialog").close?.()));
     }
 
     function bind() {
-      ensureControls();
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) {
+        lazy.onHydrate("doc-cell-border-dialog", ensureBorderControls, document);
+        lazy.onHydrate("doc-table-props-dialog", ensurePropsControls, document);
+      } else {
+        ensureBorderControls();
+        ensurePropsControls();
+      }
       const root = editor();
       root?.addEventListener("pointerdown", onEditorPointerDown);
       let lastCursor = "";
@@ -479,15 +493,15 @@
     function run(cmd) {
       const sel = selectionAt();
       if (!sel) { setFeedback?.("표 안에서 사용"); return { changed: false }; }
-      ensureControls();
       if (cmd === "table-border-bg") {
+        ensureBorderControls();
         activeSel = sel;
         loadBorderBgDialog(sel);
         const dlg = $("doc-cell-border-dialog");
         if (dlg && !dlg.open) dlg.showModal?.();
         return { changed: false, openedDialog: true };
       }
-      if (cmd === "table-cell-props") { openTablePropsDialog(sel); return { changed: false, openedDialog: true }; }
+      if (cmd === "table-cell-props") { ensurePropsControls(); openTablePropsDialog(sel); return { changed: false, openedDialog: true }; }
       if (cmd === "table-col-equal") {
         const res = withUndo(() => grid.equalizeColumns(sel.table, sel.from, sel.to));
         if (res.changed) { placeCaret(res.cell ?? sel.from); setFeedback?.(commandLabel(document, cmd) + " 완료"); }

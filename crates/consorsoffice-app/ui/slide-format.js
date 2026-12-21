@@ -296,11 +296,11 @@
     }
 
     function bind() {
-      kit.bindColors(["slide-fmt-fill", "slide-fmt-grad-from", "slide-fmt-grad-to", "slide-fmt-line", "slide-fmt-shadow-color", "slide-fmt-glow-color"]);
-      document.getElementById("slide-fmt-fill-mode")?.addEventListener("change", syncFillRows);
-      document.getElementById("btn-slide-fmt-fill-pic")?.addEventListener("click", () => {
-        document.getElementById("slide-fmt-fill-pic")?.click();
-      });
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
       document.getElementById("slide-fmt-fill-pic")?.addEventListener("change", async (ev) => {
         const file = ev.target?.files?.[0];
         if (!file) return;
@@ -313,11 +313,19 @@
         if (nameEl) nameEl.textContent = file.name;
         kit.note("slide-fmt-status", "채우기 그림 선택됨: " + file.name);
       });
-      document.getElementById("btn-slide-fmt-ok")?.addEventListener("click", applyFormatShape);
-      document.getElementById("btn-slide-para-ok")?.addEventListener("click", applyParagraph);
-      for (const id of ["slide-fmt-dialog", "slide-para-dialog"]) {
-        document.getElementById(id)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(id)));
-      }
+      whenHydrated("slide-fmt-dialog", () => {
+        kit.bindColors(["slide-fmt-fill", "slide-fmt-grad-from", "slide-fmt-grad-to", "slide-fmt-line", "slide-fmt-shadow-color", "slide-fmt-glow-color"]);
+        document.getElementById("slide-fmt-fill-mode")?.addEventListener("change", syncFillRows);
+        document.getElementById("btn-slide-fmt-fill-pic")?.addEventListener("click", () => {
+          document.getElementById("slide-fmt-fill-pic")?.click();
+        });
+        document.getElementById("btn-slide-fmt-ok")?.addEventListener("click", applyFormatShape);
+        document.getElementById("slide-fmt-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog("slide-fmt-dialog")));
+      });
+      whenHydrated("slide-para-dialog", () => {
+        document.getElementById("btn-slide-para-ok")?.addEventListener("click", applyParagraph);
+        document.getElementById("slide-para-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog("slide-para-dialog")));
+      });
     }
 
     return { bind, run, groupSelection, ungroupSelection, regroupSelection, transformSelection, openFormatShape, openParagraph, closeAll: () => ["slide-fmt-dialog", "slide-para-dialog"].forEach((id) => kit.closeDialog(id)) };

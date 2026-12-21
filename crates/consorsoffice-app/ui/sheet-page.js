@@ -371,10 +371,15 @@
     }
 
     function bind() {
-      byId("btn-sheet-page-apply")?.addEventListener("click", () => void apply());
-      for (const tab of document.querySelectorAll("#sheet-page-dialog [data-sp-tab]")) tab.addEventListener("click", () => showPane(tab.dataset.spTab));
-      for (const id of ["sp-portrait", "sp-landscape"]) byId(id)?.addEventListener("change", markOrientation);
-      for (const id of ["sp-scale-percent", "sp-scale-fit"]) byId(id)?.addEventListener("change", syncScale);
+      const bindDialog = () => {
+        byId("btn-sheet-page-apply")?.addEventListener("click", () => void apply());
+        for (const tab of document.querySelectorAll("#sheet-page-dialog [data-sp-tab]")) tab.addEventListener("click", () => showPane(tab.dataset.spTab));
+        for (const id of ["sp-portrait", "sp-landscape"]) byId(id)?.addEventListener("change", markOrientation);
+        for (const id of ["sp-scale-percent", "sp-scale-fit"]) byId(id)?.addEventListener("change", syncScale);
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-page-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     // The layout ribbon's fit-width / fit-height combos and scale box set the same page.scale field as the

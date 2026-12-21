@@ -277,72 +277,77 @@
     function bindOnce() {
       if (eventsBound) return;
       eventsBound = true;
-      const selectEl = $("sheet-ts-element");
-      if (selectEl && kit.optionsOf(selectEl).length === 0) {
-        for (const [val, label] of REGION_ITEMS) {
-          const opt = document.createElement("option");
-          opt.value = val;
-          opt.textContent = label;
-          selectEl.appendChild(opt);
+      const bindDialog = () => {
+        const selectEl = $("sheet-ts-element");
+        if (selectEl && kit.optionsOf(selectEl).length === 0) {
+          for (const [val, label] of REGION_ITEMS) {
+            const opt = document.createElement("option");
+            opt.value = val;
+            opt.textContent = label;
+            selectEl.appendChild(opt);
+          }
+          fireChange(selectEl);
         }
-        fireChange(selectEl);
-      }
-      selectEl?.addEventListener("change", () => {
-        activeRegion = selectEl.value || "h";
-        refreshControls();
-      });
-      $("sheet-ts-bold")?.addEventListener("change", (ev) => {
-        activeDraft().b = Boolean(ev.target.checked);
-        refreshPreviewGrid();
-      });
-      $("sheet-ts-italic")?.addEventListener("change", (ev) => {
-        activeDraft().i = Boolean(ev.target.checked);
-        refreshPreviewGrid();
-      });
-      $("sheet-ts-stripe-size")?.addEventListener("input", (ev) => {
-        activeDraft().sz = Math.max(1, Math.min(9, Math.trunc(Number(ev.target.value) || 1)));
-        refreshPreviewGrid();
-      });
-      $("sheet-ts-border-line")?.addEventListener("change", applyLineStyleToEdges);
-      $("btn-sheet-ts-clear-elem")?.addEventListener("click", () => {
-        delete draft[activeRegion];
-        refreshControls();
-      });
-      $("sheet-table-style-dialog")?.addEventListener("click", (ev) => {
-        const edgeBtn = ev.target?.closest?.("[data-ts-edge]");
-        if (edgeBtn) toggleEdge(edgeBtn.dataset.tsEdge);
-      });
-      if (picker) {
-        const fillHost = $("sheet-ts-fill-host");
-        if (fillHost) {
-          picker.setupColorPicker(fillHost, (picked) => {
-            activeDraft().f = picked ? cleanHex6(picked) : "";
-            refreshControls();
-          }, { clear: true, clearLabel: "색 없음" });
+        selectEl?.addEventListener("change", () => {
+          activeRegion = selectEl.value || "h";
+          refreshControls();
+        });
+        $("sheet-ts-bold")?.addEventListener("change", (ev) => {
+          activeDraft().b = Boolean(ev.target.checked);
+          refreshPreviewGrid();
+        });
+        $("sheet-ts-italic")?.addEventListener("change", (ev) => {
+          activeDraft().i = Boolean(ev.target.checked);
+          refreshPreviewGrid();
+        });
+        $("sheet-ts-stripe-size")?.addEventListener("input", (ev) => {
+          activeDraft().sz = Math.max(1, Math.min(9, Math.trunc(Number(ev.target.value) || 1)));
+          refreshPreviewGrid();
+        });
+        $("sheet-ts-border-line")?.addEventListener("change", applyLineStyleToEdges);
+        $("btn-sheet-ts-clear-elem")?.addEventListener("click", () => {
+          delete draft[activeRegion];
+          refreshControls();
+        });
+        $("sheet-table-style-dialog")?.addEventListener("click", (ev) => {
+          const edgeBtn = ev.target?.closest?.("[data-ts-edge]");
+          if (edgeBtn) toggleEdge(edgeBtn.dataset.tsEdge);
+        });
+        if (picker) {
+          const fillHost = $("sheet-ts-fill-host");
+          if (fillHost) {
+            picker.setupColorPicker(fillHost, (picked) => {
+              activeDraft().f = picked ? cleanHex6(picked) : "";
+              refreshControls();
+            }, { clear: true, clearLabel: "색 없음" });
+          }
+          const fontHost = $("sheet-ts-font-host");
+          if (fontHost) {
+            picker.setupColorPicker(fontHost, (picked) => {
+              activeDraft().c = picked ? cleanHex6(picked) : "";
+              refreshControls();
+            }, { clear: true, clearLabel: "자동" });
+          }
+          const borderHost = $("sheet-ts-border-host");
+          if (borderHost) {
+            picker.setupColorPicker(borderHost, (picked) => {
+              borderColor = picked ? cleanHex6(picked) || "000000" : "000000";
+              setChipPreview("sheet-ts-border-host", borderColor, "var(--color-text)");
+              applyLineStyleToEdges();
+            }, { clear: true, clearLabel: "자동" });
+          }
         }
-        const fontHost = $("sheet-ts-font-host");
-        if (fontHost) {
-          picker.setupColorPicker(fontHost, (picked) => {
-            activeDraft().c = picked ? cleanHex6(picked) : "";
-            refreshControls();
-          }, { clear: true, clearLabel: "자동" });
-        }
-        const borderHost = $("sheet-ts-border-host");
-        if (borderHost) {
-          picker.setupColorPicker(borderHost, (picked) => {
-            borderColor = picked ? cleanHex6(picked) || "000000" : "000000";
-            setChipPreview("sheet-ts-border-host", borderColor, "var(--color-text)");
-            applyLineStyleToEdges();
-          }, { clear: true, clearLabel: "자동" });
-        }
-      }
-      $("btn-sheet-ts-ok")?.addEventListener("click", submit);
-      $("sheet-ts-name")?.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter") {
-          ev.preventDefault();
-          submit();
-        }
-      });
+        $("btn-sheet-ts-ok")?.addEventListener("click", submit);
+        $("sheet-ts-name")?.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            submit();
+          }
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-table-style-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     return { open, ensureBound: bindOnce };

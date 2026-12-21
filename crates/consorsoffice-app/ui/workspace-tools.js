@@ -492,7 +492,18 @@
       }
     }
 
+    let smartStatsHooked = false;
+
     function computeSmartStats() {
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.isPending?.("smart-dialog", document)) {
+        if (!smartStatsHooked) {
+          smartStatsHooked = true;
+          lazy.onHydrate("smart-dialog", () => computeSmartStats(), document);
+        }
+        renderPageStatus();
+        return;
+      }
       const statsEl = document.getElementById("smart-stats");
       if (!statsEl) return;
       const text = extractEditableDocumentText();

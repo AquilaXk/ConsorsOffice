@@ -241,10 +241,15 @@
     }
 
     function bind() {
-      const els = ui();
-      if (!els.dialog) return;
-      els.apply.addEventListener("click", apply);
-      els.remove.addEventListener("click", () => run(() => removeLink(target.root, target.link)));
+      const bindDialog = () => {
+        const els = ui();
+        if (!els.dialog) return;
+        els.apply.addEventListener("click", apply);
+        els.remove.addEventListener("click", () => run(() => removeLink(target.root, target.link)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("doc-link-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     return { bind, open };

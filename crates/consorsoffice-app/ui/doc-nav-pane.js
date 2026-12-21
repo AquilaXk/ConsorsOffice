@@ -360,7 +360,21 @@
       input?.addEventListener("input", runDocSearch);
     }
 
+    let pendingOutlineMod = null;
+    let outlineHydrateHooked = false;
+
     function renderModuleOutline(mod) {
+      pendingOutlineMod = mod;
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.isPending?.("outline-dialog", document)) {
+        if (!outlineHydrateHooked) {
+          outlineHydrateHooked = true;
+          lazy.onHydrate("outline-dialog", () => {
+            if (pendingOutlineMod !== null) renderModuleOutline(pendingOutlineMod);
+          }, document);
+        }
+        return;
+      }
       const outlineList = document.getElementById("outline-list");
       if (!outlineList) return;
       ensureNavBound();

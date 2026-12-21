@@ -202,7 +202,7 @@
       };
       document.addEventListener("focusin", closeIfOutside);
       document.addEventListener("focus", closeIfOutside, true);
-      for (const dlg of document.querySelectorAll?.("dialog") || []) {
+      const wrapDialogForCtxMenu = (dlg) => {
         for (const m of ["showModal", "show"]) {
           const orig = dlg[m];
           if (typeof orig === "function" && !orig._eoSlideCtxWrapped) {
@@ -211,6 +211,12 @@
             dlg[m] = wrapped;
           }
         }
+      };
+      const dialogLazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      dialogLazy?.addGlobalEnhancer?.(wrapDialogForCtxMenu, document);
+      for (const dlg of document.querySelectorAll?.("dialog") || []) {
+        if (dialogLazy?.isPending?.(dlg, document)) continue;
+        wrapDialogForCtxMenu(dlg);
       }
       if (typeof host.MutationObserver === "function" && document.body) {
         const obs = new host.MutationObserver(() => {

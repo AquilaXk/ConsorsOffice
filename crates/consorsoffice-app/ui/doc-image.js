@@ -556,24 +556,29 @@
       // The handles that cut and turn the picture belong to the word processor window (`doc-word-image.js`).
       resizerEl()?.querySelectorAll?.("[data-crop-dir], [data-rotate-handle]").forEach((h) => h.addEventListener("pointerdown", (ev) => host.__CONSORSOFFICE_DOC_WORD_IMAGE__?.onHandleDown(document, h, ev)));
 
-      const dlg = $("doc-image-size-dialog");
-      const wInput = $("doc-image-width-mm");
-      const hInput = $("doc-image-height-mm");
-      const keep = $("doc-image-keep-ratio");
-      wInput?.addEventListener("input", () => {
-        const w = Number(wInput.value);
-        if (keep?.checked && w > 0) hInput.value = String(Math.max(0.1, round1(w / dialogAspect)));
-      });
-      hInput?.addEventListener("input", () => {
-        const h = Number(hInput.value);
-        if (keep?.checked && h > 0) wInput.value = String(Math.max(0.1, round1(h * dialogAspect)));
-      });
-      $("btn-doc-image-reset-size")?.addEventListener("click", () => {
-        const nat = dialogTarget ? naturalDimensionsPx(dialogTarget) : null;
-        if (nat) syncDialogFields(nat.widthPx * EMU_PER_PX, nat.heightPx * EMU_PER_PX);
-      });
-      $("btn-doc-image-size-ok")?.addEventListener("click", applySizeDialog);
-      dlg?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => dlg.close?.()));
+      const bindSizeDialog = () => {
+        const dlg = $("doc-image-size-dialog");
+        const wInput = $("doc-image-width-mm");
+        const hInput = $("doc-image-height-mm");
+        const keep = $("doc-image-keep-ratio");
+        wInput?.addEventListener("input", () => {
+          const w = Number(wInput.value);
+          if (keep?.checked && w > 0) hInput.value = String(Math.max(0.1, round1(w / dialogAspect)));
+        });
+        hInput?.addEventListener("input", () => {
+          const h = Number(hInput.value);
+          if (keep?.checked && h > 0) wInput.value = String(Math.max(0.1, round1(h * dialogAspect)));
+        });
+        $("btn-doc-image-reset-size")?.addEventListener("click", () => {
+          const nat = dialogTarget ? naturalDimensionsPx(dialogTarget) : null;
+          if (nat) syncDialogFields(nat.widthPx * EMU_PER_PX, nat.heightPx * EMU_PER_PX);
+        });
+        $("btn-doc-image-size-ok")?.addEventListener("click", applySizeDialog);
+        dlg?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => dlg.close?.()));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("doc-image-size-dialog", bindSizeDialog, document);
+      else bindSizeDialog();
     }
 
     function validateImageBytes(bytes) {

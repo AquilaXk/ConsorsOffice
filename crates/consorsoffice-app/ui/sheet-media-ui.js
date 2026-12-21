@@ -549,33 +549,38 @@
           selectCard(null);
         }
       });
-      const wInput = $("sheet-image-width");
-      const hInput = $("sheet-image-height");
-      wInput?.addEventListener("input", () => {
-        const w = Number(wInput.value);
-        if (kit.checked("sheet-image-lock-ratio") && w > 0 && hInput) {
-          hInput.value = String(Math.max(1, Math.round(w / dialogAspect)));
-        }
-      });
-      hInput?.addEventListener("input", () => {
-        const h = Number(hInput.value);
-        if (kit.checked("sheet-image-lock-ratio") && h > 0 && wInput) {
-          wInput.value = String(Math.max(1, Math.round(h * dialogAspect)));
-        }
-      });
-      $("btn-sheet-image-reset")?.addEventListener("click", () => {
-        const img = layoutApi.imagesOf(getActiveSheetName()).find((im) => im.id === editingImageId);
-        if (img) syncDialogSizeFields(img.naturalWidthPx, img.naturalHeightPx);
-      });
-      $("btn-sheet-image-apply")?.addEventListener("click", () => {
-        void applyImageDialog().catch(() => {});
-      });
-      $("btn-sheet-image-delete")?.addEventListener("click", () => {
-        const id = editingImageId;
-        editingImageId = null;
-        kit.closeDialog("sheet-image-dialog");
-        if (id) void deleteImageById(id).catch(() => {});
-      });
+      const bindDialog = () => {
+        const wInput = $("sheet-image-width");
+        const hInput = $("sheet-image-height");
+        wInput?.addEventListener("input", () => {
+          const w = Number(wInput.value);
+          if (kit.checked("sheet-image-lock-ratio") && w > 0 && hInput) {
+            hInput.value = String(Math.max(1, Math.round(w / dialogAspect)));
+          }
+        });
+        hInput?.addEventListener("input", () => {
+          const h = Number(hInput.value);
+          if (kit.checked("sheet-image-lock-ratio") && h > 0 && wInput) {
+            wInput.value = String(Math.max(1, Math.round(h * dialogAspect)));
+          }
+        });
+        $("btn-sheet-image-reset")?.addEventListener("click", () => {
+          const img = layoutApi.imagesOf(getActiveSheetName()).find((im) => im.id === editingImageId);
+          if (img) syncDialogSizeFields(img.naturalWidthPx, img.naturalHeightPx);
+        });
+        $("btn-sheet-image-apply")?.addEventListener("click", () => {
+          void applyImageDialog().catch(() => {});
+        });
+        $("btn-sheet-image-delete")?.addEventListener("click", () => {
+          const id = editingImageId;
+          editingImageId = null;
+          kit.closeDialog("sheet-image-dialog");
+          if (id) void deleteImageById(id).catch(() => {});
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-image-dialog", bindDialog, document);
+      else bindDialog();
       layoutApi.onChange(syncLayer);
     }
 

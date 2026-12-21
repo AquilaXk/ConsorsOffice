@@ -753,18 +753,23 @@
 
     // 형광펜·밑줄 주석 대화상자: 확인은 입력을 명령에 실어 실행하고(실행 취소 한 단계), 빈 문구는 주석을 지웁니다.
     function bindPdfHighlightDialog() {
-      const dialog = document.getElementById("pdf-highlight-dialog");
-      const apply = () => {
-        const value = (id) => document.getElementById(id)?.value ?? "";
-        const highlight = {
-          text: value("pdf-highlight-text").trim(),
-          kind: value("pdf-highlight-kind-select"),
-          color: value("pdf-highlight-color-select"),
+      const bindDialog = () => {
+        const dialog = document.getElementById("pdf-highlight-dialog");
+        const apply = () => {
+          const value = (id) => document.getElementById(id)?.value ?? "";
+          const highlight = {
+            text: value("pdf-highlight-text").trim(),
+            kind: value("pdf-highlight-kind-select"),
+            color: value("pdf-highlight-color-select"),
+          };
+          dialog?.close?.();
+          void executeTrackedRibbonCommand("pdf-mod-highlight", { highlight }).catch(() => {});
         };
-        dialog?.close?.();
-        void executeTrackedRibbonCommand("pdf-mod-highlight", { highlight }).catch(() => {});
+        document.getElementById("btn-pdf-highlight-apply")?.addEventListener("click", apply);
       };
-      document.getElementById("btn-pdf-highlight-apply")?.addEventListener("click", apply);
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("pdf-highlight-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     return {

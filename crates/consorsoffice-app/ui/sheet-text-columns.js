@@ -268,14 +268,19 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
-      for (const id of [
-        "sheet-tc-tab", "sheet-tc-semicolon", "sheet-tc-comma",
-        "sheet-tc-space", "sheet-tc-other", "sheet-tc-collapse", "sheet-tc-overwrite",
-      ]) {
-        $(id)?.addEventListener("change", renderPreview);
-      }
-      $("sheet-tc-other-char")?.addEventListener("input", renderPreview);
-      $("btn-sheet-tc-apply")?.addEventListener("click", submit);
+      const bindDialog = () => {
+        for (const id of [
+          "sheet-tc-tab", "sheet-tc-semicolon", "sheet-tc-comma",
+          "sheet-tc-space", "sheet-tc-other", "sheet-tc-collapse", "sheet-tc-overwrite",
+        ]) {
+          $(id)?.addEventListener("change", renderPreview);
+        }
+        $("sheet-tc-other-char")?.addEventListener("input", renderPreview);
+        $("btn-sheet-tc-apply")?.addEventListener("click", submit);
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-text-columns-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     return { open, ensureBound };

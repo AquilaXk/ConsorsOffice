@@ -35,7 +35,8 @@ test("one rule gives every dialog combo box its text gap, and no dialog repeats 
 });
 
 test("every combo box in a dialog lists all its choices in the width-giving cell", async () => {
-  const { document } = await createWorkspaceHarness({ search: "?module=DOC&win=w-dialog-combos" });
+  const { document, host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-dialog-combos" });
+  host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateAll?.(document);
   const combos = [...document.querySelectorAll(".tool-dialog .custom-select")];
   assert.ok(combos.length > 20, "the dialogs have combo boxes");
   for (const root of combos) {

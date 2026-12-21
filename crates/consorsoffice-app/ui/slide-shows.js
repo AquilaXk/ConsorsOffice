@@ -193,53 +193,58 @@
     }
 
     function bind() {
-      $("slide-shows-list")?.addEventListener("click", (ev) => pick(ev, "", renderList));
-      $("slide-shows-list")?.addEventListener("dblclick", () => current >= 0 && openDraft(current));
-      $("slide-shows-source")?.addEventListener("click", (ev) => pick(ev, "source", renderDraft));
-      $("slide-shows-source")?.addEventListener("dblclick", () => $("btn-slide-shows-add")?.click());
-      $("slide-shows-members")?.addEventListener("click", (ev) => pick(ev, "member", renderDraft));
-      $("btn-slide-shows-new")?.addEventListener("click", () => openDraft(-1));
-      $("btn-slide-shows-edit")?.addEventListener("click", () => current >= 0 && openDraft(current));
-      $("btn-slide-shows-copy")?.addEventListener("click", () => {
-        if (current < 0 || shows.length >= lists().MAX_SHOWS) return;
-        const source = shows[current];
-        current = shows.length;
-        commitList([...shows, copyOf(source, shows)], "사용자 지정 쇼를 복사했습니다");
-      });
-      $("btn-slide-shows-remove")?.addEventListener("click", () => {
-        if (current < 0) return;
-        const next = shows.filter((_, i) => i !== current);
-        commitList(next, "사용자 지정 쇼를 제거했습니다");
-      });
-      $("btn-slide-shows-play")?.addEventListener("click", () => current >= 0 && play(shows[current]));
-      $("btn-slide-shows-add")?.addEventListener("click", () => {
-        if (!draft || draft.source < 0 || !deck[draft.source] || draft.uids.length >= lists().MAX_SHOW_SLIDES) return;
-        draft.uids.push(deck[draft.source].uid);
-        draft.member = draft.uids.length - 1;
-        renderDraft();
-      });
-      $("btn-slide-shows-drop")?.addEventListener("click", () => {
-        if (!draft || draft.member < 0) return;
-        draft.uids.splice(draft.member, 1);
-        draft.member = Math.min(draft.member, draft.uids.length - 1);
-        renderDraft();
-      });
-      for (const [id, by] of [["btn-slide-shows-up", -1], ["btn-slide-shows-down", 1]]) {
-        $(id)?.addEventListener("click", () => {
-          const to = draft ? draft.member + by : -1;
-          if (!draft || draft.member < 0 || to < 0 || to >= draft.uids.length) return;
-          [draft.uids[draft.member], draft.uids[to]] = [draft.uids[to], draft.uids[draft.member]];
-          draft.member = to;
+      const bindDialog = () => {
+        $("slide-shows-list")?.addEventListener("click", (ev) => pick(ev, "", renderList));
+        $("slide-shows-list")?.addEventListener("dblclick", () => current >= 0 && openDraft(current));
+        $("slide-shows-source")?.addEventListener("click", (ev) => pick(ev, "source", renderDraft));
+        $("slide-shows-source")?.addEventListener("dblclick", () => $("btn-slide-shows-add")?.click());
+        $("slide-shows-members")?.addEventListener("click", (ev) => pick(ev, "member", renderDraft));
+        $("btn-slide-shows-new")?.addEventListener("click", () => openDraft(-1));
+        $("btn-slide-shows-edit")?.addEventListener("click", () => current >= 0 && openDraft(current));
+        $("btn-slide-shows-copy")?.addEventListener("click", () => {
+          if (current < 0 || shows.length >= lists().MAX_SHOWS) return;
+          const source = shows[current];
+          current = shows.length;
+          commitList([...shows, copyOf(source, shows)], "사용자 지정 쇼를 복사했습니다");
+        });
+        $("btn-slide-shows-remove")?.addEventListener("click", () => {
+          if (current < 0) return;
+          const next = shows.filter((_, i) => i !== current);
+          commitList(next, "사용자 지정 쇼를 제거했습니다");
+        });
+        $("btn-slide-shows-play")?.addEventListener("click", () => current >= 0 && play(shows[current]));
+        $("btn-slide-shows-add")?.addEventListener("click", () => {
+          if (!draft || draft.source < 0 || !deck[draft.source] || draft.uids.length >= lists().MAX_SHOW_SLIDES) return;
+          draft.uids.push(deck[draft.source].uid);
+          draft.member = draft.uids.length - 1;
           renderDraft();
         });
-      }
-      $("btn-slide-shows-ok")?.addEventListener("click", commitDraft);
-      $("btn-slide-shows-cancel")?.addEventListener("click", () => {
-        draft = null;
-        showMode(false);
-        renderList();
-      });
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog(DIALOG)));
+        $("btn-slide-shows-drop")?.addEventListener("click", () => {
+          if (!draft || draft.member < 0) return;
+          draft.uids.splice(draft.member, 1);
+          draft.member = Math.min(draft.member, draft.uids.length - 1);
+          renderDraft();
+        });
+        for (const [id, by] of [["btn-slide-shows-up", -1], ["btn-slide-shows-down", 1]]) {
+          $(id)?.addEventListener("click", () => {
+            const to = draft ? draft.member + by : -1;
+            if (!draft || draft.member < 0 || to < 0 || to >= draft.uids.length) return;
+            [draft.uids[draft.member], draft.uids[to]] = [draft.uids[to], draft.uids[draft.member]];
+            draft.member = to;
+            renderDraft();
+          });
+        }
+        $("btn-slide-shows-ok")?.addEventListener("click", commitDraft);
+        $("btn-slide-shows-cancel")?.addEventListener("click", () => {
+          draft = null;
+          showMode(false);
+          renderList();
+        });
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
       syncMenu();
     }
 

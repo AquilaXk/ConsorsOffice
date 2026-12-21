@@ -605,26 +605,31 @@
     }
 
     function bind() {
-      byId("btn-doc-ps-apply")?.addEventListener("click", apply);
-      byId("doc-ps-paper")?.addEventListener("change", onPaperChange);
-      for (const id of ["doc-ps-portrait", "doc-ps-landscape"]) byId(id)?.addEventListener("change", onOrientChange);
-      for (const id of [...BINDING_IDS, "doc-ps-gutter-pos", "doc-ps-facing"]) byId(id)?.addEventListener("change", markBinding);
-      byId("doc-ps-multi")?.addEventListener("change", onMultiChange);
-      for (const tab of byId("doc-page-setup-dialog")?.querySelectorAll("[data-ps-tab]") ?? []) tab.addEventListener("click", () => showPane(tab.dataset.psTab));
-      byId("btn-doc-ps-view-options")?.addEventListener("click", () => {
-        kit.closeDialog("doc-page-setup-dialog");
-        document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="doc-options"]')?.click();
-      });
-      // A field cannot go below zero or past the engine's bound (the reference clamps the minimum on `change`).
-      const max = round1(MAX_TWIPS / TWIPS_PER_MM);
-      for (const id of Object.values(FIELD_IDS)) {
-        const input = byId(id);
-        input?.setAttribute("max", String(max));
-        input?.addEventListener("change", () => {
-          const value = Number.parseFloat(input.value);
-          if (Number.isFinite(value)) input.value = String(Math.min(max, Math.max(0, value)));
+      const bindDialog = () => {
+        byId("btn-doc-ps-apply")?.addEventListener("click", apply);
+        byId("doc-ps-paper")?.addEventListener("change", onPaperChange);
+        for (const id of ["doc-ps-portrait", "doc-ps-landscape"]) byId(id)?.addEventListener("change", onOrientChange);
+        for (const id of [...BINDING_IDS, "doc-ps-gutter-pos", "doc-ps-facing"]) byId(id)?.addEventListener("change", markBinding);
+        byId("doc-ps-multi")?.addEventListener("change", onMultiChange);
+        for (const tab of byId("doc-page-setup-dialog")?.querySelectorAll("[data-ps-tab]") ?? []) tab.addEventListener("click", () => showPane(tab.dataset.psTab));
+        byId("btn-doc-ps-view-options")?.addEventListener("click", () => {
+          kit.closeDialog("doc-page-setup-dialog");
+          document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="doc-options"]')?.click();
         });
-      }
+        // A field cannot go below zero or past the engine's bound (the reference clamps the minimum on `change`).
+        const max = round1(MAX_TWIPS / TWIPS_PER_MM);
+        for (const id of Object.values(FIELD_IDS)) {
+          const input = byId(id);
+          input?.setAttribute("max", String(max));
+          input?.addEventListener("change", () => {
+            const value = Number.parseFloat(input.value);
+            if (Number.isFinite(value)) input.value = String(Math.min(max, Math.max(0, value)));
+          });
+        }
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("doc-page-setup-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     return { open, apply, bind, current, turn, nextMargins };

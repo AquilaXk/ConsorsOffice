@@ -470,29 +470,40 @@
     }
 
     function bindDialogs() {
-      byId("btn-sheet-name-create-apply")?.addEventListener("click", () => void confirmCreate());
-      byId("sheet-names-list")?.addEventListener("click", (ev) => {
-        const li = ev.target.closest?.("li");
-        if (!li) return;
-        state.picked = Number(li.dataset.index);
-        renderManager();
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
+      whenHydrated("sheet-name-create-dialog", () => {
+        byId("btn-sheet-name-create-apply")?.addEventListener("click", () => void confirmCreate());
       });
-      byId("sheet-names-list")?.addEventListener("dblclick", (ev) => {
-        const li = ev.target.closest?.("li");
-        if (li) openEdit(manageable()[Number(li.dataset.index)]?.def);
+      whenHydrated("sheet-names-dialog", () => {
+        byId("sheet-names-list")?.addEventListener("click", (ev) => {
+          const li = ev.target.closest?.("li");
+          if (!li) return;
+          state.picked = Number(li.dataset.index);
+          renderManager();
+        });
+        byId("sheet-names-list")?.addEventListener("dblclick", (ev) => {
+          const li = ev.target.closest?.("li");
+          if (li) openEdit(manageable()[Number(li.dataset.index)]?.def);
+        });
+        byId("btn-sheet-names-new")?.addEventListener("click", () => openEdit(null, true));
+        byId("btn-sheet-names-edit")?.addEventListener("click", () => {
+          const picked = manageable()[state.picked];
+          if (picked) openEdit(picked.def);
+        });
+        byId("btn-sheet-names-delete")?.addEventListener("click", () => void deleteName());
       });
-      byId("btn-sheet-names-new")?.addEventListener("click", () => openEdit(null, true));
-      byId("btn-sheet-names-edit")?.addEventListener("click", () => {
-        const picked = manageable()[state.picked];
-        if (picked) openEdit(picked.def);
-      });
-      byId("btn-sheet-names-delete")?.addEventListener("click", () => void deleteName());
-      byId("btn-sheet-name-edit-apply")?.addEventListener("click", () => void confirmEdit());
-      byId("sheet-name-edit-name")?.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter") {
-          ev.preventDefault();
-          void confirmEdit();
-        }
+      whenHydrated("sheet-name-edit-dialog", () => {
+        byId("btn-sheet-name-edit-apply")?.addEventListener("click", () => void confirmEdit());
+        byId("sheet-name-edit-name")?.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            void confirmEdit();
+          }
+        });
       });
     }
 

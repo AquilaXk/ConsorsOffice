@@ -162,17 +162,25 @@
     function setEnabled(next) {
       enabled = Boolean(next);
       writeEnabled(storage, enabled);
-      const toggle = byId("copilot-next-question-toggle");
-      if (toggle) toggle.checked = enabled;
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (!lazy?.isPending?.("copilot-model-dialog", document)) {
+        const toggle = byId("copilot-next-question-toggle");
+        if (toggle) toggle.checked = enabled;
+      }
       if (!enabled) cancel();
     }
 
     function bind() {
-      const toggle = byId("copilot-next-question-toggle");
-      if (toggle) {
-        toggle.checked = enabled;
-        toggle.addEventListener("change", () => setEnabled(toggle.checked));
-      }
+      const bindToggle = () => {
+        const toggle = byId("copilot-next-question-toggle");
+        if (toggle) {
+          toggle.checked = enabled;
+          toggle.addEventListener("change", () => setEnabled(toggle.checked));
+        }
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("copilot-model-dialog", bindToggle, document);
+      else bindToggle();
       const chip = chipEl();
       if (chip) {
         chip.addEventListener("click", () => accept());

@@ -140,28 +140,37 @@
     function bind() {
       if (state.bound) return;
       state.bound = true;
-      byId("btn-sheet-ranges-new")?.addEventListener("click", () => openEdit(-1));
-      byId("btn-sheet-ranges-edit")?.addEventListener("click", () => state.picked >= 0 && openEdit(state.picked));
-      byId("btn-sheet-ranges-delete")?.addEventListener("click", () => void remove());
-      byId("btn-sheet-range-edit-apply")?.addEventListener("click", () => void confirmEdit());
-      byId("sheet-ranges-list")?.addEventListener("click", (ev) => {
-        const li = ev.target.closest?.("li");
-        if (!li) return;
-        state.picked = Number(li.dataset.index);
-        renderList();
-      });
-      byId("sheet-ranges-list")?.addEventListener("dblclick", (ev) => {
-        const li = ev.target.closest?.("li");
-        if (li) openEdit(Number(li.dataset.index));
-      });
-      for (const id of ["sheet-range-edit-title", "sheet-range-edit-cells", "sheet-range-edit-password", "sheet-range-edit-confirm"]) {
-        byId(id)?.addEventListener("keydown", (ev) => {
-          if (ev.key !== "Enter") return;
-          ev.preventDefault();
-          void confirmEdit();
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
+      whenHydrated("sheet-ranges-dialog", () => {
+        byId("btn-sheet-ranges-new")?.addEventListener("click", () => openEdit(-1));
+        byId("btn-sheet-ranges-edit")?.addEventListener("click", () => state.picked >= 0 && openEdit(state.picked));
+        byId("btn-sheet-ranges-delete")?.addEventListener("click", () => void remove());
+        byId("sheet-ranges-list")?.addEventListener("click", (ev) => {
+          const li = ev.target.closest?.("li");
+          if (!li) return;
+          state.picked = Number(li.dataset.index);
+          renderList();
         });
-      }
-      byId("sheet-range-edit-dialog")?.addEventListener("close", () => ui.clearFields("sheet-range-edit"));
+        byId("sheet-ranges-list")?.addEventListener("dblclick", (ev) => {
+          const li = ev.target.closest?.("li");
+          if (li) openEdit(Number(li.dataset.index));
+        });
+      });
+      whenHydrated("sheet-range-edit-dialog", () => {
+        byId("btn-sheet-range-edit-apply")?.addEventListener("click", () => void confirmEdit());
+        for (const id of ["sheet-range-edit-title", "sheet-range-edit-cells", "sheet-range-edit-password", "sheet-range-edit-confirm"]) {
+          byId(id)?.addEventListener("keydown", (ev) => {
+            if (ev.key !== "Enter") return;
+            ev.preventDefault();
+            void confirmEdit();
+          });
+        }
+        byId("sheet-range-edit-dialog")?.addEventListener("close", () => ui.clearFields("sheet-range-edit"));
+      });
       guard.askRangeUnlock = (sheet, name) => void askUnlock(sheet, name);
     }
 

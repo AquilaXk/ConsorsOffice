@@ -666,7 +666,9 @@
     }
 
     ensureBarBound();
-    refreshPivotFields({ resetDefaults: true });
+    const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+    if (lazy?.onHydrate) lazy.onHydrate("sheet-pivot-dialog", () => refreshPivotFields({ resetDefaults: true }), document);
+    else refreshPivotFields({ resetDefaults: true });
 
     const api = {
       openPivotDialog,

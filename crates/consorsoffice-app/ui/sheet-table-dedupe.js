@@ -202,14 +202,19 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
-      $("btn-sheet-dedupe-all")?.addEventListener("click", () => setAll(true));
-      $("btn-sheet-dedupe-none")?.addEventListener("click", () => setAll(false));
-      $("btn-sheet-dedupe-ok")?.addEventListener("click", submit);
-      $("sheet-dedupe-header")?.addEventListener("change", () => {
-        if (activeMode?.kind !== "range") return;
-        const checkedSet = new Set(checkboxes().filter((b) => b.checked).map((b) => Number(b.dataset.dedupeCol)));
-        renderColumns(rangeColumnNames(activeMode.box, Boolean($("sheet-dedupe-header")?.checked)), checkedSet);
-      });
+      const bindDialog = () => {
+        $("btn-sheet-dedupe-all")?.addEventListener("click", () => setAll(true));
+        $("btn-sheet-dedupe-none")?.addEventListener("click", () => setAll(false));
+        $("btn-sheet-dedupe-ok")?.addEventListener("click", submit);
+        $("sheet-dedupe-header")?.addEventListener("change", () => {
+          if (activeMode?.kind !== "range") return;
+          const checkedSet = new Set(checkboxes().filter((b) => b.checked).map((b) => Number(b.dataset.dedupeCol)));
+          renderColumns(rangeColumnNames(activeMode.box, Boolean($("sheet-dedupe-header")?.checked)), checkedSet);
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-table-dedupe-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     return { open, openRange, execute, executeRange, ensureBound };

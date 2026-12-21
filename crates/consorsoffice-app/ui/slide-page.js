@@ -219,36 +219,46 @@
     }
 
     function bind() {
-      kit.bindColors(["slide-bg-color", "slide-bg-from", "slide-bg-to"]);
-      $("slide-bg-mode")?.addEventListener("change", () => showBackgroundRows(kit.val("slide-bg-mode")));
-      $("btn-slide-bg-ok")?.addEventListener("click", () => applyBackground(false));
-      $("btn-slide-bg-all")?.addEventListener("click", () => applyBackground(true));
-      $("btn-slide-bg-file")?.addEventListener("click", () => $("slide-bg-file-input")?.click());
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
       const input = $("slide-bg-file-input");
       input?.addEventListener("change", () => {
         const file = input.files?.[0];
         input.value = "";
         if (file) void pickPicture(file).catch(() => {});
       });
-      const footerTabs = [...document.querySelectorAll("#slide-footer-dialog [data-sf-tab]")];
-      for (const tab of footerTabs) {
-        tab.addEventListener("click", () => showFooterTab(tab.dataset.sfTab));
-        tab.addEventListener("keydown", (ev) => {
-          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key) || footerTabs.length === 0) return;
-          ev.preventDefault();
-          const cur = footerTabs.indexOf(tab);
-          const nextIdx = ev.key === "Home" ? 0
-            : ev.key === "End" ? footerTabs.length - 1
-            : (cur + (ev.key === "ArrowRight" ? 1 : -1) + footerTabs.length) % footerTabs.length;
-          const nextTab = footerTabs[nextIdx];
-          if (!nextTab) return;
-          showFooterTab(nextTab.dataset.sfTab);
-          nextTab.focus();
-        });
-      }
-      $("btn-slide-footer-ok")?.addEventListener("click", () => applyFooter(false));
-      $("btn-slide-footer-all")?.addEventListener("click", () => applyFooter(true));
-      for (const id of DIALOGS) $(id)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(id)));
+      whenHydrated("slide-bg-dialog", () => {
+        kit.bindColors(["slide-bg-color", "slide-bg-from", "slide-bg-to"]);
+        $("slide-bg-mode")?.addEventListener("change", () => showBackgroundRows(kit.val("slide-bg-mode")));
+        $("btn-slide-bg-ok")?.addEventListener("click", () => applyBackground(false));
+        $("btn-slide-bg-all")?.addEventListener("click", () => applyBackground(true));
+        $("btn-slide-bg-file")?.addEventListener("click", () => $("slide-bg-file-input")?.click());
+        $("slide-bg-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog("slide-bg-dialog")));
+      });
+      whenHydrated("slide-footer-dialog", () => {
+        const footerTabs = [...document.querySelectorAll("#slide-footer-dialog [data-sf-tab]")];
+        for (const tab of footerTabs) {
+          tab.addEventListener("click", () => showFooterTab(tab.dataset.sfTab));
+          tab.addEventListener("keydown", (ev) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key) || footerTabs.length === 0) return;
+            ev.preventDefault();
+            const cur = footerTabs.indexOf(tab);
+            const nextIdx = ev.key === "Home" ? 0
+              : ev.key === "End" ? footerTabs.length - 1
+              : (cur + (ev.key === "ArrowRight" ? 1 : -1) + footerTabs.length) % footerTabs.length;
+            const nextTab = footerTabs[nextIdx];
+            if (!nextTab) return;
+            showFooterTab(nextTab.dataset.sfTab);
+            nextTab.focus();
+          });
+        }
+        $("btn-slide-footer-ok")?.addEventListener("click", () => applyFooter(false));
+        $("btn-slide-footer-all")?.addEventListener("click", () => applyFooter(true));
+        $("slide-footer-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog("slide-footer-dialog")));
+      });
     }
 
     return { bind, run, refresh, toggleHidden, openBackground, openFooter, closeAll: () => DIALOGS.forEach((id) => kit.closeDialog(id)) };

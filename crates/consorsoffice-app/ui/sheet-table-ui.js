@@ -624,12 +624,17 @@
         },
       });
       gallery.bind();
-      $("btn-sheet-table-ok")?.addEventListener("click", () => void submit());
-      $("sheet-table-range")?.addEventListener("keydown", (ev) => {
-        if (ev.key !== "Enter") return;
-        ev.preventDefault();
-        void submit();
-      });
+      const bindTableDialog = () => {
+        $("btn-sheet-table-ok")?.addEventListener("click", () => void submit());
+        $("sheet-table-range")?.addEventListener("keydown", (ev) => {
+          if (ev.key !== "Enter") return;
+          ev.preventDefault();
+          void submit();
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-table-dialog", bindTableDialog, document);
+      else bindTableDialog();
       $("btn-table-style")?.addEventListener("click", () => (gallery.isOpen() ? gallery.close() : openGallery()));
       const bar = $("sheet-table-bar");
       bar?.addEventListener("change", (ev) => {

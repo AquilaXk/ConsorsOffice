@@ -640,7 +640,12 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
-      $("btn-sheet-slicer-ok")?.addEventListener("click", submitInsert);
+      const bindDialog = () => {
+        $("btn-sheet-slicer-ok")?.addEventListener("click", submitInsert);
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-slicer-dialog", bindDialog, document);
+      else bindDialog();
       filter.onChange(syncLayer);
       layoutApi.onChange(syncLayer);
     }

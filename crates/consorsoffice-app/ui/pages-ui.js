@@ -290,9 +290,14 @@
         const el = byId(id);
         if (el) el.textContent = text;
       };
-      setTitle("doc-cell-border-title", hwp ? "셀 테두리/배경" : "테두리 및 음영");
-      setTitle("doc-table-props-title", hwp ? "표/셀 속성" : "표 속성");
-      setTitle("symbol-picker-title", hwp ? "문자표" : "기호");
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const deferTitle = (dlgId, titleId, text) => {
+        if (lazy?.isPending?.(dlgId, doc)) return;
+        setTitle(titleId, text);
+      };
+      deferTitle("doc-cell-border-dialog", "doc-cell-border-title", hwp ? "셀 테두리/배경" : "테두리 및 음영");
+      deferTitle("doc-table-props-dialog", "doc-table-props-title", hwp ? "표/셀 속성" : "표 속성");
+      deferTitle("symbol-picker-dialog", "symbol-picker-title", hwp ? "문자표" : "기호");
       const btnText = (sel, lbl, title) => {
         const btn = doc.querySelector(sel);
         if (!btn) return;
@@ -373,22 +378,53 @@
       syncWordTerms(mod === "DOC" && !isPages, hwp, isPages);
     }
 
+    let latestDialogFlavor = { isPages: false, hwp: false };
+    const PAGES_DIALOG_TERM_SPECS = Object.freeze([
+      ["doc-font-dialog", [["#doc-font-dialog-title", "서체 윈도우", (hwp) => (hwp ? "글자 모양" : "글꼴")]]],
+      ["doc-paragraph-dialog", [["#doc-paragraph-dialog-title", "단락", (hwp) => (hwp ? "문단 모양" : "단락")]]],
+      ["doc-bookmark-dialog", [
+        ["#doc-bookmark-title", "북마크", () => "책갈피"],
+        ['label[for="doc-bm-name"]', "북마크 이름(B)", () => "책갈피 이름(B)"],
+      ]],
+      ["doc-watermark-dialog", [["#doc-wm-title", "워터마크", () => "인쇄된 워터마크"]]],
+      ["doc-comment-dialog", [["#doc-comment-dialog-title", "주석 추가", () => "새 메모"]]],
+      ["doc-cell-border-dialog", [["#doc-cell-border-title", "테두리 및 음영", (hwp) => (hwp ? "셀 테두리/배경" : "테두리 및 음영")]]],
+      ["doc-table-props-dialog", [["#doc-table-props-title", "표 속성", (hwp) => (hwp ? "표/셀 속성" : "표 속성")]]],
+      ["symbol-picker-dialog", [["#symbol-picker-title", "기호", (hwp) => (hwp ? "문자표" : "기호")]]],
+    ]);
+    const dialogTermHooksBound = new Set();
+
+    function applyPagesDialogTermsFor(dialogId, rows) {
+      const { isPages, hwp } = latestDialogFlavor;
+      for (const [selector, pagesText, baseFn] of rows) {
+        const el = doc.querySelector(selector);
+        if (el) el.textContent = isPages ? pagesText : baseFn(hwp);
+      }
+      if (dialogId === "doc-bookmark-dialog") {
+        doc.querySelector("#doc-bm-list")?.setAttribute("aria-label", isPages ? "북마크 목록" : "책갈피 목록");
+      }
+    }
+
     function syncPagesDialogTerms(isPages, hwp = false) {
-      const terms = [
-        ["#doc-font-dialog-title", "서체 윈도우", hwp ? "글자 모양" : "글꼴"],
-        ["#doc-paragraph-dialog-title", "단락", hwp ? "문단 모양" : "단락"],
-        ["#doc-bookmark-title", "북마크", "책갈피"],
-        ['label[for="doc-bm-name"]', "북마크 이름(B)", "책갈피 이름(B)"],
-        ["#doc-wm-title", "워터마크", "인쇄된 워터마크"],
-        ["#doc-comment-dialog-title", "주석 추가", "새 메모"],
+      latestDialogFlavor = { isPages, hwp };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      for (const [dialogId, rows] of PAGES_DIALOG_TERM_SPECS) {
+        if (lazy?.isPending?.(dialogId, doc)) {
+          if (!dialogTermHooksBound.has(dialogId)) {
+            dialogTermHooksBound.add(dialogId);
+            lazy.onHydrate(dialogId, () => applyPagesDialogTermsFor(dialogId, rows), doc);
+          }
+        } else {
+          applyPagesDialogTermsFor(dialogId, rows);
+        }
+      }
+      for (const [selector, pagesText, base] of [
         [".print-preview-title", "프린트 미리 보기", "인쇄 미리 보기"],
         ["#btn-pp-print", "프린트", "인쇄"],
-      ];
-      for (const [selector, pagesText, base] of terms) {
+      ]) {
         const el = doc.querySelector(selector);
         if (el) el.textContent = isPages ? pagesText : base;
       }
-      doc.querySelector("#doc-bm-list")?.setAttribute("aria-label", isPages ? "북마크 목록" : "책갈피 목록");
       doc.querySelector("#print-preview-pane")?.setAttribute("aria-label", isPages ? "프린트 미리 보기" : "인쇄 미리 보기");
     }
 

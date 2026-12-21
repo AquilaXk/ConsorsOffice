@@ -147,7 +147,7 @@
   function openDocked(id, doc = host.document, onClose = null) {
     host.__CONSORSOFFICE_CLOSE_MENUS__?.(doc);
     closeAllDocked(id, doc);
-    const dlg = doc?.getElementById?.(id);
+    const dlg = host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateDialog?.(id, doc) || doc?.getElementById?.(id);
     if (!dlg) return null;
     if (typeof dlg.show === "function") {
       if (!dlg.open) dlg.show();
@@ -250,7 +250,7 @@
       // ahead of coalesced async selectionchange delivery.
       host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__?.rememberRange?.();
       host.__CONSORSOFFICE_CLOSE_MENUS__?.(document);
-      const dlg = $(id);
+      const dlg = host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateDialog?.(id, document) || $(id);
       if (!dlg) return null;
       const focused = document.activeElement;
       const opener = focused && (focused === document.body || focused === document.documentElement)
@@ -282,7 +282,7 @@
     // Opens `#<id>` and resolves what `valueOf` answers when the button `okId` is pressed, or null when
     // the dialog closes any other way (the close buttons, Escape). `ready` runs once it is open.
     function modal(id, okId, valueOf, bindExtra, ready) {
-      const dialog = $(id);
+      const dialog = host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateDialog?.(id, document) || $(id);
       const ok = $(okId);
       return new Promise((resolve) => {
         let settled = false;

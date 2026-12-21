@@ -245,8 +245,13 @@
     }
 
     function bind() {
-      document.getElementById("btn-slide-spacing-ok")?.addEventListener("click", applySpacingDialog);
-      document.getElementById(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit?.closeDialog(DIALOG)));
+      const bindDialog = () => {
+        document.getElementById("btn-slide-spacing-ok")?.addEventListener("click", applySpacingDialog);
+        document.getElementById(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit?.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     return {

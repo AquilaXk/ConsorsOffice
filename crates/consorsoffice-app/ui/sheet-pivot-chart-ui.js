@@ -444,14 +444,23 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
-      $("btn-sheet-pchart-ok")?.addEventListener("click", () => void handleOk());
-      $("btn-sheet-pchart-filter-ok")?.addEventListener("click", () => void applyFieldFilterFromDialog(false));
-      $("btn-sheet-pchart-filter-clear")?.addEventListener("click", () => void applyFieldFilterFromDialog(true));
-      $("sheet-pchart-filter-all")?.addEventListener("change", (ev) => {
-        const on = Boolean(ev.target?.checked);
-        for (const cb of $("sheet-pchart-filter-list")?.querySelectorAll?.("input[data-pchart-filter-val], input[data-pchart-blank]") || []) {
-          cb.checked = on;
-        }
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
+      whenHydrated("sheet-pivot-chart-dialog", () => {
+        $("btn-sheet-pchart-ok")?.addEventListener("click", () => void handleOk());
+      });
+      whenHydrated("sheet-pchart-filter-dialog", () => {
+        $("btn-sheet-pchart-filter-ok")?.addEventListener("click", () => void applyFieldFilterFromDialog(false));
+        $("btn-sheet-pchart-filter-clear")?.addEventListener("click", () => void applyFieldFilterFromDialog(true));
+        $("sheet-pchart-filter-all")?.addEventListener("change", (ev) => {
+          const on = Boolean(ev.target?.checked);
+          for (const cb of $("sheet-pchart-filter-list")?.querySelectorAll?.("input[data-pchart-filter-val], input[data-pchart-blank]") || []) {
+            cb.checked = on;
+          }
+        });
       });
       layoutApi.onChange(syncLinkedCharts);
     }

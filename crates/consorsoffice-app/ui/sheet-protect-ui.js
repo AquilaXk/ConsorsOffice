@@ -234,27 +234,44 @@
     function bind() {
       if (state.bound) return;
       state.bound = true;
-      byId("btn-sheet-protect-apply")?.addEventListener("click", () => void applyProtect());
-      byId("btn-sheet-wb-protect-apply")?.addEventListener("click", () => void applyWorkbook());
-      byId("btn-sheet-password-apply")?.addEventListener("click", () => void confirmPassword());
-      byId("sheet-protect-use-password")?.addEventListener("change", () => syncPasswordFields("sheet-protect"));
-      byId("sheet-wb-protect-none")?.addEventListener("change", () => syncPasswordFields("sheet-wb-protect"));
-      for (const [id, run] of [["sheet-protect-confirm", applyProtect], ["sheet-wb-protect-confirm", applyWorkbook], ["sheet-password-input", confirmPassword]]) {
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
+      const bindEnter = (id, run) => {
         byId(id)?.addEventListener("keydown", (ev) => {
           if (ev.key !== "Enter") return;
           ev.preventDefault();
           void run();
         });
-      }
-      // Closing a dialog by any way leaves no password in a field and settles the question that waits.
-      for (const id of ["sheet-protect-dialog", "sheet-wb-protect-dialog", "sheet-password-dialog"]) {
-        byId(id)?.addEventListener("close", () => {
+      };
+      whenHydrated("sheet-protect-dialog", () => {
+        byId("btn-sheet-protect-apply")?.addEventListener("click", () => void applyProtect());
+        byId("sheet-protect-use-password")?.addEventListener("change", () => syncPasswordFields("sheet-protect"));
+        bindEnter("sheet-protect-confirm", applyProtect);
+        byId("sheet-protect-dialog")?.addEventListener("close", () => {
           clearFields("sheet-protect");
+          state.pending?.(false);
+        });
+      });
+      whenHydrated("sheet-wb-protect-dialog", () => {
+        byId("btn-sheet-wb-protect-apply")?.addEventListener("click", () => void applyWorkbook());
+        byId("sheet-wb-protect-none")?.addEventListener("change", () => syncPasswordFields("sheet-wb-protect"));
+        bindEnter("sheet-wb-protect-confirm", applyWorkbook);
+        byId("sheet-wb-protect-dialog")?.addEventListener("close", () => {
           clearFields("sheet-wb-protect");
+          state.pending?.(false);
+        });
+      });
+      whenHydrated("sheet-password-dialog", () => {
+        byId("btn-sheet-password-apply")?.addEventListener("click", () => void confirmPassword());
+        bindEnter("sheet-password-input", confirmPassword);
+        byId("sheet-password-dialog")?.addEventListener("close", () => {
           kit.setVal("sheet-password-input", "");
           state.pending?.(false);
         });
-      }
+      });
       layoutApi.onChange(refreshMenu);
       guard.onWorkbookChange(refreshMenu);
       refreshMenu();

@@ -336,13 +336,23 @@
     }
 
     function bind() {
-      kit.bindColors(["slide-wa-outline-color", "slide-wa-shadow-color", "slide-wa-glow-color", "slide-wa-grad-from", "slide-wa-grad-to"]);
-      $("btn-slide-wa-ok")?.addEventListener("click", apply);
-      $("slide-wa-grid")?.addEventListener("click", (ev) => {
-        const button = ev.target?.closest?.(".slide-wa-style");
-        if (button) insertStyled(Number(button.dataset.style));
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
+      whenHydrated(DIALOG, () => {
+        kit.bindColors(["slide-wa-outline-color", "slide-wa-shadow-color", "slide-wa-glow-color", "slide-wa-grad-from", "slide-wa-grad-to"]);
+        $("btn-slide-wa-ok")?.addEventListener("click", apply);
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
       });
-      for (const id of [DIALOG, GALLERY]) $(id)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(id)));
+      whenHydrated(GALLERY, () => {
+        $("slide-wa-grid")?.addEventListener("click", (ev) => {
+          const button = ev.target?.closest?.(".slide-wa-style");
+          if (button) insertStyled(Number(button.dataset.style));
+        });
+        $(GALLERY)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(GALLERY)));
+      });
     }
 
     return { bind, run, closeAll: () => [DIALOG, GALLERY].forEach((id) => kit.closeDialog(id)) };

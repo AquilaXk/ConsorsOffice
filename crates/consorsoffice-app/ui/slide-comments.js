@@ -278,13 +278,18 @@
     }
 
     function bind() {
-      for (const [id, fn] of [["btn-slide-comment-prev", () => step(-1)], ["btn-slide-comment-next", () => step(1)], ["btn-slide-comment-delete", remove]]) {
-        $(id)?.addEventListener("click", fn);
-      }
-      $("slide-comment-x")?.addEventListener("change", updatePosition);
-      $("slide-comment-y")?.addEventListener("change", updatePosition);
-      $(DIALOG)?.addEventListener("close", syncMenu);
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      const bindDialog = () => {
+        for (const [id, fn] of [["btn-slide-comment-prev", () => step(-1)], ["btn-slide-comment-next", () => step(1)], ["btn-slide-comment-delete", remove]]) {
+          $(id)?.addEventListener("click", fn);
+        }
+        $("slide-comment-x")?.addEventListener("change", updatePosition);
+        $("slide-comment-y")?.addEventListener("change", updatePosition);
+        $(DIALOG)?.addEventListener("close", syncMenu);
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     return { run, bind, add, handleKeydown, closeAll: () => kit.closeDialog(DIALOG), onRender: refresh };

@@ -200,12 +200,17 @@
         open();
       });
     }
-    for (const closeEl of dialog.querySelectorAll("[data-dialog-close]")) closeEl.addEventListener("click", close);
-    dialog.addEventListener("close", unwatch);
-    $("btn-a11y-check-fix")?.addEventListener("click", () => {
-      const item = report?.items[selected];
-      void sourceOf(moduleCode)?.fixOf(item)?.run();
-    });
+    const bindDialog = () => {
+      for (const closeEl of dialog.querySelectorAll("[data-dialog-close]")) closeEl.addEventListener("click", close);
+      dialog.addEventListener("close", unwatch);
+      $("btn-a11y-check-fix")?.addEventListener("click", () => {
+        const item = report?.items[selected];
+        void sourceOf(moduleCode)?.fixOf(item)?.run();
+      });
+    };
+    const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+    if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, doc);
+    else bindDialog();
     host.__CONSORSOFFICE_SHEET_LAYOUT__?.onChange(() => {
       if (dialog.open && moduleCode === "SHEET") schedule();
     });

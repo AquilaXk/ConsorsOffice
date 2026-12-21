@@ -27,7 +27,8 @@ async function openPages(content = [p("가나다라")], win = "w-pd492-pages") {
 
 test("PD-492 P1-1: zero visible native input[type=color], clean tooltips, custom #slide-nm-font, () shortcut separator", async () => {
   const h = await openModule("DOC");
-  const { document } = h;
+  const { document, host } = h;
+  host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateAll?.(document);
 
   const inputs = [...document.querySelectorAll('input[type="color"]')];
   const bare = inputs.filter((inp) => {

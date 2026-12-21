@@ -467,13 +467,16 @@
     );
   }
 
+  function whenDialogHydrated(id, fn) {
+    const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+    if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+    else fn();
+  }
+
   function setupPanelAndThemeActions() {
-    const btnBench = document.getElementById("btn-run-benchmark");
-    if (btnBench) {
-      btnBench.addEventListener("click", () => {
-        void workspacePanels.runBenchmarkAction().catch(() => {});
-      });
-    }
+    whenDialogHydrated("bench-dialog", () => {
+      document.getElementById("btn-run-benchmark")?.addEventListener("click", () => void workspacePanels.runBenchmarkAction().catch(() => {}));
+    });
 
     document.querySelectorAll("[data-theme-mode-choice]").forEach((item) => {
       item.addEventListener("click", () => {
@@ -733,10 +736,9 @@
       workspacePanels.computeSmartStats();
     }
 
-    document.getElementById("btn-smart-diagnose")?.addEventListener("click", () => void workspacePanels.runSmartDiagnoseAction().catch(() => {}));
-    const auditBtn = document.getElementById("btn-run-security-audit") || document.getElementById("btn-security-audit");
-    auditBtn?.addEventListener("click", () => void workspacePanels.runSecurityAuditAction().catch(() => {}));
-    document.getElementById("btn-scrub-pii")?.addEventListener("click", () => void workspacePanels.runPiiScrubAction(true).catch(() => {}));
+    whenDialogHydrated("smart-dialog", () => document.getElementById("btn-smart-diagnose")?.addEventListener("click", () => void workspacePanels.runSmartDiagnoseAction().catch(() => {})));
+    whenDialogHydrated("security-dialog", () => (document.getElementById("btn-run-security-audit") || document.getElementById("btn-security-audit"))?.addEventListener("click", () => void workspacePanels.runSecurityAuditAction().catch(() => {})));
+    whenDialogHydrated("pii-dialog", () => document.getElementById("btn-scrub-pii")?.addEventListener("click", () => void workspacePanels.runPiiScrubAction(true).catch(() => {})));
   }
 
   // Print and find belong to the module in front: the Hangul editor has its own, document, sheet and base use the find dialog, other modules keep the palette on Ctrl+F.

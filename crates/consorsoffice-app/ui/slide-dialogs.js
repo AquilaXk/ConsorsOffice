@@ -381,7 +381,20 @@
     }
 
     function bind() {
-      kit.bindColors(["slide-shape-fill", "slide-shape-stroke", "slide-table-fill"]);
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
+      const bindClosers = (id) => {
+        $(id)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            editingElId = null;
+            pendingStubKind = "";
+            kit.closeDialog(id);
+          });
+        });
+      };
 
       canvas.setDoubleClickHandler((el) => {
         if (el.kind === "shape") openShapeDialog(el);
@@ -392,36 +405,40 @@
         else if (el.kind === "textbox" && el.math) host.__CONSORSOFFICE_SLIDE_MATH__?.change?.(el);
       });
 
-      for (const id of DIALOG_IDS) {
-        const dlg = $(id);
-        dlg?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            editingElId = null;
-            pendingStubKind = "";
-            kit.closeDialog(id);
-          });
+      whenHydrated("slide-layout-dialog", () => {
+        bindClosers("slide-layout-dialog");
+        $("btn-slide-layout-ok")?.addEventListener("click", applyLayoutDialog);
+      });
+      whenHydrated("slide-shape-dialog", () => {
+        bindClosers("slide-shape-dialog");
+        kit.bindColors(["slide-shape-fill", "slide-shape-stroke"]);
+        $("btn-slide-shape-ok")?.addEventListener("click", applyShapeDialog);
+        $("btn-slide-shape-delete")?.addEventListener("click", () => deleteFromOpenDialog("slide-shape-dialog"));
+      });
+      whenHydrated("slide-table-dialog", () => {
+        bindClosers("slide-table-dialog");
+        kit.bindColors(["slide-table-fill"]);
+        $("btn-slide-table-ok")?.addEventListener("click", applyTableDialog);
+        $("btn-slide-table-delete")?.addEventListener("click", () => deleteFromOpenDialog("slide-table-dialog"));
+      });
+      whenHydrated("slide-chart-dialog", () => {
+        bindClosers("slide-chart-dialog");
+        $("btn-slide-chart-ok")?.addEventListener("click", applyChartDialog);
+        $("btn-slide-chart-delete")?.addEventListener("click", () => deleteFromOpenDialog("slide-chart-dialog"));
+      });
+      whenHydrated("slide-image-dialog", () => {
+        bindClosers("slide-image-dialog");
+        $("btn-slide-image-ok")?.addEventListener("click", applyImageDialog);
+        $("btn-slide-image-delete")?.addEventListener("click", () => deleteFromOpenDialog("slide-image-dialog"));
+        $("btn-slide-image-reset")?.addEventListener("click", () => {
+          const cur = editingElId ? canvas.getElements().find((e) => e.id === editingElId) : null;
+          if (!cur) return;
+          const stage = canvas.stageSize();
+          const nw = Math.min(stage.w, Math.max(24, cur.naturalWidthPx || cur.w));
+          const nh = Math.min(stage.h, Math.max(20, cur.naturalHeightPx || cur.h));
+          kit.setVal("slide-image-w", String(Math.round(nw)));
+          kit.setVal("slide-image-h", String(Math.round(nh)));
         });
-      }
-
-      $("btn-slide-layout-ok")?.addEventListener("click", applyLayoutDialog);
-      $("btn-slide-shape-ok")?.addEventListener("click", applyShapeDialog);
-      $("btn-slide-table-ok")?.addEventListener("click", applyTableDialog);
-      $("btn-slide-chart-ok")?.addEventListener("click", applyChartDialog);
-      $("btn-slide-image-ok")?.addEventListener("click", applyImageDialog);
-
-      $("btn-slide-shape-delete")?.addEventListener("click", () => deleteFromOpenDialog("slide-shape-dialog"));
-      $("btn-slide-table-delete")?.addEventListener("click", () => deleteFromOpenDialog("slide-table-dialog"));
-      $("btn-slide-chart-delete")?.addEventListener("click", () => deleteFromOpenDialog("slide-chart-dialog"));
-      $("btn-slide-image-delete")?.addEventListener("click", () => deleteFromOpenDialog("slide-image-dialog"));
-
-      $("btn-slide-image-reset")?.addEventListener("click", () => {
-        const cur = editingElId ? canvas.getElements().find((e) => e.id === editingElId) : null;
-        if (!cur) return;
-        const stage = canvas.stageSize();
-        const nw = Math.min(stage.w, Math.max(24, cur.naturalWidthPx || cur.w));
-        const nh = Math.min(stage.h, Math.max(20, cur.naturalHeightPx || cur.h));
-        kit.setVal("slide-image-w", String(Math.round(nw)));
-        kit.setVal("slide-image-h", String(Math.round(nh)));
       });
 
       const imgInput = $("slide-image-file-input");

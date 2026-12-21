@@ -297,14 +297,19 @@
     }
 
     function bind() {
-      $("slide-theme-preset")?.addEventListener("change", () => {
-        const theme = themeById(kit.val("slide-theme-preset"));
-        renderPreview(theme);
-        renderTiles(theme.id);
-      });
-      $("btn-slide-theme-ok")?.addEventListener("click", apply);
-      bindBrowseInput($("btn-slide-theme-browse"), $("slide-theme-file"), importThmxBytes, (msg) => kit.note("slide-theme-status", msg));
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      const bindDialog = () => {
+        $("slide-theme-preset")?.addEventListener("change", () => {
+          const theme = themeById(kit.val("slide-theme-preset"));
+          renderPreview(theme);
+          renderTiles(theme.id);
+        });
+        $("btn-slide-theme-ok")?.addEventListener("click", apply);
+        bindBrowseInput($("btn-slide-theme-browse"), $("slide-theme-file"), importThmxBytes, (msg) => kit.note("slide-theme-status", msg));
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     const uiApi = { bind, run, open, applyThemeWithUndo, importThmxBytes, closeAll: () => kit.closeDialog(DIALOG) };

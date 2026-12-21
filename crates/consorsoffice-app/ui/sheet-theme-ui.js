@@ -284,46 +284,51 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
-      $("sheet-theme-preset")?.addEventListener("change", () => {
-        const chosen = kit.val("sheet-theme-preset");
-        if (chosen === "custom") {
-          const cid = detectColorId();
-          const fid = detectFontId();
-          kit.setSelect("sheet-theme-colors", cid);
-          kit.setSelect("sheet-theme-fonts", fid);
-          kit.setSelect("sheet-theme-effects", activeEffectId);
-          renderPreview(cid, fid, activeEffectId);
-          renderTiles("custom");
-          return;
-        }
-        const preset = findScheme(THEMES, chosen);
-        kit.setSelect("sheet-theme-colors", preset.colorId);
-        kit.setSelect("sheet-theme-fonts", preset.fontId);
-        kit.setSelect("sheet-theme-effects", preset.effectId);
-        renderPreview(preset.colorId, preset.fontId, preset.effectId);
-        renderTiles(preset.id);
-      });
-      for (const id of ["sheet-theme-colors", "sheet-theme-fonts", "sheet-theme-effects"]) {
-        $(id)?.addEventListener("change", () => {
-          renderPreview(kit.val("sheet-theme-colors"), kit.val("sheet-theme-fonts"), kit.val("sheet-theme-effects"));
+      const bindDialog = () => {
+        $("sheet-theme-preset")?.addEventListener("change", () => {
+          const chosen = kit.val("sheet-theme-preset");
+          if (chosen === "custom") {
+            const cid = detectColorId();
+            const fid = detectFontId();
+            kit.setSelect("sheet-theme-colors", cid);
+            kit.setSelect("sheet-theme-fonts", fid);
+            kit.setSelect("sheet-theme-effects", activeEffectId);
+            renderPreview(cid, fid, activeEffectId);
+            renderTiles("custom");
+            return;
+          }
+          const preset = findScheme(THEMES, chosen);
+          kit.setSelect("sheet-theme-colors", preset.colorId);
+          kit.setSelect("sheet-theme-fonts", preset.fontId);
+          kit.setSelect("sheet-theme-effects", preset.effectId);
+          renderPreview(preset.colorId, preset.fontId, preset.effectId);
+          renderTiles(preset.id);
         });
-      }
-      host.__CONSORSOFFICE_THMX_UI__?.bindBrowseInput(
-        $("btn-sheet-theme-browse"),
-        $("sheet-theme-file"),
-        importThmxBytes,
-        (msg) => kit.note("sheet-theme-status", msg),
-      );
-      $("btn-sheet-theme-ok")?.addEventListener("click", () => {
-        const spec = {
-          presetId: kit.val("sheet-theme-preset"),
-          colorId: kit.val("sheet-theme-colors"),
-          fontId: kit.val("sheet-theme-fonts"),
-          effectId: kit.val("sheet-theme-effects"),
-        };
-        kit.closeDialog(DIALOG);
-        void applyThemeSelection(spec).then(() => focusAnchor?.());
-      });
+        for (const id of ["sheet-theme-colors", "sheet-theme-fonts", "sheet-theme-effects"]) {
+          $(id)?.addEventListener("change", () => {
+            renderPreview(kit.val("sheet-theme-colors"), kit.val("sheet-theme-fonts"), kit.val("sheet-theme-effects"));
+          });
+        }
+        host.__CONSORSOFFICE_THMX_UI__?.bindBrowseInput(
+          $("btn-sheet-theme-browse"),
+          $("sheet-theme-file"),
+          importThmxBytes,
+          (msg) => kit.note("sheet-theme-status", msg),
+        );
+        $("btn-sheet-theme-ok")?.addEventListener("click", () => {
+          const spec = {
+            presetId: kit.val("sheet-theme-preset"),
+            colorId: kit.val("sheet-theme-colors"),
+            fontId: kit.val("sheet-theme-fonts"),
+            effectId: kit.val("sheet-theme-effects"),
+          };
+          kit.closeDialog(DIALOG);
+          void applyThemeSelection(spec).then(() => focusAnchor?.());
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     const actions = {

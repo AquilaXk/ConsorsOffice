@@ -262,19 +262,24 @@
     }
 
     function bind() {
-      $("slide-anim-list")?.addEventListener("click", (ev) => {
-        const li = ev.target?.closest?.("li[data-index]");
-        if (!li) return;
-        current = Number(li.dataset.index);
-        renderList();
-      });
-      kit.bindColors(["slide-anim-color"]);
-      for (const id of ["slide-anim-effect", "slide-anim-start", "slide-anim-direction", "slide-anim-option", "slide-anim-color", "slide-anim-duration", "slide-anim-delay", "slide-anim-trigger", "slide-anim-sound"]) $(id)?.addEventListener("change", readControls);
-      $("btn-slide-anim-up")?.addEventListener("click", () => move(-1));
-      $("btn-slide-anim-down")?.addEventListener("click", () => move(1));
-      $("btn-slide-anim-remove")?.addEventListener("click", remove);
-      $("btn-slide-anim-ok")?.addEventListener("click", commit);
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      const bindDialog = () => {
+        $("slide-anim-list")?.addEventListener("click", (ev) => {
+          const li = ev.target?.closest?.("li[data-index]");
+          if (!li) return;
+          current = Number(li.dataset.index);
+          renderList();
+        });
+        kit.bindColors(["slide-anim-color"]);
+        for (const id of ["slide-anim-effect", "slide-anim-start", "slide-anim-direction", "slide-anim-option", "slide-anim-color", "slide-anim-duration", "slide-anim-delay", "slide-anim-trigger", "slide-anim-sound"]) $(id)?.addEventListener("change", readControls);
+        $("btn-slide-anim-up")?.addEventListener("click", () => move(-1));
+        $("btn-slide-anim-down")?.addEventListener("click", () => move(1));
+        $("btn-slide-anim-remove")?.addEventListener("click", remove);
+        $("btn-slide-anim-ok")?.addEventListener("click", commit);
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     return { bind, run, addEffect, openPane, handleKeydown, closeAll: () => kit.closeDialog(DIALOG) };

@@ -268,14 +268,19 @@
       });
     }
 
-    $("btn-doc-inspect-rerun")?.addEventListener("click", () => {
-      void lintWorkspace().then((report) => renderReport(report));
-    });
-    $("btn-doc-inspect-close")?.addEventListener("click", () => close());
+    const bindDialog = () => {
+      $("btn-doc-inspect-rerun")?.addEventListener("click", () => {
+        void lintWorkspace().then((report) => renderReport(report));
+      });
+      $("btn-doc-inspect-close")?.addEventListener("click", () => close());
 
-    for (const closeEl of dialog.querySelectorAll("[data-dialog-close]")) {
-      closeEl.addEventListener("click", () => close());
-    }
+      for (const closeEl of dialog.querySelectorAll("[data-dialog-close]")) {
+        closeEl.addEventListener("click", () => close());
+      }
+    };
+    const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+    if (lazy?.onHydrate) lazy.onHydrate("doc-inspect-dialog", bindDialog, doc);
+    else bindDialog();
 
     for (const verifyEl of doc.querySelectorAll('[data-studio-menu-cmd="review-verify"]')) {
       verifyEl.addEventListener("click", () => {

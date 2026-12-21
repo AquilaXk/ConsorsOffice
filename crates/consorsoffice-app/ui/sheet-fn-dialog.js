@@ -164,31 +164,36 @@
     bound = true;
     const dialog = document.getElementById("sheet-fn-dialog");
     if (!dialog) return;
-    document.getElementById("sheet-fn-category")?.addEventListener("change", () => {
-      selectedFunction = "";
-      renderList();
-    });
-    document.getElementById("sheet-fn-list")?.addEventListener("keydown", (ev) => {
-      if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
-      const buttons = [...document.querySelectorAll("#sheet-fn-list button[data-fn-name]")];
-      const at = buttons.findIndex((b) => b.dataset.fnName === selectedFunction);
-      const next = buttons[(at + (ev.key === "ArrowDown" ? 1 : -1) + buttons.length) % Math.max(1, buttons.length)];
-      if (next) {
-        selectedFunction = next.dataset.fnName;
+    const bindDialog = () => {
+      document.getElementById("sheet-fn-category")?.addEventListener("change", () => {
+        selectedFunction = "";
         renderList();
-        document.querySelector("#sheet-fn-list button[aria-selected='true']")?.focus?.();
-      }
-      ev.preventDefault?.();
-    });
-    document.getElementById("btn-sheet-fn-ok")?.addEventListener("click", () => {
-      if (selectedFunction) insertFunction(selectedFunction);
-    });
-    dialog.querySelectorAll?.("[data-dialog-close]").forEach((btn) =>
-      btn.addEventListener("click", () => kit?.closeDialog("sheet-fn-dialog"))
-    );
-    dialog.addEventListener("close", () => {
-      selectedFunction = "";
-    });
+      });
+      document.getElementById("sheet-fn-list")?.addEventListener("keydown", (ev) => {
+        if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+        const buttons = [...document.querySelectorAll("#sheet-fn-list button[data-fn-name]")];
+        const at = buttons.findIndex((b) => b.dataset.fnName === selectedFunction);
+        const next = buttons[(at + (ev.key === "ArrowDown" ? 1 : -1) + buttons.length) % Math.max(1, buttons.length)];
+        if (next) {
+          selectedFunction = next.dataset.fnName;
+          renderList();
+          document.querySelector("#sheet-fn-list button[aria-selected='true']")?.focus?.();
+        }
+        ev.preventDefault?.();
+      });
+      document.getElementById("btn-sheet-fn-ok")?.addEventListener("click", () => {
+        if (selectedFunction) insertFunction(selectedFunction);
+      });
+      dialog.querySelectorAll?.("[data-dialog-close]").forEach((btn) =>
+        btn.addEventListener("click", () => kit?.closeDialog("sheet-fn-dialog"))
+      );
+      dialog.addEventListener("close", () => {
+        selectedFunction = "";
+      });
+    };
+    const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+    if (lazy?.onHydrate) lazy.onHydrate("sheet-fn-dialog", bindDialog, document);
+    else bindDialog();
   }
 
   bind();

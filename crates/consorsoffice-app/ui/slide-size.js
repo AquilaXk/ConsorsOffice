@@ -117,11 +117,16 @@
     }
 
     function bind() {
-      $("btn-slide-size-ok")?.addEventListener("click", apply);
-      $("slide-size-kind")?.addEventListener("change", onKind);
-      for (const id of ["slide-size-landscape", "slide-size-portrait"]) $(id)?.addEventListener("change", onOrientation);
-      for (const id of ["slide-size-w", "slide-size-h"]) $(id)?.addEventListener("input", onFields);
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      const bindDialog = () => {
+        $("btn-slide-size-ok")?.addEventListener("click", apply);
+        $("slide-size-kind")?.addEventListener("change", onKind);
+        for (const id of ["slide-size-landscape", "slide-size-portrait"]) $(id)?.addEventListener("change", onOrientation);
+        for (const id of ["slide-size-w", "slide-size-h"]) $(id)?.addEventListener("input", onFields);
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     return { bind, run, closeAll: () => kit.closeDialog(DIALOG) };

@@ -33,6 +33,7 @@ const PROD_PRE_SCRIPTS = [
   "../crates/consorsoffice-app/ui/theme.js",
   "../crates/consorsoffice-app/ui/zoom-range.js",
   "../crates/consorsoffice-app/ui/icons.js",
+  "../crates/consorsoffice-app/ui/dialog-lazy.js",
   "../crates/consorsoffice-app/ui/pii-local-scan.js",
   "../crates/consorsoffice-app/ui/sheet-utils.js",
   "../crates/consorsoffice-app/ui/solid-island.js",
@@ -956,12 +957,85 @@ function dispatchFrom(start, eventObj) {
   }
 }
 
+class MiniDocumentFragment extends MiniNode {
+  constructor(ownerDocument) {
+    super(11, ownerDocument);
+    this.tagName = "#DOCUMENT-FRAGMENT";
+    this.childNodes = [];
+  }
+
+  get children() {
+    return this.childNodes.filter((n) => n.nodeType === 1);
+  }
+
+  get firstChild() {
+    return this.childNodes[0] ?? null;
+  }
+
+  get firstElementChild() {
+    return this.childNodes.find((n) => n.nodeType === 1) ?? null;
+  }
+
+  _adopt(node) {
+    if (node.parentElement) {
+      node.parentElement._removeChildRef(node);
+    }
+    node.parentElement = this;
+    return node;
+  }
+
+  _removeChildRef(node) {
+    const idx = this.childNodes.indexOf(node);
+    if (idx >= 0) this.childNodes.splice(idx, 1);
+    node.parentElement = null;
+  }
+
+  appendChild(node) {
+    if (node && node.nodeType === 11) {
+      const moved = [...node.childNodes];
+      for (const ch of moved) this.appendChild(ch);
+      return node;
+    }
+    this.childNodes.push(this._adopt(node));
+    return node;
+  }
+
+  cloneNode(deep = false) {
+    const copy = new MiniDocumentFragment(this.ownerDocument);
+    if (deep) {
+      this.childNodes.forEach((c) => copy.appendChild(c.cloneNode(true)));
+    }
+    return copy;
+  }
+
+  querySelectorAll(sel) {
+    const out = [];
+    const visit = (node) => {
+      for (const ch of node.childNodes) {
+        if (ch.nodeType === 1) {
+          if (matchesSelectorList(ch, sel, this)) out.push(ch);
+          visit(ch);
+        }
+      }
+    };
+    visit(this);
+    return out;
+  }
+
+  querySelector(sel) {
+    return this.querySelectorAll(sel)[0] ?? null;
+  }
+}
+
 class MiniElement extends MiniNode {
   constructor(tagName, ownerDocument) {
     super(1, ownerDocument);
     this.tagName = String(tagName || "DIV").toUpperCase();
     this._attrs = new TrackedAttrs(this);
     this.childNodes = [];
+    if (this.tagName === "TEMPLATE") {
+      this.content = new MiniDocumentFragment(ownerDocument);
+    }
     this._listeners = new Map();
     this.style = createStyleProxy(this);
     this.classList = new MiniClassList(this);
@@ -1140,6 +1214,11 @@ class MiniElement extends MiniNode {
   }
 
   appendChild(node) {
+    if (node && node.nodeType === 11) {
+      const moved = [...node.childNodes];
+      for (const ch of moved) this.appendChild(ch);
+      return node;
+    }
     this.childNodes.push(this._adopt(node));
     return node;
   }
@@ -1148,11 +1227,20 @@ class MiniElement extends MiniNode {
     return this.childNodes[0] ?? null;
   }
 
+  get firstElementChild() {
+    return this.childNodes.find((n) => n.nodeType === 1) ?? null;
+  }
+
   get lastChild() {
     return this.childNodes.at(-1) ?? null;
   }
 
   insertBefore(newNode, refNode) {
+    if (newNode && newNode.nodeType === 11) {
+      const moved = [...newNode.childNodes];
+      for (const ch of moved) this.insertBefore(ch, refNode);
+      return newNode;
+    }
     if (!refNode) return this.appendChild(newNode);
     newNode.parentElement?._removeChildRef(newNode);
     newNode.parentElement = this;
@@ -1200,6 +1288,9 @@ class MiniElement extends MiniNode {
     copy._explicitValue = this._explicitValue;
     if (deep) {
       this.childNodes.forEach((c) => copy.appendChild(c.cloneNode(true)));
+      if (this.tagName === "TEMPLATE" && this.content && copy.content) {
+        this.content.childNodes.forEach((c) => copy.content.appendChild(c.cloneNode(true)));
+      }
     }
     return copy;
   }
@@ -1419,7 +1510,8 @@ function serializeNodesToHtml(nodes) {
       }
       const open = attrParts.length > 0 ? `<${tag} ${attrParts.join(" ")}>` : `<${tag}>`;
       if (VOID_TAGS.has(tag)) return open;
-      return `${open}${serializeNodesToHtml(n.childNodes)}</${tag}>`;
+      const bodyNodes = tag === "template" && n.content ? n.content.childNodes : n.childNodes;
+      return `${open}${serializeNodesToHtml(bodyNodes)}</${tag}>`;
     })
     .join("");
 }
@@ -1449,7 +1541,11 @@ function pushOpenedTag(stack, match, ownerDocument) {
   parseAttributesInto(match[3] || "", el);
   stack.at(-1).appendChild(el);
   if (!VOID_TAGS.has(tagLower) && match[4] !== "/") {
-    stack.push(el);
+    if (tagLower === "template") {
+      stack.push({ tagName: "TEMPLATE", appendChild: (n) => el.content.appendChild(n) });
+    } else {
+      stack.push(el);
+    }
   }
 }
 
@@ -1520,6 +1616,10 @@ class MiniDocument {
 
   createTextNode(text) {
     return new MiniTextNode(text, this);
+  }
+
+  createDocumentFragment() {
+    return new MiniDocumentFragment(this);
   }
 
   createRange() {

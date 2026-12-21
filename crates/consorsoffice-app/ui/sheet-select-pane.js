@@ -190,56 +190,61 @@
     function bind() {
       if (bound) return;
       bound = true;
-      const list = $("sheet-select-list");
-      list?.addEventListener("click", (ev) => {
-        const eye = ev.target?.closest?.("[data-eye]");
-        if (eye) return void toggleVisible(eye.dataset.eye);
-        const li = ev.target?.closest?.("li[data-id]");
-        if (!li || ev.target?.closest?.("input")) return;
-        selectObject(li.dataset.id, { additive: Boolean(ev.shiftKey || ev.ctrlKey || ev.metaKey), raw: true });
-        render();
-      });
-      list?.addEventListener("dblclick", (ev) => {
-        const li = ev.target?.closest?.("li[data-id]");
-        if (li && !ev.target?.closest?.("[data-eye], input")) startRename(li.dataset.id);
-      });
-      list?.addEventListener("dragstart", (ev) => {
-        const li = ev.target?.closest?.("li[data-id]");
-        if (!li || editing) return;
-        dragId = li.dataset.id;
-        ev.dataTransfer?.setData?.(MIME, dragId);
-        if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
-      });
-      list?.addEventListener("dragover", (ev) => {
-        if (dragId && ev.target?.closest?.("li[data-id]")) {
+      const bindDialog = () => {
+        const list = $("sheet-select-list");
+        list?.addEventListener("click", (ev) => {
+          const eye = ev.target?.closest?.("[data-eye]");
+          if (eye) return void toggleVisible(eye.dataset.eye);
+          const li = ev.target?.closest?.("li[data-id]");
+          if (!li || ev.target?.closest?.("input")) return;
+          selectObject(li.dataset.id, { additive: Boolean(ev.shiftKey || ev.ctrlKey || ev.metaKey), raw: true });
+          render();
+        });
+        list?.addEventListener("dblclick", (ev) => {
+          const li = ev.target?.closest?.("li[data-id]");
+          if (li && !ev.target?.closest?.("[data-eye], input")) startRename(li.dataset.id);
+        });
+        list?.addEventListener("dragstart", (ev) => {
+          const li = ev.target?.closest?.("li[data-id]");
+          if (!li || editing) return;
+          dragId = li.dataset.id;
+          ev.dataTransfer?.setData?.(MIME, dragId);
+          if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
+        });
+        list?.addEventListener("dragover", (ev) => {
+          if (dragId && ev.target?.closest?.("li[data-id]")) {
+            ev.preventDefault();
+            if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+          }
+        });
+        list?.addEventListener("drop", (ev) => {
+          const target = ev.target?.closest?.("li[data-id]");
+          const id = dragId;
+          dragId = null;
+          if (!id || !target || !paneRules) return;
           ev.preventDefault();
-          if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
-        }
-      });
-      list?.addEventListener("drop", (ev) => {
-        const target = ev.target?.closest?.("li[data-id]");
-        const id = dragId;
-        dragId = null;
-        if (!id || !target || !paneRules) return;
-        ev.preventDefault();
-        void reorderOnDrop(id, target.dataset.id);
-      });
-      list?.addEventListener("dragend", () => { dragId = null; });
+          void reorderOnDrop(id, target.dataset.id);
+        });
+        list?.addEventListener("dragend", () => { dragId = null; });
 
-      const picked = () => getSelectedIds().at(-1) || null;
-      $("btn-sheet-select-front")?.addEventListener("click", () => { const id = picked(); if (id) void shiftSingle(id, 1); });
-      $("btn-sheet-select-back")?.addEventListener("click", () => { const id = picked(); if (id) void shiftSingle(id, -1); });
-      $("btn-sheet-select-rename")?.addEventListener("click", () => {
-        const id = picked();
-        if (id) startRename(id);
-        else paneNote("이름을 바꿀 개체를 먼저 고르세요.");
-      });
-      $("btn-sheet-select-show-all")?.addEventListener("click", () => void setAllVisible(false));
-      $("btn-sheet-select-hide-all")?.addEventListener("click", () => void setAllVisible(true));
-      $(DIALOG)?.addEventListener?.("close", () => { editing = false; });
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((b) =>
-        b.addEventListener("click", () => kit.closeDialog(DIALOG))
-      );
+        const picked = () => getSelectedIds().at(-1) || null;
+        $("btn-sheet-select-front")?.addEventListener("click", () => { const id = picked(); if (id) void shiftSingle(id, 1); });
+        $("btn-sheet-select-back")?.addEventListener("click", () => { const id = picked(); if (id) void shiftSingle(id, -1); });
+        $("btn-sheet-select-rename")?.addEventListener("click", () => {
+          const id = picked();
+          if (id) startRename(id);
+          else paneNote("이름을 바꿀 개체를 먼저 고르세요.");
+        });
+        $("btn-sheet-select-show-all")?.addEventListener("click", () => void setAllVisible(false));
+        $("btn-sheet-select-hide-all")?.addEventListener("click", () => void setAllVisible(true));
+        $(DIALOG)?.addEventListener?.("close", () => { editing = false; });
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((b) =>
+          b.addEventListener("click", () => kit.closeDialog(DIALOG))
+        );
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     function open() {

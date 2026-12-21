@@ -127,6 +127,7 @@
     commands.register("insert-dropcap-margin", (e) => setCap(e, "margin", Number(capOf(pairAt(e)?.cap)?.[1]) || DEFAULT_LINES));
     commands.register("insert-dropcap-options", (e) => {
       env = e;
+      host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateDialog?.("doc-dropcap-dialog", e.document);
       const found = capOf(pairAt(e)?.cap);
       for (const input of e.document.querySelectorAll("input[name=\"doc-dc-pos\"]")) input.checked = input.value === (found?.[2] ?? "none");
       kit.setVal("doc-dc-lines", found?.[1] ?? String(DEFAULT_LINES));

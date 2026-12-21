@@ -351,22 +351,20 @@
   }
 
   let layoutDialogBound = false;
-  function bindLayoutDialog() {
+  function bindLayoutDialogInner() {
     if (layoutDialogBound) return;
     const els = layoutDialogElements();
     if (!els) return;
     layoutDialogBound = true;
-    for (const id of ["doc-layout-settings-dialog", "doc-clipart-dialog"]) {
-      const dlg = byId(id);
-      dlg?.querySelectorAll?.("[data-dialog-close]")?.forEach((btn) => {
-        if (btn.dataset.eoCloseBound === "1") return;
-        btn.dataset.eoCloseBound = "1";
-        btn.addEventListener("click", () => {
-          if (typeof dlg.close === "function") dlg.close();
-          else dlg.removeAttribute("open");
-        });
+    const dlg = byId("doc-layout-settings-dialog");
+    dlg?.querySelectorAll?.("[data-dialog-close]")?.forEach((btn) => {
+      if (btn.dataset.eoCloseBound === "1") return;
+      btn.dataset.eoCloseBound = "1";
+      btn.addEventListener("click", () => {
+        if (typeof dlg.close === "function") dlg.close();
+        else dlg.removeAttribute("open");
       });
-    }
+    });
     const core = host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__;
     const onChange = (select) => host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select);
     els.orient?.addEventListener("change", () => {
@@ -390,6 +388,28 @@
       onChange(els.paper);
     });
     byId("btn-doc-layout-settings-ok")?.addEventListener("click", applyLayoutSettings);
+  }
+
+  let layoutDialogScheduled = false;
+  function bindLayoutDialog() {
+    if (layoutDialogScheduled) return;
+    layoutDialogScheduled = true;
+    const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+    if (lazy?.onHydrate) {
+      lazy.onHydrate("doc-layout-settings-dialog", bindLayoutDialogInner, document);
+      lazy.onHydrate("doc-clipart-dialog", (dlg) => {
+        dlg?.querySelectorAll?.("[data-dialog-close]")?.forEach((btn) => {
+          if (btn.dataset.eoCloseBound === "1") return;
+          btn.dataset.eoCloseBound = "1";
+          btn.addEventListener("click", () => {
+            if (typeof dlg.close === "function") dlg.close();
+            else dlg.removeAttribute("open");
+          });
+        });
+      }, document);
+    } else {
+      bindLayoutDialogInner();
+    }
   }
 
   // ---- 검토 탭: 변경 내용 표시 콤보

@@ -693,10 +693,15 @@
       root?.addEventListener("beforeinput", onBeforeInput);
       root?.addEventListener("input", scheduleInputSync);
       root?.addEventListener("click", onEditorClick);
-      document.getElementById("btn-doc-comment-ok")?.addEventListener("click", submitCommentDialog);
-      document.getElementById("doc-comment-input")?.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault?.(); submitCommentDialog(); }
-      });
+      const bindCommentDialog = () => {
+        document.getElementById("btn-doc-comment-ok")?.addEventListener("click", submitCommentDialog);
+        document.getElementById("doc-comment-input")?.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault?.(); submitCommentDialog(); }
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("doc-comment-dialog", bindCommentDialog, document);
+      else bindCommentDialog();
       document.getElementById("btn-doc-review-close")?.addEventListener("click", () => {
         paneDismissed = true;
         lastReviewFingerprint = "";

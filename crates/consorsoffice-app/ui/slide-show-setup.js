@@ -176,20 +176,28 @@
     }
 
     function bind() {
-      $("btn-slide-show-ok")?.addEventListener("click", applyShowSetup);
-      $("btn-slide-trans-ok")?.addEventListener("click", () => applyTransition(false));
-      $("btn-slide-trans-all")?.addEventListener("click", () => applyTransition(true));
-      $("slide-trans-effect")?.addEventListener("change", syncDirection);
-      $("slide-trans-sound")?.addEventListener("change", onSoundChosen);
-      const file = $("slide-trans-sound-file");
-      file?.addEventListener("change", () => {
-        const picked = file.files?.[0];
-        file.value = "";
-        if (picked) void Promise.resolve(onSoundFile(picked)).catch(() => kit.note("slide-trans-status", "소리를 넣지 못했습니다."));
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
+      whenHydrated(SHOW_DIALOG, () => {
+        $("btn-slide-show-ok")?.addEventListener("click", applyShowSetup);
+        $(SHOW_DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(SHOW_DIALOG)));
       });
-      for (const id of [SHOW_DIALOG, TRANS_DIALOG]) {
-        $(id)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(id)));
-      }
+      whenHydrated(TRANS_DIALOG, () => {
+        $("btn-slide-trans-ok")?.addEventListener("click", () => applyTransition(false));
+        $("btn-slide-trans-all")?.addEventListener("click", () => applyTransition(true));
+        $("slide-trans-effect")?.addEventListener("change", syncDirection);
+        $("slide-trans-sound")?.addEventListener("change", onSoundChosen);
+        const file = $("slide-trans-sound-file");
+        file?.addEventListener("change", () => {
+          const picked = file.files?.[0];
+          file.value = "";
+          if (picked) void Promise.resolve(onSoundFile(picked)).catch(() => kit.note("slide-trans-status", "소리를 넣지 못했습니다."));
+        });
+        $(TRANS_DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(TRANS_DIALOG)));
+      });
     }
 
     function applyTransitionToAll(effect, durationMs) {

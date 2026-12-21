@@ -868,63 +868,68 @@
         toggleMenu(ev?.detail === 0);
       });
 
-      const markDialogDirty = () => {
-        if (!suppressingDialogDirty) dialogDirty = true;
-      };
-      const dlg = byId("copilot-model-dialog");
-      byId("copilot-provider-kind")?.addEventListener("change", () => {
-        markDialogDirty();
-        syncDialogInputs(true);
-      });
-      byId("copilot-provider-url")?.addEventListener("input", markDialogDirty);
-      byId("copilot-provider-key")?.addEventListener("input", markDialogDirty);
-      byId("copilot-reasoning-effort")?.addEventListener("change", markDialogDirty);
-      byId("copilot-provider-preset")?.addEventListener("change", (ev) => {
-        markDialogDirty();
-        const kind = byId("copilot-provider-kind")?.value || "openai";
-        const val = ev?.target?.value || byId("copilot-provider-preset")?.value || "";
-        const modelInput = byId("copilot-provider-model");
-        if (!modelInput) return;
-        if (val && val !== CUSTOM_MODEL_SENTINEL) {
-          modelInput.value = val;
-          withSuppressedDirty(() => syncDialogEffortState(kind, val));
-        } else if (val === CUSTOM_MODEL_SENTINEL) {
-          modelInput.focus?.();
-        }
-      });
-      byId("copilot-provider-model")?.addEventListener("input", () => {
-        markDialogDirty();
-        withSuppressedDirty(() => {
+      const bindModelDialog = () => {
+        const markDialogDirty = () => {
+          if (!suppressingDialogDirty) dialogDirty = true;
+        };
+        const dlg = byId("copilot-model-dialog");
+        byId("copilot-provider-kind")?.addEventListener("change", () => {
+          markDialogDirty();
+          syncDialogInputs(true);
+        });
+        byId("copilot-provider-url")?.addEventListener("input", markDialogDirty);
+        byId("copilot-provider-key")?.addEventListener("input", markDialogDirty);
+        byId("copilot-reasoning-effort")?.addEventListener("change", markDialogDirty);
+        byId("copilot-provider-preset")?.addEventListener("change", (ev) => {
+          markDialogDirty();
           const kind = byId("copilot-provider-kind")?.value || "openai";
-          const presetSelect = byId("copilot-provider-preset");
-          const modelVal = String(byId("copilot-provider-model")?.value || "").trim();
-          syncDialogEffortState(kind, modelVal);
-          if (!presetSelect) return;
-          const list = catalog.discoveredModelsFor(kind, discoveredByProvider);
-          const nextPreset = list.some((m) => m.id === modelVal) ? modelVal : CUSTOM_MODEL_SENTINEL;
-          if (presetSelect.value !== nextPreset) {
-            presetSelect.value = nextPreset;
-            dispatchChange(presetSelect);
+          const val = ev?.target?.value || byId("copilot-provider-preset")?.value || "";
+          const modelInput = byId("copilot-provider-model");
+          if (!modelInput) return;
+          if (val && val !== CUSTOM_MODEL_SENTINEL) {
+            modelInput.value = val;
+            withSuppressedDirty(() => syncDialogEffortState(kind, val));
+          } else if (val === CUSTOM_MODEL_SENTINEL) {
+            modelInput.focus?.();
           }
         });
-      });
-      byId("btn-copilot-fetch-models")?.addEventListener("click", () => void fetchProviderModels());
-      byId("btn-copilot-test-provider")?.addEventListener("click", () => void testProviderConnection());
-      byId("btn-copilot-clear-key")?.addEventListener("click", () => clearStoredKeyForDialogKind());
-      byId("btn-copilot-model-ok")?.addEventListener("click", () => void commitDialog());
-      dlg?.querySelectorAll("[data-dialog-close]").forEach((btn) => {
-        btn.addEventListener("click", () => closeDialog());
-      });
-      dlg?.addEventListener("cancel", (ev) => {
-        ev.preventDefault?.();
-        closeDialog();
-      });
-      dlg?.addEventListener("close", () => {
-        dialogDirty = false;
-        dialogOverrideKind = "";
-        clearKeyField();
-      });
-      keychainUi?.bind?.();
+        byId("copilot-provider-model")?.addEventListener("input", () => {
+          markDialogDirty();
+          withSuppressedDirty(() => {
+            const kind = byId("copilot-provider-kind")?.value || "openai";
+            const presetSelect = byId("copilot-provider-preset");
+            const modelVal = String(byId("copilot-provider-model")?.value || "").trim();
+            syncDialogEffortState(kind, modelVal);
+            if (!presetSelect) return;
+            const list = catalog.discoveredModelsFor(kind, discoveredByProvider);
+            const nextPreset = list.some((m) => m.id === modelVal) ? modelVal : CUSTOM_MODEL_SENTINEL;
+            if (presetSelect.value !== nextPreset) {
+              presetSelect.value = nextPreset;
+              dispatchChange(presetSelect);
+            }
+          });
+        });
+        byId("btn-copilot-fetch-models")?.addEventListener("click", () => void fetchProviderModels());
+        byId("btn-copilot-test-provider")?.addEventListener("click", () => void testProviderConnection());
+        byId("btn-copilot-clear-key")?.addEventListener("click", () => clearStoredKeyForDialogKind());
+        byId("btn-copilot-model-ok")?.addEventListener("click", () => void commitDialog());
+        dlg?.querySelectorAll("[data-dialog-close]").forEach((btn) => {
+          btn.addEventListener("click", () => closeDialog());
+        });
+        dlg?.addEventListener("cancel", (ev) => {
+          ev.preventDefault?.();
+          closeDialog();
+        });
+        dlg?.addEventListener("close", () => {
+          dialogDirty = false;
+          dialogOverrideKind = "";
+          clearKeyField();
+        });
+        keychainUi?.bind?.();
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("copilot-model-dialog", bindModelDialog, document);
+      else bindModelDialog();
       bindMenuKeyboard();
       host.addEventListener?.("focus", () => { void syncSharedState(); });
       void syncSharedState();

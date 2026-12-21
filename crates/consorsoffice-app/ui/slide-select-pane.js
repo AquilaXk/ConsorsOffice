@@ -338,78 +338,83 @@
     }
 
     function bind() {
-      const list = $("slide-select-list");
-      list?.addEventListener("click", (ev) => {
-        const fold = ev.target?.closest?.("[data-group-fold]");
-        if (fold) {
-          const gid = fold.dataset.groupFold;
-          if (collapsedGroups.has(gid)) collapsedGroups.delete(gid);
-          else collapsedGroups.add(gid);
+      const bindDialog = () => {
+        const list = $("slide-select-list");
+        list?.addEventListener("click", (ev) => {
+          const fold = ev.target?.closest?.("[data-group-fold]");
+          if (fold) {
+            const gid = fold.dataset.groupFold;
+            if (collapsedGroups.has(gid)) collapsedGroups.delete(gid);
+            else collapsedGroups.add(gid);
+            render();
+            return;
+          }
+          const gEye = ev.target?.closest?.("[data-group-eye]");
+          if (gEye) return toggleGroup(gEye.dataset.groupEye);
+          const eye = ev.target?.closest?.("[data-eye]");
+          if (eye) return toggle(eye.dataset.eye);
+          const gLi = ev.target?.closest?.("li[data-group-id]");
+          if (gLi && !ev.target?.closest?.("input")) {
+            selectedGroupId = gLi.dataset.groupId;
+            const leaves = groupApi()?.leavesOf?.(slide(), selectedGroupId) || [];
+            if (leaves.length > 0) canvas.setSelectedIds(leaves);
+            render();
+            return;
+          }
+          const li = ev.target?.closest?.("li[data-id]");
+          if (!li || ev.target?.closest?.("input")) return;
+          selectedGroupId = null;
+          canvas.setSelectedIds([li.dataset.id]);
           render();
-          return;
-        }
-        const gEye = ev.target?.closest?.("[data-group-eye]");
-        if (gEye) return toggleGroup(gEye.dataset.groupEye);
-        const eye = ev.target?.closest?.("[data-eye]");
-        if (eye) return toggle(eye.dataset.eye);
-        const gLi = ev.target?.closest?.("li[data-group-id]");
-        if (gLi && !ev.target?.closest?.("input")) {
-          selectedGroupId = gLi.dataset.groupId;
-          const leaves = groupApi()?.leavesOf?.(slide(), selectedGroupId) || [];
-          if (leaves.length > 0) canvas.setSelectedIds(leaves);
-          render();
-          return;
-        }
-        const li = ev.target?.closest?.("li[data-id]");
-        if (!li || ev.target?.closest?.("input")) return;
-        selectedGroupId = null;
-        canvas.setSelectedIds([li.dataset.id]);
-        render();
-      });
-      list?.addEventListener("dblclick", (ev) => {
-        const gLi = ev.target?.closest?.("li[data-group-id]");
-        if (gLi && !ev.target?.closest?.("[data-group-eye], [data-group-fold], input")) {
-          startRenameGroup(gLi.dataset.groupId);
-          return;
-        }
-        const li = ev.target?.closest?.("li[data-id]");
-        if (li && !ev.target?.closest?.("[data-eye], input")) startRename(li.dataset.id);
-      });
-      list?.addEventListener("dragstart", (ev) => {
-        const li = ev.target?.closest?.("li[data-id]");
-        if (!li || editing) return;
-        dragId = li.dataset.id;
-        ev.dataTransfer?.setData?.(MIME, dragId);
-        if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
-      });
-      list?.addEventListener("dragover", (ev) => {
-        if (dragId && ev.target?.closest?.("li[data-id]")) {
+        });
+        list?.addEventListener("dblclick", (ev) => {
+          const gLi = ev.target?.closest?.("li[data-group-id]");
+          if (gLi && !ev.target?.closest?.("[data-group-eye], [data-group-fold], input")) {
+            startRenameGroup(gLi.dataset.groupId);
+            return;
+          }
+          const li = ev.target?.closest?.("li[data-id]");
+          if (li && !ev.target?.closest?.("[data-eye], input")) startRename(li.dataset.id);
+        });
+        list?.addEventListener("dragstart", (ev) => {
+          const li = ev.target?.closest?.("li[data-id]");
+          if (!li || editing) return;
+          dragId = li.dataset.id;
+          ev.dataTransfer?.setData?.(MIME, dragId);
+          if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
+        });
+        list?.addEventListener("dragover", (ev) => {
+          if (dragId && ev.target?.closest?.("li[data-id]")) {
+            ev.preventDefault();
+            if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+          }
+        });
+        list?.addEventListener("drop", (ev) => {
+          const target = ev.target?.closest?.("li[data-id]");
+          const id = dragId;
+          dragId = null;
+          if (!id || !target) return;
           ev.preventDefault();
-          if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
-        }
-      });
-      list?.addEventListener("drop", (ev) => {
-        const target = ev.target?.closest?.("li[data-id]");
-        const id = dragId;
-        dragId = null;
-        if (!id || !target) return;
-        ev.preventDefault();
-        // The list is front-first, so a row dropped on another takes that row's place: in front of it when it came from behind.
-        const order = els().map((e) => e.id);
-        const next = reorder(order, id, target.dataset.id, order.indexOf(id) > order.indexOf(target.dataset.id));
-        if (next) moveTo(id, next);
-      });
-      list?.addEventListener("dragend", () => { dragId = null; });
-      const selected = () => canvas.getSelectedIds().at(-1) || null;
-      $("btn-slide-select-front")?.addEventListener("click", () => { const id = selected(); if (id) shift(id, 1); });
-      $("btn-slide-select-back")?.addEventListener("click", () => { const id = selected(); if (id) shift(id, -1); });
-      $("btn-slide-select-rename")?.addEventListener("click", () => {
-        if (selectedGroupId && groupById(selectedGroupId)) startRenameGroup(selectedGroupId);
-        else { const id = selected(); if (id) startRename(id); else say("이름을 바꿀 개체를 먼저 고르세요"); }
-      });
-      $("btn-slide-select-show-all")?.addEventListener("click", () => setAll(false));
-      $("btn-slide-select-hide-all")?.addEventListener("click", () => setAll(true));
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog(DIALOG)));
+          // The list is front-first, so a row dropped on another takes that row's place: in front of it when it came from behind.
+          const order = els().map((e) => e.id);
+          const next = reorder(order, id, target.dataset.id, order.indexOf(id) > order.indexOf(target.dataset.id));
+          if (next) moveTo(id, next);
+        });
+        list?.addEventListener("dragend", () => { dragId = null; });
+        const selected = () => canvas.getSelectedIds().at(-1) || null;
+        $("btn-slide-select-front")?.addEventListener("click", () => { const id = selected(); if (id) shift(id, 1); });
+        $("btn-slide-select-back")?.addEventListener("click", () => { const id = selected(); if (id) shift(id, -1); });
+        $("btn-slide-select-rename")?.addEventListener("click", () => {
+          if (selectedGroupId && groupById(selectedGroupId)) startRenameGroup(selectedGroupId);
+          else { const id = selected(); if (id) startRename(id); else say("이름을 바꿀 개체를 먼저 고르세요"); }
+        });
+        $("btn-slide-select-show-all")?.addEventListener("click", () => setAll(false));
+        $("btn-slide-select-hide-all")?.addEventListener("click", () => setAll(true));
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     function run(act) {

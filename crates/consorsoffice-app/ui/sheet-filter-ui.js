@@ -835,14 +835,19 @@
       });
       host.addEventListener?.("resize", () => close(false));
       host.addEventListener?.("blur", () => close(false));
-      for (const [opId] of rowIds) $(opId)?.addEventListener("change", syncTextFields);
-      $("btn-sheet-filter-apply")?.addEventListener("click", applyCustom);
-      $("sheet-filter-dialog")?.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" && ev.target?.tagName === "INPUT" && ev.target.type === "text") {
-          ev.preventDefault();
-          applyCustom();
-        }
-      });
+      const bindDialog = () => {
+        for (const [opId] of rowIds) $(opId)?.addEventListener("change", syncTextFields);
+        $("btn-sheet-filter-apply")?.addEventListener("click", applyCustom);
+        $("sheet-filter-dialog")?.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" && ev.target?.tagName === "INPUT" && ev.target.type === "text") {
+            ev.preventDefault();
+            applyCustom();
+          }
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-filter-dialog", bindDialog, document);
+      else bindDialog();
       filter.onChange(refreshMenu);
       layoutApi.onChange(refreshMenu);
       refreshMenu();

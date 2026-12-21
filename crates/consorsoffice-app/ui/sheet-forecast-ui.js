@@ -410,9 +410,14 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
-      $("sheet-forecast-conf-on")?.addEventListener("change", syncOptionControls);
-      $("sheet-forecast-season-mode")?.addEventListener("change", syncOptionControls);
-      $("btn-sheet-forecast-ok")?.addEventListener("click", () => void handleOk());
+      const bindDialog = () => {
+        $("sheet-forecast-conf-on")?.addEventListener("change", syncOptionControls);
+        $("sheet-forecast-season-mode")?.addEventListener("change", syncOptionControls);
+        $("btn-sheet-forecast-ok")?.addEventListener("click", () => void handleOk());
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     const actions = {

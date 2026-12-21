@@ -308,12 +308,23 @@
     // ---- wiring --------------------------------------------------------------------------------------------
 
     function bind() {
-      $("btn-sheet-spark-ok")?.addEventListener("click", () => void ok());
-      $("btn-sheet-spark-markers-ok")?.addEventListener("click", () => void applyMarkerColors());
-      $("btn-sheet-spark-opts-ok")?.addEventListener("click", () => void applyAxisOpts());
-      $("sheet-spark-min-mode")?.addEventListener("change", syncAxisCustomFields);
-      $("sheet-spark-max-mode")?.addEventListener("change", syncAxisCustomFields);
-      kit.bindColors(MARKER_ROWS.map(([key]) => "sheet-spark-mc-" + key));
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
+      whenHydrated("sheet-spark-dialog", () => {
+        $("btn-sheet-spark-ok")?.addEventListener("click", () => void ok());
+      });
+      whenHydrated("sheet-spark-markers-dialog", () => {
+        $("btn-sheet-spark-markers-ok")?.addEventListener("click", () => void applyMarkerColors());
+        kit.bindColors(MARKER_ROWS.map(([key]) => "sheet-spark-mc-" + key));
+      });
+      whenHydrated("sheet-spark-opts-dialog", () => {
+        $("btn-sheet-spark-opts-ok")?.addEventListener("click", () => void applyAxisOpts());
+        $("sheet-spark-min-mode")?.addEventListener("change", syncAxisCustomFields);
+        $("sheet-spark-max-mode")?.addEventListener("change", syncAxisCustomFields);
+      });
       const el = bar();
       el?.addEventListener("click", (event) => {
         const target = event.target?.closest?.("[data-spark-kind],[data-spark-act]");

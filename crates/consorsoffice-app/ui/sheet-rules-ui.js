@@ -878,10 +878,22 @@
     host.__CONSORSOFFICE_SHEET_CF_RUN__ = (action) => quickUi.run(action);
 
     // The dialogs answer their kind selects from the start, however they get opened.
-    bindCfLayout();
-    defaultCfForm();
-    bindDvLayout();
-    fillDvForm();
+    const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+    const initCfDialog = () => {
+      bindCfLayout();
+      defaultCfForm();
+    };
+    const initDvDialog = () => {
+      bindDvLayout();
+      fillDvForm();
+    };
+    if (lazy?.onHydrate) {
+      lazy.onHydrate("sheet-cf-dialog", initCfDialog, document);
+      lazy.onHydrate("sheet-dv-dialog", initDvDialog, document);
+    } else {
+      initCfDialog();
+      initDvDialog();
+    }
     syncClearMenu();
     host.__CONSORSOFFICE_SHEET_CF_SYNC_CLEAR__ = () => syncClearMenu();
 

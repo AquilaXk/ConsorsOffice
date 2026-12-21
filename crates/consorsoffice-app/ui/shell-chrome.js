@@ -657,26 +657,36 @@
       if (dialog && typeof dialog.showModal === "function" && !dialog.open) dialog.showModal();
     }
 
+    let pendingAppVersion = null;
+    const applyAppVersion = (v) => {
+      const el = document.getElementById("about-version");
+      if (el) { el.textContent = "Version " + v; el.hidden = false; }
+    };
+
     function bindAbout() {
       const dialog = document.getElementById("about-dialog");
       for (const el of document.querySelectorAll("[data-about-open]")) {
         el.addEventListener("click", (ev) => {
-          if (ev.stopPropagation) ev.stopPropagation();
+          ev.stopPropagation?.();
           host.__CONSORSOFFICE_CLOSE_MENUS__(document);
           if (dialog && typeof dialog.showModal === "function" && !dialog.open) dialog.showModal();
         });
       }
-      const closeBtn = document.getElementById("btn-about-close");
-      if (closeBtn && dialog) closeBtn.addEventListener("click", () => dialog.close?.());
+      const bindClose = () => {
+        document.getElementById("btn-about-close")?.addEventListener("click", () => dialog?.close?.());
+        if (pendingAppVersion) applyAppVersion(pendingAppVersion);
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("about-dialog", bindClose, document);
+      else bindClose();
     }
 
     // "Version x.y.z" under the product name (the reference app's wording).
     function setAppVersion(version) {
-      const el = document.getElementById("about-version");
       const text = String(version || "").trim();
-      if (!el || !/^[0-9A-Za-z.+-]{1,32}$/.test(text)) return;
-      el.textContent = "Version " + text;
-      el.hidden = false;
+      if (!/^[0-9A-Za-z.+-]{1,32}$/.test(text)) return;
+      pendingAppVersion = text;
+      if (!host.__CONSORSOFFICE_DIALOG_LAZY__?.isPending?.("about-dialog", document)) applyAppVersion(text);
     }
 
     function bindIconToolbarScroller() {
@@ -684,10 +694,13 @@
     }
 
     // Dragging by the title bar (reference `dialog-drag.ts`); the position stays after the dialog is closed.
+    const DRAG_BOUND_DIALOGS = new WeakSet();
     function enableDialogDrag(dialog) {
+      if (!dialog || DRAG_BOUND_DIALOGS.has(dialog)) return;
       const wrap = dialog?.querySelector?.(".dialog-wrap");
       const title = dialog?.querySelector?.(".dialog-title");
       if (!wrap || !title) return;
+      DRAG_BOUND_DIALOGS.add(dialog);
       let dx = 0, dy = 0, dragging = false, startX = 0, startY = 0;
       const onMove = (ev) => {
         if (!dragging) return;
@@ -967,9 +980,11 @@
           pushMenuState();
         }
       });
+      const dialogLazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const enhanceToolDialog = (dlg) => { if (dlg?.classList?.contains?.("tool-dialog")) { enableDialogDrag(dlg); enableDialogKeys(dlg); } };
+      dialogLazy?.addGlobalEnhancer?.(enhanceToolDialog, document);
       for (const dlg of document.querySelectorAll("dialog.tool-dialog")) {
-        enableDialogDrag(dlg);
-        enableDialogKeys(dlg);
+        if (!dialogLazy?.isPending?.(dlg, document)) enhanceToolDialog(dlg);
       }
       mirrorFeedbackToToast();
       host.__CONSORSOFFICE_PUSH_MENU_STATE__ = () => pushMenuState();

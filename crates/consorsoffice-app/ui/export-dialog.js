@@ -320,28 +320,33 @@
       host.__CONSORSOFFICE_EXPORT_AS__ = exportAsFormat;
       host.__CONSORSOFFICE_ENCODE_TEMPLATE__ = encodeDocumentAsTemplate;
       const dialog = document.getElementById("export-dialog");
-      const select = document.getElementById("export-format-select");
-      const status = document.getElementById("export-dialog-status");
-      const nameInput = document.getElementById("export-file-name");
-      const runBtn = document.getElementById("btn-export-run");
+      const bindDialog = () => {
+        const select = document.getElementById("export-format-select");
+        const status = document.getElementById("export-dialog-status");
+        const nameInput = document.getElementById("export-file-name");
+        const runBtn = document.getElementById("btn-export-run");
 
-      select?.addEventListener("change", () => {
-        if (status) status.textContent = "";
-      });
+        select?.addEventListener("change", () => {
+          if (status) status.textContent = "";
+        });
 
-      runBtn?.addEventListener("click", () => {
-        const ext = select?.value || "";
-        const baseName = nameInput?.value || "";
-        runBtn.disabled = true;
-        void exportAsFormat(ext, baseName)
-          .then((outcome) => {
-            if (outcome?.ok) dialog?.close?.();
-            else if (status && outcome?.error) status.textContent = outcome.error;
-          })
-          .finally(() => {
-            runBtn.disabled = false;
-          });
-      });
+        runBtn?.addEventListener("click", () => {
+          const ext = select?.value || "";
+          const baseName = nameInput?.value || "";
+          runBtn.disabled = true;
+          void exportAsFormat(ext, baseName)
+            .then((outcome) => {
+              if (outcome?.ok) dialog?.close?.();
+              else if (status && outcome?.error) status.textContent = outcome.error;
+            })
+            .finally(() => {
+              runBtn.disabled = false;
+            });
+        });
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("export-dialog", bindDialog, document);
+      else bindDialog();
 
       for (const item of document.querySelectorAll(".md-item[data-export-format]")) {
         item.addEventListener("click", (ev) => {

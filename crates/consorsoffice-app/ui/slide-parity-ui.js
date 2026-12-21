@@ -534,20 +534,29 @@
     }
 
     function bind() {
-      kit.bindColors(["slide-master-title-color", "slide-master-body-color"]);
-      $("btn-slide-master-add-text")?.addEventListener("click", () => addMasterElement("textbox"));
-      $("btn-slide-master-add-shape")?.addEventListener("click", () => addMasterElement("shape"));
-      $("btn-slide-master-del")?.addEventListener("click", removeMasterElement);
-      $("slide-master-el-list")?.addEventListener("click", (ev) => {
-        const li = ev.target?.closest?.("li[data-index]");
-        if (!li) return;
-        selectedMasterIdx = Number(li.dataset.index);
-        renderMasterList();
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      const whenHydrated = (id, fn) => {
+        if (lazy?.onHydrate) lazy.onHydrate(id, fn, document);
+        else fn();
+      };
+      whenHydrated("slide-layout-dialog", () => {
+        kit.bindColors(["slide-master-title-color", "slide-master-body-color"]);
+        $("btn-slide-master-add-text")?.addEventListener("click", () => addMasterElement("textbox"));
+        $("btn-slide-master-add-shape")?.addEventListener("click", () => addMasterElement("shape"));
+        $("btn-slide-master-del")?.addEventListener("click", removeMasterElement);
+        $("slide-master-el-list")?.addEventListener("click", (ev) => {
+          const li = ev.target?.closest?.("li[data-index]");
+          if (!li) return;
+          selectedMasterIdx = Number(li.dataset.index);
+          renderMasterList();
+        });
       });
       canvas.syncMasterDialogFields = syncMasterDialogFields;
       canvas.applyMasterDefaults = applyMasterDefaults;
-      $("btn-slide-media-opts-ok")?.addEventListener("click", applyMediaOpts);
-      $("slide-media-opts-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog("slide-media-opts-dialog")));
+      whenHydrated("slide-media-opts-dialog", () => {
+        $("btn-slide-media-opts-ok")?.addEventListener("click", applyMediaOpts);
+        $("slide-media-opts-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog("slide-media-opts-dialog")));
+      });
     }
 
     return { bind, run, syncMasterDialogFields, openMediaOpts, editSelectedObject, closeAll: () => kit.closeDialog("slide-media-opts-dialog") };

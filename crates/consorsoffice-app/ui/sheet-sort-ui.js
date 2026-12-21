@@ -217,14 +217,19 @@
     function bind() {
       if (state.bound) return;
       state.bound = true;
-      $("btn-sheet-sort-apply")?.addEventListener("click", () => void apply());
-      $("btn-sheet-sort-add")?.addEventListener("click", addKey);
-      $("sheet-sort-keys")?.addEventListener("click", (ev) => {
-        const button = ev.target.closest?.("[data-sort-remove]");
-        if (button) removeKey(Number(button.dataset.sortRemove));
-      });
-      // The column names show the header cells when the first row is a header.
-      $("sheet-sort-header")?.addEventListener("change", render);
+      const bindDialog = () => {
+        $("btn-sheet-sort-apply")?.addEventListener("click", () => void apply());
+        $("btn-sheet-sort-add")?.addEventListener("click", addKey);
+        $("sheet-sort-keys")?.addEventListener("click", (ev) => {
+          const button = ev.target.closest?.("[data-sort-remove]");
+          if (button) removeKey(Number(button.dataset.sortRemove));
+        });
+        // The column names show the header cells when the first row is a header.
+        $("sheet-sort-header")?.addEventListener("change", render);
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-sort-dialog", bindDialog, document);
+      else bindDialog();
     }
 
     return { open, apply, quick, bind, state: () => state };

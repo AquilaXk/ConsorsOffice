@@ -650,15 +650,20 @@
         }
         arrangeApi()?.setSelectedIds([]);
       });
-      $("btn-sheet-shape-apply")?.addEventListener("click", () => void applyShapeDialog());
-      $("btn-sheet-shape-delete")?.addEventListener("click", () => {
-        const target = editingShapeId;
-        kit.closeDialog("sheet-shape-dialog");
-        if (target) void deleteShapeById(target);
-      });
-      $("sheet-shape-dialog")?.querySelectorAll("[data-dialog-close]")?.forEach((btn) =>
-        btn.addEventListener("click", () => kit.closeDialog("sheet-shape-dialog"))
-      );
+      const bindDialog = () => {
+        $("btn-sheet-shape-apply")?.addEventListener("click", () => void applyShapeDialog());
+        $("btn-sheet-shape-delete")?.addEventListener("click", () => {
+          const target = editingShapeId;
+          kit.closeDialog("sheet-shape-dialog");
+          if (target) void deleteShapeById(target);
+        });
+        $("sheet-shape-dialog")?.querySelectorAll("[data-dialog-close]")?.forEach((btn) =>
+          btn.addEventListener("click", () => kit.closeDialog("sheet-shape-dialog"))
+        );
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("sheet-shape-dialog", bindDialog, document);
+      else bindDialog();
       layoutApi.onChange(syncLayer);
     }
 

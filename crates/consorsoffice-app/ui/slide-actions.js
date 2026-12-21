@@ -162,15 +162,20 @@
           pointerAt = { x: ev.clientX, y: ev.clientY };
         }, true);
       }
-      for (const btn of document.querySelectorAll("#slide-action-dialog [data-sa-tab]")) {
-        btn.addEventListener("click", () => {
-          if (TABS.includes(btn.dataset.saTab)) tab = btn.dataset.saTab;
-          fillControls();
-        });
-      }
-      for (const id of ["slide-action-kind", "slide-action-target", "slide-action-slide"]) $(id)?.addEventListener("change", readControls);
-      $("btn-slide-action-ok")?.addEventListener("click", commit);
-      $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      const bindDialog = () => {
+        for (const btn of document.querySelectorAll("#slide-action-dialog [data-sa-tab]")) {
+          btn.addEventListener("click", () => {
+            if (TABS.includes(btn.dataset.saTab)) tab = btn.dataset.saTab;
+            fillControls();
+          });
+        }
+        for (const id of ["slide-action-kind", "slide-action-target", "slide-action-slide"]) $(id)?.addEventListener("change", readControls);
+        $("btn-slide-action-ok")?.addEventListener("click", commit);
+        $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      };
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
+      else bindDialog();
     }
 
     function onShow(event, index) {

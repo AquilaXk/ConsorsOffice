@@ -133,7 +133,13 @@
   }
 
   function parseLineSpacingPercent(raw) {
-    const spacing = LINE_SPACING_RE.exec(String(raw || "").trim());
+    const text = String(raw || "").trim();
+    const mult = host.__CONSORSOFFICE_DOC_LINE_SPACING__?.parseMultipleCss?.(text);
+    if (mult !== null && mult !== undefined && Number.isFinite(mult)) {
+      const percent = Math.round(mult * 100);
+      return percent >= 1 && percent <= MAX_LINE_PERCENT && percent !== 100 ? percent : null;
+    }
+    const spacing = LINE_SPACING_RE.exec(text);
     if (!spacing) return null;
     const percent = Math.round(Number(spacing[1]) * (spacing[2] ? 1 : 100));
     return percent >= 1 && percent <= MAX_LINE_PERCENT && percent !== 100 ? percent : null;

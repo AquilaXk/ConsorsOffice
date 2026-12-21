@@ -617,7 +617,7 @@ select:focus-visible,
 .sheet-grid td.in-range.selected-cell { background: var(--accent-sheet-soft); }
 .sheet-grid td.editing { caret-color: auto; cursor: text; user-select: text; text-overflow: clip; text-align: left; }
 /* Edit box (PD-280): sheet-edit-box.js sets `--ew`, `--eh` and `--ch` (the cell's own height). The cell being edited becomes a block that lies over the cells to its right and below; its bottom margin gives back the height it takes, so the row keeps its height. */
-.sheet-grid td.edit-grow { --ew: var(--sheet-col-width); --eh: auto; --ch: var(--sheet-row-height); display: block; position: relative; z-index: 1; width: var(--ew); height: var(--eh, auto); margin-bottom: calc(var(--ch) - var(--eh)); line-height: max(calc(var(--sheet-row-height) - var(--control-border-width)), calc(1.09em - var(--control-border-width))); overflow: hidden; }
+.sheet-grid td.edit-grow { --ew: var(--sheet-col-width); --eh: auto; --ch: var(--sheet-row-height); display: block; position: relative; z-index: 1; width: var(--ew); height: var(--eh, auto); margin-bottom: calc(var(--ch) - var(--eh)); line-height: max(calc(var(--sheet-row-height) - var(--control-border-width)), calc(1.275em - var(--control-border-width))); overflow: hidden; }
 .sheet-grid td.edit-measure { display: block; width: max-content; }
 .sheet-grid td.edit-grow.edit-wrap { white-space: pre-wrap; overflow-wrap: anywhere; line-height: max(var(--sheet-row-height), 1.35em); }
 /* Table style (PD-231): sheet-table-style.js sets `--ts-fill`, `--ts-fg` and `--ts-shadow`. It lies under the cell's own fill and colour (the block below) and under conditional formats; a table cell has no border of its own width: its grid line and the table's lines are shadows, so a line runs unbroken across the cell edges. */
@@ -667,7 +667,7 @@ select:focus-visible,
 /* Row heights (PD-278): a row under the grid's height takes its own (`--rh`), and a row whose height cuts its cells off keeps them on one line. */
 .sheet-grid tr.row-short > th, .sheet-grid tr.row-short > td:not(.edit-grow) { height: var(--rh); line-height: calc(var(--rh) - 1px) !important; padding-top: 0 !important; padding-bottom: 0 !important; }
 .sheet-grid tr:not(.sheet-spacer):not([style*="height"]) > td:not(.editing) { padding-top: 0 !important; padding-bottom: 0 !important; line-height: calc(var(--sheet-row-height) - var(--control-border-width)) !important; }
-.sheet-grid tr.row-cap > td:not(.editing) { height: var(--rh-cap); padding-top: 0 !important; padding-bottom: 0 !important; line-height: min(calc(var(--rh-cap) - var(--control-border-width)), max(var(--sheet-row-height), calc(1.09em - var(--control-border-width)))) !important; }
+.sheet-grid tr.row-cap > td:not(.editing) { height: var(--rh-cap); padding-top: 0 !important; padding-bottom: 0 !important; line-height: min(calc(var(--rh-cap) - var(--control-border-width)), max(var(--sheet-row-height), calc(1.275em - var(--control-border-width)))) !important; }
 .sheet-grid tr.row-clip > td { white-space: nowrap !important; }
 .sheet-grid tr.sheet-spacer td, .sheet-grid td.sheet-spacer-y { padding: 0; border-width: 0; line-height: 0; }
 .sheet-grid td.sheet-spacer-x, .sheet-grid th.sheet-spacer-head { padding: 0; }

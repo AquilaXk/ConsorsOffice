@@ -3,9 +3,9 @@
 
   const MAX_ROWS = 1048576;
   const MAX_COLS = 16384;
-  // The grid density of the reference workspace (3단계 C17, PD-502): the stylesheet's tokens and the grid, layout and
-  // default-font constants read this one object, so a density change is one edit.
-  const GRID_METRICS = Object.freeze({ ROW_H: 16, HEAD_H: 19, ROW_HEAD_W: 28, DEFAULT_COL_W: 68 });
+  // Official ECMA-376 Korean default grid cell metrics (16.5pt = 22px row, 8.38 chars = 72px col, PD-305/PD-308/PD-528)
+  // paired with C17 header chrome (HEAD_H: 19, ROW_HEAD_W: 28): the stylesheet tokens and grid/layout/default-font modules share this object.
+  const GRID_METRICS = Object.freeze({ ROW_H: 22, HEAD_H: 19, ROW_HEAD_W: 28, DEFAULT_COL_W: 72 });
   // Horizontal cell inset (2px left + 2px right + 1px gridline = 5px, ECMA-376-1 §18.3.1.81 baseColWidth, PD-528).
   const CELL_INSET_PX = 5;
   const SAFE_SERIALIZED_ATTRS = ["id", "class", "contenteditable", "href", "target", "rel", "colspan", "rowspan", "title", "role", "aria-label"];

@@ -371,7 +371,7 @@
     return svg;
   }
 
-  function applyTextStyles(node, el, stage, interactive) {
+  function applyTextStyles(node, el, stage) {
     if (el.font || el.eastFont) {
       node.style.fontFamily = [el.font, el.eastFont]
         .filter(Boolean)
@@ -379,7 +379,7 @@
         .join(", ");
     }
     const sizePt = el.fontSizePt || 18;
-    node.style.fontSize = !interactive && stage?.w > 0 ? round2((sizePt / stage.w) * 100) + "cqw" : sizePt + "pt";
+    node.style.fontSize = stage?.w > 0 ? round2((sizePt / stage.w) * 100) + "cqw" : sizePt + "pt";
     node.style.fontWeight = el.bold ? "700" : "";
     node.style.fontStyle = el.italic ? "italic" : "";
     node.style.textDecoration = el.underline ? "underline" : "";
@@ -408,7 +408,7 @@
     if (el.kind === "textbox") {
       const box = document.createElement("div");
       box.className = "slide-el-textbox";
-      applyTextStyles(box, el, stage, interactive);
+      applyTextStyles(box, el, stage);
       fx.paintText(document, box, el);
       if (el.fill) card.style.backgroundColor = "#" + normalizeHex6(el.fill, "F3F4F6");
       card.appendChild(box);
@@ -417,7 +417,7 @@
       card.appendChild(buildShapeSvg(document, el));
       const label = document.createElement("div");
       label.className = "slide-el-shape-text";
-      applyTextStyles(label, { ...el, align: el.align || "center", color: el.color || "FFFFFF" }, stage, interactive);
+      applyTextStyles(label, { ...el, align: el.align || "center", color: el.color || "FFFFFF" }, stage);
       fx.paintText(document, label, el);
       card.appendChild(label);
     } else if (el.kind === "image") {

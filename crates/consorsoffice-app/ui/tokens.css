@@ -223,11 +223,11 @@
   --icon-size-toolbar: 18px;
   --icon-size-statusbar: 18px;
   --ribbon-icon-scale: 1.3333;
-  /* 작업 영역(3단계 C17~C21): 참조 보고서 실측 치수는 CSS px 기준이다. */
-  --sheet-row-height: 16px;
+  /* 작업 영역(3단계 C17~C21 · PD-528): 시트 기본 행/열은 ECMA-376 한국어 기본값(16.5pt=22px, 8.38자=72px)을 따른다. */
+  --sheet-row-height: 22px;
   --sheet-head-height: 19px;
   --sheet-row-head-width: 28px;
-  --sheet-col-width: 68px;
+  --sheet-col-width: 72px;
   --sheet-formula-bar-height: 35px;
   --sheet-formula-icon-btn-size: 22px;
   --sheet-name-box-width: 64px;

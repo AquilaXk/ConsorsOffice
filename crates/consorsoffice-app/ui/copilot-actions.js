@@ -469,7 +469,7 @@
           if (p && p.row >= topR && p.row <= botR && p.col > maxCol) maxCol = p.col;
         }
         if (maxCol > anchor.fromCol && maxCol <= 12) {
-          const shift = maxCol - anchor.fromCol, colPx = layoutApi.defaultColPxOf?.(sheetName) ?? 68;
+          const shift = maxCol - anchor.fromCol, colPx = layoutApi.defaultColPxOf?.(sheetName) ?? 72;
           anchor.fromCol = maxCol;
           if (Number.isInteger(anchor.toCol)) anchor.toCol = Math.min(16383, anchor.toCol + shift);
           if (Number.isFinite(anchor.left)) anchor.left += shift * colPx;

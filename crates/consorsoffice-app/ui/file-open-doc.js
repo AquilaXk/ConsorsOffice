@@ -37,10 +37,11 @@
       spec.style.textIndent = twipsToPx(first);
       spec.data.eoFirstLineTwips = String(first);
     }
-    const lengthRule = host.__CONSORSOFFICE_DOC_LINE_SPACING__?.fromJson(block);
-    if (lengthRule) host.__CONSORSOFFICE_DOC_LINE_SPACING__.applyToSpec(spec, lengthRule);
+    const lsApi = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
+    const lengthRule = lsApi?.fromJson(block);
+    if (lengthRule) lsApi.applyToSpec(spec, lengthRule);
     else if (Number.isFinite(spacing) && spacing > 0) {
-      spec.style.lineHeight = String(spacing / 100);
+      spec.style.lineHeight = lsApi?.multipleCss ? lsApi.multipleCss(spacing / 100) : String(spacing / 100);
       spec.data.eoLineSpacing = String(spacing);
     }
     if (block.pageBreakBefore === true) {

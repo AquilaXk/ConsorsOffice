@@ -85,7 +85,7 @@
     const rule = def.lineSpacingKind ? lines?.fromJson?.(def) : null;
     if (rule) lines.applyToSpec({ style: block.style, data: block.dataset }, rule);
     else if (def.lineSpacingPercent !== undefined) {
-      block.style.lineHeight = String(def.lineSpacingPercent / 100);
+      block.style.lineHeight = lines?.multipleCss ? lines.multipleCss(def.lineSpacingPercent / 100) : String(def.lineSpacingPercent / 100);
       block.dataset.eoLineSpacing = String(def.lineSpacingPercent);
     }
     if (def.spaceBeforeTwips !== undefined) helper?.writeSpacingPt?.(block, "before", def.spaceBeforeTwips / 20);

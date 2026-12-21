@@ -35,6 +35,7 @@
     root.dataset.eoDefaults = packed;
     root.style.fontFamily = [next.font, next.eastAsianFont].filter((f, i, all) => f && all.indexOf(f) === i).map((f) => `"${f}"`).join(", ");
     root.style.fontSize = `${next.sizeHalfPoints / 2}pt`;
+    host.__CONSORSOFFICE_DOC_LINE_SPACING__?.syncMetricVar?.(root);
     const EventCtor = host.Event;
     if (typeof EventCtor === "function") root.dispatchEvent(new EventCtor("eo-doc-mutated", { bubbles: true }));
     return true;

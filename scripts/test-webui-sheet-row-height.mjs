@@ -84,8 +84,8 @@ test("a larger font makes its row taller, a font that fits the row does not, and
   });
   f.sync();
   assert.equal(f.heightOf(1), 22, "17 px needs 22: the row holds it");
-  assert.equal(f.heightOf(2), Math.ceil(21 * 1.09));
-  assert.equal(f.heightOf(3), Math.ceil(40 * 1.09), "a row of one line follows the compact ratio");
+  assert.equal(f.heightOf(2), Math.ceil(21 * 1.275));
+  assert.equal(f.heightOf(3), Math.ceil(40 * 1.275), "a row of one line follows the standard ratio");
   assert.equal(f.heightOf(4), 22);
   assert.equal(f.heightOf(5), 22);
   assert.equal(L.TALL_FONT_PX, 18, "the latch that tells a sheet to look for them agrees with the rule");
@@ -98,8 +98,8 @@ test("a wrapped cell with one line takes its font's height, with more lines its 
     B2: { value: "x", style: { fontSize: "40px" } },
   });
   f.sync();
-  assert.equal(f.heightOf(1), Math.ceil(30 * 1.09));
-  assert.equal(f.heightOf(2), Math.max(3 * 20 + 7, Math.ceil(40 * 1.09)));
+  assert.equal(f.heightOf(1), Math.ceil(30 * 1.275));
+  assert.equal(f.heightOf(2), Math.max(3 * 20 + 7, Math.ceil(40 * 1.275)));
 });
 
 test("a height a user set wins over the content, under the grid's row height too, and the rows below follow", () => {
@@ -225,15 +225,15 @@ test("a file's heights come to the grid: rows under, over and at the plain heigh
   const d = h.document;
   assert.equal(tr(d, 1).style.height, "", "a row with no height keeps the stylesheet's");
   assert.equal(tr(d, 2).style.height, "20px", "15 pt");
-  assert.equal(tr(d, 2).classList.contains("row-short"), false);
-  assert.equal(tr(d, 2).style.getPropertyValue("--rh"), "");
+  assert.equal(tr(d, 2).classList.contains("row-short"), true);
+  assert.equal(tr(d, 2).style.getPropertyValue("--rh"), "20px");
   assert.equal(tr(d, 4).style.height, "80px", "60 pt");
   assert.equal(tr(d, 4).classList.contains("row-short"), false);
   assert.equal(tr(d, 4).style.getPropertyValue("--rh"), "");
   assert.deepEqual(h.layout().getAll()["높이"].rowHeights, [[2, 15], [4, 60]], "kept in the layout, saved from it");
   const last = Math.max(...[...d.querySelectorAll("#pane-sheet tbody tr[data-row]")].map((r) => Number(r.dataset.row)));
   const spacer = d.querySelector("#pane-sheet .sheet-spacer-bottom td").style.height;
-  assert.equal(parseInt(spacer, 10), (MAX_ROWS - last) * 16, "the rows below the window are plain: the heights above it do not leak into the spacer");
+  assert.equal(parseInt(spacer, 10), (MAX_ROWS - last) * 22, "the rows below the window are plain: the heights above it do not leak into the spacer");
 });
 
 test("a double click on the edge of a header gives the row back to its content; one undo step brings the height again", async () => {
@@ -280,13 +280,13 @@ test("a drag on the edge sets the height of the row, redraws as it moves, and is
   const d = h.document;
   press(edge(d, 1), { clientY: 100 });
   move(d, 120);
-  assert.equal(tr(d, 1).style.height, "36px", "16 px and the 20 px of the move, before the button is released");
+  assert.equal(tr(d, 1).style.height, "42px", "22 px and the 20 px of the move, before the button is released");
   move(d, 130);
-  assert.equal(tr(d, 1).style.height, "46px");
+  assert.equal(tr(d, 1).style.height, "52px");
   release(d);
   await flushAsyncTurns(8);
-  assert.deepEqual(h.layout().getAll()["높이"].rowHeights, [[1, 34.5], [2, 15], [4, 60]]);
-  assert.equal(tr(d, 1).style.height, "46px");
+  assert.deepEqual(h.layout().getAll()["높이"].rowHeights, [[1, 39], [2, 15], [4, 60]]);
+  assert.equal(tr(d, 1).style.height, "52px");
   await undo(h);
   assert.equal(tr(d, 1).style.height, "");
   assert.deepEqual(h.layout().getAll()["높이"].rowHeights, [[2, 15], [4, 60]]);
@@ -321,16 +321,16 @@ test("rows of other heights are drawn where they are: the window, the top of a r
   const d = h.document;
   const grid = h.host.__CONSORSOFFICE_SHEET_GRID_UTILS__;
   assert.ok(grid);
-  // Rows 2 (20 px) and 4 (80 px): row 5 starts after 16 + 20 + 16 + 80 px.
+  // Rows 2 (20 px) and 4 (80 px): row 5 starts after 22 + 20 + 22 + 80 px.
   const top = h.viewport.scrollTop;
   assert.equal(top, 0);
   const rows = [...d.querySelectorAll("#pane-sheet tbody tr[data-row]")].map((r) => Number(r.dataset.row));
   assert.deepEqual(rows.slice(0, 5), [1, 2, 3, 4, 5]);
-  h.viewport.scrollTop = 16 * 2000;
+  h.viewport.scrollTop = 22 * 2000;
   h.viewport.dispatchEvent({ type: "scroll" });
   await flushAsyncTurns();
   const far = [...d.querySelectorAll("#pane-sheet tbody tr[data-row]")].map((r) => Number(r.dataset.row));
-  assert.ok(far[0] > 1970 && far[0] < 2000, "the window follows the scroll, 68 px of the two rows above it moved it up: " + far[0]);
+  assert.ok(far[0] > 1970 && far[0] < 2000, "the window follows the scroll, 56 px of the two rows above it moved it up: " + far[0]);
 });
 
 test("short rows fill the viewport: the window holds as many of them as the viewport shows", async () => {
@@ -407,14 +407,14 @@ test("wrapped text and large fonts make rows follow the text; a height of a user
   };
   const h = await open(model);
   const d = h.document;
-  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.09) + "px", "30 pt is 40 px");
+  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.275) + "px", "30 pt is 40 px");
   assert.ok(parseInt(tr(d, 2).style.height, 10) > 24);
   assert.equal(tr(d, 3).style.height, "");
   await drag(d, 1, 100, 60);
-  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.09) - 40 > 4 ? Math.ceil(40 * 1.09) - 40 + "px" : "4px", "the height of the user, under the font's");
+  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.275) - 40 > 4 ? Math.ceil(40 * 1.275) - 40 + "px" : "4px", "the height of the user, under the font's");
   assert.equal(tr(d, 1).classList.contains("row-clip"), true, "its text is cut off, not pushed out");
   await doubleClick(d, 1);
-  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.09) + "px", "back to the content");
+  assert.equal(tr(d, 1).style.height, Math.ceil(40 * 1.275) + "px", "back to the content");
   assert.equal(tr(d, 1).classList.contains("row-clip"), false);
 });
 
@@ -448,5 +448,5 @@ test("the heights are sent in the save payload, those of a user only, and a shee
   await flushAsyncTurns(12);
   assert.equal("rowHeights" in (await save()), false, "a row that follows its font is not a height of a user");
   await drag(d, 1, 100, 120);
-  assert.deepEqual((await save()).rowHeights, [[1, 27]], "16 px and 20 px of the drag: 36 px is 27 pt");
+  assert.deepEqual((await save()).rowHeights, [[1, 31.5]], "22 px and 20 px of the drag: 42 px is 31.5 pt");
 });

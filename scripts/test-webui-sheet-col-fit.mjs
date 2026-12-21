@@ -101,9 +101,9 @@ test("a number counts as the engine shows it; without an answer it counts as Gen
   const fit = fitOf(map, { formatGeneral: (t) => (t.length > 10 ? "0.3" : t) });
   assert.equal(await widthOf(fit, 1, answered), 10 * 8 + PADDING_PX);
   assert.deepEqual(asked, [["yyyy-mm-dd"]]);
-  assert.equal(await widthOf(fit, 2), 3 * 8 + PADDING_PX, "General shows 0.3");
+  assert.equal(await widthOf(fit, 2), Math.max(36, 3 * 8 + PADDING_PX), "General shows 0.3");
   assert.equal(await widthOf(fit, 1), 5 * 8 + PADDING_PX, "no answer: the stored value");
-  assert.equal(await widthOf(fitOf({ A1: E("007", Object.freeze({ numFmt: "@" })) }), 1, async () => assert.fail("a text format asks nothing")), 3 * 8 + PADDING_PX);
+  assert.equal(await widthOf(fitOf({ A1: E("007", Object.freeze({ numFmt: "@" })) }), 1, async () => assert.fail("a text format asks nothing")), Math.max(36, 3 * 8 + PADDING_PX));
 });
 
 test("the drop-down button of a filter header cell adds its width", async () => {
@@ -206,7 +206,7 @@ test("with columns selected, the double click fits all of them when the pressed 
   await doubleClick(d, "B");
   assert.equal(widthPx(d, "A"), textW("열 하나의 아주 긴 글"));
   assert.equal(widthPx(d, "B"), textW("열 둘에 쓴 글자가 조금 길다"));
-  assert.equal(widthPx(d, "C"), 68, "C is not in the selection");
+  assert.equal(widthPx(d, "C"), 72, "C is not in the selection");
   await doubleClick(d, "C");
   assert.equal(widthPx(d, "C"), textW("셋째 열의 중간 길이 글"));
   assert.equal(widthPx(d, "A"), textW("열 하나의 아주 긴 글"), "and the others stay");

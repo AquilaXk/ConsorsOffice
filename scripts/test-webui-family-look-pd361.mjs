@@ -598,10 +598,10 @@ test("The Pages format sidebar has the product's structure and its controls form
   assert.equal(para().dataset.eoLineTwips, "320", "an amount out of range changes nothing");
   await setLine("multiple");
   assert.equal(para().dataset.eoLineKind, undefined, "줄 is a multiple again");
-  assert.equal(para().style.lineHeight, "1.08", "줄 starts at the document's own spacing");
+  assert.equal(para().style.lineHeight, "calc(1.08 * var(--doc-line-metric, 1.3018))", "줄 starts at the document's own spacing");
   assert.equal(byId("pages-insp-lineunit").hidden, true);
   await setLine(undefined, "1.5");
-  assert.equal(para().style.lineHeight, "1.50", "줄 1.5");
+  assert.equal(para().style.lineHeight, "calc(1.50 * var(--doc-line-metric, 1.3018))", "줄 1.5");
   select();
   doc.dispatchEvent({ type: "selectionchange" });
   await flushAsyncTurns(10);

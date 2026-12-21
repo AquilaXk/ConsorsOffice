@@ -143,13 +143,16 @@ export const docSteps = [
       const range = document.createRange();
       range.selectNodeContents(plain);
       const plainRect = range.getBoundingClientRect();
+      const elRange = document.createRange();
+      elRange.selectNodeContents(el);
+      const elTextRect = elRange.getBoundingClientRect();
       const elRect = el.getBoundingClientRect();
       return {
         data: [el.dataset.eoScale, el.dataset.eoPosition, el.dataset.eoKerning],
         transform: style.transform,
         widthRatio: plainRect.width > 0 ? elRect.width / plainRect.width : 0,
         kerning: style.fontKerning,
-        raised: plainRect.bottom - elRect.bottom,
+        raised: plainRect.bottom - elTextRect.bottom,
       };
     });
     assert.deepEqual(run.data, ["150", "8", "24"]);

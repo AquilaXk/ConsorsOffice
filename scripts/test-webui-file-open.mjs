@@ -631,7 +631,7 @@ test("pictures, super/subscripts, indents and line spacing show in the editor", 
   assert.equal(editor.querySelector("sub").textContent, "2");
   const para = editor.querySelector("p");
   assert.equal(para.style.paddingLeft, "48px");
-  assert.equal(para.style.lineHeight, "2");
+  assert.equal(para.style.lineHeight, "calc(2 * var(--doc-line-metric, 1.3018))");
   assert.ok(para.style.textIndent.endsWith("px"));
   assert.equal(editor.querySelector("h2").textContent, "끝");
 });

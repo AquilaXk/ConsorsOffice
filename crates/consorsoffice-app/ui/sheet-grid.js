@@ -7,7 +7,7 @@
   const { MAX_ROWS, MAX_COLS } = host.__CONSORSOFFICE_SHEET_REFS__;
   // `DEFAULT_COL_W`: the width of a column a sheet says nothing about (PD-305, PD-306: 8 characters of the 8 px digit of Malgun Gothic 11 pt, up to 8 px); a sheet that does has its own
   // (`defaultColW()`), which the engine works out from the file's `defaultColWidth` and `baseColWidth`.
-  const GRID_METRICS = host.__CONSORSOFFICE_SHEET_UTILS__?.GRID_METRICS ?? Object.freeze({ ROW_H: 16, HEAD_H: 19, ROW_HEAD_W: 28, DEFAULT_COL_W: 68 });
+  const GRID_METRICS = host.__CONSORSOFFICE_SHEET_UTILS__?.GRID_METRICS ?? Object.freeze({ ROW_H: 22, HEAD_H: 19, ROW_HEAD_W: 28, DEFAULT_COL_W: 72 });
   const { ROW_H, HEAD_H, ROW_HEAD_W, DEFAULT_COL_W } = GRID_METRICS;
   const MIN_COL_W = 36, MAX_COL_W = 720;
   host.__CONSORSOFFICE_SHEET_GRID_METRICS__ = GRID_METRICS;

@@ -83,8 +83,8 @@ test("line spacing applies to the selected paragraphs only and is the value that
   const [a, b, c] = h.blocks;
   await selectAcross(h, a, b);
   await click(h, "btn-ls-up");
-  assert.equal(a.style.lineHeight, "1.15");
-  assert.equal(b.style.lineHeight, "1.15");
+  assert.equal(a.style.lineHeight, "calc(1.15 * var(--doc-line-metric, 1.3018))");
+  assert.equal(b.style.lineHeight, "calc(1.15 * var(--doc-line-metric, 1.3018))");
   assert.equal(c.style.lineHeight, "");
   assert.equal(h.editor.style.lineHeight, "", "the editor root keeps its own line height");
   assert.equal(h.document.getElementById("doc-linespacing-select").value, "115");
@@ -98,7 +98,7 @@ test("line spacing applies to the selected paragraphs only and is the value that
   const lsBox = h.document.getElementById("doc-linespacing-select");
   lsBox.value = "130";
   lsBox.dispatchEvent({ type: "change", target: lsBox });
-  assert.equal(a.style.lineHeight, "1.30");
+  assert.equal(a.style.lineHeight, "calc(1.30 * var(--doc-line-metric, 1.3018))");
 });
 
 const pickLine = (h, value) => {
@@ -135,7 +135,7 @@ test("PD-366: 최소, 고정 and 줄 사이 line spacing is kept per paragraph, 
   await selectAcross(h, a, a);
   assert.equal(box.value, "exact:300", "a paragraph shows its own kind");
   pickLine(h, "150");
-  assert.equal(a.style.lineHeight, "1.50");
+  assert.equal(a.style.lineHeight, "calc(1.50 * var(--doc-line-metric, 1.3018))");
   assert.equal(a.dataset.eoLineKind, undefined, "a multiple takes the kind off");
   assert.equal(saved(h)[0].lineSpacingKind, undefined);
   assert.equal(saved(h)[0].lineSpacingPercent, 150);
@@ -175,7 +175,7 @@ test("PD-366: 줄 간격 옵션… opens the 단락 dialog with the paragraph's 
   kind.dispatchEvent({ type: "change", target: kind });
   assert.equal(value.disabled, true, "한 줄, 1.5줄 and 2줄 take no value");
   h.userClick(h.document.getElementById("btn-doc-paragraph-apply"));
-  assert.equal(a.style.lineHeight, "2.00");
+  assert.equal(a.style.lineHeight, "calc(2.00 * var(--doc-line-metric, 1.3018))");
   assert.equal(a.dataset.eoLineKind, undefined);
 
   h.host.__CONSORSOFFICE_DOC_LINE_SPACING__.writeSpecial(a, "between", 120);

@@ -14,6 +14,77 @@
   const TWIPS_PER_PT = 20;
   // Value of the last entry of the line spacing list, which opens the paragraph dialog instead of choosing a value.
   const OPTIONS_VALUE = "options";
+  // ECMA-376-1 §17.3.1.33 (w:spacing w:lineRule="auto"): 1.0x single line equals the font's intrinsic
+  // vertical metric height (usWinAscent + usWinDescent + lineGap) / unitsPerEm from OS/2 + hhea tables.
+  const FONT_LINE_METRICS = Object.freeze({
+    "맑은 고딕": 1.3018,
+    "malgun gothic": 1.3018,
+    "calibri": 1.2207,
+    "aptos": 1.1934,
+    "times new roman": 1.1499,
+    "arial": 1.1499,
+    "cambria": 1.1729,
+    "georgia": 1.1357,
+    "apple sd gothic neo": 1.2,
+    "noto sans kr": 1.448,
+    "바탕": 1.1416,
+    "batang": 1.1416,
+    "굴림": 1.1416,
+    "gulim": 1.1416,
+    "돋움": 1.1416,
+    "dotum": 1.1416,
+    "궁서": 1.1416,
+    "gungsuh": 1.1416,
+  });
+  const DEFAULT_LINE_METRIC = 1.3018;
+  const FALLBACK_LINE_METRIC = 1.2;
+  const CALC_MULT_RE = /^calc\(\s*(\d+(?:\.\d+)?)\s*\*\s*var\(--doc-line-metric(?:,\s*\d+(?:\.\d+)?)?\)\s*\)$/i;
+  const PLAIN_MULT_RE = /^(\d+(?:\.\d+)?)$/;
+
+  function fontLineMetric(fontFamily) {
+    const raw = String(fontFamily || "").trim();
+    if (!raw) return DEFAULT_LINE_METRIC;
+    const first = raw.split(",")[0].trim().replace(/^["']|["']$/g, "").toLowerCase();
+    if (!first) return DEFAULT_LINE_METRIC;
+    return Object.hasOwn(FONT_LINE_METRICS, first) ? FONT_LINE_METRICS[first] : FALLBACK_LINE_METRIC;
+  }
+
+  function multipleCss(mult) {
+    const n = typeof mult === "string" ? mult : String(mult);
+    return "calc(" + n + " * var(--doc-line-metric, " + DEFAULT_LINE_METRIC + "))";
+  }
+
+  function parseMultipleCss(css) {
+    const raw = String(css || "").trim();
+    if (!raw) return null;
+    const mCalc = CALC_MULT_RE.exec(raw);
+    if (mCalc) return Number(mCalc[1]);
+    const mPlain = PLAIN_MULT_RE.exec(raw);
+    if (mPlain) return Number(mPlain[1]);
+    return null;
+  }
+
+  function syncMetricVar(editor) {
+    if (!editor?.style?.setProperty) return;
+    if (editor.dataset?.eoDocFlavor === "pages") {
+      editor.style.removeProperty("--doc-line-metric");
+      return;
+    }
+    let font = editor.style.fontFamily || "";
+    if (!font && editor.dataset?.eoDefaults) {
+      try {
+        const parsed = JSON.parse(editor.dataset.eoDefaults);
+        font = parsed?.font || parsed?.eastAsianFont || "";
+      } catch {
+        font = "";
+      }
+    }
+    if (!font) {
+      editor.style.removeProperty("--doc-line-metric");
+      return;
+    }
+    editor.style.setProperty("--doc-line-metric", String(fontLineMetric(font)));
+  }
 
   const validTwips = (kind, twips) =>
     LENGTH_KINDS.includes(kind) && Number.isInteger(twips) && twips >= (kind === "between" ? 0 : 1) && twips <= MAX_TWIPS;
@@ -179,6 +250,8 @@
   }
 
   host.__CONSORSOFFICE_DOC_LINE_SPACING__ = {
-    KIND_LABELS, LENGTH_KINDS, MAX_TWIPS, OPTIONS_VALUE, cssOf, specialOf, writeSpecial, clearSpecial, jsonFields, fromJson, applyToSpec, amountOf, valueOf, showInSelect, chooseFromSelect, openParagraphDialog,
+    KIND_LABELS, LENGTH_KINDS, MAX_TWIPS, OPTIONS_VALUE, FONT_LINE_METRICS, DEFAULT_LINE_METRIC, FALLBACK_LINE_METRIC,
+    fontLineMetric, multipleCss, parseMultipleCss, syncMetricVar,
+    cssOf, specialOf, writeSpecial, clearSpecial, jsonFields, fromJson, applyToSpec, amountOf, valueOf, showInSelect, chooseFromSelect, openParagraphDialog,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

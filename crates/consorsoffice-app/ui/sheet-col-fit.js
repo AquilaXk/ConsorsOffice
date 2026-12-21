@@ -4,7 +4,7 @@
 (function (host) {
   "use strict";
 
-  const PADDING_PX = 13; // 6px each side and the border, as the grid's cell
+  const PADDING_PX = host.__CONSORSOFFICE_SHEET_UTILS__?.CELL_INSET_PX ?? 5; // 2px each side and the 1px border (ECMA-376-1 §18.3.1.81, PD-528)
   const BUTTON_PX = 18; // the drop-down button of a filter header cell
   const GLYPH_EM = 1.5; // no glyph is wider than this many em: a text this short cannot beat the widest so far
   const FALLBACK_FONT_PX = 14.67; // Normal font (Malgun Gothic 11 pt) when `sheet-default-font.js` is absent

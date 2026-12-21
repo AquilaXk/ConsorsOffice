@@ -324,13 +324,15 @@
 
     function setLineSpacing(percent) {
       const clamped = Math.max(MIN_LINE_PERCENT, Math.min(MAX_LINE_PERCENT, Number.isFinite(percent) ? Math.round(percent) : defaultLinePercent()));
-      const value = (clamped / 100).toFixed(2);
+      const spacingHelper = lineSpacingKinds();
+      const rawMult = (clamped / 100).toFixed(2);
+      const value = spacingHelper?.multipleCss ? spacingHelper.multipleCss(rawMult) : rawMult;
       const res = runOnParagraphs((blocks) => {
         const stale = blocks.filter((b) => b.style.lineHeight !== value);
         stale.forEach((b) => {
           b.style.lineHeight = value;
-          delete b.dataset.eoLineSpacing;
-          lineSpacingKinds().clearSpecial(b);
+          b.dataset.eoLineSpacing = String(clamped);
+          spacingHelper.clearSpecial(b);
         });
         return stale.length > 0;
       }, "줄 간격을 적용할 문단을 먼저 선택하세요", alignmentTargets);
@@ -383,10 +385,11 @@
           if (patch.lineKind && spacingHelper) {
             if (patch.lineKind === "multiple") {
               const clamped = Math.max(MIN_LINE_PERCENT, Math.min(MAX_LINE_PERCENT, Number.isFinite(patch.lineValue) ? Math.round(patch.lineValue) : defaultLinePercent()));
-              const lh = (clamped / 100).toFixed(2);
+              const rawMult = (clamped / 100).toFixed(2);
+              const lh = spacingHelper.multipleCss ? spacingHelper.multipleCss(rawMult) : rawMult;
               if (b.style.lineHeight !== lh || spacingHelper.specialOf(b) !== null) {
                 b.style.lineHeight = lh;
-                delete b.dataset.eoLineSpacing;
+                b.dataset.eoLineSpacing = String(clamped);
                 spacingHelper.clearSpecial(b);
                 changed = true;
               }
@@ -513,9 +516,11 @@
     }
 
     function lineSpacingOf(block) {
-      if (lineSpacingKinds().specialOf(block)) return defaultLinePercent();
-      const raw = Number.parseFloat(block?.style?.lineHeight || editor()?.style?.lineHeight || "");
-      return Number.isFinite(raw) && raw > 0 ? Math.round(raw * 100) : defaultLinePercent();
+      const spacingHelper = lineSpacingKinds();
+      if (spacingHelper.specialOf(block)) return defaultLinePercent();
+      const rawCss = block?.style?.lineHeight || editor()?.style?.lineHeight || "";
+      const parsed = spacingHelper.parseMultipleCss ? spacingHelper.parseMultipleCss(rawCss) : Number.parseFloat(rawCss);
+      return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) : defaultLinePercent();
     }
 
     function lineSpecOf(block) {

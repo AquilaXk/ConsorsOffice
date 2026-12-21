@@ -360,10 +360,11 @@
       const cellStyle = {};
       const cellData = {};
       if (p.align) cellStyle.textAlign = p.align;
-      const lengthRule = host.__CONSORSOFFICE_DOC_LINE_SPACING__?.fromJson(p);
-      if (lengthRule) host.__CONSORSOFFICE_DOC_LINE_SPACING__.applyToSpec({ style: cellStyle, data: cellData }, lengthRule);
+      const lsApi = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
+      const lengthRule = lsApi?.fromJson(p);
+      if (lengthRule) lsApi.applyToSpec({ style: cellStyle, data: cellData }, lengthRule);
       else if (Number.isInteger(p.lineSpacingPercent) && p.lineSpacingPercent > 0 && p.lineSpacingPercent !== 100) {
-        cellStyle.lineHeight = String(p.lineSpacingPercent / 100);
+        cellStyle.lineHeight = lsApi?.multipleCss ? lsApi.multipleCss(p.lineSpacingPercent / 100) : String(p.lineSpacingPercent / 100);
         cellData.eoLineSpacing = String(p.lineSpacingPercent);
       }
       const inline = Array.isArray(p.runs) && p.runs.length > 0 ? runSpecs(p.runs) : [];
@@ -375,10 +376,11 @@
       const st = {};
       const ds = {};
       if (p.align) st.textAlign = p.align;
-      const lengthRule = host.__CONSORSOFFICE_DOC_LINE_SPACING__?.fromJson(p);
-      if (lengthRule) host.__CONSORSOFFICE_DOC_LINE_SPACING__.applyToSpec({ style: st, data: ds }, lengthRule);
+      const lsApi = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
+      const lengthRule = lsApi?.fromJson(p);
+      if (lengthRule) lsApi.applyToSpec({ style: st, data: ds }, lengthRule);
       else if (Number.isInteger(p.lineSpacingPercent) && p.lineSpacingPercent > 0 && p.lineSpacingPercent !== 100) {
-        st.lineHeight = String(p.lineSpacingPercent / 100);
+        st.lineHeight = lsApi?.multipleCss ? lsApi.multipleCss(p.lineSpacingPercent / 100) : String(p.lineSpacingPercent / 100);
         ds.eoLineSpacing = String(p.lineSpacingPercent);
       }
       const inline = Array.isArray(p.runs) && p.runs.length > 0 ? runSpecs(p.runs) : [];

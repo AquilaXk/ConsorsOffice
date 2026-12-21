@@ -80,6 +80,7 @@
     host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.sync(editor);
     host.__CONSORSOFFICE_DOC_HYPHENATION__?.sync(editor);
     host.__CONSORSOFFICE_DOC_PAGE_LOOK__?.syncColor(editor);
+    host.__CONSORSOFFICE_DOC_LINE_SPACING__?.syncMetricVar?.(editor);
     const wm = host.__CONSORSOFFICE_SAVE_DOC_META__?.readWordMeta?.(editor.dataset.eoWordMeta);
     if (wm?.docTheme) host.__CONSORSOFFICE_DOC_DESIGN__?.applyThemeVisualToEditor?.(editor, wm.docTheme);
     host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.applyProtectionToEditor?.(editor.ownerDocument || host.document, editor, wm?.docProtection || null);
@@ -740,7 +741,8 @@
       ["left", "center", "right", "justify", "distribute", "divide"].forEach((m) =>
         syncBtnPressed("btn-align-" + m, m === alignMode)
       );
-      const rootLine = Math.round(Number.parseFloat(editor?.style?.lineHeight || "") * 100);
+      const parsedRoot = host.__CONSORSOFFICE_DOC_LINE_SPACING__?.parseMultipleCss?.(editor?.style?.lineHeight || "");
+      const rootLine = parsedRoot !== null && parsedRoot !== undefined ? Math.round(parsedRoot * 100) : Math.round(Number.parseFloat(editor?.style?.lineHeight || "") * 100);
       deps.getDocRuns?.()?.showLineSpacing(rootLine > 0 ? rootLine : (mod === "HWP" ? 160 : 108));
       [
         ["btn-toggle-ctrl-marks", "showCtrlMarks"],

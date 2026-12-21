@@ -29,7 +29,7 @@ test("versioned rendering fidelity fixture manifest and all 4 sample files are v
     const data = JSON.parse(readText(file));
     assert.equal(data.version, 1, `${rel} matches manifest version`);
   }
-  assert.ok(manifest.metrics.length >= 45, `expected >= 45 metrics, got ${manifest.metrics.length}`);
+  assert.ok(manifest.metrics.length >= 54, `expected >= 54 metrics, got ${manifest.metrics.length}`);
   const ids = new Set();
   for (const m of manifest.metrics) {
     assert.ok(m.id && !ids.has(m.id), `duplicate or empty metric id: ${m.id}`);
@@ -46,8 +46,27 @@ test("DOC: file-open-doc preserves explicit 100% single line spacing and rejects
   const fix = JSON.parse(readText(path.join(FIX_DIR, "doc-sample.json")));
   const nodes = fod.buildEditorNodes(fix.blocks);
   const pSingle = nodes.find((n) => n.tag === "p" && n.data?.eoLineSpacing === "100");
-  assert.ok(pSingle, "explicit lineSpacingPercent=100 must keep style.lineHeight=1 and data-eo-line-spacing=100");
-  assert.equal(pSingle.style.lineHeight, "1");
+  assert.ok(pSingle, "explicit lineSpacingPercent=100 must keep metric-scaled lineHeight and data-eo-line-spacing=100");
+  assert.equal(pSingle.style.lineHeight, "calc(1 * var(--doc-line-metric, 1.3018))");
+
+  // Font-metric line spacing engine (ECMA-376-1 §17.3.1.33) & save-payload round-trip
+  const lsApi = h.host.__CONSORSOFFICE_DOC_LINE_SPACING__;
+  assert.equal(lsApi.fontLineMetric("맑은 고딕"), 1.3018);
+  assert.equal(lsApi.fontLineMetric("'Calibri', sans-serif"), 1.2207);
+  assert.equal(lsApi.fontLineMetric("Times New Roman"), 1.1499);
+  assert.equal(lsApi.fontLineMetric("Unknown Custom Font"), 1.2);
+  assert.equal(lsApi.parseMultipleCss("calc(1.15 * var(--doc-line-metric, 1.3018))"), 1.15);
+  assert.equal(lsApi.parseMultipleCss("1.50"), 1.5);
+  assert.equal(lsApi.parseMultipleCss("24px"), null);
+
+  const pRoundTrip = h.document.createElement("p");
+  pRoundTrip.style.lineHeight = lsApi.multipleCss("1.15");
+  pRoundTrip.dataset.eoLineSpacing = "115";
+  pRoundTrip.textContent = "metric line round-trip";
+  const saveEditor = h.document.getElementById("doc-editor");
+  saveEditor.replaceChildren(pRoundTrip);
+  const savedBlocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(saveEditor);
+  assert.equal(savedBlocks[0].lineSpacingPercent, 115, "save-payload parses calc() metric lineHeight back to exact 115%");
 
   const pExact = nodes.find((n) => n.tag === "p" && n.data?.eoLineKind === "exact");
   assert.ok(pExact, "exact line spacing block present");
@@ -304,13 +323,34 @@ test("Pages mode: CSS and page-setup/page-frame defaults match Pages ISO A4 Blan
   assert.equal(printPages[0].dataset.eoDocFlavor, "pages");
 });
 
-test("SHEET: CSS cell inset, table-style padding, vertical-align bottom, and fitToCell inset align to ECMA-376 5px", () => {
+test("SHEET: CSS cell inset, col-fit/row-fit 5px inset, empty 22px/72px ECMA-376 defaults, table-style padding, vertical-align bottom, and fitToCell inset align", () => {
   const env = {};
   loadUiModule(UI("sheet-utils.js"), env);
   loadUiModule(UI("sheet-numfmt.js"), env);
   loadUiModule(UI("sheet-grid-text.js"), env);
+  loadUiModule(UI("sheet-col-fit.js"), env);
+  loadUiModule(UI("sheet-look.js"), env);
+  loadUiModule(UI("sheet-refs.js"), env);
+  loadUiModule(UI("sheet-row-fit.js"), env);
 
   assert.equal(env.__CONSORSOFFICE_SHEET_UTILS__.CELL_INSET_PX, 5);
+  assert.equal(env.__CONSORSOFFICE_SHEET_COL_FIT__.PADDING_PX, 5, "sheet-col-fit shares ECMA-376 5px horizontal inset");
+  assert.deepEqual(env.__CONSORSOFFICE_SHEET_UTILS__.GRID_METRICS, { ROW_H: 22, HEAD_H: 19, ROW_HEAD_W: 28, DEFAULT_COL_W: 72 });
+
+  // sheet-row-fit subtracts 5px (not stale 13px): 64px text fits inside 72 - 5 = 67px on 1 line (22px).
+  const rf = env.__CONSORSOFFICE_CREATE_ROW_FIT__({
+    rowH: () => 22,
+    maxRows: 1048576,
+    getSheetName: () => "S",
+    getMap: () => ({ A1: { value: "12345678", style: { wrap: true } } }),
+    columnWidth: () => 72,
+    isRowHidden: () => false,
+    isMerged: () => false,
+    measure: (text, width) => Math.ceil((text.length * 8) / width),
+    packRef: env.__CONSORSOFFICE_SHEET_REFS__.packRef,
+  });
+  rf.sync();
+  assert.equal(rf.heightOf(1), 22, "64px text in 72px col (67px inner width) stays single-line");
 
   const cellBody = rulesFor(STYLES_CSS, [".sheet-grid td"]).map((r) => r.body).join(" ");
   assert.ok(cellBody);
@@ -377,7 +417,10 @@ test("SLIDE: DrawingML insets, 1.2 line-height, object-fit fill (audio contain),
   assert.equal(staticCard43.querySelector(".slide-el-textbox").style.fontSize, "2.22cqw");
 
   const interactiveCard = codec.buildElementDom(h.document, el, stage16x9, { interactive: true });
-  assert.equal(interactiveCard.querySelector(".slide-el-textbox").style.fontSize, "18pt");
+  assert.equal(interactiveCard.querySelector(".slide-el-textbox").style.fontSize, "1.88cqw", "interactive editing stage scales proportionally like static/thumbnail/show");
+
+  const interactiveShape43 = codec.buildElementDom(h.document, { kind: "shape", x: 40, y: 40, w: 200, h: 80, shapeType: "roundRect", text: "S", fontSizePt: 16 }, stage4x3, { interactive: true });
+  assert.equal(interactiveShape43.querySelector(".slide-el-shape-text").style.fontSize, "2.22cqw", "4:3 interactive shape scales to 16/720 = 2.22cqw");
 
   // applyStageSize & renderStaticElementsLayer set --slide-stage-w accurately for 16:9, 4:3, and portrait
   const probe = h.document.createElement("div");

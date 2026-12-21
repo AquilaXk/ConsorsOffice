@@ -113,6 +113,21 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
     const fnBeforeCs = fnSec ? getComputedStyle(fnSec, "::before") : null;
     const fnBodyCs = fnBody ? getComputedStyle(fnBody) : null;
 
+    // Verify Calibri docDefaults font updates --doc-line-metric (1.2207) dynamically
+    const docFontDefaults = window.__CONSORSOFFICE_DOC_FONT_DEFAULTS__;
+    const prevFont = editor.style.fontFamily;
+    const prevSize = editor.style.fontSize;
+    const prevDefaults = editor.dataset.eoDefaults;
+    const prevMetric = editor.style.getPropertyValue("--doc-line-metric");
+    docFontDefaults?.setDefaults?.(editor, { font: "Calibri", eastFont: "Calibri", sizeHalfPt: 20 });
+    const calibriLineHeight = pDefault ? Number.parseFloat(getComputedStyle(pDefault).lineHeight) : NaN;
+    editor.style.fontFamily = prevFont;
+    editor.style.fontSize = prevSize;
+    if (prevDefaults) editor.dataset.eoDefaults = prevDefaults;
+    else delete editor.dataset.eoDefaults;
+    if (prevMetric) editor.style.setProperty("--doc-line-metric", prevMetric);
+    else editor.style.removeProperty("--doc-line-metric");
+
     // Test pagination keepNext / keepLines through doc-pages-core + doc-pages style extraction
     // Place two blocks near page bottom: block A (keepNext=true, h=20) + block B (h=60) in room=40px.
     const geo = pagesCore.pageGeometry({ paper: "A4", padding: { top: 113.4, right: 96, bottom: 96, left: 96 } });
@@ -196,6 +211,8 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
       "doc.margin.top": Number.parseFloat(edCs.paddingTop),
       "doc.margin.left": Number.parseFloat(edCs.paddingLeft),
       "doc.body.fontSize": Number.parseFloat(edCs.fontSize),
+      "doc.body.defaultLineHeight": pDefCs ? Number.parseFloat(pDefCs.lineHeight) : NaN,
+      "doc.body.calibriLineHeight": calibriLineHeight,
       "doc.para.spaceAfter": pDefCs ? Number.parseFloat(pDefCs.marginBottom) : NaN,
       "doc.para.exactLineHeight": pExactCs ? Number.parseFloat(pExactCs.lineHeight) : NaN,
       "doc.para.singleLineHeight": pSingleCs ? Number.parseFloat(pSingleCs.lineHeight) : NaN,
@@ -276,7 +293,31 @@ async function measureSheet(page, baseUrl, sheetFix, shotPath) {
   const sheetData = await page.evaluate(async (fix) => {
     const api = window.__CONSORSOFFICE_WORKSPACE_API__;
     const colFit = window.__CONSORSOFFICE_SHEET_COL_FIT__;
-    const gridText = window.__CONSORSOFFICE_SHEET_GRID_TEXT__;
+    const createRowFit = window.__CONSORSOFFICE_CREATE_ROW_FIT__;
+    const sheetRefs = window.__CONSORSOFFICE_SHEET_REFS__;
+
+    // Measure empty/new sheet default row height & column width BEFORE opening sample XLSX
+    const emptyTdA1 = document.querySelector('#pane-sheet td[data-cell="A1"]');
+    const emptyRowHeight = emptyTdA1 ? emptyTdA1.closest("tr").getBoundingClientRect().height : NaN;
+    const emptyColWidth = emptyTdA1 ? emptyTdA1.getBoundingClientRect().width : NaN;
+
+    // Verify sheet-row-fit uses 5px horizontal inset (width = 72 - 5 = 67px fits 64px text on 1 line, whereas 72 - 13 = 59px would wrap to 2 lines)
+    let rowFitWrapInsetMatch = false;
+    if (createRowFit && sheetRefs) {
+      const probeFit = createRowFit({
+        rowH: () => 22,
+        maxRows: 1048576,
+        getSheetName: () => "Probe",
+        getMap: () => ({ A1: { value: "12345678", style: { wrap: true } } }),
+        columnWidth: () => 72,
+        isRowHidden: () => false,
+        isMerged: () => false,
+        measure: (text, width) => Math.ceil((text.length * 8) / width),
+        packRef: sheetRefs.packRef,
+      });
+      probeFit.sync();
+      rowFitWrapInsetMatch = probeFit.heightOf(1) === 22;
+    }
 
     // Open a real XLSX produced by the Rust engine with explicit defaultRowHeight, rowHeights, defaultFont, cells
     const resp = await fetch("/api/ipc", {
@@ -334,6 +375,10 @@ async function measureSheet(page, baseUrl, sheetFix, shotPath) {
 
     return {
       "sheet.cell.paddingInset": cssInset,
+      "sheet.colFit.paddingInset": colFit ? colFit.PADDING_PX : NaN,
+      "sheet.rowFit.wrapInsetMatch": rowFitWrapInsetMatch,
+      "sheet.empty.defaultRowHeight": emptyRowHeight,
+      "sheet.empty.defaultColWidth": emptyColWidth,
       "sheet.tableCell.paddingMatch": Math.abs(tsPadDelta),
       "sheet.cell.verticalAlign": csA2 ? csA2.verticalAlign : "",
       "sheet.row.explicitHeight30pt": row2H,
@@ -372,13 +417,22 @@ async function measureSlide(page, baseUrl, slideFix, shotPath) {
     const stageRect = stage.getBoundingClientRect();
     const tbCard = document.querySelector('#slide-canvas-layer .slide-el[data-kind="textbox"]');
     const tbNode = tbCard?.querySelector(".slide-el-textbox");
+    const shapeNode = document.querySelector('#slide-canvas-layer .slide-el[data-kind="shape"] .slide-el-shape-text');
     const tblCell = document.querySelector('#slide-canvas-layer .slide-el-table td');
     const imgNode = document.querySelector('#slide-canvas-layer .slide-el-image');
 
     const tbCardCs = tbCard ? getComputedStyle(tbCard) : null;
     const tbNodeCs = tbNode ? getComputedStyle(tbNode) : null;
+    const shapeNodeCs = shapeNode ? getComputedStyle(shapeNode) : null;
     const tblCellCs = tblCell ? getComputedStyle(tblCell) : null;
     const imgCs = imgNode ? getComputedStyle(imgNode) : null;
+
+    const interactiveTbFontPct = tbNodeCs && stageRect.width > 0
+      ? (Number.parseFloat(tbNodeCs.fontSize) / stageRect.width) * 100
+      : NaN;
+    const interactiveShapeFontPct = shapeNodeCs && stageRect.width > 0
+      ? (Number.parseFloat(shapeNodeCs.fontSize) / stageRect.width) * 100
+      : NaN;
 
     const tbLhRatio = tbNodeCs
       ? Number.parseFloat(tbNodeCs.lineHeight) / Number.parseFloat(tbNodeCs.fontSize)
@@ -419,6 +473,8 @@ async function measureSlide(page, baseUrl, slideFix, shotPath) {
       "slide.textbox.lineHeight": tbLhRatio,
       "slide.textbox.insetX": tbCardCs && stageRect.width > 0 ? (Number.parseFloat(tbCardCs.paddingLeft) / stageRect.width) * 100 : NaN,
       "slide.textbox.insetY": tbCardCs && stageRect.width > 0 ? (Number.parseFloat(tbCardCs.paddingTop) / stageRect.width) * 100 : NaN,
+      "slide.interactive.textboxFontScale": interactiveTbFontPct,
+      "slide.interactive.shapeFontScale": interactiveShapeFontPct,
       "slide.static.textboxFontScale": staticFontPct,
       "slide.static.textboxBorderless": staticBorderless,
       "slide.table.cellInsetX": tblCellCs && stageRect.width > 0 ? (Number.parseFloat(tblCellCs.paddingLeft) / stageRect.width) * 100 : NaN,

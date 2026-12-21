@@ -39,12 +39,12 @@ async function open() {
 
 const headWidth = (document, col) => document.querySelector(`#pane-sheet th[data-col="${col}"]`).style.width;
 
-test("a sheet that says nothing has 68 px columns, in the header and in the positions the grid hands out", async () => {
+test("a sheet that says nothing has 72 px columns, in the header and in the positions the grid hands out", async () => {
   const { document, layoutApi } = await open();
-  assert.equal(layoutApi.DEFAULT_COL_PX, 68);
-  assert.equal(layoutApi.defaultColPxOf("Sheet1"), 68);
-  assert.equal(layoutApi.defaultColPxOf("no such sheet"), 68);
-  assert.deepEqual(["A", "B", "H"].map((c) => headWidth(document, c)), ["68px", "68px", "68px"]);
+  assert.equal(layoutApi.DEFAULT_COL_PX, 72);
+  assert.equal(layoutApi.defaultColPxOf("Sheet1"), 72);
+  assert.equal(layoutApi.defaultColPxOf("no such sheet"), 72);
+  assert.deepEqual(["A", "B", "H"].map((c) => headWidth(document, c)), ["72px", "72px", "72px"]);
 });
 
 test("the layout carries the width the engine worked out and hands it back with the width in characters", async () => {
@@ -53,11 +53,11 @@ test("the layout carries the width the engine worked out and hands it back with 
   layout.replaceAll({ S: { defaultColWidth: { width: 20.7109375 }, defaultColPx: 145 }, T: { defaultColWidth: { base: 10 }, defaultColPx: 80 } });
   assert.equal(layout.defaultColPxOf("S"), 145);
   assert.equal(layout.defaultColPxOf("T"), 80);
-  assert.equal(layout.defaultColPxOf("U"), 68, "a sheet the layout does not know");
+  assert.equal(layout.defaultColPxOf("U"), 72, "a sheet the layout does not know");
   assert.deepEqual(layout.getAll(), { S: { defaultColWidth: { width: 20.7109375 }, defaultColPx: 145 }, T: { defaultColWidth: { base: 10 }, defaultColPx: 80 } });
   // The width of a sheet that has none in characters is not carried: it would be a width without a source.
   layout.replaceAll({ S: { defaultColPx: 145, tabColor: "336699" } });
-  assert.equal(layout.defaultColPxOf("S"), 68);
+  assert.equal(layout.defaultColPxOf("S"), 72);
   assert.deepEqual(layout.getAll(), { S: { tabColor: "336699" } });
 });
 
@@ -66,7 +66,7 @@ test("a width that is not one the engine can mean is not taken", async () => {
   const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const bad = [7, 2001, 0, -64, 64.5, "145", null, NaN, Infinity, 1e308, {}, [], true];
   layout.replaceAll(Object.fromEntries(bad.map((px, i) => [`S${i}`, { defaultColWidth: { width: 20 }, defaultColPx: px }])));
-  for (let i = 0; i < bad.length; i += 1) assert.equal(layout.defaultColPxOf(`S${i}`), 68, String(bad[i]));
+  for (let i = 0; i < bad.length; i += 1) assert.equal(layout.defaultColPxOf(`S${i}`), 72, String(bad[i]));
   // The two ends of what a sheet may say: the narrowest column and the widest one.
   layout.replaceAll({ A: { defaultColWidth: { base: 0 }, defaultColPx: 8 }, B: { defaultColWidth: { base: 255 }, defaultColPx: 2000 } });
   assert.deepEqual([layout.defaultColPxOf("A"), layout.defaultColPxOf("B")], [8, 2000]);
@@ -110,11 +110,11 @@ test("the grid draws the columns of a sheet at the width of its sheet and keeps 
   assert.equal(headWidth(d, "C"), "200px");
 });
 
-test("a sheet with no width of its own is 68 px wide whatever the file before it said", async () => {
+test("a sheet with no width of its own is 72 px wide whatever the file before it said", async () => {
   const h = await openFile({ defaultColWidth: { base: 10 }, defaultColPx: 80 });
   assert.equal(headWidth(h.document, "A"), "80px");
   await pickFile(h.document, makeFixtureFile("다른.xlsx", { sheets: [{ name: "기본", cells: [{ ref: "A1", raw: "새" }] }] }));
-  assert.equal(headWidth(h.document, "A"), "68px");
+  assert.equal(headWidth(h.document, "A"), "72px");
 });
 
 test("a column or row edit sends the width of the sheet to the engine and keeps it afterwards", async () => {
@@ -150,8 +150,8 @@ test("a file with another default font gives the sheets that say nothing the eng
   // The next file without a font is the standard one again.
   await pickFile(h.document, makeFixtureFile("기본.xlsx", { sheets: [{ name: "기본", cells: [{ ref: "A1", raw: "새" }] }] }));
   assert.equal(font.get(), null);
-  assert.equal(headWidth(h.document, "A"), "68px");
-  assert.equal(h.layout().defaultColPxOf("a sheet added afterwards"), 68);
+  assert.equal(headWidth(h.document, "A"), "72px");
+  assert.equal(h.layout().defaultColPxOf("a sheet added afterwards"), 72);
 });
 
 test("the default font of a snapshot is taken back, and a font that is not a bounded font is the standard one", async () => {
@@ -161,7 +161,7 @@ test("the default font of a snapshot is taken back, and a font that is not a bou
   const snap = font.get();
   assert.deepEqual(snap, { name: "Calibri", size: 11, colPx: 64 });
   font.set(null);
-  assert.equal(font.colPx(), 68);
+  assert.equal(font.colPx(), 72);
   font.restore(snap);
   assert.deepEqual(font.get(), snap);
   assert.equal(host.__CONSORSOFFICE_SHEET_LAYOUT__.defaultColPxOf("S"), 64);
@@ -190,14 +190,14 @@ test("the default font of a snapshot is taken back, and a font that is not a bou
   for (const next of bad) {
     font.set(next, 80);
     assert.equal(font.get(), null, JSON.stringify(next));
-    assert.equal(font.colPx(), 68);
+    assert.equal(font.colPx(), 72);
   }
   // The largest bounded font and the widths a column may have.
   font.set({ name: "F".repeat(64), size: 409 }, 2000);
   assert.equal(font.colPx(), 2000);
   for (const px of [7, 2001, 64.5, "80", null, NaN]) {
     font.set({ name: "Arial", size: 12 }, px);
-    assert.equal(font.colPx(), 68, String(px));
+    assert.equal(font.colPx(), 72, String(px));
   }
 });
 

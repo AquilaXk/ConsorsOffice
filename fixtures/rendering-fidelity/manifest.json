@@ -53,6 +53,28 @@
       "toleranceReason": "10pt = 13.333px at 96 dpi"
     },
     {
+      "id": "doc.body.defaultLineHeight",
+      "module": "DOC",
+      "label": "Default body 1.08x auto line height with Malgun Gothic vertical metric (1.08 * 1.3018 * 10pt)",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §17.3.1.33 w:spacing lineRule=auto line=259 (1.08x * Malgun Gothic (1075+258)/1024 * 13.33px = 18.75px)",
+      "unit": "px",
+      "target": 18.75,
+      "tolerance": 0.67,
+      "toleranceReason": "+/-0.5pt line height tolerance at 96 dpi"
+    },
+    {
+      "id": "doc.body.calibriLineHeight",
+      "module": "DOC",
+      "label": "Calibri docDefaults font updates auto line metric to 1.2207 (1.08 * 1.2207 * 10pt)",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §17.3.1.33 w:spacing lineRule=auto line=259 with Calibri OS/2+hhea (1536+512+452)/2048 = 1.2207 -> 17.58px",
+      "unit": "px",
+      "target": 17.58,
+      "tolerance": 0.67,
+      "toleranceReason": "+/-0.5pt line height tolerance at 96 dpi"
+    },
+    {
       "id": "doc.para.spaceAfter",
       "module": "DOC",
       "label": "Default paragraph after spacing",
@@ -77,13 +99,13 @@
     {
       "id": "doc.para.singleLineHeight",
       "module": "DOC",
-      "label": "Explicit 100% single line spacing preserved (not overwritten by 1.08 default)",
+      "label": "Explicit 100% single line spacing with Malgun Gothic metric (1.0 * 1.3018 * 10pt, not overwritten by 1.08 default)",
       "basis": "official-spec",
-      "specRef": "ECMA-376-1 §17.3.1.33 w:spacing lineRule=auto line=240 (1.0x)",
+      "specRef": "ECMA-376-1 §17.3.1.33 w:spacing lineRule=auto line=240 (1.0x * Malgun Gothic 1.3018 * 13.33px = 17.36px)",
       "unit": "px",
-      "target": 13.33,
+      "target": 17.36,
       "tolerance": 0.67,
-      "toleranceReason": "+/-0.5pt line height tolerance at 96 dpi for explicit 1.0x ratio"
+      "toleranceReason": "+/-0.5pt line height tolerance at 96 dpi for explicit 1.0x font-metric single spacing"
     },
     {
       "id": "doc.table.cellPaddingY",
@@ -317,6 +339,50 @@
       "toleranceReason": "Exact 5px ECMA-376 horizontal cell inset (matching fitToCell CELL_INSET_PX)"
     },
     {
+      "id": "sheet.colFit.paddingInset",
+      "module": "SHEET",
+      "label": "Sheet column auto-fit horizontal padding matches ECMA-376 5px cell inset",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §18.3.1.81 baseColWidth (sheet-col-fit PADDING_PX = CELL_INSET_PX = 5px)",
+      "unit": "px",
+      "target": 5.0,
+      "tolerance": 0,
+      "toleranceReason": "Exact shared CELL_INSET_PX constant"
+    },
+    {
+      "id": "sheet.rowFit.wrapInsetMatch",
+      "module": "SHEET",
+      "label": "Sheet row auto-fit uses 5px horizontal inset so text fitting within colW-5 does not over-wrap",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §18.3.1.81 + §18.8.1 wrapText inner width = colWidth - 5px",
+      "unit": "bool",
+      "target": true,
+      "tolerance": 0,
+      "toleranceReason": "Exact wrap width parity with CSS cell padding"
+    },
+    {
+      "id": "sheet.empty.defaultRowHeight",
+      "module": "SHEET",
+      "label": "New blank sheet default row height matches ECMA-376 Korean 16.5pt (22px)",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §18.3.1.81 sheetFormatPr@defaultRowHeight Korean Malgun Gothic 11pt = 16.5pt (22px)",
+      "unit": "px",
+      "target": 22.0,
+      "tolerance": 0.5,
+      "toleranceReason": "Exact 22px (16.5pt at 96 dpi) default row height"
+    },
+    {
+      "id": "sheet.empty.defaultColWidth",
+      "module": "SHEET",
+      "label": "New blank sheet default column width matches ECMA-376 Korean 8.38 chars (72px)",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §18.3.1.81 baseColWidth=8, Malgun Gothic 11pt MDW=8px -> roundUp8(8*8+5)=72px",
+      "unit": "px",
+      "target": 72.0,
+      "tolerance": 0.5,
+      "toleranceReason": "Exact 72px default column width matching Rust engine"
+    },
+    {
       "id": "sheet.tableCell.paddingMatch",
       "module": "SHEET",
       "label": "Sheet table-style cell (data-ts) horizontal padding delta vs regular cell",
@@ -436,6 +502,28 @@
       "target": 0.375,
       "tolerance": 0.1,
       "toleranceReason": "+/-0.1% stage width (~0.7px on 700px stage)"
+    },
+    {
+      "id": "slide.interactive.textboxFontScale",
+      "module": "SLIDE",
+      "label": "Interactive editing stage textbox 18pt scales proportionally to stage width (1.875cqw)",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §19.2.1.36 + §21.1.2.3.9 a:rPr@sz (18pt / 960pt = 1.875% stage width)",
+      "unit": "pctStageW",
+      "target": 1.875,
+      "tolerance": 0.15,
+      "toleranceReason": "Interactive editing stage must match thumbnail/show proportional font scale"
+    },
+    {
+      "id": "slide.interactive.shapeFontScale",
+      "module": "SLIDE",
+      "label": "Interactive editing stage shape text 16pt scales proportionally to stage width (1.667cqw)",
+      "basis": "official-spec",
+      "specRef": "ECMA-376-1 §19.2.1.36 + §21.1.2.3.9 a:rPr@sz (16pt / 960pt = 1.667% stage width)",
+      "unit": "pctStageW",
+      "target": 1.667,
+      "tolerance": 0.15,
+      "toleranceReason": "Interactive shape text must scale proportionally with stage width"
     },
     {
       "id": "slide.static.textboxFontScale",

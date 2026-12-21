@@ -697,7 +697,7 @@ test("manually typed structured references draw grid boxes in cell, formula bar 
   assert.deepEqual(boxes(document).map((b) => b.dataset.color), ["0", "1", "2"]);
   const [colBox, hdrBox, rowBox] = boxes(document);
   assert.equal(hdrBox.style.top, "19px");
-  assert.equal(colBox.style.left, "96px");
+  assert.equal(colBox.style.left, "100px");
   assert.ok(parseFloat(colBox.style.height) > parseFloat(hdrBox.style.height) * 4);
   assert.ok(parseFloat(rowBox.style.top) > parseFloat(hdrBox.style.top));
   assert.ok(parseFloat(rowBox.style.left) > parseFloat(hdrBox.style.left));

@@ -86,8 +86,10 @@
       h.style.fontWeight = styleSet.h1Bold ? "700" : "400";
     }
     const helper = host.__CONSORSOFFICE_DOC_TABLE_RUNS__;
+    const lsApi = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
+    lsApi?.syncMetricVar?.(editor);
     for (const p of editor.querySelectorAll(":scope > p")) {
-      p.style.lineHeight = spacing.line;
+      p.style.lineHeight = lsApi?.multipleCss ? lsApi.multipleCss(spacing.line) : spacing.line;
       if (helper?.writeSpacingPt) helper.writeSpacingPt(p, "after", spacing.afterPt);
       else p.style.marginBottom = spacing.afterPt + "pt";
     }

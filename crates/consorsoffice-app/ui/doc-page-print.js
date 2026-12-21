@@ -14,7 +14,7 @@
   const PX_PER_INCH = 96;
   const MM_PER_INCH = 25.4;
   // The page geometry the header and footer are placed with (`doc-page-frame.js`), copied from the editor to each page.
-  const GEOMETRY_PROPS = ["--hf-hd", "--hf-band-h", "--hf-ft", "--hf-fband-h", "--pg-pad-l", "--pg-pad-r", "--pg-w", "--pg-h"];
+  const GEOMETRY_PROPS = ["--hf-hd", "--hf-band-h", "--hf-ft", "--hf-fband-h", "--pg-pad-l", "--pg-pad-r", "--pg-w", "--pg-h", "--doc-line-metric"];
   const PAGE_BOX_CLASS = "eo-print-doc-page";
   const BODY_CLASS = "eo-print-body";
   const UNIT_CLASS = "eo-print-unit";

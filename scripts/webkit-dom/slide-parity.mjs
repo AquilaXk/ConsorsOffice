@@ -418,7 +418,8 @@ export const slideParitySteps = [
       const range = document.createRange();
       range.selectNodeContents(node);
       const s = getComputedStyle(node);
-      return { width: range.getBoundingClientRect().width, line: s.textDecorationLine, spacing: s.letterSpacing };
+      const stageW = document.querySelector("#slide-stage-box")?.getBoundingClientRect().width || 960;
+      return { width: range.getBoundingClientRect().width, line: s.textDecorationLine, spacing: s.letterSpacing, stageW };
     });
     const plain = await metrics();
     assert.ok(!plain.line.includes("line-through"));
@@ -426,7 +427,7 @@ export const slideParitySteps = [
     assert.ok((await metrics()).line.includes("line-through"), "the line is drawn");
     await act(page, "char-spacing:very-loose");
     const loose = await metrics();
-    assert.ok(loose.width > plain.width + 8 * 6 * 0.9, `6 pt more after each of 8 glyphs: ${JSON.stringify([plain, loose])}`);
+    assert.ok(loose.width > plain.width + 8 * (6 / 960) * loose.stageW * 0.9, `6 pt more after each of 8 glyphs: ${JSON.stringify([plain, loose])}`);
     await act(page, "char-spacing:tight");
     const tight = await metrics();
     assert.ok(tight.width < plain.width, `1.5 pt less after each glyph: ${JSON.stringify([plain, tight])}`);

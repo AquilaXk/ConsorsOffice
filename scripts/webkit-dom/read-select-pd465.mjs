@@ -146,7 +146,7 @@ const select = (page, ids) => page.evaluate((list) => window.__CONSORSOFFICE_SLI
 
 export const slidePd465Steps = [
   ["열 추가 또는 제거 flows the text of a box into a second column in the browser's layout, keeps column-fill: auto and box containment, and 한 열 takes it back", async (page) => {
-    const id = await addBox(page, { x: 40, y: 180, w: 480, h: 180, fontSizePt: 12, text: WORDS.slice(0, 110) });
+    const id = await addBox(page, { x: 40, y: 180, w: 480, h: 180, fontSizePt: 12, text: WORDS.slice(0, 560) });
     await select(page, [id]);
     const geometry = (targetId = id) => page.evaluate((i) => {
       const card = document.querySelector(`#slide-canvas-layer [data-element-id="${i}"]`);
@@ -184,7 +184,7 @@ export const slidePd465Steps = [
     // Short text with two columns stays in column 1 (`column-fill: auto`, never balanced across columns),
     // and overflowing text in a multi-column shape stays clipped inside the shape card vertically.
     const shortId = await addBox(page, { x: 40, y: 20, w: 300, h: 150, fontSizePt: 12, text: "첫줄\n둘째줄" });
-    const shapeId = await page.evaluate((text) => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "shape", shapeType: "rect", x: 400, y: 40, w: 220, h: 100, fontSizePt: 12, text })?.id, WORDS.slice(0, 260));
+    const shapeId = await page.evaluate((text) => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "shape", shapeType: "rect", x: 400, y: 40, w: 220, h: 100, fontSizePt: 12, text })?.id, WORDS.slice(0, 600));
     await select(page, [shortId, shapeId]);
     await slideAct(page, "text-cols:two");
     const shortBox = await geometry(shortId);

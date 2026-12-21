@@ -12,7 +12,7 @@ const styleOf = (page, selector, props) => page.$eval(selector, (el, list) => {
 }, props);
 
 export const sheetPhase3Steps = [
-  ["Phase3 SHEET: 격자 16/28/19/68, 초록 선택·머리글 42행, 수식 입력줄 35·탭 바 30, 취소·확인·이름 목록", async (page) => {
+  ["Phase3 SHEET: 격자 22/28/19/72, 초록 선택·머리글 30행, 수식 입력줄 35·탭 바 30, 취소·확인·이름 목록", async (page) => {
     await page.setViewportSize({ width: 1302, height: 945 });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e?.message || String(e)));
@@ -21,10 +21,10 @@ export const sheetPhase3Steps = [
     await page.waitForFunction(() => document.documentElement.dataset.themeEffective === "light");
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
-    assert.deepEqual(await rect(page, '#pane-sheet tr[data-row="1"]'), { x: 13, y: 205, w: 1114140, h: 16 });
+    assert.deepEqual(await rect(page, '#pane-sheet tr[data-row="1"]'), { x: 13, y: 205, w: 1179676, h: 22 });
     assert.equal((await rect(page, "#pane-sheet tbody th[data-row='1']")).w, 28, "row header 28");
     assert.equal((await rect(page, '#pane-sheet thead th[data-col="A"]')).h, 19, "column header 19");
-    assert.equal((await rect(page, '#pane-sheet thead th[data-col="A"]')).w, 68, "default column 68");
+    assert.equal((await rect(page, '#pane-sheet thead th[data-col="A"]')).w, 72, "default column 72");
     assert.equal(await page.$eval("#pane-sheet thead th.sheet-corner", (el) => el.textContent), "", "corner is blank");
     assert.equal(await page.$eval('#pane-sheet thead th[data-col="A"]', (el) => el.classList.contains("active-axis")), true);
     const selected = await styleOf(page, '#pane-sheet td[data-cell="A1"]', ["background-color", "outline-color", "outline-width"]);
@@ -38,7 +38,7 @@ export const sheetPhase3Steps = [
       const r = tr.getBoundingClientRect(), v = document.getElementById("sheet-viewport").getBoundingClientRect();
       return r.top >= v.top && r.bottom <= v.bottom + 1;
     }).length);
-    assert.ok(visibleRows >= 42, `visible rows: ${visibleRows}`);
+    assert.ok(visibleRows >= 30, `visible rows: ${visibleRows}`);
 
     assert.equal((await rect(page, "#sheet-formula-bar")).h, 35, "formula bar 35");
     for (const id of ["btn-name-box-menu", "btn-formula-cancel", "btn-eval-formula"]) {

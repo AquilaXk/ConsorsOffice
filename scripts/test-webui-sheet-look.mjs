@@ -489,7 +489,7 @@ test("a tall row is capped and a column too narrow for text adds nothing", () =>
   const f = fit(map);
   f.sync();
   assert.equal(f.heightOf(1), 545);
-  const narrow = fit(map, undefined, () => 20);
+  const narrow = fit(map, undefined, () => 16);
   assert.equal(narrow.sync(), false);
   assert.equal(narrow.any(), false);
 });

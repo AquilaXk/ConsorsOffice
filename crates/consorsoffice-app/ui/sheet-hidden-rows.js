@@ -113,7 +113,7 @@
       if (Object.keys(cells).length) out.cells = cells;
       if (lock) out.lock = lock;
       if (cols.length) out.cols = cols;
-      if (Number.isInteger(defaultColPx) && defaultColPx !== 68) out.defaultColPx = defaultColPx;
+      if (Number.isInteger(defaultColPx) && defaultColPx !== 72) out.defaultColPx = defaultColPx;
       if (df?.name && df?.size) out.defaultFont = { name: df.name, size: df.size };
       if (hiddenCols.length) out.hiddenCols = hiddenCols;
       if (Array.isArray(top) && top.length === 2 && (top[0] !== 1 || top[1] !== 1)) out.origin = [top[0], top[1]];

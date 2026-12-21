@@ -301,8 +301,9 @@ proptest! {
     fn proptest_arbitrary_formula_strings_never_panic(
         body in prop::collection::vec(
             prop::sample::select(&[
-                'A', 'B', '1', '2', '0', '+', '-', '*', '/', '(', ')', ',', ':', '"', '=', '<', '>',
-                '!', '$', '&', ' ', 'S', 'U', 'M', 'I', 'F', '.', '#', '%', '^',
+                'A', 'B', '1', '2', '0', '+', '-', '*', '/', '(', ')', '[', ']', '{', '}', ',',
+                ';', ':', '"', '\'', '\\', '=', '<', '>', '!', '$', '&', '@', ' ', '\n', 'S', 'U',
+                'M', 'I', 'F', '.', '#', '%', '^', '가', '한', '시', '트', '😀',
             ][..]),
             0..=48
         ),
@@ -314,5 +315,17 @@ proptest! {
         formula.push('=');
         formula.extend(body);
         let _ = engine.evaluate_formula_str(&formula);
+    }
+}
+
+#[test]
+fn formula_error_literal_with_multibyte_utf8_fails_closed_without_panic() {
+    let engine = SheetEngine::new("Utf8");
+    for formula in ["=#A가", "=#가", "=#N/가", "=#N/A가", "=#😀"] {
+        let val = engine.evaluate_formula_str(formula);
+        assert!(
+            matches!(val, EvaluatedCellValue::Error(_)),
+            "expected error value for malformed error literal {formula:?}, got {val:?}"
+        );
     }
 }

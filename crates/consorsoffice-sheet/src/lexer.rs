@@ -112,11 +112,11 @@ fn is_error_literal_stop(b: u8) -> bool {
 /// Lexes a `#...` error literal at `start`; returns the token and the next index.
 fn lex_error_literal(src: &str, start: usize) -> Result<(Token<'static>, usize), FormulaError> {
     let bytes = src.as_bytes();
-    let rest = &src[start..];
-    if rest.len() >= 4
-        && rest[..4].eq_ignore_ascii_case("#N/A")
+    let rest = &bytes[start..];
+    if rest
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"#N/A"))
         && !rest
-            .as_bytes()
             .get(4)
             .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'!' | b'?'))
     {
@@ -130,19 +130,31 @@ fn lex_error_literal(src: &str, start: usize) -> Result<(Token<'static>, usize),
             break;
         }
     }
-    let err = match src[start..i].to_ascii_uppercase().as_str() {
-        "#DIV/0!" => FormulaError::DivByZero,
-        "#VALUE!" | "#NULL!" => FormulaError::Value,
-        "#REF!" => FormulaError::Ref,
-        "#CYCLE!" => FormulaError::Cycle,
-        "#NAME?" => FormulaError::Name,
-        "#N/A" => FormulaError::Na,
-        "#NUM!" => FormulaError::Num,
-        "#SPILL!" => FormulaError::Spill,
-        "#CALC!" => FormulaError::Calc,
-        "#CONNECT!" => FormulaError::Connect,
-        "#BLOCKED!" => FormulaError::Blocked,
-        _ => return Err(FormulaError::Value),
+    let raw = &bytes[start..i];
+    let err = if raw.eq_ignore_ascii_case(b"#DIV/0!") {
+        FormulaError::DivByZero
+    } else if raw.eq_ignore_ascii_case(b"#VALUE!") || raw.eq_ignore_ascii_case(b"#NULL!") {
+        FormulaError::Value
+    } else if raw.eq_ignore_ascii_case(b"#REF!") {
+        FormulaError::Ref
+    } else if raw.eq_ignore_ascii_case(b"#CYCLE!") {
+        FormulaError::Cycle
+    } else if raw.eq_ignore_ascii_case(b"#NAME?") {
+        FormulaError::Name
+    } else if raw.eq_ignore_ascii_case(b"#N/A") {
+        FormulaError::Na
+    } else if raw.eq_ignore_ascii_case(b"#NUM!") {
+        FormulaError::Num
+    } else if raw.eq_ignore_ascii_case(b"#SPILL!") {
+        FormulaError::Spill
+    } else if raw.eq_ignore_ascii_case(b"#CALC!") {
+        FormulaError::Calc
+    } else if raw.eq_ignore_ascii_case(b"#CONNECT!") {
+        FormulaError::Connect
+    } else if raw.eq_ignore_ascii_case(b"#BLOCKED!") {
+        FormulaError::Blocked
+    } else {
+        return Err(FormulaError::Value);
     };
     Ok((Token::ErrorLiteral(err), i))
 }

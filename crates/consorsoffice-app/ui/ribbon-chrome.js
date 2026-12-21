@@ -25,12 +25,12 @@
       ["review", "검토"], ["view", "보기"], ["pen", "펜"], ["ai", "AI 도구"],
     ],
     SHEET: [
-      ["file", "파일"], ["home", "홈"], ["insert", "삽입"], ["layout", "레이아웃"], ["formula", "수식"],
+      ["file", "파일"], ["home", "홈"], ["insert", "삽입"], ["layout", "페이지 레이아웃"], ["formula", "수식"],
       ["data", "데이터"], ["review", "검토"], ["view", "보기"], ["pen", "펜"], ["ai", "AI 도구"],
     ],
     SLIDE: [
       ["file", "파일"], ["home", "홈"], ["insert", "삽입"], ["artspace", "아트 스페이스"], ["design", "디자인"],
-      ["transition", "화면 전환"], ["animation", "애니메이션"], ["slideshow", "슬라이드 쇼"], ["review", "검토"],
+      ["transition", "전환"], ["animation", "애니메이션"], ["slideshow", "슬라이드 쇼"], ["review", "검토"],
       ["view", "보기"], ["pen", "펜"], ["ai", "AI 도구"],
     ],
   });
@@ -70,10 +70,10 @@
           cmd("차트", "chart-bar", MENU("insert-chart"), { dropdown: true }),
         ]),
         group("링크", [
-          cmd("하이퍼\n링크", "link", TOOLBAR("data-studio-cmd", "insert-link")),
+          cmd("링크", "link", TOOLBAR("data-studio-cmd", "insert-link")),
           cmd("책갈피", "bookmark", MENU("insert-bookmark")),
         ]),
-        group("머리글과 바닥글", [
+        group("머리글 및 바닥글", [
           cmd("머리글", "header", TOOLBAR("data-studio-cmd", "mod-header"), { dropdown: true }),
           cmd("바닥글", "footer", TOOLBAR("data-studio-cmd", "mod-footer"), { dropdown: true }),
           cmd("페이지\n번호", "hash", MENU("mod-footer"), { dropdown: true }),
@@ -151,8 +151,8 @@
         ]),
         group("변경 내용", [
           cmd("메모\n표시", "note-show", MENU("comment-show")),
-          cmd("변경내용\n추적", "revision-track", MENU("review-track")),
-          cmd("변경내용\n표시", "revision-show", COMMAND("doc.markup-display"), { dropdown: true }),
+          cmd("변경 내용\n추적", "revision-track", MENU("review-track")),
+          cmd("변경 내용\n표시", "revision-show", COMMAND("doc.markup-display"), { dropdown: true }),
         ]),
         group("적용", [
           cmd("적용", "accept", MENU("review-accept"), { dropdown: true }),
@@ -227,7 +227,7 @@
           cmd("분산형 또는\n거품형", "sheet-chart-scatter", "eo-action:sheet-chart:scatter", { dropdown: true }),
         ]),
         group("링크", [
-          cmd("하이퍼\n링크", "link", TOOLBAR("data-studio-cmd", "insert-link")),
+          cmd("링크", "link", TOOLBAR("data-studio-cmd", "insert-link")),
         ]),
         group("텍스트", [
           cmd("텍스트\n상자", "text-box", SHEET("insert-textbox")),
@@ -368,11 +368,11 @@
           cmd("오디오", "audio", SLIDE("insert-audio"), { dropdown: true, dropdownCommand: "slide.audio-menu" }),
         ]),
         group("링크", [
-          cmd("하이퍼\n링크", "link", TOOLBAR("data-studio-cmd", "insert-link"), { needs: "slide-object" }),
+          cmd("링크", "link", TOOLBAR("data-studio-cmd", "insert-link"), { needs: "slide-object" }),
           cmd("실행", "action-run", SLIDE("action-dialog"), { needs: "slide-object" }),
         ]),
         group("텍스트", [
-          cmd("머리글/바닥글", "header", SLIDE("header-footer")),
+          cmd("머리글 및 바닥글", "header", SLIDE("header-footer")),
           cmd("텍스트\n상자", "text-box", COMMAND("slide.insert-textbox"), { dropdown: true, dropdownCommand: "slide.textbox-menu" }),
           cmd("날짜 및\n시간", "datetime", SLIDE("header-footer")),
           cmd("슬라이드\n번호", "hash", SLIDE("header-footer")),
@@ -476,7 +476,7 @@
     style: "스타일",
     paragraph: "단락",
     insert: "삽입",
-    header: "머리글과 바닥글",
+    header: "머리글 및 바닥글",
     number: "표시 형식",
     align: "맞춤",
     font: "글꼴",

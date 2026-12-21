@@ -515,7 +515,7 @@
   function decorateReviewTab(body) {
     if (body.querySelector("#doc-ribbon-markup-mode")) return;
     const track = body.querySelector('.eo-ribbon-btn[data-eo-command="doc.markup-display"]')
-      || [...body.querySelectorAll(".eo-ribbon-btn")].find((btn) => btn.dataset.eoRibbonCommand === "변경내용\n표시");
+      || [...body.querySelectorAll(".eo-ribbon-btn")].find((btn) => btn.dataset.eoRibbonCommand === "변경 내용\n표시");
     const row = track?.closest?.(".eo-ribbon-tab-group-row");
     if (!row) return;
     const select = document.createElement("select");

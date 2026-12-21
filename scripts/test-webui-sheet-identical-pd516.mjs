@@ -51,7 +51,7 @@ test("SHEET 삽입 탭: 표·차트 9종·링크·텍스트·기호 순서와 9�
   assert.deepEqual(labels(d), [
     "피벗 테이블", "표", "선택 영역 그림 삽입", "그림", "클립아트", "도형",
     "세로 막대형", "가로 막대형", "주식형", "표면형", "방사형", "꺾은선형", "영역형", "원형 또는 도넛형", "분산형 또는 거품형",
-    "하이퍼 링크", "텍스트 상자", "기호",
+    "링크", "텍스트 상자", "기호",
   ]);
   assert.deepEqual([...d.querySelectorAll("#eo-ribbon-tab-body > .eo-ribbon-tab-group")].map((g) => g.getAttribute("aria-label")), ["표", "차트", "링크", "텍스트", "기호"]);
   const chartIcons = [...d.querySelectorAll('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target^="eo-action:sheet-chart:"] [data-icon]')].map((n) => n.dataset.icon);

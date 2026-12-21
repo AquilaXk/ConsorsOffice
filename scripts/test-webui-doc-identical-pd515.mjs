@@ -30,7 +30,7 @@ test("DOC 삽입 탭: 클립아트·단락의 첫 문자 장식·날짜 및 시�
   await openTab(h, "insert");
   assert.deepEqual(labels(h.document), [
     "새 페이지", "페이지 나누기", "표", "그림", "클립아트", "도형", "차트",
-    "하이퍼 링크", "책갈피", "머리글", "바닥글", "페이지 번호",
+    "링크", "책갈피", "머리글", "바닥글", "페이지 번호",
     "텍스트 상자", "단락의 첫 문자 장식", "날짜 및 시간", "수식", "기호", "워터마크",
   ]);
   assert.equal(ribbon(h.document, "클립아트").dataset.icon ?? ribbon(h.document, "클립아트").querySelector("[data-icon]").dataset.icon, "clipart");
@@ -192,16 +192,16 @@ test("DOC 참조·검토 탭: 화면 문구·비활성·변경 내용 표시 콤
   await openTab(h, "review");
   assert.ok(labels(h.document).includes("맞춤법 및 문법 검사"));
   assert.ok(labels(h.document).includes("번역"));
-  assert.ok(labels(h.document).includes("변경내용 추적"));
-  assert.ok(labels(h.document).includes("변경내용 표시"));
+  assert.ok(labels(h.document).includes("변경 내용 추적"));
+  assert.ok(labels(h.document).includes("변경 내용 표시"));
   assert.ok(labels(h.document).includes("적용"));
   assert.ok(labels(h.document).includes("취소"));
   assert.ok(h.document.getElementById("doc-ribbon-markup-mode"), "변경 내용 표시 콤보");
   assert.equal(h.document.getElementById("doc-ribbon-markup-mode").value, "simple");
-  h.userClick(ribbon(h.document, "변경내용 표시"));
+  h.userClick(ribbon(h.document, "변경 내용 표시"));
   await flushAsyncTurns(4);
   const markupMenu = h.document.getElementById("doc-markup-menu");
-  assert.equal(markupMenu.hidden, false, "변경내용 표시 메뉴");
+  assert.equal(markupMenu.hidden, false, "변경 내용 표시 메뉴");
   h.userClick([...markupMenu.querySelectorAll(".md-item")].find((b) => b.textContent === "원본"));
   await flushAsyncTurns(6);
   assert.equal(markupMenu.hidden, true);

@@ -35,7 +35,7 @@ async function openTab(document, userClick, tab) {
 test("C06 DOC 삽입·레이아웃·참조·검토 탭에 명령 그룹이 재배치되고 기존 명령을 호출한다", async () => {
   const { document, userClick } = await openModule("DOC");
   await openTab(document, userClick, "insert");
-  for (const label of ["새 페이지", "페이지 나누기", "표", "그림", "클립아트", "도형", "차트", "텍스트 상자", "단락의 첫 문자 장식", "날짜 및 시간", "워터마크", "하이퍼 링크", "책갈피", "머리글", "바닥글", "페이지 번호", "수식", "기호"]) {
+  for (const label of ["새 페이지", "페이지 나누기", "표", "그림", "클립아트", "도형", "차트", "텍스트 상자", "단락의 첫 문자 장식", "날짜 및 시간", "워터마크", "링크", "책갈피", "머리글", "바닥글", "페이지 번호", "수식", "기호"]) {
     assert.ok(ribbonButton(document, label), `DOC 삽입: ${label}`);
   }
   let calls = 0;
@@ -82,7 +82,7 @@ test("C06 DOC 삽입·레이아웃·참조·검토 탭에 명령 그룹이 재�
     assert.ok(ribbonButton(document, label), `DOC 참조: ${label}`);
   }
   await openTab(document, userClick, "review");
-  for (const label of ["단어 수", "맞춤법 및 문법 검사", "번역", "새 메모", "삭제", "메모 표시", "변경내용 추적", "변경내용 표시", "적용", "취소", "이전", "다음"]) {
+  for (const label of ["단어 수", "맞춤법 및 문법 검사", "번역", "새 메모", "삭제", "메모 표시", "변경 내용 추적", "변경 내용 표시", "적용", "취소", "이전", "다음"]) {
     assert.ok(ribbonButton(document, label), `DOC 검토: ${label}`);
   }
 });
@@ -167,7 +167,7 @@ test("C06 SHEET 삽입 탭은 차트 9종과 피벗·표·선택 영역 그림·
   } finally {
     controller.openChartDialog = orig;
   }
-  for (const label of ["피벗 테이블", "표", "선택 영역 그림 삽입", "그림", "클립아트", "도형", "텍스트 상자", "하이퍼 링크", "기호"]) {
+  for (const label of ["피벗 테이블", "표", "선택 영역 그림 삽입", "그림", "클립아트", "도형", "텍스트 상자", "링크", "기호"]) {
     assert.ok(ribbonButton(document, label), `SHEET 삽입: ${label}`);
   }
 });

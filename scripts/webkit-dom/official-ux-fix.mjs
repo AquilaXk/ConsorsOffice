@@ -280,7 +280,7 @@ export const docOfficialUxFixSteps = [
     const reviewLabels = await page.evaluate(() => [...document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn")].map((b) => b.getAttribute("aria-label")));
     assert.ok(reviewLabels.includes("맞춤법 및 문법 검사"), "review has the working spell and grammar check");
     assert.ok(reviewLabels.includes("번역"), "review has the working local translate tool");
-    assert.ok(reviewLabels.includes("변경내용 표시"), "review has the markup display control");
+    assert.ok(reviewLabels.includes("변경 내용 표시"), "review has the markup display control");
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);
   }],
 ];

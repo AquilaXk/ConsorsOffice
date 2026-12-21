@@ -17,5 +17,5 @@
     }
   },
   "unmodified": true,
-  "notes": "Self-contained ESM reactive runtime of solid-js 1.9.21 with zero external runtime imports and zero innerHTML/eval/inline-style sinks. Loaded by ui/solid-boot.js for incremental shell UI island mounts (PD-535); editing cores remain direct-control."
+  "notes": "Self-contained ESM reactive runtime of solid-js 1.9.21 with zero external runtime imports and zero innerHTML/eval/inline-style sinks. Loaded by ui/solid-boot.js for incremental shell UI island mounts (PD-538); editing cores remain direct-control."
 }

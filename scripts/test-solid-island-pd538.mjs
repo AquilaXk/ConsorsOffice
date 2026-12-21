@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 
-test("PD-535: solid-island lifecycle, idempotent update, signal bridge, CSP guard, and unmount cleanup", async () => {
-  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd535-island" });
+test("PD-538: solid-island lifecycle, idempotent update, signal bridge, CSP guard, and unmount cleanup", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd538-island" });
   await flushAsyncTurns(8);
 
-  const island = h.host.__EASYOFFICE_SOLID_ISLAND__;
+  const island = h.host.__CONSORSOFFICE_SOLID_ISLAND__;
   assert.ok(island && island.isAvailable(), "reactive island adapter must be loaded");
 
   // Fail-closed validation on invalid inputs.
@@ -141,11 +141,11 @@ test("PD-535: solid-island lifecycle, idempotent update, signal bridge, CSP guar
   assert.equal(hostBox.children.length, 0);
 });
 
-test("PD-535 regressions: emptyNode listener lifecycle, setup throw cleanup, CSP guards, array/primitive state", async () => {
-  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd535-regressions" });
+test("PD-538 regressions: emptyNode listener lifecycle, setup throw cleanup, CSP guards, array/primitive state", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd538-regressions" });
   await flushAsyncTurns(8);
 
-  const island = h.host.__EASYOFFICE_SOLID_ISLAND__;
+  const island = h.host.__CONSORSOFFICE_SOLID_ISLAND__;
   const box = h.document.createElement("div");
   h.document.body.appendChild(box);
 
@@ -250,8 +250,8 @@ test("PD-535 regressions: emptyNode listener lifecycle, setup throw cleanup, CSP
   numCtrl.unmount();
 });
 
-test("PD-535 regressions: palette pre-boot readiness queue, keydown module-switch refresh, and duplicate-key isolation", async () => {
-  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd535-palette-edge" });
+test("PD-538 regressions: palette pre-boot readiness queue, keydown module-switch refresh, and duplicate-key isolation", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd538-palette-edge" });
   await flushAsyncTurns(8);
 
   const doc = h.document;
@@ -261,9 +261,9 @@ test("PD-535 regressions: palette pre-boot readiness queue, keydown module-switc
   const openBtn = doc.getElementById("btn-command-palette");
 
   // 1. Pre-boot race: opening palette before solid-boot.js finishes queues mount cleanly via onReady.
-  const savedSolid = h.host.__EASYOFFICE_SOLID__;
-  h.host.__EASYOFFICE_SOLID__ = null;
-  h.host.__EASYOFFICE_SOLID_READY_CBS__ = [];
+  const savedSolid = h.host.__CONSORSOFFICE_SOLID__;
+  h.host.__CONSORSOFFICE_SOLID__ = null;
+  h.host.__CONSORSOFFICE_SOLID_READY_CBS__ = [];
   assert.doesNotThrow(() => openBtn.click(), "opening palette before solid-boot resolves must not throw");
   assert.equal(modal.open, true);
   input.value = "저장";
@@ -271,8 +271,8 @@ test("PD-535 regressions: palette pre-boot readiness queue, keydown module-switc
   assert.equal(list.children.length, 0);
 
   // Simulate solid-boot.js finishing.
-  h.host.__EASYOFFICE_SOLID__ = savedSolid;
-  for (const fn of h.host.__EASYOFFICE_SOLID_READY_CBS__.splice(0)) fn(savedSolid);
+  h.host.__CONSORSOFFICE_SOLID__ = savedSolid;
+  for (const fn of h.host.__CONSORSOFFICE_SOLID_READY_CBS__.splice(0)) fn(savedSolid);
   assert.equal(list.dataset.eoSolidIsland, "command-palette");
   assert.ok(list.children.length >= 1, "queued palette render must populate once Solid boots");
   assert.equal(list.children[0].querySelector(".cp-item-label")?.textContent, "저장");
@@ -280,7 +280,7 @@ test("PD-535 regressions: palette pre-boot readiness queue, keydown module-switc
   // 2. Module switch while palette stays open refreshes catalog on ArrowDown without typing.
   input.value = "";
   input.dispatchEvent({ type: "input", target: input });
-  await h.host.__EASYOFFICE_ACTIVATE_MODULE__("HWP");
+  await h.host.__CONSORSOFFICE_ACTIVATE_MODULE__("HWP");
   await flushAsyncTurns(4);
   h.sandbox.dispatchWindowKeydown({ key: "ArrowDown" });
   const hwpTitles = [...list.querySelectorAll(".cp-item-label")].map((el) => el.textContent);
@@ -289,8 +289,8 @@ test("PD-535 regressions: palette pre-boot readiness queue, keydown module-switc
 
   // 3. Duplicate module|id|title|shortcut keys keep distinct run closures.
   const ran = [];
-  const prevExtra = h.host.__EASYOFFICE_EXTRA_PALETTE_ITEMS__;
-  h.host.__EASYOFFICE_EXTRA_PALETTE_ITEMS__ = (mod, fmt, runNativeMenu) => [
+  const prevExtra = h.host.__CONSORSOFFICE_EXTRA_PALETTE_ITEMS__;
+  h.host.__CONSORSOFFICE_EXTRA_PALETTE_ITEMS__ = (mod, fmt, runNativeMenu) => [
     ...(prevExtra ? prevExtra(mod, fmt, runNativeMenu) : []),
     { id: "dup-cmd", module: mod, title: "중복키테스트", shortcut: "", searchKey: "중복키테스트", run: () => ran.push("first") },
     { id: "dup-cmd", module: mod, title: "중복키테스트", shortcut: "", searchKey: "중복키테스트", run: () => ran.push("second") },
@@ -309,12 +309,12 @@ test("PD-535 regressions: palette pre-boot readiness queue, keydown module-switc
     rows2[1].click();
     assert.deepEqual(ran, ["first", "second"], "duplicate palette keys must not overwrite each other's run closure");
   } finally {
-    h.host.__EASYOFFICE_EXTRA_PALETTE_ITEMS__ = prevExtra;
+    h.host.__CONSORSOFFICE_EXTRA_PALETTE_ITEMS__ = prevExtra;
   }
 });
 
-test("PD-535: command palette pilot mounts reactively, reuses DOM nodes, and keeps editing cores isolated", async () => {
-  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd535-palette" });
+test("PD-538: command palette pilot mounts reactively, reuses DOM nodes, and keeps editing cores isolated", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd538-palette" });
   await flushAsyncTurns(8);
 
   const doc = h.document;
@@ -391,14 +391,14 @@ test("PD-535: command palette pilot mounts reactively, reuses DOM nodes, and kee
   assert.equal(modal.open, false);
 
   // Switching module to SHEET refreshes catalog items cleanly, including while modal stays open.
-  await h.host.__EASYOFFICE_ACTIVATE_MODULE__("SHEET");
+  await h.host.__CONSORSOFFICE_ACTIVATE_MODULE__("SHEET");
   await flushAsyncTurns(4);
   openBtn.click();
   const sheetLabels = [...list.querySelectorAll(".cp-item-label")].map((el) => el.textContent);
   assert.ok(sheetLabels.length >= 10, "SHEET palette should populate commands");
   assert.equal(list.dataset.eoSolidIsland, "command-palette");
 
-  await h.host.__EASYOFFICE_ACTIVATE_MODULE__("HWP");
+  await h.host.__CONSORSOFFICE_ACTIVATE_MODULE__("HWP");
   await flushAsyncTurns(4);
   input.value = "되돌리기";
   input.dispatchEvent({ type: "input", target: input });

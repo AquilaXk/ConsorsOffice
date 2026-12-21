@@ -90,7 +90,7 @@
     }
 
     function queueBootSync(refresh, filterText) {
-      const islandRuntime = host.__EASYOFFICE_SOLID_ISLAND__;
+      const islandRuntime = host.__CONSORSOFFICE_SOLID_ISLAND__;
       if (!islandRuntime?.onReady) {
         throw new Error("Shell reactive island runtime is unavailable for command palette");
       }
@@ -113,7 +113,7 @@
     function ensurePaletteIsland() {
       const listEl = document.getElementById("cmd-palette-list");
       if (!listEl) return null;
-      const islandRuntime = host.__EASYOFFICE_SOLID_ISLAND__;
+      const islandRuntime = host.__CONSORSOFFICE_SOLID_ISLAND__;
       if (!islandRuntime) {
         throw new Error("Shell reactive island adapter is unavailable for command palette");
       }

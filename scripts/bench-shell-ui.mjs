@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Shell UI bundle, cold-startup, and interaction-latency benchmark in real WebKit (PD-535).
+ * Shell UI bundle, cold-startup, and interaction-latency benchmark in real WebKit (PD-538).
  *
  * Usage:
  *   EO_PW_DIR=/path/to/playwright-core PLAYWRIGHT_BROWSERS_PATH=/path/to/cache \
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { findEngine, loadPlaywright, startEngine, webkitLaunchOptions } from "./webkit-dom/support.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const UI_DIR = path.join(REPO, "crates/easyoffice-app/ui");
+const UI_DIR = path.join(REPO, "crates/consorsoffice-app/ui");
 
 const argv = process.argv.slice(2);
 function flag(name, fallback) {
@@ -125,7 +125,7 @@ async function measureStartup(browser, baseUrl) {
         domInteractive,
         dcl,
         load: entry ? entry.loadEventEnd : 0,
-        hasSolid: Boolean(globalThis.__EASYOFFICE_SOLID__),
+        hasSolid: Boolean(globalThis.__CONSORSOFFICE_SOLID__),
       };
     });
     domInteractiveList.push(nav.domInteractive);

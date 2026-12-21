@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // Incremental shell UI partial-mount adapter (PD-535).
+  // Incremental shell UI partial-mount adapter (PD-538).
   //
   // Scope boundary: mounts isolated reactive roots strictly inside shell UI containers (overlays,
   // dialogs, panels, menus). Document, sheet, slide, base, board, PDF, and embedded HWP editing
@@ -17,7 +17,7 @@
   ]);
 
   function getSolid() {
-    const runtime = host.__EASYOFFICE_SOLID__;
+    const runtime = host.__CONSORSOFFICE_SOLID__;
     if (!runtime || typeof runtime.createRoot !== "function" || typeof runtime.createSignal !== "function") {
       return null;
     }
@@ -37,12 +37,12 @@
       fn(runtime);
       return () => {};
     }
-    if (!Array.isArray(host.__EASYOFFICE_SOLID_READY_CBS__)) {
-      host.__EASYOFFICE_SOLID_READY_CBS__ = [];
+    if (!Array.isArray(host.__CONSORSOFFICE_SOLID_READY_CBS__)) {
+      host.__CONSORSOFFICE_SOLID_READY_CBS__ = [];
     }
-    host.__EASYOFFICE_SOLID_READY_CBS__.push(fn);
+    host.__CONSORSOFFICE_SOLID_READY_CBS__.push(fn);
     return () => {
-      const list = host.__EASYOFFICE_SOLID_READY_CBS__;
+      const list = host.__CONSORSOFFICE_SOLID_READY_CBS__;
       if (!Array.isArray(list)) return;
       const idx = list.indexOf(fn);
       if (idx >= 0) list.splice(idx, 1);
@@ -330,7 +330,7 @@
     return MOUNTED_ROOTS.get(container)?.controller || null;
   }
 
-  host.__EASYOFFICE_SOLID_ISLAND__ = Object.freeze({
+  host.__CONSORSOFFICE_SOLID_ISLAND__ = Object.freeze({
     isAvailable,
     onReady,
     mountIsland,
@@ -338,4 +338,4 @@
     getMountedIsland,
     createShellSignalBridge,
   });
-})(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);
+})(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

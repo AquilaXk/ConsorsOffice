@@ -11170,10 +11170,10 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## solid-js 1.9.21 (MIT, reactive shell UI runtime, PD-535)
+## solid-js 1.9.21 (MIT, reactive shell UI runtime, PD-538)
 
 Source: https://github.com/solidjs/solid (npm package `solid-js` 1.9.21, tarball `https://registry.npmjs.org/solid-js/-/solid-js-1.9.21.tgz`, integrity `sha512-KN9H1aPHJHJG3si1y1PUJVohSellzJ2U2ls7HyfaRgYhBuVcXt7djyrLrEShDERfF1V0KfRvNa/QoMowawQbVQ==`; Copyright (c) 2016-2025 Ryan Carniato).
-Vendored unmodified as `crates/easyoffice-app/ui/vendor/solid-js/solid.js` (53,706 bytes, SHA-256 `38c592a22513ba65ab8349bf9e7e485902204a4e03119e986ccfb1519aabb059`) alongside `LICENSE.txt` and `PROVENANCE.json` (checked by `scripts/verify-ui-vendor.mjs`). Loaded by `crates/easyoffice-app/ui/solid-boot.js` to back incremental partial-mount shell UI islands (`crates/easyoffice-app/ui/solid-island.js`), starting with the command palette pilot (`crates/easyoffice-app/ui/app-palette.js`). Editing cores remain direct-control imperative code.
+Vendored unmodified as `crates/consorsoffice-app/ui/vendor/solid-js/solid.js` (53,706 bytes, SHA-256 `38c592a22513ba65ab8349bf9e7e485902204a4e03119e986ccfb1519aabb059`) alongside `LICENSE.txt` and `PROVENANCE.json` (checked by `scripts/verify-ui-vendor.mjs`). Loaded by `crates/consorsoffice-app/ui/solid-boot.js` to back incremental partial-mount shell UI islands (`crates/consorsoffice-app/ui/solid-island.js`), starting with the command palette pilot (`crates/consorsoffice-app/ui/app-palette.js`). Editing cores remain direct-control imperative code.
 
 ```text
 MIT License

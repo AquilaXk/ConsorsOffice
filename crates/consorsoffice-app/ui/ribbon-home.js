@@ -648,6 +648,7 @@
 
   // ---- SLIDE 홈 ----------------------------------------------------------------------------------
   const ensureSlide = homeExtras?.ensureSlide || (() => null);
+  const closeSlideMenus = homeExtras?.closeSlideMenus || (() => {});
 
   // ---- C06·C28 탭 껍데기: 테마·화면 전환 리본 갤러리는 ribbon-home-extras.js가 만든다 ------------
   function decorateTab(module, key, body) {
@@ -684,6 +685,8 @@
     if (module === "SLIDE" && home) {
       ensureSlide();
       attachSizeMenu(byId("slide-font-size-input"));
+    } else {
+      closeSlideMenus();
     }
     if (eligible) {
       syncSheetFormatButtons();

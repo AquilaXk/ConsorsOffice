@@ -149,6 +149,7 @@
   --ribbon-slide-btn-gap: var(--space-1);
   --ribbon-slide-label-size: var(--font-size-sm);
   --ribbon-slide-label-line-height: 15px;
+  --ribbon-slide-field-row-gap: 1px;
   --ribbon-compact-height: 34px;
   --ribbon-tab-mark-width: 25px;
   --ribbon-tab-mark-height: 3px;

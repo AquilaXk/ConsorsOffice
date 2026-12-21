@@ -1657,17 +1657,25 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-bg-light);
 }
-#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-style-bar {
+#slide-toolbar #slide-style-bar {
   display: inline-flex;
-  align-items: stretch;
+  align-items: center;
   flex: 0 0 auto;
-  height: 100%;
-  min-height: 0;
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
+}
+#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-style-bar {
+  align-items: stretch;
+  height: 100%;
+  min-height: 0;
   gap: 0;
+}
+#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .tb-sep {
+  height: 100%;
+  margin: 0;
+  background: var(--ui-border-subtle);
 }
 #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-style-bar > .eo-style-sep { display: none; }
 /* 스크롤 단추(«/», 24px, 안쪽 4px)가 첫 그룹과 겹치지 않게 좌우 패딩을 toolbar.css의 스크롤 패딩과 같게 둔다. */
@@ -2373,7 +2381,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
-  row-gap: var(--space-1);
+  row-gap: var(--ribbon-slide-field-row-gap);
   column-gap: var(--space-2);
   padding: 0 var(--ribbon-group-padding-x);
 }
@@ -2389,11 +2397,41 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   min-height: var(--ribbon-compact-height);
 }
 :root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .tb-btn,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-clipboard .eo-home-clipboard-paste,
 :root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-add-slide-wrap {
   height: auto;
   min-width: auto;
   justify-content: center;
   padding: var(--space-1);
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .tb-icon-svg,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .tb-icon-svg .eo-icon,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg .eo-icon {
+  width: var(--icon-size-toolbar);
+  height: var(--icon-size-toolbar);
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-add-slide-arrow {
+  height: var(--control-height-sm);
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-clipboard-side,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-slide-font-stack,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-slide-para-stack,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-slide-para,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .sb-field-grid {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-1);
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-slide-shapes .eo-shape-gallery {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  max-height: var(--control-height-sm);
+  overflow-y: hidden;
+}
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-shape-scroll {
+  flex-direction: row;
 }
 /* SHEET 참조 동일화: 레이아웃 맞춤·셀 서식 대화상자·펜 잉크 레이어·보기 모드·메모 그룹. */
 .eo-layout-fit-grid { display: grid; grid-template-columns: max-content max-content; gap: var(--space-1) var(--space-4); align-items: center; }

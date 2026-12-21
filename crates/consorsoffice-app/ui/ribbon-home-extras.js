@@ -339,47 +339,101 @@
       if (!toolbarTrack || !styleTrack) return null;
       host.__CONSORSOFFICE_RIBBON_TABS__?.ensureClipboard?.(toolbar, "SLIDE");
       const closeFixedMenus = [];
+      const closeAllFixedMenus = () => {
+        for (const fn of closeFixedMenus) fn(false);
+      };
       function wireFixedMenu(trigger, menu, alignRight = false) {
-        function close() {
+        let viewport = null;
+        function menuItems() {
+          return [...menu.querySelectorAll('[role="menuitem"]')].filter((n) => !n.disabled && !n.hidden);
+        }
+        function onOutside(ev) {
+          if (!menu.contains(ev.target) && !trigger.contains(ev.target)) close(false);
+        }
+        function onViewportChange() {
+          close(false);
+        }
+        function onKeyDown(ev) {
+          if (menu.hidden) return;
+          if (ev.key === "Escape") {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            close(true);
+            return;
+          }
+          if (ev.key === "ArrowDown" || ev.key === "ArrowUp" || ev.key === "Home" || ev.key === "End") {
+            const items = menuItems();
+            if (!items.length) return;
+            ev.preventDefault?.();
+            const idx = items.indexOf(document.activeElement);
+            let next = 0;
+            if (ev.key === "Home") next = 0;
+            else if (ev.key === "End") next = items.length - 1;
+            else if (ev.key === "ArrowDown") next = idx < 0 ? 0 : (idx + 1) % items.length;
+            else next = idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length;
+            items[next]?.focus?.();
+          }
+        }
+        function close(refocus = false) {
           if (menu.hidden) return;
           try { menu.hidePopover?.(); } catch { /* already closed */ }
           if (menu.hasAttribute("popover")) menu.removeAttribute("popover");
           menu.hidden = true;
           trigger.setAttribute("aria-expanded", "false");
           document.removeEventListener("mousedown", onOutside, true);
+          document.removeEventListener("keydown", onKeyDown, true);
+          viewport?.removeEventListener("scroll", onViewportChange);
+          host.removeEventListener?.("resize", onViewportChange);
+          viewport = null;
+          if (refocus) trigger.focus?.();
         }
-        function onOutside(ev) {
-          if (!menu.contains(ev.target) && !trigger.contains(ev.target)) close();
-        }
-        function open() {
-          for (const fn of closeFixedMenus) if (fn !== close) fn();
+        function open(focusFirst = false) {
+          for (const fn of closeFixedMenus) if (fn !== close) fn(false);
           menu.hidden = false;
           trigger.setAttribute("aria-expanded", "true");
-          const screenRect = (node) => host.__CONSORSOFFICE_ZOOM__?.screenRect?.(node) ?? node.getBoundingClientRect?.();
-          const rect = screenRect(trigger);
-          if (rect && rect.width >= 0) {
-            menu.style.position = "fixed";
-            menu.style.inset = "auto";
-            menu.style.margin = "0";
-            menu.style.top = Math.round(rect.bottom + 2) + "px";
-            if (alignRight) {
-              const mw = menu.offsetWidth || 320;
-              menu.style.left = Math.max(4, Math.round(rect.right - mw)) + "px";
-            } else {
-              menu.style.left = Math.max(4, Math.round(rect.left)) + "px";
-            }
-            menu.style.zIndex = "12000";
-          }
+          menu.style.position = "fixed";
+          menu.style.inset = "auto";
+          menu.style.margin = "0";
+          menu.style.zIndex = "12000";
           if (typeof menu.showPopover === "function") {
             menu.setAttribute("popover", "manual");
             try { menu.showPopover(); } catch { /* fixed fallback */ }
           }
+          const screenRect = (node) => host.__CONSORSOFFICE_ZOOM__?.screenRect?.(node) ?? node.getBoundingClientRect?.();
+          const rect = screenRect(trigger);
+          if (rect && rect.width >= 0) {
+            const menuRect = menu.getBoundingClientRect?.();
+            const mw = Math.ceil((menuRect && menuRect.width > 0 ? menuRect.width : menu.offsetWidth) || (alignRight ? 312 : 120));
+            const mh = Math.ceil((menuRect && menuRect.height > 0 ? menuRect.height : menu.offsetHeight) || 0);
+            const winW = Number(host.innerWidth) || 0;
+            const winH = Number(host.innerHeight) || 0;
+            let left = alignRight ? Math.round(rect.right - mw) : Math.round(rect.left);
+            if (winW > 0) left = Math.min(left, Math.max(4, Math.round(winW - mw - 4)));
+            left = Math.max(4, left);
+            let top = Math.round(rect.bottom + 2);
+            if (winH > 0 && mh > 0 && top + mh > winH - 4) {
+              top = Math.max(4, Math.round(rect.top - mh - 2));
+            }
+            menu.style.left = left + "px";
+            menu.style.top = top + "px";
+          }
+          viewport = toolbar.querySelector(".tb-scroll-viewport");
+          viewport?.addEventListener("scroll", onViewportChange, { passive: true });
+          host.addEventListener?.("resize", onViewportChange);
           document.addEventListener("mousedown", onOutside, true);
+          document.addEventListener("keydown", onKeyDown, true);
+          if (focusFirst) menuItems()[0]?.focus?.();
         }
         closeFixedMenus.push(close);
         trigger.addEventListener("click", () => {
-          if (menu.hidden) open();
-          else close();
+          if (menu.hidden) open(false);
+          else close(false);
+        });
+        trigger.addEventListener("keydown", (ev) => {
+          if (ev.key === "ArrowDown" && menu.hidden) {
+            ev.preventDefault?.();
+            open(true);
+          }
         });
         return { close };
       }
@@ -626,12 +680,15 @@
       enhance(styleGroup);
       enhance(paraGroup);
       enhance(shapeGroup);
-      slideState = { styleGroup, paraGroup, shapeGroup };
+      slideState = { styleGroup, paraGroup, shapeGroup, closeMenus: closeAllFixedMenus };
       return slideState;
     }
 
+    function closeSlideMenus() {
+      slideState?.closeMenus?.();
+    }
 
-    return { attachSizeMenu, buildThemeGallery, buildTransitionGroup, ensureSlide };
+    return { attachSizeMenu, buildThemeGallery, buildTransitionGroup, ensureSlide, closeSlideMenus };
   };
 
 host.__CONSORSOFFICE_RIBBON_TABS_EXTRAS__ = function (u) {

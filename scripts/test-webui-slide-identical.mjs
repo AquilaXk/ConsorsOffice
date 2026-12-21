@@ -70,3 +70,50 @@ test("SLIDE identical chrome: empty deck clipboard commands and slideshow tab ma
   await flushAsyncTurns(6);
   assert.equal(document.querySelectorAll(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile").length, 13);
 });
+
+test("SLIDE identical chrome: home inline menus close on Escape, toolbar scroll, and tab switch, and clamp inside viewport", async () => {
+  const { document, userClick, host } = await openSlide();
+  const addArrow = document.querySelector(".eo-home-add-slide-arrow");
+  const addMenu = document.querySelector(".eo-home-add-slide-menu");
+  assert.ok(addArrow && addMenu, "add-slide split trigger and menu exist");
+
+  // 1. Escape closes open popup and resets aria-expanded
+  userClick(addArrow);
+  assert.equal(addMenu.hidden, false);
+  assert.equal(addArrow.getAttribute("aria-expanded"), "true");
+  document.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {}, stopPropagation() {} });
+  assert.equal(addMenu.hidden, true, "Escape closes add-slide menu");
+  assert.equal(addArrow.getAttribute("aria-expanded"), "false");
+
+  // 2. Horizontal scroll on toolbar viewport closes open popup
+  userClick(addArrow);
+  assert.equal(addMenu.hidden, false);
+  const viewport = document.querySelector("#slide-toolbar .tb-scroll-viewport");
+  assert.ok(viewport, "slide toolbar scroll viewport exists");
+  viewport.dispatchEvent({ type: "scroll", target: viewport });
+  assert.equal(addMenu.hidden, true, "toolbar scroll closes add-slide menu");
+
+  // 3. Switching tabs closes open popup so returning to home does not zombie-reopen it
+  userClick(addArrow);
+  assert.equal(addMenu.hidden, false);
+  tab(document, userClick, "insert");
+  await flushAsyncTurns(4);
+  assert.equal(addMenu.hidden, true, "tab switch closes add-slide menu");
+  tab(document, userClick, "home");
+  await flushAsyncTurns(4);
+  assert.equal(addMenu.hidden, true, "returning to home keeps add-slide menu closed");
+
+  // 4. Right-edge viewport clamping on narrow window
+  const alignBtn = document.querySelector('#slide-style-bar .eo-home-labeled-btn[aria-label="텍스트 맞춤"]');
+  const alignMenu = alignBtn?.parentNode?.querySelector?.(".eo-home-inline-menu");
+  assert.ok(alignBtn && alignMenu, "text-align trigger and menu exist");
+  host.innerWidth = 920;
+  alignBtn.getBoundingClientRect = () => ({ left: 871, right: 956, top: 74, bottom: 98, width: 85, height: 24 });
+  alignMenu.getBoundingClientRect = () => ({ left: 0, right: 120, top: 0, bottom: 78, width: 120, height: 78 });
+  userClick(alignBtn);
+  assert.equal(alignMenu.hidden, false);
+  const clampedLeft = Number.parseInt(alignMenu.style.left, 10);
+  assert.ok(clampedLeft + 120 <= 916, `expected clamped menu right <= 916, got left=${clampedLeft}`);
+  document.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {}, stopPropagation() {} });
+  assert.equal(alignMenu.hidden, true);
+});

@@ -51,6 +51,8 @@ test("두 열 and 세 열 set the selected text boxes and shapes in one undo ste
   const text = h.document.querySelector(`[data-element-id="${a}"] .slide-el-textbox`);
   assert.equal(text.style.columnCount, "2");
   assert.equal(text.style.columnFill, "auto");
+  assert.equal(text.style.whiteSpace, "pre-line", "columns drop preserved spaces that would hang past the column edge");
+  assert.equal(h.document.querySelector(`[data-element-id="${s}"] .slide-el-shape-text`).style.whiteSpace, "pre-line");
   assert.match(text.style.columnGap, /cqw$/);
   assert.equal(item(h.document, "text-cols:two").getAttribute("aria-checked"), "true");
   run(h, "text-cols:three");
@@ -60,6 +62,7 @@ test("두 열 and 세 열 set the selected text boxes and shapes in one undo ste
   assert.deepEqual(canvas.getElements().map((e) => e.textCols), [undefined, undefined]);
   assert.equal(item(h.document, "text-cols:one").getAttribute("aria-checked"), "true");
   assert.equal(h.document.querySelector(`[data-element-id="${a}"] .slide-el-textbox`).style.columnCount, "");
+  assert.equal(h.document.querySelector(`[data-element-id="${a}"] .slide-el-textbox`).style.whiteSpace, "");
   await undo(h);
   assert.equal(canvas.getElements()[0].textCols.count, 3, "one undo step per choice");
   await undo(h);

@@ -353,8 +353,11 @@
     const node = card.querySelector(".slide-el-textbox, .slide-el-shape-text");
     if (!node) return;
     if (el.textCols) {
+      // `pre-wrap` keeps trailing spaces in the line box; with a platform fallback font they widen the line past
+      // the last column edge. `pre-line` keeps the paragraph breaks and drops those hanging spaces so the columns
+      // stay inside the box (PD-465).
       Object.assign(node.style, {
-        display: "block", columnCount: String(el.textCols.count), columnFill: "auto",
+        display: "block", columnCount: String(el.textCols.count), columnFill: "auto", whiteSpace: "pre-line",
         columnGap: round2((el.textCols.spacingCpt / 100 / stage.w) * 100) + "cqw", ...TEXT_DIR_WRITING[el.textDir],
       });
       return;

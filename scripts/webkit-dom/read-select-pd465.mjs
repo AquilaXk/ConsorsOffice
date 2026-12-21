@@ -171,7 +171,7 @@ export const slidePd465Steps = [
     const two = await geometry();
     assert.equal(two.columnCount, "2");
     assert.ok(two.farLeft > two.box.l + two.box.w / 2 - 2, `two columns: a line starts in the right column (${two.farLeft} vs ${two.box.l + two.box.w / 2})`);
-    assert.ok(two.right <= two.box.r + 1, "the text stays inside the box horizontally");
+    assert.ok(two.right <= two.box.r + 1, `the text stays inside the box horizontally (${two.right} > ${two.box.r + 1})`);
     assert.ok(two.box.b <= two.card.b + 1, "the text box stays inside its card vertically");
     await slideAct(page, "text-cols:three");
     const three = await geometry();

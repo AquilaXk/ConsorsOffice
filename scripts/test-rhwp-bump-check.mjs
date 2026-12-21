@@ -18,13 +18,17 @@ import {
 } from "./rhwp-local-patches.mjs";
 import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
 import {
+  candidateBranchError,
+  candidateWorktreeError,
   compareSemver,
   parseArgs,
   parseLsRemoteRefs,
+  prepareCandidateBranch,
   runProbe,
   selectCandidate,
 } from "./rhwp-bump-check.mjs";
 import {
+  BUMP_GUARDED_SCRIPTS,
   BUMP_WORKFLOW_REL,
   MAX_LOG_BYTES,
   buildBumpReport,
@@ -32,6 +36,7 @@ import {
   parseGitApplyErrors,
   parsePatchHunks,
   parseWebkitDomLog,
+  verifyBumpNoAutoReflection,
   verifyBumpWorkflowContract,
 } from "./rhwp-bump-report.mjs";
 
@@ -402,8 +407,12 @@ function makeEndToEndFixture() {
       assetOverrides: [],
     }),
   );
+  git(superRoot, "init", "-q", "-b", "main");
+  git(superRoot, "add", ".");
+  git(superRoot, "commit", "-q", "-m", "fixture pin");
+  const superHead = git(superRoot, "rev-parse", "HEAD").trim();
 
-  return { upstream, superRoot, commitV1, commitV2, commitV3, commitV4 };
+  return { upstream, superRoot, superHead, commitV1, commitV2, commitV3, commitV4 };
 }
 
 test("runProbe handles up-to-date, clean multi-file patch apply, and partial conflict diagnostics end-to-end", () => {
@@ -471,6 +480,78 @@ test("runProbe handles up-to-date, clean multi-file patch apply, and partial con
   assert.match(absorbedReport.markdown, /already upstream/);
 });
 
+test("prepareCandidateBranch stops on conflicts and only creates an isolated candidate branch when clean", () => {
+  const { upstream, superRoot, superHead, commitV2 } = makeEndToEndFixture();
+
+  // Conflict candidate: no branch or worktree may be created.
+  const conflictWorktree = path.join(superRoot, ".worktrees/rhwp-bump-v0.9.3");
+  const blocked = prepareCandidateBranch({
+    root: superRoot,
+    target: "v0.9.3",
+    source: upstream,
+    branch: "rhwp-bump/v0.9.3",
+    worktreeDir: conflictWorktree,
+  });
+  assert.equal(blocked.prepared, false);
+  assert.equal(blocked.status, "patches-conflict");
+  assert.equal(fs.existsSync(conflictWorktree), false);
+  assert.equal(git(superRoot, "branch", "--list").includes("rhwp-bump/"), false);
+  assert.match(blocked.report, /Candidate Branch Preparation/);
+  assert.match(blocked.report, /not prepared/);
+
+  // Clean candidate (fake pin plan/apply hooks): branch and worktree are created, never committed or merged.
+  const cleanWorktree = path.join(superRoot, ".worktrees/rhwp-bump-v0.9.2");
+  const prepared = prepareCandidateBranch({
+    root: superRoot,
+    target: "v0.9.2",
+    source: upstream,
+    branch: "rhwp-bump/v0.9.2",
+    worktreeDir: cleanWorktree,
+    planUpdateFn: () => ({
+      tag: "v0.9.2",
+      version: "0.9.2",
+      commit: commitV2,
+      previousCommit: superHead,
+      rustToolchain: "1.93.1",
+      changedOverrides: [],
+      problems: [],
+      files: [{ rel: "config/rhwp-upstream.json", before: "old", after: "new" }],
+      svg2pdf: null,
+    }),
+    prepareInWorktree: ({ worktreeDir, plan }) => {
+      fs.writeFileSync(path.join(worktreeDir, "config/rhwp-upstream.json"), JSON.stringify({ commit: plan.commit }));
+    },
+  });
+  assert.equal(prepared.prepared, true);
+  assert.equal(prepared.status, "prepared");
+  assert.equal(prepared.branch, "rhwp-bump/v0.9.2");
+  assert.equal(fs.existsSync(path.join(cleanWorktree, "config/rhwp-upstream.json")), true);
+  assert.equal(git(superRoot, "rev-parse", "main").trim(), superHead, "main must stay untouched");
+  assert.equal(git(cleanWorktree, "rev-parse", "HEAD").trim(), superHead, "candidate branch must stop before committing");
+  assert.equal(git(cleanWorktree, "rev-parse", "--abbrev-ref", "HEAD").trim(), "rhwp-bump/v0.9.2");
+  assert.equal(git(cleanWorktree, "status", "--porcelain").trim(), "M config/rhwp-upstream.json");
+  assert.match(prepared.report, /prepared locally and stopped for approval/);
+
+  git(superRoot, "worktree", "remove", "--force", cleanWorktree);
+  git(superRoot, "branch", "-D", "rhwp-bump/v0.9.2");
+});
+
+test("candidate branch and worktree validation rejects main and unsafe paths", () => {
+  for (const bad of ["main", "master", "refs/heads/main", "rhwp-bump/../x", "rhwp-bump/", "feature/x", "rhwp-bump/x.lock", ""]) {
+    assert.ok(candidateBranchError(bad), `expected rejection for ${JSON.stringify(bad)}`);
+  }
+  assert.equal(candidateBranchError("rhwp-bump/v0.9.3"), null);
+  const root = mkTmp("eo-worktree-validate-");
+  assert.ok(candidateWorktreeError(root, root));
+  assert.ok(candidateWorktreeError(root, path.join(root, ".git/worktree")));
+  assert.ok(candidateWorktreeError(root, path.join(root, "../outside")));
+  assert.equal(candidateWorktreeError(root, path.join(root, ".worktrees/rhwp-bump")), null);
+  assert.throws(
+    () => prepareCandidateBranch({ root, target: "auto", branch: "main", worktreeDir: path.join(root, ".worktrees/x") }),
+    /rhwp-bump\//,
+  );
+});
+
 test("real repository registers all 10 patches/rhwp/*.patch files with zero orphan patches", () => {
   const patches = loadRhwpPatches(REPO);
   assert.deepEqual(checkRhwpPatchRecord(REPO, patches), []);
@@ -500,6 +581,10 @@ test("verifyBumpWorkflowContract passes on real repo and fails closed on auto-pu
     for (const name of fs.readdirSync(path.join(REPO, "patches/rhwp"))) {
       fs.copyFileSync(path.join(REPO, "patches/rhwp", name), path.join(dir, "patches/rhwp", name));
     }
+    for (const rel of BUMP_GUARDED_SCRIPTS) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.copyFileSync(path.join(REPO, rel), path.join(dir, rel));
+    }
     fs.writeFileSync(path.join(dir, BUMP_WORKFLOW_REL), wfContent);
     return dir;
   };
@@ -507,7 +592,9 @@ test("verifyBumpWorkflowContract passes on real repo and fails closed on auto-pu
   for (const [label, mutated, pattern] of [
     ["write permission", baseWf.replace("contents: read", "contents: write"), /contents: read|contents: write/],
     ["git push", `${baseWf}\n      - run: git push origin HEAD:main\n`, /git push/],
-    ["gh pr create", `${baseWf}\n      - run: gh pr create --fill\n`, /gh pr create/],
+    ["git merge", `${baseWf}\n      - run: git merge main\n`, /git merge/],
+    ["main switch", `${baseWf}\n      - run: git switch main\n`, /main branch switch/],
+    ["gh pr create", `${baseWf}\n      - run: gh pr create --fill\n`, /gh pr create|pull request/],
     ["inline input interpolation", baseWf.replace("--target \"$TARGET_REF\"", "--target ${{ inputs.target_ref }}"), /env: blocks/],
     ["missing EO_ONLY hwp", baseWf.replace("EO_ONLY: hwp", "EO_ONLY: zoom"), /EO_ONLY: hwp/],
   ]) {
@@ -515,6 +602,23 @@ test("verifyBumpWorkflowContract passes on real repo and fails closed on auto-pu
     const errs = verifyBumpWorkflowContract(dir);
     assert.ok(errs.some((e) => pattern.test(e)), `${label}: expected ${pattern}, got ${errs.join("; ")}`);
   }
+
+  const scriptMutated = copyRepoMinimal(baseWf);
+  const scriptPath = path.join(scriptMutated, "scripts/rhwp-bump-check.mjs");
+  fs.writeFileSync(scriptPath, `${fs.readFileSync(scriptPath, "utf8")}\n// git push origin HEAD:main\n`);
+  const scriptErrs = verifyBumpWorkflowContract(scriptMutated);
+  assert.ok(scriptErrs.some((e) => e.includes("scripts/rhwp-bump-check.mjs") && /git push/.test(e)));
+
+  assert.deepEqual(
+    verifyBumpNoAutoReflection({
+      workflowText: "permissions:\n  contents: read\n",
+      scriptTexts: [{ rel: "scripts/update-rhwp.mjs", text: "git merge origin/main && git push origin main" }],
+    }),
+    [
+      "scripts/update-rhwp.mjs must never perform automatic bump reflection (git push command detected)",
+      "scripts/update-rhwp.mjs must never perform automatic bump reflection (git merge command detected)",
+    ],
+  );
 });
 
 test("CLI --verify-workflow-local passes and --report-only --fail-on-candidate-failure fails closed on 0 HWP steps", () => {

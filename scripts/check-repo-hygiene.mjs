@@ -14,6 +14,7 @@ import { prohibitedPatternsIn } from "./prohibited-terms.mjs";
 import { ossNameHits } from "./oss-names.mjs";
 import { execFileSync } from "node:child_process";
 import { readConfig, resolveGitExecutable, verifyUpstream } from "./verify-rhwp-upstream.mjs";
+import { checkRhwpPatchDirCoverage, checkRhwpPatchRecord, loadRhwpPatches } from "./rhwp-local-patches.mjs";
 import { verifyOverrides } from "./hwp-studio-overrides.mjs";
 import { checkFonts } from "./verify-fonts.mjs";
 import { checkUiVendor, VENDOR_DIR_REL } from "./verify-ui-vendor.mjs";
@@ -546,6 +547,14 @@ try {
 
 for (const upstreamError of verifyUpstream(ROOT)) {
   errors.push(`rhwp upstream: ${upstreamError}`);
+}
+try {
+  const rhwpPatches = loadRhwpPatches(ROOT);
+  for (const patchError of [...checkRhwpPatchRecord(ROOT, rhwpPatches), ...checkRhwpPatchDirCoverage(ROOT, rhwpPatches)]) {
+    errors.push(`rhwp local patches: ${patchError}`);
+  }
+} catch (err) {
+  errors.push(`rhwp local patches: ${err.message}`);
 }
 
 // PD-081: hwp-studio overlay inputs. The override manifest and the bundled fonts are checked here

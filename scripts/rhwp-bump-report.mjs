@@ -17,6 +17,12 @@ import {
 } from "./rhwp-local-patches.mjs";
 
 export const BUMP_WORKFLOW_REL = ".github/workflows/rhwp-upstream-check.yml";
+export const BUMP_GUARDED_SCRIPTS = [
+  "scripts/rhwp-bump-check.mjs",
+  "scripts/rhwp-local-patches.mjs",
+  "scripts/checkout-rhwp.mjs",
+  "scripts/update-rhwp.mjs",
+];
 export const MAX_LOG_BYTES = 8 * 1024 * 1024;
 export const MAX_EXCERPT_LINES = 20;
 export const MAX_EXCERPT_BYTES = 2048;
@@ -307,8 +313,32 @@ function formatConflictDetails(patchResults) {
   return lines;
 }
 
+function formatPreparation(preparation) {
+  const lines = ["### Candidate Branch Preparation", ""];
+  if (preparation.prepared) {
+    lines.push("- **Result**: prepared locally and stopped for approval (no commit, merge, or push performed)");
+    if (preparation.branch) lines.push(`- **Branch**: \`${preparation.branch}\``);
+    if (preparation.worktreeDir) lines.push(`- **Worktree**: \`${preparation.worktreeDir}\``);
+    if (preparation.note) lines.push(`- **Note**: ${preparation.note}`);
+  } else {
+    const reason = preparation.reason === "patches-conflict"
+      ? "local patch re-application conflicted; no candidate branch or worktree was created"
+      : preparation.reason === "up-to-date"
+        ? "upstream is already at the pinned commit"
+        : "candidate preparation is blocked pending manual review";
+    lines.push(`- **Result**: not prepared — ${reason}`);
+    if (preparation.branch) lines.push(`- **Requested branch**: \`${preparation.branch}\` (not created)`);
+    if (Array.isArray(preparation.blockers) && preparation.blockers.length > 0) {
+      lines.push("- **Blockers**:");
+      for (const blocker of preparation.blockers) lines.push(`  - ${blocker}`);
+    }
+    if (preparation.note) lines.push(`- **Note**: ${preparation.note}`);
+  }
+  return lines.join("\n");
+}
+
 /** Builds a structured Markdown report for Step Summary, artifact upload, or local CLI output. */
-export function buildBumpReport({ probe, verification = null }) {
+export function buildBumpReport({ probe, verification = null, preparation = null }) {
   const verdict = computeVerdict(probe, verification);
   const lines = [
     `## rhwp Upstream Semi-Automated Bump Report — \`${verdict}\``,
@@ -337,6 +367,9 @@ export function buildBumpReport({ probe, verification = null }) {
 
   if (verdict === "UP_TO_DATE") {
     lines.push("Upstream has no newer commit than the pinned commit. No WASM rebuild or WebKit run was needed.");
+    if (preparation) {
+      lines.push("", formatPreparation(preparation));
+    }
     lines.push("");
     return { verdict, markdown: lines.join("\n") };
   }
@@ -370,6 +403,10 @@ export function buildBumpReport({ probe, verification = null }) {
       }
     }
     lines.push("");
+  }
+
+  if (preparation) {
+    lines.push(formatPreparation(preparation), "");
   }
 
   if (verification) {
@@ -413,9 +450,44 @@ export function buildBumpReport({ probe, verification = null }) {
   return { verdict, markdown: lines.join("\n") };
 }
 
+const AUTO_REFLECTION_PATTERNS = [
+  [/\bgit\s+push\b/, "git push command"],
+  [/\bgit\s+merge\b/, "git merge command"],
+  [/\bgit\s+commit\b/, "git commit command"],
+  [/\bgit\s+(?:checkout|switch)\s+(?:-B\s+)?main\b/, "main branch switch"],
+  [/\bgh\s+pr\s+create\b/, "pull request creation command"],
+];
+
+/** Fails closed when any bump workflow or command script can merge, commit, or push automatically. */
+export function verifyBumpNoAutoReflection({ workflowText, scriptTexts = [] }) {
+  const errors = [];
+  if (/\bcontents:\s*write\b/.test(workflowText)) {
+    errors.push(`${BUMP_WORKFLOW_REL} must never grant contents: write permission`);
+  }
+  if (/\bpull-requests:\s*write\b/.test(workflowText)) {
+    errors.push(`${BUMP_WORKFLOW_REL} must never grant pull-requests: write permission`);
+  }
+  if (/^\s+(?:actions|id-token|packages|deployments):\s*write\b/m.test(workflowText)) {
+    errors.push(`${BUMP_WORKFLOW_REL} must stay read-only for every permission scope`);
+  }
+  for (const [pattern, label] of AUTO_REFLECTION_PATTERNS) {
+    if (pattern.test(workflowText)) {
+      errors.push(`${BUMP_WORKFLOW_REL} must never perform automatic bump reflection (${label} detected)`);
+    }
+  }
+  for (const { rel, text } of scriptTexts) {
+    for (const [pattern, label] of AUTO_REFLECTION_PATTERNS) {
+      if (pattern.test(text)) {
+        errors.push(`${rel} must never perform automatic bump reflection (${label} detected)`);
+      }
+    }
+  }
+  return errors;
+}
+
 /**
  * Local pre-check & CI regression contract verifier for the rhwp semi-automated bump setup.
- * Fails closed when config, patch coverage, or workflow safety invariants drift.
+ * Fails closed when config, patch coverage, or workflow/script safety invariants drift.
  */
 export function verifyBumpWorkflowContract(root) {
   const errors = [];
@@ -441,20 +513,19 @@ export function verifyBumpWorkflowContract(root) {
     return errors;
   }
   const wf = fs.readFileSync(workflowPath, "utf8");
+  const scriptTexts = [];
+  for (const rel of BUMP_GUARDED_SCRIPTS) {
+    const file = path.join(root, rel);
+    if (!fs.existsSync(file)) {
+      errors.push(`${rel} is missing`);
+      continue;
+    }
+    scriptTexts.push({ rel, text: fs.readFileSync(file, "utf8") });
+  }
+  errors.push(...verifyBumpNoAutoReflection({ workflowText: wf, scriptTexts }));
 
   if (!/^permissions:\s*\n\s+contents:\s*read\s*$/m.test(wf)) {
     errors.push(`${BUMP_WORKFLOW_REL} must restrict top-level permissions to contents: read only`);
-  }
-  for (const forbidden of [
-    [/\bcontents:\s*write\b/, "contents: write permission"],
-    [/\bpull-requests:\s*write\b/, "pull-requests: write permission"],
-    [/\bgit\s+push\b/, "git push command"],
-    [/\bgit\s+commit\b/, "git commit command"],
-    [/\bgh\s+pr\s+create\b/, "gh pr create command"],
-  ]) {
-    if (forbidden[0].test(wf)) {
-      errors.push(`${BUMP_WORKFLOW_REL} must never perform automatic bump reflection (${forbidden[1]} detected)`);
-    }
   }
   if (!/^\s{2}schedule:\s*\n(?:\s+#.*\n)*\s+- cron:/m.test(wf)) {
     errors.push(`${BUMP_WORKFLOW_REL} must declare a scheduled cron trigger`);

@@ -26,7 +26,14 @@
  *          [--markdown-out <file>] [--json-out <file>] [--github-summary]
  *          [--fail-on-candidate-failure]
  *
- *   4. Offline local pre-check:
+ *   4. Prepare an isolated local candidate branch and stop for approval:
+ *        node scripts/rhwp-bump-check.mjs --prepare-branch rhwp-bump/vX.Y.Z
+ *          --worktree-dir <dir> [--target auto|vX.Y.Z] [--source <url-or-path>]
+ *          [--probe-dir <dir>] [--json-out <file>] [--markdown-out <file>]
+ *      Creates a worktree branch only when every local patch applies cleanly and the pin plan has no
+ *      blockers. Never commits, merges, pushes, or edits the current work tree; conflicts stop with a report.
+ *
+ *   5. Offline local pre-check:
  *        node scripts/rhwp-bump-check.mjs --verify-workflow-local
  *
  * Policy: Never commits, pushes, or modifies submodule pointers automatically.
@@ -63,6 +70,7 @@ import {
   patchEntry,
 } from "./rhwp-svg2pdf.mjs";
 import { ASSET_MANIFEST, checkBundle, listFiles, sha256 } from "./check-hwp-studio-bundle.mjs";
+import { applyPlan, planUpdate } from "./update-rhwp.mjs";
 import { escapeWorkflowCommand } from "./workflow-command.mjs";
 import {
   MAX_RAW_ERROR_BYTES,
@@ -140,6 +148,8 @@ export function parseArgs(argv) {
     stageDir: null,
     candidateVersion: null,
     skipInstall: false,
+    prepareBranch: null,
+    worktreeDir: null,
   };
   const take = (i, flag) => {
     const val = argv[i + 1];
@@ -151,6 +161,10 @@ export function parseArgs(argv) {
     if (arg === "--verify-workflow-local") opts.mode = "verify-workflow-local";
     else if (arg === "--report-only") opts.mode = "report-only";
     else if (arg === "--stage-bundle") opts.mode = "stage-bundle";
+    else if (arg === "--prepare-branch") {
+      opts.mode = "prepare-branch";
+      opts.prepareBranch = take(i++, arg);
+    } else if (arg === "--worktree-dir") opts.worktreeDir = take(i++, arg);
     else if (arg === "--target") opts.target = validateTarget(take(i++, arg));
     else if (arg === "--source") opts.source = take(i++, arg);
     else if (arg === "--probe-dir") opts.probeDir = take(i++, arg);
@@ -572,6 +586,197 @@ export function runProbe({
   }
 }
 
+const CANDIDATE_BRANCH_RE = /^rhwp-bump\/[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+
+/** Returns a reason the branch name is unsafe, or null when it is an isolated candidate branch. */
+export function candidateBranchError(branch) {
+  if (typeof branch !== "string" || branch.length === 0 || branch !== branch.trim()) {
+    return "candidate branch name is empty or has surrounding whitespace";
+  }
+  if (branch === "main" || branch === "master" || branch.startsWith("refs/")) {
+    return "candidate branch must be a new local branch under rhwp-bump/";
+  }
+  if (!CANDIDATE_BRANCH_RE.test(branch)) return "candidate branch must match rhwp-bump/<name> with safe characters";
+  if (branch.includes("..") || branch.includes("//") || branch.includes("/.") || branch.includes("@{") || branch.endsWith("/") || branch.endsWith(".lock")) {
+    return "candidate branch name is not a valid git branch name";
+  }
+  return null;
+}
+
+/** Returns a reason the worktree path cannot be used, or null when it is a fresh path inside the repository. */
+export function candidateWorktreeError(root, worktreeDir) {
+  if (typeof worktreeDir !== "string" || worktreeDir.trim() === "") return "worktree directory is required";
+  const resolved = path.resolve(root, worktreeDir);
+  const rel = path.relative(root, resolved);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return "worktree directory must be inside the repository and not the repository root";
+  if (rel.split(path.sep).includes(".git")) return "worktree directory must not be under .git";
+  if (fs.existsSync(resolved)) return `worktree directory already exists: ${worktreeDir}`;
+  return null;
+}
+
+function gitShowAt(checkoutDir, commit, rel) {
+  const res = spawnSync(resolveGitExecutable(), [...LF_GIT_CONFIG, "show", `${commit}:${rel}`], {
+    cwd: checkoutDir,
+    timeout: GIT_TIMEOUT_MS,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return res.status === 0 ? res.stdout : null;
+}
+
+/** Read-only update-plan remote backed by the candidate checkout's committed upstream files (not applied patches). */
+function checkoutRemote(checkoutDir, tag, commit) {
+  return {
+    lsRemote(_url, wantedTag) {
+      return wantedTag === tag ? `${commit}\trefs/tags/${tag}\n` : "";
+    },
+    readFileAt(_url, _commit, rel) {
+      const data = gitShowAt(checkoutDir, commit, rel);
+      return data === null ? null : data.toString("utf8");
+    },
+    readBlobAt(_url, _commit, rel) {
+      const data = gitShowAt(checkoutDir, commit, rel);
+      if (data === null) throw new Error(`candidate commit ${commit} has no file ${rel}`);
+      return data;
+    },
+    listTreeAt(_url, _commit, dir) {
+      const res = spawnSync(resolveGitExecutable(), [...LF_GIT_CONFIG, "ls-tree", "-r", commit, "--", `${dir}/`], {
+        cwd: checkoutDir,
+        encoding: "utf8",
+        timeout: GIT_TIMEOUT_MS,
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      if (res.status !== 0) throw new Error(`git ls-tree failed for ${dir}: ${(res.stderr || "").trim()}`);
+      const tree = new Map();
+      for (const line of String(res.stdout ?? "").split("\n")) {
+        const match = /^\d+ blob ([0-9a-f]{40})\t(.+)$/.exec(line);
+        if (match) tree.set(match[2].slice(dir.length + 1), match[1]);
+      }
+      return tree;
+    },
+  };
+}
+
+/**
+ * Prepares an isolated local candidate branch and worktree from HEAD, stopping for approval.
+ * Nothing is committed, merged, or pushed. When any patch conflicts or the pin plan has blockers,
+ * no branch or worktree is created.
+ */
+export function prepareCandidateBranch({
+  root = REPO,
+  target = "auto",
+  source = null,
+  probeDir = null,
+  branch,
+  worktreeDir,
+  runGit = defaultGitExec,
+  planUpdateFn = planUpdate,
+  applyPlanFn = applyPlan,
+  prepareInWorktree = null,
+  log = () => {},
+}) {
+  const branchProblem = candidateBranchError(branch);
+  if (branchProblem) throw new Error(branchProblem);
+  const worktreeProblem = candidateWorktreeError(root, worktreeDir);
+  if (worktreeProblem) throw new Error(worktreeProblem);
+  const resolvedWorktree = path.resolve(root, worktreeDir);
+  const probe = runProbe({ root, target, source, probeDir, keepCheckout: true });
+  const cleanupProbe = () => {
+    if (!probeDir && probe.checkoutDir) fs.rmSync(path.dirname(probe.checkoutDir), { recursive: true, force: true });
+  };
+
+  const finishBlocked = (reason, blockers = []) => {
+    const preparation = { prepared: false, status: reason, reason, branch, worktreeDir: resolvedWorktree, blockers };
+    return {
+      ...preparation,
+      probe,
+      report: buildBumpReport({ probe, preparation }).markdown,
+    };
+  };
+
+  try {
+    if (probe.status === "up-to-date") return finishBlocked("up-to-date");
+    if (probe.status !== "patches-clean" || !probe.patches?.allClean) {
+      const blockers = (probe.patches?.results ?? [])
+        .filter((result) => result.status !== "applied")
+        .map((result) => `${result.file} (${result.ids.join(", ")}): ${result.conflictFiles.join(", ") || "conflict"}`);
+      return finishBlocked("patches-conflict", blockers);
+    }
+    if (!probe.candidate?.tag) {
+      return finishBlocked("plan-blocked", ["candidate is not a release tag; pin updates require an explicit vX.Y.Z tag"]);
+    }
+    if (!probe.checkoutDir) throw new Error("probe did not retain its candidate checkout for branch preparation");
+    const remote = checkoutRemote(probe.checkoutDir, probe.candidate.tag, probe.candidate.commit);
+    const plan = planUpdateFn({
+      root,
+      tag: probe.candidate.tag,
+      acceptOverrides: false,
+      syncSvg2pdf: false,
+      remote,
+    });
+    const blockers = [...(plan?.problems ?? [])];
+    if (blockers.length > 0) return finishBlocked("plan-blocked", blockers);
+
+    const existing = runGit(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]);
+    if (existing.status === 0) return finishBlocked("plan-blocked", [`branch ${branch} already exists`]);
+
+    const added = runGit(root, ["worktree", "add", "-q", "-b", branch, resolvedWorktree, "HEAD"]);
+    if (added.status !== 0) throw new Error(`git worktree add failed: ${(added.stderr || added.stdout).trim()}`);
+    try {
+      if (prepareInWorktree) {
+        prepareInWorktree({ worktreeDir: resolvedWorktree, plan, probe, runGit });
+      } else {
+        const env = {
+          root: resolvedWorktree,
+          remote,
+          log,
+          setGitlink(sha) {
+            const res = runGit(resolvedWorktree, [
+              "update-index", "--add", "--cacheinfo", `160000,${sha},third_party/rhwp`,
+            ]);
+            if (res.status !== 0) throw new Error(`git update-index failed: ${(res.stderr || res.stdout).trim()}`);
+          },
+          checkout() {
+            const res = spawnSync(
+              process.execPath,
+              [path.join(resolvedWorktree, "scripts/checkout-rhwp.mjs"), "--skip-vendor-check"],
+              { cwd: resolvedWorktree, stdio: "inherit" },
+            );
+            if (res.status !== 0) throw new Error(`candidate checkout failed (exit ${res.status ?? 1})`);
+          },
+        };
+        applyPlanFn(resolvedWorktree, plan, env);
+      }
+    } catch (err) {
+      runGit(root, ["worktree", "remove", "--force", resolvedWorktree]);
+      runGit(root, ["branch", "-D", branch]);
+      throw err;
+    }
+
+    const preparation = {
+      prepared: true,
+      status: "prepared",
+      reason: "prepared",
+      branch,
+      worktreeDir: resolvedWorktree,
+      note: "Review the prepared branch and local patches, then get approval before any merge or push.",
+    };
+    return {
+      ...preparation,
+      plan: {
+        tag: plan.tag,
+        version: plan.version,
+        commit: plan.commit,
+        files: (plan.files ?? []).map((file) => file.rel),
+        changedOverrides: plan.changedOverrides ?? [],
+      },
+      probe,
+      report: buildBumpReport({ probe, preparation }).markdown,
+    };
+  } finally {
+    cleanupProbe();
+  }
+}
+
 function findNpmCli() {
   const nodeDir = path.dirname(process.execPath);
   let resolvedSiblingNpm = null;
@@ -721,6 +926,31 @@ function main() {
     console.log(
       `staged candidate hwp-studio bundle in ${bundleDir} (${stats.files} files, ${(stats.nonFontBytes / 1048576).toFixed(2)} MiB non-font).`,
     );
+    return;
+  }
+
+  if (opts.mode === "prepare-branch") {
+    if (!opts.worktreeDir) throw new Error("--prepare-branch requires --worktree-dir <dir>");
+    const result = prepareCandidateBranch({
+      root: REPO,
+      target: opts.target,
+      source: opts.source,
+      probeDir: opts.probeDir,
+      branch: opts.prepareBranch,
+      worktreeDir: opts.worktreeDir,
+      log: (message) => console.error(message),
+    });
+    const verdict = result.prepared
+      ? "CANDIDATE_PREPARED"
+      : result.status === "up-to-date"
+        ? "UP_TO_DATE"
+        : result.status === "patches-conflict"
+          ? "PATCH_CONFLICT"
+          : "CANDIDATE_BLOCKED";
+    const payload = { ...result, verdict, probe: { ...result.probe, checkoutDir: null } };
+    writeReportFiles({ opts, payload, markdown: result.report, verdict });
+    console.log(result.report);
+    if (!result.prepared && result.status !== "up-to-date") process.exitCode = 1;
     return;
   }
 

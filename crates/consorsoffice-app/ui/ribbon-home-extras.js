@@ -338,6 +338,51 @@
       const styleTrack = trackOf(styleBar);
       if (!toolbarTrack || !styleTrack) return null;
       host.__CONSORSOFFICE_RIBBON_TABS__?.ensureClipboard?.(toolbar, "SLIDE");
+      const closeFixedMenus = [];
+      function wireFixedMenu(trigger, menu, alignRight = false) {
+        function close() {
+          if (menu.hidden) return;
+          try { menu.hidePopover?.(); } catch { /* already closed */ }
+          if (menu.hasAttribute("popover")) menu.removeAttribute("popover");
+          menu.hidden = true;
+          trigger.setAttribute("aria-expanded", "false");
+          document.removeEventListener("mousedown", onOutside, true);
+        }
+        function onOutside(ev) {
+          if (!menu.contains(ev.target) && !trigger.contains(ev.target)) close();
+        }
+        function open() {
+          for (const fn of closeFixedMenus) if (fn !== close) fn();
+          menu.hidden = false;
+          trigger.setAttribute("aria-expanded", "true");
+          const screenRect = (node) => host.__CONSORSOFFICE_ZOOM__?.screenRect?.(node) ?? node.getBoundingClientRect?.();
+          const rect = screenRect(trigger);
+          if (rect && rect.width >= 0) {
+            menu.style.position = "fixed";
+            menu.style.inset = "auto";
+            menu.style.margin = "0";
+            menu.style.top = Math.round(rect.bottom + 2) + "px";
+            if (alignRight) {
+              const mw = menu.offsetWidth || 320;
+              menu.style.left = Math.max(4, Math.round(rect.right - mw)) + "px";
+            } else {
+              menu.style.left = Math.max(4, Math.round(rect.left)) + "px";
+            }
+            menu.style.zIndex = "12000";
+          }
+          if (typeof menu.showPopover === "function") {
+            menu.setAttribute("popover", "manual");
+            try { menu.showPopover(); } catch { /* fixed fallback */ }
+          }
+          document.addEventListener("mousedown", onOutside, true);
+        }
+        closeFixedMenus.push(close);
+        trigger.addEventListener("click", () => {
+          if (menu.hidden) open();
+          else close();
+        });
+        return { close };
+      }
       const addSlideBtn = byId("btn-add-slide");
       if (addSlideBtn && addSlideBtn.dataset.eoSplitMenu !== "1") {
         addSlideBtn.dataset.eoSplitMenu = "1";
@@ -356,6 +401,7 @@
         const menu = el("div", "menu-dropdown eo-home-add-slide-menu");
         menu.hidden = true;
         menu.setAttribute("role", "menu");
+        const addSlidePopup = wireFixedMenu(arrow, menu);
         const layouts = [["titleSlide", "제목 슬라이드"], ["titleAndContent", "제목 및 내용"], ["sectionHeader", "구역 머리글"], ["twoColumn", "콘텐츠 2개"], ["comparison", "비교"], ["titleOnly", "제목만"], ["blank", "빈 화면"], ["contentWithCaption", "캡션 있는 콘텐츠"], ["pictureWithCaption", "캡션 있는 그림"]];
         for (const [value, text] of layouts) {
           const item = el("button", "md-item");
@@ -363,18 +409,13 @@
           item.setAttribute("role", "menuitem");
           item.appendChild(el("span", "md-label", text));
           item.addEventListener("click", () => {
-            menu.hidden = true;
-            arrow.setAttribute("aria-expanded", "false");
+            addSlidePopup.close();
             addSlideBtn.click();
             const sel = byId("slide-layout-select");
             if (sel) { sel.value = value; sel.dispatchEvent(new Event("change", { bubbles: true })); }
           });
           menu.appendChild(item);
         }
-        arrow.addEventListener("click", () => {
-          menu.hidden = !menu.hidden;
-          arrow.setAttribute("aria-expanded", String(!menu.hidden));
-        });
         wrap.appendChild(arrow);
         wrap.appendChild(menu);
       }
@@ -419,18 +460,20 @@
       const anchorBtn = makeInsetButton("eo-home-icon-btn eo-home-labeled-btn", "텍스트 맞춤", "valign-middle", "텍스트 맞춤");
       anchorBtn.appendChild(el("span", "eo-home-btn-label", "텍스트 맞춤"));
       addCaret(anchorBtn);
+      anchorBtn.setAttribute("aria-haspopup", "menu");
+      anchorBtn.setAttribute("aria-expanded", "false");
       const anchorMenu = el("div", "menu-dropdown eo-home-inline-menu");
       anchorMenu.hidden = true;
       anchorMenu.setAttribute("role", "menu");
+      const anchorPopup = wireFixedMenu(anchorBtn, anchorMenu);
       for (const [value, text] of [["top", "위쪽"], ["middle", "가운데"], ["bottom", "아래쪽"]]) {
         const item = el("button", "md-item");
         item.type = "button";
         item.setAttribute("role", "menuitem");
         item.appendChild(el("span", "md-label", text));
-        item.addEventListener("click", () => { anchorMenu.hidden = true; host.__CONSORSOFFICE_SLIDE_RUN_ACT__?.("text-anchor:" + value); });
+        item.addEventListener("click", () => { anchorPopup.close(); host.__CONSORSOFFICE_SLIDE_RUN_ACT__?.("text-anchor:" + value); });
         anchorMenu.appendChild(item);
       }
-      anchorBtn.addEventListener("click", () => { anchorMenu.hidden = !anchorMenu.hidden; });
       alignRow.appendChild(anchorBtn);
       alignRow.appendChild(anchorMenu);
       paraGroup.appendChild(alignRow);
@@ -444,18 +487,20 @@
       const dirBtn = makeInsetButton("eo-home-icon-btn eo-home-labeled-btn", "텍스트 방향", "text-direction", "텍스트 방향");
       dirBtn.appendChild(el("span", "eo-home-btn-label", "텍스트 방향"));
       addCaret(dirBtn);
+      dirBtn.setAttribute("aria-haspopup", "menu");
+      dirBtn.setAttribute("aria-expanded", "false");
       const dirMenu = el("div", "menu-dropdown eo-home-inline-menu");
       dirMenu.hidden = true;
       dirMenu.setAttribute("role", "menu");
+      const dirPopup = wireFixedMenu(dirBtn, dirMenu);
       for (const [value, text] of [["horz", "가로"], ["rotate90", "세로"], ["stacked", "세로 쌓기"]]) {
         const item = el("button", "md-item");
         item.type = "button";
         item.setAttribute("role", "menuitem");
         item.appendChild(el("span", "md-label", text));
-        item.addEventListener("click", () => { dirMenu.hidden = true; host.__CONSORSOFFICE_SLIDE_RUN_ACT__?.("text-dir:" + value); });
+        item.addEventListener("click", () => { dirPopup.close(); host.__CONSORSOFFICE_SLIDE_RUN_ACT__?.("text-dir:" + value); });
         dirMenu.appendChild(item);
       }
-      dirBtn.addEventListener("click", () => { dirMenu.hidden = !dirMenu.hidden; });
       dirRow.appendChild(dirBtn);
       dirRow.appendChild(dirMenu);
       const orderBack = makeInsetButton("eo-home-icon-btn", "뒤로 보내기", "layout-backward", "뒤로 보내기");
@@ -466,6 +511,21 @@
       dirRow.appendChild(orderFront);
       paraGroup.appendChild(dirRow);
       styleTrack.appendChild(paraGroup);
+
+      // SLIDE 홈 단일 80px 리본: 참조 앱 배치처럼 #slide-style-bar를 글꼴 2줄 + 단락(맞춤·3줄)로 묶어 #slide-toolbar 안에 합친다.
+      const sbGroups = [...styleTrack.querySelectorAll(":scope > .sb-group")];
+      if (sbGroups.length >= 2) {
+        const fontStack = el("div", "eo-home-slide-font-stack");
+        fontStack.appendChild(sbGroups[0]);
+        fontStack.appendChild(sbGroups[1]);
+        styleTrack.insertBefore(fontStack, styleTrack.firstChild);
+      }
+      if (sbGroups.length >= 3) {
+        const paraStack = el("div", "eo-home-slide-para-stack");
+        paraStack.appendChild(sbGroups[2]);
+        paraStack.appendChild(paraGroup);
+        styleTrack.appendChild(paraStack);
+      }
 
       const shapeGroup = groupEl("eo-home-slide-shapes", "도형");
       const grid = el("div", "eo-shape-gallery");
@@ -535,6 +595,7 @@
       galleryMenu.id = "eo-shape-gallery-menu";
       galleryMenu.hidden = true;
       galleryMenu.setAttribute("role", "menu");
+      const galleryPopup = wireFixedMenu(all, galleryMenu, true);
       for (const [shape, label, icon] of SLIDE_SHAPES) {
         const item = el("button", "eo-shape-menu-item");
         item.type = "button";
@@ -542,22 +603,25 @@
         item.dataset.shape = shape;
         item.appendChild(iconSlot(icon));
         item.appendChild(el("span", "eo-shape-menu-label", label));
-        item.addEventListener("click", () => { insertShape(shape); galleryMenu.hidden = true; all.setAttribute("aria-expanded", "false"); });
+        item.addEventListener("click", () => { insertShape(shape); galleryPopup.close(); });
         galleryMenu.appendChild(item);
       }
-      all.addEventListener("click", () => {
-        galleryMenu.hidden = !galleryMenu.hidden;
-        all.setAttribute("aria-expanded", String(!galleryMenu.hidden));
-      });
       scrollCol.appendChild(prev);
       scrollCol.appendChild(next);
       scrollCol.appendChild(all);
       scrollCol.appendChild(galleryMenu);
       shapeGroup.appendChild(grid);
       shapeGroup.appendChild(scrollCol);
+      const fieldGrid = toolbarTrack.querySelector(":scope > .sb-field-grid");
       const showGroup = [...toolbarTrack.querySelectorAll(":scope > .tb-group")].find((g) => g.querySelector("#btn-slide-show"));
-      if (showGroup && showGroup.parentNode) showGroup.parentNode.insertBefore(shapeGroup, showGroup);
-      else toolbarTrack.appendChild(shapeGroup);
+      const anchor = fieldGrid || showGroup;
+      if (anchor && anchor.parentNode) {
+        anchor.parentNode.insertBefore(styleBar, anchor);
+        anchor.parentNode.insertBefore(shapeGroup, anchor);
+      } else {
+        toolbarTrack.appendChild(styleBar);
+        toolbarTrack.appendChild(shapeGroup);
+      }
 
       enhance(styleGroup);
       enhance(paraGroup);

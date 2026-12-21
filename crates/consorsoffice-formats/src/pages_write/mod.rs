@@ -344,7 +344,9 @@ fn expected_blocks(
                 ));
             }
             RichBlock::ExternalImage(ext) => {
-                out.push(ExpectedBlock::Paragraph(body::clean(&ext.fallback_text())));
+                out.push(ExpectedBlock::Paragraph(objects::clean_single_line(
+                    &ext.fallback_text(),
+                )));
             }
             RichBlock::Chart(chart) => {
                 if chart.is_valid() {

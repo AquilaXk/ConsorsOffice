@@ -523,3 +523,54 @@ fn docx_external_image_table_warning_lowercase_target_mode_and_password_ole2_gat
         Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
+
+#[test]
+fn pack_pages_with_multiline_external_image_alt_round_trips_without_url_leak() {
+    let ext = RichExternalImage::new(
+        "https://tracker.invalid/secret.png?token=xyz",
+        "원격 차트\n둘째 줄",
+    )
+    .unwrap();
+    let doc = RichDocument {
+        title: "pages-extimg".to_string(),
+        blocks: vec![
+            RichBlock::Paragraph(RichParagraph {
+                runs: vec![RichRun::plain("본문 문단")],
+                ..RichParagraph::default()
+            }),
+            RichBlock::ExternalImage(Box::new(ext)),
+        ],
+        ..RichDocument::default()
+    };
+
+    let loss = consorsoffice_formats::pages_write_loss(&doc);
+    assert_eq!(loss.elements, 1);
+
+    let pages_bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None)
+        .expect("Pages export must round-trip multiline ExternalImage alt without verify mismatch");
+    let lossy = String::from_utf8_lossy(&pages_bytes);
+    assert!(
+        !lossy.contains("tracker.invalid") && !lossy.contains("token=xyz"),
+        "Pages export must never leak raw external image URL"
+    );
+
+    let decoded =
+        UniversalFormatConverter::decode_rich(&pages_bytes, Some("pages-extimg.pages")).unwrap();
+    let DecodedContent::Document(read_back) = decoded.content else {
+        panic!("expected document");
+    };
+    let texts: Vec<String> = read_back
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.plain_text()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "[외부 그림 차단됨: 원격 차트 둘째 줄]"),
+        "expected normalized fallback placeholder paragraph, got: {texts:?}"
+    );
+}

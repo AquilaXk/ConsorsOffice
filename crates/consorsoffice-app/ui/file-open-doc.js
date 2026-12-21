@@ -122,7 +122,7 @@
     return "외부 경로";
   }
 
-  // Externally linked DOCX picture (`a:blip r:link` + `TargetMode="External"`, PD-538):
+  // Externally linked DOCX picture (`a:blip r:link` + `TargetMode="External"`, PD-539):
   // renders a non-fetching blocked card and preserves target/size metadata for lossless DOCX save.
   function externalImageSpec(block) {
     const target = String(block.target || "").trim();

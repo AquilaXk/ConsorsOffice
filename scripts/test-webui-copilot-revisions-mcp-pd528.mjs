@@ -6,7 +6,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { REDUCED_MOTION } from "./test-support/copilot-accept.mjs";
 import { typeIntoDocParagraph } from "./test-support/modules.mjs";
 
-// PD-537: Copilot append-only edit revisions (human/AI actor separation, "바뀐 곳 N" UI,
+// PD-538: Copilot append-only edit revisions (human/AI actor separation, "바뀐 곳 N" UI,
 // one-click AI revert with subsequent manual-edit confirmation, clone-on-revert) and
 // embedded MCP server registration UI.
 
@@ -479,4 +479,88 @@ test("retracted sheet delta edits, consecutive sheet deltas, older AI revert, ex
   assert.ok(extRev);
   assert.equal(extRev.kind, "revert");
   assert.equal(store.latestRevertibleAiRevision(), null);
+});
+
+test("reverting an AI edit via revision bar invalidates Pages loss cache and refreshes #copilot-pages-row", async () => {
+  const harness = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-rev-pages-loss",
+    matchMedia: REDUCED_MOTION,
+    testIpc: async (command, payload) => {
+      if (command === "run_smart_assistant") {
+        const parsed = JSON.parse(payload);
+        if (parsed.action === "copilot_run") {
+          return {
+            status: "ok",
+            mode: "edit",
+            reply: "문단 테두리를 제거하고 평문으로 바꿨습니다.",
+            operations: [{ op: "doc.replace_paragraphs", startIndex: 0, endIndex: 0, blocks: ["정리된 평문입니다."] }],
+            locations: [{ module: "DOC", label: "문단 1", paragraphIndex: 0 }],
+          };
+        }
+      }
+      const cat = harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = harness.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
+        getActiveModule: () => harness.document.getElementById("app")?.dataset?.module || "DOC",
+        ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
+        ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
+        contextualToolBadges: cat.CONTEXTUAL_TOOL_BADGES,
+        moduleSpecs: cat.MODULE_SPECS,
+        localRibbonState: cat.createDefaultRibbonState(),
+      });
+      return offline[command](payload);
+    },
+  });
+  const { document, userClick } = harness;
+  await flushAsyncTurns(12);
+
+  const editor = document.getElementById("doc-editor");
+  editor.dataset.eoDocFlavor = "pages";
+  harness.host.__CONSORSOFFICE_PAGES_UI__?.sync?.("DOC");
+  editor.replaceChildren();
+  const p = document.createElement("p");
+  p.dataset.eoBorder = JSON.stringify({ box: true });
+  p.textContent = "초안 문장입니다.";
+  editor.appendChild(p);
+  document.dispatchEvent({ type: "eo-doc-mutated", target: editor });
+
+  userClick(document.getElementById("btn-copilot-toggle"));
+  userClick(document.getElementById("btn-copilot-model"));
+  const ollama = Array.from(document.getElementById("copilot-model-menu").querySelectorAll('button[role="menuitemradio"]'))
+    .find((b) => b.dataset.quickKind === "ollama");
+  userClick(ollama);
+  await flushAsyncTurns(6);
+
+  const pagesRow = document.getElementById("copilot-pages-row");
+  const pagesLoss = document.getElementById("copilot-pages-loss");
+  assert.equal(pagesRow.hidden, false);
+  assert.match(pagesLoss.textContent, /저장 제외 1종: 문단 테두리·음영/);
+
+  // Apply an AI edit that removes the bordered paragraph.
+  const input = document.getElementById("copilot-input");
+  const sendBtn = document.getElementById("btn-copilot-send");
+  input.value = "테두리를 제거해 주세요";
+  input.dispatchEvent({ type: "input", target: input, bubbles: true });
+  userClick(sendBtn);
+  await flushAsyncTurns(20);
+  const acceptBtn = document.querySelector('#copilot-thread [data-copilot-action="accept"]');
+  assert.ok(acceptBtn, "accept button present");
+  userClick(acceptBtn);
+  await flushAsyncTurns(20);
+  assert.doesNotMatch(pagesLoss.textContent, /문단 테두리·음영/, "loss cleared after AI edit");
+
+  // Revert via the revision bar ("AI 편집 되돌리기") -> Pages loss cache must invalidate immediately.
+  const revertBtn = document.getElementById("btn-copilot-revert-ai");
+  assert.ok(revertBtn && !revertBtn.hidden, "revision bar AI revert button visible");
+  userClick(revertBtn);
+  await flushAsyncTurns(20);
+  assert.match(
+    pagesLoss.textContent,
+    /저장 제외 1종: 문단 테두리·음영/,
+    "Pages loss badge must immediately refresh after revision-bar revert restores loss element",
+  );
+  assert.equal(revertBtn.hidden, true, "AI revert button hides after latest AI edit is reverted");
+  userClick(document.getElementById("btn-copilot-revisions"));
+  const items = Array.from(document.querySelectorAll("#copilot-revisions-drawer .eo-copilot-rev-item"));
+  assert.equal(items.length, 2, "append-only drawer records AI edit and revert clone");
+  assert.equal(items[0].dataset.kind, "revert");
 });

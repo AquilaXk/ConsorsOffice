@@ -3,7 +3,7 @@ import test from "node:test";
 import { createWebUiDom, flushAsyncTurns, requireShellToken } from "./webui-dom-harness.mjs";
 import { studioItem } from "./test-support/modules.mjs";
 
-// PD-538: DOCX lossless untouched paragraph XML carrier, blocked external linked image
+// PD-539: DOCX lossless untouched paragraph XML carrier, blocked external linked image
 // placeholder (zero <img>/network fetch + relationship preservation), and conflict recovery
 // document save outcome handling in WebUI.
 

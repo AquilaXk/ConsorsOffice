@@ -2714,7 +2714,7 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   outline: none;
 }
 
-/* ── 편집 리비전("바뀐 곳 N" 막대 및 append-only 목록 서랍, PD-537) ── */
+/* ── 편집 리비전("바뀐 곳 N" 막대 및 append-only 목록 서랍, PD-538) ── */
 .eo-copilot-rev-bar {
   display: flex;
   align-items: center;

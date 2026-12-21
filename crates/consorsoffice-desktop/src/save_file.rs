@@ -361,7 +361,7 @@ impl SaveOutcome {
     }
 
     /// Unsynced local edits were archived into a separate conflict recovery document while leaving
-    /// the externally modified original file untouched (PD-538). Reports file name only (PD-088).
+    /// the externally modified original file untouched (PD-539). Reports file name only (PD-088).
     pub fn conflict_saved(recovery_path: &Path, bytes: usize) -> Self {
         Self {
             status: "conflict_saved",
@@ -565,7 +565,7 @@ pub enum InPlaceResult {
     Declined,
 }
 
-/// Resolution chosen when an external disk change conflicts with unsynced local edits (PD-538).
+/// Resolution chosen when an external disk change conflicts with unsynced local edits (PD-539).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConflictAction {
     /// Keep the externally modified original untouched and save unsynced local edits as a separate
@@ -577,7 +577,7 @@ pub enum ConflictAction {
     Cancel,
 }
 
-/// Result of an in-place save with conflict recovery support (PD-538).
+/// Result of an in-place save with conflict recovery support (PD-539).
 #[derive(Debug, PartialEq, Eq)]
 pub enum InPlaceConflictResult {
     Saved(Written),

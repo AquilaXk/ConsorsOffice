@@ -214,15 +214,16 @@
     "view-list": ["M4 7h2", "M9 7h11", "M4 12h2", "M9 12h11", "M4 17h2", "M9 17h11"],
     "view-grid": ["M4 4h6.5v6.5H4z", "M13.5 4H20v6.5h-6.5z", "M4 13.5h6.5V20H4z", "M13.5 13.5H20V20h-6.5z"],
     "home-plus": ["M12 5v14", "M5 12h14"],
+    // Legacy stroke fallbacks for the start-screen rail; the painted white drawings are in COLOR_ICONS.
     "home-rail-template": ["M4.5 4.2h15v5.2h-15z", "M4.5 11.2h8.8v8.6h-8.8z", "M15 11.2h4.5v8.6h-4.5z"],
     "home-rail-doc": ["M5 6.5H19", "M5 10.2H19", "M5 13.9H19", "M5 17.6H14"],
     "home-rail-pages": ["M15.9 4.1l4 4L10.3 17.7 5.2 18.8l1.1-5.1z", "M11.8 19.6H19.4"],
     "home-rail-hwp": ["M9.8 4.6H14.2", "M5.2 8.2H18.8", circle(12, 15.6, 3.9)],
     "home-rail-sheet": ["M4.4 5.2h15.2v13.5H4.4z", "M4.4 9.7h15.2", "M4.4 14.2h15.2", "M9.5 5.2v13.5", "M14.5 5.2v13.5"],
-    "home-rail-slide": ["M10.8 6.2A7 7 0 1 0 17.8 13.2H10.8Z", "M13.2 4.6A6.2 6.2 0 0 1 19.4 10.8H13.2Z"],
-    "home-rail-base": ["M5.2 6.8A6.8 2.6 0 1 0 18.8 6.8A6.8 2.6 0 1 0 5.2 6.8Z", "M5.2 6.8v10.4a6.8 2.6 0 0 0 13.6 0V6.8", "M5.2 12a6.8 2.6 0 0 0 13.6 0"],
-    "home-rail-board": ["M4.4 5h4.3v14H4.4z", "M9.85 5h4.3v9.2h-4.3z", "M15.3 5h4.3v11.8h-4.3z"],
-    "home-rail-pdf": ["M2.8 15.6V8.4H5.0A1.8 1.8 0 0 1 5.0 12.0H2.8", "M9.7 15.6V8.4H11.2A3.3 3.6 0 0 1 11.2 15.6Z", "M17.5 15.6V8.4H21.0", "M17.5 11.9H20.2"],
+    "home-rail-slide": ["M5.8 4.4H18.2A2 2 0 0 1 20.2 6.4V14.2A2 2 0 0 1 18.2 16.2H5.8A2 2 0 0 1 3.8 14.2V6.4A2 2 0 0 1 5.8 4.4Z", "M9.6 7.1L14.6 10.3L9.6 13.5Z"],
+    "home-rail-base": ["M4.8 7.1a7.2 2.35 0 1 0 14.4 0a7.2 2.35 0 1 0 -14.4 0", "M4.8 7.1V16.9a7.2 2.35 0 0 0 14.4 0V7.1"],
+    "home-rail-board": ["M4.7 4.8h4.1v6.2H4.7z", "M9.95 4.8h4.1v8.8h-4.1z", "M15.2 4.8h4.1v4.8h-4.1z"],
+    "home-rail-pdf": ["M3.8 17.2V6.8H6A2.1 2.1 0 0 1 6 11H3.8"],
     "home-rail-convert": ["M5.2 8.4H18.6", "M15.0 4.9L18.6 8.4L15.0 11.9", "M18.8 15.6H5.4", "M9.0 12.1L5.4 15.6L9.0 19.1"],
   });
 
@@ -509,38 +510,61 @@
     "home-rail-pages": { layers: [fill("M15.9 4.1C16.7 3.3 18.0 3.3 18.8 4.1L19.9 5.2C20.7 6.0 20.7 7.3 19.9 8.1L10.3 17.7L5.2 18.8L6.3 13.7Z", "#ffffff"), ink2("M11.8 19.6H19.4", "#ffffff", 2.0)] },
     "home-rail-hwp": { layers: [ink2("M9.8 4.6H14.2 M5.2 8.2H18.8", "#ffffff", 2.2), ink2(circle(12, 15.6, 3.9), "#ffffff", 2.2)] },
     "home-rail-sheet": { layers: [fill(gridCells([4.4, 9.8, 15.2], [5.2, 10.2, 15.2], 4.4, 3.5, 0.9), "#ffffff")] },
-    "home-rail-slide": { layers: [fill("M10.8 6.2A7 7 0 1 0 17.8 13.2H10.8Z", "#ffffff"), fill("M13.2 4.6A6.2 6.2 0 0 1 19.4 10.8H13.2Z", "#ffffff")] },
-    "home-rail-base": {
+    "home-rail-slide": {
       layers: [
-        fill("M5.2 6.8A6.8 2.6 0 1 0 18.8 6.8A6.8 2.6 0 1 0 5.2 6.8Z", "#ffffff"),
-        fill("M5.2 10.1V12.5A6.8 2.6 0 0 0 18.8 12.5V10.1A6.8 2.6 0 0 1 5.2 10.1Z", "#ffffff"),
-        fill("M5.2 14.8V17.2A6.8 2.6 0 0 0 18.8 17.2V14.8A6.8 2.6 0 0 1 5.2 14.8Z", "#ffffff"),
+        ink2("M5.8 4.4H18.2A2 2 0 0 1 20.2 6.4V14.2A2 2 0 0 1 18.2 16.2H5.8A2 2 0 0 1 3.8 14.2V6.4A2 2 0 0 1 5.8 4.4Z", "#ffffff", 2.1),
+        fill("M9.6 7.1L14.6 10.3L9.6 13.5Z", "#ffffff"),
+        ink2("M12 16.2V19.4 M8.3 19.6H15.7", "#ffffff", 2.1),
       ],
     },
-    "home-rail-board": { layers: [fill([rectPath(4.4, 5, 4.3, 14, 1.1), rectPath(9.85, 5, 4.3, 9.2, 1.1), rectPath(15.3, 5, 4.3, 11.8, 1.1)].join(" "), "#ffffff")] },
-    "home-rail-pdf": { layers: [ink2("M2.8 15.6V8.4H5.0A1.8 1.8 0 0 1 5.0 12.0H2.8 M9.7 15.6V8.4H11.2A3.3 3.6 0 0 1 11.2 15.6Z M17.5 15.6V8.4H21.0 M17.5 11.9H20.2", "#ffffff", 1.65)] },
+    "home-rail-base": {
+      layers: [
+        ink2("M4.8 7.1a7.2 2.35 0 1 0 14.4 0a7.2 2.35 0 1 0 -14.4 0", "#ffffff", 2.1),
+        ink2("M4.8 7.1V16.9a7.2 2.35 0 0 0 14.4 0V7.1", "#ffffff", 2.1),
+        ink2("M4.8 12.3a7.2 2.35 0 0 0 14.4 0", "#ffffff", 2.1),
+      ],
+    },
+    "home-rail-board": {
+      layers: [
+        fill([
+          rectPath(4.7, 4.8, 4.1, 6.2, 0.9), rectPath(4.7, 12.8, 4.1, 6.4, 0.9),
+          rectPath(9.95, 4.8, 4.1, 8.8, 0.9), rectPath(9.95, 15.4, 4.1, 3.8, 0.9),
+          rectPath(15.2, 4.8, 4.1, 4.8, 0.9), rectPath(15.2, 11.4, 4.1, 7.8, 0.9),
+        ].join(" "), "#ffffff"),
+      ],
+    },
+    "home-rail-pdf": { layers: [ink2("M3.8 17.2V6.8H6A2.1 2.1 0 0 1 6 11H3.8 M10 17.2V6.8H11.3A3.2 5.2 0 0 1 11.3 17.2Z M17 17.2V6.8H20.5 M17 11.8H19.8", "#ffffff", 2.0)] },
     "home-rail-convert": { layers: [ink2("M5.2 8.4H18.6 M15.0 4.9L18.6 8.4L15.0 11.9 M18.8 15.6H5.4 M9.0 12.1L5.4 15.6L9.0 19.1", "#ffffff", 2.1)] },
     // Home recent document file icons: colored folded-corner pages with direct format marks/labels.
-    "home-file-doc": homeFile("#2563eb", "#88b4ff", ink2("M6.8 11.2H16.7 M6.8 14.5H16.7 M6.8 17.8H13.4", "#ffffff", 1.9)),
-    "home-file-pages": homeFile("#e88918", "#ffc97d", fill("M14.7 10.3C15.2 9.8 16.0 9.8 16.5 10.3L17.1 10.9C17.6 11.4 17.6 12.2 17.1 12.7L11.2 18.6L7.7 19.3L8.4 15.8Z", "#ffffff"), ink2("M12.2 19.4H16.9", "#ffffff", 1.5)),
+    "home-file-doc": homeFile("#2563eb", "#88b4ff", ink2("M6.9 11.0H17.2 M6.9 14.3H17.2 M6.9 17.6H13.4", "#ffffff", 2.0)),
+    "home-file-pages": homeFile("#cf6a0a", "#ffc97d", fill("M14.7 10.3C15.2 9.8 16.0 9.8 16.5 10.3L17.1 10.9C17.6 11.4 17.6 12.2 17.1 12.7L11.2 18.6L7.7 19.3L8.4 15.8Z", "#ffffff"), ink2("M12.2 19.4H16.9", "#ffffff", 1.8)),
     "home-file-hwp": homeFile(
-      "#1795f0",
+      "#0b80d6",
       "#85ceff",
-      ink2("M5.2 8.6V12.8 M7.4 8.6V12.8 M5.2 10.7H7.4 M9.5 8.6L10.35 12.8L11.65 10.2L12.95 12.8L13.8 8.6 M15.7 12.8V8.6H17.1A1.1 1.1 0 0 1 17.1 10.8H15.7", "#ffffff", 1.25),
-      { ...ink2("M11.0 14.6H12.5 M9.0 16.0H14.5 " + circle(11.75, 18.8, 1.55), "#ffffff", 1.05), opacity: 0.95 },
+      ink2("M5.5 10.9V17.8 M8.2 10.9V17.8 M5.5 14.35H8.2 M9.15 10.9L10.3 17.8L11.65 13.2L13.0 17.8L14.15 10.9 M15.05 17.8V10.9H16.5A1.85 1.85 0 0 1 16.5 14.6H15.05", "#ffffff", 1.8),
     ),
-    "home-file-sheet": homeFile("#2ea043", "#84db94", fill(gridCells([6.6, 10.3, 14.0], [10.4, 13.4, 16.4], 2.9, 2.2, 0.55), "#ffffff")),
-    "home-file-slide": homeFile("#df4f26", "#ffa385", fill("M11.1 10.6A4.6 4.6 0 1 0 15.7 15.2H11.1Z", "#ffffff"), fill("M12.7 9.6A4.1 4.1 0 0 1 16.8 13.7H12.7Z", "#ffffff")),
+    "home-file-sheet": homeFile("#248b38", "#84db94", fill(gridCells([6.4, 10.2, 14.0], [10.2, 13.4, 16.6], 3.0, 2.3, 0.6), "#ffffff")),
+    "home-file-slide": homeFile(
+      "#df4f26",
+      "#ffa385",
+      ink2("M7.5 9.6H16.1A1.7 1.7 0 0 1 17.8 11.3V15.5A1.7 1.7 0 0 1 16.1 17.2H7.5A1.7 1.7 0 0 1 5.8 15.5V11.3A1.7 1.7 0 0 1 7.5 9.6Z", "#ffffff", 1.95),
+      fill("M10.2 11.0L13.7 13.0L10.2 15.0Z", "#ffffff"),
+      ink2("M11.8 17.2V18.7 M9.5 18.9H14.1", "#ffffff", 1.8),
+    ),
     "home-file-base": homeFile(
       "#6258d3",
       "#aba3ff",
-      fill("M7.25 11.4A4.5 1.6 0 1 0 16.25 11.4A4.5 1.6 0 1 0 7.25 11.4Z", "#ffffff"),
-      fill("M7.25 13.6V15.2A4.5 1.6 0 0 0 16.25 15.2V13.6A4.5 1.6 0 0 1 7.25 13.6Z", "#ffffff"),
-      fill("M7.25 16.6V18.2A4.5 1.6 0 0 0 16.25 18.2V16.6A4.5 1.6 0 0 1 7.25 16.6Z", "#ffffff"),
+      ink2("M7.2 10.9a4.6 1.35 0 1 0 9.2 0a4.6 1.35 0 1 0 -9.2 0", "#ffffff", 1.85),
+      ink2("M7.2 10.9V17.2a4.6 1.35 0 0 0 9.2 0V10.9", "#ffffff", 1.85),
+      ink2("M7.2 14.0a4.6 1.35 0 0 0 9.2 0", "#ffffff", 1.85),
     ),
-    "home-file-board": homeFile("#0d9488", "#6ad8cd", fill([rectPath(6.6, 10.4, 2.8, 8.6, 0.8), rectPath(10.35, 10.4, 2.8, 5.6, 0.8), rectPath(14.1, 10.4, 2.8, 7.2, 0.8)].join(" "), "#ffffff")),
-    "home-file-pdf": homeFile("#dc2626", "#f98a8a", fill("M3.5 11.8H20V20A2 2 0 0 1 18 22H5.5A2 2 0 0 1 3.5 20Z", "#991b1b"), ink2("M5.4 18.9V14.3H7.0A1.2 1.2 0 0 1 7.0 16.7H5.4 M10.4 18.9V14.3H11.6A2.1 2.3 0 0 1 11.6 18.9Z M16.0 18.9V14.3H18.3 M16.0 16.6H17.8", "#ffffff", 1.25)),
-    "home-file-convert": homeFile("#64748b", "#adb9c8", ink2("M7.0 12.6H16.4 M14.0 10.3L16.4 12.6L14.0 14.9 M16.5 16.6H7.1 M9.5 14.3L7.1 16.6L9.5 18.9", "#ffffff", 1.6)),
+    "home-file-board": homeFile("#0d9488", "#6ad8cd", fill([
+      rectPath(6.4, 9.8, 3.0, 3.5, 0.65), rectPath(6.4, 14.7, 3.0, 4.2, 0.65),
+      rectPath(10.5, 9.8, 3.0, 4.9, 0.65), rectPath(10.5, 16.1, 3.0, 2.8, 0.65),
+      rectPath(14.6, 9.8, 3.0, 2.9, 0.65), rectPath(14.6, 14.1, 3.0, 4.8, 0.65),
+    ].join(" "), "#ffffff")),
+    "home-file-pdf": homeFile("#dc2626", "#f98a8a", fill("M3.5 11.5H20V20A2 2 0 0 1 18 22H5.5A2 2 0 0 1 3.5 20Z", "#991b1b"), ink2("M5.5 19.0V13.2H7.3A1.45 1.45 0 0 1 7.3 16.1H5.5 M10.4 19.0V13.2H11.8A2.3 2.9 0 0 1 11.8 19.0Z M16.0 19.0V13.2H18.5 M16.0 16.0H17.9", "#ffffff", 1.55)),
+    "home-file-convert": homeFile("#64748b", "#adb9c8", ink2("M6.7 12.4H17.1 M14.6 9.9L17.1 12.4L14.6 14.9 M17.0 16.9H6.9 M9.4 14.4L6.9 16.9L9.4 19.4", "#ffffff", 1.9)),
   });
 
   // Raw DEFLATE decoder for the embedded DOC/SHEET source-path payloads (stored, fixed and dynamic blocks).

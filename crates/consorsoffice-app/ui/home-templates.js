@@ -189,136 +189,135 @@
     const path = (d, attrs) => put("path", { d, ...attrs });
     const txt = (x, y, s, size, fill, extra = {}) =>
       put("text", { x, y, fill, "font-size": size, "font-family": TPL_FONT, "font-weight": 700, ...extra }, s);
-    const bars = (x, y, widths, gap = 6, h = 2.6, fill = "#cbd5e1") =>
+    const bars = (x, y, widths, gap = 6, h = 2.6, fill = "#b6c3d2") =>
       widths.forEach((w, i) => rect(x, y + i * gap, w, h, fill, { rx: 1.3 }));
 
     // White paper base
     rect(0, 0, W, H, "#ffffff");
 
     if (kind === "report") {
-      rect(0, 0, W, 5, "#1d3b72");
-      txt(59, 17, "REPORT", 5.5, "#64748b", { "text-anchor": "middle", "letter-spacing": "1.2" });
-      txt(59, 27, "업무 보고서", 9.2, "#1e293b", { "text-anchor": "middle" });
+      rect(0, 0, W, 4, "#1d3b72");
+      txt(59, 17, "REPORT", 6.2, "#64748b", { "text-anchor": "middle", "letter-spacing": "1.1" });
+      txt(59, 27, "업무 보고서", 9.6, "#1e293b", { "text-anchor": "middle" });
       // Architectural editorial cover illustration
       rect(10, 34, 98, 56, "#1e293b", { rx: 2 });
       rect(10, 34, 98, 36, "#334155", { rx: 2 });
       path("M10 70L34 46L52 60L76 39L108 66V70Z", { fill: "#475569" });
       for (let i = 0; i < 6; i += 1) rect(18 + i * 14, 48 + (i % 2) * 5, 7, 22 - (i % 2) * 5, "#64748b", { rx: 1 });
       rect(10, 70, 98, 20, "#0f172a");
-      rect(16, 76, 46, 3, "#e2e8f0", { rx: 1.5 });
+      rect(16, 76, 46, 3, "#d5dee9", { rx: 1.5 });
       rect(16, 82, 30, 2.2, "#d4a234", { rx: 1 });
       // Two-column summary lines below cover
-      bars(10, 98, [44, 40, 44, 34, 42], 6.5, 2.5, "#cbd5e1");
-      bars(62, 98, [46, 42, 38, 46, 28], 6.5, 2.5, "#cbd5e1");
-      rect(10, 136, 98, 1, "#e2e8f0");
-      rect(10, 141, 28, 2.4, "#94a3b8", { rx: 1 });
+      bars(10, 98, [44, 40, 44, 34, 42], 6.5, 2.5, "#b6c3d2");
+      bars(62, 98, [46, 42, 38, 46, 28], 6.5, 2.5, "#b6c3d2");
+      rect(10, 136, 98, 1, "#d5dee9");
+      rect(10, 141, 28, 2.4, "#7d8da2", { rx: 1 });
       rect(86, 139, 22, 7, "#eff6ff", { rx: 3.5 });
-      txt(97, 144.3, "DOCX", 4.6, "#2563eb", { "text-anchor": "middle" });
+      txt(97, 144.4, "DOCX", 5.0, "#2563eb", { "text-anchor": "middle" });
     } else if (kind === "proposal") {
       rect(0, 0, W, 4, "#2563eb");
       txt(36, 21, "기 안 문", 10.5, "#1d4ed8", { "text-anchor": "middle" });
       // Top-right 3-column Korean approval grid (결재란)
-      rect(64, 10, 44, 21, "#f8fafc", { stroke: "#94a3b8", "stroke-width": 0.7 });
-      rect(64, 10, 44, 6.5, "#dbeafe", { stroke: "#94a3b8", "stroke-width": 0.7 });
-      line(78.7, 10, 78.7, 31, "#94a3b8", 0.6);
-      line(93.3, 10, 93.3, 31, "#94a3b8", 0.6);
+      rect(64, 10, 44, 21, "#f8fafc", { stroke: "#7d8da2", "stroke-width": 0.7 });
+      rect(64, 10, 44, 6.5, "#dbeafe", { stroke: "#7d8da2", "stroke-width": 0.7 });
+      line(78.7, 10, 78.7, 31, "#7d8da2", 0.6);
+      line(93.3, 10, 93.3, 31, "#7d8da2", 0.6);
       // Metadata header table
-      rect(10, 38, 98, 28, "#ffffff", { stroke: "#cbd5e1", "stroke-width": 0.7 });
+      rect(10, 38, 98, 28, "#ffffff", { stroke: "#b6c3d2", "stroke-width": 0.7 });
       rect(10, 38, 24, 28, "#eff6ff");
-      for (const y of [47.3, 56.6]) line(10, y, 108, y, "#cbd5e1", 0.6);
-      line(34, 38, 34, 66, "#cbd5e1", 0.6);
+      for (const y of [47.3, 56.6]) line(10, y, 108, y, "#b6c3d2", 0.6);
+      line(34, 38, 34, 66, "#b6c3d2", 0.6);
       bars(14, 41.5, [15, 13, 16], 9.3, 2.3, "#60a5fa");
-      bars(39, 41.5, [54, 62, 40], 9.3, 2.3, "#94a3b8");
+      bars(39, 41.5, [54, 62, 40], 9.3, 2.3, "#7d8da2");
       // Body section
       rect(10, 74, 32, 3, "#2563eb", { rx: 1.5 });
-      bars(10, 82, [96, 92, 98, 84, 94, 72], 6.8, 2.4, "#cbd5e1");
+      bars(10, 82, [96, 92, 98, 84, 94, 72], 6.8, 2.4, "#b6c3d2");
       // Footer date & stamp mark
-      rect(40, 129, 38, 2.6, "#94a3b8", { rx: 1.3 });
+      rect(40, 129, 38, 2.6, "#7d8da2", { rx: 1.3 });
       put("circle", { cx: 88, cy: 136, r: 5.5, fill: "none", stroke: "#dc2626", "stroke-width": 1 });
       put("circle", { cx: 88, cy: 136, r: 2.2, fill: "#fca5a5" });
     } else if (kind === "minutes") {
-      rect(0, 0, W, 3.5, "#334155");
+      rect(0, 0, W, 4, "#334155");
       txt(59, 18, "회 의 록", 9.5, "#0f172a", { "text-anchor": "middle" });
       // Structured metadata form grid
-      rect(10, 25, 98, 30, "#ffffff", { stroke: "#cbd5e1", "stroke-width": 0.7 });
+      rect(10, 25, 98, 30, "#ffffff", { stroke: "#b6c3d2", "stroke-width": 0.7 });
       rect(10, 25, 22, 30, "#f1f5f9");
       rect(59, 25, 22, 20, "#f1f5f9");
-      for (const y of [35, 45]) line(10, y, 108, y, "#cbd5e1", 0.6);
-      line(32, 25, 32, 55, "#cbd5e1", 0.6);
-      line(59, 25, 59, 45, "#cbd5e1", 0.6);
-      line(81, 25, 81, 45, "#cbd5e1", 0.6);
+      for (const y of [35, 45]) line(10, y, 108, y, "#b6c3d2", 0.6);
+      line(32, 25, 32, 55, "#b6c3d2", 0.6);
+      line(59, 25, 59, 45, "#b6c3d2", 0.6);
+      line(81, 25, 81, 45, "#b6c3d2", 0.6);
       bars(14, 29, [13, 14, 12], 10, 2.2, "#64748b");
-      bars(36, 29, [19, 16, 62], 10, 2.2, "#cbd5e1");
+      bars(36, 29, [19, 16, 62], 10, 2.2, "#b6c3d2");
       // Agenda bullets
       rect(10, 63, 30, 3, "#334155", { rx: 1.5 });
       for (let i = 0; i < 4; i += 1) {
         put("circle", { cx: 13, cy: 74 + i * 9.5, r: 1.8, fill: "#2563eb" });
-        rect(18, 72.7 + i * 9.5, i === 3 ? 64 : 84 - (i % 2) * 10, 2.5, "#cbd5e1", { rx: 1.2 });
+        rect(18, 72.7 + i * 9.5, i === 3 ? 64 : 84 - (i % 2) * 10, 2.5, "#b6c3d2", { rx: 1.2 });
       }
       // Action items box
-      rect(10, 113, 98, 28, "#f8fafc", { stroke: "#cbd5e1", "stroke-width": 0.7, rx: 2 });
+      rect(10, 113, 98, 28, "#f8fafc", { stroke: "#b6c3d2", "stroke-width": 0.7, rx: 2 });
       rect(15, 118, 28, 2.6, "#475569", { rx: 1.3 });
-      bars(15, 125, [80, 68], 6.5, 2.2, "#cbd5e1");
+      bars(15, 125, [80, 68], 6.5, 2.2, "#b6c3d2");
     } else if (kind === "chart") {
-      rect(0, 0, W, 4, "#2ea043");
-      txt(59, 17, "분기별 예산표", 8.5, "#166534", { "text-anchor": "middle" });
+      rect(0, 0, W, 4, "#248b38");
+      txt(59, 17, "분기별 예산표", 9.2, "#166534", { "text-anchor": "middle" });
       // Chart area with horizontal gridlines & multi-series grouped bars
-      for (let i = 0; i < 4; i += 1) line(12, 26 + i * 11, 106, 26 + i * 11, "#e2e8f0", 0.6);
-      const barData = [[18, 20, "#2ea043"], [26, 28, "#2563eb"], [38, 16, "#2ea043"], [46, 24, "#2563eb"], [58, 26, "#2ea043"], [66, 33, "#2563eb"], [78, 22, "#2ea043"], [86, 30, "#f59e0b"], [96, 19, "#2ea043"]];
+      for (let i = 0; i < 4; i += 1) line(12, 26 + i * 11, 106, 26 + i * 11, "#d5dee9", 0.6);
+      const barData = [[18, 20, "#248b38"], [26, 28, "#2563eb"], [38, 16, "#248b38"], [46, 24, "#2563eb"], [58, 26, "#248b38"], [66, 33, "#2563eb"], [78, 22, "#248b38"], [86, 30, "#f59e0b"], [96, 19, "#248b38"]];
       for (const [bx, bh, bf] of barData) rect(bx, 59 - bh, 6, bh, bf, { rx: 1 });
-      line(12, 59, 106, 59, "#94a3b8", 0.8);
+      line(12, 59, 106, 59, "#7d8da2", 0.8);
       // Mini spreadsheet table
-      rect(10, 66, 98, 42, "#ffffff", { stroke: "#cbd5e1", "stroke-width": 0.7 });
+      rect(10, 66, 98, 42, "#ffffff", { stroke: "#b6c3d2", "stroke-width": 0.7 });
       rect(10, 66, 98, 9, "#dcfce7");
       for (let r = 1; r <= 3; r += 1) {
         if (r % 2 === 0) rect(10.5, 66 + r * 9, 97, 9, "#f8fafc");
-        line(10, 66 + r * 9, 108, 66 + r * 9, "#e2e8f0", 0.6);
+        line(10, 66 + r * 9, 108, 66 + r * 9, "#d5dee9", 0.6);
       }
-      for (const cx of [38, 61, 84]) line(cx, 66, cx, 108, "#e2e8f0", 0.6);
+      for (const cx of [38, 61, 84]) line(cx, 66, cx, 108, "#d5dee9", 0.6);
       // Mini sparkline chart below table
-      rect(10, 114, 98, 28, "#f8fafc", { stroke: "#e2e8f0", "stroke-width": 0.7, rx: 2 });
-      path("M16 135L34 127L52 131L70 121L88 124L102 118", { fill: "none", stroke: "#2ea043", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round" });
+      rect(10, 114, 98, 28, "#f8fafc", { stroke: "#d5dee9", "stroke-width": 0.7, rx: 2 });
+      path("M16 135L34 127L52 131L70 121L88 124L102 118", { fill: "none", stroke: "#248b38", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round" });
       path("M16 137L34 133L52 128L70 130L88 122L102 125", { fill: "none", stroke: "#2563eb", "stroke-width": 1.3, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: 0.75 });
     } else if (kind === "schedule") {
-      rect(0, 0, W, 4, "#2ea043");
-      txt(59, 18, "프로젝트 일정표", 8.5, "#166534", { "text-anchor": "middle" });
+      rect(0, 0, W, 4, "#248b38");
+      txt(59, 18, "프로젝트 일정표", 9.2, "#166534", { "text-anchor": "middle" });
       rect(10, 26, 98, 10, "#dcfce7", { rx: 1.5 });
-      for (let i = 0; i < 4; i += 1) line(38 + i * 19, 36, 38 + i * 19, 128, "#e2e8f0", 0.7);
-      const rows = [[42, 34, 34, "#2ea043"], [58, 46, 44, "#2563eb"], [74, 58, 38, "#0d9488"], [90, 42, 48, "#e88918"], [106, 68, 32, "#2ea043"]];
+      for (let i = 0; i < 4; i += 1) line(38 + i * 19, 36, 38 + i * 19, 128, "#d5dee9", 0.7);
+      const rows = [[42, 34, 34, "#248b38"], [58, 46, 44, "#2563eb"], [74, 58, 38, "#0d9488"], [90, 42, 48, "#cf6a0a"], [106, 68, 32, "#248b38"]];
       for (const [ry, gx, gw, gc] of rows) {
-        rect(12, ry + 2.5, 20, 3, "#94a3b8", { rx: 1.2 });
+        rect(12, ry + 2.5, 20, 3, "#7d8da2", { rx: 1.2 });
         rect(gx, ry, gw, 8, gc, { rx: 4 });
         line(10, ry + 12, 108, ry + 12, "#f1f5f9", 0.7);
       }
-      path("M96 125L100 129L96 133L92 129Z", { fill: "#df4f26" });
-      bars(10, 135, [54, 38], 5.5, 2.2, "#cbd5e1");
+      bars(10, 135, [54, 38], 5.5, 2.2, "#b6c3d2");
     } else if (kind === "expense") {
-      rect(0, 0, W, 4, "#2ea043");
-      txt(59, 18, "지출 결의서", 9, "#166534", { "text-anchor": "middle" });
+      rect(0, 0, W, 4, "#248b38");
+      txt(59, 18, "지출 결의서", 9.2, "#166534", { "text-anchor": "middle" });
       rect(10, 26, 98, 15, "#f0fdf4", { stroke: "#86efac", "stroke-width": 0.8, rx: 2 });
       rect(16, 32, 30, 3, "#166534", { rx: 1.5 });
-      rect(72, 31.5, 28, 4, "#2ea043", { rx: 2 });
-      rect(10, 47, 98, 66, "#ffffff", { stroke: "#cbd5e1", "stroke-width": 0.7 });
+      rect(72, 31.5, 28, 4, "#248b38", { rx: 2 });
+      rect(10, 47, 98, 66, "#ffffff", { stroke: "#b6c3d2", "stroke-width": 0.7 });
       rect(10, 47, 98, 10, "#dcfce7");
-      for (let r = 1; r <= 5; r += 1) line(10, 47 + r * 11, 108, 47 + r * 11, "#e2e8f0", 0.6);
+      for (let r = 1; r <= 5; r += 1) line(10, 47 + r * 11, 108, 47 + r * 11, "#d5dee9", 0.6);
       rect(10, 102, 98, 11, "#f0fdf4");
-      for (const cx of [34, 68, 86]) line(cx, 47, cx, 113, "#e2e8f0", 0.6);
-      rect(56, 121, 52, 20, "#f8fafc", { stroke: "#cbd5e1", "stroke-width": 0.7 });
-      line(73.3, 121, 73.3, 141, "#cbd5e1", 0.6);
-      line(90.6, 121, 90.6, 141, "#cbd5e1", 0.6);
+      for (const cx of [34, 68, 86]) line(cx, 47, cx, 113, "#d5dee9", 0.6);
+      rect(56, 121, 52, 20, "#f8fafc", { stroke: "#b6c3d2", "stroke-width": 0.7 });
+      line(73.3, 121, 73.3, 141, "#b6c3d2", 0.6);
+      line(90.6, 121, 90.6, 141, "#b6c3d2", 0.6);
     } else if (kind === "marketing") {
       // 16:9 presentation slide with crisp coral & gold corner accents
       path("M0 0H42L0 34Z", { fill: "#df4f26" });
       path("M0 0H24L0 19Z", { fill: "#f59e0b" });
       path("M168 110H132L168 82Z", { fill: "#fee2e2" });
-      txt(84, 38, "BRAND STRATEGY", 6, "#94a3b8", { "text-anchor": "middle", "letter-spacing": "1.6" });
+      txt(84, 38, "BRAND STRATEGY", 6.4, "#7d8da2", { "text-anchor": "middle", "letter-spacing": "1.4" });
       txt(84, 56, "마케팅 제안서", 13.5, "#c83c1c", { "text-anchor": "middle" });
       rect(60, 64, 48, 2.5, "#df4f26", { rx: 1.2 });
-      rect(52, 74, 64, 2.8, "#cbd5e1", { rx: 1.4 });
-      rect(68, 82, 32, 2.2, "#e2e8f0", { rx: 1.1 });
+      rect(52, 74, 64, 2.8, "#b6c3d2", { rx: 1.4 });
+      rect(68, 82, 32, 2.2, "#d5dee9", { rx: 1.1 });
       put("circle", { cx: 76, cy: 97, r: 2, fill: "#df4f26" });
-      put("circle", { cx: 84, cy: 97, r: 2, fill: "#cbd5e1" });
-      put("circle", { cx: 92, cy: 97, r: 2, fill: "#cbd5e1" });
+      put("circle", { cx: 84, cy: 97, r: 2, fill: "#b6c3d2" });
+      put("circle", { cx: 92, cy: 97, r: 2, fill: "#b6c3d2" });
     } else if (kind === "quarterly") {
       // Executive split 16:9 slide
       rect(0, 0, 56, H, "#0f294e");
@@ -331,43 +330,43 @@
       txt(87, 67, "108%", 9.5, "#c2410c", { "text-anchor": "middle" });
       rect(114, 52, 42, 24, "#eff6ff", { stroke: "#93c5fd", "stroke-width": 0.8, rx: 3 });
       txt(135, 67, "+22%", 9.5, "#1d4ed8", { "text-anchor": "middle" });
-      bars(66, 86, [88, 64], 6, 2.5, "#cbd5e1");
+      bars(66, 86, [88, 64], 6, 2.5, "#b6c3d2");
     } else if (kind === "resume") {
       rect(0, 0, 38, H, "#f1f5f9");
       put("circle", { cx: 19, cy: 26, r: 11, fill: "#2563eb" });
       put("circle", { cx: 19, cy: 23, r: 3.6, fill: "#ffffff" });
       path("M12 33A7.5 6 0 0 1 26 33Z", { fill: "#ffffff" });
-      bars(7, 48, [24, 18, 22], 6.5, 2.4, "#94a3b8");
-      rect(7, 74, 24, 3, "#cbd5e1", { rx: 1.5 });
+      bars(7, 48, [24, 18, 22], 6.5, 2.4, "#7d8da2");
+      rect(7, 74, 24, 3, "#b6c3d2", { rx: 1.5 });
       rect(7, 74, 19, 3, "#2563eb", { rx: 1.5 });
-      rect(7, 82, 24, 3, "#cbd5e1", { rx: 1.5 });
+      rect(7, 82, 24, 3, "#b6c3d2", { rx: 1.5 });
       rect(7, 82, 15, 3, "#2563eb", { rx: 1.5 });
-      rect(7, 90, 24, 3, "#cbd5e1", { rx: 1.5 });
+      rect(7, 90, 24, 3, "#b6c3d2", { rx: 1.5 });
       rect(7, 90, 21, 3, "#2563eb", { rx: 1.5 });
       // Right main column
       rect(46, 16, 46, 5, "#1e293b", { rx: 2 });
       rect(46, 25, 30, 2.6, "#2563eb", { rx: 1.3 });
-      line(46, 34, 108, 34, "#e2e8f0", 0.8);
+      line(46, 34, 108, 34, "#d5dee9", 0.8);
       for (let i = 0; i < 3; i += 1) {
         const y = 43 + i * 32;
         put("circle", { cx: 49, cy: y + 1.5, r: 2.2, fill: "#2563eb" });
         rect(55, y, 34, 3, "#475569", { rx: 1.4 });
-        bars(55, y + 7, [50, 44, 36], 5.5, 2.2, "#cbd5e1");
+        bars(55, y + 7, [50, 44, 36], 5.5, 2.2, "#b6c3d2");
       }
     } else if (kind === "pages-report") {
-      rect(0, 0, W, 5, "#e88918");
-      txt(59, 21, "Pages 보고서", 8.8, "#9a3412", { "text-anchor": "middle" });
+      rect(0, 0, W, 4, "#cf6a0a");
+      txt(59, 21, "Pages 보고서", 9.2, "#9a3412", { "text-anchor": "middle" });
       rect(10, 29, 98, 52, "#fff7ed", { rx: 3 });
       path("M10 81L44 48L72 68L92 50L108 66V81Z", { fill: "#fb923c" });
       path("M10 81L34 62L62 76L88 58L108 74V81Z", { fill: "#ea580c" });
       put("circle", { cx: 88, cy: 42, r: 7, fill: "#fde047" });
-      rect(10, 89, 3, 18, "#e88918", { rx: 1.5 });
-      bars(17, 90, [86, 78, 62], 6.2, 2.4, "#94a3b8");
-      bars(10, 116, [44, 42, 36], 6.2, 2.3, "#cbd5e1");
-      bars(62, 116, [46, 40, 44], 6.2, 2.3, "#cbd5e1");
+      rect(10, 89, 3, 18, "#cf6a0a", { rx: 1.5 });
+      bars(17, 90, [86, 78, 62], 6.2, 2.4, "#7d8da2");
+      bars(10, 116, [44, 42, 36], 6.2, 2.3, "#b6c3d2");
+      bars(62, 116, [46, 40, 44], 6.2, 2.3, "#b6c3d2");
     } else if (kind === "pages-minutes") {
-      rect(0, 0, W, 5, "#e88918");
-      txt(59, 21, "Pages 회의록", 8.8, "#9a3412", { "text-anchor": "middle" });
+      rect(0, 0, W, 4, "#cf6a0a");
+      txt(59, 21, "Pages 회의록", 9.2, "#9a3412", { "text-anchor": "middle" });
       rect(10, 29, 98, 12, "#fff7ed", { stroke: "#fed7aa", "stroke-width": 0.7, rx: 3 });
       rect(16, 33.5, 36, 3, "#ea580c", { rx: 1.5 });
       rect(70, 33.5, 32, 3, "#fb923c", { rx: 1.5 });
@@ -376,29 +375,29 @@
       for (const y of [57, 68, 79]) line(10, y, 108, y, "#fed7aa", 0.6);
       line(44, 48, 44, 90, "#fed7aa", 0.6);
       for (let i = 0; i < 4; i += 1) {
-        rect(11, 99 + i * 10, 4.5, 4.5, "none", { stroke: "#e88918", "stroke-width": 1, rx: 1 });
-        rect(20, 100 + i * 10, 82 - (i % 2) * 14, 2.5, "#cbd5e1", { rx: 1.2 });
+        rect(11, 99 + i * 10, 4.5, 4.5, "none", { stroke: "#cf6a0a", "stroke-width": 1, rx: 1 });
+        rect(20, 100 + i * 10, 82 - (i % 2) * 14, 2.5, "#b6c3d2", { rx: 1.2 });
       }
     } else if (kind === "user") {
       const rawName = String(safeEntry.name || "나의 템플릿").trim() || "나의 템플릿";
       const label = rawName.length > 10 ? rawName.slice(0, 9).trimEnd() + "…" : rawName;
-      rect(0, 0, W, 5, "#6258d3");
+      rect(0, 0, W, 4, "#6258d3");
       txt(59, 24, label, 8.2, "#4338ca", { "text-anchor": "middle" });
       rect(12, 34, 94, 24, "#eef2ff", { rx: 3 });
       path("M59 39L61 43.2L65.6 43.8L62.2 47L63 51.6L59 49.4L55 51.6L55.8 47L52.4 43.8L57 43.2Z", { fill: "#6258d3" });
-      bars(12, 68, [94, 86, 92, 74, 88, 60], 8.5, 2.6, "#cbd5e1");
+      bars(12, 68, [94, 86, 92, 74, 88, 60], 8.5, 2.6, "#b6c3d2");
     } else {
       // Blank document with subtle margin guides and dog-ear corner
-      path("M96 0L118 22H96Z", { fill: "#f1f5f9" });
-      path("M96 0V22H118", { fill: "none", stroke: "#cbd5e1", "stroke-width": 0.9 });
-      line(14, 16, 20, 16, "#cbd5e1", 0.8);
-      line(14, 16, 14, 22, "#cbd5e1", 0.8);
-      line(14, 136, 20, 136, "#cbd5e1", 0.8);
-      line(14, 130, 14, 136, "#cbd5e1", 0.8);
-      line(98, 136, 104, 136, "#cbd5e1", 0.8);
-      line(104, 130, 104, 136, "#cbd5e1", 0.8);
+      path("M96 0L118 22H96Z", { fill: "#eef3f8" });
+      path("M96 0V22H118", { fill: "none", stroke: "#b6c3d2", "stroke-width": 1.0 });
+      line(14, 16, 20, 16, "#b6c3d2", 1.0);
+      line(14, 16, 14, 22, "#b6c3d2", 1.0);
+      line(14, 136, 20, 136, "#b6c3d2", 1.0);
+      line(14, 130, 14, 136, "#b6c3d2", 1.0);
+      line(98, 136, 104, 136, "#b6c3d2", 1.0);
+      line(104, 130, 104, 136, "#b6c3d2", 1.0);
       rect(22, 30, 1.5, 11, "#2563eb", { rx: 0.7 });
-      rect(27, 34, 42, 2.5, "#e2e8f0", { rx: 1.2 });
+      rect(27, 34, 42, 2.5, "#d5dee9", { rx: 1.2 });
     }
 
     add(paper, svg);

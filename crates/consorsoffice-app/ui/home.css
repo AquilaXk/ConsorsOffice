@@ -22,6 +22,11 @@
   user-select: none;
 }
 
+/* Keep the small outline glyphs of the start screen readable at 12–18px. */
+.home-screen .eo-icon {
+  stroke-width: 2;
+}
+
 .home-shell {
   display: flex;
   flex: 1 1 auto;
@@ -972,8 +977,9 @@
 }
 
 .home-tpl-more-icon .eo-icon {
-  width: var(--space-10);
-  height: var(--space-10);
+  width: var(--space-12);
+  height: var(--space-12);
+  stroke-width: 2.1;
 }
 
 /* Expanded Template Gallery View */

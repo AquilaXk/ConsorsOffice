@@ -955,6 +955,7 @@
 .tool-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 #sheet-chart-dialog { width: min(420px, calc(100vw - 32px)); overflow: visible; }
 #sheet-chart-dialog .dialog-label { width: 72px; min-width: 72px; flex-shrink: 0; }
+#sheet-chart-dialog .dialog-stack > .dialog-label { width: auto; min-width: 0; }
 #sheet-chart-dialog .dialog-text-input { flex: 1; min-width: 0; }
 #sheet-chart-dialog #btn-sheet-chart-delete { margin-right: auto; color: var(--ui-danger); }
 #sheet-chart-dialog #btn-sheet-chart-delete[hidden] { display: none; }
@@ -1118,6 +1119,8 @@
 .slide-snap-line-v { top: 0; bottom: 0; width: 1px; }
 .slide-snap-line-h { left: 0; right: 0; height: 1px; }
 #slide-layout-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; }
+#slide-fmt-dialog { width: min(560px, calc(100vw - 32px)); }
+#slide-wa-dialog { width: min(520px, calc(100vw - 32px)); }
 #slide-shape-dialog, #slide-table-dialog, #slide-chart-dialog, #slide-image-dialog { width: min(440px, calc(100vw - 32px)); overflow: visible; }
 #slide-layout-dialog .dialog-label, #slide-shape-dialog .dialog-label, #slide-table-dialog .dialog-label, #slide-chart-dialog .dialog-label, #slide-image-dialog .dialog-label { width: 68px; min-width: 68px; flex-shrink: 0; }
 #slide-shape-dialog .dialog-text-input, #slide-chart-dialog .dialog-text-input, #slide-image-dialog .dialog-text-input { flex: 1; min-width: 0; }

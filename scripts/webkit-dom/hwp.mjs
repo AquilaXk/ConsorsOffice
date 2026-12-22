@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { acceptChange, askCopilot, beginAcceptPlayback, finishAcceptPlayback, undoLast } from "./copilot.mjs";
-import { REPO } from "./support.mjs";
+import { REPO, StepSkip } from "./support.mjs";
 
 // The embedded Hangul editor (the real hwp-studio bundle, a real HWP document) under the Copilot's two editor-side features, in a real
 // WebKit: 아래에 삽입 (PD-386, `doc.insert_below` -> `insert_after`) and the pointer's caret lookup (PD-387, `focusTarget` and
@@ -62,6 +62,17 @@ export async function openSampleWithPanel(page) {
     await page.addInitScript(keepEditorPort);
     await page.reload();
     await page.waitForSelector("#hwp-frame");
+  }
+  const bundle = await page.evaluate(async () => {
+    try {
+      const res = await fetch("./hwp-studio/index.html", { cache: "no-store" });
+      return { ok: res.ok, status: res.status };
+    } catch (err) {
+      return { ok: false, status: 0, error: String(err?.message || err) };
+    }
+  });
+  if (!bundle.ok) {
+    throw new StepSkip(`the HWP editor bundle is missing (./hwp-studio/index.html ${bundle.status || "unreachable"}): run node scripts/build-hwp-studio.mjs first`);
   }
   await page.waitForFunction(() => document.querySelector(".hwp-host-status")?.hidden === true, undefined, { timeout: READY_MS });
   // The page is a managed window, which opens a file in a new window; without `open` the picker opens it in place.

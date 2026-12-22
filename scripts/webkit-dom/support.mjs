@@ -35,11 +35,11 @@ export function parseShardSpec(raw) {
   return { index, total };
 }
 
-/** Parses `EO_ONLY` strictly: unset/empty returns null, `"zoom"`, `"hwp"`, `"pd489"`, `"pd490"`, `"pd492"`, `"pd493"`, `"pd494"`, `"pd495"`, `"pd498"`, `"ribbonhome2"`, `"phase3"`, `"phase4"`, `"phase5"`, or `"phase6"` allowed, anything else fails closed. */
+/** Parses `EO_ONLY` strictly: unset/empty returns null, `"zoom"`, `"hwp"`, `"cursorp2"`, `"pd489"`, `"pd490"`, `"pd492"`, `"pd493"`, `"pd494"`, `"pd495"`, `"pd498"`, `"ribbonhome2"`, `"phase3"`, `"phase4"`, `"phase5"`, or `"phase6"` allowed, anything else fails closed. */
 export function parseOnlyMode(raw) {
   if (raw === undefined || raw === null || raw === "") return null;
-  if (raw === "zoom" || raw === "hwp" || raw === "pd489" || raw === "pd490" || raw === "pd492" || raw === "pd493" || raw === "pd494" || raw === "pd495" || raw === "pd498" || raw === "ribbonhome2" || raw === "phase3" || raw === "phase4" || raw === "phase5" || raw === "phase6") return raw;
-  throw new Error(`unsupported EO_ONLY=${JSON.stringify(raw)}: expected "zoom", "hwp", "pd489", "pd490", "pd492", "pd493", "pd494", "pd495", "pd498", "ribbonhome2", "phase3", "phase4", "phase5", or "phase6"`);
+  if (raw === "zoom" || raw === "hwp" || raw === "cursorp2" || raw === "pd489" || raw === "pd490" || raw === "pd492" || raw === "pd493" || raw === "pd494" || raw === "pd495" || raw === "pd498" || raw === "ribbonhome2" || raw === "phase3" || raw === "phase4" || raw === "phase5" || raw === "phase6") return raw;
+  throw new Error(`unsupported EO_ONLY=${JSON.stringify(raw)}: expected "zoom", "hwp", "cursorp2", "pd489", "pd490", "pd492", "pd493", "pd494", "pd495", "pd498", "ribbonhome2", "phase3", "phase4", "phase5", or "phase6"`);
 }
 
 /**
@@ -166,7 +166,15 @@ export function webkitLaunchOptions(baseEnv = process.env) {
   return { env };
 }
 
-/** One step on a fresh page of its module; true when it passed. */
+/** A step that cannot run in this checkout (for example a generated editor bundle that was not built). */
+export class StepSkip extends Error {
+  constructor(reason) {
+    super(reason);
+    this.name = "StepSkip";
+  }
+}
+
+/** One step on a fresh page of its module; true when it passed, false on failure, "skipped" without a required bundle. */
 async function runStep(browser, { baseUrl, captureDir, module, initScript, name, body }) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 700 } });
   const page = await context.newPage();
@@ -200,6 +208,19 @@ async function runStep(browser, { baseUrl, captureDir, module, initScript, name,
   try {
     if (initScript) await page.addInitScript(initScript);
     await page.goto(`${baseUrl}/?module=${module}&win=webkit-dom`);
+    if (module === "HWP" && typeof page.evaluate === "function") {
+      const bundle = await page.evaluate(async () => {
+        try {
+          const res = await fetch("./hwp-studio/index.html", { cache: "no-store" });
+          return { ok: res.ok, status: res.status };
+        } catch {
+          return { ok: false, status: 0 };
+        }
+      }).catch(() => null);
+      if (bundle && bundle.ok === false) {
+        throw new StepSkip(`the HWP editor bundle is missing (./hwp-studio/index.html ${bundle.status || "unreachable"}): run node scripts/build-hwp-studio.mjs first`);
+      }
+    }
     await page.waitForSelector({ START: "#home-screen", SHEET: "#pane-sheet td[data-cell]", HWP: "#hwp-frame", BASE: "#pane-base .base-grid-table", BOARD: "#board-viewport", SLIDE: "#slide-thumb-list .slide-thumb", PDF: "#pane-pdf" }[module] || "#doc-editor");
     await body(page, captureDir);
     const recoveries = [];
@@ -216,6 +237,10 @@ async function runStep(browser, { baseUrl, captureDir, module, initScript, name,
     console.log(`ok   ${module.toLowerCase()}: ${name} (${Date.now() - started} ms)`);
     return true;
   } catch (err) {
+    if (err instanceof StepSkip) {
+      console.log(`skip ${module.toLowerCase()}: ${name} (${err.message})`);
+      return "skipped";
+    }
     const suffix = crashed ? " (renderer process crashed)" : "";
     console.log(`FAIL ${module.toLowerCase()}: ${name}${suffix}\n     ${String(err.message).split("\n").join("\n     ")}`);
     const stem = path.join(captureDir, `${module.toLowerCase()}-${name.replace(/[^\w가-힣]+/g, "-")}`);
@@ -235,6 +260,7 @@ export async function runSteps({ launch, baseUrl, captureDir, groups }) {
   if (totalSteps === 0) throw new Error("webkit-dom: no steps to run");
   fs.mkdirSync(captureDir, { recursive: true });
   let failed = 0;
+  let skipped = 0;
   let budgetUsed = 0;
   let browser = await launch();
   try {
@@ -247,12 +273,15 @@ export async function runSteps({ launch, baseUrl, captureDir, groups }) {
           budgetUsed = 0;
         }
         budgetUsed += weight;
-        if (!(await runStep(browser, { baseUrl, captureDir, module, initScript, name, body }))) failed += 1;
+        const outcome = await runStep(browser, { baseUrl, captureDir, module, initScript, name, body });
+        if (outcome === false) failed += 1;
+        else if (outcome === "skipped") skipped += 1;
       }
     }
   } finally {
     await browser.close();
   }
+  if (skipped > 0) console.log(`${skipped} step(s) skipped`);
   return failed;
 }
 

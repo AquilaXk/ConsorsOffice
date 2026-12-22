@@ -66,6 +66,7 @@ test("parseOnlyMode accepts unset/empty, zoom, hwp, pd489, pd490, pd492, pd493, 
   assert.equal(parseOnlyMode(""), null);
   assert.equal(parseOnlyMode("zoom"), "zoom");
   assert.equal(parseOnlyMode("hwp"), "hwp");
+  assert.equal(parseOnlyMode("cursorp2"), "cursorp2");
   assert.equal(parseOnlyMode("pd489"), "pd489");
   assert.equal(parseOnlyMode("pd490"), "pd490");
   assert.equal(parseOnlyMode("pd492"), "pd492");
@@ -243,6 +244,44 @@ test("selectShardGroups preserves group initScript and runSteps installs it befo
     assert.match(capture, /\[page-crash\]/, "renderer crash must be recorded in failure capture");
     assert.doesNotMatch(capture, /\[page-close\]/, "expected context close during cleanup must not log spurious page-close");
   } finally {
+    fs.rmSync(captureDir, { recursive: true, force: true });
+  }
+});
+
+test("runSteps reports a skipped HWP step when the editor bundle is missing instead of counting it passed", async () => {
+  const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-webkit-dom-skip-"));
+  const lines = [];
+  const originalLog = console.log;
+  let bodyRan = false;
+  console.log = (...args) => lines.push(args.join(" "));
+  const fakeLaunch = async () => ({
+    async newContext() {
+      const page = {
+        setDefaultTimeout() {},
+        on() {},
+        async addInitScript() {},
+        async goto() {},
+        async evaluate() { return { ok: false, status: 404 }; },
+        async waitForSelector() { throw new Error("waitForSelector must not run without a bundle"); },
+        frames() { return []; },
+      };
+      return { async newPage() { return page; }, async close() {} };
+    },
+    async close() {},
+  });
+  try {
+    const failed = await runSteps({
+      launch: fakeLaunch,
+      baseUrl: "http://127.0.0.1:9999",
+      captureDir,
+      groups: [{ module: "HWP", steps: [["missing-bundle", async () => { bodyRan = true; }]] }],
+    });
+    assert.equal(failed, 0);
+    assert.equal(bodyRan, false, "the step body does not run without the editor bundle");
+    assert.ok(lines.some((line) => line.startsWith("skip hwp: missing-bundle") && line.includes("hwp-studio/index.html 404")), `explicit skip line: ${JSON.stringify(lines)}`);
+    assert.equal(lines.at(-1), "1 step(s) skipped");
+  } finally {
+    console.log = originalLog;
     fs.rmSync(captureDir, { recursive: true, force: true });
   }
 });

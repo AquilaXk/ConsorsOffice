@@ -25,18 +25,23 @@ async function fakeProvider(page, answers) {
   });
 }
 
-/**
- * Opens the panel, picks a local provider (no key needed) and sends `prompt`; resolves when the answer's buttons are on screen:
- * 바꾸기 for an edit of what is there (previewed), 유지 for new content (already typed into the document as a draft, PD-386).
- */
-export async function askCopilot(page, prompt, answers) {
-  if (answers) await fakeProvider(page, answers);
+/** Opens the panel and picks a local provider (no key needed); leaves the panel ready for a prompt. */
+export async function openCopilotPanel(page) {
   if (!(await page.isVisible(PANEL_MODEL))) await page.click("#btn-copilot-toggle");
   const configured = await page.$eval(PANEL_MODEL, (el) => !/모델 선택/.test(el.textContent));
   if (!configured) {
     await page.click(PANEL_MODEL);
     await page.click('#copilot-model-menu button[data-quick-kind="ollama"]');
   }
+}
+
+/**
+ * Opens the panel, picks a local provider (no key needed) and sends `prompt`; resolves when the answer's buttons are on screen:
+ * 바꾸기 for an edit of what is there (previewed), 유지 for new content (already typed into the document as a draft, PD-386).
+ */
+export async function askCopilot(page, prompt, answers) {
+  if (answers) await fakeProvider(page, answers);
+  await openCopilotPanel(page);
   await page.fill("#copilot-input", prompt);
   await page.click("#btn-copilot-send");
   await page.waitForSelector(REVIEW_BUTTONS);

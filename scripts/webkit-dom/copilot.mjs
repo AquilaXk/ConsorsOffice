@@ -194,6 +194,72 @@ export const copilotSlideSteps = [
     await page.waitForFunction((left) => Math.abs(document.querySelector("#slide-canvas-layer .slide-el").getBoundingClientRect().left - left) < 2, before.left);
   }],
 
+  ["SLIDE: ghost text prediction appears in a text box, Esc dismisses it, Tab inserts it, and one undo removes it", async (page) => {
+    await page.route("**/api/ipc", async (route) => {
+      const body = JSON.parse(route.request().postData() || "{}");
+      const payload = body.command === "run_smart_assistant" ? JSON.parse(body.payload || "{}") : {};
+      if (payload.action === "copilot_list_models") {
+        return route.fulfill({ json: { status: "ok", models: [{ id: "fixture-model", name: "fixture-model" }] } });
+      }
+      if (payload.action === "copilot_run") {
+        if (payload.lightweight) {
+          return route.fulfill({ json: { status: "ok", mode: "ask", reply: "이어지는 예측 구절입니다.", operations: [], locations: [] } });
+        }
+        return route.fulfill({ json: { status: "ok", mode: "ask", reply: "확인", operations: [], locations: [] } });
+      }
+      return route.continue();
+    });
+    if (!(await page.isVisible(PANEL_MODEL))) await page.click("#btn-copilot-toggle");
+    await page.click(PANEL_MODEL);
+    await page.click('#copilot-model-menu button[data-quick-kind="ollama"]');
+    await page.click("#btn-copilot-more");
+    assert.equal(await page.isVisible("#btn-copilot-ghost"), true, "SLIDE shows the text prediction item");
+    await page.click("#btn-copilot-ghost");
+    assert.equal(await page.getAttribute("#btn-copilot-ghost", "aria-pressed"), "true");
+
+    await page.evaluate(() => {
+      globalThis.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({
+        kind: "textbox", x: 120, y: 160, w: 360, h: 90, text: "슬라이드 초안 문장 ",
+      });
+    });
+    const boxSelector = "#slide-canvas-layer .slide-el-textbox";
+    await page.dblclick(boxSelector);
+    await page.keyboard.press("End");
+    await page.keyboard.type("계속 ");
+    await page.waitForSelector(".eo-copilot-ghost-overlay");
+
+    const geometry = await page.evaluate(() => {
+      const overlay = document.querySelector(".eo-copilot-ghost-overlay");
+      const box = document.querySelector("#slide-canvas-layer .slide-el-textbox");
+      const card = overlay.parentElement;
+      const r = overlay.getBoundingClientRect(), c = card.getBoundingClientRect();
+      return {
+        insideBox: box.contains(overlay),
+        insideCard: r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5,
+        inStage: Boolean(overlay.closest("#slide-canvas-layer")),
+      };
+    });
+    assert.equal(geometry.insideBox, false, "ghost overlay sits outside the editable text node");
+    assert.equal(geometry.insideCard, true, "ghost overlay stays inside the text box card bounds");
+    assert.equal(geometry.inStage, true);
+
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".eo-copilot-ghost-overlay", { state: "detached" });
+    assert.equal((await page.textContent(boxSelector)).trim(), "슬라이드 초안 문장 계속");
+
+    await page.keyboard.type("더 ");
+    await page.waitForSelector(".eo-copilot-ghost-overlay");
+    await page.keyboard.press("Tab");
+    await page.waitForSelector(".eo-copilot-ghost-overlay", { state: "detached" });
+    assert.equal(await page.textContent(boxSelector), "슬라이드 초안 문장 계속 더 이어지는 예측 구절입니다.");
+
+    await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="studio-undo"]')?.click());
+    await page.waitForFunction(() => {
+      const text = document.querySelector("#slide-canvas-layer .slide-el-textbox")?.textContent || "";
+      return text === "슬라이드 초안 문장 계속 더 ";
+    });
+  }],
+
   ["a new slide opens as a blank thumbnail with its layout, its title is typed, and the real slide replaces it", async (page) => {
     const title = "새 슬라이드의 제목";
     await askCopilot(page, "슬라이드를 추가해 주세요", [[{ op: "slide.add", title, bullets: ["첫째", "둘째"], layout: "twoColumn" }]]);

@@ -9519,3 +9519,16 @@
 - **Alternatives rejected** 제안 검토에서 컨트롤 문단 교체를 계속 거부(아래에 삽입 단추가 나오지 않음), 제안 검토만 열고 적용 검사 생략(제자리 교체가 브리지 오류까지 가서 실패), `WORD_WEB_ONLY`를 다시 비우지 않고 표 시험을 늘리기(이미 빈 집합).
 - **Verified by** `.scratch/report-doc-menu-controls.md`, `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-copilot-bridge-controls.mjs scripts/test-copilot-edit-mode-pd386.mjs scripts/test-webui-native-menu.mjs`, 전체 Node 시험, `cargo test -p consorsoffice-desktop native_menu`.
 - **Revisit when** DOC 창에서도 인라인 컨트롤이 든 문단의 아래에 삽입을 화면 단추로 열 때, HWP 미리보기에서 제자리 교체를 미리 비활성화할 때.
+
+## PD-556: SLIDE 텍스트 개체 편집으로 텍스트 예측 확대(HWP 내장 편집기 제외)
+- **Status** Implemented (QA 요청 2026-12-23, QA 승인 대기). UI: `crates/consorsoffice-app/ui/{copilot-ghost.js,copilot-ui.js,slide-canvas-controller.js}`, 시험: `scripts/{test-webui-copilot-ghost-slide-pd556.mjs,webkit-dom/copilot.mjs,node-test-weights.json}`, 문서: `docs/{policy-decisions.md,architecture.md}`.
+- **Context** `copilot-ghost.js`의 캐럿 끝 감지와 오버레이 배치, 수락·해제 경로가 `#doc-editor`와 DOC 모듈 전용이었고 `copilot-ui.js`도 다른 모듈에서 텍스트 예측 항목을 숨겼다. SLIDE 글상자·표 셀은 편집 중 `[contenteditable="plaintext-only"]` 노드가 되지만 편집 DOM이 카드마다 새로 만들어지고 스타일·줌·Undo 기록도 슬라이드 덱 경로를 쓴다. HWP는 내장 편집기가 불투명 출처 샌드박스 iframe의 WASM 편집기라 셸이 iframe DOM·캐럿·입력 이벤트를 직접 읽거나 오버레이를 옮길 수 없다.
+- **Decision (`PD-556`)**
+  1. **SLIDE 텍스트 예측**: `copilot-ghost.js`가 활성 모듈 DOC·SLIDE 모두에서 캐럿 끝 문맥을 찾는다. SLIDE는 `#slide-canvas-layer` 안의 편집 중인 `plaintext-only` 노드(글상자·표 셀)를 대상으로 삼고, 오버레이는 편집 노드 밖 `.slide-el` 카드에 붙이며 편집 노드 사각형 안으로 폭·높이를 제한한다. 요청은 `module: "SLIDE"`와 현재 텍스트를 담은 `context.slide`를 보낸다. `copilot-ui.js`는 DOC·SLIDE에서 텍스트 예측 항목을 보인다.
+  2. **수락·해제·되돌리기**: Tab 수락은 현재 편집 노드 끝에 예측 문자열을 넣고 입력 이벤트로 슬라이드 개체 `text`를 갱신하며, 직전 스냅숏을 AI 편집 1단계로 기록해 실행 취소 한 번으로 되돌린다. `slide-canvas-controller.js`는 이 수락 입력에서 인라인 편집 스냅숏을 중복 기록하지 않는다. Esc·화살표·입력 변경·클릭·포커스 이탈은 오버레이를 닫는다.
+  3. **HWP 보류 근거와 선행 작업**: 셸은 불투명 출처 iframe과 MessagePort RPC만 쓰고(`hwp-host.js`의 `FRAME_SANDBOX`·`call`), 편집기 쪽은 문단 범위 읽기·일괄 편집·미리보기·캐럿 사각형 조회만 노출한다(`apps/hwp-studio/src/embed/rpc-router.ts`, `copilot-bridge.ts`). 캐럿 끝 감지·Tab/Esc 가로채기·오버레이 그리기·되돌리기 가능한 삽입을 하려면 편집기 안 예측 오버레이와 입력 훅, 셸-편집기 예측 요청 중계, 편집기 번들 재빌드가 선행돼야 한다.
+- **Why** 이미 `plaintext-only` 편집과 스냅숏 Undo를 공유하는 SLIDE 글상자·표 셀은 셸 DOM 안에서 같은 예측 경로를 쓸 수 있어 바로 동작한다. 구조가 다른 HWP를 억지로 넣지 않고 근거와 선행 작업을 분리한다.
+- **Trade-offs** SLIDE 오버레이는 카드 사각형을 넘지 않도록 잘라 긴 예측이 여러 줄로 접히거나 상자 아래쪽에서 일부 가려질 수 있다. HWP 편집에서는 이번 변경 뒤에도 텍스트 예측 항목이 보이지 않는다.
+- **Alternatives rejected** HWP에 셸 오버레이만 띄우기(iframe이 키 이벤트를 먼저 가져 Tab 수락·Esc 해제가 불가), `previewCopilotText`를 예측 표시에 직접 쓰기(문서 모델을 임시 변경하고 입력마다 왕복이 필요해 자동완성 오버레이가 아님), DOC 전용 셀렉터를 유지(같은 코드를 슬라이드용으로 복제).
+- **Verified by** `node --test scripts/test-webui-copilot-ghost-slide-pd556.mjs` 및 관련 DOC 코파일럿·슬라이드 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 스위트, WebKit DOM 단계(실행 결과는 `.scratch/report-copilot-ghost-expand.md`).
+- **Revisit when** HWP 내장 편집기 브리지에 예측 오버레이·입력 훅이 생기거나 SLIDE 제목·본문 자리표시자 영역까지 예측 범위를 넓힐 때.

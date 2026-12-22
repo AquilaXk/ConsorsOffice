@@ -85,7 +85,13 @@
       editingSessionKey = "";
       node.setAttribute("contenteditable", "plaintext-only");
       node.focus?.();
-      const onInput = () => { beginInlineUndoOnce(key); onCommit(String(node.textContent || "")); noteActivity?.(); };
+      const onInput = () => {
+        const ghostAccepted = node.dataset?.eoGhostAccepted === "1";
+        if (ghostAccepted) delete node.dataset.eoGhostAccepted;
+        else beginInlineUndoOnce(key);
+        onCommit(String(node.textContent || ""));
+        noteActivity?.();
+      };
       const onBlur = () => {
         node.removeAttribute("contenteditable");
         node.removeEventListener("input", onInput);

@@ -209,7 +209,7 @@
       }
       modelUi.syncModelButton();
       const ghostBtn = byId("btn-copilot-ghost");
-      if (ghostBtn) ghostBtn.hidden = mod !== "DOC";
+      if (ghostBtn) ghostBtn.hidden = mod !== "DOC" && mod !== "SLIDE";
       syncSendButton();
       const plusBtn = byId("btn-copilot-plus");
       if (plusBtn) plusBtn.disabled = running || !isModuleSupported(mod);

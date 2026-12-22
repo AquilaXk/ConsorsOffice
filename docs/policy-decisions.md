@@ -9663,3 +9663,19 @@
 - **Alternatives rejected** 그림을 data URL로 `eoWordMeta`에 직접 넣기(저장·Undo 스냅숏 비대), 테마 색을 별도 입력 상자로 받기(공유 색 선택기 재사용 원칙 위반), `w:background` 색만 남기고 그림 무시(패리티 잔여 유지).
 - **Verified by** `cargo test -p consorsoffice-formats --test doc_page_look_pd446 --test page_frame --test doc_core_enhancements_pd474`(51 통과), `cargo test -p consorsoffice-app --test doc_page_look_ipc_pd446 --test doc_core_ipc_pd474`(12 통과), `cargo test -p consorsoffice-app --lib page_look`(3 통과), `cargo fmt --check`, `node --test scripts/test-webui-doc-page-color-pd565.mjs scripts/test-webui-doc-page-look-pd446.mjs scripts/test-webui-doc-options-pd462.mjs scripts/test-webui-color-picker.mjs`(33 통과), `node scripts/check-repo-hygiene.mjs`, 실제 WebKit 캡처 `.scratch/captures-doc-page-color/`와 `layout-check.json`(위반 0).
 - **Revisit when** 구역별 그림 채우기·그림 반복·자르기 옵션이나 `w:themeColor` 가져오기를 요구받을 때, 또는 DOCX 배경 그림의 대체 텍스트 보존이 필요해질 때.
+
+## PD-566: 구현된 기능과 빠진 기능이 섞인 패리티 `일부` 5행 분리
+- **Status** Implemented (패리티 잔여 정리). 시험: `scripts/test-webui-parity-remainder9-pd566.mjs`, `scripts/node-test-weights.json`, 문서: `docs/{office-parity.md,parity/doc.md,parity/hwp.md,parity/sheet.md,parity/slide.md,parity/pages.md,policy-decisions.md}`.
+- **Context** 문서 `편지 ▸ 필드 작성 및 삽입`, 한글 `문서 암호 변경 및 해제`, 시트 `빠른 채우기`, 슬라이드 `전환 ▸ 타이밍 ▸ 소리`, Pages `도형으로 마스크·선택 항목으로 마스크`는 주 기능은 이미 구현돼 있는데 빠진 세부 옵션이 같은 행에 적혀 있어 `일부`로 남아 있었다. 메모에 적힌 빠진 항목이 정말 없는지 코드에서 다시 확인해 각각 주 행은 `같음`으로 올리고 빠진 부분은 하위 행으로 분리한다.
+- **Decision (`PD-566`)**
+  1. **문서 편지**: `ui/doc-mailings-ui.js`의 주소 블록·인사말·규칙 대화상자와 `ui/doc-mailmerge-data.js`의 `{{GREETING:...}}`·`{{IF:...}}`·`{{SKIPIF:...}}`·`{{NEXT}}` 평가를 `같음`으로 두고, 대화형 입력(Ask·Fill-in)과 Merge Record #·Set Bookmark 규칙은 평가하지 않는다는 `없음` 행을 더한다.
+  2. **한글 암호 변경**: `file:change-password`(`embed/password-change-dialog.ts`·`embed/save-password.ts`)의 변경·해제 대화상자를 `같음`으로 두고, 공식 대화상자의 보안 수준(보통·높음) 표시는 `없음`, 열 때 입력한 현재 암호 확인은 열기 암호를 보관하지 않는 PD-396 정책이라 `범위 밖` 행으로 뗀다.
+  3. **시트 빠른 채우기**: `ui/sheet-flash-fill.js`·`whatif/flash_fill.rs`의 규칙 기반 채우기를 `같음`으로 두고, 날짜·숫자 서식 변환·떨어진 열·입력 중 미리 보기 제안은 `없음` 행으로 뗀다.
+  4. **슬라이드 전환 소리**: `ui/slide-show-setup.js`의 `없음`·고른 파일·`[다른 소리…]` 목록과 재생·포맷 왕복을 `같음`으로 두고, 번들 소리 목록은 `없음` 행으로 뗀다(애니메이션 효과음 목록과 별개).
+  5. **Pages 마스크**: `ui/doc-object-layer.js`의 7종 도형 `clip-path` 마스크·선택 항목 마스크·DOCX `a:prstGeom` 왕복을 `같음`으로 두고, 자유 곡선·사용자 지정 도형 마스크는 `없음` 행으로 뗀다.
+  6. **요약 갱신**: 항목 662 → 668, 같음 496 → 501, 일부 71 → 66, 없음 19 → 24, 범위 밖 76 → 77로 고치고 범위 안 같음 비율을 84.8%로 적는다.
+- **Why** 구현된 기능을 `일부`로 뭉뚱그려 두면 잔여 격차가 실제보다 크게 보이고, 빠진 하위 기능도 표에서 바로 읽히지 않는다. 행을 나눠 주 기능과 빠진 기능을 따로 세면 다음 작업의 범위가 분명해진다.
+- **Trade-offs** 하위 행 이름에 `▸`로 상위 항목을 붙여 표 행 수가 6개 늘었고, 한글의 현재 암호 확인은 구현할 수 있지만 PD-396(열기 암호 비보관) 결정을 유지해 `범위 밖`으로 분류했다.
+- **Alternatives rejected** 빠진 기능을 구현해 `일부 → 같음`으로 올리기(이번 작업은 표와 코드 대조 마감이며, Ask·Fill-in 대화형 병합·번들 소리 파일·자유 곡선 마스크는 새 설계·자산이 필요), 주 행을 `일부`로 유지하고 메모만 보강(잔여 66행 판단 근거가 흐려짐).
+- **Verified by** `node --test scripts/test-webui-parity-remainder9-pd566.mjs`, 전체 Node 스위트, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 68942223 HEAD`.
+- **Revisit when** 하위 `없음` 행(대화형 편지 병합 규칙·한글 보안 수준 표시·시트 빠른 채우기 날짜 변환·슬라이드 번들 소리·Pages 자유 마스크)을 구현하거나 PD-396의 열기 암호 비보관 정책을 바꿀 때.

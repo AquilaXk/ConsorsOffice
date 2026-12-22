@@ -1,10 +1,10 @@
 (function (host) {
   "use strict";
 
-  // The page setup of the sheet window (PD-213): the 쪽 설정 dialog and the print area commands. The tab and item names are
-  // those of the Korean spreadsheet help (쪽 설정: 쪽 / 여백 / 시트): 쪽 (용지 방향, 용지 크기, 배율 with 확대/축소
-  // 배율 and 자동 맞춤 by 용지 너비 and 용지 높이), 여백 (위쪽, 아래쪽, 왼쪽, 오른쪽, 머리글, 꼬리말, 쪽 가운데에 배치), 시트 (인쇄
-  // 영역, 인쇄 제목 with 반복할 행 and 반복할 열, 행/열 머리글, 눈금 선); the 머리글/바닥글 tab, 쪽 순서 and the other print
+  // The page setup of the sheet window (PD-213): the 페이지 설정 dialog and the print area commands. The tab and item names
+  // follow the Korean spreadsheet dialog (페이지 설정: 페이지 / 여백 / 시트): 페이지 (용지 방향, 용지 크기, 확대/축소
+  // with 배율 and 용지 크기에 맞춤 by 너비 and 높이), 여백 (위쪽, 아래쪽, 왼쪽, 오른쪽, 머리글, 바닥글, 페이지 가운데에 배치), 시트 (인쇄
+  // 영역, 인쇄 제목 with 반복할 행 and 반복할 열, 행/열 머리글, 눈금선); the 머리글/바닥글 tab, 페이지 순서 and the other print
   // options have no model in the engine. The orientation cards and the margin grid are the reference editor's edit-paper
   // dialog frame (`doc-page-setup.js`). The setup is the engine's `page` JSON (`sheet_page_json.rs`): margins in thousandths
   // of an inch, rows and columns 1-based. Each change is one undo step over the layout store (`sheet-view-ui.js`).
@@ -29,7 +29,7 @@
   const MSG_ROWS = "반복할 행이 올바르지 않습니다 (예: 1:2)";
   const MSG_COLS = "반복할 열이 올바르지 않습니다 (예: A:B)";
   const MSG_SCALE = "배율은 " + MIN_PERCENT + "에서 " + MAX_PERCENT + " 사이여야 합니다";
-  const MSG_FIT = "맞출 쪽 수는 " + MAX_FIT_PAGES + " 이하여야 합니다";
+  const MSG_FIT = "맞출 페이지 수는 " + MAX_FIT_PAGES + " 이하여야 합니다";
   const MSG_MARGIN = "여백은 558.8mm 이하여야 합니다";
 
   const round1 = (v) => Math.round(v * 10) / 10;
@@ -307,8 +307,8 @@
     // ---- the manual page breaks (삽입 > 페이지 나누기, PD-391) ----------------------------------------------------------------
     // `rowBreaks` and `colBreaks` of a page setup hold the first row or column of each new page (1-based, at least 2).
     const MESSAGES = {
-      first: "첫 행이나 첫 열 앞에는 쪽을 나눌 수 없음",
-      none: "제거할 쪽 나누기가 없음",
+      first: "첫 행이나 첫 열 앞에는 페이지를 나눌 수 없음",
+      none: "제거할 페이지 나누기가 없음",
     };
 
     // The lines the commands act on: a selected row or column header names its axis, a cell names both.
@@ -337,7 +337,7 @@
         }
         if (rows) withBreaks(name, "rowBreaks", rows);
         if (cols) withBreaks(name, "colBreaks", cols);
-        return "쪽 나누기 삽입";
+        return "페이지 나누기 삽입";
       });
     }
 
@@ -353,7 +353,7 @@
         }
         if (hasRow) withBreaks(name, "rowBreaks", page.rowBreaks.filter((r) => r !== at.row));
         if (hasCol) withBreaks(name, "colBreaks", (layoutApi.pageOf(name)?.colBreaks ?? []).filter((c) => c !== at.col));
-        return "쪽 나누기 제거";
+        return "페이지 나누기 제거";
       });
     }
 
@@ -366,7 +366,7 @@
         }
         const { rowBreaks, colBreaks, ...rest } = page;
         layoutApi.setPage(name, rest);
-        return "모든 쪽 나누기 원래대로";
+        return "모든 페이지 나누기 원래대로";
       });
     }
 
@@ -407,7 +407,7 @@
         if (percent === 100) delete page.scale;
         else page.scale = { percent };
         layoutApi.setPage(name, page);
-        return "배율: " + percent + "%";
+        return "확대/축소 배율: " + percent + "%";
       });
     }
 

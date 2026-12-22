@@ -68,12 +68,12 @@ test("the three commands set, take away and clear the breaks of the active sheet
   assert.deepEqual([page().rowBreaks, page().colBreaks], [[5, 8], [3]], "column A has no line to break before");
   await select("A1");
   await act("break-insert");
-  assert.equal(h.document.getElementById("status-command-feedback").textContent, "첫 행이나 첫 열 앞에는 쪽을 나눌 수 없음");
+  assert.equal(h.document.getElementById("status-command-feedback").textContent, "첫 행이나 첫 열 앞에는 페이지를 나눌 수 없음");
   await select("C5");
   await act("break-remove");
   assert.deepEqual([page().rowBreaks, page().colBreaks], [[8], undefined]);
   await act("break-remove");
-  assert.equal(h.document.getElementById("status-command-feedback").textContent, "제거할 쪽 나누기가 없음");
+  assert.equal(h.document.getElementById("status-command-feedback").textContent, "제거할 페이지 나누기가 없음");
   await act("break-reset");
   assert.deepEqual(page(), {}, "nothing is left of the setup");
   h.userClick(studioItem(h.document, "studio-undo"));

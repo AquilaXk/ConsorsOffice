@@ -4775,9 +4775,9 @@
             </div>
           </div>
           <div class="dialog-section">
-            <div class="dialog-section-title">배율</div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="sp-scale-percent" type="radio" name="sp-scale" value="percent" /> 확대/축소 배율</label><input id="sp-percent" class="dialog-input" type="number" step="1" min="10" max="400" aria-label="확대/축소 배율" /><span class="dialog-unit">%</span></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="sp-scale-fit" type="radio" name="sp-scale" value="fit" /> 자동 맞춤</label><label class="dialog-label" for="sp-fit-width">용지 너비</label><input id="sp-fit-width" class="dialog-input" type="number" step="1" min="0" max="1000" /><span class="dialog-unit">쪽</span><label class="dialog-label" for="sp-fit-height">용지 높이</label><input id="sp-fit-height" class="dialog-input" type="number" step="1" min="0" max="1000" /><span class="dialog-unit">쪽</span></div>
+            <div class="dialog-section-title">확대/축소</div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sp-scale-percent" type="radio" name="sp-scale" value="percent" /> 배율</label><input id="sp-percent" class="dialog-input" type="number" step="1" min="10" max="400" aria-label="배율" /><span class="dialog-unit">%</span></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sp-scale-fit" type="radio" name="sp-scale" value="fit" /> 용지 크기에 맞춤</label><label class="dialog-label" for="sp-fit-width">너비</label><input id="sp-fit-width" class="dialog-input" type="number" step="1" min="0" max="1000" /><span class="dialog-unit">페이지</span><label class="dialog-label" for="sp-fit-height">높이</label><input id="sp-fit-height" class="dialog-input" type="number" step="1" min="0" max="1000" /><span class="dialog-unit">페이지</span></div>
           </div>
         </div>
         <div class="dialog-body" id="sp-pane-margin" role="tabpanel" aria-labelledby="sp-tab-margin" data-sp-pane="margin" hidden>
@@ -4793,7 +4793,7 @@
             </div>
           </div>
           <div class="dialog-section">
-            <div class="dialog-section-title">쪽 가운데에 배치</div>
+            <div class="dialog-section-title">페이지 가운데에 배치</div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="sp-center-h" type="checkbox" /> 가로</label><label class="dialog-checkbox"><input id="sp-center-v" type="checkbox" /> 세로</label></div>
           </div>
         </div>
@@ -6512,10 +6512,10 @@
 
     <dialog id="doc-cell-border-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="doc-cell-border-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="doc-cell-border-title">셀 테두리/배경</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-tabs" role="tablist" aria-label="셀 테두리/배경">
+        <div class="dialog-title"><span id="doc-cell-border-title">테두리 및 음영</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-tabs" role="tablist" aria-label="테두리 및 음영">
           <button type="button" class="dialog-tab active" role="tab" id="doc-cb-tab-border" aria-selected="true" aria-controls="doc-cb-pane-border" data-doc-cb-tab="border">테두리</button>
-          <button type="button" class="dialog-tab" role="tab" id="doc-cb-tab-bg" aria-selected="false" aria-controls="doc-cb-pane-bg" tabindex="-1" data-doc-cb-tab="bg">배경</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-cb-tab-bg" aria-selected="false" aria-controls="doc-cb-pane-bg" tabindex="-1" data-doc-cb-tab="bg">음영</button>
         </div>
         <div class="dialog-body" id="doc-cb-pane-border" role="tabpanel" aria-labelledby="doc-cb-tab-border" data-doc-cb-pane="border">
           <div class="dialog-row"><span class="dialog-label">선 종류</span><div class="dialog-radio-group sheet-line-choices" role="radiogroup" aria-label="선 종류"><button type="button" class="sheet-line-item" role="radio" aria-checked="false" data-border-line="thin" title="가는 실선" aria-label="가는 실선"></button><button type="button" class="sheet-line-item" role="radio" aria-checked="false" data-border-line="thick" title="굵은 실선" aria-label="굵은 실선"></button><button type="button" class="sheet-line-item" role="radio" aria-checked="false" data-border-line="dashed" title="파선" aria-label="파선"></button><button type="button" class="sheet-line-item" role="radio" aria-checked="false" data-border-line="dotted" title="점선" aria-label="점선"></button><button type="button" class="sheet-line-item" role="radio" aria-checked="false" data-border-line="double" title="이중 실선" aria-label="이중 실선"></button></div></div>
@@ -6524,9 +6524,9 @@
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><svg id="doc-cell-border-preview" class="sheet-border-preview" viewBox="0 0 120 72" role="img" aria-label="미리 보기"></svg><div class="sheet-border-positions" role="group" aria-label="테두리"><button type="button" aria-pressed="false" data-border-pos="t">위쪽</button><button type="button" aria-pressed="false" data-border-pos="b">아래쪽</button><button type="button" aria-pressed="false" data-border-pos="l">왼쪽</button><button type="button" aria-pressed="false" data-border-pos="r">오른쪽</button><button type="button" aria-pressed="false" data-border-pos="h">가로 중심선</button><button type="button" aria-pressed="false" data-border-pos="v">세로 중심선</button></div></div>
         </div>
         <div class="dialog-body" id="doc-cb-pane-bg" role="tabpanel" aria-labelledby="doc-cb-tab-bg" data-doc-cb-pane="bg" hidden>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="doc-cell-bg-none" type="radio" name="doc-cell-bg-mode" value="none" />채우기 없음</label><label class="dialog-checkbox"><input id="doc-cell-bg-solid" type="radio" name="doc-cell-bg-mode" value="solid" />면색</label></div>
-          <div class="dialog-row"><span class="dialog-label">면색</span><div id="doc-cell-bg-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="면색" aria-label="면색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-cell-bg-color" type="color" value="#ffffff" aria-label="면색" /><div id="doc-cell-bg-color-palette" class="sb-hl-palette" hidden></div></div></div>
-          <div class="dialog-row"><span class="dialog-label">견본</span><output id="doc-cell-bg-sample" class="sheet-color-sample"></output></div>
+          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="doc-cell-bg-none" type="radio" name="doc-cell-bg-mode" value="none" />채우기 없음</label><label class="dialog-checkbox"><input id="doc-cell-bg-solid" type="radio" name="doc-cell-bg-mode" value="solid" />채우기</label></div>
+          <div class="dialog-row"><span class="dialog-label">채우기</span><div id="doc-cell-bg-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="채우기" aria-label="채우기"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-cell-bg-color" type="color" value="#ffffff" aria-label="채우기" /><div id="doc-cell-bg-color-palette" class="sb-hl-palette" hidden></div></div></div>
+          <div class="dialog-row"><span class="dialog-label">미리 보기</span><output id="doc-cell-bg-sample" class="sheet-color-sample"></output></div>
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-cell-border-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
@@ -6537,7 +6537,7 @@
 
     <dialog id="doc-table-props-dialog" class="tool-dialog" aria-labelledby="doc-table-props-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="doc-table-props-title">표/셀 속성</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-title"><span id="doc-table-props-title">표 속성</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <div class="dialog-section">
             <div class="dialog-section-title">셀 크기</div>
@@ -7095,7 +7095,7 @@
         <div class="dialog-title"><span id="slide-para-dialog-title">단락</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <div class="dialog-row"><label class="dialog-label" for="slide-para-target">적용 대상</label><select id="slide-para-target" class="sb-combo dialog-select"><option value="all" selected>개체 전체</option></select><label class="dialog-label" for="slide-para-level">개요 수준</label><input id="slide-para-level" type="number" min="0" max="4" step="1" value="0" class="dialog-input" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-para-align">정렬</label><select id="slide-para-align" class="sb-combo dialog-select"><option value="left">왼쪽 맞춤</option><option value="center">가운데 맞춤</option><option value="right">오른쪽 맞춤</option><option value="justify">양쪽 맞춤</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="slide-para-align">맞춤</label><select id="slide-para-align" class="sb-combo dialog-select"><option value="left">왼쪽</option><option value="center">가운데</option><option value="right">오른쪽</option><option value="justify">양쪽</option></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-para-bullet">글머리 기호</label><select id="slide-para-bullet" class="sb-combo dialog-select"><option value="">없음</option><option value="•">• 둥근 글머리 기호</option><option value="–">– 대시 글머리 기호</option><option value="■">■ 네모 글머리 기호</option><option value="○">○ 속이 빈 원형 글머리 기호</option><option value="✓">✓ 확인 표시 글머리 기호</option></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-para-number">번호 매기기</label><select id="slide-para-number" class="sb-combo dialog-select"><option value="">없음</option><option value="arabicPeriod">1. 2. 3.</option><option value="arabicParenR">1) 2) 3)</option><option value="alphaUcPeriod">A. B. C.</option><option value="alphaLcPeriod">a. b. c.</option><option value="romanUcPeriod">I. II. III.</option></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-para-line">줄 간격</label><input id="slide-para-line" type="number" min="0.5" max="5" step="0.1" value="1" class="dialog-input" /><span class="dialog-unit">배</span></div>

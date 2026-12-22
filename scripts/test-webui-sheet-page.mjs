@@ -128,7 +128,7 @@ test("a field that is wrong keeps the dialog open with its reason and changes no
   t.fire(t.field("scale-fit"));
   t.type("fit-width", 1001);
   await t.apply();
-  assert.equal(t.status(), "맞출 쪽 수는 1000 이하여야 합니다");
+  assert.equal(t.status(), "맞출 페이지 수는 1000 이하여야 합니다");
   assert.equal(t.layout.pageOf("Sheet1"), null, "nothing was applied");
 });
 

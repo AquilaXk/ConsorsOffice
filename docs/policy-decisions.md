@@ -9405,3 +9405,17 @@
 - **Alternatives rejected** 구현된 `위치` 행을 `일부`로 두기(코드와 표 불일치), 풍선 모드 셋 중 하나를 빈 항목으로 두기(죽은 메뉴), 테두리 이름을 웹에만 고치기(웹·macOS 메뉴 문구 불일치).
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 테스트, 전체 webkit-dom, `cargo test -p consorsoffice-desktop native_menu`, `cargo fmt --check`/`cargo clippy`(Rust 라벨 변경).
 - **Revisit when** 다음 패리티 잔여(검토 창 풍선 레이아웃, 나머지 표시 옵션, 슬라이드 전환·애니메이션 갤러리)를 다룰 때.
+
+## PD-550: DOC·SHEET·SLIDE 대화상자 용어를 MS Office 한국어판으로 동기화
+
+- **Status** Implemented (QA 요청 2026-12-22). UI: `crates/consorsoffice-app/ui/{index.html,sheet-page.js,sheet-shape-ui.js}`, 시험: `scripts/{test-webui-ms-dialog-terms.mjs,test-webui-doc-image-table-pd251.mjs,test-webui-sheet-page.mjs,test-webui-sheet-page-breaks.mjs,node-test-weights.json}`, 문서: `docs/{parity/doc.md,parity/sheet.md,parity/slide.md,policy-decisions.md}`.
+- **Context** 일부 대화상자가 이전 참조(한셀·한글) 명칭을 그대로 써서 MS Office 한국어판과 달랐다. DOC 테두리 대화상자의 `배경`·`면색`·`견본`·`표/셀 속성`, SHEET 페이지 설정의 `쪽`·`쪽 가운데에 배치`·`자동 맞춤`·`용지 너비`·`용지 높이`와 페이지 나누기 피드백, SHEET 도형의 `둥근 직사각형`·`말풍선`, SLIDE 단락 대화상자의 `정렬` 라벨이 남아 있었다.
+- **Decision (`PD-550`)**
+  1. **DOC**: `doc-cell-border-dialog` 기본 제목·탭을 `테두리 및 음영`·`테두리`/`음영`으로 하고 음영 탭 항목을 `채우기`·`미리 보기`로 맞춘다. `doc-table-props-dialog` 정적 제목을 `표 속성`으로 둔다.
+  2. **SHEET**: `sheet-page-dialog`를 `확대/축소`(`배율`, `용지 크기에 맞춤`, `너비`·`높이`, 단위 `페이지`)와 `페이지 가운데에 배치`로 고치고, 페이지 나누기 상태·안내 문구의 `쪽`을 `페이지`로 맞춘다. `sheet-shape-dialog`·`sheet-shape-ui.js` 도형 이름을 `모서리가 둥근 직사각형`·`설명선`으로 통일한다.
+  3. **SLIDE**: `slide-para-dialog` 정렬 항목 라벨을 `맞춤`, 선택 목록을 `왼쪽`·`가운데`·`오른쪽`·`양쪽`으로 맞춘다.
+- **Why** 같은 기능을 부르는 대화상자 항목 이름을 MS Office 공식 한국어 명칭으로 통일해 참조 앱과 메뉴·시험의 용어가 어긋나지 않게 한다.
+- **Trade-offs** HWP 앱의 자체 메뉴·대화상자 이름(`셀 테두리/배경`, `표/셀 속성`, `면색`)은 그대로이고, 공유 대화상자는 DOC 기본값을 쓴다. `doc-table-props-dialog`의 정적 제목은 `표 속성`으로 바뀌어 문서 창 메뉴와 같아진다.
+- **Alternatives rejected** 대화상자별로 한글/한셀/영문 표기를 섞어 유지(같은 항목의 이름이 창마다 달라짐), 내부 ID·데이터 속성까지 변경(저장·왕복·시험 계약 불필요 파손).
+- **Verified by** `node --test scripts/test-webui-ms-dialog-terms.mjs scripts/test-webui-doc-image-table-pd251.mjs scripts/test-webui-sheet-page.mjs scripts/test-webui-sheet-page-breaks.mjs scripts/test-webui-sheet-shapes-pd425.mjs scripts/test-webui-slide-parity-pd427.mjs scripts/test-webui-dialog-fill.mjs`, 전체 Node 스위트, `node scripts/check-repo-hygiene.mjs`, 전체 WebKit DOM, `.scratch/shots/`.
+- **Revisit when** HWP 공유 대화상자에서도 DOC 기본값 대신 HWP 명칭이 필요해 모듈별 대화상자 오버라이드를 분리하거나, MS 한국어판 대화상자 실화면으로 추가 항목을 대조할 때.

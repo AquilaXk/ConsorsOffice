@@ -65,7 +65,7 @@
 | 삽입 ▸ 표 | 추천 피벗 테이블 | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |
 | 삽입 ▸ 표 | 표 | ≠? 표 삽입 | 같음 | ui/sheet-table-ui.js | 공식 대화상자 이름을 도움말에서 확인하지 못함 |
 | 삽입 ▸ 일러스트레이션 | 그림 | 그림 | 같음 | ui/sheet-media-ui.js | |
-| 삽입 ▸ 일러스트레이션 | 도형 | 도형 | 같음 | ui/sheet-shape-ui.js, ui/sheet-object-arrange.js, `sheet_shapes.rs`, `ods_shapes.rs`, PD-426, PD-468 | 7종 + 텍스트 상자. 그룹화·회전·대칭·2중 그라데이션 채우기 및 XLSX(`<xdr:sp>`·`<xdr:grpSp>`·`<a:gradFill>`)·ODS(`<table:shapes>`·`<draw:custom-shape>`·`<draw:g>`·`<draw:gradient>`) 왕복과 PDF 출력을 지원 |
+| 삽입 ▸ 일러스트레이션 | 도형 | 도형 | 같음 | ui/sheet-shape-ui.js, ui/sheet-object-arrange.js, `sheet_shapes.rs`, `ods_shapes.rs`, PD-426, PD-468 | 7종 + 텍스트 상자. 공식 이름 `모서리가 둥근 직사각형`·`설명선`. 그룹화·회전·대칭·2중 그라데이션 채우기 및 XLSX(`<xdr:sp>`·`<xdr:grpSp>`·`<a:gradFill>`)·ODS(`<table:shapes>`·`<draw:custom-shape>`·`<draw:g>`·`<draw:gradient>`) 왕복과 PDF 출력을 지원 |
 | 삽입 ▸ 일러스트레이션 | 아이콘·3D 모델·다이어그램 개체·스크린샷 | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |
 | 삽입 ▸ 추가 기능 | 추가 기능 가져오기 | — | 범위 밖 | | 상점·계정 연동 |
 | 삽입 ▸ 차트 | 추천 차트 | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |
@@ -90,7 +90,7 @@
 | 페이지 레이아웃 ▸ 페이지 설정 | 나누기 ▸ 페이지 나누기 삽입·제거·모든 페이지 나누기 원래대로 | 같은 이름 | 같음 | ui/sheet-page.js | |
 | 페이지 레이아웃 ▸ 페이지 설정 | 배경 | ≠ 파일 ▸ 배경…·배경 삭제 | 같음 | ui/sheet-bg-ui.js, `xlsx_drawings.rs`, `xlsx_sheet_writer.rs`, PD-470 | 페이지 레이아웃 탭이 없어 `파일` 메뉴의 `페이지 설정…` 아래에 둔 구성 차이. PNG·JPEG 바둑판식 화면 배경·`<picture r:id>` XLSX 왕복·인쇄 제외·ODS 저장 손실 안내·1단계 실행 취소를 지원한다 |
 | 페이지 레이아웃 ▸ 페이지 설정 | 인쇄 제목 | ≠? 반복할 행·열 | 같음 | ui/sheet-page.js | 공식 이름을 도움말에서 확인하지 못함 |
-| 페이지 레이아웃 ▸ 크기 조정 | 너비·높이·배율 | ≠ 페이지 설정 ▸ 확대/축소 배율·자동 맞춤 | 같음 | ui/sheet-page.js | 용지 너비·높이에 자동 맞춤 |
+| 페이지 레이아웃 ▸ 크기 조정 | 너비·높이·배율 | ≠ 페이지 설정 ▸ 확대/축소 배율·용지 크기에 맞춤 | 같음 | ui/sheet-page.js | 페이지 설정 대화상자 `확대/축소`의 `배율`·`용지 크기에 맞춤`(너비·높이, 단위 `페이지`), 여백 탭 `페이지 가운데에 배치` |
 | 페이지 레이아웃 ▸ 시트 옵션 | 눈금선 보기·인쇄 | ≠ 보기 ▸ 눈금선, 페이지 설정 ▸ 눈금선(인쇄) | 같음 | ui/sheet-view-options.js, ui/sheet-page.js, PD-444 | 시트 옵션 그룹이 없어 보기와 페이지 설정으로 나뉨. 화면 눈금선은 시트마다 파일에 저장 |
 | 페이지 레이아웃 ▸ 시트 옵션 | 제목 보기·인쇄 | ≠? 머리글 | 같음 | ui/sheet-view-options.js | 공식 이름을 도움말에서 확인하지 못함 |
 | 페이지 레이아웃 ▸ 정렬 | 앞으로 가져오기·뒤로 보내기·선택 창·맞춤·그룹·회전 | ≠ 서식 ▸ 정렬(맨 앞으로·앞으로·뒤로·맨 뒤로·선택 창…·맞춤·그룹화·회전) | 같음 | ui/sheet-object-arrange.js, `sheet_object_arrange.rs`, `xlsx_drawings/group.rs`, `ods_shapes.rs`, PD-468 | 페이지 레이아웃 탭이 없어 `서식 ▸ 정렬`에 둔 구성 차이. 차트·그림·도형 공통 Z-순서, 맞춤(6종)·간격 동일(가로/세로), 그룹·그룹 해제·다시 그룹, 90° 회전·좌우/상하 대칭을 1단계 실행 취소로 처리하며 XLSX·ODS에 저장한다 |

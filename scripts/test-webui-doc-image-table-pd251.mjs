@@ -104,7 +104,7 @@ test("toolbar, menus, native menu and dialogs expose verbatim Hangul terms for �
 
   const borderDlg = document.getElementById("doc-cell-border-dialog");
   assert.equal(borderDlg.querySelector(".dialog-title span")?.textContent, "테두리 및 음영");
-  assert.deepEqual([...borderDlg.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["테두리", "배경"]);
+  assert.deepEqual([...borderDlg.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["테두리", "음영"]);
   assert.deepEqual(
     [...borderDlg.querySelectorAll("[data-border-line]")].map((b) => b.getAttribute("title")),
     ["가는 실선", "굵은 실선", "파선", "점선", "이중 실선"],
@@ -119,7 +119,7 @@ test("toolbar, menus, native menu and dialogs expose verbatim Hangul terms for �
   );
   assert.deepEqual(
     [...borderDlg.querySelectorAll("#doc-cb-pane-bg .dialog-checkbox")].map((l) => l.textContent.trim()),
-    ["채우기 없음", "면색"],
+    ["채우기 없음", "채우기"],
   );
 
   const propsDlg = document.getElementById("doc-table-props-dialog");
@@ -327,7 +327,7 @@ test("table cell border/background, column width dialog, equal column widths,sav
   sandbox.dispatchWindowKeydown({ key: "y", ctrlKey: true });
   await flushAsyncTurns(20);
 
-  // 3. Apply 셀 테두리/배경 on header row (0,0)..(0,2): 없음 preset + 이중 실선 on top & bottom + 면색 #FFF2CC.
+  // 3. Apply 테두리 및 음영 on header row (0,0)..(0,2): 없음 preset + 이중 실선 on top & bottom + 채우기 #FFF2CC.
   const liveTable = () => editor.querySelector("table.doc-inline-table");
   const liveCell = (r, c) => liveTable().querySelectorAll("tr")[r].children[c];
   selection.addRange(rangeOf(liveCell(0, 0), 0, liveCell(0, 2), 0));

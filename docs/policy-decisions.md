@@ -9462,3 +9462,18 @@
 - **Alternatives rejected** Pages에서 `Ctrl+H`를 유지한 채 문구만 바꾸기(공식 키 불일치), `눈금자 보기`를 상태 표시줄에만 두기(메뉴·단축키에서 찾을 수 없음), HWP 네이티브 메뉴에서 세 글자 효과를 빼기(도구줄과 다른 메뉴가 됨), 외부 프로젝트 이름을 고지 문구까지 지우기(라이선스 고지 훼손).
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 테스트, 전체 webkit-dom, `cargo test -p consorsoffice-desktop native_menu`, `.scratch/report-official-ux.md`.
 - **Revisit when** Pages 공용 파일 메뉴 이름(`신규`·`열기`·`최근 사용 열기`)을 창별로 분기하거나, HWP 서식 메뉴 순서를 공식 도움말과 더 세밀하게 맞출 때.
+
+## PD-554: 코파일럿 작성기·인라인 입력칸 슬래시 명령과 편집 UX 회귀 보강
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{copilot-inline.js,copilot-mentions.js,copilot-ui.js,index.html}`, 시험: `scripts/{test-webui-copilot-inline-pd528.mjs,webkit-dom/copilot-pd528.mjs}`, 문서: `docs/policy-decisions.md`.
+- **Context** PD-532가 인라인 빠른 편집(`Ctrl+Alt+K`/`⌥⌘K`, 선택 플로팅 바), 편집기 `/` 슬래시 명령, 작성기·인라인 `@` 멘션, Pages 손실·단축키 인식을 이미 넣었지만 `/` 명령 목록은 `#doc-editor`에만 있었고 코파일럿 작성기(`#copilot-input`)와 인라인 입력칸(`#copilot-inline-input`)에서는 동작하지 않았다. 인라인 빠른 편집이 기존 미리보기 수락·거절 흐름까지 이어지는지, `/`·`@` 후보의 키보드 이동과 선택 삽입이 동작하는지, Pages에서 `Ctrl+Shift+K`가 주석 추가로 남고 `Ctrl+Alt+K`가 인라인 편집을 여는지도 회귀 시험이 비어 있었다. 멘션 오류 문구도 상한·첨부 문맥 같은 정책 용어를 화면에 노출했다.
+- **Decision (`PD-554`)**
+  1. **작성기·인라인 슬래시 명령**: `copilot-inline.js`의 명령 목록에 `prompt`를 두고 `createComposerSlashController`를 더해 `#copilot-composer-slash-menu`와 `#copilot-inline-slash-menu`를 연다. 후보 목록은 같은 `SLASH_COMMANDS`를 쓰고 `ArrowUp`/`ArrowDown`/`Home`/`End`/`Tab`/`Enter`/`Escape`로 이동·닫기·선택한다. 선택하면 `/질의`만 지우고 명령 안내 문장을 입력값에 넣어 커서를 문장 뒤에 두며 자동 전송하지 않는다. `@` 멘션 질의가 열려 있으면 겹쳐 열지 않는다.
+  2. **인라인 메뉴 배치**: 인라인 바의 `/`·`@` 목록은 입력칸이 아니라 인라인 바 아래에 뜨도록 `createComposerSlashController`와 `createMentionController`에 `getAnchorBox`·`menuPreferred`를 허용해 바와 겹치지 않게 조정했다. 작성기 안의 목록은 기존처럼 입력칸 위에 뜬다.
+  3. **문구 정리**: 멘션 오류를 `64KB 이하의 파일만 첨부할 수 있습니다.`·`문맥은 4개까지 첨부할 수 있습니다`·`선택한 영역이 없습니다`·`지원하지 않는 파일 형식입니다.`·`읽기 전용 문서에서는 편집할 수 없습니다`로 바꾸고, Pages 단축키 안내를 `주석 추가`·`인라인 편집`으로 맞췄다. 인라인 바 Pages 배지는 `Pages · 저장 제외 N종`으로 표시하고 툴팁에 손실 항목과 Pages 단축키를 함께 둔다.
+  4. **회귀 시험 보강**: 인라인 빠른 편집의 미리보기 수락·거절, 편집기 `/` 목록의 키보드 이동, 작성기·인라인 `/` 목록과 선택 삽입, `@` 후보의 방향키·Home·End·활성 항목 삽입, Pages `Ctrl+Shift+K` 주석 추가·`Ctrl+Alt+K` 인라인 편집 격리와 Pages 배지 문구를 Node와 WebKit DOM 시험에 넣었다.
+- **Why** 편집기와 같은 슬래시 명령 목록을 코파일럿 입력창에서도 키보드로 쓸 수 있게 하고, 이미 구현된 PD-532 기능의 흐름을 시험으로 고정해 다음 UX 변경에서 같은 단절이 다시 생기지 않게 한다.
+- **Trade-offs** 작성기에서 `/` 명령을 고르면 바로 실행하지 않고 편집 가능한 지시 문장을 넣으므로 한 번 더 확인·수정해야 하지만, 의도치 않은 전송을 막는다. 인라인 바 메뉴는 바 아래에 뜨므로 화면 아래쪽에서는 뷰포트에 맞춰 위로 뒤집힌다. 내장 HWP iframe 내부 `/` 슬래시 지원은 PD-532와 같이 별도 브리지가 필요해 남긴다.
+- **Alternatives rejected** 작성기 `/` 명령 선택 시 즉시 전송(잘못된 문맥으로 편집이 실행될 위험), 편집기 슬래시 메뉴를 작성기에서 재사용(같은 팝업이 두 입력칸의 위치·포커스·`aria-activedescendant`를 다투게 됨), 인라인 입력칸 기준 메뉴 위쪽 배치(인라인 바 머리글·명령 칩을 가림).
+- **Verified by** `node --test scripts/test-webui-copilot-inline-pd528.mjs scripts/test-webui-no-explanations.mjs scripts/test-design-guard.mjs scripts/test-webui-copilot-panel-ui-pd388.mjs`, `node scripts/check-repo-hygiene.mjs`, 전체 Node 스위트, WebKit DOM `copilot-pd528` 단계, `.scratch/captures-copilot-edit-ux/` 전/후 캡처.
+- **Revisit when** 내장 HWP 편집기 브리지에 슬래시·멘션 트리거를 넘기거나, 작성기 명령을 선택 즉시 실행하는 흐름으로 바꿀 때.

@@ -321,11 +321,11 @@
     const name = clipUtf8(sanitizeLabel(file.name) || "파일", MAX_MENTION_LABEL_BYTES);
     const ext = fileExtensionOf(name);
     if (!ALLOWED_FILE_EXTS.has(ext)) {
-      return { ok: false, error: "지원하지 않는 텍스트 파일 형식입니다." };
+      return { ok: false, error: "지원하지 않는 파일 형식입니다." };
     }
     const size = Number(file.size);
     if (Number.isFinite(size) && size > MAX_ATTACH_FILE_BYTES) {
-      return { ok: false, error: "첨부 파일 크기 상한(64KB)을 초과했습니다." };
+      return { ok: false, error: "64KB 이하의 파일만 첨부할 수 있습니다." };
     }
     let raw = "";
     if (typeof file.slice === "function" && typeof file.text === "function") {
@@ -338,7 +338,7 @@
       return { ok: false, error: "파일 내용을 읽을 수 없습니다." };
     }
     if (utf8Len(raw) > MAX_ATTACH_FILE_BYTES) {
-      return { ok: false, error: "첨부 파일 크기 상한(64KB)을 초과했습니다." };
+      return { ok: false, error: "64KB 이하의 파일만 첨부할 수 있습니다." };
     }
     if (raw.includes("\u0000")) {
       return { ok: false, error: "텍스트 파일만 첨부할 수 있습니다." };
@@ -356,6 +356,8 @@
       getActiveModule,
       onNotify,
       onChange,
+      getAnchorBox,
+      menuPreferred = "up",
     } = deps;
     const icons = host.__CONSORSOFFICE_ICONS__;
     const popup = host.__CONSORSOFFICE_COPILOT_POPUP__;
@@ -419,7 +421,7 @@
         return true;
       }
       if (attached.length >= MAX_MENTIONS) {
-        onNotify?.(`첨부 문맥은 최대 ${MAX_MENTIONS}개까지 가능합니다`);
+        onNotify?.(`문맥은 ${MAX_MENTIONS}개까지 첨부할 수 있습니다`);
         return false;
       }
       attached.push(normalized);
@@ -512,7 +514,7 @@
       const resolved = option.resolve?.();
       if (resolved) {
         if (resolved.kind === "selection" && !String(resolved.content || "").trim()) {
-          onNotify?.("현재 선택된 영역이 없습니다");
+          onNotify?.("선택한 영역이 없습니다");
         } else {
           addMention(resolved);
         }
@@ -557,9 +559,9 @@
       textarea.setAttribute("aria-expanded", "true");
       if (menuEl.id) textarea.setAttribute("aria-controls", menuEl.id);
       if (nodes[activeIdx]?.id) textarea.setAttribute("aria-activedescendant", nodes[activeIdx].id);
-      const box = textarea.getBoundingClientRect?.();
+      const box = (getAnchorBox ? getAnchorBox() : null) || textarea.getBoundingClientRect?.();
       if (box && popup?.placeMenu) {
-        popup.placeMenu({ view, menu: menuEl, box, preferred: "up", align: "start", gap: 6 });
+        popup.placeMenu({ view, menu: menuEl, box, preferred: menuPreferred, align: "start", gap: 6 });
       }
     }
 

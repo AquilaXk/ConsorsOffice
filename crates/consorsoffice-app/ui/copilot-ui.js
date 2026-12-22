@@ -49,7 +49,7 @@
       copilotActions.setPresenceCursorHook?.((cursor) => (cursor ? presence.attachCursor(cursor) : presence.detachCursor()));
     }
     const streamApi = host.__CONSORSOFFICE_COPILOT_STREAM__;
-    let turnCounter = 0, historyMenu = null, moreMenu = null, plusMenu = null, modeMenu = null, mentionsCtrl = null, inlineCtrl = null;
+    let turnCounter = 0, historyMenu = null, moreMenu = null, plusMenu = null, modeMenu = null, mentionsCtrl = null, inlineCtrl = null, composerSlashCtrl = null;
     const messages = [];
     const resizerControl = host.__CONSORSOFFICE_COPILOT_THREAD_VIEW__.createResizerControl({
       document, minWidth: MIN_WIDTH, maxWidth: MAX_WIDTH, defaultWidth: DEFAULT_WIDTH,
@@ -254,6 +254,7 @@
       const inputEl = byId("copilot-input");
       if (!inputEl) return;
       preferredMode = ASK_ONLY_MODULES.has(getActiveModule()) ? "ask" : "edit";
+      composerSlashCtrl?.closeMenu?.();
       inputEl.value = ex.prompt;
       autoGrowTextarea(inputEl);
       renderWelcome();
@@ -333,6 +334,7 @@
         plusMenu?.close();
         modeMenu?.close();
         mentionsCtrl?.closeMenu?.();
+        composerSlashCtrl?.closeMenu?.();
         panelExtras?.hideRail();
         const pagesRow = byId("copilot-pages-row");
         if (pagesRow) pagesRow.hidden = true;
@@ -394,7 +396,7 @@
       document, invokeIpc, usageTracker, modelUi,
       isRunning: () => running || regenerating,
       getHistoryTail: (n) => buildHistoryPayload(n),
-      onAcceptSuggestion: (text) => { const el = byId("copilot-input"); if (!el) return; el.value = text; autoGrowTextarea(el); renderWelcome(); syncComposerControls(); el.focus(); },
+      onAcceptSuggestion: (text) => { const el = byId("copilot-input"); if (!el) return; composerSlashCtrl?.closeMenu?.(); el.value = text; autoGrowTextarea(el); renderWelcome(); syncComposerControls(); el.focus(); },
       onNotify: (t) => setStatusFeedback?.(t),
     }) || null;
     const resetSessionExtras = () => (panelExtras ? panelExtras.resetSession() : usageTracker?.reset());
@@ -442,6 +444,7 @@
           autoGrowTextarea(inputEl);
         }
         mentionsCtrl?.clear?.();
+        composerSlashCtrl?.closeMenu?.();
       }
       turnCounter += 1;
       const turnId = "turn-" + turnCounter;
@@ -760,7 +763,7 @@
       resetAnchorAndUsage: () => { sessionAnchor?.resetSession(true); resetSessionExtras(); },
       recordTurnUsage: (u) => usageTracker?.record?.(u, u.lastContextTokens),
       notifyAndRender: (msg) => { if (msg) setStatusFeedback?.(msg); renderThread(); },
-      clearComposerInput: () => { const el = byId("copilot-input"); if (el) { el.value = ""; autoGrowTextarea(el); } },
+      clearComposerInput: () => { const el = byId("copilot-input"); if (el) { el.value = ""; autoGrowTextarea(el); } composerSlashCtrl?.closeMenu?.(); },
       onRestored: () => { renderThread(); syncComposerControls(); },
       dismissPreview,
       ensureModelConfigured: () => { if (modelUi.isConfigured()) return true; modelUi.openDialog(undefined, undefined, "전송하기 전에 API 키를 입력하거나 로컬 모델을 선택해 주세요."); return false; },
@@ -777,6 +780,7 @@
       const inputEl = byId("copilot-input");
       const prompt = host.__CONSORSOFFICE_COPILOT_TEXT__.clipUtf8Bytes(String(inputEl?.value || "").trim(), MAX_PROMPT_BYTES);
       if (!prompt) return undefined;
+      composerSlashCtrl?.closeMenu?.();
       if (running) {
         if (panelExtras?.enqueue(prompt)) {
           if (inputEl) { inputEl.value = ""; autoGrowTextarea(inputEl); }
@@ -865,6 +869,7 @@
         panelExtras?.onDraftChanged(messages.at(-1)?.id || "");
       });
       inputEl?.addEventListener("keydown", (ev) => {
+        if (composerSlashCtrl?.handleKeydown?.(ev)) return;
         if (mentionsCtrl?.handleKeydown?.(ev)) return;
         if (ev.key === "Enter" && !ev.shiftKey) {
           const ts = Number(ev.timeStamp);
@@ -898,6 +903,10 @@
         skipKeydownBind: true, getActiveModule, copilotActions, sheetDataStore: deps.sheetDataStore, slideDeckState: deps.slideDeckState, onNotify: (t) => setStatusFeedback?.(t),
       }) || null;
       mentionsCtrl?.bind?.();
+      composerSlashCtrl = host.__CONSORSOFFICE_COPILOT_INLINE__?.createComposerSlashController?.({
+        document, textarea: inputEl, menuEl: byId("copilot-composer-slash-menu"),
+      }) || null;
+      composerSlashCtrl?.bind?.();
       inlineCtrl = host.__CONSORSOFFICE_COPILOT_INLINE__?.createInlineController?.({
         document, getActiveModule, isModuleSupported, isRunning: () => running || regenerating, copilotActions, selectionCommands: SELECTION_COMMANDS,
         isImeComposing, sheetDataStore: deps.sheetDataStore, slideDeckState: deps.slideDeckState,
@@ -949,6 +958,7 @@
       copilotGhost?.dismiss?.();
       inlineCtrl?.dismissAll?.();
       mentionsCtrl?.clear?.();
+      composerSlashCtrl?.closeMenu?.();
     }
 
     return {

@@ -76,6 +76,23 @@ export const copilotPd528Steps = [
     const mentionText = await page.locator("#copilot-mention-row .eo-copilot-mention-label").first().textContent();
     assert.equal(mentionText, "@현재 문서");
 
+    // 3b. `/` slash commands in the composer input: candidate list, keyboard move, prompt insertion
+    await page.fill("#copilot-input", "/");
+    await page.waitForSelector("#copilot-composer-slash-menu:not([hidden])");
+    assert.equal(await page.locator('#copilot-composer-slash-menu [role="option"]').count(), 9, "bare / lists every slash command in the composer");
+    await page.focus("#copilot-input");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await page.locator('#copilot-composer-slash-menu [aria-selected="true"]').getAttribute("data-slash-id"), "rewrite");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.getElementById("copilot-composer-slash-menu").hidden === true);
+    await page.fill("#copilot-input", "/요");
+    await page.waitForSelector("#copilot-composer-slash-menu:not([hidden])");
+    assert.equal(await page.locator('#copilot-composer-slash-menu [role="option"]').count(), 1, "composer /요 filters to 요약");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.getElementById("copilot-composer-slash-menu").hidden === true);
+    assert.equal(await page.inputValue("#copilot-input"), "내용을 요약해 줘", "selecting a slash command inserts its prompt without sending");
+    await page.fill("#copilot-input", "");
+
     // 4. Pages mode awareness: pages-ui sync updates Pages badge & real save-loss attributes directly
     await page.evaluate(() => {
       const ed = document.getElementById("doc-editor");

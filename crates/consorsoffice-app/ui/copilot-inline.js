@@ -67,20 +67,20 @@
   }
 
   const SLASH_COMMANDS = Object.freeze([
-    { id: "inline", label: "코파일럿 편집…", icon: "message-square", keywords: ["편집", "코파일럿", "inline", "edit", "ai"] },
-    { id: "rewrite", command: "rewrite", label: "다시 쓰기", icon: "pencil", keywords: ["다시", "다듬기", "rewrite"] },
-    { id: "summarize", command: "summarize", label: "요약", icon: "file-doc", keywords: ["요약", "summarize", "summary"] },
-    { id: "shorten", command: "shorten", label: "더 짧게", icon: "text-cursor", keywords: ["짧게", "줄이기", "shorten"] },
-    { id: "lengthen", command: "lengthen", label: "더 길게", icon: "text-cursor", keywords: ["길게", "늘리기", "lengthen"] },
-    { id: "fix_spelling", command: "fix_spelling", label: "맞춤법 수정", icon: "pencil", keywords: ["맞춤법", "교정", "spelling", "grammar"] },
-    { id: "translate", command: "translate", label: "번역", icon: "message-square", keywords: ["번역", "translate"] },
-    { id: "visualize_table", command: "visualize_table", label: "표로 시각화", icon: "table", keywords: ["표", "시각화", "table"] },
-    { id: "continue", label: "이어 쓰기", icon: "pencil", keywords: ["이어", "계속", "초안", "continue", "write"] },
+    { id: "inline", label: "코파일럿 편집…", prompt: "내용을 편집해 줘", icon: "message-square", keywords: ["편집", "코파일럿", "inline", "edit", "ai"] },
+    { id: "rewrite", command: "rewrite", label: "다시 쓰기", prompt: "내용을 다시 써 줘", icon: "pencil", keywords: ["다시", "다듬기", "rewrite"] },
+    { id: "summarize", command: "summarize", label: "요약", prompt: "내용을 요약해 줘", icon: "file-doc", keywords: ["요약", "summarize", "summary"] },
+    { id: "shorten", command: "shorten", label: "더 짧게", prompt: "내용을 더 짧게 다듬어 줘", icon: "text-cursor", keywords: ["짧게", "줄이기", "shorten"] },
+    { id: "lengthen", command: "lengthen", label: "더 길게", prompt: "내용을 더 길게 써 줘", icon: "text-cursor", keywords: ["길게", "늘리기", "lengthen"] },
+    { id: "fix_spelling", command: "fix_spelling", label: "맞춤법 수정", prompt: "맞춤법을 고쳐 줘", icon: "pencil", keywords: ["맞춤법", "교정", "spelling", "grammar"] },
+    { id: "translate", command: "translate", label: "번역", prompt: "영어로 번역해 줘", icon: "message-square", keywords: ["번역", "translate"] },
+    { id: "visualize_table", command: "visualize_table", label: "표로 시각화", prompt: "표를 시각화해 줘", icon: "table", keywords: ["표", "시각화", "table"] },
+    { id: "continue", label: "이어 쓰기", prompt: "이어서 써 줘", icon: "pencil", keywords: ["이어", "계속", "초안", "continue", "write"] },
   ]);
 
   const PAGES_SHORTCUT_HINT = Object.freeze({
-    mac: "주석 ⇧⌘K · 인라인 ⌥⌘K",
-    other: "주석 Ctrl+Shift+K · 인라인 Ctrl+Alt+K",
+    mac: "주석 추가 ⇧⌘K · 인라인 편집 ⌥⌘K",
+    other: "주석 추가 Ctrl+Shift+K · 인라인 편집 Ctrl+Alt+K",
   });
 
   function isMacEnv() {
@@ -270,6 +270,191 @@
     return { left: 80, right: 320, top: 120, bottom: 140, width: 240, height: 20 };
   }
 
+  // 작성기·인라인 입력칸의 `/` 명령 목록. 항목을 고르면 입력값에 명령 안내 문장을 넣고 초점을 입력칸에 남긴다.
+  function createComposerSlashController(deps) {
+    const { document, textarea, menuEl, getAnchorBox, preferred = "up" } = deps;
+    const view = document.defaultView || host;
+    const icons = host.__CONSORSOFFICE_ICONS__;
+    const popup = host.__CONSORSOFFICE_COPILOT_POPUP__;
+    const mentionsApi = host.__CONSORSOFFICE_COPILOT_MENTIONS__;
+
+    let openMatch = null;
+    let visibleOptions = [];
+    let activeIdx = 0;
+    let composing = false;
+
+    function closeMenu() {
+      openMatch = null;
+      visibleOptions = [];
+      activeIdx = 0;
+      if (!menuEl) return;
+      menuEl.hidden = true;
+      textarea?.setAttribute?.("aria-expanded", "false");
+      textarea?.removeAttribute?.("aria-activedescendant");
+    }
+
+    function syncActive() {
+      if (!menuEl) return;
+      const opts = Array.from(menuEl.querySelectorAll('[role="option"]'));
+      opts.forEach((el, idx) => {
+        const active = idx === activeIdx;
+        el.setAttribute("aria-selected", active ? "true" : "false");
+        if (active) {
+          if (el.id) textarea?.setAttribute?.("aria-activedescendant", el.id);
+          el.scrollIntoView?.({ block: "nearest" });
+        }
+      });
+    }
+
+    function chooseOption(option) {
+      if (!option || !openMatch || !textarea) return;
+      const match = openMatch;
+      const val = String(textarea.value || "");
+      const insert = String(option.prompt || option.label || "");
+      const next = val.slice(0, match.start) + insert + val.slice(match.end);
+      const caret = match.start + insert.length;
+      closeMenu();
+      textarea.value = next;
+      if (typeof textarea.setSelectionRange === "function") {
+        textarea.setSelectionRange(caret, caret);
+      } else {
+        textarea.selectionStart = caret;
+        textarea.selectionEnd = caret;
+      }
+      textarea.dispatchEvent?.(typeof view.Event === "function" ? new view.Event("input", { bubbles: true }) : { type: "input", target: textarea });
+      textarea.focus?.();
+    }
+
+    function renderMenu() {
+      if (!menuEl || !textarea) return;
+      if (visibleOptions.length === 0) {
+        closeMenu();
+        return;
+      }
+      activeIdx = Math.max(0, Math.min(activeIdx, visibleOptions.length - 1));
+      const menuId = menuEl.id || "copilot-composer-slash-menu";
+      const nodes = visibleOptions.map((opt, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = `${menuId}-opt-${idx}`;
+        btn.className = "eo-copilot-popup-item eo-copilot-slash-option";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", idx === activeIdx ? "true" : "false");
+        btn.dataset.slashId = opt.id;
+        const icon = document.createElement("span");
+        icon.className = "eo-copilot-popup-icon";
+        icon.setAttribute("aria-hidden", "true");
+        icons?.setIcon?.(document, icon, opt.icon || "message-square");
+        const txt = document.createElement("span");
+        txt.textContent = opt.label;
+        btn.appendChild(icon);
+        btn.appendChild(txt);
+        btn.addEventListener("mousedown", (ev) => ev.preventDefault());
+        btn.addEventListener("mouseenter", () => {
+          activeIdx = idx;
+          syncActive();
+        });
+        btn.addEventListener("click", () => chooseOption(opt));
+        return btn;
+      });
+      menuEl.replaceChildren(...nodes);
+      menuEl.hidden = false;
+      textarea.setAttribute("aria-expanded", "true");
+      textarea.setAttribute("aria-controls", menuId);
+      if (nodes[activeIdx]?.id) textarea.setAttribute("aria-activedescendant", nodes[activeIdx].id);
+      const box = (getAnchorBox ? getAnchorBox() : null) || textarea.getBoundingClientRect?.();
+      if (box && popup?.placeMenu) {
+        popup.placeMenu({ view, menu: menuEl, box, preferred, align: "start", gap: 6 });
+      }
+    }
+
+    function evaluateTrigger() {
+      if (!textarea || !menuEl || composing) return;
+      const val = String(textarea.value || "");
+      const pos = Number.isInteger(textarea.selectionStart) ? textarea.selectionStart : val.length;
+      const before = val.slice(0, pos);
+      const match = mentionsApi?.findTriggerMatch?.(before, "/", { startOfLine: false, maxQueryLen: MAX_SLASH_QUERY_LEN });
+      if (!match) {
+        closeMenu();
+        return;
+      }
+      // 열려 있는 `@` 멘션 질의가 있으면 그쪽이 최신 트리거이므로 명령 목록을 겹쳐 띄우지 않는다.
+      if (mentionsApi?.findTriggerMatch?.(before, "@", { startOfLine: false, maxQueryLen: 40 })) {
+        closeMenu();
+        return;
+      }
+      const q = match.query.toLowerCase();
+      const options = q
+        ? SLASH_COMMANDS.filter((c) => c.label.toLowerCase().includes(q) || c.keywords.some((k) => k.includes(q)))
+        : [...SLASH_COMMANDS];
+      if (options.length === 0) {
+        closeMenu();
+        return;
+      }
+      openMatch = match;
+      visibleOptions = options;
+      activeIdx = 0;
+      renderMenu();
+    }
+
+    function handleKeydown(ev) {
+      if (!menuEl || menuEl.hidden || visibleOptions.length === 0) return false;
+      if (ev.isComposing || ev.keyCode === 229 || composing) return false;
+      if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        activeIdx = (activeIdx + 1) % visibleOptions.length;
+        syncActive();
+        return true;
+      }
+      if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        activeIdx = (activeIdx - 1 + visibleOptions.length) % visibleOptions.length;
+        syncActive();
+        return true;
+      }
+      if (ev.key === "Home") {
+        ev.preventDefault();
+        activeIdx = 0;
+        syncActive();
+        return true;
+      }
+      if (ev.key === "End") {
+        ev.preventDefault();
+        activeIdx = visibleOptions.length - 1;
+        syncActive();
+        return true;
+      }
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeMenu();
+        return true;
+      }
+      if ((ev.key === "Enter" && !ev.shiftKey) || ev.key === "Tab") {
+        ev.preventDefault();
+        chooseOption(visibleOptions[activeIdx]);
+        return true;
+      }
+      return false;
+    }
+
+    function bind() {
+      if (!textarea) return;
+      textarea.addEventListener("compositionstart", () => { composing = true; closeMenu(); });
+      textarea.addEventListener("compositionend", () => { composing = false; evaluateTrigger(); });
+      textarea.addEventListener("input", () => evaluateTrigger());
+      textarea.addEventListener("click", () => evaluateTrigger());
+      textarea.addEventListener("keyup", (ev) => {
+        if (menuEl && !menuEl.hidden && (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Home" || ev.key === "End")) evaluateTrigger();
+      });
+      document.addEventListener("mousedown", (ev) => {
+        if (!menuEl || menuEl.hidden) return;
+        if (!menuEl.contains(ev.target) && !textarea.contains(ev.target)) closeMenu();
+      });
+    }
+
+    return { bind, closeMenu, evaluateTrigger, handleKeydown, isMenuOpen: () => Boolean(menuEl && !menuEl.hidden) };
+  }
+
   function createInlineController(deps) {
     const {
       document,
@@ -296,6 +481,7 @@
     let inlineState = null;
     let previousFocus = null;
     let inlineMentions = null;
+    let inlineSlash = null;
 
     let slashOpen = false;
     let slashCtx = null;
@@ -321,6 +507,7 @@
 
     function closeInline(restoreFocus = false) {
       const bar = byId("copilot-inline-bar");
+      inlineSlash?.closeMenu?.();
       if (!inlineOpen && (!bar || bar.hidden)) return;
       inlineOpen = false;
       inlineState = null;
@@ -339,7 +526,7 @@
         return true;
       }
       if (mod === "DOC" && !isDocEditable(document)) {
-        onNotify?.("읽기 전용 문서에서는 인라인 편집을 열 수 없습니다");
+        onNotify?.("읽기 전용 문서에서는 편집할 수 없습니다");
         return false;
       }
       if (isRunning?.()) {
@@ -347,6 +534,7 @@
         return false;
       }
       closeSlash();
+      inlineSlash?.closeMenu?.();
       const miniBar = byId("doc-mini-toolbar");
       if (miniBar) miniBar.hidden = true;
 
@@ -367,8 +555,9 @@
       if (pagesChip) {
         if (isPagesMode(document, mod)) {
           const lossItems = collectPagesLossItems(document, { force: true });
-          pagesChip.textContent = lossItems.length > 0 ? "Pages · 제외 " + lossItems.length + "종" : "Pages";
-          pagesChip.title = lossItems.length > 0 ? lossItems.join(", ") : (isMacEnv() ? PAGES_SHORTCUT_HINT.mac : PAGES_SHORTCUT_HINT.other);
+          const shortcutHint = isMacEnv() ? PAGES_SHORTCUT_HINT.mac : PAGES_SHORTCUT_HINT.other;
+          pagesChip.textContent = lossItems.length > 0 ? "Pages · 저장 제외 " + lossItems.length + "종" : "Pages";
+          pagesChip.title = lossItems.length > 0 ? lossItems.join(", ") + " · " + shortcutHint : shortcutHint;
           pagesChip.hidden = false;
         } else {
           pagesChip.hidden = true;
@@ -613,6 +802,8 @@
           textarea: input,
           menuEl: byId("copilot-inline-mention-menu"),
           chipRowEl: byId("copilot-inline-mentions"),
+          menuPreferred: "down",
+          getAnchorBox: () => byId("copilot-inline-bar")?.getBoundingClientRect?.(),
           skipKeydownBind: true,
           getActiveModule,
           copilotActions,
@@ -622,10 +813,21 @@
         });
         inlineMentions.bind();
       }
+      if (input) {
+        inlineSlash = createComposerSlashController({
+          document,
+          textarea: input,
+          menuEl: byId("copilot-inline-slash-menu"),
+          preferred: "down",
+          getAnchorBox: () => byId("copilot-inline-bar")?.getBoundingClientRect?.(),
+        });
+        inlineSlash.bind();
+      }
 
       input?.addEventListener("input", () => syncInlineSendState());
       input?.addEventListener("keydown", (ev) => {
         if (ev.isComposing || ev.keyCode === 229 || isImeComposing?.()) return;
+        if (inlineSlash?.handleKeydown?.(ev)) return;
         if (inlineMentions?.handleKeydown?.(ev)) return;
         if (ev.key === "Escape") {
           ev.preventDefault();
@@ -639,7 +841,7 @@
       closeBtn?.addEventListener("click", () => closeInline(true));
 
       document.addEventListener("mousedown", (ev) => {
-        if (inlineOpen && bar && !bar.contains(ev.target) && !byId("copilot-inline-mention-menu")?.contains?.(ev.target)) {
+        if (inlineOpen && bar && !bar.contains(ev.target) && !byId("copilot-inline-mention-menu")?.contains?.(ev.target) && !byId("copilot-inline-slash-menu")?.contains?.(ev.target)) {
           closeInline(false);
         }
         const slashMenu = byId("copilot-slash-menu");
@@ -720,6 +922,7 @@
     docFlavorMeta,
     syncPagesBadge,
     markPagesLossDirty,
+    createComposerSlashController,
     createInlineController,
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

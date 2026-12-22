@@ -225,6 +225,25 @@ test("/ slash command menu in #doc-editor filters, removes trigger text, and run
   editor.dispatchEvent({ type: "input", target: editor });
   assert.equal(slashMenu.hidden, true, "inline sibling fraction <strong>1</strong>/2 does not trigger slash menu");
 
+  // Slash menu moves by keyboard through all candidates (plain / lists every command).
+  nodes[0].t.data = "/";
+  setSelectionRange(host, document, makeRange(nodes[0].t, 1, 1));
+  editor.dispatchEvent({ type: "input", target: editor });
+  await flushAsyncTurns(2);
+  const allSlash = Array.from(slashMenu.querySelectorAll('[role="option"]'));
+  assert.equal(allSlash.length, 9, "bare / lists every slash command");
+  assert.equal(allSlash[0].dataset.slashId, "inline");
+  editor.dispatchEvent({ type: "keydown", key: "ArrowDown", target: editor });
+  assert.equal(slashMenu.querySelector('[aria-selected="true"]').dataset.slashId, "rewrite");
+  editor.dispatchEvent({ type: "keydown", key: "End", target: editor });
+  assert.equal(slashMenu.querySelector('[aria-selected="true"]').dataset.slashId, "continue");
+  editor.dispatchEvent({ type: "keydown", key: "Home", target: editor });
+  assert.equal(slashMenu.querySelector('[aria-selected="true"]').dataset.slashId, "inline");
+  editor.dispatchEvent({ type: "keydown", key: "ArrowUp", target: editor });
+  assert.equal(slashMenu.querySelector('[aria-selected="true"]').dataset.slashId, "continue");
+  editor.dispatchEvent({ type: "keydown", key: "Escape", target: editor, preventDefault() {} });
+  assert.equal(slashMenu.hidden, true);
+
   // Non-body subtree guard: typing `/` inside comments section must NOT trigger slash menu.
   const commentsSec = document.createElement("section");
   commentsSec.dataset.eoComments = "";
@@ -236,6 +255,87 @@ test("/ slash command menu in #doc-editor filters, removes trigger text, and run
   setSelectionRange(host, document, makeRange(commentTxt, 2, 2));
   editor.dispatchEvent({ type: "input", target: editor });
   assert.equal(slashMenu.hidden, true, "comments section does not trigger slash menu");
+});
+
+test("composer and inline `/` slash menus filter, navigate by keyboard, and insert prompts without running", async () => {
+  const { document, host, sandbox, userClick, runs } = await openHarness();
+  const { editor, nodes } = setDocParagraphs(document, ["작성기 명령 검증 문단입니다."]);
+
+  userClick(document.getElementById("btn-copilot-toggle"));
+  await flushAsyncTurns(4);
+  const input = document.getElementById("copilot-input");
+  const menu = document.getElementById("copilot-composer-slash-menu");
+  input.focus();
+  input.value = "/";
+  input.selectionStart = 1;
+  input.selectionEnd = 1;
+  input.dispatchEvent({ type: "input", target: input });
+  await flushAsyncTurns(2);
+  assert.equal(menu.hidden, false, "composer / opens the slash command listbox");
+  const options = Array.from(menu.querySelectorAll('[role="option"]'));
+  assert.equal(options.length, 9);
+  assert.equal(options[0].getAttribute("aria-selected"), "true");
+  assert.equal(input.getAttribute("aria-activedescendant"), options[0].id);
+  input.dispatchEvent({ type: "keydown", key: "ArrowDown", target: input, preventDefault() {} });
+  assert.equal(menu.querySelector('[aria-selected="true"]').dataset.slashId, "rewrite");
+  assert.equal(input.getAttribute("aria-activedescendant"), menu.querySelector('[aria-selected="true"]').id);
+  input.dispatchEvent({ type: "keydown", key: "End", target: input, preventDefault() {} });
+  assert.equal(menu.querySelector('[aria-selected="true"]').dataset.slashId, "continue");
+  input.dispatchEvent({ type: "keydown", key: "Home", target: input, preventDefault() {} });
+  assert.equal(menu.querySelector('[aria-selected="true"]').dataset.slashId, "inline");
+  input.dispatchEvent({ type: "keydown", key: "ArrowUp", target: input, preventDefault() {} });
+  assert.equal(menu.querySelector('[aria-selected="true"]').dataset.slashId, "continue");
+  input.dispatchEvent({ type: "keydown", key: "Escape", target: input, preventDefault() {} });
+  assert.equal(menu.hidden, true);
+  assert.equal(input.value, "/", "Escape keeps the typed trigger");
+
+  // Filter, choose with Enter, preserve surrounding text and caret, and do not submit.
+  input.value = "앞 /요 뒤";
+  input.selectionStart = 4;
+  input.selectionEnd = 4;
+  input.dispatchEvent({ type: "input", target: input });
+  await flushAsyncTurns(2);
+  const filtered = Array.from(menu.querySelectorAll('[role="option"]'));
+  assert.equal(filtered.length, 1, "filtered to 요약");
+  assert.equal(filtered[0].dataset.slashId, "summarize");
+  input.dispatchEvent({ type: "keydown", key: "Enter", target: input, preventDefault() {} });
+  await flushAsyncTurns(4);
+  assert.equal(menu.hidden, true);
+  assert.equal(input.value, "앞 내용을 요약해 줘 뒤");
+  assert.equal(input.selectionStart, 11, "caret stays after the inserted prompt");
+  assert.equal(runs().length, 0, "inserting a slash command prompt never sends the turn");
+
+  // URL-like input does not open the command menu.
+  input.value = "https://example.com";
+  input.selectionStart = input.value.length;
+  input.dispatchEvent({ type: "input", target: input });
+  await flushAsyncTurns(2);
+  assert.equal(menu.hidden, true, "URL is not a slash command trigger");
+
+  // The inline quick-edit input reuses the same menu on its own surface.
+  editor.focus();
+  setSelectionRange(host, document, makeRange(nodes[0].t, 0, 5));
+  sandbox.dispatchWindowKeydown({ key: "k", ctrlKey: true, altKey: true });
+  await flushAsyncTurns(4);
+  const inlineInput = document.getElementById("copilot-inline-input");
+  const inlineMenu = document.getElementById("copilot-inline-slash-menu");
+  inlineInput.value = "/요";
+  inlineInput.selectionStart = 2;
+  inlineInput.selectionEnd = 2;
+  inlineInput.dispatchEvent({ type: "input", target: inlineInput });
+  await flushAsyncTurns(2);
+  assert.equal(inlineMenu.hidden, false, "inline input / opens its slash menu");
+  assert.equal(inlineMenu.querySelectorAll('[role="option"]').length, 1);
+  inlineInput.dispatchEvent({ type: "keydown", key: "Enter", target: inlineInput, preventDefault() {} });
+  await flushAsyncTurns(2);
+  assert.equal(inlineMenu.hidden, true);
+  assert.equal(inlineInput.value, "내용을 요약해 줘");
+  assert.equal(document.getElementById("copilot-inline-bar").hidden, false, "inline bar stays open after command insertion");
+  inlineInput.dispatchEvent({ type: "keydown", key: "Enter", target: inlineInput, preventDefault() {} });
+  await flushAsyncTurns(16);
+  assert.equal(runs().length, 1);
+  assert.equal(runs()[0].prompt, "내용을 요약해 줘");
+  assert.equal(runs()[0].mode, "edit");
 });
 
 test("@ context mentions attach document/selection/file context with fail-closed bounds", async () => {
@@ -259,6 +359,19 @@ test("@ context mentions attach document/selection/file context with fail-closed
   const opts = Array.from(mentionMenu.querySelectorAll('[role="option"]'));
   assert.ok(opts.some((o) => o.dataset.mentionOpt === "ctx:doc"), "offers @현재 문서");
   assert.ok(opts.some((o) => o.dataset.mentionOpt === "ctx:headings"), "offers @문서 개요");
+
+  // Arrow keys, Home and End move the active candidate and keep aria-activedescendant in sync.
+  input.dispatchEvent({ type: "keydown", key: "ArrowDown", target: input, preventDefault() {} });
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:headings");
+  assert.equal(input.getAttribute("aria-activedescendant"), mentionMenu.querySelector('[aria-selected="true"]').id);
+  input.dispatchEvent({ type: "keydown", key: "End", target: input, preventDefault() {} });
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:headings");
+  input.dispatchEvent({ type: "keydown", key: "Home", target: input, preventDefault() {} });
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:doc");
+  input.dispatchEvent({ type: "keydown", key: "ArrowUp", target: input, preventDefault() {} });
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:headings");
+  input.dispatchEvent({ type: "keydown", key: "ArrowDown", target: input, preventDefault() {} });
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:doc");
 
   // Enter selects active option and does NOT prematurely submit the prompt.
   const notCancelled = input.dispatchEvent({ type: "keydown", key: "Enter", target: input });
@@ -324,6 +437,75 @@ test("@ context mentions attach document/selection/file context with fail-closed
   const newlineLabel = await readTextFileBounded({ name: "a\nb.txt", size: 4, text: async () => "ok" });
   assert.equal(newlineLabel.ok, true);
   assert.equal(newlineLabel.mention.label, "a b.txt", "newline in filename normalized");
+  assert.equal(bigFile.error, "64KB 이하의 파일만 첨부할 수 있습니다.");
+});
+
+test("@ mention keyboard selection attaches the chosen candidate in composer and inline bar", async () => {
+  const { document, host, sandbox, userClick, runs } = await openHarness();
+  const { editor, nodes } = setDocParagraphs(document, ["선택한 문장을 참고해 줘."]);
+  const h1 = document.createElement("h1");
+  h1.textContent = "개요 제목";
+  editor.insertBefore(h1, editor.firstChild);
+
+  userClick(document.getElementById("btn-copilot-toggle"));
+  await flushAsyncTurns(4);
+  const input = document.getElementById("copilot-input");
+  const mentionMenu = document.getElementById("copilot-mention-menu");
+  input.value = "@";
+  input.selectionStart = 1;
+  input.selectionEnd = 1;
+  input.dispatchEvent({ type: "input", target: input });
+  await flushAsyncTurns(2);
+  assert.equal(mentionMenu.hidden, false);
+  const options = Array.from(mentionMenu.querySelectorAll('[role="option"]'));
+  const headingsIdx = options.findIndex((o) => o.dataset.mentionOpt === "ctx:headings");
+  assert.ok(headingsIdx > 0, "heading candidate appears after document and selection");
+  for (let i = 0; i < headingsIdx; i += 1) {
+    input.dispatchEvent({ type: "keydown", key: "ArrowDown", target: input, preventDefault() {} });
+  }
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:headings");
+  input.dispatchEvent({ type: "keydown", key: "Enter", target: input, preventDefault() {} });
+  await flushAsyncTurns(4);
+  const chip = document.querySelector("#copilot-mention-row .eo-copilot-mention-chip");
+  assert.ok(chip);
+  assert.equal(chip.querySelector(".eo-copilot-mention-label").textContent, "@문서 개요");
+  assert.equal(input.value, "");
+  assert.equal(mentionMenu.hidden, true);
+  assert.equal(runs().length, 0);
+  userClick(chip.querySelector(".eo-copilot-mention-remove"));
+  await flushAsyncTurns(2);
+  assert.equal(document.querySelectorAll("#copilot-mention-row .eo-copilot-mention-chip").length, 0);
+  userClick(document.getElementById("btn-copilot-close"));
+  await flushAsyncTurns(2);
+
+  editor.focus();
+  setSelectionRange(host, document, makeRange(nodes[0].t, 0, 4));
+  sandbox.dispatchWindowKeydown({ key: "k", ctrlKey: true, altKey: true });
+  await flushAsyncTurns(4);
+  const inlineInput = document.getElementById("copilot-inline-input");
+  const inlineMenu = document.getElementById("copilot-inline-mention-menu");
+  inlineInput.value = "@";
+  inlineInput.selectionStart = 1;
+  inlineInput.selectionEnd = 1;
+  inlineInput.dispatchEvent({ type: "input", target: inlineInput });
+  await flushAsyncTurns(2);
+  assert.equal(inlineMenu.hidden, false, "inline input @ opens its mention menu");
+  inlineInput.dispatchEvent({ type: "keydown", key: "ArrowDown", target: inlineInput, preventDefault() {} });
+  assert.equal(inlineMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:selection");
+  inlineInput.dispatchEvent({ type: "keydown", key: "Enter", target: inlineInput, preventDefault() {} });
+  await flushAsyncTurns(2);
+  const inlineChip = document.querySelector("#copilot-inline-mentions .eo-copilot-mention-chip");
+  assert.ok(inlineChip);
+  assert.match(inlineChip.querySelector(".eo-copilot-mention-label").textContent, /^@선택/);
+  assert.equal(inlineInput.value, "");
+  inlineInput.value = "고쳐 줘";
+  inlineInput.dispatchEvent({ type: "input", target: inlineInput });
+  inlineInput.dispatchEvent({ type: "keydown", key: "Enter", target: inlineInput, preventDefault() {} });
+  await flushAsyncTurns(16);
+  assert.equal(runs().length, 1);
+  assert.equal(runs()[0].mentions.length, 1);
+  assert.equal(runs()[0].mentions[0].kind, "selection");
+  assert.match(runs()[0].mentions[0].content, /선택한/);
 });
 
 test("Pages mode exposes flavor, save-loss items, and dedicated shortcuts without breaking ⇧⌘K comment", async () => {
@@ -362,6 +544,8 @@ test("Pages mode exposes flavor, save-loss items, and dedicated shortcuts withou
   const pagesRow = document.getElementById("copilot-pages-row");
   assert.equal(pagesRow.hidden, false, "Pages badge row is visible in Pages mode");
   assert.equal(document.getElementById("copilot-pages-badge").textContent, "Pages");
+  assert.match(document.getElementById("copilot-pages-badge").title, /주석 추가/);
+  assert.match(document.getElementById("copilot-pages-badge").title, /인라인 편집/);
   assert.match(document.getElementById("copilot-pages-loss").textContent, /저장 제외 9종/);
 
   const input = document.getElementById("copilot-input");
@@ -392,14 +576,31 @@ test("Pages mode exposes flavor, save-loss items, and dedicated shortcuts withou
   host.__CONSORSOFFICE_PAGES_UI__?.sync?.("DOC");
   assert.equal(pagesRow.hidden, false, "pages-ui sync restores Pages badge immediately");
 
-  // Pages shortcut isolation: Ctrl+Alt+K opens inline edit with Pages badge, while Ctrl+Shift+K stays 주석 추가.
+  // Pages shortcut isolation: Ctrl+Shift+K stays 주석 추가, while Ctrl+Alt+K opens inline edit with Pages badge.
+  editor.focus();
+  setSelectionRange(host, document, makeRange(nodes[0].t, 0, 5));
+  const panelPressedBefore = document.getElementById("btn-copilot-toggle").getAttribute("aria-pressed");
+  sandbox.dispatchWindowKeydown({ key: "k", ctrlKey: true, shiftKey: true });
+  await flushAsyncTurns(10);
+  assert.equal(document.getElementById("doc-comment-dialog").open, true, "Ctrl+Shift+K stays 주석 추가 in Pages");
+  assert.equal(
+    document.getElementById("btn-copilot-toggle").getAttribute("aria-pressed"),
+    panelPressedBefore,
+    "Ctrl+Shift+K does not toggle the Copilot panel in Pages",
+  );
+  document.getElementById("doc-comment-dialog").close();
+
   editor.focus();
   setSelectionRange(host, document, makeRange(nodes[0].t, 0, 5));
   sandbox.dispatchWindowKeydown({ key: "k", ctrlKey: true, altKey: true });
   await flushAsyncTurns(4);
   assert.equal(document.getElementById("copilot-inline-bar").hidden, false);
-  assert.equal(document.getElementById("copilot-inline-pages").hidden, false);
-  assert.match(document.getElementById("copilot-inline-pages").textContent, /Pages/);
+  const inlinePages = document.getElementById("copilot-inline-pages");
+  assert.equal(inlinePages.hidden, false);
+  assert.match(inlinePages.textContent, /Pages · 저장 제외 9종/);
+  assert.match(inlinePages.title, /주석 추가/);
+  assert.match(inlinePages.title, /인라인 편집/);
+  assert.match(inlinePages.title, /차트/);
 
   // Switching to SHEET hides Pages badge cleanly.
   switchModule(document, "SHEET");
@@ -647,4 +848,48 @@ test("R2-P0-01 + PD-534: reviewing typing keeps Presence stable and accept/undo/
   await switchModule(document, "SHEET");
   await flushAsyncTurns(4);
   assert.equal(pagesRow.hidden, true, "switching to SHEET with panel closed keeps #copilot-pages-row hidden");
+});
+
+test("inline quick edit feeds the existing preview accept and reject flow", async () => {
+  const { document, host, sandbox, userClick, runs } = await openHarness({
+    run: () => ({
+      status: "ok",
+      mode: "edit",
+      reply: "다듬었습니다.",
+      operations: [{ op: "doc.replace_paragraphs", startIndex: 0, endIndex: 0, blocks: ["미리 보기 결과입니다."] }],
+      locations: [],
+    }),
+  });
+  const { editor, nodes } = setDocParagraphs(document, ["원래 문장입니다."]);
+  const openAndSubmit = async (prompt) => {
+    editor.focus();
+    setSelectionRange(host, document, makeRange(nodes[0].t, 0, 4));
+    await flushAsyncTurns(2);
+    sandbox.dispatchWindowKeydown({ key: "k", ctrlKey: true, altKey: true });
+    await flushAsyncTurns(4);
+    assert.equal(document.getElementById("copilot-inline-bar").hidden, false);
+    const input = document.getElementById("copilot-inline-input");
+    input.value = prompt;
+    input.dispatchEvent({ type: "input", target: input });
+    input.dispatchEvent({ type: "keydown", key: "Enter", target: input, preventDefault() {} });
+    await flushAsyncTurns(20);
+  };
+
+  await openAndSubmit("다듬어 줘");
+  assert.equal(runs().length, 1);
+  assert.equal(document.getElementById("copilot-panel").hidden, false, "panel opens for review");
+  assert.match(editor.textContent, /원래 문장입니다\./, "preview waits before touching the document");
+  const rejectBtn = document.querySelector('#copilot-thread [data-copilot-action="reject"]');
+  assert.ok(rejectBtn, "pending preview offers reject");
+  userClick(rejectBtn);
+  await flushAsyncTurns(8);
+  assert.match(editor.textContent, /원래 문장입니다\./, "reject keeps the original text");
+
+  await openAndSubmit("더 다듬어 줘");
+  assert.equal(runs().length, 2);
+  const acceptBtn = document.querySelector('#copilot-thread [data-copilot-action="accept"]');
+  assert.ok(acceptBtn, "pending preview offers accept");
+  userClick(acceptBtn);
+  await flushAsyncTurns(20);
+  assert.match(editor.textContent, /미리 보기 결과입니다\./, "accept applies the previewed replacement");
 });

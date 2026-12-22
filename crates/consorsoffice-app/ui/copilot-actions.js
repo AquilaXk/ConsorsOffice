@@ -1,4 +1,4 @@
-// ConsorsOffice 코파일럿 문서·한글·시트·슬라이드·BASE·보드·PDF 편집 연산 실행기 및 되돌리기 그룹 관리기 (PD-268, PD-407).
+// ConsorsOffice 코파일럿 문서·HWP·시트·슬라이드·BASE·보드·PDF 편집 연산 실행기 및 되돌리기 그룹 관리기 (PD-268, PD-407).
 
 (function (host) {
   "use strict";
@@ -848,7 +848,7 @@
      */
     async function applyOperationsAnimated(mod, mode, operations, turnId) {
       if (!canApply(mod, mode, operations)) return { applied: false, locations: [] };
-      // 내장 한글 편집기는 되돌리기를 편집기가 맡는다(`applyOperations`가 그 경로를 탄다): 작업공간 스냅숏이 필요 없다.
+      // 내장 HWP 편집기는 되돌리기를 편집기가 맡는다(`applyOperations`가 그 경로를 탄다): 작업공간 스냅숏이 필요 없다.
       const beforeSnap = mod === "HWP" && extOps.getEmbedHwpHost() ? undefined : captureWorkspaceSnapshot(false);
       // 포인터가 실제 화면 요소를 조작하는 구간이 있으면 그 흐름이 맡는다. 움직임 줄이기가 켜져 있으면 조작도 연출도 없이 바로 적용한다.
       const segments = isReducedMotion() ? [] : realTurn.segment(mod, operations);
@@ -945,7 +945,7 @@
     function insertBelowOperations(mod, operations) {
       const embedHwp = mod === "HWP" && Boolean(extOps.getEmbedHwpHost());
       const snapshot = embedHwp ? extOps.getHwpSnapshot() : null;
-      if (embedHwp && !snapshot) throw new Error("한글 문서를 아직 읽지 못했습니다.");
+      if (embedHwp && !snapshot) throw new Error("HWP 문서를 아직 읽지 못했습니다.");
       const blocks = snapshot ? null : docBlocksOf(document.getElementById("doc-editor"));
       const plainOf = (el) => (docHtml?.plainActiveTextOfBlock ? docHtml.plainActiveTextOfBlock(el) : String(el.textContent || ""));
       const reader = snapshot

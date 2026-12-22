@@ -289,7 +289,7 @@ pub fn embedded_integrity_error() -> Option<String> {
     };
     if !has("index.html") || !has(".wasm") || !has("asset-manifest.json") {
         return Some(
-            "내장 한글 편집기 번들에 index.html/.wasm/asset-manifest.json이 없습니다".to_string(),
+            "내장 HWP 편집기 번들에 index.html/.wasm/asset-manifest.json이 없습니다".to_string(),
         );
     }
     None

@@ -82,7 +82,7 @@ const loadWithConfirm = (confirmImpl) => load({ confirmImpl });
 
 function createDocument() {
   const byId = new Map();
-  const tab = { dataset: { module: "HWP" }, textContent: "한글 문서" };
+  const tab = { dataset: { module: "HWP" }, textContent: "HWP 문서" };
   const els = {};
   for (const id of ["status-command-feedback", "hwp-fallback-text"]) {
     els[id] = { id, textContent: "" };
@@ -190,7 +190,7 @@ test("open: the 64 MiB limit gives a friendly error and never reaches the editor
   const big = new Uint8Array(64 * 1024 * 1024 + 1);
   const res = await ctx.session.openFromBytes("huge.hwp", big);
   assert.equal(res.ok, false);
-  assert.match(feedbackOf(ctx), /너무 큽니다 \(64\.0 MiB\)\. 한글 문서는 최대 64 MiB/);
+  assert.match(feedbackOf(ctx), /너무 큽니다 \(64\.0 MiB\)\. HWP 문서는 최대 64 MiB/);
   assert.equal(ctx.ipc.length, 0);
   assert.equal(ctx.fake.calls.length, 0);
   const exact = await load().session.openFromBytes("edge.hwp", new Uint8Array(64 * 1024 * 1024));
@@ -942,7 +942,7 @@ test("converter: a failed export is an error for the caller, never a silent swit
   const ctx = load();
   await ctx.session.openFromBytes("제안서.hwpx", new Uint8Array([...ZIP_MAGIC, 1]));
   ctx.fake.state.handlers.exportBytes = () => { throw new Error("편집기 응답 없음"); };
-  await assert.rejects(() => ctx.session.getConverterSource("hwp"), /한글 문서를 변환용으로 내보내지 못했습니다/);
+  await assert.rejects(() => ctx.session.getConverterSource("hwp"), /HWP 문서를 변환용으로 내보내지 못했습니다/);
 });
 
 test("utils: only the HWP family is routed and the limit is 64 MiB", () => {
@@ -1069,7 +1069,7 @@ test("PDF export: not available without the desktop shell or while the editor is
   const plain = load();
   pdfPages(plain, 2);
   assert.equal(await plain.session.exportPdf(), null);
-  assert.match(feedbackOf(plain), /데스크톱 앱의 한글 편집기에서만/);
+  assert.match(feedbackOf(plain), /데스크톱 앱의 HWP 편집기에서만/);
   assert.equal(plain.fake.calls.filter((c) => c.method === "getPageSvg").length, 0);
   const { ctx: legacy, shell } = loadPdf({}, { host: { status: "legacy" } });
   assert.equal(await legacy.session.exportPdf(), null);
@@ -1149,7 +1149,7 @@ test("PDF smoke step: sends the page SVGs as smoke.pdf and reports pages and byt
 test("PDF smoke step: rejects when the shell is missing, the page count is wrong or the answer is not the smoke save", async () => {
   const plain = load();
   pdfPages(plain, 1);
-  await assert.rejects(plain.session.smokePdf(), /데스크톱 앱의 한글 편집기에서만/);
+  await assert.rejects(plain.session.smokePdf(), /데스크톱 앱의 HWP 편집기에서만/);
   const wrongName = loadPdf();
   pdfPages(wrongName.ctx, 1);
   await assert.rejects(wrongName.ctx.session.smokePdf(), /검사 결과를 돌려주지 않았습니다/);

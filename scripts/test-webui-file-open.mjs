@@ -555,7 +555,7 @@ test("a Hangul file the editor could not open is refused as text with a message 
   const open = sandbox.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes;
   const result = await open("큰한글.hwp", new Uint8Array(11 * 1024 * 1024), { textOnly: true });
   assert.equal(result.ok, false);
-  assert.match(feedback(document), /한글 편집기를 쓰지 못하는 경우 텍스트로 불러올 수 있는 한도는 10 MiB/);
+  assert.match(feedback(document), /HWP 편집기를 쓰지 못하는 경우 텍스트로 불러올 수 있는 한도는 10 MiB/);
   assert.match(feedback(document), /11\.0 MiB/);
   assert.equal(converts().length, 0);
 });

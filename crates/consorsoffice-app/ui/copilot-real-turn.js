@@ -98,7 +98,7 @@
   const HWP_REAL_KINDS = new Set(["doc.replace_span", "doc.replace_paragraphs", "doc.append", "doc.insert_below"]);
   const MAX_HWP_REAL_STEPS = 12;
 
-  /** 내장 한글 편집기(iframe) 실제 조작 계획기 (PD-432): 문단 좌표를 조회해 포인터를 옮기고 embed 브리지로 실행한다. */
+  /** 내장 HWP 편집기(iframe) 실제 조작 계획기 (PD-432): 문단 좌표를 조회해 포인터를 옮기고 embed 브리지로 실행한다. */
   function createEmbedHwpPlanner({ hwpApi, applyHwpOperations }) {
     const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
     const firstIndexOf = (op, kind) => {
@@ -123,7 +123,7 @@
         const kind = opKind(op);
         if (!HWP_REAL_KINDS.has(kind)) return null;
         const index = firstIndexOf(op, kind);
-        const label = index === "end" ? "한글 문서 끝" : `문단 ${Number(index) + 1}`;
+        const label = index === "end" ? "HWP 문서 끝" : `문단 ${Number(index) + 1}`;
         const typingQueue = [];
         const isStructuralItem = (raw) => {
           const fn = host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__?.isDocItemStructural;
@@ -256,7 +256,7 @@
       if (host[key]) planners[mod] = host[key][factory](deps);
     }
     const embedHwpPlanner = deps.hwpApi && deps.applyHwpOperations ? createEmbedHwpPlanner(deps) : null;
-    // 내장 한글 편집기에는 전용 브리지 계획기를, 옛 편집기 한글에는 문서 계획기를 쓴다(PD-432).
+    // 내장 HWP 편집기에는 전용 브리지 계획기를, 옛 편집기 HWP에는 문서 계획기를 쓴다(PD-432).
     Object.defineProperty(planners, "HWP", { enumerable: true, get: () => (isEmbedHwp() ? embedHwpPlanner : planners.DOC) });
     const real = host.__CONSORSOFFICE_COPILOT_REAL__.createRealRunner({
       document,

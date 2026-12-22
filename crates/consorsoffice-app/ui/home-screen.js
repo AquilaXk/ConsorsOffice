@@ -22,7 +22,7 @@
   const NEW_DOCUMENTS = Object.freeze([
     { kind: "DOC", railIcon: "home-rail-doc", fileIcon: "home-file-doc", shortLabel: "DOCX", title: "문서" },
     { kind: "PAGES", railIcon: "home-rail-pages", fileIcon: "home-file-pages", shortLabel: "Pages", title: "Pages 문서" },
-    { kind: "HWP", railIcon: "home-rail-hwp", fileIcon: "home-file-hwp", shortLabel: "HWP", title: "한글 문서" },
+    { kind: "HWP", railIcon: "home-rail-hwp", fileIcon: "home-file-hwp", shortLabel: "HWP", title: "HWP 문서" },
     { kind: "SHEET", railIcon: "home-rail-sheet", fileIcon: "home-file-sheet", shortLabel: "XLSX", title: "스프레드시트" },
     { kind: "SLIDE", railIcon: "home-rail-slide", fileIcon: "home-file-slide", shortLabel: "PPTX", title: "프레젠테이션" },
     { kind: "BASE", railIcon: "home-rail-base", fileIcon: "home-file-base", shortLabel: "BASE", title: "데이터베이스" },
@@ -31,7 +31,7 @@
     { kind: "CONV", railIcon: "home-rail-convert", fileIcon: "home-file-convert", shortLabel: "변환", title: "포맷 변환기" },
   ]);
   const KIND_LABELS = Object.freeze({
-    DOC: "문서", PAGES: "Pages 문서", HWP: "한글 문서", SHEET: "스프레드시트",
+    DOC: "문서", PAGES: "Pages 문서", HWP: "HWP 문서", SHEET: "스프레드시트",
     SLIDE: "프레젠테이션", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF", CONV: "포맷 변환기",
   });
   const KIND_ICONS = Object.freeze(Object.fromEntries(NEW_DOCUMENTS.map((d) => [d.kind, d.fileIcon])));

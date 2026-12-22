@@ -72,7 +72,7 @@ test("DOC 문서 비교 displays >512 cap warning, Fail-Closed errors, and stays
         return JSON.stringify({ platform: "macOS", shortcutModifier: "⌘", sheetSessions: false, openTabs: [] });
       }
       if (command === "run_smart_assistant") {
-        if (failNext) throw new Error("문서 비교는 워드·한글·텍스트 계열 문서만 지원합니다.");
+        if (failNext) throw new Error("문서 비교는 워드·HWP·텍스트 계열 문서만 지원합니다.");
         return JSON.stringify({
           status: "OK",
           truncated: true,
@@ -100,7 +100,7 @@ test("DOC 문서 비교 displays >512 cap warning, Fail-Closed errors, and stays
   // IPC error displayed cleanly.
   failNext = true;
   await h.host.__CONSORSOFFICE_DOC_COMPARE__.compareBytes("book.xlsx", new Uint8Array([1, 2, 3]));
-  assert.ok(byId(h, "doc-compare-status").textContent.includes("워드·한글·텍스트"));
+  assert.ok(byId(h, "doc-compare-status").textContent.includes("워드·HWP·텍스트"));
 
   // Pages flavor does not open DOC compare dialog.
   byId(h, "doc-compare-dialog").close();

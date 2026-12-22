@@ -1,4 +1,4 @@
-// 직접 썼다(PD-392): 문서(DOC)와 옛 편집기 한글의 연산을 실제 화면 조작 단계로 바꾸는 표다. 실행은 `copilot-real.js`가 맡는다.
+// 직접 썼다(PD-392): 문서(DOC)와 옛 편집기 HWP의 연산을 실제 화면 조작 단계로 바꾸는 표다. 실행은 `copilot-real.js`가 맡는다.
 //
 //   doc.replace_paragraphs(replacements) : 문단 글을 끌어 선택(select) → 새 글을 친다(type)                      기대: 문단 글 = 새 글
 //   doc.replace_span                     : 찾은 글 구간을 끌어 선택 → 바꿀 글을 친다                           기대: 문단 글 = 앞 + 바꿀 글 + 뒤

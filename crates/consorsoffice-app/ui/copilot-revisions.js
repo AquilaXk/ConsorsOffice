@@ -9,7 +9,7 @@
   const BASE_SNAPSHOT_BYTES = 16 * 1024;
   const MODULE_LABELS = Object.freeze({
     DOC: "문서",
-    HWP: "한글",
+    HWP: "HWP",
     SHEET: "시트",
     SLIDE: "슬라이드",
     BASE: "베이스",

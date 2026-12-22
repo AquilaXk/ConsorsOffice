@@ -15,7 +15,7 @@
     args: ["--mcp"],
     toolCount: 7,
     tools: [
-      { name: "inspect_document", description: "문서·시트·슬라이드·한글·PDF 파일의 구조와 요약 정보를 읽는다." },
+      { name: "inspect_document", description: "문서·시트·슬라이드·HWP·PDF 파일의 구조와 요약 정보를 읽는다." },
       { name: "read_doc_blocks", description: "지정 범위의 문단을 추가로 읽는다." },
       { name: "read_sheet_range", description: "지정한 셀 범위의 수식과 값을 읽는다." },
       { name: "find_sheet_cells", description: "시트에서 검색어가 들어 있는 셀을 찾는다." },

@@ -445,7 +445,7 @@
           const frame = step.getFrame?.();
           const frameRect = screenRectOf(frame);
           if (!frameRect || frameRect.width <= 0 || frameRect.height <= 0) {
-            throw new StepFailed("한글 편집기 프레임을 찾을 수 없습니다");
+            throw new StepFailed("HWP 편집기 프레임을 찾을 수 없습니다");
           }
           let asked = null;
           try {
@@ -595,7 +595,7 @@
           guard();
           const applied = await step.run?.();
           guard();
-          if (!applied || applied.applied !== true) throw new StepFailed("한글 편집기 명령 적용 실패: " + (step.label || ""));
+          if (!applied || applied.applied !== true) throw new StepFailed("HWP 편집기 명령 적용 실패: " + (step.label || ""));
           await hold(GAP_MS);
         } else if (step.act === "pan") {
           const spatial = host.__CONSORSOFFICE_COPILOT_SPATIAL__;

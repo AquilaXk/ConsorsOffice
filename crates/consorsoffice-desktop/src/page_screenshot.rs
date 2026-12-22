@@ -569,7 +569,7 @@ fn render_rhwp_pages(
                     Ok(c) => c,
                     Err(e) => {
                         let _ = tx.send(RhwpStreamMsg::Error(ScreenshotError::rt(format!(
-                            "한글 문서를 배치하지 못했습니다: {e}"
+                            "HWP 문서를 배치하지 못했습니다: {e}"
                         ))));
                         return;
                     }

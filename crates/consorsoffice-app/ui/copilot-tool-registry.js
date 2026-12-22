@@ -54,7 +54,7 @@
       name: "doc.read_blocks",
       aliases: ["read_doc_blocks"],
       title: "문서 문단 읽기",
-      description: "문서 또는 한글 문서의 지정된 범위 문단을 읽습니다.",
+      description: "문서 또는 HWP 문서의 지정된 범위 문단을 읽습니다.",
       category: "read",
       modules: ["DOC", "HWP"],
       structural: false,

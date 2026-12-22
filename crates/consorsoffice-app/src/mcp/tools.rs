@@ -101,7 +101,7 @@ pub fn build_mcp_tool_catalog() -> Vec<McpToolEntry> {
     let mut tools = Vec::with_capacity(shared_read_tool_registry().len() + 1);
     tools.push(McpToolEntry {
         name: "inspect_document".to_string(),
-        description: "문서·시트·슬라이드·한글·PDF 파일의 구조와 요약 정보를 읽는다.".to_string(),
+        description: "문서·시트·슬라이드·HWP·PDF 파일의 구조와 요약 정보를 읽는다.".to_string(),
         input_schema: inspect_document_schema(),
         module: "ALL".to_string(),
     });

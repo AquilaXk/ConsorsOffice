@@ -203,6 +203,7 @@
   "test-webui-home-redesign.mjs": 11,
   "test-webui-hwp-defaults-pd311.mjs": 11,
   "test-webui-hwp-host.mjs": 15,
+  "test-webui-hwp-brand-terms.mjs": 3,
   "test-webui-hwp-print.mjs": 1,
   "test-webui-hwp-session.mjs": 1,
   "test-webui-hwp-shell.mjs": 18,

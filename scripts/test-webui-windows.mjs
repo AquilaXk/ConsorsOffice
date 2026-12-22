@@ -121,7 +121,7 @@ test("the start window shows creation buttons and the recent list", async () => 
   assert.ok(document.querySelector("#home-screen [data-file-open]"));
   const recent = document.querySelectorAll("#home-screen .home-recent-card[data-recent-id]");
   assert.deepEqual(recent.map((b) => b.querySelector(".home-recent-name").textContent.trim()), ["예산.xlsx", "계획.hwpx"]);
-  assert.deepEqual(recent.map((b) => b.querySelector(".home-recent-path").textContent.trim()), ["스프레드시트", "한글 문서"]);
+  assert.deepEqual(recent.map((b) => b.querySelector(".home-recent-path").textContent.trim()), ["스프레드시트", "HWP 문서"]);
   assert.equal(document.title, "ConsorsOffice");
   recent[1].click();
   await flushAsyncTurns();

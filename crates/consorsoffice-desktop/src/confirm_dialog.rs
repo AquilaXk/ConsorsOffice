@@ -63,7 +63,7 @@ impl ConfirmKind {
             },
             Self::ReplaceUnsavedHwp => ConfirmSpec {
                 title: "저장하지 않은 편집 내용",
-                message: "저장하지 않은 한글 문서 편집 내용이 있습니다.\n다른 문서를 열면 현재 내용이 사라집니다. 계속할까요?",
+                message: "저장하지 않은 HWP 문서 편집 내용이 있습니다.\n다른 문서를 열면 현재 내용이 사라집니다. 계속할까요?",
                 accept: "계속",
                 cancel: CANCEL,
             },
@@ -75,7 +75,7 @@ impl ConfirmKind {
             },
             Self::RestoreHwpAutosave => ConfirmSpec {
                 title: "자동 저장본 복원",
-                message: "이전 세션의 저장하지 않은 한글 문서의 자동 저장본이 있습니다. 복원할까요?\n복원하지 않으면 자동 저장본은 남겨 두고 다음에 다시 묻습니다.",
+                message: "이전 세션의 저장하지 않은 HWP 문서의 자동 저장본이 있습니다. 복원할까요?\n복원하지 않으면 자동 저장본은 남겨 두고 다음에 다시 묻습니다.",
                 accept: "복원",
                 cancel: "나중에",
             },

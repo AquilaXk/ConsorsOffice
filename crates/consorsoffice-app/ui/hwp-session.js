@@ -15,7 +15,7 @@
   const PDF_PAGE_TIMEOUT_MS = 120000;
   const SMOKE_PDF_NAME = "smoke.pdf";
   const MSG_PDF_BUSY = "이미 PDF를 내보내고 있습니다";
-  const MSG_PDF_UNAVAILABLE = "PDF로 내보내기는 데스크톱 앱의 한글 편집기에서만 사용할 수 있습니다";
+  const MSG_PDF_UNAVAILABLE = "PDF로 내보내기는 데스크톱 앱의 HWP 편집기에서만 사용할 수 있습니다";
   const HWP_EXTENSIONS = new Set(["hwp", "hwpx", "hwt", "hwtx"]);
   const OPEN_TIMEOUT_MS = 10 * 60 * 1000; // an encrypted document waits for the user's password
   const AUTOSAVE_IDLE_MS = 5000;
@@ -26,7 +26,7 @@
   const META_STORE = "meta";
   const TAB_ID_KEY = "consorsoffice.hwp.tabId";
   const PREFIX_BYTES = 16;
-  const MSG_TEXT_ONLY = "한글 편집기로 열지 못해 텍스트만 불러왔습니다. 서식·표·그림은 유지되지 않으며 이 상태로 저장하면 서식이 사라집니다.";
+  const MSG_TEXT_ONLY = "HWP 편집기로 열지 못해 텍스트만 불러왔습니다. 서식·표·그림은 유지되지 않으며 이 상태로 저장하면 서식이 사라집니다.";
   function saveShortcut() {
     const platform = host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__?.guessClientPlatform?.()?.platform;
     if (platform) return platform === "macOS" ? "⌘S" : "Ctrl+S";
@@ -174,7 +174,7 @@
     if (!name) return "파일 이름을 확인할 수 없습니다";
     if (size === 0) return "빈 파일은 열 수 없습니다";
     if (size > MAX_HWP_BYTES) {
-      return "파일이 너무 큽니다 (" + mib(size) + "). 한글 문서는 최대 " + MAX_HWP_LABEL + "까지 열 수 있습니다";
+      return "파일이 너무 큽니다 (" + mib(size) + "). HWP 문서는 최대 " + MAX_HWP_LABEL + "까지 열 수 있습니다";
     }
     return "";
   }
@@ -319,7 +319,7 @@
           size: bytes.length, bytes: copyBuffer(bytes),
         });
       } catch (err) {
-        feedback("한글 문서 자동 저장 실패: " + describeError(err));
+        feedback("HWP 문서 자동 저장 실패: " + describeError(err));
       } finally {
         autosaving = false;
       }
@@ -364,7 +364,7 @@
         fileName: name, hexPrefix: toHex(data, PREFIX_BYTES),
       }));
       const format = String(res?.format || "").toLowerCase();
-      if (!HWP_EXTENSIONS.has(format)) throw new Error("한글 문서 형식이 아닙니다 (" + (format || "알 수 없음") + ")");
+      if (!HWP_EXTENSIONS.has(format)) throw new Error("HWP 문서 형식이 아닙니다 (" + (format || "알 수 없음") + ")");
       return format;
     }
 
@@ -373,7 +373,7 @@
       const first = hwpHost.getStatus();
       if (first === "error" || first === "legacy" || first === "unavailable") await hwpHost.reconnect();
       const status = await hwpHost.whenSettled();
-      return status === "ready" ? "" : "한글 편집기를 사용할 수 없습니다";
+      return status === "ready" ? "" : "HWP 편집기를 사용할 수 없습니다";
     }
 
     async function loadIntoEditor(name, data, format) {
@@ -449,7 +449,7 @@
         setDirty(false);
         await store.remove(tabId).catch(() => null);
         const pages = res?.pageCount ? " · " + res.pageCount + "쪽" : "";
-        feedback("열기 완료: " + name + " (" + format.toUpperCase() + " → 한글 편집기" + pages + " · " + mib(data.length) + " · " + (Date.now() - started) + "ms)");
+        feedback("열기 완료: " + name + " (" + format.toUpperCase() + " → HWP 편집기" + pages + " · " + mib(data.length) + " · " + (Date.now() - started) + "ms)");
         return { ok: true, module: "HWP", format, title: name, warnings: [] };
       } catch (err) {
         return handleOpenError(err, name, data, hooks);
@@ -565,7 +565,7 @@
     async function afterDelivery(delivery, exported, baseTitle, startSeq, protectedDoc, proposedName, withPassword) {
       const tag = exported.format.toUpperCase();
       let tail = exported.downgraded ? " · HWPX 검증 실패로 HWP로 저장" : "";
-      if (exported.format === "hwpx") tail += " · HWPX는 일부 서식이 HWP와 다르게 저장될 수 있어 한글에서 열어 확인하세요";
+      if (exported.format === "hwpx") tail += " · HWPX는 일부 서식이 HWP와 다르게 저장될 수 있습니다";
       if (protectedDoc) {
         tail += " · 저장한 파일에는 암호가 없습니다";
         try {
@@ -629,7 +629,7 @@
     }
 
     async function doSave(options) {
-      if (hwpHost.getStatus() !== "ready") return failure(options.format || "hwp", "한글 편집기가 준비되지 않았습니다");
+      if (hwpHost.getStatus() !== "ready") return failure(options.format || "hwp", "HWP 편집기가 준비되지 않았습니다");
       const wanted = options.format || current?.saveFormat || "hwp";
       const startSeq = editSeq;
       saving = true;
@@ -704,19 +704,19 @@
         return { restored: false };
       }
       if (!rec) return { restored: false };
-      if (!isUsableRecord(rec)) return discardRecord("자동 저장된 한글 문서 데이터가 손상되어 무시했습니다");
+      if (!isUsableRecord(rec)) return discardRecord("자동 저장된 HWP 문서 데이터가 손상되어 무시했습니다");
       const data = rec.bytes instanceof Uint8Array ? rec.bytes : new Uint8Array(rec.bytes);
       try {
         await detect("autosave." + rec.format, data);
       } catch {
-        return discardRecord("자동 저장된 한글 문서가 올바른 형식이 아니어서 무시했습니다");
+        return discardRecord("자동 저장된 HWP 문서가 올바른 형식이 아니어서 무시했습니다");
       }
       busy = true;
       try {
         // The native dialog cannot tell "복원 안 함" from a closed dialog or no dialog at all, so
         // nothing but an accepted restore touches the recovery copy: it stays for the next start.
         if ((await ask("restore-hwp-autosave")) !== true) {
-          feedback("자동 저장된 한글 문서를 복원하지 않았습니다. 자동 저장본은 남겨 두었습니다");
+          feedback("자동 저장된 HWP 문서를 복원하지 않았습니다. 자동 저장본은 남겨 두었습니다");
           return { restored: false };
         }
         // Edits or a newly opened document made while the question was up are not overwritten.
@@ -725,10 +725,10 @@
         await loadIntoEditor(rec.fileName, data, rec.format);
         current = { name: rec.fileName, saveFormat: rec.format };
         setDirty(true);
-        feedback("이전 세션의 한글 문서를 자동 저장본에서 복원했습니다: " + rec.fileName);
+        feedback("이전 세션의 HWP 문서를 자동 저장본에서 복원했습니다: " + rec.fileName);
         return { restored: true, name: rec.fileName };
       } catch (err) {
-        return discardRecord("자동 저장된 한글 문서를 복원하지 못했습니다: " + describeError(err));
+        return discardRecord("자동 저장된 HWP 문서를 복원하지 못했습니다: " + describeError(err));
       } finally {
         busy = false;
       }
@@ -746,7 +746,7 @@
       try {
         bytes = await hwpHost.exportBytes("hwpx");
       } catch (err) {
-        throw new Error("한글 문서를 변환용으로 내보내지 못했습니다: " + describeError(err));
+        throw new Error("HWP 문서를 변환용으로 내보내지 못했습니다: " + describeError(err));
       }
       const stem = (current?.name || "변환_문서").replace(/\.[A-Za-z0-9]+$/, "") || "변환_문서";
       return {
@@ -906,7 +906,7 @@
           feedback("PDF 가져오기를 취소했습니다");
           return { ok: false, cancelled: true };
         }
-        feedback("PDF를 한글 문서로 변환하는 중입니다…");
+        feedback("PDF를 HWP 문서로 변환하는 중입니다…");
         const srcB64 = host.__CONSORSOFFICE_SHEET_UTILS__.bytesToBase64(data, (s) => env.btoa(s));
         const res = await deps.invokeIpc("convert_document_format", JSON.stringify({
           action: "convert",
@@ -921,7 +921,7 @@
         }
         const hwpxBytes = base64ToUint8(outB64);
         if (hwpxBytes.length === 0 || hwpxBytes.length > MAX_HWP_BYTES) {
-          throw new Error("변환된 한글 문서 크기가 허용 범위를 벗어납니다");
+          throw new Error("변환된 HWP 문서 크기가 허용 범위를 벗어납니다");
         }
         const editorErr = await ensureEditor();
         if (editorErr) throw new Error(editorErr);
@@ -959,7 +959,7 @@
 
     async function saveAs(format) {
       if (!hwpHost.isEmbedActive()) {
-        feedback("이 저장 방식은 한글 편집기에서만 사용할 수 있습니다");
+        feedback("이 저장 방식은 HWP 편집기에서만 사용할 수 있습니다");
         return null;
       }
       const result = await save({ format, deliver: deps.deliverSavedFile, baseName: deps.resolveBaseName() });

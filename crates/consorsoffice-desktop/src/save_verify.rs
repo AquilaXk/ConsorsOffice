@@ -154,7 +154,7 @@ fn verify_ole2(format: DocumentFormat, bytes: &[u8]) -> Result<(), ConsorsOffice
             if header_ok {
                 Ok(())
             } else {
-                Err(corrupted("한글 문서 머리 정보가 없습니다."))
+                Err(corrupted("HWP 문서 머리 정보가 없습니다."))
             }
         }
         DocumentFormat::Doc => {

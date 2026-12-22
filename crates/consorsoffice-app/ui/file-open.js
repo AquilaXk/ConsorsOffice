@@ -16,7 +16,7 @@
   const MAX_HWP_LABEL = "64 MiB";
   const HWP_EXTENSIONS = new Set(["hwp", "hwpx", "hwt", "hwtx"]);
   const GRID_LIMITS = { maxRows: 1048576, maxCols: 16384 }; // the sheet editor addresses the full XLSX grid (A..XFD)
-  const MODULE_LABELS = { DOC: "문서", HWP: "한글 문서", SHEET: "스프레드시트", SLIDE: "프레젠테이션", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF 스튜디오" };
+  const MODULE_LABELS = { DOC: "문서", HWP: "HWP 문서", SHEET: "스프레드시트", SLIDE: "프레젠테이션", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF 스튜디오" };
   const SUPPORTED_EXTENSIONS = [
     "docx", "dotx", "doc", "odt", "rtf", "md", "markdown", "txt",
     "hwp", "hwpx", "hwt", "hwtx",
@@ -61,7 +61,7 @@
     const hwp = hwpRoute === true && hwpFamily;
     if (size > (hwp ? MAX_HWP_BYTES : MAX_FILE_BYTES)) {
       if (hwp) return tooLarge(size) + "최대 " + MAX_HWP_LABEL + "까지 열 수 있습니다";
-      if (hwpFamily) return tooLarge(size) + "한글 편집기를 쓰지 못하는 경우 텍스트로 불러올 수 있는 한도는 " + MAX_FILE_LABEL + "입니다";
+      if (hwpFamily) return tooLarge(size) + "HWP 편집기를 쓰지 못하는 경우 텍스트로 불러올 수 있는 한도는 " + MAX_FILE_LABEL + "입니다";
       return tooLarge(size) + "최대 " + MAX_FILE_LABEL + "까지 열 수 있습니다";
     }
     return "";

@@ -205,7 +205,7 @@ test("the native file menu has PDF export and print with the reference keys, run
   const feedback = () => document.getElementById("status-command-feedback").textContent;
   assert.equal(run("file:export-pdf"), true, "the page has the handler");
   await flushAsyncTurns(4);
-  assert.match(feedback(), /PDF로 내보내기는 데스크톱 앱의 한글 편집기에서만/, "outside the editor window it only says it is unavailable");
+  assert.match(feedback(), /PDF로 내보내기는 데스크톱 앱의 HWP 편집기에서만/, "outside the editor window it only says it is unavailable");
   // Print runs the print of the module in front (office-print.js, tested in test-webui-office-print.mjs).
   assert.equal(run("file:print"), true, "the page has the handler");
   await flushAsyncTurns(4);

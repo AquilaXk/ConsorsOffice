@@ -49,13 +49,13 @@ test("the spreadsheet and the presentation menus use the official names", () => 
   assert.match(html, /id="slide-show-dialog-title">슬라이드 쇼 설정</);
 });
 
-test("the 한글 window's file menu, memo and about entries use the names of the official menu", () => {
+test("the 한글 window's file menu and memo use the official names, and about opens product information", () => {
   const html = read("apps/hwp-studio/index.html");
   for (const [cmd, label] of [["new", "새 문서"], ["open", "불러오기"], ["save", "저장하기"], ["close", "문서 닫기"]]) {
     assert.match(html, new RegExp(`data-shell-cmd="${cmd}"[^>]*>(?:<span[^>]*></span>)<span class="md-label">${label}</span>`), cmd);
   }
   assert.match(html, /<span class="md-label">최근 작업 문서<\/span>/);
-  assert.match(html, /<span class="md-label">한글 정보<\/span>/);
+  assert.match(html, /<span class="md-label">제품 정보<\/span>/);
   assert.match(html, /data-i18n="command\.insert\.comment\.label">새 메모</);
   const overrides = JSON.parse(read("config/rhwp-studio-ko-overrides.json"));
   assert.equal(overrides["command.insert.comment.label"], "새 메모");

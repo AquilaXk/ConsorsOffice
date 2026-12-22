@@ -277,7 +277,7 @@
 
     async function applyHwpOperations(operations) {
       const hwp = getEmbedHwpHost();
-      if (!hwp) throw new Error("한글 편집기가 아직 준비되지 않았습니다.");
+      if (!hwp) throw new Error("HWP 편집기가 아직 준비되지 않았습니다.");
       if (!Array.isArray(operations) || operations.length > MAX_HWP_OPERATIONS) {
         throw new Error("코파일럿 작업 개수가 허용 상한(" + MAX_HWP_OPERATIONS + "개)을 초과했습니다.");
       }
@@ -292,7 +292,7 @@
         }
         if (kind === "doc.replace_span") {
           const idx = Number(op?.index);
-          if (!Number.isInteger(idx) || idx < 0) throw new Error("한글 부분 교체 대상 문단 번호가 올바르지 않습니다.");
+          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 부분 교체 대상 문단 번호가 올바르지 않습니다.");
           const search = plainTextFromDocItem(String(op?.search ?? ""));
           const replace = plainTextFromDocItem(String(op?.replace ?? ""));
           steps.push({ kind: "replace_span", index: idx, search, replace });
@@ -327,7 +327,7 @@
             locations.push({ module: "HWP", label: "문단 " + (index + 2), paragraphIndex: index + 1 });
           }
         } else {
-          throw new Error("한글 편집기에서 지원하지 않는 코파일럿 작업입니다: " + kind);
+          throw new Error("HWP 편집기에서 지원하지 않는 코파일럿 작업입니다: " + kind);
         }
       }
 
@@ -395,7 +395,7 @@
       return true;
     }
 
-    // 연출(PD-387)이 쓰는 한글 쪽 도움: 편집기 iframe 요소와, 대상 문단의 셸 화면 사각형(`index`는 문단 번호 또는 `"end"`).
+    // 연출(PD-387)이 쓰는 HWP 쪽 도움: 편집기 iframe 요소와, 대상 문단의 셸 화면 사각형(`index`는 문단 번호 또는 `"end"`).
     // 편집기를 그 문단으로 옮긴 뒤(`focusTarget`이 이미 문단 선택 띠를 그린다) 읽기 전용 `getCaretRect`로 캐럿 상자를 받고 iframe 위치를 더한다.
     // 문단이 읽어 둔 범위 밖이거나 편집기가 조회를 모르면 `null`이고, 연출은 편집기 가운데를 가리킨다.
     // rhwp의 문단 선택 띠와 겹치는 우측 320px 이중 파란 띠를 피하기 위해 캐럿 폭 자체만 돌려준다.

@@ -178,7 +178,7 @@ test("Ctrl+S in the converter shows why the source could not be read instead of 
       sheetController: { commitPendingFocusedSheetCell: async () => {} },
       enqueueWorkspaceHistoryOp: (op) => op(), getWindowBridge: () => null,
       getFileOpen: () => ({ getConverterSource: () => null, converterSourceProblem: () => "" }),
-      getHwpSession: () => ({ getConverterSource: async () => { throw new Error("한글 문서를 변환용으로 내보내지 못했습니다: 편집기 응답 없음"); } }),
+      getHwpSession: () => ({ getConverterSource: async () => { throw new Error("HWP 문서를 변환용으로 내보내지 못했습니다: 편집기 응답 없음"); } }),
     },
     { saveActiveDocTabState() {}, ensureDefaultDocTabStore() {} }
   );
@@ -187,7 +187,7 @@ test("Ctrl+S in the converter shows why the source could not be read instead of 
   assert.equal(await tools.saveActiveModuleDocument(), false);
   assert.match(
     document.getElementById("status-command-feedback").textContent,
-    /^문서 저장 실패 \(DOCX\): 원본 파일을 사용할 수 없습니다: 한글 문서를 변환용으로 내보내지 못했습니다/
+    /^문서 저장 실패 \(DOCX\): 원본 파일을 사용할 수 없습니다: HWP 문서를 변환용으로 내보내지 못했습니다/
   );
 });
 

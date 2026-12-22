@@ -9333,3 +9333,18 @@
 - **Alternatives rejected** 값만 바꾸고 표를 각 파일에 남기기(드리프트 재발), 웹뷰에서 글꼴 바이너리를 실시간 파싱해 모든 시스템 글꼴을 읽기(배포·보안·성능 부담), 시트 행 높이 고정 비율 유지(글꼴별 실제 줄 높이와 불일치).
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, 전체 Rust·Node 테스트, WebKit DOM 전체(UI 변경), `scripts/measure-rendering-fidelity.mjs --strict` 전/후 54/54 및 `.scratch/report-engine-metrics.md`.
 - **Revisit when** 미등록 글꼴의 수직 메트릭을 엔진 글꼴 메트릭 API로 직접 조회하거나 새 한글 글꼴 기본값을 도입할 때.
+
+## PD-545: 일상 UI 외부 제품 브랜드 문구 정리 — HWP 중립 표기와 제품 정보 고지 유지
+
+- **Status** Implemented (QA 요청 2026-12-22). UI: `crates/consorsoffice-app/ui/{app-palette.js,copilot-*.js,desktop-bridge.js,export-dialog.js,file-backstage.js,file-open.js,home-screen.js,hwp-host.js,hwp-session.js,index.html,recent-documents-dialog.js,ribbon-catalog.js}`, HWP 편집기 오버레이: `apps/hwp-studio/index.html`, 데스크톱 문구: `crates/consorsoffice-desktop/src/{confirm_dialog.rs,native_menu/items.rs,page_screenshot.rs,save_verify.rs}`, `crates/consorsoffice-desktop/tauri.conf.json`, 앱 오류·MCP 문구: `crates/consorsoffice-app/src/{doc_compare_ipc.rs,hwp_bundle.rs,mcp/tools.rs}`, 시험·문서: `scripts/{test-webui-hwp-brand-terms.mjs,test-webui-converter-source.mjs,test-webui-doc-compare-pd418.mjs,test-webui-file-open.mjs,test-webui-hwp-session.mjs,test-webui-native-menu.mjs,test-webui-windows.mjs,test-webui-wording-pd440.mjs,node-test-weights.json}`, `docs/parity/hwp.md`, `docs/policy-decisions.md`.
+- **Context** HWP 공개 문서 저작권 조건상 제품 정보·매뉴얼·도움말·소스의 고지 문구는 유지해야 하지만, 일상 UI에 남은 `한글 문서`·`한글 편집기`·`한글 정보`·`한글 표준 문서` 같은 외부 제품 브랜드 문구는 사용자 화면에서 중립적인 형식·모듈 이름으로 보여야 했다. 한글 글꼴·한글 자모·숫자(한글)·IME 조합처럼 한국어 문자·자모를 뜻하는 표기는 대상이 아니다.
+- **Decision (`PD-545`)**
+  1. **일상 UI 표기**: 문서 종류·새 문서 메뉴·파일 백스테이지·최근 문서·홈 화면·상태·오류·확인 대화상자·내보내기·코파일럿 도구 설명·MCP 설명·macOS 네이티브 메뉴·파일 연결 설명에서 `한글 문서`는 `HWP 문서`, `한글 편집기`는 `HWP 편집기`, 모듈 표시는 `HWP`, `한글 표준 문서`는 `HWPX 표준 문서`, `한글 서식 문서`는 `HWP 서식`/`HWPX 서식`으로 쓴다. HWPX 저장 안내에서 외부 앱을 열어 보라는 문구를 빼고 `HWPX는 일부 서식이 HWP와 다르게 저장될 수 있습니다`로 끝낸다.
+  2. **HWP 편집기 오버레이**: `도움말 ▸ 한글 정보` 메뉴 라벨을 제품 정보 대화상자 제목과 같은 `제품 정보`로 바꾼다.
+  3. **고지 유지**: `#about-dialog` 하단의 HWP 공개 문서 고지 문장, 매뉴얼·도움말 라이선스 페이지, `THIRD_PARTY_NOTICES.md`, 업스트림 소스의 `dialog.about.notice.text`는 그대로 둔다. `scripts/test-about-notice.mjs`의 고지 예외·검사도 유지한다.
+  4. **회귀 가드**: `scripts/test-webui-hwp-brand-terms.mjs`가 일상 UI 파일들에서 회사명·`한글 문서`·`한글 편집기`·`한글 정보`·`한글 표준`·`한글 서식`·`한글 (HWP`·`한글에서 열어`·모듈 라벨 `"한글"`을 금지하고, 고지가 제품 정보·매뉴얼·고지 문서에 남아 있음과 새 HWP 표기를 확인한다.
+- **Why** 공개 문서 저작권 고지는 법적으로 남길 자리에만 두고, 일상 UI에서 외부 제품 이름을 빌린 표기를 없애 형식·모듈 이름을 일관되게 HWP로 쓴다.
+- **Trade-offs** 공식 메뉴 이름 대조표의 HWP `한글 정보` 행은 공식 이름과 다른 `≠ 제품 정보`로 남는다. 테스트의 오류 문자열 기대값도 새 HWP 문구로 갱신했다.
+- **Alternatives rejected** 고지 문구 전수 제거(저작권 조건 위반), `한글`을 전부 기계 치환(한글 글꼴·한글 자모·숫자(한글) 같은 한국어 문자 표기와 고지 문장까지 훼손), 업스트림 편집기 소스 직접 수정(업스트림 고지 키 제거 금지·로컬 패치 범위 밖).
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-webui-hwp-brand-terms.mjs scripts/test-about-notice.mjs scripts/test-webui-wording-pd440.mjs` 외 관련 Node·전체 Node 스위트, 전체 WebKit DOM 4샤드, `.scratch/shots/{before,after}/` 캡처.
+- **Revisit when** HWP 모듈의 공식 이름을 다시 맞추거나 외부 제품 브랜드 표기를 허용하는 새 제품 정보·도움말 화면을 추가할 때.

@@ -43,8 +43,8 @@
       { ext: "txt", label: "TXT 텍스트 (.txt)" },
     ],
     HWP: [
-      { ext: "hwpx", label: "한글 표준 문서 (.hwpx)" },
-      { ext: "hwp", label: "한글 문서 (.hwp)" },
+      { ext: "hwpx", label: "HWPX 표준 문서 (.hwpx)" },
+      { ext: "hwp", label: "HWP 문서 (.hwp)" },
       { ext: "pdf", label: "PDF 문서 (.pdf)" },
     ],
   });
@@ -165,7 +165,7 @@
         const res = await getHwpSession().saveAs(ext);
         if (res?.ok) return { ok: true, name: res.name };
         if (res?.cancelled) return { ok: false, cancelled: true };
-        return { ok: false, error: res?.message || "한글 문서 내보내기에 실패했습니다." };
+        return { ok: false, error: res?.message || "HWP 문서 내보내기에 실패했습니다." };
       }
 
       const safeBase = sanitizeBaseName(customBaseName, resolveSaveFileBase(curMod));

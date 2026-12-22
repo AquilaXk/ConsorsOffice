@@ -6,7 +6,7 @@
 // 슬라이드 쪽(새 슬라이드, 개체 놓기·옮기기, 레이아웃·전환, 노트)은 `copilot-perform-slide.js`가 맡고, 이 파일은 문서·시트 셀 쓰기와 공통 도구(포인터, 타이핑, 드래그 선택,
 // 임시로 쓴 것의 되돌리기)를 둔다. 문서의 범위 교체(`doc.replace_paragraphs`의 `startIndex`·`endIndex`)는 옛 범위를 끌어 선택하고 가린 뒤 새 블록을 그 자리에 친다(PD-304).
 // 글을 치지 않는 연출(PD-387)은 모듈별 파일이 맡는다: 시트 서식·차트·행/열(`copilot-perform-sheet.js`), 데이터베이스·보드(`copilot-perform-ext.js`),
-// 내장 한글 편집기(`copilot-perform-hwp.js`), PDF 인용 쪽(`copilot-perform-cite.js`). 옛 편집기 한글은 문서 연출을 그대로 탄다.
+// 내장 HWP 편집기(`copilot-perform-hwp.js`), PDF 인용 쪽(`copilot-perform-cite.js`). 옛 편집기 HWP는 문서 연출을 그대로 탄다.
 //
 // 연출은 눈에 보이는 임시 입력일 뿐이다. 글자는 편집 DOM에 한 자씩 써 넣지만 되돌리기 기록은 만들지 않고(글자마다 스냅숏을 뜨면 한 턴이 한 단계라는 규칙이 깨진다),
 // 끝나거나 멈추면 임시로 쓴 것을 원래대로 돌린 다음 한 번만 기존 적용 경로(`applyOperations`)로 쓴다. 멈추면 쓰던 부분까지만 연산으로 잘라 적용한다.
@@ -103,7 +103,7 @@
       const targets = [];
       // 앞 연산이 더한 슬라이드까지 센 슬라이드 수(그 슬라이드는 아직 없다).
       const deck = mod === "SLIDE" ? { length: slideDeckState.length } : null;
-      // 내장 한글 편집기는 문서 편집기 DOM이 없다. 옛 편집기 한글은 문서와 같은 연출을 탄다.
+      // 내장 HWP 편집기는 문서 편집기 DOM이 없다. 옛 편집기 HWP는 문서와 같은 연출을 탄다.
       const embedHwp = mod === "HWP" && Boolean(hwpApi?.isEmbed?.());
       // 응답 하나 안에서 연산 사이로 이어지는 값: 보드에 앞 그래프가 놓은 틀들, PDF에서 이미 가리킨 쪽.
       const carried = { placed: [], pages: new Set() };

@@ -35,7 +35,12 @@ pub const BASE_ITEMS: &[MenuItemSpec] = &[
         None,
         "window-new:pages",
     ),
-    item("file:new-hwp", "한글 문서 (HWP)", None, "window-new:hwp"),
+    item(
+        "file:new-hwp",
+        "HWP 문서 (HWP/HWPX)",
+        None,
+        "window-new:hwp",
+    ),
     item(
         "file:new-sheet",
         "스프레드시트 (XLSX)",

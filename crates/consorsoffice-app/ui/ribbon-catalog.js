@@ -3,7 +3,7 @@
 
   const MODULE_LABELS = {
     DOC: "문서 (DOCX)",
-    HWP: "한글 (HWP/HWPX)",
+    HWP: "HWP (HWP/HWPX)",
     SHEET: "시트 (XLSX)",
     SLIDE: "슬라이드 (PPTX)",
     PDF: "PDF 스튜디오",
@@ -12,7 +12,7 @@
 
   const MODULE_SPECS = {
     DOC: "문서",
-    HWP: "한글",
+    HWP: "HWP",
     SHEET: "시트",
     SLIDE: "슬라이드",
     PDF: "PDF",
@@ -32,7 +32,7 @@
 
   const MODULE_SHORT_BADGES = {
     DOC: "문서",
-    HWP: "한글",
+    HWP: "HWP",
     SHEET: "시트",
     SLIDE: "슬라이드",
     BASE: "데이터베이스",

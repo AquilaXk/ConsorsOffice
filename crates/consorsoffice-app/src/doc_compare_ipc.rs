@@ -82,7 +82,7 @@ fn decode_comparison_file_paragraphs(
     let decoded = UniversalFormatConverter::decode_rich(&raw, file_name)?;
     let DecodedContent::Document(rich) = decoded.content else {
         return Err(ConsorsOfficeError::InvalidArgument(
-            "문서 비교는 워드·한글·텍스트 계열 문서만 지원합니다.".to_string(),
+            "문서 비교는 워드·HWP·텍스트 계열 문서만 지원합니다.".to_string(),
         ));
     };
 

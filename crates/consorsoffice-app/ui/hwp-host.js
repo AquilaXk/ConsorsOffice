@@ -45,9 +45,9 @@
   // host created, and the handshake carries only a protocol version, a session id and capability
   // names; everything after it travels over the transferred MessagePort.
   const OPAQUE_TARGET_ORIGIN = "*";
-  const MSG_UNAVAILABLE = "한글 편집기 구성 요소가 포함되지 않은 빌드입니다. 텍스트 전용 편집기로 대체합니다.";
-  const MSG_LOADING = "한글 편집기를 불러오는 중입니다…";
-  const MSG_FAILED = "한글 편집기에 연결하지 못했습니다.";
+  const MSG_UNAVAILABLE = "HWP 편집기 구성 요소가 포함되지 않은 빌드입니다. 텍스트 전용 편집기로 대체합니다.";
+  const MSG_LOADING = "HWP 편집기를 불러오는 중입니다…";
+  const MSG_FAILED = "HWP 편집기에 연결하지 못했습니다.";
   const SHORTCUT_REASON = "shell_shortcut";
   // The editor's 파일 menu forwards shell commands by name only; the shell re-checks each one
   // here before anything runs, so a compromised frame can only ask for these actions.
@@ -435,7 +435,7 @@
       pending.delete(data.id);
       timers.clear(waiter.timer);
       if (data.error) {
-        waiter.reject(new Error(String(data.error.message || data.error.code || "한글 편집기 오류")));
+        waiter.reject(new Error(String(data.error.message || data.error.code || "HWP 편집기 오류")));
       } else {
         waiter.resolve(data.result);
       }
@@ -487,14 +487,14 @@
     }
 
     function call(method, params, options) {
-      if (!port) return Promise.reject(new Error("한글 편집기에 연결되어 있지 않습니다."));
+      if (!port) return Promise.reject(new Error("HWP 편집기에 연결되어 있지 않습니다."));
       const id = nextId;
       nextId += 1;
       const timeoutMs = options?.timeoutMs || (LONG_METHODS.has(method) ? limits.long : limits.short);
       return new Promise((resolve, reject) => {
         const timer = timers.set(() => {
           pending.delete(id);
-          reject(new Error("한글 편집기 응답 시간 초과 (" + method + ")"));
+          reject(new Error("HWP 편집기 응답 시간 초과 (" + method + ")"));
         }, timeoutMs);
         pending.set(id, { resolve, reject, timer });
         const envelope = {
@@ -521,7 +521,7 @@
       port = channel.port1;
       return new Promise((resolve, reject) => {
         const timer = timers.set(
-          () => reject(new Error("한글 편집기 연결 시간 초과")),
+          () => reject(new Error("HWP 편집기 연결 시간 초과")),
           limits.connect,
         );
         port.onmessage = (ev) => {
@@ -534,12 +534,12 @@
           }
           handlePortMessage(data);
         };
-        port.onmessageerror = () => failPending("한글 편집기 메시지를 해석하지 못했습니다.");
+        port.onmessageerror = () => failPending("HWP 편집기 메시지를 해석하지 못했습니다.");
         const send = () => {
           const target = channelFrame.contentWindow;
           if (!target) {
             timers.clear(timer);
-            reject(new Error("한글 편집기 창을 찾지 못했습니다."));
+            reject(new Error("HWP 편집기 창을 찾지 못했습니다."));
             return;
           }
           // nosemgrep: wildcard-postmessage-configuration 불투명 출처 프레임은 "*"로만 지정할 수 있다(위 OPAQUE_TARGET_ORIGIN 주석). 이후 통신은 넘겨 준 MessagePort로만 흐른다
@@ -552,7 +552,7 @@
         channelFrame.addEventListener("load", send, { once: true });
         channelFrame.addEventListener("error", () => {
           timers.clear(timer);
-          reject(new Error("한글 편집기 문서를 불러오지 못했습니다."));
+          reject(new Error("HWP 편집기 문서를 불러오지 못했습니다."));
         }, { once: true });
       });
     }
@@ -571,7 +571,7 @@
       const el = document.createElement("iframe");
       el.className = "hwp-frame";
       el.id = "hwp-frame";
-      el.title = "한글 편집기";
+      el.title = "HWP 편집기";
       el.setAttribute("sandbox", FRAME_SANDBOX);
       el.setAttribute("allow", FRAME_ALLOW);
       const query = [];
@@ -601,7 +601,7 @@
         await call("createBlankDocument", { skipUnsavedGuard: true });
         if (stale()) return;
         setStatus("ready");
-        notify("한글 편집기 준비 완료: 빈 문서에서 시작합니다");
+        notify("HWP 편집기 준비 완료: 빈 문서에서 시작합니다");
       } catch (err) {
         if (stale()) return;
         closeConnection("연결 실패");
@@ -657,14 +657,14 @@
       const bytes = await call(method);
       if (bytes instanceof Uint8Array) return bytes;
       if (bytes instanceof env.ArrayBuffer) return new Uint8Array(bytes);
-      throw new Error("한글 편집기가 올바른 " + format.toUpperCase() + " 바이트를 돌려주지 않았습니다.");
+      throw new Error("HWP 편집기가 올바른 " + format.toUpperCase() + " 바이트를 돌려주지 않았습니다.");
     }
 
     async function exportHwp() {
       const bytes = await call("exportHwp");
       if (bytes instanceof Uint8Array) return bytes;
       if (bytes instanceof env.ArrayBuffer) return new Uint8Array(bytes);
-      throw new Error("한글 편집기가 올바른 HWP 바이트를 돌려주지 않았습니다.");
+      throw new Error("HWP 편집기가 올바른 HWP 바이트를 돌려주지 않았습니다.");
     }
 
     async function exportHwpBase64() {

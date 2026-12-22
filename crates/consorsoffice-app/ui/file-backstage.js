@@ -13,7 +13,7 @@
     BASE: "file-base", BOARD: "file-board", PDF: "file-pdf",
   });
   const KIND_LABEL = Object.freeze({
-    DOC: "문서", PAGES: "Pages 문서", HWP: "한글 문서", SHEET: "스프레드시트", SLIDE: "프레젠테이션",
+    DOC: "문서", PAGES: "Pages 문서", HWP: "HWP 문서", SHEET: "스프레드시트", SLIDE: "프레젠테이션",
     BASE: "데이터베이스", BOARD: "보드", PDF: "PDF",
   });
   const FILTERS = Object.freeze({

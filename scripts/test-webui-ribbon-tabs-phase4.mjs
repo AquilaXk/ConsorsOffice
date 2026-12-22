@@ -68,7 +68,12 @@ test("C06 DOC 삽입·레이아웃·참조·검토 탭에 명령 그룹이 재�
     const host = btn?.querySelector("[data-icon]");
     assert.equal(host?.dataset.icon, name, `DOC 레이아웃 ${label} 아이콘`);
     assert.ok(btn.querySelector("svg.eo-icon"), `DOC 레이아웃 ${label} draws an SVG`);
-    assert.ok(icons[name]?.layers?.length >= 2, `${name} has reference colour layers`);
+    if (name === "layout-orientation") {
+      assert.equal(icons[name]?.layers?.length, 1, "layout-orientation is the single 24px source path");
+      assert.match(icons[name].layers[0].d, /^M6\.75 4C6\.33579 4/);
+    } else {
+      assert.ok(icons[name]?.layers?.length >= 2, `${name} has reference colour layers`);
+    }
     const paints = icons[name].layers.flatMap((layer) => [layer.fill, layer.stroke]).filter((paint) => paint && paint !== "none");
     assert.ok(paints.some((paint) => /^#[0-9a-fA-F]{6}$/.test(paint) || paint === "var(--ui-text)" || paint === "var(--ui-text-muted)"), `${name} uses a source palette colour or a theme text token`);
     layoutPaints.push(...paints);

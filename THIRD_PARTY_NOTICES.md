@@ -11201,7 +11201,7 @@ SOFTWARE.
 
 ## Fluent UI System Icons (`PD-542`)
 
-`crates/consorsoffice-app/ui/icons.js` (`"image-prohibited"`) uses the 24x24 SVG path geometry of `assets/Image Prohibited/SVG/ic_fluent_image_prohibited_24_regular.svg` from `microsoft/fluentui-system-icons` (MIT License).
+`crates/consorsoffice-app/ui/icons.js` (`"image-prohibited"` and `"layout-orientation"`) uses the 24x24 SVG path geometry of `assets/Image Prohibited/SVG/ic_fluent_image_prohibited_24_regular.svg` and `assets/Orientation/SVG/ic_fluent_orientation_24_regular.svg` from `microsoft/fluentui-system-icons` (MIT License).
 
 ```
 MIT License

@@ -21,7 +21,7 @@
     // A picture of the HTML is one the model takes: a PNG or JPEG `data:` address, or one that is filled in from the RTF or converted.
     const images = host.__CONSORSOFFICE_DOC_CLIPBOARD_IMAGES__;
     const inHtml = html && (images.hasDataPicture(found.html) || images.needsAsyncImagePrep(found.html, found.rtf));
-    const has = { html, rtf: Boolean(api.rtfHtml?.(found)), text: Boolean(found.text), picture: Boolean(found.image) || Boolean(inHtml) };
+    const has = { html, rtf: Boolean(api.rtfHtml?.(found)), text: Boolean(found.text), picture: !found.htmlTooLarge && (Boolean(found.image) || Boolean(inHtml) || html || Boolean(found.text)) };
     return FORMATS.filter((format) => has[format.id]);
   }
 

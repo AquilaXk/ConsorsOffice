@@ -637,5 +637,6 @@
     needsAsyncImagePrep,
     prepareClipboardHtmlImages,
     normalizeClipboardImageBytes,
+    rasterizeToPngBytes,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

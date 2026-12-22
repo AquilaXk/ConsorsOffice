@@ -114,6 +114,7 @@
     "slide:insert-picture": "slide-act:insert-picture",
     "slide:insert-video": "slide-act:insert-video",
     "slide:insert-audio": "slide-act:insert-audio",
+    "slide:record-audio": "slide-act:record-audio",
     "slide:action-dialog": "slide-act:action-dialog",
     "slide:insert-equation": "slide-act:insert-equation",
     "slide:insert-wordart": "slide-act:insert-wordart",

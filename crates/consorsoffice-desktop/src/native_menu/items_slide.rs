@@ -75,6 +75,7 @@ pub const SLIDE_ITEMS: &[MenuItemSpec] = &[
     sl!("slide:insert-picture", "그림", "insert-picture"),
     sl!("slide:insert-video", "내 PC의 비디오", "insert-video"),
     sl!("slide:insert-audio", "내 PC의 오디오", "insert-audio"),
+    sl!("slide:record-audio", "오디오 녹음…", "record-audio"),
     sl!("slide:action-dialog", "실행…", "action-dialog"),
     sl!("slide:insert-equation", "수식…", "insert-equation"),
     sl!("slide:insert-wordart", "WordArt…", "insert-wordart"),

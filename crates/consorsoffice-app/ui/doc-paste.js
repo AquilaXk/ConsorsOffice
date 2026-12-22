@@ -380,6 +380,19 @@
           return true;
         }
       }
+      // No picture on the clipboard: its text (or rich HTML) is drawn as a picture (PD-557). An HTML over its limit is
+      // refused as a whole, as for every other paste option, so its plain-text fallback is not drawn either.
+      const textPicture = found.htmlTooLarge ? null : host.__CONSORSOFFICE_DOC_TEXT_PICTURE__;
+      const png = textPicture ? await textPicture.rasterize(found, env) : null;
+      if (png && png.byteLength > 0) {
+        const file = {
+          size: png.byteLength,
+          type: "image/png",
+          name: "붙여넣은 그림.png",
+          arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength),
+        };
+        return pasteImageFile(file, range);
+      }
       setFeedback?.(MSG_NO_PICTURE);
       return false;
     }

@@ -608,9 +608,136 @@
       }
     }
 
+    // ---- Pages toolbar: 보기 · 확대/축소 · 삽입 (PD-557) -----------------------------------------------------------
+    const TOOL_ITEMS = Object.freeze({
+      view: [
+        ["페이지 썸네일", "view-page-thumbnails"],
+        ["목차 보기", "view-pages-toc"],
+        ["레이아웃 보기", "pages-layout-view"],
+        ["보이지 않는 요소 보기", "para-marks"],
+        ["단어 수 보기", "review-stats"],
+      ],
+      zoom: [
+        ["확대", "zoom-in"],
+        ["축소", "zoom-out"],
+        ["페이지 맞추기", "zoom-fit-page"],
+        ["페이지 너비에 맞추기", "zoom-fit-width"],
+        ["100%", "view-zoom"],
+      ],
+      insert: [
+        ["표", "insert-table"],
+        ["차트", "insert-chart"],
+        ["텍스트 상자", "insert-textbox"],
+        ["도형", "insert-shape"],
+        ["이미지", "insert-image"],
+        ["링크", "insert-link"],
+        ["북마크…", "insert-bookmark"],
+        ["날짜 및 시간…", "insert-datetime"],
+        ["페이지 나누기", "doc-mod-page-break"],
+        ["주석 추가", "review-comment"],
+      ],
+    });
+    let toolPopup = null;
+
+    function closeToolPopup(restoreFocus = false) {
+      if (!toolPopup) return;
+      const { menu, button } = toolPopup;
+      menu.hidden = true;
+      button?.setAttribute("aria-expanded", "false");
+      toolPopup = null;
+      if (restoreFocus) button?.focus?.();
+    }
+
+    function clickPagesCommand(cmd) {
+      const target =
+        doc.querySelector(`.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="${cmd}"]`) ||
+        doc.querySelector(`.md-item[data-studio-menu-cmd="${cmd}"]`) ||
+        doc.querySelector(`#icon-toolbar [data-studio-cmd="${cmd}"]`);
+      target?.click?.();
+    }
+
+    function openToolPopup(button, kind) {
+      const items = TOOL_ITEMS[kind] || [];
+      if (!items.length) return;
+      closeToolPopup();
+      let menu = byId("pages-tool-popup");
+      if (!menu) {
+        menu = doc.createElement("div");
+        menu.id = "pages-tool-popup";
+        menu.className = "eo-ribbon-popup-menu";
+        menu.setAttribute("role", "menu");
+        doc.body.appendChild(menu);
+      }
+      menu.replaceChildren();
+      menu.setAttribute("aria-label", button.getAttribute("aria-label") || "");
+      for (const [label, cmd] of items) {
+        const item = doc.createElement("button");
+        item.type = "button";
+        item.className = "eo-ribbon-popup-item";
+        item.setAttribute("role", "menuitem");
+        const text = doc.createElement("span");
+        text.className = "md-label";
+        text.textContent = label;
+        item.appendChild(text);
+        item.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          closeToolPopup();
+          clickPagesCommand(cmd);
+        });
+        menu.appendChild(item);
+      }
+      menu.hidden = false;
+      const rect = host.__CONSORSOFFICE_ZOOM__?.screenRect?.(button) || button.getBoundingClientRect?.() || { left: 0, bottom: 0 };
+      menu.style.position = "fixed";
+      menu.style.inset = "auto";
+      menu.style.margin = "0";
+      menu.style.zIndex = "12000";
+      menu.style.left = Math.max(0, Math.round(rect.left || 0)) + "px";
+      menu.style.top = Math.round((rect.bottom || 0) + 2) + "px";
+      button.setAttribute("aria-expanded", "true");
+      toolPopup = { menu, button };
+      (menu.querySelector(".eo-ribbon-popup-item") || menu).focus?.();
+    }
+
+    let toolbarBound = false;
+    function bindPagesToolbar() {
+      if (toolbarBound) return;
+      toolbarBound = true;
+      for (const btn of doc.querySelectorAll("[data-pages-tool]")) {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          const kind = btn.dataset.pagesTool;
+          if (toolPopup?.button === btn) closeToolPopup(true);
+          else openToolPopup(btn, kind);
+        });
+      }
+      doc.addEventListener("mousedown", (ev) => {
+        if (!toolPopup) return;
+        if (toolPopup.menu.contains(ev.target) || toolPopup.button?.contains?.(ev.target)) return;
+        closeToolPopup();
+      }, true);
+      doc.addEventListener("keydown", (ev) => {
+        if (!toolPopup) return;
+        const items = [...toolPopup.menu.querySelectorAll(".eo-ribbon-popup-item")];
+        const idx = items.indexOf(doc.activeElement);
+        if (ev.key === "Escape") {
+          ev.preventDefault?.();
+          closeToolPopup(true);
+        } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+          ev.preventDefault?.();
+          const step = ev.key === "ArrowDown" ? 1 : -1;
+          items[(idx + step + items.length) % items.length]?.focus?.();
+        } else if (ev.key === "Home" || ev.key === "End") {
+          ev.preventDefault?.();
+          (ev.key === "Home" ? items[0] : items.at(-1))?.focus?.();
+        }
+      });
+    }
+
     function bind() {
       if (bound || !doc) return;
       bound = true;
+      bindPagesToolbar();
       host.__CONSORSOFFICE_PAGES_TOC_SIDEBAR__?.bind?.(doc);
       enhanceSlideLayoutPicker();
       for (const tabBtn of doc.querySelectorAll("[data-pages-tab]")) {

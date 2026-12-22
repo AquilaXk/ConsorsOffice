@@ -501,6 +501,7 @@
                 <span class="md-label">오디오</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
                 <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="오디오">
                   <button type="button" class="md-item" data-slide-act="insert-audio" role="menuitem" tabindex="-1"><span class="md-label">내 PC의 오디오</span></button>
+                  <button type="button" class="md-item" data-slide-act="record-audio" role="menuitem" tabindex="-1"><span class="md-label">오디오 녹음…</span></button>
                 </div>
               </div>
               <div class="md-item" data-studio-menu-cmd="insert-shape" role="menuitem" tabindex="-1"><span class="md-label">도형</span></div>
@@ -1591,6 +1592,9 @@
         </div>
         <span class="tb-sep" data-kinds="PAGES" aria-hidden="true"></span>
         <div class="tb-group" data-kinds="PAGES">
+          <button type="button" class="tb-btn" data-pages-tool="view" aria-haspopup="menu" aria-expanded="false" title="보기" aria-label="보기"><span class="tb-icon-svg" data-icon="view-page-layout" aria-hidden="true"></span><span class="tb-label">보기</span></button>
+          <button type="button" class="tb-btn" data-pages-tool="zoom" aria-haspopup="menu" aria-expanded="false" title="확대/축소" aria-label="확대/축소"><span class="tb-icon-svg" data-icon="zoom-in" aria-hidden="true"></span><span class="tb-label">확대/축소</span></button>
+          <button type="button" class="tb-btn" data-pages-tool="insert" aria-haspopup="menu" aria-expanded="false" title="삽입" aria-label="삽입"><span class="tb-icon-svg" data-icon="plus" aria-hidden="true"></span><span class="tb-label">삽입</span></button>
           <button type="button" class="tb-btn" data-pages-sidebar-toggle="format" aria-pressed="true" title="포맷" aria-label="포맷"><span class="tb-icon-svg" data-icon="styles" aria-hidden="true"></span><span class="tb-label">포맷</span></button>
           <button type="button" class="tb-btn" data-pages-sidebar-toggle="document" aria-pressed="false" title="문서" aria-label="문서"><span class="tb-icon-svg" data-icon="file-doc" aria-hidden="true"></span><span class="tb-label">문서</span></button>
         </div>
@@ -7827,6 +7831,7 @@
     <script src="./doc-clipboard-images.js"></script>
     <script src="./doc-rtf.js"></script>
     <script src="./doc-paste-model.js"></script>
+    <script src="./doc-text-picture.js"></script>
     <script src="./doc-paste-dom.js"></script>
     <script src="./doc-paste.js"></script>
     <script src="./doc-paste-special.js"></script>

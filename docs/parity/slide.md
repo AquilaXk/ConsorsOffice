@@ -81,6 +81,8 @@
 | 삽입 ▸ 미디어 | 비디오 ▸ 내 PC의 비디오 | 비디오 ▸ 내 PC의 비디오 | 같음 | ui/slide-media.js, ui/index.html, native_menu/layout/slide.rs, PD-404, PD-559 | 한 파일 8 MiB·덱 10 MiB. mp4·m4v·mov 헤더 검사·포스터·재생·`mediaRef` 저장/열기 왕복을 `test-webui-slide-media-pd404.mjs`·`test-webui-parity-remainder5-pd559.mjs`가 확인한다. 온라인 비디오는 아래 범위 밖 행 |
 | 삽입 ▸ 미디어 | 온라인 비디오 | — | 범위 밖 | | 네트워크 연결 정책(PD-271). 문서 표의 온라인 비디오 행과 같다 |
 | 삽입 ▸ 미디어 | 오디오 ▸ 내 PC의 오디오 | 오디오 ▸ 내 PC의 오디오 | 일부 | ui/slide-media.js, PD-404 | 오디오 녹음 없음 |
+| 삽입 ▸ 미디어 | 비디오 ▸ 내 PC의 비디오 | 비디오 ▸ 내 PC의 비디오 | 일부 | ui/slide-media.js, PD-404 | 한 파일 8 MiB·덱 10 MiB. 온라인 비디오 없음 |
+| 삽입 ▸ 미디어 | 오디오 ▸ 내 PC의 오디오·오디오 녹음… | 오디오 ▸ 내 PC의 오디오·오디오 녹음… | 같음 | ui/slide-media.js, ui/native-menu-slide.js, native_menu/layout/slide.rs, native_menu/items_slide.rs, PD-404, PD-557 | 웹·macOS 네이티브 메뉴의 `오디오` 아래에 `오디오 녹음…`을 더했다. 마이크를 녹음해 오디오 클립으로 넣고, 브라우저가 녹음 형식을 바로 받지 않으면 16비트 PCM WAV로 바꾼다. 한 녹음 60초·8 MiB·덱 전체 10 MiB 상한 안에서 넣는다 |
 | 삽입 ▸ 미디어 | 화면 녹화 | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |
 | 그리기 | 잉크·펜·지우개 | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |
 | 디자인 ▸ 테마 | 테마 갤러리 | ≠ 테마… | 같음 | ui/slide-themes.js, `thmx_read.rs`, PD-467, PD-489 | 슬라이드 메뉴. 기본 12종 미리보기 갤러리(Office·ConsorsOffice·패싯·이온·유기적·회고·슬라이스·회색조·클래식·청람·숲·노을)를 디자인 탭 리본 스트립(398×67+세로 스크롤 23px)과 396×152 6×2 팝업으로 제공하고 타일 선택 시 즉시 적용한다. 세부 설정 대화상자의 `테마 찾아보기…` 외부 `.thmx` 불러오기(`ppt/theme/theme1.xml`·마스터 기본값·테마 색 개체 재매핑·그림 배경 유지·1단계 실행 취소)를 지원한다 |

@@ -87,7 +87,7 @@ pub const SLIDE_SUBMENUS: &[TokenSubmenu] = &[
     TokenSubmenu {
         token: SLIDE_AUDIO,
         title: "오디오",
-        lines: &["slide:insert-audio"],
+        lines: &["slide:insert-audio", "slide:record-audio"],
     },
     TokenSubmenu {
         token: SLIDE_CHAR_SPACING,

@@ -81,6 +81,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/consorsoffice-app/ui/save-payload.js",
   "../crates/consorsoffice-app/ui/doc-open-type.js",
   "../crates/consorsoffice-app/ui/doc-text-fx.js",
+  "../crates/consorsoffice-app/ui/doc-text-picture.js",
   "../crates/consorsoffice-app/ui/doc-runs.js",
   "../crates/consorsoffice-app/ui/doc-ime.js",
   "../crates/consorsoffice-app/ui/doc-paste-sanitize.js",

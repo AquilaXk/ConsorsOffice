@@ -160,12 +160,13 @@ test("그림 takes the pictures of the HTML and leaves its text out, and refuses
   assertCleanTree(t.editor);
   const none = await openWith({ "text/html": '<p>글</p><img src="https://evil.example/a.png">', "text/plain": "글" });
   await none.run("paste-picture");
-  assert.equal(none.editor.querySelectorAll("img").length, 0);
-  assert.equal(none.feedback(), "그림으로 붙여넣을 내용이 없습니다");
+  assert.equal(none.editor.querySelectorAll("img").length, 1, "the text is drawn as a picture, the address outside is not taken");
+  assert.ok(![...none.editor.querySelectorAll("img")].some((img) => /evil\.example/.test(img.getAttribute("src") || "")));
   const textOnly = await openWith({ "text/plain": "글" });
   await textOnly.run("paste-picture");
-  assert.equal(textOnly.feedback(), "그림으로 붙여넣을 내용이 없습니다");
-  assert.equal(textOnly.editor.textContent, "앞뒤");
+  assert.equal(textOnly.editor.querySelectorAll("img.doc-inline-image").length, 1, "text becomes a picture");
+  assert.equal(textOnly.editor.textContent, "앞뒤", "no text was pasted beside the picture");
+  assert.equal(textOnly.feedback(), "붙여넣기 완료");
 });
 
 test("a picture that is over the size limit is refused with the picture's own message", async () => {
@@ -210,13 +211,13 @@ test("선택하여 붙여넣기 lists the formats the clipboard holds and pastes
 test("선택하여 붙여넣기 lists only what is there, and says so when nothing is", async () => {
   const text = await openWith({ "text/plain": "글" });
   await text.run("paste-special");
-  assert.deepEqual(Array.from(text.document.getElementById("doc-ps-format").querySelectorAll("option"), (o) => o.textContent), ["서식 없는 텍스트"]);
+  assert.deepEqual(Array.from(text.document.getElementById("doc-ps-format").querySelectorAll("option"), (o) => o.textContent), ["서식 없는 텍스트", "그림"], "text can be drawn as a picture");
   const html = await openWith({ "text/html": "<p>글</p>", "text/plain": "글" });
   await html.run("paste-special");
-  assert.deepEqual(Array.from(html.document.getElementById("doc-ps-format").querySelectorAll("option"), (o) => o.textContent), ["HTML 형식", "서식 없는 텍스트"]);
+  assert.deepEqual(Array.from(html.document.getElementById("doc-ps-format").querySelectorAll("option"), (o) => o.textContent), ["HTML 형식", "서식 없는 텍스트", "그림"]);
   const outside = await openWith({ "text/html": '<p>글</p><img src="https://evil.example/a.png">', "text/plain": "글" });
   await outside.run("paste-special");
-  assert.deepEqual(Array.from(outside.document.getElementById("doc-ps-format").querySelectorAll("option"), (o) => o.textContent), ["HTML 형식", "서식 없는 텍스트"], "a picture at an outside address is not a picture of the clipboard");
+  assert.deepEqual(Array.from(outside.document.getElementById("doc-ps-format").querySelectorAll("option"), (o) => o.textContent), ["HTML 형식", "서식 없는 텍스트", "그림"], "a picture at an outside address is not a picture of the clipboard, its text still is");
   const inside = await openWith({ "text/html": `<p>글</p><img src="data:image/png;base64,${PNG_1x1}">`, "text/plain": "글" });
   await inside.run("paste-special");
   assert.deepEqual(Array.from(inside.document.getElementById("doc-ps-format").querySelectorAll("option"), (o) => o.textContent), ["HTML 형식", "서식 없는 텍스트", "그림"]);

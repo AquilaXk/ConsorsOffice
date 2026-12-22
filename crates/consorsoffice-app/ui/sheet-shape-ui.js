@@ -14,12 +14,12 @@
 
   const SHAPE_LABELS = Object.freeze({
     rect: "직사각형",
-    roundRect: "둥근 직사각형",
+    roundRect: "모서리가 둥근 직사각형",
     ellipse: "타원",
     triangle: "삼각형",
     diamond: "마름모",
     rightArrow: "오른쪽 화살표",
-    callout: "말풍선",
+    callout: "설명선",
     textBox: "텍스트 상자",
   });
 

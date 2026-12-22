@@ -147,25 +147,6 @@
     select.value = STYLE_LABEL[key] ?? "";
   }
 
-  // Alt+letter (Option+letter on a Mac, whose `key` is a symbol, so the physical key is read) moves the focus to the control
-  // whose label shows that letter in the visible tab, or to the button that does: a check box flips, a button presses.
-  function accessKeyTarget(dialog, letter) {
-    const visible = (el) => !el.closest("[hidden]");
-    const hit = Array.from(dialog.querySelectorAll("[data-accesskey]")).find((el) => el.dataset.accesskey === letter && visible(el));
-    if (!hit) return null;
-    return hit.tagName === "SELECT" ? dialog.querySelector(`.custom-select[data-select-id="${hit.id}"] .custom-select-trigger`) || hit : hit;
-  }
-
-  function onAccessKey(ev, dialog) {
-    if (!ev.altKey || ev.ctrlKey || ev.metaKey) return;
-    const letter = /^Key[A-Z]$/.test(ev.code || "") ? ev.code.slice(3).toLowerCase() : String(ev.key).toLowerCase();
-    const target = /^[a-z]$/.test(letter) ? accessKeyTarget(dialog, letter) : null;
-    if (!target) return;
-    ev.preventDefault?.();
-    target.focus?.();
-    if (target.getAttribute("type") === "checkbox" || target.tagName === "BUTTON") target.click();
-  }
-
   const PENDING_TITLE = "아직 지원하지 않는 항목입니다";
   let bound = false;
   let current = null;
@@ -468,7 +449,6 @@
       byId("btn-doc-font-apply").addEventListener("click", () => apply());
       byId("btn-doc-font-default").addEventListener("click", () => setAsDefault());
       els.dialog.addEventListener("keydown", (ev) => {
-        onAccessKey(ev, els.dialog);
         if (ev.defaultPrevented) return;
         if (ev.key !== "Enter" || ev.target?.tagName === "BUTTON") return;
         ev.preventDefault?.();

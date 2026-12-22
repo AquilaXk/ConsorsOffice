@@ -100,8 +100,9 @@
 .base-cal-cell:hover .base-cal-add-btn, .base-cal-add-btn:focus-visible { opacity: 1; }
 .base-cal-add-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
 .base-cal-chip { padding: 0 var(--space-3); background: var(--ui-selected); border: 1px solid var(--accent-primary); color: var(--ui-text); font-size: var(--font-size-sm); font-weight: 400; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.base-field-dialog .dialog-label { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-4); font-size: var(--font-size-base); font-weight: 400; color: var(--ui-text-secondary); }
-.base-dlg-wide-text, .base-dlg-wide-pick { width: 100%; box-sizing: border-box; }
+.base-field-dialog .dialog-label { margin-bottom: 0; font-size: var(--font-size-sm); font-weight: 400; color: var(--ui-text-secondary); }
+#base-field-dialog .dialog-row .dialog-label { flex: 0 0 auto; width: var(--dialog-label-width); min-width: var(--dialog-label-width); white-space: nowrap; text-align: left; color: var(--color-text); }
+.base-dlg-wide-text, .base-dlg-wide-pick { flex: 1 1 auto; min-width: 0; width: auto; box-sizing: border-box; }
 .base-danger-action { color: var(--ui-danger); border-color: var(--ui-danger); }
 /* 칸 선택 (PD-294): 범위는 옅은 바탕과 바깥 테두리, 활성 칸은 안쪽 2px 테두리. data-sel 토큰: s 범위 안, t b l r 범위의 변, a 활성 칸 */
 .base-grid-table { -webkit-user-select: none; user-select: none; }

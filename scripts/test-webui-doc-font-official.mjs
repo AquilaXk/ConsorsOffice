@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs";
 
 // The 글꼴 dialog follows the word processor's official dialog: 글꼴 스타일 is a combo box, 크기 and the 배율 box are spin fields
@@ -198,4 +198,92 @@ test("텍스트 효과(E)… button is enabled in document mode and opens #doc-t
   assert.equal(btn.disabled, false, "btn-doc-font-effects is enabled");
   btn.click();
   assert.equal(byId(h, "doc-textfx-dialog").open, true, "opens text effects dialog");
+});
+
+test("every visible dialog access key has one target, and plain labels, options, buttons and slide controls activate", async () => {
+  const { document, host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-access-keys" });
+  const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+  lazy.hydrateAll(document);
+  const visible = (dialog, el) => {
+    if (!dialog.contains(el)) return false;
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      if (node.hidden || node.hasAttribute("hidden")) return false;
+      if (/display\s*:\s*none/i.test(node.getAttribute("style") || "")) return false;
+    }
+    return true;
+  };
+  let markers = 0;
+  for (const dialog of document.querySelectorAll("dialog")) {
+    const seen = new Map();
+    for (const el of dialog.querySelectorAll("label, button, option, .dialog-label")) {
+      if (el.closest(".custom-select-menu, .custom-select-trigger") || !visible(dialog, el)) continue;
+      const keys = [...new Set([...String(el.textContent || "").matchAll(/\(([A-Z])\)/g)].map((m) => m[1].toLowerCase()))];
+      for (const key of keys) {
+        markers += 1;
+        assert.ok(lazy.resolveAccessKey(dialog, key)?.target, `${dialog.id} (${key}) resolves`);
+        seen.set(key, [...(seen.get(key) || []), el.tagName]);
+      }
+    }
+    const duplicates = [...seen].filter(([, value]) => value.length > 1).map(([key, value]) => `${dialog.id}:${key}:${value.join(",")}`);
+    assert.deepEqual(duplicates, [], "no two visible labels share one access key");
+  }
+  assert.ok(markers >= 180, `all dialog access keys were audited (${markers})`);
+
+  const keydown = (dialog, code, key) => dialog.dispatchEvent({ type: "keydown", bubbles: true, altKey: true, code, key });
+  const paragraph = document.getElementById("doc-paragraph-dialog");
+  paragraph.showModal();
+  keydown(paragraph, "KeyN", "n");
+  assert.equal(document.activeElement, paragraph.querySelector('.custom-select[data-select-id="doc-paragraph-linekind"] .custom-select-trigger'), "plain label moves focus to its combo");
+  keydown(paragraph, "KeyA", "a");
+  assert.equal(document.activeElement, document.getElementById("doc-paragraph-linevalue"), "plain label moves focus to its field");
+  paragraph.close();
+
+  const convert = document.getElementById("doc-table-convert-dialog");
+  convert.showModal();
+  keydown(convert, "KeyM", "m");
+  assert.equal(document.getElementById("doc-tc-sep").value, "comma", "option access key chooses that option");
+  assert.equal(document.activeElement, convert.querySelector('.custom-select[data-select-id="doc-tc-sep"] .custom-select-trigger'));
+  convert.close();
+
+  const hyphen = document.getElementById("doc-hyphenation-dialog");
+  hyphen.showModal();
+  let clicks = 0;
+  document.getElementById("doc-hy-auto").addEventListener("click", () => { clicks += 1; });
+  keydown(hyphen, "KeyA", "a");
+  assert.equal(clicks, 1, "a check box label clicks its box");
+  hyphen.close();
+
+  const bookmark = document.getElementById("doc-bookmark-dialog");
+  bookmark.showModal();
+  let addClicks = 0;
+  document.getElementById("btn-doc-bm-add").addEventListener("click", () => { addClicks += 1; });
+  keydown(bookmark, "KeyA", "a");
+  assert.equal(addClicks, 1, "a button label clicks the button");
+  bookmark.close();
+
+  const pageColor = document.getElementById("doc-page-color-dialog");
+  pageColor.showModal();
+  keydown(pageColor, "KeyC", "c");
+  assert.equal(document.activeElement, pageColor.querySelector(".dialog-swatch"), "a span label reaches the colour swatch beside it");
+  pageColor.close();
+
+  const cols = document.getElementById("slide-cols-dialog");
+  cols.showModal();
+  keydown(cols, "KeyN", "n");
+  assert.equal(document.activeElement, document.getElementById("slide-cols-number"));
+  cols.close();
+
+  const show = document.getElementById("slide-show-dialog");
+  show.showModal();
+  let loopClicks = 0;
+  document.getElementById("slide-show-loop").addEventListener("click", () => { loopClicks += 1; });
+  keydown(show, "KeyL", "l");
+  assert.equal(loopClicks, 1);
+  show.close();
+
+  const size = document.getElementById("slide-size-dialog");
+  size.showModal();
+  keydown(size, "KeyW", "w");
+  assert.equal(document.activeElement, document.getElementById("slide-size-w"));
+  size.close();
 });

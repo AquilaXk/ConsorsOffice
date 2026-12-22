@@ -879,6 +879,7 @@
         if (ev.isComposing || (!isTopActive() && !fromActive)) return;
         ev.stopPropagation();
         if (!isTopActive() || ev.defaultPrevented) return;
+        if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !hasOpenNestedPopup() && host.__CONSORSOFFICE_DIALOG_LAZY__?.handleAccessKey?.(ev, dialog)) return;
         if (ev.key === "Escape") {
           if (escapeOnPopup || hasOpenNestedPopup()) return;
           ev.preventDefault();

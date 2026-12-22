@@ -295,6 +295,19 @@
 .board-dialog {
   width: min(460px, calc(100vw - 32px));
 }
+.board-dialog .dialog-row .dialog-label {
+  flex: 0 0 auto;
+  width: var(--dialog-label-width);
+  min-width: var(--dialog-label-width);
+  text-align: left;
+  white-space: nowrap;
+}
+.board-dialog .dialog-row .dialog-text-input,
+.board-dialog .dialog-row .custom-select.dialog-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
 
 .dialog-kv {
   display: grid;

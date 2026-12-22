@@ -535,6 +535,121 @@
     stateOf(doc).traceHydrate = typeof fn === "function" ? fn : null;
   }
 
+  // Alt+letter access keys of the open dialog: the explicit data-accesskey control first, then the visible
+  // label, button or option whose text shows (X), and finally a label beside a group or list.
+  function visibleInDialog(dialog, el) {
+    if (!el || !dialog) return false;
+    if (typeof dialog.contains === "function" ? !dialog.contains(el) : el.closest?.("dialog") !== dialog) return false;
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      if (node.hidden === true || node.hasAttribute?.("hidden")) return false;
+      if (/display\s*:\s*none/i.test(String(node.getAttribute?.("style") || ""))) return false;
+    }
+    return true;
+  }
+
+  function nextSiblingElement(el) {
+    if ("nextElementSibling" in el) return el.nextElementSibling || null;
+    const parent = el.parentElement;
+    if (!parent) return null;
+    const children = parent.children || [];
+    const index = Array.prototype.indexOf.call(children, el);
+    return index >= 0 ? children[index + 1] || null : null;
+  }
+
+  function selectTriggerOf(dialog, select) {
+    const id = select?.id;
+    if (!id) return select;
+    return dialog.querySelector?.(`.custom-select[data-select-id="${id}"] .custom-select-trigger`) || select;
+  }
+
+  function focusableListTarget(list) {
+    if (!list) return null;
+    const marked = list.querySelector?.("[aria-selected='true'], [role='option'], li");
+    const target = marked || list;
+    if (!target.hasAttribute?.("tabindex")) target.setAttribute?.("tabindex", "-1");
+    return target;
+  }
+
+  function resolveAccessKey(dialog, letter) {
+    if (!dialog || typeof dialog.querySelectorAll !== "function") return null;
+    const upper = String(letter || "").toUpperCase();
+    const lower = upper.toLowerCase();
+    if (!/^[a-z]$/.test(lower)) return null;
+    const explicit = Array.from(dialog.querySelectorAll("[data-accesskey]")).find((el) => (
+      String(el.getAttribute?.("data-accesskey") || "").toLowerCase() === lower && visibleInDialog(dialog, el)
+    ));
+    if (explicit) {
+      const isSelect = String(explicit.tagName || "").toUpperCase() === "SELECT";
+      return { target: isSelect ? selectTriggerOf(dialog, explicit) : explicit, option: null };
+    }
+    const mark = `(${upper})`;
+    const candidates = Array.from(dialog.querySelectorAll("label, button, option, .dialog-label"));
+    for (const el of candidates) {
+      if (el.closest?.(".custom-select-menu, .custom-select-trigger") || !visibleInDialog(dialog, el)) continue;
+      if (!String(el.textContent || "").includes(mark)) continue;
+      const tag = String(el.tagName || "").toUpperCase();
+      if (tag === "OPTION") {
+        const select = el.closest?.("select");
+        if (!select || !visibleInDialog(dialog, select)) continue;
+        return { target: selectTriggerOf(dialog, select), option: { select, value: el.value } };
+      }
+      if (tag === "BUTTON") return { target: el, option: null };
+      if (tag === "LABEL") {
+        const forId = el.getAttribute?.("for");
+        const control = (forId && dialog.ownerDocument?.getElementById?.(forId)) || el.querySelector?.("input, select, textarea");
+        if (!control || !visibleInDialog(dialog, control)) continue;
+        const isSelect = String(control.tagName || "").toUpperCase() === "SELECT";
+        return { target: isSelect ? selectTriggerOf(dialog, control) : control, option: null };
+      }
+      if (el.classList?.contains("dialog-label")) {
+        const sibling = nextSiblingElement(el);
+        if (!sibling) continue;
+        if (sibling.matches?.(".sb-color-host, .dialog-color-host")) {
+          const button = sibling.querySelector?.("button.dialog-swatch, button");
+          if (button) return { target: button, option: null };
+          continue;
+        }
+        if (sibling.matches?.(".dialog-btn-group, .dialog-radio-group, .sheet-line-choices, [role='group'], [role='radiogroup']")) {
+          const button = sibling.querySelector?.("button, input");
+          if (button) return { target: button, option: null };
+          continue;
+        }
+        if (sibling.matches?.("ul, ol, [role='listbox']")) {
+          return { target: focusableListTarget(sibling), option: null };
+        }
+        if (sibling.matches?.("button, input, select, textarea")) {
+          const isSelect = String(sibling.tagName || "").toUpperCase() === "SELECT";
+          return { target: isSelect ? selectTriggerOf(dialog, sibling) : sibling, option: null };
+        }
+      }
+    }
+    return null;
+  }
+
+  function handleAccessKey(ev, dialog) {
+    if (!ev || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.defaultPrevented) return false;
+    const letter = /^Key[A-Z]$/.test(String(ev.code || "")) ? String(ev.code).slice(3).toLowerCase() : String(ev.key || "").toLowerCase();
+    const hit = resolveAccessKey(dialog, letter);
+    if (!hit?.target) return false;
+    const target = hit.target;
+    if (hit.option) {
+      const { select, value } = hit.option;
+      if (select.value !== value) {
+        select.value = value;
+        const EventCtor = dialog.ownerDocument?.defaultView?.Event || host.Event;
+        const change = typeof EventCtor === "function" ? new EventCtor("change", { bubbles: true }) : { type: "change", bubbles: true, target: select };
+        select.dispatchEvent?.(change);
+      }
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select);
+    }
+    target.focus?.();
+    const tag = String(target.tagName || "").toUpperCase();
+    const type = String(target.getAttribute?.("type") || "").toLowerCase();
+    if (tag === "BUTTON" || type === "checkbox" || type === "radio") target.click?.();
+    ev.preventDefault?.();
+    return true;
+  }
+
   if (host.document) {
     install(host.document);
   }
@@ -549,5 +664,7 @@
     isHydrated,
     stats,
     setTracer,
+    handleAccessKey,
+    resolveAccessKey,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

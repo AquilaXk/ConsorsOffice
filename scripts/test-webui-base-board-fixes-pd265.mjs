@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { readText } from "./test-support/read-text.mjs";
 
 // PD-265 fixes of the BASE grid and the BOARD text editing: a relation cell does not carry the whole target table,
 // a view setting and a text edit are undo steps, a refused change leaves no step, numbers show 15 digits, links
@@ -205,4 +206,34 @@ test("a board file whose picture is over the pixel limit is refused whole", asyn
   const codec = host.__CONSORSOFFICE_BOARD_CODEC__;
   const base64 = Buffer.from(hugePng()).toString("base64");
   assert.throws(() => codec.normalizeBoardNode({ kind: "image", data: base64 }, "bn-1"), /화소 수/);
+});
+
+test("BASE field and BOARD chart dialog labels stay on one line and their fields fill the row", () => {
+  const ui = (name) => readText(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url));
+  const baseCss = ui("base.css");
+  const boardCss = ui("board.css");
+  const homeCss = ui("home.css");
+  assert.match(baseCss, /#base-field-dialog \.dialog-row \.dialog-label \{[^}]*width:\s*var\(--dialog-label-width\);[^}]*min-width:\s*var\(--dialog-label-width\);[^}]*white-space:\s*nowrap;/);
+  assert.match(baseCss, /\.base-dlg-wide-text, \.base-dlg-wide-pick \{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;[^}]*width:\s*auto;/);
+  assert.match(boardCss, /\.board-dialog \.dialog-row \.dialog-label \{[^}]*width:\s*var\(--dialog-label-width\);[^}]*white-space:\s*nowrap;/);
+  assert.match(boardCss, /\.board-dialog \.dialog-row \.dialog-text-input,\s*\.board-dialog \.dialog-row \.custom-select\.dialog-select \{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;[^}]*width:\s*auto;/);
+  assert.match(homeCss, /:root\[data-theme-effective="dark"\] \.dialog-btn-primary:disabled \{[^}]*color:\s*var\(--ui-text-muted\);/);
+});
+
+test("dialog options use the official module wording: 데이터 테이블 and the shared shape names", () => {
+  const ui = (name) => readText(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url));
+  const index = ui("index.html");
+  assert.match(index, /<option value="autoNoTable">데이터 테이블을 제외한 자동<\/option>/);
+  for (const id of ["doc-shape-dialog", "sheet-shape-dialog", "slide-shape-dialog"]) {
+    const dialog = index.match(new RegExp(`<dialog id="${id}"[\\s\\S]*?<\\/dialog>`))?.[0] || "";
+    assert.ok(dialog.length > 0, `${id} exists`);
+    assert.match(dialog, /<option value="roundRect"[^>]*>모서리가 둥근 직사각형<\/option>/, id);
+    assert.match(dialog, /<option value="callout"[^>]*>설명선<\/option>/, id);
+  }
+  const sheetShapeUi = ui("sheet-shape-ui.js");
+  assert.match(sheetShapeUi, /roundRect:\s*"모서리가 둥근 직사각형"/);
+  assert.match(sheetShapeUi, /callout:\s*"설명선"/);
+  const boardStudio = ui("board-studio.js");
+  assert.match(boardStudio, /roundRect:\s*"모서리가 둥근 직사각형"/);
+  assert.match(boardStudio, /callout:\s*"설명선"/);
 });

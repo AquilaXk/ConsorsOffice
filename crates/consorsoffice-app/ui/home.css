@@ -1307,6 +1307,9 @@
 :root[data-theme-effective="dark"] .dialog-btn-primary {
   color: var(--ui-bg);
 }
+:root[data-theme-effective="dark"] .dialog-btn-primary:disabled {
+  color: var(--ui-text-muted);
+}
 
 .dialog-btn-primary:hover:not(:disabled) {
   background: var(--ui-primary-hover);

@@ -12,7 +12,8 @@
 | 파일 | 저장 | 저장 | 같음 | ui/index.html | |
 | 파일 | 다른 이름으로 저장 | 다른 이름으로 저장 | 같음 | ui/index.html | |
 | 파일 | 인쇄(인쇄 미리 보기 포함) | ≠ 인쇄…, 인쇄 미리 보기 | 같음 | ui/doc-page-print.js | 공식은 한 화면, 우리는 항목 둘 |
-| 파일 | 내보내기 ▸ PDF/XPS 문서 만들기 | ≠ 내보내기 ▸ PDF 문서 (.pdf) | 일부 | ui/export-dialog.js | XPS 없음. 오픈소스 오피스 공통 기능 아님. 공식 이름 확인(출처 16) |
+| 파일 | 내보내기 ▸ PDF/XPS 문서 만들기 ▸ PDF | ≠ 내보내기 ▸ PDF 문서 (.pdf) | 같음 | ui/export-dialog.js, PD-559 | 공식 이름 확인(출처 16). PDF 내보내기는 `EXPORT_SPECS.DOC`와 `test-webui-export-pd355.mjs`·`test-webui-parity-remainder5-pd559.mjs`가 확인한다. XPS는 아래 범위 밖 행 |
+| 파일 | 내보내기 ▸ PDF/XPS 문서 만들기 ▸ XPS | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님(office-parity 범위 밖 판단) |
 | 파일 | 내보내기 ▸ 파일 형식 변경 | ≠ 내보내기 ▸ DOCX·ODF·RTF·Pages·Markdown·TXT | 같음 | ui/export-dialog.js | |
 | 파일 | 정보 ▸ 문서 보호 ▸ 암호로 암호화 | 암호로 암호화… | 같음 | ui/office-password.js, PD-425 | 공식 이름 확인(출처 9). 기억한 `암호 사용`은 틀렸다 |
 | 파일 | 정보 ▸ 속성 ▸ 고급 속성 | ≠ 문서 속성… | 같음 | ui/office-props.js, PD-417 | 제목·주제·작성자·키워드·설명. 공식은 정보 화면의 `속성` 목록에서 `고급 속성` 대화상자를 연다(출처 11). 메뉴 한 줄에 `속성`만 쓰면 뜻이 모호해 `문서 속성`으로 둔다 |

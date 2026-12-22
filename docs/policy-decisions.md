@@ -9590,3 +9590,17 @@
 - **Alternatives rejected** 이미지 없이 텍스트 설명만 전달(비전 요구 미충족), 외부 캡처 라이브러리 도입(의존 추가), PDF 쪽을 브라우저에서 직접 래스터화(페이지에 PDF 바이트·렌더러 없음), 비전 미지원 모델에도 이미지 전송(제공자 오류·비용 낭비).
 - **Verified by** `node --test scripts/test-copilot-vision-pd557.mjs` 및 관련 WebUI·copilot Node 시험, `cargo test -p consorsoffice-app --test copilot_vision_pd557` 및 관련 copilot Rust 시험, `cargo test -p consorsoffice-desktop` 관련 PDF 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/captures-copilot-vision/` 전/후 캡처와 `.scratch/report-copilot-vision.md`.
 - **Revisit when** 비전 모델 판별을 제공자 모델 목록 메타데이터로 확장하거나, 이미지 개인정보 마스킹·다중 턴 이미지 이력 보존을 도입할 때.
+
+## PD-559: 패리티 잔여 5차 — 범위 밖 하위 항목 분리와 이동 경로·함수 수 확인
+- **Status** Implemented (QA 요청 2026-12-23). 시험: `scripts/{test-webui-parity-remainder5-pd559.mjs,node-test-weights.json}`, 문서: `docs/{parity/doc.md,parity/slide.md,parity/sheet.md,parity/pages.md,office-parity.md,policy-decisions.md}`.
+- **Context** `docs/parity/*.md`의 남은 `일부` 행 가운데 1~4차(`f6de642d`·`3f9a7503`·`e4e6ea52`·`e6240c51`)가 다루지 않은 행을 골랐다. 문서 `PDF/XPS 문서 만들기`의 XPS, Pages `내보내기`의 EPUB, 슬라이드 `삽입 ▸ 미디어`의 온라인 비디오는 이미 `office-parity`의 범위 밖 판단과 정책(PD-271)에 정리돼 있는데도 같은 행의 `일부`로 남아 있었다. 슬라이드 `이동 경로`는 8종 메뉴와 사용자 지정 경로가 이미 구현됐고, 시트 `함수 수`는 남은 15개 함수가 모두 PD-271이 제외한 큐브·외부 자동화·네트워크 함수인데도 표가 `일부`로 남아 있었다.
+- **Decision (`PD-559`)**
+  1. **범위 밖 하위 항목 분리**: 문서 표는 `내보내기 ▸ PDF/XPS 문서 만들기 ▸ PDF`(`같음`)와 `▸ XPS`(`범위 밖`), Pages 표는 `내보내기 ▸ PDF·DOCX·텍스트·RTF`(`같음`)와 `▸ EPUB`(`범위 밖`), 슬라이드 표는 `비디오 ▸ 내 PC의 비디오`(`같음`)와 `온라인 비디오`(`범위 밖`, PD-271)로 나눈다. 서식과 문서 안의 내보내기 기능 자체는 바꾸지 않는다.
+  2. **슬라이드 `이동 경로`**: 8종(선 4·도형 3·사용자 지정 경로 1)의 메뉴·네이티브 메뉴 매핑·경로 생성·PPTX `p:animMotion` 왕복·쇼 재생이 구현돼 있어 상태를 `같음`으로 올린다(ODP 저장 손실 경고는 유지).
+  3. **시트 `함수 수`**: 기준 521개 중 506개 구현, 남은 15개는 큐브 7·외부 자동화 2·네트워크 6으로 모두 PD-271 정책 제외라 구현 범위 안 함수를 모두 제공하므로 상태를 `같음`으로 올린다.
+  4. **표 수치**: 행 662 → 665, 같음 496 → 501(범위 안 586개 중 85.5%), 일부 71 → 66, 범위 밖 76 → 79, 없음 19·구성 차이 102·문구 미검증 31 유지.
+- **Why** 기능 구현과 범위 밖 정책이 이미 정해진 항목을 표의 한 행에 섞어 두면 남은 일부 수치가 실제 격차보다 크게 보인다. 하위 항목을 정책 표와 같은 기준으로 나누고 구현이 끝난 행을 증거와 함께 `같음`으로 올린다.
+- **Trade-offs** 공식 명령 한 줄이 하위 항목별 행으로 나뉘어 문서·Pages·슬라이드 표의 항목 수가 1씩 늘고, 문서·Pages의 범위 밖 서식(XPS·EPUB)과 슬라이드 온라인 비디오는 계속 제공하지 않는다. 함수 수 행은 기능 차이가 아니라 정책 제외 목록을 메모로 남긴다.
+- **Alternatives rejected** 범위 밖 서식을 `일부`로 남기기(이미 범위 밖 표와 어긋남), 구현이 끝난 이동 경로·함수 수를 증거 없이 `같음`으로 바꾸기(시험·문서 대조 필요), 시트 함수 15개를 새로 구현하기(네트워크·OLAP·외부 프로세스 연결은 PD-271 위반).
+- **Verified by** `node --test scripts/test-webui-parity-remainder5-pd559.mjs scripts/test-webui-export-pd355.mjs scripts/test-webui-slide-media-pd404.mjs scripts/test-webui-slide-parity-pd408.mjs scripts/test-webui-menu-kinds.mjs scripts/test-webui-native-menu.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 시험, `.scratch/shots/` 캡처·실측. Rust는 바꾸지 않아 cargo 시험은 돌리지 않았고 시트 함수 표는 기존 `function_coverage_tests`·`docs/sheet-function-parity.md`로 대조했다.
+- **Revisit when** 참조 앱의 XPS·EPUB 내보내기나 온라인 비디오가 범위 안으로 바뀌거나, PD-271이 허용하는 네트워크 함수가 생기거나, 이동 경로를 ODP에 저장할 때.

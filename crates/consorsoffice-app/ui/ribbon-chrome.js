@@ -493,8 +493,6 @@
     "#icon-toolbar [data-studio-cmd=\"insert-table\"]",
     "#icon-toolbar [data-studio-cmd=\"insert-shape\"]",
     "#icon-toolbar [data-studio-cmd=\"mod-symbol\"]",
-    "#doc-style-bar #btn-stylebar-textcolor",
-    "#doc-style-bar #btn-stylebar-highlight",
   ];
 
   let currentModule = null;
@@ -704,7 +702,7 @@
         groupEl.title = groupDef.label;
         const row = el("div", "eo-ribbon-tab-group-row");
         for (const item of groupDef.items) {
-          const btn = el("button", "eo-ribbon-btn");
+          const btn = el("button", "eo-ribbon-btn" + (String(item.label).includes("\n") ? " eo-ribbon-btn-multiline" : ""));
           btn.type = "button";
           const ariaLabel = item.label.replace(/\s+/g, " ").trim();
           btn.setAttribute("aria-label", ariaLabel);

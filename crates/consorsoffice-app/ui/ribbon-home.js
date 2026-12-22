@@ -522,15 +522,16 @@
     const stepTiles = (dir) => {
       gallery.scrollLeft += dir * Math.max(72, Math.round(gallery.clientWidth * 0.7));
     };
-    const makeScrollButton = (label, iconName, action) => {
+    const makeScrollButton = (label, action) => {
       const btn = el("button", "eo-style-gallery-scroll");
       btn.type = "button";
       btn.setAttribute("aria-label", label);
       btn.title = label;
       btn.dataset.action = action;
       const slot = el("span", "eo-style-gallery-scroll-icon");
-      slot.dataset.icon = iconName;
       slot.setAttribute("aria-hidden", "true");
+      if (action === "menu") slot.appendChild(el("span", "eo-style-gallery-scroll-bar"));
+      slot.appendChild(el("span", "eo-chevron" + (action === "up" ? " eo-chevron-up" : "")));
       btn.appendChild(slot);
       btn.addEventListener("click", () => {
         if (action === "up") stepTiles(-1);
@@ -563,9 +564,9 @@
       return btn;
     };
     const scrollCol = el("div", "eo-style-gallery-scroll-col");
-    scrollCol.appendChild(makeScrollButton("스타일 위로", "chevron-up", "up"));
-    scrollCol.appendChild(makeScrollButton("스타일 아래로", "chevron-down", "down"));
-    scrollCol.appendChild(makeScrollButton("모든 스타일 펼치기", "chevron-down", "menu"));
+    scrollCol.appendChild(makeScrollButton("스타일 위로", "up"));
+    scrollCol.appendChild(makeScrollButton("스타일 아래로", "down"));
+    scrollCol.appendChild(makeScrollButton("모든 스타일 펼치기", "menu"));
     galleryWrap.appendChild(gallery);
     galleryWrap.appendChild(scrollCol);
     galleryGroup.appendChild(galleryWrap);

@@ -242,6 +242,7 @@
       cfGroup.title = "조건부 서식";
       const cf = makeButton("eo-home-btn", "조건부 서식", "conditional-format", "조건부 서식");
       cf.id = "btn-sheet-home-cf";
+      cf.classList.add("eo-home-btn-multiline");
       const cfLabel = cf.querySelector(".eo-home-btn-label");
       if (cfLabel) cfLabel.textContent = "조건부\n서식";
       addCaret(cf);

@@ -2968,3 +2968,106 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .eo-ribbon-transition-timing .eo-ribbon-time-input { width: 58px; }
 .eo-ribbon-transition-gallery .eo-ribbon-gallery-tile { min-width: 66px; height: 58px; }
 .eo-ribbon-transition-gallery .eo-ribbon-gallery-tile .eo-icon { width: 38px; height: 28px; }
+
+/* Ribbon carets measured from the reference window: compact carets paint a 5x3 filled triangle beside the
+   icon or label, and 74px ribbon buttons keep a 7x4 triangle centred below their label. */
+.eo-ribbon-caret .eo-chevron,
+.eo-ribbon-btn-caret .eo-chevron,
+.eo-home-inline-caret .eo-chevron { width: var(--ribbon-caret-small-width); height: var(--ribbon-caret-small-height); -webkit-mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); }
+#app[data-eo-ribbon-chrome="true"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-command .eo-ribbon-caret .eo-chevron { width: var(--ribbon-caret-small-width); height: var(--ribbon-caret-small-height); -webkit-mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); }
+.eo-home-inline-caret { width: var(--ribbon-caret-small-width); height: var(--ribbon-caret-small-height); }
+#app[data-eo-ribbon-chrome="true"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-split-arrow .eo-chevron,
+#app[data-eo-ribbon-chrome="true"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-split-arrow .eo-chevron,
+#app[data-eo-ribbon-chrome="true"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-add-slide-arrow .eo-chevron { width: var(--ribbon-caret-small-width); height: var(--ribbon-caret-small-height); -webkit-mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); }
+#app[data-eo-ribbon-chrome="true"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard-arrow .eo-chevron,
+#app[data-eo-ribbon-chrome="true"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-clipboard-arrow .eo-chevron { width: var(--ribbon-caret-large-width); height: var(--ribbon-caret-large-height); -webkit-mask-size: var(--ribbon-caret-large-width) var(--ribbon-caret-large-height); mask-size: var(--ribbon-caret-large-width) var(--ribbon-caret-large-height); }
+#eo-ribbon-tab-body .eo-ribbon-btn-caret .eo-chevron,
+#eo-ribbon-tab-body .eo-ribbon-caret .eo-chevron,
+#app[data-eo-ribbon-chrome="true"] .eo-home-btn > .eo-ribbon-caret .eo-chevron { width: var(--ribbon-caret-large-width); height: var(--ribbon-caret-large-height); -webkit-mask-size: var(--ribbon-caret-large-width) var(--ribbon-caret-large-height); mask-size: var(--ribbon-caret-large-width) var(--ribbon-caret-large-height); }
+
+#eo-ribbon-tab-body .eo-ribbon-btn > .eo-ribbon-btn-caret,
+#eo-ribbon-tab-body .eo-ribbon-btn > .eo-ribbon-caret,
+#app[data-eo-ribbon-chrome="true"] .eo-home-btn > .eo-ribbon-caret {
+  position: static;
+  inset: auto;
+  transform: none;
+  align-self: center;
+  width: auto;
+  height: auto;
+  margin: var(--space-2) 0 0;
+}
+#eo-ribbon-tab-body .eo-ribbon-btn-multiline > .eo-ribbon-btn-caret,
+#eo-ribbon-tab-body .eo-ribbon-btn-multiline > .eo-ribbon-caret,
+#app[data-eo-ribbon-chrome="true"] .eo-home-btn-multiline > .eo-ribbon-caret { margin-top: -1px; }
+
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-icon-btn:has(> .eo-ribbon-caret) { flex-direction: row; gap: var(--space-1); }
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-icon-btn > .eo-ribbon-caret,
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-para .tb-btn > .eo-ribbon-caret {
+  position: static;
+  inset: auto;
+  transform: none;
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-para .tb-btn { gap: var(--space-1); }
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-para .tb-icon-svg,
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-para .tb-icon-svg .eo-icon,
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-para .eo-home-icon-btn .eo-ribbon-btn-icon,
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-para .eo-home-icon-btn .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-bottom .sb-color-host .eo-glyph-btn { width: 22px; min-width: 22px; padding: 0; }
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-bottom .sb-color-host .sb-color-arrow { width: 9px; min-width: 9px; }
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-bottom .sb-color-host .sb-color-arrow .eo-chevron { width: var(--ribbon-caret-small-width); height: var(--ribbon-caret-small-height); -webkit-mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); }
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .sb-textcolor-btn,
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .sb-highlight-btn { border-bottom-width: 0; }
+
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-font .eo-home-format-btn:has(> .eo-ribbon-caret),
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-font .eo-home-format-btn:has(> .eo-home-inline-caret),
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-icon-btn:has(> .eo-ribbon-caret) {
+  width: auto;
+  min-width: 27px;
+  gap: var(--space-2);
+  padding: 0;
+}
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-icon-btn > .eo-ribbon-caret,
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-icon-btn > .eo-home-inline-caret,
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-font .eo-home-format-btn > .eo-home-inline-caret { position: static; inset: auto; transform: none; width: auto; height: auto; margin: 0; }
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-quick .eo-home-sheet-icon-btn:has(> .eo-home-inline-caret) { width: auto; min-width: 26px; gap: var(--space-1); padding: 0; }
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-quick .eo-home-sheet-icon-btn .eo-home-inline-caret { position: static; inset: auto; transform: none; }
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-font .tb-color-host .tb-btn { width: 22px; min-width: 22px; height: var(--control-height-sm); padding: 0; justify-content: center; }
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-font .tb-color-host .sb-color-arrow { width: 9px; min-width: 9px; height: var(--control-height-sm); }
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-font .tb-color-host .sb-color-arrow .eo-chevron { width: var(--ribbon-caret-small-width); height: var(--ribbon-caret-small-height); -webkit-mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); }
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-font .tb-color-host .tb-icon-svg { border-bottom: 0; }
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-font .tb-color-host .tb-icon-svg .eo-icon path:last-child { fill: var(--bar-color, transparent); }
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste-wrap { flex-direction: column; align-items: center; align-self: center; justify-content: flex-start; height: var(--ribbon-btn-height); gap: 0; }
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste { justify-content: flex-start; min-width: var(--ribbon-btn-min-width); min-height: 0; height: auto; padding: var(--ribbon-btn-padding-top) var(--ribbon-toolbar-btn-padding-x) 0; align-self: center; }
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-arrow { width: var(--ribbon-home-doc-control-height); height: var(--ribbon-home-doc-arrow-height); align-self: center; margin-top: 0; }
+
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar [data-icon="text-color"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar [data-icon="highlighter"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar [data-icon="fill-color"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar [data-icon="text-color"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-style-bar [data-icon="text-color"] .eo-icon { width: 18px; height: 18px; }
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar [data-icon="strikethrough"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar [data-icon="sheet-strike"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar [data-icon="subscript"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar [data-icon="sheet-sub"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar [data-icon="superscript"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar [data-icon="sheet-sup"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar [data-icon="subscript"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar [data-icon="superscript"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-style-bar [data-icon="subscript"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-style-bar [data-icon="superscript"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar [data-icon="strikethrough"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-style-bar [data-icon="strikethrough"] .eo-icon { width: 22px; height: 22px; }
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar [data-icon^="align-"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar [data-icon^="align-"] .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-style-bar [data-icon^="align-"] .eo-icon { width: 18px; height: 18px; }
+
+.eo-style-gallery-scroll { height: var(--space-10); }
+.eo-style-gallery-scroll-icon { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.eo-style-gallery-scroll-icon .eo-chevron { width: var(--ribbon-caret-small-width); height: var(--ribbon-caret-small-height); -webkit-mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); mask-size: var(--ribbon-caret-small-width) var(--ribbon-caret-small-height); }
+.eo-style-gallery-scroll-bar { width: var(--ribbon-caret-large-width); height: 1px; background: currentColor; }
+
+.eo-ribbon-gallery-scroll-up .eo-chevron,
+.eo-ribbon-gallery-scroll-down .eo-chevron { -webkit-mask-size: var(--space-4) var(--ribbon-caret-large-height); mask-size: var(--space-4) var(--ribbon-caret-large-height); }

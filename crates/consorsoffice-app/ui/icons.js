@@ -258,13 +258,14 @@
   const LOCK_GLYPH = "M12 1C14.7614 1 17 3.23858 17 6V8.00977C18.6781 8.13743 20 9.5392 20 11.25V18.75C20 20.5449 18.5449 22 16.75 22H7.25C5.45507 22 4 20.5449 4 18.75V11.25C4 9.5392 5.3219 8.13743 7 8.00977V6C7 3.23858 9.23858 1 12 1ZM7.25 9.5C6.2835 9.5 5.5 10.2835 5.5 11.25V18.75C5.5 19.7165 6.2835 20.5 7.25 20.5H16.75C17.7165 20.5 18.5 19.7165 18.5 18.75V11.25C18.5 10.2835 17.7165 9.5 16.75 9.5H7.25ZM12 13.75C12.6904 13.75 13.25 14.3096 13.25 15C13.25 15.6904 12.6904 16.25 12 16.25C11.3096 16.25 10.75 15.6904 10.75 15C10.75 14.3096 11.3096 13.75 12 13.75ZM12 2.5C10.067 2.5 8.5 4.067 8.5 6V8H15.5V6C15.5 4.067 13.933 2.5 12 2.5Z";
 
   const COLOR_ICONS = ({
-    // Clipboard and brush redraws measured from the reference screenshots (orange #f3852c, brown #41320b,
-    // warm white #e5e5eb, grey #6f6f6f, dark board fill #1a1a1b). The same drawing paints in both themes.
+    // Clipboard and brush redraws measured from the reference screenshots; the orange accents use the shared
+    // ribbon ORANGE token, with brown #41320b, warm white #e5e5eb, grey #6f6f6f and dark board fill #1a1a1b.
+    // The same drawing paints in both themes.
     paste: {
       layers: [
-        { d: "M7.2 5.4H20.4Q21.2 5.4 21.2 6.2V19.6Q21.2 20.4 20.4 20.4H7.2Q6.4 20.4 6.4 19.6V6.2Q6.4 5.4 7.2 5.4Z", fill: "#1a1a1b", stroke: "#f3852c", width: 1.35, join: "round" },
+        { d: "M7.2 5.4H20.4Q21.2 5.4 21.2 6.2V19.6Q21.2 20.4 20.4 20.4H7.2Q6.4 20.4 6.4 19.6V6.2Q6.4 5.4 7.2 5.4Z", fill: "#1a1a1b", stroke: ORANGE, width: 1.35, join: "round" },
         { d: "M7.7 6.5H19.9Q20.1 6.5 20.1 6.7V19.1Q20.1 19.3 19.4 19.3H7.7Q7.5 19.3 7.5 19.1V6.7Q7.5 6.5 7.7 6.5Z", fill: "none", stroke: "#e5e5eb", width: 0.75, join: "round" },
-        { d: "M11.4 5.7V4.3H12.2L12.6 2.8Q12.75 2.1 13.45 2.1H14.75Q15.45 2.1 15.6 2.8L16 4.3H16.8V5.7Z", fill: "#41320b", stroke: "#f3852c", width: 1.25, join: "round" },
+        { d: "M11.4 5.7V4.3H12.2L12.6 2.8Q12.75 2.1 13.45 2.1H14.75Q15.45 2.1 15.6 2.8L16 4.3H16.8V5.7Z", fill: "#41320b", stroke: ORANGE, width: 1.25, join: "round" },
         { d: "M3 10H13.6V21.8H3Z", fill: "#1a1a1b", stroke: "#e5e5eb", width: 1.15, join: "round" },
         { d: "M5.4 13.6H11.2", fill: "none", stroke: "#989898", width: 1.1, cap: "round" },
         { d: "M5.4 15.9H11.2", fill: "none", stroke: "#989898", width: 1.1, cap: "round" },
@@ -291,8 +292,8 @@
     },
     paintbrush: {
       layers: [
-        { d: "M8.7 7L3 11L6 13.3L9.7 12L6.3 14.7L12.3 20.7L18 16.3Z", fill: "#6d4930", stroke: "#f3852c", width: 1.4, join: "round" },
-        { d: "M12.7 3.5C11.3 3.5 10.2 4.4 9.8 5.5C9.5 6.2 9.4 6.5 9.7 6.8L18.4 14.8C19.4 14.8 20.5 14 20.9 13C21.2 12.2 20.4 11.2 19.4 10.5C18.4 9.8 18.2 9.2 19 8.3C20 7.2 21 6.2 21.3 5.3C21.5 4.5 21.2 3.8 20.4 3.5C19.6 3.2 18.8 3.5 18.2 4.1C17.4 4.9 16.4 6 15.3 6C14.3 6 13.4 4.9 12.7 3.5Z", fill: "#b56f28", stroke: "#ffb666", width: 1.2, join: "round" },
+        { d: "M8.7 7L3 11L6 13.3L9.7 12L6.3 14.7L12.3 20.7L18 16.3Z", fill: "#6d4930", stroke: ORANGE, width: 1.4, join: "round" },
+        { d: "M12.7 3.5C11.3 3.5 10.2 4.4 9.8 5.5C9.5 6.2 9.4 6.5 9.7 6.8L18.4 14.8C19.4 14.8 20.5 14 20.9 13C21.2 12.2 20.4 11.2 19.4 10.5C18.4 9.8 18.2 9.2 19 8.3C20 7.2 21 6.2 21.3 5.3C21.5 4.5 21.2 3.8 20.4 3.5C19.6 3.2 18.8 3.5 18.2 4.1C17.4 4.9 16.4 6 15.3 6C14.3 6 13.4 4.9 12.7 3.5Z", fill: "#b56f28", stroke: ORANGE, width: 1.2, join: "round" },
       ],
     },
     // Effect-gallery tiles: muted olive-green disc with a light symbol (none uses the blue-grey disc).
@@ -361,9 +362,9 @@
     "paragraph-spacing": { layers: [ink("M9.5 5H20 M9.5 12H20 M9.5 19H20", 1.6), ink2("M4 4.5V19.5 M2.2 6.7L4 4.5L5.8 6.7 M2.2 17.3L4 19.5L5.8 17.3", BLUE, 1.6)] },
     "paragraph-spacing-after": { layers: [ink("M9.5 5H20 M9.5 12H20 M9.5 19H20", 1.6), ink2("M4 4V10 M2.2 8L4 10L5.8 8", BLUE, 1.6), ink2("M4 20V14 M2.2 16L4 14L5.8 16", BLUE, 1.6)] },
     "para-borders": { layers: [fill(circle(5, 5.5, 1), INK), fill(circle(9.6, 5.5, 1), INK), fill(circle(14.2, 5.5, 1), INK), fill(circle(18.8, 5.5, 1), INK), fill(circle(5, 10.3, 1), INK), fill(circle(9.6, 10.3, 1), INK), fill(circle(14.2, 10.3, 1), INK), fill(circle(18.8, 10.3, 1), INK), fill(circle(5, 15.1, 1), INK), fill(circle(9.6, 15.1, 1), INK), fill(circle(14.2, 15.1, 1), INK), fill(circle(18.8, 15.1, 1), INK), fill("M4 19.2H20V21.6H4Z", BLUE)] },
-    shading: { layers: [shape("M8.2 4.2L18.6 9.6L15.4 16L5 10.6Z", PAL, INK, 1.6), fill("M8.2 4.2L12.2 2.6L20.4 6.8L18.6 9.6Z", MUTED), shape("M4 20H20V22H4Z", "#1a1a1b", MUTED, 0.9)] },
-    "list-bullet": { layers: [fill(circle(5, 6.5, 1.55), BLUE), ink("M9.5 6.5H20.5", 1.8), fill(circle(5, 12, 1.55), BLUE), ink("M9.5 12H20.5", 1.8), fill(circle(5, 17.5, 1.55), BLUE), ink("M9.5 17.5H20.5", 1.8)] },
-    "list-ordered": { layers: [ink2("M4.2 6.4V11 M3.4 6.5L4.4 5.7", BLUE, 1.35), ink2("M10.5 6.5H20.5", INK, 1.8), ink2("M3.4 13C3.4 11.8 5.8 11.8 5.8 13.4C5.8 14.7 3.4 15.6 3.4 16.5H5.9", BLUE, 1.35), ink2("M10.5 12H20.5", INK, 1.8), ink2("M3.5 18.6C5.5 18 6.3 19.3 5.5 20.1C6.7 20.5 6.3 22.2 3.6 21.7", BLUE, 1.35), ink2("M10.5 17.5H20.5", INK, 1.8)] },
+    shading: { layers: [shape("M8.2 4.2L18.6 9.6L15.4 16L5 10.6Z", PAL, INK, 1.6), fill("M8.2 4.2L12.2 2.6L20.4 6.8L18.6 9.6Z", MUTED), shape("M0 19.2H24V24.2H0Z", "#1a1a1b", MUTED, 0.9)] },
+    "list-bullet": { layers: [fill(circle(5, 5.5, 1.9), BLUE), ink("M9.5 5.5H20.5", 1.5), fill(circle(5, 12, 1.9), BLUE), ink("M9.5 12H20.5", 1.5), fill(circle(5, 18.5, 1.9), BLUE), ink("M9.5 18.5H20.5", 1.5)] },
+    "list-ordered": { layers: [ink2("M4.2 6.4V11 M3.4 6.5L4.4 5.7", BLUE, 1.35), ink2("M10.5 6.5H20.5", INK, 1.5), ink2("M3.4 13C3.4 11.8 5.8 11.8 5.8 13.4C5.8 14.7 3.4 15.6 3.4 16.5H5.9", BLUE, 1.35), ink2("M10.5 12H20.5", INK, 1.5), ink2("M3.5 18.6C5.5 18 6.3 19.3 5.5 20.1C6.7 20.5 6.3 22.2 3.6 21.7", BLUE, 1.35), ink2("M10.5 17.5H20.5", INK, 1.5)] },
     "list-multilevel": { layers: [fill(circle(4.5, 6.5, 1.35), BLUE), ink2("M8.5 6.5H20", INK, 1.8), ink2("M6.8 11.6H8.6", BLUE, 1.35), ink2("M10.5 12H20", INK, 1.8), ink2("M8.8 17.5H12V21.5H8.8Z M8.8 17.5H10.4A1.4 1.4 0 0 1 10.4 20.3 M8.8 19H11", BLUE, 1.3), ink2("M14 17.5H20", INK, 1.8)] },
     "ribbon-collapse": { layers: [ink("M6 4V20 M6 4H13.5 M6 20H13.5", 1.6), ink2("M11.8 9.5L16.2 12L11.8 14.5", MUTED, 1.5)] },
     "indent-decrease": { layers: [ink("M4 5H20 M11 10H20 M11 14H20 M4 19H20", 1.7), ink2("M10 12H3 M5.5 9.5L3 12L5.5 14.5", BLUE, 1.6)] },
@@ -373,8 +374,8 @@
     "line-spacing": { layers: [ink("M10 6H20 M10 12H20 M10 18H20", 1.8), ink2("M5 4.5V19.5 M3.2 6.7L5 4.5L6.8 6.7 M3.2 17.3L5 19.5L6.8 17.3", BLUE, 1.5)] },
     subscript: { layers: [ink("M3.5 6.5L9.5 16 M9.5 6.5L3.5 16", 1.7), ink2("M15.4 16.2V21.4 M14 17.2L15.4 16", RED, 1.7)] },
     superscript: { layers: [ink("M3.5 8L9.5 17.5 M9.5 8L3.5 17.5", 1.7), ink2("M15.4 8.4V3.2 M14 4.2L15.4 3.2", RED, 1.7)] },
-    "text-color": { layers: [ink("M5 17.5L10.7 4.5H13.3L19 17.5 M7.5 13.2H16.5", 1.7), fill("M4.5 19.4H19.5V22.2H4.5Z", RED)] },
-    highlighter: { layers: [ink("M5 14.8L8.2 7.2H10.2L13.4 14.8 M6.2 12H12.2", 1.4), shape("M13.4 10.8L17.2 7L20 9.8L16.2 13.6Z", PAL, GREEN_L, 1.5), fill("M13.4 10.8L16.2 13.6L13.8 16.2L11 13.4Z", ORANGE), fill("M7 18.8H20V22.2H7Z", YELLOW)] },
+    "text-color": { layers: [ink("M6.1 17.2L11 5H13L17.9 17.2 M8 13.2H16", 1.7), fill("M0 19H24V24.3H0Z", RED)] },
+    highlighter: { layers: [ink("M3.4 17L6.3 5H8L10.9 17 M4.7 12.9H9.6", 1.4), shape("M12.3 13.2L17.4 6.6L20.9 9.4L15.8 16Z", PAL, GREEN_L, 1.5), fill("M12.3 13.2L15.8 16L13 18.2L10.5 15.4Z", ORANGE), fill("M0 19H24V24.3H0Z", YELLOW)] },
     "footnote-insert": { layers: [ink("M4 5H9L7 18H2Z M5.2 9.5H7 M4.6 12.5H6.4", 1.4), ink2("M8.5 5L11 5", MUTED, 1.2), ink2("M11 20V14H14V20 M11 14H10", BLUE, 1.3), fill(circle(16.5, 16.5, 1.4), RED), ink2("M19 8V13", RED, 1.4)] },
     "endnote-insert": { layers: [ink("M4.5 3.5H17L20 6.5V20.5H4.5Z", 1.5), ink2("M7 8H16 M7 11H16", MUTED, 1.2), ink("M8 17V13L6.8 14", 1.2), ink2("M11 13H14V17 M10 13H14", BLUE, 1.2), ink2("M12.5 7.5V9.5", RED, 1.2)] },
     clipart: { layers: [ink("M4 5H10V11H4Z M14 5H20V11H14Z M4 13H10V19H4Z M14 13H20V19H14Z", 1.2), shape("M4.8 9.8L6.5 7.6L8 9.2L9.6 8L9.6 10.2H4.8Z", GREEN, GREEN, 0.8), fill(circle(17, 8, 2.4), YELLOW), shape("M14.8 16.5H19.2V18.1H14.8Z", BLUE, BLUE_L, 0.9), shape("M5.2 14.6H8.8V17.6H5.2Z", ORANGE, ORANGE, 0.9)] },
@@ -554,7 +555,7 @@
   const MANUAL_COLOR_ICONS = Object.freeze({ ...COLOR_ICONS });
   // Reference ribbon overrides: serif T strikethrough, subscript/superscript with a red 1, five-line
   // horizontal alignment and three-line vertical alignment strips, sheet grid cells and number-format glyphs.
-  const RIBBON_STRIKE = { layers: [ink("M6.2 6H17.8 M6.2 6V7.8 M17.8 6V7.8 M12 6V19 M9 19H15", 1.6), ink("M4 12.2H20", 1.7)] };
+  const RIBBON_STRIKE = { layers: [ink("M6 7H18 M6 7V8.6 M18 7V8.6 M12 7V18.2 M9 18.2H15", 1.6), ink("M4.5 12H19.5", 1.7)] };
   const RIBBON_SUB = { layers: [ink("M3.5 5L11.5 16 M11.5 5L3.5 16", 1.6), ink2("M16.5 14.5V19 M15.2 15.7L16.5 14.5", RED, 1.5)] };
   const RIBBON_SUP = { layers: [ink("M3.5 8L11.5 19 M11.5 8L3.5 19", 1.6), ink2("M16.5 4V8.5 M15.2 5.2L16.5 4", RED, 1.5)] };
   const SHEET_GRID = "M3.5 5H15.5V17.5H3.5Z M7.5 5V17.5 M11.5 5V17.5 M3.5 9.1H15.5 M3.5 13.3H15.5";
@@ -576,7 +577,7 @@
     "cell-delete": { layers: [ink(SHEET_GRID, 1.4), { d: "M7.5 9.1H11.5V13.3H7.5Z", fill: RED, opacity: 0.32 }, ink2("M7.5 9.1H11.5V13.3H7.5Z", RED, 1.2), ink2("M16.8 8.8L21.2 13.2 M21.2 8.8L16.8 13.2", RED, 1.7)] },
     "cell-format-home": { layers: [ink("M4 4.5H19.5V19.5H4V4.5Z", 1.4), ink("M4 9.2H19.5 M4 14.2H19.5 M9.2 4.5V19.5 M14.5 4.5V19.5", 1.3), { d: "M9.2 9.2H14.5V14.2H9.2Z", fill: GREEN, opacity: 0.38 }, ink2("M9.2 9.2H14.5V14.2H9.2Z", GREEN_L, 1.2)] },
     "sheet-clear-format": { layers: [ink2("M6.5 5.5H17.5 M6.5 5.5V7 M17.5 5.5V7 M12 5.5V18.5 M9 18.5H15", MUTED, 1.6)] },
-    "fill-color": { layers: [shape("M7.4 4.6L15.2 11.2L10.8 16.6L3.8 10.6Z", PAL, INK, 1.5), ink("M15.2 11.2C16.7 12.4 16.6 15.1 15.2 16.9", 1.5), fill("M4.8 18.6H19.2V22H4.8Z", YELLOW)] },
+    "fill-color": { layers: [shape("M7.4 4.6L15.2 11.2L10.8 16.6L3.8 10.6Z", PAL, INK, 1.5), ink("M15.2 11.2C16.7 12.4 16.6 15.1 15.2 16.9", 1.5), fill("M0 19H24V24.3H0Z", YELLOW)] },
     "sheet-orientation": { layers: [ink("M4 4.5H14 M4 8H10 M4 11.5H14 M4 15H10 M4 18.5H14", 1.5), ink2("M18.5 4.5V19.5 M16.2 6.8L18.5 4.5L20.8 6.8 M16.2 17.2L18.5 19.5L20.8 17.2", BLUE, 1.5)] },
     "sheet-row-fit": { layers: [ink("M9 5H20 M9 9.5H20 M9 14H20 M9 18.5H20", 1.5), ink2("M4.5 4.5V19.5 M2.6 6.4L4.5 4.5L6.4 6.4 M2.6 17.6L4.5 19.5L6.4 17.6", BLUE, 1.5)] },
     "sheet-col-fit": { layers: [ink("M5 5V18.5 M19 5V18.5 M3.5 21H20.5", 1.5), ink2("M7.5 11.5H16.5 M9.5 9.3L7.5 11.5L9.5 13.7 M14.5 9.3L16.5 11.5L14.5 13.7", BLUE, 1.5)] },

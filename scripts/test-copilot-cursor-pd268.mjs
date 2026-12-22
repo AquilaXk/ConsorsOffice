@@ -123,3 +123,46 @@ test("destroy takes the layer out of the document", async () => {
   assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
   await settle();
 });
+
+test("the layer enters the top layer as a manual popover and leaves it without residue", async () => {
+  const { document, cursor } = await makeCursor();
+  const layer = cursor.element;
+  const calls = [];
+  let open = false;
+  layer.showPopover = () => {
+    if (open) throw new Error("already open");
+    open = true;
+    calls.push("show");
+  };
+  layer.hidePopover = () => {
+    if (!open) throw new Error("not open");
+    open = false;
+    calls.push("hide");
+  };
+  cursor.show();
+  assert.equal(layer.getAttribute("popover"), "manual");
+  assert.equal(open, true);
+  cursor.hide();
+  assert.equal(open, false);
+  assert.equal(layer.hidden, true);
+  cursor.show();
+  cursor.destroy();
+  assert.equal(open, false);
+  assert.deepEqual(calls, ["show", "hide", "show", "hide"]);
+  assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
+  await settle();
+});
+
+test("the layer falls back to the plain element when the popover API rejects", async () => {
+  const { document, cursor } = await makeCursor();
+  const layer = cursor.element;
+  layer.showPopover = () => { throw new Error("no popover"); };
+  layer.hidePopover = () => {};
+  cursor.show();
+  assert.equal(layer.hasAttribute("popover"), false);
+  assert.equal(layer.hidden, false);
+  assert.equal(layer.getAttribute("aria-hidden"), "true");
+  cursor.destroy();
+  assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
+  await settle();
+});

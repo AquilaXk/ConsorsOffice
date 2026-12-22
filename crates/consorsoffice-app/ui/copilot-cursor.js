@@ -159,6 +159,77 @@
     let position = { x: 0, y: 0 };
     let installed = false;
     let status = null;
+    let popoverOpen = false;
+    let topLayerObserver = null;
+
+    function canUsePopover() {
+      return typeof layer.showPopover === "function" && typeof layer.hidePopover === "function";
+    }
+
+    function showTopLayer() {
+      if (!canUsePopover()) return;
+      try {
+        if (!layer.hasAttribute("popover")) layer.setAttribute("popover", "manual");
+        layer.showPopover();
+        popoverOpen = true;
+      } catch {
+        popoverOpen = false;
+        layer.removeAttribute?.("popover");
+      }
+    }
+
+    function hideTopLayer() {
+      if (!popoverOpen) return;
+      popoverOpen = false;
+      try {
+        layer.hidePopover?.();
+      } catch {
+        /* 이미 닫혀 있다 */
+      }
+    }
+
+    // 새 대화상자·팝오버가 top layer에 올라오면 커서 레이어를 다시 올려 맨 위에 둔다.
+    function raiseTopLayer() {
+      if (!popoverOpen || layer.hidden || !installed) return;
+      try {
+        layer.hidePopover?.();
+        layer.showPopover?.();
+        popoverOpen = true;
+      } catch {
+        popoverOpen = false;
+        layer.removeAttribute?.("popover");
+      }
+    }
+
+    function onTopLayerChange(event) {
+      if (event?.target === layer) return;
+      raiseTopLayer();
+    }
+
+    function stopTopLayerWatch() {
+      topLayerObserver?.disconnect?.();
+      topLayerObserver = null;
+      document.removeEventListener?.("toggle", onTopLayerChange, true);
+    }
+
+    function watchTopLayer() {
+      if (topLayerObserver) return;
+      document.addEventListener?.("toggle", onTopLayerChange, true);
+      const MutationObserverCtor = host.MutationObserver || globalThis.MutationObserver;
+      if (typeof MutationObserverCtor !== "function" || !document.documentElement) return;
+      topLayerObserver = new MutationObserverCtor((records) => {
+        if (!popoverOpen) return;
+        for (const record of records) {
+          const target = record?.target;
+          if (!target || target === layer || layer.contains?.(target)) continue;
+          if (record.type !== "attributes") continue;
+          if (record.attributeName === "open" && target.tagName === "DIALOG") return raiseTopLayer();
+          if (record.attributeName === "popover") return raiseTopLayer();
+          if (record.attributeName === "hidden" && target.hasAttribute?.("popover")) return raiseTopLayer();
+        }
+      });
+      topLayerObserver.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["open", "popover", "hidden"] });
+    }
 
     function viewport() {
       const root = document.documentElement;
@@ -187,6 +258,7 @@
       if (installed) return;
       installed = true;
       (document.body || document.documentElement).appendChild(layer);
+      watchTopLayer();
     }
 
     function setPosition(x, y) {
@@ -212,6 +284,7 @@
       runner.cancel();
       clearExitStyles();
       status = null;
+      hideTopLayer();
       layer.hidden = true;
       layer.dataset.presenceState = "idle";
       pointer.dataset.presenceState = "idle";
@@ -225,6 +298,8 @@
       runner.cancel();
       clearExitStyles();
       status = null;
+      hideTopLayer();
+      stopTopLayerWatch();
       layer.dataset.presenceState = "idle";
       pointer.dataset.presenceState = "idle";
       syncStatusVisibility(false);
@@ -243,6 +318,7 @@
         install();
         clearExitStyles();
         layer.hidden = false;
+        showTopLayer();
         render();
       },
       hide: hideNow,

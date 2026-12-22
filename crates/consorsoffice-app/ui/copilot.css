@@ -1586,10 +1586,22 @@
 .doc-scroll-container {
   position: relative;
 }
+/* 커서 레이어는 `copilot-cursor.js`가 수동 popover로 top layer에 올린다. 아래 값은 popover UA 스타일을
+   지우고, popover API가 없는 엔진에서는 z-index 폴백으로 쓴다. */
 .eo-copilot-cursor-layer {
   position: fixed;
   inset: 0;
   z-index: 3000;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  color: inherit;
   pointer-events: none;
   user-select: none;
 }

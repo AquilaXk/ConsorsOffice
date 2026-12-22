@@ -177,3 +177,27 @@ test("layout guard: a row of equal controls passes, mismatches name the dialog, 
   assert.match(found[3].message, /#x-dialog same-height select#b: row 0: 28px beside input#a 24px/);
   assert.match(found[5].message, /content 140x18 in a 100x18 box/);
 });
+
+const label = (name, text, lines, box, over = [0, 0]) => ({ name, text, lines, left: box[0], top: box[1], right: box[2], bottom: box[3], overWidth: over[0], overHeight: over[1] });
+
+test("layout guard: labels, check labels and units stay on one line, inside their box, clear of other labels", () => {
+  const ok = [label("span.dialog-unit", "페이지", 1, [0, 0, 30, 14]), label("label.dialog-checkbox", "그라데이션", 1, [0, 20, 80, 44])];
+  assert.deepEqual(analyzeDialog({ ...dialogOf([]), labels: ok }, tokens), []);
+  const found = analyzeDialog({
+    ...dialogOf([]),
+    labels: [
+      label("label.dialog-checkbox", "그라데이션", 5, [0, 0, 40, 75]),
+      label("span.dialog-unit", "페이지", 1, [100, 0, 125, 26], [4, 2]),
+      label("span#a.dialog-label", "너비", 1, [0, 100, 40, 114]),
+      label("span#b.dialog-label", "높이", 1, [35, 100, 70, 114]),
+    ],
+  }, tokens);
+  assert.deepEqual(found.map((v) => v.key), [
+    "x-dialog label-wrap label.dialog-checkbox",
+    "x-dialog label-clip span.dialog-unit",
+    "x-dialog label-overlap span#a.dialog-label + span#b.dialog-label",
+  ]);
+  assert.match(found[0].message, /5 lines for "그라데이션"/);
+  assert.match(found[1].message, /overflows by 4x2px for "페이지"/);
+  assert.match(found[2].message, /overlap 5x14px: "너비" \/ "높이"/);
+});

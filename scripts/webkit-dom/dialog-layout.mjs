@@ -2,12 +2,13 @@
 // it, and names every control that breaks the size standard. `collectDialog` runs in the page and returns plain numbers;
 // `analyzeDialog` judges them in Node, so the rules are testable without a browser (scripts/test-design-guard.mjs).
 //
-// Rules (all are about the controls, never the labels):
+// Rules (controls and their labels):
 //   same-height / same-top   the controls of one row (`.dialog-row`, `.dialog-footer`, `.dialog-btn-group`) share one height and one top
 //   height                   a control is as tall as one of the `--control-height-*` tokens of tokens.css (compact desktop scale, PD-378, PD-477)
 //   font                     a control's text is one of the `--control-font-size*` tokens
 //   unit-gap                 a unit label (`.dialog-unit`) after a control sits next to it (at most 16px away) on its middle line
 //   unit-column              the unit labels of one container (the margin grid of the page setup) are all the same distance from their control, so they share a left edge per column
+//   label-wrap / label-clip / label-overlap  a visible label, check label or unit stays on one line, inside its box, and clear of other labels
 //   clip                     no box of the dialog holds more than it shows (`scrollWidth > clientWidth`, same for the height)
 //   class                    a control-like class (also one a script makes) is in the kit list or grandfathered
 import fs from "node:fs";
@@ -88,7 +89,38 @@ export function collectDialog([dialogId, rowSelector, controlSelector, nonBoxTag
     .filter(overflows)
     .map((el) => ({ name: name(el), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
   const classes = [...new Set([...dialog.querySelectorAll("*")].flatMap((el) => [...el.classList]))];
-  return { dialogId, controls, units, clipped, classes };
+  // Labels, check boxes and units must stay on one line and inside their box: count the text lines from the range boxes
+  // of each text node (a wrapped flex label shows two or more tops) and keep the text bounds for the node-side rules.
+  const labels = [...dialog.querySelectorAll(".dialog-label, .dialog-checkbox, .dialog-unit")].filter(shown).map((el) => {
+    const rect = el.getBoundingClientRect();
+    const inline = getComputedStyle(el).display === "inline";
+    const tops = new Set();
+    let minLeft = rect.left;
+    let minTop = rect.top;
+    let maxRight = rect.right;
+    let maxBottom = rect.bottom;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const line of range.getClientRects()) {
+        if (line.width <= 1 || line.height <= 1) continue;
+        tops.add(Math.round(line.top * 2) / 2);
+        minLeft = Math.min(minLeft, line.left);
+        minTop = Math.min(minTop, line.top);
+        maxRight = Math.max(maxRight, line.right);
+        maxBottom = Math.max(maxBottom, line.bottom);
+      }
+    }
+    return {
+      name: name(el), text: el.textContent.replace(/\s+/g, " ").trim(), lines: tops.size,
+      overWidth: inline ? 0 : Math.max(el.scrollWidth - el.clientWidth, maxRight - rect.right),
+      overHeight: inline ? 0 : Math.max(el.scrollHeight - el.clientHeight, maxBottom - rect.bottom),
+      left: minLeft, top: minTop, right: maxRight, bottom: maxBottom,
+    };
+  });
+  return { dialogId, controls, units, clipped, classes, labels };
 }
 
 /** Collects one open dialog of `page`. */
@@ -132,6 +164,20 @@ export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height
   for (const list of byParent.values()) {
     for (const u of list.slice(1)) {
       if (!near(u.gap, list[0].gap)) add("unit-column", u.name, `${fmt(u.gap)}px from its field beside ${list[0].name} ${fmt(list[0].gap)}px`);
+    }
+  }
+  for (const l of raw.labels ?? []) {
+    if (l.lines > 1) add("label-wrap", l.name, `${l.lines} lines for "${l.text}"`);
+    if (l.lines > 0 && (l.overWidth > 1 || l.overHeight > 1)) add("label-clip", l.name, `text overflows by ${fmt(l.overWidth)}x${fmt(l.overHeight)}px for "${l.text}"`);
+  }
+  const textLabels = (raw.labels ?? []).filter((l) => l.lines > 0);
+  for (let i = 0; i < textLabels.length; i += 1) {
+    for (let j = i + 1; j < textLabels.length; j += 1) {
+      const a = textLabels[i];
+      const b = textLabels[j];
+      const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (ox > TOLERANCE_PX && oy > TOLERANCE_PX) add("label-overlap", `${a.name} + ${b.name}`, `overlap ${fmt(ox)}x${fmt(oy)}px: "${a.text}" / "${b.text}"`);
     }
   }
   for (const el of clipped) add("clip", el.name, `content ${el.scrollWidth}x${el.scrollHeight} in a ${el.clientWidth}x${el.clientHeight} box`);

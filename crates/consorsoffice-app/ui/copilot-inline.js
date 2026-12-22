@@ -579,8 +579,9 @@
             btn.addEventListener("click", () => {
               const st = inlineState;
               const mentions = inlineMentions?.getMentions?.() || [];
+              const images = inlineMentions?.getImages?.() || [];
               closeInline(false);
-              if (st) onRunRequest?.({ prompt: cmdLabel, command: id, target: st.target, mode: "edit", mod: st.mod, mentions });
+              if (st) onRunRequest?.({ prompt: cmdLabel, command: id, target: st.target, mode: "edit", mod: st.mod, mentions, ...(images.length > 0 ? { images } : {}) });
             });
             return btn;
           });
@@ -611,8 +612,9 @@
       if (!prompt || !inlineState) return false;
       const st = inlineState;
       const mentions = inlineMentions?.getMentions?.() || [];
+      const images = inlineMentions?.getImages?.() || [];
       closeInline(false);
-      onRunRequest?.({ prompt, target: st.target, mode: "edit", mod: st.mod, mentions });
+      onRunRequest?.({ prompt, target: st.target, mode: "edit", mod: st.mod, mentions, ...(images.length > 0 ? { images } : {}) });
       return true;
     }
 

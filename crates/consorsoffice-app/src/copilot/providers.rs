@@ -855,5 +855,20 @@ pub fn extract_provider_completion_full(
 }
 
 pub use super::provider_models::{
-    infer_reasoning_support, parse_discovered_models, serialize_models_response,
+    infer_reasoning_support, infer_vision_support, parse_discovered_models,
+    serialize_models_response,
 };
+
+/// 요청 모델이 이미지 입력을 받을 수 있는지 판별한다(미지원이면 텍스트 경로로 폴백).
+pub fn supports_vision(kind: ProviderKind, model: &str) -> bool {
+    match kind {
+        ProviderKind::DeepSeek => {
+            let lower = model.to_ascii_lowercase();
+            lower.contains("vision")
+                || lower.contains("llava")
+                || lower.contains("-vl")
+                || lower.contains("vl-")
+        }
+        _ => infer_vision_support(model),
+    }
+}

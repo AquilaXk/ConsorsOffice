@@ -6,6 +6,7 @@
 
 use sha2::{Digest, Sha256};
 
+use super::context::ImageInput;
 use super::types::{push_json_str, CopilotModule, CopilotRunRequest, HistoryMessage, ProviderKind};
 
 const MAX_CACHE_SEED_BYTES: usize = 512;
@@ -30,6 +31,8 @@ pub struct TurnBlock {
 pub struct TurnMessage {
     pub role: &'static str,
     pub blocks: Vec<TurnBlock>,
+    /// 현재 사용자 턴에 함께 싣는 비전 입력(이미지).
+    pub images: Vec<ImageInput>,
 }
 
 /// `end` 바이트 이하에서 가장 큰 유효 UTF-8 문자 경계를 반환한다.
@@ -249,6 +252,7 @@ impl TurnStreamBuilder {
         self.turns.push(TurnMessage {
             role,
             blocks: vec![block],
+            images: Vec::new(),
         });
         Some((self.turns.len() - 1, 0))
     }
@@ -336,7 +340,11 @@ pub fn assemble_ordered_turns_with_volatile(
 
     if req.lightweight || req.command.is_some() {
         let single_turn = join_non_empty(&[context_block, volatile_state, prompt_body]);
-        builder.append("user", single_turn, false);
+        if let Some((turn_idx, _)) = builder.append("user", single_turn, false) {
+            if let Some(turn) = builder.turns.get_mut(turn_idx) {
+                turn.images = req.vision_images().to_vec();
+            }
+        }
         if req.command.is_some() {
             for step in loop_steps {
                 builder.append(normalized_role(&step.role), step.text.clone(), false);
@@ -369,7 +377,11 @@ pub fn assemble_ordered_turns_with_volatile(
 
     // Tier 4: 턴마다 바뀌는 선택 범위/변경분 + 현재 사용자 질문
     let current_turn = join_non_empty(&[volatile_state, prompt_body]);
-    builder.append("user", current_turn, false);
+    if let Some((turn_idx, _)) = builder.append("user", current_turn, false) {
+        if let Some(turn) = builder.turns.get_mut(turn_idx) {
+            turn.images = req.vision_images().to_vec();
+        }
+    }
 
     // Tier 5: 에이전트 루프 중간 단계(2건 이상 누적 시 마지막 단계에 4번째 Anthropic 캐시 브레이크포인트 설정)
     let mut last_loop_coord: Option<(usize, usize)> = None;
@@ -419,6 +431,51 @@ fn write_cache_control_blocks(out: &mut String, blocks: &[TurnBlock], allow_brea
     out.push(']');
 }
 
+fn write_anthropic_image_blocks(out: &mut String, images: &[ImageInput], has_previous: bool) {
+    for image in images {
+        if has_previous || !out.ends_with('[') {
+            out.push(',');
+        }
+        out.push_str("{\"type\":\"text\",\"text\":");
+        push_json_str(out, &format!("[첨부 이미지: {}]", image.label));
+        out.push_str("},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":");
+        push_json_str(out, &image.media_type);
+        out.push_str(",\"data\":");
+        push_json_str(out, &image.data);
+        out.push_str("}}");
+    }
+}
+
+fn write_openai_image_parts(out: &mut String, images: &[ImageInput], openrouter_anthropic: bool) {
+    for image in images {
+        if !out.ends_with('[') {
+            out.push(',');
+        }
+        out.push_str("{\"type\":\"text\",\"text\":");
+        push_json_str(out, &format!("[첨부 이미지: {}]", image.label));
+        if openrouter_anthropic {
+            // OpenRouter Anthropic 캐시 경로에서는 이미지 앞 텍스트 단계에 캐시 표시를 두지 않는다.
+        }
+        out.push_str("},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:");
+        out.push_str(&image.media_type);
+        out.push_str(";base64,");
+        out.push_str(&image.data);
+        out.push_str("\"}}");
+    }
+}
+
+fn write_google_image_parts(out: &mut String, images: &[ImageInput]) {
+    for image in images {
+        out.push_str(",{\"text\":");
+        push_json_str(out, &format!("[첨부 이미지: {}]", image.label));
+        out.push_str("},{\"inlineData\":{\"mimeType\":");
+        push_json_str(out, &image.media_type);
+        out.push_str(",\"data\":");
+        push_json_str(out, &image.data);
+        out.push_str("}}");
+    }
+}
+
 /// Anthropic Messages API `system` 및 `messages` JSON 필드를 직렬화한다.
 pub fn write_anthropic_system_and_messages(
     out: &mut String,
@@ -448,8 +505,21 @@ pub fn write_anthropic_system_and_messages(
         out.push_str("{\"role\":");
         push_json_str(out, turn.role);
         out.push_str(",\"content\":");
-        if use_block_array {
-            write_cache_control_blocks(out, &turn.blocks, allow_cache_breakpoints);
+        if use_block_array || !turn.images.is_empty() {
+            out.push('[');
+            for (b_idx, block) in turn.blocks.iter().enumerate() {
+                if b_idx > 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"type\":\"text\",\"text\":");
+                push_json_str(out, &block.text);
+                if use_block_array && allow_cache_breakpoints && block.cache_breakpoint {
+                    out.push_str(",\"cache_control\":{\"type\":\"ephemeral\"}");
+                }
+                out.push('}');
+            }
+            write_anthropic_image_blocks(out, &turn.images, false);
+            out.push(']');
         } else {
             push_joined_blocks_json(out, &turn.blocks);
         }
@@ -481,6 +551,7 @@ pub fn write_google_contents(out: &mut String, turns: &[TurnMessage]) {
             push_json_str(out, &block.text);
             out.push('}');
         }
+        write_google_image_parts(out, &turn.images);
         out.push_str("]}");
     }
     out.push(']');
@@ -510,7 +581,22 @@ pub fn write_openai_messages_with_cache(
         out.push_str(",{\"role\":");
         push_json_str(out, turn.role);
         out.push_str(",\"content\":");
-        if openrouter_anth_cache {
+        if !turn.images.is_empty() {
+            out.push('[');
+            for (b_idx, block) in turn.blocks.iter().enumerate() {
+                if b_idx > 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"type\":\"text\",\"text\":");
+                push_json_str(out, &block.text);
+                if openrouter_anth_cache && block.cache_breakpoint {
+                    out.push_str(",\"cache_control\":{\"type\":\"ephemeral\"}");
+                }
+                out.push('}');
+            }
+            write_openai_image_parts(out, &turn.images, openrouter_anth_cache);
+            out.push(']');
+        } else if openrouter_anth_cache {
             write_cache_control_blocks(out, &turn.blocks, true);
         } else {
             push_joined_blocks_json(out, &turn.blocks);

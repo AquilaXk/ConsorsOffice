@@ -6,7 +6,7 @@
 //!
 //! Desktop HTTP(S) model transport using direct pinned `TcpStream` + OS `native-tls` + clean-room
 //! HTTP/1.1 wire exchange (`consorsoffice_app::copilot::wire`), zero-redirect enforcement,
-//! `Accept-Encoding: identity`, and a 512 KiB request/response ceiling.
+//! `Accept-Encoding: identity`, an 8 MiB request ceiling and a 512 KiB response ceiling.
 //!
 //! Cancellation: loopback HTTP attaches the TCP socket and polls with `CANCEL_POLL`, while remote
 //! HTTPS attaches the TCP socket before the TLS handshake and uses the idle timeout (`60s`/`90s`)
@@ -78,7 +78,7 @@ fn is_safe_wire_token(text: &str) -> bool {
 fn validate_request_guards(req: &CopilotLlmRequest) -> Result<Vec<SocketAddr>, WireTransportError> {
     if req.body_json.len() > MAX_LLM_REQUEST_BYTES {
         return Err(WireTransportError::BudgetExceeded(
-            "모델 요청 본문이 허용 상한(512 KiB)을 초과했습니다.".to_string(),
+            "모델 요청 본문이 허용 상한(8 MiB)을 초과했습니다.".to_string(),
         ));
     }
     validate_wire_headers(&req.headers).map_err(|err| match err {
@@ -369,7 +369,7 @@ pub fn complete(req: &CopilotLlmRequest) -> Result<String, WireTransportError> {
 }
 
 /// Same as [`complete`] for a streamed answer: the body goes to `sink` as it arrives (only for a 2xx
-/// response), the whole body is still returned at the end, and the 512 KiB ceiling, the pinned address,
+/// response), the whole body is still returned at the end, and the 512 KiB response ceiling, the pinned address,
 /// the zero redirects and the cancel handle apply as before. A sink that returns `ChunkSinkAction::Stop` stops the read.
 pub fn complete_stream(
     req: &CopilotLlmRequest,

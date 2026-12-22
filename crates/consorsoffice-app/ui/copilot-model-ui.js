@@ -1051,6 +1051,7 @@
       syncModelButton,
       currentProviderPayload,
       currentInstructions: () => instructions?.current?.() || "",
+      supportsVision: (kind = providerKind, model = providerModel) => Boolean(catalog.supportsVision?.(kind, model, discoveredByProvider)),
       setFastModel,
       getFastModel,
       getFastProviderPayload,

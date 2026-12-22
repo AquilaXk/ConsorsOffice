@@ -428,6 +428,7 @@
       const frozenSelection = mod === "SHEET" ? copilotActions.freezeSheetSelection() : null;
       const { selection, context } = copilotActions.extractContext(mod, { target: request.target, frozenSelection });
       const mentions = Array.isArray(request.mentions) ? request.mentions : (clearInput ? (mentionsCtrl?.getMentions?.() || []) : []);
+      const attachedImages = Array.isArray(request.images) ? request.images : (clearInput ? (mentionsCtrl?.getImages?.() || []) : []);
 
       if (clearInput) {
         const inputEl = byId("copilot-input");
@@ -461,7 +462,7 @@
         locations: [],
         undone: false,
         error: false,
-        request: { prompt: request.prompt, command: request.command || "", target: request.target || null, targetSnapshot: copilotActions.snapshotTarget(mod, request.target), mode, mod, ...(mentions.length > 0 ? { mentions } : {}) },
+        request: { prompt: request.prompt, command: request.command || "", target: request.target || null, targetSnapshot: copilotActions.snapshotTarget(mod, request.target), mode, mod, ...(mentions.length > 0 ? { mentions } : {}), ...(attachedImages.length > 0 ? { images: attachedImages } : {}) },
       };
       messages.push(assistantEntry);
 
@@ -471,7 +472,7 @@
       presence?.setState("reading");
       renderThread();
       syncComposerControls();
-      return { assistantEntry, turnId, mod, mode, selection, frozenSelection, context, mentions, history, token: activeRunToken, requestId: activeRequestId, request, feedbackNote, allowPiiOnce: Boolean(request.allowPiiOnce) };
+      return { assistantEntry, turnId, mod, mode, selection, frozenSelection, context, mentions, attachedImages, history, token: activeRunToken, requestId: activeRequestId, request, feedbackNote, allowPiiOnce: Boolean(request.allowPiiOnce) };
     }
 
     // 답이 끝난(또는 멈춘) 때를 적는다. 머리 접힘 줄의 "N초 동안 작업"과 아래 행의 상대 시간이 이 값을 쓴다.
@@ -581,6 +582,13 @@
           }
           if (token !== activeRunToken) return;
         }
+        const visionApi = host.__CONSORSOFFICE_COPILOT_VISION__;
+        const visionPlan = typeof visionApi?.planTurnImages === "function"
+          ? await visionApi.planTurnImages({ mod, attached: Array.isArray(turn.request?.images) ? turn.request.images : (Array.isArray(turn.attachedImages) ? turn.attachedImages : []), slideDeckState: deps.slideDeckState, slideIndex: deps.getActiveSlideIndex?.(), document, contextPdfText: resolved.context?.pdf?.text, provider: fastProvider })
+          : { images: [], notice: "" };
+        if (token !== activeRunToken) return;
+        const turnImages = Array.isArray(visionPlan.images) ? visionPlan.images : [];
+        visionApi?.showNotice?.(document, visionPlan.notice || ""); if (visionPlan.notice) setStatusFeedback?.("이미지 없이 텍스트로만 전달했습니다.");
         const baseReq = {
           action: "copilot_run",
           requestId: turn.requestId,
@@ -601,6 +609,7 @@
         if (resolved.contextDelta) baseReq.contextDelta = resolved.contextDelta;
         if (Array.isArray(turn.mentions) && turn.mentions.length > 0) baseReq.mentions = turn.mentions;
         if (Array.isArray(mcpTools) && mcpTools.length > 0) baseReq.mcpTools = mcpTools;
+        if (turnImages.length > 0) baseReq.images = turnImages;
         if (turn.request.command) baseReq.command = turn.request.command;
         const turnArgs = {
           baseReq,
@@ -639,6 +648,7 @@
           });
         }
         if (!res || token !== activeRunToken) return;
+        if (res.imagesDropped && !visionPlan.notice) setStatusFeedback?.("선택한 모델은 이미지 입력을 지원하지 않아 텍스트로만 전달했습니다.");
         if (Array.isArray(res.compactedHistory) && res.compactedHistory.length > 0) {
           sessionAnchor?.setCompactedHistory?.(res.compactedHistory, turn.turnId + "-u");
         }

@@ -302,7 +302,7 @@ fn wire_entry_points_validate_crlf_headers_and_request_size_before_io() {
     ));
     assert!(s4.written.is_empty());
 
-    // Oversized request body (> 512 KiB) must fail closed before writing or connecting.
+    // Oversized request body (> 8 MiB) must fail closed before writing or connecting.
     let mut huge = sample_req(false);
     huge.body_json = "x".repeat(MAX_LLM_REQUEST_BYTES + 1);
     let mut s5 = ScriptedStream::new(vec![ok_resp]);

@@ -6,8 +6,8 @@ use std::net::SocketAddr;
 
 use super::cancel::CancelHandle;
 use super::context::{
-    parse_context, parse_mentions, parse_selection, ContextMention, CopilotContext,
-    SelectionContext,
+    parse_context, parse_images, parse_mentions, parse_selection, ContextMention, CopilotContext,
+    ImageInput, SelectionContext,
 };
 pub use super::op_types::{
     BoardGraphEdge, BoardGraphNode, CopilotLocation, CopilotOperation, CopilotRunResponse,
@@ -63,7 +63,8 @@ pub const MAX_TEXT_CONTEXT_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_API_KEY_BYTES: usize = 4_096;
 pub const MAX_BASE_URL_BYTES: usize = 2_048;
 pub const MAX_MODEL_NAME_BYTES: usize = 256;
-pub const MAX_LLM_REQUEST_BYTES: usize = 512 * 1024;
+/// 모델 요청 본문 상한(8 MiB): 텍스트 문맥·이력과 이미지 Base64 입력을 함께 싣는다.
+pub const MAX_LLM_REQUEST_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_LLM_RESPONSE_BYTES: usize = 512 * 1024;
 /// 스트리밍(`req.stream == true` 및 chunk sink 활성) 원시 본문 누적 상한(4 MiB).
 pub const MAX_LLM_STREAM_BYTES: usize = 4 * 1024 * 1024;
@@ -513,6 +514,7 @@ pub struct CopilotRunRequest {
     pub context_delta: Option<super::delta::ContextDelta>,
     pub mentions: Vec<ContextMention>,
     pub mcp_tools: Vec<CopilotMcpTool>,
+    pub images: Vec<ImageInput>,
     pub provider: ProviderConfig,
 }
 
@@ -527,6 +529,12 @@ impl CopilotRunRequest {
         }
     }
 
+    pub fn vision_images(&self) -> &[ImageInput] {
+        if super::providers::supports_vision(self.provider.kind, &self.provider.model) {
+            &self.images
+    pub fn images_dropped(&self) -> bool {
+        !self.images.is_empty()
+            && !super::providers::supports_vision(self.provider.kind, &self.provider.model)
     /// 질문 모드이거나 편집 연산이 없는 모듈(`PDF`)이면 모델이 돌려준 연산은 전부 버린다.
     pub fn is_read_only(&self) -> bool {
         self.mode == CopilotMode::Ask
@@ -661,6 +669,7 @@ impl CopilotRunRequest {
             context_delta: None,
             mentions: Vec::new(),
             mcp_tools: Vec::new(),
+            images: Vec::new(),
             provider: ProviderConfig {
                 kind: ProviderKind::OpenAi,
                 base_url: "https://api.openai.com/v1".to_string(),
@@ -906,6 +915,7 @@ pub fn parse_run_request(
     let context_delta = super::delta::parse_context_delta(entries)?;
     let mentions = parse_mentions(entries)?;
     let mcp_tools = parse_mcp_tools(entries)?;
+    let images = parse_images(entries)?;
     let provider = parse_provider_config(entries)?;
 
     if let Some(cmd) = command {
@@ -928,6 +938,7 @@ pub fn parse_run_request(
         context_delta,
         mentions,
         mcp_tools,
+        images,
         provider,
     })
 }

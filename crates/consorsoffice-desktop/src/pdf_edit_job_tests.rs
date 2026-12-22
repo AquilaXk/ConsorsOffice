@@ -377,3 +377,27 @@ fn resolve_pdf_save_name_accepts_pdf_names_and_rejects_spoofed_or_hostile_names(
         assert!(resolve_pdf_save_name(Some(bad), "보고서").is_err(), "{bad}");
     }
 }
+
+#[test]
+fn pdf_page_render_makes_a_bounded_jpeg_and_maps_merged_pages_to_their_source() {
+    let first = Arc::new(sample_pdf(1, 2, &[]));
+    let whole = Arc::new(sample_pdf(1, 2, &[]));
+    let mut opened = EditSession::open((*whole).clone(), &engine()).unwrap();
+    opened
+        .merge(vec![sample_pdf(2, 2, &[])], &engine())
+        .unwrap();
+    assert_eq!(opened.page_source(0).unwrap().1, 0);
+    assert_eq!(
+        opened.page_source(3).unwrap().1,
+        1,
+        "merged page maps to its source page"
+    );
+    assert!(opened.page_source(9).is_none());
+    let jpeg = crate::pdf_first_page::render_page_jpeg(&first, None, 1, 900, &deadline()).unwrap();
+    assert!(jpeg.starts_with(&[0xFF, 0xD8, 0xFF]), "JPEG SOI marker");
+    assert!(jpeg.len() < crate::pdf_edit_wire::MAX_RENDER_PAGE_RESPONSE_BYTES);
+    assert!(
+        crate::pdf_first_page::render_page_jpeg(&first, None, 9, 900, &deadline()).is_err(),
+        "out-of-range page refused"
+    );
+}

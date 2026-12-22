@@ -11,6 +11,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "pdf_export_finish",
     "pdf_edit_open",
     "pdf_edit_apply",
+    "pdf_edit_render_page",
     "pdf_edit_split_merge",
     "pdf_edit_save",
     "list_system_fonts",

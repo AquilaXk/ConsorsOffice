@@ -17,6 +17,11 @@ pub const MAX_MENTION_KIND_BYTES: usize = 32;
 pub const MAX_MENTION_LABEL_BYTES: usize = 128;
 pub const MAX_MENTION_CONTENT_BYTES: usize = 4_096;
 pub const MAX_MENTIONS_TOTAL_BYTES: usize = 16_384;
+pub const MAX_REQUEST_IMAGES: usize = 4;
+pub const MAX_IMAGE_BYTES: usize = 640 * 1024;
+pub const MAX_TOTAL_IMAGE_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_IMAGE_BASE64_BYTES: usize = 900 * 1024;
+pub const MAX_IMAGE_LABEL_BYTES: usize = 128;
 pub const MAX_PAGES_LOSS_ITEMS: usize = 16;
 pub const MAX_PAGES_LOSS_ITEM_BYTES: usize = 128;
 
@@ -26,6 +31,14 @@ pub struct ContextMention {
     pub kind: String,
     pub label: String,
     pub content: String,
+}
+
+/// 사용자가 첨부했거나 현재 화면에서 캡처한 이미지 입력(검증된 Base64·MIME).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageInput {
+    pub media_type: String,
+    pub label: String,
+    pub data: String,
 }
 
 /// 선택 영역이 가리키는 슬라이드 칸.
@@ -834,4 +847,83 @@ fn parse_slide_context(
         anchor_index,
         slides,
     })
+}
+
+fn image_magic_matches(media_type: &str, bytes: &[u8]) -> bool {
+    match media_type {
+        "image/png" => bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
+        "image/jpeg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "image/gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+        "image/webp" => bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP",
+        _ => false,
+    }
+}
+
+pub(super) fn parse_images(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<Vec<ImageInput>, ConsorsOfficeError> {
+    let items = bounded_array(entries, "images", MAX_REQUEST_IMAGES, "images")?;
+    let mut out = Vec::with_capacity(items.len());
+    let mut total_bytes = 0usize;
+    for item in items {
+        let obj = item.as_object().ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("'images' 항목은 객체여야 합니다.".to_string())
+        })?;
+        let media_type = bounded_text(obj, "mediaType", 32, "이미지 형식")?
+            .trim()
+            .to_ascii_lowercase();
+        if !matches!(
+            media_type.as_str(),
+            "image/png" | "image/jpeg" | "image/webp" | "image/gif"
+        ) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "지원하지 않는 이미지 형식입니다: {media_type}"
+            )));
+        }
+        let raw_label = bounded_text(obj, "label", MAX_IMAGE_LABEL_BYTES, "이미지 이름")?;
+        let label = sanitize_single_line_label(raw_label);
+        let label = if label.is_empty() {
+            "이미지".to_string()
+        } else {
+            label
+        };
+        let raw_data = bounded_text(obj, "data", MAX_IMAGE_BASE64_BYTES, "이미지 데이터")?;
+        let data = raw_data.trim();
+        if data.is_empty()
+            || !data
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+        {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "이미지 데이터가 올바른 Base64가 아닙니다.".to_string(),
+            ));
+        }
+        let bytes = crate::ConsorsOfficeIpcRouter::decode_base64(data).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "이미지 데이터가 올바른 Base64가 아닙니다.".to_string(),
+            )
+        })?;
+        if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "이미지 크기가 상한({MAX_IMAGE_BYTES} bytes)을 초과했습니다."
+            )));
+        }
+        if !image_magic_matches(&media_type, &bytes) {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "이미지 형식과 실제 파일 내용이 일치하지 않습니다.".to_string(),
+            ));
+        }
+        total_bytes = total_bytes.saturating_add(bytes.len());
+        if total_bytes > MAX_TOTAL_IMAGE_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "첨부 이미지 총 크기가 상한({MAX_TOTAL_IMAGE_BYTES} bytes)을 초과했습니다."
+            )));
+        }
+        out.push(ImageInput {
+            media_type,
+            label,
+            data: data.to_string(),
+        });
+    }
+    Ok(out)
 }

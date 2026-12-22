@@ -7,9 +7,11 @@
   const UTF8_ENCODER = typeof host.TextEncoder === "function" ? new host.TextEncoder() : null;
   const MAX_MENTIONS = 4;
   const MAX_ATTACH_FILE_BYTES = 64 * 1024;
+  const MAX_ATTACH_IMAGE_FILE_BYTES = 16 * 1024 * 1024;
   const MAX_MENTION_CONTENT_BYTES = 4096;
   const MAX_MENTION_LABEL_BYTES = 128;
   const ALLOWED_FILE_EXTS = new Set([".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm", ".log", ".tsv"]);
+  const ALLOWED_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
 
   function clipUtf8(str, maxBytes) {
     const fn = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes;
@@ -385,6 +387,10 @@
         chip.setAttribute("role", "listitem");
         chip.dataset.mentionId = item.id;
         chip.dataset.mentionKind = item.kind;
+        if (item.kind === "image") {
+          chip.classList.add("eo-copilot-mention-chip--image");
+          chip.title = "이미지";
+        }
         const label = document.createElement("span");
         label.className = "eo-copilot-mention-label";
         label.textContent = "@" + item.label;
@@ -409,12 +415,22 @@
       if (!item || !cleanLabel) return false;
       const id = String(item.id || `${item.kind}:${cleanLabel}`);
       const existing = attached.findIndex((m) => m.id === id);
-      const normalized = {
-        id,
-        kind: String(item.kind || "doc"),
-        label: cleanLabel,
-        content: clipUtf8(String(item.content || ""), MAX_MENTION_CONTENT_BYTES),
-      };
+      const kind = String(item.kind || "doc");
+      const normalized = kind === "image"
+        ? {
+          id,
+          kind: "image",
+          label: cleanLabel,
+          mediaType: String(item.mediaType || "image/png"),
+          data: String(item.data || ""),
+        }
+        : {
+          id,
+          kind,
+          label: cleanLabel,
+          content: clipUtf8(String(item.content || ""), MAX_MENTION_CONTENT_BYTES),
+        };
+      if (kind === "image" && !normalized.data) return false;
       if (existing >= 0) {
         attached[existing] = normalized;
         renderChips();
@@ -466,6 +482,27 @@
     }
 
     async function attachFile(file) {
+      const name = clipUtf8(sanitizeLabel(file?.name) || "파일", MAX_MENTION_LABEL_BYTES);
+      if (ALLOWED_IMAGE_EXTS.has(fileExtensionOf(name))) {
+        const vision = host.__CONSORSOFFICE_COPILOT_VISION__;
+        if (typeof vision?.readImageFileBounded !== "function") {
+          onNotify?.("이미지 첨부를 사용할 수 없습니다.");
+          return false;
+        }
+        const imageRes = await vision.readImageFileBounded(file);
+        if (!imageRes.ok) {
+          onNotify?.(imageRes.error);
+          return false;
+        }
+        const img = imageRes.image;
+        return addMention({
+          id: "image:" + img.label,
+          kind: "image",
+          label: img.label,
+          mediaType: img.mediaType,
+          data: img.data,
+        });
+      }
       const res = await readTextFileBounded(file);
       if (!res.ok) {
         onNotify?.(res.error);
@@ -483,7 +520,7 @@
       disposeDynamicPicker();
       const picker = document.createElement("input");
       picker.type = "file";
-      picker.accept = Array.from(ALLOWED_FILE_EXTS).join(",");
+      picker.accept = [...ALLOWED_FILE_EXTS, ...ALLOWED_IMAGE_EXTS].join(",");
       picker.hidden = true;
       picker.tabIndex = -1;
       picker.setAttribute("aria-label", "문맥 파일 첨부");
@@ -658,7 +695,12 @@
 
     return {
       bind,
-      getMentions: () => attached.map(({ kind, label, content }) => ({ kind, label, content })),
+      getMentions: () => attached
+        .filter((m) => m.kind !== "image")
+        .map(({ kind, label, content }) => ({ kind, label, content })),
+      getImages: () => attached
+        .filter((m) => m.kind === "image")
+        .map(({ label, mediaType, data }) => ({ label, mediaType, data })),
       addMention,
       removeMention,
       attachFile,
@@ -674,6 +716,7 @@
   host.__CONSORSOFFICE_COPILOT_MENTIONS__ = Object.freeze({
     MAX_MENTIONS,
     MAX_ATTACH_FILE_BYTES,
+    MAX_ATTACH_IMAGE_FILE_BYTES,
     MAX_MENTION_CONTENT_BYTES,
     findTriggerMatch,
     readTextFileBounded,

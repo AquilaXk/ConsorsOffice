@@ -410,6 +410,8 @@ pub struct CopilotRunResponse {
     pub pii_protected: bool,
     /// 이 요청 동안 자리표시자로 치환된 총 개인정보 건수.
     pub pii_redacted_count: usize,
+    /// 비전 미지원 모델이라 이미지 입력을 텍스트 경로로 폴백했는지 여부.
+    pub images_dropped: bool,
 }
 
 pub fn write_str_array(out: &mut String, items: &[String]) {

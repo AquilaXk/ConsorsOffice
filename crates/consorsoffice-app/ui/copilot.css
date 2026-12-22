@@ -2591,6 +2591,22 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   display: none;
 }
 
+.eo-copilot-vision-notice {
+  padding: var(--copilot-u-1_5) var(--copilot-u-2);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-muted-foreground);
+  background: var(--copilot-muted);
+  border: 1px solid var(--copilot-border);
+  border-radius: var(--copilot-radius-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.eo-copilot-vision-notice[hidden] {
+  display: none;
+}
+
 .eo-copilot-mention-chip {
   display: inline-flex;
   align-items: center;

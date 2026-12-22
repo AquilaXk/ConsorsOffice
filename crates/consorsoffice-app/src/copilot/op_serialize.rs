@@ -60,6 +60,9 @@ pub fn serialize_run_response(resp: &CopilotRunResponse) -> String {
         ",\"piiProtected\":{},\"piiRedactedCount\":{}",
         resp.pii_protected, resp.pii_redacted_count
     );
+    if resp.images_dropped {
+        out.push_str(",\"imagesDropped\":true");
+    }
     out.push('}');
     out
 }

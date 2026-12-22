@@ -168,7 +168,7 @@ test("agent loop recovers once from context overflow, retries empty replies unpo
   assert.equal(runCalls[2].loopSteps, undefined, "empty reply retry must not pollute loopSteps");
   // Final call has Tier 5 1-line budget meter
   const lastStepUser = runCalls[3].loopSteps[1].text;
-  assert.match(lastStepUser, /\[예산: 단계 \d+\/6 · 누적 \d+KB\/384KB\]/);
+  assert.match(lastStepUser, /[예산: 단계 \d+\/6 · 누적 \d+KB\/24576KB]/);
 
   // Usage tracker accumulates costNanoUsd
   const tracker = env.__CONSORSOFFICE_COPILOT_SESSION_ANCHOR__.createUsageTracker();

@@ -135,6 +135,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "copilot-turn-rail.js",
     "copilot-typing.js",
     "copilot-ui.js",
+    "copilot-vision.js",
     "custom-select.js",
     "desktop-bridge.js",
     "dialog-lazy.js",

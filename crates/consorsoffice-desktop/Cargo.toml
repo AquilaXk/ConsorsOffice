@@ -47,6 +47,8 @@ resvg = { version = "0.45", default-features = false, features = ["text", "raste
 # The picture size in a header, read before a decoder allocates for it; already in the graph through
 # usvg.
 imagesize = "0.13"
+# PD-575: copilot vision PDF page renders are encoded as bounded JPEG in the worker.
+image = { workspace = true }
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "png-format"] }
 pdf-writer = { workspace = true }
 # PD-170: editing a PDF keeps the original's objects (pictures, fonts, layout). `hayro-syntax` reads the

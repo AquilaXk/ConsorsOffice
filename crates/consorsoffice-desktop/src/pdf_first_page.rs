@@ -19,6 +19,8 @@ use hayro::kurbo::Affine;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 use hayro::{render_into, RenderCache, RenderSettings};
+use image::codecs::jpeg::JpegEncoder;
+use image::ExtendedColorType;
 use std::sync::Arc;
 
 /// Width of the card picture in pixels: the card's picture area is about 270 CSS pixels wide.
@@ -32,7 +34,10 @@ const MIN_PAGE_SIDE_PT: f32 = 1.0;
 /// are refused.
 const MAX_SCALE: f32 = 64.0;
 
-const MSG_NO_PAGE: &str = "첫 쪽을 그릴 수 없습니다.";
+const MSG_NO_PAGE: &str = "쪽을 그릴 수 없습니다.";
+/// Smallest/largest side of a copilot vision page image (pixels).
+pub const MIN_VISION_PAGE_SIDE_PX: u16 = 120;
+pub const MAX_VISION_PAGE_SIDE_PX: u16 = 1024;
 
 /// How text is drawn: the 14 standard fonts and the other Latin text with the substitutes `hayro`
 /// carries, and the text of a CJK font the file does not embed (the shell's own text PDFs name
@@ -109,4 +114,72 @@ pub fn first_page_png(
     pixmap
         .into_png()
         .map_err(|_| "미리보기 그림을 PNG로 만들지 못했습니다.".to_string())
+}
+
+/// Renders `page_index` (0-based) of `pdf` to a JPEG whose longest side is at most `max_side`
+/// (bounded to [`MIN_VISION_PAGE_SIDE_PX`]..=[`MAX_VISION_PAGE_SIDE_PX`]) for copilot vision input.
+pub fn render_page_jpeg(
+    pdf: &Arc<Vec<u8>>,
+    cjk_font: Option<Vec<u8>>,
+    page_index: usize,
+    max_side: u16,
+    deadline: &Deadline,
+) -> Result<Vec<u8>, String> {
+    let document = open_within(pdf, deadline, &Limits::DEFAULT)?;
+    let page = document
+        .pages()
+        .get(page_index)
+        .ok_or_else(|| MSG_NO_PAGE.to_string())?;
+    let (width, height) = page.render_dimensions();
+    if !(width.is_finite() && height.is_finite())
+        || width < MIN_PAGE_SIDE_PT
+        || height < MIN_PAGE_SIDE_PT
+    {
+        return Err(MSG_NO_PAGE.to_string());
+    }
+    let target = max_side.clamp(MIN_VISION_PAGE_SIDE_PX, MAX_VISION_PAGE_SIDE_PX);
+    let scale = f32::from(target) / width.max(height);
+    if !scale.is_finite() || scale <= 0.0 || scale > MAX_SCALE {
+        return Err(MSG_NO_PAGE.to_string());
+    }
+    let out_w = ((width * scale).round() as u32).clamp(1, u32::from(target)) as u16;
+    let out_h = ((height * scale).round() as u32).clamp(1, u32::from(target)) as u16;
+    deadline.check()?;
+    let transform = Affine::scale(f64::from(scale)) * page.initial_transform(true).to_kurbo();
+    let mut context = RenderContext::new(out_w, out_h);
+    render_into(
+        page,
+        &RenderCache::new(),
+        &interpreter_settings(cjk_font),
+        &RenderSettings::default(),
+        &mut context,
+        transform,
+    );
+    context.flush();
+    deadline.check()?;
+    let mut pixmap = Pixmap::new(out_w, out_h);
+    context.render_with(
+        &mut pixmap,
+        &mut Resources::default(),
+        RasterizerSettings {
+            target_init: TargetInit::Clear(WHITE),
+            ..Default::default()
+        },
+    );
+    let raw = pixmap.data_as_u8_slice();
+    let mut rgb = Vec::with_capacity(usize::from(out_w) * usize::from(out_h) * 3);
+    for px in raw.as_chunks::<4>().0 {
+        rgb.extend_from_slice(&px[..3]);
+    }
+    let mut out = Vec::new();
+    let mut encoder = JpegEncoder::new_with_quality(&mut out, 82);
+    encoder
+        .encode(
+            &rgb,
+            u32::from(out_w),
+            u32::from(out_h),
+            ExtendedColorType::Rgb8,
+        )
+        .map_err(|_| "쪽 그림을 JPEG로 만들지 못했습니다.".to_string())?;
+    Ok(out)
 }

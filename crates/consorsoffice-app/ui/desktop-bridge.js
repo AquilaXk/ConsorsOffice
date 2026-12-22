@@ -19,6 +19,7 @@
   const PDF_EDIT_COMMANDS = Object.freeze({
     open: "pdf_edit_open",
     apply: "pdf_edit_apply",
+    renderPage: "pdf_edit_render_page",
     splitMerge: "pdf_edit_split_merge",
     save: "pdf_edit_save",
   });
@@ -48,7 +49,7 @@
     status: "get_mcp_registration_status",
     register: "register_mcp_server",
   });
-  // 코파일럿 로컬 MCP 클라이언트 (PD-557): 셸이 허용된 설정 위치의 등록 서버만 해석하고 실행 명령·경로는 넘기지 않는다.
+  // 코파일럿 로컬 MCP 클라이언트 (PD-575): 셸이 허용된 설정 위치의 등록 서버만 해석하고 실행 명령·경로는 넘기지 않는다.
   const MCP_CLIENT_COMMANDS = Object.freeze({
     status: "get_mcp_client_status",
     call: "call_mcp_client_tool",
@@ -225,6 +226,7 @@
   //   open(fileName, base64)  -> { pages, sources, turn, stamp, watermark } | rejects with the reason (encrypted, over a limit, damaged)
   //   apply(op)               -> the same state; op is { kind: "turn", degrees } (every page), { kind: "rotate", degrees, pages? }
   //                              or { kind: "overlay", stamp, watermark } (empty text clears)
+  //   renderPage(page)        -> { mime, base64, page }: a bounded JPEG of page (1-based) for vision input (PD-575)
   //   splitMerge({ mode, ranges }) -> { action: "merged" | "split" | "cancelled", count, pages, ... } (mode "merge", "range" or
   //                              "each"; ranges is the text of "range", e.g. "1-3, 5, 7-"; Rust asks which files, or which folder)
   //   save()                  -> { status: "saved", name, bytes, pages } | { status: "cancelled" }
@@ -238,6 +240,11 @@
       const res = await callShell(PDF_EDIT_COMMANDS.apply, { op });
       if (Number.isSafeInteger(res?.pages)) return res;
       throw new Error("PDF 편집 결과를 확인하지 못했습니다.");
+    },
+    async renderPage(page) {
+      const res = await callShell(PDF_EDIT_COMMANDS.renderPage, { page: Number(page) });
+      if (res && typeof res.mime === "string" && typeof res.base64 === "string" && res.base64.length > 0) return res;
+      throw new Error("PDF 쪽 그림을 확인하지 못했습니다.");
     },
     async splitMerge(choice) {
       const res = await callShell(PDF_EDIT_COMMANDS.splitMerge, {

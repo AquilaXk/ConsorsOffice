@@ -564,6 +564,7 @@ fn main() {
             pdf_job::pdf_export_finish,
             pdf_edit_job::pdf_edit_open,
             pdf_edit_job::pdf_edit_apply,
+            pdf_edit_job::pdf_edit_render_page,
             pdf_edit_job::pdf_edit_split_merge,
             pdf_edit_job::pdf_edit_save,
             font_catalog::list_system_fonts,
@@ -845,6 +846,7 @@ mod tests {
         assert_eq!(value["windows"], serde_json::json!(["main", "doc-*"]));
         assert_eq!(value["local"], serde_json::json!(true));
         assert_eq!(app_commands::APP_COMMANDS.len(), 48);
+        assert_eq!(app_commands::APP_COMMANDS.len(), 47);
     }
 
     #[test]

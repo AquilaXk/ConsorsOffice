@@ -66,6 +66,14 @@ impl EditSession {
         self.sources.len()
     }
 
+    /// The source PDF and 0-based page index for output page `page_index` (0-based), if any.
+    pub fn page_source(&self, page_index: usize) -> Option<(Arc<Vec<u8>>, usize)> {
+        let plan = self.pages.get(page_index)?;
+        self.sources
+            .get(plan.source)
+            .map(|source| (Arc::clone(source), plan.index))
+    }
+
     pub fn overlay(&self) -> &Overlay {
         &self.overlay
     }

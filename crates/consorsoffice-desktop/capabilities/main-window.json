@@ -12,6 +12,7 @@
     "allow-pdf-export-finish",
     "allow-pdf-edit-open",
     "allow-pdf-edit-apply",
+    "allow-pdf-edit-render-page",
     "allow-pdf-edit-split-merge",
     "allow-pdf-edit-save",
     "allow-list-system-fonts",

@@ -14,7 +14,7 @@
   const MAX_TURNS = 6;
   const MAX_LINT_RETRIES = 2;
   const MAX_EMPTY_RETRIES = 2;
-  const MAX_CUMULATIVE_BYTES = 384 * 1024;
+  const MAX_CUMULATIVE_BYTES = 24 * 1024 * 1024;
   const MAX_TOOL_OUTPUT_CHARS = 12000;
   const MAX_TOOL_OUTPUT_BYTES = 15000;
   const MAX_HISTORY_SEND = 16;
@@ -872,7 +872,7 @@
         const payloadBytes = utf8ByteLength(payloadJson);
         cumulativeBytes += payloadBytes;
         if (cumulativeBytes > MAX_CUMULATIVE_BYTES) {
-          throw new Error("멀티턴 코파일럿 누적 요청 크기가 허용 상한(384KiB)을 초과했습니다.");
+          throw new Error("멀티턴 코파일럿 누적 요청 크기가 허용 상한(24MiB)을 초과했습니다.");
         }
 
         const session = streaming

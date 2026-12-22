@@ -146,7 +146,7 @@ fn validate_wire_request(
 ) -> Result<(), WireTransportError> {
     if req.body_json.len() > MAX_LLM_REQUEST_BYTES {
         return Err(WireTransportError::BudgetExceeded(
-            "모델 요청 본문이 허용 상한(512 KiB)을 초과했습니다.".to_string(),
+            "모델 요청 본문이 허용 상한(8 MiB)을 초과했습니다.".to_string(),
         ));
     }
     validate_wire_headers(&req.headers).map_err(map_validation_err)?;

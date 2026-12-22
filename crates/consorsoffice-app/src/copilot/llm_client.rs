@@ -443,6 +443,7 @@ pub fn run_remote_or_local(
     vault.restore_response(&mut resp);
     resp.pii_protected = pii_protected;
     resp.pii_redacted_count = vault.redacted_count();
+    resp.images_dropped = req.images_dropped();
     Ok(resp)
 }
 
@@ -575,6 +576,7 @@ fn parse_and_validate_assistant_output(
             truncated,
             pii_protected: false,
             pii_redacted_count: 0,
+            images_dropped: false,
         };
     };
     // 검증기 실행 전에 자리표시자를 원문으로 복원해 셀 좌표·시트 이름·길이 상한 검사를 실제 값 기준으로 수행한다.
@@ -626,6 +628,7 @@ fn parse_and_validate_assistant_output(
         truncated,
         pii_protected: false,
         pii_redacted_count: 0,
+        images_dropped: false,
     }
 }
 

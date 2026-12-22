@@ -261,3 +261,77 @@ pub fn serialize_models_response(
     out.push_str("]}");
     out
 }
+
+/// 모델 ID로 비전(이미지 입력) 지원 여부를 판별한다. 알 수 없는 모델은 텍스트 경로로 폴백하도록 false.
+pub fn infer_vision_support(id: &str) -> bool {
+    let lower = id
+        .strip_prefix("models/")
+        .unwrap_or(id)
+        .trim()
+        .to_ascii_lowercase();
+    if lower.is_empty() {
+        return false;
+    }
+    // 공급자 접두(`openai/gpt-4o`, `anthropic/claude-...`)를 떼고 모델 이름으로 판정한다.
+    let tail = lower.rsplit('/').next().unwrap_or(lower.as_str());
+    let has = |needle: &str| tail.contains(needle);
+    if has("vision")
+        || has("llava")
+        || has("pixtral")
+        || has("moondream")
+        || has("internvl")
+        || has("cogvlm")
+        || has("minicpm-v")
+        || tail.starts_with("vl-")
+        || has("-vl-")
+        || has("-vl")
+        || has("gemma-3")
+        || has("gemma3")
+    {
+        return true;
+    }
+    // DeepSeek 공개 모델은 텍스트 전용이다.
+    if has("deepseek") {
+        return false;
+    }
+    if has("gpt-3.5") || has("davinci") || has("babbage") || has("ada") {
+        return false;
+    }
+    if has("gpt-4o")
+        || has("gpt-4.1")
+        || has("gpt-4.5")
+        || has("gpt-4-turbo")
+        || has("gpt-5")
+        || has("gpt-6")
+        || has("chatgpt-4o")
+    {
+        return true;
+    }
+    if tail.starts_with("o1") || tail.starts_with("o3") || tail.starts_with("o4") {
+        return !(has("o1-mini") || has("o3-mini") || has("o1-preview"));
+    }
+    if has("claude-3")
+        || has("claude-4")
+        || has("claude-5")
+        || has("claude-sonnet-4")
+        || has("claude-opus-4")
+        || has("claude-haiku-4")
+        || has("claude-sonnet-5")
+        || has("claude-opus-5")
+        || has("claude-haiku-5")
+        || has("claude-fable")
+        || has("claude-mythos")
+    {
+        return true;
+    }
+    if has("gemini-") {
+        return !(tail == "gemini-pro" || has("gemini-1.0-pro") && !has("vision"));
+    }
+    if has("grok-4") || has("grok-2-vision") {
+        return true;
+    }
+    if has("llama-4") || has("mistral-small-3") || has("mistral-medium-3") {
+        return true;
+    }
+    false
+}

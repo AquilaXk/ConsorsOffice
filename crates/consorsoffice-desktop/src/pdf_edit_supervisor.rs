@@ -16,10 +16,10 @@ use crate::pdf_edit_budget::{
 };
 use crate::pdf_edit_os::{child_resident_bytes, confine};
 use crate::pdf_edit_wire::{
-    decode_overlay_need, from_worker_cap, from_worker_render_cap, read_frame, write_frame,
-    BuildHead, Built, OverlayMaker, EXIT_DEADLINE, EXIT_MEMORY, MAX_WARNINGS, NEED_OVERLAY,
-    OVERLAY_FAIL, OVERLAY_REPLY, REQ_BUILD, REQ_INSPECT, REQ_RENDER, RES_ERR, RES_OK, SOURCE,
-    WARNING, WORKER_ARG,
+    decode_overlay_need, from_worker_cap, from_worker_render_cap, from_worker_render_page_cap,
+    read_frame, write_frame, BuildHead, Built, OverlayMaker, EXIT_DEADLINE, EXIT_MEMORY,
+    MAX_WARNINGS, NEED_OVERLAY, OVERLAY_FAIL, OVERLAY_REPLY, REQ_BUILD, REQ_INSPECT, REQ_RENDER,
+    REQ_RENDER_PAGE, RES_ERR, RES_OK, SOURCE, WARNING, WORKER_ARG,
 };
 use std::io::{self, BufReader, BufWriter, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -95,6 +95,26 @@ impl Supervisor {
             &mut |_, _, _| Err(MSG_WORKER_DIED.to_string()),
         )
         .map(|(png, _)| png)
+    }
+
+    /// The JPEG of `page_index` (0-based) of `pdf` bounded to `max_side` pixels (PD-575).
+    pub fn render_page(
+        &self,
+        pdf: &Arc<Vec<u8>>,
+        font: &[u8],
+        page_index: u32,
+        max_side: u16,
+    ) -> Result<Vec<u8>, String> {
+        let mut head = Vec::with_capacity(12);
+        head.extend_from_slice(&u32::try_from(font.len()).unwrap_or(0).to_le_bytes());
+        head.extend_from_slice(&page_index.to_le_bytes());
+        head.extend_from_slice(&u32::from(max_side).to_le_bytes());
+        self.run(
+            &|out| write_frame(out, REQ_RENDER_PAGE, &[&head, font, pdf.as_slice()]),
+            from_worker_render_page_cap,
+            &mut |_, _, _| Err(MSG_WORKER_DIED.to_string()),
+        )
+        .map(|(jpeg, _)| jpeg)
     }
 
     /// The PDF of the plan in `head`, built from `sources`, and the warnings the worker gave;

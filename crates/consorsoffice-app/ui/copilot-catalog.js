@@ -123,6 +123,33 @@
     return scoped.find((m) => LIGHT_MODEL_RE.test(String(m.id || "")))?.id || null;
   }
 
+  function inferVisionSupport(modelId) {
+    const lower = String(modelId || "").trim().toLowerCase().replace(/^models\//, "");
+    if (!lower) return false;
+    const tail = lower.split("/").pop() || lower;
+    const has = (needle) => tail.includes(needle);
+    if (has("vision") || has("llava") || has("pixtral") || has("moondream") || has("internvl") || has("cogvlm") || has("minicpm-v") || tail.startsWith("vl-") || has("-vl-") || has("-vl") || has("gemma-3") || has("gemma3")) return true;
+    if (has("deepseek")) return false;
+    if (has("gpt-3.5") || has("davinci") || has("babbage") || has("ada")) return false;
+    if (has("gpt-4o") || has("gpt-4.1") || has("gpt-4.5") || has("gpt-4-turbo") || has("gpt-5") || has("gpt-6") || has("chatgpt-4o")) return true;
+    if (tail.startsWith("o1") || tail.startsWith("o3") || tail.startsWith("o4")) return !(has("o1-mini") || has("o3-mini") || has("o1-preview"));
+    if (has("claude-3") || has("claude-4") || has("claude-5") || has("claude-sonnet-4") || has("claude-opus-4") || has("claude-haiku-4") || has("claude-sonnet-5") || has("claude-opus-5") || has("claude-haiku-5") || has("claude-fable") || has("claude-mythos")) return true;
+    if (has("gemini-")) return !(tail === "gemini-pro" || (has("gemini-1.0-pro") && !has("vision")));
+    if (has("grok-4") || has("grok-2-vision")) return true;
+    if (has("llama-4") || has("mistral-small-3") || has("mistral-medium-3")) return true;
+    return false;
+  }
+
+  function supportsVision(kind, modelId, discoveredMap) {
+    const info = findModelInfo(kind, modelId, discoveredMap);
+    if (info && typeof info.supportsVision === "boolean") return info.supportsVision;
+    if (String(kind || "").toLowerCase() === "deepseek") {
+      const lower = String(modelId || "").toLowerCase();
+      return lower.includes("vision") || lower.includes("llava") || lower.includes("-vl") || lower.includes("vl-");
+    }
+    return inferVisionSupport(modelId);
+  }
+
   function getModelContextWindow(kind, modelId, discoveredMap) {
     const info = findModelInfo(kind, modelId, discoveredMap);
     if (info && Number(info.contextWindow) > 0) return Number(info.contextWindow);
@@ -144,6 +171,8 @@
     findModelInfo,
     findFastSiblingModel,
     supportsReasoning,
+    inferVisionSupport,
+    supportsVision,
     formatButtonLabel,
     getModelContextWindow,
   });

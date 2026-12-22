@@ -26,6 +26,10 @@ pub const REQ_BUILD: u8 = 2;
 /// length of a font file (`u32`, little-endian, may be 0), the font that draws the text of a PDF
 /// that does not embed its Korean font, and the PDF.
 pub const REQ_RENDER: u8 = 4;
+/// Arbitrary page of the PDF as a bounded JPEG for the copilot vision input (PD-575). The payload
+/// is the font length (`u32` LE), page index (`u32` LE, 0-based), longest side limit (`u32` LE),
+/// the font bytes, and the PDF.
+pub const REQ_RENDER_PAGE: u8 = 14;
 
 /// The largest font file the shell hands the worker (bytes).
 pub const MAX_RENDER_FONT_BYTES: usize = 16 * 1_048_576;
@@ -38,6 +42,28 @@ pub fn split_render_request(payload: &[u8]) -> Option<(&[u8], &[u8])> {
     }
     let rest = payload.get(4..)?;
     (len <= rest.len()).then(|| rest.split_at(len))
+}
+
+/// Splits the payload of a [`REQ_RENDER_PAGE`] request into `(font, page_index, max_side, pdf)`.
+pub fn split_render_page_request(payload: &[u8]) -> Option<(&[u8], usize, u16, &[u8])> {
+    if payload.len() < 12 {
+        return None;
+    }
+    let len = u32::from_le_bytes(payload.get(..4)?.try_into().ok()?) as usize;
+    let page = u32::from_le_bytes(payload.get(4..8)?.try_into().ok()?) as usize;
+    let max_side = u32::from_le_bytes(payload.get(8..12)?.try_into().ok()?);
+    let max_side = u16::try_from(max_side)
+        .ok()
+        .filter(|&s| (120..=2048).contains(&s))?;
+    if len > MAX_RENDER_FONT_BYTES || page > 100_000 {
+        return None;
+    }
+    let rest = payload.get(12..)?;
+    if len > rest.len() {
+        return None;
+    }
+    let (font, pdf) = rest.split_at(len);
+    Some((font, page, max_side, pdf))
 }
 pub const SOURCE: u8 = 3;
 pub const OVERLAY_REPLY: u8 = 5;
@@ -165,6 +191,8 @@ pub fn write_frame<W: Write + ?Sized>(out: &mut W, tag: u8, parts: &[&[u8]]) -> 
 /// 1 MiB (`MAX_RENDERED_PNG_BYTES` in `preview/mod.rs`, which a test keeps within this), plus room
 /// for what a PNG encoder adds.
 pub const MAX_RENDER_RESPONSE_BYTES: usize = 1_048_576 + 16 * 1024;
+/// Largest answer to a [`REQ_RENDER_PAGE`] request (bytes).
+pub const MAX_RENDER_PAGE_RESPONSE_BYTES: usize = 2 * 1_048_576;
 
 /// [`from_worker_cap`] for a render request: only the answer or a sentence, and the answer is a
 /// small picture, not an edit's result of up to 256 MiB.
@@ -172,6 +200,15 @@ pub fn from_worker_render_cap(tag: u8) -> usize {
     match tag {
         RES_ERR => 4096,
         RES_OK => MAX_RENDER_RESPONSE_BYTES,
+        _ => 0,
+    }
+}
+
+/// [`from_worker_cap`] for a page render request (copilot vision page image).
+pub fn from_worker_render_page_cap(tag: u8) -> usize {
+    match tag {
+        RES_ERR => 4096,
+        RES_OK => MAX_RENDER_PAGE_RESPONSE_BYTES,
         _ => 0,
     }
 }
@@ -192,7 +229,7 @@ pub fn from_worker_cap(tag: u8) -> usize {
 /// Largest payload of each tag the worker accepts from the shell.
 pub fn from_shell_cap(tag: u8) -> usize {
     match tag {
-        REQ_INSPECT | REQ_RENDER | SOURCE => MAX_FRAME_BYTES,
+        REQ_INSPECT | REQ_RENDER | REQ_RENDER_PAGE | SOURCE => MAX_FRAME_BYTES,
         // 5,000 pages of 10 bytes, two 100-character texts and the counts.
         REQ_BUILD => 128 * 1024,
         OVERLAY_REPLY => 16 * 1_048_576,
@@ -629,5 +666,39 @@ mod tests {
         unknown[8] = 6;
         assert_eq!(decode_overlay_need(&unknown), None);
         assert_eq!(decode_overlay_need(&bytes[..8]), None);
+    }
+    #[test]
+    fn render_page_request_splits_font_page_limit_and_pdf() {
+        let mut payload = Vec::new();
+        let font = b"font-bytes";
+        payload.extend_from_slice(&(font.len() as u32).to_le_bytes());
+        payload.extend_from_slice(&7u32.to_le_bytes());
+        payload.extend_from_slice(&900u32.to_le_bytes());
+        payload.extend_from_slice(font);
+        payload.extend_from_slice(b"%PDF-1.7");
+        let (f, page, side, pdf) = split_render_page_request(&payload).unwrap();
+        assert_eq!(f, font);
+        assert_eq!(page, 7);
+        assert_eq!(side, 900);
+        assert_eq!(pdf, b"%PDF-1.7");
+        assert!(
+            split_render_page_request(&payload[..11]).is_none(),
+            "short head"
+        );
+        let mut bad_side = payload.clone();
+        bad_side[8..12].copy_from_slice(&4096u32.to_le_bytes());
+        assert!(split_render_page_request(&bad_side).is_none(), "side bound");
+        let mut bad_len = payload.clone();
+        bad_len[..4].copy_from_slice(&100u32.to_le_bytes());
+        assert!(
+            split_render_page_request(&bad_len).is_none(),
+            "font longer than payload"
+        );
+        assert_eq!(from_shell_cap(REQ_RENDER_PAGE), MAX_FRAME_BYTES);
+        assert_eq!(
+            from_worker_render_page_cap(RES_OK),
+            MAX_RENDER_PAGE_RESPONSE_BYTES
+        );
+        assert_eq!(from_worker_render_page_cap(WARNING), 0);
     }
 }

@@ -414,5 +414,6 @@
   "test-webui-zoom-slider-drag.mjs": 20,
   "test-windows-ci.mjs": 2,
   "test-workflow-command.mjs": 1,
-  "test-workflow-refs.mjs": 1
+  "test-workflow-refs.mjs": 1,
+  "test-copilot-vision-pd557.mjs": 8
 }

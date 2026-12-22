@@ -22,11 +22,11 @@ use crate::pdf_edit_inspect::inspect;
 use crate::pdf_edit_os::{limit_own_address_space, own_resident_bytes};
 use crate::pdf_edit_overlay::{parse_form, parse_form_fields, Overlay, MSG_MARKUP_TEXT};
 use crate::pdf_edit_wire::{
-    from_shell_cap, read_frame, split_render_request, write_frame, BuildHead, Built, OverlayKind,
-    EXIT_DEADLINE, EXIT_MEMORY, NEED_OVERLAY, OVERLAY_REPLY, REQ_BUILD, REQ_INSPECT, REQ_RENDER,
-    RES_ERR, RES_OK, SOURCE, WARNING,
+    from_shell_cap, read_frame, split_render_page_request, split_render_request, write_frame,
+    BuildHead, Built, OverlayKind, EXIT_DEADLINE, EXIT_MEMORY, NEED_OVERLAY, OVERLAY_REPLY,
+    REQ_BUILD, REQ_INSPECT, REQ_RENDER, REQ_RENDER_PAGE, RES_ERR, RES_OK, SOURCE, WARNING,
 };
-use crate::pdf_first_page::first_page_png;
+use crate::pdf_first_page::{first_page_png, render_page_jpeg};
 use std::io::{self, Read, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
@@ -88,6 +88,10 @@ fn serve(input: &mut impl Read, output: &mut impl Write) -> io::Result<()> {
             bytes,
             warnings: Vec::new(),
         }),
+        REQ_RENDER_PAGE => render_page_request(&payload, &deadline).map(|bytes| Built {
+            bytes,
+            warnings: Vec::new(),
+        }),
         REQ_BUILD => build_request(&payload, input, output, &deadline),
         _ => Err(MSG_PANIC.to_string()),
     };
@@ -107,6 +111,20 @@ fn render_request(payload: &[u8], deadline: &Deadline) -> Result<Vec<u8>, String
     let (font, pdf) = split_render_request(payload).ok_or_else(bad_request)?;
     let font = (!font.is_empty()).then(|| font.to_vec());
     first_page_png(&Arc::new(pdf.to_vec()), font, deadline)
+}
+
+/// A bounded page render for copilot vision (PD-575): font, page index, max side and the PDF.
+fn render_page_request(payload: &[u8], deadline: &Deadline) -> Result<Vec<u8>, String> {
+    let (font, page_index, max_side, pdf) =
+        split_render_page_request(payload).ok_or_else(bad_request)?;
+    let font = (!font.is_empty()).then(|| font.to_vec());
+    render_page_jpeg(
+        &Arc::new(pdf.to_vec()),
+        font,
+        page_index,
+        max_side,
+        deadline,
+    )
 }
 
 /// A build: the head is in `head`, the sources follow on the input. The overlays are asked of the

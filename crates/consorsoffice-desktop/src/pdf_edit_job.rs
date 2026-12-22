@@ -16,7 +16,8 @@ use crate::pdf_edit_budget::{
 use crate::pdf_edit_carry::Warnings;
 use crate::pdf_edit_engine::{ChildEngine, PdfEngine};
 use crate::pdf_edit_session::EditSession;
-use crate::pdf_edit_wire::{Built, WireFormField};
+use crate::pdf_edit_supervisor::Supervisor;
+use crate::pdf_edit_wire::{Built, WireFormField, MAX_RENDER_FONT_BYTES};
 use crate::save_error::SaveError;
 use crate::save_file::{
     claim_new_file, split_file_name, write_claimed_file, write_document_bytes, SaveRequest,
@@ -31,9 +32,10 @@ use std::io::Read;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
+use usvg::fontdb::{Database, Family, Query};
 
 const MSG_NO_SESSION: &str = "편집할 원본 PDF가 없습니다.";
 const MSG_CHANGED: &str = "작업하는 사이 문서가 바뀌어 중단했습니다. 다시 시도해 주세요.";
@@ -352,6 +354,76 @@ pub fn pdf_edit_apply(
         .update(window.label(), |session| apply(session, op))
         .map(|(_, session)| PdfEditState::of(&session))
         .map_err(IpcError::new)
+}
+
+/// Answer of `pdf_edit_render_page`: a bounded JPEG of the requested page for vision input.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfPageImage {
+    mime: &'static str,
+    base64: String,
+    page: usize,
+}
+
+fn korean_font(fonts: &Database) -> Option<Arc<Vec<u8>>> {
+    static FONT: OnceLock<Option<Arc<Vec<u8>>>> = OnceLock::new();
+    FONT.get_or_init(|| {
+        let query = Query {
+            families: &[Family::SansSerif],
+            ..Query::default()
+        };
+        let id = fonts.query(&query)?;
+        fonts
+            .with_face_data(id, |data, index| {
+                (index == 0 && data.len() <= MAX_RENDER_FONT_BYTES).then(|| Arc::new(data.to_vec()))
+            })
+            .flatten()
+    })
+    .clone()
+}
+
+/// Renders one page of the window's PDF as a bounded JPEG for copilot vision input (PD-575).
+/// Page numbers are 1-based from the page; the render runs in the bounded PDF worker process.
+#[tauri::command]
+pub async fn pdf_edit_render_page(
+    _caller: ShellCaller,
+    app: AppHandle,
+    window: WebviewWindow,
+    edits: State<'_, Arc<PdfEdits>>,
+    page: u32,
+) -> Result<PdfPageImage, IpcError> {
+    let page_number = usize::try_from(page)
+        .ok()
+        .filter(|&n| n >= 1)
+        .ok_or_else(|| IpcError::new("요청한 쪽 번호가 올바르지 않습니다."))?;
+    let (session, _version) = edits.snapshot(window.label()).map_err(IpcError::new)?;
+    if page_number > session.page_count() {
+        return Err(IpcError::new("요청한 쪽이 PDF 쪽 범위를 벗어났습니다."));
+    }
+    let (source, source_page) = session
+        .page_source(page_number - 1)
+        .ok_or_else(|| IpcError::new("요청한 쪽을 찾을 수 없습니다."))?;
+    let font_dirs = pdf_job::pdf_font_dirs(&app);
+    let fonts = crate::pdf_export::shared_font_db(&font_dirs);
+    let font = korean_font(&fonts);
+    let exe = std::env::current_exe()
+        .map_err(|_| IpcError::new("PDF 작업 프로세스를 찾지 못했습니다."))?;
+    let jpeg = tauri::async_runtime::spawn_blocking(move || {
+        Supervisor::for_preview(exe).render_page(
+            &source,
+            font.as_deref().map_or(&[], Vec::as_slice),
+            u32::try_from(source_page).unwrap_or(u32::MAX),
+            900,
+        )
+    })
+    .await
+    .map_err(|_| IpcError::new("PDF 쪽 그림을 만들지 못했습니다."))?
+    .map_err(IpcError::new)?;
+    Ok(PdfPageImage {
+        mime: "image/jpeg",
+        base64: ConsorsOfficeIpcRouter::encode_base64(&jpeg),
+        page: page_number,
+    })
 }
 
 /// Answer of `pdf_edit_split_merge`.

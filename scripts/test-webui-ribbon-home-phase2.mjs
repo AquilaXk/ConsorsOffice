@@ -26,10 +26,17 @@ test("홈 서식 리본 치수 토큰(글꼴 157·크기 70·SHEET 크기 48·�
   assert.equal(tokens.get("--ribbon-home-size-input-width"), "28px");
   assert.equal(tokens.get("--ribbon-home-size-select-width"), "48px");
   assert.equal(tokens.get("--ribbon-home-format-width"), "114px");
+  assert.equal(tokens.get("--ribbon-home-gallery-tile-width"), "65px");
+  assert.equal(tokens.get("--ribbon-home-gallery-tile-height"), "62px");
   const shell = readUi("shell.css");
   assert.match(shell, /\.eo-home-doc-font \.sb-size-group/);
   assert.match(shell, /\.eo-size-menu \{/);
   assert.match(shell, /\.eo-style-gallery \{/);
+  assert.match(shell, /\.eo-style-tile-preview \{ font-size: var\(--font-size-xs\); line-height: 1; white-space: nowrap; \}/);
+  for (const style of ["제목 1", "제목 2", "제목 3", "제목 4"]) {
+    const decl = shell.match(new RegExp(`\\.eo-style-tile\\[data-style="${style}"\\] \\.eo-style-tile-preview \\{([^}]*)\\}`))?.[1] || "";
+    assert.equal(decl.includes("font-size"), false, `${style}: 미리보기 글자 크기는 65×62 타일 기준 11px 하나만 쓴다`);
+  }
   assert.match(shell, /\.eo-ribbon-gallery \{/);
   assert.match(shell, /\.tb-split \{/);
   assert.match(shell, /\[data-eo-ribbon-tab="home"\] > #doc-style-bar \{ display: none; \}/, "DOC 홈 둘째 도구줄 밴드를 숨긴다");

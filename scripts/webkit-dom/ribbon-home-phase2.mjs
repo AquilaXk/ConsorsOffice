@@ -7,7 +7,69 @@ const trackPageErrors = (page) => {
   return errs;
 };
 
+const styleGalleryMetrics = (page) => page.evaluate(() => {
+  const round = (n) => Math.round(n * 100) / 100;
+  return [...document.querySelectorAll(".eo-style-tile")].map((tile) => {
+    const tr = tile.getBoundingClientRect();
+    const cs = getComputedStyle(tile);
+    const preview = tile.querySelector(".eo-style-tile-preview");
+    const label = tile.querySelector(".eo-style-tile-label");
+    const pr = preview.getBoundingClientRect();
+    const lr = label.getBoundingClientRect();
+    const left = tr.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+    const right = tr.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+    const top = tr.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop);
+    const bottom = tr.bottom - parseFloat(cs.borderBottomWidth) - parseFloat(cs.paddingBottom);
+    const inside = (r) => r.left >= left - 0.01 && r.right <= right + 0.01 && r.top >= top - 0.01 && r.bottom <= bottom + 0.01;
+    return {
+      style: tile.dataset.style,
+      tile: { w: round(tr.width), h: round(tr.height) },
+      scroll: { sw: tile.scrollWidth, sh: tile.scrollHeight, cw: tile.clientWidth, ch: tile.clientHeight },
+      preview: {
+        font: getComputedStyle(preview).fontSize,
+        weight: getComputedStyle(preview).fontWeight,
+        style: getComputedStyle(preview).fontStyle,
+        w: round(pr.width),
+        h: round(pr.height),
+        inside: inside(pr),
+      },
+      label: { font: getComputedStyle(label).fontSize, w: round(lr.width), h: round(lr.height), inside: inside(lr) },
+      gap: round(lr.top - pr.bottom),
+      overlap: round(Math.max(0, pr.bottom - lr.top)),
+    };
+  });
+});
+
 export const docRibbonHomePhase2Steps = [
+  ["Phase2 DOC·Pages 홈: 스타일 갤러리 6타일 65×62·미리보기 11px가 셀 안에 넘침·잘림·겹침 없이 들어간다", async (page) => {
+    const errs = trackPageErrors(page);
+    for (const pages of [false, true]) {
+      if (pages) {
+        await page.evaluate(() => {
+          document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
+          window.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
+        });
+        await page.waitForFunction(() => document.getElementById("eo-titlebar-file-icon")?.dataset.icon === "file-pages"
+          && document.querySelectorAll(".eo-style-tile").length === 6);
+      }
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const tiles = await styleGalleryMetrics(page);
+      assert.deepEqual(tiles.map((t) => t.style), ["표준", "간격 없음", "제목 1", "제목 2", "제목 3", "제목 4"], `${pages ? "Pages" : "DOC"}: 타일 6개`);
+      for (const tile of tiles) {
+        const where = `${pages ? "Pages" : "DOC"} ${tile.style}`;
+        assert.deepEqual(tile.tile, { w: 65, h: 62 }, `${where}: 타일 65×62`);
+        assert.equal(tile.preview.font, "11px", `${where}: 미리보기 11px`);
+        assert.equal(tile.label.font, "11px", `${where}: 라벨 11px`);
+        assert.equal(tile.preview.inside, true, `${where}: 미리보기 글자가 안쪽 여백 안에 든다`);
+        assert.equal(tile.label.inside, true, `${where}: 라벨 글자가 안쪽 여백 안에 든다`);
+        assert.equal(tile.scroll.sw <= tile.scroll.cw && tile.scroll.sh <= tile.scroll.ch, true, `${where}: 가로·세로 넘침 없음`);
+        assert.equal(tile.overlap, 0, `${where}: 미리보기와 라벨 겹침 없음`);
+        assert.ok(tile.gap >= 0, `${where}: 미리보기 아래 라벨`);
+      }
+    }
+    assert.deepEqual(errs, [], `pageerror: ${errs.join("; ")}`);
+  }],
+
   ["Phase2 DOC 홈: 글꼴 157×24·크기 70×24·스타일 갤러리·크기 목록 8~72", async (page) => {
     const errs = trackPageErrors(page);
     const metrics = await page.evaluate(() => {

@@ -40,6 +40,9 @@ subtle = "2.6"
 # XML tokenizer behind `xml_stream.rs` (PD-269, step 3): the version the desktop shell and rhwp resolve.
 quick-xml = { version = "0.42", default-features = false }
 roxmltree = { version = "0.21", default-features = false, features = ["std"] }
+# Pages preview JPEG (`preview.jpg`): the same image crate the desktop SVG path already resolves,
+# with only the PNG decode and baseline JPEG encode features the writer needs.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # PDF (PD-269, step 4). `pdf-writer` writes the engine's PDF dictionaries and cross-reference table
 # and the desktop shell's overlays and copied page XObjects (`pdf_extract.rs`); `hayro-syntax` and
 # `hayro` read and draw pages in the shell's PDF worker process only (they decode streams without

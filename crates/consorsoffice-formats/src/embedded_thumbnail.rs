@@ -5,8 +5,9 @@
 //! (KS X 6101), `docProps/thumbnail.png` of an OOXML package (`DOCX`, `XLSX`, `PPTX`, `PPSX`),
 //! which the package root points to with a `metadata/thumbnail` relationship (ECMA-376 Part 2
 //! section 10.1.3.2), and `Thumbnails/thumbnail.png` of an ODF package (`ODT`, `ODS`, `ODP`,
-//! ODF 1.2 Part 3 section 3.8). The engine draws no pages, so it never makes the picture: the
-//! caller hands over PNG bytes and this module puts them in the file. Every input is checked
+//! ODF 1.2 Part 3 section 3.8). Pages packages carry `preview.png` for our reader and the standard
+//! `preview.jpg` file managers expect. The engine draws no pages, so it never makes the picture:
+//! the caller hands over PNG bytes and this module puts them in the file. Every input is checked
 //! before anything is parsed (Fail-Closed): the picture must be a structurally valid PNG within
 //! the byte and pixel limits, and the document within the size the rewrite is allowed to hold in
 //! memory.
@@ -51,6 +52,8 @@ const ODF_MANIFEST: &str = "META-INF/manifest.xml";
 const ODF_MANIFEST_FILE_ENTRY: &str =
     "<manifest:file-entry manifest:full-path=\"Thumbnails/thumbnail.png\" manifest:media-type=\"image/png\"/>";
 const PAGES_PREVIEW_ENTRY: &str = "preview.png";
+const PAGES_PREVIEW_JPEG_ENTRY: &str = "preview.jpg";
+const PAGES_PREVIEW_JPEG_QUALITY: u8 = 82;
 
 /// Whether [`embed_thumbnail`] writes a preview picture into files of `format`.
 pub fn supports_thumbnail(format: DocumentFormat) -> bool {
@@ -153,10 +156,17 @@ pub(crate) fn embed_thumbnail_entries(
             add_odf_thumbnail(entries, png)
         }
         DocumentFormat::Pages => {
+            let jpeg = pages_preview_jpeg(png)?;
             upsert(
                 entries,
                 PAGES_PREVIEW_ENTRY,
                 (PAGES_PREVIEW_ENTRY.to_string(), png.to_vec()),
+                |(path, _)| path,
+            );
+            upsert(
+                entries,
+                PAGES_PREVIEW_JPEG_ENTRY,
+                (PAGES_PREVIEW_JPEG_ENTRY.to_string(), jpeg),
                 |(path, _)| path,
             );
             Ok(())
@@ -165,6 +175,32 @@ pub(crate) fn embed_thumbnail_entries(
             format.extension().to_string(),
         )),
     }
+}
+
+/// Encodes a validated preview PNG as the standard Pages `preview.jpg` on a white background.
+fn pages_preview_jpeg(png: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
+    use image::ExtendedColorType;
+    let decoded = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .map_err(|_| invalid("미리보기 그림을 읽지 못했습니다."))?;
+    let rgba = decoded.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let mut rgb = Vec::with_capacity((width as usize * height as usize).saturating_mul(3));
+    for pixel in rgba.pixels() {
+        let alpha = u16::from(pixel[3]);
+        for channel in [pixel[0], pixel[1], pixel[2]] {
+            let blended = (u16::from(channel) * alpha + 255 * (255 - alpha) + 127) / 255;
+            rgb.push(blended as u8);
+        }
+    }
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, PAGES_PREVIEW_JPEG_QUALITY)
+        .encode(&rgb, width, height, ExtendedColorType::Rgb8)
+        .map_err(|_| invalid("미리보기 JPEG를 만들지 못했습니다."))?;
+    if jpeg.len() > MAX_THUMBNAIL_PNG_BYTES {
+        return Err(invalid("미리보기 JPEG 크기가 허용 범위를 벗어났습니다."));
+    }
+    crate::rich_image_probe::probe_jpeg(&jpeg)?;
+    Ok(jpeg)
 }
 
 /// Replaces the entry named `name` (CFB and ZIP names are compared without regard to case by the

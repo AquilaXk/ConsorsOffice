@@ -822,17 +822,18 @@ fn save_mode_rejects_in_place_for_export_only_and_non_bidirectional_formats() {
     }
 
     for lossy_ext in ["pages", "PAGES", "doc", "ppt", "pdf", "hwt", "hwtx", "xyz"] {
+        let err = resolve_save_mode(
+            lossy_ext,
+            SaveOptions {
+                in_place: Some(true),
+                export_only: None,
+                track_saved: None,
+            },
+        )
+        .unwrap_err();
         assert!(
-            resolve_save_mode(
-                lossy_ext,
-                SaveOptions {
-                    in_place: Some(true),
-                    export_only: None,
-                    track_saved: None,
-                },
-            )
-            .is_err(),
-            "expected {lossy_ext} to refuse in-place save"
+            err.contains("다른 이름으로 저장"),
+            "expected {lossy_ext} refusal to guide Save As: {err}"
         );
         assert_eq!(
             resolve_save_mode(

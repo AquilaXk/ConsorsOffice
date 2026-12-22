@@ -399,6 +399,15 @@ fn all_ooxml_and_odf_packages_store_and_replace_thumbnails_cleanly() {
         UniversalFormatConverter::encode_rich(&rich(), DocumentFormat::Pages, None).unwrap();
     let pages_once = embed_thumbnail(DocumentFormat::Pages, &pages_original, &png).unwrap();
     assert_eq!(part(&pages_once, "preview.png").unwrap(), png);
+    let preview_jpg = part(&pages_once, "preview.jpg").expect("preview.jpg");
+    assert!(
+        preview_jpg.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "JPEG signature"
+    );
+    assert!(preview_jpg.ends_with(&[0xFF, 0xD9]), "JPEG EOI");
+    let decoded_jpg =
+        image::load_from_memory_with_format(&preview_jpg, image::ImageFormat::Jpeg).unwrap();
+    assert_eq!((decoded_jpg.width(), decoded_jpg.height()), (181, 256));
     assert_eq!(
         read_thumbnail(DocumentFormat::Pages, &pages_once)
             .unwrap()
@@ -407,10 +416,22 @@ fn all_ooxml_and_odf_packages_store_and_replace_thumbnails_cleanly() {
     );
     let pages_twice = embed_thumbnail(DocumentFormat::Pages, &pages_once, &second_png).unwrap();
     assert_eq!(part(&pages_twice, "preview.png").unwrap(), second_png);
+    assert_ne!(
+        part(&pages_twice, "preview.jpg").unwrap(),
+        preview_jpg,
+        "preview.jpg keeps following the replaced thumbnail"
+    );
     assert_eq!(
         parts(&pages_twice)
             .iter()
             .filter(|(name, _)| name.eq_ignore_ascii_case("preview.png"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        parts(&pages_twice)
+            .iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case("preview.jpg"))
             .count(),
         1
     );

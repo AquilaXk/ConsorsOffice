@@ -853,6 +853,7 @@ dependencies = [
  "encoding_rs",
  "getrandom 0.4.3",
  "hmac 0.13.0",
+ "image",
  "miniz_oxide 0.9.1",
  "pdf-writer",
  "proptest",

@@ -137,6 +137,10 @@ fn each_format_shows_the_drawn_page_through_the_start_window_reader() {
             "odp",
             UniversalFormatConverter::encode(&full, DocumentFormat::Odp).unwrap(),
         ),
+        (
+            "pages",
+            UniversalFormatConverter::encode_rich(&rich(), DocumentFormat::Pages, None).unwrap(),
+        ),
     ] {
         let saved = with_first_page(extension, &document, A4_SVG, &fonts).unwrap();
         let found =
@@ -197,7 +201,15 @@ fn a_panic_while_making_the_picture_still_saves_the_original_bytes() {
 #[test]
 fn the_saved_file_shows_the_picture_and_still_opens_as_a_document() {
     let dir = tempfile::tempdir().unwrap();
-    for (name, document) in [("a.hwp", hwp()), ("b.hwpx", hwpx()), ("c.docx", docx())] {
+    for (name, document) in [
+        ("a.hwp", hwp()),
+        ("b.hwpx", hwpx()),
+        ("c.docx", docx()),
+        (
+            "d.pages",
+            UniversalFormatConverter::encode_rich(&rich(), DocumentFormat::Pages, None).unwrap(),
+        ),
+    ] {
         let request = SaveRequest::parse(name, &base64_codec::encode(&document))
             .unwrap()
             .with_thumbnail(A4_SVG, &[]);
@@ -212,6 +224,17 @@ fn the_saved_file_shows_the_picture_and_still_opens_as_a_document() {
             &std::fs::read(&path).unwrap(),
         )
         .unwrap();
+        if name.ends_with(".pages") {
+            let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
+                &std::fs::read(&path).unwrap(),
+                &consorsoffice_formats::ZipSecurityPolicy::default(),
+            )
+            .unwrap();
+            assert!(
+                entries.iter().any(|entry| entry.path == "preview.jpg"),
+                "saved pages must carry the standard preview.jpg"
+            );
+        }
     }
 }
 
@@ -349,6 +372,10 @@ fn non_hangul_documents_draw_and_embed_first_page_thumbnails_automatically() {
             "odp",
             UniversalFormatConverter::encode(&full, DocumentFormat::Odp).unwrap(),
         ),
+        (
+            "pages",
+            UniversalFormatConverter::encode_rich(&rich(), DocumentFormat::Pages, None).unwrap(),
+        ),
         ("hwpx", hwpx()),
     ] {
         let embedded = with_drawn_first_page(ext, &bytes, &bundled_fonts).unwrap();
@@ -405,6 +432,11 @@ fn non_hangul_documents_draw_and_embed_first_page_thumbnails_automatically() {
             UniversalFormatConverter::encode(&full, DocumentFormat::Odp).unwrap(),
         ),
         (
+            "report.pages",
+            UniversalFormatConverter::encode_rich(&mixed_rich, DocumentFormat::Pages, None)
+                .unwrap(),
+        ),
+        (
             "doc.hwpx",
             UniversalFormatConverter::encode_rich(&mixed_rich, DocumentFormat::Hwpx, None).unwrap(),
         ),
@@ -442,7 +474,7 @@ fn non_hangul_documents_draw_and_embed_first_page_thumbnails_automatically() {
         thumbnail: Some(&draw_thumb),
         ..ShellWriters::default()
     };
-    for target in ["docx", "odt", "hwpx", "hwp"] {
+    for target in ["docx", "odt", "pages", "hwpx", "hwp"] {
         let payload = format!(
             r#"{{"sourceFormat":"docx","targetFormat":"{target}","forSave":true,"title":"보고서","blocks":[{{"type":"paragraph","heading":1,"runs":[{{"text":"첫 쪽 제목"}}]}},{{"type":"paragraph","runs":[{{"text":"본문 단락입니다."}}]}}]}}"#
         );

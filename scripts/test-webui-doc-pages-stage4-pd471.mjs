@@ -84,6 +84,9 @@ test("DOC Design: theme, style set, spacing, default save and payload serializat
   h.editor.insertBefore(h1, h.editor.firstChild);
 
   await run(h, "doc-design");
+  assert.equal(h.document.getElementById("eo-theme-popup").hidden, false, "테마 명령은 참조 테마 팝업을 연다");
+  h.userClick(h.document.querySelector("#eo-theme-popup .eo-theme-popup-options"));
+  await flushAsyncTurns(8);
   const dlg = byId(h, "doc-design-dialog");
   assert.equal(dlg.open, true);
   byId(h, "doc-design-theme").value = "facet";

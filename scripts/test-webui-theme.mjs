@@ -142,6 +142,31 @@ test("tokens.css keeps the rhwp-studio values: light default, dark under data-th
   assert.match(css, /Adapted from rhwp-studio/);
 });
 
+test("theme gallery uses the measured reference grid: 66px cells, 6 columns, 396x152 popup, 398x67 strip", () => {
+  const tokens = read("tokens.css");
+  for (const [name, value] of [
+    ["--theme-cell-size", "66px"], ["--theme-preview-size", "50px"], ["--theme-card-size", "38px"],
+    ["--theme-grid-width", "396px"], ["--theme-grid-height", "132px"],
+    ["--theme-popup-width", "396px"], ["--theme-popup-height", "152px"], ["--theme-popup-header-height", "20px"],
+    ["--theme-popup-title-height", "17px"], ["--theme-strip-width", "398px"], ["--theme-strip-height", "67px"],
+    ["--theme-strip-control-width", "23px"], ["--theme-swatch-width", "4px"], ["--theme-swatch-size", "3px"],
+  ]) {
+    assert.match(tokens, new RegExp(`${name}:\\s*${value};`), name);
+  }
+  const shell = read("shell.css");
+  assert.match(shell, /\.eo-theme-tiles,\n\.eo-theme-popup-grid \{[^}]*grid-template-columns: repeat\(6, var\(--theme-cell-size\)\);/);
+  assert.match(shell, /\.eo-theme-popup \{[^}]*width: var\(--theme-popup-width\);[^}]*height: var\(--theme-popup-height\);/);
+  assert.match(shell, /\.eo-theme-strip-viewport \{[^}]*width: var\(--theme-strip-width\);[^}]*height: var\(--theme-strip-height\);/);
+  for (const name of ["slide-themes.js", "doc-design-ui.js", "sheet-theme-ui.js"]) {
+    const js = read(name);
+    assert.ok(js.includes("openThemePopup"), `${name} opens the shared theme popup`);
+  }
+  for (const name of ["slide-themes.js", "doc-design-ui.js", "sheet-theme-ui.js"]) {
+    const js = read(name);
+    assert.equal((js.match(/id: "(classic|blue|green|orange)"/g) || []).length >= 4, true, `${name} has 12 theme presets`);
+  }
+});
+
 const PAPER_SELECTORS = ["#doc-editor", ".slide-stage", ".slide-thumb-preview", ".pdf-page-card"];
 const PAPER_COLOUR_TOKEN = /^--(accent$|ui-(?!align-icon-filter)|color-|accent-|doc-|border-primary$|focus-ring$|selection-fill$)/;
 

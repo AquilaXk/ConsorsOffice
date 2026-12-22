@@ -204,14 +204,13 @@ test("테마: applies coordinated color+font theme, updates chart palette, and u
   assert.equal(chartData.seriesColor(0), "#4472c4");
 
   await act(h, "sheet-theme");
-  const dlg = get(h, "sheet-theme-dialog");
-  assert.equal(dlg.open, true);
-  get(h, "sheet-theme-preset").value = "facet";
-  get(h, "sheet-theme-preset").dispatchEvent({ type: "change", target: get(h, "sheet-theme-preset") });
-  h.userClick(get(h, "btn-sheet-theme-ok"));
+  const popup = get(h, "eo-theme-popup");
+  assert.equal(popup.hidden, false);
+  assert.equal(popup.querySelectorAll(".eo-theme-tile").length, win.__CONSORSOFFICE_SHEET_THEME__.THEMES.length);
+  h.userClick(popup.querySelector('.eo-theme-tile[data-theme-id="facet"]'));
   await flushAsyncTurns(25);
 
-  assert.equal(dlg.open, false);
+  assert.equal(popup.hidden, true);
   assert.equal(tableStyle.themeColors()[4], "90c226");
   assert.equal(defaultFont.get()?.name, "Noto Sans KR");
   assert.equal(chartData.seriesColor(0), "#90c226");
@@ -494,7 +493,7 @@ test("PD-470 보강: 분석 시트 이름 정제(: 제거)·범위 출력 보호
   assert.equal(shapeRes.shape.strokeWidthPt, 2.25);
   const customColors = ["ffffff", "000000", "eeeeee", "112233", "123456", "234567", "345678", "456789", "56789a", "6789ab", "0563c1", "954f72"];
   win.__CONSORSOFFICE_SHEET_TABLE_STYLE__.setTheme(customColors);
-  themeApi.open();
+  themeApi.openOptions();
   assert.equal(get(h, "sheet-theme-colors").value, "custom");
   h.userClick(get(h, "btn-sheet-theme-ok"));
   await flushAsyncTurns(20);
@@ -699,7 +698,7 @@ test("PD-470 리뷰 결함 회귀: 범위 출력 빈 구분행 Undo 복원·비�
   const defaultFont = win.__CONSORSOFFICE_SHEET_DEFAULT_FONT__;
   const themeApi = win.__CONSORSOFFICE_SHEET_THEME__;
   defaultFont.set({ name: "Arial", size: 12 }, 80, h.document);
-  themeApi.open();
+  themeApi.openOptions();
   assert.equal(get(h, "sheet-theme-fonts").value, "custom");
   get(h, "sheet-theme-colors").value = "facet";
   get(h, "sheet-theme-colors").dispatchEvent({ type: "change", target: get(h, "sheet-theme-colors") });
@@ -711,7 +710,7 @@ test("PD-470 리뷰 결함 회귀: 범위 출력 빈 구분행 Undo 복원·비�
   assert.equal(defaultFont.get()?.colPx, 80);
 
   // 6. Custom font preserved even after switching to a preset then back to "custom" before OK
-  themeApi.open();
+  themeApi.openOptions();
   get(h, "sheet-theme-preset").value = "facet";
   get(h, "sheet-theme-preset").dispatchEvent({ type: "change", target: get(h, "sheet-theme-preset") });
   assert.equal(get(h, "sheet-theme-fonts").value, "noto");
@@ -725,7 +724,7 @@ test("PD-470 리뷰 결함 회귀: 범위 출력 빈 구분행 Undo 복원·비�
 
   // 7. Preset font with engine-computed custom colPx (e.g. Calibri 11pt, 64px) keeps colPx when only colors change
   defaultFont.set({ name: "Calibri", size: 11 }, 64, h.document);
-  themeApi.open();
+  themeApi.openOptions();
   assert.equal(get(h, "sheet-theme-fonts").value, "calibri");
   get(h, "sheet-theme-colors").value = "ion";
   get(h, "sheet-theme-colors").dispatchEvent({ type: "change", target: get(h, "sheet-theme-colors") });

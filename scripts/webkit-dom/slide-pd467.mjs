@@ -38,10 +38,10 @@ export const slidePd467Steps = [
 
     // Theme Gallery defaults to ConsorsOffice and switches cleanly to Ion without inverting black shadow.
     await act(page, "theme-gallery");
-    await page.waitForSelector("#slide-theme-dialog[open]");
-    assert.equal(await page.inputValue("#slide-theme-preset"), "consorsoffice");
-    await page.selectOption("#slide-theme-preset", "ion");
-    await page.click("#btn-slide-theme-ok");
+    await page.waitForSelector("#eo-theme-popup:not([hidden])");
+    assert.equal(await page.getAttribute("#eo-theme-popup .eo-theme-tile[aria-pressed='true']", "data-theme-id"), "consorsoffice");
+    await page.click("#eo-theme-popup .eo-theme-tile[data-theme-id='ion']");
+    await page.waitForFunction(() => document.getElementById("eo-theme-popup").hidden);
 
     const themed = await page.evaluate((elId) => {
       const el = window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === elId);
@@ -193,5 +193,117 @@ export const slidePd467Steps = [
       return s.transitionSound?.mediaId ? Boolean(window.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(s.transitionSound.mediaId)) : false;
     });
     assert.equal(restoredSound, true, "undone slide transition sound clip still resolves");
+  }],
+
+  ["테마 UI 1:1: 리본 398×67+23px·팝업 396×152·셀 66×66·미리보기 50×50·카드 38×38 6×2 12타일, 겹침·잘림·넘침 0, 스크롤 65px", async (page) => {
+    const errs = [];
+    page.on("pageerror", (e) => errs.push(e.message));
+    const boxOf = (sel) => page.evaluate((target) => {
+      const el = document.querySelector(target);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    }, sel);
+    const close = (a, b, tol = 0.6) => Math.abs(a - b) <= tol;
+    const assertBox = (got, w, h, label) => {
+      assert.ok(got, `${label}: element exists`);
+      assert.ok(close(got.w, w, 1) && close(got.h, h, 1), `${label}: ${got.w}×${got.h} 가 ${w}×${h}`);
+    };
+
+    await page.click('.eo-ribbon-tab[data-ribbon-tab="design"]');
+    await page.waitForSelector(".eo-theme-strip-grid .eo-theme-tile");
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+    assert.equal(await page.locator(".eo-theme-strip-grid .eo-theme-tile").count(), 12, "테마 타일 12종");
+    assert.equal(await page.locator(".eo-theme-strip-grid .eo-theme-caption").count(), 0, "타일에 캡션 없음");
+    assertBox(await boxOf(".eo-theme-strip-viewport"), 398, 67, "리본 테마 뷰포트");
+    assertBox(await boxOf(".eo-theme-strip-controls"), 23, 67, "리본 스크롤 열");
+    assertBox(await boxOf(".eo-theme-strip-grid .eo-theme-tile"), 66, 66, "리본 타일");
+    assertBox(await boxOf(".eo-theme-strip-grid .eo-theme-preview"), 50, 50, "리본 미리보기 틀");
+    assertBox(await boxOf(".eo-theme-strip-grid .eo-theme-card"), 38, 38, "리본 미리보기 카드");
+    const stripLayout = await page.evaluate(() => {
+      const grid = document.querySelector(".eo-theme-strip-grid");
+      const view = document.querySelector(".eo-theme-strip-viewport");
+      const tiles = [...grid.querySelectorAll(".eo-theme-tile")].map((t) => t.getBoundingClientRect());
+      const cols = new Set(tiles.map((r) => Math.round(r.left * 2) / 2)).size;
+      const rows = new Set(tiles.map((r) => Math.round(r.top * 2) / 2)).size;
+      let overlap = 0;
+      for (let i = 0; i < tiles.length; i += 1) for (let j = i + 1; j < tiles.length; j += 1) {
+        const a = tiles[i], b = tiles[j];
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) overlap += 1;
+      }
+      const overflow = [...grid.querySelectorAll(".eo-theme-card, .eo-theme-preview, .eo-theme-tile")].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).length;
+      const sw = [...grid.querySelectorAll(".eo-theme-dot")].map((d) => d.getBoundingClientRect());
+      return { cols, rows, overlap, overflow, scrollMax: grid.scrollHeight - view.clientHeight, gridHeight: grid.getBoundingClientRect().height, gridWidth: grid.getBoundingClientRect().width, dot: sw[0]?.width, dotCount: sw.length };
+    });
+    assert.deepEqual(stripLayout, { cols: 6, rows: 2, overlap: 0, overflow: 0, scrollMax: 65, gridHeight: 132, gridWidth: 396, dot: 4, dotCount: 72 });
+    assert.equal(await page.getAttribute(".eo-theme-strip-up", "disabled") !== null, true, "첫 행에서 위 화살표 비활성");
+    await page.click(".eo-theme-strip-down");
+    const scrollState = await page.evaluate(() => {
+      const view = document.querySelector(".eo-theme-strip-viewport");
+      return { top: view.scrollTop, max: view.scrollHeight - view.clientHeight, downDisabled: document.querySelector(".eo-theme-strip-down").disabled };
+    });
+    assert.deepEqual(scrollState, { top: 65, max: 65, downDisabled: true }, "아래 화살표는 둘째 행까지 65px 스크롤");
+    await page.click(".eo-theme-strip-up");
+    assert.equal(await page.evaluate(() => document.querySelector(".eo-theme-strip-viewport").scrollTop), 0);
+
+    await page.click(".eo-theme-strip-more");
+    await page.waitForSelector("#eo-theme-popup:not([hidden])");
+    const popup = await boxOf("#eo-theme-popup");
+    const header = await boxOf(".eo-theme-popup-header");
+    const title = await boxOf(".eo-theme-popup-title");
+    const grid = await boxOf(".eo-theme-popup-grid");
+    const tile = await boxOf(".eo-theme-popup-grid .eo-theme-tile");
+    const preview = await boxOf(".eo-theme-popup-grid .eo-theme-preview");
+    const card = await boxOf(".eo-theme-popup-grid .eo-theme-card");
+    assertBox(popup, 396, 152, "테마 팝업");
+    assertBox(header, 396, 20, "팝업 머리글");
+    assertBox(title, 382, 17, "팝업 제목");
+    assertBox(grid, 396, 132, "팝업 그리드");
+    assertBox(tile, 66, 66, "팝업 타일");
+    assertBox(preview, 50, 50, "팝업 미리보기 틀");
+    assertBox(card, 38, 38, "팝업 미리보기 카드");
+    assert.ok(close(title.x - popup.x, 7, 1) && close(title.y - popup.y, 1, 1), "제목은 팝업 좌상단 +7,+1");
+    assert.ok(close(grid.y - popup.y, 20, 1), "그리드는 머리글 아래 y+20");
+    assert.ok(close(preview.x - tile.x, 8, 1) && close(preview.y - tile.y, 8, 1), "미리보기 틀은 타일 +8,+8");
+    const popupLayout = await page.evaluate(() => {
+      const pop = document.getElementById("eo-theme-popup");
+      const popRect = pop.getBoundingClientRect();
+      const pGrid = pop.querySelector(".eo-theme-popup-grid");
+      const tiles = [...pGrid.querySelectorAll(".eo-theme-tile")].map((t) => t.getBoundingClientRect());
+      const cols = new Set(tiles.map((r) => Math.round(r.left * 2) / 2)).size;
+      const rows = new Set(tiles.map((r) => Math.round(r.top * 2) / 2)).size;
+      let overlap = 0;
+      for (let i = 0; i < tiles.length; i += 1) for (let j = i + 1; j < tiles.length; j += 1) {
+        const a = tiles[i], b = tiles[j];
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) overlap += 1;
+      }
+      const inside = [...pop.querySelectorAll("*")].filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && (r.left < popRect.left - 0.5 || r.right > popRect.right + 0.5 || r.top < popRect.top - 0.5 || r.bottom > popRect.bottom + 0.5);
+      }).length;
+      const clipped = [...pop.querySelectorAll("*")].filter((e) => {
+        const cs = getComputedStyle(e);
+        if (cs.overflowX !== "visible" || cs.overflowY !== "visible") return false;
+        return e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1;
+      }).length;
+      const titleEl = pop.querySelector(".eo-theme-popup-title");
+      return {
+        cols, rows, overlap, inside, clipped,
+        overflow: [pGrid.scrollWidth - pGrid.clientWidth, pGrid.scrollHeight - pGrid.clientHeight],
+        titleClipped: titleEl.scrollWidth > titleEl.clientWidth + 1,
+        popupInsideViewport: popRect.left >= 0 && popRect.top >= 0 && popRect.right <= window.innerWidth && popRect.bottom <= window.innerHeight,
+        count: tiles.length,
+        viewportScroll: (() => { const view = document.querySelector(".eo-theme-strip-viewport"); return view.scrollHeight - view.clientHeight; })(),
+      };
+    });
+    assert.deepEqual(popupLayout, {
+      cols: 6, rows: 2, overlap: 0, inside: 0, clipped: 0, overflow: [0, 0], titleClipped: false,
+      popupInsideViewport: true, count: 12, viewportScroll: 65,
+    });
+    assert.equal(await page.evaluate(() => document.getElementById("eo-theme-popup").dataset.module), "SLIDE");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.getElementById("eo-theme-popup").hidden);
+    assert.deepEqual(errs, [], `pageerror: ${errs.join("; ")}`);
   }],
 ];

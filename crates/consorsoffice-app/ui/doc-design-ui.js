@@ -15,6 +15,10 @@
     { id: "retrospect", name: "회고", colors: ["000000", "FFFFFF", "637052", "CCD1B9", "E48312", "BD582C", "865640", "9B8357", "C2BC80", "94A088", "E48312", "BD582C"] },
     { id: "slice", name: "슬라이스", colors: ["000000", "FFFFFF", "17375E", "DCE6F1", "052F61", "A50E82", "14967C", "6A9E1F", "E87D37", "C62324", "0563C1", "954F72"] },
     { id: "grayscale", name: "회색조", colors: ["000000", "FFFFFF", "333333", "E6E6E6", "595959", "7F7F7F", "A6A6A6", "BFBFBF", "D9D9D9", "404040", "404040", "7F7F7F"] },
+    { id: "classic", name: "클래식", colors: ["000000", "FFFFFF", "1F497D", "EEECE1", "4F81BD", "C0504D", "9BBB59", "8064A2", "4BACC6", "F79646", "0000FF", "800080"] },
+    { id: "blue", name: "청람", colors: ["000000", "FFFFFF", "17375E", "DCE6F1", "1F5C99", "2E86C1", "5DADE2", "85C1E9", "1B4F72", "2874A6", "0563C1", "6C3483"] },
+    { id: "green", name: "숲", colors: ["000000", "FFFFFF", "1E4D2B", "E8F1E4", "2E7D32", "66A04B", "9CCC65", "C5E1A5", "1B5E20", "558B2F", "0563C1", "6C3483"] },
+    { id: "orange", name: "노을", colors: ["000000", "FFFFFF", "5D3A1A", "F8EBDD", "E65100", "F57C00", "FFA726", "FFCC80", "BF360C", "EF6C00", "0563C1", "6C3483"] },
   ]);
 
   const FONT_SCHEMES = Object.freeze([
@@ -59,6 +63,10 @@
     { id: "retrospect", name: "회고", colorId: "retrospect", fontId: "dotum", styleSet: "simple", paraSpacing: "tight", effect: "moderate" },
     { id: "slice", name: "슬라이스", colorId: "slice", fontId: "noto", styleSet: "shaded", paraSpacing: "open", effect: "intense" },
     { id: "grayscale", name: "회색조", colorId: "grayscale", fontId: "calibri", styleSet: "simple", paraSpacing: "none", effect: "subtle" },
+    { id: "classic", name: "클래식", colorId: "classic", fontId: "malgun", styleSet: "default", paraSpacing: "open", effect: "office" },
+    { id: "blue", name: "청람", colorId: "blue", fontId: "noto", styleSet: "modern", paraSpacing: "tight", effect: "subtle" },
+    { id: "green", name: "숲", colorId: "green", fontId: "batang", styleSet: "formal", paraSpacing: "relaxed", effect: "subtle" },
+    { id: "orange", name: "노을", colorId: "orange", fontId: "dotum", styleSet: "shaded", paraSpacing: "open", effect: "moderate" },
   ]);
 
   const metaApi = () => host.__CONSORSOFFICE_SAVE_DOC_META__;
@@ -206,10 +214,18 @@
       };
     };
 
-    const renderTiles = (selectedId) => {
+    const previewPaint = (colors) => ({ previewBg: "#" + (colors?.[1] || "FFFFFF"), previewInk: "#" + (colors?.[0] || "000000") });
+
+    const tileList = () => {
       const colors = activeColorList();
-      const tiles = activeThemeList().map((t) => ({ id: t.id, name: t.name, colors: byIdIn(colors, t.colorId).colors }));
-      host.__CONSORSOFFICE_THMX_UI__?.renderThemeTiles(document, document.getElementById("doc-design-tiles"), tiles, selectedId, (tile) => {
+      return activeThemeList().map((t) => {
+        const list = byIdIn(colors, t.colorId).colors;
+        return { id: t.id, name: t.name, colors: list, ...previewPaint(list) };
+      });
+    };
+
+    const renderTiles = (selectedId) => {
+      host.__CONSORSOFFICE_THMX_UI__?.renderThemeTiles(document, document.getElementById("doc-design-tiles"), tileList(), selectedId, (tile) => {
         kit.setSelect("doc-design-theme", tile.id);
         const preset = byIdIn(activeThemeList(), tile.id);
         kit.setSelect("doc-design-colors", preset.colorId);
@@ -256,10 +272,8 @@
       kit.closeDialog("doc-design-dialog");
     });
 
-    return (e) => {
-      env = e;
-      latestEnv = e;
-      const stored = metaApi()?.readWordMeta?.(e.editor?.dataset?.eoWordMeta)?.docTheme || loadDefaultTheme();
+    const prepareCurrent = (editor) => {
+      const stored = metaApi()?.readWordMeta?.(editor?.dataset?.eoWordMeta)?.docTheme || loadDefaultTheme();
       const builtinTheme = stored ? THEMES.find((t) => t.name === stored.name) : null;
       const builtinColor = stored ? COLOR_SCHEMES.find((c) => c.colors.every((h, idx) => h === stored.colors?.[idx]?.toUpperCase())) : null;
       const builtinFont = stored ? FONT_SCHEMES.find((f) => f.minorFont === stored.minorFont && f.majorFont === stored.majorFont) : null;
@@ -282,6 +296,14 @@
       const matchedTheme = activeCustomTheme || builtinTheme || THEMES[0];
       const matchedColor = builtinColor || (activeCustomTheme ? { id: "custom", colors: activeCustomTheme.colors } : byIdIn(COLOR_SCHEMES, matchedTheme.colorId));
       const matchedFont = builtinFont || (activeCustomTheme ? { id: "custom" } : byIdIn(FONT_SCHEMES, matchedTheme.fontId));
+      return { stored, matchedTheme, matchedColor, matchedFont };
+    };
+
+    function openDesignDialog(e) {
+      env = e;
+      latestEnv = e;
+      host.__CONSORSOFFICE_THMX_UI__?.closeThemePopup?.(false);
+      const { stored, matchedTheme, matchedColor, matchedFont } = prepareCurrent(e.editor);
       kit.setSelect("doc-design-theme", matchedTheme.id);
       kit.setSelect("doc-design-colors", matchedColor.id);
       kit.setSelect("doc-design-fonts", matchedFont.id);
@@ -292,7 +314,38 @@
       renderTiles(matchedTheme.id);
       renderDocPreview(document, stored?.colors || matchedColor.colors);
       kit.openDialog("doc-design-dialog");
-    };
+    }
+
+    function openTheme(e) {
+      env = e;
+      latestEnv = e;
+      const { matchedTheme } = prepareCurrent(e.editor);
+      host.__CONSORSOFFICE_THMX_UI__?.openThemePopup?.({
+        document,
+        module: "DOC",
+        title: matchedTheme.name || "문서 테마",
+        tiles: tileList(),
+        selectedId: matchedTheme.id,
+        onPick: (tile) => {
+          const preset = byIdIn(activeThemeList(), tile.id);
+          const color = byIdIn(activeColorList(), preset.colorId);
+          const font = byIdIn(activeFontList(), preset.fontId);
+          const docTheme = {
+            name: preset.name,
+            colors: color.colors.slice(),
+            majorFont: font.majorFont,
+            minorFont: font.minorFont,
+            styleSet: preset.styleSet || "default",
+            paraSpacing: preset.paraSpacing || "open",
+            effect: preset.effect || "office",
+          };
+          applyTheme(env, docTheme, "테마 적용: " + docTheme.name);
+        },
+        onOptions: () => openDesignDialog(env),
+      });
+    }
+
+    return { openDesignDialog, openTheme };
   }
 
   async function importThmxBytes(bytes) {
@@ -313,13 +366,17 @@
     };
     const ok = applyTheme(env, docTheme, "테마 적용: " + docTheme.name);
     latestKit?.closeDialog?.("doc-design-dialog");
+    thmx.closeThemePopup?.(false);
     return ok;
   }
 
-  let open = null;
+  let controller = null;
+  function ensureController(env) {
+    controller ??= install(env || latestEnv);
+    return controller;
+  }
   host.__CONSORSOFFICE_DOC_WORD_COMMANDS__?.register("doc-design", (env) => {
-    open ??= install(env);
-    open(env);
+    ensureController(env).openTheme(env);
   });
 
   host.__CONSORSOFFICE_DOC_DESIGN__ = {
@@ -332,5 +389,7 @@
     applyThemeVisualToEditor,
     loadDefaultTheme,
     importThmxBytes,
+    openOptions: () => ensureController(latestEnv).openDesignDialog(latestEnv),
+    openTheme: (env) => ensureController(env).openTheme(env || latestEnv),
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

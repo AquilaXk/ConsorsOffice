@@ -9375,3 +9375,18 @@
 - **Trade-offs** 4패널 동시 열기에서는 페이지 본문이 960px 창 기준 약 161px 보이는 가로 스크롤 영역으로 줄어들며, 좁은 사이드 패널은 세로 스크롤이 늘어난다. 2패널 조합(포맷+코파일럿 등)의 기존 232px 이상 폭과 문서 전체 폭 예산은 유지했다.
 - **Verified by** `node scripts/check-repo-hygiene.mjs`(기존 `third_party/rhwp` 로컬 수정 차이 외 0건), `node scripts/check-commit-messages.mjs`, `node --test scripts/test-webui-right-dock-pd548.mjs`, 전체 Node 스위트(3,995건 중 3,960 통과·33 생략·기존 HWP 번들 1건·`third_party/rhwp` 1건 실패), 전체 WebKit DOM 4샤드(DOC 164단계 전부 통과, 기존 HWP 16건·SLIDE 수식 1건 실패), `.scratch/panels-before/`·`.scratch/right-panel-captures/` 캡처와 `.scratch/docked-probe/`.
 - **Revisit when** 3개 이상 우측 패널을 동시에 열 때 페이지 대신 패널을 탭·드로어로 접는 UX를 도입하거나 최소 창 폭(960px)을 낮출 때.
+
+## PD-547: 테마 UI/UX 참조 갤러리 1:1 정렬
+
+- **Status** Implemented (QA 요청 2026-12-22). UI: `crates/consorsoffice-app/ui/{tokens.css,shell.css,slide-themes.js,ribbon-home-extras.js,sheet-theme-ui.js,doc-design-ui.js}`, 시험: `scripts/{test-webui-slide-pd467.mjs,test-webui-sheet-remaining-pd470.mjs,test-webui-doc-pages-stage4-pd471.mjs,test-webui-parity-pd489.mjs}` 및 `scripts/webkit-dom/{slide-pd467.mjs,sheet-pd470.mjs,doc-pages-pd471.mjs,parity-pd489.mjs,dialogs.mjs}`, 문서: `docs/{parity/slide.md,parity/sheet.md,parity/doc.md,policy-decisions.md}`, 보고서 `.scratch/`.
+- **Context** 기존 테마 대화상자는 4열 스와치 카드와 적용·취소 단계를 쓰는 자체 구조여서 참조 앱의 테마 UI(6열×2행 66px 미리보기 타일, 머리글 문구, 타일 클릭 즉시 적용)와 레이아웃·배치·동작이 달랐다. DOC·SHEET·SLIDE의 테마 진입 화면도 서로 다른 대화상자 모양이었다.
+- **Decision (`PD-547`)**
+  1. **공유 테마 팝업(`__CONSORSOFFICE_THMX_UI__.openThemePopup`)**: DOC·SHEET·SLIDE 테마 명령은 396×152 패널(머리글 20px·제목 17px, 좌 7px·상 1px, 6열×2행 396×132 그리드)을 연다. 타일은 66×66, 미리보기 틀 50×50, 카드 38×38, 강조 스와치 6개(4px·1px 간격)이며 머리글은 현재 테마 이름을 보여 준다. 타일 클릭 시 1단계 실행 취소로 즉시 적용하고 닫히며, 바깥 클릭·Esc로 닫고 세부 설정은 머리글의 숨김 설정 단추(호버·포커스 시 표시)로 기존 대화상자를 연다.
+  2. **SLIDE 리본 스트립**: 디자인 탭 테마 갤러리를 398×67 뷰포트+23px 세로 스크롤 열(위·아래·펼치기)로 바꾸고 2행(132px, 최대 스크롤 65px)을 행 단위로 이동한다. 펼치기 단추는 같은 396×152 팝업을 스트립 아래 2px에 띄운다.
+  3. **테마 12종**: 세 모듈에 클래식·청람·숲·노을을 더해 6×2 그리드를 채운다. 색은 기존 DrawingML/SpreadsheetML 팔레트와 `tokens.css` 3모드 토큰만 쓰고 새 색 토큰을 만들지 않는다.
+  4. **기존 세부 기능 유지**: `.thmx` 불러오기·색·글꼴·효과·문서 서식·기본값 저장은 기존 대화상자와 API를 유지하고 새 팝업의 설정 단추로 연다.
+- **Why** 참조 테마 화면의 1:1 치수·배치·동작을 DOC·SHEET·SLIDE에 공통 적용하면서 기존 테마 세부 기능과 3모드 토큰을 유지한다.
+- **Trade-offs** 테마 세부 설정은 한 번 더 눌러야 열리고, 리본 스트립은 한 번에 한 행(6개)만 보인다.
+- **Alternatives rejected** 기존 4열 카드 대화상자 유지(참조와 구조·배치·동작 불일치), 모달 적용·취소 단계 유지(참조의 즉시 적용과 불일치), 세부 기능 제거(PD-467·470·471·489 회귀).
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 관련 Node 시험, 전체 Node 스위트, 전체 WebKit DOM 4샤드, `.scratch/shots/{before,after}/` 캡처, `.scratch/` 실측 보고서.
+- **Revisit when** 참조 앱 테마 팝업의 다른 테마 수·색·효과를 더 세밀히 맞추거나 테마 세부 설정을 별도 리본 메뉴로 분리할 때.

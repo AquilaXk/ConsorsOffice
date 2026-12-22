@@ -107,14 +107,16 @@ export const sheetPd489Steps = [
 
     // 1. Real ZIP .thmx import + swatch tiles + 1-step undo
     await page.evaluate(() => document.querySelector('[data-sheet-act="sheet-theme"]').click());
-    await page.waitForSelector("#sheet-theme-dialog[open]");
-    const tileCount = await page.locator("#sheet-theme-tiles button").count();
+    await page.waitForSelector("#eo-theme-popup:not([hidden])");
+    const tileCount = await page.locator("#eo-theme-popup .eo-theme-tile").count();
     assert.ok(tileCount >= 8, "swatch tiles rendered");
+    await page.click("#eo-theme-popup .eo-theme-popup-options");
+    await page.waitForSelector("#sheet-theme-dialog[open]");
     assert.ok(await page.locator("#btn-sheet-theme-browse").isVisible(), "browse button visible");
     await page.evaluate(async (arr) => {
       await window.__CONSORSOFFICE_SHEET_THEME__.importThmxBytes(new Uint8Array(arr));
     }, REAL_THMX_BYTES);
-    await page.waitForFunction(() => !document.getElementById("sheet-theme-dialog").open);
+    await page.waitForFunction(() => !document.getElementById("sheet-theme-dialog").open && document.getElementById("eo-theme-popup").hidden);
     const themeCheck = await page.evaluate(() => ({
       theme: window.__CONSORSOFFICE_SHEET_TABLE_STYLE__.getTheme(),
       font: window.__CONSORSOFFICE_SHEET_DEFAULT_FONT__.get()?.name,
@@ -238,12 +240,12 @@ export const slidePd489Steps = [
       return box.id;
     });
     await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_RUN_ACT__("theme-gallery"));
-    await page.waitForSelector("#slide-theme-dialog[open]");
-    assert.ok((await page.locator("#slide-theme-tiles button").count()) >= 8);
+    await page.waitForSelector("#eo-theme-popup:not([hidden])");
+    assert.ok((await page.locator("#eo-theme-popup .eo-theme-tile").count()) >= 8);
     await page.evaluate(async (arr) => {
       await window.__CONSORSOFFICE_SLIDE_THEMES_UI__.importThmxBytes(new Uint8Array(arr));
     }, REAL_THMX_BYTES);
-    await page.waitForFunction(() => !document.getElementById("slide-theme-dialog").open);
+    await page.waitForFunction(() => document.getElementById("eo-theme-popup").hidden && !document.getElementById("slide-theme-dialog").open);
     const afterThmx = await page.evaluate((id) => {
       const s = window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide();
       return { name: s.colorScheme?.name, fill: s.elements.find((e) => e.id === id)?.fill };
@@ -302,12 +304,12 @@ export const docPd489Steps = [
   ["PD-489 문서: 실제 .thmx ZIP 테마 불러오기 + 스와치 타일 + 1단계 실행 취소", async (page) => {
     const errs = trackPageErrors(page);
     await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="doc-design"]').click());
-    await page.waitForSelector("#doc-design-dialog[open]");
-    assert.ok((await page.locator("#doc-design-tiles button").count()) >= 8);
+    await page.waitForSelector("#eo-theme-popup:not([hidden])");
+    assert.ok((await page.locator("#eo-theme-popup .eo-theme-tile").count()) >= 8);
     await page.evaluate(async (arr) => {
       await window.__CONSORSOFFICE_DOC_DESIGN__.importThmxBytes(new Uint8Array(arr));
     }, REAL_THMX_BYTES);
-    await page.waitForFunction(() => !document.getElementById("doc-design-dialog").open);
+    await page.waitForFunction(() => document.getElementById("eo-theme-popup").hidden && !document.getElementById("doc-design-dialog").open);
     const meta = await page.evaluate(() => window.__CONSORSOFFICE_SAVE_DOC_META__.wordMetaPayload(document.getElementById("doc-editor").dataset.eoWordMeta));
     assert.equal(meta.docTheme?.name, "실제테마");
     assert.equal(meta.docTheme?.majorFont, "나눔고딕");

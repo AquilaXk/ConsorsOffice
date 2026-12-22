@@ -48,6 +48,26 @@
       name: "회색조",
       colors: ["ffffff", "000000", "e6e6e6", "333333", "595959", "7f7f7f", "a6a6a6", "bfbfbf", "d9d9d9", "404040", "404040", "7f7f7f"],
     },
+    {
+      id: "classic",
+      name: "클래식",
+      colors: ["ffffff", "000000", "eeece1", "1f497d", "4f81bd", "c0504d", "9bbb59", "8064a2", "4bacc6", "f79646", "0000ff", "800080"],
+    },
+    {
+      id: "blue",
+      name: "청람",
+      colors: ["ffffff", "000000", "dce6f1", "17375e", "1f5c99", "2e86c1", "5dade2", "85c1e9", "1b4f72", "2874a6", "0563c1", "6c3483"],
+    },
+    {
+      id: "green",
+      name: "숲",
+      colors: ["ffffff", "000000", "e8f1e4", "1e4d2b", "2e7d32", "66a04b", "9ccc65", "c5e1a5", "1b5e20", "558b2f", "0563c1", "6c3483"],
+    },
+    {
+      id: "orange",
+      name: "노을",
+      colors: ["ffffff", "000000", "f8ebdd", "5d3a1a", "e65100", "f57c00", "ffa726", "ffcc80", "bf360c", "ef6c00", "0563c1", "6c3483"],
+    },
   ]);
 
   const FONT_SCHEMES = Object.freeze([
@@ -75,6 +95,10 @@
     { id: "retrospect", name: "회고", colorId: "retrospect", fontId: "dotum", effectId: "moderate" },
     { id: "slice", name: "슬라이스", colorId: "slice", fontId: "noto", effectId: "intense" },
     { id: "grayscale", name: "회색조", colorId: "grayscale", fontId: "calibri", effectId: "subtle" },
+    { id: "classic", name: "클래식", colorId: "classic", fontId: "malgun", effectId: "office" },
+    { id: "blue", name: "청람", colorId: "blue", fontId: "noto", effectId: "subtle" },
+    { id: "green", name: "숲", colorId: "green", fontId: "batang", effectId: "subtle" },
+    { id: "orange", name: "노을", colorId: "orange", fontId: "dotum", effectId: "moderate" },
   ]);
 
   function createSheetThemeUi(deps) {
@@ -180,9 +204,13 @@
 
     function renderTiles(selectedId) {
       const custom = currentCustomColors();
-      const tiles = THEMES.map((t) => ({ id: t.id, name: t.name, colors: findScheme(COLOR_SCHEMES, t.colorId).colors }));
+      const tiles = THEMES.map((t) => {
+        const cs = findScheme(COLOR_SCHEMES, t.colorId);
+        return { id: t.id, name: t.name, colors: cs.colors, ...previewPaint(cs.colors) };
+      });
       if (custom || currentCustomFont()) {
-        tiles.unshift({ id: "custom", name: customThemeName || "사용자 지정 테마", colors: custom || COLOR_SCHEMES[0].colors });
+        const colors = custom || COLOR_SCHEMES[0].colors;
+        tiles.unshift({ id: "custom", name: customThemeName || "사용자 지정 테마", colors, ...previewPaint(colors) });
       }
       host.__CONSORSOFFICE_THMX_UI__?.renderThemeTiles(document, $("sheet-theme-tiles"), tiles, selectedId, (tile) => {
         if (tile.id === "custom") {
@@ -227,6 +255,8 @@
     }
 
     async function applyThemeSelection({ presetId, colorId, fontId, effectId }) {
+      host.__CONSORSOFFICE_THMX_UI__?.closeThemePopup?.(false);
+      kit.closeDialog(DIALOG);
       const cs = resolveColorScheme(colorId);
       const fs = resolveFontScheme(fontId);
       const ef = findScheme(EFFECT_PRESETS, effectId);
@@ -250,7 +280,47 @@
       return ok;
     }
 
+    function previewPaint(colors) {
+      const list = Array.isArray(colors) ? colors : [];
+      return { previewBg: "#" + (list[0] || "ffffff"), previewInk: "#" + (list[1] || "000000") };
+    }
+
     function open() {
+      ensureBound();
+      const custom = currentCustomColors();
+      const colorId = detectColorId();
+      const fontId = detectFontId();
+      const matchedPreset = THEMES.find((t) => t.colorId === colorId && t.fontId === fontId) || THEMES.find((t) => t.colorId === colorId);
+      const isCustomPreset = Boolean(custom || currentCustomFont() || (!matchedPreset && colorId !== COLOR_SCHEMES[0].id));
+      const presetId = isCustomPreset ? "custom" : (matchedPreset || THEMES[0]).id;
+      const customName = customThemeName || "사용자 지정 테마";
+      const tiles = THEMES.map((t) => {
+        const cs = findScheme(COLOR_SCHEMES, t.colorId);
+        return { id: t.id, name: t.name, colors: cs.colors, ...previewPaint(cs.colors) };
+      });
+      if (isCustomPreset) tiles.unshift({ id: "custom", name: customName, colors: custom || COLOR_SCHEMES[0].colors, ...previewPaint(custom || COLOR_SCHEMES[0].colors) });
+      const currentTitle = isCustomPreset ? customName : (matchedPreset || THEMES[0]).name;
+      const thmx = host.__CONSORSOFFICE_THMX_UI__;
+      const popup = thmx?.openThemePopup?.({
+        document,
+        module: "SHEET",
+        title: currentTitle,
+        tiles,
+        selectedId: presetId,
+        onPick: (tile) => {
+          if (tile.id === "custom") {
+            void applyThemeSelection({ presetId: "custom", colorId: detectColorId(), fontId: detectFontId(), effectId: activeEffectId });
+            return;
+          }
+          const preset = findScheme(THEMES, tile.id);
+          void applyThemeSelection({ presetId: preset.id, colorId: preset.colorId, fontId: preset.fontId, effectId: preset.effectId });
+        },
+        onOptions: () => openOptions(),
+      });
+      return Boolean(popup);
+    }
+
+    function openOptions() {
       ensureBound();
       const custom = currentCustomColors();
       const colorOpts = COLOR_SCHEMES.map((c) => [c.id, c.name]);
@@ -333,9 +403,10 @@
 
     const actions = {
       "sheet-theme": () => Promise.resolve(open()),
+      "sheet-theme-options": () => Promise.resolve(openOptions()),
     };
 
-    const api = { bind: ensureBound, actions, open, applyThemeSelection, importThmxBytes, getEffect, THEMES, COLOR_SCHEMES, FONT_SCHEMES, EFFECT_PRESETS };
+    const api = { bind: ensureBound, actions, open, openOptions, applyThemeSelection, importThmxBytes, getEffect, THEMES, COLOR_SCHEMES, FONT_SCHEMES, EFFECT_PRESETS };
     host.__CONSORSOFFICE_SHEET_THEME__ = api;
     return api;
   }

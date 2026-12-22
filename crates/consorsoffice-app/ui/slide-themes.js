@@ -73,6 +73,38 @@
       background: { kind: "solid", color: "F7F7F7" },
       masterDefaults: { titleSizePt: 44, bodySizePt: 28, titleColor: "1F1F1F", bodyColor: "404040" },
     },
+    {
+      id: "classic",
+      name: "클래식",
+      colors: ["000000", "FFFFFF", "1F497D", "EEECE1", "4F81BD", "C0504D", "9BBB59", "8064A2", "4BACC6", "F79646", "0000FF", "800080"],
+      fonts: { name: "클래식", majorLatin: "Calibri Light", majorEa: "맑은 고딕", minorLatin: "Calibri", minorEa: "맑은 고딕" },
+      background: { kind: "solid", color: "F7F9FC" },
+      masterDefaults: { titleSizePt: 44, bodySizePt: 28, titleColor: "1F497D", bodyColor: "334155" },
+    },
+    {
+      id: "blue",
+      name: "청람",
+      colors: ["000000", "FFFFFF", "17375E", "DCE6F1", "1F5C99", "2E86C1", "5DADE2", "85C1E9", "1B4F72", "2874A6", "0563C1", "6C3483"],
+      fonts: { name: "청람", majorLatin: "Trebuchet MS", majorEa: "Noto Sans KR", minorLatin: "Trebuchet MS", minorEa: "Noto Sans KR" },
+      background: { kind: "gradient", from: "FFFFFF", to: "DCE6F1", angleDeg: 135 },
+      masterDefaults: { titleSizePt: 42, bodySizePt: 26, titleColor: "17375E", bodyColor: "334155" },
+    },
+    {
+      id: "green",
+      name: "숲",
+      colors: ["000000", "FFFFFF", "1E4D2B", "E8F1E4", "2E7D32", "66A04B", "9CCC65", "C5E1A5", "1B5E20", "558B2F", "0563C1", "6C3483"],
+      fonts: { name: "숲", majorLatin: "Garamond", majorEa: "바탕", minorLatin: "Garamond", minorEa: "바탕" },
+      background: { kind: "solid", color: "F4F9F2" },
+      masterDefaults: { titleSizePt: 44, bodySizePt: 26, titleColor: "1E4D2B", bodyColor: "374151" },
+    },
+    {
+      id: "orange",
+      name: "노을",
+      colors: ["000000", "FFFFFF", "5D3A1A", "F8EBDD", "E65100", "F57C00", "FFA726", "FFCC80", "BF360C", "EF6C00", "0563C1", "6C3483"],
+      fonts: { name: "노을", majorLatin: "맑은 고딕", majorEa: "맑은 고딕", minorLatin: "맑은 고딕", minorEa: "맑은 고딕" },
+      background: { kind: "gradient", from: "FFFAF5", to: "F8EBDD", angleDeg: 135 },
+      masterDefaults: { titleSizePt: 44, bodySizePt: 26, titleColor: "5D3A1A", bodyColor: "5B4636" },
+    },
   ]);
 
   function applyThemeToDeck(deck, theme, options = {}) {
@@ -142,33 +174,234 @@
     return { name, colors, majorFont, minorFont };
   }
 
-  function renderThemeTiles(document, container, tiles, selectedId, onPick) {
-    if (!document || !container) return;
-    container.replaceChildren(
-      ...tiles.map((tile) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "dialog-btn eo-theme-card";
-        btn.dataset.themeId = tile.id;
-        btn.setAttribute("aria-pressed", tile.id === selectedId ? "true" : "false");
-        const bar = document.createElement("span");
-        bar.className = "eo-theme-colors";
-        for (const rawHex of (tile.colors || []).slice(4, 8)) {
-          const hex = cleanHex6(rawHex) || "4472C4";
-          const dot = document.createElement("span");
-          dot.className = "eo-theme-dot";
-          dot.style.setProperty("--dialog-swatch", "#" + hex);
-          bar.appendChild(dot);
+  // Reference theme gallery measurements (see the .scratch measurement report): 6 columns × 2 rows, 66px cells,
+  // 50px preview frame with a 38px card and 6 accent squares, 396×152 popup (20px header), 398×67 ribbon strip.
+  const THEME_LAYOUT = Object.freeze({
+    columns: 6, rows: 2, cell: 66, preview: 50, card: 38,
+    gridWidth: 396, gridHeight: 132, popupWidth: 396, popupHeight: 152,
+    popupHeader: 20, titleHeight: 17, stripWidth: 398, stripHeight: 67, stripControlWidth: 23,
+    swatch: 3, swatchWidth: 4, swatchGap: 1,
+  });
+
+  function previewBackground(tile) {
+    if (tile.previewBg) return tile.previewBg;
+    const bg = tile.background;
+    if (bg?.kind === "gradient") {
+      return "linear-gradient(135deg, #" + (cleanHex6(bg.from) || "FFFFFF") + ", #" + (cleanHex6(bg.to) || "FFFFFF") + ")";
+    }
+    if (bg?.color) return "#" + (cleanHex6(bg.color) || "FFFFFF");
+    const colors = Array.isArray(tile.colors) ? tile.colors : [];
+    if (colors.length >= 4 && cleanHex6(colors[1])) return "#" + cleanHex6(colors[1]);
+    return "var(--ui-surface)";
+  }
+
+  function previewInk(tile) {
+    if (tile.previewInk) return tile.previewInk;
+    const titleColor = tile.masterDefaults?.titleColor || tile.titleColor;
+    if (titleColor && cleanHex6(titleColor)) return "#" + cleanHex6(titleColor);
+    const colors = Array.isArray(tile.colors) ? tile.colors : [];
+    if (cleanHex6(colors[2])) return "#" + cleanHex6(colors[2]);
+    if (cleanHex6(colors[0])) return "#" + cleanHex6(colors[0]);
+    return "var(--ui-text)";
+  }
+
+  function renderThemeTiles(document, container, tiles, selectedId, onPick, options = {}) {
+    if (!document || !container) return [];
+    const buttons = tiles.map((tile) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "eo-theme-tile" + (options.tileClass ? " " + options.tileClass : "");
+      btn.dataset.themeId = tile.id;
+      btn.dataset.themeName = tile.name || "";
+      btn.title = tile.name || "";
+      btn.setAttribute("aria-label", tile.name || tile.id || "테마");
+      btn.setAttribute("aria-pressed", tile.id === selectedId ? "true" : "false");
+      const preview = document.createElement("span");
+      preview.className = "eo-theme-preview";
+      preview.setAttribute("aria-hidden", "true");
+      const card = document.createElement("span");
+      card.className = "eo-theme-card";
+      card.style.setProperty("--theme-preview-bg", previewBackground(tile));
+      card.style.setProperty("--theme-preview-ink", previewInk(tile));
+      const sample = document.createElement("span");
+      sample.className = "eo-theme-sample";
+      sample.textContent = "가가";
+      const bar = document.createElement("span");
+      bar.className = "eo-theme-colors";
+      const accents = (tile.colors || []).slice(4, 10);
+      for (const rawHex of accents.length ? accents : ["4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47"]) {
+        const hex = cleanHex6(rawHex) || "4472C4";
+        const dot = document.createElement("span");
+        dot.className = "eo-theme-dot";
+        dot.style.setProperty("--dialog-swatch", "#" + hex);
+        bar.appendChild(dot);
+      }
+      card.appendChild(sample);
+      card.appendChild(bar);
+      preview.appendChild(card);
+      btn.appendChild(preview);
+      btn.addEventListener("click", () => onPick?.(tile));
+      return btn;
+    });
+    container.replaceChildren(...buttons);
+    return buttons;
+  }
+
+  let activePopup = null;
+  const trackedDocuments = new WeakSet();
+  const documentAnchors = new WeakMap();
+
+  function trackClickAnchors(document) {
+    if (!document || trackedDocuments.has(document)) return;
+    trackedDocuments.add(document);
+    documentAnchors.set(document, null);
+    document.addEventListener("click", (ev) => {
+      const target = ev.target?.closest?.(".md-item, button, [role='menuitem']") || ev.target;
+      if (target && typeof target.getBoundingClientRect === "function" && !document.getElementById("eo-theme-popup")?.contains(target)) {
+        const rect = target.getBoundingClientRect();
+        if (rect.width > 0 || rect.height > 0) {
+          documentAnchors.set(document, { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height });
+          return;
         }
-        const cap = document.createElement("span");
-        cap.className = "eo-theme-caption";
-        cap.textContent = tile.name;
-        btn.appendChild(bar);
-        btn.appendChild(cap);
-        btn.addEventListener("click", () => onPick?.(tile));
-        return btn;
-      }),
-    );
+      }
+      if (Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY) && (ev.clientX || ev.clientY)) {
+        documentAnchors.set(document, { left: ev.clientX, right: ev.clientX + 1, top: ev.clientY, bottom: ev.clientY + 1, width: 1, height: 1 });
+      }
+    }, true);
+  }
+
+  function defaultPopupAnchor(document) {
+    const remembered = documentAnchors.get(document);
+    if (remembered) return remembered;
+    const body = document.getElementById("eo-ribbon-tab-body");
+    const rect = body?.getBoundingClientRect?.();
+    if (rect && rect.width > 0) return { left: Math.max(0, rect.left + rect.width / 2 - THEME_LAYOUT.popupWidth / 2), bottom: rect.bottom };
+    const width = host.innerWidth || 1280;
+    return { left: Math.max(0, (width - THEME_LAYOUT.popupWidth) / 2), bottom: 150 };
+  }
+
+  function ensureThemePopup(document) {
+    let popup = document.getElementById("eo-theme-popup");
+    if (!popup) {
+      popup = document.createElement("div");
+      popup.id = "eo-theme-popup";
+      popup.className = "eo-theme-popup";
+      popup.hidden = true;
+      popup.setAttribute("role", "dialog");
+      popup.setAttribute("aria-modal", "false");
+      popup.setAttribute("aria-labelledby", "eo-theme-popup-title");
+      const header = document.createElement("div");
+      header.className = "eo-theme-popup-header";
+      const title = document.createElement("span");
+      title.id = "eo-theme-popup-title";
+      title.className = "eo-theme-popup-title";
+      const optionsBtn = document.createElement("button");
+      optionsBtn.type = "button";
+      optionsBtn.id = "btn-eo-theme-popup-options";
+      optionsBtn.className = "eo-theme-popup-options";
+      optionsBtn.setAttribute("aria-label", "테마 세부 설정");
+      optionsBtn.title = "테마 세부 설정";
+      optionsBtn.dataset.icon = "settings";
+      header.appendChild(title);
+      header.appendChild(optionsBtn);
+      const grid = document.createElement("div");
+      grid.id = "eo-theme-popup-grid";
+      grid.className = "eo-theme-popup-grid";
+      grid.setAttribute("role", "group");
+      grid.setAttribute("aria-label", "테마");
+      popup.appendChild(header);
+      popup.appendChild(grid);
+      document.body.appendChild(popup);
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, popup);
+    }
+    if (!popup.dataset.eoBound) {
+      popup.dataset.eoBound = "true";
+      popup.tabIndex = -1;
+      popup.querySelector(".eo-theme-popup-options")?.addEventListener("click", (ev) => {
+        ev.stopPropagation?.();
+        const onOptions = activePopup?.onOptions;
+        closeThemePopup(false);
+        onOptions?.();
+      });
+    }
+    trackClickAnchors(document);
+    return popup;
+  }
+
+  function positionThemePopup(popup, anchor) {
+    const vw = host.innerWidth || 1440;
+    const vh = host.innerHeight || 900;
+    const edge = 8;
+    const width = THEME_LAYOUT.popupWidth;
+    const height = THEME_LAYOUT.popupHeight;
+    let left = Number.isFinite(anchor?.left) ? anchor.left : (vw - width) / 2;
+    let top = Number.isFinite(anchor?.bottom) ? anchor.bottom + 2 : 150;
+    if (Number.isFinite(anchor?.top) && top + height > vh - edge && anchor.top - 2 - height >= edge) top = anchor.top - 2 - height;
+    left = Math.max(edge, Math.min(left, vw - width - edge));
+    top = Math.max(edge, Math.min(top, vh - height - edge));
+    popup.style.left = Math.round(left) + "px";
+    popup.style.top = Math.round(top) + "px";
+  }
+
+  function closeThemePopup(refocus = false) {
+    if (!activePopup) return;
+    const state = activePopup;
+    activePopup = null;
+    state.document.removeEventListener("click", state.outside, true);
+    state.document.removeEventListener("keydown", state.key, true);
+    state.popup.hidden = true;
+    if (state.anchorEl?.hasAttribute?.("aria-expanded")) state.anchorEl.setAttribute("aria-expanded", "false");
+    if (refocus && state.anchorEl?.isConnected) state.anchorEl.focus?.();
+  }
+
+  function openThemePopup(options = {}) {
+    const document = options.document || host.document;
+    if (!document) return null;
+    closeThemePopup(false);
+    const popup = ensureThemePopup(document);
+    const title = popup.querySelector(".eo-theme-popup-title");
+    const grid = popup.querySelector(".eo-theme-popup-grid");
+    if (title) title.textContent = options.title || "";
+    renderThemeTiles(document, grid, options.tiles || [], options.selectedId || "", (tile) => {
+      const pick = activePopup?.onPick;
+      closeThemePopup(false);
+      pick?.(tile);
+    }, { tileClass: options.tileClass || "" });
+    popup.hidden = false;
+    popup.dataset.module = options.module || "";
+    positionThemePopup(popup, options.anchorRect || defaultPopupAnchor(document));
+    const state = {
+      popup,
+      document,
+      onPick: options.onPick,
+      onOptions: options.onOptions,
+      ignore: options.ignore || null,
+      anchorEl: options.anchorEl || null,
+      outside: null,
+      key: null,
+    };
+    state.outside = (ev) => {
+      if (!activePopup) return;
+      if (popup.contains(ev.target)) return;
+      if (state.ignore?.contains?.(ev.target)) return;
+      closeThemePopup(false);
+    };
+    state.key = (ev) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault?.();
+        closeThemePopup(true);
+      }
+    };
+    activePopup = state;
+    if (state.anchorEl?.hasAttribute?.("aria-expanded")) state.anchorEl.setAttribute("aria-expanded", "true");
+    document.addEventListener("click", state.outside, true);
+    document.addEventListener("keydown", state.key, true);
+    popup.focus?.({ preventScroll: true });
+    return popup;
+  }
+
+  function themePopupOpen() {
+    return Boolean(activePopup && !activePopup.popup.hidden);
   }
 
   function bindBrowseInput(btnEl, inputEl, onBytes, onError) {
@@ -189,7 +422,16 @@
     });
   }
 
-  host.__CONSORSOFFICE_THMX_UI__ = { MAX_THMX_BYTES, parseThmxBytes, renderThemeTiles, bindBrowseInput };
+  host.__CONSORSOFFICE_THMX_UI__ = {
+    MAX_THMX_BYTES,
+    THEME_LAYOUT,
+    parseThmxBytes,
+    renderThemeTiles,
+    bindBrowseInput,
+    openThemePopup,
+    closeThemePopup,
+    themePopupOpen,
+  };
 
   function createSlideThemes(deps) {
     const { document, slideDeckState: deck, getActiveSlideIndex, getPanels, pushUndoSnapshot, noteActivity, invokeIpc } = deps;
@@ -236,10 +478,31 @@
       }
     }
 
+    function currentSlideTheme() {
+      const currentName = deck[0]?.colorScheme?.name || "";
+      const cur = THEMES.find((t) => t.name === currentName) || THEMES.find((t) => t.id === "consorsoffice") || THEMES[0];
+      return { cur, title: currentName || cur.name };
+    }
+
     function open() {
+      const { cur, title } = currentSlideTheme();
+      const strip = $("eo-theme-strip-viewport")?.getBoundingClientRect?.();
+      const anchorRect = strip && strip.width > 0 ? { left: strip.left, right: strip.right, top: strip.top, bottom: strip.bottom } : null;
+      return openThemePopup({
+        document,
+        module: "SLIDE",
+        title,
+        tiles: THEMES,
+        selectedId: cur.id,
+        anchorRect,
+        onPick: (tile) => applyThemeWithUndo(themeById(tile.id), { applyBackground: true }),
+        onOptions: () => openOptions(),
+      });
+    }
+
+    function openOptions() {
       kit.fillOptions("slide-theme-preset", THEMES.map((t) => [t.id, t.name]));
-      const curName = deck[0]?.colorScheme?.name;
-      const cur = THEMES.find((t) => t.name === curName) || THEMES.find((t) => t.id === "consorsoffice") || THEMES[0];
+      const { cur } = currentSlideTheme();
       kit.setSelect("slide-theme-preset", cur.id);
       kit.setChecked("slide-theme-apply-bg", true);
       kit.note("slide-theme-status", "");
@@ -250,12 +513,14 @@
     }
 
     function applyThemeWithUndo(theme, options = {}) {
+      closeThemePopup(false);
       kit.closeDialog(DIALOG);
       if (!Array.isArray(deck) || deck.length === 0) return false;
       pushUndoSnapshot(false);
       applyThemeToDeck(deck, theme, options);
       getPanels()?.renderSlideDeck?.(getActiveSlideIndex());
       noteActivity?.();
+      host.__CONSORSOFFICE_SLIDE_THEME_GALLERY_REFRESH__?.();
       say("테마 적용: " + theme.name);
       return true;
     }
@@ -287,13 +552,20 @@
           bodyColor: parsed.colors[2] || "334155",
         },
       };
-      return applyThemeWithUndo(customTheme, { applyBackground: kit.checked("slide-theme-apply-bg") });
+      const applyBackground = $("slide-theme-apply-bg")?.checked ?? true;
+      return applyThemeWithUndo(customTheme, { applyBackground });
     }
 
     function run(act) {
-      if (act !== "theme-gallery") return false;
-      open();
-      return true;
+      if (act === "theme-gallery") {
+        open();
+        return true;
+      }
+      if (act === "theme-gallery-options") {
+        openOptions();
+        return true;
+      }
+      return false;
     }
 
     function bind() {
@@ -312,7 +584,7 @@
       else bindDialog();
     }
 
-    const uiApi = { bind, run, open, applyThemeWithUndo, importThmxBytes, closeAll: () => kit.closeDialog(DIALOG) };
+    const uiApi = { bind, run, open, openOptions, applyThemeWithUndo, importThmxBytes, closeAll: () => { closeThemePopup(false); kit.closeDialog(DIALOG); } };
     host.__CONSORSOFFICE_SLIDE_THEMES_UI__ = uiApi;
     return uiApi;
   }

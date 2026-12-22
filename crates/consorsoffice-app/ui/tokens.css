@@ -230,7 +230,32 @@
   --ribbon-shape-scroll-btn-width: 18px;
   --ribbon-shape-scroll-btn-height: 20px;
   --ribbon-shape-scroll-icon-size: 11px;
-  --ribbon-theme-swatch-size: 5px;
+  --ribbon-theme-swatch-size: 4px;
+  /* 참조 테마 갤러리 실측: 66px 셀 6열×2행=396×132, 미리보기 50px·카드 38px, 팝업 396×152(머리글 20px),
+     리본 스트립 398×67+세로 단추 23px. 색은 3모드 토큰만 쓴다. */
+  --theme-cell-size: 66px;
+  --theme-preview-size: 50px;
+  --theme-card-size: 38px;
+  --theme-grid-width: 396px;
+  --theme-grid-height: 132px;
+  --theme-popup-width: 396px;
+  --theme-popup-height: 152px;
+  --theme-popup-header-height: 20px;
+  --theme-popup-title-height: 17px;
+  --theme-popup-padding-top: 1px;
+  --theme-popup-padding-x: 7px;
+  --theme-popup-header-gap: 2px;
+  --theme-strip-width: 398px;
+  --theme-strip-height: 67px;
+  --theme-strip-control-width: 23px;
+  --theme-swatch-width: 4px;
+  --theme-swatch-size: 3px;
+  --theme-swatch-gap: 1px;
+  --theme-popup-gap: 2px;
+  --theme-card-padding-top: 4px;
+  --theme-card-padding-bottom: 3px;
+  --theme-card-padding-x: 3px;
+  --theme-popup-edge: 8px;
   --ribbon-time-input-width: 54px;
   --ribbon-select-width: 108px;
   --ribbon-check-column-width: 156px;

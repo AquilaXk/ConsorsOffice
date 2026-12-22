@@ -53,9 +53,18 @@ export const sheetPd470Steps = [
 
     // 4. Workbook Theme (color + font + chart palette) + 1-step undo
     await sheetAct(page, "sheet-theme");
-    await page.waitForSelector("#sheet-theme-dialog[open]");
-    await page.selectOption("#sheet-theme-preset", "facet");
-    await page.click("#btn-sheet-theme-ok");
+    await page.waitForSelector("#eo-theme-popup:not([hidden])");
+    const sheetThemePopup = await page.evaluate(() => {
+      const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+      const pop = r("#eo-theme-popup");
+      const grid = r(".eo-theme-popup-grid");
+      const tile = r(".eo-theme-popup-grid .eo-theme-tile");
+      const tiles = [...document.querySelectorAll(".eo-theme-popup-grid .eo-theme-tile")].length;
+      const over = [...document.querySelectorAll("#eo-theme-popup *")].filter((e) => { const cs = getComputedStyle(e); return (cs.overflowX === "visible" && cs.overflowY === "visible") && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1); }).length;
+      return { w: pop.width, h: pop.height, gw: grid.width, gh: grid.height, tw: tile.width, th: tile.height, tiles, over };
+    });
+    assert.deepEqual(sheetThemePopup, { w: 396, h: 152, gw: 396, gh: 132, tw: 66, th: 66, tiles: 12, over: 0 });
+    await page.click("#eo-theme-popup .eo-theme-tile[data-theme-id='facet']");
     await page.waitForFunction(() => window.__CONSORSOFFICE_SHEET_TABLE_STYLE__.themeColors()[4] === "90c226");
     const fontAfter = await page.evaluate(() => window.__CONSORSOFFICE_SHEET_DEFAULT_FONT__.get()?.name);
     assert.equal(fontAfter, "Noto Sans KR");

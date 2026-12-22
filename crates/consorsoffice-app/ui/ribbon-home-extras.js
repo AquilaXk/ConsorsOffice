@@ -114,56 +114,99 @@
 
     function buildThemeGallery() {
       const themes = host.__CONSORSOFFICE_SLIDE_THEMES__?.THEMES || [];
+      const thmx = host.__CONSORSOFFICE_THMX_UI__;
       const g = galleryGroup("eo-ribbon-theme-gallery", "테마");
-      const strip = el("div", "eo-ribbon-gallery");
-      strip.setAttribute("role", "group");
-      strip.setAttribute("aria-label", "테마 갤러리");
-      const current = () => host.__CONSORSOFFICE_SLIDE_CANVAS__?.currentSlide?.()?.colorScheme?.name || "";
-      const tiles = [];
-      function mark() {
-        const name = current();
-        for (const tile of tiles) {
+      const strip = el("div", "eo-theme-strip");
+      const viewport = el("div", "eo-theme-strip-viewport");
+      viewport.id = "eo-theme-strip-viewport";
+      viewport.setAttribute("role", "group"); viewport.setAttribute("aria-label", "테마 갤러리");
+      const grid = el("div", "eo-theme-strip-grid");
+      viewport.appendChild(grid);
+      const controls = el("div", "eo-theme-strip-controls");
+      const scrollButton = (className, label) => {
+        const btn = el("button", "eo-theme-strip-btn " + className);
+        btn.type = "button";
+        btn.setAttribute("aria-label", label);
+        btn.title = label;
+        return btn;
+      };
+      const chevron = (up) => el("span", "eo-chevron" + (up ? " eo-chevron-up" : ""));
+      const up = scrollButton("eo-theme-strip-up", "테마 위로"); up.appendChild(chevron(true));
+      const down = scrollButton("eo-theme-strip-down", "테마 아래로"); down.appendChild(chevron(false));
+      const more = scrollButton("eo-theme-strip-more", "테마 펼치기");
+      more.setAttribute("aria-haspopup", "dialog");
+      more.setAttribute("aria-expanded", "false");
+      const glyph = el("span", "eo-theme-strip-more-glyph");
+      glyph.appendChild(el("span", "eo-theme-strip-more-bar"));
+      glyph.appendChild(chevron(false));
+      more.appendChild(glyph);
+      controls.appendChild(up);
+      controls.appendChild(down);
+      controls.appendChild(more);
+      strip.appendChild(viewport);
+      strip.appendChild(controls);
+      const currentName = () => host.__CONSORSOFFICE_SLIDE_CANVAS__?.currentSlide?.()?.colorScheme?.name || "";
+      const currentEntry = () => {
+        const name = currentName();
+        return { name, theme: themes.find((t) => t.name === name) || themes.find((t) => t.id === "consorsoffice") || themes[0] };
+      };
+      const mark = () => {
+        const name = currentName();
+        for (const tile of grid.children) {
           const on = tile.dataset.themeName === name;
           tile.classList.toggle("selected", on);
           tile.setAttribute("aria-pressed", String(on));
         }
-      }
-      for (const theme of themes) {
-        const tile = el("button", "eo-ribbon-gallery-tile eo-ribbon-theme-tile");
-        tile.type = "button";
-        tile.dataset.themeId = theme.id;
-        tile.dataset.themeName = theme.name;
-        tile.title = theme.name;
-        tile.setAttribute("aria-label", theme.name);
-        tile.setAttribute("aria-pressed", "false");
-        const card = el("span", "eo-ribbon-theme-card");
-        const bg = theme.background?.kind === "gradient" ? theme.background.from : theme.background?.color || "FFFFFF";
-        card.style.background = "#" + bg;
-        const sample = el("span", "eo-theme-sample", "가가");
-        sample.style.color = "#" + (theme.masterDefaults?.titleColor || theme.colors?.[2] || "1F2937");
-        card.appendChild(sample);
-        const swatches = el("span", "eo-theme-swatches");
-        for (const hex of (theme.colors || []).slice(4, 8)) {
-          const chip = el("span", "eo-theme-swatch");
-          chip.style.setProperty("--theme-chip", "#" + hex);
-          swatches.appendChild(chip);
-        }
-        card.appendChild(swatches);
-        tile.appendChild(card);
-        tile.appendChild(el("span", "eo-ribbon-gallery-caption", theme.name));
-        tile.addEventListener("click", () => {
+      };
+      if (thmx?.renderThemeTiles) {
+        thmx.renderThemeTiles(document, grid, themes, currentEntry().theme?.id || "", (tile) => {
+          const theme = themes.find((t) => t.id === tile.id);
+          if (!theme) return;
           void Promise.resolve(host.__CONSORSOFFICE_SLIDE_THEMES_UI__?.applyThemeWithUndo?.(theme, { applyBackground: true })).then(mark);
-        });
-        tiles.push(tile);
-        strip.appendChild(tile);
+        }, { tileClass: "eo-ribbon-theme-tile" });
       }
-      const detail = makeInsetButton("eo-home-icon-btn", "테마", "styles", "테마…");
-      detail.textContent = "테마…";
-      detail.addEventListener("click", () => clickMenu('.md-item[data-kinds="SLIDE"][data-slide-act="theme-gallery"]'));
+      const syncScroll = () => {
+        const max = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+        up.disabled = viewport.scrollTop <= 0.5;
+        down.disabled = viewport.scrollTop >= max - 0.5;
+      };
+      up.addEventListener("click", () => { viewport.scrollTop = 0; syncScroll(); });
+      down.addEventListener("click", () => { viewport.scrollTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight); syncScroll(); });
+      viewport.addEventListener("scroll", syncScroll);
+      more.addEventListener("click", () => {
+        if (thmx?.themePopupOpen?.()) {
+          thmx.closeThemePopup?.(false);
+          more.setAttribute("aria-expanded", "false");
+          return;
+        }
+        const rect = viewport.getBoundingClientRect();
+        thmx?.openThemePopup?.({
+          document,
+          module: "SLIDE",
+          title: currentEntry().name || currentEntry().theme?.name || "",
+          tiles: themes,
+          selectedId: currentEntry().theme?.id || "",
+          anchorRect: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom },
+          ignore: more,
+          anchorEl: more,
+          onPick: (tile) => {
+            const theme = themes.find((t) => t.id === tile.id);
+            if (!theme) return;
+            void Promise.resolve(host.__CONSORSOFFICE_SLIDE_THEMES_UI__?.applyThemeWithUndo?.(theme, { applyBackground: true })).then(mark);
+          },
+          onOptions: () => host.__CONSORSOFFICE_SLIDE_THEMES_UI__?.openOptions?.(),
+        });
+        more.setAttribute("aria-expanded", "true");
+      });
       g.appendChild(strip);
-      g.appendChild(detail);
+      host.__CONSORSOFFICE_SLIDE_THEME_GALLERY_REFRESH__ = mark;
       enhance(strip);
       mark();
+      const refreshScroll = () => syncScroll();
+      if (typeof host.requestAnimationFrame === "function") host.requestAnimationFrame(refreshScroll);
+      else host.setTimeout?.(refreshScroll, 0);
+      if (typeof host.ResizeObserver === "function") new host.ResizeObserver(refreshScroll).observe(viewport);
+      syncScroll();
       return g;
     }
 

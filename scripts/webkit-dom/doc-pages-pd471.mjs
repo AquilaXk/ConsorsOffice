@@ -12,16 +12,21 @@ export const docPagesPd471Steps = [
     await page.click("#doc-editor p");
     await page.keyboard.type("단계4 본문");
 
-    // Design dialog applies theme & updates word meta
+    // Theme command opens the reference popup gallery and applies a theme on click & updates word meta
     await docMenu(page, "doc-design");
-    await page.waitForSelector("#doc-design-dialog[open]");
-    await page.evaluate(() => {
-      const sel = document.getElementById("doc-design-theme");
-      sel.value = "ion";
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
-      document.getElementById("btn-doc-design-ok").click();
+    await page.waitForSelector("#eo-theme-popup:not([hidden])");
+    const docThemePopup = await page.evaluate(() => {
+      const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+      const pop = r("#eo-theme-popup");
+      const grid = r(".eo-theme-popup-grid");
+      const tile = r(".eo-theme-popup-grid .eo-theme-tile");
+      const tiles = [...document.querySelectorAll(".eo-theme-popup-grid .eo-theme-tile")].length;
+      const over = [...document.querySelectorAll("#eo-theme-popup *")].filter((e) => { const cs = getComputedStyle(e); return (cs.overflowX === "visible" && cs.overflowY === "visible") && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1); }).length;
+      return { w: pop.width, h: pop.height, gw: grid.width, gh: grid.height, tw: tile.width, th: tile.height, tiles, over };
     });
-    await page.waitForSelector("#doc-design-dialog[open]", { state: "hidden" });
+    assert.deepEqual(docThemePopup, { w: 396, h: 152, gw: 396, gh: 132, tw: 66, th: 66, tiles: 12, over: 0 });
+    await page.click("#eo-theme-popup .eo-theme-tile[data-theme-id='ion']");
+    await page.waitForFunction(() => document.getElementById("eo-theme-popup").hidden);
     const themeName = await page.evaluate(() => JSON.parse(document.getElementById("doc-editor").dataset.eoWordMeta || "{}").docTheme?.name);
     assert.equal(themeName, "이온");
 

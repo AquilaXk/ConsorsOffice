@@ -80,19 +80,26 @@ test("Slide Theme Gallery (테마 갤러리): applies coordinated colors, fonts,
   const slide0 = c.currentSlide();
   assert.equal(slide0.colorScheme, undefined);
 
-  // Open Theme Gallery dialog, select "이온" (dark theme).
+  // Open Theme Gallery (reference popup grid), pick "이온" (dark theme) from its tile.
   assert.equal(runAct(h, "theme-gallery"), true);
-  const dlg = byId(h, "slide-theme-dialog");
-  assert.equal(dlg.open, true);
-  const sel = byId(h, "slide-theme-preset");
+  const popup = byId(h, "eo-theme-popup");
+  assert.equal(popup.hidden, false);
+  assert.equal(popup.querySelectorAll(".eo-theme-tile").length, themesApi.THEMES.length);
+  assert.equal(popup.querySelectorAll(".eo-theme-dot").length, themesApi.THEMES.length * 6);
   const ion = themesApi.THEMES.find((t) => t.id === "ion");
   assert.ok(ion, "ion theme exists");
-  selectOption(sel, ion.id);
+  h.userClick(popup.querySelector('.eo-theme-tile[data-theme-id="ion"]'));
+  assert.equal(popup.hidden, true, "picking a theme closes the popup");
+
+  // The secondary options dialog keeps the detailed preview and preset controls.
+  const themesUi = h.document.defaultView.__CONSORSOFFICE_SLIDE_THEMES_UI__;
+  themesUi.openOptions();
+  assert.equal(byId(h, "slide-theme-dialog").open, true);
+  assert.equal(byId(h, "slide-theme-preset").value, "ion");
   assert.ok(byId(h, "slide-theme-preview").children.length >= 6);
   assert.ok(byId(h, "slide-theme-meta").textContent.length > 0);
-
-  byId(h, "btn-slide-theme-ok").click();
-  assert.equal(dlg.open, false);
+  selectOption(byId(h, "slide-theme-preset"), "consorsoffice");
+  themesUi.closeAll();
 
   // Verify coordinated theme bundle applied + object recolored from ConsorsOffice Accent 1 to Ion Accent 1.
   const after = c.currentSlide();
@@ -108,8 +115,7 @@ test("Slide Theme Gallery (테마 갤러리): applies coordinated colors, fonts,
   // Picture background is preserved when switching to another theme.
   after.background = { kind: "picture", imageId: "img-keep", mime: "image/png" };
   assert.equal(runAct(h, "theme-gallery"), true);
-  selectOption(byId(h, "slide-theme-preset"), "facet");
-  byId(h, "btn-slide-theme-ok").click();
+  h.userClick(byId(h, "eo-theme-popup").querySelector('.eo-theme-tile[data-theme-id="facet"]'));
   assert.equal(c.currentSlide().background?.kind, "picture", "custom picture background is not overwritten");
 
   // Undo reverts theme switch cleanly.
@@ -250,8 +256,11 @@ test("Theme Gallery defaults to ConsorsOffice on a fresh deck, preserves Ion dk1
 
   // Fresh deck (no explicit colorScheme) selects ConsorsOffice by default in Theme Gallery.
   assert.equal(runAct(h, "theme-gallery"), true);
-  assert.equal(byId(h, "slide-theme-preset").value, "consorsoffice");
-  byId(h, "slide-theme-dialog").querySelector("[data-dialog-close]").click();
+  const popup = byId(h, "eo-theme-popup");
+  assert.equal(popup.hidden, false);
+  assert.equal(popup.querySelector('.eo-theme-tile[aria-pressed="true"]')?.dataset.themeId, "consorsoffice");
+  h.document.defaultView.__CONSORSOFFICE_SLIDE_THEMES_UI__.closeAll();
+  assert.equal(popup.hidden, true);
 
   const shape = c.addElement({
     kind: "shape", shapeType: "rect", x: 40, y: 40, w: 200, h: 90,
@@ -265,8 +274,7 @@ test("Theme Gallery defaults to ConsorsOffice on a fresh deck, preserves Ion dk1
   assert.equal(ion.colors[1], "FFFFFF", "OOXML lt1 remains light so dark-fill text stays readable");
 
   assert.equal(runAct(h, "theme-gallery"), true);
-  selectOption(byId(h, "slide-theme-preset"), "ion");
-  byId(h, "btn-slide-theme-ok").click();
+  h.userClick(byId(h, "eo-theme-popup").querySelector('.eo-theme-tile[data-theme-id="ion"]'));
 
   const updated = c.getElements().find((e) => e.id === shape.id);
   assert.equal(updated.shadow.color, "000000", "black drop shadow is not inverted to white");

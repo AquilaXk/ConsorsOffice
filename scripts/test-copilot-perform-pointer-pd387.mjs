@@ -53,7 +53,7 @@ function stubCursor(log, { hangOnMove = false } = {}) {
   };
 }
 
-function build({ elements = {}, lists = {}, hwpApi = null, boardApi = null, goToPdfPage = () => {}, reduced = false, log = [], hang = false, deck = [] } = {}) {
+function build({ elements = {}, lists = {}, hwpApi = null, boardApi = null, goToPdfPage = () => {}, reduced = false, log = [], hang = false, deck = [], documentExtra = {} } = {}) {
   const env = {};
   for (const name of MODULES) loadUiModule(UI(name), env);
   const handlers = new Map();
@@ -64,6 +64,7 @@ function build({ elements = {}, lists = {}, hwpApi = null, boardApi = null, goTo
     querySelector: (selector) => elements[selector] ?? null,
     querySelectorAll: (selector) => lists[selector] ?? [],
   };
+  Object.defineProperties(document, Object.getOwnPropertyDescriptors(documentExtra));
   const performer = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document,
     docBlocksOf: () => [],
@@ -81,7 +82,7 @@ function build({ elements = {}, lists = {}, hwpApi = null, boardApi = null, goTo
     goToPdfPage,
   });
   const touch = () => handlers.get("pointerdown")?.({ type: "pointerdown", target: { closest: () => null } });
-  return { performer, touch, log };
+  return { performer, touch, log, document };
 }
 
 const kinds = (targets) => targets.map((t) => t.kind);
@@ -423,4 +424,208 @@ test("the pointer goes to the cited page, marks the page card and leaves the PDF
   assert.ok(log.some((e) => e[0] === "select" && e[1] === 1));
   assert.deepEqual(log.at(-1), ["select", 0]);
   assert.equal(build({ reduced: true }).performer.perform("PDF", [{ op: "pdf.point", page: 2 }]).active, false);
+});
+
+// ---- focus and selection restored after a performance
+
+function selectionStub() {
+  const selection = {
+    range: null,
+    get rangeCount() { return selection.range ? 1 : 0; },
+    getRangeAt: () => selection.range,
+    removeAllRanges() { selection.range = null; },
+    addRange(range) { selection.range = range; },
+  };
+  return selection;
+}
+
+const rangeStub = (container, label) => ({
+  label,
+  startContainer: container,
+  endContainer: container,
+  cloneRange() { return { ...this }; },
+});
+
+test("a HWP performance restores the focused element and document selection after moving them", async () => {
+  const log = [];
+  const selection = selectionStub();
+  let active = null;
+  const original = { tagName: "DIV", isConnected: true, focus() { active = original; } };
+  const moved = { tagName: "IFRAME", isConnected: true, focus() { active = moved; } };
+  active = original;
+  selection.range = rangeStub(original, "original");
+  const hwpApi = {
+    isEmbed: () => true,
+    frame: () => rectEl(100, 50, 800, 600),
+    paragraphRect: async () => {
+      moved.focus();
+      selection.range = rangeStub(moved, "moved");
+      return { left: 140, top: 200, width: 400, height: 20 };
+    },
+  };
+  const { performer } = build({
+    hwpApi,
+    log,
+    documentExtra: {
+      get activeElement() { return active; },
+      getSelection: () => selection,
+      contains: (node) => node.isConnected,
+    },
+  });
+  const ops = [{ op: "doc.replace_paragraphs", replacements: [{ index: 3, text: "새 글" }] }];
+  const result = await performer.perform("HWP", ops).done;
+  assert.deepEqual(result.operations, ops);
+  assert.equal(active, original, "focus went back to the original element");
+  assert.equal(selection.range.label, "original", "the original selection was restored");
+});
+
+test("a HWP performance restores an input's selection range and focus", async () => {
+  const log = [];
+  let active = null;
+  const input = {
+    tagName: "INPUT",
+    isConnected: true,
+    selectionStart: 2,
+    selectionEnd: 5,
+    selectionDirection: "forward",
+    focus() { active = input; },
+    setSelectionRange(start, end, direction) {
+      this.selectionStart = start;
+      this.selectionEnd = end;
+      this.selectionDirection = direction;
+    },
+  };
+  const moved = { tagName: "IFRAME", isConnected: true, focus() { active = moved; } };
+  active = input;
+  const hwpApi = {
+    isEmbed: () => true,
+    frame: () => rectEl(100, 50, 800, 600),
+    paragraphRect: async () => {
+      input.selectionStart = 0;
+      input.selectionEnd = 0;
+      moved.focus();
+      return null;
+    },
+  };
+  const { performer } = build({
+    hwpApi,
+    log,
+    documentExtra: {
+      get activeElement() { return active; },
+      contains: (node) => node.isConnected,
+    },
+  });
+  const ops = [{ op: "doc.append", blocks: ["끝"] }];
+  const result = await performer.perform("HWP", ops).done;
+  assert.deepEqual(result.operations, ops);
+  assert.equal(active, input);
+  assert.deepEqual([input.selectionStart, input.selectionEnd, input.selectionDirection], [2, 5, "forward"]);
+});
+
+test("a PDF performance restores focus after the cited page card takes it", async () => {
+  const log = [];
+  let active = null;
+  const original = { tagName: "BUTTON", isConnected: true, focus() { active = original; } };
+  const card = rectEl(300, 120, 500, 650, { tagName: "DIV", isConnected: true, focus() { active = card; } });
+  active = original;
+  const { performer } = build({
+    elements: { "#pdf-page-card": card },
+    log,
+    goToPdfPage: () => card.focus(),
+    documentExtra: {
+      get activeElement() { return active; },
+      contains: (node) => node.isConnected,
+    },
+  });
+  const ops = [{ op: "pdf.point", page: 2 }];
+  const result = await performer.perform("PDF", ops).done;
+  assert.deepEqual(result.operations, ops);
+  assert.equal(active, original);
+});
+
+test("a stopped or discarded performance restores focus", async () => {
+  for (const mode of ["stop", "discard"]) {
+    const log = [];
+    let active = null;
+    const original = { tagName: "DIV", isConnected: true, focus() { active = original; } };
+    const moved = { tagName: "IFRAME", isConnected: true, focus() { active = moved; } };
+    active = original;
+    const hwpApi = {
+      isEmbed: () => true,
+      frame: () => rectEl(100, 50, 800, 600),
+      paragraphRect: async () => {
+        moved.focus();
+        return { left: 140, top: 200, width: 400, height: 20 };
+      },
+    };
+    const { performer, touch } = build({
+      hwpApi,
+      log,
+      hang: true,
+      documentExtra: {
+        get activeElement() { return active; },
+        contains: (node) => node.isConnected,
+      },
+    });
+    const run = performer.perform("HWP", [{ op: "doc.append", blocks: ["끝"] }]);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(active, moved, `${mode}: the performance had moved focus`);
+    if (mode === "stop") touch();
+    else run.discard();
+    await run.done;
+    assert.equal(active, original, `${mode}: focus went back to the original element`);
+  }
+});
+
+test("a performance that throws restores focus", async () => {
+  let active = null;
+  const original = { tagName: "BUTTON", isConnected: true, focus() { active = original; } };
+  const moved = { tagName: "DIV", isConnected: true, focus() { active = moved; } };
+  active = original;
+  const { performer } = build({
+    goToPdfPage: () => {
+      moved.focus();
+      throw new Error("boom");
+    },
+    documentExtra: {
+      get activeElement() { return active; },
+      contains: (node) => node.isConnected,
+    },
+  });
+  await assert.rejects(performer.perform("PDF", [{ op: "pdf.point", page: 2 }]).done, /boom/);
+  assert.equal(active, original);
+});
+
+test("a performance skips restoring an original element and selection that were removed", async () => {
+  const log = [];
+  const selection = selectionStub();
+  let active = null;
+  const original = { tagName: "DIV", isConnected: true, focus() { active = original; } };
+  const moved = { tagName: "IFRAME", isConnected: true, focus() { active = moved; } };
+  active = original;
+  selection.range = rangeStub(original, "original");
+  const hwpApi = {
+    isEmbed: () => true,
+    frame: () => rectEl(100, 50, 800, 600),
+    paragraphRect: async () => {
+      original.isConnected = false;
+      moved.focus();
+      selection.range = rangeStub(moved, "moved");
+      return null;
+    },
+  };
+  const { performer } = build({
+    hwpApi,
+    log,
+    documentExtra: {
+      get activeElement() { return active; },
+      getSelection: () => selection,
+      contains: (node) => node.isConnected,
+    },
+  });
+  const ops = [{ op: "doc.append", blocks: ["끝"] }];
+  const result = await performer.perform("HWP", ops).done;
+  assert.deepEqual(result.operations, ops);
+  assert.equal(active, moved, "the removed element was not focused");
+  assert.equal(selection.range.label, "moved", "the removed selection was not restored");
 });

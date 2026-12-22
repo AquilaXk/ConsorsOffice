@@ -46,6 +46,69 @@
     return tag && tag !== "PARAGRAPH" && tag !== "TEXT" ? tag : "P";
   }
 
+  function isAttachedNode(document, node) {
+    if (!node) return false;
+    if (typeof node.isConnected === "boolean") return node.isConnected;
+    if (typeof document?.contains === "function") return document.contains(node);
+    return true;
+  }
+
+  const documentSelection = (document, win) => (typeof document?.getSelection === "function" ? document.getSelection() : null)
+    || (typeof win?.getSelection === "function" ? win.getSelection() : null);
+
+  // 연출 전 포커스·선택을 저장한다. 입력칸은 selectionStart/End를, 문서는 현재 selection 범위를 복사해 둔다.
+  function captureFocusState(document, win) {
+    const active = document?.activeElement ?? null;
+    const state = { active, input: null, selection: null };
+    const tag = String(active?.tagName || "").toUpperCase();
+    if ((tag === "INPUT" || tag === "TEXTAREA")
+      && Number.isInteger(active.selectionStart) && Number.isInteger(active.selectionEnd)) {
+      state.input = {
+        start: active.selectionStart,
+        end: active.selectionEnd,
+        direction: active.selectionDirection || "none",
+      };
+    }
+    const selection = documentSelection(document, win);
+    if (selection?.rangeCount > 0 && typeof selection.getRangeAt === "function") {
+      try {
+        const range = selection.getRangeAt(0);
+        state.selection = typeof range?.cloneRange === "function" ? range.cloneRange() : range || null;
+      } catch {}
+    }
+    return state;
+  }
+
+  function restoreFocusState(document, win, state) {
+    if (!state) return;
+    const active = state.active;
+    const tag = String(active?.tagName || "").toUpperCase();
+    const isInput = tag === "INPUT" || tag === "TEXTAREA";
+    if (active && isAttachedNode(document, active)) {
+      try {
+        if (document.activeElement !== active && typeof active.focus === "function") active.focus();
+      } catch {}
+      if (state.input) {
+        try {
+          if (typeof active.setSelectionRange === "function") {
+            active.setSelectionRange(state.input.start, state.input.end, state.input.direction);
+          } else {
+            active.selectionStart = state.input.start;
+            active.selectionEnd = state.input.end;
+          }
+        } catch {}
+      }
+    }
+    const range = state.selection;
+    if (isInput || !range || !isAttachedNode(document, range.startContainer) || !isAttachedNode(document, range.endContainer)) return;
+    const selection = documentSelection(document, win);
+    if (!selection || typeof selection.removeAllRanges !== "function" || typeof selection.addRange !== "function") return;
+    try {
+      selection.removeAllRanges();
+      selection.addRange(typeof range.cloneRange === "function" ? range.cloneRange() : range);
+    } catch {}
+  }
+
   function createCopilotPerformer(deps) {
     const { document, win = host, docBlocksOf, getWorkspacePanels, slideDeckState, getActiveSlideIndex, getActiveSheetName, getSheetController, isReducedMotion, createCursor, createTypist } = deps;
     const { blockText, hwpApi = null, boardApi = null, goToPdfPage } = deps;
@@ -350,6 +413,7 @@
       if (reduced || targets.length === 0) {
         return { done: Promise.resolve({ operations: cutOperations(operations, targets, null), completed: true, discarded: false }), stop() {}, discard() {}, active: false };
       }
+      const focusState = captureFocusState(document, win);
       // 한 턴 안의 여러 구간이 같은 커서를 이어 쓰면 부르는 쪽(`copilot-real-turn.js`)이 만들고 정리한다.
       const sharedCursor = options?.cursor || null;
       const ownsCursor = !sharedCursor;
@@ -714,14 +778,18 @@
             await cursor.exit({ reducedMotion: reduced });
           }
         } finally {
-          // 오류가 나도 손 감지 리스너, 포인터, 임시로 쓴 글은 정리한다.
-          for (const type of handEvents) document.removeEventListener(type, onHands, true);
-          if (ownsCursor) {
-            deps.onPresenceCursor?.(null);
-            cursor.hide();
-            cursor.destroy();
+          // 오류가 나도 손 감지 리스너, 포인터, 임시로 쓴 글은 정리하고 원래 포커스·선택으로 돌아간다.
+          try {
+            for (const type of handEvents) document.removeEventListener(type, onHands, true);
+            if (ownsCursor) {
+              deps.onPresenceCursor?.(null);
+              cursor.hide();
+              cursor.destroy();
+            }
+            revertCosmetics();
+          } finally {
+            restoreFocusState(document, win, focusState);
           }
-          revertCosmetics();
         }
         return { operations: discarded ? [] : cutOperations(operations, targets, cutAt), completed: cutAt === null, interrupted: cutAt !== null, discarded };
       })();

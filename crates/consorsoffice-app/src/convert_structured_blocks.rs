@@ -355,6 +355,7 @@ pub(crate) fn parse_paragraph_blocks(
             None => None,
             Some(v) => parse_look(as_object(v, "columnLook")?, "separator", "narrow")?,
         },
+        column_specs: None,
         text_boxes,
         style_name,
         source_xml,

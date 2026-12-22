@@ -211,3 +211,51 @@ fn a_distance_or_an_outline_past_the_bounds_rejects_the_save() {
         );
     }
 }
+
+#[test]
+fn three_column_widths_and_gaps_survive_save_and_open_json() {
+    let payload = concat!(
+        "{\"targetFormat\":\"docx\",\"docColumns\":3,\"docColumnGap\":454,",
+        "\"docColumnWidths\":[2551,2835,3402],\"docColumnGaps\":[454,567,454],",
+        "\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"세 단\"}]},",
+        "{\"type\":\"paragraph\",\"columns\":{\"count\":2,\"equal\":false,\"gapTwips\":300,",
+        "\"widthsTwips\":[1000,2000],\"gapsTwips\":[300,0]},\"runs\":[{\"text\":\"둘\"}]}]}"
+    );
+    let json = reopen(&save(payload).unwrap());
+    for expected in [
+        "\"columns\":{\"count\":3,\"equal\":false,\"gapTwips\":454,\"widthsTwips\":[2551,2835,3402],\"gapsTwips\":[454,567,454]}",
+        "\"columns\":{\"count\":2,\"equal\":false,\"gapTwips\":300,\"widthsTwips\":[1000,2000],\"gapsTwips\":[300,0]}",
+    ] {
+        assert!(json.contains(expected), "{expected}: {json}");
+    }
+}
+
+#[test]
+fn hostile_column_width_lists_reject_the_save() {
+    let good = concat!(
+        "{\"targetFormat\":\"docx\",\"docColumns\":3,\"docColumnWidths\":[2551,2835,3402],",
+        "\"docColumnGaps\":[454,567,454],\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"세 단\"}]}]}"
+    );
+    for (from, to) in [
+        (
+            "\"docColumnWidths\":[2551,2835,3402]",
+            "\"docColumnWidths\":[2551,2835]",
+        ),
+        (
+            "\"docColumnWidths\":[2551,2835,3402]",
+            "\"docColumnWidths\":[0,2835,3402]",
+        ),
+        (
+            "\"docColumnWidths\":[2551,2835,3402]",
+            "\"docColumnWidths\":[31681,2835,3402]",
+        ),
+        (
+            "\"docColumnGaps\":[454,567,454]",
+            "\"docColumnGaps\":[70000,567,454]",
+        ),
+        ("\"docColumnGaps\":[454,567,454],", ""),
+    ] {
+        let bad = good.replace(from, to);
+        assert!(save(&bad).is_err(), "{to} must be refused");
+    }
+}

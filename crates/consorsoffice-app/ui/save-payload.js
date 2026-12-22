@@ -22,6 +22,18 @@
   const LINE_SPACING_RE = /^(\d+(?:\.\d+)?)(%?)$/;
   const HEADING_TAG_RE = /^H([1-6])$/;
   const COLS_RE = /^(\d+),([01]),(\d+)$/;
+  const parseColDims = (raw, count, min, max) => {
+    const parts = String(raw ?? "").split(",");
+    if (parts.length !== count) return null;
+    const out = [];
+    for (const part of parts) {
+      if (!/^\d+$/.test(part)) return null;
+      const n = Number(part);
+      if (!Number.isInteger(n) || n < min || n > max) return null;
+      out.push(n);
+    }
+    return out;
+  };
   const FRAME_KINDS = new Set(["header", "footer", "firstHeader", "firstFooter", "evenHeader", "evenFooter"]);
 
   function isSkippedElement(el) {
@@ -523,9 +535,14 @@
         : ctx.listNumber;
       const colsMatch = COLS_RE.exec(String(node.dataset?.eoCols || ""));
       const colsCount = colsMatch ? Number(colsMatch[1]) : 0;
-      const columns = colsCount >= 2 && colsCount <= 16
+      let columns = colsCount >= 2 && colsCount <= 16
         ? { count: colsCount, equal: colsMatch[2] === "1", gapTwips: Number(colsMatch[3]) }
         : ctx.columns;
+      if (columns && colsCount >= 2) {
+        const widthsTwips = parseColDims(node.dataset?.eoColWidths, colsCount, 1, 31680);
+        const gapsTwips = parseColDims(node.dataset?.eoColGaps, colsCount, 0, 65535);
+        if (widthsTwips && gapsTwips) columns = { ...columns, equal: false, widthsTwips, gapsTwips };
+      }
       return {
         align: normalizeAlign(node.style?.textAlign) || normalizeAlign(node.dataset?.eoZone) || ctx.align,
         heading: headingMatch ? Number(headingMatch[1]) : ctx.heading,

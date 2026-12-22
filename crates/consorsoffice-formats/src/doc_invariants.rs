@@ -139,6 +139,21 @@ fn check_paragraph_invariants(
             )));
         }
     }
+    if let Some(specs) = p.word.column_specs.as_deref() {
+        let count = p.columns.map_or(0, |c| usize::from(c.count));
+        if !(2..=16).contains(&count) || specs.len() != count {
+            return Err(invariant_err(
+                "다단 열 너비·간격 목록이 단 개수와 맞지 않습니다.".to_string(),
+            ));
+        }
+        if specs.iter().any(|s| {
+            s.width_twips == 0 || s.width_twips > crate::rich_word_blocks::MAX_COLUMN_TWIPS
+        }) {
+            return Err(invariant_err(
+                "다단 열 너비가 허용 범위(1..=31,680 twips)를 벗어났습니다.".to_string(),
+            ));
+        }
+    }
     if let Some(preserved) = p.word.source_xml.as_ref() {
         if !is_valid_preserved_docx_paragraph(&preserved.raw_xml) {
             return Err(invariant_err(

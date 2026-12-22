@@ -422,12 +422,18 @@ pub(crate) fn docx_rich_entries(
             docx_section_margins_and_border(margins.as_ref(), binding, border),
         )
     };
-    // The column layout of a paragraph: the columns and their look (a change of either ends a section).
-    type ColumnKey = (Option<RichColumns>, Option<RichColumnLook>);
-    let column_key = |p: &RichParagraph| -> ColumnKey { (p.columns, p.word.column_look) };
+    // The column layout of a paragraph: the columns, their look and their individual widths and gaps (a change of any ends a section).
+    type ColumnKey = (
+        Option<RichColumns>,
+        Option<RichColumnLook>,
+        Option<Box<[crate::rich_word_blocks::RichColumnSpec]>>,
+    );
+    let column_key = |p: &RichParagraph| -> ColumnKey {
+        (p.columns, p.word.column_look, p.word.column_specs.clone())
+    };
     let mut section_end_cols: Vec<Option<ColumnKey>> = vec![None; doc.blocks.len()];
     let mut seen_later_para: Option<ColumnKey> = None;
-    let mut last_para_cols: ColumnKey = (None, None);
+    let mut last_para_cols: ColumnKey = (None, None, None);
     for (idx, block) in doc.blocks.iter().enumerate().rev() {
         if let RichBlock::Paragraph(p) = block {
             if seen_later_para.is_none() {
@@ -461,12 +467,17 @@ pub(crate) fn docx_rich_entries(
         match block {
             RichBlock::Paragraph(p) => {
                 let edges = docx_field_edges_cached(&doc.blocks, index, &mut toc_field_cache);
-                let inline_sect = section_end_cols[index].map(|(cols, look)| {
+                let inline_sect = section_end_cols[index].as_ref().map(|(cols, look, specs)| {
                     let (sec_paper, sec_margins, _, _) =
                         doc.page_frame.effective_section(cur_section_idx);
                     let (pg_sz, pg_mar) = section_page_xml(cur_section_idx);
-                    let cols_xml =
-                        docx_cols_xml(cols, look, sec_paper.as_ref(), sec_margins.as_ref());
+                    let cols_xml = docx_cols_xml(
+                        *cols,
+                        *look,
+                        specs.as_deref(),
+                        sec_paper.as_ref(),
+                        sec_margins.as_ref(),
+                    );
                     let (refs, title_pg, pg_num_xml) = if first_section_end == Some(index) {
                         (
                             frame.section.as_str(),
@@ -560,6 +571,7 @@ pub(crate) fn docx_rich_entries(
     let last_cols_xml = docx_cols_xml(
         last_para_cols.0,
         last_para_cols.1,
+        last_para_cols.2.as_deref(),
         last_paper.as_ref(),
         last_margins.as_ref(),
     );

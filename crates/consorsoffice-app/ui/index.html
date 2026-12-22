@@ -3825,11 +3825,18 @@
         <div class="dialog-title"><span id="doc-col-title">단</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <div class="dialog-row"><label class="dialog-label" for="doc-col-count">단 개수(N)</label><input id="doc-col-count" class="dialog-input" type="number" min="1" max="12" step="1" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-col-narrow">미리 설정</label><select id="doc-col-narrow" class="sb-combo dialog-select"><option value="none">같은 너비(둘 또는 셋)</option><option value="first">왼쪽(좁은 단이 앞)</option><option value="last">오른쪽(좁은 단이 뒤)</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-col-gap">간격(P)</label><input id="doc-col-gap" class="dialog-input" type="number" min="0" max="352" step="0.1" /><span class="dialog-unit">mm</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-col-w1">1열 너비</label><input id="doc-col-w1" class="dialog-input" type="number" min="10" max="400" step="0.5" /><span class="dialog-unit">mm</span><label class="dialog-label" for="doc-col-w2">2열 너비</label><input id="doc-col-w2" class="dialog-input" type="number" min="10" max="400" step="0.5" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row" id="doc-col-narrow-row"><label class="dialog-label" for="doc-col-narrow">미리 설정</label><select id="doc-col-narrow" class="sb-combo dialog-select"><option value="none">같은 너비(둘 또는 셋)</option><option value="first">왼쪽(좁은 단이 앞)</option><option value="last">오른쪽(좁은 단이 뒤)</option></select></div>
+          <div class="dialog-row" id="doc-col-gap-row"><label class="dialog-label" for="doc-col-gap">간격(P)</label><input id="doc-col-gap" class="dialog-input" type="number" min="0" max="352" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row" id="doc-col-widths-row"><label class="dialog-label" for="doc-col-w1">1열 너비</label><input id="doc-col-w1" class="dialog-input" type="number" min="10" max="400" step="0.5" /><span class="dialog-unit">mm</span><label class="dialog-label" for="doc-col-w2">2열 너비</label><input id="doc-col-w2" class="dialog-input" type="number" min="10" max="400" step="0.5" /><span class="dialog-unit">mm</span></div>
+          <fieldset id="doc-col-dims" class="dialog-group" hidden>
+            <legend>너비 및 간격</legend>
+            <table id="doc-col-dims-table">
+              <thead><tr><th scope="col"></th><th scope="col">너비</th><th scope="col">간격</th></tr></thead>
+              <tbody id="doc-col-dims-body"></tbody>
+            </table>
+          </fieldset>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-col-sep" type="checkbox" />구분선(B)</label></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-col-apply-to">적용 대상</label><select id="doc-col-apply-to" class="sb-combo dialog-select"><option value="whole">문서 전체</option><option value="section">이 구역</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-col-apply-to">적용 대상</label><select id="doc-col-apply-to" class="sb-combo dialog-select"><option value="whole">문서 전체</option><option value="point">이 지점부터</option><option value="section">이 구역</option></select></div>
           <div class="dialog-status-row"><span id="doc-col-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">

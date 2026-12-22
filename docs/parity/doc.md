@@ -115,7 +115,7 @@
 | 레이아웃 ▸ 페이지 설정 | 여백 | 여백 | 같음 | ui/doc-page-setup.js | |
 | 레이아웃 ▸ 페이지 설정 | 용지 방향 | 용지 방향 | 같음 | ui/doc-page-setup.js | |
 | 레이아웃 ▸ 페이지 설정 | 크기 | ≠ 페이지 설정 | 같음 | ui/doc-page-setup.js | 대화상자 안 용지 선택 |
-| 레이아웃 ▸ 페이지 설정 | 단 ▸ 하나·둘·셋·왼쪽·오른쪽·기타 단 | 같은 6개 | 일부 | ui/doc-word-columns.js, native_menu/layout/doc.rs, PD-430, PD-490 | 웹과 macOS 네이티브 `쪽` 메뉴에 6개 항목(`기타 단…` 포함)을 제공한다. 3단 이상 개별 너비 표와 `이 지점부터` 없음 |
+| 레이아웃 ▸ 페이지 설정 | 단 ▸ 하나·둘·셋·왼쪽·오른쪽·기타 단 | 같은 6개 | 같음 | ui/doc-word-columns.js, ui/doc-word-blocks.js, ui/file-open-doc.js, ui/save-payload.js, ui/save-payload-doc-meta.js, rich_word_blocks.rs, rich_read_ooxml/word_blocks.rs, rich_page_frame.rs, rich_writers.rs, native_menu/layout/doc.rs, PD-430, PD-490, PD-558 | 웹과 macOS 네이티브 `쪽` 메뉴에 6개 항목(`기타 단…` 포함)을 제공한다. 대화상자의 `너비 및 간격` 표(3단 이상 단별 너비·간격, 2단 비대칭 너비), `적용 대상`(`문서 전체`·`이 지점부터`·`이 구역`), DOCX `w:col` 왕복과 CSS 그리드 비율 그리기를 지원한다 |
 | 레이아웃 ▸ 페이지 설정 | 나누기 ▸ 페이지 | ≠? 페이지 나누기 | 같음 | ui/doc-pages.js | 공식 하위 항목 이름을 도움말에서 확인하지 못함 |
 | 레이아웃 ▸ 페이지 설정 | 나누기 ▸ 단 | ≠? 단 나누기 | 같음 | ui/doc-pages.js | 공식 하위 항목 이름을 도움말에서 확인하지 못함 |
 | 레이아웃 ▸ 페이지 설정 | 나누기 ▸ 텍스트 줄 바꿈 | 텍스트 줄 바꿈 | 같음 | ui/doc-word-layout.js, rich_read_ooxml.rs, docx_notes_writer.rs, PD-451, PD-481 | 캐럿 자리에 부동 개체 아래로 내리는 줄 바꿈(`<br data-eo-clear="all">`)을 넣고 DOCX `<w:br w:type="textWrapping" w:clear="all"/>`로 왕복한다(알 수 없는 `w:clear` 값은 일반 줄 바꿈으로 Fail-Closed 처리). 공식 이름 확인은 `TODO.md` |

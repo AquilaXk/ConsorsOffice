@@ -662,6 +662,17 @@ pub fn docx_paragraph_fingerprint(p: &RichParagraph) -> u64 {
             h.str(look.narrow.wire_name());
         }
     }
+    match p.word.column_specs.as_deref() {
+        None => h.tag(0),
+        Some(specs) => {
+            h.tag(1);
+            h.usize(specs.len());
+            for spec in specs {
+                h.u32(spec.width_twips);
+                h.u16(spec.gap_twips);
+            }
+        }
+    }
     h.usize(p.word.text_boxes.len());
     h.opt_str(p.word.style_name.as_deref());
     h.finish()

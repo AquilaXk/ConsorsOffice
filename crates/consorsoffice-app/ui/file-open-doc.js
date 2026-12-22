@@ -72,6 +72,12 @@
     if (cols && Number.isInteger(cols.count) && cols.count >= 2 && cols.count <= 16) {
       const gap = Number.isInteger(cols.gapTwips) && cols.gapTwips >= 0 ? cols.gapTwips : 720;
       spec.data.eoCols = cols.count + "," + (cols.equal === false ? 0 : 1) + "," + gap;
+      const widths = Array.isArray(cols.widthsTwips) && cols.widthsTwips.length === cols.count && cols.widthsTwips.every((v) => Number.isInteger(v) && v >= 1 && v <= 31680) ? cols.widthsTwips : null;
+      const gaps = Array.isArray(cols.gapsTwips) && cols.gapsTwips.length === cols.count && cols.gapsTwips.every((v) => Number.isInteger(v) && v >= 0 && v <= 65535) ? cols.gapsTwips : null;
+      if (widths && gaps) {
+        spec.data.eoColWidths = widths.join(",");
+        spec.data.eoColGaps = gaps.join(",");
+      }
       spec.style.columnCount = String(cols.count);
       spec.style.columnGap = twipsToPx(gap);
       if (block.columnLook?.separator === true) spec.style.columnRule = "1px solid #000000";

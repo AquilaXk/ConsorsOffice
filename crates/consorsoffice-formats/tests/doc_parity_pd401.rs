@@ -3,9 +3,9 @@
 //! read back, and the reader refuses what a hostile file claims beyond the bounds.
 
 use consorsoffice_formats::rich_word_blocks::{
-    checked_omml, RichBorderLine, RichBorderStyle, RichColumnLook, RichDropCap, RichNarrowColumn,
-    RichParaBorders, RichStyleDef, RichTabAlign, RichTabLeader, RichTabStop, RichTextBox,
-    MAX_MATH_DEPTH, MAX_TAB_STOPS,
+    checked_omml, RichBorderLine, RichBorderStyle, RichColumnLook, RichColumnSpec, RichDropCap,
+    RichNarrowColumn, RichParaBorders, RichStyleDef, RichTabAlign, RichTabLeader, RichTabStop,
+    RichTextBox, MAX_MATH_DEPTH, MAX_TAB_STOPS,
 };
 use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichAlignment, RichBlock, RichColumns, RichDocument,
@@ -274,6 +274,52 @@ fn the_separator_and_the_narrow_side_of_two_columns_round_trip() {
             "{narrow:?} {separator}"
         );
     }
+}
+
+#[test]
+fn three_unequal_columns_keep_each_width_and_gap() {
+    let mut p = paragraph("세 단");
+    p.columns = Some(RichColumns {
+        count: 3,
+        equal: false,
+        gap_twips: 454,
+    });
+    let specs: Box<[RichColumnSpec]> = vec![
+        RichColumnSpec {
+            width_twips: 2551,
+            gap_twips: 454,
+        },
+        RichColumnSpec {
+            width_twips: 2835,
+            gap_twips: 567,
+        },
+        RichColumnSpec {
+            width_twips: 3402,
+            gap_twips: 0,
+        },
+    ]
+    .into_boxed_slice();
+    p.word.column_specs = Some(specs.clone());
+    let doc = doc_of(vec![p]);
+    let bytes = encode(&doc, DocumentFormat::Docx);
+    let xml = part(&bytes, "word/document.xml");
+    assert!(
+        xml.contains("<w:cols w:num=\"3\" w:space=\"454\" w:equalWidth=\"0\">"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<w:col w:w=\"2551\" w:space=\"454\"/>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<w:col w:w=\"2835\" w:space=\"567\"/>"),
+        "{xml}"
+    );
+    assert!(xml.contains("<w:col w:w=\"3402\" w:space=\"0\"/>"), "{xml}");
+    let back = round_trip(&doc);
+    let got = paragraphs(&back)[0].clone();
+    assert_eq!(got.columns.map(|c| c.count), Some(3));
+    assert_eq!(got.word.column_specs.as_deref(), Some(&specs[..]));
 }
 
 #[test]

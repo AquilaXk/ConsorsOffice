@@ -174,9 +174,32 @@ pub(crate) fn write_paragraph(out: &mut String, p: &RichParagraph) {
     if let Some(cols) = p.columns.filter(|c| c.count > 1) {
         let _ = write!(
             out,
-            ",\"columns\":{{\"count\":{},\"equal\":{},\"gapTwips\":{}}}",
+            ",\"columns\":{{\"count\":{},\"equal\":{},\"gapTwips\":{}",
             cols.count, cols.equal, cols.gap_twips
         );
+        if let Some(specs) = p
+            .word
+            .column_specs
+            .as_deref()
+            .filter(|s| s.len() == usize::from(cols.count))
+        {
+            out.push_str(",\"widthsTwips\":[");
+            for (i, spec) in specs.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                let _ = write!(out, "{}", spec.width_twips);
+            }
+            out.push_str("],\"gapsTwips\":[");
+            for (i, spec) in specs.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                let _ = write!(out, "{}", spec.gap_twips);
+            }
+            out.push(']');
+        }
+        out.push('}');
     }
     if let Some(v) = p.left_indent_twips {
         let _ = write!(out, ",\"leftIndentTwips\":{v}");

@@ -365,6 +365,16 @@
   #sheet-link-dialog .dialog-wrap > .dialog-footer { flex-direction: row; justify-content: flex-end; padding: 0 var(--space-8) var(--space-8); }
   #sheet-link-dialog .dialog-label { flex-basis: 86px; }
 }
+/* Columns dialog of the word processor (doc-word-columns.js): the 너비 및 간격 table for three or more columns (PD-558). */
+#doc-columns-dialog { width: min(440px, calc(100vw - 32px)); }
+#doc-col-dims { margin: var(--dialog-row-gap) 0; }
+#doc-col-dims[hidden] { display: none; }
+#doc-col-dims-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
+#doc-col-dims-table th { padding: 0 var(--space-2) var(--space-1); color: var(--ui-text-secondary); font-weight: 600; text-align: left; white-space: nowrap; }
+#doc-col-dims-table td { padding: var(--space-1) 0; }
+#doc-col-dims-table td.doc-col-dim-index { width: 24px; padding-right: var(--space-2); color: var(--ui-text-secondary); text-align: right; }
+.doc-col-dim-cell { display: flex; align-items: center; gap: var(--space-1); }
+#doc-col-dims-table .dialog-input { width: 72px; }
 /* Table of contents dialog (doc-toc.js): the status line has the find dialog's metrics. */
 #doc-toc-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; } /* the open level list reaches below the short dialog */
 #doc-paste-special-dialog { overflow: visible; } /* the format list reaches below the short dialog (PD-563) */

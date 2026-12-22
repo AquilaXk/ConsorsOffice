@@ -9,7 +9,7 @@ use crate::rich_document::{
     RichPaper, RichParagraph,
 };
 use crate::rich_run_writers::docx_run_properties;
-use crate::rich_word_blocks::{RichColumnLook, RichNarrowColumn};
+use crate::rich_word_blocks::{RichColumnLook, RichColumnSpec, RichNarrowColumn, MAX_COLUMN_TWIPS};
 use crate::XmlSanitizer;
 
 pub(crate) const DOC_DEFAULT_FONT: &str = "맑은 고딕";
@@ -115,6 +115,7 @@ pub(crate) fn docx_page_margins(margins: Option<&RichPageMargins>, binding: Rich
 pub(crate) fn docx_cols_xml(
     columns: Option<RichColumns>,
     look: Option<RichColumnLook>,
+    specs: Option<&[RichColumnSpec]>,
     paper: Option<&RichPaper>,
     margins: Option<&RichPageMargins>,
 ) -> String {
@@ -125,6 +126,20 @@ pub(crate) fn docx_cols_xml(
     let gap = cols.gap_twips;
     let look = look.unwrap_or_default();
     let sep = if look.separator { " w:sep=\"1\"" } else { "" };
+    if let Some(specs) = specs.filter(|s| s.len() == usize::from(count)) {
+        let first_gap = specs.first().map_or(gap, |s| s.gap_twips);
+        let mut xml =
+            format!("<w:cols w:num=\"{count}\" w:space=\"{first_gap}\" w:equalWidth=\"0\"{sep}>");
+        for spec in specs {
+            let w = spec.width_twips.min(MAX_COLUMN_TWIPS);
+            xml.push_str(&format!(
+                "<w:col w:w=\"{w}\" w:space=\"{}\"/>",
+                spec.gap_twips
+            ));
+        }
+        xml.push_str("</w:cols>");
+        return xml;
+    }
     // An unequal layout with no side named is the one with the narrow first column (what the reader of old files assumed).
     let narrow = match look.narrow {
         RichNarrowColumn::None if !cols.equal => RichNarrowColumn::First,

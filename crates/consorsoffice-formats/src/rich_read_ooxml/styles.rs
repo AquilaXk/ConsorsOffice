@@ -50,6 +50,7 @@ pub(super) struct ParaState {
     /// break after the paragraph's text, and whether the paragraph mark's run properties are open.
     pub(super) word: crate::rich_word_blocks::RichParagraphWord,
     pub(super) sect_look: Option<crate::rich_word_blocks::RichColumnLook>,
+    pub(super) sect_specs: Option<Box<[crate::rich_word_blocks::RichColumnSpec]>>,
     pub(super) column_break_after: bool,
     pub(super) in_mark_rpr: bool,
     /// Inside the paragraph's `w:pBdr`.

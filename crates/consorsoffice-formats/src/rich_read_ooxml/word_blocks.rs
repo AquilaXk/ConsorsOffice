@@ -9,10 +9,11 @@ use super::*;
 use crate::rich_image_layout::RichImageWrap;
 use crate::rich_word_blocks::{
     normalize_tab_stops, RichBorderLine, RichBorderStyle, RichBoxFormat, RichColumnLook,
-    RichDropCap, RichNarrowColumn, RichParaBorders, RichStyleDef, RichTabAlign, RichTabLeader,
-    RichTabStop, RichTextBox, RichTextDirection, MAX_BORDER_EIGHTHS, MAX_BORDER_SPACE_PT,
-    MAX_COLUMNS, MAX_COLUMN_TWIPS, MAX_DROP_CAP_DISTANCE_TWIPS, MAX_MATHS, MAX_MATH_BYTES,
-    MAX_MATH_DEPTH, MAX_MATH_NODES, MAX_TAB_STOPS, MAX_TEXT_BOXES, MAX_TEXT_BOX_PARAGRAPHS,
+    RichColumnSpec, RichDropCap, RichNarrowColumn, RichParaBorders, RichStyleDef, RichTabAlign,
+    RichTabLeader, RichTabStop, RichTextBox, RichTextDirection, MAX_BORDER_EIGHTHS,
+    MAX_BORDER_SPACE_PT, MAX_COLUMNS, MAX_COLUMN_TWIPS, MAX_DROP_CAP_DISTANCE_TWIPS, MAX_MATHS,
+    MAX_MATH_BYTES, MAX_MATH_DEPTH, MAX_MATH_NODES, MAX_TAB_STOPS, MAX_TEXT_BOXES,
+    MAX_TEXT_BOX_PARAGRAPHS,
 };
 use crate::{normalize_hex_color, RichAlignment};
 
@@ -198,26 +199,41 @@ pub(crate) fn checked_omml(omml: &str) -> Option<(String, String)> {
 pub(super) struct ColumnLookState {
     separator: bool,
     widths: Vec<u32>,
+    spaces: Vec<u16>,
 }
 
 impl ColumnLookState {
     pub(super) fn begin(&mut self, attrs: &Attrs<'_>) {
         self.separator = attr(attrs, "w:sep").is_some_and(|v| toggle_on(Some(v.as_ref())));
         self.widths.clear();
+        self.spaces.clear();
     }
 
     pub(super) fn push_width(&mut self, attrs: &Attrs<'_>) {
-        if let (true, Some(w)) = (
-            self.widths.len() < usize::from(MAX_COLUMNS),
-            attr(attrs, "w:w").and_then(|v| v.trim().parse::<u64>().ok()),
-        ) {
-            // A width past the widest page reads as the widest, so the comparison below cannot overflow.
-            self.widths.push(w.min(u64::from(MAX_COLUMN_TWIPS)) as u32);
+        if !self.has_room() {
+            return;
         }
+        let Some(w) = attr(attrs, "w:w").and_then(|v| v.trim().parse::<u64>().ok()) else {
+            return;
+        };
+        // A width past the widest page reads as the widest, so the comparison below cannot overflow.
+        self.widths.push(w.min(u64::from(MAX_COLUMN_TWIPS)) as u32);
+        let space = attr(attrs, "w:space")
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .map_or(0, |s| s.min(u32::from(u16::MAX)) as u16);
+        self.spaces.push(space);
     }
 
-    /// The look of the section: with two columns, the narrow one is the one that is two thirds or less of the other.
-    pub(super) fn finish(&mut self) -> Option<RichColumnLook> {
+    fn has_room(&self) -> bool {
+        self.widths.len() < usize::from(MAX_COLUMNS)
+    }
+
+    /// The look of the section and the individual widths and gaps of three or more unequal columns (`PD-558`). With two
+    /// columns the narrow side is the one that is two thirds or less of the other.
+    pub(super) fn finish(
+        &mut self,
+        cols: Option<RichColumns>,
+    ) -> (Option<RichColumnLook>, Option<Box<[RichColumnSpec]>>) {
         let narrow = match self.widths[..] {
             [a, b] if a != b && u64::from(a) * 3 <= u64::from(b) * 2 => RichNarrowColumn::First,
             [a, b] if a != b && u64::from(b) * 3 <= u64::from(a) * 2 => RichNarrowColumn::Last,
@@ -227,8 +243,33 @@ impl ColumnLookState {
             separator: std::mem::take(&mut self.separator),
             narrow,
         };
+        let specs = cols.and_then(|cols| {
+            let count = usize::from(cols.count);
+            if count < 2 || count > usize::from(MAX_COLUMNS) || self.widths.len() != count {
+                return None;
+            }
+            let uniform = cols.equal
+                && self.widths.iter().all(|w| *w == self.widths[0])
+                && self.spaces[..count.saturating_sub(1)]
+                    .iter()
+                    .all(|s| *s == self.spaces[0]);
+            if uniform || self.widths.iter().any(|w| *w == 0) {
+                return None;
+            }
+            let specs: Vec<RichColumnSpec> = self
+                .widths
+                .iter()
+                .enumerate()
+                .map(|(i, w)| RichColumnSpec {
+                    width_twips: *w,
+                    gap_twips: self.spaces.get(i).copied().unwrap_or(0),
+                })
+                .collect();
+            Some(specs.into_boxed_slice())
+        });
         self.widths.clear();
-        (!look.is_default()).then_some(look)
+        self.spaces.clear();
+        ((!look.is_default()).then_some(look), specs)
     }
 }
 

@@ -613,13 +613,16 @@ impl DocxWalker {
                 }
                 self.cur_section += 1;
                 let cols = self.section_cols.take();
-                let look = self.col_look.finish().filter(|_| cols.is_some());
+                let (look, specs) = self.col_look.finish(cols);
+                let look = look.filter(|_| cols.is_some());
+                let specs = specs.filter(|_| cols.is_some());
                 if let Some(top) = self.paras.last_mut() {
                     top.sect_end = Some(cols);
                     top.sect_look = look;
+                    top.sect_specs = specs;
                     top.section_ordinal = Some(ordinal);
                 } else {
-                    self.apply_section_cols(cols, look);
+                    self.apply_section_cols(cols, look, specs);
                 }
             }
             "w:rPr" => {
@@ -838,12 +841,14 @@ impl DocxWalker {
         &mut self,
         cols: Option<RichColumns>,
         look: Option<crate::rich_word_blocks::RichColumnLook>,
+        specs: Option<Box<[crate::rich_word_blocks::RichColumnSpec]>>,
     ) {
         if cols.is_some() {
             for block in &mut self.blocks[self.sect_block_start..] {
                 if let RichBlock::Paragraph(p) = block {
                     p.columns = cols;
                     p.word.column_look = look;
+                    p.word.column_specs = specs.clone();
                 }
             }
         }
@@ -860,6 +865,7 @@ impl DocxWalker {
         };
         let sect_end = p.sect_end.take();
         let sect_look = p.sect_look.take();
+        let sect_specs = p.sect_specs.take();
         let section_ordinal = p.section_ordinal.take();
         let images = std::mem::take(&mut p.images);
         let external_images = std::mem::take(&mut p.external_images);
@@ -959,7 +965,7 @@ impl DocxWalker {
                 self.section_marks.push((self.blocks.len(), ordinal));
             }
             if let Some(cols) = sect_end {
-                self.apply_section_cols(cols, sect_look);
+                self.apply_section_cols(cols, sect_look, sect_specs);
             }
         }
         Ok(())

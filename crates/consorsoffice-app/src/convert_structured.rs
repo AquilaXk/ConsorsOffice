@@ -223,7 +223,9 @@ pub(crate) fn parse_structured_content(
         let mut blocks = parse_blocks(as_array(v, "blocks")?, &mut budget, &mut warnings)?;
         let doc_look = convert_structured_blocks::parse_doc_column_look(entries)?;
         let doc_gap = opt_bounded(entries, "docColumnGap", 0, 5_000)?.map_or(720, |g| g as u16);
-        if let Some(doc_cols) = opt_bounded(entries, "docColumns", 0, 16)?
+        let doc_widths = parse_twip_list(entries, "docColumnWidths", 1, 31_680)?;
+        let doc_gaps = parse_twip_list(entries, "docColumnGaps", 0, 65_535)?;
+        if let Some(mut doc_cols) = opt_bounded(entries, "docColumns", 0, 16)?
             .filter(|&c| c >= 2)
             .map(|c| RichColumns {
                 count: c as u8,
@@ -231,11 +233,16 @@ pub(crate) fn parse_structured_content(
                 gap_twips: doc_gap,
             })
         {
+            let doc_specs = make_column_specs(doc_cols.count, doc_widths, doc_gaps)?;
+            if doc_specs.is_some() {
+                doc_cols.equal = false;
+            }
             for block in &mut blocks {
                 if let RichBlock::Paragraph(p) = block {
                     if p.columns.is_none() {
                         p.columns = Some(doc_cols);
                         p.word.column_look = doc_look;
+                        p.word.column_specs = doc_specs.clone();
                     }
                 }
             }
@@ -531,10 +538,12 @@ fn parse_paragraph(
             (list == Some(RichListKind::Ordered)).then_some(parsed)
         }
     };
-    let columns = match field(obj, "columns") {
-        None => None,
+    let (columns, column_specs) = match field(obj, "columns") {
+        None => (None, None),
         Some(v) => parse_doc_columns(v)?,
     };
+    let mut word = convert_structured_blocks::parse_paragraph_blocks(obj, budget)?;
+    word.column_specs = column_specs;
     let (caption, section_break) = convert_structured_word::parse_paragraph_word(obj)?;
     Ok(RichParagraph {
         list_level,
@@ -583,11 +592,80 @@ fn parse_paragraph(
         frame_copy: opt_frame_copy(obj)?,
         caption,
         section_break,
-        word: convert_structured_blocks::parse_paragraph_blocks(obj, budget)?,
+        word,
     })
 }
 
-fn parse_doc_columns(v: &StrictJsonValue) -> Result<Option<RichColumns>, ConsorsOfficeError> {
+fn parse_twip_list(
+    obj: &JsonObject,
+    key: &str,
+    min: i64,
+    max: i64,
+) -> Result<Option<Vec<i64>>, ConsorsOfficeError> {
+    let Some(v) = field(obj, key) else {
+        return Ok(None);
+    };
+    let items = as_array(v, key)?;
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let n = match item {
+            StrictJsonValue::Number(text) => text.parse::<i64>().ok(),
+            _ => None,
+        }
+        .filter(|n| (*n >= min) && (*n <= max))
+        .ok_or_else(|| {
+            invalid(format!(
+                "구조화 저장: '{key}'는 {min}~{max} 정수 배열이어야 합니다."
+            ))
+        })?;
+        out.push(n);
+    }
+    Ok(Some(out))
+}
+
+fn make_column_specs(
+    count: u8,
+    widths: Option<Vec<i64>>,
+    gaps: Option<Vec<i64>>,
+) -> Result<
+    Option<Box<[consorsoffice_formats::rich_word_blocks::RichColumnSpec]>>,
+    ConsorsOfficeError,
+> {
+    match (widths, gaps) {
+        (None, None) => Ok(None),
+        (Some(widths), Some(gaps)) => {
+            if widths.len() != usize::from(count) || gaps.len() != usize::from(count) {
+                return Err(invalid(
+                    "구조화 저장: 'widthsTwips'와 'gapsTwips'의 길이는 단 개수와 같아야 합니다.",
+                ));
+            }
+            let specs: Vec<_> = widths
+                .iter()
+                .zip(gaps.iter())
+                .map(
+                    |(w, g)| consorsoffice_formats::rich_word_blocks::RichColumnSpec {
+                        width_twips: *w as u32,
+                        gap_twips: *g as u16,
+                    },
+                )
+                .collect();
+            Ok(Some(specs.into_boxed_slice()))
+        }
+        _ => Err(invalid(
+            "구조화 저장: 'widthsTwips'와 'gapsTwips'는 함께 있어야 합니다.",
+        )),
+    }
+}
+
+fn parse_doc_columns(
+    v: &StrictJsonValue,
+) -> Result<
+    (
+        Option<RichColumns>,
+        Option<Box<[consorsoffice_formats::rich_word_blocks::RichColumnSpec]>>,
+    ),
+    ConsorsOfficeError,
+> {
     let obj = as_object(v, "columns")?;
     let count = opt_bounded(obj, "count", 1, 16)?
         .ok_or_else(|| invalid("구조화 저장: 'columns.count'는 1~16 정수여야 합니다."))?
@@ -597,11 +675,25 @@ fn parse_doc_columns(v: &StrictJsonValue) -> Result<Option<RichColumns>, Consors
         Some(_) => opt_bool(obj, "equal")?,
     };
     let gap_twips = opt_bounded(obj, "gapTwips", 0, i64::from(u16::MAX))?.unwrap_or(720) as u16;
-    Ok((count >= 2).then_some(RichColumns {
-        count,
-        equal,
-        gap_twips,
-    }))
+    let widths = parse_twip_list(obj, "widthsTwips", 1, 31_680)?;
+    let gaps = parse_twip_list(obj, "gapsTwips", 0, 65_535)?;
+    if count < 2 {
+        if widths.is_some() || gaps.is_some() {
+            return Err(invalid(
+                "구조화 저장: 'widthsTwips'와 'gapsTwips'는 두 단 이상에만 쓸 수 있습니다.",
+            ));
+        }
+        return Ok((None, None));
+    }
+    let specs = make_column_specs(count, widths, gaps)?;
+    Ok((
+        Some(RichColumns {
+            count,
+            equal: equal && specs.is_none(),
+            gap_twips,
+        }),
+        specs,
+    ))
 }
 
 /// Optional integer field within `min..=max`.

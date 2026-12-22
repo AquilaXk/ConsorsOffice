@@ -278,6 +278,15 @@ pub struct RichColumnLook {
     pub narrow: RichNarrowColumn,
 }
 
+/// One column of an unequal column layout (`w:col`): its width and the gap after it, in twips (`PD-558`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RichColumnSpec {
+    /// Width of the column, at most [`MAX_COLUMN_TWIPS`] and greater than zero.
+    pub width_twips: u32,
+    /// Gap after the column (`w:space`), up to [`u16::MAX`].
+    pub gap_twips: u16,
+}
+
 impl RichColumnLook {
     pub fn is_default(self) -> bool {
         self == Self::default()
@@ -465,6 +474,8 @@ pub struct RichParagraphWord {
     pub suppress_line_numbers: bool,
     /// The look of the column layout the paragraph's section has.
     pub column_look: Option<RichColumnLook>,
+    /// The individual widths and gaps of the columns when they are not equal (`PD-558`).
+    pub column_specs: Option<Box<[RichColumnSpec]>>,
     pub text_boxes: Vec<RichTextBox>,
     /// The name of the style of the user the paragraph has ([`crate::RichDocument::styles`]).
     pub style_name: Option<String>,

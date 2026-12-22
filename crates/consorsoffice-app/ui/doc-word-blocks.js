@@ -24,6 +24,7 @@
   const HEX6 = /^[0-9A-F]{6}$/;
   const MAX_CAP_DISTANCE = 2880;
   const TWIPS_PER_PX = 15;
+  const TWIPS_PER_MM = 1440 / 25.4;
   const PX_PER_PT = 96 / 72;
   const PX_PER_EMU = 1 / 9525;
   const CSS_BORDER = { single: "solid", double: "double", dotted: "dotted", dashed: "dashed" };
@@ -319,8 +320,15 @@
     const sep = raw.sep === true;
     const w1Mm = Number.isFinite(raw.w1Mm) && raw.w1Mm >= 10 && raw.w1Mm <= 400 ? Math.round(raw.w1Mm * 10) / 10 : undefined;
     const w2Mm = Number.isFinite(raw.w2Mm) && raw.w2Mm >= 10 && raw.w2Mm <= 400 ? Math.round(raw.w2Mm * 10) / 10 : undefined;
-    if (gap === 720 && !sep && narrow === "none") return null;
-    return { gap, sep, narrow, ...(narrow !== "none" && w1Mm && w2Mm ? { w1Mm, w2Mm } : {}) };
+    const gapMm = (v) => Number.isFinite(v) && v >= 0 && Math.round(v * TWIPS_PER_MM) <= 65535;
+    const widthMm = (v) => Number.isFinite(v) && v >= 10 && v <= 400;
+    const widthsMm = Array.isArray(raw.widthsMm) && raw.widthsMm.length >= 3 && raw.widthsMm.length <= 16 && raw.widthsMm.every(widthMm)
+      ? raw.widthsMm.map((v) => Math.round(v * 10) / 10) : undefined;
+    const gapsMm = Array.isArray(raw.gapsMm) && raw.gapsMm.length >= 3 && raw.gapsMm.length <= 16 && raw.gapsMm.every(gapMm)
+      ? raw.gapsMm.map((v) => Math.round(v * 10) / 10) : undefined;
+    const dims = widthsMm && gapsMm && widthsMm.length === gapsMm.length ? { widthsMm, gapsMm } : {};
+    if (gap === 720 && !sep && narrow === "none" && Object.keys(dims).length === 0) return null;
+    return { gap, sep, narrow, ...(narrow !== "none" && w1Mm && w2Mm ? { w1Mm, w2Mm } : {}), ...dims };
   }
 
   host.__CONSORSOFFICE_DOC_WORD_BLOCKS__ = {

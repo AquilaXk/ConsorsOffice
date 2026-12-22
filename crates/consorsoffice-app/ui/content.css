@@ -1516,6 +1516,14 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   column-count: auto !important;
   align-content: start;
 }
+/* Individual column widths and gaps (PD-558): the columns are tracks of the width ratios in `--col-cols`. */
+#doc-editor[data-eo-col-columns] {
+  --col-cols: 1fr 1fr;
+  display: grid;
+  grid-template-columns: var(--col-cols);
+  column-count: auto !important;
+  align-content: start;
+}
 .doc-template-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--ui-border); border-radius: var(--radius-sm); background: var(--ui-surface); color: var(--ui-text); cursor: pointer; text-align: left; }
 .doc-template-card:hover { border-color: var(--ui-border-strong); background: var(--ui-hover); }
 .doc-template-card.selected { border-color: var(--accent-primary); background: var(--ui-accent-bg); }

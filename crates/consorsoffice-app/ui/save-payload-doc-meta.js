@@ -7,6 +7,7 @@
   // `eoTrackChanges` since PD-363, `eoWordMeta` (one JSON string) since PD-395.
 
   const MAX_ANNOTATION_ITEMS = 2048;
+  const TWIPS_PER_MM = 1440 / 25.4;
 
   // The document defaults of an opened DOCX, ODT or RTF (PD-363) ride on the editor root as one JSON string (`eoDefaults`)
   // from open to save. Both ends keep only the known keys: integers, and names of at most 256 characters.
@@ -316,6 +317,10 @@
       out.docColumnGap = meta.columns.gap;
       if (meta.columns.sep) out.docColumnSeparator = true;
       if (meta.columns.narrow !== "none") out.docColumnNarrow = meta.columns.narrow;
+      if (meta.columns.widthsMm && meta.columns.gapsMm) {
+        out.docColumnWidths = meta.columns.widthsMm.map((v) => Math.round(v * TWIPS_PER_MM));
+        out.docColumnGaps = meta.columns.gapsMm.map((v) => Math.round(v * TWIPS_PER_MM));
+      }
     }
     return out;
   }
@@ -333,7 +338,15 @@
     const title = String(res?.title ?? "").trim();
     const own = title && title !== stem && title !== "문서" ? { title } : {};
     const first = (res?.blocks ?? []).find((b) => b.type === "paragraph" && b.columns?.count >= 2);
-    const columns = first && { gap: first.columns.gapTwips, sep: first.columnLook?.separator === true, narrow: first.columnLook?.narrow ?? "none" };
+    let dims = {};
+    if (first && first.columns.count >= 3 && Array.isArray(first.columns.widthsTwips) && Array.isArray(first.columns.gapsTwips)
+      && first.columns.widthsTwips.length === first.columns.count && first.columns.gapsTwips.length === first.columns.count) {
+      dims = {
+        widthsMm: first.columns.widthsTwips.map((v) => Math.round((v / TWIPS_PER_MM) * 10) / 10),
+        gapsMm: first.columns.gapsTwips.map((v) => Math.round((v / TWIPS_PER_MM) * 10) / 10),
+      };
+    }
+    const columns = first && { gap: first.columns.gapTwips, sep: first.columnLook?.separator === true, narrow: first.columnLook?.narrow ?? "none", ...dims };
     let pageImage;
     const openedImage = res?.pageImage;
     if (openedImage && typeof openedImage === "object") {

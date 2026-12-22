@@ -250,6 +250,13 @@ test("빠른 실행·다른 포맷 도구줄도 같은 24px 소스 경로를 렌
   assert.equal(stamp.paths[1].fill, "#FADCE0");
 });
 
+test("소스 드로잉의 중립 먹색 선은 어두운 테마에서 테마 글자색으로 바뀐다", () => {
+  const shell = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url), "utf8");
+  assert.match(shell, /:root\[data-theme-effective="dark"\] \.eo-icon \[stroke\$="2B303A"\] \{ stroke: var\(--ui-text\); \}/);
+  assert.match(shell, /:root\[data-theme-effective="dark"\] \.eo-icon \[fill\$="2B303A"\] \{ fill: var\(--ui-text\); \}/);
+  assert.match(shell, /:root\[data-theme-effective="dark"\] \.eo-icon \[stroke\$="6B7280"\] \{ stroke: var\(--ui-text-muted\); \}/);
+});
+
 test("DOC·SHEET 리본 DOM이 공유 색 소스 아이콘 SVG를 렌더한다", async () => {
   const harness = await createWorkspaceHarness({ search: "?module=DOC&win=w-ribbon-icon-source" });
   await flushAsyncTurns(10);

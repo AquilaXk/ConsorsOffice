@@ -5,6 +5,12 @@
 /* ---- icons ---------------------------------------------------------------------------------- */
 [data-icon] { display: inline-flex; align-items: center; justify-content: center; }
 .eo-icon { width: 16px; height: 16px; display: block; flex-shrink: 0; pointer-events: none; }
+/* The shared two-tone drawings carry the reference light-theme ink and muted grey as SVG presentation
+   attributes. On the dark surface those strokes disappear, so recolour only the neutral layers to the
+   theme tokens; accent fills keep their source colours. */
+:root[data-theme-effective="dark"] .eo-icon [stroke$="2B303A"] { stroke: var(--ui-text); }
+:root[data-theme-effective="dark"] .eo-icon [fill$="2B303A"] { fill: var(--ui-text); }
+:root[data-theme-effective="dark"] .eo-icon [stroke$="6B7280"] { stroke: var(--ui-text-muted); }
 .icon-slot { display: inline-flex; align-items: center; }
 .ruler-pin .eo-icon { width: 10px; height: 10px; }
 /* ---- top bar ---------------------------------------------------------------------------------- */
@@ -1496,7 +1502,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .dialog-btn.eo-ribbon-theme-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); height: auto; min-height: 0; padding: var(--space-2); border-radius: var(--radius-sm); text-align: left; }
 .dialog-btn.eo-ribbon-theme-card[aria-pressed="true"] { border-color: var(--accent-strong); background: var(--ui-accent-bg); }
 .eo-theme-colors { display: flex; gap: var(--space-1); align-items: center; }
-.eo-theme-dot { flex: 1 1 0; min-width: 0; height: var(--space-4); border-radius: var(--radius-xs); border: 1px solid var(--ui-border-subtle); }
+.eo-theme-dot { flex: 1 1 0; min-width: 0; height: var(--space-4); border-radius: var(--radius-xs); border: 1px solid var(--ui-border-subtle); background: var(--dialog-swatch, var(--ui-border-subtle)); }
 .eo-theme-caption { font-size: var(--font-size-xs); color: var(--ui-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sheet-evalformula-box em { font-style: italic; font-weight: 600; color: var(--color-primary-dark); }
 #sheet-watch-dialog.sheet-watch-docked { position: fixed; inset: calc(var(--space-6) * 6) calc(var(--space-4) + var(--right-dock-offset)) auto auto; z-index: 260; margin: 0; width: min(440px, calc(100vw - var(--right-dock-offset) - 32px)); max-height: calc(100vh - var(--space-6) * 8); }

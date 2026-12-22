@@ -5,6 +5,21 @@
 
   const EPSILON = 1;
   const controllers = new Map();
+  const modalityByDoc = new WeakMap();
+
+  // The scroll viewport is a tab stop for keyboard scrolling. WebKit also focuses it on toolbar clicks and
+  // dialog focus returns, so only keyboard Tab navigation should show its focus ring.
+  function focusModality(doc) {
+    let state = modalityByDoc.get(doc);
+    if (state) return state;
+    state = { keyboard: false };
+    doc.addEventListener("keydown", (ev) => { if (ev.key === "Tab") state.keyboard = true; }, true);
+    const pointer = () => { state.keyboard = false; };
+    doc.addEventListener("mousedown", pointer, true);
+    doc.addEventListener("touchstart", pointer, true);
+    modalityByDoc.set(doc, state);
+    return state;
+  }
 
   function stepBoundaryTarget(viewport, track, dir) {
     const boundaries = [];
@@ -58,6 +73,14 @@
     toolbar.appendChild(prev);
     toolbar.appendChild(viewport);
     toolbar.appendChild(next);
+
+    const modality = focusModality(doc);
+    const syncModalityClass = () => viewport.classList.toggle("tb-scroll-keyboard-focus", modality.keyboard);
+    const clearModalityClass = () => viewport.classList.remove("tb-scroll-keyboard-focus");
+    toolbar.addEventListener("mousedown", clearModalityClass, true);
+    toolbar.addEventListener("touchstart", clearModalityClass, true);
+    viewport.addEventListener("focusin", syncModalityClass);
+    viewport.addEventListener("focusout", clearModalityClass);
 
     function refresh() {
       if (toolbar.hidden) return;

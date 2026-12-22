@@ -179,6 +179,14 @@ test("PD-361: SHEET uses spreadsheet labels, BOARD omits duplicate zoom chrome, 
   await flushAsyncTurns(10);
   const baseToolbar = base.document.getElementById("base-toolbar");
   assert.ok(baseToolbar?.querySelector(".tb-scroll-viewport .tb-scroll-track"), "#base-toolbar mounts horizontal scroller track");
+  const baseViewport = baseToolbar.querySelector(".tb-scroll-viewport");
+  base.document.dispatchEvent({ type: "keydown", key: "Tab" });
+  baseViewport.dispatchEvent({ type: "focusin", target: baseViewport });
+  assert.equal(baseViewport.classList.contains("tb-scroll-keyboard-focus"), true, "keyboard Tab focus shows the scroller ring");
+  base.document.dispatchEvent({ type: "mousedown" });
+  baseViewport.dispatchEvent({ type: "focusout", target: baseViewport });
+  baseViewport.dispatchEvent({ type: "focusin", target: baseViewport });
+  assert.equal(baseViewport.classList.contains("tb-scroll-keyboard-focus"), false, "pointer focus hides the scroller ring");
 
   const slide = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-pd361-slide" });
   await flushAsyncTurns(10);
@@ -201,6 +209,7 @@ test("PD-361: SHEET uses spreadsheet labels, BOARD omits duplicate zoom chrome, 
   const hwpCss = readHwp("src/eo-overrides.css");
   assert.match(shellCss, /:root\[data-theme-effective="dark"\] \.eo-glyph-btn\.active[\s\S]*?color:\s*var\(--ui-text\)/);
   assert.match(toolbarCss, /\.tb-btn\.active,\s*\.tb-btn\[aria-pressed="true"\]\s*\{[^}]*color:\s*var\(--ui-text\)/);
+  assert.match(toolbarCss, /\.tb-scroll-viewport\.tb-scroll-keyboard-focus:focus-visible\s*\{[^}]*outline:\s*1px solid var\(--color-focus-border\);[^}]*outline-offset:\s*-1px;/);
   assert.match(toolbarCss, /\.tb-scrollable:has\(>\s*\.tb-scroll-nav-prev:not\(\[hidden\]\)\)/);
   assert.match(toolbarCss, /#slide-toolbar\.tb-scrollable:has\(>\s*\.tb-scroll-nav-prev:not\(\[hidden\]\)\)/);
   assert.match(toolbarCss, /\.custom-select\.open\s+\.custom-select-arrow\s*\{[^}]*color:\s*var\(--color-text-secondary\)/);

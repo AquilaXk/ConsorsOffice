@@ -64,6 +64,8 @@ test("PD-489 Sheet·Slide·Doc external .thmx import UI + swatch tiles + 1-step 
   h.userClick(act(h, "sheet-theme"));
   await flushAsyncTurns(4);
   assert.ok(byId(h, "sheet-theme-tiles")?.children.length >= 8, "visual swatch tiles rendered");
+  const sheetDots = [...byId(h, "sheet-theme-tiles").querySelectorAll(".eo-theme-dot")];
+  assert.ok(sheetDots.length >= 32 && sheetDots.every((dot) => /^#[0-9A-F]{6}$/i.test(dot.style.getPropertyValue("--dialog-swatch"))), "sheet theme dots carry their swatch colours");
   assert.ok(byId(h, "btn-sheet-theme-browse"), "sheet theme browse button exists");
   await h.host.__CONSORSOFFICE_SHEET_THEME__.importThmxBytes(thmx.u8);
   await flushAsyncTurns(4);
@@ -84,6 +86,8 @@ test("PD-489 Sheet·Slide·Doc external .thmx import UI + swatch tiles + 1-step 
   h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("theme-gallery");
   await flushAsyncTurns(4);
   assert.ok(byId(h, "slide-theme-tiles")?.children.length >= 8, "slide visual swatch tiles rendered");
+  const slideDots = [...byId(h, "slide-theme-tiles").querySelectorAll(".eo-theme-dot")];
+  assert.ok(slideDots.length >= 32 && slideDots.every((dot) => /^#[0-9A-F]{6}$/i.test(dot.style.getPropertyValue("--dialog-swatch"))), "slide theme dots carry their swatch colours");
   assert.ok(byId(h, "btn-slide-theme-browse"), "slide theme browse button exists");
   await h.host.__CONSORSOFFICE_SLIDE_THEMES_UI__.importThmxBytes(thmx.u8);
   await flushAsyncTurns(4);
@@ -103,6 +107,8 @@ test("PD-489 Sheet·Slide·Doc external .thmx import UI + swatch tiles + 1-step 
   h.userClick(studioItem(h.document, "doc-design"));
   await flushAsyncTurns(4);
   assert.ok(byId(h, "doc-design-tiles")?.children.length >= 8, "doc visual swatch tiles rendered");
+  const docDots = [...byId(h, "doc-design-tiles").querySelectorAll(".eo-theme-dot")];
+  assert.ok(docDots.length >= 32 && docDots.every((dot) => /^#[0-9A-F]{6}$/i.test(dot.style.getPropertyValue("--dialog-swatch"))), "doc theme dots carry their swatch colours");
   assert.ok(byId(h, "btn-doc-design-browse"), "doc theme browse button exists");
   await h.host.__CONSORSOFFICE_DOC_DESIGN__.importThmxBytes(thmx.u8);
   await flushAsyncTurns(4);

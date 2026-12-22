@@ -119,6 +119,8 @@ test("the CSS uses tokens only: no literal colours outside tokens.css and conten
   for (const name of ["app.js", "ribbon-history.js", "ribbon-catalog.js", "shell-chrome.js", "workspace-panels.js", "slide-studio.js"]) {
     assert.ok(!/--eo-|dataset\.theme\b/.test(read(name)), `${name} uses a removed theme variable`);
   }
+  const shell = stripComments(read("shell.css"));
+  assert.match(shell, /\.eo-theme-dot \{[^}]*background: var\(--dialog-swatch, var\(--ui-border-subtle\)\)/);
 });
 
 test("every var(--x) in the CSS is a token, or a custom property the CSS defines itself", () => {

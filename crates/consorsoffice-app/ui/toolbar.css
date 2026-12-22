@@ -97,6 +97,10 @@
   scrollbar-width: none;
   overscroll-behavior-x: contain;
 }
+/* The scroll viewport is a tab stop for keyboard scrolling; keyboard Tab focus draws the app's 1px ring
+   (pointer clicks and dialog focus returns also land here in WebKit and stay unringed). */
+.tb-scroll-viewport:focus { outline: none; }
+.tb-scroll-viewport.tb-scroll-keyboard-focus:focus-visible { outline: 1px solid var(--color-focus-border); outline-offset: -1px; }
 
 .tb-scroll-viewport.tb-scroll-viewport-enabled {
   overflow-x: auto;

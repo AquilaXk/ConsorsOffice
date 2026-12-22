@@ -180,8 +180,8 @@ pub fn label(id: &str) -> Option<&'static str> {
         "table:split" => "셀 병합 해제",
         "table:merge" => "셀 병합",
         "table:col-equal" => "같은 너비로 열 조절",
-        "table:border-bg" => "테두리 및 음영",
-        "table:cell-props" => "표 속성",
+        "table:border-bg" => "테두리 및 채우기",
+        "table:cell-props" => "표 옵션",
         "table:sum" => "합계",
         _ => return None,
     })

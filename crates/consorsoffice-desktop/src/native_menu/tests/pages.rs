@@ -206,6 +206,8 @@ fn the_bar_uses_the_reference_names_and_keys() {
         ("arrange:align-middle", "중간 맞춤"),
         ("arrange:align-bottom", "아래쪽 맞춤"),
         ("table:sum", "합계"),
+        ("table:border-bg", "테두리 및 채우기"),
+        ("table:cell-props", "표 옵션"),
         ("view:zoom-fit-page", "페이지 맞추기"),
         ("view:zoom-fit-width", "페이지 너비에 맞추기"),
         ("table:insert", "표 삽입"),

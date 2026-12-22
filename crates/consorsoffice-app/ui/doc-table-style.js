@@ -27,7 +27,7 @@
   const SVG_NS = "http://www.w3.org/2000/svg";
   const HWP_COMMAND_LABELS = { "table-border-bg": "셀 테두리/배경", "table-cell-props": "표/셀 속성", "table-col-equal": "셀 너비를 같게" };
   const DOC_COMMAND_LABELS = { "table-border-bg": "테두리 및 음영", "table-cell-props": "표 속성", "table-col-equal": "열 너비를 같게" };
-  const PAGES_COMMAND_LABELS = { "table-border-bg": "테두리 및 음영", "table-cell-props": "표 속성", "table-col-equal": "같은 너비로 열 조절" };
+  const PAGES_COMMAND_LABELS = { "table-border-bg": "테두리 및 채우기", "table-cell-props": "표 옵션", "table-col-equal": "같은 너비로 열 조절" };
   const commandLabel = (doc, cmd) => {
     const mod = doc?.getElementById("app")?.dataset?.module;
     if (mod === "HWP") return HWP_COMMAND_LABELS[cmd];

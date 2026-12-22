@@ -170,9 +170,13 @@
 
     function syncDialogFlavor(isPages, hasLink) {
       const titleEl = byId("doc-link-dialog-title");
+      const addressLabelEl = document.querySelector('#doc-link-dialog label[for="doc-link-address"]');
       const labelEl = document.querySelector('#doc-link-dialog label[for="doc-link-label"]');
+      const removeEl = byId("btn-doc-link-remove");
       if (titleEl) titleEl.textContent = isPages ? (hasLink ? "링크 편집" : "링크 추가") : "하이퍼링크 삽입";
+      if (addressLabelEl) addressLabelEl.textContent = isPages ? "링크" : "주소";
       if (labelEl) labelEl.textContent = isPages ? "표시" : "표시할 텍스트";
+      if (removeEl) removeEl.textContent = isPages ? "제거" : "링크 제거";
     }
 
     function open() {

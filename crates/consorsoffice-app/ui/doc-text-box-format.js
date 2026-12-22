@@ -91,7 +91,7 @@
     const fill = kit.val("slide-fmt-fill-mode") === "none" ? "" : hexOf(kit.val("slide-fmt-fill"), "FFFFFF");
     kit.closeDialog(DIALOG);
     env.runs.withUndo(() => (paint(box, { look, fill, border: mode !== "none" }), { changed: true }));
-    feedback(env.document, "도형 서식 적용 완료");
+    feedback(env.document, env.editor?.dataset?.eoDocFlavor === "pages" ? "도형 스타일 적용 완료" : "도형 서식 적용 완료");
   }
 
   // ---- the size the box is dragged to
@@ -133,7 +133,9 @@
     host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.register("format-textbox", (e) => {
       env = e;
       box = host.__CONSORSOFFICE_DOC_TEXT_BOX__?.boxAtCaret(e) ?? null;
-      if (!box) return feedback(e.document, MSG_NO_BOX);
+      const isPages = e.editor?.dataset?.eoDocFlavor === "pages";
+      const noBox = isPages ? "도형 스타일을 바꿀 텍스트 상자 안에 커서를 놓으세요" : MSG_NO_BOX;
+      if (!box) return feedback(e.document, noBox);
       openDialog(e, kit, box);
     });
   }

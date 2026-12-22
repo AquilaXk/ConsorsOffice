@@ -295,8 +295,10 @@
         if (lazy?.isPending?.(dlgId, doc)) return;
         setTitle(titleId, text);
       };
-      deferTitle("doc-cell-border-dialog", "doc-cell-border-title", hwp ? "셀 테두리/배경" : "테두리 및 음영");
-      deferTitle("doc-table-props-dialog", "doc-table-props-title", hwp ? "표/셀 속성" : "표 속성");
+      deferTitle("doc-cell-border-dialog", "doc-cell-border-title", hwp ? "셀 테두리/배경" : isPages ? "테두리 및 채우기" : "테두리 및 음영");
+      deferTitle("doc-table-props-dialog", "doc-table-props-title", hwp ? "표/셀 속성" : isPages ? "표 옵션" : "표 속성");
+      deferTitle("doc-para-border-dialog", "doc-pb-title", isPages ? "단락 테두리 및 규칙" : "테두리 및 음영");
+      deferTitle("slide-fmt-dialog", "slide-fmt-dialog-title", isPages ? "도형 스타일" : "도형 서식");
       deferTitle("symbol-picker-dialog", "symbol-picker-title", hwp ? "문자표" : "기호");
       const btnText = (sel, lbl, title) => {
         const btn = doc.querySelector(sel);
@@ -388,8 +390,10 @@
       ]],
       ["doc-watermark-dialog", [["#doc-wm-title", "워터마크", () => "인쇄된 워터마크"]]],
       ["doc-comment-dialog", [["#doc-comment-dialog-title", "주석 추가", () => "새 메모"]]],
-      ["doc-cell-border-dialog", [["#doc-cell-border-title", "테두리 및 음영", (hwp) => (hwp ? "셀 테두리/배경" : "테두리 및 음영")]]],
-      ["doc-table-props-dialog", [["#doc-table-props-title", "표 속성", (hwp) => (hwp ? "표/셀 속성" : "표 속성")]]],
+      ["doc-para-border-dialog", [["#doc-pb-title", "단락 테두리 및 규칙", () => "테두리 및 음영"]]],
+      ["doc-cell-border-dialog", [["#doc-cell-border-title", "테두리 및 채우기", (hwp) => (hwp ? "셀 테두리/배경" : "테두리 및 음영")]]],
+      ["doc-table-props-dialog", [["#doc-table-props-title", "표 옵션", (hwp) => (hwp ? "표/셀 속성" : "표 속성")]]],
+      ["slide-fmt-dialog", [["#slide-fmt-dialog-title", "도형 스타일", () => "도형 서식"]]],
       ["symbol-picker-dialog", [["#symbol-picker-title", "기호", (hwp) => (hwp ? "문자표" : "기호")]]],
     ]);
     const dialogTermHooksBound = new Set();
@@ -434,6 +438,12 @@
       const colorWord = pages ? "텍스트 색상" : hwp ? "글자 색" : "글꼴 색";
       const highlightWord = word ? "텍스트 강조 색" : pages ? "하이라이트" : "형광펜";
       const sizeWord = hwp ? "글자 크기" : word ? "글꼴 크기" : pages ? "서체 크기" : "글자 크기";
+      const styleBar = doc.querySelector("#doc-style-bar");
+      if (styleBar) styleBar.setAttribute("aria-label", pages ? "단락 및 서체 서식 도구줄" : "문단 및 글자 서식 도구줄");
+      const styleSelect = doc.querySelector("#doc-style-select");
+      if (styleSelect) styleSelect.setAttribute("aria-label", pages ? "단락 스타일 선택" : "스타일 선택");
+      const fontSelect = doc.querySelector("#doc-font-select");
+      if (fontSelect) fontSelect.setAttribute("aria-label", pages ? "서체 선택" : "글꼴 선택");
       const isMac = /mac|iphone|ipad/i.test(String(doc.defaultView?.navigator?.userAgentData?.platform || doc.defaultView?.navigator?.platform || host.navigator?.platform || ""));
       const copilotShortcut = isMac ? "⇧⌘K" : "Ctrl+Shift+K";
       const labels = [

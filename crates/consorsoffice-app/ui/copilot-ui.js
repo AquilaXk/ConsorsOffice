@@ -33,6 +33,7 @@
     const onAiTurnUndone = (info) => revisionStore?.recordExternalAiRevert(info);
     const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone });
     const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
+    const mcpClient = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpClient?.({ onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const editMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__, icons = host.__CONSORSOFFICE_ICONS__;
     const compact = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__, feedback = host.__CONSORSOFFICE_COPILOT_FEEDBACK__, threadsApi = host.__CONSORSOFFICE_COPILOT_THREADS__;
 
@@ -58,7 +59,7 @@
       document, invokeIpc, isRunning: () => running,
       onChanged: () => { syncComposerControls(); threadCtrl?.syncUsageMeter(); },
     });
-    const agentLoop = host.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({ invokeIpc, canStreamIpc, streamApi, copilotActions });
+    const agentLoop = host.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({ invokeIpc, canStreamIpc, streamApi, copilotActions, mcpClient });
     const copilotGhost = host.__CONSORSOFFICE_CREATE_COPILOT_GHOST__?.({
       document, invokeIpc, getActiveModule,
       isModelConfigured: () => modelUi.isConfigured(),
@@ -571,6 +572,15 @@
         const canFallbackPrimary = Boolean(
           useFastForCmd && fastProvider?.model && primaryProvider?.model && fastProvider.model !== primaryProvider.model,
         );
+        let mcpTools = [];
+        if (mcpClient?.requestTools) {
+          try {
+            mcpTools = await mcpClient.requestTools();
+          } catch {
+            mcpTools = [];
+          }
+          if (token !== activeRunToken) return;
+        }
         const baseReq = {
           action: "copilot_run",
           requestId: turn.requestId,
@@ -590,6 +600,7 @@
         if (allowPiiOnce) baseReq.allowPiiOnce = true;
         if (resolved.contextDelta) baseReq.contextDelta = resolved.contextDelta;
         if (Array.isArray(turn.mentions) && turn.mentions.length > 0) baseReq.mentions = turn.mentions;
+        if (Array.isArray(mcpTools) && mcpTools.length > 0) baseReq.mcpTools = mcpTools;
         if (turn.request.command) baseReq.command = turn.request.command;
         const turnArgs = {
           baseReq,

@@ -74,7 +74,7 @@ pub fn doc_has_unread_blocks(req: &CopilotRunRequest) -> bool {
 pub fn has_read_tools(req: &CopilotRunRequest) -> bool {
     !req.lightweight
         && req.command.is_none()
-        && matches!(
+        && (matches!(
             req.module,
             CopilotModule::Doc
                 | CopilotModule::Hwp
@@ -82,7 +82,7 @@ pub fn has_read_tools(req: &CopilotRunRequest) -> bool {
                 | CopilotModule::Pdf
                 | CopilotModule::Base
                 | CopilotModule::Slide
-        )
+        ) || !req.active_mcp_tools().is_empty())
 }
 
 fn selected_span_matches_loaded(

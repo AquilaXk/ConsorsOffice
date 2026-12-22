@@ -121,6 +121,7 @@
   "test-webui-copilot-html-table.mjs": 8,
   "test-webui-copilot-hwp-limits.mjs": 16,
   "test-webui-copilot-inline-pd528.mjs": 30,
+  "test-webui-copilot-mcp-client-pd557.mjs": 1,
   "test-webui-copilot-overhaul.mjs": 91,
   "test-webui-copilot-panel-ui-pd388.mjs": 40,
   "test-webui-copilot-pd253.mjs": 54,

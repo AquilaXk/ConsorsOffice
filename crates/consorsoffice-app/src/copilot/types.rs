@@ -70,6 +70,14 @@ pub const MAX_LLM_STREAM_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_LLM_OPERATIONS: usize = 64;
 pub const MAX_LLM_LOCATIONS: usize = 64;
 pub const MAX_LLM_TOOL_CALLS: usize = 16;
+/// 요청(`mcpTools`)으로 넘기는 로컬 MCP 읽기 도구 상한.
+pub const MAX_REQ_MCP_TOOLS: usize = 32;
+pub const MAX_REQ_MCP_TOOL_NAME_BYTES: usize = 64;
+pub const MAX_REQ_MCP_TOOL_DESC_BYTES: usize = 1_024;
+pub const MAX_REQ_MCP_TOOL_SCHEMA_BYTES: usize = 16 * 1024;
+pub const MAX_REQ_MCP_TOOL_ARGS_BYTES: usize = 64 * 1024;
+pub const MAX_REQ_MCP_TOOL_JSON_DEPTH: usize = 16;
+pub const MAX_REQ_MCP_TOOL_JSON_NODES: usize = 4_096;
 pub const MAX_DOC_APPEND_BLOCKS: usize = 256;
 pub const MAX_DOC_TABLE_ROWS: usize = 128;
 pub const MAX_DOC_TABLE_COLS: usize = 32;
@@ -480,6 +488,14 @@ impl CopilotCommand {
     }
 }
 
+/// 화면이 로컬 MCP 클라이언트에서 확인해 넘긴 읽기 전용 도구 한 건.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopilotMcpTool {
+    pub name: String,
+    pub description: String,
+    pub input_schema_json: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopilotRunRequest {
     pub mode: CopilotMode,
@@ -496,11 +512,22 @@ pub struct CopilotRunRequest {
     pub context: CopilotContext,
     pub context_delta: Option<super::delta::ContextDelta>,
     pub mentions: Vec<ContextMention>,
+    pub mcp_tools: Vec<CopilotMcpTool>,
     pub provider: ProviderConfig,
 }
 
 impl CopilotRunRequest {
     /// 질문 모드이면 모델이 돌려준 연산은 전부 버린다.
+    /// 일반 대화에서만 로컬 MCP 도구를 노출한다(경량 예측·선택 명령에서는 비활성).
+    pub fn active_mcp_tools(&self) -> &[CopilotMcpTool] {
+        if self.lightweight || self.command.is_some() {
+            &[]
+        } else {
+            &self.mcp_tools
+        }
+    }
+
+    /// 질문 모드이거나 편집 연산이 없는 모듈(`PDF`)이면 모델이 돌려준 연산은 전부 버린다.
     pub fn is_read_only(&self) -> bool {
         self.mode == CopilotMode::Ask
     }
@@ -633,6 +660,7 @@ impl CopilotRunRequest {
             context: CopilotContext::default(),
             context_delta: None,
             mentions: Vec::new(),
+            mcp_tools: Vec::new(),
             provider: ProviderConfig {
                 kind: ProviderKind::OpenAi,
                 base_url: "https://api.openai.com/v1".to_string(),
@@ -877,6 +905,7 @@ pub fn parse_run_request(
     let context = parse_context(entries)?;
     let context_delta = super::delta::parse_context_delta(entries)?;
     let mentions = parse_mentions(entries)?;
+    let mcp_tools = parse_mcp_tools(entries)?;
     let provider = parse_provider_config(entries)?;
 
     if let Some(cmd) = command {
@@ -898,8 +927,115 @@ pub fn parse_run_request(
         context,
         context_delta,
         mentions,
+        mcp_tools,
         provider,
     })
+}
+
+fn json_bounds_ok(value: &StrictJsonValue, depth: usize, nodes: &mut usize) -> bool {
+    if depth > MAX_REQ_MCP_TOOL_JSON_DEPTH {
+        return false;
+    }
+    *nodes = nodes.saturating_add(1);
+    if *nodes > MAX_REQ_MCP_TOOL_JSON_NODES {
+        return false;
+    }
+    match value {
+        StrictJsonValue::Array(items) => items
+            .iter()
+            .all(|item| json_bounds_ok(item, depth + 1, nodes)),
+        StrictJsonValue::Object(obj) => obj
+            .iter()
+            .all(|(_, item)| json_bounds_ok(item, depth + 1, nodes)),
+        _ => true,
+    }
+}
+
+fn parse_mcp_tools(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<Vec<CopilotMcpTool>, ConsorsOfficeError> {
+    let Some(val) = StrictJsonValue::get_field(entries, "mcpTools") else {
+        return Ok(Vec::new());
+    };
+    if matches!(val, StrictJsonValue::Null) {
+        return Ok(Vec::new());
+    }
+    let items = val.as_array().ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument("'mcpTools' 필드는 배열이어야 합니다.".to_string())
+    })?;
+    if items.len() > MAX_REQ_MCP_TOOLS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "mcpTools 항목 수({})가 상한({MAX_REQ_MCP_TOOLS}개)을 초과했습니다.",
+            items.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let obj = item.as_object().ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("mcpTools 항목은 객체여야 합니다.".to_string())
+        })?;
+        let name = opt_str(obj, "name")?.unwrap_or("").trim();
+        if name.len() > MAX_REQ_MCP_TOOL_NAME_BYTES
+            || !name.starts_with("mcp__")
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            || out.iter().any(|t: &CopilotMcpTool| t.name == name)
+        {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "mcpTools 항목의 name 형식이 올바르지 않거나 중복되었습니다.".to_string(),
+            ));
+        }
+        let raw_desc = opt_str(obj, "description")?.unwrap_or("");
+        if raw_desc.len() > MAX_REQ_MCP_TOOL_DESC_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "mcpTools 설명이 허용 상한을 초과했습니다.".to_string(),
+            ));
+        }
+        let description: String = raw_desc
+            .chars()
+            .map(|c| {
+                if c.is_control() && c != '\n' && c != '\t' {
+                    ' '
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let Some(schema_val) = StrictJsonValue::get_field(obj, "inputSchema") else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "mcpTools 항목에는 inputSchema가 필요합니다.".to_string(),
+            ));
+        };
+        let Some(schema_obj) = schema_val.as_object() else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "mcpTools inputSchema는 객체여야 합니다.".to_string(),
+            ));
+        };
+        if StrictJsonValue::get_str(schema_obj, "type") != Some("object") {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "mcpTools inputSchema는 type이 object인 JSON Schema여야 합니다.".to_string(),
+            ));
+        }
+        let mut nodes = 0usize;
+        if !json_bounds_ok(schema_val, 0, &mut nodes) {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "mcpTools inputSchema 구조가 허용 상한을 초과했습니다.".to_string(),
+            ));
+        }
+        let input_schema_json = schema_val.to_json_string();
+        if input_schema_json.len() > MAX_REQ_MCP_TOOL_SCHEMA_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "mcpTools inputSchema 크기가 허용 상한을 초과했습니다.".to_string(),
+            ));
+        }
+        out.push(CopilotMcpTool {
+            name: name.to_string(),
+            description,
+            input_schema_json,
+        });
+    }
+    Ok(out)
 }
 
 fn parse_history_field(

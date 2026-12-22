@@ -642,6 +642,7 @@
       canStreamIpc,
       streamApi,
       copilotActions,
+      mcpClient,
     } = deps;
     const { clipCodePoints, clipUtf8Bytes } = host.__CONSORSOFFICE_COPILOT_TEXT__;
 
@@ -650,8 +651,23 @@
       return Object.entries(tc)
         .filter(([k, v]) => k !== "name" && v !== undefined && v !== null && v !== "")
         .slice(0, 4)
-        .map(([k, v]) => `${k}=${clipCodePoints(String(v), 48)}`)
+        .map(([k, v]) => {
+          let text;
+          if (typeof v === "string") text = v;
+          else if (v && typeof v === "object") {
+            try {
+              text = JSON.stringify(v);
+            } catch {
+              text = String(v);
+            }
+          } else text = String(v);
+          return `${k}=${clipCodePoints(text, 48)}`;
+        })
         .join(",");
+    }
+
+    function isMcpClientCall(tc) {
+      return typeof tc?.name === "string" && tc.name.startsWith("mcp__");
     }
 
     function formatDenseToolResult(name, result) {
@@ -683,6 +699,15 @@
         const name = String(tc.name || "");
         const argStr = formatToolArgsSummary(tc);
         try {
+          if (isMcpClientCall(tc)) {
+            if (typeof mcpClient?.callTool !== "function") {
+              throw new Error("로컬 MCP 클라이언트를 사용할 수 없습니다.");
+            }
+            const result = await mcpClient.callTool(name, tc.arguments || {});
+            const body = String(result?.text ?? "");
+            chunks.push(`[${name}(${argStr})${result?.isError ? " 도구 오류" : ""}]\n${body}`);
+            continue;
+          }
           if (compactor) {
             const entry = await compactor.runCachedReadTool(mod, tc, copilotActions.executeReadTool);
             if (entry.cached) {

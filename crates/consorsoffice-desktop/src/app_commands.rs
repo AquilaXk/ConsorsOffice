@@ -50,4 +50,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "set_copilot_shared_state",
     "get_mcp_registration_status",
     "register_mcp_server",
+    "get_mcp_client_status",
+    "call_mcp_client_tool",
 ];

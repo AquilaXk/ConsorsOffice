@@ -377,6 +377,7 @@ fn edit_mode_schema_and_prompt_prioritize_reply_before_operations_for_early_stre
         context: Default::default(),
         context_delta: None,
         mentions: Vec::new(),
+        mcp_tools: Vec::new(),
         provider: ProviderConfig {
             kind,
             base_url: base_url.to_string(),

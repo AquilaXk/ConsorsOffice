@@ -99,7 +99,7 @@ fn resolve_mcp_command() -> String {
     exe_name.to_string()
 }
 
-fn resolve_target_path(
+pub(crate) fn resolve_target_path(
     kind: McpTargetKind,
     config_root: Option<&Path>,
     app_data_root: &Path,
@@ -132,7 +132,7 @@ fn reject_symlink_if_exists(path: &Path) -> Result<(), String> {
     }
 }
 
-fn read_existing_config(path: &Path) -> Result<Option<Value>, String> {
+pub(crate) fn read_existing_config(path: &Path) -> Result<Option<Value>, String> {
     reject_symlink_if_exists(path)?;
     let file = match fs::File::open(path) {
         Ok(f) => f,

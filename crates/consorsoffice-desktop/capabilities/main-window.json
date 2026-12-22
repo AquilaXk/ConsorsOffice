@@ -50,6 +50,8 @@
     "allow-get-copilot-shared-state",
     "allow-set-copilot-shared-state",
     "allow-get-mcp-registration-status",
-    "allow-register-mcp-server"
+    "allow-register-mcp-server",
+    "allow-get-mcp-client-status",
+    "allow-call-mcp-client-tool"
   ]
 }

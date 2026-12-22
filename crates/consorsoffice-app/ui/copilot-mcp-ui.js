@@ -41,6 +41,91 @@
     }, null, 2);
   }
 
+  const MAX_CLIENT_TOOLS = 32;
+  const CLIENT_TOOL_RE = /^mcp__[A-Za-z0-9_]{1,16}__[A-Za-z0-9_-]{1,45}$/;
+
+  function createCopilotMcpClient({ onNotify } = {}) {
+    const bridge = () => host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+    let byName = new Map();
+    let loaded = false;
+
+    function isAvailable() {
+      const b = bridge();
+      return Boolean(b?.isAvailable?.() && b?.mcpClient?.status && b?.mcpClient?.call);
+    }
+
+    async function refresh() {
+      byName = new Map();
+      loaded = true;
+      if (!isAvailable()) return [];
+      let raw;
+      try {
+        raw = await bridge().mcpClient.status();
+      } catch {
+        return [];
+      }
+      if (!raw || raw.status !== "ok" || !Array.isArray(raw.tools)) return [];
+      const tools = [];
+      const next = new Map();
+      for (const tool of raw.tools.slice(0, MAX_CLIENT_TOOLS)) {
+        const name = String(tool?.name || "").trim();
+        const serverId = String(tool?.serverId || "").trim();
+        const toolName = String(tool?.toolName || "").trim();
+        if (!CLIENT_TOOL_RE.test(name) || !serverId || !toolName || next.has(name)) continue;
+        const rawSchema = tool?.inputSchema;
+        const inputSchema = rawSchema && typeof rawSchema === "object" && !Array.isArray(rawSchema)
+          ? rawSchema
+          : { type: "object", properties: {} };
+        const entry = {
+          name,
+          serverId,
+          toolName,
+          title: String(tool?.title || toolName),
+          description: String(tool?.description || ""),
+          inputSchema,
+        };
+        next.set(name, entry);
+        tools.push(entry);
+      }
+      byName = next;
+      return tools;
+    }
+
+    async function requestTools() {
+      const tools = await refresh();
+      return tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+    }
+
+    async function callTool(nameOrCall, args) {
+      const name = typeof nameOrCall === "string" ? nameOrCall : String(nameOrCall?.name || "");
+      const callArgs = nameOrCall && typeof nameOrCall === "object" && nameOrCall.arguments !== undefined
+        ? nameOrCall.arguments
+        : (args || {});
+      if (!loaded) await refresh();
+      const entry = byName.get(name);
+      if (!entry) {
+        throw new Error("사용할 수 있는 로컬 MCP 도구가 아닙니다.");
+      }
+      if (!isAvailable()) {
+        throw new Error("로컬 MCP 클라이언트를 연결할 수 없습니다.");
+      }
+      try {
+        const res = await bridge().mcpClient.call(entry.serverId, entry.toolName, callArgs);
+        const text = String(res?.text ?? "");
+        if (res?.isError) {
+          return { text: text || "로컬 MCP 도구가 오류를 반환했습니다.", isError: true };
+        }
+        return { text, isError: false };
+      } catch (err) {
+        const message = String(err?.message || "로컬 MCP 도구 호출에 실패했습니다.");
+        onNotify?.(message);
+        throw new Error(message);
+      }
+    }
+
+    return { isAvailable, refresh, requestTools, callTool };
+  }
+
   function createCopilotMcpUi({ document, invokeIpc, onNotify } = {}) {
     const byId = (id) => document.getElementById(id);
     const bridge = () => host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
@@ -247,5 +332,7 @@
     DEFAULT_TARGETS,
     buildClientConfigJson,
     createCopilotMcpUi,
+    createCopilotMcpClient,
+    isClientToolName: (name) => CLIENT_TOOL_RE.test(String(name || "")),
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

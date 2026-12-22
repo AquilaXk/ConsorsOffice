@@ -69,10 +69,10 @@ pub fn shared_read_tool_registry() -> &'static [CopilotToolSpec] {
     SHARED_READ_TOOLS
 }
 
-struct ToolDef {
-    name: &'static str,
-    description: &'static str,
-    parameters_json: &'static str,
+struct ToolDef<'a> {
+    name: &'a str,
+    description: &'a str,
+    parameters_json: &'a str,
 }
 
 const READ_DOC_SCHEMA: &str = r#"{"type":"object","properties":{"startIndex":{"type":"integer","minimum":0},"endIndex":{"type":"integer","minimum":0}},"required":["startIndex","endIndex"]}"#;
@@ -172,7 +172,7 @@ fn build_emit_schema(req: &CopilotRunRequest, include_property_ordering: bool) -
     )
 }
 
-fn read_tools_for_module(req: &CopilotRunRequest) -> Vec<ToolDef> {
+fn provider_tools_for_module(req: &CopilotRunRequest) -> Vec<ToolDef<'_>> {
     if req.lightweight || req.command.is_some() {
         return Vec::new();
     }
@@ -180,7 +180,7 @@ fn read_tools_for_module(req: &CopilotRunRequest) -> Vec<ToolDef> {
         CopilotModule::Hwp => CopilotModule::Doc,
         other => other,
     };
-    SHARED_READ_TOOLS
+    let mut out: Vec<ToolDef<'_>> = SHARED_READ_TOOLS
         .iter()
         .filter(|spec| spec.module == target_module)
         .map(|spec| ToolDef {
@@ -188,7 +188,15 @@ fn read_tools_for_module(req: &CopilotRunRequest) -> Vec<ToolDef> {
             description: spec.description,
             parameters_json: spec.parameters_json,
         })
-        .collect()
+        .collect();
+    for tool in req.active_mcp_tools() {
+        out.push(ToolDef {
+            name: &tool.name,
+            description: &tool.description,
+            parameters_json: &tool.input_schema_json,
+        });
+    }
+    out
 }
 
 pub fn has_emitted_tools(req: &CopilotRunRequest) -> bool {
@@ -196,7 +204,7 @@ pub fn has_emitted_tools(req: &CopilotRunRequest) -> bool {
         return false;
     }
     let read_only = req.is_read_only();
-    let read_tools = read_tools_for_module(req);
+    let read_tools = provider_tools_for_module(req);
     !(read_only && read_tools.is_empty())
 }
 
@@ -208,7 +216,7 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, str
         return;
     }
     let read_only = req.is_read_only();
-    let read_tools = read_tools_for_module(req);
+    let read_tools = provider_tools_for_module(req);
     if read_only && read_tools.is_empty() {
         return;
     }
@@ -396,6 +404,15 @@ pub fn synthesize_completion_from_tools(
         ) {
             let mut entries = obj.to_vec();
             entries.push(("name".to_string(), StrictJsonValue::Str(inv.name.clone())));
+            read_calls_raw.push(StrictJsonValue::Object(entries).to_json_string());
+        } else if inv.name.starts_with("mcp__") {
+            let entries = vec![
+                ("name".to_string(), StrictJsonValue::Str(inv.name.clone())),
+                (
+                    "arguments".to_string(),
+                    StrictJsonValue::Object(obj.to_vec()),
+                ),
+            ];
             read_calls_raw.push(StrictJsonValue::Object(entries).to_json_string());
         } else if inv.name.contains('.') {
             let mut entries = obj.to_vec();

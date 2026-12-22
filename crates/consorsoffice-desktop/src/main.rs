@@ -25,6 +25,7 @@ mod linux_runtime;
 #[cfg(unix)]
 mod linux_signal;
 mod macos_language;
+mod mcp_client;
 mod mcp_register;
 mod open_feedback;
 mod open_link;
@@ -603,6 +604,8 @@ fn main() {
             copilot_shared::set_copilot_shared_state,
             mcp_register::get_mcp_registration_status,
             mcp_register::register_mcp_server,
+            mcp_client::get_mcp_client_status,
+            mcp_client::call_mcp_client_tool,
         ])
         .setup(move |app| {
             let app_data_dir = app.path().app_data_dir().ok();
@@ -841,7 +844,7 @@ mod tests {
         );
         assert_eq!(value["windows"], serde_json::json!(["main", "doc-*"]));
         assert_eq!(value["local"], serde_json::json!(true));
-        assert_eq!(app_commands::APP_COMMANDS.len(), 46);
+        assert_eq!(app_commands::APP_COMMANDS.len(), 48);
     }
 
     #[test]

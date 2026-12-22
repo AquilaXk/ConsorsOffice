@@ -287,6 +287,18 @@ impl PiiVault {
                 CopilotToolCall::ReadBaseRecords { query, .. } => {
                     self.restore_opt(query);
                 }
+                CopilotToolCall::McpCall {
+                    name,
+                    arguments_json,
+                } => {
+                    *name = self.restore_text(name);
+                    if let Ok(StrictJsonValue::Object(mut entries)) =
+                        StrictJsonValue::parse(arguments_json)
+                    {
+                        self.restore_json_entries(&mut entries);
+                        *arguments_json = StrictJsonValue::Object(entries).to_json_string();
+                    }
+                }
             }
         }
         for op in &mut resp.operations {

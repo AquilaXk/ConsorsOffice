@@ -177,6 +177,7 @@ mod tests {
             include_str!("recovery.rs"),
             include_str!("copilot_shared.rs"),
             include_str!("mcp_register.rs"),
+            include_str!("mcp_client.rs"),
         ];
         let mut checked = 0;
         for source in sources {

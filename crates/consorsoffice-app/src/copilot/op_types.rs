@@ -373,6 +373,10 @@ pub enum CopilotToolCall {
         start: usize,
         count: usize,
     },
+    McpCall {
+        name: String,
+        arguments_json: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -632,6 +636,16 @@ pub fn write_tool_call_json(out: &mut String, tc: &CopilotToolCall) {
                 out,
                 "{{\"name\":\"read_slides\",\"start\":{start},\"count\":{count}}}"
             );
+        }
+        CopilotToolCall::McpCall {
+            name,
+            arguments_json,
+        } => {
+            out.push_str("{\"name\":");
+            push_json_str(out, name);
+            out.push_str(",\"arguments\":");
+            out.push_str(arguments_json);
+            out.push('}');
         }
     }
 }

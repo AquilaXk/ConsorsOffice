@@ -48,6 +48,11 @@
     status: "get_mcp_registration_status",
     register: "register_mcp_server",
   });
+  // 코파일럿 로컬 MCP 클라이언트 (PD-557): 셸이 허용된 설정 위치의 등록 서버만 해석하고 실행 명령·경로는 넘기지 않는다.
+  const MCP_CLIENT_COMMANDS = Object.freeze({
+    status: "get_mcp_client_status",
+    call: "call_mcp_client_tool",
+  });
   // Update notice (PD-103): the shell checks for a newer release and installs it (signed package);
   // the page only reads the state, switches the check on or off and asks the shell to start the
   // install or to open the release page (it passes no address and no package).
@@ -272,6 +277,17 @@
     apply: (targetId, action) =>
       callShell(MCP_REGISTER_COMMANDS.register, { request: { targetId: String(targetId || ""), action: String(action || "") } }),
   });
+  const mcpClient = Object.freeze({
+    status: () => callShell(MCP_CLIENT_COMMANDS.status, {}),
+    call: (serverId, toolName, args) =>
+      callShell(MCP_CLIENT_COMMANDS.call, {
+        request: {
+          serverId: String(serverId || ""),
+          toolName: String(toolName || ""),
+          arguments: args && typeof args === "object" && !Array.isArray(args) ? args : {},
+        },
+      }),
+  });
   const recovery = Object.freeze({
     save: (entry) => {
       const args = {
@@ -313,5 +329,5 @@
     return callShell(command, args || {});
   }
 
-  host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, recovery, copilotShared, mcpRegister, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
+  host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, recovery, copilotShared, mcpRegister, mcpClient, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -786,6 +786,35 @@ pub fn validate_tool_calls(
         else {
             continue;
         };
+        if name.starts_with("mcp__") {
+            if req.lightweight
+                || req.command.is_some()
+                || !req.mcp_tools.iter().any(|tool| tool.name == name)
+            {
+                continue;
+            }
+            let Some(arguments) = StrictJsonValue::get_field(obj, "arguments") else {
+                continue;
+            };
+            if matches!(arguments, StrictJsonValue::Null) {
+                out.push(CopilotToolCall::McpCall {
+                    name: name.to_string(),
+                    arguments_json: "{}".to_string(),
+                });
+                continue;
+            }
+            let Some(arg_entries) = arguments.as_object() else {
+                continue;
+            };
+            let arguments_json = StrictJsonValue::Object(arg_entries.to_vec()).to_json_string();
+            if arguments_json.len() <= super::types::MAX_REQ_MCP_TOOL_ARGS_BYTES {
+                out.push(CopilotToolCall::McpCall {
+                    name: name.to_string(),
+                    arguments_json,
+                });
+            }
+            continue;
+        }
         let allow_doc_read = !req.lightweight && req.command.is_none();
         match (name, req.module) {
             (

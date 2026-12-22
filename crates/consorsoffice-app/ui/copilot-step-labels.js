@@ -48,6 +48,7 @@
 
   /** 조회 도구 호출 하나의 사람용 문구. */
   function describeToolCall(tc) {
+    if (typeof tc?.name === "string" && tc.name.startsWith("mcp__")) return "로컬 MCP 도구 호출";
     const label = Object.hasOwn(LABELS, tc?.name) ? LABELS[tc.name] : null;
     return label ? label(tc) : FALLBACK;
   }

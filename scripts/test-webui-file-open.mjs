@@ -266,9 +266,16 @@ test("a Pages file opens into the DOC module and shows what was skipped in the s
 test("the converter offers Pages as a source and as a target", async () => {
   const src = /id="conv-src-fmt"[\s\S]*?<\/select>/.exec(INDEX_HTML)[0];
   const dst = /id="conv-dst-fmt"[\s\S]*?<\/select>/.exec(INDEX_HTML)[0];
-  assert.match(src, /value="pages"/);
+  assert.match(src, /<option value="pages">Pages \(\.pages\)<\/option>/);
   assert.match(dst, /<option value="pages">Pages \(\.pages\)<\/option>/);
-  assert.match(src, /Pages \(\.pages\)/);
+});
+
+test("the converter and top menu keep internal wording off the screen", () => {
+  assert.match(INDEX_HTML, /class="studio-menubar" role="menubar" aria-label="주 메뉴"/);
+  assert.doesNotMatch(INDEX_HTML, /스튜디오 주 메뉴/);
+  assert.doesNotMatch(INDEX_HTML, /실험적/);
+  assert.doesNotMatch(INDEX_HTML, /즉시 변환 검증/);
+  assert.equal(/id="btn-run-convert"[^>]*>([^<]*)</.exec(INDEX_HTML)?.[1], "변환");
 });
 test("XLSX sheets keep every sheet name, values and formulas, and save back unchanged", async () => {
   const { document, userClick, converts } = await createOpenHarness();

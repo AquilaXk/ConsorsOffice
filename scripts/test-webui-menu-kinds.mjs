@@ -251,6 +251,17 @@ const PAGE_OWN = { "studio-save": "studio-save", "studio-save-as": "file-save-as
 const nativeActions = (kind, items) =>
   new Set(rustLayout()[kind].flatMap((menu) => menu.lines).flatMap((id) => cfSubmenus().get(id)?.lines ?? [id]).map((id) => items.get(id)).filter((a) => a && (a.startsWith("studio-cmd:") || ["find", "replace", "print", "studio-save"].includes(a))).filter((a) => !EDIT_GROUP.has(a)));
 
+test("the engine diagnostic stays out of every window's menu and native layout", async () => {
+  for (const mod of KINDS) {
+    const { document } = await open(mod);
+    await flushAsyncTurns(10);
+    assert.equal(shownCommands(document).has("bench-run"), false, `${mod} menu exposes bench-run`);
+    const labels = [...document.querySelectorAll(".studio-menubar .md-label")].filter(shown).map((el) => el.textContent);
+    assert.ok(!labels.includes("문서 엔진 성능 진단"), `${mod} menu labels the engine diagnostic`);
+  }
+  assert.ok(!readRustLayoutSources().includes("tool:bench-run"), "native menu layouts never list the engine diagnostic");
+});
+
 test("the native bars list the same menus as the page for every kind", () => {
   const layout = rustLayout();
   assert.deepEqual(Object.keys(layout).sort(byName), [...KINDS].sort(byName));

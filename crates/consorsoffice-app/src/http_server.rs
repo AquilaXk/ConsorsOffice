@@ -208,11 +208,15 @@ fn write_http_bytes_mode(
 }
 
 fn write_http_413(stream: &mut TcpStream) {
+    let body = format!(
+        "{{\"status\":\"payload_too_large\",\"message\":\"HTTP 본문 크기가 허용 한도(IPC {}MiB, 기타 1MiB)를 초과했습니다.\"}}",
+        MAX_IPC_HTTP_BODY_BYTES / 1_048_576
+    );
     write_http_response(
         stream,
         "413 Payload Too Large",
         "application/json; charset=utf-8",
-        "{\"status\":\"payload_too_large\",\"message\":\"HTTP 본문 크기가 허용 한도(IPC 16MiB, 기타 1MiB)를 초과했습니다.\"}",
+        &body,
     );
 }
 

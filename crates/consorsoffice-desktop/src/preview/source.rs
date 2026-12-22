@@ -6,7 +6,7 @@ use crate::windows::WindowKind;
 use std::path::Path;
 
 /// How much of a text file is read: a card shows its first lines, and a text file that fits a
-/// window can be 10 MiB.
+/// window can be 64 MiB.
 pub const TEXT_PREFIX_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

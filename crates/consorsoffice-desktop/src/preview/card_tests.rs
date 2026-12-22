@@ -517,12 +517,12 @@ fn each_kind_has_the_limit_of_the_window_that_opens_it() {
             permit_wait: Duration::from_millis(100),
         },
     );
-    let ten_mib = 10 * 1_048_576_u64;
+    let file_limit = crate::windows::WindowKind::Doc.max_open_bytes();
     for (n, (name, limit)) in [
-        ("a.pdf", ten_mib),
-        ("b.docx", ten_mib),
-        ("c.xlsx", ten_mib),
-        ("d.pptx", ten_mib),
+        ("a.pdf", file_limit),
+        ("b.docx", file_limit),
+        ("c.xlsx", file_limit),
+        ("d.pptx", file_limit),
         ("e.hwp", 50 * 1_048_576),
     ]
     .into_iter()
@@ -565,7 +565,7 @@ fn a_text_file_over_the_window_limit_is_not_drawn_but_one_within_is_read_in_part
     assert!(seen.load(Ordering::SeqCst) <= TEXT_PREFIX_BYTES);
     fs::File::create(&path)
         .unwrap()
-        .set_len(10 * 1_048_576 + 1)
+        .set_len(crate::windows::WindowKind::Doc.max_open_bytes() + 1)
         .unwrap();
     assert!(
         load_preview_with(&state, "00000000000000a2", &path, |_| Ok(PNG_1X1.to_vec())).is_none()

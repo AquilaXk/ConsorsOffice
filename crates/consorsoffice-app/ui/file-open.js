@@ -9,9 +9,9 @@
 
   // Files that travel through IPC (decoded by the engine, or sent as a converter source). The same number as
   // `MAX_SOURCE_BYTES` in convert_open.rs (scripts/test-file-size-limits.mjs keeps them equal); base64 inflates
-  // 4/3, so 10 MiB stays under the 16 MiB HTTP IPC body limit.
-  const MAX_FILE_BYTES = 10 * 1024 * 1024;
-  const MAX_FILE_LABEL = "10 MiB";
+  // 4/3, so 64 MiB stays under the 96 MiB HTTP IPC body limit.
+  const MAX_FILE_BYTES = 64 * 1024 * 1024;
+  const MAX_FILE_LABEL = "64 MiB";
   const MAX_HWP_BYTES = 64 * 1024 * 1024; // HWP bytes go straight to the editor frame, not through the IPC body
   const MAX_HWP_LABEL = "64 MiB";
   const HWP_EXTENSIONS = new Set(["hwp", "hwpx", "hwt", "hwtx"]);
@@ -567,7 +567,7 @@
 
   host.__CONSORSOFFICE_CREATE_FILE_OPEN__ = createFileOpen;
   host.__CONSORSOFFICE_FILE_OPEN_UTILS__ = {
-    MAX_FILE_BYTES, MAX_HWP_BYTES, SUPPORTED_EXTENSIONS, PACKAGE_EXTENSIONS, GRID_LIMITS, buildEditorNodes, buildSheetStore,
+    MAX_FILE_BYTES, MAX_FILE_LABEL, MAX_HWP_BYTES, MAX_HWP_LABEL, SUPPORTED_EXTENSIONS, PACKAGE_EXTENSIONS, GRID_LIMITS, buildEditorNodes, buildSheetStore,
     converterSourceProblem, converterFormatOption,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

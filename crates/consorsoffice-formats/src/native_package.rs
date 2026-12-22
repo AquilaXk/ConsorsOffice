@@ -26,7 +26,7 @@ use std::collections::HashSet;
 pub const FORMAT_VERSION: u64 = 1;
 /// Largest package file, written or read. Equal to the engine's source-file limit
 /// (`MAX_SOURCE_BYTES`), because a package travels through the same IPC body as any opened file.
-pub const MAX_PACKAGE_BYTES: usize = 10 * 1_048_576;
+pub const MAX_PACKAGE_BYTES: usize = 64 * 1_048_576;
 /// Largest `model.json` (uncompressed).
 pub const MAX_MODEL_BYTES: usize = 12 * 1_048_576;
 /// Largest `manifest.json` (uncompressed).

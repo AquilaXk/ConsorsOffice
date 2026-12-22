@@ -14,7 +14,7 @@ use crate::ConsorsOfficeIpcRouter;
 const MAX_COMPARE_INPUT_PARAGRAPHS: usize = 8_192;
 /// Maximum total UTF-8 bytes accepted per side before rejecting Fail-Closed.
 const MAX_COMPARE_TEXT_BYTES: usize = 4 * 1024 * 1024;
-/// Maximum decoded source file size when comparing against a file (matches `file-open.js`).
+/// Maximum decoded source file size when comparing against a file (the comparison tool's own limit).
 const MAX_COMPARE_FILE_BYTES: usize = 10 * 1_048_576;
 
 fn parse_paragraph_array(

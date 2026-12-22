@@ -31,8 +31,8 @@ const MAX_BLOCKS: usize = 64;
 const MAX_BULLETS: usize = 12;
 
 /// Largest sum of the sizes a package declares for its parts. The archive reader's own ceiling is
-/// 512 MiB, which is more than a card is worth; a package of a window's 10 MiB that declares more
-/// than this inflates 12 times or more.
+/// 512 MiB, which is more than a card is worth; a package of a window's 64 MiB that declares more
+/// than this inflates 2 times or more.
 pub const MAX_DECLARED_PACKAGE_BYTES: u64 = 128 * 1_048_576;
 
 /// The card of `bytes` (a file with the extension `extension`) as a PNG whose longer side is

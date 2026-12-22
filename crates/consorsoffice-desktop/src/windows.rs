@@ -29,7 +29,7 @@ const MAX_HWP_OPEN_BYTES: u64 = 64 * 1_048_576;
 /// Largest file any other window opens: `MAX_FILE_BYTES` of the page and `MAX_SOURCE_BYTES` of the
 /// engine, which decodes it through the IPC body. `scripts/test-file-size-limits.mjs` keeps the
 /// numbers equal.
-const MAX_ENGINE_OPEN_BYTES: u64 = 10 * 1_048_576;
+const MAX_ENGINE_OPEN_BYTES: u64 = 64 * 1_048_576;
 
 impl WindowKind {
     /// Largest file a window of this kind opens. The shell reads the file whole and hands it to the

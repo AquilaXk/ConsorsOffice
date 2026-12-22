@@ -613,7 +613,7 @@ test("Audit #3b: mail-merge file loader checks file.size against 2 MiB cap befor
   assert.equal(boundaryReadCalled, true, "file.size === 2 MiB must be allowed");
   assert.match(byId(h, "doc-mailmerge-status").textContent, /레코드 1건 불러옴/);
 
-  // .dotx template file loader must also reject > 10 MiB file.size before calling file.arrayBuffer()
+  // .dotx template file loader must also reject > 64 MiB file.size before calling file.arrayBuffer()
   assert.equal(h.host.__CONSORSOFFICE_DOC_TEMPLATES__.openDialog({ document: h.document }), true);
   const tplInput = byId(h, "doc-template-file-input");
   let tplReadCalled = false;
@@ -621,7 +621,7 @@ test("Audit #3b: mail-merge file loader checks file.size against 2 MiB cap befor
     configurable: true,
     value: [{
       name: "huge.dotx",
-      size: (10 * 1024 * 1024) + 1,
+      size: (64 * 1024 * 1024) + 1,
       arrayBuffer: async () => {
         tplReadCalled = true;
         return new ArrayBuffer(8);
@@ -630,6 +630,6 @@ test("Audit #3b: mail-merge file loader checks file.size against 2 MiB cap befor
   });
   tplInput.dispatchEvent({ type: "change", target: tplInput });
   await flushAsyncTurns(10);
-  assert.equal(tplReadCalled, false, "template file.arrayBuffer() must NOT be called when file.size exceeds 10 MiB");
-  assert.match(byId(h, "status-command-feedback").textContent, /10 MiB/);
+  assert.equal(tplReadCalled, false, "template file.arrayBuffer() must NOT be called when file.size exceeds 64 MiB");
+  assert.match(byId(h, "status-command-feedback").textContent, /64 MiB/);
 });

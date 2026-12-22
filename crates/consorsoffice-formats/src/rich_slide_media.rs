@@ -13,8 +13,9 @@ use crate::{deflate_zlib, ConsorsOfficeError, IeeeCrc32, RichImage};
 const MIB: usize = 1024 * 1024;
 /// Largest clip a slide keeps.
 pub const MAX_MEDIA_CLIP_BYTES: usize = 8 * MIB;
-/// Largest total of the distinct clips of a deck: the largest file the page opens (`MAX_FILE_BYTES` in `ui/file-open.js`),
-/// and with the base64 of the pictures it still fits one IPC request.
+/// Largest total of the distinct clips of a deck: kept below the file-open limit
+/// (`MAX_FILE_BYTES` in `ui/file-open.js`) so media with the base64 of the pictures still fits
+/// one IPC request.
 pub const MAX_SLIDE_TOTAL_MEDIA_BYTES: usize = 10 * MIB;
 /// Smallest file that can hold the header of any allowed format.
 const MIN_MEDIA_BYTES: usize = 12;

@@ -4,7 +4,7 @@
 //! Like the other shell commands they are behind the window's [`ShellCaller`] token, and the page
 //! never sees a path (PD-088): the shell owns every dialog, reads the files the user picks, and the
 //! page learns names, counts and sentences. The page hands over the opened PDF once
-//! (`pdf_edit_open`, base64, the same 10 MiB the file picker allows); after that the shell holds it
+//! (`pdf_edit_open`, base64, the same 64 MiB the file picker allows); after that the shell holds it
 //! and the edits are small requests (`pdf_edit_apply`). Merge and split ask in native dialogs.
 //! Everything that parses a PDF runs in a worker process that is killed at its deadline or memory
 //! limit (`pdf_edit_engine.rs`, `pdf_edit_supervisor.rs`), and

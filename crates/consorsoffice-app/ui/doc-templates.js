@@ -306,10 +306,10 @@
       if (!file) return;
       ev.target.value = "";
       kit.closeDialog("doc-template-dialog");
-      const maxBytes = host.__CONSORSOFFICE_FILE_OPEN_UTILS__?.MAX_FILE_BYTES || (10 * 1024 * 1024);
+      const maxBytes = host.__CONSORSOFFICE_FILE_OPEN_UTILS__?.MAX_FILE_BYTES || (64 * 1024 * 1024);
       if (typeof file.size === "number" && (!Number.isFinite(file.size) || file.size < 0 || file.size > maxBytes)) {
         const fb = doc.getElementById("status-command-feedback");
-        if (fb) fb.textContent = "서식 파일 크기가 10 MiB 한도를 초과했습니다.";
+        if (fb) fb.textContent = "서식 파일 크기가 " + (maxBytes / 1048576) + " MiB 한도를 초과했습니다.";
         return;
       }
       const api = host.__CONSORSOFFICE_WORKSPACE_API__;

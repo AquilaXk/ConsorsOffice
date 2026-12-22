@@ -6,9 +6,10 @@ use consorsoffice_layout::{
 use consorsoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
 
 /// Body ceiling for IPC payloads (both HTTP `POST /api/ipc` and direct desktop/FFI dispatch):
-/// whole workbooks on recalculation (20,000 numbers + 4,000 formulas is about 1.4 MB) get a
-/// bounded 16 MiB budget.
-pub const MAX_IPC_HTTP_BODY_BYTES: usize = 16 * 1_048_576;
+/// whole workbooks on recalculation (20,000 numbers + 4,000 formulas is about 1.4 MB) and one
+/// 64 MiB file source in Base64 (about 85.3 MiB) with its request fields get a bounded 96 MiB
+/// budget.
+pub const MAX_IPC_HTTP_BODY_BYTES: usize = 96 * 1_048_576;
 
 pub mod benchmark;
 mod benchmark_baselines;

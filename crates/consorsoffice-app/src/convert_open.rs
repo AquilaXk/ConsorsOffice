@@ -42,7 +42,7 @@ use crate::ConsorsOfficeIpcRouter;
 /// Upper bound on a decoded source file: the number the page checks before it sends
 /// (`MAX_FILE_BYTES` in `ui/file-open.js`; `scripts/test-file-size-limits.mjs` keeps them equal).
 /// Its base64 form plus the request's other fields stays under `MAX_IPC_HTTP_BODY_BYTES`.
-const MAX_SOURCE_BYTES: usize = 10 * 1_048_576;
+const MAX_SOURCE_BYTES: usize = 64 * 1_048_576;
 
 type JsonEntries = [(String, StrictJsonValue)];
 

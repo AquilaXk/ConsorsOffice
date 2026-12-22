@@ -150,7 +150,7 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
 1. `file-open.js` `openDocumentFromBytes(fileName, bytes)`
 2. → `convert_document_format { sourceBase64, action:"decode" }`
 3. → 구조화 모델(`blocks`/`sheets`/`slides`)
-4. → 모듈 적재(10 MiB 한도)
+4. → 모듈 적재(64 MiB 한도)
 
 변경 사항:
 
@@ -159,7 +159,7 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
    - 그다음 `hwpHost.loadFile(bytes, name)`을 호출한다.
 2. rhwp 로드에 실패하면(파싱 오류·미지원) 오류를 표시하고 끝낸다. **조용히 기존 평문 디코드로 대체하지 않는다**(편집 후 저장 시 서식 유실을 숨기지 않기 위함).
    - 사용자가 원하면 "텍스트만 가져오기"를 명시 선택하게 할 수 있다(§8 Q6).
-3. 10 MiB 한도는 `--serve` HTTP 본문 16 MiB와 Base64 팽창 때문에 생긴 값이다. HWP 경로는 IPC를 거치지 않고 iframe으로 직접 가므로 **HWP는 64 MiB**로 올릴 수 있다(값은 §8 Q8). ZIP·OLE 보안 상한은 rhwp 내부 가드에 의존하므로 ConsorsOffice `ZipSecurityGuard` 기준과 동등한지 3단계에서 퍼징 표본으로 확인한다.
+3. 파일 한도는 `--serve` HTTP 본문 96 MiB와 Base64 팽창을 함께 계산해 64 MiB로 둔다(PD-545). HWP 경로는 IPC를 거치지 않고 iframe으로 직접 가므로 같은 64 MiB 상한을 쓴다(값은 §8 Q8). ZIP·OLE 보안 상한은 rhwp 내부 가드에 의존하므로 ConsorsOffice `ZipSecurityGuard` 기준과 동등한지 3단계에서 퍼징 표본으로 확인한다.
 4. "저장하지 않은 편집이 있으면 확인 후 교체"는 `getDocumentState().dirty` 기준으로 판단한다.
 5. 열기는 ConsorsOffice 실행 취소 스냅샷의 한 단위였지만, HWP 문서 상태는 rhwp가 보유한다. 따라서 HWP 열기는 **ConsorsOffice 실행 취소 스택에 넣지 않고**, rhwp 쪽 이력을 초기화하는 새 문서 경계로 취급한다.
 
@@ -556,7 +556,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   - 문자 모양·문단 모양·표 위치가 보존된다(rhwp `exportHwpVerify` 일치).
   - 저장 취소·실패 시 기준선이 바뀌지 않는다(PD-073/074 규칙).
   - 새로고침 후 자동 저장본이 복원된다.
-  - 10 MiB 넘는 HWP 열기 성공.
+  - 64 MiB 한도까지 HWP 열기 경계 확인(기존 10 MiB 초과 파일 포함).
 
 ### 작업 5. 셸 UX 정합: 리본·단축키·탭·테마·인쇄
 

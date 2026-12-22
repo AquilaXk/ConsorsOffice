@@ -25,8 +25,8 @@ use crate::{
     RichNumberFormat, RichParagraph, RichRun, RichTable, TableCellLink,
 };
 
-/// Fail-Closed upper bound on Markdown or plain-text payload size (32 MiB).
-pub(crate) const MAX_MARKDOWN_BYTES: usize = 32 * 1024 * 1024;
+/// Fail-Closed upper bound on Markdown or plain-text payload size (64 MiB, the file-open limit).
+pub(crate) const MAX_MARKDOWN_BYTES: usize = 64 * 1024 * 1024;
 /// Fail-Closed upper bound on total lines scanned per document.
 pub(crate) const MAX_MARKDOWN_LINES: usize = 500_000;
 /// Fail-Closed upper bound on emitted rich blocks per document.

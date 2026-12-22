@@ -9348,3 +9348,17 @@
 - **Alternatives rejected** 고지 문구 전수 제거(저작권 조건 위반), `한글`을 전부 기계 치환(한글 글꼴·한글 자모·숫자(한글) 같은 한국어 문자 표기와 고지 문장까지 훼손), 업스트림 편집기 소스 직접 수정(업스트림 고지 키 제거 금지·로컬 패치 범위 밖).
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-webui-hwp-brand-terms.mjs scripts/test-about-notice.mjs scripts/test-webui-wording-pd440.mjs` 외 관련 Node·전체 Node 스위트, 전체 WebKit DOM 4샤드, `.scratch/shots/{before,after}/` 캡처.
 - **Revisit when** HWP 모듈의 공식 이름을 다시 맞추거나 외부 제품 브랜드 표기를 허용하는 새 제품 정보·도움말 화면을 추가할 때.
+## PD-546: 비-HWP 파일 열기 64 MiB·IPC 본문 96 MiB 상향
+
+- **Status** Implemented (QA 요청 2026-12-22). UI: `crates/consorsoffice-app/ui/{file-open.js,doc-templates.js}`, 엔진·셸: `crates/consorsoffice-app/src/{convert_open.rs,lib.rs,http_server.rs}`, `crates/consorsoffice-desktop/src/{windows.rs,pdf_edit_budget.rs,pdf_edit_job.rs,preview/source.rs,preview/card_source.rs}`, `crates/consorsoffice-formats/src/{native_package.rs,rich_read_text.rs}`, 시험: `scripts/{test-webui-file-open.mjs,test-webui-review-regressions.mjs,test-file-size-limits.mjs}` 외 Rust 시험, 문서: `docs/{policy-decisions.md,format-support.md,architecture.md,DEVELOPMENT.md,product-spec.md,rhwp-integration-design.md}`.
+- **Context** 비-HWP 파일 열기와 변환기 원본은 IPC로 Base64를 보내며 10 MiB 상한이었다. 한글 편집기 경로만 64 MiB였고 PDF 편집 원본과 BASE/BOARD 패키지도 같은 10 MiB에 묶여 있었다. 10 MiB를 넘는 일반 문서는 셸·페이지·엔진이 열기 전에 거부했다.
+- **Decision (`PD-546`)**
+  1. **열기·변환 원본 64 MiB**: `file-open.js` `MAX_FILE_BYTES`와 `MAX_FILE_LABEL`, `convert_open.rs` `MAX_SOURCE_BYTES`, `windows.rs` `MAX_ENGINE_OPEN_BYTES`, `pdf_edit_budget.rs` `MAX_SOURCE_BYTES`, `native_package.rs` `MAX_PACKAGE_BYTES`, `rich_read_text.rs` `MAX_MARKDOWN_BYTES`를 64 MiB로 맞춘다. 한글 편집기 경로의 64 MiB는 그대로 두어 두 경로가 같은 상한을 쓴다. 초과 문구는 새 상한 `64 MiB`를 표시하고 크기와 한도를 MiB 단위로 안내한다(`doc-templates.js` 포함).
+  2. **IPC 본문 96 MiB**: `MAX_IPC_HTTP_BODY_BYTES`를 96 MiB로 올린다. 64 MiB 파일의 Base64(약 85.3 MiB)와 요청 필드가 한 요청에 들어간다. HTTP `POST /api/ipc`·직접 `dispatch_inner`·FFI가 같은 상수를 쓰고, 413 문구도 실제 한도를 계산해 표시한다.
+  3. **메모리 상한 유지**: 상한을 없애지 않는다. 셸은 `read_within`으로 한도+1바이트까지만 읽어 검사 뒤 커진 파일을 거부하고, 엔진은 Base64 길이와 디코드 결과 크기를 먼저 검사하며 업로드 압축 게이트·ZIP/OLE 예산·PDF 워커 메모리 한도는 그대로 둔다.
+  4. **별도 한도 유지**: 문서·슬라이드 비교 파일 10 MiB, 슬라이드 미디어 덱 합계 10 MiB, 나의 템플릿·복구 스냅샷·표 가져오기 10 MiB는 각자 기능 한도라서 바꾸지 않는다.
+- **Why** 일반 문서도 한글 편집기와 같은 64 MiB를 열어 실무 문서와 그림 포함 패키지를 다룰 수 있다. 화면·셸·엔진 상수를 한 값으로 묶어 한쪽만 거부하는 불일치를 막는다.
+- **Trade-offs** 한 요청에서 최대 96 MiB 본문을 받으므로 웹뷰와 엔진이 Base64 문자열과 디코드 버퍼로 수백 MB를 잠시 쓴다. 상한이 폭주를 막지만 64 MiB 파일의 복사·변환 비용은 10 MiB보다 크다.
+- **Alternatives rejected** 바이너리 IPC·Rust 파일 세션 핸들 전면 전환(기존 HTTP·Tauri IPC 계약과 모든 시험 하네스를 함께 바꿔야 해서 최소 변경 범위 밖), 상한 제거(메모리 폭주 방지 상실), 10 MiB 유지(요구 미충족).
+- **Verified by** `node --test scripts/test-file-size-limits.mjs scripts/test-webui-file-open.mjs scripts/test-webui-review-regressions.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 관련 Rust 시험.
+- **Revisit when** 64 MiB를 넘는 파일이나 슬라이드 대용량 미디어 스트리밍을 도입할 때(바이너리 IPC·청크 전송 검토).

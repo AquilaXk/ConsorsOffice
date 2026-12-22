@@ -249,6 +249,7 @@
   "test-webui-phase3-workspace.mjs": 34,
   "test-webui-platform-shortcut-label.mjs": 5,
   "test-webui-print-preview-controls.mjs": 1,
+  "test-webui-print-terms.mjs": 6,
   "test-webui-rendering-fidelity-pd528.mjs": 10,
   "test-webui-review-regressions.mjs": 62,
   "test-webui-ribbon-caret-layout.mjs": 6,

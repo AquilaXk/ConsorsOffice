@@ -377,7 +377,7 @@
         el.setAttribute("title", title);
         el.setAttribute("aria-label", title);
       }
-      syncWordTerms(mod === "DOC" && !isPages, hwp, isPages);
+      syncWordTerms(mod === "DOC" && !isPages, hwp, isPages, mod);
     }
 
     let latestDialogFlavor = { isPages: false, hwp: false };
@@ -434,7 +434,7 @@
 
     // Word terms of the style bar, the zoom buttons and the header/footer tools (DOC only); the other products keep the base words.
     // The Pages window takes the reference app's words for the colors, the highlight, the size and the page number fields.
-    function syncWordTerms(word, hwp, pages = false) {
+    function syncWordTerms(word, hwp, pages = false, mod = "") {
       const colorWord = pages ? "텍스트 색상" : hwp ? "글자 색" : "글꼴 색";
       const highlightWord = word ? "텍스트 강조 색" : pages ? "하이라이트" : "형광펜";
       const sizeWord = hwp ? "글자 크기" : word ? "글꼴 크기" : pages ? "서체 크기" : "글자 크기";
@@ -444,6 +444,9 @@
       if (styleSelect) styleSelect.setAttribute("aria-label", pages ? "단락 스타일 선택" : "스타일 선택");
       const fontSelect = doc.querySelector("#doc-font-select");
       if (fontSelect) fontSelect.setAttribute("aria-label", pages ? "서체 선택" : "글꼴 선택");
+      const isSlide = mod === "SLIDE";
+      const fitWidthWord = hwp ? "폭 맞춤" : pages ? "페이지 너비에 맞추기" : isSlide ? "슬라이드 너비에 맞춤" : "페이지 너비";
+      const fitPageWord = hwp ? "쪽 맞춤" : pages ? "페이지 맞추기" : isSlide ? "창 크기에 맞춤" : "한 페이지";
       const isMac = /mac|iphone|ipad/i.test(String(doc.defaultView?.navigator?.userAgentData?.platform || doc.defaultView?.navigator?.platform || host.navigator?.platform || ""));
       const copilotShortcut = isMac ? "⇧⌘K" : "Ctrl+Shift+K";
       const labels = [
@@ -456,8 +459,8 @@
         ["#doc-font-size-input", sizeWord],
         ["#btn-size-up", `${sizeWord} 크게`],
         ["#btn-size-down", `${sizeWord} 작게`],
-        ["#btn-zoom-fit-width", word ? "페이지 너비" : pages ? "페이지 너비에 맞추기" : "폭 맞춤"],
-        ["#btn-zoom-fit-page", word ? "한 페이지" : pages ? "페이지 맞추기" : "쪽 맞춤"],
+        ["#btn-zoom-fit-width", fitWidthWord],
+        ["#btn-zoom-fit-page", fitPageWord],
         // The Pages window gives ⇧⌘K to 주석 추가 (PD-400), so the copilot is the toolbar button only.
         ["#btn-copilot-toggle", "코파일럿", pages ? "코파일럿" : `코파일럿 (${copilotShortcut})`],
         ['[data-hf-action="page-number"]', word || pages ? "페이지 번호 삽입" : "쪽 번호 삽입"],

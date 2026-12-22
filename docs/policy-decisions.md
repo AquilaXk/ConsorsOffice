@@ -9419,3 +9419,16 @@
 - **Alternatives rejected** 대화상자별로 한글/한셀/영문 표기를 섞어 유지(같은 항목의 이름이 창마다 달라짐), 내부 ID·데이터 속성까지 변경(저장·왕복·시험 계약 불필요 파손).
 - **Verified by** `node --test scripts/test-webui-ms-dialog-terms.mjs scripts/test-webui-doc-image-table-pd251.mjs scripts/test-webui-sheet-page.mjs scripts/test-webui-sheet-page-breaks.mjs scripts/test-webui-sheet-shapes-pd425.mjs scripts/test-webui-slide-parity-pd427.mjs scripts/test-webui-dialog-fill.mjs`, 전체 Node 스위트, `node scripts/check-repo-hygiene.mjs`, 전체 WebKit DOM, `.scratch/shots/`.
 - **Revisit when** HWP 공유 대화상자에서도 DOC 기본값 대신 HWP 명칭이 필요해 모듈별 대화상자 오버라이드를 분리하거나, MS 한국어판 대화상자 실화면으로 추가 항목을 대조할 때.
+
+## PD-551: 인쇄 미리 보기·보기 메뉴 확대 맞춤 용어의 모듈별 공식 분기
+
+- **Status** Implemented (QA 요청 2026-12-22). UI: `crates/consorsoffice-app/ui/{print-preview.js,pages-ui.js,index.html}`, 네이티브 메뉴: `crates/consorsoffice-desktop/src/native_menu.rs`, 시험: `scripts/{test-webui-print-terms.mjs,node-test-weights.json}`, `crates/consorsoffice-desktop/src/native_menu/tests/contracts.rs`, 문서: `docs/parity/slide.md`, `docs/policy-decisions.md`.
+- **Context** 인쇄 미리 보기와 보기 메뉴의 확대 맞춤·쪽 표기가 HWP 용어(`한 쪽`/`두 쪽`/`쪽 맞춤`/`폭 맞춤`/`N / M 쪽`)로 고정돼 있던 것을 PD-496에서 비-HWP에 `페이지` 계열을 적용했으나, 슬라이드는 공식 `창 크기에 맞춤` 대신 `한 페이지`/`페이지 너비`를 쓰고 있었고 상태 표시줄 확대 맞춤 툴팁은 `syncWordTerms` 기본 분기가 HWP 용어(`쪽 맞춤`/`폭 맞춤`)를 SHEET·SLIDE·PDF에 돌려주고 있었다.
+- **Decision (`PD-551`)**
+  1. **인쇄 미리 보기(`print-preview.js`)**: `syncModuleTerms`가 SLIDE에서 맞춤 버튼을 `창 크기에 맞춤`/`슬라이드 너비에 맞춤`으로 바꾼다. HWP는 `한 쪽`/`두 쪽`/`쪽 맞춤`/`폭 맞춤`/`쪽`을 유지하고 Pages는 `페이지 맞추기`/`페이지 너비에 맞추기`, DOC·SHEET·PDF는 `페이지 맞춤`/`페이지 너비`·`페이지` 단위를 쓴다. 모듈 전환 시 그룹 접근성 이름(`페이지`/`쪽` 모양·이동)과 앞뒤 이동 라벨도 같은 단위로 갱신한다.
+  2. **보기 메뉴(`index.html`·`native_menu.rs`)**: SLIDE 메뉴의 `view:zoom-fit-page`/`view:zoom-fit-width`를 DOC·SHEET·PDF 항목에서 분리해 `창 크기에 맞춤`/`슬라이드 너비에 맞춤`으로 표시한다. DOC·SHEET·PDF는 `한 페이지`/`페이지 너비`, Pages는 `페이지 맞추기`/`페이지 너비에 맞추기`, HWP는 `쪽 맞춤`/`폭 맞춤`을 유지한다.
+  3. **상태 표시줄(`pages-ui.js`)**: `syncWordTerms`에 모듈을 넘겨 `#btn-zoom-fit-page`/`#btn-zoom-fit-width`의 `title`·`aria-label`을 HWP(`쪽 맞춤`/`폭 맞춤`), Pages(`페이지 맞추기`/`페이지 너비에 맞추기`), SLIDE(`창 크기에 맞춤`/`슬라이드 너비에 맞춤`), 그 밖의 Office·PDF(`한 페이지`/`페이지 너비`)로 분기하고 HWP 용어 누출을 없앴다.
+- **Trade-offs** 참조 오피스 공식 보기 메뉴에는 프레젠테이션 맞춤 항목이 `창 크기에 맞춤` 하나이지만 우리 창은 너비 맞춤도 제공하므로 참조 앱 표기인 `슬라이드 너비에 맞춤`을 함께 둔다. 스프레드시트 보기 탭에는 한 페이지/페이지 너비 명령이 따로 없어 DOC·PDF와 같은 일반 Office 페이지 용어를 유지한다.
+- **Alternatives rejected** SLIDE 두 맞춤 항목을 같은 `창 크기에 맞춤`으로 중복 표기(두 명령을 구분하지 못함), 상태 표시줄만 HWP 용어 유지(같은 모듈 안에서 메뉴·미리 보기·툴팁 문구 불일치), HWP까지 `페이지` 용어로 통일(한글 공식 `쪽` 용어 훼손).
+- **Verified by** `node --test scripts/test-webui-print-terms.mjs scripts/test-webui-verify-review-pd258.mjs scripts/test-webui-p1-pd492.mjs`, `cargo test -p consorsoffice-desktop native_menu`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 스위트, 전체 WebKit DOM, `.scratch/report-print-terms.md` 전/후 캡처.
+- **Revisit when** 참조 오피스 한국어판 화면에서 슬라이드 너비 맞춤의 공식 항목 이름을 확인하거나 스프레드시트 보기 탭 확대/축소 구성이 바뀔 때.

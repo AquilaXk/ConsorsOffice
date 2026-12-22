@@ -129,6 +129,7 @@
     const mod = activeModuleCode();
     const isHwp = mod === "HWP_EMBED" || mod === "HWP";
     const isPages = mod === "DOC" && doc.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages";
+    const isSlide = mod === "SLIDE";
     const unit = isHwp ? "쪽" : "페이지";
     const singleBtn = $("btn-pp-single");
     const spreadBtn = $("btn-pp-spread");
@@ -139,8 +140,8 @@
     const pageStatus = $("pp-page-status");
     if (singleBtn) singleBtn.textContent = isHwp ? "한 쪽" : "한 페이지";
     if (spreadBtn) spreadBtn.textContent = isHwp ? "두 쪽" : "두 페이지";
-    if (fitWidthBtn) fitWidthBtn.textContent = isHwp ? "폭 맞춤" : isPages ? "페이지 너비에 맞추기" : "페이지 너비";
-    if (fitPageBtn) fitPageBtn.textContent = isHwp ? "쪽 맞춤" : isPages ? "페이지 맞추기" : "페이지 맞춤";
+    if (fitWidthBtn) fitWidthBtn.textContent = isHwp ? "폭 맞춤" : isPages ? "페이지 너비에 맞추기" : isSlide ? "슬라이드 너비에 맞춤" : "페이지 너비";
+    if (fitPageBtn) fitPageBtn.textContent = isHwp ? "쪽 맞춤" : isPages ? "페이지 맞추기" : isSlide ? "창 크기에 맞춤" : "페이지 맞춤";
     if (prevBtn) {
       prevBtn.setAttribute("aria-label", `이전 ${unit}`);
       prevBtn.setAttribute("title", `이전 ${unit}`);

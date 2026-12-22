@@ -763,6 +763,30 @@ fn label_for_separates_hwp_and_office_terms_and_all_menus_stay_synced() {
         label_for(MenuKind::Doc, spec("view:zoom-fit-width")),
         "페이지 너비"
     );
+    assert_eq!(
+        label_for(MenuKind::Sheet, spec("view:zoom-fit-page")),
+        "한 페이지"
+    );
+    assert_eq!(
+        label_for(MenuKind::Sheet, spec("view:zoom-fit-width")),
+        "페이지 너비"
+    );
+    assert_eq!(
+        label_for(MenuKind::Slide, spec("view:zoom-fit-page")),
+        "창 크기에 맞춤"
+    );
+    assert_eq!(
+        label_for(MenuKind::Slide, spec("view:zoom-fit-width")),
+        "슬라이드 너비에 맞춤"
+    );
+    assert_eq!(
+        label_for(MenuKind::Pdf, spec("view:zoom-fit-page")),
+        "한 페이지"
+    );
+    assert_eq!(
+        label_for(MenuKind::Pdf, spec("view:zoom-fit-width")),
+        "페이지 너비"
+    );
     assert_eq!(label_for(MenuKind::Doc, spec("edit:replace")), "바꾸기");
     assert_eq!(
         label_for(MenuKind::Sheet, spec("edit:replace")),

@@ -82,6 +82,7 @@
     "view:split": "studio-cmd:view-split",
     "view:outline": "studio-cmd:view-outline",
     "view:pages-inspector": "pages-inspector",
+    "view:pages-ruler": "studio-cmd:doc-ruler",
     "view:theme-system": "theme:system",
     "view:theme-light": "theme:light",
     "view:theme-dark": "theme:dark",

@@ -166,6 +166,8 @@ test("Pages format sidebar dialog titles and feedback follow the reference names
   await flushAsyncTurns(8);
   assert.equal(byId(h, "doc-cell-border-dialog").open, true);
   assert.equal(byId(h, "doc-cell-border-title").textContent, "테두리 및 채우기");
+  assert.equal(byId(h, "doc-cb-tab-bg").textContent, "채우기");
+  assert.equal(d.querySelector("#doc-cell-border-dialog .dialog-tabs").getAttribute("aria-label"), "테두리 및 채우기");
   byId(h, "doc-cell-border-dialog").close();
   byId(h, "doc-cell-border-dialog").open = false;
 

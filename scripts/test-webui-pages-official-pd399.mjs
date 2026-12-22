@@ -65,6 +65,8 @@ test("the menus come in the reference app's order and hold its items under its n
   assert.ok(view.includes("페이지 너비에 맞추기"));
   assert.deepEqual(view.slice(-2), ["보이지 않는 요소 보기", "단어 수 보기"]);
   assert.ok(view.includes("페이지 썸네일"));
+  assert.ok(view.includes("눈금자 보기"));
+  assert.ok(view.indexOf("눈금자 보기") < view.indexOf("레이아웃 보기"), "눈금자 보기 sits before 레이아웃 보기");
   assert.ok(view.includes("레이아웃 보기"));
   assert.equal(menuRows(h, "도구").includes("주석 추가"), false);
   assert.ok(!menuRows(h, "도구").includes("문서 엔진 성능 진단"), "the engine diagnostic is in the command search only");
@@ -111,11 +113,19 @@ test("the command search of the Pages window uses the same names and keeps the e
   assert.deepEqual(search("단어 수"), ["단어 수 보기"]);
   assert.deepEqual(search("주석"), ["주석 추가"]);
   assert.deepEqual(search("바꾸기"), []);
+  assert.deepEqual(search("다시 실행"), []);
+  assert.ok(search("실행 복귀").includes("실행 복귀"));
+  assert.ok(search("눈금자 보기").includes("눈금자 보기"));
   assert.deepEqual(search("새 메모"), []);
   assert.ok(search("페이지 나누기").includes("페이지 나누기"));
   for (const title of ["날짜 및 시간…", "북마크…", "서체 윈도우", "하이라이트", "워터마크…"]) assert.ok(search(title.replace("…", "")).includes(title), title);
   assert.ok(search("대문자").length >= 3);
   assert.deepEqual(search("인쇄"), [], "no entry says 인쇄");
+  input.value = "찾기 및 대치";
+  input.dispatchEvent({ type: "input" });
+  const replaceResult = [...h.document.querySelectorAll("#cmd-palette-list .cp-item")].find((li) => li.querySelector(".cp-item-label")?.textContent === "찾기 및 대치");
+  assert.ok(replaceResult, "command search finds 찾기 및 대치");
+  assert.match(replaceResult?.querySelector(".cp-item-shortcut")?.textContent || "", /^(?:Ctrl\+Alt\+F|⌥⌘F)$/);
 });
 
 test("the Pages window keys (하이라이트, 북마크) work in the Pages window only", async () => {
@@ -137,6 +147,44 @@ test("the Pages window keys (하이라이트, 북마크) work in the Pages windo
   await flushAsyncTurns(8);
   assert.ok(!runsOf(word).some((r) => r.highlight), "the Word window leaves the key alone");
   assert.equal(byId(word, "doc-bookmark-dialog").open, false);
+});
+
+test("Pages 찾기 및 대치 uses ⌥⌘F and 눈금자 보기 toggles from its menu and native item", async () => {
+  const h = await openPages();
+  const pagesReplace = [...h.document.querySelectorAll('.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="replace"]')][0];
+  assert.equal(pagesReplace?.querySelector(".md-shortcut")?.textContent, "Ctrl+Alt+F");
+  assert.equal(pagesReplace?.querySelector(".md-shortcut")?.getAttribute("data-shortcut-mac"), "⌥⌘F");
+  const ev = h.sandbox.dispatchWindowKeydown({ key: "f", ctrlKey: true, altKey: true });
+  await flushAsyncTurns(8);
+  assert.equal(ev.defaultPrevented, true, "Pages replaces with Ctrl+Alt+F / ⌥⌘F");
+  assert.equal(byId(h, "find-dialog").open, true);
+  assert.equal(byId(h, "find-dialog-title").textContent, "찾기 및 대치");
+  assert.equal(byId(h, "find-replace-row").hidden, false);
+  byId(h, "find-dialog").close();
+  const ignored = h.sandbox.dispatchWindowKeydown({ key: "h", ctrlKey: true });
+  await flushAsyncTurns(4);
+  assert.equal(ignored.defaultPrevented, false, "Pages no longer binds its former Ctrl+H replace key");
+  assert.equal(byId(h, "find-dialog").open, false);
+
+  const ruler = [...h.document.querySelectorAll('.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="doc-ruler"]')][0];
+  assert.ok(ruler, "Pages View menu holds 눈금자 보기");
+  assert.equal(ruler.getAttribute("role"), "menuitemcheckbox");
+  assert.equal(ruler.querySelector(".md-shortcut")?.textContent, "Ctrl+R");
+  assert.equal(ruler.querySelector(".md-shortcut")?.getAttribute("data-shortcut-mac"), "⌘R");
+  await flushAsyncTurns(4);
+  assert.equal(ruler.getAttribute("aria-checked"), "false", "ruler starts hidden like the document window");
+  h.userClick(ruler);
+  await flushAsyncTurns(4);
+  assert.equal(byId(h, "app").dataset.docRuler, undefined, "menu click shows the ruler");
+  assert.equal(ruler.getAttribute("aria-checked"), "true");
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("view:pages-ruler"), true);
+  await flushAsyncTurns(4);
+  assert.equal(byId(h, "app").dataset.docRuler, "hidden", "native item toggles it back");
+  assert.equal(ruler.getAttribute("aria-checked"), "false");
+  const bindings = h.host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
+  assert.ok(bindings.some((b) => b.action === "pages-ruler" && b.keys === "Ctrl+R" && b.flavor === "pages" && b.desktopOnly === true));
+  assert.ok(bindings.some((b) => b.action === "replace" && b.keys === "Ctrl+Alt+F" && b.flavor === "pages"));
+  assert.ok(bindings.some((b) => b.action === "replace" && b.keys === "Ctrl+H" && b.notPages === true));
 });
 
 test("날짜 및 시간, 북마크 and 워터마크 are the word processor's commands, opened from the Pages menus", async () => {

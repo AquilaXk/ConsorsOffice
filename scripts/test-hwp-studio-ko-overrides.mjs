@@ -54,7 +54,8 @@ test("overrides leave no 커맨드 in the upstream ko catalog", { skip: !fs.exis
   assert.equal(out.includes(OLD_TERM), false);
   assert.equal(out.includes("토글"), false);
   assert.ok(out.includes("명령 검색…"));
-  assert.ok(out.includes("글머리표 켜기/끄기"));
+  assert.ok(out.includes("글머리표 적용/해제"));
+  assert.ok(out.includes("문단 번호 적용/해제"));
   assert.ok(out.includes('"ui.sbMessage.filePages": "{p1} — {p2}쪽"'));
   assert.ok(out.includes('"ui.sbMessage.filePagesTimed": "{p1} — {p2}쪽 ({p3}ms)"'));
   assert.ok(out.includes('"ui.sbMessage.newDocPages": "새 문서.hwp — {p1}쪽"'));

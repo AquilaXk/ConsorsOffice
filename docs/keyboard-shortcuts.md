@@ -29,7 +29,7 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 | 링크 | ⌘K | Ctrl+K | 문서·시트·슬라이드 창(사무 프로그램의 표준 키). 입력란 안에서는 그 입력란이 받음. 한글 창은 편집기 자체 키(Ctrl+K,H) |
 | 찾기 | ⌘F | Ctrl+F | 문서·시트·슬라이드·PDF·BASE·BOARD: 찾기 대화상자(`#find-dialog`). 한글: 편집기 찾기. 변환기 등 그 밖: 명령 팔레트 |
 | 이동 | ⌃G | Ctrl+G | 시트 창. macOS는 Control 키(⌘G는 다음 찾기라 쓰지 않는다) |
-| 바꾸기 | ⌃H | Ctrl+H | 문서·시트·슬라이드·BASE(`PD-398`). macOS는 Control 키(⌘H는 시스템 숨기기라 쓰지 않는다). 한글은 편집기 자체 키(Ctrl+F2) |
+| 바꾸기 | ⌃H | Ctrl+H | 문서·시트·슬라이드·BASE(`PD-398`). macOS는 Control 키(⌘H는 시스템 숨기기라 쓰지 않는다). 한글은 편집기 자체 키(Ctrl+F2), Pages는 `⌥⌘F`(Ctrl+Alt+F) |
 | 굵게 | ⌘B | Ctrl+B | |
 | 기울임 | ⌘I | Ctrl+I | |
 | 밑줄 | ⌘U | Ctrl+U | |
@@ -58,15 +58,17 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 
 ## Pages 창
 
-`.pages` 문서 창(`eoDocFlavor="pages"`)에서만 동작하며 6종 모두 macOS 네이티브 메뉴(`MenuKind::Pages`, `items_pages.rs`)에 묶인다(`pages-commands.js`, `PD-399`, `PD-400`).
+`.pages` 문서 창(`eoDocFlavor="pages"`)에서만 동작하며 이 표의 키 모두 macOS 네이티브 메뉴(`MenuKind::Pages`, `items_pages.rs`)에 묶인다(`pages-commands.js`, `PD-399`, `PD-400`, `PD-571`).
 
 | 동작 | macOS | Windows / Linux | 비고 |
 | --- | --- | --- | --- |
+| 찾기 및 대치 | ⌥⌘F | Ctrl+Alt+F | Pages 공식 키(`PD-571`) |
 | 서체 윈도우 | ⌘T | Ctrl+T | 데스크톱 앱만 |
 | 하이라이트 | ⇧⌘H | Ctrl+Shift+H | |
 | 북마크… | ⌥⌘B | Ctrl+Alt+B | |
 | 단어 수 보기 | ⇧⌘W | Ctrl+Shift+W | 데스크톱 앱만 |
 | 보이지 않는 요소 보기(서식 기호) | ⇧⌘I | Ctrl+Shift+I | 데스크톱 앱만 |
+| 눈금자 보기 | ⌘R | Ctrl+R | 데스크톱 앱만. 보기 메뉴·명령 검색(`PD-571`) |
 | 주석 추가 | ⇧⌘K | Ctrl+Shift+K | 코파일럿 대신 주석 추가(`PD-400`) |
 
 ## 찾기·바꾸기 대화상자
@@ -79,7 +81,7 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 | 바꾸기 | Enter (바꿀 내용 입력란) |
 | 닫기 | Esc |
 
-바꾸기는 Ctrl+H다. macOS에서는 ⌘H가 앱 숨기기라 Control 키(⌃H)만 받는다. 한글 창은 편집기 자체 키 Ctrl+F2를 그대로 쓴다.
+바꾸기는 Ctrl+H다. macOS에서는 ⌘H가 앱 숨기기라 Control 키(⌃H)만 받는다. Pages 창은 `⌥⌘F`, 한글 창은 편집기 자체 키 Ctrl+F2를 그대로 쓴다.
 
 ## 도구 대화상자
 
@@ -190,6 +192,7 @@ HWP·HWPX 편집기(rhwp-studio)가 자체로 처리하는 키다. 편집기에 
 | 입력 | 문자표 | Alt+F10 |
 | 입력 | 날짜/시간 문자열 / 코드 / 형식 | Ctrl+K,D / Ctrl+K,C / Ctrl+K,F (PD-447) |
 | 입력 | 필드 입력 | Ctrl+K,E (PD-447) |
+| 서식 | 문단 번호 모양 | Ctrl+K,N (PD-571) |
 | 서식 | 개요 번호 모양 | Ctrl+K,O (PD-447) |
 | 서식 | 개요 적용/해제 | Ctrl+Insert (PD-452) |
 | 표 | 표 나누기 / 표 붙이기 | Ctrl+N,A / Ctrl+N,Z (Ctrl+M,A / Ctrl+M,Z도 된다, PD-447) |

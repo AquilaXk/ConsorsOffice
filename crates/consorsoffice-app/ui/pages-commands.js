@@ -55,6 +55,7 @@
     { id: "arrange:front", title: "맨 앞으로 가져오기", keys: "⇧⌘F", section: "정렬", english: "bring to front" },
     { id: "arrange:back", title: "맨 뒤로 보내기", keys: "⇧⌘B", section: "정렬", english: "send to back" },
     { id: "view:pages-layout", title: "레이아웃 보기", keys: "⇧⌘L", section: "보기", english: "show layout" },
+    { id: "view:pages-ruler", title: "눈금자 보기", keys: "⌘R", section: "보기", english: "show ruler" },
   ]);
   // The key bindings with `flavor: "pages"` (`ribbon-catalog.js`) by action name, each running the native menu item of the same command.
   const SHORTCUT_ITEMS = Object.freeze({
@@ -65,6 +66,7 @@
     "pages-word-count": "tool:review-stats",
     "pages-marks": "view:para-marks",
     "pages-comment": "tool:review-comment",
+    "pages-ruler": "view:pages-ruler",
   });
 
   // The command search entries only this window has; `run` runs a native menu item (`runNativeMenu` of app.js), `fmt` writes a key.

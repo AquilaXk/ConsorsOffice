@@ -57,6 +57,12 @@ test("the 한글 window's file menu and memo use the official names, and about o
   assert.match(html, /<span class="md-label">최근 작업 문서<\/span>/);
   assert.match(html, /<span class="md-label">제품 정보<\/span>/);
   assert.match(html, /data-i18n="command\.insert\.comment\.label">새 메모</);
+  assert.ok(html.includes("<title>HWP 문서</title>"));
+  assert.ok(html.includes('<h1 class="visually-hidden">HWP 문서 편집기</h1>'));
+  for (const cmd of ["format:strike", "format:superscript", "format:subscript"]) {
+    assert.match(html, new RegExp(`data-cmd="${cmd}"`), `HWP format menu has ${cmd}`);
+  }
+  assert.match(html, /data-cmd="format:para-num-shape"[\s\S]*?<span class="md-shortcut">Ctrl\+K,N<\/span>/);
   const overrides = JSON.parse(read("config/rhwp-studio-ko-overrides.json"));
   assert.equal(overrides["command.insert.comment.label"], "새 메모");
 });

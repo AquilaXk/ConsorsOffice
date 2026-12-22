@@ -9447,3 +9447,18 @@
 - **Alternatives rejected** 브리지에서 태그를 평문으로만 처리(서식 소실), 표 편집을 별도 엔진 IPC로 분리(범위 확대·스냅숏 분절), 프록시 URL 무검증 전달(SSRF·오설정 위험), 정책이나 프록시 자격 증명을 UI 스냅숏에 노출(비밀 누출).
 - **Verified by** `node --test scripts/test-copilot-hwp-rich-table.mjs scripts/test-copilot-hwp-rich-table-ui.mjs scripts/test-webui-copilot-enterprise-policy.mjs`, `cargo test -p consorsoffice-desktop enterprise_policy`, `cargo test -p consorsoffice-app --lib copilot`, `cargo fmt --check`, 전체 Node·WebKit DOM 시험, `.scratch/report-copilot-hwp.md`.
 - **Revisit when** HWP 링크·표 스타일·각주 서식 등 새 리치 요소를 추가하거나 기업 정책에 원격 설정 배포·프록시 자동 설정(PAC)을 도입할 때.
+
+## PD-571: 공식 UX 심층 검토 — Pages 찾기·눈금자·문맥 메뉴와 HWP 서식 메뉴·단축키 정리
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,ribbon-catalog.js,pages-commands.js,app.js,app-palette.js,shell-chrome.js,ribbon-tabs.js,doc-context-menu.js,pages-ui.js,find-replace.js}`, HWP: `apps/hwp-studio/{index.html,src/command/official-shortcuts.ts}`, `config/{rhwp-studio-overrides.json,rhwp-studio-ko-overrides.json}`, 네이티브 메뉴: `crates/consorsoffice-desktop/src/native_menu/{items_pages.rs,layout/pages.rs,tests/pages.rs}`, 시험: `scripts/{test-webui-pages-official-pd399.mjs,test-webui-pages-terms.mjs,test-webui-p1-pd493.mjs,test-webui-wording-pd440.mjs,test-hwp-studio-ko-overrides.mjs,test-hwp-studio.mjs,webkit-dom/hwp-menu.mjs}`, 문서: `docs/{keyboard-shortcuts.md,parity/pages.md,parity/hwp.md,office-parity.md,policy-decisions.md}`.
+- **Context** 공식 기준 대조에서 Pages 창은 `찾기 및 대치`에 참조 앱 표에 없는 `⌃H`를 쓰고 있었고, 보기 메뉴에 공식 `눈금자 보기` 항목이 없었으며 명령 검색은 `다시 실행`·공용 문맥 메뉴는 `글꼴…`·`그림 서식/크기…`·이미지 대화상자 제목 `그림`을 그대로 보여 줬다. HWP 웹 메뉴는 네이티브 막대·도구줄에 있는 `취소선`·`위 첨자`·`아래 첨자`와 `문단 번호 모양`의 `Ctrl+K,N` 표시가 빠져 있었고, 문서 제목과 화면 읽기 제목에 외부 프로젝트 이름이 남아 있었다.
+- **Decision (`PD-571`)**
+  1. **Pages 찾기 및 대치**: Pages 창의 `찾기`/`찾기 및 대치` 단축키를 공식 `⌥⌘F`(Windows·Linux `Ctrl+Alt+F`)로 바꾼다. 공용 `Ctrl+H` 바인딩은 `notPages`로 Pages에서 끄고, 웹 메뉴·명령 검색·macOS 네이티브 메뉴(`CmdOrCtrl+Alt+F`)를 같은 키로 맞춘다. 다른 Office 창과 HWP의 `Ctrl+H`/`Ctrl+F2`는 그대로다.
+  2. **Pages 눈금자 보기**: 보기 메뉴와 네이티브 메뉴에 `눈금자 보기` 체크 항목을 더하고 명령 검색·상태 표시줄·리본과 같은 `rulerShown` 상태를 쓴다. 데스크톱 셸에서는 `⌘R`(Ctrl+R)로 켜고 끄며, 브라우저 새로 고침 키는 가로채지 않는다. 상태 표시줄·리본과 명령 검색 항목의 체크 상태도 함께 갱신한다.
+  3. **Pages 문구와 문맥 메뉴**: 명령 검색의 `다시 실행`을 `실행 복귀`로 바꾸고, 문맥 메뉴의 `글꼴…`·`그림 서식/크기…`를 `서체 윈도우…`·`이미지 조절…`로, 이미지 크기 대화상자 제목을 `이미지`로, 셀 테두리 대화상자의 탭과 탭 목록 이름을 `채우기`·`테두리 및 채우기`로 분기한다.
+  4. **HWP 서식 메뉴와 제목**: 웹 메뉴에 `취소선`·`위 첨자`·`아래 첨자`를 도구줄·네이티브 막대와 같게 두고 `문단 번호 모양`에 `Ctrl+K,N`을 표시한다. 글머리표·문단 번호 명령 라벨 오버라이드를 `글머리표 적용/해제`·`문단 번호 적용/해제`로 맞추고, 편집기 문서 제목과 화면 읽기 제목을 `HWP 문서`·`HWP 문서 편집기`로 둔다.
+- **Why** 공식 기준 앱과 다른 키·메뉴 누락을 없애고, 웹·명령 검색·상태 표시줄·macOS 네이티브 메뉴가 같은 이름과 상태를 쓰게 한다. HWP는 같은 편집기가 OS에 따라 다른 서식 메뉴를 보여 주던 차이를 없앤다.
+- **Trade-offs** Pages `Ctrl+R`은 브라우저에서 새로 고침으로 남고 데스크톱 앱에서만 눈금자 토글이다. Pages 문서의 `신규`·`열기`·`최근 사용 열기` 공용 파일 메뉴 이름은 기존 결정(PD-399)대로 두고, 공식 메뉴가 없는 앱 자체 도구 메뉴(`도구`)는 유지한다. HWP 서식 메뉴의 `취소선`·`위 첨자`·`아래 첨자`는 공식 메뉴 대조표에 별도 행이 없는 도구줄 기능이라 표 행은 늘리지 않았다.
+- **Alternatives rejected** Pages에서 `Ctrl+H`를 유지한 채 문구만 바꾸기(공식 키 불일치), `눈금자 보기`를 상태 표시줄에만 두기(메뉴·단축키에서 찾을 수 없음), HWP 네이티브 메뉴에서 세 글자 효과를 빼기(도구줄과 다른 메뉴가 됨), 외부 프로젝트 이름을 고지 문구까지 지우기(라이선스 고지 훼손).
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 테스트, 전체 webkit-dom, `cargo test -p consorsoffice-desktop native_menu`, `.scratch/report-official-ux.md`.
+- **Revisit when** Pages 공용 파일 메뉴 이름(`신규`·`열기`·`최근 사용 열기`)을 창별로 분기하거나, HWP 서식 메뉴 순서를 공식 도움말과 더 세밀하게 맞출 때.

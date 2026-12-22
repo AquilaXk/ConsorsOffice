@@ -122,6 +122,7 @@ fn the_new_items_run_the_commands_the_document_window_already_has() {
         ("view:pages-toc-sidebar", "view-pages-toc"),
         ("edit:pages-paste-match", "paste-text-only"),
         ("edit:pages-delete", "edit-delete"),
+        ("view:pages-ruler", "doc-ruler"),
     ] {
         assert_eq!(
             action(id),
@@ -168,6 +169,8 @@ fn the_template_section_mask_and_thumbnail_items_sit_where_the_reference_menus_h
         ("format:image-mask-remove", "마스크 해제"),
         ("format:image-original-size", "원본 크기"),
         ("view:page-thumbnails", "페이지 썸네일"),
+        ("view:pages-toc-sidebar", "목차 보기"),
+        ("view:pages-ruler", "눈금자 보기"),
         ("view:pages-layout", "레이아웃 보기"),
     ] {
         assert_eq!(label_for(MenuKind::Pages, spec(id)), label, "{id}");
@@ -221,9 +224,10 @@ fn the_bar_uses_the_reference_names_and_keys() {
         ("tool:review-stats", "CmdOrCtrl+Shift+W"),
         ("view:para-marks", "CmdOrCtrl+Shift+I"),
         ("page:break", "CmdOrCtrl+Enter"),
-        ("edit:replace", "Ctrl+H"),
+        ("edit:replace", "CmdOrCtrl+Alt+F"),
         ("edit:redo", "CmdOrCtrl+Shift+Z"),
         ("edit:pages-paste-match", "CmdOrCtrl+Alt+Shift+V"),
+        ("view:pages-ruler", "CmdOrCtrl+R"),
     ] {
         assert_eq!(
             accelerator_for(MenuKind::Pages, spec(id)),

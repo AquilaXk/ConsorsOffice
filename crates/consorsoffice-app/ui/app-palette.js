@@ -221,11 +221,12 @@
       const fmt = (sc) => (typeof formatPlatformShortcut === "function" ? formatPlatformShortcut(sc, mod) : sc);
       const isHwp = activeModule === "HWP", isPages = activeModule === "DOC" && document.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages";
       const undoLabel = isHwp ? "되돌리기" : "실행 취소";
+      const redoLabel = isPages ? "실행 복귀" : "다시 실행";
       const items = [
         { id: "studio-save", module: activeModule, title: "저장", shortcut: fmt("⌘S"), searchKey: "파일 저장 save " + fmt("⌘S") },
         { id: "studio-save-as", module: activeModule, title: "다른 이름으로 저장…", shortcut: fmt("⇧⌘S"), searchKey: "파일 다른 이름으로 저장 save as " + fmt("⇧⌘S") },
         { id: "studio-undo", module: activeModule, title: undoLabel, shortcut: fmt("⌘Z"), searchKey: "편집 " + undoLabel + " 실행 취소 되돌리기 undo " + fmt("⌘Z") },
-        { id: "studio-redo", module: activeModule, title: "다시 실행", shortcut: fmt("⇧⌘Z"), searchKey: "편집 다시 실행 redo " + fmt("⇧⌘Z") },
+        { id: "studio-redo", module: activeModule, title: redoLabel, shortcut: fmt("⇧⌘Z"), searchKey: "편집 " + redoLabel + (isPages ? "" : " 다시 실행") + " redo " + fmt("⇧⌘Z") },
       ];
       for (const [kind, label] of Object.entries(NEW_DOCUMENT_LABELS)) items.push({ id: "window-new-" + kind, module: activeModule, title: "새 문서 · " + label, shortcut: "", searchKey: "새 문서 창 열기 new " + label.toLowerCase() });
       items.push({ id: "file-open", module: activeModule, title: "열기…", shortcut: fmt("⌘O"), searchKey: "파일 열기 open " + fmt("⌘O") });
@@ -246,7 +247,10 @@
       }
       if (activeModule === "DOC" && !isPages) items.push({ id: "doc-mod-toc-update", module: "DOC", title: "목차 업데이트", shortcut: "", searchKey: "입력 문서 목차 업데이트 toc" }, { id: "doc-mod-page-break", module: "DOC", title: "페이지 나누기", shortcut: fmt("⌘Enter"), searchKey: "레이아웃 문서 페이지 나누기 page break " + fmt("⌘Enter") });
       if (isPages) items.push({ id: "doc-mod-toc-update", module: "DOC", title: "목차 업데이트", shortcut: "", searchKey: "삽입 문서 목차 업데이트 toc" }, ...host.__CONSORSOFFICE_PAGES_COMMANDS__.paletteItems(fmt, runNativeMenu));
-      if (activeModule === "DOC" || isHwp || activeModule === "SHEET") items.push({ id: "studio-cmd:find", module: activeModule, title: "찾기", shortcut: fmt("⌘F"), searchKey: "편집 찾기 find " + fmt("⌘F"), run: () => runNativeMenu("edit:find") }, { id: "studio-cmd:replace", module: activeModule, title: isHwp ? "찾아 바꾸기" : isPages ? "찾기 및 대치" : "찾기 및 바꾸기", shortcut: fmt(isHwp ? "⌘F2" : "⌃H"), searchKey: "편집 " + (isPages ? "찾기 및 대치" : "찾기 및 바꾸기 찾아 바꾸기") + " replace " + fmt(isHwp ? "⌘F2" : "⌃H"), run: () => runNativeMenu("edit:replace") });
+      if (activeModule === "DOC" || isHwp || activeModule === "SHEET") {
+        const replaceShortcut = isHwp ? "⌘F2" : isPages ? "Ctrl+Alt+F" : "⌃H";
+        items.push({ id: "studio-cmd:find", module: activeModule, title: "찾기", shortcut: fmt("⌘F"), searchKey: "편집 찾기 find " + fmt("⌘F"), run: () => runNativeMenu("edit:find") }, { id: "studio-cmd:replace", module: activeModule, title: isHwp ? "찾아 바꾸기" : isPages ? "찾기 및 대치" : "찾기 및 바꾸기", shortcut: fmt(replaceShortcut), searchKey: "편집 " + (isPages ? "찾기 및 대치" : "찾기 및 바꾸기 찾아 바꾸기") + " replace " + fmt(replaceShortcut), run: () => runNativeMenu("edit:replace") });
+      }
       if (activeModule === "DOC" || isHwp) {
         const hfItems = isHwp || isPages ? [["mod-header", "머리말", "header", isHwp ? "page:header" : "page:doc-header"], ["mod-footer", "꼬리말", "footer", isHwp ? "page:footer" : "page:doc-footer"]] : [["mod-header", "머리글", "header", "page:doc-header"], ["mod-footer", "바닥글", "footer", "page:doc-footer"]];
         for (const [cmd, title, english, menuId] of [...hfItems, ["para-checklist", "체크리스트", "checklist", "format:para-checklist"], ...(activeModule === "DOC" ? [["insert-image", isPages ? "이미지" : "그림", "image picture", "insert:image"], ["mod-endnote", "미주", "endnote", "insert:endnote"], ["review-accept-all", "모든 변경 내용 수락", "accept all changes", "tool:review-accept-all"], ["review-reject-all", "모든 변경 내용 거부", "reject all changes", "tool:review-reject-all"], ["table-border-bg", isPages ? "테두리 및 채우기" : "테두리 및 음영", "cell border background", "table:border-bg"], ["table-cell-props", isPages ? "표 옵션" : "표 속성", "table cell properties", "table:cell-props"], ["table-col-equal", isPages ? "같은 너비로 열 조절" : "열 너비를 같게", "equal column width", "table:col-equal"]] : [])]) {

@@ -75,6 +75,7 @@ pub const PAGES_ITEMS: &[MenuItemSpec] = &[
         "pages-toc-next"
     ),
     sc!("view:pages-toc-sidebar", "목차 보기", "view-pages-toc"),
+    sc!("view:pages-ruler", "눈금자 보기", "doc-ruler"),
     sc!(
         "insert:section-break",
         "섹션 나누기",
@@ -196,6 +197,7 @@ pub fn copilot_has_no_key(id: &str) -> bool {
 pub fn accelerator(id: &str) -> Option<&'static str> {
     Some(match id {
         "edit:pages-paste-match" => "CmdOrCtrl+Alt+Shift+V",
+        "edit:replace" => "CmdOrCtrl+Alt+F",
         "format:font-dialog" => "CmdOrCtrl+T",
         "format:highlight" => "CmdOrCtrl+Shift+H",
         "insert:pages-bookmark" => "CmdOrCtrl+Alt+B",
@@ -203,6 +205,7 @@ pub fn accelerator(id: &str) -> Option<&'static str> {
         // The reference app's comment key; the copilot gives it up in this window (`copilot_has_no_key`).
         "tool:review-comment" => "CmdOrCtrl+Shift+K",
         "view:para-marks" => "CmdOrCtrl+Shift+I",
+        "view:pages-ruler" => "CmdOrCtrl+R",
         _ => return None,
     })
 }

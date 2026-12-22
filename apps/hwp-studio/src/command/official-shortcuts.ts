@@ -70,6 +70,7 @@ const CHORD_TIMEOUT_MS = 1500;
 export const OFFICIAL_SHORTCUT_LABELS: Readonly<Record<string, string>> = {
   'insert:symbols': 'Ctrl+F10',
   'insert:hyperlink': 'Ctrl+K,H',
+  'insert:bookmark': 'Ctrl+K,B',
   'insert:field': 'Ctrl+K,E',
   'table:insert-row-col': 'Alt+Insert',
   'table:split': 'Ctrl+N,A',
@@ -78,6 +79,7 @@ export const OFFICIAL_SHORTCUT_LABELS: Readonly<Record<string, string>> = {
   'page:section-break': 'Alt+Shift+Enter',
   'page:column-def-break': 'Ctrl+Alt+Enter',
   'page:col-settings': '',
+  'format:para-num-shape': 'Ctrl+K,N',
   'format:toggle-bullet': 'Shift+Ctrl+Delete',
 };
 

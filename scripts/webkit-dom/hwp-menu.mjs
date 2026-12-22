@@ -28,8 +28,14 @@ export const hwpMenuSteps = [
     assert.equal(await shortcut("insert:symbols"), "Ctrl+F10", "문자표");
     assert.equal(await shortcut("insert:hyperlink"), "Ctrl+K,H", "하이퍼링크");
     assert.equal(await shortcut("insert:field"), "Ctrl+K,E", "필드 입력");
+    assert.equal(await shortcut("format:para-num-shape"), "Ctrl+K,N", "문단 번호 모양");
     assert.equal(await shortcut("table:insert-row-col"), "Alt+Insert", "줄/칸 추가하기");
     assert.equal(await shortcut("table:delete-row-col"), "Alt+Delete", "줄/칸 지우기");
+    const format = studio.locator('#menu-bar .menu-item[data-menu="format"]');
+    for (const [cmd, label] of [["format:strike", "취소선"], ["format:superscript", "위 첨자"], ["format:subscript", "아래 첨자"]]) {
+      assert.equal((await format.locator(`.md-item[data-cmd="${cmd}"] .md-label`).textContent()).trim(), label, `${cmd} is in the format menu`);
+    }
+    assert.equal(await studio.locator("h1.visually-hidden").textContent(), "HWP 문서 편집기", "the editor header uses the neutral HWP name");
     assert.equal((await item("view:zoom-dialog").locator(".md-label").textContent()).trim(), "화면 확대/축소");
     assert.equal((await item("table:insert-row-col").locator(".md-label").textContent()).trim(), "줄/칸 추가하기");
     assert.equal(await item("table:insert-row-above").count(), 0, "the six direct row and column items are the two dialogs now");

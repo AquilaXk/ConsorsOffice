@@ -378,6 +378,9 @@
       const pressed = String(rulerShown());
       if (viewRuler.getAttribute("aria-pressed") !== pressed) viewRuler.setAttribute("aria-pressed", pressed);
     }
+    for (const item of document.querySelectorAll('.md-item[data-studio-menu-cmd="doc-ruler"]')) {
+      item.setAttribute("aria-checked", String(rulerShown()));
+    }
   }
 
   function sync() {

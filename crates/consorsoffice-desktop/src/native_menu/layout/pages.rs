@@ -242,6 +242,7 @@ const VIEW_PAGES: MenuSpec = menu(
         "view:pages-inspector",
         "view:page-thumbnails",
         "view:pages-toc-sidebar",
+        "view:pages-ruler",
         "view:pages-layout",
         S,
         THEME,

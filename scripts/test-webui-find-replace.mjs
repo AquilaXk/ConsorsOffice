@@ -48,11 +48,18 @@ test("Ctrl+F opens the find dialog (not the palette), Ctrl+H adds the replace ro
   await flushAsyncTurns(4);
   ctrl(h, "F2");
   assert.equal($(h.document, "find-dialog-title").textContent, "찾아 바꾸기");
+  $(h.document, "find-dialog").close();
   switchModule(h.document, "DOC");
   await flushAsyncTurns(4);
   $(h.document, "doc-editor").dataset.eoDocFlavor = "pages";
-  ctrl(h, "h");
+  assert.equal(ctrl(h, "h").defaultPrevented, false, "Pages uses Option+Command+F, not Ctrl+H");
+  assert.equal($(h.document, "find-dialog").open, false);
+  const pagesReplace = h.sandbox.dispatchWindowKeydown({ key: "f", ctrlKey: true, altKey: true });
+  await flushAsyncTurns(4);
+  assert.equal(pagesReplace.defaultPrevented, true);
+  assert.equal($(h.document, "find-dialog").open, true);
   assert.equal($(h.document, "find-dialog-title").textContent, "찾기 및 대치");
+  assert.equal($(h.document, "find-replace-row").hidden, false);
   assert.equal($(h.document, "find-replace-row").querySelector("label").textContent, "대치할 내용");
   assert.equal($(h.document, "btn-find-replace").textContent, "대치");
   assert.equal($(h.document, "btn-find-replace-all").textContent, "모두 대치");
@@ -68,7 +75,7 @@ test("the shortcut table has no repeated combination within a module and keeps p
   for (const b of table) assert.ok(!(b.module && unscoped.has(b.keys)), `${b.keys} is bound for every module and for ${b.module}`);
   const action = (k) => table.find((b) => b.keys === k)?.action;
   assert.deepEqual([action("Ctrl+F"), action("Ctrl+H"), action("Ctrl+/"), action("Ctrl+P")], ["find", "replace", "palette", "print"]);
-  assert.deepEqual(table.filter((b) => b.action === "replace").map((b) => [b.keys, b.module || ""]), [["Ctrl+H", ""], ["Ctrl+F2", "HWP"]], "Ctrl+F2 stays with the Hangul window only");
+  assert.deepEqual(table.filter((b) => b.action === "replace").map((b) => [b.keys, b.module || ""]), [["Ctrl+H", ""], ["Ctrl+F2", "HWP"], ["Ctrl+Alt+F", "DOC"]], "Ctrl+F2 stays with the Hangul window and Ctrl+Alt+F is the Pages window's key");
   assert.equal(action("Ctrl+K"), "insert-link", "Ctrl+K is the hyperlink of the document, sheet and slide windows");
   assert.equal(action("Ctrl+L"), undefined, "Ctrl+L is the browser address bar");
 });

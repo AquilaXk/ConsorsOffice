@@ -446,6 +446,10 @@
     workspacePanels.setupStudioChromeControls(
       applyZoomPercent,
       (cmd) => {
+        if (cmd === "doc-ruler") {
+          host.__CONSORSOFFICE_RIBBON_TABS__?.runAction?.("doc-ruler");
+          return;
+        }
         if (cmd === "view-zoom" && !RIBBON_CATEGORY_TOOLS[activeModule]) {
           applyZoomPercent(100);
           return;

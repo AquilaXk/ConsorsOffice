@@ -14,13 +14,13 @@
   <!-- 언어팩: 번들 전에 <html lang> 을 고른 로케일로 — 영어 사용자의 첫 페인트 깜빡임 방지 -->
   <script src="./locale-init.js"></script>
   <link rel="icon" href="data:," />
-  <title>rhwp-studio</title>
+  <title>HWP 문서</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
   <div id="studio-root">
     <header id="studio-header">
-      <h1 class="visually-hidden" data-i18n="ui.studioHeader.srLabel">rhwp-studio 문서 편집기</h1>
+      <h1 class="visually-hidden">HWP 문서 편집기</h1>
     <!-- 메뉴바 -->
     <nav id="menu-bar" aria-label="주 메뉴" data-i18n-aria-label="ui.menuBar.ariaLabel">
       <!-- ── 파일 ── -->
@@ -199,11 +199,14 @@
           <div class="md-item" data-cmd="format:bold"><span class="md-icon"></span><span class="md-label" data-i18n="command.format.bold.label">진하게</span><span class="md-shortcut">Ctrl+B</span></div>
           <div class="md-item" data-cmd="format:italic"><span class="md-icon"></span><span class="md-label" data-i18n="command.format.italic.label">기울임</span><span class="md-shortcut">Ctrl+I</span></div>
           <div class="md-item" data-cmd="format:underline"><span class="md-icon"></span><span class="md-label" data-i18n="command.format.underline.label">밑줄</span><span class="md-shortcut">Ctrl+U</span></div>
+          <div class="md-item" data-cmd="format:strike"><span class="md-icon"></span><span class="md-label" data-i18n="command.format.strikethrough.registryLabel">취소선</span></div>
+          <div class="md-item" data-cmd="format:superscript"><span class="md-icon"></span><span class="md-label" data-i18n="command.format.superscript.registryLabel">위 첨자</span></div>
+          <div class="md-item" data-cmd="format:subscript"><span class="md-icon"></span><span class="md-label" data-i18n="command.format.subscript.registryLabel">아래 첨자</span></div>
           <div class="md-sep"></div>
           <div class="md-item disabled" data-cmd="format:char-shape"><span class="md-icon icon-char-shape"></span><span class="md-label" data-i18n="command.format.charShape.label">글자 모양</span><span class="md-shortcut">Alt+L</span></div>
           <div class="md-item disabled" data-cmd="format:para-shape"><span class="md-icon icon-para-shape"></span><span class="md-label" data-i18n="command.format.paraShape.label">문단 모양</span><span class="md-shortcut">Alt+T</span></div>
           <div class="md-sep"></div>
-          <div class="md-item disabled" data-cmd="format:para-num-shape"><span class="md-icon"></span><span class="md-label" data-i18n="command.format.paraNumShape.label">문단 번호 모양</span></div>
+          <div class="md-item disabled" data-cmd="format:para-num-shape"><span class="md-icon"></span><span class="md-label" data-i18n="command.format.paraNumShape.label">문단 번호 모양</span><span class="md-shortcut">Ctrl+K,N</span></div>
           <div class="md-item disabled" data-cmd="format:toggle-bullet"><span class="md-icon"></span><span class="md-label">글머리표 적용/해제</span><span class="md-shortcut">Shift+Ctrl+Delete</span></div>
           <div class="md-item disabled" data-cmd="format:bullet-shape"><span class="md-icon"></span><span class="md-label" data-i18n="command.format.bulletShape.label">글머리표 모양</span></div>
           <div class="md-item disabled" data-cmd="format:outline-shape"><span class="md-icon"></span><span class="md-label">개요 번호 모양</span><span class="md-shortcut">Ctrl+K,O</span></div>

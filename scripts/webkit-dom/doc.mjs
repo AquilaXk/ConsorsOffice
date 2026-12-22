@@ -941,4 +941,57 @@ export const docSteps = [
     await page.keyboard.press("Backspace");
     assert.equal(navigated, false, "consecutive Backspace after deletion must stay in editor without navigating");
   }],
+
+  // PD-571: the Pages window's own official shortcut and menu words in a real WebKit.
+  ["공식 UX Pages: 찾기 및 대치 ⌥⌘F·눈금자 보기 메뉴/네이티브·문맥 메뉴 용어", async (page) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e?.message ?? String(e)));
+    await page.waitForSelector(EDITOR);
+    await page.evaluate(() => {
+      document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
+      window.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
+    });
+    await page.waitForFunction(() => document.getElementById("app")?.dataset.docFlavor === "pages");
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const labels = await page.evaluate(() => {
+      const item = (cmd) => [...document.querySelectorAll(`.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="${cmd}"]`)][0];
+      const replace = item("replace");
+      const ruler = item("doc-ruler");
+      return {
+        replace: replace?.querySelector(".md-shortcut")?.textContent?.trim(),
+        ruler: ruler?.querySelector(".md-shortcut")?.textContent?.trim(),
+        checked: ruler?.getAttribute("aria-checked"),
+        replaceHidden: Boolean(replace?.hidden || replace?.closest("[hidden]")),
+        rulerHidden: Boolean(ruler?.hidden || ruler?.closest("[hidden]")),
+      };
+    });
+    assert.equal(labels.replace, "⌥⌘F");
+    assert.equal(labels.ruler, "⌘R");
+    assert.equal(labels.replaceHidden, false);
+    assert.equal(labels.rulerHidden, false);
+    assert.equal(labels.checked, "false");
+
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "f", code: "KeyF", metaKey: true, altKey: true })));
+    await page.waitForFunction(() => document.getElementById("find-dialog")?.open === true);
+    assert.equal(await page.locator("#find-dialog-title").textContent(), "찾기 및 대치");
+    assert.equal(await page.locator("#find-replace-row").isVisible(), true);
+    await page.evaluate(() => document.getElementById("find-dialog").close());
+
+    await page.evaluate(() => [...document.querySelectorAll('.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="doc-ruler"]')][0].click());
+    await page.waitForFunction(() => !document.getElementById("app").dataset.docRuler);
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="doc-ruler"]')][0].getAttribute("aria-checked")), "true");
+    await page.evaluate(() => window.__CONSORSOFFICE_NATIVE_MENU__("view:pages-ruler"));
+    await page.waitForFunction(() => document.getElementById("app").dataset.docRuler === "hidden");
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="doc-ruler"]')][0].getAttribute("aria-checked")), "false");
+
+    await page.evaluate(() => {
+      const p = document.querySelector("#doc-editor p") || document.getElementById("doc-editor");
+      p.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 120, clientY: 140 }));
+    });
+    await page.waitForSelector("#doc-context-menu:not([hidden])");
+    const menuLabels = await page.$$eval("#doc-context-menu > .md-item > .md-label, #doc-context-menu > .md-sub > .md-label", (els) => els.map((el) => el.textContent.trim()));
+    assert.ok(menuLabels.includes("서체 윈도우…"), `Pages context menu uses 서체 윈도우…: ${JSON.stringify(menuLabels)}`);
+    assert.equal(menuLabels.includes("글꼴…"), false);
+    assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);
+  }],
 ];

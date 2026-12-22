@@ -24,7 +24,7 @@
 | 편집 | 붙여넣기 및 스타일 일치 | 붙여넣기 및 스타일 일치 | 같음 | ui/doc-paste.js, ui/pages-commands.js, native_menu/layout/pages.rs, PD-481 | 웹 `편집` 메뉴·macOS 네이티브 `편집` 메뉴(`⌥⇧⌘V`)·명령 팔레트에 연결해 문서 창의 `텍스트만 유지` 경로를 실행한다 |
 | 편집 | 삭제·모두 선택 | 삭제·모두 선택 | 같음 | ui/doc-paste.js, ui/index.html, native_menu/layout/pages.rs, PD-481 | 웹·macOS 네이티브 `편집` 메뉴에 `삭제`(1단계 실행 취소·읽기 전용 차단)와 `모두 선택`(`Ctrl+A`·`⌘A`)을 연결했다 |
 | 편집 | 찾기 ▸ 찾기 | 찾기 | 같음 | ui/find-doc.js | |
-| 편집 | 찾기 ▸ 찾기 및 대치 | 찾기 및 대치 | 같음 | PD-399 | |
+| 편집 | 찾기 ▸ 찾기 및 대치 | 찾기 및 대치 | 같음 | ui/ribbon-catalog.js, ui/app-palette.js, native_menu/items_pages.rs, PD-399, PD-571 | 공식 키 `⌥⌘F`(Ctrl+Alt+F)를 웹·명령 검색·네이티브 메뉴·단축키에 연결했다 |
 | 편집 | 맞춤법 | — | 범위 밖 | PD-396 | 허용 라이선스 한국어 사전 없음(QA 결정) |
 | 편집 | 변환 ▸ 대문자로·소문자로·첫 글자를 대문자로 | ≠? 대문자로·소문자로·첫 글자를 대문자로 | 같음 | ui/doc-text-case.js, ui/index.html, native_menu/layout/pages.rs, PD-405 | 웹·네이티브 `편집 ▸ 변환` 3개 항목이 모두 구현·연결돼 있다. 한국어 설명서가 항목 이름을 싣지 않아 문구 대조만 `≠?`(TODO) |
 | 편집 | 변경 내용 추적 | — | 같음 | ui/doc-notes-ui.js | 도구 메뉴의 변경 내용 추적·모두 수락·모두 거부 |
@@ -63,7 +63,7 @@
 | 포맷 ▸ 텍스트 | 문단 스타일 | ≠ 단락 스타일·스타일 관리… | 같음 | ui/doc-styles.js, ui/pages-toc-sidebar.js, PD-484, PD-492 | 포맷 사이드바 `단락 스타일` 목록에 기본 스타일과 사용자 지정 스타일을 함께 표시하고 `스타일 관리…`로 바로 연다(공식 `단락 스타일` 기준 확정) |
 | 포맷 ▸ 표 | 위에 행 추가·아래에 행 추가·앞에 열 추가·뒤에 열 추가·행 삭제·열 삭제 | 같은 6개 | 같음 | ui/doc-table.js, PD-399 | 설명서의 표 행·열 쪽에서 6개 이름이 모두 같음을 확인(출처 52) |
 | 포맷 ▸ 표 | 셀 병합·병합 해제 | 셀 병합·셀 병합 해제 | 같음 | ui/doc-table.js | |
-| 포맷 ▸ 표 | 열 너비를 같게·테두리·셀 속성 | ≠ 같은 너비로 열 조절·테두리 및 채우기·표 옵션 | 같음 | ui/doc-table-style.js, native_menu/items_pages.rs, ui/index.html, ui/app-palette.js, PD-496 | 웹·macOS 네이티브 메뉴와 명령 검색, 완료 안내가 Pages 공식 용어를 쓴다 |
+| 포맷 ▸ 표 | 열 너비를 같게·테두리·셀 속성 | ≠ 같은 너비로 열 조절·테두리 및 채우기·표 옵션 | 같음 | ui/doc-table-style.js, ui/pages-ui.js, native_menu/items_pages.rs, ui/index.html, ui/app-palette.js, PD-496, PD-571 | 웹·macOS 네이티브 메뉴, 명령 검색, 완료 안내와 테두리 대화상자 탭(`테두리`·`채우기`)이 Pages 공식 용어를 쓴다 |
 | 포맷 ▸ 표 | 정렬·수식(합계) | ≠ 오름차순·내림차순 정렬·합계 | 같음 | ui/doc-table-tab.js, ui/doc-table.js, native_menu/items_pages.rs, PD-490 | 웹과 macOS 네이티브 메뉴에서 한글 용어 누출(`블록 합계`)을 `합계`로 치환했다 |
 | 포맷 ▸ 이미지 | 마스크 편집 | 마스크 편집 | 같음 | ui/doc-word-image.js, PD-453 | 공식 이름 확인(출처 75): 구판 한국어 도움말이 `포맷 속성의 이미지 패널에서 마스크 편집`을 적는다. 15.x 설명서는 이미지를 두 번 눌러 나오는 마스크 제어기와 `완료`를 적는다(출처 71). 마스크는 사각 자르기 값(범위 검사)이고 `.pages` 저장 때 `그림 배치` 경고가 난다 |
 | 포맷 ▸ 이미지 | 재설정(마스크 제어기)·이미지 재설정 | ≠ 마스크 해제 | 같음 | ui/doc-word-image.js, PD-453 | 공식 쪽에 `마스크 해제`가 없다. 마스크 제어기의 `재설정`과 이미지 조절 윈도우의 `이미지 재설정`이 원래대로 돌린다(출처 71, 75). 결정: 우리 `마스크 해제`를 `재설정` 별칭으로 두고 구성 차이로 센다 |
@@ -77,7 +77,7 @@
 | 정렬 | 워터마크 | 워터마크… | 같음 | ui/doc-word-layout.js, PD-399 | 기준 앱에서도 배경 대상체라 이 메뉴에 둠 |
 | 보기 | 페이지 썸네일 | 페이지 썸네일 | 같음 | ui/pages-thumbs.js, ui/pages-toc-sidebar.js, ui/doc-page-overlays.js, PD-453, PD-478 | 공식 이름 확인(출처 70). 왼쪽 열에 쪽마다 인쇄 미리 보기의 쪽 렌더를 줄여 그리고(쪽 번호·구역별 배경색 포함) 누르면 그 쪽으로 간다(최대 500쪽). 썸네일 끌어 옮기기 및 `Alt+↑/↓`로 쪽 순서를 한 단계 실행 취소로 바꾸며 여러 쪽에 걸친 블록은 거부한다. 문서 사이드바 구역 탭의 `섹션 배경`으로 구역별 배경색을 지정·지우기하고 ODT 다중 마스터 페이지로 왕복한다 |
 | 보기 | 목차 보기 | 목차 보기 | 같음 | ui/pages-toc-sidebar.js, ui/pages-thumbs.js, PD-478 | 공식 설명서(출처 73)의 왼쪽 사이드바 `목차` 탭(`보기 ▸ 목차 보기`, 제목 클릭 이동·`편집` 수준 선택·`목차 삽입`)과 포맷 사이드바 `목차` 탭을 구현했다 |
-| 보기 | 눈금자 보기 | — | 같음 | ui/doc-runs-ui.js | 가로·세로 눈금자 상시 표시 |
+| 보기 | 눈금자 보기 | 눈금자 보기 | 같음 | ui/index.html, ui/ribbon-catalog.js, ui/pages-commands.js, ui/ribbon-tabs.js, native_menu/items_pages.rs, PD-571 | 가로·세로 눈금자를 함께 켜고 끈다(기본 숨김). 보기 메뉴·명령 검색·상태 표시줄·`⌘R`(Ctrl+R, 데스크톱 앱만)이 같은 상태를 쓴다 |
 | 보기 | 레이아웃 보기 | 레이아웃 보기 | 같음 | ui/doc-object-layer.js, ui/content.css, PD-471 | 공식 이름 확인(출처 97). 본문·머리글·바닥글·표·개체 경계선 안내(`pages-layout-view`)를 토글한다 |
 | 보기 | 보이지 않는 요소 보기 | 보이지 않는 요소 보기 | 같음 | ui/doc-status-text.js, PD-399 | ⇧⌘I |
 | 보기 | 단어 수 보기 | 단어 수 보기 | 같음 | ui/doc-word-count.js, PD-399 | ⇧⌘W |
@@ -87,7 +87,7 @@
 | 공유 | 공동 작업·공유 | — | 범위 밖 | PD-393 | 클라우드 공동 편집 |
 | 윈도우 | 윈도우 메뉴(최소화·확대·모두 앞으로) | 최소화·확대·모두 앞으로 가져오기·닫기 | 같음 | crates/consorsoffice-desktop/src/native_menu/layout.rs, native_menu.rs, PD-481 | macOS 네이티브 `윈도우` 메뉴에 `최소화`·`확대`(활성 창 최대화 전환)·`모두 앞으로 가져오기`(모든 창 복원·표시·활성 창 최상단 유지)·`닫기`를 구현했다 |
 | 도움말 | Pages 도움말 | ≠ 제품 정보… | 일부 | ui/index.html | 앱 정보만 |
-| 사이드바 ▸ 포맷 | 텍스트 탭(스타일·레이아웃) | 포맷 속성 | 같음 | ui/pages-ui.js, ui/pages-inspector-extras.js, ui/pages-object-tabs.js, PD-399, PD-492 | 선택 개체별 맥락 단일 `tablist`(일반 텍스트 3탭·`.eo-doc-toc` 목차 진입 시 4탭·이미지/차트 2탭·도형/표 3탭), `cm` 단위 통일, 여백 폴백 `2.0cm`, 기본 글꼴 크기 `11.0pt`, `섹션 1` 표기를 적용했다 |
+| 사이드바 ▸ 포맷 | 텍스트 탭(스타일·레이아웃) | 포맷 속성 | 같음 | ui/pages-ui.js, ui/pages-inspector-extras.js, ui/pages-object-tabs.js, ui/doc-context-menu.js, PD-399, PD-492, PD-571 | 선택 개체별 맥락 단일 `tablist`(일반 텍스트 3탭·`.eo-doc-toc` 목차 진입 시 4탭·이미지/차트 2탭·도형/표 3탭), `cm` 단위 통일, 여백 폴백 `2.0cm`, 기본 글꼴 크기 `11.0pt`, `섹션 1` 표기를 적용했다. 문맥 메뉴와 이미지 크기 대화상자도 `서체 윈도우…`·`이미지 조절…`·`이미지`를 쓴다 |
 | 사이드바 ▸ 포맷 | 텍스트 탭 ▸ 더 보기 | ≠? 추가 | 같음 | ui/pages-ui.js, ui/pages-toc-sidebar.js, ui/index.html, rich_writers.rs, rich_read_ooxml.rs, rich_read_odt.rs, PD-399, PD-484, PD-488 | `#pages-pane-more`에 대문자·합자·기준선 이동·첫 글자 확대·윤곽선 및 그림자·페이지 나누기(새 페이지 시작·다음 단락 유지·줄 유지·첫/마지막 줄 분리 방지, `keepNext`·`keepLines`·`widowControl` DOCX/ODT 직렬화 왕복)·단락 테두리 및 규칙(`단락 테두리 및 규칙…`)을 모두 제공한다. 탭 이름(`추가` vs `더 보기`)은 설명서 미확인(`≠?`, TODO) |
 | 사이드바 ▸ 포맷 | 이미지·도형·표·차트 탭 | 이미지·도형·표·차트 | 같음 | ui/pages-object-tabs.js, ui/pages-ui.js, ui/index.html, PD-488, PD-496 | 포맷 사이드바에 개체별 `이미지`·`도형`·`표`·`차트` 탭을 두고 해당 개체 선택 시 자동 전환·속성 실시간 편집(이미지 줄 바꿈/마스크/회전/대칭/자르기/대체 텍스트, 도형·텍스트 상자 채우기/테두리/두께/크기/정렬·도형 스타일, 표 행·열/병합/테두리 및 채우기/표 옵션/정렬/합계, 차트 종류/제목/범례/재편집)을 제공한다 |
 | 사이드바 ▸ 문서 | 문서 ▸ 용지·여백·머리글·꼬리말·방향 | 문서 | 같음 | ui/pages-ui.js, PD-431 | |

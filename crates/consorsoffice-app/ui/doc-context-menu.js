@@ -265,7 +265,7 @@
           { label: "복사", icon: "copy", edits: false, run: () => runClipboardCommand?.("clip-copy", runWithUndo) },
           { label: "붙여넣기", icon: "paste", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-paste", runWithUndo); } },
           { sep: true },
-          { label: "글꼴…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__CONSORSOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
+          { label: "서체 윈도우…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__CONSORSOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
           { label: "단락…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__CONSORSOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
           { sep: true },
           { label: "링크 추가…", icon: "link", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
@@ -348,7 +348,7 @@
         if (focusAlt) document.getElementById("doc-image-alt")?.focus?.();
       };
       const items = [
-        { label: "그림 서식/크기…", edits: true, run: () => openSize(false) },
+        { label: isPages ? "이미지 조절…" : "그림 서식/크기…", edits: true, run: () => openSize(false) },
         { label: "대체 텍스트…", edits: true, run: () => openSize(true) },
         {
           label: "텍스트 줄 바꿈",

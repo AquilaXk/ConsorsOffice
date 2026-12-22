@@ -391,8 +391,12 @@
       ["doc-watermark-dialog", [["#doc-wm-title", "워터마크", () => "인쇄된 워터마크"]]],
       ["doc-comment-dialog", [["#doc-comment-dialog-title", "주석 추가", () => "새 메모"]]],
       ["doc-para-border-dialog", [["#doc-pb-title", "단락 테두리 및 규칙", () => "테두리 및 음영"]]],
-      ["doc-cell-border-dialog", [["#doc-cell-border-title", "테두리 및 채우기", (hwp) => (hwp ? "셀 테두리/배경" : "테두리 및 음영")]]],
+      ["doc-cell-border-dialog", [
+        ["#doc-cell-border-title", "테두리 및 채우기", (hwp) => (hwp ? "셀 테두리/배경" : "테두리 및 음영")],
+        ["#doc-cb-tab-bg", "채우기", () => "음영"],
+      ]],
       ["doc-table-props-dialog", [["#doc-table-props-title", "표 옵션", (hwp) => (hwp ? "표/셀 속성" : "표 속성")]]],
+      ["doc-image-size-dialog", [["#doc-image-size-title", "이미지", () => "그림"]]],
       ["slide-fmt-dialog", [["#slide-fmt-dialog-title", "도형 스타일", () => "도형 서식"]]],
       ["symbol-picker-dialog", [["#symbol-picker-title", "기호", (hwp) => (hwp ? "문자표" : "기호")]]],
     ]);
@@ -406,6 +410,9 @@
       }
       if (dialogId === "doc-bookmark-dialog") {
         doc.querySelector("#doc-bm-list")?.setAttribute("aria-label", isPages ? "북마크 목록" : "책갈피 목록");
+      }
+      if (dialogId === "doc-cell-border-dialog") {
+        doc.querySelector("#doc-cell-border-dialog .dialog-tabs")?.setAttribute("aria-label", isPages ? "테두리 및 채우기" : "테두리 및 음영");
       }
     }
 

@@ -92,9 +92,13 @@
       return out;
     }
 
-    function run(mod, operations) {
+    function run(mod, operations, options = {}) {
       const planner = planners[mod];
-      const cursor = createCursor();
+      // 한 턴 안의 여러 구간이 같은 커서를 이어 쓰면 부르는 쪽(`copilot-real-turn.js`)이 만들고 정리한다.
+      const sharedCursor = options?.cursor || null;
+      const ownsCursor = !sharedCursor;
+      const cursor = sharedCursor || createCursor();
+      const resume = Boolean(sharedCursor && options?.resume);
       const actuator = host.__CONSORSOFFICE_COPILOT_ACTUATOR__.createActuator({ document, win });
       let abort = null;
       let typing = null;
@@ -674,9 +678,11 @@
         try {
           cursor.show();
           cursor.setStatus?.("editing");
-          deps.onPresenceCursor?.(cursor);
-          const shell = screenRectOf(document.getElementById("eo-copilot-shell"));
-          cursor.place(shell ? shell.left + 24 : 640, shell ? shell.top + 120 : 200);
+          if (!resume) {
+            deps.onPresenceCursor?.(cursor);
+            const shell = screenRectOf(document.getElementById("eo-copilot-shell"));
+            cursor.place(shell ? shell.left + 24 : 640, shell ? shell.top + 120 : 200);
+          }
           for (const op of operations) {
             guard();
             const plan = planner.plan(op);
@@ -696,15 +702,17 @@
             completed += 1;
             locations.push(...plan.locations);
           }
-          if (!abort && !failure && typeof cursor.exit === "function") {
+          if (ownsCursor && !abort && !failure && typeof cursor.exit === "function") {
             const reducedMotion = Boolean(win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
             await cursor.exit({ reducedMotion });
           }
         } finally {
           for (const type of handEvents) document.removeEventListener(type, onHands, true);
-          deps.onPresenceCursor?.(null);
-          cursor.hide();
-          cursor.destroy();
+          if (ownsCursor) {
+            deps.onPresenceCursor?.(null);
+            cursor.hide();
+            cursor.destroy();
+          }
           actuator.dispose();
           restoreUser();
         }

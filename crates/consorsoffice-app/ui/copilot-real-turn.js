@@ -9,7 +9,7 @@
   "use strict";
 
   function createRealTurn(deps) {
-    const { real, performer, applyOperations, restoreSnapshot, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun } = deps;
+    const { real, performer, applyOperations, restoreSnapshot, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win } = deps;
 
     async function apply(mod, mode, operations, turnId, segments, beforeSnap) {
       const state = { stopped: false, discarded: false };
@@ -17,15 +17,37 @@
       let applied = false;
       let interrupted = false;
       let handed = false;
+      let skippedExit = false;
       const locations = [];
+      // 한 턴 안의 실제 구간과 연출 구간이 같은 커서 인스턴스와 위치를 이어 쓴다.
+      const cursor = typeof createCursor === "function" ? createCursor() : null;
+      let cursorStarted = false;
+      let cursorCleaned = false;
+      const runOptions = () => (cursor ? { cursor, resume: cursorStarted } : undefined);
+      const finishCursor = async (animateExit) => {
+        if (!cursor || cursorCleaned) return;
+        cursorCleaned = true;
+        try {
+          if (cursorStarted && animateExit && typeof cursor.exit === "function") {
+            const reducedMotion = Boolean(win?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+            await cursor.exit({ reducedMotion });
+          }
+        } finally {
+          if (cursorStarted) onPresenceCursor?.(null);
+          cursor.hide?.();
+          cursor.destroy?.();
+        }
+      };
       setActiveRun({
         stop() {
           state.stopped = true;
           current?.stop();
+          cursor?.interrupt?.();
         },
         discard() {
           state.discarded = true;
           current?.discard();
+          cursor?.interrupt?.();
         },
       });
       const internal = async (ops) => {
@@ -38,9 +60,11 @@
         for (let i = 0; i < segments.length && !state.stopped && !state.discarded; i += 1) {
           const { real: byHand, ops } = segments[i];
           if (byHand) {
-            current = real.run(mod, ops);
+            current = real.run(mod, ops, runOptions());
+            cursorStarted = cursorStarted || Boolean(cursor);
             const res = await current.done;
             current = null;
+            if (res.aborted || res.failure) skippedExit = true;
             locations.push(...res.locations);
             applied = applied || res.completed > 0;
             handed = handed || res.completed > 0;
@@ -53,9 +77,11 @@
               break;
             }
           } else {
-            current = performer.perform(mod, ops);
+            current = performer.perform(mod, ops, runOptions());
+            if (current.active !== false) cursorStarted = cursorStarted || Boolean(cursor);
             const res = await current.done;
             current = null;
+            if (res.interrupted || res.discarded) skippedExit = true;
             if (res.discarded) state.discarded = true;
             else if (res.operations.length > 0) await internal(res.operations);
             if (res.interrupted) interrupted = true;
@@ -65,11 +91,24 @@
         if (state.stopped) interrupted = true;
         if (handed) afterReal(mod);
       } catch (error) {
+        try {
+          await finishCursor(false);
+        } catch { /* 원래 오류를 남긴다 */ }
         endGroup();
         endRun();
         throw error;
       }
+      let cleanupError = null;
+      try {
+        await finishCursor(!state.stopped && !state.discarded && !skippedExit);
+      } catch (error) {
+        cleanupError = error;
+      }
       endGroup();
+      if (cleanupError) {
+        endRun();
+        throw cleanupError;
+      }
       try {
         if (state.discarded && applied) {
           await restoreSnapshot(beforeSnap, undefined, { keepProtections: true, source: "internal-rollback" });
@@ -289,6 +328,9 @@
       },
       setActiveRun: deps.setActiveRun,
       endRun: deps.endRun,
+      createCursor: deps.createCursor,
+      onPresenceCursor: deps.onPresenceCursor,
+      win: host,
     });
     return { segment: real.segment, apply: turn.apply };
   }

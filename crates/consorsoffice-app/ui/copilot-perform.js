@@ -344,13 +344,17 @@
     // 임시로 가린 요소(`copilot.css`의 `.eo-copilot-ghost`). 문서 블록의 번호는 그대로 둔다.
     const hide = (el) => toggleClass(el, "eo-copilot-ghost", true);
 
-    function perform(mod, operations) {
+    function perform(mod, operations, options = {}) {
       const targets = collectTargets(mod, operations);
       const reduced = Boolean(isReducedMotion?.());
       if (reduced || targets.length === 0) {
         return { done: Promise.resolve({ operations: cutOperations(operations, targets, null), completed: true, discarded: false }), stop() {}, discard() {}, active: false };
       }
-      const cursor = createCursor();
+      // 한 턴 안의 여러 구간이 같은 커서를 이어 쓰면 부르는 쪽(`copilot-real-turn.js`)이 만들고 정리한다.
+      const sharedCursor = options?.cursor || null;
+      const ownsCursor = !sharedCursor;
+      const cursor = sharedCursor || createCursor();
+      const resume = Boolean(sharedCursor && options?.resume);
       const scenes = host.__CONSORSOFFICE_COPILOT_TIMELINE__.createScenePlayer(cursor.timing);
       let stopped = false;
       let discarded = false;
@@ -690,9 +694,11 @@
         try {
           cursor.show();
           cursor.setStatus?.(mod === "PDF" ? "reading" : "editing");
-          deps.onPresenceCursor?.(cursor);
-          const rect = document.getElementById("eo-copilot-shell")?.getBoundingClientRect?.();
-          cursor.place(rect ? rect.left + 24 : 640, rect ? rect.top + 120 : 200);
+          if (!resume) {
+            deps.onPresenceCursor?.(cursor);
+            const rect = document.getElementById("eo-copilot-shell")?.getBoundingClientRect?.();
+            cursor.place(rect ? rect.left + 24 : 640, rect ? rect.top + 120 : 200);
+          }
           for (const target of targets) {
             if (stopped) {
               cutAt = { target, typed: 0, unstarted: true };
@@ -704,15 +710,17 @@
               break;
             }
           }
-          if (!stopped && !discarded && typeof cursor.exit === "function") {
+          if (ownsCursor && !stopped && !discarded && typeof cursor.exit === "function") {
             await cursor.exit({ reducedMotion: reduced });
           }
         } finally {
           // 오류가 나도 손 감지 리스너, 포인터, 임시로 쓴 글은 정리한다.
           for (const type of handEvents) document.removeEventListener(type, onHands, true);
-          deps.onPresenceCursor?.(null);
-          cursor.hide();
-          cursor.destroy();
+          if (ownsCursor) {
+            deps.onPresenceCursor?.(null);
+            cursor.hide();
+            cursor.destroy();
+          }
           revertCosmetics();
         }
         return { operations: discarded ? [] : cutOperations(operations, targets, cutAt), completed: cutAt === null, interrupted: cutAt !== null, discarded };

@@ -19,6 +19,7 @@
   "test-command-history.mjs": 1,
   "test-commit-messages.mjs": 1,
   "test-copilot-bridge-controls.mjs": 1,
+  "test-copilot-cursor-continuity.mjs": 1,
   "test-copilot-cursor-pd268.mjs": 26,
   "test-copilot-diff-pd268.mjs": 1,
   "test-copilot-doc-structure-pd386.mjs": 61,

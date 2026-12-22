@@ -9362,3 +9362,16 @@
 - **Alternatives rejected** 바이너리 IPC·Rust 파일 세션 핸들 전면 전환(기존 HTTP·Tauri IPC 계약과 모든 시험 하네스를 함께 바꿔야 해서 최소 변경 범위 밖), 상한 제거(메모리 폭주 방지 상실), 10 MiB 유지(요구 미충족).
 - **Verified by** `node --test scripts/test-file-size-limits.mjs scripts/test-webui-file-open.mjs scripts/test-webui-review-regressions.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 관련 Rust 시험.
 - **Revisit when** 64 MiB를 넘는 파일이나 슬라이드 대용량 미디어 스트리밍을 도입할 때(바이너리 IPC·청크 전송 검토).
+
+## PD-548: 우측 도킹 패널 동시 열기 폭 배분·좁은 패널 줄바꿈 및 도킹 대화상자 겹침 해소
+
+- **Status** Implemented (QA 요청 2026-12-22). UI: `crates/consorsoffice-app/ui/{sheet-dialog-kit.js,shell.css,content.css}`, 시험: `scripts/{test-webui-right-dock-pd548.mjs,node-test-weights.json,webkit-dom/right-panels-pd548.mjs,webkit-dom/run.mjs}`, 문서: `docs/policy-decisions.md`.
+- **Context** `#pages-inspector`·`#doc-review-pane`·`#print-preview-pane`·`#eo-copilot-shell`을 함께 열면 `data-eo-right-dock-dense` 외부 패널 폭 규칙이 `:has(> #...)`의 ID 특이도에 밀려 적용되지 않았고, 좁은 공유 트랙에서 포맷 패널은 80px까지 줄어 버튼·숫자 입력·탭이 잘렸다. 인쇄 미리 보기 도구줄 그룹은 한 줄 고정으로 `페이지 맞춤` 단추가 패널 밖으로 넘쳤고, 검토 창 머리글은 제목·건수·닫기 단추가 한 줄에 들어가지 못해 말줄임됐다. 960px 최소 창에서 네 패널을 모두 열면 내부 사이드 트랙이 캔버스를 넘어 인쇄 미리 보기와 겹쳤으며 페이지 영역 폭이 0에 가까워졌다.
+- **Decision (`PD-548`)**
+  1. **동시 열기 상태의 2패스 폭 동기화**: `sheet-dialog-kit.js` `syncRightDockOffset`은 보이는 우측 패널이 2개 이상이면 먼저 `data-eo-right-dock-dense`를 설정한 뒤 `.doc-studio-grid` 폭을 읽는다. 사이드 트랙 하한은 검토 창 조합 128px·검토+코파일럿 150px·그 외 232px로 두고, `(gridWidth - overhead - 48) / 2` 상한으로 캔버스 안에 48px 이상 본문 여유를 남긴다. `data-eo-side-compact`(228px 이하)와 `data-eo-side-tight`(180px 이하)로 머리글과 행 줄바꿈을 나눠 적용한다.
+  2. **외부 패널 폭 규칙 특이도·미리 보기 줄바꿈**: `shell.css`의 dense 인쇄 미리 보기·코파일럿 규칙에 `:has(...)`와 같은 ID 특이도를 주고, 두 외부 패널이 함께 열리면 인쇄 미리 보기 `clamp(220px, 24vw, 286px)`·코파일럿 `clamp(260px, 28vw, 320px)`로 뷰포트에 맞춰 줄인다. `.print-preview-group`은 내부에서 줄바꿈해 도구 단추가 패널 밖으로 나가지 않게 했다.
+  3. **좁은 패널·도킹 대화상자 배치**: 검토 창 머리글은 건수 줄을 제목 아래로 내리고, 좁은 포맷·검토 패널은 여백·탭·숫자 행을 줄바꿈하며 닫기 단추 최소 폭을 낮춘다. 1024px 이하에서는 코파일럿 입력 카드 여백과 모델·모드 단추 안쪽 여백을 줄여 모델 이름 말줄임을 막고, 도킹 대화상자 행도 줄바꿈해 `--right-dock-offset`으로 밀린 좁은 폭에서 단추가 잘리지 않게 했다. 기존 디자인 토큰만 추가로 사용했다.
+- **Why** 동시에 열 수 있는 우측 패널 조합 모두에서 겹침·잘림 없이 각 패널을 조작할 수 있고, 페이지는 가로 스크롤로 열람할 수 있는 최소 폭을 유지한다.
+- **Trade-offs** 4패널 동시 열기에서는 페이지 본문이 960px 창 기준 약 161px 보이는 가로 스크롤 영역으로 줄어들며, 좁은 사이드 패널은 세로 스크롤이 늘어난다. 2패널 조합(포맷+코파일럿 등)의 기존 232px 이상 폭과 문서 전체 폭 예산은 유지했다.
+- **Verified by** `node scripts/check-repo-hygiene.mjs`(기존 `third_party/rhwp` 로컬 수정 차이 외 0건), `node scripts/check-commit-messages.mjs`, `node --test scripts/test-webui-right-dock-pd548.mjs`, 전체 Node 스위트(3,995건 중 3,960 통과·33 생략·기존 HWP 번들 1건·`third_party/rhwp` 1건 실패), 전체 WebKit DOM 4샤드(DOC 164단계 전부 통과, 기존 HWP 16건·SLIDE 수식 1건 실패), `.scratch/panels-before/`·`.scratch/right-panel-captures/` 캡처와 `.scratch/docked-probe/`.
+- **Revisit when** 3개 이상 우측 패널을 동시에 열 때 페이지 대신 패널을 탭·드로어로 접는 UX를 도입하거나 최소 창 폭(960px)을 낮출 때.

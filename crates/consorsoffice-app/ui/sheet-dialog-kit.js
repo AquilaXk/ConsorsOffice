@@ -48,10 +48,11 @@
       if (!el || el.hidden || el.closest?.("[hidden]") || isHorizontalReviewPane(el)) continue;
       shown.push([el, fallback]);
     }
-    const inspectorOpen = shown.some(([el]) => el.id === "pages-inspector");
     const reviewOpen = shown.some(([el]) => el.id === "doc-review-pane");
     const copilotOpen = shown.some(([el]) => el.id === "eo-copilot-shell");
-    const dense = inspectorOpen && shown.length > 1;
+    const dense = shown.length > 1;
+    if (dense) root.setAttribute?.("data-eo-right-dock-dense", "true");
+    else root.removeAttribute?.("data-eo-right-dock-dense");
     let sideWidth = 260;
     if (dense) {
       const grid = doc.querySelector?.(".doc-studio-grid");
@@ -61,18 +62,24 @@
       const overhead = (thumbsOpen ? 148 : 0) + (rulerHidden ? 0 : 20);
       if (reviewOpen && !copilotOpen) {
         const fit = gridWidth > 0 ? Math.floor((gridWidth - overhead - 794) / 2) : 220;
-        sideWidth = Math.max(80, Math.min(220, fit));
+        sideWidth = Math.max(128, Math.min(220, fit));
       } else if (reviewOpen) {
         const fit = gridWidth > 0 ? Math.floor((gridWidth - overhead) * 0.24) : 220;
-        sideWidth = Math.max(180, Math.min(220, fit));
+        sideWidth = Math.max(150, Math.min(220, fit));
       } else {
         const fit = gridWidth > 0 ? Math.floor((gridWidth - overhead) * 0.28) : 240;
         sideWidth = Math.max(232, Math.min(248, fit));
       }
+      if (gridWidth > 0) {
+        const fitMax = Math.floor((gridWidth - overhead - 48) / 2);
+        if (fitMax > 0) sideWidth = Math.min(sideWidth, Math.max(80, fitMax));
+      }
     }
     root.style.setProperty("--doc-side-width", `${sideWidth}px`);
-    if (dense) root.setAttribute?.("data-eo-right-dock-dense", "true");
-    else root.removeAttribute?.("data-eo-right-dock-dense");
+    if (dense && sideWidth <= 228) root.setAttribute?.("data-eo-side-compact", "true");
+    else root.removeAttribute?.("data-eo-side-compact");
+    if (dense && sideWidth <= 180) root.setAttribute?.("data-eo-side-tight", "true");
+    else root.removeAttribute?.("data-eo-side-tight");
     let total = 0;
     for (const [el, fallback] of shown) total += measureRightPaneWidth(el, fallback);
     const px = Math.max(0, Math.round(total));

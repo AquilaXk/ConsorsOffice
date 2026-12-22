@@ -1225,6 +1225,19 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A docked review pane wraps its item count below the title instead of truncating both when it shares a narrow stage. */
+.doc-review-pane .doc-review-head {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: calc(var(--control-height-sm) + var(--space-6));
+  padding-block: var(--space-1);
+  gap: var(--space-1) var(--space-4);
+}
+.doc-review-pane .doc-review-head .dialog-unit {
+  flex: 0 1 auto;
+  font-size: var(--font-size-xs);
+  line-height: 1.3;
+}
 .doc-review-close,
 .doc-review-btn {
   flex-shrink: 0;

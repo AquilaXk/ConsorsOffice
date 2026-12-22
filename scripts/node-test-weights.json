@@ -253,6 +253,7 @@
   "test-webui-ribbon-icon-source.mjs": 5,
   "test-webui-ribbon-home-phase2.mjs": 24,
   "test-webui-ribbon-tabs-phase4.mjs": 50,
+  "test-webui-right-dock-pd548.mjs": 2,
   "test-webui-round13-parity.mjs": 41,
   "test-webui-save-fidelity.mjs": 79,
   "test-webui-security-ipc.mjs": 39,

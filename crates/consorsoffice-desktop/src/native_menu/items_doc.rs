@@ -39,6 +39,11 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "선택하여 붙여넣기…",
         "paste-special"
     ),
+    sc!(
+        "edit:doc-select-similar",
+        "비슷한 서식의 텍스트 선택",
+        "edit-select-similar"
+    ),
     // 보기
     sc!("view:doc-reading", "읽기 모드", "view-reading"),
     sc!("view:doc-multipage", "여러 페이지", "view-multipage"),

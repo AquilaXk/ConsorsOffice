@@ -444,6 +444,46 @@
       return deleted;
     }
 
+    // Selects every body run whose character format matches the caret or selection start (PD-574).
+    function selectSimilarFormatting() {
+      const root = editor();
+      if (!root || !isDocModule()) return false;
+      const sel = env.getSelection?.();
+      const { range } = activeEditorRange(root, null);
+      if (!sel || !range) return false;
+      const runs = host.__CONSORSOFFICE_DOC_RUNS__;
+      if (!runs?.collectTextNodes || !runs?.formatOfText || !runs?.sameFormat) return false;
+      const excluded = (el) => Boolean(el.closest?.("[data-eo-hf], [data-eo-notes], [data-eo-comments]"));
+      const texts = runs.collectTextNodes(root, root, excluded).filter((node) => String(node.data ?? "").trim() !== "");
+      if (texts.length === 0) {
+        setFeedback?.("비슷한 서식을 가진 텍스트가 없습니다");
+        return false;
+      }
+      const start = range.startContainer;
+      const startEl = start?.nodeType === 1 ? start : start?.parentElement;
+      if (excluded(startEl)) {
+        setFeedback?.("비슷한 서식을 가진 텍스트가 없습니다");
+        return false;
+      }
+      let source = start?.nodeType === 3 && texts.includes(start) ? start : null;
+      if (!source) source = texts.find((node) => runs.comparePoints(root, node, 0, start, range.startOffset) >= 0) ?? texts[texts.length - 1];
+      const format = runs.formatOfText(source, root);
+      const matches = texts.filter((node) => runs.sameFormat(runs.formatOfText(node, root), format));
+      if (matches.length === 0) {
+        setFeedback?.("비슷한 서식을 가진 텍스트가 없습니다");
+        return false;
+      }
+      const last = matches[matches.length - 1];
+      const next = root.ownerDocument.createRange();
+      next.setStart(matches[0], 0);
+      next.setEnd(last, String(last.data ?? "").length);
+      sel.removeAllRanges();
+      sel.addRange(next);
+      root.focus?.();
+      setFeedback?.("비슷한 서식의 텍스트 선택 완료");
+      return true;
+    }
+
     // Selects all body content in the document editor (excluding trailing meta nodes, PD-479).
     function selectAllContent() {
       const root = editor();
@@ -471,7 +511,7 @@
       return true;
     }
 
-    const api = { bind, onPaste, insertModel, pasteFromClipboard, pasteTextOnly, pasteWith, pasteFormats, readClipboardFormats, rangeForLater, htmlUsable, deleteSelection: deleteSelectedContent, selectAllContent };
+    const api = { bind, onPaste, insertModel, pasteFromClipboard, pasteTextOnly, pasteWith, pasteFormats, readClipboardFormats, rangeForLater, htmlUsable, deleteSelection: deleteSelectedContent, selectAllContent, selectSimilarFormatting };
 
     function bind() {
       editor()?.addEventListener("paste", onPaste);
@@ -483,6 +523,7 @@
       commands?.register("paste-special", () => void host.__CONSORSOFFICE_DOC_PASTE_SPECIAL__?.open(api));
       commands?.register("edit-delete", () => void deleteSelectedContent());
       commands?.register("edit-select-all", () => void selectAllContent());
+      commands?.register("edit-select-similar", () => void selectSimilarFormatting());
     }
 
     return api;

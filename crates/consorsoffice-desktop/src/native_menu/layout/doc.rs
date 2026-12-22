@@ -270,6 +270,7 @@ const EDIT_DOC: MenuSpec = menu(
         DOC_PASTE_OPTS,
         "edit:doc-paste-special",
         SELECT_ALL,
+        "edit:doc-select-similar",
         S,
         "edit:find",
         "edit:replace",

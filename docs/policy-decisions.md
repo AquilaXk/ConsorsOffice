@@ -9545,3 +9545,18 @@
 - **Alternatives rejected** PDF 전용 미리보기·수락·되돌리기 구현(중복), 쪽 삭제·재배열 연산 추가(기존 PDF 편집기·되돌리기 경로 없음), 스탬프·워터마크·형광펜 외 자유 주석 타입 추가(기존 PDF 스튜디오 미지원).
 - **Verified by** `node --test scripts/test-webui-copilot-pdf-ops-pd555.mjs scripts/test-webui-copilot-pd253.mjs scripts/test-webui-pdf-edit.mjs`, 관련 Rust 시험(`copilot_engine_pd253` 등), 전체 Node 스위트, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/captures-copilot-pdf-ops/` 전/후 캡처(라이트·다크·확대, geometry 0건).
 - **Revisit when** PDF 편집 세션에 쪽 삭제·순서 변경·되돌리기 경로가 생기거나 코파일럿이 양식 필드 편집도 다뤄야 할 때.
+
+## PD-574: 패리티 잔여 3차 — 문서 비슷한 서식 선택, 한글·슬라이드 기존 구현 확인
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,doc-paste.js,doc-runs.js,native-menu-doc.js}`, 데스크톱: `crates/consorsoffice-desktop/src/native_menu/{items_doc.rs,layout/doc.rs}`, 시험: `scripts/{test-webui-parity-remainder3-pd555.mjs,node-test-weights.json}`, 문서: `docs/{parity/doc.md,parity/hwp.md,parity/slide.md,office-parity.md,policy-decisions.md}`.
+- **Context** `docs/parity/*.md`의 남은 `일부` 행 가운데 1차(`f6de642d`)·2차(`3f9a7503`)가 건드리지 않은 행 중 기존 구현과 차이가 작은 것을 골랐다. 문서 `선택`은 `모두 선택`만 있고 `비슷한 서식의 텍스트 선택`이 없었으며, 한글 `개요 적용/해제`·`글자 겹치기`와 슬라이드 `나타내기`·`끝내기`는 구현이 먼저 끝난 뒤 표 상태와 메모가 남아 있었다.
+- **Decision (`PD-574`)**
+  1. **문서 `선택 ▸ 비슷한 서식의 텍스트 선택`**: `doc-paste.js`가 캐럿·선택 시작 글자의 `doc-runs.js` 글자 서식(`formatOfText`)을 기준으로 같은 서식(`sameFormat`)의 본문 글자 노드를 모아 첫 노드 시작부터 마지막 노드 끝까지 선택한다. 머리글·바닥글·메모·주석 본문은 제외한다. `doc-runs.js`가 `sameFormat`을 노출하고, 웹 `편집 ▸ 선택` 하위 메뉴에 `모두 선택`·`비슷한 서식의 텍스트 선택`을 두며 macOS 네이티브 `편집` 메뉴에도 같은 이름을 둔다. Pages의 직접 `모두 선택`은 유지한다.
+  2. **한글 `개요 적용/해제`**: `outline-toggle-model.ts`·`outline-toggle.ts`가 `개요 1`↔`바탕글` 전환과 블록·표 셀·한 단계 실행 취소를 이미 구현하고 `test-hwp-batch-pd452.mjs`가 엔진 왕복을 확인한다. 코드는 바꾸지 않고 표 상태를 `같음`으로 올렸다.
+  3. **한글 `글자 겹치기`**: `overlap.ts`·`overlap-model.ts`가 공식 6가지 종류·50~150% 크기·`모양 안에 글자 겹치기`·본문·표 셀·글상자를 구현했고 `test-hwp-batch-pd452.mjs`·`test-hwp-batch-pd459.mjs`가 확인한다. 코드는 바꾸지 않고 표 상태를 `같음`으로 올렸다.
+  4. **슬라이드 `애니메이션 ▸ 나타내기·끝내기`**: PD-519에서 참조 화면의 13타일(없음·회전 포함)에 없는 체커보드·쐐기·바운스를 웹·네이티브 메뉴에서 뺐고, 남은 11종이 `slide-anim.js`·`slide-ext.js`·`slide-show-effects.js`와 PPTX/ODP 코덱에 있다. 코드는 바꾸지 않고 표 메모의 14종 서술을 11종으로 고쳐 두 행을 `같음`으로 올렸다.
+  5. **표 갱신**: 문서 같음 119 → 120·일부 31 → 30, 슬라이드 같음 96 → 98·일부 14 → 12, 한글 같음 86 → 88·일부 14 → 12. 합계 같음 496 → 501(85.5%), 일부 71 → 66이다.
+- **Why** 이미 구현된 기능은 코드를 더하지 않고 시험·구현 증거로 상태를 확정하고, 실제로 빠진 문서 선택 기능만 기존 글자 서식 비교로 국소 보강해 참조 메뉴 구성과 동작을 맞춘다.
+- **Trade-offs** `비슷한 서식의 텍스트 선택`은 연속 범위 하나로 선택하므로 첫·마지막 일치 글자 사이의 다른 서식 글자도 범위에 포함된다. macOS 네이티브 메뉴는 `선택` 하위 메뉴 없이 `편집` 메뉴 바로 아래에 둔다. 한글 `글자 겹치기`의 `기타 문자` 모양 이름과 한글 `개요 적용/해제`의 스타일 이름은 기존 결정을 유지한다.
+- **Alternatives rejected** 구현된 한글·슬라이드 행을 새 코드 없이 `일부`로 두기(표와 코드 불일치), `비슷한 서식의 텍스트 선택`을 여러 개의 비연속 선택으로 만들기(편집기 선택 계약이 단일 Range이고 기존 복사·서식·삭제 경로가 연속 범위를 전제), 참조 화면에 없는 체커보드·쐐기·바운스를 다시 노출하기(PD-519 위반).
+- **Verified by** `node --test scripts/test-webui-parity-remainder3-pd555.mjs scripts/test-webui-parity-pd479.mjs scripts/test-webui-menu-kinds.mjs scripts/test-webui-slide-batch-pd455.mjs scripts/test-webui-slide-chrome.mjs scripts/test-webui-slide-identical.mjs scripts/test-webui-p0-pd490.mjs scripts/test-webui-native-menu.mjs scripts/test-hwp-batch-pd452.mjs scripts/test-hwp-batch-pd459.mjs scripts/test-hwp-batch-pd447.mjs`(163 통과), `cargo test -p consorsoffice-desktop native_menu`(47 통과), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 68942223 HEAD`, 전체 Node 시험. WebKit DOM은 엔진 바이너리가 없어 미실행했고 정적 WebKit 캡처·실측(`.scratch/shots/`)으로 대체했다.
+- **Revisit when** 문서 선택을 비연속 다중 범위로 바꾸거나, macOS 네이티브 `편집` 메뉴에 `선택` 하위 메뉴를 도입하거나, 한글 `기타 문자` 모양 이름을 공식 화면으로 확정할 때.

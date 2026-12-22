@@ -17,6 +17,7 @@
     "edit:pages-paste-match": "studio-cmd:paste-text-only",
     "edit:pages-delete": "studio-cmd:edit-delete",
     "edit:select-all": "studio-cmd:edit-select-all",
+    "edit:doc-select-similar": "studio-cmd:edit-select-similar",
     "insert:doc-note-next-fn": "studio-cmd:note-next-footnote",
     "insert:doc-note-prev-fn": "studio-cmd:note-prev-footnote",
     "insert:doc-note-next-en": "studio-cmd:note-next-endnote",

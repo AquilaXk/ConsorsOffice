@@ -69,7 +69,7 @@
 | 홈 ▸ 스타일 | 새 스타일·스타일 수정 | ≠ 스타일… | 같음 | ui/doc-styles.js, ui/doc-word-blocks.js, PD-487 | 스타일 종류(단락·글자·연결)·기준 스타일(`basedOn` 상속·순환 참조 Fail-Closed 차단)·다음 단락의 스타일(`nextStyle`)·서식 편집을 지원한다 |
 | 홈 ▸ 편집 | 찾기 | 찾기 | 같음 | ui/find-doc.js | |
 | 홈 ▸ 편집 | 바꾸기 | 바꾸기 | 같음 | ui/find-doc.js | |
-| 홈 ▸ 편집 | 선택 ▸ 모두 선택 | — | 일부 | ui/doc-paste.js, ui/workspace-session.js, native_menu/layout/doc.rs, PD-481 | 키보드 `Ctrl+A`(`⌘A`), 웹·macOS 네이티브 `편집 ▸ 모두 선택`을 지원한다(`비슷한 서식의 텍스트 선택`은 없음) |
+| 홈 ▸ 편집 | 선택 ▸ 모두 선택 | 선택 ▸ 모두 선택·비슷한 서식의 텍스트 선택 | 같음 | ui/index.html, ui/doc-paste.js, ui/doc-runs.js, ui/native-menu-doc.js, native_menu/items_doc.rs, native_menu/layout/doc.rs, PD-481, PD-574 | 키보드 `Ctrl+A`(`⌘A`), 웹·macOS 네이티브 `편집 ▸ 모두 선택`과 `비슷한 서식의 텍스트 선택`을 지원한다. 웹 `선택` 하위 메뉴에 둘을 두고, 캐럿·선택이 있는 글자의 `doc-runs.js` 글자 서식(글꼴·크기·색·강조·굵게·기울임·밑줄·취소선·첨자·효과)이 같은 본문 글자를 모두 선택한다. 머리글·바닥글·메모 본문은 제외한다 |
 | 홈 ▸ 음성 | 받아쓰기 | — | 범위 밖 | | 음성 서비스. 오픈소스 오피스 공통 기능 아님 |
 | 홈 ▸ 편집기 | 편집기(맞춤법·문법) | — | 범위 밖 | PD-396 | 허용 라이선스 한국어 사전 없음(QA 결정) |
 | 삽입 ▸ 페이지 | 표지 | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |

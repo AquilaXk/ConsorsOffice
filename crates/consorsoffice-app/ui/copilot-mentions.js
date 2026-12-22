@@ -662,6 +662,7 @@
       addMention,
       removeMention,
       attachFile,
+      openFilePicker,
       clear,
       closeMenu,
       isMenuOpen: () => Boolean(menuEl && !menuEl.hidden),

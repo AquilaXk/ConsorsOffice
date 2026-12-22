@@ -3011,3 +3011,21 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   line-height: 1.45;
   resize: vertical;
 }
+
+.eo-copilot-popup hr {
+  width: 100%;
+  margin: var(--space-1) 0;
+  border: 0;
+  border-top: 1px solid var(--copilot-border);
+}
+
+#copilot-custom-instruction {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: calc(var(--control-height-sm) * 3);
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+  font: inherit;
+  font-size: var(--font-size-sm);
+}

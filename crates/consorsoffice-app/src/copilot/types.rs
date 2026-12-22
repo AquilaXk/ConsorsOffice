@@ -16,6 +16,8 @@ pub use super::op_types::{
 };
 
 pub const MAX_PROMPT_BYTES: usize = 16_384;
+/// 사용자 지정 지시문 상한(UTF-8 바이트). 화면 `copilot-instructions.js`와 같다.
+pub const MAX_INSTRUCTIONS_BYTES: usize = 2_048;
 pub const MAX_HISTORY_ITEMS: usize = 32;
 pub const MAX_HISTORY_ITEM_BYTES: usize = 16_384;
 /// 요청 문맥으로 받는 시트 셀 수 상한.
@@ -489,6 +491,7 @@ pub struct CopilotRunRequest {
     pub module: CopilotModule,
     pub command: Option<CopilotCommand>,
     pub prompt: String,
+    pub instructions: String,
     pub history: Vec<HistoryMessage>,
     pub loop_steps: Vec<HistoryMessage>,
     pub prompt_cache_key: Option<String>,
@@ -625,6 +628,7 @@ impl CopilotRunRequest {
             module,
             command: None,
             prompt: "확인".to_string(),
+            instructions: String::new(),
             history: Vec::new(),
             loop_steps: Vec::new(),
             prompt_cache_key: None,
@@ -840,6 +844,14 @@ pub fn parse_run_request(
             "프롬프트를 입력하세요.".to_string(),
         ));
     }
+    let instructions_raw = opt_str(entries, "instructions")?.unwrap_or("");
+    if instructions_raw.len() > MAX_INSTRUCTIONS_BYTES {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "지시문 크기({} bytes)가 상한({MAX_INSTRUCTIONS_BYTES} bytes)을 초과했습니다.",
+            instructions_raw.len()
+        )));
+    }
+    let instructions = instructions_raw.trim().to_string();
 
     let history = parse_history_field(entries, "history")?;
     let loop_steps = parse_history_field(entries, "loopSteps")?;
@@ -881,6 +893,7 @@ pub fn parse_run_request(
         module,
         command,
         prompt,
+        instructions,
         history,
         loop_steps,
         prompt_cache_key,

@@ -391,3 +391,55 @@ export const copilotDocSteps = [
     assert.equal(await page.getAttribute("#copilot-thread .eo-copilot-md-table-wrap", "role"), "region");
   }],
 ];
+
+/** PD-572: 사용자 지정 지시문·더보기 메뉴의 다음 질문 예측·+ 메뉴 확장. */
+export const copilotAdvPd553Steps = [[
+  "코파일럿 사용자 지정 지시문·더보기 통합·+ 메뉴(PD-572)",
+  async (page) => {
+    await page.route("**/api/ipc", async (route) => {
+      const body = JSON.parse(route.request().postData() || "{}");
+      const payload = body.command === "run_smart_assistant" ? JSON.parse(body.payload || "{}") : {};
+      if (payload.action === "copilot_list_models") {
+        return route.fulfill({ json: { status: "ok", models: [{ id: "fixture-model", name: "fixture-model" }] } });
+      }
+      return route.continue();
+    });
+    await page.goto(new URL("/?module=DOC&win=w-pd553", page.url()).href);
+    await openCopilotPanel(page);
+
+    await page.click("#btn-copilot-more");
+    const toggle = page.locator("#copilot-next-question-toggle");
+    assert.equal(await toggle.getAttribute("role"), "menuitemcheckbox");
+    assert.equal(await toggle.getAttribute("aria-checked"), "false");
+    assert.equal(await page.locator("#copilot-model-dialog #copilot-next-question-toggle").count(), 0);
+    await toggle.click();
+    assert.equal(await toggle.getAttribute("aria-checked"), "true");
+
+    await page.click("#btn-copilot-more");
+    await page.click("#btn-copilot-settings");
+    await page.waitForSelector("#copilot-model-dialog[open]", TICK);
+    await page.evaluate(() => {
+      const preset = document.getElementById("copilot-instruction-preset");
+      preset.value = "formal";
+      preset.dispatchEvent(new Event("change", { bubbles: true }));
+      const custom = document.getElementById("copilot-custom-instruction");
+      custom.value = "숫자는 쉼표로 구분";
+      custom.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.click("#btn-copilot-model-ok");
+    await page.waitForFunction(() => !document.getElementById("copilot-model-dialog").open, null, TICK);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("consorsoffice.copilot.instructions.v1")));
+    assert.deepEqual(saved, { preset: "formal", custom: "숫자는 쉼표로 구분" });
+
+    await page.click("#btn-copilot-plus");
+    await page.waitForSelector("#copilot-plus-menu:not([hidden])", TICK);
+    const labels = await page.$$eval("#copilot-plus-menu button", (els) => els.map((el) => el.textContent.trim()));
+    assert.ok(labels.includes("파일 첨부…"));
+    assert.ok(labels.includes("외부 AI 앱 연동 (MCP)"));
+    await page.click('#copilot-plus-menu [data-plus-action="attach"]');
+    await page.waitForSelector('input[type="file"][aria-label="문맥 파일 첨부"]', { state: "attached", timeout: TICK.timeout });
+    await page.click("#btn-copilot-plus");
+    await page.click('#copilot-plus-menu [data-plus-action="mcp"]');
+    await page.waitForSelector("#copilot-mcp-dialog[open]", TICK);
+  },
+]];

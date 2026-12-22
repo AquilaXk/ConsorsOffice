@@ -9494,3 +9494,16 @@
 - **Alternatives rejected** 남은 8행(a11y·균등 분할·원본 관리) 재작업(1차 브랜치 중복), 참조 문구를 확인하지 못한 행(`≠?`)을 `같음`으로 올리기, 함수 라이브러리를 대화상자 하나로 두기(공식 갤러리와 차이), 슬라이드 읽기용 보기를 수동 넘김 전용으로 두기(시간 설정과 불일치), 한글 다단 설정 나누기의 거부를 토스트 안내만으로 두기(공식의 빈 문단 동작과 차이).
 - **Verified by** 관련 Node 시험, 전체 Node 스위트, `node scripts/check-repo-hygiene.mjs`, 저장소 위생 검사, `node scripts/check-commit-messages.mjs origin/main HEAD`, 전체 WebKit DOM 시도 결과, `.scratch/shots/` 전/후 캡처와 `layout-checks.json`.
 - **Revisit when** 문서 인용 스타일의 세부 서식·원본 유형 이름을 공식 한국어판 화면과 다시 대조하거나, 슬라이드 읽기용 보기의 메뉴 항목 이름을 참조 앱 화면에서 확인하거나, 1차 패리티 브랜치를 합친 뒤 표 합계를 다시 맞출 때.
+
+## PD-572: 코파일럿 사용자 지정 지시문·더보기 메뉴 통합·`+` 메뉴 확장
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{copilot-instructions.js,copilot-plus-menu.js,copilot-model-ui.js,copilot-ui.js,copilot-suggestions.js,copilot-mentions.js,index.html,copilot.css}`, 엔진: `crates/consorsoffice-app/src/copilot/{types,prompt}.rs`, 자산: `crates/consorsoffice-app/src/webui_assets.rs`, 시험: `crates/consorsoffice-app/tests/copilot_instructions_pd553.rs`, `scripts/{test-webui-copilot-adv-pd553.mjs,test-webui-copilot-batch3-pd483.mjs,test-webui-copilot-panel-ui-pd388.mjs}`, 하네스: `scripts/webui-dom-harness.mjs`, 문서: `docs/product-spec.md`.
+- **Context** 코파일럿에는 제공자·모델·추론 수준 설정만 있고 문체 프리셋이나 사용자 지정 지시문이 없었다. `다음 질문 예측` 토글은 모델 설정 대화상자 안에 따로 있었고, `+` 메뉴는 예시 질문만 나열해 참조 파일 첨부는 `@` 입력으로만 닿았으며 MCP 설정은 `더보기`에만 있었다.
+- **Decision (PD-572)**
+  1. **사용자 지정 지시문(문체 프리셋)**: 모델 설정에 `문체`(`기본`·`간결`·`격식`·`친근`)와 `사용자 지정 지시문` 입력을 더한다. 선택과 문구는 `localStorage["consorsoffice.copilot.instructions.v1"]`에 저장하고 `copilot_run` 요청의 `instructions`(UTF-8 2 KiB 상한)로 보낸다. 엔진은 값을 다듬어 시스템 프롬프트 끝에 `사용자 지정 지시문: …`으로 붙이고 상한 초과는 Fail-Closed로 거부한다.
+  2. **`다음 질문 예측` 더보기 통합**: 모델 설정의 체크 상자를 지우고 `더보기` 메뉴의 `메뉴 항목 체크` 단추(`menuitemcheckbox`)로 옮긴다. 저장 키와 opt-in 기본 꺼짐, 수락 시 입력칸 채움·자동 전송 없음 동작은 그대로다.
+  3. **`+` 메뉴 확장**: `+` 메뉴를 `copilot-plus-menu.js`로 분리해 예시 질문 아래에 `파일 첨부…`(기존 `@` 첨부 파일 선택기 재사용)와 `외부 AI 앱 연동 (MCP)`(기존 MCP 설정 대화상자 열기)를 둔다. 단추 이름은 `추가`로 맞춘다. 로컬 MCP 클라이언트 연결은 이번 범위 밖이다.
+- **Why** 문체 지시를 매번 입력하지 않고도 전 모듈 대화에 같은 문체를 적용할 수 있고, 첨부·MCP 설정을 `+` 메뉴에서 바로 열며, 대화 표시 옵션인 `다음 질문 예측`은 `텍스트 예측`과 같은 `더보기` 메뉴에 모인다.
+- **Trade-offs** 사용자 지정 지시문은 데스크톱 창 간 공유 설정(`copilotShared`)이 아니라 창 브라우저 저장소에만 저장한다. `+` 메뉴의 MCP 항목은 새 MCP 클라이언트가 아니라 기존 외부 앱 연동 대화상자를 연다. PDF 주석·페이지 조작 실행 모드, HWP/SLIDE 텍스트 예측 확대, 멀티모달 비전 입력은 이번 라운드에서 구현하지 않았다.
+- **Alternatives rejected** 모델 설정에 `다음 질문 예측`을 남김(`텍스트 예측`과 표시 옵션이 두 메뉴로 갈림), `+` 메뉴에 예시 질문만 둠(첨부·MCP 진입점 분산), 사용자 지정 지시문을 사용자 프롬프트에 붙임(캐시 접두와 질문 이력 오염).
+- **Verified by** `node --test scripts/test-webui-copilot-adv-pd553.mjs scripts/test-webui-copilot-batch3-pd483.mjs scripts/test-webui-copilot-panel-ui-pd388.mjs`, 관련 Rust 시험, 전체 Node 스위트, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/captures-copilot-advanced/` 캡처.
+- **Revisit when** 사용자 지정 지시문을 데스크톱 공유 설정·파일 단위 지시문으로 확장하거나, 로컬 MCP 클라이언트와 PDF·HWP/SLIDE 예측·비전 입력을 이어서 구현할 때.

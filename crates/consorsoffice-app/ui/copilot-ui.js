@@ -264,20 +264,12 @@
     }
 
     function buildPlusMenu() {
-      const menu = byId("copilot-plus-menu");
-      const items = examplesFor(getActiveModule()).map((ex) => {
-        const btn = mkEl("button", "eo-copilot-popup-item");
-        btn.type = "button";
-        btn.setAttribute("role", "menuitem");
-        const icon = mkEl("span", "eo-copilot-popup-icon");
-        icon.setAttribute("aria-hidden", "true");
-        icons.setIcon(document, icon, "message-square");
-        btn.appendChild(icon);
-        btn.appendChild(mkEl("span", undefined, ex.label));
-        btn.addEventListener("click", () => useExample(ex));
-        return btn;
+      host.__CONSORSOFFICE_COPILOT_PLUS_MENU__.buildPlusMenu({
+        document, menu: byId("copilot-plus-menu"), examples: examplesFor(getActiveModule()), icons,
+        onExample: useExample,
+        onAttach: () => { mentionsCtrl?.openFilePicker?.(); byId("copilot-input")?.focus?.(); },
+        onMcp: () => mcpUi?.openDialog?.(),
       });
-      menu.replaceChildren(...items);
     }
 
     // 머리글 제목은 첫 질문(한 줄로 줄여서), 대화가 없으면 "새 대화".
@@ -592,6 +584,8 @@
           context: resolved.context,
           provider: fastProvider,
         };
+        const customInstructions = modelUi.currentInstructions?.() || "";
+        if (customInstructions) baseReq.instructions = customInstructions;
         const allowPiiOnce = Boolean(turn.allowPiiOnce);
         turn.allowPiiOnce = false;
         if (allowPiiOnce) baseReq.allowPiiOnce = true;

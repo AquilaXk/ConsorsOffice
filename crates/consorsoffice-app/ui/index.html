@@ -3173,6 +3173,7 @@
                 <div id="copilot-more-menu" class="eo-copilot-popup" role="menu" hidden>
                   <button id="btn-copilot-new" type="button" class="eo-copilot-popup-item" role="menuitem"><span class="eo-copilot-popup-icon" data-icon="plus" aria-hidden="true"></span>새 대화</button>
                   <button id="btn-copilot-ghost" type="button" class="eo-copilot-popup-item eo-copilot-ghost-btn" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" title="텍스트 예측 (Tab)"><span class="eo-copilot-popup-icon" data-icon="text-cursor" aria-hidden="true"></span>텍스트 예측</button>
+                  <button id="copilot-next-question-toggle" type="button" class="eo-copilot-popup-item" role="menuitemcheckbox" aria-checked="false" aria-pressed="false"><span class="eo-copilot-popup-icon" data-icon="message-square" aria-hidden="true"></span>다음 질문 예측</button>
                   <button id="btn-copilot-mcp" type="button" class="eo-copilot-popup-item" role="menuitem"><span class="eo-copilot-popup-icon" data-icon="link" aria-hidden="true"></span>외부 AI 앱 연동 (MCP)</button>
                   <button id="btn-copilot-settings" type="button" class="eo-copilot-popup-item" role="menuitem"><span class="eo-copilot-popup-icon" data-icon="settings" aria-hidden="true"></span>모델 설정</button>
                 </div>
@@ -3235,7 +3236,7 @@
                 ></textarea>
                 <div class="eo-copilot-composer-bar">
                   <div class="eo-copilot-composer-tools">
-                    <button id="btn-copilot-plus" type="button" class="eo-copilot-icon-btn eo-copilot-add-btn" data-icon="plus" aria-haspopup="menu" aria-expanded="false" aria-controls="copilot-plus-menu" aria-label="예시 질문" title="예시 질문"></button>
+                    <button id="btn-copilot-plus" type="button" class="eo-copilot-icon-btn eo-copilot-add-btn" data-icon="plus" aria-haspopup="menu" aria-expanded="false" aria-controls="copilot-plus-menu" aria-label="추가" title="추가"></button>
                     <div id="copilot-plus-menu" class="eo-copilot-popup" role="menu" hidden></div>
                     <button id="btn-copilot-model" type="button" class="eo-copilot-pill-btn eo-copilot-model-btn" aria-haspopup="menu" aria-expanded="false" title="모델 선택"><span id="copilot-model-btn-text" class="eo-copilot-model-btn-text">모델 선택</span><span class="eo-copilot-caret" data-icon="chevron-down-thin" aria-hidden="true"></span></button>
                     <div id="copilot-model-menu" class="eo-copilot-model-menu" hidden>
@@ -4910,7 +4911,19 @@
           <div id="copilot-enterprise-row" class="dialog-row" hidden><label class="dialog-label">관리자 정책</label><output id="copilot-enterprise-summary" class="dialog-preview-code"></output></div>
           <div class="dialog-row"><label class="dialog-label" for="copilot-provider-key">API 키</label><input id="copilot-provider-key" class="dialog-text-input" type="password" maxlength="4096" autocomplete="off" spellcheck="false" /><button id="btn-copilot-clear-key" type="button" class="dialog-btn" hidden>키 삭제</button></div>
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-keychain-toggle" type="checkbox" /><span>시스템 키체인에 API 키 저장</span></label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-next-question-toggle" type="checkbox" /><span>다음 질문 예측</span></label></div>
+          <div class="dialog-row">
+            <label class="dialog-label" for="copilot-instruction-preset">문체</label>
+            <select id="copilot-instruction-preset" class="sb-combo dialog-select">
+              <option value="default" selected>기본</option>
+              <option value="concise">간결</option>
+              <option value="formal">격식</option>
+              <option value="friendly">친근</option>
+            </select>
+          </div>
+          <div class="dialog-row">
+            <label class="dialog-label" for="copilot-custom-instruction">사용자 지정 지시문</label>
+            <textarea id="copilot-custom-instruction" class="dialog-text-input" rows="3" maxlength="500" spellcheck="false"></textarea>
+          </div>
           <div class="dialog-status-row"><span id="copilot-model-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
@@ -8095,6 +8108,7 @@
     <script src="./copilot-ghost.js"></script>
     <script src="./copilot-prefs.js"></script>
     <script src="./copilot-keychain-ui.js"></script>
+    <script src="./copilot-instructions.js"></script>
     <script src="./copilot-model-ui.js"></script>
     <script src="./copilot-composer-input.js"></script>
     <script src="./copilot-feedback.js"></script>
@@ -8109,6 +8123,7 @@
     <script src="./copilot-inline.js"></script>
     <script src="./copilot-revisions.js"></script>
     <script src="./copilot-mcp-ui.js"></script>
+    <script src="./copilot-plus-menu.js"></script>
     <script src="./copilot-ui.js"></script>
     <script src="./base-model.js"></script>
     <script src="./base-query-cache.js"></script>

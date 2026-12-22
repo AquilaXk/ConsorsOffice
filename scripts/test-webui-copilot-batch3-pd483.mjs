@@ -218,16 +218,17 @@ test("next-question prediction is opt-in (default OFF), makes zero IPC calls whe
   });
 
   const toggle = document.getElementById("copilot-next-question-toggle");
-  assert.equal(toggle.checked, false, "opt-in toggle defaults to OFF");
+  assert.equal(toggle.getAttribute("aria-checked"), "false", "opt-in toggle defaults to OFF");
 
   await send("핵심을 요약해 줘");
   await flushAsyncTurns(10);
   assert.equal(seen.filter((s) => s.action === "copilot_suggest_next").length, 0, "zero suggest IPC calls while OFF");
   assert.equal(document.getElementById("copilot-next-question").hidden, true);
 
-  // Enable opt-in toggle
-  toggle.checked = true;
-  toggle.dispatchEvent({ type: "change", target: toggle });
+  // Enable opt-in toggle from the 더보기 menu
+  userClick(document.getElementById("btn-copilot-more"));
+  userClick(toggle);
+  assert.equal(toggle.getAttribute("aria-checked"), "true");
 
   const waitUntil = async (predicate, limitMs = 2000) => {
     const start = Date.now();
@@ -378,8 +379,9 @@ test("selecting an example from + menu dismisses visible next-question suggestio
   });
 
   const toggle = document.getElementById("copilot-next-question-toggle");
-  toggle.checked = true;
-  toggle.dispatchEvent({ type: "change", target: toggle });
+  userClick(document.getElementById("btn-copilot-more"));
+  userClick(toggle);
+  assert.equal(toggle.getAttribute("aria-checked"), "true");
 
   const waitUntil = async (predicate, limitMs = 2000) => {
     const start = Date.now();
@@ -488,7 +490,7 @@ test("turn rail destroy removes DOM nodes and panel reset hides open preview pop
 test("next-question prediction bounds oversized >16 KiB history tail before IPC", async () => {
   const suggestPayloads = [];
   const bigReply = "가".repeat(4000); // ~12 KiB per reply
-  const { document, send } = await openPanel({
+  const { document, userClick, send } = await openPanel({
     run: () => ({ status: "ok", mode: "ask", reply: bigReply, operations: [], locations: [] }),
     suggest: (req) => {
       suggestPayloads.push(req);
@@ -497,8 +499,9 @@ test("next-question prediction bounds oversized >16 KiB history tail before IPC"
   });
 
   const toggle = document.getElementById("copilot-next-question-toggle");
-  toggle.checked = true;
-  toggle.dispatchEvent({ type: "change", target: toggle });
+  userClick(document.getElementById("btn-copilot-more"));
+  userClick(toggle);
+  assert.equal(toggle.getAttribute("aria-checked"), "true");
 
   await send("첫 번째 긴 요청 " + "나".repeat(3000));
   await send("두 번째 긴 요청 " + "다".repeat(3000));

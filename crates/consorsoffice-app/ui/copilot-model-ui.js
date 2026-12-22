@@ -37,6 +37,7 @@
       isDialogDirty: () => dialogDirty,
       onDirty: () => { dialogDirty = true; },
     }) || null;
+    const instructions = host.__CONSORSOFFICE_COPILOT_INSTRUCTIONS__?.createCopilotInstructions?.({ document }) || null;
 
     const withSuppressedDirty = (fn) => {
       const prev = suppressingDialogDirty;
@@ -729,6 +730,7 @@
         }
         clearKeyField();
         syncDialogInputs(false);
+        instructions?.syncDialog?.();
         if (statusEl) statusEl.textContent = initialStatus;
       });
       dlg.showModal();
@@ -891,6 +893,7 @@
         patch.keyUpdates = { [draft.kind]: { apiKey: null } };
       }
       keychainUi?.applyToPatch(patch);
+      instructions?.commitDialog?.();
 
       const res = await persistSharedPatch(patch);
       const outcome = keychainUi?.handleCommitResult?.(res, statusEl) || { keepOpen: false };
@@ -981,6 +984,7 @@
           markDialogDirty();
           syncDialogInputs(true);
         });
+        instructions?.bind?.({ markDirty: markDialogDirty });
         byId("copilot-provider-url")?.addEventListener("input", markDialogDirty);
         byId("copilot-provider-key")?.addEventListener("input", markDialogDirty);
         byId("copilot-reasoning-effort")?.addEventListener("change", markDialogDirty);
@@ -1046,6 +1050,7 @@
       openDialog,
       syncModelButton,
       currentProviderPayload,
+      currentInstructions: () => instructions?.current?.() || "",
       setFastModel,
       getFastModel,
       getFastProviderPayload,

@@ -366,6 +366,7 @@ fn edit_mode_schema_and_prompt_prioritize_reply_before_operations_for_early_stre
         mode: CopilotMode::Edit,
         module: CopilotModule::Doc,
         prompt: "보고서 수정".to_string(),
+        instructions: String::new(),
         command: None,
         lightweight: false,
         allow_pii_once: false,

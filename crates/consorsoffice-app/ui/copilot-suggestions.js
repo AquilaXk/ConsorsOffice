@@ -159,28 +159,35 @@
       }
     }
 
+    function syncToggle(toggle) {
+      if (!toggle) return;
+      if (String(toggle.type || "").toLowerCase() === "checkbox") {
+        toggle.checked = enabled;
+        return;
+      }
+      toggle.setAttribute("aria-checked", enabled ? "true" : "false");
+      toggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+    }
+
     function setEnabled(next) {
       enabled = Boolean(next);
       writeEnabled(storage, enabled);
-      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
-      if (!lazy?.isPending?.("copilot-model-dialog", document)) {
-        const toggle = byId("copilot-next-question-toggle");
-        if (toggle) toggle.checked = enabled;
-      }
+      syncToggle(byId("copilot-next-question-toggle"));
       if (!enabled) cancel();
     }
 
     function bind() {
       const bindToggle = () => {
         const toggle = byId("copilot-next-question-toggle");
-        if (toggle) {
-          toggle.checked = enabled;
+        if (!toggle) return;
+        syncToggle(toggle);
+        if (String(toggle.type || "").toLowerCase() === "checkbox") {
           toggle.addEventListener("change", () => setEnabled(toggle.checked));
+        } else {
+          toggle.addEventListener("click", () => setEnabled(!enabled));
         }
       };
-      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
-      if (lazy?.onHydrate) lazy.onHydrate("copilot-model-dialog", bindToggle, document);
-      else bindToggle();
+      bindToggle();
       const chip = chipEl();
       if (chip) {
         chip.addEventListener("click", () => accept());

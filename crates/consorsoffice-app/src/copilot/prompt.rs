@@ -701,6 +701,14 @@ pub fn build_prompt_bundle_for_llm(
             )
         }
     };
+    let system_prompt = if req.instructions.is_empty() {
+        system_prompt
+    } else {
+        format!(
+            "{system_prompt}\n\n사용자 지정 지시문: {}",
+            req.instructions
+        )
+    };
     Ok((
         system_prompt,
         wrapped_context,

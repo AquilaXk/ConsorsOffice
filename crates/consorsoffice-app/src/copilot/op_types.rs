@@ -41,6 +41,94 @@ pub struct DocReplacement {
     pub text: String,
 }
 
+/// Character formatting patch for the HWP rich formatting copilot operation.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DocCharFormat {
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub underline: Option<bool>,
+    pub strikethrough: Option<bool>,
+    pub font_size: Option<i32>,
+    pub font_name: Option<String>,
+    pub text_color: Option<String>,
+    pub shade_color: Option<String>,
+    pub underline_type: Option<String>,
+    pub underline_color: Option<String>,
+    pub strike_color: Option<String>,
+    pub superscript: Option<bool>,
+    pub subscript: Option<bool>,
+    pub kerning: Option<bool>,
+    pub emboss: Option<bool>,
+    pub engrave: Option<bool>,
+    pub outline_type: Option<u8>,
+    pub shadow_type: Option<u8>,
+    pub shadow_color: Option<String>,
+    pub shadow_offset_x: Option<i8>,
+    pub shadow_offset_y: Option<i8>,
+    pub emphasis_dot: Option<u8>,
+    pub underline_shape: Option<u8>,
+    pub strike_shape: Option<u8>,
+}
+
+impl DocCharFormat {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// Paragraph formatting patch for the HWP rich formatting copilot operation.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DocParaFormat {
+    pub alignment: Option<String>,
+    pub line_spacing: Option<i32>,
+    pub line_spacing_type: Option<String>,
+    pub indent: Option<i32>,
+    pub margin_left: Option<i32>,
+    pub margin_right: Option<i32>,
+    pub spacing_before: Option<i32>,
+    pub spacing_after: Option<i32>,
+    pub head_type: Option<String>,
+    pub para_level: Option<u8>,
+    pub numbering_id: Option<u16>,
+    pub widow_orphan: Option<bool>,
+    pub keep_with_next: Option<bool>,
+    pub keep_lines: Option<bool>,
+    pub page_break_before: Option<bool>,
+    pub vertical_align: Option<u8>,
+}
+
+impl DocParaFormat {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// HWP table editing operation (`doc.table`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocTableOperation {
+    pub action: String,
+    pub index: usize,
+    pub control_index: Option<usize>,
+    pub row: Option<usize>,
+    pub col: Option<usize>,
+    pub cell_index: Option<usize>,
+    pub rows: Option<usize>,
+    pub cols: Option<usize>,
+    pub cells: Option<Vec<Vec<String>>>,
+    pub text: Option<String>,
+    pub paragraphs: Option<Vec<String>>,
+    pub header_row: Option<bool>,
+    pub inline: Option<bool>,
+    pub below: Option<bool>,
+    pub right: Option<bool>,
+    pub start_row: Option<usize>,
+    pub start_col: Option<usize>,
+    pub end_row: Option<usize>,
+    pub end_col: Option<usize>,
+    pub format: Option<DocCharFormat>,
+    pub paragraph_format: Option<DocParaFormat>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SlideChartSeries {
     pub name: String,
@@ -183,6 +271,19 @@ pub enum CopilotOperation {
         end_index: Option<usize>,
         blocks: Vec<DocBlock>,
     },
+    DocFormatSpan {
+        index: usize,
+        search: Option<String>,
+        occurrence: Option<usize>,
+        start: Option<usize>,
+        end: Option<usize>,
+        format: DocCharFormat,
+    },
+    DocFormatParagraph {
+        index: usize,
+        format: DocParaFormat,
+    },
+    DocTable(Box<DocTableOperation>),
     DocScrubPii,
     SlideAdd {
         title: String,

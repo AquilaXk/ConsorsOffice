@@ -134,14 +134,17 @@
     SLIDE: ["__CONSORSOFFICE_COPILOT_REAL_SLIDE__", "createSlidePlanner"],
   };
 
-  const HWP_REAL_KINDS = new Set(["doc.replace_span", "doc.replace_paragraphs", "doc.append", "doc.insert_below"]);
+  const HWP_REAL_KINDS = new Set([
+    "doc.replace_span", "doc.replace_paragraphs", "doc.append", "doc.insert_below",
+    "doc.format_span", "doc.format_paragraph", "doc.table",
+  ]);
   const MAX_HWP_REAL_STEPS = 12;
 
   /** 내장 HWP 편집기(iframe) 실제 조작 계획기 (PD-432): 문단 좌표를 조회해 포인터를 옮기고 embed 브리지로 실행한다. */
   function createEmbedHwpPlanner({ hwpApi, applyHwpOperations }) {
     const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
     const firstIndexOf = (op, kind) => {
-      if (kind === "doc.replace_span") return Number.isInteger(Number(op?.index)) ? Number(op.index) : 0;
+      if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === "doc.table") return Number.isInteger(Number(op?.index)) ? Number(op.index) : 0;
       if (kind === "doc.append") return "end";
       if (kind === "doc.insert_below" && Array.isArray(op.inserts) && op.inserts.length > 0) return Number(op.inserts[0]?.after) || 0;
       if (kind === "doc.replace_paragraphs") {
@@ -170,15 +173,18 @@
           if (typeof raw === "string") return /^<(?:table|ul|ol|h[1-6]|blockquote)\b/i.test(raw.trim());
           return Boolean(raw && typeof raw === "object" && (raw.table || raw.list || Array.isArray(raw.rows) || Array.isArray(raw.items) || (Number.isInteger(raw.heading) && raw.heading > 0)));
         };
-        let stepStructural = false;
+        let stepStructural = kind === "doc.table";
         if (typeof hwpApi.previewText === "function" && typeof hwpApi.paragraphInfo === "function") {
           // rhwp WASM replaceText uses Rust char (Unicode scalar value) offsets, not UTF-16 code units.
           const cpLen = (s) => Array.from(String(s ?? "")).length;
+          const stripTags = (s) => String(s ?? "")
+            .replace(/<br\s*\/?>/gi, " ")
+            .replace(/<\/?(?:strong|b|em|i|u|s|del|strike|mark|span|font|a|sub|sup|h[1-6]|br)\b[^>]*>/gi, "");
           const plainLine = (item) => {
-            if (typeof item === "string") return item.replace(/\r?\n/g, " ").trim();
+            if (typeof item === "string") return stripTags(item).replace(/\r?\n/g, " ").trim();
             if (item && typeof item === "object") {
-              if (Array.isArray(item.items)) return item.items.map((x) => String(x?.text ?? x ?? "")).join(" / ").replace(/\r?\n/g, " ").trim();
-              return String(item.text ?? item.content ?? "").replace(/\r?\n/g, " ").trim();
+              if (Array.isArray(item.items)) return item.items.map((x) => stripTags(String(x?.text ?? x ?? ""))).join(" / ").replace(/\r?\n/g, " ").trim();
+              return stripTags(String(item.text ?? item.content ?? "")).replace(/\r?\n/g, " ").trim();
             }
             return "";
           };
@@ -186,9 +192,10 @@
             const info = hwpApi.paragraphInfo(Number(index));
             if (info) {
               const search = String(op.search ?? "");
-              const replace = String(op.replace ?? "");
+              const replaceRaw = String(op.replace ?? "");
+              const replace = plainLine(replaceRaw);
               const firstAt = search ? info.text.indexOf(search) : -1;
-              if (firstAt !== -1 && info.text.indexOf(search, firstAt + 1) === -1 && !replace.includes("\n")) {
+              if (firstAt !== -1 && info.text.indexOf(search, firstAt + 1) === -1 && !/<br\s*\/?>|\r?\n/i.test(replaceRaw)) {
                 typingQueue.push({
                   index: info.index,
                   charOffset: cpLen(info.text.slice(0, firstAt)),

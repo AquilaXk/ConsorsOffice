@@ -48,6 +48,48 @@
     return s;
   }
 
+  function cleanEnterpriseHost(val) {
+    const s = cleanBoundedStr(val, 255).toLowerCase();
+    if (!s || s.startsWith(".") || s.endsWith(".") || /[\/\\@?#\s]/.test(s)) return "";
+    return /^[a-z0-9:.-]+$/.test(s) ? s : "";
+  }
+
+  function cleanEnterpriseUrl(val, provider) {
+    const s = cleanBoundedStr(val, MAX_URL_BYTES);
+    if (!s || /[\\@?#\s]/.test(s)) return "";
+    if (provider === "ollama" || provider === "lmstudio" || provider === "local_http") {
+      return /^http:\/\/(?:127\.0\.0\.1|\[::1\]):\d{1,5}(?:\/|$)/i.test(s) ? s : "";
+    }
+    return s.startsWith("https://") ? s : "";
+  }
+
+  function cleanEnterprisePolicy(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const managed = raw.managed === true;
+    const lockProvider = raw.lockProvider === true;
+    const provider = cleanProviderId(raw.provider);
+    const baseUrl = provider ? cleanEnterpriseUrl(raw.baseUrl, provider) : "";
+    const model = cleanBoundedStr(raw.model, MAX_MODEL_BYTES);
+    const source = cleanBoundedStr(raw.source, 32) || "none";
+    const allowedHosts = Array.isArray(raw.allowedHosts)
+      ? raw.allowedHosts.slice(0, 64).map(cleanEnterpriseHost).filter(Boolean)
+      : [];
+    if (!managed && !lockProvider && !provider && !baseUrl && !model && allowedHosts.length === 0 && !raw.proxyConfigured && !raw.caBundleConfigured) {
+      return null;
+    }
+    return {
+      managed,
+      ...(provider ? { provider } : {}),
+      ...(baseUrl ? { baseUrl } : {}),
+      ...(model ? { model } : {}),
+      lockProvider,
+      allowedHosts,
+      proxyConfigured: raw.proxyConfigured === true,
+      caBundleConfigured: raw.caBundleConfigured === true,
+      source,
+    };
+  }
+
   function collectProviderEntries(entries, valCleaner, out = Object.create(null)) {
     let count = 0;
     for (const [k, v] of entries) {
@@ -252,6 +294,7 @@
       }
       const discoveredByProvider = sanitizeDiscovered(raw.discoveredByProvider);
       const keychainNotice = cleanBoundedStr(raw.keychainNotice, 512);
+      const enterprise = cleanEnterprisePolicy(raw.enterprise);
       return {
         ...prefs,
         keysByProvider,
@@ -260,6 +303,7 @@
         keychainEnabled: Boolean(raw.keychainEnabled),
         keychainNotice,
         includeSecrets: true,
+        ...(enterprise ? { enterprise } : {}),
       };
     }
 

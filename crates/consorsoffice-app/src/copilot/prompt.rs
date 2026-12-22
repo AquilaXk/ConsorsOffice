@@ -563,9 +563,9 @@ fn module_native_edit_constraints(req: &CopilotRunRequest) -> &'static str {
         }
         CopilotModule::Doc => "인라인 서식(strong/em/u/s/a) 유지 가능.",
         CopilotModule::Hwp if allow_doc_read => {
-            "평문 전용(HTML 금지). 미적재 문단은 read_doc_blocks 도구로 조회하세요."
+            "리치 서식 인라인 태그(strong/b, em/i, u, s/del, mark, sub, sup)와 표 블록({table:{rows}}) 지원. 미적재 문단은 read_doc_blocks 도구로 조회하세요."
         }
-        CopilotModule::Hwp => "평문 전용(HTML 금지).",
+        CopilotModule::Hwp => "리치 서식 인라인 태그(strong/b, em/i, u, s/del, mark, sub, sup)와 표 블록 지원.",
         CopilotModule::Sheet => "미적재 셀·검색이 필요하면 read_sheet_range 또는 find_sheet_cells 도구를 사용하세요.",
         CopilotModule::Slide if allow_doc_read => {
             "960x540 경계·겹침 금지. 활성 슬라이드 밖 내용은 read_slides 도구로 조회하세요."
@@ -587,10 +587,10 @@ fn module_edit_guide(req: &CopilotRunRequest) -> &'static str {
             "계약: doc.append(blocks:[{heading?,text?,list?,items?,table?}]) | doc.replace_paragraphs(replacements:[{index,text}]|startIndex,endIndex,blocks) | doc.replace_span(index,search,replace) | doc.scrub_pii. 인라인 서식(strong/em/u/s/a) 유지 가능."
         }
         CopilotModule::Hwp if allow_doc_read => {
-            "계약(평문 전용): doc.append(blocks:[{text}]) | doc.replace_paragraphs(replacements:[{index,text}]|startIndex,endIndex,blocks) | doc.replace_span(index,search,replace). HTML 금지. 미적재 문단 조회: read_doc_blocks(startIndex,endIndex)."
+            "계약(리치 서식·표 지원): doc.append(blocks:[{text|heading|list|table}]) | doc.replace_paragraphs(replacements:[{index,text}]|startIndex,endIndex,blocks) | doc.replace_span(index,search,replace) | doc.format_span(index,search|start,end,format) | doc.format_paragraph(index,format) | doc.table(action:create|replace_cell|format_cell|insert_row|delete_row|insert_column|delete_column|merge_cells|split_cell,index,controlIndex?,row?,col?,cellIndex?,rows?,cols?,cells?,text?,paragraphs?,format?,paragraphFormat?). text/replace에는 strong/b, em/i, u, s/del, mark, sub, sup 인라인 태그를 쓸 수 있다. 미적재 문단 조회: read_doc_blocks(startIndex,endIndex)."
         }
         CopilotModule::Hwp => {
-            "계약(평문 전용): doc.append(blocks:[{text}]) | doc.replace_paragraphs(replacements:[{index,text}]|startIndex,endIndex,blocks) | doc.replace_span(index,search,replace). HTML 금지."
+            "계약(리치 서식·표 지원): doc.append(blocks:[{text|heading|list|table}]) | doc.replace_paragraphs(replacements:[{index,text}]|startIndex,endIndex,blocks) | doc.replace_span(index,search,replace) | doc.format_span(index,search|start,end,format) | doc.format_paragraph(index,format) | doc.table(action:create|replace_cell|format_cell|insert_row|delete_row|insert_column|delete_column|merge_cells|split_cell,index,controlIndex?,row?,col?,cellIndex?,rows?,cols?,cells?,text?,paragraphs?,format?,paragraphFormat?). text/replace에는 strong/b, em/i, u, s/del, mark, sub, sup 인라인 태그를 쓸 수 있다."
         }
         CopilotModule::Sheet => {
             "계약: sheet.write(sheet?,range?,cells:[{coord,raw,numFmt?,bold?,fill?,color?}]) | sheet.format(range,fill?,color?,bold?,numFmt?) | sheet.chart(chartType,dataRange,title?,legend?) | sheet.table(action,range) | sheet.pivot(sourceRange,destCell,rowField,valueField,agg) | sheet.cond_format(range,preset,value1?) | sheet.sort_filter(action,range,colOffset?,ascending?) | sheet.structure(action,index,count) | sheet.note(coord,text). 조회: read_sheet_range, find_sheet_cells."

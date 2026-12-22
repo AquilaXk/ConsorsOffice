@@ -9432,3 +9432,18 @@
 - **Alternatives rejected** SLIDE 두 맞춤 항목을 같은 `창 크기에 맞춤`으로 중복 표기(두 명령을 구분하지 못함), 상태 표시줄만 HWP 용어 유지(같은 모듈 안에서 메뉴·미리 보기·툴팁 문구 불일치), HWP까지 `페이지` 용어로 통일(한글 공식 `쪽` 용어 훼손).
 - **Verified by** `node --test scripts/test-webui-print-terms.mjs scripts/test-webui-verify-review-pd258.mjs scripts/test-webui-p1-pd492.mjs`, `cargo test -p consorsoffice-desktop native_menu`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 스위트, 전체 WebKit DOM, `.scratch/report-print-terms.md` 전/후 캡처.
 - **Revisit when** 참조 오피스 한국어판 화면에서 슬라이드 너비 맞춤의 공식 항목 이름을 확인하거나 스프레드시트 보기 탭 확대/축소 구성이 바뀔 때.
+
+## PD-552: Copilot HWP 리치 서식·표 편집과 기업 정책·프록시·CA 통합
+
+- **Status** Implemented (QA 요청 2026-12-23). HWP 브리지: `apps/hwp-studio/src/embed/copilot-bridge.ts`, UI: `crates/consorsoffice-app/ui/{copilot-ext-ops.js,copilot-agent-loop.js,copilot-real-turn.js,copilot-perform-hwp.js,copilot-tool-registry.js,copilot-prefs.js,copilot-model-ui.js,index.html}`, Rust: `crates/consorsoffice-app/src/copilot/{op_types.rs,types.rs,operations.rs,schema.rs,prompt.rs,op_reasons.rs,op_serialize.rs,pii.rs}`, `crates/consorsoffice-desktop/src/{enterprise_policy.rs,enterprise_policy_tests.rs,main.rs,copilot_http.rs,update_check.rs,copilot_shared.rs}`, 시험: `scripts/{test-copilot-hwp-rich-table.mjs,test-copilot-hwp-rich-table-ui.mjs,test-webui-copilot-enterprise-policy.mjs,node-test-weights.json}`, 문서: `docs/policy-decisions.md`.
+- **Context** HWP 편집기가 평문 위주여서 Copilot이 문단 글자 서식·문단 서식·표를 만들거나 셀·줄·칸을 편집할 수 없었고, 데스크톱 셸은 기업 관리 정책·사내 CONNECT 프록시·사용자 CA 번들을 적용할 경로가 없었다.
+- **Decision (`PD-552`)**
+  1. **HWP 리치 텍스트**: `strong/b`, `em/i`, `u`, `s/del/strike`, `mark`, `sub`, `sup`, `h1-6`, 제한적 `span`/`font` 스타일을 문단·셀·블록에 적용하고, 알 수 없는 태그·속성·스타일·잘못된 범위는 브리지와 UI 사전 검증에서 Fail-Closed로 거부한다. 새 연산 `doc.format_span`, `doc.format_paragraph`와 블록 교체/추가(`replace_blocks`/`append_blocks`)를 지원한다.
+  2. **HWP 표 편집**: `doc.table`(`create`, `replace_cell`, `format_cell`, `insert_row/delete_row`, `insert_column/delete_column`, `merge_cells`, `split_cell`)을 추가하고, 브리지 읽기 메타데이터에 문단별 표 크기·셀 좌표·텍스트를 상한 내에서 싣는다. 모든 표·서식 편집은 한 번의 스냅숏·문서 세대 검사로 적용한다.
+  3. **기업 정책·네트워크**: 앱 데이터 폴더의 `enterprise-policy.json` 또는 `CONSORSOFFICE_ENTERPRISE_POLICY`를 엄격한 `schemaVersion: 1`으로 읽고 환경 변수 우선순위로 덮어쓴다. 관리 제공자·모델 잠금, 허용 호스트 제한, `CONSORSOFFICE_PROXY`/정책/`HTTPS_PROXY`·`HTTP_PROXY`·`ALL_PROXY`와 `NO_PROXY`, `CONSORSOFFICE_CA_BUNDLE`/정책 CA PEM을 지원한다. 프록시는 포트가 있는 `http://host:port` HTTP CONNECT만 허용하고 루프백·`NO_PROXY` 대상은 우회한다. 잘못된 정책·프록시·인증서는 로드·TLS·요청 단계에서 거부한다.
+  4. **UI 잠금과 비밀 보호**: `get_copilot_shared_state`/`set_copilot_shared_state` 스냅숏에 비밀을 제외한 `enterprise` 뷰를 덧붙이고, 잠긴 제공자·엔드포인트·모델 입력과 모델 목록 단추를 비활성화하며 요청 페이로드를 정책값으로 덮어쓴다. 새 스냅숏 키는 선택적이며 기존 저장 파일·스냅숏과 호환된다.
+- **Why** HWP의 서식·표 편집을 리치 텍스트와 동일한 검증·스냅숏 경계 안에서 제공하고, 기업 배포에서 관리 정책과 사내 네트워크 설정을 셸 전송 경로에 일관되게 적용한다.
+- **Trade-offs** HWP 평문 전용 제한을 없애는 대신 브리지·UI·Rust 스키마에 중복 검증이 늘고, 기업 정책 파일이 잘못되면 UI 잠금 없이도 네트워크 요청이 거부된다. 정책 파일은 심볼릭 링크가 아닌 일반 파일이어야 한다.
+- **Alternatives rejected** 브리지에서 태그를 평문으로만 처리(서식 소실), 표 편집을 별도 엔진 IPC로 분리(범위 확대·스냅숏 분절), 프록시 URL 무검증 전달(SSRF·오설정 위험), 정책이나 프록시 자격 증명을 UI 스냅숏에 노출(비밀 누출).
+- **Verified by** `node --test scripts/test-copilot-hwp-rich-table.mjs scripts/test-copilot-hwp-rich-table-ui.mjs scripts/test-webui-copilot-enterprise-policy.mjs`, `cargo test -p consorsoffice-desktop enterprise_policy`, `cargo test -p consorsoffice-app --lib copilot`, `cargo fmt --check`, 전체 Node·WebKit DOM 시험, `.scratch/report-copilot-hwp.md`.
+- **Revisit when** HWP 링크·표 스타일·각주 서식 등 새 리치 요소를 추가하거나 기업 정책에 원격 설정 배포·프록시 자동 설정(PAC)을 도입할 때.

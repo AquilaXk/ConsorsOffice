@@ -9,6 +9,12 @@ export const COPILOT_MAX_PARAGRAPH_CHARS = 8_000;
 export const COPILOT_MAX_BATCH_STEPS = 64;
 export const COPILOT_MAX_STEP_PARAGRAPHS = 128;
 export const COPILOT_MAX_BATCH_WRITE_BYTES = 128 * 1024;
+export const COPILOT_MAX_BLOCKS = 128;
+export const COPILOT_MAX_TABLE_ROWS = 64;
+export const COPILOT_MAX_TABLE_COLS = 32;
+export const COPILOT_MAX_TABLE_CELLS = 1024;
+export const COPILOT_MAX_TABLES_PER_PARAGRAPH = 8;
+export const COPILOT_MAX_TABLES_READ = 32;
 export const SHELL_COPILOT_TOGGLE_REASON = 'shell_copilot_toggle' as const;
 
 const utf8Encoder = new TextEncoder();
@@ -18,6 +24,79 @@ export interface CopilotCursorPosition {
   paragraphIndex: number;
   charOffset: number;
   parentParaIndex?: number;
+}
+
+export interface CopilotCharFormat {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  fontSize?: number;
+  fontName?: string;
+  textColor?: string;
+  shadeColor?: string;
+  underlineType?: 'None' | 'Bottom' | 'Top';
+  underlineColor?: string;
+  strikeColor?: string;
+  superscript?: boolean;
+  subscript?: boolean;
+  kerning?: boolean;
+  emboss?: boolean;
+  engrave?: boolean;
+  outlineType?: number;
+  shadowType?: number;
+  shadowColor?: string;
+  shadowOffsetX?: number;
+  shadowOffsetY?: number;
+  emphasisDot?: number;
+  underlineShape?: number;
+  strikeShape?: number;
+}
+
+export interface CopilotParaFormat {
+  alignment?: 'left' | 'center' | 'right' | 'justify' | 'distribute' | 'split' | 'division';
+  lineSpacing?: number;
+  lineSpacingType?: 'Percent' | 'Fixed' | 'SpaceOnly' | 'Minimum';
+  indent?: number;
+  marginLeft?: number;
+  marginRight?: number;
+  spacingBefore?: number;
+  spacingAfter?: number;
+  headType?: 'None' | 'Outline' | 'Number' | 'Bullet';
+  paraLevel?: number;
+  numberingId?: number;
+  widowOrphan?: boolean;
+  keepWithNext?: boolean;
+  keepLines?: boolean;
+  pageBreakBefore?: boolean;
+  verticalAlign?: number;
+}
+
+export interface CopilotTableReadCell {
+  cellIndex: number;
+  row: number;
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+  text: string;
+}
+
+export interface CopilotTableRead {
+  controlIndex: number;
+  rowCount: number;
+  colCount: number;
+  cellCount: number;
+  cells: CopilotTableReadCell[];
+}
+
+export interface CopilotBlockSpec {
+  kind: 'paragraph' | 'heading' | 'list' | 'table';
+  text?: string;
+  level?: number;
+  listKind?: 'bullet' | 'ordered' | 'task';
+  items?: string[];
+  rows?: string[][];
+  headerRow?: boolean;
 }
 
 export interface CopilotWasmSource {
@@ -43,6 +122,90 @@ export interface CopilotWasmSource {
   beginDeferredPagination?(budget?: number): unknown;
   flushDeferredPagination?(): unknown;
   cancelDeferredPagination?(): unknown;
+  applyCharFormat?(sec: number, para: number, startOffset: number, endOffset: number, propsJson: string): unknown;
+  applyParaFormat?(sec: number, para: number, propsJson: string): unknown;
+  applyStyle?(sec: number, para: number, styleId: number): unknown;
+  getStyleList?(): string | unknown[];
+  applyCharFormatInCell?(
+    sec: number,
+    parentPara: number,
+    control: number,
+    cell: number,
+    cellPara: number,
+    startOffset: number,
+    endOffset: number,
+    propsJson: string,
+  ): unknown;
+  applyParaFormatInCell?(
+    sec: number,
+    parentPara: number,
+    control: number,
+    cell: number,
+    cellPara: number,
+    propsJson: string,
+  ): unknown;
+  getTableDimensions?(sec: number, parentPara: number, control: number): string | object;
+  getCellInfo?(sec: number, parentPara: number, control: number, cell: number): string | object;
+  getCellParagraphCount?(sec: number, parentPara: number, control: number, cell: number): number;
+  getCellParagraphLength?(sec: number, parentPara: number, control: number, cell: number, cellPara: number): number;
+  getTextInCell?(
+    sec: number,
+    parentPara: number,
+    control: number,
+    cell: number,
+    cellPara: number,
+    offset: number,
+    count: number,
+  ): string;
+  createTableEx?(optionsJson: string): string | object;
+  insertTextInCell?(
+    sec: number,
+    parentPara: number,
+    control: number,
+    cell: number,
+    cellPara: number,
+    offset: number,
+    text: string,
+  ): unknown;
+  deleteTextInCell?(
+    sec: number,
+    parentPara: number,
+    control: number,
+    cell: number,
+    cellPara: number,
+    offset: number,
+    count: number,
+  ): unknown;
+  splitParagraphInCell?(
+    sec: number,
+    parentPara: number,
+    control: number,
+    cell: number,
+    cellPara: number,
+    offset: number,
+  ): unknown;
+  mergeParagraphInCell?(
+    sec: number,
+    parentPara: number,
+    control: number,
+    cell: number,
+    cellPara: number,
+  ): unknown;
+  insertTableRow?(sec: number, parentPara: number, control: number, row: number, below: boolean): unknown;
+  deleteTableRow?(sec: number, parentPara: number, control: number, row: number): unknown;
+  insertTableColumn?(sec: number, parentPara: number, control: number, col: number, right: boolean): unknown;
+  deleteTableColumn?(sec: number, parentPara: number, control: number, col: number): unknown;
+  mergeTableCells?(
+    sec: number,
+    parentPara: number,
+    control: number,
+    startRow: number,
+    startCol: number,
+    endRow: number,
+    endCol: number,
+  ): unknown;
+  splitTableCell?(sec: number, parentPara: number, control: number, row: number, col: number): unknown;
+  setCellProperties?(sec: number, parentPara: number, control: number, cell: number, json: string): unknown;
 }
 
 export interface CopilotInputBridge {
@@ -68,6 +231,7 @@ export interface HwpParagraphEntry {
   paragraph: number;
   text: string;
   hasControls: boolean;
+  tables?: CopilotTableRead[];
 }
 
 export interface HwpSelectionSnapshot {
@@ -98,7 +262,55 @@ export type CopilotEditStep =
   | { kind: 'replace_span'; index: number; search: string; replace: string }
   | { kind: 'replace_range'; startIndex: number; endIndex: number; texts: string[] }
   | { kind: 'insert_after'; index: number; texts: string[] }
-  | { kind: 'append'; texts: string[] };
+  | { kind: 'append'; texts: string[] }
+  | { kind: 'format_span'; index: number; search?: string; occurrence?: number; start?: number; end?: number; format: CopilotCharFormat }
+  | { kind: 'format_paragraph'; index: number; format: CopilotParaFormat }
+  | {
+    kind: 'table_create';
+    index: number;
+    rows: number;
+    cols: number;
+    cells?: string[][];
+    headerRow?: boolean;
+    inline?: boolean;
+  }
+  | {
+    kind: 'table_replace_cell';
+    index: number;
+    controlIndex: number;
+    cellIndex?: number;
+    row?: number;
+    col?: number;
+    text?: string;
+    paragraphs?: string[];
+    paragraphFormat?: CopilotParaFormat;
+  }
+  | {
+    kind: 'table_format_cell';
+    index: number;
+    controlIndex: number;
+    cellIndex?: number;
+    row?: number;
+    col?: number;
+    format?: CopilotCharFormat;
+    paragraphFormat?: CopilotParaFormat;
+  }
+  | {
+    kind: 'table_structure';
+    index: number;
+    controlIndex: number;
+    action: 'insert_row' | 'delete_row' | 'insert_column' | 'delete_column' | 'merge_cells' | 'split_cell';
+    row?: number;
+    col?: number;
+    below?: boolean;
+    right?: boolean;
+    startRow?: number;
+    startCol?: number;
+    endRow?: number;
+    endCol?: number;
+  }
+  | { kind: 'replace_blocks'; startIndex: number; endIndex: number; blocks: CopilotBlockSpec[] }
+  | { kind: 'append_blocks'; blocks: CopilotBlockSpec[] };
 
 export interface ApplyCopilotEditsParams {
   expectedDocumentGeneration?: number;
@@ -178,6 +390,481 @@ function clipUtf8(raw: string, maxBytes: number): { text: string; truncated: boo
     end += ch.length;
   }
   return { text: raw.slice(0, end), truncated: true };
+}
+
+// ---- Rich text and table helpers for the embedded HWP editor -----------------------------------
+
+const CHAR_FORMAT_KEYS = [
+  'bold', 'italic', 'underline', 'strikethrough', 'strike', 'fontSize', 'fontSizePt',
+  'fontName', 'fontFamily', 'textColor', 'color', 'shadeColor', 'highlight', 'backgroundColor',
+  'underlineType', 'underlineColor', 'strikeColor', 'superscript', 'subscript', 'kerning',
+  'emboss', 'engrave', 'outlineType', 'shadowType', 'shadowColor', 'shadowOffsetX',
+  'shadowOffsetY', 'emphasisDot', 'underlineShape', 'strikeShape',
+] as const;
+
+const PARA_FORMAT_KEYS = [
+  'alignment', 'lineSpacing', 'lineSpacingType', 'indent', 'marginLeft', 'marginRight',
+  'spacingBefore', 'spacingAfter', 'headType', 'paraLevel', 'numberingId', 'widowOrphan',
+  'keepWithNext', 'keepLines', 'pageBreakBefore', 'verticalAlign',
+] as const;
+
+function asRecord(value: unknown, label: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function asBool(value: unknown, label: string): boolean {
+  if (typeof value !== 'boolean') throw new Error(`${label} must be a boolean`);
+  return value;
+}
+
+function asStr(value: unknown, label: string): string {
+  if (typeof value !== 'string') throw new Error(`${label} must be a string`);
+  return value;
+}
+
+function asNumberInRange(value: unknown, min: number, max: number, label: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+    throw new Error(`${label} must be a number in ${min}..=${max}`);
+  }
+  return Math.round(value);
+}
+
+function normalizeHexColor(raw: string, label: string): string {
+  const value = raw.trim();
+  let match = /^#([0-9a-fA-F]{6})$/.exec(value);
+  if (match) return `#${match[1].toUpperCase()}`;
+  match = /^#([0-9a-fA-F]{3})$/.exec(value);
+  if (match) {
+    const [r, g, b] = match[1];
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(value);
+  if (rgb) {
+    const parts = [rgb[1], rgb[2], rgb[3]].map((n) => Number(n));
+    if (parts.every((n) => n >= 0 && n <= 255)) {
+      return `#${parts.map((n) => n.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+    }
+  }
+  throw new Error(`${label} must be a hex color (#RRGGBB)`);
+}
+
+function parseDisplayFontSize(raw: string, label: string): number {
+  const match = /^(\d+(?:\.\d+)?)\s*(pt|px)?$/i.exec(raw.trim());
+  if (!match) throw new Error(`${label} must be a font size`);
+  const value = Number(match[1]);
+  const pt = match[2]?.toLowerCase() === 'px' ? value * 0.75 : value;
+  if (!Number.isFinite(pt) || pt < 1 || pt > 1000) throw new Error(`${label} is out of range`);
+  return Math.round(pt * 100);
+}
+
+function parseFontName(raw: string, label: string): string {
+  const value = raw.trim().replace(/^['"]|['"]$/g, '');
+  if (!value || value.length > 64 || /[\u0000-\u001f\u007f;{}<>"']/.test(value)) {
+    throw new Error(`${label} must be a valid font name`);
+  }
+  return value;
+}
+
+export function parseCopilotCharFormat(raw: unknown, label = 'format'): CopilotCharFormat {
+  const obj = asRecord(raw, label);
+  assertOnlyKeys(obj, CHAR_FORMAT_KEYS, label);
+  const out: CopilotCharFormat = {};
+  const boolKeys = ['bold', 'italic', 'underline', 'strikethrough', 'superscript', 'subscript', 'kerning', 'emboss', 'engrave'] as const;
+  for (const key of boolKeys) {
+    if (obj[key] !== undefined) out[key] = asBool(obj[key], `${label}.${key}`);
+  }
+  if (obj.strike !== undefined) out.strikethrough = asBool(obj.strike, `${label}.strike`);
+  if (obj.fontSize !== undefined) out.fontSize = asNumberInRange(obj.fontSize, 100, 100000, `${label}.fontSize`);
+  if (obj.fontSizePt !== undefined) out.fontSize = Math.round(asNumberInRange(obj.fontSizePt, 1, 1000, `${label}.fontSizePt`) * 100);
+  if (obj.fontName !== undefined) out.fontName = parseFontName(asStr(obj.fontName, `${label}.fontName`), `${label}.fontName`);
+  if (obj.fontFamily !== undefined) out.fontName = parseFontName(asStr(obj.fontFamily, `${label}.fontFamily`), `${label}.fontFamily`);
+  if (obj.textColor !== undefined) out.textColor = normalizeHexColor(asStr(obj.textColor, `${label}.textColor`), `${label}.textColor`);
+  if (obj.color !== undefined) out.textColor = normalizeHexColor(asStr(obj.color, `${label}.color`), `${label}.color`);
+  if (obj.shadeColor !== undefined) out.shadeColor = normalizeHexColor(asStr(obj.shadeColor, `${label}.shadeColor`), `${label}.shadeColor`);
+  if (obj.highlight !== undefined) out.shadeColor = normalizeHexColor(asStr(obj.highlight, `${label}.highlight`), `${label}.highlight`);
+  if (obj.backgroundColor !== undefined) out.shadeColor = normalizeHexColor(asStr(obj.backgroundColor, `${label}.backgroundColor`), `${label}.backgroundColor`);
+  if (obj.underlineType !== undefined) {
+    if (obj.underlineType !== 'None' && obj.underlineType !== 'Bottom' && obj.underlineType !== 'Top') {
+      throw new Error(`${label}.underlineType must be None, Bottom or Top`);
+    }
+    out.underlineType = obj.underlineType;
+  }
+  if (obj.underlineColor !== undefined) out.underlineColor = normalizeHexColor(asStr(obj.underlineColor, `${label}.underlineColor`), `${label}.underlineColor`);
+  if (obj.strikeColor !== undefined) out.strikeColor = normalizeHexColor(asStr(obj.strikeColor, `${label}.strikeColor`), `${label}.strikeColor`);
+  if (obj.shadowColor !== undefined) out.shadowColor = normalizeHexColor(asStr(obj.shadowColor, `${label}.shadowColor`), `${label}.shadowColor`);
+  for (const key of ['outlineType', 'shadowType', 'emphasisDot', 'underlineShape', 'strikeShape'] as const) {
+    if (obj[key] !== undefined) out[key] = asNumberInRange(obj[key], 0, 255, `${label}.${key}`);
+  }
+  for (const key of ['shadowOffsetX', 'shadowOffsetY'] as const) {
+    if (obj[key] !== undefined) out[key] = asNumberInRange(obj[key], -128, 127, `${label}.${key}`);
+  }
+  return out;
+}
+
+export function parseCopilotParaFormat(raw: unknown, label = 'format'): CopilotParaFormat {
+  const obj = asRecord(raw, label);
+  assertOnlyKeys(obj, PARA_FORMAT_KEYS, label);
+  const out: CopilotParaFormat = {};
+  if (obj.alignment !== undefined) {
+    const allowed = ['left', 'center', 'right', 'justify', 'distribute', 'split', 'division'] as const;
+    if (typeof obj.alignment !== 'string' || !(allowed as readonly string[]).includes(obj.alignment)) {
+      throw new Error(`${label}.alignment is not supported`);
+    }
+    out.alignment = obj.alignment as CopilotParaFormat['alignment'];
+  }
+  if (obj.lineSpacingType !== undefined) {
+    const allowed = ['Percent', 'Fixed', 'SpaceOnly', 'Minimum'] as const;
+    if (typeof obj.lineSpacingType !== 'string' || !(allowed as readonly string[]).includes(obj.lineSpacingType)) {
+      throw new Error(`${label}.lineSpacingType is not supported`);
+    }
+    out.lineSpacingType = obj.lineSpacingType as CopilotParaFormat['lineSpacingType'];
+  }
+  if (obj.headType !== undefined) {
+    const allowed = ['None', 'Outline', 'Number', 'Bullet'] as const;
+    if (typeof obj.headType !== 'string' || !(allowed as readonly string[]).includes(obj.headType)) {
+      throw new Error(`${label}.headType is not supported`);
+    }
+    out.headType = obj.headType as CopilotParaFormat['headType'];
+  }
+  if (obj.lineSpacing !== undefined) out.lineSpacing = asNumberInRange(obj.lineSpacing, 50, 1000, `${label}.lineSpacing`);
+  for (const key of ['indent', 'marginLeft', 'marginRight', 'spacingBefore', 'spacingAfter'] as const) {
+    if (obj[key] !== undefined) out[key] = asNumberInRange(obj[key], -100000, 100000, `${label}.${key}`);
+  }
+  if (obj.paraLevel !== undefined) out.paraLevel = asNumberInRange(obj.paraLevel, 0, 6, `${label}.paraLevel`);
+  if (obj.numberingId !== undefined) out.numberingId = asNumberInRange(obj.numberingId, 0, 65535, `${label}.numberingId`);
+  if (obj.verticalAlign !== undefined) out.verticalAlign = asNumberInRange(obj.verticalAlign, 0, 2, `${label}.verticalAlign`);
+  for (const key of ['widowOrphan', 'keepWithNext', 'keepLines', 'pageBreakBefore'] as const) {
+    if (obj[key] !== undefined) out[key] = asBool(obj[key], `${label}.${key}`);
+  }
+  return out;
+}
+
+interface RichRun {
+  start: number;
+  end: number;
+  format: CopilotCharFormat;
+}
+
+interface RichLine {
+  text: string;
+  runs: RichRun[];
+}
+
+interface RichSegment {
+  text: string;
+  format: CopilotCharFormat;
+}
+
+function mergeFormat(base: CopilotCharFormat, patch: CopilotCharFormat): CopilotCharFormat {
+  return { ...base, ...patch };
+}
+
+function parseInlineAttrs(raw: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  for (const match of raw.matchAll(re)) {
+    out[match[1].toLowerCase()] = match[2] ?? match[3] ?? '';
+  }
+  return out;
+}
+
+const ALLOWED_RICH_TAGS = new Set([
+  'strong', 'b', 'em', 'i', 'u', 's', 'del', 'strike', 'mark', 'span', 'font', 'a',
+  'sub', 'sup', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br',
+]);
+const ALLOWED_RICH_ATTRS = new Set([
+  'style', 'color', 'face', 'data-color', 'data-eo-color', 'data-eo-highlight',
+  'data-eo-background', 'data-eo-size', 'data-eo-font', 'href',
+]);
+
+function parseInlineTagPatch(tag: string, attrs: Record<string, string>, label = 'text'): CopilotCharFormat {
+  const patch: CopilotCharFormat = {};
+  if (tag === 'strong' || tag === 'b') patch.bold = true;
+  else if (tag === 'em' || tag === 'i') patch.italic = true;
+  else if (tag === 'u') patch.underline = true;
+  else if (tag === 's' || tag === 'del' || tag === 'strike') patch.strikethrough = true;
+  else if (tag === 'sub') patch.subscript = true;
+  else if (tag === 'sup') patch.superscript = true;
+  else if (tag === 'mark') patch.shadeColor = '#FFFF00';
+  if (tag === 'a' && attrs.href !== undefined) {
+    if (!/^(?:https?:\/\/|mailto:)/i.test(attrs.href)) {
+      throw new Error(`${label} anchor href must use http, https or mailto`);
+    }
+  }
+  if (tag === 'a') {
+    patch.underline = true;
+    patch.textColor = '#0000FF';
+  } else if (/^h[1-6]$/.test(tag)) {
+    const sizes: Record<string, number> = { h1: 2400, h2: 2000, h3: 1800, h4: 1600, h5: 1400, h6: 1200 };
+    patch.bold = true;
+    patch.fontSize = sizes[tag];
+  }
+  if (tag === 'font') {
+    if (attrs.color) patch.textColor = normalizeHexColor(attrs.color, 'font.color');
+    if (attrs.face) patch.fontName = parseFontName(attrs.face, 'font.face');
+  }
+  if (attrs['data-eo-color']) patch.textColor = normalizeHexColor(attrs['data-eo-color'], 'data-eo-color');
+  if (attrs['data-eo-highlight'] || attrs['data-eo-background']) {
+    patch.shadeColor = normalizeHexColor(attrs['data-eo-highlight'] ?? attrs['data-eo-background'], 'data-eo-highlight');
+  }
+  if (attrs.color && (tag === 'span' || tag === 'mark')) patch.textColor = normalizeHexColor(attrs.color, 'color');
+  if (attrs['data-color'] && tag === 'mark') patch.shadeColor = normalizeHexColor(attrs['data-color'], 'data-color');
+  if (attrs['data-eo-size']) patch.fontSize = parseDisplayFontSize(attrs['data-eo-size'], 'data-eo-size');
+  if (attrs['data-eo-font']) patch.fontName = parseFontName(attrs['data-eo-font'], 'data-eo-font');
+  if (attrs.style !== undefined) {
+    if (tag !== 'span' && tag !== 'mark' && tag !== 'font') {
+      throw new Error(`${label} style attribute is only allowed on span, mark or font`);
+    }
+    for (const declaration of attrs.style.split(';')) {
+      const colon = declaration.indexOf(':');
+      if (colon < 0) {
+        if (declaration.trim()) throw new Error(`${label} style declaration is invalid`);
+        continue;
+      }
+      const prop = declaration.slice(0, colon).trim().toLowerCase();
+      const value = declaration.slice(colon + 1).trim();
+      if (!value) continue;
+      if (prop === 'color') patch.textColor = normalizeHexColor(value, 'style.color');
+      else if (prop === 'background-color' || prop === 'background') patch.shadeColor = normalizeHexColor(value, 'style.background-color');
+      else if (prop === 'font-size') patch.fontSize = parseDisplayFontSize(value, 'style.font-size');
+      else if (prop === 'font-family') patch.fontName = parseFontName(value.split(',')[0], 'style.font-family');
+      else if (prop === 'font-weight') {
+        if (/^bold$/i.test(value) || Number(value) >= 600) patch.bold = true;
+        else if (/^normal$/i.test(value) || Number(value) < 600) patch.bold = false;
+      } else if (prop === 'font-style') {
+        if (/^italic$/i.test(value) || /^oblique$/i.test(value)) patch.italic = true;
+        else if (/^normal$/i.test(value)) patch.italic = false;
+      } else if (prop === 'text-decoration' || prop === 'text-decoration-line') {
+        if (/underline/i.test(value)) patch.underline = true;
+        if (/line-through/i.test(value)) patch.strikethrough = true;
+        if (/^none$/i.test(value)) { patch.underline = false; patch.strikethrough = false; }
+      } else if (prop === 'vertical-align') {
+        if (/^super$/i.test(value)) patch.superscript = true;
+        else if (/^sub$/i.test(value)) patch.subscript = true;
+      } else {
+        throw new Error(`${label} style.${prop} is not supported`);
+      }
+    }
+  }
+  return patch;
+}
+
+function buildRichLines(segments: RichSegment[], label: string): { lines: RichLine[]; codePoints: number } {
+  const lines: RichLine[] = [{ text: '', runs: [] }];
+  let total = 0;
+  let activeRun: RichRun | null = null;
+  const finishRun = () => {
+    if (!activeRun) return;
+    const line = lines[lines.length - 1];
+    const last = line.runs[line.runs.length - 1];
+    if (last && last.end === activeRun.start && JSON.stringify(last.format) === JSON.stringify(activeRun.format)) {
+      last.end = activeRun.end;
+    } else {
+      line.runs.push(activeRun);
+    }
+    activeRun = null;
+  };
+  for (const segment of segments) {
+    for (const ch of segment.text) {
+      if (ch === '\n') {
+        finishRun();
+        lines.push({ text: '', runs: [] });
+        continue;
+      }
+      total += 1;
+      if (total > COPILOT_MAX_PARAGRAPH_CHARS * 4) {
+        throw new Error(`${label} exceeds the paragraph text limit`);
+      }
+      const line = lines[lines.length - 1];
+      const len = codePointLength(line.text);
+      line.text += ch;
+      const keys = Object.keys(segment.format);
+      if (keys.length > 0) {
+        const same = activeRun
+          && activeRun.end === len
+          && JSON.stringify(activeRun.format) === JSON.stringify(segment.format);
+        if (same && activeRun) {
+          activeRun.end += 1;
+        } else {
+          finishRun();
+          activeRun = { start: len, end: len + 1, format: segment.format };
+        }
+      } else {
+        finishRun();
+      }
+    }
+  }
+  finishRun();
+  return { lines, codePoints: total };
+}
+
+export function parseRichText(raw: string, label = 'text'): { lines: RichLine[] } {
+  const cleaned = cleanPlainText(String(raw ?? ''));
+  const segments: RichSegment[] = [];
+  let cursor = 0;
+  let stack: Array<{ tag: string; prev: CopilotCharFormat }> = [];
+  let current: CopilotCharFormat = {};
+  const push = (text: string) => {
+    if (text.length > 0) segments.push({ text, format: current });
+  };
+  const tagRe = /<\/?([a-zA-Z][a-zA-Z0-9]*)([^<>]*)>/g;
+  for (const match of cleaned.matchAll(tagRe)) {
+    const at = match.index ?? 0;
+    if (at > cursor) push(cleaned.slice(cursor, at));
+    cursor = at + match[0].length;
+    const closing = match[0].startsWith('</');
+    const tag = match[1].toLowerCase();
+    if (!ALLOWED_RICH_TAGS.has(tag)) {
+      throw new Error(`${label} contains unsupported tag <${tag}>`);
+    }
+    if (tag === 'br') {
+      if (closing) throw new Error(`${label} has an unmatched closing tag </br>`);
+      push('\n');
+      continue;
+    }
+    if (closing) {
+      const idx = stack.map((entry) => entry.tag).lastIndexOf(tag);
+      if (idx < 0) {
+        throw new Error(`${label} has an unmatched closing tag </${tag}>`);
+      }
+      if (idx !== stack.length - 1) {
+        throw new Error(`${label} has a mismatched closing tag </${tag}>`);
+      }
+      current = stack[idx].prev;
+      stack = stack.slice(0, idx);
+      continue;
+    }
+    const attrs = parseInlineAttrs(match[2] ?? '');
+    for (const key of Object.keys(attrs)) {
+      if (!ALLOWED_RICH_ATTRS.has(key)) {
+        throw new Error(`${label} contains unsupported attribute '${key}'`);
+      }
+    }
+    const patch = parseInlineTagPatch(tag, attrs, label);
+    const prev = current;
+    stack.push({ tag, prev });
+    current = mergeFormat(current, patch);
+  }
+  if (stack.length > 0) {
+    throw new Error(`${label} has an unclosed tag <${stack[stack.length - 1].tag}>`);
+  }
+  if (cursor < cleaned.length) push(cleaned.slice(cursor));
+  const { lines, codePoints } = buildRichLines(segments, label);
+  if (codePoints > COPILOT_MAX_PARAGRAPH_CHARS) {
+    throw new Error(`${label} exceeds ${COPILOT_MAX_PARAGRAPH_CHARS} characters`);
+  }
+  return { lines };
+}
+
+function isRichMarkup(raw: string): boolean {
+  return /<\/?(?:strong|b|em|i|u|s|del|strike|mark|span|font|a|sub|sup|h[1-6]|br)\b/i.test(String(raw ?? ''));
+}
+
+function richLineHasFormat(line: RichLine): boolean {
+  return line.runs.some((run) => run.end > run.start && Object.keys(run.format).length > 0);
+}
+
+function sliceCodePoints(text: string, start: number, end?: number): string {
+  let out = '';
+  let idx = 0;
+  for (const ch of text) {
+    if (idx >= start && (end === undefined || idx < end)) out += ch;
+    idx += 1;
+    if (end !== undefined && idx >= end) break;
+  }
+  return out;
+}
+
+function codePointIndexOfUtf16(text: string, utf16Index: number): number {
+  return codePointLength(text.slice(0, utf16Index));
+}
+
+function parseJsonMaybe(value: unknown, label: string): Record<string, unknown> {
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+    } catch {
+      throw new Error(`${label} returned invalid JSON`);
+    }
+    throw new Error(`${label} returned invalid data`);
+  }
+  return asRecord(value, label);
+}
+
+function paragraphHasInlineControls(wasm: CopilotWasmSource, sec: number, para: number): boolean {
+  const positions = controlPositionsOf(wasm, sec, para);
+  if (sec === 0 && para === 0 && positions.length >= 2 && positions[0] === 0 && positions[1] === 0) {
+    // The first body paragraph carries the section and column definition controls in every document.
+    return positions.length > 2;
+  }
+  return positions.length > 0;
+}
+
+function isSingleBlankDocument(wasm: CopilotWasmSource, sec: number, paraCount: number, lastLen: number): boolean {
+  return sec === 0
+    && paraCount === 1
+    && lastLen === 0
+    && !paragraphHasInlineControls(wasm, 0, 0);
+}
+
+function controlPositionsOf(wasm: CopilotWasmSource, sec: number, para: number): number[] {
+  const raw = wasm.getControlTextPositions(sec, para) as unknown;
+  if (Array.isArray(raw)) return raw as number[];
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed as number[] : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function fieldInfoOf(wasm: CopilotWasmSource, pos: CopilotCursorPosition): { inField: boolean } {
+  if (typeof wasm.getFieldInfoAt !== 'function') return { inField: false };
+  const raw = wasm.getFieldInfoAt(pos) as unknown;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return { inField: Boolean(parsed && typeof parsed === 'object' && parsed.inField) };
+    } catch {
+      return { inField: false };
+    }
+  }
+  return { inField: Boolean((raw as { inField?: unknown } | null)?.inField) };
+}
+
+function replaceOk(result: unknown): boolean {
+  if (typeof result === 'string') {
+    try {
+      const parsed = JSON.parse(result);
+      if (parsed && typeof parsed === 'object') return parsed.ok !== false;
+    } catch {
+      return false;
+    }
+    return false;
+  }
+  if (result && typeof result === 'object') return (result as { ok?: unknown }).ok !== false;
+  return false;
+}
+
+function asOkResult(value: unknown, label: string): void {
+  if (value && typeof value === 'object' && (value as { ok?: unknown }).ok === false) {
+    throw new Error(`${label} failed`);
+  }
+  if (typeof value === 'string' && value.trimStart().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed && typeof parsed === 'object' && parsed.ok === false) throw new Error(`${label} failed`);
+    } catch (err) {
+      if (err instanceof Error && err.message === `${label} failed`) throw err;
+    }
+  }
 }
 
 function buildFlatParagraphTable(wasm: CopilotWasmSource): {
@@ -335,6 +1022,182 @@ export function readSelectionStart(
   return clampPositionToDocument(wasm, coords, sectionOffsets, earliest);
 }
 
+function applyCharFormatProps(wasm: CopilotWasmSource, sec: number, para: number, startOffset: number, endOffset: number, format: CopilotCharFormat): void {
+  if (Object.keys(format).length === 0 || endOffset <= startOffset) return;
+  if (typeof wasm.applyCharFormat !== 'function') {
+    throw new Error('HWP 편집기가 글자 서식을 지원하지 않습니다.');
+  }
+  const res = wasm.applyCharFormat(sec, para, startOffset, endOffset, JSON.stringify(format));
+  asOkResult(res, '글자 서식 적용');
+}
+
+function applyParaFormatProps(wasm: CopilotWasmSource, sec: number, para: number, format: CopilotParaFormat): void {
+  if (Object.keys(format).length === 0) return;
+  if (typeof wasm.applyParaFormat !== 'function') {
+    throw new Error('HWP 편집기가 문단 서식을 지원하지 않습니다.');
+  }
+  const res = wasm.applyParaFormat(sec, para, JSON.stringify(format));
+  asOkResult(res, '문단 서식 적용');
+}
+
+function applyCharFormatInCellProps(
+  wasm: CopilotWasmSource,
+  sec: number,
+  parentPara: number,
+  control: number,
+  cell: number,
+  cellPara: number,
+  startOffset: number,
+  endOffset: number,
+  format: CopilotCharFormat,
+): void {
+  if (Object.keys(format).length === 0 || endOffset <= startOffset) return;
+  if (typeof wasm.applyCharFormatInCell !== 'function') {
+    throw new Error('HWP 편집기가 셀 글자 서식을 지원하지 않습니다.');
+  }
+  const res = wasm.applyCharFormatInCell(sec, parentPara, control, cell, cellPara, startOffset, endOffset, JSON.stringify(format));
+  asOkResult(res, '셀 글자 서식 적용');
+}
+
+function applyParaFormatInCellProps(
+  wasm: CopilotWasmSource,
+  sec: number,
+  parentPara: number,
+  control: number,
+  cell: number,
+  cellPara: number,
+  format: CopilotParaFormat,
+): void {
+  if (Object.keys(format).length === 0) return;
+  if (typeof wasm.applyParaFormatInCell !== 'function') {
+    throw new Error('HWP 편집기가 셀 문단 서식을 지원하지 않습니다.');
+  }
+  const res = wasm.applyParaFormatInCell(sec, parentPara, control, cell, cellPara, JSON.stringify(format));
+  asOkResult(res, '셀 문단 서식 적용');
+}
+
+const RICH_DECORATION_RESET: CopilotCharFormat = {
+  bold: false,
+  italic: false,
+  underline: false,
+  strikethrough: false,
+  superscript: false,
+  subscript: false,
+};
+
+function applyRichRunsToParagraph(
+  wasm: CopilotWasmSource,
+  sec: number,
+  para: number,
+  baseOffset: number,
+  runs: RichRun[],
+  textLength: number,
+  markupPresent = false,
+): void {
+  if (markupPresent && textLength > 0) {
+    applyCharFormatProps(wasm, sec, para, baseOffset, baseOffset + textLength, RICH_DECORATION_RESET);
+  }
+  for (const run of runs) {
+    if (run.end <= run.start || Object.keys(run.format).length === 0) continue;
+    applyCharFormatProps(wasm, sec, para, baseOffset + run.start, baseOffset + run.end, run.format);
+  }
+}
+
+function applyRichRunsToCell(
+  wasm: CopilotWasmSource,
+  sec: number,
+  parentPara: number,
+  control: number,
+  cell: number,
+  cellPara: number,
+  baseOffset: number,
+  runs: RichRun[],
+): void {
+  for (const run of runs) {
+    if (run.end <= run.start || Object.keys(run.format).length === 0) continue;
+    applyCharFormatInCellProps(wasm, sec, parentPara, control, cell, cellPara, baseOffset + run.start, baseOffset + run.end, run.format);
+  }
+}
+
+function readTablesForParagraph(
+  wasm: CopilotWasmSource,
+  sec: number,
+  para: number,
+  controlCount: number,
+  readBudget: { remaining: number; total: number },
+): CopilotTableRead[] | undefined {
+  if (typeof wasm.getTableDimensions !== 'function' || typeof wasm.getCellInfo !== 'function') return undefined;
+  if (typeof wasm.getCellParagraphCount !== 'function' || typeof wasm.getCellParagraphLength !== 'function' || typeof wasm.getTextInCell !== 'function') return undefined;
+  const tables: CopilotTableRead[] = [];
+  for (let ci = 0; ci < Math.min(controlCount, COPILOT_MAX_TABLES_PER_PARAGRAPH * 4); ci += 1) {
+    if (tables.length >= COPILOT_MAX_TABLES_PER_PARAGRAPH || readBudget.total >= COPILOT_MAX_TABLES_READ) break;
+    let dims: Record<string, unknown>;
+    try {
+      dims = parseJsonMaybe(wasm.getTableDimensions(sec, para, ci), 'getTableDimensions');
+    } catch {
+      continue;
+    }
+    const rowCount = Number(dims.rowCount);
+    const colCount = Number(dims.colCount);
+    const cellCount = Number(dims.cellCount);
+    if (!Number.isSafeInteger(rowCount) || !Number.isSafeInteger(colCount) || !Number.isSafeInteger(cellCount)) continue;
+    if (rowCount < 0 || colCount < 0 || rowCount > COPILOT_MAX_TABLE_ROWS || colCount > COPILOT_MAX_TABLE_COLS || cellCount < 0) continue;
+    const cells: CopilotTableReadCell[] = [];
+    const limit = Math.min(cellCount, COPILOT_MAX_TABLE_CELLS);
+    for (let cellIndex = 0; cellIndex < limit; cellIndex += 1) {
+      if (readBudget.remaining <= 0) break;
+      let info: Record<string, unknown>;
+      try {
+        info = parseJsonMaybe(wasm.getCellInfo(sec, para, ci, cellIndex), 'getCellInfo');
+      } catch {
+        continue;
+      }
+      const row = Number(info.row);
+      const col = Number(info.col);
+      if (!Number.isSafeInteger(row) || !Number.isSafeInteger(col)) continue;
+      const rowSpan = Number.isSafeInteger(Number(info.rowSpan)) && Number(info.rowSpan) > 0 ? Number(info.rowSpan) : 1;
+      const colSpan = Number.isSafeInteger(Number(info.colSpan)) && Number(info.colSpan) > 0 ? Number(info.colSpan) : 1;
+      let paraCount = 1;
+      try {
+        const n = Number(wasm.getCellParagraphCount(sec, para, ci, cellIndex));
+        if (Number.isSafeInteger(n) && n > 0) paraCount = Math.min(n, 256);
+      } catch {
+        paraCount = 1;
+      }
+      const pieces: string[] = [];
+      for (let cp = 0; cp < paraCount; cp += 1) {
+        let len = 0;
+        try {
+          const n = Number(wasm.getCellParagraphLength(sec, para, ci, cellIndex, cp));
+          if (Number.isSafeInteger(n) && n > 0) len = Math.min(n, 4000);
+        } catch {
+          len = 0;
+        }
+        if (len <= 0) {
+          pieces.push('');
+          continue;
+        }
+        const take = Math.min(len, Math.max(0, Math.min(4000, readBudget.remaining)));
+        let raw = '';
+        try {
+          raw = String(wasm.getTextInCell(sec, para, ci, cellIndex, cp, 0, take) ?? '');
+        } catch {
+          raw = '';
+        }
+        const cleaned = cleanPlainText(raw);
+        const clipped = clipUtf8(cleaned, Math.min(2000, Math.max(0, readBudget.remaining)));
+        readBudget.remaining -= utf8Encoder.encode(clipped.text).byteLength + 1;
+        pieces.push(clipped.text);
+      }
+      const text = pieces.join('\n');
+      cells.push({ cellIndex, row, col, rowSpan, colSpan, text });
+    }
+    tables.push({ controlIndex: ci, rowCount, colCount, cellCount, cells });
+    readBudget.total += 1;
+  }
+  return tables.length > 0 ? tables : undefined;
+}
+
 export function parseReadParagraphRangeParams(raw: Record<string, unknown>): ReadParagraphRangeParams {
   assertOnlyKeys(raw, ['startIndex', 'count'], 'readParagraphRange params');
   const startIndex = asNonNegativeSafeInt(raw.startIndex ?? 0, 'startIndex');
@@ -356,13 +1219,16 @@ export function readParagraphRange(
   const paragraphs: HwpParagraphEntry[] = [];
   let usedBytes = 0;
   let truncatedByBytes = false;
+  const tableReadBudget = { remaining: 8 * 1024, total: 0 };
 
   for (let idx = params.startIndex; idx < endExclusive; idx += 1) {
     const c = coords[idx];
     const readLen = Math.min(c.length, COPILOT_MAX_PARAGRAPH_CHARS);
     const rawText = readLen > 0 ? wasm.getTextRange(c.section, c.paragraph, 0, readLen) : '';
     const cleaned = cleanPlainText(rawText);
-    const hasControls = wasm.getControlTextPositions(c.section, c.paragraph).length > 0;
+    const controlPositions = controlPositionsOf(wasm, c.section, c.paragraph);
+    const controlCount = controlPositions.length;
+    const hasControls = paragraphHasInlineControls(wasm, c.section, c.paragraph);
     const remain = COPILOT_MAX_READ_BYTES - usedBytes;
     if (remain <= 0) {
       truncatedByBytes = true;
@@ -370,12 +1236,16 @@ export function readParagraphRange(
     }
     const clipped = clipUtf8(cleaned, remain);
     usedBytes += utf8Encoder.encode(clipped.text).byteLength;
+    const tables = hasControls
+      ? readTablesForParagraph(wasm, c.section, c.paragraph, controlCount, tableReadBudget)
+      : undefined;
     paragraphs.push({
       index: idx,
       section: c.section,
       paragraph: c.paragraph,
       text: clipped.text,
       hasControls,
+      ...(tables ? { tables } : {}),
     });
     if (clipped.truncated) {
       truncatedByBytes = true;
@@ -403,8 +1273,136 @@ function parseTextsList(raw: unknown, label: string): string[] {
     if (cleaned.length > COPILOT_MAX_PARAGRAPH_CHARS) {
       throw new Error(`${label}[${idx}] exceeds ${COPILOT_MAX_PARAGRAPH_CHARS} characters`);
     }
+    parseRichText(cleaned, `${label}[${idx}]`);
     return cleaned;
   });
+}
+
+function parseTableCellRows(raw: unknown, rows: number, cols: number, label: string): string[][] {
+  if (!Array.isArray(raw) || raw.length !== rows) {
+    throw new Error(`${label} must have ${rows} rows`);
+  }
+  return raw.map((row, rIdx) => {
+    if (!Array.isArray(row) || row.length !== cols) {
+      throw new Error(`${label}[${rIdx}] must have ${cols} cells`);
+    }
+    return row.map((cell, cIdx) => {
+      if (typeof cell !== 'string') throw new Error(`${label}[${rIdx}][${cIdx}] must be a string`);
+      const cleaned = cleanPlainText(cell);
+      parseRichText(cleaned, `${label}[${rIdx}][${cIdx}]`);
+      return cleaned;
+    });
+  });
+}
+
+function parseBlockSpecs(raw: unknown, label: string): CopilotBlockSpec[] {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > COPILOT_MAX_BLOCKS) {
+    throw new Error(`${label} must be an array of 1..=${COPILOT_MAX_BLOCKS} blocks`);
+  }
+  return raw.map((entry, idx) => {
+    const block = asRecord(entry, `${label}[${idx}]`);
+    const normalizedKind = typeof block.kind === 'string' ? block.kind : '';
+    if (normalizedKind === 'table') {
+      assertOnlyKeys(block, ['kind', 'rows', 'headerRow'], `${label}[${idx}]`);
+      if (!Array.isArray(block.rows) || block.rows.length === 0 || block.rows.length > COPILOT_MAX_TABLE_ROWS) {
+        throw new Error(`${label}[${idx}].rows has an invalid row count`);
+      }
+      const cols = Array.isArray(block.rows[0]) ? block.rows[0].length : 0;
+      if (cols === 0 || cols > COPILOT_MAX_TABLE_COLS) {
+        throw new Error(`${label}[${idx}].rows has an invalid column count`);
+      }
+      const rows = parseTableCellRows(block.rows, block.rows.length, cols, `${label}[${idx}].rows`);
+      const headerRow = block.headerRow === undefined ? true : asBool(block.headerRow, `${label}[${idx}].headerRow`);
+      return { kind: 'table', rows, headerRow };
+    }
+    if (normalizedKind === 'list') {
+      assertOnlyKeys(block, ['kind', 'listKind', 'items'], `${label}[${idx}]`);
+      if (block.listKind !== 'bullet' && block.listKind !== 'ordered' && block.listKind !== 'task') {
+        throw new Error(`${label}[${idx}].listKind must be bullet, ordered or task`);
+      }
+      if (!Array.isArray(block.items) || block.items.length === 0 || block.items.length > COPILOT_MAX_STEP_PARAGRAPHS) {
+        throw new Error(`${label}[${idx}].items must be an array of 1..=${COPILOT_MAX_STEP_PARAGRAPHS} strings`);
+      }
+      const items = block.items.map((item, iIdx) => {
+        if (typeof item !== 'string') throw new Error(`${label}[${idx}].items[${iIdx}] must be a string`);
+        const cleaned = cleanPlainText(item);
+        parseRichText(cleaned, `${label}[${idx}].items[${iIdx}]`);
+        return cleaned;
+      });
+      return { kind: 'list', listKind: block.listKind, items };
+    }
+    if (normalizedKind === 'heading') {
+      assertOnlyKeys(block, ['kind', 'level', 'text'], `${label}[${idx}]`);
+      const level = asNumberInRange(block.level, 1, 6, `${label}[${idx}].level`);
+      if (typeof block.text !== 'string') throw new Error(`${label}[${idx}].text must be a string`);
+      const cleaned = cleanPlainText(block.text);
+      parseRichText(cleaned, `${label}[${idx}].text`);
+      return { kind: 'heading', level, text: cleaned };
+    }
+    if (normalizedKind === 'paragraph') {
+      assertOnlyKeys(block, ['kind', 'text'], `${label}[${idx}]`);
+      if (typeof block.text !== 'string') throw new Error(`${label}[${idx}].text must be a string`);
+      const cleaned = cleanPlainText(block.text);
+      parseRichText(cleaned, `${label}[${idx}].text`);
+      return { kind: 'paragraph', text: cleaned };
+    }
+    if (normalizedKind !== '') {
+      throw new Error(`${label}[${idx}].kind is not supported`);
+    }
+    if (block.table !== undefined) {
+      assertOnlyKeys(block, ['table'], `${label}[${idx}]`);
+      const table = asRecord(block.table, `${label}[${idx}].table`);
+      assertOnlyKeys(table, ['kind', 'rows', 'headerRow'], `${label}[${idx}].table`);
+      if (!Array.isArray(table.rows) || table.rows.length === 0 || table.rows.length > COPILOT_MAX_TABLE_ROWS) {
+        throw new Error(`${label}[${idx}].table.rows has an invalid row count`);
+      }
+      const cols = Array.isArray(table.rows[0]) ? table.rows[0].length : 0;
+      if (cols === 0 || cols > COPILOT_MAX_TABLE_COLS) {
+        throw new Error(`${label}[${idx}].table.rows has an invalid column count`);
+      }
+      const rows = parseTableCellRows(table.rows, table.rows.length, cols, `${label}[${idx}].table.rows`);
+      const headerRow = table.headerRow === undefined ? true : asBool(table.headerRow, `${label}[${idx}].table.headerRow`);
+      return { kind: 'table', rows, headerRow };
+    }
+    if (block.list !== undefined) {
+      assertOnlyKeys(block, ['list', 'items'], `${label}[${idx}]`);
+      if (block.list !== 'bullet' && block.list !== 'ordered' && block.list !== 'task') {
+        throw new Error(`${label}[${idx}].list must be bullet, ordered or task`);
+      }
+      if (!Array.isArray(block.items) || block.items.length === 0 || block.items.length > COPILOT_MAX_STEP_PARAGRAPHS) {
+        throw new Error(`${label}[${idx}].items must be an array of 1..=${COPILOT_MAX_STEP_PARAGRAPHS} strings`);
+      }
+      const items = block.items.map((item, iIdx) => {
+        if (typeof item !== 'string') throw new Error(`${label}[${idx}].items[${iIdx}] must be a string`);
+        const cleaned = cleanPlainText(item);
+        parseRichText(cleaned, `${label}[${idx}].items[${iIdx}]`);
+        return cleaned;
+      });
+      return { kind: 'list', listKind: block.list, items };
+    }
+    if (block.heading !== undefined) {
+      assertOnlyKeys(block, ['heading', 'text'], `${label}[${idx}]`);
+      const level = asNumberInRange(block.heading, 1, 6, `${label}[${idx}].heading`);
+      if (typeof block.text !== 'string') throw new Error(`${label}[${idx}].text must be a string`);
+      const cleaned = cleanPlainText(block.text);
+      parseRichText(cleaned, `${label}[${idx}].text`);
+      return { kind: 'heading', level, text: cleaned };
+    }
+    assertOnlyKeys(block, ['text'], `${label}[${idx}]`);
+    if (typeof block.text !== 'string') throw new Error(`${label}[${idx}].text must be a string`);
+    const cleaned = cleanPlainText(block.text);
+    parseRichText(cleaned, `${label}[${idx}].text`);
+    return { kind: 'paragraph', text: cleaned };
+  });
+}
+
+function parseTableCellTarget(obj: Record<string, unknown>, label: string): { row?: number; col?: number; cellIndex?: number } {
+  if (obj.cellIndex !== undefined) {
+    return { cellIndex: asNonNegativeSafeInt(obj.cellIndex, `${label}.cellIndex`) };
+  }
+  const row = asNonNegativeSafeInt(obj.row, `${label}.row`);
+  const col = asNonNegativeSafeInt(obj.col, `${label}.col`);
+  return { row, col };
 }
 
 export function parseApplyCopilotEditsParams(raw: Record<string, unknown>): ApplyCopilotEditsParams {
@@ -452,6 +1450,7 @@ export function parseApplyCopilotEditsParams(raw: Record<string, unknown>): Appl
         if (text.length > COPILOT_MAX_PARAGRAPH_CHARS) {
           throw new Error(`replacements[${rIdx}].text exceeds ${COPILOT_MAX_PARAGRAPH_CHARS} characters`);
         }
+        parseRichText(text, `replacements[${rIdx}].text`);
         chargeText(text);
         return { index, text };
       });
@@ -471,6 +1470,7 @@ export function parseApplyCopilotEditsParams(raw: Record<string, unknown>): Appl
       if (search.length > COPILOT_MAX_PARAGRAPH_CHARS || replace.length > COPILOT_MAX_PARAGRAPH_CHARS) {
         throw new Error(`steps[${stepIdx}] span text exceeds ${COPILOT_MAX_PARAGRAPH_CHARS} characters`);
       }
+      parseRichText(replace, `steps[${stepIdx}].replace`);
       chargeText(replace);
       return { kind: 'replace_span', index, search, replace };
     }
@@ -498,6 +1498,178 @@ export function parseApplyCopilotEditsParams(raw: Record<string, unknown>): Appl
       for (const t of texts) chargeText(t);
       return { kind: 'append', texts };
     }
+    if (kind === 'format_span') {
+      assertOnlyKeys(obj, ['kind', 'index', 'search', 'occurrence', 'start', 'end', 'format'], `steps[${stepIdx}]`);
+      const index = asNonNegativeSafeInt(obj.index, `steps[${stepIdx}].index`);
+      const format = parseCopilotCharFormat(obj.format, `steps[${stepIdx}].format`);
+      const hasSearch = obj.search !== undefined;
+      const hasRange = obj.start !== undefined || obj.end !== undefined;
+      if (hasSearch === hasRange) {
+        throw new Error(`steps[${stepIdx}] must name either search or start/end`);
+      }
+      if (hasSearch) {
+        if (typeof obj.search !== 'string') throw new Error(`steps[${stepIdx}].search must be a string`);
+        const search = cleanPlainText(obj.search);
+        if (!search.trim() || search.length > COPILOT_MAX_PARAGRAPH_CHARS) {
+          throw new Error(`steps[${stepIdx}].search is invalid`);
+        }
+        const occurrence = obj.occurrence === undefined ? 0 : asNonNegativeSafeInt(obj.occurrence, `steps[${stepIdx}].occurrence`);
+        chargeText(search);
+        return { kind: 'format_span', index, search, occurrence, format };
+      }
+      const start = asNonNegativeSafeInt(obj.start, `steps[${stepIdx}].start`);
+      const end = asNonNegativeSafeInt(obj.end, `steps[${stepIdx}].end`);
+      if (end <= start || end > COPILOT_MAX_PARAGRAPH_CHARS) {
+        throw new Error(`steps[${stepIdx}] start/end range is invalid`);
+      }
+      return { kind: 'format_span', index, start, end, format };
+    }
+    if (kind === 'format_paragraph') {
+      assertOnlyKeys(obj, ['kind', 'index', 'format'], `steps[${stepIdx}]`);
+      const index = asNonNegativeSafeInt(obj.index, `steps[${stepIdx}].index`);
+      const format = parseCopilotParaFormat(obj.format, `steps[${stepIdx}].format`);
+      return { kind: 'format_paragraph', index, format };
+    }
+    if (kind === 'table_create') {
+      assertOnlyKeys(obj, ['kind', 'index', 'rows', 'cols', 'cells', 'headerRow', 'inline'], `steps[${stepIdx}]`);
+      const index = asNonNegativeSafeInt(obj.index, `steps[${stepIdx}].index`);
+      const rows = asNonNegativeSafeInt(obj.rows, `steps[${stepIdx}].rows`);
+      const cols = asNonNegativeSafeInt(obj.cols, `steps[${stepIdx}].cols`);
+      if (rows < 1 || rows > COPILOT_MAX_TABLE_ROWS || cols < 1 || cols > COPILOT_MAX_TABLE_COLS) {
+        throw new Error(`steps[${stepIdx}] table size is out of range`);
+      }
+      const cells = obj.cells === undefined ? undefined : parseTableCellRows(obj.cells, rows, cols, `steps[${stepIdx}].cells`);
+      if (cells) for (const row of cells) for (const cell of row) chargeText(cell);
+      const headerRow = obj.headerRow === undefined ? false : asBool(obj.headerRow, `steps[${stepIdx}].headerRow`);
+      const inline = obj.inline === undefined ? false : asBool(obj.inline, `steps[${stepIdx}].inline`);
+      return { kind: 'table_create', index, rows, cols, ...(cells ? { cells } : {}), headerRow, inline };
+    }
+    if (kind === 'table_replace_cell') {
+      assertOnlyKeys(obj, ['kind', 'index', 'controlIndex', 'cellIndex', 'row', 'col', 'text', 'paragraphs', 'paragraphFormat'], `steps[${stepIdx}]`);
+      const index = asNonNegativeSafeInt(obj.index, `steps[${stepIdx}].index`);
+      const controlIndex = obj.controlIndex === undefined ? 0 : asNonNegativeSafeInt(obj.controlIndex, `steps[${stepIdx}].controlIndex`);
+      const target = parseTableCellTarget(obj, `steps[${stepIdx}]`);
+      if ((obj.text !== undefined) === (obj.paragraphs !== undefined)) {
+        throw new Error(`steps[${stepIdx}] must give text or paragraphs`);
+      }
+      let paragraphs: string[];
+      if (obj.text !== undefined) {
+        if (typeof obj.text !== 'string') throw new Error(`steps[${stepIdx}].text must be a string`);
+        const cleaned = cleanPlainText(obj.text);
+        parseRichText(cleaned, `steps[${stepIdx}].text`);
+        paragraphs = cleaned.split('\n');
+      } else {
+        if (!Array.isArray(obj.paragraphs) || obj.paragraphs.length === 0 || obj.paragraphs.length > COPILOT_MAX_STEP_PARAGRAPHS) {
+          throw new Error(`steps[${stepIdx}].paragraphs must be a non-empty array`);
+        }
+        paragraphs = obj.paragraphs.map((text, pIdx) => {
+          if (typeof text !== 'string') throw new Error(`steps[${stepIdx}].paragraphs[${pIdx}] must be a string`);
+          const cleaned = cleanPlainText(text);
+          parseRichText(cleaned, `steps[${stepIdx}].paragraphs[${pIdx}]`);
+          return cleaned;
+        });
+      }
+      for (const paragraph of paragraphs) {
+        if (paragraph.length > COPILOT_MAX_PARAGRAPH_CHARS) throw new Error(`steps[${stepIdx}] cell text exceeds ${COPILOT_MAX_PARAGRAPH_CHARS} characters`);
+        chargeText(paragraph);
+      }
+      const paragraphFormat = obj.paragraphFormat === undefined
+        ? undefined
+        : parseCopilotParaFormat(obj.paragraphFormat, `steps[${stepIdx}].paragraphFormat`);
+      return {
+        kind: 'table_replace_cell',
+        index,
+        controlIndex,
+        ...target,
+        paragraphs,
+        ...(paragraphFormat ? { paragraphFormat } : {}),
+      };
+    }
+    if (kind === 'table_format_cell') {
+      assertOnlyKeys(obj, ['kind', 'index', 'controlIndex', 'cellIndex', 'row', 'col', 'format', 'paragraphFormat'], `steps[${stepIdx}]`);
+      const index = asNonNegativeSafeInt(obj.index, `steps[${stepIdx}].index`);
+      const controlIndex = obj.controlIndex === undefined ? 0 : asNonNegativeSafeInt(obj.controlIndex, `steps[${stepIdx}].controlIndex`);
+      const target = parseTableCellTarget(obj, `steps[${stepIdx}]`);
+      const format = obj.format === undefined ? undefined : parseCopilotCharFormat(obj.format, `steps[${stepIdx}].format`);
+      const paragraphFormat = obj.paragraphFormat === undefined ? undefined : parseCopilotParaFormat(obj.paragraphFormat, `steps[${stepIdx}].paragraphFormat`);
+      if (!format && !paragraphFormat) throw new Error(`steps[${stepIdx}] needs format or paragraphFormat`);
+      return {
+        kind: 'table_format_cell',
+        index,
+        controlIndex,
+        ...target,
+        ...(format ? { format } : {}),
+        ...(paragraphFormat ? { paragraphFormat } : {}),
+      };
+    }
+    if (kind === 'table_structure') {
+      assertOnlyKeys(obj, ['kind', 'index', 'controlIndex', 'action', 'row', 'col', 'below', 'right', 'startRow', 'startCol', 'endRow', 'endCol'], `steps[${stepIdx}]`);
+      const index = asNonNegativeSafeInt(obj.index, `steps[${stepIdx}].index`);
+      const controlIndex = obj.controlIndex === undefined ? 0 : asNonNegativeSafeInt(obj.controlIndex, `steps[${stepIdx}].controlIndex`);
+      const action = obj.action;
+      if (action !== 'insert_row' && action !== 'delete_row' && action !== 'insert_column' && action !== 'delete_column' && action !== 'merge_cells' && action !== 'split_cell') {
+        throw new Error(`steps[${stepIdx}].action is not supported`);
+      }
+      if (action === 'merge_cells') {
+        const startRow = asNonNegativeSafeInt(obj.startRow, `steps[${stepIdx}].startRow`);
+        const startCol = asNonNegativeSafeInt(obj.startCol, `steps[${stepIdx}].startCol`);
+        const endRow = asNonNegativeSafeInt(obj.endRow, `steps[${stepIdx}].endRow`);
+        const endCol = asNonNegativeSafeInt(obj.endCol, `steps[${stepIdx}].endCol`);
+        if (endRow < startRow || endCol < startCol || endRow >= COPILOT_MAX_TABLE_ROWS || endCol >= COPILOT_MAX_TABLE_COLS) {
+          throw new Error(`steps[${stepIdx}] merge range is invalid`);
+        }
+        return { kind: 'table_structure', index, controlIndex, action, startRow, startCol, endRow, endCol };
+      }
+      if (action === 'split_cell') {
+        const row = asNonNegativeSafeInt(obj.row, `steps[${stepIdx}].row`);
+        const col = asNonNegativeSafeInt(obj.col, `steps[${stepIdx}].col`);
+        if (row >= COPILOT_MAX_TABLE_ROWS || col >= COPILOT_MAX_TABLE_COLS) {
+          throw new Error(`steps[${stepIdx}] table position is out of range`);
+        }
+        return { kind: 'table_structure', index, controlIndex, action, row, col };
+      }
+      if (action.includes('row')) {
+        const row = asNonNegativeSafeInt(obj.row, `steps[${stepIdx}].row`);
+        if (row >= COPILOT_MAX_TABLE_ROWS) {
+          throw new Error(`steps[${stepIdx}] table position is out of range`);
+        }
+        return {
+          kind: 'table_structure',
+          index,
+          controlIndex,
+          action,
+          row,
+          ...(action === 'insert_row' ? { below: obj.below === undefined ? true : asBool(obj.below, `steps[${stepIdx}].below`) } : {}),
+        };
+      }
+      const col = asNonNegativeSafeInt(obj.col, `steps[${stepIdx}].col`);
+      if (col >= COPILOT_MAX_TABLE_COLS) {
+        throw new Error(`steps[${stepIdx}] table position is out of range`);
+      }
+      return {
+        kind: 'table_structure',
+        index,
+        controlIndex,
+        action,
+        col,
+        ...(action === 'insert_column' ? { right: obj.right === undefined ? true : asBool(obj.right, `steps[${stepIdx}].right`) } : {}),
+      };
+    }
+    if (kind === 'replace_blocks') {
+      assertOnlyKeys(obj, ['kind', 'startIndex', 'endIndex', 'blocks'], `steps[${stepIdx}]`);
+      const startIndex = asNonNegativeSafeInt(obj.startIndex, `steps[${stepIdx}].startIndex`);
+      const endIndex = asNonNegativeSafeInt(obj.endIndex, `steps[${stepIdx}].endIndex`);
+      if (endIndex < startIndex || endIndex - startIndex + 1 > COPILOT_MAX_STEP_PARAGRAPHS) {
+        throw new Error(`steps[${stepIdx}] block range is invalid`);
+      }
+      const blocks = parseBlockSpecs(obj.blocks, `steps[${stepIdx}].blocks`);
+      return { kind: 'replace_blocks', startIndex, endIndex, blocks };
+    }
+    if (kind === 'append_blocks') {
+      assertOnlyKeys(obj, ['kind', 'blocks'], `steps[${stepIdx}]`);
+      const blocks = parseBlockSpecs(obj.blocks, `steps[${stepIdx}].blocks`);
+      return { kind: 'append_blocks', blocks };
+    }
     throw new Error(`Unknown copilot edit step kind: ${String(kind)}`);
   });
 
@@ -505,13 +1677,13 @@ export function parseApplyCopilotEditsParams(raw: Record<string, unknown>): Appl
 }
 
 function assertEditableParagraph(wasm: CopilotWasmSource, sec: number, para: number, len: number): void {
-  if (wasm.getControlTextPositions(sec, para).length > 0) {
+  if (paragraphHasInlineControls(wasm, sec, para)) {
     throw new Error('컨트롤 또는 표·그림이 포함된 문단은 코파일럿으로 덮어쓸 수 없습니다.');
   }
   if (typeof wasm.getFieldInfoAt === 'function') {
     const checkCount = Math.min(len, COPILOT_MAX_PARAGRAPH_CHARS);
     for (let offset = 0; offset <= checkCount; offset += 1) {
-      if (wasm.getFieldInfoAt({ sectionIndex: sec, paragraphIndex: para, charOffset: offset }).inField) {
+      if (fieldInfoOf(wasm, { sectionIndex: sec, paragraphIndex: para, charOffset: offset }).inField) {
         throw new Error('누름틀·필드가 포함된 문단은 코파일럿으로 덮어쓸 수 없습니다.');
       }
     }
@@ -524,34 +1696,38 @@ function replaceSingleParagraphWithLines(
   para: number,
   rawText: string,
 ): { paragraph: number; charOffset: number } {
-  const lines = rawText.split('\n');
+  const markupPresent = isRichMarkup(rawText);
+  const { lines } = parseRichText(rawText, '문단 텍스트');
   const curLen = wasm.getParagraphLength(sec, para);
   assertEditableParagraph(wasm, sec, para, curLen);
-  const firstLine = lines[0] ?? '';
-  const replaced = wasm.replaceText(sec, para, 0, curLen, firstLine);
-  if (!replaced.ok) {
+  const firstLine = lines[0] ?? { text: '', runs: [] };
+  const replaced = wasm.replaceText(sec, para, 0, curLen, firstLine.text);
+  if (!replaceOk(replaced)) {
     throw new Error('문단 텍스트 교체에 실패했습니다.');
   }
   let curPara = para;
+  applyRichRunsToParagraph(wasm, sec, curPara, 0, firstLine.runs, codePointLength(firstLine.text), markupPresent);
   let curOffset = wasm.getParagraphLength(sec, curPara);
   for (let i = 1; i < lines.length; i += 1) {
     wasm.splitParagraph(sec, curPara, curOffset);
     curPara += 1;
-    const line = lines[i] ?? '';
-    if (line.length > 0) {
-      wasm.insertText(sec, curPara, 0, line);
+    const line = lines[i] ?? { text: '', runs: [] };
+    if (line.text.length > 0) {
+      wasm.insertText(sec, curPara, 0, line.text);
     }
+    applyRichRunsToParagraph(wasm, sec, curPara, 0, line.runs, codePointLength(line.text), markupPresent);
     curOffset = wasm.getParagraphLength(sec, curPara);
   }
   return { paragraph: curPara, charOffset: curOffset };
 }
 
 // 글 목록을 줄 단위 문단 목록으로 편다. 줄 수가 상한을 넘으면 `overflowMessage`로 거부한다.
-function splitTextLines(rawTexts: string[], overflowMessage: string): string[] {
-  const lines: string[] = [];
+function splitTextLines(rawTexts: string[], overflowMessage: string): RichLine[] {
+  const lines: RichLine[] = [];
   for (const t of rawTexts) {
-    for (const piece of t.split('\n')) {
-      lines.push(piece);
+    const parsed = parseRichText(t, '문단 텍스트');
+    for (const line of parsed.lines) {
+      lines.push(line);
       if (lines.length > COPILOT_MAX_STEP_PARAGRAPHS * 2) {
         throw new Error(overflowMessage);
       }
@@ -584,13 +1760,14 @@ function applyRangeReplaceStep(
   }
 
   const lines = splitTextLines(rawTexts, '교체 문단 줄 수가 허용 상한을 초과했습니다.');
-  if (lines.length === 0) lines.push('');
+  if (lines.length === 0) lines.push({ text: '', runs: [] });
 
   const common = Math.min(oldCount, lines.length);
   for (let k = 0; k < common; k += 1) {
     const pLen = wasm.getParagraphLength(sec, p0 + k);
-    const res = wasm.replaceText(sec, p0 + k, 0, pLen, lines[k]);
-    if (!res.ok) throw new Error('문단 범위 교체에 실패했습니다.');
+    const res = wasm.replaceText(sec, p0 + k, 0, pLen, lines[k].text);
+    if (!replaceOk(res)) throw new Error('문단 범위 교체에 실패했습니다.');
+    applyRichRunsToParagraph(wasm, sec, p0 + k, 0, lines[k].runs, codePointLength(lines[k].text), lines[k].runs.length > 0);
   }
 
   if (lines.length > oldCount) {
@@ -599,9 +1776,10 @@ function applyRangeReplaceStep(
     for (let k = oldCount; k < lines.length; k += 1) {
       wasm.splitParagraph(sec, curPara, curLen);
       curPara += 1;
-      if (lines[k].length > 0) {
-        wasm.insertText(sec, curPara, 0, lines[k]);
+      if (lines[k].text.length > 0) {
+        wasm.insertText(sec, curPara, 0, lines[k].text);
       }
+      applyRichRunsToParagraph(wasm, sec, curPara, 0, lines[k].runs, codePointLength(lines[k].text), lines[k].runs.length > 0);
       curLen = wasm.getParagraphLength(sec, curPara);
     }
     return { sectionIndex: sec, paragraphIndex: curPara, charOffset: curLen };
@@ -631,7 +1809,7 @@ function applyRangeReplaceStep(
 // `getControlTextPositions` has one entry per control, so the text length plus that count reaches the end whatever the controls are
 // (the split clamps what is past it).
 function paragraphEndOffset(wasm: CopilotWasmSource, sec: number, para: number): number {
-  return wasm.getParagraphLength(sec, para) + wasm.getControlTextPositions(sec, para).length;
+  return wasm.getParagraphLength(sec, para) + controlPositionsOf(wasm, sec, para).length;
 }
 
 // 아래에 삽입: 문단 `index`의 글과 서식은 그대로 두고, 그 바로 아래에 줄마다 새 문단을 넣는다.
@@ -646,9 +1824,10 @@ function applyInsertAfterStep(wasm: CopilotWasmSource, index: number, rawTexts: 
   for (const line of lines) {
     wasm.splitParagraph(sec, curPara, paragraphEndOffset(wasm, sec, curPara));
     curPara += 1;
-    if (line.length > 0) {
-      wasm.insertText(sec, curPara, 0, line);
+    if (line.text.length > 0) {
+      wasm.insertText(sec, curPara, 0, line.text);
     }
+    applyRichRunsToParagraph(wasm, sec, curPara, 0, line.runs, codePointLength(line.text), line.runs.length > 0);
   }
   return { sectionIndex: sec, paragraphIndex: curPara, charOffset: wasm.getParagraphLength(sec, curPara) };
 }
@@ -662,17 +1841,14 @@ function applyAppendStep(wasm: CopilotWasmSource, rawTexts: string[]): CopilotCu
   const lastSec = secCount - 1;
   let curPara = Math.max(0, wasm.getParagraphCount(lastSec) - 1);
   let curLen = wasm.getParagraphLength(lastSec, curPara);
-  const singleBlankDoc =
-    secCount === 1
-    && wasm.getParagraphCount(0) === 1
-    && curLen === 0
-    && wasm.getControlTextPositions(0, 0).length === 0;
+  const singleBlankDoc = isSingleBlankDocument(wasm, secCount - 1, wasm.getParagraphCount(0), curLen);
 
   let startIdx = 0;
   if (singleBlankDoc) {
-    if (lines[0].length > 0) {
-      wasm.insertText(0, 0, 0, lines[0]);
+    if (lines[0].text.length > 0) {
+      wasm.insertText(0, 0, 0, lines[0].text);
     }
+    applyRichRunsToParagraph(wasm, 0, 0, 0, lines[0].runs, codePointLength(lines[0].text), lines[0].runs.length > 0);
     curLen = wasm.getParagraphLength(0, 0);
     startIdx = 1;
   }
@@ -680,12 +1856,462 @@ function applyAppendStep(wasm: CopilotWasmSource, rawTexts: string[]): CopilotCu
   for (let i = startIdx; i < lines.length; i += 1) {
     wasm.splitParagraph(lastSec, curPara, paragraphEndOffset(wasm, lastSec, curPara));
     curPara += 1;
-    if (lines[i].length > 0) {
-      wasm.insertText(lastSec, curPara, 0, lines[i]);
+    if (lines[i].text.length > 0) {
+      wasm.insertText(lastSec, curPara, 0, lines[i].text);
     }
+    applyRichRunsToParagraph(wasm, lastSec, curPara, 0, lines[i].runs, codePointLength(lines[i].text), lines[i].runs.length > 0);
     curLen = wasm.getParagraphLength(lastSec, curPara);
   }
   return { sectionIndex: lastSec, paragraphIndex: curPara, charOffset: curLen };
+}
+
+const COPILOT_TABLE_SCAN_LIMIT = 4096;
+
+function requireTableCellRead(wasm: CopilotWasmSource, label: string): void {
+  if (
+    typeof wasm.getTableDimensions !== 'function'
+    || typeof wasm.getCellInfo !== 'function'
+    || typeof wasm.getCellParagraphCount !== 'function'
+    || typeof wasm.getCellParagraphLength !== 'function'
+    || typeof wasm.getTextInCell !== 'function'
+  ) {
+    throw new Error(`HWP 편집기가 ${label}를 지원하지 않습니다.`);
+  }
+}
+
+function resolveTableCellIndex(
+  wasm: CopilotWasmSource,
+  sec: number,
+  parentPara: number,
+  controlIndex: number,
+  target: { cellIndex?: number; row?: number; col?: number },
+): number {
+  requireTableCellRead(wasm, '표 셀 조회');
+  const dims = parseJsonMaybe(wasm.getTableDimensions!(sec, parentPara, controlIndex), 'getTableDimensions');
+  const cellCount = Number(dims.cellCount);
+  if (!Number.isSafeInteger(cellCount) || cellCount < 0 || cellCount > COPILOT_TABLE_SCAN_LIMIT) {
+    throw new Error('표 셀 개수가 허용 범위를 벗어났습니다.');
+  }
+  if (target.cellIndex !== undefined) {
+    if (target.cellIndex >= cellCount) throw new Error('표 셀 번호가 범위를 벗어났습니다.');
+    return target.cellIndex;
+  }
+  const row = target.row;
+  const col = target.col;
+  if (!Number.isSafeInteger(row) || !Number.isSafeInteger(col) || (row as number) < 0 || (col as number) < 0) {
+    throw new Error('표 셀 행·열 위치가 올바르지 않습니다.');
+  }
+  for (let cellIndex = 0; cellIndex < cellCount; cellIndex += 1) {
+    let info: Record<string, unknown>;
+    try {
+      info = parseJsonMaybe(wasm.getCellInfo!(sec, parentPara, controlIndex, cellIndex), 'getCellInfo');
+    } catch {
+      continue;
+    }
+    const r = Number(info.row);
+    const c = Number(info.col);
+    const rs = Number.isSafeInteger(Number(info.rowSpan)) && Number(info.rowSpan) > 0 ? Number(info.rowSpan) : 1;
+    const cs = Number.isSafeInteger(Number(info.colSpan)) && Number(info.colSpan) > 0 ? Number(info.colSpan) : 1;
+    if ((row as number) >= r && (row as number) < r + rs && (col as number) >= c && (col as number) < c + cs) {
+      return cellIndex;
+    }
+  }
+  throw new Error('표에서 지정한 셀을 찾을 수 없습니다.');
+}
+
+function writeCellParagraphs(
+  wasm: CopilotWasmSource,
+  sec: number,
+  parentPara: number,
+  control: number,
+  cell: number,
+  rawParagraphs: string[],
+  paragraphFormat?: CopilotParaFormat,
+): void {
+  if (
+    typeof wasm.getCellParagraphCount !== 'function'
+    || typeof wasm.getCellParagraphLength !== 'function'
+    || typeof wasm.deleteTextInCell !== 'function'
+    || typeof wasm.insertTextInCell !== 'function'
+    || typeof wasm.splitParagraphInCell !== 'function'
+    || typeof wasm.mergeParagraphInCell !== 'function'
+  ) {
+    throw new Error('HWP 편집기가 셀 문단 편집을 지원하지 않습니다.');
+  }
+  const lines: RichLine[] = [];
+  for (const raw of rawParagraphs) {
+    const parsed = parseRichText(raw, '셀 문단');
+    lines.push(...parsed.lines);
+  }
+  if (lines.length === 0) lines.push({ text: '', runs: [] });
+  let count = Number(wasm.getCellParagraphCount(sec, parentPara, control, cell));
+  if (!Number.isSafeInteger(count) || count < 1) throw new Error('셀 문단 수를 읽지 못했습니다.');
+  for (let p = 0; p < count; p += 1) {
+    const len = Number(wasm.getCellParagraphLength(sec, parentPara, control, cell, p));
+    if (Number.isSafeInteger(len) && len > 0) {
+      asOkResult(wasm.deleteTextInCell(sec, parentPara, control, cell, p, 0, len), '셀 텍스트 삭제');
+    }
+  }
+  while (count > lines.length) {
+    asOkResult(wasm.mergeParagraphInCell(sec, parentPara, control, cell, count - 1), '셀 문단 병합');
+    count -= 1;
+  }
+  while (count < lines.length) {
+    asOkResult(wasm.splitParagraphInCell(sec, parentPara, control, cell, count - 1, 0), '셀 문단 분할');
+    count += 1;
+  }
+  for (let p = 0; p < lines.length; p += 1) {
+    const line = lines[p];
+    if (line.text.length > 0) {
+      asOkResult(wasm.insertTextInCell(sec, parentPara, control, cell, p, 0, line.text), '셀 텍스트 입력');
+    }
+    if (line.runs.length > 0 && line.text.length > 0) {
+      applyCharFormatInCellProps(wasm, sec, parentPara, control, cell, p, 0, codePointLength(line.text), RICH_DECORATION_RESET);
+    }
+    applyRichRunsToCell(wasm, sec, parentPara, control, cell, p, 0, line.runs);
+    if (paragraphFormat) {
+      applyParaFormatInCellProps(wasm, sec, parentPara, control, cell, p, paragraphFormat);
+    }
+  }
+}
+
+function fillTableCells(
+  wasm: CopilotWasmSource,
+  sec: number,
+  parentPara: number,
+  control: number,
+  rows: number,
+  cols: number,
+  cells: string[][],
+  headerRow: boolean,
+): void {
+  if (typeof wasm.createTableEx !== 'function' && typeof wasm.insertTextInCell !== 'function') {
+    throw new Error('HWP 편집기가 표 편집을 지원하지 않습니다.');
+  }
+  if (typeof wasm.getTableDimensions !== 'function' || typeof wasm.getCellInfo !== 'function') {
+    throw new Error('HWP 편집기가 표 편집을 지원하지 않습니다.');
+  }
+  const dims = parseJsonMaybe(wasm.getTableDimensions(sec, parentPara, control), 'getTableDimensions');
+  const cellCount = Number(dims.cellCount);
+  if (!Number.isSafeInteger(cellCount) || cellCount < 0 || cellCount > COPILOT_TABLE_SCAN_LIMIT) {
+    throw new Error('표 셀 개수가 허용 범위를 벗어났습니다.');
+  }
+  const byCoord = new Map<string, number>();
+  for (let cellIndex = 0; cellIndex < cellCount; cellIndex += 1) {
+    let info: Record<string, unknown>;
+    try {
+      info = parseJsonMaybe(wasm.getCellInfo(sec, parentPara, control, cellIndex), 'getCellInfo');
+    } catch {
+      continue;
+    }
+    const row = Number(info.row);
+    const col = Number(info.col);
+    const rs = Number.isSafeInteger(Number(info.rowSpan)) && Number(info.rowSpan) > 0 ? Number(info.rowSpan) : 1;
+    const cs = Number.isSafeInteger(Number(info.colSpan)) && Number(info.colSpan) > 0 ? Number(info.colSpan) : 1;
+    if (!Number.isSafeInteger(row) || !Number.isSafeInteger(col)) continue;
+    for (let r = row; r < row + rs; r += 1) {
+      for (let c = col; c < col + cs; c += 1) byCoord.set(`${r}:${c}`, cellIndex);
+    }
+  }
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const cellIndex = byCoord.get(`${r}:${c}`);
+      if (cellIndex === undefined) continue;
+      const cellText = cells[r]?.[c] ?? '';
+      if (cellText.length > 0) {
+        writeCellParagraphs(wasm, sec, parentPara, control, cellIndex, [cellText]);
+      }
+      if (headerRow && r === 0 && cellText.length > 0) {
+        const lines = parseRichText(cellText, '표 머리글').lines;
+        let p = 0;
+        for (const line of lines) {
+          if (line.text.length > 0) {
+            applyCharFormatInCellProps(wasm, sec, parentPara, control, cellIndex, p, 0, codePointLength(line.text), { bold: true });
+          }
+          p += 1;
+        }
+      }
+    }
+  }
+}
+
+function createTableAt(
+  wasm: CopilotWasmSource,
+  sec: number,
+  para: number,
+  rows: number,
+  cols: number,
+  cells: string[][] | undefined,
+  headerRow: boolean,
+  inline: boolean,
+): void {
+  const len = wasm.getParagraphLength(sec, para);
+  if (len > 0) {
+    throw new Error('표를 넣을 문단은 비어 있어야 합니다.');
+  }
+  if (typeof wasm.createTableEx !== 'function') {
+    throw new Error('HWP 편집기가 표 만들기를 지원하지 않습니다.');
+  }
+  const res = parseJsonMaybe(
+    wasm.createTableEx(JSON.stringify({
+      sectionIdx: sec,
+      paraIdx: para,
+      charOffset: 0,
+      rowCount: rows,
+      colCount: cols,
+      treatAsChar: inline,
+    })),
+    'createTableEx',
+  );
+  if (res.ok === false) throw new Error('표 만들기에 실패했습니다.');
+  const controlIdx = Number(res.controlIdx ?? 0);
+  if (!Number.isSafeInteger(controlIdx) || controlIdx < 0) throw new Error('표 컨트롤 번호를 읽지 못했습니다.');
+  if (cells) {
+    fillTableCells(wasm, sec, para, controlIdx, rows, cols, cells, headerRow);
+  }
+}
+
+function createTableStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'table_create' }>): CopilotCursorPosition {
+  const { coords } = buildFlatParagraphTable(wasm);
+  if (step.index >= coords.length) {
+    throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
+  }
+  const target = coords[step.index];
+  createTableAt(wasm, target.section, target.paragraph, step.rows, step.cols, step.cells, Boolean(step.headerRow), Boolean(step.inline));
+  return { sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: 0 };
+}
+
+function applyFormatSpanStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'format_span' }>): CopilotCursorPosition {
+  const { coords } = buildFlatParagraphTable(wasm);
+  if (step.index >= coords.length) {
+    throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
+  }
+  const target = coords[step.index];
+  const paraLen = wasm.getParagraphLength(target.section, target.paragraph);
+  let start: number;
+  let end: number;
+  if (step.search !== undefined) {
+    const curText = paraLen > 0
+      ? cleanPlainText(wasm.getTextRange(target.section, target.paragraph, 0, Math.min(paraLen, COPILOT_MAX_PARAGRAPH_CHARS * 4)))
+      : '';
+    const want = step.occurrence ?? 0;
+    let from = 0;
+    let found = -1;
+    for (let n = 0; n <= want; n += 1) {
+      found = curText.indexOf(step.search, from);
+      if (found < 0) break;
+      from = found + step.search.length;
+    }
+    if (found < 0) throw new Error('서식을 적용할 대상 구간을 문단에서 찾을 수 없습니다.');
+    start = codePointLength(curText.slice(0, found));
+    end = start + codePointLength(step.search);
+  } else {
+    start = step.start as number;
+    end = step.end as number;
+  }
+  if (end > paraLen) throw new Error('서식 적용 구간이 문단 범위를 벗어났습니다.');
+  applyCharFormatProps(wasm, target.section, target.paragraph, start, end, step.format);
+  return { sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: end };
+}
+
+function applyFormatParagraphStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'format_paragraph' }>): CopilotCursorPosition {
+  const { coords } = buildFlatParagraphTable(wasm);
+  if (step.index >= coords.length) {
+    throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
+  }
+  const target = coords[step.index];
+  applyParaFormatProps(wasm, target.section, target.paragraph, step.format);
+  return { sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: wasm.getParagraphLength(target.section, target.paragraph) };
+}
+
+function applyTableReplaceCellStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'table_replace_cell' }>): CopilotCursorPosition {
+  const { coords } = buildFlatParagraphTable(wasm);
+  if (step.index >= coords.length) throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
+  const target = coords[step.index];
+  const cell = resolveTableCellIndex(wasm, target.section, target.paragraph, step.controlIndex, step);
+  writeCellParagraphs(wasm, target.section, target.paragraph, step.controlIndex, cell, step.paragraphs ?? [], step.paragraphFormat);
+  return { sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: 0 };
+}
+
+function applyTableFormatCellStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'table_format_cell' }>): CopilotCursorPosition {
+  const { coords } = buildFlatParagraphTable(wasm);
+  if (step.index >= coords.length) throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
+  const target = coords[step.index];
+  const cell = resolveTableCellIndex(wasm, target.section, target.paragraph, step.controlIndex, step);
+  requireTableCellRead(wasm, '표 셀 서식');
+  const count = Number(wasm.getCellParagraphCount!(target.section, target.paragraph, step.controlIndex, cell));
+  if (!Number.isSafeInteger(count) || count < 1) throw new Error('셀 문단 수를 읽지 못했습니다.');
+  for (let p = 0; p < count; p += 1) {
+    const len = Number(wasm.getCellParagraphLength!(target.section, target.paragraph, step.controlIndex, cell, p));
+    const textLen = Number.isSafeInteger(len) && len > 0 ? len : 0;
+    if (step.format && textLen > 0) {
+      applyCharFormatInCellProps(wasm, target.section, target.paragraph, step.controlIndex, cell, p, 0, textLen, step.format);
+    }
+    if (step.paragraphFormat) {
+      applyParaFormatInCellProps(wasm, target.section, target.paragraph, step.controlIndex, cell, p, step.paragraphFormat);
+    }
+  }
+  return { sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: 0 };
+}
+
+function applyTableStructureStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'table_structure' }>): CopilotCursorPosition {
+  const { coords } = buildFlatParagraphTable(wasm);
+  if (step.index >= coords.length) throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
+  const target = coords[step.index];
+  const sec = target.section;
+  const parent = target.paragraph;
+  const control = step.controlIndex;
+  if (step.action === 'insert_row') {
+    if (typeof wasm.insertTableRow !== 'function') throw new Error('HWP 편집기가 표 줄 추가를 지원하지 않습니다.');
+    asOkResult(wasm.insertTableRow(sec, parent, control, step.row ?? 0, step.below !== false), '표 줄 추가');
+  } else if (step.action === 'delete_row') {
+    if (typeof wasm.deleteTableRow !== 'function') throw new Error('HWP 편집기가 표 줄 삭제를 지원하지 않습니다.');
+    asOkResult(wasm.deleteTableRow(sec, parent, control, step.row ?? 0), '표 줄 삭제');
+  } else if (step.action === 'insert_column') {
+    if (typeof wasm.insertTableColumn !== 'function') throw new Error('HWP 편집기가 표 칸 추가를 지원하지 않습니다.');
+    asOkResult(wasm.insertTableColumn(sec, parent, control, step.col ?? 0, step.right !== false), '표 칸 추가');
+  } else if (step.action === 'delete_column') {
+    if (typeof wasm.deleteTableColumn !== 'function') throw new Error('HWP 편집기가 표 칸 삭제를 지원하지 않습니다.');
+    asOkResult(wasm.deleteTableColumn(sec, parent, control, step.col ?? 0), '표 칸 삭제');
+  } else if (step.action === 'merge_cells') {
+    if (typeof wasm.mergeTableCells !== 'function') throw new Error('HWP 편집기가 셀 병합을 지원하지 않습니다.');
+    asOkResult(wasm.mergeTableCells(
+      sec,
+      parent,
+      control,
+      step.startRow ?? 0,
+      step.startCol ?? 0,
+      step.endRow ?? 0,
+      step.endCol ?? 0,
+    ), '셀 병합');
+  } else if (step.action === 'split_cell') {
+    if (typeof wasm.splitTableCell !== 'function') throw new Error('HWP 편집기가 셀 나누기를 지원하지 않습니다.');
+    asOkResult(wasm.splitTableCell(sec, parent, control, step.row ?? 0, step.col ?? 0), '셀 나누기');
+  }
+  return { sectionIndex: sec, paragraphIndex: parent, charOffset: 0 };
+}
+
+function applyBasePatchToRuns(textLength: number, runs: RichRun[], base: CopilotCharFormat): RichRun[] {
+  if (textLength <= 0) return [];
+  const out: RichRun[] = [];
+  let cursor = 0;
+  for (const run of runs) {
+    if (run.end <= run.start) continue;
+    if (run.start > cursor) {
+      out.push({ start: cursor, end: run.start, format: { ...base } });
+    }
+    out.push({ start: run.start, end: run.end, format: mergeFormat(base, run.format) });
+    cursor = Math.max(cursor, run.end);
+  }
+  if (cursor < textLength) {
+    out.push({ start: cursor, end: textLength, format: { ...base } });
+  }
+  return out;
+}
+
+function blockLines(block: CopilotBlockSpec): RichLine[] {
+  if (block.kind === 'paragraph') return parseRichText(block.text ?? '', '문단 블록').lines;
+  if (block.kind === 'heading') {
+    const lines = parseRichText(block.text ?? '', '제목 블록').lines;
+    const level = Math.min(6, Math.max(1, block.level ?? 1));
+    const patch = parseInlineTagPatch(`h${level}`, {});
+    return lines.map((line) => ({
+      text: line.text,
+      runs: applyBasePatchToRuns(codePointLength(line.text), line.runs, patch),
+    }));
+  }
+  if (block.kind === 'list') {
+    const out: RichLine[] = [];
+    const items = block.items ?? [];
+    items.forEach((item, idx) => {
+      const prefix = block.listKind === 'ordered' ? `${idx + 1}. ` : block.listKind === 'task' ? '☐ ' : '• ';
+      const lines = parseRichText(item, '목록 항목').lines;
+      lines.forEach((line, lineIdx) => {
+        if (lineIdx === 0) {
+          const shift = codePointLength(prefix);
+          out.push({
+            text: prefix + line.text,
+            runs: line.runs.map((run) => ({ ...run, start: run.start + shift, end: run.end + shift })),
+          });
+        } else {
+          out.push(line);
+        }
+      });
+    });
+    return out;
+  }
+  return [];
+}
+
+function applyBlocksStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'replace_blocks' | 'append_blocks' }>): CopilotCursorPosition {
+  let sec: number;
+  let curPara: number;
+  let curLen: number;
+  if (step.kind === 'replace_blocks') {
+    const { coords } = buildFlatParagraphTable(wasm);
+    if (step.startIndex >= coords.length || step.endIndex >= coords.length) {
+      throw new Error('교체할 문단 범위가 문서 범위를 벗어났습니다.');
+    }
+    if (coords[step.startIndex].section !== coords[step.endIndex].section) {
+      throw new Error('구역 경계를 넘는 문단 범위는 한 번에 교체할 수 없습니다.');
+    }
+    applyRangeReplaceStep(wasm, step.startIndex, step.endIndex, ['']);
+    const first = buildFlatParagraphTable(wasm).coords[step.startIndex];
+    sec = first.section;
+    curPara = first.paragraph;
+    if (wasm.getParagraphLength(sec, curPara) !== 0) {
+      throw new Error('블록을 넣을 문단을 비우지 못했습니다.');
+    }
+    curLen = 0;
+  } else {
+    const secCount = wasm.getSectionCount();
+    if (secCount <= 0) throw new Error('문서가 로드되지 않았습니다.');
+    sec = secCount - 1;
+    const paraCount = wasm.getParagraphCount(sec);
+    const lastPara = Math.max(0, paraCount - 1);
+    const lastLen = wasm.getParagraphLength(sec, lastPara);
+    const singleBlankDoc = isSingleBlankDocument(wasm, secCount - 1, paraCount, lastLen);
+    if (singleBlankDoc) {
+      curPara = 0;
+      curLen = 0;
+    } else {
+      wasm.splitParagraph(sec, lastPara, paragraphEndOffset(wasm, sec, lastPara));
+      curPara = lastPara + 1;
+      curLen = 0;
+    }
+  }
+
+  const blocks = step.blocks;
+  for (let bIdx = 0; bIdx < blocks.length; bIdx += 1) {
+    const block = blocks[bIdx];
+    const isLast = bIdx === blocks.length - 1;
+    if (block.kind === 'table') {
+      const rows = block.rows ?? [];
+      const cols = rows[0]?.length ?? 0;
+      createTableAt(wasm, sec, curPara, rows.length, cols, rows, block.headerRow !== false, false);
+      curPara += 1;
+      curLen = 0;
+      continue;
+    }
+    const lines = blockLines(block);
+    if (lines.length === 0) lines.push({ text: '', runs: [] });
+    for (let i = 0; i < lines.length; i += 1) {
+      if (i > 0) {
+        wasm.splitParagraph(sec, curPara, paragraphEndOffset(wasm, sec, curPara));
+        curPara += 1;
+      }
+      const line = lines[i];
+      if (line.text.length > 0) wasm.insertText(sec, curPara, 0, line.text);
+      applyRichRunsToParagraph(wasm, sec, curPara, 0, line.runs, codePointLength(line.text), true);
+      curLen = wasm.getParagraphLength(sec, curPara);
+    }
+    if (!isLast) {
+      wasm.splitParagraph(sec, curPara, paragraphEndOffset(wasm, sec, curPara));
+      curPara += 1;
+      curLen = 0;
+    }
+  }
+  return { sectionIndex: sec, paragraphIndex: curPara, charOffset: curLen };
 }
 
 export function applyCopilotEdits(
@@ -751,18 +2377,103 @@ export function applyCopilotEdits(
             if (curText.indexOf(step.search, firstAt + 1) >= 0) {
               throw new Error('동일한 문구가 여러 번 나타나 바꿀 위치를 특정할 수 없습니다.');
             }
-            const nextText = curText.slice(0, firstAt) + step.replace + curText.slice(firstAt + step.search.length);
-            if (nextText.length > COPILOT_MAX_PARAGRAPH_CHARS) {
-              throw new Error(`치환 후 문단 길이가 ${COPILOT_MAX_PARAGRAPH_CHARS}자를 초과했습니다.`);
+            const parsedReplace = parseRichText(step.replace, '치환 텍스트');
+            const replaceLines = parsedReplace.lines;
+            const replacement = replaceLines[0]?.text ?? '';
+            if (replaceLines.length > 1) {
+              assertEditableParagraph(targetWasm, target.section, target.paragraph, curLen);
+              const charStart = codePointIndexOfUtf16(curText, firstAt);
+              const charCount = codePointLength(step.search);
+              const markupPresent = isRichMarkup(step.replace);
+              const first = replaceLines[0] ?? { text: '', runs: [] };
+              const res = targetWasm.replaceText(target.section, target.paragraph, charStart, charCount, first.text);
+              if (!replaceOk(res)) throw new Error('문단 부분 교체에 실패했습니다.');
+              applyRichRunsToParagraph(
+                targetWasm,
+                target.section,
+                target.paragraph,
+                charStart,
+                first.runs,
+                codePointLength(first.text),
+                markupPresent,
+              );
+              const splitAt = charStart + codePointLength(first.text);
+              targetWasm.splitParagraph(target.section, target.paragraph, splitAt);
+              let tailPara = target.paragraph + 1;
+              for (let i = 1; i < replaceLines.length; i += 1) {
+                const line = replaceLines[i] ?? { text: '', runs: [] };
+                if (line.text.length > 0) {
+                  targetWasm.insertText(target.section, tailPara, 0, line.text);
+                }
+                applyRichRunsToParagraph(
+                  targetWasm,
+                  target.section,
+                  tailPara,
+                  0,
+                  line.runs,
+                  codePointLength(line.text),
+                  markupPresent,
+                );
+                if (i < replaceLines.length - 1) {
+                  targetWasm.splitParagraph(target.section, tailPara, codePointLength(line.text));
+                  tailPara += 1;
+                }
+              }
+              pos = {
+                sectionIndex: target.section,
+                paragraphIndex: tailPara,
+                charOffset: targetWasm.getParagraphLength(target.section, tailPara),
+              };
+            } else {
+              const nextText = curText.slice(0, firstAt) + replacement + curText.slice(firstAt + step.search.length);
+              if (nextText.length > COPILOT_MAX_PARAGRAPH_CHARS) {
+                throw new Error(`치환 후 문단 길이가 ${COPILOT_MAX_PARAGRAPH_CHARS}자를 초과했습니다.`);
+              }
+              if (typeof targetWasm.applyCharFormat === 'function') {
+                assertEditableParagraph(targetWasm, target.section, target.paragraph, curLen);
+                const charStart = codePointIndexOfUtf16(curText, firstAt);
+                const charCount = codePointLength(step.search);
+                const res = targetWasm.replaceText(target.section, target.paragraph, charStart, charCount, replacement);
+                if (!replaceOk(res)) throw new Error('문단 부분 교체에 실패했습니다.');
+                applyRichRunsToParagraph(
+                  targetWasm,
+                  target.section,
+                  target.paragraph,
+                  charStart,
+                  replaceLines[0].runs,
+                  codePointLength(replacement),
+                  isRichMarkup(step.replace),
+                );
+                pos = {
+                  sectionIndex: target.section,
+                  paragraphIndex: target.paragraph,
+                  charOffset: charStart + codePointLength(replacement),
+                };
+              } else {
+                const res = replaceSingleParagraphWithLines(targetWasm, target.section, target.paragraph, nextText);
+                pos = { sectionIndex: target.section, paragraphIndex: res.paragraph, charOffset: res.charOffset };
+              }
             }
-            const res = replaceSingleParagraphWithLines(targetWasm, target.section, target.paragraph, nextText);
-            pos = { sectionIndex: target.section, paragraphIndex: res.paragraph, charOffset: res.charOffset };
           } else if (step.kind === 'replace_range') {
             pos = applyRangeReplaceStep(targetWasm, step.startIndex, step.endIndex, step.texts);
           } else if (step.kind === 'insert_after') {
             pos = applyInsertAfterStep(targetWasm, step.index, step.texts);
           } else if (step.kind === 'append') {
             pos = applyAppendStep(targetWasm, step.texts);
+          } else if (step.kind === 'format_span') {
+            pos = applyFormatSpanStep(targetWasm, step);
+          } else if (step.kind === 'format_paragraph') {
+            pos = applyFormatParagraphStep(targetWasm, step);
+          } else if (step.kind === 'table_create') {
+            pos = createTableStep(targetWasm, step);
+          } else if (step.kind === 'table_replace_cell') {
+            pos = applyTableReplaceCellStep(targetWasm, step);
+          } else if (step.kind === 'table_format_cell') {
+            pos = applyTableFormatCellStep(targetWasm, step);
+          } else if (step.kind === 'table_structure') {
+            pos = applyTableStructureStep(targetWasm, step);
+          } else if (step.kind === 'replace_blocks' || step.kind === 'append_blocks') {
+            pos = applyBlocksStep(targetWasm, step);
           }
         }
         if (deferred && typeof targetWasm.flushDeferredPagination === 'function') {
@@ -902,7 +2613,7 @@ export function previewCopilotText(
     throw new Error(`미리보기 후 문단 길이가 ${COPILOT_MAX_PARAGRAPH_CHARS}자를 초과했습니다.`);
   }
   const res = wasm.replaceText(c.section, c.paragraph, params.charOffset, params.deleteCount, params.text);
-  if (!res.ok) {
+  if (!replaceOk(res)) {
     throw new Error('문단 미리보기 치환에 실패했습니다.');
   }
   const appliedLength = typeof res.newLength === 'number' && Number.isSafeInteger(res.newLength) && res.newLength >= 0

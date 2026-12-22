@@ -11,7 +11,8 @@ use super::context::{
 };
 pub use super::op_types::{
     BoardGraphEdge, BoardGraphNode, CopilotLocation, CopilotOperation, CopilotRunResponse,
-    CopilotToolCall, DocBlock, DocReplacement, SheetWriteCell, SlideChartSeries, SlideElementSpec,
+    CopilotToolCall, DocBlock, DocCharFormat, DocParaFormat, DocReplacement, DocTableOperation,
+    SheetWriteCell, SlideChartSeries, SlideElementSpec,
 };
 
 pub const MAX_PROMPT_BYTES: usize = 16_384;

@@ -17,8 +17,147 @@
     if (docHtml?.plainPreviewTextOfBlock) return docHtml.plainPreviewTextOfBlock(item);
     if (typeof item === "string") return item.replace(/<[^>]+>/g, "");
     if (!item || typeof item !== "object") return "";
-    if (Array.isArray(item.rows)) return item.rows.map((r) => (Array.isArray(r) ? r.join("\t") : "")).join("\n");
+    const rawRows = Array.isArray(item.rows) ? item.rows : Array.isArray(item.table?.rows) ? item.table.rows : null;
+    if (rawRows) return rawRows.map((r) => (Array.isArray(r) ? r.join("\t") : "")).join("\n");
+    if (Array.isArray(item.items)) return item.items.map((entry) => (typeof entry === "string" ? entry : String(entry?.text ?? entry ?? ""))).join("\n");
     return String(item.text ?? item.content ?? "").replace(/<[^>]+>/g, "");
+  }
+
+  // HWP keeps the model's inline formatting tags (the embedded bridge validates and applies them) and maps
+  // structural blocks (tables, lists, headings) to bridge block specs.
+  function hwpRichTextFromDocItem(item) {
+    if (typeof item === "string") return item;
+    if (!item || typeof item !== "object") return "";
+    if (Array.isArray(item.rows)) return item.rows.map((r) => (Array.isArray(r) ? r.join("\t") : "")).join("\n");
+    return String(item.text ?? item.content ?? "");
+  }
+
+  function hwpBlockSpecOf(item) {
+    if (typeof item === "string") return { kind: "paragraph", text: item };
+    if (!item || typeof item !== "object") return { kind: "paragraph", text: "" };
+    const table = item.table && typeof item.table === "object" ? item.table : null;
+    if (table || Array.isArray(item.rows) || String(item.kind || item.tag || "").toLowerCase() === "table") {
+      const rawRows = Array.isArray(table?.rows) ? table.rows : Array.isArray(item.rows) ? item.rows : [];
+      const rows = rawRows
+        .slice(0, 64)
+        .map((row) => (Array.isArray(row) ? row.slice(0, 32).map((cell) => String(cell ?? "")) : []))
+        .filter((row) => row.length > 0);
+      const headerRow = table?.headerRow !== undefined ? Boolean(table.headerRow) : item.headerRow !== undefined ? Boolean(item.headerRow) : true;
+      return { kind: "table", rows, headerRow };
+    }
+    if (item.list !== undefined || Array.isArray(item.items)) {
+      const listKind = item.list === "ordered" ? "ordered" : item.list === "task" ? "task" : "bullet";
+      const items = (Array.isArray(item.items) ? item.items : []).slice(0, 128).map((entry) => (typeof entry === "string" ? entry : String(entry?.text ?? entry ?? "")));
+      return { kind: "list", listKind, items };
+    }
+    if (Number.isInteger(item.heading) && item.heading > 0) {
+      return { kind: "heading", level: Math.min(6, Math.max(1, item.heading)), text: String(item.text ?? "") };
+    }
+    return { kind: "paragraph", text: hwpRichTextFromDocItem(item) };
+  }
+
+  function hwpHasStructuralBlock(item) {
+    if (!item || typeof item === "object") {
+      if (item?.table !== undefined || Array.isArray(item?.rows) || item?.list !== undefined || Array.isArray(item?.items) || (Number.isInteger(item?.heading) && item.heading > 0)) return true;
+    }
+    if (typeof item === "string") return /^<(?:table|ul|ol|h[1-6]|blockquote)\b/i.test(item.trim());
+    return false;
+  }
+
+  function hwpTableSummary(entry) {
+    const tables = Array.isArray(entry?.tables) ? entry.tables : [];
+    if (tables.length === 0) return "";
+    const parts = [];
+    for (const table of tables.slice(0, 4)) {
+      const rows = Number(table?.rowCount) || 0;
+      const cols = Number(table?.colCount) || 0;
+      const cells = Array.isArray(table?.cells) ? table.cells : [];
+      const preview = cells.slice(0, 12).map((cell) => `(${Number(cell?.row) || 0},${Number(cell?.col) || 0}) ${String(cell?.text ?? "").replace(/\s+/g, " ").trim()}`).join(" | ");
+      parts.push(`[표 ${rows}×${cols}${table?.controlIndex !== undefined ? ` #${Number(table.controlIndex)}` : ""}] ${preview}`);
+    }
+    return parts.join("\n");
+  }
+
+  function hwpEntryText(entry) {
+    const text = String(entry?.text ?? "");
+    const tableText = hwpTableSummary(entry);
+    return tableText ? (text ? `${text}\n${tableText}` : tableText) : text;
+  }
+
+  function hwpTableStep(op, index) {
+    const action = String(op?.action || "create").trim();
+    const controlIndex = Number.isInteger(Number(op?.controlIndex)) && Number(op.controlIndex) >= 0 ? Number(op.controlIndex) : 0;
+    if (action === "create") {
+      return {
+        step: {
+          kind: "table_create",
+          index,
+          rows: Number(op?.rows ?? (Array.isArray(op?.cells) ? op.cells.length : 0)),
+          cols: Number(op?.cols ?? (Array.isArray(op?.cells?.[0]) ? op.cells[0].length : 0)),
+          ...(Array.isArray(op?.cells) ? { cells: op.cells.map((row) => (Array.isArray(row) ? row.map((cell) => String(cell ?? "")) : [])) } : {}),
+          headerRow: Boolean(op?.headerRow),
+          inline: Boolean(op?.inline),
+        },
+      };
+    }
+    if (action === "replace_cell") {
+      const target = op?.cellIndex !== undefined && Number.isInteger(Number(op.cellIndex))
+        ? { cellIndex: Number(op.cellIndex) }
+        : { row: Number(op?.row ?? 0), col: Number(op?.col ?? 0) };
+      const paragraphs = Array.isArray(op?.paragraphs)
+        ? op.paragraphs.map((item) => hwpRichTextFromDocItem(item)).slice(0, 128)
+        : undefined;
+      const body = paragraphs !== undefined
+        ? { paragraphs }
+        : { text: hwpRichTextFromDocItem(op?.text ?? "") };
+      return {
+        step: {
+          kind: "table_replace_cell",
+          index,
+          controlIndex,
+          ...target,
+          ...body,
+          ...(op?.paragraphFormat ? { paragraphFormat: op.paragraphFormat } : {}),
+        },
+      };
+    }
+    if (action === "format_cell") {
+      const target = op?.cellIndex !== undefined && Number.isInteger(Number(op.cellIndex))
+        ? { cellIndex: Number(op.cellIndex) }
+        : { row: Number(op?.row ?? 0), col: Number(op?.col ?? 0) };
+      return {
+        step: {
+          kind: "table_format_cell",
+          index,
+          controlIndex,
+          ...target,
+          ...(op?.format ? { format: op.format } : {}),
+          ...(op?.paragraphFormat ? { paragraphFormat: op.paragraphFormat } : {}),
+        },
+      };
+    }
+    if (["insert_row", "delete_row", "insert_column", "delete_column", "merge_cells", "split_cell"].includes(action)) {
+      const step = { kind: "table_structure", index, controlIndex, action };
+      if (action === "merge_cells") {
+        Object.assign(step, {
+          startRow: Number(op?.startRow ?? 0),
+          startCol: Number(op?.startCol ?? 0),
+          endRow: Number(op?.endRow ?? 0),
+          endCol: Number(op?.endCol ?? 0),
+        });
+      } else if (action.includes("row")) {
+        step.row = Number(op?.row ?? 0);
+        if (action === "insert_row") step.below = op?.below === undefined ? true : Boolean(op.below);
+      } else if (action === "split_cell") {
+        step.row = Number(op?.row ?? 0);
+        step.col = Number(op?.col ?? 0);
+      } else {
+        step.col = Number(op?.col ?? 0);
+        if (action === "insert_column") step.right = op?.right === undefined ? true : Boolean(op.right);
+      }
+      return { step };
+    }
+    throw new Error("HWP 표 편집 작업이 올바르지 않습니다: " + action);
   }
 
   function codePointLength(value) {
@@ -153,7 +292,7 @@
       for (let i = 0; i < count; i += 1) {
         const entry = snap.byIndex.get(i);
         const keep = i < MAX_CONTEXT_PARAGRAPHS || (i >= winStart && i <= winEnd);
-        paragraphs.push(keep && snap.byIndex.has(i) ? clipCodePoints(entry?.text || "", MAX_CONTEXT_TEXT_CHARS) : null);
+        paragraphs.push(keep && snap.byIndex.has(i) ? clipCodePoints(hwpEntryText(entry), MAX_CONTEXT_TEXT_CHARS) : null);
       }
       let trimmedTail = 0;
       while (paragraphs.length > 0 && paragraphs[paragraphs.length - 1] === null) {
@@ -234,10 +373,58 @@
         if (!Number.isInteger(idx) || idx < 0) return;
         const before = byIndex.get(idx)?.text ?? "";
         const search = String(op?.search ?? "");
-        const replace = String(op?.replace ?? "");
+        const replace = plainTextFromDocItem(String(op?.replace ?? ""));
         const at = search ? before.indexOf(search) : -1;
         const after = at >= 0 ? before.slice(0, at) + replace + before.slice(at + search.length) : replace;
         entries.push(change(idx < total ? "replace" : "insert", "문단 " + (idx + 1), before, after, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        return;
+      }
+      if (kind === "doc.format_span" || kind === "doc.format_paragraph") {
+        const idx = Number(op?.index);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        const before = byIndex.get(idx)?.text ?? "";
+        const label = kind === "doc.format_span" ? "문단 " + (idx + 1) + " 글자 서식" : "문단 " + (idx + 1) + " 문단 서식";
+        entries.push(change("format", label, before, before, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        return;
+      }
+      if (kind === "doc.table") {
+        const idx = Number(op?.index);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        const action = String(op?.action || "create");
+        const entry = byIndex.get(idx);
+        const tables = Array.isArray(entry?.tables) ? entry.tables : [];
+        const control = Number(op?.controlIndex ?? 0);
+        const table = tables.find((t) => Number(t?.controlIndex) === control) || tables[0] || null;
+        const labelAction = {
+          create: "표 만들기",
+          replace_cell: "표 셀 편집",
+          format_cell: "표 셀 서식",
+          insert_row: "표 줄 추가",
+          delete_row: "표 줄 삭제",
+          insert_column: "표 칸 추가",
+          delete_column: "표 칸 삭제",
+          merge_cells: "셀 합치기",
+          split_cell: "셀 나누기",
+        }[action] || "표 편집";
+        const label = "문단 " + (idx + 1) + " " + labelAction;
+        if (action === "replace_cell") {
+          const cell = Array.isArray(table?.cells)
+            ? table.cells.find((c) => (op.cellIndex !== undefined ? Number(c.cellIndex) === Number(op.cellIndex) : Number(c.row) === Number(op.row) && Number(c.col) === Number(op.col)))
+            : null;
+          const before = String(cell?.text ?? "");
+          const after = Array.isArray(op?.paragraphs)
+            ? op.paragraphs.map((item) => plainTextFromDocItem(item)).join("\n")
+            : plainTextFromDocItem(String(op?.text ?? ""));
+          entries.push(change(before ? "replace" : "insert", label, before, after, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+          return;
+        }
+        if (action === "create") {
+          const rows = Array.isArray(op?.cells) ? op.cells : [];
+          const summary = rows.slice(0, 4).map((row) => (Array.isArray(row) ? row.map((cell) => plainTextFromDocItem(String(cell ?? ""))).join(" | ") : "")).join("\n");
+          entries.push(change("insert", label, "", summary, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+          return;
+        }
+        entries.push(change("format", label, "", "", { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
         return;
       }
       if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
@@ -294,38 +481,79 @@
           const idx = Number(op?.index);
           if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 부분 교체 대상 문단 번호가 올바르지 않습니다.");
           const search = plainTextFromDocItem(String(op?.search ?? ""));
-          const replace = plainTextFromDocItem(String(op?.replace ?? ""));
+          const replace = hwpRichTextFromDocItem(String(op?.replace ?? ""));
           steps.push({ kind: "replace_span", index: idx, search, replace });
           locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
         } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+          if (op.replacements.length > MAX_HWP_ITEMS) {
+            throw new Error("코파일럿 문단 개수가 허용 상한(" + MAX_HWP_ITEMS + "개)을 초과했습니다.");
+          }
           const replacements = op.replacements.map((r) => {
             const idx = Number(r?.index);
             locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
-            return { index: idx, text: plainTextFromDocItem(String(r?.text ?? "")) };
+            return { index: idx, text: hwpRichTextFromDocItem(r?.text) };
           });
           steps.push({ kind: "replace_paragraphs", replacements });
         } else if (kind === "doc.replace_paragraphs") {
           const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : [String(op.text ?? "")];
-          const texts = items.map(plainTextFromDocItem);
           const { start: startIndex, end: endIndex } = hwpRange(op, cachedHwpSnapshot?.totalParagraphs || 0);
-          steps.push({ kind: "replace_range", startIndex, endIndex, texts });
-          locations.push({ module: "HWP", label: "문단 " + (startIndex + 1), paragraphIndex: startIndex });
+          if (items.some(hwpHasStructuralBlock)) {
+            steps.push({ kind: "replace_blocks", startIndex, endIndex, blocks: items.map(hwpBlockSpecOf) });
+          } else {
+            steps.push({ kind: "replace_range", startIndex, endIndex, texts: items.map(hwpRichTextFromDocItem) });
+          }
+          locations.push({ module: "HWP", label: "문단 " + (startIndex + 1) + (endIndex > startIndex ? "~" + (endIndex + 1) : ""), paragraphIndex: startIndex });
         } else if (kind === "doc.append") {
           const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : [String(op.text ?? "")];
-          const texts = items.map(plainTextFromDocItem);
-          steps.push({ kind: "append", texts });
+          if (items.some(hwpHasStructuralBlock)) {
+            steps.push({ kind: "append_blocks", blocks: items.map(hwpBlockSpecOf) });
+          } else {
+            steps.push({ kind: "append", texts: items.map(hwpRichTextFromDocItem) });
+          }
         } else if (kind === "doc.insert_below" && Array.isArray(op.inserts)) {
           // 아래에 삽입: 문단마다 한 단계. 번호가 큰 문단부터 넣어 앞 번호가 밀리지 않게 한다. 같은 문단 아래 글은 순서대로 모은다.
           const byAnchor = new Map();
           for (const entry of op.inserts) {
             const texts = byAnchor.get(entry.after) || [];
-            for (const item of entry.blocks) texts.push(entry.plain ? String(item) : plainTextFromDocItem(item));
+            for (const item of entry.blocks) texts.push(entry.plain ? String(item) : hwpRichTextFromDocItem(item));
             byAnchor.set(entry.after, texts);
           }
           for (const [index, texts] of [...byAnchor].sort((a, b) => b[0] - a[0])) {
             steps.push({ kind: "insert_after", index, texts });
             locations.push({ module: "HWP", label: "문단 " + (index + 2), paragraphIndex: index + 1 });
           }
+        } else if (kind === "doc.format_span") {
+          const idx = Number(op?.index);
+          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 글자 서식 대상 문단 번호가 올바르지 않습니다.");
+          if (!op?.format || typeof op.format !== "object" || Array.isArray(op.format)) {
+            throw new Error("HWP 글자 서식 속성이 올바르지 않습니다.");
+          }
+          const step = { kind: "format_span", index: idx, format: op.format };
+          if (op.search !== undefined) {
+            step.search = plainTextFromDocItem(String(op.search));
+            if (op.occurrence !== undefined) step.occurrence = Number(op.occurrence);
+          } else {
+            step.start = Number(op.start);
+            step.end = Number(op.end);
+          }
+          steps.push(step);
+          locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
+        } else if (kind === "doc.format_paragraph") {
+          const idx = Number(op?.index);
+          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 문단 서식 대상 문단 번호가 올바르지 않습니다.");
+          if (!op?.format || typeof op.format !== "object" || Array.isArray(op.format)) {
+            throw new Error("HWP 문단 서식 속성이 올바르지 않습니다.");
+          }
+          steps.push({ kind: "format_paragraph", index: idx, format: op.format });
+          locations.push({ module: "HWP", label: "문단 " + (idx + 1), paragraphIndex: idx });
+        } else if (kind === "doc.table") {
+          const idx = Number(op?.index);
+          if (!Number.isInteger(idx) || idx < 0) throw new Error("HWP 표 편집 대상 문단 번호가 올바르지 않습니다.");
+          const { step } = hwpTableStep(op, idx);
+          steps.push(step);
+          const action = String(op?.action || "create").trim();
+          const label = action === "create" ? "표 만들기" : "표 편집";
+          locations.push({ module: "HWP", label: `${label} (문단 ${idx + 1})`, paragraphIndex: idx });
         } else {
           throw new Error("HWP 편집기에서 지원하지 않는 코파일럿 작업입니다: " + kind);
         }
@@ -437,7 +665,12 @@
         const res = await getEmbedHwpHost().call("readParagraphRange", { startIndex, count });
         return {
           totalParagraphs: res?.totalParagraphs || 0,
-          lines: (res?.paragraphs || []).map((p) => `  [${p.index}] ${String(p.text ?? "").replace(/[\r\n]+/g, " ")}`),
+          lines: (res?.paragraphs || []).map((p) => {
+            const lines = [`  [${p.index}] ${String(p.text ?? "").replace(/[\r\n]+/g, " ")}`];
+            const summary = hwpTableSummary(p);
+            if (summary) for (const line of summary.split("\n")) lines.push(`      ${line}`);
+            return lines.join("\n");
+          }),
         };
       }
       const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;

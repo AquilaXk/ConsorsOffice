@@ -77,6 +77,212 @@ fn write_kv_pairs(out: &mut String, pairs: &[(String, String)]) {
     out.push('}');
 }
 
+fn write_doc_char_format_json(out: &mut String, format: &super::op_types::DocCharFormat) {
+    out.push('{');
+    let mut first = true;
+    macro_rules! field {
+        ($key:literal, $val:expr) => {{
+            if $val {
+                if !first {
+                    out.push(',');
+                }
+                first = false;
+                out.push_str(concat!("\"", $key, "\":"));
+            }
+        }};
+    }
+    macro_rules! bool_field {
+        ($key:literal, $field:expr) => {
+            if let Some(v) = $field {
+                field!($key, true);
+                let _ = write!(out, "{v}");
+            }
+        };
+    }
+    macro_rules! num_field {
+        ($key:literal, $field:expr) => {
+            if let Some(v) = $field {
+                field!($key, true);
+                let _ = write!(out, "{v}");
+            }
+        };
+    }
+    macro_rules! str_field {
+        ($key:literal, $field:expr) => {
+            if let Some(v) = &$field {
+                field!($key, true);
+                push_json_str(out, v);
+            }
+        };
+    }
+    bool_field!("bold", format.bold);
+    bool_field!("italic", format.italic);
+    bool_field!("underline", format.underline);
+    bool_field!("strikethrough", format.strikethrough);
+    num_field!("fontSize", format.font_size);
+    str_field!("fontName", format.font_name);
+    str_field!("textColor", format.text_color);
+    str_field!("shadeColor", format.shade_color);
+    str_field!("underlineType", format.underline_type);
+    str_field!("underlineColor", format.underline_color);
+    str_field!("strikeColor", format.strike_color);
+    bool_field!("superscript", format.superscript);
+    bool_field!("subscript", format.subscript);
+    bool_field!("kerning", format.kerning);
+    bool_field!("emboss", format.emboss);
+    bool_field!("engrave", format.engrave);
+    num_field!("outlineType", format.outline_type);
+    num_field!("shadowType", format.shadow_type);
+    str_field!("shadowColor", format.shadow_color);
+    num_field!("shadowOffsetX", format.shadow_offset_x);
+    num_field!("shadowOffsetY", format.shadow_offset_y);
+    num_field!("emphasisDot", format.emphasis_dot);
+    num_field!("underlineShape", format.underline_shape);
+    num_field!("strikeShape", format.strike_shape);
+    let _ = first;
+    out.push('}');
+}
+
+fn write_doc_para_format_json(out: &mut String, format: &super::op_types::DocParaFormat) {
+    out.push('{');
+    let mut first = true;
+    macro_rules! sep {
+        () => {
+            if !first {
+                out.push(',');
+            }
+            first = false;
+        };
+    }
+    macro_rules! str_field {
+        ($key:literal, $field:expr) => {
+            if let Some(v) = &$field {
+                sep!();
+                out.push_str(concat!("\"", $key, "\":"));
+                push_json_str(out, v);
+            }
+        };
+    }
+    macro_rules! num_field {
+        ($key:literal, $field:expr) => {
+            if let Some(v) = $field {
+                sep!();
+                out.push_str(concat!("\"", $key, "\":"));
+                let _ = write!(out, "{v}");
+            }
+        };
+    }
+    macro_rules! bool_field {
+        ($key:literal, $field:expr) => {
+            if let Some(v) = $field {
+                sep!();
+                out.push_str(concat!("\"", $key, "\":"));
+                let _ = write!(out, "{v}");
+            }
+        };
+    }
+    str_field!("alignment", format.alignment);
+    num_field!("lineSpacing", format.line_spacing);
+    str_field!("lineSpacingType", format.line_spacing_type);
+    num_field!("indent", format.indent);
+    num_field!("marginLeft", format.margin_left);
+    num_field!("marginRight", format.margin_right);
+    num_field!("spacingBefore", format.spacing_before);
+    num_field!("spacingAfter", format.spacing_after);
+    str_field!("headType", format.head_type);
+    num_field!("paraLevel", format.para_level);
+    num_field!("numberingId", format.numbering_id);
+    bool_field!("widowOrphan", format.widow_orphan);
+    bool_field!("keepWithNext", format.keep_with_next);
+    bool_field!("keepLines", format.keep_lines);
+    bool_field!("pageBreakBefore", format.page_break_before);
+    num_field!("verticalAlign", format.vertical_align);
+    let _ = first;
+    out.push('}');
+}
+
+fn write_doc_table_json(out: &mut String, op: &super::op_types::DocTableOperation) {
+    out.push_str("{\"kind\":\"doc.table\",\"action\":");
+    push_json_str(out, &op.action);
+    let _ = write!(out, ",\"index\":{}", op.index);
+    if let Some(v) = op.control_index {
+        let _ = write!(out, ",\"controlIndex\":{v}");
+    }
+    if let Some(v) = op.row {
+        let _ = write!(out, ",\"row\":{v}");
+    }
+    if let Some(v) = op.col {
+        let _ = write!(out, ",\"col\":{v}");
+    }
+    if let Some(v) = op.cell_index {
+        let _ = write!(out, ",\"cellIndex\":{v}");
+    }
+    if let Some(v) = op.rows {
+        let _ = write!(out, ",\"rows\":{v}");
+    }
+    if let Some(v) = op.cols {
+        let _ = write!(out, ",\"cols\":{v}");
+    }
+    if let Some(cells) = &op.cells {
+        out.push_str(",\"cells\":[");
+        for (r_idx, row) in cells.iter().enumerate() {
+            if r_idx > 0 {
+                out.push(',');
+            }
+            out.push('[');
+            for (c_idx, cell) in row.iter().enumerate() {
+                if c_idx > 0 {
+                    out.push(',');
+                }
+                push_json_str(out, cell);
+            }
+            out.push(']');
+        }
+        out.push(']');
+    }
+    if let Some(text) = &op.text {
+        out.push_str(",\"text\":");
+        push_json_str(out, text);
+    }
+    if let Some(paragraphs) = &op.paragraphs {
+        out.push_str(",\"paragraphs\":");
+        write_str_array(out, paragraphs);
+    }
+    if let Some(v) = op.header_row {
+        let _ = write!(out, ",\"headerRow\":{v}");
+    }
+    if let Some(v) = op.inline {
+        let _ = write!(out, ",\"inline\":{v}");
+    }
+    if let Some(v) = op.below {
+        let _ = write!(out, ",\"below\":{v}");
+    }
+    if let Some(v) = op.right {
+        let _ = write!(out, ",\"right\":{v}");
+    }
+    if let Some(v) = op.start_row {
+        let _ = write!(out, ",\"startRow\":{v}");
+    }
+    if let Some(v) = op.start_col {
+        let _ = write!(out, ",\"startCol\":{v}");
+    }
+    if let Some(v) = op.end_row {
+        let _ = write!(out, ",\"endRow\":{v}");
+    }
+    if let Some(v) = op.end_col {
+        let _ = write!(out, ",\"endCol\":{v}");
+    }
+    if let Some(format) = &op.format {
+        out.push_str(",\"format\":");
+        write_doc_char_format_json(out, format);
+    }
+    if let Some(format) = &op.paragraph_format {
+        out.push_str(",\"paragraphFormat\":");
+        write_doc_para_format_json(out, format);
+    }
+    out.push('}');
+}
+
 pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
     match op {
         CopilotOperation::SheetWrite {
@@ -371,6 +577,41 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
             write_doc_blocks(out, blocks);
             out.push('}');
         }
+        CopilotOperation::DocFormatSpan {
+            index,
+            search,
+            occurrence,
+            start,
+            end,
+            format,
+        } => {
+            let _ = write!(out, "{{\"kind\":\"doc.format_span\",\"index\":{index}");
+            if let Some(search) = search {
+                out.push_str(",\"search\":");
+                push_json_str(out, search);
+                if let Some(occurrence) = occurrence {
+                    let _ = write!(out, ",\"occurrence\":{occurrence}");
+                }
+            }
+            if let Some(start) = start {
+                let _ = write!(out, ",\"start\":{start}");
+            }
+            if let Some(end) = end {
+                let _ = write!(out, ",\"end\":{end}");
+            }
+            out.push_str(",\"format\":");
+            write_doc_char_format_json(out, format);
+            out.push('}');
+        }
+        CopilotOperation::DocFormatParagraph { index, format } => {
+            let _ = write!(
+                out,
+                "{{\"kind\":\"doc.format_paragraph\",\"index\":{index},\"format\":"
+            );
+            write_doc_para_format_json(out, format);
+            out.push('}');
+        }
+        CopilotOperation::DocTable(op) => write_doc_table_json(out, op),
         CopilotOperation::DocScrubPii => {
             out.push_str("{\"kind\":\"doc.scrub_pii\"}");
         }

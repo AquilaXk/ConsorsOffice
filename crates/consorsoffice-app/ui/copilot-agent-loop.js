@@ -258,7 +258,134 @@
       if (!snap) return { ok: true, issues: [] };
       const total = Number(snap.totalParagraphs || 0);
       const byIndex = snap.byIndex instanceof Map ? snap.byIndex : new Map();
-      const hasHtmlTag = (text) => /<\/?[a-z][a-z0-9]*\b[^>]*>/i.test(String(text || ""));
+      const ALLOWED_INLINE_TAGS = /^(?:strong|b|em|i|u|s|del|strike|mark|span|font|a|sub|sup|h[1-6]|br)$/i;
+      const unsupportedTagIn = (text) => {
+        const raw = String(text || "");
+        if (!raw.includes("<")) return "";
+        const re = /<\/?([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>/g;
+        for (const match of raw.matchAll(re)) {
+          if (!ALLOWED_INLINE_TAGS.test(match[1])) return match[1];
+        }
+        return "";
+      };
+      const CHAR_KEYS = new Set(["bold", "italic", "underline", "strikethrough", "strike", "fontSize", "fontSizePt", "fontName", "fontFamily", "textColor", "color", "shadeColor", "highlight", "backgroundColor", "underlineType", "underlineColor", "strikeColor", "superscript", "subscript", "kerning", "emboss", "engrave", "outlineType", "shadowType", "shadowColor", "shadowOffsetX", "shadowOffsetY", "emphasisDot", "underlineShape", "strikeShape"]);
+      const PARA_KEYS = new Set(["alignment", "lineSpacing", "lineSpacingType", "indent", "marginLeft", "marginRight", "spacingBefore", "spacingAfter", "headType", "paraLevel", "numberingId", "widowOrphan", "keepWithNext", "keepLines", "pageBreakBefore", "verticalAlign"]);
+      const formatIssue = (format, keys, label) => {
+        if (!format || typeof format !== "object" || Array.isArray(format)) return `${label} 형식이 올바르지 않습니다.`;
+        const names = Object.keys(format);
+        if (names.length === 0) return `${label} 속성이 비어 있습니다.`;
+        const bad = names.find((k) => !keys.has(k));
+        return bad ? `${label}에 허용되지 않은 속성 '${bad}'가 있습니다.` : "";
+      };
+      const blockIssue = (item, idx) => {
+        if (typeof item === "string") {
+          const bad = unsupportedTagIn(item);
+          return bad ? `HWP 문단 [${idx}]에 지원하지 않는 태그 <${bad}>가 있습니다.` : "";
+        }
+        if (!item || typeof item !== "object") return "";
+        const table = item.table && typeof item.table === "object" ? item.table : (item.rows !== undefined ? item : null);
+        if (table) {
+          const rows = Array.isArray(table.rows) ? table.rows : null;
+          if (!rows || rows.length === 0 || rows.length > 64) return `HWP 문단 [${idx}] 표 행 개수가 허용 범위를 벗어났습니다.`;
+          for (const row of rows) {
+            if (!Array.isArray(row) || row.length === 0 || row.length > 32) return `HWP 문단 [${idx}] 표 열 개수가 허용 범위를 벗어났습니다.`;
+            for (const cell of row) {
+              if (typeof cell !== "string" || cell.length > 8192) return `HWP 문단 [${idx}] 표 셀 글자가 허용 범위를 벗어났습니다.`;
+              const bad = unsupportedTagIn(cell);
+              if (bad) return `HWP 문단 [${idx}] 표 셀에 지원하지 않는 태그 <${bad}>가 있습니다.`;
+            }
+          }
+          return "";
+        }
+        const texts = [];
+        if (typeof item.text === "string") texts.push(item.text);
+        if (Array.isArray(item.items)) for (const entry of item.items) texts.push(typeof entry === "string" ? entry : String(entry?.text ?? entry ?? ""));
+        for (const text of texts) {
+          const bad = unsupportedTagIn(text);
+          if (bad) return `HWP 문단 [${idx}]에 지원하지 않는 태그 <${bad}>가 있습니다.`;
+        }
+        return "";
+      };
+      const docTableIssue = (op, entry, idx) => {
+        const action = String(op?.action || "");
+        const allowed = ["create", "replace_cell", "format_cell", "insert_row", "delete_row", "insert_column", "delete_column", "merge_cells", "split_cell"];
+        if (!allowed.includes(action)) return `HWP doc.table(index=${idx}): 지원하지 않는 작업 '${action}'입니다.`;
+        if (action === "create") {
+          const rows = Number(op?.rows);
+          const cols = Number(op?.cols);
+          if (!Number.isInteger(rows) || rows < 1 || rows > 64 || !Number.isInteger(cols) || cols < 1 || cols > 32) {
+            return `HWP doc.table(index=${idx}): 표 크기가 허용 범위를 벗어났습니다.`;
+          }
+          if (typeof entry?.text === "string" && entry.text.trim() !== "") {
+            return `HWP doc.table(index=${idx}): 표를 만들 문단이 비어 있지 않습니다.`;
+          }
+          if (Array.isArray(op?.cells)) {
+            if (op.cells.length !== rows || op.cells.some((row) => !Array.isArray(row) || row.length !== cols)) {
+              return `HWP doc.table(index=${idx}): 표 셀 배열 모양이 ${rows}×${cols}와 다릅니다.`;
+            }
+            for (const row of op.cells) for (const cell of row) {
+              const bad = unsupportedTagIn(cell);
+              if (bad) return `HWP doc.table(index=${idx}): 표 셀에 지원하지 않는 태그 <${bad}>가 있습니다.`;
+            }
+          }
+          return "";
+        }
+        const tables = Array.isArray(entry?.tables) ? entry.tables : null;
+        if (tables && tables.length === 0) return `HWP doc.table(index=${idx}): 해당 문단에 표가 없습니다.`;
+        if (tables) {
+          const control = Number(op?.controlIndex ?? 0);
+          const table = tables.find((t) => Number(t?.controlIndex) === control);
+          if (!table) return `HWP doc.table(index=${idx}): 표 컨트롤 ${control}을 찾을 수 없습니다.`;
+          const rows = Number(table.rowCount) || 0;
+          const cols = Number(table.colCount) || 0;
+          if (action === "replace_cell" || action === "format_cell") {
+            if (op?.cellIndex !== undefined) {
+              const cellIndex = Number(op.cellIndex);
+              const cellCount = Number.isInteger(Number(table.cellCount)) ? Number(table.cellCount) : rows * cols;
+              if (!Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex >= cellCount) {
+                return `HWP doc.table(index=${idx}): 셀 번호 ${op.cellIndex}가 표 범위를 벗어났습니다.`;
+              }
+            } else {
+              const r = Number(op?.row);
+              const c = Number(op?.col);
+              if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || c < 0 || r >= rows || c >= cols) {
+                return `HWP doc.table(index=${idx}): 셀 위치 (${op?.row},${op?.col})가 표 범위를 벗어났습니다.`;
+              }
+            }
+          } else if (action === "merge_cells") {
+            const sr = Number(op?.startRow), sc = Number(op?.startCol), er = Number(op?.endRow), ec = Number(op?.endCol);
+            if (![sr, sc, er, ec].every(Number.isInteger) || sr < 0 || sc < 0 || sr > er || sc > ec || er >= rows || ec >= cols) {
+              return `HWP doc.table(index=${idx}): 셀 병합 범위가 표 범위를 벗어났습니다.`;
+            }
+          } else if (action === "split_cell") {
+            const r = Number(op?.row), c = Number(op?.col);
+            if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || c < 0 || r >= rows || c >= cols) {
+              return `HWP doc.table(index=${idx}): 표 줄/칸 위치가 표 범위를 벗어났습니다.`;
+            }
+          } else if (action.includes("row")) {
+            const r = Number(op?.row);
+            if (!Number.isInteger(r) || r < 0 || r >= rows) {
+              return `HWP doc.table(index=${idx}): 표 줄 위치가 표 범위를 벗어났습니다.`;
+            }
+          } else {
+            const c = Number(op?.col);
+            if (!Number.isInteger(c) || c < 0 || c >= cols) {
+              return `HWP doc.table(index=${idx}): 표 칸 위치가 표 범위를 벗어났습니다.`;
+            }
+          }
+        }
+        if (action === "replace_cell") {
+          const texts = Array.isArray(op?.paragraphs)
+            ? op.paragraphs
+            : typeof op?.text === "string" ? [op.text] : [];
+          for (const text of texts) {
+            if (typeof text !== "string") return `HWP doc.table(index=${idx}): 셀 문단이 문자열이 아닙니다.`;
+            const bad = unsupportedTagIn(text);
+            if (bad) return `HWP doc.table(index=${idx}): 표 셀에 지원하지 않는 태그 <${bad}>가 있습니다.`;
+          }
+        }
+        return "";
+      };
       for (const op of operations) {
         const kind = String(op?.op || op?.type || op?.kind || "").trim();
         if (kind === "doc.replace_span") {
@@ -278,8 +405,9 @@
             newIssues.push(`HWP doc.replace_span(index=${idx}): search가 비어 있습니다.`);
             continue;
           }
-          if (hasHtmlTag(replace)) {
-            newIssues.push(`HWP doc.replace_span(index=${idx}): HWP 연산에 HTML 태그를 넣을 수 없습니다.`);
+          const badTag = unsupportedTagIn(replace);
+          if (badTag) {
+            newIssues.push(`HWP doc.replace_span(index=${idx}): 지원하지 않는 태그 <${badTag}>가 있습니다.`);
             continue;
           }
           if (entry && typeof entry.text === "string") {
@@ -301,9 +429,8 @@
               if (byIndex.get(idx)?.hasControls) {
                 newIssues.push(`HWP 문단 [${idx}] 개체 포함 문단은 수정할 수 없습니다.`);
               }
-              if (hasHtmlTag(rep?.text)) {
-                newIssues.push(`HWP 문단 [${idx}] 평문 전용(HTML 금지)`);
-              }
+              const badTag = unsupportedTagIn(rep?.text);
+              if (badTag) newIssues.push(`HWP 문단 [${idx}]에 지원하지 않는 태그 <${badTag}>가 있습니다.`);
             }
           } else {
             const start = Number.isInteger(op.startIndex) ? op.startIndex : 0;
@@ -319,20 +446,69 @@
               }
             }
             const blocks = Array.isArray(op.blocks) ? op.blocks : [];
-            if (blocks.some((b) => Boolean(b?.table || b?.rows))) {
-              newIssues.push("HWP 문서는 doc.replace_paragraphs에 표 블록을 지원하지 않습니다.");
-            }
-            if (blocks.some((b) => hasHtmlTag(typeof b === "string" ? b : b?.text))) {
-              newIssues.push("HWP doc.replace_paragraphs는 평문만 허용합니다(HTML 금지).");
+            for (const [bIdx, block] of blocks.entries()) {
+              const issue = blockIssue(block, bIdx);
+              if (issue) newIssues.push(issue);
             }
           }
         } else if (kind === "doc.append") {
-          const blocks = Array.isArray(op.blocks) ? op.blocks : [];
-          if (blocks.some((b) => Boolean(b?.table || b?.rows))) {
-            newIssues.push("HWP 문서는 doc.append에 표 블록을 지원하지 않습니다.");
+          const blocks = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : [String(op.text ?? "")];
+          for (const [bIdx, block] of blocks.entries()) {
+            const issue = blockIssue(block, bIdx);
+            if (issue) newIssues.push(issue);
           }
-          if (blocks.some((b) => hasHtmlTag(typeof b === "string" ? b : b?.text))) {
-            newIssues.push("HWP doc.append는 평문만 허용합니다(HTML 금지).");
+        } else if (kind === "doc.format_span") {
+          const idx = Number(op?.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= total) {
+            newIssues.push(`HWP doc.format_span: 문단 인덱스 ${op?.index}가 범위(0..${total})를 벗어났습니다.`);
+            continue;
+          }
+          const formatIssueText = formatIssue(op?.format, CHAR_KEYS, `HWP doc.format_span(index=${idx}) 글자 서식`);
+          if (formatIssueText) { newIssues.push(formatIssueText); continue; }
+          const hasSearch = op?.search !== undefined;
+          const hasRange = op?.start !== undefined || op?.end !== undefined;
+          if (hasSearch === hasRange) {
+            newIssues.push(`HWP doc.format_span(index=${idx}): search 또는 start/end 하나만 지정해야 합니다.`);
+            continue;
+          }
+          if (hasSearch) {
+            const search = String(op.search ?? "");
+            if (!search.trim()) { newIssues.push(`HWP doc.format_span(index=${idx}): search가 비어 있습니다.`); continue; }
+            const entry = byIndex.get(idx);
+            if (entry && typeof entry.text === "string" && !entry.text.includes(search)) {
+              newIssues.push(`HWP doc.format_span(index=${idx}): search='${search.slice(0, 40)}'를 찾지 못했습니다.`);
+            }
+          } else {
+            const start = Number(op?.start);
+            const end = Number(op?.end);
+            if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start) {
+              newIssues.push(`HWP doc.format_span(index=${idx}): start/end 범위가 올바르지 않습니다.`);
+            }
+          }
+        } else if (kind === "doc.format_paragraph") {
+          const idx = Number(op?.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= total) {
+            newIssues.push(`HWP doc.format_paragraph: 문단 인덱스 ${op?.index}가 범위(0..${total})를 벗어났습니다.`);
+            continue;
+          }
+          const formatIssueText = formatIssue(op?.format, PARA_KEYS, `HWP doc.format_paragraph(index=${idx}) 문단 서식`);
+          if (formatIssueText) newIssues.push(formatIssueText);
+        } else if (kind === "doc.table") {
+          const idx = Number(op?.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= total) {
+            newIssues.push(`HWP doc.table: 문단 인덱스 ${op?.index}가 범위(0..${total})를 벗어났습니다.`);
+            continue;
+          }
+          const entry = byIndex.get(idx);
+          const issue = docTableIssue(op, entry, idx);
+          if (issue) newIssues.push(issue);
+          if (op?.format !== undefined) {
+            const fmtIssue = formatIssue(op.format, CHAR_KEYS, `HWP doc.table(index=${idx}) 셀 글자 서식`);
+            if (fmtIssue) newIssues.push(fmtIssue);
+          }
+          if (op?.paragraphFormat !== undefined) {
+            const fmtIssue = formatIssue(op.paragraphFormat, PARA_KEYS, `HWP doc.table(index=${idx}) 셀 문단 서식`);
+            if (fmtIssue) newIssues.push(fmtIssue);
           }
         }
       }

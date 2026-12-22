@@ -337,6 +337,29 @@ impl PiiVault {
                     *search = self.restore_text(search);
                     *replace = self.restore_text(replace);
                 }
+                CopilotOperation::DocFormatSpan { search, .. } => {
+                    if let Some(search) = search {
+                        *search = self.restore_text(search);
+                    }
+                }
+                CopilotOperation::DocFormatParagraph { .. } => {}
+                CopilotOperation::DocTable(op) => {
+                    if let Some(text) = &mut op.text {
+                        *text = self.restore_text(text);
+                    }
+                    if let Some(paragraphs) = &mut op.paragraphs {
+                        for paragraph in paragraphs {
+                            *paragraph = self.restore_text(paragraph);
+                        }
+                    }
+                    if let Some(cells) = &mut op.cells {
+                        for row in cells {
+                            for cell in row {
+                                *cell = self.restore_text(cell);
+                            }
+                        }
+                    }
+                }
                 CopilotOperation::SlideAdd {
                     title,
                     bullets,

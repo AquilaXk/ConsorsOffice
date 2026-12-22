@@ -165,7 +165,7 @@ pub fn diagnose_dropped_op(
                 }
             }
             if req.module == CopilotModule::Hwp {
-                return "doc.replace_paragraphs(HWP): 표 블록·잘못된 인덱스·HTML 포함 여부를 확인하세요."
+                return "doc.replace_paragraphs(HWP): 문단 인덱스·범위·표 블록 셀 개수/글자 수·서식 태그를 확인하세요."
                     .to_string();
             }
             "doc.replace_paragraphs: replacements 또는 blocks/startIndex/endIndex 형식이 잘못되었습니다."

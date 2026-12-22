@@ -13,6 +13,7 @@
 //! rather than a short `SO_RCVTIMEO` so OS TLS record framing is never interrupted mid-record.
 //! `copilot_cancel` shuts down the attached socket to unblock handshake, write, and read promptly.
 
+use crate::enterprise_policy::{self, EnterprisePolicy, ProxyEndpoint};
 use consorsoffice_app::copilot::cancel::CancelHandle;
 use consorsoffice_app::copilot::llm_client::{send_local_http_streaming, validate_wire_headers};
 use consorsoffice_app::copilot::ssrf::is_public_ip;
@@ -23,8 +24,8 @@ use consorsoffice_app::copilot::wire::{
 use consorsoffice_app::{CopilotLlmRequest, CopilotStreamEvent, WireTransportError};
 use consorsoffice_formats::ConsorsOfficeError;
 use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
-use std::time::Duration;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::time::{Duration, Instant};
 
 /// What the page receives for one piece of the answer (`requestId` ties it to the question, `seq` counts from 0).
 #[derive(Clone, serde::Serialize)]
@@ -229,6 +230,138 @@ fn connect_pinned_tcp(
     }
 }
 
+pub(crate) fn connect_proxy_tunnel(
+    proxy: &ProxyEndpoint,
+    target_host: &str,
+    target_port: u16,
+    deadline: Instant,
+    cancel: &CancelHandle,
+) -> Result<TcpStream, WireTransportError> {
+    let proxy_addrs: Vec<SocketAddr> = (proxy.host.as_str(), proxy.port)
+        .to_socket_addrs()
+        .map_err(|_| WireTransportError::Network {
+            message: "사내 프록시 주소를 확인하지 못했습니다.".to_string(),
+        })?
+        .take(16)
+        .collect();
+    if proxy_addrs.is_empty() {
+        return Err(WireTransportError::Network {
+            message: "사내 프록시 주소를 확인하지 못했습니다.".to_string(),
+        });
+    }
+    let mut last_err = None;
+    let mut stream = None;
+    for addr in &proxy_addrs {
+        if cancel.is_cancelled() {
+            return Err(WireTransportError::Cancelled);
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(WireTransportError::Timeout {
+                message: "사내 프록시 연결 시간이 초과되었습니다.".to_string(),
+                is_total_deadline: false,
+            });
+        }
+        match TcpStream::connect_timeout(addr, remaining) {
+            Ok(connected) => {
+                stream = Some(connected);
+                break;
+            }
+            Err(err) => last_err = Some(err),
+        }
+    }
+    let mut tcp = stream.ok_or_else(|| {
+        if cancel.is_cancelled() {
+            WireTransportError::Cancelled
+        } else {
+            match last_err.map(|e| e.kind()) {
+                Some(std::io::ErrorKind::ConnectionRefused) => {
+                    WireTransportError::ConnectionRefused {
+                        message: "사내 프록시 연결에 실패했습니다.".to_string(),
+                    }
+                }
+                Some(std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => {
+                    WireTransportError::Timeout {
+                        message: "사내 프록시 연결 시간이 초과되었습니다.".to_string(),
+                        is_total_deadline: false,
+                    }
+                }
+                _ => WireTransportError::Network {
+                    message: "사내 프록시에 연결하지 못했습니다.".to_string(),
+                },
+            }
+        }
+    })?;
+    cancel.attach(&tcp);
+    let _ = tcp.set_read_timeout(Some(CONNECT_TIMEOUT));
+    let _ = tcp.set_write_timeout(Some(CONNECT_TIMEOUT));
+    let bare_target = strip_ipv6_brackets(target_host);
+    let authority = if bare_target.contains(':') {
+        format!("[{bare_target}]:{target_port}")
+    } else {
+        format!("{bare_target}:{target_port}")
+    };
+    let mut request = format!(
+        "CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Connection: Keep-Alive\r\n"
+    );
+    if let Some(auth) = &proxy.authorization {
+        request.push_str("Proxy-Authorization: ");
+        request.push_str(auth);
+        request.push_str("\r\n");
+    }
+    request.push_str("\r\n");
+    tcp.write_all(request.as_bytes())
+        .map_err(|_| WireTransportError::Network {
+            message: "사내 프록시 터널 요청을 보내지 못했습니다.".to_string(),
+        })?;
+    let mut response = Vec::with_capacity(1024);
+    let mut byte = [0u8; 1];
+    while response.len() < 16 * 1024 {
+        if cancel.is_cancelled() {
+            return Err(WireTransportError::Cancelled);
+        }
+        if Instant::now() >= deadline {
+            return Err(WireTransportError::Timeout {
+                message: "사내 프록시 터널 응답 시간이 초과되었습니다.".to_string(),
+                is_total_deadline: false,
+            });
+        }
+        match tcp.read(&mut byte) {
+            Ok(0) => break,
+            Ok(_) => {
+                response.push(byte[0]);
+                if response.ends_with(b"\r\n\r\n") {
+                    break;
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                return Err(WireTransportError::Network {
+                    message: "사내 프록시 터널 응답을 읽지 못했습니다.".to_string(),
+                })
+            }
+        }
+    }
+    if !response.ends_with(b"\r\n\r\n") {
+        return Err(WireTransportError::Protocol(
+            "사내 프록시 터널 응답이 올바르지 않습니다.".to_string(),
+        ));
+    }
+    let head = String::from_utf8_lossy(&response);
+    let status_line = head.lines().next().unwrap_or("");
+    let mut parts = status_line.split_whitespace();
+    let version = parts.next().unwrap_or("");
+    let code = parts.next().unwrap_or("");
+    if !version.starts_with("HTTP/") || code != "200" {
+        return Err(WireTransportError::Protocol(
+            "사내 프록시가 모델 엔드포인트 터널을 허용하지 않았습니다.".to_string(),
+        ));
+    }
+    let _ = tcp.set_read_timeout(Some(CONNECT_TIMEOUT));
+    let _ = tcp.set_write_timeout(Some(WRITE_TIMEOUT));
+    Ok(tcp)
+}
+
 /// Executes a validated chat-completion request: loopback HTTP over the engine's socket client,
 /// HTTPS over pinned TCP + OS `native-tls` + the same clean-room HTTP/1.1 wire exchange.
 pub fn complete(req: &CopilotLlmRequest) -> Result<String, WireTransportError> {
@@ -249,25 +382,54 @@ fn run(
     req: &CopilotLlmRequest,
     sink: Option<&mut ChunkSink<'_>>,
 ) -> Result<String, WireTransportError> {
+    let policy = enterprise_policy::runtime_policy().map_err(|message| {
+        WireTransportError::Security(format!("기업 정책 설정을 적용하지 못했습니다: {message}"))
+    })?;
+    run_with_policy(req, sink, &policy)
+}
+
+fn run_with_policy(
+    req: &CopilotLlmRequest,
+    sink: Option<&mut ChunkSink<'_>>,
+    policy: &EnterprisePolicy,
+) -> Result<String, WireTransportError> {
     let pinned_addrs = validate_request_guards(req)?;
+    if !policy.copilot_host_allowed(&req.host) {
+        return Err(WireTransportError::Security(
+            "관리자 정책에서 허용하지 않는 모델 호스트입니다.".to_string(),
+        ));
+    }
     if req.cancel.is_cancelled() {
         return Err(WireTransportError::Cancelled);
     }
     if !req.is_https {
         return send_local_http_streaming(req, sink);
     }
-    complete_https(req, &pinned_addrs, sink)
+    complete_https(req, &pinned_addrs, sink, policy)
 }
 
 fn complete_https(
     req: &CopilotLlmRequest,
     pinned_addrs: &[SocketAddr],
     sink: Option<&mut ChunkSink<'_>>,
+    policy: &EnterprisePolicy,
 ) -> Result<String, WireTransportError> {
-    let tls = native_tls::TlsConnector::new().map_err(|_| {
-        WireTransportError::Tls("OS TLS 커넥터를 초기화하지 못했습니다.".to_string())
-    })?;
-    let tcp = connect_pinned_tcp(pinned_addrs, &req.cancel)?;
+    let tls = enterprise_policy::build_tls_connector(policy).map_err(WireTransportError::Tls)?;
+    let proxy = policy
+        .proxy_for(&req.host, req.port, true)
+        .map_err(|message| {
+            WireTransportError::Security(format!("사내 프록시 설정이 올바르지 않습니다: {message}"))
+        })?;
+    let tcp = match proxy {
+        Some(proxy) => connect_proxy_tunnel(
+            &proxy,
+            &req.host,
+            req.port,
+            Instant::now() + CONNECT_TIMEOUT,
+            &req.cancel,
+        )?,
+        None => connect_pinned_tcp(pinned_addrs, &req.cancel)?,
+    };
     let tls_host = strip_ipv6_brackets(&req.host);
     let tls_stream = connect_tls_cancellable(&tls, tls_host, tcp, &req.cancel)?;
     let ua = format!("ConsorsOffice/{}", env!("CARGO_PKG_VERSION"));

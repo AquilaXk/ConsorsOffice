@@ -773,16 +773,37 @@ pub fn fetch_release(
     }
 
     let deadline = Instant::now() + HTTP_TIMEOUT;
-    let addrs: Vec<SocketAddr> = if https_only {
-        (tls_host, port)
-            .to_socket_addrs()
+    let policy = crate::enterprise_policy::runtime_policy()
+        .map_err(|message| format!("기업 정책 설정을 적용하지 못했습니다: {message}"))?;
+    let proxy = if https_only {
+        policy
+            .proxy_for(tls_host, port, true)
             .map_err(|_| FETCH_FAILED.to_string())?
-            .take(32)
-            .collect()
     } else {
-        vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)]
+        None
     };
-    let mut tcp = connect_first_reachable(&addrs, deadline)?;
+    let mut tcp = match &proxy {
+        Some(proxy) => crate::copilot_http::connect_proxy_tunnel(
+            proxy,
+            tls_host,
+            port,
+            deadline,
+            &consorsoffice_app::copilot::cancel::CancelHandle::default(),
+        )
+        .map_err(|_| FETCH_FAILED.to_string())?,
+        None => {
+            let addrs: Vec<SocketAddr> = if https_only {
+                (tls_host, port)
+                    .to_socket_addrs()
+                    .map_err(|_| FETCH_FAILED.to_string())?
+                    .take(32)
+                    .collect()
+            } else {
+                vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)]
+            };
+            connect_first_reachable(&addrs, deadline)?
+        }
+    };
     let io_timeout = remaining_timeout(deadline)?;
     let _ = tcp.set_read_timeout(Some(io_timeout));
     let _ = tcp.set_write_timeout(Some(io_timeout));
@@ -795,7 +816,7 @@ pub fn fetch_release(
     );
 
     if https_only {
-        let tls = native_tls::TlsConnector::new()
+        let tls = crate::enterprise_policy::build_tls_connector(&policy)
             .map_err(|_| "TLS를 준비하지 못했습니다.".to_string())?;
         let mut tls_stream = tls
             .connect(tls_host, tcp)

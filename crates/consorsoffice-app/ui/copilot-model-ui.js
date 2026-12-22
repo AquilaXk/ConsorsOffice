@@ -27,6 +27,7 @@
     let providerBaseUrl = "";
     let providerModel = "";
     let reasoningEffort = catalog.DEFAULT_REASONING_EFFORT;
+    let enterprisePolicy = null;
     let dialogDirty = false;
     let dialogOverrideKind = "";
     let suppressingDialogDirty = false;
@@ -57,6 +58,68 @@
 
     const keyFor = (kind, baseUrl) => (keyUrlsByProvider.get(kind) === baseUrl ? keysByProvider.get(kind) || "" : "");
 
+    const policyProviderUrlValid = (provider, baseUrl) => {
+      if (!provider || !baseUrl || !catalog.getProvider(provider)) return false;
+      if (provider === "ollama" || provider === "lmstudio" || provider === "local_http") return isValidLocalEndpoint(baseUrl);
+      return baseUrl.startsWith("https://");
+    };
+
+    const isEnterpriseLocked = () => Boolean(
+      enterprisePolicy?.lockProvider
+      && policyProviderUrlValid(enterprisePolicy.provider, enterprisePolicy.baseUrl)
+      && enterprisePolicy.model,
+    );
+
+    function syncEnterpriseControls() {
+      const dlg = byId("copilot-model-dialog");
+      if (!dlg?.open) return;
+      const locked = isEnterpriseLocked();
+      for (const id of ["copilot-provider-kind", "copilot-provider-url", "copilot-provider-model", "copilot-provider-preset", "btn-copilot-fetch-models"]) {
+        const el = byId(id);
+        if (!el) continue;
+        el.disabled = locked;
+        if (locked) el.setAttribute("aria-disabled", "true");
+        else el.removeAttribute("aria-disabled");
+      }
+      const row = byId("copilot-enterprise-row");
+      const summary = byId("copilot-enterprise-summary");
+      if (row) row.hidden = !enterprisePolicy;
+      if (summary) {
+        if (!enterprisePolicy) {
+          summary.textContent = "";
+        } else {
+          const parts = ["관리자 정책"];
+          if (locked) parts.push("제공자·모델 고정");
+          else if (enterprisePolicy.provider) parts.push("기본 제공자 지정");
+          if (enterprisePolicy.proxyConfigured) parts.push("사내 프록시");
+          if (enterprisePolicy.caBundleConfigured) parts.push("사용자 CA 인증서");
+          summary.textContent = parts.join(" · ");
+        }
+      }
+    }
+
+    function applyEnterprisePolicy() {
+      const p = enterprisePolicy;
+      if (!p) {
+        syncEnterpriseControls();
+        return;
+      }
+      if (isEnterpriseLocked()) {
+        providerKind = p.provider;
+        providerModel = p.model;
+        providerBaseUrl = p.baseUrl;
+        urlsByProvider.set(p.provider, p.baseUrl);
+        modelsByProvider.set(p.provider, p.model);
+      } else if (!providerKind && policyProviderUrlValid(p.provider, p.baseUrl) && p.model) {
+        providerKind = p.provider;
+        providerModel = p.model;
+        providerBaseUrl = p.baseUrl;
+        urlsByProvider.set(p.provider, p.baseUrl);
+        modelsByProvider.set(p.provider, p.model);
+      }
+      syncEnterpriseControls();
+    }
+
     function isConfigured() {
       if (!providerKind || !providerModel) return false;
       const prov = catalog.getProvider(providerKind);
@@ -81,12 +144,16 @@
     }
 
     function currentProviderPayload() {
-      const canReason = catalog.supportsReasoning(providerKind, providerModel, discoveredByProvider);
+      const locked = isEnterpriseLocked();
+      const kind = locked ? enterprisePolicy.provider : providerKind;
+      const baseUrl = locked ? enterprisePolicy.baseUrl : providerBaseUrl;
+      const model = locked ? enterprisePolicy.model : providerModel;
+      const canReason = catalog.supportsReasoning(kind, model, discoveredByProvider);
       return {
-        kind: providerKind,
-        baseUrl: providerBaseUrl,
-        model: providerModel,
-        apiKey: providerKind ? keyFor(providerKind, providerBaseUrl) : "",
+        kind,
+        baseUrl,
+        model,
+        apiKey: kind ? keyFor(kind, baseUrl) : "",
         reasoningEffort: canReason ? reasoningEffort : "",
       };
     }
@@ -98,7 +165,8 @@
       const hasTypedKey = Boolean(String(keyInput?.value || "").trim());
       if (!dialogDirty && !dialogOverrideKind && !hasTypedKey) {
         withSuppressedDirty(() => {
-          const targetKind = providerKind || "openai";
+          const locked = isEnterpriseLocked();
+          const targetKind = locked ? enterprisePolicy.provider : (providerKind || "openai");
           const prov = catalog.getProvider(targetKind) || catalog.PROVIDERS[0];
           const kindSelect = byId("copilot-provider-kind");
           const urlInput = byId("copilot-provider-url");
@@ -109,15 +177,19 @@
             host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(kindSelect);
           }
           if (urlInput) {
-            urlInput.value = providerKind
-              ? (providerBaseUrl || urlsByProvider.get(prov.id) || prov.defaultBaseUrl)
-              : (urlsByProvider.get(prov.id) || prov.defaultBaseUrl);
+            urlInput.value = locked
+              ? enterprisePolicy.baseUrl
+              : providerKind
+                ? (providerBaseUrl || urlsByProvider.get(prov.id) || prov.defaultBaseUrl)
+                : (urlsByProvider.get(prov.id) || prov.defaultBaseUrl);
           }
           const knownModels = catalog.discoveredModelsFor(prov.id, discoveredByProvider);
           if (modelInput) {
-            modelInput.value = providerKind
-              ? (providerModel || modelsByProvider.get(prov.id) || knownModels[0]?.id || "")
-              : (modelsByProvider.get(prov.id) || knownModels[0]?.id || "");
+            modelInput.value = locked
+              ? enterprisePolicy.model
+              : providerKind
+                ? (providerModel || modelsByProvider.get(prov.id) || knownModels[0]?.id || "")
+                : (modelsByProvider.get(prov.id) || knownModels[0]?.id || "");
           }
           if (effortSelect) {
             effortSelect.value = reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
@@ -131,6 +203,7 @@
       if (keyInput) keyInput.placeholder = keysByProvider.get(curKind) ? "저장됨" : "";
       const clearBtn = byId("btn-copilot-clear-key");
       if (clearBtn) clearBtn.hidden = !keysByProvider.get(curKind);
+      syncEnterpriseControls();
     }
 
     function applySyncedState(snap) {
@@ -149,8 +222,10 @@
         replaceMap(discoveredByProvider, snap.discoveredByProvider);
       }
       keychainUi?.applySnapshot(snap);
+      enterprisePolicy = snap.enterprise && typeof snap.enterprise === "object" && !Array.isArray(snap.enterprise) ? snap.enterprise : null;
       const prov = catalog.getProvider(providerKind);
       providerBaseUrl = providerKind ? (urlsByProvider.get(providerKind) || prov?.defaultBaseUrl || "") : "";
+      applyEnterprisePolicy();
       if (isMenuOpen) {
         const groupEl = byId("copilot-model-menu-group");
         const prevIdx = groupEl
@@ -172,6 +247,7 @@
       (prefsStore ? prefsStore.save(patchOrBuilder, { applyMerged: applySyncedState }) : Promise.resolve(null));
 
     function setFastModel(modelId, kind = providerKind) {
+      if (isEnterpriseLocked()) return "";
       const targetKind = String(kind || providerKind || "").trim();
       if (!targetKind) return "";
       const clean = String(modelId || "").trim();
@@ -187,7 +263,7 @@
 
     function getFastProviderPayload() {
       const base = currentProviderPayload();
-      if (!base.kind || !base.model) return base;
+      if (isEnterpriseLocked() || !base.kind || !base.model) return base;
       const overrideId = fastModelsByProvider.get(base.kind) || "";
       const fastId = overrideId || catalog.findFastSiblingModel?.(base.kind, base.model, discoveredByProvider) || "";
       if (!fastId || fastId === base.model) return base;
@@ -304,6 +380,7 @@
     }
 
     function selectProviderModel(kind, modelId) {
+      if (isEnterpriseLocked()) return;
       const prov = catalog.getProvider(kind);
       if (!prov || !modelId) return;
       providerKind = kind;
@@ -344,6 +421,7 @@
     }
 
     function configuredProviderKinds() {
+      if (isEnterpriseLocked()) return [enterprisePolicy.provider];
       return catalog.PROVIDERS.filter((p) => (
         p.requiresKey
           ? Boolean(keysByProvider.get(p.id))
@@ -359,6 +437,14 @@
     }
 
     function resolveProviderMenuModels(kind) {
+      if (isEnterpriseLocked() && kind === enterprisePolicy.provider) {
+        return [{
+          id: enterprisePolicy.model,
+          name: enterprisePolicy.model,
+          contextWindow: 0,
+          supportsReasoning: catalog.supportsReasoning(kind, enterprisePolicy.model, discoveredByProvider),
+        }];
+      }
       const list = [...catalog.discoveredModelsFor(kind, discoveredByProvider)];
       const activeId = kind === providerKind ? providerModel : modelsByProvider.get(kind);
       if (activeId && !list.some((m) => m.id === activeId)) {
@@ -430,6 +516,7 @@
     }
 
     function buildQuickProviderSection(configuredKinds) {
+      if (isEnterpriseLocked()) return [];
       const remaining = catalog.QUICK_PROVIDER_ITEMS.filter((it) => !configuredKinds.includes(it.kind));
       if (remaining.length === 0) return [];
       const group = document.createElement("div");
@@ -561,13 +648,22 @@
 
     function syncDialogInputs(applyDefaultsForKind = false) {
       withSuppressedDirty(() => {
-        const kind = byId("copilot-provider-kind")?.value || "openai";
+        const locked = isEnterpriseLocked();
+        const kind = locked ? enterprisePolicy.provider : (byId("copilot-provider-kind")?.value || "openai");
         const prov = catalog.getProvider(kind) || catalog.PROVIDERS[0];
         const urlInput = byId("copilot-provider-url");
         const modelInput = byId("copilot-provider-model");
         const keyInput = byId("copilot-provider-key");
 
-        if (applyDefaultsForKind) {
+        if (locked) {
+          const kindSelect = byId("copilot-provider-kind");
+          if (kindSelect) {
+            kindSelect.value = enterprisePolicy.provider;
+            host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(kindSelect);
+          }
+          if (urlInput) urlInput.value = enterprisePolicy.baseUrl;
+          if (modelInput) modelInput.value = enterprisePolicy.model;
+        } else if (applyDefaultsForKind) {
           const savedUrl = urlsByProvider.get(kind) ?? prov.defaultBaseUrl;
           const knownModels = catalog.discoveredModelsFor(kind, discoveredByProvider);
           const savedModel = modelsByProvider.get(kind) ?? (knownModels[0]?.id || "");
@@ -586,6 +682,7 @@
         if (keyInput) keyInput.placeholder = keysByProvider.get(kind) ? "저장됨" : "";
         const clearBtn = byId("btn-copilot-clear-key");
         if (clearBtn) clearBtn.hidden = !keysByProvider.get(kind);
+        syncEnterpriseControls();
         keychainUi?.syncDialog();
       });
     }
@@ -595,7 +692,8 @@
       if (!dlg || typeof dlg.showModal !== "function") return;
       dialogDirty = false;
       dialogOverrideKind = overrideKind || "";
-      const targetKind = overrideKind || providerKind || "openai";
+      const locked = isEnterpriseLocked();
+      const targetKind = locked ? enterprisePolicy.provider : (overrideKind || providerKind || "openai");
       const prov = catalog.getProvider(targetKind) || catalog.PROVIDERS[0];
       const kindSelect = byId("copilot-provider-kind");
       const urlInput = byId("copilot-provider-url");
@@ -609,17 +707,21 @@
           host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect(kindSelect);
         }
         if (urlInput) {
-          urlInput.value = overrideKind || !providerKind
-            ? (urlsByProvider.get(prov.id) || prov.defaultBaseUrl)
-            : (providerBaseUrl || prov.defaultBaseUrl);
+          urlInput.value = locked
+            ? enterprisePolicy.baseUrl
+            : overrideKind || !providerKind
+              ? (urlsByProvider.get(prov.id) || prov.defaultBaseUrl)
+              : (providerBaseUrl || prov.defaultBaseUrl);
         }
         const knownModels = catalog.discoveredModelsFor(prov.id, discoveredByProvider);
         if (modelInput) {
-          modelInput.value = overrideModel !== undefined
-            ? overrideModel
-            : (overrideKind || !providerKind
-                ? (modelsByProvider.get(prov.id) || knownModels[0]?.id || "")
-                : (providerModel || knownModels[0]?.id || ""));
+          modelInput.value = locked
+            ? enterprisePolicy.model
+            : overrideModel !== undefined
+              ? overrideModel
+              : (overrideKind || !providerKind
+                  ? (modelsByProvider.get(prov.id) || knownModels[0]?.id || "")
+                  : (providerModel || knownModels[0]?.id || ""));
         }
         if (effortSelect) {
           effortSelect.value = reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
@@ -630,6 +732,7 @@
         if (statusEl) statusEl.textContent = initialStatus;
       });
       dlg.showModal();
+      syncEnterpriseControls();
       if (prov.requiresKey && !keysByProvider.get(prov.id)) {
         byId("copilot-provider-key")?.focus?.();
       }
@@ -644,10 +747,11 @@
     }
 
     function readDraftProvider() {
-      const kind = byId("copilot-provider-kind")?.value || "openai";
+      const locked = isEnterpriseLocked();
+      const kind = locked ? enterprisePolicy.provider : (byId("copilot-provider-kind")?.value || "openai");
       const prov = catalog.getProvider(kind) || catalog.PROVIDERS[0];
-      const rawUrl = String(byId("copilot-provider-url")?.value || "").trim();
-      const rawModel = String(byId("copilot-provider-model")?.value || "").trim();
+      const rawUrl = locked ? enterprisePolicy.baseUrl : String(byId("copilot-provider-url")?.value || "").trim();
+      const rawModel = locked ? enterprisePolicy.model : String(byId("copilot-provider-model")?.value || "").trim();
       const typedKey = String(byId("copilot-provider-key")?.value || "").trim();
       const effort = byId("copilot-reasoning-effort")?.value || catalog.DEFAULT_REASONING_EFFORT;
       const baseUrl = rawUrl || prov.defaultBaseUrl;
@@ -739,7 +843,7 @@
 
       let chosenModel = draft.model;
       let discovered = catalog.discoveredModelsFor(draft.kind, discoveredByProvider);
-      if (discovered.length === 0 || draft.typedKey) {
+      if (!isEnterpriseLocked() && (discovered.length === 0 || draft.typedKey)) {
         if (statusEl && !chosenModel) statusEl.textContent = "제공자 API에서 사용 가능한 모델을 불러오는 중…";
         try {
           const liveList = await discoverModelsLive(draft.kind, draft.baseUrl, draft.apiKey, Boolean(chosenModel));
@@ -946,6 +1050,7 @@
       getFastModel,
       getFastProviderPayload,
       getContextWindow: () => catalog.getModelContextWindow(providerKind, providerModel, discoveredByProvider),
+      getEnterprisePolicy: () => enterprisePolicy,
       closeMenu,
       repositionMenu: () => {
         if (isMenuOpen) positionMenu();

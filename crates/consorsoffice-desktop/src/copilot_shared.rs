@@ -13,6 +13,7 @@
 //!   경로 순회 거부·바이트/개수 상한 검증으로 비정상 입력을 Fail-Closed로 거부한다.
 
 use crate::copilot_keychain::{KeychainBackend, KeychainError, OsKeychainBackend};
+use crate::enterprise_policy::{self, EnterprisePolicyView};
 use crate::save_file::write_document_bytes;
 use crate::sensitive_path::ensure_safe_symlink_target;
 use crate::shell_caller::ShellCaller;
@@ -108,6 +109,8 @@ pub struct CopilotSharedSnapshot {
     pub key_urls_by_provider: BTreeMap<String, String>,
     pub discovered_by_provider: BTreeMap<String, Vec<SharedDiscoveredModel>>,
     pub version: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enterprise: Option<EnterprisePolicyView>,
 }
 
 #[derive(Default)]
@@ -137,6 +140,7 @@ impl CopilotSharedState {
             key_urls_by_provider: self.key_urls_by_provider.clone(),
             discovered_by_provider: self.discovered_by_provider.clone(),
             version: self.version,
+            enterprise: None,
         }
     }
 }
@@ -917,16 +921,29 @@ fn app_data_root(app: &AppHandle) -> Result<PathBuf, IpcError> {
         .map_err(|_| IpcError::new("앱 데이터 폴더를 확인할 수 없습니다."))
 }
 
+fn attach_enterprise_policy(
+    mut snapshot: CopilotSharedSnapshot,
+    root: &Path,
+) -> CopilotSharedSnapshot {
+    let env = enterprise_policy::EnterpriseEnv::from_process();
+    snapshot.enterprise = enterprise_policy::load_enterprise_policy(&env, Some(root))
+        .ok()
+        .and_then(|policy| policy.view());
+    snapshot
+}
+
 #[tauri::command]
 pub async fn get_copilot_shared_state(
     _caller: ShellCaller,
     app: AppHandle,
 ) -> Result<CopilotSharedSnapshot, IpcError> {
     let root = app_data_root(&app)?;
-    tauri::async_runtime::spawn_blocking(move || shared_store().get_at_dir(&root))
-        .await
-        .map_err(|_| IpcError::new("코파일럿 공유 상태를 불러오지 못했습니다."))?
-        .map_err(IpcError::new)
+    tauri::async_runtime::spawn_blocking(move || {
+        let snapshot = shared_store().get_at_dir(&root).map_err(IpcError::new)?;
+        Ok(attach_enterprise_policy(snapshot, &root))
+    })
+    .await
+    .map_err(|_| IpcError::new("코파일럿 공유 상태를 불러오지 못했습니다."))?
 }
 
 #[tauri::command]
@@ -936,10 +953,14 @@ pub async fn set_copilot_shared_state(
     state: CopilotSharedInput,
 ) -> Result<CopilotSharedSnapshot, IpcError> {
     let root = app_data_root(&app)?;
-    tauri::async_runtime::spawn_blocking(move || shared_store().set_at_dir(&root, &state))
-        .await
-        .map_err(|_| IpcError::new("코파일럿 공유 상태를 저장하지 못했습니다."))?
-        .map_err(IpcError::new)
+    tauri::async_runtime::spawn_blocking(move || {
+        let snapshot = shared_store()
+            .set_at_dir(&root, &state)
+            .map_err(IpcError::new)?;
+        Ok(attach_enterprise_policy(snapshot, &root))
+    })
+    .await
+    .map_err(|_| IpcError::new("코파일럿 공유 상태를 저장하지 못했습니다."))?
 }
 
 #[cfg(test)]

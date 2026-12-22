@@ -15,6 +15,7 @@ mod dialog_safe;
 mod doc_hwp;
 mod doc_pdf;
 mod doc_pdf_marks;
+mod enterprise_policy;
 mod font_catalog;
 mod font_styles;
 mod legacy_migration;
@@ -607,6 +608,9 @@ fn main() {
             let app_data_dir = app.path().app_data_dir().ok();
             if let Some(ref dir) = app_data_dir {
                 let _ = legacy_migration::migrate_legacy_app_data_dir(dir);
+            }
+            if let Err(err) = enterprise_policy::init_runtime(app_data_dir.as_deref()) {
+                eprintln!("enterprise policy: {err}");
             }
             app.manage(shell_caller::ShellTokens::default());
             app.manage(AppWindows::new(app_data_dir));

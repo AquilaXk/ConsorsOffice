@@ -25,7 +25,7 @@
 
     function collect(op, opIndex, kind) {
       const base = { owner: "hwp", opIndex, kind: "hwp-paragraph", entry: 0, text: "" };
-      if (kind === "doc.replace_span") return isIndex(Number(op?.index)) ? [{ ...base, index: Number(op.index) }] : [];
+      if (kind === "doc.replace_span" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === "doc.table") return isIndex(Number(op?.index)) ? [{ ...base, index: Number(op.index) }] : [];
       if (kind === "doc.append") return [{ ...base, index: "end" }];
       if (kind === "doc.insert_below") return listOf(op.inserts).map((entry, at) => ({ ...base, entry: at, index: Number(entry?.after) })).filter((t) => isIndex(t.index));
       if (kind !== "doc.replace_paragraphs") return [];

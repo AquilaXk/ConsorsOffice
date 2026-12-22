@@ -9604,3 +9604,18 @@
 - **Alternatives rejected** 범위 밖 서식을 `일부`로 남기기(이미 범위 밖 표와 어긋남), 구현이 끝난 이동 경로·함수 수를 증거 없이 `같음`으로 바꾸기(시험·문서 대조 필요), 시트 함수 15개를 새로 구현하기(네트워크·OLAP·외부 프로세스 연결은 PD-271 위반).
 - **Verified by** `node --test scripts/test-webui-parity-remainder5-pd559.mjs scripts/test-webui-export-pd355.mjs scripts/test-webui-slide-media-pd404.mjs scripts/test-webui-slide-parity-pd408.mjs scripts/test-webui-menu-kinds.mjs scripts/test-webui-native-menu.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 시험, `.scratch/shots/` 캡처·실측. Rust는 바꾸지 않아 cargo 시험은 돌리지 않았고 시트 함수 표는 기존 `function_coverage_tests`·`docs/sheet-function-parity.md`로 대조했다.
 - **Revisit when** 참조 앱의 XPS·EPUB 내보내기나 온라인 비디오가 범위 안으로 바뀌거나, PD-271이 허용하는 네트워크 함수가 생기거나, 이동 경로를 ODP에 저장할 때.
+
+## PD-562: 패리티 잔여 6차 — 실행 동작 분리와 창 관리·화면 설정·도구 막대 사용자화 범위 밖 정리
+- **Status** Implemented (QA 요청 2026-12-23). UI 코드 변경 없음(기존 구현 확인·표 정리). 시험: `scripts/{test-webui-parity-remainder6-pd562.mjs,node-test-weights.json}`, 문서: `docs/{parity/slide.md,parity/sheet.md,parity/pages.md,office-parity.md,policy-decisions.md}`.
+- **Context** `docs/parity/*.md`의 남은 `없음` 19행과 `일부` 71행 가운데 1~5차 QA 대기 브랜치와 겹치지 않는 행을 골랐다. 슬라이드 `실행(동작)`은 하이퍼링크 동작만 구현했는데도 프로그램·매크로·개체 실행·소리 재생·외부 연결까지 한 `일부` 행에 묶여 있었다. 시트 `보기 ▸ 창` 두 행은 PD-454에서 구현하지 않은 근거와 "QA가 범위 밖으로 확정하면 상태를 바꾼다"는 메모만 남아 있었고, 슬라이드 `해상도·모니터 선택`과 `보기 ▸ 창`도 PD-080·PD-467의 같은 판단이 상태에 반영되지 않았으며, Pages `도구 막대 사용자화`는 PD-399에서 참조 원본이 없다고 적었는데도 `없음`으로 남아 있었다.
+- **Decision (`PD-562`)**
+  1. **슬라이드 `실행(동작)` 분리**: `삽입 ▸ 링크 ▸ 실행(동작) ▸ 하이퍼링크`(`같음`)와 `▸ 프로그램 실행·매크로 실행·개체 실행·소리 재생·다른 프레젠테이션·다른 파일`(`범위 밖`)로 나눈다. 하이퍼링크 동작은 `실행 설정`의 `마우스 클릭`·`마우스 위로` 두 탭에서 `없음`·`하이퍼링크`만 고르고 다음·이전·첫째·마지막·슬라이드 번호로 이동하며 PPTX·ODP로 왕복한다. 나머지 동작과 외부 파일 연결은 덱을 여는 것만으로 코드 실행·로컬 파일 접근이 가능해 넣지 않는다(PD-455).
+  2. **시트 `보기 ▸ 창` 2행**: `새 창·모두 정렬·나란히 보기·동시 스크롤·창 전환`과 `숨기기·숨기기 취소(창)`을 `범위 밖`으로 정리한다. 우리 창은 문서 하나·엔진 세션 하나이고 새 문서는 새 창으로 열며, 창 배치·숨기기는 운영체제 창 관리 범위다(PD-454).
+  3. **슬라이드 `해상도·모니터 선택`·`보기 ▸ 창`**: 발표자 보기는 같은 창 안 패널이고 전체 화면도 브라우저 전체 화면 전환이라 해상도·표시 모니터 선택은 운영체제 화면 설정 범위다. 별도 창 두 개 방식의 프로젝터 출력은 구현하지 않았다(PD-080). `보기 ▸ 창`은 운영체제 창 관리 범위다.
+  4. **Pages `도구 막대 사용자화`**: 공식 설명서에 대조할 화면이 없어 도구 막대는 고정 구성으로 두고 `범위 밖`으로 정리한다(PD-399).
+  5. **표 수치**: 행 662 → 663, 같음 496 → 497, 일부 71 → 70, 없음 19 → 14, 범위 밖 76 → 82, 구성 차이 102·문구 미검증 31 유지. 범위 안 581행 중 같음 497행(85.5%)이다.
+- **Why** 기능 구현과 범위 밖 정책이 이미 정해진 항목을 한 행에 섞어 두면 남은 일부·없음 수치가 실제 격차보다 크게 보인다. 지원하는 하이퍼링크 동작과 보안상 뺀 동작을 나누고, 운영체제 창·화면 관리와 참조 원본 없는 항목을 `범위 밖`으로 옮겨 표와 정책을 맞춘다.
+- **Trade-offs** 슬라이드 표의 항목 수가 1 늘고, 창 관리·화면 설정·도구 막대 사용자화는 계속 제공하지 않는다. 기능·메뉴·시각 변경은 없다.
+- **Alternatives rejected** 보안상 뺀 실행 동작을 `일부`로 남기기(구현할 계획 없는 항목이 남은 격차로 보임), 창 관리 기능을 앱 안에 새로 만들기(문서 하나·세션 하나 구조와 운영체제 창 관리 원칙 위반), Pages 도구 막대 사용자화를 임의로 설계하기(참조 원본 없음).
+- **Verified by** `node --test scripts/test-webui-parity-remainder6-pd562.mjs scripts/test-webui-slide-batch-pd455.mjs scripts/test-webui-slide-parity-pd408.mjs scripts/test-webui-menu-kinds.mjs scripts/test-webui-native-menu.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/shots/` 캡처·실측. 전체 Node 시험은 load 1분 평균이 30을 넘어 보류했다. UI·Rust는 바꾸지 않아 cargo 시험은 돌리지 않았다.
+- **Revisit when** 운영체제 창 관리나 별도 발표자 모니터 창을 앱이 직접 다루게 되거나, 슬라이드 동작에 안전한 외부 연결 정책이 생기거나, Pages 도구 막대 사용자화의 참조 화면을 확보할 때.

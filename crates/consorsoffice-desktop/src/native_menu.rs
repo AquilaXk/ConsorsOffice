@@ -201,11 +201,11 @@ const _: () = assert!(ITEMS.len() <= ItemMask::CAPACITY);
 
 /// A set of indexes of [`ITEMS`] (the items a window cannot use).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct ItemMask([u128; 8]);
+pub struct ItemMask([u128; 16]);
 
 impl ItemMask {
-    /// Holds 1,024 menu slots across 8 128-bit words (`PD-490`, expanded from 768).
-    pub const CAPACITY: usize = 8 * u128::BITS as usize;
+    /// Holds 2,048 menu slots across 16 128-bit words (`PD-553`, expanded from 1,024; PD-490 had expanded from 768).
+    pub const CAPACITY: usize = 16 * u128::BITS as usize;
 
     pub fn insert(&mut self, index: usize) {
         if index < Self::CAPACITY {

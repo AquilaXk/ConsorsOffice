@@ -131,13 +131,22 @@ test("메뉴 lists 다음, 이전 and 끝내기, and each one acts", async () =>
   assert.equal(menu.hidden, true);
 });
 
-test("the view does not move on by its own timing", async () => {
+test("the view moves on by the slide timings and stops at the last slide", async () => {
   const h = await openSlide();
-  h.host.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().advanceAfterMs = 1000;
+  const deck = h.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
+  for (const slide of deck) slide.advanceAfterMs = 1000;
   run(h, "view-reading");
-  h.advanceTimers(5000);
-  assert.equal(counter(h), "1 / 3");
+  h.advanceTimers(999);
+  assert.equal(counter(h), "1 / 3", "the slide waits its timing before moving on");
+  h.advanceTimers(1);
+  assert.equal(counter(h), "2 / 3", "the timing moves on to the next slide");
+  h.advanceTimers(1000);
+  assert.equal(counter(h), "3 / 3", "the last slide is shown");
+  h.advanceTimers(10000);
+  assert.equal(counter(h), "3 / 3", "the last slide does not wrap around");
+  assert.equal(overlay(h).hidden, false, "the end of the deck stays in the view until Esc");
   key(h, "Escape");
+  assert.equal(overlay(h).hidden, true);
 });
 
 test("a second 읽기용 보기 while one runs changes nothing", async () => {

@@ -217,3 +217,110 @@ test("WordArt puts a text box without outline whose run carries the style's effe
   assert.equal(wordRun.textShadow, true);
   assert.equal(textBox.border, false);
 });
+
+// ---- PD-453: 인용 삽입의 새 자리 표시자 추가, 인용 편집, 모든 참고 문헌 필드 표시 and the full style list ----
+
+test("모든 참고 문헌 필드 표시 reveals every field and keeps it on the saved source", async () => {
+  const h = await createRunHarness([p("본문입니다")]);
+  await caretAt(h, h.blocks[0].firstChild, 2);
+  await run(h, "insert-citation");
+  await click(h, "btn-doc-cite-new");
+  const visible = () => Array.from(byId(h, "doc-src-fields").querySelectorAll('input[id^="doc-src-f-"]')).map((i) => i.id.slice("doc-src-f-".length));
+  assert.deepEqual(visible(), ["Title", "Year", "City", "Publisher", "Edition"], "book fields only by default");
+  byId(h, "doc-src-f-Title").value = "깊은 작업";
+  const all = byId(h, "doc-src-show-all");
+  all.checked = true;
+  all.dispatchEvent({ type: "change", target: all, bubbles: true });
+  const allNames = visible();
+  assert.ok(allNames.includes("YearAccessed") && allNames.includes("URL") && allNames.includes("Comments"), "every bibliography field is shown");
+  assert.equal(byId(h, "doc-src-f-Title").value, "깊은 작업", "typed values survive showing every field");
+  byId(h, "doc-src-authors").value = "Smith, John";
+  byId(h, "doc-src-f-Year").value = "2020";
+  byId(h, "doc-src-f-Comments").value = "추가 메모";
+  await click(h, "btn-doc-src-ok");
+  assert.deepEqual(annotations(h).bibliography.sources[0].fields, { Title: "깊은 작업", Year: "2020", Comments: "추가 메모" });
+  assert.equal(fields(h).length, 1);
+});
+
+test("새 자리 표시자 추가 puts a placeholder source and citation in one undo step", async () => {
+  const h = await createRunHarness([p("본문입니다")]);
+  await caretAt(h, h.blocks[0].firstChild, 2);
+  await run(h, "insert-citation");
+  assert.equal(byId(h, "btn-doc-cite-placeholder").textContent, "새 자리 표시자 추가(P)");
+  await click(h, "btn-doc-cite-placeholder");
+  assert.equal(fields(h)[0].dataset.eoFieldCode, "CITATION Placeholder1 \\l 1042");
+  assert.equal(fields(h)[0].textContent, "(“자리 표시자 1”, n.d.)");
+  assert.deepEqual(annotations(h).bibliography.sources.map((s) => s.tag), ["Placeholder1"]);
+  h.userClick(studioItem(h.document, "studio-undo"));
+  await flushAsyncTurns(10);
+  assert.equal(fields(h).length, 0, "one undo takes the placeholder citation back");
+  assert.equal(annotations(h).bibliography, undefined, "and its source");
+  // A second placeholder takes the next number.
+  const para = h.editor.querySelector("p");
+  await caretAt(h, para.firstChild, 2);
+  await run(h, "insert-citation");
+  await click(h, "btn-doc-cite-placeholder");
+  assert.equal(fields(h).length, 1);
+  h.host.__CONSORSOFFICE_DOC_WORD_FIELDS__.placeCaretAfter(h.document, fields(h)[0]);
+  await run(h, "insert-citation");
+  await click(h, "btn-doc-cite-placeholder");
+  assert.deepEqual(annotations(h).bibliography.sources.map((s) => s.tag), ["Placeholder1", "Placeholder2"]);
+});
+
+test("인용 편집 sets pages and hides the author on the field and writes it again in every style, one undo each", async () => {
+  const h = await createRunHarness([p("본문입니다")]);
+  await caretAt(h, h.blocks[0].firstChild, 2);
+  await addSource(h, { authors: "Smith, John", values: { Title: "Deep Work", Year: "2020", Publisher: "Hanbit" } });
+  const field = fields(h)[0];
+  await caretAt(h, field.firstChild ?? field, 0);
+  assert.equal(studioItem(h.document, "citation-edit").querySelector(".md-label").textContent, "인용 편집");
+  await run(h, "citation-edit");
+  assert.equal(byId(h, "doc-citation-edit-dialog").open, true);
+  assert.equal(byId(h, "doc-cite-edit-tag").textContent, "Smi20");
+  byId(h, "doc-cite-edit-pages").value = "12-14";
+  byId(h, "doc-cite-edit-suppress-author").checked = true;
+  await click(h, "btn-doc-citation-edit-ok");
+  assert.equal(field.dataset.eoFieldCode, "CITATION Smi20 \\l 1042 \\p 12-14 \\t");
+  assert.equal(field.textContent, "(2020, pp. 12-14)");
+  h.userClick(studioItem(h.document, "studio-undo"));
+  await flushAsyncTurns(10);
+  assert.equal(fields(h)[0].dataset.eoFieldCode, "CITATION Smi20 \\l 1042");
+  assert.equal(fields(h)[0].textContent, "(Smith, 2020)");
+  for (const [style, text] of [["mla", "(“Deep Work” 12-14)"], ["chicago", "(2020, 12-14)"], ["ieee", "[1, pp. 12-14]"], ["iso690", "(2020, p. 12-14)"]]) {
+    let current = fields(h)[0];
+    await caretAt(h, current.firstChild ?? current, 0);
+    await run(h, "citation-edit");
+    byId(h, "doc-cite-edit-pages").value = "12-14";
+    byId(h, "doc-cite-edit-suppress-author").checked = style !== "ieee";
+    await click(h, "btn-doc-citation-edit-ok");
+    await run(h, "cite-style-" + style);
+    assert.equal(fields(h)[0].textContent, text, style);
+    current = fields(h)[0];
+    await caretAt(h, current.firstChild ?? current, 0);
+    await run(h, "citation-edit");
+    byId(h, "doc-cite-edit-pages").value = "";
+    byId(h, "doc-cite-edit-suppress-author").checked = false;
+    await click(h, "btn-doc-citation-edit-ok");
+  }
+});
+
+test("the style list has the ten styles and each writes a citation and bibliography entry", async () => {
+  const h = await createRunHarness([p("본문입니다")]);
+  const labels = Array.from(h.document.querySelectorAll('.md-item[data-studio-menu-cmd^="cite-style-"] .md-label'), (el) => el.textContent);
+  assert.deepEqual(labels, ["APA", "MLA", "Chicago", "IEEE", "GOST", "ISO 690", "GB/T 7714", "Harvard", "SIST 02", "Turabian"]);
+  await caretAt(h, h.blocks[0].firstChild, 2);
+  await addSource(h, { type: "JournalArticle", authors: "Doe, Jane", values: { Title: "On Sorting", JournalName: "Journal of Order", Year: "2019", Volume: "12", Issue: "3", Pages: "45-67" } });
+  const ids = { apa: "APA", mla: "MLA", chicago: "Chicago", ieee: "IEEE", gost: "GOST", iso690: "ISO690", gb7714: "GB7714", harvard: "Harvard", sist02: "SIST02", turabian: "Turabian" };
+  for (const [command, style] of Object.entries(ids)) {
+    await run(h, "cite-style-" + command);
+    assert.equal(annotations(h).bibliography.style, style, command);
+    assert.ok(fields(h)[0].textContent.length > 0, command);
+  }
+  await caretAt(h, h.editor.lastChild.lastChild ?? h.editor.lastChild, 0);
+  await run(h, "bibliography-insert");
+  const entries = () => Array.from(h.editor.querySelectorAll('nav[data-eo-toc-source="bibliography"] p'), (el) => el.textContent);
+  assert.equal(entries().length, 1);
+  assert.match(entries()[0], /Doe|On Sorting/);
+  await run(h, "cite-style-gb7714");
+  assert.match(entries()[0], /^\[1\] J\. Doe\. On Sorting\[J\]/);
+});

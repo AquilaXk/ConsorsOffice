@@ -89,7 +89,7 @@
 | 쪽 | 단 나누기 | 단 나누기 | 같음 | 편집기 `page:column-break` | |
 | 쪽 | 구역 나누기 | 구역 나누기 | 같음 | 편집기 `page:section-break`, PD-403 | Alt+Shift+Enter |
 | 쪽 | 단·다단 설정 | 다단 설정 | 같음 | 편집기 `page:col-settings` | 하나·둘·셋·왼쪽·오른쪽. 공식 도움말 쪽 제목과 실행 경로가 `쪽 ▸ 다단 설정`(단 설정 대화상자: 자주 쓰이는 모양, 단 종류 일반·배분·평행)이라 이름이 같다(출처 46, 67) |
-| 쪽 | 다단 설정 나누기 | 다단 설정 나누기 | 일부 | 편집기 `page:column-def-break`·`column-settings.ts`, rhwp 로컬 패치 `insertColumnDefBreak`·`getColumnDefAt`·`setColumnDefAt`, PD-461, PD-478 | 공식 이름·키(Ctrl+Alt+Enter) 확인(출처 67). 커서 뒤부터 앞단과 독립인 새 단 정의를 시작한다. 새 정의는 쓰던 단 모양을 그대로 이어받고(없으면 한 단), 문단 머리에 다단 나누기 비트(0x02)를 적어 HWP·HWPX로 저장한 뒤 다시 열어도 남는다. `다단 설정`(`page:col-1/2/3/left/right`·`page:col-settings`)이 `getColumnDefAt`·`setColumnDefAt`으로 캐럿이 속한 단 정의만 독립 조회·수정하고 HWP·HWPX 왕복까지 유지한다(PD-478). 이미 나누기나 구역·단 정의가 있는 문단, 표 안, 머리말·꼬리말·각주 안은 막는다(공식은 빈 문단을 끼운다) |
+| 쪽 | 다단 설정 나누기 | 다단 설정 나누기 | 같음 | 편집기 `page:column-def-break`·`column-break-model.ts`·`column-settings.ts`, rhwp 로컬 패치 `insertColumnDefBreak`·`getColumnDefAt`·`setColumnDefAt`, PD-461, PD-478, PD-553 | 공식 이름·키(Ctrl+Alt+Enter) 확인(출처 67). 커서 뒤부터 앞단과 독립인 새 단 정의를 시작한다. 새 정의는 쓰던 단 모양을 그대로 이어받고(없으면 한 단), 문단 머리에 다단 나누기 비트(0x02)를 적어 HWP·HWPX로 저장한 뒤 다시 열어도 남는다. `다단 설정`(`page:col-1/2/3/left/right`·`page:col-settings`)이 `getColumnDefAt`·`setColumnDefAt`으로 캐럿이 속한 단 정의만 독립 조회·수정하고 HWP·HWPX 왕복까지 유지한다(PD-478). 이미 나누기나 구역·단 정의가 있는 문단(과 그 앞 문단 끝)에서는 그 문단 뒤에 빈 문단을 끼워 새 정의를 그 빈 문단에 넣고, 표 안, 머리말·꼬리말·각주 안은 막는다 |
 | 쪽 | 구역 설정 | 구역 설정 | 같음 | 편집기 `page:section-settings` | |
 | 표 | 표 만들기 | 표 만들기 | 같음 | 편집기 `table:create` | |
 | 표 | 표/셀 속성 | 표/셀 속성 | 같음 | 편집기 `table:cell-props` | |

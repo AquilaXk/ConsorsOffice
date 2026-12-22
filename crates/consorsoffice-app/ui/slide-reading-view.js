@@ -3,7 +3,7 @@
 
   // 보기 > 프레젠테이션 보기 > 읽기용 보기 of the slide editor (PD-465): the slide show plays inside the window, below the title and
   // menu bar and above the status bar, instead of the whole screen. The status bar carries 이전, the slide number, 다음 and 메뉴
-  // (다음, 이전, 끝내기); Esc, a click on the slide and the arrow keys are the show's own.
+  // (다음, 이전, 끝내기); Esc, a click on the slide and the arrow keys are the show's own. Slide timings advance it and a stop at the last slide.
   // Reuse (구현 원칙 3단계): (1) no library; (2) the whole playback, the slide frame, the animations, the keys and the end of the show
   // are `slide-studio.js`'s show (`startShow` with `inWindow`), the status bar buttons are the zoom buttons' style, the menu is the
   // menu bar's panel; (3) nothing else is new.

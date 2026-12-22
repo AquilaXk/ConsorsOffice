@@ -196,6 +196,111 @@
     else bindDialog();
   }
 
+  // The 수식 ▸ 함수 라이브러리 submenu of the menu bar: the eight official categories, each with its functions.
+  // A function item inserts the function into the formula bar through the same path as the dialog (PD-453).
+  const LIBRARY_CATEGORIES = Object.freeze([
+    { id: "recent", label: "최근 사용 항목", categories: ["recent"] },
+    { id: "financial", label: "재무", categories: ["financial"] },
+    { id: "logical", label: "논리", categories: ["logical"] },
+    { id: "text", label: "텍스트", categories: ["text"] },
+    { id: "datetime", label: "날짜 및 시간", categories: ["datetime"] },
+    { id: "lookup", label: "찾기/참조 영역", categories: ["lookup"] },
+    { id: "math", label: "수학/삼각", categories: ["math"] },
+    { id: "other", label: "기타 함수", categories: ["statistical", "compatibility", "engineering", "information"] },
+  ]);
+
+  function libraryFunctions(category) {
+    const names = [];
+    for (const id of category.categories) {
+      for (const name of functionsOf(id)) if (!names.includes(name)) names.push(name);
+    }
+    return names;
+  }
+
+  function buildLibraryMenu() {
+    const root = document.getElementById("sheet-fn-library-menu");
+    if (!root || root.dataset.eoBuilt === "true") return;
+    root.dataset.eoBuilt = "true";
+    for (const category of LIBRARY_CATEGORIES) {
+      const sub = document.createElement("div");
+      sub.className = "md-sub";
+      sub.setAttribute("role", "menuitem");
+      sub.setAttribute("aria-haspopup", "menu");
+      sub.tabIndex = -1;
+      sub.setAttribute("tabindex", "-1");
+      const label = document.createElement("span");
+      label.className = "md-label";
+      label.textContent = category.label;
+      const arrow = document.createElement("span");
+      arrow.className = "md-arrow md-caret";
+      arrow.dataset.icon = "chevron-right";
+      const panel = document.createElement("div");
+      panel.className = "md-sub-panel menu-dropdown md-submenu";
+      panel.setAttribute("role", "menu");
+      panel.setAttribute("aria-label", category.label);
+      const renderItems = () => {
+        const names = libraryFunctions(category);
+        panel.replaceChildren();
+        if (names.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "md-item disabled";
+          empty.setAttribute("role", "menuitem");
+          empty.tabIndex = -1;
+          empty.setAttribute("tabindex", "-1");
+          const emptyLabel = document.createElement("span");
+          emptyLabel.className = "md-label";
+          emptyLabel.textContent = "최근 항목 없음";
+          empty.appendChild(emptyLabel);
+          panel.appendChild(empty);
+          return;
+        }
+        for (const name of names) {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = "md-item";
+          item.setAttribute("role", "menuitem");
+          item.tabIndex = -1;
+          item.setAttribute("tabindex", "-1");
+          item.dataset.sheetFn = name;
+          const text = document.createElement("span");
+          text.className = "md-label";
+          text.textContent = name + "(";
+          item.appendChild(text);
+          panel.appendChild(item);
+        }
+      };
+      renderItems();
+      sub.addEventListener("mouseenter", renderItems);
+      sub.addEventListener("focusin", renderItems);
+      sub.appendChild(label);
+      sub.appendChild(arrow);
+      sub.appendChild(panel);
+      root.appendChild(sub);
+    }
+  }
+
+  (document.documentElement || document.body || document).addEventListener("click", (ev) => {
+    const item = ev.target?.closest?.("[data-sheet-fn]");
+    if (!item) return;
+    ev.preventDefault?.();
+    ev.stopPropagation?.();
+    const name = item.dataset.sheetFn || "";
+    if (name) {
+      insertFunction(name);
+      item.closest(".menu-dropdown")?.classList?.remove("open");
+      document.querySelectorAll("#menu-bar .menu-item.open").forEach((menu) => menu.classList.remove("open"));
+    }
+  });
+  buildLibraryMenu();
+
+  const fnSlug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const FUNCTIONS_BY_SLUG = new Map();
+  for (const category of CATEGORIES) for (const name of category.functions) FUNCTIONS_BY_SLUG.set(fnSlug(name), name);
+  function insertFunctionBySlug(slug) {
+    const name = FUNCTIONS_BY_SLUG.get(String(slug || ""));
+    return name ? insertFunction(name) : false;
+  }
+
   bind();
-  host.__CONSORSOFFICE_SHEET_FN_DIALOG__ = { CATEGORIES, open, insertFunction, functionsOf };
+  host.__CONSORSOFFICE_SHEET_FN_DIALOG__ = { CATEGORIES, LIBRARY_CATEGORIES, libraryFunctions, insertFunctionBySlug, open, insertFunction, functionsOf };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

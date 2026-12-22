@@ -3235,3 +3235,13 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 
 .eo-ribbon-gallery-scroll-up .eo-chevron,
 .eo-ribbon-gallery-scroll-down .eo-chevron { -webkit-mask-size: var(--space-4) var(--ribbon-caret-large-height); mask-size: var(--space-4) var(--ribbon-caret-large-height); }
+
+/* DOC 디자인 탭 문서 서식 인라인 갤러리 (PD-453): 12 presets as 62x52 tiles with four color chips and the theme name. */
+.eo-ribbon-doc-theme-gallery .eo-ribbon-gallery-tile { flex-direction: column; justify-content: center; gap: var(--space-1); padding: 2px var(--space-2); }
+.eo-doc-theme-swatches { display: grid; grid-template-columns: repeat(4, 1fr); width: 44px; height: 22px; border: 1px solid var(--ui-border-light); border-radius: var(--radius-sm); overflow: hidden; }
+.eo-doc-theme-swatch { display: block; width: 100%; height: 100%; }
+.eo-ribbon-doc-theme-gallery .eo-ribbon-gallery-caption { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* 문서 원본 만들기: 모든 참고 문헌 필드 표시를 켜면 필드가 늘어나므로 대화상자 안에서 본문만 스크롤한다 (PD-553). */
+#doc-source-dialog .dialog-wrap { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
+#doc-source-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }

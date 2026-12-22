@@ -84,12 +84,18 @@ pub const DOC_SUBMENUS: [TokenSubmenu; 16] = [
     },
     TokenSubmenu {
         token: DOC_CITE_STYLE,
-        title: "인용 스타일",
+        title: "스타일",
         lines: &[
             "insert:doc-cite-style-apa",
             "insert:doc-cite-style-mla",
             "insert:doc-cite-style-chicago",
             "insert:doc-cite-style-ieee",
+            "insert:doc-cite-style-gost",
+            "insert:doc-cite-style-iso690",
+            "insert:doc-cite-style-gb7714",
+            "insert:doc-cite-style-harvard",
+            "insert:doc-cite-style-sist02",
+            "insert:doc-cite-style-turabian",
         ],
     },
     TokenSubmenu {
@@ -323,6 +329,7 @@ const INSERT_DOC: MenuSpec = menu(
         "insert:doc-index",
         "insert:doc-index-update",
         "insert:doc-citation",
+        "insert:doc-citation-edit",
         "insert:doc-cite-manage",
         DOC_CITE_STYLE,
         "insert:doc-bibliography",

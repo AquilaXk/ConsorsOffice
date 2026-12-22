@@ -1,17 +1,14 @@
 // ConsorsOffice: 쪽 > 다단 설정 나누기 (Ctrl+Alt+Enter, PD-459). The official command starts a new column definition at the caret that is
 // independent of the one before it (help page 다단 설정 나누기, no dialog). The engine call is the local rhwp patch `insertColumnDefBreak`
 // (the paragraph that follows the caret starts with a new column definition of the shape in use; the paragraph header carries the
-// multi-column break bit of the HWP format). Not in a table, a header, a footer or a footnote (a caret space of its own), and not where a
-// break or a definition already stands (the engine refuses and says so).
+// multi-column break bit of the HWP format). Not in a table, a header, a footer or a footnote (a caret space of its own). Where a
+// break or a definition already stands the official command inserts an empty paragraph; `insertColumnDefBreakAt` does that.
 import { showToast } from '@/ui/toast';
 import type { CommandDef } from '@/command/types';
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { insertColumnDefBreakAt, type ColumnDefBreakEngine } from './column-break-model.ts';
 
 export const COLUMN_DEF_BREAK_COMMAND_ID = 'page:column-def-break';
-
-interface ColumnDefBreakEngine {
-  insertColumnDefBreak(section: number, paragraph: number, charOffset: number): string;
-}
 
 const engineOf = (wasm: WasmBridge): ColumnDefBreakEngine =>
   (wasm as unknown as { doc: ColumnDefBreakEngine | null }).doc as ColumnDefBreakEngine;
@@ -33,11 +30,8 @@ export const columnDefBreakCommand: CommandDef = {
         kind: 'snapshot',
         operationType: 'insertColumnDefBreak',
         operation: (wasm) => {
-          const result = JSON.parse(engineOf(wasm).insertColumnDefBreak(pos.sectionIndex, pos.paragraphIndex, pos.charOffset)) as {
-            ok?: boolean; para?: number; charOffset?: number;
-          };
-          if (result.ok !== true) return pos;
-          return { sectionIndex: pos.sectionIndex, paragraphIndex: result.para ?? pos.paragraphIndex, charOffset: result.charOffset ?? 0 };
+          const result = insertColumnDefBreakAt(engineOf(wasm), pos.sectionIndex, pos.paragraphIndex, pos.charOffset);
+          return { sectionIndex: pos.sectionIndex, paragraphIndex: result.para, charOffset: result.charOffset };
         },
         meta: { actionId: COLUMN_DEF_BREAK_COMMAND_ID, domain: 'page', refresh: 'full', dirtyScope: 'document' },
       });

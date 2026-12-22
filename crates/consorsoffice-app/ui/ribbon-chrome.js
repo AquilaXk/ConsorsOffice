@@ -17,7 +17,7 @@
 
   const TABS = Object.freeze({
     DOC: [
-      ["file", "파일"], ["home", "홈"], ["insert", "삽입"], ["layout", "레이아웃"], ["reference", "참조"],
+      ["file", "파일"], ["home", "홈"], ["insert", "삽입"], ["design", "디자인"], ["layout", "레이아웃"], ["reference", "참조"],
       ["review", "검토"], ["view", "보기"], ["pen", "펜"], ["ai", "AI 도구"],
     ],
     PAGES: [
@@ -89,6 +89,13 @@
         ]),
         group("배경", [
           cmd("워터마크", "watermark", MENU("layout-watermark"), { dropdown: true }),
+        ]),
+      ],
+      design: [
+        group("페이지 배경", [
+          cmd("워터마크", "watermark", MENU("layout-watermark"), { dropdown: true }),
+          cmd("페이지 색", "fill-color", MENU("layout-page-color")),
+          cmd("페이지 테두리", "border-all", MENU("layout-page-border")),
         ]),
       ],
       layout: [

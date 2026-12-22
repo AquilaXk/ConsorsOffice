@@ -12,7 +12,7 @@
   const MAX_FIELD_CHARS = 512;
   const MAX_NAME_CHARS = 128;
   const MAX_TAG_CHARS = 40;
-  const STYLES = ["APA", "MLA", "Chicago", "IEEE"];
+  const STYLES = ["APA", "MLA", "Chicago", "IEEE", "GOST", "ISO690", "GB7714", "Harvard", "SIST02", "Turabian"];
   const DEFAULT_STYLE = "APA";
   const TAG_RE = /^[\p{L}\p{N}_-]{1,40}$/u;
   const CONTROL_RE = /\p{Cc}/u;

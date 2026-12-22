@@ -344,6 +344,7 @@
       "sheet-paste": (action) => click(`.md-item[data-sheet-paste="${action}"]`),
       "sheet-look": (action) => click(`.md-item[data-sheet-look="${action}"]`),
       "sheet-cf": (action) => click(`.md-item[data-sheet-cf="${action}"]`),
+      "sheet-fn": (slug) => host.__CONSORSOFFICE_SHEET_FN_DIALOG__?.insertFunctionBySlug?.(slug),
       "hwp-save-as": (fmt) => click(`.md-item[data-hwp-save-as="${fmt}"]`),
       export: (fmt) => clickVisible(`.md-item[data-export-format="${fmt}"]`),
       "export-dialog": () => clickVisible(".md-item[data-export-dialog]"),

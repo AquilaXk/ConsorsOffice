@@ -202,6 +202,36 @@ test("다단 설정 나누기 starts from the column shape that was in use and t
   doc.free();
 });
 
+test("다단 설정 나누기 inserts an empty paragraph when the caret paragraph already has a break or a definition, then breaks the empty one", async () => {
+  const engine = await loadEngine();
+  const { insertColumnDefBreakAt } = await loadTs(`${COMMAND}/column-break-model.ts`);
+  // The first paragraph carries the section's definition; the break goes on a new blank paragraph after it.
+  const first = paragraphsDocument(engine, ["가", "나", "다"]);
+  const atFirst = insertColumnDefBreakAt(first, 0, 0, 0);
+  assert.deepEqual({ ...atFirst }, { ok: true, para: 1, charOffset: 0, blank: true });
+  assert.deepEqual(bodyTexts(first), ["가", "", "나", "다"]);
+  assert.deepEqual(columnDefs(first), [0, 1]);
+  first.free();
+  // A paragraph that already has a break gets another blank paragraph after it with the second break.
+  const marked = paragraphsDocument(engine, ["가", "나", "다"]);
+  marked.insertColumnDefBreak(0, 1, 0);
+  const atMarked = insertColumnDefBreakAt(marked, 0, 1, 0);
+  assert.deepEqual({ ...atMarked }, { ok: true, para: 2, charOffset: 0, blank: true });
+  assert.deepEqual(bodyTexts(marked), ["가", "나", "", "다"]);
+  assert.deepEqual(columnDefs(marked), [0, 1, 2]);
+  for (const [format, bytes] of formats(marked)) {
+    const reopened = new engine.HwpDocument(bytes);
+    assert.deepEqual(bodyTexts(reopened), ["가", "나", "", "다"], format);
+    assert.deepEqual(columnDefs(reopened), [0, 1, 2], format);
+    reopened.free();
+  }
+  marked.free();
+  // Other refusals still come through unchanged.
+  const outOfRange = paragraphsDocument(engine, ["가"]);
+  assert.throws(() => insertColumnDefBreakAt(outOfRange, 0, 99, 0), /범위/);
+  outOfRange.free();
+});
+
 test("다단 설정 나누기 refuses a place that has a break or a definition already, and a place that is not in the document", async () => {
   const engine = await loadEngine();
   const doc = paragraphsDocument(engine, ["가", "나", "다"]);

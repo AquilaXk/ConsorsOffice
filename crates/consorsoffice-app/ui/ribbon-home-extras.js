@@ -210,6 +210,76 @@
       return g;
     }
 
+    // DOC 디자인 탭의 문서 서식 인라인 갤러리 (PD-453): the 12 document-format presets as thumbnail tiles.
+    function buildDocThemeGallery() {
+      const design = host.__CONSORSOFFICE_DOC_DESIGN__;
+      const themes = design?.THEMES || [];
+      const schemes = design?.COLOR_SCHEMES || [];
+      const g = galleryGroup("eo-ribbon-doc-theme-gallery", "문서 서식");
+      const strip = el("div", "eo-ribbon-gallery");
+      strip.setAttribute("role", "group");
+      strip.setAttribute("aria-label", "문서 서식 갤러리");
+      const stored = () => {
+        try {
+          const meta = host.__CONSORSOFFICE_SAVE_DOC_META__?.readWordMeta?.(byId("doc-editor")?.dataset?.eoWordMeta)?.docTheme;
+          if (meta?.name) return meta.name;
+        } catch { /* no document metadata yet */ }
+        return "";
+      };
+      const mark = () => {
+        const current = stored();
+        for (const tile of strip.querySelectorAll(".eo-doc-theme-tile")) {
+          const on = tile.dataset.docThemeName === current;
+          tile.classList.toggle("selected", on);
+          tile.setAttribute("aria-pressed", String(on));
+        }
+      };
+      for (const theme of themes) {
+        const colors = byIdInScheme(schemes, theme.colorId);
+        const tile = el("button", "eo-ribbon-gallery-tile eo-doc-theme-tile");
+        tile.type = "button";
+        tile.dataset.docTheme = theme.id;
+        tile.dataset.docThemeName = theme.name;
+        tile.title = theme.name;
+        tile.setAttribute("aria-label", theme.name);
+        tile.setAttribute("aria-pressed", "false");
+        const swatches = el("span", "eo-doc-theme-swatches");
+        swatches.setAttribute("aria-hidden", "true");
+        for (const idx of [0, 1, 4, 5]) {
+          const chip = el("span", "eo-doc-theme-swatch");
+          chip.style.backgroundColor = "#" + (colors?.[idx] || ["000000", "FFFFFF", "4472C4", "ED7D31"][idx === 0 ? 0 : idx === 1 ? 1 : idx === 4 ? 2 : 3]);
+          swatches.appendChild(chip);
+        }
+        tile.appendChild(swatches);
+        tile.appendChild(el("span", "eo-ribbon-gallery-caption", theme.name));
+        tile.addEventListener("click", () => {
+          if (design?.applyPreset?.(theme.id)) mark();
+        });
+        strip.appendChild(tile);
+      }
+      const more = el("button", "eo-ribbon-text-btn eo-ribbon-doc-design-more");
+      more.type = "button";
+      more.setAttribute("aria-label", "문서 서식…");
+      more.title = "문서 서식…";
+      more.appendChild(iconSlot("styles"));
+      more.appendChild(el("span", "eo-ribbon-gallery-caption", "문서 서식…"));
+      more.addEventListener("click", () => {
+        const editor = byId("doc-editor");
+        design?.openDesignDialog?.({ document, editor, runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ });
+      });
+      const side = el("div", "eo-ribbon-gallery-side");
+      side.appendChild(more);
+      g.appendChild(strip);
+      g.appendChild(side);
+      enhance(strip);
+      mark();
+      return g;
+    }
+
+    function byIdInScheme(schemes, id) {
+      return schemes.find((s) => s.id === id) || schemes[0] || null;
+    }
+
     function sidePanel(...rows) {
       const side = el("div", "eo-ribbon-gallery-side");
       for (const row of rows) if (row) side.appendChild(row);
@@ -731,7 +801,7 @@
       slideState?.closeMenus?.();
     }
 
-    return { attachSizeMenu, buildThemeGallery, buildTransitionGroup, ensureSlide, closeSlideMenus };
+    return { attachSizeMenu, buildThemeGallery, buildDocThemeGallery, buildTransitionGroup, ensureSlide, closeSlideMenus };
   };
 
 host.__CONSORSOFFICE_RIBBON_TABS_EXTRAS__ = function (u) {

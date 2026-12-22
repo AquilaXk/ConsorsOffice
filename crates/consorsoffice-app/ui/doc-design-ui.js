@@ -379,6 +379,36 @@
     ensureController(env).openTheme(env);
   });
 
+  // Applies one of the 12 document-format presets (the 리본 문서 서식 gallery): colors, fonts, style set, paragraph spacing and
+  // effect in one undo step, through the same applyTheme the dialog uses.
+  function applyPreset(id, env0) {
+    const preset = THEMES.find((theme) => theme.id === id);
+    if (!preset) return false;
+    const doc = host.document;
+    const editor = env0?.editor || latestEnv?.editor || doc?.getElementById?.("doc-editor");
+    const env = env0 || latestEnv || { document: doc, editor, runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ };
+    if (!env?.editor) return false;
+    const color = byIdIn(COLOR_SCHEMES, preset.colorId);
+    const font = byIdIn(FONT_SCHEMES, preset.fontId);
+    return applyTheme(env, {
+      name: preset.name,
+      colors: color.colors.slice(),
+      majorFont: font.majorFont,
+      minorFont: font.minorFont,
+      styleSet: preset.styleSet || "default",
+      paraSpacing: preset.paraSpacing || "open",
+      effect: preset.effect || "office",
+    }, "문서 서식 적용: " + preset.name);
+  }
+
+  function openDesignDialogFor(env0) {
+    const doc = host.document;
+    const env = env0 || latestEnv || { document: doc, editor: doc?.getElementById?.("doc-editor"), runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ };
+    if (!env?.editor) return false;
+    ensureController(env).openDesignDialog(env);
+    return true;
+  }
+
   host.__CONSORSOFFICE_DOC_DESIGN__ = {
     THEMES,
     COLOR_SCHEMES,
@@ -387,9 +417,11 @@
     PARA_SPACINGS,
     EFFECTS,
     applyThemeVisualToEditor,
+    applyPreset,
     loadDefaultTheme,
     importThmxBytes,
-    openOptions: () => ensureController(latestEnv).openDesignDialog(latestEnv),
+    openDesignDialog: openDesignDialogFor,
+    openOptions: () => openDesignDialogFor(latestEnv),
     openTheme: (env) => ensureController(env).openTheme(env || latestEnv),
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

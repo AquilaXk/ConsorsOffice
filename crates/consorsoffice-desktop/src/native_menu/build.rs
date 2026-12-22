@@ -72,7 +72,7 @@ fn submenu<R: Runtime>(
             CF => builder.item(&nested(app, kind, "조건부 서식", &CF_LINES)?),
             SHEET_ROW | SHEET_COL | SHEET_TAB | SHEET_FREEZE | SHEET_FILL | SHEET_CLEAR
             | SHEET_WHATIF | SHEET_SPARK | SHEET_ARRANGE | SHEET_ORIENT | SHEET_PASTE_OPTS
-            | SHEET_FIND_SELECT | SHEET_EQUATIONS => {
+            | SHEET_FIND_SELECT | SHEET_EQUATIONS | "@sheet-fn-library" => {
                 let sub = layout::sheet_submenu(line).expect("a sheet submenu token");
                 builder.item(&nested(app, kind, sub.title, sub.lines)?)
             }

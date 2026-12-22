@@ -382,6 +382,30 @@ async function pasteImage(page) {
   await page.evaluate(() => document.querySelector("#doc-editor img.doc-inline-image").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
 }
 
+/** A citation field in the first paragraph, its text selected, then 인용 편집. */
+async function openCitationEdit(page) {
+  await page.evaluate(() => {
+    const ed = document.getElementById("doc-editor");
+    const p = document.createElement("p");
+    p.textContent = "본문입니다";
+    ed.replaceChildren(p);
+    const field = document.createElement("span");
+    field.className = "eo-field";
+    field.dataset.eoFieldCode = "CITATION Smi20 \\l 1042";
+    field.setAttribute("contenteditable", "false");
+    field.textContent = "(Smith, 2020)";
+    p.appendChild(field);
+    const range = document.createRange();
+    range.setStart(field.firstChild, 0);
+    range.collapse(true);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="citation-edit"]').click());
+}
+
 const DOC_DIALOGS = [
   ["글꼴 글꼴 탭", "doc-font-dialog", [selectDocText, FONT_DIALOG]],
   ["글꼴 고급 탭", "doc-font-dialog", [selectDocText, FONT_DIALOG, click("#doc-font-tab-advanced")]],
@@ -412,6 +436,7 @@ const DOC_DIALOGS = [
   ["색인 항목 표시", "doc-xe-dialog", [selectDocText, DOC_MENU("index-mark")]],
   ["색인", "doc-index-dialog", [DOC_MENU("index-insert")]],
   ["인용 삽입", "doc-cite-dialog", [selectDocText, DOC_MENU("insert-citation")]],
+  ["인용 편집", "doc-citation-edit-dialog", [openCitationEdit]],
   ["원본 만들기", "doc-source-dialog", [selectDocText, DOC_MENU("insert-citation"), click("#btn-doc-cite-new")]],
   ["원본 관리자", "doc-sources-dialog", [DOC_MENU("cite-manage")]],
   ["WordArt", "doc-wa-gallery", [selectDocText, DOC_MENU("insert-wordart")]],

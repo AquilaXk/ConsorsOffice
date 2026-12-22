@@ -70,8 +70,11 @@ const select = (t, ref) => t.cell(ref).focus();
 
 test("the 수식 menu has 이름 정의 and 이름 관리, and both dialogs use the shared frame", async () => {
   const t = await open();
-  const menu = [...t.document.querySelectorAll('.menu-item[data-menu="formula"] .md-label')].map((el) => el.textContent);
+  const menu = [...t.document.querySelectorAll('.menu-item[data-menu="formula"] .md-label')]
+    .filter((el) => !el.closest("#sheet-fn-library-menu"))
+    .map((el) => el.textContent);
   assert.deepEqual(menu, [
+    "함수 라이브러리",
     "이름 정의…",
     "이름 관리자",
     "선택 영역에서 만들기…",

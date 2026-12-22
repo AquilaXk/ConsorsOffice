@@ -669,7 +669,7 @@ export const docSteps = [
     assert.deepEqual(menus.map((m) => m.title), ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
     const tabs = await page.$$eval("#eo-ribbon-tabs .eo-ribbon-tab", (items) =>
       items.filter((el) => el.offsetParent !== null).map((el) => ({ title: el.textContent.trim(), left: el.getBoundingClientRect().left })));
-    assert.deepEqual(tabs.map((t) => t.title), ["파일", "홈", "삽입", "레이아웃", "참조", "검토", "보기", "펜", "AI 도구"]);
+    assert.deepEqual(tabs.map((t) => t.title), ["파일", "홈", "삽입", "디자인", "레이아웃", "참조", "검토", "보기", "펜", "AI 도구"]);
     assert.ok(tabs.every((t, i) => i === 0 || t.left > tabs[i - 1].left), "ribbon tabs left to right in that order");
     await page.evaluate(() => getSelection().selectAllChildren(document.querySelector("#doc-editor p")));
     await page.evaluate(() => document.querySelector('.md-item[data-kinds="PAGES"][data-studio-menu-cmd="home-highlight"]').click());

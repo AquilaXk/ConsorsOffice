@@ -15,6 +15,7 @@
   const MSG_EMPTY = "저자나 제목을 입력하세요";
   const MSG_LONG = "항목은 512자 이하여야 합니다";
   const MSG_FULL = "원본은 500개까지 넣을 수 있습니다";
+  const MSG_EDIT_NO_CITATION = "편집할 인용을 선택하세요";
 
   function paintList(document, id, items, selected, onPick) {
     document.getElementById(id).replaceChildren(
@@ -38,7 +39,7 @@
     const document = env0.document;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
     const byId = (id) => document.getElementById(id);
-    const state = { env: env0, picked: "", editing: null, afterSave: null, place: null };
+    const state = { env: env0, picked: "", editing: null, afterSave: null, place: null, values: {}, editingCitation: null };
     const listOf = () => C().listOf(state.env.editor);
     const sourceOfPicked = () => listOf().sources.find((s) => s.tag === state.picked) ?? null;
     const paint = (id) => {
@@ -49,12 +50,23 @@
     // ---- 원본 만들기
 
     // A typed value with each run of white space (a pasted tab or line break) as one space: the engine refuses control characters.
-    const typed = (id) => kit.val(id).replaceAll(/\s+/g, " ").trim();
-    const typedFields = () => Object.fromEntries(M().typeOf(kit.val("doc-src-type")).fields.map((name) => [name, typed("doc-src-f-" + name)]));
+    const typedText = (value) => String(value ?? "").replaceAll(/\s+/g, " ").trim();
+    const allFieldNames = () => Object.keys(M().FIELD_LABELS);
+    const showAllFields = () => kit.checked("doc-src-show-all");
+    const fieldNames = () => (showAllFields() ? allFieldNames() : M().typeOf(kit.val("doc-src-type")).fields);
 
-    // The fields the form shows for a type, the values already typed kept.
-    function paintFields(values) {
-      const rows = M().typeOf(kit.val("doc-src-type")).fields.map((name) => {
+    // Reads the inputs on screen into the form's values so a change of type or of 모든 참고 문헌 필드 표시 keeps what was typed.
+    function collectFields() {
+      for (const name of allFieldNames()) {
+        const input = byId("doc-src-f-" + name);
+        if (input) state.values[name] = input.value;
+      }
+      return state.values;
+    }
+
+    // The fields the form shows for a type (or every field with 모든 참고 문헌 필드 표시), the values already typed kept.
+    function paintFields() {
+      const rows = fieldNames().map((name) => {
         const row = document.createElement("div");
         row.className = "dialog-row";
         const label = document.createElement("label");
@@ -62,7 +74,7 @@
         label.htmlFor = "doc-src-f-" + name;
         label.textContent = M().FIELD_LABELS[name];
         const input = document.createElement("input");
-        Object.assign(input, { id: "doc-src-f-" + name, className: "dialog-text-input", type: "text", value: values[name] ?? "" });
+        Object.assign(input, { id: "doc-src-f-" + name, className: "dialog-text-input", type: "text", value: state.values[name] ?? "" });
         input.setAttribute("autocomplete", "off");
         row.appendChild(label);
         row.appendChild(input);
@@ -73,25 +85,28 @@
 
     function openForm(source) {
       state.editing = source;
+      state.values = { ...(source?.fields ?? {}) };
       byId("doc-src-type").replaceChildren(...M().TYPES.map((t) => Object.assign(document.createElement("option"), { value: t.id, textContent: t.label })));
       kit.setSelect("doc-src-type", source?.type ?? "Book");
       kit.setVal("doc-src-authors", source ? M().authorsToText(source) : "");
       kit.setVal("doc-src-tag", source?.tag ?? "");
-      paintFields(source?.fields ?? {});
+      kit.setChecked("doc-src-show-all", false);
+      paintFields();
       kit.note("doc-src-status", "");
       kit.openDialog("doc-source-dialog");
     }
 
     // The source of the form as the model keeps it, or `{ error }` (the message keeps the form open).
     function sourceOfForm(list) {
-      const fields = Object.fromEntries(Object.entries(typedFields()).filter(([, value]) => value));
-      const authors = M().authorsFromText(typed("doc-src-authors"));
+      const values = collectFields();
+      const fields = Object.fromEntries(allFieldNames().map((name) => [name, typedText(values[name])]).filter(([, value]) => value));
+      const authors = M().authorsFromText(typedText(kit.val("doc-src-authors")));
       if (!fields.Title && authors.length === 0) return { error: MSG_EMPTY };
       if (Object.values(fields).some((v) => Array.from(v).length > M().MAX_FIELD_CHARS)) return { error: MSG_LONG };
       const others = new Set(list.sources.filter((s) => s.tag !== state.editing?.tag).map((s) => s.tag));
       const draft = { tag: "", type: kit.val("doc-src-type"), authors, fields };
-      if (authors.length === 0 && typed("doc-src-authors")) draft.corporate = typed("doc-src-authors");
-      draft.tag = typed("doc-src-tag") || M().makeTag(draft, others);
+      if (authors.length === 0 && typedText(kit.val("doc-src-authors"))) draft.corporate = typedText(kit.val("doc-src-authors"));
+      draft.tag = typedText(kit.val("doc-src-tag")) || M().makeTag(draft, others);
       if (!M().isTag(draft.tag)) return { error: MSG_TAG };
       if (others.has(draft.tag)) return { error: MSG_TAG_TAKEN };
       if (!state.editing && list.sources.length >= M().MAX_SOURCES) return { error: MSG_FULL };
@@ -133,7 +148,8 @@
 
     const on = (id, handler) => byId(id)?.addEventListener("click", handler);
     on("btn-doc-src-ok", saveForm);
-    byId("doc-src-type")?.addEventListener("change", () => paintFields(typedFields()));
+    byId("doc-src-type")?.addEventListener("change", () => { collectFields(); paintFields(); });
+    byId("doc-src-show-all")?.addEventListener("change", () => { collectFields(); paintFields(); });
     on("btn-doc-cite-new", () => {
       state.afterSave = (tag) => C().insertCitation(state.env, tag, state.place);
       kit.closeDialog("doc-cite-dialog");
@@ -142,6 +158,13 @@
     on("btn-doc-cite-ok", () => {
       if (!sourceOfPicked()) return kit.note("doc-cite-status", "삽입할 원본을 선택하세요");
       if (C().insertCitation(state.env, state.picked, state.place)) kit.closeDialog("doc-cite-dialog");
+    });
+    on("btn-doc-cite-placeholder", () => {
+      const result = C().insertPlaceholderCitation(state.env, state.place);
+      if (result.error) return kit.note("doc-cite-status", result.error);
+      kit.closeDialog("doc-cite-dialog");
+      const fb = state.env.document.getElementById("status-command-feedback");
+      if (fb) fb.textContent = "자리 표시자 추가: " + result.tag;
     });
     on("btn-doc-sources-new", () => {
       state.afterSave = null;
@@ -154,6 +177,18 @@
       openForm(source);
     });
     on("btn-doc-sources-delete", removePicked);
+    on("btn-doc-citation-edit-ok", () => {
+      const field = state.editingCitation;
+      if (!field) return;
+      const result = C().updateCitation(state.env, field, {
+        pages: kit.val("doc-cite-edit-pages"),
+        suppressAuthor: kit.checked("doc-cite-edit-suppress-author"),
+      });
+      state.editingCitation = null;
+      kit.closeDialog("doc-citation-edit-dialog");
+      const fb = state.env.document.getElementById("status-command-feedback");
+      if (fb) fb.textContent = result.changed ? "인용 편집 완료" : "바뀐 내용이 없습니다";
+    });
 
     const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
     commands.register("insert-citation", (e) => {
@@ -177,6 +212,23 @@
       paint("doc-sources-list");
       kit.note("doc-sources-status", "");
       kit.openDialog("doc-sources-dialog");
+    });
+    commands.register("citation-edit", (e) => {
+      state.env = e;
+      const field = C().citationAt(e.editor, e.runs.currentRange());
+      if (!field) {
+        const fb = e.document.getElementById("status-command-feedback");
+        if (fb) fb.textContent = MSG_EDIT_NO_CITATION;
+        return;
+      }
+      const code = C().parseCitationCode(field.dataset.eoFieldCode);
+      state.editingCitation = field;
+      const tagEl = byId("doc-cite-edit-tag");
+      if (tagEl) tagEl.textContent = code.tag;
+      kit.setVal("doc-cite-edit-pages", code.pages);
+      kit.setChecked("doc-cite-edit-suppress-author", code.suppressAuthor);
+      kit.note("doc-cite-edit-status", "");
+      kit.openDialog("doc-citation-edit-dialog");
     });
   }
 

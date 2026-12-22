@@ -188,6 +188,7 @@
   });
   const attachSizeMenu = homeExtras?.attachSizeMenu || (() => {});
   const buildThemeGallery = homeExtras?.buildThemeGallery || (() => null);
+  const buildDocThemeGallery = homeExtras?.buildDocThemeGallery || (() => null);
   const buildTransitionGroup = homeExtras?.buildTransitionGroup || (() => null);
   const homeSheet = host.__CONSORSOFFICE_RIBBON_HOME_SHEET__?.({
     SIZE_LIST, FONTS, document, el, byId, iconSlot, clickMenu, menuItem, enhance, groupEl,
@@ -653,8 +654,10 @@
 
   // ---- C06·C28 탭 껍데기: 테마·화면 전환 리본 갤러리는 ribbon-home-extras.js가 만든다 ------------
   function decorateTab(module, key, body) {
-    if (module !== "SLIDE" || !body) return;
-    if (key === "design") body.appendChild(buildThemeGallery());
+    if (!body) return;
+    if (module === "DOC" && key === "design") body.insertBefore(buildDocThemeGallery(), body.firstChild || null);
+    else if (module !== "SLIDE") return;
+    else if (key === "design") body.appendChild(buildThemeGallery());
     else if (key === "transition") body.appendChild(buildTransitionGroup());
   }
 

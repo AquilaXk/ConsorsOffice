@@ -102,7 +102,7 @@
     let showPos = 0;
     let arrivedBack = false;
     let showing = false;
-    // 읽기용 보기 (PD-465): the show plays in the window, not in the full screen, on its own: no timing, and the end of the deck is the end.
+    // 읽기용 보기 (PD-465): the show plays in the window, not in the full screen; it keeps the slide timings and the deck end stops it.
     let inWindow = false;
     let fullscreenEntered = false;
     let elapsedSeconds = 0;
@@ -678,7 +678,7 @@
       paintShowChrome();
       // 예행 연습 times each slide and moves on by hand only (PD-408).
       extraTools.forEach((m) => m?.onShow?.("slide", showIdx));
-      if (!rehearsing() && !inWindow) cueAutoAdvance(slide);
+      if (!rehearsing()) cueAutoAdvance(slide);
     }
 
     const rehearsing = () => extraTools.some((m) => m?.isRehearsing?.() === true);

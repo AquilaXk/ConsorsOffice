@@ -81,6 +81,7 @@ const OVERLAY_NON_OVERRIDE = new Set([
   // (the local rhwp patch insertColumnDefBreak).
   "src/embed/password-change-dialog.ts",
   "src/command/column-break.ts",
+  "src/command/column-break-model.ts",
   // ConsorsOffice-only module (PD-477): 쪽 ▸ 다단 설정 at caret (local rhwp patch getColumnDefAt / setColumnDefAt).
   "src/command/column-settings.ts",
   // ConsorsOffice-only module: the shell's edit commands go to a focused dialog text field, never the document.

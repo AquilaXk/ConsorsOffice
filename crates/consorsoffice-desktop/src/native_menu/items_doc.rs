@@ -117,6 +117,7 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     sc!("insert:doc-index", "색인 삽입…", "index-insert"),
     sc!("insert:doc-index-update", "색인 업데이트", "index-update"),
     sc!("insert:doc-citation", "인용 삽입…", "insert-citation"),
+    sc!("insert:doc-citation-edit", "인용 편집", "citation-edit"),
     sc!("insert:doc-cite-manage", "원본 관리…", "cite-manage"),
     sc!("insert:doc-cite-style-apa", "APA", "cite-style-apa"),
     sc!("insert:doc-cite-style-mla", "MLA", "cite-style-mla"),
@@ -126,6 +127,32 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "cite-style-chicago"
     ),
     sc!("insert:doc-cite-style-ieee", "IEEE", "cite-style-ieee"),
+    sc!("insert:doc-cite-style-gost", "GOST", "cite-style-gost"),
+    sc!(
+        "insert:doc-cite-style-iso690",
+        "ISO 690",
+        "cite-style-iso690"
+    ),
+    sc!(
+        "insert:doc-cite-style-gb7714",
+        "GB/T 7714",
+        "cite-style-gb7714"
+    ),
+    sc!(
+        "insert:doc-cite-style-harvard",
+        "Harvard",
+        "cite-style-harvard"
+    ),
+    sc!(
+        "insert:doc-cite-style-sist02",
+        "SIST 02",
+        "cite-style-sist02"
+    ),
+    sc!(
+        "insert:doc-cite-style-turabian",
+        "Turabian",
+        "cite-style-turabian"
+    ),
     sc!(
         "insert:doc-bibliography",
         "참고 문헌 삽입",

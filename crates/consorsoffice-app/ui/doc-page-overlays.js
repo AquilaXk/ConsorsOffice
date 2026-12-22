@@ -152,7 +152,34 @@
     const gapPx = lineNumbers && lineNumbers.distance > 0
       ? Math.round((lineNumbers.distance / TWIPS_PER_PX) * 100) / 100
       : DEFAULT_LINE_GAP_PX;
-    return { watermark, lineNumbers, gapPx, pageBorder: settings.pageBorder || null, sectionSetups: settings.sectionSetups || null, pageColor: settings.pageColor || "" };
+    return { watermark, lineNumbers, gapPx, pageBorder: settings.pageBorder || null, sectionSetups: settings.sectionSetups || null, pageColor: settings.pageColor || "", pageImage: settings.pageImage || null };
+  }
+
+  // PD-565: the page picture (a document-wide image-store entry) as a URL, or "".
+  function pageImageUrl(pageImage) {
+    const id = pageImage?.id;
+    if (!id) return "";
+    const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+    if (!utils) return "";
+    const url = utils.docImageUrl?.(id) || "";
+    if (url) return url;
+    const stored = utils.getDocImage?.(id);
+    return stored?.base64 ? "data:image/" + (stored.format === "jpg" ? "jpeg" : "png") + ";base64," + stored.base64 : "";
+  }
+
+  function paintPageImage(page, url) {
+    if (!page?.style) return;
+    if (url) {
+      page.style.backgroundImage = 'url("' + url + '")';
+      page.style.backgroundSize = "100% 100%";
+      page.style.backgroundRepeat = "no-repeat";
+      page.style.backgroundPosition = "center";
+    } else {
+      page.style.backgroundImage = "";
+      page.style.backgroundSize = "";
+      page.style.backgroundRepeat = "";
+      page.style.backgroundPosition = "";
+    }
   }
 
   function sectionIndicesByPage(plan, pageCount) {
@@ -195,7 +222,8 @@
     if (!editor || !layer) return;
     const document = editor.ownerDocument || host.document;
     if (!document) return;
-    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups, pageColor } = overlaySettings(editor);
+    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups, pageColor, pageImage } = overlaySettings(editor);
+    const imageUrl = pageImageUrl(pageImage);
     const lnByPage = lineNumbers && plan ? computeLineNumbers(plan, lineNumbers) : null;
     const sheets = Array.from(layer.children || []);
     const pageSecs = sectionSetups ? sectionIndicesByPage(plan, sheets.length) : null;
@@ -207,6 +235,7 @@
       if (bg) sheet.style.backgroundColor = "#" + bg;
       else if (pageColor) sheet.style.backgroundColor = "var(--doc-paper)";
       else sheet.style.backgroundColor = "";
+      paintPageImage(sheet, imageUrl);
       const border = pageSecs ? borderForPage(pageBorder, sectionSetups, secIdx) : pageBorder;
       appendOverlaysToPage(document, sheet, watermark, lnByPage?.[k] || null, gapPx, border, plan?.geo);
     }
@@ -214,7 +243,7 @@
 
   function renderPrintOverlays(document, editor, plan, pages) {
     if (!document || !editor || !Array.isArray(pages)) return;
-    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups, pageColor: docPageColor } = overlaySettings(editor);
+    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups, pageColor: docPageColor, pageImage } = overlaySettings(editor);
     const lnByPage = lineNumbers && plan ? computeLineNumbers(plan, lineNumbers) : null;
     const pageSecs = sectionSetups ? sectionIndicesByPage(plan, pages.length) : null;
     const hyp = editor.dataset?.eoHyphenation || "";
@@ -231,6 +260,7 @@
       const color = (isPages && hasExplicitSecBg) ? effBg : (printBg ? effBg : "");
       if (color) page.style.backgroundColor = "#" + color;
       else page.style.backgroundColor = "";
+      paintPageImage(page, printBg ? pageImageUrl(pageImage) : "");
       if (hyp) {
         page.dataset.eoHyphenation = hyp;
         if (hypLimit) {
@@ -248,6 +278,7 @@
     computeLineNumbers,
     sectionIndicesByPage,
     backgroundForPage,
+    pageImageUrl,
     renderSheetOverlays,
     renderPrintOverlays,
     WM_CLASS,

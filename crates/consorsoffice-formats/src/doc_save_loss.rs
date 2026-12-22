@@ -144,8 +144,8 @@ fn word_features(doc: &RichDocument, format: DocumentFormat) -> usize {
             RichBlock::Chart(_) => 1,
         })
         .sum();
-    // DOCX and ODT write the page color and the page border (PD-446); the engine's PDF too, except the pages it makes
-    // for a document with pictures, which carry neither.
+    // DOCX and ODT write the page color, the page picture and the page border (PD-446, PD-565); the engine's PDF too,
+    // except the pages it makes for a document with pictures, which carry none of them.
     let keeps_page_look = match format {
         DocumentFormat::Docx | DocumentFormat::Odt => true,
         DocumentFormat::Pdf => !crate::pdf_laid::has_pictures(doc),
@@ -155,6 +155,7 @@ fn word_features(doc: &RichDocument, format: DocumentFormat) -> usize {
         0
     } else {
         usize::from(doc.page_frame.page_color.is_some())
+            + usize::from(doc.page_frame.page_image.is_some())
             + usize::from(doc.page_frame.page_border.is_some())
     };
     let section_count = 1 + doc

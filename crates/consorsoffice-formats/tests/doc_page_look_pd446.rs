@@ -108,6 +108,42 @@ fn docx_writes_the_page_color_before_the_body_and_displays_it() {
 }
 
 #[test]
+fn a_page_picture_round_trips_through_docx_and_odt() {
+    let image = consorsoffice_formats::RichImage::new(image_fixture::make_png(2, 2, 2, 3), "배경")
+        .expect("png");
+    let doc = doc_with(RichPageFrame {
+        page_image: Some(image.clone()),
+        ..RichPageFrame::default()
+    });
+    let docx = encode(&doc, DocumentFormat::Docx);
+    let document = part(&docx, "word/document.xml");
+    assert!(document.contains("<w:background"));
+    assert!(document.contains("<v:fill r:id=\"rId2\""));
+    assert!(document.contains("xmlns:v="));
+    assert!(part(&docx, "word/settings.xml").contains("<w:displayBackgroundShape/>"));
+    assert_eq!(
+        decode(&docx, "p.docx")
+            .page_frame
+            .page_image
+            .expect("page image")
+            .bytes(),
+        image.bytes()
+    );
+    let odt = encode(&doc, DocumentFormat::Odt);
+    let styles = part(&odt, "styles.xml");
+    assert!(styles.contains("<draw:fill-image draw:name=\"eoPageBg1\""));
+    assert!(styles.contains("draw:fill=\"bitmap\""));
+    assert_eq!(
+        decode(&odt, "p.odt")
+            .page_frame
+            .page_image
+            .expect("page image")
+            .bytes(),
+        image.bytes()
+    );
+}
+
+#[test]
 fn a_document_without_a_page_color_writes_neither_part() {
     let bytes = encode(&doc_with(frame(None, None)), DocumentFormat::Docx);
     assert!(!part(&bytes, "word/document.xml").contains("w:background"));

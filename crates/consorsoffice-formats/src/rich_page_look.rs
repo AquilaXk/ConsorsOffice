@@ -86,11 +86,26 @@ fn hex(rgb: u32) -> String {
 
 // ---------------------------------------------------------------- DOCX
 
-/// The end of the `w:document` start tag and the start of the body: `<w:background/>` comes between them.
-pub(crate) fn docx_body_open(color: Option<u32>) -> String {
-    let background = color.map_or_else(String::new, |c| {
-        format!("<w:background w:color=\"{}\"/>", hex(c))
-    });
+/// The XML namespaces of the VML background fill (`v:background`, `v:fill` and `o:` attributes), for the
+/// `w:document` root when the page has a picture.
+pub(crate) const DOCX_BACKGROUND_NAMESPACES: &str = concat!(
+    " xmlns:v=\"urn:schemas-mi",
+    "crosoft-com:vml\" xmlns:o=\"urn:schemas-mi",
+    "crosoft-com:office:office\""
+);
+
+/// The end of the `w:document` start tag and the start of the body: `<w:background>` comes between them. A page picture is
+/// the VML fill of the background (`v:fill@r:id`), the relationship id given by the caller.
+pub(crate) fn docx_body_open(color: Option<u32>, page_image_rel: Option<&str>) -> String {
+    let background = match (color, page_image_rel) {
+        (_, Some(rel)) => format!(
+            "<w:background w:color=\"{}\"><v:background id=\"_x0000_s1025\" o:bwmode=\"white\" o:targetscreensize=\"1024,768\"><v:fill r:id=\"{}\" o:title=\"\" recolor=\"t\" rotate=\"t\" type=\"frame\"/></v:background></w:background>",
+            hex(color.unwrap_or(0xFF_FFFF)),
+            crate::XmlSanitizer::escape(rel)
+        ),
+        (Some(c), None) => format!("<w:background w:color=\"{}\"/>", hex(c)),
+        (None, None) => String::new(),
+    };
     format!(">{background}<w:body>")
 }
 
@@ -141,8 +156,12 @@ pub(crate) fn docx_page_borders_xml(border: Option<&RichPageBorder>) -> String {
 #[derive(Default)]
 pub(crate) struct DocxPageBorderReader {
     color: Option<u32>,
-    /// A `w:background` with no usable color, or a fill of it (`v:background`): not carried.
-    fill_lost: bool,
+    /// A `w:background` with no usable color (a theme color): not carried.
+    color_lost: bool,
+    /// A `v:background` fill was seen, and the relationship id of a `v:fill` picture when it names one.
+    fill_seen: bool,
+    fill_rel: Option<String>,
+    in_v_background: bool,
     open: Option<RichPageBorder>,
     section: Option<RichPageBorder>,
     section_borders: Vec<Option<RichPageBorder>>,
@@ -161,7 +180,15 @@ impl DocxPageBorderReader {
     ) {
         match name {
             "w:background" => self.set_color(attrs),
-            "v:background" => self.note_fill(),
+            "v:background" => {
+                self.fill_seen = true;
+                self.in_v_background = true;
+            }
+            "v:fill" if self.in_v_background => {
+                if let Some(id) = attr(attrs, "r:id").or_else(|| attr(attrs, "o:relid")) {
+                    self.fill_rel = Some(id.into_owned());
+                }
+            }
             "w:pgBorders" if in_sect_pr => self.begin(attrs),
             "w:top" | "w:left" | "w:bottom" | "w:right" => self.side(name, attrs, parse_side),
             _ => {}
@@ -171,6 +198,7 @@ impl DocxPageBorderReader {
     /// An element that ends: `w:pgBorders` closes the border of the section, `w:sectPr` the section.
     pub(crate) fn on_end(&mut self, name: &str) {
         match name {
+            "v:background" => self.in_v_background = false,
             "w:pgBorders" => self.section = self.open.take().and_then(RichPageBorder::checked),
             "w:sectPr" => self.end_section(),
             _ => {}
@@ -192,21 +220,33 @@ impl DocxPageBorderReader {
         std::mem::take(&mut self.section_borders)
     }
 
-    /// `v:background` inside `w:background`: a picture, gradient or pattern fill, which the page color does not hold.
-    fn note_fill(&mut self) {
-        self.fill_lost = true;
-    }
-
-    /// The page color and section-0 border at the end of the file, and what was left out. A color shows only when the settings ask for
-    /// the background (`w:displayBackgroundShape`), as the reference app does; a file without it has a hidden color.
+    /// The page color, page picture and section-0 border at the end of the file, and what was left out. A color or picture
+    /// shows only when the settings ask for the background (`w:displayBackgroundShape`), as the reference app does; a file
+    /// without it has a hidden background.
     pub(crate) fn finish_look(
         &mut self,
         frame: &mut crate::RichPageFrame,
         display_background: bool,
+        media: &crate::rich_read_images::DocxMedia<'_>,
     ) -> Vec<String> {
         let mut notes = Vec::new();
-        if self.fill_lost {
-            notes.push("페이지 배경의 테마 색·그림 채우기는 가져오지 않았습니다.".to_string());
+        if self.color_lost {
+            notes.push(
+                "페이지 배경의 테마 색·그림 채우기 중 테마 색은 가져오지 않았습니다.".to_string(),
+            );
+        }
+        if display_background {
+            if let Some(rel) = self.fill_rel.as_deref() {
+                match media.page_picture(rel) {
+                    Some(Ok(image)) => frame.page_image = Some(image),
+                    _ => notes.push("페이지 배경 그림을 가져오지 않았습니다.".to_string()),
+                }
+            } else if self.fill_seen {
+                notes.push(
+                    "페이지 배경의 테마 색·그림 채우기 중 그림이 아닌 채우기는 가져오지 않았습니다."
+                        .to_string(),
+                );
+            }
         }
         if self.sections_overflowed {
             notes.push(
@@ -231,7 +271,7 @@ impl DocxPageBorderReader {
     /// `w:background`: a color that is not six hex digits (`auto` included) is no color.
     fn set_color(&mut self, attrs: &Attrs<'_>) {
         self.color = attr(attrs, "w:color").as_deref().and_then(parse_rgb);
-        self.fill_lost |= self.color.is_none();
+        self.color_lost |= self.color.is_none();
     }
 
     /// One side of the open border (a side element outside `w:pgBorders` is not ours). A side that is not a line (`nil`,

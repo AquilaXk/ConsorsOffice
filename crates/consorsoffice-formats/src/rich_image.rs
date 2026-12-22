@@ -273,6 +273,9 @@ pub fn check_document_images(doc: &RichDocument) -> Result<(), ConsorsOfficeErro
         }
         Ok(())
     };
+    if let Some(img) = &doc.page_frame.page_image {
+        charge(img)?;
+    }
     for block in &doc.blocks {
         match block {
             RichBlock::Image(img) => charge(img)?,

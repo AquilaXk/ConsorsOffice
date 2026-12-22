@@ -298,6 +298,25 @@
         }
       }
     };
+    const themeColors = typeof options.themeColors === "function" ? options.themeColors() : options.themeColors;
+    if (Array.isArray(themeColors) && themeColors.length > 0) {
+      const theme = document.createElement("div");
+      theme.className = "eo-theme-colors eo-recent-colors";
+      const label = document.createElement("div");
+      label.textContent = "테마 색";
+      const row = document.createElement("div");
+      row.className = "sb-hl-palette-row";
+      for (const raw of themeColors) {
+        const hex = String(raw ?? "").trim();
+        const color = /^#?[0-9a-f]{6}$/i.test(hex) ? (hex.startsWith("#") ? hex : "#" + hex) : "";
+        if (color) row.appendChild(makeSwatch(document, color.toLowerCase(), applyColor));
+      }
+      if (row.children.length > 0) {
+        theme.appendChild(label);
+        theme.appendChild(row);
+        panel.appendChild(theme);
+      }
+    }
     for (const colors of [GRAY_ROW, ...PALETTE_ROWS]) panel.appendChild(makeRow(document, colors, applyColor));
     if (options.remember) remember = appendRecentColors(document, panel, applyColor, options.recentKey || RECENT_KEY);
     const actions = document.createElement("div");

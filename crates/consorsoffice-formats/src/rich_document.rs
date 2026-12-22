@@ -253,6 +253,8 @@ pub struct RichPageFrame {
     pub hyphenation: Option<RichHyphenation>,
     /// The color of every page, `0xRRGGBB` (DOCX `w:background`, ODT page layout `fo:background-color`).
     pub page_color: Option<u32>,
+    /// The picture filling every page (DOCX `w:background` VML fill, ODT page layout `style:background-image`).
+    pub page_image: Option<RichImage>,
     /// The border around every page (DOCX `w:pgBorders`, ODT page layout `fo:border-*`).
     pub page_border: Option<crate::RichPageBorder>,
     /// Per-section page setup overrides (paper, margins, binding, page border; PD-474).

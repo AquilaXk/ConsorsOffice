@@ -119,13 +119,14 @@
     const meta = host.__CONSORSOFFICE_SAVE_DOC_META__?.readWordMeta?.(editor?.dataset?.eoWordMeta) || {};
     const setups = Array.isArray(meta.sectionSetups) ? meta.sectionSetups : [];
     const pageColor = meta.pageColor || "";
+    const pageImage = host.__CONSORSOFFICE_DOC_PAGE_OVERLAYS__?.pageImageUrl?.(meta.pageImage) || "";
     const bgFor = host.__CONSORSOFFICE_DOC_PAGE_OVERLAYS__?.backgroundForPage
       || ((pc, ss, idx) => {
         const entry = ss?.[idx];
         if (entry && Object.hasOwn(entry, "backgroundColor")) return entry.backgroundColor || "";
         return pc || "";
       });
-    const out = Array.from({ length: count }, () => ({ section: 0, bg: bgFor(pageColor, setups, 0) }));
+    const out = Array.from({ length: count }, () => ({ section: 0, bg: bgFor(pageColor, setups, 0), image: pageImage }));
     const entries = layout?.blockPages?.() || [];
     const assigned = new Array(count).fill(false);
     let sec = 0;
@@ -134,7 +135,7 @@
       const p1 = Math.max(p0, Math.min(count - 1, (Number(item.endPage ?? item.page) || 1) - 1));
       for (let k = p0; k <= p1; k += 1) {
         if (!assigned[k]) {
-          out[k] = { section: sec, bg: bgFor(pageColor, setups, sec) };
+          out[k] = { section: sec, bg: bgFor(pageColor, setups, sec), image: pageImage };
           assigned[k] = true;
         }
       }
@@ -160,6 +161,12 @@
     if (secInfo?.bg) {
       sheet.style.backgroundColor = "#" + secInfo.bg;
       card.dataset.sectionBg = secInfo.bg;
+    }
+    if (secInfo?.image) {
+      sheet.style.backgroundImage = 'url("' + secInfo.image + '")';
+      sheet.style.backgroundSize = "100% 100%";
+      sheet.style.backgroundRepeat = "no-repeat";
+      sheet.style.backgroundPosition = "center";
     }
     const width = Math.round(sizeMm.width * PX_PER_MM);
     const height = Math.round(sizeMm.height * PX_PER_MM);

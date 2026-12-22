@@ -53,6 +53,16 @@
   const MAX_TWIPS = 31680;
   const BINDING_KINDS = ["single", "duplex", "top", "bookfold"];
   const cleanPageColor = (value) => (typeof value === "string" && HEX_COLOR.test(value) ? value.toUpperCase() : "");
+  // PD-565: a page picture is kept by its image-store id (`registerDocImage`), the bytes living in the store.
+  const PAGE_IMAGE_ID = /^img[0-9]{1,12}$/;
+  const MAX_PAGE_IMAGE_ALT = 4096;
+  function cleanPageImage(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const id = typeof raw.id === "string" && PAGE_IMAGE_ID.test(raw.id) ? raw.id : "";
+    if (!id) return null;
+    const alt = noControls(raw.alt, false).trim().slice(0, MAX_PAGE_IMAGE_ALT);
+    return alt ? { id, alt } : { id };
+  }
   function cleanSectionSetups(raw) {
     if (!Array.isArray(raw) || raw.length === 0) return null;
     const out = [];
@@ -218,6 +228,8 @@
     }
     const pageColor = cleanPageColor(raw.pageColor);
     if (pageColor) meta.pageColor = pageColor;
+    const pageImage = cleanPageImage(raw.pageImage);
+    if (pageImage) meta.pageImage = pageImage;
     const pageBorder = cleanPageBorder(raw.pageBorder);
     if (pageBorder) meta.pageBorder = pageBorder;
     // PD-401: the styles of the user and the look of the document's columns (`doc-word-blocks.js` checks them).
@@ -284,6 +296,14 @@
     if (meta.watermark) out.watermark = meta.watermark;
     if (meta.hyphenation) out.hyphenation = meta.hyphenation;
     if (meta.pageColor) out.pageColor = meta.pageColor;
+    if (meta.pageImage) {
+      const stored = host.__CONSORSOFFICE_SHEET_UTILS__?.getDocImage?.(meta.pageImage.id);
+      if (stored) {
+        const image = { format: stored.format, base64: stored.base64 };
+        if (meta.pageImage.alt) image.alt = meta.pageImage.alt;
+        out.pageImage = image;
+      }
+    }
     if (meta.pageBorder) out.pageBorder = pageBorderPayload(meta.pageBorder);
     if (meta.sectionSetups) out.sectionSetups = sectionSetupsPayload(meta.sectionSetups);
     if (meta.styles) out.styles = meta.styles;
@@ -314,7 +334,18 @@
     const own = title && title !== stem && title !== "문서" ? { title } : {};
     const first = (res?.blocks ?? []).find((b) => b.type === "paragraph" && b.columns?.count >= 2);
     const columns = first && { gap: first.columns.gapTwips, sep: first.columnLook?.separator === true, narrow: first.columnLook?.narrow ?? "none" };
-    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
+    let pageImage;
+    const openedImage = res?.pageImage;
+    if (openedImage && typeof openedImage === "object") {
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      const format = String(openedImage.format || "");
+      const base64 = String(openedImage.base64 || "");
+      if (utils && (format === "png" || format === "jpg") && /^[A-Za-z0-9+/=]+$/.test(base64)) {
+        const alt = noControls(openedImage.alt, false).trim().slice(0, MAX_PAGE_IMAGE_ALT);
+        pageImage = { id: utils.registerDocImage(base64, format), ...(alt ? { alt } : {}) };
+      }
+    }
+    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
   }
 
   function collectDocAnnotations(root) {

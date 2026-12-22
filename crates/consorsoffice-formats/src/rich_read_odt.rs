@@ -656,6 +656,7 @@ pub(crate) fn read_odt(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Cons
         walker,
         checked_part(&parts, "styles.xml"),
         entry_by_path.get("meta.xml").map(|e| e.data.as_slice()),
+        &entry_by_path,
     )
 }
 

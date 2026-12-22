@@ -43,6 +43,10 @@ pub(crate) fn odt_rich_entries(
 ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
     check_document_images(doc)?;
     let mut media = MediaParts::new();
+    let page_fill = doc.page_frame.page_image.as_ref().map(|img| {
+        let part = media.add(ODT_MEDIA_DIR, img);
+        (format!("eoPageBg{}", part.part), part.path)
+    });
     let mut para_styles: StyleTable<OdtParaKey> = StyleTable::new();
     let mut text_styles: StyleTable<OdtTextKey> = StyleTable::new();
     let mut table_styles = OdtTableStyles::new();
@@ -346,9 +350,17 @@ pub(crate) fn odt_rich_entries(
             columns: None,
             page_color: page.effective_section_background(0),
             page_border: s0_border,
+            page_image_name: page_fill.as_ref().map(|(name, _)| name.as_str()),
         },
         &extra_sections,
     );
+    let fill_images = page_fill.as_ref().map_or_else(String::new, |(name, path)| {
+        format!(
+            "<draw:fill-image draw:name=\"{}\" xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>",
+            XmlSanitizer::escape(name),
+            XmlSanitizer::escape(path)
+        )
+    });
     let styles_xml = odt_styles_xml(
         &font_decls,
         &run_styles,
@@ -356,6 +368,7 @@ pub(crate) fn odt_rich_entries(
         &master,
         &defaults,
         page.hyphenation,
+        &fill_images,
     );
     XmlSanitizer::validate_safe_xml(&styles_xml)?;
     let mut entries = vec![

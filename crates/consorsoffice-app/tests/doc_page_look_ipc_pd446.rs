@@ -154,6 +154,32 @@ fn a_host_that_draws_pages_is_asked_for_the_page_color_only_when_the_background_
     );
 }
 
+const PAGE_PNG: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+#[test]
+fn a_page_picture_goes_through_docx_and_odt_and_comes_back_in_the_open_json() {
+    let look =
+        format!("\"pageImage\":{{\"format\":\"png\",\"base64\":\"{PAGE_PNG}\",\"alt\":\"배경\"}},");
+    for target in ["docx", "odt"] {
+        let b64 = save(target, &look);
+        let opened = dispatch(&format!(
+            "{{\"action\":\"decode\",\"fileName\":\"p.{target}\",\"sourceBase64\":\"{b64}\"}}"
+        ));
+        let image = field(&opened, "pageImage").unwrap_or_else(|| panic!("{target} pageImage"));
+        assert_eq!(
+            field(image, "format").and_then(StrictJsonValue::as_str),
+            Some("png"),
+            "{target}"
+        );
+        assert_eq!(
+            field(image, "base64").and_then(StrictJsonValue::as_str),
+            Some(PAGE_PNG),
+            "{target}"
+        );
+    }
+}
+
 #[test]
 fn hostile_page_looks_fail_closed() {
     for look in [
@@ -162,6 +188,9 @@ fn hostile_page_looks_fail_closed() {
         "\"pageBorder\":{\"top\":{\"style\":\"single\",\"eighths\":4,\"space\":99}},",
         "\"pageBorder\":{\"top\":{\"style\":\"single\",\"eighths\":4,\"space\":1},\"effect\":\"x\"},",
         "\"pageBorder\":[],",
+        "\"pageImage\":{\"format\":\"png\",\"base64\":\"!!!\"},",
+        "\"pageImage\":{\"format\":\"gif\",\"base64\":\"R0lGODlhAQABAAAAACw=\"},",
+        "\"pageImage\":[],",
     ] {
         let payload = format!(
             "{{\"sourceFormat\":\"docx\",\"targetFormat\":\"docx\",\"title\":\"x\",{look}\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{{\"text\":\"a\"}}]}}]}}"

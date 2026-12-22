@@ -9648,3 +9648,18 @@
 - **Alternatives rejected** 경로 포함을 위해 셸의 파일 경로를 웹 콘텐츠에 넘기기(로컬 경로 노출, 기존 pending-open 계약 위반), 보안 제외 동작을 구현해 `일부` 유지(정책과 충돌), RTF를 새 파서·라이브러리로 처리(기존 정리·모델·상한 경로와 중복).
 - **Verified by** `node --test scripts/test-webui-doc-rtf-pd563.mjs scripts/test-webui-doc-paste-options-pd446.mjs scripts/test-webui-doc-paste-hostile.mjs scripts/test-hwp-batch-pd452.mjs scripts/test-webui-slide-batch-pd455.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 스위트.
 - **Revisit when** RTF 목록·필드 링크·그림을 옮겨야 하거나, 셸이 편집기에 경로를 안전하게 전달하는 계약이 생길 때.
+
+## PD-565: 문서 페이지 색 테마 색 선택과 그림 채우기
+- **Status** Implemented (QA 요청 2026-12-23). 엔진: `crates/consorsoffice-formats/src/{rich_document.rs,rich_page_look.rs,rich_page_frame.rs,rich_read_images.rs,rich_read_ooxml/reader.rs,rich_writers.rs,odt_rich_writer.rs,rich_read_odt.rs,rich_read_odt/frame.rs,pdf_laid_doc.rs,rich_image.rs,doc_save_loss.rs}`, 앱/IPC: `crates/consorsoffice-app/src/{page_look_json.rs,convert_structured.rs}`, UI: `crates/consorsoffice-app/ui/{index.html,shell.css,color-picker.js,doc-page-look.js,doc-page-overlays.js,save-payload-doc-meta.js,pages-thumbs.js}`, 시험: `crates/consorsoffice-formats/tests/doc_page_look_pd446.rs`, `crates/consorsoffice-app/tests/doc_page_look_ipc_pd446.rs`, `scripts/test-webui-doc-page-color-pd565.mjs`, 문서: `docs/parity/doc.md`.
+- **Context** 페이지 색은 단색 팔레트·다른 색·색 없음만 제공했고 문서 테마 색 선택과 그림 채우기가 없었다. DOCX `w:background`의 VML `v:fill` 그림과 ODT 페이지 레이아웃의 `draw:fill-image` 비트맵은 읽지 않았고 저장하지도 않았다.
+- **Decision (`PD-565`)**
+  1. **테마 색**: 페이지 색 대화상자의 공유 색 선택기에 문서 테마 색 12종(`eoWordMeta.docTheme`, 없으면 기본 테마)을 `테마 색` 줄로 보여 주고 고르면 `pageColor`에 저장한다. 문서에 저장된 `w:themeColor`는 가져오지 않고 기존처럼 알린다.
+  2. **그림 채우기**: 대화상자에 `채우기`(단색·그림) 선택과 그림 파일 선택·지우기·미리 보기를 더한다. PNG/JPEG만, 32MB까지 받고 문서 전체 그림 저장소(`registerDocImage`)에 id로 보관해 `eoWordMeta.pageImage`로 저장한다. 쪽·썸네일·인쇄 오버레이에 화면 비율로 채우고 `파일 ▸ 옵션 ▸ 표시 ▸ 인쇄 옵션 ▸ 배경색 및 이미지 인쇄`를 켤 때만 인쇄·PDF에 넣는다. 한 번의 실행 취소로 되돌린다.
+  3. **DOCX 왕복**: `w:background` 안에 VML `v:background`/`v:fill r:id`(`type="frame"`)를 쓰고 `word/document.xml.rels`의 그림 관계와 `w:displayBackgroundShape`를 함께 기록한다. 읽을 때 `v:fill`의 `r:id`/`o:relid`로 그림을 읽고, 그림이 아닌 채우기나 테마 색은 경고로 남긴다.
+  4. **ODT 왕복**: `styles.xml`에 `<draw:fill-image draw:name xlink:href="Pictures/...">`와 마스터 페이지 레이아웃의 `draw:fill="bitmap"`·`draw:fill-image-name`·`style:repeat="stretch"`·`draw:background-size="full"`을 쓰고 읽는다. 첫 마스터의 그림을 페이지 배경으로 삼는다.
+  5. **PDF·손실 안내**: 엔진 PDF의 laid 페이지는 배경 그림을 XObject `/ImBg`로 그리고 인쇄 옵션을 따른다. 페이지 색·그림을 담지 않는 형식은 손실 수에 그림을 계상한다.
+- **Why** 페이지 배경 대화상자와 DOCX/ODT 페이지 룩 왕복을 그대로 확장해 테마 색과 그림 채우기를 최소 변경으로 제공하고, 저장·열기·인쇄·PDF 경로가 같은 모델(`RichPageFrame.page_image`)을 쓰게 한다.
+- **Trade-offs** 구역별 그림 채우기, 그림 반복·자르기 옵션은 없다. DOCX VML 배경 그림은 대체 텍스트를 담지 않아 연 뒤에는 빈 대체 텍스트가 된다. 그림은 화면 비율로 늘려 채우며 ODT는 첫 마스터의 그림만 읽는다.
+- **Alternatives rejected** 그림을 data URL로 `eoWordMeta`에 직접 넣기(저장·Undo 스냅숏 비대), 테마 색을 별도 입력 상자로 받기(공유 색 선택기 재사용 원칙 위반), `w:background` 색만 남기고 그림 무시(패리티 잔여 유지).
+- **Verified by** `cargo test -p consorsoffice-formats --test doc_page_look_pd446 --test page_frame --test doc_core_enhancements_pd474`(51 통과), `cargo test -p consorsoffice-app --test doc_page_look_ipc_pd446 --test doc_core_ipc_pd474`(12 통과), `cargo test -p consorsoffice-app --lib page_look`(3 통과), `cargo fmt --check`, `node --test scripts/test-webui-doc-page-color-pd565.mjs scripts/test-webui-doc-page-look-pd446.mjs scripts/test-webui-doc-options-pd462.mjs scripts/test-webui-color-picker.mjs`(33 통과), `node scripts/check-repo-hygiene.mjs`, 실제 WebKit 캡처 `.scratch/captures-doc-page-color/`와 `layout-check.json`(위반 0).
+- **Revisit when** 구역별 그림 채우기·그림 반복·자르기 옵션이나 `w:themeColor` 가져오기를 요구받을 때, 또는 DOCX 배경 그림의 대체 텍스트 보존이 필요해질 때.

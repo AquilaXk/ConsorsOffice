@@ -553,6 +553,8 @@ pub(crate) struct OdtMasterInput<'a> {
     pub columns: Option<RichColumns>,
     pub page_color: Option<u32>,
     pub page_border: Option<&'a crate::RichPageBorder>,
+    /// `draw:name` of the `draw:fill-image` that fills every page (PD-565).
+    pub page_image_name: Option<&'a str>,
 }
 
 pub(crate) type OdtSectionPage<'a> = (
@@ -655,11 +657,17 @@ fn odt_single_master(
         ),
         None => String::new(),
     };
+    let drawing = inp.page_image_name.map_or_else(String::new, |name| {
+        format!(
+            "<style:drawing-page-properties draw:fill=\"bitmap\" draw:fill-image-name=\"{}\" style:repeat=\"stretch\" draw:background-size=\"full\"/>",
+            XmlSanitizer::escape(name)
+        )
+    });
     let layout = format!(
         concat!(
             "<style:page-layout style:name=\"{}\"><style:page-layout-properties fo:page-width=\"{}\" ",
             "fo:page-height=\"{}\" style:print-orientation=\"{}\" fo:margin-top=\"{}\" ",
-            "fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\"{}>{}</style:page-layout-properties>",
+            "fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\"{}>{}</style:page-layout-properties>{}",
             "<style:header-style><style:header-footer-properties fo:min-height=\"{}\" fo:margin-bottom=\"0pt\"/></style:header-style>",
             "<style:footer-style><style:header-footer-properties fo:min-height=\"{}\" fo:margin-top=\"0pt\"/></style:footer-style>",
             "</style:page-layout>"
@@ -674,6 +682,7 @@ fn odt_single_master(
         odt_pt(looked.right),
         usage,
         cols_xml,
+        drawing,
         odt_pt(header_height),
         odt_pt(footer_height)
     );
@@ -731,6 +740,7 @@ pub(crate) fn odt_styles_xml(
     master_styles: &str,
     defaults: &RichDefaults,
     hyphenation: Option<crate::RichHyphenation>,
+    fill_images: &str,
 ) -> String {
     let size_pt = odt_pt(u32::from(defaults.size_half_points) * 10);
     let align = match defaults.alignment {
@@ -765,12 +775,15 @@ pub(crate) fn odt_styles_xml(
             "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" ",
             "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" ",
             "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" ",
+            "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" ",
+            "xmlns:xlink=\"http://www.w3.org/1999/xlink\" ",
             "office:version=\"1.2\">{}<office:styles><style:default-style style:family=\"paragraph\">",
             "<style:paragraph-properties fo:text-align=\"{}\" fo:margin-top=\"{}\" ",
             "fo:margin-bottom=\"{}\" fo:line-height=\"{}%\" style:tab-stop-distance=\"{}\"{}/>",
             "<style:text-properties {}{}{}",
             "fo:font-size=\"{}\" style:font-size-asian=\"{}\" fo:language=\"en\" fo:country=\"US\" ",
             "style:language-asian=\"ko\" style:country-asian=\"KR\"/></style:default-style>",
+            "{}",
             "</office:styles><office:automatic-styles>{}{}</office:automatic-styles>{}</office:document-styles>"
         ),
         font_decls,
@@ -785,6 +798,7 @@ pub(crate) fn odt_styles_xml(
         font_attr("style:font-name-asian", defaults.east_asian_font.as_deref()),
         size_pt,
         size_pt,
+        fill_images,
         automatic_styles,
         page_layout,
         master_styles

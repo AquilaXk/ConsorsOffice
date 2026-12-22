@@ -391,11 +391,26 @@ pub(crate) fn docx_rich_entries(
         "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"",
     );
     body.push_str(DOCX_PICTURE_NAMESPACES);
-    body.push_str(&docx_body_open(doc.page_frame.page_color));
+    if doc.page_frame.page_image.is_some() {
+        body.push_str(crate::rich_page_look::DOCX_BACKGROUND_NAMESPACES);
+    }
     let mut media = MediaParts::new();
+    let mut image_rels = String::new();
+    let page_image_rel = doc.page_frame.page_image.as_ref().map(|img| {
+        let picture = media.add(DOCX_MEDIA_DIR, img);
+        let rel_id = format!("rId{}", picture.part + DOCX_FIRST_IMAGE_REL - 1);
+        if picture.first_use {
+            let target = picture.path.strip_prefix("word/").unwrap_or(&picture.path);
+            image_rels.push_str(&docx_image_relationship(&rel_id, target));
+        }
+        rel_id
+    });
+    body.push_str(&docx_body_open(
+        doc.page_frame.page_color,
+        page_image_rel.as_deref(),
+    ));
     let mut external_img_seq = 0usize;
     let mut charts = DocxCharts::default();
-    let mut image_rels = String::new();
     let mut links = DocxLinks::default();
     let mut seen_para_ids = std::collections::HashSet::new();
     let mut toc_scope = TocScope::docx();
@@ -530,7 +545,7 @@ pub(crate) fn docx_rich_entries(
         doc.track_changes,
         defaults.tab_stop_twips,
         pf.hyphenation,
-        pf.page_color.is_some(),
+        pf.page_color.is_some() || pf.page_image.is_some(),
         doc.protection.as_deref(),
     );
     frame.relationships.push_str(&settings.1);

@@ -1,9 +1,10 @@
 (function (host) {
   "use strict";
 
-  // 디자인 ▸ 페이지 배경 ▸ 페이지 색, and the 페이지 테두리 tab of 테두리 및 음영 (PD-446). The color and the border are
-  // settings of the document (`eoWordMeta.pageColor` and `.pageBorder`, `save-payload-doc-meta.js`), so one undo step takes
-  // one dialog back and the workspace snapshots carry them. DOCX `w:background` and `w:pgBorders`, ODT page layout.
+  // 디자인 ▸ 페이지 배경 ▸ 페이지 색, and the 페이지 테두리 tab of 테두리 및 음영 (PD-446, PD-565). The color, the page picture
+  // and the border are settings of the document (`eoWordMeta.pageColor`, `.pageImage` and `.pageBorder`,
+  // `save-payload-doc-meta.js`), so one undo step takes one dialog back and the workspace snapshots carry them. DOCX
+  // `w:background` (color or VML picture fill) and `w:pgBorders`, ODT page layout (color, bitmap fill, border).
   // Reuse (구현 원칙 3단계): (1) the paragraph border's styles, widths, validation and CSS (`doc-word-blocks.js`), its dialog and
   // tabs (`doc-para-border.js`), the shared palette (`color-picker.js`) and the settings edit with undo (`doc-word-layout.js`);
   // (2) no library holds a page border; (3) the rest is plain DOM work. The border's room is a box on each page
@@ -62,31 +63,131 @@
 
   // ---- 페이지 색
 
+  const MAX_PAGE_IMAGE_BYTES = 32 * 1024 * 1024;
+
+  // The theme colours of the document (its `docTheme`, else the default theme) for the colour picker.
+  function themeColors(editor) {
+    const design = host.__CONSORSOFFICE_DOC_DESIGN__;
+    const stored = meta()?.readWordMeta?.(editor?.dataset?.eoWordMeta)?.docTheme;
+    const raw = stored?.colors || design?.loadDefaultTheme?.()?.colors || design?.COLOR_SCHEMES?.[0]?.colors || [];
+    const seen = new Set();
+    const out = [];
+    for (const c of raw) {
+      const hex = String(c ?? "").replace(/^#/, "").toUpperCase();
+      if (!/^[0-9A-F]{6}$/.test(hex) || seen.has(hex)) continue;
+      seen.add(hex);
+      out.push("#" + hex.toLowerCase());
+    }
+    return out;
+  }
+
   function install(env0) {
     const document = env0.document;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
     const byId = (id) => document.getElementById(id);
     let env = env0;
     let chosen = "";
+    let mode = "solid";
+    let picked = null;
     const paintChip = (hex) => byId("doc-pc-color-host")?.querySelector(".dialog-swatch-chip")?.style.setProperty("--dialog-swatch", hex ? "#" + hex : "");
-    const choose = (picked) => {
-      chosen = /^#[0-9a-f]{6}$/i.test(picked) ? picked.slice(1).toUpperCase() : "";
+    const choose = (pickedColor) => {
+      chosen = /^#[0-9a-f]{6}$/i.test(pickedColor) ? pickedColor.slice(1).toUpperCase() : "";
       paintChip(chosen);
     };
-    host.__CONSORSOFFICE_COLOR_PICKER__?.setupColorPicker(byId("doc-pc-color-host"), choose, { clear: true, clearLabel: "색 없음" });
+    const setStatus = (text) => {
+      const el = byId("doc-pc-status");
+      if (el) el.textContent = text;
+    };
+    const imageUrl = (id) => {
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      if (!utils || !id) return "";
+      const url = utils.docImageUrl?.(id) || "";
+      if (url) return url;
+      const stored = utils.getDocImage?.(id);
+      return stored?.base64 ? "data:image/" + (stored.format === "jpg" ? "jpeg" : "png") + ";base64," + stored.base64 : "";
+    };
+    const syncDialog = () => {
+      const isPicture = mode === "picture";
+      const colorRow = byId("doc-pc-color-row");
+      const pictureRow = byId("doc-pc-picture-row");
+      if (colorRow) colorRow.hidden = isPicture;
+      if (pictureRow) pictureRow.hidden = !isPicture;
+      const name = byId("doc-pc-file-name");
+      if (name) name.textContent = picked ? picked.name || "선택된 그림" : "선택된 그림 없음";
+      const preview = byId("doc-pc-preview");
+      if (preview) {
+        const url = isPicture && picked?.id ? imageUrl(picked.id) : "";
+        preview.style.backgroundImage = url ? 'url("' + url + '")' : "";
+        preview.hidden = !url;
+      }
+    };
+    const pickFile = async (file) => {
+      if (!file) return;
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      try {
+        if (typeof file.size === "number" && file.size > MAX_PAGE_IMAGE_BYTES) throw new Error("그림 크기가 한도(32MB)를 넘습니다");
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (!bytes.length || bytes.length > MAX_PAGE_IMAGE_BYTES) throw new Error("그림 크기가 한도(32MB)를 넘거나 빈 파일입니다");
+        const header = host.__CONSORSOFFICE_DOC_IMAGE_API__?.parseImageHeader?.(bytes);
+        if (!header) throw new Error("PNG 또는 JPEG 그림만 페이지 그림으로 설정할 수 있습니다");
+        const area = utils?.imageAreaProblem?.(header) || "";
+        if (area) throw new Error(area);
+        const id = utils.registerDocImage(utils.bytesToBase64(bytes), header.format);
+        picked = { id, alt: "", name: file.name || "선택한 그림" };
+        mode = "picture";
+        kit.setSelect("doc-pc-mode", "picture");
+        setStatus("");
+        syncDialog();
+      } catch (err) {
+        setStatus(err?.message || "그림 파일을 읽지 못했습니다");
+      }
+    };
+    host.__CONSORSOFFICE_COLOR_PICKER__?.setupColorPicker(byId("doc-pc-color-host"), choose, { clear: true, clearLabel: "색 없음", themeColors: () => themeColors(env?.editor) });
+    byId("doc-pc-mode")?.addEventListener("change", () => {
+      mode = kit.val("doc-pc-mode") === "picture" ? "picture" : "solid";
+      setStatus("");
+      syncDialog();
+    });
+    byId("btn-doc-pc-file")?.addEventListener("click", () => byId("doc-pc-file-input")?.click());
+    byId("btn-doc-pc-clear")?.addEventListener("click", () => {
+      picked = null;
+      setStatus("");
+      syncDialog();
+    });
+    byId("doc-pc-file-input")?.addEventListener("change", (ev) => {
+      const input = ev.target || byId("doc-pc-file-input");
+      const file = input?.files?.[0];
+      void pickFile(file).finally(() => {
+        if (input) input.value = "";
+      });
+    });
     byId("btn-doc-pc-ok")?.addEventListener("click", () => {
+      const isPicture = mode === "picture";
       const changed = host.__CONSORSOFFICE_DOC_WORD_LAYOUT__.updateMeta(env, (settings) => {
+        if (isPicture) {
+          if (picked?.id) settings.pageImage = { id: picked.id, alt: picked.alt || "" };
+          else delete settings.pageImage;
+          return;
+        }
+        delete settings.pageImage;
         if (chosen) settings.pageColor = chosen;
         else delete settings.pageColor;
       });
       kit.closeDialog("doc-page-color-dialog");
-      feedback(env, chosen ? "페이지 색 적용 완료" : changed ? "페이지 색을 지웠습니다" : "페이지 색이 그대로입니다");
+      if (isPicture) feedback(env, picked?.id ? "페이지 그림 적용 완료" : "페이지 그림을 지웠습니다");
+      else feedback(env, chosen ? "페이지 색 적용 완료" : changed ? "페이지 색을 지웠습니다" : "페이지 색이 그대로입니다");
     });
     return (e) => {
       env = e;
-      chosen = meta().readWordMeta(e.editor.dataset.eoWordMeta).pageColor ?? "";
+      const settings = meta().readWordMeta(e.editor.dataset.eoWordMeta);
+      chosen = settings.pageColor ?? "";
+      picked = settings.pageImage?.id ? { id: settings.pageImage.id, alt: settings.pageImage.alt || "", name: "선택된 그림" } : null;
+      mode = picked ? "picture" : "solid";
+      kit.setSelect("doc-pc-mode", mode);
       kit.setVal("doc-pc-color", chosen ? "#" + chosen.toLowerCase() : "#ffffff");
       paintChip(chosen);
+      setStatus("");
+      syncDialog();
       kit.openDialog("doc-page-color-dialog");
     };
   }

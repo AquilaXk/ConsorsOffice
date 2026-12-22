@@ -184,6 +184,16 @@ impl<'a> DocxMedia<'a> {
         Ok(Some(xml))
     }
 
+    /// The picture of a relationship id (`r:id`), such as the page background fill; `None` when the relationship is not an
+    /// embedded picture or the bytes are not a usable picture.
+    pub(crate) fn page_picture(
+        &self,
+        rel_id: &str,
+    ) -> Option<Result<RichImage, ConsorsOfficeError>> {
+        let entry = self.by_rel.get(rel_id).copied()?;
+        Some(self.picture(entry, ""))
+    }
+
     /// The picture stored in `entry`, validated on its first use only.
     fn picture(
         &self,

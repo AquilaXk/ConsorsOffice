@@ -257,7 +257,7 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
     page_frame.page_start = walker.page_start;
     let look = walker
         .page_look
-        .finish_look(&mut page_frame, settings.display_background);
+        .finish_look(&mut page_frame, settings.display_background, &media);
     let section_borders = walker.page_look.take_section_borders();
     let section_count = walker.section_raw_setups.len().max(section_borders.len());
     if section_count > 1 {

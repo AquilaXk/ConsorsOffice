@@ -9,12 +9,14 @@ use crate::rich_document::{
     frame_paragraph, RichColumns, RichListNumber, RichNumberEnclosure, RichNumberFormat,
     RichSectionBreak, RichSectionSetup, MAX_PAGE_FRAME_PARAGRAPHS,
 };
+use crate::rich_image::safe_package_path;
 use crate::rich_list_writers::LIST_LEVELS;
 use crate::rich_page_look::{odt_read_page_look, parse_odt_line, parse_rgb, OdtSide};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
-    ConsorsOfficeError, RichBinding, RichBindingKind, RichBlock, RichDocument, RichListKind,
-    RichPageFrame, RichPageMargins, RichPaper, RichParagraph, XmlSanitizer, MAX_PAGE_MARGIN_TWIPS,
+    ConsorsOfficeError, RichBinding, RichBindingKind, RichBlock, RichDocument, RichImage,
+    RichListKind, RichPageFrame, RichPageMargins, RichPaper, RichParagraph, XmlSanitizer,
+    ZipArchiveEntry, MAX_PAGE_MARGIN_TWIPS,
 };
 
 pub(super) fn resolve_style_parents(styles: &mut HashMap<String, StyleProps>) {
@@ -131,7 +133,7 @@ pub(super) fn parse_odt_list_level_number(attrs: &Attrs<'_>) -> (usize, RichList
 }
 
 /// Margins, columns and header/footer heights of one `style:page-layout`, in twips.
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone)]
 struct OdtLayout {
     margin_top: Option<i32>,
     margin_bottom: Option<i32>,
@@ -146,6 +148,8 @@ struct OdtLayout {
     /// PD-446 · PD-478: the page color (`Some(Some(rgb))` for `#RRGGBB`, `Some(None)` for explicit
     /// `transparent`, `None` when omitted) and the page border; margins above already hold the border's room.
     page_color: Option<Option<u32>>,
+    /// PD-565: the `draw:fill-image` name of a bitmap page fill (`draw:fill="bitmap"`).
+    page_image_name: Option<String>,
     border_sides: [OdtSide; 4],
     shadow: bool,
 }
@@ -174,14 +178,38 @@ fn read_border_sides(attrs: &Attrs<'_>, margins: [Option<i32>; 4]) -> [OdtSide; 
     sides
 }
 
-/// The page layouts of `styles.xml` by name.
-fn read_odt_layouts(xml: &str) -> Result<HashMap<String, OdtLayout>, ConsorsOfficeError> {
+/// The page layouts of `styles.xml` by name, and the `draw:fill-image` declarations by name.
+fn read_odt_layouts(
+    xml: &str,
+) -> Result<(HashMap<String, OdtLayout>, HashMap<String, String>), ConsorsOfficeError> {
     let mut layouts = HashMap::new();
+    let mut fill_images = HashMap::new();
     let mut open: Option<(String, OdtLayout)> = None;
     // 1 inside `style:header-style`, 2 inside `style:footer-style`.
     let mut part = 0u8;
     for event in XmlReader::new(xml) {
         match event? {
+            XmlEvent::Start {
+                name: "draw:fill-image",
+                attrs,
+            } => {
+                if let (Some(name), Some(href)) =
+                    (attr(&attrs, "draw:name"), attr(&attrs, "xlink:href"))
+                {
+                    fill_images.insert(name.into_owned(), href.into_owned());
+                }
+            }
+            XmlEvent::Start {
+                name: "style:drawing-page-properties",
+                attrs,
+            } => {
+                if let Some((_, layout)) = open.as_mut() {
+                    if attr(&attrs, "draw:fill").as_deref() == Some("bitmap") {
+                        layout.page_image_name =
+                            attr(&attrs, "draw:fill-image-name").map(Cow::into_owned);
+                    }
+                }
+            }
             XmlEvent::Start {
                 name: "style:page-layout",
                 attrs,
@@ -239,6 +267,10 @@ fn read_odt_layouts(xml: &str) -> Result<HashMap<String, OdtLayout>, ConsorsOffi
                     layout.shadow = attr(&attrs, "style:shadow").is_some_and(|s| {
                         !s.trim().eq_ignore_ascii_case("none") && !s.trim().is_empty()
                     });
+                    if attr(&attrs, "draw:fill").as_deref() == Some("bitmap") {
+                        layout.page_image_name =
+                            attr(&attrs, "draw:fill-image-name").map(Cow::into_owned);
+                    }
                 }
             }
             XmlEvent::Start {
@@ -295,13 +327,13 @@ fn read_odt_layouts(xml: &str) -> Result<HashMap<String, OdtLayout>, ConsorsOffi
             _ => {}
         }
     }
-    Ok(layouts)
+    Ok((layouts, fill_images))
 }
 
 /// The margins of a master page's layout in the page-frame form: the layout's top margin is the distance to
 /// the header and the body starts below the header's height (likewise the bottom); a part that is absent
 /// has no height. `None` when the layout gives no margins or they are out of bounds.
-fn odt_margins(layout: OdtLayout, has_header: bool, has_footer: bool) -> Option<RichPageMargins> {
+fn odt_margins(layout: &OdtLayout, has_header: bool, has_footer: bool) -> Option<RichPageMargins> {
     let twips = |v: i32| u32::try_from(v).ok();
     let top_margin = twips(layout.margin_top?)?;
     let bottom_margin = twips(layout.margin_bottom?)?;
@@ -323,7 +355,7 @@ fn odt_margins(layout: OdtLayout, has_header: bool, has_footer: bool) -> Option<
 /// The page setup of a master page's layout: the margins, and the paper when the layout gives both sides and the
 /// margins fit on it (a setup that does not fit is dropped whole).
 fn odt_setup(
-    layout: OdtLayout,
+    layout: &OdtLayout,
     has_header: bool,
     has_footer: bool,
 ) -> (Option<RichPageMargins>, Option<RichPaper>) {
@@ -359,7 +391,7 @@ fn layout_to_section_setup(
             layout.margin_left,
         ] = margins;
     }
-    let (resolved_margins, paper) = odt_setup(layout, has_header, has_footer);
+    let (resolved_margins, paper) = odt_setup(&layout, has_header, has_footer);
     let binding = (resolved_margins.is_some() && layout.mirrored).then_some(RichBinding {
         kind: RichBindingKind::Duplex,
         gutter: 0,
@@ -391,6 +423,7 @@ pub(super) fn read_page_frame(
     styles: &HashMap<String, StyleProps>,
     list_styles: &HashMap<String, OdtListStyle>,
     warnings: &mut Vec<String>,
+    entries: &HashMap<&str, &ZipArchiveEntry>,
 ) -> Result<OdtPageFrameResult, ConsorsOfficeError> {
     let mut frame = RichPageFrame::default();
     let empty_table_styles = OdtTableStylesMap::default();
@@ -567,11 +600,12 @@ pub(super) fn read_page_frame(
     if other_masters {
         warnings.push("구역마다 다른 머리말·꼬리말은 첫 구역의 것만 가져왔습니다.".to_string());
     }
-    let layouts = read_odt_layouts(xml)?;
+    let (layouts, fill_images) = read_odt_layouts(xml)?;
     let has_hdr = frame.has_any_header();
     let has_ftr = frame.has_any_footer();
     let mut columns = None;
-    if let Some(layout) = layout_name.and_then(|n| layouts.get(&n).copied()) {
+    if let Some(layout) = layout_name.and_then(|n| layouts.get(&n).cloned()) {
+        let image_name = layout.page_image_name.clone();
         let (setup, cols, page_color) = layout_to_section_setup(layout, has_hdr, has_ftr);
         columns = cols;
         frame.page_color = page_color;
@@ -581,10 +615,20 @@ pub(super) fn read_page_frame(
         if let Some(b) = setup.binding {
             frame.binding = b;
         }
+        if let Some(name) = image_name.as_deref() {
+            let entry = fill_images
+                .get(name)
+                .and_then(|href| safe_package_path(href))
+                .and_then(|path| entries.get(path.as_str()).copied());
+            match entry.map(|e| RichImage::new(e.data.clone(), "")) {
+                Some(Ok(image)) => frame.page_image = Some(image),
+                _ => warnings.push("페이지 배경 그림을 가져오지 않았습니다.".to_string()),
+            }
+        }
     }
     let mut master_setups = HashMap::new();
     for (mp, pl) in master_layouts {
-        if let Some(&layout) = layouts.get(&pl) {
+        if let Some(layout) = layouts.get(&pl).cloned() {
             let (setup, _, _) = layout_to_section_setup(layout, has_hdr, has_ftr);
             master_setups.insert(mp, setup);
         }
@@ -686,6 +730,7 @@ pub(super) fn finalize_odt_document(
     walker: OdtWalker<'_>,
     styles_xml: Option<&str>,
     meta_xml: Option<&[u8]>,
+    entries: &HashMap<&str, &ZipArchiveEntry>,
 ) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let styles = walker.styles;
     let list_styles = walker.list_styles;
@@ -697,7 +742,7 @@ pub(super) fn finalize_odt_document(
     let section_master_pages = walker.section_master_pages;
 
     let (mut page_frame, odt_cols, master_setups) = match styles_xml {
-        Some(s_xml) => read_page_frame(s_xml, styles, list_styles, &mut warnings)?,
+        Some(s_xml) => read_page_frame(s_xml, styles, list_styles, &mut warnings, entries)?,
         None => (RichPageFrame::default(), None, HashMap::new()),
     };
     apply_odt_section_master_pages(

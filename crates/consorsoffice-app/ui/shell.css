@@ -448,6 +448,8 @@
 .tool-dialog .dialog-key { text-decoration: underline; }
 /* The preview: a framed sample (the reference's `.cs-preview`, `rhwp-studio/src/styles/char-shape-dialog.css` 96-106) and the line under it. */
 #doc-font-dialog .doc-font-sample { display: flex; align-items: center; justify-content: center; overflow: hidden; box-sizing: border-box; width: 100%; height: var(--dialog-preview-height); padding: 0 var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); }
+.doc-pc-preview { box-sizing: border-box; width: 100%; height: var(--dialog-preview-height); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background-color: var(--color-surface); background-position: center; background-repeat: no-repeat; background-size: 100% 100%; }
+.doc-pc-preview[hidden] { display: none; }
 #doc-font-dialog #doc-font-sample-note { display: block; margin-top: var(--dialog-row-gap); min-height: var(--dialog-status-height); }
 .dialog-status-row { min-height: var(--dialog-status-height); line-height: var(--dialog-status-height); text-align: right; }
 .dialog-status { color: var(--color-text-secondary); font-size: var(--font-size-sm); }

@@ -46,7 +46,7 @@ pub(crate) fn needs_laid_pages(doc: &RichDocument, print_background: bool) -> bo
     !f.is_empty()
         || f.margins.is_some()
         || f.paper.is_some()
-        || (print_background && f.page_color.is_some())
+        || (print_background && (f.page_color.is_some() || f.page_image.is_some()))
         || f.page_border.is_some()
 }
 
@@ -117,9 +117,15 @@ fn draw_page_look(
     (w, h): (f64, f64),
     body: (f64, f64, f64, f64),
     page_color: Option<u32>,
+    page_image: Option<&str>,
 ) {
     if let Some(rgb) = page_color {
         canvas.fill_rect(0.0, 0.0, w, h, rgb);
+    }
+    if let Some(name) = page_image {
+        let mut op = String::new();
+        let _ = write!(op, "q {w:.2} 0 0 {h:.2} 0 0 cm /{name} Do Q");
+        canvas.push_raw_op(op);
     }
     let Some(border) = &frame.page_border else {
         return;
@@ -234,12 +240,17 @@ pub(crate) fn laid_document_pages(
     let mut pages = Vec::with_capacity(total);
     for (i, chunk) in chunks.iter().enumerate() {
         let mut canvas = Canvas::new(w, h);
+        let page_image = print_background
+            .then(|| frame.page_image.as_ref())
+            .flatten()
+            .and_then(crate::pdf_image::pdf_image_object);
         draw_page_look(
             &mut canvas,
             frame,
             (w, h),
             (body_left, body_bottom, body_right, body_top),
             frame.page_color.filter(|_| print_background),
+            page_image.as_ref().map(|_| "ImBg"),
         );
         for (n, line) in chunk.iter().enumerate() {
             canvas.text(
@@ -281,7 +292,11 @@ pub(crate) fn laid_document_pages(
                 to_pt(footer) + (last - n) as f64 * FRAME_LINE_PT,
             );
         }
-        pages.push(canvas.finish(rotation_degrees));
+        let mut entry = canvas.finish(rotation_degrees);
+        if let (Some(image), PdfPageEntry::Laid(page)) = (page_image, &mut entry) {
+            page.xobjects.push(("ImBg".to_string(), image));
+        }
+        pages.push(entry);
     }
     for (i, page) in pages.iter_mut().enumerate() {
         if let PdfPageEntry::Laid(p) = page {

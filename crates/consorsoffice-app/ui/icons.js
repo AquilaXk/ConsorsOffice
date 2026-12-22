@@ -549,6 +549,57 @@
     "home-file-convert": { layers: [fill("M15.2074 2.29057L19.2074 6.28634C19.5681 6.6466 19.5961 7.21375 19.2914 7.60621L19.2082 7.70046L15.2082 11.7057C14.818 12.0965 14.1848 12.0969 13.794 11.7066C13.4333 11.3464 13.4052 10.7792 13.71 10.3867L13.7931 10.2924L16.0837 7.99905L5.5 7.99906C4.98716 7.99906 4.56449 7.61302 4.50673 7.11568L4.5 6.99906C4.5 6.48622 4.88604 6.06355 5.38338 6.00579L5.5 5.99906L16.0907 5.99905L13.7939 3.70553C13.4333 3.34523 13.4052 2.77802 13.7101 2.38557L13.7932 2.29131C14.1535 1.93064 14.7207 1.90261 15.1132 2.20743L15.2074 2.29057L19.2074 6.28634L15.2074 2.29057ZM19.4907 16.8824L19.4975 16.9991C19.4975 17.5119 19.1114 17.9346 18.6141 17.9923L18.4975 17.9991L7.91368 17.999L10.2075 20.2916C10.5681 20.6519 10.5961 21.2192 10.2913 21.6116L10.2081 21.7058C9.8478 22.0665 9.28058 22.0945 8.88815 21.7896L8.7939 21.7065L4.7939 17.7103C4.43325 17.3499 4.40525 16.7827 4.71009 16.3903L4.79324 16.296L8.79324 12.2923C9.18358 11.9016 9.81674 11.9013 10.2075 12.2916C10.5681 12.6519 10.5961 13.2192 10.2913 13.6116L10.2081 13.7058L7.91768 15.999L18.4975 15.9991C19.0103 15.9991 19.433 16.3851 19.4907 16.8824L19.4975 16.9991L19.4907 16.8824Z", "#64748b")] },
   });
 
+  // Ribbon drawings measured from the reference app's rendered icons: the multi-layer shapes below keep
+  // their own stroke/fill palette and replace the generic single-colour office glyphs on the top toolbar.
+  const MANUAL_COLOR_ICONS = Object.freeze({ ...COLOR_ICONS });
+  // Reference ribbon overrides: serif T strikethrough, subscript/superscript with a red 1, five-line
+  // horizontal alignment and three-line vertical alignment strips, sheet grid cells and number-format glyphs.
+  const RIBBON_STRIKE = { layers: [ink("M6.2 6H17.8 M6.2 6V7.8 M17.8 6V7.8 M12 6V19 M9 19H15", 1.6), ink("M4 12.2H20", 1.7)] };
+  const RIBBON_SUB = { layers: [ink("M3.5 5L11.5 16 M11.5 5L3.5 16", 1.6), ink2("M16.5 14.5V19 M15.2 15.7L16.5 14.5", RED, 1.5)] };
+  const RIBBON_SUP = { layers: [ink("M3.5 8L11.5 19 M11.5 8L3.5 19", 1.6), ink2("M16.5 4V8.5 M15.2 5.2L16.5 4", RED, 1.5)] };
+  const SHEET_GRID = "M3.5 5H15.5V17.5H3.5Z M7.5 5V17.5 M11.5 5V17.5 M3.5 9.1H15.5 M3.5 13.3H15.5";
+  const RIBBON_OVERRIDES = {
+    strikethrough: RIBBON_STRIKE,
+    "sheet-strike": RIBBON_STRIKE,
+    subscript: RIBBON_SUB,
+    "sheet-sub": RIBBON_SUB,
+    superscript: RIBBON_SUP,
+    "sheet-sup": RIBBON_SUP,
+    "align-left": { layers: [ink("M3 4H21 M3 8H14.3 M3 12H18.3 M3 16H10.3 M3 20H17", 1.5)] },
+    "align-center": { layers: [ink("M3 4H21 M5.85 8H18.15 M4.35 12H19.65 M7.85 16H16.15 M5.5 20H18.5", 1.5)] },
+    "align-right": { layers: [ink("M3 4H21 M9.7 8H21 M5.7 12H21 M13.7 16H21 M7 20H21", 1.5)] },
+    "align-justify": { layers: [ink("M3 4H21 M3 8H21 M3 12H21 M3 16H21 M3 20H21", 1.5)] },
+    "valign-top": { layers: [ink("M3 3.5H21 M3 7.5H21 M3 11.5H21", 1.5)] },
+    "valign-middle": { layers: [ink("M3 8H21 M3 12H21 M3 16H21", 1.5)] },
+    "valign-bottom": { layers: [ink("M3 12.5H21 M3 16.5H21 M3 20.5H21", 1.5)] },
+    "cell-insert": { layers: [ink(SHEET_GRID, 1.4), { d: "M7.5 9.1H11.5V13.3H7.5Z", fill: GREEN, opacity: 0.38 }, ink2("M7.5 9.1H11.5V13.3H7.5Z", GREEN_L, 1.2), ink2("M18.5 7.5V15.5 M14.5 11.5H22.5", GREEN_L, 1.7)] },
+    "cell-delete": { layers: [ink(SHEET_GRID, 1.4), { d: "M7.5 9.1H11.5V13.3H7.5Z", fill: RED, opacity: 0.32 }, ink2("M7.5 9.1H11.5V13.3H7.5Z", RED, 1.2), ink2("M16.8 8.8L21.2 13.2 M21.2 8.8L16.8 13.2", RED, 1.7)] },
+    "cell-format-home": { layers: [ink("M4 4.5H19.5V19.5H4V4.5Z", 1.4), ink("M4 9.2H19.5 M4 14.2H19.5 M9.2 4.5V19.5 M14.5 4.5V19.5", 1.3), { d: "M9.2 9.2H14.5V14.2H9.2Z", fill: GREEN, opacity: 0.38 }, ink2("M9.2 9.2H14.5V14.2H9.2Z", GREEN_L, 1.2)] },
+    "sheet-clear-format": { layers: [ink2("M6.5 5.5H17.5 M6.5 5.5V7 M17.5 5.5V7 M12 5.5V18.5 M9 18.5H15", MUTED, 1.6)] },
+    "fill-color": { layers: [shape("M7.4 4.6L15.2 11.2L10.8 16.6L3.8 10.6Z", PAL, INK, 1.5), ink("M15.2 11.2C16.7 12.4 16.6 15.1 15.2 16.9", 1.5), fill("M4.8 18.6H19.2V22H4.8Z", YELLOW)] },
+    "sheet-orientation": { layers: [ink("M4 4.5H14 M4 8H10 M4 11.5H14 M4 15H10 M4 18.5H14", 1.5), ink2("M18.5 4.5V19.5 M16.2 6.8L18.5 4.5L20.8 6.8 M16.2 17.2L18.5 19.5L20.8 17.2", BLUE, 1.5)] },
+    "sheet-row-fit": { layers: [ink("M9 5H20 M9 9.5H20 M9 14H20 M9 18.5H20", 1.5), ink2("M4.5 4.5V19.5 M2.6 6.4L4.5 4.5L6.4 6.4 M2.6 17.6L4.5 19.5L6.4 17.6", BLUE, 1.5)] },
+    "sheet-col-fit": { layers: [ink("M5 5V18.5 M19 5V18.5 M3.5 21H20.5", 1.5), ink2("M7.5 11.5H16.5 M9.5 9.3L7.5 11.5L9.5 13.7 M14.5 9.3L16.5 11.5L14.5 13.7", BLUE, 1.5)] },
+    "sheet-shrink-fit": { layers: [ink("M5 5H19Q20.5 5 20.5 6.5V17.5Q20.5 19 19 19H5Q3.5 19 3.5 17.5V6.5Q3.5 5 5 5Z", 1.5), ink("M7.5 9H16.5 M7.5 12H14 M7.5 15H16.5", 1.5)] },
+    "merge-cells": { layers: [ink("M4.5 4.5H19.5V19.5H4.5Z M4.5 9H19.5 M4.5 15H19.5 M9.3 4.5V19.5 M14.7 4.5V19.5", 1.4), fill("M5.5 10H18.5V14H5.5Z", NAVY), ink2("M5.5 10H18.5V14H5.5Z", BLUE_L, 1.1)] },
+    "conditional-format": { layers: [
+      { d: "M4.5 3.5H19.5V20.5H4.5Z M4.5 9.17H19.5 M4.5 14.83H19.5 M12 3.5V20.5", fill: "none", stroke: INK, width: 1.3, cap: "round", join: "round" },
+      fill("M4.5 3.5H12V9.17H4.5Z", GREEN),
+      fill("M4.5 9.17H12V14.83H4.5Z", ORANGE),
+      fill("M4.5 14.83H12V20.5H4.5Z", RED),
+      fill("M6.6 5.8H9.9V6.9H6.6Z M6.6 11.45H9.9V12.55H6.6Z M6.6 17.1H9.9V18.2H6.6Z", "#ffffff"),
+    ] },
+    currency: { layers: [
+      shape("M3.5 5H18V12.5H3.5Z", PAL, INK, 1.4),
+      ink2(circle(8.5, 8.8, 2.1), INK, 1.2),
+      ink2("M12 8.5a4 2.3 0 1 0 8 0a4 2.3 0 1 0 -8 0 M12 8.5V18.5C12 19.8 13.8 20.8 16 20.8C18.2 20.8 20 19.8 20 18.5V8.5 M12 12.2C12 13.5 13.8 14.5 16 14.5C18.2 14.5 20 13.5 20 12.2 M12 15.8C12 17.1 13.8 18.1 16 18.1C18.2 18.1 20 17.1 20 15.8", ORANGE, 1.5),
+    ] },
+    percent: { layers: [ink2(circle(8, 8, 2.6), INK, 1.6), ink2(circle(16, 16, 2.6), INK, 1.6), ink2("M18.5 5.5L5.5 18.5", INK, 1.7)] },
+    "decimal-comma": { layers: [fill("M13.6 7.5C15.8 7.5 17.2 9.1 17.2 11.4C17.2 14.5 15.2 17.1 12.4 18.5L11.7 17.4C13.4 16.6 14.5 15.3 14.9 13.8C14.4 14.2 13.8 14.5 13 14.5C11.2 14.5 9.9 13.1 9.9 11.2C9.9 9.1 11.4 7.5 13.6 7.5Z", INK)] },
+    "decimal-up": { layers: [ink2("M4.5 18.4H4.6 M8 13.2H10.6Q11.4 13.2 11.4 14V18Q11.4 18.8 10.6 18.8H8Q7.2 18.8 7.2 18V14Q7.2 13.2 8 13.2Z M13.5 13.2H16.1Q16.9 13.2 16.9 14V18Q16.9 18.8 16.1 18.8H13.5Q12.7 18.8 12.7 18V14Q12.7 13.2 13.5 13.2Z", INK, 1.4), ink2("M9 5H17 M14.3 2.6L17 5L14.3 7.4", BLUE, 1.6)] },
+    "decimal-down": { layers: [ink2("M4.5 18.4H4.6 M8 13.2H10.6Q11.4 13.2 11.4 14V18Q11.4 18.8 10.6 18.8H8Q7.2 18.8 7.2 18V14Q7.2 13.2 8 13.2Z M13.5 13.2H16.1Q16.9 13.2 16.9 14V18Q16.9 18.8 16.1 18.8H13.5Q12.7 18.8 12.7 18V14Q12.7 13.2 13.5 13.2Z", INK, 1.4), ink2("M17 5H9 M11.7 2.6L9 5L11.7 7.4", BLUE, 1.6)] },
+  };
+
   // Raw DEFLATE decoder for the embedded DOC/SHEET source-path payloads (stored, fixed and dynamic blocks).
   const INFLATE_LB = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
   const INFLATE_LE = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
@@ -735,7 +786,17 @@
     for (const b64 of SHEET_SOURCE_B64) registerSourceData(decodeSourcePayload(b64));
     for (const b64 of EXTRA_SOURCE_B64) registerSourceData(decodeSourcePayload(b64));
     delete SOURCE_ICONS["chevron-down-thin"];
-    Object.assign(COLOR_ICONS, SOURCE_ICONS, EXTRA_SOURCE_DEFS);
+    Object.assign(COLOR_ICONS, SOURCE_ICONS, EXTRA_SOURCE_DEFS, MANUAL_COLOR_ICONS, RIBBON_OVERRIDES);
+    // The reference app draws bold, italic and underline as neutral glyphs; keep the theme text token.
+    for (const key of ["bold", "italic", "underline"]) {
+      const spec = COLOR_ICONS[key];
+      if (!spec?.layers) continue;
+      COLOR_ICONS[key] = { layers: spec.layers.map((layer) => ({
+        ...layer,
+        ...(layer.fill === BLUE || layer.fill === BLUE_L ? { fill: INK } : {}),
+        ...(layer.stroke === BLUE || layer.stroke === BLUE_L ? { stroke: INK } : {}),
+      })) };
+    }
     Object.freeze(COLOR_ICONS);
     ICONS = Object.freeze({ ...STROKE_ICONS, ...COLOR_ICONS, ...SOURCE_GLYPHS });
     iconDataReady = true;

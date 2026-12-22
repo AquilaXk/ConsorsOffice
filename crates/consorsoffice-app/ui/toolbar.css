@@ -617,12 +617,12 @@ input.sb-ls-select {
   display: none;
 }
 
-/* Drop-down and stepper chevrons (PD-377, PD-475): ConsorsOffice 24x24 stroke masks following `currentColor` in both themes.
-   No divider in front of the combo chevron; the viewBox is cropped to the stroke bounds so `--chevron-size` (10px) and
-   `--stepper-chevron-size` (6px) fill the full glyph width. */
+/* Drop-down and stepper indicators: solid downward/upward triangles following `currentColor` in both themes,
+   matching the reference window's 7x4px filled caret. The viewBox keeps a small breathing margin so the glyph
+   fills the shared `--chevron-size` (10px) and ribbon `--ribbon-caret-size` (8px) boxes. */
 :root {
-  --chevron-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 7 16 10' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9L12 15.5L18.5 9'/%3E%3C/svg%3E");
-  --chevron-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 7 16 10' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 15L12 8.5L18.5 15'/%3E%3C/svg%3E");
+  --chevron-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M0.75 1.25H11.25L6 6.75Z' fill='black'/%3E%3C/svg%3E");
+  --chevron-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M0.75 6.75H11.25L6 1.25Z' fill='black'/%3E%3C/svg%3E");
 }
 
 .eo-chevron,

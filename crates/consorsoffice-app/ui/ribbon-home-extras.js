@@ -485,8 +485,8 @@
       sub.id = "btn-slide-home-sub";
       sub.addEventListener("click", () => applySlideBaseline("sub"));
       styleGroup.appendChild(strike);
-      styleGroup.appendChild(sup);
       styleGroup.appendChild(sub);
+      styleGroup.appendChild(sup);
       const colorHost = byId("slide-textcolor-host");
       const charGroup = colorHost?.closest(".sb-group") || colorHost?.parentElement;
       if (charGroup) charGroup.insertBefore(styleGroup, colorHost || null);

@@ -11,6 +11,38 @@
     none: "변경 내용 없음",
     original: "원본",
   });
+  const REVIEW_STORAGE_KEY = "consorsoffice.doc-review";
+  const REVIEW_MARKUP_MODES = new Set(Object.keys(MARKUP_MODES));
+  const REVIEW_ORIENTS = new Set(["vertical", "horizontal"]);
+
+  function readReviewPrefs() {
+    const fallback = { balloonMode: "all", reviewerFilter: "", markupMode: "", paneOrient: "" };
+    try {
+      const raw = JSON.parse(host.localStorage?.getItem?.(REVIEW_STORAGE_KEY) ?? "null");
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+      return {
+        balloonMode: raw.balloonMode === "comments" || raw.balloonMode === "inline" ? raw.balloonMode : "all",
+        reviewerFilter: typeof raw.reviewerFilter === "string" ? raw.reviewerFilter.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 128) : "",
+        markupMode: REVIEW_MARKUP_MODES.has(raw.markupMode) ? raw.markupMode : "",
+        paneOrient: REVIEW_ORIENTS.has(raw.paneOrient) ? raw.paneOrient : "",
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  function updateReviewPrefs(patch) {
+    const next = readReviewPrefs();
+    if (patch && typeof patch === "object") {
+      if (Object.hasOwn(MARKUP_MODES, patch.markupMode)) next.markupMode = patch.markupMode;
+      if (REVIEW_ORIENTS.has(patch.paneOrient)) next.paneOrient = patch.paneOrient;
+    }
+    try {
+      host.localStorage?.setItem?.(REVIEW_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+    }
+    return next;
+  }
 
   const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const EDIT_LABELS = Object.freeze({
@@ -79,6 +111,7 @@
     const sameOrient = (pane.dataset.eoReviewOrient || "vertical") === nextOrient;
     const nextOpen = pane.hidden || !sameOrient;
     pane.dataset.eoReviewOrient = nextOrient;
+    updateReviewPrefs({ paneOrient: nextOrient });
     if (nextOpen) pane.dataset.eoReviewPinned = "1";
     else delete pane.dataset.eoReviewPinned;
     pane.hidden = !nextOpen;
@@ -99,14 +132,19 @@
     feedback(document, nextOpen ? (nextOrient === "horizontal" ? "검토 창(가로)" : "검토 창(세로)") : "검토 창 닫기");
   }
 
-  function setMarkupMode(env, mode) {
-    if (!Object.hasOwn(MARKUP_MODES, mode) || !env.editor) return;
-    env.editor.dataset.eoMarkupMode = mode;
+  function syncMarkupMenuState(document, mode) {
     for (const k of Object.keys(MARKUP_MODES)) {
-      for (const item of env.document.querySelectorAll(`.md-item[data-studio-menu-cmd="doc-markup-${k}"]`)) {
+      for (const item of document.querySelectorAll(`.md-item[data-studio-menu-cmd="doc-markup-${k}"]`)) {
         item.setAttribute("aria-checked", k === mode ? "true" : "false");
       }
     }
+  }
+
+  function setMarkupMode(env, mode) {
+    if (!Object.hasOwn(MARKUP_MODES, mode) || !env.editor) return;
+    env.editor.dataset.eoMarkupMode = mode;
+    updateReviewPrefs({ markupMode: mode });
+    syncMarkupMenuState(env.document, mode);
     feedback(env.document, "변경 내용 표시: " + MARKUP_MODES[mode]);
   }
 
@@ -306,7 +344,7 @@
 
   let openRestrict = null;
   const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
-  commands?.register("doc-review-pane-toggle", (env) => toggleReviewPane(env, "vertical"));
+  commands?.register("doc-review-pane-toggle", (env) => toggleReviewPane(env, env.document.getElementById("doc-review-pane")?.dataset.eoReviewOrient || "vertical"));
   commands?.register("doc-review-pane-horizontal", (env) => toggleReviewPane(env, "horizontal"));
   for (const mode of Object.keys(MARKUP_MODES)) {
     commands?.register("doc-markup-" + mode, (env) => setMarkupMode(env, mode));
@@ -315,6 +353,18 @@
     openRestrict ??= installRestrictDialog(env);
     openRestrict(env);
   });
+
+  const initialReviewPrefs = readReviewPrefs();
+  const initialDocument = host.document || globalThis.document;
+  const initialEditor = initialDocument?.getElementById?.("doc-editor");
+  if (initialEditor && Object.hasOwn(MARKUP_MODES, initialReviewPrefs.markupMode)) {
+    initialEditor.dataset.eoMarkupMode = initialReviewPrefs.markupMode;
+    syncMarkupMenuState(initialDocument, initialReviewPrefs.markupMode);
+  }
+  const initialPane = initialDocument?.getElementById?.("doc-review-pane");
+  if (initialPane && Object.hasOwn({ vertical: 1, horizontal: 1 }, initialReviewPrefs.paneOrient)) {
+    initialPane.dataset.eoReviewOrient = initialReviewPrefs.paneOrient;
+  }
 
   host.__CONSORSOFFICE_DOC_REVIEW_PANE__ = {
     MARKUP_MODES,

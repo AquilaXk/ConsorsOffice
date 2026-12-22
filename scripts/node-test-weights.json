@@ -186,6 +186,7 @@
   "test-webui-doc-reading-pd465.mjs": 64,
   "test-webui-doc-review-pane-pd549.mjs": 1,
   "test-webui-doc-rtf-pd563.mjs": 5,
+  "test-webui-doc-review-prefs-pd568.mjs": 1,
   "test-webui-doc-roundtrip-pd243.mjs": 35,
   "test-webui-doc-runs.mjs": 65,
   "test-webui-doc-table-ops.mjs": 74,

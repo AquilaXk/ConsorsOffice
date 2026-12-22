@@ -9679,3 +9679,16 @@
 - **Alternatives rejected** 빠진 기능을 구현해 `일부 → 같음`으로 올리기(이번 작업은 표와 코드 대조 마감이며, Ask·Fill-in 대화형 병합·번들 소리 파일·자유 곡선 마스크는 새 설계·자산이 필요), 주 행을 `일부`로 유지하고 메모만 보강(잔여 66행 판단 근거가 흐려짐).
 - **Verified by** `node --test scripts/test-webui-parity-remainder9-pd566.mjs`, 전체 Node 스위트, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 68942223 HEAD`.
 - **Revisit when** 하위 `없음` 행(대화형 편지 병합 규칙·한글 보안 수준 표시·시트 빠른 채우기 날짜 변환·슬라이드 번들 소리·Pages 자유 마스크)을 구현하거나 PD-396의 열기 암호 비보관 정책을 바꿀 때.
+
+## PD-568: 문서 검토 창 검토자·풍선·변경 내용 표시 설정 저장·복원
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{doc-notes-ui.js,doc-review-pane-ui.js}`, 시험: `scripts/{test-webui-doc-review-prefs-pd568.mjs,node-test-weights.json}`, 문서: `docs/{parity/doc.md,office-parity.md,policy-decisions.md}`.
+- **Context** PD-549에서 검토 창 검토자 필터와 `풍선` 표시 모드 3종, 변경 내용 표시 4단계, 검토 창 방향 전환을 구현했지만 모두 실행 중 상태로만 유지되어 창을 다시 열면 기본값(`모든 검토자`, `풍선에 변경 내용 표시`, 변경 내용 표시 없음, 세로 검토 창)으로 돌아갔다. 검토 창 옵션 행은 같은 동작을 다시 선택해야 했다.
+- **Decision (`PD-568`)**
+  1. **저장 위치와 항목**: `localStorage["consorsoffice.doc-review"]`에 `reviewerFilter`·`balloonMode`·`markupMode`·`paneOrient`를 JSON으로 저장한다. 읽을 때 허용된 값만 채택하고 손상된 JSON·알 수 없는 값은 기본값으로 떨어뜨린다.
+  2. **검토자·풍선 설정**: 검토자 필터를 바꾸면 저장하고, 문서에 다른 작성자가 생겨 저장된 검토자가 사라지면 필터를 `모든 검토자`로 되돌려 저장한다. 작성자가 아직 없는 문서에서는 저장된 검토자를 유지해 메모·변경 내용이 들어올 때 그대로 적용한다. 풍선 모드 변경도 같은 키에 저장한다.
+  3. **변경 내용 표시·검토 창 방향**: `doc-markup-*` 명령과 검토 창 세로·가로 전환도 같은 키에 저장하고, 다음 창에서 편집기 `data-eo-markup-mode`, 메뉴 체크 상태, 검토 창 `data-eo-review-orient`로 복원한다. 검토 창 열기 명령은 저장된 방향을 유지한 채 연다.
+- **Why** 검토 창의 표시 옵션은 문서를 다시 열어도 유지되어야 같은 검토자를 계속 보고 같은 풍선·인라인 표시로 작업할 수 있다. 새 저장소 의존성 없이 기존 `localStorage` 패턴과 검토 창 상태 구조를 재사용한다.
+- **Trade-offs** 저장 범위는 창 전역이며 문서별로 나누지 않는다. 풍선 표시는 문서 여백 풍선 레이아웃이 아니라 검토 창 카드 표시를 바꾸는 기존 모델을 유지한다.
+- **Alternatives rejected** 설정을 메모리 상태로만 두기(재열기 때마다 기본값), 문서 파일 메타데이터에 기록하기(보기 설정이 문서 내용·왕복 형식에 섞임), 검토자 필터를 작성자가 없는 첫 화면에서 지우기(다시 열자마자 저장값 소실).
+- **Verified by** `node --test scripts/test-webui-doc-review-prefs-pd568.mjs scripts/test-webui-doc-review-pane-pd549.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 스위트, `.scratch/report-doc-review-filter.md` 전/후 캡처.
+- **Revisit when** 문서별로 검토 창 표시 설정을 분리하거나 실제 문서 여백 풍선 레이아웃을 구현할 때.

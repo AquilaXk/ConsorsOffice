@@ -15,6 +15,45 @@
     comments: "풍선에 메모만 표시",
     inline: "인라인에 모든 변경 내용 표시",
   });
+  const REVIEW_STORAGE_KEY = "consorsoffice.doc-review";
+  const REVIEW_MARKUP_MODES = new Set(["all", "simple", "none", "original"]);
+  const REVIEW_ORIENTS = new Set(["vertical", "horizontal"]);
+
+  function cleanReviewerName(value) {
+    return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 128);
+  }
+
+  function readReviewPrefs() {
+    const fallback = { balloonMode: "all", reviewerFilter: "", markupMode: "", paneOrient: "" };
+    try {
+      const raw = JSON.parse(host.localStorage?.getItem?.(REVIEW_STORAGE_KEY) ?? "null");
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+      return {
+        balloonMode: Object.hasOwn(BALLOON_MODES, raw.balloonMode) ? raw.balloonMode : "all",
+        reviewerFilter: typeof raw.reviewerFilter === "string" ? cleanReviewerName(raw.reviewerFilter) : "",
+        markupMode: REVIEW_MARKUP_MODES.has(raw.markupMode) ? raw.markupMode : "",
+        paneOrient: REVIEW_ORIENTS.has(raw.paneOrient) ? raw.paneOrient : "",
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  function updateReviewPrefs(patch) {
+    const next = readReviewPrefs();
+    if (patch && typeof patch === "object") {
+      if (Object.hasOwn(BALLOON_MODES, patch.balloonMode)) next.balloonMode = patch.balloonMode;
+      if (typeof patch.reviewerFilter === "string") next.reviewerFilter = cleanReviewerName(patch.reviewerFilter);
+      if (REVIEW_MARKUP_MODES.has(patch.markupMode)) next.markupMode = patch.markupMode;
+      if (REVIEW_ORIENTS.has(patch.paneOrient)) next.paneOrient = patch.paneOrient;
+    }
+    try {
+      host.localStorage?.setItem?.(REVIEW_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+    }
+    return next;
+  }
+
 
   function formatDisplayDate(iso) {
     const raw = String(iso || "").trim();
@@ -30,8 +69,9 @@
     let savedCommentRange = null;
     let paneDismissed = false;
     let activeCommentId = null;
-    let reviewerFilter = "";
-    let balloonMode = "all";
+    const initialReviewPrefs = readReviewPrefs();
+    let reviewerFilter = initialReviewPrefs.reviewerFilter;
+    let balloonMode = initialReviewPrefs.balloonMode;
 
     const editor = () => document.getElementById("doc-editor");
     const isDocOnly = () => getActiveModule?.() === "DOC";
@@ -153,6 +193,7 @@
     function setBalloonMode(mode) {
       if (!Object.hasOwn(BALLOON_MODES, mode)) return { changed: false };
       balloonMode = mode;
+      updateReviewPrefs({ balloonMode });
       lastReviewFingerprint = "";
       syncBalloonMenuState();
       syncAll();
@@ -180,7 +221,10 @@
         select.dataset.eoReviewerSignature = signature;
         host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select, { rebuild: true });
       }
-      if (reviewerFilter && !authors.includes(reviewerFilter)) reviewerFilter = "";
+      if (reviewerFilter && authors.length > 0 && !authors.includes(reviewerFilter)) {
+        reviewerFilter = "";
+        updateReviewPrefs({ reviewerFilter: "" });
+      }
       if (select.value !== reviewerFilter) {
         select.value = reviewerFilter;
         host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select);
@@ -189,9 +233,10 @@
     }
 
     function setReviewerFilter(author) {
-      const next = String(author ?? "").slice(0, 128);
+      const next = cleanReviewerName(author);
       if (reviewerFilter === next) return { changed: false };
       reviewerFilter = next;
+      updateReviewPrefs({ reviewerFilter });
       lastReviewFingerprint = "";
       syncAll();
       setFeedback?.(reviewerFilter ? `검토자: ${reviewerFilter}` : "검토자: 모든 검토자");

@@ -241,7 +241,7 @@ test("SHEET 편집 모드는 목표 대비 % 수식·백분율 서식·최대 �
   assert.equal(document.querySelector('#pane-sheet td[data-cell="A4"]').style.getPropertyValue("--cell-fill"), "");
 });
 
-test("질문 모드는 시트를 변경하지 않으며 PDF 모듈은 질문 모드로 고정되고 기존 문장 진단 대화상자와 간섭하지 않는다", async () => {
+test("질문 모드는 시트를 변경하지 않으며 PDF 모듈도 편집·질문 모드를 고를 수 있고 기존 문장 진단 대화상자와 간섭하지 않는다", async () => {
   const { document, userClick } = await createWorkspaceHarness({ search: "?module=SHEET&win=w-copilot-ask" });
   await flushAsyncTurns(12);
   await seedRevenueSheet(document);
@@ -268,8 +268,11 @@ test("질문 모드는 시트를 변경하지 않으며 PDF 모듈은 질문 모
   switchModule(document, "PDF");
   await flushAsyncTurns(6);
   assert.equal(modeBtn.textContent.trim(), "질문");
+  assert.equal(modeBtn.disabled, false, "PDF can switch to edit mode");
   userClick(document.querySelector('#copilot-mode-menu [data-mode-choice="edit"]'));
-  assert.equal(modeBtn.textContent.trim(), "질문", "PDF locks mode to ask");
+  assert.equal(modeBtn.textContent.trim(), "편집", "PDF allows edit mode");
+  userClick(document.querySelector('#copilot-mode-menu [data-mode-choice="ask"]'));
+  assert.equal(modeBtn.textContent.trim(), "질문", "PDF still allows ask mode");
 });
 
 test("DOC 및 SLIDE 편집 모드는 인플레이스 문서·슬라이드 반영, 위치 칩 이동, 실행 취소 복원을 수행한다", async () => {

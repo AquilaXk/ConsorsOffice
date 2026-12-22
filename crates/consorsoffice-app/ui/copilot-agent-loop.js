@@ -966,7 +966,7 @@
           baseReq.mode === "edit"
           && ops.length > 0
           && !baseReq.command
-          && (baseReq.module === "DOC" || baseReq.module === "HWP" || baseReq.module === "SLIDE" || baseReq.module === "SHEET" || baseReq.module === "BASE" || baseReq.module === "BOARD")
+          && (baseReq.module === "DOC" || baseReq.module === "HWP" || baseReq.module === "SLIDE" || baseReq.module === "SHEET" || baseReq.module === "BASE" || baseReq.module === "BOARD" || baseReq.module === "PDF")
         ) {
           onPresenceState?.("reviewing");
           const normalizedOps = copilotActions.normalizeOperations(baseReq.module, ops, params.frozenSelection);

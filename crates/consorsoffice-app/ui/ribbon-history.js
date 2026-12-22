@@ -787,6 +787,7 @@
       performWorkspaceUndo: () => workspaceHistory.undo(),
       performWorkspaceRedo: () => workspaceHistory.redo(),
       applyModuleAccent,
+      applyPdfRotationDom,
       activatePaneInternal,
       activatePane,
       executeTrackedRibbonCommand,

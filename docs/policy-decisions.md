@@ -9532,3 +9532,16 @@
 - **Alternatives rejected** HWP에 셸 오버레이만 띄우기(iframe이 키 이벤트를 먼저 가져 Tab 수락·Esc 해제가 불가), `previewCopilotText`를 예측 표시에 직접 쓰기(문서 모델을 임시 변경하고 입력마다 왕복이 필요해 자동완성 오버레이가 아님), DOC 전용 셀렉터를 유지(같은 코드를 슬라이드용으로 복제).
 - **Verified by** `node --test scripts/test-webui-copilot-ghost-slide-pd556.mjs` 및 관련 DOC 코파일럿·슬라이드 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 스위트, WebKit DOM 단계(실행 결과는 `.scratch/report-copilot-ghost-expand.md`).
 - **Revisit when** HWP 내장 편집기 브리지에 예측 오버레이·입력 훅이 생기거나 SLIDE 제목·본문 자리표시자 영역까지 예측 범위를 넓힐 때.
+
+## PD-573: PDF 주석·스탬프·워터마크·문서 전체 회전 코파일럿 실행 모드
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{copilot-pdf-ops.js,copilot-preview.js,copilot-actions.js,copilot-tool-registry.js,copilot-agent-loop.js,copilot-ui.js,copilot-perform-cite.js,ribbon-history.js,app.js,index.html}`, 엔진: `crates/consorsoffice-app/src/copilot/{op_types.rs,operations.rs,op_serialize.rs,op_reasons.rs,pii.rs,schema.rs,prompt.rs,types.rs}`, 시험: `crates/consorsoffice-app/tests/copilot_engine_pd253.rs`, `scripts/{test-webui-copilot-pdf-ops-pd555.mjs,test-webui-copilot-pd253.mjs,test-support/copilot-open.mjs,test-support/offline-rpc.js,webui-dom-harness.mjs,node-test-weights.json}`, 문서: `docs/{architecture.md,policy-decisions.md}`.
+- **Context** PDF 모듈은 `CopilotModule::is_ask_only`·`ASK_ONLY_MODULES`·`canApply`의 `mod !== "PDF"`로 질문 전용이었다. PDF 스튜디오는 이미 형광펜·밑줄 주석, 결재 스탬프, 워터마크, 문서 전체 회전과 저장 시 셸 동기화(`pdf-edit.js` `syncFromUi`), 작업공간 스냅숏 실행 취소를 지원했다. 쪽 삭제·순서 변경은 PDF 편집 세션·브리지에 연산이 없다.
+- **Decision (`PD-573`)**
+  1. **지원 범위만 연결**: `pdf.markup(text,style,color)`(빈 문구는 지움), `pdf.stamp(text)`, `pdf.watermark(text)`(빈 문구는 지움), `pdf.rotate(degrees)`(0이 아닌 90의 배수, 문서 전체) 네 연산만 Rust 스키마·검증·직렬화와 도구 레지스트리에 추가했다. 쪽 삭제·순서 변경·병합·분할은 새 연산을 만들지 않고 스키마·prompt·검증 진단에서 지원하지 않음을 알린다.
+  2. **기존 검토 흐름 재사용**: PDF 제안은 미리보기 변경 목록(이전/이후 비교), 수락/모두 수락·거절/모두 거절, 개별 수락·거절, 문서가 바뀐 뒤 오래된 제안 거부(지문 검사), AI 턴 실행 취소 스냅숏 복원을 기존 `copilot-edit-mode.js`·`copilot-preview.js` 흐름 그대로 탄다. 실행은 기존 PDF DOM 상태를 바꾸고 저장 때 `pdf-edit.js` `syncFromUi`가 셸로 보내므로 실행 취소 후 저장도 원래 상태를 보낸다.
+  3. **질문 모드 유지**: PDF 질문 모드는 계속 읽기 전용이며 엔진이 연산을 모두 버린다. PDF 모듈의 모드 선택기 고정을 풀어 편집·질문을 고를 수 있게 했다.
+- **Why** 사용자가 PDF 질문을 하던 화면에서 바로 주석·스탬프·워터마크·전체 회전을 제안받아 검토·수락·거절·실행 취소할 수 있고, 원본 PDF 객체 보존·세션 예산·셸 격리 경로는 기존 PDF 편집기를 그대로 쓴다.
+- **Trade-offs** 회전은 기존 도구줄의 문서 전체 회전만 노출하며 쪽 범위 회전은 코파일럿 범위 밖이다. 변경 목록은 코파일럿 패널에 표시되고 PDF 카드 위 별도 오버레이는 두지 않는다.
+- **Alternatives rejected** PDF 전용 미리보기·수락·되돌리기 구현(중복), 쪽 삭제·재배열 연산 추가(기존 PDF 편집기·되돌리기 경로 없음), 스탬프·워터마크·형광펜 외 자유 주석 타입 추가(기존 PDF 스튜디오 미지원).
+- **Verified by** `node --test scripts/test-webui-copilot-pdf-ops-pd555.mjs scripts/test-webui-copilot-pd253.mjs scripts/test-webui-pdf-edit.mjs`, 관련 Rust 시험(`copilot_engine_pd253` 등), 전체 Node 스위트, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/captures-copilot-pdf-ops/` 전/후 캡처(라이트·다크·확대, geometry 0건).
+- **Revisit when** PDF 편집 세션에 쪽 삭제·순서 변경·되돌리기 경로가 생기거나 코파일럿이 양식 필드 편집도 다뤄야 할 때.

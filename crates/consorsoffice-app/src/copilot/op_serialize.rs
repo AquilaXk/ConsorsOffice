@@ -830,6 +830,32 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
             }
             out.push_str("]}");
         }
+        CopilotOperation::PdfMarkup { text, style, color } => {
+            out.push_str("{\"kind\":\"pdf.markup\",\"text\":");
+            push_json_str(out, text);
+            if let Some(style) = style {
+                out.push_str(",\"style\":");
+                push_json_str(out, style);
+            }
+            if let Some(color) = color {
+                out.push_str(",\"color\":");
+                push_json_str(out, color);
+            }
+            out.push('}');
+        }
+        CopilotOperation::PdfStamp { text } => {
+            out.push_str("{\"kind\":\"pdf.stamp\",\"text\":");
+            push_json_str(out, text);
+            out.push('}');
+        }
+        CopilotOperation::PdfWatermark { text } => {
+            out.push_str("{\"kind\":\"pdf.watermark\",\"text\":");
+            push_json_str(out, text);
+            out.push('}');
+        }
+        CopilotOperation::PdfRotate { degrees } => {
+            let _ = write!(out, "{{\"kind\":\"pdf.rotate\",\"degrees\":{degrees}}}");
+        }
     }
 }
 

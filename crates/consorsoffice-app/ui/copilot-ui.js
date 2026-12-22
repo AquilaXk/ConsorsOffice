@@ -4,8 +4,6 @@
   "use strict";
 
   const SUPPORTED_MODULES = new Set(["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"]);
-  // Only PDF is ask-only (the engine strips write operations there).
-  const ASK_ONLY_MODULES = new Set(["PDF"]);
   const MIN_WIDTH = 280, MAX_WIDTH = 520, DEFAULT_WIDTH = 320, MAX_MESSAGES = 64, MAX_HISTORY_ITEMS = 16;
   // 엔진이 받는 질문의 상한(UTF-8 바이트). 글자 수가 아니라 바이트로 맞춘다(`copilot-text.js` `clipUtf8Bytes`).
   const MAX_PROMPT_BYTES = 16384;
@@ -97,7 +95,7 @@
     }
 
     function effectiveMode(mod = getActiveModule()) {
-      return ASK_ONLY_MODULES.has(mod) ? "ask" : preferredMode;
+      return preferredMode;
     }
 
     let selectionBadgeFrame = 0;
@@ -204,7 +202,7 @@
           item.setAttribute("aria-checked", item.dataset.modeChoice === curMode ? "true" : "false");
         }
         modeBtn.dataset.mode = curMode;
-        modeBtn.disabled = running || ASK_ONLY_MODULES.has(mod);
+        modeBtn.disabled = running;
         modeBtn.setAttribute("title", curMode === "edit" ? "편집" : "질문");
       }
       modelUi.syncModelButton();
@@ -255,6 +253,7 @@
       if (!inputEl) return;
       preferredMode = ASK_ONLY_MODULES.has(getActiveModule()) ? "ask" : "edit";
       composerSlashCtrl?.closeMenu?.();
+      preferredMode = "edit";
       inputEl.value = ex.prompt;
       autoGrowTextarea(inputEl);
       renderWelcome();
@@ -830,10 +829,10 @@
       moreMenu = createPopupMenu({ document, trigger: byId("btn-copilot-more"), menu: byId("copilot-more-menu"), align: "end", gap: 4 });
       plusMenu = createPopupMenu({ document, trigger: byId("btn-copilot-plus"), menu: byId("copilot-plus-menu"), placement: "up", align: "start", gap: 4, onOpen: buildPlusMenu });
       byId("btn-copilot-new")?.addEventListener("click", () => threadCtrl?.startNew());
-      // 모드는 드롭다운에서 고른다(질문=ask, 편집=edit). 읽기 전용 모듈(PDF)과 실행 중에는 열리지 않는다.
+      // 모드는 드롭다운에서 고른다(질문=ask, 편집=edit). 실행 중에는 열리지 않는다.
       byId("copilot-mode-menu").addEventListener("click", (ev) => {
         const choice = ev.target?.closest?.("[data-mode-choice]")?.dataset.modeChoice;
-        if (!choice || running || ASK_ONLY_MODULES.has(getActiveModule())) return;
+        if (!choice || running) return;
         preferredMode = choice;
         syncComposerControls();
       });

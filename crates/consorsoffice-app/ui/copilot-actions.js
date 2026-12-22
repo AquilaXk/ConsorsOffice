@@ -58,6 +58,9 @@
       ? host.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__(deps)
       : createFallbackExtOps();
     const slideRead = host.__CONSORSOFFICE_COPILOT_SLIDE_READ__.createSlideReader({ slideDeckState, getWorkspacePanels, getActiveSlideIndex });
+    const pdfOps = host.__CONSORSOFFICE_COPILOT_PDF_OPS__?.createPdfOps?.({
+      document, getWorkspacePanels, getPdfRotationDeg: deps.getPdfRotationDeg, applyPdfRotationDom: deps.applyPdfRotationDom,
+    }) || null;
     let lastUndoEntry = null;
     let activeRun = null;
     const idleWaiters = [];
@@ -71,7 +74,7 @@
     // 접근성: 움직임 줄이기를 켠 사용자에게는 포인터·타이핑 연출 없이 바로 적용한다.
     const isReducedMotion = () => host.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
     const preview = host.__CONSORSOFFICE_CREATE_COPILOT_PREVIEW__({
-      document, win: host, docBlocksOf, slideDeckState, getActiveSlideIndex, sheetDataStore, getActiveSheetName, getSheetController, extOps,
+      document, win: host, docBlocksOf, slideDeckState, getActiveSlideIndex, sheetDataStore, getActiveSheetName, getSheetController, extOps, pdfOps,
     });
     const cursorApi = host.__CONSORSOFFICE_COPILOT_CURSOR__;
     let presenceCursorHook = null;
@@ -710,7 +713,7 @@
     }
 
     const canApply = (mod, mode, operations) =>
-      mode === "edit" && mod !== "PDF" && Array.isArray(operations) && operations.length > 0;
+      mode === "edit" && Array.isArray(operations) && operations.length > 0;
 
     // `options.beforeSnap`: 연출이 시작되기 전에 뜬 스냅숏. 연출이 임시로 쓴 것은 이미 되돌린 뒤라 그 스냅숏이 되돌리기 한 단계의 앞 상태다.
     async function applyOperations(mod, mode, operations, turnId, options = {}) {
@@ -745,6 +748,14 @@
           touchedBaseOrBoard = extOps.applyBaseOperationsBatch(operations, derivedLocations);
         } else if (mod === "BOARD") {
           touchedBaseOrBoard = extOps.applyBoardOperationsBatch(operations, derivedLocations);
+        } else if (mod === "PDF") {
+          for (const op of operations) {
+            if (!op || typeof op !== "object") throw new Error("유효하지 않은 코파일럿 작업 항목입니다.");
+            const kind = String(op.op || op.type || op.kind || "").trim();
+            if (!pdfOps?.applyOperation?.(kind, op, derivedLocations)) {
+              throw new Error("지원하지 않는 코파일럿 작업입니다: " + kind);
+            }
+          }
         } else {
           for (const op of operations) {
             if (!op || typeof op !== "object") throw new Error("유효하지 않은 코파일럿 작업 항목입니다.");

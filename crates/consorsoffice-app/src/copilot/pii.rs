@@ -437,7 +437,14 @@ impl PiiVault {
                         self.restore_opt(label);
                     }
                 }
-                CopilotOperation::SheetFormat { .. }
+                CopilotOperation::PdfMarkup { text, .. } => {
+                    *text = self.restore_text(text);
+                }
+                CopilotOperation::PdfStamp { text } | CopilotOperation::PdfWatermark { text } => {
+                    *text = self.restore_text(text);
+                }
+                CopilotOperation::PdfRotate { .. }
+                | CopilotOperation::SheetFormat { .. }
                 | CopilotOperation::SheetStructure { .. }
                 | CopilotOperation::DocScrubPii => {}
             }

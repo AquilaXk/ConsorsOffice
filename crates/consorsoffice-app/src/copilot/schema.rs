@@ -150,7 +150,7 @@ fn op_item_schema(req: &CopilotRunRequest) -> (String, Option<&'static str>) {
             None,
         ),
         CopilotModule::Pdf => (
-            r#"{"type":"object","properties":{"kind":{"type":"string"}}}"#.to_string(),
+            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["pdf.markup","pdf.stamp","pdf.watermark","pdf.rotate"]},"text":{"type":"string"},"style":{"type":"string","enum":["highlight","underline"]},"color":{"type":"string"},"degrees":{"type":"integer","enum":[-360,-270,-180,-90,90,180,270,360]}},"required":["kind"]}"#.to_string(),
             None,
         ),
     }
@@ -201,7 +201,7 @@ pub fn has_emitted_tools(req: &CopilotRunRequest) -> bool {
 }
 
 /// 공식 제공자(`OpenAI`·`Anthropic`·`Google`·공식 `DeepSeek`/`OpenRouter`/`xAI`) 요청 본문에 네이티브 `tools` 스키마를 덧붙인다.
-/// `lightweight` 요청은 도구를 생략하고, 읽기 전용(`ask`·`PDF`)은 필요한 읽기 도구만 남기며 0개면 `tools` 자체를 생략한다.
+/// `lightweight` 요청은 도구를 생략하고, 읽기 전용(`ask`)은 필요한 읽기 도구만 남기며 0개면 `tools` 자체를 생략한다.
 /// 공식 Anthropic 스트리밍 요청에서는 `eager_input_streaming: true`를 포함한다.
 pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, stream: bool) {
     if req.lightweight || !uses_native_tools(req) {

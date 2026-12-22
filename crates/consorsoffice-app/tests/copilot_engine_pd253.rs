@@ -126,7 +126,7 @@ fn unconfigured_or_builtin_provider_fails_closed_and_legacy_diagnostics_remain_i
 }
 
 #[test]
-fn ask_mode_and_pdf_module_strip_all_write_operations_across_providers() {
+fn ask_mode_and_cross_module_pdf_ops_are_stripped() {
     let llm_callback = |_http_req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
         let mutating_payload = r##"{"reply":"분석 응답","operations":[{"kind":"sheet.write","sheet":"Sheet1","range":"D1:D2","cells":[{"coord":"D1","raw":"비율"},{"coord":"D2","raw":"=C2/B2"}]},{"kind":"doc.append","blocks":[{"tag":"p","text":"추가"}]}],"locations":[{"module":"SHEET","label":"D1:D2","sheet":"Sheet1","range":"D1:D2"}]}"##;
         Ok(StrictJsonValue::Object(vec![(
@@ -196,6 +196,82 @@ fn ask_mode_and_pdf_module_strip_all_write_operations_across_providers() {
         .and_then(StrictJsonValue::as_array)
         .unwrap()
         .is_empty());
+}
+
+#[test]
+fn pdf_edit_mode_accepts_annotation_and_rotation_ops_and_ask_strips_them() {
+    let payload = r##"{"reply":"PDF를 수정했습니다.","operations":[{"kind":"pdf.markup","text":"제1조","style":"underline","color":"#90CAF9"},{"kind":"pdf.stamp","text":"승인필"},{"kind":"pdf.watermark","text":"초안"},{"kind":"pdf.rotate","degrees":90},{"kind":"pdf.rotate","degrees":45},{"kind":"doc.append","text":"x"},{"kind":"pdf.delete_page"}],"locations":[]}"##;
+    let llm_callback = |_http_req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
+        Ok(StrictJsonValue::Object(vec![(
+            "choices".to_string(),
+            StrictJsonValue::Array(vec![StrictJsonValue::Object(vec![(
+                "message".to_string(),
+                StrictJsonValue::Object(vec![(
+                    "content".to_string(),
+                    StrictJsonValue::Str(payload.to_string()),
+                )]),
+            )])]),
+        )])
+        .to_json_string())
+    };
+    let writers = ShellWriters {
+        llm: Some(&llm_callback),
+        ..ShellWriters::default()
+    };
+    let edit = r#"{
+      "action": "copilot_run",
+      "mode": "edit",
+      "module": "PDF",
+      "prompt": "형광펜과 스탬프를 넣고 회전하세요.",
+      "context": { "pdf": { "text": "제1조 목적.", "pageCount": 3 } },
+      "provider": { "kind": "remote_https", "baseUrl": "https://93.184.216.34/v1", "model": "gpt-5", "apiKey": "sk-test" }
+    }"#;
+    let edit_raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        edit,
+        "",
+        writers,
+    )
+    .unwrap();
+    let edit_obj = parse_obj(&edit_raw);
+    assert_eq!(
+        StrictJsonValue::get_field(&edit_obj, "updatedInPlace").and_then(StrictJsonValue::as_bool),
+        Some(true)
+    );
+    let ops = StrictJsonValue::get_field(&edit_obj, "operations")
+        .and_then(StrictJsonValue::as_array)
+        .unwrap();
+    let kinds: Vec<&str> = ops
+        .iter()
+        .filter_map(StrictJsonValue::as_object)
+        .filter_map(|o| StrictJsonValue::get_str(o, "kind"))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec!["pdf.markup", "pdf.stamp", "pdf.watermark", "pdf.rotate"]
+    );
+    assert_eq!(
+        StrictJsonValue::get_field(&edit_obj, "droppedOperations")
+            .and_then(StrictJsonValue::as_u64),
+        Some(3)
+    );
+
+    let ask = edit.replace("\"mode\": \"edit\"", "\"mode\": \"ask\"");
+    let ask_raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        &ask,
+        "",
+        writers,
+    )
+    .unwrap();
+    let ask_obj = parse_obj(&ask_raw);
+    assert_eq!(
+        StrictJsonValue::get_field(&ask_obj, "operations")
+            .and_then(StrictJsonValue::as_array)
+            .unwrap()
+            .len(),
+        0
+    );
 }
 
 #[test]

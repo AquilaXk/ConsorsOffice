@@ -200,11 +200,6 @@ impl CopilotModule {
         }
     }
 
-    /// 편집 연산이 없는 모듈(`PDF`만 읽기 전용).
-    pub fn is_ask_only(self) -> bool {
-        matches!(self, Self::Pdf)
-    }
-
     pub fn parse(raw: &str) -> Result<Self, ConsorsOfficeError> {
         match raw.trim().to_ascii_uppercase().as_str() {
             "SHEET" => Ok(Self::Sheet),
@@ -505,9 +500,9 @@ pub struct CopilotRunRequest {
 }
 
 impl CopilotRunRequest {
-    /// 질문 모드이거나 편집 연산이 없는 모듈(`PDF`)이면 모델이 돌려준 연산은 전부 버린다.
+    /// 질문 모드이면 모델이 돌려준 연산은 전부 버린다.
     pub fn is_read_only(&self) -> bool {
-        self.mode == CopilotMode::Ask || self.module.is_ask_only()
+        self.mode == CopilotMode::Ask
     }
 
     /// 이력 없는 첫 턴 단순 질문·단순 서식 변경인지 판별한다.

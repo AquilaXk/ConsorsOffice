@@ -428,6 +428,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/consorsoffice-app/ui/copilot-cursor.js",
   "../crates/consorsoffice-app/ui/copilot-timeline.js",
   "../crates/consorsoffice-app/ui/copilot-stream.js",
+  "../crates/consorsoffice-app/ui/copilot-pdf-ops.js",
   "../crates/consorsoffice-app/ui/copilot-preview.js",
   "../crates/consorsoffice-app/ui/copilot-perform-slide.js",
   "../crates/consorsoffice-app/ui/copilot-perform-sheet.js",

@@ -268,6 +268,7 @@
     document, invokeIpc, canStreamIpc, sheetDataStore, sheetRowCounts, slideDeckState,
     getActiveModule: () => activeModule, getActiveSheetName: () => activeSheetName, getActiveSlideIndex: () => activeSlideIndex,
     getSheetController: () => sheetController, getWorkspacePanels: () => workspacePanels, getPdfEdit: () => pdfEdit, getHwpHost: () => hwpHost,
+    getPdfRotationDeg: () => pdfRotationDeg, applyPdfRotationDom: (deg) => ribbonHistory.applyPdfRotationDom(deg),
     activatePane: (mod) => ribbonHistory.activatePane(mod), captureWorkspaceSnapshot: ribbonHistory.captureWorkspaceSnapshot,
     restoreWorkspaceSnapshot: ribbonHistory.restoreWorkspaceSnapshot, commitDeferredUndoSnapshot: ribbonHistory.commitDeferredUndoSnapshot,
     getHistoryMutationEpoch: ribbonHistory.getHistoryMutationEpoch, beginHistoryGroup: ribbonHistory.beginHistoryGroup, endHistoryGroup: ribbonHistory.endHistoryGroup, setOnHistoryRecordCommitted: ribbonHistory.setOnHistoryRecordCommitted,

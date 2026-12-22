@@ -503,6 +503,50 @@
         edges: { type: "array" },
       }, ["nodes"]),
     },
+    {
+      name: "pdf.markup",
+      title: "PDF 형광펜·밑줄 주석",
+      description: "PDF 문구에 형광펜 또는 밑줄 주석을 설정합니다. 빈 문구는 주석을 지웁니다.",
+      category: "edit",
+      modules: ["PDF"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({
+        text: { type: "string" },
+        style: { type: "string" },
+        color: { type: "string" },
+      }, ["text"]),
+    },
+    {
+      name: "pdf.stamp",
+      title: "PDF 결재 스탬프",
+      description: "PDF 첫 쪽 결재 스탬프 문구를 설정합니다. 빈 문구는 스탬프를 지웁니다.",
+      category: "edit",
+      modules: ["PDF"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ text: { type: "string" } }, ["text"]),
+    },
+    {
+      name: "pdf.watermark",
+      title: "PDF 워터마크",
+      description: "PDF 모든 쪽 워터마크 문구를 설정합니다. 빈 문구는 워터마크를 지웁니다.",
+      category: "edit",
+      modules: ["PDF"],
+      structural: false,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ text: { type: "string" } }, ["text"]),
+    },
+    {
+      name: "pdf.rotate",
+      title: "PDF 페이지 회전",
+      description: "PDF 모든 쪽을 지정한 각도만큼 회전합니다(90의 배수).",
+      category: "edit",
+      modules: ["PDF"],
+      structural: true,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: jsonObjectSchema({ degrees: { type: "integer" } }, ["degrees"]),
+    },
     // ---- 자기 검토(Review) 액션 도구
     {
       name: "copilot.review_edits",
@@ -510,7 +554,7 @@
       title: "변경 사항 자체 검토",
       description: "편집 연산을 적용하기 전에 스키마·좌표·범위·레이아웃·수식 오류를 자체 검토합니다.",
       category: "review",
-      modules: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD"],
+      modules: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
       structural: false,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: jsonObjectSchema({
@@ -696,6 +740,20 @@
       }
       if (Number.isInteger(op.startIndex) && Number.isInteger(op.endIndex) && op.startIndex > op.endIndex) {
         issues.push(`연산 #${index + 1}(doc.replace_paragraphs): startIndex(${op.startIndex})가 endIndex(${op.endIndex})보다 큽니다.`);
+      }
+    } else if (kind === "pdf.markup") {
+      if (typeof op.text !== "string") issues.push(`연산 #${index + 1}(pdf.markup): text가 문자열이어야 합니다.`);
+      if (op.style !== undefined && op.style !== null && op.style !== "" && !["highlight", "underline"].includes(op.style)) {
+        issues.push(`연산 #${index + 1}(pdf.markup): 지원하지 않는 주석 종류입니다.`);
+      }
+      if (op.color !== undefined && op.color !== null && op.color !== "" && !/^#[0-9A-Fa-f]{6}$/.test(String(op.color))) {
+        issues.push(`연산 #${index + 1}(pdf.markup): 색상은 #RRGGBB 형식이어야 합니다.`);
+      }
+    } else if (kind === "pdf.stamp" || kind === "pdf.watermark") {
+      if (typeof op.text !== "string") issues.push(`연산 #${index + 1}(${kind}): text가 문자열이어야 합니다.`);
+    } else if (kind === "pdf.rotate") {
+      if (!Number.isInteger(op.degrees) || op.degrees === 0 || op.degrees % 90 !== 0 || Math.abs(op.degrees) > 360) {
+        issues.push(`연산 #${index + 1}(pdf.rotate): 회전 각도는 0이 아닌 90의 배수여야 합니다.`);
       }
     }
     return issues;

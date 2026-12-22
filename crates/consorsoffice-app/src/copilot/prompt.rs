@@ -573,7 +573,7 @@ fn module_native_edit_constraints(req: &CopilotRunRequest) -> &'static str {
         CopilotModule::Slide => "960x540 경계·겹침 금지.",
         CopilotModule::Base => "레코드 추가 조회는 read_base_records 도구를 사용하세요.",
         CopilotModule::Board => "좌표는 자동 배치됩니다.",
-        CopilotModule::Pdf => "",
+        CopilotModule::Pdf => "PDF는 형광펜·밑줄 주석, 결재 스탬프, 워터마크, 문서 전체 회전만 지원합니다. 쪽 삭제·순서 변경은 지원하지 않습니다.",
     }
 }
 
@@ -607,7 +607,9 @@ fn module_edit_guide(req: &CopilotRunRequest) -> &'static str {
         CopilotModule::Board => {
             "계약: board.add_graph(direction:TB|LR,nodes:[{id,kind,shape?,text}],edges:[{from,to,label?,style?}]). 좌표 자동 배치."
         }
-        CopilotModule::Pdf => "",
+        CopilotModule::Pdf => {
+            "계약: pdf.markup(text,style:highlight|underline,color:#RRGGBB) | pdf.stamp(text) | pdf.watermark(text) | pdf.rotate(degrees, 90의 배수·문서 전체). 빈 text는 해당 주석·스탬프·워터마크를 지웁니다. 쪽 삭제·순서 변경·병합·분할은 지원하지 않습니다."
+        }
     }
 }
 

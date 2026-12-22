@@ -23,7 +23,32 @@ use super::types::{
     MAX_DOC_APPEND_BLOCKS, MAX_DOC_TABLE_COLS, MAX_DOC_TABLE_ROWS, MAX_LLM_LOCATIONS,
     MAX_LLM_OPERATIONS, MAX_PROMPT_CONTEXT_BYTES, MAX_SHEET_WRITE_CELLS, MAX_SLIDES,
     MAX_SLIDE_BULLETS, MIN_CHART_HEIGHT, MIN_CHART_WIDTH,
+    is_valid_a1_coord, is_valid_hex_color, is_valid_range_ref, parse_bounded_range, ChartLegend,
+    ChartType, CopilotCommand, CopilotLocation, CopilotModule, CopilotOperation, CopilotRunRequest,
+    DocBlock, DocReplacement, SheetWriteCell, MAX_CHART_HEIGHT, MAX_CHART_SERIES,
+    MAX_CHART_TITLE_CHARS, MAX_CHART_WIDTH, MAX_DOC_APPEND_BLOCKS, MAX_DOC_TABLE_COLS,
+    MAX_DOC_TABLE_ROWS, MAX_LLM_LOCATIONS, MAX_LLM_OPERATIONS, MAX_PROMPT_CONTEXT_BYTES,
+    MAX_SHEET_WRITE_CELLS, MAX_SLIDES, MAX_SLIDE_BULLETS, MIN_CHART_HEIGHT, MIN_CHART_WIDTH,
 };
+
+const MAX_PDF_MARKUP_CHARS: usize = 200;
+const MAX_PDF_OVERLAY_CHARS: usize = 100;
+
+fn clean_pdf_text(raw: &str, max_chars: usize) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() > max_chars || trimmed.chars().any(char::is_control) {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn opt_pdf_str<'a>(obj: &'a [(String, StrictJsonValue)], key: &str) -> Option<Option<&'a str>> {
+    match StrictJsonValue::get_field(obj, key) {
+        None | Some(StrictJsonValue::Null) => Some(None),
+        Some(StrictJsonValue::Str(s)) => Some(Some(s.as_str())),
+        Some(_) => None,
+    }
+}
 
 /// 검사를 통과한 작업과 버린 작업 수·사유.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -113,7 +138,7 @@ fn op_matches_module(kind: &str, module: CopilotModule) -> bool {
         CopilotModule::Slide => kind.starts_with("slide."),
         CopilotModule::Base => kind.starts_with("base."),
         CopilotModule::Board => kind.starts_with("board."),
-        CopilotModule::Pdf => false,
+        CopilotModule::Pdf => kind.starts_with("pdf."),
     }
 }
 
@@ -1173,6 +1198,59 @@ fn validate_single_operation(
         | "base.update_records"
         | "base.set_view"
         | "board.add_graph" => validate_base_or_board_op(kind, obj),
+        "pdf.markup" => {
+            let text =
+                clean_pdf_text(StrictJsonValue::get_str(obj, "text")?, MAX_PDF_MARKUP_CHARS)?;
+            let style = match opt_pdf_str(obj, "style")? {
+                None => None,
+                Some(raw) => {
+                    let t = raw.trim();
+                    if t.is_empty() {
+                        None
+                    } else if matches!(t, "highlight" | "underline") {
+                        Some(t.to_string())
+                    } else {
+                        return None;
+                    }
+                }
+            };
+            let color = match opt_pdf_str(obj, "color")? {
+                None => None,
+                Some(raw) => {
+                    let t = raw.trim();
+                    if t.is_empty() {
+                        None
+                    } else if is_valid_hex_color(t) {
+                        Some(t.to_string())
+                    } else {
+                        return None;
+                    }
+                }
+            };
+            Some(CopilotOperation::PdfMarkup { text, style, color })
+        }
+        "pdf.stamp" => Some(CopilotOperation::PdfStamp {
+            text: clean_pdf_text(
+                StrictJsonValue::get_str(obj, "text")?,
+                MAX_PDF_OVERLAY_CHARS,
+            )?,
+        }),
+        "pdf.watermark" => Some(CopilotOperation::PdfWatermark {
+            text: clean_pdf_text(
+                StrictJsonValue::get_str(obj, "text")?,
+                MAX_PDF_OVERLAY_CHARS,
+            )?,
+        }),
+        "pdf.rotate" => {
+            let degrees = match StrictJsonValue::get_field(obj, "degrees")? {
+                StrictJsonValue::Number(raw) => raw.parse::<i32>().ok()?,
+                _ => return None,
+            };
+            if degrees == 0 || degrees % 90 != 0 || !(-360..=360).contains(&degrees) {
+                return None;
+            }
+            Some(CopilotOperation::PdfRotate { degrees })
+        }
         _ => None,
     }
 }

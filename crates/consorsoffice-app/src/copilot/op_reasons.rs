@@ -238,6 +238,40 @@ pub fn diagnose_dropped_op(
             }
             format!("{kind}: 대상 필드 또는 개체 사양(960x540 경계)이 올바르지 않습니다.")
         }
+        "pdf.markup" => {
+            let text = StrictJsonValue::get_str(obj, "text").unwrap_or("").trim();
+            if text.chars().count() > 200 || text.chars().any(char::is_control) {
+                return "pdf.markup: 문구는 줄바꿈 없이 200자 이내여야 합니다.".to_string();
+            }
+            if let Some(style) = StrictJsonValue::get_str(obj, "style").map(str::trim) {
+                if !style.is_empty() && !matches!(style, "highlight" | "underline") {
+                    return "pdf.markup: style은 highlight 또는 underline이어야 합니다."
+                        .to_string();
+                }
+            }
+            if let Some(color) = StrictJsonValue::get_str(obj, "color").map(str::trim) {
+                if !color.is_empty() && !super::types::is_valid_hex_color(color) {
+                    return "pdf.markup: color는 #RRGGBB 형식이어야 합니다.".to_string();
+                }
+            }
+            "pdf.markup: 문구·주석 종류·색상 형식이 올바르지 않습니다.".to_string()
+        }
+        "pdf.stamp" | "pdf.watermark" => {
+            let text = StrictJsonValue::get_str(obj, "text").unwrap_or("").trim();
+            if text.chars().count() > 100 || text.chars().any(char::is_control) {
+                format!("{kind}: 문구는 줄바꿈 없이 100자 이내여야 합니다.")
+            } else {
+                format!("{kind}: text 필드가 올바르지 않습니다.")
+            }
+        }
+        "pdf.rotate" => {
+            "pdf.rotate: degrees는 0이 아닌 90의 배수(-360..360)여야 합니다.".to_string()
+        }
+        _ if kind.starts_with("pdf.") => {
+            format!(
+                "{kind}: 지원하지 않는 PDF 연산입니다(주석·스탬프·워터마크·문서 전체 회전만 지원)."
+            )
+        }
         _ => format!("{kind}: 필수 필드, 좌표, 범위 또는 값 상한을 위반했습니다."),
     }
 }

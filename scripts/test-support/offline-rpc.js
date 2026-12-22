@@ -200,7 +200,7 @@
 
   function offlineCopilotRun(doc) {
     const mod = String(doc.module || "DOC").toUpperCase();
-    const mode = mod === "PDF" || doc.mode !== "edit" ? "ask" : "edit";
+    const mode = doc.mode !== "edit" ? "ask" : "edit";
     const prompt = String(doc.prompt || "").trim();
     const ctx = doc.context && typeof doc.context === "object" ? doc.context : {};
 

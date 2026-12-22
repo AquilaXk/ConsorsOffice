@@ -12,7 +12,7 @@
   const ELEMENT_LABELS = Object.freeze({ textbox: "텍스트 상자", textBox: "텍스트 상자", shape: "도형", image: "그림", table: "표", chart: "차트" });
 
   function createCopilotPreview(deps) {
-    const { document, win = host, docBlocksOf, slideDeckState, getActiveSlideIndex, sheetDataStore, getActiveSheetName, getSheetController, extOps } = deps;
+    const { document, win = host, docBlocksOf, slideDeckState, getActiveSlideIndex, sheetDataStore, getActiveSheetName, getSheetController, extOps, pdfOps } = deps;
     const { diffSegments } = host.__CONSORSOFFICE_COPILOT_DIFF__;
     const { clipCodePoints } = host.__CONSORSOFFICE_COPILOT_TEXT__;
     const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
@@ -175,6 +175,7 @@
         else if (mod === "SHEET") sheetEntries(op, entries);
         else if (mod === "BASE") extOps?.baseEntries?.(op, entries, change);
         else if (mod === "BOARD") extOps?.boardEntries?.(op, entries, change);
+        else if (mod === "PDF") pdfOps?.entries?.(op, entries, change);
         if (entries.length > MAX_ENTRIES * 8) break;
       }
       entries.forEach((entry, idx) => {
@@ -230,6 +231,7 @@
       }
       if (mod === "BASE") return extOps?.baseFingerprint?.() || "";
       if (mod === "BOARD") return extOps?.boardFingerprint?.() || "";
+      if (mod === "PDF") return pdfOps?.fingerprint?.() || "";
       return "";
     }
 

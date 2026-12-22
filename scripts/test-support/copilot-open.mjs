@@ -3,7 +3,7 @@
 import { createWorkspaceHarness, flushAsyncTurns } from "../webui-dom-harness.mjs";
 import { REDUCED_MOTION, FULL_MOTION } from "./copilot-accept.mjs";
 
-export async function open({ run, module = "DOC", motion = false, streaming = false, extra = {} }) {
+export async function open({ run, module = "DOC", motion = false, streaming = false, extra = {}, shellCommands }) {
   const seen = [];
   const clock = { now: 0 };
   const testIpc = async (command, payload, options) => {
@@ -31,6 +31,7 @@ export async function open({ run, module = "DOC", motion = false, streaming = fa
     // The animation reads time from `performance.now`; the harness's timers are virtual, so the clock is advanced with them.
     hostEnvExtras: { performance: { now: () => clock.now }, ...extra },
     testIpc,
+    ...(shellCommands ? { shellCommands } : {}),
   });
   const { document, userClick, advanceTimers } = harness;
   await flushAsyncTurns(12);

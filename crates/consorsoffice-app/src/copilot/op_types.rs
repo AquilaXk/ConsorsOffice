@@ -331,6 +331,20 @@ pub enum CopilotOperation {
         nodes: Vec<BoardGraphNode>,
         edges: Vec<BoardGraphEdge>,
     },
+    PdfMarkup {
+        text: String,
+        style: Option<String>,
+        color: Option<String>,
+    },
+    PdfStamp {
+        text: String,
+    },
+    PdfWatermark {
+        text: String,
+    },
+    PdfRotate {
+        degrees: i32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

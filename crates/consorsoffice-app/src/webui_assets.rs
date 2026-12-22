@@ -211,6 +211,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "doc-text-fx.js",
     "doc-toc.js",
     "doc-view-pages.js",
+    "doc-window-actions.js",
     "doc-word-blocks.js",
     "doc-word-columns.js",
     "doc-word-commands.js",

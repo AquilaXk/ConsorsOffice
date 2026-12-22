@@ -469,6 +469,18 @@ impl WindowRegistry {
             .filter(|w| w.kind != WindowKind::Start)
             .count()
     }
+
+    /// Labels of the document windows (everything but the start screen) in a stable order.
+    pub fn document_labels(&self) -> Vec<String> {
+        let mut labels: Vec<String> = self
+            .windows
+            .iter()
+            .filter(|(_, w)| w.kind != WindowKind::Start)
+            .map(|(label, _)| label.clone())
+            .collect();
+        labels.sort();
+        labels
+    }
 }
 
 /// Bytes and display name queued for a window that is about to load its document. The path is not
@@ -900,6 +912,14 @@ mod tests {
         reg.register("doc-1-a", WindowKind::Pdf);
         assert_eq!((reg.len(), reg.document_window_count()), (2, 1));
         assert_eq!(reg.kind("doc-1-a"), Some(WindowKind::Pdf));
+        assert_eq!(reg.document_labels(), vec!["doc-1-a".to_string()]);
+        reg.register("main-2", WindowKind::Start);
+        reg.register("doc-0-b", WindowKind::Doc);
+        assert_eq!(
+            reg.document_labels(),
+            vec!["doc-0-b".to_string(), "doc-1-a".to_string()],
+            "start windows are left out and the order is stable"
+        );
     }
 
     #[test]

@@ -211,6 +211,7 @@
 
     function dispatchStudioIconCmd(cmd, editor, onStudioCmd) {
       if (!cmd) return;
+      if (host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run(cmd)) return;
       // These two inspect the page's own fallback DOM: with the embedded editor active that DOM is hidden and a scan would report a false "clean".
       if (EMBED_BLIND_TOOLS.has(cmd) && getActiveModule() === "HWP" && getHwpHost?.()?.isEmbedActive()) return;
       if (TOOL_DIALOGS[cmd]) openToolDialog(TOOL_DIALOGS[cmd]);

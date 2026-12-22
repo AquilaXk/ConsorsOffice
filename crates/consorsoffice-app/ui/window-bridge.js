@@ -193,6 +193,31 @@
       return false;
     }
 
+    // Opens a second window on the same document: `createRecord(id)` stores the content under the
+    // new window id, then the new window restores it through its `recover` launch parameter.
+    async function duplicateDocument(createRecord) {
+      if (!canSpawnWindows()) return false;
+      const kind = activeKind();
+      if (!NEW_KINDS.includes(kind)) return false;
+      const id = randomId(env);
+      const saved = await Promise.resolve(typeof createRecord === "function" ? createRecord(id) : false).catch(() => false);
+      if (!saved) return false;
+      if (desktopAvailable()) {
+        await shell("openDocumentWindow", { kind, recover: id });
+        finishStartWindow();
+      } else {
+        openPopup(kind, "", id);
+      }
+      return true;
+    }
+
+    // `tile` (모두 정렬) or `side-by-side` (나란히 보기); returns how many document windows moved.
+    async function arrangeDocumentWindows(mode) {
+      if (!desktopAvailable()) return 0;
+      const count = await shell("arrangeDocumentWindows", { mode: String(mode || "") });
+      return Number.isInteger(count) && count > 0 ? count : 0;
+    }
+
     async function spawnWithFile(file) {
       const fileName = baseName(file?.name);
       const kind = kindForFileName(fileName);
@@ -668,7 +693,7 @@
     return {
       launch, module, isStart, isManaged: () => managed, canSpawnWindows, desktopAvailable,
       start, bindUi, refresh, setDocumentName, setDirty, getDocumentName, getTitles, applyTitles,
-      newDocument, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents, getRecents: () => recentEntries.slice(), refreshRecoveries, discardRecoveryEntry,
+      newDocument, duplicateDocument, arrangeDocumentWindows, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents, getRecents: () => recentEntries.slice(), refreshRecoveries, discardRecoveryEntry,
       requestClose, requestQuit, closeWindow, requestOpenFile, chooseRecent, clearRecents, routeFile, applyLaunch, loadPending, bindStatusTooltips, runSmoke,
     };
   }

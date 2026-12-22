@@ -48,6 +48,9 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     sc!("view:doc-reading", "읽기 모드", "view-reading"),
     sc!("view:doc-multipage", "여러 페이지", "view-multipage"),
     sc!("view:doc-fullscreen", "전체 화면", "view-fullscreen"),
+    sc!("view:doc-new-window", "새 창", "view-new-window"),
+    sc!("view:doc-arrange-all", "모두 정렬", "view-arrange-all"),
+    sc!("view:doc-side-by-side", "나란히 보기", "view-side-by-side"),
     // 삽입
     sc!("insert:doc-textbox", "텍스트 상자", "insert-textbox"),
     sc!("insert:doc-wordart", "WordArt…", "insert-wordart"),

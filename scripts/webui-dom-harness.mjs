@@ -241,6 +241,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/consorsoffice-app/ui/office-props.js",
   "../crates/consorsoffice-app/ui/office-password.js",
   "../crates/consorsoffice-app/ui/doc-compare.js",
+  "../crates/consorsoffice-app/ui/doc-window-actions.js",
   "../crates/consorsoffice-app/ui/workspace-tools-chrome.js",
   "../crates/consorsoffice-app/ui/workspace-tools.js",
   "../crates/consorsoffice-app/ui/workspace-panels.js",

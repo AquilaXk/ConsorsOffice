@@ -44,6 +44,60 @@ fn size_is_limited_to_85_percent_of_the_work_area_but_keeps_the_minimum() {
 }
 
 #[test]
+fn tile_arranges_document_windows_in_a_grid_that_fills_the_work_area() {
+    let work = ((0.0, 0.0), (1000.0, 800.0));
+    assert_eq!(
+        arrange_rects(work, 0, ArrangeMode::Tile),
+        Vec::new(),
+        "no windows, no rectangles"
+    );
+    assert_eq!(
+        arrange_rects(work, 1, ArrangeMode::Tile),
+        vec![((0.0, 0.0), (1000.0, 800.0))]
+    );
+    assert_eq!(
+        arrange_rects(work, 2, ArrangeMode::Tile),
+        vec![((0.0, 0.0), (500.0, 800.0)), ((500.0, 0.0), (500.0, 800.0))]
+    );
+    assert_eq!(
+        arrange_rects(work, 4, ArrangeMode::Tile),
+        vec![
+            ((0.0, 0.0), (500.0, 400.0)),
+            ((500.0, 0.0), (500.0, 400.0)),
+            ((0.0, 400.0), (500.0, 400.0)),
+            ((500.0, 400.0), (500.0, 400.0))
+        ]
+    );
+    // 3 windows: two columns and two rows, the last cell stays empty.
+    assert_eq!(
+        arrange_rects(work, 3, ArrangeMode::Tile),
+        vec![
+            ((0.0, 0.0), (500.0, 400.0)),
+            ((500.0, 0.0), (500.0, 400.0)),
+            ((0.0, 400.0), (500.0, 400.0))
+        ]
+    );
+}
+
+#[test]
+fn side_by_side_gives_each_document_window_a_column_and_needs_two_windows() {
+    let work = ((10.0, 20.0), (1000.0, 800.0));
+    assert_eq!(arrange_rects(work, 1, ArrangeMode::SideBySide), Vec::new());
+    assert_eq!(
+        arrange_rects(work, 2, ArrangeMode::SideBySide),
+        vec![
+            ((10.0, 20.0), (500.0, 800.0)),
+            ((510.0, 20.0), (500.0, 800.0))
+        ]
+    );
+    assert_eq!(
+        arrange_rects(work, 3, ArrangeMode::SideBySide)[2],
+        ((676.0, 20.0), (333.0, 800.0)),
+        "the work area is divided into equal columns"
+    );
+}
+
+#[test]
 fn open_outcomes_and_errors_serialize_without_paths() {
     assert_eq!(
         serde_json::to_string(&OpenOutcome::OPENED).unwrap(),
@@ -80,7 +134,7 @@ fn window_command_signatures_never_carry_a_path() {
         );
         checked += 1;
     }
-    assert_eq!(checked, 11, "every window command is covered");
+    assert_eq!(checked, 12, "every window command is covered");
 }
 
 fn scratch_dir(tag: &str) -> PathBuf {

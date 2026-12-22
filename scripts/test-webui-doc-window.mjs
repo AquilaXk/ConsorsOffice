@@ -1,0 +1,227 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { typeIntoDocParagraph, createMemoryStorage } from "./test-support/modules.mjs";
+
+// Document window commands (PD-561): 보기 ▸ 새 창 opens a second window on the same document,
+// 모두 정렬 and 나란히 보기 ask the desktop shell to lay the open document windows out.
+
+function recordingShell(overrides = {}) {
+  const calls = [];
+  const commands = {};
+  for (const name of [
+    "open_document_window", "arrange_document_windows", "open_file_in_new_window", "take_pending_open",
+    "report_window_state", "close_current_window", "list_recent_documents", "clear_recent_documents",
+    "open_recent_document", "report_menu_state", "end_close_prompt", "ack_close_prompt", "confirm_close",
+    "quit_app", "abandon_tracked_open",
+  ]) {
+    commands[name] = (args) => {
+      calls.push({ name, args });
+      return overrides[name] ? overrides[name](args) : null;
+    };
+  }
+  for (const name of ["save_recovery_snapshot", "list_recovery_snapshots", "load_recovery_snapshot", "delete_recovery_snapshot"]) {
+    commands[name] = (args) => {
+      calls.push({ name, args });
+      return overrides[name] ? overrides[name](args) : null;
+    };
+  }
+  const named = (name) => calls.filter((c) => c.name === name);
+  return { commands, calls, named };
+}
+
+async function openWindow(search, shellOverrides = {}, options = {}) {
+  const shell = recordingShell(shellOverrides);
+  const harness = await createWorkspaceHarness({
+    search,
+    shellCommands: shell.commands,
+    localStorage: options.localStorage ?? createMemoryStorage(),
+    ...options.harness,
+  });
+  return { ...harness, shell };
+}
+
+const menuItem = (document, cmd) => document.querySelector(`.md-item[data-studio-menu-cmd="${cmd}"]`);
+const shown = (el) => Boolean(el) && !el.closest("[hidden]");
+
+test("the document view menu has 새 창, 모두 정렬 and 나란히 보기 and other windows do not show them", async () => {
+  const doc = await openWindow("?module=DOC&win=w-doc-window-menu");
+  const items = [["view-new-window", "새 창"], ["view-arrange-all", "모두 정렬"], ["view-side-by-side", "나란히 보기"]];
+  for (const [cmd, label] of items) {
+    const item = menuItem(doc.document, cmd);
+    assert.ok(item, `${cmd} item exists`);
+    assert.equal(shown(item), true, `${cmd} is shown in the document window`);
+    assert.equal(item.querySelector(".md-label").textContent, label);
+    assert.equal(item.getAttribute("aria-disabled"), "false");
+  }
+  for (const mod of ["HWP", "SHEET", "SLIDE", "PDF", "BASE", "BOARD"]) {
+    const other = await openWindow(`?module=${mod}&win=w-doc-window-${mod}`);
+    for (const [cmd] of items) {
+      assert.equal(shown(menuItem(other.document, cmd)), false, `${mod} hides ${cmd}`);
+    }
+  }
+});
+
+test("새 창 stores a copy of the document under a new window id and opens a document window for it", async () => {
+  const saved = [];
+  const opened = [];
+  const deleted = [];
+  const { document, shell, host } = await openWindow(
+    "?module=DOC&win=w-source-doc",
+    {
+      save_recovery_snapshot: (args) => { saved.push(args); return true; },
+      delete_recovery_snapshot: (args) => { deleted.push(args); return true; },
+      open_document_window: (args) => { opened.push(args); return { windowId: "w-new-doc" }; },
+    },
+  );
+  typeIntoDocParagraph(document, "복제할 본문");
+  await flushAsyncTurns(5);
+  menuItem(document, "view-new-window").click();
+  await flushAsyncTurns(10);
+
+  assert.equal(saved.length, 1, "one copy record is stored");
+  const record = saved[0];
+  assert.match(record.id, /^[A-Za-z0-9_-]{1,64}$/);
+  assert.notEqual(record.id, "w-source-doc");
+  assert.equal(record.module, "DOC");
+  assert.equal(record.title, "제목 없음");
+  const payload = JSON.parse(record.payloadJson);
+  assert.equal(payload.version, 1);
+  assert.equal(payload.dirty, true, "the edited source is copied as unsaved");
+  assert.equal(typeof payload.baseline, "string");
+  assert.equal(typeof payload.titles, "object");
+  assert.match(JSON.stringify(payload.snapshot), /복제할 본문/);
+  assert.deepEqual(opened, [{ kind: "DOC", recover: record.id }]);
+  assert.deepEqual(deleted, [], "the source window's own recovery record stays");
+
+  // The same action from the native macOS menu runs the page item.
+  menuItem(document, "view-new-window").click();
+  await flushAsyncTurns(10);
+  assert.equal(saved.length, 2);
+  assert.equal(opened.length, 2);
+  assert.notEqual(saved[1].id, saved[0].id, "each new window gets its own id");
+
+  host.__CONSORSOFFICE_NATIVE_MENU__("view:doc-new-window");
+  await flushAsyncTurns(10);
+  assert.equal(saved.length, 3);
+  assert.equal(opened.length, 3);
+  assert.equal(opened[2].kind, "DOC");
+  assert.equal(shell.named("delete_recovery_snapshot").length, 0);
+});
+
+test("a clean document is copied with its saved baseline and no dirty flag", async () => {
+  const saved = [];
+  const { document } = await openWindow(
+    "?module=DOC&win=w-clean-source",
+    {
+      save_recovery_snapshot: (args) => { saved.push(args); return true; },
+      open_document_window: () => null,
+    },
+  );
+  menuItem(document, "view-new-window").click();
+  await flushAsyncTurns(10);
+  assert.equal(saved.length, 1);
+  const payload = JSON.parse(saved[0].payloadJson);
+  assert.equal(payload.dirty, false);
+  assert.equal(typeof payload.baseline, "string");
+});
+
+test("모두 정렬 and 나란히 보기 ask the shell to arrange the document windows and report the count", async () => {
+  const arranged = [];
+  const { document } = await openWindow(
+    "?module=DOC&win=w-arrange-doc",
+    {
+      arrange_document_windows: (args) => { arranged.push(args); return args.mode === "tile" ? 3 : 2; },
+    },
+  );
+  const feedback = document.getElementById("status-command-feedback");
+  menuItem(document, "view-arrange-all").click();
+  await flushAsyncTurns(10);
+  assert.deepEqual(arranged.at(-1), { mode: "tile" });
+  assert.equal(feedback.textContent, "3개 문서 창을 모두 정렬했습니다");
+
+  menuItem(document, "view-side-by-side").click();
+  await flushAsyncTurns(10);
+  assert.deepEqual(arranged.at(-1), { mode: "side-by-side" });
+  assert.equal(feedback.textContent, "2개 문서 창을 나란히 배치했습니다");
+
+  document.defaultView.__CONSORSOFFICE_NATIVE_MENU__("view:doc-arrange-all");
+  await flushAsyncTurns(10);
+  assert.deepEqual(arranged.at(-1), { mode: "tile" });
+});
+
+test("나란히 보기 tells the user when there are fewer than two document windows", async () => {
+  const { document } = await openWindow(
+    "?module=DOC&win=w-arrange-one",
+    { arrange_document_windows: () => 0 },
+  );
+  menuItem(document, "view-side-by-side").click();
+  await flushAsyncTurns(10);
+  assert.equal(document.getElementById("status-command-feedback").textContent, "나란히 볼 문서 창이 2개 이상 있어야 합니다");
+  menuItem(document, "view-arrange-all").click();
+  await flushAsyncTurns(10);
+  assert.equal(document.getElementById("status-command-feedback").textContent, "정렬할 문서 창이 없습니다");
+});
+
+test("without the desktop shell the document window commands explain where they work", async () => {
+  const opened = [];
+  const storage = createMemoryStorage();
+  const { document } = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-serve-doc",
+    protocol: "http:",
+    open: (url, target, features) => { opened.push({ url, target, features }); return {}; },
+    localStorage: storage,
+  });
+  const feedback = document.getElementById("status-command-feedback");
+  menuItem(document, "view-arrange-all").click();
+  await flushAsyncTurns(10);
+  assert.equal(feedback.textContent, "창 정렬은 데스크톱 앱에서 사용할 수 있습니다");
+
+  menuItem(document, "view-new-window").click();
+  await flushAsyncTurns(20);
+  assert.equal(opened.length, 1, "the browser fallback opens a popup window");
+  assert.match(opened[0].url, /^\?module=DOC&win=[A-Za-z0-9_-]+&recover=[A-Za-z0-9_-]+$/);
+  const recoverId = new URLSearchParams(opened[0].url.split("?")[1]).get("recover");
+  const stored = JSON.parse(storage.getItem("consorsoffice.workspace.autosave.v1." + recoverId));
+  assert.equal(stored.version, 1);
+  assert.equal(stored.snapshot.activeModule, "DOC");
+});
+
+test("the second window restores the copied document and later edits stay independent", async () => {
+  const records = new Map();
+  const deleted = [];
+  const source = await openWindow(
+    "?module=DOC&win=w-source-copy",
+    {
+      save_recovery_snapshot: (args) => { records.set(args.id, args); return true; },
+      delete_recovery_snapshot: (args) => { deleted.push(args.id); records.delete(args.id); return true; },
+      open_document_window: () => null,
+    },
+  );
+  typeIntoDocParagraph(source.document, "원본 본문");
+  await flushAsyncTurns(5);
+  menuItem(source.document, "view-new-window").click();
+  await flushAsyncTurns(10);
+  const copyId = [...records.keys()][0];
+  assert.ok(copyId, "the copy record was stored");
+  const saved = [...records.values()][0];
+  assert.match(saved.payloadJson, /원본 본문/);
+
+  const copy = await openWindow(
+    `?module=DOC&win=w-copy-window&recover=${copyId}`,
+    {
+      load_recovery_snapshot: (args) => (records.has(args.id) ? { payloadJson: records.get(args.id).payloadJson } : null),
+      save_recovery_snapshot: (args) => { records.set(args.id, args); return true; },
+      delete_recovery_snapshot: (args) => { deleted.push(args.id); records.delete(args.id); return true; },
+    },
+  );
+  await flushAsyncTurns(20);
+  assert.match(copy.document.getElementById("doc-editor").textContent, /원본 본문/);
+  assert.ok(records.has("w-copy-window"), "the copy window adopts the record under its own id");
+  assert.ok(deleted.includes(copyId), "the temporary copy record is removed after adoption");
+
+  typeIntoDocParagraph(copy.document, "복사본 수정");
+  await flushAsyncTurns(10);
+  assert.match(copy.document.getElementById("doc-editor").textContent, /복사본 수정/);
+  assert.doesNotMatch(source.document.getElementById("doc-editor").textContent, /복사본 수정/, "edits in the two windows do not sync");
+});

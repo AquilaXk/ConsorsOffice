@@ -576,6 +576,7 @@ fn main() {
             open_link::open_link,
             update_install::install_update,
             window_commands::open_document_window,
+            window_commands::arrange_document_windows,
             window_commands::open_file_in_new_window,
             window_commands::take_pending_open,
             window_commands::abandon_tracked_open,

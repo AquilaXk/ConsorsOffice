@@ -68,6 +68,7 @@
   // the native dialogs, file reads and the path registry; the page only sees names, kinds and bytes.
   const WINDOW_COMMANDS = Object.freeze({
     openDocumentWindow: "open_document_window",
+    arrangeDocumentWindows: "arrange_document_windows",
     openFileInNewWindow: "open_file_in_new_window",
     takePendingOpen: "take_pending_open",
     abandonTrackedOpen: "abandon_tracked_open",

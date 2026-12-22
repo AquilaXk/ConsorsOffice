@@ -183,6 +183,13 @@
     onMenuContext: (commandModule) => shellChrome.pushMenuState(commandModule), onMenuItemsApplied: () => { docTable.syncMenu(); sheetController?.syncCfClearMenu?.(); },
   });
 
+  host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__ = host.__CONSORSOFFICE_CREATE_DOC_WINDOW_ACTIONS__?.({
+    windowBridge,
+    getActiveModule: () => activeModule,
+    duplicateRecord: (id) => workspaceSession.duplicateRecord(id),
+    setStatusFeedback: (text) => setStatusFeedback(text),
+  });
+
   slideStudio = host.__CONSORSOFFICE_CREATE_SLIDE_STUDIO__({
     document, invokeIpc, createEmptySlideStyleFields, slideDeckState, getActiveModule: () => activeModule,
     getActiveSlideIndex: () => activeSlideIndex, getPanels: () => workspacePanels,

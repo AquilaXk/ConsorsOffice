@@ -43,6 +43,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     "smart-diagnose": [...RIBBON_MODULES, "CONV"], "scrub-pii": [...RIBBON_MODULES, "CONV"],
     "security-audit": [...RIBBON_MODULES, "CONV"], "bench-run": [...RIBBON_MODULES, "CONV"],
     "view-outline": [...RIBBON_MODULES, "CONV"],
+    "view-new-window": ["DOC"], "view-arrange-all": ["DOC"], "view-side-by-side": ["DOC"],
     "copilot-toggle": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     "copilot-inline": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     find: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], replace: ["DOC", "HWP", "SHEET", "SLIDE", "BASE"], print: ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
@@ -609,6 +610,44 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       return saved;
     }
 
+    // A second window on the same document ("새 창"): the current content is stored under the new
+    // window id before that window opens, and the new window restores it through its `recover` id.
+    // The source window's own record stays untouched; the copy keeps the source's saved baseline, so
+    // it shows unsaved only when the source did. Edits in the two windows do not sync.
+    function duplicateRecord(targetId) {
+      if (discarded) return Promise.resolve(false);
+      const id = String(targetId || "");
+      if (!id) return Promise.resolve(false);
+      const desktopRec = desktopRecovery();
+      const recHelper = recoveryMod();
+      const snap = captureWorkspaceSnapshot(false);
+      const savedAt = Date.now();
+      const record = {
+        version: AUTOSAVE_SCHEMA_VERSION,
+        savedAt,
+        dirty: hasUnsavedChanges(),
+        baseline: baselineHash,
+        titles: typeof deps.getTitles === "function" ? deps.getTitles() : undefined,
+        snapshot: snap,
+        workbookProtect: workbookProtectOf(),
+      };
+      const serialized = JSON.stringify(record);
+      const modName = typeof deps.getRecoveryModule === "function" ? deps.getRecoveryModule() : getActiveModule();
+      const title = typeof deps.getDocumentTitle === "function" ? deps.getDocumentTitle() : "제목 없음";
+      if (desktopRec) {
+        return desktopRec.save({ id, module: modName, title, savedAt, payloadJson: serialized }).then(() => true, () => false);
+      }
+      const storage = resolveStorage();
+      if (!storage) return Promise.resolve(false);
+      try {
+        if (recHelper) return Promise.resolve(recHelper.pruneAndStoreBrowserRecord(storage, { id, module: modName, title, savedAt }, serialized, savedAt, ""));
+        storage.setItem(AUTOSAVE_STORAGE_KEY + "." + id, serialized);
+        return Promise.resolve(true);
+      } catch {
+        return Promise.resolve(false);
+      }
+    }
+
     function flushAutosaveNow(options = {}) {
       if (autosaveTimer !== null) host.clearTimeout?.(autosaveTimer);
       autosaveTimer = null;
@@ -956,7 +995,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     });
 
     return {
-      noteActivity, flushAutosaveNow, establishBaseline, markSaved, setExternalDirty, restoreFromStorage,
+      noteActivity, flushAutosaveNow, duplicateRecord, establishBaseline, markSaved, setExternalDirty, restoreFromStorage,
       installActivityTracking, applyModuleContext, runClipboardCommand, insertTextAtSelection,
       handleShortcutKeydown, runForwardedShortcut, isMacClient, forwardedKeys, discardStoredState,
       applyPlatformChrome, showBootstrapError, hideBootstrapError, isDirty: hasUnsavedChanges, settle,

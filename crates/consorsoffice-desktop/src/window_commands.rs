@@ -31,7 +31,8 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 use tauri::webview::PageLoadEvent;
 use tauri::{
-    AppHandle, DragDropEvent, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, DragDropEvent, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 
@@ -224,8 +225,58 @@ pub fn clamp_size(work: (f64, f64), size: (f64, f64), min: (f64, f64)) -> (f64, 
     )
 }
 
-fn monitor_logical_work_area(app: &AppHandle) -> Option<WorkArea> {
-    let monitor = app.primary_monitor().ok().flatten()?;
+/// How `arrange_document_windows` lays out the open document windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArrangeMode {
+    /// Every document window gets a cell of a grid that fills the work area (모두 정렬).
+    Tile,
+    /// Every document window gets a column of the work area (나란히 보기, at least two windows).
+    SideBySide,
+}
+
+/// Work-area rectangles `((x, y), (width, height))` for `count` document windows in logical pixels.
+pub fn arrange_rects(
+    work: ((f64, f64), (f64, f64)),
+    count: usize,
+    mode: ArrangeMode,
+) -> Vec<((f64, f64), (f64, f64))> {
+    let ((origin_x, origin_y), (work_w, work_h)) = work;
+    if count == 0 || work_w <= 0.0 || work_h <= 0.0 {
+        return Vec::new();
+    }
+    match mode {
+        ArrangeMode::Tile => {
+            let cols = ((count as f64).sqrt().ceil() as usize).max(1);
+            let rows = count.div_ceil(cols);
+            let cell_w = (work_w / cols as f64).floor().max(1.0);
+            let cell_h = (work_h / rows as f64).floor().max(1.0);
+            (0..count)
+                .map(|i| {
+                    let col = i % cols;
+                    let row = i / cols;
+                    (
+                        (
+                            origin_x + cell_w * col as f64,
+                            origin_y + cell_h * row as f64,
+                        ),
+                        (cell_w, cell_h),
+                    )
+                })
+                .collect()
+        }
+        ArrangeMode::SideBySide => {
+            if count < 2 {
+                return Vec::new();
+            }
+            let width = (work_w / count as f64).floor().max(1.0);
+            (0..count)
+                .map(|i| ((origin_x + width * i as f64, origin_y), (width, work_h)))
+                .collect()
+        }
+    }
+}
+
+fn work_area_of(monitor: &tauri::Monitor) -> Option<WorkArea> {
     let scale = monitor.scale_factor();
     if scale <= 0.0 {
         return None;
@@ -241,6 +292,19 @@ fn monitor_logical_work_area(app: &AppHandle) -> Option<WorkArea> {
             f64::from(area.size.height) / scale,
         ),
     })
+}
+
+fn monitor_logical_work_area(app: &AppHandle) -> Option<WorkArea> {
+    work_area_of(&app.primary_monitor().ok().flatten()?)
+}
+
+fn window_logical_work_area(window: &WebviewWindow) -> Option<WorkArea> {
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())?;
+    work_area_of(&monitor)
 }
 
 fn build_window(
@@ -822,6 +886,54 @@ pub async fn open_document_window(
     }
     .map_err(WindowError::new)?;
     Ok(OpenOutcome::OPENED)
+}
+
+/// Lays out the open document windows in the current monitor's work area: `tile` (모두 정렬) fills a
+/// grid, `side-by-side` (나란히 보기) gives every window a column. Returns how many windows were
+/// placed; `side-by-side` with fewer than two document windows places none.
+#[tauri::command]
+pub async fn arrange_document_windows(
+    _caller: ShellCaller,
+    app: AppHandle,
+    window: WebviewWindow,
+    mode: String,
+) -> Result<usize, WindowError> {
+    let mode = match mode.trim() {
+        "tile" => ArrangeMode::Tile,
+        "side-by-side" => ArrangeMode::SideBySide,
+        _ => return Err(WindowError::new("알 수 없는 창 정렬 방식입니다.")),
+    };
+    let work = window_logical_work_area(&window)
+        .ok_or_else(|| WindowError::new("화면 작업 영역을 확인하지 못했습니다."))?;
+    let labels: Vec<String> = {
+        let state = app.state::<AppWindows>();
+        let registry = locked(&state.registry);
+        registry
+            .document_labels()
+            .into_iter()
+            .filter(|label| app.get_webview_window(label).is_some())
+            .collect()
+    };
+    let rects = arrange_rects(
+        ((work.origin.0, work.origin.1), (work.size.0, work.size.1)),
+        labels.len(),
+        mode,
+    );
+    for (label, ((x, y), (width, height))) in labels.iter().zip(rects) {
+        let Some(target) = app.get_webview_window(label) else {
+            continue;
+        };
+        if target.is_maximized().unwrap_or(false) {
+            let _ = target.unmaximize();
+        }
+        if target.is_minimized().unwrap_or(false) {
+            let _ = target.unminimize();
+        }
+        let _ = target.set_position(LogicalPosition::new(x, y));
+        let _ = target.set_size(LogicalSize::new(width, height));
+        let _ = target.show();
+    }
+    Ok(labels.len())
 }
 
 /// Extensions shown in the native file-open dialog (must match `WindowKind::for_extension`).

@@ -48,27 +48,57 @@ test("alignment applies to list items", async () => {
   assert.deepEqual(saved(h).map((blk) => blk.align), ["right", undefined]);
 });
 
-test("distribute and divide alignment are kept per paragraph, saved as justify, and the user is told", async () => {
+test("distribute is saved as distribute, divide stays justified, and the user is told only for the approximation", async () => {
   const h = await createRunHarness([p("배분"), p("나눔"), p("그대로")]);
   const [a, b] = h.blocks;
   await selectAcross(h, a, a);
   await click(h, "btn-align-distribute");
   assert.equal(a.dataset.eoAlign, "distribute");
   assert.equal(a.style.textAlign, "justify");
-  assert.match(feedback(h), /균등 분할은 저장할 때 양쪽 맞춤으로/);
+  assert.equal(a.style.textAlignLast, "justify");
+  assert.doesNotMatch(feedback(h), /저장할 때 양쪽 맞춤으로/);
   await selectAcross(h, b, b);
   await click(h, "btn-align-divide");
   assert.equal(b.dataset.eoAlign, "divide");
-  assert.deepEqual(saved(h).map((blk) => blk.align), ["justify", "justify", undefined]);
+  assert.match(feedback(h), /나눔 정렬은 저장할 때 양쪽 정렬로/);
+  assert.deepEqual(saved(h).map((blk) => blk.align), ["distribute", "justify", undefined]);
 
   await selectAcross(h, a, a);
   assert.equal(h.document.getElementById("btn-align-distribute").classList.contains("active"), true, "the button follows the paragraph");
-  h.userClick(studioItem(h.document, "studio-save"));
-  await flushAsyncTurns(15);
-  assert.match(feedback(h), /균등 분할·나눔 정렬 2개 문단은 양쪽 맞춤으로 저장/);
-
   await click(h, "btn-align-left");
   assert.equal(a.dataset.eoAlign, undefined, "a plain alignment clears the approximation mark");
+  assert.equal(a.style.textAlignLast, "");
+});
+
+test("distribute is saved and reopened for table cell paragraphs", async () => {
+  const h = await createRunHarness([p("본문")]);
+  h.editor.innerHTML =
+    '<table class="doc-inline-table"><tbody><tr><td>' +
+    '<p style="text-align:justify;text-align-last:justify" data-eo-align="distribute">배분 셀</p>' +
+    '<p style="text-align:center">가운데 셀</p>' +
+    "</td></tr></tbody></table>";
+  const blocks = saved(h);
+  const table = blocks.find((block) => block.type === "table");
+  const cell = table?.cellParagraphs?.find((entry) => entry.row === 0 && entry.col === 0);
+  assert.equal(cell?.paragraphs?.[0]?.align, "distribute");
+  assert.equal(cell?.paragraphs?.[1]?.align, "center");
+
+  const dtRuns = h.host.__CONSORSOFFICE_DOC_TABLE_RUNS__;
+  const helpers = {
+    textSpec: (v) => ({ tag: "text", text: v }),
+    elSpec: (tag, children, style) => ({ tag, children: children || [], style: style || {} }),
+    runSpecs: (runs) => runs.map((item) => ({ tag: "text", text: item.text })),
+    imageSpec: (item) => item,
+    cellInlineSpecs: (text) => [{ tag: "text", text }],
+  };
+  const one = dtRuns.buildCellChildrenSpecs("배분 셀", null, { paragraphs: [cell.paragraphs[0]] }, [], helpers);
+  assert.equal(one.cellStyle.textAlign, "justify");
+  assert.equal(one.cellStyle.textAlignLast, "justify");
+  assert.equal(one.cellData.eoAlign, "distribute");
+  const many = dtRuns.buildCellChildrenSpecs("배분 셀\n가운데 셀", null, cell, [], helpers);
+  assert.equal(many.children[0].style.textAlign, "justify");
+  assert.equal(many.children[0].style.textAlignLast, "justify");
+  assert.equal(many.children[0].data.eoAlign, "distribute");
 });
 
 test("alignment without a selection says what to do and changes nothing", async () => {

@@ -12,7 +12,17 @@
   const PX_RE = /^(-?\d+(?:\.\d+)?)px$/i;
   const PT_RE = /^(-?\d+(?:\.\d+)?)pt$/i;
   const BLOCK_CELL_TAGS = new Set(["P", "DIV", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "BLOCKQUOTE", "PRE"]);
-  const NON_DEFAULT_CELL_ALIGNS = new Set(["center", "right", "justify"]);
+  const NON_DEFAULT_CELL_ALIGNS = new Set(["center", "right", "justify", "distribute"]);
+  function alignStyleOf(align) {
+    if (align === "distribute") return { textAlign: "justify", textAlignLast: "justify" };
+    return align ? { textAlign: align } : {};
+  }
+  function alignDataOf(align) {
+    return align === "distribute" ? { eoAlign: "distribute" } : {};
+  }
+  function alignOfNode(node) {
+    return node?.dataset?.eoAlign === "distribute" ? "distribute" : null;
+  }
 
   function twipsToPx(twips) {
     return String(Math.round(twips * PX_PER_TWIP * 1000) / 1000) + "px";
@@ -170,7 +180,7 @@
 
   function extractCellParagraphsRaw(cell, helpers) {
     const { isSkippedElement, styleFormat, normalizeAlign, parseLineSpacing, applyFmtFields, sameFormat } = helpers;
-    const cellAlign = normalizeAlign(cell.style?.textAlign);
+    const cellAlign = alignOfNode(cell) || normalizeAlign(cell.style?.textAlign);
     const cellLs = parseLineSpacing(cell.style?.lineHeight || "");
     const lineKinds = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
     const cellKind = lineKinds?.specialOf(cell) || null;
@@ -230,7 +240,7 @@
       if (child.nodeType === 1 && BLOCK_CELL_TAGS.has((child.tagName || "").toUpperCase())) {
         hasBlockChild = true;
         flushInline();
-        const blkAlign = normalizeAlign(child.style?.textAlign) || cellAlign;
+        const blkAlign = alignOfNode(child) || normalizeAlign(child.style?.textAlign) || cellAlign;
         const blkLs = parseLineSpacing(child.style?.lineHeight || "") || cellLs;
         const blkFmt = styleFormat(child, { bold: false, italic: false, underline: false, strike: false });
         const dr = host.__CONSORSOFFICE_DOC_RUNS__, st = child.style || {};
@@ -359,7 +369,8 @@
       const p = paragraphs[0];
       const cellStyle = {};
       const cellData = {};
-      if (p.align) cellStyle.textAlign = p.align;
+      if (p.align) Object.assign(cellStyle, alignStyleOf(p.align));
+      if (p.align) Object.assign(cellData, alignDataOf(p.align));
       const lsApi = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
       const lengthRule = lsApi?.fromJson(p);
       if (lengthRule) lsApi.applyToSpec({ style: cellStyle, data: cellData }, lengthRule);
@@ -375,7 +386,10 @@
     const children = paragraphs.map((p) => {
       const st = {};
       const ds = {};
-      if (p.align) st.textAlign = p.align;
+      if (p.align) {
+        Object.assign(st, alignStyleOf(p.align));
+        Object.assign(ds, alignDataOf(p.align));
+      }
       const lsApi = host.__CONSORSOFFICE_DOC_LINE_SPACING__;
       const lengthRule = lsApi?.fromJson(p);
       if (lengthRule) lsApi.applyToSpec({ style: st, data: ds }, lengthRule);

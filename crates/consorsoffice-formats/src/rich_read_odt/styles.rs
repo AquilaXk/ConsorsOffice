@@ -181,9 +181,16 @@ fn char_fmt_from_text_properties(attrs: &Attrs<'_>) -> CharFmt {
 
 /// Alignment, list marker margin, indents and line spacing of `style:paragraph-properties`.
 fn apply_paragraph_properties(p: &mut StyleProps, attrs: &Attrs<'_>) {
-    p.align = attr(attrs, "fo:text-align")
+    let align = attr(attrs, "fo:text-align")
         .as_deref()
         .and_then(RichAlignment::parse);
+    p.align = if align == Some(RichAlignment::Justify)
+        && attr(attrs, "style:justify-single-word").is_some_and(|v| v.trim() == "true")
+    {
+        Some(RichAlignment::Distribute)
+    } else {
+        align
+    };
     p.list_margin = attr(attrs, "fo:margin-left").as_deref() == Some(LIST_MARGIN);
     if !p.list_margin {
         p.left_twips = attr(attrs, "fo:margin-left")

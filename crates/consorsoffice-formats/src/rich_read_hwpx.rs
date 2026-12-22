@@ -117,7 +117,8 @@ fn finish_paragraph(header: &Header, p: ParaState) -> RichParagraph {
         Some("CENTER") => Some(RichAlignment::Center),
         Some("RIGHT") => Some(RichAlignment::Right),
         Some("JUSTIFY") if body_default_justify => None,
-        Some("JUSTIFY" | "DISTRIBUTE" | "DISTRIBUTE_SPACE") => Some(RichAlignment::Justify),
+        Some("JUSTIFY") => Some(RichAlignment::Justify),
+        Some("DISTRIBUTE" | "DISTRIBUTE_SPACE") => Some(RichAlignment::Distribute),
         _ => None,
     };
     // Heading styles are bold and sized by definition, so those are not user formatting there;

@@ -26,17 +26,19 @@ pub enum RichAlignment {
     Center,
     Right,
     Justify,
+    Distribute,
 }
 
 impl RichAlignment {
     /// Parses CSS/OOXML-style alignment tokens (`left`, `start`, `center`, `right`, `end`,
-    /// `justify`, `both`).
+    /// `justify`, `both`, `distribute`).
     pub fn parse(token: &str) -> Option<Self> {
         match token.trim().to_ascii_lowercase().as_str() {
             "left" | "start" => Some(Self::Left),
             "center" | "centre" => Some(Self::Center),
             "right" | "end" => Some(Self::Right),
-            "justify" | "both" | "distribute" => Some(Self::Justify),
+            "justify" | "both" => Some(Self::Justify),
+            "distribute" => Some(Self::Distribute),
             _ => None,
         }
     }

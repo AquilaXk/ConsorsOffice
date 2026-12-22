@@ -23,6 +23,7 @@ fn align_str(a: RichAlignment) -> &'static str {
         RichAlignment::Center => "center",
         RichAlignment::Right => "right",
         RichAlignment::Justify => "justify",
+        RichAlignment::Distribute => "distribute",
     }
 }
 

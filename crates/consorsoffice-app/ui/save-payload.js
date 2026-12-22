@@ -9,7 +9,7 @@
     "BLOCKQUOTE", "SECTION", "ARTICLE", "PRE", "HEADER", "ASIDE", "FIGURE", "FIGCAPTION", "DL", "DT", "DD",
   ]);
   const SKIP_TAGS = new Set(["FOOTER", "SCRIPT", "STYLE", "BUTTON", "TEMPLATE", "NOSCRIPT", "SVG"]);
-  const CSS_ALIGN = { left: "left", start: "left", center: "center", right: "right", end: "right", justify: "justify" };
+  const CSS_ALIGN = { left: "left", start: "left", center: "center", right: "right", end: "right", justify: "justify", distribute: "distribute" };
   const BOOL_KEYS = ["bold", "italic", "underline", "strike", "tshadow", "treflect"];
   const VALUE_KEYS = ["size", "spacing", "scale", "position", "kerning", "opentype", "nogrid", "textfx", "ucolor", "tfill", "toutline", "toutlinew", "tglow", "font", "eastfont", "face", "color", "highlight"];
   const RUN_FIELDS = { size: "sizeHalfPt", spacing: "letterSpacingTwips", scale: "scalePercent", position: "positionHalfPt", kerning: "kerningHalfPt", opentype: "openType", nogrid: "snapToGrid", textfx: "textFx", ucolor: "underlineColor", tfill: "textFillColor", toutline: "textOutlineColor", toutlinew: "textOutlineWidthQpt", tglow: "textGlowColor", tshadow: "textShadow", treflect: "textReflection", font: "font", eastfont: "fontEastAsia", face: "fontFace", color: "color", highlight: "highlight" };
@@ -544,7 +544,7 @@
         if (widthsTwips && gapsTwips) columns = { ...columns, equal: false, widthsTwips, gapsTwips };
       }
       return {
-        align: normalizeAlign(node.style?.textAlign) || normalizeAlign(node.dataset?.eoZone) || ctx.align,
+        align: (node.dataset?.eoAlign === "distribute" ? "distribute" : normalizeAlign(node.style?.textAlign)) || normalizeAlign(node.dataset?.eoZone) || ctx.align,
         heading: headingMatch ? Number(headingMatch[1]) : ctx.heading,
         toc: tocRole(node) ?? ctx.toc,
         bookmark: headingMatch || node.dataset?.eoCaption === "1" ? bookmarkNumber(node.id) : undefined,

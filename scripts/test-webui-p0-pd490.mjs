@@ -175,7 +175,8 @@ test("P0-6: #btn-align-distribute is shown as 균등 분할 in DOC, 배분 정�
   await click(h, "btn-align-distribute");
   await flushAsyncTurns(4);
   assert.equal(h.blocks[0].dataset.eoAlign, "distribute");
-  assert.match(byId(document, "status-command-feedback")?.textContent || "", /균등 분할/);
+  assert.equal(h.blocks[0].style.textAlign, "justify");
+  assert.equal(h.blocks[0].style.textAlignLast, "justify");
 
   byId(document, "app").dataset.docFlavor = "pages";
   byId(document, "doc-editor").dataset.eoDocFlavor = "pages";

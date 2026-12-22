@@ -24,9 +24,21 @@ pub const DOC_MARKUP: &str = "@doc-markup";
 pub const DOC_BALLOON: &str = "@doc-balloon";
 pub const DOC_LINENUMBERS: &str = "@doc-linenumbers";
 pub const DOC_SYMBOL: &str = "@doc-symbol";
+pub const DOC_INFO: &str = "@doc-info";
+const DOC_PROBLEM_CHECK: &str = "@doc-problem-check";
 
 /// Submenus belonging to the word-processor (`DOC`) native menu bar.
-pub const DOC_SUBMENUS: [TokenSubmenu; 16] = [
+pub const DOC_SUBMENUS: [TokenSubmenu; 18] = [
+    TokenSubmenu {
+        token: DOC_INFO,
+        title: "정보",
+        lines: &[DOC_PROBLEM_CHECK],
+    },
+    TokenSubmenu {
+        token: DOC_PROBLEM_CHECK,
+        title: "문제 확인",
+        lines: &["tool:a11y-check-legacy"],
+    },
     TokenSubmenu {
         token: DOC_SYMBOL,
         title: "기호",
@@ -249,6 +261,7 @@ const FILE_DOC: MenuSpec = menu(
         S,
         "file:doc-template-new",
         "file:doc-paper",
+        DOC_INFO,
         "file:doc-properties",
         "file:doc-encrypt",
         "file:print-preview",

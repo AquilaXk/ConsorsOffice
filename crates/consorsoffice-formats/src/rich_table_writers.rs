@@ -167,6 +167,7 @@ fn push_docx_cell_paragraphs(out: &mut String, paras: &[RichCellParagraph], link
             RichAlignment::Center => "center",
             RichAlignment::Right => "right",
             RichAlignment::Justify => "both",
+            RichAlignment::Distribute => "distribute",
         };
         let _ = write!(out, "<w:jc w:val=\"{jc}\"/></w:pPr>");
         let mut cur_link: Option<&str> = None;

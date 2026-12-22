@@ -49,6 +49,15 @@ export const docA11yPd463Steps = [
     await waitRows(page, RULE.tableHeader, 0);
     await page.click("#a11y-check-dialog [data-dialog-close]");
     await page.waitForFunction(() => !document.getElementById("a11y-check-dialog").open);
+    const legacy = await page.evaluate(() => {
+      const item = document.querySelector('#menu-bar .md-item[data-verify-act="a11y-check-legacy"]');
+      return item ? { label: item.querySelector(".md-label")?.textContent, menu: item.closest('[role="menu"]')?.getAttribute("aria-label") } : null;
+    });
+    assert.deepEqual(legacy, { label: "접근성 검사", menu: "문제 확인" });
+    await page.evaluate(() => document.querySelector('#menu-bar .md-item[data-verify-act="a11y-check-legacy"]').click());
+    await page.waitForSelector("#a11y-check-dialog[open]");
+    assert.equal(await page.evaluate(() => document.getElementById("a11y-check-dialog").matches(":modal")), false, "the legacy menu opens the same non-modal window");
+    await page.click("#a11y-check-dialog [data-dialog-close]");
   }],
 ];
 

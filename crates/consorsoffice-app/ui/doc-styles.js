@@ -72,7 +72,15 @@
     const helper = host.__CONSORSOFFICE_DOC_TABLE_RUNS__;
     const R = host.__CONSORSOFFICE_DOC_RUNS__;
     block.dataset.eoStyle = def.name;
-    if (def.align) block.style.textAlign = def.align;
+    if (def.align === "distribute") {
+      block.style.textAlign = "justify";
+      block.style.textAlignLast = "justify";
+      block.dataset.eoAlign = "distribute";
+    } else if (def.align) {
+      block.style.textAlign = def.align;
+      block.style.textAlignLast = "";
+      delete block.dataset.eoAlign;
+    }
     if (def.leftIndentTwips !== undefined) {
       block.style.paddingLeft = Math.round(def.leftIndentTwips / TWIPS_PER_PX) + "px";
       block.dataset.eoLeftTwips = String(def.leftIndentTwips);

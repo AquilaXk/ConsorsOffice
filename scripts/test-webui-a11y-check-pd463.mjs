@@ -35,13 +35,23 @@ function el(h, tag, attrs = {}, text = "") {
   return appendAll(node);
 }
 
-test("the menu item sits in 도구 next to 문서 검사 for the document, sheet and slide windows only", async () => {
+test("the menu items sit in 도구 next to 문서 검사 (접근성 확인) and under 파일 > 정보 > 문제 확인 (접근성 검사) for the document, sheet and slide windows only", async () => {
   const h = await run([p("본문")]);
   const item = menuItem(h);
-  assert.equal(item.querySelector(".md-label").textContent, "접근성 검사");
+  assert.equal(item.querySelector(".md-label").textContent, "접근성 확인");
   assert.equal(item.dataset.kinds, "DOC SHEET SLIDE");
   const tools = Array.from(item.parentNode.children);
   assert.equal(tools[tools.indexOf(item) - 1].dataset.verifyAct, "doc-inspect");
+  const legacy = h.document.querySelector('.md-item[data-verify-act="a11y-check-legacy"]');
+  assert.equal(legacy.querySelector(".md-label").textContent, "접근성 검사");
+  assert.equal(legacy.closest('[role="menu"]').getAttribute("aria-label"), "문제 확인");
+  assert.equal(legacy.closest(".md-sub").parentElement.closest(".md-sub").querySelector(":scope > .md-label").textContent, "정보");
+  await openCheck(h);
+  assert.equal(byId(h, "a11y-check-dialog").open, true);
+  byId(h, "a11y-check-dialog").close();
+  h.userClick(legacy);
+  await flushAsyncTurns(6);
+  assert.equal(byId(h, "a11y-check-dialog").open, true, "the legacy path opens the same non-modal window");
 });
 
 test("contrast ratio follows WCAG 2.x and large or bold text asks for 3:1", async () => {

@@ -223,7 +223,7 @@ pub(super) fn alignment_value(alignment: RichAlignment) -> u64 {
         RichAlignment::Left => 0,
         RichAlignment::Right => 1,
         RichAlignment::Center => 2,
-        RichAlignment::Justify => 3,
+        RichAlignment::Justify | RichAlignment::Distribute => 3,
     }
 }
 

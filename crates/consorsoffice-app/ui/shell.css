@@ -403,6 +403,9 @@
 #doc-toc-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; } /* the open level list reaches below the short dialog */
 #doc-paste-special-dialog { overflow: visible; } /* the format list reaches below the short dialog (PD-563) */
 #doc-toc-dialog .dialog-label { min-width: 64px; }
+#doc-sources-dialog .doc-sources-tools { gap: var(--space-2); }
+#doc-sources-dialog .doc-sources-tools .dialog-label { min-width: auto; }
+#doc-sources-dialog .doc-sources-tools .dialog-text-input { flex: 1; min-width: 0; width: auto; }
 /* The status line takes no room while it is empty. */
 #doc-toc-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-toc-dialog .dialog-body:has(.dialog-status:empty) .dialog-row:nth-last-of-type(2) { margin-bottom: 0; }

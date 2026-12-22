@@ -158,7 +158,7 @@ fn rtf_roundtrip_keeps_ordered_and_bullet_lists_and_alignments() {
 }
 
 #[test]
-fn hwpx_distribute_and_justify_alignments_decode_as_justify() {
+fn hwpx_distribute_and_justify_alignments_decode_separately() {
     let header_xml = concat!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
         "<hh:head xmlns:hh=\"http://www.owpml.org/owpml/2011/head\" xmlns:hc=\"http://www.owpml.org/owpml/2011/core\">",
@@ -204,10 +204,79 @@ fn hwpx_distribute_and_justify_alignments_decode_as_justify() {
         aligns,
         vec![
             Some(RichAlignment::Justify),
-            Some(RichAlignment::Justify),
-            Some(RichAlignment::Justify),
+            Some(RichAlignment::Distribute),
+            Some(RichAlignment::Distribute),
         ]
     );
+}
+
+#[test]
+fn distribute_alignment_roundtrips_in_docx_hwpx_and_odt() {
+    for (format, name) in [
+        (DocumentFormat::Docx, "배분.docx"),
+        (DocumentFormat::Hwpx, "배분.hwpx"),
+        (DocumentFormat::Odt, "배분.odt"),
+    ] {
+        let blocks = vec![para(
+            vec![run("균등 분할", false, false, false, false)],
+            Some(RichAlignment::Distribute),
+            0,
+            None,
+        )];
+        assert_document_roundtrip(format, name, blocks);
+    }
+}
+
+#[test]
+fn distribute_default_alignment_roundtrips_in_docx_and_odt() {
+    let doc = RichDocument {
+        defaults: Some(consorsoffice_formats::RichDefaults {
+            alignment: Some(RichAlignment::Distribute),
+            ..Default::default()
+        }),
+        blocks: vec![para(
+            vec![run("기본 맞춤", false, false, false, false)],
+            None,
+            0,
+            None,
+        )],
+        ..RichDocument::default()
+    };
+    for (format, name) in [
+        (DocumentFormat::Docx, "기본배분.docx"),
+        (DocumentFormat::Odt, "기본배분.odt"),
+    ] {
+        let bytes = UniversalFormatConverter::encode_rich(&doc, format, None).unwrap();
+        let decoded = UniversalFormatConverter::decode_rich(&bytes, Some(name)).unwrap();
+        let reopened = document_of(&decoded);
+        assert_eq!(
+            reopened.defaults.and_then(|defaults| defaults.alignment),
+            Some(RichAlignment::Distribute),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn distribute_only_table_cell_alignment_roundtrips_in_docx_and_odt() {
+    let mut rich_table =
+        consorsoffice_formats::RichTable::new(vec![vec!["균등 분할 셀".to_string()]]);
+    rich_table.cell_paragraphs = vec![consorsoffice_formats::TableCellParagraphs {
+        row: 0,
+        col: 0,
+        paragraphs: vec![consorsoffice_formats::RichCellParagraph {
+            runs: vec![run("균등 분할 셀", false, false, false, false)],
+            alignment: Some(RichAlignment::Distribute),
+            line_spacing: Some(consorsoffice_formats::RichLineSpacing::Multiple(100)),
+        }],
+    }];
+    let blocks = vec![RichBlock::Table(rich_table)];
+    for (format, name) in [
+        (DocumentFormat::Docx, "배분셀.docx"),
+        (DocumentFormat::Odt, "배분셀.odt"),
+    ] {
+        assert_document_roundtrip(format, name, blocks.clone());
+    }
 }
 
 #[test]

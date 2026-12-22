@@ -194,7 +194,7 @@
     const dialog = $(DIALOG);
     if (bound || !dialog) return;
     bound = true;
-    for (const item of doc.querySelectorAll('.md-item[data-verify-act="a11y-check"]')) {
+    for (const item of doc.querySelectorAll('.md-item[data-verify-act="a11y-check"], .md-item[data-verify-act="a11y-check-legacy"]')) {
       item.addEventListener("click", () => {
         host.__CONSORSOFFICE_CLOSE_MENUS__?.(doc);
         open();

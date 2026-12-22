@@ -47,7 +47,12 @@ pub(crate) fn cell_para_has_formatting(paragraphs: &[RichCellParagraph]) -> bool
     paragraphs.iter().any(|p| {
         matches!(
             p.alignment,
-            Some(RichAlignment::Center | RichAlignment::Right | RichAlignment::Justify)
+            Some(
+                RichAlignment::Center
+                    | RichAlignment::Right
+                    | RichAlignment::Justify
+                    | RichAlignment::Distribute
+            )
         ) || p
             .line_spacing
             .is_some_and(|spacing| spacing != RichLineSpacing::Multiple(100))

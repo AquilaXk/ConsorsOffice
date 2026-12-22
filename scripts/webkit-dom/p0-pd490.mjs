@@ -37,6 +37,7 @@ export const docP0Pd490Steps = [
     assert.equal(distInfo.aria, "균등 분할");
     await page.click("#btn-align-distribute");
     assert.equal(await page.evaluate(() => document.querySelector("#doc-editor p")?.dataset?.eoAlign), "distribute");
+    assert.equal(await page.evaluate(() => document.querySelector("#doc-editor p")?.style?.textAlignLast), "justify");
 
     // 2. P0-3: DOC options dialog opens on 일반 tab first, wires all 7 settings live + IME safety + persistence
     await docMenu(page, "doc-options");

@@ -239,6 +239,7 @@ fn push_docx_paragraph(
         RichAlignment::Center => "center",
         RichAlignment::Right => "right",
         RichAlignment::Justify => "both",
+        RichAlignment::Distribute => "distribute",
     });
     let mut layout = docx_paragraph_layout(p);
     if is_task && p.left_indent_twips.is_none() && p.first_line_indent_twips.is_none() {
@@ -864,13 +865,17 @@ pub(crate) fn odt_para_style_xml(number: usize, key: &OdtParaKey) -> String {
         "<style:style style:name=\"P{number}\" style:family=\"paragraph\"{master_attr}><style:paragraph-properties"
     );
     if let Some(a) = align {
-        let v = match a {
-            RichAlignment::Left => "start",
-            RichAlignment::Center => "center",
-            RichAlignment::Right => "end",
-            RichAlignment::Justify => "justify",
+        let (v, justify_single_word) = match a {
+            RichAlignment::Left => ("start", false),
+            RichAlignment::Center => ("center", false),
+            RichAlignment::Right => ("end", false),
+            RichAlignment::Justify => ("justify", false),
+            RichAlignment::Distribute => ("justify", true),
         };
         styles.push_str(&format!(" fo:text-align=\"{v}\""));
+        if justify_single_word {
+            styles.push_str(" style:justify-single-word=\"true\"");
+        }
     }
     if let Some(before) = space_before_twips {
         styles.push_str(&format!(

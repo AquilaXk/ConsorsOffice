@@ -12,7 +12,26 @@
   const INDENT_STEP_PX = 4;
   const ALIGN_CSS = { left: "left", center: "center", right: "right", justify: "justify", distribute: "justify", divide: "justify" };
   const ALIGN_BUTTON_MODES = Object.keys(ALIGN_CSS);
-  const APPROXIMATED_ALIGN_LABEL = { distribute: "배분", divide: "나눔" };
+  const MARKED_ALIGN_MODES = new Set(["distribute", "divide"]);
+  const APPROXIMATED_ALIGN_LABEL = { divide: "나눔" };
+  function alignStyles(mode) {
+    const css = ALIGN_CSS[mode];
+    if (!css) return null;
+    const mark = MARKED_ALIGN_MODES.has(mode) ? mode : undefined;
+    const last = mode === "distribute" ? "justify" : "";
+    return { css, mark, last };
+  }
+  function writeBlockAlign(block, mode) {
+    const spec = alignStyles(mode);
+    if (!spec) return false;
+    if (block.style.textAlign === spec.css && (block.style.textAlignLast || "") === spec.last && block.dataset.eoAlign === spec.mark) return false;
+    block.style.textAlign = spec.css;
+    if (spec.last) block.style.textAlignLast = spec.last;
+    else block.style.textAlignLast = "";
+    if (spec.mark) block.dataset.eoAlign = spec.mark;
+    else delete block.dataset.eoAlign;
+    return true;
+  }
   const MIN_LINE_PERCENT = 5;
   const MAX_LINE_PERCENT = 1000;
   const DEFAULT_LINE_PERCENT = 108;
@@ -31,7 +50,7 @@
   const LIST_TAG_NAMES = new Set(Object.values(LIST_TAGS));
   const LIST_BUTTON_CMDS = { ordered: "para-numbering", bullet: "para-bullet", task: "para-checklist" };
   const CARRIED_STYLE_PROPS = [
-    "paddingLeft", "paddingRight", "textIndent", "marginTop", "marginBottom", "lineHeight", "textAlign",
+    "paddingLeft", "paddingRight", "textIndent", "marginTop", "marginBottom", "lineHeight", "textAlign", "textAlignLast",
     "fontWeight", "fontStyle", "textDecoration", "fontSize", "fontFamily", "color", "backgroundColor",
   ];
   const CARRIED_ATTRS = ["class", "id", "lang"];
@@ -294,23 +313,15 @@
     }
 
     function setAlign(mode) {
-      const css = ALIGN_CSS[mode];
-      if (!css) return { changed: false, blocks: 0 };
-      const mark = APPROXIMATED_ALIGN_LABEL[mode] ? mode : undefined;
+      const spec = alignStyles(mode);
+      if (!spec) return { changed: false, blocks: 0 };
       const res = runOnParagraphs((blocks) => {
-        const stale = blocks.filter((b) => b.style.textAlign !== css || b.dataset.eoAlign !== mark);
-        stale.forEach((b) => {
-          b.style.textAlign = css;
-          if (mark) b.dataset.eoAlign = mark;
-          else delete b.dataset.eoAlign;
-        });
-        return stale.length > 0;
+        let changed = false;
+        for (const b of blocks) if (writeBlockAlign(b, mode)) changed = true;
+        return changed;
       }, "정렬할 문단을 먼저 선택하세요", alignmentTargets);
       if (res.changed && APPROXIMATED_ALIGN_LABEL[mode]) {
-        const alignMsg = mode === "distribute" && docFlavorOf() !== "hwp"
-          ? "균등 분할은 저장할 때 양쪽 맞춤으로 기록됩니다"
-          : APPROXIMATED_ALIGN_LABEL[mode] + " 정렬은 저장할 때 양쪽 정렬로 기록됩니다";
-        setFeedback(alignMsg);
+        setFeedback(APPROXIMATED_ALIGN_LABEL[mode] + " 정렬은 저장할 때 양쪽 정렬로 기록됩니다");
       }
       return res;
     }
@@ -366,17 +377,11 @@
       if (!patch || typeof patch !== "object") return { changed: false, blocks: 0 };
       const spacingHelper = lineSpacingKinds();
       const trHelper = host.__CONSORSOFFICE_DOC_TABLE_RUNS__;
-      const cssAlign = patch.align ? ALIGN_CSS[patch.align] : null;
-      const alignMark = patch.align && APPROXIMATED_ALIGN_LABEL[patch.align] ? patch.align : undefined;
+      const alignMode = patch.align && alignStyles(patch.align) ? patch.align : null;
       const res = runOnParagraphs((blocks) => {
         let changed = false;
         blocks.forEach((b) => {
-          if (cssAlign && (b.style.textAlign !== cssAlign || b.dataset.eoAlign !== alignMark)) {
-            b.style.textAlign = cssAlign;
-            if (alignMark) b.dataset.eoAlign = alignMark;
-            else delete b.dataset.eoAlign;
-            changed = true;
-          }
+          if (alignMode && writeBlockAlign(b, alignMode)) changed = true;
           if (patch.leftTwips !== undefined && writeIndentTwips(b, "paddingLeft", patch.leftTwips)) changed = true;
           if (patch.rightTwips !== undefined && writeIndentTwips(b, "paddingRight", patch.rightTwips)) changed = true;
           if (patch.firstLineTwips !== undefined && writeIndentTwips(b, "textIndent", patch.firstLineTwips)) changed = true;
@@ -549,7 +554,7 @@
 
     function alignModeOf(block) {
       const mode = block?.dataset?.eoAlign;
-      if (APPROXIMATED_ALIGN_LABEL[mode]) return mode;
+      if (MARKED_ALIGN_MODES.has(mode)) return mode;
       const def = docFlavorOf() === "hwp" ? "justify" : "left";
       const css = (block?.style?.textAlign || editor()?.style?.textAlign || def).trim().toLowerCase();
       return ALIGN_BUTTON_MODES.includes(css) ? css : def;

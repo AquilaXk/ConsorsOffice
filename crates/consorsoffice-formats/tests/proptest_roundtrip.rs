@@ -68,6 +68,7 @@ fn arb_alignment() -> impl Strategy<Value = RichAlignment> {
         Just(RichAlignment::Center),
         Just(RichAlignment::Right),
         Just(RichAlignment::Justify),
+        Just(RichAlignment::Distribute),
     ]
 }
 

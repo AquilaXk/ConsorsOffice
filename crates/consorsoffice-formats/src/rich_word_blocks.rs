@@ -558,6 +558,7 @@ pub(crate) fn docx_custom_styles_xml(styles: &[RichStyleDef]) -> String {
                 RichAlignment::Center => "center",
                 RichAlignment::Right => "right",
                 RichAlignment::Justify => "both",
+                RichAlignment::Distribute => "distribute",
             };
             let _ = write!(ppr, "<w:jc w:val=\"{jc}\"/>");
         }

@@ -47,10 +47,15 @@ fn font_name(attrs: &Attrs<'_>, keys: [&str; 2]) -> Option<String> {
 
 impl Layer {
     fn paragraph(&mut self, attrs: &Attrs<'_>) {
-        if let Some(align) = attr(attrs, "fo:text-align")
+        let parsed = attr(attrs, "fo:text-align")
             .as_deref()
-            .and_then(RichAlignment::parse)
-        {
+            .and_then(RichAlignment::parse);
+        if let Some(mut align) = parsed {
+            if align == RichAlignment::Justify
+                && attr(attrs, "style:justify-single-word").is_some_and(|v| v.trim() == "true")
+            {
+                align = RichAlignment::Distribute;
+            }
             self.align = Some((align != RichAlignment::Left).then_some(align));
         }
         self.before = twips(attrs, "fo:margin-top")

@@ -1,5 +1,6 @@
 //! Presentation (`SLIDE`) native menu bar layout, split from `layout/bars.rs` (`PD-490`).
 
+use super::doc::DOC_INFO;
 use super::{
     menu, MenuSpec, TokenSubmenu, APP, EXPORT_SLIDE, HELP, NEW_DOCS, PASTE, S, SELECT_ALL, THEME,
     WINDOW,
@@ -298,6 +299,7 @@ const FILE_SLIDE: MenuSpec = menu(
         "file:save-as",
         EXPORT_SLIDE,
         S,
+        DOC_INFO,
         "file:doc-properties",
         "file:doc-encrypt",
         "file:print-preview",

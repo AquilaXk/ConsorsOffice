@@ -1,6 +1,6 @@
 //! Per-kind menu bar specifications and lookups for macOS (`PD-190`, `PD-334`).
 
-use super::doc::DOC;
+use super::doc::{DOC, DOC_INFO};
 use super::hwp::HWP;
 use super::pages::PAGES;
 use super::slide::SLIDE;
@@ -83,6 +83,7 @@ const FILE_SHEET: MenuSpec = menu(
         "sheet:page-background-clear",
         "sheet:print-area-set",
         "sheet:print-area-clear",
+        DOC_INFO,
         "file:doc-properties",
         "file:doc-encrypt",
         "file:print-preview",
@@ -522,7 +523,23 @@ pub fn table_ids(kind: MenuKind) -> Vec<&'static str> {
                 .or_else(|| doc_submenu(line))
                 .or_else(|| slide_submenu(line))
             {
-                ids.extend(sub.lines.iter().filter(|id| **id != SEPARATOR));
+                for raw in sub.lines {
+                    let id = *raw;
+                    if id == SEPARATOR {
+                        continue;
+                    }
+                    if let Some(child) = doc_submenu(id) {
+                        ids.extend(
+                            child
+                                .lines
+                                .iter()
+                                .copied()
+                                .filter(|line| *line != SEPARATOR),
+                        );
+                    } else {
+                        ids.push(id);
+                    }
+                }
                 continue;
             }
             match *line {

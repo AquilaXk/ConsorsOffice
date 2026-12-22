@@ -127,6 +127,7 @@ pub(crate) fn write_paragraph(out: &mut String, p: &RichParagraph) {
             RichAlignment::Center => "center",
             RichAlignment::Right => "right",
             RichAlignment::Justify => "justify",
+            RichAlignment::Distribute => "distribute",
         };
         let _ = write!(out, ",\"align\":\"{token}\"");
     }

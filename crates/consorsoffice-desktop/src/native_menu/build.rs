@@ -30,7 +30,10 @@ fn nested<R: Runtime>(
     for id in lines {
         builder = if *id == SEPARATOR {
             builder.separator()
-        } else if let Some(sub) = layout::cf_submenu(id).or_else(|| layout::sheet_submenu(id)) {
+        } else if let Some(sub) = layout::cf_submenu(id)
+            .or_else(|| layout::sheet_submenu(id))
+            .or_else(|| layout::doc_submenu(id))
+        {
             builder.item(&nested(app, kind, sub.title, sub.lines)?)
         } else if is_check_item(id) {
             builder.item(&check(app, kind, spec(id))?)

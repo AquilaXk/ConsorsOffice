@@ -285,7 +285,9 @@ fn build_paragraph_style(
                 Some(RichAlignment::Left) => para_props::ALIGN_LEFT,
                 Some(RichAlignment::Right) => para_props::ALIGN_RIGHT,
                 Some(RichAlignment::Center) => para_props::ALIGN_CENTER,
-                Some(RichAlignment::Justify) => para_props::ALIGN_JUSTIFY,
+                Some(RichAlignment::Justify | RichAlignment::Distribute) => {
+                    para_props::ALIGN_JUSTIFY
+                }
                 None => ALIGN_NATURAL,
             };
             let tab = d.tab_stop_twips.clamp(20, 31_680) as f32 / 20.0;

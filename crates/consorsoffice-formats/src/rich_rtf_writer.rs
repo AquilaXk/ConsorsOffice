@@ -117,7 +117,7 @@ fn rtf_alignment_word(a: RichAlignment) -> &'static str {
         RichAlignment::Left => "\\ql",
         RichAlignment::Center => "\\qc",
         RichAlignment::Right => "\\qr",
-        RichAlignment::Justify => "\\qj",
+        RichAlignment::Justify | RichAlignment::Distribute => "\\qj",
     }
 }
 
@@ -311,7 +311,7 @@ fn push_rtf_run(line: &mut String, run: &RichRun, tables: &RtfRunTables, base: &
 /// The paragraph control words of the default paragraph: alignment, spacing and line height.
 fn rtf_default_paragraph(defaults: &RichDefaults) -> String {
     let align = match defaults.alignment {
-        Some(RichAlignment::Justify) => "\\qj",
+        Some(RichAlignment::Justify | RichAlignment::Distribute) => "\\qj",
         Some(RichAlignment::Center) => "\\qc",
         Some(RichAlignment::Right) => "\\qr",
         Some(RichAlignment::Left) | None => "\\ql",

@@ -21,6 +21,7 @@ pub(crate) fn docx_default_fonts(defaults: &RichDefaults) -> String {
 pub(crate) fn docx_default_paragraph(defaults: &RichDefaults) -> String {
     let jc = match defaults.alignment {
         Some(RichAlignment::Justify) => "<w:jc w:val=\"both\"/>",
+        Some(RichAlignment::Distribute) => "<w:jc w:val=\"distribute\"/>",
         Some(RichAlignment::Center) => "<w:jc w:val=\"center\"/>",
         Some(RichAlignment::Right) => "<w:jc w:val=\"right\"/>",
         Some(RichAlignment::Left) | None => "",

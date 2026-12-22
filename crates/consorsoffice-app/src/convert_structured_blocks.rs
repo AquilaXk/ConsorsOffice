@@ -683,6 +683,7 @@ pub(crate) fn write_doc_blocks(out: &mut String, doc: &RichDocument) {
                     RichAlignment::Center => "center",
                     RichAlignment::Right => "right",
                     RichAlignment::Justify => "justify",
+                    RichAlignment::Distribute => "distribute",
                 };
                 let _ = write!(out, ",\"align\":\"{token}\"");
             }

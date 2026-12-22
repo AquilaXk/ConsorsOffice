@@ -530,6 +530,7 @@ pub fn docx_paragraph_fingerprint(p: &RichParagraph) -> u64 {
         Some(RichAlignment::Center) => 2,
         Some(RichAlignment::Right) => 3,
         Some(RichAlignment::Justify) => 4,
+        Some(RichAlignment::Distribute) => 5,
     });
     h.u8(p.heading_level);
     h.u8(match p.list {

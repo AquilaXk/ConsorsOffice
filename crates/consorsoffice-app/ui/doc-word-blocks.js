@@ -296,7 +296,7 @@
       if (nextStyle) style.nextStyle = nextStyle;
       for (const key of RUN_KEYS) if (typeof s[key] === "string" && s[key]) style[key] = s[key].slice(0, 64);
       if (style.color && !hex(style.color)) delete style.color;
-      if (!["left", "center", "right", "justify"].includes(style.align)) delete style.align;
+      if (!["left", "center", "right", "justify", "distribute"].includes(style.align)) delete style.align;
       for (const [key, lo, hi] of [["sizeHalfPt", 2, 1638], ["leftIndentTwips", 0, 288000], ["firstLineIndentTwips", -288000, 288000], ["spaceBeforeTwips", 0, 8000], ["spaceAfterTwips", 0, 8000], ["lineSpacingPercent", 1, 1000]]) {
         if (int(s[key]) && s[key] >= lo && s[key] <= hi) style[key] = s[key];
       }

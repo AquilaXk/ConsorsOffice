@@ -223,6 +223,7 @@ impl ShapeTables {
                 Some(RichAlignment::Center) => Some("CENTER"),
                 Some(RichAlignment::Right) => Some("RIGHT"),
                 Some(RichAlignment::Justify) => Some("JUSTIFY"),
+                Some(RichAlignment::Distribute) => Some("DISTRIBUTE"),
             },
             heading_type,
             heading_id_ref,

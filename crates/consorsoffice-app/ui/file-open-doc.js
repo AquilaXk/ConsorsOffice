@@ -21,6 +21,7 @@
   // Paragraph indents / line spacing of a decoded block as inline style (what the indent buttons
   // and ruler write) plus the exact twip values, so saving gives back the same numbers.
   function applyParagraphLayout(spec, block) {
+    if (block.align === "distribute") spec.data.eoAlign = "distribute";
     const left = Number(block.leftIndentTwips);
     const right = Number(block.rightIndentTwips);
     const first = Number(block.firstLineIndentTwips);
@@ -461,7 +462,7 @@
         nodes.push(host.__CONSORSOFFICE_DOC_WORD_MODEL__.chartSpec(block));
         return;
       }
-      const style = block.align ? { textAlign: block.align } : {};
+      const style = block.align === "distribute" ? { textAlign: "justify", textAlignLast: "justify" } : block.align ? { textAlign: block.align } : {};
       const inline = host.__CONSORSOFFICE_DOC_WORD_MODEL__.runSpecs(block.runs, noteSeq, runSpecs);
       const heading = Number(block.heading) || 0;
       if (heading >= 1 && heading <= 6) {

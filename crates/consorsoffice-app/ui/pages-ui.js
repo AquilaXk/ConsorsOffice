@@ -786,7 +786,7 @@
         const MIXED = docRunsLib?.MIXED || "mixed";
         const allCustom = stylesApi?.stylesOf?.(editor) ?? [];
         const customIdx = allCustom.findIndex((s) => s.name === styleName);
-        const align = block.style?.textAlign || "";
+        const align = block?.dataset?.eoAlign === "distribute" ? "distribute" : (block.style?.textAlign || "");
         const patch = {};
         if (typeof state.font === "string" && state.font && state.font !== MIXED) patch.font = state.font;
         if (Number.isInteger(state.size) && state.size > 0) patch.size = state.size;
@@ -813,7 +813,7 @@
           else if (patch.underline === false) delete nextDef.underline;
           if (normColor) nextDef.color = normColor;
           else if (patch.color === null) delete nextDef.color;
-          if (["left", "center", "right", "justify"].includes(align)) nextDef.align = align;
+          if (["left", "center", "right", "justify", "distribute"].includes(align)) nextDef.align = align;
           const nextAll = allCustom.map((s, i) => (i === customIdx ? nextDef : s));
           runs.withUndo(() => {
             const settings = metaApi.readWordMeta(editor.dataset.eoWordMeta);
@@ -822,7 +822,15 @@
             if (packed) editor.dataset.eoWordMeta = packed;
             const targets = Array.from(editor.querySelectorAll("[data-eo-style]")).filter((el) => el.dataset.eoStyle === styleName);
             for (const t of targets) {
-              if (nextDef.align) t.style.textAlign = nextDef.align;
+              if (nextDef.align === "distribute") {
+                t.style.textAlign = "justify";
+                t.style.textAlignLast = "justify";
+                t.dataset.eoAlign = "distribute";
+              } else if (nextDef.align) {
+                t.style.textAlign = nextDef.align;
+                t.style.textAlignLast = "";
+                delete t.dataset.eoAlign;
+              }
               if (block.style?.lineHeight) t.style.lineHeight = block.style.lineHeight;
               if (docRunsLib?.applyFormat && Object.keys(patch).length > 0 && t.textContent !== "") {
                 const r = doc.createRange();
@@ -843,7 +851,15 @@
           if (targets.length > 0 && docRunsLib?.applyFormat) {
             runs.withUndo(() => {
               for (const t of targets) {
-                if (["left", "center", "right", "justify"].includes(align)) t.style.textAlign = align;
+                if (align === "distribute") {
+                  t.style.textAlign = "justify";
+                  t.style.textAlignLast = "justify";
+                  t.dataset.eoAlign = "distribute";
+                } else if (["left", "center", "right", "justify"].includes(align)) {
+                  t.style.textAlign = align;
+                  t.style.textAlignLast = "";
+                  delete t.dataset.eoAlign;
+                }
                 if (block.style?.lineHeight) t.style.lineHeight = block.style.lineHeight;
                 if (Object.keys(patch).length > 0 && t.textContent !== "") {
                   const r = doc.createRange();

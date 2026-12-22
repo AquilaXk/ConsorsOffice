@@ -9,7 +9,7 @@
   // Character and style changes reuse `doc-runs.js` (`applyFormat` with `null` to clear) and `setStyle`;
   // paragraph formatting reads and writes the inline styles and twips dataset attributes already kept on blocks.
 
-  const PARA_STYLE = ["textAlign", "paddingLeft", "paddingRight", "textIndent", "marginTop", "marginBottom", "lineHeight"];
+  const PARA_STYLE = ["textAlign", "textAlignLast", "paddingLeft", "paddingRight", "textIndent", "marginTop", "marginBottom", "lineHeight"];
   const PARA_DATA = ["eoAlign", "eoLeftTwips", "eoRightTwips", "eoFirstLineTwips", "eoLineSpacing", "eoLineKind", "eoLineTwips", "eoSpaceBeforeTwips", "eoSpaceAfterTwips"];
   const MSG_NO_SELECTION = "서식을 적용할 글을 먼저 선택하세요";
   const R = () => host.__CONSORSOFFICE_DOC_RUNS__;

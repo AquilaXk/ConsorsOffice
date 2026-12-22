@@ -285,6 +285,7 @@
     "tool:review-verify": "studio-cmd:review-verify",
     "tool:doc-inspect": "verify-act:doc-inspect",
     "tool:a11y-check": "verify-act:a11y-check",
+    "tool:a11y-check-legacy": "verify-act:a11y-check-legacy",
     "tool:review-track": "studio-cmd:review-track",
     "tool:review-accept-all": "studio-cmd:review-accept-all",
     "tool:review-reject-all": "studio-cmd:review-reject-all",
@@ -385,7 +386,7 @@
     "page:slide-master", "page:slide-snap", "page:slide-presenter",
     "arrange:rotate-free", "arrange:align-top", "arrange:align-middle", "arrange:align-bottom", "arrange:flip-h", "arrange:flip-v", "sheet:goto-special", "sheet:eq-ink",
     "table:insert", "table:sort", "table:validation", "table:fn-browser", "table:doc-formula", "table:border-bg", "table:cell-props", "table:sum", "table:sheet-pivot", "table:sheet-condfmt", "table:sheet-freeze", "table:hwp-border",
-    "tool:diagnose", "tool:scrub-pii", "tool:doc-inspect", "tool:a11y-check", "tool:review-comment", "tool:review-stats", "tool:hwp-compare", "tool:pdf-highlight", "tool:pdf-rotate", "tool:pdf-splitmerge", "tool:pdf-tooffice", "tool:palette",
+    "tool:diagnose", "tool:scrub-pii", "tool:doc-inspect", "tool:a11y-check", "tool:a11y-check-legacy", "tool:review-comment", "tool:review-stats", "tool:hwp-compare", "tool:pdf-highlight", "tool:pdf-rotate", "tool:pdf-splitmerge", "tool:pdf-tooffice", "tool:palette",
     "edit:format-paste", "insert:datetime", "insert:para-band", "insert:pages-bookmark", "insert:pages-page-number", "insert:pages-total-pages", "insert:doc-symbol-more",
     "format:highlight", "format:case-none", "format:case-all", "format:case-small", "format:case-title", "format:para-numbering", "format:para-bullet", "format:bullet-shape", "arrange:watermark",
     "arrange:wrap-inline", "arrange:wrap-square", "arrange:wrap-top-bottom", "arrange:wrap-behind", "arrange:wrap-front", "arrange:crop", "arrange:rotate-right", "arrange:rotate-left", "file:pages-template-chooser", "file:pages-template-save", "insert:section-break", "insert:pages-toc-doc", "insert:pages-toc-section", "insert:pages-toc-next", "format:image-mask-edit", "format:image-mask-remove", "format:image-original-size", "view:page-thumbnails", "view:pages-toc-sidebar",
@@ -409,6 +410,7 @@
   const VERIFY_ACT_MODULES = Object.freeze({
     "doc-inspect": new Set(["DOC", "SLIDE"]),
     "a11y-check": new Set(["DOC", "SHEET", "SLIDE"]),
+    "a11y-check-legacy": new Set(["DOC", "SHEET", "SLIDE"]),
   });
 
   function nativeMenuModuleApplies(id, commandModule) {

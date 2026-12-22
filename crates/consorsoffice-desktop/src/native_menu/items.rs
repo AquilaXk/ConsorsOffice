@@ -714,9 +714,15 @@ pub const BASE_ITEMS: &[MenuItemSpec] = &[
     ),
     item(
         "tool:a11y-check",
-        "접근성 검사",
+        "접근성 확인",
         None,
         "verify-act:a11y-check",
+    ),
+    item(
+        "tool:a11y-check-legacy",
+        "접근성 검사",
+        None,
+        "verify-act:a11y-check-legacy",
     ),
     item(
         "tool:review-track",

@@ -517,7 +517,8 @@ test("SLIDE object insertion, non-duplicating lower-zone typing, inserted-node P
   assert.equal(document.getElementById("btn-align-distribute").classList.contains("active"), true);
   assert.equal(document.getElementById("btn-align-justify").classList.contains("active"), false);
   assert.equal(selectedBlock.dataset.eoAlign, "distribute");
-  assert.equal(selectedBlock.style.textAlign, "justify", "distributed text is saved as justified");
+  assert.equal(selectedBlock.style.textAlign, "justify", "distributed text is justified");
+  assert.equal(selectedBlock.style.textAlignLast, "justify", "and its last line is distributed");
 
   userClick(document.getElementById("btn-stylebar-strike"));
   await flushAsyncTurns();

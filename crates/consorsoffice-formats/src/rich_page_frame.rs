@@ -281,7 +281,7 @@ pub(crate) fn split_horizontal_zones(
             None | Some(crate::RichAlignment::Left) => 0,
             Some(crate::RichAlignment::Center) => 1,
             Some(crate::RichAlignment::Right) => 2,
-            Some(crate::RichAlignment::Justify) => return None,
+            Some(crate::RichAlignment::Justify | crate::RichAlignment::Distribute) => return None,
         };
         if prev_slot.is_some_and(|prev| slot <= prev) {
             return None;
@@ -335,6 +335,7 @@ fn docx_frame_paragraph(p: &RichParagraph) -> String {
         crate::RichAlignment::Center => "center",
         crate::RichAlignment::Right => "right",
         crate::RichAlignment::Justify => "both",
+        crate::RichAlignment::Distribute => "distribute",
     });
     let layout = crate::rich_writers::docx_paragraph_layout(p);
     if jc.is_some() || !layout.is_empty() {
@@ -758,11 +759,12 @@ pub(crate) fn odt_styles_xml(
     fill_images: &str,
 ) -> String {
     let size_pt = odt_pt(u32::from(defaults.size_half_points) * 10);
-    let align = match defaults.alignment {
-        Some(RichAlignment::Justify) => "justify",
-        Some(RichAlignment::Center) => "center",
-        Some(RichAlignment::Right) => "end",
-        Some(RichAlignment::Left) | None => "start",
+    let (align, justify_single_word) = match defaults.alignment {
+        Some(RichAlignment::Distribute) => ("justify", " style:justify-single-word=\"true\""),
+        Some(RichAlignment::Justify) => ("justify", ""),
+        Some(RichAlignment::Center) => ("center", ""),
+        Some(RichAlignment::Right) => ("end", ""),
+        Some(RichAlignment::Left) | None => ("start", ""),
     };
     let font_attr = |key: &str, font: Option<&str>| {
         font.map_or_else(String::new, |f| {
@@ -793,7 +795,7 @@ pub(crate) fn odt_styles_xml(
             "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" ",
             "xmlns:xlink=\"http://www.w3.org/1999/xlink\" ",
             "office:version=\"1.2\">{}<office:styles><style:default-style style:family=\"paragraph\">",
-            "<style:paragraph-properties fo:text-align=\"{}\" fo:margin-top=\"{}\" ",
+            "<style:paragraph-properties fo:text-align=\"{}\"{} fo:margin-top=\"{}\" ",
             "fo:margin-bottom=\"{}\" fo:line-height=\"{}%\" style:tab-stop-distance=\"{}\"{}/>",
             "<style:text-properties {}{}{}",
             "fo:font-size=\"{}\" style:font-size-asian=\"{}\" fo:language=\"en\" fo:country=\"US\" ",
@@ -803,6 +805,7 @@ pub(crate) fn odt_styles_xml(
         ),
         font_decls,
         align,
+        justify_single_word,
         odt_pt(defaults.space_before_twips),
         odt_pt(defaults.space_after_twips),
         defaults.line_percent(),

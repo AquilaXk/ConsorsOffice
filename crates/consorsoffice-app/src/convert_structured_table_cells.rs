@@ -40,6 +40,7 @@ pub(crate) fn write_cell_paragraphs_json(out: &mut String, table: &RichTable) {
                     RichAlignment::Center => "center",
                     RichAlignment::Right => "right",
                     RichAlignment::Justify => "justify",
+                    RichAlignment::Distribute => "distribute",
                 };
                 let _ = write!(out, ",\"align\":\"{token}\"");
             }

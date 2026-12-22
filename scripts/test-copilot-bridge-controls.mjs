@@ -91,6 +91,25 @@ test("a paragraph without controls splits at its text length as before", () => {
   assert.deepEqual(view(), ["첫째", "사이 글", "둘째"]);
 });
 
+test("an in-place replace of a control paragraph is refused while insert_after keeps it whole", () => {
+  const { wasm, input, view } = controlWasm([{ text: "머리" }, { text: "표 앞 글", controls: [0] }]);
+  assert.throws(
+    () => applyCopilotEdits(wasm, input, edit([{ kind: "replace_paragraphs", replacements: [{ index: 1, text: "덮은 글" }] }])),
+    /컨트롤 또는 표·그림/,
+  );
+  assert.throws(
+    () => applyCopilotEdits(wasm, input, edit([{ kind: "replace_span", index: 1, search: "표", replace: "새" }])),
+    /컨트롤 또는 표·그림/,
+  );
+  assert.throws(
+    () => applyCopilotEdits(wasm, input, edit([{ kind: "replace_range", startIndex: 1, endIndex: 1, texts: ["덮은 글"] }])),
+    /컨트롤 또는 표·그림/,
+  );
+  assert.deepEqual(view(), ["머리", "[표]표 앞 글"], "the control paragraph is unchanged after the refusals");
+  applyCopilotEdits(wasm, input, edit([{ kind: "insert_after", index: 1, texts: ["표 아래 글"] }]));
+  assert.deepEqual(view(), ["머리", "[표]표 앞 글", "표 아래 글"]);
+});
+
 test("previewCopilotText updates text without undo snapshot, moves cursor, and rejects invalid bounds", () => {
   const { wasm, input, view } = controlWasm([{ text: "원본 문장입니다" }]);
   let undoSnapshots = 0;

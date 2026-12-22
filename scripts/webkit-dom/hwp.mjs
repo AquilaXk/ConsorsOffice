@@ -117,6 +117,25 @@ export const hwpInsertBelowSteps = [
     assert.deepEqual(restored.paragraphs, before.paragraphs, "one undo is the document before");
   }],
 
+  ["아래에 삽입 on a control paragraph is offered by the screen button and keeps the control whole", async (page) => {
+    const before = await openSampleWithPanel(page);
+    const at = textWithControl(before) >= 0 ? textWithControl(before) : emptyControlAnchor(before);
+    assert.ok(at >= 0 && before.paragraphs[at].hasControls, "the sample has a control paragraph");
+    const answer = [{ op: "doc.replace_paragraphs", replacements: [{ index: at, text: "개체 문단 아래 새 글" }] }];
+    await askCopilot(page, "다듬어 주세요", [answer]);
+    assert.equal(await page.locator('#copilot-thread button[data-copilot-action="insert-below"]').count(), 1, "the choice is offered on a control paragraph");
+    await page.click('#copilot-thread button[data-copilot-action="insert-below"]');
+    await page.waitForSelector(UNDO_CHIP);
+    const after = await documentOf(page);
+    assert.equal(after.total, before.total + 1, "one paragraph added");
+    assert.deepEqual(after.paragraphs[at], before.paragraphs[at], "the control paragraph keeps its text and its control");
+    assert.deepEqual([after.paragraphs[at + 1].text, after.paragraphs[at + 1].hasControls], ["개체 문단 아래 새 글", false], "the new text is a paragraph of its own");
+    assert.deepEqual(after.paragraphs.slice(at + 2), before.paragraphs.slice(at + 1), "what followed is pushed down unchanged");
+    await undoLast(page);
+    await page.waitForFunction(async (total) => (await window.__eoCall("readParagraphRange", { startIndex: 0, count: 1 })).totalParagraphs === total, before.total);
+    assert.deepEqual((await documentOf(page)).paragraphs, before.paragraphs, "one undo is the document before");
+  }],
+
   ["아래에 삽입 under a paragraph that holds a table or a control leaves that paragraph whole, in one undo step", async (page) => {
     const before = await openSampleWithPanel(page);
     const targets = [

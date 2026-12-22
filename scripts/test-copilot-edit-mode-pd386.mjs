@@ -414,3 +414,80 @@ test("insert_after refuses a paragraph past the end, extra fields and a stale do
   assert.deepEqual(sections[0], ["첫째"]);
   assert.equal(undoStack.length, 0);
 });
+
+test("HWP: a control-paragraph replace reaches 아래에 삽입, while the verifier blocks only the in-place apply", async () => {
+  const h = await open({ module: "DOC", run: () => answer([]) });
+  const paragraphs = [
+    { index: 0, text: "머리", hasControls: false },
+    { index: 1, text: "표 문단", hasControls: true },
+  ];
+  const snapshot = { totalParagraphs: paragraphs.length, byIndex: new Map(paragraphs.map((p) => [p.index, p])) };
+  const verify = (operations, forInsertBelow) => h.host.__CONSORSOFFICE_COPILOT_VERIFY_OPS__("HWP", operations, {
+    getHwpSnapshot: () => snapshot,
+    forInsertBelow,
+  });
+  const replace = { op: "doc.replace_paragraphs", replacements: [{ index: 1, text: "새 글" }] };
+  const inPlaceVerdict = await verify([replace], false);
+  assert.equal(inPlaceVerdict.ok, false, "in-place replace of a control paragraph is refused");
+  assert.match(inPlaceVerdict.issues.join(" "), /개체 포함 문단/);
+  assert.equal((await verify([replace], true)).ok, true, "the same proposal can be offered as 아래에 삽입");
+  const converted = editMode.toInsertBelowOperations([replace], { count: 2, text: (index) => paragraphs[index].text });
+  assert.deepEqual(converted, [{ op: "doc.insert_below", inserts: [{ after: 1, blocks: ["새 글"] }] }]);
+  assert.equal((await verify(converted, false)).ok, true, "the below insert itself is allowed");
+
+  let turns = 0;
+  const loop = h.host.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+    invokeIpc: async () => {
+      turns += 1;
+      return { status: "ok", mode: "edit", reply: "수정", operations: [replace] };
+    },
+    canStreamIpc: () => false,
+    copilotActions: {
+      normalizeOperations: (_mod, operations) => operations,
+      dryRunVerifyOperations: async (_mod, operations, _ipc, options) => verify(operations, options?.forInsertBelow === true),
+    },
+  });
+  const loopRes = await loop.runAgentTurn({
+    baseReq: { action: "copilot_run", requestId: "r-hwp-control", mode: "edit", module: "HWP", prompt: "수정", history: [], selection: {}, context: {}, provider: {} },
+    newSubRequestId: (n) => `r-hwp-control-${n}`,
+    isCancelled: () => false,
+  });
+  assert.equal(turns, 1, "a control-paragraph proposal that can be inserted below is not rejected by the review gate");
+  assert.equal(loopRes.review.ok, true);
+
+  const applied = [];
+  const controller = editMode.createChangeReviewController({
+    copilotActions: {
+      clearPreview() {},
+      verifyFingerprintAsync: async () => true,
+      insertBelowOperations: (_mod, operations) => editMode.toInsertBelowOperations(operations, { count: 2, text: (index) => paragraphs[index].text }),
+      verifyApplyOperations: async (_mod, operations) => verify(operations, false),
+      applyOperationsAnimated: async (_mod, _mode, operations) => { applied.push(...operations); return { applied: true, locations: [] }; },
+    },
+    isBusy: () => false,
+    setRunning() {},
+    getActiveRunToken: () => 1,
+    scrollControl: { isAtBottom: () => true },
+    renderThread() {},
+    syncComposerControls() {},
+    panelExtras: { drainQueued() {}, clearQueue() {} },
+    runTurn: async () => {},
+    onPresenceState() {},
+    onPresenceExit() {},
+  });
+  const makeMsg = () => {
+    const op = { op: "doc.replace_paragraphs", replacements: [{ index: 1, text: "새 글" }] };
+    return { id: "turn-hwp-control", change: { state: "pending", mod: "HWP", operations: [op], changes: { entries: [{ status: "pending", op }] }, fingerprint: "fp" }, locations: [], applied: false };
+  };
+  const refused = makeMsg();
+  await controller.reviewHandlers.accept(refused);
+  assert.equal(applied.length, 0, "in-place 수락 applies nothing");
+  assert.equal(refused.error, true);
+  assert.match(refused.reply, /개체 포함 문단/);
+
+  const below = makeMsg();
+  await controller.reviewHandlers["insert-below"](below);
+  assert.deepEqual(applied, [{ op: "doc.insert_below", inserts: [{ after: 1, blocks: ["새 글"] }] }]);
+  assert.equal(below.change.state, "accepted");
+  assert.equal(below.error, undefined);
+});

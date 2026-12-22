@@ -371,6 +371,12 @@
     async function accept(msg, { below = false } = {}) {
       await runVerifiedReview(msg, async (change, ops, token) => {
         const opsToApply = below ? copilotActions.insertBelowOperations(change.mod, ops) : ops;
+        if (typeof copilotActions.verifyApplyOperations === "function") {
+          const verdict = await copilotActions.verifyApplyOperations(change.mod, opsToApply);
+          if (verdict && verdict.ok === false) {
+            throw new Error((verdict.issues || []).join("; ") || "적용할 수 없는 편집입니다.");
+          }
+        }
         onPresenceState?.("editing");
         const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", opsToApply, msg.id);
         copilotActions.clearPreview();

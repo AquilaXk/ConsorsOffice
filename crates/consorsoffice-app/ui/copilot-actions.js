@@ -811,13 +811,20 @@
       return { applied: true, locations: derivedLocations };
     }
 
-    async function dryRunVerifyOperations(mod, operations, invokeIpc) {
+    async function dryRunVerifyOperations(mod, operations, invokeIpc, options = {}) {
       if (typeof host.__CONSORSOFFICE_COPILOT_VERIFY_OPS__ !== "function") return { ok: true, issues: [] };
       return host.__CONSORSOFFICE_COPILOT_VERIFY_OPS__(mod, operations, {
         document, invokeIpc, slideDeckState, getActiveSlideIndex, sheetDataStore, sheetRowCounts, sheetOps,
         getActiveSheetName, getSheetController, docBlocksOf, buildDocBlockElement, executeSlideOperation,
         getHwpSnapshot: extOps.getHwpSnapshot,
+        forInsertBelow: options.forInsertBelow === true,
       });
+    }
+
+    // 적용 직전 검사: 제자리 교체는 개체가 든 HWP 문단을 막고, 아래에 삽입(`doc.insert_below`)은 통과시킨다.
+    async function verifyApplyOperations(mod, operations) {
+      if (mod !== "HWP" || !extOps.getEmbedHwpHost()) return { ok: true, issues: [] };
+      return dryRunVerifyOperations(mod, operations, undefined, { forInsertBelow: false });
     }
 
     const readExecutors = {
@@ -829,7 +836,14 @@
       "pdf.search_pages": (args) => extOps.searchPdfPagesTool(args),
     };
     const toolRegistryApi = host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__;
-    const toolRegistry = toolRegistryApi?.createDefaultToolRegistry?.(readExecutors, { verifyDomain: (m, list) => dryRunVerifyOperations(m, normalizeOperations(m, list)) }) || null;
+    const toolRegistry = toolRegistryApi?.createDefaultToolRegistry?.(readExecutors, {
+      verifyDomain: (m, list) => {
+        const normalized = normalizeOperations(m, list);
+        return dryRunVerifyOperations(m, normalized, undefined, {
+          forInsertBelow: (m === "DOC" || m === "HWP") && editMode?.canInsertBelow?.(m, normalized) === true,
+        });
+      },
+    }) || null;
     toolRegistry?.bindEditExecutor?.((op, args, ctx) => applyOperations(ctx?.mod || getActiveModule(), "edit", [{ ...args, op }], ctx?.turnId));
     toolRegistryApi?.registerActiveRegistry?.(toolRegistry);
     const LEGACY_READ_MAP = { read_doc_blocks: "doc.read_blocks", read_base_records: "base.read_records", read_slides: "slide.read", read_sheet_range: "sheet.read_range", find_sheet_cells: "sheet.find_cells", search_pdf_pages: "pdf.search_pages" };
@@ -972,7 +986,7 @@
       // 쓰던 부분도 적용하지 않고 버린다(새 대화).
       stopPerformance: () => activeRun?.stop(), abortPerformance: () => activeRun?.discard(), whenIdle,
       // 제안 때 활성 슬라이드를 연산에 고정한다(수락 전에 다른 슬라이드로 옮겨도 제안한 슬라이드에 적용한다).
-      normalizeOperations, editProbe, insertBelowOperations, isPerforming: () => activeRun !== null,
+      normalizeOperations, editProbe, insertBelowOperations, verifyApplyOperations, isPerforming: () => activeRun !== null,
       buildChanges: preview.buildChanges, fingerprint: preview.fingerprint, renderChangeList: preview.renderList,
       showDocPreview: preview.showDocOverlays, showPreview: preview.showOverlays, setPreviewBusy: preview.setBusy, clearPreview: preview.clear,
       canUndoTurn, hasUndoEntry, undoLastTurn, locateTarget,

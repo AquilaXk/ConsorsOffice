@@ -9507,3 +9507,15 @@
 - **Alternatives rejected** 모델 설정에 `다음 질문 예측`을 남김(`텍스트 예측`과 표시 옵션이 두 메뉴로 갈림), `+` 메뉴에 예시 질문만 둠(첨부·MCP 진입점 분산), 사용자 지정 지시문을 사용자 프롬프트에 붙임(캐시 접두와 질문 이력 오염).
 - **Verified by** `node --test scripts/test-webui-copilot-adv-pd553.mjs scripts/test-webui-copilot-batch3-pd483.mjs scripts/test-webui-copilot-panel-ui-pd388.mjs`, 관련 Rust 시험, 전체 Node 스위트, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/captures-copilot-advanced/` 캡처.
 - **Revisit when** 사용자 지정 지시문을 데스크톱 공유 설정·파일 단위 지시문으로 확장하거나, 로컬 MCP 클라이언트와 PDF·HWP/SLIDE 예측·비전 입력을 이어서 구현할 때.
+
+## PD-555: 문서 네이티브 메뉴 표 분리 회귀 확인과 HWP 컨트롤 문단 아래에 삽입 화면 단추 허용
+- **Status** Implemented (QA 요청 2026-12-23). 테스트: `crates/consorsoffice-desktop/src/native_menu/tests/contracts.rs`, `scripts/{test-webui-native-menu.mjs,test-copilot-bridge-controls.mjs,test-copilot-edit-mode-pd386.mjs}`, 코드: `crates/consorsoffice-app/ui/{copilot-agent-loop.js,copilot-actions.js,copilot-edit-mode.js}`.
+- **Context** `TODO.md` 잔여 두 건을 소스에서 먼저 확인했다. (1) 문서 창 macOS 네이티브 메뉴 표 분리와 `WORD_WEB_ONLY` 해소는 PD-420(`6922ea31`)에서 이미 끝났다. `items_doc.rs`·`layout/doc.rs`로 나뉜 DOC 항목 표와 빈 `WORD_WEB_ONLY`가 그대로 유지되고 있어 재구현하지 않고 표 메뉴 회귀 시험만 더했다. (2) HWP 컨트롤 문단 아래에 삽입은 PD-390에서 편집기 쪽만 확인했고, 제안 검토 단계의 자동 검증 게이트(`verifyProposedOperations`)가 개체가 든 문단의 교체 연산을 먼저 거부해 화면의 `아래에 삽입` 단추가 나오지 않는 격차가 남아 있었다.
+- **Decision (`PD-555`)**
+  1. **HWP 자동 검증 게이트**: 제안 연산이 `아래에 삽입`으로 바꿀 수 있는 DOC·HWP 텍스트 교체(`canInsertBelow`)이면 `forInsertBelow: true`로 검증해 개체 포함 문단을 제안 단계에서 막지 않는다. `doc.replace_span`의 검색 유일성·HTML 금지, 범위·인덱스·평문 제한 검사는 그대로 둔다.
+  2. **적용 직전 검사**: `copilotActions.verifyApplyOperations`가 HWP 임베드 편집기에서 적용할 연산을 `forInsertBelow: false`로 다시 검증한다. 제자리 교체(`doc.replace_span`·`doc.replace_paragraphs`)는 개체 포함 문단에서 거절하고 문서를 바꾸지 않는다. `아래에 삽입`은 `doc.insert_below`로 변환한 뒤 검사와 `applyCopilotEdits`의 `insert_after` 경로를 타 개체 문단을 그대로 둔 채 새 문단을 아래에 넣는다. 편집기 브리지의 `assertEditableParagraph`도 제자리 교체 경로에서만 이 문단을 막는다.
+  3. **회귀 시험**: 문서 표 메뉴 항목 순서와 `items_doc.rs` 라벨, 빈 `WORD_WEB_ONLY`를 확인한다. HWP 브리지에서 컨트롤 문단 제자리 교체 세 경로 거절과 `insert_after` 허용, 제안 검증의 `forInsertBelow` 분기, 화면 검토 컨트롤러의 수락 거절·아래에 삽입 적용을 확인한다.
+- **Trade-offs** 컨트롤 문단 미리보기에서 `수락`을 누르면 적용 직전 검사가 오류를 내고 미리보기를 닫는다. 사용자는 다시 요청해 `아래에 삽입`을 고르거나, 같은 제안이 남아 있으면 `아래에 삽입`을 누르면 된다. 화면 배치·스타일은 바꾸지 않았다.
+- **Alternatives rejected** 제안 검토에서 컨트롤 문단 교체를 계속 거부(아래에 삽입 단추가 나오지 않음), 제안 검토만 열고 적용 검사 생략(제자리 교체가 브리지 오류까지 가서 실패), `WORD_WEB_ONLY`를 다시 비우지 않고 표 시험을 늘리기(이미 빈 집합).
+- **Verified by** `.scratch/report-doc-menu-controls.md`, `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-copilot-bridge-controls.mjs scripts/test-copilot-edit-mode-pd386.mjs scripts/test-webui-native-menu.mjs`, 전체 Node 시험, `cargo test -p consorsoffice-desktop native_menu`.
+- **Revisit when** DOC 창에서도 인라인 컨트롤이 든 문단의 아래에 삽입을 화면 단추로 열 때, HWP 미리보기에서 제자리 교체를 미리 비활성화할 때.

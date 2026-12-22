@@ -291,6 +291,23 @@ function pageMenuItemActions() {
   return found;
 }
 
+test("the document native menu table split leaves no DOC web-only command and keeps every table item", () => {
+  assert.equal(WORD_WEB_ONLY.size, 0, "every DOC page menu command has a native item");
+  const docItems = read("crates/consorsoffice-desktop/src/native_menu/items_doc.rs");
+  const docLayout = read("crates/consorsoffice-desktop/src/native_menu/layout/doc.rs");
+  for (const [id, label] of [
+    ["table:doc-header-repeat", "머리글 행 반복"],
+    ["table:doc-from-text", "텍스트를 표로 변환…"],
+    ["table:doc-to-text", "표를 텍스트로 변환…"],
+  ]) {
+    assert.ok(docItems.includes(`"${id}"`) && docItems.includes(`"${label}"`), `${id} stays in items_doc.rs`);
+    assert.ok(docLayout.includes(`"${id}"`), `${id} stays in the DOC 표 menu`);
+  }
+  for (const id of ["table:insert", "table:split", "table:merge", "table:border-bg", "table:cell-props", "table:doc-formula", "table:sort"]) {
+    assert.ok(docLayout.includes(`"${id}"`), `${id} stays in the DOC 표 menu`);
+  }
+});
+
 test("every item of the page's menu bar is in the native menu (nothing is lost on macOS)", () => {
   const native = new Set(rustItems().map((r) => r.action));
   // The edit items macOS draws as system items still keep their table entry (the page menu has them).

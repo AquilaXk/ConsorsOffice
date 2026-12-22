@@ -386,6 +386,9 @@
         }
         return "";
       };
+      const hasHtmlTag = (text) => /<\/?[a-z][a-z0-9]*\b[^>]*>/i.test(String(text || ""));
+      // 아래에 삽입으로 제안을 넘길 수 있으면 개체가 든 문단도 막지 않는다. 제자리 교체는 적용 직전 검사(`forInsertBelow: false`)가 막는다.
+      const insertBelowAllowed = ctx.forInsertBelow === true;
       for (const op of operations) {
         const kind = String(op?.op || op?.type || op?.kind || "").trim();
         if (kind === "doc.replace_span") {
@@ -395,7 +398,7 @@
             continue;
           }
           const entry = byIndex.get(idx);
-          if (entry?.hasControls) {
+          if (entry?.hasControls && !insertBelowAllowed) {
             newIssues.push(`HWP 문단 [${idx}]에는 표·그림 등 개체가 있어 부분 치환할 수 없습니다.`);
             continue;
           }
@@ -426,7 +429,7 @@
                 newIssues.push(`HWP doc.replace_paragraphs: 인덱스 ${rep?.index} 범위 초과(0..${total})`);
                 continue;
               }
-              if (byIndex.get(idx)?.hasControls) {
+              if (byIndex.get(idx)?.hasControls && !insertBelowAllowed) {
                 newIssues.push(`HWP 문단 [${idx}] 개체 포함 문단은 수정할 수 없습니다.`);
               }
               const badTag = unsupportedTagIn(rep?.text);
@@ -439,7 +442,7 @@
               newIssues.push(`HWP doc.replace_paragraphs: 범위 [${start}..${end}] 오류(0..${total})`);
             } else {
               for (let i = start; i <= end; i += 1) {
-                if (byIndex.get(i)?.hasControls) {
+                if (byIndex.get(i)?.hasControls && !insertBelowAllowed) {
                   newIssues.push(`HWP 문단 [${i}] 개체 포함 문단은 범위 교체할 수 없습니다.`);
                   break;
                 }
@@ -967,9 +970,12 @@
         ) {
           onPresenceState?.("reviewing");
           const normalizedOps = copilotActions.normalizeOperations(baseReq.module, ops, params.frozenSelection);
+          const reviewEditMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
           const verifyDomain = (m, list) => (
             m === "DOC" || m === "HWP" || m === "SLIDE" || m === "SHEET"
-              ? copilotActions.dryRunVerifyOperations(m, list, invokeIpc)
+              ? copilotActions.dryRunVerifyOperations(m, list, invokeIpc, {
+                forInsertBelow: (m === "DOC" || m === "HWP") && reviewEditMode?.canInsertBelow?.(m, list) === true,
+              })
               : Promise.resolve({ ok: true, issues: [] })
           );
           const gate = toolRegistry?.reviewOperations

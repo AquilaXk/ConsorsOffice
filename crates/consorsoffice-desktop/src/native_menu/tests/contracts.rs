@@ -952,3 +952,40 @@ fn the_format_painter_label_has_no_space_in_every_window() {
         assert_eq!(label_for(kind, item), "서식복사", "{kind:?} {id}");
     }
 }
+
+#[test]
+fn the_document_table_menu_lists_every_word_table_item_in_page_order_after_the_split() {
+    let s = layout::SEPARATOR;
+    assert_eq!(
+        lines_of(MenuKind::Doc, "표"),
+        [
+            "table:insert",
+            "table:row-above",
+            "table:add-row",
+            "table:col-left",
+            "table:col-right",
+            "table:row-delete",
+            "table:col-delete",
+            s,
+            "table:split",
+            "table:merge",
+            "table:col-equal",
+            s,
+            "table:border-bg",
+            "table:cell-props",
+            "table:doc-header-repeat",
+            "table:doc-from-text",
+            "table:doc-to-text",
+            s,
+            "table:doc-formula",
+            "table:sort",
+        ]
+    );
+    for (id, label) in [
+        ("table:doc-header-repeat", "머리글 행 반복"),
+        ("table:doc-from-text", "텍스트를 표로 변환…"),
+        ("table:doc-to-text", "표를 텍스트로 변환…"),
+    ] {
+        assert_eq!(label_for(MenuKind::Doc, spec(id)), label, "{id}");
+    }
+}

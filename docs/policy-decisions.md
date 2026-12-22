@@ -9762,3 +9762,19 @@
 - **Alternatives rejected** 한글 문서 정보를 엔진에 없는 제목·작성자까지 지어내기, 시트 `tool:review-track`을 구현 없이 메뉴에 남겨 `일부` 유지, 내보내기 행을 분리하지 않고 범위 밖 사유를 메모에만 두기.
 - **Verified by** `node --test scripts/test-hwp-document-info-pd564.mjs scripts/test-webui-hwp-shell.mjs scripts/test-webui-native-menu.mjs scripts/test-webui-menu-bar.mjs scripts/test-webui-menu-kinds.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 스위트(load 허용 시), `.scratch/report-parity-remainder-8.md`.
 - **Revisit when** 엔진 `getDocumentInfo`에 문서 요약(제목·작성자)이 생기거나, 시트 변경 내용 추적을 구현하거나, 공식 내보내기 명령을 형식별 하위 메뉴로 확인할 때.
+## PD-560: 문서 인용 자리 표시자·인용 편집, 원본 관리자 마스터 목록·현재 목록·복사·검색·정렬
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,doc-cite-model.js,doc-cite-format.js,doc-cite.js,doc-cite-ui.js,doc-context-menu.js,native-menu-doc.js}`, 네이티브 메뉴: `crates/consorsoffice-desktop/src/native_menu/{items_doc.rs,layout/doc.rs}`, 시험: `scripts/{test-doc-cite-edits-pd560.mjs,test-doc-cite-format-pd457.mjs,test-webui-doc-cite-pd457.mjs,test-webkit-dom-shard.mjs}`, `scripts/webkit-dom/{doc-cite-pd560.mjs,dialogs.mjs,run.mjs,support.mjs}`, 문서: `docs/{parity/doc.md,policy-decisions.md}`.
+- **Context** PD-457은 인용 삽입·원본 관리·스타일·참고 문헌을 만들고 인용 `자리 표시자 추가`·`인용 편집`(쪽 번호·저자·연도·제목 숨기기)과 원본 관리자의 `마스터 목록`·`현재 목록`·복사·검색·정렬을 남겼다. 공식 용어는 도움말 72·80에서 확인했다.
+- **Decision (`PD-560`)**
+  1. **인용 스위치**: `CITATION <태그> \l 1042` 뒤에 `\p <쪽 번호>`·`\s`(저자 숨기기)·`\t`(제목 숨기기)·`\y`(연도 숨기기)를 둔다. `doc-cite-model.js`가 읽고 쓰며, 쪽 번호는 글자·숫자·마침표·하이픈 16자 이하다. 읽을 때 순서는 자유이고 모르는 스위치는 그대로 두며, 태그가 아닌 토큰이 섞이면 필드가 아니다. 태그를 바꿀 때(원본 편집·스타일 갱신) 스위치를 유지한다.
+  2. **인용 표시 텍스트**: `doc-cite-format.js`가 스타일별로 쪽 번호(`p.`/`pp.`)와 숨기기를 반영한다. APA `(저자, 연도, p. 쪽)`, MLA `(저자 쪽)`, Chicago `(저자 연도, 쪽)`, IEEE `[번호, p. 쪽]`. 숨긴 조각은 쉼표와 함께 빠지고 괄호·대괄호는 남는다. 저자가 없는 원본의 제목은 `제목 숨기기`가 지운다.
+  3. **새 자리 표시자 추가**: 삽입 메뉴·macOS 네이티브 메뉴에 `새 자리 표시자 추가…`를 두고, `새 자리 표시자 추가` 대화상자의 `자리 표시자 이름`으로 `CITATION <이름> \l 1042` 필드를 넣는다. 원본 목록의 태그·마스터 목록의 태그와 겹치지 않는다. 같은 태그 원본을 원본 관리자에서 만들면 그 인용의 원본이 된다.
+  4. **인용 편집**: 본문의 인용 필드를 클릭하면 옆에 `인용 편집` 단추가 뜨고 우클릭 메뉴에도 `인용 편집…`이 있다. `인용 편집` 대화상자는 `쪽 번호(P)` 입력과 `숨기기`의 `저자`·`연도`·`제목` 체크를 받아 필드 스위치와 표시 텍스트를 한 번의 되돌리기 단계로 고친다. 쪽 번호가 규칙에 맞지 않으면 대화상자를 열어 둔 채 이유를 보인다.
+  5. **원본 관리자**: `마스터 목록`(사용자 목록, `localStorage["consorsoffice.doc-cite.master-list.v1"]`의 `{ sources }`)과 `현재 목록`(문서의 `eoWordMeta.bibliography`)을 탭으로 구분한다. `검색`(작성자·태그·제목·연도)과 `정렬 기준`(`작성자`·`제목`·`인용 태그 이름`·`연도`, 한국어 조합)을 적용한다. `복사`는 마스터 목록에서 고른 원본을 현재 목록에 넣는다(이미 있는 태그는 안내). 새 원본은 두 목록에, 편집은 같은 태그가 있는 다른 목록에도 반영하며, `삭제`는 지금 보는 목록에서만 지운다.
+  6. **저장 왕복**: 인용 스위치는 필드 코드로 문서 블록에 저장되고, 원본 목록은 `eoWordMeta.bibliography`→`bibliography`→DOCX `customXml/item1.xml`의 `b:Sources`로 왕복한다. ODT·HWPX의 원본 목록 저장과 CSL 스타일 확장은 PD-457대로 범위 밖이다.
+- **Why** 참조 앱의 인용 편집·자리 표시자·마스터/현재 목록 흐름을 기존 `CITATION` 필드와 `b:Sources` 저장에 더해 파일 호환과 필드 코드 보존을 지킨다.
+- **Trade-offs** 마스터 목록은 사용자 단위 localStorage에만 저장하고 문서 파일에 넣지 않는다. 자리 표시자는 원본이 생길 때까지 기존 원본 없음 문구로 보이며, 원본과 따로 표시하는 스위치는 만들지 않았다. 정렬·검색은 목록 표시에만 쓰고 문서에 저장하지 않는다. `모든 참고 문헌 필드 표시`와 CSL 스타일은 남는다(PD-457 Trade-offs).
+- **Alternatives rejected** 인용 편집을 필드 선택 시 자동 모달로 열기(편집·이동을 가림), 자리 표시자를 별도 원본 유형으로 저장(파일 호환·`b:Sources` 계약 변경), 마스터 목록을 문서 메타데이터에 넣기(문서 간 공유 안 됨), 원본 목록을 전역 정렬 설정으로 고정(공식 정렬 기준 4종 선택 불가).
+- **Verified by** `node --test scripts/test-doc-cite-edits-pd560.mjs`, `node --test scripts/test-webui-doc-cite-pd457.mjs scripts/test-doc-cite-format-pd457.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node·WebKit 결과와 `.scratch/report-doc-citation.md`.
+- **Revisit when** 참조 앱 한국어 화면에서 자리 표시자의 표시 방식·`모든 참고 문헌 필드 표시` 위치·정렬 기준 기본값을 확인할 때, 또는 ODT·HWPX에 원본 목록을 저장할 때.

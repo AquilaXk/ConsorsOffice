@@ -16,6 +16,10 @@
   const DEFAULT_STYLE = "APA";
   const TAG_RE = /^[\p{L}\p{N}_-]{1,40}$/u;
   const CONTROL_RE = /\p{Cc}/u;
+  // A page number of 인용 편집: letters, digits, dots and hyphens (`12`, `15-20`, `iv`).
+  const PAGE_RE = /^[\p{L}\p{N}][\p{L}\p{N}.-]{0,15}$/u;
+  const LANGUAGE_SWITCH = "\\l 1042";
+  const CITATION_SWITCHES = { page: "\\p", hideAuthor: "\\s", hideTitle: "\\t", hideYear: "\\y" };
 
   // The labels of the fields of the 원본 만들기 form (the elements of the bibliography schema).
   const FIELD_LABELS = {
@@ -139,8 +143,93 @@
     return tag;
   }
 
+  // ---- citations: the field code `CITATION <tag> \l 1042` with the switches of 인용 편집 (PD-457, PD-560): `\p <page>` (쪽 번호),
+  // `\s` (저자 숨기기), `\t` (제목 숨기기) and `\y` (연도 숨기기). The reading takes the switches in any order and leaves what
+  // it does not know alone; the writing puts them in this order after the language switch.
+
+  function parseCitationCode(code) {
+    const tokens = String(code ?? "").trim().split(/\s+/);
+    if (tokens.length < 2 || tokens[0].toUpperCase() !== "CITATION" || !TAG_RE.test(tokens[1])) return null;
+    const out = { tag: tokens[1], page: "", hideAuthor: false, hideTitle: false, hideYear: false };
+    for (let i = 2; i < tokens.length; i += 1) {
+      const sw = tokens[i].toLowerCase();
+      if (sw === CITATION_SWITCHES.page && PAGE_RE.test(tokens[i + 1] ?? "")) out.page = tokens[(i += 1)];
+      else if (sw === CITATION_SWITCHES.hideAuthor) out.hideAuthor = true;
+      else if (sw === CITATION_SWITCHES.hideTitle) out.hideTitle = true;
+      else if (sw === CITATION_SWITCHES.hideYear) out.hideYear = true;
+      else if (sw === "\\l") i += 1;
+      else if (!sw.startsWith("\\")) return null;
+    }
+    return out;
+  }
+
+  // A page number as the dialog takes it: trimmed, or "" when it is not one.
+  function cleanPage(value) {
+    const page = String(value ?? "").trim();
+    return PAGE_RE.test(page) ? page : "";
+  }
+
+  function formatCitationCode(citation = {}) {
+    const { tag } = citation;
+    if (!TAG_RE.test(String(tag ?? ""))) return "";
+    const page = cleanPage(citation.page);
+    let code = `CITATION ${tag} ${LANGUAGE_SWITCH}`;
+    if (page) code += ` ${CITATION_SWITCHES.page} ${page}`;
+    if (citation.hideAuthor === true) code += ` ${CITATION_SWITCHES.hideAuthor}`;
+    if (citation.hideTitle === true) code += ` ${CITATION_SWITCHES.hideTitle}`;
+    if (citation.hideYear === true) code += ` ${CITATION_SWITCHES.hideYear}`;
+    return code;
+  }
+
+  // ---- the lists of the 원본 관리자: the label of a source in a list, the sort keys, the search and the sort.
+
+  // The sort keys of the 원본 관리자 (the official names): 작성자, 제목, 인용 태그 이름, 연도.
+  const SORT_KEYS = Object.freeze([
+    Object.freeze({ id: "author", label: "작성자" }),
+    Object.freeze({ id: "title", label: "제목" }),
+    Object.freeze({ id: "tag", label: "인용 태그 이름" }),
+    Object.freeze({ id: "year", label: "연도" }),
+  ]);
+
+  // One line of a source in a list: `김철수, 2020, 책 이름`.
+  const labelOf = (source) => [authorsToText(source), source?.fields?.Year, source?.fields?.Title].filter(Boolean).join(", ") || source?.tag || "";
+
+  // The text of a source the search looks in: author, tag, title and year.
+  const searchText = (source) => [authorsToText(source), source?.tag, source?.fields?.Title, source?.fields?.Year].filter(Boolean).join(" ").toLowerCase();
+
+  function matchesQuery(source, query) {
+    const needle = String(query ?? "").trim().toLowerCase();
+    return needle === "" || searchText(source).includes(needle);
+  }
+
+  const KO_COLLATOR = new Intl.Collator("ko");
+  const KO_NUMBER_COLLATOR = new Intl.Collator("ko", { numeric: true });
+  const SORT_VALUE = {
+    author: (source) => authorsToText(source),
+    title: (source) => source?.fields?.Title ?? "",
+    tag: (source) => source?.tag ?? "",
+    year: (source) => source?.fields?.Year ?? "",
+  };
+
+  // The sources `by` (one of SORT_KEYS; 작성자 when not one) puts in order, the label and then the tag breaking ties.
+  function sortSources(sources, by = "author") {
+    const key = Object.hasOwn(SORT_VALUE, by) ? by : "author";
+    const value = SORT_VALUE[key];
+    const collator = key === "year" ? KO_NUMBER_COLLATOR : KO_COLLATOR;
+    return [...(sources ?? [])].sort(
+      (a, b) => collator.compare(value(a), value(b)) || KO_COLLATOR.compare(labelOf(a), labelOf(b)) || KO_COLLATOR.compare(a.tag, b.tag)
+    );
+  }
+
+  function listSources(sources, { sort = "author", query = "" } = {}) {
+    return sortSources((sources ?? []).filter((source) => matchesQuery(source, query)), sort);
+  }
+
   host.__CONSORSOFFICE_DOC_CITE_MODEL__ = {
     MAX_SOURCES, MAX_AUTHORS, MAX_FIELD_CHARS, MAX_NAME_CHARS, MAX_TAG_CHARS, STYLES, DEFAULT_STYLE, TYPES, FIELD_LABELS,
+    SORT_KEYS, LANGUAGE_SWITCH, CITATION_SWITCHES,
     typeOf, clean, cleanSource, authorsFromText, authorsToText, makeTag, isHangul, isTag: (tag) => TAG_RE.test(String(tag)),
+    parseCitationCode, formatCitationCode, cleanPage, isPage: (value) => PAGE_RE.test(String(value ?? "").trim()),
+    labelOf, matchesQuery, sortSources, listSources,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

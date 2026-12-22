@@ -1,21 +1,38 @@
 (function (host) {
   "use strict";
 
-  // The dialogs of the citations (PD-457): 인용 삽입 (the sources of the document to cite, and 새 원본 추가…), 원본 만들기 (the form of one
-  // source; the fields follow the source type), and 원본 관리자 (the list with 새로 만들기, 편집 and 삭제). The list and the writing of
-  // the citations are `doc-cite.js`; the checks of a source are `doc-cite-model.js` (the engine's bounds), so a form that passes is a
-  // list the save accepts. Reuse (구현 원칙): (2) the dialog kit of the sheet rule dialogs and the lists of the bookmark dialog's look;
-  // (3) the form is plain DOM work.
+  // The dialogs of the citations (PD-457, PD-560): 인용 삽입 (the sources of the document to cite, and 새 원본 추가…), 원본 만들기 (the form of one
+  // source; the fields follow the source type), 원본 관리자 (the current list and the master list, copying a source to the current
+  // list, search, sort, 새로 만들기, 편집 and 삭제), 새 자리 표시자 추가 (a name for a citation whose source is made later) and 인용
+  // 편집 (쪽 번호 and the hides of 저자·연도·제목). The list and the writing of the citations are `doc-cite.js`; the checks of a source
+  // are `doc-cite-model.js` (the engine's bounds), so a form that passes is a list the save accepts. Reuse (구현 원칙): (2) the
+  // dialog kit of the sheet rule dialogs and the lists of the bookmark dialog's look; (3) the form is plain DOM work.
+  //
+  // The master list is the user's own list in local storage (`consorsoffice.doc-cite.master-list.v1`, `{ sources }`); the current
+  // list is the document's (`eoWordMeta.bibliography`, saved in the document). A source made in either list is kept in both, a
+  // source edited in one list is edited in the other with the same tag, a copy goes from the master list to the current list, and
+  // 삭제 removes a source from the list shown only (the master list never takes a source of a document with it).
 
   const M = () => host.__CONSORSOFFICE_DOC_CITE_MODEL__;
   const C = () => host.__CONSORSOFFICE_DOC_CITE__;
+  const MASTER_KEY = "consorsoffice.doc-cite.master-list.v1";
   const MSG_NO_PLACE = "본문에서 삽입할 위치를 먼저 선택하세요";
   const MSG_TAG = "태그 이름은 글자·숫자·밑줄·하이픈 40자 이하여야 합니다";
   const MSG_TAG_TAKEN = "이미 있는 태그 이름입니다";
   const MSG_EMPTY = "저자나 제목을 입력하세요";
   const MSG_LONG = "항목은 512자 이하여야 합니다";
   const MSG_FULL = "원본은 500개까지 넣을 수 있습니다";
-  const MSG_EDIT_NO_CITATION = "편집할 인용을 선택하세요";
+  const MSG_NAME = "자리 표시자 이름은 글자·숫자·밑줄·하이픈 40자 이하여야 합니다";
+  const MSG_NAME_EMPTY = "자리 표시자 이름을 입력하세요";
+  const MSG_NAME_TAKEN = "이미 있는 자리 표시자 이름입니다";
+  const MSG_PAGE = "쪽 번호는 숫자·영문·하이픈 16자 이하여야 합니다";
+  const MSG_PICK_COPY = "복사할 원본을 선택하세요";
+  const MSG_IN_CURRENT = "이미 현재 목록에 있는 태그 이름입니다";
+  const MSG_COPIED = "현재 목록에 복사했습니다";
+  const MSG_FIELD_GONE = "편집할 인용을 찾을 수 없습니다";
+  const LIST_LABELS = { master: "마스터 목록", current: "현재 목록" };
+
+  let sessionMaster = [];
 
   function paintList(document, id, items, selected, onPick) {
     document.getElementById(id).replaceChildren(
@@ -30,43 +47,103 @@
     );
   }
 
-  // One line of a source in a list: `김철수, 2020, 책 이름`.
-  const labelOf = (source) => [M().authorsToText(source), source.fields.Year, source.fields.Title].filter(Boolean).join(", ") || source.tag;
+  const replaceOrAdd = (sources, from, source) => {
+    const index = from === null || from === undefined ? -1 : sources.findIndex((s) => s.tag === from);
+    return index >= 0 ? sources.map((s, i) => (i === index ? source : s)) : [...sources, source];
+  };
 
-  // `state` is what the dialogs share: the window (`env`), the picked tag, the source the form edits (`null`: a new one) and what to do
-  // with the tag of a source once it is saved.
+  // `state` is what the dialogs share: the window (`env`), the list shown and the tag picked in it, the search and sort of
+  // the lists, the source the form edits (`null`: a new one), the list the form was opened from and what to do with the tag
+  // once the source is saved.
   function install(env0) {
     const document = env0.document;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
     const byId = (id) => document.getElementById(id);
-    const state = { env: env0, picked: "", editing: null, afterSave: null, place: null, values: {}, editingCitation: null };
-    const listOf = () => C().listOf(state.env.editor);
-    const sourceOfPicked = () => listOf().sources.find((s) => s.tag === state.picked) ?? null;
-    const paint = (id) => {
-      const items = [...listOf().sources].sort((a, b) => labelOf(a).localeCompare(labelOf(b), "ko")).map((s) => ({ label: labelOf(s), value: s.tag }));
-      paintList(document, id, items, state.picked, (tag) => ((state.picked = tag), paint(id)));
+    const state = {
+      env: env0, list: "current", picked: "", sort: "author", query: "",
+      editing: null, editingList: "current", afterSave: null, place: null, field: null,
     };
+    const listOf = () => C().listOf(state.env.editor);
+    const sourceOfPicked = () => activeSources().find((s) => s.tag === state.picked) ?? null;
+
+    function masterSources() {
+      try {
+        const storage = host.localStorage;
+        const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
+        const stored = mig?.readStorageItem ? mig.readStorageItem(storage, MASTER_KEY) : storage?.getItem(MASTER_KEY);
+        if (stored !== null && stored !== undefined) {
+          const parsed = JSON.parse(stored);
+          const raw = Array.isArray(parsed?.sources) ? parsed.sources : parsed;
+          return M().clean({ style: M().DEFAULT_STYLE, sources: Array.isArray(raw) ? raw : [] })?.sources ?? [];
+        }
+      } catch {
+        // Blocked storage falls back to session memory.
+      }
+      return sessionMaster;
+    }
+
+    function storeMaster(sources) {
+      const clean = M().clean({ style: M().DEFAULT_STYLE, sources })?.sources ?? [];
+      sessionMaster = clean;
+      try {
+        host.localStorage?.setItem(MASTER_KEY, JSON.stringify({ sources: clean }));
+      } catch {
+        // Blocked storage keeps the list for this session.
+      }
+      return clean;
+    }
+
+    const activeSources = () => (state.list === "master" ? masterSources() : listOf().sources);
+
+    function paintCiteList() {
+      const items = M().sortSources(listOf().sources, "author").map((s) => ({ label: M().labelOf(s), value: s.tag }));
+      paintList(document, "doc-cite-list", items, state.picked, (tag) => {
+        state.picked = tag;
+        paintCiteList();
+      });
+    }
+
+    // The list shown (마스터 목록 or 현재 목록) with the search and the sort key of the 원본 관리자.
+    function paintAdmin() {
+      const shown = M().listSources(activeSources(), { sort: state.sort, query: state.query });
+      paintList(document, "doc-sources-list", shown.map((s) => ({ label: M().labelOf(s), value: s.tag })), state.picked, (tag) => {
+        state.picked = tag;
+        paintAdmin();
+      });
+      const list = byId("doc-sources-list");
+      if (list) list.setAttribute("aria-label", LIST_LABELS[state.list]);
+      for (const [id, which] of [["doc-sources-tab-master", "master"], ["doc-sources-tab-current", "current"]]) {
+        const tab = byId(id);
+        if (!tab) continue;
+        const on = state.list === which;
+        tab.classList.toggle("active", on);
+        tab.setAttribute("aria-selected", on ? "true" : "false");
+        tab.tabIndex = on ? 0 : -1;
+      }
+      const copy = byId("btn-doc-sources-copy");
+      if (copy) copy.disabled = state.list !== "master" || !sourceOfPicked();
+      paintCiteList();
+    }
+
+    function showList(which) {
+      if (which !== "master" && which !== "current") return;
+      if (state.list !== which) {
+        state.list = which;
+        state.picked = "";
+        kit.note("doc-sources-status", "");
+      }
+      paintAdmin();
+    }
 
     // ---- 원본 만들기
 
     // A typed value with each run of white space (a pasted tab or line break) as one space: the engine refuses control characters.
-    const typedText = (value) => String(value ?? "").replaceAll(/\s+/g, " ").trim();
-    const allFieldNames = () => Object.keys(M().FIELD_LABELS);
-    const showAllFields = () => kit.checked("doc-src-show-all");
-    const fieldNames = () => (showAllFields() ? allFieldNames() : M().typeOf(kit.val("doc-src-type")).fields);
+    const typed = (id) => kit.val(id).replaceAll(/\s+/g, " ").trim();
+    const typedFields = () => Object.fromEntries(M().typeOf(kit.val("doc-src-type")).fields.map((name) => [name, typed("doc-src-f-" + name)]));
 
-    // Reads the inputs on screen into the form's values so a change of type or of 모든 참고 문헌 필드 표시 keeps what was typed.
-    function collectFields() {
-      for (const name of allFieldNames()) {
-        const input = byId("doc-src-f-" + name);
-        if (input) state.values[name] = input.value;
-      }
-      return state.values;
-    }
-
-    // The fields the form shows for a type (or every field with 모든 참고 문헌 필드 표시), the values already typed kept.
-    function paintFields() {
-      const rows = fieldNames().map((name) => {
+    // The fields the form shows for a type, the values already typed kept.
+    function paintFields(values) {
+      const rows = M().typeOf(kit.val("doc-src-type")).fields.map((name) => {
         const row = document.createElement("div");
         row.className = "dialog-row";
         const label = document.createElement("label");
@@ -74,7 +151,7 @@
         label.htmlFor = "doc-src-f-" + name;
         label.textContent = M().FIELD_LABELS[name];
         const input = document.createElement("input");
-        Object.assign(input, { id: "doc-src-f-" + name, className: "dialog-text-input", type: "text", value: state.values[name] ?? "" });
+        Object.assign(input, { id: "doc-src-f-" + name, className: "dialog-text-input", type: "text", value: values[name] ?? "" });
         input.setAttribute("autocomplete", "off");
         row.appendChild(label);
         row.appendChild(input);
@@ -85,72 +162,166 @@
 
     function openForm(source) {
       state.editing = source;
-      state.values = { ...(source?.fields ?? {}) };
       byId("doc-src-type").replaceChildren(...M().TYPES.map((t) => Object.assign(document.createElement("option"), { value: t.id, textContent: t.label })));
       kit.setSelect("doc-src-type", source?.type ?? "Book");
       kit.setVal("doc-src-authors", source ? M().authorsToText(source) : "");
       kit.setVal("doc-src-tag", source?.tag ?? "");
-      kit.setChecked("doc-src-show-all", false);
-      paintFields();
+      paintFields(source?.fields ?? {});
       kit.note("doc-src-status", "");
       kit.openDialog("doc-source-dialog");
     }
 
     // The source of the form as the model keeps it, or `{ error }` (the message keeps the form open).
-    function sourceOfForm(list) {
-      const values = collectFields();
-      const fields = Object.fromEntries(allFieldNames().map((name) => [name, typedText(values[name])]).filter(([, value]) => value));
-      const authors = M().authorsFromText(typedText(kit.val("doc-src-authors")));
+    function sourceOfForm(current, master) {
+      const fields = Object.fromEntries(Object.entries(typedFields()).filter(([, value]) => value));
+      const authors = M().authorsFromText(typed("doc-src-authors"));
       if (!fields.Title && authors.length === 0) return { error: MSG_EMPTY };
       if (Object.values(fields).some((v) => Array.from(v).length > M().MAX_FIELD_CHARS)) return { error: MSG_LONG };
-      const others = new Set(list.sources.filter((s) => s.tag !== state.editing?.tag).map((s) => s.tag));
+      const editingTag = state.editing?.tag ?? null;
+      const others = new Set([...current.sources, ...master].filter((s) => s.tag !== editingTag).map((s) => s.tag));
       const draft = { tag: "", type: kit.val("doc-src-type"), authors, fields };
-      if (authors.length === 0 && typedText(kit.val("doc-src-authors"))) draft.corporate = typedText(kit.val("doc-src-authors"));
-      draft.tag = typedText(kit.val("doc-src-tag")) || M().makeTag(draft, others);
+      if (authors.length === 0 && typed("doc-src-authors")) draft.corporate = typed("doc-src-authors");
+      draft.tag = typed("doc-src-tag") || M().makeTag(draft, others);
       if (!M().isTag(draft.tag)) return { error: MSG_TAG };
       if (others.has(draft.tag)) return { error: MSG_TAG_TAKEN };
-      if (!state.editing && list.sources.length >= M().MAX_SOURCES) return { error: MSG_FULL };
+      if (!state.editing && (current.sources.length >= M().MAX_SOURCES || master.length >= M().MAX_SOURCES)) return { error: MSG_FULL };
       const source = M().cleanSource(draft);
       return source ? { source } : { error: MSG_LONG };
     }
 
     function saveForm() {
       const list = listOf();
-      const { source, error } = sourceOfForm(list);
+      const master = masterSources();
+      const { source, error } = sourceOfForm(list, master);
       if (error) return kit.note("doc-src-status", error);
       const editing = state.editing;
-      state.env.runs.withUndo(() => {
-        const sources = editing ? list.sources.map((s) => (s.tag === editing.tag ? source : s)) : [...list.sources, source];
-        C().storeAndRefresh(state.env.editor, { ...list, sources }, editing && editing.tag !== source.tag ? { from: editing.tag, to: source.tag } : null);
-        return { changed: true };
-      });
+      const from = editing?.tag ?? null;
+      const inCurrent = editing ? list.sources.some((s) => s.tag === from) : false;
+      const editsCurrent = !editing || state.editingList === "current" || inCurrent;
+      const nextCurrent = !editing
+        ? [...list.sources, source]
+        : editsCurrent ? replaceOrAdd(list.sources, from, source) : list.sources;
+      const nextMaster = replaceOrAdd(master, from, source);
+      const rename = editing && editsCurrent && from !== source.tag ? { from, to: source.tag } : null;
+      storeMaster(nextMaster);
+      // 편집 from 마스터 목록 while 현재 목록 has the same tag: both lists follow it.
+      if (editsCurrent) {
+        state.env.runs.withUndo(() => {
+          C().storeAndRefresh(state.env.editor, { ...list, sources: nextCurrent }, rename);
+          return { changed: true };
+        });
+      }
       state.picked = source.tag;
+      state.editing = null;
+      state.editingList = "current";
       kit.closeDialog("doc-source-dialog");
       const done = state.afterSave;
       state.afterSave = null;
       done?.(source.tag);
-      paint("doc-sources-list");
-      paint("doc-cite-list");
+      paintAdmin();
     }
 
     function removePicked() {
+      const source = sourceOfPicked();
+      if (!source) return;
+      if (state.list === "master") {
+        storeMaster(masterSources().filter((s) => s.tag !== source.tag));
+      } else {
+        const list = listOf();
+        state.env.runs.withUndo(() => {
+          C().storeAndRefresh(state.env.editor, { ...list, sources: list.sources.filter((s) => s.tag !== source.tag) }, null);
+          return { changed: true };
+        });
+      }
+      state.picked = "";
+      paintAdmin();
+    }
+
+    function copyToCurrent() {
+      if (state.list !== "master") return;
+      const source = sourceOfPicked();
+      if (!source) return kit.note("doc-sources-status", MSG_PICK_COPY);
       const list = listOf();
-      if (!sourceOfPicked()) return;
+      if (list.sources.some((s) => s.tag === source.tag)) return kit.note("doc-sources-status", MSG_IN_CURRENT);
+      if (list.sources.length >= M().MAX_SOURCES) return kit.note("doc-sources-status", MSG_FULL);
+      const copy = M().cleanSource(source);
+      if (!copy) return;
       state.env.runs.withUndo(() => {
-        C().storeAndRefresh(state.env.editor, { ...list, sources: list.sources.filter((s) => s.tag !== state.picked) }, null);
+        C().storeAndRefresh(state.env.editor, { ...list, sources: [...list.sources, copy] }, null);
         return { changed: true };
       });
-      state.picked = "";
-      paint("doc-sources-list");
+      state.list = "current";
+      state.picked = copy.tag;
+      paintAdmin();
+      kit.note("doc-sources-status", MSG_COPIED);
+    }
+
+    // ---- 새 자리 표시자 추가
+
+    function openPlaceholder(e) {
+      state.env = e;
+      const range = e.runs.currentRange();
+      if (!e.editor.contains(range?.endContainer ?? null)) {
+        const feedback = e.document.getElementById("status-command-feedback");
+        if (feedback) feedback.textContent = MSG_NO_PLACE;
+        return;
+      }
+      // The place is kept: a closed dialog can leave the caret elsewhere.
+      state.place = range.cloneRange?.() ?? range;
+      kit.setVal("doc-placeholder-name", "");
+      kit.note("doc-placeholder-status", "");
+      kit.openDialog("doc-placeholder-dialog");
+    }
+
+    function savePlaceholder() {
+      const name = kit.val("doc-placeholder-name").replaceAll(/\s+/g, " ").trim();
+      if (!name) return kit.note("doc-placeholder-status", MSG_NAME_EMPTY);
+      if (!M().isTag(name)) return kit.note("doc-placeholder-status", MSG_NAME);
+      if ([...listOf().sources, ...masterSources()].some((s) => s.tag === name)) return kit.note("doc-placeholder-status", MSG_NAME_TAKEN);
+      if (!C().insertCitation(state.env, name, state.place)) return kit.note("doc-placeholder-status", MSG_NO_PLACE);
+      kit.closeDialog("doc-placeholder-dialog");
+    }
+
+    // ---- 인용 편집
+
+    function openEdit(field, env = null) {
+      if (env) state.env = env;
+      const editor = state.env?.editor;
+      if (!field || !editor?.contains?.(field) || !field.dataset?.eoFieldCode?.startsWith("CITATION")) return false;
+      const edit = C().editOf(field);
+      state.field = field;
+      kit.setVal("doc-cite-edit-page", edit.page ?? "");
+      kit.setChecked("doc-cite-edit-author", edit.hideAuthor);
+      kit.setChecked("doc-cite-edit-year", edit.hideYear);
+      kit.setChecked("doc-cite-edit-title", edit.hideTitle);
+      kit.note("doc-cite-edit-status", "");
+      kit.openDialog("doc-cite-edit-dialog");
+      return true;
+    }
+
+    function saveEdit() {
+      const field = state.field;
+      if (!field || !state.env.editor.contains(field)) return kit.note("doc-cite-edit-status", MSG_FIELD_GONE);
+      const page = kit.val("doc-cite-edit-page").trim();
+      if (page && !M().isPage(page)) return kit.note("doc-cite-edit-status", MSG_PAGE);
+      const edit = {
+        page,
+        hideAuthor: kit.checked("doc-cite-edit-author"),
+        hideYear: kit.checked("doc-cite-edit-year"),
+        hideTitle: kit.checked("doc-cite-edit-title"),
+      };
+      if (!C().editCitation(state.env, field, edit)) return kit.note("doc-cite-edit-status", MSG_FIELD_GONE);
+      state.field = null;
+      kit.closeDialog("doc-cite-edit-dialog");
     }
 
     // ---- the buttons and the commands
 
     const on = (id, handler) => byId(id)?.addEventListener("click", handler);
     on("btn-doc-src-ok", saveForm);
-    byId("doc-src-type")?.addEventListener("change", () => { collectFields(); paintFields(); });
-    byId("doc-src-show-all")?.addEventListener("change", () => { collectFields(); paintFields(); });
+    byId("doc-src-type")?.addEventListener("change", () => paintFields(typedFields()));
     on("btn-doc-cite-new", () => {
+      state.editingList = "current";
       state.afterSave = (tag) => C().insertCitation(state.env, tag, state.place);
       kit.closeDialog("doc-cite-dialog");
       openForm(null);
@@ -159,36 +330,32 @@
       if (!sourceOfPicked()) return kit.note("doc-cite-status", "삽입할 원본을 선택하세요");
       if (C().insertCitation(state.env, state.picked, state.place)) kit.closeDialog("doc-cite-dialog");
     });
-    on("btn-doc-cite-placeholder", () => {
-      const result = C().insertPlaceholderCitation(state.env, state.place);
-      if (result.error) return kit.note("doc-cite-status", result.error);
-      kit.closeDialog("doc-cite-dialog");
-      const fb = state.env.document.getElementById("status-command-feedback");
-      if (fb) fb.textContent = "자리 표시자 추가: " + result.tag;
-    });
     on("btn-doc-sources-new", () => {
+      state.editingList = state.list;
       state.afterSave = null;
       openForm(null);
     });
     on("btn-doc-sources-edit", () => {
       const source = sourceOfPicked();
       if (!source) return kit.note("doc-sources-status", "편집할 원본을 선택하세요");
+      state.editingList = state.list;
       state.afterSave = null;
       openForm(source);
     });
     on("btn-doc-sources-delete", removePicked);
-    on("btn-doc-citation-edit-ok", () => {
-      const field = state.editingCitation;
-      if (!field) return;
-      const result = C().updateCitation(state.env, field, {
-        pages: kit.val("doc-cite-edit-pages"),
-        suppressAuthor: kit.checked("doc-cite-edit-suppress-author"),
-      });
-      state.editingCitation = null;
-      kit.closeDialog("doc-citation-edit-dialog");
-      const fb = state.env.document.getElementById("status-command-feedback");
-      if (fb) fb.textContent = result.changed ? "인용 편집 완료" : "바뀐 내용이 없습니다";
+    on("btn-doc-sources-copy", copyToCurrent);
+    byId("doc-sources-tab-master")?.addEventListener("click", () => showList("master"));
+    byId("doc-sources-tab-current")?.addEventListener("click", () => showList("current"));
+    byId("doc-sources-search")?.addEventListener("input", () => {
+      state.query = kit.val("doc-sources-search");
+      paintAdmin();
     });
+    byId("doc-sources-sort")?.addEventListener("change", () => {
+      state.sort = kit.val("doc-sources-sort");
+      paintAdmin();
+    });
+    on("btn-doc-placeholder-ok", savePlaceholder);
+    on("btn-doc-cite-edit-ok", saveEdit);
 
     const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
     commands.register("insert-citation", (e) => {
@@ -202,35 +369,121 @@
       }
       // The place is kept: a closed dialog can leave the caret elsewhere (in a real window it goes back to the start of the text).
       state.place = range.cloneRange?.() ?? range;
-      paint("doc-cite-list");
+      paintCiteList();
       kit.note("doc-cite-status", "");
       kit.openDialog("doc-cite-dialog");
     });
     commands.register("cite-manage", (e) => {
       state.env = e;
+      state.list = "current";
       state.picked = "";
-      paint("doc-sources-list");
+      state.sort = "author";
+      state.query = "";
+      kit.setVal("doc-sources-search", "");
+      kit.setVal("doc-sources-sort", "author");
+      paintAdmin();
       kit.note("doc-sources-status", "");
       kit.openDialog("doc-sources-dialog");
     });
+    commands.register("cite-placeholder", openPlaceholder);
     commands.register("citation-edit", (e) => {
       state.env = e;
-      const field = C().citationAt(e.editor, e.runs.currentRange());
-      if (!field) {
+      const range = e.runs.currentRange();
+      const node = range?.startContainer;
+      const el = node?.nodeType === 1 ? node : node?.parentElement;
+      const field = el?.closest?.("[data-eo-field-code]") ?? e.editor.querySelector("[data-eo-field-code^='CITATION']");
+      if (!field || !openEdit(field, e)) {
         const fb = e.document.getElementById("status-command-feedback");
-        if (fb) fb.textContent = MSG_EDIT_NO_CITATION;
-        return;
+        if (fb) fb.textContent = "편집할 인용을 선택하세요";
       }
-      const code = C().parseCitationCode(field.dataset.eoFieldCode);
-      state.editingCitation = field;
-      const tagEl = byId("doc-cite-edit-tag");
-      if (tagEl) tagEl.textContent = code.tag;
-      kit.setVal("doc-cite-edit-pages", code.pages);
-      kit.setChecked("doc-cite-edit-suppress-author", code.suppressAuthor);
-      kit.note("doc-cite-edit-status", "");
-      kit.openDialog("doc-citation-edit-dialog");
     });
+
+    // The citation list and the 관리자 list show their sources and nothing when empty (the rule list's "규칙 없음" is not
+    // theirs); the sort key of the 관리자 is the list of `doc-cite-model.js`.
+    return { setEnv: (env) => { state.env = env; }, openEdit };
   }
 
-  host.__CONSORSOFFICE_DOC_CITE_UI__ = { install };
+  // The citation field clicked in the editor shows the `인용 편집` button beside it (the reference app's citation options); the
+  // button and the context menu of the field both open the 인용 편집 dialog. The editor and the button exist before the first
+  // command, so the listeners are bound once the scripts are in place.
+  function bindCitationButton() {
+    const doc = host.document;
+    const button = doc?.getElementById?.("doc-cite-edit-fab");
+    const editor = doc?.getElementById?.("doc-editor");
+    if (!doc || !button || !editor) return;
+    let field = null;
+    const hide = () => {
+      button.hidden = true;
+      field = null;
+    };
+    const place = (target) => {
+      const rect = target.getBoundingClientRect?.() ?? { left: 0, top: 0, bottom: 0, right: 0 };
+      const viewWidth = doc.defaultView?.innerWidth || rect.right || 0;
+      const viewHeight = doc.defaultView?.innerHeight || rect.bottom || 0;
+      const width = button.offsetWidth || 72;
+      const height = button.offsetHeight || 28;
+      const left = Math.max(4, Math.min(rect.left ?? 0, Math.max(4, viewWidth - width - 4)));
+      const below = (rect.bottom ?? 0) + 4;
+      const top = below + height <= viewHeight ? below : Math.max(4, (rect.top ?? 0) - height - 4);
+      button.style.left = left + "px";
+      button.style.top = top + "px";
+      button.hidden = false;
+    };
+    const openFor = (target) => {
+      const env = { document: doc, editor, module: "DOC", runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ ?? host.__CONSORSOFFICE_DOC_RUNS__ };
+      if (!C()?.editCitation) return;
+      ensure(env).openEdit(target, env);
+    };
+    editor.addEventListener("click", (ev) => {
+      const target = ev.target?.closest?.(C()?.CITATION_SELECTOR ?? "");
+      if (target && editor.contains(target)) {
+        field = target;
+        place(target);
+      } else if (!button.contains(ev.target)) {
+        hide();
+      }
+    });
+    button.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+    button.addEventListener("click", (ev) => {
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      const target = field;
+      hide();
+      if (target && editor.contains(target)) openFor(target);
+    });
+    doc.addEventListener("click", (ev) => {
+      if (button.hidden || button.contains(ev.target)) return;
+      if (ev.target?.closest?.(C()?.CITATION_SELECTOR ?? "")) return;
+      hide();
+    });
+    doc.addEventListener("scroll", hide, true);
+    doc.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") hide();
+    });
+    doc.defaultView?.addEventListener?.("resize", hide);
+  }
+
+  let installed = null;
+  function ensure(env) {
+    if (installed) {
+      if (env) installed.setEnv(env);
+      return installed;
+    }
+    installed = install(env);
+    return installed;
+  }
+
+  bindCitationButton();
+
+  host.__CONSORSOFFICE_DOC_CITE_UI__ = {
+    install: (env) => { ensure(env); },
+    openEdit: (field, env) => {
+      const editor = env?.editor ?? host.document?.getElementById?.("doc-editor");
+      const target = env ?? {
+        document: host.document, editor, module: "DOC",
+        runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ ?? host.__CONSORSOFFICE_DOC_RUNS__,
+      };
+      return ensure(target).openEdit(field, target);
+    },
+  };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

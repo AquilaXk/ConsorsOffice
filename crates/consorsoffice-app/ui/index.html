@@ -407,6 +407,7 @@
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="index-update" role="menuitem" tabindex="-1"><span class="md-label">색인 업데이트</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="insert-citation" role="menuitem" tabindex="-1"><span class="md-label">인용 삽입…</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="citation-edit" role="menuitem" tabindex="-1"><span class="md-label">인용 편집</span></div>
+              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="cite-placeholder" role="menuitem" tabindex="-1"><span class="md-label">새 자리 표시자 추가…</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="cite-manage" role="menuitem" tabindex="-1"><span class="md-label">원본 관리…</span></div>
               <div class="md-sub" data-kinds="DOC" role="menuitem" aria-haspopup="menu" tabindex="-1">
                 <span class="md-label">스타일</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
@@ -3681,11 +3682,29 @@
     <dialog id="doc-sources-dialog" class="tool-dialog" aria-labelledby="doc-sources-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-sources-title">원본 관리자</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-tabs" role="tablist" aria-label="원본 목록">
+          <button type="button" class="dialog-tab" role="tab" id="doc-sources-tab-master" aria-selected="false" aria-controls="doc-sources-list" tabindex="-1">마스터 목록</button>
+          <button type="button" class="dialog-tab active" role="tab" id="doc-sources-tab-current" aria-selected="true" aria-controls="doc-sources-list">현재 목록</button>
+        </div>
         <div class="dialog-body">
+          <div class="dialog-row">
+            <label class="dialog-label" for="doc-sources-search">검색</label>
+            <input id="doc-sources-search" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="dialog-row">
+            <label class="dialog-label" for="doc-sources-sort">정렬 기준</label>
+            <select id="doc-sources-sort" class="sb-combo dialog-select">
+              <option value="author">작성자</option>
+              <option value="title">제목</option>
+              <option value="tag">인용 태그 이름</option>
+              <option value="year">연도</option>
+            </select>
+          </div>
           <ul id="doc-sources-list" class="dialog-list" role="listbox" aria-label="현재 목록"></ul>
           <div class="dialog-status-row"><span id="doc-sources-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
+          <button id="btn-doc-sources-copy" type="button" class="dialog-btn" disabled>복사</button>
           <button id="btn-doc-sources-new" type="button" class="dialog-btn">새로 만들기(N)…</button>
           <button id="btn-doc-sources-edit" type="button" class="dialog-btn">편집(E)…</button>
           <button id="btn-doc-sources-delete" type="button" class="dialog-btn">삭제(D)</button>
@@ -3693,6 +3712,48 @@
         </div>
       </div>
     </template></dialog>
+
+    <dialog id="doc-placeholder-dialog" class="tool-dialog" aria-labelledby="doc-placeholder-heading"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-placeholder-heading">새 자리 표시자 추가</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row">
+            <label class="dialog-label" for="doc-placeholder-name">자리 표시자 이름(P)</label>
+            <input id="doc-placeholder-name" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="dialog-status-row"><span id="doc-placeholder-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button id="btn-doc-placeholder-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-cite-edit-dialog" class="tool-dialog" aria-labelledby="doc-cite-edit-heading"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-cite-edit-heading">인용 편집</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row">
+            <label class="dialog-label" for="doc-cite-edit-page">쪽 번호(P)</label>
+            <input id="doc-cite-edit-page" class="dialog-text-input" type="text" maxlength="16" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="dialog-row doc-cite-edit-hides" role="group" aria-labelledby="doc-cite-edit-hides-label">
+            <span id="doc-cite-edit-hides-label" class="dialog-label">숨기기</span>
+            <label class="dialog-checkbox"><input id="doc-cite-edit-author" type="checkbox" /> 저자</label>
+            <label class="dialog-checkbox"><input id="doc-cite-edit-year" type="checkbox" /> 연도</label>
+            <label class="dialog-checkbox"><input id="doc-cite-edit-title" type="checkbox" /> 제목</label>
+          </div>
+          <div class="dialog-status-row"><span id="doc-cite-edit-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button id="btn-doc-cite-edit-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <button id="doc-cite-edit-fab" class="doc-cite-edit-fab" type="button" hidden>인용 편집</button>
 
     <dialog id="doc-wa-gallery" class="tool-dialog" aria-labelledby="doc-wa-gallery-title"><template>
       <div class="dialog-wrap">

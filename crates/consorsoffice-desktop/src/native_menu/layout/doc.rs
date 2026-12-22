@@ -334,6 +334,7 @@ const INSERT_DOC: MenuSpec = menu(
         "insert:doc-index-update",
         "insert:doc-citation",
         "insert:doc-citation-edit",
+        "insert:doc-cite-placeholder",
         "insert:doc-cite-manage",
         DOC_CITE_STYLE,
         "insert:doc-bibliography",

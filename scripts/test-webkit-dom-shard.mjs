@@ -60,7 +60,7 @@ test("parseShardSpec fails closed on out-of-range, malformed, or padded values",
   }
 });
 
-test("parseOnlyMode accepts unset/empty, zoom, hwp, pd489, pd490, pd492, pd493, pd494, pd495, and pd498, and fails closed on unknown modes", () => {
+test("parseOnlyMode accepts unset/empty, zoom, hwp, pd489, pd490, pd492, pd493, pd494, pd495, pd498, and pd560, and fails closed on unknown modes", () => {
   assert.equal(parseOnlyMode(undefined), null);
   assert.equal(parseOnlyMode(null), null);
   assert.equal(parseOnlyMode(""), null);
@@ -74,6 +74,7 @@ test("parseOnlyMode accepts unset/empty, zoom, hwp, pd489, pd490, pd492, pd493, 
   assert.equal(parseOnlyMode("pd494"), "pd494");
   assert.equal(parseOnlyMode("pd495"), "pd495");
   assert.equal(parseOnlyMode("pd498"), "pd498");
+  assert.equal(parseOnlyMode("pd560"), "pd560");
   assert.equal(parseOnlyMode("ribbonhome2"), "ribbonhome2");
   assert.equal(parseOnlyMode("phase3"), "phase3");
   assert.equal(parseOnlyMode("phase4"), "phase4");

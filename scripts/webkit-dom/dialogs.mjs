@@ -382,28 +382,22 @@ async function pasteImage(page) {
   await page.evaluate(() => document.querySelector("#doc-editor img.doc-inline-image").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
 }
 
-/** A citation field in the first paragraph, its text selected, then 인용 편집. */
+// A citation field in the first paragraph, clicked so the `인용 편집` button shows, and the button pressed to open its dialog.
 async function openCitationEdit(page) {
   await page.evaluate(() => {
-    const ed = document.getElementById("doc-editor");
-    const p = document.createElement("p");
-    p.textContent = "본문입니다";
-    ed.replaceChildren(p);
-    const field = document.createElement("span");
-    field.className = "eo-field";
-    field.dataset.eoFieldCode = "CITATION Smi20 \\l 1042";
-    field.setAttribute("contenteditable", "false");
-    field.textContent = "(Smith, 2020)";
-    p.appendChild(field);
-    const range = document.createRange();
-    range.setStart(field.firstChild, 0);
-    range.collapse(true);
-    const sel = getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-    document.dispatchEvent(new Event("selectionchange"));
+    const editor = document.getElementById("doc-editor");
+    const p = editor.querySelector("p") ?? editor.appendChild(document.createElement("p"));
+    const span = document.createElement("span");
+    span.className = "eo-field-code";
+    span.dataset.eoFieldCode = "CITATION Smi20 \\l 1042";
+    span.setAttribute("contenteditable", "false");
+    span.textContent = "(Smith, 2020)";
+    p.textContent = "";
+    p.appendChild(span);
   });
-  await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="citation-edit"]').click());
+  await page.click("#doc-editor .eo-field-code");
+  await page.waitForSelector("#doc-cite-edit-fab:not([hidden])");
+  await page.click("#doc-cite-edit-fab");
 }
 
 const DOC_DIALOGS = [
@@ -439,6 +433,8 @@ const DOC_DIALOGS = [
   ["인용 편집", "doc-citation-edit-dialog", [openCitationEdit]],
   ["원본 만들기", "doc-source-dialog", [selectDocText, DOC_MENU("insert-citation"), click("#btn-doc-cite-new")]],
   ["원본 관리자", "doc-sources-dialog", [DOC_MENU("cite-manage")]],
+  ["새 자리 표시자 추가", "doc-placeholder-dialog", [selectDocText, DOC_MENU("cite-placeholder")]],
+  ["인용 편집", "doc-cite-edit-dialog", [openCitationEdit]],
   ["WordArt", "doc-wa-gallery", [selectDocText, DOC_MENU("insert-wordart")]],
   ["새 다단계 목록 정의", "doc-multilevel-dialog", [selectDocText, DOC_MENU("para-multilevel-list")]],
   ["문서 속성", "doc-properties-dialog", [DOC_MENU("doc-properties")]],

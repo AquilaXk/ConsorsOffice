@@ -60,6 +60,7 @@
     "insert:doc-wordart": "studio-cmd:insert-wordart",
     "insert:doc-citation": "studio-cmd:insert-citation",
     "insert:doc-citation-edit": "studio-cmd:citation-edit",
+    "insert:doc-cite-placeholder": "studio-cmd:cite-placeholder",
     "insert:doc-cite-manage": "studio-cmd:cite-manage",
     "insert:doc-cite-style-apa": "studio-cmd:cite-style-apa",
     "insert:doc-cite-style-mla": "studio-cmd:cite-style-mla",

@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // 인용 삽입, 원본 관리, 인용 스타일 and 참고 문헌 of the word processor window (PD-457). A document keeps one list of sources
+  // 인용 삽입, 인용 편집, 자리 표시자, 원본 관리, 인용 스타일 and 참고 문헌 of the word processor window (PD-457, PD-560). A document keeps one list of sources
   // (`eoWordMeta.bibliography`, `doc-cite-model.js`) and the style the citations and the bibliography are written in. A citation is
   // the field `CITATION <tag> \l 1042` whose result is the style's text (`doc-cite-format.js`), the bibliography the block of the
   // sources the document cites, saved as the field `BIBLIOGRAPHY \l 1042` around entries of the style `Bibliography` (the engine's
@@ -17,13 +17,11 @@
   const META = () => host.__CONSORSOFFICE_SAVE_DOC_META__;
   const CITATION_SELECTOR = '[data-eo-field-code^="CITATION"]';
   const BIBLIOGRAPHY_SELECTOR = 'nav.eo-doc-toc[data-eo-toc-source="bibliography"]';
-  const LANGUAGE_SWITCH = "\\l 1042";
   const MAX_CITATIONS = 5000;
   const BIBLIOGRAPHY_TITLE = "참고 문헌";
   const MSG_NO_SOURCE = "오류! 원본을 찾을 수 없습니다.";
   const MSG_NO_CITED = "인용한 원본이 없습니다";
   const MSG_NO_BLOCK = "업데이트할 참고 문헌이 없습니다";
-  const MSG_NO_PLACE = "본문에서 삽입할 위치를 먼저 선택하세요";
 
   const inBody = (el) => !el.closest("[data-eo-notes], [data-eo-comments], [data-eo-hf]");
   const feedback = (env, text) => {
@@ -48,24 +46,7 @@
 
   // ---- the citations and the bibliography of the editor
 
-  // The tag and the 인용 편집 options of a citation field code: `CITATION <tag> \l 1042 [\p pages] [\t]`.
-  function parseCitationCode(code) {
-    const tokens = String(code || "").trim().split(/\s+/);
-    const out = { tag: tokens[1] ?? "", pages: "", suppressAuthor: false };
-    for (let i = 2; i < tokens.length; i += 1) {
-      if (tokens[i] === "\\p" && tokens[i + 1] !== undefined && tokens[i + 1] !== "\\t") out.pages = tokens[++i];
-      else if (tokens[i] === "\\t") out.suppressAuthor = true;
-    }
-    return out;
-  }
-
-  const safePages = (pages) => Array.from(String(pages ?? "").replace(/[\\\u0000-\u001f\u007f]/g, "").trim()).slice(0, 40).join("");
-  function citationCode(tag, options = {}) {
-    const pages = safePages(options.pages);
-    return `CITATION ${tag} ${LANGUAGE_SWITCH}` + (pages ? ` \\p ${pages}` : "") + (options.suppressAuthor ? " \\t" : "");
-  }
-
-  const tagOf = (field) => parseCitationCode(field.dataset.eoFieldCode).tag;
+  const tagOf = (field) => String(field.dataset.eoFieldCode).trim().split(/\s+/)[1] ?? "";
   const citationFields = (root) => Array.from(root.querySelectorAll(CITATION_SELECTOR)).slice(0, MAX_CITATIONS).filter(inBody);
 
   // The tags the citations name, each once, in the order of their first citation.
@@ -94,6 +75,8 @@
     return nav;
   }
 
+  const editOf = (field) => M().parseCitationCode(field.dataset.eoFieldCode) ?? { page: "", hideAuthor: false, hideTitle: false, hideYear: false };
+
   // Every citation and every bibliography shown again from the list and the style; `{ citations, blocks }`.
   function refresh(root) {
     const list = listOf(root);
@@ -102,9 +85,8 @@
     const cited = citedTags(fields);
     const number = new Map(cited.map((tag, i) => [tag, i + 1]));
     for (const field of fields) {
-      const code = parseCitationCode(field.dataset.eoFieldCode);
-      const source = bySource.get(code.tag);
-      const text = source ? FMT().citation(source, list.style, number.get(source.tag), { pages: code.pages, suppressAuthor: code.suppressAuthor }) : MSG_NO_SOURCE;
+      const source = bySource.get(tagOf(field));
+      const text = source ? FMT().citation(source, list.style, number.get(source.tag), editOf(field)) : MSG_NO_SOURCE;
       if (field.textContent !== text) field.textContent = text;
     }
     const blocks = Array.from(root.querySelectorAll(BIBLIOGRAPHY_SELECTOR));
@@ -112,96 +94,54 @@
     return { citations: fields.length, blocks: blocks.length };
   }
 
-  // The list written and every citation and block shown again; `rename` (`{ from, to }`) moves the citations of a source to its new tag.
+  // The list written and every citation and block shown again; `rename` (`{ from, to }`) moves the citations of a source
+  // to its new tag with the switches of each citation (쪽 번호 and the hides) kept.
   // Call it inside the undo wrapper of the command.
   function storeAndRefresh(editor, list, rename) {
     if (rename) {
       for (const field of citationFields(editor)) {
         if (tagOf(field) !== rename.from) continue;
-        const code = parseCitationCode(field.dataset.eoFieldCode);
-        field.dataset.eoFieldCode = citationCode(rename.to, code);
+        field.dataset.eoFieldCode = M().formatCitationCode({ ...editOf(field), tag: rename.to });
       }
     }
     storeList(editor, list);
     return refresh(editor);
   }
 
-  // The citation field for `tag` at `place` (a range kept from the command: a closed dialog can leave the caret elsewhere), else at
-  // the caret; null when there is no place. It does not undo or write the list itself.
-  function putCitation(env, tag, place, options = {}) {
-    const F = host.__CONSORSOFFICE_DOC_WORD_FIELDS__;
-    const point = place ? { container: place.endContainer, offset: place.endOffset } : F.caretPoint(env);
-    if (!point) return null;
-    const field = env.document.createElement("span");
-    field.className = host.__CONSORSOFFICE_DOC_WORD_MODEL__.FIELD_CLASS;
-    field.dataset.eoFieldCode = citationCode(tag, options);
-    field.setAttribute("contenteditable", "false");
-    F.insertAt(env.document, point.container, point.offset, field);
-    refresh(env.editor);
-    return field;
-  }
-
-  // A citation of `tag` at `place`, else at the caret. The field shows its text once the list is written again.
-  function insertCitation(env, tag, place = null, options = {}) {
-    const F = host.__CONSORSOFFICE_DOC_WORD_FIELDS__;
-    let field = null;
+  // 인용 편집: the page number and the hides of `field` written into its switches and the citation shown again in one undo
+  // step; false when the field is not a citation of the editor.
+  function editCitation(env, field, edit) {
+    if (!field || !env.editor.contains(field)) return false;
+    const current = M().parseCitationCode(field.dataset.eoFieldCode);
+    if (!current) return false;
+    const code = M().formatCitationCode({ ...current, page: edit?.page ?? current.page, hideAuthor: edit?.hideAuthor ?? current.hideAuthor, hideTitle: edit?.hideTitle ?? current.hideTitle, hideYear: edit?.hideYear ?? current.hideYear });
+    if (!code) return false;
+    if (field.dataset.eoFieldCode === code) return true;
     env.runs.withUndo(() => {
-      field = putCitation(env, tag, place, options);
-      return { changed: Boolean(field) };
-    });
-    if (!field) return false;
-    F.placeCaretAfter(env.document, field);
-    return true;
-  }
-
-  // 새 자리 표시자 추가: a new placeholder source and its citation in one undo step. The tag is `Placeholder1`, `Placeholder2`, ...
-  // against the list's other tags; its title is `자리 표시자 N` so the citation shows a readable placeholder until it is edited.
-  function insertPlaceholderCitation(env, place = null) {
-    const list = listOf(env.editor);
-    if (list.sources.length >= M().MAX_SOURCES) return { error: "원본은 500개까지 넣을 수 있습니다" };
-    const taken = new Set(list.sources.map((s) => s.tag));
-    let n = 1;
-    while (taken.has("Placeholder" + n)) n += 1;
-    const tag = "Placeholder" + n;
-    const source = M().cleanSource({ tag, type: "Book", authors: [], fields: { Title: "자리 표시자 " + n } });
-    if (!source) return { error: "자리 표시자를 만들지 못했습니다" };
-    const next = M().clean({ ...list, sources: [...list.sources, source] });
-    let field = null;
-    env.runs.withUndo(() => {
-      storeAndRefresh(env.editor, next, null);
-      field = putCitation(env, tag, place);
-      return { changed: Boolean(field) };
-    });
-    if (!field) return { error: MSG_NO_PLACE };
-    host.__CONSORSOFFICE_DOC_WORD_FIELDS__?.placeCaretAfter(env.document, field);
-    return { tag };
-  }
-
-  // 인용 편집: the citation field at `range` or the one containing its start, else null.
-  function citationAt(root, range) {
-    const fields = citationFields(root);
-    const node = range?.startContainer ?? null;
-    const find = (el) => (el?.contains?.(node) ? el : null);
-    const inside = el => fields.find((field) => field === el || field.contains(el));
-    if (!node) return null;
-    const direct = inside(node.nodeType === 1 ? node : node.parentElement ?? node);
-    if (direct && inBody(direct)) return direct;
-    if (range?.intersectsNode) return fields.find((field) => { try { return range.intersectsNode(field); } catch { return false; } }) || find(node) || null;
-    return find(node);
-  }
-
-  // Writes the options of an edited citation field again in one undo step; `{ changed }`.
-  function updateCitation(env, field, options = {}) {
-    if (!field || !env.editor.contains(field)) return { changed: false };
-    const code = parseCitationCode(field.dataset.eoFieldCode);
-    const next = citationCode(code.tag, options);
-    if (next === field.dataset.eoFieldCode) return { changed: false };
-    env.runs.withUndo(() => {
-      field.dataset.eoFieldCode = next;
+      field.dataset.eoFieldCode = code;
       refresh(env.editor);
       return { changed: true };
     });
-    return { changed: true };
+    return true;
+  }
+
+  // A citation of `tag` at `place` (a range kept from the command: a closed dialog can leave the caret elsewhere), else at the caret.
+  // The field shows its text once the list is written again.
+  function insertCitation(env, tag, place = null) {
+    const F = host.__CONSORSOFFICE_DOC_WORD_FIELDS__;
+    const point = place ? { container: place.endContainer, offset: place.endOffset } : F.caretPoint(env);
+    if (!point) return false;
+    const field = env.document.createElement("span");
+    field.className = host.__CONSORSOFFICE_DOC_WORD_MODEL__.FIELD_CLASS;
+    field.dataset.eoFieldCode = M().formatCitationCode({ tag });
+    field.setAttribute("contenteditable", "false");
+    env.runs.withUndo(() => {
+      F.insertAt(env.document, point.container, point.offset, field);
+      refresh(env.editor);
+      return { changed: true };
+    });
+    F.placeCaretAfter(env.document, field);
+    return true;
   }
 
   // 참고 문헌: the title and the block before the block the caret is in; `{ error }` when no source is cited.
@@ -235,7 +175,7 @@
     feedback(env, "인용 스타일: " + style);
   }
 
-  for (const style of ["APA", "MLA", "Chicago", "IEEE", "GOST", "ISO690", "GB7714", "Harvard", "SIST02", "Turabian"]) commands?.register("cite-style-" + style.toLowerCase(), (env) => setStyle(env, style));
+  for (const style of ["APA", "MLA", "Chicago", "IEEE"]) commands?.register("cite-style-" + style.toLowerCase(), (env) => setStyle(env, style));
   commands?.register("bibliography-insert", (env) => {
     const result = insertBibliography(env);
     feedback(env, result.error ?? "참고 문헌 " + result.count + "항목");
@@ -251,7 +191,7 @@
 
   // The dialogs bind on the first use of one of their commands (the editor window is then there).
   let dialogsInstalled = false;
-  for (const cmd of ["insert-citation", "cite-manage", "citation-edit"]) {
+  for (const cmd of ["insert-citation", "cite-manage", "cite-placeholder"]) {
     commands?.register(cmd, (env) => {
       if (!dialogsInstalled) {
         dialogsInstalled = true;
@@ -261,5 +201,5 @@
     });
   }
 
-  host.__CONSORSOFFICE_DOC_CITE__ = { listOf, citationFields, refresh, storeAndRefresh, buildBibliography, insertCitation, insertPlaceholderCitation, citationAt, updateCitation, citationCode, parseCitationCode, insertBibliography, CITATION_SELECTOR, BIBLIOGRAPHY_SELECTOR };
+  host.__CONSORSOFFICE_DOC_CITE__ = { listOf, citationFields, refresh, storeAndRefresh, buildBibliography, insertCitation, insertBibliography, editCitation, editOf, CITATION_SELECTOR, BIBLIOGRAPHY_SELECTOR };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

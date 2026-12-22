@@ -377,6 +377,22 @@
       return items;
     }
 
+    function buildCitationEntries(citation) {
+      return [
+        {
+          label: "인용 편집…",
+          edits: false,
+          disabled: isDocRestricted(),
+          run: () => {
+            if (isReadingMode() || isDocRestricted()) return;
+            if (host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, editorEl())) return;
+            const env = { document, editor: editorEl(), module: "DOC", runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ ?? getDocRuns?.() };
+            host.__CONSORSOFFICE_DOC_CITE_UI__?.openEdit?.(citation, env);
+          },
+        },
+      ];
+    }
+
     function buildLinkEntries(link, isPages) {
       const linkApi = host.__CONSORSOFFICE_DOC_LINK__;
       const rawHref = link.getAttribute?.("href") || "";
@@ -428,6 +444,8 @@
     function buildMenuEntries() {
       const isPages = isPagesFlavor();
       const readOnly = isReadingMode() || Boolean(ctx?.nonEditable);
+      if (isReadingMode()) return buildCommonEntries(isPages);
+      if (ctx?.citation) return [...buildCitationEntries(ctx.citation), { sep: true }, ...buildCommonEntries(isPages)];
       if (readOnly) return buildCommonEntries(isPages);
       if (ctx?.image) return buildImageEntries(isPages, ctx.image);
       if (ctx?.link) return [...buildLinkEntries(ctx.link, isPages), { sep: true }, ...buildCommonEntries(isPages)];
@@ -509,6 +527,8 @@
       const linkNode = anchor && editor.contains(anchor) ? anchor : null;
       const td = !nonEditable && !imageNode ? target.closest?.("td, th") : null;
       const cellNode = td && editor.contains(td) && td.closest?.("table") ? td : null;
+      const cite = target.closest?.('.eo-field-code[data-eo-field-code^="CITATION"]');
+      const citationNode = cite && editor.contains(cite) ? cite : null;
 
       ev.preventDefault?.();
       ev.stopPropagation?.();
@@ -525,7 +545,7 @@
       } else {
         range = resolveContextRange(editor, target, cellNode, linkNode);
       }
-      ctx = { image: imageNode, link: linkNode, cell: cellNode, range, nonEditable };
+      ctx = { image: imageNode, link: linkNode, cell: cellNode, citation: citationNode, range, nonEditable };
       if (!renderMenu()) return false;
       const menu = menuEl();
       menu.hidden = false;

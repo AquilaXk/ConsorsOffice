@@ -575,6 +575,18 @@
 #sheet-special-dialog { width: min(360px, calc(100vw - 32px)); }
 #sheet-goto-list { max-height: 160px; overflow-y: auto; }
 #sheet-goto-list:empty::before, #sheet-consolidate-list:empty::before { content: ""; padding: 0; }
+/* Citations (PD-457, PD-560): the source lists of 인용 삽입 and the 원본 관리자 (마스터 목록 · 현재 목록 with 검색 and 정렬 기준), the
+   새 자리 표시자 추가 and 인용 편집 dialogs, and the `인용 편집` button beside a citation clicked in the text. */
+#doc-cite-list:empty::before, #doc-sources-list:empty::before { content: ""; padding: 0; }
+#doc-cite-list, #doc-sources-list { min-height: var(--control-height-sm); }
+#doc-sources-dialog { width: min(520px, calc(100vw - 32px)); }
+#doc-sources-dialog .dialog-list { max-height: 180px; }
+#doc-sources-dialog .dialog-text-input { flex: 1; min-width: 0; width: auto; }
+#doc-cite-edit-dialog .doc-cite-edit-hides { gap: var(--dialog-gap); }
+#doc-cite-edit-dialog .doc-cite-edit-hides .dialog-label { flex: 0 0 auto; }
+.doc-cite-edit-fab { position: fixed; z-index: 900; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--color-border-dark); border-radius: var(--button-radius); background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-dropdown); font-size: var(--control-font-size); line-height: 1; white-space: nowrap; cursor: pointer; }
+.doc-cite-edit-fab:hover { background: var(--color-accent-bg); border-color: var(--color-primary-subtle); }
+.doc-cite-edit-fab[hidden] { display: none; }
 #sheet-consolidate-dialog { width: min(420px, calc(100vw - 32px)); }
 #sheet-special-dialog .dialog-row { padding-inline-start: var(--space-6); }
 #sheet-name-edit-dialog .dialog-label { width: 64px; min-width: 64px; flex-shrink: 0; }

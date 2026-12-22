@@ -15,6 +15,7 @@ import { docRightPanelPd548Steps } from "./right-panels-pd548.mjs";
 import { docSteps } from "./doc.mjs";
 import { docPd451Steps } from "./doc-pd451.mjs";
 import { docPd457Steps } from "./doc-pd457.mjs";
+import { docCitePd560Steps } from "./doc-cite-pd560.mjs";
 import { docPagesPd471Steps } from "./doc-pages-pd471.mjs";
 import { docTablePageSteps } from "./doc-table-pages.mjs";
 import { docReviewPd549Steps } from "./doc-review-pd549.mjs";
@@ -63,7 +64,7 @@ const shard = parseShardSpec(process.env.EO_SHARD);
 const everything = [
   { module: "START", steps: [...startPd494Steps, ...storageMigrationPd533Steps] },
   { module: "SHEET", steps: [...sheetSteps, ...sheetPd448Steps, ...sheetPd454Steps, ...sheetPd468Steps, ...sheetPd470Steps, ...sheetPd489Steps, ...sheetP1Pd492Steps, ...sheetP1Pd493Steps, ...sheetRibbonHomePhase2Steps, ...sheetPhase3Steps, ...sheetPhase4Steps, ...sheetPhase5Steps, ...sheetPhase6Steps, ...sheetOfficialUxFixSteps, ...sheetA11yPd463Steps, ...zoomSteps.sheet, ...sheetDialogSteps, ...copilotSheetPointerSteps, ...copilotRealSheetSteps] },
-  { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docPagesPd471Steps, ...docRightPanelPd548Steps, ...docTablePageSteps, ...docReviewPd549Steps, ...docPd489Steps, ...docP0Pd490Steps, ...docP1Pd492Steps, ...docP1Pd493Steps, ...docRibbonHomePhase2Steps, ...docPhase4Steps, ...docPhase5Steps, ...docPhase6Steps, ...docOfficialUxFixSteps, ...docPd494Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotAdvPd553Steps, ...copilotRealDocSteps, ...copilotPd495Steps, ...copilotPd498Steps, ...copilotPd528Steps, ...copilotCursorPagesSteps, ...docDialogSteps] },
+  { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docCitePd560Steps, ...docPagesPd471Steps, ...docRightPanelPd548Steps, ...docTablePageSteps, ...docReviewPd549Steps, ...docPd489Steps, ...docP0Pd490Steps, ...docP1Pd492Steps, ...docP1Pd493Steps, ...docRibbonHomePhase2Steps, ...docPhase4Steps, ...docPhase5Steps, ...docPhase6Steps, ...docOfficialUxFixSteps, ...docPd494Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotAdvPd553Steps, ...copilotRealDocSteps, ...copilotPd495Steps, ...copilotPd498Steps, ...copilotPd528Steps, ...copilotCursorPagesSteps, ...docDialogSteps] },
   { module: "HWP", initScript: keepEditorPort, recycleWeight: 10, steps: [...hwpMenuSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps] },
   { module: "SLIDE", steps: [...slideParitySteps, ...slideBatchSteps, ...slidePd449Steps, ...slidePd455Steps, ...slideA11yPd463Steps, ...slidePd465Steps, ...slidePd467Steps, ...slidePd489Steps, ...slideP0Pd490Steps, ...slideP1Pd492Steps, ...slideP1Pd493Steps, ...slideRibbonHomePhase2Steps, ...slidePhase3Steps, ...slidePhase4Steps, ...slidePhase5Steps, ...slidePhase6Steps, ...slideOfficialUxFixSteps, ...zoomSteps.slide, ...copilotSlideSteps, ...copilotRealSlideSteps, ...slideDialogSteps] },
   { module: "BASE", steps: [...baseSteps, ...copilotBasePointerSteps, ...copilotRealBaseSteps, ...baseDialogSteps] },
@@ -92,7 +93,9 @@ const onlyNames =
                 ? new Set(copilotPd495Steps.map(([name]) => name))
                 : onlyMode === "pd498"
                   ? new Set(copilotPd498Steps.map(([name]) => name))
-                  : onlyMode === "ribbonhome2"
+                  : onlyMode === "pd560"
+                    ? new Set(docCitePd560Steps.map(([name]) => name))
+                    : onlyMode === "ribbonhome2"
                     ? new Set([...docRibbonHomePhase2Steps, ...sheetRibbonHomePhase2Steps, ...slideRibbonHomePhase2Steps].map(([name]) => name))
                     : onlyMode === "phase3"
                       ? new Set([...sheetPhase3Steps, ...slidePhase3Steps].map(([name]) => name))

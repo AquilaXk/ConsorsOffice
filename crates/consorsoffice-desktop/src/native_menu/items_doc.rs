@@ -126,6 +126,11 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     sc!("insert:doc-index-update", "색인 업데이트", "index-update"),
     sc!("insert:doc-citation", "인용 삽입…", "insert-citation"),
     sc!("insert:doc-citation-edit", "인용 편집", "citation-edit"),
+    sc!(
+        "insert:doc-cite-placeholder",
+        "새 자리 표시자 추가…",
+        "cite-placeholder"
+    ),
     sc!("insert:doc-cite-manage", "원본 관리…", "cite-manage"),
     sc!("insert:doc-cite-style-apa", "APA", "cite-style-apa"),
     sc!("insert:doc-cite-style-mla", "MLA", "cite-style-mla"),

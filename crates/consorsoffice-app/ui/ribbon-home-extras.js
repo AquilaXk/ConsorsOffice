@@ -511,7 +511,7 @@
         });
       });
       const alignRow = el("div", "eo-home-para-row");
-      const anchorBtn = makeInsetButton("eo-home-icon-btn eo-home-labeled-btn", "텍스트 맞춤", "valign-middle", "텍스트 맞춤");
+      const anchorBtn = makeInsetButton("eo-home-icon-btn eo-home-labeled-btn", "텍스트 맞춤", "valign-middle-slide", "텍스트 맞춤");
       anchorBtn.appendChild(el("span", "eo-home-btn-label", "텍스트 맞춤"));
       addCaret(anchorBtn);
       anchorBtn.setAttribute("aria-haspopup", "menu");

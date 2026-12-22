@@ -441,8 +441,8 @@ export const slideOfficialUxFixSteps = [
       assert.equal(tile.svg, true, `${tile.effect}: effect tile draws an SVG icon`);
       assert.ok(tile.iconRect.w >= 24 && tile.iconRect.h >= 24, `${tile.effect}: effect disc is drawn at the gallery icon size`);
     }
-    assert.equal(anim.tiles.find((tile) => tile.effect === "appear").fill, "#535a39", "effect tiles use the muted green disc");
-    assert.equal(anim.tiles.find((tile) => tile.effect === "none").fill, "#4d5d6a", "없음 uses the blue-grey disc");
+    assert.equal(anim.tiles.find((tile) => tile.effect === "appear").fill, "#D8F0E3", "effect tiles use the source green disc");
+    assert.equal(anim.tiles.find((tile) => tile.effect === "none").fill, "#F1F5F9", "없음 uses the source pale disc");
     assert.deepEqual(anim.timing.fields.map((field) => field.label), ["재생 시간:", "시작:", "지연 시간:"]);
     assert.deepEqual(anim.timing.fields.map((field) => field.id), ["slide-ribbon-anim-duration", "slide-ribbon-anim-start", "slide-ribbon-anim-delay"]);
     assert.ok(anim.timing.fields.every((field, index) => index === 0 || field.rect.x > anim.timing.fields[index - 1].rect.x), "timing fields sit in visual order");

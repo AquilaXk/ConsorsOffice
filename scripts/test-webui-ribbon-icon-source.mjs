@@ -47,6 +47,8 @@ test("공유 색 드로잉은 24px 소스 경로·팔레트·레이어 순서를
   const source = fs.readFileSync(ICONS_PATH, "utf8");
   assert.match(source, /Object\.assign\(COLOR_ICONS, SOURCE_ICONS, EXTRA_SOURCE_DEFS, MANUAL_COLOR_ICONS, RIBBON_OVERRIDES\);/);
   assert.match(source, /const RIBBON_COLOR_B64 = \[/);
+  assert.match(source, /const EXTENDED_COLOR_B64 = \[/);
+  assert.match(source, /for \(const payload of \[RIBBON_COLOR_B64, EXTENDED_COLOR_B64\]\)/);
   assert.match(source, /if \(layer\.strokeOpacity != null\) path\.setAttribute\("stroke-opacity"/);
   const api = loadIconsApi();
 
@@ -107,17 +109,43 @@ test("공유 색 드로잉은 24px 소스 경로·팔레트·레이어 순서를
   assert.equal(note.paths[1].stroke, "#C27803");
 });
 
-test("대응 소스가 없는 리본 키는 기존 레이어를 유지한다", () => {
+test("확장 소스 드로잉이 남은 리본 키를 채우고 모든 리본 키가 렌더된다", () => {
   const api = loadIconsApi();
   const fillColor = renderedPaths(api, "fill-color");
-  assert.equal(fillColor.paths.at(-1).fill, "#f6e04c");
+  assert.equal(fillColor.paths.length, 3);
+  assert.equal(fillColor.paths[2].fill, "#C27803");
   const valign = renderedPaths(api, "valign-top");
-  assert.equal(valign.paths.length, 1);
-  assert.equal(valign.paths[0].d, "M3 3.5H21 M3 7.5H21 M3 11.5H21");
-  assert.equal(valign.paths[0].stroke, "var(--ui-text)");
+  assert.equal(valign.paths.length, 2);
+  assert.equal(valign.paths[0].d, "M4 5.5h16");
+  assert.equal(valign.paths[0].stroke, "#107C41");
+  assert.equal(valign.paths[1].stroke, "#2B303A");
   const sheetOrientation = renderedPaths(api, "sheet-orientation");
   assert.equal(sheetOrientation.paths.length, 2);
-  assert.equal(sheetOrientation.paths[1].stroke, "#357bff");
+  assert.equal(sheetOrientation.paths[0].stroke, "#107C41");
+  const accept = renderedPaths(api, "accept");
+  assert.equal(accept.paths.length, 2);
+  assert.equal(accept.paths[0].fill, "#D8F0E3");
+  assert.equal(accept.paths[0].stroke, "#107C41");
+  assert.equal(accept.paths[1]["stroke-width"], "1.9");
+  const fitPage = renderedPaths(api, "fit-page");
+  assert.equal(fitPage.paths.length, 2);
+  assert.ok(fitPage.paths[0].d.startsWith("M4.5 9V5.5"));
+  assert.equal(fitPage.paths[1].fill, "#EDE9FE");
+  assert.equal(fitPage.paths[1].stroke, "#6D28D9");
+  const star = renderedPaths(api, "shape-star");
+  assert.equal(star.paths.length, 1);
+  assert.equal(star.paths[0].fill, "#FEF0C7");
+  assert.ok(star.paths[0].d.startsWith("M12 3.6L14.1 9.1"));
+  const fly = renderedPaths(api, "anim-fx-fly");
+  assert.equal(fly.paths.length, 2);
+  assert.equal(fly.paths[0].stroke, "#107C41");
+  const wipe = renderedPaths(api, "transition-wipe");
+  assert.equal(wipe.paths.length, 2);
+  assert.equal(wipe.paths[1].fill, "#FCE2DB");
+  const sheetMiddle = renderedPaths(api, "valign-middle");
+  assert.equal(sheetMiddle.paths[0].stroke, "#107C41");
+  const slideMiddle = renderedPaths(api, "valign-middle-slide");
+  assert.equal(slideMiddle.paths[0].stroke, "#C43E1C");
   const icons = api.ICONS;
   assert.ok(icons["file-pages"], "Pages-only keys stay registered");
   assert.ok(Array.isArray(icons.symbols) && icons.symbols.length >= 3, "symbols keeps the 3-segment glyph contract");
@@ -125,6 +153,29 @@ test("대응 소스가 없는 리본 키는 기존 레이어를 유지한다", (
   assert.equal(symbolsSvg.children.length, 1);
   assert.equal(symbolsSvg.children[0].attributes.stroke, "#2B303A");
   assert.equal(symbolsSvg.children[0].attributes["stroke-width"], "1.7");
+});
+
+test("HWP 도구줄 25개 아이콘은 24px 컬러 소스 data URI를 쓴다", () => {
+  const css = fs.readFileSync(new URL("../apps/hwp-studio/src/eo-overrides.css", import.meta.url), "utf8");
+  assert.equal((css.match(/data:image\/svg\+xml;base64,/g) || []).length, 25);
+  for (const cls of [
+    "icon-cut", "icon-copy", "icon-paste", "icon-format-copy", "icon-ctrl-mark",
+    "icon-para-mark", "icon-grid", "icon-char-shape", "icon-para-shape", "icon-table",
+    "icon-shape", "icon-image", "icon-obj-props", "icon-symbols", "icon-hyperlink",
+    "icon-header", "icon-footer", "icon-footnote", "icon-endnote", "icon-find",
+  ]) {
+    assert.match(css, new RegExp(`\\.tb-sprite\\.${cls} \\{ background-image: url\\("data:image/svg\\+xml;base64,`), `${cls} source drawing`);
+  }
+  for (const sel of [
+    "#tb-numbering > .tb-icon-text",
+    "#tb-bullet > .tb-icon-text",
+    "#tb-level-up > .tb-icon-text",
+    "#tb-level-down > .tb-icon-text",
+    '.tb-btn[data-cmd="edit:document-history"] > .tb-icon-text',
+  ]) {
+    assert.ok(css.includes(`${sel} { background-image: url("data:image/svg+xml;base64,`), `${sel} source drawing`);
+  }
+  assert.match(css, /\.tb-sprite\.icon-ctrl-mark::before,\s*\.tb-sprite\.icon-para-mark::before \{ content: none; \}/);
 });
 
 test("빠른 실행·다른 포맷 도구줄도 같은 24px 소스 경로를 렌더한다", () => {

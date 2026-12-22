@@ -2,13 +2,14 @@
   "use strict";
 
   // 홈 ▸ 클립보드 ▸ 붙여넣기 ▸ 선택하여 붙여넣기 of the word processor window (PD-446): a list of the formats the clipboard holds
-  // (HTML 형식, 서식 없는 텍스트, 그림) and the paste of the one that is picked. Reuse (구현 원칙 3단계): (1) the dialog kit and the
+  // (HTML 형식, 서식 있는 텍스트(RTF), 서식 없는 텍스트, 그림) and the paste of the one that is picked. Reuse (구현 원칙 3단계): (1) the dialog kit and the
   // dialog markup of the sheet's 선택하여 붙여넣기 (`sheet-dialog-kit.js`, `#sheet-paste-dialog`), and every paste path of
   // `doc-paste.js` (clean-up, inert parser, limits); (2) no library holds a clipboard dialog; (3) the rest is plain DOM work.
   // Ctrl+Alt+V (⌥⌘V) opens it from the editor, as the sheet window does.
 
   const FORMATS = [
     { id: "html", label: "HTML 형식", kind: "keep" },
+    { id: "rtf", label: "서식 있는 텍스트(RTF)", kind: "rtf" },
     { id: "text", label: "서식 없는 텍스트", kind: "text" },
     { id: "picture", label: "그림", kind: "picture" },
   ];
@@ -20,7 +21,7 @@
     // A picture of the HTML is one the model takes: a PNG or JPEG `data:` address, or one that is filled in from the RTF or converted.
     const images = host.__CONSORSOFFICE_DOC_CLIPBOARD_IMAGES__;
     const inHtml = html && (images.hasDataPicture(found.html) || images.needsAsyncImagePrep(found.html, found.rtf));
-    const has = { html, text: Boolean(found.text), picture: Boolean(found.image) || Boolean(inHtml) };
+    const has = { html, rtf: Boolean(api.rtfHtml?.(found)), text: Boolean(found.text), picture: Boolean(found.image) || Boolean(inHtml) };
     return FORMATS.filter((format) => has[format.id]);
   }
 

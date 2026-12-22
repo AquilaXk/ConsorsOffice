@@ -9633,3 +9633,18 @@
 - **Alternatives rejected** 같은 문서를 한 창의 분할 뷰로만 열기(별도 창 요구 미충족), `새 창`을 빈 문서 창으로 열기(현재 문서의 두 번째 창이 아님), 복구 레코드를 공유해 한쪽 저장이 다른 쪽을 지우게 하기(창별 복구 격리 위반), `새 창`을 페이지 메뉴에만 두고 macOS 네이티브 메뉴를 빠뜨리기(웹·데스크톱 메뉴 불일치).
 - **Verified by** `node --test scripts/test-webui-doc-window.mjs`, `node --test scripts/test-webui-menu-bar.mjs scripts/test-webui-menu-kinds.mjs scripts/test-webui-native-menu.mjs scripts/test-webui-windows.mjs scripts/test-webui-desktop-bridge.mjs scripts/test-webui-a11y.mjs`, `cargo test -p consorsoffice-desktop native_menu`, `cargo test -p consorsoffice-desktop window_commands`, `cargo test -p consorsoffice-desktop capability_grants_exactly`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/report-doc-window.md`.
 - **Revisit when** 두 창의 편집을 실시간으로 동기화하거나 `창 전환`·바둑판/가로/세로/계단식 정렬 방향을 추가할 때.
+
+## PD-563: 패리티 잔여 7차 — 선택하여 붙여넣기 RTF와 범위 밖 분리
+- **Status** Implemented (QA 요청 2026-12-22). UI: `crates/consorsoffice-app/ui/{doc-rtf.js,doc-paste-special.js,doc-paste.js,shell.css,index.html}`, 시험: `scripts/{test-webui-doc-rtf-pd563.mjs,node-test-weights.json,webui-dom-harness.mjs}`, 문서: `docs/{office-parity.md,parity/doc.md,parity/slide.md,parity/hwp.md,policy-decisions.md}`, 보고서: `.scratch/report-parity-remainder-7.md`.
+- **Context** 2026-12-22 기준 패리티 표는 범위 안 586항목 중 같음 496·일부 71·없음 19였다. 남은 일부 행에는 (1) 문서 `선택하여 붙여넣기`의 서식 있는 텍스트(RTF)와 연결하여 붙여넣기, (2) 슬라이드 `실행(동작)`의 보안상 넣지 않은 동작들, (3) 한글 `글자 바꾸기`의 사전·변환표가 필요한 한자·간체/번체 변환, (4) 한글 `파일 이름 넣기`의 경로 포함이 각각 섞여 있었다. 뒤 셋은 이미 정책으로 뺀 항목인데 한 행에 묶여 있어 구현된 부분까지 `일부`로 남아 있었다.
+- **Decision (`PD-563`)**
+  1. **RTF 선택하여 붙여넣기**: `doc-rtf.js`가 클립보드의 `text/rtf`를 한 번 훑어 `doc-paste-model.js`가 읽는 HTML(문단 정렬, 표, 글자 서식: 굵게·기울임·밑줄·취소선·위/아래 첨자·크기·글꼴·글자색·음영)로 바꾼다. 그룹 깊이·그룹 수·입력 32 MiB·출력 4 MiB 상한을 두고 넘으면 빈 결과를 돌려주어 기존처럼 서식 없는 텍스트로 떨어진다. 그림·개체·목록·필드·머리말·바닥글은 건너뛰고, 글자는 HTML 이스케이프해 텍스트로만 들어간다. `선택하여 붙여넣기` 목록에 `서식 있는 텍스트(RTF)`를 HTML 형식 다음에 두고, 기존 HTML과 같은 정리·비활성 파서·모델 경로로 붙인다.
+  2. **문서 연결하여 붙여넣기**: OLE·외부 연결 차단 정책으로 넣지 않는 항목이므로 문서 표에서 범위 밖 행으로 분리한다.
+  3. **슬라이드 실행 동작의 보안 제외 항목**: 프로그램 실행·매크로 실행·개체 실행·소리 재생·다른 파일은 보안상 넣지 않으므로(PD-455, PD-473) 하이퍼링크 동작 행과 분리해 범위 밖 행으로 둔다.
+  4. **한글 글자 바꾸기·파일 이름 넣기**: 한자·간체/번체 변환은 허용 라이선스 사전·변환표가 없어(PD-452), 경로 포함은 셸이 편집기(웹 콘텐츠)에 표시 이름과 바이트만 넘기는 정책이라 넣지 않으므로 각각 범위 밖 행으로 분리한다.
+  5. **표 갱신**: 문서 `선택하여 붙여넣기`, 슬라이드 `실행(동작)`, 한글 `글자 바꾸기`, 한글 `파일 이름 넣기`를 `일부 → 같음`으로 올리고 새 범위 밖 행 4개를 더한다. 합계는 행 662 → 666, 같음 496 → 500, 일부 71 → 67, 범위 밖 76 → 80, 범위 안 586과 없음 19는 그대로다.
+- **Why** RTF 클립보드만 가진 앱에서도 선택하여 붙여넣기로 서식을 살릴 수 있고, 이미 정책으로 뺀 항목이 구현된 부분을 `일부`로 끌어내리지 않게 표가 실제 상태를 나타낸다.
+- **Trade-offs** RTF는 글·문단·표만 옮기고 그림·목록 번호·필드 결과의 링크·머리말/바닥글은 옮기지 않는다. 경로 포함은 편집기에 파일 경로를 주지 않는 경계를 유지하므로 계속 고를 수 없다.
+- **Alternatives rejected** 경로 포함을 위해 셸의 파일 경로를 웹 콘텐츠에 넘기기(로컬 경로 노출, 기존 pending-open 계약 위반), 보안 제외 동작을 구현해 `일부` 유지(정책과 충돌), RTF를 새 파서·라이브러리로 처리(기존 정리·모델·상한 경로와 중복).
+- **Verified by** `node --test scripts/test-webui-doc-rtf-pd563.mjs scripts/test-webui-doc-paste-options-pd446.mjs scripts/test-webui-doc-paste-hostile.mjs scripts/test-hwp-batch-pd452.mjs scripts/test-webui-slide-batch-pd455.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 스위트.
+- **Revisit when** RTF 목록·필드 링크·그림을 옮겨야 하거나, 셸이 편집기에 경로를 안전하게 전달하는 계약이 생길 때.

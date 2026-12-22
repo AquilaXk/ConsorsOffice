@@ -2,7 +2,7 @@
 // 경로 포함), the check item 양식 모드에서 편집 가능 and 넣기; the result is a code (`%pat` field, command `$F`) whose text follows the
 // file name when the document is opened. The engine call is the local rhwp patch `insertFileNameField` / `insertFileNameFieldInCell`
 // (the engine only knew the code from header and footer markers). This editor does not know the folder of the file (the shell owns
-// the file), so 경로 포함 is shown but cannot be chosen. The help page does not say what a document that was never saved shows;
+// the file; the shell sends the display name and the bytes only, PD-563), so 경로 포함 is shown but cannot be chosen. The help page does not say what a document that was never saved shows;
 // here the code shows the name the window shows for it.
 import { ModalDialog } from '@/ui/dialog';
 import { showToast } from '@/ui/toast';

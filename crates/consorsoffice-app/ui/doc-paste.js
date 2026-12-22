@@ -349,6 +349,15 @@
 
     const htmlUsable = (found) => Boolean(found.html) && found.html.length <= model().LIMITS.MAX_HTML_CHARS;
 
+    // The HTML of the clipboard's RTF (`doc-rtf.js`): read once for the format list and again for the paste. Over the
+    // model's limits the reader gives nothing back and the caller falls back to the plain text.
+    function rtfHtmlOf(found) {
+      if (!found.rtf) return "";
+      if (typeof found._rtfHtml === "string") return found._rtfHtml;
+      found._rtfHtml = host.__CONSORSOFFICE_DOC_RTF__?.rtfToHtml(found.rtf) || "";
+      return found._rtfHtml;
+    }
+
     // 그림: the picture of the clipboard, else the pictures of its HTML (an office or Hangul clipboard's from its RTF too). The
     // text is not turned into a picture.
     async function pastePicture(found, range) {
@@ -380,6 +389,13 @@
     async function pasteFormats(found, kind, range) {
       if (kind === "picture") return pastePicture(found, range);
       if (kind === "text" && found.text) return pasteText(found.text, MSG_TEXT_ONLY_DONE, range);
+      if (kind === "rtf") {
+        const rtfHtml = rtfHtmlOf(found);
+        if (rtfHtml) return pasteHtmlOrText(rtfHtml, found.text, "", { fallbackRange: range, transform: null });
+        if (found.text) return pasteText(found.text, MSG_DONE, range);
+        setFeedback?.(MSG_NO_CONTENT);
+        return false;
+      }
       if (kind !== "text" && htmlUsable(found)) {
         const transform = kind === "merge" ? model().mergeFormatting : null;
         return pasteHtmlOrText(found.html, found.text, found.rtf, { fallbackRange: range, transform });
@@ -511,7 +527,7 @@
       return true;
     }
 
-    const api = { bind, onPaste, insertModel, pasteFromClipboard, pasteTextOnly, pasteWith, pasteFormats, readClipboardFormats, rangeForLater, htmlUsable, deleteSelection: deleteSelectedContent, selectAllContent, selectSimilarFormatting };
+    const api = { bind, onPaste, insertModel, pasteFromClipboard, pasteTextOnly, pasteWith, pasteFormats, readClipboardFormats, rangeForLater, htmlUsable, rtfHtml: rtfHtmlOf, deleteSelection: deleteSelectedContent, selectAllContent, selectSimilarFormatting };
 
     function bind() {
       editor()?.addEventListener("paste", onPaste);

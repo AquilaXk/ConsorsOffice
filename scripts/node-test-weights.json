@@ -243,6 +243,7 @@
   "test-webui-pdf-password-pd472.mjs": 5,
   "test-webui-perf-equivalence.mjs": 1,
   "test-webui-phase3-workspace.mjs": 34,
+  "test-webui-platform-shortcut-label.mjs": 5,
   "test-webui-print-preview-controls.mjs": 1,
   "test-webui-rendering-fidelity-pd528.mjs": 10,
   "test-webui-review-regressions.mjs": 62,

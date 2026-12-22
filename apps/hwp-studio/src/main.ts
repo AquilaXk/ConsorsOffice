@@ -77,6 +77,7 @@ import {
   previewCopilotText,
   readCaretRect,
   readParagraphRange,
+  readSelectionStart,
   type CopilotInputBridge,
 } from './embed/copilot-bridge.ts';
 import { createShellFontBridge } from './embed/host-fonts.ts';
@@ -839,6 +840,11 @@ installEmbedRuntime({
         await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       }
       return { ...result, caret: readCaretRect(document) };
+    },
+    // ConsorsOffice extension (selection-start-v1): where the selection starts, or the caret when there is none (read only).
+    async getSelectionStart() {
+      await initPromise;
+      return readSelectionStart(wasm, inputHandler as unknown as CopilotInputBridge | null);
     },
     // ConsorsOffice extension (caret-rect-v1): where the caret is, read only (the Copilot pointer of the shell goes there).
     async getCaretRect() {

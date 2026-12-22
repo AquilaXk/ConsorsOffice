@@ -1,5 +1,5 @@
 // ConsorsOffice fork of rhwp-studio/src/embed/rpc-router.ts: plugin.* methods are removed and
-// createBlankDocument, verifyBytes, setShellContext, getPrintPages, getSaveProtection, clearSaveProtection, exportHwpProtected, exportHwpxProtected, verifyProtectedBytes, enableHostFonts, hostFontsReply, setDragOver, readParagraphRange and applyCopilotEdits are added. See config/rhwp-studio-overrides.json.
+// createBlankDocument, verifyBytes, setShellContext, getPrintPages, getSaveProtection, clearSaveProtection, exportHwpProtected, exportHwpxProtected, verifyProtectedBytes, enableHostFonts, hostFontsReply, setDragOver, readParagraphRange, applyCopilotEdits, previewCopilotText, getSelectionStart and getCaretRect are added. See config/rhwp-studio-overrides.json.
 import { parsePrintBatchRange, type PrintBatchResult } from './print-batch.ts';
 import {
   parseApplyCopilotEditsParams,
@@ -8,6 +8,7 @@ import {
   type ApplyCopilotEditsParams,
   type ApplyCopilotEditsResult,
   type CaretRect,
+  type HwpSelectionStart,
   type PreviewCopilotTextParams,
   type PreviewCopilotTextResult,
   type ReadParagraphRangeParams,
@@ -83,6 +84,8 @@ export interface EmbedRpcHandlers {
   applyCopilotEdits(params: ApplyCopilotEditsParams): Promise<ApplyCopilotEditsResult>;
   /** ConsorsOffice extension (copilot-v1): ephemeral single-paragraph typing preview with caret rect (no undo snapshot). */
   previewCopilotText(params: PreviewCopilotTextParams): Promise<PreviewCopilotTextResult & { caret: CaretRect }>;
+  /** ConsorsOffice extension (selection-start-v1): where a body selection starts, or the caret when there is none, read only. */
+  getSelectionStart(): Promise<HwpSelectionStart>;
   /** ConsorsOffice extension (caret-rect-v1): the caret box in the editor's own viewport coordinates, read only (the shell adds the frame offset). */
   getCaretRect(): Promise<CaretRect>;
   pageCount(): Promise<number>;
@@ -248,6 +251,9 @@ export async function routeEmbedRequest(
       return handlers.applyCopilotEdits(parseApplyCopilotEditsParams(params));
     case 'previewCopilotText':
       return handlers.previewCopilotText(parsePreviewCopilotTextParams(params));
+    case 'getSelectionStart':
+      assertEmptyParams(params, 'getSelectionStart params');
+      return handlers.getSelectionStart();
     case 'getCaretRect':
       assertEmptyParams(params, 'getCaretRect params');
       return handlers.getCaretRect();

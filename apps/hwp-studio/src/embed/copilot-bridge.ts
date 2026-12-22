@@ -77,6 +77,13 @@ export interface HwpSelectionSnapshot {
   endParagraphIndex: number;
 }
 
+/** The body position where a selection starts, or the caret when there is no selection. */
+export interface HwpSelectionStart {
+  sectionIndex: number;
+  paragraphIndex: number;
+  charOffset: number;
+}
+
 export interface ReadParagraphRangeResult {
   documentGeneration: number;
   pageCount: number;
@@ -261,6 +268,71 @@ function readSelectionSnapshot(
     startParagraphIndex: startIdx,
     endParagraphIndex: endIdx,
   };
+}
+
+function compareCursorPositions(a: CopilotCursorPosition, b: CopilotCursorPosition): number {
+  if (a.sectionIndex !== b.sectionIndex) return a.sectionIndex < b.sectionIndex ? -1 : 1;
+  const aPara = a.parentParaIndex ?? a.paragraphIndex;
+  const bPara = b.parentParaIndex ?? b.paragraphIndex;
+  if (aPara !== bPara) return aPara < bPara ? -1 : 1;
+  if (a.charOffset !== b.charOffset) return a.charOffset < b.charOffset ? -1 : 1;
+  return 0;
+}
+
+function clampInt(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return value === Number.POSITIVE_INFINITY ? max : min;
+  const n = Math.trunc(value);
+  if (n < min) return min;
+  if (n > max) return max;
+  return n;
+}
+
+function clampPositionToDocument(
+  wasm: CopilotWasmSource,
+  coords: FlatParagraphCoord[],
+  sectionOffsets: number[],
+  pos: CopilotCursorPosition,
+): HwpSelectionStart {
+  if (coords.length === 0 || sectionOffsets.length === 0) {
+    return { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
+  }
+  const sectionIndex = clampInt(pos.sectionIndex, 0, sectionOffsets.length - 1);
+  const paragraphCount = wasm.getParagraphCount(sectionIndex);
+  if (paragraphCount <= 0) {
+    const idx = Math.min(coords.length - 1, sectionOffsets[sectionIndex] ?? 0);
+    const anchor = coords[idx];
+    return { sectionIndex: anchor.section, paragraphIndex: anchor.paragraph, charOffset: 0 };
+  }
+  const paragraphIndex = clampInt(pos.parentParaIndex ?? pos.paragraphIndex, 0, paragraphCount - 1);
+  const length = wasm.getParagraphLength(sectionIndex, paragraphIndex);
+  return {
+    sectionIndex,
+    paragraphIndex,
+    charOffset: clampInt(pos.charOffset, 0, length),
+  };
+}
+
+/**
+ * Read only. The shell's Copilot pointer uses the selection start to place its selection box where the
+ * selection begins instead of at the caret (the end of a paragraph selection). A missing or collapsed
+ * selection answers the caret; a reverse selection answers its earlier end; positions outside the
+ * document clamp to the nearest paragraph character. Sub-control selections answer the caret.
+ */
+export function readSelectionStart(
+  wasm: CopilotWasmSource,
+  input: CopilotInputBridge | null,
+): HwpSelectionStart {
+  const { coords, sectionOffsets } = buildFlatParagraphTable(wasm);
+  if (!input) {
+    return clampPositionToDocument(wasm, coords, sectionOffsets, { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 });
+  }
+  const cursor = input.getCursorPosition();
+  const sel = input.getSelection();
+  if (!sel || sel.start.parentParaIndex !== undefined || sel.end.parentParaIndex !== undefined) {
+    return clampPositionToDocument(wasm, coords, sectionOffsets, cursor);
+  }
+  const earliest = compareCursorPositions(sel.start, sel.end) <= 0 ? sel.start : sel.end;
+  return clampPositionToDocument(wasm, coords, sectionOffsets, earliest);
 }
 
 export function parseReadParagraphRangeParams(raw: Record<string, unknown>): ReadParagraphRangeParams {

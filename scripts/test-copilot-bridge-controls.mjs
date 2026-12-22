@@ -6,6 +6,7 @@ import {
   parseApplyCopilotEditsParams,
   parsePreviewCopilotTextParams,
   previewCopilotText,
+  readSelectionStart,
 } from "../apps/hwp-studio/src/embed/copilot-bridge.ts";
 
 // The Copilot's 아래에 삽입 and 문서 끝에 추가 on paragraphs that hold an inline control (a table, a picture). The fake editor counts
@@ -173,4 +174,81 @@ test("previewCopilotText counts Unicode scalar values (non-BMP emoji) matching r
   assert.deepEqual(restored, { ok: true, appliedLength: 8, cursorOffset: 14 });
   assert.equal(chars.join(""), "📌 일정: 20XX. 1.");
   assert.deepEqual(moved.map((m) => m.charOffset), [6, 7, 11]);
+});
+
+// 선택 시작 자리 조회(PD-390): the editor reports where a selection starts in document coordinates, or the caret when there is none.
+function selectionDoc(sections) {
+  const wasm = {
+    pageCount: 1,
+    documentGeneration: 1,
+    getSectionCount: () => sections.length,
+    getParagraphCount: (sec) => sections[sec].length,
+    getParagraphLength: (sec, para) => sections[sec][para].length,
+    getTextRange: (sec, para, off, cnt) => sections[sec][para].slice(off, off + cnt),
+    getControlTextPositions: () => [],
+  };
+  const inputWith = (cursor, selection) => ({
+    getCursorPosition: () => cursor,
+    getSelection: () => selection,
+  });
+  return { wasm, inputWith };
+}
+
+test("selection start is the caret when there is no selection", () => {
+  const { wasm, inputWith } = selectionDoc([["첫 문단", "둘째 문단"], ["셋째 문단"]]);
+  const cursor = { sectionIndex: 1, paragraphIndex: 0, charOffset: 2 };
+  assert.deepEqual(readSelectionStart(wasm, inputWith(cursor, null)), cursor);
+});
+
+test("selection start is the earlier end for a forward selection", () => {
+  const { wasm, inputWith } = selectionDoc([["첫 문단", "둘째 문단"]]);
+  const start = { sectionIndex: 0, paragraphIndex: 0, charOffset: 2 };
+  const end = { sectionIndex: 0, paragraphIndex: 1, charOffset: 3 };
+  assert.deepEqual(readSelectionStart(wasm, inputWith(end, { start, end })), start);
+});
+
+test("selection start is the earlier end for a reverse selection", () => {
+  const { wasm, inputWith } = selectionDoc([["첫 문단", "둘째 문단"]]);
+  const anchor = { sectionIndex: 0, paragraphIndex: 1, charOffset: 3 };
+  const focus = { sectionIndex: 0, paragraphIndex: 0, charOffset: 2 };
+  assert.deepEqual(readSelectionStart(wasm, inputWith(focus, { start: anchor, end: focus })), focus);
+  assert.deepEqual(readSelectionStart(wasm, inputWith(anchor, { start: focus, end: anchor })), focus);
+});
+
+test("selection start clamps to the document boundaries", () => {
+  const { wasm, inputWith } = selectionDoc([["첫 문단", "둘째 문단"], ["셋째 문단"]]);
+  const first = { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
+  const last = { sectionIndex: 1, paragraphIndex: 0, charOffset: 5 };
+  assert.deepEqual(readSelectionStart(wasm, inputWith(first, null)), first, "document start");
+  assert.deepEqual(readSelectionStart(wasm, inputWith(last, null)), last, "document end");
+  assert.deepEqual(
+    readSelectionStart(wasm, inputWith({ sectionIndex: -1, paragraphIndex: -1, charOffset: -3 }, null)),
+    first,
+    "before the document start clamps to the first paragraph start",
+  );
+  assert.deepEqual(
+    readSelectionStart(wasm, inputWith({ sectionIndex: 9, paragraphIndex: 9, charOffset: 99 }, null)),
+    { sectionIndex: 1, paragraphIndex: 0, charOffset: 5 },
+    "past the document end clamps to the last paragraph end",
+  );
+  assert.deepEqual(
+    readSelectionStart(wasm, inputWith(last, { start: { sectionIndex: 0, paragraphIndex: 0, charOffset: 99 }, end: { sectionIndex: 0, paragraphIndex: 1, charOffset: 99 } })),
+    { sectionIndex: 0, paragraphIndex: 0, charOffset: 4 },
+    "an offset past the paragraph clamps to its length",
+  );
+});
+
+test("the selection start query takes no parameters and the editor advertises selection-start-v1", async () => {
+  const fs = await import("node:fs");
+  const read = (rel) => fs.readFileSync(new URL("../apps/hwp-studio/src/" + rel, import.meta.url), "utf8");
+  assert.match(
+    read("embed/rpc-router.ts"),
+    /case 'getSelectionStart':\s+assertEmptyParams\(params, 'getSelectionStart params'\);\s+return handlers\.getSelectionStart\(\);/,
+  );
+  assert.match(
+    read("main.ts"),
+    /async getSelectionStart\(\) \{\s+await initPromise;\s+return readSelectionStart\(wasm, inputHandler as unknown as CopilotInputBridge \| null\);/,
+  );
+  const { EMBED_CAPABILITIES } = await import("../apps/hwp-studio/src/embed/protocol.ts");
+  assert.ok(EMBED_CAPABILITIES.includes("selection-start-v1"));
 });

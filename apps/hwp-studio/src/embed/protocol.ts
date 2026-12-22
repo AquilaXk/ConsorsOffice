@@ -37,6 +37,8 @@ export const EMBED_CAPABILITIES = [
   'drag-over-v1',
   // ConsorsOffice extension: readParagraphRange, applyCopilotEdits and previewCopilotText RPCs for the shell Copilot panel.
   'copilot-v1',
+  // ConsorsOffice extension: getSelectionStart RPC (where a selection starts, or the caret when there is none, read only).
+  'selection-start-v1',
   // ConsorsOffice extension: getCaretRect RPC (the shell's Copilot pointer reads where the caret is, read only).
   'caret-rect-v1',
   // ConsorsOffice extension: refreshFileNameFields RPC (updates `%pat $F` file-name codes on save / Save As, PD-477).

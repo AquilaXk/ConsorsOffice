@@ -76,17 +76,34 @@ test("SHEET 홈과 다른 탭: 두 줄 라벨 버튼과 여러 줄 캐럿이 같
   assert.ok(withCaret.every((btn) => btn.querySelector(":scope > .eo-ribbon-btn-caret .eo-chevron")));
 });
 
-test("아이콘 재점검: 색 막대·형광펜·목록·취소선·첨자 도형이 참조 실측 비율로 다시 그려졌다", () => {
+test("아이콘 재점검: 리본 아이콘은 24px 소스 컬러 드로잉이 우선하고 슬롯 크기 CSS를 유지한다", async () => {
   const icons = readUi("icons.js");
   assert.equal(icons.includes("#f3852c"), false, "clipboard orange uses the shared ORANGE token");
-  assert.match(icons, /paste: \{\s*layers: \[\s*\{ d: "[^"]+", fill: "#1a1a1b", stroke: ORANGE,/);
-  assert.match(icons, /paintbrush: \{\s*layers: \[\s*\{ d: "[^"]+", fill: "#6d4930", stroke: ORANGE,/);
-  assert.match(icons, /"text-color": \{ layers: \[ink\("M6\.1 17\.2L11 5H13L17\.9 17\.2 M8 13\.2H16", 1\.7\), fill\("M0 19H24V24\.3H0Z", RED\)\] \}/);
-  assert.match(icons, /highlighter: \{ layers: \[ink\("M3\.4 17L6\.3 5H8L10\.9 17 M4\.7 12\.9H9\.6", 1\.4\),[\s\S]*?fill\("M0 19H24V24\.3H0Z", YELLOW\)\] \}/);
-  assert.match(icons, /"fill-color": \{ layers: \[[\s\S]*?fill\("M0 19H24V24\.3H0Z", YELLOW\)\] \}/);
-  assert.match(icons, /shading: \{ layers: \[[\s\S]*?shape\("M0 19\.2H24V24\.2H0Z", "#1a1a1b", MUTED, 0\.9\)\] \}/);
-  assert.match(icons, /"list-bullet": \{ layers: \[fill\(circle\(5, 5\.5, 1\.9\), BLUE\), ink\("M9\.5 5\.5H20\.5", 1\.5\), fill\(circle\(5, 12, 1\.9\), BLUE\), ink\("M9\.5 12H20\.5", 1\.5\), fill\(circle\(5, 18\.5, 1\.9\), BLUE\), ink\("M9\.5 18\.5H20\.5", 1\.5\)\] \}/);
-  assert.match(icons, /const RIBBON_STRIKE = \{ layers: \[ink\("M6 7H18 M6 7V8\.6 M18 7V8\.6 M12 7V18\.2 M9 18\.2H15", 1\.6\), ink\("M4\.5 12H19\.5", 1\.7\)\] \}/);
+  assert.match(icons, /Object\.assign\(COLOR_ICONS, SOURCE_ICONS, EXTRA_SOURCE_DEFS, MANUAL_COLOR_ICONS, RIBBON_OVERRIDES\);/);
+  assert.match(icons, /const RIBBON_COLOR_B64 = \[/);
+  assert.match(icons, /for \(const \[drawing, keys\] of Object\.entries\(ribbonColor\.k\)\)/);
+  const { host } = await openModule("DOC");
+  const registry = host.__CONSORSOFFICE_ICONS__.ICONS;
+  for (const key of ["bold", "italic", "underline", "strikethrough", "subscript", "superscript", "align-left", "align-justify", "text-color", "highlighter", "list-bullet", "currency", "percent", "cell-insert", "conditional-format", "chart-bar"]) {
+    const spec = registry[key];
+    assert.ok(spec?.layers?.length, `${key} layers`);
+    assert.ok(spec.layers.every((layer) => layer.d && layer.fill && layer.stroke && layer.width != null && layer.cap === "round" && layer.join === "round"), `${key} uses explicit 24px source layers`);
+  }
+  assert.ok(registry.bold.layers[0].d.startsWith("M7 4.5h6a3.5 3.5 0 0 1 0 7H7v-7Z"));
+  assert.equal(registry.bold.layers[0].fill, "#F1F5F9");
+  assert.equal(registry.bold.layers[0].stroke, "#2B303A");
+  assert.equal(registry.bold.layers[0].width, 2.1);
+  assert.ok(registry.italic.layers[0].d.startsWith("M10 4.5h7M7 19.5h7"));
+  assert.equal(registry.strikethrough.layers.length, 3);
+  assert.equal(registry.strikethrough.layers[2].stroke, "#C82333");
+  assert.equal(registry.subscript.layers.length, 2);
+  assert.equal(registry.superscript.layers.length, 2);
+  assert.equal(registry["text-color"].layers[1].fill, "#C82333");
+  assert.equal(registry.highlighter.layers[1].fill, "#C27803");
+  assert.equal(registry["cell-insert"].layers.length, 3);
+  assert.equal(registry["conditional-format"].layers.length, 4);
+  assert.equal(registry["chart-bar"].layers.length, 4);
+  assert.equal(registry["chart-bar"].layers[1].fill, "#DCE8FA");
   const shell = readUi("shell.css");
   assert.match(shell, /\[data-icon="text-color"\] \.eo-icon,[\s\S]*?\[data-icon="fill-color"\] \.eo-icon,[\s\S]*?\{ width: 18px; height: 18px; \}/);
   assert.match(shell, /\[data-icon="strikethrough"\] \.eo-icon,[\s\S]*?\[data-icon="sheet-sub"\] \.eo-icon,[\s\S]*?\{ width: 22px; height: 22px; \}/);

@@ -56,7 +56,7 @@ test("the slide toolbar is an rhwp toolbar: icon-above-label buttons with access
     const spec = icons[name];
     assert.ok(spec?.layers?.length >= 2, `${name} uses colour layers`);
     const paints = spec.layers.flatMap((layer) => [layer.fill, layer.stroke]).filter((paint) => paint && paint !== "none");
-    assert.ok(paints.includes("var(--ui-text)"), `${name} uses the theme text token so light and dark stay readable`);
+    assert.ok(paints.some((paint) => /^#[0-9a-fA-F]{6}$/.test(paint) || paint === "var(--ui-text)" || paint === "var(--ui-text-muted)"), `${name} uses a source palette colour or a theme text token`);
     slidePaints.push(...paints);
   }
   assert.ok(slidePaints.some((paint) => /^#[0-9a-fA-F]{6}$/.test(paint)), "slide toolbar colour icons keep their reference accent fills inside the SVG");

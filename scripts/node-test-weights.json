@@ -247,6 +247,7 @@
   "test-webui-review-regressions.mjs": 62,
   "test-webui-ribbon-caret-layout.mjs": 6,
   "test-webui-ribbon-chrome-phase2.mjs": 57,
+  "test-webui-ribbon-icon-source.mjs": 4,
   "test-webui-ribbon-home-phase2.mjs": 24,
   "test-webui-ribbon-tabs-phase4.mjs": 50,
   "test-webui-round13-parity.mjs": 41,

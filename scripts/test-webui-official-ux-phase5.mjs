@@ -277,7 +277,7 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   assert.ok(rowByLabel(docMenu, "자동 완성").querySelector(":scope > .md-arrow"), "자동 완성 opens a submenu");
   const docIcons = doc.defaultView.__CONSORSOFFICE_ICONS__.ICONS;
   assert.ok(docIcons.symbols.length >= 3, "symbols draws the Omega glyph");
-  assert.ok(docIcons["new-note"].layers.length >= 2 && docIcons["new-note"].layers.some((l) => l.fill === "#e87a1f") && docIcons["new-note"].layers.some((l) => l.fill === "#3f9a48"), "new-note draws the orange comment bubble with a green add badge");
+  assert.ok(docIcons["new-note"].layers.length === 2 && docIcons["new-note"].layers[0].fill === "#FEF0C7" && docIcons["new-note"].layers[1].stroke === "#C27803", "new-note draws the two-tone comment bubble");
   const pasteOpt = [...docMenu.querySelectorAll(":scope > .md-sub")].find((el) => el.querySelector(":scope > .md-label").textContent === "붙여넣기 옵션");
   assert.equal(pasteOpt.querySelectorAll(".md-sub-panel .md-item").length, 4);
   const dirItem = [...docMenu.querySelectorAll(".md-item")].find((el) => el.querySelector(":scope > .md-label")?.textContent === "텍스트 방향…");

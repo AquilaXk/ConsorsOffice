@@ -70,12 +70,12 @@ test("C06 DOC 삽입·레이아웃·참조·검토 탭에 명령 그룹이 재�
     assert.ok(btn.querySelector("svg.eo-icon"), `DOC 레이아웃 ${label} draws an SVG`);
     assert.ok(icons[name]?.layers?.length >= 2, `${name} has reference colour layers`);
     const paints = icons[name].layers.flatMap((layer) => [layer.fill, layer.stroke]).filter((paint) => paint && paint !== "none");
-    assert.ok(paints.some((paint) => paint === "var(--ui-text)" || paint === "var(--ui-text-muted)"), `${name} uses a theme text token for light/dark readability`);
+    assert.ok(paints.some((paint) => /^#[0-9a-fA-F]{6}$/.test(paint) || paint === "var(--ui-text)" || paint === "var(--ui-text-muted)"), `${name} uses a source palette colour or a theme text token`);
     layoutPaints.push(...paints);
     used.push(host.dataset.icon);
   }
-  assert.ok(layoutPaints.some((paint) => /^#[0-9a-fA-F]{6}$/.test(paint)), "DOC 레이아웃 아이콘은 참조 화면의 강조색 레이어를 SVG 안에 둔다");
-  assert.ok(layoutPaints.includes("#357bff") && layoutPaints.some((paint) => paint === "#3f9a48" || paint === "#e5483f"), "파랑·초록/빨강 강조색 레이어가 있다");
+  assert.ok(layoutPaints.some((paint) => /^#[0-9a-fA-F]{6}$/.test(paint)), "DOC 레이아웃 아이콘은 소스 강조색 레이어를 SVG 안에 둔다");
+  assert.ok(layoutPaints.includes("#C43E1C") && layoutPaints.includes("#2B303A"), "슬라이드 계열 소스 강조색과 잉크가 있다");
   assert.equal(new Set(used).size, used.length, "DOC 레이아웃 명령마다 고유한 아이콘을 쓴다");
   await openTab(document, userClick, "reference");
   for (const label of ["목차", "목차 업데이트", "각주 표시", "미주 표시", "각주 삽입", "이전 각주", "다음 각주", "미주 삽입", "이전 미주", "다음 미주", "캡션 삽입"]) {

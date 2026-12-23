@@ -68,7 +68,10 @@ fn assert_events_join(seen: &SeenEvents, request_id: &str, expected: &str) {
     assert!(!seen.is_empty(), "streamed text reached the event sink");
     for (index, (id, seq, _)) in seen.iter().enumerate() {
         assert_eq!(id, request_id);
-        assert_eq!(*seq as usize, index, "sequence numbers count up without a gap");
+        assert_eq!(
+            *seq as usize, index,
+            "sequence numbers count up without a gap"
+        );
     }
     let joined: String = seen.iter().map(|(_, _, text)| text.as_str()).collect();
     assert_eq!(joined, expected);
@@ -95,13 +98,7 @@ fn openai_compatible_stream_wire_payload_and_sse_usage_contract() {
         "data: [DONE]\n\n".to_string(),
     ];
     let provider = r#"{"kind":"openai","baseUrl":"https://93.184.216.34/v1","model":"gpt-5","apiKey":"sk-test"}"#;
-    let raw = run_mock_stream(
-        &payload("cp-p-openai", provider),
-        &pieces,
-        &reqs,
-        &seen,
-    )
-    .unwrap();
+    let raw = run_mock_stream(&payload("cp-p-openai", provider), &pieces, &reqs, &seen).unwrap();
 
     let reqs = reqs.into_inner().unwrap();
     assert_eq!(reqs.len(), 1);
@@ -168,13 +165,7 @@ fn anthropic_stream_wire_payload_and_event_contract() {
         "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n".to_string(),
     ];
     let provider = r#"{"kind":"anthropic","baseUrl":"https://93.184.216.34","model":"claude-x","apiKey":"anthropic-test-key"}"#;
-    let raw = run_mock_stream(
-        &payload("cp-p-anthropic", provider),
-        &pieces,
-        &reqs,
-        &seen,
-    )
-    .unwrap();
+    let raw = run_mock_stream(&payload("cp-p-anthropic", provider), &pieces, &reqs, &seen).unwrap();
 
     let reqs = reqs.into_inner().unwrap();
     assert_eq!(reqs.len(), 1);
@@ -190,14 +181,8 @@ fn anthropic_stream_wire_payload_and_event_contract() {
     assert_eq!(
         req.headers,
         vec![
-            (
-                "x-api-key".to_string(),
-                "anthropic-test-key".to_string()
-            ),
-            (
-                "anthropic-version".to_string(),
-                "2023-06-01".to_string()
-            ),
+            ("x-api-key".to_string(), "anthropic-test-key".to_string()),
+            ("anthropic-version".to_string(), "2023-06-01".to_string()),
         ]
     );
     let body = obj(&req.body_json);
@@ -233,13 +218,7 @@ fn gemini_stream_wire_payload_and_json_array_contract() {
         r#",{"candidates":[{"content":{"parts":[{"text":"니 답\"}"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":4,"thoughtsTokenCount":2,"cachedContentTokenCount":3}}]"#.to_string(),
     ];
     let provider = r#"{"kind":"google","baseUrl":"https://93.184.216.34/v1beta","model":"gemini-2.5-pro","apiKey":"AIzaTestKey"}"#;
-    let raw = run_mock_stream(
-        &payload("cp-p-gemini", provider),
-        &pieces,
-        &reqs,
-        &seen,
-    )
-    .unwrap();
+    let raw = run_mock_stream(&payload("cp-p-gemini", provider), &pieces, &reqs, &seen).unwrap();
 
     let reqs = reqs.into_inner().unwrap();
     assert_eq!(reqs.len(), 1);
@@ -255,17 +234,20 @@ fn gemini_stream_wire_payload_and_json_array_contract() {
         req.path,
         "/v1beta/models/gemini-2.5-pro:streamGenerateContent"
     );
-    assert!(!req.url.contains('?'), "the stream method uses no query string");
-    assert!(!req.url.contains("AIzaTestKey"), "the key never appears in the URL");
+    assert!(
+        !req.url.contains('?'),
+        "the stream method uses no query string"
+    );
+    assert!(
+        !req.url.contains("AIzaTestKey"),
+        "the key never appears in the URL"
+    );
     assert!(req.is_https);
     assert!(req.stream);
     assert_eq!(req.accept_header(), "application/json");
     assert_eq!(
         req.headers,
-        vec![(
-            "x-goog-api-key".to_string(),
-            "AIzaTestKey".to_string()
-        )]
+        vec![("x-goog-api-key".to_string(), "AIzaTestKey".to_string())]
     );
     let body = obj(&req.body_json);
     assert!(

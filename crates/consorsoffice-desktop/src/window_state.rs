@@ -251,13 +251,10 @@ mod tests {
 
     #[test]
     fn one_fixed_record_keeps_the_last_saved_geometry_and_its_normal_size() {
-        let dir = std::env::temp_dir().join(format!(
-            "consorsoffice-wstate-last-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("consorsoffice-wstate-last-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let normal =
-            WindowGeometry::from_logical((1100.0, 760.0), (80.0, 60.0), false).unwrap();
+        let normal = WindowGeometry::from_logical((1100.0, 760.0), (80.0, 60.0), false).unwrap();
         let maximized = WindowGeometry {
             maximized: true,
             ..normal
@@ -268,10 +265,18 @@ mod tests {
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(names, vec![FILE_NAME.to_string()], "one fixed record per app");
+        assert_eq!(
+            names,
+            vec![FILE_NAME.to_string()],
+            "one fixed record per app"
+        );
         let loaded = WindowGeometry::load(&dir).unwrap();
         assert_eq!(loaded, maximized);
-        assert_eq!(loaded.size(), normal.size(), "maximizing keeps the normal size");
+        assert_eq!(
+            loaded.size(),
+            normal.size(),
+            "maximizing keeps the normal size"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

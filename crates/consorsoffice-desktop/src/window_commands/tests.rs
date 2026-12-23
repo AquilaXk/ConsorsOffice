@@ -106,9 +106,8 @@ fn scaled_monitors_and_windows_share_logical_pixels_at_125_and_150_percent() {
     for (scale, physical_size, physical_origin, size, origin, monitor) in cases {
         let logical_size =
             tauri::PhysicalSize::new(physical_size.0, physical_size.1).to_logical::<f64>(scale);
-        let logical_origin =
-            tauri::PhysicalPosition::new(physical_origin.0, physical_origin.1)
-                .to_logical::<f64>(scale);
+        let logical_origin = tauri::PhysicalPosition::new(physical_origin.0, physical_origin.1)
+            .to_logical::<f64>(scale);
         assert_eq!((logical_size.width, logical_size.height), size);
         assert_eq!((logical_origin.x, logical_origin.y), origin);
         let geometry = WindowGeometry::from_logical(
@@ -141,8 +140,7 @@ fn remembered_origin_is_reused_only_by_the_only_window_and_inside_a_monitor() {
         width: 1280,
         height: 720,
     };
-    let geometry =
-        WindowGeometry::from_logical((960.0, 640.0), (240.0, 120.0), false).unwrap();
+    let geometry = WindowGeometry::from_logical((960.0, 640.0), (240.0, 120.0), false).unwrap();
     assert_eq!(
         remembered_origin_with(1, Some(geometry), &[monitor]),
         Some((240.0, 120.0))

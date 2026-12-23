@@ -10510,3 +10510,17 @@
 - **Alternatives rejected** 근거 없이 다른 한국어 이름으로 바꾸기(근거 없는 추측), 공식 도움말에 없다는 이유로 메뉴 항목 삭제(기능 손실), 이미 구현된 기능을 다시 구현하기, 다른 창 표의 출처 없는 같은 이름을 공식 확정으로 올리기, UI·스타일 수정(문구·계약 기록 범위 밖).
 - **Verified by** `node --test scripts/test-webui-slide-wording-pd445.mjs scripts/test-webui-slide-batch-pd445.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
 - **Revisit when** 공식 한국어 도움말·용어집이나 한국어판 화면에서 다시 설정·구역 제거 계열·선택 창·모든 서식 지우기·대/소문자 하위 항목 이름을 확인할 때.
+## PD-640: 슬라이드 문구 — 공식 용어집·도움말 확인과 검색 근거 없음 기록 (2026-12-24)
+
+- **Status** Implemented (QA 요청 2026-12-24; 문구 변경 없음). 문서: `docs/parity/slide.md`, `docs/office-parity.md`, `docs/policy-decisions.md`, 시험: `scripts/test-slide-wording-parity.mjs`, `scripts/node-test-weights.json`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 슬라이드 문구(PD-449) 줄은 공식 한국어 용어집(출처 77)과 공식 한국어 도움말 3쪽(출처 56~58)에서 슬라이드 `≠?`·근거 없음 항목의 이름을 확인하는 작업이다. `docs/parity/slide.md`의 해당 다섯 행과 `docs/policy-decisions.md`의 PD-449·PD-458을 먼저 확인한 결과, 확인된 이름은 모두 이미 현재 표기와 같았고 UI를 바꿀 항목은 없었다.
+- **Decision (`PD-640`)**
+  1. **공식 용어집·도움말로 확인**: `비교`는 공식 용어집 `Comparison`=`비교`, `스택형`은 `Stacked`=`스택형`, `텍스트 방향`은 `Text direction`=`텍스트 방향`과 같다(출처 77). `가로`는 도움말의 텍스트 방향 항목(출처 56), `위쪽`·`아래쪽`은 도움말의 세로 맞춤 항목(출처 56)과 같다. 다섯 이름은 현재 표기를 그대로 두고 `docs/parity/slide.md` 메모에 근거를 적었다.
+  2. **검색 근거 없음**: 도움말의 세로 맞춤 이름은 `위쪽`·`가운데`·`아래쪽`이라 `텍스트 맞춤`의 `중간`은 공식 이름 근거가 없다. `제목만`·`캡션 있는 콘텐츠`·`캡션 있는 그림`(출처 58, 도움말은 `캡션이 포함된 그림 레이아웃`으로 풀어 적음), `컬러/회색조`(출처 56~58), 메모 `삭제`(출처 57), 텍스트 방향 `모든 텍스트를 90° 회전`·`모든 텍스트를 270° 회전`(출처 56, PD-458)도 공식 한국어 도움말과 용어집에서 확인하지 못했다. 근거 없는 대체 이름을 지어내지 않고 현재 표기를 유지하며 각 행 메모에 검색 근거 없음으로 기록했다.
+  3. **남은 실기기 동작**: `메모 표시`가 옆 창으로 열리는지와 `이전`·`다음`이 끝에서 도는지는 공식 도움말로 알 수 없는 실기기 동작이라 확인 항목으로 남긴다. `이전`·`다음` 단추 이름도 도움말에 없어 QA 지정 표기를 유지한다.
+  4. **표·시험**: 상태와 행 수, 요약 수치는 바뀌지 않는다. 새 소스 계약 시험이 `docs/parity/slide.md`의 다섯 행과 출처 설명, 현재 UI 표기(`index.html`·`slide-canvas.js`), 공식 용어집 77의 정의(`docs/parity/sheet.md`), PD-640 기록과 `parity-summary-rule.mjs` 요약 일치를 확인한다.
+- **Why** 공식 근거가 있는 이름은 확정하고, 근거가 없는 이름은 지어내지 않고 현재 표기와 찾은 곳을 표에 남겨 실제 한국어판 화면 대조 때 바로 판정할 수 있게 한다. 이름을 바꾸지 않았으므로 시각·동작 회귀 없이 기록과 계약만 고정한다.
+- **Trade-offs** `중간`, `제목만`, `캡션 있는 콘텐츠`, `캡션 있는 그림`, `컬러/회색조`, 메모 `삭제`, 텍스트 방향 90°·270° 항목은 공식 이름이 아닐 수 있으나 공식 근거가 없어 그대로 둔다. `메모 표시`의 창 모양과 `이전`·`다음`의 끝 동작은 한국어판 실기기에서 확인해야 한다. 슬라이드 표의 문구 미검증(`≠?`) 행 수는 4로 유지된다.
+- **Alternatives rejected** 도움말의 `가운데`로 `중간`을 바꾸기(도움말 이름은 도형 서식 창의 `세로 맞춤` 항목이라 리본 `텍스트 맞춤` 이름의 근거가 아님), 도움말의 `누적`으로 `스택형` 바꾸기(공식 용어집이 `Stacked`=`스택형`으로 확정), 근거 없는 이름을 임의 대체어로 바꾸기(금지), `메모 표시`·`이전`·`다음` 동작을 문서만 보고 바꾸기(실기기 확인 범위), 시각 변경으로 전/후 캡처 남기기(UI 문구 변경 없음).
+- **Verified by** `node --test scripts/test-slide-wording-parity.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`.
+- **Revisit when** QA가 한국어판 화면·실기기에서 `중간`·레이아웃 세 이름·`컬러/회색조`·메모 `삭제`·텍스트 방향 90°·270°의 실제 표기와 `메모 표시` 창 모양, `이전`·`다음`의 끝 동작을 확인할 때.

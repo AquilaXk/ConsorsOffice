@@ -251,6 +251,7 @@ fn slide_menu_bar_omits_doc_leaks_and_syncs_all_slide_items() {
         "slide:anim-path-down",
         "slide:anim-path-custom",
         "slide:anim-pane",
+        "slide:anim-options",
         "slide:anim-preview",
         "slide:anim-copy",
         "page:slide-presenter",

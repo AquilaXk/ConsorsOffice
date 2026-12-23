@@ -448,6 +448,7 @@ const SLIDE_SHOW: MenuSpec = menu(
         SLIDE_ANIM_PATH,
         S,
         "slide:anim-pane",
+        "slide:anim-options",
         "slide:anim-preview",
         "slide:anim-copy",
         S,

@@ -177,6 +177,7 @@
     "slide:hide-slide": "slide-act:hide-slide",
     "slide:custom-shows": "slide-act:custom-shows",
     "slide:anim-pane": "slide-act:anim-pane",
+    "slide:anim-options": "slide-act:anim-options",
     "slide:anim-preview": "slide-act:anim-preview",
     "slide:anim-copy": "slide-act:anim-copy",
     "slide:comment-delete": "slide-act:comment-delete",

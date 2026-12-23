@@ -232,6 +232,7 @@ pub const SLIDE_ITEMS: &[MenuItemSpec] = &[
     slm!("slide:anim-path-triangle", "도형: 삼각형"),
     slm!("slide:anim-path-custom", "사용자 지정 경로"),
     sl!("slide:anim-pane", "애니메이션 창…", "anim-pane"),
+    sl!("slide:anim-options", "효과 옵션", "anim-options"),
     sl!("slide:anim-preview", "애니메이션 미리 보기", "anim-preview"),
     sl!("slide:anim-copy", "애니메이션 복사", "anim-copy"),
     sl!("slide:comment-delete", "삭제", "comment-delete"),

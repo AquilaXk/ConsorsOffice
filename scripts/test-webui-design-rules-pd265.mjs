@@ -26,7 +26,8 @@ for (const name of Object.keys(RADIUS_OF)) {
   test(`${name}: corners are 0 or the reference value, no gradient, no shadow beyond the reference tokens`, () => {
     const css = UI(name);
     for (const value of declarations(css, "border-radius")) assert.ok(RADIUS_OF[name].includes(value), `${name} border-radius: ${value}`);
-    for (const value of declarations(css, "box-shadow")) assert.ok(SHADOW_OF[name].includes(value), `${name} box-shadow: ${value}`);
+    // `none` clears an inherited shadow (the chart grid cell resets the dialog focus ring); it draws no shadow.
+    for (const value of declarations(css, "box-shadow")) assert.ok(value === "none" || SHADOW_OF[name].includes(value), `${name} box-shadow: ${value}`);
     assert.deepEqual(declarations(css, "filter").filter((v) => v.includes("drop-shadow")), []);
     assert.equal(/gradient\(/.test(stripComments(css).replace(SHIMMER_RULE, "")), false, `${name} has a gradient`);
   });

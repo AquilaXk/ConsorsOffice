@@ -110,6 +110,62 @@
 
     const $ = (id) => document.getElementById(id);
     const editor = () => $("doc-editor");
+    const pxToMm = (px) => Math.round(((Number(px) || 0) * TWIPS_PER_PX / TWIPS_PER_MM) * 10) / 10;
+    const mmToPx = (mm) => (Math.max(0, Number(mm) || 0) * TWIPS_PER_MM / TWIPS_PER_PX).toFixed(2);
+    const readJsonObject = (raw) => {
+      try {
+        const value = JSON.parse(raw || "{}");
+        return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+      } catch {
+        return {};
+      }
+    };
+    const numOf = (id) => {
+      const raw = $(id)?.value;
+      if (raw === undefined || raw === null || String(raw).trim() === "") return Number.NaN;
+      return Number(raw);
+    };
+    const setNum = (id, value) => {
+      const el = $(id);
+      if (el) el.value = value === "" || value === null || !Number.isFinite(Number(value)) ? "" : String(Math.round(Number(value) * 10) / 10);
+    };
+
+    function showPropsTab(name) {
+      const tabName = ["table", "rows", "cell", "alt"].includes(name) ? name : "table";
+      for (const tab of document.querySelectorAll("#doc-table-props-dialog [data-doc-tp-tab]")) {
+        const on = tab.dataset.docTpTab === tabName;
+        tab.classList.toggle("active", on);
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+      }
+      for (const pane of document.querySelectorAll("#doc-table-props-dialog [data-doc-tp-pane]")) pane.hidden = pane.dataset.docTpPane !== tabName;
+    }
+
+    function syncPropsRadio(name) {
+      for (const input of document.querySelectorAll(`#doc-table-props-dialog input[name="${name}"]`)) {
+        input.closest(".icon-radio-card")?.classList.toggle("selected", input.checked);
+      }
+    }
+
+    function setPropsRadio(name, value) {
+      let found = false;
+      for (const input of document.querySelectorAll(`#doc-table-props-dialog input[name="${name}"]`)) {
+        const on = input.value === value;
+        input.checked = on;
+        if (on) found = true;
+      }
+      if (!found) {
+        const first = document.querySelector(`#doc-table-props-dialog input[name="${name}"]`);
+        if (first) first.checked = true;
+      }
+      syncPropsRadio(name);
+    }
+
+    function syncPropsCheck(toggleId, inputId) {
+      const on = Boolean($(toggleId)?.checked);
+      const input = $(inputId);
+      if (input) input.disabled = !on;
+    }
 
     function notifyMutated() {
       saveDocState?.();
@@ -272,34 +328,166 @@
 
     function openTablePropsDialog(sel) {
       const dlg = $("doc-table-props-dialog");
-      const input = $("doc-table-col-width");
-      if (!dlg || !input) return;
+      if (!dlg) return;
       activeSel = sel;
       const layout = grid.layoutOf(sel.table);
       const rect = rectOf(sel);
       const existingCols = grid.colsOf(grid.findColgroup(sel.table));
-      const twips = Number(existingCols[rect.left]?.dataset?.eoColTwips) || grid.measureDefaultColTwips(sel.table, layout)[rect.left] || DEFAULT_COL_TWIPS;
-      input.value = String(round1(twips / TWIPS_PER_MM));
+      const defaults = grid.measureDefaultColTwips(sel.table, layout);
+      const selectedTwips = Number(existingCols[rect.left]?.dataset?.eoColTwips) || defaults[rect.left] || DEFAULT_COL_TWIPS;
+      const colMm = round1(selectedTwips / TWIPS_PER_MM);
+      setNum("doc-table-col-width", colMm);
+      setNum("doc-tp-cell-width", colMm);
+      const totalTwips = existingCols.length > 0
+        ? existingCols.reduce((sum, col) => sum + (Number(col.dataset.eoColTwips) || DEFAULT_COL_TWIPS), 0)
+        : defaults.reduce((sum, twips) => sum + twips, 0);
+      setNum("doc-tp-table-width", totalTwips / TWIPS_PER_MM);
+      $("doc-tp-table-width-on").checked = Boolean(sel.table.dataset.eoTableWidthMm);
+      $("doc-tp-col-width-on").checked = true;
+      $("doc-tp-cell-width-on").checked = true;
+      const firstRow = layout.trs[rect.top];
+      const storedRowMm = Number(firstRow?.dataset?.eoRowHeightMm);
+      const rowMm = Number.isFinite(storedRowMm) && storedRowMm > 0
+        ? storedRowMm
+        : firstRow?.style?.height ? pxToMm(Number.parseFloat(firstRow.style.height)) : 0;
+      $("doc-tp-row-height-on").checked = rowMm > 0;
+      setNum("doc-tp-row-height", rowMm > 0 ? rowMm : "");
+      $("doc-tp-row-repeat").checked = Boolean(sel.table.dataset.eoHeaderRows);
+      setPropsRadio("doc-tp-align", ["left", "center", "right"].includes(sel.table.dataset.eoTableAlign) ? sel.table.dataset.eoTableAlign : "left");
+      setPropsRadio("doc-tp-wrap", sel.table.dataset.eoTableWrap === "around" ? "around" : "none");
+      const valign = ["top", "middle", "bottom"].includes(sel.from.dataset?.eoVAlign)
+        ? sel.from.dataset.eoVAlign
+        : sel.from.style?.verticalAlign === "middle" ? "middle" : sel.from.style?.verticalAlign === "bottom" ? "bottom" : "top";
+      setPropsRadio("doc-tp-valign", valign);
+      const storedIndent = Number(sel.table.dataset.eoTableIndentMm);
+      const indentMm = Number.isFinite(storedIndent) && storedIndent > 0
+        ? storedIndent
+        : sel.table.style?.marginLeft && /px$/i.test(sel.table.style.marginLeft) ? pxToMm(Number.parseFloat(sel.table.style.marginLeft)) : 0;
+      setNum("doc-tp-indent", indentMm > 0 ? indentMm : "");
+      const tableMargins = readJsonObject(sel.table.dataset.eoCellMargins);
+      const cellMargins = readJsonObject(sel.from.dataset?.eoCellMargins);
+      for (const side of ["top", "left", "bottom", "right"]) {
+        const tableValue = Number(tableMargins[side]) || 0;
+        const cellValue = Number(cellMargins[side] ?? tableMargins[side]) || 0;
+        setNum(`doc-tp-margin-${side}`, tableValue > 0 ? tableValue : "");
+        setNum(`doc-tp-cell-margin-${side}`, cellValue > 0 ? cellValue : "");
+      }
+      $("doc-tp-alt-title").value = sel.table.dataset.eoAltTitle || "";
+      $("doc-tp-alt-desc").value = sel.table.dataset.eoAltDesc || "";
+      for (const [toggleId, inputId] of [
+        ["doc-tp-table-width-on", "doc-tp-table-width"],
+        ["doc-tp-row-height-on", "doc-tp-row-height"],
+        ["doc-tp-col-width-on", "doc-table-col-width"],
+        ["doc-tp-cell-width-on", "doc-tp-cell-width"],
+      ]) syncPropsCheck(toggleId, inputId);
+      showPropsTab("table");
       if (!dlg.open) dlg.showModal?.();
     }
 
     function confirmTablePropsDialog() {
       const dlg = $("doc-table-props-dialog");
-      const input = $("doc-table-col-width");
       const sel = activeSel;
-      if (!sel || !editor()?.contains(sel.table) || !input) return;
-      const mm = Number(input.value);
-      if (!Number.isFinite(mm) || mm < MIN_PROPS_MM || mm > MAX_PROPS_MM) {
+      if (!sel || !editor()?.contains(sel.table)) return;
+      const colOn = Boolean($("doc-tp-col-width-on")?.checked || $("doc-tp-cell-width-on")?.checked);
+      const colMm = numOf("doc-table-col-width");
+      if (colOn && (!Number.isFinite(colMm) || colMm < MIN_PROPS_MM || colMm > MAX_PROPS_MM)) {
         setFeedback?.("셀 너비는 2.5mm 이상 500mm 이하여야 합니다");
         return;
       }
-      const twips = Math.round(mm * TWIPS_PER_MM);
+      const tableWidthOn = Boolean($("doc-tp-table-width-on")?.checked);
+      const tableWidthMm = numOf("doc-tp-table-width");
+      if (tableWidthOn && (!Number.isFinite(tableWidthMm) || tableWidthMm < MIN_PROPS_MM || tableWidthMm > MAX_PROPS_MM)) {
+        setFeedback?.("표 너비는 2.5mm 이상 500mm 이하여야 합니다");
+        return;
+      }
+      const rowHeightOn = Boolean($("doc-tp-row-height-on")?.checked);
+      const rowHeightMm = numOf("doc-tp-row-height");
+      if (rowHeightOn && (!Number.isFinite(rowHeightMm) || rowHeightMm < 0 || rowHeightMm > MAX_PROPS_MM)) {
+        setFeedback?.("행 높이는 0mm 이상 500mm 이하여야 합니다");
+        return;
+      }
+      const indentMm = Math.max(0, Number(numOf("doc-tp-indent")) || 0);
+      const tableMargins = {};
+      const cellMargins = {};
+      for (const side of ["top", "left", "bottom", "right"]) {
+        tableMargins[side] = Math.max(0, Number(numOf(`doc-tp-margin-${side}`)) || 0);
+        cellMargins[side] = Math.max(0, Number(numOf(`doc-tp-cell-margin-${side}`)) || 0);
+      }
+      const checkedRadio = (name) => Array.from(document.querySelectorAll(`#doc-table-props-dialog input[name="${name}"]`)).find((input) => input.checked)?.value;
+      const align = checkedRadio("doc-tp-align") || "left";
+      const wrap = checkedRadio("doc-tp-wrap") === "around" ? "around" : "none";
+      const valign = checkedRadio("doc-tp-valign") || "top";
+      const altTitle = String($("doc-tp-alt-title")?.value || "").trim().slice(0, 256);
+      const altDesc = String($("doc-tp-alt-desc")?.value || "").trim().slice(0, 4096);
       withUndo(() => {
         const layout = grid.layoutOf(sel.table);
         const rect = rectOf(sel);
         const cols = grid.ensureColgroup(sel.table, layout);
-        for (let c = rect.left; c <= Math.min(rect.right, cols.length - 1); c += 1) cols[c].dataset.eoColTwips = String(twips);
-        grid.syncTableWidthFromCols(sel.table);
+        if (colOn && Number.isFinite(colMm)) {
+          const twips = Math.round(colMm * TWIPS_PER_MM);
+          for (let c = rect.left; c <= Math.min(rect.right, cols.length - 1); c += 1) cols[c].dataset.eoColTwips = String(twips);
+        }
+        if (tableWidthOn && Number.isFinite(tableWidthMm)) {
+          const total = Math.round(tableWidthMm * TWIPS_PER_MM);
+          const current = cols.map((col) => Math.max(TWIPS_PER_PX, Number(col.dataset.eoColTwips) || DEFAULT_COL_TWIPS));
+          const sum = current.reduce((a, b) => a + b, 0) || 1;
+          const scaled = current.map((value) => Math.max(TWIPS_PER_PX, Math.round(value * total / sum)));
+          if (scaled.length > 0) {
+            const diff = total - scaled.reduce((a, b) => a + b, 0);
+            scaled[scaled.length - 1] = Math.max(TWIPS_PER_PX, scaled[scaled.length - 1] + diff);
+          }
+          scaled.forEach((value, index) => { if (cols[index]) cols[index].dataset.eoColTwips = String(value); });
+          sel.table.dataset.eoTableWidthMm = String(round1(tableWidthMm));
+        } else {
+          delete sel.table.dataset.eoTableWidthMm;
+        }
+        if (cols.length > 0) grid.syncTableWidthFromCols(sel.table);
+        sel.table.dataset.eoTableAlign = align;
+        sel.table.dataset.eoTableWrap = wrap;
+        if (indentMm > 0) sel.table.dataset.eoTableIndentMm = String(round1(indentMm));
+        else delete sel.table.dataset.eoTableIndentMm;
+        if (align === "center") {
+          sel.table.style.marginLeft = "auto";
+          sel.table.style.marginRight = "auto";
+        } else if (align === "right") {
+          sel.table.style.marginLeft = "auto";
+          sel.table.style.marginRight = "0";
+        } else {
+          sel.table.style.marginLeft = indentMm > 0 ? mmToPx(indentMm) + "px" : "";
+          sel.table.style.marginRight = "";
+        }
+        sel.table.dataset.eoCellMargins = JSON.stringify(tableMargins);
+        for (const cell of layout.at.keys()) {
+          cell.style.paddingTop = mmToPx(tableMargins.top) + "px";
+          cell.style.paddingRight = mmToPx(tableMargins.right) + "px";
+          cell.style.paddingBottom = mmToPx(tableMargins.bottom) + "px";
+          cell.style.paddingLeft = mmToPx(tableMargins.left) + "px";
+        }
+        const rows = layout.trs.slice(rect.top, rect.bottom + 1);
+        for (const tr of rows) {
+          if (rowHeightOn && Number.isFinite(rowHeightMm) && rowHeightMm > 0) {
+            tr.style.height = mmToPx(rowHeightMm) + "px";
+            tr.dataset.eoRowHeightMm = String(round1(rowHeightMm));
+          } else {
+            tr.style.height = "";
+            delete tr.dataset.eoRowHeightMm;
+          }
+        }
+        if ($("doc-tp-row-repeat")?.checked) sel.table.dataset.eoHeaderRows = String(Math.max(1, rect.bottom + 1));
+        else delete sel.table.dataset.eoHeaderRows;
+        for (const cell of readSelectionCells(layout, rect)) {
+          cell.style.paddingTop = mmToPx(cellMargins.top) + "px";
+          cell.style.paddingRight = mmToPx(cellMargins.right) + "px";
+          cell.style.paddingBottom = mmToPx(cellMargins.bottom) + "px";
+          cell.style.paddingLeft = mmToPx(cellMargins.left) + "px";
+          cell.dataset.eoCellMargins = JSON.stringify(cellMargins);
+          cell.style.verticalAlign = valign === "middle" ? "middle" : valign;
+          cell.dataset.eoVAlign = valign;
+        }
+        if (altTitle) sel.table.dataset.eoAltTitle = altTitle;
+        else delete sel.table.dataset.eoAltTitle;
+        if (altDesc) sel.table.dataset.eoAltDesc = altDesc;
+        else delete sel.table.dataset.eoAltDesc;
         return { changed: true, cell: sel.from };
       });
       dlg?.close?.();
@@ -462,8 +650,41 @@
     function ensurePropsControls() {
       if (propsControlsReady) return;
       propsControlsReady = true;
+      const dlg = $("doc-table-props-dialog");
+      if (!dlg) return;
       $("btn-doc-table-props-ok")?.addEventListener("click", confirmTablePropsDialog);
-      $("doc-table-props-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => $("doc-table-props-dialog").close?.()));
+      dlg.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => dlg.close?.()));
+      for (const tab of dlg.querySelectorAll("[data-doc-tp-tab]")) tab.addEventListener("click", () => showPropsTab(tab.dataset.docTpTab));
+      for (const name of ["doc-tp-align", "doc-tp-wrap", "doc-tp-valign"]) {
+        const radios = Array.from(dlg.querySelectorAll(`input[name="${name}"]`));
+        for (const input of radios) {
+          input.addEventListener("change", () => {
+            if (input.checked) for (const other of radios) if (other !== input) other.checked = false;
+            syncPropsRadio(name);
+          });
+        }
+        syncPropsRadio(name);
+      }
+      for (const [toggleId, inputId] of [
+        ["doc-tp-table-width-on", "doc-tp-table-width"],
+        ["doc-tp-row-height-on", "doc-tp-row-height"],
+        ["doc-tp-col-width-on", "doc-table-col-width"],
+        ["doc-tp-cell-width-on", "doc-tp-cell-width"],
+      ]) {
+        $(toggleId)?.addEventListener("change", () => syncPropsCheck(toggleId, inputId));
+        syncPropsCheck(toggleId, inputId);
+      }
+      const mirrorColWidth = (source) => {
+        const other = source.id === "doc-table-col-width" ? $("doc-tp-cell-width") : $("doc-table-col-width");
+        if (other) other.value = source.value;
+      };
+      $("doc-table-col-width")?.addEventListener("input", (ev) => mirrorColWidth(ev.target));
+      $("doc-tp-cell-width")?.addEventListener("input", (ev) => mirrorColWidth(ev.target));
+      $("btn-doc-table-props-border")?.addEventListener("click", () => {
+        dlg.close?.();
+        ensureBorderControls();
+        run("table-border-bg");
+      });
     }
 
     function bind() {

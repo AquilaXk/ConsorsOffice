@@ -15,6 +15,67 @@
   const MSG_MISSING_BOOKMARK = "오류! 책갈피가 정의되어 있지 않습니다.";
   const MSG_NO_PAGES = "오류! 페이지 번호를 알 수 없습니다.";
   const POSITION_TEXT = { above: "위", below: "아래" };
+  // Caption labels and number formats of the reference caption dialog (PD-582).
+  const DEFAULT_CAPTION_LABELS = Object.freeze(["그림", "표", "수식"]);
+  const MAX_CAPTION_LABELS = 32;
+  const MAX_CAPTION_LABEL_CHARS = 40;
+  const CAPTION_NUMBER_FORMATS = Object.freeze([
+    { value: "decimal", label: "1, 2, 3, …", field: "ARABIC" },
+    { value: "lowerLetter", label: "a, b, c, …", field: "alphabetic" },
+    { value: "upperLetter", label: "A, B, C, …", field: "ALPHABETIC" },
+    { value: "lowerRoman", label: "ⅰ, ⅱ, ⅲ, …", field: "roman" },
+    { value: "upperRoman", label: "Ⅰ, Ⅱ, Ⅲ, …", field: "ROMAN" },
+    { value: "hangul", label: "가, 나, 다 …", field: "HANGUL" },
+    { value: "jamo", label: "ㄱ, ㄴ, ㄷ …", field: "JAMO" },
+  ]);
+  const ROMAN_TABLE = [
+    [1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"],
+    [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"],
+  ];
+  const HANGUL_NUMBERS = "가나다라마바사아자차카타파하";
+  const JAMO_NUMBERS = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ";
+  const cleanCaptionLabel = (raw) =>
+    Array.from(String(raw ?? "")).filter((c) => c >= " " && c !== "\u007f").join("").trim().slice(0, MAX_CAPTION_LABEL_CHARS);
+
+  function romanNumber(n) {
+    if (!Number.isInteger(n) || n < 1 || n > 3999) return String(n);
+    let rest = n;
+    let out = "";
+    for (const [value, letters] of ROMAN_TABLE) {
+      while (rest >= value) {
+        out += letters;
+        rest -= value;
+      }
+    }
+    return out;
+  }
+
+  function alphaNumber(n) {
+    let out = "";
+    let rest = Math.max(1, Math.trunc(n));
+    while (rest > 0) {
+      rest -= 1;
+      out = String.fromCharCode(97 + (rest % 26)) + out;
+      rest = Math.floor(rest / 26);
+    }
+    return out;
+  }
+
+  function formatSeqNumber(number, field) {
+    const n = Math.max(1, Math.trunc(Number(number) || 1));
+    switch (String(field || "ARABIC")) {
+      case "alphabetic": return alphaNumber(n);
+      case "ALPHABETIC": return alphaNumber(n).toUpperCase();
+      case "roman": return romanNumber(n);
+      case "ROMAN": return romanNumber(n).toUpperCase();
+      case "HANGUL": return HANGUL_NUMBERS[(n - 1) % HANGUL_NUMBERS.length];
+      case "JAMO": return JAMO_NUMBERS[(n - 1) % JAMO_NUMBERS.length];
+      default: return String(n);
+    }
+  }
+
+  const seqFormatOf = (code) => /\\\*\s*([A-Za-z]+)/.exec(String(code))?.[1] ?? "ARABIC";
+  const captionFormatField = (value) => CAPTION_NUMBER_FORMATS.find((f) => f.value === value)?.field ?? "ARABIC";
 
   // ---- the date and time pictures
 
@@ -198,7 +259,7 @@
     const target = targetOf(code);
     if (!counters.has(target) && counters.size >= MAX_SEQ_LABELS) return null;
     counters.set(target, (counters.get(target) ?? 0) + 1);
-    return String(counters.get(target));
+    return verb === "SEQ" ? formatSeqNumber(counters.get(target), seqFormatOf(code)) : String(counters.get(target));
   }
 
   // 필드 업데이트: every field of the editor shows its result again. Numbers first, then the references to the text that holds
@@ -445,6 +506,22 @@
   const captions = (root) => Array.from(root.querySelectorAll("[data-eo-caption]")).map((p) => ({ p, field: p.querySelector('[data-eo-field-code^="SEQ"]') })).filter((c) => c.field);
   const labelOfSeq = (field) => String(field.dataset.eoFieldCode).trim().split(/\s+/)[1] ?? "";
   const captionLabels = (root) => [...new Set(captions(root).map((c) => labelOfSeq(c.field)))];
+  const customCaptionLabels = (root) => {
+    try {
+      const raw = JSON.parse(root?.dataset?.eoCaptionLabels || "[]");
+      return Array.isArray(raw)
+        ? [...new Set(raw.map(cleanCaptionLabel).filter((label) => label && !DEFAULT_CAPTION_LABELS.includes(label)))].slice(0, MAX_CAPTION_LABELS)
+        : [];
+    } catch {
+      return [];
+    }
+  };
+  const captionLabelList = (root) => [...DEFAULT_CAPTION_LABELS, ...customCaptionLabels(root)];
+  const setCustomCaptionLabels = (root, list) => {
+    const clean = [...new Set((list || []).map(cleanCaptionLabel).filter((label) => label && !DEFAULT_CAPTION_LABELS.includes(label)))].slice(0, MAX_CAPTION_LABELS);
+    if (clean.length > 0) root.dataset.eoCaptionLabels = JSON.stringify(clean);
+    else delete root.dataset.eoCaptionLabels;
+  };
 
   function xrefTypes(root) {
     const hasNumbered = computeNumberedItems(root).items.length > 0;
@@ -552,19 +629,37 @@
     return block && env.editor.contains(block) && inBody(block) ? { block, label: "그림" } : null;
   }
 
-  function insertCaption(env, text, label, below) {
+  function insertCaption(env, text, label, below, options = {}) {
     const anchor = captionAnchor(env);
     if (!anchor) return false;
     const document = env.document;
+    const cleanLabel = cleanCaptionLabel(label) || DEFAULT_CAPTION_LABELS[0];
+    const field = captionFormatField(options.format);
+    const excludeLabel = options.excludeLabel === true;
+    const number = nextNumber(env.editor, cleanLabel);
+    const shown = formatSeqNumber(number, field);
     const paragraph = document.createElement("p");
     paragraph.className = "eo-caption";
     paragraph.dataset.eoCaption = "1";
-    const number = String(nextNumber(env.editor, label));
-    const lead = `${label} ${number}`;
-    const rest = text.startsWith(lead) ? text.slice(lead.length) : text.startsWith(label) ? text.slice(label.length).replace(/^\s*\d*/, "") : text;
-    paragraph.appendChild(document.createTextNode(label + " "));
-    paragraph.appendChild(createField(document, `SEQ ${label} \\* ARABIC`, number));
-    if (rest) paragraph.appendChild(document.createTextNode(rest));
+    let restValue = String(text ?? "");
+    for (const prefix of [`${cleanLabel} ${shown}`, `${cleanLabel} ${number}`, `${cleanLabel} `, `${cleanLabel}`]) {
+      if (restValue.startsWith(prefix)) {
+        restValue = restValue.slice(prefix.length);
+        if (prefix === cleanLabel) restValue = restValue.replace(/^\s*\d*/, "");
+        break;
+      }
+    }
+    if (restValue === String(text ?? "")) {
+      for (const prefix of [shown, String(number)]) {
+        if (restValue.startsWith(prefix)) {
+          restValue = restValue.slice(prefix.length);
+          break;
+        }
+      }
+    }
+    if (!excludeLabel) paragraph.appendChild(document.createTextNode(cleanLabel + " "));
+    paragraph.appendChild(createField(document, `SEQ ${cleanLabel} \\* ${field}`, shown));
+    if (restValue) paragraph.appendChild(document.createTextNode(restValue));
     env.runs.withUndo(() => {
       anchor.block.parentNode.insertBefore(paragraph, below ? anchor.block.nextSibling : anchor.block);
       updateFields(env.editor);
@@ -629,15 +724,101 @@
       kit.note("doc-xref-status", problem);
       if (!problem) kit.closeDialog("doc-xref-dialog");
     });
+    const paintCaptionLabels = (selected) => {
+      const select = byId("doc-cap-label");
+      if (!select) return;
+      const labels = captionLabelList(env.editor);
+      select.replaceChildren(...labels.map((label) => Object.assign(document.createElement("option"), { value: label, textContent: label })));
+      select.value = labels.includes(selected) ? selected : labels[0];
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select);
+    };
+    const captionTextFor = (label = kit.val("doc-cap-label"), format = kit.val("doc-cap-format") || "decimal", exclude = Boolean(byId("doc-cap-exclude")?.checked)) => {
+      const clean = cleanCaptionLabel(label) || DEFAULT_CAPTION_LABELS[0];
+      const shown = formatSeqNumber(nextNumber(env.editor, clean), captionFormatField(format));
+      return exclude ? shown : `${clean} ${shown}`;
+    };
+    const closeCaptionLabelDialog = () => {
+      const dlg = byId("doc-caption-label-dialog");
+      if (!dlg) return;
+      if (typeof dlg.close === "function") dlg.close();
+      else dlg.removeAttribute("open");
+    };
     byId("btn-doc-cap-ok")?.addEventListener("click", () => {
       const label = kit.val("doc-cap-label");
-      const ok = insertCaption(env, kit.val("doc-cap-text"), label, kit.val("doc-cap-pos") !== "above");
+      const ok = insertCaption(env, kit.val("doc-cap-text"), label, kit.val("doc-cap-pos") !== "above", {
+        excludeLabel: kit.checked("doc-cap-exclude"),
+        format: kit.val("doc-cap-format") || "decimal",
+      });
       if (ok) kit.closeDialog("doc-caption-dialog");
       else feedback(env, "캡션을 붙일 그림이나 표를 먼저 선택하세요");
     });
     byId("doc-cap-label")?.addEventListener("change", () => {
-      const label = kit.val("doc-cap-label");
-      kit.setVal("doc-cap-text", `${label} ${nextNumber(env.editor, label)}`);
+      kit.setVal("doc-cap-text", captionTextFor());
+    });
+    byId("doc-cap-format")?.addEventListener("change", () => {
+      kit.setVal("doc-cap-text", captionTextFor());
+    });
+    byId("doc-cap-exclude")?.addEventListener("change", () => {
+      const input = byId("doc-cap-text");
+      if (!input) return;
+      const label = cleanCaptionLabel(kit.val("doc-cap-label")) || DEFAULT_CAPTION_LABELS[0];
+      const value = String(input.value || "");
+      if (kit.checked("doc-cap-exclude")) {
+        if (value.startsWith(label + " ")) input.value = value.slice(label.length + 1);
+        else if (value.startsWith(label)) input.value = value.slice(label.length).replace(/^\s+/, "");
+      } else if (!value.startsWith(label + " ") && value !== label) {
+        input.value = `${label} ${value}`.trim();
+      }
+    });
+    byId("btn-doc-cap-new-label")?.addEventListener("click", () => {
+      const input = byId("doc-cap-new-label");
+      if (input) input.value = "";
+      kit.note("doc-cap-new-label-status", "");
+      const dlg = byId("doc-caption-label-dialog");
+      if (!dlg) return;
+      try {
+        if (typeof dlg.showModal === "function") dlg.showModal();
+        else dlg.setAttribute("open", "");
+      } catch {
+        dlg.setAttribute("open", "");
+      }
+      input?.focus?.();
+    });
+    byId("btn-doc-cap-label-ok")?.addEventListener("click", () => {
+      const input = byId("doc-cap-new-label");
+      const label = cleanCaptionLabel(input?.value);
+      if (!label) {
+        kit.note("doc-cap-new-label-status", "레이블 이름을 입력하세요");
+        return;
+      }
+      if (!captionLabelList(env.editor).includes(label)) {
+        setCustomCaptionLabels(env.editor, [...customCaptionLabels(env.editor), label]);
+      }
+      paintCaptionLabels(label);
+      kit.setSelect("doc-cap-label", label);
+      kit.setVal("doc-cap-text", captionTextFor(label));
+      kit.note("doc-cap-new-label-status", "");
+      closeCaptionLabelDialog();
+    });
+    byId("btn-doc-cap-delete-label")?.addEventListener("click", () => {
+      const label = cleanCaptionLabel(kit.val("doc-cap-label"));
+      const custom = customCaptionLabels(env.editor);
+      if (!custom.includes(label)) {
+        kit.note("doc-cap-status", "기본 레이블은 삭제할 수 없습니다");
+        return;
+      }
+      setCustomCaptionLabels(env.editor, custom.filter((item) => item !== label));
+      const next = captionLabelList(env.editor)[0] || DEFAULT_CAPTION_LABELS[0];
+      paintCaptionLabels(next);
+      kit.setSelect("doc-cap-label", next);
+      kit.setVal("doc-cap-text", captionTextFor(next));
+      kit.note("doc-cap-status", "");
+    });
+    byId("doc-cap-new-label")?.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault?.();
+        byId("btn-doc-cap-label-ok")?.click?.();
+      }
     });
 
     const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
@@ -663,9 +844,13 @@
       env = e;
       const anchor = captionAnchor(e);
       const label = anchor?.label ?? "그림";
+      kit.setSelect("doc-cap-format", "decimal");
+      kit.setChecked("doc-cap-exclude", false);
+      paintCaptionLabels(label);
       kit.setSelect("doc-cap-label", label);
-      kit.setVal("doc-cap-text", `${label} ${nextNumber(e.editor, label)}`);
+      kit.setVal("doc-cap-text", captionTextFor(label, "decimal", false));
       kit.setSelect("doc-cap-pos", label === "표" ? "above" : "below");
+      kit.note("doc-cap-status", "");
       kit.openDialog("doc-caption-dialog");
     });
     commands.register("field-update", (e) => {
@@ -686,5 +871,5 @@
     });
   }
 
-  host.__CONSORSOFFICE_DOC_WORD_FIELDS__ = { DATE_PICTURES, formatPicture, updateFields, bookmarkText, visibleBookmarks, allBookmarks, addBookmark, removeBookmark, insertCaption, insertField, insertAt, placeCaretAfter, caretPoint, computeNumberedItems, xrefTypes, xrefItems, xrefKinds, insertReference, install };
+  host.__CONSORSOFFICE_DOC_WORD_FIELDS__ = { DATE_PICTURES, CAPTION_NUMBER_FORMATS, DEFAULT_CAPTION_LABELS, formatSeqNumber, captionLabelList, formatPicture, updateFields, bookmarkText, visibleBookmarks, allBookmarks, addBookmark, removeBookmark, insertCaption, insertField, insertAt, placeCaretAfter, caretPoint, computeNumberedItems, xrefTypes, xrefItems, xrefKinds, insertReference, install };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

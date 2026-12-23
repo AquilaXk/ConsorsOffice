@@ -91,8 +91,8 @@ test("Pages link dialog uses 링크·표시 and restores the word processor labe
   word.userClick(studioItem(word.document, "insert-link"));
   await flushAsyncTurns(8);
   assert.equal(byId(word, "doc-link-dialog-title").textContent, "하이퍼링크 삽입");
-  assert.equal(word.document.querySelector('#doc-link-dialog label[for="doc-link-address"]').textContent, "주소");
-  assert.equal(word.document.querySelector('#doc-link-dialog label[for="doc-link-label"]').textContent, "표시할 텍스트");
+  assert.equal(word.document.querySelector('#doc-link-dialog label[for="doc-link-address"]').textContent, "웹 주소 및 파일 위치(E)");
+  assert.equal(word.document.querySelector('#doc-link-dialog label[for="doc-link-label"]').textContent, "표시할 텍스트(T)");
   assert.equal(byId(word, "btn-doc-link-remove").textContent, "링크 제거");
 });
 

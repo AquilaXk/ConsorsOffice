@@ -3428,15 +3428,42 @@
     <dialog id="doc-link-dialog" class="tool-dialog" aria-labelledby="doc-link-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-link-dialog-title">하이퍼링크 삽입</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="doc-link-address">주소</label><input id="doc-link-address" class="dialog-text-input" type="text" maxlength="2048" autocomplete="off" spellcheck="false" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-link-label">표시할 텍스트</label><input id="doc-link-label" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" /></div>
+        <div class="dialog-tabs" role="tablist" aria-label="하이퍼링크 삽입">
+          <button type="button" class="dialog-tab active" role="tab" id="doc-link-tab-web" aria-selected="true" aria-controls="doc-link-pane-web" data-doc-link-tab="web">기존 파일/웹 페이지</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-link-tab-current" aria-selected="false" aria-controls="doc-link-pane-current" tabindex="-1" data-doc-link-tab="current">현재 문서</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-link-tab-email" aria-selected="false" aria-controls="doc-link-pane-email" tabindex="-1" data-doc-link-tab="email">전자 메일</button>
+        </div>
+        <div class="dialog-body doc-link-body">
+          <div class="dialog-tab-panel doc-link-pane" id="doc-link-pane-web" role="tabpanel" aria-labelledby="doc-link-tab-web" data-doc-link-pane="web">
+            <div class="doc-link-head">
+              <label class="dialog-label" for="doc-link-label">표시할 텍스트(T)</label>
+              <span class="doc-link-icons">
+                <button type="button" class="doc-link-icon" id="btn-doc-link-web-search" aria-label="웹 주소 찾기" title="웹 주소 찾기"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="6.5" cy="6.5" r="4.2" fill="none" stroke="currentColor" stroke-width="1.2" /><path d="M6.5 2.6C4.8 4.1 4.8 8.9 6.5 10.4M2.6 6.5H10.4M10.2 10.2L14 14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg></button>
+                <button type="button" class="doc-link-icon" id="btn-doc-link-file-search" aria-label="파일 위치 찾기" title="파일 위치 찾기"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.8 4.2H6L7.3 5.6H14.2V12.4H1.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /><path d="M3.2 7.2H14.6L13.4 12.4H1.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></svg></button>
+              </span>
+            </div>
+            <input id="doc-link-label" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" />
+            <label class="dialog-label doc-link-second" for="doc-link-address">웹 주소 및 파일 위치(E)</label>
+            <input id="doc-link-address" class="dialog-text-input" type="text" maxlength="2048" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="dialog-tab-panel doc-link-pane" id="doc-link-pane-current" role="tabpanel" aria-labelledby="doc-link-tab-current" data-doc-link-pane="current" hidden>
+            <label class="dialog-label" for="doc-link-current-label">표시할 텍스트(T)</label>
+            <input id="doc-link-current-label" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" />
+            <label class="dialog-label doc-link-second" for="doc-link-current-list">이 문서에서 위치 선택(C)</label>
+            <ul id="doc-link-current-list" class="dialog-list" role="listbox" aria-label="이 문서에서 위치 선택"></ul>
+          </div>
+          <div class="dialog-tab-panel doc-link-pane" id="doc-link-pane-email" role="tabpanel" aria-labelledby="doc-link-tab-email" data-doc-link-pane="email" hidden>
+            <label class="dialog-label" for="doc-link-email-label">표시할 텍스트(T)</label>
+            <input id="doc-link-email-label" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" />
+            <label class="dialog-label doc-link-second" for="doc-link-email-address">전자 메일 주소:</label>
+            <input id="doc-link-email-address" class="dialog-text-input" type="text" maxlength="2048" autocomplete="off" spellcheck="false" />
+          </div>
           <div class="dialog-status-row"><span id="doc-link-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-link-remove" type="button" class="dialog-btn" hidden>링크 제거</button>
-          <button id="btn-doc-link-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-link-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -3580,13 +3607,47 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-caption-title">캡션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="doc-cap-text">캡션(C)</label><input id="doc-cap-text" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-cap-label">레이블(L)</label><select id="doc-cap-label" class="sb-combo dialog-select"><option value="그림">그림</option><option value="표">표</option><option value="수식">수식</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-cap-pos">위치(P)</label><select id="doc-cap-pos" class="sb-combo dialog-select"><option value="below">선택 항목 아래</option><option value="above">선택 항목 위</option></select></div>
+          <label class="dialog-label" for="doc-cap-text">캡션:</label>
+          <input id="doc-cap-text" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" />
+          <div class="dialog-section-title doc-caption-section">옵션</div>
+          <div class="doc-caption-options">
+            <div class="dialog-row doc-caption-row"><label class="dialog-label" for="doc-cap-label">레이블:</label><select id="doc-cap-label" class="sb-combo dialog-select"><option value="그림">그림</option><option value="표">표</option><option value="수식">수식</option></select></div>
+            <div class="dialog-row doc-caption-row"><label class="dialog-label" for="doc-cap-pos">위치:</label><select id="doc-cap-pos" class="sb-combo dialog-select"><option value="below">선택한 항목 아래</option><option value="above">선택한 항목 위</option></select></div>
+            <div class="dialog-row doc-caption-row"><label class="dialog-label" for="doc-cap-format">서식:</label><select id="doc-cap-format" class="sb-combo dialog-select">
+              <option value="decimal">1, 2, 3, …</option>
+              <option value="lowerLetter">a, b, c, …</option>
+              <option value="upperLetter">A, B, C, …</option>
+              <option value="lowerRoman">ⅰ, ⅱ, ⅲ, …</option>
+              <option value="upperRoman">Ⅰ, Ⅱ, Ⅲ, …</option>
+              <option value="hangul">가, 나, 다 …</option>
+              <option value="jamo">ㄱ, ㄴ, ㄷ …</option>
+            </select></div>
+          </div>
+          <div class="dialog-row doc-caption-exclude"><label class="dialog-checkbox"><input id="doc-cap-exclude" type="checkbox" />캡션에서 레이블 제외</label></div>
+          <div class="dialog-row doc-caption-actions">
+            <button id="btn-doc-cap-new-label" type="button" class="dialog-btn">새 레이블…</button>
+            <button id="btn-doc-cap-delete-label" type="button" class="dialog-btn">레이블 삭제</button>
+          </div>
+          <div class="dialog-status-row"><span id="doc-cap-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-cap-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-cap-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-caption-label-dialog" class="tool-dialog" aria-labelledby="doc-caption-label-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-caption-label-title">새 레이블</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <label class="dialog-label" for="doc-cap-new-label">레이블:</label>
+          <input id="doc-cap-new-label" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
+          <div class="dialog-status-row"><span id="doc-cap-new-label-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-cap-label-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -6759,15 +6820,92 @@
     <dialog id="doc-table-props-dialog" class="tool-dialog" aria-labelledby="doc-table-props-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-table-props-title">표 속성</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-section">
-            <div class="dialog-section-title">셀 크기</div>
-            <div class="dialog-row"><label class="dialog-label" for="doc-table-col-width">너비</label><input id="doc-table-col-width" type="number" min="2.5" max="500" step="0.1" class="dialog-input" /><span class="dialog-unit">mm</span></div>
+        <div class="dialog-tabs" role="tablist" aria-label="표 속성">
+          <button type="button" class="dialog-tab active" role="tab" id="doc-tp-tab-table" aria-selected="true" aria-controls="doc-tp-pane-table" data-doc-tp-tab="table">표</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-tp-tab-rows" aria-selected="false" aria-controls="doc-tp-pane-rows" tabindex="-1" data-doc-tp-tab="rows">행 및 열</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-tp-tab-cell" aria-selected="false" aria-controls="doc-tp-pane-cell" tabindex="-1" data-doc-tp-tab="cell">셀</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-tp-tab-alt" aria-selected="false" aria-controls="doc-tp-pane-alt" tabindex="-1" data-doc-tp-tab="alt">대체 텍스트</button>
+        </div>
+        <div class="dialog-body doc-tp-body">
+          <div class="dialog-tab-panel doc-tp-pane" id="doc-tp-pane-table" role="tabpanel" aria-labelledby="doc-tp-tab-table" data-doc-tp-pane="table">
+            <div class="dialog-section-title doc-tp-section">크기</div>
+            <div class="dialog-row doc-tp-row">
+              <label class="dialog-checkbox"><input id="doc-tp-table-width-on" type="checkbox" />너비 지정:</label>
+              <input id="doc-tp-table-width" class="dialog-input" type="number" min="2.5" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" aria-label="표 너비" /><span class="dialog-unit">mm</span>
+            </div>
+            <div class="dialog-section-title doc-tp-section">맞춤</div>
+            <div class="doc-tp-align-layout">
+              <div class="doc-tp-cards" role="radiogroup" aria-label="맞춤">
+                <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-tp-align" value="left" id="doc-tp-align-left" checked /><span class="icon-radio-icon"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><rect x="3" y="5" width="24" height="20" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M6 10H14M6 15H20M6 20H16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span><span class="icon-radio-text">왼쪽</span></label>
+                <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-tp-align" value="center" id="doc-tp-align-center" /><span class="icon-radio-icon"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><rect x="3" y="5" width="24" height="20" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 10H22M5 15H25M7 20H23" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span><span class="icon-radio-text">가운데</span></label>
+                <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-tp-align" value="right" id="doc-tp-align-right" /><span class="icon-radio-icon"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><rect x="3" y="5" width="24" height="20" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M16 10H24M10 15H24M14 20H24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span><span class="icon-radio-text">오른쪽</span></label>
+              </div>
+              <div class="doc-tp-side">
+                <span class="dialog-label">왼쪽으로 들여쓰기</span>
+                <input id="doc-tp-indent" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" aria-label="왼쪽으로 들여쓰기" /><span class="dialog-unit">mm</span>
+              </div>
+            </div>
+            <div class="dialog-section-title doc-tp-section">텍스트 배치</div>
+            <div class="doc-tp-cards" role="radiogroup" aria-label="텍스트 배치">
+              <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-tp-wrap" value="none" id="doc-tp-wrap-none" checked /><span class="icon-radio-icon"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><rect x="5" y="5" width="20" height="20" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M10 5V25M20 5V25M5 15H25" fill="none" stroke="currentColor" stroke-width="1.2" /></svg></span><span class="icon-radio-text">없음</span></label>
+              <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-tp-wrap" value="around" id="doc-tp-wrap-around" /><span class="icon-radio-icon"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><rect x="4" y="8" width="10" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M17 9H27M17 14H27M17 19H27M4 24H27M4 4H27" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg></span><span class="icon-radio-text">둘러싸기</span></label>
+            </div>
+            <div class="dialog-section-title doc-tp-section">기본 셀 여백</div>
+            <div class="doc-tp-margins">
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-top">위쪽:</label><input id="doc-tp-margin-top" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-left">왼쪽:</label><input id="doc-tp-margin-left" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-bottom">아래쪽:</label><input id="doc-tp-margin-bottom" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-right">오른쪽:</label><input id="doc-tp-margin-right" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+            </div>
+            <button id="btn-doc-table-props-border" type="button" class="dialog-btn">테두리 및 음영…</button>
+          </div>
+          <div class="dialog-tab-panel doc-tp-pane" id="doc-tp-pane-rows" role="tabpanel" aria-labelledby="doc-tp-tab-rows" data-doc-tp-pane="rows" hidden>
+            <div class="dialog-section-title doc-tp-section doc-tp-heading">행</div>
+            <div class="doc-tp-label">크기</div>
+            <div class="dialog-row doc-tp-row">
+              <label class="dialog-checkbox"><input id="doc-tp-row-height-on" type="checkbox" />높이 지정</label>
+              <input id="doc-tp-row-height" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" aria-label="행 높이" /><span class="dialog-unit">mm</span>
+            </div>
+            <div class="doc-tp-label">옵션</div>
+            <div class="dialog-row doc-tp-row"><label class="dialog-checkbox"><input id="doc-tp-row-repeat" type="checkbox" />페이지마다 머리글 행 반복(H)</label></div>
+            <div class="dialog-section-title doc-tp-section doc-tp-heading">열</div>
+            <div class="doc-tp-label">크기</div>
+            <div class="dialog-row doc-tp-row">
+              <label class="dialog-checkbox"><input id="doc-tp-col-width-on" type="checkbox" />너비 지정</label>
+              <input id="doc-table-col-width" class="dialog-input" type="number" min="2.5" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" aria-label="열 너비" /><span class="dialog-unit">mm</span>
+            </div>
+          </div>
+          <div class="dialog-tab-panel doc-tp-pane" id="doc-tp-pane-cell" role="tabpanel" aria-labelledby="doc-tp-tab-cell" data-doc-tp-pane="cell" hidden>
+            <div class="dialog-section-title doc-tp-section">크기</div>
+            <div class="dialog-row doc-tp-row">
+              <label class="dialog-checkbox"><input id="doc-tp-cell-width-on" type="checkbox" />너비 지정:</label>
+              <input id="doc-tp-cell-width" class="dialog-input" type="number" min="2.5" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" aria-label="셀 너비" /><span class="dialog-unit">mm</span>
+            </div>
+            <div class="dialog-section-title doc-tp-section">세로 맞춤</div>
+            <div class="doc-tp-cards" role="radiogroup" aria-label="세로 맞춤">
+              <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-tp-valign" value="top" id="doc-tp-valign-top" checked /><span class="icon-radio-icon"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><rect x="5" y="4" width="20" height="22" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M9 8H21M9 12H17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span><span class="icon-radio-text">위쪽</span></label>
+              <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-tp-valign" value="middle" id="doc-tp-valign-middle" /><span class="icon-radio-icon"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><rect x="5" y="4" width="20" height="22" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M9 13H21M9 17H17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span><span class="icon-radio-text">가운데</span></label>
+              <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-tp-valign" value="bottom" id="doc-tp-valign-bottom" /><span class="icon-radio-icon"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><rect x="5" y="4" width="20" height="22" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M9 18H21M9 22H17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span><span class="icon-radio-text">아래쪽</span></label>
+            </div>
+            <div class="dialog-section-title doc-tp-section">셀 여백</div>
+            <div class="doc-tp-margins">
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-top">위쪽:</label><input id="doc-tp-cell-margin-top" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-left">왼쪽:</label><input id="doc-tp-cell-margin-left" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-bottom">아래쪽:</label><input id="doc-tp-cell-margin-bottom" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-right">오른쪽:</label><input id="doc-tp-cell-margin-right" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+            </div>
+          </div>
+          <div class="dialog-tab-panel doc-tp-pane" id="doc-tp-pane-alt" role="tabpanel" aria-labelledby="doc-tp-tab-alt" data-doc-tp-pane="alt" hidden>
+            <label class="dialog-label doc-tp-alt-label" for="doc-tp-alt-title">제목:</label>
+            <input id="doc-tp-alt-title" class="dialog-text-input doc-tp-alt-text" type="text" autocomplete="off" spellcheck="false" />
+            <label class="dialog-label doc-tp-alt-label" for="doc-tp-alt-desc">설명:</label>
+            <input id="doc-tp-alt-desc" class="dialog-text-input doc-tp-alt-text" type="text" autocomplete="off" spellcheck="false" />
+            <div class="doc-tp-subhead">대체 텍스트</div>
           </div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-table-props-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-table-props-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

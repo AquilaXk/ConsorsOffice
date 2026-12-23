@@ -17,6 +17,9 @@
   const MSG_ONE_PARAGRAPH = "한 문단 안에서 선택";
   const MSG_OVERLAP = "다른 링크와 겹침";
   const MSG_NO_POSITION = "삽입 위치 없음";
+  const MSG_NO_LOCATION = "선택한 위치 없음";
+  const ANCHOR_RE = /^#[\p{Alphabetic}_][\p{Alphabetic}\p{N}_-]{0,63}$/u;
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   // The address as it is stored, or null when the policy refuses it.
   function normalizeUrl(raw) {
@@ -25,6 +28,27 @@
     const scheme = SCHEME_RE.exec(text)?.[1].toLowerCase();
     if (!ALLOWED_SCHEMES.includes(scheme)) return null;
     return (scheme === "mailto" ? MAIL_TARGET_RE : WEB_TARGET_RE).test(text) ? text : null;
+  }
+
+  // A place inside the open document (`#bookmark` or `#heading-id`), or `#`-prefixed text the document may keep.
+  function normalizeAnchor(raw) {
+    const text = String(raw ?? "").trim();
+    return ANCHOR_RE.test(text) ? text : null;
+  }
+
+  // A web or mail address, or an internal document anchor; null when the policy refuses it.
+  function normalizeTarget(raw) {
+    const text = String(raw ?? "").trim();
+    return text.startsWith("#") ? normalizeAnchor(text) : normalizeUrl(text);
+  }
+
+  // A mail address from the 전자 메일 field, with `mailto:` added when the user typed only the address.
+  function normalizeEmail(raw) {
+    const text = String(raw ?? "").trim();
+    if (text === "" || text.length > MAX_URL_CHARS || UNSAFE_CHARS_RE.test(text)) return null;
+    const candidate = /^mailto:/i.test(text) ? text : EMAIL_RE.test(text) ? "mailto:" + text : text;
+    const url = normalizeUrl(candidate);
+    return url && /^mailto:/i.test(url) ? url : null;
   }
 
   const isLink = (node) => node?.nodeType === 1 && String(node.tagName || "").toUpperCase() === "A" && Boolean(node.dataset?.[LINK_DATA_KEY]);
@@ -118,7 +142,7 @@
 
   // Wraps the selected range or inserts a link at a collapsed caret (`{ changed, link }` or `{ changed: false, error }`).
   function addLink(root, range, address, label = "") {
-    const url = normalizeUrl(address);
+    const url = normalizeTarget(address);
     if (!url) return { changed: false, error: MSG_BAD_URL };
     const a = createLink(root.ownerDocument, url);
     if (range.collapsed) {
@@ -134,7 +158,7 @@
 
   // Updates an existing link href and optional label while retaining its first text run styling.
   function updateLink(root, a, address, label = "") {
-    const url = normalizeUrl(address);
+    const url = normalizeTarget(address);
     if (!url) return { changed: false, error: MSG_BAD_URL };
     a.setAttribute("href", url);
     if (label !== "" && label !== a.textContent) relabel(a, label);
@@ -156,9 +180,19 @@
     const { document, env, getRange, withUndo, setFeedback, getActiveModule, onSlideLink } = deps;
     const byId = (id) => document.getElementById(id);
     let target = null; // { mode, root, range, link, elementId } of the open dialog
+    const state = { tab: "web", current: "" };
     const ui = () => ({
-      dialog: byId("doc-link-dialog"), address: byId("doc-link-address"), label: byId("doc-link-label"),
-      status: byId("doc-link-status"), remove: byId("btn-doc-link-remove"), apply: byId("btn-doc-link-apply"),
+      dialog: byId("doc-link-dialog"),
+      title: byId("doc-link-dialog-title"),
+      webLabel: byId("doc-link-label"),
+      webAddress: byId("doc-link-address"),
+      currentLabel: byId("doc-link-current-label"),
+      currentList: byId("doc-link-current-list"),
+      emailLabel: byId("doc-link-email-label"),
+      emailAddress: byId("doc-link-email-address"),
+      status: byId("doc-link-status"),
+      remove: byId("btn-doc-link-remove"),
+      apply: byId("btn-doc-link-apply"),
     });
 
     function selectedText(range) {
@@ -168,15 +202,84 @@
       return String(env.getSelection?.()?.toString() ?? "");
     }
 
+    const labelInputs = () => {
+      const els = ui();
+      return [els.webLabel, els.currentLabel, els.emailLabel].filter(Boolean);
+    };
+    const activeLabel = () => {
+      const els = ui();
+      return state.tab === "current" ? els.currentLabel : state.tab === "email" ? els.emailLabel : els.webLabel;
+    };
+    function syncLabels(source) {
+      const value = source?.value ?? "";
+      for (const el of labelInputs()) if (el !== source) el.value = value;
+    }
+
+    function showTab(tab) {
+      state.tab = tab === "current" || tab === "email" ? tab : "web";
+      const dlg = ui().dialog;
+      if (!dlg) return;
+      for (const button of dlg.querySelectorAll("[data-doc-link-tab]")) {
+        const on = button.dataset.docLinkTab === state.tab;
+        button.classList.toggle("active", on);
+        button.setAttribute("aria-selected", String(on));
+        button.tabIndex = on ? 0 : -1;
+      }
+      for (const pane of dlg.querySelectorAll("[data-doc-link-pane]")) pane.hidden = pane.dataset.docLinkPane !== state.tab;
+    }
+
     function syncDialogFlavor(isPages, hasLink) {
-      const titleEl = byId("doc-link-dialog-title");
+      const els = ui();
       const addressLabelEl = document.querySelector('#doc-link-dialog label[for="doc-link-address"]');
       const labelEl = document.querySelector('#doc-link-dialog label[for="doc-link-label"]');
-      const removeEl = byId("btn-doc-link-remove");
-      if (titleEl) titleEl.textContent = isPages ? (hasLink ? "링크 편집" : "링크 추가") : "하이퍼링크 삽입";
-      if (addressLabelEl) addressLabelEl.textContent = isPages ? "링크" : "주소";
-      if (labelEl) labelEl.textContent = isPages ? "표시" : "표시할 텍스트";
-      if (removeEl) removeEl.textContent = isPages ? "제거" : "링크 제거";
+      if (els.title) els.title.textContent = isPages ? (hasLink ? "링크 편집" : "링크 추가") : (hasLink ? "하이퍼링크 편집" : "하이퍼링크 삽입");
+      if (addressLabelEl) addressLabelEl.textContent = isPages ? "링크" : "웹 주소 및 파일 위치(E)";
+      if (labelEl) labelEl.textContent = isPages ? "표시" : "표시할 텍스트(T)";
+      if (els.remove) els.remove.textContent = isPages ? "제거" : "링크 제거";
+    }
+
+    function fillCurrentList(root) {
+      const list = ui().currentList;
+      if (!list || !root) return;
+      const entries = [];
+      const fields = host.__CONSORSOFFICE_DOC_WORD_FIELDS__;
+      const bookmarks = fields?.visibleBookmarks?.(root) || [];
+      for (const bookmark of bookmarks) entries.push({ target: "#" + bookmark.name, label: bookmark.name });
+      const usedIds = new Set(Array.from(root.querySelectorAll("[id]"), (el) => el.id));
+      let generated = 0;
+      for (const heading of Array.from(root.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
+        if (heading.closest?.("nav, [data-eo-notes], [data-eo-comments]")) continue;
+        const text = String(heading.textContent || "").replace(/\s+/g, " ").trim();
+        if (!text) continue;
+        let id = String(heading.id || "").trim();
+        if (!normalizeAnchor("#" + id)) {
+          do {
+            generated += 1;
+            id = "eo-link-" + generated;
+          } while (usedIds.has(id));
+          heading.id = id;
+          usedIds.add(id);
+        }
+        entries.push({ target: "#" + id, label: text.slice(0, 120) });
+      }
+      list.replaceChildren(
+        ...entries.map((entry) => {
+          const li = document.createElement("li");
+          li.textContent = entry.label;
+          li.dataset.docLinkTarget = entry.target;
+          li.setAttribute("role", "option");
+          li.setAttribute("aria-selected", entry.target === state.current ? "true" : "false");
+          return li;
+        })
+      );
+    }
+
+    function pickCurrent(li) {
+      if (!li) return;
+      state.current = li.dataset.docLinkTarget || "";
+      for (const item of ui().currentList.querySelectorAll("li")) item.setAttribute("aria-selected", item === li ? "true" : "false");
+      const label = activeLabel();
+      if (label && !String(label.value || "").trim()) label.value = li.textContent || "";
     }
 
     function open() {
@@ -187,12 +290,15 @@
         const selEl = host.__CONSORSOFFICE_SLIDE_CANVAS__?.getSelectedElement?.();
         const isTextEl = Boolean(selEl && (selEl.kind === "textbox" || selEl.kind === "shape"));
         target = { mode: "slide", elementId: isTextEl ? selEl.id : null };
-        els.address.value = "";
-        els.label.value = isTextEl ? String(selEl.text || "") : "";
+        state.current = "";
+        showTab("web");
+        for (const label of labelInputs()) label.value = isTextEl ? String(selEl.text || "") : "";
+        els.webAddress.value = "";
+        els.emailAddress.value = "";
         els.status.textContent = "";
         els.remove.hidden = true;
         els.dialog.showModal();
-        els.address.focus();
+        els.webAddress.focus();
         return true;
       }
       const root = byId("doc-editor");
@@ -205,12 +311,24 @@
       const isPages = root.dataset?.eoDocFlavor === "pages";
       syncDialogFlavor(isPages, Boolean(link));
       target = { mode: "doc", root, range, link };
-      els.address.value = link ? link.getAttribute("href") : "";
-      els.label.value = link ? link.textContent : selectedText(range);
+      const initialLabel = link ? link.textContent : selectedText(range);
+      const href = link ? String(link.getAttribute("href") || "") : "";
+      const anchor = href.startsWith("#") ? normalizeAnchor(href) : null;
+      const isMail = /^mailto:/i.test(href);
+      state.current = anchor || "";
+      for (const label of labelInputs()) label.value = initialLabel;
+      els.webAddress.value = href && !anchor && !isMail ? href : "";
+      els.emailAddress.value = isMail ? href.slice(7) : "";
+      fillCurrentList(root);
+      if (anchor) {
+        const chosen = Array.from(els.currentList.querySelectorAll("li")).find((li) => li.dataset.docLinkTarget === anchor);
+        if (chosen) pickCurrent(chosen);
+      }
       els.status.textContent = "";
       els.remove.hidden = !link;
+      showTab(anchor ? "current" : isMail ? "email" : "web");
       els.dialog.showModal();
-      els.address.focus();
+      (state.tab === "email" ? els.emailAddress : state.tab === "current" ? els.currentLabel : els.webAddress)?.focus?.();
       return true;
     }
 
@@ -226,22 +344,43 @@
 
     function apply() {
       if (!target) return;
-      const { address, label } = ui();
-      const text = label.value.trim();
+      const els = ui();
+      const text = String(activeLabel()?.value ?? "").trim();
       if (target.mode === "slide") {
-        const url = normalizeUrl(address.value);
+        const url = normalizeUrl(els.webAddress.value);
         if (!url) {
-          ui().status.textContent = MSG_BAD_URL;
+          els.status.textContent = MSG_BAD_URL;
           return;
         }
         const elementId = target.elementId;
         target = null;
-        ui().dialog.close();
+        els.dialog.close();
         onSlideLink?.(url, text, elementId);
         return;
       }
+      let address = "";
+      if (state.tab === "web") {
+        address = normalizeUrl(els.webAddress.value) || "";
+        if (!address) {
+          els.status.textContent = MSG_BAD_URL;
+          return;
+        }
+      } else if (state.tab === "email") {
+        address = normalizeEmail(els.emailAddress.value) || "";
+        if (!address) {
+          els.status.textContent = MSG_BAD_URL;
+          return;
+        }
+      } else {
+        const picked = state.current || els.currentList.querySelector('li[aria-selected="true"]')?.dataset?.docLinkTarget || "";
+        address = normalizeAnchor(picked) || "";
+        if (!address) {
+          els.status.textContent = MSG_NO_LOCATION;
+          return;
+        }
+      }
       const { root, range, link } = target;
-      run(() => (link ? updateLink(root, link, address.value, text) : addLink(root, range, address.value, text)));
+      run(() => (link ? updateLink(root, link, address, text) : addLink(root, range, address, text)));
     }
 
     function bind() {
@@ -250,6 +389,41 @@
         if (!els.dialog) return;
         els.apply.addEventListener("click", apply);
         els.remove.addEventListener("click", () => run(() => removeLink(target.root, target.link)));
+        for (const button of els.dialog.querySelectorAll("[data-doc-link-tab]")) {
+          button.addEventListener("click", () => {
+            els.status.textContent = "";
+            showTab(button.dataset.docLinkTab || "web");
+          });
+        }
+        for (const label of labelInputs()) label.addEventListener("input", () => syncLabels(label));
+        els.currentList?.addEventListener("click", (ev) => pickCurrent(ev.target?.closest?.("li")));
+        for (const el of [els.webAddress, els.webLabel, els.currentLabel, els.emailAddress, els.emailLabel]) {
+          el?.addEventListener("keydown", (ev) => {
+            if (ev.key !== "Enter") return;
+            ev.preventDefault?.();
+            apply();
+          });
+        }
+        byId("btn-doc-link-web-search")?.addEventListener("click", () => {
+          if (els.webAddress && !els.webAddress.value.trim()) els.webAddress.value = "https://";
+          els.webAddress?.focus?.();
+        });
+        byId("btn-doc-link-file-search")?.addEventListener("click", () => {
+          const picker = document.createElement("input");
+          picker.type = "file";
+          picker.hidden = true;
+          picker.addEventListener("change", () => {
+            const file = picker.files?.[0];
+            if (file && els.webAddress) {
+              els.webAddress.value = "file:///" + file.name;
+              els.status.textContent = MSG_BAD_URL;
+              els.webAddress.focus?.();
+            }
+            picker.remove();
+          });
+          document.body.appendChild(picker);
+          picker.click();
+        });
       };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) lazy.onHydrate("doc-link-dialog", bindDialog, document);
@@ -259,6 +433,6 @@
     return { bind, open };
   }
 
-  host.__CONSORSOFFICE_DOC_LINK__ = { ALLOWED_SCHEMES, MAX_URL_CHARS, normalizeUrl, linkAt, addLink, updateLink, removeLink };
+  host.__CONSORSOFFICE_DOC_LINK__ = { ALLOWED_SCHEMES, MAX_URL_CHARS, normalizeUrl, normalizeAnchor, normalizeTarget, normalizeEmail, linkAt, addLink, updateLink, removeLink };
   host.__CONSORSOFFICE_CREATE_DOC_LINK__ = createDocLink;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

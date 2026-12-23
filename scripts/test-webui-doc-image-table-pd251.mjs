@@ -124,9 +124,10 @@ test("toolbar, menus, native menu and dialogs expose verbatim Hangul terms for �
 
   const propsDlg = document.getElementById("doc-table-props-dialog");
   assert.equal(propsDlg.querySelector(".dialog-title span")?.textContent, "표 속성");
-  assert.equal(propsDlg.querySelector(".dialog-section-title")?.textContent, "셀 크기");
-  assert.equal(propsDlg.querySelector("label.dialog-label")?.textContent, "너비");
-  assert.deepEqual([...propsDlg.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => b.textContent), ["확인", "취소"]);
+  assert.deepEqual([...propsDlg.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["표", "행 및 열", "셀", "대체 텍스트"]);
+  assert.equal(propsDlg.querySelector(".dialog-section-title")?.textContent, "크기");
+  assert.equal(propsDlg.querySelector(".dialog-checkbox")?.textContent.trim(), "너비 지정:");
+  assert.deepEqual([...propsDlg.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => b.textContent), ["취소", "확인"]);
 });
 
 test("image insert validates PNG/JPEG headers, scales oversized images, places in body or table cell, resizes, deletes and round-trips Undo/Redo", async () => {

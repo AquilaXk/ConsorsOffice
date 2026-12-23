@@ -10363,3 +10363,18 @@
 - **Alternatives rejected** 근거 없는 대체 이름을 지어 넣기, 이미 확정된 문구를 다시 바꾸기, 패리티 상태 열 바꾸기.
 - **Verified by** `node --test scripts/test-webui-sheet-wording-pd454.mjs`, `scripts/parity-summary-rule.mjs`의 `checkParitySummary`, `node scripts/check-repo-hygiene.mjs`.
 - **Revisit when** 공식 한국어 화면에서 `참조:`·`계산:`·`조사할 셀:`·오류 검사 대화상자 문구·`전체 병합`을 확인할 때.
+## PD-630: 시트 문구(PD-448) 남은 항목 — 검색 근거 없음 확인과 현재 표기 고정
+
+- **Status** Decided (QA 요청 2026-12-24; 현재 표기 유지). UI: `crates/consorsoffice-app/ui/{sheet-look.js,sheet-look-ui.js,sheet-look-ops.js,ribbon-home.js,ribbon-home-sheet.js,sheet-numfmt.js,sheet-context-menu.js,index.html}`, 데스크톱: `crates/consorsoffice-desktop/src/native_menu/items_sheet.rs`, 시험: `scripts/{test-webui-sheet-wording-pd630.mjs,node-test-weights.json}`, 문서: `docs/{parity/sheet.md,policy-decisions.md}`, 보고서: `.scratch/report-sheet-wording-pd448.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `docs/parity/sheet.md`와 PD-448 Trade-offs (c)에 남은 세 문구 항목을 `TODO.md`의 시트 문구(PD-448) 줄에 따라 다시 확인했다. 공개 한국어 도움말 근거는 리포에 추적된 파일(`docs`, `config`, `fixtures`, `crates`, `scripts`)만 보았고 웹 검색은 하지 않았다. 리포에서 확인되는 공식 도움말 출처는 `docs/parity/sheet.md` 출처 56~58까지다. 출처 56은 `글꼴 크기 늘리기`·`글꼴 크기 줄이기` 이름만 적고 목록 값을 싣지 않으며, 출처 57은 `삽입 대화 상자`·`삭제 대화 상자`를 연다고만 적고 항목 이름을 싣지 않는다. `쉼표 스타일` 단추 이름을 싣는 공식 출처는 tracked 파일에 없다.
+- **Decision (`PD-630`)**
+  1. **셀 삽입…·셀 삭제… 대화상자 항목 이름**: 현재 표기 `셀을 오른쪽으로 밀기`·`셀을 아래로 밀기`·`셀을 왼쪽으로 밀기`·`셀을 위로 밀기`·`행 전체`·`열 전체`를 유지한다. 대화상자 초기 라벨과 `sheet-context-menu.js`의 삽입·삭제 전환이 같은 이름을 쓰고, 웹 메뉴(`index.html`)와 macOS 네이티브 메뉴(`items_sheet.rs`)의 `셀 삽입…`·`셀 삭제…` 항목도 유지한다. 대체 이름을 지어내지 않고 항목 이름은 검색 근거 없음으로 기록한다.
+  2. **글꼴 크기 목록 값(22·26 포함)**: `sheet-look.js`의 `FONT_SIZE_STEPS`와 `ribbon-home.js`의 홈 리본 `SIZE_LIST`를 `[8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72]`로 그대로 둔다. `sheet-look-ui.js`의 크기 목록 상자는 같은 `FONT_SIZE_STEPS`를 쓴다. 22·26을 포함한 목록 값의 공식 출처가 없어 검색 근거 없음으로 기록한다.
+  3. **쉼표 스타일 단추 이름**: `sheet-numfmt.js` 프리셋 라벨, 홈 리본(`ribbon-home-sheet.js`), 레거시 도구줄(`index.html`)의 `쉼표 스타일` 표기와 내장 서식 43 코드를 유지한다. 단추 이름의 공식 출처가 없어 검색 근거 없음으로 기록한다.
+  4. **이미 정리된 항목**: 수식 분석은 공식 도움말의 기계 번역 흔적(`추적 선례`·`추적 종속`·`화살표 제거`) 때문에 `참조되는 셀 추적`·`참조하는 셀 추적`·`연결선 제거`를 유지하고, `선택 영역 확대/축소`는 공식 일치 확인 완료로 보고 변경하지 않는다.
+  5. **계약 시험**: `scripts/test-webui-sheet-wording-pd630.mjs`가 위 이름·목록 값·패리티 표의 검색 근거 없음 기록과 요약 일관성을 고정하고, `scripts/node-test-weights.json`에 가중치 1을 더한다. 시각 변경은 없다.
+- **Why** 공식 한국어 근거가 확인되지 않은 이름을 추측해 바꾸면 한국어판 화면과 어긋날 수 있고 기존 시험·메뉴 경로가 흔들린다. 현재 표기를 고정하고 근거 없음의 범위를 표와 계약 시험에 남겨 두면 QA가 한국어판 화면을 확인할 때 바꿀 지점이 분명해진다.
+- **Trade-offs** 세 항목은 공식 한국어 화면과 대조하기 전까지 `검색 근거 없음`으로 남는다. 코드와 UI 파일은 바꾸지 않았으므로 전/후 캡처는 만들지 않았고 시각 동일성을 주장하지 않는다. `TODO.md`는 로컬 전용이라 원문을 고치지 않았다.
+- **Alternatives rejected** 근거 없이 `오른쪽으로 이동` 같은 대체 이름을 지어내기, 번역 흔적이 있는 이름(`추적 선례`·`화살표 제거`)을 그대로 채택하기, 대화상자 항목 이름을 빼거나 영문으로 바꾸기, 같은 구현을 다시 만들기.
+- **Verified by** `node --test scripts/test-webui-sheet-wording-pd630.mjs`(4건)와 관련 시트 문구·패리티·샤드 시험 7파일 82건 통과, 전체 Node 스위트 `node --test scripts/test-*.mjs` 4,321건 중 4,273 통과·46 건너뜀·실패 2(기준선 `test-webui-number-stepper.mjs`·`test-webui-p1-pd492.mjs`, 변경 무관), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`(2,714파일·계약 328개·로컬 전용 0), `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
+- **Revisit when** QA가 한국어판 화면이나 공식 한국어 도움말로 셀 삽입·삭제 항목 이름, 글꼴 크기 목록 값(22·26 포함), 쉼표 스타일 단추 이름을 확인할 때.

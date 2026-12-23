@@ -122,7 +122,7 @@
 | 검토 | 교정 부호 | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |
 | 도구 | 환경 설정 | 환경 설정 | 같음 | 편집기 `tool:options` | |
 | 도구 | 매크로 | — | 범위 밖 | PD-393 | 매크로 미지원 |
-| 도구 | 차례/색인 | — | 없음 | PD-396 | rhwp에 차례 생성 없음 |
+| 도구 | 차례/색인 | — | 없음 | PD-396, `apps/hwp-studio/index.html`, `vendor/rhwp-core/rhwp.d.ts`, `crates/consorsoffice-app/ui/doc-toc.js`, `crates/consorsoffice-app/ui/doc-index.js` | 편집기 도구 메뉴(`apps/hwp-studio/index.html`)와 네이티브 한글 도구 메뉴(`crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs`, `crates/consorsoffice-app/ui/native-menu-hwp.js`)에 차례/색인 항목과 명령이 없다. rhwp 공개 API(`vendor/rhwp-core/rhwp.d.ts`)에는 차례 필드·색인 표시를 넣거나 차례를 갱신하는 메서드가 없고, 필드 삽입은 `insertClickHereField` 계열·`insertDateField` 계열·`insertFileNameField` 계열과 머리말·꼬리말 표지 `insertFieldInHf`(1~3)뿐이다. 문서 조회는 `getOutlineNavigation()`(개요 문단의 level·number·title·page·section·paragraph), `getStructure(mode)`(개요·조문 트리), `getStyleList()`(기본 스타일 `차례 제목`·`차례 1`~`차례 3`), `getFieldList()`(기존 필드 읽기)까지만 연다. 이 조회와 `insertParagraph`·`insertText`·`applyStyle`로 일반 문단을 나열하면 HWP 차례 필드와 색인 표시가 아니어서 갱신·쪽 번호 연결이 되지 않는다. 문서 모듈의 목차·색인(`crates/consorsoffice-app/ui/doc-toc.js`의 `eo-doc-toc`·`h1`~`h6`, `crates/consorsoffice-app/ui/doc-index.js`의 `XE`·`INDEX` 필드)은 contenteditable DOM 모델과 페이지 층에 기대어 HWP WASM 문서 모델에 쓸 수 없다. 그래서 그림 개체 같은 대체물을 만들지 않고 없는 상태로 둔다 |
 | 도구 | 도구 상자·모양(스킨) | ≠ 올드스쿨·클래식·모던 | 일부 | 편집기 `view:skin-oldschool` 외 | 우리 편집기의 모양 선택이며 공식 목록과 다름 |
 | 도움말 | 한글 정보 | ≠ 제품 정보 | 같음 | `apps/hwp-studio/index.html` | 공식 문구는 `한/글 정보`(출처 49)이나 일상 UI의 외부 제품 브랜드 문구를 없애기 위해 제품 정보로 둔다(PD-440, PD-545) |
 | 도움말 | 도움말 | — | 없음 | | 앱 정보만 |

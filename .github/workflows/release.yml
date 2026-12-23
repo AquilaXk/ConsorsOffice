@@ -188,6 +188,12 @@ jobs:
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       CI_ALERT_WEBHOOK_URL: ${{ secrets.CI_ALERT_WEBHOOK_URL }}
 
   # One job per macOS architecture (PD-297), so a user downloads one .dmg of about half the size of the
@@ -247,6 +253,20 @@ jobs:
             . -> target
             apps/quicklook/rust -> target
 
+      # Preflight and keychain setup (PD-692). With the ad-hoc default it only records the mode and exits.
+      # With a Developer ID identity it validates the certificate, team, API key and issuer, imports the
+      # certificate into a temporary keychain and checks the identity before any signing step runs.
+      - name: Preflight and configure macOS signing
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: node scripts/macos-signing.mjs setup
+
       # The Quick Look preview and thumbnail extensions (PD-140) are copied into the app's PlugIns
       # folder by bundle.macOS.files, so they are built first, for this architecture only, with the same
       # signing identity as the app and the release version.
@@ -258,10 +278,10 @@ jobs:
 
       # .dmg without a Developer ID (PD-094, PD-143). The identity "-" is an ad-hoc signature (Apple
       # silicon refuses to run a binary without any signature; Gatekeeper still prompts on first open).
-      # Signing and notarization stay held (PD-658): enabling still needs certificate import into the
-      # runner keychain, notary variables passed to this step, and Developer ID/notarization/stapling/
-      # Gatekeeper verification gates. The secret alone does not switch them on.
-      # The release version overrides the bundle version so the Info.plist and the tag agree.
+      # Signing and notarization stay held (PD-658) until every signing secret is present. The pipeline
+      # wiring (PD-692) adds certificate import/preflight, API key notarization of the app and the dmg,
+      # stapling and the Developer ID/stapler/spctl gates; without the secrets the ad-hoc path is
+      # unchanged. The release version overrides the bundle version so the Info.plist and the tag agree.
       # createUpdaterArtifacts adds the signed .app.tar.gz the app's updater installs (the signing key
       # comes from the secrets, only here; local and CI builds have no key and do not switch it on).
       - name: Build ConsorsOffice desktop shell .dmg and the signed updater archive
@@ -275,16 +295,45 @@ jobs:
           BUNDLES="$(node "$GITHUB_WORKSPACE/scripts/release-assets.mjs" bundles "$PLATFORM")"
           node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- node "$GITHUB_WORKSPACE/scripts/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --ci --target "$TARGET" --bundles "$BUNDLES" --config "{\"version\":\"${VERSION}\",\"bundle\":{\"createUpdaterArtifacts\":true}}" -- --locked
 
-      - name: Verify macOS bundle signature, entitlements, architecture and dmg
+      # Developer ID mode (PD-692): sign and notarize the dmg itself with the API key, staple and validate
+      # the app and the dmg tickets and run the Gatekeeper assessment. Ad-hoc builds skip this step.
+      - name: Notarize the app and dmg, staple both and run the Gatekeeper hard gate
+        if: env.APPLE_SIGNING_MODE == 'developer-id'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -euo pipefail
           APP="target/$TARGET/release/bundle/macos/ConsorsOffice.app"
           DMGS=(target/$TARGET/release/bundle/dmg/ConsorsOffice_*.dmg)
           test "${#DMGS[@]}" -eq 1 && test -f "${DMGS[0]}" || { echo "expected exactly one ConsorsOffice .dmg"; exit 1; }
-          node scripts/verify-macos-bundle.mjs "$APP" --arch "$ARCHS" --dmg "${DMGS[0]}"
+          node scripts/macos-signing.mjs notarize --app "$APP" --dmg "${DMGS[0]}"
+
+      - name: Verify macOS bundle signature, entitlements, architecture and dmg
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          APP="target/$TARGET/release/bundle/macos/ConsorsOffice.app"
+          DMGS=(target/$TARGET/release/bundle/dmg/ConsorsOffice_*.dmg)
+          test "${#DMGS[@]}" -eq 1 && test -f "${DMGS[0]}" || { echo "expected exactly one ConsorsOffice .dmg"; exit 1; }
+          VERIFY_ARGS=()
+          if [ "${APPLE_SIGNING_MODE:-ad-hoc}" = "developer-id" ]; then
+            VERIFY_ARGS=(--require-developer-id --team-id "$APPLE_TEAM_ID")
+          fi
+          node scripts/verify-macos-bundle.mjs "$APP" --arch "$ARCHS" --dmg "${DMGS[0]}" "${VERIFY_ARGS[@]}"
 
       - name: Verify the Quick Look extensions are inside the app (identity, types, sandbox, architecture)
-        run: node scripts/verify-quicklook-bundle.mjs "target/$TARGET/release/bundle/macos/ConsorsOffice.app" --archs "$ARCHS"
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          VERIFY_ARGS=()
+          if [ "${APPLE_SIGNING_MODE:-ad-hoc}" = "developer-id" ]; then
+            VERIFY_ARGS=(--require-developer-id --team-id "$APPLE_TEAM_ID")
+          fi
+          node scripts/verify-quicklook-bundle.mjs "target/$TARGET/release/bundle/macos/ConsorsOffice.app" --archs "$ARCHS" "${VERIFY_ARGS[@]}"
 
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
         if: vars.MACOS_SMOKE != 'off' && matrix.smoke == 'true'
@@ -333,6 +382,10 @@ jobs:
       - name: Verify the executable embeds the PDF export face (NotoSansKR-Regular.woff2)
         run: |
           grep -aqF "/hwp-studio/fonts/NotoSansKR-Regular.woff2" "target/$TARGET/release/bundle/macos/ConsorsOffice.app/Contents/MacOS/ConsorsOffice" || { echo "NotoSansKR-Regular.woff2 is not embedded in the executable (PD-397)"; exit 1; }
+
+      - name: Remove the temporary macOS signing keychain
+        if: always()
+        run: node scripts/macos-signing.mjs cleanup
 
       - name: Stage the macOS .dmg and the signed updater archive under their fixed names
         run: node scripts/release-assets.mjs stage "$PLATFORM" dist

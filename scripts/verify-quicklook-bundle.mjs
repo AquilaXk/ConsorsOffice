@@ -2,8 +2,11 @@
 // Checks the Quick Look extensions inside a built ConsorsOffice.app (PD-140):
 //   node scripts/verify-quicklook-bundle.mjs <ConsorsOffice.app> [--archs arm64,x86_64]
 //   node scripts/verify-quicklook-bundle.mjs --plug-ins <PlugIns dir> [--archs arm64,x86_64]
+//     [--require-developer-id --team-id <id>]
 // Each extension must be present with the identity, extension point, supported types and version the
 // app expects, be signed with the sandbox entitlements, and contain the requested CPU architectures.
+// With --require-developer-id (PD-692) each extension also needs the Developer ID authority, Team ID
+// and hardened runtime.
 // The supported types must be UTIs the app itself exports or lists as the types its documents open as
 // (the latter covers the UTI another app declares for the same extension, PD-141), so the lists cannot drift apart.
 // The standalone `--plug-ins` mode checks the staged extensions a CI job builds before the app exists.
@@ -11,6 +14,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { checkDeveloperIdSignature } from "./macos-signing.mjs";
 import { EXTENSIONS, MIN_MACOS, byCodeUnits } from "./quicklook-config.mjs";
 import { lipoVerifyArchArgs, trueEntitlementKeys } from "./verify-macos-bundle.mjs";
 
@@ -73,7 +77,7 @@ export function lipoArchsArgs(executable) {
 }
 
 /** Signature, sandbox entitlements and architecture problems of one extension bundle. */
-function checkExtensionBundle(appex, ext, archs, deps) {
+function checkExtensionBundle(appex, ext, archs, deps, { requireDeveloperId = false, teamId = "" } = {}) {
   const problems = [];
   const executable = join(appex, "Contents/MacOS", ext.moduleName);
   if (!deps.existsSync(appex) || !deps.existsSync(executable)) {
@@ -101,6 +105,16 @@ function checkExtensionBundle(appex, ext, archs, deps) {
       problems.push(`${ext.appexName}: architectures are [${found.join(" ")}], expected [${archs.join(" ")}]`);
     }
   }
+  if (requireDeveloperId) {
+    const details = deps.capture("codesign", ["-dv", "--verbose=4", appex]);
+    if (details.status !== 0) {
+      problems.push(`${ext.appexName}: codesign -dv failed: ${(details.stdout + details.stderr).trim()}`);
+    } else {
+      for (const problem of checkDeveloperIdSignature(details.stdout + details.stderr, { teamId, requireRuntime: true })) {
+        problems.push(`${ext.appexName}: ${problem}`);
+      }
+    }
+  }
   for (const arch of archs) {
     const verify = deps.capture("lipo", lipoVerifyArchArgs(executable, arch));
     if (verify.status !== 0) {
@@ -111,7 +125,7 @@ function checkExtensionBundle(appex, ext, archs, deps) {
 }
 
 /** Problems of the extensions inside a built app, including their Info.plist contracts. */
-export function verifyApp(app, archs, deps = {}) {
+export function verifyApp(app, archs, deps = {}, options = {}) {
   const d = depsWith(deps);
   const problems = [];
   let appInfo;
@@ -132,18 +146,18 @@ export function verifyApp(app, archs, deps = {}) {
     } catch (err) {
       problems.push(err.message);
     }
-    problems.push(...checkExtensionBundle(appex, ext, archs, d));
+    problems.push(...checkExtensionBundle(appex, ext, archs, d, options));
   }
   return problems;
 }
 
 /** Problems of the staged extensions built before the app (signature, entitlements, architecture). */
-export function verifyPlugIns(plugInsDir, archs, deps = {}) {
+export function verifyPlugIns(plugInsDir, archs, deps = {}, options = {}) {
   const d = depsWith(deps);
   const problems = [];
   for (const ext of EXTENSIONS) {
     const appex = join(plugInsDir, ext.appexName);
-    problems.push(...checkExtensionBundle(appex, ext, archs, d));
+    problems.push(...checkExtensionBundle(appex, ext, archs, d, options));
   }
   return problems;
 }
@@ -158,6 +172,14 @@ export function runCli(argv, options = {}) {
     return 0;
   }
   const plugInsAt = argv.indexOf("--plug-ins");
+  const requireDeveloperId = argv.includes("--require-developer-id");
+  const teamAt = argv.indexOf("--team-id");
+  const teamId = teamAt >= 0 ? argv[teamAt + 1] : "";
+  if ((teamAt >= 0 && (!teamId || teamId.startsWith("--"))) || (requireDeveloperId && !teamId)) {
+    error("usage: verify-quicklook-bundle.mjs <ConsorsOffice.app> [--archs arm64,x86_64] [--require-developer-id --team-id <id>]");
+    return 2;
+  }
+  const gateOptions = { requireDeveloperId, teamId };
   const at = argv.indexOf("--archs");
   const archs = at >= 0 && argv[at + 1] ? argv[at + 1].split(",") : [process.arch === "arm64" ? "arm64" : "x86_64"];
   let problems;
@@ -168,7 +190,7 @@ export function runCli(argv, options = {}) {
       error("usage: verify-quicklook-bundle.mjs --plug-ins <PlugIns dir> [--archs arm64,x86_64]");
       return 2;
     }
-    problems = verifyPlugIns(plugInsDir, archs, options.deps);
+    problems = verifyPlugIns(plugInsDir, archs, options.deps, gateOptions);
     label = plugInsDir;
   } else {
     const app = argv[0];
@@ -176,7 +198,7 @@ export function runCli(argv, options = {}) {
       error("usage: verify-quicklook-bundle.mjs <ConsorsOffice.app> [--archs arm64,x86_64]");
       return 2;
     }
-    problems = verifyApp(app, archs, options.deps);
+    problems = verifyApp(app, archs, options.deps, gateOptions);
     label = app;
   }
   if (problems.length > 0) {

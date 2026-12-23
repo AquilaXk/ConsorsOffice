@@ -687,6 +687,113 @@ test("the verify-quicklook runtime hard gate decision is recorded (PD-683)", () 
   const at = policy.indexOf("## PD-683:");
   assert.ok(at > 0, "PD-683 is recorded in the policy decisions");
   assert.equal(policy.indexOf("## PD-683:"), policy.lastIndexOf("## PD-683:"), "PD-683 is unique");
+test("bounded command capture kills a hanging child and reports a clear timeout", () => {
+  const timedOut = capture(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], 100);
+  assert.equal(timedOut.timedOut, true);
+  assert.equal(timedOut.status, null);
+  assert.equal(failureOf("sample command", timedOut), "sample command timed out after 100ms");
+
+  const ok = capture(process.execPath, ["-e", "process.stdout.write('ok')"], COMMAND_TIMEOUTS.codesign);
+  assert.equal(ok.timedOut, false);
+  assert.equal(ok.status, 0);
+  assert.equal(ok.stdout, "ok");
+  assert.equal(ok.error, null);
+});
+
+// PD-094, PD-143, PD-658, PD-692: macOS signing stays on the ad-hoc default without credentials while the
+// Developer ID pipeline (certificate import/preflight, API key notarization, dmg self-notarization,
+// stapling and Gatekeeper gates) is wired behind the signing secrets and exercised by failure-path tests.
+test("macOS builds keep the ad-hoc default while the Developer ID pipeline is wired behind secrets (PD-692)", () => {
+  const release = read(".github/workflows/release.yml");
+  const ciFull = read(".github/workflows/ci-full.yml");
+  const releaseMacos = release.slice(release.indexOf("  release-macos:"), release.indexOf("  build-windows-release:"));
+  for (const [name, text] of [["release-macos", releaseMacos], ["ci-full.yml", ciFull]]) {
+    const identityLines = text.split("\n").filter((line) => /^\s+APPLE_SIGNING_IDENTITY:\s+\$\{\{/.test(line));
+    assert.ok(identityLines.length > 0, `${name} passes the signing identity to its macOS steps`);
+    for (const line of identityLines) {
+      assert.match(line, /secrets\.APPLE_SIGNING_IDENTITY \|\| '-' \}\}/, `${name} falls back to the ad-hoc identity "-"`);
+    }
+    for (const secret of [
+      "APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_TEAM_ID",
+      "APPLE_API_KEY", "APPLE_API_KEY_ID", "APPLE_API_ISSUER",
+    ]) {
+      assert.match(text, new RegExp(`${secret}: \\$\\{\\{ secrets\\.${secret} \\}\\}`), `${name} forwards ${secret} to the signing setup`);
+    }
+    assert.doesNotMatch(text, /^\s+APPLE_ID:/m, `${name} keeps password notarization out of the API key pipeline`);
+    assert.doesNotMatch(text, /^\s+APPLE_PASSWORD:/m, `${name} keeps password notarization out of the API key pipeline`);
+    assert.match(text, /node scripts\/macos-signing\.mjs setup/);
+    assert.match(text, /node scripts\/macos-signing\.mjs cleanup/);
+  }
+  assert.match(ciFull, /workflow_call:[\s\S]*?secrets:[\s\S]*?APPLE_CERTIFICATE:[\s\S]*?required: false[\s\S]*?APPLE_API_ISSUER:[\s\S]*?required: false/);
+  const conf = JSON.parse(read("crates/consorsoffice-desktop/tauri.conf.json"));
+  assert.equal("signingIdentity" in conf.bundle.macOS, false, "the signing identity stays out of the committed config");
+  const quicklookBuild = read("scripts/build-quicklook-macos.mjs");
+  assert.match(quicklookBuild, /process\.env\.APPLE_SIGNING_IDENTITY \|\| "-"/);
+  assert.match(quicklookBuild, /identity === "-" \? \["--timestamp=none"\] : \["--timestamp"\]/);
+  assert.match(quicklookBuild, /"--options", "runtime", "--entitlements", entitlements/);
+  const readme = read("README.md");
+  assert.match(readme, /Apple Developer ID로 서명·공증하지 않아/);
+  assert.match(readme, /xattr -dr com\.apple\.quarantine/);
+});
+
+test("the macOS verifiers enforce Developer ID authority, stapling and Gatekeeper in Developer ID mode (PD-692)", () => {
+  const bundleVerifier = read("scripts/verify-macos-bundle.mjs");
+  const quicklookVerifier = read("scripts/verify-quicklook-bundle.mjs");
+  const signing = read("scripts/macos-signing.mjs");
+  assert.match(bundleVerifier, /import \{ checkDeveloperIdSignature \} from "\.\/macos-signing\.mjs"/);
+  assert.match(bundleVerifier, /export function checkDeveloperIdGate/);
+  assert.match(bundleVerifier, /--require-developer-id/);
+  assert.match(bundleVerifier, /codesign", \["-dv", "--verbose=4", app\]/);
+  assert.match(bundleVerifier, /"xcrun", \["stapler", "validate", app\]/);
+  assert.match(bundleVerifier, /"spctl", \["--assess", "--type", "execute"/);
+  assert.match(bundleVerifier, /"spctl", \["--assess", "--type", "open", "--context", "context:primary-signature"/);
+  assert.match(bundleVerifier, /codesign", \["--verify", "--deep", "--strict", app\]/);
+  assert.match(quicklookVerifier, /import \{ checkDeveloperIdSignature \} from "\.\/macos-signing\.mjs"/);
+  assert.match(quicklookVerifier, /--require-developer-id/);
+  assert.match(quicklookVerifier, /checkDeveloperIdSignature\(details\.stdout \+ details\.stderr, \{ teamId, requireRuntime: true \}\)/);
+  assert.match(quicklookVerifier, /codesign", \["--verify", "--strict", appex\]/);
+  assert.match(signing, /security/);
+  assert.match(signing, /notarytool/);
+  assert.match(signing, /stapler/);
+  assert.match(signing, /spctl/);
+  assert.match(signing, /--dry-run/);
+  assert.match(signing, /expected "Accepted"/);
+});
+
+test("the signing hold and the wired Developer ID steps are recorded in the policy and developer docs", () => {
+  const release = read(".github/workflows/release.yml");
+  assert.match(release, /Signing and notarization stay held \(PD-658\)/);
+  const policy = read("docs/policy-decisions.md");
+  const at = policy.indexOf("## PD-658:");
+  assert.ok(at > 0, "PD-658 is recorded in the policy decisions");
+  assert.ok(policy.indexOf("## PD-658:") === policy.lastIndexOf("## PD-658:"), "PD-658 is unique");
+  const section = policy.slice(at);
+  for (const token of [
+    "PD-143",
+    "APPLE_SIGNING_IDENTITY",
+    "APPLE_ID",
+    "APPLE_PASSWORD",
+    "APPLE_TEAM_ID",
+    "security find-identity",
+    "stapler",
+    "spctl",
+    "Quick Look",
+    "publish=false",
+  ]) {
+    assert.ok(section.includes(token), `PD-658 names ${token}`);
+  }
+  const development = read("docs/DEVELOPMENT.md");
+  for (const token of ["security find-identity", "notarytool", "stapler", "spctl", "PD-658", "PD-692", "미확인"]) {
+    assert.ok(development.includes(token), `DEVELOPMENT names ${token}`);
+  }
+  assert.match(read("docs/architecture.md"), /PD-692/);
+});
+
+test("the verify-quicklook runtime hard gate decision is recorded (PD-682)", () => {
+  const policy = read("docs/policy-decisions.md");
+  const at = policy.indexOf("## PD-682:");
+  assert.ok(at > 0, "PD-682 is recorded in the policy decisions");
+  assert.equal(policy.indexOf("## PD-682:"), policy.lastIndexOf("## PD-682:"), "PD-682 is unique");
   const section = policy.slice(at);
   for (const token of [
     "verify-quicklook",

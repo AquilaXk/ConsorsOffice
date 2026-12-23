@@ -238,6 +238,7 @@ export const hwpdocument_getDimMasterPages: (a: number) => number;
 export const hwpdocument_getDocumentFontSelectionPlan: (a: number) => [number, number];
 export const hwpdocument_getDocumentInfo: (a: number) => [number, number];
 export const hwpdocument_getDocumentSummary: (a: number) => [number, number];
+export const hwpdocument_getDpi: (a: number) => number;
 export const hwpdocument_getEndnoteShape: (a: number, b: number) => [number, number, number, number];
 export const hwpdocument_getEndnoteSourceAt: (a: number, b: number, c: number) => [number, number, number, number];
 export const hwpdocument_getEquationProperties: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
@@ -727,7 +728,6 @@ export const rasterizePrintMetafile: (a: number, b: number, c: number, d: number
 export const resamplePrintBitmapRgba: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const resamplePrintFrameRgba: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
 export const version: () => [number, number];
-export const hwpdocument_getDpi: (a: number) => number;
 export const hwpdocument_prepareNativeOtfFonts: (a: number, b: any) => [number, number, number];
 export const hwpdocument_renderViewportPageToCanvas: (a: number, b: number, c: any, d: number) => [number, number];
 export const __wbindgen_malloc: (a: number, b: number) => number;

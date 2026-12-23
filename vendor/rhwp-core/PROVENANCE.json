@@ -7,7 +7,7 @@
   "wasmPackVersion": "0.14.0",
   "wasmOptVersion": "117 (version_117)",
   "rustflags": "--remap-path-prefix=/Volumes/MACSSD/Projects/GitProjects/easyoffice/.worktrees/rhwp-v093/third_party/rhwp=/build/rhwp --remap-path-prefix=/Users/aquila/.cargo=/build/cargo --remap-path-prefix=/Users/aquila/.rustup=/build/rustup --remap-path-prefix=/private/var/folders/3n/v39pn8gd3n19zcnfw832fl1m0000gn/T/opencode/rhwp-wasm-target093=/build/target",
-  "buildCommand": "CARGO_PROFILE_RELEASE_OPT_LEVEL=s RUSTFLAGS=<rustflags> wasm-pack build --target web --release -- --no-default-features --features console_error_panic_hook,wasm-api (cwd: third_party/rhwp)",
+  "buildCommand": "CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_PANIC=abort RUSTFLAGS=<rustflags> wasm-pack build --target web --release -- --no-default-features --features console_error_panic_hook,wasm-api (cwd: third_party/rhwp)",
   "localPatches": [
     {
       "file": "src/document_core/commands/compose_controls.rs",
@@ -76,8 +76,8 @@
   "buildHost": "darwin-arm64",
   "artifacts": {
     "rhwp_bg.wasm": {
-      "bytes": 17703002,
-      "sha256": "bb041e64043a2f70875f0c8a283f4b96ba76479d2f0a5f5d9414fdee8fa71296"
+      "bytes": 15509805,
+      "sha256": "b472c360ad734f40dbad2df132b63d79b31ce482b63da50a81a34cce8e46d4c0"
     },
     "rhwp.js": {
       "bytes": 693359,
@@ -85,11 +85,11 @@
     },
     "rhwp.d.ts": {
       "bytes": 284182,
-      "sha256": "96936dd58d2eb9309d2ad505ad341a7ac07d5716dbcda8eb425f20a39008b928"
+      "sha256": "b36fb4e8f6a584fb21a42f0fc985819c5f1084f860c73b44752e756aa41689f1"
     },
     "rhwp_bg.wasm.d.ts": {
       "bytes": 94017,
-      "sha256": "652516b97e6a6457c27b9fde63029d609f4536f2aae3e465a69a301aaab6aa94"
+      "sha256": "33e46bd226bc2e40c7a2ffac836add20fc311766cbe2e0e15339fa2d6a98f334"
     },
     "package.json": {
       "bytes": 428,

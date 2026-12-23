@@ -10996,3 +10996,19 @@
 - **Alternatives rejected** 유료 드라이버 키를 CI에 도입(비용·키 관리), macOS 러너에서 서드파티 자동화를 억지로 연결(네이티브 WebDriver 부재), 수동 QA 문서만 늘리고 계약 시험 없이 두기(판단이 다시 뒤집힘), embedded WebDriver 스파이크 항목을 지우기(별도 조사 항목 유지), 저장소에 macOS 수동 QA 런북을 새로 만들기(이번 범위는 판정 기록과 계약 시험).
 - **Verified by** `node --test scripts/test-ci-macos-e2e-skip.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`. 실제 workflow 실행과 실기기 확인은 미확인이다.
 - **Revisit when** WKWebView 네이티브 WebDriver 또는 무료·허용 라이선스 macOS 자동화 드라이버가 나오거나 embedded WebDriver 스파이크가 성공할 때, 유료 드라이버 비용을 QA가 승인할 때, macOS 전용 회귀가 대체 커버리지를 빠져나가 반복될 때.
+## PD-680: 공개 릴리스 아티팩트를 깨끗한 Windows·Linux 러너에서 체크섬·버전·스모크로 확인
+
+- **Status** Implemented (QA 요청 2026-12-24). 워크플로: `.github/workflows/release-artifact-smoke.yml`, 스크립트: `scripts/{release-artifact-smoke.mjs,smoke-windows-installer.ps1}`, 시험: `scripts/{test-release-artifact-smoke.mjs,node-test-weights.json}`, 문서: `docs/{DEVELOPMENT.md,policy-decisions.md}`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** 기존 검증은 빌드 러너에서 만든 산출물을 그 자리에서 실행하는 방식이었다. `release.yml`의 Windows 작업은 `smoke-windows-installer.ps1`로 설치 수명주기와 `--smoke`를 확인하고, `ci-full.yml`의 `verify-linux`는 빌드한 바이너리와 AppImage를 `xvfb-run` 아래에서 `--smoke`로 실행한다. 릴리스 발행 뒤에는 `post-release-check.mjs`와 `latest-guard.mjs`가 자산 목록·서명·체크섬·작은 패키지 표본 해시를 확인하지만, 공개 릴리스에서 내려받은 설치 파일을 깨끗한 러너에서 설치·실행·버전 확인하는 잡이나 스크립트는 없었다.
+- **Decision (`PD-680`)**
+  1. **층 구조**: `.github/workflows/release-artifact-smoke.yml`을 `release: published`, 매일 스케줄(`17 20 * * *`), 수동 실행(`workflow_dispatch`, `tag` 입력)에만 둔다. `ci.yml` push 게이트, `ci-full.yml` 야간·릴리스 전 게이트, `release.yml` 빌드·발행 게이트는 건드리지 않고 이 워크플로를 호출하지 않는다.
+  2. **릴리스·자산 해석**: `resolve` 잡의 `scripts/release-artifact-smoke.mjs resolve`가 이벤트 태그·수동 입력 태그·최신 공개 릴리스 순으로 태그를 정하고 드래프트를 거부하며, 고정 접미사(`-windows-x64-setup.exe`, `-linux-x64.deb`)와 `SHA256SUMS.txt`·`latest.json`이 정확히 하나/하나씩 있는지 확인해 하위 잡에 넘긴다.
+  3. **체크섬·버전 검사**: 두 플랫폼 잡이 `gh release download`로 해당 자산과 `SHA256SUMS.txt`·`latest.json`을 `release-artifacts/`에 받고, `scripts/release-artifact-smoke.mjs verify`가 체크섬 줄 형식·중복·경로를 엄격히 파싱해 내려받은 파일과 `latest.json`의 SHA-256을 대조하며 `latest.json`의 `version`이 태그 버전과 같은지 확인한다.
+  4. **Windows 실시나리오**: 내려받은 설치 파일을 기존 `scripts/smoke-windows-installer.ps1`에 넘겨 조용한 설치, 제거 레지스트리 `DisplayVersion`과 전달한 릴리스 버전 일치, 파일 연결, 설치된 실행 파일의 `--smoke`, 조용한 제거를 확인한다. 버전 없는 고정 자산 이름 때문에 스크립트에 `-ExpectedVersion` 선택 인자를 더하고 기존 빌드 시 호출은 파일 이름에서 버전을 읽는 동작을 유지한다.
+  5. **Linux 실시나리오**: 내려받은 deb의 `Package`·`Version`이 릴리스 버전과 같은지 확인하고 설치한 뒤 `dpkg-query` 버전을 다시 대조하고 `/usr/bin/ConsorsOffice`의 `--smoke`를 `xvfb-run` 아래에서 실행해 종료 코드 0과 `smoke: all steps passed` 출력을 함께 확인한다. 런타임 의존성과 Xvfb는 기존 `install-linux-deps`를 쓴다.
+  6. **검증 범위**: `scripts/test-release-artifact-smoke.mjs`가 트리거·층 분리·러너·다운로드·검증 명령·Windows/Linux 시나리오와 해석·체크섬·검증 함수를 고정한다. 로컬 맥에서는 GUI 앱을 실행하지 않으며 호스팅 러너의 실제 실행은 미확인으로 둔다.
+- **Why** 사용자가 실제로 받는 공개 릴리스 자산이 체크섬·버전·설치·실행을 통과하는지 빌드 산출물과 분리된 깨끗한 환경에서 확인한다. 기존 `smoke-windows-installer.ps1`과 `install-linux-deps`, `--smoke` 시나리오를 재사용해 새 스크립트 중복을 줄이고, 발행·push 피드백 시간은 늘리지 않는다.
+- **Trade-offs** 공개 릴리스에서 Windows 설치기와 Linux deb를 각각 내려받으므로 네트워크·러너 시간이 들고, 패키지 서명·`latest.json` 전체 서명은 기존 발행 검사(`post-release-check.mjs`)에 맡긴다. Linux x64 deb와 Windows x64만 실행하며 macOS·arm64·AppImage는 이 잡에서 설치·실행하지 않는다. 실제 첫 스케줄/릴리스 실행 결과는 아직 없다.
+- **Alternatives rejected** `release.yml` 발행 잡 뒤에 바로 붙이기(발행 시간과 실패 경로를 늘리고 빌드 러너와 분리되지 않음), `ci.yml` push 게이트에 추가(push 피드백 과부하), `post-release-check.mjs`에 실행 시나리오 넣기(메타·서명 전용 읽기 검사의 역할 침식), Windows/Linux 스모크를 새로 작성(기존 설치기 스모크·`--smoke` 재사용으로 충분).
+- **Verified by** `node --test scripts/test-release-artifact-smoke.mjs`, `node --test scripts/test-workflow-refs.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node scripts/parity-summary-rule.mjs`, 로컬 YAML 파서 파싱. 실제 호스팅 러너 실행은 미확인이다.
+- **Revisit when** 첫 공개 릴리스 스케줄 실행에서 deb 버전 형식·Xvfb 동작을 확인하거나, macOS·arm64·AppImage까지 깨끗한 러너 시나리오가 필요해질 때.

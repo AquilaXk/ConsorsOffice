@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$Installer,
   [string]$ConfigPath = "crates/consorsoffice-desktop/tauri.conf.json",
+  [string]$ExpectedVersion = "",
   [int]$LaunchTimeoutSeconds = 90,
   [int]$UninstallTimeoutSeconds = 30
 )
@@ -71,7 +72,12 @@ try {
 
   $installerLeaf = [System.IO.Path]::GetFileName($installerPath)
   $expectedVersion = $null
-  if ($installerLeaf -match '^[A-Za-z0-9]+_(.+)_x64-setup\.exe$') { $expectedVersion = $Matches[1] }
+  if (-not [string]::IsNullOrWhiteSpace($ExpectedVersion)) {
+    $expectedVersion = $ExpectedVersion.Trim()
+    if ($expectedVersion.StartsWith("v")) { $expectedVersion = $expectedVersion.Substring(1) }
+  } elseif ($installerLeaf -match '^[A-Za-z0-9]+_(.+)_x64-setup\.exe$') {
+    $expectedVersion = $Matches[1]
+  }
 
   Assert-True (-not (Test-Path -LiteralPath $installDir)) "Refusing to install: $installDir already exists before the silent install"
   Assert-True (-not (Test-RegistryKey $uninstallSubKey)) "Refusing to install: uninstall registry key already exists ($uninstallSubKey)"
@@ -105,7 +111,7 @@ try {
   $uninstallString = ([string](Get-RegistryValue $uninstallSubKey "UninstallString")).Trim('"')
   Assert-True ($displayName -eq $productName) "Uninstall DisplayName is '$displayName', expected '$productName'"
   if ($null -ne $expectedVersion) {
-    Assert-True ($displayVersion -eq $expectedVersion) "Uninstall DisplayVersion is '$displayVersion', expected '$expectedVersion' from $installerLeaf"
+    Assert-True ($displayVersion -eq $expectedVersion) "Uninstall DisplayVersion is '$displayVersion', expected '$expectedVersion'"
   } else {
     Assert-True (-not [string]::IsNullOrWhiteSpace($displayVersion)) "Uninstall DisplayVersion is empty"
   }

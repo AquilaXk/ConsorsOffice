@@ -1,0 +1,185 @@
+name: Release Artifact Smoke
+
+# Clean-runner smoke of published release assets (PD-680): resolves the published release tag, downloads
+# the fixed Windows x64 installer and Linux x64 deb assets with SHA256SUMS.txt and latest.json, verifies
+# the checksum and version, then runs the existing installer lifecycle and --smoke scenarios. Scheduled,
+# release-published and manual only: the push gate in ci.yml and the release gate in release.yml do not
+# run this job.
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: "17 20 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to verify (empty uses the latest published release)"
+        required: false
+        default: ""
+
+concurrency:
+  group: release-artifact-smoke-${{ github.event.release.tag_name || github.event.inputs.tag || 'latest' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve published release tag and assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      windows_asset: ${{ steps.release.outputs.windows_asset }}
+      linux_asset: ${{ steps.release.outputs.linux_asset }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for release resolution
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Resolve the published release tag and asset names
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          node scripts/release-artifact-smoke.mjs resolve \
+            --event-tag "$EVENT_TAG" \
+            --input-tag "$INPUT_TAG" \
+            --repo "$REPO" \
+            --github-output "$GITHUB_OUTPUT"
+
+  windows-artifact-smoke:
+    name: Windows x64 release artifact smoke
+    needs: resolve
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for artifact verification
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Download Windows x64 installer, checksums and manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          WINDOWS_ASSET: ${{ needs.resolve.outputs.windows_asset }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$REPO" --dir release-artifacts \
+            --pattern "$WINDOWS_ASSET" --pattern SHA256SUMS.txt --pattern latest.json
+
+      - name: Verify checksum and version metadata
+        shell: bash
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          WINDOWS_ASSET: ${{ needs.resolve.outputs.windows_asset }}
+        run: node scripts/release-artifact-smoke.mjs verify --dir release-artifacts --version "$VERSION" --file "$WINDOWS_ASSET"
+
+      - name: Smoke test the downloaded Windows installer lifecycle
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          WINDOWS_ASSET: ${{ needs.resolve.outputs.windows_asset }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path "release-artifacts" $env:WINDOWS_ASSET
+          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer -ConfigPath "crates/consorsoffice-desktop/tauri.conf.json" -ExpectedVersion $env:VERSION
+          if (-not $smokeOk) {
+            Write-Host "::error::Release artifact installer smoke failed; see the error line above."
+            exit 1
+          }
+
+  linux-artifact-smoke:
+    name: Linux x64 release artifact smoke
+    needs: resolve
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for artifact verification
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Install the Linux runtime dependencies
+        uses: ./.github/actions/install-linux-deps
+
+      - name: Download Linux x64 deb, checksums and manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          LINUX_ASSET: ${{ needs.resolve.outputs.linux_asset }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$REPO" --dir release-artifacts \
+            --pattern "$LINUX_ASSET" --pattern SHA256SUMS.txt --pattern latest.json
+
+      - name: Verify checksum and version metadata
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          LINUX_ASSET: ${{ needs.resolve.outputs.linux_asset }}
+        run: node scripts/release-artifact-smoke.mjs verify --dir release-artifacts --version "$VERSION" --file "$LINUX_ASSET"
+
+      - name: Verify the deb package version and smoke test the installed app
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          LINUX_ASSET: ${{ needs.resolve.outputs.linux_asset }}
+        run: |
+          set -euo pipefail
+          DEB="release-artifacts/$LINUX_ASSET"
+          PACKAGE="$(dpkg-deb -f "$DEB" Package)"
+          PACKAGE_VERSION="$(dpkg-deb -f "$DEB" Version)"
+          test -n "$PACKAGE"
+          if [ "$PACKAGE_VERSION" != "$VERSION" ]; then
+            echo "::error::deb Version is '$PACKAGE_VERSION', expected '$VERSION'"
+            exit 1
+          fi
+          sudo apt-get install -y "./$DEB"
+          INSTALLED_VERSION="$(dpkg-query -W -f='${Version}' "$PACKAGE")"
+          if [ "$INSTALLED_VERSION" != "$VERSION" ]; then
+            echo "::error::installed $PACKAGE version is '$INSTALLED_VERSION', expected '$VERSION'"
+            exit 1
+          fi
+          test -x /usr/bin/ConsorsOffice
+          set +e
+          timeout -k 5 150 xvfb-run -a -s "-screen 0 1280x1024x24" /usr/bin/ConsorsOffice --smoke > smoke-stdout.txt 2> smoke-stderr.txt
+          CODE=$?
+          set -e
+          cat smoke-stdout.txt
+          cat smoke-stderr.txt >&2
+          if [ "$CODE" -eq 124 ]; then
+            echo "::error::Installed release binary smoke test timed out"
+            exit 1
+          fi
+          if [ "$CODE" -ne 0 ]; then
+            echo "::error::Installed release binary smoke test failed with exit code $CODE"
+            exit 1
+          fi
+          grep -q "smoke: all steps passed" smoke-stdout.txt || {
+            echo "::error::Installed release binary did not report smoke: all steps passed"
+            exit 1
+          }

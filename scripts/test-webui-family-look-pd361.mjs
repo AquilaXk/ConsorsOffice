@@ -196,7 +196,7 @@ test("PD-361: SHEET uses spreadsheet labels, BOARD omits duplicate zoom chrome, 
   assert.equal(slide.document.querySelector('#menu-bar [data-menu="format"] [data-slide-act="bring-front"]')?.hidden, false);
   assert.equal(slide.document.querySelector('#menu-bar [data-menu="slide"] [data-studio-menu-cmd="layout-margins"]'), null);
   const slideTableLabels = [...slide.document.querySelectorAll("#slide-table-dialog .dialog-label")].map((el) => el.textContent.trim());
-  assert.deepEqual(slideTableLabels.slice(0, 2), ["행 수", "열 수"]);
+  assert.deepEqual(slideTableLabels.slice(0, 2), ["열 개수:", "행 개수:"]);
 
   const koOverrides = JSON.parse(fs.readFileSync(path.join(REPO, "config/rhwp-studio-ko-overrides.json"), "utf8"));
   assert.equal(Object.values(koOverrides).includes("옅은 테두리"), true, "rhwp ko overrides patches 옅은 테두리");

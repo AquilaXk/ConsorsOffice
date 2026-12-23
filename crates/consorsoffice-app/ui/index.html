@@ -6678,26 +6678,37 @@
 
     <dialog id="pdf-splitmerge-dialog" class="tool-dialog" aria-labelledby="pdf-splitmerge-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="pdf-splitmerge-title">페이지 분할·병합</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row">
-            <label class="dialog-label" for="pdf-splitmerge-mode">작업</label>
-            <select id="pdf-splitmerge-mode" class="sb-combo dialog-select">
-              <option value="merge" selected>다른 PDF 병합</option>
-              <option value="range">페이지 범위로 분할</option>
-              <option value="each">페이지별로 분할</option>
-            </select>
-          </div>
-          <div class="dialog-row">
-            <label class="dialog-label" for="pdf-splitmerge-range">페이지 범위</label>
-            <input id="pdf-splitmerge-range" class="dialog-text-input" type="text" placeholder="1-3, 5, 7-" autocomplete="off" disabled />
-          </div>
-          <p id="pdf-splitmerge-error" class="dialog-pdf-note" role="alert" hidden></p>
+        <div class="dialog-title"><span id="pdf-splitmerge-title">PDF 병합</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-tabs" role="tablist" aria-label="PDF 분할·병합">
+          <button type="button" class="dialog-tab active" role="tab" id="pdf-sm-tab-merge" aria-selected="true" aria-controls="pdf-sm-pane-merge" data-pdf-sm-tab="merge">PDF 병합</button>
+          <button type="button" class="dialog-tab" role="tab" id="pdf-sm-tab-split" aria-selected="false" aria-controls="pdf-sm-pane-split" tabindex="-1" data-pdf-sm-tab="split">PDF 나누기</button>
         </div>
+        <div class="dialog-body pdf-sm-pane" id="pdf-sm-pane-merge" role="tabpanel" aria-labelledby="pdf-sm-tab-merge" data-pdf-sm-pane="merge">
+          <div class="dialog-row pdf-sm-row"><label class="dialog-label" for="pdf-merge-files">병합 파일:</label><input id="pdf-merge-files" class="dialog-text-input" type="text" readonly /><button id="btn-pdf-merge-browse" type="button" class="dialog-btn">찾아보기</button></div>
+          <div class="dialog-row pdf-sm-row"><label class="dialog-label" for="pdf-merge-savename">저장 파일명:</label><input id="pdf-merge-savename" class="dialog-text-input" type="text" autocomplete="off" /></div>
+          <div class="dialog-row pdf-sm-row"><label class="dialog-label" for="pdf-merge-location">저장 위치:</label><input id="pdf-merge-location" class="dialog-text-input" type="text" readonly value="원본 폴더" /></div>
+          <div class="dialog-row pdf-sm-row pdf-sm-insert"><span class="dialog-label" id="pdf-merge-insert-label">삽입 위치</span><div class="dialog-radio-group" role="radiogroup" aria-labelledby="pdf-merge-insert-label"><label class="dialog-checkbox"><input id="pdf-merge-first" type="radio" name="pdf-merge-insert" value="first" disabled />처음</label><label class="dialog-checkbox"><input id="pdf-merge-last" type="radio" name="pdf-merge-insert" value="last" checked />마지막</label></div></div>
+        </div>
+        <div class="dialog-body pdf-sm-pane" id="pdf-sm-pane-split" role="tabpanel" aria-labelledby="pdf-sm-tab-split" data-pdf-sm-pane="split" hidden>
+          <div class="dialog-row pdf-sm-row"><label class="dialog-label" for="pdf-split-filename">파일명</label><input id="pdf-split-filename" class="dialog-text-input" type="text" readonly /></div>
+          <div class="dialog-row pdf-sm-row"><label class="dialog-label" for="pdf-split-location">저장 위치</label><div class="pdf-sm-location"><input id="pdf-split-location" class="dialog-text-input" type="text" readonly value="원본 폴더" /><button id="btn-pdf-split-browse" type="button" class="dialog-btn">찾아보기</button></div></div>
+          <div class="dialog-section-title pdf-sm-section">PDF 나누기 옵션</div>
+          <div class="dialog-row pdf-sm-row pdf-sm-option"><label class="dialog-checkbox"><input id="pdf-split-page-radio" type="radio" name="pdf-split-kind" value="range" checked />원본 PDF에서 나누기 할 페이지 번호나 범위를 입력하세요</label></div>
+          <div class="dialog-row pdf-sm-row"><input id="pdf-splitmerge-range" class="dialog-text-input" type="text" placeholder="예) 1, 3, 5-7" autocomplete="off" aria-label="페이지 범위" /></div>
+          <div class="dialog-row pdf-sm-row pdf-sm-option"><label class="dialog-checkbox"><input id="pdf-split-delete-radio" type="radio" name="pdf-split-kind" value="delete" disabled />원본 PDF에서 삭제할 페이지 번호나 범위를 입력하세요</label></div>
+          <div class="dialog-row pdf-sm-row"><input id="pdf-split-delete-range" class="dialog-text-input" type="text" placeholder="예) 1, 3, 5-7" autocomplete="off" disabled aria-label="삭제할 페이지 범위" /></div>
+          <div class="dialog-row pdf-sm-row"><label class="dialog-checkbox"><input id="pdf-split-individual" type="checkbox" />페이지별로 개별 파일로 저장</label></div>
+        </div>
+        <p id="pdf-splitmerge-error" class="dialog-pdf-note" role="alert" hidden></p>
         <div class="dialog-footer">
-          <button id="btn-pdf-splitmerge-run" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-pdf-splitmerge-run" type="button" class="dialog-btn dialog-btn-primary">실행</button>
         </div>
+        <select id="pdf-splitmerge-mode" hidden>
+          <option value="merge" selected>PDF 병합</option>
+          <option value="range">페이지 범위로 나누기</option>
+          <option value="each">페이지별로 나누기</option>
+        </select>
       </div>
     </template></dialog>
 
@@ -7109,17 +7120,20 @@
     <dialog id="slide-table-dialog" class="tool-dialog" aria-labelledby="slide-table-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-table-dialog-title">표 삽입</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="slide-table-rows">행 수</label><input id="slide-table-rows" type="number" min="1" max="64" step="1" value="3" class="dialog-input" /><label class="dialog-label" for="slide-table-cols">열 수</label><input id="slide-table-cols" type="number" min="1" max="32" step="1" value="3" class="dialog-input" /></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="slide-table-header" type="checkbox" checked /> 머리글 행 강조</label><span class="dialog-label">머리글 색</span><div id="slide-table-fill-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="머리글 색" aria-label="머리글 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-table-fill" type="color" value="#dbeafe" aria-label="머리글 색" /><div id="slide-table-fill-palette" class="sb-hl-palette" hidden></div></div></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-table-x">가로 위치</label><input id="slide-table-x" type="number" min="0" max="960" step="1" value="240" class="dialog-input" /><label class="dialog-label" for="slide-table-y">세로 위치</label><input id="slide-table-y" type="number" min="0" max="596" step="1" value="200" class="dialog-input" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-table-w">너비</label><input id="slide-table-w" type="number" min="24" max="960" step="1" value="420" class="dialog-input" /><label class="dialog-label" for="slide-table-h">높이</label><input id="slide-table-h" type="number" min="20" max="596" step="1" value="160" class="dialog-input" /></div>
+        <div class="dialog-body slide-table-body">
+          <div class="dialog-row slide-table-row"><label class="dialog-label" for="slide-table-cols">열 개수:</label><input id="slide-table-cols" type="number" min="1" max="32" step="1" value="3" class="dialog-input" /></div>
+          <div class="dialog-row slide-table-row"><label class="dialog-label" for="slide-table-rows">행 개수:</label><input id="slide-table-rows" type="number" min="1" max="64" step="1" value="3" class="dialog-input" /></div>
+          <div class="slide-table-extra" hidden>
+            <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="slide-table-header" type="checkbox" checked /> 머리글 행 강조</label><span class="dialog-label">머리글 색</span><div id="slide-table-fill-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="머리글 색" aria-label="머리글 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-table-fill" type="color" value="#dbeafe" aria-label="머리글 색" /><div id="slide-table-fill-palette" class="sb-hl-palette" hidden></div></div></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-table-x">가로 위치</label><input id="slide-table-x" type="number" min="0" max="960" step="1" value="240" class="dialog-input" /><label class="dialog-label" for="slide-table-y">세로 위치</label><input id="slide-table-y" type="number" min="0" max="596" step="1" value="200" class="dialog-input" /></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-table-w">너비</label><input id="slide-table-w" type="number" min="24" max="960" step="1" value="420" class="dialog-input" /><label class="dialog-label" for="slide-table-h">높이</label><input id="slide-table-h" type="number" min="20" max="596" step="1" value="160" class="dialog-input" /></div>
+          </div>
           <p id="slide-table-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-table-delete" type="button" class="dialog-btn" hidden>개체 삭제</button>
-          <button id="btn-slide-table-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-slide-table-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -7559,24 +7573,22 @@
     <dialog id="slide-size-dialog" class="tool-dialog" aria-labelledby="slide-size-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-size-dialog-title">슬라이드 크기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="slide-size-kind">슬라이드 크기 지정(<span class="dialog-key">S</span>)</label><select id="slide-size-kind" class="sb-combo dialog-select" data-accesskey="s"></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-size-w">너비(<span class="dialog-key">W</span>)</label><input id="slide-size-w" type="number" min="2.54" max="142.24" step="0.01" value="33.87" class="dialog-input" data-accesskey="w" /><span class="dialog-unit">cm</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-size-h">높이(<span class="dialog-key">E</span>)</label><input id="slide-size-h" type="number" min="2.54" max="142.24" step="0.01" value="19.05" class="dialog-input" data-accesskey="e" /><span class="dialog-unit">cm</span></div>
-          <fieldset class="dialog-group">
-            <legend>방향</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-size-landscape" type="radio" name="slide-size-orientation" value="landscape" checked data-accesskey="l" /><span>가로(<span class="dialog-key">L</span>)</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-size-portrait" type="radio" name="slide-size-orientation" value="portrait" data-accesskey="p" /><span>세로(<span class="dialog-key">P</span>)</span></label></div>
-          </fieldset>
-          <fieldset class="dialog-group">
+        <div class="dialog-body slide-size-body">
+          <div class="dialog-section-title slide-size-heading">슬라이드</div>
+          <div class="dialog-row slide-size-row"><label class="dialog-label" for="slide-size-kind">크기:</label><select id="slide-size-kind" class="sb-combo dialog-select" data-accesskey="s"></select></div>
+          <div class="dialog-row slide-size-row"><label class="dialog-label" for="slide-size-w">너비:</label><input id="slide-size-w" type="number" min="2.54" max="142.24" step="0.01" value="33.87" class="dialog-input" data-accesskey="w" /><span class="dialog-unit">cm</span></div>
+          <div class="dialog-row slide-size-row"><label class="dialog-label" for="slide-size-h">높이:</label><input id="slide-size-h" type="number" min="2.54" max="142.24" step="0.01" value="19.05" class="dialog-input" data-accesskey="e" /><span class="dialog-unit">cm</span></div>
+          <div class="dialog-row slide-size-row"><label class="dialog-label" for="slide-size-start">시작 번호:</label><input id="slide-size-start" type="number" min="1" max="9999" step="1" value="1" class="dialog-input" /></div>
+          <div class="dialog-row slide-size-row slide-size-direction-row"><span class="dialog-label" id="slide-size-direction-label">방향:</span><div class="dialog-radio-group slide-size-direction" role="radiogroup" aria-labelledby="slide-size-direction-label"><label class="dialog-checkbox"><input id="slide-size-landscape" type="radio" name="slide-size-orientation" value="landscape" checked data-accesskey="l" />가로</label><label class="dialog-checkbox"><input id="slide-size-portrait" type="radio" name="slide-size-orientation" value="portrait" data-accesskey="p" />세로</label></div></div>
+          <fieldset class="dialog-group" hidden>
             <legend>개체 맞춤</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-size-fit-maximize" type="radio" name="slide-size-fit" value="maximize" checked /><span>최대화</span></label><label class="dialog-checkbox"><input id="slide-size-fit-ensure" type="radio" name="slide-size-fit" value="ensure" /><span>맞춤 확인</span></label></div>
           </fieldset>
           <p id="slide-size-status" class="dialog-pdf-note" role="status"></p>
         </div>
-        <div class="dialog-footer">
-          <button id="btn-slide-size-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        <div class="dialog-footer slide-size-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-slide-size-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

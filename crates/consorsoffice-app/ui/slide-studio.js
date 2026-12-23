@@ -135,7 +135,7 @@
     // `run(act)` for its menu items, `bind()` and `closeAll()`. `ops` is what they take from the studio.
     const ops = {
       endShow: () => endShow(), stepShow: (forward) => (forward ? advance() : retreat()), showPlace: () => ({ index: showIdx, count: deck.length, atFirst: prevShown(showIdx - 1) < 0, atLast: nextShown(showIdx + 1) >= deck.length }),
-      goToSlide: (idx) => goTo(idx), moveSlide: (from, to) => moveSlide(from, to), applyDeckChange: (change) => applyDeckChange(change), setDeckSize: (...a) => setDeckSize(...a), startShow: (...a) => startShow(...a),
+      goToSlide: (idx) => goTo(idx), moveSlide: (from, to) => moveSlide(from, to), applyDeckChange: (change) => applyDeckChange(change), setDeckSize: (...a) => setDeckSize(...a), setDeckNumberStart: (...a) => setDeckNumberStart(...a), startShow: (...a) => startShow(...a),
       renderThumbs: () => renderThumbs(getActiveSlideIndex()),
       buildFrame: (slide, idx) => buildSlideFrame(slide, idx), paintTransition: (frame, slide, options) => paintTransition(frame, slide, options), deckAspect: () => deckAspect(), deckOrientation: () => deckOrientation(),
     };
@@ -317,6 +317,21 @@
       deck.forEach((s) => {
         s.aspect = value;
         s.orientation = nextOrientation;
+      });
+      getPanels().renderSlideDeck(getActiveSlideIndex());
+      noteActivity();
+      return true;
+    }
+
+    // The first number of the deck (슬라이드 크기 ▸ 시작 번호): every slide carries the deck's value, as it does the aspect ratio.
+    function setDeckNumberStart(value, options = {}) {
+      const n = Math.trunc(Number(value));
+      if (!Number.isInteger(n) || n < 1 || n > 9999) return false;
+      const current = Number.isInteger(deck[0]?.numberStart) && deck[0].numberStart >= 1 ? deck[0].numberStart : 1;
+      if (n === current) return true;
+      if (options.recordUndo !== false) pushUndoSnapshot(false);
+      deck.forEach((s) => {
+        s.numberStart = n;
       });
       getPanels().renderSlideDeck(getActiveSlideIndex());
       noteActivity();
@@ -966,6 +981,7 @@
       moveDown,
       setDeckAspect,
       setDeckSize,
+      setDeckNumberStart,
       cycleDeckAspect,
       toggleDeckOrientation,
       appendLink,

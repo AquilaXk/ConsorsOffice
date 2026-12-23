@@ -149,6 +149,8 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 - **저장 상태(C30)**: 타이틀바 파일명 옆 `#eo-titlebar-save-state`와 상태바 오른쪽 `#status-save-state`가 같은 문구(`저장됨`·`저장 중`·`저장 안 됨`)를 씁니다. 상태는 `#app[data-save-state="saved|saving|unsaved"]`와 맞춥니다. `#status-save-time`은 저장된 상태에서만 보이고 `YYYY.M.D. 오전/오후 H:MM에 마지막으로 저장되었습니다.` 형식으로 로컬 마지막 저장 시각을 표시합니다. 클라우드 저장 시각·드라이브 문구는 넣지 않습니다. 글자 크기·색은 `--statusbar-font-size`·`--ui-text-muted`를 그대로 쓰고, 타이틀바 저장 상태는 `--ui-text-muted`만 씁니다.
 - **포커스(C27)**: 리본 버튼 클릭은 자기 자신으로 포커스를 옮겨 대화상자를 닫을 때 그 버튼으로 돌아갑니다. `sheet-dialog-kit.js`의 `openDialog`/`closeDialog`는 연 자리(`_eoFocusReturn`)를 기억해 닫힘에서 포커스가 대화상자 안에 남거나 사라지면 연 자리로 돌리고, 연 자리가 없으면 고른 리본 탭으로 돌립니다. DOC 페이지 설정은 숨은 네이티브 콤보가 아니라 보이는 `.custom-select-trigger`로 포커스를 보냅니다. 리본 명령 상태를 지켜보는 `ribbon-chrome.js` 관찰자는 상태바 안 속성 변화를 무시해 저장 시각 표시 갱신이 리본 체크박스를 옛 값으로 되돌리지 않게 합니다. 시트 열 너비 조절의 `eo-doc-mutated` 알림은 실제 `Event` 인스턴스로 보냅니다.
 
+- **모달 전수 매칭 5배치(PD-582)**: PDF 분할·병합(`#pdf-splitmerge-dialog`, 480×270 두 패널), 슬라이드 크기(`#slide-size-dialog`, 380×322·시작 번호), 표 삽입(`#slide-table-dialog`, 236×146)은 `tokens.css`의 `--modal-pdf-*`·`--modal-size-*`·`--modal-table-*` 치수 토큰과 기존 부품 키트 클래스만 쓴다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
+
 ## 5. 새 화면을 만들 때
 
 1. 색은 위 토큰만, 간격·반경은 `--space-*`·`--radius-*`.

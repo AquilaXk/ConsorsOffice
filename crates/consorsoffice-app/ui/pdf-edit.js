@@ -149,11 +149,55 @@
       error.hidden = !text;
     }
 
+    function currentFileName() {
+      const status = (document.getElementById("status-doc-filename")?.textContent || "").split(" —")[0].trim();
+      if (status) return status;
+      const title = (document.getElementById("eo-titlebar-filename")?.textContent || "").trim();
+      return title && title !== "제목 없음" ? title : "문서.pdf";
+    }
+
+    function defaultMergeName(fileName) {
+      const stem = fileName.replace(/\.[^.]+$/, "");
+      return stem + "_병합.pdf";
+    }
+
+    function showMode(mode) {
+      const isMerge = mode === "merge";
+      const title = field("pdf-splitmerge-title");
+      if (title) title.textContent = isMerge ? "PDF 병합" : "PDF 나누기";
+      for (const tab of document.querySelectorAll("#pdf-splitmerge-dialog [data-pdf-sm-tab]")) {
+        const active = (tab.dataset.pdfSmTab === "merge") === isMerge;
+        tab.classList.toggle("active", active);
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        tab.tabIndex = active ? 0 : -1;
+      }
+      for (const pane of document.querySelectorAll("#pdf-splitmerge-dialog [data-pdf-sm-pane]")) {
+        pane.hidden = (pane.dataset.pdfSmPane === "merge") !== isMerge;
+      }
+      if (!isMerge) {
+        const individual = field("pdf-split-individual");
+        const pageRadio = field("pdf-split-page-radio");
+        const deleteRadio = field("pdf-split-delete-radio");
+        if (individual) individual.checked = mode === "each";
+        if (pageRadio) pageRadio.checked = mode !== "each";
+        if (deleteRadio) deleteRadio.checked = false;
+      }
+    }
+
     function syncMode() {
       const mode = field("pdf-splitmerge-mode").value;
+      showMode(mode);
       const range = field("pdf-splitmerge-range");
-      range.disabled = mode !== "range";
+      if (range) range.disabled = mode !== "range";
+      const deleteRange = field("pdf-split-delete-range");
+      if (deleteRange) deleteRange.disabled = true;
       showError("");
+    }
+
+    function setMode(mode) {
+      const select = field("pdf-splitmerge-mode");
+      if (select && select.value !== mode) select.value = mode;
+      syncMode();
     }
 
     function confirmChoice() {
@@ -173,6 +217,17 @@
       const dialog = field("pdf-splitmerge-dialog");
       field("pdf-splitmerge-mode").addEventListener("change", syncMode);
       field("btn-pdf-splitmerge-run").addEventListener("click", confirmChoice);
+      for (const tab of dialog.querySelectorAll("[data-pdf-sm-tab]")) {
+        tab.addEventListener("click", () => {
+          if (tab.dataset.pdfSmTab === "merge") setMode("merge");
+          else setMode(field("pdf-split-individual")?.checked ? "each" : "range");
+        });
+      }
+      field("pdf-split-page-radio")?.addEventListener("change", () => { if (!field("pdf-split-individual")?.checked) setMode("range"); });
+      field("pdf-split-individual")?.addEventListener("change", () => setMode(field("pdf-split-individual").checked ? "each" : "range"));
+      // 찾아보기: the shell opens its native picker when the choice is executed, so browse starts the same flow.
+      field("btn-pdf-merge-browse")?.addEventListener("click", confirmChoice);
+      field("btn-pdf-split-browse")?.addEventListener("click", confirmChoice);
       // Close button, 취소 and Esc end the dialog without a choice.
       dialog.addEventListener("close", () => finishChoice(null));
       for (const closer of dialog.querySelectorAll("[data-dialog-close]")) closer.addEventListener("click", () => finishChoice(null));
@@ -187,6 +242,11 @@
       const mode = field("pdf-splitmerge-mode");
       mode.value = "merge";
       host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(mode);
+      const name = currentFileName();
+      if (field("pdf-merge-files")) field("pdf-merge-files").value = name;
+      if (field("pdf-merge-savename")) field("pdf-merge-savename").value = defaultMergeName(name);
+      if (field("pdf-split-filename")) field("pdf-split-filename").value = name;
+      if (field("pdf-split-individual")) field("pdf-split-individual").checked = false;
       field("pdf-splitmerge-range").value = "";
       syncMode();
       return new Promise((resolve) => {

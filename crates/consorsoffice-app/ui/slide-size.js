@@ -27,12 +27,18 @@
       kit.setChecked("slide-size-portrait", orientation === "portrait");
     }
 
+    const numberStartNow = () => {
+      const n = Number(deps.slideDeckState?.[0]?.numberStart);
+      return Number.isInteger(n) && n >= 1 && n <= 9999 ? n : 1;
+    };
+
     function open() {
       const aspect = ops.deckAspect();
       const orientation = ops.deckOrientation();
       kit.fillOptions("slide-size-kind", PRESET_ITEMS);
       kit.setSelect("slide-size-kind", size.customSizeOf(aspect) ? "custom" : aspect);
       kit.note("slide-size-status", "");
+      kit.setVal("slide-size-start", String(numberStartNow()));
       show(aspect, orientation);
       kit.openDialog(DIALOG);
       $("btn-slide-size-ok")?.focus?.();
@@ -69,6 +75,12 @@
     function apply() {
       const w = Number(kit.val("slide-size-w"));
       const h = Number(kit.val("slide-size-h"));
+      const startRaw = String(kit.val("slide-size-start")).trim();
+      const start = Number(startRaw);
+      if (!Number.isInteger(start) || start < 1 || start > 9999) {
+        kit.note("slide-size-status", "시작 번호는 1~9999 사이의 정수여야 합니다");
+        return;
+      }
       const wire = Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 ? size.wireOfSize(w, h) : null;
       if (!wire) {
         const [lo, hi] = limitsCm();
@@ -79,9 +91,11 @@
       const nextOrient = h > w ? "portrait" : "landscape";
       const newStage = size.stageSizeOf(wire, nextOrient);
       const fitMode = kit.checked("slide-size-fit-ensure") ? "ensure" : "maximize";
+      const sizeChanged = wire !== ops.deckAspect() || nextOrient !== ops.deckOrientation();
+      const numberChanged = start !== numberStartNow();
       kit.closeDialog(DIALOG);
-      if (wire === ops.deckAspect() && nextOrient === ops.deckOrientation()) return;
-      if (fitMode === "ensure" && (oldStage.w !== newStage.w || oldStage.h !== newStage.h)) {
+      if (!sizeChanged && !numberChanged) return;
+      if (fitMode === "ensure" && sizeChanged && (oldStage.w !== newStage.w || oldStage.h !== newStage.h)) {
         deps.pushUndoSnapshot?.(false);
         const scale = Math.min(newStage.w / oldStage.w, newStage.h / oldStage.h);
         const dx = (newStage.w - oldStage.w * scale) / 2;
@@ -99,9 +113,11 @@
           scaleList(s.masterElements);
         }
         ops.setDeckSize(wire, nextOrient, { recordUndo: false });
+        if (numberChanged) ops.setDeckNumberStart?.(start, { recordUndo: false });
         return;
       }
-      ops.setDeckSize(wire, nextOrient);
+      if (sizeChanged) ops.setDeckSize(wire, nextOrient);
+      if (numberChanged) ops.setDeckNumberStart?.(start, { recordUndo: !sizeChanged });
     }
 
     function run(act) {

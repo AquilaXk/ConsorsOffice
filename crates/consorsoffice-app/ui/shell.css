@@ -1267,8 +1267,41 @@
 #slide-layout-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; }
 #slide-fmt-dialog { width: min(560px, calc(100vw - 32px)); }
 #slide-wa-dialog { width: min(520px, calc(100vw - 32px)); }
-#slide-shape-dialog, #slide-table-dialog, #slide-chart-dialog, #slide-image-dialog { width: min(440px, calc(100vw - 32px)); overflow: visible; }
-#slide-layout-dialog .dialog-label, #slide-shape-dialog .dialog-label, #slide-table-dialog .dialog-label, #slide-chart-dialog .dialog-label, #slide-image-dialog .dialog-label { width: 68px; min-width: 68px; flex-shrink: 0; }
+#slide-shape-dialog, #slide-chart-dialog, #slide-image-dialog { width: min(440px, calc(100vw - 32px)); overflow: visible; }
+#slide-layout-dialog .dialog-label, #slide-shape-dialog .dialog-label, #slide-chart-dialog .dialog-label, #slide-image-dialog .dialog-label { width: 68px; min-width: 68px; flex-shrink: 0; }
+/* 모달 전수 매칭 배치 5(PD-582): PDF 분할·병합(두 창 480×270), 슬라이드 크기(380×322), 표 삽입(236×146). */
+#pdf-splitmerge-dialog { width: min(var(--modal-pdf-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#pdf-splitmerge-dialog .dialog-wrap { min-height: var(--modal-pdf-dialog-height); display: flex; flex-direction: column; }
+#pdf-splitmerge-dialog .dialog-tabs { margin: var(--space-3) var(--dialog-padding) 0; }
+#pdf-splitmerge-dialog .dialog-body { flex: 1 1 auto; padding: var(--space-2) var(--dialog-padding) 0; }
+#pdf-splitmerge-dialog .pdf-sm-row { gap: var(--space-4); margin-bottom: var(--space-1); }
+#pdf-splitmerge-dialog .pdf-sm-row .dialog-label { width: var(--modal-pdf-label-width); min-width: var(--modal-pdf-label-width); flex: none; text-align: left; }
+#pdf-splitmerge-dialog .pdf-sm-row .dialog-text-input { flex: 1 1 auto; width: auto; min-width: 0; }
+#pdf-splitmerge-dialog .pdf-sm-row .dialog-btn { flex: none; }
+#pdf-splitmerge-dialog .dialog-footer .dialog-btn { min-width: var(--modal-pdf-button-width); }
+#pdf-splitmerge-dialog .pdf-sm-location { display: flex; align-items: center; gap: var(--space-4); flex: 1 1 auto; min-width: 0; }
+#pdf-splitmerge-dialog .pdf-sm-insert { margin-top: var(--space-4); }
+#pdf-splitmerge-dialog .dialog-radio-group { display: flex; align-items: center; gap: var(--space-6); }
+#pdf-splitmerge-dialog .dialog-section-title { margin-bottom: var(--space-2); }
+#pdf-splitmerge-dialog .pdf-sm-option .dialog-checkbox { min-width: 0; }
+#pdf-splitmerge-dialog > .dialog-wrap > .dialog-pdf-note { margin: 0; padding: 0 var(--dialog-padding) var(--space-2); }
+#slide-size-dialog { width: min(var(--modal-size-dialog-width), calc(100vw - 32px)); }
+#slide-size-dialog .dialog-wrap { min-height: var(--modal-size-dialog-height); display: flex; flex-direction: column; }
+#slide-size-dialog .slide-size-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-10) var(--space-2); }
+#slide-size-dialog .slide-size-heading { margin: 0; color: var(--color-text); font-weight: bold; }
+#slide-size-dialog .slide-size-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--modal-size-field-width) var(--space-8); align-items: center; gap: var(--space-4); margin: 0; }
+#slide-size-dialog .slide-size-row .dialog-label { width: auto; min-width: 0; padding-left: var(--space-8); text-align: left; }
+#slide-size-dialog .slide-size-row > .eo-stepper { width: var(--modal-size-field-width); }
+#slide-size-dialog .slide-size-row > .custom-select.dialog-select { grid-column: 2 / 4; justify-self: end; width: var(--modal-size-combo-width); }
+#slide-size-dialog .slide-size-direction { grid-column: 2 / 4; justify-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+#slide-size-dialog .slide-size-footer { padding: 0 var(--space-10) var(--space-6); gap: var(--space-3); }
+#slide-size-dialog .slide-size-footer .dialog-btn { min-width: var(--modal-size-button-width); }
+#slide-table-dialog { width: min(var(--modal-table-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#slide-table-dialog .dialog-wrap { min-height: var(--modal-table-dialog-height); display: flex; flex-direction: column; }
+#slide-table-dialog .slide-table-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-10) 0; }
+#slide-table-dialog .slide-table-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--modal-table-field-width); align-items: center; gap: var(--space-4); margin: 0; }
+#slide-table-dialog .slide-table-row .dialog-label { width: auto; min-width: 0; text-align: left; }
+#slide-table-dialog .slide-table-row > .eo-stepper { width: var(--modal-table-field-width); }
 #slide-shape-dialog .dialog-text-input, #slide-chart-dialog .dialog-text-input, #slide-image-dialog .dialog-text-input { flex: 1; min-width: 0; }
 .slide-chart-series-row { align-items: flex-start; }
 #doc-chart-series, #slide-chart-series { height: auto; min-height: 60px; padding: var(--space-2) var(--space-3); resize: vertical; font: inherit; font-size: var(--font-size-sm); }

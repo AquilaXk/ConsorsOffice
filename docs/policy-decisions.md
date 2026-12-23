@@ -9864,3 +9864,17 @@
 - **Alternatives rejected** 배치 2 전체 대화상자를 한 번에 다시 그리기(범위 초과와 회귀 위험), 미지원 연산·방향을 동작 없이 보이기, 숨긴 선택 상자를 없애 기존 시험·호출부를 모두 고치기, QA 대기 중인 셀 서식 대화상자까지 손대기.
 - **Verified by** `node --test` 관련 45파일 475건 통과(붙여넣기·정렬·슬라이드 25파일·디자인 가드·테마·PDF 편집 등, `.scratch/related-tests.log`·`.scratch/related-tests-2.log`), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 584e3f125ed3539c048d0a70ca8482e600fcce13 HEAD`, WebKit 라이트·다크 1x/2x 캡처 20케이스와 레이아웃 실측 위반 0(`.scratch/shots/after-layout-check.json`). 전체 Node 스위트는 시작 시 load 30 초과로 보류.
 - **Revisit when** 붙여넣기 연산·메모/조건부 서식 붙여넣기를 엔진이 지원하거나, 가로 정렬을 지원하거나, 슬라이드 미리 보기를 실제 슬라이드 렌더로 바꿀 때.
+## PD-582: SLIDE·PDF 남은 대화상자 1:1 배치 — PDF 분할·병합 두 창, 슬라이드 크기, 표 삽입
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,tokens.css,pdf-edit.js,slide-size.js,slide-studio.js,slide-ext.js}`, 시험: `scripts/{test-webui-modal-slide-pdf-pd582.mjs,test-webui-pdf-edit.mjs,test-webui-family-look-pd361.mjs,node-test-weights.json}`, 문서: `docs/{policy-decisions.md,design-system.md}`, 보고서: `.scratch/report-modal-slide-pdf.md`.
+- **Context** 배치 2 census에서 SLIDE·PDF 남은 대화상자 중 구조·치수 차이가 큰 세 곳은 PDF 페이지 분할·병합(참조 480×270 창 2종과 달리 460px 한 창의 작업 콤보), 슬라이드 크기(참조 380×322·시작 번호 있음, 우리 460×327·시작 번호 없음·개체 맞춤 있음), 표 삽입(참조 236×146 두 필드, 우리 440×230 머리글·위치·크기·색)이었다.
+- **Decision (`PD-582`)**
+  1. **PDF 분할·병합**: `#pdf-splitmerge-dialog`를 480×270으로 맞추고 참조 창 2종에 대응하는 `PDF 병합`·`PDF 나누기` 패널을 둔다. 제목은 패널에 따라 `PDF 병합`·`PDF 나누기`로 바뀌며, 병합은 `병합 파일:`·`저장 파일명:`·`저장 위치:`·`삽입 위치`(처음 비활성·마지막 선택)·`찾아보기`·`취소`·`실행`, 나누기는 `파일명`·`저장 위치`·`PDF 나누기 옵션`·나누기/삭제 라디오(삭제는 엔진 미지원으로 비활성)·페이지 범위 입력(`예) 1, 3, 5-7`)·`페이지별로 개별 파일로 저장` 체크·`취소`·`실행`을 둔다. 숨긴 작업 선택 상자는 기존 호출부 호환용으로 남긴다.
+  2. **슬라이드 크기**: `#slide-size-dialog`를 380×322로 맞추고 `슬라이드` 제목 아래 `크기:`·`너비:`·`높이:`·`시작 번호:`·`방향:`(가로·세로 세로 배치)과 `취소`·`확인` 단추를 참조 위치에 둔다. `시작 번호`는 1~9999 정수만 받아 슬라이드마다 저장하고 바닥글 번호 시작값에 반영한다. 참조에 없는 `개체 맞춤`은 기존 호출부·시험 호환용 숨긴 상태 홀더로 남긴다.
+  3. **표 삽입**: `#slide-table-dialog`를 236×146으로 맞추고 `열 개수:`·`행 개수:` 두 줄만 보여 준다. 기존 머리글·위치·크기·색 입력은 동작과 기존 시험을 위해 숨긴 상태 홀더로 남긴다.
+  4. **치수 토큰**: `tokens.css`에 `--modal-pdf-*`·`--modal-size-*`·`--modal-table-*`를 더하고 창 폭·높이·라벨 열·단추 폭은 참조 실측값, 색·글꼴·간격·컨트롤 24px·글자 12px는 기존 토큰을 쓰는다.
+- **Why** 남은 대화상자 중 창 크기와 구조가 가장 크게 다른 세 곳을 참조 창 구조·치수에 맞추고, 참조에 있던 파일 이름·저장 위치·삽입 위치·시작 번호를 보여 주며, 기존 명령·시험 호환은 숨긴 상태 홀더로 유지한다.
+- **Trade-offs** 참조는 분할·병합이 별도 창 2종이고 우리는 한 명령·한 대화상자에 탭을 둔다. 찾아보기는 실행할 때 셸의 기본 선택 창을 여는 흐름에 연결해 저장 위치를 먼저 고르는 참조와 다르고, 저장 파일명·위치는 표시용이며 셸이 실제 이름·폴더를 정한다. 페이지 삭제 나누기와 `처음` 삽입 위치는 엔진이 지원하지 않아 비활성이다. 표 삽입의 머리글·위치·크기·색은 참조 창에 없어 화면에서 숨겼고, 32px 참조 단추는 컴팩트 24px 토큰과 12px 간격을 유지한다. 라벨 시작 x좌표와 PDF 나누기 패널의 들여쓰기는 참조와 몇 px 차이가 남는다.
+- **Alternatives rejected** 참조 창 2종을 별도 명령·대화상자로 쪼개기(기존 메뉴·호출부 호환 파괴), 미지원 페이지 삭제·처음 삽입을 동작 없이 활성으로 보이기, 기존 위치·크기·색 입력을 없애 기존 시험·편집 흐름 깨기, 참조 32px 단추와 12~14px 글꼴을 그대로 복제하기(컴팩트 규격 이탈).
+- **Verified by** `node --test` 관련 시험(PD-582 신설 포함), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 584e3f125ed3539c048d0a70ca8482e600fcce13 HEAD`, WebKit 라이트·다크 1x/2x 캡처 16케이스와 레이아웃 실측 위반 0(`.scratch/shots/after-layout-check.json`). 전체 Node 스위트는 시작 시 load 30 초과로 보류.
+- **Revisit when** PDF 분할·병합을 참조처럼 별도 명령·창 2종으로 나누거나 셸이 저장 파일명·위치·삽입 위치·페이지 삭제를 받을 때, 슬라이드 개체 맞춤을 참조 창 안에 다시 노출하거나, 표 삽입의 머리글·위치·크기·색을 참조처럼 별도 속성으로 옮길 때.

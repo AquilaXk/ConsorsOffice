@@ -415,6 +415,7 @@
   "test-webui-slide-select-pd465.mjs": 35,
   "test-webui-slide-show.mjs": 47,
   "test-webui-slide-size-pd402.mjs": 23,
+  "test-webui-modal-slide-pdf-pd582.mjs": 5,
   "test-webui-slide-style-alignment.mjs": 1,
   "test-webui-slide-table-merge-pd402.mjs": 19,
   "test-webui-storage-migration-pd533.mjs": 10,

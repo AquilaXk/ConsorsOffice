@@ -178,10 +178,13 @@ test("페이지 분할·병합 opens the tool dialog on the opened file and merg
   await flushAsyncTurns(12);
   const dialog = dialogOf(document);
   assert.equal(dialog.open, true);
-  assert.equal(document.getElementById("pdf-splitmerge-title").textContent, "페이지 분할·병합");
-  assert.equal(dialog.querySelector('#pdf-splitmerge-mode option[value="range"]').textContent, "페이지 범위로 분할");
-  assert.equal(dialog.querySelector('#pdf-splitmerge-mode option[value="each"]').textContent, "페이지별로 분할");
-  assert.equal(dialog.querySelector('label[for="pdf-splitmerge-range"]').textContent, "페이지 범위");
+  assert.equal(document.getElementById("pdf-splitmerge-title").textContent, "PDF 병합");
+  assert.equal(dialog.querySelector('#pdf-splitmerge-mode option[value="range"]').textContent, "페이지 범위로 나누기");
+  assert.equal(dialog.querySelector('#pdf-splitmerge-mode option[value="each"]').textContent, "페이지별로 나누기");
+  assert.equal(document.getElementById("pdf-splitmerge-range").getAttribute("aria-label"), "페이지 범위");
+  assert.equal(dialog.querySelector('label[for="pdf-merge-files"]').textContent, "병합 파일:");
+  assert.equal(dialog.querySelector("#pdf-sm-pane-merge").hidden, false);
+  assert.equal(dialog.querySelector("#pdf-sm-pane-split").hidden, true);
   assert.equal(document.getElementById("pdf-page-indicator").textContent, "페이지 1 / 1");
   assert.doesNotMatch(dialog.textContent, /쪽/);
   assert.equal(named("pdf_edit_split_merge").length, 0, "nothing is done before the dialog is confirmed");

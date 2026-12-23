@@ -146,6 +146,20 @@
   --slide-footer-preview-height: 127px;
   --dialog-viewport-inset: 32px;
 
+  /* 모달 전수 매칭 배치 5(PD-582): PDF 분할·병합(창 2종 480×270), 슬라이드 크기(380×322), 표 삽입(236×146). */
+  --modal-pdf-dialog-width: 480px;
+  --modal-pdf-dialog-height: 270px;
+  --modal-pdf-label-width: 76px;
+  --modal-pdf-button-width: 94px;
+  --modal-size-dialog-width: 380px;
+  --modal-size-dialog-height: 322px;
+  --modal-size-field-width: 96px;
+  --modal-size-combo-width: 205px;
+  --modal-size-button-width: 114px;
+  --modal-table-dialog-width: 236px;
+  --modal-table-dialog-height: 146px;
+  --modal-table-field-width: 86px;
+
   /* 상단 리본 골격(2단계 1단계): 타이틀바 38 + 리본 탭 줄 32 + 리본 80 = 150. 기준 실측은 참조 보고서 1-1 표. */
   --ribbon-titlebar-height: 38px;
   --ribbon-tabs-height: 32px;

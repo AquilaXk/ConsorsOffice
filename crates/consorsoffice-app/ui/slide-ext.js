@@ -336,7 +336,10 @@
     const parts = [];
     if (f.date) parts.push(["date", f.date.kind === "auto" ? todayText() : f.date.text]);
     if (f.text) parts.push(["text", f.text]);
-    if (f.number) parts.push(["number", String(index + 1)]);
+    if (f.number) {
+      const start = Number.isInteger(slide?.numberStart) && slide.numberStart >= 1 && slide.numberStart <= 9999 ? slide.numberStart : 1;
+      parts.push(["number", String(index + start)]);
+    }
     return parts;
   }
 
@@ -440,6 +443,8 @@
     const out = {};
     if (res?.showLoop === true) out.showLoop = true;
     if (res?.manualAdvance === true) out.manualAdvance = true;
+    const numberStart = Math.trunc(Number(res?.numberStart));
+    if (Number.isInteger(numberStart) && numberStart >= 1 && numberStart <= 9999 && numberStart !== 1) out.numberStart = numberStart;
     const scheme = normalizeScheme(res?.colorScheme);
     if (scheme) out.colorScheme = scheme;
     // The drawing guides (PD-402): at most 64 lines inside the page cap, shown or not.

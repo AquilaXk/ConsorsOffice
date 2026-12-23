@@ -595,10 +595,11 @@ jobs:
           BUNDLES="$(node "$GITHUB_WORKSPACE/scripts/release-assets.mjs" bundles "$PLATFORM")"
           node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- node "$GITHUB_WORKSPACE/scripts/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --ci --bundles "$BUNDLES" --config "{\"version\":\"${VERSION}\",\"bundle\":{\"createUpdaterArtifacts\":true}}" -- --locked
 
-      - name: Verify the package structure (AppImage extraction, deb and rpm metadata, desktop entry, notices) and the signatures
+      - name: Verify the package structure (AppImage extraction, deb and rpm metadata, desktop entry, notices, --version and ldd) and the signatures
         env:
           PLATFORM: ${{ matrix.platform }}
-        run: node scripts/verify-linux-bundles.mjs "$PLATFORM" --signed
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/verify-linux-bundles.mjs "$PLATFORM" --signed --version "$VERSION"
 
       - name: Assert the Linux binary requires no GLIBC version above 2.35
         run: node scripts/check-linux-glibc.mjs target/release/ConsorsOffice

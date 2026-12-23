@@ -25,6 +25,8 @@ import {
   parseDpkgContents,
   parseRpmDump,
   signatureProblems,
+  verifyBundles,
+  versionProblems,
 } from "./verify-linux-bundles.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
@@ -192,6 +194,17 @@ test("ldd must resolve every shared library and cannot pass with empty or failed
   assert.match(lddProblems("libc.so.6 => /lib/libc.so.6 (0x00007f)\n", 1).join("\n"), /exited with status 1/);
 });
 
+test("--version must print one ConsorsOffice version line and match the expected version", () => {
+  assert.deepEqual(versionProblems({ status: 0, stdout: "ConsorsOffice 0.3.0\n", stderr: "" }, "0.3.0"), []);
+  assert.deepEqual(versionProblems({ status: 0, stdout: "ConsorsOffice 0.3.0-rc.1\n", stderr: "" }, "0.3.0-rc.1"), []);
+  assert.match(versionProblems({ status: 0, stdout: "ConsorsOffice 0.2.0\n", stderr: "" }, "0.3.0").join("\n"), /reported 0\.2\.0, expected 0\.3\.0/);
+  assert.match(versionProblems({ status: 1, stdout: "", stderr: "boom" }).join("\n"), /exited with status 1: boom/);
+  assert.match(versionProblems({ status: 0, stdout: "", stderr: "" }).join("\n"), /one 'ConsorsOffice <version>' line/);
+  assert.match(versionProblems({ status: 0, stdout: "ConsorsOffice 0.3.0\nwarning: extra\n", stderr: "" }).join("\n"), /one 'ConsorsOffice <version>' line/);
+  assert.match(versionProblems({ status: 0, stdout: "other 0.3.0\n", stderr: "" }).join("\n"), /unexpected version line/);
+  assert.match(versionProblems({ error: new Error("spawnSync ENOENT"), status: null }).join("\n"), /--version could not run/);
+});
+
 test("desktop-file-validate failures and a missing tool are reported as problems", () => {
   assert.deepEqual(desktopValidationProblems({ status: 0, stdout: "", stderr: "" }), []);
   const failed = desktopValidationProblems({ status: 1, stdout: "", stderr: "ConsorsOffice.desktop: error: value missing\n" }).join("\n");
@@ -290,5 +303,253 @@ test("the desktop template MimeType line matches REQUIRED_MIME_TYPES and include
     assert.ok(line.includes(`${mime};`), mime);
     const removed = rendered.replace(`${mime};`, "");
     assert.match(checkDesktopEntry(removed).join("\n"), new RegExp(`MimeType must list ${mime.replaceAll(".", "\\.")}`));
+  }
+});
+
+const TEST_LINUX_VERSION = "0.3.0";
+
+function writePackageTree(root, files) {
+  for (const [relative, text] of Object.entries(files)) {
+    const full = path.join(root, relative);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, text);
+  }
+}
+
+function fakePackageFiles(desktopText) {
+  return {
+    "usr/bin/ConsorsOffice": "binary",
+    "usr/share/applications/ConsorsOffice.desktop": desktopText,
+    "usr/share/icons/hicolor/32x32/apps/ConsorsOffice.png": "png",
+    "usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md": "notices",
+    "usr/lib/ConsorsOffice/pdf-fonts/NotoSansKR-OFL.txt": "ofl",
+  };
+}
+
+function fakeLinuxBundleRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "linux-bundles-contract-"));
+  const bundles = {
+    appimage: "ConsorsOffice_0.3.0_amd64.AppImage",
+    deb: "ConsorsOffice_0.3.0_amd64.deb",
+    rpm: "ConsorsOffice-0.3.0-1.x86_64.rpm",
+  };
+  for (const [dir, name] of Object.entries(bundles)) {
+    const full = path.join(root, "target/release/bundle", dir);
+    fs.mkdirSync(full, { recursive: true });
+    fs.writeFileSync(path.join(full, name), `${dir} bytes`);
+  }
+  return root;
+}
+
+/** Fake external tools for verifyBundles: success by default, state overrides for failure paths. */
+function fakeLinuxTools(state = {}) {
+  const desktopText = render(template);
+  const files = fakePackageFiles(desktopText);
+  const desktopDigest = sha256(desktopText);
+  const dump =
+    Object.entries(files)
+      .map(([relative]) => {
+        const digest = relative.endsWith(".desktop") ? desktopDigest : "0".repeat(64);
+        return `/${relative} 1 1700000000 ${digest} 0100644 root root 0 0 0 X`;
+      })
+      .join("\n") + "\n";
+  const calls = [];
+  const tools = {
+    execFile(command, args, options = {}) {
+      calls.push({ command, args });
+      if (state.execFileError && state.execFileError.command === command) {
+        throw state.execFileError.error;
+      }
+      if (command === "dpkg-deb") {
+        if (args[0] === "--extract") {
+          writePackageTree(args[2], files);
+          return "";
+        }
+        if (args[0] === "--contents") {
+          return (
+            state.debListing ??
+            Object.keys(files)
+              .map((relative) => `-rw-r--r-- root/root 1 2026-12-24 00:00 ${relative}`)
+              .join("\n")
+          );
+        }
+        if (args[0] === "--field") return state.control ?? control;
+      }
+      if (command === "rpm") {
+        const option = args[2];
+        if (option === "--dump") return dump;
+        if (option === "--requires") return `${LINUX_RPM_DEPENDS.join("\n")}\n`;
+        if (option === "--queryformat") return "x86_64\n";
+        if (option === "--list") {
+          return (
+            state.rpmList ??
+            Object.keys(files)
+              .map((relative) => `/${relative}`)
+              .join("\n")
+          );
+        }
+      }
+      if (args[0] === "--appimage-extract") {
+        writePackageTree(path.join(options.cwd, "squashfs-root"), files);
+        return "";
+      }
+      throw new Error(`unexpected execFile ${command} ${args.join(" ")}`);
+    },
+    spawn(command, args) {
+      calls.push({ command, args });
+      if (command === "desktop-file-validate") {
+        return state.desktopResult ?? { status: 0, stdout: "", stderr: "" };
+      }
+      if (command === "ldd") {
+        if (state.lddError) return { error: state.lddError, status: null, stdout: "", stderr: "" };
+        return (
+          state.lddResult ??
+          {
+            status: 0,
+            stdout: "linux-vdso.so.1 (0x7f)\nlibgtk-3.so.0 => /lib/libgtk-3.so.0 (0x7f)\n",
+            stderr: "",
+          }
+        );
+      }
+      if (String(command).endsWith("ConsorsOffice") && args[0] === "--version") {
+        if (state.versionError) return { error: state.versionError, status: null, stdout: "", stderr: "" };
+        return state.versionResult ?? { status: 0, stdout: `ConsorsOffice ${TEST_LINUX_VERSION}\n`, stderr: "" };
+      }
+      throw new Error(`unexpected spawn ${command} ${args.join(" ")}`);
+    },
+    glibc(binary) {
+      calls.push({ command: "glibc", args: [binary] });
+      return state.glibc ? state.glibc(binary) : [];
+    },
+  };
+  return { tools, calls };
+}
+
+test("verifyBundles runs --version and ldd on extracted binaries and accepts complete packages", () => {
+  const root = fakeLinuxBundleRoot();
+  try {
+    const { tools, calls } = fakeLinuxTools();
+    const problems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools });
+    assert.deepEqual(problems, []);
+    const versionRuns = calls.filter((call) => call.args?.[0] === "--version" && String(call.command).endsWith("ConsorsOffice"));
+    assert.equal(versionRuns.length, 2, "deb and AppImage extracted binaries both run --version");
+    const lddRuns = calls.filter((call) => call.command === "ldd");
+    assert.equal(lddRuns.length, 2, "deb and AppImage extracted binaries both run ldd");
+    assert.ok(calls.some((call) => call.command === "dpkg-deb" && call.args[0] === "--contents"), "deb listing is checked");
+    assert.ok(calls.some((call) => call.command === "rpm" && call.args[2] === "--list"), "rpm listing is checked");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("verifyBundles reports version, ldd, payload-list and missing-tool failures instead of passing", () => {
+  const root = fakeLinuxBundleRoot();
+  try {
+    const mismatch = fakeLinuxTools({ versionResult: { status: 0, stdout: "ConsorsOffice 0.2.0\n", stderr: "" } });
+    const versionProblemsFound = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: mismatch.tools });
+    assert.equal(versionProblemsFound.filter((problem) => /--version reported 0\.2\.0, expected 0\.3\.0/.test(problem)).length, 2);
+    assert.equal(versionProblemsFound.length, 2);
+
+    const missingVersion = fakeLinuxTools({ versionError: new Error("spawnSync ENOENT") });
+    const missingVersionProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: missingVersion.tools });
+    assert.equal(missingVersionProblems.filter((problem) => /--version could not run/.test(problem)).length, 2);
+
+    const unresolved = fakeLinuxTools({
+      lddResult: { status: 0, stdout: "libgtk-3.so.0 => not found\n", stderr: "" },
+    });
+    const lddProblemsFound = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: unresolved.tools });
+    assert.equal(lddProblemsFound.filter((problem) => /missing shared library: libgtk-3\.so\.0 => not found/.test(problem)).length, 2);
+
+    const missingLdd = fakeLinuxTools({ lddError: new Error("spawnSync ldd ENOENT") });
+    const missingLddProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: missingLdd.tools });
+    assert.equal(missingLddProblems.filter((problem) => /ldd could not run/.test(problem)).length, 2);
+
+    const missingDesktop = fakeLinuxTools({
+      debListing: "-rwxr-xr-x root/root 1 2026-12-24 00:00 usr/bin/ConsorsOffice",
+      rpmList: "/usr/bin/ConsorsOffice",
+    });
+    const listingProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: missingDesktop.tools }).join("\n");
+    assert.match(listingProblems, /ConsorsOffice_0\.3\.0_amd64\.deb: the package must contain usr\/share\/applications\/ConsorsOffice\.desktop/);
+    assert.match(listingProblems, /ConsorsOffice-0\.3\.0-1\.x86_64\.rpm: the package must contain an icon under usr\/share\/icons\/hicolor/);
+
+    const missingDesktopValidator = fakeLinuxTools({
+      desktopResult: { error: new Error("spawnSync desktop-file-validate ENOENT"), status: null, stdout: "", stderr: "" },
+    });
+    const validatorProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: missingDesktopValidator.tools });
+    assert.equal(validatorProblems.filter((problem) => /desktop-file-validate could not run/.test(problem)).length, 2);
+
+    const missingGlibcTool = fakeLinuxTools({ glibc: () => ["readelf could not inspect binary: spawnSync readelf ENOENT"] });
+    const glibcProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: missingGlibcTool.tools });
+    assert.equal(glibcProblems.filter((problem) => /readelf could not inspect/.test(problem)).length, 2);
+
+    const missingDpkg = new Error("spawnSync dpkg-deb ENOENT");
+    assert.throws(
+      () =>
+        verifyBundles("linux-x64", root, {
+          expectedVersion: TEST_LINUX_VERSION,
+          tools: fakeLinuxTools({ execFileError: { command: "dpkg-deb", error: missingDpkg } }).tools,
+        }),
+      /spawnSync dpkg-deb ENOENT/,
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("verifyBundles fails when a Linux artifact type is missing or has more than one match", () => {
+  const root = fakeLinuxBundleRoot();
+  try {
+    const { tools } = fakeLinuxTools();
+    for (const [dir, extension] of [
+      ["appimage", ".AppImage"],
+      ["deb", ".deb"],
+      ["rpm", ".rpm"],
+    ]) {
+      const folder = path.join(root, "target/release/bundle", dir);
+      const [name] = fs.readdirSync(folder);
+      const file = path.join(folder, name);
+      const backup = path.join(root, `${dir}-backup`);
+      fs.renameSync(file, backup);
+      assert.throws(
+        () => verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools }),
+        new RegExp(`expected exactly one \\${extension} .* found 0`),
+        `${dir}: zero packages must fail`,
+      );
+      fs.renameSync(backup, file);
+      fs.copyFileSync(file, path.join(folder, `duplicate${extension}`));
+      assert.throws(
+        () => verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools }),
+        new RegExp(`expected exactly one \\${extension} .* found 2 \\(`),
+        `${dir}: two packages must fail`,
+      );
+      fs.rmSync(path.join(folder, `duplicate${extension}`));
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Linux CI and release jobs hard-fail artifact verification without swallowed failures", () => {
+  const repo = new URL("../", import.meta.url);
+  const read = (rel) => fs.readFileSync(new URL(rel, repo), "utf8");
+  const jobNamed = (workflow, name) => {
+    const start = workflow.indexOf(`\n  ${name}:\n`);
+    assert.ok(start >= 0, `job ${name} exists`);
+    const rest = workflow.slice(start + 1);
+    const next = rest.slice(1).search(/\n  [a-z][\w-]*:\n/);
+    return next < 0 ? rest : rest.slice(0, next + 1);
+  };
+  const ci = read(".github/workflows/ci-full.yml");
+  const release = read(".github/workflows/release.yml");
+  const verifyLinux = jobNamed(ci, "verify-linux");
+  const releaseLinux = jobNamed(release, "build-linux-release");
+  assert.match(verifyLinux, /node scripts\/verify-linux-bundles\.mjs linux-x64/);
+  assert.match(releaseLinux, /node scripts\/verify-linux-bundles\.mjs "\$PLATFORM" --signed --version "\$VERSION"/);
+  for (const [label, job] of [
+    ["verify-linux", verifyLinux],
+    ["build-linux-release", releaseLinux],
+  ]) {
+    assert.doesNotMatch(job, /continue-on-error:/, `${label} must not swallow verification failures`);
+    assert.doesNotMatch(job, /verify-linux-bundles\.mjs[^\n]*\|\|\s*true/, `${label} must not ignore verifier exit status`);
   }
 });

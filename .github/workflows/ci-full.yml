@@ -1134,7 +1134,7 @@ jobs:
             fi
           done
 
-      - name: Verify the package contents, GLIBC ceiling and desktop metadata (AppImage extraction, deb and rpm listings, desktop-file-validate, notices)
+      - name: Verify the package contents, --version, ldd, GLIBC ceiling and desktop metadata (AppImage extraction, deb and rpm listings, desktop-file-validate, notices)
         run: |
           node scripts/verify-linux-bundles.mjs linux-x64
           {

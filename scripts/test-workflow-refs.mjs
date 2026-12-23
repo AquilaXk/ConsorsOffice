@@ -583,9 +583,11 @@ test("Linux artifact jobs pin the oldest runner and verify package contents, GLI
   assert.match(verifyLinux, /node scripts\/verify-linux-bundles\.mjs linux-x64/);
   assert.match(verifyLinux, /node scripts\/check-linux-glibc\.mjs target\/release\/ConsorsOffice/);
   assert.match(verifyLinux, /expected exactly one \$\{pattern\}/, "verify-linux fails when any artifact type is missing or duplicated");
+  assert.match(verifyLinux, /if \[ "\$\{#matches\[@\]\}" -ne 1 \][\s\S]*?exit 1/, "verify-linux hard-fails unless exactly one artifact matches");
   assert.match(verifyLinux, /target\/release\/bundle\/appimage\/\*\.AppImage/);
   assert.match(verifyLinux, /target\/release\/bundle\/deb\/\*\.deb/);
   assert.match(verifyLinux, /target\/release\/bundle\/rpm\/\*\.rpm/);
+  assert.doesNotMatch(verifyLinux, /continue-on-error:/, "verify-linux does not swallow verification failures");
   assert.match(verifyLinux, /APPIMAGE_EXTRACT_AND_RUN=1 timeout -k 5 \d+ xvfb-run -a/);
   assert.match(verifyLinux, /"\$APPIMAGE" --smoke/, "the AppImage smoke runs the headless smoke steps");
   assert.match(verifyLinux, /id:\s*appimage-smoke\s*\n/);
@@ -599,6 +601,13 @@ test("Linux artifact jobs pin the oldest runner and verify package contents, GLI
   assert.match(release, /- platform: linux-x64\n\s+runner: ubuntu-22\.04\n/, "linux-x64 release builds on ubuntu-22.04");
   assert.match(release, /- platform: linux-arm64\n\s+runner: ubuntu-22\.04-arm\n/, "linux-arm64 release builds on the arm64 22.04 image");
   assert.doesNotMatch(release, /platform: linux-(?:x64|arm64)\n\s+runner: ubuntu-latest/);
+  const releaseLinux = release.slice(release.indexOf("  build-linux-release:"), release.indexOf("  smoke-macos-intel:"));
+  assert.match(
+    releaseLinux,
+    /node scripts\/verify-linux-bundles\.mjs "\$PLATFORM" --signed --version "\$VERSION"/,
+    "release Linux packages assert the extracted binary version",
+  );
+  assert.doesNotMatch(releaseLinux, /continue-on-error:/, "build-linux-release does not swallow verification failures");
 });
 
 test("every Linux binary and package job pins Ubuntu 22.04 and hard-gates the GLIBC 2.35 ceiling (PD-693)", () => {

@@ -516,7 +516,18 @@ fn register_bundled_pdf_face(context: &tauri::Context<tauri::Wry>) {
     }
 }
 
+/// Whether the first argument requests the headless version line (PD-691).
+fn version_requested(args: &[std::ffi::OsString]) -> bool {
+    args.get(1)
+        .is_some_and(|arg| arg.as_os_str() == std::ffi::OsStr::new("--version"))
+}
+
 fn main() {
+    let version_args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if version_requested(&version_args) {
+        println!("ConsorsOffice {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     // The PDF worker process (PD-170): the shell's own binary, started by the shell with its
     // standard input and output connected to it. It must not start anything of the shell.
     if std::env::args_os().nth(1).as_deref()
@@ -720,6 +731,20 @@ fn handle_run_event(app: &AppHandle, event: tauri::RunEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn version_flag_is_only_the_first_argument() {
+        let args = |list: &[&str]| -> Vec<std::ffi::OsString> {
+            list.iter().map(std::ffi::OsString::from).collect()
+        };
+        assert!(version_requested(&args(&["ConsorsOffice", "--version"])));
+        assert!(!version_requested(&args(&["ConsorsOffice"])));
+        assert!(!version_requested(&args(&[
+            "ConsorsOffice",
+            "report.docx",
+            "--version"
+        ])));
+    }
 
     #[test]
     fn ipc_error_serializes_like_http_error_body() {

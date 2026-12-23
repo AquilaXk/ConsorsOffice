@@ -733,7 +733,7 @@ test("every release build verifies its staged updater signature and manifest ent
     const stage = job.indexOf("release-assets.mjs stage");
     const verifyStep = `release-assets.mjs verify-platform ${platform} dist "$VERSION"`;
     const verify = job.indexOf(verifyStep);
-    const upload = job.indexOf("- name: Upload ");
+    const upload = job.indexOf("- name: Upload ", verify);
     assert.ok(stage > 0, `${jobName} stages its release files`);
     assert.ok(verify > stage, `${jobName} verifies the staged updater signature after staging`);
     assert.ok(upload > verify, `${jobName} verifies before uploading the artifacts`);

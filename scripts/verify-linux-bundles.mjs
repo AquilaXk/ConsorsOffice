@@ -12,14 +12,16 @@
  * PD-114; the face is the editor's woff2, PD-397); the `.desktop` file must be in the Office menu category,
  * pass the opened files to the app, pass `desktop-file-validate` and declare the expected window class, icon
  * and the MIME type of every document format the app registers.
- * The extracted binary is checked with `ldd` (no missing shared library) and its required GLIBC symbol
- * versions (ceiling 2.35, scripts/check-linux-glibc.mjs); the rpm requirements carrying GLIBC versions are
- * held to the same ceiling.
+ * The extracted binary is run with `--version` (must print one `ConsorsOffice <version>` line matching
+ * the expected version, PD-691), checked with `ldd` (no missing shared library) and its required GLIBC
+ * symbol versions (ceiling 2.35, scripts/check-linux-glibc.mjs); the rpm requirements carrying GLIBC
+ * versions are held to the same ceiling.
  *
  * With `--signed` (the release build, which makes updater signatures) every package must also have a
  * non-empty `.sig` file next to it, so a build that lost its signing key fails here, before staging.
  *
- * Usage: node scripts/verify-linux-bundles.mjs <linux-x64|linux-arm64> [--signed]   (run from the repository root)
+ * Usage: node scripts/verify-linux-bundles.mjs <linux-x64|linux-arm64> [--signed] [--version <x.y.z>]
+ * (run from the repository root; --version defaults to the workspace package version)
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -27,7 +29,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { binaryGlibcProblems, glibcCeilingProblems, MAX_GLIBC, parseGlibcVersions } from "./check-linux-glibc.mjs";
 import {
   LINUX_DEB_DEPENDS,
@@ -39,13 +41,15 @@ import {
   PDF_FONT_FILES,
   REQUIRED_MIME_TYPES,
 } from "./desktop-file-associations.mjs";
-import { locateBundles } from "./release-assets.mjs";
+import { locateBundles, workspaceVersion } from "./release-assets.mjs";
 
 const MAIN_BINARY = "usr/bin/ConsorsOffice";
 const DESKTOP_FILE = "usr/share/applications/ConsorsOffice.desktop";
 const ICON_PATH = /^usr\/share\/icons\/hicolor\/\d+x\d+\/apps\/[^/]+\.(png|svg)$/;
 const SHA256_HEX_LENGTH = 64;
 const FILE_FIELD_CODE = /%[fFuU](\s|$)/;
+const VERSION_LINE = /^ConsorsOffice (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+const REPO_CARGO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "Cargo.toml");
 const ARCHITECTURES = {
   "linux-x64": { deb: "amd64", rpm: "x86_64" },
   "linux-arm64": { deb: "arm64", rpm: "aarch64" },
@@ -199,6 +203,30 @@ export function lddProblems(output, status = 0) {
   return problems;
 }
 
+/**
+ * Problems of a `--version` run (PD-691): the extracted binary must exit 0 and print exactly one
+ * `ConsorsOffice <version>` line; a missing tool, non-zero exit or unexpected line fails. When
+ * `expectedVersion` is given the printed version must match it.
+ */
+export function versionProblems(result, expectedVersion) {
+  if (result.error) return [`--version could not run: ${result.error.message}`];
+  const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`.trim();
+  if (result.status !== 0) {
+    const detail = output ? `: ${output.split(/\r?\n/)[0]}` : "";
+    return [`--version exited with status ${result.status}${detail}`];
+  }
+  const lines = output ? output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) : [];
+  if (lines.length !== 1) {
+    return [`--version must print one 'ConsorsOffice <version>' line, got: ${output || "(no output)"}`];
+  }
+  const match = VERSION_LINE.exec(lines[0]);
+  if (!match) return [`--version printed unexpected version line: ${lines[0]}`];
+  if (expectedVersion !== undefined && match[1] !== expectedVersion) {
+    return [`--version reported ${match[1]}, expected ${expectedVersion}`];
+  }
+  return [];
+}
+
 /** Problems reported by `desktop-file-validate`; a missing tool or non-zero status is a failure. */
 export function desktopValidationProblems(result) {
   if (result.error) return [`desktop-file-validate could not run: ${result.error.message}`];
@@ -217,7 +245,17 @@ function walk(root, dir = root) {
   });
 }
 
-const run = (command, args, options = {}) => execFileSync(command, args, { encoding: "utf8", ...options });
+const defaultTools = Object.freeze({
+  execFile(command, args, options = {}) {
+    return execFileSync(command, args, { encoding: "utf8", ...options });
+  },
+  spawn(command, args, options = {}) {
+    return spawnSync(command, args, options);
+  },
+  glibc(binary) {
+    return binaryGlibcProblems(binary);
+  },
+});
 
 function desktopRelative(files) {
   return files.includes(DESKTOP_FILE) ? DESKTOP_FILE : files.find((file) => file.endsWith(".desktop"));
@@ -233,17 +271,31 @@ function desktopProblems(root, files) {
   return text === undefined ? [] : checkDesktopEntry(text);
 }
 
-function desktopValidation(root, files) {
+function desktopValidation(root, files, tools) {
   const relative = desktopRelative(files);
   if (!relative) return [];
-  return desktopValidationProblems(spawnSync("desktop-file-validate", [path.join(root, relative)], { encoding: "utf8" }));
+  return desktopValidationProblems(
+    tools.spawn("desktop-file-validate", [path.join(root, relative)], { encoding: "utf8" }),
+  );
 }
 
-function lddCheck(binary) {
-  const result = spawnSync("ldd", [binary], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+function lddCheck(binary, tools) {
+  const result = tools.spawn("ldd", [binary], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
   if (result.error) return [`ldd could not run on ${binary}: ${result.error.message}`];
   return lddProblems(`${result.stdout ?? ""}\n${result.stderr ?? ""}`, result.status).map(
-    (problem) => `${path.basename(binary)}: ${problem}`
+    (problem) => `${path.basename(binary)}: ${problem}`,
+  );
+}
+
+function versionCheck(binary, expectedVersion, tools) {
+  const result = tools.spawn(binary, ["--version"], {
+    encoding: "utf8",
+    timeout: 15_000,
+    killSignal: "SIGKILL",
+    maxBuffer: 1024 * 1024,
+  });
+  return versionProblems(result, expectedVersion).map(
+    (problem) => `${path.basename(binary)}: ${problem}`,
   );
 }
 
@@ -251,27 +303,28 @@ function rpmGlibcProblems(requires) {
   return glibcCeilingProblems(parseGlibcVersions(requires), MAX_GLIBC, { label: "rpm requirements", allowEmpty: true });
 }
 
-function inspectDeb(file, scratch, arch, context) {
+function inspectDeb(file, scratch, arch, context, tools) {
   const root = path.join(scratch, "deb");
   fs.mkdirSync(root);
-  run("dpkg-deb", ["--extract", file, root]);
+  tools.execFile("dpkg-deb", ["--extract", file, root]);
   const files = walk(root);
-  const listing = parseDpkgContents(run("dpkg-deb", ["--contents", file]));
+  const listing = parseDpkgContents(tools.execFile("dpkg-deb", ["--contents", file]));
   const binary = path.join(root, MAIN_BINARY);
   context.debDesktop = desktopFile(root, files);
   return [
-    ...checkDebControl(parseControl(run("dpkg-deb", ["--field", file])), arch.deb),
+    ...checkDebControl(parseControl(tools.execFile("dpkg-deb", ["--field", file])), arch.deb),
     ...checkPayload(files),
     ...checkPayload(listing),
     ...desktopProblems(root, files),
-    ...desktopValidation(root, files),
-    ...lddCheck(binary),
-    ...binaryGlibcProblems(binary),
+    ...desktopValidation(root, files, tools),
+    ...versionCheck(binary, context.expectedVersion, tools),
+    ...lddCheck(binary, tools),
+    ...tools.glibc(binary),
   ];
 }
 
-function inspectRpm(file, arch, context) {
-  const query = (...args) => run("rpm", ["--query", "--package", ...args, file]);
+function inspectRpm(file, scratch, arch, context, tools) {
+  const query = (...args) => tools.execFile("rpm", ["--query", "--package", ...args, file]);
   const entries = parseRpmDump(query("--dump"));
   const requires = query("--requires");
   return [
@@ -283,27 +336,28 @@ function inspectRpm(file, arch, context) {
   ];
 }
 
-function inspectAppImage(file, scratch) {
+function inspectAppImage(file, scratch, arch, context, tools) {
   const root = path.join(scratch, "appimage");
   fs.mkdirSync(root);
   fs.chmodSync(file, 0o755);
-  run(path.resolve(file), ["--appimage-extract"], { cwd: root, stdio: "pipe" });
+  tools.execFile(path.resolve(file), ["--appimage-extract"], { cwd: root, stdio: "pipe" });
   const extracted = path.join(root, "squashfs-root");
   const files = walk(extracted);
   const binary = path.join(extracted, MAIN_BINARY);
   return [
     ...checkPayload(files),
     ...desktopProblems(extracted, files),
-    ...desktopValidation(extracted, files),
-    ...lddCheck(binary),
-    ...binaryGlibcProblems(binary),
+    ...desktopValidation(extracted, files, tools),
+    ...versionCheck(binary, context.expectedVersion, tools),
+    ...lddCheck(binary, tools),
+    ...tools.glibc(binary),
   ];
 }
 
 const INSPECTORS = {
   deb: inspectDeb,
-  rpm: (file, _scratch, arch, context) => inspectRpm(file, arch, context),
-  appimage: (file, scratch) => inspectAppImage(file, scratch),
+  rpm: inspectRpm,
+  appimage: inspectAppImage,
 };
 
 // The deb comes before the rpm: the rpm's .desktop file is compared with the deb's.
@@ -318,17 +372,25 @@ export function signatureProblems(file) {
 }
 
 /** Inspects the bundles of one platform under `root`; returns one message per problem. */
-export function verifyBundles(platformId, root, { signed = false } = {}) {
+export function verifyBundles(
+  platformId,
+  root,
+  { signed = false, expectedVersion = workspaceVersion(REPO_CARGO), tools = {} } = {},
+) {
   const arch = ARCHITECTURES[platformId];
   if (!arch) throw new Error(`unknown Linux platform '${platformId}' (expected ${Object.keys(ARCHITECTURES).join(" or ")})`);
   const scratch = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "linux-bundles-"));
+  const runtime = { ...defaultTools, ...tools };
   try {
-    const context = {};
+    const context = { expectedVersion };
     const bundles = locateBundles(platformId, root).sort(
       (a, b) => INSPECTION_ORDER.indexOf(a.asset.dir) - INSPECTION_ORDER.indexOf(b.asset.dir)
     );
     return bundles.flatMap(({ asset, file }) => {
-      const problems = [...INSPECTORS[asset.dir](file, scratch, arch, context), ...(signed ? signatureProblems(file) : [])];
+      const problems = [
+        ...INSPECTORS[asset.dir](file, scratch, arch, context, runtime),
+        ...(signed ? signatureProblems(file) : []),
+      ];
       console.log(`${asset.dir} ${path.basename(file)}: ${problems.length ? `${problems.length} problem(s)` : "ok"}`);
       return problems.map((problem) => `${path.basename(file)}: ${problem}`);
     });
@@ -339,9 +401,24 @@ export function verifyBundles(platformId, root, { signed = false } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const [platform = "", ...flags] = process.argv.slice(2);
-    if (flags.some((flag) => flag !== "--signed")) throw new Error(`unknown option '${flags.join(" ")}'`);
-    const problems = verifyBundles(platform, process.cwd(), { signed: flags.includes("--signed") });
+    const [platform = "", ...options] = process.argv.slice(2);
+    let signed = false;
+    let expectedVersion;
+    for (let index = 0; index < options.length; index += 1) {
+      const option = options[index];
+      if (option === "--signed") {
+        signed = true;
+      } else if (option === "--version") {
+        expectedVersion = options[index + 1];
+        if (!expectedVersion || expectedVersion.startsWith("--")) {
+          throw new Error("--version requires a value");
+        }
+        index += 1;
+      } else {
+        throw new Error(`unknown option '${option}'`);
+      }
+    }
+    const problems = verifyBundles(platform, process.cwd(), { signed, expectedVersion });
     for (const problem of problems) console.error(`::error::${problem}`);
     process.exit(problems.length ? 1 : 0);
   } catch (err) {

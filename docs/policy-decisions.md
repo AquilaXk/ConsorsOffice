@@ -10538,3 +10538,16 @@
 - **Alternatives rejected** 근거 없이 `$P`를 공식 command로 단정해 `경로 포함`을 구현하기(경로 비노출 정책 위반·표본 없음), `기타 문자` 이름을 공식처럼 추정해 바꾸기(근거 없는 이름 생성), 패리티 행을 바꾸지 않고 현재 구현만 두기(근거 없음 기록과 회귀 방지 부족), 저장하지 않은 문서에서 빈 이름을 넣도록 바꾸기(도움말 근거 없음·기존 시험과 어긋남).
 - **Verified by** `node --test scripts/test-hwp-wording-pd459.mjs`, 관련 `scripts/test-hwp-batch-pd452.mjs`·`scripts/test-hwp-batch-pd459.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`.
 - **Revisit when** 공식 도움말에 저장하지 않은 문서의 동작·`경로 포함` command·`기타 문자` 모양 이름이 나오거나, 공식 프로그램이 만든 `$P` 경로 코드 표본을 얻을 때.
+## PD-642: 한글 날짜/시간·정렬·개요 번호 — 공식 근거 없는 값 유지와 계약 시험 고정
+
+- **Status** Implemented (QA 요청 2026-12-24). 근거: `apps/hwp-studio/src/command/{date-time-model.ts,sort-model.ts,outline-model.ts,sort.ts}`, `docs/parity/hwp.md`, 시험: `scripts/test-hwp-date-sort-outline-parity.mjs`, 보고서: `.scratch/report-hwp-date-format-pd459.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 한글 날짜/시간·정렬·개요 번호(PD-459) 항목은 PD-447·PD-461에서 구현한 값 가운데 공식 한국어 도움말로 확인하지 못한 부분을 남긴 것이다. 공식 도움말 `date(format).htm`에는 형식 문자열 문법이 없고 한국 기본 형식 15개 예만 있으며, 정렬 형식 목록의 숫자 형식 이름과 개요 번호 모양 기본 목록 이름은 공식 쪽에 없어 확인하지 못했다(출처 53~55, 65).
+- **Decision (`PD-642`)**
+  1. **현황 확정**: 날짜/시간 형식은 한국 목록만 공식 15개로 바뀌어 있고(PD-461), 미국·일본·중국·대만 목록과 형식 문자열 문법은 우리 값이다. 정렬은 공식 도움말에 문서화된 `글자(가나다)`·`코드` 두 형식만 구현했고 숫자 형식은 두지 않았다. 개요 번호 모양은 공식 예 하나(`1.`-`1.1`-`1.1.1`-`1.1.1.1`)만 대조해 6가지 기본 목록을 우리가 정했다. 코드 변경은 없다.
+  2. **근거 없음 기록**: 공식 한국어 근거가 없는 이름은 지금 표기를 그대로 둔다. `docs/parity/hwp.md`의 날짜/시간 형식·정렬·개요 번호 모양 행에 근거 없음(검색 근거 없음)과 찾은 곳(`date(format).htm`, 정렬 도움말 쪽 열리지 않음, `outline_numbering(paragraph_number).htm`)을 적었다.
+  3. **계약 시험 고정**: `scripts/test-hwp-date-sort-outline-parity.mjs`가 한국 15개 형식과 네 나라 현재 목록, 형식 문자열 문법(우리 토큰), 정렬 두 형식과 숫자 형식 거부, 개요 번호 모양 6가지 목록과 패리티 행의 근거 없음 기록을 확인한다.
+- **Why** 공식 도움말에 문법이나 이름이 없는 값을 추측해 바꾸면 공식 프로그램이 저장한 문서와 어긋날 수 있다. 현재 값과 근거 없음을 함께 남기고 시험으로 고정하면 나중에 공식 화면이나 표본을 확보했을 때 바꿀 자리가 분명해진다.
+- **Trade-offs** 미국·일본·중국·대만 기본 형식, 형식 문자열 문법, 정렬 숫자 형식, 개요 번호 모양 6가지 기본 목록은 공식 한국어판과 같은지 아직 확인하지 못했다. 공식 프로그램이 만든 날짜 코드 표본이 생기기 전에는 외부 프로그램의 날짜 코드를 갱신하지 않는다(PD-447).
+- **Alternatives rejected** 공식 이름처럼 보이는 새 목록을 지어내기(검색 근거 없음), 정렬 숫자 형식을 임의로 구현하기(공식 이름·비교 규칙 없음), 개요 번호 모양 목록을 다른 수로 바꾸기(공식 예 하나뿐), 기존 구현을 다시 만들기(PD-447·PD-461과 중복).
+- **Verified by** `node --test scripts/test-hwp-date-sort-outline-parity.mjs`, `node --test scripts/test-hwp-batch-pd447.mjs scripts/test-hwp-batch-pd459.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 보고서 `.scratch/report-hwp-date-format-pd459.md`.
+- **Revisit when** 공식 한국어판 화면이나 공식 프로그램이 만든 날짜 코드·정렬 대화상자 표본으로 네 나라 형식·문법·숫자 형식·개요 번호 목록을 확인할 때.

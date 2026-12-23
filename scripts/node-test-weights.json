@@ -59,6 +59,7 @@
   "test-hwp-chart-parity.mjs": 1,
   "test-hwp-clipboard-cut.mjs": 1,
   "test-hwp-cross-ref-parity.mjs": 1,
+  "test-hwp-date-sort-outline-parity.mjs": 1,
   "test-hwp-distribute-doc-parity.mjs": 1,
   "test-hwp-document-info-pd564.mjs": 4,
   "test-hwp-extensions-pd431.mjs": 6,

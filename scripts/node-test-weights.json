@@ -264,6 +264,7 @@
   "test-webui-parity-remainder10-pd567.mjs": 3,
   "test-webui-parity-remainder11-pd569.mjs": 3,
   "test-webui-parity-remainder12-pd570.mjs": 1,
+  "test-webui-parity-remainder4-improve-pd577.mjs": 1,
   "test-webui-parity-remainder4-pd557.mjs": 4,
   "test-webui-pdf-conv-chrome.mjs": 13,
   "test-webui-pdf-edit.mjs": 202,

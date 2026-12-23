@@ -25,7 +25,7 @@ const STATUS_PARAGRAPHS = new Set([
   "sheet-evalformula-status", "sheet-errcheck-cell", "sheet-errcheck-kind", "sheet-errcheck-explain", "sheet-watch-add-status",
   "slide-action-status", "slide-comments-status", "slide-fmt-status", "slide-para-status", "slide-bg-status", "slide-footer-status", "slide-anim-status", "slide-show-status", "slide-trans-status", "slide-spacing-status", "slide-select-status", "slide-cols-status", "slide-shows-status", "slide-colors-status", "slide-size-status",
   "slide-wa-status", "slide-rehearse-message", "slide-layout-status", "slide-shape-status", "slide-table-status", "slide-chart-status", "slide-image-status",
-  "doc-stats-status", "doc-mailmerge-status", "doc-shape-status", "doc-chart-status", "doc-fn-status",
+  "doc-stats-status", "doc-mailmerge-status", "doc-shape-status", "doc-chart-status", "doc-fn-status", "doc-pc-status",
   "export-dialog-status",
   "sheet-series-status", "sheet-protect-status", "sheet-protect-alert-message", "sheet-wb-protect-status", "sheet-password-status", "sheet-range-edit-status",
 ]);

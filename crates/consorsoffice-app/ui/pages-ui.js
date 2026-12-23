@@ -386,7 +386,7 @@
       ["doc-paragraph-dialog", [["#doc-paragraph-dialog-title", "단락", (hwp) => (hwp ? "문단 모양" : "단락")]]],
       ["doc-bookmark-dialog", [
         ["#doc-bookmark-title", "북마크", () => "책갈피"],
-        ['label[for="doc-bm-name"]', "북마크 이름(B)", () => "책갈피 이름(B)"],
+        ['label[for="doc-bm-name"]', "북마크 이름(B):", () => "책갈피 이름(B):"],
       ]],
       ["doc-watermark-dialog", [["#doc-wm-title", "워터마크", () => "인쇄된 워터마크"]]],
       ["doc-comment-dialog", [["#doc-comment-dialog-title", "주석 추가", () => "새 메모"]]],

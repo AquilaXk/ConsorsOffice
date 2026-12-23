@@ -21,6 +21,12 @@ const change = (h, id, value) => {
   el.value = String(value);
   el.dispatchEvent({ type: "change", target: el, bubbles: true });
 };
+const choose = (h, name, value) => {
+  for (const el of h.document.querySelectorAll(`input[name="${name}"]`)) {
+    el.checked = el.value === value;
+    if (el.checked) el.dispatchEvent({ type: "change", target: el, bubbles: true });
+  }
+};
 const click = (h, id) => h.userClick(byId(h, id));
 const payload = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
 const meta = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.readWordMeta(h.editor.dataset.eoWordMeta);
@@ -59,7 +65,7 @@ test("줄 번호 is a section setting with a start, a step, a distance and when 
   byId(h, "doc-ln-start").value = "1";
   byId(h, "doc-ln-by").value = "5";
   byId(h, "doc-ln-distance").value = "10";
-  change(h, "doc-ln-restart", "newSection");
+  choose(h, "doc-ln-restart", "newSection");
   click(h, "btn-doc-ln-ok");
   await flushAsyncTurns(6);
   assert.deepEqual(payload(h).lineNumbers, { start: 1, countBy: 5, distance: 567, restart: "newSection" });

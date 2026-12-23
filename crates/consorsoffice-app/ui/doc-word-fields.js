@@ -356,11 +356,12 @@
 
   // ---- 책갈피
 
-  const visibleBookmarks = (root) => {
+  const allBookmarks = (root) => {
     const starts = markers(root).filter((m) => m.dataset.eoBookmarkStart !== undefined);
     const ends = new Set(markers(root).map((m) => m.dataset.eoBookmarkEnd).filter(Boolean));
-    return starts.map((m, position) => ({ name: m.dataset.eoBookmarkStart, position, marker: m })).filter((b) => ends.has(b.name) && !b.name.startsWith("_"));
+    return starts.map((m, position) => ({ name: m.dataset.eoBookmarkStart, position, marker: m })).filter((b) => ends.has(b.name));
   };
+  const visibleBookmarks = (root) => allBookmarks(root).filter((b) => !b.name.startsWith("_"));
 
   function removeBookmark(root, name) {
     for (const m of markers(root)) if (m.dataset.eoBookmarkStart === name || m.dataset.eoBookmarkEnd === name) m.remove();
@@ -424,9 +425,11 @@
     let picked = "";
     const name = env.document.getElementById("doc-bm-name");
     const status = (text) => kit.note("doc-bm-status", text);
+    const sortKey = () => Array.from(env.document.querySelectorAll('input[name="doc-bm-sort"]')).find((input) => input.checked)?.value ?? "name";
     const refresh = () => {
-      const byName = kit.val("doc-bm-sort") !== "position";
-      const items = visibleBookmarks(env.editor).sort((a, b) => (byName ? a.name.localeCompare(b.name) : a.position - b.position));
+      const byName = sortKey() !== "position";
+      const bookmarks = kit.checked("doc-bm-hidden") ? allBookmarks(env.editor) : visibleBookmarks(env.editor);
+      const items = bookmarks.sort((a, b) => (byName ? a.name.localeCompare(b.name) : a.position - b.position));
       paintList(env, "doc-bm-list", items.map((b) => ({ label: b.name, value: b.name })), picked, (value) => {
         picked = value;
         name.value = value;
@@ -594,6 +597,11 @@
       bm.status(problem);
       if (!problem) kit.closeDialog("doc-bookmark-dialog");
     });
+    byId("doc-bm-name")?.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      byId("btn-doc-bm-add")?.click();
+    });
     byId("btn-doc-bm-delete")?.addEventListener("click", () => {
       const name = bm.pick();
       env.runs.withUndo(() => (name ? (removeBookmark(env.editor, name), { changed: true }) : { changed: false }));
@@ -605,7 +613,8 @@
       goToBookmark(env, bm.pick());
       kit.closeDialog("doc-bookmark-dialog");
     });
-    byId("doc-bm-sort")?.addEventListener("change", bm.refresh);
+    for (const input of document.querySelectorAll('input[name="doc-bm-sort"]')) input.addEventListener("change", bm.refresh);
+    byId("doc-bm-hidden")?.addEventListener("change", bm.refresh);
     byId("doc-xref-type")?.addEventListener("change", () => {
       xref = { type: kit.val("doc-xref-type"), value: "", kind: 0 };
       const kinds = xrefKinds(xref.type);
@@ -677,5 +686,5 @@
     });
   }
 
-  host.__CONSORSOFFICE_DOC_WORD_FIELDS__ = { DATE_PICTURES, formatPicture, updateFields, bookmarkText, visibleBookmarks, addBookmark, removeBookmark, insertCaption, insertField, insertAt, placeCaretAfter, caretPoint, computeNumberedItems, xrefTypes, xrefItems, xrefKinds, insertReference, install };
+  host.__CONSORSOFFICE_DOC_WORD_FIELDS__ = { DATE_PICTURES, formatPicture, updateFields, bookmarkText, visibleBookmarks, allBookmarks, addBookmark, removeBookmark, insertCaption, insertField, insertAt, placeCaretAfter, caretPoint, computeNumberedItems, xrefTypes, xrefItems, xrefKinds, insertReference, install };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

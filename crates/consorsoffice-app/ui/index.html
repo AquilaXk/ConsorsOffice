@@ -3531,15 +3531,29 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-bookmark-title">책갈피</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="doc-bm-name">책갈피 이름(B)</label><input id="doc-bm-name" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" /></div>
-          <ul id="doc-bm-list" class="dialog-list" role="listbox" aria-label="책갈피 목록"></ul>
-          <div class="dialog-row"><label class="dialog-label" for="doc-bm-sort">정렬 기준</label><select id="doc-bm-sort" class="sb-combo dialog-select"><option value="name">이름</option><option value="position">위치</option></select></div>
+          <label class="dialog-label" for="doc-bm-name">책갈피 이름(B):</label>
+          <div class="dialog-row" id="doc-bm-name-row">
+            <input id="doc-bm-name" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
+            <button id="btn-doc-bm-add" type="button" class="dialog-btn dialog-btn-primary">추가(A)</button>
+          </div>
+          <div id="doc-bm-list-row">
+            <ul id="doc-bm-list" class="dialog-list" role="listbox" aria-label="책갈피 목록"></ul>
+            <div class="dialog-stack" id="doc-bm-actions">
+              <button id="btn-doc-bm-go" type="button" class="dialog-btn">이동(G)</button>
+              <button id="btn-doc-bm-delete" type="button" class="dialog-btn">삭제(D)</button>
+            </div>
+          </div>
+          <div class="dialog-row" id="doc-bm-sort-row">
+            <span class="dialog-label">정렬 기준</span>
+            <div class="dialog-radio-group" role="radiogroup" aria-label="정렬 기준">
+              <label class="dialog-checkbox"><input type="radio" name="doc-bm-sort" id="doc-bm-sort-name" value="name" checked />이름</label>
+              <label class="dialog-checkbox"><input type="radio" name="doc-bm-sort" id="doc-bm-sort-position" value="position" />위치</label>
+            </div>
+          </div>
+          <div class="dialog-row" id="doc-bm-hidden-row"><label class="dialog-checkbox"><input id="doc-bm-hidden" type="checkbox" />숨겨진 책갈피</label></div>
           <div class="dialog-status-row"><span id="doc-bm-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-bm-add" type="button" class="dialog-btn dialog-btn-primary">추가(A)</button>
-          <button id="btn-doc-bm-go" type="button" class="dialog-btn">이동(G)</button>
-          <button id="btn-doc-bm-delete" type="button" class="dialog-btn">삭제(D)</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
         </div>
       </div>
@@ -3855,15 +3869,26 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-ln-title">줄 번호</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-ln-on" type="checkbox" />줄 번호 추가(A)</label></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-ln-start">시작 번호(S)</label><input id="doc-ln-start" class="dialog-input" type="number" min="0" max="31680" step="1" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-ln-distance">텍스트와의 간격(F)</label><input id="doc-ln-distance" class="dialog-input" type="number" min="0" step="0.1" /><span class="dialog-unit">mm</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-ln-by">번호 간격(B)</label><input id="doc-ln-by" class="dialog-input" type="number" min="1" max="31680" step="1" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-ln-restart">번호 매기기</label><select id="doc-ln-restart" class="sb-combo dialog-select"><option value="newPage">페이지마다 다시 시작(R)</option><option value="newSection">구역마다 다시 시작(E)</option><option value="continuous">연속(C)</option></select></div>
+          <label class="dialog-checkbox" id="doc-ln-toggle"><input id="doc-ln-on" type="checkbox" />줄 번호 추가(A)</label>
+          <div id="doc-ln-fields">
+            <div id="doc-ln-grid">
+              <label class="dialog-label" for="doc-ln-start">시작 번호(S):</label><input id="doc-ln-start" class="dialog-input" type="number" min="0" max="31680" step="1" />
+              <label class="dialog-label" for="doc-ln-distance">텍스트와의 간격(F):</label><input id="doc-ln-distance" class="dialog-input" type="number" min="0" step="0.1" data-unit-inside="true" /><span class="dialog-unit">mm</span>
+              <label class="dialog-label" for="doc-ln-by">번호 간격(B):</label><input id="doc-ln-by" class="dialog-input" type="number" min="1" max="31680" step="1" />
+            </div>
+            <div id="doc-ln-restart">
+              <span class="dialog-label">번호 매기기</span>
+              <div class="dialog-stack" role="radiogroup" aria-label="번호 매기기">
+                <label class="dialog-checkbox"><input type="radio" name="doc-ln-restart" id="doc-ln-restart-newPage" value="newPage" checked />페이지마다 다시 매기기(R)</label>
+                <label class="dialog-checkbox"><input type="radio" name="doc-ln-restart" id="doc-ln-restart-newSection" value="newSection" />구역마다 다시 매기기(E)</label>
+                <label class="dialog-checkbox"><input type="radio" name="doc-ln-restart" id="doc-ln-restart-continuous" value="continuous" />이어서 매기기(C)</label>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-ln-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-ln-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -3971,17 +3996,26 @@
 
     <dialog id="doc-dropcap-dialog" class="tool-dialog" aria-labelledby="doc-dc-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="doc-dc-title">드롭 캡</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-title"><span id="doc-dc-title">단락의 첫 문자 장식</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><span class="dialog-label">위치</span><label class="dialog-checkbox"><input type="radio" name="doc-dc-pos" value="none" checked />없음(N)</label><label class="dialog-checkbox"><input type="radio" name="doc-dc-pos" value="drop" />텍스트에 넣기(D)</label><label class="dialog-checkbox"><input type="radio" name="doc-dc-pos" value="margin" />여백에 넣기(M)</label></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-dc-font">글꼴(F)</label><input id="doc-dc-font" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-dc-lines">줄 수(L)</label><input id="doc-dc-lines" class="dialog-input" type="number" min="2" max="10" step="1" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-dc-distance">본문과의 거리(X)</label><input id="doc-dc-distance" class="dialog-input" type="number" min="0" max="5.08" step="0.1" /><span class="dialog-unit">cm</span></div>
+          <div class="dialog-section-title">위치</div>
+          <div class="dialog-icon-radio-group" id="doc-dc-position-group" role="radiogroup" aria-label="위치">
+            <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-dc-pos" value="none" id="doc-dc-pos-none" checked /><span class="icon-radio-icon"><svg class="doc-dc-icon" width="32" height="42" viewBox="0 0 32 42" aria-hidden="true" focusable="false"><rect x="5" y="1" width="22" height="40" rx="1" fill="var(--doc-paper)" stroke="var(--doc-guide-stroke)" stroke-width="1.5" /><path d="M9 8H23M9 12H23M9 16H23M9 20H23M9 24H23M9 28H23M9 32H23M9 36H23" stroke="var(--color-primary)" stroke-width="2" /></svg></span><span class="icon-radio-text">없음(N)</span></label>
+            <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-dc-pos" value="drop" id="doc-dc-pos-drop" /><span class="icon-radio-icon"><svg class="doc-dc-icon" width="32" height="42" viewBox="0 0 32 42" aria-hidden="true" focusable="false"><rect x="5" y="1" width="22" height="40" rx="1" fill="var(--doc-paper)" stroke="var(--doc-guide-stroke)" stroke-width="1.5" /><path d="M7.5 19L11.5 7L15.5 19M8.8 15.2H14.2" stroke="var(--modal-dc-icon-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" /><path d="M17.5 8H23M17.5 12H23M8.5 21H23M8.5 25H23M8.5 29H23M8.5 33H23M8.5 37H23" stroke="var(--color-primary)" stroke-width="2" /></svg></span><span class="icon-radio-text">본문(D)</span></label>
+            <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-dc-pos" value="margin" id="doc-dc-pos-margin" /><span class="icon-radio-icon"><svg class="doc-dc-icon" width="32" height="42" viewBox="0 0 32 42" aria-hidden="true" focusable="false"><rect x="5" y="1" width="22" height="40" rx="1" fill="var(--doc-paper)" stroke="var(--doc-guide-stroke)" stroke-width="1.5" /><path d="M4.5 22L8.3 8L12.1 22M5.9 17.8H10.7" stroke="var(--modal-dc-icon-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" /><path d="M15.5 8H23M15.5 12H23M15.5 16H23M15.5 20H23M8.5 28H23M8.5 32H23M8.5 36H23" stroke="var(--color-primary)" stroke-width="2" /></svg></span><span class="icon-radio-text">여백(M)</span></label>
+          </div>
+          <div class="dialog-section-title">옵션</div>
+          <div id="doc-dc-options">
+            <label class="dialog-label" for="doc-dc-font">글꼴(E)</label>
+            <input id="doc-dc-font" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" />
+            <label class="dialog-label" for="doc-dc-lines">장식 문자 높이(줄 수)(L):</label><input id="doc-dc-lines" class="dialog-input" type="number" min="2" max="10" step="1" />
+            <label class="dialog-label" for="doc-dc-distance">텍스트와의 간격(X):</label><input id="doc-dc-distance" class="dialog-input" type="number" min="0" max="5.08" step="0.1" data-unit-inside="true" /><span class="dialog-unit">cm</span>
+          </div>
           <div class="dialog-status-row"><span id="doc-dc-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-dc-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-dc-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

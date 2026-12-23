@@ -111,11 +111,20 @@
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(env0.document);
     let env = env0;
     const radio = () => Array.from(env.document.querySelectorAll("input[name=\"doc-dc-pos\"]")).find((input) => input.checked)?.value ?? "none";
+    const syncChoices = () => {
+      for (const input of env.document.querySelectorAll('input[name="doc-dc-pos"]')) input.closest(".icon-radio-card")?.classList.toggle("selected", input.checked);
+    };
+    const bindChoices = (doc) => {
+      const dialog = doc.getElementById("doc-dropcap-dialog");
+      if (!dialog || dialog._eoDropcapChoicesBound) return;
+      dialog._eoDropcapChoicesBound = true;
+      for (const input of doc.querySelectorAll('input[name="doc-dc-pos"]')) input.addEventListener("change", syncChoices);
+    };
     env0.document.getElementById("btn-doc-dc-ok")?.addEventListener("click", () => {
       const lines = Math.round(Number(kit.val("doc-dc-lines")));
-      if (!(lines >= 2 && lines <= 10)) return kit.note("doc-dc-status", "줄 수는 2에서 10 사이여야 합니다");
+      if (!(lines >= 2 && lines <= 10)) return kit.note("doc-dc-status", "장식 문자 높이(줄 수)는 2에서 10 사이여야 합니다");
       const distance = Math.round(Number(kit.val("doc-dc-distance") || 0) * TWIPS_PER_CM);
-      if (!(distance >= 0 && distance <= MAX_DISTANCE_TWIPS)) return kit.note("doc-dc-status", "본문과의 거리는 0에서 " + (MAX_DISTANCE_TWIPS / TWIPS_PER_CM).toFixed(1) + "cm 사이여야 합니다");
+      if (!(distance >= 0 && distance <= MAX_DISTANCE_TWIPS)) return kit.note("doc-dc-status", "텍스트와의 간격은 0에서 " + (MAX_DISTANCE_TWIPS / TWIPS_PER_CM).toFixed(1) + "cm 사이여야 합니다");
       const font = kit.val("doc-dc-font").trim();
       if (font.length > 64 || /[\u0000-\u001f"'\\;{}<>`]/u.test(font)) return kit.note("doc-dc-status", "글꼴 이름을 확인하세요");
       kit.closeDialog("doc-dropcap-dialog");
@@ -128,8 +137,10 @@
     commands.register("insert-dropcap-options", (e) => {
       env = e;
       host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateDialog?.("doc-dropcap-dialog", e.document);
+      bindChoices(e.document);
       const found = capOf(pairAt(e)?.cap);
       for (const input of e.document.querySelectorAll("input[name=\"doc-dc-pos\"]")) input.checked = input.value === (found?.[2] ?? "none");
+      syncChoices();
       kit.setVal("doc-dc-lines", found?.[1] ?? String(DEFAULT_LINES));
       kit.setVal("doc-dc-distance", ((Number(found?.[3]) || 0) / TWIPS_PER_CM).toFixed(2));
       kit.setVal("doc-dc-font", fontOf(pairAt(e)?.cap));

@@ -193,7 +193,7 @@ test("드롭 캡 옵션 has 글꼴 and 본문과의 거리: the font is the lett
   await run(h, "insert-dropcap-options");
   byId(h, "doc-dc-distance").value = "9";
   click(h, "btn-doc-dc-ok");
-  assert.match(byId(h, "doc-dc-status").textContent, /본문과의 거리는 0에서 5\.1cm/);
+  assert.match(byId(h, "doc-dc-status").textContent, /텍스트와의 간격은 0에서 5\.1cm/);
 });
 
 test("a drop cap with a distance is drawn and saved from an opened document, and a hostile distance is dropped", async () => {

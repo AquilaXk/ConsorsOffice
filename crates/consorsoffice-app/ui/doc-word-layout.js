@@ -110,13 +110,28 @@
 
   // ---- 줄 번호
 
+  const lineNumberRestart = (document, value = null) => {
+    const inputs = Array.from(document.querySelectorAll('input[name="doc-ln-restart"]'));
+    if (value !== null) for (const input of inputs) input.checked = input.value === value;
+    return inputs.find((input) => input.checked)?.value ?? "newPage";
+  };
+
+  const syncLineNumberControls = (document, on) => {
+    for (const id of ["doc-ln-start", "doc-ln-distance", "doc-ln-by"]) {
+      const input = document.getElementById(id);
+      if (input) input.disabled = !on;
+    }
+    for (const input of document.querySelectorAll('input[name="doc-ln-restart"]')) input.disabled = !on;
+  };
+
   function openLineNumbers(env, kit) {
     const numbers = meta().readWordMeta(env.editor.dataset.eoWordMeta).lineNumbers;
     kit.setChecked("doc-ln-on", Boolean(numbers));
     kit.setVal("doc-ln-start", String(numbers?.start ?? 1));
     kit.setVal("doc-ln-by", String(numbers?.countBy ?? 1));
     kit.setVal("doc-ln-distance", ((numbers?.distance ?? 0) / TWIPS_PER_MM).toFixed(1));
-    kit.setSelect("doc-ln-restart", numbers?.restart ?? "newPage");
+    lineNumberRestart(env.document, numbers?.restart ?? "newPage");
+    syncLineNumberControls(env.document, Boolean(numbers));
     kit.openDialog("doc-linenumbers-dialog");
   }
 
@@ -126,7 +141,7 @@
       start: Math.round(Number(kit.val("doc-ln-start"))),
       countBy: Math.round(Number(kit.val("doc-ln-by"))),
       distance: Math.round(Number(kit.val("doc-ln-distance") || 0) * TWIPS_PER_MM),
-      restart: kit.val("doc-ln-restart"),
+      restart: lineNumberRestart(env.document),
     };
     const settingsOk = !on || Boolean(meta().readWordMeta(JSON.stringify({ lineNumbers })).lineNumbers);
     if (!settingsOk) return feedback(env, "줄 번호 값이 범위를 벗어났습니다");
@@ -295,6 +310,7 @@
     };
     byId("btn-doc-prop-ok")?.addEventListener("click", () => applyProperties(env, kit));
     byId("btn-doc-ln-ok")?.addEventListener("click", () => applyLineNumbers(env, kit));
+    byId("doc-ln-on")?.addEventListener("change", () => syncLineNumberControls(env.document, kit.checked("doc-ln-on")));
     byId("btn-doc-wm-ok")?.addEventListener("click", () => applyWatermark(env, kit, false));
     byId("btn-doc-wm-remove")?.addEventListener("click", () => applyWatermark(env, kit, true));
     byId("doc-tc-sep")?.addEventListener("change", syncSeparator);

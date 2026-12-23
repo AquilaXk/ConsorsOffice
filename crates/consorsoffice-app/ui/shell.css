@@ -339,6 +339,54 @@
 .find-dialog .find-status-row { min-height: var(--dialog-status-height); line-height: var(--dialog-status-height); text-align: right; }
 .find-dialog .find-buttons { display: flex; gap: var(--dialog-button-gap); padding: var(--space-2) var(--space-6) var(--space-4); justify-content: flex-end; }
 .find-dialog .dialog-btn { white-space: nowrap; }
+/* Word modal dialogs matched to the reference geometry (PD-581): 책갈피, 줄 번호, 단락의 첫 문자 장식. */
+#doc-bookmark-dialog { width: min(var(--modal-bm-dialog-width), calc(100vw - 32px)); }
+#doc-bookmark-dialog .dialog-body { padding: var(--space-6) var(--modal-bm-padding-right) var(--space-6) var(--modal-bm-padding-left); }
+#doc-bookmark-dialog .dialog-footer { padding-right: var(--modal-bm-padding-right); }
+#doc-bookmark-dialog .dialog-body > label[for="doc-bm-name"] { display: block; min-width: 0; margin-bottom: var(--space-2); text-align: left; }
+#doc-bm-name-row { align-items: center; gap: var(--space-1); margin-bottom: var(--space-6); }
+#doc-bm-name-row .dialog-text-input { width: var(--modal-bm-list-width); flex: none; }
+#doc-bm-name-row .dialog-btn { width: var(--modal-bm-action-width); flex: none; padding: 0 var(--space-2); }
+#doc-bm-list-row { display: flex; align-items: flex-start; gap: var(--space-1); margin-bottom: var(--space-5); }
+#doc-bookmark-dialog #doc-bm-list { box-sizing: border-box; width: var(--modal-bm-list-width); height: var(--modal-bm-list-height); max-height: none; margin: 0; flex: none; }
+#doc-bookmark-dialog #doc-bm-list:empty::before { content: ""; padding: 0; }
+#doc-bm-actions { width: var(--modal-bm-action-width); flex: none; gap: var(--space-2); }
+#doc-bm-actions .dialog-btn { box-sizing: border-box; width: 100%; padding: 0 var(--space-2); }
+#doc-bm-sort-row { gap: var(--space-5); margin-bottom: var(--space-5); }
+#doc-bm-sort-row .dialog-label { width: auto; min-width: 0; padding: 0; text-align: left; }
+#doc-bm-sort-row .dialog-radio-group { display: flex; align-items: center; gap: var(--space-6); }
+#doc-bm-hidden-row { margin-bottom: var(--space-4); }
+#doc-bookmark-dialog .dialog-status-row:has(> :empty) { display: none; }
+#doc-linenumbers-dialog { width: min(var(--modal-ln-dialog-width), calc(100vw - 32px)); }
+#doc-linenumbers-dialog .dialog-body { padding: var(--space-6) var(--modal-ln-padding-x); }
+#doc-ln-toggle { margin-bottom: var(--space-6); }
+#doc-ln-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--modal-ln-control-width); align-items: center; row-gap: var(--modal-ln-row-gap); column-gap: var(--space-2); margin-bottom: var(--space-5); }
+#doc-linenumbers-dialog .dialog-label { min-width: 0; padding-left: var(--modal-ln-label-indent); text-align: left; }
+#doc-ln-grid > .eo-stepper { width: 100%; }
+#doc-ln-restart > .dialog-label { display: block; margin-bottom: var(--space-4); }
+#doc-ln-restart .dialog-stack { gap: var(--space-2); margin-left: var(--modal-ln-radio-indent); }
+#doc-ln-fields:has(.eo-stepper.disabled) .dialog-label { color: var(--ui-text-muted); }
+#doc-dropcap-dialog { width: min(var(--modal-dc-dialog-width), calc(100vw - 32px)); }
+#doc-dropcap-dialog .dialog-body { padding: var(--space-6) var(--space-8) var(--space-6) var(--modal-dc-padding-left); }
+#doc-dropcap-dialog .dialog-footer { padding-right: var(--modal-dc-padding-right); }
+#doc-dropcap-dialog .dialog-section-title { display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; width: var(--modal-dc-section-width); margin: 0 0 var(--space-4); padding: 0; border: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; }
+#doc-dropcap-dialog .dialog-section-title::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--ui-border); }
+#doc-dc-position-group { box-sizing: border-box; width: var(--modal-dc-section-width); gap: var(--modal-dc-choice-gap); margin: 0 0 var(--space-5); padding: 0 0 0 var(--modal-dc-choices-indent); }
+#doc-dc-position-group .icon-radio-input { display: none; }
+#doc-dc-position-group .icon-radio-card { box-sizing: border-box; width: var(--modal-dc-choice-size); min-width: var(--modal-dc-choice-size); gap: var(--space-2); padding: 0; border: 0; background: transparent; }
+#doc-dc-position-group .icon-radio-icon { box-sizing: border-box; width: var(--modal-dc-choice-size); height: var(--modal-dc-choice-size); border: var(--control-border-width) solid transparent; border-radius: var(--control-radius); }
+#doc-dc-position-group .icon-radio-card:hover .icon-radio-icon { border-color: var(--accent-hover); background: var(--color-accent-bg-light); }
+#doc-dc-position-group .icon-radio-card.selected .icon-radio-icon { border-color: var(--color-primary); background: var(--color-accent-bg); }
+#doc-dc-position-group .doc-dc-icon { width: var(--modal-dc-icon-width); height: var(--modal-dc-icon-height); }
+#doc-dc-options { display: grid; grid-template-columns: minmax(0, 1fr) var(--modal-dc-control-width); align-items: center; row-gap: var(--space-2); column-gap: var(--space-4); box-sizing: border-box; width: var(--modal-dc-section-width); padding-left: var(--space-8); }
+#doc-dc-options .dialog-label { min-width: 0; text-align: left; }
+#doc-dc-options > label[for="doc-dc-font"], #doc-dc-options > #doc-dc-font { grid-column: 1 / -1; }
+#doc-dc-options > #doc-dc-font { box-sizing: border-box; width: 100%; }
+#doc-dc-options > .eo-stepper { width: 100%; }
+#doc-dropcap-dialog .dialog-status-row:has(> :empty) { display: none; }
+#doc-linenumbers-dialog .eo-stepper:has(> .dialog-unit), #doc-dropcap-dialog .eo-stepper:has(> .dialog-unit) { grid-template-columns: minmax(0, 1fr) auto var(--stepper-width); }
+#doc-linenumbers-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons, #doc-dropcap-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
+#doc-linenumbers-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit, #doc-dropcap-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit { grid-area: 1 / 2; display: inline-flex; align-items: center; align-self: stretch; margin-inline-start: var(--space-1); padding: 0 var(--space-1) 0 0; color: var(--ui-text-secondary); font-size: var(--control-font-size); white-space: nowrap; pointer-events: none; }
 /* Hyperlink dialog (doc-link.js): the address and label fields fill their rows; the status line has the find dialog's metrics. */
 #doc-link-dialog { width: min(420px, calc(100vw - 32px)); }
 #doc-link-dialog .dialog-label { min-width: 64px; }

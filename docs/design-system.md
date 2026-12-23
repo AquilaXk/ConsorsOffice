@@ -140,6 +140,8 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 - **상황 메뉴(C10)**: `.context-menu`는 둥근 모서리(`--radius-lg`)와 왼쪽 `.md-icon`·오른쪽 `.md-shortcut`·`.md-sep` 구분선을 쓰고, 기존 `.md-item` 행과 키보드 이동을 유지합니다.
 - **대화상자(C11·C12·C23)**: `#sheet-numfmt-dialog` 570×560px(`--numfmt-dialog-width`·`--numfmt-dialog-height`), `#doc-page-setup-dialog` 550×640px(`--page-setup-dialog-width`·`--page-setup-dialog-height`), 화면 여백 32px(`--dialog-viewport-inset`). 두 대화상자는 제목·탭을 가운데 정렬하고 하단 단추를 `취소`(보조, 왼쪽)·`확인`(주, 오른쪽) 순서로 둡니다. 24px 컨트롤·12px 글자·12px 단추 간격·포커스 윤곽과 체크·라디오·스텝퍼 치수(`--checkbox-*`, `--radio-dot-size`, `--stepper-*`)는 그대로 유지합니다.
 
+- **모달 전수 매칭 1배치(PD-581)**: 문서 창의 책갈피(`#doc-bookmark-dialog`, 333px·목록 200×206·옆 단추 82px), 줄 번호(`#doc-linenumbers-dialog`, 339px·입력 열 120px), 단락의 첫 문자 장식(`#doc-dropcap-dialog`, 395px·50×50 그림 선택 3종·32×42 SVG)은 `tokens.css`의 `--modal-bm-*`·`--modal-ln-*`·`--modal-dc-*` 치수 토큰과 기존 부품 키트 클래스만 쓴다. 색·글꼴·컨트롤 높이는 4-3 콤팩트 규격을 유지한다.
+
 ## 4-7. 6단계 마감: 로컬 저장 상태와 입력·포커스 회귀 (PD-507)
 
 6단계는 파일명 옆·상태바의 저장 상태를 로컬 저장 문구로 통일하고, 단축키·드래그·포커스 회귀를 확인합니다. 색·타이포·강조색은 새로 만들지 않고 기존 3모드 토큰을 그대로 씁니다.

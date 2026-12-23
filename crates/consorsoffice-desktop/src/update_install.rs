@@ -606,7 +606,20 @@ mod tests {
             ])
         );
         assert_eq!(updater["requireSignedVersion"], serde_json::json!(true));
-        assert_eq!(updater["windows"]["installMode"], "passive");
+        assert_eq!(
+            updater["windows"],
+            serde_json::json!({ "installMode": "passive" }),
+            "NSIS passive install without extra installer arguments"
+        );
+        let targets: Vec<&str> = conf["bundle"]["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|target| target.as_str())
+            .collect();
+        for target in ["nsis", "app", "dmg", "appimage", "deb", "rpm"] {
+            assert!(targets.contains(&target), "bundle target {target}");
+        }
         for danger in [
             "dangerousInsecureTransportProtocol",
             "dangerousAcceptInvalidCerts",
@@ -651,5 +664,99 @@ mod tests {
             !hook.contains("single_instance"),
             "on_before_exit must not release the single-instance lock"
         );
+    }
+
+    #[test]
+    fn the_install_command_and_restart_path_keep_the_unsaved_guards() {
+        let own = include_str!("update_install.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        let command = own
+            .split("pub fn install_update(")
+            .nth(1)
+            .and_then(|s| s.split("\n}").next())
+            .expect("install_update must exist");
+        for token in [
+            "_caller: ShellCaller",
+            "app: AppHandle",
+            "service: State<'_, Arc<UpdateService>>",
+            "if cfg!(debug_assertions)",
+            "return Err(DEBUG_BUILD.to_string());",
+            "let version = service.begin_install(any_unsaved(&app))?;",
+            "tauri::async_runtime::spawn(drive(app, worker, version));",
+            "Ok(service.view())",
+        ] {
+            assert!(command.contains(token), "install_update: {token}");
+        }
+        assert!(
+            !command.contains("version: String") && !command.contains("url: String"),
+            "the page passes no version, address or package bytes"
+        );
+
+        let drive = own
+            .split("async fn drive(")
+            .nth(1)
+            .and_then(|s| s.split("\n}").next())
+            .expect("drive must exist");
+        for token in [
+            "find_update(&app, &version).await",
+            "run_install(&package, &service.install, &version, move || {",
+            "any_unsaved(&probe)",
+            "Err(message) => service.install.fail(&version, message)",
+            "Ok(()) if any_unsaved(&app) => service.install.installed(&version)",
+            "Ok(()) => app.restart()",
+        ] {
+            assert!(drive.contains(token), "drive: {token}");
+        }
+        let failed = drive.find("service.install.fail").unwrap();
+        let held = drive.find("service.install.installed").unwrap();
+        let restarted = drive.find("app.restart()").unwrap();
+        assert!(
+            failed < held && held < restarted,
+            "failure, held restart, restart order"
+        );
+        assert_eq!(own.matches("app.restart()").count(), 1);
+        assert!(
+            !own.contains("restart_after_install("),
+            "Windows NSIS keeps the plugin's default restart after install"
+        );
+        assert!(
+            !own.contains(".installer_arg"),
+            "the passive NSIS arguments stay untouched"
+        );
+    }
+
+    #[test]
+    fn an_update_restart_persists_and_restores_window_geometry() {
+        let main = include_str!("main.rs");
+        let requested = main
+            .split("tauri::RunEvent::ExitRequested {")
+            .nth(1)
+            .and_then(|s| s.split("tauri::RunEvent::Exit =>").next())
+            .expect("the ExitRequested arm must exist");
+        assert!(requested.contains("code: None"));
+        assert!(requested.contains("api.prevent_exit();"));
+        assert!(requested.contains("app_quit::request_app_quit(app);"));
+        assert!(
+            !requested.contains("restart"),
+            "a restart carries an exit code and does not enter the quit queue"
+        );
+        let exit = main
+            .split("tauri::RunEvent::Exit =>")
+            .nth(1)
+            .and_then(|s| s.split("_ => {").next())
+            .expect("the Exit arm must exist");
+        assert!(exit.contains("windows.persist_geometry();"));
+
+        let commands = include_str!("window_commands.rs");
+        for token in [
+            "geometry: Mutex::new(recents_dir.as_deref().and_then(WindowGeometry::load))",
+            "let remembered = remembered_geometry(app);",
+            "note_geometry(&app, &window);",
+            "state.persist_geometry();",
+        ] {
+            assert!(commands.contains(token), "window geometry: {token}");
+        }
     }
 }

@@ -349,3 +349,208 @@
 .hwp-rd-caption-row {
   top: 86px;
 }
+
+/* Reference-aligned 화면 확대/축소(230×152) and 새 번호로 시작(230×202) dialogs (PD-609).
+   Geometry follows the measured windows; controls keep the 12px font / 24px control tokens. */
+
+.hwp-zoom-dialog,
+.hwp-new-number-dialog {
+  position: relative;
+  overflow: visible;
+}
+
+.hwp-zoom-dialog .dialog-title,
+.hwp-new-number-dialog .dialog-title {
+  height: 32px;
+  padding: 6px 12px;
+  box-sizing: border-box;
+}
+
+.hwp-zoom-dialog .dialog-body,
+.hwp-new-number-dialog .dialog-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.hwp-zoom-dialog .dialog-footer,
+.hwp-new-number-dialog .dialog-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14px;
+  padding: 0 20px;
+  box-sizing: border-box;
+}
+
+.hwp-zoom-dialog .dialog-btn,
+.hwp-new-number-dialog .dialog-btn {
+  width: 50px;
+  min-width: 0;
+  height: 24px;
+  padding: 0;
+  font-size: var(--font-size-base);
+}
+
+/* Shared stacked stepper beside a numeric box. */
+
+
+
+
+
+
+/* ── 화면 확대/축소 (230×152, content 230×120) ── */
+.hwp-zoom-dialog {
+  width: 230px;
+  height: 152px;
+}
+
+.hwp-zoom-label {
+  position: absolute;
+  left: 18px;
+  top: 28px;
+  font-size: var(--font-size-base);
+  line-height: 16px;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.hwp-zoom-field {
+  position: absolute;
+  left: 93px;
+  top: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+}
+
+.hwp-zoom-box {
+  position: relative;
+  width: 89px;
+  height: 24px;
+}
+
+.hwp-zoom-box input.dialog-input {
+  width: 89px !important;
+  min-width: 0 !important;
+  height: 24px !important;
+  box-sizing: border-box;
+  padding: 0 16px 0 6px !important;
+  font-size: var(--font-size-base);
+  text-align: right;
+}
+
+.hwp-zoom-box input.dialog-input::-webkit-inner-spin-button,
+.hwp-zoom-box input.dialog-input::-webkit-outer-spin-button,
+.hwp-nn-field input.dialog-input::-webkit-inner-spin-button,
+.hwp-nn-field input.dialog-input::-webkit-outer-spin-button {
+  display: none;
+  margin: 0;
+}
+
+.hwp-zoom-unit {
+  position: absolute;
+  right: 5px;
+  top: 0;
+  height: 24px;
+  line-height: 24px;
+  font-size: var(--font-size-xs);
+  color: var(--ui-text-secondary);
+  pointer-events: none;
+}
+
+.hwp-zoom-error {
+  position: absolute;
+  left: 18px;
+  top: 54px;
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: 14px;
+  color: var(--ui-danger-strong);
+}
+
+.hwp-zoom-error[hidden] {
+  display: none;
+}
+
+/* ── 새 번호로 시작 (230×202, content 230×170) ── */
+.hwp-new-number-dialog {
+  width: 230px;
+  height: 202px;
+}
+
+.hwp-nn-heading {
+  position: absolute;
+  left: 18px;
+  top: 26px;
+  font-size: var(--font-size-base);
+  line-height: 16px;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.hwp-nn-rule {
+  position: absolute;
+  left: 79px;
+  top: 33px;
+  width: 131px;
+  height: 1px;
+  background: var(--color-border-lighter);
+}
+
+.hwp-nn-kind {
+  position: absolute;
+  left: 36px;
+  top: 54px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-base);
+  line-height: 16px;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.hwp-nn-kind input[type="radio"] {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.hwp-nn-label {
+  position: absolute;
+  left: 28px;
+  top: 82px;
+  font-size: var(--font-size-base);
+  line-height: 16px;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.hwp-nn-field {
+  position: absolute;
+  left: 91px;
+  top: 78px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 24px;
+}
+
+.hwp-nn-field input.dialog-input {
+  width: 89px !important;
+  min-width: 0 !important;
+  height: 24px !important;
+  box-sizing: border-box;
+  padding: 0 6px !important;
+  font-size: var(--font-size-base);
+  text-align: right;
+}

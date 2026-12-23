@@ -12,6 +12,8 @@
       "embed/protocol": "c8e119df02c9d466f54547d26bda1ee41cd35c8d2ecb1f580f90fab6a141bae5",
       "embed/rpc-router": "b3e26d3784fa781580507622e2073cde772f6ac87912311127932a0566b56a7a",
       "ui/toolbar": "c002d7d96f9dde577328f476ff9d23ebe436a33cf38602dc6ac6795896987467",
+      "ui/zoom-dialog": "1d5c739d963f7de25266a4d1331a54319caaae21c829f4c71e6b9ef78b2d1a5a",
+      "ui/new-number-dialog": "c9c98a46c96d3f99a75eb0ddd9646ee499d53021455f2e359cccc0b666a270d7",
       "ui/table-create-dialog": "4323e99cabbbd1ecebbe11ccef6271fc6e43b7d639793cf1a9fca7e5f8fa903c",
       "ui/table-row-column-dialog": "ec668f46f9ee5faa6a5b81fb7131e900afe54bc702110b0d7afbbed886fc2479"
     },
@@ -64,6 +66,16 @@
       "id": "ui/toolbar",
       "strategy": "fork",
       "reason": "Uses the reference app's custom-select combo boxes, shared color-picker palette and authoring font policy (src/ui/custom-select.ts, src/ui/color-picker.ts, src/ui/toolbar-popup.ts, src/core/font-authoring-policy.ts) for style, language, font, line-spacing, text color and highlight controls. The highlight palette sends highlight-pick and the button ends the continuous highlighter mode (rhwp 0.9); the font lists are not sorted by the editor's name order."
+    },
+    {
+      "id": "ui/zoom-dialog",
+      "strategy": "fork",
+      "reason": "Reference-aligned 화면 확대/축소 dialog geometry and controls (PD-609): 230×152 window, 배율(S): label, percent inside the box with a stepper beside it, and 취소→확인 50×24 footer."
+    },
+    {
+      "id": "ui/new-number-dialog",
+      "strategy": "fork",
+      "reason": "Reference-aligned 새 번호로 시작 dialog geometry and controls (PD-609): 230×202 window, 번호 종류 heading and rule, 쪽 번호 radio, 시작 번호: box with stepper, and 취소→확인 50×24 footer."
     },
     {
       "id": "ui/table-create-dialog",

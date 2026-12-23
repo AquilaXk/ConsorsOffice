@@ -7797,13 +7797,13 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-cols-dialog-title">열</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="slide-cols-number">숫자(<span class="dialog-key">N</span>)</label><input id="slide-cols-number" type="number" min="1" max="16" step="1" value="1" class="dialog-input" data-accesskey="n" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-cols-spacing">간격(<span class="dialog-key">S</span>)</label><input id="slide-cols-spacing" type="number" min="0" max="7.05" step="0.01" value="1.27" class="dialog-input" data-accesskey="s" /><span class="dialog-unit">cm</span></div>
+          <div class="dialog-row slide-cols-row"><label class="dialog-label" for="slide-cols-number">숫자(<span class="dialog-key">N</span>):</label><input id="slide-cols-number" type="number" min="1" max="16" step="1" value="1" class="dialog-input" data-accesskey="n" /></div>
+          <div class="dialog-row slide-cols-row"><label class="dialog-label" for="slide-cols-spacing">간격(<span class="dialog-key">S</span>):</label><input id="slide-cols-spacing" type="number" min="0" max="7.05" step="0.01" value="1.27" class="dialog-input" data-accesskey="s" data-unit-inside="true" /><span class="dialog-unit">cm</span></div>
           <p id="slide-cols-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-cols-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-slide-cols-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

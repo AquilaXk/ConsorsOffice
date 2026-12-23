@@ -209,6 +209,15 @@
   --modal-table-dialog-width: 236px;
   --modal-table-dialog-height: 146px;
   --modal-table-field-width: 86px;
+  /* 모달 전수 매칭 배치 22(PD-609): 슬라이드 열 대화상자(참조 번들에 대응 창 없음, MS Office 365 기준) */
+  --modal-cols-dialog-width: 236px;
+  --modal-cols-dialog-height: 150px;
+  --modal-cols-label-width: 66px;
+  --modal-cols-number-width: 76px;
+  --modal-cols-spacing-width: 96px;
+  --modal-cols-padding-x: 18px;
+  --modal-cols-button-width: 64px;
+  --modal-cols-status-height: 14px;
 
   /* 상단 리본 골격(2단계 1단계): 타이틀바 38 + 리본 탭 줄 32 + 리본 80 = 150. 기준 실측은 참조 보고서 1-1 표. */
   --ribbon-titlebar-height: 38px;

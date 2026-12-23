@@ -1566,6 +1566,21 @@
 #pdf-splitmerge-dialog .dialog-section-title { margin-bottom: var(--space-2); }
 #pdf-splitmerge-dialog .pdf-sm-option .dialog-checkbox { min-width: 0; }
 #pdf-splitmerge-dialog > .dialog-wrap > .dialog-pdf-note { margin: 0; padding: 0 var(--dialog-padding) var(--space-2); }
+/* 모달 전수 매칭 배치 22(PD-609): 슬라이드 열 대화상자. 참조 번들에 대응 창이 없어 MS Office 365 기준으로
+   숫자(N):·간격(S): 두 줄, cm 단위를 입력 상자 안에 둔 채 증감 버튼을 옆에 두고 취소→확인 64×24 단추를 둔다. */
+#slide-cols-dialog { width: min(var(--modal-cols-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#slide-cols-dialog .dialog-wrap { height: var(--modal-cols-dialog-height); display: flex; flex-direction: column; }
+#slide-cols-dialog .dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--modal-cols-padding-x) 0; }
+#slide-cols-dialog .slide-cols-row { margin: 0; gap: var(--space-4); }
+#slide-cols-dialog .slide-cols-row .dialog-label { width: var(--modal-cols-label-width); min-width: var(--modal-cols-label-width); text-align: left; }
+#slide-cols-dialog .eo-stepper { width: var(--modal-cols-number-width); border-color: var(--color-border-input); }
+#slide-cols-dialog .eo-stepper > .eo-stepper-input { padding-inline: var(--space-2); text-align: right; font-variant-numeric: tabular-nums; }
+#slide-cols-dialog .eo-stepper:has(> .dialog-unit) { width: var(--modal-cols-spacing-width); grid-template-columns: minmax(0, 1fr) auto var(--stepper-width); }
+#slide-cols-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
+#slide-cols-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit { grid-area: 1 / 2; display: inline-flex; align-items: center; align-self: stretch; margin-inline-start: var(--space-2); padding: 0 var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--ui-text-secondary); white-space: nowrap; pointer-events: none; }
+#slide-cols-dialog #slide-cols-status { min-height: var(--modal-cols-status-height); font-size: var(--font-size-xs); line-height: var(--modal-cols-status-height); }
+#slide-cols-dialog .dialog-footer { flex: 0 0 auto; justify-content: flex-end; gap: var(--space-4); padding: 0 var(--modal-cols-padding-x) var(--space-6); }
+#slide-cols-dialog .dialog-footer .dialog-btn { width: var(--modal-cols-button-width); min-width: var(--modal-cols-button-width); padding: 0; }
 #slide-size-dialog { width: min(var(--modal-size-dialog-width), calc(100vw - 32px)); }
 #slide-size-dialog .dialog-wrap { min-height: var(--modal-size-dialog-height); display: flex; flex-direction: column; }
 #slide-size-dialog .slide-size-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-10) var(--space-2); }

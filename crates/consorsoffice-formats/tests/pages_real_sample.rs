@@ -46,14 +46,16 @@ fn storage_has_text(pkg: &consorsoffice_formats::pages_package::PagesPackage, id
 }
 
 fn collect_coverage(bytes: &[u8], doc: &RichDocument) -> TargetCoverage {
-    let mut out = TargetCoverage::default();
-    out.document_columns = doc
-        .blocks
-        .iter()
-        .filter(|b| matches!(b, RichBlock::Paragraph(p) if p.columns.is_some()))
-        .count();
+    let mut out = TargetCoverage {
+        document_columns: doc
+            .blocks
+            .iter()
+            .filter(|b| matches!(b, RichBlock::Paragraph(p) if p.columns.is_some()))
+            .count(),
+        ..TargetCoverage::default()
+    };
     let pkg = load_package(bytes).expect("package loads for coverage");
-    for (_, obj) in pkg.objects.objects.iter() {
+    for obj in pkg.objects.objects.values() {
         let msg = match obj.type_id {
             6001 | 2015 | 3005 | 2043 | 10011 | 10143 | 5021 | 5000 | 5002 | 2022 => {
                 match Message::parse(&obj.payload) {

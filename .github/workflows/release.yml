@@ -251,10 +251,11 @@ jobs:
           CONSORSOFFICE_VERSION: ${{ needs.prepare.outputs.version }}
         run: node scripts/build-quicklook-macos.mjs --arch "$ARCHS"
 
-      # .dmg without a Developer ID (PD-094). The identity "-" is an ad-hoc signature (Apple
+      # .dmg without a Developer ID (PD-094, PD-143). The identity "-" is an ad-hoc signature (Apple
       # silicon refuses to run a binary without any signature; Gatekeeper still prompts on first open).
-      # To sign and notarize later, add the APPLE_SIGNING_IDENTITY secret and pass APPLE_ID,
-      # APPLE_PASSWORD and APPLE_TEAM_ID to this step; the Tauri CLI reads them from the environment.
+      # Signing and notarization stay held (PD-658): enabling still needs certificate import into the
+      # runner keychain, notary variables passed to this step, and Developer ID/notarization/stapling/
+      # Gatekeeper verification gates. The secret alone does not switch them on.
       # The release version overrides the bundle version so the Info.plist and the tag agree.
       # createUpdaterArtifacts adds the signed .app.tar.gz the app's updater installs (the signing key
       # comes from the secrets, only here; local and CI builds have no key and do not switch it on).

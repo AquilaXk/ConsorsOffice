@@ -187,7 +187,15 @@ gh release create "v$VER" .scratch/release-assets/* --draft --target "$SHA" \
 
 macOS 릴리스는 아키텍처별 디스크 이미지 `ConsorsOffice-macos-arm64.dmg`(Apple Silicon)와 `ConsorsOffice-macos-x64.dmg`(Intel)로 배포됩니다(macOS 11 이상, PD-297). 이전 유니버설 이미지로 설치한 앱은 업데이터가 자기 아키텍처의 패키지를 받습니다. 이미지를 열어 **ConsorsOffice**를 `/Applications`로 끌어다 놓습니다. 앱은 Windows와 같은 Tauri v2 데스크톱 셸(WKWebView)로, WebUI가 내장되어 있고 모든 명령이 Rust 엔진에서 프로세스 안에서 실행되며 네트워크 연결이 필요 없습니다. 표준 메뉴 막대와 Command 단축키(⌘C/⌘V/⌘X/⌘A/⌘Z/⌘S/⌘O/⌘W/⌘Q)가 동작하고, Finder의 "다음으로 열기"와 더블 클릭은 파일을 새 창에서 엽니다. ⌘Q·Dock의 종료·AppleScript `quit`·시스템 종료로 끝내면 각 창의 저장 / 저장 안 함 / 취소 확인을 거칩니다(PD-189). Windows의 로그오프·시스템 종료와 Linux의 `SIGTERM`·`SIGHUP`도 저장 안 된 창이 있으면 같은 확인을 거칩니다(PD-191).
 
-서명은 준비만 되어 있고 꺼져 있습니다. macOS CI·릴리스 작업에 `APPLE_SIGNING_IDENTITY` 저장소 시크릿(과 공증 변수)을 추가하면 됩니다(PD-094). macOS에서 `.dmg`를 소스로 빌드하려면 다음과 같이 합니다.
+서명·공증은 정식 릴리스 전까지 보류하고 ad-hoc 서명만 합니다(PD-094, PD-143). `release.yml`과 `ci-full.yml`은 `APPLE_SIGNING_IDENTITY` 시크릿이 없으면 `-`로 ad-hoc 서명하고, README의 Gatekeeper 안내를 유지합니다. 지금은 시크릿만 추가해 켤 수 있는 상태가 아닙니다. Developer ID·공증을 도입하기 전에 확정해야 할 절차는 다음과 같습니다(PD-658).
+
+- **인증서 주입과 preflight**: 호스팅 러너의 임시 키체인에 Developer ID Application 인증서를 넣는 단계, 인증서 암호 시크릿, 서명 전 `security find-identity` 확인이 워크플로에 없습니다. 현재 시크릿 자리는 서명 ID 이름(`APPLE_SIGNING_IDENTITY`)뿐입니다.
+- **공증 변수 전달**: `release.yml` Tauri 빌드 단계와 `ci-full.yml` 재사용 워크플로 `secrets`에 `APPLE_ID`·`APPLE_PASSWORD`·`APPLE_TEAM_ID`(또는 확정할 다른 공증 인증)를 넘기는 배선이 없습니다. `release.yml` 주석에 변수 이름만 있습니다.
+- **서명·공증 검증 게이트**: `scripts/verify-macos-bundle.mjs`와 `scripts/verify-quicklook-bundle.mjs`는 `codesign --verify`·entitlement·구조·아키텍처만 보고 Developer ID authority·Team ID, hardened runtime, `stapler` 공증 티켓, `spctl` Gatekeeper 통과, DMG 자체의 서명·공증·staple을 검사하지 않습니다.
+- **Quick Look·앱 설정**: 확장은 `scripts/build-quicklook-macos.mjs`가 identity로 `--options runtime --timestamp` 서명하지만 Developer ID로 앱을 다시 서명·공증할 때 중첩 확장 서명과 공증이 유지되는지와 Quick Look 공유 라이브러리 전환은 아직 확인하지 않았습니다. 앱의 hardened runtime·entitlement 설정도 `tauri.conf.json`에 고정돼 있지 않습니다.
+- **시험 빌드와 실기기 확인**: 자격증명을 넣은 `publish=false` 빌드와 공증·staple 뒤 실기기 Gatekeeper 통과 확인은 자격증명이 없어 하지 않았습니다.
+
+macOS에서 `.dmg`를 소스로 빌드하려면 다음과 같이 합니다.
 
 ```bash
 cd crates/consorsoffice-desktop

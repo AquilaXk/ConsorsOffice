@@ -976,7 +976,7 @@ host.__CONSORSOFFICE_RIBBON_TABS_EXTRAS__ = function (u) {
       syncScroll();
       scheduleScroll();
       const actions = el("div", "eo-ribbon-animation-actions");
-      actions.appendChild(makeAnimButton("효과 옵션", "효과\n옵션", "anim-effect-options", '.md-item[data-slide-act="anim-pane"]'));
+      actions.appendChild(makeAnimButton("효과 옵션", "효과\n옵션", "anim-effect-options", '.md-item[data-slide-act="anim-options"]'));
       actions.appendChild(makeAnimButton("애니메이션 추가", "애니메이션\n추가", "anim-add", '.md-item[data-slide-act="anim:entrance:fade"]'));
       const windowBtn = makeAnimButton("애니메이션 창", "애니메이션\n창", "anim-window", '.md-item[data-slide-act="anim-pane"]');
       const painter = document.getElementById("btn-slide-anim-painter");

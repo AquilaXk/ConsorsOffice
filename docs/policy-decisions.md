@@ -9977,6 +9977,21 @@
 - **Verified by** `node --test` 관련 시험(PD-586 신설 포함), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 584e3f125ed3539c048d0a70ca8482e600fcce13 HEAD`, WebKit 라이트·다크 1x/2x 캡처 28케이스와 레이아웃 실측 위반 0(`.scratch/shots/after-layout-check.json`).
 - **Revisit when** 단락 문단 모델에 들여쓰기·첫 줄·한글 입력 규칙을 더하거나, 마스터 개체 틀을 날짜·바닥글·슬라이드 번호까지 모델링하거나, 실행 설정의 2차 창(URL·슬라이드 선택)을 참조처럼 분리할 때.
 
+## PD-602: 모달 전수 매칭 배치 16 — 문서 암호 열기·선택 창·애니메이션 창 1:1 정렬
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,tokens.css,slide-anim.js,ribbon-home-extras.js}`, 시험: `scripts/{test-webui-modal-slide-pdf-3-pd602.mjs,webkit-dom/slide-batch.mjs,node-test-weights.json}`, 문서: `docs/{policy-decisions.md,parity/slide.md,design-system.md}`, 보고서: `.scratch/report-modal-slide-pdf-3.md`.
+- **Context** 배치 2 census의 SLIDE·PDF 남은 대화상자에서 문서 암호 열기(`#office-open-password-dialog`, 판정 일부)는 460px 한 줄 라벨·입력과 확인→취소 순서였고, 선택 창(`#slide-select-dialog`, 판정 일부)은 380px 패널에 목록 아래 두 줄 단추·닫기 단추가 있었으며, 애니메이션 창(`#slide-anim-dialog`, 판정 미확인)은 380px 패널에 목록·세부 옵션·확인/취소를 한 화면에 펼쳤다. 참조 번들의 컴파일 nib 프레임과 문자열 표에서 각각 380×152, 384×467, 367×272 패널을 확인했다.
+- **Decision (`PD-602`)**
+  1. **문서 암호 열기(`#office-open-password-dialog`, 380×152)**: 제목 `암호`, 위쪽 `암호를 입력하세요` 라벨, 340×24 마스킹 입력(`autocomplete="current-password"`), 아래 오류 상태 줄과 `취소`→`확인`(98px, 간격 0) 단추를 참조 좌표에 둔다. 기존 라벨 `암호(P)`·확인→취소 순서를 바꾸고 입력 ID·확인 단추 ID·상태 줄 ID와 닫기 시 입력 비우기는 유지한다.
+  2. **선택 창(`#slide-select-dialog`, 384×467)**: 도킹 패널의 제목 줄·닫기 단추를 접고 위쪽 16px에 `모두 보기`·`모두 숨기기`(80px)·▲·▼(30px)를, 56px 아래에 368×403 목록을 둔다. 참조 문구 `모두 보기`를 쓰고 ▲·▼는 프로젝트 아이콘 규격에 따라 10px 선형 chevron으로 그린다. 두 번 눌러 이름 바꾸기·끌어서 순서 바꾸기·그룹 표시/숨김·1단계 실행 취소를 유지하고 기존 `이름 바꾸기` 단추는 숨긴 호환 입력으로 남긴다.
+  3. **애니메이션 창(`#slide-anim-dialog`, 367×272)**: 기본 패널 모드를 참조 배치로 바꾼다. 위쪽 8px에 `재생`·`삭제`(69px)와 ▼·▲(40px)를, 36px 아래에 353×228 목록을 둔다. `재생`은 기존 애니메이션 미리 보기를 실행하고 `삭제`·▲·▼는 기존 이동·삭제를 잇는다. 세부 효과·타이밍 입력은 리본 `효과 옵션`이 여는 같은 대화상자의 옵션 모드(제목 `효과 옵션`, `취소`→`확인`)에 두어 기존 편집 경로와 시험을 유지한다.
+  4. **토큰**: `tokens.css`에 `--modal-open-pwd-*`·`--modal-select-*`·`--modal-anim-*` 치수와 여백 토큰을 두고 12px 글자·24px 컨트롤·색은 기존 토큰을 쓴다. 숨긴 호환 입력과 패널 목록도 `docs/design-system.md` 4-2 키트 표에 PD-602로 등록한다.
+- **Why** 문서 암호 열기와 SLIDE의 두 도킹 패널을 참조 창·패널의 치수·문구·단추 순서·배치에 맞추면 사용자가 보는 위치와 조작 순서가 같아지고, 기존 검색·편집·실행 취소 흐름은 그대로 남는다.
+- **Trade-offs** 참조의 13px 글자·32px 문서 암호 열기 단추·21px 애니메이션 패널 단추는 프로젝트 컴팩트 규격(12px·24px)을 유지해 높이가 2~11px 다르다. 선택 창·애니메이션 창은 참조 패널처럼 제목 줄과 닫기 단추를 숨겨 메뉴·`Alt+F10`·Escape로 닫고, 참조의 ▲·▼ 글리프는 10px 선형 chevron으로 대체한다. 애니메이션 세부 옵션은 참조 리본 인라인 대신 같은 대화상자의 옵션 모드로 열고, 열기·닫기 중간 적용은 기존처럼 `확인`에서 한 번에 반영한다. 문서 암호 열기의 오류 상태 줄은 참조에 없으나 잘못된 암호를 알려야 해 입력 아래에 둔다. 참조 앱 실화면 캡처는 하지 않아 픽셀 동일성은 확인하지 않았다.
+- **Alternatives rejected** 참조 패널 글리프 ▲·▼를 문자 그대로 쓰기(디자인 가드 위반), 애니메이션 세부 입력을 없애기(기존 편집 기능 손실), 선택 창·애니메이션 창을 모달로 바꾸기(비모달 도킹 동작과 시험 계약 위반), 문서 암호 열기 제목 줄을 없애기(창 이동·닫기 공통 크롬 상실).
+- **Verified by** `node --test` 관련 시험(PD-602 신설 포함), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, WebKit 라이트·다크 1x/2x 캡처 12케이스와 레이아웃 실측 위반 0(`.scratch/shots/after-layout-check.json`).
+- **Revisit when** 참조 패널의 제목 줄·닫기 단추까지 포함한 전체 창 캡처를 확보하거나, 애니메이션 세부 옵션을 참조처럼 리본 인라인으로 옮기거나, 문서 암호 열기 오류 표시를 참조 문자열·경고 창으로 바꿀 때.
+
 ## PD-601: 모달 전수 매칭 배치 15 — DOC 단·문서 보호·열기 암호 대화상자 1:1 정렬
 - **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,tokens.css,doc-word-columns.js}`, 시험: `scripts/{test-webui-modal-doc-6-pd601.mjs,node-test-weights.json}`, 문서: `docs/{parity/doc.md,design-system.md,policy-decisions.md}`, 보고서: `.scratch/report-modal-doc-6.md`. 상태: **QA 승인 대기**(시각 변경, main push·PR 안 함).
 - **Context** 배치 1~14에서 다루지 않은 DOC 대화상자 가운데 참조 번들에 대응 창이 있는 세 곳은 단(`POPageColumnMoreWindow.nib`, 창 478×444·내용 478×412), 문서 보호(`POProtectDocumentWindowController.nib`, 창 380×240·내용 380×208), 열기 암호(`POAskOpenPasswordWindowController.nib`, 창 380×152·내용 380×120)였다. 단은 기존에 440px 세로 폼으로 단 개수·미리 설정 콤보·간격·너비 입력·구분선·적용 대상만 펼쳐 참조의 카드 5종·용지 방향·미리 보기·`취소`→`확인` 배열이 없었고, 문서 보호는 `문서 암호화` 제목에 `암호`·`암호 다시 입력` 두 칸만 두었으며, 열기 암호는 `암호(P)` 라벨만 두고 `취소`→`확인` 순서가 없었다.

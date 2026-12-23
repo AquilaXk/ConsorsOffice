@@ -581,11 +581,6 @@
 #office-password-dialog .dialog-footer .dialog-btn:not(#btn-office-pwd-clear) { width: var(--modal-pwd-button-width); }
 #office-open-password-dialog { width: min(var(--modal-openpwd-dialog-width), calc(100vw - 32px)); }
 #office-open-password-dialog .dialog-body { position: relative; box-sizing: border-box; height: var(--modal-openpwd-body-height); padding: 0; }
-#office-openpwd-label { position: absolute; left: var(--modal-openpwd-label-left); top: var(--modal-openpwd-label-top); min-width: 0; width: var(--modal-openpwd-label-width); text-align: left; line-height: var(--space-8); }
-#office-open-pwd-status-row { position: absolute; left: var(--modal-openpwd-status-left); top: var(--modal-openpwd-status-top); width: var(--modal-openpwd-status-width); min-height: 0; margin: 0; line-height: var(--space-8); text-align: right; }
-#office-open-pwd-status-row:has(> :empty) { display: none; }
-#office-openpwd-field-row { position: absolute; left: var(--modal-openpwd-field-left); top: var(--modal-openpwd-field-top); width: var(--modal-openpwd-field-width); height: var(--control-height-sm); margin: 0; }
-#office-open-pwd-input { box-sizing: border-box; width: var(--modal-openpwd-field-width); flex: 1; }
 #office-open-password-dialog .dialog-footer { box-sizing: border-box; height: var(--modal-openpwd-footer-height); padding: 0 var(--modal-openpwd-footer-padding-right) 0 0; align-items: flex-start; gap: 0; }
 #office-open-password-dialog .dialog-footer .dialog-btn { width: var(--modal-openpwd-button-width); }
 /* Table of contents dialog (doc-toc.js): the status line has the find dialog's metrics. */
@@ -1747,6 +1742,16 @@
 #slide-action-dialog .sa-footer { flex: 0 0 auto; justify-content: flex-end; gap: 0; padding: 0 var(--modal-action-footer-inset) var(--space-5); }
 #slide-action-dialog .sa-footer .dialog-btn { width: var(--modal-action-button-width); min-width: var(--modal-action-button-width); padding: 0; }
 #slide-shape-dialog .dialog-text-input, #slide-chart-dialog .dialog-text-input, #slide-image-dialog .dialog-text-input { flex: 1; min-width: 0; }
+/* 모달 전수 매칭 배치 16(PD-602): 문서 암호 열기(380×152). 참조 내용 좌표를 우리 제목 줄(24px) 아래에 옮긴다. */
+#office-open-password-dialog { width: min(var(--modal-open-pwd-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#office-open-password-dialog .dialog-wrap { height: var(--modal-open-pwd-dialog-height); display: flex; flex-direction: column; }
+#office-open-password-dialog .open-pwd-body { position: relative; flex: 1 1 auto; min-height: 0; padding: 0; }
+#office-open-password-dialog .open-pwd-prompt { position: absolute; top: 27px; left: 17px; right: 38px; margin: 0; font-size: var(--font-size-sm); line-height: normal; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#office-open-password-dialog .open-pwd-input { position: absolute; top: 53px; left: 19px; width: 340px; max-width: calc(100% - 38px); }
+#office-open-password-dialog .open-pwd-status-row { position: absolute; top: 79px; left: 19px; right: 19px; min-height: 0; height: var(--modal-open-pwd-status-height); line-height: var(--modal-open-pwd-status-height); }
+#office-open-password-dialog .open-pwd-status { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--font-size-xs); text-align: left; }
+#office-open-password-dialog .open-pwd-footer { gap: 0; padding: var(--modal-open-pwd-footer-padding); }
+#office-open-password-dialog .open-pwd-btn { width: var(--modal-open-pwd-button-width); min-width: var(--modal-open-pwd-button-width); padding: 0; }
 .slide-chart-series-row { align-items: flex-start; }
 #doc-chart-series, #slide-chart-series { height: auto; min-height: 60px; padding: var(--space-2) var(--space-3); resize: vertical; font: inherit; font-size: var(--font-size-sm); }
 #btn-slide-shape-delete, #btn-slide-table-delete, #btn-slide-chart-delete, #btn-slide-image-delete { margin-right: auto; color: var(--ui-danger); }
@@ -1849,6 +1854,32 @@
 #doc-select-dialog, #sheet-select-dialog, #doc-styles-dialog, #outline-dialog, #slide-anim-dialog, #a11y-check-dialog, #slide-select-dialog, #slide-comments-dialog { position: fixed; inset: calc(var(--space-6) * 6) calc(var(--space-4) + var(--right-dock-offset)) auto auto; z-index: 260; margin: 0; width: min(380px, calc(100vw - var(--right-dock-offset) - 32px)); max-height: calc(100vh - var(--space-6) * 8); overflow-y: auto; }
 body:has(> #app[data-eo-ribbon-chrome="true"]:not([data-eo-ribbon-collapsed="true"])) :is(#doc-select-dialog, #sheet-select-dialog, #doc-styles-dialog, #outline-dialog, #slide-anim-dialog, #a11y-check-dialog, #slide-select-dialog, #slide-comments-dialog, #sheet-watch-dialog.sheet-watch-docked) { top: calc(var(--ribbon-titlebar-height) + var(--ribbon-tabs-height) + var(--ribbon-body-height) + var(--space-4)); max-height: calc(100vh - var(--ribbon-titlebar-height) - var(--ribbon-tabs-height) - var(--ribbon-body-height) - var(--statusbar-height) - var(--space-8)); }
 :root[data-eo-right-dock-dense="true"] :is(#doc-select-dialog, #sheet-select-dialog, #doc-styles-dialog, #outline-dialog, #slide-anim-dialog, #a11y-check-dialog, #slide-select-dialog, #slide-comments-dialog, #sheet-watch-dialog.sheet-watch-docked) .dialog-row { flex-wrap: wrap; }
+/* 모달 전수 매칭 배치 16(PD-602): 도킹 창 두 곳(선택 창 384×467, 애니메이션 창 367×272)의 참조 패널 배치. */
+#slide-select-dialog { width: min(var(--modal-select-panel-width), calc(100vw - var(--right-dock-offset) - 32px)); max-height: none; overflow: visible; }
+#slide-select-dialog .dialog-wrap { width: 100%; height: var(--modal-select-panel-height); display: flex; flex-direction: column; }
+#slide-select-dialog .dialog-title { display: none; }
+#slide-select-dialog .slide-select-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--modal-select-body-gap); padding: var(--modal-select-body-padding); box-sizing: border-box; }
+#slide-select-dialog .slide-select-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: var(--modal-select-toolbar-gap); height: var(--control-height-sm); }
+#slide-select-dialog .slide-select-all { width: var(--modal-select-all-width); min-width: var(--modal-select-all-width); padding: 0; }
+#slide-select-dialog .slide-select-move { display: inline-flex; align-items: center; gap: var(--modal-select-toolbar-gap); margin-left: auto; }
+#slide-select-dialog .slide-select-arrow { display: inline-flex; align-items: center; justify-content: center; width: var(--modal-select-arrow-width); min-width: var(--modal-select-arrow-width); padding: 0; }
+#slide-select-dialog #slide-select-list { flex: 0 0 auto; width: auto; height: var(--modal-select-list-height); max-height: none; margin: 0; box-sizing: border-box; overflow-y: auto; }
+#slide-anim-dialog { width: min(var(--modal-anim-panel-width), calc(100vw - var(--right-dock-offset) - 32px)); max-height: none; overflow: visible; }
+#slide-anim-dialog .dialog-wrap { width: 100%; }
+#slide-anim-dialog[data-anim-mode="panel"] .dialog-wrap { height: var(--modal-anim-panel-height); display: flex; flex-direction: column; }
+#slide-anim-dialog[data-anim-mode="panel"] .dialog-title,
+#slide-anim-dialog[data-anim-mode="panel"] .dialog-footer,
+#slide-anim-dialog[data-anim-mode="panel"] .slide-anim-details { display: none; }
+#slide-anim-dialog .slide-anim-body { display: flex; flex-direction: column; gap: var(--space-4); }
+#slide-anim-dialog[data-anim-mode="panel"] .slide-anim-body { flex: 1 1 auto; min-height: 0; gap: var(--modal-anim-panel-gap); padding: var(--modal-anim-panel-padding); box-sizing: border-box; }
+#slide-anim-dialog .slide-anim-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: var(--modal-anim-toolbar-gap); height: var(--control-height-sm); }
+#slide-anim-dialog .slide-anim-play, #slide-anim-dialog .slide-anim-delete { width: var(--modal-anim-play-width); min-width: var(--modal-anim-play-width); padding: 0; }
+#slide-anim-dialog .slide-anim-move { display: inline-flex; align-items: center; gap: var(--modal-anim-move-gap); margin-left: auto; }
+#slide-anim-dialog .slide-anim-arrow { display: inline-flex; align-items: center; justify-content: center; width: var(--modal-anim-arrow-width); min-width: var(--modal-anim-arrow-width); padding: 0; }
+#slide-anim-dialog .slide-anim-list { flex: 0 0 auto; max-height: 120px; margin: 0; box-sizing: border-box; overflow-y: auto; }
+#slide-anim-dialog[data-anim-mode="panel"] .slide-anim-list { height: var(--modal-anim-list-height); max-height: none; }
+#slide-anim-dialog .slide-anim-details { display: flex; flex-direction: column; gap: var(--dialog-row-gap); }
+#slide-anim-dialog .slide-anim-details .dialog-row { margin-bottom: 0; }
 .slide-select-group { font-weight: 600; }
 .slide-select-row[data-depth="1"] { padding-inline-start: var(--space-5); }
 .slide-select-row[data-depth="2"] { padding-inline-start: calc(var(--space-5) * 2); }

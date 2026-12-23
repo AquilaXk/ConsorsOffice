@@ -32,7 +32,8 @@ export const slideBatchSteps = [
     assert.equal(cardAfter.width, 0);
     await page.click(`#slide-select-list [data-id="${front}"] .slide-select-eye`);
     assert.ok((await box(page, `#slide-canvas-layer [data-element-id="${front}"]`)).width > 50, "the eye shows it again");
-    await page.click("#slide-select-dialog [data-dialog-close].dialog-btn-primary");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => document.getElementById("slide-select-dialog").open), false);
   }],
 
   ["대/소문자 바꾸기 changes the letters the browser paints and keeps the object's size", async (page) => {

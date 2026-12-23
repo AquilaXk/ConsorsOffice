@@ -143,6 +143,8 @@
         const el = $(id);
         if (el) el.disabled = !a;
       }
+      const play = $("btn-slide-anim-play");
+      if (play) play.disabled = working.length === 0;
       const colorRow = $("slide-anim-color-row");
       if (colorRow) colorRow.hidden = !a || !COLOR_EFFECTS.has(a.effect);
       if (!a) return;
@@ -162,14 +164,23 @@
       filling = false;
     }
 
-    function openPane() {
+    function openPane(mode = "panel") {
       const sl = slide();
       if (!sl) return;
       working = structuredClone(sl.anims || []);
       current = working.length > 0 ? 0 : -1;
       kit.note("slide-anim-status", "");
+      const dlg = $(DIALOG);
+      const panel = mode !== "options";
+      if (dlg) dlg.dataset.animMode = panel ? "panel" : "options";
+      const title = $("slide-anim-dialog-title");
+      if (title) title.textContent = panel ? "애니메이션 창" : "효과 옵션";
       renderList();
       kit.openDockedDialog(DIALOG);
+    }
+
+    function play() {
+      host.__CONSORSOFFICE_SLIDE_RUN_ACT__?.("anim-preview");
     }
 
     function handleKeydown(ev) {
@@ -249,10 +260,14 @@
 
     // ---- menu entry ------------------------------------------------------------------------------
 
-    // Runs a menu act of this module (`anim-pane`, or `anim:<class>:<effect>`); false for any other act.
+    // Runs a menu act of this module (`anim-pane`, `anim-options`, or `anim:<class>:<effect>`); false for any other act.
     function run(act) {
       if (act === "anim-pane") {
-        openPane();
+        openPane("panel");
+        return true;
+      }
+      if (act === "anim-options") {
+        openPane("options");
         return true;
       }
       const m = /^anim:(entrance|emphasis|exit):(\w+)$/.exec(act);
@@ -274,6 +289,7 @@
         $("btn-slide-anim-up")?.addEventListener("click", () => move(-1));
         $("btn-slide-anim-down")?.addEventListener("click", () => move(1));
         $("btn-slide-anim-remove")?.addEventListener("click", remove);
+        $("btn-slide-anim-play")?.addEventListener("click", play);
         $("btn-slide-anim-ok")?.addEventListener("click", commit);
         $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
       };

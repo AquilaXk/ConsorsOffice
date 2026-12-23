@@ -133,7 +133,7 @@ test("열기 암호 has the reference label, field and cancel/confirm footer and
   const dlg = byId(h, "office-open-password-dialog");
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "office-open-pwd-title").textContent, "암호");
-  assert.equal(h.document.querySelector("#office-openpwd-label").textContent, "암호를 입력하세요");
+  assert.equal(h.document.querySelector("#office-open-pwd-prompt").textContent, "암호를 입력하세요");
   assert.equal(byId(h, "office-open-pwd-input").getAttribute("type"), "password");
   assert.deepEqual(visibleFooter(h, "office-open-password-dialog"), ["취소", "확인"]);
   h.userClick(byId(h, "btn-office-open-pwd-ok"));

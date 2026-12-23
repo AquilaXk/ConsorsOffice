@@ -517,6 +517,55 @@ test("a key of an input method starts the edit without taking the key", async ()
   assert.deepEqual(activeOf(root), ["r2", "f1"]);
 });
 
+test("compositionstart and beforeinput open the edit when the key is composing or reports 229 without Process (PD-651)", async () => {
+  for (const begin of [
+    (document, root) => tableOf(root).dispatchEvent({ type: "compositionstart", target: tableOf(root) }),
+    (document, root) => tableOf(root).dispatchEvent({ type: "beforeinput", target: tableOf(root), inputType: "insertCompositionText" }),
+    (document) => press(document, "Unidentified", { keyCode: 229 }),
+    (document) => press(document, "ㅎ", { isComposing: true }),
+  ]) {
+    const { document, root, studio } = await openTable();
+    mousedown(cellOf(root, "r2", "f1"));
+    begin(document, root);
+    const input = cellOf(root, "r2", "f1").querySelector("input");
+    assert.equal(document.activeElement, input, String(begin));
+    assert.equal(input.readOnly, false);
+    assert.equal(input.value, "", "the composition replaces the old text");
+    assert.equal(press(document, "Enter", { isComposing: true }), false, "Enter in the composition is the control's");
+    assert.deepEqual(activeOf(root), ["r2", "f1"]);
+    input.value = "한글";
+    press(document, "Enter");
+    assert.equal(stateValues(studio, "r2").f1, "한글");
+    assert.deepEqual(activeOf(root), ["r3", "f1"]);
+  }
+});
+
+test("a non-composing key with a modifier is not a composition key: Ctrl+Process leaves the grid alone (PD-326)", async () => {
+  const { document, root } = await openTable();
+  mousedown(cellOf(root, "r2", "f1"));
+  for (const mods of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+    assert.equal(press(document, "Process", { keyCode: 229, ...mods }), false, "the key is not taken");
+    assert.equal(document.activeElement, tableOf(root), "no edit starts");
+    assert.equal(cellOf(root, "r2", "f1").querySelector("input").readOnly, true);
+    assert.deepEqual(activeOf(root), ["r2", "f1"]);
+  }
+});
+
+test("moving the selection while a composition is open closes the edit and commits the text in the control", async () => {
+  const { document, root, studio } = await openTable();
+  mousedown(cellOf(root, "r2", "f1"));
+  const tbl = tableOf(root);
+  tbl.dispatchEvent({ type: "compositionstart", target: tbl });
+  const input = document.activeElement;
+  assert.equal(input, cellOf(root, "r2", "f1").querySelector("input"));
+  input.value = "한";
+  mousedown(cellOf(root, "r2", "f2"));
+  assert.equal(stateValues(studio, "r2").f1, "한");
+  assert.equal(input.readOnly, true, "the old control is read-only again");
+  assert.deepEqual(activeOf(root), ["r2", "f2"]);
+  assert.equal(document.activeElement, tableOf(root));
+});
+
 test("a control that takes the focus without the grid's keys (a screen reader) selects its cell and is edited", async () => {
   const { document, root } = await openTable();
   const input = cellOf(root, "r6", "f1").querySelector("input");

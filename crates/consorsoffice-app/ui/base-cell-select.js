@@ -389,12 +389,30 @@
       return true;
     }
 
+    // IME composition: a composition key starts the edit and is left to the control; non-composing modifier shortcuts pass through (PD-326, PD-651).
+    function handleCompositionKey(ev) {
+      if ((ev.ctrlKey || ev.metaKey || ev.altKey) && !ev.isComposing) return false;
+      if (!(ev.isComposing || ev.key === "Process" || ev.keyCode === 229)) return false;
+      if (!editing) startEdit("");
+      return true;
+    }
+
+    function onBeforeInput(ev) {
+      if (!ctx || editing || !sel) return;
+      if (ev.inputType !== "insertText" && ev.inputType !== "insertCompositionText") return;
+      startEdit("");
+    }
+
+    function onCompositionStart(ev) {
+      if (!ctx || editing || !sel) return;
+      const td = ev.target?.closest?.(CELL), at = td && coordsOf(td);
+      if (at && (sel.ar !== at.r || sel.ac !== at.c)) setSel(N.single(at.r, at.c), false, []);
+      startEdit("");
+    }
+
     function onKeyDown(ev) {
       if (!ctx || !sel) return;
-      if (ev.isComposing || ev.key === "Process" || ev.keyCode === 229) {
-        if (!editing && ev.key === "Process") startEdit("");
-        return;
-      }
+      if (handleCompositionKey(ev)) return;
       if (!editing && ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey && /Linux/.test(host.navigator?.platform || host.navigator?.userAgent || "")) {
         const key = String(ev.key).toLowerCase();
         if (key === "c" || key === "x") {
@@ -600,6 +618,7 @@
         tbl.setAttribute("role", "grid"); tbl.setAttribute("aria-multiselectable", "true"); tbl.setAttribute("tabindex", "0");
         tbl.addEventListener("keydown", onKeyDown); tbl.addEventListener("mousedown", onMouseDown); tbl.addEventListener("dblclick", onDblClick);
         tbl.addEventListener("focusin", onFocusIn); tbl.addEventListener("copy", onCopy); tbl.addEventListener("cut", onCut); tbl.addEventListener("paste", onPaste);
+        tbl.addEventListener("beforeinput", onBeforeInput); tbl.addEventListener("compositionstart", onCompositionStart);
       } else if (hadPaint || sel || appendTarget || extraRanges.length > 0) {
         paintBuilt();
       }

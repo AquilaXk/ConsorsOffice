@@ -12,17 +12,28 @@
     return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
 
-  function buildMatcher({ query, matchCase = false, wholeCell = false }) {
+  function buildMatcher({ query, matchCase = false, wholeCell = false, wholeWord = false, ignoreSpace = false, ignorePunct = false }) {
     const text = String(query ?? "").normalize("NFC");
     if (text === "") return { ok: true, empty: true, key: "" };
     if (text.length > MAX_QUERY_CHARS) return { ok: false, error: MSG_TOO_LONG };
-    const escaped = escapeRegExp(text);
-    const source = wholeCell ? "^" + escaped + "$" : escaped;
+    let body;
+    if (ignoreSpace || ignorePunct) {
+      const ignored = (ignoreSpace ? "\\s" : "") + (ignorePunct ? "\\p{P}\\p{S}" : "");
+      const chars = Array.from(text.replace(new RegExp("[" + ignored + "]+", "gu"), ""));
+      if (chars.length === 0) return { ok: true, empty: true, key: "" };
+      const gap = "[" + ignored + "]*";
+      body = chars.map(escapeRegExp).join(gap);
+    } else {
+      body = escapeRegExp(text);
+    }
+    let source = wholeCell ? "^" + body + "$" : body;
+    if (wholeWord) source = "(?<![\\p{L}\\p{N}_])(?:" + source + ")(?![\\p{L}\\p{N}_])";
+    const optionKey = (wholeWord ? "d" : "n") + (ignoreSpace ? "s" : "n") + (ignorePunct ? "p" : "n");
     return {
       ok: true,
       // nosemgrep: detect-non-literal-regexp source는 escapeRegExp를 거친 리터럴 검색어이고 길이는 MAX_QUERY_CHARS로 막혀 있다
       re: new RegExp(source, matchCase ? "gu" : "giu"),
-      key: (matchCase ? "C" : "c") + (wholeCell ? "W" : "p") + text,
+      key: (matchCase ? "C" : "c") + (wholeCell ? "W" : "p") + optionKey + text,
     };
   }
 

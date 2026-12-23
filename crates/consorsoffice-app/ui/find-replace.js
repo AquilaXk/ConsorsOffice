@@ -11,11 +11,14 @@
   const DIALOG_ID = "find-dialog";
   const KIND_OF = { DOC: "doc", HWP: "doc", SHEET: "sheet", SLIDE: "slide", BASE: "base", BOARD: "board", PDF: "pdf" };
   const FIND_ONLY_KINDS = new Set(["board", "pdf"]);
+  const LAYOUT_OF = { DOC: "word", SHEET: "sheet", SLIDE: "slide", PDF: "pdf" };
   // Matches on each side of the current one that get an on-screen highlight range.
   const NEAR_WINDOW = 1000;
+  const MAX_HIGHLIGHT_ALL = 2000;
   const MAX_SELECTION_QUERY = 100;
   const MSG_NO_MATCH = "일치하는 항목이 없습니다";
   const MSG_TOO_MANY = "일치 항목이 너무 많아 모두 바꾸기를 할 수 없습니다. 찾을 내용을 좁혀 주세요.";
+  const MSG_HIGHLIGHT = "%d개 항목이 강조 표시되었습니다. 강조 표시를 지우려면 [강조 표시 지우기]를 선택하세요.";
 
   function createFindReplace(deps) {
     const { document, getActiveModule, setFeedback } = deps;
@@ -29,18 +32,32 @@
     let composing = false;
     let countTimer = null;
     let lastSearch = null; // { key, revision, result }: reuse while input blocks and options are unchanged
+    let allHighlighted = false;
 
     // The dialog is static markup: its elements are looked up once.
     let elements = null;
     const ui = () => (elements ??= {
-      dialog: byId(DIALOG_ID), title: byId("find-dialog-title"), query: byId("find-query"),
+      dialog: byId(DIALOG_ID), title: byId("find-dialog-title"),
+      query: byId("find-query"), queryLabel: byId("find-query-label"), queryRow: byId("find-query-row"),
       replacement: byId("find-replacement"), replaceRow: byId("find-replace-row"), count: byId("find-count"), status: byId("find-status"),
       replaceLabel: byId("find-replace-row")?.querySelector("label"), replaceBtn: byId("btn-find-replace"), replaceAllBtn: byId("btn-find-replace-all"),
-      caseBox: byId("find-opt-case"), sheetOptions: byId("find-sheet-options"),
-      wholeBox: byId("find-opt-whole"), formulaBox: byId("find-opt-formula"), workbookBox: byId("find-opt-workbook"),
-      replaceButtons: byId("find-replace-buttons"),
+      tabs: byId("find-tabs"), tabFind: byId("find-tab-find"), tabReplace: byId("find-tab-replace"),
+      caseRow: byId("find-opt-case-row"), caseBox: byId("find-opt-case"),
+      wordRow: byId("find-opt-word-row"), wordBox: byId("find-opt-word"),
+      halfRow: byId("find-opt-half-row"), spaceRow: byId("find-opt-space-row"), spaceBox: byId("find-opt-space"),
+      punctRow: byId("find-opt-punct-row"), punctBox: byId("find-opt-punct"),
+      optionsHeading: byId("find-options-heading"), optionsRule: byId("find-options-rule"),
+      directionLabel: byId("find-direction-label"), direction: byId("find-direction"),
+      sheetOptions: byId("find-sheet-options"), sheetLookin: byId("find-sheet-lookin"), sheetSearch: byId("find-sheet-search"),
+      sheetRange: byId("find-sheet-range"), wholeRow: byId("find-opt-whole-row"), wholeBox: byId("find-opt-whole"),
+      byteRow: byId("find-opt-byte-row"), formulaBox: byId("find-opt-formula"), workbookBox: byId("find-opt-workbook"),
+      optionsToggle: byId("btn-find-options-toggle"),
+      highlightBtn: byId("btn-find-highlight"), clearHighlightBtn: byId("btn-find-clear-highlight"),
+      replaceButtons: byId("find-replace-buttons"), prevBtn: byId("btn-find-prev"), nextBtn: byId("btn-find-next"),
+      allBtn: byId("btn-find-all"), cancelBtn: byId("btn-find-cancel"), switchReplaceBtn: byId("btn-find-switch-replace"),
     });
     const isPagesDoc = () => getActiveModule() === "DOC" && byId("doc-editor")?.dataset?.eoDocFlavor === "pages";
+    const layoutFor = (moduleCode) => LAYOUT_OF[moduleCode] || "legacy";
 
     function createSource(moduleCode) {
       if (moduleCode === "DOC" || moduleCode === "HWP") return host.__CONSORSOFFICE_CREATE_DOC_FIND_SOURCE__({ root: byId("doc-editor"), document, env, withUndo });
@@ -100,8 +117,15 @@
     }
 
     function readMatcher() {
-      const { query, caseBox } = ui();
-      return buildMatcher({ query: query.value, matchCase: caseBox.checked, wholeCell: sheetOptions().wholeCell });
+      const { query, caseBox, wordBox, spaceBox, punctBox } = ui();
+      return buildMatcher({
+        query: query.value,
+        matchCase: caseBox.checked,
+        wholeCell: sheetOptions().wholeCell,
+        wholeWord: Boolean(wordBox?.checked && !wordBox.closest("[hidden]")),
+        ignoreSpace: Boolean(spaceBox?.checked && !spaceBox.closest("[hidden]")),
+        ignorePunct: Boolean(punctBox?.checked && !punctBox.closest("[hidden]")),
+      });
     }
 
     // Matches around `n` for the on-screen highlight.
@@ -111,15 +135,23 @@
       return out;
     }
 
+    function allMatchesForShow() {
+      const out = [];
+      const end = Math.min(index.total(), MAX_HIGHLIGHT_ALL);
+      for (let i = 0; i < end; i += 1) out.push(index.at(i));
+      return out;
+    }
+
     function goTo(n, result) {
       current = n < 0 ? null : index.at(n);
       if (!current) {
         source.clearHighlight();
+        allHighlighted = false;
         showStatus(matcher.empty ? "" : MSG_NO_MATCH);
         return;
       }
       origin = { id: current.id, offset: current.start };
-      source.show(nearMatches(n), current, sheetOptions());
+      source.show(allHighlighted ? allMatchesForShow() : nearMatches(n), current, sheetOptions());
       showStatus("", n + 1 + " / " + totalLabel(result));
     }
 
@@ -220,18 +252,120 @@
       return text !== "" && text.length <= MAX_SELECTION_QUERY && !/[\r\n]/.test(text) ? text : "";
     }
 
+    function syncSheetSelects() {
+      const { sheetLookin, sheetRange, formulaBox, workbookBox } = ui();
+      if (sheetLookin && formulaBox) sheetLookin.value = formulaBox.checked ? "formulas" : "values";
+      if (sheetRange && workbookBox) sheetRange.value = workbookBox.checked ? "workbook" : "sheet";
+    }
+
+    function directionForward() {
+      const { direction } = ui();
+      return !(direction && !direction.hidden && direction.value === "up");
+    }
+
+    function setText(el, text) {
+      if (el) el.textContent = text;
+    }
+
     function applyMode(mode) {
-      const { title, replaceLabel, replaceRow, replaceButtons, replaceBtn, replaceAllBtn, sheetOptions: optionsRow } = ui();
+      const els = ui();
+      const { title, replaceLabel, replaceRow, replaceButtons, replaceBtn, replaceAllBtn, sheetOptions: optionsRow } = els;
+      const layout = els.dialog.dataset.findLayout || "legacy";
       const replacing = mode === "replace" && !FIND_ONLY_KINDS.has(source?.kind);
       const pages = isPagesDoc();
-      const replaceTitle = { HWP: "찾아 바꾸기", SLIDE: "바꾸기" }[getActiveModule()] || (pages ? "찾기 및 대치" : "찾기 및 바꾸기");
-      title.textContent = replacing ? replaceTitle : "찾기";
-      if (replaceLabel) replaceLabel.textContent = pages ? "대치할 내용" : "바꿀 내용";
-      if (replaceBtn) replaceBtn.textContent = pages ? "대치" : "바꾸기";
-      if (replaceAllBtn) replaceAllBtn.textContent = pages ? "모두 대치" : "모두 바꾸기";
+      els.dialog.dataset.findReplacing = replacing ? "true" : "false";
+      if (layout === "sheet") title.textContent = "찾기 및 바꾸기";
+      else if (layout === "slide") title.textContent = replacing ? "바꾸기" : "찾기";
+      else if (layout === "pdf") title.textContent = "찾기";
+      else {
+        const replaceTitle = { HWP: "찾아 바꾸기", SLIDE: "바꾸기" }[getActiveModule()] || (pages ? "찾기 및 대치" : "찾기 및 바꾸기");
+        title.textContent = replacing ? replaceTitle : "찾기";
+      }
+      if (els.queryLabel) els.queryLabel.textContent = layout === "legacy" ? "찾을 내용" : "찾을 내용:";
+      if (replaceLabel) replaceLabel.textContent = pages ? "대치할 내용" : layout === "legacy" ? "바꿀 내용" : "바꿀 내용:";
+
+      const labels = {
+        word: pages
+          ? { replace: "대치", replaceAll: "모두 대치", next: "다음 찾기", cancel: "취소", highlight: "모두 강조 표시", clear: "강조 표시 지우기" }
+          : { replace: "바꾸기", replaceAll: "모두 바꾸기", next: "다음 찾기", cancel: "취소", highlight: "모두 강조 표시", clear: "강조 표시 지우기" },
+        sheet: { replace: "바꾸기", replaceAll: "모두 바꾸기", next: "다음 찾기", cancel: "닫기", all: "모두 찾기" },
+        slide: { replace: "바꾸기", replaceAll: "모두 바꾸기", next: "다음 찾기", cancel: "닫기", switch: "바꾸기" },
+        pdf: { next: "다음 찾기", cancel: "취소" },
+        legacy: { prev: "이전", next: "다음", replace: "바꾸기", replaceAll: "모두 바꾸기", cancel: "취소" },
+      }[layout] || {};
+      setText(els.replaceBtn, labels.replace || "바꾸기");
+      setText(els.replaceAllBtn, labels.replaceAll || "모두 바꾸기");
+      setText(els.nextBtn, labels.next || "다음");
+      setText(els.cancelBtn, labels.cancel || "취소");
+      setText(els.prevBtn, labels.prev || "이전");
+      setText(els.highlightBtn, labels.highlight || "모두 강조 표시");
+      setText(els.clearHighlightBtn, labels.clear || "강조 표시 지우기");
+      setText(els.allBtn, labels.all || "모두 찾기");
+      setText(els.switchReplaceBtn, labels.switch || "바꾸기");
+
+      const showTabs = layout === "word" || layout === "sheet";
+      if (els.tabs) els.tabs.hidden = !showTabs;
+      if (els.tabFind) {
+        els.tabFind.classList.toggle("active", !replacing);
+        els.tabFind.setAttribute("aria-selected", String(!replacing));
+      }
+      if (els.tabReplace) {
+        els.tabReplace.classList.toggle("active", replacing);
+        els.tabReplace.setAttribute("aria-selected", String(replacing));
+      }
+      const withOptions = layout === "word" || layout === "pdf";
+      if (els.optionsHeading) els.optionsHeading.hidden = !withOptions;
+      if (els.optionsRule) els.optionsRule.hidden = !withOptions;
+      if (els.directionLabel) els.directionLabel.hidden = !withOptions;
+      if (els.direction) els.direction.hidden = !withOptions;
+      const directionRoot = els.direction?.closest?.(".custom-select");
+      if (directionRoot) directionRoot.hidden = !withOptions;
+      if (els.caseRow) els.caseRow.hidden = layout === "pdf";
+      if (els.wordRow) els.wordRow.hidden = !(layout === "word" || layout === "slide");
+      if (els.halfRow) els.halfRow.hidden = !(layout === "word" || layout === "slide");
+      if (els.spaceRow) els.spaceRow.hidden = layout !== "word";
+      if (els.punctRow) els.punctRow.hidden = layout !== "word";
       replaceRow.hidden = !replacing;
       replaceButtons.hidden = !replacing;
       optionsRow.hidden = source?.kind !== "sheet";
+      if (els.highlightBtn) els.highlightBtn.hidden = !(layout === "word" && !replacing);
+      if (els.clearHighlightBtn) els.clearHighlightBtn.hidden = !(layout === "word" && !replacing);
+      if (els.allBtn) els.allBtn.hidden = !(layout === "sheet" && !replacing);
+      if (els.switchReplaceBtn) els.switchReplaceBtn.hidden = !(layout === "slide" && !replacing);
+      if (els.prevBtn) els.prevBtn.hidden = layout !== "legacy";
+      syncSheetSelects();
+    }
+
+    function highlightAllMatches() {
+      const result = refresh();
+      if (!result || matcher.empty) return;
+      if (result.total === 0) {
+        allHighlighted = false;
+        source.clearHighlight();
+        return showStatus(MSG_NO_MATCH);
+      }
+      allHighlighted = true;
+      const n = current ? current.index : index.neighbour(origin?.id, origin?.offset ?? 0, true);
+      goTo(n, result);
+      showStatus(MSG_HIGHLIGHT.replace("%d", totalLabel(result)));
+    }
+
+    function clearHighlightMatches() {
+      allHighlighted = false;
+      source?.clearHighlight();
+      showStatus("");
+    }
+
+    function announceAllMatches() {
+      const result = refresh();
+      if (!result || matcher.empty) return;
+      showStatus(result.total === 0 ? MSG_NO_MATCH : totalLabel(result) + "개 찾음");
+    }
+
+    function toggleSheetOptions() {
+      const els = ui();
+      const collapsed = els.dialog.classList.toggle("find-sheet-collapsed");
+      setText(els.optionsToggle, collapsed ? "옵션>>>" : "옵션<<<");
     }
 
     function ensureSource(moduleCode) {
@@ -262,6 +396,9 @@
       const els = ui();
       if (!els.dialog) return false;
       const switched = ensureSource(moduleCode);
+      els.dialog.dataset.findLayout = layoutFor(moduleCode);
+      els.dialog.classList.remove("find-sheet-collapsed");
+      setText(els.optionsToggle, "옵션<<<");
       applyMode(mode);
       const picked = moduleCode === "DOC" ? selectedQuery() : "";
       if (picked) els.query.value = picked;
@@ -285,6 +422,7 @@
       source?.dispose();
       source = null;
       current = null;
+      allHighlighted = false;
     }
 
     function bind() {
@@ -295,11 +433,37 @@
         els.query.addEventListener("input", rerun);
         els.query.addEventListener("compositionstart", () => { composing = true; });
         els.query.addEventListener("compositionend", () => { composing = false; search(); });
-        for (const box of [els.caseBox, els.wholeBox, els.formulaBox, els.workbookBox]) box.addEventListener("change", search);
-        byId("btn-find-next").addEventListener("click", () => step(true));
-        byId("btn-find-prev").addEventListener("click", () => step(false));
-        byId("btn-find-replace").addEventListener("click", () => void replaceCurrent().catch((err) => showStatus(err.message)));
-        byId("btn-find-replace-all").addEventListener("click", () => void replaceAll().catch((err) => showStatus(err.message)));
+        for (const box of [els.caseBox, els.wholeBox, els.formulaBox, els.workbookBox, els.wordBox, els.spaceBox, els.punctBox]) {
+          box?.addEventListener("change", () => { syncSheetSelects(); search(); });
+        }
+        els.sheetLookin?.addEventListener("change", () => {
+          if (els.formulaBox) els.formulaBox.checked = els.sheetLookin.value === "formulas";
+          search();
+        });
+        els.sheetRange?.addEventListener("change", () => {
+          if (els.workbookBox) els.workbookBox.checked = els.sheetRange.value === "workbook";
+          search();
+        });
+        els.tabFind?.addEventListener("click", () => { applyMode("find"); search(); });
+        els.tabReplace?.addEventListener("click", () => {
+          if (FIND_ONLY_KINDS.has(source?.kind)) return;
+          applyMode("replace");
+          search();
+        });
+        els.optionsToggle?.addEventListener("click", toggleSheetOptions);
+        els.highlightBtn?.addEventListener("click", highlightAllMatches);
+        els.clearHighlightBtn?.addEventListener("click", clearHighlightMatches);
+        els.allBtn?.addEventListener("click", announceAllMatches);
+        els.cancelBtn?.addEventListener("click", () => els.dialog.close());
+        els.switchReplaceBtn?.addEventListener("click", () => {
+          applyMode("replace");
+          els.query.focus();
+          els.query.select();
+        });
+        els.nextBtn?.addEventListener("click", () => step(directionForward()));
+        els.prevBtn?.addEventListener("click", () => step(false));
+        els.replaceBtn?.addEventListener("click", () => void replaceCurrent().catch((err) => showStatus(err.message)));
+        els.replaceAllBtn?.addEventListener("click", () => void replaceAll().catch((err) => showStatus(err.message)));
         els.dialog.addEventListener("close", close);
       };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
@@ -324,7 +488,7 @@
         event.preventDefault();
         event.stopPropagation();
         if (event.target === els.replacement && !event.shiftKey) void replaceCurrent().catch((err) => showStatus(err.message));
-        else step(!event.shiftKey);
+        else step(event.shiftKey ? false : directionForward());
         els.query.focus();
         els.query.select();
       } else if (inDialog) {

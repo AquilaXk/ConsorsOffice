@@ -326,19 +326,139 @@
 .cp-item:hover .cp-item-label, .cp-item--selected .cp-item-label { color: var(--color-primary-dark); }
 
 /* Find and replace (find-replace.js): a floating, non-modal dialog; the matches are painted with the Custom Highlight API. */
-/* The reference editor's find dialog (rhwp-studio `find-dialog.css`, MIT, Copyright (c) 2025-2026 Edward Kim; see THIRD_PARTY_NOTICES.md):
-   same placement, sizes and spacing; the colours are this app's tokens. */
-.find-dialog { position: fixed; top: 80px; right: 24px; left: auto; margin: 0; width: min(380px, calc(100vw - 32px)); z-index: 9999; }
+/* PD-596: the word/sheet/slide/PDF layouts follow the reference windows measured from the compiled storyboards and nib:
+   Word 486×352, Sheet 496×322, Slide 540×216 find / 540×280 replace, PDF 366×174. The legacy row flows serve the
+   BASE/BOARD/HWP fallback windows that have no reference dialog. */
+.find-dialog { position: fixed; top: 80px; right: 24px; left: auto; margin: 0; width: min(var(--modal-find-legacy-width), calc(100vw - 32px)); z-index: 9999; }
+.find-dialog .dialog-wrap { position: relative; }
 .find-dialog .dialog-body { display: block; padding: var(--space-5) var(--space-6) var(--space-2); }
-.find-dialog .dialog-row { display: flex; align-items: center; gap: var(--dialog-gap); margin-bottom: var(--dialog-row-gap); }
-.find-dialog .dialog-label { width: 70px; flex-shrink: 0; text-align: right; }
+.find-dialog .find-row { display: flex; align-items: center; gap: var(--dialog-gap); margin-bottom: var(--dialog-row-gap); }
+.find-dialog .dialog-label { width: var(--modal-find-legacy-label-width); flex-shrink: 0; text-align: right; }
 .find-dialog .dialog-input { flex: 1; text-align: left; height: var(--control-height-sm); border: var(--control-border-width) solid var(--ui-border-strong); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); padding: 0 var(--control-padding-x); font-size: var(--control-font-size); box-sizing: border-box; min-width: 0; }
 .find-dialog .dialog-input:focus { border-color: var(--color-focus-border); outline: none; }
+#find-dialog[data-find-layout] .find-body .custom-select.dialog-select { position: absolute; display: flex; height: var(--control-height-sm); }
 .find-dialog .find-count { margin-left: auto; color: var(--color-text-muted); font-size: var(--font-size-sm); white-space: nowrap; }
 .find-dialog .find-status { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
-.find-dialog .find-status-row { min-height: var(--dialog-status-height); line-height: var(--dialog-status-height); text-align: right; }
-.find-dialog .find-buttons { display: flex; gap: var(--dialog-button-gap); padding: var(--space-2) var(--space-6) var(--space-4); justify-content: flex-end; }
+.find-dialog .find-status-row { min-height: var(--dialog-status-height); line-height: var(--dialog-status-height); text-align: right; display: flex; align-items: center; gap: var(--space-4); }
+.find-dialog .find-footer { display: flex; flex-wrap: wrap; gap: var(--dialog-button-gap); padding: var(--space-2) var(--space-6) var(--space-4); justify-content: flex-end; }
 .find-dialog .dialog-btn { white-space: nowrap; }
+.find-dialog .find-check { display: flex; align-items: center; gap: var(--checkbox-label-gap); height: var(--modal-find-check-height); line-height: var(--modal-find-check-height); }
+.find-dialog #find-replace-buttons { display: contents; }
+#find-tabs { display: flex; align-items: stretch; width: var(--modal-find-tabs-width); height: var(--control-height-sm); box-sizing: border-box; border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); overflow: hidden; }
+#find-tabs .dialog-tab { flex: 1 1 50%; min-width: 0; height: 100%; margin: 0; padding: 0 var(--space-4); border: 0; border-radius: 0; background: transparent; color: var(--color-text); font-size: var(--control-font-size); line-height: 1; }
+#find-tabs .dialog-tab + .dialog-tab { border-left: var(--control-border-width) solid var(--color-border); }
+#find-tabs .dialog-tab.active { background: var(--color-accent-bg); color: var(--color-text); border-color: transparent; border-left-color: var(--color-border); font-weight: bold; }
+.find-dialog .find-options-heading { position: absolute; left: 0; top: 0; min-width: 0; width: auto; text-align: left; white-space: nowrap; line-height: var(--modal-find-check-height); }
+.find-dialog .find-options-rule { position: absolute; display: block; height: var(--modal-find-rule-height); background: var(--color-border); }
+.find-dialog .find-inline-label { position: absolute; min-width: 0; width: auto; text-align: left; white-space: nowrap; }
+
+/* Fixed reference layouts: the body and footer share the origin below the 24px title bar. Coordinates are the reference
+   content coordinates offset by the 7px between our 24px title row and the reference 32px title bar. */
+#find-dialog[data-find-layout="word"], #find-dialog[data-find-layout="sheet"], #find-dialog[data-find-layout="slide"], #find-dialog[data-find-layout="pdf"] { width: min(var(--modal-find-current-width, 486px), calc(100vw - 32px)); }
+#find-dialog[data-find-layout="word"] { --modal-find-current-width: var(--modal-find-word-width); }
+#find-dialog[data-find-layout="sheet"] { --modal-find-current-width: var(--modal-find-sheet-width); }
+#find-dialog[data-find-layout="slide"] { --modal-find-current-width: var(--modal-find-slide-width); }
+#find-dialog[data-find-layout="pdf"] { --modal-find-current-width: var(--modal-find-pdf-width); }
+#find-dialog[data-find-layout="word"] .dialog-wrap { height: var(--modal-find-word-height); }
+#find-dialog[data-find-layout="sheet"] .dialog-wrap { height: var(--modal-find-sheet-height); }
+#find-dialog[data-find-layout="slide"] .dialog-wrap { height: var(--modal-find-slide-find-height); }
+#find-dialog[data-find-layout="slide"][data-find-replacing="true"] .dialog-wrap { height: var(--modal-find-slide-replace-height); }
+#find-dialog[data-find-layout="pdf"] .dialog-wrap { height: var(--modal-find-pdf-height); }
+#find-dialog[data-find-layout="word"] .find-body, #find-dialog[data-find-layout="sheet"] .find-body, #find-dialog[data-find-layout="slide"] .find-body, #find-dialog[data-find-layout="pdf"] .find-body { position: absolute; left: 0; right: 0; top: 24px; bottom: 0; padding: 0; }
+#find-dialog[data-find-layout="word"] .find-footer, #find-dialog[data-find-layout="sheet"] .find-footer, #find-dialog[data-find-layout="slide"] .find-footer, #find-dialog[data-find-layout="pdf"] .find-footer { position: absolute; left: 0; right: 0; top: 24px; bottom: 0; padding: 0; display: block; pointer-events: none; }
+#find-dialog[data-find-layout="word"] .find-footer > *, #find-dialog[data-find-layout="sheet"] .find-footer > *, #find-dialog[data-find-layout="slide"] .find-footer > *, #find-dialog[data-find-layout="pdf"] .find-footer > *,
+#find-dialog[data-find-layout="word"] #find-replace-buttons > *, #find-dialog[data-find-layout="sheet"] #find-replace-buttons > *, #find-dialog[data-find-layout="slide"] #find-replace-buttons > * { pointer-events: auto; }
+#find-dialog[data-find-layout="word"] .find-row, #find-dialog[data-find-layout="sheet"] .find-row, #find-dialog[data-find-layout="slide"] .find-row, #find-dialog[data-find-layout="pdf"] .find-row { display: block; position: absolute; left: 0; top: 0; width: 0; height: 0; margin: 0; }
+#find-dialog[data-find-layout="word"] .find-row > .dialog-label, #find-dialog[data-find-layout="sheet"] .find-row > .dialog-label, #find-dialog[data-find-layout="slide"] .find-row > .dialog-label, #find-dialog[data-find-layout="pdf"] .find-row > .dialog-label { position: absolute; width: auto; min-width: 0; text-align: left; white-space: nowrap; line-height: var(--modal-find-check-height); }
+#find-dialog[data-find-layout="word"] .find-row > .dialog-input, #find-dialog[data-find-layout="sheet"] .find-row > .dialog-input, #find-dialog[data-find-layout="slide"] .find-row > .dialog-input, #find-dialog[data-find-layout="pdf"] .find-row > .dialog-input { position: absolute; flex: none; height: var(--control-height-sm); width: auto; }
+#find-dialog[data-find-layout="word"] .find-check, #find-dialog[data-find-layout="sheet"] .find-check, #find-dialog[data-find-layout="slide"] .find-check { position: absolute; display: flex; margin: 0; }
+#find-dialog[data-find-layout="word"] .find-status-row, #find-dialog[data-find-layout="sheet"] .find-status-row, #find-dialog[data-find-layout="slide"] .find-status-row, #find-dialog[data-find-layout="pdf"] .find-status-row { position: absolute; height: var(--dialog-status-height); min-height: 0; }
+
+/* Word (DOC / Pages) 486×352 */
+#find-dialog[data-find-layout="word"] #find-tabs { position: absolute; left: 176.5px; top: 15.5px; }
+#find-dialog[data-find-layout="word"] #find-query-row > .dialog-label { left: 35px; top: 59px; }
+#find-dialog[data-find-layout="word"] #find-query { left: 90.5px; top: 55px; width: var(--modal-find-word-input-width); }
+#find-dialog[data-find-layout="word"] #find-replace-row > .dialog-label { left: 35px; top: 90px; }
+#find-dialog[data-find-layout="word"] #find-replacement { left: 90.5px; top: 86px; width: var(--modal-find-word-input-width); }
+#find-dialog[data-find-layout="word"] #find-options-heading { left: 35px; top: 123px; }
+#find-dialog[data-find-layout="word"] #find-options-rule { left: 110.5px; top: 131.5px; width: 336.5px; }
+#find-dialog[data-find-layout="word"] #find-direction-label { left: 60px; top: 155px; }
+#find-dialog[data-find-layout="word"] .custom-select[data-select-id="find-direction"] { left: 123px; top: 151px; width: 86px; }
+#find-dialog[data-find-layout="sheet"] .find-body .custom-select[data-select-id="find-direction"], #find-dialog[data-find-layout="slide"] .find-body .custom-select[data-select-id="find-direction"], #find-dialog[data-find-layout="legacy"] .find-body .custom-select[data-select-id="find-direction"] { display: none; }
+#find-dialog[data-find-layout="word"] #find-opt-case-row { left: 62px; top: 183px; }
+#find-dialog[data-find-layout="word"] #find-opt-half-row { left: 282px; top: 183px; }
+#find-dialog[data-find-layout="word"] #find-opt-word-row { left: 62px; top: 207px; }
+#find-dialog[data-find-layout="word"] #find-opt-punct-row { left: 282px; top: 207px; }
+#find-dialog[data-find-layout="word"] #find-opt-space-row { left: 62px; top: 231px; }
+#find-dialog[data-find-layout="word"] .find-status-row { left: 17px; top: 259px; width: 450px; }
+#find-dialog[data-find-layout="word"] .find-footer { display: flex; align-items: flex-start; justify-content: flex-end; gap: var(--modal-find-button-gap); padding: var(--modal-find-word-footer-top) var(--modal-find-footer-right) 0 0; }
+#find-dialog[data-find-layout="word"] .find-footer .dialog-btn { position: static; flex: 0 0 auto; padding: 0 var(--space-2); }
+#find-dialog[data-find-layout="word"] #btn-find-highlight, #find-dialog[data-find-layout="word"] #btn-find-replace { min-width: var(--modal-find-word-highlight-width); }
+#find-dialog[data-find-layout="word"] #btn-find-clear-highlight, #find-dialog[data-find-layout="word"] #btn-find-replace-all { min-width: var(--modal-find-word-clear-width); }
+#find-dialog[data-find-layout="word"] #btn-find-next { min-width: var(--modal-find-word-next-width); }
+#find-dialog[data-find-layout="word"] #btn-find-cancel { min-width: var(--modal-find-word-close-width); }
+
+/* Sheet 496×322 */
+#find-dialog[data-find-layout="sheet"] #find-tabs { position: absolute; left: 181.5px; top: 15.5px; }
+#find-dialog[data-find-layout="sheet"] #find-query-row > .dialog-label { left: 37px; top: 59px; width: 83px; }
+#find-dialog[data-find-layout="sheet"] #find-query { left: 126px; top: 55px; width: var(--modal-find-sheet-input-width); }
+#find-dialog[data-find-layout="sheet"] #find-replace-row > .dialog-label { left: 37px; top: 89px; width: 83px; }
+#find-dialog[data-find-layout="sheet"] #find-replacement { left: 126px; top: 85px; width: var(--modal-find-sheet-input-width); }
+#find-dialog[data-find-layout="sheet"] #find-sheet-options { display: contents; }
+#find-dialog[data-find-layout="sheet"] #find-sheet-lookin-label { left: 37px; top: 192px; }
+#find-dialog[data-find-layout="sheet"] #find-sheet-search-label { left: 37px; top: 158px; }
+#find-dialog[data-find-layout="sheet"] #find-sheet-range-label { left: 37px; top: 124px; }
+#find-dialog[data-find-layout="sheet"] .custom-select[data-select-id="find-sheet-lookin"], #find-dialog[data-find-layout="sheet"] .custom-select[data-select-id="find-sheet-search"], #find-dialog[data-find-layout="sheet"] .custom-select[data-select-id="find-sheet-range"] { left: 126px; width: var(--modal-find-sheet-select-width); }
+#find-dialog[data-find-layout="sheet"] .custom-select[data-select-id="find-sheet-lookin"] { top: 188px; }
+#find-dialog[data-find-layout="sheet"] .custom-select[data-select-id="find-sheet-search"] { top: 154px; }
+#find-dialog[data-find-layout="sheet"] .custom-select[data-select-id="find-sheet-range"] { top: 120px; }
+#find-dialog[data-find-layout="sheet"] #find-opt-whole-row { left: 243px; top: 158px; }
+#find-dialog[data-find-layout="sheet"] #find-opt-case-row { left: 243px; top: 124px; }
+#find-dialog[data-find-layout="sheet"] #find-opt-byte-row { left: 243px; top: 192px; }
+#find-dialog[data-find-layout="sheet"] #btn-find-options-toggle { position: absolute; left: 368px; top: 210px; width: 88px; }
+#find-dialog[data-find-layout="sheet"] .find-status-row { left: 17px; top: 235px; width: 460px; }
+#find-dialog[data-find-layout="sheet"] .find-footer { display: flex; align-items: flex-start; justify-content: flex-end; gap: var(--modal-find-button-gap); padding: var(--modal-find-sheet-footer-top) var(--modal-find-footer-right) 0 0; }
+#find-dialog[data-find-layout="sheet"] .find-footer .dialog-btn { position: static; flex: 0 0 auto; padding: 0 var(--space-2); }
+#find-dialog[data-find-layout="sheet"] #btn-find-all, #find-dialog[data-find-layout="sheet"] #btn-find-replace { order: 1; min-width: var(--modal-find-sheet-replace-width); }
+#find-dialog[data-find-layout="sheet"] #btn-find-replace-all { order: 2; min-width: var(--modal-find-sheet-replace-all-width); }
+#find-dialog[data-find-layout="sheet"] #btn-find-next { order: 3; min-width: var(--modal-find-sheet-button-width); }
+#find-dialog[data-find-layout="sheet"] #btn-find-cancel { order: 4; min-width: var(--modal-find-sheet-button-width); }
+#find-dialog.find-sheet-collapsed #find-sheet-options > :not(#btn-find-options-toggle), #find-dialog.find-sheet-collapsed #find-opt-case-row { display: none; }
+
+/* Slide 540×216 find / 540×280 replace */
+#find-dialog[data-find-layout="slide"] #find-query-row > .dialog-label { left: 7px; top: 17px; }
+#find-dialog[data-find-layout="slide"] #find-query { left: 9px; top: 43px; width: var(--modal-find-slide-input-width); }
+#find-dialog[data-find-layout="slide"] #find-replace-row > .dialog-label { left: 7px; top: 82px; }
+#find-dialog[data-find-layout="slide"] #find-replacement { left: 9px; top: 108px; width: var(--modal-find-slide-input-width); }
+#find-dialog[data-find-layout="slide"] #find-opt-case-row { left: 9px; top: 111px; }
+#find-dialog[data-find-layout="slide"] #find-opt-word-row { left: 9px; top: 137px; }
+#find-dialog[data-find-layout="slide"] #find-opt-half-row { left: 9px; top: 163px; }
+#find-dialog[data-find-layout="slide"][data-find-replacing="true"] #find-opt-case-row { top: 175px; }
+#find-dialog[data-find-layout="slide"][data-find-replacing="true"] #find-opt-word-row { top: 201px; }
+#find-dialog[data-find-layout="slide"][data-find-replacing="true"] #find-opt-half-row { top: 227px; }
+#find-dialog[data-find-layout="slide"] .find-status-row { left: 9px; top: 73px; width: 410px; }
+#find-dialog[data-find-layout="slide"][data-find-replacing="true"] .find-status-row { top: 131px; }
+#find-dialog[data-find-layout="slide"] .find-footer .dialog-btn { position: absolute; right: 9px; width: auto; min-width: var(--modal-find-slide-button-width); padding: 0 var(--space-2); }
+#find-dialog[data-find-layout="slide"] #btn-find-next { top: 27px; }
+#find-dialog[data-find-layout="slide"] #btn-find-cancel { top: 61px; }
+#find-dialog[data-find-layout="slide"] #btn-find-replace, #find-dialog[data-find-layout="slide"] #btn-find-switch-replace { top: 95px; }
+#find-dialog[data-find-layout="slide"] #btn-find-replace-all { top: 129px; }
+
+/* PDF 366×174 */
+#find-dialog[data-find-layout="pdf"] #find-query-row > .dialog-label { left: 7px; top: 21px; }
+#find-dialog[data-find-layout="pdf"] #find-query { left: 105px; top: 17px; width: var(--modal-find-pdf-input-width); }
+#find-dialog[data-find-layout="pdf"] #find-options-heading { left: 7px; top: 51px; }
+#find-dialog[data-find-layout="pdf"] #find-options-rule { left: 112.5px; top: 58px; width: 242.5px; }
+#find-dialog[data-find-layout="pdf"] #find-direction-label { left: 47px; top: 81px; }
+#find-dialog[data-find-layout="pdf"] .custom-select[data-select-id="find-direction"] { left: 105px; top: 77px; width: var(--modal-find-pdf-select-width); }
+#find-dialog[data-find-layout="pdf"] .find-status-row { left: 7px; top: 115px; width: 170px; overflow: hidden; }
+#find-dialog[data-find-layout="pdf"] .find-footer { display: flex; align-items: flex-start; justify-content: flex-end; gap: var(--modal-find-button-gap-pdf); padding: var(--modal-find-pdf-footer-top) var(--modal-find-pdf-footer-right) 0 0; }
+#find-dialog[data-find-layout="pdf"] .find-footer .dialog-btn { position: static; flex: 0 0 auto; min-width: var(--modal-find-pdf-button-width); padding: 0 var(--space-2); }
+#find-dialog[data-find-layout="pdf"] #btn-find-cancel { order: 1; }
+#find-dialog[data-find-layout="pdf"] #btn-find-next { order: 2; }
+
+/* Hidden elements stay hidden after the layout display rules. */
+#find-dialog.find-dialog [hidden], #find-dialog[data-find-layout] [hidden], #find-dialog[data-find-layout] .find-body .custom-select[hidden] { display: none; }
 /* Word modal dialogs matched to the reference geometry (PD-581): 책갈피, 줄 번호, 단락의 첫 문자 장식. */
 #doc-bookmark-dialog { width: min(var(--modal-bm-dialog-width), calc(100vw - 32px)); }
 #doc-bookmark-dialog .dialog-body { padding: var(--space-6) var(--modal-bm-padding-right) var(--space-6) var(--modal-bm-padding-left); }

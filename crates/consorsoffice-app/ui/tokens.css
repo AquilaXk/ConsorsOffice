@@ -668,6 +668,45 @@
   --modal-action-combo-width: 365px;
   --modal-action-button-width: 57px;
   --modal-action-footer-inset: 22px;
+  /* 모달 전수 매칭 배치 11(PD-596): 포맷별 찾기 창(참조 storyboardc/nib 실측).
+     Word 486×352, Sheet 496×322, Slide 540×216(찾기)/540×280(바꾸기), PDF 366×174. */
+  --modal-find-legacy-width: 380px;
+  --modal-find-legacy-label-width: 70px;
+  --modal-find-tabs-width: 131.5px;
+  --modal-find-word-width: 486px;
+  --modal-find-word-height: 352px;
+  --modal-find-word-input-width: 356.5px;
+  --modal-find-word-highlight-width: 97.5px;
+  --modal-find-word-clear-width: 129.5px;
+  --modal-find-word-next-width: 52.5px;
+  --modal-find-word-close-width: 58.5px;
+  --modal-find-sheet-width: 496px;
+  --modal-find-sheet-height: 322px;
+  --modal-find-sheet-input-width: 330px;
+  --modal-find-sheet-select-width: 100px;
+  --modal-find-sheet-button-width: 66px;
+  --modal-find-sheet-replace-width: 72.5px;
+  --modal-find-sheet-replace-all-width: 89.5px;
+  --modal-find-slide-width: 540px;
+  --modal-find-slide-find-height: 216px;
+  --modal-find-slide-replace-height: 280px;
+  --modal-find-slide-input-width: 400px;
+  --modal-find-slide-button-width: 94px;
+  --modal-find-pdf-width: 366px;
+  --modal-find-pdf-height: 174px;
+  --modal-find-pdf-input-width: 250px;
+  --modal-find-pdf-select-width: 140px;
+  --modal-find-pdf-button-width: 80px;
+  --modal-find-check-height: 16px;
+  --modal-find-rule-height: 1px;
+  --modal-find-button-gap: 14px;
+  --modal-find-button-gap-pdf: 10px;
+  --modal-find-word-footer-top: 287px;
+  --modal-find-footer-right: 19px;
+  --modal-find-sheet-footer-top: 253px;
+  --modal-find-pdf-footer-top: 115px;
+  --modal-find-pdf-footer-right: 9px;
+
   /* 모달 전수 매칭 12배치(PD-597): DOC 글꼴·단락·탭 설정 대화상자 치수(참조 대화상자 내용 뷰 기준) */
   --modal-doc-font-dialog-width: 419px;
   --modal-doc-font-dialog-height: 508px;

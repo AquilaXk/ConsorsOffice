@@ -3413,27 +3413,67 @@
     <dialog id="find-dialog" class="tool-dialog find-dialog" aria-labelledby="find-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="find-dialog-title">찾기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="find-query">찾을 내용</label><input id="find-query" class="dialog-input" type="text" autocomplete="off" spellcheck="false" /></div>
-          <div id="find-replace-row" class="dialog-row" hidden><label class="dialog-label" for="find-replacement">바꿀 내용</label><input id="find-replacement" class="dialog-input" type="text" autocomplete="off" spellcheck="false" /></div>
-          <div class="dialog-row find-options">
-            <label class="dialog-checkbox"><input id="find-opt-case" type="checkbox" />대소문자 구분</label>
-            <span id="find-count" class="find-count" hidden></span>
+        <div class="dialog-body find-body">
+          <div id="find-tabs" role="tablist" aria-label="찾기 및 바꾸기" hidden>
+            <button type="button" id="find-tab-find" class="dialog-tab active" role="tab" aria-selected="true" data-find-tab="find">찾기</button>
+            <button type="button" id="find-tab-replace" class="dialog-tab" role="tab" aria-selected="false" data-find-tab="replace">바꾸기</button>
           </div>
-          <div id="find-sheet-options" class="dialog-row find-options" hidden>
-            <label class="dialog-checkbox"><input id="find-opt-whole" type="checkbox" />전체 셀 일치</label>
-            <label class="dialog-checkbox"><input id="find-opt-formula" type="checkbox" />수식 검색</label>
-            <label class="dialog-checkbox"><input id="find-opt-workbook" type="checkbox" />모든 시트</label>
+          <div id="find-query-row" class="find-row">
+            <label id="find-query-label" class="dialog-label" for="find-query">찾을 내용</label>
+            <input id="find-query" class="dialog-input" type="text" autocomplete="off" spellcheck="false" />
           </div>
-          <div class="find-status-row"><span id="find-status" class="find-status" role="status" aria-live="polite"></span></div>
+          <div id="find-replace-row" class="find-row" hidden>
+            <label class="dialog-label" for="find-replacement">바꿀 내용</label>
+            <input id="find-replacement" class="dialog-input" type="text" autocomplete="off" spellcheck="false" />
+          </div>
+          <span id="find-options-heading" class="dialog-label find-options-heading" hidden>검색 옵션</span>
+          <span id="find-options-rule" class="find-options-rule" aria-hidden="true" hidden></span>
+          <label id="find-direction-label" class="dialog-label find-inline-label" for="find-direction" hidden>검색:</label>
+          <select id="find-direction" class="dialog-select" hidden>
+            <option value="down">아래쪽으로</option>
+            <option value="up">위쪽으로</option>
+          </select>
+          <label id="find-opt-case-row" class="dialog-checkbox find-check"><input id="find-opt-case" type="checkbox" />대소문자 구분</label>
+          <label id="find-opt-word-row" class="dialog-checkbox find-check" hidden><input id="find-opt-word" type="checkbox" />단어 단위로</label>
+          <label id="find-opt-half-row" class="dialog-checkbox find-check" hidden><input id="find-opt-half" type="checkbox" disabled />전자/반자 구분</label>
+          <label id="find-opt-space-row" class="dialog-checkbox find-check" hidden><input id="find-opt-space" type="checkbox" />공백 문자 무시</label>
+          <label id="find-opt-punct-row" class="dialog-checkbox find-check" hidden><input id="find-opt-punct" type="checkbox" />문장 부호 문자 무시</label>
+          <div id="find-sheet-options" hidden>
+            <label id="find-sheet-lookin-label" class="dialog-label find-inline-label" for="find-sheet-lookin">찾는 위치:</label>
+            <select id="find-sheet-lookin" class="dialog-select">
+              <option value="values">값</option>
+              <option value="formulas">수식</option>
+            </select>
+            <label id="find-sheet-search-label" class="dialog-label find-inline-label" for="find-sheet-search">검색:</label>
+            <select id="find-sheet-search" class="dialog-select">
+              <option value="row">행</option>
+              <option value="column" disabled>열</option>
+            </select>
+            <label id="find-sheet-range-label" class="dialog-label find-inline-label" for="find-sheet-range">범위:</label>
+            <select id="find-sheet-range" class="dialog-select">
+              <option value="sheet">시트</option>
+              <option value="workbook">통합문서</option>
+            </select>
+            <label id="find-opt-whole-row" class="dialog-checkbox find-check"><input id="find-opt-whole" type="checkbox" />전체 셀 내용 일치</label>
+            <label id="find-opt-byte-row" class="dialog-checkbox find-check"><input id="find-opt-byte" type="checkbox" disabled />전자/반자 구분</label>
+            <input id="find-opt-formula" type="checkbox" hidden />
+            <input id="find-opt-workbook" type="checkbox" hidden />
+            <button id="btn-find-options-toggle" type="button" class="dialog-btn">옵션&lt;&lt;&lt;</button>
+          </div>
+          <div class="find-status-row"><span id="find-count" class="find-count" hidden></span><span id="find-status" class="find-status" role="status" aria-live="polite"></span></div>
         </div>
-        <div class="find-buttons">
+        <div class="find-footer">
+          <button id="btn-find-highlight" type="button" class="dialog-btn">모두 강조 표시</button>
+          <button id="btn-find-clear-highlight" type="button" class="dialog-btn">강조 표시 지우기</button>
+          <div id="find-replace-buttons" hidden>
+            <button id="btn-find-replace" type="button" class="dialog-btn">바꾸기</button>
+            <button id="btn-find-replace-all" type="button" class="dialog-btn">모두 바꾸기</button>
+          </div>
           <button id="btn-find-prev" type="button" class="dialog-btn">이전</button>
           <button id="btn-find-next" type="button" class="dialog-btn">다음</button>
-        </div>
-        <div id="find-replace-buttons" class="find-buttons" hidden>
-          <button id="btn-find-replace" type="button" class="dialog-btn">바꾸기</button>
-          <button id="btn-find-replace-all" type="button" class="dialog-btn">모두 바꾸기</button>
+          <button id="btn-find-all" type="button" class="dialog-btn" hidden>모두 찾기</button>
+          <button id="btn-find-cancel" type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-find-switch-replace" type="button" class="dialog-btn" hidden>바꾸기</button>
         </div>
       </div>
     </template></dialog>

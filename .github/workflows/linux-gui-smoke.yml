@@ -63,6 +63,9 @@ jobs:
       - name: Build the desktop shell
         run: cargo build -p consorsoffice-desktop --locked
 
+      - name: Assert the Linux binary requires no GLIBC version above 2.35
+        run: node scripts/check-linux-glibc.mjs target/debug/ConsorsOffice
+
       - name: Install the pinned tauri-driver
         run: cargo install tauri-driver --locked --version "$TAURI_DRIVER_VERSION" --root "$RUNNER_TEMP/tauri-driver"
 

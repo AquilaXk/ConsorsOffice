@@ -600,6 +600,9 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: node scripts/verify-linux-bundles.mjs "$PLATFORM" --signed
 
+      - name: Assert the Linux binary requires no GLIBC version above 2.35
+        run: node scripts/check-linux-glibc.mjs target/release/ConsorsOffice
+
       # Read-only: the executable's embedded assets key the PDF export face as this path (`pdf_font_face.rs`).
       - name: Verify the executable embeds the PDF export face (NotoSansKR-Regular.woff2)
         run: |

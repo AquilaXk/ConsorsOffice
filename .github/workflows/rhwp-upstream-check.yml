@@ -197,6 +197,10 @@ jobs:
         if: steps.probe.outputs.all_patches_clean == 'true'
         run: cargo build --locked -p consorsoffice-app
 
+      - name: Assert the Linux debug engine requires no GLIBC version above 2.35
+        if: steps.probe.outputs.all_patches_clean == 'true'
+        run: node scripts/check-linux-glibc.mjs target/debug/consorsoffice-app
+
       - name: Report build or bundle failure to Step Summary
         if: failure() && steps.probe.outputs.all_patches_clean == 'true'
         env:

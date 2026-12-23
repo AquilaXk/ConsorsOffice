@@ -63,6 +63,9 @@ jobs:
             echo "| taken off by the strip | $((UNSTRIPPED - SHIPPED)) ($(( (UNSTRIPPED - SHIPPED) * 1000 / UNSTRIPPED ))‰ of the unstripped size) |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Assert the Linux binary requires no GLIBC version above 2.35
+        run: node scripts/check-linux-glibc.mjs target/release/ConsorsOffice
+
   probe-windows:
     name: Strip width (Windows x64)
     runs-on: windows-latest

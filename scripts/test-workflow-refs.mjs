@@ -601,6 +601,115 @@ test("Linux artifact jobs pin the oldest runner and verify package contents, GLI
   assert.doesNotMatch(release, /platform: linux-(?:x64|arm64)\n\s+runner: ubuntu-latest/);
 });
 
+test("every Linux binary and package job pins Ubuntu 22.04 and hard-gates the GLIBC 2.35 ceiling (PD-693)", () => {
+  const splitJobs = (text) =>
+    text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const jobName = (job) => job.match(/^ {2}([\w-]+):/)[1];
+  const runnerOf = (job) => job.match(/^\s{4}runs-on:\s*(.+?)\s*$/m)?.[1];
+
+  const allowedFloatingJobs = {
+    ".github/workflows/ci.yml": ["changes", "checks", "node-tests", "rust-clippy"],
+    ".github/workflows/ci-full.yml": ["checks", "checks-rust", "node-tests", "notify-failure", "rust-linux", "sonar"],
+    ".github/workflows/dependency-audit.yml": ["audit-cargo", "audit-npm"],
+    ".github/workflows/deploy-docs.yml": ["build", "deploy"],
+    ".github/workflows/latest-guard.yml": ["verify-latest"],
+    ".github/workflows/release-artifact-smoke.yml": ["resolve"],
+    ".github/workflows/release.yml": ["prepare", "publish-release", "release-timings"],
+    ".github/workflows/security.yml": ["semgrep", "trivy"],
+  };
+  const actualFloatingJobs = {};
+  const linuxBuildJobs = [];
+  const linuxBuildPattern = /\bcargo build\b|@tauri-apps\/cli@[^\s]+ build|tauri\.js"\s+build/;
+  const uploadsLinuxBinary = (job) => {
+    const lines = job.split("\n");
+    return lines.some(
+      (line, index) =>
+        line.includes("actions/upload-artifact@") &&
+        /path:[\s\S]*target\/(?:debug|release)\/(?:consorsoffice-app|ConsorsOffice)\b|path:[\s\S]*target\/release\/bundle\//.test(
+          extractStepBlock(lines, index),
+        ),
+    );
+  };
+
+  for (const rel of workflows) {
+    for (const job of splitJobs(readText(path.join(REPO, rel)))) {
+      const name = jobName(job);
+      const runner = runnerOf(job);
+      if (runner === "ubuntu-latest") {
+        (actualFloatingJobs[rel] ??= []).push(name);
+        assert.ok(
+          !linuxBuildPattern.test(job) && !uploadsLinuxBinary(job),
+          `${rel}:${name} stays on ubuntu-latest only because it builds no Linux artifact`,
+        );
+      }
+      if (runner?.startsWith("ubuntu-") && (linuxBuildPattern.test(job) || uploadsLinuxBinary(job))) {
+        assert.equal(runner, "ubuntu-22.04", `${rel}:${name} builds a Linux artifact so it pins the glibc 2.35 runner`);
+        linuxBuildJobs.push(`${rel}:${name}`);
+      }
+    }
+  }
+  const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  for (const names of Object.values(actualFloatingJobs)) names.sort(compareCodeUnits);
+  assert.deepEqual(actualFloatingJobs, allowedFloatingJobs, "only non-artifact checks keep the floating Ubuntu label");
+  assert.deepEqual(
+    linuxBuildJobs.sort(compareCodeUnits),
+    [
+      ".github/workflows/ci-full.yml:hwp-bundle",
+      ".github/workflows/ci-full.yml:verify-linux",
+      ".github/workflows/ci.yml:hwp-bundle",
+      ".github/workflows/linux-gui-smoke.yml:linux-gui-smoke",
+      ".github/workflows/rhwp-upstream-check.yml:probe-and-build",
+      ".github/workflows/size-probe.yml:probe-linux",
+    ],
+    "every Linux runner job that builds or uploads a binary is covered",
+  );
+
+  const jobs = new Map();
+  for (const rel of workflows) {
+    for (const job of splitJobs(readText(path.join(REPO, rel)))) jobs.set(`${rel}:${jobName(job)}`, job);
+  }
+  const assertHardGlibcGate = (key, binary) => {
+    const job = jobs.get(key);
+    assert.ok(job, `${key} exists`);
+    const lines = job.split("\n");
+    const indexes = lines.map((line, index) => (line.includes("scripts/check-linux-glibc.mjs") ? index : -1)).filter((index) => index >= 0);
+    assert.ok(indexes.length >= 1, `${key} wires scripts/check-linux-glibc.mjs`);
+    assert.ok(
+      indexes.some((index) => extractStepBlock(lines, index).includes(`node scripts/check-linux-glibc.mjs ${binary}`)),
+      `${key} asserts the GLIBC ceiling of ${binary}`,
+    );
+    for (const index of indexes) {
+      const step = extractStepBlock(lines, index);
+      assert.doesNotMatch(step, /^\s+continue-on-error:/m, `${key} must not soften the GLIBC gate with continue-on-error`);
+      assert.doesNotMatch(step, /set\s+\+e|\|\|\s*(?:true|exit\s+0)/, `${key} must fail hard on a GLIBC violation`);
+    }
+  };
+  const gatedLinuxJobs = [
+    [".github/workflows/ci.yml:hwp-bundle", "target/debug/consorsoffice-app"],
+    [".github/workflows/ci-full.yml:hwp-bundle", "target/debug/consorsoffice-app"],
+    [".github/workflows/ci-full.yml:verify-linux", "target/release/ConsorsOffice"],
+    [".github/workflows/release.yml:build-linux-release", "target/release/ConsorsOffice"],
+    [".github/workflows/linux-gui-smoke.yml:linux-gui-smoke", "target/debug/ConsorsOffice"],
+    [".github/workflows/size-probe.yml:probe-linux", "target/release/ConsorsOffice"],
+    [".github/workflows/rhwp-upstream-check.yml:probe-and-build", "target/debug/consorsoffice-app"],
+    [".github/workflows/release-artifact-smoke.yml:linux-artifact-smoke", "/usr/bin/ConsorsOffice"],
+  ];
+  for (const [key, binary] of gatedLinuxJobs) assertHardGlibcGate(key, binary);
+
+  const release = readText(path.join(REPO, ".github/workflows/release.yml"));
+  const linuxReleaseMatrix = [...release.matchAll(/- platform: (linux-[\w-]+)\n\s+runner: (\S+)\n/g)].map((match) => [match[1], match[2]]);
+  assert.deepEqual(linuxReleaseMatrix, [
+    ["linux-x64", "ubuntu-22.04"],
+    ["linux-arm64", "ubuntu-22.04-arm"],
+  ]);
+  assert.match(jobs.get(".github/workflows/release.yml:build-linux-release"), /node scripts\/verify-linux-bundles\.mjs "\$PLATFORM" --signed/);
+  assert.match(jobs.get(".github/workflows/release-artifact-smoke.yml:linux-artifact-smoke"), /^\s{4}runs-on:\s*ubuntu-22\.04\s*$/m);
+
+  for (const rel of allCiYaml) {
+    assert.doesNotMatch(readText(path.join(REPO, rel)), /^\s*continue-on-error:/m, `${rel} must not add continue-on-error to a gate`);
+  }
+});
+
 test("rhwp-upstream-check workflow stays read-only, scheduled, and pinned to Ubuntu 22.04 WebKit HWP verification", () => {
   assert.deepEqual(verifyBumpWorkflowContract(REPO), []);
   const wf = readText(path.join(REPO, ".github/workflows/rhwp-upstream-check.yml"));

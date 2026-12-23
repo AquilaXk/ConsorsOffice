@@ -184,6 +184,9 @@ jobs:
             exit 1
           }
 
+      - name: Assert the installed Linux binary requires no GLIBC version above 2.35
+        run: node scripts/check-linux-glibc.mjs /usr/bin/ConsorsOffice
+
   macos-updater-verify:
     name: macOS updater signature and manifest verification
     needs: resolve

@@ -1,0 +1,102 @@
+name: Linux GUI Smoke
+
+# P1 blackbox Linux desktop smoke (PD-677): drives the built desktop shell with WebdriverIO
+# through tauri-driver under Xvfb, opening a copied DOCX fixture, editing it in the editor surface,
+# saving in place and reopening the saved file. Schedule/manual only: the push gate in ci.yml and
+# the release gate in ci-full.yml do not run this heavy GUI job.
+on:
+  schedule:
+    - cron: "30 19 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: linux-gui-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_NET_RETRY: "10"
+  npm_config_fetch_retries: "10"
+  WDIO_VERSION: "10.2.0"
+  TAURI_DRIVER_VERSION: "2.2.0"
+
+jobs:
+  linux-gui-smoke:
+    name: linux-gui-smoke
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build and WebDriver dependencies
+        uses: ./.github/actions/install-linux-deps
+
+      - name: Setup Node.js for the editor bundle and WebdriverIO
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Set up the pinned Rust toolchain
+        id: rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Build the hwp-studio editor bundle
+        run: node scripts/build-hwp-studio.mjs
+
+      - name: Build the desktop shell
+        run: cargo build -p consorsoffice-desktop --locked
+
+      - name: Install the pinned tauri-driver
+        run: cargo install tauri-driver --locked --version "$TAURI_DRIVER_VERSION" --root "$RUNNER_TEMP/tauri-driver"
+
+      - name: Install the pinned WebdriverIO packages
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/wdio" --no-save --no-audit --no-fund --ignore-scripts \
+            "@wdio/cli@$WDIO_VERSION" \
+            "@wdio/local-runner@$WDIO_VERSION" \
+            "@wdio/mocha-framework@$WDIO_VERSION" \
+            "@wdio/spec-reporter@$WDIO_VERSION"
+
+      - name: Remove the portal D-Bus service files that block headless startup
+        run: |
+          set -euo pipefail
+          for unit in Desktop Documents; do
+            sudo rm -f "/usr/share/dbus-1/services/org.freedesktop.portal.${unit}.service"
+          done
+
+      - name: Run the Linux GUI smoke under Xvfb
+        env:
+          EO_APP: ${{ github.workspace }}/target/debug/ConsorsOffice
+          EO_TAURI_DRIVER: ${{ runner.temp }}/tauri-driver/bin/tauri-driver
+          EO_SMOKE_WORKDIR: ${{ runner.temp }}/linux-gui-smoke
+        run: |
+          set -euo pipefail
+          timeout -k 5 900 xvfb-run -a -s "-screen 0 1280x1024x24" \
+            node "$RUNNER_TEMP/wdio/node_modules/@wdio/cli/bin/wdio.js" run scripts/linux-gui-smoke/wdio.conf.mjs
+
+      - name: Upload the Linux GUI smoke captures on failure
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: linux-gui-smoke-captures
+          path: ${{ runner.temp }}/linux-gui-smoke
+          retention-days: 7
+          if-no-files-found: ignore

@@ -10966,3 +10966,18 @@
 - **Alternatives rejected** 크로스플랫폼 Rust check/test/clippy를 push 게이트에 추가(PD-536 층 구조 침식), Windows 엔진 Clippy 생략(플랫폼별 lint 회귀 미검출), 네트워크 재시도 설정을 공통 composite action으로 통합(현재 env 두 줄로 충분).
 - **Verified by** 워크플로·액션 YAML 파서 검사, `node --test scripts/test-workflow-refs.mjs scripts/test-rust-toolchain-pin.mjs scripts/test-windows-ci.mjs scripts/test-webkit-dom-shard.mjs scripts/test-ci-select-scope.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node scripts/parity-summary-rule.mjs`. 호스팅 러너의 실제 작업 통과는 미확인이다.
 - **Revisit when** Windows Rust 잡이 75분을 넘기거나, 네트워크 재시도 설정을 공통 composite action으로 모을 때.
+## PD-677: 리눅스 GUI smoke를 WebdriverIO·tauri-driver·Xvfb 블랙박스 스케줄 잡으로 분리
+
+- **Status** Implemented (QA 요청 2026-12-24). CI: `.github/workflows/linux-gui-smoke.yml`, `.github/actions/install-linux-deps/action.yml`, 스펙: `scripts/linux-gui-smoke/{fixture.mjs,wdio.conf.mjs,smoke.e2e.mjs}`, 시험: `scripts/{test-linux-gui-smoke.mjs,node-test-weights.json}`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** 기존 리눅스 GUI 검증은 `ci-full.yml`의 `verify-linux`가 릴리스 바이너리와 AppImage를 `xvfb-run` 아래에서 `--smoke`로 실행해 내부 단계(`CONSORSOFFICE_SMOKE_STEP_OK`)를 확인하는 방식이었다. 이는 앱 안의 프로브이고, 사용자가 하는 파일 열기·편집·저장·재열기 왕복을 외부 드라이버로 확인하지 않는다. `.github/workflows/ci-full.yml`과 `ci.yml`에는 WebdriverIO·tauri-driver 자산이 없었다.
+- **Decision (`PD-677`)**
+  1. **별도 스케줄 잡**: `.github/workflows/linux-gui-smoke.yml`은 `schedule`과 `workflow_dispatch`만 받고 `ci.yml`(push 게이트)·`ci-full.yml`(야간·릴리스 게이트)·`release.yml`에 넣지 않는다. `ubuntu-22.04`에서 hwp-studio 번들·데스크톱 셸을 빌드하고 `webkit2gtk-driver`·`xvfb`가 포함된 `install-linux-deps`를 쓴다.
+  2. **고정 도구**: `tauri-driver` 2.2.0과 `@wdio/cli`·`@wdio/local-runner`·`@wdio/mocha-framework`·`@wdio/spec-reporter` 10.2.0을 러너 임시 폴더에 설치하고 저장소 lockfile은 늘리지 않는다. `wdio.conf.mjs`는 `TAURI_WEBVIEW_AUTOMATION=true`로 드라이버를 띄우고 연결 재시도를 끈다.
+  3. **블랙박스 왕복**: `fixture.mjs`가 `fixtures/real-corpus/docx/docx-001.docx`를 임시 작업 폴더의 `smoke.docx`로 복사한다. `smoke.e2e.mjs`는 문서 창이 뜨고 원본이 그대로인지 본 뒤 `#doc-editor`에서 표식을 입력하고 `#eo-quick-save`로 저장해 디스크 해시가 바뀐 것과 상태 문구를 확인한다. 이어 `browser.reloadSession()`으로 앱을 다시 띄워 표식이 남았는지 본다. 스펙은 `--smoke` 플래그나 페이지 스크립트 주입을 쓰지 않는다.
+  4. **포털 D-Bus 함정 처리**: 실행 전 `/usr/share/dbus-1/services/org.freedesktop.portal.{Desktop,Documents}.service`를 `sudo rm -f`로 지워 헤드리스 X 세션에서 포털 서비스 탐색이 앱 시작을 막지 않게 한다. 파일이 없으면 그대로 지나간다.
+  5. **실행 확인 범위**: 로컬 맥에서는 GUI 앱을 띄우지 않는다. `scripts/test-linux-gui-smoke.mjs`가 잡·스펙·포털 처리·Pinned 도구 계약을 고정하고, 실제 리눅스 러너 실행은 `workflow_dispatch`·push를 금지한 작업이라 미확인으로 남긴다.
+- **Why** 릴리스 게이트와 push 게이트를 무겁게 만들지 않으면서 실제 데스크톱 셸의 파일 왕복을 외부 드라이버로 확인할 자리를 만든다. 기존 `--smoke`는 내부 단계 확인용으로 그대로 둔다.
+- **Trade-offs** 별도 잡이라 셸을 다시 빌드한다. 야간 스케줄에서만 돌기 때문에 회귀 발견이 다음 날로 늦어질 수 있고, 첫 리눅스 러너 실행 결과는 아직 없다.
+- **Alternatives rejected** `verify-linux`에 GUI 단계를 붙이기(릴리스·야간 잡 시간 증가), `--smoke` 플래그 재사용(내부 프로브라 블랙박스 요구 불충족), macOS 로컬에서 GUI 실행(금지), WebdriverIO 패키지를 `package.json` lockfile로 추가(감사·라이선스 범위 확대).
+- **Verified by** `node --test scripts/test-linux-gui-smoke.mjs`, `node --test scripts/test-workflow-refs.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, 로컬 YAML 파서 파싱.
+- **Revisit when** 첫 리눅스 러너 실행에서 스펙 선택자·드라이버 동작을 확인하거나, 릴리스 게이트에 포함할 필요가 생길 때.

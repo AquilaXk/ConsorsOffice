@@ -9920,6 +9920,20 @@
 - **Verified by** `node --test` 관련 시험(PD-586 신설 포함), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 584e3f125ed3539c048d0a70ca8482e600fcce13 HEAD`, WebKit 라이트·다크 1x/2x 캡처 28케이스와 레이아웃 실측 위반 0(`.scratch/shots/after-layout-check.json`).
 - **Revisit when** 단락 문단 모델에 들여쓰기·첫 줄·한글 입력 규칙을 더하거나, 마스터 개체 틀을 날짜·바닥글·슬라이드 번호까지 모델링하거나, 실행 설정의 2차 창(URL·슬라이드 선택)을 참조처럼 분리할 때.
 
+## PD-612: 모달 전수 매칭 배치 24 — SHEET 표 만들기·이동 옵션·사용자 지정 자동 필터 대화상자 정렬
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,tokens.css,sheet-table-ui.js}`, 시험: `scripts/{test-webui-modal-census-sheet-7-pd612.mjs,node-test-weights.json}`, 문서: `docs/{parity/sheet.md,design-system.md,policy-decisions.md}`, 보고서: `.scratch/report-modal-sheet-7.md`. 상태: **QA 승인 대기**(시각 변경, main push·PR 안 함).
+- **Context** 배치 21 보고서가 남긴 SHEET 후보 네 개 가운데 표 만들기·사용자 지정 자동 필터·이동 옵션을 골랐다. 표 만들기와 이동 옵션은 참조 설치 번들의 컴파일 nib과 한국어 문자열 표에 대응 창이 있다. 표 만들기는 440px 한 줄 행에 `표에 사용할 데이터`·`내 표에 머리글 포함`을 두고 `확인`→`취소` 순서였으며, 이동 옵션은 360px 한 창에 15종을 줄바꿈으로 펼쳐 라벨도 `현재 영역`·`행 내용 차이`·`열 내용 차이`·`마지막 셀`·`모든 수준`이었다. 사용자 지정 자동 필터 조건 창은 참조 앱에 대응 창이 없고 필터 패널 nib(330×397)만 있어 MS Office 365 기준으로 정리했다. 메모 삽입 창은 참조 `POMemoDialog.nib`이 278×137 부동 편집 패널이라 모달 삽입 창 대응으로 단정하지 못해 이번 대상에서 제외했다.
+- **Decision (`PD-612`)**
+  1. **표 만들기(`#sheet-table-dialog`)**: 내용 뷰를 298×151로 맞추고 `표에 사용할 데이터를 지정하십시오` 라벨, x40·y56의 238×24 범위 입력, x40·y90의 `머리글 포함` 체크(100px 클릭 폭), x78/x188·y117의 `취소`→`확인` 100×24 단추를 참조 좌표에 둔다. 표 크기 조정 모드는 제목 `표 크기 조정`, 라벨 `표의 새 데이터 범위 선택:`, 참조 문자열의 머리글 행 참고 문구를 보이고 상태 줄은 빈 값일 때 숨긴다.
+  2. **이동 옵션(`#sheet-special-dialog`)**: 내용 뷰를 522×323으로 맞추고 `종류` 제목 아래 두 열(x20/x261, 하위 x50/x291)에 `메모`·`상수`·`수식`·`숫자`·`텍스트`·`논리값`·`오류`·`빈 셀`·`현재 배열`·`개체`와 `동일 행에서 값이 다른 셀`·`동일 열에서 값이 다른 셀`·`참조되는 셀`·`참조하는 셀`·`직접 연관된 셀만`·`연관된 모든 셀`·`마지막 데이터 셀`·`화면에 보이는 셀만`·`조건부 서식`을 참조 문자열로 배치하고 `취소`→`확인` 66×24 단추를 x370/x446·y289에 둔다. `연관된 모든 셀`은 기존 `allLevels` 동작에 잇고 상수·수식 값 유형 체크 상자는 한 자리에서 선택된 종류에 따라 바꾼다.
+  3. **사용자 지정 자동 필터(`#sheet-filter-dialog`)**: 420px 창에 `다음을 충족하는 행 표시:` 안내, 내용 폭 조건 콤보와 값 입력 두 줄, `그리고`/`또는` 라디오, `취소`→`확인` 72×24 단추를 둔다. 운영자에 값이 필요 없으면 값 입력을 숨기는 기존 동작을 유지한다.
+  4. **토큰**: `tokens.css`에 `--modal-tbl-*`·`--modal-sp-*`·`--modal-flt-*` 치수 토큰을 더하고 기존 12px 글자·24px 컨트롤·색 토큰을 유지한다.
+- **Why** 참조 창이 있는 두 대화상자의 창 크기·두 열 구획·문구·단추 순서를 맞추고, 참조에 없는 조건 창은 같은 키트의 MS Office 365 배치로 정리해 시트 잔여 후보의 구조 차이를 줄인다.
+- **Trade-offs** 24px 자체 제목 줄을 참조 내용 뷰 높이에 넣어 표 만들기 라벨은 참조 top20보다 8px 아래(top28)이고, 이동 옵션은 참조 행 top36~270보다 +7~-2px 어긋난 뒤 참조 nib에 없는 `현재 셀이 있는 영역`·`데이터 유효성` 두 항목을 빈 아래 행(top293·268)에 더했다. 참조 `Current array`의 한국어 문자열은 `현재 셀이 있는 영역`이지만 기존 `region` 항목과 구분하려고 `array`는 `현재 배열`로 두었다. 두 대화상자 모두 12px 글자라 라디오·체크 클릭 폭이 참조 16px 버튼 프레임보다 좁다. 사용자 지정 자동 필터는 참조 대응 창이 없어 MS Office 365 문구·치수를 실화면으로 확인하지 못했다. 참조 앱 실행 화면 캡처가 없어 픽셀 동일성은 확인하지 않았다.
+- **Alternatives rejected** 메모 삽입 창을 부동 편집 패널 구조로 바꾸기(모달 동작과 시험 흐름 파괴), 사용자 지정 자동 필터를 참조 필터 패널 nib에 억지로 맞추기(서로 다른 창), 참조에 없는 대화상자를 재작업하거나 QA 대기 중인 다른 SHEET 대화상자를 손대기.
+- **Verified by** `node --test scripts/test-webui-modal-census-sheet-7-pd612.mjs`(4건)와 관련 시험 17파일 172건 통과, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs f80622b203916ba7ed3e2f58b9657c7c3fdb422b HEAD`, WebKit 라이트·다크 1x/2x 캡처 12케이스와 레이아웃 실측 위반 0(`.scratch/shots/after-layout-check.json`).
+- **Revisit when** 참조 대화상자의 실화면 픽셀 캡처를 확보하거나, 메모 삽입 창을 참조 부동 패널과 같은 비모달 편집으로 바꾸거나, 사용자 지정 자동 필터의 MS Office 365 한국어 문구를 공식 화면으로 확정할 때.
+
 ## PD-613: 모달 전수 매칭 배치 25 — 한글 표 만들기·줄/칸 추가하기·줄/칸 지우기 대화상자 1:1 정렬
 
 - **Status** Implemented (QA 요청 2026-12-23). UI: `apps/hwp-studio/src/{ui/table-create-dialog.ts,ui/table-row-column-dialog.ts,styles/modal-dialogs.css,style.css}`, 설정: `config/rhwp-studio-overrides.json`, `scripts/hwp-studio-overrides.mjs`, 시험: `scripts/{test-webui-modal-slide-pdf-5-pd613.mjs,node-test-weights.json}`, 문서: `docs/{policy-decisions.md,parity/hwp.md,design-system.md}`. 상태: **QA 승인 대기**(시각 변경, main push·PR 없음).

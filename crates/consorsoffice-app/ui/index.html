@@ -5685,15 +5685,16 @@
     <dialog id="sheet-filter-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-filter-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-filter-dialog-title">사용자 지정 자동 필터</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="sheet-filter-op1">조건</label><select id="sheet-filter-op1" class="sb-combo dialog-select"><option value="none">없음</option><option value="equals">같음</option><option value="notEquals">같지 않음</option><option value="greaterThan">큼</option><option value="greaterThanOrEqual">크거나 같음</option><option value="lessThan">작음</option><option value="lessThanOrEqual">작거나 같음</option><option value="contains">포함</option><option value="notContains">포함하지 않음</option><option value="startsWith">시작</option><option value="endsWith">끝</option><option value="empty">비어 있음</option><option value="notEmpty">비어 있지 않음</option><option value="top">상위 항목</option><option value="bottom">하위 항목</option><option value="topPercent">상위 %</option><option value="bottomPercent">하위 %</option><option value="aboveAverage">평균 초과</option><option value="belowAverage">평균 미만</option><optgroup label="날짜"><option value="tomorrow">내일</option><option value="today">오늘</option><option value="yesterday">어제</option><option value="nextWeek">다음 주</option><option value="thisWeek">이번 주</option><option value="lastWeek">지난주</option><option value="nextMonth">다음 달</option><option value="thisMonth">이번 달</option><option value="lastMonth">지난달</option><option value="nextQuarter">다음 분기</option><option value="thisQuarter">이번 분기</option><option value="lastQuarter">지난 분기</option><option value="nextYear">내년</option><option value="thisYear">올해</option><option value="lastYear">작년</option><option value="yearToDate">연초부터 현재까지</option></optgroup><optgroup label="기간 내 모든 날짜"><option value="Q1">1분기</option><option value="Q2">2분기</option><option value="Q3">3분기</option><option value="Q4">4분기</option><option value="M1">1월</option><option value="M2">2월</option><option value="M3">3월</option><option value="M4">4월</option><option value="M5">5월</option><option value="M6">6월</option><option value="M7">7월</option><option value="M8">8월</option><option value="M9">9월</option><option value="M10">10월</option><option value="M11">11월</option><option value="M12">12월</option></optgroup></select><input id="sheet-filter-text1" type="text" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" aria-label="값" /></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-filter-and" type="radio" name="sheet-filter-join" checked /> 그리고</label><label class="dialog-checkbox"><input id="sheet-filter-or" type="radio" name="sheet-filter-join" /> 또는</label></div>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-filter-op2">조건</label><select id="sheet-filter-op2" class="sb-combo dialog-select"><option value="none">없음</option><option value="equals">같음</option><option value="notEquals">같지 않음</option><option value="greaterThan">큼</option><option value="greaterThanOrEqual">크거나 같음</option><option value="lessThan">작음</option><option value="lessThanOrEqual">작거나 같음</option><option value="contains">포함</option><option value="notContains">포함하지 않음</option><option value="startsWith">시작</option><option value="endsWith">끝</option><option value="empty">비어 있음</option><option value="notEmpty">비어 있지 않음</option><option value="top">상위 항목</option><option value="bottom">하위 항목</option><option value="topPercent">상위 %</option><option value="bottomPercent">하위 %</option><option value="aboveAverage">평균 초과</option><option value="belowAverage">평균 미만</option><optgroup label="날짜"><option value="tomorrow">내일</option><option value="today">오늘</option><option value="yesterday">어제</option><option value="nextWeek">다음 주</option><option value="thisWeek">이번 주</option><option value="lastWeek">지난주</option><option value="nextMonth">다음 달</option><option value="thisMonth">이번 달</option><option value="lastMonth">지난달</option><option value="nextQuarter">다음 분기</option><option value="thisQuarter">이번 분기</option><option value="lastQuarter">지난 분기</option><option value="nextYear">내년</option><option value="thisYear">올해</option><option value="lastYear">작년</option><option value="yearToDate">연초부터 현재까지</option></optgroup><optgroup label="기간 내 모든 날짜"><option value="Q1">1분기</option><option value="Q2">2분기</option><option value="Q3">3분기</option><option value="Q4">4분기</option><option value="M1">1월</option><option value="M2">2월</option><option value="M3">3월</option><option value="M4">4월</option><option value="M5">5월</option><option value="M6">6월</option><option value="M7">7월</option><option value="M8">8월</option><option value="M9">9월</option><option value="M10">10월</option><option value="M11">11월</option><option value="M12">12월</option></optgroup></select><input id="sheet-filter-text2" type="text" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" aria-label="값" /></div>
-          <p id="sheet-filter-status" class="dialog-pdf-note" role="status"></p>
+        <div class="dialog-body sheet-filter-body">
+          <div id="sheet-filter-prompt" class="dialog-label sheet-filter-prompt">다음을 충족하는 행 표시:</div>
+          <div class="dialog-row sheet-filter-condition"><select id="sheet-filter-op1" class="sb-combo dialog-select" aria-label="조건"><option value="none">없음</option><option value="equals">같음</option><option value="notEquals">같지 않음</option><option value="greaterThan">큼</option><option value="greaterThanOrEqual">크거나 같음</option><option value="lessThan">작음</option><option value="lessThanOrEqual">작거나 같음</option><option value="contains">포함</option><option value="notContains">포함하지 않음</option><option value="startsWith">시작</option><option value="endsWith">끝</option><option value="empty">비어 있음</option><option value="notEmpty">비어 있지 않음</option><option value="top">상위 항목</option><option value="bottom">하위 항목</option><option value="topPercent">상위 %</option><option value="bottomPercent">하위 %</option><option value="aboveAverage">평균 초과</option><option value="belowAverage">평균 미만</option><optgroup label="날짜"><option value="tomorrow">내일</option><option value="today">오늘</option><option value="yesterday">어제</option><option value="nextWeek">다음 주</option><option value="thisWeek">이번 주</option><option value="lastWeek">지난주</option><option value="nextMonth">다음 달</option><option value="thisMonth">이번 달</option><option value="lastMonth">지난달</option><option value="nextQuarter">다음 분기</option><option value="thisQuarter">이번 분기</option><option value="lastQuarter">지난 분기</option><option value="nextYear">내년</option><option value="thisYear">올해</option><option value="lastYear">작년</option><option value="yearToDate">연초부터 현재까지</option></optgroup><optgroup label="기간 내 모든 날짜"><option value="Q1">1분기</option><option value="Q2">2분기</option><option value="Q3">3분기</option><option value="Q4">4분기</option><option value="M1">1월</option><option value="M2">2월</option><option value="M3">3월</option><option value="M4">4월</option><option value="M5">5월</option><option value="M6">6월</option><option value="M7">7월</option><option value="M8">8월</option><option value="M9">9월</option><option value="M10">10월</option><option value="M11">11월</option><option value="M12">12월</option></optgroup></select><input id="sheet-filter-text1" type="text" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" aria-label="값" /></div>
+          <div class="sheet-filter-join" role="radiogroup" aria-label="조건 연결"><label class="dialog-checkbox"><input id="sheet-filter-and" type="radio" name="sheet-filter-join" checked /> 그리고</label><label class="dialog-checkbox"><input id="sheet-filter-or" type="radio" name="sheet-filter-join" /> 또는</label></div>
+          <div class="dialog-row sheet-filter-condition"><select id="sheet-filter-op2" class="sb-combo dialog-select" aria-label="조건"><option value="none">없음</option><option value="equals">같음</option><option value="notEquals">같지 않음</option><option value="greaterThan">큼</option><option value="greaterThanOrEqual">크거나 같음</option><option value="lessThan">작음</option><option value="lessThanOrEqual">작거나 같음</option><option value="contains">포함</option><option value="notContains">포함하지 않음</option><option value="startsWith">시작</option><option value="endsWith">끝</option><option value="empty">비어 있음</option><option value="notEmpty">비어 있지 않음</option><option value="top">상위 항목</option><option value="bottom">하위 항목</option><option value="topPercent">상위 %</option><option value="bottomPercent">하위 %</option><option value="aboveAverage">평균 초과</option><option value="belowAverage">평균 미만</option><optgroup label="날짜"><option value="tomorrow">내일</option><option value="today">오늘</option><option value="yesterday">어제</option><option value="nextWeek">다음 주</option><option value="thisWeek">이번 주</option><option value="lastWeek">지난주</option><option value="nextMonth">다음 달</option><option value="thisMonth">이번 달</option><option value="lastMonth">지난달</option><option value="nextQuarter">다음 분기</option><option value="thisQuarter">이번 분기</option><option value="lastQuarter">지난 분기</option><option value="nextYear">내년</option><option value="thisYear">올해</option><option value="lastYear">작년</option><option value="yearToDate">연초부터 현재까지</option></optgroup><optgroup label="기간 내 모든 날짜"><option value="Q1">1분기</option><option value="Q2">2분기</option><option value="Q3">3분기</option><option value="Q4">4분기</option><option value="M1">1월</option><option value="M2">2월</option><option value="M3">3월</option><option value="M4">4월</option><option value="M5">5월</option><option value="M6">6월</option><option value="M7">7월</option><option value="M8">8월</option><option value="M9">9월</option><option value="M10">10월</option><option value="M11">11월</option><option value="M12">12월</option></optgroup></select><input id="sheet-filter-text2" type="text" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" aria-label="값" /></div>
+          <p id="sheet-filter-status" class="dialog-pdf-note sheet-filter-status" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-filter-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-filter-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -6399,52 +6400,40 @@
     <dialog id="sheet-special-dialog" class="tool-dialog" aria-labelledby="sheet-special-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-special-title">이동 옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-stack" role="radiogroup" aria-label="선택">
-            <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="notes" /> 메모</label>
-            <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="constants" checked /> 상수</label>
-            <div class="dialog-row">
-              <label class="dialog-checkbox"><input id="sheet-special-constant-number" type="checkbox" checked /> 숫자</label>
-              <label class="dialog-checkbox"><input id="sheet-special-constant-text" type="checkbox" checked /> 텍스트</label>
-              <label class="dialog-checkbox"><input id="sheet-special-constant-logical" type="checkbox" checked /> 논리값</label>
-              <label class="dialog-checkbox"><input id="sheet-special-constant-error" type="checkbox" checked /> 오류</label>
-            </div>
-            <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="formulas" /> 수식</label>
-            <div class="dialog-row">
-              <label class="dialog-checkbox"><input id="sheet-special-formula-number" type="checkbox" checked /> 숫자</label>
-              <label class="dialog-checkbox"><input id="sheet-special-formula-text" type="checkbox" checked /> 텍스트</label>
-              <label class="dialog-checkbox"><input id="sheet-special-formula-logical" type="checkbox" checked /> 논리값</label>
-              <label class="dialog-checkbox"><input id="sheet-special-formula-error" type="checkbox" checked /> 오류</label>
-            </div>
-            <div class="dialog-row">
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="blanks" /> 빈 셀</label>
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="region" /> 현재 영역</label>
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="array" /> 현재 배열</label>
-            </div>
-            <div class="dialog-row">
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="objects" /> 개체</label>
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="rowDiff" /> 행 내용 차이</label>
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="colDiff" /> 열 내용 차이</label>
-            </div>
-            <div class="dialog-row">
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="precedents" /> 참조되는 셀</label>
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="dependents" /> 참조하는 셀</label>
-              <label class="dialog-checkbox"><input id="sheet-special-all-levels" type="checkbox" /> 모든 수준</label>
-            </div>
-            <div class="dialog-row">
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="last" /> 마지막 셀</label>
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="visible" /> 화면에 보이는 셀만</label>
-            </div>
-            <div class="dialog-row">
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="condFmt" /> 조건부 서식</label>
-              <label class="dialog-checkbox"><input type="radio" name="sheet-special-kind" value="validation" /> 데이터 유효성</label>
-            </div>
+        <div class="dialog-body sheet-special-body">
+          <div id="sheet-special-heading" class="sheet-special-heading">종류</div>
+          <div class="sheet-special-options" role="radiogroup" aria-labelledby="sheet-special-heading">
+            <label class="dialog-checkbox sheet-special-opt sheet-special-left sheet-special-row1"><input type="radio" name="sheet-special-kind" value="notes" /> 메모</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-left sheet-special-row2"><input type="radio" name="sheet-special-kind" value="constants" checked /> 상수</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-left sheet-special-row3"><input type="radio" name="sheet-special-kind" value="formulas" /> 수식</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-sub-left sheet-special-row4 sheet-special-const-type sheet-special-type-number"><input id="sheet-special-constant-number" type="checkbox" checked /> 숫자</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-sub-left sheet-special-row5 sheet-special-const-type sheet-special-type-text"><input id="sheet-special-constant-text" type="checkbox" checked /> 텍스트</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-sub-left sheet-special-row6 sheet-special-const-type sheet-special-type-logical"><input id="sheet-special-constant-logical" type="checkbox" checked /> 논리값</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-sub-left sheet-special-row7 sheet-special-const-type sheet-special-type-error"><input id="sheet-special-constant-error" type="checkbox" checked /> 오류</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-sub-left sheet-special-row4 sheet-special-formula-type sheet-special-type-number"><input id="sheet-special-formula-number" type="checkbox" checked /> 숫자</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-sub-left sheet-special-row5 sheet-special-formula-type sheet-special-type-text"><input id="sheet-special-formula-text" type="checkbox" checked /> 텍스트</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-sub-left sheet-special-row6 sheet-special-formula-type sheet-special-type-logical"><input id="sheet-special-formula-logical" type="checkbox" checked /> 논리값</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-sub-left sheet-special-row7 sheet-special-formula-type sheet-special-type-error"><input id="sheet-special-formula-error" type="checkbox" checked /> 오류</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-left sheet-special-row8"><input type="radio" name="sheet-special-kind" value="blanks" /> 빈 셀</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-left sheet-special-row11"><input type="radio" name="sheet-special-kind" value="region" /> 현재 셀이 있는 영역</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-left sheet-special-row9"><input type="radio" name="sheet-special-kind" value="array" /> 현재 배열</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-left sheet-special-row10"><input type="radio" name="sheet-special-kind" value="objects" /> 개체</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-right sheet-special-row1"><input type="radio" name="sheet-special-kind" value="rowDiff" /> 동일 행에서 값이 다른 셀</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-right sheet-special-row2"><input type="radio" name="sheet-special-kind" value="colDiff" /> 동일 열에서 값이 다른 셀</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-right sheet-special-row3"><input type="radio" name="sheet-special-kind" value="precedents" /> 참조되는 셀</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-right sheet-special-row4"><input type="radio" name="sheet-special-kind" value="dependents" /> 참조하는 셀</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-sub-right sheet-special-row5"><input id="sheet-special-direct-only" type="radio" name="sheet-special-level" value="direct" checked /> 직접 연관된 셀만</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-sub-right sheet-special-row6"><input id="sheet-special-all-levels" type="radio" name="sheet-special-level" value="all" /> 연관된 모든 셀</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-right sheet-special-row7"><input type="radio" name="sheet-special-kind" value="last" /> 마지막 데이터 셀</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-right sheet-special-row8"><input type="radio" name="sheet-special-kind" value="visible" /> 화면에 보이는 셀만</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-right sheet-special-row9"><input type="radio" name="sheet-special-kind" value="condFmt" /> 조건부 서식</label>
+            <label class="dialog-checkbox sheet-special-opt sheet-special-right sheet-special-row10"><input type="radio" name="sheet-special-kind" value="validation" /> 데이터 유효성</label>
           </div>
-          <p id="sheet-special-status" class="dialog-pdf-note" role="status"></p>
+          <p id="sheet-special-status" class="dialog-pdf-note sheet-special-status" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-special-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-special-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -6678,14 +6667,16 @@
     <dialog id="sheet-table-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-table-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-table-dialog-title">표 만들기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label id="sheet-table-range-label" class="dialog-label" for="sheet-table-range">표에 사용할 데이터</label><input id="sheet-table-range" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" /></div>
-          <div id="sheet-table-header-row" class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-table-header" type="checkbox" /> 내 표에 머리글 포함</label></div>
-          <p id="sheet-table-status" class="dialog-pdf-note" role="status"></p>
+        <div class="dialog-body sheet-table-body">
+          <label id="sheet-table-range-label" class="dialog-label sheet-table-label" for="sheet-table-range">표에 사용할 데이터를 지정하십시오</label>
+          <input id="sheet-table-range" class="dialog-text-input sheet-table-range" type="text" autocomplete="off" spellcheck="false" />
+          <div id="sheet-table-header-row" class="dialog-row sheet-table-check-row"><label class="dialog-checkbox sheet-table-check"><input id="sheet-table-header" type="checkbox" /> 머리글 포함</label></div>
+          <div id="sheet-table-resize-note" class="dialog-pdf-note sheet-table-resize-note" hidden>참고 : 머리글은 동일한 행에 유지되고 결과 표 범위는 원래 범위와 일치해야 합니다.</div>
+          <p id="sheet-table-status" class="dialog-pdf-note sheet-table-status" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-table-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-table-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

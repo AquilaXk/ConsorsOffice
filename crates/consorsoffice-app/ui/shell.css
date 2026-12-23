@@ -771,7 +771,33 @@
 .tool-dialog .dialog-list:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
 #sheet-names-dialog { width: min(760px, calc(100vw - 32px)); }
 #sheet-goto-dialog { width: min(360px, calc(100vw - 32px)); }
-#sheet-special-dialog { width: min(360px, calc(100vw - 32px)); }
+#sheet-special-dialog { width: min(var(--modal-sp-dialog-width), calc(100vw - 32px)); }
+#sheet-special-dialog .dialog-wrap { position: relative; height: var(--modal-sp-dialog-height); }
+#sheet-special-dialog .sheet-special-body { position: absolute; top: var(--dialog-title-height); left: 0; right: 0; bottom: 0; padding: 0; }
+#sheet-special-dialog .sheet-special-heading { position: absolute; left: var(--modal-sp-heading-left); top: var(--modal-sp-heading-top); height: var(--modal-sp-heading-height); line-height: var(--modal-sp-heading-height); font-size: var(--font-size-sm); color: var(--color-text); }
+#sheet-special-dialog .sheet-special-opt { position: absolute; height: var(--modal-sp-row-height); line-height: var(--modal-sp-row-height); font-size: var(--font-size-sm); }
+#sheet-special-dialog .sheet-special-left { left: var(--modal-sp-left-x); }
+#sheet-special-dialog .sheet-special-right { left: var(--modal-sp-right-x); }
+#sheet-special-dialog .sheet-special-sub-left { left: var(--modal-sp-sub-left-x); }
+#sheet-special-dialog .sheet-special-sub-right { left: var(--modal-sp-sub-right-x); }
+#sheet-special-dialog .sheet-special-row1 { top: var(--modal-sp-row1); }
+#sheet-special-dialog .sheet-special-row2 { top: var(--modal-sp-row2); }
+#sheet-special-dialog .sheet-special-row3 { top: var(--modal-sp-row3); }
+#sheet-special-dialog .sheet-special-row4 { top: var(--modal-sp-row4); }
+#sheet-special-dialog .sheet-special-row5 { top: var(--modal-sp-row5); }
+#sheet-special-dialog .sheet-special-row6 { top: var(--modal-sp-row6); }
+#sheet-special-dialog .sheet-special-row7 { top: var(--modal-sp-row7); }
+#sheet-special-dialog .sheet-special-row8 { top: var(--modal-sp-row8); }
+#sheet-special-dialog .sheet-special-row9 { top: var(--modal-sp-row9); }
+#sheet-special-dialog .sheet-special-row10 { top: var(--modal-sp-row10); }
+#sheet-special-dialog .sheet-special-row11 { top: var(--modal-sp-row11); }
+#sheet-special-dialog .sheet-special-formula-type { display: none; }
+#sheet-special-dialog:has(input[name="sheet-special-kind"][value="formulas"]:checked) .sheet-special-const-type { display: none; }
+#sheet-special-dialog:has(input[name="sheet-special-kind"][value="formulas"]:checked) .sheet-special-formula-type { display: flex; }
+#sheet-special-dialog .sheet-special-status { position: absolute; left: var(--modal-sp-status-left); right: var(--modal-sp-status-right); top: var(--modal-sp-status-top); margin: 0; line-height: var(--modal-sp-row-height); font-size: var(--font-size-sm); color: var(--ui-danger); white-space: nowrap; }
+#sheet-special-dialog .sheet-special-status:empty { display: none; }
+#sheet-special-dialog .dialog-footer { position: absolute; right: var(--modal-sp-footer-right); bottom: var(--modal-sp-footer-bottom); padding: 0; gap: var(--modal-sp-button-gap); }
+#sheet-special-dialog .dialog-footer .dialog-btn { flex: 0 0 var(--modal-sp-button-width); width: var(--modal-sp-button-width); }
 #sheet-goto-list { max-height: 160px; overflow-y: auto; }
 #sheet-goto-list:empty::before, #sheet-consolidate-list:empty::before { content: ""; padding: 0; }
 /* Citations (PD-457, PD-560): the source lists of 인용 삽입 and the 원본 관리자 (마스터 목록 · 현재 목록 with 검색 and 정렬 기준), the
@@ -787,7 +813,6 @@
 .doc-cite-edit-fab:hover { background: var(--color-accent-bg); border-color: var(--color-primary-subtle); }
 .doc-cite-edit-fab[hidden] { display: none; }
 #sheet-consolidate-dialog { width: min(420px, calc(100vw - 32px)); }
-#sheet-special-dialog .dialog-row { padding-inline-start: var(--space-6); }
 #sheet-name-edit-dialog .dialog-label { width: 64px; min-width: 64px; flex-shrink: 0; }
 /* The name list of the 이름 관리 dialog: the list cell of the rules dialog, three columns (PD-214). */
 .tool-dialog .sheet-names-head, #sheet-names-list li, #sheet-name-paste-list li, #sheet-ranges-list li { display: grid; grid-template-columns: minmax(0, 18fr) minmax(0, 18fr) minmax(0, 30fr) minmax(0, 14fr) minmax(0, 20fr); gap: var(--space-4); }
@@ -1029,9 +1054,15 @@
 #sheet-sort-options-dialog .sheet-sort-options-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6); }
 #sheet-sort-options-dialog .dialog-stack { gap: var(--dialog-row-gap); }
 #sheet-sort-options-dialog .dialog-section-title { margin: 0; }
-#sheet-filter-dialog { width: min(420px, calc(100vw - 32px)); overflow: visible; }
-#sheet-filter-dialog .dialog-label { width: 40px; min-width: 40px; flex-shrink: 0; }
-#sheet-filter-dialog .dialog-text-input { flex: 1; min-width: 0; }
+#sheet-filter-dialog { width: min(var(--modal-flt-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#sheet-filter-dialog .sheet-filter-body { display: flex; flex-direction: column; gap: var(--modal-flt-row-gap); padding: var(--modal-flt-body-top) var(--modal-flt-body-pad-x) var(--modal-flt-body-pad-bottom); }
+#sheet-filter-dialog .sheet-filter-prompt { width: auto; min-width: 0; margin: 0; text-align: left; }
+#sheet-filter-dialog .sheet-filter-condition { margin: 0; gap: var(--space-4); }
+#sheet-filter-dialog .sheet-filter-condition .dialog-text-input { flex: 1 1 auto; width: auto; min-width: 0; }
+#sheet-filter-dialog .sheet-filter-join { display: flex; align-items: center; gap: var(--modal-flt-join-gap); padding-left: var(--modal-flt-join-indent); }
+#sheet-filter-dialog .sheet-filter-status { margin: 0; }
+#sheet-filter-dialog .sheet-filter-status:empty { display: none; }
+#sheet-filter-dialog .dialog-footer .dialog-btn { min-width: var(--modal-flt-button-width); }
 
 /* Frozen panes (PD-208): sheet-freeze.js sets the sticky offsets; a pinned cell paints its own background over what scrolls under it (a selection, rule or merge paints over it as usual). */
 .sheet-grid td.frozen-row, .sheet-grid td.frozen-col { position: sticky; z-index: 2; }
@@ -1252,9 +1283,18 @@
 .sheet-name-box-list li:hover { background: var(--color-accent-bg); }
 .sheet-name-box-list li[data-manage] { border-top: 1px solid var(--color-border-light); }
 /* Table (sheet-table-ui.js, PD-231): the 표 만들기 dialog takes the sort dialog's label column; the 표 디자인 bar is a style bar (the name box, the buttons, the option checkboxes, the gallery button) that shows while the active cell is in a table. */
-#sheet-table-dialog { width: min(440px, calc(100vw - 32px)); }
-#sheet-table-dialog .dialog-label { width: 112px; min-width: 112px; flex-shrink: 0; }
-#sheet-table-dialog .dialog-text-input { flex: 1; min-width: 0; }
+#sheet-table-dialog { width: min(var(--modal-tbl-dialog-width), calc(100vw - 32px)); }
+#sheet-table-dialog .dialog-wrap { min-height: var(--modal-tbl-dialog-height); display: flex; flex-direction: column; }
+#sheet-table-dialog .sheet-table-body { flex: 1 1 auto; display: flex; flex-direction: column; padding: var(--modal-tbl-body-top) var(--modal-tbl-body-pad-right) 0 var(--modal-tbl-body-pad-left); }
+#sheet-table-dialog .sheet-table-label { width: auto; min-width: 0; text-align: left; }
+#sheet-table-dialog .sheet-table-range { width: var(--modal-tbl-input-width); margin: var(--modal-tbl-input-gap) 0 0 var(--modal-tbl-input-indent); flex: 0 0 auto; }
+#sheet-table-dialog .sheet-table-check-row { margin: var(--modal-tbl-check-gap) 0 0 var(--modal-tbl-check-indent); }
+#sheet-table-dialog .sheet-table-check { width: var(--modal-tbl-check-width); }
+#sheet-table-dialog .sheet-table-resize-note { margin-top: var(--modal-tbl-note-gap); }
+#sheet-table-dialog .sheet-table-status { margin: var(--modal-tbl-note-gap) 0 0 var(--modal-tbl-check-indent); }
+#sheet-table-dialog .sheet-table-status:empty, #sheet-table-dialog .sheet-table-resize-note[hidden] { display: none; }
+#sheet-table-dialog .dialog-footer { gap: var(--modal-tbl-button-gap); padding: 0 var(--modal-tbl-footer-pad-right) var(--modal-tbl-footer-pad-bottom) 0; }
+#sheet-table-dialog .dialog-footer .dialog-btn { flex: 0 0 var(--modal-tbl-button-width); width: var(--modal-tbl-button-width); }
 .sheet-table-bar { position: relative; margin: 0 0 4px; padding: 0 8px; overflow: hidden; }
 .sheet-table-bar .tb-scroll-track { align-items: center; gap: var(--space-3); }
 .sheet-table-bar[hidden] { display: none; }

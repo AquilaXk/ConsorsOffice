@@ -309,7 +309,8 @@
     const img = selectedPicture(env);
     if (!img) return;
     // The mask is kept as the part of the picture it hides (its sides are fractions of the picture), so the picture takes the
-    // pixel size of its file and the same part stays hidden; the manual does not say what 원본 크기 does to a mask (TODO).
+    // pixel size of its file and the same part stays hidden. The manual does not say what 원본 크기 does to a mask, so the
+    // decision PD-644 keeps this behavior and the name (docs/policy-decisions.md).
     const { left, top, right, bottom } = M().imageLayoutOf(img).crop;
     const done = api().restoreOriginalSize(img);
     feedback(env.document, done.error ?? (left || top || right || bottom ? "원본 크기 (마스크 비율 유지)" : "원본 크기"));

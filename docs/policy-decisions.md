@@ -10565,3 +10565,16 @@
 - **Alternatives rejected** `90°`를 `90도`로 바꾸기(출처 34에 항목 이름이 없음), 공식 도움말의 기계 번역 `늘리기·줄이기` 채택(표기가 갈리고 PD-443 판단과 어긋남), 문자 간격 프리셋 값을 추측해 바꾸기(근거 없음), 문구 변경이 없는데 시각 캡처 생산(시각 변경 없음).
 - **Verified by** `node --test scripts/test-webui-slide-wording-pd643.mjs`, 관련 슬라이드·패리티 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 <결과>`, 패리티 요약 검사.
 - **Revisit when** QA가 실제 한국어판 화면에서 `개체 삭제`, 썸네일 이동, `콘텐츠 2개`, `90°`, 확장 전환, 글꼴 크기, 문자 간격 이름·값을 확인하거나 공식 한국어 도움말에 해당 이름이 실릴 때.
+## PD-644: Pages 마스크 그림 원본 크기 — 설명서 근거 없음, 가린 비율 유지와 표기 고정
+
+- **Status** Decided (QA 요청 2026-12-24). 구현은 PD-453에 이미 있고 새 동작·시각 변경은 없다(main push·PR 안 함). 근거: `docs/parity/pages.md`, `crates/consorsoffice-app/ui/{doc-word-image.js,doc-image.js,doc-word-model.js,index.html}`, `crates/consorsoffice-desktop/src/native_menu/{layout/pages.rs,items_pages.rs}`, 시험: `scripts/{test-pages-mask-original-size-parity.mjs,test-webui-pages-parity-pd453.mjs}`, 보고서: `.scratch/report-pages-mask-pd459.md`.
+- **Context** `TODO.md`의 Pages(PD-459) 항목은 마스크가 있는 그림의 `원본 크기` 동작이 사용 설명서 어디에도 없어(검색 근거 없음, 찾은 곳: 15.4·5.2 설명서) 가린 비율을 유지한다고 적는다. PD-453 결정 3과 PD-459 결정 3도 같은 이유로 가린 비율 유지를 골랐고, `doc-word-image.js`의 `image-original-size` 명령과 `doc-image.js`의 `restoreOriginalSize`가 이미 이 동작을 한다. 같은 동작을 다시 구현하지 않고 표기와 계약을 고정한다.
+- **Decision (`PD-644`)**
+  1. **표기 유지**: 공식 한국어 사용 설명서는 정렬 탭 크기 영역의 이 단추를 싣지 않는다. 영문 설명서와 구판을 포함해 `원본 크기`라는 공식 한국어 이름을 찾지 못했고 커뮤니티 글 한 곳에 `Original Size`만 있다(근거 1곳, 출처 75). 근거가 없으므로 웹 메뉴·포맷 사이드바·맥락 메뉴·macOS 네이티브 메뉴의 `원본 크기` 표기를 유지하고 근거 없음으로 기록한다. 근거 없는 다른 이름을 만들지 않는다.
+  2. **동작 유지**: 자르기 마스크가 있는 그림의 `원본 크기`는 마스크 변(그림에 대한 비율)을 바꾸지 않고 파일 픽셀 크기로 그림 크기만 되돌린다. `restoreOriginalSize`는 `eoImageCrop`·`eoImageMask`를 건드리지 않고 `eoImageWidthEmu`·`eoImageHeightEmu`와 화면 크기만 바꾼다. 결과 크기가 1~500mm를 벗어나면 아무것도 바꾸지 않고 범위 안내를 낸다. 마스크가 있으면 `원본 크기 (마스크 비율 유지)`를 알린다.
+  3. **계약 고정**: `test-pages-mask-original-size-parity.mjs`가 패리티 행·정책 결정·명령 등록·범위 검사·피드백·저장 페이로드의 마스크 비율 유지·웹과 네이티브 표기를 소스 계약으로 확인한다. `test-webui-pages-parity-pd453.mjs`는 실제 편집기에서 마스크가 있는 그림의 너비·높이가 파일 픽셀 크기가 되고 자르기 비율과 저장 값이 그대로인지 확인한다.
+- **Why** 설명서에 없는 동작을 추측해 바꾸면 마스크 편집 결과가 저장·재열기에서 달라질 수 있고, 근거 없는 이름을 새로 만들면 공식 문구 대조표가 근거 없는 이름을 싣게 된다. 이미 동작하는 경로를 계약 시험으로 묶으면 뒤의 리팩터가 조용히 동작을 바꾸지 못한다.
+- **Trade-offs** 공식 앱이 마스크가 있는 그림에서 `원본 크기`를 눌렀을 때 보이는 크기·마스크 처리는 확인하지 못한 채 남는다. 이 단추 이름도 공식 한국어 화면으로 확인하지 못했다. 도형 마스크만 있는 그림의 안내 문구는 자르기 마스크 유무만 보고 정해지므로 도형 마스크만 있을 때는 `원본 크기`만 보인다(동작은 마스크를 그대로 둔다).
+- **Alternatives rejected** `원본 크기`가 마스크도 지우게 바꾸기(설명서 근거 없음, 저장된 마스크 손실), 보이는 영역 비율을 유지하며 크기 조절하기(기준 앱 동작 근거 없음, 기존 시험 계약과 다른 크기), 근거 없이 다른 한국어 이름으로 바꾸기(공식 문구 대조표에 근거 없는 이름 추가), 이미 구현된 명령을 다시 작성하기(중복 구현·회귀 위험).
+- **Verified by** `node --test scripts/test-pages-mask-original-size-parity.mjs scripts/test-webui-pages-parity-pd453.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`(기준·결과 SHA), `node scripts/parity-summary-rule.mjs`.
+- **Revisit when** 공식 한국어 설명서나 화면에서 이 단추의 이름과 마스크가 있을 때의 동작을 확인하거나, 기준 앱 화면 캡처로 실제 결과 크기를 대조할 수 있을 때.

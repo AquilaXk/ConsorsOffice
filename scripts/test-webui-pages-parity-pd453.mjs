@@ -105,9 +105,16 @@ test("원본 크기 keeps the mask as the part of the picture it hides", async (
   click(h.img);
   setCrop(h, h.img, { left: 10000, top: 0, right: 20000, bottom: 5000 });
   h.img.dataset.eoImageWidthEmu = String(10 * EMU_PER_PX);
+  h.img.dataset.eoImageHeightEmu = String(8 * EMU_PER_PX);
+  h.img.style.width = "10px";
+  h.img.style.height = "8px";
   await run(h, "image-original-size");
   assert.equal(h.img.dataset.eoImageWidthEmu, String(120 * EMU_PER_PX));
+  assert.equal(h.img.dataset.eoImageHeightEmu, String(60 * EMU_PER_PX));
+  assert.equal(h.img.style.width, "120px");
+  assert.equal(h.img.style.height, "60px");
   assert.equal(h.img.dataset.eoImageCrop, "10000,0,20000,5000", "the same part stays hidden");
+  assert.deepEqual(saved(h).crop, { left: 10000, top: 0, right: 20000, bottom: 5000 }, "the saved picture keeps the same mask ratios");
   assert.equal(feedback(h), "원본 크기 (마스크 비율 유지)");
 });
 

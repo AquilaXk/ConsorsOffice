@@ -68,6 +68,43 @@ test("the release write diagnostics never print the token", () => {
   }
 });
 
+test("the 403 confirmation procedure is pinned in the workflow, its permissions and the runbook", () => {
+  const publish = job("publish-release");
+  const recorded = stepScript(publish, "Record the token's release access and the workflow drift of the target");
+  const write = stepScript(publish, "Create or update the GitHub Release");
+  assert.match(workflow, /^permissions:\n {2}contents: read\n/m, "top-level permission stays read-only");
+  assert.match(
+    publish,
+    /\n {4}permissions:\n {6}contents: write\n {6}pull-requests: read\n/,
+    "the publish job keeps only contents: write and pull-requests: read",
+  );
+  assert.match(
+    recorded,
+    /grep -iE '\^\(HTTP\/\|x-accepted-github-permissions:\|x-github-request-id:\)'/,
+    "the record step filters the release read status and both headers",
+  );
+  assert.match(
+    recorded,
+    /::warning::The release target \$TARGET_SHA differs from \$DEFAULT_BRANCH in workflow files, so the release write may be refused with 403/,
+    "the record step keeps the workflow-drift warning text",
+  );
+  assert.match(
+    write,
+    /grep -iE '\^\(< HTTP\/\|< x-accepted-github-permissions:\|< x-github-request-id:\)'/,
+    "the write step filters only the status line and both headers",
+  );
+  const runbook = readText(new URL("../docs/DEVELOPMENT.md", import.meta.url));
+  assert.match(runbook, /Record the token's release access and the workflow drift of the target/, "the runbook names the record step");
+  assert.match(
+    runbook,
+    /::warning::The release target <sha> differs from <branch> in workflow files, so the release write may be refused with 403/,
+    "the runbook names the workflow-drift warning",
+  );
+  assert.match(runbook, /< HTTP\//, "the runbook names the failed write status line");
+  assert.match(runbook, /< x-accepted-github-permissions:/, "the runbook names the accepted permissions header");
+  assert.match(runbook, /< x-github-request-id:/, "the runbook names the request id header");
+});
+
 /** Runs a workflow script in a temp dir with a stub `gh` first in PATH; returns the calls it saw. */
 function run(script, { env, ghScript }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-guard-"));
@@ -179,4 +216,37 @@ test("publish: a refused write keeps the status and permission headers and never
     assert.match(result.out, /HTTP 403: Resource not accessible by integration/);
     assert.doesNotMatch(result.out, /SECRET-TOKEN-VALUE/);
   }
+});
+
+const recordScript = hasBash ? stepScript(job("publish-release"), "Record the token's release access and the workflow drift of the target") : "";
+
+test("record: the access headers and workflow drift warning print without the token", { skip: !hasBash }, () => {
+  const ghScript = `if [[ "$1" == "api" && "$2" == "-i" ]]; then
+  echo "HTTP/2.0 200 OK"
+  echo "X-Accepted-GitHub-Permissions: contents=read"
+  echo "X-GitHub-Request-Id: READ:42"
+  echo "Authorization: token SECRET-TOKEN-VALUE"
+  exit 0
+fi
+if [[ "$1" == "api" && "$2" == "repos/owner/repo" && "$3" == "--jq" ]]; then
+  echo main
+  exit 0
+fi
+if [[ "$1" == "api" && "$2" == "--paginate" ]]; then
+  echo .github/workflows/release.yml
+  echo .github/workflows/ci.yml
+  exit 0
+fi
+exit 1`;
+  const result = run(recordScript, { ghScript, env: { TARGET_SHA: "abc123" } });
+  assert.equal(result.status, 0, result.out);
+  assert.match(result.out, /HTTP\/2\.0 200 OK/);
+  assert.match(result.out, /x-accepted-github-permissions: contents=read/i);
+  assert.match(result.out, /x-github-request-id: READ:42/i);
+  assert.match(
+    result.out,
+    /::warning::The release target abc123 differs from main in workflow files, so the release write may be refused with 403/,
+  );
+  assert.match(result.out, /\.github\/workflows\/release\.yml \.github\/workflows\/ci\.yml/);
+  assert.doesNotMatch(result.out, /SECRET-TOKEN-VALUE/);
 });

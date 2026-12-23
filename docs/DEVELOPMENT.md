@@ -157,7 +157,12 @@ cargo run -p consorsoffice-desktop     # 데스크톱 셸 실행
 
 **공개된 릴리스는 다시 빌드하지 않습니다(PD-283).** QA가 드래프트를 공개하면 태그가 생기고 그 태그 push가 릴리스 작업을 다시 시작합니다. 태그의 릴리스가 이미 공개돼 있으면 `prepare` 잡이 빌드와 발행을 모두 건너뛰고, 어떤 경로로도 공개된 자산을 덮어쓰지 않습니다. 공개된 버전을 고쳐 내려면 새 버전(태그)으로 냅니다. 수동 실행(`publish=true`)이 공개된 버전을 가리키면 빌드 전에 실패합니다.
 
-**발행 잡이 `403 Resource not accessible by integration`으로 실패했을 때.** 빌드 잡이 끝났다면 산출물은 Actions 아티팩트에 남아 있습니다. 공식 문서는 릴리스 만들기·고치기의 대상 커밋이 기본 브랜치와 비교해 `.github/workflows/` 파일을 더하거나 바꾸면 `GITHUB_TOKEN`으로는 권한을 줄 수 없다고 적습니다. 빌드가 한 시간 넘게 걸려 그 사이 main에 워크플로 변경을 올리면 이 상태가 됩니다(발행 잡의 "Record the token's release access…" 단계가 어긋난 워크플로 파일을 경고로 남깁니다). 실패한 쓰기의 상태 줄과 `x-accepted-github-permissions`·`x-github-request-id`는 "Create or update the GitHub Release" 단계 로그에 남습니다. 드래프트는 로컬에서 이렇게 채웁니다. 대상 커밋은 그 실행의 `headSha`입니다.
+**발행 잡이 `403 Resource not accessible by integration`으로 실패했을 때.** 빌드 잡이 끝났다면 산출물은 Actions 아티팩트에 남아 있습니다. 공식 문서는 릴리스 만들기·고치기의 대상 커밋이 기본 브랜치와 비교해 `.github/workflows/` 파일을 더하거나 바꾸면 `GITHUB_TOKEN`으로는 권한을 줄 수 없다고 적습니다. 빌드가 한 시간 넘게 걸려 그 사이 main에 워크플로 변경을 올리면 이 상태가 됩니다. 403은 지금까지 수동 실행(`workflow_dispatch`)에서만 났고 원인은 아직 확정되지 않았습니다(PD-283 6항 (d)). 수동 실행이 필요해 발행 잡을 돌렸을 때 쓰기 403이 나오면 다음 두 로그로 원인을 확정합니다.
+
+1. **"Record the token's release access and the workflow drift of the target" 단계.** releases 읽기 응답의 `HTTP/` 줄과 `x-accepted-github-permissions`·`x-github-request-id` 헤더, 그리고 대상 커밋과 기본 브랜치의 `.github/workflows/` 차이 경고(`::warning::The release target <sha> differs from <branch> in workflow files, so the release write may be refused with 403 ...`)를 확인합니다. 경고가 있으면 대상 커밋의 워크플로 파일이 기본 브랜치와 다릅니다.
+2. **"Create or update the GitHub Release" 단계.** 실패한 쓰기의 `< HTTP/` 상태 줄과 `< x-accepted-github-permissions:`·`< x-github-request-id:` 헤더를 확인합니다. 같은 요청 ID의 응답과 권한 헤더 값을 경고 유무와 함께 대조해 워크플로 파일 차이 가설을 유지하거나 기각합니다.
+
+두 단계 모두 토큰을 찍지 않습니다. 가설이 유지되면 권한 선언을 넓히지 않고(워크플로 권한이 있는 개인 토큰은 시크릿 변경이라 승인 필요) 릴리스를 태그 push로 시작합니다. 기각되면 두 로그의 상태·헤더·요청 ID를 정책 결정 기록에 남깁니다. 드래프트는 로컬에서 이렇게 채웁니다. 대상 커밋은 그 실행의 `headSha`입니다.
 
 ```bash
 RUN=<run id>; VER=<버전>

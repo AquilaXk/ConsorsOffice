@@ -10451,3 +10451,17 @@
 - **Alternatives rejected** 웹 검색이나 기억으로 대체 이름 지어내기(근거 없음), 근거 없는 이름을 비슷한 번역으로 바꾸기, 패리티 메모를 TODO로 남기기.
 - **Verified by** `node --test scripts/test-webui-slide-wording-pd635.mjs`, `node --test scripts/test-webui-slide-parity-pd408.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, 전체 Node 스위트(기준선 실패 2건 제외).
 - **Revisit when** 공식 한국어 도움말·용어집이나 한국어판 화면 캡처로 다섯 문구 가운데 하나 이상을 확인할 때.
+## PD-636: 슬라이드 문구(PD-465) — 열 추가 또는 제거·선택·읽기용 보기 메뉴의 공식 한국어 근거 없음 확인과 현재 표기 고정
+
+- **Status** Decided (QA 요청 2026-12-24; 문구 변경 없음). UI: `crates/consorsoffice-app/ui/{index.html,slide-text-cols.js,slide-select-objects.js,slide-reading-view.js}`, 데스크톱: `crates/consorsoffice-desktop/src/native_menu/{items_slide.rs,layout/slide.rs}`, 시험: `scripts/{test-webui-slide-wording-pd465.mjs,node-test-weights.json}`, 문서: `docs/{parity/slide.md,office-parity.md,policy-decisions.md}`, 보고서: `.scratch/report-slide-wording-pd465.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 슬라이드 문구(PD-465) 항목은 공식 한국어 도움말이 `읽기용 보기`와 도형 서식의 `열`(`숫자`·`간격`)만 싣고 영문 도움말도 `Add or Remove Columns`를 싣지 않아 근거 없음으로 남긴 이름들을 나열한다. `docs/parity/slide.md`의 `홈 ▸ 단락 ▸ 열 추가 또는 제거`, `홈 ▸ 편집 ▸ 선택`, `보기 ▸ 프레젠테이션 보기 ▸ 읽기용 보기` 세 행과 출처 92, `docs/policy-decisions.md` PD-465를 다시 확인했다. 기능과 문구는 이미 구현돼 있고 현재 라벨은 그대로다. 리포 추적 파일(`docs`, `config`, `fixtures`, `crates`, `scripts`, `assets`)만 확인했고 웹 검색은 하지 않았다.
+- **Decision (`PD-636`)**
+  1. **근거 확인 범위**: `열 추가 또는 제거`·`한 열`·`두 열`·`세 열`·`기타 열…`, `선택`·`모두 선택`·`개체 선택`·`선택 창…`, 읽기용 보기 `메뉴`의 `다음`·`이전`·`끝내기`를 리포 추적 파일에서 찾았다. 출처 92의 공식 한국어 도움말은 `읽기용 보기`와 도형 서식의 `열`(`숫자`·`간격`)만 싣고, 홈 탭 단락의 열 메뉴 이름은 영문 사용자 글(공식 아님)에 `Add or Remove Columns`·`More Columns`가 보일 뿐 공식 도움말에는 없다. `선택` 하위 항목과 읽기용 보기 `메뉴` 항목 이름도 공식 한국어 도움말에서 확인하지 못했다.
+  2. **문구 유지**: 근거 없는 대체 이름을 지어내지 않는다. `열 추가 또는 제거`, `한 열`, `두 열`, `세 열`, `기타 열…`, `선택`, `모두 선택`, `개체 선택`, `선택 창…`, `이전`, `다음`, `메뉴`, `다음`·`이전`·`끝내기`는 현재 이름을 유지하되 공식 이름이라고 주장하지 않는다. 이미 공식 이름이 확인된 `읽기용 보기`와 대화상자 `열`의 `숫자`·`간격`은 그대로 둔다. UI·동작·스타일 변경은 없다.
+  3. **계약 시험**: `scripts/test-webui-slide-wording-pd465.mjs`가 `index.html`의 선택·열 추가 또는 제거 하위 메뉴 라벨과 읽기용 보기 상태 표시줄·메뉴 라벨, macOS 네이티브 메뉴(`items_slide.rs`·`layout/slide.rs`)의 같은 항목, `docs/parity/slide.md` 세 행과 출처 92의 `근거 없음`·`PD-636` 표기, 이 PD의 `근거 없음`·`문구 변경 없음` 결정과 패리티 요약 정합성을 확인한다. 이름을 공식으로 잘못 표기하거나 근거 없이 바꾸면 시험이 실패한다.
+  4. **패리티**: 세 행 상태 `같음`과 항목 수는 그대로다(슬라이드 139·같음 108·일부 2·없음 4·범위 밖 25·구성 차이 21·문구 미검증 4, 합계 693·같음 540·일부 26·없음 32·범위 밖 95·구성 차이 91·문구 미검증 31). 표 메모와 출처 92에 PD-636 계약 시험 고정 사실만 더한다.
+- **Why** 공식 한국어 근거 없이 메뉴 이름을 바꾸면 사용자가 보는 이름과 어긋나고 잘못된 공식 표기가 남는다. 이미 구현된 문구를 계약 시험으로 고정하고 근거 없는 범위를 표에 남겨 두면 QA가 실제 한국어판 화면을 확인할 때 바꿀 지점이 분명해진다.
+- **Trade-offs** 위 메뉴·상태 표시줄 이름은 공식 한국어판 실화면과 대조하기 전까지 `근거 없음`으로 남는다. 공식 화면에서 다른 표기가 확인되면 패리티 표와 메뉴·시험을 함께 고친다. `TODO.md`는 로컬 전용이라 원문을 고치지 않았다.
+- **Alternatives rejected** 근거 없이 다른 한국어 이름으로 바꾸기(근거 없는 추측), 영문 이름 그대로 노출하기(한국어 UI 회귀), 공식 도움말에 없다는 이유로 메뉴 항목 삭제(기능 손실), 이미 구현된 열·선택·읽기용 보기 기능을 다시 구현하기, UI·스타일 수정(문구·계약 시험 범위 밖).
+- **Verified by** `node --test scripts/test-webui-slide-wording-pd465.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
+- **Revisit when** 공식 한국어 도움말·화면에서 열 추가 또는 제거·선택·읽기용 보기 메뉴 이름을 확인할 때.

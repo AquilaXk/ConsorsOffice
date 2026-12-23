@@ -1,5 +1,8 @@
-//! Pages package writer (PD-162 · PD-246): structure rules of the package, read-back through our
-//! own reader, limits and the loss counts behind the save warnings.
+//! Pages package writer (PD-162 · PD-246 · PD-312 · PD-647): structure rules of the package,
+//! read-back through our own reader, limits and the loss counts behind the save warnings.
+
+#[allow(dead_code, reason = "shared fixture also exports JPEG helper")]
+mod image_fixture;
 
 use consorsoffice_formats::pages_iwa::{
     decompress_iwa, snappy_decompress, split_records, IwaRecord,
@@ -7,10 +10,12 @@ use consorsoffice_formats::pages_iwa::{
 use consorsoffice_formats::pages_proto::{Message, WireValue};
 use consorsoffice_formats::{
     pages_write_loss, ConsorsOfficeError, DecodedContent, DocumentFormat, PagesWriteLoss,
-    RichAlignment, RichBinding, RichBindingKind, RichBlock, RichDocument, RichField, RichListKind,
-    RichParagraph, RichRun, RichTable, RichToc, UniversalDocumentModel, UniversalFormatConverter,
-    ZipArchiveCodec, ZipSecurityPolicy,
+    RichAlignment, RichBinding, RichBindingKind, RichBlock, RichColumns, RichDocument, RichField,
+    RichImage, RichListKind, RichListNumber, RichNumberEnclosure, RichNumberFormat, RichPageFrame,
+    RichPageMargins, RichParagraph, RichRun, RichTable, RichToc, UniversalDocumentModel,
+    UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };
+use image_fixture::make_png;
 use std::collections::BTreeSet;
 
 const MAX_BLOCK: usize = 64 * 1024;
@@ -574,6 +579,298 @@ fn what_cannot_be_written_is_counted_for_the_warning() {
     );
 }
 
+/// Extended QA sample covering every PD-246 feature the manual app check asks for: table with
+/// a merge and a cell link, inline PNG picture, three-level ordered list, external link,
+/// two-column paragraph, three-zone header and page-number footer with duplex facing pages.
+fn extended_sample_document() -> RichDocument {
+    let mut table = RichTable::new(vec![
+        vec!["머리1".to_string(), "".to_string()],
+        vec!["셀 값".to_string(), "셀 링크".to_string()],
+    ]);
+    table.merges.push(consorsoffice_formats::CellMerge {
+        row: 0,
+        col: 0,
+        row_span: 1,
+        col_span: 2,
+    });
+    table.links.push(consorsoffice_formats::TableCellLink {
+        row: 1,
+        col: 1,
+        start: 0,
+        end: "셀 링크".len() as u32,
+        url: "https://example.org".to_string(),
+    });
+    let mut picture = RichImage::new(make_png(96, 48, 2, 3), "확장 쓰기 확인 그림").unwrap();
+    picture.set_display_emu(120 * 12_700, 60 * 12_700).unwrap();
+    let mut extended_doc = doc(vec![
+        RichBlock::Paragraph(Box::new(RichParagraph {
+            heading_level: 1,
+            ..para(vec![run("확장 서식 확인 문서")])
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
+            list: Some(RichListKind::Ordered),
+            list_level: 0,
+            ..para(vec![run("다단계 번호 목록 1단계")])
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
+            list: Some(RichListKind::Ordered),
+            list_level: 1,
+            list_number: Some(RichListNumber {
+                format: RichNumberFormat::LowerLatin,
+                enclosure: RichNumberEnclosure::Parentheses,
+            }),
+            ..para(vec![
+                run("다단계 번호 목록 2단계 "),
+                RichRun {
+                    link: Some("https://example.com".to_string()),
+                    ..run("외부 링크")
+                },
+            ])
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
+            list: Some(RichListKind::Ordered),
+            list_level: 2,
+            list_number: Some(RichListNumber {
+                format: RichNumberFormat::HangulSyllable,
+                enclosure: RichNumberEnclosure::Dot,
+            }),
+            ..para(vec![run("가나다 3단계")])
+        })),
+        RichBlock::Image(picture),
+        RichBlock::Paragraph(Box::new(RichParagraph {
+            list: Some(RichListKind::Bullet),
+            list_level: 0,
+            columns: Some(RichColumns {
+                count: 2,
+                equal: true,
+                gap_twips: 360,
+            }),
+            ..para(vec![run(
+                "글머리 기호 2단 문단입니다. 두 단 사이의 간격과 흐름을 확인하는 긴 문장입니다.",
+            )])
+        })),
+        RichBlock::Table(table),
+    ]);
+    extended_doc.page_frame = RichPageFrame {
+        binding: RichBinding {
+            kind: RichBindingKind::Duplex,
+            gutter: 0,
+        },
+        header: vec![
+            RichParagraph {
+                alignment: Some(RichAlignment::Left),
+                ..para(vec![run("왼쪽 머리글")])
+            },
+            RichParagraph {
+                alignment: Some(RichAlignment::Center),
+                ..para(vec![run("가운데 머리글")])
+            },
+            RichParagraph {
+                alignment: Some(RichAlignment::Right),
+                ..para(vec![run("오른쪽 머리글")])
+            },
+        ],
+        footer: vec![RichParagraph {
+            alignment: Some(RichAlignment::Right),
+            ..para(vec![RichRun {
+                field: Some(RichField::PageNumber),
+                ..RichRun::default()
+            }])
+        }],
+        ..RichPageFrame::default()
+    };
+    extended_doc
+}
+
+#[test]
+fn extended_qa_sample_writes_every_feature_and_roundtrips_through_our_reader() {
+    let source = extended_sample_document();
+    assert_eq!(pages_write_loss(&source), PagesWriteLoss::default());
+
+    let bytes = write(&source);
+    let entries = local_entries(&bytes);
+    let names: BTreeSet<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
+    for part in [
+        "Index/Document.iwa",
+        "Index/DocumentMetadata.iwa",
+        "Index/DocumentStylesheet.iwa",
+        "Index/Metadata.iwa",
+        "Metadata/Properties.plist",
+        "Metadata/DocumentIdentifier",
+        "Data/image-1.png",
+    ] {
+        assert!(names.contains(part), "missing {part}: {names:?}");
+    }
+    assert!(
+        entries.iter().all(|(_, method)| *method == 0),
+        "every package entry is STORED: {entries:?}"
+    );
+    assert_eq!(
+        entry(&bytes, "Data/image-1.png"),
+        make_png(96, 48, 2, 3),
+        "inline PNG bytes are stored verbatim"
+    );
+
+    let all = records(&bytes);
+    for (type_id, minimum, label) in [
+        (3005u32, 1usize, "TSD.ImageArchive"),
+        (6000, 1, "TST.TableInfoArchive"),
+        (6001, 1, "TST.TableModelArchive"),
+        (6002, 1, "TST.Tile"),
+        (6007, 1, "TST.MergeRegionMap"),
+        (6218, 1, "TST.RichTextPayloadArchive"),
+        (2023, 1, "TSWP.ListStyleArchive"),
+        (2024, 1, "TSWP.ColumnStyleArchive"),
+        (2032, 2, "TSWP.HyperlinkFieldArchive"),
+        (10011, 1, "TP.SectionArchive"),
+        (10143, 1, "TP.HeaderFooterList"),
+        (2043, 1, "TSWP.NumberAttachmentArchive"),
+    ] {
+        let found = payload_of(&all, type_id).len();
+        assert!(
+            found >= minimum,
+            "{label} ({type_id}) count {found} < {minimum}"
+        );
+    }
+    let known: BTreeSet<u64> = all.iter().map(|r| r.info.identifier).collect();
+    for record in &all {
+        for id in &record.info.messages[0].object_references {
+            assert!(
+                known.contains(id),
+                "object {} lists unknown {id}",
+                record.info.identifier
+            );
+        }
+        for payload in &record.payloads {
+            assert!(
+                fields_ascending(payload),
+                "object {} (type {}) has out-of-order fields",
+                record.info.identifier,
+                record.info.messages[0].type_id
+            );
+        }
+    }
+
+    let (back, warnings) = read_back(&bytes);
+    assert!(
+        !warnings.iter().any(|w| w.starts_with("가져오지 않은 요소")),
+        "{warnings:?}"
+    );
+    let body: Vec<&RichBlock> = back.body_blocks().collect();
+    assert_eq!(body.len(), 7, "{body:?}");
+
+    let RichBlock::Paragraph(heading) = body[0] else {
+        panic!("heading block");
+    };
+    assert_eq!(heading.heading_level, 1);
+    assert_eq!(heading.plain_text(), "확장 서식 확인 문서");
+
+    let RichBlock::Paragraph(level0) = body[1] else {
+        panic!("level 0 list block");
+    };
+    assert_eq!(
+        (level0.list, level0.list_level),
+        (Some(RichListKind::Ordered), 0)
+    );
+
+    let RichBlock::Paragraph(level1) = body[2] else {
+        panic!("level 1 list block");
+    };
+    assert_eq!(
+        (level1.list, level1.list_level, level1.list_number),
+        (
+            Some(RichListKind::Ordered),
+            1,
+            Some(RichListNumber {
+                format: RichNumberFormat::LowerLatin,
+                enclosure: RichNumberEnclosure::Parentheses,
+            })
+        )
+    );
+    assert_eq!(
+        level1.runs.iter().find_map(|r| r.link.as_deref()),
+        Some("https://example.com")
+    );
+
+    let RichBlock::Paragraph(level2) = body[3] else {
+        panic!("level 2 list block");
+    };
+    assert_eq!(
+        (level2.list, level2.list_level, level2.list_number),
+        (
+            Some(RichListKind::Ordered),
+            2,
+            Some(RichListNumber {
+                format: RichNumberFormat::HangulSyllable,
+                enclosure: RichNumberEnclosure::Dot,
+            })
+        )
+    );
+
+    let RichBlock::Image(image) = body[4] else {
+        panic!("image block");
+    };
+    assert_eq!(image.bytes(), make_png(96, 48, 2, 3).as_slice());
+    assert_eq!(image.alt(), "확장 쓰기 확인 그림");
+    assert_eq!(image.display_emu(), (120 * 12_700, 60 * 12_700));
+
+    let RichBlock::Paragraph(columns) = body[5] else {
+        panic!("two-column block");
+    };
+    assert_eq!(
+        (columns.list, columns.list_level),
+        (Some(RichListKind::Bullet), 0)
+    );
+    assert_eq!(
+        columns.columns,
+        Some(RichColumns {
+            count: 2,
+            equal: true,
+            gap_twips: 360,
+        })
+    );
+
+    let RichBlock::Table(table) = body[6] else {
+        panic!("table block");
+    };
+    assert_eq!(table.rows[0], vec!["머리1", ""]);
+    assert_eq!(table.rows[1], vec!["셀 값", "셀 링크"]);
+    assert_eq!(table.merges.len(), 1);
+    assert_eq!((table.merges[0].row, table.merges[0].col), (0, 0));
+    assert_eq!((table.merges[0].row_span, table.merges[0].col_span), (1, 2));
+    assert_eq!(table.links.len(), 1);
+    assert_eq!(
+        (
+            table.links[0].row,
+            table.links[0].col,
+            table.links[0].url.as_str()
+        ),
+        (1, 1, "https://example.org")
+    );
+
+    let frame = &back.page_frame;
+    assert_eq!(frame.binding.kind, RichBindingKind::Duplex);
+    assert_eq!(frame.margins, Some(RichPageMargins::PAGES_DEFAULT));
+    assert_eq!(frame.header.len(), 3);
+    assert_eq!(
+        frame
+            .header
+            .iter()
+            .map(|p| (p.alignment, p.plain_text()))
+            .collect::<Vec<_>>(),
+        vec![
+            (Some(RichAlignment::Left), "왼쪽 머리글".to_string()),
+            (Some(RichAlignment::Center), "가운데 머리글".to_string()),
+            (Some(RichAlignment::Right), "오른쪽 머리글".to_string()),
+        ]
+    );
+    assert_eq!(frame.footer.len(), 1);
+    assert!(frame.footer[0]
+        .runs
+        .iter()
+        .any(|r| r.field == Some(RichField::PageNumber)));
+}
+
 /// QA samples for opening in the app (it cannot be done by the tests):
 /// `CONSORSOFFICE_PAGES_WRITE_SAMPLES=<dir> cargo test -p consorsoffice-formats --test pages_write -- --ignored`.
 #[test]
@@ -622,87 +919,11 @@ fn write_qa_samples() {
             ])))
         })
         .collect());
-    let extended = doc(vec![
-        RichBlock::Paragraph(Box::new(RichParagraph {
-            heading_level: 1,
-            ..para(vec![run("확장 서식 확인 문서")])
-        })),
-        RichBlock::Paragraph(Box::new(RichParagraph {
-            list: Some(RichListKind::Ordered),
-            list_level: 1,
-            ..para(vec![
-                run("다단계 번호 목록 "),
-                RichRun {
-                    link: Some("https://example.com".to_string()),
-                    ..run("외부 링크")
-                },
-            ])
-        })),
-        RichBlock::Paragraph(Box::new(RichParagraph {
-            list: Some(RichListKind::Bullet),
-            list_level: 0,
-            columns: Some(consorsoffice_formats::RichColumns {
-                count: 2,
-                equal: true,
-                gap_twips: 360,
-            }),
-            ..para(vec![run("글머리 기호 2단 문단")])
-        })),
-        RichBlock::Table({
-            let mut tbl = RichTable::new(vec![
-                vec!["머리1".to_string(), "".to_string()],
-                vec!["셀 값".to_string(), "셀 링크".to_string()],
-            ]);
-            tbl.merges.push(consorsoffice_formats::CellMerge {
-                row: 0,
-                col: 0,
-                row_span: 1,
-                col_span: 2,
-            });
-            tbl.links.push(consorsoffice_formats::TableCellLink {
-                row: 1,
-                col: 1,
-                start: 0,
-                end: "셀 링크".len() as u32,
-                url: "https://example.org".to_string(),
-            });
-            tbl
-        }),
-    ]);
-    let mut extended_doc = extended;
-    extended_doc.page_frame = consorsoffice_formats::RichPageFrame {
-        binding: consorsoffice_formats::RichBinding {
-            kind: consorsoffice_formats::RichBindingKind::Duplex,
-            gutter: 0,
-        },
-        header: vec![
-            RichParagraph {
-                alignment: Some(RichAlignment::Left),
-                ..para(vec![run("왼쪽 머리글")])
-            },
-            RichParagraph {
-                alignment: Some(RichAlignment::Center),
-                ..para(vec![run("가운데 머리글")])
-            },
-            RichParagraph {
-                alignment: Some(RichAlignment::Right),
-                ..para(vec![run("오른쪽 머리글")])
-            },
-        ],
-        footer: vec![RichParagraph {
-            alignment: Some(RichAlignment::Right),
-            ..para(vec![RichRun {
-                field: Some(RichField::PageNumber),
-                ..RichRun::default()
-            }])
-        }],
-        ..Default::default()
-    };
     for (name, d) in [
         ("pages-write-1-basic.pages", formatted_document()),
         ("pages-write-2-formats.pages", formats),
         ("pages-write-3-long.pages", long),
-        ("pages-write-4-extended.pages", extended_doc),
+        ("pages-write-4-extended.pages", extended_sample_document()),
     ] {
         std::fs::write(format!("{dir}/{name}"), write(&d)).unwrap();
     }

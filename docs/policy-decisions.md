@@ -10606,3 +10606,16 @@
 - **Alternatives rejected** 구현이 이미 있는데 새 메뉴·키 처리 코드를 다시 쓰기(범위 밖 중복·회귀 위험), 근거 없이 막대 항목 이름이나 순서를 바꾸기, GUI를 실행해 확인했다고 보고하기.
 - **Verified by** `node --test scripts/test-pages-native-bar-pd646.mjs`(4건: 막대 순서·배치, 라벨·가속기, 웹 메뉴·바인딩·동작, 단축키 표·패리티 행·요약 검사), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs <기준> <결과>`. Rust 소스는 바꾸지 않았고 기존 `native_menu` Pages 시험은 그대로 둔다.
 - **Revisit when** macOS 실기기에서 Pages 창의 네이티브 막대 순서와 다섯 키의 화면 표시·동작을 확인할 때. 차이가 나오면 `layout/pages.rs`·`items_pages.rs`·`ribbon-catalog.js`·`docs/keyboard-shortcuts.md`·패리티 행을 함께 고친다.
+## PD-647: Pages 확장 쓰기 QA 샘플 구조 검증과 기준 앱 열기 미확인
+
+- **Status** Implemented (QA 요청 2026-12-24; 실앱 열기 미확인). 시험: `crates/consorsoffice-formats/tests/pages_write.rs`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-pages-expand-pd246.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `PD-246`이 표·그림·다단계 목록·하이퍼링크·확장 서식·다단·쪽 설정·머리글/바닥글 쓰기를 구현하고 `PD-312`가 한국어 ISO A4 기본 글꼴·쪽·문단 모양과 확장 QA 샘플 생성 경로를 더했으나, 수동 확인용 `pages-write-4-extended.pages`에는 그림 블록이 빠져 있었고 통합 샘플의 구조를 고정하는 시험은 없었다. TODO의 기준 Pages 앱 직접 열기는 GUI를 띄울 수 없어 이번에도 확인하지 못했다.
+- **Decision (`PD-647`)**
+  1. **통합 QA 샘플 보강**: `pages_write.rs`의 `extended_sample_document()`가 `pages-write-4-extended.pages`에 표(2×2, 2열 셀 병합, 셀 링크), 인라인 PNG 그림(`Data/image-1.png`, 대체 텍스트·표시 크기), 3단계 번호 목록(라틴 괄호 2단계·가나다 3단계), 외부 링크, 2단 글머리 문단, 3구역 머리글·쪽 번호 바닥글·양면 제본을 한 문서에 담는다.
+  2. **구조 고정 시험**: `extended_qa_sample_writes_every_feature_and_roundtrips_through_our_reader`가 손실 0, 모든 ZIP 항목 STORED, `Data/image-1.png` 원본 바이트, `TSD.ImageArchive`(3005)·`TST.TableInfoArchive`(6000)·`TST.TableModelArchive`(6001)·`TST.Tile`(6002)·`TST.MergeRegionMap`(6007)·`TST.RichTextPayloadArchive`(6218)·`TSWP.ListStyleArchive`(2023)·`TSWP.ColumnStyleArchive`(2024)·`TSWP.HyperlinkFieldArchive`(2032)·`TP.SectionArchive`(10011)·`TP.HeaderFooterList`(10143)·`TSWP.NumberAttachmentArchive`(2043) 레코드 존재, 필드 오름차순과 참조 대상 존재, 자체 리더 왕복(표 병합·링크, 그림 바이트·대체 텍스트·표시 크기, 목록 단계·번호 모양, 링크, 2단, 3구역 머리글·쪽 번호 바닥글, `PAGES_DEFAULT` 여백)을 검증한다.
+  3. **재사용 판단**: (1) 기준 Pages 앱 열기는 GUI가 필요해 자동화하지 않는다. (2) 기존 `pages_write.rs` 헬퍼(`write`, `read_back`, `records`, `payload_of`, `fields_ascending`)와 `image_fixture::make_png`를 그대로 썼다. (3) 새 형식·연산·외부 의존은 없다.
+- **Why** 수동 확인에 넘길 샘플 하나가 요청된 모든 확장 요소를 실제로 담고 깨지지 않았음을 로컬에서 반복 검증할 수 있어야 한다.
+- **Trade-offs** 기준 Pages 앱에서 샘플을 열어 표시·레이아웃·저장 후 재열기를 확인하는 항목은 미확인으로 남는다. 이 시험은 자체 리더와 IWA 레코드 구조까지만 보증하며 기준 앱의 실제 렌더링을 보증하지 않는다.
+- **Alternatives rejected** 통합 샘플 없이 기능별 시험만 두기(수동 QA 샘플과 자동 시험이 따로 놀고 그림 누락을 놓침), 기준 앱 열기를 자동화된 것으로 표기하기(확인하지 않은 내용을 완료로 기록).
+- **Verified by** `cargo test -p consorsoffice-formats --test pages_write --test pages_write_pd246 --test pages_defaults_pd312`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 <결과>`, `node scripts/parity-summary-rule.mjs`.
+- **Revisit when** QA가 기준 Pages 앱에서 `pages-write-4-extended.pages`를 열어 표·그림·목록·링크·다단·머리글 표시와 저장 후 재열기를 확인하거나, 실제 앱에서 결함이 확인되어 쓰기 인코더를 고칠 때.

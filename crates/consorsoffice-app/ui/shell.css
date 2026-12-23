@@ -570,6 +570,7 @@
 .tool-dialog .dialog-list:empty::before { content: "규칙 없음"; display: block; padding: var(--list-row-padding-y) var(--list-row-padding-x); color: var(--color-text-muted); }
 .tool-dialog .dialog-list li { padding: var(--list-row-padding-y) var(--list-row-padding-x); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tool-dialog .dialog-list li[aria-selected="true"] { background: var(--color-accent-bg); font-weight: 700; }
+.tool-dialog .dialog-list:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
 #sheet-names-dialog { width: min(760px, calc(100vw - 32px)); }
 #sheet-goto-dialog { width: min(360px, calc(100vw - 32px)); }
 #sheet-special-dialog { width: min(360px, calc(100vw - 32px)); }

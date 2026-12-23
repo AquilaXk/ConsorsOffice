@@ -33,18 +33,30 @@
   const LIST_LABELS = { master: "마스터 목록", current: "현재 목록" };
 
   let sessionMaster = [];
+  const listModels = new WeakMap();
 
+  // The list boxes are focusable and follow the selection with the arrow keys, Home and End. The selected option is
+  // pointed at with `aria-activedescendant` so a repaint keeps the focus on the list (PD-572).
   function paintList(document, id, items, selected, onPick) {
-    document.getElementById(id).replaceChildren(
-      ...items.map((item) => {
+    const list = document.getElementById(id);
+    const selectedIndex = items.findIndex((item) => item.value === selected);
+    list.setAttribute("tabindex", "0");
+    list.setAttribute("aria-activedescendant", selectedIndex >= 0 ? id + "-opt-" + selectedIndex : "");
+    list.replaceChildren(
+      ...items.map((item, index) => {
         const li = document.createElement("li");
+        li.id = id + "-opt-" + index;
         li.textContent = item.label;
         li.setAttribute("role", "option");
         li.setAttribute("aria-selected", item.value === selected ? "true" : "false");
-        li.addEventListener("click", () => onPick(item.value));
+        li.addEventListener("click", () => {
+          onPick(item.value);
+          list.focus?.();
+        });
         return li;
       })
     );
+    listModels.set(list, { values: items.map((item) => item.value), onPick });
   }
 
   const replaceOrAdd = (sources, from, source) => {
@@ -65,6 +77,52 @@
     };
     const listOf = () => C().listOf(state.env.editor);
     const sourceOfPicked = () => activeSources().find((s) => s.tag === state.picked) ?? null;
+
+    function focusIn(id, selector) {
+      const dialog = byId(id);
+      const target = dialog?.querySelector?.(selector);
+      target?.focus?.();
+    }
+
+    function bindListKeys(id, onEnter) {
+      const list = byId(id);
+      if (!list) return;
+      list.addEventListener("keydown", (ev) => {
+        if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+        const model = listModels.get(list);
+        if (!model || model.values.length === 0) return;
+        if (ev.key === "Enter") {
+          ev.preventDefault?.();
+          onEnter();
+          return;
+        }
+        const current = model.values.indexOf(state.picked);
+        let next = null;
+        if (ev.key === "ArrowDown") next = current < 0 ? 0 : Math.min(model.values.length - 1, current + 1);
+        else if (ev.key === "ArrowUp") next = current < 0 ? model.values.length - 1 : Math.max(0, current - 1);
+        else if (ev.key === "Home") next = 0;
+        else if (ev.key === "End") next = model.values.length - 1;
+        if (next === null) return;
+        ev.preventDefault?.();
+        model.onPick(model.values[next]);
+      });
+    }
+
+    function bindTabKeys(id, which) {
+      const tab = byId(id);
+      if (!tab) return;
+      tab.addEventListener("keydown", (ev) => {
+        if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+        let next = null;
+        if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") next = which === "master" ? "current" : "master";
+        else if (ev.key === "Home") next = "master";
+        else if (ev.key === "End") next = "current";
+        if (!next) return;
+        ev.preventDefault?.();
+        showList(next);
+        byId(next === "master" ? "doc-sources-tab-master" : "doc-sources-tab-current")?.focus?.();
+      });
+    }
 
     function masterSources() {
       try {
@@ -169,6 +227,7 @@
       paintFields(source?.fields ?? {});
       kit.note("doc-src-status", "");
       kit.openDialog("doc-source-dialog");
+      focusIn("doc-source-dialog", "#doc-src-authors");
     }
 
     // The source of the form as the model keeps it, or `{ error }` (the message keeps the form open).
@@ -271,6 +330,7 @@
       kit.setVal("doc-placeholder-name", "");
       kit.note("doc-placeholder-status", "");
       kit.openDialog("doc-placeholder-dialog");
+      focusIn("doc-placeholder-dialog", "#doc-placeholder-name");
     }
 
     function savePlaceholder() {
@@ -296,6 +356,7 @@
       kit.setChecked("doc-cite-edit-title", edit.hideTitle);
       kit.note("doc-cite-edit-status", "");
       kit.openDialog("doc-cite-edit-dialog");
+      focusIn("doc-cite-edit-dialog", "#doc-cite-edit-page");
       return true;
     }
 
@@ -346,6 +407,10 @@
     on("btn-doc-sources-copy", copyToCurrent);
     byId("doc-sources-tab-master")?.addEventListener("click", () => showList("master"));
     byId("doc-sources-tab-current")?.addEventListener("click", () => showList("current"));
+    bindTabKeys("doc-sources-tab-master", "master");
+    bindTabKeys("doc-sources-tab-current", "current");
+    bindListKeys("doc-cite-list", () => byId("btn-doc-cite-ok")?.click?.());
+    bindListKeys("doc-sources-list", () => byId("btn-doc-sources-edit")?.click?.());
     byId("doc-sources-search")?.addEventListener("input", () => {
       state.query = kit.val("doc-sources-search");
       paintAdmin();
@@ -372,6 +437,7 @@
       paintCiteList();
       kit.note("doc-cite-status", "");
       kit.openDialog("doc-cite-dialog");
+      focusIn("doc-cite-dialog", "#doc-cite-list");
     });
     commands.register("cite-manage", (e) => {
       state.env = e;
@@ -384,6 +450,7 @@
       paintAdmin();
       kit.note("doc-sources-status", "");
       kit.openDialog("doc-sources-dialog");
+      focusIn("doc-sources-dialog", "#doc-sources-list");
     });
     commands.register("cite-placeholder", openPlaceholder);
     commands.register("citation-edit", (e) => {

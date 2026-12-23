@@ -9778,3 +9778,18 @@
 - **Alternatives rejected** 인용 편집을 필드 선택 시 자동 모달로 열기(편집·이동을 가림), 자리 표시자를 별도 원본 유형으로 저장(파일 호환·`b:Sources` 계약 변경), 마스터 목록을 문서 메타데이터에 넣기(문서 간 공유 안 됨), 원본 목록을 전역 정렬 설정으로 고정(공식 정렬 기준 4종 선택 불가).
 - **Verified by** `node --test scripts/test-doc-cite-edits-pd560.mjs`, `node --test scripts/test-webui-doc-cite-pd457.mjs scripts/test-doc-cite-format-pd457.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node·WebKit 결과와 `.scratch/report-doc-citation.md`.
 - **Revisit when** 참조 앱 한국어 화면에서 자리 표시자의 표시 방식·`모든 참고 문헌 필드 표시` 위치·정렬 기준 기본값을 확인할 때, 또는 ODT·HWPX에 원본 목록을 저장할 때.
+
+## PD-590: 문서 인용 대화상자 키보드 조작·초기 포커스·목록 접근성 정리
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{doc-cite-ui.js,index.html,shell.css}`, 시험: `scripts/test-doc-cite-edits-pd560.mjs`, 문서: `docs/{parity/doc.md,policy-decisions.md}`.
+- **Context** QA 요청으로 문서 인용 대화상자 다섯(인용 삽입, 원본 만들기, 원본 관리자, 새 자리 표시자 추가, 인용 편집)의 구조·배치·키보드·아이콘을 참조 앱과 대조하려 했으나, 사용할 수 있는 참조 앱에서 인용·참고 문헌 명령과 해당 대화상자를 확인하지 못했다. 구조·배치를 추측해 만들지 않고 미확인으로 남긴다. 확인 가능한 공통 대화상자 동작에서 출발해 목록의 키보드 조작과 초기 포커스, 탭 순회를 보강했다.
+- **Decision (`PD-590`)**
+  1. **목록 키보드**: `#doc-cite-list`·`#doc-sources-list`를 포커스 가능한 listbox(`tabindex="0"`)로 두고 `aria-activedescendant`로 선택 행을 가리킨다. ↑/↓·Home/End로 선택을 옮기고, Enter는 인용 삽입 목록에서 `삽입`을, 원본 관리자 목록에서 `편집`을 실행한다. 행을 클릭하면 목록이 포커스를 가진다.
+  2. **탭 키보드**: 원본 관리자의 `마스터 목록`·`현재 목록` 탭은 ←/→·Home/End로 전환하고 활성 탭에 포커스를 둔다.
+  3. **초기 포커스**: 대화상자를 열면 닫기 단추가 아니라 주 입력에 포커스를 둔다(`인용 삽입`·`원본 관리자`는 목록, `원본 만들기`는 저자 입력, `새 자리 표시자 추가`·`인용 편집`은 이름·쪽 번호 입력). 닫기·Escape·Enter(주 단추)와 Tab 순환은 공통 대화상자 키 처리(`dialog-lazy.js`, `shell-chrome.js`)를 그대로 쓴다.
+  4. **포커스 표시**: 목록에 `:focus-visible` 2px 테두리를 둔다.
+- **Why** 키보드만으로 인용 원본을 고르고 탭을 오가며 대화상자를 열 수 있다. 참조 구조를 확인하지 못한 배치·라벨·단추 순서는 그대로 두어 기존 동작과 시험 계약을 깨지 않는다.
+- **Trade-offs** 참조 앱의 인용 대화상자 구조·크기·아이콘 1:1 대조는 미확인으로 남는다. 목록의 첫 행 자동 선택이나 Enter의 다른 동작(예: 관리자에서 복사)은 넣지 않았다.
+- **Alternatives rejected** 참조에 없는 탭·그룹·아이콘을 추측해 추가(근거 없는 UI), 목록 행을 `tabindex` 순회에 넣기(행이 많아질수록 Tab 정지점 증가), 전역 Enter 처리에 listbox 예외 추가(다른 대화상자 영향).
+- **Verified by** `node --test scripts/test-doc-cite-edits-pd560.mjs`, `node --test scripts/test-webui-doc-cite-pd457.mjs scripts/test-doc-cite-format-pd457.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/report-doc-citation-1to1.md`.
+- **Revisit when** 참조 앱에서 인용·참고 문헌 대화상자 화면을 확인할 수 있을 때, 또는 목록에서 첫 행 선택·차단 동작이 필요할 때.

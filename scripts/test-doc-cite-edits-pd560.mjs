@@ -429,3 +429,89 @@ test("원본 관리자: 마스터 목록·현재 목록, 복사, 검색, 정렬 
   assert.ok(!JSON.parse(storage.getItem("consorsoffice.doc-cite.master-list.v1")).sources.some((s) => s.tag === "Bro"));
   assert.ok(annotations(h).bibliography.sources.some((s) => s.tag === "Bro"), "the source copied to the document stays");
 });
+
+const pressKey = async (h, el, key) => {
+  el.dispatchEvent({ type: "keydown", key, target: el, bubbles: true, cancelable: true });
+  await flushAsyncTurns(8);
+};
+
+test("키보드: 열기 포커스, 목록 방향키·Home/End·Enter, 탭 방향키 (PD-572)", async () => {
+  const s1 = source("Aaa", "Choi", "2021", "Beta");
+  const s2 = source("Zzz", "Ahn", "2020", "Gamma");
+  const master = source("Bro", "Brown", "2018", "Master Only");
+  const storage = memoryStorage({ "consorsoffice.doc-cite.master-list.v1": JSON.stringify({ sources: [s1, s2, master] }) });
+  const h = await createRunHarness([p("본문입니다")], { localStorage: storage });
+  h.editor.dataset.eoWordMeta = docWith([s1, s2]);
+  await caretAt(h, h.blocks[0].firstChild, 2);
+
+  await run(h, "cite-placeholder");
+  assert.equal(h.document.activeElement, byId(h, "doc-placeholder-name"), "the name field takes the focus");
+  h.userClick(byId(h, "doc-placeholder-dialog").querySelector("[data-dialog-close]"));
+  await flushAsyncTurns(6);
+
+  await run(h, "insert-citation");
+  const citeList = byId(h, "doc-cite-list");
+  assert.equal(h.document.activeElement, citeList, "the citation list takes the focus");
+  assert.equal(citeList.getAttribute("tabindex"), "0");
+  assert.deepEqual(Array.from(citeList.children, (li) => li.textContent), ["Ahn, J, 2020, Gamma", "Choi, J, 2021, Beta"]);
+  await pressKey(h, citeList, "End");
+  assert.equal(citeList.children[1].getAttribute("aria-selected"), "true");
+  assert.equal(citeList.getAttribute("aria-activedescendant"), "doc-cite-list-opt-1");
+  await pressKey(h, citeList, "Home");
+  assert.equal(citeList.children[0].getAttribute("aria-selected"), "true");
+  await pressKey(h, citeList, "ArrowDown");
+  assert.equal(citeList.children[1].getAttribute("aria-selected"), "true");
+  await pressKey(h, citeList, "ArrowDown");
+  assert.equal(citeList.children[1].getAttribute("aria-selected"), "true", "the end of the list stops");
+  await pressKey(h, citeList, "ArrowUp");
+  assert.equal(citeList.children[0].getAttribute("aria-selected"), "true");
+  await pressKey(h, citeList, "ArrowUp");
+  assert.equal(citeList.children[0].getAttribute("aria-selected"), "true", "the start of the list stops");
+  await pressKey(h, citeList, "End");
+  await pressKey(h, citeList, "Enter");
+  assert.equal(byId(h, "doc-cite-dialog").open, false);
+  const field = fields(h)[0];
+  assert.equal(field.dataset.eoFieldCode, "CITATION Aaa \\l 1042");
+
+  h.userClick(field);
+  await flushAsyncTurns(6);
+  await click(h, "doc-cite-edit-fab");
+  assert.equal(h.document.activeElement, byId(h, "doc-cite-edit-page"), "the page field takes the focus");
+  h.userClick(byId(h, "doc-cite-edit-dialog").querySelector("[data-dialog-close]"));
+  await flushAsyncTurns(6);
+
+  await run(h, "cite-manage");
+  const managerList = byId(h, "doc-sources-list");
+  assert.equal(h.document.activeElement, managerList, "the source list takes the focus");
+  await pressKey(h, managerList, "End");
+  assert.equal(managerList.children[1].getAttribute("aria-selected"), "true");
+  assert.equal(managerList.getAttribute("aria-activedescendant"), "doc-sources-list-opt-1");
+
+  const currentTab = byId(h, "doc-sources-tab-current");
+  currentTab.focus();
+  await pressKey(h, currentTab, "ArrowLeft");
+  const masterTab = byId(h, "doc-sources-tab-master");
+  assert.equal(masterTab.getAttribute("aria-selected"), "true");
+  assert.equal(h.document.activeElement, masterTab);
+  assert.equal(managerList.getAttribute("aria-label"), "마스터 목록");
+  await pressKey(h, masterTab, "ArrowRight");
+  assert.equal(currentTab.getAttribute("aria-selected"), "true");
+  assert.equal(h.document.activeElement, currentTab);
+  await pressKey(h, currentTab, "Home");
+  assert.equal(masterTab.getAttribute("aria-selected"), "true");
+  await pressKey(h, masterTab, "End");
+  assert.equal(currentTab.getAttribute("aria-selected"), "true");
+  await pressKey(h, currentTab, "ArrowLeft");
+  assert.equal(masterTab.getAttribute("aria-selected"), "true");
+
+  managerList.focus();
+  await pressKey(h, managerList, "Home");
+  assert.equal(managerList.children[0].textContent, "Ahn, J, 2020, Gamma");
+  await pressKey(h, managerList, "ArrowDown");
+  assert.equal(managerList.children[1].getAttribute("aria-selected"), "true");
+  assert.equal(managerList.children[1].textContent, "Brown, J, 2018, Master Only");
+  await pressKey(h, managerList, "Enter");
+  assert.equal(byId(h, "doc-source-dialog").open, true);
+  assert.equal(byId(h, "doc-src-tag").value, "Bro");
+  assert.equal(h.document.activeElement, byId(h, "doc-src-authors"), "the source form takes the focus");
+});

@@ -69,28 +69,34 @@ fn formatted_document() -> RichDocument {
         ..run("빨강")
     };
     let aligned = |alignment, text: &str| {
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             alignment: Some(alignment),
             ..para(vec![run(text)])
-        })
+        }))
     };
     let heading = |level, text: &str| {
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: level,
             ..para(vec![run(text)])
-        })
+        }))
     };
     doc(vec![
         heading(1, "제목"),
-        RichBlock::Paragraph(para(vec![bold, run(" 보통 "), styled, run(" "), red])),
+        RichBlock::Paragraph(Box::new(para(vec![
+            bold,
+            run(" 보통 "),
+            styled,
+            run(" "),
+            red,
+        ]))),
         heading(2, "소제목"),
         aligned(RichAlignment::Center, "가운데"),
         aligned(RichAlignment::Right, "오른쪽"),
         aligned(RichAlignment::Justify, "양쪽 맞춤"),
         aligned(RichAlignment::Left, "왼쪽"),
-        RichBlock::Paragraph(para(Vec::new())),
+        RichBlock::Paragraph(Box::new(para(Vec::new()))),
         heading(6, "여섯째 제목"),
-        RichBlock::Paragraph(para(vec![run("끝")])),
+        RichBlock::Paragraph(Box::new(para(vec![run("끝")]))),
     ])
 }
 
@@ -130,7 +136,7 @@ fn text_headings_alignment_and_run_formats_come_back() {
 #[test]
 fn text_with_line_breaks_and_control_characters_is_cleaned_like_the_reader_does() {
     let messy = para(vec![run("첫 줄\n둘째 줄\r\u{0}셋째\u{FFFC}줄\u{4}끝")]);
-    let (back, _) = read_back(&write(&doc(vec![RichBlock::Paragraph(messy)])));
+    let (back, _) = read_back(&write(&doc(vec![RichBlock::Paragraph(Box::new(messy))])));
     assert_eq!(back.blocks.len(), 1);
     let RichBlock::Paragraph(got) = &back.blocks[0] else {
         panic!("paragraph");
@@ -144,10 +150,9 @@ fn an_astral_character_keeps_the_formatting_after_it() {
         bold: true,
         ..run("굵게")
     };
-    let (back, _) = read_back(&write(&doc(vec![RichBlock::Paragraph(para(vec![
-        run("😀😀"),
-        bold,
-    ]))])));
+    let (back, _) = read_back(&write(&doc(vec![RichBlock::Paragraph(Box::new(para(
+        vec![run("😀😀"), bold],
+    )))])));
     let RichBlock::Paragraph(got) = &back.blocks[0] else {
         panic!("paragraph");
     };
@@ -227,7 +232,11 @@ fn every_zip_entry_is_stored_and_the_expected_parts_exist() {
 #[test]
 fn snappy_blocks_stay_within_64_kib_and_a_long_document_needs_several() {
     let paragraphs = (0..3_000)
-        .map(|i| RichBlock::Paragraph(para(vec![run(&format!("{i} 가나다라마바사 ").repeat(8))])))
+        .map(|i| {
+            RichBlock::Paragraph(Box::new(para(vec![run(
+                &format!("{i} 가나다라마바사 ").repeat(8)
+            )])))
+        })
         .collect();
     let bytes = write(&doc(paragraphs));
     let iwa = entry(&bytes, "Index/Document.iwa");
@@ -476,7 +485,7 @@ fn identity_is_new_for_every_package() {
 #[test]
 fn more_paragraphs_than_the_reader_accepts_are_refused() {
     let blocks = (0..200_001)
-        .map(|_| RichBlock::Paragraph(para(vec![run("x")])))
+        .map(|_| RichBlock::Paragraph(Box::new(para(vec![run("x")]))))
         .collect();
     let result = UniversalFormatConverter::encode_rich(&doc(blocks), DocumentFormat::Pages, None);
     assert!(
@@ -508,9 +517,9 @@ fn a_flat_model_is_refused_and_a_document_converts() {
 #[test]
 fn what_cannot_be_written_is_counted_for_the_warning() {
     let supported = doc(vec![
-        RichBlock::Paragraph(para(vec![run("본문")])),
+        RichBlock::Paragraph(Box::new(para(vec![run("본문")]))),
         RichBlock::Table(RichTable::from(vec![vec!["a".to_string()]])),
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             list: Some(RichListKind::Bullet),
             left_indent_twips: Some(720),
             ..para(vec![RichRun {
@@ -519,7 +528,7 @@ fn what_cannot_be_written_is_counted_for_the_warning() {
                 link: Some("https://example.org/docs".into()),
                 ..run("서식")
             }])
-        }),
+        })),
     ]);
     assert_eq!(pages_write_loss(&supported), PagesWriteLoss::default());
 
@@ -532,7 +541,7 @@ fn what_cannot_be_written_is_counted_for_the_warning() {
         }])
     };
     let mut source = doc(vec![
-        RichBlock::Paragraph(toc_para),
+        RichBlock::Paragraph(Box::new(toc_para)),
         RichBlock::Table(RichTable::from(Vec::<Vec<String>>::new())),
     ]);
     source.page_frame.binding = RichBinding {
@@ -577,11 +586,11 @@ fn write_qa_samples() {
         r
     };
     let formats = doc(vec![
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: 1,
             ..para(vec![run("서식 시험")])
-        }),
-        RichBlock::Paragraph(para(vec![
+        })),
+        RichBlock::Paragraph(Box::new(para(vec![
             look("굵게 ", |r| r.bold = true),
             look("기울임 ", |r| r.italic = true),
             look("밑줄 ", |r| r.underline = true),
@@ -597,28 +606,28 @@ fn write_qa_samples() {
                 r.size_half_pt = Some(28);
                 r.bold = true;
             }),
-        ])),
-        RichBlock::Paragraph(para(vec![
+        ]))),
+        RichBlock::Paragraph(Box::new(para(vec![
             run("이모지 😀😀 뒤의 "),
             look("굵은 글자", |r| r.bold = true),
             run(" 그리고 일반 글자."),
-        ])),
+        ]))),
     ]);
     let long = doc((0..1_200)
         .map(|i| {
-            RichBlock::Paragraph(para(vec![
+            RichBlock::Paragraph(Box::new(para(vec![
                 look(&format!("{}. ", i + 1), |r| r.bold = true),
                 run("긴 문서의 문단입니다. 여러 개의 압축 블록으로 나뉘어 저장되는지 확인합니다. "),
                 run("The quick brown fox jumps over the lazy dog."),
-            ]))
+            ])))
         })
         .collect());
     let extended = doc(vec![
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: 1,
             ..para(vec![run("확장 서식 확인 문서")])
-        }),
-        RichBlock::Paragraph(RichParagraph {
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             list: Some(RichListKind::Ordered),
             list_level: 1,
             ..para(vec![
@@ -628,8 +637,8 @@ fn write_qa_samples() {
                     ..run("외부 링크")
                 },
             ])
-        }),
-        RichBlock::Paragraph(RichParagraph {
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             list: Some(RichListKind::Bullet),
             list_level: 0,
             columns: Some(consorsoffice_formats::RichColumns {
@@ -638,7 +647,7 @@ fn write_qa_samples() {
                 gap_twips: 360,
             }),
             ..para(vec![run("글머리 기호 2단 문단")])
-        }),
+        })),
         RichBlock::Table({
             let mut tbl = RichTable::new(vec![
                 vec!["머리1".to_string(), "".to_string()],
@@ -723,7 +732,7 @@ fn charts_footnotes_endnotes_and_comments_roundtrip_with_honest_loss() {
         alt: Some("분기 매출 막대 차트".to_string()),
     };
     let mut footnote_doc = doc(vec![
-        RichBlock::Paragraph(para(vec![
+        RichBlock::Paragraph(Box::new(para(vec![
             RichRun {
                 text: "본문 항목".to_string(),
                 comment_id: Some(1),
@@ -733,7 +742,7 @@ fn charts_footnotes_endnotes_and_comments_roundtrip_with_honest_loss() {
                 note_ref: Some((RichNoteKind::Footnote, 1)),
                 ..RichRun::default()
             },
-        ])),
+        ]))),
         RichBlock::Chart(Box::new(chart.clone())),
     ]);
     footnote_doc.notes.push(RichNote {
@@ -782,13 +791,13 @@ fn charts_footnotes_endnotes_and_comments_roundtrip_with_honest_loss() {
     assert!(joined.contains("비고정 댓글"), "{joined}");
 
     // Pure endnote document sets NOTE_KIND = 1 and reads back under "미주" with zero loss.
-    let mut endnote_doc = doc(vec![RichBlock::Paragraph(para(vec![
+    let mut endnote_doc = doc(vec![RichBlock::Paragraph(Box::new(para(vec![
         run("미주 본문"),
         RichRun {
             note_ref: Some((RichNoteKind::Endnote, 1)),
             ..RichRun::default()
         },
-    ]))]);
+    ])))]);
     endnote_doc.notes.push(RichNote {
         id: 1,
         kind: RichNoteKind::Endnote,
@@ -810,13 +819,15 @@ fn charts_footnotes_endnotes_and_comments_roundtrip_with_honest_loss() {
 
     // Mixed footnotes + endnotes honestly report the converted endnote count as format loss.
     let mut mixed_doc = footnote_doc.clone();
-    mixed_doc.blocks.push(RichBlock::Paragraph(para(vec![
-        run("혼합 문단"),
-        RichRun {
-            note_ref: Some((RichNoteKind::Endnote, 2)),
-            ..RichRun::default()
-        },
-    ])));
+    mixed_doc
+        .blocks
+        .push(RichBlock::Paragraph(Box::new(para(vec![
+            run("혼합 문단"),
+            RichRun {
+                note_ref: Some((RichNoteKind::Endnote, 2)),
+                ..RichRun::default()
+            },
+        ]))));
     mixed_doc.notes.push(RichNote {
         id: 2,
         kind: RichNoteKind::Endnote,
@@ -844,20 +855,20 @@ fn charts_footnotes_endnotes_and_comments_roundtrip_with_honest_loss() {
 
     // Unreferenced notes, duplicate note_refs, and multiline comments never fail verify_written.
     let mut edge_doc = doc(vec![
-        RichBlock::Paragraph(para(vec![
+        RichBlock::Paragraph(Box::new(para(vec![
             run("첫 참조"),
             RichRun {
                 note_ref: Some((RichNoteKind::Footnote, 1)),
                 ..RichRun::default()
             },
-        ])),
-        RichBlock::Paragraph(para(vec![
+        ]))),
+        RichBlock::Paragraph(Box::new(para(vec![
             run("중복 참조"),
             RichRun {
                 note_ref: Some((RichNoteKind::Footnote, 1)),
                 ..RichRun::default()
             },
-        ])),
+        ]))),
     ]);
     edge_doc.notes.push(RichNote {
         id: 1,
@@ -919,7 +930,7 @@ fn pages_note_settings_roundtrip_and_page_start_loss_and_docx_roundtrip() {
     };
 
     // 1. Footnote document with Roman numerals + section restart roundtrips settings & labels.
-    let mut roman_doc = doc(vec![RichBlock::Paragraph(para(vec![
+    let mut roman_doc = doc(vec![RichBlock::Paragraph(Box::new(para(vec![
         run("본문 첫째"),
         RichRun {
             note_ref: Some((RichNoteKind::Footnote, 1)),
@@ -930,7 +941,7 @@ fn pages_note_settings_roundtrip_and_page_start_loss_and_docx_roundtrip() {
             note_ref: Some((RichNoteKind::Footnote, 2)),
             ..RichRun::default()
         },
-    ]))]);
+    ])))]);
     roman_doc.notes.push(RichNote {
         id: 1,
         kind: RichNoteKind::Footnote,
@@ -963,7 +974,7 @@ fn pages_note_settings_roundtrip_and_page_start_loss_and_docx_roundtrip() {
     assert!(roman_text.contains("ii 로마 둘째 각주"), "{roman_text}");
 
     // 2. Section endnotes + symbolic format + per-page restart roundtrips even on note-bearing doc.
-    let mut sym_doc = doc(vec![RichBlock::Paragraph(para(vec![
+    let mut sym_doc = doc(vec![RichBlock::Paragraph(Box::new(para(vec![
         run("기호 본문"),
         RichRun {
             note_ref: Some((RichNoteKind::Endnote, 1)),
@@ -974,7 +985,7 @@ fn pages_note_settings_roundtrip_and_page_start_loss_and_docx_roundtrip() {
             note_ref: Some((RichNoteKind::Endnote, 2)),
             ..RichRun::default()
         },
-    ]))]);
+    ])))]);
     sym_doc.notes.push(RichNote {
         id: 1,
         kind: RichNoteKind::Endnote,
@@ -1008,18 +1019,18 @@ fn pages_note_settings_roundtrip_and_page_start_loss_and_docx_roundtrip() {
     assert!(sym_text.contains("† 칼표 미주"), "{sym_text}");
 
     // 3. Note settings persist in TP.SettingsArchive even before any note is inserted.
-    let mut meta_only = doc(vec![RichBlock::Paragraph(para(vec![run(
+    let mut meta_only = doc(vec![RichBlock::Paragraph(Box::new(para(vec![run(
         "각주 없는 문서",
-    )]))]);
+    )])))]);
     meta_only.page_frame.pages_notes = Some(sym_settings);
     let (meta_back, _) = read_back(&write(&meta_only));
     assert_eq!(meta_back.page_frame.pages_notes, Some(sym_settings));
 
     // 4. `page_start` is honestly reported in `pages_write_loss` (TP.SectionArchive field unconfirmed)
     //    and roundtrips natively through DOCX `w:pgNumType/@w:start` with zero loss.
-    let mut start_doc = doc(vec![RichBlock::Paragraph(para(vec![run(
+    let mut start_doc = doc(vec![RichBlock::Paragraph(Box::new(para(vec![run(
         "시작 번호 문서",
-    )]))]);
+    )])))]);
     start_doc.page_frame.page_start = Some(5);
     assert_eq!(
         pages_write_loss(&start_doc),
@@ -1064,13 +1075,13 @@ fn per_page_notes_collision_mixed_loss_and_section1_page_start_edge_cases() {
     let mut blocks = Vec::new();
     let mut notes = Vec::new();
     for idx in 1..=3u32 {
-        blocks.push(RichBlock::Paragraph(para(vec![
+        blocks.push(RichBlock::Paragraph(Box::new(para(vec![
             run(&format!("첫 페이지 항목 {idx}")),
             RichRun {
                 note_ref: Some((RichNoteKind::Footnote, idx)),
                 ..RichRun::default()
             },
-        ])));
+        ]))));
         notes.push(RichNote {
             id: idx,
             kind: RichNoteKind::Footnote,
@@ -1078,19 +1089,19 @@ fn per_page_notes_collision_mixed_loss_and_section1_page_start_edge_cases() {
         });
     }
     for idx in 0..65usize {
-        blocks.push(RichBlock::Paragraph(para(vec![run(&format!(
+        blocks.push(RichBlock::Paragraph(Box::new(para(vec![run(&format!(
             "긴 본문 채움 문단 {idx}"
-        ))])));
+        ))]))));
     }
     // Page 2 paragraph: restarted note #4 (`i`) right before `"version"` -> `"alphaiversion"`.
-    blocks.push(RichBlock::Paragraph(para(vec![
+    blocks.push(RichBlock::Paragraph(Box::new(para(vec![
         run("alpha"),
         RichRun {
             note_ref: Some((RichNoteKind::Footnote, 4)),
             ..RichRun::default()
         },
         run("version"),
-    ])));
+    ]))));
     notes.push(RichNote {
         id: 4,
         kind: RichNoteKind::Footnote,
@@ -1126,13 +1137,13 @@ fn per_page_notes_collision_mixed_loss_and_section1_page_start_edge_cases() {
     let mut dec_blocks = Vec::new();
     let mut dec_notes = Vec::new();
     for idx in 1..=9u32 {
-        dec_blocks.push(RichBlock::Paragraph(para(vec![
+        dec_blocks.push(RichBlock::Paragraph(Box::new(para(vec![
             run(&format!("선행 각주 {idx}")),
             RichRun {
                 note_ref: Some((RichNoteKind::Footnote, idx)),
                 ..RichRun::default()
             },
-        ])));
+        ]))));
         dec_notes.push(RichNote {
             id: idx,
             kind: RichNoteKind::Footnote,
@@ -1140,18 +1151,18 @@ fn per_page_notes_collision_mixed_loss_and_section1_page_start_edge_cases() {
         });
     }
     for idx in 0..65usize {
-        dec_blocks.push(RichBlock::Paragraph(para(vec![run(&format!(
+        dec_blocks.push(RichBlock::Paragraph(Box::new(para(vec![run(&format!(
             "페이지 넘김용 본문 줄 {idx}"
-        ))])));
+        ))]))));
     }
-    dec_blocks.push(RichBlock::Paragraph(para(vec![
+    dec_blocks.push(RichBlock::Paragraph(Box::new(para(vec![
         run("가격"),
         RichRun {
             note_ref: Some((RichNoteKind::Footnote, 10)),
             ..RichRun::default()
         },
         run("0원"),
-    ])));
+    ]))));
     dec_notes.push(RichNote {
         id: 10,
         kind: RichNoteKind::Footnote,
@@ -1172,7 +1183,7 @@ fn per_page_notes_collision_mixed_loss_and_section1_page_start_edge_cases() {
 
     // 3. Mixed footnotes + endnotes with explicit `pages_notes.kind = Endnote` converts the
     //    footnotes (3), not the endnote (1), so `pages_write_loss` must report 3.
-    let mut mixed_endnote = doc(vec![RichBlock::Paragraph(para(vec![
+    let mut mixed_endnote = doc(vec![RichBlock::Paragraph(Box::new(para(vec![
         RichRun {
             note_ref: Some((RichNoteKind::Footnote, 1)),
             ..RichRun::default()
@@ -1189,7 +1200,7 @@ fn per_page_notes_collision_mixed_loss_and_section1_page_start_edge_cases() {
             note_ref: Some((RichNoteKind::Endnote, 1)),
             ..RichRun::default()
         },
-    ]))]);
+    ])))]);
     for id in 1..=3 {
         mixed_endnote.notes.push(RichNote {
             id,
@@ -1216,7 +1227,9 @@ fn per_page_notes_collision_mixed_loss_and_section1_page_start_edge_cases() {
     );
 
     // 4. `page_start = Some(1)` is the universal default for section 0 and must not report false loss.
-    let mut default_start = doc(vec![RichBlock::Paragraph(para(vec![run("기본 시작")]))]);
+    let mut default_start = doc(vec![RichBlock::Paragraph(Box::new(para(vec![run(
+        "기본 시작",
+    )])))]);
     default_start.page_frame.page_start = Some(1);
     assert_eq!(pages_write_loss(&default_start), PagesWriteLoss::default());
     assert_eq!(
@@ -1227,12 +1240,12 @@ fn per_page_notes_collision_mixed_loss_and_section1_page_start_edge_cases() {
     // 5. Multi-section DOCX where section 0 has no `w:pgNumType` and section 1 has `w:start="10"`
     //    must NOT leak section 1's start number onto section 0's `page_frame.page_start`.
     let mut two_sec = doc(vec![
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![run("표지 구역")],
             section_break: Some(consorsoffice_formats::RichSectionBreak::NextPage),
             ..RichParagraph::default()
-        }),
-        RichBlock::Paragraph(para(vec![run("본문 구역")])),
+        })),
+        RichBlock::Paragraph(Box::new(para(vec![run("본문 구역")]))),
     ]);
     two_sec.page_frame.page_start = None;
     let base_docx =

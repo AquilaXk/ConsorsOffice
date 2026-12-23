@@ -31,10 +31,10 @@ fn document() -> (RichDocument, Vec<Vec<u8>>) {
     images.extend([second.clone(), second, rebuilt, third]);
     let mut blocks = Vec::new();
     for (index, image) in images.iter().enumerate() {
-        blocks.push(RichBlock::Paragraph(RichParagraph {
+        blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain(format!("문단 {index}"))],
             ..RichParagraph::default()
-        }));
+        })));
         blocks.push(RichBlock::Image(image.clone()));
     }
     let expected = images.iter().map(|i| i.bytes().to_vec()).collect();

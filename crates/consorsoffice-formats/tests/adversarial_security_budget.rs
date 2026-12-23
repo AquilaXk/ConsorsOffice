@@ -183,12 +183,12 @@ fn test_hwpx_huge_row_addr_table_bomb_fails_closed() {
     let base_doc = consorsoffice_formats::RichDocument {
         page_frame: Default::default(),
         title: "HWPX 표 폭탄".to_string(),
-        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(
+        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(Box::new(
             consorsoffice_formats::RichParagraph {
                 runs: vec![consorsoffice_formats::RichRun::plain("단락")],
                 ..Default::default()
             },
-        )],
+        ))],
         official_agency: None,
         ..consorsoffice_formats::RichDocument::default()
     };
@@ -278,12 +278,12 @@ fn test_hwpx_table_outside_p_does_not_duplicate_paragraphs() {
     let base_doc = consorsoffice_formats::RichDocument {
         page_frame: Default::default(),
         title: "HWPX 표 중복 방지".to_string(),
-        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(
+        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(Box::new(
             consorsoffice_formats::RichParagraph {
                 runs: vec![consorsoffice_formats::RichRun::plain("본문")],
                 ..Default::default()
             },
-        )],
+        ))],
         official_agency: None,
         ..consorsoffice_formats::RichDocument::default()
     };

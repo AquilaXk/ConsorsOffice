@@ -253,7 +253,7 @@ impl ColumnLookState {
                 && self.spaces[..count.saturating_sub(1)]
                     .iter()
                     .all(|s| *s == self.spaces[0]);
-            if uniform || self.widths.iter().any(|w| *w == 0) {
+            if uniform || self.widths.contains(&0) {
                 return None;
             }
             let specs: Vec<RichColumnSpec> = self
@@ -699,7 +699,7 @@ impl DocxWalker {
             .blocks
             .into_iter()
             .filter_map(|b| match b {
-                RichBlock::Paragraph(p) => Some(p),
+                RichBlock::Paragraph(p) => Some(*p),
                 _ => None,
             })
             .take(MAX_TEXT_BOX_PARAGRAPHS + 1)

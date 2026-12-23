@@ -535,7 +535,7 @@ fn push_paragraph_blocks(
             || !r.text.trim().is_empty()
     }) {
         text_budget.charge_block(0, "HWPX 문단")?;
-        blocks.push(RichBlock::Paragraph(finish_paragraph(header, p)));
+        blocks.push(RichBlock::Paragraph(Box::new(finish_paragraph(header, p))));
     }
     blocks.extend(images.into_iter().map(RichBlock::Image));
     blocks.extend(after_blocks);
@@ -675,11 +675,11 @@ pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Con
         ("미주", std::mem::take(&mut walker.endnotes)),
     ] {
         if !note_blocks.is_empty() {
-            blocks.push(RichBlock::Paragraph(RichParagraph {
+            blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain(title_text)],
                 heading_level: 2,
                 ..RichParagraph::default()
-            }));
+            })));
             blocks.extend(note_blocks);
         }
     }

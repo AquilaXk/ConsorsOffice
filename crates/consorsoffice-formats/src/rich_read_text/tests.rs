@@ -6,7 +6,7 @@ fn paras(blocks: &[RichBlock]) -> Vec<&RichParagraph> {
     blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .collect()

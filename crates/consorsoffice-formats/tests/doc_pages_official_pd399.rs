@@ -15,7 +15,7 @@ use image_fixture::make_png;
 fn doc_with(paragraph: RichParagraph, watermark: Option<&str>) -> RichDocument {
     RichDocument {
         title: "표본".to_string(),
-        blocks: vec![RichBlock::Paragraph(paragraph)],
+        blocks: vec![RichBlock::Paragraph(Box::new(paragraph))],
         page_frame: RichPageFrame {
             watermark: watermark.map(str::to_string),
             ..RichPageFrame::default()

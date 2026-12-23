@@ -8,7 +8,7 @@ use consorsoffice_formats::{
 fn dotx_template_writes_template_content_type_and_decodes_cleanly() {
     let doc = RichDocument {
         title: "보고서 서식".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: 1,
             runs: vec![RichRun {
                 text: "업무 보고서".to_string(),
@@ -16,7 +16,7 @@ fn dotx_template_writes_template_content_type_and_decodes_cleanly() {
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let dotx = pack_dotx_rich(&doc).expect("pack dotx");
@@ -61,7 +61,7 @@ fn docx_form_controls_checkbox_dropdown_and_text_roundtrip() {
     ];
     let doc = RichDocument {
         title: "양식 문서".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: controls
                 .iter()
                 .map(|c| RichRun {
@@ -71,7 +71,7 @@ fn docx_form_controls_checkbox_dropdown_and_text_roundtrip() {
                 })
                 .collect(),
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let docx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)

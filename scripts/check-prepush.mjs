@@ -4,9 +4,9 @@
  *
  * Runs the checks that caught the integration failures before pushing:
  * repository hygiene, the complete Node test suite, the Quick Look `--locked` metadata check,
- * `cargo check --workspace`, the CI Semgrep ruleset, and the WebKit HWP sort step that guards
- * section/column definition paragraphs. Each step reuses the existing repository guard instead of
- * carrying a second copy of its logic.
+ * `cargo check --workspace`, the CI Clippy lint gate, the CI Semgrep ruleset, and the WebKit HWP
+ * sort step that guards section/column definition paragraphs. Each step reuses the existing
+ * repository guard instead of carrying a second copy of its logic.
  *
  * Usage:
  *   node scripts/check-prepush.mjs [--skip-hygiene] [--skip-node] [--skip-quicklook] [--skip-rust] [--skip-semgrep] [--skip-webkit]
@@ -39,7 +39,14 @@ export function buildSteps({ skipHygiene = false, skipNode = false, skipQuickloo
       stdio: ["ignore", "ignore", "inherit"],
     });
   }
-  if (!skipRust) steps.push({ name: "Rust check", command: process.env.CARGO || "cargo", args: ["check", "--workspace"] });
+  if (!skipRust) {
+    steps.push({ name: "Rust check", command: process.env.CARGO || "cargo", args: ["check", "--workspace"] });
+    steps.push({
+      name: "Rust clippy",
+      command: process.env.CARGO || "cargo",
+      args: ["clippy", "--workspace", "--exclude", "consorsoffice-desktop", "--all-targets", "--", "-D", "warnings"],
+    });
+  }
   if (!skipSemgrep) {
     steps.push({
       name: "Semgrep",

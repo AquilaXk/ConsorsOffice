@@ -25,7 +25,7 @@ fn fonts_of(doc: &RichDocument, text: &str) -> (Option<String>, Option<String>) 
         .blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .flat_map(|p| p.runs.iter())
@@ -201,7 +201,7 @@ fn hostile_af_words_read_as_not_set() {
 fn east_only(text: &str, font: Option<&str>, east: &str) -> RichDocument {
     RichDocument {
         title: "글꼴".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 text: text.to_string(),
                 font: font.map(str::to_string),
@@ -209,7 +209,7 @@ fn east_only(text: &str, font: Option<&str>, east: &str) -> RichDocument {
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     }
 }
@@ -257,14 +257,14 @@ fn the_writer_names_the_double_byte_context_and_the_pair_survives_two_saves() {
 fn a_document_with_one_font_writes_and_reads_the_same_font_words() {
     let doc = RichDocument {
         title: "글꼴".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 text: "하나".to_string(),
                 font: Some("Arial".to_string()),
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let first = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).unwrap();

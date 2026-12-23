@@ -58,7 +58,10 @@ fn pages_paragraph_pagination_flags_roundtrip_docx_and_odt() {
 
     let doc = RichDocument {
         title: "단락 페이지 나누기".into(),
-        blocks: vec![RichBlock::Paragraph(p1), RichBlock::Paragraph(p2)],
+        blocks: vec![
+            RichBlock::Paragraph(Box::new(p1)),
+            RichBlock::Paragraph(Box::new(p2)),
+        ],
         ..RichDocument::default()
     };
 
@@ -633,7 +636,7 @@ fn pptx_effect_list_and_docx_ppr_honor_ecma376_element_order() {
     });
     let doc = RichDocument {
         title: "pPr 순서".into(),
-        blocks: vec![RichBlock::Paragraph(p)],
+        blocks: vec![RichBlock::Paragraph(Box::new(p))],
         ..RichDocument::default()
     };
     let docx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)

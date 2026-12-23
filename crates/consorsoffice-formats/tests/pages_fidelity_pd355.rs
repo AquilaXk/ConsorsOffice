@@ -253,19 +253,19 @@ fn table_col_widths_fills_and_borders_roundtrip_with_zero_loss() {
 fn headings_h1_to_h6_right_indent_and_landscape_margins_roundtrip() {
     let mut blocks = Vec::new();
     for lvl in 1..=6u8 {
-        blocks.push(RichBlock::Paragraph(RichParagraph {
+        blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: lvl,
             ..para(vec![run(&format!("제목 수준 {lvl}"))])
-        }));
+        })));
     }
-    blocks.push(RichBlock::Paragraph(RichParagraph {
+    blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
         alignment: Some(RichAlignment::Justify),
         left_indent_twips: Some(480),
         right_indent_twips: Some(640),
         first_line_indent_twips: Some(360),
         line_spacing: Some(RichLineSpacing::Multiple(150)),
         ..para(vec![run("좌우 들여쓰기와 양쪽 정렬 문단")])
-    }));
+    })));
 
     let mut source = doc(blocks);
     let landscape_paper = RichPaper {
@@ -353,11 +353,11 @@ fn cross_format_export_from_docx_hwpx_and_rtf_to_pages_preserves_structure() {
         },
     });
     let mut source = doc(vec![
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: 2,
             right_indent_twips: Some(400),
             ..para(vec![run("분기 보고")])
-        }),
+        })),
         RichBlock::Table(table),
     ]);
     source.page_frame.margins = Some(RichPageMargins {
@@ -532,15 +532,15 @@ fn f_float(num: u32, value: f32) -> Vec<u8> {
 #[test]
 fn right_indent_float_and_web_edition_line_spacing_field_19_do_not_interfere() {
     let source = doc(vec![
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             right_indent_twips: Some(720),
             line_spacing: Some(RichLineSpacing::Multiple(180)),
             ..para(vec![run("오른쪽 들여쓰기 + 줄간격")])
-        }),
-        RichBlock::Paragraph(RichParagraph {
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             right_indent_twips: Some(400),
             ..para(vec![run("오른쪽 들여쓰기 단독")])
-        }),
+        })),
     ]);
     let bytes = write_pages(&source);
     let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();

@@ -439,24 +439,24 @@ mod tests {
     #[test]
     fn rejects_invalid_heading_and_unsafe_link() {
         let bad_heading = RichDocument {
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("제목")],
                 heading_level: 9,
                 ..RichParagraph::default()
-            })],
+            }))],
             ..RichDocument::default()
         };
         assert!(check_rich_document_invariants(&bad_heading).is_err());
 
         let bad_link = RichDocument {
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun {
                     text: "click".to_string(),
                     link: Some("javascript:alert(1)".to_string()),
                     ..RichRun::default()
                 }],
                 ..RichParagraph::default()
-            })],
+            }))],
             ..RichDocument::default()
         };
         assert!(matches!(
@@ -495,21 +495,21 @@ mod tests {
     #[test]
     fn rejects_control_chars_and_accepts_clean_document() {
         let bad_ctrl = RichDocument {
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("bad\u{0000}text")],
                 ..RichParagraph::default()
-            })],
+            }))],
             ..RichDocument::default()
         };
         assert!(check_rich_document_invariants(&bad_ctrl).is_err());
 
         let ok = RichDocument {
             title: "정상 문서".to_string(),
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("정상 문단")],
                 heading_level: 1,
                 ..RichParagraph::default()
-            })],
+            }))],
             ..RichDocument::default()
         };
         let report = check_rich_document_invariants(&ok).unwrap();
@@ -541,7 +541,7 @@ mod tests {
         };
         p.word.text_boxes.push(bad_tb);
         let doc_tb = RichDocument {
-            blocks: vec![RichBlock::Paragraph(p)],
+            blocks: vec![RichBlock::Paragraph(Box::new(p))],
             ..RichDocument::default()
         };
         assert!(matches!(

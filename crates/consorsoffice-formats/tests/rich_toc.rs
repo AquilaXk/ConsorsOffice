@@ -8,12 +8,12 @@ use consorsoffice_formats::{
 };
 
 fn para(text: &str, heading_level: u8, toc: Option<RichToc>) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         heading_level,
         toc,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn sample() -> RichDocument {
@@ -102,23 +102,23 @@ fn documents_without_a_table_of_contents_carry_no_container_or_styles() {
 }
 
 fn linked(text: &str, toc: RichToc, target: &str) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun {
             link: Some(target.to_string()),
             ..RichRun::plain(text)
         }],
         toc: Some(toc),
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn heading(text: &str, level: u8, bookmark: u32) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         heading_level: level,
         bookmark: Some(bookmark),
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn with_targets() -> RichDocument {

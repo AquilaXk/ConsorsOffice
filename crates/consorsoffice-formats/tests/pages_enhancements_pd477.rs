@@ -20,10 +20,10 @@ fn template_extension_maps_to_pages_and_round_trips_rich_document() {
     bold.bold = true;
     let doc = RichDocument {
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![bold, RichRun::plain(" 이어지는 글")],
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Table(RichTable::from(vec![vec![
                 "가".to_string(),
                 "나".to_string(),
@@ -120,11 +120,11 @@ fn section_background_color_validates_bounds_and_round_trips_in_odt() {
     };
     let doc = RichDocument {
         blocks: vec![
-            RichBlock::Paragraph(sec1),
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(sec1)),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("둘째 섹션")],
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         page_frame: frame,
         ..RichDocument::default()
@@ -189,15 +189,15 @@ fn section_0_colored_and_section_1_colorless_does_not_leak_in_odt_roundtrip() {
 
         let doc = RichDocument {
             blocks: vec![
-                RichBlock::Paragraph(RichParagraph {
+                RichBlock::Paragraph(Box::new(RichParagraph {
                     runs: vec![RichRun::plain("1구역 유색")],
                     section_break: Some(RichSectionBreak::NextPage),
                     ..RichParagraph::default()
-                }),
-                RichBlock::Paragraph(RichParagraph {
+                })),
+                RichBlock::Paragraph(Box::new(RichParagraph {
                     runs: vec![RichRun::plain("2구역 무색")],
                     ..RichParagraph::default()
-                }),
+                })),
             ],
             page_frame: frame,
             ..RichDocument::default()
@@ -263,15 +263,15 @@ fn single_entry_section_setup_in_multi_section_doc_does_not_leak_bg_in_odt() {
 
     let doc = RichDocument {
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("1구역 유색")],
                 section_break: Some(RichSectionBreak::NextPage),
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("2구역 무색")],
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         page_frame: frame,
         ..RichDocument::default()

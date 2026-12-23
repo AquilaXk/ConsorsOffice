@@ -10,10 +10,10 @@ use consorsoffice_formats::{
 };
 
 fn paragraph(text: &str) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn new_document() -> RichDocument {

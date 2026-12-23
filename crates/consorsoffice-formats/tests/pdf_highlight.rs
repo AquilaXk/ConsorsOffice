@@ -25,10 +25,10 @@ fn doc(lines: &[&str]) -> RichDocument {
         blocks: lines
             .iter()
             .map(|l| {
-                RichBlock::Paragraph(RichParagraph {
+                RichBlock::Paragraph(Box::new(RichParagraph {
                     runs: vec![RichRun::plain(*l)],
                     ..RichParagraph::default()
-                })
+                }))
             })
             .collect(),
         official_agency: None,

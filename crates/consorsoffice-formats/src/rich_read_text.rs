@@ -149,10 +149,10 @@ pub(crate) fn read_plain_text(text: &str) -> Result<Vec<RichBlock>, ConsorsOffic
                 "문단 수가 허용 상한({MAX_MARKDOWN_BLOCKS})을 초과했습니다."
             )));
         }
-        blocks.push(RichBlock::Paragraph(plain_paragraph(
+        blocks.push(RichBlock::Paragraph(Box::new(plain_paragraph(
             line.trim_end().to_string(),
             None,
-        )));
+        ))));
     }
     Ok(blocks)
 }
@@ -196,10 +196,10 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeE
                 }
                 push_block(
                     &mut blocks,
-                    RichBlock::Paragraph(plain_paragraph(
+                    RichBlock::Paragraph(Box::new(plain_paragraph(
                         completed.text,
                         quote_indent(completed.quote_depth),
-                    )),
+                    ))),
                 )?;
             } else if is_closing_fence(fq_extra, fq_after, fence.ch, fence.len) {
                 let mut completed = in_fence.take().expect("fence present");
@@ -208,10 +208,10 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeE
                 }
                 push_block(
                     &mut blocks,
-                    RichBlock::Paragraph(plain_paragraph(
+                    RichBlock::Paragraph(Box::new(plain_paragraph(
                         completed.text,
                         quote_indent(completed.quote_depth),
-                    )),
+                    ))),
                 )?;
                 idx += 1;
                 continue;
@@ -244,12 +244,12 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeE
                     )?;
                     push_block(
                         &mut blocks,
-                        RichBlock::Paragraph(RichParagraph {
+                        RichBlock::Paragraph(Box::new(RichParagraph {
                             runs,
                             heading_level: level,
                             left_indent_twips: quote_indent(completed.quote_depth),
                             ..RichParagraph::default()
-                        }),
+                        })),
                     )?;
                     list_indents.clear();
                     idx += 1;
@@ -330,12 +330,12 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeE
                 let runs = try_parse_md_inline_with_budget(content, &mut links_remaining)?;
                 push_block(
                     &mut blocks,
-                    RichBlock::Paragraph(RichParagraph {
+                    RichBlock::Paragraph(Box::new(RichParagraph {
                         runs,
                         heading_level: level,
                         left_indent_twips: quote_indent(quote_depth),
                         ..RichParagraph::default()
-                    }),
+                    })),
                 )?;
                 idx += 1;
                 continue;
@@ -511,7 +511,10 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeE
         }
         push_block(
             &mut blocks,
-            RichBlock::Paragraph(plain_paragraph(fence.text, quote_indent(fence.quote_depth))),
+            RichBlock::Paragraph(Box::new(plain_paragraph(
+                fence.text,
+                quote_indent(fence.quote_depth),
+            ))),
         )?;
     }
     flush_indented_code(&mut indented_code, &mut blocks)?;
@@ -572,11 +575,11 @@ fn flush_pending_para(
     let runs = try_parse_md_inline_with_budget(trimmed, links_remaining)?;
     push_block(
         blocks,
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             left_indent_twips: quote_indent(para.quote_depth),
             ..RichParagraph::default()
-        }),
+        })),
     )
 }
 
@@ -591,7 +594,7 @@ fn flush_pending_list(
     let runs = try_parse_md_inline_with_budget(item.text.trim(), links_remaining)?;
     push_block(
         blocks,
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             list: Some(item.kind),
             task_checked: item.task_checked,
@@ -599,7 +602,7 @@ fn flush_pending_list(
             list_number: item.list_number,
             left_indent_twips: quote_indent(item.quote_depth),
             ..RichParagraph::default()
-        }),
+        })),
     )
 }
 
@@ -620,7 +623,10 @@ fn flush_indented_code(
     }
     push_block(
         blocks,
-        RichBlock::Paragraph(plain_paragraph(code.text, quote_indent(code.quote_depth))),
+        RichBlock::Paragraph(Box::new(plain_paragraph(
+            code.text,
+            quote_indent(code.quote_depth),
+        ))),
     )
 }
 

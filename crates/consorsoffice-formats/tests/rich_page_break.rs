@@ -8,11 +8,11 @@ use consorsoffice_formats::{
 };
 
 fn para(text: &str, page_break_before: bool) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         page_break_before,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn sample() -> RichDocument {
@@ -177,13 +177,13 @@ fn odt_reads_break_before_from_automatic_and_inherited_styles() {
 /// A heading that carries a table-of-contents bookmark and starts a page keeps both through a save.
 fn bookmarked_page_start() -> RichDocument {
     let heading = |text: &str, bookmark: u32, page_break_before: bool| {
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain(text)],
             heading_level: 1,
             bookmark: Some(bookmark),
             page_break_before,
             ..RichParagraph::default()
-        })
+        }))
     };
     RichDocument {
         page_frame: Default::default(),

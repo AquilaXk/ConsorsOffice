@@ -20,10 +20,10 @@ fn doc(runs: Vec<RichRun>) -> RichDocument {
     RichDocument {
         page_frame: Default::default(),
         title: "링크".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         ..RichDocument::default()
     }

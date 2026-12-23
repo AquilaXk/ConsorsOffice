@@ -7,11 +7,11 @@ use consorsoffice_formats::{
 };
 
 fn para(text: &str, columns: Option<RichColumns>) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         columns,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn frame_para(text: &str) -> RichParagraph {

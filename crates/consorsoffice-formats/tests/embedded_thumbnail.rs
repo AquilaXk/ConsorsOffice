@@ -32,10 +32,10 @@ fn rich() -> RichDocument {
     RichDocument {
         page_frame: Default::default(),
         title: "미리보기".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문 한 줄")],
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         ..RichDocument::default()
     }
@@ -452,12 +452,12 @@ fn single_pass_encode_rich_with_thumbnail_beats_two_pass_rewrite() {
     let png = thumbnail();
     let mut blocks = Vec::with_capacity(80);
     for idx in 0..80 {
-        blocks.push(RichBlock::Paragraph(RichParagraph {
+        blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain(format!(
                 "문단 {idx}: 보고서 본문 데이터와 표약을 포함한 문장입니다. "
             ))],
             ..RichParagraph::default()
-        }));
+        })));
     }
     let doc = RichDocument {
         page_frame: Default::default(),

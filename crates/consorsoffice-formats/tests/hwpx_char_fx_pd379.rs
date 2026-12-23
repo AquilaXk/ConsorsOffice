@@ -23,10 +23,10 @@ fn run(text: &str, underline: bool, color: Option<&str>, fx: TextFx) -> RichRun 
 fn document(runs: Vec<RichRun>) -> RichDocument {
     RichDocument {
         title: "효과".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     }
 }
@@ -45,7 +45,7 @@ fn the_run(doc: &RichDocument, text: &str) -> RichRun {
     doc.blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .flat_map(|p| p.runs.iter().cloned())

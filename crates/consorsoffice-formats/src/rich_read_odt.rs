@@ -547,32 +547,33 @@ impl<'a> OdtWalker<'a> {
             } else {
                 (None, false, 0, None)
             };
-            self.blocks.push(RichBlock::Paragraph(RichParagraph {
-                list_level,
-                list_number,
-                task_checked,
-                runs: p.runs,
-                alignment: p.style.align,
-                heading_level: p.outline,
-                list,
-                left_indent_twips: p.style.left_twips,
-                right_indent_twips: p.style.right_twips,
-                first_line_indent_twips: p.style.first_line_twips,
-                line_spacing: p.style.line_spacing,
-                space_before_twips: p.style.space_before_twips,
-                space_after_twips: p.style.space_after_twips,
-                toc: p.toc,
-                bookmark: p.bookmark,
-                toc_page,
-                toc_dots: toc_page.is_some() && p.toc_dots,
-                page_break_before: p.style.page_break_before
-                    | std::mem::take(&mut self.pending_page_break),
-                keep_next: p.style.keep_next,
-                keep_lines: p.style.keep_lines,
-                widow_control: p.style.widow_control,
-                columns: self.sections.last().copied().flatten(),
-                ..RichParagraph::default()
-            }));
+            self.blocks
+                .push(RichBlock::Paragraph(Box::new(RichParagraph {
+                    list_level,
+                    list_number,
+                    task_checked,
+                    runs: p.runs,
+                    alignment: p.style.align,
+                    heading_level: p.outline,
+                    list,
+                    left_indent_twips: p.style.left_twips,
+                    right_indent_twips: p.style.right_twips,
+                    first_line_indent_twips: p.style.first_line_twips,
+                    line_spacing: p.style.line_spacing,
+                    space_before_twips: p.style.space_before_twips,
+                    space_after_twips: p.style.space_after_twips,
+                    toc: p.toc,
+                    bookmark: p.bookmark,
+                    toc_page,
+                    toc_dots: toc_page.is_some() && p.toc_dots,
+                    page_break_before: p.style.page_break_before
+                        | std::mem::take(&mut self.pending_page_break),
+                    keep_next: p.style.keep_next,
+                    keep_lines: p.style.keep_lines,
+                    widow_control: p.style.widow_control,
+                    columns: self.sections.last().copied().flatten(),
+                    ..RichParagraph::default()
+                })));
         }
         if self.tbl_depth == 0 && !images.is_empty() {
             if let Some(mp) = self.pending_master_page.take() {

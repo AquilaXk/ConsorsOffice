@@ -479,7 +479,7 @@ impl<'a> Reader<'a> {
             pos = start.saturating_add(len_u16).saturating_add(1);
             para.runs = content.runs;
             if !all_deleted && (!para.runs.is_empty() || content.attachments.is_empty()) {
-                blocks.push(RichBlock::Paragraph(para));
+                blocks.push(RichBlock::Paragraph(Box::new(para)));
             }
             for att in content.attachments {
                 blocks.extend(self.attachment_blocks(att, flow)?);

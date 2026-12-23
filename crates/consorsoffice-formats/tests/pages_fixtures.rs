@@ -23,7 +23,7 @@ fn paragraphs(doc: &RichDocument) -> Vec<&RichParagraph> {
     doc.blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             RichBlock::Table(_)
             | RichBlock::Image(_)
             | RichBlock::ExternalImage(_)
@@ -567,7 +567,7 @@ fn text_written_after_the_header_appendix_is_saved_as_body_text() {
     };
     // The browser copies the mark to the paragraph a split creates.
     written.frame_copy = Some("머리말: Pages 객체 테스트 문서".to_string());
-    doc.blocks.push(RichBlock::Paragraph(written));
+    doc.blocks.push(RichBlock::Paragraph(Box::new(written)));
     let saved =
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None).expect("save");
     let reopened = UniversalFormatConverter::decode_rich(&saved, Some("w.pages")).expect("reopen");

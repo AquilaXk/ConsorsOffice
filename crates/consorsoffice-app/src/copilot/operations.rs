@@ -626,10 +626,7 @@ fn parse_para_format_value(raw: &StrictJsonValue) -> Option<DocParaFormat> {
             return None;
         }
     }
-    let numbering_id = match parse_opt_i32(obj, "numberingId", 0, 65_535)? {
-        Some(n) => Some(n as u16),
-        None => None,
-    };
+    let numbering_id = parse_opt_i32(obj, "numberingId", 0, 65_535)?.map(|n| n as u16);
     Some(DocParaFormat {
         alignment,
         line_spacing: parse_opt_i32(obj, "lineSpacing", 50, 1000)?,
@@ -761,7 +758,7 @@ fn parse_doc_table_op(
         "create" => {
             let r = rows?;
             let c = cols?;
-            if r < 1 || r > MAX_DOC_TABLE_ROWS || c < 1 || c > MAX_DOC_TABLE_COLS {
+            if !(1..=MAX_DOC_TABLE_ROWS).contains(&r) || !(1..=MAX_DOC_TABLE_COLS).contains(&c) {
                 return None;
             }
         }
@@ -786,14 +783,10 @@ fn parse_doc_table_op(
             }
         }
         "insert_row" | "delete_row" => {
-            if row.is_none() {
-                return None;
-            }
+            row?;
         }
         "insert_column" | "delete_column" => {
-            if col.is_none() {
-                return None;
-            }
+            col?;
         }
         "merge_cells" => {
             let sr = start_row?;

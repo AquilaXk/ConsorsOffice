@@ -26,10 +26,10 @@ const MARGINS: RichPageMargins = RichPageMargins {
 fn doc(paper: Option<RichPaper>, margins: Option<RichPageMargins>) -> RichDocument {
     RichDocument {
         title: "쪽 설정".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문")],
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         page_frame: RichPageFrame {
             margins,

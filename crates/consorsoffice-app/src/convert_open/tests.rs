@@ -17,7 +17,7 @@ fn docx_bytes() -> Vec<u8> {
         page_frame: Default::default(),
         title: "t".into(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![
                     RichRun::plain("앞 "),
                     RichRun {
@@ -30,7 +30,7 @@ fn docx_bytes() -> Vec<u8> {
                 heading_level: 1,
                 list: None,
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Table(vec![vec!["가".into(), "나".into()]].into()),
         ],
         official_agency: None,
@@ -643,7 +643,7 @@ fn rich_sample(png: &[u8]) -> RichDocument {
         page_frame: Default::default(),
         title: "t".into(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![
                     RichRun::plain("X"),
                     RichRun {
@@ -657,7 +657,7 @@ fn rich_sample(png: &[u8]) -> RichDocument {
                 first_line_indent_twips: Some(-360),
                 line_spacing: Some(RichLineSpacing::Multiple(200)),
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Image(RichImage::new(png.to_vec(), "작은 \"그림\"").unwrap()),
         ],
         official_agency: None,
@@ -849,11 +849,11 @@ fn decode_answer_is_byte_exact_for_documents_workbooks_and_slides() {
         page_frame: Default::default(),
         title: "t".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("본문\\")],
                 heading_level: 2,
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Table(table),
         ],
         official_agency: None,

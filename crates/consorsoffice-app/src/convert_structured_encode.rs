@@ -904,11 +904,11 @@ fn encode_structured_with_thumbnail(
                     let (_, grids, _) = evaluate_workbook(sheets, stylings, true)?;
                     let mut blocks = Vec::with_capacity(sheets.len() * 2);
                     for ((name, _), grid) in sheets.iter().zip(grids) {
-                        blocks.push(RichBlock::Paragraph(RichParagraph {
+                        blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
                             runs: vec![RichRun::plain(name.clone())],
                             heading_level: 2,
                             ..RichParagraph::default()
-                        }));
+                        })));
                         if !grid.is_empty() {
                             blocks.push(RichBlock::Table(grid.into()));
                         }

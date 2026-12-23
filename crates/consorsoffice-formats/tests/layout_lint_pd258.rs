@@ -380,9 +380,9 @@ fn document_lint_detects_overflow_overlap_and_empty_placeholders() {
     let doc = RichDocument {
         title: "문서 린트".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(empty_h),
-            RichBlock::Paragraph(valid_token),
-            RichBlock::Paragraph(ignored_token),
+            RichBlock::Paragraph(Box::new(empty_h)),
+            RichBlock::Paragraph(Box::new(valid_token)),
+            RichBlock::Paragraph(Box::new(ignored_token)),
             RichBlock::Image(big_img),
             RichBlock::Table(overflow_tbl),
             RichBlock::Table(empty_tbl),
@@ -437,7 +437,7 @@ fn lint_caps_hostile_report_at_max_lint_issues_and_marks_truncated() {
     for _ in 0..1_200 {
         let mut h = plain_para("");
         h.heading_level = 2;
-        blocks.push(RichBlock::Paragraph(h));
+        blocks.push(RichBlock::Paragraph(Box::new(h)));
     }
     let doc = RichDocument {
         title: "적대적 대량 이슈".to_string(),
@@ -529,9 +529,9 @@ fn benchmark_layout_lint_release() {
             tbl.col_widths_twips = vec![2000, 2000];
             blocks.push(RichBlock::Table(tbl));
         } else {
-            blocks.push(RichBlock::Paragraph(plain_para(
+            blocks.push(RichBlock::Paragraph(Box::new(plain_para(
                 "성능 측정을 위한 일반 본문 문단입니다. 레이아웃 검사를 수행합니다.",
-            )));
+            ))));
         }
     }
     let doc = RichDocument {

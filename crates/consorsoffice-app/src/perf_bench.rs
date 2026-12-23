@@ -96,11 +96,11 @@ fn large_document() -> RichDocument {
                 ..RichRun::default()
             });
         }
-        blocks.push(RichBlock::Paragraph(RichParagraph {
+        blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             heading_level: if index % 50 == 0 { 2 } else { 0 },
             ..RichParagraph::default()
-        }));
+        })));
         if index % TABLE_EVERY == TABLE_EVERY - 1 {
             let rows = (0..TABLE_ROWS)
                 .map(|row| {

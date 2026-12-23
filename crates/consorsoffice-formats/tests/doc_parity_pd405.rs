@@ -68,7 +68,10 @@ fn paragraph(text: &str) -> RichParagraph {
 fn doc_of(paragraphs: Vec<RichParagraph>) -> RichDocument {
     RichDocument {
         title: "PD-405".to_string(),
-        blocks: paragraphs.into_iter().map(RichBlock::Paragraph).collect(),
+        blocks: paragraphs
+            .into_iter()
+            .map(|p| RichBlock::Paragraph(Box::new(p)))
+            .collect(),
         ..RichDocument::default()
     }
 }
@@ -77,7 +80,7 @@ fn paragraphs(doc: &RichDocument) -> Vec<&RichParagraph> {
     doc.blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .collect()

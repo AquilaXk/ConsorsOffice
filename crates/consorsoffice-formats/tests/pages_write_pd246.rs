@@ -144,9 +144,9 @@ fn tables_merges_and_cell_hyperlinks_roundtrip_even_across_multiple_tiles() {
     assert_eq!((dropped_m, dropped_l), (0, 0));
 
     let source = doc(vec![
-        RichBlock::Paragraph(para(vec![run("표 앞")])),
+        RichBlock::Paragraph(Box::new(para(vec![run("표 앞")]))),
         RichBlock::Table(tbl.clone()),
-        RichBlock::Paragraph(para(vec![run("표 뒤")])),
+        RichBlock::Paragraph(Box::new(para(vec![run("표 뒤")]))),
     ]);
     assert_eq!(pages_write_loss(&source), PagesWriteLoss::default());
 
@@ -181,7 +181,7 @@ fn png_and_jpeg_images_deduplicate_data_entries_and_roundtrip_alt_and_display_si
     let pic3 = RichImage::new(jpg_bytes.clone(), "JPEG 사진").unwrap();
 
     let source = doc(vec![
-        RichBlock::Paragraph(para(vec![run("그림 시작")])),
+        RichBlock::Paragraph(Box::new(para(vec![run("그림 시작")]))),
         RichBlock::Image(pic1),
         RichBlock::Image(pic2),
         RichBlock::Image(pic3),
@@ -294,11 +294,11 @@ fn bullet_and_multilevel_ordered_lists_and_links_and_extended_styles_roundtrip()
     };
 
     let source = doc(vec![
-        RichBlock::Paragraph(bullet_l2),
-        RichBlock::Paragraph(ordered_roman),
-        RichBlock::Paragraph(hangul_list),
-        RichBlock::Paragraph(rich_para),
-        RichBlock::Paragraph(unequal_cols),
+        RichBlock::Paragraph(Box::new(bullet_l2)),
+        RichBlock::Paragraph(Box::new(ordered_roman)),
+        RichBlock::Paragraph(Box::new(hangul_list)),
+        RichBlock::Paragraph(Box::new(rich_para)),
+        RichBlock::Paragraph(Box::new(unequal_cols)),
     ]);
     assert_eq!(pages_write_loss(&source), PagesWriteLoss::default());
 
@@ -382,11 +382,11 @@ fn page_setup_duplex_margins_and_section_headers_footers_roundtrip_and_keep_inva
         right: 1_400,
     };
     let mut source = doc(vec![
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: 1,
             ..para(vec![run("구역·머리글 시험")])
-        }),
-        RichBlock::Paragraph(para(vec![run("본문 내용")])),
+        })),
+        RichBlock::Paragraph(Box::new(para(vec![run("본문 내용")]))),
     ]);
     source.page_frame = RichPageFrame {
         paper: Some(custom_paper),
@@ -560,18 +560,18 @@ fn pages_rich_package_benchmark_measures_encode_and_readback() {
         }],
     );
     let mut source = doc(vec![
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: 1,
             ..para(vec![run("성능 측정 문서")])
-        }),
-        RichBlock::Paragraph(RichParagraph {
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             list: Some(RichListKind::Ordered),
             list_level: 1,
             ..para(vec![RichRun {
                 link: Some("https://example.org/item".to_string()),
                 ..run("목록 링크 항목")
             }])
-        }),
+        })),
         RichBlock::Image(png),
         RichBlock::Table(tbl),
     ]);

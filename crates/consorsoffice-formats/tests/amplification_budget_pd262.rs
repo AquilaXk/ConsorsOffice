@@ -201,10 +201,10 @@ fn doc_with_repeated_note_refs(kind: RichNoteKind) -> RichDocument {
             kind,
             text: "가".repeat(20_000),
         }],
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     }
 }
@@ -251,10 +251,10 @@ fn odt_writes_a_comment_body_once_however_many_anchors_it_has() {
             date: "2026-11-19T09:30:00Z".into(),
             text: "가".repeat(20_000),
         }],
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Odt, None)
@@ -554,14 +554,14 @@ fn pivots_with_calculated_and_date_group_fields_are_read_and_saved() {
 /// `office:annotation-end`만 쓰고, 읽으면 메모 하나가 세 문단의 범위를 그대로 덮어야 한다.
 fn three_paragraph_comment_doc() -> RichDocument {
     let paragraph = |text: &str| {
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 text: text.to_string(),
                 comment_id: Some(1),
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })
+        }))
     };
     RichDocument {
         comments: vec![RichComment {

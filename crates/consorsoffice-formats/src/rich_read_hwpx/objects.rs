@@ -660,10 +660,10 @@ impl SectionWalker {
             } else {
                 self.text_budget
                     .charge_block(formatted.len(), "HWPX 수식")?;
-                blocks.push(RichBlock::Paragraph(RichParagraph {
+                blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
                     runs: vec![RichRun::plain(formatted)],
                     ..RichParagraph::default()
-                }));
+                })));
             }
         }
         self.route_auxiliary_blocks(captions, blocks);
@@ -693,10 +693,10 @@ impl SectionWalker {
                 if !clean_txt.is_empty() {
                     self.text_budget
                         .charge_block(clean_txt.len(), "HWPX 글맵시")?;
-                    out.push(RichBlock::Paragraph(RichParagraph {
+                    out.push(RichBlock::Paragraph(Box::new(RichParagraph {
                         runs: vec![RichRun::plain(clean_txt.to_string())],
                         ..RichParagraph::default()
-                    }));
+                    })));
                 }
             }
         }
@@ -877,10 +877,10 @@ impl SectionWalker {
             }
             _ => note_blocks.insert(
                 0,
-                RichBlock::Paragraph(RichParagraph {
+                RichBlock::Paragraph(Box::new(RichParagraph {
                     runs: lead,
                     ..RichParagraph::default()
-                }),
+                })),
             ),
         }
 

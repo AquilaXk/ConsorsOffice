@@ -106,10 +106,10 @@ fn flat_document(
         .into_iter()
         .filter(|p| !p.trim().is_empty())
         .map(|p| {
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain(p)],
                 ..RichParagraph::default()
-            })
+            }))
         })
         .collect();
     blocks.extend(

@@ -15,7 +15,7 @@ fn read(rtf: &str) -> (Vec<RichParagraph>, Vec<String>) {
         .blocks
         .into_iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(*p),
             _ => None,
         })
         .collect();

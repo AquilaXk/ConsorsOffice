@@ -37,10 +37,10 @@ fn zip_part(bytes: &[u8], path: &str) -> String {
 fn hyphenation_round_trips_in_docx_and_odt_and_ignores_hostile_bounds() {
     let mut doc = RichDocument {
         title: "하이픈 문서".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("Internationalization hyphenation test.")],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let hyp = RichHyphenation {
@@ -133,7 +133,7 @@ fn odt_and_hwpx_round_trip_fields_bookmarks_and_table_header_rows() {
     let doc = RichDocument {
         title: "교차 포맷 문서".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![
                     RichRun {
                         text: "도입".to_string(),
@@ -173,7 +173,7 @@ fn odt_and_hwpx_round_trip_fields_bookmarks_and_table_header_rows() {
                     },
                 ],
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Table(table),
         ],
         ..RichDocument::default()
@@ -308,10 +308,10 @@ fn hostile_fields_and_excess_bookmarks_are_dropped_in_odt_and_hwpx() {
     }
     let doc = RichDocument {
         title: "악의 입력".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
 
@@ -335,7 +335,7 @@ fn hwpx_unknown_field_end_keeps_open_hyperlink_and_consecutive_bookmarks_survive
     // 1) Consecutive bookmark starts before the same text must preserve BOTH bookmarks.
     let bm_doc = RichDocument {
         title: "연속 책갈피".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![
                 RichRun {
                     bookmark_start: Some("BmFirst".to_string()),
@@ -353,7 +353,7 @@ fn hwpx_unknown_field_end_keeps_open_hyperlink_and_consecutive_bookmarks_survive
                 },
             ],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     for (fmt, name) in [
@@ -379,14 +379,14 @@ fn hwpx_unknown_field_end_keeps_open_hyperlink_and_consecutive_bookmarks_survive
     //    must NOT terminate the enclosing hyperlink prematurely.
     let link_doc = RichDocument {
         title: "링크".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 text: "앞부분".to_string(),
                 link: Some("https://example.org".to_string()),
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let hwpx = encode(&link_doc, DocumentFormat::Hwpx);

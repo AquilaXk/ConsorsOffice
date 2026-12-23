@@ -64,10 +64,10 @@ fn parse_page_image(
     RichImage::new(bytes, opt_str(obj, "alt")?.unwrap_or(""))
 }
 
+type ParsedPageLook = (Option<u32>, Option<RichPageBorder>, Option<RichImage>);
+
 /// `pageColor`, `pageImage` and `pageBorder` of a document payload.
-pub(crate) fn parse_page_look(
-    entries: &JsonObject,
-) -> Result<(Option<u32>, Option<RichPageBorder>, Option<RichImage>), ConsorsOfficeError> {
+pub(crate) fn parse_page_look(entries: &JsonObject) -> Result<ParsedPageLook, ConsorsOfficeError> {
     let color = match opt_str(entries, "pageColor")?.filter(|c| !c.is_empty()) {
         None => None,
         Some(raw) => Some(
@@ -134,9 +134,7 @@ mod tests {
         StrictJsonValue::parse(json).expect("json")
     }
 
-    fn parse(
-        json: &str,
-    ) -> Result<(Option<u32>, Option<RichPageBorder>, Option<RichImage>), ConsorsOfficeError> {
+    fn parse(json: &str) -> Result<ParsedPageLook, ConsorsOfficeError> {
         let value = entries(json);
         parse_page_look(value.as_object().expect("object"))
     }

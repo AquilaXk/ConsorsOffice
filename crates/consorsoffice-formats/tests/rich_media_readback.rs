@@ -23,7 +23,7 @@ fn sample(png: &[u8], jpeg: &[u8]) -> RichDocument {
         page_frame: Default::default(),
         title: "읽기".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![
                     run("X", RichScript::Normal),
                     run("2", RichScript::Superscript),
@@ -34,14 +34,14 @@ fn sample(png: &[u8], jpeg: &[u8]) -> RichDocument {
                 first_line_indent_twips: Some(360),
                 line_spacing: Some(RichLineSpacing::Multiple(200)),
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Image(RichImage::new(png.to_vec(), "파란 <사각형> & \"별\"").unwrap()),
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("내어쓰기")],
                 left_indent_twips: Some(720),
                 first_line_indent_twips: Some(-360),
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Image(RichImage::new(jpeg.to_vec(), "").unwrap()),
         ],
         official_agency: None,

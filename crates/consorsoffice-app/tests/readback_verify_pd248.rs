@@ -296,10 +296,10 @@ fn document_pages_and_hwpx_readback_extract_outline_equations_tables_and_integri
     let doc = RichDocument {
         title: "검증보고서".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(h1),
-            RichBlock::Paragraph(empty_h2),
-            RichBlock::Paragraph(eq_para),
-            RichBlock::Paragraph(broken_link_para),
+            RichBlock::Paragraph(Box::new(h1)),
+            RichBlock::Paragraph(Box::new(empty_h2)),
+            RichBlock::Paragraph(Box::new(eq_para)),
+            RichBlock::Paragraph(Box::new(broken_link_para)),
             RichBlock::Table(table),
             RichBlock::Image(img),
         ],
@@ -803,10 +803,10 @@ fn pdf_decode_returns_structured_outline_nodes_and_empty_when_absent() {
     // PDF without /Outlines returns empty pdfOutlines array
     let plain_doc = RichDocument {
         title: "북마크 없음".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문만 있음")],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let plain_pdf =

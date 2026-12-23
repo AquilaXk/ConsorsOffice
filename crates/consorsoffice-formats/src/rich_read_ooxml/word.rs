@@ -208,10 +208,10 @@ impl DocxWalker {
                 }
             }
             out.extend(group.into_iter().map(|kind| {
-                RichBlock::Paragraph(RichParagraph {
+                RichBlock::Paragraph(Box::new(RichParagraph {
                     section_break: Some(kind),
                     ..RichParagraph::default()
-                })
+                }))
             }));
         }
         #[cfg(test)]

@@ -14,11 +14,11 @@ fn columns(count: u8, gap_twips: u16) -> Option<RichColumns> {
 }
 
 fn para(text: &str, columns: Option<RichColumns>) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         columns,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn read_columns(doc: &RichDocument) -> Vec<(String, Option<RichColumns>)> {

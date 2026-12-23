@@ -129,7 +129,7 @@ fn arb_rich_document() -> impl Strategy<Value = RichDocument> {
         arb_text_fragment(),
         prop::collection::vec(
             prop_oneof![
-                3 => arb_paragraph().prop_map(RichBlock::Paragraph),
+                3 => arb_paragraph().prop_map(|p| RichBlock::Paragraph(Box::new(p))),
                 1 => arb_table().prop_map(RichBlock::Table),
             ],
             1..=6,
@@ -164,10 +164,11 @@ fn arb_edit_op() -> impl Strategy<Value = DocEditOp> {
 
 fn apply_edit_op(doc: &mut RichDocument, op: &DocEditOp) {
     match op {
-        DocEditOp::AppendParagraph(p) => doc.blocks.push(RichBlock::Paragraph(p.clone())),
+        DocEditOp::AppendParagraph(p) => doc.blocks.push(RichBlock::Paragraph(Box::new(p.clone()))),
         DocEditOp::InsertParagraphAt { index, para } => {
             let pos = (*index).min(doc.blocks.len());
-            doc.blocks.insert(pos, RichBlock::Paragraph(para.clone()));
+            doc.blocks
+                .insert(pos, RichBlock::Paragraph(Box::new(para.clone())));
         }
         DocEditOp::DeleteBlock { index } => {
             if doc.blocks.len() > 1 {

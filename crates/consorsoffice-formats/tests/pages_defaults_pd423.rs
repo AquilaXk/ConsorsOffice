@@ -19,10 +19,10 @@ fn pages_write_preserves_rich_defaults_spacing_and_alignment_on_body_style() {
             line_240ths: 360, // 150%
             tab_stop_twips: 720,
         }),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("기본 문단 본문")],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
 
@@ -57,10 +57,10 @@ fn pages_write_clamps_extreme_defaults_and_keeps_none_clean() {
             line_240ths: 99_999,
             tab_stop_twips: 999_999,
         }),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("경계 문단")],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let bytes = UniversalFormatConverter::encode_rich(&hostile, DocumentFormat::Pages, None)

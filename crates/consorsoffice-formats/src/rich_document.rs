@@ -561,7 +561,7 @@ impl RichParagraph {
 /// One block of a [`RichDocument`], in document order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RichBlock {
-    Paragraph(RichParagraph),
+    Paragraph(Box<RichParagraph>),
     /// Table rows of final cell text (formula cells already replaced by their values) and its
     /// merged regions.
     Table(RichTable),
@@ -809,10 +809,10 @@ mod tests {
         let doc = RichDocument {
             title: "t".into(),
             blocks: vec![
-                RichBlock::Paragraph(RichParagraph {
+                RichBlock::Paragraph(Box::new(RichParagraph {
                     runs: vec![RichRun::plain("가"), RichRun::plain("나")],
                     ..RichParagraph::default()
-                }),
+                })),
                 RichBlock::Table(grid(&[&["1"]]).into()),
             ],
             ..RichDocument::default()

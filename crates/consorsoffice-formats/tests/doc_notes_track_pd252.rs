@@ -68,7 +68,7 @@ fn sample_annotated_doc() -> RichDocument {
             },
         ],
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![
                     RichRun::plain("본문 "),
                     RichRun {
@@ -91,8 +91,8 @@ fn sample_annotated_doc() -> RichDocument {
                     RichRun::plain(" 끝."),
                 ],
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![
                     RichRun {
                         text: "범위 메모 대상".to_string(),
@@ -112,7 +112,7 @@ fn sample_annotated_doc() -> RichDocument {
                     },
                 ],
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         ..RichDocument::default()
     }
@@ -419,7 +419,7 @@ fn validation_helpers_deduplicate_and_coalescing_never_merges_distinct_notes_com
                 text: "무시".to_string(),
             },
         ],
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![
                 RichRun {
                     script: RichScript::Superscript,
@@ -443,7 +443,7 @@ fn validation_helpers_deduplicate_and_coalescing_never_merges_distinct_notes_com
                 },
             ],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
 
@@ -629,41 +629,42 @@ fn docx_and_odt_notes_track_roundtrip_benchmark() {
             date: "2026-11-19T11:00:00Z".to_string(),
             text: format!("검토 메모 #{i}"),
         });
-        doc.blocks.push(RichBlock::Paragraph(RichParagraph {
-            runs: vec![
-                RichRun {
-                    text: format!("단락 {i} "),
-                    comment_id: Some(i + 10),
-                    ..RichRun::default()
-                },
-                RichRun {
-                    text: "추가".to_string(),
-                    revision: Some(RichRevision {
-                        id: i * 2,
-                        kind: RichRevisionKind::Insert,
-                        author: "작성자".to_string(),
-                        date: "2026-11-19T11:00:00Z".to_string(),
-                    }),
-                    ..RichRun::default()
-                },
-                RichRun {
-                    text: "삭제".to_string(),
-                    revision: Some(RichRevision {
-                        id: i * 2 + 1,
-                        kind: RichRevisionKind::Delete,
-                        author: "작성자".to_string(),
-                        date: "2026-11-19T11:01:00Z".to_string(),
-                    }),
-                    ..RichRun::default()
-                },
-                RichRun {
-                    script: RichScript::Superscript,
-                    note_ref: Some((RichNoteKind::Footnote, i)),
-                    ..RichRun::default()
-                },
-            ],
-            ..RichParagraph::default()
-        }));
+        doc.blocks
+            .push(RichBlock::Paragraph(Box::new(RichParagraph {
+                runs: vec![
+                    RichRun {
+                        text: format!("단락 {i} "),
+                        comment_id: Some(i + 10),
+                        ..RichRun::default()
+                    },
+                    RichRun {
+                        text: "추가".to_string(),
+                        revision: Some(RichRevision {
+                            id: i * 2,
+                            kind: RichRevisionKind::Insert,
+                            author: "작성자".to_string(),
+                            date: "2026-11-19T11:00:00Z".to_string(),
+                        }),
+                        ..RichRun::default()
+                    },
+                    RichRun {
+                        text: "삭제".to_string(),
+                        revision: Some(RichRevision {
+                            id: i * 2 + 1,
+                            kind: RichRevisionKind::Delete,
+                            author: "작성자".to_string(),
+                            date: "2026-11-19T11:01:00Z".to_string(),
+                        }),
+                        ..RichRun::default()
+                    },
+                    RichRun {
+                        script: RichScript::Superscript,
+                        note_ref: Some((RichNoteKind::Footnote, i)),
+                        ..RichRun::default()
+                    },
+                ],
+                ..RichParagraph::default()
+            })));
     }
 
     let rounds = 40usize;

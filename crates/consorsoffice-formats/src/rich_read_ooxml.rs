@@ -893,7 +893,7 @@ impl DocxWalker {
                         ..ParaState::default()
                     };
                     self.blocks
-                        .push(RichBlock::Paragraph(resolver.finish(zone_state)));
+                        .push(RichBlock::Paragraph(Box::new(resolver.finish(zone_state))));
                 }
             }
             self.blocks.extend(images.into_iter().map(RichBlock::Image));
@@ -946,7 +946,7 @@ impl DocxWalker {
                         }
                     }
                 }
-                self.blocks.push(RichBlock::Paragraph(paragraph));
+                self.blocks.push(RichBlock::Paragraph(Box::new(paragraph)));
                 kept = true;
             }
             self.pending_page_break |= (carried && !kept) || after;

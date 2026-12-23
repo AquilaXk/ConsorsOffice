@@ -42,10 +42,10 @@ pub fn part(bytes: &[u8], path: &str) -> String {
 }
 
 pub fn paragraph(text: &str) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         ..RichParagraph::default()
-    })
+    }))
 }
 
 pub fn doc_of(blocks: Vec<RichBlock>) -> RichDocument {
@@ -99,10 +99,10 @@ fn runs_of(doc: &RichDocument, block: usize) -> Vec<RichRun> {
 }
 
 fn paragraph_of(runs: Vec<RichRun>) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 // ---- fields: date, time, cross reference, caption number
@@ -333,7 +333,7 @@ fn a_bookmark_that_ends_in_an_otherwise_empty_paragraph_keeps_its_end() {
 
 #[test]
 fn a_caption_paragraph_is_the_caption_style_with_a_numbering_field() {
-    let doc = doc_of(vec![RichBlock::Paragraph(RichParagraph {
+    let doc = doc_of(vec![RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![
             run("그림 "),
             coded("1", "SEQ 그림 \\* ARABIC"),
@@ -341,7 +341,7 @@ fn a_caption_paragraph_is_the_caption_style_with_a_numbering_field() {
         ],
         caption: true,
         ..RichParagraph::default()
-    })]);
+    }))]);
     let bytes = encode(&doc, DocumentFormat::Docx);
     assert!(part(&bytes, "word/document.xml").contains("<w:pStyle w:val=\"Caption\"/>"));
     assert!(part(&bytes, "word/styles.xml").contains("w:styleId=\"Caption\""));
@@ -359,11 +359,11 @@ fn a_caption_paragraph_is_the_caption_style_with_a_numbering_field() {
 #[test]
 fn section_breaks_keep_how_each_next_section_begins() {
     let with = |text: &str, kind: Option<RichSectionBreak>| {
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![run(text)],
             section_break: kind,
             ..RichParagraph::default()
-        })
+        }))
     };
     let doc = doc_of(vec![
         with("첫 구역", Some(RichSectionBreak::Continuous)),
@@ -781,11 +781,11 @@ fn a_header_row_below_a_body_row_is_not_a_header_row_and_a_hostile_count_is_cut(
 fn a_save_to_a_format_without_them_counts_the_word_style_items_it_leaves_out() {
     let mut doc = doc_of(vec![
         paragraph_of(vec![coded("2026-11-28", "DATE"), run(" 끝")]),
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![run("구역")],
             section_break: Some(RichSectionBreak::NextPage),
             ..RichParagraph::default()
-        }),
+        })),
         table_of(2, 1),
     ]);
     doc.page_frame.watermark = Some("초안".to_string());

@@ -12,13 +12,13 @@ use consorsoffice_formats::{
 const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
 
 fn item(text: &str, kind: RichListKind, level: u8, number: Option<RichListNumber>) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         list: Some(kind),
         list_level: level,
         list_number: number,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn number(format: RichNumberFormat, enclosure: RichNumberEnclosure) -> Option<RichListNumber> {
@@ -73,10 +73,10 @@ fn written_list_levels_and_number_formats_read_back() {
         item("점", RichListKind::Bullet, 0, None),
         item("점 하위", RichListKind::Bullet, 1, None),
         item("점 하위 둘째", RichListKind::Bullet, 2, None),
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문")],
             ..RichParagraph::default()
-        }),
+        })),
         item("첫째", RichListKind::Ordered, 0, None),
         item(
             "첫째의 하위",

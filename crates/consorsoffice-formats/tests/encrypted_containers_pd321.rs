@@ -298,12 +298,12 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
     // Valid Pages document with explicit false flags in XML and binary plists must decode normally.
     let valid_model = consorsoffice_formats::RichDocument {
         title: "Normal".to_string(),
-        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(
+        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(Box::new(
             consorsoffice_formats::RichParagraph {
                 runs: vec![consorsoffice_formats::RichRun::plain("Body text")],
                 ..Default::default()
             },
-        )],
+        ))],
         ..Default::default()
     };
     let valid_pages =

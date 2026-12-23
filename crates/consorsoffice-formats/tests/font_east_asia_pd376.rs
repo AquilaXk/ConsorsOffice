@@ -18,10 +18,10 @@ fn run(text: &str, font: Option<&str>, east: Option<&str>) -> RichRun {
 fn document(runs: Vec<RichRun>) -> RichDocument {
     RichDocument {
         title: "글꼴".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     }
 }
@@ -41,7 +41,7 @@ fn fonts_of(doc: &RichDocument, text: &str) -> (Option<String>, Option<String>) 
         .blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .flat_map(|p| p.runs.iter())

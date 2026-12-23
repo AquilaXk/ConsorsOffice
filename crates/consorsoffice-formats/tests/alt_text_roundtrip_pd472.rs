@@ -267,7 +267,7 @@ fn document_textbox_alt_text_roundtrips_through_docx_and_enforces_bounds() {
         },
     });
     let doc = RichDocument {
-        blocks: vec![RichBlock::Paragraph(para)],
+        blocks: vec![RichBlock::Paragraph(Box::new(para))],
         ..RichDocument::default()
     };
     let docx =

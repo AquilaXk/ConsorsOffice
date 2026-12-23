@@ -53,13 +53,13 @@ pub(crate) fn word_document() -> RichDocument {
                 ..RichRun::default()
             });
         }
-        blocks.push(RichBlock::Paragraph(RichParagraph {
+        blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             heading_level: if index.is_multiple_of(50) { 2 } else { 0 },
             section_break: (index % SECTION_EVERY == SECTION_EVERY - 1)
                 .then_some(RichSectionBreak::NextPage),
             ..RichParagraph::default()
-        }));
+        })));
     }
     RichDocument {
         title: "Word 기능 보고서".to_string(),

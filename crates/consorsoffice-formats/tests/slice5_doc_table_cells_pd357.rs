@@ -89,18 +89,18 @@ fn build_doc_with_spacing_and_rich_table() -> RichDocument {
     RichDocument {
         title: "단락간격_표셀서식".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("첫 문단")],
                 space_before_twips: Some(240),
                 space_after_twips: Some(360),
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("최대 간격 경계")],
                 space_before_twips: Some(0),
                 space_after_twips: Some(8000),
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Table(table),
         ],
         ..RichDocument::default()
@@ -130,7 +130,7 @@ fn paragraph_before_after_spacing_survives_docx_and_odt_and_pages_handles_loss_h
             .blocks
             .iter()
             .filter_map(|b| match b {
-                RichBlock::Paragraph(p) => Some(p),
+                RichBlock::Paragraph(p) => Some(p.as_ref()),
                 _ => None,
             })
             .collect();

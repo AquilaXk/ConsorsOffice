@@ -341,18 +341,19 @@ impl Reader {
             let line_spacing = para
                 .sl
                 .and_then(|sl| RichLineSpacing::from_rtf(i64::from(sl), para.slmult));
-            self.blocks.push(RichBlock::Paragraph(RichParagraph {
-                runs,
-                alignment: para.align,
-                heading_level: para.heading,
-                list,
-                task_checked,
-                left_indent_twips,
-                right_indent_twips: para.right_indent,
-                first_line_indent_twips: para.first_line,
-                line_spacing,
-                ..RichParagraph::default()
-            }));
+            self.blocks
+                .push(RichBlock::Paragraph(Box::new(RichParagraph {
+                    runs,
+                    alignment: para.align,
+                    heading_level: para.heading,
+                    list,
+                    task_checked,
+                    left_indent_twips,
+                    right_indent_twips: para.right_indent,
+                    first_line_indent_twips: para.first_line,
+                    line_spacing,
+                    ..RichParagraph::default()
+                })));
         }
         Ok(())
     }

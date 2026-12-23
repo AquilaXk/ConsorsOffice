@@ -298,14 +298,14 @@ fn ingest_compression_gate_and_document_invariants_fail_closed() {
 
     // 3. Engine-layer document invariants reject broken structures.
     let bad_link_doc = RichDocument {
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 text: "xss".to_string(),
                 link: Some("javascript:alert(1)".to_string()),
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     assert!(matches!(
@@ -314,11 +314,11 @@ fn ingest_compression_gate_and_document_invariants_fail_closed() {
     ));
 
     let bad_heading_doc = RichDocument {
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("invalid heading")],
             heading_level: 9,
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     assert!(matches!(
@@ -534,10 +534,10 @@ fn pack_pages_with_multiline_external_image_alt_round_trips_without_url_leak() {
     let doc = RichDocument {
         title: "pages-extimg".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("본문 문단")],
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::ExternalImage(Box::new(ext)),
         ],
         ..RichDocument::default()

@@ -269,10 +269,10 @@ impl Reader<'_> {
             self.text_budget
                 .charge_block(line.len(), "Pages 변경 추적 부록")?;
             self.count_run()?;
-            out.push(RichBlock::Paragraph(RichParagraph {
+            out.push(RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain(line)],
                 ..RichParagraph::default()
-            }));
+            })));
         }
         Ok(out)
     }

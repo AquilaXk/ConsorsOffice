@@ -19,7 +19,7 @@ fn sample() -> RichDocument {
         page_frame: Default::default(),
         title: "배치".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![
                     run("X", RichScript::Normal),
                     run("2", RichScript::Superscript),
@@ -27,20 +27,20 @@ fn sample() -> RichDocument {
                     run("2", RichScript::Subscript),
                 ],
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("들여쓴 문단")],
                 left_indent_twips: Some(720),
                 first_line_indent_twips: Some(360),
                 line_spacing: Some(RichLineSpacing::Multiple(200)),
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("내어쓴 문단")],
                 left_indent_twips: Some(720),
                 first_line_indent_twips: Some(-360),
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         official_agency: None,
         ..RichDocument::default()

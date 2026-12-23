@@ -91,12 +91,12 @@ fn citation_doc() -> RichDocument {
     RichDocument {
         title: "인용".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("본문 "), citation],
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(entry("김철수. (2020). 책 이름. 한빛.")),
-            RichBlock::Paragraph(entry("이영희. (2019). 다른 책. 새벽.")),
+            })),
+            RichBlock::Paragraph(Box::new(entry("김철수. (2020). 책 이름. 한빛."))),
+            RichBlock::Paragraph(Box::new(entry("이영희. (2019). 다른 책. 새벽."))),
         ],
         bibliography: Some(RichBibliography {
             style: "APA".to_string(),
@@ -143,7 +143,7 @@ fn a_citation_and_the_bibliography_block_come_back() {
         .blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) if p.toc == Some(RichToc::Entry(1)) => Some(p),
+            RichBlock::Paragraph(p) if p.toc == Some(RichToc::Entry(1)) => Some(p.as_ref()),
             _ => None,
         })
         .collect();
@@ -340,7 +340,7 @@ fn a_hostile_citation_instruction_is_not_a_field() {
 #[test]
 fn a_document_without_sources_writes_no_custom_part() {
     let doc = RichDocument {
-        blocks: vec![RichBlock::Paragraph(paragraph("본문"))],
+        blocks: vec![RichBlock::Paragraph(Box::new(paragraph("본문")))],
         ..RichDocument::default()
     };
     let bytes = encode(&doc);
@@ -389,7 +389,7 @@ fn word_art_is_a_text_box_whose_runs_keep_their_effects() {
         format: Default::default(),
     }];
     let doc = RichDocument {
-        blocks: vec![RichBlock::Paragraph(host)],
+        blocks: vec![RichBlock::Paragraph(Box::new(host))],
         ..RichDocument::default()
     };
     let bytes = encode(&doc);

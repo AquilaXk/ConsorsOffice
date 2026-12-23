@@ -8,12 +8,12 @@ use consorsoffice_formats::{
 };
 
 fn entry(text: &str, toc: RichToc, source: &RichTocSource) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         toc: Some(toc),
         toc_source: Some(Box::new(source.clone())),
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn index_source() -> RichTocSource {
@@ -130,14 +130,14 @@ fn an_instruction_the_reader_does_not_take_makes_no_block() {
 fn a_flood_of_entry_marks_in_a_file_is_bounded_by_the_text_budget() {
     let doc = RichDocument {
         title: "표시".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 text: String::new(),
                 field_code: Some("XE \"가\"".to_string()),
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let bytes = docx(&doc);
@@ -196,13 +196,14 @@ fn a_label_or_an_entry_with_markup_characters_is_escaped_and_round_trips() {
         doc.blocks
             .push(entry("구분", RichToc::Title, &RichTocSource::Headings));
     }
-    doc.blocks.push(RichBlock::Paragraph(RichParagraph {
-        runs: vec![RichRun {
-            field_code: Some("XE \"A&B <b> </w:instrText>\"".to_string()),
-            ..RichRun::default()
-        }],
-        ..RichParagraph::default()
-    }));
+    doc.blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun {
+                field_code: Some("XE \"A&B <b> </w:instrText>\"".to_string()),
+                ..RichRun::default()
+            }],
+            ..RichParagraph::default()
+        })));
     let bytes = docx(&doc);
     let xml = document_xml(&bytes);
     assert_eq!(

@@ -18,10 +18,10 @@ fn run(text: &str, advanced: CharAdvanced) -> RichRun {
 fn document(runs: Vec<RichRun>) -> RichDocument {
     RichDocument {
         title: "OpenType".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     }
 }
@@ -40,7 +40,7 @@ fn advanced_of(doc: &RichDocument) -> Vec<(String, CharAdvanced)> {
     doc.blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .flat_map(|p| p.runs.iter())

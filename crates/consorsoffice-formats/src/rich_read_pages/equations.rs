@@ -300,10 +300,10 @@ impl Reader<'_> {
                     PageImage::Skipped(_) => {
                         if let Some(text) = payload.text {
                             self.text_budget.charge(text.len(), "Pages 방정식 텍스트")?;
-                            return Ok(vec![RichBlock::Paragraph(RichParagraph {
+                            return Ok(vec![RichBlock::Paragraph(Box::new(RichParagraph {
                                 runs: vec![RichRun::plain(text)],
                                 ..RichParagraph::default()
-                            })]);
+                            }))]);
                         }
                         let label = if floating {
                             "쪽 위의 개체: 방정식"
@@ -328,10 +328,10 @@ impl Reader<'_> {
         let msg = Message::parse(&obj.payload)?;
         if let Some(text) = standalone_equation_text(&msg)? {
             self.text_budget.charge(text.len(), "Pages 방정식 텍스트")?;
-            return Ok(vec![RichBlock::Paragraph(RichParagraph {
+            return Ok(vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain(text)],
                 ..RichParagraph::default()
-            })]);
+            }))]);
         }
         if floating {
             self.skip("쪽 위의 개체: 방정식(형식 2015)");

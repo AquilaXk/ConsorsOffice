@@ -10,20 +10,20 @@ use consorsoffice_formats::{
 };
 
 fn item(text: &str, kind: RichListKind, level: u8, number: Option<RichListNumber>) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         list: Some(kind),
         list_level: level,
         list_number: number,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn body(text: &str) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn parenthesized_latin() -> RichListNumber {

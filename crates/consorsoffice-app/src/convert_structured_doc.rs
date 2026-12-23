@@ -118,7 +118,7 @@ pub(crate) fn slides_to_document(slides: &[SlideTriple], title: &str) -> RichDoc
         if text.trim().is_empty() {
             return;
         }
-        blocks.push(RichBlock::Paragraph(RichParagraph {
+        blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 italic,
                 ..RichRun::plain(text)
@@ -126,7 +126,7 @@ pub(crate) fn slides_to_document(slides: &[SlideTriple], title: &str) -> RichDoc
             heading_level,
             list,
             ..RichParagraph::default()
-        }));
+        })));
     };
     for (slide_title, bullets, notes) in slides {
         push(slide_title, SLIDE_TITLE_HEADING_LEVEL, None, false);
@@ -154,7 +154,7 @@ pub(crate) fn slide_deck_to_document(deck: &RichSlideDeck, title: &str) -> RichD
         if text.trim().is_empty() {
             return;
         }
-        blocks.push(RichBlock::Paragraph(RichParagraph {
+        blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 italic,
                 ..RichRun::plain(text)
@@ -162,7 +162,7 @@ pub(crate) fn slide_deck_to_document(deck: &RichSlideDeck, title: &str) -> RichD
             heading_level,
             list,
             ..RichParagraph::default()
-        }));
+        })));
     };
     for slide in &deck.slides {
         push_line(
@@ -192,7 +192,7 @@ pub(crate) fn slide_deck_to_document(deck: &RichSlideDeck, title: &str) -> RichD
                     } else {
                         0
                     };
-                    blocks.push(RichBlock::Paragraph(RichParagraph {
+                    blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
                         runs: vec![RichRun {
                             bold: *bold,
                             italic: *italic,
@@ -202,7 +202,7 @@ pub(crate) fn slide_deck_to_document(deck: &RichSlideDeck, title: &str) -> RichD
                         }],
                         heading_level: hl,
                         ..RichParagraph::default()
-                    }));
+                    })));
                 }
                 SlideElement::Shape {
                     text,
@@ -212,7 +212,7 @@ pub(crate) fn slide_deck_to_document(deck: &RichSlideDeck, title: &str) -> RichD
                     color,
                     ..
                 } if !text.trim().is_empty() => {
-                    blocks.push(RichBlock::Paragraph(RichParagraph {
+                    blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
                         runs: vec![RichRun {
                             bold: *bold,
                             italic: *italic,
@@ -221,7 +221,7 @@ pub(crate) fn slide_deck_to_document(deck: &RichSlideDeck, title: &str) -> RichD
                             ..RichRun::plain(text)
                         }],
                         ..RichParagraph::default()
-                    }));
+                    })));
                 }
                 SlideElement::Image { image, .. } => {
                     blocks.push(RichBlock::Image(image.clone()));

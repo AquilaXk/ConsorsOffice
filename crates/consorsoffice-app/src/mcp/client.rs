@@ -676,8 +676,10 @@ pub fn discover_local_mcp_tools(documents: &[(&str, &Value)]) -> McpClientSnapsh
     let servers = collect_local_servers(documents);
     let handles: Vec<_> = servers
         .iter()
-        .cloned()
-        .map(|server| thread::spawn(move || discover_server_tools(&server)))
+        .map(|server| {
+            let server = server.clone();
+            thread::spawn(move || discover_server_tools(&server))
+        })
         .collect();
     let mut server_statuses = Vec::with_capacity(servers.len());
     let mut tools = Vec::new();
@@ -818,7 +820,7 @@ pub fn call_local_mcp_tool(
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_dir(tag: &str) -> PathBuf {
@@ -950,7 +952,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn write_fake_server(dir: &PathBuf, mode: &str) -> PathBuf {
+    fn write_fake_server(dir: &Path, mode: &str) -> PathBuf {
         let script = dir.join("fake-mcp-server.sh");
         let body = match mode {
             "readonly" => r#"#!/bin/sh

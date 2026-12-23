@@ -144,7 +144,7 @@ fn body_paragraphs(doc: &RichDocument) -> Vec<&RichParagraph> {
     doc.blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) if p.frame_copy.is_none() => Some(p),
+            RichBlock::Paragraph(p) if p.frame_copy.is_none() => Some(p.as_ref()),
             _ => None,
         })
         .collect()
@@ -154,7 +154,7 @@ fn all_paragraphs(doc: &RichDocument) -> Vec<&RichParagraph> {
     doc.blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .collect()
@@ -387,14 +387,14 @@ fn build_full_feature_document() -> RichDocument {
 
     let mut blocks: Vec<RichBlock> = (1..=6u8)
         .map(|lvl| {
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 heading_level: lvl,
                 ..para_plain(&format!("Heading {lvl}"))
-            })
+            }))
         })
         .collect();
     blocks.extend([
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             alignment: Some(RichAlignment::Center),
             left_indent_twips: Some(720),
             right_indent_twips: Some(360),
@@ -434,15 +434,15 @@ fn build_full_feature_document() -> RichDocument {
                 },
             ],
             ..RichParagraph::default()
-        }),
-        RichBlock::Paragraph(RichParagraph {
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             alignment: Some(RichAlignment::Right),
             line_spacing: Some(RichLineSpacing::AtLeast(360)),
             list: Some(RichListKind::Bullet),
             list_level: 1,
             ..para_plain("Bullet nested")
-        }),
-        RichBlock::Paragraph(RichParagraph {
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             alignment: Some(RichAlignment::Justify),
             line_spacing: Some(RichLineSpacing::Exact(280)),
             list: Some(RichListKind::Ordered),
@@ -457,7 +457,7 @@ fn build_full_feature_document() -> RichDocument {
                 gap_twips: 360,
             }),
             ..para_plain("Ordered two-column")
-        }),
+        })),
         RichBlock::Image(png.clone()),
         RichBlock::Image(png),
         RichBlock::Image(jpeg),

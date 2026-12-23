@@ -10,11 +10,11 @@ use consorsoffice_formats::{
 fn headings_docx(count: usize, text: &str) -> Vec<u8> {
     let blocks = (0..count)
         .map(|_| {
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain(text)],
                 heading_level: 1,
                 ..RichParagraph::default()
-            })
+            }))
         })
         .collect();
     let doc = RichDocument {

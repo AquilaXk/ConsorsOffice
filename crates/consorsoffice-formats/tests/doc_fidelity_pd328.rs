@@ -59,10 +59,10 @@ fn decode_doc(bytes: &[u8], name: &str) -> RichDocument {
 fn minimal_docx(document_xml: &str) -> Vec<u8> {
     let base_doc = RichDocument {
         title: "테스트".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("placeholder")],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let bytes = UniversalFormatConverter::encode_rich(&base_doc, DocumentFormat::Docx, None)
@@ -73,10 +73,10 @@ fn minimal_docx(document_xml: &str) -> Vec<u8> {
 fn minimal_odt(content_xml: &str) -> Vec<u8> {
     let base_doc = RichDocument {
         title: "테스트".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("placeholder")],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let bytes = UniversalFormatConverter::encode_rich(&base_doc, DocumentFormat::Odt, None)
@@ -204,16 +204,16 @@ fn docx_and_odt_line_spacing_rounding_explicit_100_and_fixed_lengths() {
     let rt_doc = RichDocument {
         title: "줄간격".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("108")],
                 line_spacing: Some(RichLineSpacing::Multiple(108)),
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("100")],
                 line_spacing: Some(RichLineSpacing::Multiple(100)),
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         ..RichDocument::default()
     };
@@ -460,7 +460,7 @@ fn docx_landscape_and_bound_tables_scale_tbl_grid_to_page_text_width() {
 fn doc_save_loss_reports_comments_revisions_and_first_page_frames_for_doc() {
     let doc = RichDocument {
         title: "DOC 손실".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![
                 RichRun {
                     text: "추가".to_string(),
@@ -486,7 +486,7 @@ fn doc_save_loss_reports_comments_revisions_and_first_page_frames_for_doc() {
                 },
             ],
             ..RichParagraph::default()
-        })],
+        }))],
         comments: vec![
             RichComment {
                 id: 1,
@@ -535,13 +535,13 @@ fn doc_save_loss_reports_comments_revisions_and_first_page_frames_for_doc() {
 fn right_indent_twips_roundtrips_across_docx_odt_hwpx_and_rtf() {
     let doc = RichDocument {
         title: "오른쪽 여백".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             left_indent_twips: Some(360),
             right_indent_twips: Some(720),
             first_line_indent_twips: Some(180),
             runs: vec![RichRun::plain("문단 오른쪽 들여쓰기 확인")],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     for (fmt, name) in [

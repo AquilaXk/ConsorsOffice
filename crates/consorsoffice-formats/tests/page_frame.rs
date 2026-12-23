@@ -45,8 +45,8 @@ fn sample() -> RichDocument {
     RichDocument {
         title: "쪽 틀".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(para(vec![RichRun::plain("본문 첫 문단")], None)),
-            RichBlock::Paragraph(para(vec![RichRun::plain("본문 둘째 문단")], None)),
+            RichBlock::Paragraph(Box::new(para(vec![RichRun::plain("본문 첫 문단")], None))),
+            RichBlock::Paragraph(Box::new(para(vec![RichRun::plain("본문 둘째 문단")], None))),
         ],
         official_agency: None,
         page_frame: RichPageFrame {
@@ -427,10 +427,10 @@ fn hwpx_even_and_odd_headers_and_second_sections_are_reported() {
             header: vec![para(vec![RichRun::plain("양쪽")], None)],
             ..RichPageFrame::default()
         },
-        blocks: vec![RichBlock::Paragraph(para(
+        blocks: vec![RichBlock::Paragraph(Box::new(para(
             vec![RichRun::plain("본문")],
             None,
-        ))],
+        )))],
         ..RichDocument::default()
     };
     let bytes =

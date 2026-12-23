@@ -9,7 +9,7 @@ use consorsoffice_formats::{
 fn document(font: &str, face: Option<&str>) -> RichDocument {
     RichDocument {
         title: "서체".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 text: "가는체".to_string(),
                 font: Some(font.to_string()),
@@ -17,7 +17,7 @@ fn document(font: &str, face: Option<&str>) -> RichDocument {
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     }
 }
@@ -33,7 +33,7 @@ fn fonts_after(doc: &RichDocument, format: DocumentFormat, name: &str) -> Vec<Op
     back.blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .flat_map(|p| p.runs.iter())

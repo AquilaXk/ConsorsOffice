@@ -369,19 +369,19 @@ impl Reader<'_> {
         self.count_run()?;
 
         let mut blocks = Vec::with_capacity(3);
-        blocks.push(RichBlock::Paragraph(RichParagraph {
+        blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain(heading_line)],
             ..RichParagraph::default()
-        }));
+        })));
         blocks.push(RichBlock::Table(RichTable::new(grid_out)));
         if let Some(cap) = caption.filter(|c| title.as_deref() != Some(c.as_str())) {
             self.text_budget
                 .charge_block(cap.len(), "Pages 차트 설명")?;
             self.count_run()?;
-            blocks.push(RichBlock::Paragraph(RichParagraph {
+            blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain(cap)],
                 ..RichParagraph::default()
-            }));
+            })));
         }
         Ok(blocks)
     }

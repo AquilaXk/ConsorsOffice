@@ -241,7 +241,7 @@ pub(crate) fn laid_document_pages(
     for (i, chunk) in chunks.iter().enumerate() {
         let mut canvas = Canvas::new(w, h);
         let page_image = print_background
-            .then(|| frame.page_image.as_ref())
+            .then_some(frame.page_image.as_ref())
             .flatten()
             .and_then(crate::pdf_image::pdf_image_object);
         draw_page_look(

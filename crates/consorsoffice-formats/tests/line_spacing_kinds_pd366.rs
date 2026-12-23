@@ -24,11 +24,11 @@ fn document(spacings: &[Option<RichLineSpacing>]) -> RichDocument {
             .iter()
             .enumerate()
             .map(|(i, spacing)| {
-                RichBlock::Paragraph(RichParagraph {
+                RichBlock::Paragraph(Box::new(RichParagraph {
                     runs: vec![RichRun::plain(format!("문단 {i}"))],
                     line_spacing: *spacing,
                     ..RichParagraph::default()
-                })
+                }))
             })
             .collect(),
         ..RichDocument::default()
@@ -172,10 +172,10 @@ fn docx_with(spacing_attrs: &str) -> Vec<u8> {
     );
     let doc = RichDocument {
         title: "x".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("x")],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap();

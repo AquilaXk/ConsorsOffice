@@ -64,7 +64,7 @@ fn body_paragraphs(doc: &RichDocument) -> Vec<&RichParagraph> {
     doc.blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) if p.frame_copy.is_none() => Some(p),
+            RichBlock::Paragraph(p) if p.frame_copy.is_none() => Some(p.as_ref()),
             _ => None,
         })
         .collect()
@@ -74,7 +74,7 @@ fn all_paragraphs(doc: &RichDocument) -> Vec<&RichParagraph> {
     doc.blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .collect()

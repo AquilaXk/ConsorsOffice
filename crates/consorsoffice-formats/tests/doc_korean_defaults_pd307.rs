@@ -15,7 +15,10 @@ use consorsoffice_formats::{
 fn default_doc(paragraphs: Vec<RichParagraph>) -> RichDocument {
     RichDocument {
         title: "한국어 기본 문서".to_string(),
-        blocks: paragraphs.into_iter().map(RichBlock::Paragraph).collect(),
+        blocks: paragraphs
+            .into_iter()
+            .map(|p| RichBlock::Paragraph(Box::new(p)))
+            .collect(),
         official_agency: None,
         ..RichDocument::default()
     }
@@ -124,19 +127,20 @@ fn docx_settings_emits_ct_settings_elements_in_schema_sequence_order() {
     };
     doc.page_frame.even_odd_different = true;
     doc.track_changes = true;
-    doc.blocks.push(RichBlock::Paragraph(RichParagraph {
-        runs: vec![RichRun {
-            text: "검토 추적".to_string(),
-            revision: Some(consorsoffice_formats::RichRevision {
-                id: 1,
-                kind: consorsoffice_formats::RichRevisionKind::Insert,
-                author: "편집자".to_string(),
-                date: String::new(),
-            }),
-            ..RichRun::default()
-        }],
-        ..RichParagraph::default()
-    }));
+    doc.blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun {
+                text: "검토 추적".to_string(),
+                revision: Some(consorsoffice_formats::RichRevision {
+                    id: 1,
+                    kind: consorsoffice_formats::RichRevisionKind::Insert,
+                    author: "편집자".to_string(),
+                    date: String::new(),
+                }),
+                ..RichRun::default()
+            }],
+            ..RichParagraph::default()
+        })));
 
     let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
         .expect("encode docx");
@@ -211,10 +215,11 @@ fn odt_writes_korean_defaults_in_manifest_styles_and_content() {
 #[test]
 fn rtf_writes_korean_defaults_and_roundtrips_tabs_with_boundaries() {
     let mut doc = plain_doc();
-    doc.blocks.push(RichBlock::Paragraph(RichParagraph {
-        runs: vec![RichRun::plain("a\tbc\t\td")],
-        ..RichParagraph::default()
-    }));
+    doc.blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun::plain("a\tbc\t\td")],
+            ..RichParagraph::default()
+        })));
     let bytes =
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Rtf, None).expect("encode rtf");
     let raw = String::from_utf8(bytes.clone()).expect("utf8 rtf");
@@ -254,10 +259,10 @@ fn rtf_writes_korean_defaults_and_roundtrips_tabs_with_boundaries() {
     let parsed = decode_doc(probe.as_bytes(), "tab_boundary.rtf");
     assert_eq!(
         parsed.blocks,
-        vec![RichBlock::Paragraph(RichParagraph {
+        vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("\tfoo\t\tbar")],
             ..RichParagraph::default()
-        })]
+        }))]
     );
 }
 
@@ -335,10 +340,10 @@ fn custom_landscape_margins_and_duplex_binding_roundtrip_across_docx_odt_and_rtf
     };
     let doc = RichDocument {
         title: "사용자 용지".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("내용")],
             ..RichParagraph::default()
-        })],
+        }))],
         page_frame: RichPageFrame {
             paper: Some(RichPaper {
                 width: 16_838,

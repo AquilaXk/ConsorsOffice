@@ -146,20 +146,20 @@ fn per_section_paper_margins_and_borders_round_trip_in_docx_and_odt() {
             ..RichPageFrame::default()
         },
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("1구역 본문")],
                 section_break: Some(RichSectionBreak::NextPage),
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("2구역 가로 본문")],
                 section_break: Some(RichSectionBreak::NextPage),
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("3구역 테두리 없음")],
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         ..RichDocument::default()
     };
@@ -221,7 +221,7 @@ fn docx_text_box_emits_mc_alternate_content_with_wps_choice_and_vml_fallback() {
     };
     para.word.text_boxes.push(tb);
     let doc = RichDocument {
-        blocks: vec![RichBlock::Paragraph(para)],
+        blocks: vec![RichBlock::Paragraph(Box::new(para))],
         ..RichDocument::default()
     };
     let bytes =
@@ -317,10 +317,10 @@ fn docx_native_chart_writes_chart_xml_and_round_trips_losslessly() {
     };
     let doc = RichDocument {
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("보고서 본문")],
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Chart(Box::new(chart.clone())),
         ],
         ..RichDocument::default()
@@ -422,15 +422,15 @@ fn section_0_override_only_and_docx_missing_sec0_paper_and_odt_first_para_master
             ..RichPageFrame::default()
         },
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("1구역 가로+테두리")],
                 section_break: Some(RichSectionBreak::NextPage),
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("2구역 세로+무테두리")],
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         ..RichDocument::default()
     };
@@ -814,22 +814,22 @@ fn odt_per_section_empty_first_para_toc_non_para_starts_and_parent_master_inheri
             ..RichPageFrame::default()
         },
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("1구역")],
                 section_break: Some(RichSectionBreak::NextPage),
                 ..RichParagraph::default()
-            }),
+            })),
             sec1_block,
         ],
         ..RichDocument::default()
     };
 
     // 2a. TOC start
-    let toc_doc = make_doc(RichBlock::Paragraph(RichParagraph {
+    let toc_doc = make_doc(RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain("목차")],
         toc: Some(consorsoffice_formats::RichToc::Title),
         ..RichParagraph::default()
-    }));
+    })));
     let toc_odt = UniversalFormatConverter::encode_rich(&toc_doc, DocumentFormat::Odt, None)
         .expect("toc odt");
     let (toc_back, _) = decode_rich(&toc_odt, "toc_sec.odt");

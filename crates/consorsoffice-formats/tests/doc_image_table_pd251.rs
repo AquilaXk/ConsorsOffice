@@ -18,10 +18,10 @@ use consorsoffice_formats::{
 use image_fixture::{make_jpeg, make_png};
 
 fn para(text: &str) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn edge(kind: TableBorderKind, rgb: u32) -> TableBorderEdge {

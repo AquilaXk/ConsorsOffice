@@ -152,10 +152,10 @@ mod write_options {
         RichDocument {
             page_frame: Default::default(),
             title: "옵션".to_string(),
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("본문 한 줄")],
                 ..RichParagraph::default()
-            })],
+            }))],
             official_agency: None,
             ..RichDocument::default()
         }

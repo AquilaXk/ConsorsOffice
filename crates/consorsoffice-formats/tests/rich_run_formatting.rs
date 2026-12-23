@@ -34,7 +34,7 @@ fn sample() -> RichDocument {
         page_frame: Default::default(),
         title: "런 서식".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![
                     RichRun::plain("앞 문장 "),
                     styled("강조 구간"),
@@ -42,11 +42,11 @@ fn sample() -> RichDocument {
                     custom_highlight("다른 구간"),
                 ],
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("서식 없는 문단")],
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         official_agency: None,
         ..RichDocument::default()
@@ -135,17 +135,17 @@ fn rtf_plain_text_and_tables_still_decode_after_the_run_reader() {
         page_frame: Default::default(),
         title: "표".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("가 {중괄호} \\ 역슬래시 한글")],
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Table(
                 vec![vec!["a".into(), "b".into()], vec!["1".into(), "2".into()]].into(),
             ),
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("끝")],
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         official_agency: None,
         ..RichDocument::default()
@@ -159,7 +159,7 @@ fn heading_runs_keep_only_explicit_size_overrides() {
     let doc = RichDocument {
         page_frame: Default::default(),
         title: "제목".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![
                 RichRun::plain("기본 크기 "),
                 RichRun {
@@ -170,7 +170,7 @@ fn heading_runs_keep_only_explicit_size_overrides() {
             ],
             heading_level: 2,
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         ..RichDocument::default()
     };

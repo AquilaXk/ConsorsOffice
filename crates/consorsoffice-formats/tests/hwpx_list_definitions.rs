@@ -9,11 +9,11 @@ use consorsoffice_formats::{
 };
 
 fn item(kind: RichListKind, text: &str) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         list: Some(kind),
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn header_of(blocks: Vec<RichBlock>) -> String {
@@ -59,10 +59,10 @@ fn an_ordered_item_refers_to_a_numbering_definition() {
 
 #[test]
 fn a_document_without_lists_defines_neither() {
-    let header = header_of(vec![RichBlock::Paragraph(RichParagraph {
+    let header = header_of(vec![RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain("본문")],
         ..RichParagraph::default()
-    })]);
+    }))]);
     assert!(!header.contains("<hh:bullets"));
     assert!(header.contains("<hh:numberings itemCnt=\"1\"><hh:numbering id=\"1\""));
     assert!(header.contains("<hh:heading type=\"NONE\" idRef=\"0\" level=\"0\"/>"));
@@ -71,13 +71,13 @@ fn a_document_without_lists_defines_neither() {
 #[test]
 fn hwpx_writes_and_roundtrips_list_levels_number_formats_and_separate_runs() {
     let nested = |kind, level, num: Option<(RichNumberFormat, RichNumberEnclosure)>, text: &str| {
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain(text)],
             list: Some(kind),
             list_level: level,
             list_number: num.map(|(format, enclosure)| RichListNumber { format, enclosure }),
             ..RichParagraph::default()
-        })
+        }))
     };
     let blocks = vec![
         nested(RichListKind::Bullet, 0, None, "점 0"),
@@ -102,10 +102,10 @@ fn hwpx_writes_and_roundtrips_list_levels_number_formats_and_separate_runs() {
             )),
             "일-가",
         ),
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문")],
             ..RichParagraph::default()
-        }),
+        })),
         nested(
             RichListKind::Ordered,
             0,

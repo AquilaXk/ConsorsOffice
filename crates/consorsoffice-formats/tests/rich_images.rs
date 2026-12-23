@@ -11,15 +11,15 @@ mod image_fixture;
 use image_fixture::{make_jpeg, make_png, png_chunk, PNG_SIGNATURE};
 
 fn doc_with(images: Vec<RichImage>) -> RichDocument {
-    let mut blocks = vec![RichBlock::Paragraph(RichParagraph {
+    let mut blocks = vec![RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain("앞 문단")],
         ..RichParagraph::default()
-    })];
+    }))];
     blocks.extend(images.into_iter().map(RichBlock::Image));
-    blocks.push(RichBlock::Paragraph(RichParagraph {
+    blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain("뒤 문단")],
         ..RichParagraph::default()
-    }));
+    })));
     RichDocument {
         page_frame: Default::default(),
         title: "그림".to_string(),

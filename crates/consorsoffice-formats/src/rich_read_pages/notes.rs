@@ -34,11 +34,11 @@ fn frame_copies(mut blocks: Vec<RichBlock>) -> Vec<RichBlock> {
 }
 
 fn heading(text: &str) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         heading_level: APPENDIX_HEADING_LEVEL,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 /// A converted nested storage and what converting it cost. Footnote marks and anchored shapes name
@@ -154,10 +154,10 @@ impl Reader<'_> {
                 }
                 _ => blocks.insert(
                     0,
-                    RichBlock::Paragraph(RichParagraph {
+                    RichBlock::Paragraph(Box::new(RichParagraph {
                         runs: lead,
                         ..RichParagraph::default()
-                    }),
+                    })),
                 ),
             }
             out.extend(blocks);
@@ -179,10 +179,10 @@ impl Reader<'_> {
             .comment_texts(body)?
             .into_iter()
             .map(|text| {
-                RichBlock::Paragraph(RichParagraph {
+                RichBlock::Paragraph(Box::new(RichParagraph {
                     runs: vec![RichRun::plain(text)],
                     ..RichParagraph::default()
-                })
+                }))
             })
             .collect();
         let changes = self.tracked_change_blocks(body)?;

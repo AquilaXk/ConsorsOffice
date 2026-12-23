@@ -15,6 +15,21 @@ test("check-prepush runs the Quick Look locked metadata check and the WebKit HWP
   assert.equal(webkit.env.EO_ONLY, "hwp-sort");
 });
 
+test("check-prepush runs the CI clippy workspace gate with -D warnings by default", () => {
+  const clippy = buildSteps().find((step) => step.name === "Rust clippy");
+  assert.ok(clippy, "Rust clippy step is present");
+  assert.deepEqual(clippy.args, [
+    "clippy",
+    "--workspace",
+    "--exclude",
+    "consorsoffice-desktop",
+    "--all-targets",
+    "--",
+    "-D",
+    "warnings",
+  ]);
+});
+
 test("check-prepush skip flags drop the matching steps and parseArgs rejects unknown options", () => {
   const names = buildSteps({ skipHygiene: true, skipNode: true, skipQuicklook: true, skipRust: true, skipSemgrep: true, skipWebkit: true }).map((step) => step.name);
   assert.deepEqual(names, []);

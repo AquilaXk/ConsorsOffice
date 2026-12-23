@@ -73,10 +73,10 @@ fn iwa_records(bytes: &[u8]) -> Vec<IwaRecord> {
 fn hwpx_approval_lines_only_emit_when_official_agency_is_non_blank() {
     let plain = RichDocument {
         title: "일반 문서".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("일반 본문")],
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         ..RichDocument::default()
     };
@@ -132,11 +132,11 @@ fn hwpx_all_deleted_paragraph_keeps_empty_run_and_header_always_defines_numberin
         title: "삭제 추적과 기본 번호".to_string(),
         track_changes: true,
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("첫 문단")],
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun {
                     text: "모두 삭제된 링크".to_string(),
                     link: Some("https://example.org/deleted".to_string()),
@@ -144,7 +144,7 @@ fn hwpx_all_deleted_paragraph_keeps_empty_run_and_header_always_defines_numberin
                     ..RichRun::default()
                 }],
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         ..RichDocument::default()
     };
@@ -194,7 +194,7 @@ fn hwpx_table_headers_and_notes_roundtrip_without_duplicate_labels() {
             },
         ],
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![
                     RichRun::plain("본문"),
                     RichRun {
@@ -210,7 +210,7 @@ fn hwpx_table_headers_and_notes_roundtrip_without_duplicate_labels() {
                     },
                 ],
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Table(RichTable {
                 header_rows: 1,
                 ..RichTable::new(vec![
@@ -285,10 +285,10 @@ fn hwpx_table_headers_and_notes_roundtrip_without_duplicate_labels() {
 fn hwpx_reads_non_percent_line_spacing_with_checked_arithmetic() {
     let base = RichDocument {
         title: "줄간격".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("기준")],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     let bytes =
@@ -385,7 +385,7 @@ fn pages_write_adds_table_geometry_uuid_defaults_and_cell_image_loss_warning() {
         title: "Pages 표 기하·손실".to_string(),
         blocks: vec![
             RichBlock::Table(table),
-            RichBlock::Paragraph(hangul_paren.clone()),
+            RichBlock::Paragraph(Box::new(hangul_paren.clone())),
         ],
         ..RichDocument::default()
     };
@@ -406,7 +406,7 @@ fn pages_write_adds_table_geometry_uuid_defaults_and_cell_image_loss_warning() {
         enclosure: RichNumberEnclosure::Dot,
     });
     let doc_dot_only = RichDocument {
-        blocks: vec![RichBlock::Paragraph(hangul_paren)],
+        blocks: vec![RichBlock::Paragraph(Box::new(hangul_paren))],
         ..doc.clone()
     };
     assert_eq!(pages_write_loss(&doc_dot_only), PagesWriteLoss::default());

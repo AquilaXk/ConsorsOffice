@@ -64,11 +64,11 @@ fn ipc_inspect_document_includes_layout_lint_issues_and_preserves_existing_field
     let doc = RichDocument {
         title: "린트 문서".into(),
         blocks: vec![
-            RichBlock::Paragraph(h1),
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(h1)),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("고객: {{customer_name}}")],
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Image(img),
             RichBlock::Table(tbl),
         ],

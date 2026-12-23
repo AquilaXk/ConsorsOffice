@@ -5,7 +5,7 @@ use consorsoffice_formats::{
 };
 
 fn task_para(text: &str, checked: bool, level: u8, bold: bool) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun {
             text: text.to_string(),
             bold,
@@ -15,25 +15,25 @@ fn task_para(text: &str, checked: bool, level: u8, bold: bool) -> RichBlock {
         task_checked: checked,
         list_level: level,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn sample_task_doc() -> RichDocument {
     RichDocument {
         title: "체크리스트 점검".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 heading_level: 1,
                 runs: vec![RichRun::plain("체크리스트 점검")],
                 ..RichParagraph::default()
-            }),
+            })),
             task_para("요구사항 정의서 검토", true, 0, false),
             task_para("보안 경계 검증", false, 1, true),
             task_para("악의적 입력 차단 테스트", true, 2, false),
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("일반 본문 문단")],
                 ..RichParagraph::default()
-            }),
+            })),
             task_para("배포 전 최종 확인", false, 0, false),
         ],
         ..RichDocument::default()
@@ -53,7 +53,7 @@ fn assert_task_roundtrip(decoded: &RichDocument, max_level: u8) {
         .blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .collect();
@@ -222,11 +222,11 @@ fn hostile_deeply_nested_docx_sdt_fails_closed() {
 fn task_list_multi_format_roundtrip_benchmark() {
     let mut doc = RichDocument {
         title: "체크리스트 벤치마크".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: 1,
             runs: vec![RichRun::plain("체크리스트 벤치마크")],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     for i in 0..40 {

@@ -657,15 +657,12 @@ fn make_column_specs(
     }
 }
 
-fn parse_doc_columns(
-    v: &StrictJsonValue,
-) -> Result<
-    (
-        Option<RichColumns>,
-        Option<Box<[consorsoffice_formats::rich_word_blocks::RichColumnSpec]>>,
-    ),
-    ConsorsOfficeError,
-> {
+type ParsedDocColumns = (
+    Option<RichColumns>,
+    Option<Box<[consorsoffice_formats::rich_word_blocks::RichColumnSpec]>>,
+);
+
+fn parse_doc_columns(v: &StrictJsonValue) -> Result<ParsedDocColumns, ConsorsOfficeError> {
     let obj = as_object(v, "columns")?;
     let count = opt_bounded(obj, "count", 1, 16)?
         .ok_or_else(|| invalid("구조화 저장: 'columns.count'는 1~16 정수여야 합니다."))?
@@ -804,7 +801,9 @@ fn parse_blocks(
         budget.take(1)?;
         let obj = as_object(item, "blocks")?;
         match opt_str(obj, "type")? {
-            Some("paragraph") => blocks.push(RichBlock::Paragraph(parse_paragraph(obj, budget)?)),
+            Some("paragraph") => blocks.push(RichBlock::Paragraph(Box::new(parse_paragraph(
+                obj, budget,
+            )?))),
             Some("table") => blocks.push(RichBlock::Table(convert_structured_table::parse_table(
                 obj,
                 budget,

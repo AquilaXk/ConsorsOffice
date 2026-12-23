@@ -52,16 +52,16 @@ fn assert_approx(actual: Option<f32>, expected: f32, tol: f32, label: &str) {
 
 #[test]
 fn default_pages_package_matches_korean_iso_a4_template() {
-    let mut blocks = vec![RichBlock::Paragraph(RichParagraph {
+    let mut blocks = vec![RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain("본문 가나다")],
         ..RichParagraph::default()
-    })];
+    }))];
     for level in 1..=6u8 {
-        blocks.push(RichBlock::Paragraph(RichParagraph {
+        blocks.push(RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: level,
             runs: vec![RichRun::plain(format!("제목 {level}"))],
             ..RichParagraph::default()
-        }));
+        })));
     }
     let mut doc = RichDocument {
         title: "기본 Pages 문서".to_string(),

@@ -20,10 +20,10 @@ fn double_struck() -> RichDocument {
     };
     RichDocument {
         title: "취소".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![run],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     }
 }

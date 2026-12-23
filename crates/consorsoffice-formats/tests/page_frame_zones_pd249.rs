@@ -45,21 +45,21 @@ fn sample_three_zone_doc() -> RichDocument {
     RichDocument {
         title: "보고서".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("표지 본문")],
                 page_break_before: false,
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("둘째 쪽 본문")],
                 page_break_before: true,
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("셋째 쪽 본문")],
                 page_break_before: true,
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         official_agency: None,
         page_frame: RichPageFrame {
@@ -201,10 +201,10 @@ fn docx_encodes_three_zone_frames_as_ptab_single_paragraph_and_roundtrips() {
 fn stacked_same_alignment_header_lines_remain_separate_paragraphs_in_docx_and_odt() {
     let doc = RichDocument {
         title: "적층".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문")],
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         page_frame: RichPageFrame {
             header: vec![

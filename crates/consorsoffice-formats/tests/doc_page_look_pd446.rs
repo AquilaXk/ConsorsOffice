@@ -60,10 +60,10 @@ fn box_border(l: &RichBorderLine, from_text: bool, effect: RichPageBorderEffect)
 fn doc_with(frame: RichPageFrame) -> RichDocument {
     RichDocument {
         title: "페이지 모양".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문")],
             ..RichParagraph::default()
-        })],
+        }))],
         page_frame: frame,
         ..RichDocument::default()
     }
@@ -215,11 +215,12 @@ fn every_section_of_a_document_carries_the_page_border() {
         None,
         Some(box_border(&single, false, RichPageBorderEffect::None)),
     ));
-    doc.blocks.push(RichBlock::Paragraph(RichParagraph {
-        runs: vec![RichRun::plain("둘째 구역")],
-        section_break: Some(consorsoffice_formats::RichSectionBreak::NextPage),
-        ..RichParagraph::default()
-    }));
+    doc.blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun::plain("둘째 구역")],
+            section_break: Some(consorsoffice_formats::RichSectionBreak::NextPage),
+            ..RichParagraph::default()
+        })));
     doc.blocks.push(doc.blocks[0].clone());
     let document = part(&encode(&doc, DocumentFormat::Docx), "word/document.xml");
     assert!(document.matches("<w:pgBorders").count() >= 2);

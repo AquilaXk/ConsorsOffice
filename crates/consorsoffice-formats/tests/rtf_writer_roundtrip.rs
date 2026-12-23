@@ -44,11 +44,11 @@ fn roundtrip(blocks: Vec<RichBlock>) -> Vec<RichBlock> {
 #[test]
 fn every_paragraph_starts_from_plain_character_state_so_a_heading_size_cannot_leak() {
     let rtf = encode(vec![
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             heading_level: 1,
             ..paragraph(vec![plain("제목")])
-        }),
-        RichBlock::Paragraph(paragraph(vec![plain("본문")])),
+        })),
+        RichBlock::Paragraph(Box::new(paragraph(vec![plain("본문")]))),
     ]);
     let paragraph_lines: Vec<&str> = rtf.lines().filter(|l| l.starts_with("\\pard")).collect();
     assert_eq!(paragraph_lines.len(), 2, "{rtf}");
@@ -70,10 +70,10 @@ fn a_heading_keeps_its_size_after_a_run_with_its_own_format() {
         color: Some("FF0000".to_string()),
         ..RichRun::default()
     };
-    let rtf = encode(vec![RichBlock::Paragraph(RichParagraph {
+    let rtf = encode(vec![RichBlock::Paragraph(Box::new(RichParagraph {
         heading_level: 1,
         ..paragraph(vec![styled, plain("뒤 런")])
-    })]);
+    }))]);
     let line = rtf.lines().find(|l| l.starts_with("\\pard")).unwrap();
     let plain_at = line.find("\\plain ").expect("run format is reset");
     assert!(
@@ -85,7 +85,7 @@ fn a_heading_keeps_its_size_after_a_run_with_its_own_format() {
 #[test]
 fn scripts_indents_line_spacing_and_lists_roundtrip() {
     let blocks = vec![
-        RichBlock::Paragraph(paragraph(vec![
+        RichBlock::Paragraph(Box::new(paragraph(vec![
             plain("H"),
             RichRun {
                 text: "2".to_string(),
@@ -100,28 +100,28 @@ fn scripts_indents_line_spacing_and_lists_roundtrip() {
                 ..RichRun::default()
             },
             plain(" 끝"),
-        ])),
-        RichBlock::Paragraph(RichParagraph {
+        ]))),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             first_line_indent_twips: Some(480),
             left_indent_twips: Some(360),
             line_spacing: Some(RichLineSpacing::Multiple(150)),
             alignment: Some(RichAlignment::Justify),
             ..paragraph(vec![plain("들여쓰기와 줄 간격")])
-        }),
-        RichBlock::Paragraph(RichParagraph {
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             first_line_indent_twips: Some(-240),
             line_spacing: Some(RichLineSpacing::Multiple(115)),
             ..paragraph(vec![plain("내어쓰기")])
-        }),
-        RichBlock::Paragraph(RichParagraph {
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             list: Some(RichListKind::Bullet),
             ..paragraph(vec![plain("글머리표")])
-        }),
-        RichBlock::Paragraph(RichParagraph {
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             list: Some(RichListKind::Ordered),
             ..paragraph(vec![plain("번호 목록")])
-        }),
-        RichBlock::Paragraph(paragraph(vec![plain("일반 문단")])),
+        })),
+        RichBlock::Paragraph(Box::new(paragraph(vec![plain("일반 문단")]))),
     ];
     assert_eq!(roundtrip(blocks.clone()), blocks);
 }
@@ -129,28 +129,28 @@ fn scripts_indents_line_spacing_and_lists_roundtrip() {
 #[test]
 fn lists_are_written_as_a_list_table_and_list_overrides() {
     let rtf = encode(vec![
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             list: Some(RichListKind::Bullet),
             ..paragraph(vec![plain("가")])
-        }),
-        RichBlock::Paragraph(RichParagraph {
+        })),
+        RichBlock::Paragraph(Box::new(RichParagraph {
             list: Some(RichListKind::Ordered),
             ..paragraph(vec![plain("나")])
-        }),
+        })),
     ]);
     assert!(rtf.contains("{\\*\\listtable"), "{rtf}");
     assert!(rtf.contains("{\\*\\listoverridetable"), "{rtf}");
     assert!(rtf.contains("\\ls1\\ilvl0"), "{rtf}");
     assert!(rtf.contains("\\ls2\\ilvl0"), "{rtf}");
-    let plain_doc = encode(vec![RichBlock::Paragraph(paragraph(vec![plain(
-        "목록 없음",
-    )]))]);
+    let plain_doc = encode(vec![RichBlock::Paragraph(Box::new(paragraph(vec![
+        plain("목록 없음"),
+    ])))]);
     assert!(!plain_doc.contains("listtable"), "no list, no list table");
 }
 
 #[test]
 fn format_words_never_leak_into_the_line_based_text_decoder() {
-    let rtf = encode(vec![RichBlock::Paragraph(RichParagraph {
+    let rtf = encode(vec![RichBlock::Paragraph(Box::new(RichParagraph {
         first_line_indent_twips: Some(480),
         left_indent_twips: Some(360),
         line_spacing: Some(RichLineSpacing::Multiple(150)),
@@ -163,7 +163,7 @@ fn format_words_never_leak_into_the_line_based_text_decoder() {
                 ..RichRun::default()
             },
         ])
-    })]);
+    }))]);
     let payload = consorsoffice_formats::RtfCodec::decode(rtf.as_bytes()).unwrap();
     assert_eq!(payload.paragraphs, vec!["물 2".to_string()], "{rtf}");
 }

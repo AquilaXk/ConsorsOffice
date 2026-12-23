@@ -58,15 +58,15 @@ fn blank_and_default_hwpx_match_korean_wordprocessor_defaults() {
     let doc = RichDocument {
         title: "한글 기본값".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("기본 문단")],
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("명시 양쪽정렬")],
                 alignment: Some(RichAlignment::Justify),
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         official_agency: None,
         ..RichDocument::default()
@@ -157,20 +157,20 @@ fn outline_headings_tabs_and_line_breaks_roundtrip_in_rich_and_flat_unpack() {
     let doc = RichDocument {
         title: "개요와 탭".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 heading_level: 1,
                 runs: vec![RichRun::plain("제목 1")],
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 heading_level: 3,
                 runs: vec![RichRun::plain("제목 3")],
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("첫칸\t둘째칸\n다음줄")],
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Table(vec![vec!["셀1\t탭".into(), "셀2\n줄".into()]].into()),
         ],
         official_agency: None,
@@ -234,10 +234,10 @@ fn outline_headings_tabs_and_line_breaks_roundtrip_in_rich_and_flat_unpack() {
 fn reference_a4_height_84186_snaps_to_a4_and_oversized_margins_fail_closed() {
     let doc = RichDocument {
         title: "용지 검증".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문")],
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         ..RichDocument::default()
     };
@@ -287,10 +287,10 @@ fn asymmetric_bottom_and_footer_margins_roundtrip_symmetrically_with_hwpx_margin
     };
     let mut doc = RichDocument {
         title: "비대칭 꼬리말 여백".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문")],
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         ..RichDocument::default()
     };

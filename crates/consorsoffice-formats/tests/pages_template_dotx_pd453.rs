@@ -34,7 +34,7 @@ fn sample() -> RichDocument {
     RichDocument {
         title: "서식".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![
                     RichRun {
                         bold: true,
@@ -43,7 +43,7 @@ fn sample() -> RichDocument {
                     RichRun::plain(" 본문"),
                 ],
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Table(RichTable::new(vec![
                 vec!["가".into(), "나".into()],
                 vec!["다".into(), "라".into()],

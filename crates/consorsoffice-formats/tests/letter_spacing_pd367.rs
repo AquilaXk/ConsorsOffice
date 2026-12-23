@@ -19,10 +19,10 @@ fn run(text: &str, size: Option<u16>, spacing: Option<i16>) -> RichRun {
 fn document(runs: Vec<RichRun>) -> RichDocument {
     RichDocument {
         title: "자간".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs,
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     }
 }
@@ -41,7 +41,7 @@ fn spacings(doc: &RichDocument) -> Vec<(String, Option<i16>)> {
     doc.blocks
         .iter()
         .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p),
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
             _ => None,
         })
         .flat_map(|p| p.runs.iter())
@@ -108,10 +108,10 @@ fn page_number_field_keeps_its_spacing() {
     };
     let doc = RichDocument {
         title: "쪽 번호".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문")],
             ..RichParagraph::default()
-        })],
+        }))],
         page_frame: RichPageFrame {
             footer: vec![RichParagraph {
                 runs: vec![field],
@@ -177,21 +177,21 @@ fn pages_keeps_the_space_before_and_after_a_paragraph() {
     let doc = RichDocument {
         title: "간격".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("앞뒤")],
                 space_before_twips: Some(240),
                 space_after_twips: Some(120),
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("뒤만")],
                 space_after_twips: Some(8000),
                 ..RichParagraph::default()
-            }),
-            RichBlock::Paragraph(RichParagraph {
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("없음")],
                 ..RichParagraph::default()
-            }),
+            })),
         ],
         ..RichDocument::default()
     };

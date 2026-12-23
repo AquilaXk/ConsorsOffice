@@ -33,7 +33,7 @@ fn build_docx_with_body(body_xml: &str) -> Vec<u8> {
 #[test]
 fn docx_text_wrapping_break_clear_all_roundtrips() {
     let doc = RichDocument {
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![
                 RichRun {
                     text: "그림 옆 텍스트".to_string(),
@@ -50,7 +50,7 @@ fn docx_text_wrapping_break_clear_all_roundtrips() {
                 },
             ],
             ..Default::default()
-        })],
+        }))],
         ..Default::default()
     };
 
@@ -206,7 +206,7 @@ fn docx_text_wrapping_break_preserves_comment_and_revision_on_preceding_text() {
 #[test]
 fn text_wrapping_break_exports_cleanly_across_odt_rtf_hwpx_pdf() {
     let doc = RichDocument {
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![
                 RichRun {
                     text: "첫줄".to_string(),
@@ -223,7 +223,7 @@ fn text_wrapping_break_exports_cleanly_across_odt_rtf_hwpx_pdf() {
                 },
             ],
             ..Default::default()
-        })],
+        }))],
         ..Default::default()
     };
     for fmt in [
@@ -329,7 +329,7 @@ fn docx_text_wrapping_break_preserves_hyperlink_and_non_newline_run_text() {
 
     // A RichRun carrying break_clear_all alongside text other than "\n" must not drop its text.
     let mixed = RichDocument {
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![
                 RichRun {
                     text: "앞줄\n뒷줄".to_string(),
@@ -343,7 +343,7 @@ fn docx_text_wrapping_break_preserves_hyperlink_and_non_newline_run_text() {
                 },
             ],
             ..Default::default()
-        })],
+        }))],
         ..Default::default()
     };
     let mixed_bytes =

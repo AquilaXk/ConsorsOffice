@@ -44,10 +44,10 @@ impl Recorder {
         let doc = RichDocument {
             page_frame: Default::default(),
             title: "렌더러".into(),
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("rendered by the host")],
                 ..RichParagraph::default()
-            })],
+            }))],
             official_agency: None,
             ..RichDocument::default()
         };
@@ -163,10 +163,10 @@ fn a_source_file_saved_as_pdf_is_rendered_by_the_host() {
         &RichDocument {
             page_frame: Default::default(),
             title: "파일".into(),
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("원본 문장")],
                 ..RichParagraph::default()
-            })],
+            }))],
             official_agency: None,
             ..RichDocument::default()
         },
@@ -188,10 +188,10 @@ fn source_document() -> RichDocument {
     RichDocument {
         page_frame: Default::default(),
         title: "파일".into(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("원본 문장")],
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         ..RichDocument::default()
     }

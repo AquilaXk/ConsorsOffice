@@ -73,10 +73,10 @@ fn docx_roundtrips_theme_protection_and_image_arrange_metadata() {
     let doc = RichDocument {
         title: "단계4 테스트".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("본문 문단")],
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Image(img),
         ],
         theme: Some(Box::new(sample_theme())),

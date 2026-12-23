@@ -82,7 +82,7 @@ pub(crate) fn plan_lists(blocks: &[RichBlock]) -> ListPlan {
                     if list_kind_of(p) == Some(kind)
                         && (kind != RichListKind::Task || p.task_checked == checked) =>
                 {
-                    Some(p)
+                    Some(p.as_ref())
                 }
                 _ => None,
             })

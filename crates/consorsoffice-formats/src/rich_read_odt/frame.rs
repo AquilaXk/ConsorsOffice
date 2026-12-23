@@ -178,10 +178,11 @@ fn read_border_sides(attrs: &Attrs<'_>, margins: [Option<i32>; 4]) -> [OdtSide; 
     sides
 }
 
+/// Page layouts by style name and `draw:fill-image` declarations by name.
+type OdtLayouts = (HashMap<String, OdtLayout>, HashMap<String, String>);
+
 /// The page layouts of `styles.xml` by name, and the `draw:fill-image` declarations by name.
-fn read_odt_layouts(
-    xml: &str,
-) -> Result<(HashMap<String, OdtLayout>, HashMap<String, String>), ConsorsOfficeError> {
+fn read_odt_layouts(xml: &str) -> Result<OdtLayouts, ConsorsOfficeError> {
     let mut layouts = HashMap::new();
     let mut fill_images = HashMap::new();
     let mut open: Option<(String, OdtLayout)> = None;
@@ -675,20 +676,20 @@ fn apply_odt_section_master_pages(
             } else {
                 blocks.insert(
                     idx,
-                    RichBlock::Paragraph(RichParagraph {
+                    RichBlock::Paragraph(Box::new(RichParagraph {
                         section_break: Some(RichSectionBreak::NextPage),
                         ..RichParagraph::default()
-                    }),
+                    })),
                 );
                 offset += 1;
             }
         } else {
             blocks.insert(
                 idx,
-                RichBlock::Paragraph(RichParagraph {
+                RichBlock::Paragraph(Box::new(RichParagraph {
                     section_break: Some(RichSectionBreak::NextPage),
                     ..RichParagraph::default()
-                }),
+                })),
             );
             offset += 1;
         }

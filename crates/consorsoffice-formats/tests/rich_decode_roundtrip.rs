@@ -24,13 +24,13 @@ fn para(
     heading_level: u8,
     list: Option<RichListKind>,
 ) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs,
         alignment,
         heading_level,
         list,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn table(rows: &[&[&str]]) -> RichBlock {

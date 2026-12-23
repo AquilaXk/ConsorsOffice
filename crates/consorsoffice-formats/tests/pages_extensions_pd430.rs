@@ -21,7 +21,7 @@ fn decode_pages(bytes: &[u8]) -> RichDocument {
 fn mixed_latin_and_hangul_run_splits_to_matching_pages_fonts() {
     let doc = RichDocument {
         title: "한영 혼합".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 text: "Hello 한글 World".to_string(),
                 font: Some("Georgia".to_string()),
@@ -29,7 +29,7 @@ fn mixed_latin_and_hangul_run_splits_to_matching_pages_fonts() {
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })],
+        }))],
         page_frame: RichPageFrame {
             header: vec![RichParagraph {
                 runs: vec![RichRun {
@@ -82,7 +82,7 @@ fn mixed_latin_and_hangul_run_splits_to_matching_pages_fonts() {
 #[test]
 fn oversized_or_blank_east_asian_font_is_rejected_and_flagged_in_loss() {
     let blank_ea = RichDocument {
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 text: "한글".to_string(),
                 font: Some("Arial".to_string()),
@@ -90,14 +90,14 @@ fn oversized_or_blank_east_asian_font_is_rejected_and_flagged_in_loss() {
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     assert_eq!(pages_write_loss(&blank_ea).formats, 1);
 
     let too_long = "가".repeat(80); // 240 UTF-8 bytes > 128 byte cap
     let long_ea = RichDocument {
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun {
                 text: "한글".to_string(),
                 font: Some("Arial".to_string()),
@@ -105,7 +105,7 @@ fn oversized_or_blank_east_asian_font_is_rejected_and_flagged_in_loss() {
                 ..RichRun::default()
             }],
             ..RichParagraph::default()
-        })],
+        }))],
         ..RichDocument::default()
     };
     assert_eq!(pages_write_loss(&long_ea).formats, 1);

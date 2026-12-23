@@ -97,7 +97,7 @@ fn slides_saved_as_a_document_keep_titles_bullets_and_notes_as_structure() {
             .blocks
             .iter()
             .filter_map(|b| match b {
-                RichBlock::Paragraph(p) => Some(p),
+                RichBlock::Paragraph(p) => Some(p.as_ref()),
                 _ => None,
             })
             .collect();

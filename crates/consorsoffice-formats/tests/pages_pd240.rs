@@ -431,10 +431,10 @@ fn section_headers_keep_zone_indices_page_fields_and_first_even_odd_variants() {
     let mut multi_page = doc.clone();
     multi_page.blocks = (0..120)
         .map(|i| {
-            RichBlock::Paragraph(consorsoffice_formats::RichParagraph {
+            RichBlock::Paragraph(Box::new(consorsoffice_formats::RichParagraph {
                 runs: vec![consorsoffice_formats::RichRun::plain(format!("Line {i}"))],
                 ..Default::default()
-            })
+            }))
         })
         .collect();
     let pdf =

@@ -44,10 +44,11 @@ fn docx_w14_text_effects_roundtrip_fill_outline_shadow_glow_reflection() {
         fx,
         ..CharAdvanced::default()
     };
-    doc.blocks.push(RichBlock::Paragraph(RichParagraph {
-        runs: vec![run],
-        ..RichParagraph::default()
-    }));
+    doc.blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![run],
+            ..RichParagraph::default()
+        })));
 
     let decoded = round_trip_docx(&doc);
     let RichBlock::Paragraph(p) = &decoded.blocks[0] else {
@@ -129,10 +130,12 @@ fn docx_floating_image_offsets_and_table_cell_image_layout_roundtrip() {
     let mut r = RichRun::plain("clamp");
     r.advanced.fx.text_outline_color = Some(0x11_2233);
     r.advanced.fx.text_outline_width_qpt = Some(u16::MAX);
-    big_outline.blocks.push(RichBlock::Paragraph(RichParagraph {
-        runs: vec![r],
-        ..RichParagraph::default()
-    }));
+    big_outline
+        .blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![r],
+            ..RichParagraph::default()
+        })));
     let dec = round_trip_docx(&big_outline);
     let RichBlock::Paragraph(p) = &dec.blocks[0] else {
         panic!("expected paragraph");

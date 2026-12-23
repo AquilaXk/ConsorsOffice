@@ -507,7 +507,9 @@ pub(crate) mod table {
     pub const RANGE_ORIGIN: u32 = 1;
     pub const RANGE_SIZE: u32 = 2;
 
-    // Merge owner formula store (model field 47)
+    // Merge owner (model field 47): owner identity in field 1, formula store in field 2.
+    // Local Pages 14.5 table models carry `47.2 { 2 = 0 }` with no pair field 3 (empty store);
+    // non-empty pair layouts and AST nodes have not been observed in a real file.
     pub const OWNER_FORMULA_STORE: u32 = 2;
     pub const OWNER_STORE_PAIRS: u32 = 3;
     pub const OWNER_PAIR_FORMULA: u32 = 2;

@@ -3,9 +3,164 @@
 //! Run with `CONSORSOFFICE_PAGES_SAMPLE=<path> cargo test -p consorsoffice-formats --test
 //! pages_real_sample -- --ignored --nocapture`. Only counts are printed; no document text.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
-use consorsoffice_formats::{DecodedContent, DocumentFormat, RichBlock, UniversalFormatConverter};
+use consorsoffice_formats::pages_package::load_package;
+use consorsoffice_formats::pages_proto::{Message, WireValue};
+use consorsoffice_formats::{
+    DecodedContent, DocumentFormat, RichBlock, RichDocument, RichLineSpacing,
+    UniversalFormatConverter,
+};
+
+#[derive(Default)]
+struct TargetCoverage {
+    model47_wrappers: usize,
+    model47_pairs: usize,
+    model47_nodes: usize,
+    equations_2015: usize,
+    equations_3005_ext: usize,
+    number_attachments_2043: usize,
+    sections: usize,
+    sections_nondefault_flags: usize,
+    header_footer_lists: usize,
+    nonempty_header_footer_zones: usize,
+    chart_types: BTreeSet<u64>,
+    document_columns: usize,
+    legacy_chart_objects: usize,
+    legacy_chart_grids: usize,
+    line_spacing_modes: [usize; 5],
+    other_line_spacing_modes: usize,
+}
+
+fn is_equation_ext(field: u32) -> bool {
+    (100..=103).contains(&field)
+}
+
+fn storage_has_text(pkg: &consorsoffice_formats::pages_package::PagesPackage, id: u64) -> bool {
+    pkg.objects
+        .get(id)
+        .and_then(|o| Message::parse(&o.payload).ok())
+        .and_then(|m| m.text(3).ok())
+        .is_some_and(|t| !t.is_empty())
+}
+
+fn collect_coverage(bytes: &[u8], doc: &RichDocument) -> TargetCoverage {
+    let mut out = TargetCoverage::default();
+    out.document_columns = doc
+        .blocks
+        .iter()
+        .filter(|b| matches!(b, RichBlock::Paragraph(p) if p.columns.is_some()))
+        .count();
+    let pkg = load_package(bytes).expect("package loads for coverage");
+    for (_, obj) in pkg.objects.objects.iter() {
+        let msg = match obj.type_id {
+            6001 | 2015 | 3005 | 2043 | 10011 | 10143 | 5021 | 5000 | 5002 | 2022 => {
+                match Message::parse(&obj.payload) {
+                    Ok(m) => m,
+                    Err(_) => continue,
+                }
+            }
+            _ => continue,
+        };
+        match obj.type_id {
+            6001 => {
+                if let Some(raw) = msg.bytes(47) {
+                    out.model47_wrappers += 1;
+                    if let Ok(owner) = msg.parse_sub(raw) {
+                        if let Ok(Some(store)) = owner.sub(2) {
+                            let _ = store.for_each_sub(3, |pair| {
+                                out.model47_pairs += 1;
+                                if let Ok(Some(formula)) = pair.sub(2) {
+                                    if let Ok(Some(nodes)) = formula.sub(1) {
+                                        out.model47_nodes += nodes.all_bytes(1).len();
+                                    }
+                                }
+                                Ok(())
+                            });
+                        }
+                    }
+                }
+            }
+            2015 => out.equations_2015 += 1,
+            3005 => {
+                if msg
+                    .fields
+                    .iter()
+                    .any(|f| is_equation_ext(f.number) && matches!(f.value, WireValue::Bytes(_)))
+                {
+                    out.equations_3005_ext += 1;
+                }
+            }
+            2043 => out.number_attachments_2043 += 1,
+            10011 => {
+                out.sections += 1;
+                let flag = |n: u32| msg.varint(n).unwrap_or(0) != 0;
+                if flag(18) || flag(19) || flag(28) {
+                    out.sections_nondefault_flags += 1;
+                }
+            }
+            10143 => {
+                out.header_footer_lists += 1;
+                for raw in msg.all_bytes(1).into_iter().chain(msg.all_bytes(2)) {
+                    if let Ok(ref_msg) = msg.parse_sub(raw) {
+                        if let Some(id) = ref_msg.varint(1).filter(|id| *id != 0) {
+                            if storage_has_text(&pkg, id) {
+                                out.nonempty_header_footer_zones += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            5021 => {
+                if let Ok(Some(ext)) = msg.sub(10000) {
+                    out.chart_types.insert(ext.varint(1).unwrap_or(0));
+                }
+            }
+            5000 => {
+                out.legacy_chart_objects += 1;
+                out.chart_types.insert(msg.varint(1).unwrap_or(0));
+            }
+            5002 => out.legacy_chart_grids += 1,
+            2022 => {
+                for (para_field, spacing_field) in [(12u32, 13u32), (3, 8)] {
+                    if let Ok(Some(p)) = msg.sub(para_field) {
+                        if let Ok(Some(spacing)) = p.sub(spacing_field) {
+                            let mode = spacing.varint(1).unwrap_or(0);
+                            match usize::try_from(mode) {
+                                Ok(idx) if idx < out.line_spacing_modes.len() => {
+                                    out.line_spacing_modes[idx] += 1;
+                                }
+                                _ => out.other_line_spacing_modes += 1,
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn line_spacing_counts(doc: &RichDocument) -> BTreeMap<&'static str, usize> {
+    let mut counts = BTreeMap::new();
+    for block in &doc.blocks {
+        let RichBlock::Paragraph(p) = block else {
+            continue;
+        };
+        if let Some(spacing) = &p.line_spacing {
+            let key = match spacing {
+                RichLineSpacing::Multiple(_) => "multiple",
+                RichLineSpacing::AtLeast(_) => "at_least",
+                RichLineSpacing::Exact(_) => "exact",
+                RichLineSpacing::Between(_) => "between",
+            };
+            *counts.entry(key).or_default() += 1;
+        }
+    }
+    counts
+}
 
 #[test]
 #[ignore = "needs CONSORSOFFICE_PAGES_SAMPLE=<path to a real .pages file>"]
@@ -65,10 +220,36 @@ fn real_sample_decodes_structurally() {
         .iter()
         .filter(|b| matches!(b, RichBlock::Paragraph(p) if p.heading_level > 0))
         .count();
+    let columns = d
+        .blocks
+        .iter()
+        .filter(|b| matches!(b, RichBlock::Paragraph(p) if p.columns.is_some()))
+        .count();
     eprintln!(
-        "paragraphs={paragraphs} runs={runs} headings={headings} tables={} (dims {tables:?}) non-empty table cells={text_cells} warnings={} elapsed={elapsed:?}",
+        "paragraphs={paragraphs} runs={runs} headings={headings} tables={} (dims {tables:?}) non-empty table cells={text_cells} columns={columns} line_spacing={:?} warnings={} elapsed={elapsed:?}",
         tables.len(),
+        line_spacing_counts(&d),
         doc.warnings.len()
+    );
+    let coverage = collect_coverage(&bytes, &d);
+    eprintln!(
+        "target_coverage: model47_wrappers={} model47_pairs={} model47_nodes={} equations_2015={} equations_3005_ext={} number_attachments_2043={} sections={} sections_nondefault_flags={} header_footer_lists={} nonempty_header_footer_zones={} chart_types={:?} document_columns={} legacy_chart_objects={} legacy_chart_grids={} line_spacing_modes={:?} other_line_spacing_modes={}",
+        coverage.model47_wrappers,
+        coverage.model47_pairs,
+        coverage.model47_nodes,
+        coverage.equations_2015,
+        coverage.equations_3005_ext,
+        coverage.number_attachments_2043,
+        coverage.sections,
+        coverage.sections_nondefault_flags,
+        coverage.header_footer_lists,
+        coverage.nonempty_header_footer_zones,
+        coverage.chart_types,
+        coverage.document_columns,
+        coverage.legacy_chart_objects,
+        coverage.legacy_chart_grids,
+        coverage.line_spacing_modes,
+        coverage.other_line_spacing_modes
     );
     for w in &doc.warnings {
         // warnings only contain kinds and counts

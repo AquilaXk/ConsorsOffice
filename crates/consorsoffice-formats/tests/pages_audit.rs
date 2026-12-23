@@ -113,6 +113,36 @@ fn merge_formula_store_gives_regions_when_there_is_no_region_map() {
 }
 
 #[test]
+fn empty_merge_owner_wrapper_yields_no_merges() {
+    let grid = vec![
+        vec!["가", "나", "다"],
+        vec!["라", "마", "바"],
+        vec!["사", "아", "자"],
+    ];
+    let mut b = DocBuilder::default();
+    let table = b.table_with_empty_owner_wrapper(&grid);
+    let att = b.attachment(table);
+    let st = b.add(
+        2001,
+        &DocBuilder::storage_payload(FFFC, &[], &[], &[], &[(0, Some(att))]),
+    );
+    let (doc, warnings) = open(&body_only(b, st)).expect("opens");
+    assert!(merges_of(&doc).is_empty());
+    assert!(!warned(&warnings, "병합"), "{warnings:?}");
+    let RichBlock::Table(t) = &doc.blocks[0] else {
+        panic!("table")
+    };
+    assert_eq!(
+        t.rows,
+        vec![
+            vec!["가".to_string(), "나".to_string(), "다".to_string()],
+            vec!["라".to_string(), "마".to_string(), "바".to_string()],
+            vec!["사".to_string(), "아".to_string(), "자".to_string()],
+        ]
+    );
+}
+
+#[test]
 fn merge_formula_store_one_cell_references_merge_nothing() {
     let (doc, warnings) = open(&owner_table_document(&[cell_node(2, 0)])).expect("opens");
     assert!(merges_of(&doc).is_empty());

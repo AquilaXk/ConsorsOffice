@@ -302,13 +302,36 @@ impl DocBuilder {
         grid: &[Vec<&str>],
         merges: &[(u32, u32, u32, u32)],
     ) -> u64 {
-        self.table_full(grid, merges, &[])
+        self.table_full(grid, merges, &[], &[])
     }
 
     /// Table whose merges are formulas (each given as its AST node list payload) in the merge
     /// owner's formula store (model field 47).
     pub fn table_with_owner_formulas(&mut self, grid: &[Vec<&str>], nodes: &[Vec<u8>]) -> u64 {
-        self.table_full(grid, &[], nodes)
+        self.table_full(grid, &[], nodes, &[])
+    }
+
+    /// Table whose model field 47 carries an owner identity (`47.1`) and an empty formula store
+    /// (`47.2 { 2 = 0 }`) with no formula pairs (`47.2.3` absent), matching the shape observed in
+    /// Pages 14.5 table models.
+    pub fn table_with_empty_owner_wrapper(&mut self, grid: &[Vec<&str>]) -> u64 {
+        let owner = f_bytes(
+            47,
+            &cat(&[
+                // Placeholder owner identity fields (1.2..=1.5) before the empty store.
+                f_bytes(
+                    1,
+                    &cat(&[
+                        f_varint(2, 1),
+                        f_varint(3, 2),
+                        f_varint(4, 3),
+                        f_varint(5, 4),
+                    ]),
+                ),
+                f_bytes(2, &f_varint(2, 0)),
+            ]),
+        );
+        self.table_full(grid, &[], &[], &[owner])
     }
 
     fn table_full(
@@ -316,6 +339,7 @@ impl DocBuilder {
         grid: &[Vec<&str>],
         merges: &[(u32, u32, u32, u32)],
         owner_nodes: &[Vec<u8>],
+        extra_model_fields: &[Vec<u8>],
     ) -> u64 {
         let rows = grid.len();
         let cols = grid[0].len();
@@ -394,6 +418,7 @@ impl DocBuilder {
                 .collect();
             model_fields.push(f_bytes(47, &f_bytes(2, &cat(&pairs))));
         }
+        model_fields.extend(extra_model_fields.iter().cloned());
         let model = self.add(6001, &cat(&model_fields));
         self.add(6000, &f_ref(2, model))
     }

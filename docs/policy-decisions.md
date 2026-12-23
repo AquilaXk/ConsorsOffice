@@ -10294,3 +10294,16 @@
 - **Alternatives rejected** 근거 없이 다른 한국어 이름으로 바꾸기(근거 없는 추측), 영문 이름 그대로 노출하기(한국어 UI 회귀), 공식 도움말에 없다는 이유로 메뉴 항목 삭제(기능 손실), 읽기 모드 구현 파일 수정(문구·계약 시험 범위 밖).
 - **Verified by** `node --test scripts/test-webui-doc-reading-pd465.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
 - **Revisit when** 공식 한국어 도움말·화면에서 읽기 모드 하위 메뉴 이름을 확인할 때.
+## PD-625: 문서 도형 서식·상호 참조 문구 — 근거 없음 판정 유지와 계약 시험 고정
+
+- **Status** Implemented (QA 요청 2026-12-24). 시험: `scripts/test-webui-doc-shape-wording-pd625.mjs`, `scripts/node-test-weights.json`. 문서: `docs/{parity/doc.md,policy-decisions.md}`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 문서 문구(PD-405) 항목은 도형 서식 `텍스트 방향`의 `모든 텍스트를 90° 회전`·`모든 텍스트를 270° 회전`과 상호 참조 `단락 번호` 대상을 공식 한국어 근거가 없어 미확정으로 남겼다. 현재 소스는 `ui/doc-text-box-format.js`의 `DIRECTION_LABELS`와 `ui/index.html`의 `#slide-fmt-dir` 옵션이 `가로`·`모든 텍스트를 90° 회전`·`모든 텍스트를 270° 회전`을 쓰고, `ui/doc-word-fields.js`의 `KIND_PARA_NUM`이 `단락 번호`를 쓰며 `REF <책갈피> \r` 삽입·업데이트는 PD-484에서 이미 구현돼 있다.
+- **Decision (`PD-625`)**
+  1. **도형 서식 텍스트 방향**: 공식 한국어 도움말(출처 56)은 `도형 서식 ▸ 크기 및 속성 ▸ 텍스트 상자 ▸ 텍스트 방향`에 `가로·회전 90°·270°·누적`만 적고 `모든 텍스트를 90° 회전`·`모든 텍스트를 270° 회전`이라는 항목 이름은 싣지 않는다. 공식 용어집(출처 77)도 `Text direction`=`텍스트 방향`, `Stacked`=`스택형`만 확인되며 나머지 항목은 없다. `docs/parity/slide.md`의 텍스트 방향 행과 `docs/policy-decisions.md`의 PD-449·PD-458(결정 5)도 같은 한계를 기록한다. 문구를 지어내지 않고 현재 세 항목을 유지한다.
+  2. **상호 참조 단락 번호 대상**: 공식 한국어 도움말에 상호 참조 대화상자의 참조 대상 목록을 싣는 쪽이 없고(`docs/policy-decisions.md` PD-405·PD-458 결정 5, `docs/parity/doc.md`의 상호 참조 행, `TODO.md`), `단락 번호`의 한국어 이름을 확인할 자료가 없다. 현재 문구를 유지한다. `REF \r` 동작은 새로 만들지 않고 이미 있는 구현을 시험으로 확인한다.
+  3. **계약 시험**: `scripts/test-webui-doc-shape-wording-pd625.mjs`가 도형 서식 대화상자의 방향 옵션 값·문구와 `DIRECTION_LABELS`, 상호 참조 대화상자의 `번호가 매겨진 항목` 참조 대상 목록(`단락 번호`·`단락 텍스트`·`페이지 번호`·`위/아래`) 및 `REF \r` 삽입 결과(`1.1.`), 패리티 행의 `같음` 유지와 PD-625 기록을 고정한다. 패리티 행 근거 열과 메모에 PD-625을 더했고 상태와 요약 수치는 바꾸지 않았다.
+- **Why** 공식 한국어 근거가 생길 때까지 현재 문구를 시험에 못박아 회귀를 막고, 근거를 확인한 뒤 바꿀 자리를 분명히 남긴다. 상호 참조 `단락 번호` 기능은 이미 있으므로 중복 구현하지 않고 동작과 문구를 함께 시험으로 증명한다.
+- **Trade-offs** `모든 텍스트를 90° 회전`·`모든 텍스트를 270° 회전`·`단락 번호`는 공식 한국어 화면으로 확인되기 전까지 현재 문구로 남는다. 도형 서식 대화상자의 `#slide-fmt-dir`은 슬라이드 창과 공유하므로 한쪽 문구만 따로 바꾸지 않는다.
+- **Alternatives rejected** 공식 한국어 근거 없이 `모든 텍스트를 90° 회전`을 `회전 90°` 등으로 바꾸기, `단락 번호`를 `문단 번호` 같은 추측 이름으로 바꾸기, `단락 번호` 참조 기능을 새로 구현하거나 빼기, 패리티 상태를 바꾸기(문구는 여전히 미확정이고 기능 상태 `같음`은 그대로다).
+- **Verified by** `node --test scripts/test-webui-doc-shape-wording-pd625.mjs`, 관련 문서·대조 시험(`scripts/test-webui-doc-parity-pd405.mjs`, `scripts/test-webui-doc-word-fields.mjs`, `scripts/test-webui-parity-pd483.mjs`), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
+- **Revisit when** 공식 한국어 도움말이나 실제 한국어판 화면에서 도형 서식 텍스트 방향의 `90° 회전`·`270° 회전` 항목 이름과 상호 참조 대화상자의 `단락 번호` 대상을 확인할 때.

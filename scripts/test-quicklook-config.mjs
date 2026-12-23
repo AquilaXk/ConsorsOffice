@@ -5,7 +5,7 @@ import test from "node:test";
 import { REQUIRED_UTIS, bundledContentTypes } from "./desktop-file-associations.mjs";
 import {
   EXTENSIONS, MIN_MACOS, RUST_TARGETS, byCodeUnits, appVersion, bundleFilesEntries, entitlements, ffiHeader, quicklookRoot, quicklookTargets, repoRoot,
-  rustRoot,
+  rustRoot, swiftTarget,
 } from "./quicklook-config.mjs";
 import { checkExtensionInfo } from "./verify-quicklook-bundle.mjs";
 
@@ -99,6 +99,16 @@ test("the Rust crate unwinds into catch_unwind, links as a static library and ha
   assert.match(sources, /catch_unwind/);
   assert.doesNotMatch(sources, /std::net|TcpStream|reqwest|ureq/);
   assert.match(manifest, /^\[workspace\]\s*$/m, "the crate is its own workspace, outside the CI --workspace jobs");
+});
+
+test("the app requires macOS 11.0 and the extensions 12.0, each architecture gets its matching Swift target", () => {
+  assert.equal(conf().bundle.macOS.minimumSystemVersion, "11.0");
+  assert.equal(MIN_MACOS, "12.0");
+  const { arm64, x86_64 } = RUST_TARGETS;
+  assert.equal(arm64, "aarch64-apple-darwin");
+  assert.equal(x86_64, "x86_64-apple-darwin");
+  assert.equal(swiftTarget(arm64), `arm64-apple-macosx${MIN_MACOS}`);
+  assert.equal(swiftTarget(x86_64), `x86_64-apple-macosx${MIN_MACOS}`);
 });
 
 test("the workspace version feeds the extensions and a release version overrides it", () => {

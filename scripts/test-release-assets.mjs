@@ -473,6 +473,10 @@ test("the macOS job builds one architecture per matrix entry on a runner of that
   assert.match(job, /runs-on: \$\{\{ matrix\.runner \}\}/);
   const steps = job.slice(job.indexOf("    steps:"));
   assert.doesNotMatch(steps, /macos-1[56](?:-intel)?/, "steps take target and arch from the matrix, so changing matrix.runner alone moves the job (PD-297, PD-655)");
+  assert.match(job, /PLATFORM: \$\{\{ matrix\.platform \}\}/);
+  assert.match(job, /TARGET: \$\{\{ matrix\.target \}\}/);
+  assert.match(job, /ARCHS: \$\{\{ matrix\.archs \}\}/);
+  assert.match(job, /rust-targets: \$\{\{ matrix\.target \}\}/, "each architecture installs the Rust target it builds for");
   assert.match(job, /fail-fast: false/, "one architecture failing does not cancel the other build");
   assert.match(job, /timeout-minutes: 120/);
   assert.match(job, /release-assets\.mjs" bundles "\$PLATFORM"/);
@@ -508,6 +512,7 @@ test("only the Intel macOS job skips the Rust suite, and the suite still runs on
   assert.match(jobs["build-windows-release"], /runs-on: windows-latest/);
 
   const action = read(".github/actions/prepare-desktop-build/action.yml");
+  assert.match(action, /targets: \$\{\{ inputs\.rust-targets \}\}/, "the shared gate installs the architecture targets a job asks for");
   assert.match(action, /rust-tests:\n(?:.*\n)*?\s+default: "true"/, "the suite runs unless a job opts out");
   assert.match(action, /- name: Run Rust workspace test suite\n\s+if: inputs\.rust-tests != 'false'\n\s+shell: bash\n\s+run: cargo test --workspace --locked\n/);
   const selfTest = action.match(/- name: Run the engine self-test\n((?:\s{6,}.*\n)+)/);

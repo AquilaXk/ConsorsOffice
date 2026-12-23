@@ -10,6 +10,7 @@ import {
   LINUX_DESKTOP_TEMPLATE,
   LINUX_RPM_DEPENDS,
   LICENSE_FILES,
+  MACOS_MIN_SYSTEM_VERSION,
   NOTICES_FILE,
   PDF_FONT_FILES,
   REQUIRED_ASSOCIATIONS,
@@ -131,6 +132,10 @@ test("macOS bundle settings are required and a committed signing identity is rej
   assert.match(problems, /signingIdentity must not be committed/);
   assert.match(problems, /targets must include 'app'/);
   assert.match(problems, /icon.icns/);
+
+  const wrongVersion = load();
+  wrongVersion.bundle.macOS.minimumSystemVersion = "12.0";
+  assert.match(checkDesktopBundleConfig(wrongVersion).join("\n"), /minimumSystemVersion must be "11\.0"/);
 });
 
 test("Linux packages must declare the WebKitGTK runtime libraries and the bundle targets", () => {
@@ -249,7 +254,8 @@ test("hwt, hwtx, dotx, ppsx and pages are registered as Editor with Alternate ra
     ["pages", "Editor", "application/x-iwork-pages-sffpages"],
   ];
   const conf = load();
-  assert.equal(conf.bundle.macOS.minimumSystemVersion, "11.0");
+  assert.equal(MACOS_MIN_SYSTEM_VERSION, "11.0");
+  assert.equal(conf.bundle.macOS.minimumSystemVersion, MACOS_MIN_SYSTEM_VERSION);
   for (const [ext, role, mimeType] of expected) {
     assert.equal(REQUIRED_ASSOCIATIONS.get(ext), role, `REQUIRED_ASSOCIATIONS.${ext}`);
     assert.equal(REQUIRED_MIME_TYPES.get(ext), mimeType, `REQUIRED_MIME_TYPES.${ext}`);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Verifies a built macOS app bundle: deep signature, entitlements, architecture and dmg mount.
+// Verifies a built macOS app bundle: deep signature, entitlements, minimum system version, architecture and dmg mount.
 //   node scripts/verify-macos-bundle.mjs <ConsorsOffice.app> --arch <arch> [--dmg <file.dmg>]
 // Entitlements come from apps/quicklook/Resources/Extension.entitlements and are asserted on each
 // bundled Quick Look extension; the app itself must not carry broad network, all-files or debug
@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkMacInfoPlist } from "./desktop-file-associations.mjs";
+import { MACOS_MIN_SYSTEM_VERSION } from "./desktop-file-associations.mjs";
 import { EXTENSIONS, entitlements as extensionEntitlements } from "./quicklook-config.mjs";
 
 const BROAD_APP_ENTITLEMENTS = [
@@ -61,6 +62,15 @@ function readPlistJson(path) {
 }
 
 function checkApp(app, arch, conf) {
+/** Problems of the app's Info.plist against the declared minimum system version. */
+export function checkAppInfo(info) {
+  if (info?.LSMinimumSystemVersion === MACOS_MIN_SYSTEM_VERSION) return [];
+  return [
+    `app LSMinimumSystemVersion is ${JSON.stringify(info?.LSMinimumSystemVersion)}, expected ${JSON.stringify(MACOS_MIN_SYSTEM_VERSION)}`,
+  ];
+}
+
+function checkApp(app, arch) {
   const problems = [];
   const executable = join(app, "Contents/MacOS/ConsorsOffice");
   if (!existsSync(app) || !statSync(app).isDirectory()) return [`missing app bundle ${app}`];
@@ -73,6 +83,22 @@ function checkApp(app, arch, conf) {
       problems.push(...checkMacInfoPlist(readPlistJson(infoPlist), conf));
     } catch (err) {
       problems.push(`Info.plist could not be read: ${err.message}`);
+    }
+  }
+
+  const infoPath = join(app, "Contents/Info.plist");
+  if (!existsSync(infoPath)) {
+    problems.push(`missing ${infoPath}`);
+  } else {
+    const plist = capture("plutil", ["-convert", "json", "-o", "-", infoPath]);
+    if (plist.status !== 0) {
+      problems.push(`plutil could not read ${infoPath}: ${outputOf(plist)}`);
+    } else {
+      try {
+        problems.push(...checkAppInfo(JSON.parse(plist.stdout)));
+      } catch {
+        problems.push(`plutil returned invalid JSON for ${infoPath}`);
+      }
     }
   }
 
@@ -173,4 +199,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   }
   console.log(`[macos-bundle] ${app} is signed, entitled, ${arch}-only, Info.plist associations match and verified${dmg ? ` (dmg mounted: ${dmg})` : ""}`);
+  console.log(`[macos-bundle] ${app} is signed, entitled, macOS ${MACOS_MIN_SYSTEM_VERSION}+, ${arch}-only and verified${dmg ? ` (dmg mounted: ${dmg})` : ""}`);
 }

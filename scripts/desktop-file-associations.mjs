@@ -110,7 +110,8 @@ const PUSHY_RANKS = new Set(["Owner", "Default"]);
 const REQUIRED_TARGETS = ["nsis", "app", "dmg", "deb", "rpm", "appimage"];
 const REQUIRED_ICONS = ["icons/icon.icns", "icons/icon.ico"];
 const FORBIDDEN_MAC_KEYS = ["signingIdentity", "providerShortName", "entitlements"];
-const MIN_SYSTEM_VERSION_PATTERN = /^\d+\.\d+(\.\d+)?$/;
+/** The macOS version the app bundle supports (`LSMinimumSystemVersion`, PD-140, PD-297). */
+export const MACOS_MIN_SYSTEM_VERSION = "11.0";
 
 function checkTargetsAndIcons(bundle) {
   const problems = [];
@@ -130,8 +131,8 @@ function checkTargetsAndIcons(bundle) {
 
 function checkMacOsSettings(mac) {
   const problems = [];
-  if (!MIN_SYSTEM_VERSION_PATTERN.test(String(mac.minimumSystemVersion ?? ""))) {
-    problems.push("bundle.macOS.minimumSystemVersion must be set (e.g. \"11.0\")");
+  if (mac.minimumSystemVersion !== MACOS_MIN_SYSTEM_VERSION) {
+    problems.push(`bundle.macOS.minimumSystemVersion must be ${JSON.stringify(MACOS_MIN_SYSTEM_VERSION)}`);
   }
   for (const key of FORBIDDEN_MAC_KEYS) {
     if (key in mac) {

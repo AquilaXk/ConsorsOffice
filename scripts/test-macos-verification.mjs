@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { byCodeUnits, entitlements } from "./quicklook-config.mjs";
-import { lipoVerifyArchArgs, trueEntitlementKeys } from "./verify-macos-bundle.mjs";
+import { MACOS_MIN_SYSTEM_VERSION } from "./desktop-file-associations.mjs";
+import { checkAppInfo, lipoVerifyArchArgs, trueEntitlementKeys } from "./verify-macos-bundle.mjs";
 import { lipoArchsArgs } from "./verify-quicklook-bundle.mjs";
 import { COMMAND_TIMEOUTS, capture, failureOf } from "./verify-quicklook-runtime.mjs";
 
@@ -42,6 +43,14 @@ test("the macOS bundle verifier checks every Info.plist document type against th
   assert.match(script, /plutil", \["-convert", "json", "-o", "-", path\]/);
   assert.match(script, /checkMacInfoPlist\(readPlistJson\(infoPlist\), conf\)/);
   assert.match(script, /Contents\/Info\.plist/);
+test("the release bundle check reads the app's minimum system version from Info.plist", () => {
+  assert.equal(MACOS_MIN_SYSTEM_VERSION, "11.0");
+  assert.deepEqual(checkAppInfo({ LSMinimumSystemVersion: "11.0" }), []);
+  assert.match(checkAppInfo({ LSMinimumSystemVersion: "12.0" }).join("\n"), /LSMinimumSystemVersion is "12\.0", expected "11\.0"/);
+  assert.match(checkAppInfo({}).join("\n"), /LSMinimumSystemVersion is undefined/);
+  const script = read("scripts/verify-macos-bundle.mjs");
+  assert.match(script, /capture\("plutil", \["-convert", "json", "-o", "-", infoPath\]\)/);
+  assert.match(script, /checkAppInfo\(JSON\.parse\(plist\.stdout\)\)/);
 });
 
 test("the Quick Look runtime check uses qlmanage thumbnails, never the hanging preview mode", () => {

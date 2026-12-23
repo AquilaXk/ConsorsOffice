@@ -22,6 +22,7 @@ import { findBareSorts, isSortRuleScoped } from "./sort-comparator-rule.mjs";
 import { findHtmlSinkViolations } from "./html-sink-rule.mjs";
 import { findIntakeViolations } from "./intake-rules.mjs";
 import { findServeReleaseViolations } from "./release-serve-rule.mjs";
+import { checkParitySummary } from "./parity-summary-rule.mjs";
 import { checkDesktopBundleConfig } from "./desktop-file-associations.mjs";
 import {
   collectLineCountWarnings,
@@ -514,6 +515,10 @@ for (const rel of REQUIRED_TRACKED_CONTRACTS) {
   if (!fs.existsSync(full)) {
     errors.push(`Missing required repository file: ${rel}`);
   }
+}
+
+for (const parityProblem of checkParitySummary(ROOT)) {
+  errors.push(`Parity table guard: ${parityProblem}`);
 }
 
 // Verify git tracked files never include local-only files

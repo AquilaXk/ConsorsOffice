@@ -746,8 +746,8 @@ fn a_page_color_alone_makes_the_pdf_pages_the_paper_of_the_document_only_when_pr
 }
 
 #[test]
-fn a_pdf_with_pictures_has_no_page_look_and_says_so() {
-    let single = line(RichBorderStyle::Single, 4, None, 12);
+fn a_pdf_with_pictures_draws_the_page_border_and_loses_only_the_page_color() {
+    let single = line(RichBorderStyle::Single, 16, Some("FF0000"), 20);
     let mut doc = doc_with(frame(
         Some(0xFFFF00),
         Some(box_border(&single, false, RichPageBorderEffect::None)),
@@ -762,7 +762,42 @@ fn a_pdf_with_pictures_has_no_page_look_and_says_so() {
     ));
     assert_eq!(
         consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Pdf).word_features,
-        2
+        1,
+        "only the page color is left out of picture pages"
+    );
+    let pdf = pdf_of(&doc, false);
+    let text = String::from_utf8_lossy(&pdf);
+    assert_eq!(
+        text.matches("1.000 0.000 0.000 RG").count(),
+        8,
+        "the border is drawn on the text page and the picture page (four sides each): {text}"
+    );
+    assert!(
+        !text.contains("1.000 1.000 0.000 rg"),
+        "the page color stays out of the picture PDF"
+    );
+}
+
+#[test]
+fn a_pdf_with_pictures_keeps_a_border_only_look_without_a_loss_warning() {
+    let single = line(RichBorderStyle::Single, 16, Some("FF0000"), 20);
+    let mut doc = doc_with(frame(
+        None,
+        Some(box_border(&single, false, RichPageBorderEffect::None)),
+    ));
+    doc.blocks.push(RichBlock::Image(
+        consorsoffice_formats::RichImage::new(image_fixture::make_png(4, 4, 2, 3), "그림")
+            .expect("png"),
+    ));
+    let loss = consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Pdf);
+    assert_eq!(loss.word_features, 0);
+    assert!(loss.warnings("PDF").is_empty());
+    let pdf = pdf_of(&doc, false);
+    assert_eq!(
+        String::from_utf8_lossy(&pdf)
+            .matches("1.000 0.000 0.000 RG")
+            .count(),
+        8
     );
 }
 

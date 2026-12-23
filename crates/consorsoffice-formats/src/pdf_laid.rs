@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 #[path = "pdf_laid_doc.rs"]
 mod doc;
-pub(crate) use doc::{has_pictures, laid_document_pdf};
+pub(crate) use doc::{has_pictures, laid_document_pdf, page_border_stream};
 #[path = "pdf_laid_sheet.rs"]
 mod sheet;
 pub(crate) use sheet::encode_sheet_pdf;
@@ -286,6 +286,11 @@ impl Canvas {
         for &x in cols {
             self.line(x, top, x, bottom);
         }
+    }
+
+    /// The content stream of the operators collected so far, with adjacent styled runs merged.
+    pub(crate) fn finish_content(self) -> String {
+        pdf_sheet_rules::merge_styled(self.ops).join("\n")
     }
 
     fn into_laid(self, rotation_degrees: u16) -> PdfLaidPage {

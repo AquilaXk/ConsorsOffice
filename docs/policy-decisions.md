@@ -10225,3 +10225,17 @@
 - **Alternatives rejected** 본문 여백이나 안쪽 간격을 31pt 경계 밖으로 밀어 기준을 추정하게 하기(여백·여백 기준 거리의 값이 바뀌고 31pt 상한을 넘김), ODT `meta.xml`에 문서 전역 값으로 기록하기(구역별 기준을 담지 못하고 레이아웃과 분리됨), 기준을 잃은 채 위치만 같다고 두기(저장 뒤 모델과 UI의 기준 표시가 바뀜).
 - **Verified by** `cargo test -p consorsoffice-formats --test doc_page_look_pd446`(작은 여백 720 twips에서 쪽 가장자리·텍스트 기준 왕복, 속성 없는 파일의 기하 규칙, 잘못된 속성값의 안전한 무시), `node --test scripts/test-doc-odt-page-border-pd619.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
 - **Revisit when** ODF 표준에 페이지 테두리 기준 속성이 생기거나, 다른 ODF 프로그램이 `eo:page-border-from`을 보존·변환하는 방식을 확인할 때.
+## PD-620: 문서 엔진 PDF의 그림 문서 페이지 테두리
+
+- **Status** Implemented (QA 요청 2026-12-24). 엔진: `crates/consorsoffice-formats/src/{pdf_laid_doc.rs,pdf_laid.rs,pdf_writer.rs,rich_plain_pdf.rs,doc_save_loss.rs}`, 시험: `crates/consorsoffice-formats/tests/doc_page_look_pd446.rs`, `scripts/{test-doc-pdf-page-border-pd620.mjs,node-test-weights.json}`, 문서: `docs/{parity/doc.md,policy-decisions.md}`. 상태: 시각 변경 없음(화면 UI 변경 없음, main push·PR 안 함).
+- **Context** PD-446 3항에서 엔진 문서 PDF(`pdf_laid_doc.rs`)는 쪽 색과 테두리를 그렸지만, 문서에 그림이 있으면 `rich_plain_pdf.rs`의 그림 쪽 경로가 먼저 끝나 쪽 색·테두리가 빠졌고 `doc_save_loss.rs`가 셋을 저장 손실로 셌다. 화면 편집 동작은 바뀌지 않았고 PDF 출력만 빠졌다.
+- **Decision (`PD-620`)**
+  1. **테두리 연산 분리**: `pdf_laid_doc.rs`의 테두리 그리기를 `draw_page_border`로 나누고 같은 연산을 `page_border_stream`으로 돌려준다. laid 페이지는 기존처럼 `draw_page_look`에서 그린다.
+  2. **텍스트·그림 쪽에 테두리**: `pdf_writer.rs`의 `serialize_entries_with_page_border`가 `PdfPageEntry::Text` 쪽 내용 앞과 `PdfPageEntry::Image` 쪽 내용 뒤에 테두리 연산을 넣는다. laid 페이지에는 이미 쪽 모양이 있어 다시 넣지 않는다. `rich_plain_pdf.rs`는 그림이 있는 문서의 쪽(텍스트·그림)과 하이라이트·스탬프로 평문 쪽을 쓰는 길 모두에 같은 테두리를 넘긴다. 본문 영역은 A4와 평문 여백(54pt) 기준이다.
+  3. **손실 계산**: `doc_save_loss.rs`의 PDF 항목에서 페이지 테두리를 빼고, 그림이 있는 문서의 쪽 색·쪽 그림만 손실로 센다. 테두리만 있는 그림 문서는 손실 수 0이고 안내가 없다. 그림이 없는 문서는 기존처럼 셋을 손실로 세지 않는다.
+  4. **재사용 판단**: (1) 테두리 선·그림자·점선·이중선 연산은 기존 `draw_page_look`·`border_side`를 그대로 쓴다. (2) 쪽 색·그림은 그림 문서에서 여전히 그리지 않으므로 흉내 내지 않고 손실로 남긴다. (3) 새 옵션이나 UI 항목은 없다.
+- **Why** 그림이 있는 문서를 PDF로 저장하면 페이지 테두리가 사라지고 저장 손실로 안내하던 차이를 없애고, 페이지 테두리 설정이 그림 유무와 무관하게 같은 쪽 모양을 내게 한다. 엔진 PDF가 아직 그리지 않는 쪽 색·그림은 계속 손실로 알린다.
+- **Trade-offs** 그림 문서 PDF의 텍스트·그림 쪽은 기존처럼 A4 고정 매체 상자와 평문 여백을 쓰므로 용지 설정과 여백 기준 테두리 자리는 그림이 없는 laid PDF와 완전히 같지 않다. 그림 문서에서 쪽 색과 그림 채우기는 PDF에도 빠지고 손실 안내가 남는다. 하이라이트·스탬프 경로의 평문 쪽에도 같은 테두리를 그리지만 그림 문서의 헤더·바닥글 배치는 바꾸지 않았다.
+- **Alternatives rejected** 그림이 있는 문서도 laid 경로로 합쳐 그림 XObject를 새로 그리기(쪽 배치·그림 위치 변경 범위가 커짐), 저장 손실 안내만 지우기(테두리가 실제로 그려지지 않음), 쪽 색·그림까지 이번에 함께 구현하기(참조 범위 밖).
+- **Verified by** `cargo test -p consorsoffice-formats --test doc_page_look_pd446`(24 통과), `node --test scripts/test-doc-pdf-page-border-pd620.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
+- **Revisit when** 그림 문서의 엔진 PDF에도 쪽 색·쪽 그림을 넣거나, 그림 문서 PDF를 용지·여백·머리글·바닥글 설정대로 배치할 때.

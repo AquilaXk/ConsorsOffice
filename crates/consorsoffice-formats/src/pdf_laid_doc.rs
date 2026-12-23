@@ -12,7 +12,7 @@ use crate::rich_page_look::parse_rgb;
 use crate::rich_word_blocks::{RichBorderLine, RichBorderStyle};
 use crate::rich_writers::render_plain_text;
 use crate::RichPaper;
-use crate::{RichPageBorderEffect, RichPageFrame};
+use crate::{RichPageBorder, RichPageBorderEffect, RichPageFrame};
 
 const BODY_LINE_PITCH_PT: f64 = 16.0;
 const FRAME_FONT_PT: f64 = 10.0;
@@ -50,7 +50,7 @@ pub(crate) fn needs_laid_pages(doc: &RichDocument, print_background: bool) -> bo
         || f.page_border.is_some()
 }
 
-/// Whether the engine's PDF puts a picture of the document on a page of its own, which carries no page color or border.
+/// Whether the engine's PDF puts a picture of the document on a page of its own, which carries no page color.
 pub(crate) fn has_pictures(doc: &RichDocument) -> bool {
     doc.blocks.iter().any(|b| match b {
         RichBlock::Image(_) => true,
@@ -127,9 +127,19 @@ fn draw_page_look(
         let _ = write!(op, "q {w:.2} 0 0 {h:.2} 0 0 cm /{name} Do Q");
         canvas.push_raw_op(op);
     }
-    let Some(border) = &frame.page_border else {
-        return;
-    };
+    if let Some(border) = &frame.page_border {
+        draw_page_border(canvas, border, (w, h), body);
+    }
+}
+
+/// The page border around one page (`w`, `h` in points; `body` the text area as `(left, bottom, right, top)`). From the
+/// text edge the lines are `space` pt outside the text area, from the page edge `space` pt inside the paper.
+fn draw_page_border(
+    canvas: &mut Canvas,
+    border: &RichPageBorder,
+    (w, h): (f64, f64),
+    body: (f64, f64, f64, f64),
+) {
     let space =
         |line: &Option<RichBorderLine>| line.as_ref().map_or(0.0, |l| f64::from(l.space_pt));
     let b = &border.borders;
@@ -174,6 +184,18 @@ fn draw_page_look(
             border_side(canvas, from, to, line);
         }
     }
+}
+
+/// The page border as content stream operators for the plain text and picture pages the engine's own PDF writes
+/// (`pdf_writer.rs`, PD-620): `w`, `h` in points and `body` the text area as `(left, bottom, right, top)`.
+pub(crate) fn page_border_stream(
+    border: &RichPageBorder,
+    (w, h): (f64, f64),
+    body: (f64, f64, f64, f64),
+) -> String {
+    let mut canvas = Canvas::new(w, h);
+    draw_page_border(&mut canvas, border, (w, h), body);
+    canvas.finish_content()
 }
 
 /// The document's PDF laid out on its own paper when it has a header, a footer or a page setup (the caller has ruled out a

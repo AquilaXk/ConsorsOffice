@@ -467,6 +467,17 @@ impl PdfSerializer {
         watermark: Option<&str>,
         entries: &[PdfPageEntry],
     ) -> Vec<u8> {
+        Self::serialize_entries_with_page_border(title, watermark, entries, None)
+    }
+
+    /// [`Self::serialize_entries`] with the page border operators drawn on every text and picture page (PD-620). A laid
+    /// page already carries its own page look; the border is not added to it again.
+    pub(crate) fn serialize_entries_with_page_border(
+        title: &str,
+        watermark: Option<&str>,
+        entries: &[PdfPageEntry],
+        page_border: Option<&str>,
+    ) -> Vec<u8> {
         let (mut plans, latin_font_obj) = plan_objects(entries).expect("PDF object count overflow");
         let fonts = FontObjects::at(latin_font_obj);
         // Annotation objects follow the document objects.
@@ -505,7 +516,15 @@ impl PdfSerializer {
             .count(i32::try_from(entries.len()).expect("PDF object count overflow"))
             .kids(plans.iter().map(|plan| plan.page));
         for (entry, plan) in entries.iter().zip(&plans) {
-            write_page(&mut pdf, entry, plan, &fonts, &icon_form_refs, watermark);
+            write_page(
+                &mut pdf,
+                entry,
+                plan,
+                &fonts,
+                &icon_form_refs,
+                watermark,
+                page_border,
+            );
         }
         for &(key, form_ref) in &icon_forms {
             write_icon_form(&mut pdf, form_ref, key);
@@ -661,6 +680,7 @@ fn write_page(
     fonts: &FontObjects,
     icon_form_refs: &HashMap<IconKey, Ref>,
     watermark: Option<&str>,
+    page_border: Option<&str>,
 ) {
     let a4 = Rect::new(
         0.0,
@@ -686,18 +706,22 @@ fn write_page(
                 content,
             )
         }
-        (PdfPageEntry::Text(page, annotations), _) => (
-            page.page_number,
-            page.rotation_degrees,
-            a4,
-            page_content_stream(page, watermark, !annotations.is_empty()),
-        ),
-        (PdfPageEntry::Image(page), Some(_)) => (
-            page.page_number,
-            i32::from(page.rotation_degrees),
-            a4,
-            image_content_stream(page),
-        ),
+        (PdfPageEntry::Text(page, annotations), _) => {
+            let content = page_content_stream(page, watermark, !annotations.is_empty());
+            let body = match page_border {
+                Some(border) if !border.is_empty() => format!("{border}\n{content}"),
+                _ => content,
+            };
+            (page.page_number, page.rotation_degrees, a4, body)
+        }
+        (PdfPageEntry::Image(page), Some(_)) => {
+            let content = image_content_stream(page);
+            let body = match page_border {
+                Some(border) if !border.is_empty() => format!("{content}\n{border}"),
+                _ => content,
+            };
+            (page.page_number, i32::from(page.rotation_degrees), a4, body)
+        }
         (PdfPageEntry::Image(_), None) => return,
     };
     {

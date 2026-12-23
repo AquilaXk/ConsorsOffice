@@ -4,13 +4,13 @@ use crate::pdf_highlight::HighlightPass;
 use crate::pdf_image::pdf_image_object;
 use crate::pdf_writer::{
     text_entries, PdfImagePage, PdfPageEntry, PdfWriteOptions, PDF_IMAGE_MARGIN_PT,
-    PDF_PAGE_HEIGHT_PT, PDF_PAGE_WIDTH_PT,
+    PDF_PAGE_HEIGHT_PT, PDF_PAGE_WIDTH_PT, PDF_TEXT_MARGIN_PT,
 };
 use crate::rich_document::{RichBlock, RichDocument, RichListKind, RichParagraph};
 use crate::rich_image::fit_within;
 use crate::rich_image_writers::emu_to_points;
 use crate::rich_notes::{collect_note_ordinals, is_deleted_run, RichNoteKind};
-use crate::{PdfDocumentModel, PdfPageModel, PdfSerializer};
+use crate::{PdfPageModel, PdfSerializer};
 
 fn paragraph_plain_with_notes(
     p: &RichParagraph,
@@ -183,6 +183,19 @@ fn pdf_entries(
     entries
 }
 
+/// The page border of the document as operators for the plain text and picture pages (PD-620), drawn around the text
+/// area of an A4 page with the plain text margin.
+fn document_page_border(doc: &RichDocument) -> Option<String> {
+    let border = doc.page_frame.page_border.as_ref()?;
+    let (w, h) = (PDF_PAGE_WIDTH_PT as f64, PDF_PAGE_HEIGHT_PT as f64);
+    let margin = PDF_TEXT_MARGIN_PT as f64;
+    Some(crate::pdf_laid::page_border_stream(
+        border,
+        (w, h),
+        (margin, margin, w - margin, h - margin),
+    ))
+}
+
 /// The PDF of a document, and notes for the caller (a highlight phrase that was not found, or
 /// occurrences left out over the annotation limit).
 pub(crate) fn serialize_pdf_rich(
@@ -194,15 +207,17 @@ pub(crate) fn serialize_pdf_rich(
         .clone()
         .or_else(|| doc.official_agency.clone());
     let highlight = options.highlight.as_ref().filter(|h| !h.text.is_empty());
+    let border = document_page_border(doc);
     let mut pass = highlight.map(HighlightPass::new);
     if crate::pdf_laid::has_pictures(doc) {
         let mut entries = pdf_entries(doc, stamp.clone(), &mut pass);
         if entries.iter().any(|e| matches!(e, PdfPageEntry::Image(_))) {
             options.rotate(&mut entries);
-            let bytes = PdfSerializer::serialize_entries(
+            let bytes = PdfSerializer::serialize_entries_with_page_border(
                 &doc.display_title(),
                 options.watermark.as_deref(),
                 &entries,
+                border.as_deref(),
             );
             return (bytes, pass.map(|p| p.warnings()).unwrap_or_default());
         }
@@ -221,17 +236,20 @@ pub(crate) fn serialize_pdf_rich(
     };
     if let Some(pass) = pass.as_mut() {
         let entries = text_entries(&page, 1, Some(pass));
-        let bytes = PdfSerializer::serialize_entries(
+        let bytes = PdfSerializer::serialize_entries_with_page_border(
             &doc.display_title(),
             options.watermark.as_deref(),
             &entries,
+            border.as_deref(),
         );
         return (bytes, pass.warnings());
     }
-    let bytes = PdfSerializer::serialize(&PdfDocumentModel {
-        title: doc.display_title(),
-        pages: vec![page],
-        watermark_text: options.watermark.clone(),
-    });
+    let entries = text_entries(&page, 1, None);
+    let bytes = PdfSerializer::serialize_entries_with_page_border(
+        &doc.display_title(),
+        options.watermark.as_deref(),
+        &entries,
+        border.as_deref(),
+    );
     (bytes, Vec::new())
 }

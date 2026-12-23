@@ -144,19 +144,25 @@ fn word_features(doc: &RichDocument, format: DocumentFormat) -> usize {
             RichBlock::Chart(_) => 1,
         })
         .sum();
-    // DOCX and ODT write the page color, the page picture and the page border (PD-446, PD-565); the engine's PDF too,
-    // except the pages it makes for a document with pictures, which carry none of them.
-    let keeps_page_look = match format {
-        DocumentFormat::Docx | DocumentFormat::Odt => true,
-        DocumentFormat::Pdf => !crate::pdf_laid::has_pictures(doc),
-        _ => false,
-    };
-    let page_look = if keeps_page_look {
-        0
-    } else {
-        usize::from(doc.page_frame.page_color.is_some())
-            + usize::from(doc.page_frame.page_image.is_some())
-            + usize::from(doc.page_frame.page_border.is_some())
+    // DOCX and ODT write the page color, the page picture and the page border (PD-446, PD-565). The engine's PDF draws
+    // the page border on every page, pictures or not (PD-620); it still leaves the page color and picture out of the
+    // pages it makes for a document with pictures.
+    let page_look = match format {
+        DocumentFormat::Docx | DocumentFormat::Odt => 0,
+        DocumentFormat::Pdf => {
+            let background = usize::from(doc.page_frame.page_color.is_some())
+                + usize::from(doc.page_frame.page_image.is_some());
+            if crate::pdf_laid::has_pictures(doc) {
+                background
+            } else {
+                0
+            }
+        }
+        _ => {
+            usize::from(doc.page_frame.page_color.is_some())
+                + usize::from(doc.page_frame.page_image.is_some())
+                + usize::from(doc.page_frame.page_border.is_some())
+        }
     };
     let section_count = 1 + doc
         .blocks

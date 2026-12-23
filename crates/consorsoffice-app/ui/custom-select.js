@@ -258,6 +258,7 @@
 
     const sync = () => {
       const isDisabled = Boolean(select.disabled);
+      root.dataset.value = select.value;
       root.classList.toggle("disabled", isDisabled);
       if (root.tabIndex !== -1) root.tabIndex = -1;
       if (trigger.disabled !== isDisabled) trigger.disabled = isDisabled;

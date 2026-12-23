@@ -650,6 +650,32 @@
   --list-row-padding-x: var(--space-4);
   /* 글꼴 대화상자(PD-376): 미리 보기는 글꼴 크기가 바뀌어도 높이가 같도록 고정 */
   --dialog-preview-height: 48px;
+  /* 테두리 및 음영 대화상자(PD-576): 참조 대화상자의 본문 높이·미리 보기·아이콘 단추 규격 */
+  --border-dialog-height: 278px;
+  --border-dialog-height-hwp: 320px;
+  --border-shade-sample-height: 76px;
+  --border-dialog-padding-x: 30px;
+  --border-settings-label-width: 78px;
+  --border-preview-doc: 155px;
+  --border-preview-hwp: 134px;
+  --border-preview-sheet-width: 200px;
+  --border-preview-sheet-height: 150px;
+  --border-preset-size: 40px;
+  --border-preset-padding: 5px;
+  --border-preset-icon-size: 30px;
+  --border-edge-size: 20px;
+  --border-edge-icon-size: 20px;
+  --border-sheet-edge-size: 30px;
+  --border-sheet-edge-icon-size: 20px;
+  --border-control-width: 159px;
+  --border-color-width: 158px;
+  --border-sheet-control-width: 157px;
+  --border-sheet-color-width: 156px;
+  --border-options-button-width: 66px;
+  --border-line-icon-width: 46px;
+  --border-line-icon-height: 12px;
+  --border-line-picker-padding-left: 58px;
+
   /* 모달 전수 매칭 배치 6(PD-586): 단락 397×456, 마스터 레이아웃 295×243, 실행 설정 421×220.
      폭·높이·칸 폭·단추 폭·바닥 여백은 참조 대화상자 실측값을 쓰고, 색·글꼴·컨트롤 높이·간격은 기존 토큰을 쓴다. */
   --modal-para-dialog-width: 397px;

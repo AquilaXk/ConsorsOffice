@@ -20,7 +20,7 @@
   const CSS_BORDER_PREFIX = { thin: "1px solid", thick: "2.5px solid", dashed: "1.5px dashed", dotted: "1.5px dotted", double: "3px double" };
   const DASH = { thin: "", thick: "", dashed: "6 3", dotted: "1.5 2.5", double: "" };
   const STROKE = { thin: 1, thick: 2.5, dashed: 1.5, dotted: 1.5, double: 3 };
-  const POSITIONS = { t: [8, 8, 112, 8], b: [8, 64, 112, 64], l: [8, 8, 8, 64], r: [112, 8, 112, 64], h: [8, 36, 112, 36], v: [60, 8, 60, 64] };
+  const POSITIONS = { t: [8, 8, 112, 8], b: [8, 112, 112, 112], l: [8, 8, 8, 112], r: [112, 8, 112, 112], h: [8, 60, 112, 60], v: [60, 8, 60, 112] };
   const PRESETS = { none: [], outer: ["t", "b", "l", "r"], inner: ["h", "v"], all: ["t", "b", "l", "r", "h", "v"] };
   const SIDE_INDEX = { top: 0, right: 1, bottom: 2, left: 3 };
   const SIDE_PROPS = ["borderTop", "borderRight", "borderBottom", "borderLeft"];
@@ -178,19 +178,10 @@
       if (sampleId) $(sampleId)?.style?.setProperty("--sample-fill", rgb ? "#" + rgb : "");
     }
 
-    function lineSvg(name) {
-      const svg = svgEl(document, "svg", { viewBox: "0 0 48 10", "aria-hidden": "true" });
-      const sw = name === "double" ? 1 : name === "thick" ? 2.5 : 1.5;
-      for (const y of name === "double" ? [3, 7] : [5]) {
-        svg.appendChild(svgEl(document, "line", { x1: 0, x2: 48, y1: y, y2: y, stroke: "currentColor", "stroke-width": sw, "stroke-dasharray": DASH[name] }));
-      }
-      return svg;
-    }
-
     function drawBorderPreview() {
       const svg = $("doc-cell-border-preview");
       if (!svg) return;
-      svg.replaceChildren(svgEl(document, "rect", { x: 8, y: 8, width: 104, height: 56, class: "sheet-border-guide" }));
+      svg.replaceChildren(svgEl(document, "rect", { x: 8, y: 8, width: 104, height: 104, class: "sheet-border-guide" }));
       const sw = borderLine === "double" ? 1 : STROKE[borderLine];
       for (const [pos, [x1, y1, x2, y2]] of Object.entries(POSITIONS)) {
         if (wantEdges[pos] !== true) continue;
@@ -205,11 +196,8 @@
       for (const btn of document.querySelectorAll("#doc-cell-border-dialog [data-border-pos]")) {
         btn.setAttribute("aria-pressed", String(wantEdges[btn.dataset.borderPos] === true));
       }
-      for (const item of document.querySelectorAll("#doc-cell-border-dialog [data-border-line]")) {
-        const on = item.dataset.borderLine === borderLine;
-        item.classList.toggle("active", on);
-        item.setAttribute("aria-checked", String(on));
-      }
+      const lineSelect = $("doc-cell-border-line");
+      if (lineSelect && lineSelect.value !== borderLine) lineSelect.value = borderLine;
     }
 
     function showBorderPane(name) {
@@ -600,14 +588,12 @@
       document.querySelectorAll("#doc-cell-border-dialog [data-doc-cb-tab]").forEach((tab) => {
         tab.addEventListener("click", () => showBorderPane(tab.dataset.docCbTab));
       });
-      document.querySelectorAll("#doc-cell-border-dialog [data-border-line]").forEach((item) => {
-        item.replaceChildren(lineSvg(item.dataset.borderLine));
-        item.addEventListener("click", () => {
-          if (!LINE_SET.has(item.dataset.borderLine)) return;
-          borderLine = item.dataset.borderLine;
-          borderTouched = true;
-          drawBorderPreview();
-        });
+      $("doc-cell-border-line")?.addEventListener("change", () => {
+        const next = $("doc-cell-border-line")?.value || "";
+        if (!LINE_SET.has(next)) return;
+        borderLine = next;
+        borderTouched = true;
+        drawBorderPreview();
       });
       document.querySelectorAll("#doc-cell-border-dialog [data-border-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {

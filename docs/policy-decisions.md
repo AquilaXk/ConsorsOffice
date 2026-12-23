@@ -9634,6 +9634,20 @@
 - **Verified by** `node --test scripts/test-webui-doc-window.mjs`, `node --test scripts/test-webui-menu-bar.mjs scripts/test-webui-menu-kinds.mjs scripts/test-webui-native-menu.mjs scripts/test-webui-windows.mjs scripts/test-webui-desktop-bridge.mjs scripts/test-webui-a11y.mjs`, `cargo test -p consorsoffice-desktop native_menu`, `cargo test -p consorsoffice-desktop window_commands`, `cargo test -p consorsoffice-desktop capability_grants_exactly`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/report-doc-window.md`.
 - **Revisit when** 두 창의 편집을 실시간으로 동기화하거나 `창 전환`·바둑판/가로/세로/계단식 정렬 방향을 추가할 때.
 
+## PD-576: 테두리 및 음영 대화상자 참조 구조·아이콘 정렬
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,tokens.css,custom-select.js,doc-para-border.js,doc-page-look.js,doc-table-style.js,sheet-look-ui.js,pages-ui.js}`, 시험: `scripts/{test-webui-border-dialogs-pd576.mjs,test-webui-doc-blocks-pd401.mjs,test-webui-doc-page-look-pd446.mjs,test-webui-doc-image-table-pd251.mjs,test-webui-sheet-look.mjs,test-webui-ms-dialog-terms.mjs,node-test-weights.json}`, 문서: `docs/{design-system.md,policy-decisions.md}`.
+- **Context** 문서 문단·페이지·표, 시트 셀 서식, 한글 셀의 테두리·음영 대화상자가 설정 묶음·미리 보기·선 스타일·아이콘 단추 배치에서 참조 앱과 달랐다. 참조 앱 리소스의 대화상자 틀(`526×376`, 내용 `466×278`, 미리 보기 `155×155`, 시트 미리 보기 `200×150`, 한글 미리 보기 `134×134`, 프리셋 `40×40`, 가장자리 단추 `20×20`·시트 `30×30`)과 문구를 대조했다.
+- **Decision (`PD-576`)**
+  1. **공통 구성**: 문서 대화상자는 `테두리`·`페이지 테두리`·`음영` 탭을 유지하고 설정 프리셋을 SVG 아이콘 단추로, 스타일·두께·적용 대상을 콤보 상자로 바꿨다. 미리 보기는 정사각형 스테이지에 놓고 가장자리 토글 단추(위·아래·왼쪽·오른쪽, 표는 가로·세로 중심선 추가)를 SVG 아이콘으로 둔다. 아래 단추는 `취소` 다음 `확인` 순서다.
+  2. **시트 셀 서식**: `테두리 및 채우기` 탭을 왼쪽의 `선 스타일:`·`선 색:`·`배경 색:` 묶음과 오른쪽의 `200×150` 미리 보기·`30×30` 가장자리 단추·`미리 설정`(없음·윤곽선·안쪽) 아이콘 단추로 구성한다. 배경색은 미리 보기 바탕에도 반영한다.
+  3. **한글 셀 테두리/배경**: 같은 구성 요소를 쓰되 대화상자 제목을 `테두리 및 배경`, 두 번째 탭을 `배경`, 미리 보기를 `134×134`로 표시한다.
+  4. **선 스타일 아이콘**: 콤보 상자 항목과 선택 표시에 SVG 마스크 미리 보기를 둔다. 지원 선 종류는 문서 4종(`실선`·`이중선`·`점선`·`파선`)과 시트 5종(`가는 실선`·`굵은 실선`·`파선`·`점선`·`이중 실선`)이며, 참조에 있으나 엔진이 지원하지 않는 선 종류·무늬·옵션 세부 값은 UI만 흉내 내지 않고 남은 차이로 둔다.
+- **Why** 대화상자의 탭·묶음·미리 보기·아이콘·단추 순서를 참조와 맞추면서 기존 적용·취소·미리 보기·저장 왕복 동작을 유지한다.
+- **Trade-offs** 문서 문단 테두리의 `옵션...`은 참조의 별도 옵션 창 대신 대화상자 안의 접기 패널로 기존 간격 입력을 드러낸다. 시트 대화상자 높이는 기존 `560px` 토큰을 유지해 참조 창 높이 `500px`와 다르다.
+- **Alternatives rejected** 엔진이 지원하지 않는 선 종류·무늬·대각선 테두리 단추를 UI에만 추가하기, 기존 테두리 적용 시험을 기준 완화로 통과시키기, 참조에 없는 기능을 새로 만들기.
+- **Verified by** `node --test scripts/test-webui-border-dialogs-pd576.mjs` 및 테두리 관련 Node 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/shots/` 전/후 캡처·확대 캡처와 `.scratch/report-doc-border-shading-1to1.md`.
+- **Revisit when** 엔진이 무늬·그라데이션·그림 배경이나 추가 선 종류·대각선 테두리를 지원해 대화상자에 노출할 때.
+
 ## PD-563: 패리티 잔여 7차 — 선택하여 붙여넣기 RTF와 범위 밖 분리
 - **Status** Implemented (QA 요청 2026-12-22). UI: `crates/consorsoffice-app/ui/{doc-rtf.js,doc-paste-special.js,doc-paste.js,shell.css,index.html}`, 시험: `scripts/{test-webui-doc-rtf-pd563.mjs,node-test-weights.json,webui-dom-harness.mjs}`, 문서: `docs/{office-parity.md,parity/doc.md,parity/slide.md,parity/hwp.md,policy-decisions.md}`, 보고서: `.scratch/report-parity-remainder-7.md`.
 - **Context** 2026-12-22 기준 패리티 표는 범위 안 586항목 중 같음 496·일부 71·없음 19였다. 남은 일부 행에는 (1) 문서 `선택하여 붙여넣기`의 서식 있는 텍스트(RTF)와 연결하여 붙여넣기, (2) 슬라이드 `실행(동작)`의 보안상 넣지 않은 동작들, (3) 한글 `글자 바꾸기`의 사전·변환표가 필요한 한자·간체/번체 변환, (4) 한글 `파일 이름 넣기`의 경로 포함이 각각 섞여 있었다. 뒤 셋은 이미 정책으로 뺀 항목인데 한 행에 묶여 있어 구현된 부분까지 `일부`로 남아 있었다.

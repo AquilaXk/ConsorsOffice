@@ -437,7 +437,7 @@
   "test-workflow-command.mjs": 1,
   "test-workflow-refs.mjs": 1,
   "test-copilot-vision-pd557.mjs": 8,
-  "test-webui-modal-slide-pdf-2-pd586.mjs": 4,
+  "test-webui-border-dialogs-pd576.mjs": 6,
   "test-webui-modal-base-board-3-pd614.mjs": 4,
   "test-webui-modal-census-sheet-6-pd608.mjs": 5,
   "test-webui-modal-census-sheet-7-pd612.mjs": 4,
@@ -446,6 +446,7 @@
   "test-webui-modal-doc-4-pd597.mjs": 5,
   "test-webui-modal-doc-5-pd599.mjs": 1,
   "test-webui-modal-doc-6-pd601.mjs": 5,
+  "test-webui-modal-slide-pdf-2-pd586.mjs": 4,
   "test-webui-modal-slide-pdf-3-pd602.mjs": 4,
   "test-webui-modal-slide-pdf-4-pd609.mjs": 5,
   "test-webui-modal-slide-pdf-5-pd613.mjs": 4

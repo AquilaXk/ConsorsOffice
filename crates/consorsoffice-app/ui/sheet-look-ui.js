@@ -23,14 +23,14 @@
     const half = Math.round(pt * 2) / 2;
     return String(Math.abs(pt - half) < 0.08 ? half : Math.round(pt * 10) / 10);
   }
-  // Position -> [plan kind, preview line [x1, y1, x2, y2] in a 120 x 72 box].
+  // Position -> [plan kind, preview line [x1, y1, x2, y2] in a 160 x 120 box].
   const POSITIONS = {
-    t: ["top", [8, 8, 112, 8]],
-    b: ["bottom", [8, 64, 112, 64]],
-    l: ["left", [8, 8, 8, 64]],
-    r: ["right", [112, 8, 112, 64]],
-    h: ["innerH", [8, 36, 112, 36]],
-    v: ["innerV", [60, 8, 60, 64]],
+    t: ["top", [12, 12, 148, 12]],
+    b: ["bottom", [12, 108, 148, 108]],
+    l: ["left", [12, 12, 12, 108]],
+    r: ["right", [148, 12, 148, 108]],
+    h: ["innerH", [12, 60, 148, 60]],
+    v: ["innerV", [80, 12, 80, 108]],
   };
   const PRESETS = { none: [], outer: ["t", "b", "l", "r"], inner: ["h", "v"], all: ["t", "b", "l", "r", "h", "v"] };
   const DASH = { thin: "", thick: "", dashed: "6 3", dotted: "1.5 2.5", double: "" };
@@ -94,12 +94,15 @@
     function drawPreview() {
       const svg = $("sheet-border-preview");
       if (!svg) return;
+      const fill = "fill" in wantColors ? wantColors.fill : loadedColors.fill === "mixed" ? "" : loadedColors.fill;
+      if (fill && /^[0-9a-f]{6}$/i.test(fill)) svg.style.backgroundColor = "#" + fill;
+      else svg.style.removeProperty("background-color");
       svg.replaceChildren();
       const grid = document.createElementNS(SVG_NS, "rect");
-      grid.setAttribute("x", "8");
-      grid.setAttribute("y", "8");
-      grid.setAttribute("width", "104");
-      grid.setAttribute("height", "56");
+      grid.setAttribute("x", "12");
+      grid.setAttribute("y", "12");
+      grid.setAttribute("width", "136");
+      grid.setAttribute("height", "96");
       grid.setAttribute("class", "sheet-border-guide");
       svg.appendChild(grid);
       for (const [pos, [, [x1, y1, x2, y2]]] of Object.entries(POSITIONS)) {
@@ -121,11 +124,8 @@
       for (const btn of document.querySelectorAll("#sheet-numfmt-dialog [data-border-pos]")) {
         btn.setAttribute("aria-pressed", String(want[btn.dataset.borderPos] === true));
       }
-      for (const item of document.querySelectorAll("#sheet-numfmt-dialog [data-border-line]")) {
-        const on = item.dataset.borderLine === line;
-        item.classList.toggle("active", on);
-        item.setAttribute("aria-checked", String(on));
-      }
+      const lineSelect = $("sheet-border-line");
+      if (lineSelect && lineSelect.value !== line) lineSelect.value = line;
     }
 
     function touchBorder() {
@@ -162,6 +162,7 @@
       line = edge?.line || ops.pen.line;
       color = edge?.color || ops.pen.color;
       setVal("sheet-border-color", "#" + color);
+      setVal("sheet-border-line", line);
       borderTouched = false;
       drawPreview();
     }
@@ -351,6 +352,7 @@
       if (rgb === null) return;
       wantColors[key] = rgb;
       showColor(key);
+      if (key === "fill") drawPreview();
     }
 
     // `open(pane)`: loads the panes from the selection and shows `pane`.
@@ -440,6 +442,7 @@
       line = edge?.line || ops.pen.line;
       color = edge?.color || ops.pen.color;
       setVal("sheet-border-color", "#" + color);
+      setVal("sheet-border-line", line);
       borderTouched = false;
       drawPreview();
 
@@ -595,33 +598,11 @@
       return ops.setLook({ ...alignValues(), ...fontValues(), ...colorValues() }, borderTouched ? borderSteps() : null, lockValues(), mergeValue());
     }
 
-    function lineSvg(name) {
-      const svg = document.createElementNS(SVG_NS, "svg");
-      svg.setAttribute("viewBox", "0 0 48 10");
-      svg.setAttribute("aria-hidden", "true");
-      const offsets = name === "double" ? [3, 7] : [5];
-      for (const y of offsets) {
-        const el = document.createElementNS(SVG_NS, "line");
-        el.setAttribute("x1", "0");
-        el.setAttribute("x2", "48");
-        el.setAttribute("y1", String(y));
-        el.setAttribute("y2", String(y));
-        el.setAttribute("stroke", "currentColor");
-        el.setAttribute("stroke-width", String(name === "double" ? 1 : name === "thick" ? 2.5 : 1.5));
-        if (DASH[name]) el.setAttribute("stroke-dasharray", DASH[name]);
-        svg.appendChild(el);
-      }
-      return svg;
-    }
-
     function ensureControls() {
       if (ready) return;
       ready = true;
       for (const tab of tabs()) tab.addEventListener("click", () => showPane(tab.dataset.fmtTab));
-      for (const item of document.querySelectorAll("#sheet-numfmt-dialog [data-border-line]")) {
-        item.replaceChildren(lineSvg(item.dataset.borderLine));
-        item.addEventListener("click", () => chooseLine(item.dataset.borderLine));
-      }
+      $("sheet-border-line")?.addEventListener("change", () => chooseLine(val("sheet-border-line")));
       for (const btn of document.querySelectorAll("#sheet-numfmt-dialog [data-border-pos]")) {
         btn.addEventListener("click", () => togglePosition(btn.dataset.borderPos));
       }

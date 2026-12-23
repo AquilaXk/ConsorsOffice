@@ -106,15 +106,15 @@ test("toolbar, menus, native menu and dialogs expose verbatim Hangul terms for �
   assert.equal(borderDlg.querySelector(".dialog-title span")?.textContent, "테두리 및 음영");
   assert.deepEqual([...borderDlg.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["테두리", "음영"]);
   assert.deepEqual(
-    [...borderDlg.querySelectorAll("[data-border-line]")].map((b) => b.getAttribute("title")),
+    [...borderDlg.querySelectorAll("[data-border-line]")].map((o) => o.textContent),
     ["가는 실선", "굵은 실선", "파선", "점선", "이중 실선"],
   );
   assert.deepEqual(
-    [...borderDlg.querySelectorAll("[data-border-preset]")].map((b) => b.textContent),
+    [...borderDlg.querySelectorAll("[data-border-preset]")].map((b) => b.getAttribute("aria-label")),
     ["없음", "바깥쪽", "안쪽", "모두"],
   );
   assert.deepEqual(
-    [...borderDlg.querySelectorAll("[data-border-pos]")].map((b) => b.textContent),
+    [...borderDlg.querySelectorAll("[data-border-pos]")].map((b) => b.getAttribute("aria-label")),
     ["위쪽", "아래쪽", "왼쪽", "오른쪽", "가로 중심선", "세로 중심선"],
   );
   assert.deepEqual(
@@ -339,7 +339,9 @@ test("table cell border/background, column width dialog, equal column widths,sav
   assert.equal(borderDlg.open, true);
 
   userClick(borderDlg.querySelector('[data-border-preset="none"]'));
-  userClick(borderDlg.querySelector('[data-border-line="double"]'));
+  const lineSelect = document.getElementById("doc-cell-border-line");
+  lineSelect.value = "double";
+  lineSelect.dispatchEvent({ type: "change", target: lineSelect, bubbles: true });
   const borderColorInput = document.getElementById("doc-cell-border-color");
   borderColorInput.value = "#1f4e79";
   borderColorInput.dispatchEvent({ type: "change", target: borderColorInput });

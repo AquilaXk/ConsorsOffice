@@ -260,7 +260,8 @@
       const preset = sides.size === 0 ? "none" : sides.size === SIDES.length && effect === "none" ? "box" : sides.size === SIDES.length ? effect : "custom";
       for (const btn of all("[data-pg-preset]")) btn.setAttribute("aria-pressed", String(btn.dataset.pgPreset === preset));
       for (const btn of all("[data-pg-side]")) btn.setAttribute("aria-pressed", String(sides.has(btn.dataset.pgSide)));
-      for (const item of all("[data-pg-style]")) item.setAttribute("aria-checked", String(item.dataset.pgStyle === style));
+      const styleSelect = byId("doc-pg-style");
+      if (styleSelect && styleSelect.value !== style) styleSelect.value = style;
     }
 
     function load(border, scope = "whole") {
@@ -271,6 +272,7 @@
       eighths = first?.eighths ?? 4;
       color = first?.color ?? "";
       kit.setVal("doc-pg-color", "#" + (color || "000000").toLowerCase());
+      kit.setVal("doc-pg-style", style);
       kit.setSelect("doc-pg-width", String(eighths));
       kit.setSelect("doc-pg-from", border?.fromText ? "text" : "page");
       kit.setVal("doc-pg-space", String(first?.space ?? DEFAULT_SPACE_PT));
@@ -307,12 +309,10 @@
         paint();
       });
     }
-    for (const item of all("[data-pg-style]")) {
-      item.addEventListener("click", () => {
-        style = item.dataset.pgStyle;
-        paint();
-      });
-    }
+    byId("doc-pg-style")?.addEventListener("change", () => {
+      style = kit.val("doc-pg-style") || "single";
+      paint();
+    });
     byId("doc-pg-width")?.addEventListener("change", () => {
       eighths = Number(kit.val("doc-pg-width")) || 4;
       paint();

@@ -19,7 +19,7 @@ test("DOC table borders and shading use the Korean office dialog terms", async (
   );
   assert.deepEqual(
     [...dlg.querySelectorAll("#doc-cb-pane-bg span.dialog-label:not([aria-hidden])")].map((s) => s.textContent),
-    ["채우기", "미리 보기"],
+    ["채우기", "색:", "미리 보기"],
   );
   assert.equal(h.document.getElementById("doc-table-props-title")?.textContent, "표 속성");
 });

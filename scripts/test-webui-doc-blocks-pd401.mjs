@@ -200,7 +200,9 @@ test("테두리 및 음영 puts the border and the fill on the paragraphs and ta
   assert.equal(byId(h, "doc-para-border-dialog").open, true);
   h.document.querySelector("#doc-para-border-dialog [data-pb-preset=\"box\"]").dispatchEvent({ type: "click" });
   h.userClick(h.document.querySelector("#doc-para-border-dialog [data-pb-preset=\"box\"]"));
-  h.userClick(h.document.querySelector("#doc-para-border-dialog [data-pb-style=\"double\"]"));
+  const styleSelect = byId(h, "doc-pb-style");
+  styleSelect.value = "double";
+  styleSelect.dispatchEvent({ type: "change", target: styleSelect, bubbles: true });
   byId(h, "doc-pb-shade-on").checked = true;
   byId(h, "doc-pb-shade").value = "#ffff00";
   click(h, "btn-doc-pb-ok");

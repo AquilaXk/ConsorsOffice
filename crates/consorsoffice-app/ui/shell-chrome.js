@@ -825,25 +825,20 @@
       };
       const cycleTabFocus = (ev) => {
         const list = dialogFocusables(dialog);
+        ev.preventDefault();
         if (list.length === 0) {
-          ev.preventDefault();
           dialog.tabIndex = -1;
           dialog.focus();
           return;
         }
         const active = document.activeElement;
-        if (!insideDialog(active) || !list.includes(active)) {
-          ev.preventDefault();
+        const idx = insideDialog(active) ? list.indexOf(active) : -1;
+        if (idx < 0) {
           (ev.shiftKey ? list[list.length - 1] : list[0]).focus();
           return;
         }
-        if (ev.shiftKey && active === list[0]) {
-          ev.preventDefault();
-          list[list.length - 1].focus();
-        } else if (!ev.shiftKey && active === list[list.length - 1]) {
-          ev.preventDefault();
-          list[0].focus();
-        }
+        const next = (idx + (ev.shiftKey ? -1 : 1) + list.length) % list.length;
+        list[next].focus();
       };
       const capture = (ev) => {
         if (!isTopActive() || ev.isComposing) return;

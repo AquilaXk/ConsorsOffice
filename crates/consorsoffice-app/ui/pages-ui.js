@@ -295,7 +295,7 @@
         if (lazy?.isPending?.(dlgId, doc)) return;
         setTitle(titleId, text);
       };
-      deferTitle("doc-cell-border-dialog", "doc-cell-border-title", hwp ? "셀 테두리/배경" : isPages ? "테두리 및 채우기" : "테두리 및 음영");
+      deferTitle("doc-cell-border-dialog", "doc-cell-border-title", hwp ? "테두리 및 배경" : isPages ? "테두리 및 채우기" : "테두리 및 음영");
       deferTitle("doc-table-props-dialog", "doc-table-props-title", hwp ? "표/셀 속성" : isPages ? "표 옵션" : "표 속성");
       deferTitle("doc-para-border-dialog", "doc-pb-title", isPages ? "단락 테두리 및 규칙" : "테두리 및 음영");
       deferTitle("slide-fmt-dialog", "slide-fmt-dialog-title", isPages ? "도형 스타일" : "도형 서식");
@@ -392,8 +392,8 @@
       ["doc-comment-dialog", [["#doc-comment-dialog-title", "주석 추가", () => "새 메모"]]],
       ["doc-para-border-dialog", [["#doc-pb-title", "단락 테두리 및 규칙", () => "테두리 및 음영"]]],
       ["doc-cell-border-dialog", [
-        ["#doc-cell-border-title", "테두리 및 채우기", (hwp) => (hwp ? "셀 테두리/배경" : "테두리 및 음영")],
-        ["#doc-cb-tab-bg", "채우기", () => "음영"],
+        ["#doc-cell-border-title", "테두리 및 채우기", (hwp) => (hwp ? "테두리 및 배경" : "테두리 및 음영")],
+        ["#doc-cb-tab-bg", "채우기", (hwp) => (hwp ? "배경" : "음영")],
       ]],
       ["doc-table-props-dialog", [["#doc-table-props-title", "표 옵션", (hwp) => (hwp ? "표/셀 속성" : "표 속성")]]],
       ["doc-image-size-dialog", [["#doc-image-size-title", "이미지", () => "그림"]]],
@@ -412,7 +412,9 @@
         doc.querySelector("#doc-bm-list")?.setAttribute("aria-label", isPages ? "북마크 목록" : "책갈피 목록");
       }
       if (dialogId === "doc-cell-border-dialog") {
-        doc.querySelector("#doc-cell-border-dialog .dialog-tabs")?.setAttribute("aria-label", isPages ? "테두리 및 채우기" : "테두리 및 음영");
+        const dlg = doc.getElementById("doc-cell-border-dialog");
+        if (dlg) dlg.dataset.eoFlavor = isPages ? "pages" : hwp ? "hwp" : "doc";
+        doc.querySelector("#doc-cell-border-dialog .dialog-tabs")?.setAttribute("aria-label", isPages ? "테두리 및 채우기" : hwp ? "테두리 및 배경" : "테두리 및 음영");
       }
     }
 

@@ -356,8 +356,12 @@ test("the dialog's 테두리 pane applies the chosen line, color and positions",
   await click(h, look(h.document, "dialog-border"));
   const $ = (id) => h.document.getElementById(id);
   h.document.querySelector('[data-fmt-tab="border"]').click();
-  h.document.querySelector('[data-border-line="dashed"]').click();
-  h.document.querySelector('[data-border-preset="all"]').click();
+  const lineSelect = $("sheet-border-line");
+  lineSelect.value = "dashed";
+  lineSelect.dispatchEvent({ type: "change", target: lineSelect });
+  h.document.querySelector('[data-border-preset="outer"]').click();
+  h.document.querySelector('[data-border-pos="h"]').click();
+  h.document.querySelector('[data-border-pos="v"]').click();
   assert.equal(h.document.querySelector('[data-border-pos="v"]').getAttribute("aria-pressed"), "true");
   assert.equal($("sheet-border-preview").querySelectorAll("line").length > 0, true, "the preview draws the edges");
   h.document.querySelector('[data-border-pos="b"]').click();

@@ -39,7 +39,8 @@
       const state = sides.size === 0 ? "none" : sides.size === SIDES.length ? "box" : "custom";
       for (const btn of document.querySelectorAll("#doc-para-border-dialog [data-pb-preset]")) btn.setAttribute("aria-pressed", String(btn.dataset.pbPreset === state));
       for (const btn of document.querySelectorAll("#doc-para-border-dialog [data-pb-side]")) btn.setAttribute("aria-pressed", String(sides.has(btn.dataset.pbSide)));
-      for (const item of document.querySelectorAll("#doc-para-border-dialog [data-pb-style]")) item.setAttribute("aria-checked", String(item.dataset.pbStyle === style));
+      const styleSelect = byId("doc-pb-style");
+      if (styleSelect && styleSelect.value !== style) styleSelect.value = style;
     }
     const showPane = (name) => {
       activeTab = name;
@@ -72,6 +73,7 @@
       color = any?.color || "000000";
       shade = /^[0-9A-F]{6}$/.test(targets[0]?.dataset.eoShade ?? "") ? targets[0].dataset.eoShade : "";
       kit.setVal("doc-pb-color", "#" + color.toLowerCase());
+      kit.setVal("doc-pb-style", style);
       kit.setSelect("doc-pb-width", String(eighths));
       kit.setVal("doc-pb-space", String(any?.space ?? 1));
       kit.setChecked("doc-pb-shade-on", shade !== "");
@@ -126,10 +128,16 @@
         paint();
       });
     }
-    for (const item of document.querySelectorAll("#doc-para-border-dialog [data-pb-style]")) {
-      item.addEventListener("click", () => {
-        style = item.dataset.pbStyle;
-        paint();
+    byId("doc-pb-style")?.addEventListener("change", () => {
+      style = kit.val("doc-pb-style") || "single";
+      paint();
+    });
+    for (const [toggleId, panelId] of [["doc-pb-options-toggle", "doc-pb-options"], ["doc-pg-options-toggle", "doc-pg-options"]]) {
+      byId(toggleId)?.addEventListener("click", () => {
+        const panel = byId(panelId);
+        if (!panel) return;
+        panel.hidden = !panel.hidden;
+        byId(toggleId).setAttribute("aria-expanded", String(!panel.hidden));
       });
     }
     byId("doc-pb-width")?.addEventListener("change", () => {

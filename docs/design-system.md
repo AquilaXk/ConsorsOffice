@@ -78,6 +78,8 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | `.sheet-fmt-kind-list` `.sheet-fmt-kind-item` | 셀 서식 표시 형식의 범주 목록 상자와 항목 | 높이 232px, 글자 `--control-font-size`, 선택 바탕 `--ui-selected` | 없음(참조 셀 서식 대화상자 그림) | 글자 12px | PD-516 |
 | `.sheet-fmt-format-list` | 셀 서식 표시 형식의 보기 안 형식 목록 | 높이 100%, 글자 `--font-size-sm`, 테두리 없음 | 없음(참조 셀 서식 대화상자 그림) | 글자 12px | PD-516 |
 | `.sheet-fmt-align-grid` | 셀 서식 맞춤 탭의 가로·들여쓰기·세로 열 격자 | 열 간격 `--space-4`, 줄 간격 `--space-3` | 없음(참조 셀 서식 맞춤 탭 그림) | 컨트롤 높이 24px | PD-516 |
+| `.doc-preset-choice` `.doc-edge-mark` `.sheet-edge-mark` `.doc-line-style` | 테두리·음영 대화상자의 SVG 프리셋 단추, 가장자리 토글 단추, 선 스타일 미리 보기 콤보 | 프리셋 `--border-preset-size`·안쪽 `--border-preset-padding`·아이콘 `--border-preset-icon-size`, 가장자리 `--border-edge-size`·아이콘 `--border-edge-icon-size`, 시트 가장자리 `--border-sheet-edge-size`·아이콘 `--border-sheet-edge-icon-size`, 선 아이콘 `--border-line-icon-width`·`--border-line-icon-height`·왼쪽 `--border-line-picker-padding-left` | 참조 테두리 및 음영 대화상자 | 미리 보기 `--border-preview-doc`·`--border-preview-hwp`·`--border-preview-sheet-width`·`--border-preview-sheet-height`, 본문 높이 `--border-dialog-height` | PD-576 |
+
 | `.doc-inspect-jump-btn` | 문서 검사 결과 줄의 `이동` 단추(기존 단추 모양 유지) | 높이 `--control-height-sm`, 글자 `--control-font-size`, 좌우 안쪽 `--control-padding-x` | 없음(MS Office 365 문서 검사 결과 목록) | 단추 높이 24px, 글자 12px | PD-614 |
 
 | `.sheet-filter-list` | 필터 패널의 값 목록 상자(가상 행) | 글자 `--font-size-sm`, 높이 `--sheet-filter-panel-list-height`, 테두리 `--control-border-width` | 없음(참조 필터 패널 목록 상자) | 글자 12px, 행 22px | PD-615 |

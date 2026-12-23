@@ -87,7 +87,7 @@ test("페이지 테두리 opens without a paragraph, and 상자 + 확인 sets th
   assert.equal(dialog.querySelector('[data-pb-pane="border"]').hidden, true);
   assert.equal(dialog.querySelector('[data-pg-preset="none"]').getAttribute("aria-pressed"), "true");
   clickEach(h, '[data-pg-preset="box"]');
-  clickEach(h, '[data-pg-style="double"]');
+  change(h, "doc-pg-style", "double");
   change(h, "doc-pg-width", "12");
   change(h, "doc-pg-from", "text");
   byId(h, "doc-pg-space").value = "10";

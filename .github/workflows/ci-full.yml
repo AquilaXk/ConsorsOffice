@@ -1374,6 +1374,36 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+      # Windows GUI blackbox smoke in the real WebView2 runtime: the driver must match the installed
+      # WebView2 Runtime version (first three parts), and the app and driver run together under a
+      # restricted Basic User token (runas /trustlevel:0x20000) instead of the runner's admin token.
+      - name: Install the WebView2-matched Edge WebDriver
+        if: vars.WINDOWS_SMOKE != 'off'
+        timeout-minutes: 5
+        shell: pwsh
+        run: ./scripts/install-msedgedriver.ps1
+
+      - name: Smoke test the desktop shell through the WebView2 driver (open, edit, save, reopen)
+        id: windows-gui-smoke
+        if: vars.WINDOWS_SMOKE != 'off'
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:MSEDGEDRIVER_PATH) -or [string]::IsNullOrWhiteSpace($env:EO_WEBVIEW2_VERSION)) {
+            throw "The WebView2 driver installation step did not export MSEDGEDRIVER_PATH and EO_WEBVIEW2_VERSION"
+          }
+          & ./scripts/run-windows-gui-smoke.ps1 -Node (Get-Command node).Source -App "target/release/ConsorsOffice.exe" -Driver $env:MSEDGEDRIVER_PATH -WebView2Version $env:EO_WEBVIEW2_VERSION -CaptureDir "gui-smoke-captures"
+
+      - name: Upload the Windows GUI smoke captures on failure
+        if: failure() && steps.windows-gui-smoke.outcome == 'failure'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-windows-gui-smoke-captures
+          path: gui-smoke-captures
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Run the standalone hwp-studio harness (blank document, partial font size, export, reload)
         if: vars.WINDOWS_SMOKE != 'off'
         timeout-minutes: 6

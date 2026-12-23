@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
+import {
+  DEFAULT_FIXTURE,
+  EDIT_MARKER,
+  parseDriverVersion,
+  readDocumentText,
+  versionsCompatible,
+} from "./windows-gui-smoke.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(REPO, rel));
@@ -188,4 +196,83 @@ test("Windows CI and release verify the bundled PDF font license, absence of a s
 test("the shard weights include the Windows verification test file", () => {
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
   assert.ok(Number.isInteger(weights["test-windows-ci.mjs"]) && weights["test-windows-ci.mjs"] >= 1);
+});
+
+test("the Windows GUI smoke stays in the scheduled full gate and runs the WebView2 driver with lowered rights", () => {
+  const job = jobNamed(ci, "verify-windows");
+  const installStep = stepContaining(job, "Install the WebView2-matched Edge WebDriver");
+  assert.match(installStep, /if: vars\.WINDOWS_SMOKE != 'off'/);
+  assert.match(installStep, /run: \.\/scripts\/install-msedgedriver\.ps1/);
+
+  const smokeStep = stepContaining(job, "Smoke test the desktop shell through the WebView2 driver");
+  assert.match(smokeStep, /if: vars\.WINDOWS_SMOKE != 'off'/);
+  assert.match(smokeStep, /run-windows-gui-smoke\.ps1/);
+  assert.match(smokeStep, /-Node \(Get-Command node\)\.Source/);
+  assert.match(smokeStep, /-App "target\/release\/ConsorsOffice\.exe"/);
+  assert.match(smokeStep, /-Driver \$env:MSEDGEDRIVER_PATH/);
+  assert.match(smokeStep, /-WebView2Version \$env:EO_WEBVIEW2_VERSION/);
+  assert.match(smokeStep, /-CaptureDir "gui-smoke-captures"/);
+  assert.match(job, /check-windows-webview2\.ps1[\s\S]*install-msedgedriver\.ps1/);
+
+  const uploadStep = stepContaining(job, "Upload the Windows GUI smoke captures on failure");
+  assert.match(uploadStep, /if: failure\(\) && steps\.windows-gui-smoke\.outcome == 'failure'/);
+  assert.match(uploadStep, /name: consorsoffice-windows-gui-smoke-captures/);
+  assert.match(uploadStep, /path: gui-smoke-captures/);
+
+  const pushGate = read(".github/workflows/ci.yml");
+  assert.doesNotMatch(pushGate, /install-msedgedriver|run-windows-gui-smoke|windows-gui-smoke\.mjs|msedgedriver/);
+});
+
+test("the msedgedriver installer reads the WebView2 version and checks the first three version parts", () => {
+  const installer = read("scripts/install-msedgedriver.ps1");
+  assert.match(installer, /F3017226-FE2A-4295-8BDF-00C3A9A7E4C5/);
+  assert.match(installer, /GetValue\("pv"/);
+  assert.match(installer, /https:\/\/[a-z.]+\/\$runtimeVersion\/edgedriver_win64\.zip/);
+  assert.match(installer, /msedgedriver/);
+  assert.match(installer, /Expand-Archive/);
+  assert.match(installer, /& \$driver --version/);
+  assert.match(installer, /first three parts must match/);
+  assert.match(installer, /MSEDGEDRIVER_PATH=\$driver/);
+  assert.match(installer, /EO_WEBVIEW2_VERSION=\$runtimeVersion/);
+});
+
+test("the Windows GUI smoke launcher drops privileges and propagates the spec exit code", () => {
+  const runner = read("scripts/run-windows-gui-smoke.ps1");
+  assert.match(runner, /runas\.exe/);
+  assert.match(runner, /\/trustlevel:0x20000/);
+  assert.match(runner, /EO_WINDOWS_GUI_SMOKE_LOWERED=1/);
+  assert.match(runner, /--app "\$appPath" --driver "\$driverPath" --webview2-version "\$WebView2Version"/);
+  assert.match(runner, /--capture-dir "\$capturePath" --require-lowered/);
+  assert.match(runner, /set "EO_WINDOWS_GUI_SMOKE_LOWERED=1"/);
+  assert.match(runner, /echo %ERRORLEVEL%> "\$exitFile"/);
+  assert.match(runner, /if \(\$exitCode -ne 0\)/);
+
+  const spec = read("scripts/windows-gui-smoke.mjs");
+  assert.match(spec, /browserName: "webview2"/);
+  assert.match(spec, /"ms:edgeOptions": \{\s*binary: appPath,\s*args: \[fixturePath\]/);
+  assert.match(spec, /#hwp-frame/);
+  assert.match(spec, /#scroll-container canvas/);
+  assert.match(spec, /textarea\[aria-label="문서 편집 입력"\]/);
+  assert.match(spec, /#eo-quick-save/);
+  assert.match(spec, /열기 완료/);
+  assert.match(spec, /문서 저장 완료/);
+  assert.match(spec, /EO_WINDOWS_GUI_SMOKE_LOWERED/);
+  assert.match(spec, /reopening the saved fixture through WebView2/);
+  assert.match(spec, /fixtures\/real-corpus\/hwp\/hwp-005\.hwp/);
+});
+
+test("the Windows GUI smoke version guard compares the first three parts and rejects mismatches", () => {
+  assert.equal(parseDriverVersion("Edge WebDriver 159.0.4402.78 (abc)"), "159.0.4402.78");
+  assert.equal(parseDriverVersion("no version"), null);
+  assert.equal(versionsCompatible("159.0.4402.78", "159.0.4402.72"), true);
+  assert.equal(versionsCompatible("159.0.4401.78", "159.0.4402.72"), false);
+  assert.equal(versionsCompatible("", "159.0.4402.72"), false);
+});
+
+test("the Windows GUI smoke reads the committed HWP fixture with the vendored engine WASM", async () => {
+  assert.match(EDIT_MARKER, /^[a-z0-9]+$/);
+  assert.equal(fs.existsSync(DEFAULT_FIXTURE), true, "the fixture is tracked");
+  const text = await readDocumentText(fs.readFileSync(DEFAULT_FIXTURE));
+  assert.match(text, /가 문단/);
+  assert.equal(text.includes(EDIT_MARKER), false);
 });

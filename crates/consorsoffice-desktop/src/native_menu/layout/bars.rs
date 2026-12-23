@@ -391,7 +391,6 @@ const TOOL_SHEET: MenuSpec = menu(
         "tool:review-verify",
         "tool:a11y-check",
         S,
-        "tool:review-track",
         "tool:review-comment",
         "sheet:workbook-stats",
         S,

@@ -551,3 +551,11 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
 #tb-level-up > .tb-icon-text { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICA8cGF0aCBkPSJNNCA2aDE2TTExIDEwaDlNMTEgMTRoOU00IDE4aDE2IiBzdHJva2U9IiMyQjMwM0EiLz48cGF0aCBkPSJNNCA5LjVsMy41IDIuNUw0IDE0LjV2LTVaIiBmaWxsPSIjRDhGMUY2IiBzdHJva2U9IiMwRTc0OTAiLz4KPC9zdmc+Cg=="); }
 #tb-level-down > .tb-icon-text { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICA8cGF0aCBkPSJNNCA2aDE2TTExIDEwaDlNMTEgMTRoOU00IDE4aDE2IiBzdHJva2U9IiMyQjMwM0EiLz48cGF0aCBkPSJNNy41IDkuNUw0IDEybDMuNSAyLjV2LTVaIiBmaWxsPSIjRDhGMUY2IiBzdHJva2U9IiMwRTc0OTAiLz4KPC9zdmc+Cg=="); }
 .tb-btn[data-cmd="edit:document-history"] > .tb-icon-text { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICA8cGF0aCBkPSJNNC41IDEyYTcuNSA3LjUgMCAxIDAgMi4yLTUuM0w0LjUgOC44IiBzdHJva2U9IiMyQjMwM0EiLz48cGF0aCBkPSJNNC41IDQuOHY0aDQiIHN0cm9rZT0iIzBFNzQ5MCIvPjxwYXRoIGQ9Ik0xMiA4djQuMmwyLjggMS44IiBzdHJva2U9IiMwRTc0OTAiLz4KPC9zdmc+Cg=="); }
+
+/* 문서 정보 (PD-564): read-only value column of the info rows. */
+.doc-info-value {
+  flex: 1;
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}

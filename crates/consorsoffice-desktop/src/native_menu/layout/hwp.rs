@@ -153,6 +153,7 @@ const FILE_HWP: MenuSpec = menu(
         "file:page-setup",
         "file:print-preview",
         "file:print",
+        "file:document-info",
     ],
 );
 const EDIT_HWP: MenuSpec = menu(

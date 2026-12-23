@@ -188,8 +188,8 @@ fn the_hangul_bar_follows_the_official_menu_order_and_names() {
 /// window's bar has the export; the other windows' bars have no item that is grayed out there.
 /// The official 한글 file menu names the export 'PDF로 저장하기' and lists it before 편집 용지, then 인쇄;
 /// PDF has no key (the official Ctrl+E is 지우기), print keeps the reference key. 미리 보기 is the page's preview
-/// pane, which reads the editor's pages through `getPrintPages` (PD-403) and sits before 인쇄. 문서 정보 is not in
-/// the bar: the engine has no document summary to show.
+/// pane, which reads the editor's pages through `getPrintPages` (PD-403) and sits before 인쇄. 문서 정보 comes after
+/// 인쇄 and reads the engine's `getDocumentInfo()` (PD-564).
 #[test]
 fn the_hangul_file_menu_has_pdf_export_and_print_in_the_official_order() {
     let export = spec("file:export-pdf");
@@ -209,7 +209,7 @@ fn the_hangul_file_menu_has_pdf_export_and_print_in_the_official_order() {
     );
     let file = lines_of(MenuKind::Hwp, "파일");
     assert_eq!(
-        file[file.len() - 8..],
+        file[file.len() - 9..],
         [
             "file:save-as",
             "file:save-as-hwpx",
@@ -219,11 +219,18 @@ fn the_hangul_file_menu_has_pdf_export_and_print_in_the_official_order() {
             "file:page-setup",
             "file:print-preview",
             "file:print",
+            "file:document-info",
         ],
-        "save as, save as hwpx, PDF import, PDF export, a separator, page setup, preview, print"
+        "save as, save as hwpx, PDF import, PDF export, a separator, page setup, preview, print, document info"
     );
     assert_eq!(
         label_for(MenuKind::Hwp, spec("file:print-preview")),
         "미리 보기"
     );
+    let info = spec("file:document-info");
+    assert_eq!(
+        (info.label, info.accelerator, info.action),
+        ("문서 정보", None, "hwp-editor")
+    );
+    assert_eq!(file.last(), Some(&"file:document-info"));
 }

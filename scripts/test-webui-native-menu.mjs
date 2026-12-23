@@ -150,6 +150,7 @@ const OFFICIAL_EDITOR_COMMANDS = {
   "table:block-product": "table:block-product",
   "tool:options": "tool:options",
   "tool:review-history": "edit:document-history",
+  "file:document-info": "file:document-info",
 };
 
 test("the native menu ids that reach the Hangul editor map to the editor's command ids", () => {

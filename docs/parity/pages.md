@@ -11,8 +11,8 @@
 | 파일 | 닫기 | 닫기 | 같음 | ui/index.html | |
 | 파일 | 저장 | 저장 | 같음 | ui/index.html | `.pages` 쓰기에 없는 서식은 저장 때 경고(PD-399) |
 | 파일 | 복제·이름 변경·다음으로 이동·되돌리기(버전) | — | 범위 밖 | PD-416 | 버전 복원은 클라우드 저장소 이력 |
-| 파일 | 내보내기 ▸ PDF·DOCX·텍스트·RTF | ≠ 내보내기 ▸ PDF·DOCX·ODF·RTF·Markdown·TXT | 같음 | ui/export-dialog.js, PD-559 | PDF·DOCX·텍스트·RTF를 내보내고 ODF·Markdown·TXT도 더 있다. EPUB는 아래 범위 밖 행. `test-webui-export-pd355.mjs`·`test-webui-parity-remainder5-pd559.mjs`가 형식 목록을 확인한다 |
-| 파일 | 내보내기 ▸ EPUB | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님(office-parity 범위 밖 판단) |
+| 파일 | 내보내기 ▸ PDF·DOCX·텍스트·RTF | ≠ 내보내기 ▸ PDF·DOCX·ODF·RTF·Markdown·TXT | 같음 | ui/export-dialog.js, PD-564 | 공식 목록은 EPUB을 같은 줄에 쓴다(아래 EPUB 행 참고). ODF·Markdown을 더한다 |
+| 파일 | 내보내기 ▸ EPUB | — | 범위 밖 | PD-564 | EPUB 없음. 오픈소스 오피스 공통 기능 아님 |
 | 파일 | 암호 설정 | — | 없음 | PD-399 | 허용 라이선스 규격·표본 필요(TODO PD-416) |
 | 파일 | 페이지 설정 | 페이지 설정 | 같음 | ui/doc-page-setup.js | |
 | 파일 | 프린트 | 프린트… | 같음 | ui/doc-page-print.js, PD-399 | |

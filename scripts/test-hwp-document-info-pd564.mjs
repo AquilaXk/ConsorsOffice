@@ -1,0 +1,126 @@
+// 파일 > 문서 정보 (PD-564): the summary the dialog shows comes from the engine's getDocumentInfo(), bounded
+// to the fields the engine returns, and the editor files link the dialog into the 파일 menu and native bar.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { stripTypeScriptTypes } from "node:module";
+import { readText } from "./test-support/read-text.mjs";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const COMMAND_DIR = path.join(REPO, "apps/hwp-studio/src/command");
+
+async function loadModel() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-document-info-"));
+  const out = path.join(dir, "document-info-model.mjs");
+  fs.writeFileSync(out, stripTypeScriptTypes(readText(path.join(COMMAND_DIR, "document-info-model.ts"))));
+  return import(pathToFileURL(out).href);
+}
+
+async function loadEngine() {
+  globalThis.measureTextWidth = (font, text) => text.length * 10;
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  return mod;
+}
+
+test("the engine's document info is summarized with the fields it returns and bounded copies", async () => {
+  const { parseDocumentInfo, documentInfoRows, DOCUMENT_INFO_MAX_FONTS } = await loadModel();
+  const summary = parseDocumentInfo(JSON.stringify({
+    version: "5.1.0.1",
+    sectionCount: 2,
+    pageCount: 3,
+    encrypted: false,
+    hwp3Variant: false,
+    fontsUsed: ["함초롬돋움", "함초롬바탕", "함초롬돋움", "", 7],
+    fontSubstitutions: [{ from: "A", to: "B" }],
+    title: "ignored",
+  }), "sample.hwp");
+  assert.deepEqual(summary, {
+    fileName: "sample.hwp",
+    version: "5.1.0.1",
+    sectionCount: 2,
+    pageCount: 3,
+    encrypted: false,
+    hwp3Variant: false,
+    fontsUsed: ["함초롬돋움", "함초롬바탕"],
+    fontSubstitutions: 1,
+  });
+  assert.deepEqual(documentInfoRows(summary), [
+    ["파일 이름", "sample.hwp"],
+    ["문서 버전", "5.1.0.1"],
+    ["문서 형식", "HWP 5.0"],
+    ["쪽 수", "3쪽"],
+    ["구역 수", "2개"],
+    ["암호", "없음"],
+    ["사용한 글꼴", "함초롬돋움, 함초롬바탕"],
+    ["글꼴 대체", "1개"],
+  ]);
+  const many = parseDocumentInfo(JSON.stringify({ fontsUsed: Array.from({ length: DOCUMENT_INFO_MAX_FONTS + 5 }, (_, i) => `font-${i}`) }), "a.hwp");
+  assert.equal(many.fontsUsed.length, DOCUMENT_INFO_MAX_FONTS);
+  assert.equal(many.pageCount, 0);
+  assert.equal(many.sectionCount, 0);
+  assert.equal(many.encrypted, false);
+});
+
+test("malformed or missing engine data fails closed and the file name is a base name only", async () => {
+  const { parseDocumentInfo, readDocumentInfo } = await loadModel();
+  for (const raw of ["not json", "[]", "null", "\"text\""]) {
+    assert.throws(() => parseDocumentInfo(raw, "a.hwp"), /문서 정보를 읽을 수 없습니다/);
+  }
+  const summary = parseDocumentInfo("{\"hwp3Variant\":true,\"encrypted\":true}", "C:\\Users\\me\\연간 보고.hwp");
+  assert.deepEqual({ ...summary, version: summary.version, fontsUsed: [...summary.fontsUsed] }, {
+    fileName: "연간 보고.hwp", version: "", sectionCount: 0, pageCount: 0, encrypted: true, hwp3Variant: true, fontsUsed: [], fontSubstitutions: 0,
+  });
+  assert.throws(() => readDocumentInfo({ fileName: "a.hwp", doc: null }), /문서 정보를 읽을 수 없습니다/);
+  assert.throws(() => readDocumentInfo({ fileName: "a.hwp", doc: {} }), /문서 정보를 읽을 수 없습니다/);
+  assert.deepEqual(readDocumentInfo({ fileName: "/tmp/a.hwp", doc: { getDocumentInfo: () => "{\"version\":\"5.1.0.1\"}" } }).fileName, "a.hwp");
+});
+
+test("a real blank document's getDocumentInfo() feeds the dialog summary", async () => {
+  const { readDocumentInfo, documentInfoRows } = await loadModel();
+  const engine = await loadEngine();
+  const doc = engine.HwpDocument.createEmpty();
+  doc.createBlankDocument();
+  try {
+    const summary = readDocumentInfo({ doc, fileName: "빈 문서.hwp" });
+    assert.equal(summary.fileName, "빈 문서.hwp");
+    assert.match(summary.version, /^\d+\.\d+\.\d+\.\d+$/);
+    assert.equal(summary.sectionCount, 1);
+    assert.equal(summary.pageCount, 1);
+    assert.equal(summary.encrypted, false);
+    assert.ok(summary.fontsUsed.length > 0);
+    const rows = new Map(documentInfoRows(summary));
+    assert.equal(rows.get("파일 이름"), "빈 문서.hwp");
+    assert.equal(rows.get("쪽 수"), "1쪽");
+    assert.equal(rows.get("구역 수"), "1개");
+    assert.equal(rows.get("암호"), "없음");
+  } finally {
+    doc.free();
+  }
+});
+
+test("문서 정보 is a read-only editor command in the overlay 파일 menu, the command table and the native bar", () => {
+  const command = readText(path.join(COMMAND_DIR, "document-info.ts"));
+  assert.match(command, /export const DOCUMENT_INFO_COMMAND_ID = 'file:document-info'/);
+  assert.match(command, /canExecute: \(ctx\) => ctx\.hasDocument/);
+  assert.match(command, /extends ModalDialog/);
+  assert.match(command, /readDocumentInfo\(services\.wasm\)/);
+  const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
+  assert.ok(main.includes("import { documentInfoCommand } from './command/document-info.ts';"));
+  assert.ok(main.includes("registry.register(documentInfoCommand);"));
+  const html = readText(path.join(REPO, "apps/hwp-studio/index.html"));
+  const fileBlock = html.slice(html.indexOf('data-menu="file"'), html.indexOf('data-menu="edit"'));
+  assert.ok(fileBlock.includes('<div class="md-item" data-cmd="file:document-info"><span class="md-icon"></span><span class="md-label">문서 정보</span></div>'));
+  assert.ok(fileBlock.indexOf('data-shell-cmd="print"') < fileBlock.indexOf('data-cmd="file:document-info"'));
+  const hwpMenu = readText(path.join(REPO, "crates/consorsoffice-app/ui/native-menu-hwp.js"));
+  assert.ok(hwpMenu.includes('"file:document-info": "file:document-info"'));
+  assert.ok(hwpMenu.includes('"file:document-info"'));
+  const layout = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs"));
+  const fileLayout = layout.slice(layout.indexOf("const FILE_HWP"), layout.indexOf("const EDIT_HWP"));
+  assert.ok(fileLayout.indexOf('"file:print"') < fileLayout.indexOf('"file:document-info"'));
+  const items = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs"));
+  assert.ok(items.includes('editor("file:document-info", "문서 정보")'));
+});

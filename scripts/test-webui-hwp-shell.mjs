@@ -172,10 +172,10 @@ test("overlay 파일·보기·도움말 menus expose shell commands and omit dup
   assert.ok(block.includes("data-shell-recent"), "the recent submenu is filled by the shell's list");
   const byName = (a, b) => a.localeCompare(b);
   assert.deepEqual([...commands].sort(byName), ["close", "export-pdf", "import-pdf", "new", "open", "print", "print-preview", "save", "save-as"].sort(byName));
-  assert.deepEqual([...block.matchAll(/data-cmd="([^"]+)"/g)].map((m) => m[1]), ["file:page-setup"], "page setup is the only editor-native file command in the 파일 menu");
-  // Hangul order: new, open, recent, save, save as, import/export, page setup, preview, print, close.
+  assert.deepEqual([...block.matchAll(/data-cmd="([^"]+)"/g)].map((m) => m[1]), ["file:page-setup", "file:document-info"], "page setup and document info are the editor-native file commands in the 파일 menu");
+  // Hangul order: new, open, recent, save, save as, import/export, page setup, preview, print, document info, close.
   const order = [...block.matchAll(/data-(?:shell-cmd|cmd)="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(order, ["new", "open", "save", "save-as", "save-as", "import-pdf", "export-pdf", "file:page-setup", "print-preview", "print", "close"]);
+  assert.deepEqual(order, ["new", "open", "save", "save-as", "save-as", "import-pdf", "export-pdf", "file:page-setup", "print-preview", "print", "file:document-info", "close"]);
   const helpBlock = html.slice(html.indexOf('data-menu="help"'));
   assert.ok(helpBlock.includes('data-shell-cmd="about"'), "help menu holds about");
   // The official menus have no place for the theme (PD-396): it sits under 환경 설정 in the 도구 menu, not in 보기.

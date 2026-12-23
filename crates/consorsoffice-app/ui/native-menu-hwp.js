@@ -65,6 +65,7 @@
     "file:set-password": "file:set-password",
     "file:change-password": "file:change-password",
     "file:convert-editable": "file:convert-editable",
+    "file:document-info": "file:document-info",
   });
 
   // The ids that exist only for the editor (no other window has them): their page action is `hwp-editor`.
@@ -89,7 +90,7 @@
     "table:insert-row-col", "table:delete-row-col", "table:border-one", "table:row-equal", "table:transpose-copy",
     "table:transpose-paste", "table:block-formula", "table:block-avg", "table:block-product", "table:thousand-sep",
     "table:decimal-add", "table:decimal-remove", "tool:options", "tool:review-history",
-    "file:set-password", "file:change-password", "file:convert-editable",
+    "file:set-password", "file:change-password", "file:convert-editable", "file:document-info",
   ]);
 
   host.__CONSORSOFFICE_NATIVE_MENU_HWP__ = Object.freeze({

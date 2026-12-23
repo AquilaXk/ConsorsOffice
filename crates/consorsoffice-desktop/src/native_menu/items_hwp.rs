@@ -140,6 +140,7 @@ pub const HWP_ITEMS: &[MenuItemSpec] = &[
     editor("file:set-password", "문서 암호 설정…"),
     editor("file:change-password", "문서 암호 변경 및 해제…"),
     editor("file:convert-editable", "배포용 문서 편집"),
+    editor("file:document-info", "문서 정보"),
     editor("tool:sort", "정렬"),
     editor("tool:options", "환경 설정"),
     editor("tool:review-history", "문서 이력 관리"),

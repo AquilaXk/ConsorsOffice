@@ -56,6 +56,9 @@ const OVERLAY_NON_OVERRIDE = new Set([
   "src/command/page-number-model.ts",
   "src/command/section-break.ts",
   "src/command/convert-editable.ts",
+  // ConsorsOffice-only module (PD-564): 파일 > 문서 정보 (read-only dialog over the engine's getDocumentInfo()).
+  "src/command/document-info.ts",
+  "src/command/document-info-model.ts",
   "src/styles/page-number.css",
   // ConsorsOffice-only modules (PD-447): 날짜/시간 문자열·코드·형식 (the local rhwp patch insertDateField), 개요 번호 모양
   // (createNumbering and setSectionDef), 정렬 (the local rhwp patch permuteParagraphs) and the 눈금자 check items.

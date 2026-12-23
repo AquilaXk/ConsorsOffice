@@ -10348,3 +10348,18 @@
 - **Alternatives rejected** 근거 없는 이름을 추측한 다른 한국어 이름으로 바꾸기(대체물 흉내), 이미 맞는 이름을 다시 구현하기(중복), 근거 없이 패리티 행을 `같음`으로 올리기, 웹 검색으로 외부 자료를 끌어오기(작업 범위 밖).
 - **Verified by** `node --test scripts/test-webui-doc-cite-pd457.mjs scripts/test-doc-cite-edits-pd560.mjs scripts/test-doc-cite-format-pd457.mjs scripts/test-webui-modal-doc-8-pd611.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 스위트(load 허용 시), `.scratch/report-doc-wording-pd457.md`.
 - **Revisit when** 공식 한국어판 화면이나 도움말 원문에서 `참고 문헌 삽입`·`참고 문헌 업데이트`, 원본 유형 17종, 원본 만들기 항목과 `태그 이름`, WordArt 갤러리 항목 이름을 확인할 때.
+## PD-629: 시트 문구 PD-454 확정 — 수식 계산·조사식 창 문구 고정과 근거 없는 대화상자 표기 유지
+
+- **Status** Implemented (QA 요청 2026-12-24). 문서: `docs/{policy-decisions.md,parity/sheet.md,parity/doc.md}`, 시험: `scripts/{test-webui-sheet-wording-pd454.mjs,node-test-weights.json}`, 보고서: `.scratch/report-sheet-wording-pd454.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `docs/parity/sheet.md`와 PD-454·PD-458·PD-607을 확인하니 수식 계산 대화상자의 `들어가기` 변경과 조사식 창의 `조사식 추가…`·`조사식 삭제` 유지는 이미 소스에 반영돼 있었다. 남은 시트 문구 항목은 이 확정된 이름을 다시 적용하는 일이 아니라 계약 시험으로 고정하고, 공식 한국어 검색 근거가 없는 대화상자 문구를 현재 표기로 확정해 기록하는 일이었다.
+- **Decision (`PD-629`)**
+  1. **수식 계산**: 대화상자 제목 `수식 계산`, 상자 이름 `참조:`·`계산:`, 단추 `계산`(끝나면 `다시 시작`)·`들어가기`·`나가기`·`닫기를 유지한다. 단추 다섯 이름은 공식 한국어 도움말 두 쪽(출처 65·76)에서 확인했고 `한 단계씩 실행`은 문장 속 표현이라 쓰지 않는다(PD-458). `참조:`·`계산:` 상자 이름은 공식 한국어 검색 근거가 없어 현재 표기를 유지한다.
+  2. **조사식 창**: 제목 `조사식 창`과 단추 `조사식 추가…`·`조사식 삭제`를 유지한다. 공식 용어집에서 `Watch`=`조사식`, `Watch window`=`조사식 창`을 확인했고(출처 77) 도움말의 `감시 추가`·`삭제`(출처 76)는 `Watch` 번역 흔적으로 본다(PD-458). 추가 대화상자의 `조사할 셀:` 라벨은 공식 한국어 검색 근거가 없어 현재 표기를 유지한다.
+  3. **오류 검사 대화상자**: `셀 B2` 형식의 셀 머리말(`셀 `+참조), 오류 값별 설명 문장(`EXPLAIN`)과 끝났을 때 문구 `오류 검사: 오류가 없음`은 공식 한국어 검색 근거가 없어 현재 표기를 유지한다.
+  4. **전체 병합**: 시트 `홈 ▸ 맞춤 ▸ 병합하고 가운데 맞춤` 갤러리의 `전체 병합`과 문서 편지 병합 대화상자의 `전체 병합` 단추는 공식 한국어 검색 근거가 없어 현재 표기를 유지한다. 문서 편지 병합은 도움말 번역이 `마침 & 병합`으로 어긋나 이름을 확정하지 못했다(출처 19, PD-607).
+  5. **계약 시험과 패리티 기록**: `scripts/test-webui-sheet-wording-pd454.mjs`가 공식 근거가 확인된 문구와 근거 없이 유지한 문구를 고정하고, 패리티 표 메모와 이 결정에 근거 없음과 PD-629을 남긴다. 상태 열은 바꾸지 않아 요약 수치는 그대로다.
+- **Why** 이미 반영된 공식 문구를 실수로 되돌리지 않게 시험으로 막고, 근거가 없는 문구는 추측한 대체 이름을 만들지 않은 채 현재 표기와 판단 근거를 함께 남긴다.
+- **Trade-offs** 검색 근거가 없는 대화상자 문구는 공식 한국어 화면 대조 전까지 현재 표기로 남는다. 시각 변경은 없다.
+- **Alternatives rejected** 근거 없는 대체 이름을 지어 넣기, 이미 확정된 문구를 다시 바꾸기, 패리티 상태 열 바꾸기.
+- **Verified by** `node --test scripts/test-webui-sheet-wording-pd454.mjs`, `scripts/parity-summary-rule.mjs`의 `checkParitySummary`, `node scripts/check-repo-hygiene.mjs`.
+- **Revisit when** 공식 한국어 화면에서 `참조:`·`계산:`·`조사할 셀:`·오류 검사 대화상자 문구·`전체 병합`을 확인할 때.

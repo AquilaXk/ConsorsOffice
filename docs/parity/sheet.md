@@ -97,8 +97,6 @@
 | 페이지 레이아웃 ▸ 정렬 | 앞으로 가져오기·뒤로 보내기·선택 창·맞춤·그룹·회전 | ≠ 서식 ▸ 정렬(맨 앞으로·앞으로·뒤로·맨 뒤로·선택 창…·맞춤·그룹화·회전) | 같음 | ui/sheet-object-arrange.js, `sheet_object_arrange.rs`, `xlsx_drawings/group.rs`, `ods_shapes.rs`, PD-468 | 페이지 레이아웃 탭이 없어 `서식 ▸ 정렬`에 둔 구성 차이. 차트·그림·도형 공통 Z-순서, 맞춤(6종)·간격 동일(가로/세로), 그룹·그룹 해제·다시 그룹, 90° 회전·좌우/상하 대칭을 1단계 실행 취소로 처리하며 XLSX·ODS에 저장한다 |
 | 수식 ▸ 함수 라이브러리 | 함수 삽입 | 함수 삽입 | 같음 | ui/sheet-formula-bar.js | |
 | 수식 ▸ 함수 라이브러리 | 최근 사용 항목·재무·논리·텍스트·날짜 및 시간·찾기/참조 영역·수학/삼각·기타 함수 | 함수 라이브러리 | 같음 | ui/sheet-formula-bar.js, ui/sheet-fn-dialog.js, ui/index.html, PD-553 | `수식 ▸ 함수 라이브러리` 하위 메뉴에 8개 공식 범주를 두고 각 범주의 함수 항목을 누르면 수식 입력줄의 커서 자리에 `=NAME(`으로 넣는다. 최근 사용 항목은 localStorage에 기록한 최근 함수를 다시 보여 준다. 기존 함수 삽입 대화상자(12범주)와 수식 탭 함수 범주 아이콘도 유지한다 |
-| 수식 ▸ 함수 라이브러리 | 함수 수 | 함수 목록 | 일부 | crates/consorsoffice-sheet/src/function_coverage_tests.rs | 큐브·외부 연결·네트워크 함수 제외(PD-271) |
-| 수식 ▸ 함수 라이브러리 | 최근 사용 항목·재무·논리·텍스트·날짜 및 시간·찾기/참조 영역·수학/삼각·기타 함수 | ≠ 함수 삽입 대화상자의 범주 | 일부 | ui/sheet-formula-bar.js | 갤러리 메뉴가 아니라 대화상자 |
 | 수식 ▸ 함수 라이브러리 | 함수 수 | 함수 목록 | 같음 | crates/consorsoffice-sheet/src/function_coverage_tests.rs, docs/sheet-function-parity.md, PD-271, PD-559 | 기준 목록 521개 중 506개를 구현했고 남은 15개는 모두 큐브 7·외부 자동화 2·네트워크 6으로 PD-271 정책 제외라 구현 범위 안 함수는 모두 있다. `test_f12_canonical_coverage_completeness`가 지원 함수 호출 피복을 확인하고 `test-webui-parity-remainder5-pd559.mjs`가 표 수치를 확인한다 |
 | 수식 ▸ 정의된 이름 | 이름 관리자 | 이름 관리자 | 같음 | ui/sheet-names-ui.js | |
 | 수식 ▸ 정의된 이름 | 이름 정의 | 이름 정의… | 같음 | ui/sheet-names-ui.js | |

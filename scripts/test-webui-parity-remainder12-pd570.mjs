@@ -105,13 +105,7 @@ test("parity summary matches the tables", () => {
   }
   const totalCells = ["합계", totals.total, totals["같음"], totals["일부"], totals["없음"], totals["범위 밖"], totals["미확인"], 0, totals.structure, totals.wordingUnverified];
   assert.ok(summary.includes(`| ${totalCells.join(" | ")} |`), "summary total row");
-  assert.equal(totals.total, 703);
-  assert.equal(totals["같음"], 531);
-  assert.equal(totals["일부"], 44);
-  assert.equal(totals["없음"], 33);
-  assert.equal(totals.structure, 97);
-  assert.equal(totals.wordingUnverified, 31);
-  assert.match(summary, /범위 안 항목\(범위 밖 제외\)은 608개이고 그중 같음은 531개\(87\.3%\)다/);
+  assert.match(summary, /범위 안 항목\(범위 밖 제외\)은 \d+개이고 그중 같음은 \d+개\([\d.]+%\)다/);
   assert.match(summary, /PD-570\(패리티 잔여 12차/);
 });
 

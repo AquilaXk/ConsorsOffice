@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -521,8 +523,14 @@ test("macOS verify splits Quick Look checks into verify-quicklook and keeps rele
 test("macOS jobs pin explicit runner labels, fail-open gate documentation-only diffs and run bundle gates", () => {
   const ci = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
   const release = readText(path.join(REPO, ".github/workflows/release.yml"));
+  for (const rel of allCiYaml) {
+    const text = readText(path.join(REPO, rel));
+    assert.doesNotMatch(text, /\bmacos-latest\b/, `${rel} must not use the moving macos-latest label`);
+    for (const match of text.matchAll(/^\s*(?:runs-on|runner):\s*(macos-[^\s#]+)\s*$/gm)) {
+      assert.match(match[1], /^macos-\d+(?:-\d+)?(?:-intel)?$/, `${rel} pins an explicit macOS runner version (${match[1]})`);
+    }
+  }
   assert.doesNotMatch(ci, /macos-latest/, "ci-full.yml must pin explicit macOS runner labels");
-  assert.doesNotMatch(readText(path.join(REPO, ".github/workflows/ci.yml")), /macos-latest/, "ci.yml must not use macos-latest");
   assert.doesNotMatch(release, /macos-latest/, "release.yml must pin explicit macOS runner labels");
 
   const jobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
@@ -538,11 +546,21 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
     assert.match(job, /git diff --name-only/, `${name} uses a git diff for path gating`);
     assert.match(job, /0000000000000000000000000000000000000000/, `${name} treats an unknown base as needing the job`);
     assert.match(job, /docs\/\*\|docs-site\/\*\|/, `${name} skips only documentation-only diffs`);
-    const gated = job.slice(job.indexOf("name: Decide whether macOS verification is needed"));
-    const stepCount = (gated.match(/^\s{6}- name:/gm) ?? []).length;
-    const conditional = (gated.match(/^\s{8}if: steps\.paths\.outputs\.run == 'true'/gm) ?? []).length;
-    assert.ok(stepCount > 1, `${name} has steps after the path gate`);
-    assert.ok(conditional >= stepCount - 1, `${name}: every step after the path gate is conditional, not skipped as a job`);
+    const stepStart = job.indexOf("    steps:\n");
+    assert.ok(stepStart >= 0, `${name} defines steps`);
+    const steps = job
+      .slice(stepStart + "    steps:\n".length)
+      .split(/\n(?= {6}- )/);
+    const gateIndex = steps.findIndex((step) => step.includes("- name: Decide whether macOS verification is needed"));
+    assert.ok(gateIndex >= 0, `${name} has the macOS path gate step`);
+    assert.ok(steps.length > gateIndex + 1, `${name} has steps after the path gate`);
+    for (const step of steps.slice(gateIndex + 1)) {
+      assert.match(
+        step,
+        /^ {8}if: steps\.paths\.outputs\.run == 'true'/m,
+        `${name}: every step after the path gate is conditional, not skipped as a job`,
+      );
+    }
   }
 
   const verify = jobText("verify");
@@ -580,6 +598,194 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
   assert.match(release, /runner: macos-15-intel\n/);
   const releaseMacos = release.slice(release.indexOf("  release-macos:"), release.indexOf("  build-windows-release:"));
   assert.match(releaseMacos, /verify-macos-bundle\.mjs "\$APP" --arch "\$ARCHS" --dmg "\$\{DMGS\[0\]\}"/, "release checks the app and dmg bundle");
+});
+
+test("every macOS runner job pins an explicit label and a timeout, with no duplicated mac PR job (PD-682)", () => {
+  const splitJobs = (text) =>
+    text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const macJobs = [];
+  for (const rel of workflows) {
+    const text = readText(path.join(REPO, rel));
+    for (const job of splitJobs(text)) {
+      const name = job.match(/^ {2}([\w-]+):/)[1];
+      const runsOn = job.match(/^ {4}runs-on:\s*(.+?)\s*$/m)?.[1] ?? "";
+      const isMac =
+        runsOn.startsWith("macos-") ||
+        (runsOn === "${{ matrix.runner }}" && /^\s+runner:\s*macos-/m.test(job));
+      if (!isMac) continue;
+      macJobs.push(`${rel}:${name}`);
+      const timeout = job.match(/^ {4}timeout-minutes:\s*([1-9]\d*)\s*$/m);
+      assert.ok(timeout, `${rel}:${name} sets an explicit positive timeout-minutes`);
+      if (runsOn.startsWith("macos-")) {
+        assert.match(runsOn, /^macos-\d+(?:-\d+)?(?:-intel)?$/, `${rel}:${name} pins a versioned macOS label`);
+      }
+    }
+  }
+  assert.deepEqual(
+    macJobs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    [
+      ".github/workflows/ci-full.yml:verify",
+      ".github/workflows/ci-full.yml:verify-quicklook",
+      ".github/workflows/release.yml:release-macos",
+    ],
+    "macOS runner jobs stay in the full gate and release; there is no macOS PR job to merge or duplicate",
+  );
+  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  assert.doesNotMatch(ci, /^\s{4}runs-on:\s*macos-/m, "ci.yml stays a Linux push/PR gate with no macOS runner job");
+
+  for (const rel of [".github/workflows/ci-full.yml", ".github/workflows/release.yml"]) {
+    const text = readText(path.join(REPO, rel));
+    const trigger = text.slice(0, text.indexOf("\nconcurrency:\n"));
+    assert.doesNotMatch(
+      trigger,
+      /^\s{2,}paths(?:-ignore)?:/m,
+      `${rel} keeps path gating inside the job so a skipped macOS check still reports instead of staying pending`,
+    );
+  }
+});
+
+function extractMacosGateScript(job, label) {
+  const lines = job.split("\n");
+  const start = lines.findIndex((line) => /^ {6}- name: Decide whether macOS verification is needed\s*$/.test(line));
+  assert.ok(start >= 0, `${label} has the macOS path gate step`);
+  let end = start + 1;
+  while (end < lines.length && !/^ {6}- /.test(lines[end])) end += 1;
+  const step = lines.slice(start, end);
+  const runIndex = step.findIndex((line) => /^ {8}run: \|\s*$/.test(line));
+  assert.ok(runIndex >= 0, `${label} path gate runs a shell script`);
+  const scriptLines = [];
+  for (const line of step.slice(runIndex + 1)) {
+    if (line.trim() === "") {
+      scriptLines.push("");
+      continue;
+    }
+    assert.ok(line.startsWith("          "), `${label} gate script is indented under run: |`);
+    scriptLines.push(line.slice(10));
+  }
+  return `${scriptLines.join("\n").trimEnd()}\n`;
+}
+
+test("macOS path gates fail open and skip only documentation-only diffs (PD-682)", () => {
+  const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
+  const jobs = ciFull.slice(ciFull.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const jobText = (name) => jobs.find((job) => job.startsWith(`  ${name}:`));
+  const gates = ["verify", "verify-quicklook"].map((name) => {
+    const job = jobText(name);
+    assert.ok(job, `ci-full.yml defines ${name}`);
+    const header = job.slice(0, job.indexOf("    steps:\n"));
+    assert.doesNotMatch(header, /^ {4}if:/m, `${name} must not skip the whole job and leave a required check pending`);
+    const script = extractMacosGateScript(job, name);
+    assert.match(script, /^run=true$/m, `${name} defaults to running`);
+    assert.match(script, /^\s+run=false$/m, `${name} can skip only after a validated diff`);
+    assert.match(script, /echo "run=\$run" >> "\$GITHUB_OUTPUT"/, `${name} always reports its decision`);
+    assert.match(script, /docs\/\*\|docs-site\/\*\|/, `${name} classifies documentation paths as irrelevant`);
+    return [name, script];
+  });
+  assert.equal(gates[0][1], gates[1][1], "both macOS full-gate jobs share the same fail-open path gate");
+  const gateScript = gates[0][1];
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ci-macos-gate-"));
+  try {
+    const git = (args) => {
+      const result = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+      assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
+      return result.stdout.trim();
+    };
+    git(["init", "-q"]);
+    git(["config", "user.email", "ci-test@example.invalid"]);
+    git(["config", "user.name", "CI Test"]);
+    const write = (rel, content) => {
+      const full = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, content);
+    };
+    const commit = (files, message) => {
+      git(["add", ...files]);
+      git(["commit", "-q", "-m", message]);
+      return git(["rev-parse", "HEAD"]);
+    };
+
+    write("docs/a.md", "# A\n");
+    const base = commit(["docs/a.md"], "docs base");
+    write("docs/b.md", "# B\n");
+    const docsHead = commit(["docs/b.md"], "docs only");
+    write("README.md", "# Root\n");
+    const rootDocsHead = commit(["README.md"], "root markdown only");
+    write("docs-site/page.md", "# Page\n");
+    const docsSiteHead = commit(["docs-site/page.md"], "docs site only");
+    write("src/app.js", "export const value = 1;\n");
+    const codeHead = commit(["src/app.js"], "code change");
+    write("src/app.js", "export const value = 2;\n");
+    write("docs/a.md", "# A changed\n");
+    const mixedHead = commit(["src/app.js", "docs/a.md"], "docs and code");
+
+    const push = (before, head, extra = {}) => ({
+      EVENT_NAME: "push",
+      REF_TYPE: "branch",
+      EXPECTED_SHA: "",
+      PR_BASE_SHA: "",
+      PUSH_BEFORE: before,
+      HEAD_SHA: head,
+      ...extra,
+    });
+    const pullRequest = (baseSha, head, extra = {}) => ({
+      EVENT_NAME: "pull_request",
+      REF_TYPE: "branch",
+      EXPECTED_SHA: "",
+      PR_BASE_SHA: baseSha,
+      PUSH_BEFORE: "",
+      HEAD_SHA: head,
+      ...extra,
+    });
+    const cases = [
+      ["push docs-only skips", push(base, docsHead), false],
+      ["push root markdown-only skips", push(base, rootDocsHead), false],
+      ["push docs-site-only skips", push(base, docsSiteHead), false],
+      ["PR docs-only skips", pullRequest(base, docsHead), false],
+      ["push code change runs", push(base, codeHead), true],
+      ["PR code change runs", pullRequest(base, codeHead), true],
+      ["mixed docs and code runs", push(base, mixedHead), true],
+      ["empty diff fails open", push(base, base), true],
+      ["unknown base fails open", push("f".repeat(40), docsHead), true],
+      ["zero base fails open", push("0".repeat(40), docsHead), true],
+      ["malformed base fails open", push("not-a-sha", docsHead), true],
+      ["non-ancestor base fails open", push(codeHead, base), true],
+      ["unknown head fails open", push(base, "e".repeat(40)), true],
+      ["release expected_sha runs unconditionally", push(base, docsHead, { EXPECTED_SHA: "0123456789abcdef0123456789abcdef01234567" }), true],
+      ["tag push runs unconditionally", push(base, docsHead, { REF_TYPE: "tag" }), true],
+      ["schedule runs unconditionally", push(base, docsHead, { EVENT_NAME: "schedule" }), true],
+      ["manual dispatch runs unconditionally", push(base, docsHead, { EVENT_NAME: "workflow_dispatch" }), true],
+    ];
+
+    let counter = 0;
+    for (const [label, envOverrides, expected] of cases) {
+      const outFile = path.join(dir, `github-output-${counter}.txt`);
+      counter += 1;
+      fs.writeFileSync(outFile, "");
+      const result = spawnSync("bash", ["-c", gateScript], {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GITHUB_OUTPUT: outFile,
+          EVENT_NAME: "",
+          REF_TYPE: "branch",
+          EXPECTED_SHA: "",
+          PR_BASE_SHA: "",
+          PUSH_BEFORE: "",
+          HEAD_SHA: "",
+          ...envOverrides,
+        },
+      });
+      assert.equal(result.status, 0, `${label}: gate script failed: ${result.stderr}`);
+      const output = fs.readFileSync(outFile, "utf8");
+      const match = output.match(/^run=(true|false)$/m);
+      assert.ok(match, `${label}: gate wrote run output (${JSON.stringify(output)})`);
+      assert.equal(match[1] === "true", expected, `${label}: expected run=${expected}`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("Linux artifact jobs pin the oldest runner and verify package contents, GLIBC ceiling and the AppImage smoke (PD-522)", () => {

@@ -113,7 +113,7 @@ cargo test -p consorsoffice-desktop
 - **`.github/workflows/release-artifact-smoke.yml` (PD-680)**: `release` 발행, 매일 정기 스케줄, 수동 실행(`tag` 입력)으로 공개 릴리스의 Windows x64 설치 파일과 Linux x64 deb를 깨끗한 러너에 내려받아 `SHA256SUMS.txt`·`latest.json` 버전을 검사하고(`scripts/release-artifact-smoke.mjs`), Windows 설치기 수명주기·`--smoke`와 deb 설치·버전·`--smoke` 시나리오를 실행합니다. push 게이트와 `release.yml` 빌드 게이트에는 넣지 않습니다.
 - **`.github/workflows/dependency-audit.yml`**: 잠금 파일(`package-lock.json`·`Cargo.lock`) 변경 PR·푸시와 매주 정기 실행으로 `apps/hwp-studio`·`scripts/tauri-cli`의 `npm audit --audit-level=high` 게이트와 `Cargo.lock`·`apps/quicklook/rust/Cargo.lock`의 `cargo audit --json` 요약을 실행합니다(`scripts/cargo-audit-report.mjs`, 수동 `strict_cargo` 입력 시 취약점 발견 즉시 실패).
 - **`.github/workflows/size-probe.yml`**: 수동 실행(`workflow_dispatch`) 전용으로 Linux x64·Windows x64 데스크톱 실행 파일의 `strip = "symbols"` 대 `strip = "none"` 크기 차이를 측정해 잡 요약에 기록합니다(`PD-397`).
-- **워크플로 계약 테스트**: `scripts/test-workflow-refs.mjs`와 `scripts/test-rust-toolchain-pin.mjs`가 모든 워크플로·액션의 외부 액션 40자 SHA 고정, `persist-credentials: false`, `permissions`, `timeout-minutes`, PR 읽기 전용 캐시, 스크립트·잠금 파일 경로 존재, 고정 Rust 버전을 검증합니다(`PD-359`).
+- **워크플로 계약 테스트**: `scripts/test-workflow-refs.mjs`와 `scripts/test-rust-toolchain-pin.mjs`가 모든 워크플로·액션의 외부 액션 40자 SHA 고정, `persist-credentials: false`, `permissions`, `timeout-minutes`, PR 읽기 전용 캐시, 스크립트·잠금 파일 경로 존재, 고정 Rust 버전을 검증합니다(`PD-359`). macOS 러너 라벨은 버전을 명시한 `macos-15`·`macos-15-intel`로 고정하고 `macos-latest`를 쓰지 않으며, 모든 macOS 잡에 `timeout-minutes`를 둡니다. `ci-full.yml`의 `verify`·`verify-quicklook`은 잡 전체를 `if`로 건너뛰지 않고 잡 안의 fail-open 경로 관문(문서 전용 변경만 스킵, 판단 불가 시 실행)으로 단계를 제어해 필수 검사가 대기 상태로 남지 않게 합니다(`PD-682`).
 
 ### 사이트·README 스크린샷과 시연 영상
 

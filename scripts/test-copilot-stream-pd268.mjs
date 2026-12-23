@@ -567,3 +567,63 @@ test("copilot.css streaming caret selectors cover code blocks and markdown table
   assert.match(css, /\.eo-copilot-reply\[data-streaming="true"\]\s*>\s*\.eo-copilot-md-table-wrap:last-child\s+tbody\s*>\s*tr:last-child\s*>\s*td:last-child::after/);
   assert.doesNotMatch(css, /\.eo-copilot-md-code:last-child\s+code::after/, "dead selector must not exist");
 });
+
+test("desktop bridge names the stream channel on ipc_dispatch and delivers pieces to onPiece in order", async () => {
+  const env2 = {};
+  const callbacks = new Map();
+  const calls = [];
+  let nextId = 100;
+  env2.__CONSORSOFFICE_SHELL_TOKEN__ = "test-token";
+  env2.__TAURI_INTERNALS__ = {
+    transformCallback(fn) {
+      nextId += 1;
+      callbacks.set(nextId, fn);
+      return nextId;
+    },
+    unregisterCallback(id) {
+      callbacks.delete(id);
+    },
+    invoke: async (command, args) => {
+      calls.push({ command, args });
+      const id = Number(String(args.onStream).replace("__CHANNEL__:", ""));
+      const send = callbacks.get(id);
+      assert.ok(send, "the page registered the channel before the call");
+      send({ message: { requestId: "r-bridge", seq: 0, text: '{"reply":"안' }, index: 0 });
+      send({ message: { requestId: "r-bridge", seq: 1, text: '녕"}' }, index: 1 });
+      return JSON.stringify({ status: "ok", reply: "안녕" });
+    },
+  };
+  loadUiModule(UI("copilot-stream.js"), env2);
+  loadUiModule(UI("desktop-bridge.js"), env2);
+  loadUiModule(UI("ipc-transport.js"), env2);
+  const bridge = env2.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+  const transport = env2.__CONSORSOFFICE_CREATE_IPC_TRANSPORT__({
+    document: { getElementById: () => null },
+    desktopBridge: bridge,
+  });
+  assert.equal(transport.canStream(), true);
+  const pieces = [];
+  const out = await transport.invokeIpc(
+    "run_smart_assistant",
+    '{"action":"copilot_run","stream":true,"requestId":"r-bridge"}',
+    { stream: { onPiece: (piece) => pieces.push(piece) } },
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].command, "ipc_dispatch");
+  assert.equal(calls[0].args.command, "run_smart_assistant");
+  assert.match(calls[0].args.onStream, /^__CHANNEL__:\d+$/);
+  assert.deepEqual(pieces, [
+    { requestId: "r-bridge", seq: 0, text: '{"reply":"안' },
+    { requestId: "r-bridge", seq: 1, text: '녕"}' },
+  ]);
+  assert.deepEqual(out, { status: "ok", reply: "안녕" });
+  assert.equal(callbacks.size, 0, "the channel callback is cleaned up after the command returns");
+
+  calls.length = 0;
+  env2.__TAURI_INTERNALS__.invoke = async (command, args) => {
+    calls.push({ command, args });
+    return JSON.stringify({ status: "ok" });
+  };
+  await transport.invokeIpc("run_smart_assistant", '{"action":"copilot_run"}');
+  assert.equal("onStream" in calls[0].args, false, "a request without streaming names no channel");
+});

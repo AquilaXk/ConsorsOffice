@@ -10689,3 +10689,18 @@
 - **Alternatives rejected** `glib`만 0.20으로 올리기(`gtk` 0.18.2와 API 세대 불일치), `gtk`·`tauri`까지 무리하게 올리기(현재 툴체인 제약과 `focus.rs` 타입 변경 필요), `Cargo.lock`에서 취약 항목을 숨기거나 스캔 `skip-files`에 루트 lock을 넣기(감사 누락), 근거 없이 `glib`을 직접 의존이나 패치 crate로 고정하기.
 - **Verified by** `node --test scripts/test-glib-version-pd652.mjs`, 관련 Node 시험, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
 - **Revisit when** `tauri` 계열이 gtk4(`gtk` 0.20/`glib` 0.20 이상)로 옮겨 의존 세대를 올릴 수 있게 되거나 `glib` 0.18 계열 패치가 나와 `Cargo.lock`이 바뀔 때, 또는 우리 Linux 창 활성화 경로를 `gtk` 0.18 직접 호출에서 떼어낼 때.
+## PD-653: 코파일럿 제공자 스트림 호출·채널 전달 계약 고정
+
+- **Status** Implemented (QA 요청 2026-12-24). 시험: `crates/consorsoffice-app/tests/copilot_provider_stream_pd653.rs`, `scripts/test-copilot-stream-pd268.mjs`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** PD-268 Verified by가 실제 제공자 호출과 설치본의 채널 전달을 미확인(TODO)으로 남겼다. 실제 API 키 호출과 GUI 실행 없이 리포 추적 코드·시험만 확인했고, 외부 환경에서만 확정되는 몫은 그대로 미확인으로 둔다.
+- **Decision (`PD-653`)**
+  1. **OpenAI 호환 스트림 호출 계약**: `openai` 제공자와 목 호스트 전송으로 `POST https://<host>/v1/chat/completions`, `Authorization: Bearer <key>`, `stream: true`, `Accept: text/event-stream`, 비공식 호스트의 `stream_options` 미전송을 고정한다. SSE 응답의 `reasoning_content`·`content` 델타, `finish_reason`, usage 청크, `[DONE]`을 화면 조각과 `usage` 필드까지 검증한다.
+  2. **Anthropic 스트림 호출 계약**: `POST https://<host>/v1/messages`, `x-api-key`·`anthropic-version: 2023-06-01` 헤더, `stream: true`, `Accept: text/event-stream`을 고정한다. `message_start`·`thinking_delta`·`text_delta`·`message_delta`(`stop_reason`)·`message_stop`을 조각 순서와 캐시 입력을 합산한 usage까지 검증한다.
+  3. **Gemini 스트림 호출 계약**: `POST https://<host>/v1beta/models/<model>:streamGenerateContent`, URL 쿼리·키 미노출, `x-goog-api-key` 헤더, `Accept: application/json`, 본문에 `stream` 필드 없음(`contents`·`systemInstruction`·`generationConfig` 존재)을 고정한다. JSON 배열 스트림의 `thought`·`text` 조각, `finishReason`, `usageMetadata`를 검증한다.
+  4. **채널 전달 계약**: `desktop-bridge.js`가 스트림 요청 때만 `ipc_dispatch` 인자에 `onStream: "__CHANNEL__:<id>"`를 싣고, Tauri 채널 프레임을 `copilot-stream.js`가 순서대로 `onPiece`에 넘기며 명령 반환 뒤 콜백을 정리하는 흐름을 고정한다. 스트림이 아닌 요청에는 `onStream`을 싣지 않는다. 셸 `copilot_http.rs`의 `send_stream_piece`가 `CopilotStreamEvent`를 `{ requestId, seq, text }`로 직렬화하는 매핑은 코드 경로로 확인했다.
+  5. **미확인 경계**: 실제 제공자 API의 실시간 스트림 호출·응답의 세부 동작, OS TLS·프록시·방화벽 환경, 설치본 WebView에서 Tauri 채널 메시지 전달과 정리 시점은 실행하지 않아 미확인으로 남긴다. 확인된 결함이 없어 동작 코드는 바꾸지 않았다.
+- **Why** 외부 키 없이도 제공자별 요청 주소·인증 헤더·스트림 플래그·응답 조각 형식과 페이지 채널 배선을 계약 시험으로 고정하면 회귀를 바로 잡을 수 있고, 실호출과 설치본 검증의 경계도 분명해진다.
+- **Trade-offs** 목 전송은 실제 DNS·TLS·제공자 서버의 프로토콜 변형을 증명하지 못한다. 설치본 채널 전달도 Rust `Channel`과 WebView `eval` 순서를 실제로 돌려 보지 않아 미확인이다.
+- **Alternatives rejected** 실제 API 키로 외부 제공자 호출(금지), GUI 설치본 실행·화면 조작(금지), 확정되지 않은 스트림 코드 수정(현재 동작을 계약 시험으로 고정).
+- **Verified by** `cargo test -p consorsoffice-app --test copilot_provider_stream_pd653`(3건), `node --test scripts/test-copilot-stream-pd268.mjs`(19건), 관련 시험·`node scripts/check-repo-hygiene.mjs`·`node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`·`node scripts/parity-summary-rule.mjs`.
+- **Revisit when** 실제 제공자 스트림 표본이나 설치본 채널 전달 기록을 확보하거나, 제공자 스트림 요청·응답 형식이 바뀔 때.

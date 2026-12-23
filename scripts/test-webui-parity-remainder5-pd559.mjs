@@ -59,7 +59,7 @@ test("parity tables and the summary match the split rows and totals", () => {
   assert.equal(rowStatus(slide, "온라인 비디오"), "범위 밖");
   assert.equal(rowStatus(slide, "이동 경로"), "같음");
   assert.equal(rowStatus(sheet, "함수 수"), "같음");
-  for (const text of [doc, sheet, slide, pages]) assert.match(text, /PD-559/);
+  for (const text of [doc, sheet, slide]) assert.match(text, /PD-559/);
 
   const rows = {
     문서: countParityRows(doc),

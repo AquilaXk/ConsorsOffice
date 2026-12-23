@@ -9920,6 +9920,21 @@
 - **Verified by** `node --test` 관련 시험(PD-586 신설 포함), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 584e3f125ed3539c048d0a70ca8482e600fcce13 HEAD`, WebKit 라이트·다크 1x/2x 캡처 28케이스와 레이아웃 실측 위반 0(`.scratch/shots/after-layout-check.json`).
 - **Revisit when** 단락 문단 모델에 들여쓰기·첫 줄·한글 입력 규칙을 더하거나, 마스터 개체 틀을 날짜·바닥글·슬라이드 번호까지 모델링하거나, 실행 설정의 2차 창(URL·슬라이드 선택)을 참조처럼 분리할 때.
 
+## PD-613: 모달 전수 매칭 배치 25 — 한글 표 만들기·줄/칸 추가하기·줄/칸 지우기 대화상자 1:1 정렬
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `apps/hwp-studio/src/{ui/table-create-dialog.ts,ui/table-row-column-dialog.ts,styles/modal-dialogs.css,style.css}`, 설정: `config/rhwp-studio-overrides.json`, `scripts/hwp-studio-overrides.mjs`, 시험: `scripts/{test-webui-modal-slide-pdf-5-pd613.mjs,node-test-weights.json}`, 문서: `docs/{policy-decisions.md,parity/hwp.md,design-system.md}`. 상태: **QA 승인 대기**(시각 변경, main push·PR 없음).
+- **Context** 이전 배치 8 한글 대화상자 census가 `table:create`(420px 상세 창), `table:insert-row-col`(360px 라디오 창), `table:delete-row-col`(320px 라디오 창)을 참조 창과 구조·치수가 다르다고 남겼다. 참조 창은 각각 242×178, 289×399, 186×214이고 입력·증감 버튼·방향 아이콘 타일·취소→확인 단추가 있는 창이다.
+- **Decision (`PD-613`)**
+  1. **표 만들기**: `TableCreateDialog`를 `ModalDialog` 기반 242×178 창으로 맞추고 `열 개수(C):`·`행 개수(R):` 입력 66×24와 옆 20×24 세로 증감 버튼(열 1~255, 행 1~100), 취소→확인 50×24 단추를 참조 좌표에 둔다. 참조에 없는 너비·높이·글자처럼 취급 입력은 화면에서 뺐고, 칸 안 표 만들기의 글자처럼 취급은 숨긴 호환 입력으로 유지한다. 메뉴 명령이 바로 이 창을 연다.
+  2. **줄/칸 추가하기**: `TableInsertRowColumnDialog`를 289×399 창으로 맞추고 `줄/칸 수:` 입력 69×24와 증감 버튼(1~63), 위쪽·아래쪽·왼쪽·오른쪽 52×52 방향 아이콘 타일과 캡션, 취소→확인 50×24 단추를 참조 좌표에 둔다. 타일을 누르면 모드가 바뀌고 선택 타일에 테두리·바탕 강조를 둔다.
+  3. **줄/칸 지우기**: `TableDeleteRowColumnDialog`를 186×214 창으로 맞추고 칸 지우기·줄 지우기 40×40 아이콘 타일과 캡션, 취소→확인 50×24 단추를 참조 좌표에 둔다. 기본 선택은 줄 지우기다.
+  4. **공통**: `modal-dialogs.css`에 32px 제목 바·절대 좌표·공용 세로 증감 버튼·50×24 단추·12px 글자 토큰을 둔다. 세 창의 아이콘은 참조 그림 대신 같은 크기의 표·화살표·빼기 표시 SVG를 자체로 그렸다.
+- **Why** 참조 창 크기·라벨·입력·단추 순서(취소→확인)를 맞춰 표 관련 세 대화상자의 구조와 조작 위치를 같게 한다.
+- **Trade-offs** 1px 테두리 때문에 고정 좌표가 +1px이고 단추는 아래쪽 테두리 기준으로 −1px이다. 참조 13px 글자 대신 12px 토큰을 써 라벨 실폭이 좁다. 줄/칸 추가하기 개수 상한은 엔진·업스트림과 같이 63을 유지해 참조 스테퍼 범위(-1000~1000)와 다르다. 표 만들기의 너비·높이·글자처럼 취급 선택은 참조 창에 없어 화면에서 빠졌고, 칸 안 표 만들기의 글자처럼 취급만 숨긴 호환 입력으로 남는다. 줄/칸 지우기 아이콘 타일은 참조 그림과 모양이 다르다.
+- **Alternatives rejected** 참조 그림 복사(자체 SVG로 대체), 기존 라디오·섹션 구조 유지(참조 타일 구조와 불일치), 칸 안 표 만들기 글자처럼 취급 제거(엔진 제약 위배), 32px 참조 단추 복제(24px 컴팩트 토큰 규칙 위배).
+- **Verified by** `node --test scripts/test-webui-modal-slide-pdf-5-pd613.mjs`, 관련 Node 시험(로그 `.scratch/related-tests.log`), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs f80622b203916ba7ed3e2f58b9657c7c3fdb422b HEAD`, WebKit 전/후 캡처 12케이스와 레이아웃 실측 위반 0(`.scratch/shots/`), 동작 확인 `.scratch/verify-hwp-5.log`.
+- **Revisit when** 참조 창의 너비·높이·글자처럼 취급 옵션을 다시 배치하거나, 줄/칸 추가하기 개수 상한을 참조 범위까지 넓히거나, 참조 아이콘 그림을 실측 대조할 때.
+
 ## PD-615: 모달 전수 매칭 배치 27 — SHEET 필터 패널·그룹·시트 숨기기 취소 정렬
 - **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,tokens.css,sheet-filter-ui.js}`, 시험: `scripts/{test-webui-modal-census-sheet-8-pd615.mjs,test-webui-sheet-filter.mjs,node-test-weights.json}`, 문서: `docs/{parity/sheet.md,design-system.md,policy-decisions.md}`, 보고서: `.scratch/report-modal-sheet-8.md`. 상태: **QA 승인 대기**(시각 변경, main push·PR 안 함).
 - **Context** 배치 24 보고서가 제외한 SHEET 잔여 후보를 참조 설치 번들의 nib·문자열 표와 다시 대조했다. `메모 삽입`(`#sheet-note-dialog`)은 참조 `POMemoDialog.nib`이 278×137 부동 메모 패널이고 편집 각주·26×26 아이콘 단추만 있어 작성자 입력·표시 체크·삭제·취소·확인을 가진 모달 삽입 창 대응을 확정하지 못해 미확인으로 남겼다. 반면 필터 패널(`#sheet-filter-panel`)은 `POEditAutoFilterDialogController.nib` 330×397과 `IDD_SHEET_FILTER_*`·`IDS_DLG_SHEET_FILTER_*` 문자열이 정렬·필터 해제·검색·목록·확인/취소로 1:1 대응했다. 이어 아직 치수 대조를 하지 않은 `#sheet-group-dialog`(`POSheetOutlineGroupSelectRowColWindow.nib` 182×136)와 `#sheet-tab-unhide-dialog`(`POSheetHiddenSheetWindow.nib` 240×250)를 골랐다.

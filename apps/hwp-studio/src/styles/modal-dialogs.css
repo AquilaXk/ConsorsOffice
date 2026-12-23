@@ -1,0 +1,351 @@
+/* Reference-aligned 표 만들기(242×178), 줄/칸 추가하기(289×399) and 줄/칸 지우기(186×214)
+   dialogs (PD-613). Geometry follows the measured windows; controls keep the 12px font / 24px button tokens. */
+
+.hwp-tc-dialog,
+.hwp-rc-dialog,
+.hwp-rd-dialog {
+  position: relative;
+  overflow: visible;
+}
+
+.hwp-tc-dialog .dialog-title,
+.hwp-rc-dialog .dialog-title,
+.hwp-rd-dialog .dialog-title {
+  height: 32px;
+  padding: 6px 12px;
+  box-sizing: border-box;
+}
+
+.hwp-tc-dialog .dialog-body,
+.hwp-rc-dialog .dialog-body,
+.hwp-rd-dialog .dialog-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.hwp-tc-dialog .dialog-footer,
+.hwp-rc-dialog .dialog-footer,
+.hwp-rd-dialog .dialog-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14px;
+  padding: 0 20px;
+  box-sizing: border-box;
+}
+
+.hwp-tc-dialog .dialog-btn,
+.hwp-rc-dialog .dialog-btn,
+.hwp-rd-dialog .dialog-btn {
+  width: 50px;
+  min-width: 0;
+  height: 24px;
+  padding: 0;
+  font-size: var(--font-size-base);
+}
+
+/* Shared stacked stepper beside a numeric box. */
+.hwp-stepper {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 20px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.hwp-step {
+  position: relative;
+  flex: 1 1 50%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.hwp-step + .hwp-step {
+  border-top: 1px solid var(--color-border-lighter);
+}
+
+.hwp-step:hover:not(:disabled) {
+  background: var(--color-accent-bg);
+}
+
+.hwp-step::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  background-color: currentColor;
+  -webkit-mask: var(--chevron-down-mask) center / contain no-repeat;
+  mask: var(--chevron-down-mask) center / contain no-repeat;
+}
+
+.hwp-step-up::before {
+  transform: translate(-50%, -50%) rotate(180deg);
+}
+
+/* ── 표 만들기 (242×178, content 242×146) ── */
+.hwp-tc-dialog {
+  width: 242px;
+  height: 178px;
+}
+
+.hwp-tc-label {
+  position: absolute;
+  left: 18px;
+  font-size: var(--font-size-base);
+  line-height: 16px;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.hwp-tc-label-cols {
+  top: 28px;
+}
+
+.hwp-tc-label-rows {
+  top: 58px;
+}
+
+.hwp-tc-input {
+  position: absolute;
+  left: 128px;
+  width: 66px !important;
+  min-width: 0 !important;
+  height: 24px !important;
+  box-sizing: border-box;
+  padding: 0 6px !important;
+  font-size: var(--font-size-base);
+  text-align: right;
+}
+
+.hwp-tc-col {
+  top: 24px;
+}
+
+.hwp-tc-row {
+  top: 54px;
+}
+
+.hwp-tc-input::-webkit-inner-spin-button,
+.hwp-tc-input::-webkit-outer-spin-button,
+.hwp-rc-count::-webkit-inner-spin-button,
+.hwp-rc-count::-webkit-outer-spin-button {
+  display: none;
+  margin: 0;
+}
+
+.hwp-tc-col-stepper {
+  position: absolute;
+  left: 202px;
+  top: 24px;
+}
+
+.hwp-tc-row-stepper {
+  position: absolute;
+  left: 202px;
+  top: 54px;
+}
+
+.hwp-tc-hidden {
+  display: none;
+}
+
+/* ── 줄/칸 추가하기 (289×399, content 289×367) ── */
+.hwp-rc-dialog {
+  width: 289px;
+  height: 399px;
+}
+
+.hwp-rc-count-label {
+  position: absolute;
+  left: 18px;
+  top: 270px;
+  width: 50px;
+  font-size: var(--font-size-base);
+  line-height: 16px;
+  text-align: center;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.hwp-rc-count-field {
+  position: absolute;
+  left: 74px;
+  top: 266px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 24px;
+}
+
+.hwp-rc-count {
+  width: 69px !important;
+  min-width: 0 !important;
+  height: 24px !important;
+  box-sizing: border-box;
+  padding: 0 6px !important;
+  font-size: var(--font-size-base);
+  text-align: left;
+}
+
+.hwp-rc-choice,
+.hwp-rd-choice {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--color-border-lighter);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.hwp-rc-choice {
+  width: 52px;
+  height: 52px;
+}
+
+.hwp-rd-choice {
+  width: 40px;
+  height: 40px;
+}
+
+.hwp-rc-choice:hover,
+.hwp-rd-choice:hover {
+  background: var(--color-accent-bg);
+}
+
+.hwp-rc-choice.is-selected,
+.hwp-rd-choice.is-selected {
+  border-color: var(--color-primary);
+  background: var(--color-accent-bg);
+  color: var(--color-primary-dark);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.hwp-rc-choice svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+
+.hwp-rd-choice svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+.hwp-glyph-badge {
+  fill: var(--color-surface);
+}
+
+.hwp-rd-choice.is-selected .hwp-glyph-badge {
+  fill: var(--color-accent-bg);
+}
+
+.hwp-rc-top {
+  left: 118.5px;
+  top: 46px;
+}
+
+.hwp-rc-bottom {
+  left: 118.5px;
+  top: 178px;
+}
+
+.hwp-rc-left {
+  left: 53px;
+  top: 112px;
+}
+
+.hwp-rc-right {
+  left: 185px;
+  top: 112px;
+}
+
+.hwp-rc-caption {
+  position: absolute;
+  font-size: var(--font-size-base);
+  line-height: 16px;
+  text-align: center;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.hwp-rc-caption-top {
+  left: 116.5px;
+  top: 26px;
+  width: 56px;
+}
+
+.hwp-rc-caption-bottom {
+  left: 102.5px;
+  top: 234px;
+  width: 84px;
+}
+
+.hwp-rc-caption-left {
+  left: 37px;
+  top: 168px;
+  width: 84px;
+}
+
+.hwp-rc-caption-right {
+  left: 169px;
+  top: 168px;
+  width: 84px;
+}
+
+/* ── 줄/칸 지우기 (186×214, content 186×182) ── */
+.hwp-rd-dialog {
+  width: 186px;
+  height: 214px;
+}
+
+.hwp-rd-col {
+  left: 20px;
+  top: 26px;
+}
+
+.hwp-rd-row {
+  left: 20px;
+  top: 74px;
+}
+
+.hwp-rd-caption {
+  position: absolute;
+  left: 66px;
+  font-size: var(--font-size-base);
+  line-height: 16px;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.hwp-rd-caption-col {
+  top: 38px;
+}
+
+.hwp-rd-caption-row {
+  top: 86px;
+}

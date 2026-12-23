@@ -11,7 +11,9 @@
       "command/shortcut-map": "79717567371e1de04d84b247089419a1f0210492c6c3323e24888b6b6b2f4593",
       "embed/protocol": "c8e119df02c9d466f54547d26bda1ee41cd35c8d2ecb1f580f90fab6a141bae5",
       "embed/rpc-router": "b3e26d3784fa781580507622e2073cde772f6ac87912311127932a0566b56a7a",
-      "ui/toolbar": "c002d7d96f9dde577328f476ff9d23ebe436a33cf38602dc6ac6795896987467"
+      "ui/toolbar": "c002d7d96f9dde577328f476ff9d23ebe436a33cf38602dc6ac6795896987467",
+      "ui/table-create-dialog": "4323e99cabbbd1ecebbe11ccef6271fc6e43b7d639793cf1a9fca7e5f8fa903c",
+      "ui/table-row-column-dialog": "ec668f46f9ee5faa6a5b81fb7131e900afe54bc702110b0d7afbbed886fc2479"
     },
     "assets": {
       "index.html": "a97dfab2900f2ba54496430aba30dc930797b4a99078232a88364775ffec3cbb",
@@ -62,6 +64,16 @@
       "id": "ui/toolbar",
       "strategy": "fork",
       "reason": "Uses the reference app's custom-select combo boxes, shared color-picker palette and authoring font policy (src/ui/custom-select.ts, src/ui/color-picker.ts, src/ui/toolbar-popup.ts, src/core/font-authoring-policy.ts) for style, language, font, line-spacing, text color and highlight controls. The highlight palette sends highlight-pick and the button ends the continuous highlighter mode (rhwp 0.9); the font lists are not sorted by the editor's name order."
+    },
+    {
+      "id": "ui/table-create-dialog",
+      "strategy": "fork",
+      "reason": "Reference-aligned 표 만들기 dialog geometry and controls (PD-613): 242×178 window, 열 개수(C): and 행 개수(R): boxes with steppers beside them, 취소→확인 50×24 footer, and hidden treat-as-char compatibility for in-cell tables."
+    },
+    {
+      "id": "ui/table-row-column-dialog",
+      "strategy": "fork",
+      "reason": "Reference-aligned 줄/칸 추가하기 (289×399) and 줄/칸 지우기 (186×214) dialogs (PD-613): four and two directional icon tiles with captions, count box and stepper for insert, and 취소→확인 50×24 footers."
     }
   ],
   "assetOverrides": [

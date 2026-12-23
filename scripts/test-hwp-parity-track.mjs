@@ -53,7 +53,10 @@ test("HWP WASM 공개 API에는 추적·수락·거부 메서드가 없고 DOC D
   const dts = read("vendor/rhwp-core/rhwp.d.ts");
   const methods = [...dts.matchAll(/^    ([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]);
   assert.ok(methods.includes("getDocumentInfo"), "expected engine API surface is present");
-  assert.deepEqual(methods.filter((name) => /track|revision|accept|reject/i.test(name)), []);
+  // getScreenLayerTreeRevision/getScreenQueryRevision are render-cache identities (rhwp 0.9.3), not change tracking.
+  const tracking = methods.filter((name) => /track|accept|reject/i.test(name)
+    || (/revision/i.test(name) && !/^getScreen(?:LayerTree|Query)Revision$/.test(name)));
+  assert.deepEqual(tracking, []);
   const docNotes = read("crates/consorsoffice-app/ui/doc-notes.js");
   assert.match(docNotes, /function resolveRevisionsDom\(/);
   for (const rel of ["apps/hwp-studio/src/main.ts", "apps/hwp-studio/src/embed/rpc-router.ts"]) {

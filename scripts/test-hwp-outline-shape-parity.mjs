@@ -1,6 +1,6 @@
-// HWP 서식 ▸ 개요 번호 사용자 정의 모양 parity row: the pinned engine can create a numbering definition and set a
-// per-level numbering char shape, but exposes no API to update, delete or read back a definition's number formats
-// and level char shapes. The editor has no 사용자 정의 button, erase icon or character-shape dialog wired to the
+// HWP 서식 ▸ 개요 번호 사용자 정의 모양 parity row: the pinned engine can create and update a numbering definition
+// and set a per-level numbering char shape, but exposes no API to delete a definition or read back its number
+// formats and level char shapes. The editor has no 사용자 정의 button, erase icon or character-shape dialog wired to the
 // outline dialog. The row stays 없음 and records the source evidence without faking the feature.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ async function loadEngine() {
   return mod;
 }
 
-test("rhwp creates and styles numbering definitions but has no update, delete or read-back API", async () => {
+test("rhwp creates, updates and styles numbering definitions but has no delete or read-back API", async () => {
   const dts = read("vendor/rhwp-core/rhwp.d.ts");
   const methods = [...new Set([...dts.matchAll(/^    ([A-Za-z0-9_]+)\(/gm)].map((match) => match[1]))];
   assert.deepEqual(
@@ -34,21 +34,23 @@ test("rhwp creates and styles numbering definitions but has no update, delete or
       "createNumbering",
       "ensureDefaultNumbering",
       "getNumberingList",
+      "setNumbering",
       "setNumberingCharShape",
       "setNumberingRestart",
     ],
   );
-  assert.equal(methods.some((name) => /^(?:update|delete|remove|edit).*Numbering/i.test(name)), false, "no numbering update or delete method");
+  assert.equal(methods.some((name) => /^(?:delete|remove).*Numbering/i.test(name)), false, "no numbering delete method");
   assert.equal(methods.some((name) => /^get.*NumberingCharShape/i.test(name)), false, "no numbering char shape getter");
   assert.equal(methods.some((name) => /^(?:update|delete|remove).*Outline/i.test(name)), false, "no outline numbering update or delete method");
   assert.match(dts, /getNumberingList\(\): string;/);
+  assert.match(dts, /setNumbering\(numbering_id: number, json: string\): number;/);
   assert.match(dts, /setNumberingCharShape\(numbering_id: number, level: number, json\?: string \| null\): number;/);
 
   const engine = await loadEngine();
   const doc = engine.HwpDocument.createEmpty();
   doc.createBlankDocument();
   try {
-    for (const name of ["createNumbering", "getNumberingList", "setNumberingCharShape"]) {
+    for (const name of ["createNumbering", "getNumberingList", "setNumbering", "setNumberingCharShape"]) {
       assert.equal(typeof doc[name], "function", `${name} exists in the pinned engine`);
     }
     for (const name of [
@@ -141,6 +143,7 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "vendor/rhwp-core/rhwp.d.ts",
     "createNumbering",
     "getNumberingList",
+    "setNumbering",
     "setNumberingCharShape",
     "updateNumbering",
     "deleteNumbering",

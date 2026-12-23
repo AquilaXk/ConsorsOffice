@@ -25,23 +25,91 @@ const selectText = async (h) => {
 const tokens = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/tokens.css", import.meta.url)));
 const shellCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url)));
 
-test("날짜 및 시간 and 각주 및 미주 dialogs carry the reference widths and structure tokens", () => {
+test("날짜 및 시간 and 각주 및 미주 dialogs carry the reference window, content and control frame tokens", () => {
   for (const [token, value] of [
     ["--modal-dt-dialog-width", "480px"],
+    ["--modal-dt-dialog-height", "422px"],
+    ["--modal-dt-title-height", "32px"],
+    ["--modal-dt-content-height", "390px"],
+    ["--modal-dt-format-label-x", "18px"],
+    ["--modal-dt-format-label-y", "20px"],
+    ["--modal-dt-format-label-width", "223px"],
+    ["--modal-dt-format-label-height", "17px"],
+    ["--modal-dt-list-x", "20px"],
+    ["--modal-dt-list-y", "45px"],
     ["--modal-dt-list-width", "219px"],
     ["--modal-dt-list-height", "281px"],
-    ["--modal-dt-side-width", "198px"],
+    ["--modal-dt-list-row-height", "17px"],
+    ["--modal-dt-side-label-x", "262px"],
+    ["--modal-dt-language-label-y", "20px"],
+    ["--modal-dt-language-label-width", "200px"],
+    ["--modal-dt-language-label-height", "13px"],
+    ["--modal-dt-language-y", "41px"],
+    ["--modal-dt-calendar-label-y", "73px"],
+    ["--modal-dt-calendar-label-height", "17px"],
+    ["--modal-dt-calendar-y", "94px"],
+    ["--modal-dt-combo-x", "264px"],
+    ["--modal-dt-combo-width", "196px"],
+    ["--modal-dt-combo-height", "24px"],
+    ["--modal-dt-auto-x", "276px"],
+    ["--modal-dt-auto-y", "135px"],
+    ["--modal-dt-auto-width", "184px"],
+    ["--modal-dt-auto-height", "14px"],
     ["--modal-dt-button-width", "70px"],
+    ["--modal-dt-button-height", "24px"],
+    ["--modal-dt-cancel-x", "226px"],
+    ["--modal-dt-ok-x", "308px"],
+    ["--modal-dt-default-x", "390px"],
+    ["--modal-dt-default-y", "349px"],
+    ["--modal-dt-default-height", "21px"],
+    ["--modal-dt-footer-y", "346px"],
+    ["--modal-dt-button-gap", "12px"],
     ["--modal-nt-dialog-width", "315px"],
-    ["--modal-nt-label-col", "111px"],
-    ["--modal-nt-control-width", "154px"],
-    ["--modal-nt-input-width", "150px"],
-    ["--modal-nt-button-width", "64px"],
+    ["--modal-nt-dialog-height", "252px"],
+    ["--modal-nt-title-height", "32px"],
+    ["--modal-nt-content-height", "220px"],
+    ["--modal-nt-section-x", "18px"],
+    ["--modal-nt-section-y", "26px"],
+    ["--modal-nt-section-width", "26.5px"],
+    ["--modal-nt-section-height", "16px"],
+    ["--modal-nt-rule-x", "58.5px"],
+    ["--modal-nt-rule-y", "31.5px"],
+    ["--modal-nt-rule-width", "236.5px"],
+    ["--modal-nt-rule-height", "5px"],
+    ["--modal-nt-radio-y", "52px"],
+    ["--modal-nt-radio-width", "70px"],
+    ["--modal-nt-radio-height", "16px"],
+    ["--modal-nt-radio-footnote-x", "36px"],
+    ["--modal-nt-radio-endnote-x", "118px"],
+    ["--modal-nt-label-x", "34px"],
+    ["--modal-nt-label-format-y", "78px"],
+    ["--modal-nt-label-start-y", "104px"],
+    ["--modal-nt-label-numbering-y", "130px"],
+    ["--modal-nt-label-width", "108px"],
+    ["--modal-nt-label-height", "16px"],
+    ["--modal-nt-control-x", "148px"],
+    ["--modal-nt-control-width", "147px"],
+    ["--modal-nt-control-height", "24px"],
+    ["--modal-nt-format-y", "74px"],
+    ["--modal-nt-numbering-y", "126px"],
+    ["--modal-nt-start-y", "100px"],
+    ["--modal-nt-start-input-width", "119px"],
+    ["--modal-nt-start-step-x", "275px"],
+    ["--modal-nt-start-step-width", "20px"],
+    ["--modal-nt-start-step-gap", "8px"],
+    ["--modal-nt-footer-y", "176px"],
+    ["--modal-nt-footer-x", "125px"],
+    ["--modal-nt-footer-width", "170px"],
+    ["--modal-nt-footer-gap", "10px"],
+    ["--modal-nt-button-width", "50px"],
+    ["--modal-nt-button-height", "24px"],
   ]) {
     assert.match(tokens, new RegExp(`${token}:\\s*${value};`), token);
   }
   assert.match(shellCss, /#doc-datetime-dialog\s*\{\s*width:\s*min\(var\(--modal-dt-dialog-width\)/);
   assert.match(shellCss, /#doc-note-dialog\s*\{\s*width:\s*min\(var\(--modal-nt-dialog-width\)/);
+  assert.match(shellCss, /#doc-note-dialog \.eo-stepper\.doc-nt-start\s*\{[^}]*grid-template-columns:\s*var\(--modal-nt-start-input-width\)\s+var\(--modal-nt-start-step-width\)/);
+  assert.match(shellCss, /#doc-note-dialog \.doc-nt-start > \.eo-stepper-buttons\s*\{[^}]*width:\s*var\(--modal-nt-start-step-width\)/);
 });
 
 test("날짜 및 시간 has the reference format list, language, calendar, auto-update checkbox and footer buttons", async () => {
@@ -63,7 +131,9 @@ test("날짜 및 시간 has the reference format list, language, calendar, auto-
   assert.deepEqual(Array.from(byId(h, "doc-dt-language").querySelectorAll("option"), (el) => el.textContent), ["한국어", "영어"]);
   assert.deepEqual(Array.from(byId(h, "doc-dt-calendar").querySelectorAll("option"), (el) => el.textContent), ["서기", "단기"]);
   assert.equal(byId(h, "doc-dt-update").closest("label").textContent.trim(), "자동으로 업데이트");
-  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-datetime-dialog .dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인", "기본값…"]);
+  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-datetime-dialog .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인", "기본값..."]);
+  assert.equal(h.document.querySelectorAll("#doc-datetime-dialog .doc-dt-footer .dialog-btn").length, 2);
+  assert.equal(byId(h, "btn-doc-dt-default").classList.contains("doc-dt-default"), true);
   const api = h.host.__CONSORSOFFICE_DOC_WORD_FIELDS__;
   const at = new Date(2026, 10, 28, 15, 5, 9);
   assert.equal(api.formatPicture("yyyy-MM-dd", at, { language: "en", calendar: "dangi" }), "4359-11-28");
@@ -125,23 +195,28 @@ test("각주 및 미주 has the reference radio group, three fields, number form
   assert.equal(byId(h, "doc-note-kind-footnote").checked, true);
   assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-note-dialog .dialog-label"), (el) => el.textContent.trim()), ["번호 서식:", "시작 번호:", "번호 매기기:"]);
   assert.deepEqual(Array.from(byId(h, "doc-note-format").querySelectorAll("option"), (el) => el.textContent), [
-    "1, 2, 3, …",
-    "a, b, c, …",
-    "A, B, C, …",
-    "ⅰ, ⅱ, ⅲ, …",
-    "Ⅰ, Ⅱ, Ⅲ, …",
-    "*, †, ‡, …",
-    "가, 나, 다 …",
-    "ㄱ, ㄴ, ㄷ …",
-    "일, 이, 삼 …",
-    "일, 십, 백 …",
+    "1, 2, 3, ...",
+    "a, b, c, ...",
+    "A, B, C, ...",
+    "ⅰ,ⅱ,ⅲ, ...",
+    "Ⅰ,Ⅱ,Ⅲ, ...",
+    "*, †, ‡, ...",
+    "가, 나, 다 ...",
+    "ㄱ, ㄴ, ㄷ ...",
+    "일, 이, 삼 ...",
+    "일, 십, 백 ...",
   ]);
   assert.deepEqual(Array.from(byId(h, "doc-note-numbering").querySelectorAll("option"), (el) => el.textContent), [
     "이어서",
     "페이지마다 다시 매기기",
     "구역마다 다시 매기기",
   ]);
-  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-note-dialog .dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["취소", "삽입", "적용"]);
+  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-note-dialog .dialog-btn"), (el) => el.textContent.trim()), ["취소", "삽입", "적용"]);
+  const startWrapper = byId(h, "doc-note-start").closest(".eo-stepper");
+  assert.ok(startWrapper, "시작 번호 input is wrapped by the stepper");
+  assert.equal(byId(h, "doc-note-start").parentElement, startWrapper);
+  assert.equal(startWrapper.querySelector(":scope > .eo-stepper-buttons")?.children.length, 2, "stepper column is beside the input box inside the wrapper");
+  assert.equal(byId(h, "doc-note-start").classList.contains("eo-stepper-input"), true);
   const endnote = byId(h, "doc-note-kind-endnote");
   endnote.checked = true;
   fire(endnote);

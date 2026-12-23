@@ -952,34 +952,53 @@
 .tool-dialog .dialog-btn-group button:last-child { border-radius: 0 var(--control-radius) var(--control-radius) 0; }
 .tool-dialog .dialog-btn-group button:hover { background: var(--color-accent-bg); }
 .dialog-radio-group.sheet-line-choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-border); background: var(--color-surface); }
-/* Word modal dialogs matched to the reference geometry (PD-587): 날짜 및 시간, 각주 및 미주. */
+/* Word modal dialogs matched to the reference window and content-view frames (PD-587, rework): 날짜 및 시간, 각주 및 미주. */
 #doc-datetime-dialog { width: min(var(--modal-dt-dialog-width), calc(100vw - 32px)); }
-#doc-datetime-dialog .doc-dt-body { display: grid; grid-template-columns: var(--modal-dt-left-width) var(--modal-dt-side-width); column-gap: var(--modal-dt-col-gap); align-items: start; padding: var(--space-10) var(--modal-dt-padding-right) var(--space-10) var(--modal-dt-padding-left); }
-.doc-dt-left { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
-.doc-dt-left > .dialog-label { min-width: 0; display: block; margin: 0 0 9px; text-align: left; line-height: var(--font-size-xl); }
-#doc-dt-format { box-sizing: border-box; width: var(--modal-dt-list-width); height: var(--modal-dt-list-height); max-height: none; margin: 0 0 0 2px; flex: none; font-size: var(--font-size-sm); }
+#doc-datetime-dialog .doc-dt-wrap { height: var(--modal-dt-dialog-height); border: 0; box-shadow: inset 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
+#doc-datetime-dialog .doc-dt-wrap > .dialog-title { height: var(--modal-dt-title-height); min-height: var(--modal-dt-title-height); }
+.doc-dt-content { position: relative; width: 100%; height: var(--modal-dt-content-height); }
+#doc-datetime-dialog .dialog-body.doc-dt-body { position: static; padding: 0; margin: 0; }
+.doc-dt-left, .doc-dt-right { display: contents; }
+#doc-dt-format-label { position: absolute; left: var(--modal-dt-format-label-x); top: var(--modal-dt-format-label-y); display: block; box-sizing: border-box; width: var(--modal-dt-format-label-width); height: var(--modal-dt-format-label-height); min-width: 0; margin: 0; padding: 0; text-align: left; line-height: var(--modal-dt-format-label-height); }
+#doc-dt-format { position: absolute; left: var(--modal-dt-list-x); top: var(--modal-dt-list-y); box-sizing: border-box; width: var(--modal-dt-list-width); height: var(--modal-dt-list-height); max-height: none; margin: 0; padding: 0; overflow-y: auto; font-size: var(--font-size-sm); }
 #doc-dt-format:empty::before { content: ""; padding: 0; }
-#doc-dt-format li { padding: 3px var(--list-row-padding-x); }
-.doc-dt-right { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
-.doc-dt-right > .dialog-label { min-width: 0; display: block; text-align: left; line-height: var(--font-size-xl); }
-.doc-dt-right > label[for="doc-dt-language"] { margin-bottom: 5px; }
-.doc-dt-right > label[for="doc-dt-calendar"] { margin-top: 8px; margin-bottom: 5px; }
-.doc-dt-choice { width: calc(var(--modal-dt-side-width) - var(--modal-dt-control-indent)); margin-left: var(--modal-dt-control-indent); }
-.doc-dt-auto { margin: 17px 0 0 14px; }
-#doc-datetime-dialog .doc-dt-footer { padding: 0 var(--modal-dt-footer-padding-right) var(--space-10); gap: var(--dialog-button-gap); }
-#doc-datetime-dialog .doc-dt-footer .dialog-btn { box-sizing: border-box; width: var(--modal-dt-button-width); padding: 0 var(--space-2); }
+#doc-dt-format li { display: block; box-sizing: border-box; height: var(--modal-dt-list-row-height); padding: 0 var(--space-4); line-height: var(--modal-dt-list-row-height); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#doc-datetime-dialog .doc-dt-right > .dialog-label { position: absolute; left: var(--modal-dt-side-label-x); display: block; box-sizing: border-box; width: var(--modal-dt-language-label-width); min-width: 0; margin: 0; padding: 0; text-align: left; }
+#doc-datetime-dialog .doc-dt-right > label[for="doc-dt-language"] { top: var(--modal-dt-language-label-y); height: var(--modal-dt-language-label-height); line-height: var(--modal-dt-language-label-height); }
+#doc-datetime-dialog .doc-dt-right > label[for="doc-dt-calendar"] { top: var(--modal-dt-calendar-label-y); height: var(--modal-dt-calendar-label-height); line-height: var(--modal-dt-calendar-label-height); }
+#doc-datetime-dialog .custom-select[data-select-id="doc-dt-language"] { position: absolute; left: var(--modal-dt-combo-x); top: var(--modal-dt-language-y); width: var(--modal-dt-combo-width); height: var(--modal-dt-combo-height); }
+#doc-datetime-dialog .custom-select[data-select-id="doc-dt-calendar"] { position: absolute; left: var(--modal-dt-combo-x); top: var(--modal-dt-calendar-y); width: var(--modal-dt-combo-width); height: var(--modal-dt-combo-height); }
+.doc-dt-auto { position: absolute; left: var(--modal-dt-auto-x); top: var(--modal-dt-auto-y); box-sizing: border-box; width: var(--modal-dt-auto-width); height: var(--modal-dt-auto-height); margin: 0; padding: 0; line-height: var(--modal-dt-auto-height); }
+#doc-datetime-dialog .dialog-footer.doc-dt-footer { position: absolute; left: var(--modal-dt-cancel-x); top: var(--modal-dt-footer-y); display: flex; gap: var(--modal-dt-button-gap); width: auto; margin: 0; padding: 0; }
+#doc-datetime-dialog .doc-dt-footer .dialog-btn, #doc-datetime-dialog .doc-dt-default { box-sizing: border-box; width: var(--modal-dt-button-width); height: var(--modal-dt-button-height); padding: 0 var(--space-2); }
+#doc-datetime-dialog .doc-dt-default { position: absolute; left: var(--modal-dt-default-x); top: var(--modal-dt-default-y); height: var(--modal-dt-default-height); }
 #doc-note-dialog { width: min(var(--modal-nt-dialog-width), calc(100vw - 32px)); }
-#doc-note-dialog .doc-nt-body { padding: var(--modal-nt-padding-top) var(--modal-nt-padding-right) var(--space-12) var(--modal-nt-padding-left); }
-#doc-note-dialog .doc-nt-section { display: flex; align-items: center; gap: var(--modal-nt-section-gap); margin: 0 var(--modal-nt-section-end) 9px 0; padding: 0; border: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; }
-#doc-note-dialog .doc-nt-section::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--ui-border); }
-.doc-nt-radios { display: flex; align-items: center; gap: var(--modal-nt-radio-gap); margin: 0 0 10px var(--modal-nt-row-indent); }
-.doc-nt-radios .dialog-checkbox { width: var(--modal-nt-radio-width); min-width: var(--modal-nt-radio-width); }
-#doc-note-dialog .doc-nt-rows { display: grid; grid-template-columns: var(--modal-nt-label-col) var(--modal-nt-control-width); align-items: center; row-gap: var(--space-1); margin-left: var(--modal-nt-row-indent); }
-#doc-note-dialog .doc-nt-rows .dialog-label { min-width: 0; text-align: left; line-height: var(--control-height-sm); }
-.doc-nt-choice { width: var(--modal-nt-control-width); }
-#doc-note-dialog .doc-nt-rows > .eo-stepper { width: var(--modal-nt-input-width); margin-left: 3px; }
-#doc-note-dialog .doc-nt-footer { padding: 0 var(--modal-nt-footer-padding-right) var(--modal-nt-footer-padding-bottom); gap: var(--dialog-button-gap); }
-#doc-note-dialog .doc-nt-footer .dialog-btn { box-sizing: border-box; width: var(--modal-nt-button-width); padding: 0 var(--space-2); }
+#doc-note-dialog .doc-nt-wrap { height: var(--modal-nt-dialog-height); border: 0; box-shadow: inset 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
+#doc-note-dialog .doc-nt-wrap > .dialog-title { height: var(--modal-nt-title-height); min-height: var(--modal-nt-title-height); }
+.doc-nt-content { position: relative; width: 100%; height: var(--modal-nt-content-height); }
+#doc-note-dialog .dialog-body.doc-nt-body { position: static; padding: 0; margin: 0; }
+#doc-note-dialog .doc-nt-section { position: absolute; left: var(--modal-nt-section-x); top: var(--modal-nt-section-y); display: block; box-sizing: border-box; width: var(--modal-nt-section-width); height: var(--modal-nt-section-height); margin: 0; padding: 0; border: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: var(--modal-nt-section-height); white-space: nowrap; }
+.doc-nt-rule { position: absolute; left: var(--modal-nt-rule-x); top: var(--modal-nt-rule-y); width: var(--modal-nt-rule-width); height: var(--modal-nt-rule-height); pointer-events: none; }
+.doc-nt-rule::before { content: ""; position: absolute; left: 0; top: 1.5px; width: 100%; height: 1px; background: var(--ui-border); }
+.doc-nt-radios { display: contents; }
+#doc-note-dialog .doc-nt-kind { position: absolute; top: var(--modal-nt-radio-y); box-sizing: border-box; width: var(--modal-nt-radio-width); height: var(--modal-nt-radio-height); min-width: 0; margin: 0; padding: 0; line-height: var(--modal-nt-radio-height); }
+#doc-note-dialog .doc-nt-kind-footnote { left: var(--modal-nt-radio-footnote-x); }
+#doc-note-dialog .doc-nt-kind-endnote { left: var(--modal-nt-radio-endnote-x); }
+#doc-note-dialog .doc-nt-rows { display: block; margin: 0; }
+#doc-note-dialog .doc-nt-rows .dialog-label { position: absolute; left: var(--modal-nt-label-x); display: block; box-sizing: border-box; width: var(--modal-nt-label-width); height: var(--modal-nt-label-height); min-width: 0; margin: 0; padding: 0; text-align: left; line-height: var(--modal-nt-label-height); }
+#doc-note-dialog .doc-nt-label-format { top: var(--modal-nt-label-format-y); }
+#doc-note-dialog .doc-nt-label-start { top: var(--modal-nt-label-start-y); }
+#doc-note-dialog .doc-nt-label-numbering { top: var(--modal-nt-label-numbering-y); }
+#doc-note-dialog .custom-select[data-select-id="doc-note-format"] { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-format-y); width: var(--modal-nt-control-width); height: var(--modal-nt-control-height); }
+#doc-note-dialog .custom-select[data-select-id="doc-note-numbering"] { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-numbering-y); width: var(--modal-nt-control-width); height: var(--modal-nt-control-height); }
+.tool-dialog .doc-nt-choice > .custom-select-trigger { column-gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-2); }
+#doc-note-dialog .eo-stepper.doc-nt-start { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-start-y); display: grid; grid-template-columns: var(--modal-nt-start-input-width) var(--modal-nt-start-step-width); column-gap: var(--modal-nt-start-step-gap); align-items: stretch; box-sizing: border-box; width: var(--modal-nt-control-width); height: var(--modal-nt-control-height); margin: 0; padding: 0; overflow: visible; border: 0; border-radius: 0; background: transparent; }
+#doc-note-dialog .doc-nt-start > .eo-stepper-input.eo-stepper-input { grid-area: 1 / 1; box-sizing: border-box; width: var(--modal-nt-start-input-width); height: var(--modal-nt-control-height); padding: 0 var(--space-2); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--control-font-size); line-height: normal; text-align: left; }
+#doc-note-dialog .doc-nt-start > .eo-stepper-buttons { grid-area: 1 / 2; box-sizing: border-box; width: var(--modal-nt-start-step-width); height: var(--modal-nt-control-height); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--stepper-fill-bg); overflow: hidden; }
+#doc-note-dialog .doc-nt-start:has(.eo-stepper-input:focus-visible) { outline: none; }
+#doc-note-dialog .doc-nt-start > .eo-stepper-input:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-width); }
+#doc-note-dialog .dialog-footer.doc-nt-footer { position: absolute; left: var(--modal-nt-footer-x); top: var(--modal-nt-footer-y); display: flex; justify-content: flex-start; gap: var(--modal-nt-footer-gap); box-sizing: border-box; width: var(--modal-nt-footer-width); margin: 0; padding: 0; }
+#doc-note-dialog .doc-nt-footer .dialog-btn { box-sizing: border-box; min-width: 0; width: var(--modal-nt-button-width); height: var(--modal-nt-button-height); padding: 0 var(--space-1); }
 .sheet-line-item { height: 18px; padding: 2px 4px; display: flex; align-items: center; border: 1px solid transparent; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
 .sheet-line-item:hover { border-color: var(--accent-hover); background: var(--color-accent-bg-light); }
 .sheet-line-item.active { border-color: var(--color-primary); background: var(--color-accent-bg); }

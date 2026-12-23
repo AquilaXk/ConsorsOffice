@@ -27,7 +27,7 @@ export class DocumentInfoDialog extends ModalDialog {
 
   protected createBody(): HTMLElement {
     const body = el('div');
-    const section = el('div', 'dialog-section');
+    const section = el('div', 'dialog-section doc-info-section');
     for (const [label, value] of documentInfoRows(this.summary)) {
       const row = el('div', 'dialog-row');
       row.appendChild(el('span', 'dialog-label', label));

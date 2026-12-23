@@ -107,7 +107,11 @@ test("문서 정보 is a read-only editor command in the overlay 파일 menu, th
   assert.match(command, /export const DOCUMENT_INFO_COMMAND_ID = 'file:document-info'/);
   assert.match(command, /canExecute: \(ctx\) => ctx\.hasDocument/);
   assert.match(command, /extends ModalDialog/);
+  assert.ok(command.includes("'dialog-section doc-info-section'"));
   assert.match(command, /readDocumentInfo\(services\.wasm\)/);
+  const css = readText(path.join(REPO, "apps/hwp-studio/src/eo-overrides.css"));
+  assert.match(css, /\.doc-info-section \.dialog-row \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(84px, max-content\) minmax\(0, 1fr\);[^}]*column-gap: var\(--space-8\);/);
+  assert.match(css, /\.doc-info-value \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/);
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
   assert.ok(main.includes("import { documentInfoCommand } from './command/document-info.ts';"));
   assert.ok(main.includes("registry.register(documentInfoCommand);"));

@@ -552,6 +552,24 @@
   --list-row-padding-x: var(--space-4);
   /* 글꼴 대화상자(PD-376): 미리 보기는 글꼴 크기가 바뀌어도 높이가 같도록 고정 */
   --dialog-preview-height: 48px;
+  /* 모달 전수 매칭 배치 6(PD-586): 단락 397×456, 마스터 레이아웃 295×243, 실행 설정 421×220.
+     폭·높이·칸 폭·단추 폭·바닥 여백은 참조 대화상자 실측값을 쓰고, 색·글꼴·컨트롤 높이·간격은 기존 토큰을 쓴다. */
+  --modal-para-dialog-width: 397px;
+  --modal-para-dialog-height: 456px;
+  --modal-para-field-width: 80px;
+  --modal-para-combo-width: 151px;
+  --modal-para-popup-width: 88px;
+  --modal-para-button-width: 64px;
+  --modal-para-footer-inset: 12px;
+  --modal-layout-dialog-width: 295px;
+  --modal-layout-dialog-height: 243px;
+  --modal-layout-button-width: 84px;
+  --modal-layout-footer-inset: 13px;
+  --modal-action-dialog-width: 421px;
+  --modal-action-dialog-height: 220px;
+  --modal-action-combo-width: 365px;
+  --modal-action-button-width: 57px;
+  --modal-action-footer-inset: 22px;
   /* 메뉴 항목(PD-384): 줄 16px + 위아래 4px = 24px(--control-height-sm), 글자는 아이콘 칸(32px) 뒤에서 시작 */
   --menu-item-line-height: 16px;
   --menu-item-padding: var(--space-2) var(--space-8) var(--space-2) calc(var(--space-12) + var(--space-4));

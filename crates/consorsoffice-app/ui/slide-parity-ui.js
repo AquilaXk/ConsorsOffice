@@ -71,6 +71,16 @@
     return out;
   }
 
+  const MASTER_PLACEHOLDERS = Object.freeze({ title: true, text: true, date: false, slideNumber: false, footer: false });
+  function normalizeMasterPlaceholders(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const out = {};
+    for (const [key, fallback] of Object.entries(MASTER_PLACEHOLDERS)) {
+      out[key] = typeof src[key] === "boolean" ? src[key] : fallback;
+    }
+    return out;
+  }
+
   function normalizeFillExt(raw, picTable) {
     if (!raw || typeof raw !== "object") return null;
     if (raw.kind === "gradient") {
@@ -315,6 +325,12 @@
     if (!stageNode) return;
     stageNode.querySelector(":scope > .slide-master-layer")?.remove();
     const first = Array.isArray(deck) ? deck[0] : deck;
+    const placeholders = normalizeMasterPlaceholders(first?.masterPlaceholders);
+    stageNode.dataset.masterPhTitle = String(placeholders.title);
+    stageNode.dataset.masterPhText = String(placeholders.text);
+    stageNode.dataset.masterPhDate = String(placeholders.date);
+    stageNode.dataset.masterPhSlideNumber = String(placeholders.slideNumber);
+    stageNode.dataset.masterPhFooter = String(placeholders.footer);
     const md = first?.masterDefaults;
     stageNode.style.setProperty("--slide-master-title-pt", md ? md.titleSizePt + "pt" : "");
     stageNode.style.setProperty("--slide-master-title-color", md?.titleColor ? "#" + md.titleColor : "");
@@ -403,6 +419,7 @@
     }
 
     let openedMasterFields = null;
+    let openedMasterPlaceholders = null;
 
     function parseSizeField(id, fallback) {
       const raw = String(kit.val(id) ?? "").trim();
@@ -431,15 +448,52 @@
         && (a.bodyColor || "") === (b.bodyColor || "");
     }
 
+    function readMasterPlaceholderChecks() {
+      return {
+        title: kit.checked("slide-master-ph-title"),
+        text: kit.checked("slide-master-ph-text"),
+        date: kit.checked("slide-master-ph-date"),
+        slideNumber: kit.checked("slide-master-ph-slide-number"),
+        footer: kit.checked("slide-master-ph-footer"),
+      };
+    }
+
+    function sameMasterPlaceholders(a, b) {
+      if (!a || !b) return false;
+      return Object.keys(MASTER_PLACEHOLDERS).every((key) => Boolean(a[key]) === Boolean(b[key]));
+    }
+
     function syncMasterDialogFields() {
       const md = deck[0]?.masterDefaults || { titleSizePt: 44, titleColor: "", bodySizePt: 28, bodyColor: "" };
       kit.setVal("slide-master-title-sz", String(md.titleSizePt ?? 44));
       kit.setVal("slide-master-title-color", "#" + hex6(md.titleColor, "111827").toLowerCase());
       kit.setVal("slide-master-body-sz", String(md.bodySizePt ?? 28));
       kit.setVal("slide-master-body-color", "#" + hex6(md.bodyColor, "1F2937").toLowerCase());
-      openedMasterFields = null;
+      const ph = normalizeMasterPlaceholders(deck[0]?.masterPlaceholders);
+      kit.setChecked("slide-master-ph-title", ph.title);
+      kit.setChecked("slide-master-ph-text", ph.text);
+      kit.setChecked("slide-master-ph-date", ph.date);
+      kit.setChecked("slide-master-ph-slide-number", ph.slideNumber);
+      kit.setChecked("slide-master-ph-footer", ph.footer);
       openedMasterFields = readMasterDialogFields();
+      openedMasterPlaceholders = readMasterPlaceholderChecks();
       renderMasterList();
+    }
+
+    function applyMasterPlaceholders(options = {}) {
+      const fields = normalizeMasterPlaceholders(readMasterPlaceholderChecks());
+      const prevOpened = openedMasterPlaceholders;
+      openedMasterPlaceholders = null;
+      if (prevOpened && sameMasterPlaceholders(prevOpened, fields)) return false;
+      if (!deck.some((s) => !sameMasterPlaceholders(normalizeMasterPlaceholders(s.masterPlaceholders), fields))) return false;
+      if (options.recordUndo !== false) pushUndoSnapshot(false);
+      for (const s of deck) {
+        if (sameMasterPlaceholders(fields, MASTER_PLACEHOLDERS)) delete s.masterPlaceholders;
+        else s.masterPlaceholders = { ...fields };
+      }
+      getPanels().renderSlideDeck(getActiveSlideIndex());
+      noteActivity();
+      return true;
     }
 
     function addMasterElement(kind) {
@@ -554,6 +608,7 @@
       });
       canvas.syncMasterDialogFields = syncMasterDialogFields;
       canvas.applyMasterDefaults = applyMasterDefaults;
+      canvas.applyMasterPlaceholders = applyMasterPlaceholders;
       whenHydrated("slide-media-opts-dialog", () => {
         $("btn-slide-media-opts-ok")?.addEventListener("click", applyMediaOpts);
         $("slide-media-opts-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog("slide-media-opts-dialog")));
@@ -658,7 +713,7 @@
 
   host.__CONSORSOFFICE_SLIDE_PARITY__ = {
     FONT_PRESETS, SOUND_LABELS, MAX_MASTER_ELEMENTS, MAX_LEVEL,
-    normalizeFontScheme, normalizeMasterDefaults, normalizeFillExt, wireFillExt, fillExtCss,
+    normalizeFontScheme, normalizeMasterDefaults, normalizeMasterPlaceholders, normalizeFillExt, wireFillExt, fillExtCss,
     normalizeParagraphs, normalizeMediaOpts, normalizeSound, normalizeBulletLevels,
     elementToParagraphs, applyRunPatchToElement, applyParaPatchToElement, runsInRange, paintRichParagraphs, paintMasterLayer, playAnimSound,
   };

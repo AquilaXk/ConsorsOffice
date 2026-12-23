@@ -2,8 +2,8 @@
   "use strict";
 
   // 삽입 > 링크 > 실행 of the slide editor (PD-455): what a click on an object, or the pointer coming over it, does in the slide show. The
-  // dialog `실행 설정` has the two tabs `마우스 클릭` and `마우스 위로`; each is 없음 or 하이퍼링크 to 다음 슬라이드, 이전 슬라이드, 첫째 슬라이드,
-  // 마지막 슬라이드 or 슬라이드… (a number). Running a program or a macro is left out on purpose: a deck would then carry code that runs
+  // dialog `실행 설정` has the two tabs `마우스를 클릭할 때` and `마우스를 위에 놓았을 때`; each is 없음 or 하이퍼링크 to 다음 슬라이드, 이전 슬라이드, 첫째 슬라이드,
+  // 마지막 슬라이드 or 슬라이드 번호... (a number). Running a program or a macro is left out on purpose: a deck would then carry code that runs
   // on a click. The action is `actionClick` and `actionHover` of the object (the wire names of `SlideJump`, `slide-fx.js` keeps only
   // those); the show jumps when the object is clicked or the pointer comes over it.
   // Reuse (구현 원칙 3단계): (1) no library; (2) the dialog kit and tabs of the 머리글 및 바닥글 dialog, the object update and undo step of
@@ -76,13 +76,46 @@
         const el = $(id);
         if (el) el.disabled = off || (id === "slide-action-slide" && !place);
       }
+      for (const t of TABS) {
+        const wireT = working[t];
+        const placeT = wireT?.startsWith("slide:") ? wireT.slice(6) : "";
+        const kindT = wireT ? "jump" : "none";
+        const targetT = !wireT ? "next" : placeT ? "slide" : wireT;
+        kit.setChecked(`sa-${t}-none`, kindT === "none");
+        kit.setChecked(`sa-${t}-jump`, kindT === "jump");
+        kit.setChecked(`sa-${t}-object`, false);
+        const linkSel = $(`sa-link-${t}`);
+        if (linkSel) {
+          kit.setSelect(`sa-link-${t}`, targetT);
+          linkSel.disabled = !wireT;
+        }
+        const slideInput = $(`sa-slide-${t}`);
+        if (slideInput) {
+          kit.setVal(`sa-slide-${t}`, placeT || "1");
+          slideInput.disabled = !wireT;
+        }
+        const slideRow = slideInput?.closest?.(".sa-slide-number");
+        if (slideRow) slideRow.hidden = !(t === tab && Boolean(placeT));
+      }
       for (const btn of document.querySelectorAll("#slide-action-dialog [data-sa-tab]")) {
         const active = btn.dataset.saTab === tab;
         btn.classList.toggle("active", active);
         btn.setAttribute("aria-selected", String(active));
         btn.tabIndex = active ? 0 : -1;
       }
+      for (const pane of document.querySelectorAll("#slide-action-dialog [data-sa-pane]")) {
+        pane.hidden = pane.dataset.saPane !== tab;
+      }
       filling = false;
+    }
+
+    function setHiddenAction(kind, target, slideVal) {
+      const k = $("slide-action-kind");
+      const tg = $("slide-action-target");
+      const sl = $("slide-action-slide");
+      if (k) k.value = kind;
+      if (tg) tg.value = target;
+      if (sl) sl.value = String(slideVal);
     }
 
     // The controls written into the choice of the tab that is shown.
@@ -169,7 +202,31 @@
             fillControls();
           });
         }
-        for (const id of ["slide-action-kind", "slide-action-target", "slide-action-slide"]) $(id)?.addEventListener("change", readControls);
+        for (const t of TABS) {
+          for (const kind of ["none", "jump"]) {
+            $(`sa-${t}-${kind}`)?.addEventListener("change", (ev) => {
+              if (filling || !ev.target?.checked) return;
+              const curTarget = kit.val("slide-action-target") || "next";
+              const curSlide = kit.val("slide-action-slide") || "1";
+              setHiddenAction(kind === "none" ? "none" : "jump", curTarget, curSlide);
+              readControls();
+            });
+          }
+          $(`sa-link-${t}`)?.addEventListener("change", () => {
+            if (filling) return;
+            const value = $(`sa-link-${t}`)?.value || "next";
+            const current = $(`sa-slide-${t}`)?.value || "1";
+            setHiddenAction("jump", value, current);
+            readControls();
+          });
+          $(`sa-slide-${t}`)?.addEventListener("change", () => {
+            if (filling) return;
+            const current = $(`sa-slide-${t}`)?.value || "1";
+            setHiddenAction("jump", "slide", current);
+            readControls();
+          });
+        }
+        for (const id of ["slide-action-kind", "slide-action-target", "slide-action-slide"]) $(id)?.addEventListener("change", () => { if (!filling) readControls(); });
         $("btn-slide-action-ok")?.addEventListener("click", commit);
         $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
       };

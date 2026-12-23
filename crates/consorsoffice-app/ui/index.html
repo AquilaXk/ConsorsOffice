@@ -7291,37 +7291,46 @@
     <dialog id="slide-layout-dialog" class="tool-dialog" aria-labelledby="slide-layout-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-layout-dialog-title">마스터 레이아웃</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row">
-            <label class="dialog-label" for="slide-layout-dialog-select">레이아웃</label>
-            <select id="slide-layout-dialog-select" class="sb-combo dialog-select">
-              <option value="titleSlide">제목 슬라이드</option>
-              <option value="titleAndContent" selected>제목 및 내용</option>
-              <option value="sectionHeader">구역 머리글</option>
-              <option value="twoColumn">콘텐츠 2개</option>
-              <option value="comparison">비교</option>
-              <option value="titleOnly">제목만</option>
-              <option value="blank">빈 화면</option>
-              <option value="contentWithCaption">캡션 있는 콘텐츠</option>
-              <option value="pictureWithCaption">캡션 있는 그림</option>
-            </select>
+        <div class="dialog-body slide-layout-body">
+          <div class="dialog-section-title slide-layout-heading">개체 틀</div>
+          <hr class="slide-layout-rule" aria-hidden="true" />
+          <label class="dialog-checkbox slide-layout-check slide-layout-check-title"><input id="slide-master-ph-title" type="checkbox" checked />제목</label>
+          <label class="dialog-checkbox slide-layout-check slide-layout-check-text"><input id="slide-master-ph-text" type="checkbox" checked />텍스트</label>
+          <label class="dialog-checkbox slide-layout-check slide-layout-check-date"><input id="slide-master-ph-date" type="checkbox" />날짜</label>
+          <label class="dialog-checkbox slide-layout-check slide-layout-check-slide-number"><input id="slide-master-ph-slide-number" type="checkbox" />슬라이드 번호</label>
+          <label class="dialog-checkbox slide-layout-check slide-layout-check-footer"><input id="slide-master-ph-footer" type="checkbox" />바닥글</label>
+          <div class="slide-layout-extra" hidden>
+            <div class="dialog-row">
+              <label class="dialog-label" for="slide-layout-dialog-select">레이아웃</label>
+              <select id="slide-layout-dialog-select" class="sb-combo dialog-select">
+                <option value="titleSlide">제목 슬라이드</option>
+                <option value="titleAndContent" selected>제목 및 내용</option>
+                <option value="sectionHeader">구역 머리글</option>
+                <option value="twoColumn">콘텐츠 2개</option>
+                <option value="comparison">비교</option>
+                <option value="titleOnly">제목만</option>
+                <option value="blank">빈 화면</option>
+                <option value="contentWithCaption">캡션 있는 콘텐츠</option>
+                <option value="pictureWithCaption">캡션 있는 그림</option>
+              </select>
+            </div>
+            <div class="dialog-section">
+              <div class="dialog-section-title">마스터 기본 텍스트</div>
+              <div class="dialog-row"><label class="dialog-label" for="slide-master-title-sz">제목 크기</label><input id="slide-master-title-sz" type="number" min="6" max="144" step="1" value="44" class="dialog-input" /><span class="dialog-unit">pt</span><span class="dialog-label">제목 색</span><div id="slide-master-title-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="제목 색" aria-label="제목 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-master-title-color" type="color" value="#111827" aria-label="제목 색" /><div id="slide-master-title-color-palette" class="sb-hl-palette" hidden></div></div></div>
+              <div class="dialog-row"><label class="dialog-label" for="slide-master-body-sz">본문 크기</label><input id="slide-master-body-sz" type="number" min="6" max="144" step="1" value="28" class="dialog-input" /><span class="dialog-unit">pt</span><span class="dialog-label">본문 색</span><div id="slide-master-body-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="본문 색" aria-label="본문 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-master-body-color" type="color" value="#1f2937" aria-label="본문 색" /><div id="slide-master-body-color-palette" class="sb-hl-palette" hidden></div></div></div>
+            </div>
+            <div class="dialog-section">
+              <div class="dialog-section-title">마스터 개체</div>
+              <div class="dialog-row"><label class="dialog-label" for="slide-master-el-text">텍스트</label><input id="slide-master-el-text" type="text" class="dialog-text-input" maxlength="256" autocomplete="off" /></div>
+              <div class="dialog-row"><button id="btn-slide-master-add-text" type="button" class="dialog-btn">텍스트 추가</button><button id="btn-slide-master-add-shape" type="button" class="dialog-btn">도형 추가</button><button id="btn-slide-master-del" type="button" class="dialog-btn" disabled>삭제</button></div>
+              <ul id="slide-master-el-list" class="dialog-list" role="listbox" aria-label="마스터 개체 목록"></ul>
+            </div>
+            <p id="slide-layout-status" class="visually-hidden" role="status"></p>
           </div>
-          <div class="dialog-section">
-            <div class="dialog-section-title">마스터 기본 텍스트</div>
-            <div class="dialog-row"><label class="dialog-label" for="slide-master-title-sz">제목 크기</label><input id="slide-master-title-sz" type="number" min="6" max="144" step="1" value="44" class="dialog-input" /><span class="dialog-unit">pt</span><span class="dialog-label">제목 색</span><div id="slide-master-title-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="제목 색" aria-label="제목 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-master-title-color" type="color" value="#111827" aria-label="제목 색" /><div id="slide-master-title-color-palette" class="sb-hl-palette" hidden></div></div></div>
-            <div class="dialog-row"><label class="dialog-label" for="slide-master-body-sz">본문 크기</label><input id="slide-master-body-sz" type="number" min="6" max="144" step="1" value="28" class="dialog-input" /><span class="dialog-unit">pt</span><span class="dialog-label">본문 색</span><div id="slide-master-body-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="본문 색" aria-label="본문 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-master-body-color" type="color" value="#1f2937" aria-label="본문 색" /><div id="slide-master-body-color-palette" class="sb-hl-palette" hidden></div></div></div>
-          </div>
-          <div class="dialog-section">
-            <div class="dialog-section-title">마스터 개체</div>
-            <div class="dialog-row"><label class="dialog-label" for="slide-master-el-text">텍스트</label><input id="slide-master-el-text" type="text" class="dialog-text-input" maxlength="256" autocomplete="off" /></div>
-            <div class="dialog-row"><button id="btn-slide-master-add-text" type="button" class="dialog-btn">텍스트 추가</button><button id="btn-slide-master-add-shape" type="button" class="dialog-btn">도형 추가</button><button id="btn-slide-master-del" type="button" class="dialog-btn" disabled>삭제</button></div>
-            <ul id="slide-master-el-list" class="dialog-list" role="listbox" aria-label="마스터 개체 목록"></ul>
-          </div>
-          <p id="slide-layout-status" class="dialog-pdf-note" role="status"></p>
         </div>
-        <div class="dialog-footer">
-          <button id="btn-slide-layout-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        <div class="dialog-footer slide-layout-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-slide-layout-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -7561,18 +7570,49 @@
     <dialog id="slide-para-dialog" class="tool-dialog" aria-labelledby="slide-para-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-para-dialog-title">단락</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="slide-para-target">적용 대상</label><select id="slide-para-target" class="sb-combo dialog-select"><option value="all" selected>개체 전체</option></select><label class="dialog-label" for="slide-para-level">개요 수준</label><input id="slide-para-level" type="number" min="0" max="4" step="1" value="0" class="dialog-input" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-para-align">맞춤</label><select id="slide-para-align" class="sb-combo dialog-select"><option value="left">왼쪽</option><option value="center">가운데</option><option value="right">오른쪽</option><option value="justify">양쪽</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-para-bullet">글머리 기호</label><select id="slide-para-bullet" class="sb-combo dialog-select"><option value="">없음</option><option value="•">• 둥근 글머리 기호</option><option value="–">– 대시 글머리 기호</option><option value="■">■ 네모 글머리 기호</option><option value="○">○ 속이 빈 원형 글머리 기호</option><option value="✓">✓ 확인 표시 글머리 기호</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-para-number">번호 매기기</label><select id="slide-para-number" class="sb-combo dialog-select"><option value="">없음</option><option value="arabicPeriod">1. 2. 3.</option><option value="arabicParenR">1) 2) 3)</option><option value="alphaUcPeriod">A. B. C.</option><option value="alphaLcPeriod">a. b. c.</option><option value="romanUcPeriod">I. II. III.</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-para-line">줄 간격</label><input id="slide-para-line" type="number" min="0.5" max="5" step="0.1" value="1" class="dialog-input" /><span class="dialog-unit">배</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-para-before">단락 앞</label><input id="slide-para-before" type="number" min="0" max="200" step="1" value="0" class="dialog-input" /><span class="dialog-unit">pt</span><label class="dialog-label" for="slide-para-after">단락 뒤</label><input id="slide-para-after" type="number" min="0" max="200" step="1" value="0" class="dialog-input" /><span class="dialog-unit">pt</span></div>
-          <p id="slide-para-status" class="dialog-pdf-note" role="status"></p>
+        <div class="dialog-body slide-para-body">
+          <div class="dialog-section-title slide-para-general">일반</div>
+          <hr class="slide-para-rule slide-para-rule-general" aria-hidden="true" />
+          <label class="dialog-label slide-para-align-label" for="slide-para-align">맞춤</label>
+          <div class="dialog-btn-group slide-para-align-group" role="group" aria-label="맞춤"><button type="button" class="dialog-btn" data-para-align="left" aria-pressed="true" aria-label="왼쪽" title="왼쪽"><span class="eo-icon" data-icon="align-left" aria-hidden="true"></span></button><button type="button" class="dialog-btn" data-para-align="center" aria-pressed="false" aria-label="가운데" title="가운데"><span class="eo-icon" data-icon="align-center" aria-hidden="true"></span></button><button type="button" class="dialog-btn" data-para-align="right" aria-pressed="false" aria-label="오른쪽" title="오른쪽"><span class="eo-icon" data-icon="align-right" aria-hidden="true"></span></button><button type="button" class="dialog-btn" data-para-align="justify" aria-pressed="false" aria-label="양쪽" title="양쪽"><span class="eo-icon" data-icon="align-justify" aria-hidden="true"></span></button></div>
+          <label class="dialog-label slide-para-level-label" for="slide-para-level">개요 수준:</label>
+          <span class="slide-para-cell slide-para-level-cell"><select id="slide-para-level" class="sb-combo dialog-select" aria-label="개요 수준"><option value="0">본문</option><option value="1">수준 1</option><option value="2">수준 2</option><option value="3">수준 3</option><option value="4">수준 4</option></select></span>
+          <div class="dialog-section-title slide-para-indent-heading">들여쓰기</div>
+          <hr class="slide-para-rule slide-para-rule-indent" aria-hidden="true" />
+          <label class="dialog-label slide-para-left-label" for="slide-para-indent-left">왼쪽:</label>
+          <span class="slide-para-cell slide-para-left-cell"><input id="slide-para-indent-left" type="number" min="0" max="100" step="0.1" value="0" class="dialog-input" disabled aria-label="왼쪽" /></span>
+          <label class="dialog-label slide-para-right-label" for="slide-para-indent-right">오른쪽:</label>
+          <span class="slide-para-cell slide-para-right-cell"><input id="slide-para-indent-right" type="number" min="0" max="100" step="0.1" value="0" class="dialog-input" disabled aria-label="오른쪽" /></span>
+          <label class="dialog-label slide-para-first-label" for="slide-para-first-line">첫 줄:</label>
+          <span class="slide-para-cell slide-para-first-cell"><select id="slide-para-first-line" class="sb-combo dialog-select" disabled aria-label="첫 줄"><option value="none" selected>보통</option><option value="indent">들여쓰기</option><option value="outdent">내어쓰기</option></select></span>
+          <label class="dialog-label slide-para-first-value-label" for="slide-para-first-value">값:</label>
+          <span class="slide-para-cell slide-para-first-value-cell"><input id="slide-para-first-value" type="number" min="0" max="100" step="0.1" value="0" class="dialog-input" disabled aria-label="첫 줄 값" /></span>
+          <div class="dialog-section-title slide-para-spacing-heading">간격</div>
+          <hr class="slide-para-rule slide-para-rule-spacing" aria-hidden="true" />
+          <label class="dialog-label slide-para-before-label" for="slide-para-before">단락 앞:</label>
+          <span class="slide-para-cell slide-para-before-cell"><input id="slide-para-before" type="number" min="0" max="200" step="1" value="0" class="dialog-input" /></span>
+          <label class="dialog-label slide-para-after-label" for="slide-para-after">단락 뒤:</label>
+          <span class="slide-para-cell slide-para-after-cell"><input id="slide-para-after" type="number" min="0" max="200" step="1" value="0" class="dialog-input" /></span>
+          <label class="dialog-label slide-para-line-mode-label" for="slide-para-line-mode">줄 간격:</label>
+          <span class="slide-para-cell slide-para-line-mode-cell"><select id="slide-para-line-mode" class="sb-combo dialog-select" aria-label="줄 간격"><option value="1">1줄</option><option value="1.5">1.5줄</option><option value="2">2줄</option><option value="multiple" selected>배수</option><option value="min" disabled>최소</option><option value="fixed" disabled>고정</option><option value="percent" disabled>글자에 따라</option></select></span>
+          <label class="dialog-label slide-para-line-value-label" for="slide-para-line">값:</label>
+          <span class="slide-para-cell slide-para-line-value-cell"><input id="slide-para-line" type="number" min="0.5" max="5" step="0.1" value="1" class="dialog-input" /></span>
+          <div class="dialog-section-title slide-para-asian-heading">한글 입력 체계</div>
+          <hr class="slide-para-rule slide-para-rule-asian" aria-hidden="true" />
+          <label class="dialog-checkbox slide-para-check slide-para-check-prohibit"><input id="slide-para-prohibit" type="checkbox" disabled />금칙 처리</label>
+          <label class="dialog-checkbox slide-para-check slide-para-check-omission"><input id="slide-para-word-omission" type="checkbox" disabled />한글 단어 잘림 허용</label>
+          <label class="dialog-checkbox slide-para-check slide-para-check-fitting"><input id="slide-para-sentence-fitting" type="checkbox" disabled />문장 부호 끌어 맞춤</label>
+          <div class="slide-para-extra" hidden>
+            <div class="dialog-row"><label class="dialog-label" for="slide-para-target">적용 대상</label><select id="slide-para-target" class="sb-combo dialog-select"><option value="all" selected>개체 전체</option></select></div>
+            <div class="dialog-row"><select id="slide-para-align" class="sb-combo dialog-select" aria-label="맞춤"><option value="left">왼쪽</option><option value="center">가운데</option><option value="right">오른쪽</option><option value="justify">양쪽</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-para-bullet">글머리 기호</label><select id="slide-para-bullet" class="sb-combo dialog-select"><option value="">없음</option><option value="•">• 둥근 글머리 기호</option><option value="–">– 대시 글머리 기호</option><option value="■">■ 네모 글머리 기호</option><option value="○">○ 속이 빈 원형 글머리 기호</option><option value="✓">✓ 확인 표시 글머리 기호</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-para-number">번호 매기기</label><select id="slide-para-number" class="sb-combo dialog-select"><option value="">없음</option><option value="arabicPeriod">1. 2. 3.</option><option value="arabicParenR">1) 2) 3)</option><option value="alphaUcPeriod">A. B. C.</option><option value="alphaLcPeriod">a. b. c.</option><option value="romanUcPeriod">I. II. III.</option></select></div>
+          </div>
+          <p id="slide-para-status" class="visually-hidden" role="status"></p>
         </div>
-        <div class="dialog-footer">
-          <button id="btn-slide-para-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        <div class="dialog-footer slide-para-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-slide-para-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -7601,18 +7641,36 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-action-dialog-title">실행 설정</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-tabs" role="tablist" aria-label="실행 설정">
-          <button type="button" class="dialog-tab active" role="tab" id="slide-action-tab-click" aria-selected="true" data-sa-tab="click">마우스 클릭</button>
-          <button type="button" class="dialog-tab" role="tab" id="slide-action-tab-hover" aria-selected="false" tabindex="-1" data-sa-tab="hover">마우스 위로</button>
+          <button type="button" class="dialog-tab active" role="tab" id="slide-action-tab-click" aria-selected="true" aria-controls="sa-pane-click" data-sa-tab="click">마우스를 클릭할 때</button>
+          <button type="button" class="dialog-tab" role="tab" id="slide-action-tab-hover" aria-selected="false" aria-controls="sa-pane-hover" tabindex="-1" data-sa-tab="hover">마우스를 위에 놓았을 때</button>
         </div>
-        <div class="dialog-body" role="tabpanel">
-          <div class="dialog-row"><label class="dialog-label" for="slide-action-kind">동작</label><select id="slide-action-kind" class="sb-combo dialog-select"><option value="none">없음</option><option value="jump">하이퍼링크</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-action-target">이동할 곳</label><select id="slide-action-target" class="sb-combo dialog-select"><option value="next">다음 슬라이드</option><option value="previous">이전 슬라이드</option><option value="first">첫째 슬라이드</option><option value="last">마지막 슬라이드</option><option value="slide">슬라이드…</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-action-slide">슬라이드 번호</label><input id="slide-action-slide" type="number" min="1" max="2000" step="1" value="1" class="dialog-input" /></div>
-          <p id="slide-action-status" class="dialog-pdf-note" role="status"></p>
+        <div class="dialog-body sa-body">
+          <div class="sa-pane" data-sa-pane="click" role="tabpanel" aria-labelledby="slide-action-tab-click">
+          <label class="dialog-checkbox sa-none"><input id="sa-click-none" type="radio" name="sa-kind-click" value="none" checked />없음(N)</label>
+          <label class="dialog-checkbox sa-link"><input id="sa-click-jump" type="radio" name="sa-kind-click" value="jump" />하이퍼링크(H)</label>
+          <select id="sa-link-click" class="sb-combo dialog-select" aria-label="하이퍼링크 대상"><option value="next">다음 슬라이드</option><option value="previous">이전 슬라이드</option><option value="first">첫째 슬라이드</option><option value="last">마지막 슬라이드</option><option value="slide">슬라이드 번호...</option><option value="url" disabled>URL...</option></select>
+          <label class="dialog-checkbox sa-object"><input id="sa-click-object" type="radio" name="sa-kind-click" value="object" disabled />개체 실행(A)</label>
+          <select id="sa-object-click" class="sb-combo dialog-select" disabled aria-label="개체 실행"></select>
+          <div class="sa-slide-number" hidden><label class="dialog-label" for="sa-slide-click">슬라이드 번호</label><input id="sa-slide-click" type="number" min="1" max="2000" step="1" value="1" class="dialog-input" /></div>
         </div>
-        <div class="dialog-footer">
-          <button id="btn-slide-action-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <div class="sa-pane" data-sa-pane="hover" role="tabpanel" aria-labelledby="slide-action-tab-hover" hidden>
+          <label class="dialog-checkbox sa-none"><input id="sa-hover-none" type="radio" name="sa-kind-hover" value="none" checked />없음(N)</label>
+          <label class="dialog-checkbox sa-link"><input id="sa-hover-jump" type="radio" name="sa-kind-hover" value="jump" />하이퍼링크(H)</label>
+          <select id="sa-link-hover" class="sb-combo dialog-select" aria-label="하이퍼링크 대상"><option value="next">다음 슬라이드</option><option value="previous">이전 슬라이드</option><option value="first">첫째 슬라이드</option><option value="last">마지막 슬라이드</option><option value="slide">슬라이드 번호...</option><option value="url" disabled>URL...</option></select>
+          <label class="dialog-checkbox sa-object"><input id="sa-hover-object" type="radio" name="sa-kind-hover" value="object" disabled />개체 실행(A)</label>
+          <select id="sa-object-hover" class="sb-combo dialog-select" disabled aria-label="개체 실행"></select>
+          <div class="sa-slide-number" hidden><label class="dialog-label" for="sa-slide-hover">슬라이드 번호</label><input id="sa-slide-hover" type="number" min="1" max="2000" step="1" value="1" class="dialog-input" /></div>
+        </div>
+          <div class="sa-extra" hidden>
+            <select id="slide-action-kind" class="sb-combo dialog-select"><option value="none">없음</option><option value="jump">하이퍼링크</option></select>
+            <select id="slide-action-target" class="sb-combo dialog-select"><option value="next">다음 슬라이드</option><option value="previous">이전 슬라이드</option><option value="first">첫째 슬라이드</option><option value="last">마지막 슬라이드</option><option value="slide">슬라이드…</option></select>
+            <input id="slide-action-slide" type="number" min="1" max="2000" step="1" value="1" class="dialog-input" />
+            <p id="slide-action-status" class="visually-hidden" role="status"></p>
+          </div>
+        </div>
+        <div class="dialog-footer sa-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-slide-action-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

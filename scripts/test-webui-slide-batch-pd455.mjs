@@ -141,7 +141,7 @@ test("동작: the dialog sets the click and the hover jump of the selected objec
   assert.equal(run(h, "action-dialog"), true);
   const dlg = $(h.document, "slide-action-dialog");
   assert.equal(dlg.open, true);
-  assert.deepEqual([...dlg.querySelectorAll("[data-sa-tab]")].map((t) => t.textContent), ["마우스 클릭", "마우스 위로"]);
+  assert.deepEqual([...dlg.querySelectorAll("[data-sa-tab]")].map((t) => t.textContent), ["마우스를 클릭할 때", "마우스를 위에 놓았을 때"]);
   assert.equal($(h.document, "slide-action-dialog-title").textContent, "실행 설정");
   assert.deepEqual([...$(h.document, "slide-action-target").querySelectorAll("option")].map((o) => o.textContent), ["다음 슬라이드", "이전 슬라이드", "첫째 슬라이드", "마지막 슬라이드", "슬라이드…"]);
   const set = (id, value) => {

@@ -142,7 +142,8 @@
       kit.closeDialog("slide-layout-dialog");
       const layoutChanged = canvas.setSlideLayout(chosen, { recordUndo: true });
       syncLayoutMenu(chosen);
-      canvas.applyMasterDefaults?.({ recordUndo: !layoutChanged });
+      const defaultsChanged = canvas.applyMasterDefaults?.({ recordUndo: !layoutChanged });
+      canvas.applyMasterPlaceholders?.({ recordUndo: !layoutChanged && !defaultsChanged });
     }
 
     // ---- 2. Shape dialog ---------------------------------------------------------------------

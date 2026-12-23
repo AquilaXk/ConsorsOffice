@@ -212,6 +212,13 @@
 
     // ---- 단락 ------------------------------------------------------------------------------------
 
+    function syncParaAlignButtons() {
+      const value = kit.val("slide-para-align") || "left";
+      for (const btn of document.querySelectorAll("#slide-para-dialog [data-para-align]")) {
+        btn.setAttribute("aria-pressed", String(btn.dataset.paraAlign === value));
+      }
+    }
+
     function openParagraph() {
       const els = selected(TEXT_KINDS);
       const el = els.find((e) => e.id === canvas.getSelectedElement()?.id) || els[0];
@@ -221,12 +228,13 @@
       kit.setSelect("slide-para-align", para.justify ? "justify" : el.align || "left");
       kit.setSelect("slide-para-bullet", para.bullet?.kind === "char" ? para.bullet.char : "");
       kit.setSelect("slide-para-number", para.bullet?.kind === "number" ? para.bullet.style : "");
+      kit.setSelect("slide-para-line-mode", "multiple");
       kit.setVal("slide-para-line", String((para.lineSpacingPct || 100) / 100));
       kit.setVal("slide-para-before", String(para.spaceBeforePt || 0));
       kit.setVal("slide-para-after", String(para.spaceAfterPt || 0));
       const pIdx = Number.isInteger(el._eoParaIdx) ? el._eoParaIdx : -1;
       const pLvl = pIdx >= 0 && el.paragraphs?.[pIdx] ? el.paragraphs[pIdx].level || 0 : (el.paragraphs?.[0]?.level || 0);
-      kit.setVal("slide-para-level", String(pLvl));
+      kit.setSelect("slide-para-level", String(pLvl));
       kit.setSelect("slide-para-target", pIdx >= 0 ? String(pIdx) : "all");
       const tSel = document.getElementById("slide-para-target");
       if (tSel) {
@@ -235,6 +243,7 @@
         kit.setSelect("slide-para-target", pIdx >= 0 && pIdx < lines.length ? String(pIdx) : "all");
       }
       kit.openDialog("slide-para-dialog");
+      syncParaAlignButtons();
       document.getElementById("btn-slide-para-ok")?.focus?.();
     }
 
@@ -323,6 +332,17 @@
         document.getElementById("slide-fmt-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog("slide-fmt-dialog")));
       });
       whenHydrated("slide-para-dialog", () => {
+        for (const btn of document.querySelectorAll("#slide-para-dialog [data-para-align]")) {
+          btn.addEventListener("click", () => {
+            kit.setSelect("slide-para-align", btn.dataset.paraAlign || "left");
+            syncParaAlignButtons();
+          });
+        }
+        document.getElementById("slide-para-align")?.addEventListener("change", syncParaAlignButtons);
+        document.getElementById("slide-para-line-mode")?.addEventListener("change", () => {
+          const mode = kit.val("slide-para-line-mode");
+          if (mode === "1" || mode === "1.5" || mode === "2") kit.setVal("slide-para-line", mode);
+        });
         document.getElementById("btn-slide-para-ok")?.addEventListener("click", applyParagraph);
         document.getElementById("slide-para-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog("slide-para-dialog")));
       });

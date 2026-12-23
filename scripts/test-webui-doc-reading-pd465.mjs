@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { studioItem } from "./test-support/modules.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // PD-465: 보기 > 보기 > 읽기 모드 of the document window: the editing tools are hidden, the text runs in columns that fit the window and
 // is turned page by page, the document cannot be changed, Esc and 문서 편집 go back.
@@ -55,7 +60,7 @@ test("a second 읽기 모드 while one is open changes nothing and the editor is
   assert.equal(editor(h).getAttribute("contenteditable"), "true", "the saved state is not the read only one");
 });
 
-test("the 보기 menu of the view has 문서 편집, 열 너비, 페이지 색 and 레이아웃 with the official names", async () => {
+test("the 보기 menu of the view has 문서 편집, 열 너비, 페이지 색 and 레이아웃 with the current labels", async () => {
   const h = await openDoc();
   const menu = $(h.document, "doc-reading-view-menu");
   assert.equal(menu.querySelector(".menu-title").textContent, "보기");
@@ -66,6 +71,46 @@ test("the 보기 menu of the view has 문서 편집, 열 너비, 페이지 색 a
   assert.deepEqual(["layout:columns", "layout:paper"].map(label), ["열 레이아웃", "용지 레이아웃"]);
   const groups = [...menu.querySelectorAll(":scope .md-sub > .md-label")].map((l) => l.textContent);
   assert.deepEqual(groups, ["열 너비", "페이지 색", "레이아웃"]);
+});
+
+test("reading mode keeps the unverified Korean submenu labels and the parity notes in sync", async () => {
+  const h = await openDoc();
+  open(h);
+  const menu = $(h.document, "doc-reading-view-menu");
+  const actions = Object.fromEntries([...menu.querySelectorAll("[data-doc-reading-act]")].map((el) => [
+    el.dataset.docReadingAct,
+    el.querySelector(".md-label").textContent,
+  ]));
+  assert.deepEqual(actions, {
+    edit: "문서 편집",
+    "width:narrow": "좁게",
+    "width:wide": "넓게",
+    "color:none": "없음",
+    "color:sepia": "세피아",
+    "color:inverse": "반전",
+    "layout:columns": "열 레이아웃",
+    "layout:paper": "용지 레이아웃",
+  });
+  const groups = [...menu.querySelectorAll(":scope .md-sub > .md-label")].map((el) => el.textContent);
+  assert.deepEqual(groups, ["열 너비", "페이지 색", "레이아웃"]);
+  key(h, "Escape");
+
+  // Only Read Mode and Edit Document appear in the official English help; the other Korean names have no official source.
+  const doc = fs.readFileSync(path.join(ROOT, "docs/parity/doc.md"), "utf8");
+  const row = doc.split("\n").find((line) => line.startsWith("| 보기 ▸ 보기 | 읽기 모드 |"));
+  assert.ok(row, "reading mode parity row");
+  assert.match(row, /\| 일부 \|/, "the status stays 일부 while the Korean names are unverified");
+  assert.match(row, /하위 항목의 한국어 이름은 근거 없음\(출처 91, PD-624 계약 시험으로 고정\)/);
+  for (const label of ["문서 편집", ...groups, ...Object.values(actions)]) {
+    assert.ok(row.includes(label), `parity memo names ${label}`);
+  }
+  const note = doc.split("\n").find((line) => line.startsWith("- 공식 도움말 91"));
+  assert.ok(note, "official help 91 note");
+  assert.match(note, /`Read Mode`·`Edit Document`뿐/);
+  assert.match(note, /한국어 도움말·화면에서 이 이름들을 확인하지 못해/);
+  const policy = fs.readFileSync(path.join(ROOT, "docs/policy-decisions.md"), "utf8");
+  assert.match(policy, /## PD-624:[\s\S]*?공식 한국어 근거 없음/);
+  assert.match(policy, /## PD-624:[\s\S]*?문구 변경 없음/);
 });
 
 test("문서 편집 leaves the view", async () => {

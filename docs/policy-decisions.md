@@ -10280,3 +10280,17 @@
 - **Alternatives rejected** 실기기 증거 없이 `font-weight`·`font-stretch`를 바로 덧붙이기(굵게·기울임 불리언과 충돌하고 대상 OS에서 이득을 확인할 수 없음), 변형 굵기·너비를 문서 모델에 새 필드로 저장하기(`PD-368` 모델 계약 확대·다른 형식과의 왕복 근거 없음), 이름 표시를 빼고 굵기·너비만으로 그리기(셸 목록을 못 받는 열기·브라우저 경로에서 변형이 사라짐).
 - **Verified by** `scripts/test-webui-font-styles-pd368.mjs`(변형을 이름 두 개로만 그리고 `font-weight`·`font-stretch`를 변형 값으로 쓰지 않으며 굵게·기울임 불리언이 따로 붙는 계약), `scripts/test-font-style-render-pd623.mjs`(소스 계약), 기존 `crates/consorsoffice-desktop/src/font_styles_tests.rs`·`crates/consorsoffice-formats/tests/font_face_pd368.rs`·`crates/consorsoffice-app/src/convert_open/font_face_tests.rs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`.
 - **Revisit when** Windows·Linux 실기기에서 변형 글자와 한국어 스타일 이름을 확인하거나, 변형을 고른 DOCX를 참조 워드프로세서로 열어 볼 때, 또는 변형 렌더를 위해 `RichRun`에 굵기·너비 보존을 결정할 때.
+## PD-624: 문서 읽기 모드 보기 메뉴 문구 근거 확인 — 공식 한국어 근거 없음, 문구 유지·계약 시험 고정
+
+- **Status** Decided (QA 요청 2026-12-24; 문구 변경 없음). 판정: 공식 한국어 근거 없음. 시험: `scripts/test-webui-doc-reading-pd465.mjs`. 문서: `docs/{parity/doc.md,office-parity.md,policy-decisions.md}`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 문서 문구(PD-465) 항목은 읽기 모드 안 `보기` 메뉴 이름 가운데 공식 영문 도움말에 `Read Mode`·`Edit Document`만 실려 한국어 이름 근거가 없는 `열 너비`·`좁게`·`넓게`·`페이지 색`·`세피아`·`반전`·`레이아웃`·`열 레이아웃`·`용지 레이아웃`을 남겼다. 소스(`ui/index.html`, `ui/doc-reading-mode.js`), `docs/parity/doc.md`의 읽기 모드 행과 출처 91, `docs/policy-decisions.md` PD-465를 다시 확인했다. UI는 이미 구현돼 있고 문구는 위 이름과 `없음`까지 현재 라벨 그대로다.
+- **Decision (`PD-624`)**
+  1. **근거 확인 범위**: 리포 안 추적 파일(`docs`, `scripts`, `config`, `fixtures`, `assets`, `crates`)에서 위 한국어 이름과 `Read Mode`·`Edit Document`·`Column Width`·`Page Color`·`Column Layout`·`Paper Layout` 영문 이름을 검색했다. `docs/parity/doc.md` 출처 91의 영문 `Read documents` 도움말이 실은 이름은 `Read Mode`와 `Edit Document`뿐이고, ko-kr 도움말 쪽은 찾지 못했다. 로컬에 공식 한국어 도움말 자료가 없고 공식 한국어 지원 쪽도 확인하지 못해 하위 항목·그룹 이름 10개의 한국어 표기를 확정하지 못했다.
+  2. **문구 유지**: 근거 없는 대체 이름을 지어내지 않는다. `문서 편집`은 공식 영문 `Edit Document`에 대응하고, 하위 항목·그룹 이름 10개(`열 너비`·`좁게`·`넓게`·`페이지 색`·`없음`·`세피아`·`반전`·`레이아웃`·`열 레이아웃`·`용지 레이아웃`)는 현재 이름을 유지하되 공식 이름이라고 주장하지 않는다. UI·동작·스타일 변경은 없다.
+  3. **계약 시험**: `scripts/test-webui-doc-reading-pd465.mjs`에 문구 계약 시험을 더해 `ui/index.html`의 읽기 모드 메뉴 라벨 11개(그룹 3·명령 8), `docs/parity/doc.md` 읽기 모드 행·출처 91 메모의 `근거 없음` 표기, 이 PD의 `근거 없음`·`문구 변경 없음` 결정을 함께 확인한다. 이름을 공식으로 잘못 표기하거나 근거 없이 바꾸면 시험이 실패한다.
+  4. **패리티**: 읽기 모드 행 상태 `일부`와 항목 수는 그대로다(문서 189·일부 17, 합계 693·같음 540·일부 26·없음 32·범위 밖 95·구성 차이 91·문구 미검증 31). 표 메모에 PD-624 계약 시험 고정 사실만 더한다.
+- **Why** 공식 한국어 근거 없이 메뉴 이름을 바꾸면 사용자가 보는 이름과 어긋나고 잘못된 공식 표기가 남는다. 근거가 없는 상태를 문서와 시험으로 고정하면 나중에 공식 화면·문서를 확보했을 때 바꿀 자리가 분명해진다.
+- **Trade-offs** `열 너비`·`좁게`·`넓게`·`페이지 색`·`없음`·`세피아`·`반전`·`레이아웃`·`열 레이아웃`·`용지 레이아웃`은 계속 근거 없는 한국어 이름이다. 공식 한국어판과 다를 수 있고 TODO 항목은 남는다.
+- **Alternatives rejected** 근거 없이 다른 한국어 이름으로 바꾸기(근거 없는 추측), 영문 이름 그대로 노출하기(한국어 UI 회귀), 공식 도움말에 없다는 이유로 메뉴 항목 삭제(기능 손실), 읽기 모드 구현 파일 수정(문구·계약 시험 범위 밖).
+- **Verified by** `node --test scripts/test-webui-doc-reading-pd465.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
+- **Revisit when** 공식 한국어 도움말·화면에서 읽기 모드 하위 메뉴 이름을 확인할 때.

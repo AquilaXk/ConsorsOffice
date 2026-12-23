@@ -51,6 +51,7 @@
   "test-hwp-batch-pd447.mjs": 55,
   "test-hwp-batch-pd452.mjs": 3,
   "test-hwp-batch-pd459.mjs": 1,
+  "test-hwp-chart-parity.mjs": 1,
   "test-hwp-clipboard-cut.mjs": 1,
   "test-hwp-document-info-pd564.mjs": 4,
   "test-hwp-extensions-pd431.mjs": 6,

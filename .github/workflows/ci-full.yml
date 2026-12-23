@@ -227,7 +227,8 @@ jobs:
   rust-windows:
     name: rust-windows
     runs-on: windows-latest
-    timeout-minutes: 60
+    # Cold workspace Clippy/check plus engine tests; the Rust cache saves only on success, so allow a cold run to finish.
+    timeout-minutes: 75
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -271,6 +272,9 @@ jobs:
 
       - name: Check the Rust workspace and all targets (Windows)
         run: cargo check --workspace --all-targets
+
+      - name: Run Rust Clippy lint gate across engine crates (Windows)
+        run: cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings
 
       - name: Run Rust workspace test suite (Windows)
         run: cargo test --workspace

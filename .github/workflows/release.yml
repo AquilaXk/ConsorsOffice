@@ -47,6 +47,9 @@ env:
   # Skip debuginfo in dev/test profiles used by release gate tests (matches ci.yml; release binaries strip symbols).
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
+  # Retry transient registry/network failures instead of failing a release build on a single dropped connection.
+  CARGO_NET_RETRY: "10"
+  npm_config_fetch_retries: "10"
 
 jobs:
   # Resolves the version, tag and draft state once for every job. A tag push must name the version the

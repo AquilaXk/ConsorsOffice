@@ -604,3 +604,135 @@ test("rhwp-upstream-check workflow stays read-only, scheduled, and pinned to Ubu
   assert.match(wf, /--report-only/, "rhwp-upstream-check renders final verification report");
   assert.match(wf, /--fail-on-candidate-failure/, "rhwp-upstream-check fails closed on candidate build or HWP test failure");
 });
+
+test("cross-platform Rust jobs cover Linux and Windows check, test and Clippy on the full gate", () => {
+  const splitJobs = (text) =>
+    text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
+  const jobText = (name) => splitJobs(ciFull).find((job) => job.startsWith(`  ${name}:`));
+  const clippyEngine = /cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings/;
+  const testEngine = /cargo test --workspace --exclude consorsoffice-desktop/;
+
+  const checksRust = jobText("checks-rust");
+  const rustLinux = jobText("rust-linux");
+  const rustWindows = jobText("rust-windows");
+  assert.ok(checksRust && rustLinux && rustWindows, "ci-full.yml defines the Rust gate jobs");
+  for (const [label, job] of [
+    ["checks-rust", checksRust],
+    ["rust-linux", rustLinux],
+    ["rust-windows", rustWindows],
+  ]) {
+    assert.match(job, /^\s{4}timeout-minutes:\s+\d+/m, `${label} has an explicit timeout`);
+  }
+
+  assert.match(checksRust, /^\s{4}runs-on:\s*ubuntu-latest\s*$/m);
+  assert.match(checksRust, /cargo fmt --all -- --check/);
+  assert.match(checksRust, clippyEngine);
+  assert.match(checksRust, testEngine);
+  assert.match(checksRust, /cargo run -p consorsoffice-app -- --self-test/);
+
+  assert.match(rustLinux, /^\s{4}runs-on:\s*ubuntu-latest\s*$/m);
+  assert.match(rustLinux, clippyEngine, "Linux engine Clippy gate remains enabled");
+  assert.match(rustLinux, testEngine, "Linux engine test suite remains enabled");
+
+  assert.match(rustWindows, /^\s{4}runs-on:\s*windows-latest\s*$/m);
+  assert.match(rustWindows, /check-windows-webview2\.ps1/);
+  assert.match(rustWindows, /cargo check --workspace --all-targets/);
+  assert.match(rustWindows, clippyEngine, "Windows engine Clippy gate matches Linux scope");
+  assert.match(rustWindows, /cargo test --workspace\n/, "Windows runs the workspace test suite");
+  const timeout = Number(rustWindows.match(/^\s{4}timeout-minutes:\s+(\d+)/m)[1]);
+  assert.ok(timeout >= 60, `Windows Rust timeout ${timeout}m leaves room for Clippy, check and tests`);
+
+  for (const name of ["verify-linux", "verify-windows"]) {
+    const job = jobText(name);
+    assert.match(job, /cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings/, `${name} keeps desktop shell Clippy`);
+  }
+
+  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const pushRust = ci.slice(ci.indexOf("\n  rust-clippy:\n"));
+  assert.match(pushRust, /^\s{4}runs-on:\s*ubuntu-latest\s*$/m);
+  assert.match(pushRust, clippyEngine, "push gate stays a lightweight Linux Clippy job");
+});
+
+test("workflow matrix and concurrency hygiene keep parallel jobs bounded and cancellable", () => {
+  for (const rel of workflows) {
+    const lines = readText(path.join(REPO, rel)).split("\n");
+    for (let i = 0; i < lines.length; i += 1) {
+      if (!/^ {4}strategy:\s*$/.test(lines[i])) continue;
+      const block = [];
+      for (let j = i + 1; j < lines.length; j += 1) {
+        if (lines[j].trim() !== "" && lines[j].search(/\S/) <= 4) break;
+        block.push(lines[j]);
+      }
+      assert.match(
+        block.join("\n"),
+        /^ {6}fail-fast:\s*false\s*$/m,
+        `${rel}: strategy at line ${i + 1} must set fail-fast: false`,
+      );
+    }
+  }
+
+  const concurrencyBlock = (rel) => {
+    const text = readText(path.join(REPO, rel));
+    return text.slice(text.indexOf("\nconcurrency:\n") + 1, text.indexOf("\njobs:\n"));
+  };
+  assert.match(
+    concurrencyBlock(".github/workflows/ci.yml"),
+    /^\s{2}cancel-in-progress:\s*\$\{\{\s*github\.ref\s*!=\s*'refs\/heads\/main'\s*\}\}\s*$/m,
+    "push gate cancels superseded non-main runs",
+  );
+  assert.match(
+    concurrencyBlock(".github/workflows/security.yml"),
+    /^\s{2}cancel-in-progress:\s*\$\{\{\s*github\.ref\s*!=\s*'refs\/heads\/main'\s*\}\}\s*$/m,
+    "security scan cancels superseded non-main runs",
+  );
+  assert.match(
+    concurrencyBlock(".github/workflows/dependency-audit.yml"),
+    /^\s{2}cancel-in-progress:\s*\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*\}\}\s*$/m,
+    "dependency audit cancels only superseded pull request runs",
+  );
+  assert.match(
+    concurrencyBlock(".github/workflows/ci-full.yml"),
+    /^\s{2}cancel-in-progress:\s*false\s*$/m,
+    "nightly and release full gate runs are never cancelled",
+  );
+});
+
+test("network retry settings cover every workflow with Cargo, npm or pip network steps", () => {
+  const topEnv = (rel) => {
+    const text = readText(path.join(REPO, rel));
+    return text.slice(0, text.indexOf("\njobs:\n"));
+  };
+  for (const rel of [
+    ".github/workflows/ci.yml",
+    ".github/workflows/ci-full.yml",
+    ".github/workflows/release.yml",
+    ".github/workflows/dependency-audit.yml",
+    ".github/workflows/fuzz-smoke.yml",
+    ".github/workflows/size-probe.yml",
+    ".github/workflows/rhwp-upstream-check.yml",
+  ]) {
+    assert.match(topEnv(rel), /^ {2}CARGO_NET_RETRY:\s*"10"\s*$/m, `${rel} retries Cargo network fetches`);
+  }
+  for (const rel of [
+    ".github/workflows/ci.yml",
+    ".github/workflows/ci-full.yml",
+    ".github/workflows/release.yml",
+    ".github/workflows/dependency-audit.yml",
+    ".github/workflows/size-probe.yml",
+    ".github/workflows/rhwp-upstream-check.yml",
+    ".github/workflows/deploy-docs.yml",
+  ]) {
+    assert.match(topEnv(rel), /^ {2}npm_config_fetch_retries:\s*"10"\s*$/m, `${rel} retries npm network fetches`);
+  }
+  assert.match(
+    readText(path.join(REPO, ".github/workflows/security.yml")),
+    /pip" install [^\n]*--retries 3 --timeout 30/,
+    "security scan bounds pip network retries",
+  );
+  assert.match(
+    readText(path.join(REPO, ".github/actions/install-nextest/action.yml")),
+    /curl [^\n]*--retry 3/,
+    "nextest download retries transient failures",
+  );
+});

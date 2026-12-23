@@ -10953,3 +10953,16 @@
 - **Alternatives rejected** 존재하지 않는 구 접두사 설치 파일 이름을 문서에 그대로 두기(실기기에서 파일을 찾지 못함), v0.3.0을 먼저 실행해도 된다고 적기(구 `update-check.json` 마이그레이션과 최신 릴리스 조건 때문에 v0.2.1→v0.2.3 확인이 망가짐), Windows 항목마다 구현을 새로 만들기(이미 구현된 경로 다수), 실기기 확인 없이 완료로 보고하기.
 - **Verified by** `node --test scripts/test-windows-procedure-pd674.mjs`, 관련 `scripts/test-windows-ci.mjs`·`scripts/test-desktop-file-associations.mjs`·`scripts/test-release-assets.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`, `node scripts/parity-summary-rule.mjs`. 전체 Node 스위트 결과는 보고서에 적는다.
 - **Revisit when** Windows 노트북에서 위 절차를 실제로 마치거나, CI 산출물 이름·NSIS passive 인자·업데이트 식별자·쿨다운 정책이 바뀌거나, 공개 릴리스의 최신 버전이 v0.3.0으로 올라갈 때.
+## PD-676: 크로스플랫폼 CI P0 보완 — Windows 엔진 Clippy와 나머지 워크플로 네트워크 재시도
+
+- **Status** Implemented (2026-12-24). 워크플로: `.github/workflows/{ci-full,release,size-probe,dependency-audit,security,deploy-docs}.yml`, 시험: `scripts/test-workflow-refs.mjs`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** PD-520과 PD-536으로 `ci-full.yml`에 Linux·Windows Rust 잡(`checks-rust`, `rust-linux`, `rust-windows`), 우분투 22.04 `webkit-dom` 4샤드, 매트릭스 `fail-fast: false`, 비-main 실행 취소, 잡별 `timeout-minutes`, Cargo·npm 재시도가 이미 들어갔다. 다만 Windows 엔진 크레이트 Clippy가 `rust-windows`에 없었고, `release.yml`·`size-probe.yml`·`dependency-audit.yml`·`deploy-docs.yml`·`security.yml`에는 Cargo·npm·pip 네트워크 재시도 설정이 빠져 있었다. 워크플로 계약 시험도 이 구조를 고정하지 않았다.
+- **Decision (`PD-676`)**
+  1. `rust-windows`에 Linux `rust-linux`와 같은 범위의 워크스페이스 엔진 Clippy(`--exclude consorsoffice-desktop --all-targets -- -D warnings`)를 추가하고 작업 한도를 60분에서 75분으로 올린다. 데스크톱 셸 Clippy·시험은 기존 `verify-linux`·`verify-windows`가 계속 맡는다.
+  2. `release.yml`·`size-probe.yml`·`dependency-audit.yml`에 `CARGO_NET_RETRY: "10"`과 `npm_config_fetch_retries: "10"`을, `deploy-docs.yml`에 `npm_config_fetch_retries: "10"`을 둔다. `security.yml`의 Semgrep 설치는 pip `--retries 3 --timeout 30`을 쓴다. `ci.yml`·`ci-full.yml`·`fuzz-smoke.yml`·`rhwp-upstream-check.yml`의 기존 설정은 그대로 둔다.
+  3. `scripts/test-workflow-refs.mjs`에 크로스플랫폼 Rust 잡 범위, 모든 매트릭스의 `fail-fast: false`, 워크플로별 동시 실행 취소 정책, 패키지 관리자 네트워크 재시도 설정을 고정하는 계약 시험 3건을 추가한다.
+- **Why** Windows 엔진 Clippy가 빠져 플랫폼별 lint 회귀를 야간·릴리스 전체 게이트에서도 잡지 못했고, 나머지 워크플로의 일시적 네트워크 실패가 작업 실패로 이어질 수 있었다. push 게이트의 경량 범위와 야간·릴리스 전체 게이트 분리는 그대로 둔다.
+- **Trade-offs** Windows Rust 잡 시간이 엔진 Clippy만큼 늘고 한도가 75분이 된다. `rust-windows`는 야간·릴리스 전체 게이트에서만 돌므로 push 피드백은 늘지 않는다.
+- **Alternatives rejected** 크로스플랫폼 Rust check/test/clippy를 push 게이트에 추가(PD-536 층 구조 침식), Windows 엔진 Clippy 생략(플랫폼별 lint 회귀 미검출), 네트워크 재시도 설정을 공통 composite action으로 통합(현재 env 두 줄로 충분).
+- **Verified by** 워크플로·액션 YAML 파서 검사, `node --test scripts/test-workflow-refs.mjs scripts/test-rust-toolchain-pin.mjs scripts/test-windows-ci.mjs scripts/test-webkit-dom-shard.mjs scripts/test-ci-select-scope.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node scripts/parity-summary-rule.mjs`. 호스팅 러너의 실제 작업 통과는 미확인이다.
+- **Revisit when** Windows Rust 잡이 75분을 넘기거나, 네트워크 재시도 설정을 공통 composite action으로 모을 때.

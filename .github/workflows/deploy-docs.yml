@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Retry transient npm fetch failures while the docs site builds.
+  npm_config_fetch_retries: "10"
+
 concurrency:
   group: pages
   cancel-in-progress: false

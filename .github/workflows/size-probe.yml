@@ -13,6 +13,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Retry transient registry/network failures instead of failing a manual probe on a single dropped connection.
+  CARGO_NET_RETRY: "10"
+  npm_config_fetch_retries: "10"
 
 jobs:
   probe-linux:

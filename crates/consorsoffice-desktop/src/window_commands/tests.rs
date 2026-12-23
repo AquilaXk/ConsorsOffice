@@ -44,6 +44,130 @@ fn size_is_limited_to_85_percent_of_the_work_area_but_keeps_the_minimum() {
 }
 
 #[test]
+fn scaled_monitors_and_windows_share_logical_pixels_at_125_and_150_percent() {
+    let at_125 = logical_work_area((0, 0), (1920, 1080), 1.25).unwrap();
+    assert_eq!(
+        at_125,
+        WorkArea {
+            origin: (0.0, 0.0),
+            size: (1536.0, 864.0)
+        }
+    );
+    let at_150 = logical_work_area((0, 0), (1920, 1080), 1.5).unwrap();
+    assert_eq!(
+        at_150,
+        WorkArea {
+            origin: (0.0, 0.0),
+            size: (1280.0, 720.0)
+        }
+    );
+    assert_eq!(
+        logical_work_area((-1920, 0), (1920, 1080), 1.5),
+        Some(WorkArea {
+            origin: (-1280.0, 0.0),
+            size: (1280.0, 720.0)
+        }),
+        "a monitor left of the primary one keeps its negative logical origin"
+    );
+    assert_eq!(logical_work_area((0, 0), (1920, 1080), 0.0), None);
+    assert_eq!(logical_work_area((0, 0), (1920, 1080), -1.25), None);
+
+    // Physical window geometry recorded at 125% and 150% stays on its scaled monitor in logical pixels.
+    let cases = [
+        (
+            1.25,
+            (1200u32, 900u32),
+            (240i32, 120i32),
+            (960.0, 720.0),
+            (192.0, 96.0),
+            MonitorRect {
+                x: 0,
+                y: 0,
+                width: 1536,
+                height: 864,
+            },
+        ),
+        (
+            1.5,
+            (1440u32, 960u32),
+            (360i32, 180i32),
+            (960.0, 640.0),
+            (240.0, 120.0),
+            MonitorRect {
+                x: 0,
+                y: 0,
+                width: 1280,
+                height: 720,
+            },
+        ),
+    ];
+    for (scale, physical_size, physical_origin, size, origin, monitor) in cases {
+        let logical_size =
+            tauri::PhysicalSize::new(physical_size.0, physical_size.1).to_logical::<f64>(scale);
+        let logical_origin =
+            tauri::PhysicalPosition::new(physical_origin.0, physical_origin.1)
+                .to_logical::<f64>(scale);
+        assert_eq!((logical_size.width, logical_size.height), size);
+        assert_eq!((logical_origin.x, logical_origin.y), origin);
+        let geometry = WindowGeometry::from_logical(
+            (logical_size.width, logical_size.height),
+            (logical_origin.x, logical_origin.y),
+            false,
+        )
+        .unwrap();
+        assert_eq!(geometry.size(), size);
+        assert_eq!(geometry.visible_origin(&[monitor]), Some(origin));
+    }
+
+    // The remembered size is clamped against the scaled work area, not physical pixels.
+    let min = (960.0, 720.0);
+    assert_eq!(
+        clamp_size((1536.0, 864.0), (1280.0, 860.0), min),
+        (1264.0, 720.0)
+    );
+    assert_eq!(
+        clamp_size((1280.0, 720.0), (1280.0, 860.0), min),
+        (1047.0, 720.0)
+    );
+}
+
+#[test]
+fn remembered_origin_is_reused_only_by_the_only_window_and_inside_a_monitor() {
+    let monitor = MonitorRect {
+        x: 0,
+        y: 0,
+        width: 1280,
+        height: 720,
+    };
+    let geometry =
+        WindowGeometry::from_logical((960.0, 640.0), (240.0, 120.0), false).unwrap();
+    assert_eq!(
+        remembered_origin_with(1, Some(geometry), &[monitor]),
+        Some((240.0, 120.0))
+    );
+    assert_eq!(
+        remembered_origin_with(2, Some(geometry), &[monitor]),
+        None,
+        "later windows cascade instead of reusing the remembered origin"
+    );
+    assert_eq!(
+        remembered_origin_with(1, Some(geometry), &[]),
+        None,
+        "no connected monitor cascades"
+    );
+    assert_eq!(remembered_origin_with(1, None, &[monitor]), None);
+    let off_screen = WindowGeometry {
+        x: 1200,
+        ..geometry
+    };
+    assert_eq!(
+        remembered_origin_with(1, Some(off_screen), &[monitor]),
+        None,
+        "the title-bar grip off the scaled monitor cascades"
+    );
+}
+
+#[test]
 fn tile_arranges_document_windows_in_a_grid_that_fills_the_work_area() {
     let work = ((0.0, 0.0), (1000.0, 800.0));
     assert_eq!(

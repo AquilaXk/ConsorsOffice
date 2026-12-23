@@ -276,22 +276,24 @@ pub fn arrange_rects(
     }
 }
 
-fn work_area_of(monitor: &tauri::Monitor) -> Option<WorkArea> {
-    let scale = monitor.scale_factor();
+/// Converts a monitor work area from physical pixels at `scale` to logical pixels (PD-099).
+fn logical_work_area(position: (i32, i32), size: (u32, u32), scale: f64) -> Option<WorkArea> {
     if scale <= 0.0 {
         return None;
     }
-    let area = monitor.work_area();
     Some(WorkArea {
-        origin: (
-            f64::from(area.position.x) / scale,
-            f64::from(area.position.y) / scale,
-        ),
-        size: (
-            f64::from(area.size.width) / scale,
-            f64::from(area.size.height) / scale,
-        ),
+        origin: (f64::from(position.0) / scale, f64::from(position.1) / scale),
+        size: (f64::from(size.0) / scale, f64::from(size.1) / scale),
     })
+}
+
+fn work_area_of(monitor: &tauri::Monitor) -> Option<WorkArea> {
+    let area = monitor.work_area();
+    logical_work_area(
+        (area.position.x, area.position.y),
+        (area.size.width, area.size.height),
+        monitor.scale_factor(),
+    )
 }
 
 fn monitor_logical_work_area(app: &AppHandle) -> Option<WorkArea> {
@@ -457,12 +459,19 @@ fn remembered_geometry(app: &AppHandle) -> Option<WindowGeometry> {
 }
 
 /// The remembered position is reused only by the first window (later ones cascade) and only while
-/// its title bar would land on a connected monitor.
-fn remembered_origin(app: &AppHandle, remembered: Option<WindowGeometry>) -> Option<(f64, f64)> {
-    let geometry = remembered?;
-    if locked(&app.state::<AppWindows>().registry).len() > 1 {
+/// its title bar would land on a connected monitor. One record serves every window kind.
+fn remembered_origin_with(
+    window_count: usize,
+    geometry: Option<WindowGeometry>,
+    monitors: &[MonitorRect],
+) -> Option<(f64, f64)> {
+    if window_count > 1 {
         return None;
     }
+    geometry?.visible_origin(monitors)
+}
+
+fn remembered_origin(app: &AppHandle, remembered: Option<WindowGeometry>) -> Option<(f64, f64)> {
     let monitors: Vec<MonitorRect> = app
         .available_monitors()
         .ok()?
@@ -480,7 +489,8 @@ fn remembered_origin(app: &AppHandle, remembered: Option<WindowGeometry>) -> Opt
                 })
         })
         .collect();
-    geometry.visible_origin(&monitors)
+    let window_count = locked(&app.state::<AppWindows>().registry).len();
+    remembered_origin_with(window_count, remembered, &monitors)
 }
 
 /// Records the window's normal-state geometry in memory (no disk write per move or resize). While

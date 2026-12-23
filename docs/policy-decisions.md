@@ -10873,3 +10873,17 @@
 - **Alternatives rejected** `verify-macos-bundle.mjs` 밖의 CI 단계에만 최소 버전 확인을 두기(arm64 CI 빌드만 확인하고 릴리스 x64 산출물은 거치지 않음), 시험에 리터럴만 늘리기(스크립트·설정·워크플로 사이의 연결을 고정하지 못함), 새 설정·식별자 추가(이미 있는 11.0·12.0·x86_64-apple-darwin 값과 키를 그대로 씀).
 - **Verified by** `node --test scripts/test-release-assets.mjs scripts/test-desktop-file-associations.mjs scripts/test-quicklook-config.mjs scripts/test-macos-verification.mjs scripts/test-workflow-refs.mjs`(73개 통과), `cargo test -p consorsoffice-desktop macos_bundle_is_configured_unsigned_with_an_icns_icon`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node scripts/parity-summary-rule.mjs`.
 - **Revisit when** Intel Mac 실기기에서 설치·실행·업데이트를 확인할 때, `macos-15-intel` 러너가 폐기되어 교차 빌드로 옮길 때(PD-297), 최소 지원 macOS를 올릴 때.
+## PD-666: v0.3.0 창 크기·위치 복원 점검 — 배율 논리 좌표·단일 레코드 계약 고정
+
+- **Status** Implemented (QA 요청 2026-12-24, v0.3.0 실기기 점검 항목). 검증·계약 시험 추가. 코드: `crates/consorsoffice-desktop/src/{window_state.rs,window_commands.rs}`(기존 구현 유지), 시험: `crates/consorsoffice-desktop/src/{window_state.rs,window_commands/tests.rs}`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-v030-window-restore.md`. 상태: 시각 변경 없음. 실기기 Windows 125%/150%·macOS 복원은 미확인.
+- **Context** `TODO.md`의 v0.3.0 창 크기·위치 복원 점검 항목이다. 기존 구현은 PD-099(고정 18바이트 레코드·마지막 창 하나 기억·화면 밖 좌표 보정)와 PD-138(최소 960×720·작업 영역 85% 한도)에 있고, 125%/150% 디스플레이 배율의 논리 좌표 변환과 단일 레코드·첫 창 전용 위치 재사용은 소스에 있었으나 계약 시험이 일부 비어 있었다.
+- **Decision (`PD-666`)**
+  1. **중복 구현 없음**: 저장·복원 경로는 PD-099 그대로 둔다. `window_state.rs`는 `window-state.bin` 고정 18바이트 레코드(`EOWS`·버전 1·플래그·u16 크기·i32 좌표) 하나만 쓰고, 창 종류·모듈별로 나누지 않는다. 마지막으로 저장한 값이 남으며 최대화 플래그만 바뀌고 보통 크기는 유지된다.
+  2. **논리 좌표 일관성**: 모니터 작업 영역은 `logical_work_area`가 `scale_factor`로 나눈 논리 픽셀로 바꾸고(`work_area_of`), 창 기록은 `inner_size`·`outer_position`을 창 `scale_factor`로 `to_logical` 변환한 뒤 `WindowGeometry::from_logical`로 반올림·범위 검사한다. 모니터 사각형 비교와 복원 크기 `clamp_size`도 같은 논리 픽셀을 쓴다.
+  3. **창 선택·화면 밖 보정**: `remembered_origin_with`가 저장 위치를 앱의 유일한 창(`window_count == 1`)이면서 제목 표시줄 왼쪽 위와 120×40 지점이 모두 연결된 모니터 안에 있을 때만 재사용하고, 그 밖에는 계단식 배치로 돌아간다. 최소화 중 기록은 무시하고 `--smoke`는 읽지도 쓰지도 않는다.
+  4. **추가 계약 시험**: 125%(1920×1080 물리 → 1536×864 논리)와 150%(→ 1280×720) 배율에서 작업 영역·창 물리/논리 변환·왼쪽 보조 모니터 음수 원점·배율별 `clamp_size`를 고정했다. 단일 고정 레코드에 마지막 저장값과 최대화 시 보통 크기 보존, 첫 창만 위치 재사용·다중 창/모니터 없음/화면 밖 grip 계단식 회귀를 고정했다.
+- **Why** 배율이 다른 Windows 화면에서 저장·복원 좌표가 물리/논리 픽셀 사이에서 섞이지 않는지 시험으로 고정하고, PD-099의 "마지막 창 하나" 계약이 모듈별 레코드로 갈라지지 않게 한다.
+- **Trade-offs** 현재 구현은 창 종류·모듈별로 다른 크기를 기억하지 않는다(PD-099 그대로). 시험은 합성 물리 좌표로 배율 변환을 검증했고, 실제 Windows 125%/150% 배율에서 화면 복원·좌표 보정과 macOS 실기기 복원은 이 환경에서 확인하지 않았다(미확인). 모니터를 옮겨 배율이 바뀌는 실제 창 동작은 Tauri 이벤트가 필요해 단위 시험 범위 밖이다.
+- **Alternatives rejected** 모듈별 창 상태 레코드 추가(PD-099 계약 위반·근거 없음), 저장 형식·명령·권한 추가(기존 레코드로 충분), 실기기 수치 추정·캡처(시각 변경 없음·환경 미보유).
+- **Verified by** `cargo test -p consorsoffice-desktop window_state`, `cargo test -p consorsoffice-desktop window_commands::tests::`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`.
+- **Revisit when** 창 종류별 크기 기억·여러 창 배치 세션 복원이 필요하거나, 실제 Windows 125%/150%·macOS 실기기 복원 점검에서 어긋난 좌표가 관찰될 때.

@@ -384,6 +384,44 @@ fn synthetic_line_spacing_modes_0_to_4_and_extended_typography_parity() {
     assert_eq!(p[6].line_spacing, Some(RichLineSpacing::Between(0)));
 }
 
+#[test]
+fn observed_pages_line_spacing_amounts_use_multiple_and_points() {
+    // PD-649: local Pages templates store mode 2 with amount 16.0 on 9, 10, 12 and 14 pt
+    // styles, and mode 0 with fractional multiples such as 1.1458334. Character properties
+    // in those files carry baseline shift (14) and kerning (15) as float 0.0.
+    let mut b = DocBuilder::default();
+    let style = |b: &mut DocBuilder, mode: u64, amount: f32| {
+        let spacing = cat(&[f_varint(1, mode), f_f32(2, amount)]);
+        let char_props = cat(&[f_f32(3, 12.0), f_f32(14, 0.0), f_f32(15, 0.0)]);
+        b.add(
+            2022,
+            &cat(&[
+                f_bytes(1, &f_str(2, "")),
+                f_bytes(11, &char_props),
+                f_bytes(12, &cat(&[f_bytes(13, &spacing)])),
+            ]),
+        )
+    };
+    let body = style(&mut b, 0, 1.1458334);
+    let info = style(&mut b, 2, 16.0);
+    let st = b.add(
+        2001,
+        &DocBuilder::storage_payload(
+            "Body\nInfo",
+            &[(0, Some(body)), (5, Some(info))],
+            &[],
+            &[],
+            &[],
+        ),
+    );
+    let (doc, _) = decode_pages(&pages_zip(b.finish(st)), "observed.pages");
+    let p = body_paragraphs(&doc);
+    assert_eq!(p.len(), 2);
+    assert_eq!(p[0].line_spacing, Some(RichLineSpacing::Multiple(115)));
+    assert_eq!(p[1].line_spacing, Some(RichLineSpacing::Exact(320)));
+    assert!(p[0].runs[0].advanced.is_none());
+}
+
 // ---- 5. Equations, charts, tracked changes, sections, columns, notes, page-layout ----------
 
 #[test]

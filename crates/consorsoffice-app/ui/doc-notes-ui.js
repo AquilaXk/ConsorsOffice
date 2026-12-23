@@ -434,7 +434,10 @@
       }
       paneDismissed = false;
       const range = options.range || activeRange();
-      const res = runMutation((root) => N.insertNoteDom(root, range, kind, text), options);
+      const res = runMutation((root) => {
+        if (options.settings) N.writeNoteSettings(root, kind, options.settings);
+        return N.insertNoteDom(root, range, kind, text);
+      }, options);
       if (res.changed) {
         if (res.bodyEl && text === undefined) {
           setSelectionPoint(res.bodyEl, 0, true);
@@ -446,6 +449,12 @@
       }
       return res;
     }
+
+    let noteDialogUi = null;
+    const noteDialog = () => (noteDialogUi ??= host.__CONSORSOFFICE_CREATE_DOC_NOTE_DIALOG__?.({
+      document, N, getEditor: editor, activeRange, runMutation, insertNote, guard: commentEditBlocked, setFeedback,
+    }) || null);
+    const openNoteDialog = (kind) => noteDialog()?.open(kind) ?? { changed: false };
 
     function openNewCommentDialog() {
       if (!isCommentDocSurface() && getActiveModule?.() !== "SLIDE") return false;
@@ -797,7 +806,7 @@
       return { changed: false };
     }
 
-    const handles = (cmd) => HANDLED_COMMANDS.has(cmd);
+    const handles = (cmd) => HANDLED_COMMANDS.has(cmd) || (isDocOnly() && (cmd === "mod-footnote" || cmd === "doc-mod-footnote"));
 
     function run(cmd) {
       if (!isDocOnly()) {
@@ -806,7 +815,8 @@
       }
       if (Object.hasOwn(NOTE_NAV, cmd)) return goToNote(cmd);
       if (cmd === "note-show") return showNotes();
-      if (cmd === "mod-endnote") return insertNote("endnote");
+      if (cmd === "mod-footnote" || cmd === "doc-mod-footnote") return openNoteDialog("footnote");
+      if (cmd === "mod-endnote") return openNoteDialog("endnote");
       if (cmd === "review-accept-all") return acceptAllRevisions();
       if (cmd === "review-reject-all") return rejectAllRevisions();
       if (cmd === "review-accept" || cmd === "review-reject") return resolveAtCaret(cmd === "review-accept");
@@ -868,7 +878,7 @@
 
     const api = {
       bind, handles, run, syncAll,
-      insertNote, openNewCommentDialog, addComment, deleteComment,
+      insertNote, openNoteDialog, openNewCommentDialog, addComment, deleteComment,
       deleteCommentAtCaret, goToComment, toggleShowComments,
       toggleTrackChanges, recordInsertion, recordDeletion,
       acceptRevision, rejectRevision, acceptAllRevisions, rejectAllRevisions,

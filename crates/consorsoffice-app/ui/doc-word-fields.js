@@ -91,10 +91,17 @@
   // ---- the date and time pictures
 
   const two = (n) => String(n).padStart(2, "0");
+  const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const MONTHS_SHORT_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const DAYS_SHORT_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   // `picture` (`yyyy'년' M'월'`) shown for `date`: yyyy yy MMMM MM M dddd ddd dd d HH H hh h mm m ss s AM/PM; text in single
-  // quotes is literal, any other character stands for itself.
-  function formatPicture(picture, date) {
+  // quotes is literal, any other character stands for itself. `options.language` selects English names and AM/PM and
+  // `options.calendar` `dangi` adds the 2333-year Korean Dangi offset to the year tokens.
+  function formatPicture(picture, date, options = {}) {
+    const english = options.language === "en";
+    const year = date.getFullYear() + (options.calendar === "dangi" ? 2333 : 0);
     let out = "";
     const src = String(picture);
     for (let i = 0; i < src.length; ) {
@@ -106,17 +113,23 @@
         continue;
       }
       if (/^am\/pm/i.test(src.slice(i))) {
-        out += date.getHours() < 12 ? "오전" : "오후";
+        out += english ? (date.getHours() < 12 ? "AM" : "PM") : date.getHours() < 12 ? "오전" : "오후";
         i += 5;
         continue;
       }
       let n = 1;
       while (src[i + n] === ch) n += 1;
       const h12 = date.getHours() % 12 || 12;
+      const month = date.getMonth();
+      const day = date.getDay();
       const token = {
-        y: n >= 3 ? String(date.getFullYear()) : two(date.getFullYear() % 100),
-        M: n >= 4 ? date.getMonth() + 1 + "월" : n === 3 ? date.getMonth() + 1 + "월" : n === 2 ? two(date.getMonth() + 1) : String(date.getMonth() + 1),
-        d: n >= 4 ? DAYS[date.getDay()] : n === 3 ? DAYS[date.getDay()].slice(0, 1) : n === 2 ? two(date.getDate()) : String(date.getDate()),
+        y: n >= 3 ? String(year) : two(year % 100),
+        M: english
+          ? n >= 4 ? MONTHS_EN[month] : n === 3 ? MONTHS_SHORT_EN[month] : n === 2 ? two(month + 1) : String(month + 1)
+          : n >= 3 ? month + 1 + "월" : n === 2 ? two(month + 1) : String(month + 1),
+        d: english
+          ? n >= 4 ? DAYS_EN[day] : n === 3 ? DAYS_SHORT_EN[day] : n === 2 ? two(date.getDate()) : String(date.getDate())
+          : n >= 4 ? DAYS[day] : n === 3 ? DAYS[day].slice(0, 1) : n === 2 ? two(date.getDate()) : String(date.getDate()),
         H: n >= 2 ? two(date.getHours()) : String(date.getHours()),
         h: n >= 2 ? two(h12) : String(h12),
         m: n >= 2 ? two(date.getMinutes()) : String(date.getMinutes()),
@@ -272,9 +285,14 @@
   }
 
   // The result a field shows now: the date or time as its picture says, the next number of a `SEQ` label (`counters`).
-  function fieldResult(code, counters, now) {
+  function fieldResult(code, counters, now, field) {
     const verb = verbOf(code);
-    if (verb === "DATE" || verb === "TIME") return formatPicture(pictureOf(code) ?? DEFAULT_PICTURE[verb], now);
+    if (verb === "DATE" || verb === "TIME") {
+      const options = field?.dataset
+        ? { language: field.dataset.eoDateLanguage === "en" ? "en" : "ko", calendar: field.dataset.eoDateCalendar === "dangi" ? "dangi" : "ad" }
+        : undefined;
+      return formatPicture(pictureOf(code) ?? DEFAULT_PICTURE[verb], now, options);
+    }
     const target = verb === "SEQ" ? seqLabelOf(code) : targetOf(code);
     if (!counters.has(target) && counters.size >= MAX_SEQ_LABELS) return null;
     counters.set(target, (counters.get(target) ?? 0) + 1);
@@ -302,7 +320,7 @@
       if (isPlaceField(code)) places.push(field);
       else if (isNumberField(code)) nums.push(field);
       else if (verb === "REF") refs.push(field);
-      else if (verb === "DATE" || verb === "TIME" || verb === "SEQ") show(field, fieldResult(code, counters, now));
+      else if (verb === "DATE" || verb === "TIME" || verb === "SEQ") show(field, fieldResult(code, counters, now, field));
     }
     if (places.length > 0 || nums.length > 0) {
       const index = placeIndex(root);
@@ -397,30 +415,91 @@
 
   // ---- 날짜 및 시간
 
-  function openDateTime(env, kit) {
-    const select = env.document.getElementById("doc-dt-format");
-    const now = new Date();
-    select.replaceChildren(
+  const dateLanguage = (kit) => (kit.val("doc-dt-language") === "en" ? "en" : "ko");
+  const dateCalendar = (kit) => (kit.val("doc-dt-calendar") === "dangi" ? "dangi" : "ad");
+  const selectedDateTimePicture = (env) => {
+    const list = env.document.getElementById("doc-dt-format");
+    return list?.querySelector('li[aria-selected="true"]')?.dataset?.value || DATE_PICTURES[0];
+  };
+
+  function paintDateTimeFormats(env, now, language, calendar, selected) {
+    const list = env.document.getElementById("doc-dt-format");
+    if (!list) return;
+    const chosen = DATE_PICTURES.includes(selected) ? selected : DATE_PICTURES[0];
+    list.replaceChildren(
       ...DATE_PICTURES.map((picture) => {
-        const option = env.document.createElement("option");
-        option.value = picture;
-        option.textContent = formatPicture(picture, now);
-        return option;
+        const item = env.document.createElement("li");
+        item.setAttribute("role", "option");
+        item.dataset.value = picture;
+        item.textContent = formatPicture(picture, now, { language, calendar });
+        item.setAttribute("aria-selected", picture === chosen ? "true" : "false");
+        return item;
       })
     );
-    kit.setSelect("doc-dt-format", DATE_PICTURES[0]);
+  }
+
+  function selectDateTimePicture(env, picture) {
+    const list = env.document.getElementById("doc-dt-format");
+    if (!list) return;
+    for (const item of Array.from(list.children)) item.setAttribute("aria-selected", item.dataset.value === picture ? "true" : "false");
+  }
+
+  function bindDateTimeDialog(env, kit) {
+    const list = env.document.getElementById("doc-dt-format");
+    if (!list || list.dataset.eoBound === "true") return;
+    list.dataset.eoBound = "true";
+    list.addEventListener("click", (event) => {
+      const item = event.target?.closest?.("li");
+      if (!item || !list.contains(item)) return;
+      selectDateTimePicture(env, item.dataset.value);
+    });
+    list.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault?.();
+      const items = Array.from(list.children);
+      const current = Math.max(0, items.findIndex((item) => item.getAttribute("aria-selected") === "true"));
+      const next = items[Math.min(items.length - 1, Math.max(0, current + (event.key === "ArrowDown" ? 1 : -1)))];
+      if (next) {
+        selectDateTimePicture(env, next.dataset.value);
+        next.scrollIntoView?.({ block: "nearest" });
+      }
+    });
+    for (const id of ["doc-dt-language", "doc-dt-calendar"]) {
+      env.document.getElementById(id)?.addEventListener("change", () => {
+        paintDateTimeFormats(env, new Date(), dateLanguage(kit), dateCalendar(kit), selectedDateTimePicture(env));
+      });
+    }
+    env.document.getElementById("btn-doc-dt-default")?.addEventListener("click", () => {
+      kit.setSelect("doc-dt-language", "ko");
+      kit.setSelect("doc-dt-calendar", "ad");
+      kit.setChecked("doc-dt-update", false);
+      paintDateTimeFormats(env, new Date(), "ko", "ad", DATE_PICTURES[0]);
+    });
+  }
+
+  function openDateTime(env, kit) {
+    bindDateTimeDialog(env, kit);
+    kit.setSelect("doc-dt-language", "ko");
+    kit.setSelect("doc-dt-calendar", "ad");
     kit.setChecked("doc-dt-update", false);
+    paintDateTimeFormats(env, new Date(), "ko", "ad", DATE_PICTURES[0]);
     kit.openDialog("doc-datetime-dialog");
   }
 
   function applyDateTime(env, kit) {
-    const picture = kit.val("doc-dt-format") || DATE_PICTURES[0];
+    const picture = selectedDateTimePicture(env);
+    const language = dateLanguage(kit);
+    const calendar = dateCalendar(kit);
     const now = new Date();
-    const text = formatPicture(picture, now);
+    const text = formatPicture(picture, now, { language, calendar });
     const timeOnly = !/[yMd]/.test(picture.replaceAll(/'[^']*'/g, ""));
     kit.closeDialog("doc-datetime-dialog");
     if (kit.checked("doc-dt-update")) {
-      insertField(env, `${timeOnly ? "TIME" : "DATE"} \\@ "${picture}"`, text);
+      const field = insertField(env, `${timeOnly ? "TIME" : "DATE"} \\@ "${picture}"`, text);
+      if (field) {
+        if (language === "en") field.dataset.eoDateLanguage = "en";
+        if (calendar === "dangi") field.dataset.eoDateCalendar = "dangi";
+      }
     } else {
       const point = caretPoint(env);
       if (!point) return;

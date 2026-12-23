@@ -79,6 +79,9 @@ test("DOC and HWP module-specific ribbon tools build real DOM structures and dir
 
   userClick(commandItem(document, "doc-mod-footnote"));
   await flushAsyncTurns();
+  assert.equal(document.getElementById("doc-note-dialog").open, true);
+  userClick(document.getElementById("btn-doc-note-insert"));
+  await flushAsyncTurns();
   assert.ok(docEditor.querySelector(".eo-doc-footnote"));
 
   const pressEsc = (dlg) => document.dispatchEvent({ type: "keydown", key: "Escape", target: dlg, preventDefault() {}, stopPropagation() {} });

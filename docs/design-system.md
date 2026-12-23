@@ -87,6 +87,8 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 
 한 줄(`.dialog-row`, `.dialog-footer`, `.dialog-btn-group`) 안의 컨트롤은 높이와 위쪽 위치가 같고, 높이는 `--control-height-*`(24px 하나), 글자 크기는 `--control-font-size*`(12px 하나)입니다(라벨은 제외). 열린 대화상자의 어떤 상자도 내용이 넘쳐 잘리지 않습니다.
 
+- **모달 전수 매칭 배치 7(PD-587)**: 문서 창의 날짜 및 시간(`#doc-datetime-dialog`, 480px·사용 가능한 형식 목록 219×281·언어/달력 종류 콤보 196px·아래 단추 70px)과 각주 및 미주(`#doc-note-dialog`, 315px·라벨 열 111px·콤보 154px·숫자 열 150px·아래 단추 64px)는 `tokens.css`의 `--modal-dt-*`·`--modal-nt-*` 치수 토큰과 기존 부품 키트 클래스만 쓴다. 색·글꼴·컨트롤 높이는 4-3 콤팩트 규격을 유지한다.
+
 ## 4-3. 컨트롤 크기표: ConsorsOffice 콤팩트 데스크톱 규격 (PD-378, PD-477)
 
 대화상자·스타일 바·도구줄의 모든 컨트롤은 높이 24px, 글자 12px, 테두리 1px, 모서리 2px를 기준으로 한 ConsorsOffice 자체 콤팩트 데스크톱 크기표(`tokens.css`)를 따릅니다. 색은 앱 토큰 그대로(가족 룩)를 유지하고, 아래 "측정" 열은 열린 화면을 WebKit에서 2x로 잰 값입니다.

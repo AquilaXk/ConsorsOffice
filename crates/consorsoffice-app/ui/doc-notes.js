@@ -5,6 +5,127 @@
 
   const NOTE_KINDS = ["footnote", "endnote"];
   const NOTE_KIND_SET = new Set(NOTE_KINDS);
+  const NOTE_FORMAT_SET = new Set(["decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman", "symbol", "hangul", "jamo", "korean", "koreanUnit"]);
+  const NOTE_NUMBERING_SET = new Set(["continuous", "page", "section"]);
+  const NOTE_SYMBOLS = ["*", "†", "‡", "§", "‖", "¶"];
+  const NOTE_HANGUL = ["가", "나", "다", "라", "마", "바", "사", "아", "자", "차", "카", "타", "파", "하"];
+  const NOTE_JAMO = ["ㄱ", "ㄴ", "ㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"];
+  const NOTE_KOREAN_DIGITS = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+
+  function alphaNumber(value, upper) {
+    let n = Math.max(1, Math.trunc(value));
+    let out = "";
+    while (n > 0) {
+      n -= 1;
+      out = String.fromCharCode((upper ? 65 : 97) + (n % 26)) + out;
+      n = Math.floor(n / 26);
+    }
+    return out;
+  }
+
+  function romanNumber(value, upper) {
+    const n = Math.trunc(value);
+    if (!Number.isInteger(n) || n < 1 || n > 3999) return String(n);
+    const table = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
+    let rest = n;
+    let out = "";
+    for (const [num, sym] of table) {
+      while (rest >= num) {
+        out += sym;
+        rest -= num;
+      }
+    }
+    return upper ? out.toUpperCase() : out;
+  }
+
+  function koreanNumber(value) {
+    const n = Math.trunc(value);
+    if (n < 1 || n > 99) return String(n);
+    if (n < 10) return NOTE_KOREAN_DIGITS[n];
+    const tens = Math.floor(n / 10);
+    const ones = n % 10;
+    return (tens === 1 ? "십" : NOTE_KOREAN_DIGITS[tens] + "십") + (ones ? NOTE_KOREAN_DIGITS[ones] : "");
+  }
+
+  function koreanUnit(value) {
+    const n = Math.trunc(value);
+    if (n === 10) return "십";
+    if (n === 100) return "백";
+    if (n === 1000) return "천";
+    if (n === 10000) return "만";
+    return koreanNumber(n);
+  }
+
+  function formatNoteNumber(value, format) {
+    const n = Math.trunc(value);
+    switch (NOTE_FORMAT_SET.has(format) ? format : "decimal") {
+      case "lowerLetter": return alphaNumber(n, false);
+      case "upperLetter": return alphaNumber(n, true);
+      case "lowerRoman": return romanNumber(n, false);
+      case "upperRoman": return romanNumber(n, true);
+      case "symbol": return NOTE_SYMBOLS[(Math.max(1, n) - 1) % NOTE_SYMBOLS.length];
+      case "hangul": return n >= 1 && n <= NOTE_HANGUL.length ? NOTE_HANGUL[n - 1] : String(n);
+      case "jamo": return n >= 1 && n <= NOTE_JAMO.length ? NOTE_JAMO[n - 1] : String(n);
+      case "korean": return koreanNumber(n);
+      case "koreanUnit": return koreanUnit(n);
+      default: return String(n);
+    }
+  }
+
+  function noteLabel(value, format) {
+    const clean = NOTE_FORMAT_SET.has(format) ? format : "decimal";
+    const text = formatNoteNumber(value, clean);
+    return clean === "symbol" ? text : text + ")";
+  }
+
+  function noteSettings(root, kind) {
+    const suffix = kind === "endnote" ? "Endnote" : "Footnote";
+    const ds = root?.dataset || {};
+    const rawFormat = ds[`eoNoteFormat${suffix}`] || "decimal";
+    const rawNumbering = ds[`eoNoteNumbering${suffix}`] || "continuous";
+    const rawStart = Number(ds[`eoNoteStart${suffix}`]);
+    return {
+      format: NOTE_FORMAT_SET.has(rawFormat) ? rawFormat : "decimal",
+      start: Number.isInteger(rawStart) && rawStart >= 1 && rawStart <= 9999 ? rawStart : 1,
+      numbering: NOTE_NUMBERING_SET.has(rawNumbering) ? rawNumbering : "continuous",
+    };
+  }
+
+  function writeNoteSettings(root, kind, settings) {
+    if (!root || !settings) return;
+    const suffix = kind === "endnote" ? "Endnote" : "Footnote";
+    const ds = root.dataset;
+    const format = NOTE_FORMAT_SET.has(settings.format) ? settings.format : "decimal";
+    const numbering = NOTE_NUMBERING_SET.has(settings.numbering) ? settings.numbering : "continuous";
+    const start = Number.isInteger(settings.start) && settings.start >= 1 && settings.start <= 9999 ? settings.start : 1;
+    const put = (key, value, fallback) => {
+      const name = `eoNote${key}${suffix}`;
+      if (value === fallback) delete ds[name];
+      else ds[name] = String(value);
+    };
+    put("Format", format, "decimal");
+    put("Start", start, 1);
+    put("Numbering", numbering, "continuous");
+  }
+
+  function sectionIndexBefore(root, node) {
+    let count = 0;
+    for (const el of root.querySelectorAll("[data-eo-section-break]")) {
+      if (el === node) continue;
+      if (el.compareDocumentPosition?.(node) & 4) count += 1;
+    }
+    return count;
+  }
+
+  function noteNumberFor(root, ref, idx, settings) {
+    if (settings.numbering === "section") return { key: sectionIndexBefore(root, ref), offset: null };
+    if (settings.numbering === "page") {
+      const pages = host.__CONSORSOFFICE_DOC_PAGES__;
+      const page = pages?.pageOf?.(ref);
+      return { key: Number.isInteger(page) && page >= 1 ? page : 0, offset: null };
+    }
+    return { key: 0, offset: idx };
+  }
   const BODY_BLOCK_TAGS = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "BLOCKQUOTE", "PRE", "DIV"]);
   const MAX_NOTES = 2048, MAX_COMMENTS = 2048, MAX_REVISIONS = 8192, MAX_TEXT_CHARS = 65536, MAX_TEXT_BYTES = 65536;
   const MAX_NOTES_TOTAL = MAX_NOTES * NOTE_KINDS.length, MAX_NOTE_ID = 0xffffffff;
@@ -193,11 +314,23 @@
       }
       for (const ref of refs) maxId = Math.max(maxId, isNoteId(ref.dataset?.eoNoteId) ? Number(ref.dataset.eoNoteId) : 0);
       const seen = new Set();
+      const settings = noteSettings(root, kind);
+      let groupKey = null;
+      let groupOffset = 0;
       refs.forEach((ref, idx) => {
         let id = isNoteId(ref.dataset?.eoNoteId) ? Number(ref.dataset.eoNoteId) : NaN;
         if (!Number.isInteger(id) || id < 1 || seen.has(id)) { id = ++maxId; ref.dataset.eoNoteId = String(id); }
         seen.add(id);
-        const numText = idx + 1 + ")";
+        let number;
+        if (settings.numbering === "continuous") {
+          number = settings.start + idx;
+        } else {
+          const group = noteNumberFor(root, ref, idx, settings);
+          if (group.key !== groupKey) { groupKey = group.key; groupOffset = 0; }
+          number = settings.start + groupOffset;
+          groupOffset += 1;
+        }
+        const numText = noteLabel(number, settings.format);
         if (ref.textContent !== numText) ref.textContent = numText;
         let item = itemMap.get(id);
         if (!item) { item = buildNoteItem(doc, id, numText, ""); itemMap.set(id, item); }
@@ -601,9 +734,9 @@
   }
 
   host.__CONSORSOFFICE_DOC_NOTES__ = {
-    NOTE_KINDS, NOTE_KIND_SET, DEFAULT_AUTHOR, MAX_NOTES, MAX_NOTES_TOTAL, MAX_NOTE_ID, MAX_COMMENTS, MAX_TEXT_CHARS, MAX_TEXT_BYTES,
+    NOTE_KINDS, NOTE_KIND_SET, NOTE_FORMAT_SET, NOTE_NUMBERING_SET, DEFAULT_AUTHOR, MAX_NOTES, MAX_NOTES_TOTAL, MAX_NOTE_ID, MAX_COMMENTS, MAX_TEXT_CHARS, MAX_TEXT_BYTES,
     sliceUtf8Bytes, isNoteId,
-    isNoteOrMetaSection, insideNoteOrMeta, syncNotesDom, insertNoteDom,
+    isNoteOrMetaSection, insideNoteOrMeta, syncNotesDom, insertNoteDom, noteSettings, writeNoteSettings, formatNoteNumber, noteLabel,
     adjacentNoteRef, showNotesTarget, pointAfterRef,
     addCommentDom, deleteCommentDom, syncCommentsDom,
     recordInsertionDom, recordDeletionDom, resolveRevisionsDom,

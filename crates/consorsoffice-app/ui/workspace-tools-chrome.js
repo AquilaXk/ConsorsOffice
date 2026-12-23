@@ -123,7 +123,8 @@
 
     function applyFallbackInsertMod(cmd) {
       if (cmd === "mod-footnote") {
-        host.__CONSORSOFFICE_DOC_NOTES_API__?.insertNote?.("footnote", undefined, { undo: false, feedback: false });
+        if (host.__CONSORSOFFICE_DOC_NOTES_API__?.openNoteDialog) host.__CONSORSOFFICE_DOC_NOTES_API__.openNoteDialog("footnote");
+        else host.__CONSORSOFFICE_DOC_NOTES_API__?.insertNote?.("footnote", undefined, { undo: false, feedback: false });
         computeSmartStats();
       }
     }

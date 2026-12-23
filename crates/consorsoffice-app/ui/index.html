@@ -3612,13 +3612,64 @@
     <dialog id="doc-datetime-dialog" class="tool-dialog" aria-labelledby="doc-datetime-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-datetime-title">날짜 및 시간</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="doc-dt-format">사용 가능한 형식(A)</label><select id="doc-dt-format" class="sb-combo dialog-select"></select></div>
-          <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-dt-update" type="checkbox" />자동으로 업데이트(U)</label></div>
+        <div class="dialog-body doc-dt-body">
+          <div class="doc-dt-left">
+            <span id="doc-dt-format-label" class="dialog-label">사용 가능한 형식:</span>
+            <ul id="doc-dt-format" class="dialog-list doc-dt-formats" role="listbox" aria-labelledby="doc-dt-format-label" tabindex="0"></ul>
+          </div>
+          <div class="doc-dt-right">
+            <label class="dialog-label" for="doc-dt-language">언어:</label>
+            <select id="doc-dt-language" class="sb-combo dialog-select doc-dt-choice"><option value="ko">한국어</option><option value="en">영어</option></select>
+            <label class="dialog-label" for="doc-dt-calendar">달력 종류:</label>
+            <select id="doc-dt-calendar" class="sb-combo dialog-select doc-dt-choice"><option value="ad">서기</option><option value="dangi">단기</option></select>
+            <label class="dialog-checkbox doc-dt-auto"><input id="doc-dt-update" type="checkbox" />자동으로 업데이트</label>
+          </div>
         </div>
-        <div class="dialog-footer">
-          <button id="btn-doc-dt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        <div class="dialog-footer doc-dt-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-dt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-doc-dt-default" type="button" class="dialog-btn">기본값…</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-note-dialog" class="tool-dialog" aria-labelledby="doc-note-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-note-title">각주 및 미주</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body doc-nt-body">
+          <div class="dialog-section-title doc-nt-section">서식</div>
+          <div class="doc-nt-radios" role="radiogroup" aria-label="서식">
+            <label class="dialog-checkbox"><input type="radio" name="doc-note-kind" id="doc-note-kind-footnote" value="footnote" checked />각주</label>
+            <label class="dialog-checkbox"><input type="radio" name="doc-note-kind" id="doc-note-kind-endnote" value="endnote" />미주</label>
+          </div>
+          <div class="doc-nt-rows">
+            <label class="dialog-label" for="doc-note-format">번호 서식:</label>
+            <select id="doc-note-format" class="sb-combo dialog-select doc-nt-choice">
+              <option value="decimal">1, 2, 3, …</option>
+              <option value="lowerLetter">a, b, c, …</option>
+              <option value="upperLetter">A, B, C, …</option>
+              <option value="lowerRoman">ⅰ, ⅱ, ⅲ, …</option>
+              <option value="upperRoman">Ⅰ, Ⅱ, Ⅲ, …</option>
+              <option value="symbol">*, †, ‡, …</option>
+              <option value="hangul">가, 나, 다 …</option>
+              <option value="jamo">ㄱ, ㄴ, ㄷ …</option>
+              <option value="korean">일, 이, 삼 …</option>
+              <option value="koreanUnit">일, 십, 백 …</option>
+            </select>
+            <label class="dialog-label" for="doc-note-start">시작 번호:</label>
+            <input id="doc-note-start" class="dialog-input doc-nt-start" type="number" min="1" max="9999" step="1" value="1" />
+            <label class="dialog-label" for="doc-note-numbering">번호 매기기:</label>
+            <select id="doc-note-numbering" class="sb-combo dialog-select doc-nt-choice">
+              <option value="continuous">이어서</option>
+              <option value="page">페이지마다 다시 매기기</option>
+              <option value="section">구역마다 다시 매기기</option>
+            </select>
+          </div>
+        </div>
+        <div class="dialog-footer doc-nt-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-note-insert" type="button" class="dialog-btn dialog-btn-primary">삽입</button>
+          <button id="btn-doc-note-apply" type="button" class="dialog-btn">적용</button>
         </div>
       </div>
     </template></dialog>
@@ -8709,6 +8760,7 @@
     <script src="./doc-review-nav.js"></script>
     <script src="./doc-nav-pane.js"></script>
     <script src="./doc-notes-ui.js"></script>
+    <script src="./doc-note-dialog.js"></script>
     <script src="./doc-table-style.js"></script>
     <script src="./doc-table-runs.js"></script>
     <script src="./doc-table-tab.js"></script>

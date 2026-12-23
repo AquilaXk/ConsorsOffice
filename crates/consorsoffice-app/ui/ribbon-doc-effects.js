@@ -110,7 +110,8 @@
       "hwp-mod-border": docEffectBorder,
       "doc-mod-toc": docEffectToc,
       "doc-mod-footnote": () => {
-        host.__CONSORSOFFICE_DOC_NOTES_API__?.insertNote?.("footnote", undefined, { undo: false, feedback: false });
+        if (host.__CONSORSOFFICE_DOC_NOTES_API__?.openNoteDialog) host.__CONSORSOFFICE_DOC_NOTES_API__.openNoteDialog("footnote");
+        else host.__CONSORSOFFICE_DOC_NOTES_API__?.insertNote?.("footnote", undefined, { undo: false, feedback: false });
         getWorkspacePanels().computeSmartStats();
       },
       "doc-mod-mailmerge": docEffectModuleSpecific,

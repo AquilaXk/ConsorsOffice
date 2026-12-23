@@ -88,6 +88,7 @@ const CLIENT_DIALOG_BY_COMMAND = {
   "document-insert-shape": "doc-shape-dialog",
   "document-insert-link": "doc-link-dialog",
   "document-data-fn-browser": "doc-fn-dialog",
+  "doc-mod-footnote": "doc-note-dialog",
   "document-review-comment": "doc-comment-dialog",
   "hwp-insert-chart": "doc-chart-dialog",
   "hwp-insert-shape": "doc-shape-dialog",

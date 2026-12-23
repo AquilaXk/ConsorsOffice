@@ -102,6 +102,8 @@ test("verbatim Korean labels, sprite cell, native menu parity, and zero fake pla
 
   userClick(fnBtn);
   await flushAsyncTurns(6);
+  assert.equal(document.getElementById("doc-note-dialog").open, true, "mod-footnote opens the 각주 및 미주 dialog");
+  document.getElementById("doc-note-dialog").close();
   assert.equal(editor.querySelector("aside.eo-doc-footnote"), null, "zero fake <aside> footnote");
   assert.ok(!editor.textContent.includes("표준 행정 문서 관리 지침"));
   assert.ok(!editor.textContent.includes("표준 문서 관리 지침"));
@@ -144,6 +146,10 @@ test("각주 and 미주 insertion, document-order renumbering, bidirectional jum
   // Insert first footnote in p2
   selection.addRange(rangeOf(p2.firstChild, 5, p2.firstChild, 5));
   userClick(document.querySelector('#icon-toolbar .tb-btn[data-studio-cmd="mod-footnote"]'));
+  await flushAsyncTurns(6);
+  assert.equal(document.getElementById("doc-note-dialog").open, true);
+  assert.equal(document.getElementById("doc-note-kind-footnote").checked, true);
+  userClick(document.getElementById("btn-doc-note-insert"));
   await flushAsyncTurns(8);
 
   const fnSection = editor.querySelector('section.eo-doc-notes.eo-doc-footnote[data-eo-notes="footnote"]');
@@ -176,6 +182,10 @@ test("각주 and 미주 insertion, document-order renumbering, bidirectional jum
   // Insert endnote via toolbar button
   selection.addRange(rangeOf(p2.firstChild, 2, p2.firstChild, 2));
   userClick(document.querySelector('#icon-toolbar .tb-btn[data-studio-cmd="mod-endnote"]'));
+  await flushAsyncTurns(6);
+  assert.equal(document.getElementById("doc-note-dialog").open, true);
+  assert.equal(document.getElementById("doc-note-kind-endnote").checked, true);
+  userClick(document.getElementById("btn-doc-note-insert"));
   await flushAsyncTurns(6);
   const enSection = editor.querySelector('section.eo-doc-notes.eo-doc-endnote[data-eo-notes="endnote"]');
   assert.ok(enSection, "endnote section created");

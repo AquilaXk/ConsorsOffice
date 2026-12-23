@@ -446,6 +446,7 @@ const DOC_DIALOGS = [
   ["페이지 설정 레이아웃 탭", "doc-page-setup-dialog", [click('[data-studio-menu-cmd="layout-paper"]'), click("#doc-ps-tab-layout")]],
   ["날짜 및 시간", "doc-datetime-dialog", [selectDocText, DOC_MENU("insert-datetime")]],
   ["필드", "doc-field-dialog", [selectDocText, DOC_MENU("insert-field")]],
+  ["각주 및 미주", "doc-note-dialog", [selectDocText, DOC_MENU("mod-footnote")]],
   ["책갈피", "doc-bookmark-dialog", [selectDocText, DOC_MENU("insert-bookmark")]],
   ["상호 참조", "doc-xref-dialog", [selectDocText, DOC_MENU("insert-xref")]],
   ["캡션", "doc-caption-dialog", [selectDocText, DOC_MENU("insert-caption")]],

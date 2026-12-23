@@ -48,10 +48,13 @@ test("날짜 및 시간 inserts the text as it is, or a field that the file keep
   await caretAt(h, text, 1);
   await run(h, "insert-datetime");
   assert.equal(byId(h, "doc-datetime-dialog").open, true);
-  const options = Array.from(byId(h, "doc-dt-format").querySelectorAll("option"));
+  const options = Array.from(byId(h, "doc-dt-format").querySelectorAll("li"));
   assert.equal(options.length, 9);
   assert.match(options[0].textContent, /^\d{4}-\d{2}-\d{2}$/);
-  change(h, "doc-dt-format", "yyyy'년' M'월' d'일'");
+  assert.equal(options[0].getAttribute("aria-selected"), "true");
+  const chosen = options.find((li) => li.dataset.value === "yyyy'년' M'월' d'일'");
+  chosen.dispatchEvent({ type: "click", target: chosen, bubbles: true });
+  assert.equal(chosen.getAttribute("aria-selected"), "true");
   byId(h, "doc-dt-update").checked = true;
   click(h, "btn-doc-dt-ok");
   await flushAsyncTurns(6);

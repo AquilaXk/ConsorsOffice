@@ -952,6 +952,34 @@
 .tool-dialog .dialog-btn-group button:last-child { border-radius: 0 var(--control-radius) var(--control-radius) 0; }
 .tool-dialog .dialog-btn-group button:hover { background: var(--color-accent-bg); }
 .dialog-radio-group.sheet-line-choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-border); background: var(--color-surface); }
+/* Word modal dialogs matched to the reference geometry (PD-587): 날짜 및 시간, 각주 및 미주. */
+#doc-datetime-dialog { width: min(var(--modal-dt-dialog-width), calc(100vw - 32px)); }
+#doc-datetime-dialog .doc-dt-body { display: grid; grid-template-columns: var(--modal-dt-left-width) var(--modal-dt-side-width); column-gap: var(--modal-dt-col-gap); align-items: start; padding: var(--space-10) var(--modal-dt-padding-right) var(--space-10) var(--modal-dt-padding-left); }
+.doc-dt-left { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.doc-dt-left > .dialog-label { min-width: 0; display: block; margin: 0 0 9px; text-align: left; line-height: var(--font-size-xl); }
+#doc-dt-format { box-sizing: border-box; width: var(--modal-dt-list-width); height: var(--modal-dt-list-height); max-height: none; margin: 0 0 0 2px; flex: none; font-size: var(--font-size-sm); }
+#doc-dt-format:empty::before { content: ""; padding: 0; }
+#doc-dt-format li { padding: 3px var(--list-row-padding-x); }
+.doc-dt-right { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.doc-dt-right > .dialog-label { min-width: 0; display: block; text-align: left; line-height: var(--font-size-xl); }
+.doc-dt-right > label[for="doc-dt-language"] { margin-bottom: 5px; }
+.doc-dt-right > label[for="doc-dt-calendar"] { margin-top: 8px; margin-bottom: 5px; }
+.doc-dt-choice { width: calc(var(--modal-dt-side-width) - var(--modal-dt-control-indent)); margin-left: var(--modal-dt-control-indent); }
+.doc-dt-auto { margin: 17px 0 0 14px; }
+#doc-datetime-dialog .doc-dt-footer { padding: 0 var(--modal-dt-footer-padding-right) var(--space-10); gap: var(--dialog-button-gap); }
+#doc-datetime-dialog .doc-dt-footer .dialog-btn { box-sizing: border-box; width: var(--modal-dt-button-width); padding: 0 var(--space-2); }
+#doc-note-dialog { width: min(var(--modal-nt-dialog-width), calc(100vw - 32px)); }
+#doc-note-dialog .doc-nt-body { padding: var(--modal-nt-padding-top) var(--modal-nt-padding-right) var(--space-12) var(--modal-nt-padding-left); }
+#doc-note-dialog .doc-nt-section { display: flex; align-items: center; gap: var(--modal-nt-section-gap); margin: 0 var(--modal-nt-section-end) 9px 0; padding: 0; border: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; }
+#doc-note-dialog .doc-nt-section::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--ui-border); }
+.doc-nt-radios { display: flex; align-items: center; gap: var(--modal-nt-radio-gap); margin: 0 0 10px var(--modal-nt-row-indent); }
+.doc-nt-radios .dialog-checkbox { width: var(--modal-nt-radio-width); min-width: var(--modal-nt-radio-width); }
+#doc-note-dialog .doc-nt-rows { display: grid; grid-template-columns: var(--modal-nt-label-col) var(--modal-nt-control-width); align-items: center; row-gap: var(--space-1); margin-left: var(--modal-nt-row-indent); }
+#doc-note-dialog .doc-nt-rows .dialog-label { min-width: 0; text-align: left; line-height: var(--control-height-sm); }
+.doc-nt-choice { width: var(--modal-nt-control-width); }
+#doc-note-dialog .doc-nt-rows > .eo-stepper { width: var(--modal-nt-input-width); margin-left: 3px; }
+#doc-note-dialog .doc-nt-footer { padding: 0 var(--modal-nt-footer-padding-right) var(--modal-nt-footer-padding-bottom); gap: var(--dialog-button-gap); }
+#doc-note-dialog .doc-nt-footer .dialog-btn { box-sizing: border-box; width: var(--modal-nt-button-width); padding: 0 var(--space-2); }
 .sheet-line-item { height: 18px; padding: 2px 4px; display: flex; align-items: center; border: 1px solid transparent; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
 .sheet-line-item:hover { border-color: var(--accent-hover); background: var(--color-accent-bg-light); }
 .sheet-line-item.active { border-color: var(--color-primary); background: var(--color-accent-bg); }

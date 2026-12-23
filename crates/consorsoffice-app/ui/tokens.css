@@ -674,6 +674,34 @@
   --modal-fld-column-gap: 18px;
   --modal-fld-props-height: 148px;
   --modal-fld-list-height: 118px;
+
+  /* 모달 전수 매칭 배치 7(PD-587): 날짜 및 시간·각주 및 미주 대화상자 치수(참조 대화상자 내용 뷰 기준) */
+  --modal-dt-dialog-width: 480px;
+  --modal-dt-padding-left: 18px;
+  --modal-dt-padding-right: 18px;
+  --modal-dt-left-width: 223px;
+  --modal-dt-list-width: 219px;
+  --modal-dt-list-height: 281px;
+  --modal-dt-col-gap: 21px;
+  --modal-dt-side-width: 198px;
+  --modal-dt-control-indent: 2px;
+  --modal-dt-footer-padding-right: 20px;
+  --modal-dt-button-width: 70px;
+  --modal-nt-dialog-width: 315px;
+  --modal-nt-padding-top: 26px;
+  --modal-nt-padding-left: 18px;
+  --modal-nt-padding-right: 14px;
+  --modal-nt-section-gap: 16px;
+  --modal-nt-section-end: 4px;
+  --modal-nt-row-indent: 16px;
+  --modal-nt-label-col: 111px;
+  --modal-nt-control-width: 154px;
+  --modal-nt-input-width: 150px;
+  --modal-nt-radio-width: 72px;
+  --modal-nt-radio-gap: 10px;
+  --modal-nt-footer-padding-right: 13px;
+  --modal-nt-footer-padding-bottom: 13px;
+  --modal-nt-button-width: 64px;
   --right-dock-offset: 0px;
   --list-row-padding-y: var(--space-2);
   --list-row-padding-x: var(--space-4);

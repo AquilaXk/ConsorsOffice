@@ -22,7 +22,12 @@ test("Pages 편집 ▸ 변환 keeps the current web and native item names", () =
   assert.deepEqual(commands, ["text-case-upper", "text-case-lower", "text-case-title"]);
 
   const items = read("crates/consorsoffice-desktop/src/native_menu/items_pages.rs");
-  const nativeLabel = (id) => new RegExp(`sc!\\(\\s*"${id}",\\s*"([^"]+)"`, "m").exec(items)?.[1];
+  const nativeLabel = (id) => {
+    const at = items.indexOf(`"${id}"`);
+    if (at < 0) return undefined;
+    const rest = items.slice(at + id.length + 2);
+    return /^,\s*"([^"]+)"/.exec(rest)?.[1];
+  };
   assert.equal(nativeLabel("edit:transform-upper"), "대문자로");
   assert.equal(nativeLabel("edit:transform-lower"), "소문자로");
   assert.equal(nativeLabel("edit:transform-title"), "첫 글자를 대문자로");

@@ -14,7 +14,8 @@ const FIRST_LOOK_MS = 3500;
 const INSTALL_SOURCE = read("crates/consorsoffice-desktop/src/update_install.rs");
 
 function rustString(name) {
-  const match = INSTALL_SOURCE.match(new RegExp(`const ${name}: &str =\\s*"([^"]*)";`));
+  const at = INSTALL_SOURCE.indexOf(`const ${name}: &str =`);
+  const match = at < 0 ? null : /^\s*"([^"]*)";/.exec(INSTALL_SOURCE.slice(at + name.length + 14));
   assert.ok(match, `${name} must be a string constant in update_install.rs`);
   return match[1];
 }

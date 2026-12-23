@@ -17,8 +17,12 @@ test("the run draws a variant by face and full name and sets no CSS weight or st
   assert.match(family, /\[fmt\.face, fmt\.font, fmt\.eastfont\]\.filter\(Boolean\)\.map\(\(name\) => '"' \+ name \+ '"'\)/);
   assert.equal(/fontStretch|font-stretch/.test(runs), false, "the run engine does not set font-stretch");
 
-  const propWrites = (name) => [...runs.matchAll(new RegExp(`(?:${name}:\\s*|\\.${name}\\s*=\\s*)([^\\n;]+)`, "g"))]
-    .map((match) => match[1].trim().replace(/,$/, ""));
+  const propWrites = (name) => {
+    const pattern = name === "fontWeight"
+      ? /(?:fontWeight:\s*|\.fontWeight\s*=\s*)([^\n;]+)/g
+      : /(?:fontStyle:\s*|\.fontStyle\s*=\s*)([^\n;]+)/g;
+    return [...runs.matchAll(pattern)].map((match) => match[1].trim().replace(/,$/, ""));
+  };
   assert.deepEqual(propWrites("fontWeight"), ['fmt.bold ? "bold" : ""', 'fmt.bold ? "bold" : ""']);
   assert.deepEqual(propWrites("fontStyle"), ['fmt.italic ? "italic" : ""', 'fmt.italic ? "italic" : ""']);
 });

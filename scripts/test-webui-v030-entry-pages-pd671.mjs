@@ -191,7 +191,10 @@ test("the embedded asset tables serve every script and style index.html referenc
   const html = readUi("index.html");
   const source = readAppSource("webui_assets.rs");
   const tableNames = (constant) => {
-    const block = new RegExp(`const ${constant}: &\\[\\(&str, &str, &str\\)\\] = ui_(?:js|css)_table!\\[([\\s\\S]*?)\\];`).exec(source);
+    const pattern = constant === "JS_ASSETS"
+      ? /const JS_ASSETS: &\[\(&str, &str, &str\)\] = ui_js_table!\[([\s\S]*?)\];/
+      : /const CSS_ASSETS: &\[\(&str, &str, &str\)\] = ui_css_table!\[([\s\S]*?)\];/;
+    const block = pattern.exec(source);
     assert.ok(block, `${constant} table found`);
     return [...block[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   };

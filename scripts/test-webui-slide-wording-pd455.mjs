@@ -19,16 +19,20 @@ function parityRow(markdown, prefix) {
   return cells;
 }
 
+function selectBody(html, id) {
+  const at = html.indexOf(`<select id="${id}"`);
+  assert.ok(at >= 0, `select ${id} exists`);
+  const end = html.indexOf("</select>", at);
+  assert.ok(end > at, `select ${id} closes`);
+  return html.slice(at, end);
+}
+
 function optionLabels(html, id) {
-  const match = new RegExp(`<select id="${id}"[^>]*>([\\s\\S]*?)<\\/select>`).exec(html);
-  assert.ok(match, `select ${id} exists`);
-  return [...match[1].matchAll(/<option value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => m[2]);
+  return [...selectBody(html, id).matchAll(/<option value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => m[2]);
 }
 
 function optionMap(html, id) {
-  const match = new RegExp(`<select id="${id}"[^>]*>([\\s\\S]*?)<\\/select>`).exec(html);
-  assert.ok(match, `select ${id} exists`);
-  return Object.fromEntries([...match[1].matchAll(/<option value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]));
+  return Object.fromEntries([...selectBody(html, id).matchAll(/<option value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]));
 }
 
 test("the animation effect labels stay in the module, the web menu and the animation dialog", () => {
@@ -56,7 +60,8 @@ test("the animation effect labels stay in the module, the web menu and the anima
     ["anim:exit:float", "올라가기"],
   ];
   for (const [act, label] of menu) {
-    assert.match(html, new RegExp(`data-slide-act="${act}"[^>]*><span class="md-label">${label}</span>`), act);
+    const at = html.indexOf(`data-slide-act="${act}"`);
+    assert.ok(at >= 0 && html.slice(at, at + 300).includes(`<span class="md-label">${label}</span>`), act);
   }
 
   const effects = optionMap(html, "slide-anim-effect");

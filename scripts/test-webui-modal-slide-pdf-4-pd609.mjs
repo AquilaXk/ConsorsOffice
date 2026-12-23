@@ -6,7 +6,14 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
-import { checkManifestStructure, checkUpstreamBaseline, normalizedSha256, readManifest } from "./hwp-studio-overrides.mjs";
+import {
+  UPSTREAM_CHECKOUT_SKIP_REASON,
+  checkManifestStructure,
+  checkUpstreamBaseline,
+  hasUpstreamCheckout,
+  normalizedSha256,
+  readManifest,
+} from "./hwp-studio-overrides.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UI = (name) => readText(path.join(REPO, "apps/hwp-studio/src/ui", name));
@@ -23,19 +30,27 @@ const slideColsMarkup = () => {
   return SLIDE_HTML.slice(start, end);
 };
 
-test("PD-609 HWP dialog overrides are pinned to the upstream files and loaded last", () => {
+const DIALOG_OVERRIDES = ["ui/zoom-dialog", "ui/new-number-dialog"];
+
+test("PD-609 HWP dialog overrides are listed and loaded last", () => {
   const manifest = readManifest(REPO);
   assert.deepEqual(checkManifestStructure(REPO, manifest), []);
   assert.deepEqual(checkUpstreamBaseline(REPO, manifest, CONFIG), []);
-  for (const id of ["ui/zoom-dialog", "ui/new-number-dialog"]) {
+  for (const id of DIALOG_OVERRIDES) {
     assert.ok(manifest.overrides.some((o) => o.id === id && o.strategy === "fork" && o.reason.length > 0), id);
+  }
+  assert.match(STYLE, /@import "\.\/eo-overrides\.css";\s*@import "\.\/styles\/modal-dialogs\.css";/);
+});
+
+test("PD-609 HWP dialog overrides match the pinned upstream files", { skip: !hasUpstreamCheckout(REPO, CONFIG) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
+  const manifest = readManifest(REPO);
+  for (const id of DIALOG_OVERRIDES) {
     assert.equal(
       manifest.upstream.counterparts[id],
       normalizedSha256(path.join(REPO, `third_party/rhwp/rhwp-studio/src/${id}.ts`)),
       id,
     );
   }
-  assert.match(STYLE, /@import "\.\/eo-overrides\.css";\s*@import "\.\/styles\/modal-dialogs\.css";/);
 });
 
 test("화면 확대/축소 follows the 230×152 reference window with percent inside the box and 취소→확인", () => {

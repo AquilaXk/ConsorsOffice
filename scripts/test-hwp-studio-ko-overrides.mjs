@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyKoOverrides, readKoOverrides } from "./hwp-studio-ko-overrides.mjs";
+import { UPSTREAM_CHECKOUT_SKIP_REASON } from "./hwp-studio-overrides.mjs";
 import { listFiles } from "./check-hwp-studio-bundle.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -49,7 +50,7 @@ test("ko overrides include PD-493 Hangul wording fixes in alphabetical order", (
   assert.ok(html.includes('title="진하게 (Ctrl+B)"'), "apps/hwp-studio/index.html should contain title=\"진하게 (Ctrl+B)\"");
 });
 
-test("overrides leave no 커맨드 in the upstream ko catalog", { skip: !fs.existsSync(UPSTREAM_KO) }, () => {
+test("overrides leave no 커맨드 in the upstream ko catalog", { skip: !fs.existsSync(UPSTREAM_KO) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
   const out = applyKoOverrides(fs.readFileSync(UPSTREAM_KO, "utf8"), readKoOverrides(REPO));
   assert.equal(out.includes(OLD_TERM), false);
   assert.equal(out.includes("토글"), false);

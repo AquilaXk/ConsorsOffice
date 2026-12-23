@@ -9,7 +9,14 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkBundle, BUDGET_BYTES } from "./check-hwp-studio-bundle.mjs";
 import { checkFonts } from "./verify-fonts.mjs";
-import { checkManifestStructure, checkUpstreamBaseline, normalizedSha256, readManifest, verifyOverrides } from "./hwp-studio-overrides.mjs";
+import {
+  UPSTREAM_CHECKOUT_SKIP_REASON,
+  checkManifestStructure,
+  checkUpstreamBaseline,
+  normalizedSha256,
+  readManifest,
+  verifyOverrides,
+} from "./hwp-studio-overrides.mjs";
 import { checkVendorCore } from "./verify-rhwp-core.mjs";
 import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -209,7 +216,7 @@ test("upstream baseline: pin mismatch and missing counterpart hashes fail", () =
   }
 });
 
-test("upstream baseline hashes line endings normalised and detect drift when checked out", { skip: !fs.existsSync(path.join(REPO, "third_party/rhwp/.git")) }, () => {
+test("upstream baseline hashes line endings normalised and detect drift when checked out", { skip: !fs.existsSync(path.join(REPO, "third_party/rhwp/.git")) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
   const manifest = readManifest(REPO);
   assert.deepEqual(checkUpstreamBaseline(REPO, manifest, CONFIG), []);
   const drifted = structuredClone(manifest);
@@ -656,7 +663,7 @@ test("the editor tells the shell whether the document was opened with a password
 
 const UPSTREAM_BRIDGE = path.join(REPO, "third_party/rhwp/rhwp-studio/src/core/wasm-bridge.ts");
 
-test("upstream bridge: the password open sets the save flag, every other load clears it", { skip: !fs.existsSync(UPSTREAM_BRIDGE) }, () => {
+test("upstream bridge: the password open sets the save flag, every other load clears it", { skip: !fs.existsSync(UPSTREAM_BRIDGE) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
   const bridge = readText(UPSTREAM_BRIDGE);
   assert.match(bridge, /loadDocumentWithPassword\([^)]*\): void \{\s+this\.loadDocumentAtomically\(\s+data,\s+fileName,\s+true,/);
   assert.match(bridge, /loadDocument\(data: Uint8Array, fileName\?: string\): DocumentInfo \{[^}]*?this\.loadDocumentAtomically\(\s+data,\s+fileName,\s+false,/);
@@ -762,7 +769,7 @@ test("the line-spacing combo hides its tiny arrow cell and keeps the value area 
   assert.match(overrides, /\.sb-arrow::before\s*\{[^}]*width:\s*6px[^}]*height:\s*6px/, "HWP stepper arrows use the 6px chevron mask");
 });
 
-test("the line-spacing value box and the stacked up/down arrow box have the same height", { skip: !fs.existsSync(path.join(REPO, "third_party/rhwp/rhwp-studio/src/styles/style-bar.css")) }, () => {
+test("the line-spacing value box and the stacked up/down arrow box have the same height", { skip: !fs.existsSync(path.join(REPO, "third_party/rhwp/rhwp-studio/src/styles/style-bar.css")) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
   const combo = readText(path.join(REPO, "apps/hwp-studio/src/styles/custom-select.css"));
   const styleBar = readText(path.join(REPO, "third_party/rhwp/rhwp-studio/src/styles/style-bar.css"));
   const html = readText(path.join(REPO, "apps/hwp-studio/index.html"));

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import { styleRules } from "./design-guard.mjs";
+import { UPSTREAM_CHECKOUT_SKIP_REASON } from "./hwp-studio-overrides.mjs";
 
 // Regression guard for the HWP formatting toolbar combos: style/language/font combos take the reference
 // `.sb-combo` 27px height, the line-spacing combo keeps its 27px exception and dialog combos stay 22px.
@@ -21,7 +22,7 @@ const declaration = (selector, property) => {
   return undefined;
 };
 
-test("hwp-studio style-bar combos match the reference .sb-combo height and dialogs keep 22px", { skip: !fs.existsSync(referencePath) }, () => {
+test("hwp-studio style-bar combos match the reference .sb-combo height and dialogs keep 22px", { skip: !fs.existsSync(referencePath) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
   const reference = readText(referencePath);
   const referenceHeight = styleRules(reference)
     .filter((rule) => rule.selector.split(",").map((part) => part.trim()).includes(".sb-combo"))

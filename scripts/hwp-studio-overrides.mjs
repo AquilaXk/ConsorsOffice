@@ -16,6 +16,7 @@ import path from "node:path";
 export const MANIFEST_REL = "config/rhwp-studio-overrides.json";
 export const OVERLAY_REL = "apps/hwp-studio";
 export const UPSTREAM_STUDIO_REL = "third_party/rhwp/rhwp-studio";
+export const UPSTREAM_CHECKOUT_SKIP_REASON = "third_party/rhwp is not checked out";
 const STRATEGIES = new Set(["extension", "fork", "contribution"]);
 const SHA256_RE = /^[0-9a-f]{64}$/;
 /** Overlay source files that are not upstream overrides. */
@@ -255,11 +256,16 @@ function checkUpstreamFiles(root, counterparts, assets) {
   return errors;
 }
 
+/** True when the sparse upstream checkout is materialised under root. */
+export function hasUpstreamCheckout(root, config) {
+  return fs.existsSync(path.join(root, config.path, ".git"));
+}
+
 /** Baseline checks against the sparse upstream checkout (skipped when it is not present). */
 export function checkUpstreamBaseline(root, manifest, config) {
   const errors = checkUpstreamTables(manifest, config);
   if (errors.length > 0) return errors;
-  if (!fs.existsSync(path.join(root, config.path, ".git"))) return errors;
+  if (!hasUpstreamCheckout(root, config)) return errors;
   const upstream = manifest.upstream ?? {};
   return checkUpstreamFiles(root, upstream.counterparts ?? {}, upstream.assets ?? {});
 }

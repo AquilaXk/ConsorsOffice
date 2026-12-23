@@ -10,6 +10,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 import { switchModule } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
+import { UPSTREAM_CHECKOUT_SKIP_REASON } from "./hwp-studio-overrides.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
@@ -389,7 +390,7 @@ function buildTempHwpModules() {
   return dir;
 }
 
-test("hwp-studio shortcut-map and global-shortcuts normalize Korean 2-beolsik and Process while protecting composing, Dvorak and AltGr", { skip: !HAS_UPSTREAM }, async () => {
+test("hwp-studio shortcut-map and global-shortcuts normalize Korean 2-beolsik and Process while protecting composing, Dvorak and AltGr", { skip: !HAS_UPSTREAM && UPSTREAM_CHECKOUT_SKIP_REASON }, async () => {
   const dir = buildTempHwpModules();
   try {
     const { defaultShortcuts, matchShortcut } = await import(pathToFileURL(path.join(dir, "command/shortcut-map.mjs")).href);

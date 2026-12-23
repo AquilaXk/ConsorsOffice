@@ -50,6 +50,7 @@
       const li = document.createElement("li");
       li.className = "outline-item" + (item.active ? " active" : "");
       li.textContent = item.label;
+      if (item.level) li.dataset.eoLevel = String(item.level);
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", item.active ? "true" : "false");
       li.tabIndex = index === tabStop ? 0 : -1;
@@ -217,9 +218,9 @@
         const text = (h.textContent || "").trim();
         if (!text) continue;
         const level = Number(String(h.tagName || "H1")[1]) || 1;
-        const indent = level > 1 ? "  ".repeat(level - 1) : "";
         items.push({
-          label: indent + text,
+          label: text,
+          level,
           action: () => h.scrollIntoView?.({ behavior: "smooth", block: "nearest" }),
           active: items.length === 0,
         });
@@ -382,6 +383,7 @@
       const isWordDoc = mod === "DOC" && editor?.dataset?.eoDocFlavor !== "pages";
       const tabs = document.getElementById("doc-nav-tabs");
       const title = document.getElementById("outline-dialog-title");
+      document.getElementById("outline-dialog")?.classList.toggle("doc-outline", isWordDoc);
       if (tabs) tabs.hidden = !isWordDoc;
       if (title) title.textContent = isWordDoc ? "탐색" : "문서 개요";
       selectNavTab("headings");

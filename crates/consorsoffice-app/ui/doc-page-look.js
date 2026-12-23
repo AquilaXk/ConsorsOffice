@@ -106,12 +106,17 @@
       const stored = utils.getDocImage?.(id);
       return stored?.base64 ? "data:image/" + (stored.format === "jpg" ? "jpeg" : "png") + ";base64," + stored.base64 : "";
     };
+    const modeTabs = () => Array.from(document.querySelectorAll("#doc-page-color-dialog [data-pc-tab]"));
     const syncDialog = () => {
       const isPicture = mode === "picture";
       const colorRow = byId("doc-pc-color-row");
       const pictureRow = byId("doc-pc-picture-row");
+      const nameRow = byId("doc-pc-picture-name-row");
+      const previewRow = byId("doc-pc-preview-row");
       if (colorRow) colorRow.hidden = isPicture;
       if (pictureRow) pictureRow.hidden = !isPicture;
+      if (nameRow) nameRow.hidden = !isPicture;
+      if (previewRow) previewRow.hidden = !isPicture;
       const name = byId("doc-pc-file-name");
       if (name) name.textContent = picked ? picked.name || "선택된 그림" : "선택된 그림 없음";
       const preview = byId("doc-pc-preview");
@@ -120,6 +125,22 @@
         preview.style.backgroundImage = url ? 'url("' + url + '")' : "";
         preview.hidden = !url;
       }
+    };
+    const setMode = (next) => {
+      mode = next === "picture" ? "picture" : "solid";
+      const select = byId("doc-pc-mode");
+      if (select && select.value !== mode) select.value = mode;
+      for (const tab of modeTabs()) {
+        const on = tab.dataset.pcTab === mode;
+        tab.classList.toggle("active", on);
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+      }
+      const solidPane = byId("doc-pc-pane-solid");
+      const picturePane = byId("doc-pc-pane-picture");
+      if (solidPane) solidPane.hidden = mode === "picture";
+      if (picturePane) picturePane.hidden = mode !== "picture";
+      syncDialog();
     };
     const pickFile = async (file) => {
       if (!file) return;
@@ -134,19 +155,36 @@
         if (area) throw new Error(area);
         const id = utils.registerDocImage(utils.bytesToBase64(bytes), header.format);
         picked = { id, alt: "", name: file.name || "선택한 그림" };
-        mode = "picture";
-        kit.setSelect("doc-pc-mode", "picture");
+        setMode("picture");
         setStatus("");
-        syncDialog();
       } catch (err) {
         setStatus(err?.message || "그림 파일을 읽지 못했습니다");
       }
     };
     host.__CONSORSOFFICE_COLOR_PICKER__?.setupColorPicker(byId("doc-pc-color-host"), choose, { clear: true, clearLabel: "색 없음", themeColors: () => themeColors(env?.editor) });
     byId("doc-pc-mode")?.addEventListener("change", () => {
-      mode = kit.val("doc-pc-mode") === "picture" ? "picture" : "solid";
+      setMode(kit.val("doc-pc-mode"));
       setStatus("");
-      syncDialog();
+    });
+    for (const tab of modeTabs()) {
+      tab.addEventListener("click", () => {
+        setMode(tab.dataset.pcTab);
+        setStatus("");
+      });
+    }
+    document.querySelector("#doc-page-color-dialog .dialog-tabs")?.addEventListener("keydown", (ev) => {
+      const tabs = modeTabs();
+      const at = tabs.indexOf(ev.target);
+      if (at < 0) return;
+      let next = null;
+      if (ev.key === "ArrowRight" || ev.key === "ArrowDown") next = tabs[(at + 1) % tabs.length];
+      else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") next = tabs[(at - 1 + tabs.length) % tabs.length];
+      else if (ev.key === "Home") next = tabs[0];
+      else if (ev.key === "End") next = tabs[tabs.length - 1];
+      if (!next) return;
+      ev.preventDefault();
+      setMode(next.dataset.pcTab);
+      next.focus();
     });
     byId("btn-doc-pc-file")?.addEventListener("click", () => byId("doc-pc-file-input")?.click());
     byId("btn-doc-pc-clear")?.addEventListener("click", () => {
@@ -182,12 +220,13 @@
       const settings = meta().readWordMeta(e.editor.dataset.eoWordMeta);
       chosen = settings.pageColor ?? "";
       picked = settings.pageImage?.id ? { id: settings.pageImage.id, alt: settings.pageImage.alt || "", name: "선택된 그림" } : null;
-      mode = picked ? "picture" : "solid";
-      kit.setSelect("doc-pc-mode", mode);
+      const nextMode = picked ? "picture" : "solid";
+      const select = byId("doc-pc-mode");
+      if (select) select.value = nextMode;
+      setMode(nextMode);
       kit.setVal("doc-pc-color", chosen ? "#" + chosen.toLowerCase() : "#ffffff");
       paintChip(chosen);
       setStatus("");
-      syncDialog();
       kit.openDialog("doc-page-color-dialog");
     };
   }

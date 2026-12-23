@@ -605,6 +605,27 @@
   --modal-action-combo-width: 365px;
   --modal-action-button-width: 57px;
   --modal-action-footer-inset: 22px;
+  /* 모달 전수 매칭 배치 23(PD-611): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자 치수.
+     WordArt는 참조 POSubMenuCollection.nib 221×133과 POSubMenuCollectionViewItem.nib 52×54(그림 32×32),
+     문서 개요는 참조 POOutlineViewPanelController.nib 내용 480×272(목록 478×270·행 24px·수준 들여쓰기 13px) 기준. */
+  --modal-wa-dialog-width: 221px;
+  --modal-wa-gallery-height: 133px;
+  --modal-wa-tile-width: 52px;
+  --modal-wa-tile-height: 54px;
+  --modal-wa-preview-size: 32px;
+  --modal-wa-preview-font-size: 10px;
+  --modal-pc-dialog-width: 360px;
+  --modal-pc-preview-height: 96px;
+  --modal-ol-dialog-width: 480px;
+  --modal-ol-list-height: 272px;
+  --modal-ol-row-height: 24px;
+  --modal-ol-indent-1: 6px;
+  --modal-ol-indent-2: 19px;
+  --modal-ol-indent-3: 32px;
+  --modal-ol-indent-4: 45px;
+  --modal-ol-indent-5: 58px;
+  --modal-ol-indent-6: 71px;
+
   /* 모달 전수 매칭 배치24(PD-612): 표 만들기 298×151, 이동 옵션 522×323(참조 nib 실측), 사용자 지정 자동 필터(대응 창 없음). */
   --modal-tbl-dialog-width: 298px;
   --modal-tbl-dialog-height: 151px;

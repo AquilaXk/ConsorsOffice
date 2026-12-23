@@ -3793,3 +3793,36 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 /* 문서 원본 만들기: 모든 참고 문헌 필드 표시를 켜면 필드가 늘어나므로 대화상자 안에서 본문만 스크롤한다 (PD-553). */
 #doc-source-dialog .dialog-wrap { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
 #doc-source-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
+/* 모달 전수 매칭 배치 23(PD-611): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자. */
+/* WordArt 갤러리: 참조 POSubMenuCollection.nib 221×133과 52×54 항목(그림 32×32) 격자, 4열·스크롤. */
+#doc-wa-gallery { width: min(var(--modal-wa-dialog-width), calc(100vw - 32px)); }
+#doc-wa-gallery .dialog-body { padding: 0; }
+#doc-wa-gallery #doc-wa-grid { box-sizing: border-box; display: grid; width: 100%; height: var(--modal-wa-gallery-height); margin: 0; padding: 0; grid-template-columns: repeat(4, var(--modal-wa-tile-width)); justify-content: space-between; align-content: start; column-gap: 0; row-gap: var(--space-1); overflow-y: auto; }
+#doc-wa-gallery .slide-wa-style { box-sizing: border-box; width: var(--modal-wa-tile-width); height: var(--modal-wa-tile-height); min-height: 0; padding: 0; }
+#doc-wa-gallery .slide-wa-sample { display: flex; align-items: center; justify-content: center; width: var(--modal-wa-preview-size); height: var(--modal-wa-preview-size); overflow: hidden; font-size: var(--modal-wa-preview-font-size); line-height: 1; white-space: nowrap; }
+/* 페이지 색: 단색·그림 탭, 색(C):, 그림 삽입:/파일:/보기:, 취소→확인. */
+#doc-page-color-dialog { width: min(var(--modal-pc-dialog-width), calc(100vw - 32px)); }
+#doc-page-color-dialog .dialog-tabs { margin: var(--space-4) var(--dialog-padding) 0; }
+#doc-page-color-dialog .dialog-body { padding: var(--space-4) var(--dialog-padding) var(--space-2); }
+#doc-page-color-dialog .doc-pc-pane[hidden] { display: none; }
+#doc-page-color-dialog .doc-pc-file-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+#doc-page-color-dialog .doc-pc-preview { flex: 1 1 auto; width: auto; min-width: 0; height: var(--modal-pc-preview-height); }
+#doc-page-color-dialog #doc-pc-status { margin-top: var(--space-2); }
+#doc-page-color-dialog #doc-pc-status:empty { display: none; }
+/* 문서 개요(탐색): 참조 POOutlineViewPanelController.nib 내용 480×272, 목록 행 24px·수준 들여쓰기 13px. */
+#outline-dialog.doc-outline { width: min(var(--modal-ol-dialog-width), calc(100vw - var(--right-dock-offset) - 32px)); }
+#outline-dialog.doc-outline .dialog-body { padding: 0; }
+#outline-dialog.doc-outline .dialog-body > [role="tabpanel"] { box-sizing: border-box; height: var(--modal-ol-list-height); overflow: hidden; }
+#outline-dialog.doc-outline #outline-list, #outline-dialog.doc-outline #doc-nav-search-list { box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: 1px solid var(--ui-border-light); overflow-y: auto; }
+#outline-dialog.doc-outline .outline-item { display: block; min-height: var(--modal-ol-row-height); padding: 0 var(--space-3) 0 var(--modal-ol-indent-1); font-size: var(--font-size-sm); line-height: var(--modal-ol-row-height); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#outline-dialog.doc-outline .outline-item[data-eo-level="2"] { padding-left: var(--modal-ol-indent-2); }
+#outline-dialog.doc-outline .outline-item[data-eo-level="3"] { padding-left: var(--modal-ol-indent-3); }
+#outline-dialog.doc-outline .outline-item[data-eo-level="4"] { padding-left: var(--modal-ol-indent-4); }
+#outline-dialog.doc-outline .outline-item[data-eo-level="5"] { padding-left: var(--modal-ol-indent-5); }
+#outline-dialog.doc-outline .outline-item[data-eo-level="6"] { padding-left: var(--modal-ol-indent-6); }
+#outline-dialog.doc-outline #doc-nav-pane-results { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); }
+#outline-dialog.doc-outline #doc-nav-pane-results[hidden] { display: none; }
+#outline-dialog.doc-outline #doc-nav-pane-results #doc-nav-search-list { flex: 1 1 auto; min-height: 0; height: auto; }
+#outline-dialog.doc-outline #doc-nav-pane-results .dialog-row { margin-bottom: 0; }
+#outline-dialog.doc-outline #doc-nav-pane-results #doc-nav-search-input { flex: 1 1 auto; min-width: 0; width: auto; }

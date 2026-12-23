@@ -9793,6 +9793,21 @@
 - **Alternatives rejected** 한글 문서 정보를 엔진에 없는 제목·작성자까지 지어내기, 시트 `tool:review-track`을 구현 없이 메뉴에 남겨 `일부` 유지, 내보내기 행을 분리하지 않고 범위 밖 사유를 메모에만 두기.
 - **Verified by** `node --test scripts/test-hwp-document-info-pd564.mjs scripts/test-webui-hwp-shell.mjs scripts/test-webui-native-menu.mjs scripts/test-webui-menu-bar.mjs scripts/test-webui-menu-kinds.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, 전체 Node 스위트(load 허용 시), `.scratch/report-parity-remainder-8.md`.
 - **Revisit when** 엔진 `getDocumentInfo`에 문서 요약(제목·작성자)이 생기거나, 시트 변경 내용 추적을 구현하거나, 공식 내보내기 명령을 형식별 하위 메뉴로 확인할 때.
+## PD-589: SHEET 행 높이·열 너비·시트 보호·통합 문서 보호 대화상자 1:1 정렬
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,tokens.css,shell.css,sheet-size-dialogs.js,sheet-mouse.js,sheet-row-resize.js,sheet-protect.js,sheet-protect-ui.js}`, 시험: `scripts/{test-webui-sheet-protect.mjs,test-webui-sheet-slice4-pd356.mjs}`, 문서: `docs/policy-decisions.md`.
+- **Context** 배치 2 census에서 행 높이·열 너비(`#sheet-size-dialog`), 시트 보호(`#sheet-protect-dialog`), 통합 문서 보호(`#sheet-wb-protect-dialog`)가 참조 대응 창이 있으나 치수·문구·배치를 대조하지 않은 `일부`로 남아 있었다. 참조 앱 번들의 `POCellFormatSizeWindow.nib`(271×91), `POSheetPreviewCellSizeWindow.nib`(100×17), `POSheetProtectionWindow.nib`(280×487), `POSheetWorkbookProtectionWindow.nib`(407×299)과 한국어 문자열을 실측했다.
+- **Decision (`PD-589`)**
+  1. **행 높이·열 너비**: 창을 271×91로 맞추고 제목(`행 높이`·`열 너비`), 라벨(`행 높이:`·`열 너비:`), 입력 114×24, `취소`·`확인` 83×24 배치를 참조 프레임에 맞춘다. 드래그로 행·열 경계를 조절하는 동안 100×17 미리 보기(`#sheet-size-preview`)에 현재 값을 표시한다.
+  2. **시트 보호**: 창을 280×487로 맞추고 `잠긴 셀의 내용과 워크시트 보호`, `시트 보호 해제 암호:`, `암호 확인:`, `워크시트에서 허용할 내용:`과 허용 항목 12종을 참조 순서대로 둔다. 암호는 선택 사항이며, 체크 상자를 끄면 암호 입력과 허용 항목·확인 단추를 잠근다. 엔진이 다루는 피벗 테이블·개체·시나리오 항목 3종은 참조 창에 없으므로 숨긴 채 기존 저장 값과 호환한다.
+  3. **통합 문서 보호**: 창을 407×299로 제목 `구조 및 창 보호`, `보호할 대상`의 `구조`·`창`, `암호(옵션):`·`암호 확인:` 입력 367×24, `취소`·`확인` 114×24로 맞춘다. `구조`·`창` 중 고른 대상을 보호하고 암호는 비워도 된다. 두 대상이 모두 꺼져 있으면 `보호할 대상을 선택`을 표시한다.
+  4. **공통**: 새 치수·거리 토큰은 `tokens.css`에만 정의하고 컨트롤은 24px·12px 토큰을 유지한다.
+- **Why** 참조 창과 같은 치수·문구·배치를 쓰면 사용자가 같은 위치에서 같은 이름의 옵션을 찾을 수 있고, 암호가 선택 사항인 참조 동작과 맞춰 불필요한 입력을 없앨 수 있다.
+- **Trade-offs** 참조 창의 32px 단추와 21px 입력은 프로젝트 컴팩트 토큰 24px로 유지해 세로 간격이 참조 프레임 비율에서 조금 다르다. 참조는 시트 보호 암호를 선택 사항으로 두지만 기존 시험 일부는 빈 암호를 오류로 보고 있어 새 동작에 맞춰 시험을 고쳤다. `창` 보호는 상태만 저장하고 창 배치 잠금 동작은 아직 연결하지 않았다.
+- **Alternatives rejected** 기존 360px 문구를 유지하고 치수만 줄이기(참조 창과 구성 불일치), 참조에 없는 `암호 사용`·`암호 없이 보호` 체크 상자 유지(참조 동작과 불일치), 피벗·개체·시나리오 허용 항목 삭제(기존 엔진 값 손실).
+- **Verified by** `node --test scripts/test-webui-sheet-protect.mjs scripts/test-webui-sheet-slice4-pd356.mjs scripts/test-design-guard.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/report-modal-sheet-3.md` 전/후 캡처·실측.
+- **Revisit when** 참조 프레임의 32px 단추를 별도 예외로 둘 때, `창` 보호 동작을 연결할 때, 또는 참조 창의 숨긴 항목까지 1:1로 다룰 때.
+
 ## PD-560: 문서 인용 자리 표시자·인용 편집, 원본 관리자 마스터 목록·현재 목록·복사·검색·정렬
 
 - **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,doc-cite-model.js,doc-cite-format.js,doc-cite.js,doc-cite-ui.js,doc-context-menu.js,native-menu-doc.js}`, 네이티브 메뉴: `crates/consorsoffice-desktop/src/native_menu/{items_doc.rs,layout/doc.rs}`, 시험: `scripts/{test-doc-cite-edits-pd560.mjs,test-doc-cite-format-pd457.mjs,test-webui-doc-cite-pd457.mjs,test-webkit-dom-shard.mjs}`, `scripts/webkit-dom/{doc-cite-pd560.mjs,dialogs.mjs,run.mjs,support.mjs}`, 문서: `docs/{parity/doc.md,policy-decisions.md}`.

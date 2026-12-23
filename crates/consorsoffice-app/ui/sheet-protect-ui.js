@@ -1,12 +1,12 @@
 (function (host) {
   "use strict";
 
-  // The protection commands of the sheet window (PD-216): 시트 보호 and 통합 문서 보호 with their password dialogs, in the
-  // 도구 menu. The names are those of the Korean spreadsheet help (시트 보호 with 암호 사용, 암호 설정
-  // (암호, 암호 확인) and 워크시트에서 허용할 내용; the dialog that asks the password again is 암호; 통합 문서 보호 with 암호,
-  // 암호 확인 and 암호 없이 보호, and 통합 문서 보호 해제; 설정 and 확인 are the buttons). The same menu item protects and
-  // lifts the protection. A password is typed once into a password field, goes to the engine (`protectHash`,
-  // `protectVerify`) and only the digest it answers is kept: in the layout store, the undo snapshots and the file. A change cannot be undone.
+  // The protection commands of the sheet window (PD-216, PD-589): 시트 보호 and 통합 문서 보호 with their password dialogs, in
+  // the 도구 menu. The dialogs follow the reference frames and Korean labels (시트 보호: 잠긴 셀의 내용과 워크시트 보호,
+  // 시트 보호 해제 암호, 암호 확인 and 워크시트에서 허용할 내용; 구조 및 창 보호: 보호할 대상, 구조, 창 and 암호(옵션);
+  // the dialog that asks the password again is 암호). The same menu item protects and lifts the protection. A password is
+  // optional, goes to the engine (`protectHash`, `protectVerify`) and only the digest it answers is kept: in the layout
+  // store, the undo snapshots and the file. A change cannot be undone.
 
   const MESSAGES = {
     empty: "암호를 입력",
@@ -110,7 +110,7 @@
     function openProtect(name) {
       const existing = layoutApi.protectOf(name);
       const allowed = existing ? guard.FLAG_NAMES.filter((flag) => !existing.deny.includes(flag)) : guard.DEFAULT_ALLOWED;
-      kit.setChecked("sheet-protect-use-password", false);
+      kit.setChecked("sheet-protect-use-password", true);
       kit.setVal("sheet-protect-password", "");
       kit.setVal("sheet-protect-confirm", "");
       for (const flag of guard.FLAG_NAMES) kit.setChecked(flagBox(flag), allowed.includes(flag));
@@ -120,21 +120,30 @@
       return true;
     }
 
-    // The password fields follow the check box that turns them on.
+    // The protection check box of the sheet dialog turns its password fields and allowed actions on.
     function syncPasswordFields(prefix) {
-      const use = prefix === "sheet-protect" ? kit.checked("sheet-protect-use-password") : !kit.checked("sheet-wb-protect-none");
-      for (const id of [prefix + "-password", prefix + "-confirm"]) {
+      if (prefix !== "sheet-protect") return;
+      const use = kit.checked("sheet-protect-use-password");
+      for (const id of ["sheet-protect-password", "sheet-protect-confirm"]) {
         const el = byId(id);
         if (el) el.disabled = !use;
       }
+      for (const flag of guard.FLAG_NAMES) {
+        const el = byId(flagBox(flag));
+        if (el) el.disabled = !use;
+      }
+      const apply = byId("btn-sheet-protect-apply");
+      if (apply) apply.disabled = !use;
     }
 
     // The digest the fields ask for: `{ pwd }` (absent when no password is used) or `{ message }`.
     async function readPassword(prefix, use) {
       if (!use) return {};
       const password = kit.val(prefix + "-password");
+      const confirm = kit.val(prefix + "-confirm");
+      if (password === "" && confirm === "") return {};
       if (password === "") return { message: MESSAGES.empty };
-      if (password !== kit.val(prefix + "-confirm")) return { message: MESSAGES.mismatch };
+      if (confirm === "" || password !== confirm) return { message: MESSAGES.mismatch };
       if ([...password].length > MAX_PASSWORD) return { message: MESSAGES.long };
       let hashed;
       try {
@@ -154,7 +163,8 @@
 
     async function applyProtect() {
       const name = getActiveSheetName();
-      const result = await readPassword("sheet-protect", kit.checked("sheet-protect-use-password"));
+      if (!kit.checked("sheet-protect-use-password")) return false;
+      const result = await readPassword("sheet-protect", true);
       if (result.message) {
         kit.note("sheet-protect-status", result.message);
         return false;
@@ -190,9 +200,9 @@
 
     // ---- the workbook ---------------------------------------------------------------------------------
     function openWorkbook() {
-      kit.setChecked("sheet-wb-protect-none", false);
+      kit.setChecked("sheet-wb-protect-structure", true);
+      kit.setChecked("sheet-wb-protect-windows", false);
       clearFields("sheet-wb-protect");
-      syncPasswordFields("sheet-wb-protect");
       kit.note("sheet-wb-protect-status", "");
       kit.openDialog("sheet-wb-protect-dialog");
       byId("sheet-wb-protect-password")?.focus?.();
@@ -200,7 +210,14 @@
     }
 
     async function applyWorkbook() {
-      const result = await readPassword("sheet-wb-protect", !kit.checked("sheet-wb-protect-none"));
+      const structure = kit.checked("sheet-wb-protect-structure");
+      const windows = kit.checked("sheet-wb-protect-windows");
+      if (!structure && !windows) {
+        kit.note("sheet-wb-protect-status", "보호할 대상을 선택");
+        return false;
+      }
+      const use = kit.val("sheet-wb-protect-password") !== "" || kit.val("sheet-wb-protect-confirm") !== "";
+      const result = await readPassword("sheet-wb-protect", use);
       if (result.message) {
         kit.note("sheet-wb-protect-status", result.message);
         return false;
@@ -208,14 +225,14 @@
       kit.closeDialog("sheet-wb-protect-dialog");
       clearFields("sheet-wb-protect");
       return step(() => {
-        guard.setWorkbook({ structure: true, windows: false, ...(result.pwd ? { pwd: result.pwd } : {}) });
+        guard.setWorkbook({ structure, windows, ...(result.pwd ? { pwd: result.pwd } : {}) });
         return T_BOOK;
       });
     }
 
     async function toggleWorkbook() {
       const book = guard.getWorkbook();
-      if (!book?.structure) return openWorkbook();
+      if (!book?.structure && !book?.windows) return openWorkbook();
       if (book.pwd && !(await askPassword(T_BOOK_OFF, (password) => checkPassword(book.pwd, password)))) return false;
       return step(() => {
         guard.setWorkbook(null);
@@ -226,7 +243,7 @@
     // The menu items say which of the two things they do now.
     function refreshMenu() {
       const sheetOn = layoutApi.protectOf(getActiveSheetName())?.on === true;
-      for (const [act, on, off, onText] of [["sheet-protect", sheetOn, T_SHEET, T_SHEET_OFF], ["workbook-protect", guard.structureLocked(), T_BOOK, T_BOOK_OFF]]) {
+      for (const [act, on, off, onText] of [["sheet-protect", sheetOn, T_SHEET, T_SHEET_OFF], ["workbook-protect", guard.workbookLocked?.() ?? guard.structureLocked(), T_BOOK, T_BOOK_OFF]]) {
         for (const label of document.querySelectorAll('[data-sheet-act="' + act + '"] .md-label')) label.textContent = on ? onText : off;
       }
     }
@@ -257,7 +274,6 @@
       });
       whenHydrated("sheet-wb-protect-dialog", () => {
         byId("btn-sheet-wb-protect-apply")?.addEventListener("click", () => void applyWorkbook());
-        byId("sheet-wb-protect-none")?.addEventListener("change", () => syncPasswordFields("sheet-wb-protect"));
         bindEnter("sheet-wb-protect-confirm", applyWorkbook);
         byId("sheet-wb-protect-dialog")?.addEventListener("close", () => {
           clearFields("sheet-wb-protect");

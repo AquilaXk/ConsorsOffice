@@ -132,6 +132,30 @@
   --numfmt-dialog-height: 500px;
   --page-setup-dialog-width: 550px;
   --page-setup-dialog-height: 640px;
+  /* Modal parity batch 9 (PD-589): reference frames of the size, sheet protection and workbook protection windows. */
+  --sheet-size-dialog-width: 271px;
+  --sheet-size-dialog-height: 91px;
+  --sheet-size-label-width: 113px;
+  --sheet-size-input-width: 114px;
+  --sheet-size-button-width: 83px;
+  --sheet-size-inset-left: 17px;
+  --sheet-size-inset-right: 19px;
+  --sheet-size-preview-width: 100px;
+  --sheet-size-preview-height: 17px;
+  --sheet-protect-dialog-width: 280px;
+  --sheet-protect-dialog-height: 487px;
+  --sheet-protect-inset-left: 18px;
+  --sheet-protect-inset-right: 20px;
+  --sheet-protect-button-width: 84px;
+  --sheet-protect-option-height: 18px;
+  --sheet-protect-option-gap: 4px;
+  --sheet-protect-label-height: 16px;
+  --sheet-wb-protect-dialog-width: 407px;
+  --sheet-wb-protect-dialog-height: 299px;
+  --sheet-wb-protect-inset-left: 17px;
+  --sheet-wb-protect-inset-right: 19px;
+  --sheet-wb-protect-button-width: 114px;
+
   --sheet-paste-dialog-width: 472px;
   --sheet-paste-dialog-height: 381px;
   --sheet-sort-dialog-width: 577px;

@@ -6831,46 +6831,51 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-protect-dialog-title">시트 보호</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-use-password" type="checkbox" /> 암호 사용</label></div>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-protect-password">암호</label><input id="sheet-protect-password" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" disabled /></div>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-protect-confirm">암호 확인</label><input id="sheet-protect-confirm" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" disabled /></div>
-          <div class="dialog-row"><span class="dialog-label sheet-protect-heading">워크시트에서 허용할 내용</span></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-selectLockedCells" type="checkbox" /> 잠긴 셀 선택</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-selectUnlockedCells" type="checkbox" /> 잠기지 않은 셀 선택</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-formatCells" type="checkbox" /> 셀 서식</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-formatColumns" type="checkbox" /> 열 서식</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-formatRows" type="checkbox" /> 행 서식</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-insertColumns" type="checkbox" /> 열 삽입</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-insertRows" type="checkbox" /> 행 삽입</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-insertHyperlinks" type="checkbox" /> 하이퍼링크 삽입</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-deleteColumns" type="checkbox" /> 열 삭제</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-deleteRows" type="checkbox" /> 행 삭제</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-sort" type="checkbox" /> 정렬</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-autoFilter" type="checkbox" /> 자동 필터 사용</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-pivotTables" type="checkbox" /> 피벗 테이블 보고서 사용</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-objects" type="checkbox" /> 개체 편집</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-protect-allow-scenarios" type="checkbox" /> 시나리오 편집</label></div>
+          <label class="dialog-checkbox sheet-protect-master"><input id="sheet-protect-use-password" type="checkbox" checked /> 잠긴 셀의 내용과 워크시트 보호</label>
+          <div class="dialog-row sheet-protect-pass-row"><label class="dialog-label" for="sheet-protect-password">시트 보호 해제 암호:</label><input id="sheet-protect-password" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" /></div>
+          <div class="dialog-row sheet-protect-pass-row"><label class="dialog-label" for="sheet-protect-confirm">암호 확인:</label><input id="sheet-protect-confirm" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" /></div>
+          <div class="sheet-protect-sep" role="separator"></div>
+          <span id="sheet-protect-allow-heading" class="dialog-label sheet-protect-heading">워크시트에서 허용할 내용:</span>
+          <div class="sheet-protect-allow" role="group" aria-labelledby="sheet-protect-allow-heading">
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-selectLockedCells" type="checkbox" /> 잠긴 셀 선택</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-selectUnlockedCells" type="checkbox" /> 잠기지 않은 셀 선택</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-formatCells" type="checkbox" /> 셀 서식</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-formatColumns" type="checkbox" /> 열 서식</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-formatRows" type="checkbox" /> 행 서식</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-insertColumns" type="checkbox" /> 열 삽입</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-insertRows" type="checkbox" /> 행 삽입</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-insertHyperlinks" type="checkbox" /> 하이퍼링크 삽입</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-deleteColumns" type="checkbox" /> 열 삭제</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-deleteRows" type="checkbox" /> 행 삭제</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-sort" type="checkbox" /> 정렬</label></div>
+            <div class="sheet-protect-option"><label class="dialog-checkbox"><input id="sheet-protect-allow-autoFilter" type="checkbox" /> 자동 필터 사용</label></div>
+            <div class="sheet-protect-option" hidden><label class="dialog-checkbox"><input id="sheet-protect-allow-pivotTables" type="checkbox" /> 피벗 테이블 보고서 사용</label></div>
+            <div class="sheet-protect-option" hidden><label class="dialog-checkbox"><input id="sheet-protect-allow-objects" type="checkbox" /> 개체 편집</label></div>
+            <div class="sheet-protect-option" hidden><label class="dialog-checkbox"><input id="sheet-protect-allow-scenarios" type="checkbox" /> 시나리오 편집</label></div>
+          </div>
           <p id="sheet-protect-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-protect-apply" type="button" class="dialog-btn dialog-btn-primary">설정</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-protect-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
 
     <dialog id="sheet-wb-protect-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-wb-protect-dialog-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="sheet-wb-protect-dialog-title">통합 문서 보호</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-title"><span id="sheet-wb-protect-dialog-title">구조 및 창 보호</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="sheet-wb-protect-password">암호</label><input id="sheet-wb-protect-password" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-wb-protect-confirm">암호 확인</label><input id="sheet-wb-protect-confirm" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" /></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-wb-protect-none" type="checkbox" /> 암호 없이 보호</label></div>
+          <span class="dialog-label sheet-wb-target-label">보호할 대상</span>
+          <div class="sheet-wb-option"><label class="dialog-checkbox"><input id="sheet-wb-protect-structure" type="checkbox" checked /> 구조</label></div>
+          <div class="sheet-wb-option"><label class="dialog-checkbox"><input id="sheet-wb-protect-windows" type="checkbox" /> 창</label></div>
+          <div class="dialog-row sheet-wb-pass-row"><label class="dialog-label" for="sheet-wb-protect-password">암호(옵션):</label><input id="sheet-wb-protect-password" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" /></div>
+          <div class="dialog-row sheet-wb-pass-row"><label class="dialog-label" for="sheet-wb-protect-confirm">암호 확인:</label><input id="sheet-wb-protect-confirm" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" /></div>
           <p id="sheet-wb-protect-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-wb-protect-apply" type="button" class="dialog-btn dialog-btn-primary">설정</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-wb-protect-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -7025,12 +7030,12 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-size-dialog-title">행 높이</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label id="sheet-size-label" class="dialog-label" for="sheet-size-input">행 높이(pt)</label><input id="sheet-size-input" type="number" min="0" max="409" step="0.25" class="dialog-input" /></div>
+          <div class="dialog-row"><label id="sheet-size-label" class="dialog-label" for="sheet-size-input">행 높이:</label><input id="sheet-size-input" type="number" min="0" max="409" step="0.25" class="dialog-input" /></div>
           <p id="sheet-size-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-size-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-size-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

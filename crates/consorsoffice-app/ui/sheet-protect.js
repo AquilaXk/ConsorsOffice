@@ -206,6 +206,7 @@
   }
 
   const structureLocked = () => workbook?.structure === true;
+  const workbookLocked = () => workbook?.structure === true || workbook?.windows === true;
 
   // True when the workbook's structure may change (sheets added, moved, renamed, copied, hidden, deleted).
   function guardStructure() {
@@ -304,6 +305,7 @@
     guardUnprotected,
     guardStructure,
     structureLocked,
+    workbookLocked,
     getWorkbook: workbookJson,
     setWorkbook,
     onWorkbookChange: (fn) => listeners.push(fn),

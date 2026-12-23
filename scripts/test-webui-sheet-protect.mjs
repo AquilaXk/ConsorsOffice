@@ -87,24 +87,41 @@ test("the 도구 menu of the sheet window has the three protection commands, and
   assert.deepEqual(items.map((el) => el.textContent.trim()), ["시트 보호", "통합 문서 보호", "범위 편집 허용"]);
 });
 
-test("시트 보호 opens with the usual actions locked and the password fields waiting for 암호 사용", async () => {
+test("시트 보호 opens with the reference labels and the usual actions locked", async () => {
   const t = await open();
   await t.act("sheet-protect");
-  assert.equal(t.byId("sheet-protect-dialog").open, true);
+  const dialog = t.byId("sheet-protect-dialog");
+  assert.equal(dialog.open, true);
+  assert.equal(t.byId("sheet-protect-dialog-title").textContent, "시트 보호");
+  assert.equal(t.byId("sheet-protect-use-password").checked, true);
+  assert.equal(dialog.querySelector(".sheet-protect-master").textContent.trim(), "잠긴 셀의 내용과 워크시트 보호");
+  assert.equal(dialog.querySelector('label[for="sheet-protect-password"]').textContent, "시트 보호 해제 암호:");
+  assert.equal(dialog.querySelector('label[for="sheet-protect-confirm"]').textContent, "암호 확인:");
+  assert.equal(t.byId("sheet-protect-allow-heading").textContent, "워크시트에서 허용할 내용:");
+  assert.deepEqual([...dialog.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => b.textContent), ["취소", "확인"]);
   assert.equal(t.byId("sheet-protect-password").getAttribute("type"), "password");
   assert.equal(t.byId("sheet-protect-confirm").getAttribute("type"), "password");
-  assert.equal(t.byId("sheet-protect-password").disabled, true);
+  assert.equal(t.byId("sheet-protect-password").disabled, false);
+  assert.equal(t.byId("sheet-protect-confirm").disabled, false);
+  assert.deepEqual(
+    [...dialog.querySelectorAll(".sheet-protect-option:not([hidden]) .dialog-checkbox")].map((el) => el.textContent.trim()),
+    ["잠긴 셀 선택", "잠기지 않은 셀 선택", "셀 서식", "열 서식", "행 서식", "열 삽입", "행 삽입", "하이퍼링크 삽입", "열 삭제", "행 삭제", "정렬", "자동 필터 사용"],
+  );
   const allowed = t.guard.FLAG_NAMES.filter((flag) => t.byId("sheet-protect-allow-" + flag).checked);
   assert.deepEqual(allowed, ["selectLockedCells", "selectUnlockedCells"]);
   assert.deepEqual(
     t.guard.FLAGS.map(([, label]) => label),
     ["잠긴 셀 선택", "잠기지 않은 셀 선택", "셀 서식", "열 서식", "행 서식", "열 삽입", "행 삽입", "하이퍼링크 삽입", "열 삭제", "행 삭제", "정렬", "자동 필터 사용", "피벗 테이블 보고서 사용", "개체 편집", "시나리오 편집"],
   );
+  t.check("sheet-protect-use-password", false);
+  assert.equal(t.byId("sheet-protect-password").disabled, true);
+  assert.equal(t.byId("btn-sheet-protect-apply").disabled, true);
   t.check("sheet-protect-use-password", true);
   assert.equal(t.byId("sheet-protect-password").disabled, false);
+  assert.equal(t.byId("btn-sheet-protect-apply").disabled, false);
 });
 
-test("설정 without a password protects the sheet, and the menu item then lifts it", async () => {
+test("확인 without a password protects the sheet, and the menu item then lifts it", async () => {
   const t = await open();
   await protectWithoutPassword(t);
   assert.equal(t.byId("sheet-protect-dialog").open, false);
@@ -123,9 +140,10 @@ test("설정 without a password protects the sheet, and the menu item then lifts
 test("the password must be typed twice alike and is kept only as the digest the engine made", async () => {
   const t = await open();
   await t.act("sheet-protect");
-  t.check("sheet-protect-use-password", true);
+  t.byId("sheet-protect-confirm").value = SECRET;
   await t.click("btn-sheet-protect-apply");
   assert.equal(t.byId("sheet-protect-status").textContent, "암호를 입력");
+  assert.equal(t.layout.protectOf("Sheet1"), null);
   t.byId("sheet-protect-password").value = SECRET;
   t.byId("sheet-protect-confirm").value = SECRET + "x";
   await t.click("btn-sheet-protect-apply");
@@ -244,7 +262,15 @@ test("the structure commands of the sheet refuse an edit the sheet locks, before
 test("a workbook whose structure is protected refuses sheet commands and its password lifts it", async () => {
   const t = await open();
   await t.act("workbook-protect");
-  assert.equal(t.byId("sheet-wb-protect-dialog").open, true);
+  const dialog = t.byId("sheet-wb-protect-dialog");
+  assert.equal(dialog.open, true);
+  assert.equal(t.byId("sheet-wb-protect-dialog-title").textContent, "구조 및 창 보호");
+  assert.equal(dialog.querySelector(".sheet-wb-target-label").textContent, "보호할 대상");
+  assert.equal(t.byId("sheet-wb-protect-structure").checked, true);
+  assert.equal(t.byId("sheet-wb-protect-windows").checked, false);
+  assert.equal(dialog.querySelector('label[for="sheet-wb-protect-password"]').textContent, "암호(옵션):");
+  assert.equal(dialog.querySelector('label[for="sheet-wb-protect-confirm"]').textContent, "암호 확인:");
+  assert.deepEqual([...dialog.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => b.textContent), ["취소", "확인"]);
   assert.equal(t.byId("sheet-wb-protect-password").getAttribute("type"), "password");
   t.byId("sheet-wb-protect-password").value = SECRET;
   t.byId("sheet-wb-protect-confirm").value = SECRET;
@@ -263,14 +289,20 @@ test("a workbook whose structure is protected refuses sheet commands and its pas
   assert.equal(t.guard.getWorkbook().structure, true, "protecting the workbook cannot be undone");
   t.guard.setWorkbook(null);
   await t.act("workbook-protect");
+  t.check("sheet-wb-protect-structure", false);
   await t.click("btn-sheet-wb-protect-apply");
-  assert.equal(t.byId("sheet-wb-protect-status").textContent, "암호를 입력");
-  t.check("sheet-wb-protect-none", true);
-  assert.equal(t.byId("sheet-wb-protect-password").disabled, true);
+  assert.equal(t.byId("sheet-wb-protect-status").textContent, "보호할 대상을 선택");
+  t.check("sheet-wb-protect-windows", true);
   await t.click("btn-sheet-wb-protect-apply");
-  assert.deepEqual(t.guard.getWorkbook(), { structure: true, windows: false });
+  assert.deepEqual(t.guard.getWorkbook(), { structure: false, windows: true });
+  assert.equal(t.document.querySelector('[data-sheet-act="workbook-protect"] .md-label').textContent, "통합 문서 보호 해제");
   await t.act("workbook-protect");
   assert.equal(t.guard.getWorkbook(), null, "without a password the same item lifts it");
+  await t.act("workbook-protect");
+  await t.click("btn-sheet-wb-protect-apply");
+  assert.deepEqual(t.guard.getWorkbook(), { structure: true, windows: false }, "the optional password is not needed");
+  await t.act("workbook-protect");
+  assert.equal(t.guard.getWorkbook(), null);
 });
 
 test("the 보호 pane of the cell format dialog sets 잠금 and 숨기기 and a protected sheet does not let them change", async () => {
@@ -1043,8 +1075,6 @@ test("a workbook that only has its structure protected is kept by the autosave t
   const storage = createMemoryStorage();
   const t = await open({ localStorage: storage });
   await t.act("workbook-protect");
-  await t.click("btn-sheet-wb-protect-apply");
-  t.check("sheet-wb-protect-none", true);
   await t.click("btn-sheet-wb-protect-apply");
   assert.equal(t.guard.structureLocked(), true);
   t.advanceTimers(5000);

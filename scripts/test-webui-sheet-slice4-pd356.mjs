@@ -392,3 +392,48 @@ test("general-range Remove Duplicates, Text-to-Columns collision/preview/undo, a
   assert.equal(byId(h, "sheet-align-merge").checked, true);
   byId(h, "sheet-numfmt-dialog").close();
 });
+
+test("size dialogs use the reference labels and a drag shows the 100x17 live preview (PD-589)", async () => {
+  const h = await openSheet();
+  const d = h.document;
+  const menu = (act) => d.querySelector(`#menu-bar .md-item[data-sheet-act="${act}"]`);
+  h.userClick(menu("row-height"));
+  await flushAsyncTurns(10);
+  assert.equal(byId(h, "sheet-size-dialog").open, true);
+  assert.equal(byId(h, "sheet-size-dialog-title").textContent, "행 높이");
+  assert.equal(byId(h, "sheet-size-label").textContent, "행 높이:");
+  assert.deepEqual([...byId(h, "sheet-size-dialog").querySelectorAll(".dialog-footer .dialog-btn")].map((b) => b.textContent), ["취소", "확인"]);
+  byId(h, "sheet-size-dialog").close();
+  h.userClick(menu("col-width"));
+  await flushAsyncTurns(10);
+  assert.equal(byId(h, "sheet-size-dialog").open, true);
+  assert.equal(byId(h, "sheet-size-dialog-title").textContent, "열 너비");
+  assert.equal(byId(h, "sheet-size-label").textContent, "열 너비:");
+  byId(h, "sheet-size-dialog").close();
+
+  const vp = byId(h, "sheet-viewport");
+  const colHandle = d.querySelector('#pane-sheet th[data-col="B"] .col-resizer');
+  assert.ok(colHandle);
+  colHandle.dispatchEvent({ type: "mousedown", target: colHandle, clientX: 200, clientY: 40, button: 0, bubbles: true });
+  vp.dispatchEvent({ type: "mousemove", target: vp, clientX: 250, clientY: 40 });
+  await flushAsyncTurns(2);
+  let preview = byId(h, "sheet-size-preview");
+  assert.ok(preview && !preview.hidden, "column drag shows the live preview");
+  assert.match(preview.textContent, /^열 너비: /);
+  assert.equal(preview.classList.contains("sheet-size-preview"), true);
+  vp.dispatchEvent({ type: "mouseup", target: vp, clientX: 250 });
+  await flushAsyncTurns(2);
+  assert.equal(byId(h, "sheet-size-preview"), null, "the preview goes away when the drag ends");
+
+  const rowHandle = [...d.querySelectorAll("#pane-sheet .row-resizer")].find((el) => el.parentElement.dataset.row === "2");
+  assert.ok(rowHandle);
+  rowHandle.dispatchEvent({ type: "mousedown", target: rowHandle, clientX: 20, clientY: 80, button: 0, bubbles: true });
+  d.dispatchEvent({ type: "mousemove", target: d, clientX: 20, clientY: 100 });
+  await flushAsyncTurns(2);
+  preview = byId(h, "sheet-size-preview");
+  assert.ok(preview && !preview.hidden, "row drag shows the live preview");
+  assert.match(preview.textContent, /^행 높이: .*pt$/);
+  d.dispatchEvent({ type: "mouseup", target: d, clientX: 20, clientY: 100 });
+  await flushAsyncTurns(2);
+  assert.equal(byId(h, "sheet-size-preview"), null);
+});

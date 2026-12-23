@@ -58,12 +58,19 @@
       drag = { name, first, last, all: allRowsSelected(), startY: ev.clientY, startH: grid.rowHeight(pressed), before: heightsOf(name), step: sheetHistory.begin({ parts: ["sheetLayout"] }), moved: false };
     }
 
+    function showPreview(ev, row) {
+      const pt = Math.round(grid.rowHeight(row) * 75) / 100;
+      host.__CONSORSOFFICE_SHEET_SIZE_PREVIEW__?.show("행 높이: " + pt + "pt", ev.clientX, ev.clientY);
+    }
+
     function onMouseMove(ev) {
       if (!drag) return;
       const height = drag.startH + layoutPx(ev.clientY - drag.startY);
+      const pressed = drag.first;
       if (drag.all) {
         drag.moved = true;
         applyAll(drag.name, RH.defaultPtOf(height), new Map());
+        showPreview(ev, pressed);
         return;
       }
       const next = RH.withHeight(drag.before, drag.first, drag.last, height);
@@ -73,11 +80,13 @@
       }
       drag.moved = true;
       apply(drag.name, next);
+      showPreview(ev, pressed);
     }
 
     function onMouseUp() {
       const done = drag;
       drag = null;
+      if (done) host.__CONSORSOFFICE_SHEET_SIZE_PREVIEW__?.hide();
       if (done?.moved) sheetHistory.commit(done.step);
     }
 

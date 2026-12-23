@@ -81,6 +81,10 @@
     function onMouseMove(ev) {
       if (resize) {
         grid.applyColWidth(resize.col, resize.startW + layoutPx(ev.clientX - resize.startX));
+        const width = grid.colWidth(resize.col);
+        const units = host.__CONSORSOFFICE_SHEET_COL_UNITS__;
+        const value = units ? units.pxToXlsxWidth(width) : Math.round(width);
+        host.__CONSORSOFFICE_SHEET_SIZE_PREVIEW__?.show("열 너비: " + value, ev.clientX, ev.clientY);
         return;
       }
       if (drag && !drag.moved && Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY) && (ev.clientX !== drag.startX || ev.clientY !== drag.startY)) {
@@ -120,6 +124,7 @@
       drag = null;
       point.release();
       resize = null;
+      if (wasResize) host.__CONSORSOFFICE_SHEET_SIZE_PREVIEW__?.hide();
       if (wasResize) {
         const EventCtor = host.Event;
         document.documentElement?.dispatchEvent?.(

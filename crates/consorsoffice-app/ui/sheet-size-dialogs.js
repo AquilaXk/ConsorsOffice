@@ -123,7 +123,7 @@
       const labelEl = $("sheet-size-label");
       const input = $("sheet-size-input");
       if (titleEl) titleEl.textContent = mode === "row" ? "행 높이" : "열 너비";
-      if (labelEl) labelEl.textContent = mode === "row" ? "행 높이(pt)" : "열 너비(문자)";
+      if (labelEl) labelEl.textContent = mode === "row" ? "행 높이:" : "열 너비:";
       if (input) {
         input.min = "0";
         input.max = mode === "row" ? String(MAX_ROW_PT) : String(MAX_COL_CHARS);
@@ -283,6 +283,44 @@
     };
   }
 
+  // The reference preview window (100x17) shown while dragging a row or column edge.
+  const PREVIEW_OFFSET = 12;
+  const PREVIEW_WIDTH = 100;
+  const PREVIEW_HEIGHT = 17;
+  let previewEl = null;
+
+  function previewElement() {
+    const doc = host.document;
+    if (!doc?.body) return null;
+    if (!previewEl || !previewEl.isConnected) {
+      previewEl = doc.createElement("div");
+      previewEl.id = "sheet-size-preview";
+      previewEl.className = "sheet-size-preview";
+      previewEl.setAttribute("role", "status");
+      previewEl.hidden = true;
+      doc.body.appendChild(previewEl);
+    }
+    return previewEl;
+  }
+
+  function showSizePreview(text, clientX, clientY) {
+    const el = previewElement();
+    if (!el) return;
+    el.textContent = text;
+    el.hidden = false;
+    const maxX = Math.max(0, (host.innerWidth || 1280) - PREVIEW_WIDTH);
+    const maxY = Math.max(0, (host.innerHeight || 800) - PREVIEW_HEIGHT);
+    el.style.left = Math.min(maxX, Math.max(0, (clientX ?? 0) + PREVIEW_OFFSET)) + "px";
+    el.style.top = Math.min(maxY, Math.max(0, (clientY ?? 0) + PREVIEW_OFFSET)) + "px";
+  }
+
+  function hideSizePreview() {
+    if (!previewEl) return;
+    previewEl.remove();
+    previewEl = null;
+  }
+
   host.__CONSORSOFFICE_CREATE_SHEET_SIZE_DIALOGS__ = createSizeDialogs;
   host.__CONSORSOFFICE_SHEET_COL_UNITS__ = { workbookDigitPx, pxToXlsxWidth, charsToPx, MAX_ROW_PT, MAX_COL_CHARS };
+  host.__CONSORSOFFICE_SHEET_SIZE_PREVIEW__ = { show: showSizePreview, hide: hideSizePreview };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

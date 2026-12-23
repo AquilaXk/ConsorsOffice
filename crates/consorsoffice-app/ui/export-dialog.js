@@ -261,12 +261,66 @@
       return enqueueWorkspaceHistoryOp(() => runExportFormat(targetExt, customBaseName));
     }
 
+    const FORMAT_KIND = Object.freeze({
+      eobase: "패키지", eoboard: "패키지", pdf: "PDF",
+      xlsx: "스프레드시트", ods: "스프레드시트", csv: "스프레드시트", tsv: "스프레드시트",
+      pptx: "프레젠테이션", odp: "프레젠테이션",
+      docx: "문서", odt: "문서", rtf: "문서", pages: "문서", md: "문서", txt: "문서", hwp: "문서", hwpx: "문서",
+    });
+    const formatKind = (ext) => FORMAT_KIND[ext] || "문서";
+
+    function renderFormatBrowser() {
+      const dialog = document.getElementById("export-dialog");
+      const catsEl = document.getElementById("export-category-list");
+      const listEl = document.getElementById("export-format-list");
+      const select = document.getElementById("export-format-select");
+      if (!dialog || !catsEl || !listEl || !select) return;
+      const specs = formatsForModule(getActiveModule());
+      const selectedExt = select.value || specs[0]?.ext || "";
+      const kinds = [];
+      for (const item of specs) {
+        const kind = formatKind(item.ext);
+        if (!kinds.includes(kind)) kinds.push(kind);
+      }
+      let activeKind = dialog.dataset.exportKind || "all";
+      if (activeKind !== "all" && !kinds.includes(activeKind)) activeKind = "all";
+      dialog.dataset.exportKind = activeKind;
+      catsEl.replaceChildren();
+      for (const [value, label] of [["all", "모든 형식"], ...kinds.map((kind) => [kind, kind])]) {
+        const cat = document.createElement("div");
+        cat.className = "export-cat";
+        cat.setAttribute("role", "option");
+        cat.dataset.kind = value;
+        cat.setAttribute("aria-selected", String(value === activeKind));
+        cat.textContent = label;
+        catsEl.appendChild(cat);
+      }
+      listEl.replaceChildren();
+      for (const item of specs) {
+        const kind = formatKind(item.ext);
+        if (activeKind !== "all" && kind !== activeKind) continue;
+        const row = document.createElement("tr");
+        row.className = "export-pick";
+        row.setAttribute("role", "row");
+        row.dataset.ext = item.ext;
+        row.setAttribute("aria-selected", String(item.ext === selectedExt));
+        for (const text of [item.label, "." + item.ext, kind]) {
+          const cell = document.createElement("td");
+          cell.textContent = text;
+          row.appendChild(cell);
+        }
+        listEl.appendChild(row);
+      }
+    }
+
     function syncDialogFields() {
       const mod = getActiveModule();
       const specs = formatsForModule(mod);
       const select = document.getElementById("export-format-select");
       const nameInput = document.getElementById("export-file-name");
       const status = document.getElementById("export-dialog-status");
+      const dialog = document.getElementById("export-dialog");
+      if (dialog) dialog.dataset.exportKind = "all";
       if (select) {
         select.replaceChildren();
         for (const item of specs) {
@@ -290,6 +344,7 @@
       }
       if (nameInput) nameInput.value = resolveSaveFileBase(mod);
       if (status) status.textContent = "";
+      renderFormatBrowser();
     }
 
     function openDialog() {
@@ -327,6 +382,20 @@
         const runBtn = document.getElementById("btn-export-run");
 
         select?.addEventListener("change", () => {
+          if (status) status.textContent = "";
+          renderFormatBrowser();
+        });
+        document.getElementById("export-category-list")?.addEventListener("click", (ev) => {
+          const cat = ev.target?.closest?.(".export-cat");
+          if (!cat || !dialog) return;
+          dialog.dataset.exportKind = cat.dataset.kind || "all";
+          renderFormatBrowser();
+        });
+        document.getElementById("export-format-list")?.addEventListener("click", (ev) => {
+          const row = ev.target?.closest?.(".export-pick");
+          if (!row || !select) return;
+          select.value = row.dataset.ext || "";
+          select.dispatchEvent(new Event("change", { bubbles: true }));
           if (status) status.textContent = "";
         });
 

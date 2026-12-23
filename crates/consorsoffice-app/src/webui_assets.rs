@@ -70,6 +70,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "base-query-cache.js",
     "base-studio.js",
     "base-virtual.js",
+    "board-chart-editor.js",
     "board-router.js",
     "board-studio.js",
     "board-style-bar.js",

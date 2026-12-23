@@ -8424,16 +8424,27 @@
     </template></dialog>
 
     <dialog id="export-dialog" class="tool-dialog" aria-labelledby="export-dialog-title"><template>
-      <div class="dialog-wrap">
+      <div class="dialog-wrap export-wrap">
         <div class="dialog-title"><span id="export-dialog-title">다른 형식으로 내보내기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="export-file-name">파일 이름</label><input id="export-file-name" type="text" class="dialog-text-input" maxlength="128" autocomplete="off" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="export-format-select">파일 형식</label><select id="export-format-select" class="sb-combo dialog-select"></select></div>
-          <p id="export-dialog-status" class="dialog-pdf-note" role="status"></p>
+        <div class="dialog-body export-body">
+          <div class="export-browser">
+            <div id="export-category-list" class="export-cats" role="listbox" aria-label="내보내기 분류"></div>
+            <div class="export-formats">
+              <table class="export-format-rows" role="grid" aria-label="내보내기 형식">
+                <colgroup><col class="export-col-name" /><col class="export-col-ext" /><col class="export-col-kind" /></colgroup>
+                <thead><tr><th scope="col">형식</th><th scope="col">확장자</th><th scope="col">종류</th></tr></thead>
+                <tbody id="export-format-list"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="dialog-row export-row export-row-name"><label class="dialog-label" for="export-file-name">문서 이름:</label><input id="export-file-name" type="text" class="dialog-text-input" maxlength="128" autocomplete="off" /></div>
+          <div class="dialog-row export-row export-row-format"><label class="dialog-label" for="export-format-select">문서 형식:</label><select id="export-format-select" class="sb-combo dialog-select"></select></div>
+          <div class="export-divider" aria-hidden="true"></div>
         </div>
-        <div class="dialog-footer">
-          <button id="btn-export-run" type="button" class="dialog-btn dialog-btn-primary">내보내기</button>
+        <div class="dialog-footer export-footer">
+          <p id="export-dialog-status" class="dialog-pdf-note" role="status"></p>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-export-run" type="button" class="dialog-btn dialog-btn-primary">내보내기</button>
         </div>
       </div>
     </template></dialog>
@@ -9075,6 +9086,7 @@
     <script src="./base-import.js"></script>
     <script src="./base-studio.js"></script>
     <script src="./board-router.js"></script>
+    <script src="./board-chart-editor.js"></script>
     <script src="./board-style-bar.js"></script>
     <script src="./board-studio.js"></script>
     <script src="./base-board-host.js"></script>

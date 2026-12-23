@@ -515,7 +515,7 @@
       dlg.setAttribute("aria-labelledby", "base-import-dialog-title");
       const wrap = el("div", "dialog-wrap");
       const titleBar = el("div", "dialog-title");
-      const titleSpan = el("span", "", "표 데이터 가져오기");
+      const titleSpan = el("span", "", "데이터 가져오기");
       titleSpan.id = "base-import-dialog-title";
       const closeX = el("button", "dialog-close", "×");
       closeX.type = "button";
@@ -562,7 +562,7 @@
       hdrChk.type = "checkbox";
       hdrChk.checked = true;
       hdrChk.addEventListener("change", updatePreview);
-      const hdrLbl = el("label", "dialog-checkbox");
+      const hdrLbl = el("label", "dialog-checkbox base-import-header");
       hdrLbl.setAttribute("for", "base-import-header");
       appendAll(hdrLbl, hdrChk, el("span", "", " 첫 행을 필드 이름으로 사용"));
 

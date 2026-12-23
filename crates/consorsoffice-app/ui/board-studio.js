@@ -666,6 +666,7 @@
       if ($("board-chart-categories")) $("board-chart-categories").value = (node.categories || []).join(", ");
       if ($("board-chart-series")) $("board-chart-series").value = (node.series || []).map((s) => `${s.name}: ${(s.values || []).join(", ")}`).join("\n");
       if ($("board-chart-status")) $("board-chart-status").textContent = "";
+      host.__CONSORSOFFICE_BOARD_CHART_EDITOR__?.sync?.($("board-chart-dialog"));
       kit ? kit.openDialog("board-chart-dialog") : $("board-chart-dialog")?.showModal?.();
     }
 
@@ -824,17 +825,25 @@
         xBtn.addEventListener("click", closeFn);
       }
       {
-        const body = domEl(doc, "div", { className: "dialog-body" });
-        const typeSel = domEl(doc, "select", { id: "board-chart-type", className: "dialog-select" }, Object.entries(CHART_LABELS).map(([value, text]) => domEl(doc, "option", { value, text })));
-        const titleIn = domEl(doc, "input", { id: "board-chart-title", type: "text", className: "dialog-text-input" });
-        const catsIn = domEl(doc, "input", { id: "board-chart-categories", type: "text", className: "dialog-text-input" });
-        const serIn = domEl(doc, "textarea", { id: "board-chart-series", className: "dialog-text-input" });
-        for (const [labelText, field] of [["차트 종류", typeSel], ["제목", titleIn], ["항목", catsIn], ["계열", serIn]]) {
-          body.appendChild(domEl(doc, "div", { className: "dialog-row" }, [domEl(doc, "label", { className: "dialog-label", for: field.id, text: labelText }), field]));
-        }
-        body.appendChild(domEl(doc, "p", { id: "board-chart-status", className: "dialog-pdf-note", role: "status" }));
-        const { dlg, xBtn } = createDialogShell("board-chart-dialog", "board-chart-dialog-title", "차트 데이터 편집", "btn-board-chart-x", body, [["btn-board-chart-ok", "확인", true], ["btn-board-chart-cancel", "취소", false]]);
+        const typeSel = domEl(doc, "select", { id: "board-chart-type", className: "dialog-select", "aria-label": "차트 종류" }, Object.entries(CHART_LABELS).map(([value, text]) => domEl(doc, "option", { value, text })));
+        const titleIn = domEl(doc, "input", { id: "board-chart-title", type: "text", className: "dialog-text-input", "aria-label": "제목" });
+        const addCat = domEl(doc, "button", { id: "btn-board-chart-add-cat", type: "button", className: "dialog-btn", "aria-label": "항목 추가", text: "+ 항목" });
+        const addSeries = domEl(doc, "button", { id: "btn-board-chart-add-series", type: "button", className: "dialog-btn", "aria-label": "계열 추가", text: "+ 계열" });
+        const top = domEl(doc, "div", { className: "board-chart-top" }, [
+          domEl(doc, "label", { className: "board-chart-caption", for: "board-chart-type", text: "차트 종류" }), typeSel,
+          domEl(doc, "label", { className: "board-chart-caption", for: "board-chart-title", text: "제목" }), titleIn, addCat, addSeries,
+        ]);
+        const catsIn = domEl(doc, "input", { id: "board-chart-categories", type: "text", className: "dialog-text-input", "aria-label": "항목", hidden: true });
+        const serIn = domEl(doc, "textarea", { id: "board-chart-series", className: "dialog-text-input", "aria-label": "계열", hidden: true });
+        const compat = domEl(doc, "div", { className: "board-chart-compat", hidden: true }, [catsIn, serIn]);
+        const data = domEl(doc, "div", { id: "board-chart-data", className: "board-chart-data", role: "grid", "aria-label": "차트 데이터" });
+        const body = domEl(doc, "div", { className: "dialog-body board-chart-body" }, [top, data, compat]);
+        const { dlg, xBtn } = createDialogShell("board-chart-dialog", "board-chart-dialog-title", "데이터 편집", "btn-board-chart-x", body, [["btn-board-chart-cancel", "취소", false], ["btn-board-chart-ok", "확인", true]]);
+        const status = domEl(doc, "p", { id: "board-chart-status", className: "dialog-pdf-note", role: "status" });
+        const foot = dlg.querySelector(".dialog-footer");
+        if (foot) foot.insertBefore(status, foot.firstChild);
         host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(doc, dlg);
+        host.__CONSORSOFFICE_BOARD_CHART_EDITOR__?.mount?.(doc, dlg);
         $("btn-board-chart-ok").addEventListener("click", applyChartDialog);
         const closeFn = () => { editingChartId = null; kit ? kit.closeDialog("board-chart-dialog") : dlg.close?.(); };
         $("btn-board-chart-cancel").addEventListener("click", closeFn);

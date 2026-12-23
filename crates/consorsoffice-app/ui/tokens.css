@@ -731,6 +731,45 @@
   --modal-action-combo-width: 365px;
   --modal-action-button-width: 57px;
   --modal-action-footer-inset: 22px;
+  /* 모달 전수 매칭 배치 10: BASE 가져오기(450×287), BOARD 차트 데이터 편집(651×518), 공통 내보내기(700×452). */
+  --modal-import-dialog-width: 450px;
+  --modal-import-dialog-height: 287px;
+  --modal-import-field-width: 303px;
+  --modal-import-field-indent: 14px;
+  --modal-import-button-width: 64px;
+  --modal-import-padding-x: 18px;
+  --modal-import-padding-bottom: 20px;
+  --modal-chart-dialog-width: 651px;
+  --modal-chart-dialog-height: 518px;
+  --modal-chart-pane-width: 611px;
+  --modal-chart-pane-inset: 19px;
+  --modal-chart-top-height: 31px;
+  --modal-chart-data-height: 399px;
+  --modal-chart-footer-height: 62px;
+  --modal-chart-footer-bottom: 16px;
+  --modal-chart-footer-gap: 14px;
+  --modal-chart-button-width: 50px;
+  --modal-chart-cell-width: 112px;
+  --modal-chart-row-height: 24px;
+  --modal-export-dialog-width: 700px;
+  --modal-export-dialog-height: 452px;
+  --modal-export-side-width: 220px;
+  --modal-export-main-width: 450px;
+  --modal-export-browser-height: 300px;
+  --modal-export-browser-top: 10px;
+  --modal-export-row-top-gap: 11px;
+  --modal-export-row-gap: 2px;
+  --modal-export-label-width: 50px;
+  --modal-export-field-width: 617px;
+  --modal-export-col-name: 223px;
+  --modal-export-col-ext: 147px;
+  --modal-export-col-kind: 80px;
+  --modal-export-divider-gap: 6px;
+  --modal-export-footer-height: 44px;
+  --modal-export-inset: 14px;
+  --modal-export-button-width: 70px;
+  --modal-export-button-gap: 8px;
+
   /* 모달 전수 매칭 배치 11(PD-596): 포맷별 찾기 창(참조 storyboardc/nib 실측).
      Word 486×352, Sheet 496×322, Slide 540×216(찾기)/540×280(바꾸기), PDF 366×174. */
   --modal-find-legacy-width: 380px;

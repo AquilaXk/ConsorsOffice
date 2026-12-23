@@ -460,6 +460,37 @@
 /* Hidden elements stay hidden after the layout display rules. */
 #find-dialog.find-dialog [hidden], #find-dialog[data-find-layout] [hidden], #find-dialog[data-find-layout] .find-body .custom-select[hidden] { display: none; }
 /* Word modal dialogs matched to the reference geometry (PD-581): 책갈피, 줄 번호, 단락의 첫 문자 장식. */
+/* 모달 전수 매칭 배치 10: 공통 내보내기 창을 저장 창 구조(700×452, 왼쪽 목록 220×300, 오른쪽 표 450×300,
+   아래 문서 이름·문서 형식 617×24, 단추 70×24)에 맞춘다. */
+#export-dialog { width: min(var(--modal-export-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#export-dialog .export-wrap { width: 100%; height: var(--modal-export-dialog-height); display: grid; grid-template-rows: var(--dialog-title-height) minmax(0, 1fr) var(--modal-export-footer-height); }
+#export-dialog .export-body { display: flex; flex-direction: column; box-sizing: border-box; padding: var(--modal-export-browser-top) var(--modal-export-inset) 0; }
+#export-dialog .export-browser { display: grid; grid-template-columns: var(--modal-export-side-width) var(--modal-export-main-width); flex: 0 0 var(--modal-export-browser-height); height: var(--modal-export-browser-height); min-width: 0; }
+#export-dialog .export-cats, #export-dialog .export-formats { box-sizing: border-box; height: 100%; min-width: 0; overflow-y: auto; border: 1px solid var(--color-border); background: var(--color-surface); }
+#export-dialog .export-cats { border-right: 0; }
+#export-dialog .export-cat { display: flex; align-items: center; height: var(--control-height-sm); padding: 0 var(--space-4); color: var(--color-text); font-size: var(--font-size-base); cursor: pointer; }
+#export-dialog .export-cat:hover { background: var(--ui-hover); }
+#export-dialog .export-cat[aria-selected="true"] { background: var(--ui-selected); color: var(--accent-strong); font-weight: 700; }
+#export-dialog .export-format-rows { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--font-size-base); }
+#export-dialog .export-col-name { width: var(--modal-export-col-name); }
+#export-dialog .export-col-ext { width: var(--modal-export-col-ext); }
+#export-dialog .export-col-kind { width: var(--modal-export-col-kind); }
+#export-dialog .export-format-rows th { box-sizing: border-box; height: var(--control-height-sm); padding: 0 var(--space-3); border-bottom: 1px solid var(--color-border); background: var(--ui-bg-light); color: var(--ui-text-muted); font-size: var(--font-size-sm); font-weight: 700; text-align: left; }
+#export-dialog .export-format-rows td { box-sizing: border-box; height: var(--control-height-sm); padding: 0 var(--space-3); border-bottom: 1px solid var(--ui-border-light); color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#export-dialog .export-pick { cursor: pointer; }
+#export-dialog .export-pick:hover td { background: var(--ui-hover); }
+#export-dialog .export-pick[aria-selected="true"] td { background: var(--ui-selected); color: var(--accent-strong); font-weight: 700; }
+#export-dialog .export-row { box-sizing: border-box; width: 100%; height: var(--control-height-sm); margin: 0; padding-left: var(--space-1); gap: 0; }
+#export-dialog .export-row-name { margin-top: var(--modal-export-row-top-gap); }
+#export-dialog .export-row-format { margin-top: var(--modal-export-row-gap); }
+#export-dialog .export-row .dialog-label { width: var(--modal-export-label-width); min-width: var(--modal-export-label-width); text-align: left; }
+#export-dialog .export-row .dialog-text-input, #export-dialog .export-row .custom-select { flex: 1 1 auto; width: auto; min-width: 0; }
+#export-dialog .export-divider { flex: 0 0 1px; height: 0; margin-top: var(--modal-export-divider-gap); border-top: 1px solid var(--color-border); }
+#export-dialog .export-footer { display: flex; align-items: flex-end; justify-content: flex-end; box-sizing: border-box; height: var(--modal-export-footer-height); gap: var(--modal-export-button-gap); padding: 0 var(--modal-export-inset) var(--space-5); }
+#export-dialog .export-footer .dialog-btn { box-sizing: border-box; width: var(--modal-export-button-width); min-width: 0; padding: 0; }
+#export-dialog-status { margin: 0 auto 0 0; color: var(--ui-danger); font-size: var(--font-size-sm); line-height: var(--control-height-sm); }
+#export-dialog-status:empty { display: none; }
+
 #doc-bookmark-dialog { width: min(var(--modal-bm-dialog-width), calc(100vw - 32px)); }
 #doc-bookmark-dialog .dialog-body { padding: var(--space-6) var(--modal-bm-padding-right) var(--space-6) var(--modal-bm-padding-left); }
 #doc-bookmark-dialog .dialog-footer { padding-right: var(--modal-bm-padding-right); }

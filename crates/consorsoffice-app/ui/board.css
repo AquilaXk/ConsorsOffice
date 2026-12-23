@@ -308,6 +308,31 @@
   min-width: 0;
   width: auto;
 }
+/* 모달 전수 매칭 배치 10: BOARD 차트 데이터 편집(PD-595). 참조 창 651×518, 표 611×399, 단추 50×24. */
+#board-chart-dialog { width: min(var(--modal-chart-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#board-chart-dialog .dialog-wrap { box-sizing: border-box; width: 100%; height: var(--modal-chart-dialog-height); display: grid; grid-template-rows: var(--dialog-title-height) minmax(0, 1fr) var(--modal-chart-footer-height); }
+#board-chart-dialog .board-chart-body { display: flex; flex-direction: column; box-sizing: border-box; min-height: 0; margin: 0 var(--modal-chart-pane-inset); padding: 0; overflow: hidden; }
+#board-chart-dialog .board-chart-top { flex: 0 0 var(--modal-chart-top-height); display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: 0; }
+.board-chart-caption { flex: 0 0 auto; white-space: nowrap; color: var(--color-text); font-size: var(--font-size-sm); }
+#board-chart-dialog #board-chart-type,
+#board-chart-dialog [data-select-id="board-chart-type"] { flex: 0 0 auto; width: auto; min-width: 0; }
+#board-chart-dialog #board-chart-title { flex: 1 1 auto; width: auto; min-width: 0; }
+#board-chart-dialog .board-chart-top .dialog-btn { flex: 0 0 auto; min-width: 0; padding: 0 var(--space-3); }
+#board-chart-dialog .board-chart-compat[hidden] { display: none; }
+#board-chart-data { flex: 0 0 var(--modal-chart-data-height); width: 100%; height: var(--modal-chart-data-height); box-sizing: border-box; overflow: auto; border: 1px solid var(--ui-border-light); background: var(--ui-surface); --board-chart-series-count: 1; }
+.board-chart-data-head, .board-chart-data-row { display: grid; grid-template-columns: 128px repeat(var(--board-chart-series-count, 1), minmax(var(--modal-chart-cell-width), 1fr)); }
+.board-chart-data-head { position: sticky; top: 0; z-index: 1; background: var(--ui-bg-light); }
+.board-chart-data-corner, .board-chart-data-headcell, .board-chart-data-namecell, .board-chart-data-valuecell { box-sizing: border-box; min-width: 0; height: var(--modal-chart-row-height); border-right: 1px solid var(--ui-border-light); border-bottom: 1px solid var(--ui-border-light); background: var(--ui-surface); }
+.board-chart-data-headcell, .board-chart-data-corner { background: var(--ui-bg-light); color: var(--ui-text-muted); font-size: var(--font-size-base); font-weight: 700; }
+.board-chart-data-corner { display: flex; align-items: center; padding: 0 var(--space-2); }
+.board-chart-data-namecell { background: var(--ui-bg-light); }
+#board-chart-data .board-chart-cell { box-sizing: border-box; width: 100%; height: var(--modal-chart-row-height); margin: 0; padding: 0 var(--space-2); border: 0; border-radius: 0; background: transparent; color: var(--ui-text); font-size: var(--font-size-base); text-align: left; }
+#board-chart-data .board-chart-data-value { text-align: right; font-variant-numeric: tabular-nums; }
+#board-chart-data .board-chart-cell:focus { outline: 1px solid var(--color-focus-border); outline-offset: -1px; background: var(--ui-surface); box-shadow: none; }
+#board-chart-dialog .dialog-footer { display: flex; align-items: flex-end; justify-content: flex-end; box-sizing: border-box; height: var(--modal-chart-footer-height); gap: var(--modal-chart-footer-gap); padding: 0 var(--modal-chart-pane-inset) var(--modal-chart-footer-bottom); }
+#board-chart-dialog .dialog-footer .dialog-btn { box-sizing: border-box; width: var(--modal-chart-button-width); min-width: 0; padding: 0; }
+#board-chart-status { margin: 0 auto 0 0; color: var(--ui-danger); font-size: var(--font-size-sm); line-height: var(--control-height-sm); }
+#board-chart-status:empty { display: none; }
 
 .dialog-kv {
   display: grid;

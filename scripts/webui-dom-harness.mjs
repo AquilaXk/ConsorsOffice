@@ -484,6 +484,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/consorsoffice-app/ui/base-import.js",
   "../crates/consorsoffice-app/ui/base-studio.js",
   "../crates/consorsoffice-app/ui/board-router.js",
+  "../crates/consorsoffice-app/ui/board-chart-editor.js",
   "../crates/consorsoffice-app/ui/board-style-bar.js",
   "../crates/consorsoffice-app/ui/board-studio.js",
   "../crates/consorsoffice-app/ui/base-board-host.js",

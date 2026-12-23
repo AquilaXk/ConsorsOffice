@@ -10253,3 +10253,16 @@
 - **재사용 판단 (구현 원칙 3단계)** 시험 데이터와 계약 검사만 더하므로 크레이트·이식 대상이 없다. 저장소의 실제 표본과 이미 설치된 프로그램 출력을 그대로 썼다.
 - **Verified by** `cargo test -p consorsoffice-formats --test rtf_af_context_pd380`, `node --test scripts/test-doc-rtf-font-parity.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
 - **Revisit when** 한국어판 Word 실제 파일 표본이나 다른 버전 오픈소스 워드프로세서의 RTF 출력을 확보할 때.
+## PD-622: 글꼴 대화상자 문구 근거 — 탭 접근 키 적용과 남은 문구 계약 고정
+
+- **Status** Implemented (QA 요청 2026-12-24). UI: `crates/consorsoffice-app/ui/index.html`. 시험: `scripts/test-webui-doc-font-wording-pd622.mjs`, `scripts/node-test-weights.json`. 문서: `docs/{parity/doc.md,policy-decisions.md}`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`에 남은 글꼴 대화상자 문구 항목은 공식 한국어 도움말에서 항목 목록을 찾지 못해 접근 키 글자, 밑줄 스타일·강조점 목록의 낱말과 순서, `굵게 기울임꼴`, 미리 보기 아래 글꼴 종류 줄을 미확정으로 두고 있었다. 이번에 공식 한국어 화면 읽기 프로그램 도움말(`use-a-screen-reader-to-insert-and-change-text-in-word`)을 다시 대조해 데스크톱 글꼴 대화상자의 접근 키를 확인했다.
+- **Decision (`PD-622`)**
+  1. **확인한 접근 키**: 공식 한국어 화면 읽기 프로그램 도움말은 글꼴 `Alt+F`, 글꼴 스타일 `Alt+Y`, 글꼴 크기 `Alt+S`, 글꼴 색 `Alt+C`, 밑줄 스타일 `Alt+U`, 밑줄 색 `Alt+I`, 취소선 `Alt+K`, 이중 취소선 `Alt+L`, 위 첨자 `Alt+P`, 아래 첨자 `Alt+B`, 작은 대문자 `Alt+M`, 모두 대문자 `Alt+A`, 숨김 `Alt+H`, 기본값으로 설정 `Alt+D`, 텍스트 효과 `Alt+E`, 글꼴 탭 `Alt+N`, 고급 탭 `Alt+V`를 싣는다. 기존 컨트롤의 `data-accesskey`는 이 목록과 모두 같았고, 빠져 있던 두 탭 `#doc-font-tab-font`·`#doc-font-tab-advanced`에 `n`·`v`를 더해 열린 탭에서 `Alt+N`·`Alt+V`가 탭과 패널을 바꾸게 했다(탭 글자는 그대로라 화면 변화 없음).
+  2. **근거 없음 판정 유지**: 공식 한국어 도움말은 항목 목록을 싣지 않는다. 다시 검색한 공식 한국어 화면 읽기 프로그램 도움말(텍스트 삽입·변경, 특정 서식 텍스트 찾기), 바로 가기 키, 밑줄 긋기, 취소선·텍스트 효과, 기본 글꼴 변경, 글꼴 추가·최신 글꼴 선택기·문서 서식 지정 문서에도 밑줄 스타일 18개와 순서, 강조점 5개와 순서, 글꼴 스타일 4개(`보통`·`기울임꼴`·`굵게`·`굵게 기울임꼴`), `한글 글꼴(T)`의 접근 키 글자 `T`, `강조점(·)`의 키 표기, 미리 보기 아래 글꼴 종류 설명 줄 문구는 없었다. 근거 없는 문구를 지어내지 않고 현재 문구를 그대로 둔다.
+  3. **계약 시험**: `scripts/test-webui-doc-font-wording-pd622.mjs`가 글꼴 탭 라벨 순서, 글꼴 스타일·밑줄 스타일·강조점 목록의 값과 낱말·순서, 미리 보기 설명 줄, 확인된 접근 키와 두 탭 키 동작, 미확정으로 남은 `T`와 `강조점(·)` 표기를 고정한다. 패리티 행은 `일부`를 유지하고 근거 열과 메모에 PD-622을 더했다.
+- **Why** 접근 키는 공식 한국어 도움말로 확인된 것은 적용하고, 확인하지 못한 낱말은 추측으로 바꾸지 않되 회귀하지 않도록 시험에 못박아 후속 근거가 생겼을 때 바꿀 자리를 분명히 한다.
+- **Trade-offs** 두 탭의 접근 키는 공식 도움말에 있는 키지만 탭 글자에 `(N)`·`(V)` 표시를 넣지 않아 화면에는 보이지 않는다(`Alt+N`·`Alt+V`로 동작). `한글 글꼴(T)`·`강조점(·)`의 키 표기와 나머지 목록·설명 줄 문구는 공식 한국어 근거가 생길 때까지 현재 값이 남는다.
+- **Alternatives rejected** 공식 근거 없이 `굵게 기울임꼴`을 `굵은 기울임꼴`로 바꾸기, 밑줄 스타일·강조점 이름을 영문 낱말 번역으로 지어내기, 웹 화면이 알 수 없는 글꼴 종류(`TrueType`·`OpenType`)를 미리 보기 아래에 단정해 적기, 탭 글자에 표시를 더해 화면을 바꾸기.
+- **Verified by** `node --test scripts/test-webui-doc-font-wording-pd622.mjs`, 관련 글꼴 시험(`test-webui-doc-font-official.mjs` 등), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
+- **Revisit when** 공식 한국어 도움말이나 실제 화면에서 밑줄 스타일·강조점 목록, 글꼴 스타일 이름, `한글 글꼴`·`강조점` 접근 키, 미리 보기 아래 글꼴 종류 설명 줄을 확인할 때.

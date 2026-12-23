@@ -6,7 +6,7 @@
   "rustToolchain": "1.93.1",
   "wasmPackVersion": "0.14.0",
   "wasmOptVersion": "117 (version_117)",
-  "rustflags": "--remap-path-prefix=/Volumes/MACSSD/Projects/GitProjects/easyoffice/.worktrees/rhwp-v093/third_party/rhwp=/build/rhwp --remap-path-prefix=/Users/aquila/.cargo=/build/cargo --remap-path-prefix=/Users/aquila/.rustup=/build/rustup --remap-path-prefix=/private/var/folders/3n/v39pn8gd3n19zcnfw832fl1m0000gn/T/opencode/rhwp-wasm-target093=/build/target",
+  "rustflags": "--remap-path-prefix=/build/rhwp-src=/build/rhwp --remap-path-prefix=/Users/aquila/.cargo=/build/cargo --remap-path-prefix=/Users/aquila/.rustup=/build/rustup --remap-path-prefix=/private/var/folders/3n/v39pn8gd3n19zcnfw832fl1m0000gn/T/opencode/rhwp-wasm-target093=/build/target",
   "buildCommand": "CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_PANIC=abort RUSTFLAGS=<rustflags> wasm-pack build --target web --release -- --no-default-features --features console_error_panic_hook,wasm-api (cwd: third_party/rhwp)",
   "localPatches": [
     {

@@ -176,6 +176,65 @@ test("the table dimensions survive a section block's save and open data attribut
   assert.equal(block.dataset.eoColColumns, undefined);
 });
 
+test("four columns show only their rows in the twelve-row table and save every width and gap", async () => {
+  const h = await createRunHarness([p("가"), p("나")]);
+  await run(h, "layout-columns");
+  setValue(h, "doc-col-count", "4");
+  const rows = byId(h, "doc-col-dims-body").children;
+  assert.equal(rows.length, 12);
+  assert.deepEqual(Array.from(rows, (tr) => tr.hidden), [false, false, false, false, ...Array(8).fill(true)]);
+  for (const [i, w, g] of [[1, 31.5, 4.2], [2, 44, 5], [3, 52.5, 6.3], [4, 61, 7]]) {
+    setValue(h, "doc-col-width-" + i, String(w));
+    setValue(h, "doc-col-spacing-" + i, String(g));
+  }
+  await click(h, "btn-doc-col-ok");
+  assert.equal(h.editor.style.columnCount, "4");
+  assert.equal(h.editor.style.gridTemplateColumns, "31.5fr 44fr 52.5fr 61fr");
+  assert.equal(h.editor.style.getPropertyValue("--col-w4"), "61fr");
+  const widthsTwips = [31.5, 44, 52.5, 61].map(twips);
+  const gapsTwips = [4.2, 5, 6.3, 7].map(twips);
+  const saved = meta(h);
+  assert.deepEqual(saved.docColumnWidths, widthsTwips);
+  assert.deepEqual(saved.docColumnGaps, gapsTwips);
+  assert.equal(blocksOf(h)[0].columns, undefined, "whole-document columns live in the document meta, not a section block");
+  assert.deepEqual(h.host.__CONSORSOFFICE_DOC_WORD_COLUMNS__.columnsOf(h.editor).widthsMm, [31.5, 44, 52.5, 61]);
+});
+
+test("이 지점부터 at the first paragraph keeps later and preceding section break kinds", async () => {
+  const h = await createRunHarness([p("첫째"), p("둘째"), p("셋째")]);
+  const [p1, p2, p3] = h.editor.children;
+  p3.dataset.eoSectionBreak = "evenPage";
+  await caretIn(h, p1);
+  await run(h, "layout-columns");
+  setValue(h, "doc-col-count", "3");
+  setValue(h, "doc-col-width-1", "40");
+  setValue(h, "doc-col-width-2", "42");
+  setValue(h, "doc-col-width-3", "44");
+  setValue(h, "doc-col-spacing-1", "6");
+  setValue(h, "doc-col-spacing-2", "6");
+  setValue(h, "doc-col-spacing-3", "6");
+  byId(h, "doc-col-apply-to").value = "point";
+  await click(h, "btn-doc-col-ok");
+  for (const block of [p1, p2, p3]) {
+    assert.equal(block.dataset.eoColWidths, [40, 42, 44].map(twips).join(","));
+  }
+  assert.equal(p1.dataset.eoSectionBreak, undefined, "there is no preceding block to break");
+  assert.equal(p3.dataset.eoSectionBreak, "evenPage", "the later section break keeps its kind");
+
+  const h2 = await createRunHarness([p("앞"), p("본"), p("끝")]);
+  const [q1, q2, q3] = h2.editor.children;
+  q1.dataset.eoSectionBreak = "nextPage";
+  await caretIn(h2, q2);
+  await run(h2, "layout-columns");
+  setValue(h2, "doc-col-count", "3");
+  byId(h2, "doc-col-apply-to").value = "point";
+  await click(h2, "btn-doc-col-ok");
+  assert.equal(q1.dataset.eoSectionBreak, "nextPage", "a break already before the caret keeps its kind");
+  assert.equal(q1.dataset.eoCols, undefined);
+  assert.equal(q2.dataset.eoCols, "3,1,720");
+  assert.equal(q3.dataset.eoCols, q2.dataset.eoCols);
+});
+
 test("width and gap boxes show mm inside the stepper box and step from the buttons beside it", async () => {
   const h = await createRunHarness([p("가")]);
   await run(h, "layout-columns");

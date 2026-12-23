@@ -16,19 +16,13 @@ use super::operations_ext::{
     parse_slide_transition, validate_base_or_board_op, validate_extended_sheet_op,
 };
 use super::types::{
-    is_valid_a1_coord, is_valid_range_ref, parse_bounded_range, ChartLegend, ChartType,
-    CopilotCommand, CopilotLocation, CopilotModule, CopilotOperation, CopilotRunRequest, DocBlock,
-    DocCharFormat, DocParaFormat, DocReplacement, DocTableOperation, SheetWriteCell,
+    is_valid_a1_coord, is_valid_hex_color, is_valid_range_ref, parse_bounded_range, ChartLegend,
+    ChartType, CopilotCommand, CopilotLocation, CopilotModule, CopilotOperation, CopilotRunRequest,
+    DocBlock, DocCharFormat, DocParaFormat, DocReplacement, DocTableOperation, SheetWriteCell,
     MAX_CHART_HEIGHT, MAX_CHART_SERIES, MAX_CHART_TITLE_CHARS, MAX_CHART_WIDTH,
     MAX_DOC_APPEND_BLOCKS, MAX_DOC_TABLE_COLS, MAX_DOC_TABLE_ROWS, MAX_LLM_LOCATIONS,
     MAX_LLM_OPERATIONS, MAX_PROMPT_CONTEXT_BYTES, MAX_SHEET_WRITE_CELLS, MAX_SLIDES,
     MAX_SLIDE_BULLETS, MIN_CHART_HEIGHT, MIN_CHART_WIDTH,
-    is_valid_a1_coord, is_valid_hex_color, is_valid_range_ref, parse_bounded_range, ChartLegend,
-    ChartType, CopilotCommand, CopilotLocation, CopilotModule, CopilotOperation, CopilotRunRequest,
-    DocBlock, DocReplacement, SheetWriteCell, MAX_CHART_HEIGHT, MAX_CHART_SERIES,
-    MAX_CHART_TITLE_CHARS, MAX_CHART_WIDTH, MAX_DOC_APPEND_BLOCKS, MAX_DOC_TABLE_COLS,
-    MAX_DOC_TABLE_ROWS, MAX_LLM_LOCATIONS, MAX_LLM_OPERATIONS, MAX_PROMPT_CONTEXT_BYTES,
-    MAX_SHEET_WRITE_CELLS, MAX_SLIDES, MAX_SLIDE_BULLETS, MIN_CHART_HEIGHT, MIN_CHART_WIDTH,
 };
 
 const MAX_PDF_MARKUP_CHARS: usize = 200;

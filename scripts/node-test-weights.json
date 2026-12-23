@@ -55,6 +55,7 @@
   "test-hwp-clipboard-cut.mjs": 1,
   "test-hwp-cross-ref-parity.mjs": 1,
   "test-hwp-document-info-pd564.mjs": 4,
+  "test-hwp-distribute-doc-parity.mjs": 1,
   "test-hwp-extensions-pd431.mjs": 6,
   "test-hwp-font-authoring-policy.mjs": 1,
   "test-hwp-new-tab-parity.mjs": 1,

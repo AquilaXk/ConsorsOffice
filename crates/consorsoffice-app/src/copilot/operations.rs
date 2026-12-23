@@ -455,14 +455,11 @@ fn parse_opt_u8(
 
 fn parse_hex_color(raw: &str) -> Option<String> {
     let s = raw.trim();
-    let (body, expand) = if let Some(rest) = s.strip_prefix('#') {
-        if rest.len() == 6 {
-            (rest, false)
-        } else if rest.len() == 3 {
-            (rest, true)
-        } else {
-            return None;
-        }
+    let rest = s.strip_prefix('#')?;
+    let (body, expand) = if rest.len() == 6 {
+        (rest, false)
+    } else if rest.len() == 3 {
+        (rest, true)
     } else {
         return None;
     };

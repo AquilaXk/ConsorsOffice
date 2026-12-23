@@ -36,7 +36,7 @@
 | 삽입 | 날짜 및 시간 | 날짜 및 시간… | 같음 | ui/doc-word-fields.js, PD-399 | |
 | 삽입 | 수식 | — | 없음 | PD-399 | QA 지시로 하지 않음 |
 | 삽입 | 링크 | 링크 | 같음 | ui/doc-link.js | |
-| 삽입 | 북마크 | 북마크… | 같음 | ui/doc-word-fields.js, PD-399 | ⌥⌘B |
+| 삽입 | 북마크 | 북마크… | 같음 | ui/doc-word-fields.js, native_menu/layout/pages.rs, native_menu/items_pages.rs, ui/index.html, ui/ribbon-catalog.js, scripts/test-pages-native-bar-pd646.mjs, PD-399, PD-646 | ⌥⌘B. 네이티브 막대 순서·가속기와 웹 바인딩을 소스 계약 시험으로 고정했고 macOS 실기기 화면은 미확인 |
 | 삽입 | 각주·미주 | 각주·미주 | 같음 | ui/doc-notes-ui.js | |
 | 삽입 | 목차 | ≠ 목차 ▸ 문서·섹션·다음 항목으로 이동 (목차 업데이트 병행) | 같음 | ui/doc-toc.js, ui/pages-toc-sidebar.js, native_menu/layout/pages.rs, PD-478, PD-492 | 공식 설명서의 `삽입 ▸ 목차 ▸ 문서·섹션·다음 항목으로 이동`, 왼쪽 사이드바 `목차` 탭(`편집`·`목차 삽입`), 포맷 사이드바 `목차` 탭(범위·제목 수준·페이지 번호)과 `목차 업데이트`를 제공한다(출처 73). 중복 `보기 ▸ 문서 개요…`·`삽입 ▸ 자동 목차 생성`은 Pages 메뉴에서 제거했다 |
 | 삽입 | 머리말·꼬리말 | 머리말·꼬리말 | 같음 | ui/doc-page-frame.js | |
@@ -49,8 +49,8 @@
 | 삽입 | 주석(메모) | 주석 추가 | 같음 | ui/doc-notes.js, PD-399 | `⇧⌘K`는 코파일럿 키와 겹쳐 묶지 않음 |
 | 포맷 ▸ 글꼴 | 볼드체·이탤릭체·밑줄체 | 같은 이름 | 같음 | PD-399 | |
 | 포맷 ▸ 글꼴 | 취소선 | 취소선 | 같음 | ui/doc-runs-ui.js | |
-| 포맷 ▸ 글꼴 | 서체 윈도우 | 서체 윈도우 | 같음 | ui/doc-font-dialog.js, PD-399 | ⌘T |
-| 포맷 ▸ 글꼴 | 하이라이트 | 하이라이트 | 같음 | ui/pages-commands.js, PD-399 | ⇧⌘H |
+| 포맷 ▸ 글꼴 | 서체 윈도우 | 서체 윈도우 | 같음 | ui/doc-font-dialog.js, native_menu/layout/pages.rs, native_menu/items_pages.rs, ui/index.html, ui/ribbon-catalog.js, scripts/test-pages-native-bar-pd646.mjs, PD-399, PD-646 | ⌘T. 네이티브 막대 순서·가속기와 웹 바인딩을 소스 계약 시험으로 고정했고 macOS 실기기 화면은 미확인 |
+| 포맷 ▸ 글꼴 | 하이라이트 | 하이라이트 | 같음 | ui/pages-commands.js, native_menu/layout/pages.rs, native_menu/items_pages.rs, ui/index.html, ui/ribbon-catalog.js, scripts/test-pages-native-bar-pd646.mjs, PD-399, PD-646 | ⇧⌘H. 네이티브 막대 순서·가속기와 웹 바인딩을 소스 계약 시험으로 고정했고 macOS 실기기 화면은 미확인 |
 | 포맷 ▸ 글꼴 | 대문자 ▸ 없음·모두 대문자·작은 대문자·첫 글자만 대문자 | 같은 이름 | 같음 | ui/pages-commands.js | `.pages` 저장 때 경고 |
 | 포맷 ▸ 글꼴 | 텍스트 색상·서체 크기 | 텍스트 색상·서체 크기 | 같음 | ui/pages-ui.js | |
 | 포맷 ▸ 글꼴 | 기준선(위 첨자·아래 첨자) | 위 첨자·아래 첨자 | 같음 | ui/doc-runs-ui.js | |
@@ -81,8 +81,8 @@
 | 보기 | 목차 보기 | 목차 보기 | 같음 | ui/pages-toc-sidebar.js, ui/pages-thumbs.js, PD-478 | 공식 설명서(출처 73)의 왼쪽 사이드바 `목차` 탭(`보기 ▸ 목차 보기`, 제목 클릭 이동·`편집` 수준 선택·`목차 삽입`)과 포맷 사이드바 `목차` 탭을 구현했다 |
 | 보기 | 눈금자 보기 | 눈금자 보기 | 같음 | ui/index.html, ui/ribbon-catalog.js, ui/pages-commands.js, ui/ribbon-tabs.js, native_menu/items_pages.rs, PD-571 | 가로·세로 눈금자를 함께 켜고 끈다(기본 숨김). 보기 메뉴·명령 검색·상태 표시줄·`⌘R`(Ctrl+R, 데스크톱 앱만)이 같은 상태를 쓴다 |
 | 보기 | 레이아웃 보기 | 레이아웃 보기 | 같음 | ui/doc-object-layer.js, ui/content.css, PD-471 | 공식 이름 확인(출처 97). 본문·머리글·바닥글·표·개체 경계선 안내(`pages-layout-view`)를 토글한다 |
-| 보기 | 보이지 않는 요소 보기 | 보이지 않는 요소 보기 | 같음 | ui/doc-status-text.js, PD-399 | ⇧⌘I |
-| 보기 | 단어 수 보기 | 단어 수 보기 | 같음 | ui/doc-word-count.js, PD-399 | ⇧⌘W |
+| 보기 | 보이지 않는 요소 보기 | 보이지 않는 요소 보기 | 같음 | ui/doc-status-text.js, native_menu/layout/pages.rs, native_menu/items_pages.rs, ui/index.html, ui/ribbon-catalog.js, scripts/test-pages-native-bar-pd646.mjs, PD-399, PD-646 | ⇧⌘I. 네이티브 막대 순서·가속기와 웹 바인딩을 소스 계약 시험으로 고정했고 macOS 실기기 화면은 미확인 |
+| 보기 | 단어 수 보기 | 단어 수 보기 | 같음 | ui/doc-word-count.js, native_menu/layout/pages.rs, native_menu/items_pages.rs, ui/index.html, ui/ribbon-catalog.js, scripts/test-pages-native-bar-pd646.mjs, PD-399, PD-646 | ⇧⌘W. 네이티브 막대 순서·가속기와 웹 바인딩을 소스 계약 시험으로 고정했고 macOS 실기기 화면은 미확인 |
 | 보기 | 확대/축소 | ≠ 확대·축소·한 페이지·페이지 맞추기·페이지 너비에 맞추기·100% | 같음 | ui/zoom-range.js, ui/pages-ui.js, native_menu/layout/pages.rs, PD-490 | 한글 용어 누출(`쪽 맞춤·폭 맞춤`)을 Pages 공식 용어(`페이지 맞추기·페이지 너비에 맞추기`)로 웹과 macOS 네이티브 메뉴에서 모두 치환했다 |
 | 보기 | 도구 막대 사용자화 | ≠ 도구 상자 라벨 표시 | 범위 밖 | PD-399, PD-562 | 공식 설명서에 대조할 도구 막대 사용자화 화면이 없고, Pages 도구 막대는 고정 구성으로 둔다 |
 | 보기 | 포맷 속성 | 포맷 속성 | 같음 | ui/pages-ui.js | 포맷 사이드바 열기 |

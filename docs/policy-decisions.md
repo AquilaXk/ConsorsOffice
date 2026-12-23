@@ -10592,3 +10592,17 @@
 - **Alternatives rejected** 근거 없이 `더 보기`로 바꾸기(설명서 미확인 이름을 확정처럼 적용), 다른 앱의 대소문자 변환 이름(`모두 대문자로` 등) 차용(공식 근거 아님), 웹 검색으로 외부 화면 수집(범위 밖), 근거 없이 `≠?`를 `같음` 문구 일치로 올리기(거짓 확정), 구현이 이미 있으므로 시험 없이 두기(후속 변경 때 표류).
 - **Verified by** `node --test scripts/test-pages-wording-pd645.mjs`, `cargo test -p consorsoffice-desktop native_menu`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
 - **Revisit when** QA가 한국어판 Pages 실제 화면에서 두 곳의 이름을 확인하거나 추적 파일에 공식 한국어 문자열 근거가 생길 때. 그때 웹·네이티브·시험·패리티 표를 함께 고친다. 동시 작업 중인 다른 브랜치가 같은 다음 번호를 쓸 수 있다.
+## PD-646: macOS Pages 네이티브 막대 순서와 다섯 단축키 소스 계약 고정
+
+- **Status** Verified by source contract (QA 요청 2026-12-24). 근거: `crates/consorsoffice-desktop/src/native_menu/{layout/pages.rs,items_pages.rs,layout.rs,native_menu.rs}`, `crates/consorsoffice-app/ui/{index.html,ribbon-catalog.js,pages-commands.js,shell-chrome.js}`, `docs/keyboard-shortcuts.md`, `docs/parity/pages.md`, 시험: `scripts/test-pages-native-bar-pd646.mjs`, 보고서: `.scratch/report-pages-native-pd399.md`. 상태: 시각 변경 없음, macOS 실기기 GUI 미실행·미확인(main push·PR 안 함).
+- **Context** `TODO.md`의 macOS 실기기(PD-399) 항목은 Pages 창의 네이티브 막대 순서와 `⌘T`·`⇧⌘H`·`⌥⌘B`·`⇧⌘W`·`⇧⌘I` 표기를 실기기에서 확인하는 일이었다. 해당 기능과 단축키는 PD-399·PD-400·PD-571에서 이미 구현되었고, 이 환경에서는 GUI 앱을 띄워 실기기 화면을 확인할 수 없다.
+- **Decision (`PD-646`)**
+  1. **중복 구현 없음**: Pages 창의 네이티브 막대와 다섯 단축키는 이미 `layout/pages.rs`·`items_pages.rs`·`ribbon-catalog.js`·`index.html`에 연결되어 있다. 새 기능·문구·키 변경은 하지 않았다.
+  2. **막대 순서 계약**: `layout/pages.rs`의 `PAGES`는 `ConsorsOffice`·`파일`·`편집`·`삽입`·`포맷`·`정렬`·`보기`·`도구`·`윈도우`·`도움말` 순서이고, 다섯 키 항목의 위치는 `포맷`의 `서체 윈도우`→`하이라이트`, `삽입`의 `링크`→`북마크…`→`날짜 및 시간…`, `보기` 끝의 `보이지 않는 요소 보기`→`단어 수 보기`다. 별도 `표` 메뉴는 없고 `표`는 `포맷` 하위 메뉴다.
+  3. **단축키 표기 계약**: `items_pages.rs`의 `label`·`accelerator`는 `format:font-dialog`=`서체 윈도우`/`CmdOrCtrl+T`, `format:highlight`=`하이라이트`/`CmdOrCtrl+Shift+H`, `insert:pages-bookmark`=`북마크…`/`CmdOrCtrl+Alt+B`, `tool:review-stats`=`단어 수 보기`/`CmdOrCtrl+Shift+W`, `view:para-marks`=`보이지 않는 요소 보기`/`CmdOrCtrl+Shift+I`다. `native_menu.rs`는 Pages 창에서 이 두 함수를 쓰고, 웹 메뉴·`ribbon-catalog.js`의 `flavor: "pages"` 바인딩·`pages-commands.js`·`shell-chrome.js` 동작·`docs/keyboard-shortcuts.md` 표가 같은 이름과 키다. `⌘T`·`⇧⌘W`·`⇧⌘I`는 데스크톱 셸 전용(`desktopOnly: true`)이다.
+  4. **패리티 기록**: `docs/parity/pages.md`의 해당 다섯 행은 상태 `같음`을 유지하고 근거에 네이티브 표·웹 메뉴·계약 시험 경로를, 메모에 macOS 실기기 미확인을 적었다.
+- **Why** `TODO.md`의 실기기 항목을 소스에서 확인 가능한 범위까지 회귀 방지로 고정하면 이후 메뉴 순서·키 변경이 표와 시험에서 바로 드러난다. 실기기에서만 확인되는 화면 표시는 확인하지 못한 사실을 그대로 남긴다.
+- **Trade-offs** 실제 macOS 창의 메뉴 순서 표시와 `⌘T`·`⇧⌘H`·`⌥⌘B`·`⇧⌘W`·`⇧⌘I` 키 입력 동작(브라우저 예약 키의 데스크톱 전달 포함)은 여전히 실기기 미확인이다. `TODO.md` 항목은 지우지 않았다.
+- **Alternatives rejected** 구현이 이미 있는데 새 메뉴·키 처리 코드를 다시 쓰기(범위 밖 중복·회귀 위험), 근거 없이 막대 항목 이름이나 순서를 바꾸기, GUI를 실행해 확인했다고 보고하기.
+- **Verified by** `node --test scripts/test-pages-native-bar-pd646.mjs`(4건: 막대 순서·배치, 라벨·가속기, 웹 메뉴·바인딩·동작, 단축키 표·패리티 행·요약 검사), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs <기준> <결과>`. Rust 소스는 바꾸지 않았고 기존 `native_menu` Pages 시험은 그대로 둔다.
+- **Revisit when** macOS 실기기에서 Pages 창의 네이티브 막대 순서와 다섯 키의 화면 표시·동작을 확인할 때. 차이가 나오면 `layout/pages.rs`·`items_pages.rs`·`ribbon-catalog.js`·`docs/keyboard-shortcuts.md`·패리티 행을 함께 고친다.

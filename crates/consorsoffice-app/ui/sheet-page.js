@@ -82,10 +82,19 @@
 
   const marginsOf = (page) => ({ ...NORMAL_MARGINS, ...(page?.margins ?? {}) });
 
+  const HF_SIDES = ["left", "center", "right"];
+  const hfSide = (value) => ({
+    left: String(value?.left ?? ""),
+    center: String(value?.center ?? ""),
+    right: String(value?.right ?? ""),
+  });
+  const hfHasText = (side) => HF_SIDES.some((key) => side[key] !== "");
+
   // The fields of a setup as the dialog shows them (millimetres, text).
   function toFields(page) {
     const m = marginsOf(page);
     const scale = page?.scale ?? { percent: 100 };
+    const hf = page?.headerFooter ?? {};
     return {
       paper: page?.paper === undefined ? DEFAULT_PAPER : page.paper,
       landscape: page?.landscape === true,
@@ -101,6 +110,17 @@
       cols: linesText(page?.titleCols, "col"),
       grid: page?.grid === true,
       headings: page?.headings === true,
+      blackWhite: page?.blackWhite === true,
+      simplePrint: page?.simplePrint === true,
+      memo: page?.memo && page.memo !== "none" ? page.memo : "none",
+      cellError: page?.cellError && page.cellError !== "none" ? page.cellError : "none",
+      pageOrder: page?.pageOrder === "overThenDown" ? "overThenDown" : "downThenOver",
+      hfFirst: hf.firstPageDifferent === true,
+      hfOddEven: hf.oddEvenDifferent === true,
+      headerPreset: hf.headerPreset || "none",
+      footerPreset: hf.footerPreset || "none",
+      header: hfSide(hf.header),
+      footer: hfSide(hf.footer),
     };
   }
 
@@ -140,6 +160,23 @@
     if (area.length > 0) page.printArea = area;
     if (rows.length === 2) page.titleRows = rows;
     if (cols.length === 2) page.titleCols = cols;
+    if (fields.blackWhite) page.blackWhite = true;
+    if (fields.simplePrint) page.simplePrint = true;
+    if (fields.memo && fields.memo !== "none") page.memo = fields.memo;
+    if (fields.cellError && fields.cellError !== "none") page.cellError = fields.cellError;
+    if (fields.pageOrder === "overThenDown") page.pageOrder = "overThenDown";
+    const header = hfSide(fields.header);
+    const footer = hfSide(fields.footer);
+    const hf = {};
+    if (fields.hfFirst) hf.firstPageDifferent = true;
+    if (fields.hfOddEven) hf.oddEvenDifferent = true;
+    const headerPreset = fields.headerPreset || "none";
+    const footerPreset = fields.footerPreset || "none";
+    if (headerPreset !== "none") hf.headerPreset = headerPreset;
+    if (footerPreset !== "none") hf.footerPreset = footerPreset;
+    if (hfHasText(header)) hf.header = header;
+    if (hfHasText(footer)) hf.footer = footer;
+    if (Object.keys(hf).length > 0) page.headerFooter = hf;
     // The manual breaks are not in the dialog; its 확인 keeps them.
     for (const key of ["rowBreaks", "colBreaks"]) if (original?.[key]?.length > 0) page[key] = [...original[key]];
     return { page };
@@ -171,6 +208,52 @@
     const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     const byId = (id) => document.getElementById(id);
     let original = null;
+    const hfEditing = { header: false, footer: false };
+
+    const pad2 = (n) => String(n).padStart(2, "0");
+    function todayText() {
+      const d = new Date();
+      return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    }
+    function timeText() {
+      const d = new Date();
+      return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    }
+    function hfPresetText(which, preset) {
+      const empty = { left: "", center: "", right: "" };
+      if (preset === "page") return { ...empty, center: "1" };
+      if (preset === "pageTotal") return { ...empty, center: "1 / 1" };
+      if (preset === "date") return { ...empty, right: todayText() };
+      if (preset === "time") return { ...empty, right: timeText() };
+      if (preset === "fileName") return { ...empty, right: "통합 문서1" };
+      if (preset === "sheetName") return { ...empty, right: getActiveSheetName() };
+      if (preset === "custom") {
+        return Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-" + which + "-" + side)]));
+      }
+      return empty;
+    }
+    function syncHfPreview() {
+      for (const which of ["header", "footer"]) {
+        const preset = kit.val("sp-" + which + "-preset") || "none";
+        const text = hfPresetText(which, preset);
+        const root = byId("sp-" + which + "-preview-text");
+        if (root) {
+          root.hidden = hfEditing[which];
+          for (const side of HF_SIDES) {
+            const span = root.querySelector('[data-hf-side="' + side + '"]');
+            if (span) span.textContent = text[side] || "";
+          }
+        }
+        const editor = byId("sp-" + which + "-edit");
+        if (editor) editor.hidden = !hfEditing[which];
+        byId("sp-" + which + "-preview")?.classList.toggle("sheet-hf-editing", hfEditing[which]);
+      }
+    }
+    function syncOrderPreview() {
+      const over = kit.checked("sp-order-over");
+      const labels = over ? ["1", "3", "2", "4"] : ["1", "2", "3", "4"];
+      for (let i = 1; i <= 4; i += 1) kit.note("sp-order-n" + i, labels[i - 1]);
+    }
 
     function say(text) {
       const fb = byId("status-command-feedback");
@@ -237,6 +320,23 @@
       kit.setVal("sp-title-cols", f.cols);
       kit.setChecked("sp-grid", f.grid);
       kit.setChecked("sp-headings", f.headings);
+      kit.setChecked("sp-black-white", f.blackWhite);
+      kit.setChecked("sp-simple-print", f.simplePrint);
+      kit.setSelect("sp-memo", f.memo);
+      kit.setSelect("sp-cell-error", f.cellError);
+      kit.setChecked(f.pageOrder === "overThenDown" ? "sp-order-over" : "sp-order-down", true);
+      syncOrderPreview();
+      kit.setChecked("sp-hf-first-page", f.hfFirst);
+      kit.setChecked("sp-hf-odd-even", f.hfOddEven);
+      kit.setSelect("sp-header-preset", f.headerPreset);
+      kit.setSelect("sp-footer-preset", f.footerPreset);
+      for (const side of HF_SIDES) {
+        kit.setVal("sp-header-" + side, f.header[side]);
+        kit.setVal("sp-footer-" + side, f.footer[side]);
+      }
+      hfEditing.header = false;
+      hfEditing.footer = false;
+      syncHfPreview();
       syncScale();
     }
 
@@ -258,6 +358,17 @@
         cols: kit.val("sp-title-cols"),
         grid: kit.checked("sp-grid"),
         headings: kit.checked("sp-headings"),
+        blackWhite: kit.checked("sp-black-white"),
+        simplePrint: kit.checked("sp-simple-print"),
+        memo: kit.val("sp-memo") || "none",
+        cellError: kit.val("sp-cell-error") || "none",
+        pageOrder: kit.checked("sp-order-over") ? "overThenDown" : "downThenOver",
+        hfFirst: kit.checked("sp-hf-first-page"),
+        hfOddEven: kit.checked("sp-hf-odd-even"),
+        headerPreset: kit.val("sp-header-preset") || "none",
+        footerPreset: kit.val("sp-footer-preset") || "none",
+        header: Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-header-" + side)])),
+        footer: Object.fromEntries(HF_SIDES.map((side) => [side, kit.val("sp-footer-" + side)])),
       };
     }
 
@@ -282,6 +393,23 @@
       return step((name) => {
         layoutApi.setPage(name, result.page);
         return "페이지 설정 적용";
+      });
+    }
+
+    function printFromDialog() {
+      const result = fromFields(readFields(), original);
+      if (result.error) {
+        kit.note("sp-status", result.error);
+        return Promise.resolve(false);
+      }
+      kit.closeDialog("sheet-page-dialog");
+      const applied = step((name) => {
+        layoutApi.setPage(name, result.page);
+        return "페이지 설정 적용";
+      });
+      return Promise.resolve(applied).then(() => {
+        host.__CONSORSOFFICE_PRINT_PREVIEW__?.open?.();
+        return true;
       });
     }
 
@@ -373,9 +501,44 @@
     function bind() {
       const bindDialog = () => {
         byId("btn-sheet-page-apply")?.addEventListener("click", () => void apply());
-        for (const tab of document.querySelectorAll("#sheet-page-dialog [data-sp-tab]")) tab.addEventListener("click", () => showPane(tab.dataset.spTab));
+        byId("btn-sheet-page-print")?.addEventListener("click", () => void printFromDialog());
+        const tabList = document.querySelector("#sheet-page-dialog .dialog-tabs");
+        const tabs = Array.from(document.querySelectorAll("#sheet-page-dialog [data-sp-tab]"));
+        for (const tab of tabs) tab.addEventListener("click", () => showPane(tab.dataset.spTab));
+        tabList?.addEventListener("keydown", (ev) => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
+          const at = tabs.indexOf(document.activeElement);
+          if (at < 0) return;
+          ev.preventDefault();
+          const next = ev.key === "Home" ? 0 : ev.key === "End" ? tabs.length - 1 : (at + (ev.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+          tabs[next].focus();
+          tabs[next].click();
+        });
         for (const id of ["sp-portrait", "sp-landscape"]) byId(id)?.addEventListener("change", markOrientation);
         for (const id of ["sp-scale-percent", "sp-scale-fit"]) byId(id)?.addEventListener("change", syncScale);
+        for (const id of ["sp-order-down", "sp-order-over"]) byId(id)?.addEventListener("change", syncOrderPreview);
+        for (const which of ["header", "footer"]) {
+          byId("sp-" + which + "-preset")?.addEventListener("change", () => {
+            hfEditing[which] = false;
+            syncHfPreview();
+          });
+          byId("sp-" + which + "-edit-btn")?.addEventListener("click", () => {
+            if (!hfEditing[which]) {
+              const preset = kit.val("sp-" + which + "-preset") || "none";
+              if (preset !== "custom") {
+                const text = hfPresetText(which, preset);
+                for (const side of HF_SIDES) kit.setVal("sp-" + which + "-" + side, text[side] || "");
+                kit.setSelect("sp-" + which + "-preset", "custom");
+              }
+              hfEditing[which] = true;
+            } else {
+              hfEditing[which] = false;
+            }
+            syncHfPreview();
+            if (hfEditing[which]) byId("sp-" + which + "-left")?.focus?.();
+          });
+          for (const side of HF_SIDES) byId("sp-" + which + "-" + side)?.addEventListener("input", syncHfPreview);
+        }
       };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) lazy.onHydrate("sheet-page-dialog", bindDialog, document);

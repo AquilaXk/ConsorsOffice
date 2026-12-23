@@ -448,9 +448,10 @@ test("extended data bar options draw RTL border and midpoint axis in real engine
   assert.equal(await js(`document.querySelector('#sheet-cf-scope-select option[value="table"]').disabled`), false, "table scope enabled on B2");
   assert.equal(await js(`document.querySelector('#sheet-cf-scope-select option[value="pivot"]').disabled`), true, "pivot scope disabled on B2");
   await js(`(() => { const s = document.getElementById("sheet-cf-scope-select"); s.value = "table"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-  const tableList = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("#sheet-cf-list li")].map((li) => li.textContent))`));
+  const tableList = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("#sheet-cf-list li")].map((li) => ({ rule: li.querySelector(".cf-row-text").textContent, range: li.querySelector(".sheet-cf-range-cell").textContent })))`));
   assert.equal(tableList.length, 1);
-  assert.match(tableList[0], /B2:B4 · 데이터 막대/);
+  assert.equal(tableList[0].range, "B2:B4");
+  assert.match(tableList[0].rule, /데이터 막대/);
   await js(`document.getElementById("sheet-cf-dialog").close()`);
   await js(`window.__CONSORSOFFICE_SHEET_RULES__.replaceAll({}); window.__CONSORSOFFICE_SHEET_LAYOUT__.replaceAll({});`);
 });

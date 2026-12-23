@@ -621,8 +621,8 @@
 /* After every display rule above, so `hidden` wins at equal specificity. */
 /* Sheet rule dialogs (conditional formatting, data validation, pivot, entry alert). Widths follow the reference dialogs of the same kind:
    rule manager = style-dialog.ts:69 (560), validation = options-dialog.ts:30 (480), pivot = formula-dialog.ts:75 (420), alert = confirm-dialog.ts:14-26 (360, body 16px 20px, line-height 1.6, pre-line). */
-#sheet-cf-dialog { width: min(560px, calc(100vw - 32px)); }
-#sheet-dv-dialog { width: min(480px, calc(100vw - 32px)); }
+#sheet-cf-dialog { width: min(var(--sheet-cf-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#sheet-dv-dialog { width: min(var(--sheet-dv-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #sheet-pivot-dialog { width: min(460px, calc(100vw - 32px)); overflow: visible; }
 #sheet-pivot-dialog .dialog-label { min-width: 68px; flex-shrink: 0; }
 #sheet-dv-alert-dialog { width: min(360px, calc(100vw - 32px)); }
@@ -692,6 +692,66 @@
 :root[data-theme-effective="dark"] .sheet-border-positions button[aria-pressed="true"] { color: var(--ui-bg); }
 .tool-dialog .dialog-btn-group button:focus-visible, .sheet-line-item:focus-visible, .sheet-border-positions button:focus-visible, .dialog-tab:focus-visible, .sheet-tab-btn:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
 #sheet-dv-alert-dialog .dialog-body { padding: var(--space-8) var(--space-10); line-height: 1.6; white-space: pre-line; }
+/* Data validation dialog (PD-582): the reference window is 420×453 with the three tabs 설정/설명 메시지/오류 메시지. */
+#sheet-dv-dialog .dialog-wrap { height: min(var(--sheet-dv-dialog-height), calc(100vh - var(--dialog-viewport-inset))); display: flex; flex-direction: column; }
+#sheet-dv-dialog .dialog-tabs { flex: 0 0 auto; }
+#sheet-dv-dialog .dialog-body.sheet-dv-pane { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); overflow-y: auto; }
+#sheet-dv-dialog .dialog-body.sheet-dv-pane[hidden] { display: none; }
+#sheet-dv-dialog .dialog-row { margin-bottom: 0; }
+#sheet-dv-dialog .dialog-footer { flex-shrink: 0; }
+#sheet-dv-dialog .sheet-dv-range-row .dialog-label { min-width: 64px; text-align: left; }
+#sheet-dv-dialog .sheet-dv-heading { display: flex; align-items: center; gap: var(--space-3); }
+#sheet-dv-dialog .sheet-dv-heading::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--color-border); }
+#sheet-dv-dialog .sheet-dv-heading .dialog-section-title { margin: 0; white-space: nowrap; }
+#sheet-dv-dialog .sheet-dv-group { flex-direction: column; align-items: stretch; gap: var(--space-1); min-width: 0; }
+#sheet-dv-dialog .sheet-dv-group > .dialog-label { text-align: left; min-width: 0; }
+#sheet-dv-dialog .sheet-dv-line { display: flex; align-items: center; gap: var(--space-4); }
+#sheet-dv-dialog .sheet-dv-line .custom-select.dialog-select { flex: 0 1 var(--sheet-dv-combo-width); min-width: 0; width: var(--sheet-dv-combo-width); }
+#sheet-dv-dialog .sheet-dv-line .dialog-checkbox { margin-left: auto; }
+#sheet-dv-dialog .sheet-dv-method-row { flex-direction: row; align-items: flex-end; gap: var(--space-6); }
+#sheet-dv-dialog .sheet-dv-method { display: flex; flex-direction: column; gap: var(--space-1); flex: 0 1 var(--sheet-dv-combo-width); min-width: 0; }
+#sheet-dv-dialog .sheet-dv-method > .dialog-label { min-width: 0; text-align: left; }
+#sheet-dv-dialog .sheet-dv-method .custom-select.dialog-select { width: var(--sheet-dv-combo-width); }
+#sheet-dv-dialog .sheet-dv-drop { margin-bottom: var(--space-1); margin-left: auto; }
+#sheet-dv-dialog .sheet-dv-group > .dialog-text-input { width: 100%; flex: 0 0 auto; }
+#sheet-dv-dialog .sheet-dv-apply-all { margin-top: var(--space-1); }
+#sheet-dv-dialog #sheet-dv-status { min-height: var(--dialog-status-height); }
+#sheet-dv-dialog .sheet-dv-actions { margin-top: auto; display: flex; }
+#sheet-dv-dialog .sheet-dv-message { width: 100%; resize: none; min-height: var(--sheet-dv-message-height); }
+#sheet-dv-dialog .sheet-dv-error-top { display: grid; grid-template-columns: minmax(0, 144px) minmax(0, 1fr); gap: var(--space-6); align-items: end; }
+#sheet-dv-dialog .sheet-dv-error-top .dialog-select { width: 100%; }
+#sheet-dv-dialog .sheet-dv-error-top .dialog-text-input { width: 100%; }
+#sheet-dv-dialog .sheet-dv-error-bottom { display: grid; grid-template-columns: var(--sheet-dv-preview-width) minmax(0, 1fr); gap: var(--space-6); align-items: start; flex: 1 1 auto; min-height: 0; }
+#sheet-dv-dialog .sheet-dv-error-preview { box-sizing: border-box; width: var(--sheet-dv-preview-width); height: var(--sheet-dv-preview-height); display: flex; align-items: center; justify-content: center; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--ui-bg-light); color: var(--ui-text); }
+#sheet-dv-dialog .sheet-dv-error-message { min-width: 0; }
+#sheet-dv-dialog [hidden] { display: none; }
+
+/* Conditional formatting rule manager (PD-582): the reference window is 550×302. The full rule editor is the same dialog
+   in edit mode; its controls stay in the DOM so the list and the editor share one state. */
+#sheet-cf-dialog .dialog-wrap { display: flex; flex-direction: column; }
+#sheet-cf-dialog:not(.sheet-cf-editing) .dialog-wrap { height: min(var(--sheet-cf-dialog-height), calc(100vh - var(--dialog-viewport-inset))); }
+#sheet-cf-dialog.sheet-cf-editing .dialog-wrap { max-height: calc(100vh - var(--dialog-viewport-inset)); }
+#sheet-cf-dialog .dialog-body.sheet-cf-manage { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+#sheet-cf-dialog .dialog-body.sheet-cf-editor { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-4) var(--space-3); }
+#sheet-cf-dialog .sheet-cf-manage[hidden], #sheet-cf-dialog .sheet-cf-editor[hidden] { display: none; }
+#sheet-cf-dialog .dialog-footer { flex-shrink: 0; }
+#sheet-cf-dialog .sheet-cf-scope { margin-bottom: 0; gap: var(--space-3); }
+#sheet-cf-dialog .sheet-cf-scope .dialog-label { min-width: 0; text-align: left; }
+#sheet-cf-dialog .sheet-cf-scope .dialog-select { width: var(--sheet-cf-scope-width); flex: 0 1 auto; }
+#sheet-cf-dialog .sheet-cf-tools { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+#sheet-cf-dialog .sheet-cf-tools .dialog-btn { min-width: 84px; }
+#sheet-cf-dialog .sheet-cf-tools .sheet-cf-move { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+#sheet-cf-dialog .sheet-cf-table-head { display: grid; grid-template-columns: minmax(0, 1fr) 197px 90px; gap: var(--space-3); padding: 0 var(--space-4); color: var(--color-text-muted); font-size: var(--font-size-sm); box-sizing: border-box; }
+#sheet-cf-dialog .sheet-cf-table-head > span:last-child { text-align: center; }
+#sheet-cf-dialog #sheet-cf-list { flex: 1 1 auto; min-height: 0; max-height: none; margin: 0; overflow-y: auto; }
+#sheet-cf-dialog #sheet-cf-list li { display: grid; grid-template-columns: minmax(0, 1fr) 197px 90px; gap: var(--space-3); align-items: center; box-sizing: border-box; }
+#sheet-cf-dialog .sheet-cf-rule-cell { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+#sheet-cf-dialog .sheet-cf-range-cell { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#sheet-cf-dialog .sheet-cf-stop-cell { display: flex; align-items: center; justify-content: center; }
+#sheet-cf-dialog #sheet-cf-status { min-height: var(--dialog-status-height); }
+#sheet-cf-dialog .dialog-footer .dialog-btn { min-width: 94px; }
+#sheet-cf-dialog [hidden] { display: none; }
+
 /* A text field that holds a range, formula or message fills its row, as the reference's `.formula-input` (dialogs.css:1046) and find field (find-dialog.css:42-47). */
 .sheet-rule-dialog .dialog-text-input { flex: 1; min-width: 0; }
 /* Colour field: the shell's palette popup (color-picker.js) behind a chip button. */
@@ -1103,11 +1163,60 @@
 .doc-ps-preview svg { display: block; }
 #doc-page-setup-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-page-setup-dialog .dialog-body .dialog-row .dialog-label { min-width: 40px; }
-#sheet-page-dialog { width: min(500px, calc(100vw - 32px)); overflow: visible; }
-#sheet-page-dialog .dialog-body { max-height: calc(100vh - 220px); overflow-y: auto; }
+#sheet-page-dialog { width: min(var(--sheet-page-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#sheet-page-dialog .dialog-wrap { height: min(var(--sheet-page-dialog-height), calc(100vh - var(--dialog-viewport-inset))); display: flex; flex-direction: column; }
+#sheet-page-dialog .dialog-body.sheet-page-pane { flex: 1 1 auto; min-height: 0; padding: var(--space-4) var(--space-8) var(--space-2); overflow-y: auto; }
+#sheet-page-dialog .dialog-body.sheet-page-pane[hidden] { display: none; }
 #sheet-page-dialog .dialog-text-input { flex: 1; min-width: 0; width: auto; }
-#sheet-page-dialog .dialog-row .dialog-label { min-width: 40px; }
-#sheet-page-dialog [data-sp-pane="sheet"] .dialog-label { min-width: 64px; }
+#sheet-page-dialog .dialog-row { margin-bottom: var(--space-3); }
+#sheet-page-dialog .sheet-page-section { border: 0; background: transparent; border-radius: 0; padding: 0; margin-bottom: var(--space-5); }
+#sheet-page-dialog .sheet-page-section:last-child { margin-bottom: 0; }
+#sheet-page-dialog .dialog-section-title { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); color: var(--color-text); font-weight: 700; }
+#sheet-page-dialog .dialog-section-title::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--color-border); }
+#sheet-page-dialog .sheet-page-orient { gap: var(--space-4); }
+#sheet-page-dialog .sheet-page-orient .icon-radio-card { padding: var(--space-2) var(--space-4); }
+#sheet-page-dialog .sheet-page-zoom, #sheet-page-dialog .sheet-page-fit { gap: var(--space-4); margin-bottom: var(--space-3); }
+#sheet-page-dialog .sheet-page-zoom .dialog-checkbox { min-width: 110px; }
+#sheet-page-dialog .sheet-page-fit .dialog-checkbox { min-width: 110px; }
+#sheet-page-dialog .eo-stepper .eo-stepper-input.dialog-input { width: 100%; flex: none; }
+#sheet-page-dialog .sheet-page-zoom .eo-stepper.dialog-input, #sheet-page-dialog .sheet-page-fit .eo-stepper.dialog-input { width: 88px; flex: none; }
+#sheet-page-dialog .sheet-page-margin-row .eo-stepper.dialog-input { width: var(--sheet-page-margin-field-width); flex: none; }
+#sheet-page-dialog .sheet-page-fit .dialog-label { min-width: 0; text-align: left; }
+#sheet-page-dialog .sheet-page-paper-row, #sheet-page-dialog .sheet-page-area, #sheet-page-dialog .sheet-page-center { margin-bottom: 0; }
+#sheet-page-dialog .sheet-page-paper-row .custom-select.dialog-select { width: var(--sheet-page-paper-width); }
+#sheet-page-dialog .dialog-footer .dialog-btn { min-width: 84px; }
+#sheet-page-dialog .sheet-page-margins { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+#sheet-page-dialog .sheet-page-margin-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+#sheet-page-dialog .sheet-page-margin-row { margin-bottom: 0; gap: var(--space-3); }
+#sheet-page-dialog .sheet-page-margin-row .dialog-label { min-width: 56px; text-align: left; }
+#sheet-page-dialog .sheet-page-center { gap: var(--space-8); }
+#sheet-page-dialog .sheet-page-area .dialog-label { min-width: 72px; text-align: left; }
+#sheet-page-dialog [data-sp-pane="sheet"] .dialog-label { min-width: 84px; text-align: left; }
+#sheet-page-dialog .sheet-hf-preview { box-sizing: border-box; width: var(--sheet-hf-preview-width); max-width: 100%; height: var(--sheet-hf-preview-height); padding: var(--space-2) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--doc-paper); color: var(--color-text); margin-bottom: var(--space-3); }
+#sheet-page-dialog .sheet-hf-preview-text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); align-items: center; height: 100%; color: var(--ui-text-secondary); font-size: var(--font-size-xs); }
+#sheet-page-dialog .sheet-hf-preview-text > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#sheet-page-dialog .sheet-hf-preview-text > span:nth-child(2) { text-align: center; }
+#sheet-page-dialog .sheet-hf-preview-text > span:last-child { text-align: right; }
+#sheet-page-dialog .sheet-hf-edit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); align-items: end; height: 100%; }
+#sheet-page-dialog .sheet-hf-edit[hidden], #sheet-page-dialog .sheet-hf-preview-text[hidden] { display: none; }
+#sheet-page-dialog .sheet-hf-edit-label { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; text-align: left; font-size: var(--font-size-xs); }
+#sheet-page-dialog .sheet-hf-edit-label .dialog-text-input { width: 100%; }
+#sheet-page-dialog .sheet-hf-options { align-items: center; gap: var(--space-4); margin-bottom: var(--space-3); }
+#sheet-page-dialog .sheet-hf-options .dialog-label { min-width: 48px; text-align: left; }
+#sheet-page-dialog .sheet-hf-options .dialog-select { flex: 1 1 auto; min-width: 0; width: auto; }
+#sheet-page-dialog .sheet-hf-switches { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-1); }
+#sheet-page-dialog .sheet-page-print-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+#sheet-page-dialog .sheet-page-print-checks { display: flex; flex-direction: column; gap: var(--space-3); }
+#sheet-page-dialog .sheet-page-print-selects { display: flex; flex-direction: column; gap: var(--space-3); }
+#sheet-page-dialog .sheet-page-print-row { margin-bottom: 0; gap: var(--space-3); }
+#sheet-page-dialog .sheet-page-print-row .dialog-label { min-width: 84px; text-align: left; }
+#sheet-page-dialog .sheet-page-print-row .dialog-select { flex: 1 1 auto; min-width: 0; width: auto; }
+#sheet-page-dialog .sheet-page-order { display: flex; align-items: center; gap: var(--space-6); }
+#sheet-page-dialog .sheet-page-order-radios { display: flex; flex-direction: column; gap: var(--space-2); }
+#sheet-page-dialog .sheet-page-order-preview { flex: none; }
+#sheet-page-dialog .dialog-status-row:has(> :empty) { display: none; }
+#sheet-page-dialog .dialog-status-row { padding: 0 var(--space-6); flex-shrink: 0; }
+#sheet-page-dialog .dialog-footer { flex-shrink: 0; }
 
 /* The name box in the formula bar: the address field with the combo's arrow cell and the in-cell list's menu (PD-214). */
 .sheet-name-box { position: relative; display: inline-flex; align-items: stretch; box-sizing: border-box; height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-border-input); border-radius: var(--control-radius); overflow: hidden; background: var(--ui-surface); }

@@ -144,6 +144,21 @@
   --slide-footer-dialog-height: 400px;
   --slide-footer-preview-width: 160px;
   --slide-footer-preview-height: 127px;
+  --sheet-dv-dialog-width: 420px;
+  --sheet-dv-dialog-height: 453px;
+  --sheet-dv-message-height: 128px;
+  --sheet-dv-preview-width: 140px;
+  --sheet-dv-preview-height: 148px;
+  --sheet-dv-combo-width: 203px;
+  --sheet-cf-dialog-width: 550px;
+  --sheet-cf-dialog-height: 302px;
+  --sheet-cf-scope-width: 154px;
+  --sheet-page-dialog-width: 554px;
+  --sheet-page-dialog-height: 483px;
+  --sheet-page-paper-width: 307px;
+  --sheet-page-margin-field-width: 81px;
+  --sheet-hf-preview-width: 497px;
+  --sheet-hf-preview-height: 80px;
   --dialog-viewport-inset: 32px;
 
   /* 모달 전수 매칭 배치 5(PD-582): PDF 분할·병합(창 2종 480×270), 슬라이드 크기(380×322), 표 삽입(236×146). */

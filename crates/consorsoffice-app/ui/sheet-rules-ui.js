@@ -160,7 +160,7 @@
     // ---- conditional formatting dialog ---------------------------------------------------------
 
     // `scope` is what the list shows: the rules that meet the selection, or all of the sheet's.
-    const cf = { selected: -1, ready: false, scope: "selection" };
+    const cf = { selected: -1, ready: false, scope: "selection", editing: false };
     const presets = host.__CONSORSOFFICE_SHEET_CF_PRESETS__;
     const previews = host.__CONSORSOFFICE_SHEET_CF_PREVIEW__;
     const barUi = host.__CONSORSOFFICE_SHEET_CF_BAR_UI__;
@@ -202,7 +202,7 @@
       else if (rule.t === "expr") detail = " " + rule.formula;
       else if (rule.t === "period") detail = " " + (PERIOD_LABELS[rule.period] || rule.period);
       else if (rule.t === "icons") detail = " " + (rules.ICON_SET_LABELS[rule.set] || rule.set);
-      return rule.r + " · " + kind + detail;
+      return kind + detail;
     }
 
     function refreshKindRows(dialogId, type, styleTypes) {
@@ -287,19 +287,72 @@
       $("sheet-cf-icon-set-select")?.addEventListener("change", () => buildThresholdRows());
     }
 
+    function setCfMode(editing, title) {
+      const dlg = $("sheet-cf-dialog");
+      if (!dlg) return;
+      cf.editing = Boolean(editing);
+      dlg.classList.toggle("sheet-cf-editing", cf.editing);
+      const manage = $("sheet-cf-manage");
+      const editor = $("sheet-cf-editor");
+      if (manage) manage.hidden = cf.editing;
+      if (editor) editor.hidden = !cf.editing;
+      if (title) note("sheet-cf-dialog-title", title);
+    }
+
+    function updateCfButtons() {
+      const shown = shownIndexes();
+      const at = shown.indexOf(cf.selected);
+      const has = at >= 0;
+      const edit = $("btn-sheet-cf-edit");
+      const del = $("btn-sheet-cf-delete");
+      const up = $("btn-sheet-cf-up");
+      const down = $("btn-sheet-cf-down");
+      if (edit) edit.disabled = !has;
+      if (del) del.disabled = !has;
+      if (up) up.disabled = !has || at <= 0;
+      if (down) down.disabled = !has || at >= shown.length - 1;
+    }
+
     // Buttons and colour popups, bound when the dialog is first opened.
     function ensureCfControls() {
       if (cf.ready) return;
       cf.ready = true;
       bindColors(COLOR_FIELDS);
       $("btn-sheet-cf-apply")?.addEventListener("click", () => void applyCfForm());
-      $("btn-sheet-cf-new")?.addEventListener("click", () => selectCf(-1));
+      $("btn-sheet-cf-ok")?.addEventListener("click", async () => {
+        if (!cf.editing) {
+          closeDialog("sheet-cf-dialog");
+          return;
+        }
+        if (await applyCfForm()) closeDialog("sheet-cf-dialog");
+      });
+      $("btn-sheet-cf-new")?.addEventListener("click", () => {
+        selectCf(-1);
+        setCfMode(true, "새 서식 규칙");
+        $("sheet-cf-range")?.focus?.();
+      });
+      $("btn-sheet-cf-edit")?.addEventListener("click", () => {
+        if (cf.selected < 0) return;
+        setCfMode(true, "새 서식 규칙");
+        $("sheet-cf-range")?.focus?.();
+      });
       $("btn-sheet-cf-delete")?.addEventListener("click", () => void deleteCf());
       $("btn-sheet-cf-up")?.addEventListener("click", () => void moveCf(-1));
       $("btn-sheet-cf-down")?.addEventListener("click", () => void moveCf(1));
       $("sheet-cf-list")?.addEventListener("click", (ev) => {
         const li = ev.target.closest?.("li[data-index]");
         if (li) selectCf(Number(li.dataset.index));
+      });
+      $("sheet-cf-list")?.addEventListener("change", async (ev) => {
+        const box = ev.target?.closest?.("input[data-cf-stop]");
+        if (!box) return;
+        const index = Number(box.dataset.cfStop);
+        await commitRules((next) => {
+          if (!next.cf[index]) return false;
+          next.cf[index].stop = Boolean(box.checked);
+          return true;
+        });
+        renderCfList();
       });
       $("sheet-cf-scope-select")?.addEventListener("change", () => {
         const next = val("sheet-cf-scope-select");
@@ -309,7 +362,7 @@
       });
     }
 
-    // One row per shown rule: its number in the whole list, what it says and what it looks like.
+    // One row per shown rule: its number and description, range, preview and stop check box.
     function renderCfList() {
       const list = $("sheet-cf-list");
       if (!list) return;
@@ -320,16 +373,33 @@
         li.dataset.index = String(index);
         li.setAttribute("role", "option");
         li.setAttribute("aria-selected", index === cf.selected ? "true" : "false");
+        const ruleCell = document.createElement("span");
+        ruleCell.className = "sheet-cf-rule-cell";
         const text = document.createElement("span");
         text.className = "cf-row-text";
         text.textContent = index + 1 + ". " + describe(all[index]);
         const preview = document.createElement("span");
         preview.className = "cfp";
         previews.paint(preview, all[index], rules.ICON_SETS, rules.iconMask);
-        li.appendChild(text);
-        li.appendChild(preview);
+        ruleCell.appendChild(text);
+        ruleCell.appendChild(preview);
+        const rangeCell = document.createElement("span");
+        rangeCell.className = "sheet-cf-range-cell";
+        rangeCell.textContent = all[index].r;
+        const stopCell = document.createElement("label");
+        stopCell.className = "sheet-cf-stop-cell";
+        const stop = document.createElement("input");
+        stop.type = "checkbox";
+        stop.checked = Boolean(all[index].stop);
+        stop.dataset.cfStop = String(index);
+        stop.setAttribute("aria-label", "True일 경우 중지");
+        stopCell.appendChild(stop);
+        li.appendChild(ruleCell);
+        li.appendChild(rangeCell);
+        li.appendChild(stopCell);
         list.appendChild(li);
       }
+      updateCfButtons();
     }
 
     function defaultCfForm() {
@@ -580,10 +650,10 @@
       const { rule, error } = readCfForm();
       if (error) {
         note("sheet-cf-status", error);
-        return;
+        return false;
       }
       const index = cf.selected;
-      await commitRules((next) => {
+      const applied = await commitRules((next) => {
         if (index >= 0 && index < next.cf.length) next.cf[index] = rule;
         else {
           // A new rule is the first of the list, as the spreadsheet program puts it (the highest priority).
@@ -591,10 +661,13 @@
           cf.selected = 0;
         }
       });
+      if (applied === false) return false;
+      if (cf.editing) setCfMode(false, "조건부 서식 규칙 관리자");
       // A rule outside what the list shows would vanish from it, so the list then shows the whole sheet.
       if (cf.scope !== "sheet" && !shownIndexes().includes(cf.selected)) setSelect("sheet-cf-scope-select", "sheet");
       else renderCfList();
       note("sheet-cf-status", "규칙을 적용했습니다.");
+      return true;
     }
 
     async function deleteCf() {
@@ -626,10 +699,8 @@
     function openConditionalFormatDialog(draft, mode = "manage") {
       if (rulesBlocked()) return;
       ensureCfControls();
-      const titleEl = $("sheet-cf-dialog-title");
-      if (titleEl) {
-        titleEl.textContent = mode === "new" || draft?.t ? "새 서식 규칙" : "조건부 서식 규칙 관리자";
-      }
+      const editing = mode === "new" || Boolean(draft?.t);
+      setCfMode(editing, editing ? "새 서식 규칙" : "조건부 서식 규칙 관리자");
       cf.selected = -1;
       const hasTable = Boolean(tableBox());
       const hasPivot = Boolean(pivotBox());
@@ -645,12 +716,43 @@
 
     // ---- data validation -----------------------------------------------------------------------
 
-    const dv = { ready: false };
+    const dv = { ready: false, original: null };
+    const DV_FIELD_LABELS = {
+      whole: ["최솟값", "최댓값"],
+      decimal: ["최솟값", "최댓값"],
+      date: ["시작 날짜", "끝 날짜"],
+      time: ["시작 시간", "종료 시간"],
+      textLength: ["최솟값", "최댓값"],
+      list: ["원본", ""],
+      listMultiple: ["원본", ""],
+      checkbox: ["선택 값", "해제 값"],
+      custom: ["수식", ""],
+    };
+
+    function syncDvKind() {
+      const type = val("sheet-dv-type-select") || "whole";
+      const labels = DV_FIELD_LABELS[type] || DV_FIELD_LABELS.whole;
+      const aLabel = $("sheet-dv-a-label");
+      const bLabel = $("sheet-dv-b-label");
+      if (aLabel) aLabel.textContent = labels[0];
+      if (bLabel) bLabel.textContent = labels[1];
+      const aInput = $("sheet-dv-a");
+      if (aInput) aInput.setAttribute("aria-label", labels[0]);
+      refreshKindRows("sheet-dv-dialog", type);
+      syncDvAlertIcon();
+    }
+
+    function syncDvAlertIcon() {
+      const alert = val("sheet-dv-alert-select") || "stop";
+      for (const icon of document.querySelectorAll("#sheet-dv-error-preview [data-dv-alert-icon]")) {
+        icon.hidden = icon.dataset.dvAlertIcon !== alert;
+      }
+    }
 
     function bindDvLayout() {
-      $("sheet-dv-type-select")?.addEventListener("change", () => {
-        refreshKindRows("sheet-dv-dialog", val("sheet-dv-type-select"));
-      });
+      $("sheet-dv-type-select")?.addEventListener("change", syncDvKind);
+      $("sheet-dv-alert-select")?.addEventListener("change", syncDvAlertIcon);
+      syncDvKind();
     }
 
     // 설정 / 설명 메시지 / 오류 메시지: one pane at a time.
@@ -664,16 +766,41 @@
       for (const pane of document.querySelectorAll("#sheet-dv-dialog [data-dv-pane]")) pane.hidden = pane.dataset.dvPane !== name;
     }
 
+    function clearDvPane(which) {
+      if (which === "prompt") {
+        setChecked("sheet-dv-show-prompt", false);
+        setVal("sheet-dv-prompt-title", "");
+        setVal("sheet-dv-prompt", "");
+      } else if (which === "error") {
+        setChecked("sheet-dv-show-error", false);
+        setVal("sheet-dv-err-title", "");
+        setVal("sheet-dv-err", "");
+      }
+    }
+
     function ensureDvControls() {
       if (dv.ready) return;
       dv.ready = true;
-      for (const tab of document.querySelectorAll("#sheet-dv-dialog [data-dv-tab]")) tab.addEventListener("click", () => showDvPane(tab.dataset.dvTab));
+      const tabs = Array.from(document.querySelectorAll("#sheet-dv-dialog [data-dv-tab]"));
+      for (const tab of tabs) tab.addEventListener("click", () => showDvPane(tab.dataset.dvTab));
+      document.querySelector("#sheet-dv-dialog .dialog-tabs")?.addEventListener("keydown", (ev) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
+        const at = tabs.indexOf(document.activeElement);
+        if (at < 0) return;
+        ev.preventDefault();
+        const next = ev.key === "Home" ? 0 : ev.key === "End" ? tabs.length - 1 : (at + (ev.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        showDvPane(tabs[next].dataset.dvTab);
+        tabs[next].focus();
+      });
       $("btn-sheet-dv-apply")?.addEventListener("click", () => void applyDvForm());
       $("btn-sheet-dv-clear")?.addEventListener("click", () => void clearDv());
+      $("btn-sheet-dv-clear-prompt")?.addEventListener("click", () => clearDvPane("prompt"));
+      $("btn-sheet-dv-clear-error")?.addEventListener("click", () => clearDvPane("error"));
     }
 
     function fillDvForm(rule) {
       const d = rule || { t: "whole", op: "between", a: "", b: "", blank: true, drop: true, alert: "stop", showErr: true };
+      dv.original = rule ? structuredClone(rule) : null;
       setSelect("sheet-dv-type-select", d.t);
       setSelect("sheet-dv-cmp-select", d.op || "between");
       const own = LIST_KINDS.has(d.t) || d.t === "checkbox";
@@ -691,6 +818,8 @@
       setChecked("sheet-dv-show-prompt", Boolean(d.showPrompt));
       setVal("sheet-dv-prompt-title", d.promptTitle || "");
       setVal("sheet-dv-prompt", d.prompt || "");
+      setChecked("sheet-dv-apply-all", false);
+      syncDvKind();
     }
 
     function readDvForm() {
@@ -728,22 +857,38 @@
       } else if ((rule.op === "between" || rule.op === "notBetween") && t !== "custom" && !rule.b) {
         return { error: "끝 값을 입력하세요." };
       }
-      return { rule };
+      return { rule, applyAll: checked("sheet-dv-apply-all") };
     }
 
     // Replaces the validation of exactly the same ranges, or adds one.
     async function applyDvForm() {
-      const { rule, error } = readDvForm();
+      const { rule, error, applyAll } = readDvForm();
       if (error) {
         showDvPane("setting");
         note("sheet-dv-status", error);
         return;
       }
+      const sameSettings = (candidate) => {
+        if (!dv.original) return false;
+        const strip = (value) => {
+          const { r: _range, ...rest } = value;
+          return JSON.stringify(rest);
+        };
+        return strip(candidate) === strip(dv.original);
+      };
       await commitRules((next) => {
         const at = next.dv.findIndex((d) => d.r === rule.r);
-        if (at >= 0) next.dv[at] = rule;
-        else next.dv.push(rule);
+        if (at >= 0) {
+          next.dv[at] = rule;
+          if (applyAll) {
+            for (let i = 0; i < next.dv.length; i += 1) {
+              if (i === at) continue;
+              if (sameSettings(next.dv[i])) next.dv[i] = { ...rule, r: next.dv[i].r };
+            }
+          }
+        } else next.dv.push(rule);
       });
+      dv.original = null;
       closeDialog("sheet-dv-dialog");
     }
 

@@ -194,3 +194,100 @@ test("the sheet's paper, orientation and margin commands are the page setup: no 
   const items = t.host.__CONSORSOFFICE_NATIVE_MENU_TABLE__.sheetMenuPaletteItems(t.document).map((i) => i.title);
   assert.ok(items.includes("페이지 설정…") && items.includes("인쇄 영역 설정") && items.includes("인쇄 영역 해제"));
 });
+
+test("페이지 설정 has the four reference tabs and the header/footer pane controls", async () => {
+  const t = await open();
+  await t.act("page-setup");
+  const page = t.dialog;
+  assert.deepEqual([...page.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["페이지", "여백", "머리글/바닥글", "시트"]);
+  assert.equal(t.document.getElementById("btn-sheet-page-print").textContent, "인쇄");
+  page.querySelector('[data-sp-tab="headerfooter"]').click();
+  assert.equal(page.querySelector("#sp-pane-headerfooter").hidden, false);
+  assert.equal(page.querySelector("#sp-pane-paper").hidden, true);
+  assert.deepEqual(
+    [...page.querySelectorAll("#sp-pane-headerfooter .sheet-hf-switches .dialog-checkbox")].map((l) => l.textContent.trim()),
+    ["첫 페이지를 다르게 지정", "짝수와 홀수 페이지를 다르게 지정"],
+  );
+  assert.equal(page.querySelector("#sp-header-edit-btn").textContent, "머리글 편집…");
+  assert.equal(page.querySelector("#sp-footer-edit-btn").textContent, "바닥글 편집…");
+  assert.deepEqual(
+    [...page.querySelectorAll("#sp-header-preset option")].map((o) => o.textContent),
+    ["(없음)", "페이지 번호", "페이지 번호/전체 페이지 수", "날짜", "시간", "문서 이름", "시트 이름", "사용자 지정"],
+  );
+  t.field("header-preset").value = "page";
+  t.fire(t.field("header-preset"));
+  const headerText = (side) => page.querySelector(`#sp-header-preview-text [data-hf-side="${side}"]`).textContent;
+  assert.equal(headerText("center"), "1");
+  page.querySelector("#sp-header-edit-btn").click();
+  assert.equal(page.querySelector("#sp-header-edit").hidden, false);
+  assert.equal(t.field("header-preset").value, "custom");
+  const input = (id, value) => {
+    const el = t.field("header-" + id);
+    el.value = value;
+    el.dispatchEvent({ type: "input", target: el, bubbles: true });
+  };
+  input("left", "왼쪽");
+  input("center", "가운데");
+  input("right", "오른쪽");
+  page.querySelector("#sp-header-edit-btn").click();
+  assert.equal(page.querySelector("#sp-header-edit").hidden, true);
+  assert.deepEqual([headerText("left"), headerText("center"), headerText("right")], ["왼쪽", "가운데", "오른쪽"]);
+  page.close();
+});
+
+test("the sheet print options, page order and header/footer setup are stored in the page setup", async () => {
+  const t = await open();
+  await t.act("page-setup");
+  t.document.querySelector('#sheet-page-dialog [data-sp-tab="sheet"]').click();
+  for (const id of ["black-white", "simple-print", "grid", "headings"]) {
+    t.field(id).checked = true;
+    t.fire(t.field(id));
+  }
+  t.field("memo").value = "sheetEnd";
+  t.fire(t.field("memo"));
+  t.field("cell-error").value = "dash";
+  t.fire(t.field("cell-error"));
+  t.field("order-over").checked = true;
+  t.fire(t.field("order-over"));
+  assert.deepEqual([1, 2, 3, 4].map((n) => t.document.getElementById("sp-order-n" + n).textContent), ["1", "3", "2", "4"]);
+  t.document.querySelector('#sheet-page-dialog [data-sp-tab="headerfooter"]').click();
+  t.field("hf-first-page").checked = true;
+  t.fire(t.field("hf-first-page"));
+  t.field("hf-odd-even").checked = true;
+  t.fire(t.field("hf-odd-even"));
+  t.field("footer-preset").value = "custom";
+  t.fire(t.field("footer-preset"));
+  for (const [side, value] of [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]]) {
+    const el = t.field("footer-" + side);
+    el.value = value;
+    el.dispatchEvent({ type: "input", target: el, bubbles: true });
+  }
+  await t.apply();
+  assert.equal(t.dialog.open, false);
+  assert.deepEqual(
+    {
+      blackWhite: t.layout.pageOf("Sheet1").blackWhite,
+      simplePrint: t.layout.pageOf("Sheet1").simplePrint,
+      memo: t.layout.pageOf("Sheet1").memo,
+      cellError: t.layout.pageOf("Sheet1").cellError,
+      pageOrder: t.layout.pageOf("Sheet1").pageOrder,
+      headerFooter: t.layout.pageOf("Sheet1").headerFooter,
+    },
+    {
+      blackWhite: true,
+      simplePrint: true,
+      memo: "sheetEnd",
+      cellError: "dash",
+      pageOrder: "overThenDown",
+      headerFooter: {
+        firstPageDifferent: true,
+        oddEvenDifferent: true,
+        footerPreset: "custom",
+        footer: { left: "왼쪽", center: "가운데", right: "오른쪽" },
+      },
+    },
+  );
+  t.userClick(studioItem(t.document, "studio-undo"));
+  await flushAsyncTurns(20);
+  assert.equal(t.layout.pageOf("Sheet1"), null);
+});

@@ -42,13 +42,14 @@ test("SHEET page setup and shape dialogs use the Korean spreadsheet dialog terms
   await flushAsyncTurns(20);
   const page = h.document.getElementById("sheet-page-dialog");
   assert.equal(page.open, true);
-  assert.deepEqual([...page.querySelectorAll("#sp-pane-paper .dialog-section-title")].map((s) => s.textContent), ["용지 크기", "용지 방향", "확대/축소"]);
-  assert.equal(page.querySelector("#sp-scale-percent")?.closest("label")?.textContent.trim(), "배율");
-  assert.equal(page.querySelector("#sp-scale-fit")?.closest("label")?.textContent.trim(), "용지 크기에 맞춤");
-  assert.equal(page.querySelector('label[for="sp-fit-width"]')?.textContent, "너비");
-  assert.equal(page.querySelector('label[for="sp-fit-height"]')?.textContent, "높이");
+  assert.deepEqual([...page.querySelectorAll("#sp-pane-paper .dialog-section-title")].map((s) => s.textContent), ["용지 방향", "배율", "용지 크기"]);
+  assert.equal(page.querySelector("#sp-scale-percent")?.closest("label")?.textContent.trim(), "확대/축소 배율:");
+  assert.equal(page.querySelector("#sp-scale-fit")?.closest("label")?.textContent.trim(), "자동 맞춤");
+  assert.equal(page.querySelector('label[for="sp-fit-width"]')?.textContent, "용지 너비");
+  assert.equal(page.querySelector('label[for="sp-fit-height"]')?.textContent, "용지 높이");
   assert.deepEqual([...page.querySelectorAll("#sp-pane-paper .dialog-unit")].map((u) => u.textContent), ["%", "페이지", "페이지"]);
-  assert.deepEqual([...page.querySelectorAll("#sp-pane-margin .dialog-section-title")].map((s) => s.textContent), ["여백", "페이지 가운데에 배치"]);
+  assert.deepEqual([...page.querySelectorAll("#sp-pane-margin .dialog-section-title")].map((s) => s.textContent), ["여백", "페이지 가운데 맞춤"]);
+  assert.deepEqual([...page.querySelectorAll("#sheet-page-dialog .dialog-tab")].map((t) => t.textContent), ["페이지", "여백", "머리글/바닥글", "시트"]);
   page.close();
 
   assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("insert:shape"), true);

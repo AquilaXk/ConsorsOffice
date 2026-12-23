@@ -484,12 +484,12 @@ test("SHEET modal Tab exclusion via getComputedStyle, Space on button, Enter on 
   assert.ok(visited.includes("btn-sheet-cf-apply"), `Tab visited visible primary button (${visited.join(",")})`);
 
   // Cycle from last focusable button back to first (.dialog-close), and Shift+Tab back to last
-  await js(`document.querySelector("#sheet-cf-dialog .dialog-footer [data-dialog-close]").focus()`);
+  await js(`document.getElementById("btn-sheet-cf-ok").focus()`);
   await key("Tab");
   assert.equal(await js(`document.activeElement?.classList?.contains("dialog-close")`), true, "Tab wraps from last to first");
   await key("Tab", SHIFT);
   assert.equal(
-    await js(`document.activeElement === document.querySelector("#sheet-cf-dialog .dialog-footer [data-dialog-close]")`),
+    await js(`document.activeElement?.id === "btn-sheet-cf-ok"`),
     true,
     "Shift+Tab wraps from first to last"
   );
@@ -498,6 +498,8 @@ test("SHEET modal Tab exclusion via getComputedStyle, Space on button, Enter on 
     document.getElementById("probe-css-visibility-hidden")?.remove();
   })()`);
   // Native cancel event while nested .custom-select.open is open on top dialog is prevented
+  await js(`document.getElementById("btn-sheet-cf-new").click()`);
+  await sleep(100);
   await clickCenter('#sheet-cf-dialog [data-select-id="sheet-cf-type-select"] .custom-select-trigger');
   assert.equal(
     await js(`document.querySelector('#sheet-cf-dialog [data-select-id="sheet-cf-type-select"]').classList.contains("open")`),

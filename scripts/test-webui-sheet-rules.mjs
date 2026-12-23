@@ -640,15 +640,15 @@ const CF_VISIBLE = {
   icons: ["아이콘", "아이콘 2", "표시"],
 };
 const DV_VISIBLE = {
-  whole: ["데이터", "값"],
-  decimal: ["데이터", "값"],
-  date: ["데이터", "값"],
-  time: ["데이터", "값"],
-  textLength: ["데이터", "값"],
+  whole: ["제한 방법", "최솟값", "최댓값"],
+  decimal: ["제한 방법", "최솟값", "최댓값"],
+  date: ["제한 방법", "시작 날짜", "끝 날짜"],
+  time: ["제한 방법", "시작 시간", "종료 시간"],
+  textLength: ["제한 방법", "최솟값", "최댓값"],
   list: ["원본", "드롭다운 표시"],
   listMultiple: ["원본", "드롭다운 표시"],
   checkbox: ["선택 값", "해제 값"],
-  custom: ["값"],
+  custom: ["수식"],
 };
 
 function shownKinds(document, dialogId) {
@@ -849,5 +849,95 @@ test("data bar extended dialog fields and table/pivot manager scopes work end-to
   assert.match(rows[0].textContent, /B2:C5/);
 
   layout.replaceAll({});
+  rules.replaceAll({});
+});
+
+test("the sheet rule dialogs keep the reference window dimensions", () => {
+  const tokens = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/tokens.css", import.meta.url), "utf8");
+  for (const [name, value] of [
+    ["--sheet-dv-dialog-width", "420px"], ["--sheet-dv-dialog-height", "453px"],
+    ["--sheet-cf-dialog-width", "550px"], ["--sheet-cf-dialog-height", "302px"],
+    ["--sheet-page-dialog-width", "554px"], ["--sheet-page-dialog-height", "483px"],
+  ]) assert.match(tokens, new RegExp(name + ":\\s*" + value + ";"), name);
+});
+
+test("the data validation dialog exposes its reference labels, alert preview, apply-all and pane clears", async () => {
+  const { rulesUi, rules, document, userClick } = await dialogHarness();
+  const base = { t: "whole", op: "between", a: "1", b: "5", blank: true, drop: true, alert: "stop", showErr: true, errTitle: "", err: "", showPrompt: false, promptTitle: "", prompt: "" };
+  rules.set("Sheet1", { cf: [], dv: [{ ...base, r: "B2" }, { ...base, r: "D4" }, { ...base, r: "F6", a: "9", b: "10" }] });
+  rulesUi.openDataValidationDialog();
+  assert.equal(document.getElementById("sheet-dv-range").value, "B2");
+  assert.equal(document.getElementById("sheet-dv-a-label").textContent, "최솟값");
+  assert.equal(document.getElementById("sheet-dv-b-label").textContent, "최댓값");
+  assert.equal(document.getElementById("sheet-dv-drop").closest("[data-cf-kinds]").hidden, true);
+  choose(document, "sheet-dv-type-select", "date");
+  assert.equal(document.getElementById("sheet-dv-a-label").textContent, "시작 날짜");
+  assert.equal(document.getElementById("sheet-dv-b-label").textContent, "끝 날짜");
+  choose(document, "sheet-dv-type-select", "whole");
+  document.getElementById("sheet-dv-apply-all").checked = true;
+  field(document, "sheet-dv-a", "2");
+  userClick(document.getElementById("btn-sheet-dv-apply"));
+  await flushAsyncTurns();
+  assert.deepEqual(rules.get("Sheet1").dv.map((d) => [d.r, d.a]), [["B2", "2"], ["D4", "2"], ["F6", "9"]]);
+
+  rulesUi.openDataValidationDialog();
+  document.querySelector('#sheet-dv-dialog [data-dv-tab="prompt"]').click();
+  document.getElementById("sheet-dv-show-prompt").checked = true;
+  field(document, "sheet-dv-prompt-title", "제목");
+  field(document, "sheet-dv-prompt", "내용");
+  userClick(document.getElementById("btn-sheet-dv-clear-prompt"));
+  assert.deepEqual([document.getElementById("sheet-dv-show-prompt").checked, document.getElementById("sheet-dv-prompt-title").value, document.getElementById("sheet-dv-prompt").value], [false, "", ""]);
+  document.querySelector('#sheet-dv-dialog [data-dv-tab="error"]').click();
+  choose(document, "sheet-dv-alert-select", "warning");
+  const icon = (kind) => document.querySelector(`#sheet-dv-error-preview [data-dv-alert-icon="${kind}"]`).hidden;
+  assert.deepEqual([icon("stop"), icon("warning"), icon("information")], [true, false, true]);
+  field(document, "sheet-dv-err-title", "제목");
+  field(document, "sheet-dv-err", "내용");
+  userClick(document.getElementById("btn-sheet-dv-clear-error"));
+  assert.deepEqual([document.getElementById("sheet-dv-err-title").value, document.getElementById("sheet-dv-err").value], ["", ""]);
+  rules.replaceAll({});
+});
+
+test("the conditional formatting manager is the 550x302 rule list; new/edit switch the same dialog to the form", async () => {
+  const { rulesUi, rules, document, userClick } = await dialogHarness();
+  rules.set("Sheet1", {
+    cf: [
+      { r: "B2:B3", t: "cellIs", op: "greaterThan", a: "1", b: "", bg: "#ffc7ce", fg: "#9c0006", fl: 0, stop: false },
+      { r: "H9", t: "bar", min: { k: "min", v: "" }, max: { k: "max", v: "" }, pos: "#638ec6", neg: "#ff0000", grad: true, show: true, stop: false },
+    ],
+    dv: [],
+  });
+  rulesUi.openConditionalFormatDialog();
+  const dlg = document.getElementById("sheet-cf-dialog");
+  assert.equal(dlg.classList.contains("sheet-cf-editing"), false);
+  assert.equal(document.getElementById("sheet-cf-manage").hidden, false);
+  assert.equal(document.getElementById("sheet-cf-editor").hidden, true);
+  assert.deepEqual([...dlg.querySelectorAll(".sheet-cf-tools .dialog-btn")].map((b) => b.id), ["btn-sheet-cf-new", "btn-sheet-cf-edit", "btn-sheet-cf-delete", "btn-sheet-cf-up", "btn-sheet-cf-down"]);
+  assert.equal(document.getElementById("btn-sheet-cf-edit").disabled, true);
+  assert.equal(document.getElementById("btn-sheet-cf-up").getAttribute("aria-label"), "위로");
+  assert.equal(document.getElementById("btn-sheet-cf-down").getAttribute("aria-label"), "아래로");
+  assert.deepEqual([...dlg.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => b.textContent), ["적용", "닫기", "확인"]);
+  const row = document.querySelector('#sheet-cf-list li[data-index="0"]');
+  assert.equal(row.querySelector(".sheet-cf-range-cell").textContent, "B2:B3");
+  assert.match(row.querySelector(".cf-row-text").textContent, /^1\. 셀 값 > 1/);
+  const stop = row.querySelector('input[data-cf-stop="0"]');
+  assert.equal(stop.checked, false);
+  stop.checked = true;
+  stop.dispatchEvent({ type: "change", target: stop, bubbles: true });
+  await flushAsyncTurns();
+  assert.equal(rules.get("Sheet1").cf[0].stop, true);
+  document.querySelector('#sheet-cf-list li[data-index="0"]').click();
+  assert.equal(document.getElementById("btn-sheet-cf-edit").disabled, false);
+  userClick(document.getElementById("btn-sheet-cf-edit"));
+  assert.equal(dlg.classList.contains("sheet-cf-editing"), true);
+  assert.equal(document.getElementById("sheet-cf-editor").hidden, false);
+  assert.equal(document.getElementById("sheet-cf-dialog-title").textContent, "새 서식 규칙");
+  field(document, "sheet-cf-a", "5");
+  userClick(document.getElementById("btn-sheet-cf-apply"));
+  await flushAsyncTurns();
+  assert.equal(dlg.classList.contains("sheet-cf-editing"), false);
+  assert.equal(document.getElementById("sheet-cf-manage").hidden, false);
+  assert.equal(document.getElementById("sheet-cf-dialog-title").textContent, "조건부 서식 규칙 관리자");
+  assert.equal(rules.get("Sheet1").cf[0].a, "5");
   rules.replaceAll({});
 });

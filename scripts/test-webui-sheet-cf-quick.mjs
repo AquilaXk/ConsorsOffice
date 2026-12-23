@@ -378,7 +378,8 @@ test("the manager lists the rules for the selection or for the sheet, each with 
   assert.equal(rows()[0].querySelector(".cfp-bold") !== null, true, "the font of the rule shows in the preview");
   assert.equal(rows()[1].querySelectorAll(".cfp-icon").length, 3);
   assert.equal(rows()[2].querySelectorAll(".cfp-seg").length, 5);
-  assert.match(rows()[1].querySelector(".cf-row-text").textContent, /^3\. C4/);
+  assert.match(rows()[1].querySelector(".cf-row-text").textContent, /^3\. 아이콘 집합/);
+  assert.equal(rows()[1].querySelector(".sheet-cf-range-cell").textContent, "C4");
 
   field(doc, "sheet-cf-scope-select", "sheet");
   assert.deepEqual(rows().map((li) => li.dataset.index), ["0", "1", "2", "3"]);

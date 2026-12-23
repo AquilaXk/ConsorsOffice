@@ -7,7 +7,7 @@
 | 탭/그룹 | 공식 명령 | 우리 문구 | 상태 | 근거 | 메모 |
 | :--- | :--- | :--- | :---: | :--- | :--- |
 | 파일 | 새 문서 | 새 문서 | 같음 | `apps/hwp-studio/index.html` | 공식 이름 확인(출처 37). `새로 만들기`에서 바꿈(PD-440) |
-| 파일 | 새 탭 | — | 없음 | | 새 문서는 새 창으로 연다 |
+| 파일 | 새 탭 | — | 없음 | `apps/hwp-studio/index.html`, `apps/hwp-studio/src/embed/rpc-router.ts`, `vendor/rhwp-core/rhwp.d.ts`, `crates/consorsoffice-desktop/src/windows.rs`, PD-088 | 공식 이름 확인(출처 37). 편집기 파일 메뉴(`apps/hwp-studio/index.html`)에는 `새 문서`(`data-shell-cmd="new"`)만 있고 `새 탭` 항목이 없다. 셸 `ui/shell-chrome.js`의 `new`는 `ui/app.js`의 `newDocument: () => windowBridge.newDocument("HWP")`로 가고 `ui/window-bridge.js`의 `newDocument`가 데스크톱에서 `openDocumentWindow`(`crates/consorsoffice-desktop/src/window_commands.rs`의 `create_new_window`)로 새 창을 연다. 셸은 창 하나에 문서 하나이고 모듈 전환·문서 탭 줄이 없다(`crates/consorsoffice-desktop/src/windows.rs`, PD-088). HWP 편집기도 한 창에 단일 iframe(`ui/hwp-host.js`의 `#hwp-frame`)과 WASM 문서 핸들 하나라 `createBlankDocument`(`apps/hwp-studio/src/main.ts`)는 `rpc-router.ts` 계약대로 `src/embed/open-pipeline.ts`의 `createNewDocument`가 `wasm.createNewDocument()`로 현재 문서를 바꿔치기한다. `vendor/rhwp-core/rhwp.d.ts`와 `rpc-router.ts`에 탭·다중 문서 세션 API가 없고, 시트 탭(`#sheet-tab-bar`)은 통합 문서의 시트 전용이라 문서 탭으로 재사용할 수 없다 |
 | 파일 | 문서마당 | — | 없음 | | 서식 파일 모음. 공식 표기는 붙여 쓴 `문서마당`(출처 37) |
 | 파일 | 불러오기 | 불러오기 | 같음 | `apps/hwp-studio/index.html` | 공식 이름 확인(출처 37). `열기`에서 바꿈(PD-440) |
 | 파일 | 저장하기 | 저장하기 | 같음 | `apps/hwp-studio/index.html` | 공식 이름 확인(출처 37). `저장`에서 바꿈(PD-440) |

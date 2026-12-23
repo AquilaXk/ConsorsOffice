@@ -42,6 +42,7 @@
   "test-desktop-file-associations.mjs": 1,
   "test-doc-cite-edits-pd560.mjs": 5,
   "test-doc-cite-format-pd457.mjs": 1,
+  "test-doc-odt-page-border-pd619.mjs": 1,
   "test-doc-paste-clipboard.mjs": 1,
   "test-drop-suppressed-sarif.mjs": 1,
   "test-file-size-limits.mjs": 1,

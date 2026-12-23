@@ -794,6 +794,7 @@ pub(crate) fn odt_styles_xml(
             "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" ",
             "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" ",
             "xmlns:xlink=\"http://www.w3.org/1999/xlink\" ",
+            "xmlns:eo=\"urn:consorsoffice:odf-extension:1\" ",
             "office:version=\"1.2\">{}<office:styles><style:default-style style:family=\"paragraph\">",
             "<style:paragraph-properties fo:text-align=\"{}\"{} fo:margin-top=\"{}\" ",
             "fo:margin-bottom=\"{}\" fo:line-height=\"{}%\" style:tab-stop-distance=\"{}\"{}/>",

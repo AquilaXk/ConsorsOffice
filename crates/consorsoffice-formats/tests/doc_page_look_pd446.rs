@@ -452,9 +452,105 @@ fn odt_keeps_a_page_edge_border_when_the_margin_is_wide() {
     let mut f = frame(None, Some(border.clone()));
     f.margins = Some(wide);
     let bytes = encode(&doc_with(f), DocumentFormat::Odt);
+    assert!(part(&bytes, "styles.xml").contains("xmlns:eo=\"urn:consorsoffice:odf-extension:1\""));
+    assert!(part(&bytes, "styles.xml").contains("eo:page-border-from=\"page\""));
     let back = decode(&bytes, "a.odt").page_frame;
     assert_eq!(back.page_border, Some(border));
     assert_eq!(body_edges(&back), (2880, 2880, 2880, 2880));
+}
+
+#[test]
+fn odt_records_the_page_edge_reference_when_the_margin_is_narrow() {
+    // A 36 pt margin with a 12 pt distance leaves 23.5 pt of padding, which the geometry alone would read as from the
+    // text. The attribute keeps the page-edge reference (PD-619) and the text stays at the same place.
+    let narrow = RichPageMargins {
+        top: 720,
+        bottom: 720,
+        header: 360,
+        footer: 360,
+        left: 720,
+        right: 720,
+    };
+    let single = line(RichBorderStyle::Single, 4, Some("336699"), 12);
+    let border = box_border(&single, false, RichPageBorderEffect::None);
+    let mut f = frame(None, Some(border.clone()));
+    f.margins = Some(narrow);
+    let bytes = encode(&doc_with(f), DocumentFormat::Odt);
+    let styles = part(&bytes, "styles.xml");
+    assert!(styles.contains("eo:page-border-from=\"page\""));
+    assert!(styles.contains("fo:padding-top=\"23.50pt\""));
+    let back = decode(&bytes, "narrow.odt").page_frame;
+    assert_eq!(back.page_border, Some(border));
+    assert_eq!(body_edges(&back), (720, 720, 720, 720));
+}
+
+#[test]
+fn odt_records_the_text_reference_and_both_references_round_trip() {
+    let narrow = RichPageMargins {
+        top: 720,
+        bottom: 720,
+        header: 360,
+        footer: 360,
+        left: 720,
+        right: 720,
+    };
+    let single = line(RichBorderStyle::Single, 4, None, 12);
+    for (from_text, marker) in [(true, "text"), (false, "page")] {
+        let border = box_border(&single, from_text, RichPageBorderEffect::None);
+        let mut f = frame(None, Some(border.clone()));
+        f.margins = Some(narrow);
+        let bytes = encode(&doc_with(f), DocumentFormat::Odt);
+        assert!(
+            part(&bytes, "styles.xml").contains(&format!("eo:page-border-from=\"{marker}\"")),
+            "{marker}"
+        );
+        let back = decode(&bytes, "ref.odt").page_frame;
+        assert_eq!(back.page_border, Some(border), "{marker}");
+        assert_eq!(body_edges(&back), (720, 720, 720, 720), "{marker}");
+    }
+}
+
+#[test]
+fn an_odt_without_the_reference_attribute_keeps_the_geometry_rule() {
+    let narrow = RichPageMargins {
+        top: 720,
+        bottom: 720,
+        header: 360,
+        footer: 360,
+        left: 720,
+        right: 720,
+    };
+    let single = line(RichBorderStyle::Single, 4, None, 12);
+    let border = box_border(&single, false, RichPageBorderEffect::None);
+    let mut f = frame(None, Some(border));
+    f.margins = Some(narrow);
+    // Without our attribute the narrow page-edge border falls back to the old geometry rule (PD-446), while the text
+    // keeps the same edges.
+    let bytes = odt_with_edits(f, &[(" eo:page-border-from=\"page\"", "")]);
+    let back = decode(&bytes, "legacy.odt").page_frame;
+    assert!(back.page_border.as_ref().expect("border").from_text);
+    assert_eq!(body_edges(&back), (720, 720, 720, 720));
+    // An unknown attribute value is ignored and the geometry rule decides; it never panics or breaks the bounds.
+    for bad in ["", "PAGE", "diagonal", "page;evil"] {
+        let bytes = odt_with_edits(
+            frame(
+                None,
+                Some(box_border(&single, true, RichPageBorderEffect::None)),
+            ),
+            &[(
+                "eo:page-border-from=\"text\"",
+                &format!("eo:page-border-from=\"{bad}\""),
+            )],
+        );
+        let back = decode(&bytes, "bad-ref.odt").page_frame;
+        assert!(
+            back.page_border.is_some(),
+            "the border is still read for {bad:?}"
+        );
+        if let Some(m) = back.margins {
+            assert!(m.within_bounds(), "{bad:?}");
+        }
+    }
 }
 
 /// The ODT of a document with `look`, with each `(from, to)` replaced in its `styles.xml`.

@@ -10199,11 +10199,11 @@
 - **Verified by** `node --test scripts/test-webui-copilot-doc-controls-pd617.mjs`, 관련 copilot 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node scripts/parity-summary-rule.mjs`.
 - **Revisit when** DOC 컨트롤 문단의 제자리 교체 중 컨트롤을 보존하는 편집 연산이 생기거나, 표 블록 아래에 삽입까지 허용할지 결정할 때.
 
-## PD-618: 문서 붙여넣기 그림의 글 그림 변환과 선택하여 붙여넣기 RTF 구현 확인
+## PD-619: 문서 붙여넣기 그림의 글 그림 변환과 선택하여 붙여넣기 RTF 구현 확인
 
 - **Status** Implemented (기존 구현 확인, QA 요청 2026-12-24). 시험: `scripts/{test-webui-doc-paste-options-pd446.mjs,test-webui-doc-rtf-pd563.mjs}`. 상태: 소스·화면 변경 없음(main push·PR 안 함).
 - **Context** `TODO.md`의 문서 창 붙여넣기 그림(글을 그림으로 바꾸기)과 선택하여 붙여넣기 RTF 항목을 소스에서 확인했다. `doc-text-picture.js`·`doc-paste.js`의 그림 경로는 PD-557이, `doc-rtf.js`·`doc-paste-special.js`의 RTF 항목은 PD-563이 이미 구현했고 `docs/parity/doc.md`의 두 행도 `같음`이다. 같은 기능을 다시 만들지 않고 시험으로 현재 동작을 고정한다.
-- **Decision (`PD-618`)**
+- **Decision (`PD-619`)**
   1. **구현 유지**: `paste-picture`는 클립보드 그림이나 HTML의 그림이 없을 때 평문·HTML 글을 `doc-paste-model.js`의 모델에서 SVG로 그려 PNG로 넣는다(`pastePicture`, `doc-text-picture.js`). `선택하여 붙여넣기`는 `text/rtf`를 HTML로 바꿔 같은 정리·파서 경로로 붙인다(`doc-rtf.js`, `doc-paste-special.js`). 새 경로와 대체물을 더하지 않는다.
   2. **시험 보강**: 그림 SVG가 제목·목록 표식(글머리·번호·체크)·표 글자·밑줄·취소선·형광펜·크기·색을 담고 마크업을 텍스트로만 이스케이프하는지, `text/plain` 없는 RTF 단독 클립보드도 RTF로 붙는지, RTF의 위/아래 첨자·오른쪽 정렬·`\ulnone`·그룹 깊이 상한을 시험으로 고정한다.
 - **Why** 이미 완성된 경로를 다시 만들면 정리·상한·모델 경로가 둘로 갈라지고 패리티 표와 실제 동작이 어긋난다. 빠진 경계를 회귀 시험으로 남기면 이후 변경이 같은 동작을 깨지 않는다.
@@ -10211,3 +10211,17 @@
 - **Alternatives rejected** 같은 기능의 중복 구현이나 새 변환 경로 추가, 이미 통과하는 시험만 돌리고 회귀 시험을 남기지 않기, RTF 그림·목록까지 변환 범위 넓히기(참조 범위 밖).
 - **Verified by** `node --test scripts/test-webui-doc-paste-options-pd446.mjs scripts/test-webui-doc-rtf-pd563.mjs scripts/test-webui-doc-paste-hostile.mjs scripts/test-webui-doc-paste.mjs scripts/test-doc-paste-clipboard.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
 - **Revisit when** RTF 클립보드의 글을 `그림` 형식으로 그려야 하거나 RTF의 그림·목록·필드 링크를 옮겨야 할 때.
+## PD-619: ODT 페이지 테두리 기준 속성 보존
+
+- **Status** Implemented (QA 요청 2026-12-24). 엔진: `crates/consorsoffice-formats/src/{rich_page_look.rs,rich_page_frame.rs,rich_read_odt/frame.rs}`, 시험: `crates/consorsoffice-formats/tests/doc_page_look_pd446.rs`, `scripts/{test-doc-odt-page-border-pd619.mjs,node-test-weights.json}`, 문서: `docs/{parity/doc.md,office-parity.md,policy-decisions.md}`, 보고서: `.scratch/report-doc-odt-page-border.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** PD-446 결정 2와 Trade-offs (d)는 ODT 페이지 테두리의 기준을 여백과 안쪽 간격 크기로만 추정했다. 쪽 가장자리 기준 테두리의 바깥 여백(x)과 안쪽 간격(본문 여백 - x - 선 굵기)을 쓸 때 본문 여백이 작으면 안쪽 간격이 31pt 이하가 되어, 읽기가 같은 테두리를 텍스트 기준으로 판정했다. 선 위치는 같지만 모델의 `from_text`가 달라져 다시 저장하면 DOCX 기준과 UI의 `텍스트`/`쪽 가장자리` 표시가 바뀐다. ODF 1.2 16.5에는 페이지 테두리 기준 속성이 없다.
+- **Decision (`PD-619`)**
+  1. **파일 표기**: `styles.xml`의 `office:document-styles`에 `xmlns:eo="urn:consorsoffice:odf-extension:1"`을 선언하고, 테두리가 있는 `style:page-layout-properties`에 `eo:page-border-from="page"` 또는 `"text"`를 기록한다. ODS의 `eo:` 확장 속성과 같은 네임스페이스다. 이 속성을 모르는 ODF 프로그램은 무시하고 `fo:border-*`·`fo:padding-*`·여백으로 테두리를 그대로 그린다.
+  2. **읽기**: `eo:page-border-from`이 `page`·`text`이면 그 기준을 쓴다. 속성이 없거나 그 밖의 값이면 PD-446의 기하 규칙(안쪽 간격이 31pt를 넘고 바깥 여백이 31pt 이하이면 쪽 가장자리 기준)으로 돌아간다. 값은 대소문자를 구분하고 앞뒤 공백만 다듬으며, 모르는 값은 오류로 거부하지 않고 기하 규칙에 맡긴다.
+  3. **거리 계산**: 쓰기는 바꾸지 않는다. 텍스트 기준은 안쪽 간격이 간격이고 여백에서 선 굵기와 간격을 뺀 값이 바깥 여백이며, 쪽 가장자리 기준은 바깥 여백이 간격이고 나머지가 안쪽 간격이다. 읽기의 본문 여백 합과 0~31pt 상한도 그대로 둔다.
+  4. **범위**: 구역별 ODT 마스터 페이지(`pm1`, `pm2`, …)마다 같은 속성을 쓴다. 테두리가 없으면 속성을 쓰지 않는다.
+- **Why** ODT 왕복에서 `RichPageBorder.from_text`를 보존하면 작은 여백의 쪽 가장자리 기준 테두리가 다시 텍스트 기준으로 바뀌지 않는다. 속성 하나만 더하고 표준 필드의 위치·크기는 그대로 두어 다른 ODF 프로그램과의 호환을 해치지 않는다.
+- **Trade-offs** ODT에 기준을 남기는 값은 표준 속성이 아니라 `eo:` 외부 속성이다. 다른 프로그램이 이 속성을 지우면 읽기는 PD-446의 기하 규칙으로 돌아가므로 여백이 작은 쪽 가장자리 기준 테두리는 다시 텍스트 기준으로 읽힐 수 있다(위치는 같다). 속성이 남은 채 다른 프로그램이 여백·안쪽 간격을 바꾸면 그 값은 기록된 기준으로 해석한다. 그림 테두리, 머리글·바닥글 둘러싸기, 3차원의 ODT 저장 공백은 그대로 남는다.
+- **Alternatives rejected** 본문 여백이나 안쪽 간격을 31pt 경계 밖으로 밀어 기준을 추정하게 하기(여백·여백 기준 거리의 값이 바뀌고 31pt 상한을 넘김), ODT `meta.xml`에 문서 전역 값으로 기록하기(구역별 기준을 담지 못하고 레이아웃과 분리됨), 기준을 잃은 채 위치만 같다고 두기(저장 뒤 모델과 UI의 기준 표시가 바뀜).
+- **Verified by** `cargo test -p consorsoffice-formats --test doc_page_look_pd446`(작은 여백 720 twips에서 쪽 가장자리·텍스트 기준 왕복, 속성 없는 파일의 기하 규칙, 잘못된 속성값의 안전한 무시), `node --test scripts/test-doc-odt-page-border-pd619.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
+- **Revisit when** ODF 표준에 페이지 테두리 기준 속성이 생기거나, 다른 ODF 프로그램이 `eo:page-border-from`을 보존·변환하는 방식을 확인할 때.

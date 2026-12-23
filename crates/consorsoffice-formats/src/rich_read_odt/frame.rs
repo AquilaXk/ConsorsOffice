@@ -11,7 +11,10 @@ use crate::rich_document::{
 };
 use crate::rich_image::safe_package_path;
 use crate::rich_list_writers::LIST_LEVELS;
-use crate::rich_page_look::{odt_read_page_look, parse_odt_line, parse_rgb, OdtSide};
+use crate::rich_page_look::{
+    odt_read_page_look, parse_odt_line, parse_rgb, OdtPageBorderFrom, OdtSide,
+    ODT_PAGE_BORDER_FROM_ATTR,
+};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
     ConsorsOfficeError, RichBinding, RichBindingKind, RichBlock, RichDocument, RichImage,
@@ -151,6 +154,8 @@ struct OdtLayout {
     /// PD-565: the `draw:fill-image` name of a bitmap page fill (`draw:fill="bitmap"`).
     page_image_name: Option<String>,
     border_sides: [OdtSide; 4],
+    /// PD-619: the reference recorded in `eo:page-border-from`, when the file has a recognized value.
+    border_from: Option<OdtPageBorderFrom>,
     shadow: bool,
 }
 
@@ -265,6 +270,8 @@ fn read_odt_layouts(xml: &str) -> Result<OdtLayouts, ConsorsOfficeError> {
                             layout.margin_left,
                         ],
                     );
+                    layout.border_from = attr(&attrs, ODT_PAGE_BORDER_FROM_ATTR)
+                        .and_then(|raw| OdtPageBorderFrom::parse(&raw));
                     layout.shadow = attr(&attrs, "style:shadow").is_some_and(|s| {
                         !s.trim().eq_ignore_ascii_case("none") && !s.trim().is_empty()
                     });
@@ -383,7 +390,8 @@ fn layout_to_section_setup(
 ) -> (RichSectionSetup, Option<RichColumns>, Option<u32>) {
     let columns = layout.columns;
     let page_color = layout.page_color.flatten();
-    let (border, margins) = odt_read_page_look(layout.border_sides, layout.shadow);
+    let (border, margins) =
+        odt_read_page_look(layout.border_sides, layout.shadow, layout.border_from);
     if border.is_some() {
         [
             layout.margin_top,

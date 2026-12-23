@@ -4,7 +4,9 @@
 //! section properties (ECMA-376 17.6.10; `w:sz` is eighths of a point, 2 to 96, `w:space` points, 0 to 31). ODT: the page
 //! layout's `fo:background-color`, `fo:border-*`, `fo:padding-*` and `style:shadow` (ODF 1.2 16.5). The ODT page layout has
 //! no "from the page edge" distance, so the border is placed by the margin and the padding: the text keeps its place and
-//! the border its distance from the page edge (see [`odt_page_look`] and [`odt_read_page_look`]).
+//! the border its distance from the page edge (see [`odt_page_look`] and [`odt_read_page_look`]). The reference (`page` or
+//! `text`) rides in the foreign attribute [`ODT_PAGE_BORDER_FROM_ATTR`] so a small margin does not change it on a round
+//! trip (PD-619).
 
 use std::fmt::Write;
 
@@ -14,6 +16,36 @@ use crate::rich_word_blocks::{
     RichBorderLine, RichBorderStyle, RichParaBorders, MAX_BORDER_SPACE_PT,
 };
 use crate::xml_stream::{attr, Attrs};
+
+/// Foreign attribute of `style:page-layout-properties` naming the edge an ODT page border is measured from (`page` or
+/// `text`). It uses the `urn:consorsoffice:odf-extension:1` namespace declared by the ODT `styles.xml` writer, like the
+/// `eo:` attributes of ODS. Readers that do not know it ignore it and still see the border; a file without it is read by
+/// its geometry (PD-446 · PD-619).
+pub(crate) const ODT_PAGE_BORDER_FROM_ATTR: &str = "eo:page-border-from";
+
+/// Which edge an ODT page border's distance is measured from (`eo:page-border-from`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OdtPageBorderFrom {
+    Page,
+    Text,
+}
+
+impl OdtPageBorderFrom {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "page" => Some(Self::Page),
+            "text" => Some(Self::Text),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Page => "page",
+            Self::Text => "text",
+        }
+    }
+}
 
 /// A page border's added look (the page border tab's 그림자 and 3차원): a shadow, or the frame effect that reverses the line
 /// from the edge near the text to the edge far from it (`w:frame`). ODT has the shadow only.
@@ -351,6 +383,16 @@ pub(crate) fn odt_page_look(
     let Some(border) = border.filter(|b| !b.borders.is_empty()) else {
         return (*margins, attrs);
     };
+    let reference = if border.from_text {
+        OdtPageBorderFrom::Text
+    } else {
+        OdtPageBorderFrom::Page
+    };
+    let _ = write!(
+        attrs,
+        " {ODT_PAGE_BORDER_FROM_ATTR}=\"{}\"",
+        reference.as_str()
+    );
     let mut layout = *margins;
     for (side, name, margin, line) in [
         ("top", "top", &mut layout.top, &border.borders.top),
@@ -432,20 +474,26 @@ pub(crate) fn parse_odt_line(raw: &str) -> Option<OdtLine> {
     })
 }
 
-/// The page border of a layout from its four sides, and the text margins it leaves: `(border, margins)`. A border is read
-/// as from the text unless its padding is wider than a page border may be (31 pt) and the margin fits one, which is what
-/// [`odt_page_look`] writes for a border measured from the page edge.
+/// The page border of a layout from its four sides, and the text margins it leaves: `(border, margins)`. An explicit
+/// `eo:page-border-from` written by [`odt_page_look`] decides the reference. A file without that attribute (or with a
+/// value other than `page` or `text`) is read as from the text unless its padding is wider than a page border may be
+/// (31 pt) and the margin fits one, the geometry-based rule from PD-446.
 pub(crate) fn odt_read_page_look(
     sides: [OdtSide; 4],
     shadow: bool,
+    reference: Option<OdtPageBorderFrom>,
 ) -> (Option<RichPageBorder>, [Option<i32>; 4]) {
     let widest = i32::from(MAX_BORDER_SPACE_PT) * 20;
     let any_line = sides.iter().any(|s| s.line.is_some());
     let from_page = any_line
-        && sides
-            .iter()
-            .filter(|s| s.line.is_some())
-            .all(|s| s.padding > widest && s.margin.is_some_and(|m| m <= widest));
+        && match reference {
+            Some(OdtPageBorderFrom::Page) => true,
+            Some(OdtPageBorderFrom::Text) => false,
+            None => sides
+                .iter()
+                .filter(|s| s.line.is_some())
+                .all(|s| s.padding > widest && s.margin.is_some_and(|m| m <= widest)),
+        };
     let mut lines = [None, None, None, None];
     let mut margins = [None; 4];
     for (i, side) in sides.iter().enumerate() {

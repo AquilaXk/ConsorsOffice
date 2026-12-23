@@ -503,5 +503,6 @@
   "test-ci-visual-diff-skip-pd681.mjs": 1,
   "test-ci-macos-wdio-spike-pd687.mjs": 1,
   "test-macos-launch-smoke-pd688.mjs": 1,
-  "test-ci-macos-intel-cross-pd689.mjs": 1
+  "test-ci-macos-intel-cross-pd689.mjs": 1,
+  "test-ci-macos-deep-policy-pd691.mjs": 1
 }

@@ -116,7 +116,7 @@
 | 검토 | 맞춤법 검사 | — | 범위 밖 | PD-396 | 허용 라이선스 한국어 사전 없음(QA 결정) |
 | 검토 | 사전·유의어/반의어 사전 | — | 범위 밖 | PD-396 | 허용 사전 데이터 없음 |
 | 검토 | 메모 ▸ 새 메모 | 새 메모 | 일부 | 편집기 `insert:comment` | 입력 메뉴 행과 같은 명령. 검토 메뉴에도 같은 묶음이 있다(출처 44) |
-| 검토 | 변경 내용 추적 | — | 없음 | | 편집기 메뉴에 변경 내용 추적이 없다 |
+| 검토 | 변경 내용 추적 | — | 없음 | `apps/hwp-studio/index.html`, `vendor/rhwp-core/rhwp.d.ts`, rhwp 0.9.1 | 편집기 검토 메뉴에 항목이 없다. rhwp는 기존 HWP5 변경 추적 레코드(`HWPTAG_TRACK_CHANGE`)의 숨김 여부를 읽어 표시에서 거르는 투영(`src/parser/tracked_viewtext.rs`의 `tracked_viewtext::project`)과 설정 비트 보존(`src/model/document.rs`의 `DocInfo::track_change_flags`)만 있고, 추적 켜기·편집 기록·표시 전환·수락/거부 API가 없다(`rhwp.d.ts` 공개 메서드에도 없음). DOC의 DOM 기반 `ui/doc-notes.js` 변경 추적은 HWP WASM 문서 모델에 쓸 수 없다 |
 | 검토 | 문서 비교 | 문서 비교 | 같음 | 편집기 `edit:compare-documents` | |
 | 검토 | 문서 이력 관리 | 문서 이력 관리 | 같음 | 편집기 `edit:document-history` | |
 | 검토 | 교정 부호 | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |

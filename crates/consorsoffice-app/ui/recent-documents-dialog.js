@@ -49,16 +49,19 @@
       closeBtn.setAttribute("aria-label", "닫기");
       add(titleBar, closeBtn);
       const body = element("div", "dialog-body recent-documents-body");
+      const head = element("div", "recent-documents-head");
+      head.setAttribute("aria-hidden", "true");
+      add(head, element("span", "recent-documents-col-name", "이름"), element("span", "recent-documents-col-kind", "종류"));
       const list = element("div", "recent-documents-list");
       list.setAttribute("role", "listbox");
       list.setAttribute("aria-label", "최근 문서 목록");
-      add(body, list);
+      add(body, head, list);
       const footer = element("div", "dialog-footer");
       const clearBtn = button("dialog-btn recent-documents-clear", "목록 비우기");
       const spacer = element("span", "recent-documents-footer-spacer");
-      const openBtn = button("dialog-btn dialog-btn-primary", "열기");
       const cancelBtn = button("dialog-btn", "취소");
-      add(footer, clearBtn, spacer, openBtn, cancelBtn);
+      const openBtn = button("dialog-btn dialog-btn-primary", "열기");
+      add(footer, clearBtn, spacer, cancelBtn, openBtn);
       add(dialog, titleBar, body, footer);
       add(overlay, dialog);
 
@@ -155,6 +158,7 @@
             element("span", "recent-documents-name", entry.name),
             element("span", "recent-documents-path", KIND_LABELS[entry.kind] || "")
           );
+          item.querySelector(".recent-documents-name").title = entry.name || "";
           item.addEventListener("click", () => {
             selected = index;
             updateSelection();

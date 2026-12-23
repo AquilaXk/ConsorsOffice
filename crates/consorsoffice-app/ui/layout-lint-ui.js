@@ -135,6 +135,32 @@
     return engine().removeDocPrivacy(doc, editorOverride || $("doc-editor"), kind);
   }
 
+  function isInspectChecked(input) {
+    if (!input) return false;
+    return input.checked === undefined ? input.hasAttribute("checked") : Boolean(input.checked);
+  }
+
+  function selectedInspectPrivacy() {
+    return new Set(
+      Array.from(doc.querySelectorAll("[data-doc-inspect-privacy]"))
+        .filter(isInspectChecked)
+        .map((input) => input.dataset.docInspectPrivacy || "")
+        .filter(Boolean)
+    );
+  }
+
+  function selectedInspectKinds() {
+    const layoutInput = $("doc-inspect-check-layout");
+    const placeholderInput = $("doc-inspect-check-placeholder");
+    const kinds = new Set();
+    if (isInspectChecked(layoutInput)) {
+      kinds.add("overflow");
+      kinds.add("overlap");
+    }
+    if (isInspectChecked(placeholderInput)) kinds.add("emptyPlaceholder");
+    return kinds;
+  }
+
   function renderDocPrivacy(mod) {
     const sec = $("doc-inspect-privacy-section");
     const list = $("doc-inspect-privacy-list");
@@ -144,7 +170,13 @@
       list.replaceChildren();
       return;
     }
-    const items = inspectDocPrivacy();
+    const selected = selectedInspectPrivacy();
+    const items = inspectDocPrivacy().filter((item) => selected.has(item.key));
+    if (items.length === 0) {
+      sec.hidden = true;
+      list.replaceChildren();
+      return;
+    }
     const blocked = Boolean(host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.($("doc-editor")));
     sec.hidden = false;
     const rows = items.map((item) => {
@@ -176,20 +208,25 @@
     const summaryEl = $("doc-inspect-summary");
     const listEl = $("doc-inspect-list");
     if (!summaryEl || !listEl) return;
-    renderDocPrivacy(report?.module || activeModuleCode());
+    const mod = report?.module || activeModuleCode();
+    for (const row of doc.querySelectorAll("[data-doc-inspect-row]")) row.hidden = mod !== "DOC";
+    renderDocPrivacy(mod);
 
-    if (!report || report.issueCount === 0) {
+    const kinds = selectedInspectKinds();
+    const issues = report && report.issueCount > 0 ? report.issues.filter((issue) => kinds.has(issue.kind)) : [];
+    if (issues.length === 0) {
       summaryEl.textContent = "문제가 발견되지 않았습니다.";
       listEl.replaceChildren();
       return;
     }
 
-    const c = report.counts;
+    const counts = { overflow: 0, overlap: 0, emptyPlaceholder: 0 };
+    for (const issue of issues) if (Object.hasOwn(counts, issue.kind)) counts[issue.kind] += 1;
     const labels = engine().KIND_LABELS;
     summaryEl.textContent =
-      `검사 결과 ${report.issueCount}건 · 개체 넘침 ${c.overflow} · 개체 겹침 ${c.overlap} · 빈 자리표시자 ${c.emptyPlaceholder}`;
+      `검사 결과 ${issues.length}건 · 개체 넘침 ${counts.overflow} · 개체 겹침 ${counts.overlap} · 빈 자리표시자 ${counts.emptyPlaceholder}`;
 
-    const rows = report.issues.map((issue) => {
+    const rows = issues.map((issue) => {
       const li = doc.createElement("li");
       li.className = "doc-inspect-item";
       li.dataset.kind = issue.kind;

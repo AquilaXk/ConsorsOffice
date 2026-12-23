@@ -4760,12 +4760,24 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-inspect-title">문서 검사</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="doc-inspect-section-head">검사 결과</div>
-          <div id="doc-inspect-summary" class="doc-inspect-summary" role="status" aria-live="polite">문제가 발견되지 않았습니다.</div>
-          <ul id="doc-inspect-list" class="dialog-list" aria-label="검사 결과"></ul>
-          <div id="doc-inspect-privacy-section" hidden>
-            <div class="doc-inspect-section-head">숨겨진 데이터 및 개인 정보</div>
-            <ul id="doc-inspect-privacy-list" class="dialog-list" aria-label="숨겨진 데이터 및 개인 정보"></ul>
+          <div class="doc-inspect-toolbar">
+            <div class="doc-inspect-section-head">검사할 내용</div>
+            <div class="doc-inspect-checks" role="group" aria-label="검사할 내용">
+              <label class="dialog-checkbox" data-doc-inspect-row="review"><input id="doc-inspect-check-review" type="checkbox" checked data-doc-inspect-privacy="review" />메모 및 변경 내용</label>
+              <label class="dialog-checkbox" data-doc-inspect-row="props"><input id="doc-inspect-check-props" type="checkbox" checked data-doc-inspect-privacy="props" />문서 속성 및 개인 정보</label>
+              <label class="dialog-checkbox" data-doc-inspect-row="hf"><input id="doc-inspect-check-hf" type="checkbox" checked data-doc-inspect-privacy="hfWatermark" />머리글, 바닥글 및 워터마크</label>
+              <label class="dialog-checkbox"><input id="doc-inspect-check-layout" type="checkbox" checked data-doc-inspect-layout="layout" />개체 넘침 및 겹침</label>
+              <label class="dialog-checkbox"><input id="doc-inspect-check-placeholder" type="checkbox" checked data-doc-inspect-layout="emptyPlaceholder" />빈 자리표시자</label>
+            </div>
+          </div>
+          <div class="doc-inspect-results">
+            <div class="doc-inspect-section-head">검사 결과</div>
+            <div id="doc-inspect-summary" class="doc-inspect-summary" role="status" aria-live="polite">문제가 발견되지 않았습니다.</div>
+            <ul id="doc-inspect-list" class="dialog-list" aria-label="검사 결과"></ul>
+            <div id="doc-inspect-privacy-section" hidden>
+              <div class="doc-inspect-section-head">숨겨진 데이터 및 개인 정보</div>
+              <ul id="doc-inspect-privacy-list" class="dialog-list" aria-label="숨겨진 데이터 및 개인 정보"></ul>
+            </div>
           </div>
         </div>
         <div class="dialog-footer">
@@ -7032,25 +7044,29 @@
 
     <dialog id="symbol-picker-dialog" class="tool-dialog" aria-labelledby="symbol-picker-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="symbol-picker-title">문자표</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row">
-            <label class="dialog-label" for="symbol-font-select">글꼴</label>
+        <div class="dialog-title"><span id="symbol-picker-title">기호</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body symbol-body">
+          <div class="symbol-top">
+            <label class="dialog-label symbol-top-label symbol-font-label" for="symbol-font-select">글꼴:</label>
             <select id="symbol-font-select" class="sb-combo dialog-select"></select>
-            <label class="dialog-label" for="symbol-subset-select">하위 집합</label>
+            <label class="dialog-label symbol-top-label symbol-subset-label" for="symbol-subset-select">하위 집합:</label>
             <select id="symbol-subset-select" class="sb-combo dialog-select"></select>
           </div>
-          <div id="symbol-picker-tabs" class="dialog-tabs" role="tablist" aria-label="문자표 분류"></div>
           <div id="symbol-picker-grid" role="listbox" aria-label="문자 목록"></div>
-          <div class="dialog-row symbol-preview-row">
-            <span class="dialog-label">선택 문자</span>
-            <output id="symbol-picker-preview-char" class="symbol-preview-char">※</output>
-            <span id="symbol-picker-preview-code" class="symbol-preview-code">U+203B</span>
+          <div class="symbol-recent-head">최근에 사용한 기호</div>
+          <div id="symbol-picker-recent" class="symbol-recent" role="listbox" aria-label="최근에 사용한 기호"></div>
+          <div class="symbol-code-row">
+            <span class="dialog-label symbol-code-label">문자 코드:</span>
+            <output id="symbol-picker-preview-code" class="symbol-code-value">U+203B</output>
+            <label class="dialog-label symbol-standard-label" for="symbol-standard-select">기준:</label>
+            <select id="symbol-standard-select" class="sb-combo dialog-select"><option value="unicode" selected>유니코드</option></select>
+            <output id="symbol-picker-preview-char" hidden>※</output>
           </div>
+          <div id="symbol-picker-tabs" class="dialog-tabs" role="tablist" aria-label="문자표 분류"></div>
         </div>
-        <div class="dialog-footer">
-          <button id="btn-symbol-insert" type="button" class="dialog-btn dialog-btn-primary">넣기</button>
+        <div class="dialog-footer symbol-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-symbol-insert" type="button" class="dialog-btn dialog-btn-primary">넣기</button>
         </div>
       </div>
     </template></dialog>

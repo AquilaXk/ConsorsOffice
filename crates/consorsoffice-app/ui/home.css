@@ -1324,8 +1324,11 @@
 }
 
 .recent-documents-dialog {
-  width: 520px;
-  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(var(--modal-recent-dialog-width), calc(100vw - var(--dialog-viewport-inset)));
+  height: min(var(--modal-recent-dialog-height), calc(100vh - var(--dialog-viewport-inset)));
 }
 
 .recent-documents-footer-spacer {
@@ -1333,23 +1336,52 @@
 }
 
 .recent-documents-body {
-  padding: 12px 16px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-8);
+}
+
+.recent-documents-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--modal-recent-kind-width);
+  flex: 0 0 auto;
+  align-items: center;
+  height: var(--modal-recent-head-height);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  background: var(--ui-bg-light);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.recent-documents-col-kind {
+  text-align: right;
 }
 
 .recent-documents-list {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 4px;
-  max-height: min(360px, calc(100vh - 220px));
+  min-height: 0;
+  gap: var(--space-1);
   overflow: auto;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
 
 .recent-documents-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr) var(--modal-recent-kind-width);
+  align-items: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  flex: 0 0 auto;
   width: 100%;
-  padding: var(--space-4) var(--space-5);
+  height: var(--modal-recent-row-height);
+  padding: 0 var(--space-4);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -1365,7 +1397,7 @@
 
 .recent-documents-name {
   overflow: hidden;
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-sm);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1375,8 +1407,21 @@
   overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.recent-documents-dialog .dialog-footer {
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.recent-documents-dialog .dialog-footer .dialog-btn {
+  box-sizing: border-box;
+  width: var(--modal-recent-button-width);
+  min-width: var(--modal-recent-button-width);
+  padding: 0;
 }
 
 /* Update notice card (PD-103). Adapted from the reference app `apps/studio-host/src/styles/update-notice.css`

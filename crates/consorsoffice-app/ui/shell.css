@@ -1668,10 +1668,23 @@
 .print-preview-pane .slide-lower-zone { overflow: hidden; }
 .print-preview-pane :is(.slide-title-zone h2, .slide-lower-zone p):empty::before { content: none; }
 .print-preview-pane .slide-el-handle { display: none; }
-#doc-inspect-dialog { width: min(520px, calc(100vw - 32px)); }
+/* 문서 검사 dialog (PD-614): MS Office 365 Document Inspector checklist and results layout, 420×480 compact modal. */
+#doc-inspect-dialog { width: min(var(--modal-inspect-dialog-width), calc(100vw - 32px)); }
+#doc-inspect-dialog .dialog-wrap { height: min(var(--modal-inspect-dialog-height), calc(100vh - var(--dialog-viewport-inset))); display: flex; flex-direction: column; }
+#doc-inspect-dialog .dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--dialog-group-gap); overflow: hidden; }
+#doc-inspect-dialog .doc-inspect-toolbar { flex: 0 0 auto; }
+#doc-inspect-dialog .doc-inspect-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); }
+#doc-inspect-dialog .doc-inspect-results { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .doc-inspect-section-head { font-weight: 700; font-size: var(--font-size-sm); color: var(--color-primary-dark); margin-bottom: 6px; }
 .doc-inspect-summary { padding: 6px 10px; margin-bottom: 8px; border: 1px solid var(--ui-border-light); border-radius: var(--radius-sm); background: var(--ui-bg-light); color: var(--ui-text); font-size: var(--font-size-sm); line-height: 1.45; }
 #doc-inspect-list { max-height: 260px; margin-bottom: 0; }
+#doc-inspect-dialog #doc-inspect-summary { margin-bottom: 0; }
+#doc-inspect-dialog #doc-inspect-list { flex: 1 1 auto; min-height: 0; max-height: none; margin-bottom: 0; overflow-y: auto; }
+#doc-inspect-dialog #doc-inspect-privacy-section { flex: 0 0 auto; max-height: var(--modal-inspect-privacy-height); min-height: 0; display: flex; flex-direction: column; }
+#doc-inspect-dialog #doc-inspect-privacy-section[hidden] { display: none; }
+#doc-inspect-dialog #doc-inspect-privacy-list { flex: 1 1 auto; min-height: 0; max-height: none; margin-bottom: 0; overflow-y: auto; }
+#doc-inspect-dialog .dialog-footer { flex: 0 0 auto; }
+#doc-inspect-dialog .dialog-footer .dialog-btn { box-sizing: border-box; width: var(--modal-inspect-button-width); min-width: var(--modal-inspect-button-width); padding: 0; }
 #doc-inspect-list:empty::before { content: "문제가 발견되지 않았습니다."; }
 #doc-inspect-dialog .doc-inspect-item { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--ui-border-subtle); white-space: normal; cursor: default; }
 #doc-inspect-dialog .doc-inspect-item:last-child { border-bottom: 0; }
@@ -1696,14 +1709,36 @@ body:has(> #app[data-eo-ribbon-chrome="true"]:not([data-eo-ribbon-collapsed="tru
 .a11y-check-detail-head { font-weight: 700; font-size: var(--font-size-sm); margin-bottom: 2px; }
 .a11y-check-detail-text { font-size: var(--font-size-sm); line-height: 1.45; margin-bottom: 8px; overflow-wrap: anywhere; }
 .doc-inspect-jump-btn { flex-shrink: 0; height: var(--control-height-sm); padding: 0 var(--control-padding-x); font-size: var(--control-font-size); }
-#symbol-picker-dialog, #doc-stats-dialog, #doc-mailmerge-dialog, #doc-shape-dialog, #doc-chart-dialog, #doc-fn-dialog { width: min(440px, calc(100vw - 32px)); }
+#doc-stats-dialog, #doc-mailmerge-dialog, #doc-shape-dialog, #doc-chart-dialog, #doc-fn-dialog { width: min(440px, calc(100vw - 32px)); }
 #doc-shape-dialog, #doc-chart-dialog, #doc-fn-dialog { overflow: visible; }
 #doc-shape-dialog .dialog-label, #doc-chart-dialog .dialog-label, #doc-fn-dialog .dialog-label { width: 68px; min-width: 68px; flex-shrink: 0; }
 #doc-shape-dialog .dialog-text-input, #doc-chart-dialog .dialog-text-input { flex: 1; min-width: 0; }
-#symbol-picker-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: var(--space-2); max-height: 190px; overflow-y: auto; padding: var(--space-2); border: 1px solid var(--ui-border-light); border-radius: var(--radius-sm); background: var(--ui-surface); }
-.symbol-cell { height: 30px; padding: 0; border: 1px solid var(--ui-border-subtle); border-radius: var(--radius-sm); background: var(--ui-bg-light); color: var(--ui-text); font-size: 15px; cursor: pointer; }
+/* 기호 dialog (PD-614): reference window 648×414, content 648×382; the 24px title row replaces the reference title bar. */
+#symbol-picker-dialog { width: min(var(--modal-symbol-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#symbol-picker-dialog .dialog-wrap { height: var(--modal-symbol-dialog-height); display: flex; flex-direction: column; }
+#symbol-picker-dialog .symbol-body { position: relative; flex: 1 1 auto; min-height: 0; padding: 0; }
+#symbol-picker-dialog .symbol-top-label { position: absolute; top: 17px; margin: 0; text-align: left; color: var(--color-text); font-size: var(--font-size-sm); line-height: var(--font-size-sm); }
+#symbol-picker-dialog .symbol-font-label { left: 15px; width: 54px; min-width: 54px; }
+#symbol-picker-dialog .symbol-subset-label { left: 308px; width: 71px; min-width: 71px; }
+#symbol-picker-dialog [data-select-id="symbol-font-select"] { position: absolute; left: 75px; top: 13px; width: 200px; }
+#symbol-picker-dialog [data-select-id="symbol-subset-select"] { position: absolute; left: 385px; top: 13px; width: 200px; }
+#symbol-picker-dialog #symbol-picker-grid { position: absolute; left: 15px; top: 45px; box-sizing: border-box; width: var(--modal-symbol-grid-width); height: var(--modal-symbol-grid-height); display: grid; grid-template-columns: repeat(16, var(--modal-symbol-cell-size)); grid-auto-rows: var(--modal-symbol-cell-size); gap: var(--modal-symbol-grid-gap); padding: var(--space-1); overflow-y: auto; border: 1px solid var(--ui-border-light); border-radius: var(--radius-sm); background: var(--ui-surface); }
+.symbol-cell { box-sizing: border-box; width: var(--modal-symbol-cell-size); height: var(--modal-symbol-cell-size); padding: 0; border: 1px solid var(--ui-border-subtle); border-radius: var(--radius-sm); background: var(--ui-bg-light); color: var(--ui-text); font-size: var(--modal-symbol-glyph-size); cursor: pointer; }
 .symbol-cell:hover { background: var(--ui-hover); }
-.symbol-cell.is-selected { border-color: var(--color-primary); background: var(--ui-accent-bg); color: var(--color-primary-dark); font-weight: 700; }
+.symbol-cell.is-selected, .symbol-cell[aria-selected="true"] { border-color: var(--color-primary); background: var(--ui-accent-bg); color: var(--color-primary-dark); font-weight: 700; }
+#symbol-picker-dialog .symbol-recent-head { position: absolute; left: 13px; top: 191px; width: 178px; color: var(--color-text); font-size: var(--font-size-sm); line-height: var(--font-size-sm); white-space: nowrap; }
+#symbol-picker-dialog .symbol-recent { position: absolute; left: 15px; top: 215px; box-sizing: border-box; width: var(--modal-symbol-grid-width); height: var(--modal-symbol-recent-height); display: flex; align-items: center; gap: var(--modal-symbol-grid-gap); padding: 0 var(--space-1); overflow-x: auto; overflow-y: hidden; border: 1px solid var(--ui-border-light); border-radius: var(--radius-sm); background: var(--ui-surface); }
+#symbol-picker-dialog .symbol-recent .symbol-cell { flex: 0 0 auto; }
+#symbol-picker-dialog .symbol-code-label { position: absolute; left: 139px; top: 263px; width: 64px; min-width: 64px; margin: 0; text-align: center; color: var(--color-text); font-size: var(--font-size-sm); line-height: var(--font-size-sm); white-space: nowrap; }
+#symbol-picker-dialog .symbol-code-value { position: absolute; left: 207px; top: 263px; width: 48px; color: var(--ui-text); font-family: monospace; font-size: var(--font-size-sm); line-height: var(--font-size-sm); white-space: nowrap; }
+#symbol-picker-dialog .symbol-standard-label { position: absolute; left: 331px; top: 263px; width: 48px; min-width: 48px; margin: 0; text-align: left; color: var(--color-text); font-size: var(--font-size-sm); line-height: var(--font-size-sm); white-space: nowrap; }
+#symbol-picker-dialog [data-select-id="symbol-standard-select"] { position: absolute; left: 385px; top: 259px; width: 200px; }
+#symbol-picker-dialog #symbol-picker-tabs { position: absolute; left: 13px; right: 13px; top: 307.5px; justify-content: center; gap: 0; padding: 0; border: 0; background: transparent; }
+#symbol-picker-dialog #symbol-picker-tabs .dialog-tab { min-width: 54px; padding: 0 var(--space-4); border: var(--control-border-width) solid var(--color-border); border-radius: 0; background: var(--color-surface); }
+#symbol-picker-dialog #symbol-picker-tabs .dialog-tab + .dialog-tab { border-left: 0; }
+#symbol-picker-dialog #symbol-picker-tabs .dialog-tab.active { background: var(--color-accent-bg); border-color: var(--color-primary-subtle); color: var(--color-text); }
+#symbol-picker-dialog .symbol-footer { flex: 0 0 auto; justify-content: flex-end; gap: var(--modal-symbol-footer-gap); padding: 0 var(--modal-symbol-footer-inset-right) var(--modal-symbol-footer-inset-bottom); }
+#symbol-picker-dialog .symbol-footer .dialog-btn { box-sizing: border-box; width: var(--modal-symbol-button-width); min-width: var(--modal-symbol-button-width); padding: 0; }
 .symbol-preview-row { margin-top: 8px; }
 .symbol-preview-char { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--ui-border); border-radius: var(--radius-sm); background: var(--ui-surface); font-size: 18px; }
 .symbol-preview-code { font-size: var(--font-size-xs); color: var(--ui-text-secondary); font-family: monospace; }

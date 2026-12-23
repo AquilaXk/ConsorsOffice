@@ -74,6 +74,8 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | `.sheet-fmt-kind-list` `.sheet-fmt-kind-item` | 셀 서식 표시 형식의 범주 목록 상자와 항목 | 높이 232px, 글자 `--control-font-size`, 선택 바탕 `--ui-selected` | 없음(참조 셀 서식 대화상자 그림) | 글자 12px | PD-516 |
 | `.sheet-fmt-format-list` | 셀 서식 표시 형식의 보기 안 형식 목록 | 높이 100%, 글자 `--font-size-sm`, 테두리 없음 | 없음(참조 셀 서식 대화상자 그림) | 글자 12px | PD-516 |
 | `.sheet-fmt-align-grid` | 셀 서식 맞춤 탭의 가로·들여쓰기·세로 열 격자 | 열 간격 `--space-4`, 줄 간격 `--space-3` | 없음(참조 셀 서식 맞춤 탭 그림) | 컨트롤 높이 24px | PD-516 |
+| `.doc-inspect-jump-btn` | 문서 검사 결과 줄의 `이동` 단추(기존 단추 모양 유지) | 높이 `--control-height-sm`, 글자 `--control-font-size`, 좌우 안쪽 `--control-padding-x` | 없음(MS Office 365 문서 검사 결과 목록) | 단추 높이 24px, 글자 12px | PD-614 |
+
 | `.sheet-filter-list` | 필터 패널의 값 목록 상자(가상 행) | 글자 `--font-size-sm`, 높이 `--sheet-filter-panel-list-height`, 테두리 `--control-border-width` | 없음(참조 필터 패널 목록 상자) | 글자 12px, 행 22px | PD-615 |
 
 한 줄(`.dialog-row`, `.dialog-footer`, `.dialog-btn-group`) 안의 컨트롤은 높이와 위쪽 위치가 같고, 높이는 `--control-height-*`(24px 하나), 글자 크기는 `--control-font-size*`(12px 하나)입니다(라벨은 제외). 열린 대화상자의 어떤 상자도 내용이 넘쳐 잘리지 않습니다.

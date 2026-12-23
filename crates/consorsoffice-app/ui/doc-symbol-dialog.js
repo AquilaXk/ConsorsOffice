@@ -39,7 +39,9 @@
   ];
 
   const DEFAULT_CHAR = "※";
-  const GRID_COLS = 10;
+  const GRID_COLS = 16;
+  const RECENT_KEY = "consorsoffice.symbol-recent";
+  const RECENT_MAX = 10;
 
   function createDocSymbolDialog(deps) {
     const {
@@ -64,6 +66,7 @@
     let activeCatId = "general";
     let activeSubsetId = "all";
     let activeFontId = "normal";
+    let recentSymbols = [];
     let savedTarget = null;
     let bound = false;
 
@@ -135,7 +138,57 @@
           btn.setAttribute("aria-selected", hit ? "true" : "false");
         });
       }
+      $("symbol-picker-recent")?.querySelectorAll(".symbol-cell").forEach((btn) => {
+        btn.setAttribute("aria-selected", btn.dataset.symbolChar === selectedChar ? "true" : "false");
+      });
       updatePreview();
+    }
+
+    function loadRecentSymbols() {
+      try {
+        const raw = host.localStorage?.getItem?.(RECENT_KEY);
+        if (!raw) return recentSymbols;
+        const parsed = JSON.parse(raw);
+        recentSymbols = Array.isArray(parsed)
+          ? parsed.filter((item) => typeof item === "string" && item.length > 0).slice(0, RECENT_MAX)
+          : [];
+      } catch {
+        recentSymbols = [];
+      }
+      return recentSymbols;
+    }
+
+    function rememberSymbol(ch) {
+      if (!ch) return;
+      const next = [ch, ...recentSymbols.filter((item) => item !== ch)].slice(0, RECENT_MAX);
+      recentSymbols = next;
+      try {
+        host.localStorage?.setItem?.(RECENT_KEY, JSON.stringify(next));
+      } catch {
+        /* the list still lives for this session when storage is unavailable */
+      }
+      renderRecent();
+    }
+
+    function renderRecent() {
+      const recent = $("symbol-picker-recent");
+      if (!recent) return;
+      const buttons = recentSymbols.map((ch) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "symbol-cell";
+        btn.dataset.symbolChar = ch;
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", ch === selectedChar ? "true" : "false");
+        btn.textContent = ch;
+        btn.addEventListener("click", () => selectGlyph(ch));
+        btn.addEventListener("dblclick", () => {
+          selectGlyph(ch);
+          commitInsert();
+        });
+        return btn;
+      });
+      recent.replaceChildren(...buttons);
     }
 
     function renderGrid() {
@@ -344,6 +397,7 @@
       const ch = selectedChar || DEFAULT_CHAR;
       const ctx = savedTarget || { mod: getActiveModule() };
       savedTarget = null;
+      rememberSymbol(ch);
       closeDialog?.("symbol-picker-dialog");
       if (ctx.mod === "DOC" || ctx.mod === "HWP") {
         insertIntoDoc(ch, ctx);
@@ -379,6 +433,7 @@
         const glyphs = currentGlyphs();
         if (glyphs.length > 0 && !glyphs.includes(selectedChar)) selectedChar = glyphs[0];
         renderGrid();
+        renderRecent();
         updatePreview();
       });
       dlg?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => {
@@ -402,8 +457,10 @@
       }
       populateSelectors();
       applySelectedFont();
+      loadRecentSymbols();
       renderTabs();
       renderGrid();
+      renderRecent();
       updatePreview();
       openToolDialog("symbol-picker-dialog");
       $("btn-symbol-insert")?.focus?.();

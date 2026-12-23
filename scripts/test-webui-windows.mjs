@@ -217,7 +217,7 @@ test("Escape and 취소 close the recent-documents dialog without opening anythi
   assert.equal(document.querySelector(".recent-documents-dialog"), null);
   userClick(document.getElementById("recent-dialog-open"));
   await flushAsyncTurns();
-  userClick(document.querySelectorAll(".recent-documents-dialog .dialog-btn")[2]);
+  userClick(Array.from(document.querySelectorAll(".recent-documents-dialog .dialog-btn")).find((btn) => btn.textContent === "취소"));
   await flushAsyncTurns();
   assert.equal(document.querySelector(".recent-documents-dialog"), null);
   assert.equal(shell.named("open_recent_document").length, 0);
@@ -234,7 +234,7 @@ test("목록 비우기 clears through the shell without asking, closes the dialo
   await flushAsyncTurns();
   const footer = document.querySelector(".recent-documents-dialog .dialog-footer");
   const labels = footer.querySelectorAll("button").map((b) => b.textContent);
-  assert.deepEqual(labels, ["목록 비우기", "열기", "취소"]);
+  assert.deepEqual(labels, ["목록 비우기", "취소", "열기"]);
   userClick(footer.querySelector(".recent-documents-clear"));
   await flushAsyncTurns();
   assert.equal(shell.named("clear_recent_documents").length, 1);

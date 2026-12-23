@@ -741,17 +741,10 @@
     close.type = "button"; close.className = "dialog-close";
     close.setAttribute("data-dialog-close", ""); close.setAttribute("aria-label", "닫기"); close.textContent = "×";
     title.appendChild(span); title.appendChild(close);
-    const body = document.createElement("div"); body.className = "dialog-body";
-    const row1 = document.createElement("div"); row1.className = "dialog-row";
-    const label1 = document.createElement("label");
-    label1.className = "dialog-label"; label1.setAttribute("for", "doc-translate-source"); label1.textContent = "원문";
-    const src = document.createElement("input");
-    src.type = "text"; src.id = "doc-translate-source"; src.className = "dialog-text-input";
-    src.autocomplete = "off"; src.spellcheck = false;
-    row1.appendChild(label1); row1.appendChild(src);
-    const row2 = document.createElement("div"); row2.className = "dialog-row";
-    const label2 = document.createElement("label");
-    label2.className = "dialog-label"; label2.setAttribute("for", "doc-translate-target"); label2.textContent = "대상 언어";
+    const body = document.createElement("div"); body.className = "dialog-body doc-tr-body";
+    const langRow = document.createElement("div"); langRow.className = "dialog-row doc-tr-lang-row";
+    const langLabel = document.createElement("label");
+    langLabel.className = "dialog-label"; langLabel.setAttribute("for", "doc-translate-target"); langLabel.textContent = "대상 언어:";
     const target = document.createElement("select");
     target.id = "doc-translate-target"; target.className = "sb-combo dialog-select"; target.setAttribute("aria-label", "대상 언어");
     for (const [value, label] of [["en", "영어"], ["ja", "일본어"], ["zh", "중국어"]]) {
@@ -760,29 +753,38 @@
       target.appendChild(opt);
     }
     target.value = "en";
-    row2.appendChild(label2); row2.appendChild(target);
-    const row3 = document.createElement("div"); row3.className = "dialog-row";
-    const label3 = document.createElement("label");
-    label3.className = "dialog-label"; label3.setAttribute("for", "doc-translate-result"); label3.textContent = "번역 결과";
-    const result = document.createElement("input");
-    result.type = "text"; result.id = "doc-translate-result"; result.className = "dialog-text-input";
-    result.readOnly = true; result.autocomplete = "off";
-    row3.appendChild(label3); row3.appendChild(result);
+    langRow.appendChild(langLabel); langRow.appendChild(target);
+    const columns = document.createElement("div"); columns.className = "doc-tr-columns";
+    const sourcePane = document.createElement("div"); sourcePane.className = "doc-tr-pane";
+    const sourceLabel = document.createElement("label");
+    sourceLabel.className = "dialog-label"; sourceLabel.setAttribute("for", "doc-translate-source"); sourceLabel.textContent = "원문:";
+    const src = document.createElement("textarea");
+    src.id = "doc-translate-source"; src.className = "dialog-text-input doc-tr-area"; src.rows = 4;
+    src.autocomplete = "off"; src.spellcheck = false;
+    sourcePane.appendChild(sourceLabel); sourcePane.appendChild(src);
+    const resultPane = document.createElement("div"); resultPane.className = "doc-tr-pane";
+    const resultLabel = document.createElement("label");
+    resultLabel.className = "dialog-label"; resultLabel.setAttribute("for", "doc-translate-result"); resultLabel.textContent = "번역 결과:";
+    const result = document.createElement("textarea");
+    result.id = "doc-translate-result"; result.className = "dialog-text-input doc-tr-area"; result.rows = 4;
+    result.readOnly = true; result.spellcheck = false; result.setAttribute("aria-readonly", "true");
+    resultPane.appendChild(resultLabel); resultPane.appendChild(result);
+    columns.appendChild(sourcePane); columns.appendChild(resultPane);
     const status = document.createElement("div"); status.className = "dialog-status-row";
     const note = document.createElement("span");
     note.id = "doc-translate-status"; note.className = "dialog-status";
     note.setAttribute("role", "status"); note.setAttribute("aria-live", "polite");
     status.appendChild(note);
-    body.appendChild(row1); body.appendChild(row2); body.appendChild(row3); body.appendChild(status);
+    body.appendChild(langRow); body.appendChild(columns); body.appendChild(status);
     const footer = document.createElement("div"); footer.className = "dialog-footer";
-    const ok = document.createElement("button");
-    ok.type = "button"; ok.className = "dialog-btn dialog-btn-primary";
-    ok.id = "btn-doc-translate-apply"; ok.textContent = "확인";
     const cancel = document.createElement("button");
     cancel.type = "button"; cancel.className = "dialog-btn";
     cancel.setAttribute("data-dialog-close", ""); cancel.textContent = "취소";
-    footer.appendChild(ok);
+    const ok = document.createElement("button");
+    ok.type = "button"; ok.className = "dialog-btn dialog-btn-primary";
+    ok.id = "btn-doc-translate-apply"; ok.textContent = "확인";
     footer.appendChild(cancel);
+    footer.appendChild(ok);
     wrap.appendChild(title);
     wrap.appendChild(body);
     wrap.appendChild(footer);
@@ -796,7 +798,7 @@
       refresh();
       host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(target);
     });
-    host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(document, row2);
+    host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(document, langRow);
     const closeDialog = () => dialog.close?.();
     close.addEventListener("click", closeDialog);
     cancel.addEventListener("click", closeDialog);
@@ -840,10 +842,11 @@
     const runs = host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__;
     const range = runs?.currentRange?.();
     let selected = "";
-    try {
-      selected = range && !range.collapsed ? String(range.toString()) : "";
-    } catch {
-      selected = "";
+    if (range && !range.collapsed) {
+      const sc = range.startContainer;
+      const ec = range.endContainer;
+      if (sc === ec) selected = String(sc?.nodeType === 3 ? sc.nodeValue || "" : sc?.textContent || "").slice(range.startOffset, range.endOffset);
+      else selected = String(sc?.textContent || "").slice(range.startOffset) + String(ec?.textContent || "").slice(0, range.endOffset);
     }
     if (!selected && editor) {
       const block = currentBlock(editor, range);

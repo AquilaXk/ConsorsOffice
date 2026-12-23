@@ -1529,8 +1529,8 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .doc-template-card.selected { border-color: var(--accent-primary); background: var(--ui-accent-bg); }
 .doc-template-name { font-size: var(--font-size-sm); font-weight: 600; }
 .doc-template-cat { font-size: var(--font-size-xs); color: var(--ui-text-secondary); }
-#doc-template-dialog, #doc-form-dialog { width: min(440px, calc(100vw - 32px)); }
-#doc-form-dialog .dialog-label { width: 64px; min-width: 64px; flex-shrink: 0; }
+#doc-template-dialog { width: min(440px, calc(100vw - 32px)); }
+#doc-form-dialog .dialog-label { width: var(--modal-form-label-width); min-width: var(--modal-form-label-width); flex-shrink: 0; }
 #btn-doc-form-delete, #btn-doc-shape-delete, #btn-doc-chart-delete, #btn-doc-template-dotx { margin-right: auto; }
 #btn-doc-form-delete, #btn-doc-shape-delete, #btn-doc-chart-delete { color: var(--ui-danger); }
 #btn-doc-form-delete[hidden], #btn-doc-shape-delete[hidden], #btn-doc-chart-delete[hidden], #btn-doc-mailmerge-all[hidden], .doc-mm-nav[hidden], .doc-mm-preview[hidden] { display: none; }

@@ -1781,7 +1781,7 @@ body:has(> #app[data-eo-ribbon-chrome="true"]:not([data-eo-ribbon-collapsed="tru
 .a11y-check-detail-head { font-weight: 700; font-size: var(--font-size-sm); margin-bottom: 2px; }
 .a11y-check-detail-text { font-size: var(--font-size-sm); line-height: 1.45; margin-bottom: 8px; overflow-wrap: anywhere; }
 .doc-inspect-jump-btn { flex-shrink: 0; height: var(--control-height-sm); padding: 0 var(--control-padding-x); font-size: var(--control-font-size); }
-#doc-stats-dialog, #doc-mailmerge-dialog, #doc-shape-dialog, #doc-chart-dialog, #doc-fn-dialog { width: min(440px, calc(100vw - 32px)); }
+#doc-stats-dialog, #doc-shape-dialog, #doc-chart-dialog, #doc-fn-dialog { width: min(440px, calc(100vw - 32px)); }
 #doc-shape-dialog, #doc-chart-dialog, #doc-fn-dialog { overflow: visible; }
 #doc-shape-dialog .dialog-label, #doc-chart-dialog .dialog-label, #doc-fn-dialog .dialog-label { width: 68px; min-width: 68px; flex-shrink: 0; }
 #doc-shape-dialog .dialog-text-input, #doc-chart-dialog .dialog-text-input { flex: 1; min-width: 0; }
@@ -3826,6 +3826,45 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 #doc-source-dialog .dialog-wrap { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
 #doc-source-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 
+/* 모달 전수 매칭 배치 20(PD-607): 양식 컨트롤·번역·편지 병합 대화상자. */
+/* 양식 컨트롤: 종류 탭(확인란·드롭다운 목록·텍스트 입력), 라벨 열·입력 열, 취소→확인. */
+#doc-form-dialog { width: min(var(--modal-form-dialog-width), calc(100vw - 32px)); }
+#doc-form-dialog .dialog-tabs { margin: var(--space-3) var(--dialog-padding) 0; }
+#doc-form-dialog .doc-form-body { padding: var(--space-4) var(--dialog-padding) var(--space-2); }
+#doc-form-dialog .doc-form-row { margin-bottom: var(--space-4); }
+#doc-form-dialog .doc-form-pane[hidden] { display: none; }
+#doc-form-dialog .dialog-label { width: var(--modal-form-label-width); min-width: var(--modal-form-label-width); }
+#doc-form-dialog .dialog-text-input { flex: 1 1 auto; width: auto; max-width: var(--modal-form-field-width); min-width: 0; box-sizing: border-box; }
+#doc-form-dialog .dialog-status-row { text-align: left; }
+#doc-form-dialog .dialog-status-row:has(> :empty) { display: none; }
+/* 번역: 참조 nib 루트 뷰 480×272, 대상 언어 콤보·원문/번역 결과 두 칸·취소→확인. */
+#doc-translate-dialog { width: min(var(--modal-tr-dialog-width), calc(100vw - 32px)); }
+#doc-translate-dialog .dialog-wrap { min-height: var(--modal-tr-dialog-height); display: flex; flex-direction: column; }
+#doc-translate-dialog .doc-tr-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--dialog-padding) var(--space-2); }
+#doc-translate-dialog .doc-tr-lang-row { margin-bottom: 0; }
+#doc-translate-dialog .doc-tr-lang-row .dialog-label { width: var(--modal-tr-label-width); min-width: var(--modal-tr-label-width); text-align: left; }
+#doc-translate-dialog .doc-tr-lang-row .custom-select { width: var(--modal-tr-target-width); flex: 0 1 var(--modal-tr-target-width); }
+#doc-translate-dialog .doc-tr-columns { flex: 1 1 auto; display: flex; align-items: stretch; gap: var(--space-6); min-height: 0; }
+#doc-translate-dialog .doc-tr-pane { flex: 1 1 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+#doc-translate-dialog .doc-tr-pane .dialog-label { width: auto; min-width: 0; text-align: left; }
+#doc-translate-dialog .doc-tr-area { flex: 1 1 auto; width: 100%; height: auto; min-height: var(--modal-tr-area-min-height); padding: var(--space-2) var(--space-3); resize: none; box-sizing: border-box; font: inherit; font-size: var(--control-font-size); line-height: 1.4; }
+#doc-translate-dialog .dialog-status-row:has(> :empty) { display: none; }
+/* 편지 병합: 데이터 원본→받는 사람→필드 작성 및 삽입→결과 미리 보기 구획, 취소→병합. */
+#doc-mailmerge-dialog { width: min(var(--modal-mm-dialog-width), calc(100vw - 32px)); }
+#doc-mailmerge-dialog .doc-mm-body { padding: var(--space-6) var(--dialog-padding) var(--space-3); }
+#doc-mailmerge-dialog .doc-mm-body .dialog-section-title { display: flex; align-items: center; gap: var(--space-4); margin: var(--space-5) 0 var(--space-3); color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; }
+#doc-mailmerge-dialog .doc-mm-body > .dialog-section-title:first-child { margin-top: 0; }
+#doc-mailmerge-dialog .doc-mm-body .dialog-section-title::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--ui-border); }
+#doc-mailmerge-dialog .doc-mm-cols { display: grid; grid-template-columns: var(--modal-mm-key-width) minmax(0, 1fr); gap: var(--dialog-gap); margin-bottom: var(--space-2); padding: 0 calc(var(--control-padding-x) + var(--control-border-width)); color: var(--color-text-secondary); font-size: var(--font-size-xs); line-height: normal; }
+#doc-mailmerge-dialog #doc-mailmerge-rows { gap: var(--space-3); max-height: var(--modal-mm-rows-height); overflow-y: auto; margin-bottom: var(--space-3); }
+#doc-mailmerge-dialog .doc-mailmerge-row { margin-bottom: 0; }
+#doc-mailmerge-dialog .doc-mailmerge-row .doc-mm-key { width: var(--modal-mm-key-width); flex: none; }
+#doc-mailmerge-dialog .doc-mailmerge-row .doc-mm-val { flex: 1 1 auto; width: auto; min-width: 0; }
+#doc-mailmerge-dialog #doc-mailmerge-sheet-row .dialog-label { width: var(--modal-mm-label-width); min-width: var(--modal-mm-label-width); }
+#doc-mailmerge-dialog #doc-mailmerge-preview { max-height: var(--modal-mm-preview-height); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3); }
+#doc-mailmerge-dialog .doc-mm-body > .dialog-pdf-note { min-height: var(--dialog-status-height); }
+#doc-mailmerge-dialog .dialog-footer { padding-top: var(--space-2); }
+#doc-mailmerge-dialog #btn-doc-mailmerge-all { margin-right: auto; }
 /* 모달 전수 매칭 배치 23(PD-611): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자. */
 /* WordArt 갤러리: 참조 POSubMenuCollection.nib 221×133과 52×54 항목(그림 32×32) 격자, 4열·스크롤. */
 #doc-wa-gallery { width: min(var(--modal-wa-dialog-width), calc(100vw - 32px)); }

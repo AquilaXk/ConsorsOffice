@@ -106,16 +106,31 @@
   let editingNode = null;
   let activeEnv = null;
 
+  const FORM_KINDS = ["checkbox", "dropdown", "text"];
+
   function syncFieldVisibility(doc) {
-    const kind = doc.getElementById("doc-form-kind")?.value || "checkbox";
-    const rowLabel = doc.getElementById("doc-form-label-row");
-    const rowChecked = doc.getElementById("doc-form-checked-row");
-    const rowOpts = doc.getElementById("doc-form-options-row");
-    const rowDefault = doc.getElementById("doc-form-default-row");
-    if (rowLabel) rowLabel.hidden = kind !== "checkbox";
-    if (rowChecked) rowChecked.hidden = kind !== "checkbox";
-    if (rowOpts) rowOpts.hidden = kind !== "dropdown";
-    if (rowDefault) rowDefault.hidden = kind !== "text";
+    const raw = doc.getElementById("doc-form-kind")?.value || "checkbox";
+    const kind = KINDS.has(raw) ? raw : "checkbox";
+    for (const name of FORM_KINDS) {
+      const pane = doc.getElementById("doc-form-pane-" + name);
+      const tab = doc.getElementById("doc-form-tab-" + name);
+      const active = name === kind;
+      if (pane) pane.hidden = !active;
+      if (tab) {
+        tab.classList.toggle("active", active);
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        tab.tabIndex = active ? 0 : -1;
+      }
+    }
+  }
+
+  function chooseFormKind(doc, kind) {
+    if (!KINDS.has(kind)) return;
+    const select = doc.getElementById("doc-form-kind");
+    if (!select) return;
+    if (select.value !== kind) select.value = kind;
+    const EventCtor = doc.defaultView?.Event || Event;
+    select.dispatchEvent(new EventCtor("change", { bubbles: true }));
   }
 
   function insertNodeAtEditor(doc, env, node) {
@@ -180,6 +195,18 @@
     boundDialog = true;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
     doc.getElementById("doc-form-kind")?.addEventListener("change", () => syncFieldVisibility(doc));
+    const tabs = Array.from(doc.querySelectorAll("#doc-form-dialog .dialog-tabs .dialog-tab"));
+    for (const tab of tabs) {
+      tab.addEventListener("click", () => chooseFormKind(doc, tab.dataset.formKind || "checkbox"));
+      tab.addEventListener("keydown", (ev) => {
+        if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight" && ev.key !== "Home" && ev.key !== "End") return;
+        ev.preventDefault();
+        const current = Math.max(0, tabs.indexOf(tab));
+        const next = ev.key === "Home" ? 0 : ev.key === "End" ? tabs.length - 1 : (current + (ev.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        chooseFormKind(doc, tabs[next].dataset.formKind || "checkbox");
+        tabs[next].focus?.();
+      });
+    }
     doc.getElementById("btn-doc-form-ok")?.addEventListener("click", () => {
       if (host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, doc.getElementById("doc-editor"))) {
         editingNode = null;

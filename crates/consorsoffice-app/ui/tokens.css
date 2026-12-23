@@ -605,6 +605,23 @@
   --modal-action-combo-width: 365px;
   --modal-action-button-width: 57px;
   --modal-action-footer-inset: 22px;
+  /* 모달 전수 매칭 배치 20(PD-607): 양식 컨트롤·번역·편지 병합 대화상자 치수(참조 nib 내용 뷰·기준 폭).
+     번역은 참조 번들 POTranslatorViewController.nib 루트 뷰 480×272, 나머지 둘은 로컬 대응 창이 없어
+     MS Office 365 기준의 콤팩트 모달 폭을 쓴다. 색·12px 글자·24px 컨트롤은 기존 토큰을 그대로 쓴다. */
+  --modal-form-dialog-width: 420px;
+  --modal-form-label-width: 76px;
+  --modal-form-field-width: 280px;
+  --modal-tr-dialog-width: 480px;
+  --modal-tr-dialog-height: 272px;
+  --modal-tr-label-width: 64px;
+  --modal-tr-target-width: 140px;
+  --modal-tr-area-min-height: 84px;
+  --modal-mm-dialog-width: 480px;
+  --modal-mm-key-width: 136px;
+  --modal-mm-label-width: 64px;
+  --modal-mm-rows-height: 116px;
+  --modal-mm-preview-height: 120px;
+
   /* 모달 전수 매칭 배치21(PD-608): 시트 연속 데이터 423×237, 하이퍼링크 삽입 415×350, 이동 391×336.
      참조 대화상자 내용 뷰 실측 폭·높이·칸 폭·단추 폭·바닥 여백이고, 글자·컨트롤 높이·색은 기존 토큰을 유지한다. */
   --modal-series-dialog-width: 423px;

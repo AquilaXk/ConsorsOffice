@@ -559,6 +559,15 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
   assert.match(verifyQl, /lipo "\$ext" -verify_arch arm64/);
   assert.match(verifyQl, /lipo "\$ext" -verify_arch x86_64/);
   assert.doesNotMatch(verifyQl, /lipo -verify_arch/);
+  const quicklookBuildAt = verifyQl.indexOf("build-quicklook-macos.mjs --universal");
+  const quicklookGateAt = verifyQl.indexOf("verify-quicklook-runtime.mjs --plug-ins-dir target/quicklook/PlugIns");
+  assert.ok(quicklookBuildAt > 0 && quicklookGateAt > quicklookBuildAt, "verify-quicklook runs the runtime hard gate after building the staged extensions");
+  assert.match(verifyQl, /field-01\.hwp/);
+  assert.match(verifyQl, /form-002\.hwpx/);
+  assert.doesNotMatch(verifyQl, /--allow-runtime-unavailable/, "verify-quicklook keeps registration and thumbnail checks as hard failures");
+  assert.doesNotMatch(verifyQl, /qlmanage[^\n]*-p\b/, "verify-quicklook never uses the hanging preview mode");
+  const pushGate = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  assert.doesNotMatch(pushGate, /verify-quicklook|verify-quicklook-runtime\.mjs/, "the macOS Quick Look hard gate stays in the full gate, not the push gate");
 
   assert.match(release, /runner: macos-15\n/);
   assert.match(release, /runner: macos-15-intel\n/);

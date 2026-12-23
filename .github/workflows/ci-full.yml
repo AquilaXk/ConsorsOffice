@@ -667,6 +667,14 @@ jobs:
             done
           done
 
+      - name: Verify Quick Look runtime hard gate (appex, codesign, pluginkit, qlmanage thumbnail)
+        if: steps.paths.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          node scripts/verify-quicklook-runtime.mjs --plug-ins-dir target/quicklook/PlugIns \
+            third_party/rhwp/rhwp-studio/public/samples/field-01.hwp \
+            third_party/rhwp/rhwp-studio/public/samples/form-002.hwpx
+
   # Dedicated HWP WASM prebuild and Linux debug engine artifact producer (PD-536): builds the
   # hwp-studio WASM editor bundle and `consorsoffice-app` once on Ubuntu 22.04 and shares them with
   # all four `webkit-dom` shards and `webkit-dom-linux` so shards never recompile or re-bundle WASM.

@@ -1,14 +1,58 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import test from "node:test";
-import { byCodeUnits, entitlements } from "./quicklook-config.mjs";
+import { EXTENSIONS, byCodeUnits, entitlements } from "./quicklook-config.mjs";
 import { MACOS_MIN_SYSTEM_VERSION } from "./desktop-file-associations.mjs";
 import { checkAppInfo, lipoVerifyArchArgs, trueEntitlementKeys } from "./verify-macos-bundle.mjs";
 import { lipoArchsArgs } from "./verify-quicklook-bundle.mjs";
-import { COMMAND_TIMEOUTS, capture, failureOf } from "./verify-quicklook-runtime.mjs";
+import {
+  COMMAND_TIMEOUTS, PLUG_INS_DIR_FLAG, RUNTIME_FLAG, capture, checkAppexes, checkFixtures, evaluateGate, failureOf,
+  parseRuntimeArgs, plugInsDirectoryOf,
+} from "./verify-quicklook-runtime.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const sorted = (values) => [...values].sort(byCodeUnits);
+
+function commandResult(overrides = {}) {
+  return {
+    command: "fake",
+    timeoutMs: 1,
+    status: 0,
+    signal: null,
+    stdout: "",
+    stderr: "",
+    timedOut: false,
+    error: null,
+    ...overrides,
+  };
+}
+
+function stagedPlugInsDir(appexNames = EXTENSIONS.map((ext) => ext.appexName)) {
+  const dir = mkdtempSync(join(tmpdir(), "quicklook-gate-"));
+  for (const name of appexNames) mkdirSync(join(dir, name, "Contents/MacOS"), { recursive: true });
+  return dir;
+}
+
+function appexRunner({ codesignStatus = 0, addStatus = 0, listedStatus = 0, listing } = {}) {
+  const fullListing = listing ?? EXTENSIONS.map((ext) => ext.bundleId).join("\n");
+  const calls = [];
+  const run = (command, args) => {
+    calls.push([command, ...args]);
+    if (command === "codesign") {
+      return codesignStatus === 0 ? commandResult() : commandResult({ status: codesignStatus, stderr: "invalid signature" });
+    }
+    if (command === "pluginkit" && args[0] === "-a") {
+      return addStatus === 0 ? commandResult() : commandResult({ status: addStatus, stderr: "registration failed" });
+    }
+    if (command === "pluginkit" && args[0] === "-m") {
+      return listedStatus === 0 ? commandResult({ stdout: fullListing }) : commandResult({ status: listedStatus, stderr: "list failed" });
+    }
+    throw new Error(`unexpected command ${command} ${args.join(" ")}`);
+  };
+  return { run, calls };
+}
 
 test("entitlement parsing reads the plist file and the codesign text form", () => {
   const expected = ["com.apple.security.app-sandbox", "com.apple.security.files.user-selected.read-only"];
@@ -65,11 +109,129 @@ test("the Quick Look runtime check uses qlmanage thumbnails, never the hanging p
   assert.match(script, /timed out after \$\{result\.timeoutMs\}ms/);
   assert.match(script, /"pluginkit", \["-a", appex\], COMMAND_TIMEOUTS\.pluginkit/);
   assert.match(script, /"pluginkit", \["-m", "-v"\], COMMAND_TIMEOUTS\.pluginkit/);
-  assert.match(script, /capture\("codesign", \["--verify", "--strict", appex\], COMMAND_TIMEOUTS\.codesign\)/);
-  assert.match(script, /capture\("qlmanage", qlArgs, COMMAND_TIMEOUTS\.qlmanage\)/);
+  assert.match(script, /(?:capture|run)\("codesign", \["--verify", "--strict", appex\], COMMAND_TIMEOUTS\.codesign\)/);
+  assert.match(script, /(?:capture|run)\("qlmanage", qlArgs, COMMAND_TIMEOUTS\.qlmanage\)/);
   assert.match(script, /--allow-runtime-unavailable/);
+  assert.match(script, /--plug-ins-dir/);
+  assert.doesNotMatch(script, /TeamIdentifier|Authority=/, "ad-hoc signatures stay valid; no Developer ID authority check");
   for (const [name, ms] of Object.entries(COMMAND_TIMEOUTS)) {
     assert.ok(Number.isInteger(ms) && ms > 0, `${name} timeout is a positive integer`);
+  }
+});
+
+test("runtime arguments support an app bundle and a staged PlugIns directory", () => {
+  assert.deepEqual(parseRuntimeArgs(["target/ConsorsOffice.app", "a.hwp", RUNTIME_FLAG]), {
+    app: "target/ConsorsOffice.app",
+    plugInsDir: null,
+    fixtures: ["a.hwp"],
+    allowRuntimeUnavailable: true,
+  });
+  assert.deepEqual(parseRuntimeArgs([PLUG_INS_DIR_FLAG, "target/quicklook/PlugIns", "a.hwp", "b.hwpx"]), {
+    app: null,
+    plugInsDir: "target/quicklook/PlugIns",
+    fixtures: ["a.hwp", "b.hwpx"],
+    allowRuntimeUnavailable: false,
+  });
+  assert.deepEqual(parseRuntimeArgs([`${PLUG_INS_DIR_FLAG}=target/quicklook/PlugIns`, "a.hwp"]), {
+    app: null,
+    plugInsDir: "target/quicklook/PlugIns",
+    fixtures: ["a.hwp"],
+    allowRuntimeUnavailable: false,
+  });
+  assert.throws(() => parseRuntimeArgs([PLUG_INS_DIR_FLAG]), /needs a directory/);
+  assert.throws(() => parseRuntimeArgs([PLUG_INS_DIR_FLAG, "a", PLUG_INS_DIR_FLAG, "b"]), /only once/);
+  assert.equal(plugInsDirectoryOf({ app: "target/ConsorsOffice.app", plugInsDir: null }), resolve("target/ConsorsOffice.app/Contents/PlugIns"));
+  assert.equal(plugInsDirectoryOf({ app: null, plugInsDir: "target/quicklook/PlugIns" }), resolve("target/quicklook/PlugIns"));
+});
+
+test("the hard gate fails on a missing extension directory or a codesign failure", () => {
+  const partial = stagedPlugInsDir([EXTENSIONS[1].appexName]);
+  try {
+    const missing = checkAppexes(partial, appexRunner().run);
+    assert.ok(missing.hardProblems.some((problem) => problem.includes(EXTENSIONS[0].appexName) && problem.includes("missing")));
+    assert.ok(evaluateGate(missing).problems.length > 0);
+  } finally {
+    rmSync(partial, { recursive: true, force: true });
+  }
+
+  const full = stagedPlugInsDir();
+  try {
+    const badSignature = checkAppexes(full, appexRunner({ codesignStatus: 1 }).run);
+    assert.equal(badSignature.hardProblems.length, EXTENSIONS.length);
+    assert.ok(badSignature.hardProblems.every((problem) => /codesign --verify --strict failed/.test(problem)));
+    assert.ok(evaluateGate(badSignature).problems.length > 0, "hard problems still fail in report-only mode");
+    assert.ok(evaluateGate({ ...badSignature, allowRuntimeUnavailable: true }).problems.length > 0);
+  } finally {
+    rmSync(full, { recursive: true, force: true });
+  }
+});
+
+test("the hard gate fails when pluginkit registration fails or omits a bundle identifier", () => {
+  const dir = stagedPlugInsDir();
+  try {
+    const addFailed = checkAppexes(dir, appexRunner({ addStatus: 1 }).run);
+    assert.equal(addFailed.hardProblems.length, 0);
+    assert.equal(addFailed.runtimeProblems.length, EXTENSIONS.length);
+    assert.equal(evaluateGate(addFailed).problems.length, EXTENSIONS.length);
+    assert.deepEqual(evaluateGate({ ...addFailed, allowRuntimeUnavailable: true }).problems, []);
+
+    const onlyFirst = appexRunner({ listing: `${EXTENSIONS[0].bundleId}\n` }).run;
+    const unregistered = checkAppexes(dir, onlyFirst);
+    assert.equal(unregistered.runtimeProblems.length, 1);
+    assert.match(unregistered.runtimeProblems[0], new RegExp(EXTENSIONS[1].bundleId));
+    assert.equal(evaluateGate(unregistered).problems.length, 1);
+
+    const listFailed = checkAppexes(dir, appexRunner({ listedStatus: 1 }).run);
+    assert.equal(listFailed.runtimeProblems.length, 1);
+    assert.match(listFailed.runtimeProblems[0], /pluginkit -m -v failed/);
+    assert.equal(evaluateGate(listFailed).problems.length, 1);
+
+    const longListing = `${"x".repeat(5000)}\n${EXTENSIONS.map((ext) => ext.bundleId).join("\n")}`;
+    const foundLate = checkAppexes(dir, appexRunner({ listing: longListing }).run);
+    assert.deepEqual(foundLate.runtimeProblems, [], "bundle identifiers beyond the 4000-char log excerpt still count");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the hard gate fails when qlmanage renders no valid PNG or times out", () => {
+  const dir = mkdtempSync(join(tmpdir(), "quicklook-fixture-"));
+  const fixture = join(dir, "sample.hwp");
+  writeFileSync(fixture, "sample");
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from([0x00, 0x01])]);
+  const renderer = (writeFile) => {
+    const calls = [];
+    const run = (command, args) => {
+      calls.push([command, ...args]);
+      assert.equal(command, "qlmanage");
+      assert.equal(args[0], "-t");
+      assert.equal(args.includes("-p"), false, "preview mode is forbidden");
+      if (writeFile) writeFile(join(args[args.indexOf("-o") + 1], "sample.hwp.png"));
+      return commandResult();
+    };
+    return { run, calls };
+  };
+  try {
+    const ok = checkFixtures([fixture], renderer((path) => writeFileSync(path, png)).run);
+    assert.deepEqual(ok, { hardProblems: [], runtimeProblems: [] });
+
+    const empty = checkFixtures([fixture], renderer().run);
+    assert.match(empty.runtimeProblems.join("\n"), /produced no non-empty PNG/);
+    assert.equal(evaluateGate(empty).problems.length, 1);
+
+    const corrupt = checkFixtures([fixture], renderer((path) => writeFileSync(path, "not a png")).run);
+    assert.match(corrupt.runtimeProblems.join("\n"), /produced no non-empty PNG/);
+    assert.equal(evaluateGate(corrupt).problems.length, 1);
+
+    const timedOut = checkFixtures([fixture], () => commandResult({
+      status: null,
+      timedOut: true,
+      timeoutMs: COMMAND_TIMEOUTS.qlmanage,
+    })).runtimeProblems.join("\n");
+    assert.match(timedOut, /timed out after 45000ms/);
+    assert.equal(evaluateGate({ runtimeProblems: [timedOut] }).problems.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -156,4 +318,28 @@ test("the signing hold and the missing confirmed steps are recorded in the polic
     assert.ok(development.includes(token), `DEVELOPMENT names ${token}`);
   }
   assert.match(read("docs/architecture.md"), /인증서 주입·공증 변수 전달·Developer ID\/notarization\/stapling\/Gatekeeper 검증 게이트는 아직 없습니다\(PD-658\)/);
+});
+
+test("the verify-quicklook runtime hard gate decision is recorded (PD-682)", () => {
+  const policy = read("docs/policy-decisions.md");
+  const at = policy.indexOf("## PD-682:");
+  assert.ok(at > 0, "PD-682 is recorded in the policy decisions");
+  assert.equal(policy.indexOf("## PD-682:"), policy.lastIndexOf("## PD-682:"), "PD-682 is unique");
+  const section = policy.slice(at);
+  for (const token of [
+    "verify-quicklook",
+    "verify-quicklook-runtime.mjs",
+    "--plug-ins-dir",
+    "pluginkit",
+    "qlmanage -t",
+    "qlmanage -p",
+    "ad-hoc",
+    "field-01.hwp",
+    "form-002.hwpx",
+    "ci-full.yml",
+    "미확인",
+  ]) {
+    assert.ok(section.includes(token), `PD-682 names ${token}`);
+  }
+  assert.match(read("docs/DEVELOPMENT.md"), /verify-quicklook-runtime\.mjs --plug-ins-dir target\/quicklook\/PlugIns/);
 });

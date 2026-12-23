@@ -111,6 +111,21 @@ test("the update button swaps its label on hover and keyboard focus and returns 
   assert.equal(pill.dataset.label, "idle", "blur returns to '업데이트 설치'");
 });
 
+test("only an available state with a version shows the card and title bar button; idle never does", async () => {
+  const { card, pill, state, sandbox } = await openWithNotice();
+  state.view = { ...VIEW("0.3.0"), status: "idle", version: "0.3.0" };
+  sandbox.dispatchWindowEvent("focus");
+  await flushAsyncTurns(10);
+  assert.equal(card.hidden, true, "idle hides the card even when a version text is reported");
+  assert.equal(pill.hidden, true, "idle hides the title bar button");
+  state.view = VIEW("0.3.1");
+  sandbox.dispatchWindowEvent("focus");
+  await flushAsyncTurns(10);
+  assert.equal(card.hidden, false, "a newer available release shows the card");
+  assert.equal(pill.hidden, false, "a newer available release shows the title bar button");
+  assert.equal(card.querySelector(".update-notice__title").textContent, "새 버전 0.3.1 사용 가능");
+});
+
 test("the title bar button shares the card's visibility condition: latest, later and non-desktop hide it", async () => {
   const first = await openWithNotice();
   assert.equal(first.pill.hidden, false);
@@ -311,7 +326,7 @@ test("an install held back by unsaved changes tells the user to restart and can 
 
 test("a state the page does not know, or one without a version, shows no card", async () => {
   const { card, state, advanceTimers } = await openWithNotice();
-  for (const view of [{ ...VIEW("1.2.0"), status: "unknown" }, { ...VIEW("1.2.0"), status: "downloading", version: null }, { status: "error" }]) {
+  for (const view of [{ ...VIEW("1.2.0"), status: "unknown" }, { ...VIEW("1.2.0"), status: "available", version: null }, { ...VIEW("1.2.0"), status: "downloading", version: null }, { status: "error" }]) {
     state.view = view;
     advanceTimers(20000);
     await flushAsyncTurns(10);

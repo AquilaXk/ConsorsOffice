@@ -146,6 +146,86 @@ fn a_pre_release_build_is_older_than_its_release_and_newer_than_the_one_before()
 }
 
 #[test]
+fn a_v0_3_0_build_notices_only_a_newer_release_and_legacy_1_x_2_x_installs_see_no_card() {
+    let news = |running: &str, tag: &str| {
+        parse_release(
+            &release_json(tag, RELEASE_URL, ""),
+            current_version(running),
+        )
+        .unwrap()
+        .is_some()
+    };
+    assert!(!news("0.3.0", "v0.3.0"), "the latest release shows no card");
+    assert!(!news("0.3.0", "v0.2.3"), "an older release shows no card");
+    assert!(
+        news("0.3.0", "v0.3.1"),
+        "a newer patch release shows the card"
+    );
+    assert!(
+        news("0.3.0", "v0.4.0"),
+        "a newer minor release shows the card"
+    );
+    for legacy in ["1.0.0", "1.9.9", "2.0.0", "2.5.1"] {
+        assert!(
+            !news(legacy, "v0.3.0"),
+            "a legacy {legacy} install sees no card for v0.3.0 (manual reinstall)"
+        );
+    }
+}
+
+#[test]
+fn a_saved_release_shows_after_restart_only_while_it_is_newer_than_the_running_build() {
+    let dir = scratch("latest");
+    let current = current_version("0.3.0");
+    let service = UpdateService::new(Some(&dir), true, current);
+    assert_eq!(service.view().status, "idle");
+    service
+        .check(NOW, || Ok(Some(release_json("v0.3.1", RELEASE_URL, ""))))
+        .unwrap();
+    assert_eq!(service.view().status, "available");
+    assert_eq!(service.view().version.as_deref(), Some("0.3.1"));
+    let restored = UpdateService::new(Some(&dir), true, current);
+    assert_eq!(
+        restored.view().status,
+        "available",
+        "a saved newer release is restored"
+    );
+    restored
+        .check(NOW + CHECK_INTERVAL_SECS, || {
+            Ok(Some(release_json("v0.3.0", RELEASE_URL, "")))
+        })
+        .unwrap();
+    assert_eq!(
+        restored.view().status,
+        "idle",
+        "the latest release clears the saved notice"
+    );
+    assert_eq!(restored.view().version, None);
+    let after_latest = UpdateService::new(Some(&dir), true, current);
+    assert_eq!(after_latest.view().status, "idle");
+    for (running, saved) in [
+        ("0.3.0", "0.3.0"),
+        ("1.0.0", "0.3.0"),
+        ("2.0.0", "0.3.0"),
+        ("1.5.0", "1.4.0"),
+    ] {
+        let record = serde_json::json!({
+            "last_check": NOW,
+            "enabled": true,
+            "available": {"version": saved, "url": RELEASE_URL}
+        });
+        std::fs::write(dir.join(RECORD_FILE), record.to_string()).unwrap();
+        let old = UpdateService::new(Some(&dir), true, current_version(running));
+        assert_eq!(
+            old.view().status,
+            "idle",
+            "saved {saved} is not newer than running {running}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn only_the_projects_release_pages_are_openable() {
     assert!(release_url_ok(RELEASE_URL));
     assert!(release_url_ok(

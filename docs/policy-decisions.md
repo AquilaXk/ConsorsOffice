@@ -10887,3 +10887,17 @@
 - **Alternatives rejected** 모듈별 창 상태 레코드 추가(PD-099 계약 위반·근거 없음), 저장 형식·명령·권한 추가(기존 레코드로 충분), 실기기 수치 추정·캡처(시각 변경 없음·환경 미보유).
 - **Verified by** `cargo test -p consorsoffice-desktop window_state`, `cargo test -p consorsoffice-desktop window_commands::tests::`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`.
 - **Revisit when** 창 종류별 크기 기억·여러 창 배치 세션 복원이 필요하거나, 실제 Windows 125%/150%·macOS 실기기 복원 점검에서 어긋난 좌표가 관찰될 때.
+## PD-667: v0.3.0 업데이트 카드 표시 조건 고정 — 최신·이전 버전은 숨기고 새 릴리스만 표시
+
+- **Status** Implemented (QA 요청 2026-12-24). 시험: `crates/consorsoffice-desktop/src/update_check/tests.rs`, `scripts/test-webui-update-notice.mjs`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-v030-update-card.md`. 코드 동작 변경 없음. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 v0.3.0 실기기 점검 항목은 업데이트 카드가 최신이면 뜨지 않고 새 릴리스가 있을 때만 뜨며 이전 1.x·2.x 설치본은 수동 재설치한다고 적는다. PD-103의 버전 비교·하루 1회 조회·알림 상태 저장·복원과 `update-notice.js`의 표시 조건을 소스에서 다시 대조했다. `update_check.rs`는 실행 중 앱 버전보다 큰 정식 `x.y.z` 릴리스만 `available`로 저장하고, 저장 기록을 읽을 때도 같은 비교와 주소 검사를 다시 하며, `update-notice.js`는 `available` 상태와 버전 문자열이 있을 때만 카드와 타이틀바 버튼을 보인다.
+- **Decision (`PD-667`)**
+  1. **표시 조건 고정**: 실행 중 버전이 0.3.0이면 `v0.3.0`·`v0.2.3` 응답은 카드를 띄우지 않고 `v0.3.1`·`v0.4.0` 응답은 카드를 띄운다. 이전 1.x·2.x 설치본은 `v0.3.0`을 새 버전으로 보지 않으므로 카드 없이 수동 재설치합니다. 1.x·2.x를 위한 별도 다운그레이드 알림이나 전용 안내 문구는 만들지 않는다.
+  2. **저장·복원**: `update-check.json`에 저장된 새 버전은 현재 실행본보다 클 때만 재시작 뒤 카드로 복원한다. 다음 조회가 최신 릴리스(현재 버전과 같거나 작은 버전)를 돌려주면 저장된 알림을 지우고 상태를 `idle`로 되돌린다. 이전 1.x·2.x 설치본이나 현재 0.3.0에 저장된 0.3.0 알림은 복원하지 않는다.
+  3. **화면 계약**: 카드와 타이틀바 업데이트 버튼은 `available` 상태에 버전 문자열이 있을 때만 보인다. `idle`은 버전 문자열이 함께 와도 둘 다 숨기고, `available`이라도 버전 문자열이 없으면 카드로 쓰지 않는다.
+  4. **중복 구현 없음**: 동작 코드는 PD-103·PD-509·PD-510 계약과 맞으므로 바꾸지 않고, 위 조건을 고정하는 Rust·Node 계약 시험만 보강했다.
+- **Why** 최신 버전 설치본이나 이전 1.x·2.x 설치본에 업데이트 카드가 뜨면 없는 새 버전을 안내하거나 수동 재설치가 필요한 사용자를 오도한다. 버전 비교·저장 기록 정리·화면 표시를 시험으로 묶어 두면 릴리스 번호가 바뀌어도 표시 조건이 흐트러지지 않는다.
+- **Trade-offs** 실제 v0.3.0 서명 릴리스 설치본의 앱 시작·네트워크 조회·카드 표시·재시작 복원과 이전 1.x·2.x 설치본의 수동 재설치 안내는 이 환경에서 실행하지 않아 미확인이다. 단위·DOM 시험은 네트워크 응답과 셸 상태를 모의로 넣어 확인한다. Rust 시험은 동시 작업 브랜치가 고친 기준선 테스트 헬퍼 컴파일 오류를 임시로 적용해 실행했고 해당 수정은 이 커밋에 넣지 않았다. PD-667 번호는 동시 작업 브랜치와 겹칠 수 있다.
+- **Alternatives rejected** 최신 버전에서도 카드나 "최신입니다" 안내를 띄우기(요청과 다른 표시 조건), 이전 1.x·2.x 설치본에 0.3.0을 다운그레이드 알림으로 띄우기(자동 업데이트 서명 버전 규칙과 수동 재설치 결정에 어긋남), 화면 모듈에 별도 버전 비교를 넣기(셸과 비교 규칙 중복), 실제 설치본 없이 실기기 확인으로 보고하기(거짓 확인).
+- **Verified by** `cargo test -p consorsoffice-desktop update_check`(21/21, 기준선 테스트 헬퍼 수정 임시 적용), `node --test scripts/test-webui-update-notice.mjs`(18/18), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`, `node scripts/parity-summary-rule.mjs`.
+- **Revisit when** v0.3.0 실기기에서 최신 설치본의 카드 숨김·새 릴리스 카드 표시·재시작 복원을 확인할 때, 이전 1.x·2.x 설치본의 수동 재설치 안내를 앱 안에 넣기로 결정할 때.

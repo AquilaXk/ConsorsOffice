@@ -554,10 +554,12 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
   assert.match(verify, /field-01\.hwp/);
   assert.match(verify, /form-002\.hwpx/);
   assert.match(verify, /if: steps\.paths\.outputs\.run == 'true' && vars\.MACOS_SMOKE != 'off'/, "the smoke skip variable composes with the path gate");
-  assert.match(verifyQl, /codesign --verify --strict "\$appex"/, "verify-quicklook verifies each staged extension signature");
-  assert.match(verifyQl, /lipo "\$ext" -archs/);
-  assert.match(verifyQl, /lipo "\$ext" -verify_arch arm64/);
-  assert.match(verifyQl, /lipo "\$ext" -verify_arch x86_64/);
+  assert.match(
+    verifyQl,
+    /verify-quicklook-bundle\.mjs --plug-ins target\/quicklook\/PlugIns --archs arm64,x86_64/,
+    "verify-quicklook routes the staged universal extensions through the shared bundle verifier",
+  );
+  assert.doesNotMatch(verifyQl, /codesign --verify --strict "\$appex"/, "verify-quicklook has no inline partial verification loop");
   assert.doesNotMatch(verifyQl, /lipo -verify_arch/);
   const quicklookBuildAt = verifyQl.indexOf("build-quicklook-macos.mjs --universal");
   const quicklookGateAt = verifyQl.indexOf("verify-quicklook-runtime.mjs --plug-ins-dir target/quicklook/PlugIns");
@@ -568,6 +570,11 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
   assert.doesNotMatch(verifyQl, /qlmanage[^\n]*-p\b/, "verify-quicklook never uses the hanging preview mode");
   const pushGate = readText(path.join(REPO, ".github/workflows/ci.yml"));
   assert.doesNotMatch(pushGate, /verify-quicklook|verify-quicklook-runtime\.mjs/, "the macOS Quick Look hard gate stays in the full gate, not the push gate");
+  const quicklookVerifier = readText(path.join(REPO, "scripts/verify-quicklook-bundle.mjs"));
+  assert.match(quicklookVerifier, /codesign", \["--verify", "--deep", "--strict", appex\]/, "the verifier checks deep strict signatures");
+  assert.match(quicklookVerifier, /lipoArchsArgs/, "the verifier checks the architecture list");
+  assert.match(quicklookVerifier, /lipoVerifyArchArgs\(executable, arch\)/, "the verifier asserts each expected slice with lipo -verify_arch");
+  assert.match(quicklookVerifier, /trueEntitlementKeys/, "the verifier asserts the sandbox entitlement keys");
 
   assert.match(release, /runner: macos-15\n/);
   assert.match(release, /runner: macos-15-intel\n/);

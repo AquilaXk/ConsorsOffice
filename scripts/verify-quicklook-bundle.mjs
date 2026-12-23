@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 // Checks the Quick Look extensions inside a built ConsorsOffice.app (PD-140):
 //   node scripts/verify-quicklook-bundle.mjs <ConsorsOffice.app> [--archs arm64,x86_64]
+//   node scripts/verify-quicklook-bundle.mjs --plug-ins <PlugIns dir> [--archs arm64,x86_64]
 // Each extension must be present with the identity, extension point, supported types and version the
 // app expects, be signed with the sandbox entitlements, and contain the requested CPU architectures.
 // The supported types must be UTIs the app itself exports or lists as the types its documents open as
 // (the latter covers the UTI another app declares for the same extension, PD-141), so the lists cannot drift apart.
+// The standalone `--plug-ins` mode checks the staged extensions a CI job builds before the app exists.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { EXTENSIONS, MIN_MACOS, byCodeUnits } from "./quicklook-config.mjs";
+import { lipoVerifyArchArgs, trueEntitlementKeys } from "./verify-macos-bundle.mjs";
 
 const SANDBOX_KEYS = ["com.apple.security.app-sandbox", "com.apple.security.files.user-selected.read-only"];
 
@@ -48,9 +51,19 @@ function capture(command, args) {
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
-function plistJson(path) {
-  const result = capture("plutil", ["-convert", "json", "-o", "-", path]);
-  if (result.status !== 0) throw new Error(`plutil could not read ${path}: ${result.stderr}`);
+const DEFAULT_DEPS = { capture, existsSync };
+
+function depsWith(overrides = {}) {
+  return { ...DEFAULT_DEPS, ...overrides };
+}
+
+function outputOf(result) {
+  return `${result.stdout}${result.stderr}`.trim();
+}
+
+function plistJson(path, deps) {
+  const result = deps.capture("plutil", ["-convert", "json", "-o", "-", path]);
+  if (result.status !== 0) throw new Error(`plutil could not read ${path}: ${outputOf(result)}`);
   return JSON.parse(result.stdout);
 }
 
@@ -59,47 +72,121 @@ export function lipoArchsArgs(executable) {
   return [executable, "-archs"];
 }
 
-function verifyApp(app, archs) {
+/** Signature, sandbox entitlements and architecture problems of one extension bundle. */
+function checkExtensionBundle(appex, ext, archs, deps) {
   const problems = [];
-  const appInfo = plistJson(join(app, "Contents/Info.plist"));
-  for (const ext of EXTENSIONS) {
-    const appex = join(app, "Contents/PlugIns", ext.appexName);
-    const executable = join(appex, "Contents/MacOS", ext.moduleName);
-    if (!existsSync(executable)) {
-      problems.push(`${ext.appexName}: missing ${executable}`);
-      continue;
-    }
-    problems.push(...checkExtensionInfo(plistJson(join(appex, "Contents/Info.plist")), ext, appInfo));
-    const found = capture("lipo", lipoArchsArgs(executable)).stdout.trim().split(/\s+/).sort(byCodeUnits);
+  const executable = join(appex, "Contents/MacOS", ext.moduleName);
+  if (!deps.existsSync(appex) || !deps.existsSync(executable)) {
+    problems.push(`${ext.appexName}: missing ${executable}`);
+    return problems;
+  }
+  const signature = deps.capture("codesign", ["--verify", "--deep", "--strict", appex]);
+  if (signature.status !== 0) {
+    problems.push(`${ext.appexName}: codesign --verify --deep --strict failed: ${outputOf(signature)}`);
+  }
+  const entitlements = deps.capture("codesign", ["-d", "--entitlements", "-", appex]);
+  if (entitlements.status !== 0) {
+    problems.push(`${ext.appexName}: codesign -d --entitlements - failed: ${outputOf(entitlements)}`);
+  }
+  const keys = trueEntitlementKeys(outputOf(entitlements));
+  for (const key of SANDBOX_KEYS) {
+    if (!keys.includes(key)) problems.push(`${ext.appexName}: not signed with ${key}`);
+  }
+  const archsResult = deps.capture("lipo", lipoArchsArgs(executable));
+  if (archsResult.status !== 0) {
+    problems.push(`${ext.appexName}: lipo -archs failed: ${outputOf(archsResult)}`);
+  } else {
+    const found = archsResult.stdout.trim().split(/\s+/).filter(Boolean).sort(byCodeUnits);
     if (found.join(" ") !== [...archs].sort(byCodeUnits).join(" ")) {
-      problems.push(`${ext.appexName}: architectures are [${found}], expected [${archs}]`);
+      problems.push(`${ext.appexName}: architectures are [${found.join(" ")}], expected [${archs.join(" ")}]`);
     }
-    const signature = capture("codesign", ["--verify", "--strict", appex]);
-    if (signature.status !== 0) problems.push(`${ext.appexName}: codesign --verify failed: ${signature.stderr.trim()}`);
-    const entitlements = capture("codesign", ["-d", "--entitlements", "-", appex]);
-    for (const key of SANDBOX_KEYS) {
-      if (!(entitlements.stdout + entitlements.stderr).includes(key)) problems.push(`${ext.appexName}: not signed with ${key}`);
+  }
+  for (const arch of archs) {
+    const verify = deps.capture("lipo", lipoVerifyArchArgs(executable, arch));
+    if (verify.status !== 0) {
+      problems.push(`${ext.appexName}: lipo -verify_arch ${arch} failed: ${outputOf(verify)}`);
     }
   }
   return problems;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.platform !== "darwin") {
-    console.log("[quicklook] non-macOS platform; skipping the bundle check");
-    process.exit(0);
+/** Problems of the extensions inside a built app, including their Info.plist contracts. */
+export function verifyApp(app, archs, deps = {}) {
+  const d = depsWith(deps);
+  const problems = [];
+  let appInfo;
+  try {
+    appInfo = plistJson(join(app, "Contents/Info.plist"), d);
+  } catch (err) {
+    return [err.message];
   }
-  const app = process.argv[2];
-  if (!app) {
-    console.error("usage: verify-quicklook-bundle.mjs <ConsorsOffice.app> [--archs arm64,x86_64]");
-    process.exit(2);
+  for (const ext of EXTENSIONS) {
+    const appex = join(app, "Contents/PlugIns", ext.appexName);
+    const executable = join(appex, "Contents/MacOS", ext.moduleName);
+    if (!d.existsSync(executable)) {
+      problems.push(`${ext.appexName}: missing ${executable}`);
+      continue;
+    }
+    try {
+      problems.push(...checkExtensionInfo(plistJson(join(appex, "Contents/Info.plist"), d), ext, appInfo));
+    } catch (err) {
+      problems.push(err.message);
+    }
+    problems.push(...checkExtensionBundle(appex, ext, archs, d));
   }
-  const at = process.argv.indexOf("--archs");
-  const archs = at > 0 ? process.argv[at + 1].split(",") : [process.arch === "arm64" ? "arm64" : "x86_64"];
-  const problems = verifyApp(app, archs);
+  return problems;
+}
+
+/** Problems of the staged extensions built before the app (signature, entitlements, architecture). */
+export function verifyPlugIns(plugInsDir, archs, deps = {}) {
+  const d = depsWith(deps);
+  const problems = [];
+  for (const ext of EXTENSIONS) {
+    const appex = join(plugInsDir, ext.appexName);
+    problems.push(...checkExtensionBundle(appex, ext, archs, d));
+  }
+  return problems;
+}
+
+/** Parses the CLI arguments and returns the exit code (0 pass, 1 gate failure, 2 usage). */
+export function runCli(argv, options = {}) {
+  const platform = options.platform ?? process.platform;
+  const log = options.log ?? ((line) => console.log(line));
+  const error = options.error ?? ((line) => console.error(line));
+  if (platform !== "darwin") {
+    log("[quicklook] non-macOS platform; skipping the bundle check");
+    return 0;
+  }
+  const plugInsAt = argv.indexOf("--plug-ins");
+  const at = argv.indexOf("--archs");
+  const archs = at >= 0 && argv[at + 1] ? argv[at + 1].split(",") : [process.arch === "arm64" ? "arm64" : "x86_64"];
+  let problems;
+  let label;
+  if (plugInsAt >= 0) {
+    const plugInsDir = argv[plugInsAt + 1];
+    if (!plugInsDir) {
+      error("usage: verify-quicklook-bundle.mjs --plug-ins <PlugIns dir> [--archs arm64,x86_64]");
+      return 2;
+    }
+    problems = verifyPlugIns(plugInsDir, archs, options.deps);
+    label = plugInsDir;
+  } else {
+    const app = argv[0];
+    if (!app) {
+      error("usage: verify-quicklook-bundle.mjs <ConsorsOffice.app> [--archs arm64,x86_64]");
+      return 2;
+    }
+    problems = verifyApp(app, archs, options.deps);
+    label = app;
+  }
   if (problems.length > 0) {
-    for (const problem of problems) console.error(`[quicklook] ${problem}`);
-    process.exit(1);
+    for (const problem of problems) error(`[quicklook] ${problem}`);
+    return 1;
   }
-  console.log(`[quicklook] ${EXTENSIONS.length} extensions in ${app} are in order (${archs.join(", ")})`);
+  log(`[quicklook] ${EXTENSIONS.length} extensions in ${label} are in order (${archs.join(", ")})`);
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = runCli(process.argv.slice(2));
 }

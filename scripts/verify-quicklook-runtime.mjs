@@ -126,8 +126,10 @@ export function checkAppexes(plugInsDir, run = capture) {
     }
     const signature = run("codesign", ["--verify", "--strict", appex], COMMAND_TIMEOUTS.codesign);
     console.log(`[quicklook-runtime] ${ext.appexName} codesign --verify --strict: ${outcomeOf(signature)}`);
+    const signature = capture("codesign", ["--verify", "--deep", "--strict", appex], COMMAND_TIMEOUTS.codesign);
+    console.log(`[quicklook-runtime] ${ext.appexName} codesign --verify --deep --strict: ${outcomeOf(signature)}`);
     if (signature.timedOut || signature.error || signature.status !== 0) {
-      hardProblems.push(`${ext.appexName}: ${failureOf("codesign --verify --strict", signature)}`);
+      hardProblems.push(`${ext.appexName}: ${failureOf("codesign --verify --deep --strict", signature)}`);
     }
     const add = run("pluginkit", ["-a", appex], COMMAND_TIMEOUTS.pluginkit);
     console.log(`[quicklook-runtime] ${ext.appexName} pluginkit -a: ${outcomeOf(add)}`);

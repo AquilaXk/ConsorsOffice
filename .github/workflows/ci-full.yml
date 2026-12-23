@@ -650,22 +650,11 @@ jobs:
         if: steps.paths.outputs.run == 'true'
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
-        run: |
-          set -euo pipefail
-          node scripts/build-quicklook-macos.mjs --universal
-          set -- target/quicklook/PlugIns/*.appex
-          test "$#" -eq 2 || { echo "expected two Quick Look extensions, found $#"; exit 1; }
-          for appex in "$@"; do
-            codesign --verify --strict "$appex"
-            for ext in "$appex"/Contents/MacOS/*; do
-              test -f "$ext" || continue
-              archs="$(lipo "$ext" -archs)"
-              echo "$ext: $archs"
-              lipo "$ext" -verify_arch arm64
-              lipo "$ext" -verify_arch x86_64
-              [[ "$archs" == *"arm64"* && "$archs" == *"x86_64"* ]] || { echo "missing universal slice in $ext"; exit 1; }
-            done
-          done
+        run: node scripts/build-quicklook-macos.mjs --universal
+
+      - name: Verify the universal Quick Look extensions (signature, entitlements, architecture)
+        if: steps.paths.outputs.run == 'true'
+        run: node scripts/verify-quicklook-bundle.mjs --plug-ins target/quicklook/PlugIns --archs arm64,x86_64
 
       - name: Verify Quick Look runtime hard gate (appex, codesign, pluginkit, qlmanage thumbnail)
         if: steps.paths.outputs.run == 'true'

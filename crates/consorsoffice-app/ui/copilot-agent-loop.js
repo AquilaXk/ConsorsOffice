@@ -525,6 +525,35 @@
         for (const [k, v] of Object.entries(liveEditor.dataset)) clone.dataset[k] = v;
       }
       const liveBlocks = liveEditor && ctx.docBlocksOf ? ctx.docBlocksOf(liveEditor) : [];
+      if (ctx.forInsertBelow !== true) {
+        const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
+        const hasControls = docHtml?.blockHasControls
+          || ((block) => {
+            const tag = String(block?.tagName || "").toLowerCase();
+            if (tag === "table") return false;
+            return Boolean(block?.querySelector?.('img.doc-inline-image, figure.eo-doc-shape, figure.eo-doc-chart, figure[data-eo-ext-img-target], .eo-textbox, .eo-form-ctrl, .eo-math, [contenteditable="false"]'));
+          });
+        const checkBlock = (index, label) => {
+          if (!Number.isInteger(index) || index < 0 || index >= liveBlocks.length) return;
+          if (!hasControls(liveBlocks[index])) return;
+          const issue = `${label} 문단 [${index}]에는 개체가 있어 제자리에서 바꿀 수 없습니다.`;
+          if (!newIssues.includes(issue)) newIssues.push(issue);
+        };
+        for (const op of operations) {
+          const kind = String(op?.op || op?.type || op?.kind || "").trim();
+          if (kind === "doc.replace_span") {
+            checkBlock(Number(op?.index), "DOC doc.replace_span");
+          } else if (kind === "doc.replace_paragraphs") {
+            if (Array.isArray(op.replacements)) {
+              for (const rep of op.replacements) checkBlock(Number(rep?.index), "DOC doc.replace_paragraphs");
+            } else {
+              const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+              const end = Number.isInteger(op.endIndex) ? Math.min(liveBlocks.length - 1, op.endIndex) : liveBlocks.length - 1;
+              for (let i = start; i <= end; i += 1) checkBlock(i, "DOC doc.replace_paragraphs");
+            }
+          }
+        }
+      }
       for (const blk of liveBlocks) {
         if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
       }

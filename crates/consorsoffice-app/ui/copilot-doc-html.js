@@ -82,6 +82,18 @@
     return out;
   }
 
+  // Inline controls a paragraph text replacement would drop (pictures, shapes, charts, text boxes, form controls,
+  // equations, fields, notes and bookmark markers). A table block is handled as its own block, not as a control inside
+  // a paragraph, so its cells can still be edited with replace_span.
+  const CONTROL_SELECTOR = "img.doc-inline-image, figure.eo-doc-shape, figure.eo-doc-chart, figure[data-eo-ext-img-target], .eo-textbox, .eo-form-ctrl, .eo-math, [contenteditable=\"false\"]";
+
+  function blockHasControls(blockEl) {
+    if (!blockEl) return false;
+    const tag = (blockEl.tagName || "").toLowerCase();
+    if (tag === "table") return false;
+    return Boolean(blockEl.matches?.(CONTROL_SELECTOR) || blockEl.querySelector?.(CONTROL_SELECTOR));
+  }
+
   function readNodeFormatFlags(el) {
     const tag = (el.tagName || "").toLowerCase();
     const ds = el.dataset || {};
@@ -816,6 +828,7 @@
 
   host.__CONSORSOFFICE_COPILOT_DOC_HTML__ = Object.freeze({
     docBlocksOf,
+    blockHasControls,
     serializeBlockForContext,
     populateSanitizedInline,
     appendPlainText,

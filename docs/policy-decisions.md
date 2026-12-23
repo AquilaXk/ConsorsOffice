@@ -10183,3 +10183,18 @@
 - **Alternatives rejected** OOXML Agile 암호화로 Pages 패키지를 감싸기(확장자만 `.pages`인 다른 컨테이너, 열기·저장 검증 거부), 평문 `.pages`에 `isEncrypted`만 true로 기록하기(열리지 않는 거짓 보호), 메뉴 항목만 추가하고 미지원 안내만 띄우기(기능 흉내), 실제 암호 문서 표본 없이 salt·IV 위치를 추정해 구현하기(검증 불가·손상 위험), QA 대기 중인 다른 패리티 작업과 병합하기.
 - **Verified by** `node --test scripts/test-pages-password-parity.mjs`(소스 계약 시험), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`.
 - **Revisit when** Pages 패키지 암호화의 허용 라이선스 규격·구현과 실제 암호 문서 표본(설정·해제 왕복 검증용)을 확보하거나, 참조 앱이 표준 컨테이너 암호화 형식으로 전환해 규격 대조가 가능해질 때. 그때도 열기·저장 검증과 잘못된 암호 거부·해제 왕복 시험을 함께 갖춘 뒤 메뉴·대화상자를 연결한다.
+
+## PD-617: DOC 컨트롤 문단 제자리 교체 차단과 아래에 삽입 화면 단추 연결
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{copilot-doc-html.js,copilot-agent-loop.js,copilot-actions.js}`, 시험: `scripts/{test-webui-copilot-doc-controls-pd617.mjs,node-test-weights.json}`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 문서 창 컨트롤 문단 아래 삽입 항목과 PD-390 Revisit을 소스에서 확인했다. HWP 쪽은 PD-555에서 제안 검증 게이트와 적용 직전 검사를 나눠 컨트롤 문단의 제자리 교체만 막고 `insert_after`로 아래에 삽입하게 했다. DOC 창은 양식 컨트롤·그림·텍스트 상자·수식·필드 같은 인라인 컨트롤이 든 문단을 제자리에서 바꾸면 컨트롤이 사라지는데도 제안 검증과 적용 검사가 이를 막지 않았고, `수락`은 문단을 통째로 다시 지어 컨트롤을 없앴다. `아래에 삽입` 변환은 원문 문단을 그대로 두고 새 문단을 넣는 경로라 이미 동작했다.
+- **Decision (`PD-617`)**
+  1. **컨트롤 문단 판정**: `copilot-doc-html.js`의 `blockHasControls`가 문단·목록·제목·인용 블록 안에서 `img.doc-inline-image`, `figure.eo-doc-shape`, `figure.eo-doc-chart`, 외부 그림 앵커, `.eo-textbox`, `.eo-form-ctrl`, `.eo-math`, `[contenteditable="false"]`(필드·쪽 필드·각주 참조·메모 점·책갈피 표식)을 찾는다. 표 블록은 문단 안 컨트롤이 아니라 자기 블록이므로 여기서 제외해 표 칸의 `doc.replace_span` 교체는 그대로 허용한다.
+  2. **제안 검증**: `verifyProposedOperations`의 DOC 분기가 `forInsertBelow`가 아닐 때 제자리 교체(`doc.replace_span`, `doc.replace_paragraphs`의 개별·범위 교체)가 컨트롤 문단을 대상으로 하면 `DOC … 문단 [i]에는 개체가 있어 제자리에서 바꿀 수 없습니다.`로 거부한다. 답을 `아래에 삽입`으로 바꿀 수 있으면 `canInsertBelow`가 `forInsertBelow: true`를 넘겨 제안 검토를 통과시키므로 화면의 `아래에 삽입` 단추가 그대로 나온다.
+  3. **적용 직전 검사**: `verifyApplyOperations`가 HWP 임베드 편집기뿐 아니라 DOC에서도 `forInsertBelow: false`로 다시 검증해 `수락`을 누를 때 컨트롤 문단을 제자리에서 바꾸지 않고 오류를 낸다. `아래에 삽입`은 `doc.insert_below`로 변환된 뒤 검사를 통과하고 원문 문단·컨트롤을 그대로 둔 채 새 평문 문단을 아래에 넣으며 실행 취소 한 단계로 되돌아간다.
+  4. **재사용 판단**: (1) DOC 문단의 인라인 컨트롤을 따로 판정하는 API는 없었다. (2) 이미 쓰는 `copilot-doc-html.js`의 블록 조회·`copilot-edit-mode.js`의 `toInsertBelowOperations`·`applyInserts`·`copilot-agent-loop.js`의 제안 검증과 `copilot-actions.js`의 `verifyApplyOperations` 경로를 재사용했다. (3) 새 연산이나 편집기 형식은 만들지 않았다.
+- **Why** HWP에서 PD-555로 연 화면 단추 흐름을 DOC 창에도 맞춘다. 컨트롤이 든 문단은 제자리 교체로 컨트롤을 잃지 않고, 아래에 삽입으로 원문을 지킨 새 문단을 얻는다.
+- **Trade-offs** 컨트롤 문단 미리보기에서 `수락`을 누르면 적용 직전 검사가 오류를 내고 미리보기를 닫는다. 사용자는 다시 요청해 `아래에 삽입`을 고르거나 같은 제안이 남아 있으면 `아래에 삽입`을 누르면 된다. 아래에 삽입한 새 문단에는 텍스트 상자·양식 컨트롤의 표시 글자가 평문으로 들어가고 컨트롤 자체는 원문 문단에만 남는다. 표 블록의 제자리 교체 거부와 아래에 삽입 거부는 PD-386 동작을 그대로 둔다.
+- **Alternatives rejected** 제자리 교체로 컨트롤을 없애도록 두기(양식 컨트롤·그림·필드 데이터 손실), 컨트롤 문단에서 `아래에 삽입` 단추 숨기기(원문을 지키는 삽입 경로를 못 씀), 컨트롤을 새 문단에 복제하기(컨트롤이 두 개 생겨 저장·상호 참조가 어긋남), 표 블록까지 컨트롤로 묶어 표 칸 부분 교체를 막기(기존 표 편집 회귀).
+- **Verified by** `node --test scripts/test-webui-copilot-doc-controls-pd617.mjs`, 관련 copilot 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node scripts/parity-summary-rule.mjs`.
+- **Revisit when** DOC 컨트롤 문단의 제자리 교체 중 컨트롤을 보존하는 편집 연산이 생기거나, 표 블록 아래에 삽입까지 허용할지 결정할 때.

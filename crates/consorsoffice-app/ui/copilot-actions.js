@@ -832,10 +832,14 @@
       });
     }
 
-    // 적용 직전 검사: 제자리 교체는 개체가 든 HWP 문단을 막고, 아래에 삽입(`doc.insert_below`)은 통과시킨다.
+    // 적용 직전 검사: 제자리 교체는 개체가 든 DOC·HWP 문단을 막고, 아래에 삽입(`doc.insert_below`)은 통과시킨다.
     async function verifyApplyOperations(mod, operations) {
-      if (mod !== "HWP" || !extOps.getEmbedHwpHost()) return { ok: true, issues: [] };
-      return dryRunVerifyOperations(mod, operations, undefined, { forInsertBelow: false });
+      if (mod === "HWP") {
+        if (!extOps.getEmbedHwpHost()) return { ok: true, issues: [] };
+        return dryRunVerifyOperations(mod, operations, undefined, { forInsertBelow: false });
+      }
+      if (mod === "DOC") return dryRunVerifyOperations(mod, operations, undefined, { forInsertBelow: false });
+      return { ok: true, issues: [] };
     }
 
     const readExecutors = {

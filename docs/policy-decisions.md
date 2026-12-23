@@ -10393,3 +10393,16 @@
 - **Alternatives rejected** 근거 없이 지우기·이동·정렬·창 나누기 이름을 바꾸기, 공식 이름이 확인됐다는 이유만으로 `메모 삽입`을 이번 작업에서 일괄 변경하기, 패리티 상태를 근거 없이 올리기, 이미 구현된 테두리 이름을 다시 맞추기.
 - **Verified by** `node --test scripts/test-webui-sheet-wording-pd440.mjs`(4건), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
 - **Revisit when** 한국어판 화면이나 공식 한국어 도움말에서 남은 `≠?` 이름을 확인할 때, 시트 메모를 `노트`로 바꾸는 별도 작업을 할 때.
+## PD-632: 시트 용어 `모든 참조`·`첫째 점`·`표식 색` 근거 없음 확정 및 계약 시험
+
+- **Status** Decided (QA 요청 2026-12-24; 시각 변경 없음, main push·PR 안 함). 근거: `crates/consorsoffice-app/ui/index.html`, `crates/consorsoffice-app/ui/sheet-spark-ui.js`, `crates/consorsoffice-app/ui/sheet-consolidate-ui.js`, `crates/consorsoffice-desktop/src/native_menu/items_sheet.rs`, `docs/parity/sheet.md`, `docs/policy-decisions.md`(PD-406, PD-458), 시험: `scripts/test-webui-sheet-wording-pd406.mjs`, 보고서: `.scratch/report-sheet-wording-pd406.md`.
+- **Context** `TODO.md`의 시트 문구(PD-406) 항목은 통합 대화상자의 `모든 참조`(실제 화면은 `모든 참조 영역`일 수 있음)와 스파크라인의 `첫째 점`·`표식 색`을 검색 근거 없음으로 남긴다. PD-458이 공식 한국어 도움말 74·용어집 77·도움말 78에서 `꺾은선형`만 확인했고 세 이름은 근거 없음으로 기록했으며, `docs/parity/sheet.md` 두 행과 PD-406 Trade-offs (i)·PD-458 결정 5가 같은 현황을 적는다.
+- **Decision (`PD-632`)**
+  1. **표기 유지**: 리포 추적 근거에서 `모든 참조`·`첫째 점`·`표식 색`의 공식 한국어 이름을 확인하지 못했으므로 세 표기를 바꾸지 않는다. `모든 참조 영역` 같은 대체 이름을 지어내지 않는다.
+  2. **근거 없음 기록**: `docs/parity/sheet.md`의 `삽입 ▸ 스파크라인`·`데이터 ▸ 데이터 도구`(`통합`) 행은 `같음`을 유지하고 메모에 PD-632과 근거 없음, 현재 표기 유지를 적는다. 상태·항목 수는 그대로다.
+  3. **계약 시험**: `scripts/test-webui-sheet-wording-pd406.mjs`가 웹·네이티브 메뉴와 스파크라인 도구줄·대화상자, 통합 대화상자의 현재 문구를 고정하고, 패리티 표·정책 결정의 근거 없음 기록과 요약 정합성을 확인한다.
+- **Why** 이미 PD-458이 근거 없음으로 판정한 이름을 다시 바꾸지 않고 현재 표기를 계약으로 고정해, 후속 작업에서 근거 없는 이름 변경이 들어오지 않게 한다.
+- **Trade-offs** 세 이름은 공식 한국어판 실화면으로 확인하지 못한 채 남는다. 공식 화면에서 다른 표기가 확인되면 패리티 표와 메뉴·대화상자·시험을 함께 고친다.
+- **Alternatives rejected** 근거 없이 `모든 참조`를 `모든 참조 영역`으로 바꾸기, `첫째 점`·`표식 색`을 다른 이름으로 바꾸기, PD-458 기록만 두고 계약 시험 없이 두기.
+- **Verified by** `node --test scripts/test-webui-sheet-wording-pd406.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`.
+- **Revisit when** 공식 한국어판 화면이나 공식 도움말에서 `모든 참조`·`첫째 점`·`표식 색`의 정확한 이름을 확인할 때.

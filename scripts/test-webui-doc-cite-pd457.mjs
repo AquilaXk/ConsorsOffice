@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs";
+import { readText } from "./test-support/read-text.mjs";
 
 // 인용 삽입, 원본 관리, 인용 스타일, 참고 문헌 삽입·업데이트 and WordArt of the word processor window, with the payload they save (PD-457).
+// PD-628 locks the confirmed official names and the labels kept without official Korean evidence.
 
 const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
 const annotations = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
@@ -310,6 +313,81 @@ test("인용 편집 sets pages and hides the author on the field and writes it a
     byId(h, "doc-cite-edit-author").checked = false;
     await click(h, "btn-doc-cite-edit-ok");
   }
+});
+
+// ---- PD-628: 문서 문구 계약 (공식 확정 이름과 근거 없는 이름 유지) ----
+
+const SOURCE_TYPE_LABELS = [
+  "책", "책의 일부", "저널 기사", "정기 간행물 기사", "학술 대회 자료", "보고서", "음향 녹음", "공연", "예술 작품",
+  "인터넷 사이트 문서", "웹 사이트", "영화", "인터뷰", "특허", "전자 원본", "사례", "기타",
+];
+const FIELD_LABELS = [
+  "제목", "연도", "월", "일", "출판사", "도시", "시·도", "국가", "판", "권", "호", "쪽", "URL", "저널 이름",
+  "정기 간행물 제목", "책 제목", "학술 대회 이름", "기관", "보고서 종류", "제작사", "인터넷 사이트 제목",
+  "접속 연도", "접속 월", "접속 일", "설명",
+];
+
+test("PD-628: 공식 확정 인용 문구와 근거 없는 문구 유지 계약", async () => {
+  const h = await createRunHarness([p("본문입니다")]);
+  const doc = h.document;
+  const label = (cmd) => studioItem(doc, cmd)?.querySelector(".md-label")?.textContent;
+  // 공식 한국어 도움말 72·80에서 확인한 이름.
+  assert.equal(label("insert-citation"), "인용 삽입…");
+  assert.equal(label("cite-manage"), "원본 관리…");
+  assert.equal(studioItem(doc, "cite-style-apa")?.closest(".md-sub")?.querySelector(":scope > .md-label")?.textContent, "스타일");
+  assert.equal(label("cite-placeholder"), "새 자리 표시자 추가…");
+  // 공식 도움말에서 이름을 확인하지 못한 항목은 정한 문구를 그대로 둔다.
+  assert.equal(label("bibliography-insert"), "참고 문헌 삽입");
+  assert.equal(label("bibliography-update"), "참고 문헌 업데이트");
+  assert.equal(label("insert-wordart"), "WordArt…");
+
+  await caretAt(h, h.blocks[0].firstChild, 2);
+  await run(h, "insert-citation");
+  assert.equal(byId(h, "doc-cite-title").textContent, "인용 삽입");
+  assert.equal(byId(h, "btn-doc-cite-new").textContent, "새 원본 추가(N)…");
+  assert.equal(byId(h, "btn-doc-cite-placeholder").textContent, "새 자리 표시자 추가(P)");
+  await click(h, "btn-doc-cite-new");
+  assert.equal(byId(h, "doc-src-title").textContent, "원본 만들기");
+  assert.equal(doc.querySelector('#doc-source-dialog label[for="doc-src-type"]').textContent, "원본 유형(S)");
+  assert.equal(doc.querySelector('#doc-source-dialog label[for="doc-src-tag"]').textContent, "태그 이름(G)");
+  assert.equal(byId(h, "doc-src-show-all").closest("label").textContent.trim(), "모든 참고 문헌 필드 표시");
+  assert.deepEqual(Array.from(byId(h, "doc-src-type").querySelectorAll("option"), (option) => option.textContent), SOURCE_TYPE_LABELS);
+  const all = byId(h, "doc-src-show-all");
+  all.checked = true;
+  all.dispatchEvent({ type: "change", target: all, bubbles: true });
+  assert.deepEqual(Array.from(byId(h, "doc-src-fields").querySelectorAll("label"), (el) => el.textContent), FIELD_LABELS);
+  byId(h, "doc-source-dialog").querySelector("[data-dialog-close]").click();
+  await flushAsyncTurns(6);
+
+  await run(h, "cite-manage");
+  assert.equal(byId(h, "doc-sources-title").textContent, "원본 관리자");
+  assert.deepEqual(Array.from(byId(h, "doc-sources-dialog").querySelectorAll(".dialog-tabs .dialog-tab"), (el) => el.textContent.trim()), ["마스터 목록", "현재 목록"]);
+  assert.deepEqual(Array.from(byId(h, "doc-sources-sort").querySelectorAll("option"), (el) => el.textContent), ["작성자", "제목", "인용 태그 이름", "연도"]);
+});
+
+test("PD-628: DOC WordArt gallery uses every name of the slide gallery and the native menu keeps the same wording", async () => {
+  const h = await createRunHarness([p("본문입니다")]);
+  await caretAt(h, h.blocks[0].firstChild, 2);
+  await run(h, "insert-wordart");
+  const styles = h.host.__CONSORSOFFICE_SLIDE_WORDART__.STYLES;
+  const tiles = Array.from(byId(h, "doc-wa-grid").children);
+  assert.equal(tiles.length, 15);
+  assert.deepEqual(tiles.map((button) => button.title), styles.map((style) => style.name));
+  assert.deepEqual(tiles.map((button) => button.getAttribute("aria-label")), styles.map((style) => style.name));
+
+  const read = (rel) => readText(fileURLToPath(new URL(rel, import.meta.url)));
+  const slideWordArt = read("../crates/consorsoffice-app/ui/slide-wordart.js");
+  const docWordArt = read("../crates/consorsoffice-app/ui/doc-wordart.js");
+  for (const source of [slideWordArt, docWordArt]) {
+    assert.match(source, /button\.title = style\.name;/);
+    assert.match(source, /button\.setAttribute\("aria-label", style\.name\);/);
+  }
+  const items = read("../crates/consorsoffice-desktop/src/native_menu/items_doc.rs");
+  for (const text of ["인용 삽입…", "원본 관리…", "새 자리 표시자 추가…", "참고 문헌 삽입", "참고 문헌 업데이트", "WordArt…"]) {
+    assert.ok(items.includes(`"${text}"`), text);
+  }
+  const layout = read("../crates/consorsoffice-desktop/src/native_menu/layout/doc.rs");
+  assert.match(layout, /TokenSubmenu\s*\{\s*token:\s*DOC_CITE_STYLE,\s*title:\s*"스타일"/);
 });
 
 test("the style list has the ten styles and each writes a citation and bibliography entry", async () => {

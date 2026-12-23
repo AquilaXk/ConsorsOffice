@@ -15,13 +15,17 @@
 
   const H_ALIGNS = ["left", "center", "right", "justify"];
   const V_ALIGNS = ["top", "middle"];
-  const LINES = ["thin", "thick", "dashed", "dotted", "double"];
+  const LINES = ["thin", "hair", "dotted", "dashed", "dashDot", "dashDotDot", "mediumDashDotDot", "mediumDashDot", "mediumDashed", "medium", "thick", "slantDashDot", "double"];
   const SIDES = ["t", "r", "b", "l"];
   const DEFAULT_COLOR = "000000";
   // The sizes of the font size list in points, which 글꼴 크기 늘리기 and 줄이기 step through.
   const FONT_SIZE_STEPS = Object.freeze([8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72]);
   // CSS of a line kind: [style, width in px].
-  const LINE_CSS = { thin: ["solid", 1], thick: ["solid", 2], dashed: ["dashed", 1], dotted: ["dotted", 1], double: ["double", 3] };
+  const LINE_CSS = {
+    thin: ["solid", 1], hair: ["dotted", 1], dotted: ["dotted", 1], dashed: ["dashed", 1], dashDot: ["dashed", 1],
+    dashDotDot: ["dashed", 1], mediumDashDotDot: ["dashed", 2], mediumDashDot: ["dashed", 2], mediumDashed: ["dashed", 2],
+    medium: ["solid", 2], thick: ["solid", 2], slantDashDot: ["dashed", 2], double: ["double", 3],
+  };
   const SIDE_CSS = { t: "Top", r: "Right", b: "Bottom", l: "Left" };
   // The protection flags of a cell (PD-216) travel as style keys too: `unlocked`, `locked` (kept locked inside an
   // unlocked row or column) and `hideFormula`, all `true` or absent.
@@ -222,13 +226,15 @@
     const e = parseEdge(edge);
     if (!e) return null;
     const color = e.color === DEFAULT_COLOR ? AUTO_COLOR : "#" + e.color;
-    const dashed = e.line === "dashed" || e.line === "dotted";
+    const dotted = e.line === "hair" || e.line === "dotted" || e.line === "dashDotDot" || e.line === "mediumDashDotDot";
+    const dashed = e.line === "dashed" || e.line === "dashDot" || e.line === "mediumDashDot" || e.line === "mediumDashed" || e.line === "slantDashDot";
+    const thick = e.line === "medium" || e.line === "thick";
     if (slot) {
-      const shadows = e.line === "thick" ? [shadow(side, 1, color)] : e.line === "double" ? [shadow(side, 1, GAP_COLOR), shadow(side, 2, color)] : [];
-      return { border: { style: dashed ? e.line : "solid", color }, shadows };
+      const shadows = thick ? [shadow(side, 1, color)] : e.line === "double" ? [shadow(side, 1, GAP_COLOR), shadow(side, 2, color)] : [];
+      return { border: { style: dotted ? "dotted" : dashed ? "dashed" : "solid", color }, shadows };
     }
-    if (dashed) return { border: { style: e.line, color }, shadows: [] };
-    const bands = e.line === "thick" ? [shadow(side, 2, color)] : e.line === "double" ? [shadow(side, 1, color), shadow(side, 2, GAP_COLOR), shadow(side, 3, color)] : [shadow(side, 1, color)];
+    if (dotted || dashed) return { border: { style: dotted ? "dotted" : "dashed", color }, shadows: [] };
+    const bands = thick ? [shadow(side, 2, color)] : e.line === "double" ? [shadow(side, 1, color), shadow(side, 2, GAP_COLOR), shadow(side, 3, color)] : [shadow(side, 1, color)];
     return { border: null, shadows: bands };
   }
 

@@ -47,7 +47,7 @@ test("phase5 tokens: status bar 23px, backstage 215px, dialogs 570/560 and 550/6
     ["--statusbar-view-btn-height", "20px"],
     ["--backstage-side-width", "215px"],
     ["--numfmt-dialog-width", "570px"],
-    ["--numfmt-dialog-height", "560px"],
+    ["--numfmt-dialog-height", "500px"],
     ["--page-setup-dialog-width", "550px"],
     ["--page-setup-dialog-height", "640px"],
     ["--control-height-sm", "24px"],

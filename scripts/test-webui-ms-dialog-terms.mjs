@@ -14,12 +14,12 @@ test("DOC table borders and shading use the Korean office dialog terms", async (
   assert.equal(dlg.querySelector(".dialog-tabs")?.getAttribute("aria-label"), "테두리 및 음영");
   assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["테두리", "음영"]);
   assert.deepEqual(
-    [...dlg.querySelectorAll("#doc-cb-pane-bg .dialog-checkbox")].map((l) => l.textContent.trim()),
+    [...dlg.querySelectorAll("#doc-cb-pane-bg .doc-table-shade .doc-hidden-control .dialog-checkbox")].map((l) => l.textContent.trim()),
     ["채우기 없음", "채우기"],
   );
   assert.deepEqual(
-    [...dlg.querySelectorAll("#doc-cb-pane-bg span.dialog-label:not([aria-hidden])")].map((s) => s.textContent),
-    ["채우기", "색:", "미리 보기"],
+    [...dlg.querySelectorAll("#doc-cb-pane-bg .doc-table-shade .doc-shade-title")].map((s) => s.textContent),
+    ["채우기", "무늬"],
   );
   assert.equal(h.document.getElementById("doc-table-props-title")?.textContent, "표 속성");
 });

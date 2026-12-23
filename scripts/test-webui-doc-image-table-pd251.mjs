@@ -105,20 +105,18 @@ test("toolbar, menus, native menu and dialogs expose verbatim Hangul terms for �
   const borderDlg = document.getElementById("doc-cell-border-dialog");
   assert.equal(borderDlg.querySelector(".dialog-title span")?.textContent, "테두리 및 음영");
   assert.deepEqual([...borderDlg.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["테두리", "음영"]);
-  assert.deepEqual(
-    [...borderDlg.querySelectorAll("[data-border-line]")].map((o) => o.textContent),
-    ["가는 실선", "굵은 실선", "파선", "점선", "이중 실선"],
-  );
+  assert.equal(borderDlg.querySelectorAll("#doc-cell-border-line option").length, 25);
+  assert.equal(borderDlg.querySelectorAll("#doc-cell-border-width option").length, 9);
   assert.deepEqual(
     [...borderDlg.querySelectorAll("[data-border-preset]")].map((b) => b.getAttribute("aria-label")),
-    ["없음", "바깥쪽", "안쪽", "모두"],
+    ["없음", "상자", "모두", "격자", "사용자 지정"],
   );
   assert.deepEqual(
     [...borderDlg.querySelectorAll("[data-border-pos]")].map((b) => b.getAttribute("aria-label")),
-    ["위쪽", "아래쪽", "왼쪽", "오른쪽", "가로 중심선", "세로 중심선"],
+    ["위쪽", "아래쪽", "왼쪽", "오른쪽", "가로 중심선", "세로 중심선", "상향 대각선", "하향 대각선"],
   );
   assert.deepEqual(
-    [...borderDlg.querySelectorAll("#doc-cb-pane-bg .dialog-checkbox")].map((l) => l.textContent.trim()),
+    [...borderDlg.querySelectorAll("#doc-cb-pane-bg .doc-table-shade .doc-hidden-control .dialog-checkbox")].map((l) => l.textContent.trim()),
     ["채우기 없음", "채우기"],
   );
 

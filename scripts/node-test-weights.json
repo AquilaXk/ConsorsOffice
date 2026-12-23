@@ -438,6 +438,7 @@
   "test-workflow-refs.mjs": 1,
   "test-copilot-vision-pd557.mjs": 8,
   "test-webui-border-dialogs-pd576.mjs": 6,
+  "test-webui-border-dialogs-pd591.mjs": 5,
   "test-webui-modal-base-board-3-pd614.mjs": 4,
   "test-webui-modal-census-sheet-6-pd608.mjs": 5,
   "test-webui-modal-census-sheet-7-pd612.mjs": 4,

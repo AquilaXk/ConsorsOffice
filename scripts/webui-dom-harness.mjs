@@ -158,6 +158,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/consorsoffice-app/ui/doc-review-nav.js",
   "../crates/consorsoffice-app/ui/doc-nav-pane.js",
   "../crates/consorsoffice-app/ui/doc-notes-ui.js",
+  "../crates/consorsoffice-app/ui/border-styles.js",
   "../crates/consorsoffice-app/ui/doc-table-style.js",
   "../crates/consorsoffice-app/ui/doc-table-runs.js",
   "../crates/consorsoffice-app/ui/doc-table-tab.js",

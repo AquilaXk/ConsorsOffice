@@ -1,17 +1,31 @@
 (function (host) {
   "use strict";
 
-  // 서식 > 테두리 및 음영… (`ECMA-376-1` §17.3.1.24 `w:pBdr` / §17.3.1.31 `w:shd`, `PD-401` / `PD-415`):
+  // 서식 > 테두리 및 음영… (`ECMA-376-1` §17.3.1.24 `w:pBdr` / §17.3.1.31 `w:shd`, `PD-401` / `PD-415` / `PD-591`):
   // renders paragraph borders as CSS edge borders (`data-eo-border`) and fill shading (`data-eo-shade`),
   // preserving standard border widths in eighths of a point and side offsets in pt.
 
   const WIDTHS = [2, 4, 6, 8, 12, 18, 24, 36, 48];
   const SIDES = ["top", "bottom", "left", "right"];
   const blocks = () => host.__CONSORSOFFICE_DOC_WORD_BLOCKS__;
+  const styles = () => host.__CONSORSOFFICE_BORDER_STYLES__;
   const feedback = (env, text) => {
     const el = env.document.getElementById("status-command-feedback");
     if (el) el.textContent = text;
   };
+
+  function populatePatterns(document) {
+    const bs = styles();
+    const select = document.getElementById("doc-pb-pattern");
+    if (!select || !bs || select.querySelectorAll("option").length > 1) return;
+    select.replaceChildren();
+    for (const [value, label] of bs.FILL_PATTERNS) {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = label;
+      select.appendChild(opt);
+    }
+  }
 
   function install(env0) {
     const document = env0.document;
@@ -24,23 +38,35 @@
     let eighths = 4;
     let color = "000000";
     let shade = "";
+    let pattern = "none";
+    let patternColor = "000000";
+    let spaces = { top: 1, bottom: 1, left: 1, right: 1 };
+    let presetMode = "none";
     let activeTab = "border";
-    // The 페이지 테두리 tab (`doc-page-look.js`) is the document's, not the paragraphs'.
     const pageTab = host.__CONSORSOFFICE_DOC_PAGE_LOOK__.createPageTab(document);
+    populatePatterns(document);
 
-    const lineOf = () => ({ style, eighths, color: color === "000000" ? "" : color, space: Number(kit.val("doc-pb-space")) || 1 });
+    const shadeOf = () => (kit.checked("doc-pb-shade-on") ? kit.val("doc-pb-shade").replace("#", "").toUpperCase() : "");
+    const paintShade = (preview) => {
+      if (!preview) return;
+      preview.style.backgroundColor = shade ? "#" + shade : "";
+      const bs = styles();
+      preview.style.backgroundImage = shade && pattern !== "none" && bs?.fillPatternCss ? bs.fillPatternCss(pattern, patternColor) : "";
+    };
     function paint() {
       const preview = byId("doc-pb-preview");
       if (preview) {
-        const line = lineOf();
+        const line = { style, eighths, color: color === "000000" ? "" : color, space: spaces.top };
         for (const side of SIDES) preview.style["border" + side[0].toUpperCase() + side.slice(1)] = sides.has(side) ? blocks().borderCss(line) : "";
-        preview.style.backgroundColor = shade ? "#" + shade : "";
+        paintShade(preview);
       }
-      const state = sides.size === 0 ? "none" : sides.size === SIDES.length ? "box" : "custom";
+      const state = presetMode || (sides.size === 0 ? "none" : sides.size === SIDES.length ? "box" : "custom");
       for (const btn of document.querySelectorAll("#doc-para-border-dialog [data-pb-preset]")) btn.setAttribute("aria-pressed", String(btn.dataset.pbPreset === state));
       for (const btn of document.querySelectorAll("#doc-para-border-dialog [data-pb-side]")) btn.setAttribute("aria-pressed", String(sides.has(btn.dataset.pbSide)));
       const styleSelect = byId("doc-pb-style");
       if (styleSelect && styleSelect.value !== style) styleSelect.value = style;
+      const shadePreview = byId("doc-pb-shade-sample");
+      if (shadePreview) paintShade(shadePreview);
     }
     const showPane = (name) => {
       activeTab = name;
@@ -51,8 +77,8 @@
       }
       for (const pane of document.querySelectorAll("#doc-para-border-dialog [data-pb-pane]")) pane.hidden = pane.dataset.pbPane !== name;
     };
+    const syncSpaceInput = () => { if (byId("doc-pb-space")) byId("doc-pb-space").value = String(spaces.top); };
 
-    // `tab` is the one the dialog opens on: the paragraph tabs need a paragraph, the page border tab does not.
     let activeSectionIdx = 0;
     function open(tab = "border") {
       const range = env.runs.currentRange();
@@ -71,20 +97,25 @@
       style = any?.style ?? "single";
       eighths = any?.eighths ?? 4;
       color = any?.color || "000000";
+      spaces = Object.fromEntries(SIDES.map((s) => [s, first[s]?.space ?? any?.space ?? 1]));
+      presetMode = sides.size === 0 ? "none" : sides.size === SIDES.length ? "box" : "custom";
       shade = /^[0-9A-F]{6}$/.test(targets[0]?.dataset.eoShade ?? "") ? targets[0].dataset.eoShade : "";
+      pattern = targets[0]?.dataset.eoShadePattern || "none";
+      patternColor = targets[0]?.dataset.eoShadePatternColor || "000000";
       kit.setVal("doc-pb-color", "#" + color.toLowerCase());
       kit.setVal("doc-pb-style", style);
       kit.setSelect("doc-pb-width", String(eighths));
-      kit.setVal("doc-pb-space", String(any?.space ?? 1));
+      kit.setVal("doc-pb-space", String(spaces.top));
       kit.setChecked("doc-pb-shade-on", shade !== "");
       kit.setVal("doc-pb-shade", "#" + (shade || "FFFF00").toLowerCase());
+      kit.setVal("doc-pb-pattern", pattern);
+      kit.setVal("doc-pb-pattern-color", "#" + patternColor.toLowerCase());
       kit.note("doc-pb-status", "");
       showPane(tab);
       paint();
       kit.openDialog("doc-para-border-dialog");
     }
 
-    // 확인 on the 페이지 테두리 tab sets the document's or section's border, on the other tabs the paragraphs'.
     function applyPage() {
       const made = pageTab.read();
       if (made.error) return kit.note("doc-pb-status", made.error);
@@ -95,15 +126,16 @@
     function apply() {
       if (activeTab === "page") return applyPage();
       if (targets.length === 0) return kit.note("doc-pb-status", "테두리를 넣을 문단 안에 커서를 놓으세요");
-      const space = Math.round(Number(kit.val("doc-pb-space")));
-      if (!(space >= 0 && space <= 31)) return kit.note("doc-pb-status", "텍스트와의 간격은 0에서 31pt 사이여야 합니다");
+      const bad = SIDES.some((side) => !(spaces[side] >= 0 && spaces[side] <= 31));
+      if (bad) return kit.note("doc-pb-status", "텍스트와의 간격은 0에서 31pt 사이여야 합니다");
       kit.note("doc-pb-status", "");
-      const line = lineOf();
-      const borders = Object.fromEntries(SIDES.filter((s) => sides.has(s)).map((s) => [s, { ...line, space }]));
-      const fill = kit.checked("doc-pb-shade-on") ? kit.val("doc-pb-shade").replace("#", "").toUpperCase() : "";
+      const makeLine = (side) => ({ style, eighths, color: color === "000000" ? "" : color, space: spaces[side] });
+      const borders = Object.fromEntries(SIDES.filter((s) => sides.has(s)).map((s) => [s, makeLine(s)]));
+      const fill = shadeOf();
+      const patternOn = fill && pattern !== "none" ? pattern : "none";
       env.runs.withUndo(() => {
         for (const p of targets) {
-          blocks().showLook(p.style, p.dataset, { borders, shade: fill, tabs: blocks().decodeTabs(p.dataset.eoTabs) });
+          blocks().showLook(p.style, p.dataset, { borders, shade: fill, shadePattern: patternOn, shadePatternColor: patternColor, tabs: blocks().decodeTabs(p.dataset.eoTabs) });
         }
         return { changed: true };
       });
@@ -117,38 +149,29 @@
     for (const btn of document.querySelectorAll("#doc-para-border-dialog [data-pb-side]")) {
       btn.addEventListener("click", () => {
         sides[sides.has(btn.dataset.pbSide) ? "delete" : "add"](btn.dataset.pbSide);
+        presetMode = sides.size === 0 ? "none" : "custom";
         paint();
       });
     }
     for (const btn of document.querySelectorAll("#doc-para-border-dialog [data-pb-preset]")) {
       btn.addEventListener("click", () => {
-        // 사용자 지정 names the state of the four side buttons; it changes nothing by itself.
-        if (btn.dataset.pbPreset === "custom") return;
-        sides = new Set(btn.dataset.pbPreset === "box" ? SIDES : []);
+        const name = btn.dataset.pbPreset;
+        if (name === "custom") { presetMode = "custom"; paint(); return; }
+        sides = new Set(name === "none" ? [] : SIDES);
+        presetMode = name;
         paint();
       });
     }
-    byId("doc-pb-style")?.addEventListener("change", () => {
-      style = kit.val("doc-pb-style") || "single";
-      paint();
-    });
-    for (const [toggleId, panelId] of [["doc-pb-options-toggle", "doc-pb-options"], ["doc-pg-options-toggle", "doc-pg-options"]]) {
-      byId(toggleId)?.addEventListener("click", () => {
-        const panel = byId(panelId);
-        if (!panel) return;
-        panel.hidden = !panel.hidden;
-        byId(toggleId).setAttribute("aria-expanded", String(!panel.hidden));
-      });
-    }
-    byId("doc-pb-width")?.addEventListener("change", () => {
-      eighths = Number(kit.val("doc-pb-width")) || 4;
-      paint();
-    });
-    byId("doc-pb-color")?.addEventListener("input", () => {
-      color = kit.val("doc-pb-color").replace("#", "").toUpperCase();
-      paint();
-    });
+    byId("doc-pb-style")?.addEventListener("change", () => { style = kit.val("doc-pb-style") || "single"; paint(); });
+    byId("doc-pb-width")?.addEventListener("change", () => { eighths = Number(kit.val("doc-pb-width")) || 4; paint(); });
+    byId("doc-pb-color")?.addEventListener("input", () => { color = kit.val("doc-pb-color").replace("#", "").toUpperCase(); paint(); });
+    byId("doc-pb-color")?.addEventListener("change", () => { color = kit.val("doc-pb-color").replace("#", "").toUpperCase(); paint(); });
     byId("doc-pb-shade")?.addEventListener("input", () => {
+      shade = kit.val("doc-pb-shade").replace("#", "").toUpperCase();
+      kit.setChecked("doc-pb-shade-on", true);
+      paint();
+    });
+    byId("doc-pb-shade")?.addEventListener("change", () => {
       shade = kit.val("doc-pb-shade").replace("#", "").toUpperCase();
       kit.setChecked("doc-pb-shade-on", true);
       paint();
@@ -157,6 +180,86 @@
       shade = kit.checked("doc-pb-shade-on") ? kit.val("doc-pb-shade").replace("#", "").toUpperCase() : "";
       paint();
     });
+    byId("doc-pb-pattern")?.addEventListener("change", () => { pattern = kit.val("doc-pb-pattern") || "none"; paint(); });
+    byId("doc-pb-pattern-color")?.addEventListener("input", () => { patternColor = kit.val("doc-pb-pattern-color").replace("#", "").toUpperCase(); paint(); });
+    byId("doc-pb-pattern-color")?.addEventListener("change", () => { patternColor = kit.val("doc-pb-pattern-color").replace("#", "").toUpperCase(); paint(); });
+
+    const paintSwatch = (hostId, hex) => byId(hostId)?.querySelector?.(".dialog-swatch-chip")?.style?.setProperty("--dialog-swatch", hex ? "#" + hex : "");
+    const picker = host.__CONSORSOFFICE_COLOR_PICKER__;
+    picker?.setupColorPicker(byId("doc-pb-shade-host"), (picked) => {
+      if (picked === "") {
+        shade = "";
+        kit.setChecked("doc-pb-shade-on", false);
+        paintSwatch("doc-pb-shade-host", "");
+      } else {
+        shade = picked.replace("#", "").toUpperCase();
+        kit.setVal("doc-pb-shade", "#" + shade.toLowerCase());
+        kit.setChecked("doc-pb-shade-on", true);
+        paintSwatch("doc-pb-shade-host", shade);
+      }
+      paint();
+    }, { clear: true, clearLabel: "채우기 없음" });
+    picker?.setupColorPicker(byId("doc-pb-pattern-color-host"), (picked) => {
+      patternColor = picked ? picked.replace("#", "").toUpperCase() : "000000";
+      paintSwatch("doc-pb-pattern-color-host", picked ? patternColor : "");
+      paint();
+    }, { clear: true, clearLabel: "자동" });
+
+    // Paragraph border option dialog: four side distances in pt.
+    const openParaOptions = () => {
+      const dlg = kit.openDialog("doc-para-option-dialog");
+      if (!dlg) return;
+      for (const side of SIDES) {
+        const input = byId("doc-po-" + side);
+        if (input) input.value = String(spaces[side]);
+      }
+    };
+    byId("doc-pb-options-toggle")?.addEventListener("click", openParaOptions);
+    byId("btn-doc-po-ok")?.addEventListener("click", () => {
+      let ok = true;
+      const next = {};
+      for (const side of SIDES) {
+        const n = Number(byId("doc-po-" + side)?.value);
+        if (!(Number.isInteger(n) && n >= 0 && n <= 31)) ok = false;
+        next[side] = n;
+      }
+      if (!ok) return;
+      spaces = next;
+      syncSpaceInput();
+      kit.closeDialog("doc-para-option-dialog");
+      paint();
+    });
+    byId("doc-para-option-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog("doc-para-option-dialog")));
+
+    // Page border option dialog (margin box, 기준, four options) matching the reference window.
+    const openPageOptions = () => {
+      const dlg = kit.openDialog("doc-page-border-option-dialog");
+      if (!dlg) return;
+      const opts = pageTab.getOptions();
+      for (const side of ["top", "bottom", "left", "right"]) {
+        const input = byId("doc-pgo-" + side);
+        if (input) input.value = String(opts.spaces[side]);
+      }
+      const from = byId("doc-pgo-from");
+      if (from) from.value = opts.from;
+    };
+    byId("doc-pg-options-toggle")?.addEventListener("click", openPageOptions);
+    byId("doc-pgo-ok")?.addEventListener("click", () => {
+      const nextSpaces = {};
+      let ok = true;
+      for (const side of ["top", "bottom", "left", "right"]) {
+        const n = Number(byId("doc-pgo-" + side)?.value);
+        if (!(Number.isInteger(n) && n >= 0 && n <= 31)) ok = false;
+        nextSpaces[side] = n;
+      }
+      if (!ok) return;
+      const from = byId("doc-pgo-from")?.value === "text" ? "text" : "page";
+      pageTab.setOptions({ from, spaces: nextSpaces });
+      kit.closeDialog("doc-page-border-option-dialog");
+      pageTab.paint();
+    });
+    byId("doc-page-border-option-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog("doc-page-border-option-dialog")));
+
     byId("btn-doc-pb-ok")?.addEventListener("click", apply);
     host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.register("format-borders", (e) => ((env = e), open("border")));
     host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.register("layout-page-border", (e) => ((env = e), open("page")));
@@ -185,6 +288,8 @@
         blocks().showLook(p.style, p.dataset, {
           borders: look.borders !== undefined ? look.borders : oldBorders,
           shade: look.shade !== undefined ? look.shade : oldShade,
+          shadePattern: look.shade === "" ? "none" : (p.dataset.eoShadePattern || "none"),
+          shadePatternColor: p.dataset.eoShadePatternColor || "000000",
           tabs: blocks().decodeTabs(p.dataset.eoTabs),
         });
       }

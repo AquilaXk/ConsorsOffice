@@ -12,7 +12,7 @@
   const CELL_TAG_RE = /^(TD|TH)$/i;
   const TABLE_SECTION_TAGS = new Set(["THEAD", "TBODY", "TFOOT"]);
   const BORDER_SIDE_NAMES = ["top", "right", "bottom", "left"];
-  const BORDER_LINE_KINDS = new Set(["thin", "thick", "dashed", "dotted", "double"]);
+  const BORDER_LINE_KINDS = new Set(["thin", "thick", "dotted", "single", "dot", "dashSmall", "dashed", "dashDot", "dashDotDot", "double", "triple", "thickThin", "thinThick", "thinThickThin", "thickMedium", "mediumThick", "tripleThick", "mediumThin", "thinMedium", "thinMediumThin", "wave", "thickWave", "diagonal", "heavy", "heavyAlt", "doubleThin", "doubleThinAlt", "dotDash", "solid", "longDash", "dash", "dotLongDash"]);
   const CELL_HEX6_RE = /^#?([0-9a-fA-F]{6})$/;
   const utf8Encoder = new TextEncoder();
 

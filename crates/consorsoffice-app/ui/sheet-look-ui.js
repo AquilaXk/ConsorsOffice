@@ -31,10 +31,12 @@
     r: ["right", [148, 12, 148, 108]],
     h: ["innerH", [12, 60, 148, 60]],
     v: ["innerV", [80, 12, 80, 108]],
+    du: ["diagonalUp", [12, 108, 148, 12]],
+    dd: ["diagonalDown", [12, 12, 148, 108]],
   };
   const PRESETS = { none: [], outer: ["t", "b", "l", "r"], inner: ["h", "v"], all: ["t", "b", "l", "r", "h", "v"] };
-  const DASH = { thin: "", thick: "", dashed: "6 3", dotted: "1.5 2.5", double: "" };
-  const STROKE = { thin: 1, thick: 2.5, dashed: 1.5, dotted: 1.5, double: 3 };
+  const DASH = { thin: "", hair: "3 2", dotted: "2 2", dashed: "5 3", dashDot: "6 2 2 2", dashDotDot: "2 2 2 2 6 2", mediumDashDotDot: "2 2 2 2 6 2", mediumDashDot: "7 2 3 2", mediumDashed: "6 3", medium: "", thick: "", slantDashDot: "6 2 3 2", double: "" };
+  const STROKE = { thin: 1, hair: 1, dotted: 1, dashed: 1, dashDot: 1, dashDotDot: 1, mediumDashDotDot: 2, mediumDashDot: 2, mediumDashed: 2, medium: 2, thick: 3, slantDashDot: 2, double: 1 };
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   function createSheetLookUi(deps) {
@@ -107,7 +109,7 @@
       svg.appendChild(grid);
       for (const [pos, [, [x1, y1, x2, y2]]] of Object.entries(POSITIONS)) {
         if (want[pos] !== true) continue;
-        const parts = line === "double" ? [-1.5, 1.5] : [0];
+        const parts = line === "double" ? [-2, 2] : [0];
         for (const shift of parts) {
           const el = document.createElementNS(SVG_NS, "line");
           const horizontal = y1 === y2;
@@ -116,7 +118,7 @@
           el.setAttribute("y1", String(y1 + (horizontal ? shift : 0)));
           el.setAttribute("y2", String(y2 + (horizontal ? shift : 0)));
           el.setAttribute("stroke", "#" + color);
-          el.setAttribute("stroke-width", String(line === "double" ? 1 : STROKE[line]));
+          el.setAttribute("stroke-width", String(STROKE[line] || 1));
           if (DASH[line]) el.setAttribute("stroke-dasharray", DASH[line]);
           svg.appendChild(el);
         }
@@ -156,7 +158,7 @@
       let edge = null;
       for (const pos of Object.keys(POSITIONS)) {
         const e = initial[pos];
-        want[pos] = e === "" ? false : e === "mixed" ? undefined : true;
+        want[pos] = e === "" || e === undefined ? false : e === "mixed" ? undefined : true;
         if (!edge && e && e !== "mixed") edge = look.parseEdge(e);
       }
       line = edge?.line || ops.pen.line;
@@ -436,8 +438,8 @@
       let edge = null;
       for (const pos of Object.keys(POSITIONS)) {
         const e = initial[pos];
-        want[pos] = Boolean(e);
-        if (!edge && e) edge = look.parseEdge(e);
+        want[pos] = Boolean(e && e !== "mixed");
+        if (!edge && e && e !== "mixed") edge = look.parseEdge(e);
       }
       line = edge?.line || ops.pen.line;
       color = edge?.color || ops.pen.color;
@@ -581,6 +583,7 @@
     function borderSteps() {
       const steps = [];
       for (const [pos, [kind]] of Object.entries(POSITIONS)) {
+        if (kind === "diagonalUp" || kind === "diagonalDown") continue;
         if (want[pos] === true) steps.push({ kind, edge: look.edgeText(line, color) });
         else if (want[pos] === false && initial[pos] !== "") steps.push({ kind, edge: null });
       }

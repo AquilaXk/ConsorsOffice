@@ -129,7 +129,7 @@
 
   /* 도구 대화상자(5단계 C11): 참조 앱 실측 폭·높이와 가운데 제목·탭. */
   --numfmt-dialog-width: 570px;
-  --numfmt-dialog-height: 560px;
+  --numfmt-dialog-height: 500px;
   --page-setup-dialog-width: 550px;
   --page-setup-dialog-height: 640px;
   --sheet-paste-dialog-width: 472px;
@@ -652,9 +652,38 @@
   --dialog-preview-height: 48px;
   /* 테두리 및 음영 대화상자(PD-576): 참조 대화상자의 본문 높이·미리 보기·아이콘 단추 규격 */
   --border-dialog-height: 278px;
-  --border-dialog-height-hwp: 320px;
+  --border-dialog-height-hwp: 515px;
+  --border-dialog-window-height: 376px;
+  --border-dialog-window-height-hwp: 610px;
+  --border-option-dialog-width: 503px;
+  --border-option-dialog-height: 420px;
+  --border-option-small-dialog-width: 300px;
+  --border-edge-hwp: 24px;
+  --border-edge-hwp-icon: 24px;
+  --border-edge-gap: 8px;
+  --border-stage-extra: 28px;
+  --border-stage-extra-hwp: 32px;
+  --border-preview-top-offset: 0px;
+  --border-sheet-stage-width: 270px;
+  --border-sheet-stage-height: 185px;
+  --border-sheet-preview-left: 35px;
+  --border-sheet-preset-gap: 40px;
+  --border-sheet-preset-top: 44px;
+  --border-sheet-title-top: 10px;
+  --border-doc-icon-width: 125px;
+  --border-doc-icon-height: 20px;
+  --border-width-icon-width: 88px;
+  --border-width-icon-height: 18px;
+  --border-sheet-icon-width: 82px;
+  --border-sheet-icon-height: 18px;
+  --border-pattern-icon-size: 20px;
+  --border-hwp-color-width: 131px;
+  --border-hwp-pattern-icon-width: 66px;
+  --border-hwp-pattern-icon-height: 18px;
+  --border-hwp-shade-row-gap: 6px;
+  --border-hwp-section-gap: 8px;
   --border-shade-sample-height: 76px;
-  --border-dialog-padding-x: 30px;
+  --border-dialog-padding-x: 29px;
   --border-settings-label-width: 78px;
   --border-preview-doc: 155px;
   --border-preview-hwp: 134px;
@@ -666,8 +695,16 @@
   --border-edge-size: 20px;
   --border-edge-icon-size: 20px;
   --border-sheet-edge-size: 30px;
-  --border-sheet-edge-icon-size: 20px;
+  --border-sheet-edge-icon-size: 30px;
   --border-control-width: 159px;
+  --border-settings-offset: 8px;
+  --border-hwp-padding-x: 22px;
+  --border-settings-label: 85px;
+  --border-controls-label: 79px;
+  --border-shade-inset: 15px;
+  --border-shade-gap: 30px;
+  --border-hwp-indent: 120px;
+  --border-hwp-immediate-indent: 173px;
   --border-color-width: 158px;
   --border-sheet-control-width: 157px;
   --border-sheet-color-width: 156px;

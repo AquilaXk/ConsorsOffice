@@ -16,12 +16,24 @@
   const MAX_PROPS_MM = 500;
   const BORDER_HIT_PX = 5;
   const HEX6_RE = /^#?([0-9a-fA-F]{6})$/;
-  const LINE_SET = new Set(["thin", "thick", "dashed", "dotted", "double"]);
-  const CSS_BORDER_PREFIX = { thin: "1px solid", thick: "2.5px solid", dashed: "1.5px dashed", dotted: "1.5px dotted", double: "3px double" };
-  const DASH = { thin: "", thick: "", dashed: "6 3", dotted: "1.5 2.5", double: "" };
-  const STROKE = { thin: 1, thick: 2.5, dashed: 1.5, dotted: 1.5, double: 3 };
-  const POSITIONS = { t: [8, 8, 112, 8], b: [8, 112, 112, 112], l: [8, 8, 8, 112], r: [112, 8, 112, 112], h: [8, 60, 112, 60], v: [60, 8, 60, 112] };
-  const PRESETS = { none: [], outer: ["t", "b", "l", "r"], inner: ["h", "v"], all: ["t", "b", "l", "r", "h", "v"] };
+  const DOC_STYLE_IDS = ["single", "dot", "dashSmall", "dashed", "dashDot", "dashDotDot", "double", "triple", "thickThin", "thinThick", "thinThickThin", "thickMedium", "mediumThick", "tripleThick", "mediumThin", "thinMedium", "thinMediumThin", "wave", "thickWave", "diagonal", "heavy", "heavyAlt", "doubleThin", "doubleThinAlt", "dotDash"];
+  const HWP_STYLE_IDS = ["solid", "longDash", "dot", "dashDot", "dashDotDot", "dash", "dotLongDash", "double", "thinThick", "thickThin"];
+  const LEGACY_KIND = { thin: "single", thick: "heavy", dotted: "dot", solid: "single" };
+  const LINE_SET = new Set(["thin", "thick", "dotted", ...DOC_STYLE_IDS, ...HWP_STYLE_IDS, "none"]);
+  const KIND_CSS = {
+    thin: ["solid", 1], thick: ["solid", 2.5], dotted: ["dotted", 1.5],
+    single: ["solid", 1], dot: ["dotted", 1.5], dashSmall: ["dashed", 1], dashed: ["dashed", 1.5],
+    dashDot: ["dashed", 1.5], dashDotDot: ["dashed", 1.5], double: ["double", 3], triple: ["double", 3],
+    thickThin: ["double", 3], thinThick: ["double", 3], thinThickThin: ["double", 3], thickMedium: ["double", 3],
+    mediumThick: ["double", 3], tripleThick: ["double", 3], mediumThin: ["double", 3], thinMedium: ["double", 3],
+    thinMediumThin: ["double", 3], wave: ["dotted", 1.5], thickWave: ["double", 3], diagonal: ["dashed", 1.5],
+    heavy: ["solid", 3], heavyAlt: ["solid", 4], doubleThin: ["double", 3], doubleThinAlt: ["double", 3], dotDash: ["dashed", 2],
+    solid: ["solid", 1], longDash: ["dashed", 1.5], dash: ["dashed", 1.5], dotLongDash: ["dashed", 1.5],
+  };
+  const DASH = { dot: "1 2", dashSmall: "3 2", dashed: "5 3", dashDot: "6 2 2 2", dashDotDot: "2 2 2 2 6 2", wave: "2 2", diagonal: "5 3", dotDash: "2 3", longDash: "4 2", dash: "5 3", dotLongDash: "2 3" };
+  const POSITIONS = { t: [8, 8, 112, 8], b: [8, 112, 112, 112], l: [8, 8, 8, 112], r: [112, 8, 112, 112], h: [8, 60, 112, 60], v: [60, 8, 60, 112], du: [8, 112, 112, 8], dd: [8, 8, 112, 112] };
+  const DOC_PRESETS = { none: [], box: ["t", "b", "l", "r"], all: ["t", "b", "l", "r", "h", "v"], grid: ["t", "b", "l", "r", "h", "v"], custom: null };
+  const HWP_PRESETS = { all: ["t", "b", "l", "r", "h", "v"], outer: ["t", "b", "l", "r"], inner: ["h", "v"] };
   const SIDE_INDEX = { top: 0, right: 1, bottom: 2, left: 3 };
   const SIDE_PROPS = ["borderTop", "borderRight", "borderBottom", "borderLeft"];
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -42,23 +54,27 @@
       const k = String(raw.kind || raw.line || "").trim().toLowerCase();
       if (!k || k === "-" || k === "unspecified") return "-";
       if (k === "none") return "none";
-      const kind = k === "solid" ? "thin" : k;
+      const kind = k === "solid" ? "solid" : k;
       const rgb = normalizeHex6(raw.color || "000000");
       return LINE_SET.has(kind) && rgb ? kind + ":" + rgb : "-";
     }
     const s = String(raw || "").trim();
     if (!s || s === "-" || s === "none") return s === "none" ? "none" : "-";
     const [kindRaw, colorRaw] = s.split(":");
-    const kind = kindRaw === "solid" ? "thin" : String(kindRaw || "").toLowerCase();
+    const kind = String(kindRaw || "").toLowerCase();
     const rgb = normalizeHex6(colorRaw);
     return LINE_SET.has(kind) && rgb ? kind + ":" + rgb : "-";
   }
 
-  function edgeToCss(slot) {
+  function edgeToCss(slot, widthEighths = 8) {
     const norm = normalizeEdgeSlot(slot);
-    if (norm === "-" || norm === "none") return norm === "none" ? "none" : "";
+    if (norm === "-") return "";
+    if (norm === "none") return "none";
     const [kind, rgb] = norm.split(":");
-    return CSS_BORDER_PREFIX[kind] + " #" + rgb;
+    const [style, base] = KIND_CSS[kind] || ["solid", 1];
+    const explicit = Number(widthEighths);
+    const width = Number.isFinite(explicit) && explicit !== 8 ? Math.max(style === "double" ? 3 : 1, Math.round((explicit / 8) * 96 / 72)) : base;
+    return width + "px " + style + " #" + rgb;
   }
 
   const parseBordersAttr = (raw) => {
@@ -66,28 +82,51 @@
     return [0, 1, 2, 3].map((i) => normalizeEdgeSlot(parts[i]));
   };
 
-  function writeCellBorders(cell, slots) {
+  function writeCellBorders(cell, slots, widthEighths = 8) {
     const clean = [0, 1, 2, 3].map((i) => normalizeEdgeSlot(slots[i]));
     if (clean.every((s) => s === "-")) {
       delete cell.dataset.eoBorders;
+      delete cell.dataset.eoBorderWidth;
       SIDE_PROPS.forEach((p) => { cell.style[p] = ""; });
       return;
     }
     cell.dataset.eoBorders = clean.join(",");
-    clean.forEach((s, i) => { cell.style[SIDE_PROPS[i]] = edgeToCss(s); });
+    const w = Number(widthEighths);
+    if (Number.isFinite(w) && w !== 8) cell.dataset.eoBorderWidth = String(w);
+    else delete cell.dataset.eoBorderWidth;
+    clean.forEach((s, i) => { cell.style[SIDE_PROPS[i]] = edgeToCss(s, w); });
   }
 
-  function setCellEdge(cell, side, value) {
+  function setCellEdge(cell, side, value, widthEighths = 8) {
     const slots = parseBordersAttr(cell.dataset?.eoBorders);
     slots[SIDE_INDEX[side]] = normalizeEdgeSlot(value);
-    writeCellBorders(cell, slots);
+    writeCellBorders(cell, slots, widthEighths);
   }
 
-  function writeCellFill(cell, hexOrEmpty) {
+  function writeCellFill(cell, hexOrEmpty, pattern = "none", patternColor = "000000") {
     const rgb = normalizeHex6(hexOrEmpty);
-    if (!rgb) { delete cell.dataset.eoFill; cell.style.backgroundColor = ""; return; }
+    if (!rgb) {
+      delete cell.dataset.eoFill;
+      delete cell.dataset.eoFillPattern;
+      delete cell.dataset.eoFillPatternColor;
+      cell.style.backgroundColor = "";
+      cell.style.backgroundImage = "";
+      return;
+    }
     cell.dataset.eoFill = rgb;
     cell.style.backgroundColor = "#" + rgb;
+    const css = pattern && pattern !== "none" && pattern !== "p1"
+      ? host.__CONSORSOFFICE_BORDER_STYLES__?.fillPatternCss?.(pattern, patternColor) || ""
+      : "";
+    if (css) {
+      cell.dataset.eoFillPattern = pattern;
+      cell.dataset.eoFillPatternColor = patternColor;
+      cell.style.backgroundImage = css;
+    } else {
+      delete cell.dataset.eoFillPattern;
+      delete cell.dataset.eoFillPatternColor;
+      cell.style.backgroundImage = "";
+    }
   }
 
   function svgEl(doc, tag, attrs) {
@@ -102,14 +141,27 @@
     let activeSel = null;
     let initialEdges = {};
     let wantEdges = {};
-    let borderLine = "thin";
+    let borderLine = "single";
     let borderColor = "000000";
+    let borderWidth = 8;
     let borderTouched = false;
     let wantFillMode = "unchanged";
     let bgColor = "FFFFFF";
+    let bgPattern = "none";
+    let bgPatternColor = "000000";
+    let flavor = "doc";
+    let hwpStyle = "solid";
+    let hwpWidth = "0.1";
+    let hwpFillTouched = false;
+    let hwpBgType = "fill";
+    let hwpPicDataUrl = "";
+    let docPreset = "none";
+    let hwpPreset = "";
 
     const $ = (id) => document.getElementById(id);
     const editor = () => $("doc-editor");
+    const borderStyles = () => host.__CONSORSOFFICE_BORDER_STYLES__;
+
     const pxToMm = (px) => Math.round(((Number(px) || 0) * TWIPS_PER_PX / TWIPS_PER_MM) * 10) / 10;
     const mmToPx = (mm) => (Math.max(0, Number(mm) || 0) * TWIPS_PER_MM / TWIPS_PER_PX).toFixed(2);
     const readJsonObject = (raw) => {
@@ -178,26 +230,74 @@
       if (sampleId) $(sampleId)?.style?.setProperty("--sample-fill", rgb ? "#" + rgb : "");
     }
 
-    function drawBorderPreview() {
-      const svg = $("doc-cell-border-preview");
+    function populatePatternSelect(select) {
+      if (!select || select.querySelectorAll("option").length > 1) return;
+      const list = borderStyles()?.FILL_PATTERNS;
+      if (!list) return;
+      select.replaceChildren();
+      for (const [value, label] of list) {
+        const opt = document.createElement("option");
+        opt.value = value;
+        opt.textContent = label;
+        select.appendChild(opt);
+      }
+    }
+
+    function selectDisplayKind(kind, set) {
+      const mapped = LEGACY_KIND[kind] || kind;
+      if (set === "hwp") return HWP_STYLE_IDS.includes(kind) ? kind : (kind === "double" ? "double" : kind === "dashed" ? "dash" : kind === "dotted" ? "dot" : "solid");
+      return DOC_STYLE_IDS.includes(mapped) ? mapped : "single";
+    }
+
+    function strokeSpec() {
+      const isHwp = flavor === "hwp";
+      const style = isHwp ? hwpStyle : borderLine;
+      const key = LEGACY_KIND[style] || style;
+      const [css, base] = KIND_CSS[key] || ["solid", 1];
+      let width = base;
+      let dash = DASH[key] || "";
+      if (isHwp) {
+        const mm = Number(hwpWidth) || 0.1;
+        width = Math.max(1, Math.round(mm * 96 / 25.4 * 1.6));
+        if (style === "none") return [];
+      } else if (Number(borderWidth) !== 8) {
+        width = Math.max(css === "double" ? 3 : 1, Math.round((Number(borderWidth) / 8) * 96 / 72));
+      }
+      const doubleLike = ["double", "triple", "thickThin", "thinThick", "thinThickThin", "thickMedium", "mediumThick", "tripleThick", "mediumThin", "thinMedium", "thinMediumThin", "thickWave", "doubleThin", "doubleThinAlt"].includes(key);
+      if (!doubleLike) return [{ offset: 0, width, dash }];
+      if (key === "triple" || key === "tripleThick") return [{ offset: -width - 1, width: Math.max(1, width / 3), dash: "" }, { offset: 0, width: Math.max(1, width / 3), dash: "" }, { offset: width + 1, width: Math.max(1, width / 3), dash: "" }];
+      return [{ offset: -width / 2, width: Math.max(1, width / 3.2), dash: "" }, { offset: width / 2, width: Math.max(1, width / 3.2), dash: "" }];
+    }
+
+    function drawPreview(svgId, posAttr) {
+      const svg = $(svgId);
       if (!svg) return;
       svg.replaceChildren(svgEl(document, "rect", { x: 8, y: 8, width: 104, height: 104, class: "sheet-border-guide" }));
-      const sw = borderLine === "double" ? 1 : STROKE[borderLine];
+      const specs = strokeSpec();
       for (const [pos, [x1, y1, x2, y2]] of Object.entries(POSITIONS)) {
         if (wantEdges[pos] !== true) continue;
         const horiz = y1 === y2;
-        for (const s of borderLine === "double" ? [-1.5, 1.5] : [0]) {
+        for (const sp of specs) {
           svg.appendChild(svgEl(document, "line", {
-            x1: x1 + (horiz ? 0 : s), x2: x2 + (horiz ? 0 : s), y1: y1 + (horiz ? s : 0), y2: y2 + (horiz ? s : 0),
-            stroke: "#" + borderColor, "stroke-width": sw, "stroke-dasharray": DASH[borderLine],
+            x1: x1 + (horiz ? 0 : sp.offset), x2: x2 + (horiz ? 0 : sp.offset),
+            y1: y1 + (horiz ? sp.offset : 0), y2: y2 + (horiz ? sp.offset : 0),
+            stroke: "#" + borderColor, "stroke-width": sp.width, "stroke-dasharray": sp.dash,
           }));
         }
       }
-      for (const btn of document.querySelectorAll("#doc-cell-border-dialog [data-border-pos]")) {
-        btn.setAttribute("aria-pressed", String(wantEdges[btn.dataset.borderPos] === true));
+      for (const btn of document.querySelectorAll("#doc-cell-border-dialog [" + posAttr + "]")) {
+        btn.setAttribute("aria-pressed", String(wantEdges[btn.getAttribute(posAttr)] === true));
       }
-      const lineSelect = $("doc-cell-border-line");
-      if (lineSelect && lineSelect.value !== borderLine) lineSelect.value = borderLine;
+      const styleSelect = $(posAttr === "data-border-pos" ? "doc-cell-border-line" : "doc-hwp-border-style");
+      const wantStyle = flavor === "hwp" ? hwpStyle : borderLine;
+      if (styleSelect && styleSelect.value !== wantStyle) styleSelect.value = wantStyle;
+    }
+
+    function drawBorderPreview() {
+      drawPreview("doc-cell-border-preview", "data-border-pos");
+      drawPreview("doc-cell-border-preview-hwp", "data-hwp-border-pos");
+      for (const btn of document.querySelectorAll("#doc-cell-border-dialog [data-border-preset]")) btn.setAttribute("aria-pressed", String(btn.dataset.borderPreset === docPreset));
+      for (const btn of document.querySelectorAll("#doc-cell-border-dialog [data-hwp-border-preset]")) btn.setAttribute("aria-pressed", String(btn.dataset.hwpBorderPreset === hwpPreset));
     }
 
     function showBorderPane(name) {
@@ -232,10 +332,39 @@
       return seen ?? "-";
     }
 
+    function fullTableRect(layout) {
+      let top = Infinity, left = Infinity, bottom = -Infinity, right = -Infinity;
+      for (const pos of layout.at.values()) {
+        top = Math.min(top, pos.row); left = Math.min(left, pos.col);
+        bottom = Math.max(bottom, pos.row + pos.rowSpan - 1); right = Math.max(right, pos.col + pos.colSpan - 1);
+      }
+      return Number.isFinite(top) ? { top, left, bottom, right } : null;
+    }
+
+    function inferDocPreset() {
+      const active = ["t", "b", "l", "r", "h", "v"].filter((k) => wantEdges[k] === true);
+      if (active.length === 0) return "none";
+      if (active.length === 4 && ["t", "b", "l", "r"].every((k) => active.includes(k))) return "box";
+      if (active.length === 6) return "all";
+      return "custom";
+    }
+    function inferHwpPreset() {
+      const active = ["t", "b", "l", "r", "h", "v"].filter((k) => wantEdges[k] === true);
+      if (active.length === 6) return "all";
+      if (active.length === 4 && ["t", "b", "l", "r"].every((k) => active.includes(k))) return "outer";
+      if (active.length === 2 && ["h", "v"].every((k) => active.includes(k))) return "inner";
+      return "";
+    }
+
     function loadBorderBgDialog(sel) {
       const layout = grid.layoutOf(sel.table);
       const rect = rectOf(sel);
       const cells = readSelectionCells(layout, rect);
+      const mod = document.getElementById("app")?.dataset?.module;
+      const dlg = $("doc-cell-border-dialog");
+      if (mod === "HWP") { flavor = "hwp"; if (dlg) dlg.dataset.eoFlavor = "hwp"; }
+      else if (dlg?.dataset?.eoFlavor === "hwp") { flavor = "doc"; dlg.dataset.eoFlavor = "doc"; }
+      else flavor = "doc";
       initialEdges = {
         t: inspectEdge(cells, layout, (p) => p.row === rect.top, 0),
         r: inspectEdge(cells, layout, (p) => p.col + p.colSpan - 1 === rect.right, 1),
@@ -243,6 +372,7 @@
         l: inspectEdge(cells, layout, (p) => p.col === rect.left, 3),
         h: rect.bottom > rect.top ? inspectEdge(cells, layout, (p) => p.row + p.rowSpan - 1 < rect.bottom, 2) : "-",
         v: rect.right > rect.left ? inspectEdge(cells, layout, (p) => p.col + p.colSpan - 1 < rect.right, 1) : "-",
+        du: "-", dd: "-",
       };
       wantEdges = {};
       let firstCustom = null;
@@ -251,26 +381,57 @@
         if (st === "none") wantEdges[pos] = false;
         else if (st !== "-" && st !== "mixed") { wantEdges[pos] = true; firstCustom ??= st; }
       }
-      [borderLine, borderColor] = firstCustom ? firstCustom.split(":") : ["thin", "000000"];
+      const firstSlot = firstCustom ? firstCustom.split(":") : null;
+      borderColor = firstSlot?.[1] || "000000";
+      const firstKind = firstSlot?.[0] || (flavor === "hwp" ? "solid" : "single");
+      borderLine = selectDisplayKind(firstKind, "doc");
+      hwpStyle = selectDisplayKind(firstKind, "hwp");
+      borderWidth = Number(cells.find((c) => c.dataset?.eoBorderWidth)?.dataset?.eoBorderWidth) || 8;
+      hwpWidth = cells.find((c) => c.dataset?.eoHwpWidth)?.dataset?.eoHwpWidth || "0.1";
+      docPreset = inferDocPreset();
+      hwpPreset = inferHwpPreset();
       borderTouched = false;
-      const bInput = $("doc-cell-border-color");
-      if (bInput) bInput.value = "#" + borderColor.toLowerCase();
+      if ($("doc-cell-border-line")) $("doc-cell-border-line").value = borderLine;
+      if ($("doc-cell-border-width")) $("doc-cell-border-width").value = String(borderWidth);
+      if ($("doc-hwp-border-style")) $("doc-hwp-border-style").value = hwpStyle;
+      if ($("doc-hwp-border-width")) $("doc-hwp-border-width").value = hwpWidth;
+      for (const id of ["doc-cell-border-color", "doc-hwp-border-color"]) {
+        if ($(id)) $(id).value = "#" + borderColor.toLowerCase();
+      }
       paintSwatch("doc-cell-border-color-host", borderColor);
-      drawBorderPreview();
+      paintSwatch("doc-cell-border-color-host-hwp", borderColor);
 
       const fills = new Set(cells.map((c) => normalizeHex6(c.dataset?.eoFill)));
       const loadedFill = fills.size === 1 ? [...fills][0] : "mixed";
       const hasSolid = Boolean(loadedFill && loadedFill !== "mixed");
       wantFillMode = "unchanged";
       bgColor = hasSolid ? loadedFill : "FFFFFF";
+      bgPattern = cells.find((c) => c.dataset?.eoFillPattern)?.dataset?.eoFillPattern || "none";
+      bgPatternColor = cells.find((c) => c.dataset?.eoFillPatternColor)?.dataset?.eoFillPatternColor || "000000";
+      hwpFillTouched = false;
+      hwpBgType = "fill";
+      hwpPicDataUrl = "";
+      for (const btn of document.querySelectorAll("#doc-cell-border-dialog [data-hwp-bg-type]")) btn.setAttribute("aria-pressed", String(btn.dataset.hwpBgType === "fill"));
       if ($("doc-cell-bg-none")) $("doc-cell-bg-none").checked = loadedFill === "";
       if ($("doc-cell-bg-solid")) $("doc-cell-bg-solid").checked = hasSolid;
       if ($("doc-cell-bg-color")) $("doc-cell-bg-color").value = "#" + bgColor.toLowerCase();
+      if ($("doc-cell-bg-sample")) $("doc-cell-bg-sample").textContent = "";
+      populatePatternSelect($("doc-cell-pattern"));
+      populatePatternSelect($("doc-hwp-fill-style"));
+      if ($("doc-cell-pattern")) $("doc-cell-pattern").value = bgPattern;
+      if ($("doc-cell-pattern-color")) $("doc-cell-pattern-color").value = "#" + bgPatternColor.toLowerCase();
       paintSwatch("doc-cell-bg-color-host", hasSolid ? bgColor : "", "doc-cell-bg-sample");
+      paintSwatch("doc-cell-pattern-color-host", bgPatternColor);
+      if ($("doc-hwp-fill-back")) $("doc-hwp-fill-back").value = "#" + bgColor.toLowerCase();
+      if ($("doc-hwp-fill-style")) $("doc-hwp-fill-style").value = bgPattern === "none" ? "p1" : bgPattern;
+      if ($("doc-hwp-fill-fore")) $("doc-hwp-fill-fore").value = "#" + bgPatternColor.toLowerCase();
+      paintSwatch("doc-hwp-fill-back-host", bgColor);
+      paintSwatch("doc-hwp-fill-fore-host", bgPatternColor);
+      drawBorderPreview();
       showBorderPane("border");
     }
 
-    function applyBordersToTable(layout, rect, edgeSpec) {
+    function applyBordersToTable(layout, rect, edgeSpec, widthEighths) {
       const val = (flag) => (flag === true ? edgeSpec : "none");
       for (const [cell, pos] of layout.at) {
         const cBot = pos.row + pos.rowSpan - 1;
@@ -281,37 +442,105 @@
             ["bottom", cBot === rect.bottom ? wantEdges.b : wantEdges.h],
             ["left", pos.col === rect.left ? wantEdges.l : wantEdges.v],
             ["right", cRight === rect.right ? wantEdges.r : wantEdges.v],
-          ]) if (flag !== undefined) setCellEdge(cell, side, val(flag));
+          ]) if (flag !== undefined) setCellEdge(cell, side, val(flag), widthEighths, cell);
           continue;
         }
-        if (wantEdges.t !== undefined && cBot === rect.top - 1 && pos.col >= rect.left && cRight <= rect.right) setCellEdge(cell, "bottom", val(wantEdges.t));
-        if (wantEdges.b !== undefined && pos.row === rect.bottom + 1 && pos.col >= rect.left && cRight <= rect.right) setCellEdge(cell, "top", val(wantEdges.b));
-        if (wantEdges.l !== undefined && cRight === rect.left - 1 && pos.row >= rect.top && cBot <= rect.bottom) setCellEdge(cell, "right", val(wantEdges.l));
-        if (wantEdges.r !== undefined && pos.col === rect.right + 1 && pos.row >= rect.top && cBot <= rect.bottom) setCellEdge(cell, "left", val(wantEdges.r));
+        if (wantEdges.t !== undefined && cBot === rect.top - 1 && pos.col >= rect.left && cRight <= rect.right) setCellEdge(cell, "bottom", val(wantEdges.t), widthEighths, cell);
+        if (wantEdges.b !== undefined && pos.row === rect.bottom + 1 && pos.col >= rect.left && cRight <= rect.right) setCellEdge(cell, "top", val(wantEdges.b), widthEighths, cell);
+        if (wantEdges.l !== undefined && cRight === rect.left - 1 && pos.row >= rect.top && cBot <= rect.bottom) setCellEdge(cell, "right", val(wantEdges.l), widthEighths, cell);
+        if (wantEdges.r !== undefined && pos.col === rect.right + 1 && pos.row >= rect.top && cBot <= rect.bottom) setCellEdge(cell, "left", val(wantEdges.r), widthEighths, cell);
       }
     }
 
-    function confirmBorderBgDialog() {
+    function applyLiveHwp() {
+      const sel = activeSel;
+      if (!sel || !editor()?.contains(sel.table)) return;
+      const layout = grid.layoutOf(sel.table);
+      const rect = rectOf(sel);
+      const target = $("doc-hwp-border-range")?.value === "table" ? (fullTableRect(layout) || rect) : rect;
+      const kind = hwpStyle === "none" ? "-" : hwpStyle;
+      withUndo(() => {
+        applyBordersToTable(layout, target, kind + ":" + borderColor, 8);
+        for (const cell of readSelectionCells(layout, target)) cell.dataset.eoHwpWidth = hwpWidth;
+        return { changed: true, cell: sel.from };
+      });
+    }
+
+    function paintHwpBackground(cells) {
+      const back = normalizeHex6($("doc-hwp-fill-back")?.value || "") || "FFFFFF";
+      const pat = $("doc-hwp-fill-style")?.value || "p1";
+      const fore = normalizeHex6($("doc-hwp-fill-fore")?.value || "") || "000000";
+      const start = normalizeHex6($("doc-hwp-grad-start")?.value || "") || "FFFFFF";
+      const end = normalizeHex6($("doc-hwp-grad-end")?.value || "") || "000000";
+      const preset = document.querySelector("#doc-cell-border-dialog [data-grad-preset][aria-pressed='true']")?.dataset.gradPreset || "1";
+      for (const cell of cells) {
+        if (hwpBgType === "gradient") {
+          writeCellFill(cell, start, "none");
+          const grad = preset === "3"
+            ? "radial-gradient(circle, #" + start + " 0%, #" + end + " 100%)"
+            : preset === "2"
+              ? "repeating-linear-gradient(135deg, #" + start + " 0 18%, #" + end + " 18% 36%)"
+              : "linear-gradient(135deg, #" + start + " 0%, #" + end + " 100%)";
+          cell.dataset.eoFillGradient = start + ":" + end + ":" + preset;
+          cell.style.backgroundImage = grad;
+          continue;
+        }
+        if (hwpBgType === "picture" && hwpPicDataUrl) {
+          writeCellFill(cell, back, "none");
+          cell.dataset.eoFillPicture = "1";
+          cell.style.backgroundImage = "url(\"" + hwpPicDataUrl + "\")";
+          cell.style.backgroundSize = "cover";
+          continue;
+        }
+        delete cell.dataset.eoFillGradient;
+        delete cell.dataset.eoFillPicture;
+        cell.style.backgroundSize = "";
+        writeCellFill(cell, back, pat === "p1" ? "none" : pat, fore);
+      }
+    }
+
+    function applyDialog(closeAfter) {
       const dlg = $("doc-cell-border-dialog");
       const sel = activeSel;
-      const shouldWriteFill = wantFillMode !== "unchanged";
+      const isHwp = flavor === "hwp";
+      const shouldWriteFill = isHwp ? hwpFillTouched : wantFillMode !== "unchanged";
       if (!sel || !editor()?.contains(sel.table) || (!borderTouched && !shouldWriteFill)) {
-        dlg?.close?.();
+        if (closeAfter) dlg?.close?.();
         return;
       }
       withUndo(() => {
         const layout = grid.layoutOf(sel.table);
-        const rect = rectOf(sel);
-        if (borderTouched) applyBordersToTable(layout, rect, borderLine + ":" + borderColor);
+        const baseRect = rectOf(sel);
+        const tableAll = isHwp ? $("doc-hwp-border-range")?.value === "table" : $("doc-cell-apply-to")?.value === "table";
+        const rect = tableAll ? (fullTableRect(layout) || baseRect) : baseRect;
+        if (borderTouched) {
+          if (isHwp) {
+            const kind = hwpStyle === "none" ? "-" : hwpStyle;
+            applyBordersToTable(layout, rect, kind + ":" + borderColor, 8);
+            for (const cell of readSelectionCells(layout, rect)) cell.dataset.eoHwpWidth = hwpWidth;
+          } else {
+            applyBordersToTable(layout, rect, borderLine + ":" + borderColor, borderWidth);
+          }
+        }
         if (shouldWriteFill) {
-          const nextFill = wantFillMode === "solid" ? bgColor : "";
-          for (const cell of readSelectionCells(layout, rect)) writeCellFill(cell, nextFill);
+          if (isHwp) {
+            paintHwpBackground(readSelectionCells(layout, rect));
+          } else {
+            const nextFill = wantFillMode === "solid" ? bgColor : "";
+            for (const cell of readSelectionCells(layout, rect)) writeCellFill(cell, nextFill, bgPattern, bgPatternColor);
+          }
         }
         return { changed: true, cell: sel.from };
       });
-      dlg?.close?.();
-      placeCaret(sel.from);
-      setFeedback?.(commandLabel(document, "table-border-bg") + " 완료");
+      if (closeAfter) {
+        dlg?.close?.();
+        placeCaret(sel.from);
+        setFeedback?.(commandLabel(document, "table-border-bg") + " 완료");
+      }
+    }
+
+    function confirmBorderBgDialog() {
+      applyDialog(true);
     }
 
     function openTablePropsDialog(sel) {
@@ -585,6 +814,8 @@
     function ensureBorderControls() {
       if (borderControlsReady) return;
       borderControlsReady = true;
+      populatePatternSelect($("doc-cell-pattern"));
+      populatePatternSelect($("doc-hwp-fill-style"));
       document.querySelectorAll("#doc-cell-border-dialog [data-doc-cb-tab]").forEach((tab) => {
         tab.addEventListener("click", () => showBorderPane(tab.dataset.docCbTab));
       });
@@ -595,42 +826,157 @@
         borderTouched = true;
         drawBorderPreview();
       });
+      $("doc-cell-border-width")?.addEventListener("change", () => {
+        borderWidth = Number($("doc-cell-border-width")?.value) || 8;
+        borderTouched = true;
+        drawBorderPreview();
+      });
+      $("doc-hwp-border-style")?.addEventListener("change", () => {
+        const next = $("doc-hwp-border-style")?.value || "solid";
+        if (!LINE_SET.has(next)) return;
+        hwpStyle = next;
+        borderTouched = true;
+        drawBorderPreview();
+        if ($("doc-hwp-border-immediate")?.checked) applyLiveHwp();
+      });
+      $("doc-hwp-border-width")?.addEventListener("change", () => {
+        hwpWidth = $("doc-hwp-border-width")?.value || "0.1";
+        borderTouched = true;
+        drawBorderPreview();
+        if ($("doc-hwp-border-immediate")?.checked) applyLiveHwp();
+      });
       document.querySelectorAll("#doc-cell-border-dialog [data-border-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const name = btn.dataset.borderPreset;
-          const active = PRESETS[name] || [];
-          for (const pos of Object.keys(POSITIONS)) {
-            wantEdges[pos] = name === "none" ? false : active.includes(pos) ? true : (initialEdges[pos] === "none" ? false : undefined);
-          }
+          if (name === "custom") { docPreset = "custom"; borderTouched = true; drawBorderPreview(); return; }
+          const active = DOC_PRESETS[name] || [];
+          for (const pos of Object.keys(POSITIONS)) wantEdges[pos] = active.includes(pos);
+          docPreset = name;
           borderTouched = true;
           drawBorderPreview();
+        });
+      });
+      document.querySelectorAll("#doc-cell-border-dialog [data-hwp-border-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const name = btn.dataset.hwpBorderPreset;
+          const active = HWP_PRESETS[name] || [];
+          for (const pos of Object.keys(POSITIONS)) wantEdges[pos] = active.includes(pos);
+          hwpPreset = name;
+          borderTouched = true;
+          drawBorderPreview();
+          if ($("doc-hwp-border-immediate")?.checked) applyLiveHwp();
         });
       });
       document.querySelectorAll("#doc-cell-border-dialog [data-border-pos]").forEach((btn) => {
         btn.addEventListener("click", () => {
           wantEdges[btn.dataset.borderPos] = wantEdges[btn.dataset.borderPos] !== true;
+          docPreset = "custom";
           borderTouched = true;
           drawBorderPreview();
+        });
+      });
+      document.querySelectorAll("#doc-cell-border-dialog [data-hwp-border-pos]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          wantEdges[btn.dataset.hwpBorderPos] = wantEdges[btn.dataset.hwpBorderPos] !== true;
+          hwpPreset = inferHwpPreset();
+          borderTouched = true;
+          drawBorderPreview();
+          if ($("doc-hwp-border-immediate")?.checked) applyLiveHwp();
         });
       });
       const picker = host.__CONSORSOFFICE_COLOR_PICKER__;
       const applyBorderColor = (picked) => {
         const rgb = normalizeHex6(picked);
-        if (rgb) { borderColor = rgb; borderTouched = true; paintSwatch("doc-cell-border-color-host", rgb); drawBorderPreview(); }
+        if (rgb) {
+          borderColor = rgb;
+          borderTouched = true;
+          for (const id of ["doc-cell-border-color", "doc-hwp-border-color"]) if ($(id)) $(id).value = "#" + rgb.toLowerCase();
+          paintSwatch("doc-cell-border-color-host", rgb);
+          paintSwatch("doc-cell-border-color-host-hwp", rgb);
+          drawBorderPreview();
+          if (flavor === "hwp" && $("doc-hwp-border-immediate")?.checked) applyLiveHwp();
+        }
       };
       const applyBgColor = (picked) => {
         if (picked === "") { setBgChoice("none", ""); return; }
         const rgb = normalizeHex6(picked);
         if (rgb) { bgColor = rgb; setBgChoice("solid", rgb); }
       };
-      if (picker && $("doc-cell-border-color-host")) picker.setupColorPicker($("doc-cell-border-color-host"), applyBorderColor);
-      else $("doc-cell-border-color")?.addEventListener("change", (ev) => applyBorderColor(ev.target.value));
+      for (const [id, hostId] of [["doc-cell-border-color", "doc-cell-border-color-host"], ["doc-hwp-border-color", "doc-cell-border-color-host-hwp"]]) {
+        const input = $(id);
+        if (!input) continue;
+        if (picker && $(hostId)) picker.setupColorPicker($(hostId), applyBorderColor);
+        const onColor = (ev) => applyBorderColor(ev.target?.value ?? input.value);
+        input.addEventListener("input", onColor);
+        input.addEventListener("change", onColor);
+      }
       if (picker && $("doc-cell-bg-color-host")) picker.setupColorPicker($("doc-cell-bg-color-host"), applyBgColor, { clear: true, clearLabel: "채우기 없음" });
-      else $("doc-cell-bg-color")?.addEventListener("change", (ev) => applyBgColor(ev.target.value));
+      const bgInput = $("doc-cell-bg-color");
+      const onBgColor = (ev) => applyBgColor(ev.target?.value ?? bgInput?.value ?? "");
+      bgInput?.addEventListener("input", onBgColor);
+      bgInput?.addEventListener("change", onBgColor);
+      const patternSelect = $("doc-cell-pattern");
+      patternSelect?.addEventListener("change", () => { bgPattern = patternSelect.value || "none"; wantFillMode = wantFillMode === "solid" || bgPattern !== "none" ? "solid" : wantFillMode; if (bgPattern !== "none") setBgChoice("solid", bgColor); });
+      const patternColorInput = $("doc-cell-pattern-color");
+      const onPatternColor = (ev) => { bgPatternColor = normalizeHex6(ev.target?.value ?? patternColorInput?.value ?? "") || "000000"; paintSwatch("doc-cell-pattern-color-host", bgPatternColor); };
+      patternColorInput?.addEventListener("input", onPatternColor);
+      patternColorInput?.addEventListener("change", onPatternColor);
       $("doc-cell-bg-none")?.addEventListener("change", () => { if ($("doc-cell-bg-none").checked) setBgChoice("none", ""); });
       $("doc-cell-bg-solid")?.addEventListener("change", () => { if ($("doc-cell-bg-solid").checked) setBgChoice("solid", bgColor); });
+
+      // HWP background controls: fill color/pattern/fore color and range.
+      const hwpBack = $("doc-hwp-fill-back");
+      const onHwpBack = (ev) => {
+        bgColor = normalizeHex6(ev.target?.value ?? hwpBack?.value ?? "") || bgColor;
+        if (hwpBack) hwpBack.value = "#" + bgColor.toLowerCase();
+        paintSwatch("doc-hwp-fill-back-host", bgColor);
+        hwpFillTouched = true;
+      };
+      hwpBack?.addEventListener("input", onHwpBack);
+      hwpBack?.addEventListener("change", onHwpBack);
+      $("doc-hwp-fill-style")?.addEventListener("change", () => { bgPattern = $("doc-hwp-fill-style")?.value || "p1"; hwpFillTouched = true; });
+      const hwpFore = $("doc-hwp-fill-fore");
+      const onHwpFore = (ev) => { bgPatternColor = normalizeHex6(ev.target?.value ?? hwpFore?.value ?? "") || "000000"; paintSwatch("doc-hwp-fill-fore-host", bgPatternColor); hwpFillTouched = true; };
+      hwpFore?.addEventListener("input", onHwpFore);
+      hwpFore?.addEventListener("change", onHwpFore);
+      for (const hostId of ["doc-hwp-fill-back-host", "doc-hwp-fill-fore-host"]) {
+        const el = $(hostId);
+        if (picker && el) {
+          picker.setupColorPicker(el, (picked) => {
+            const rgb = normalizeHex6(picked);
+            if (!rgb) return;
+            if (hostId === "doc-hwp-fill-back-host") { bgColor = rgb; if (hwpBack) hwpBack.value = "#" + rgb.toLowerCase(); paintSwatch(hostId, rgb); }
+            else { bgPatternColor = rgb; if (hwpFore) hwpFore.value = "#" + rgb.toLowerCase(); paintSwatch(hostId, rgb); }
+            hwpFillTouched = true;
+          });
+        }
+      }
       $("btn-doc-cell-border-ok")?.addEventListener("click", confirmBorderBgDialog);
       $("doc-cell-border-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => $("doc-cell-border-dialog").close?.()));
+      for (const btn of document.querySelectorAll("#doc-cell-border-dialog [data-grad-preset]")) {
+        btn.addEventListener("click", () => {
+          for (const other of document.querySelectorAll("#doc-cell-border-dialog [data-grad-preset]")) other.setAttribute("aria-pressed", String(other === btn));
+          if (hwpBgType === "gradient") hwpFillTouched = true;
+        });
+      }
+      for (const btn of document.querySelectorAll("#doc-cell-border-dialog [data-hwp-bg-type]")) {
+        btn.addEventListener("click", () => {
+          hwpBgType = btn.dataset.hwpBgType || "fill";
+          for (const other of document.querySelectorAll("#doc-cell-border-dialog [data-hwp-bg-type]")) other.setAttribute("aria-pressed", String(other === btn));
+          hwpFillTouched = true;
+        });
+      }
+      for (const id of ["doc-hwp-grad-start", "doc-hwp-grad-end"]) {
+        $(id)?.addEventListener("change", () => { if (hwpBgType === "gradient") hwpFillTouched = true; });
+      }
+      $("doc-hwp-pic-file")?.addEventListener("click", () => $("doc-hwp-pic-file-input")?.click?.());
+      $("doc-hwp-pic-file-input")?.addEventListener("change", (ev) => {
+        const file = ev.target?.files?.[0];
+        if (!file || typeof host.FileReader !== "function") return;
+        const reader = new host.FileReader();
+        reader.onload = () => { hwpPicDataUrl = String(reader.result || ""); hwpBgType = "picture"; hwpFillTouched = true; };
+        reader.readAsDataURL(file);
+      });
     }
 
     function ensurePropsControls() {

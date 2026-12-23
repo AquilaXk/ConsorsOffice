@@ -14,7 +14,7 @@
   const MAX_TAB_POSITION = 31680;
   const TAB_ALIGNS = ["left", "center", "right", "decimal"];
   const TAB_LEADERS = ["none", "dot", "hyphen", "underscore"];
-  const BORDER_STYLES = ["single", "double", "dotted", "dashed"];
+  const BORDER_STYLES = ["single", "dot", "dashSmall", "dashed", "dashDot", "dashDotDot", "double", "triple", "thickThin", "thinThick", "thinThickThin", "thickMedium", "mediumThick", "tripleThick", "mediumThin", "thinMedium", "thinMediumThin", "wave", "thickWave", "diagonal", "heavy", "heavyAlt", "doubleThin", "doubleThinAlt", "dotDash"];
   const BORDER_SIDES = ["top", "right", "bottom", "left"];
   const WRAPS = ["square", "topBottom", "behind", "front"];
   const MAX_STYLES = 64;
@@ -27,7 +27,13 @@
   const TWIPS_PER_MM = 1440 / 25.4;
   const PX_PER_PT = 96 / 72;
   const PX_PER_EMU = 1 / 9525;
-  const CSS_BORDER = { single: "solid", double: "double", dotted: "dotted", dashed: "dashed" };
+  const CSS_BORDER = {
+    single: "solid", dot: "dotted", dashSmall: "dashed", dashed: "dashed", dashDot: "dashed", dashDotDot: "dashed",
+    double: "double", triple: "double", thickThin: "double", thinThick: "double", thinThickThin: "double",
+    thickMedium: "double", mediumThick: "double", tripleThick: "double", mediumThin: "double", thinMedium: "double",
+    thinMediumThin: "double", wave: "dotted", thickWave: "dotted", diagonal: "dashed", heavy: "solid",
+    heavyAlt: "solid", doubleThin: "double", doubleThinAlt: "double", dotDash: "dashed",
+  };
 
   const int = (v) => Number.isInteger(v);
   const hex = (v) => (typeof v === "string" && HEX6.test(v.toUpperCase()) ? v.toUpperCase() : "");
@@ -85,12 +91,18 @@
     const space = BORDER_SIDES.map((s) => look.borders?.[s]?.space ?? 0).reduce((a, b) => Math.max(a, b), 0);
     style.padding = look.borders && Object.keys(look.borders).length > 0 ? Math.round(space * PX_PER_PT) + "px" : "";
     style.backgroundColor = look.shade ? "#" + look.shade : "";
+    const patternCss = look.shade && look.shadePattern && look.shadePattern !== "none"
+      ? host.__CONSORSOFFICE_BORDER_STYLES__?.fillPatternCss?.(look.shadePattern, look.shadePatternColor || "000000") || ""
+      : "";
+    style.backgroundImage = patternCss;
     const set = (key, value) => {
       if (value) data[key] = value;
       else delete data[key];
     };
     set("eoBorder", look.borders && Object.keys(look.borders).length > 0 ? encodeBorders(look.borders) : "");
     set("eoShade", look.shade);
+    set("eoShadePattern", look.shade && look.shadePattern && look.shadePattern !== "none" ? look.shadePattern : "");
+    set("eoShadePatternColor", look.shade && look.shadePattern && look.shadePattern !== "none" ? (look.shadePatternColor || "000000") : "");
     set("eoTabs", look.tabs?.length > 0 ? encodeTabs(look.tabs) : "");
   }
 

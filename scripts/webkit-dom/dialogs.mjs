@@ -470,6 +470,8 @@ const DOC_DIALOGS = [
   ["테두리 및 음영 테두리 탭", "doc-para-border-dialog", [selectDocText, DOC_MENU("format-borders")]],
   ["테두리 및 음영 음영 탭", "doc-para-border-dialog", [selectDocText, DOC_MENU("format-borders"), click('[data-pb-tab="shade"]')]],
   ["테두리 및 음영 페이지 테두리 탭", "doc-para-border-dialog", [DOC_MENU("layout-page-border")]],
+  ["테두리 옵션", "doc-para-option-dialog", [selectDocText, DOC_MENU("format-borders"), click("#doc-pb-options-toggle")]],
+  ["페이지 테두리 옵션", "doc-page-border-option-dialog", [DOC_MENU("layout-page-border"), click("#doc-pg-options-toggle")]],
   ["페이지 색", "doc-page-color-dialog", [DOC_MENU("layout-page-color")]],
   ["옵션 일반 탭", "doc-options-dialog", [DOC_MENU("doc-options")]],
   ["옵션 표시 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="display"]')]],

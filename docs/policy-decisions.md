@@ -9648,6 +9648,23 @@
 - **Verified by** `node --test scripts/test-webui-border-dialogs-pd576.mjs` 및 테두리 관련 Node 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/shots/` 전/후 캡처·확대 캡처와 `.scratch/report-doc-border-shading-1to1.md`.
 - **Revisit when** 엔진이 무늬·그라데이션·그림 배경이나 추가 선 종류·대각선 테두리를 지원해 대화상자에 노출할 때.
 
+## PD-591: 테두리 및 음영 대화상자 선 스타일·대각선·무늬·창 규격 1:1 재작업
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{border-styles.js,custom-select.js,index.html,shell.css,tokens.css,doc-para-border.js,doc-page-look.js,doc-table-style.js,doc-word-blocks.js,sheet-look.js,sheet-look-ui.js,save-payload-table.js}`, 시험: `scripts/{test-webui-border-dialogs-pd591.mjs,test-webui-border-dialogs-pd576.mjs,test-webui-doc-image-table-pd251.mjs,test-webui-ms-dialog-terms.mjs,test-webui-official-ux-phase5.mjs,webui-dom-harness.mjs,node-test-weights.json}`, 문서: `docs/{design-system.md,policy-decisions.md}`, 보고서: `.scratch/report-doc-border-shading-rework.md`.
+- **Context** 이전 PD-576은 선 스타일 4·5종, 가장자리 6종, 접기 패널, 창 높이 396·424·560으로 참조 대화상자와 차이가 남아 있었다. 참조 번들의 nib 프레임·문자열·아이콘 자산과 MS Office 365 대화상자 구조를 대조해 남은 차이를 모두 재작업 대상으로 삼았다.
+- **Decision (`PD-591`)**
+  1. **선 스타일·두께 목록**: 문서 문단·페이지·표에 25종 선 스타일과 9단계 두께, 시트에 13종 선 스타일, 한글 셀에 11종 스타일과 16단계 두께(0.1~5 mm)를 모두 노출하고 SVG 선 견본을 콤보 선택값과 메뉴 항목에 그린다. 콤보는 아이콘 전용 표시이며 접근성 이름은 옵션 문구를 유지한다.
+  2. **대각선·가장자리**: 문서 표와 한글 셀에 8종 가장자리 단추(위·아래·왼쪽·오른쪽·가로·세로·상향·하향 대각선)를, 시트에 8종 가장자리 단추(대각선 2종 포함)를 둔다. 문서 문단·페이지·설정 프리셋은 5종(문단·표는 없음·상자·모두·격자·사용자 지정, 페이지는 없음·상자·그림자·3차원·사용자 지정), 한글 프리셋은 세로 3종(모두·바깥쪽·안쪽)으로 맞춘다.
+  3. **옵션 창 분리**: 문단 테두리 옵션 창(`300×420` 토큰 규격)은 위·아래·왼쪽·오른쪽 변별 간격을, 페이지 테두리 옵션 창(`503×420`)은 네 변 여백·기준·옵션 4종을 가진 별도 대화상자로 분리한다.
+  4. **음영·무늬**: 문서 문단·표 음영 탭에 채우기 색·무늬 스타일(48종+없음)·무늬 색·적용 대상을 두고 DOM 채우기와 패턴 배경을 적용한다. 한글 배경 탭에 채우기·그라데이션·그림 묶음(프리셋 4종, 색·유형·효과·밝기·대비·워터마크)과 적용 범위 선택을 두며 채우기·패턴·그라데이션·그림 배경을 DOM에 적용한다.
+  5. **창·배치 규격**: 문서 창 높이 376px, 한글 창 500×610px, 시트 셀 서식 창 560→500px로 토큰과 고정 틀을 맞추고 시트 테두리/채우기 탭의 라벨을 컨트롤 위에, `미리 설정` 3종을 미리 보기 위에 40×40·간격 40으로 배치한다.
+  6. **표 기준**: 문서 표 대화상자는 MS Office 365 표 테두리 및 음영 구조에 맞춰 2탭(테두리·음영)과 `셀`/`표` 적용 대상을 유지하고, 한글 셀 테두리·배경의 적용 범위 문구는 참조 번들 문자열(`셀`/`표`, `선택된 셀`/`모든 셀`, `각 셀`/`하나의 셀`)을 따른다.
+  7. **엔진 경계**: 대각선 테두리의 셀 적용·파일 저장과 한글 그라데이션·그림 배경의 파일 저장은 기존 셀 테두리 4변·단색 채우기 모델을 넘으므로 미리 보기·DOM 표시까지만 지원하고 남은 차이로 보고서에 적는다.
+- **Why** 참조 대화상자의 선 목록·아이콘·단추 수·창 규격·음영 묶음을 빠짐없이 제공하면서 기존 적용·실행 취소·저장 왕복 시험을 유지한다.
+- **Trade-offs** 48종 문서 무늬와 25종 선 견본은 참조 자산을 그대로 복제하지 않고 같은 계열의 SVG 근사로 그렸으며, 복잡한 다중선 스타일의 본문 CSS는 가까운 CSS 선 종류로 근사한다. 아이콘 전용 콤보는 선택 문구를 시각적으로 숨기고 스크린리더 이름에 남긴다.
+- **Alternatives rejected** 엔진이 지원하지 않는다는 이유로 선 목록·단추·무늬 UI를 다시 줄이기, 참조에 없는 기능을 임의로 추가하기, 기존 창 높이 토큰을 유지하기.
+- **Verified by** `node --test scripts/test-webui-border-dialogs-pd591.mjs` 및 테두리 관련 Node 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 7d25f3a1 HEAD`, `.scratch/shots/` 전·후 캡처(라이트·다크·2x)와 `.scratch/report-doc-border-shading-rework.md`.
+- **Revisit when** 엔진이 대각선 셀 테두리와 무늬·그라데이션·그림 배경 저장을 지원하거나 참조 대화상자 자산을 더 정밀 대조할 수 있을 때.
+
 ## PD-563: 패리티 잔여 7차 — 선택하여 붙여넣기 RTF와 범위 밖 분리
 - **Status** Implemented (QA 요청 2026-12-22). UI: `crates/consorsoffice-app/ui/{doc-rtf.js,doc-paste-special.js,doc-paste.js,shell.css,index.html}`, 시험: `scripts/{test-webui-doc-rtf-pd563.mjs,node-test-weights.json,webui-dom-harness.mjs}`, 문서: `docs/{office-parity.md,parity/doc.md,parity/slide.md,parity/hwp.md,policy-decisions.md}`, 보고서: `.scratch/report-parity-remainder-7.md`.
 - **Context** 2026-12-22 기준 패리티 표는 범위 안 586항목 중 같음 496·일부 71·없음 19였다. 남은 일부 행에는 (1) 문서 `선택하여 붙여넣기`의 서식 있는 텍스트(RTF)와 연결하여 붙여넣기, (2) 슬라이드 `실행(동작)`의 보안상 넣지 않은 동작들, (3) 한글 `글자 바꾸기`의 사전·변환표가 필요한 한자·간체/번체 변환, (4) 한글 `파일 이름 넣기`의 경로 포함이 각각 섞여 있었다. 뒤 셋은 이미 정책으로 뺀 항목인데 한 행에 묶여 있어 구현된 부분까지 `일부`로 남아 있었다.

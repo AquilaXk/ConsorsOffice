@@ -243,8 +243,11 @@
     let style = "single";
     let eighths = 4;
     let color = "";
+    let fromText = false;
+    let spaces = { top: DEFAULT_SPACE_PT, bottom: DEFAULT_SPACE_PT, left: DEFAULT_SPACE_PT, right: DEFAULT_SPACE_PT };
+    let lastHiddenSpace = String(DEFAULT_SPACE_PT);
 
-    const lineOf = () => ({ style, eighths, color, space: Math.round(Number(kit.val("doc-pg-space"))) });
+    const lineOf = (side) => ({ style, eighths, color, space: spaces[side] ?? DEFAULT_SPACE_PT });
     const spaceOk = () => {
       const space = Math.round(Number(kit.val("doc-pg-space")));
       return Number.isFinite(space) && space >= 0 && space <= 31;
@@ -253,7 +256,7 @@
     function paint() {
       const preview = byId("doc-pg-preview");
       if (preview) {
-        const line = { ...lineOf(), space: 0, color };
+        const line = { ...lineOf("top"), space: 0, color };
         for (const side of SIDES) preview.style["border" + cap(side)] = sides.has(side) ? blocks().borderCss(line) : "";
         preview.dataset.eoEffect = effect;
       }
@@ -271,11 +274,15 @@
       style = first?.style ?? "single";
       eighths = first?.eighths ?? 4;
       color = first?.color ?? "";
+      fromText = Boolean(border?.fromText);
+      const fallback = first?.space ?? DEFAULT_SPACE_PT;
+      spaces = Object.fromEntries(SIDES.map((s) => [s, border?.[s]?.space ?? fallback]));
       kit.setVal("doc-pg-color", "#" + (color || "000000").toLowerCase());
       kit.setVal("doc-pg-style", style);
       kit.setSelect("doc-pg-width", String(eighths));
-      kit.setSelect("doc-pg-from", border?.fromText ? "text" : "page");
-      kit.setVal("doc-pg-space", String(first?.space ?? DEFAULT_SPACE_PT));
+      kit.setSelect("doc-pg-from", fromText ? "text" : "page");
+      kit.setVal("doc-pg-space", String(spaces.top));
+      lastHiddenSpace = String(spaces.top);
       kit.setSelect("doc-pg-apply-to", scope === "section" ? "section" : "whole");
       paint();
     }
@@ -283,11 +290,17 @@
     // The border the controls make: `{ border, scope }` (null for none), or `{ error }`.
     function read() {
       const scope = kit.val("doc-pg-apply-to") === "section" ? "section" : "whole";
+      const hiddenSpace = String(kit.val("doc-pg-space") ?? "");
+      if (hiddenSpace !== lastHiddenSpace) {
+        const value = Math.round(Number(hiddenSpace));
+        if (Number.isFinite(value)) spaces = { top: value, bottom: value, left: value, right: value };
+        lastHiddenSpace = hiddenSpace;
+      }
       if (sides.size === 0) return { border: null, scope };
-      if (!spaceOk()) return { error: "간격은 0에서 31pt 사이여야 합니다" };
-      const line = lineOf();
-      const border = { fromText: kit.val("doc-pg-from") === "text", effect };
-      for (const side of SIDES) if (sides.has(side)) border[side] = { ...line };
+      const bad = SIDES.some((side) => !(spaces[side] >= 0 && spaces[side] <= 31));
+      if (bad) return { error: "간격은 0에서 31pt 사이여야 합니다" };
+      const border = { fromText, effect };
+      for (const side of SIDES) if (sides.has(side)) border[side] = { ...lineOf(side) };
       return { border, scope };
     }
 
@@ -322,7 +335,28 @@
       color = picked === "000000" ? "" : picked;
       paint();
     });
-    return { load, read, paint };
+    byId("doc-pg-from")?.addEventListener("change", () => {
+      fromText = kit.val("doc-pg-from") === "text";
+    });
+    const syncSpace = () => {
+      const value = Math.max(0, Math.min(31, Math.round(Number(kit.val("doc-pg-space")) || 0)));
+      spaces = { top: value, bottom: value, left: value, right: value };
+    };
+    byId("doc-pg-space")?.addEventListener("input", syncSpace);
+    byId("doc-pg-space")?.addEventListener("change", syncSpace);
+    const getOptions = () => ({ from: fromText ? "text" : "page", spaces: { ...spaces } });
+    const setOptions = (next) => {
+      if (!next) return;
+      if (next.from === "text" || next.from === "page") fromText = next.from === "text";
+      for (const side of SIDES) {
+        const value = Math.round(Number(next.spaces?.[side]));
+        if (Number.isFinite(value) && value >= 0 && value <= 31) spaces[side] = value;
+      }
+      kit.setSelect("doc-pg-from", fromText ? "text" : "page");
+      kit.setVal("doc-pg-space", String(spaces.top));
+      lastHiddenSpace = String(spaces.top);
+    };
+    return { load, read, paint, getOptions, setOptions };
   }
 
   // Sets the page border from the tab; one undo step. `border` null removes it.

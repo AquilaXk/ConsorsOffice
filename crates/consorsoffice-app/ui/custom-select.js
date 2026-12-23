@@ -35,14 +35,29 @@
     return node;
   }
 
-  function createOptionRow(document, option, commit) {
+  function createOptionRow(document, option, commit, select) {
     const row = el(document, "button", "custom-select-option");
     row.type = "button";
     row.tabIndex = -1;
     row.dataset.value = option.value;
-    row.textContent = option.textContent || "";
     row.disabled = Boolean(option.disabled);
     row.setAttribute("role", "option");
+    const iconSet = select?.dataset?.iconSet;
+    if (iconSet && host.__CONSORSOFFICE_BORDER_STYLES__) {
+      const iconNode = host.__CONSORSOFFICE_BORDER_STYLES__.element(document, iconSet, option.value, option.textContent || "");
+      if (iconNode) {
+        const icon = el(document, "span", "eo-option-icon");
+        icon.setAttribute("aria-hidden", "true");
+        icon.appendChild(iconNode);
+        row.appendChild(icon);
+        row.setAttribute("aria-label", option.textContent || option.value);
+        row.title = option.textContent || "";
+      } else {
+        row.textContent = option.textContent || "";
+      }
+    } else {
+      row.textContent = option.textContent || "";
+    }
     row.addEventListener("mousedown", (event) => {
       event.preventDefault?.();
       event.stopPropagation?.();
@@ -53,7 +68,7 @@
 
   function appendMenuRows(document, menu, select, commit, options, optionByValue, rowByValue) {
     const addOption = (option) => {
-      const row = createOptionRow(document, option, commit);
+      const row = createOptionRow(document, option, commit, select);
       options.push(option);
       if (!optionByValue.has(option.value)) optionByValue.set(option.value, option);
       if (!rowByValue.has(option.value)) rowByValue.set(option.value, row);
@@ -175,6 +190,7 @@
     ensureDocListeners(document);
     const root = el(document, "div", ("custom-select " + select.className).trim());
     root.dataset.selectId = select.id || "";
+    if (select.dataset.iconSet) root.dataset.iconSet = select.dataset.iconSet;
     root.tabIndex = -1;
     const trigger = el(document, "button", "custom-select-trigger");
     trigger.type = "button";
@@ -263,10 +279,26 @@
       if (root.tabIndex !== -1) root.tabIndex = -1;
       if (trigger.disabled !== isDisabled) trigger.disabled = isDisabled;
       const nextText = (selectedOption(select, options, optionByValue)?.textContent || "").trim();
-      if (nextText !== lastValueText) {
-        value.textContent = nextText;
-        value.title = nextText;
-        lastValueText = nextText;
+      const iconSet = select.dataset.iconSet;
+      const iconNode = iconSet && host.__CONSORSOFFICE_BORDER_STYLES__
+        ? host.__CONSORSOFFICE_BORDER_STYLES__.element(document, iconSet, select.value, nextText)
+        : null;
+      if (iconNode) {
+        root.classList.add("has-icon");
+        if (lastValueText !== nextText || value.dataset.iconValue !== select.value) {
+          value.replaceChildren(iconNode);
+          value.title = nextText;
+          value.dataset.iconValue = select.value;
+          lastValueText = nextText;
+        }
+      } else {
+        root.classList.remove("has-icon");
+        delete value.dataset.iconValue;
+        if (nextText !== lastValueText) {
+          value.textContent = nextText;
+          value.title = nextText;
+          lastValueText = nextText;
+        }
       }
       const label = select.getAttribute("aria-label") || select.getAttribute("title") || selectLabel;
       if (label) {

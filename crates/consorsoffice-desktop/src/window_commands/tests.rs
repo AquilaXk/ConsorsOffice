@@ -1,5 +1,7 @@
 use super::*;
 
+mod v030;
+
 #[expect(
     clippy::disallowed_methods,
     reason = "tests verify canonical path identity returned by OpenTarget::of"

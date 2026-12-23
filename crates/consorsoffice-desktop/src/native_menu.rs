@@ -102,7 +102,7 @@ pub struct MenuItemSpec {
 pub const QUIT_ID: &str = "app:quit";
 const QUIT_LABEL: &str = "ConsorsOffice 끝내기";
 const QUIT_ACCELERATOR: &str = "CmdOrCtrl+Q";
-/// macOS 윈도우 메뉴의 확대·모두 앞으로 가져오기(Rust에서 창 API 직접 호출, `PD-479`).
+/// macOS 윈도우 메뉴의 확대·모두 앞으로 가져오기(Rust에서 창 API 직접 호출, `PD-481`).
 pub const WINDOW_ZOOM_ID: &str = "window:zoom";
 pub const WINDOW_BRING_ALL_FRONT_ID: &str = "window:bring-all-front";
 const WINDOW_ZOOM_LABEL: &str = "확대";

@@ -4,6 +4,7 @@ mod contracts;
 mod hwp;
 mod pages;
 mod slide;
+mod v030;
 
 const MODIFIERS: &[&str] = &["CmdOrCtrl", "Ctrl", "Alt", "Shift"];
 /// The keys that are the Control key itself on macOS, because the Command key of the same letter is a system key

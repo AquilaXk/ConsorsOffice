@@ -260,6 +260,7 @@
   "test-webui-hwp-shortcuts.mjs": 1,
   "test-webui-ime-shortcuts-pd326.mjs": 17,
   "test-webui-layout-lint-token-pd262.mjs": 5,
+  "test-webui-macos-native-menu-pd672.mjs": 1,
   "test-webui-menu-bar.mjs": 119,
   "test-webui-menu-keyboard.mjs": 24,
   "test-webui-menu-kinds.mjs": 153,

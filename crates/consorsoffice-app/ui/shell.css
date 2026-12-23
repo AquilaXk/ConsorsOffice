@@ -471,28 +471,23 @@
 .doc-tp-alt-text { box-sizing: border-box; width: var(--modal-tp-alt-width); max-width: 100%; margin-left: var(--space-1); }
 .doc-tp-subhead { margin-top: var(--space-6); color: var(--color-text); font-size: var(--font-size-sm); }
 #doc-table-props-dialog .dialog-footer { padding-right: var(--modal-tp-footer-padding-right); }
-/* Hyperlink dialog of the sheet window (sheet-link-ui.js): the reference editor's own layout (`rhwp-studio/src/ui/hyperlink-dialog.css`, MIT, see THIRD_PARTY_NOTICES.md): the fields on the left, the buttons in a column on the right. */
-#sheet-link-dialog { width: min(560px, calc(100vw - 24px)); }
-#sheet-link-dialog .dialog-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 108px; max-width: calc(100vw - 24px); }
-#sheet-link-dialog .dialog-wrap > .dialog-title { grid-column: 1 / -1; }
-#sheet-link-dialog .dialog-wrap > .dialog-body { padding: var(--space-10) var(--space-6) var(--space-8) var(--space-10); min-width: 0; }
-#sheet-link-dialog .dialog-wrap > .dialog-footer { padding: var(--space-10) var(--space-6) 0 0; display: flex; flex-direction: column; justify-content: flex-start; gap: var(--space-4); border: 0; background: transparent; }
-#sheet-link-dialog .dialog-row { display: flex; gap: var(--space-5); margin-bottom: 10px; align-items: center; }
-#sheet-link-dialog .dialog-label { flex: 0 0 92px; width: auto; min-width: 0; text-align: left; }
-#sheet-link-dialog .dialog-text-input { min-width: 0; flex: 1; text-align: left; width: 100%; }
-#sheet-link-dialog .dialog-hyperlink-target { border: 0; padding: 0; margin: 22px 0 0; min-width: 0; }
-#sheet-link-dialog .dialog-hyperlink-target legend { padding: 0 0 var(--space-6); font-weight: 600; }
-#sheet-link-dialog .dialog-hyperlink-panel { display: flex; flex-direction: column; gap: var(--space-5); border-color: var(--ui-border-strong); border-top: 0; border-radius: 0 0 var(--radius-sm) var(--radius-sm); padding: var(--space-8) var(--space-6); margin-bottom: 0; }
-#sheet-link-dialog .dialog-hyperlink-panel[hidden] { display: none; }
-#sheet-link-dialog .dialog-hyperlink-panel .dialog-row { margin-bottom: 0; }
-#sheet-link-dialog .dialog-hyperlink-preview { min-width: 30px; width: 30px; padding: 0; flex: 0 0 30px; display: grid; place-items: center; color: var(--color-primary); }
-#sheet-link-dialog .dialog-hyperlink-preview:disabled { color: var(--color-text-muted); opacity: .5; cursor: default; }
-#sheet-link-dialog .dialog-hyperlink-status { min-height: 1em; margin: 12px 0 0; color: var(--ui-danger); }
-@media (max-width: 520px) {
-  #sheet-link-dialog .dialog-wrap { display: block; }
-  #sheet-link-dialog .dialog-wrap > .dialog-footer { flex-direction: row; justify-content: flex-end; padding: 0 var(--space-8) var(--space-8); }
-  #sheet-link-dialog .dialog-label { flex-basis: 86px; }
-}
+/* Hyperlink dialog of the sheet window (sheet-link-ui.js): reference content view 415×350, three tabs
+   (기존 파일/웹 페이지·현재 문서·전자 메일) and the footer 링크 제거·취소·확인 in reference positions. */
+#sheet-link-dialog { width: min(var(--modal-slink-dialog-width), calc(100vw - 32px)); }
+#sheet-link-dialog .sheet-link-wrap { height: min(var(--modal-slink-dialog-height), calc(100vh - var(--dialog-viewport-inset))); display: flex; flex-direction: column; }
+#sheet-link-dialog .dialog-tabs { flex: 0 0 auto; justify-content: center; margin: var(--modal-slink-tab-margin-top) var(--modal-slink-tab-margin-x) 0; padding: 0; }
+#sheet-link-dialog .doc-link-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; box-sizing: border-box; margin: 0 var(--modal-slink-pane-margin-x); padding: var(--modal-slink-pane-padding-top) var(--modal-slink-pane-padding-x) 0; overflow-y: auto; }
+#sheet-link-dialog .doc-link-pane { display: flex; flex-direction: column; gap: var(--space-2); }
+#sheet-link-dialog .doc-link-pane[hidden] { display: none; }
+#sheet-link-dialog .dialog-label { min-width: 0; text-align: left; }
+#sheet-link-dialog .dialog-text-input { box-sizing: border-box; flex: none; width: 100%; }
+#sheet-link-dialog #sheet-link-list { box-sizing: border-box; flex: none; width: 100%; height: var(--modal-slink-list-height); max-height: none; margin: 0; }
+#sheet-link-dialog #sheet-link-list:empty::before { content: ""; padding: 0; }
+#sheet-link-dialog .sheet-link-footer { position: relative; flex: 0 0 auto; justify-content: flex-end; gap: var(--modal-slink-button-gap); padding: 0 var(--modal-slink-footer-padding-right) var(--modal-slink-footer-padding-bottom); }
+#sheet-link-dialog .sheet-link-remove { box-sizing: border-box; width: var(--modal-slink-remove-width); padding: 0 var(--space-2); }
+#sheet-link-dialog .sheet-link-cancel, #sheet-link-dialog .sheet-link-confirm { box-sizing: border-box; width: var(--modal-slink-action-width); min-width: var(--modal-slink-action-width); padding: 0 var(--space-2); }
+#sheet-link-dialog .sheet-link-status { position: absolute; left: 16px; top: 5px; max-width: 165px; margin: 0; overflow: hidden; color: var(--ui-danger); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
+#sheet-link-dialog .doc-link-icon:disabled { opacity: .5; cursor: default; }
 /* Columns dialog of the word processor (doc-word-columns.js): the 너비 및 간격 table for three or more columns (PD-558). */
 #doc-columns-dialog { width: min(440px, calc(100vw - 32px)); }
 #doc-col-dims { margin: var(--dialog-row-gap) 0; }
@@ -770,7 +765,45 @@
 .tool-dialog .dialog-list li[aria-selected="true"] { background: var(--color-accent-bg); font-weight: 700; }
 .tool-dialog .dialog-list:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
 #sheet-names-dialog { width: min(760px, calc(100vw - 32px)); }
-#sheet-goto-dialog { width: min(360px, calc(100vw - 32px)); }
+/* 시트 연속 데이터 dialog (PD-608): reference content view 423×237, three columns of radio rows, step/stop fields
+   and the 취소→확인 100px buttons at the reference bottom edge. */
+#sheet-series-dialog { width: min(var(--modal-series-dialog-width), calc(100vw - 32px)); }
+#sheet-series-dialog .sheet-series-wrap { height: min(var(--modal-series-dialog-height), calc(100vh - var(--dialog-viewport-inset))); display: flex; flex-direction: column; }
+#sheet-series-dialog .sheet-series-body { position: relative; flex: 1 1 auto; min-height: 0; padding: 0; }
+.sheet-series-separator { position: absolute; top: 1px; right: 10px; left: 10px; border-top: 1px solid var(--ui-border); }
+.sheet-series-col { position: absolute; top: 0; bottom: 0; width: 99px; }
+.sheet-series-col-axis { left: 29px; }
+.sheet-series-col-type { left: 139px; }
+.sheet-series-col-date { left: 249px; }
+.sheet-series-heading { position: absolute; top: 11px; left: -22px; min-width: 0; text-align: left; }
+.sheet-series-choice { position: absolute; left: 0; width: 99px; margin: 0; }
+.sheet-series-choice-1 { top: 31px; }
+.sheet-series-choice-2 { top: 54px; }
+.sheet-series-choice-3 { top: 77px; }
+.sheet-series-choice-4 { top: 100px; }
+.sheet-series-step-row, .sheet-series-stop-row { position: absolute; top: var(--modal-series-field-top); width: 172px; height: var(--control-height-sm); margin: 0; }
+.sheet-series-step-row .dialog-label, .sheet-series-stop-row .dialog-label { position: absolute; top: 4px; left: 0; min-width: 0; text-align: left; }
+.sheet-series-step-row .dialog-input, .sheet-series-stop-row .dialog-input { position: absolute; top: 0; left: 92px; box-sizing: border-box; width: var(--modal-series-field-width); }
+.sheet-series-step-row { left: 7px; }
+.sheet-series-stop-row { left: 217px; }
+.sheet-series-legacy-trend[hidden] { display: none; }
+#sheet-series-dialog .sheet-series-footer { position: relative; flex: 0 0 auto; justify-content: flex-end; gap: var(--modal-series-button-gap); padding: 0 var(--modal-series-footer-inset) var(--modal-series-footer-inset); }
+#sheet-series-dialog .sheet-series-footer .dialog-btn { box-sizing: border-box; width: var(--modal-series-button-width); padding: 0; }
+#sheet-series-dialog .sheet-series-status { position: absolute; top: 0; left: 9px; max-width: 180px; height: var(--control-height-sm); margin: 0; overflow: hidden; line-height: var(--control-height-sm); text-overflow: ellipsis; white-space: nowrap; }
+/* 시트 이동 dialog (PD-608): reference content view 391×336 with a 371×200 list, a full-width 참조 field and
+   the 옵션... button on the left of 취소→확인. */
+#sheet-goto-dialog { width: min(var(--modal-goto-dialog-width), calc(100vw - 32px)); }
+#sheet-goto-dialog .sheet-goto-wrap { height: min(var(--modal-goto-dialog-height), calc(100vh - var(--dialog-viewport-inset))); display: flex; flex-direction: column; }
+#sheet-goto-dialog .sheet-goto-body { position: relative; flex: 1 1 auto; min-height: 0; padding: 0; }
+#sheet-goto-dialog #sheet-goto-list-label { position: absolute; top: 2px; left: 7px; min-width: 0; text-align: left; }
+#sheet-goto-dialog #sheet-goto-list { position: absolute; top: var(--modal-goto-list-top); left: 9px; box-sizing: border-box; width: 371px; max-width: calc(100% - 18px); height: var(--modal-goto-list-height); max-height: none; margin: 0; overflow-y: auto; }
+#sheet-goto-dialog #sheet-goto-list:empty::before { content: ""; padding: 0; }
+#sheet-goto-dialog .sheet-goto-ref-label { position: absolute; top: var(--modal-goto-ref-label-top); left: 7px; min-width: 0; text-align: left; }
+#sheet-goto-dialog .sheet-goto-ref { position: absolute; top: var(--modal-goto-ref-top); left: 9px; box-sizing: border-box; width: 371px; max-width: calc(100% - 18px); }
+#sheet-goto-dialog .sheet-goto-status { position: absolute; top: 262px; left: 9px; max-width: 371px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sheet-goto-dialog .sheet-goto-footer { flex: 0 0 auto; justify-content: flex-start; gap: var(--modal-goto-button-gap); padding: 0 var(--modal-goto-footer-inset) var(--modal-goto-footer-inset); }
+#sheet-goto-dialog .sheet-goto-footer .dialog-btn { box-sizing: border-box; width: var(--modal-goto-button-width); min-width: var(--modal-goto-button-width); padding: 0; }
+#sheet-goto-dialog .sheet-goto-special { margin-right: auto; }
 #sheet-special-dialog { width: min(var(--modal-sp-dialog-width), calc(100vw - 32px)); }
 #sheet-special-dialog .dialog-wrap { position: relative; height: var(--modal-sp-dialog-height); }
 #sheet-special-dialog .sheet-special-body { position: absolute; top: var(--dialog-title-height); left: 0; right: 0; bottom: 0; padding: 0; }
@@ -798,8 +831,7 @@
 #sheet-special-dialog .sheet-special-status:empty { display: none; }
 #sheet-special-dialog .dialog-footer { position: absolute; right: var(--modal-sp-footer-right); bottom: var(--modal-sp-footer-bottom); padding: 0; gap: var(--modal-sp-button-gap); }
 #sheet-special-dialog .dialog-footer .dialog-btn { flex: 0 0 var(--modal-sp-button-width); width: var(--modal-sp-button-width); }
-#sheet-goto-list { max-height: 160px; overflow-y: auto; }
-#sheet-goto-list:empty::before, #sheet-consolidate-list:empty::before { content: ""; padding: 0; }
+#sheet-consolidate-list:empty::before { content: ""; padding: 0; }
 /* Citations (PD-457, PD-560): the source lists of 인용 삽입 and the 원본 관리자 (마스터 목록 · 현재 목록 with 검색 and 정렬 기준), the
    새 자리 표시자 추가 and 인용 편집 dialogs, and the `인용 편집` button beside a citation clicked in the text. */
 #doc-cite-list:empty::before, #doc-sources-list:empty::before { content: ""; padding: 0; }

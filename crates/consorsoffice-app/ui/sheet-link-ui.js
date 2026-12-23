@@ -159,20 +159,37 @@
 
     // ---- the dialog ----------------------------------------------------------------------------------------
 
-    // 넣기 needs a target, the globe button an address it may open (the reference editor's dialog does the same).
+    // Every tab has its own 표시할 텍스트 field in the reference; they hold the same text.
+    const labelInputs = () => ["sheet-link-text", "sheet-link-current-label", "sheet-link-email-label"].map(byId).filter(Boolean);
+    const activeLabel = () =>
+      state.tab === "doc" ? byId("sheet-link-current-label") : state.tab === "email" ? byId("sheet-link-email-label") : byId("sheet-link-text");
+    function setLabels(value, disabled) {
+      for (const el of labelInputs()) {
+        el.value = value;
+        if (disabled !== undefined) el.disabled = disabled;
+      }
+    }
+    function syncLabels(source) {
+      const value = source?.value ?? "";
+      for (const el of labelInputs()) if (el !== source) el.value = value;
+    }
+
+    // 확인 needs a target depending on the tab; the web globe follows an address it may open.
     function refreshButtons() {
       const address = kit.val("sheet-link-address");
+      const email = kit.val("sheet-link-email-address");
       const apply = byId("btn-sheet-link-apply");
       const preview = byId("btn-sheet-link-preview");
-      if (apply) apply.disabled = (state.tab === "doc" ? kit.val("sheet-link-ref") : address).trim() === "";
-      const target = links.normalizeTarget(address);
-      if (preview) preview.disabled = target === null || links.isInternal(target);
+      const value = state.tab === "doc" ? kit.val("sheet-link-ref") : state.tab === "email" ? email : address;
+      if (apply) apply.disabled = value.trim() === "";
+      const target = links.normalizeTarget(email || address);
+      if (preview) preview.disabled = state.tab !== "web" || target === null || links.isInternal(target);
     }
 
     function showTab(tab) {
-      state.tab = tab;
-      for (const name of ["web", "doc"]) {
-        const on = name === tab;
+      state.tab = tab === "doc" || tab === "email" ? tab : "web";
+      for (const name of ["web", "doc", "email"]) {
+        const on = name === state.tab;
         const button = byId("sheet-link-tab-" + name);
         button?.classList.toggle("active", on);
         button?.setAttribute("aria-selected", on ? "true" : "false");
@@ -193,8 +210,23 @@
         option.textContent = key;
         select.appendChild(option);
       }
-      host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(document, select.parentElement);
       kit.setSelect("sheet-link-sheet", current);
+      const list = byId("sheet-link-list");
+      if (!list) return;
+      const items = [];
+      for (const key of sheetKeys()) items.push({ kind: "sheet", value: key, label: key, selected: sameSheet(key, current) });
+      for (const def of names?.visibleFor?.(state.sheet) || []) items.push({ kind: "name", value: def.name, label: def.name, selected: false });
+      list.replaceChildren(
+        ...items.map((item) => {
+          const li = document.createElement("li");
+          li.setAttribute("role", "option");
+          li.setAttribute("aria-selected", item.selected ? "true" : "false");
+          li.dataset.kind = item.kind;
+          li.dataset.value = item.value;
+          li.textContent = item.label;
+          return li;
+        })
+      );
     }
 
     // The 현재 문서 fields for an in-workbook location: the sheet and what follows it (a cell reference or a name).
@@ -229,22 +261,22 @@
       }
       const link = links.of(entry);
       const internal = link ? links.isInternal(link.target) : false;
+      const mail = Boolean(link && !internal && /^mailto:/i.test(link.target));
       const place = internal ? splitLocation(links.locationOf(link.target), sheet) : { sheet, ref: "" };
-      kit.setVal("sheet-link-text", entry ? String(entry.value || "") : "");
-      const text = byId("sheet-link-text");
-      if (text) text.disabled = Boolean(entry?.formula);
-      kit.setVal("sheet-link-address", link && !internal ? link.target : "");
+      setLabels(entry ? String(entry.value || "") : "", Boolean(entry?.formula));
+      kit.setVal("sheet-link-address", link && !internal && !mail ? link.target : "");
+      kit.setVal("sheet-link-email-address", mail ? link.target.slice(7) : "");
       fillSheets(place.sheet);
       kit.setVal("sheet-link-ref", place.ref);
-      showTab(internal ? "doc" : "web");
+      showTab(internal ? "doc" : mail ? "email" : "web");
       kit.note("sheet-link-status", "");
       refreshButtons();
       byId("sheet-link-dialog-title").textContent = link ? "하이퍼링크 편집" : "하이퍼링크 삽입";
-      byId("btn-sheet-link-apply").textContent = link ? "편집" : "넣기";
+      byId("btn-sheet-link-apply").textContent = "확인";
       const remove = byId("btn-sheet-link-remove");
       if (remove) remove.hidden = !link;
       kit.openDialog("sheet-link-dialog");
-      byId(internal ? "sheet-link-ref" : "sheet-link-address")?.focus?.();
+      byId(internal ? "sheet-link-ref" : mail ? "sheet-link-email-address" : "sheet-link-address")?.focus?.();
       return true;
     }
 
@@ -260,11 +292,14 @@
     // The address the dialog holds, or null with the reason on the status line.
     function chosenTarget() {
       const inside = state.tab === "doc";
-      const target = inside
+      const mailto = state.tab === "email";
+      const raw = inside
         ? internalTargetOf(kit.val("sheet-link-sheet") || state.sheet, kit.val("sheet-link-ref"))
-        : links.normalizeTarget(kit.val("sheet-link-address"));
-      const kept = target === null ? null : links.normalizeTarget(target);
-      if (kept === null || links.isInternal(kept) !== inside) {
+        : mailto
+          ? host.__CONSORSOFFICE_DOC_LINK__?.normalizeEmail?.(kit.val("sheet-link-email-address")) ?? links.normalizeTarget(kit.val("sheet-link-email-address"))
+          : links.normalizeTarget(kit.val("sheet-link-address"));
+      const kept = raw === null ? null : links.normalizeTarget(raw);
+      if (kept === null || links.isInternal(kept) !== inside || (mailto && !/^mailto:/i.test(kept))) {
         kit.note("sheet-link-status", inside ? MESSAGES.reference : MESSAGES.address);
         return null;
       }
@@ -272,7 +307,7 @@
     }
 
     function textOf(target) {
-      const typed = kit.val("sheet-link-text");
+      const typed = activeLabel()?.value ?? "";
       if (typed !== "" || state.entry?.formula) return typed;
       return links.isInternal(target) ? links.locationOf(target) : target;
     }
@@ -312,13 +347,25 @@
       const bindDialog = () => {
         byId("btn-sheet-link-apply")?.addEventListener("click", () => void apply());
         byId("btn-sheet-link-remove")?.addEventListener("click", () => void remove());
-        for (const tab of ["web", "doc"]) byId("sheet-link-tab-" + tab)?.addEventListener("click", () => showTab(tab));
+        for (const tab of ["web", "doc", "email"]) byId("sheet-link-tab-" + tab)?.addEventListener("click", () => showTab(tab));
         byId("btn-sheet-link-preview")?.addEventListener("click", () => {
           const target = links.normalizeTarget(kit.val("sheet-link-address"));
           if (target !== null && !links.isInternal(target)) void follow({ target }, state.sheet);
         });
-        for (const id of ["sheet-link-address", "sheet-link-ref"]) byId(id)?.addEventListener("input", refreshButtons);
-        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-text"]) {
+        byId("sheet-link-list")?.addEventListener("click", (ev) => {
+          const li = ev.target?.closest?.("li[data-kind]");
+          if (!li) return;
+          if (li.dataset.kind === "sheet") {
+            kit.setSelect("sheet-link-sheet", li.dataset.value);
+            for (const item of byId("sheet-link-list").children) item.setAttribute("aria-selected", item === li ? "true" : "false");
+          } else {
+            kit.setVal("sheet-link-ref", li.dataset.value);
+          }
+          refreshButtons();
+        });
+        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-email-address"]) byId(id)?.addEventListener("input", refreshButtons);
+        for (const el of labelInputs()) el.addEventListener("input", () => syncLabels(el));
+        for (const id of ["sheet-link-address", "sheet-link-ref", "sheet-link-email-address", "sheet-link-text", "sheet-link-current-label", "sheet-link-email-label"]) {
           byId(id)?.addEventListener("keydown", (ev) => {
             if (ev.key !== "Enter") return;
             ev.preventDefault();

@@ -43,7 +43,7 @@ test("the 편집 menu has 이동… with the Control key shortcut, and the dialo
   assert.equal(item.querySelector(".md-label").textContent, "이동…");
   const dialog = await openGoto(h);
   assert.equal(dialog.open, true);
-  assert.deepEqual([...dialog.querySelectorAll(".dialog-footer button")].map((b) => b.textContent), ["옵션…", "확인", "취소"]);
+  assert.deepEqual([...dialog.querySelectorAll(".dialog-footer button")].map((b) => b.textContent), ["옵션…", "취소", "확인"]);
   assert.deepEqual([...dialog.querySelectorAll("label.dialog-label")].map((l) => l.textContent), ["참조:"]);
 });
 

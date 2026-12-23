@@ -605,6 +605,40 @@
   --modal-action-combo-width: 365px;
   --modal-action-button-width: 57px;
   --modal-action-footer-inset: 22px;
+  /* 모달 전수 매칭 배치21(PD-608): 시트 연속 데이터 423×237, 하이퍼링크 삽입 415×350, 이동 391×336.
+     참조 대화상자 내용 뷰 실측 폭·높이·칸 폭·단추 폭·바닥 여백이고, 글자·컨트롤 높이·색은 기존 토큰을 유지한다. */
+  --modal-series-dialog-width: 423px;
+  --modal-series-dialog-height: 237px;
+  --modal-series-button-width: 100px;
+  --modal-series-button-gap: 10px;
+  --modal-series-footer-inset: 9px;
+  --modal-series-field-top: 140px;
+  --modal-series-field-width: 80px;
+  --modal-series-step-left: 99px;
+  --modal-series-stop-left: 309px;
+  --modal-slink-dialog-width: 415px;
+  --modal-slink-dialog-height: 350px;
+  --modal-slink-tab-margin-top: 4px;
+  --modal-slink-tab-margin-x: 12px;
+  --modal-slink-pane-margin-x: 22px;
+  --modal-slink-pane-padding-x: 16px;
+  --modal-slink-pane-padding-top: 6px;
+  --modal-slink-list-height: 108px;
+  --modal-slink-footer-padding-right: 19px;
+  --modal-slink-footer-padding-bottom: 15px;
+  --modal-slink-button-gap: 14px;
+  --modal-slink-remove-width: 73px;
+  --modal-slink-action-width: 50px;
+  --modal-goto-dialog-width: 391px;
+  --modal-goto-dialog-height: 336px;
+  --modal-goto-list-top: 18px;
+  --modal-goto-list-height: 200px;
+  --modal-goto-ref-label-top: 221px;
+  --modal-goto-ref-top: 237px;
+  --modal-goto-button-width: 68.5px;
+  --modal-goto-button-gap: 10px;
+  --modal-goto-footer-inset: 9px;
+
   /* 모달 전수 매칭 배치 23(PD-611): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자 치수.
      WordArt는 참조 POSubMenuCollection.nib 221×133과 POSubMenuCollectionViewItem.nib 52×54(그림 32×32),
      문서 개요는 참조 POOutlineViewPanelController.nib 내용 480×272(목록 478×270·행 24px·수준 들여쓰기 13px) 기준. */

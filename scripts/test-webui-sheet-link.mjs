@@ -88,16 +88,20 @@ test("the address policy takes web, mail and workbook targets only and refuses c
   assert.equal(links.internalTarget("Sheet1", { r1: 5, c1: 1, r2: 5, c2: 1 }), "#Sheet1!A5");
 });
 
-test("the 삽입 menu opens the dialog on the active cell with the reference editor's labels; 넣기 makes the cell a link, one undo step", async () => {
+test("the 삽입 menu opens the dialog on the active cell with the reference editor's labels; 확인 makes the cell a link, one undo step", async () => {
   const t = await open();
   await t.select("A2");
   await t.openDialog();
   const dialog = t.byId("sheet-link-dialog");
   assert.equal(dialog.open, true);
   assert.equal(t.byId("sheet-link-dialog-title").textContent, "하이퍼링크 삽입");
-  assert.deepEqual([...dialog.querySelectorAll("label")].map((l) => l.textContent), ["표시할 텍스트", "웹 주소", "시트", "셀 참조"]);
-  assert.deepEqual([...dialog.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["웹 주소", "현재 문서"]);
-  assert.equal(t.byId("btn-sheet-link-apply").textContent, "넣기");
+  assert.deepEqual([...dialog.querySelectorAll("label")].map((l) => l.textContent), [
+    "표시할 텍스트(T)", "웹 주소 및 파일 위치(E)",
+    "표시할 텍스트(T)", "참조할 셀 입력(E)", "이 문서에서 위치 선택(C)",
+    "표시할 텍스트(T)", "전자 메일 주소:",
+  ]);
+  assert.deepEqual([...dialog.querySelectorAll(".dialog-tab")].map((b) => b.textContent), ["기존 파일/웹 페이지", "현재 문서", "전자 메일"]);
+  assert.equal(t.byId("btn-sheet-link-apply").textContent, "확인");
   assert.equal(t.byId("btn-sheet-link-remove").hidden, true);
   assert.equal(t.byId("sheet-link-text").value, "기획조정실", "the cell's text is the text to show");
   t.fill("sheet-link-address", "javascript:alert(1)");
@@ -125,7 +129,7 @@ test("a link cell opens the dialog filled in, 고치기 changes it and 링크 �
   await t.select("B2");
   await t.openDialog();
   assert.equal(t.byId("sheet-link-dialog-title").textContent, "하이퍼링크 편집");
-  assert.equal(t.byId("btn-sheet-link-apply").textContent, "편집");
+  assert.equal(t.byId("btn-sheet-link-apply").textContent, "확인");
   assert.equal(t.byId("sheet-link-address").value, URL_A);
   assert.equal(t.byId("btn-sheet-link-remove").hidden, false);
   t.fill("sheet-link-address", "mailto:me@example.com");

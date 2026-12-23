@@ -205,7 +205,7 @@ test("계열… opens the dialog with the direction of the selection and the dat
   await select(document, "J1", [["ArrowDown", 4]]);
   await act(h, "fill-series");
   assert.equal(field(document, "sheet-series-dialog").open, true);
-  assert.equal(field(document, "sheet-series-dialog-title").textContent, "계열");
+  assert.equal(field(document, "sheet-series-dialog-title").textContent, "연속 데이터");
   assert.equal(field(document, "sheet-series-axis-cols").checked, true);
   assert.equal(field(document, "sheet-series-type-linear").checked, true);
   assert.equal(field(document, "sheet-series-unit-month").disabled, true);

@@ -53,6 +53,7 @@
   "test-hwp-batch-pd459.mjs": 1,
   "test-hwp-chart-parity.mjs": 1,
   "test-hwp-clipboard-cut.mjs": 1,
+  "test-hwp-cross-ref-parity.mjs": 1,
   "test-hwp-document-info-pd564.mjs": 4,
   "test-hwp-extensions-pd431.mjs": 6,
   "test-hwp-font-authoring-policy.mjs": 1,

@@ -55,7 +55,7 @@
 | 입력 | 미주 | 미주 | 같음 | 편집기 `insert:endnote` | |
 | 입력 | 하이퍼링크 | 하이퍼링크 | 같음 | 편집기 `insert:hyperlink` | Ctrl+K,H |
 | 입력 | 책갈피 | 책갈피 | 같음 | 편집기 `insert:bookmark` | |
-| 입력 | 상호 참조 | — | 없음 | PD-452 | 공식 이름 확인(출처 63). rhwp는 `상호 참조` 필드(`FieldType::CrossRef`)를 읽고 저장만 하고 넣는 API가 없다. 도움말에 command 문법과 공식 프로그램이 만든 표본이 없어 필드를 만들면 공식 프로그램에서 열리는지 확인할 수 없다. 그래서 멈추고 TODO로 넘겼다 |
+| 입력 | 상호 참조 | — | 없음 | PD-452, `apps/hwp-studio/index.html`, `vendor/rhwp-core/rhwp.d.ts` | 공식 이름 확인(출처 63). 편집기 입력 메뉴(`apps/hwp-studio/index.html`)에 항목과 명령이 없고, rhwp 공개 API(`vendor/rhwp-core/rhwp.d.ts`)에도 상호 참조 삽입 메서드가 없다. rhwp는 `FieldType::CrossRef`(`FIELD_CROSSREF`, `%xrf`, HWPX `CROSSREF`)를 HWP5·HWPX에서 읽고 저장하는 경로만 있고(`src/parser/control.rs`, `src/serializer/hwpx/field.rs`), 내부 삽입 함수 `insert_code_field_at`(`src/document_core/queries/field_query.rs`)은 `FieldType::Date`·`Path`(`$F`)만 받으며, 공개 `insertFieldInHf`는 머리말·꼬리말의 쪽 번호·총 쪽수·파일 이름 표지 1~3만 넣는다. 참조 대상은 책갈피(`getBookmarks`)와 개요 문단(`getOutlineNavigation`)만 조회할 수 있고 그림·표·수식 캡션 목록을 주는 API가 없다(`getControls`·`getObjects`는 위치·종류만). 도움말에 command 문법과 공식 프로그램이 만든 표본이 없어 필드를 만들어도 공식 프로그램에서 열리는지 확인할 수 없다. 그래서 그림 개체 같은 대체물 없이 멈추고 TODO로 넘겼다 |
 | 입력 | 메모 ▸ 새 메모 | 새 메모 | 일부 | 편집기 `insert:comment` | 공식 이름 확인(출처 47). `주석`에서 바꿈(PD-440). 공식 `주석`은 각주·미주 묶음 이름이다. 메모 모양·메모 보이기/숨기기는 확인하지 못함 |
 | 입력 | 필드 입력 | 필드 입력 | 같음 | 편집기 `insert:field` | Ctrl+K,E |
 | 입력 | 캡션 넣기 | ≠ 위·왼쪽 위·…·캡션 없음 | 같음 | 편집기 `insert:caption-top` 외 | 위치 8종과 없음 |

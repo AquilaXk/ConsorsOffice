@@ -271,7 +271,7 @@ fn damaged_bytes_and_unreadable_sizes_are_refused_or_drawn_never_a_crash() {
 #[test]
 fn a_file_over_the_size_the_pdf_window_opens_is_refused() {
     let mut big = sample_pdf(1, 1, &[]);
-    big.resize(10 * MIB as usize + 1, b' ');
+    big.resize(64 * MIB as usize + 1, b' ');
     let err = card().render_first_page(&Arc::new(big), &[]).unwrap_err();
     assert!(err.contains("허용 크기"), "{err}");
 }

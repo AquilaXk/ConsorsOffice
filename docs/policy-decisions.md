@@ -10481,3 +10481,16 @@
 - **Alternatives rejected** 근거 없이 다른 한국어 이름으로 바꾸기(근거 없는 추측), 영문 이름으로 바꾸기(한국어 UI 회귀), 공식 도움말에 없다는 이유로 메뉴·옵션 삭제(기능 손실), PD-455 기능을 다시 구현하기, UI·스타일 수정(문구·계약 시험 범위 밖).
 - **Verified by** `node --test scripts/test-webui-slide-wording-pd455.mjs`, `node --test scripts/test-webui-slide-batch-pd455.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
 - **Revisit when** 공식 한국어 도움말·용어집·한국어판 화면으로 이 이름들 가운데 하나 이상을 확인할 때.
+## PD-638: 슬라이드 전환 이름 문구 — 참조 화면 15종 고정과 근거 없음 기록
+
+- **Status** Implemented (QA 요청 2026-12-24). 문서: `docs/{parity/slide.md,policy-decisions.md}`, 시험: `scripts/{test-webui-slide-wording-pd398.mjs,node-test-weights.json}`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** 슬라이드 전환 이름 항목은 `덮기`·`벗기기`·`무작위 선`·`확대/축소`와 효과 옵션 `가로·세로`가 공식 한국어 근거 없이 남았다고 적었다(PD-398, PD-458). 리포 추적 파일로 구현과 패리티 현황을 먼저 확인했다.
+- **Decision (`PD-638`)**
+  1. **현황 확정**: 화면에 보이는 전환 갤러리·대화상자·리본 콤보 15종은 PD-519에서 참조 화면 라벨(`없음·자르기·밝기 변화·밀어내기·닦아내기·나누기·나타내기·실선 무늬·도형·당기기·덮기·깜빡이기·넘어지기·늘어뜨리기·커튼`)로 이미 바뀌었다. `덮기`는 그 라벨과 같고, `벗기기`는 `당기기`, `확대/축소`는 `나타내기`로 바뀌어 전환 UI에 남지 않는다. 중복 구현이나 이름 변경을 하지 않는다.
+  2. **근거 없음 유지**: 파일 전환 `randomBar`의 라벨 `무작위 선`(`TRANSITION_LABELS`, 갤러리 밖)과 효과 옵션 축 `세로`·`가로`는 리포 추적 자료(docs·config·fixtures·crates·scripts)에 공식 한국어 근거가 없다. 대체 이름을 지어내지 않고 현재 표기를 유지한다. 방향 항목 `오른쪽에서·왼쪽에서·아래에서·위에서` 가운데 `오른쪽에서`만 PD-398에 한국어 지원 문서로 확인한 기록이 있다.
+  3. **패리티·계약 시험**: `docs/parity/slide.md` 전환 두 행을 실제 15종과 파일 전용 12종 라벨, `효과 옵션` 표기, 근거 없음 기록으로 갱신한다. `scripts/test-webui-slide-wording-pd398.mjs`가 갤러리 15종 라벨, 옛 이름(`벗기기`·`확대/축소`) 부재, 파일 전용 라벨(`무작위 선`), 효과 옵션 라벨, 패리티 행과 PD-638 기록을 확인한다.
+- **Why** 이미 참조 화면에 맞춘 전환 이름을 다시 바꾸지 않고, 근거 없는 이름을 임의로 바꾸지 않으면서 패리티 표의 오래된 이름과 TODO 표기를 실제 코드·근거 기록에 맞춘다.
+- **Trade-offs** 공식 한국어 도움말로 확인한 전환 갤러리 항목은 없다(15종은 참조 화면 라벨, 파일 전용 12종과 효과 옵션은 근거 없음). 전환 갤러리 행은 공식 문구를 확인하지 못해 `≠?`와 `일부`를 유지한다. 시각 변경이 없어 캡처를 남기지 않는다.
+- **Alternatives rejected** PD-519 참조 라벨을 옛 기억 표기로 되돌리기(참조 화면과 불일치), `무작위 선`·`가로·세로`에 근거 없는 대체 이름 넣기, 패리티 표만 고치고 계약 시험을 두지 않기.
+- **Verified by** `node --test scripts/test-webui-slide-wording-pd398.mjs`, 관련 슬라이드 시험, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs <기준 SHA> <결과 SHA>`.
+- **Revisit when** 공식 한국어 도움말이나 화면 캡처로 파일 전용 전환 라벨이나 효과 옵션 `가로·세로` 원문을 확인할 때, 참조 앱 전환 갤러리 구성이 바뀔 때.

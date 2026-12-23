@@ -984,24 +984,29 @@
   #eo-print-root .slide-lower-zone { overflow: hidden; }
   #eo-print-root :is(.slide-title-zone h2, .slide-lower-zone p):empty::before { content: none; }
 }
-/* Auto filter (PD-198): the panel is a `.context-menu` (menu-bar.css) with a search field, a virtual list and the dialog buttons. */
-.sheet-filter-panel { width: 240px; padding: 4px 0 8px; }
+/* Auto filter (PD-198, PD-615): the reference panel is 330×397 with 310×24 action rows at x10, a 310×24 search field, a 310×200 list and 100×24 취소/확인 buttons at the right. */
+.sheet-filter-panel { box-sizing: border-box; width: var(--sheet-filter-panel-width); padding: var(--sheet-filter-panel-padding-y) var(--sheet-filter-panel-padding-x); display: flex; flex-direction: column; overflow: visible; font-size: var(--control-font-size); }
 .sheet-filter-panel .md-item[data-filter-act] { padding-left: var(--space-8); }
-.sheet-filter-panel { overflow: visible; }
+.sheet-filter-panel > .md-item.sheet-filter-act { padding-left: calc(var(--space-12) + var(--space-4)); margin-bottom: var(--sheet-filter-panel-action-gap); }
 .sheet-filter-panel > .md-sub { padding-left: var(--space-8); }
+.sheet-filter-panel .md-sub-panel { min-width: var(--sheet-filter-submenu-min-width); }
 .sheet-filter-panel .md-sub-panel[data-leaf-menu] { max-height: min(440px, calc(100vh - 24px)); overflow-y: auto; }
 .sheet-filter-panel .md-sub-panel .sb-hl-palette-row { padding: var(--space-1) var(--space-8); margin-bottom: 0; }
 .sheet-filter-row .sheet-filter-arrow { margin-left: 0; padding-left: 0; flex: none; }
 .sheet-filter-row .sheet-filter-arrow[hidden] { display: none; }
-.sheet-filter-search { padding: 2px 8px 6px; }
-.sheet-filter-panel .dialog-text-input { width: 100%; }
-.sheet-filter-list { position: relative; margin: 0 8px; overflow-y: auto; box-sizing: border-box; border: 1px solid var(--color-border); background: var(--color-surface); font-size: var(--font-size-sm); outline: none; }
+.sheet-filter-panel > .sheet-filter-sep { margin: var(--sheet-filter-panel-sep-gap-top) 0 var(--sheet-filter-panel-sep-gap-bottom); }
+.sheet-filter-search { position: relative; padding: 0; margin: 0 0 var(--sheet-filter-panel-button-gap); }
+.sheet-filter-search-icon { left: var(--sheet-filter-search-icon-left); top: 50%; transform: translateY(-50%); color: var(--ui-text-muted); pointer-events: none; }
+.sheet-filter-panel .dialog-text-input { width: 100%; padding-left: var(--space-12); }
+.sheet-filter-list { position: relative; margin: 0; height: var(--sheet-filter-panel-list-height); overflow-y: auto; box-sizing: border-box; border: var(--control-border-width) solid var(--color-border); background: var(--color-surface); font-size: var(--font-size-sm); outline: none; }
 .sheet-filter-list:focus-visible { border-color: var(--color-focus-border); box-shadow: 0 0 0 2px var(--ui-focus-soft); }
 .sheet-filter-rows { position: relative; }
 .sheet-filter-row { position: absolute; left: 0; right: 0; box-sizing: border-box; height: 22px; padding: 0 8px; gap: 6px; font-size: var(--font-size-sm); line-height: 22px; }
 .sheet-filter-row input[type="checkbox"] { margin: 0; accent-color: var(--color-primary); }
 .sheet-filter-row[aria-disabled="true"] { color: var(--ui-text-muted); cursor: default; }
-.sheet-filter-foot { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0; }
+.sheet-filter-panel > .sheet-filter-foot-sep { margin: var(--sheet-filter-panel-sep-gap-top) 0 var(--sheet-filter-panel-footer-sep-gap); }
+.sheet-filter-foot { display: flex; align-items: center; gap: var(--sheet-filter-panel-button-gap); padding: 0; }
+.sheet-filter-foot .dialog-btn { box-sizing: border-box; width: var(--sheet-filter-panel-button-width); min-width: var(--sheet-filter-panel-button-width); padding: 0; }
 .sheet-filter-count { margin-right: auto; color: var(--color-text-muted); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 /* Sort dialog (sheet-sort-ui.js, PD-579): the reference window is 577×305 with a 538×131 criteria table, the header
    checkbox and the criterion buttons below it; the 옵션 dialog is 248×192 with the case check box and direction radios. */
@@ -1121,10 +1126,25 @@
 #sheet-tab-menu .md-sub-panel .sb-hl-palette-row, #sheet-tab-menu .md-sub-panel .sb-hl-palette-actions { padding: var(--space-1) var(--space-8); margin-bottom: 0; }
 #sheet-tab-menu .md-sub-panel .sb-hl-palette-actions { margin-top: 2px; }
 .sheet-tab-edit[aria-invalid="true"] { border-color: var(--ui-danger-strong); box-shadow: 0 0 0 2px var(--ui-danger-soft); }
-#sheet-tab-delete-dialog, #sheet-tab-unhide-dialog, #sheet-tab-move-dialog, #sheet-group-dialog, #sheet-name-delete-dialog { width: min(360px, calc(100vw - 32px)); }
+#sheet-tab-delete-dialog, #sheet-tab-move-dialog, #sheet-name-delete-dialog { width: min(360px, calc(100vw - 32px)); }
 #sheet-tab-delete-message { margin: 0; padding: var(--list-row-padding-y) var(--list-row-padding-x); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
-#sheet-tab-unhide-list, #sheet-tab-move-list { max-height: 180px; margin: 0; }
+#sheet-tab-move-list { max-height: 180px; margin: 0; }
+/* 숨기기 취소 (PD-615): the reference window is 240×250 with a 204px label at x18, a 200×155 list at x20 top44 and 70×24 취소/확인 at x70/x150 top206. */
+#sheet-tab-unhide-dialog { width: min(var(--sheet-tab-unhide-dialog-width), calc(100vw - 32px)); }
+#sheet-tab-unhide-dialog .dialog-wrap { height: var(--sheet-tab-unhide-dialog-height); display: flex; flex-direction: column; }
+#sheet-tab-unhide-dialog .dialog-body { flex: 1 1 auto; min-height: 0; padding: var(--sheet-tab-unhide-padding-top) var(--sheet-tab-unhide-padding-right) 0 var(--sheet-tab-unhide-padding-left); }
+#sheet-tab-unhide-dialog .dialog-label { display: block; min-width: 0; margin-bottom: var(--sheet-tab-unhide-label-gap); text-align: left; white-space: nowrap; }
+#sheet-tab-unhide-dialog #sheet-tab-unhide-list { box-sizing: border-box; width: var(--sheet-tab-unhide-list-width); height: var(--sheet-tab-unhide-list-height); max-height: none; margin: 0 0 0 var(--sheet-tab-unhide-list-offset); }
+#sheet-tab-unhide-dialog .dialog-footer { flex: 0 0 auto; gap: var(--sheet-tab-unhide-button-gap); padding: 0 var(--sheet-tab-unhide-padding-right) var(--sheet-tab-unhide-padding-bottom); }
+#sheet-tab-unhide-dialog .dialog-footer .dialog-btn { box-sizing: border-box; width: var(--sheet-tab-unhide-button-width); min-width: var(--sheet-tab-unhide-button-width); padding: 0; }
 #sheet-tab-unhide-list li:focus-visible, #sheet-tab-move-list li:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+/* 그룹 (PD-615): the reference window is 182×136 with 행/열 radios at x21 top26/52 and 46.5×24 취소/확인 at x69/x123.5 top100. */
+#sheet-group-dialog { width: min(var(--sheet-group-dialog-width), calc(100vw - 32px)); }
+#sheet-group-dialog .dialog-wrap { height: var(--sheet-group-dialog-height); display: flex; flex-direction: column; }
+#sheet-group-dialog .dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--sheet-group-row-gap); padding: var(--sheet-group-padding-top) 0 0 var(--sheet-group-padding-left); }
+#sheet-group-dialog .dialog-row { margin-bottom: 0; }
+#sheet-group-dialog .dialog-footer { flex: 0 0 auto; gap: var(--sheet-group-button-gap); padding: 0 var(--sheet-group-padding-right) var(--sheet-group-padding-bottom); }
+#sheet-group-dialog .dialog-footer .dialog-btn { box-sizing: border-box; width: var(--sheet-group-button-width); min-width: var(--sheet-group-button-width); padding: 0; }
 
 /* Page setup dialog (doc-page-setup.js): the reference's edit-paper dialog, `dialogs.css` 95-109, 171-174, 355-431 (MIT, see THIRD_PARTY_NOTICES.md), same values. */
 .dialog-section { border: 1px solid var(--color-border-lighter); background: var(--color-surface); border-radius: var(--radius-sm); padding: var(--space-5) var(--space-6); margin-bottom: 10px; }

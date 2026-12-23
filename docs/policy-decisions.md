@@ -9919,3 +9919,17 @@
 - **Alternatives rejected** 참조 대응 창이 없는 네 대화상자를 추측으로 다시 그리기, 참조의 개체 실행·외부 URL 동작을 활성화하기(보안 정책 위배), 기존 글머리·번호·마스터 관리 입력을 지워 시험·편집 흐름 깨기, 32px 단추와 참조 글꼴을 그대로 복제하기(컴팩트 규격 이탈).
 - **Verified by** `node --test` 관련 시험(PD-586 신설 포함), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 584e3f125ed3539c048d0a70ca8482e600fcce13 HEAD`, WebKit 라이트·다크 1x/2x 캡처 28케이스와 레이아웃 실측 위반 0(`.scratch/shots/after-layout-check.json`).
 - **Revisit when** 단락 문단 모델에 들여쓰기·첫 줄·한글 입력 규칙을 더하거나, 마스터 개체 틀을 날짜·바닥글·슬라이드 번호까지 모델링하거나, 실행 설정의 2차 창(URL·슬라이드 선택)을 참조처럼 분리할 때.
+
+## PD-615: 모달 전수 매칭 배치 27 — SHEET 필터 패널·그룹·시트 숨기기 취소 정렬
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,tokens.css,sheet-filter-ui.js}`, 시험: `scripts/{test-webui-modal-census-sheet-8-pd615.mjs,test-webui-sheet-filter.mjs,node-test-weights.json}`, 문서: `docs/{parity/sheet.md,design-system.md,policy-decisions.md}`, 보고서: `.scratch/report-modal-sheet-8.md`. 상태: **QA 승인 대기**(시각 변경, main push·PR 안 함).
+- **Context** 배치 24 보고서가 제외한 SHEET 잔여 후보를 참조 설치 번들의 nib·문자열 표와 다시 대조했다. `메모 삽입`(`#sheet-note-dialog`)은 참조 `POMemoDialog.nib`이 278×137 부동 메모 패널이고 편집 각주·26×26 아이콘 단추만 있어 작성자 입력·표시 체크·삭제·취소·확인을 가진 모달 삽입 창 대응을 확정하지 못해 미확인으로 남겼다. 반면 필터 패널(`#sheet-filter-panel`)은 `POEditAutoFilterDialogController.nib` 330×397과 `IDD_SHEET_FILTER_*`·`IDS_DLG_SHEET_FILTER_*` 문자열이 정렬·필터 해제·검색·목록·확인/취소로 1:1 대응했다. 이어 아직 치수 대조를 하지 않은 `#sheet-group-dialog`(`POSheetOutlineGroupSelectRowColWindow.nib` 182×136)와 `#sheet-tab-unhide-dialog`(`POSheetHiddenSheetWindow.nib` 240×250)를 골랐다.
+- **Decision (`PD-615`)**
+  1. **필터 패널(`#sheet-filter-panel`)**: 폭을 참조 330px로 넓혀 좌우 10px 여백에 310×24 동작 줄(`오름차순으로 정렬`·`내림차순으로 정렬`·`필터 해제`, 기존 SVG 아이콘)을 y10/44/78에 두고, 310×24 검색 칸(검색 아이콘)과 310×200 고정 목록(9행), 100×24 `취소`→`확인` 단추를 둔다. 빈 값 행과 검색 결과 전체 선택 문구를 참조 문자열 `(필드 값 없음)`·`(모든 검색 결과 선택)`으로 바꾼다. 기존 `사용자 지정 자동 필터…`·`날짜 필터`·`색 기준 필터` 줄은 참조 패널에 없지만 기능을 유지해 아래에 둔다.
+  2. **그룹(`#sheet-group-dialog`)**: 내용 뷰를 182×136으로 맞추고 `행`·`열` 라디오를 x21·top26/52에, `취소`→`확인` 46.5×24 단추를 x69/x123.5·top100에 둔다. `그룹 해제` 진입 시 제목은 기존 동적 문구를 유지한다.
+  3. **시트 숨기기 취소(`#sheet-tab-unhide-dialog`)**: 내용 뷰를 240×250으로 맞추고 `시트 숨기기 취소:` 라벨(x18, top26), 200×155 목록(x20, top44), 70×24 `취소`→`확인` 단추(x70/x150, top206)를 둔다. 제목 `숨기기 취소`는 참조 문자열 `IDD_SHEET_HIDE_CANCEL`과 같다.
+  4. **토큰·키트**: 참조 치수는 `tokens.css`의 `--sheet-filter-*`·`--sheet-group-*`·`--sheet-tab-unhide-*` 토큰으로 두고, 12px 글자·24px 컨트롤·기존 색 토큰을 유지한다. 필터 패널의 가상 목록 클래스 `.sheet-filter-list`를 대화상자 부품 키트 표에 PD-615로 올리고, 패널 하위 메뉴에서 중복 `menu-dropdown` 클래스를 뺐다.
+- **Why** 참조 nib·문자열과 대응이 확정된 세 곳의 크기·문구·단추 순서·좌표를 맞추고, 대응이 확정되지 않은 메모 삽입 창은 기존 동작과 시험을 유지한 채 미확인으로 남긴다.
+- **Trade-offs** 24px 자체 제목 줄이 있는 그룹 창은 라디오·단추 좌표를 참조와 맞췄지만 라디오 클릭 폭이 31.39px(참조 33.5px)이고 라벨 높이가 15px(참조 16px)다. 숨기기 취소 창은 목록·단추 좌표를 맞췄지만 라벨 top이 참조 20보다 6px 아래(26)이고 높이 15px(참조 16px)다. 필터 패널은 참조에 없는 사용자 지정·날짜·색 필터 줄 3개(72px)를 유지해 전체 높이가 488px(참조 397)이고, 검색·목록·하단 단추가 참조보다 아래에 있다. 참조 앱 실행 화면 캡처가 없어 픽셀 동일성은 확인하지 않았다.
+- **Alternatives rejected** 메모 삽입 창을 부동 메모 패널로 재구성하기(모달 동작·기존 시험 파괴), 참조에 없는 필터 패널 기능을 빼기(기능 후퇴), QA 대기 중인 다른 SHEET 대화상자 재작업.
+- **Verified by** `node --test scripts/test-webui-modal-census-sheet-8-pd615.mjs`(4건)와 관련 시험 18파일 195건 통과, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs f80622b203916ba7ed3e2f58b9657c7c3fdb422b HEAD`, WebKit 라이트·다크 1x/2x 캡처 12케이스와 레이아웃 실측 위반·잘림·겹침·경계 넘침 0(`.scratch/shots/after-layout-check.json`).
+- **Revisit when** 메모 삽입 창을 참조 부동 메모 패널과 같은 비모달 편집으로 바꾸거나, 필터 패널의 추가 줄까지 참조 치수 안에 넣거나, 참조 대화상자의 실화면 픽셀 캡처를 확보할 때.

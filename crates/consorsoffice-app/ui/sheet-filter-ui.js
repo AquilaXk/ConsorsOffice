@@ -16,7 +16,7 @@
   // The box of an element in the screen px of the pointer (PD-456).
   const screenRect = (el) => host.__CONSORSOFFICE_ZOOM__?.screenRect(el) ?? el.getBoundingClientRect();
   const ROW_H = 22; // the height of a field in a dialog (`.dialog-input`)
-  const LIST_ROWS = 10;
+  const LIST_ROWS = 9;
   const BUFFER_ROWS = 3;
   const HIT_PX = 22; // the corner of a header cell that opens the panel (its button is 18px)
   const MENU_MARGIN = 2; // rhwp-studio's context menu keeps 2px from the window edge
@@ -169,7 +169,7 @@
       if (data.kind === "all") {
         const mixed = allState();
         // With a search typed, the first row selects what the search found (the spreadsheet program's wording).
-        row._label.textContent = state.query === "" ? "(모두 선택)" : "(검색 결과 모두 선택)";
+        row._label.textContent = state.query === "" ? "(모두 선택)" : "(모든 검색 결과 선택)";
         row._count.textContent = "";
         row._box.checked = mixed === "true";
         row._box.indeterminate = mixed === "mixed";
@@ -187,7 +187,7 @@
         if (data.kind === "day") row.removeAttribute("aria-expanded");
         else row.setAttribute("aria-expanded", node.open ? "true" : "false");
       } else {
-        row._label.textContent = data.kind === "blank" ? "(빈 칸)" : data.item.text;
+        row._label.textContent = data.kind === "blank" ? "(필드 값 없음)" : data.item.text;
         row._count.textContent = String(data.item.count);
         row._box.checked = data.item.checked;
         row._box.indeterminate = false;
@@ -205,7 +205,7 @@
       if (!state || !list || !rows) return;
       const n = rowCount(state);
       rows.style.height = n * ROW_H + "px";
-      list.style.height = Math.min(n, LIST_ROWS) * ROW_H + 2 + "px";
+      list.style.height = LIST_ROWS * ROW_H + 2 + "px";
       const first = Math.max(0, Math.floor((list.scrollTop || 0) / ROW_H) - BUFFER_ROWS);
       const last = Math.min(n - 1, first + LIST_ROWS + BUFFER_ROWS * 2);
       const need = Math.max(0, last - first + 1);
@@ -553,7 +553,7 @@
       arrow.dataset.icon = "chevron-right";
       host.__CONSORSOFFICE_ICONS__?.setIcon?.(document, arrow, "chevron-right");
       const periodMenu = document.createElement("div");
-      periodMenu.className = "md-sub-panel menu-dropdown md-submenu";
+      periodMenu.className = "md-sub-panel md-submenu";
       periodMenu.dataset.leafMenu = "1";
       periodMenu.setAttribute("role", "menu");
       periodMenu.setAttribute("aria-label", "기간 내 모든 날짜");

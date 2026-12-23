@@ -161,6 +161,41 @@
   --sheet-hf-preview-height: 80px;
   --dialog-viewport-inset: 32px;
 
+  /* 모달 전수 매칭 배치27(PD-615): 필터 패널(330×397 참조), 그룹(182×136), 시트 숨기기 취소(240×250). */
+  --sheet-filter-panel-width: 330px;
+  --sheet-filter-panel-padding-x: 9px;
+  --sheet-filter-panel-padding-y: 9px;
+  --sheet-filter-panel-action-gap: 10px;
+  --sheet-filter-panel-list-height: 200px;
+  --sheet-filter-panel-button-width: 100px;
+  --sheet-filter-panel-button-gap: 10px;
+  --sheet-filter-panel-sep-gap-top: 8px;
+  --sheet-filter-panel-sep-gap-bottom: 10px;
+  --sheet-filter-panel-footer-sep-gap: 8px;
+  --sheet-filter-submenu-min-width: 220px;
+  --sheet-filter-search-icon-left: 6px;
+  --sheet-group-dialog-width: 182px;
+  --sheet-group-dialog-height: 136px;
+  --sheet-group-row-gap: 11px;
+  --sheet-group-padding-top: 1px;
+  --sheet-group-padding-left: 20px;
+  --sheet-group-padding-right: 11px;
+  --sheet-group-padding-bottom: 11px;
+  --sheet-group-button-width: 46.5px;
+  --sheet-group-button-gap: 8px;
+  --sheet-tab-unhide-dialog-width: 240px;
+  --sheet-tab-unhide-dialog-height: 250px;
+  --sheet-tab-unhide-padding-top: 1px;
+  --sheet-tab-unhide-padding-left: 17px;
+  --sheet-tab-unhide-padding-right: 19px;
+  --sheet-tab-unhide-padding-bottom: 19px;
+  --sheet-tab-unhide-label-gap: 3px;
+  --sheet-tab-unhide-list-offset: 2px;
+  --sheet-tab-unhide-list-width: 200px;
+  --sheet-tab-unhide-list-height: 155px;
+  --sheet-tab-unhide-button-width: 70px;
+  --sheet-tab-unhide-button-gap: 10px;
+
   /* 모달 전수 매칭 배치 5(PD-582): PDF 분할·병합(창 2종 480×270), 슬라이드 크기(380×322), 표 삽입(236×146). */
   --modal-pdf-dialog-width: 480px;
   --modal-pdf-dialog-height: 270px;

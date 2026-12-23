@@ -5700,10 +5700,13 @@
     <dialog id="sheet-tab-unhide-dialog" class="tool-dialog" aria-labelledby="sheet-tab-unhide-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-tab-unhide-title">숨기기 취소</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body"><ul id="sheet-tab-unhide-list" class="dialog-list" role="listbox" aria-multiselectable="true" aria-label="숨겨진 시트"></ul></div>
+        <div class="dialog-body">
+          <span id="sheet-tab-unhide-label" class="dialog-label">시트 숨기기 취소:</span>
+          <ul id="sheet-tab-unhide-list" class="dialog-list" role="listbox" aria-multiselectable="true" aria-labelledby="sheet-tab-unhide-label"></ul>
+        </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-tab-unhide-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-tab-unhide-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -5731,8 +5734,8 @@
           <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-group-cols" type="radio" name="sheet-group-axis" value="col" /> 열</label></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-group-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-group-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -8039,23 +8042,23 @@
     <output id="shell-toast" class="shell-toast" aria-live="polite" hidden></output>
 
     <div id="sheet-filter-panel" class="context-menu sheet-filter-panel" role="dialog" aria-label="필터" hidden>
-      <div class="md-item" data-filter-act="sort-asc" role="menuitem" tabindex="-1"><span class="md-label">오름차순 정렬</span></div>
-      <div class="md-item" data-filter-act="sort-desc" role="menuitem" tabindex="-1"><span class="md-label">내림차순 정렬</span></div>
-      <div class="md-sep"></div>
+      <div class="md-item sheet-filter-act" data-filter-act="sort-asc" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="arrow-up" aria-hidden="true"></span><span class="md-label">오름차순으로 정렬</span></div>
+      <div class="md-item sheet-filter-act" data-filter-act="sort-desc" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="arrow-down" aria-hidden="true"></span><span class="md-label">내림차순으로 정렬</span></div>
+      <div class="md-item sheet-filter-act" data-filter-act="clear-column" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="filter-clear" aria-hidden="true"></span><span class="md-label">필터 해제</span></div>
       <div class="md-item" data-filter-act="custom" role="menuitem" tabindex="-1"><span class="md-label">사용자 지정 자동 필터…</span></div>
       <div id="sheet-filter-date" class="md-sub" role="menuitem" aria-haspopup="menu" aria-disabled="true" tabindex="-1">
         <span class="md-label">날짜 필터</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
-        <div id="sheet-filter-date-menu" class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="날짜 필터"></div>
+        <div id="sheet-filter-date-menu" class="md-sub-panel md-submenu" role="menu" aria-label="날짜 필터"></div>
       </div>
       <div id="sheet-filter-color" class="md-sub" role="menuitem" aria-haspopup="menu" aria-disabled="true" tabindex="-1">
         <span class="md-label">색 기준 필터</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
-        <div id="sheet-filter-color-menu" class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="색 기준 필터"></div>
+        <div id="sheet-filter-color-menu" class="md-sub-panel md-submenu" role="menu" aria-label="색 기준 필터"></div>
       </div>
-      <div class="md-item" data-filter-act="clear-column" role="menuitem" tabindex="-1"><span class="md-label">열 필터 지우기</span></div>
-      <div class="md-sep"></div>
-      <div class="sheet-filter-search"><input id="sheet-filter-search" type="text" class="dialog-text-input" placeholder="검색" maxlength="255" autocomplete="off" spellcheck="false" aria-label="검색" /></div>
+      <div class="md-sep sheet-filter-sep"></div>
+      <div class="sheet-filter-search"><span class="md-icon sheet-filter-search-icon" data-icon="search" aria-hidden="true"></span><input id="sheet-filter-search" type="text" class="dialog-text-input" placeholder="검색" maxlength="255" autocomplete="off" spellcheck="false" aria-label="검색" /></div>
       <div id="sheet-filter-list" class="sheet-filter-list" role="listbox" aria-label="값 목록" aria-multiselectable="true" tabindex="0"><div id="sheet-filter-rows" class="sheet-filter-rows"></div></div>
-      <div class="sheet-filter-foot"><span id="sheet-filter-count" class="sheet-filter-count" role="status"></span><button id="btn-sheet-filter-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button><button type="button" class="dialog-btn" data-filter-act="cancel">취소</button></div>
+      <div class="md-sep sheet-filter-foot-sep"></div>
+      <div class="sheet-filter-foot"><span id="sheet-filter-count" class="sheet-filter-count" role="status"></span><button type="button" class="dialog-btn" data-filter-act="cancel">취소</button><button id="btn-sheet-filter-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button></div>
     </div>
     <div id="sheet-header-menu" class="context-menu" role="menu" aria-label="머리글 메뉴" hidden>
       <div class="md-item" data-sheet-act="row-insert-above" data-axis="row" role="menuitem" tabindex="-1"><span class="md-label">행 위에 삽입</span></div>

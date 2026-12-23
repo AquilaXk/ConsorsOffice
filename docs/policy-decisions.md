@@ -10465,3 +10465,19 @@
 - **Alternatives rejected** 근거 없이 다른 한국어 이름으로 바꾸기(근거 없는 추측), 영문 이름 그대로 노출하기(한국어 UI 회귀), 공식 도움말에 없다는 이유로 메뉴 항목 삭제(기능 손실), 이미 구현된 열·선택·읽기용 보기 기능을 다시 구현하기, UI·스타일 수정(문구·계약 시험 범위 밖).
 - **Verified by** `node --test scripts/test-webui-slide-wording-pd465.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
 - **Revisit when** 공식 한국어 도움말·화면에서 열 추가 또는 제거·선택·읽기용 보기 메뉴 이름을 확인할 때.
+## PD-637: 슬라이드 문구(PD-455) — 애니메이션 이름·효과 옵션·실행 대상·노트 마스터의 공식 한국어 근거 없음 확인과 현재 표기 고정
+
+- **Status** Decided (QA 요청 2026-12-24; 문구 변경 없음). UI: `crates/consorsoffice-app/ui/{index.html,slide-anim.js,slide-actions.js,slide-master-views.js,ribbon-chrome.js}`, 데스크톱: `crates/consorsoffice-desktop/src/native_menu/{items_slide.rs,layout/slide.rs}`, 시험: `scripts/{test-webui-slide-wording-pd455.mjs,node-test-weights.json}`, 문서: `docs/{parity/slide.md,office-parity.md,policy-decisions.md}`, 보고서: `.scratch/report-slide-wording-pd455.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 슬라이드 문구(PD-455) 항목은 `올라오기`·`도형`은 확인됐고 `바퀴`·`분할`·`펄스`·`색 윤곽선`·`흔들기`·`올라가기`, 효과 옵션 항목, 실행 대화상자의 `첫째 슬라이드`·`슬라이드…`, `노트 마스터`가 남았다고 적는다. 기능과 현재 표기는 PD-455·PD-473·PD-488·PD-586에서 이미 구현돼 있다. `docs/parity/slide.md`의 해당 행과 출처 69·70·71·84, `docs/policy-decisions.md` PD-455를 다시 확인했다. 리포 추적 파일(`docs`, `config`, `fixtures`, `crates`, `scripts`)만 대조했고 웹 검색은 하지 않았다.
+- **Decision (`PD-637`)**
+  1. **근거 확인 범위**: 리포 추적 파일에 공식 한국어 도움말은 출처 69(애니메이션 적용)와 출처 70(동작 단추), 용어집은 출처 77(`Shape`=`도형`), 검색 자료는 출처 84(`올라오기`), 효과 번호 표는 출처 71(`TimeEffectID`, 한국어 이름 없음)이 있다. 출처 69는 효과 이름·방향·효과 옵션 항목 이름을 싣지 않고, 출처 71의 한국어 낱말은 번호를 설명하는 표기일 뿐 공식 한국어 이름이 아니다. 출처 70에 `첫째 슬라이드`·`슬라이드…`가 없고, 어느 추적 파일에도 `노트 마스터`의 공식 한국어 이름 근거가 없다.
+  2. **애니메이션 효과 이름**: `slide-anim.js`의 `EFFECT_LABELS`, 웹 메뉴(`index.html`), 애니메이션 대화상자(`#slide-anim-effect`)의 `바퀴`·`분할`·`펄스`·`색 윤곽선`·`흔들기`·`올라가기` 표기를 유지한다. 확인된 `도형`(출처 77)과 `올라오기`(출처 84)도 그대로 둔다. macOS 네이티브 메뉴(`items_slide.rs`)에 남아 있는 참조 갤러리 표기(`시계 방향`·`나누기` 등)도 이번 범위에서 바꾸지 않는다.
+  3. **효과 옵션 항목**: `slide-anim.js`의 `OPTION_LABELS`(`원`·`상자`·`마름모`·`더하기`, `1 스포크`~`8 스포크`, `세로 안쪽`·`세로 바깥쪽`·`가로 안쪽`·`가로 바깥쪽`)을 유지한다. 근거 없는 대체 이름을 지어내지 않는다.
+  4. **실행 대화상자**: `index.html`의 `#sa-link-click`·`#sa-link-hover` 선택 항목(`다음 슬라이드`·`이전 슬라이드`·`첫째 슬라이드`·`마지막 슬라이드`·`슬라이드 번호…`)과 `#slide-action-target`의 `슬라이드…`를 유지한다.
+  5. **노트 마스터**: 웹 메뉴·마스터 보기 제목·상태 알림(`index.html`, `slide-master-views.js`, `ribbon-chrome.js`)과 macOS 네이티브 메뉴(`items_slide.rs`, `layout/slide.rs`)의 `노트 마스터` 표기를 유지한다.
+  6. **계약 시험·표 기록**: `scripts/test-webui-slide-wording-pd455.mjs`가 위 표기, 웹·네이티브 메뉴, `docs/parity/slide.md`의 해당 행과 출처 69·70·71·84의 `근거 없음(PD-637)` 기록, 이 PD의 결정, 패리티 요약 정합성을 확인한다. `docs/parity/slide.md`의 효과 옵션 행에 남아 있던 TODO(PD-455) 참조를 걷어내고 근거 없음으로 바꿨다. 항목 수와 상태 수는 그대로다(슬라이드 139·같음 108·일부 2·없음 4·범위 밖 25·구성 차이 21·문구 미검증 4, 합계 693·같음 540·일부 26·없음 32·범위 밖 95·구성 차이 91·문구 미검증 31).
+- **Why** 공식 한국어 근거가 없는 이름을 추측해 바꾸면 사용자가 보는 이름이 공식 표기와 어긋나고 잘못된 근거가 남는다. 이미 구현된 표기를 계약 시험으로 고정하고 근거 없는 범위를 표에 남겨 두면 QA가 한국어판 실화면을 확인할 때 바꿀 지점이 분명해진다.
+- **Trade-offs** 위 이름과 문구는 공식 한국어판 실화면과 대조하기 전까지 `근거 없음`으로 남는다. 웹 메뉴·애니메이션 대화상자의 `바퀴`·`분할`과 macOS 네이티브 메뉴의 `시계 방향`·`나누기` 표기 차이는 이번 범위 전부터 있던 차이이고 그대로 두었다. `TODO.md`는 로컬 전용이라 원문을 고치지 않았다.
+- **Alternatives rejected** 근거 없이 다른 한국어 이름으로 바꾸기(근거 없는 추측), 영문 이름으로 바꾸기(한국어 UI 회귀), 공식 도움말에 없다는 이유로 메뉴·옵션 삭제(기능 손실), PD-455 기능을 다시 구현하기, UI·스타일 수정(문구·계약 시험 범위 밖).
+- **Verified by** `node --test scripts/test-webui-slide-wording-pd455.mjs`, `node --test scripts/test-webui-slide-batch-pd455.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
+- **Revisit when** 공식 한국어 도움말·용어집·한국어판 화면으로 이 이름들 가운데 하나 이상을 확인할 때.

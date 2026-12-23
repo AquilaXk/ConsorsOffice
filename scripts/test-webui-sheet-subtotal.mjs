@@ -22,6 +22,27 @@ const LIST = [
 const options = (extra = {}) => ({ firstRow: 12, firstCol: 1, groupCol: 0, calcCols: [1], fn: subtotal.functionOf("sum"), colName, ...extra });
 const texts = (rows) => rows.map((cells) => cells.map((entry) => (entry ? entry.formula || entry.value : "")));
 
+test("the subtotal function labels and SUBTOTAL codes keep the PD-634 contract", () => {
+  // PD-634: 표준 편차·분산 match the official Korean terms recorded in PD-492. 모표준 편차·모분산 and the dialog labels below
+  // have no tracked Korean-screen evidence, so they stay as written until QA confirms them (no invented replacements).
+  assert.deepEqual(subtotal.FUNCTIONS.map(({ id, label, code }) => [id, label, code]), [
+    ["sum", "합계", 9],
+    ["count", "개수", 3],
+    ["average", "평균", 1],
+    ["max", "최대값", 4],
+    ["min", "최소값", 5],
+    ["product", "곱", 6],
+    ["countnums", "숫자 개수", 2],
+    ["stdev", "표준 편차", 7],
+    ["stdevp", "모표준 편차", 8],
+    ["var", "분산", 10],
+    ["varp", "모분산", 11],
+  ]);
+  const planned = subtotal.plan(LIST, options({ fn: subtotal.functionOf("stdevp") }));
+  assert.equal(planned.rows[3][0].value, "가 모표준 편차");
+  assert.equal(planned.rows[3][1].formula, "=SUBTOTAL(8,B13:B14)");
+});
+
 test("the subtotal rows go below each group and a grand total below the list, with the groups that fold them", () => {
   const result = subtotal.plan(LIST, options());
   assert.deepEqual(texts(result.rows), [
@@ -119,8 +140,25 @@ test("부분합 writes the rows over the list in one step with their outline, an
   await flushAsyncTurns(6);
   const dialog = get("sheet-subtotal-dialog");
   assert.equal(dialog.open, true);
+  assert.equal(dialog.getAttribute("aria-labelledby"), "sheet-subtotal-title");
+  assert.equal(get("sheet-subtotal-title").textContent, "부분합");
+  assert.equal(dialog.querySelector('label[for="sheet-subtotal-group"]')?.textContent, "그룹화할 항목");
+  assert.equal(dialog.querySelector('label[for="sheet-subtotal-fn"]')?.textContent, "사용할 함수");
+  assert.equal(dialog.querySelector("#sheet-subtotal-columns-label")?.textContent, "부분합 계산 항목");
+  assert.deepEqual(
+    [...dialog.querySelectorAll(".dialog-body > .dialog-row .dialog-checkbox")].map((label) => label.textContent.trim()),
+    ["새로운 값으로 대치", "그룹 사이에서 페이지 나누기", "데이터 아래에 요약 표시"],
+  );
+  assert.deepEqual(
+    [...dialog.querySelectorAll(".dialog-footer .dialog-btn")].map((button) => button.textContent.trim()),
+    ["모두 제거", "확인", "취소"],
+  );
+  assert.equal(dialog.querySelectorAll("[data-accesskey], .dialog-key").length, 0, "no access-key letters are invented without official evidence");
   assert.deepEqual([...get("sheet-subtotal-group").querySelectorAll("option")].map((o) => o.textContent), ["item", "amount"]);
-  assert.deepEqual([...get("sheet-subtotal-fn").querySelectorAll("option")].map((o) => o.textContent).slice(0, 3), ["합계", "개수", "평균"]);
+  assert.deepEqual(
+    [...get("sheet-subtotal-fn").querySelectorAll("option")].map((o) => o.textContent),
+    ["합계", "개수", "평균", "최대값", "최소값", "곱", "숫자 개수", "표준 편차", "모표준 편차", "분산", "모분산"],
+  );
   assert.deepEqual([...dialog.querySelectorAll("#sheet-subtotal-columns input")].map((box) => box.checked), [false, true], "the last column is checked");
   h.userClick(get("btn-sheet-subtotal-ok"));
   await flushAsyncTurns(30);

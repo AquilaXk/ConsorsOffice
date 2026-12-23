@@ -10420,3 +10420,18 @@
 - **Alternatives rejected** 근거 없이 `추가(A)` 같은 접근 키나 대체 한국어 이름을 지어내기, 출처 90의 `해결사`·`LP 심플렉스`·`솔버 솔루션 유지`를 공식 이름으로 채택하기, 영문 이름을 그대로 노출하기, 이미 구현된 상태 문구·알림을 다시 구현하기.
 - **Verified by** `node --test scripts/test-webui-sheet-wording-pd464.mjs scripts/test-webui-sheet-whatif-pd464.mjs scripts/test-webui-sheet-core-parity-pd476.mjs scripts/test-webui-sheet-native-menu.mjs scripts/test-webui-parity-pd489.mjs`(29건 통과), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`(2,714파일·계약 328개·로컬 전용 0), `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
 - **Revisit when** QA가 한국어판 화면이나 공식 한국어 도움말로 시나리오 관리자 단추·필드 이름, 시나리오 요약 시트 이름, 해 찾기 결과 상태 문구와 선형 모델 조건 알림을 확인할 때.
+## PD-634: 시트 부분합 문구·접근 키 대조 — 근거 있는 이름만 확정하고 나머지는 유지
+
+- **Status** Implemented (QA 요청 2026-12-24). 시험: `scripts/test-webui-sheet-subtotal.mjs`, 문서: `docs/{parity/sheet.md,policy-decisions.md}`, 보고서: `.scratch/report-sheet-wording-pd391.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** TODO의 시트 문구(PD-391 부분합) 항목은 `sheet-subtotal.js`의 통계 함수 이름 4개(`표준 편차`·`모표준 편차`·`분산`·`모분산`)와 `그룹화할 항목` 문구, 대화상자 접근 키를 실제 한국어판 화면과 대조하라고 남겼다. 공식 ko-kr 도움말은 함수 이름을 영문 `StDev`·`StDevp`·`Var`·`Varp`로만 표기해 한국어 화면 이름을 확정하지 못했고, 리포 추적 파일에는 웹 검색 없이 대조할 한국어판 화면 자료가 없다.
+- **Decision (`PD-634`)**
+  1. **근거 확인 범위**: `docs/`, `fixtures/`, `crates/`, `scripts/`의 추적 파일만으로 확인했다. `sheet-subtotal.js`의 `FUNCTIONS` 11종은 `합계`·`개수`·`평균`·`최대값`·`최소값`·`곱`·`숫자 개수`·`표준 편차`·`모표준 편차`·`분산`·`모분산`이고, 각 `SUBTOTAL` 코드는 9·3·1·4·5·6·2·7·8·10·11이다.
+  2. **공식 한국어 근거가 있는 이름**: `표준 편차`와 `분산`은 PD-492에 기록된 확정 공식 한국어 문구(요약 행 함수 목록에서 `표본 표준 편차`·`표본 분산`을 `표준 편차`·`분산`으로 고친 결정)와 현재 표기가 같아 그대로 둔다.
+  3. **근거가 없는 이름·문구**: `모표준 편차`·`모분산`은 리포 추적 파일에 공식 한국어 화면 이름 근거가 없어 현재 표기를 유지하고 근거 없음으로 기록한다. `그룹화할 항목`·`사용할 함수`·`부분합 계산 항목`·`새로운 값으로 대치`·`그룹 사이에서 페이지 나누기`·`데이터 아래에 요약 표시`·`모두 제거`·확인·취소 문구도 같은 이유로 유지한다(PD-391의 QA 문구 결정은 그대로다).
+  4. **접근 키**: `#sheet-subtotal-dialog`에는 현재 접근 키 표식(`data-accesskey`·`.dialog-key`)이 없고, 공식 한국어판의 접근 키 글자를 확인할 추적 근거가 없어 임의 글자를 넣지 않는다. 대신 `scripts/test-webui-sheet-subtotal.mjs` 계약 시험이 함수 목록·코드·대화상자 제목·라벨·체크 상자·단추 문구·접근성 연결(`aria-labelledby`, `label for`)과 접근 키 표식 부재를 고정한다.
+  5. **패리티 표**: `docs/parity/sheet.md`의 부분합 행 메모를 PD-634 근거 확인 결과로 갱신한다. 행 상태는 `같음` 그대로이고 요약 수치는 변하지 않는다.
+- **Why** 공식 한국어 화면 근거 없이 대체 이름이나 접근 키를 지어내면 PD-391·PD-492에서 정리한 용어와 어긋나고 검증되지 않은 문구를 고정하게 된다. 현재 표기를 계약 시험으로 묶어 두면 QA가 실제 한국어판 화면을 확인할 때 바꿀 지점이 분명해진다.
+- **Trade-offs** `모표준 편차`·`모분산`·부분합 대화상자 문구와 접근 키는 실제 한국어판 화면과 다를 수 있지만 근거가 생길 때까지 현재 표기를 유지한다. 대화상자는 공식 화면을 대조하지 못해 접근 키 안내가 없는 상태다.
+- **Alternatives rejected** 공식 ko-kr 도움말의 영문 표기(`StDev`·`StDevp`·`Var`·`Varp`)를 한국어 화면 이름으로 바꿔 쓰기(화면 이름 근거 아님), 근거 없이 `표본 표준 편차`·`표본 분산`·`모 표준 편차` 같은 대체 이름 만들기(PD-492 확정 용어와 충돌·미검증), 라벨 글자에서 임의로 Alt 접근 키 글자 배정하기(공식 화면 근거 없음), 문구 변화가 없는데 시각 캡처를 새로 만들기(1:1 비교 대상 아님).
+- **Verified by** `node --test scripts/test-webui-sheet-subtotal.mjs`, 관련 시트 시험, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs <기준> <결과>`, 전체 Node 스위트는 부하 기준 확인 후 보고서에 기록.
+- **Revisit when** QA가 실제 한국어판 화면에서 부분합 함수 이름 4종·`그룹화할 항목`·대화상자 접근 키를 확인해 줄 때.

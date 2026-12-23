@@ -552,7 +552,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 | 크기 기록 | `publish-release`의 `scripts/post-release-check.mjs`가 업로드 자산마다 이름·크기를 `Release Asset Verification` 표로 단계 요약에 적음(`formatAssetSummaryMarkdown`). CI `verify`는 arm64 `.dmg` 바이트를 따로 재어 요약에 적음 | 미확인 |
 | 잡 시간 | `release-timings` 잡의 `scripts/release-timing-report.mjs`가 `Build macos-arm64 Release Artifacts`·`Build macos-x64 Release Artifacts`를 포함한 비건너뜀 잡의 시간·직전 실행 대비 차이를 단계 요약에 적고, 잡 30초·10% 초과/단계 15초·10% 초과에서 경고 | 미확인 |
 
-- **Intel 크로스컴파일 전환(PD-682)**: `release-macos` 행렬의 `macos-x64`는 `macos-15`에서 `x86_64-apple-darwin`을 크로스컴파일하고 `.dmg`·서명된 `.app.tar.gz`를 만든다. `macos-15-intel`은 새 `smoke-macos-intel` 잡에서 업로드된 `release-macos-x64` 아티팩트의 `--smoke` 실행 검증만 맡는다. 빌드·Quick Look·검증 단계는 `matrix.target`·`matrix.archs`만 받고 러너 이름을 쓰지 않는다. 호스팅 러너에서의 실제 크로스컴파일·아카이브 스모크 실행은 아직 미확인이다.
+- **Intel 크로스컴파일 전환(PD-689)**: `release-macos` 행렬의 `macos-x64`는 `macos-15`에서 `x86_64-apple-darwin`을 크로스컴파일하고 `.dmg`·서명된 `.app.tar.gz`를 만든다. `macos-15-intel`은 새 `smoke-macos-intel` 잡에서 업로드된 `release-macos-x64` 아티팩트의 `--smoke` 실행 검증만 맡는다. 빌드·Quick Look·검증 단계는 `matrix.target`·`matrix.archs`만 받고 러너 이름을 쓰지 않는다. 호스팅 러너에서의 실제 크로스컴파일·아카이브 스모크 실행은 아직 미확인이다.
 - **아직 안 한 것**: 실제 수치를 채워 넣는 일은 첫 아키텍처별 릴리스 실행(또는 드래프트 발행 잡)의 단계 요약을 볼 수 있을 때 한다. PD-655은 러너·권한·워크플로 동작을 바꾸지 않았다.
 
 ### 8.4 적용한 것 (PD-293)

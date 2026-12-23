@@ -1,4 +1,4 @@
-// PD-682: the x64 macOS release bundle cross-compiles on the arm64 runner (`macos-15`), and the native
+// PD-689: the x64 macOS release bundle cross-compiles on the arm64 runner (`macos-15`), and the native
 // Intel runner (`macos-15-intel`) only downloads and smoke-executes the uploaded x64 artifact. This test
 // pins the matrix, the smoke job's minimal steps and the unchanged signing/bundle/updater artifact paths.
 import assert from "node:assert/strict";
@@ -126,11 +126,11 @@ test("the only macos-15-intel job is smoke-macos-intel and it only executes the 
   assert.match(timings, /^\s{4}needs:\s*\[release-macos,\s*smoke-macos-intel,\s*build-windows-release,\s*build-linux-release,\s*publish-release\]\s*$/m);
 });
 
-test("PD-682, the architecture doc and the performance table record the cross-compile switch and revisit conditions", () => {
+test("PD-689, the architecture doc and the performance table record the cross-compile switch and revisit conditions", () => {
   const policy = read("docs/policy-decisions.md");
-  const section = policy.split(/\r?\n(?=## PD-)/).find((block) => block.startsWith("## PD-682:")) ?? "";
-  assert.ok(section.length > 0, "PD-682 exists");
-  assert.equal(policy.split("## PD-682:").length - 1, 1, "PD-682 is unique");
+  const section = policy.split(/\r?\n(?=## PD-)/).find((block) => block.startsWith("## PD-689:")) ?? "";
+  assert.ok(section.length > 0, "PD-689 exists");
+  assert.equal(policy.split("## PD-689:").length - 1, 1, "PD-689 is unique");
   for (const token of [
     "PD-297",
     "PD-301",
@@ -151,20 +151,20 @@ test("PD-682, the architecture doc and the performance table record the cross-co
     "미확인",
     "**Revisit when**",
   ]) {
-    assert.ok(section.includes(token), `PD-682 records ${token}`);
+    assert.ok(section.includes(token), `PD-689 records ${token}`);
   }
   const architecture = read("docs/architecture.md");
-  assert.match(architecture, /macos-15[^\n]*크로스컴파일[^\n]*PD-682/);
+  assert.match(architecture, /macos-15[^\n]*크로스컴파일[^\n]*PD-689/);
   assert.match(architecture, /smoke-macos-intel/);
   const performance = read("docs/performance.md");
-  assert.match(performance, /Intel 크로스컴파일 전환\(PD-682\)/);
+  assert.match(performance, /Intel 크로스컴파일 전환\(PD-689\)/);
   assert.match(performance, /smoke-macos-intel/);
   assert.match(performance, /미확인/);
 });
 
 test("the contract test has a shard weight and is not added to the push guard list", () => {
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
-  const name = "test-ci-macos-intel-cross-pd682.mjs";
+  const name = "test-ci-macos-intel-cross-pd689.mjs";
   assert.ok(Number.isInteger(weights[name]) && weights[name] >= 1);
   const scope = read("scripts/ci-select-scope.mjs");
   const guardBlock = /export const GUARD_TESTS = \[([\s\S]*?)\];/.exec(scope)?.[1] ?? "";

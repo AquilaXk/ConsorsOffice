@@ -191,7 +191,7 @@ jobs:
       CI_ALERT_WEBHOOK_URL: ${{ secrets.CI_ALERT_WEBHOOK_URL }}
 
   # One job per macOS architecture (PD-297), so a user downloads one .dmg of about half the size of the
-  # former universal one. Both architectures cross-compile on the arm64 runner (`macos-15`) (PD-682); the
+  # former universal one. Both architectures cross-compile on the arm64 runner (`macos-15`) (PD-689); the
   # build, Quick Look and verifier steps take the target and architecture from the matrix. The native
   # Intel runner only executes the x64 smoke test from the uploaded artifact (`smoke-macos-intel`).
   release-macos:
@@ -218,7 +218,7 @@ jobs:
             archs: x86_64
             # The Rust suite runs on the same commit in macos-arm64, linux-x64 and Windows (PD-301); this
             # job keeps the hygiene, node suites, editor bundle and the engine self-test. The x64 smoke
-            # test runs on the native Intel runner from the staged artifact instead (PD-682).
+            # test runs on the native Intel runner from the staged artifact instead (PD-689).
             rust-tests: "false"
             smoke: "false"
     env:
@@ -307,7 +307,7 @@ jobs:
             exit 1
           fi
 
-      - name: Launch smoke the packaged .app (normal launch and bounded termination, PD-682)
+      - name: Launch smoke the packaged .app (normal launch and bounded termination, PD-688)
         id: macos-launch-smoke
         if: vars.MACOS_SMOKE != 'off'
         run: node scripts/verify-macos-launch.mjs "target/$TARGET/release/bundle/macos/ConsorsOffice.app" --log-dir artifacts/macos-launch-smoke
@@ -553,7 +553,7 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # PD-682: the native Intel runner runs only the x64 smoke test on the artifact built on the arm64
+  # PD-689: the native Intel runner runs only the x64 smoke test on the artifact built on the arm64
   # runner. It gets no signing key and runs no build step, so a cross-compiled bundle is executed on the
   # architecture it ships to before publish-release may upload it.
   smoke-macos-intel:

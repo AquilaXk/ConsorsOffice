@@ -1,4 +1,4 @@
-// macOS embedded WebDriver spike contract (PD-682): the plugin is MIT and key-free, but its published
+// macOS embedded WebDriver spike contract (PD-687): the plugin is MIT and key-free, but its published
 // dependency graph adds a second glib/GTK stack to the root lockfile (breaking PD-652) and its
 // documented packaging path is debug-only with no test bundle route. The skip stays in place: no macOS
 // GUI e2e job, no desktop-shell feature or dependency, and no new workflow. This test pins the decision.
@@ -31,10 +31,10 @@ function jobsOf(workflow) {
     .map((block) => ({ name: block.match(/^ {2}([\w-]+):/)[1], block }));
 }
 
-test("PD-682 records the embedded WebDriver skip, blocking conditions and revisit triggers", () => {
+test("PD-687 records the embedded WebDriver skip, blocking conditions and revisit triggers", () => {
   const policy = read("docs/policy-decisions.md");
-  assert.equal([...policy.matchAll(/^## PD-682:/gm)].length, 1, "PD-682 exists once");
-  const start = policy.indexOf("## PD-682:");
+  assert.equal([...policy.matchAll(/^## PD-687:/gm)].length, 1, "PD-687 exists once");
+  const start = policy.indexOf("## PD-687:");
   const rest = policy.slice(start + 1);
   const next = rest.search(/\n## /);
   const section = next < 0 ? policy.slice(start) : policy.slice(start, start + 1 + next);
@@ -58,12 +58,12 @@ test("PD-682 records the embedded WebDriver skip, blocking conditions and revisi
     "에디터",
     "열기·편집·저장·재열기",
     "미확인",
-    "scripts/test-ci-macos-wdio-spike-pd682.mjs",
+    "scripts/test-ci-macos-wdio-spike-pd687.mjs",
     "**Revisit when**",
     "스케줄",
     "수동",
   ]) {
-    assert.ok(section.includes(token), `PD-682 records ${token}`);
+    assert.ok(section.includes(token), `PD-687 records ${token}`);
   }
 });
 
@@ -85,6 +85,7 @@ test("no macOS GUI e2e workflow or macOS runner job was added for the spike", ()
     "ci-full.yml:verify",
     "ci-full.yml:verify-quicklook",
     "release.yml:release-macos",
+    "release.yml:smoke-macos-intel",
   ]);
   for (const rel of ["ci.yml", "ci-full.yml", "release.yml", "linux-gui-smoke.yml"]) {
     const text = read(`.github/workflows/${rel}`);
@@ -106,11 +107,11 @@ test("the desktop shell keeps automation out of its manifest, entry point and ca
   assert.doesNotMatch(capability, /\bwebdriver\b/i, "the capability file grants no automation permission");
 });
 
-test("the PD-682 contract test has a weight and stays out of the push guard list", () => {
+test("the PD-687 contract test has a weight and stays out of the push guard list", () => {
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
-  assert.ok(Number.isInteger(weights["test-ci-macos-wdio-spike-pd682.mjs"]) && weights["test-ci-macos-wdio-spike-pd682.mjs"] >= 1);
+  assert.ok(Number.isInteger(weights["test-ci-macos-wdio-spike-pd687.mjs"]) && weights["test-ci-macos-wdio-spike-pd687.mjs"] >= 1);
   const scope = read("scripts/ci-select-scope.mjs");
   const guardBlock = /export const GUARD_TESTS = \[([\s\S]*?)\];/.exec(scope)?.[1] ?? "";
-  assert.equal(guardBlock.includes("test-ci-macos-wdio-spike-pd682.mjs"), false, "the contract test does not expand the push guard list");
+  assert.equal(guardBlock.includes("test-ci-macos-wdio-spike-pd687.mjs"), false, "the contract test does not expand the push guard list");
   assert.ok(fs.existsSync(path.join(REPO, "scripts/test-ci-macos-e2e-skip.mjs")), "the PD-679 skip contract test remains");
 });

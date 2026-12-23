@@ -403,9 +403,9 @@ test("the launch smoke script stays bounded, ad-hoc safe and log collecting", ()
 
 test("the policy record, developer docs and node test weights pin the launch smoke decision", () => {
   const policy = read("docs/policy-decisions.md");
-  const at = policy.indexOf("## PD-682:");
-  assert.ok(at > 0, "PD-682 is recorded");
-  assert.equal(policy.indexOf("## PD-682:"), policy.lastIndexOf("## PD-682:"), "PD-682 is unique");
+  const at = policy.indexOf("## PD-688:");
+  assert.ok(at > 0, "PD-688 is recorded");
+  assert.equal(policy.indexOf("## PD-688:"), policy.lastIndexOf("## PD-688:"), "PD-688 is unique");
   const section = policy.slice(at);
   for (const token of [
     "scripts/verify-macos-launch.mjs",
@@ -417,17 +417,17 @@ test("the policy record, developer docs and node test weights pin the launch smo
     "SIGKILL",
     "artifacts/macos-launch-smoke",
     "consorsoffice-macos-launch-smoke-logs-ci",
-    "test-macos-launch-smoke-pd682.mjs",
+    "test-macos-launch-smoke-pd688.mjs",
     "미확인",
   ]) {
-    assert.ok(section.includes(token), `PD-682 names ${token}`);
+    assert.ok(section.includes(token), `PD-688 names ${token}`);
   }
   const development = read("docs/DEVELOPMENT.md");
   assert.match(development, /verify-macos-launch\.mjs/);
-  assert.match(development, /PD-682/);
+  assert.match(development, /PD-688/);
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
-  assert.ok(Number.isInteger(weights["test-macos-launch-smoke-pd682.mjs"]) && weights["test-macos-launch-smoke-pd682.mjs"] >= 1);
+  assert.ok(Number.isInteger(weights["test-macos-launch-smoke-pd688.mjs"]) && weights["test-macos-launch-smoke-pd688.mjs"] >= 1);
   const scope = read("scripts/ci-select-scope.mjs");
   const guardBlock = /export const GUARD_TESTS = \[([\s\S]*?)\];/.exec(scope)?.[1] ?? "";
-  assert.equal(guardBlock.includes("test-macos-launch-smoke-pd682.mjs"), false, "the contract test does not expand the push guard list");
+  assert.equal(guardBlock.includes("test-macos-launch-smoke-pd688.mjs"), false, "the contract test does not expand the push guard list");
 });

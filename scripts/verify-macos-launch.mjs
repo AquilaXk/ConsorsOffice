@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Launch smoke for a packaged macOS .app (PD-682):
+// Launch smoke for a packaged macOS .app (PD-688):
 //   node scripts/verify-macos-launch.mjs <ConsorsOffice.app> --log-dir <dir>
 // Starts the bundle through LaunchServices without --smoke, confirms the new process stays alive for
 // a short settle window and terminates it with a bounded signal sequence. Every wait and command is

@@ -458,7 +458,7 @@ test("the release builds run the lockfile's Tauri CLI, not a package fetched by 
   }
 });
 
-test("the macOS job builds one architecture per matrix entry, both cross-compiled on macos-15 (PD-297, PD-682)", () => {
+test("the macOS job builds one architecture per matrix entry, both cross-compiled on macos-15 (PD-297, PD-689)", () => {
   const job = workflow.slice(workflow.indexOf("  release-macos:"), workflow.indexOf("  build-windows-release:"));
   const entries = [...job.matchAll(/- platform: (\S+)\n\s+runner: (\S+)\n\s+target: (\S+)\n\s+archs: (\S+)/g)].map(
     ([, platform, runner, target, archs]) => ({ platform, runner, target, archs })
@@ -472,7 +472,7 @@ test("the macOS job builds one architecture per matrix entry, both cross-compile
   }
   assert.match(job, /runs-on: \$\{\{ matrix\.runner \}\}/);
   const steps = job.slice(job.indexOf("    steps:"));
-  assert.doesNotMatch(steps, /macos-1[56](?:-intel)?/, "steps take target and arch from the matrix, so the build steps stay independent of the runner label (PD-297, PD-655, PD-682)");
+  assert.doesNotMatch(steps, /macos-1[56](?:-intel)?/, "steps take target and arch from the matrix, so the build steps stay independent of the runner label (PD-297, PD-655, PD-689)");
   assert.match(job, /PLATFORM: \$\{\{ matrix\.platform \}\}/);
   assert.match(job, /TARGET: \$\{\{ matrix\.target \}\}/);
   assert.match(job, /ARCHS: \$\{\{ matrix\.archs \}\}/);
@@ -491,7 +491,7 @@ test("the macOS job builds one architecture per matrix entry, both cross-compile
 });
 
 // PD-301: the macos-x64 release build skips the Rust suite, and the skip is only sound while the same
-// commit runs the suite elsewhere (macos-arm64 on the same macos-15 runner since PD-682, Linux x64 and
+// commit runs the suite elsewhere (macos-arm64 on the same macos-15 runner since PD-689, Linux x64 and
 // Windows). This test pins that, so removing the other runs or widening the skip fails here.
 test("only the Intel macOS job skips the Rust suite, and the suite still runs on the same commit elsewhere (PD-301)", () => {
   const jobs = Object.fromEntries(

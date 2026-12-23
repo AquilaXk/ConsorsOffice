@@ -501,6 +501,7 @@
   "test-workflow-command.mjs": 1,
   "test-workflow-refs.mjs": 1,
   "test-ci-visual-diff-skip-pd681.mjs": 1,
-  "test-ci-macos-wdio-spike-pd682.mjs": 1
-  "test-macos-launch-smoke-pd682.mjs": 1
+  "test-ci-macos-wdio-spike-pd687.mjs": 1,
+  "test-macos-launch-smoke-pd688.mjs": 1,
+  "test-ci-macos-intel-cross-pd689.mjs": 1
 }

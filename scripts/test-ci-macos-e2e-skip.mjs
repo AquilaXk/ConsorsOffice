@@ -44,10 +44,10 @@ test("no macOS runner job runs a GUI end-to-end or paid-driver suite", () => {
 
   const macRelease = jobNamed(release, "release-macos");
   assert.match(macRelease, /^\s{4}runs-on:\s*\$\{\{\s*matrix\.runner\s*\}\}/m);
-  assert.doesNotMatch(macRelease, /macos-15-intel/, "the x64 build cross-compiles on macos-15 (PD-682)");
+  assert.doesNotMatch(macRelease, /macos-15-intel/, "the x64 build cross-compiles on macos-15 (PD-689)");
   assert.match(macRelease, /runner:\s*macos-15\b/);
   const macSmoke = jobNamed(release, "smoke-macos-intel");
-  assert.match(macSmoke, /^\s{4}runs-on:\s*macos-15-intel\s*$/m, "the native Intel runner only runs the x64 smoke job (PD-682)");
+  assert.match(macSmoke, /^\s{4}runs-on:\s*macos-15-intel\s*$/m, "the native Intel runner only runs the x64 smoke job (PD-689)");
 
   for (const [label, job] of [
     ["ci-full verify", jobNamed(ciFull, "verify")],

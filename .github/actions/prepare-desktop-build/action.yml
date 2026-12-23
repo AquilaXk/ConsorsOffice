@@ -13,7 +13,7 @@ inputs:
   rust-tests:
     description: >-
       "true" runs the whole Rust workspace test suite; "false" skips it and keeps the engine self-test. Only
-      the macos-x64 release build passes "false" (PD-301, PD-682): the same commit runs the suite on the
+      the macos-x64 release build passes "false" (PD-301, PD-689): the same commit runs the suite on the
       macos-arm64 job (same runner), x64 Linux and Windows jobs, so the macOS suite is not duplicated per
       release architecture.
     required: false

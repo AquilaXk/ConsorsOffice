@@ -597,6 +597,39 @@ mod tests {
         }
     }
 
+    /// A cancelled save prompt lifts the Windows shutdown block and leaves the app running: the
+    /// non-macOS reply exits only on "terminate", and the page's cancel command stops the quit.
+    #[test]
+    fn a_cancelled_session_end_releases_the_shutdown_block_without_exiting() {
+        let queue = include_str!("app_quit.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        let reply = &queue[queue.find("fn reply_to_terminate").unwrap()..];
+        let reply = &reply[..reply.find("\n}\n").unwrap()];
+        assert!(reply.contains("session_end_windows::release_block()"));
+        assert_eq!(
+            reply.matches("app.exit(0)").count(),
+            1,
+            "the only exit sits behind `terminate`"
+        );
+        let after = reply
+            .split("if terminate")
+            .nth(1)
+            .expect("guarded by terminate");
+        assert!(after.contains("app.exit(0)"));
+        let cancel = &queue[queue.find("pub fn cancel_quit").unwrap()..];
+        let cancel = &cancel[..cancel.find("\n}\n").unwrap()];
+        assert!(cancel.contains("reply_to_terminate(app, false)"));
+        let commands = include_str!("window_commands.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        let end_prompt = &commands[commands.find("pub fn end_close_prompt").unwrap()..];
+        let end_prompt = &end_prompt[..end_prompt.find("\n}\n").unwrap()];
+        assert!(end_prompt.contains("crate::app_quit::cancel_quit(&app)"));
+    }
+
     #[test]
     fn a_cancelled_prompt_answers_the_terminate_with_cancel_once() {
         let quit = AppQuit::default();

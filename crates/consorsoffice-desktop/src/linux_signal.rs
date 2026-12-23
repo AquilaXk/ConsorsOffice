@@ -174,6 +174,7 @@ mod tests {
 
     #[test]
     fn a_session_signal_reaches_the_reader_through_the_pipe_and_only_one_handler_exists() {
+        assert_eq!(SESSION_SIGNALS, [libc::SIGTERM, libc::SIGHUP]);
         let signals = Signals::install().expect("the pipe and the handlers");
         assert!(
             Signals::install().is_err(),
@@ -191,6 +192,13 @@ mod tests {
             -1,
             "dropped: no handler target"
         );
+        for signal in SESSION_SIGNALS {
+            // SAFETY: a null new action only reads the current disposition of `signal` into `old`.
+            let mut old: libc::sigaction = unsafe { std::mem::zeroed() };
+            let read = unsafe { libc::sigaction(signal, std::ptr::null(), &raw mut old) };
+            assert_eq!(read, 0);
+            assert_eq!(old.sa_sigaction, libc::SIG_DFL, "default action restored");
+        }
     }
 
     /// The reader hands every signal to the shared session-end entry through the main thread, and

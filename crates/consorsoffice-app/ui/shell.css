@@ -489,7 +489,7 @@
 #sheet-link-dialog .sheet-link-status { position: absolute; left: 16px; top: 5px; max-width: 165px; margin: 0; overflow: hidden; color: var(--ui-danger); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 #sheet-link-dialog .doc-link-icon:disabled { opacity: .5; cursor: default; }
 /* Columns dialog of the word processor (doc-word-columns.js): the 너비 및 간격 table for three or more columns (PD-558). */
-#doc-columns-dialog { width: min(440px, calc(100vw - 32px)); }
+#doc-columns-dialog { width: min(var(--modal-col-dialog-width), calc(100vw - 32px)); }
 #doc-col-dims { margin: var(--dialog-row-gap) 0; }
 #doc-col-dims[hidden] { display: none; }
 #doc-col-dims-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
@@ -522,6 +522,72 @@
   white-space: nowrap;
   pointer-events: none;
 }
+/* 단 dialog matched to the reference geometry (PD-601): 478px-wide content, five preset cards, columns stepper,
+   line-between check, orientation radios, apply-to combo, 150x150 preview and cancel/confirm footer. */
+#doc-columns-dialog .dialog-body { position: relative; box-sizing: border-box; height: calc(var(--modal-col-content-height) - var(--modal-col-footer-height)); padding: 0; }
+#doc-col-presets-title, #doc-col-orient-title { position: absolute; margin: 0; padding: 0; border: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: var(--space-8); }
+#doc-col-presets-title { left: var(--modal-col-presets-title-left); top: var(--modal-col-presets-title-top); }
+#doc-col-orient-title { left: var(--modal-col-orient-title-left); top: var(--modal-col-orient-title-top); }
+#doc-columns-dialog .doc-col-rule { position: absolute; height: 0; border-top: var(--control-border-width) solid var(--ui-border); }
+#doc-col-presets-rule { left: var(--modal-col-presets-rule-left); top: var(--modal-col-presets-rule-top); width: var(--modal-col-presets-rule-width); }
+#doc-col-orient-rule { left: var(--modal-col-orient-rule-left); top: var(--modal-col-orient-rule-top); width: var(--modal-col-orient-rule-width); }
+#doc-col-apply-rule { left: var(--modal-col-rule-apply-left); top: var(--modal-col-rule-apply-top); width: var(--modal-col-rule-apply-width); }
+#doc-col-preview-rule { left: var(--modal-col-preview-rule-left); top: var(--modal-col-preview-rule-top); width: var(--modal-col-preview-rule-width); }
+#doc-columns-dialog .doc-col-preset { position: absolute; top: var(--modal-col-preset-top); box-sizing: border-box; width: var(--modal-col-preset-size); min-width: var(--modal-col-preset-size); margin: 0; padding: 0; gap: var(--space-2); border: 0; background: transparent; }
+#doc-columns-dialog .doc-col-preset .icon-radio-input { display: none; }
+#doc-columns-dialog .doc-col-preset .icon-radio-icon { box-sizing: border-box; width: var(--modal-col-preset-size); height: var(--modal-col-preset-size); border: var(--control-border-width) solid transparent; border-radius: var(--control-radius); }
+#doc-columns-dialog .doc-col-preset:hover .icon-radio-icon { border-color: var(--accent-hover); background: var(--color-accent-bg-light); }
+#doc-columns-dialog .doc-col-preset.selected .icon-radio-icon { border-color: var(--color-primary); background: var(--color-accent-bg); }
+#doc-columns-dialog .doc-col-preset svg { width: var(--modal-col-preset-icon-width); height: var(--modal-col-preset-icon-height); }
+#doc-columns-dialog .doc-col-preset .icon-radio-text { display: block; height: var(--space-8); line-height: var(--space-8); }
+#doc-col-preset-one-label { left: var(--modal-col-preset-1-left); }
+#doc-col-preset-two-label { left: var(--modal-col-preset-2-left); }
+#doc-col-preset-three-label { left: var(--modal-col-preset-3-left); }
+#doc-col-preset-left-label { left: var(--modal-col-preset-4-left); }
+#doc-col-preset-right-label { left: var(--modal-col-preset-5-left); }
+#doc-col-count-row { position: absolute; left: var(--modal-col-count-row-left); top: var(--modal-col-count-row-top); box-sizing: border-box; width: var(--modal-col-count-row-width); height: var(--control-height-sm); margin: 0; gap: var(--modal-col-count-gap); }
+#doc-col-count-row .dialog-label { flex: 0 0 var(--modal-col-count-label-width); width: var(--modal-col-count-label-width); min-width: 0; text-align: left; line-height: var(--space-8); }
+#doc-col-count-row .eo-stepper { width: var(--modal-col-count-field-width); }
+#doc-columns-dialog .doc-col-sep { position: absolute; left: var(--modal-col-sep-left); top: var(--modal-col-sep-top); }
+#doc-col-orient-row { position: absolute; left: var(--modal-col-orient-row-left); top: var(--modal-col-orient-row-top); margin: 0; gap: var(--modal-col-orient-gap); }
+#doc-col-orient-row .dialog-checkbox { width: var(--modal-col-orient-item-width); }
+#doc-columns-dialog .doc-col-apply-label { position: absolute; left: var(--modal-col-apply-label-left); top: var(--modal-col-apply-label-top); min-width: 0; width: auto; text-align: left; line-height: var(--space-8); }
+#doc-columns-dialog .doc-col-apply-row { position: absolute; left: var(--modal-col-apply-row-left); top: var(--modal-col-apply-row-top); width: var(--modal-col-apply-field-width); height: var(--control-height-sm); margin: 0; }
+#doc-columns-dialog .doc-col-apply-row select, #doc-columns-dialog .doc-col-apply-row .custom-select { width: var(--modal-col-apply-field-width); }
+#doc-columns-dialog .doc-col-preview-label { position: absolute; left: var(--modal-col-preview-label-left); top: var(--modal-col-preview-label-top); min-width: 0; width: auto; text-align: left; line-height: var(--space-8); }
+#doc-col-preview { position: absolute; left: var(--modal-col-preview-left); top: var(--modal-col-preview-top); box-sizing: border-box; width: var(--modal-col-preview-size); height: var(--modal-col-preview-size); border: var(--control-border-width) solid var(--ui-border-light); background: var(--ui-surface); }
+#doc-col-preview svg { display: block; width: 100%; height: 100%; }
+#doc-col-preview .doc-col-pv-page { fill: var(--ui-surface); stroke: var(--ui-border-strong); stroke-width: 1; }
+#doc-col-preview .doc-col-pv-line { fill: none; stroke: var(--ui-border); stroke-width: 1; }
+#doc-columns-dialog #doc-col-status-row { position: absolute; left: var(--modal-col-status-left); top: var(--modal-col-status-top); width: var(--modal-col-status-width); min-height: 0; margin: 0; line-height: var(--space-8); text-align: left; }
+#doc-columns-dialog #doc-col-status-row:has(> :empty) { display: none; }
+#doc-col-legacy { display: none; }
+#doc-columns-dialog .dialog-footer { box-sizing: border-box; height: var(--modal-col-footer-height); margin: 0; padding: 0 var(--modal-col-footer-padding-right) 0 0; align-items: flex-start; gap: var(--modal-col-button-gap); }
+#btn-doc-col-cancel { width: var(--modal-col-cancel-width); }
+#btn-doc-col-ok { width: var(--modal-col-ok-width); }
+/* Document protection and open-password dialogs matched to the reference geometry (PD-601). */
+#office-password-dialog { width: min(var(--modal-pwd-dialog-width), calc(100vw - 32px)); }
+#office-password-dialog .dialog-body { position: relative; box-sizing: border-box; height: var(--modal-pwd-body-height); padding: 0; }
+#office-pwd-input-row, #office-pwd-confirm-row { position: absolute; left: var(--modal-pwd-label-left); width: calc(var(--modal-pwd-label-width) + var(--modal-pwd-label-gap) + var(--modal-pwd-field-width)); height: var(--control-height-sm); margin: 0; gap: var(--modal-pwd-label-gap); }
+#office-pwd-input-row { top: var(--modal-pwd-row1-top); }
+#office-pwd-confirm-row { top: var(--modal-pwd-row2-top); }
+#office-pwd-input-row .dialog-label, #office-pwd-confirm-row .dialog-label { flex: 0 0 var(--modal-pwd-label-width); width: var(--modal-pwd-label-width); min-width: 0; text-align: left; line-height: var(--space-8); }
+#office-pwd-input, #office-pwd-confirm { box-sizing: border-box; width: var(--modal-pwd-field-width); flex: none; }
+#office-pwd-status-row { position: absolute; left: var(--modal-pwd-status-left); top: var(--modal-pwd-status-top); width: var(--modal-pwd-status-width); min-height: 0; line-height: var(--space-8); text-align: left; }
+#office-pwd-status-row:has(> :empty) { display: none; }
+#office-pwd-notice { position: absolute; left: var(--modal-pwd-notice-left); top: var(--modal-pwd-notice-top); width: var(--modal-pwd-notice-width); height: var(--modal-pwd-notice-height); line-height: var(--space-8); white-space: pre-line; }
+#office-password-dialog .dialog-footer { box-sizing: border-box; height: var(--modal-pwd-footer-height); padding: 0 var(--modal-pwd-footer-padding-right) 0 var(--modal-pwd-footer-padding-right); align-items: flex-start; justify-content: flex-end; gap: 0; }
+#btn-office-pwd-clear { width: var(--modal-pwd-button-width); margin-right: auto; }
+#office-password-dialog .dialog-footer .dialog-btn:not(#btn-office-pwd-clear) { width: var(--modal-pwd-button-width); }
+#office-open-password-dialog { width: min(var(--modal-openpwd-dialog-width), calc(100vw - 32px)); }
+#office-open-password-dialog .dialog-body { position: relative; box-sizing: border-box; height: var(--modal-openpwd-body-height); padding: 0; }
+#office-openpwd-label { position: absolute; left: var(--modal-openpwd-label-left); top: var(--modal-openpwd-label-top); min-width: 0; width: var(--modal-openpwd-label-width); text-align: left; line-height: var(--space-8); }
+#office-open-pwd-status-row { position: absolute; left: var(--modal-openpwd-status-left); top: var(--modal-openpwd-status-top); width: var(--modal-openpwd-status-width); min-height: 0; margin: 0; line-height: var(--space-8); text-align: right; }
+#office-open-pwd-status-row:has(> :empty) { display: none; }
+#office-openpwd-field-row { position: absolute; left: var(--modal-openpwd-field-left); top: var(--modal-openpwd-field-top); width: var(--modal-openpwd-field-width); height: var(--control-height-sm); margin: 0; }
+#office-open-pwd-input { box-sizing: border-box; width: var(--modal-openpwd-field-width); flex: 1; }
+#office-open-password-dialog .dialog-footer { box-sizing: border-box; height: var(--modal-openpwd-footer-height); padding: 0 var(--modal-openpwd-footer-padding-right) 0 0; align-items: flex-start; gap: 0; }
+#office-open-password-dialog .dialog-footer .dialog-btn { width: var(--modal-openpwd-button-width); }
 /* Table of contents dialog (doc-toc.js): the status line has the find dialog's metrics. */
 #doc-toc-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; } /* the open level list reaches below the short dialog */
 #doc-paste-special-dialog { overflow: visible; } /* the format list reaches below the short dialog (PD-563) */

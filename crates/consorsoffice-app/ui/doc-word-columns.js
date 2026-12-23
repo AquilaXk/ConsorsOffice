@@ -386,6 +386,93 @@
     }
   }
 
+  // 단 dialog reference controls (PD-601): five preset cards, line-between check, orientation radios and a 150x150 preview.
+  const PRESET_CHOICES = Object.freeze({
+    one: { count: 1, narrow: "none" },
+    two: { count: 2, narrow: "none" },
+    three: { count: 3, narrow: "none" },
+    left: { count: 2, narrow: "first" },
+    right: { count: 2, narrow: "last" },
+  });
+
+  function presetChoiceOf(count, narrow) {
+    if (count === 1) return "one";
+    if (count === 2) return narrow === "first" ? "left" : narrow === "last" ? "right" : "two";
+    if (count === 3 && narrow === "none") return "three";
+    return "";
+  }
+
+  function syncPresetCards(doc, count, narrow) {
+    const active = presetChoiceOf(count, narrow);
+    for (const input of doc.querySelectorAll('input[name="doc-col-preset"]')) {
+      input.checked = input.value === active;
+      input.closest(".icon-radio-card")?.classList.toggle("selected", input.checked);
+    }
+  }
+
+  function columnOrientation(editor) {
+    const core = host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__;
+    const setup = core?.parse?.(editor?.dataset?.eoPage);
+    return setup && setup.width > setup.height ? "landscape" : "portrait";
+  }
+
+  function syncOrientationChoice(doc, editor) {
+    const value = columnOrientation(editor);
+    for (const input of doc.querySelectorAll('input[name="doc-col-orient"]')) input.checked = input.value === value;
+    return value;
+  }
+
+  function paintColumnPreview(doc) {
+    const page = doc.getElementById("doc-col-pv-page");
+    const group = doc.getElementById("doc-col-pv-cols");
+    if (!page || !group) return;
+    const count = Math.max(1, Math.min(MAX_COLUMNS, Math.round(Number(doc.getElementById("doc-col-count")?.value)) || 1));
+    const narrow = count === 2 ? (doc.getElementById("doc-col-narrow")?.value ?? "none") : "none";
+    const sep = Boolean(doc.getElementById("doc-col-sep")?.checked);
+    const landscape = doc.getElementById("doc-col-orient-landscape")?.checked === true;
+    const left = landscape ? 10 : 28;
+    const top = landscape ? 28 : 10;
+    const width = landscape ? 130 : 94;
+    const height = landscape ? 94 : 130;
+    const setRect = (el, x, y, w, h) => {
+      el.setAttribute("x", String(x));
+      el.setAttribute("y", String(y));
+      el.setAttribute("width", String(w));
+      el.setAttribute("height", String(h));
+    };
+    setRect(page, left, top, width, height);
+    group.replaceChildren();
+    const ns = "http://www.w3.org/2000/svg";
+    const line = (x1, y1, x2, y2) => {
+      const el = doc.createElementNS(ns, "line");
+      el.setAttribute("x1", String(Math.round(x1 * 10) / 10));
+      el.setAttribute("y1", String(Math.round(y1 * 10) / 10));
+      el.setAttribute("x2", String(Math.round(x2 * 10) / 10));
+      el.setAttribute("y2", String(Math.round(y2 * 10) / 10));
+      el.setAttribute("class", "doc-col-pv-line");
+      group.appendChild(el);
+    };
+    const fractions = count === 2 && narrow === "first" ? [1, 2] : count === 2 && narrow === "last" ? [2, 1] : Array(count).fill(1);
+    const total = fractions.reduce((a, b) => a + b, 0);
+    let x = left;
+    for (let i = 0; i < count; i += 1) {
+      const w = (width * fractions[i]) / total;
+      if (i > 0 && sep) line(x, top + 4, x, top + height - 4);
+      const inset = Math.max(2, Math.min(4, w * 0.14));
+      for (let row = 1; row <= 4; row += 1) {
+        const y = top + 7 + (row - 1) * 9;
+        line(x + inset, y, x + w - inset, y);
+      }
+      x += w;
+    }
+  }
+
+  function setPageOrientation(env, landscape) {
+    if (columnOrientation(env.editor) === (landscape ? "landscape" : "portrait")) return;
+    const item = env.document.querySelector('.md-item[data-kinds~="DOC"][data-studio-menu-cmd="layout-orientation"]');
+    item?.click();
+  }
+
   function openDialog(env, kit) {
     const root = env.editor;
     const count = Math.max(1, Number.parseInt(root.style.columnCount || "1", 10) || 1);
@@ -400,6 +487,9 @@
     fillDimTable(kit, env.document, count, columns);
     showDims(env.document, count);
     kit.setSelect("doc-col-apply-to", "whole");
+    syncPresetCards(env.document, count, narrow);
+    syncOrientationChoice(env.document, root);
+    paintColumnPreview(env.document);
     kit.note("doc-col-status", "");
     kit.openDialog("doc-columns-dialog");
   }
@@ -443,7 +533,9 @@
     }
     const applyValue = kit.val("doc-col-apply-to");
     const applyTo = applyValue === "point" ? "point" : applyValue === "section" ? "section" : "whole";
+    const landscape = doc.getElementById("doc-col-orient-landscape")?.checked === true;
     setColumns(env, { count, gap, sep: kit.checked("doc-col-sep"), narrow, w1Mm, w2Mm, widthsMm, gapsMm, applyTo });
+    setPageOrientation(env, landscape);
     kit.closeDialog("doc-columns-dialog");
     feedback(env, count > 1 ? "단 " + count + "개 적용 완료" : "한 단으로 되돌렸습니다");
   }
@@ -466,16 +558,38 @@
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(env0.document);
     let env = env0;
     env0.document.getElementById("btn-doc-col-ok")?.addEventListener("click", () => applyDialog(env, kit));
+    const syncVisible = () => {
+      const count = Math.max(1, Math.round(Number(kit.val("doc-col-count"))) || 1);
+      const narrow = count === 2 ? kit.val("doc-col-narrow") || "none" : "none";
+      syncPresetCards(env0.document, count, narrow);
+      paintColumnPreview(env0.document);
+    };
     const updateDims = () => {
       const count = Math.max(1, Math.round(Number(kit.val("doc-col-count"))) || 1);
       showDims(env0.document, count);
       resyncDimWidths(kit, env0.document, count);
+      syncVisible();
     };
     for (const id of ["doc-col-count"]) {
       const el = env0.document.getElementById(id);
       el?.addEventListener("input", updateDims);
       el?.addEventListener("change", updateDims);
     }
+    const presetGroup = env0.document.getElementById("doc-col-preset-one")?.closest?.("div[role='radiogroup']");
+    presetGroup?.addEventListener("change", (ev) => {
+      const value = ev.target?.value;
+      const choice = PRESET_CHOICES[value];
+      if (!choice) return;
+      kit.setVal("doc-col-count", String(choice.count));
+      kit.setSelect("doc-col-narrow", choice.narrow);
+      kit.setVal("doc-col-w1", String(choice.narrow === "first" ? 50 : choice.narrow === "last" ? 100 : 75));
+      kit.setVal("doc-col-w2", String(choice.narrow === "first" ? 100 : choice.narrow === "last" ? 50 : 75));
+      updateDims();
+    });
+    for (const input of env0.document.querySelectorAll('input[name="doc-col-orient"]')) {
+      input.addEventListener("change", () => paintColumnPreview(env0.document));
+    }
+    env0.document.getElementById("doc-col-sep")?.addEventListener("change", () => paintColumnPreview(env0.document));
     const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
     for (const [cmd, preset] of Object.entries(PRESETS)) {
       commands.register(cmd, (e) => {

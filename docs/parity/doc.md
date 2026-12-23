@@ -8,7 +8,7 @@
 | :--- | :--- | :--- | :---: | :--- | :--- |
 | 파일 | 새로 만들기 | ≠ 새 문서 ▸ 문서 (DOCX) | 같음 | ui/index.html | 공식 이름 확인(출처 15). 우리는 모든 앱 공용 새 문서 메뉴 아래 항목 |
 | 파일 | 서식 파일로 새 문서 | ≠? 서식 파일로 새로 만들기… | 같음 | ui/doc-templates.js, PD-427 | 한국어 서식 5종과 `.dotx`. 도움말은 `새로 만들기`에서 서식 파일을 고른다고만 적어 명령 이름을 확인하지 못함(출처 15) |
-| 파일 | 열기 | 열기… | 같음 | ui/file-open.js | |
+| 파일 | 열기 | 열기… | 같음 | ui/file-open.js, ui/office-password.js | 암호 걸린 문서를 열 때 `암호` 창은 참조 열기 암호 창(380×152)의 `암호를 입력하세요`·입력 칸·`취소`→`확인` 배열로 맞췄다(PD-601) |
 | 파일 | 저장 | 저장 | 같음 | ui/index.html | |
 | 파일 | 다른 이름으로 저장 | 다른 이름으로 저장 | 같음 | ui/index.html | |
 | 파일 | 인쇄(인쇄 미리 보기 포함) | ≠ 인쇄…, 인쇄 미리 보기 | 같음 | ui/doc-page-print.js | 공식은 한 화면, 우리는 항목 둘 |
@@ -17,7 +17,7 @@
 | 파일 | 내보내기 ▸ PDF/XPS 문서 만들기 (PDF) | ≠ 내보내기 ▸ PDF 문서 (.pdf) | 같음 | ui/export-dialog.js, PD-564 | 공식은 한 명령에서 PDF와 XPS를 고른다. 우리는 PDF 형식 하나를 둔다. 공식 이름 확인(출처 16) |
 | 파일 | 내보내기 ▸ PDF/XPS 문서 만들기 (XPS) | — | 범위 밖 | PD-564 | 오픈소스 오피스 공통 기능 아님. 공식 이름 확인(출처 16) |
 | 파일 | 내보내기 ▸ 파일 형식 변경 | ≠ 내보내기 ▸ DOCX·ODF·RTF·Pages·Markdown·TXT | 같음 | ui/export-dialog.js | |
-| 파일 | 정보 ▸ 문서 보호 ▸ 암호로 암호화 | 암호로 암호화… | 같음 | ui/office-password.js, PD-425 | 공식 이름 확인(출처 9). 기억한 `암호 사용`은 틀렸다 |
+| 파일 | 정보 ▸ 문서 보호 ▸ 암호로 암호화 | 암호로 암호화… | 같음 | ui/office-password.js, PD-425, PD-601 | 공식 이름 확인(출처 9). 기억한 `암호 사용`은 틀렸다. 대화상자는 참조 보호 창(380×240)의 `문서 보호` 제목·`암호 입력:`·`암호 확인:`·주의문·`취소`→`확인` 배열로 맞추고, 암호가 있을 때만 왼쪽에 `암호 해제` 단추를 보인다 |
 | 파일 | 정보 ▸ 속성 ▸ 고급 속성 | ≠ 문서 속성… | 같음 | ui/office-props.js, PD-417 | 제목·주제·작성자·키워드·설명. 공식은 정보 화면의 `속성` 목록에서 `고급 속성` 대화상자를 연다(출처 11). 메뉴 한 줄에 `속성`만 쓰면 뜻이 모호해 `문서 속성`으로 둔다 |
 | 파일 | 정보 ▸ 문제 확인 ▸ 문서 검사 | 문서 검사… | 같음 | ui/layout-lint-ui.js, ui/index.html, PD-484 | 이름은 같다(출처 10). 개체 넘침·개체 겹침·빈 자리표시자(`{{...}}`) 검사·이동과 함께 숨은 문서 속성 및 개인 정보·메모 및 변경 내용·머리글/바닥글/워터마크 건수 검사 및 항목별 `모두 제거`(1단계 실행 취소·편집 제한 차단)를 제공한다 |
 | 파일 | 정보 ▸ 문제 확인 ▸ 접근성 검사 | 접근성 검사 | 같음 | ui/a11y-check-core.js, ui/a11y-check-doc.js, ui/a11y-check-ui.js, ui/index.html, native_menu/layout/doc.rs, native_menu/layout/bars.rs, native_menu/layout/slide.rs, PD-463, PD-552 | 이름은 같다(출처 87, 이전 버전의 경로). 파일 메뉴 `정보 ▸ 문제 확인 ▸ 접근성 검사`와 macOS 네이티브 `파일 ▸ 정보 ▸ 문제 확인 ▸ 접근성 검사`를 따로 두고 아래 `검토 ▸ 접근성` 행의 `접근성 확인`과 같은 비모달 창을 연다 |
@@ -117,7 +117,7 @@
 | 레이아웃 ▸ 페이지 설정 | 여백 | 여백 | 같음 | ui/doc-page-setup.js | |
 | 레이아웃 ▸ 페이지 설정 | 용지 방향 | 용지 방향 | 같음 | ui/doc-page-setup.js | |
 | 레이아웃 ▸ 페이지 설정 | 크기 | ≠ 페이지 설정 | 같음 | ui/doc-page-setup.js | 대화상자 안 용지 선택 |
-| 레이아웃 ▸ 페이지 설정 | 단 ▸ 하나·둘·셋·왼쪽·오른쪽·기타 단 | 같은 6개 | 같음 | ui/doc-word-columns.js, ui/doc-word-blocks.js, ui/file-open-doc.js, ui/save-payload.js, ui/save-payload-doc-meta.js, rich_word_blocks.rs, rich_read_ooxml/word_blocks.rs, rich_page_frame.rs, rich_writers.rs, native_menu/layout/doc.rs, PD-430, PD-490, PD-558 | 웹과 macOS 네이티브 `쪽` 메뉴에 6개 항목(`기타 단…` 포함)을 제공한다. 대화상자의 `너비 및 간격` 표(3단 이상 단별 너비·간격, 2단 비대칭 너비), `적용 대상`(`문서 전체`·`이 지점부터`·`이 구역`), DOCX `w:col` 왕복과 CSS 그리드 비율 그리기를 지원한다 |
+| 레이아웃 ▸ 페이지 설정 | 단 ▸ 하나·둘·셋·왼쪽·오른쪽·기타 단 | 같은 6개 | 같음 | ui/doc-word-columns.js, ui/doc-word-blocks.js, ui/file-open-doc.js, ui/save-payload.js, ui/save-payload-doc-meta.js, rich_word_blocks.rs, rich_read_ooxml/word_blocks.rs, rich_page_frame.rs, rich_writers.rs, native_menu/layout/doc.rs, PD-430, PD-490, PD-558, PD-601 | 웹과 macOS 네이티브 `쪽` 메뉴에 6개 항목(`기타 단…` 포함)을 제공한다. 대화상자는 참조 `단` 창(478×444)의 `미리 설정` 카드 5종·`단 개수:` 스테퍼·`경계선 삽입`·`용지 방향`·`적용 대상`·`미리 보기`·`취소`→`확인` 배열로 맞췄다. 참조에 없는 간격·1열/2열 너비·3단 이상 `너비 및 간격` 표는 기존 호출부·시험 호환용 숨김 상태다. DOCX `w:col` 왕복과 CSS 그리드 비율 그리기를 지원한다 |
 | 레이아웃 ▸ 페이지 설정 | 나누기 ▸ 페이지 | ≠? 페이지 나누기 | 같음 | ui/doc-pages.js | 공식 하위 항목 이름을 도움말에서 확인하지 못함 |
 | 레이아웃 ▸ 페이지 설정 | 나누기 ▸ 단 | ≠? 단 나누기 | 같음 | ui/doc-pages.js | 공식 하위 항목 이름을 도움말에서 확인하지 못함 |
 | 레이아웃 ▸ 페이지 설정 | 나누기 ▸ 텍스트 줄 바꿈 | 텍스트 줄 바꿈 | 같음 | ui/doc-word-layout.js, rich_read_ooxml.rs, docx_notes_writer.rs, PD-451, PD-481 | 캐럿 자리에 부동 개체 아래로 내리는 줄 바꿈(`<br data-eo-clear="all">`)을 넣고 DOCX `<w:br w:type="textWrapping" w:clear="all"/>`로 왕복한다(알 수 없는 `w:clear` 값은 일반 줄 바꿈으로 Fail-Closed 처리). 공식 이름 확인은 `TODO.md` |

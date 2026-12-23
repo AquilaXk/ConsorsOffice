@@ -163,6 +163,8 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 
 - **모달 전수 매칭 24배치(PD-612)**: 시트 표 만들기(`#sheet-table-dialog`, 298×151·238px 입력·100px 단추), 이동 옵션(`#sheet-special-dialog`, 522×323·두 열 옵션·66px 단추), 사용자 지정 자동 필터(`#sheet-filter-dialog`, 420px·내용 폭 조건 콤보)는 `tokens.css`의 `--modal-tbl-*`·`--modal-sp-*`·`--modal-flt-*` 치수 토큰과 기존 부품 키트 클래스만 쓴다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
 
+- **모달 전수 매칭 15배치(PD-601)**: 문서의 단(`#doc-columns-dialog`, 478×412 내용), 문서 보호(`#office-password-dialog`, 380×208 내용), 열기 암호(`#office-open-password-dialog`, 380×120 내용)는 `tokens.css`의 `--modal-col-*`·`--modal-pwd-*`·`--modal-openpwd-*` 치수 토큰과 기존 부품 키트 클래스(아이콘 라디오 카드·스텝퍼·칸·단추)만 쓴다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
+
 ## 5. 새 화면을 만들 때
 
 1. 색은 위 토큰만, 간격·반경은 `--space-*`·`--radius-*`.

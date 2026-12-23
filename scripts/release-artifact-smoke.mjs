@@ -8,12 +8,14 @@
  * Usage:
  *   node scripts/release-artifact-smoke.mjs resolve --repo <owner/repo> [--event-tag <tag>] [--input-tag <tag>] [--github-output <file>]
  *   node scripts/release-artifact-smoke.mjs verify --dir <dir> --version <x.y.z> --file <asset> [--file <asset> ...]
+ *   node scripts/release-artifact-smoke.mjs verify-updater --dir <dir> --version <x.y.z> --tag <vX.Y.Z> --platform <id> [--platform <id> ...]
  */
 
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { PLATFORMS, verifyManifest } from "./release-assets.mjs";
 import { escapeWorkflowCommand } from "./workflow-command.mjs";
 
 export const SUMS_FILE = "SHA256SUMS.txt";
@@ -178,8 +180,46 @@ export async function verifyDownloadedArtifacts({ dir, version, files }) {
   return results;
 }
 
+/**
+ * Verifies downloaded updater packages of `platformIds` against SHA256SUMS.txt, `latest.json` fields
+ * (version, platform keys, URLs, signature text and signed version) and the shipped minisign public key
+ * over the exact package bytes. Used by the scheduled/release-published macOS updater check.
+ */
+export async function verifyPublishedUpdaterArtifacts({
+  dir,
+  version,
+  tag,
+  platformIds,
+  publicKey,
+} = {}) {
+  if (typeof dir !== "string" || !dir) throw new Error("artifact directory is required");
+  if (typeof version !== "string" || !version) throw new Error("version is required");
+  const parsed = parseReleaseTag(tag);
+  if (parsed.tag !== `v${version}` || parsed.version !== version) {
+    throw new Error(`release tag '${tag}' does not match version '${version}'`);
+  }
+  if (!Array.isArray(platformIds) || platformIds.length === 0) {
+    throw new Error("at least one updater platform must be named");
+  }
+  const files = [];
+  for (const id of platformIds) {
+    const platform = PLATFORMS[id];
+    if (!platform) throw new Error(`unknown platform '${id}'`);
+    for (const asset of platform.assets.filter((candidate) => candidate.signed)) {
+      files.push(asset.name, `${asset.name}.sig`);
+    }
+  }
+  if (files.length === 0) throw new Error("no signed updater assets selected");
+  const results = await verifyDownloadedArtifacts({ dir, version, files });
+  verifyManifest(dir, version, parsed.tag, {
+    platformIds,
+    ...(publicKey === undefined ? {} : { publicKey }),
+  });
+  return results;
+}
+
 function parseCliArgs(argv) {
-  const options = { files: [] };
+  const options = { files: [], platforms: [] };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (!arg.startsWith("--")) continue;
@@ -187,7 +227,10 @@ function parseCliArgs(argv) {
     if (key === "file") {
       if (!argv[index + 1]) throw new Error("--file requires a value");
       options.files.push(argv[(index += 1)]);
-    } else if (["repo", "event-tag", "input-tag", "github-output", "dir", "version"].includes(key)) {
+    } else if (key === "platform") {
+      if (!argv[index + 1]) throw new Error("--platform requires a value");
+      options.platforms.push(argv[(index += 1)]);
+    } else if (["repo", "event-tag", "input-tag", "github-output", "dir", "version", "tag"].includes(key)) {
       if (!argv[index + 1]) throw new Error(`--${key} requires a value`);
       options[key] = argv[(index += 1)];
     } else {
@@ -230,7 +273,21 @@ async function main(argv) {
     }
     return;
   }
-  throw new Error("usage: release-artifact-smoke.mjs resolve ... | verify ...");
+  if (command === "verify-updater") {
+    if (!options.tag) throw new Error("--tag is required");
+    const results = await verifyPublishedUpdaterArtifacts({
+      dir: options.dir,
+      version: options.version,
+      tag: options.tag,
+      platformIds: options.platforms,
+    });
+    for (const result of results) {
+      console.log(`verified ${result.name} sha256=${result.sha256} bytes=${result.bytes}`);
+    }
+    console.log(`verified updater signatures and ${MANIFEST_FILE} for ${options.platforms.join(", ")}`);
+    return;
+  }
+  throw new Error("usage: release-artifact-smoke.mjs resolve ... | verify ... | verify-updater ...");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

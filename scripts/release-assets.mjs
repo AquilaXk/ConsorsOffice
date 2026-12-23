@@ -205,6 +205,38 @@ export function signedVersion(signature) {
 const WINDOWS_NSIS_ASSET = PLATFORMS["windows-x64"].assets.find((asset) => asset.dir === "nsis")?.name;
 const WINDOWS_UPDATER_KEYS = ["windows-x86_64", "windows-x86_64-nsis"];
 
+function manifestAssetUrl(version, assetName) {
+  return `${RELEASE_DOWNLOAD_BASE_URL}/v${version}/${assetName}`;
+}
+
+function decodePublicKey(publicKey) {
+  return typeof publicKey === "string" ? decodeUpdaterPublicKey(publicKey) : publicKey;
+}
+
+/** Verifies one staged signed asset and its trusted-comment version; returns the signature text. */
+function verifySignedAsset(dir, asset, version, key) {
+  const signaturePath = path.join(dir, asset.name + SIGNATURE_SUFFIX);
+  if (!fs.existsSync(signaturePath)) {
+    throw new Error(`the signature of ${asset.name} is missing in ${dir}`);
+  }
+  const signature = fs.readFileSync(signaturePath, "utf8").replace(/[\r\n]/g, "");
+  if (!SIGNATURE_PATTERN.test(signature)) {
+    throw new Error(`${path.basename(signaturePath)} is not a base64 signature`);
+  }
+  const packagePath = path.join(dir, asset.name);
+  if (!fs.existsSync(packagePath)) throw new Error(`${asset.name} is missing in ${dir}`);
+  const trustedComment = verifyMinisignSignature({
+    message: fs.readFileSync(packagePath),
+    signature,
+    publicKey: key,
+  });
+  const signed = versionOfTrustedComment(trustedComment);
+  if (signed !== version) {
+    throw new Error(`${path.basename(signaturePath)} was made for version ${signed ?? "(none)"}, not ${version}`);
+  }
+  return signature;
+}
+
 /** The `[workspace.package]` version of `Cargo.toml`, the version the app is built with by default. */
 export function workspaceVersion(cargoPath = "Cargo.toml") {
   const cargo = fs.readFileSync(cargoPath, "utf8");
@@ -238,30 +270,18 @@ export function verifyReleaseVersions({ version, tag, appVersion, allowVersionOv
 export function buildManifest(dir, version, pubDate = new Date(), { publicKey = readUpdaterPublicKey(), tag } = {}) {
   if (!VERSION_PATTERN.test(version)) throw new Error(`'${version}' is not a release version like 1.2.3`);
   if (tag !== undefined) verifyReleaseVersions({ version, tag, appVersion: version });
-  const key = typeof publicKey === "string" ? decodeUpdaterPublicKey(publicKey) : publicKey;
+  const key = decodePublicKey(publicKey);
   const platforms = {};
   for (const asset of everyAsset().filter((candidate) => candidate.signed)) {
-    const file = path.join(dir, asset.name + SIGNATURE_SUFFIX);
-    if (!fs.existsSync(file)) throw new Error(`the signature of ${asset.name} is missing in ${dir}`);
-    const signature = fs.readFileSync(file, "utf8").replace(/[\r\n]/g, "");
-    if (!SIGNATURE_PATTERN.test(signature)) throw new Error(`${path.basename(file)} is not a base64 signature`);
-    const trustedComment = verifyMinisignSignature({
-      message: fs.readFileSync(path.join(dir, asset.name)),
-      signature,
-      publicKey: key,
-    });
-    const signed = versionOfTrustedComment(trustedComment);
-    if (signed !== version) {
-      throw new Error(`${path.basename(file)} was made for version ${signed ?? "(none)"}, not ${version}`);
-    }
+    const signature = verifySignedAsset(dir, asset, version, key);
     for (const keyName of asset.updater) {
-      platforms[keyName] = { url: `${RELEASE_DOWNLOAD_BASE_URL}/v${version}/${asset.name}`, signature };
+      platforms[keyName] = { url: manifestAssetUrl(version, asset.name), signature };
     }
   }
   for (const keyName of WINDOWS_UPDATER_KEYS) {
     const entry = platforms[keyName];
     if (!entry) throw new Error(`latest.json has no ${keyName} updater entry`);
-    const expected = `${RELEASE_DOWNLOAD_BASE_URL}/v${version}/${WINDOWS_NSIS_ASSET}`;
+    const expected = manifestAssetUrl(version, WINDOWS_NSIS_ASSET);
     if (entry.url !== expected || !entry.url.endsWith(".exe")) {
       throw new Error(`${keyName} must point at the NSIS installer ${WINDOWS_NSIS_ASSET}, found ${entry.url}`);
     }
@@ -272,6 +292,117 @@ export function buildManifest(dir, version, pubDate = new Date(), { publicKey = 
     pub_date: pubDate.toISOString(),
     platforms: Object.fromEntries(Object.entries(platforms).sort(([a], [b]) => compareNames(a, b))),
   };
+}
+
+/**
+ * Verifies a staged platform's files (including the signed updater archive and its `.sig`) against the
+ * shipped updater public key, the release version and the manifest URL the release will publish.
+ * Returns the verified updater entries in the shape `latest.json` will carry.
+ */
+export function verifyStagedPlatform(id, dir, version, { publicKey = readUpdaterPublicKey() } = {}) {
+  if (!VERSION_PATTERN.test(version)) throw new Error(`'${version}' is not a release version like 1.2.3`);
+  const key = decodePublicKey(publicKey);
+  const platform = platformOf(id);
+  const verified = [];
+  for (const asset of platform.assets) {
+    const packagePath = path.join(dir, asset.name);
+    if (!fs.existsSync(packagePath) || !fs.statSync(packagePath).isFile()) {
+      throw new Error(`${asset.name} is missing in ${dir}`);
+    }
+    if (!asset.signed) continue;
+    const signature = verifySignedAsset(dir, asset, version, key);
+    verified.push({
+      asset: asset.name,
+      url: manifestAssetUrl(version, asset.name),
+      keys: [...asset.updater],
+      signature,
+    });
+  }
+  return verified;
+}
+
+/**
+ * Verifies an already written `latest.json` and the downloaded packages/signatures of `platformIds`
+ * (all platforms by default): version, exact platform key set, every URL, every signature field and its
+ * signed version, and each local `.sig` against its package bytes with the shipped updater public key.
+ */
+export function verifyManifest(
+  dir,
+  version,
+  tag,
+  { publicKey = readUpdaterPublicKey(), platformIds = Object.keys(PLATFORMS) } = {},
+) {
+  if (!VERSION_PATTERN.test(version)) throw new Error(`'${version}' is not a release version like 1.2.3`);
+  if (tag !== undefined) verifyReleaseVersions({ version, tag, appVersion: version });
+  const key = decodePublicKey(publicKey);
+  const manifestPath = path.join(dir, MANIFEST_FILE);
+  if (!fs.existsSync(manifestPath)) throw new Error(`${MANIFEST_FILE} is missing in ${dir}`);
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  } catch (err) {
+    throw new Error(`${MANIFEST_FILE} is invalid JSON: ${err.message}`);
+  }
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    throw new Error(`${MANIFEST_FILE} must be a JSON object`);
+  }
+  if (manifest.version !== version) {
+    throw new Error(`${MANIFEST_FILE} version is '${manifest.version}', expected '${version}'`);
+  }
+  if (typeof manifest.pub_date !== "string" || Number.isNaN(Date.parse(manifest.pub_date))) {
+    throw new Error(`${MANIFEST_FILE} has invalid pub_date '${manifest.pub_date}'`);
+  }
+  if (!manifest.platforms || typeof manifest.platforms !== "object" || Array.isArray(manifest.platforms)) {
+    throw new Error(`${MANIFEST_FILE} is missing platforms map`);
+  }
+
+  const signedAssets = everyAsset().filter((asset) => asset.signed);
+  const expectedKeys = signedAssets.flatMap((asset) => asset.updater).sort(compareNames);
+  const actualKeys = Object.keys(manifest.platforms).sort(compareNames);
+  const missingKeys = expectedKeys.filter((keyName) => !actualKeys.includes(keyName));
+  const extraKeys = actualKeys.filter((keyName) => !expectedKeys.includes(keyName));
+  if (missingKeys.length || extraKeys.length) {
+    const details = [];
+    if (missingKeys.length) details.push(`missing keys: ${missingKeys.join(", ")}`);
+    if (extraKeys.length) details.push(`unexpected keys: ${extraKeys.join(", ")}`);
+    throw new Error(`${MANIFEST_FILE} platform keys mismatch (${details.join("; ")})`);
+  }
+
+  for (const asset of signedAssets) {
+    const expectedUrl = manifestAssetUrl(version, asset.name);
+    for (const keyName of asset.updater) {
+      const entry = manifest.platforms[keyName];
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+        throw new Error(`${MANIFEST_FILE} platform '${keyName}' entry is invalid`);
+      }
+      if (entry.url !== expectedUrl) {
+        throw new Error(`${MANIFEST_FILE} platform '${keyName}' url is '${entry.url}', expected '${expectedUrl}'`);
+      }
+      if (typeof entry.signature !== "string" || entry.signature.length === 0 || !SIGNATURE_PATTERN.test(entry.signature)) {
+        throw new Error(`${MANIFEST_FILE} platform '${keyName}' has malformed base64 signature`);
+      }
+      const sigVersion = signedVersion(entry.signature);
+      if (sigVersion !== version) {
+        throw new Error(`${MANIFEST_FILE} platform '${keyName}' signature targets '${sigVersion ?? "(none)"}', expected '${version}'`);
+      }
+    }
+  }
+
+  if (!Array.isArray(platformIds)) throw new Error("platformIds must be an array of platform names");
+  for (const id of platformIds) {
+    const platform = platformOf(id);
+    for (const asset of platform.assets.filter((candidate) => candidate.signed)) {
+      const signature = verifySignedAsset(dir, asset, version, key);
+      for (const keyName of asset.updater) {
+        if (manifest.platforms[keyName].signature !== signature) {
+          throw new Error(
+            `${MANIFEST_FILE} platform '${keyName}' signature does not match ${asset.name}${SIGNATURE_SUFFIX}`,
+          );
+        }
+      }
+    }
+  }
+  return manifest;
 }
 
 /** Writes `latest.json` into `dir`; returns its content. */
@@ -307,6 +438,10 @@ function main(argv) {
     console.log(bundleArguments(first));
   } else if (command === "stage" && first && second) {
     for (const name of stageAssets(first, process.cwd(), second)) console.log(`staged ${name}`);
+  } else if (command === "verify-platform" && first && second && argv[2]) {
+    for (const entry of verifyStagedPlatform(first, second, argv[2])) {
+      console.log(`verified ${entry.asset} for ${entry.keys.join(", ")}`);
+    }
   } else if (command === "manifest" && first && second && argv[2]) {
     const version = second;
     const tag = argv[2];
@@ -319,10 +454,17 @@ function main(argv) {
     });
     const manifest = writeManifest(first, version, undefined, { tag });
     console.log(`wrote ${MANIFEST_FILE} for ${manifest.version} (${tag}): ${Object.keys(manifest.platforms).join(", ")}`);
+  } else if (command === "verify" && first && second && argv[2]) {
+    const manifest = verifyManifest(first, second, argv[2]);
+    console.log(
+      `verified ${MANIFEST_FILE} for ${manifest.version}: ${Object.keys(manifest.platforms).length} updater keys`,
+    );
   } else if (command === "checksums" && first) {
     for (const line of writeChecksums(first)) console.log(line);
   } else {
-    console.error("usage: release-assets.mjs bundles <platform> | stage <platform> <out-dir> | manifest <dir> <version> <tag> | checksums <dir>");
+    console.error(
+      "usage: release-assets.mjs bundles <platform> | stage <platform> <out-dir> | verify-platform <platform> <dir> <version> | manifest <dir> <version> <tag> | verify <dir> <version> <tag> | checksums <dir>",
+    );
     process.exit(2);
   }
 }

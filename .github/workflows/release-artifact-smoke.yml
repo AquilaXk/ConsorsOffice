@@ -183,3 +183,42 @@ jobs:
             echo "::error::Installed release binary did not report smoke: all steps passed"
             exit 1
           }
+
+  macos-updater-verify:
+    name: macOS updater signature and manifest verification
+    needs: resolve
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for updater verification
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Download macOS updater archives, signatures, checksums and manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$REPO" --dir release-artifacts \
+            --pattern "ConsorsOffice-macos-arm64.app.tar.gz" \
+            --pattern "ConsorsOffice-macos-arm64.app.tar.gz.sig" \
+            --pattern "ConsorsOffice-macos-x64.app.tar.gz" \
+            --pattern "ConsorsOffice-macos-x64.app.tar.gz.sig" \
+            --pattern "SHA256SUMS.txt" --pattern "latest.json"
+
+      - name: Verify macOS updater minisign signatures and latest.json entries
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          node scripts/release-artifact-smoke.mjs verify-updater --dir release-artifacts \
+            --version "$VERSION" --tag "$TAG" \
+            --platform macos-arm64 --platform macos-x64

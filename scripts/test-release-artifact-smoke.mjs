@@ -14,7 +14,9 @@ import {
   parseReleaseTag,
   resolveReleaseTag,
   verifyDownloadedArtifacts,
+  verifyPublishedUpdaterArtifacts,
 } from "./release-artifact-smoke.mjs";
+import { PLATFORMS, RELEASE_DOWNLOAD_BASE_URL } from "./release-assets.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -262,6 +264,222 @@ test("artifact verification rejects tampered files, version mismatches, missing 
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const TEST_KEYS = crypto.generateKeyPairSync("ed25519");
+const TEST_KEY_ID = Buffer.from("0102030405060708", "hex");
+const TEST_PUBLIC_KEY = (() => {
+  const raw = TEST_KEYS.publicKey.export({ format: "der", type: "spki" }).subarray(-32);
+  const packet = Buffer.concat([Buffer.from("Ed"), TEST_KEY_ID, raw]);
+  const text = [
+    "untrusted comment: minisign public key: 0102030405060708",
+    packet.toString("base64"),
+    "",
+  ].join("\n");
+  return Buffer.from(text).toString("base64");
+})();
+const ARM64_ARCHIVE = "ConsorsOffice-macos-arm64.app.tar.gz";
+const X64_ARCHIVE = "ConsorsOffice-macos-x64.app.tar.gz";
+
+function signUpdaterFixture(version, file, message, { privateKey = TEST_KEYS.privateKey, keyId = TEST_KEY_ID } = {}) {
+  const digest = crypto.createHash("blake2b512").update(message).digest();
+  const signature = crypto.sign(null, digest, privateKey);
+  const packet = Buffer.concat([Buffer.from("ED"), keyId, signature]);
+  const trustedComment = `timestamp:1700000000\tfile:${file}\tversion:${version}`;
+  const globalSignature = crypto.sign(null, Buffer.concat([signature, Buffer.from(trustedComment, "utf8")]), privateKey);
+  const text = [
+    "untrusted comment: signature from updater key",
+    packet.toString("base64"),
+    `trusted comment: ${trustedComment}`,
+    globalSignature.toString("base64"),
+    "",
+  ].join("\n");
+  return Buffer.from(text).toString("base64");
+}
+
+function writeUpdaterFixture({ version = "0.3.0", manifestEdit } = {}) {
+  const dir = tempDir();
+  const archives = new Map([
+    [ARM64_ARCHIVE, Buffer.from("macos-arm64-archive")],
+    [X64_ARCHIVE, Buffer.from("macos-x64-archive")],
+  ]);
+  const signatures = new Map();
+  for (const [name, message] of archives) {
+    const sig = signUpdaterFixture(version, name, message);
+    signatures.set(name, sig);
+    fs.writeFileSync(path.join(dir, name), message);
+    fs.writeFileSync(path.join(dir, `${name}.sig`), `${sig}\n`);
+  }
+  const platforms = {};
+  for (const platform of Object.values(PLATFORMS)) {
+    for (const asset of platform.assets) {
+      if (!asset.signed) continue;
+      const signature = signatures.get(asset.name) ?? signatures.get(ARM64_ARCHIVE);
+      for (const key of asset.updater) {
+        platforms[key] = { url: `${RELEASE_DOWNLOAD_BASE_URL}/v${version}/${asset.name}`, signature };
+      }
+    }
+  }
+  const manifest = {
+    version,
+    notes: `ConsorsOffice v${version}`,
+    pub_date: "2026-12-24T00:00:00.000Z",
+    platforms,
+  };
+  if (manifestEdit) manifestEdit(manifest);
+  const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
+  fs.writeFileSync(path.join(dir, MANIFEST_FILE), manifestText);
+  const lines = [
+    ...[...archives.keys()].flatMap((name) => [
+      `${sha256(fs.readFileSync(path.join(dir, name)))}  ${name}`,
+      `${sha256(fs.readFileSync(path.join(dir, `${name}.sig`)))}  ${name}.sig`,
+    ]),
+    `${sha256(manifestText)}  ${MANIFEST_FILE}`,
+  ];
+  fs.writeFileSync(path.join(dir, SUMS_FILE), `${lines.join("\n")}\n`);
+  return { dir, archives, signatures };
+}
+
+test("the scheduled macOS updater job verifies published minisign signatures and manifest entries", () => {
+  const workflow = read(".github/workflows/release-artifact-smoke.yml");
+  const job = workflow.slice(workflow.indexOf("  macos-updater-verify:"));
+  assert.ok(job.length > 0, "release-artifact-smoke.yml has the macOS updater job");
+  assert.match(job, /needs: resolve/);
+  assert.match(job, /runs-on: macos-15/);
+  assert.match(job, /timeout-minutes: 20/);
+  for (const pattern of [
+    "ConsorsOffice-macos-arm64.app.tar.gz",
+    "ConsorsOffice-macos-arm64.app.tar.gz.sig",
+    "ConsorsOffice-macos-x64.app.tar.gz",
+    "ConsorsOffice-macos-x64.app.tar.gz.sig",
+    "SHA256SUMS.txt",
+    "latest.json",
+  ]) {
+    assert.ok(job.includes(`--pattern "${pattern}"`), `downloads ${pattern}`);
+  }
+  assert.match(job, /release-artifact-smoke\.mjs verify-updater --dir release-artifacts/);
+  assert.match(job, /--version "\$VERSION" --tag "\$TAG"/);
+  assert.match(job, /--platform macos-arm64 --platform macos-x64/);
+  assert.doesNotMatch(job, /continue-on-error/, "a signature or manifest failure fails the job");
+});
+
+test("published updater verification checks checksums, manifest fields and minisign signatures", async () => {
+  const { dir } = writeUpdaterFixture();
+  try {
+    const results = await verifyPublishedUpdaterArtifacts({
+      dir,
+      version: "0.3.0",
+      tag: "v0.3.0",
+      platformIds: ["macos-arm64", "macos-x64"],
+      publicKey: TEST_PUBLIC_KEY,
+    });
+    const sorted = (values) => [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    assert.deepEqual(
+      sorted(results.map((entry) => entry.name)),
+      sorted([ARM64_ARCHIVE, `${ARM64_ARCHIVE}.sig`, MANIFEST_FILE, X64_ARCHIVE, `${X64_ARCHIVE}.sig`]),
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("published updater verification rejects tampered packages, signatures and manifest fields", async () => {
+  const verify = (dir, overrides = {}) =>
+    verifyPublishedUpdaterArtifacts({
+      dir,
+      version: "0.3.0",
+      tag: "v0.3.0",
+      platformIds: ["macos-arm64", "macos-x64"],
+      publicKey: TEST_PUBLIC_KEY,
+      ...overrides,
+    });
+
+  const tamperedDigest = writeUpdaterFixture();
+  try {
+    fs.appendFileSync(path.join(tamperedDigest.dir, ARM64_ARCHIVE), "tampered");
+    await assert.rejects(() => verify(tamperedDigest.dir), /does not match downloaded file/);
+  } finally {
+    fs.rmSync(tamperedDigest.dir, { recursive: true, force: true });
+  }
+
+  const tamperedSignature = writeUpdaterFixture();
+  try {
+    const archive = path.join(tamperedSignature.dir, ARM64_ARCHIVE);
+    fs.appendFileSync(archive, "tampered");
+    const sumsPath = path.join(tamperedSignature.dir, SUMS_FILE);
+    const sums = fs
+      .readFileSync(sumsPath, "utf8")
+      .replace(`${sha256("macos-arm64-archive")}  ${ARM64_ARCHIVE}`, `${sha256(fs.readFileSync(archive))}  ${ARM64_ARCHIVE}`);
+    fs.writeFileSync(sumsPath, sums);
+    await assert.rejects(() => verify(tamperedSignature.dir), /signature verification failed/);
+  } finally {
+    fs.rmSync(tamperedSignature.dir, { recursive: true, force: true });
+  }
+
+  const wrongTag = writeUpdaterFixture();
+  try {
+    await assert.rejects(() => verify(wrongTag.dir, { tag: "v0.3.1", version: "0.3.0" }), /does not match version/);
+  } finally {
+    fs.rmSync(wrongTag.dir, { recursive: true, force: true });
+  }
+
+  const wrongUrl = writeUpdaterFixture({
+    manifestEdit: (manifest) => {
+      manifest.platforms["darwin-aarch64-app"].url = `${RELEASE_DOWNLOAD_BASE_URL}/v0.3.0/${X64_ARCHIVE}`;
+    },
+  });
+  try {
+    await assert.rejects(() => verify(wrongUrl.dir), /platform 'darwin-aarch64-app' url is .*ConsorsOffice-macos-x64/);
+  } finally {
+    fs.rmSync(wrongUrl.dir, { recursive: true, force: true });
+  }
+
+  const missingPlatform = writeUpdaterFixture({
+    manifestEdit: (manifest) => {
+      delete manifest.platforms["darwin-x86_64"];
+    },
+  });
+  try {
+    await assert.rejects(() => verify(missingPlatform.dir), /missing keys: darwin-x86_64/);
+  } finally {
+    fs.rmSync(missingPlatform.dir, { recursive: true, force: true });
+  }
+
+  const wrongSignature = writeUpdaterFixture();
+  try {
+    const other = crypto.generateKeyPairSync("ed25519");
+    const manifestPath = path.join(wrongSignature.dir, MANIFEST_FILE);
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    manifest.platforms["darwin-aarch64"].signature = signUpdaterFixture(
+      "0.3.0",
+      ARM64_ARCHIVE,
+      Buffer.from("macos-arm64-archive"),
+      { privateKey: other.privateKey, keyId: TEST_KEY_ID },
+    );
+    const text = `${JSON.stringify(manifest, null, 2)}\n`;
+    fs.writeFileSync(manifestPath, text);
+    const sumsPath = path.join(wrongSignature.dir, SUMS_FILE);
+    const sums = fs.readFileSync(sumsPath, "utf8").split("\n");
+    const updated = sums.map((line) => (line.endsWith(`  ${MANIFEST_FILE}`) ? `${sha256(text)}  ${MANIFEST_FILE}` : line));
+    fs.writeFileSync(sumsPath, updated.join("\n"));
+    await assert.rejects(
+      () => verify(wrongSignature.dir),
+      /platform 'darwin-aarch64' signature does not match ConsorsOffice-macos-arm64\.app\.tar\.gz\.sig/,
+    );
+  } finally {
+    fs.rmSync(wrongSignature.dir, { recursive: true, force: true });
+  }
+
+  const wrongVersion = writeUpdaterFixture({
+    manifestEdit: (manifest) => {
+      manifest.version = "0.3.1";
+    },
+  });
+  try {
+    await assert.rejects(() => verify(wrongVersion.dir), /version is '0\.3\.1', expected '0\.3\.0'/);
+  } finally {
+    fs.rmSync(wrongVersion.dir, { recursive: true, force: true });
   }
 });
 

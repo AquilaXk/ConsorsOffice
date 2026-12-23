@@ -337,6 +337,11 @@ jobs:
       - name: Stage the macOS .dmg and the signed updater archive under their fixed names
         run: node scripts/release-assets.mjs stage "$PLATFORM" dist
 
+      - name: Verify the staged macOS updater signature and manifest entry
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/release-assets.mjs verify-platform "$PLATFORM" dist "$VERSION"
+
       - name: Upload macOS release artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -456,6 +461,12 @@ jobs:
         shell: bash
         run: node scripts/release-assets.mjs stage windows-x64 dist
 
+      - name: Verify the staged Windows updater signature and manifest entry
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/release-assets.mjs verify-platform windows-x64 dist "$VERSION"
+
       - name: Smoke test the NSIS installer lifecycle (silent install, launch, associations, silent uninstall)
         timeout-minutes: 8
         shell: pwsh
@@ -545,6 +556,12 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
         run: node scripts/release-assets.mjs stage "$PLATFORM" dist
+
+      - name: Verify the staged Linux updater signatures and manifest entries
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/release-assets.mjs verify-platform "$PLATFORM" dist "$VERSION"
 
       - name: Upload Linux release artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -668,6 +685,12 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: node scripts/release-assets.mjs manifest release-assets "$VERSION" "$TAG"
+
+      - name: Verify the written manifest entries and updater signatures
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: node scripts/release-assets.mjs verify release-assets "$VERSION" "$TAG"
 
       # Fails unless release-assets holds exactly the release files (the assets, the macOS updater
       # archive, the signatures and latest.json); then writes the one combined SHA256SUMS.txt.

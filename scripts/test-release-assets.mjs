@@ -16,7 +16,9 @@ import {
   signedVersion,
   stageAssets,
   SUMS_FILE,
+  verifyManifest,
   verifyReleaseVersions,
+  verifyStagedPlatform,
   workspaceVersion,
   writeChecksums,
   writeManifest,
@@ -421,6 +423,161 @@ test("the tag, the workspace app version and the manifest version agree", () => 
   assert.match(workspaceVersion(), /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 });
 
+test("the staged platform gate verifies each updater signature and the manifest entries it will publish", () => {
+  const root = tempDir();
+  const out = path.join(root, "dist");
+  fakeBundles(root, "macos-arm64", { macos: ["ConsorsOffice.app.tar.gz"] }, { signedFor: "1.2.3" });
+  stageAssets("macos-arm64", root, out);
+  const entries = verifyStagedPlatform("macos-arm64", out, "1.2.3", { publicKey: TEST_PUBLIC_KEY });
+  assert.deepEqual(entries, [
+    {
+      asset: "ConsorsOffice-macos-arm64.app.tar.gz",
+      url: `${RELEASE_DOWNLOAD_BASE_URL}/v1.2.3/ConsorsOffice-macos-arm64.app.tar.gz`,
+      keys: ["darwin-aarch64", "darwin-aarch64-app"],
+      signature: fs.readFileSync(path.join(out, "ConsorsOffice-macos-arm64.app.tar.gz.sig"), "utf8"),
+    },
+  ]);
+});
+
+test("the staged platform gate rejects a tampered, unsigned, wrong-version or missing package", () => {
+  const tampered = tempDir();
+  fakeBundles(tampered, "macos-x64", { macos: ["ConsorsOffice.app.tar.gz"] }, { signedFor: "1.2.3" });
+  stageAssets("macos-x64", tampered, path.join(tampered, "dist"));
+  fs.appendFileSync(path.join(tampered, "dist", "ConsorsOffice-macos-x64.app.tar.gz"), "tampered");
+  assert.throws(
+    () => verifyStagedPlatform("macos-x64", path.join(tampered, "dist"), "1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /signature verification failed/,
+  );
+
+  const unsigned = tempDir();
+  fakeBundles(unsigned, "macos-arm64", { macos: ["ConsorsOffice.app.tar.gz"] }, { signedFor: "1.2.3" });
+  stageAssets("macos-arm64", unsigned, path.join(unsigned, "dist"));
+  fs.rmSync(path.join(unsigned, "dist", "ConsorsOffice-macos-arm64.app.tar.gz.sig"));
+  assert.throws(
+    () => verifyStagedPlatform("macos-arm64", path.join(unsigned, "dist"), "1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /the signature of ConsorsOffice-macos-arm64\.app\.tar\.gz is missing/,
+  );
+
+  const wrongVersion = tempDir();
+  fakeBundles(wrongVersion, "macos-arm64", { macos: ["ConsorsOffice.app.tar.gz"] }, { signedFor: "1.2.2" });
+  stageAssets("macos-arm64", wrongVersion, path.join(wrongVersion, "dist"));
+  assert.throws(
+    () => verifyStagedPlatform("macos-arm64", path.join(wrongVersion, "dist"), "1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /was made for version 1\.2\.2, not 1\.2\.3/,
+  );
+
+  const missing = tempDir();
+  fakeBundles(missing, "macos-arm64", { macos: ["ConsorsOffice.app.tar.gz"] }, { signedFor: "1.2.3" });
+  stageAssets("macos-arm64", missing, path.join(missing, "dist"));
+  fs.rmSync(path.join(missing, "dist", "ConsorsOffice-macos-arm64.dmg"));
+  assert.throws(
+    () => verifyStagedPlatform("macos-arm64", path.join(missing, "dist"), "1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /ConsorsOffice-macos-arm64\.dmg is missing/,
+  );
+});
+
+test("the written manifest gate verifies version, platforms, URLs, signatures and package bytes", () => {
+  const dir = stagedRelease("1.2.3");
+  writeManifest(dir, "1.2.3", new Date("2026-12-24T00:00:00.000Z"), manifestOptions);
+  const manifest = verifyManifest(dir, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY });
+  assert.equal(manifest.version, "1.2.3");
+  assert.equal(Object.keys(manifest.platforms).length, 10);
+  assert.doesNotThrow(() =>
+    verifyManifest(dir, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY, platformIds: ["macos-arm64", "macos-x64"] }),
+  );
+});
+
+test("the written manifest gate rejects wrong version, tag, platform keys, URLs and signature fields", () => {
+  const fresh = () => {
+    const dir = stagedRelease("1.2.3");
+    writeManifest(dir, "1.2.3", new Date("2026-12-24T00:00:00.000Z"), manifestOptions);
+    return dir;
+  };
+  const editManifest = (dir, edit) => {
+    const file = path.join(dir, MANIFEST_FILE);
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    edit(manifest);
+    fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+  };
+
+  const wrongVersion = fresh();
+  assert.throws(
+    () => verifyManifest(wrongVersion, "1.2.4", "v1.2.4", { publicKey: TEST_PUBLIC_KEY }),
+    /latest\.json version is '1\.2\.3', expected '1\.2\.4'/,
+  );
+  const wrongTag = fresh();
+  assert.throws(
+    () => verifyManifest(wrongTag, "1.2.3", "v1.2.4", { publicKey: TEST_PUBLIC_KEY }),
+    /release tag v1\.2\.4 does not match version 1\.2\.3/,
+  );
+
+  const missingKey = fresh();
+  editManifest(missingKey, (manifest) => delete manifest.platforms["darwin-aarch64-app"]);
+  assert.throws(
+    () => verifyManifest(missingKey, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /platform keys mismatch \(missing keys: darwin-aarch64-app\)/,
+  );
+
+  const wrongUrl = fresh();
+  editManifest(wrongUrl, (manifest) => {
+    manifest.platforms["darwin-aarch64-app"].url = `${RELEASE_DOWNLOAD_BASE_URL}/v1.2.3/ConsorsOffice-macos-x64.app.tar.gz`;
+  });
+  assert.throws(
+    () => verifyManifest(wrongUrl, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /platform 'darwin-aarch64-app' url is .*ConsorsOffice-macos-x64.*expected .*ConsorsOffice-macos-arm64/,
+  );
+
+  const malformed = fresh();
+  editManifest(malformed, (manifest) => {
+    manifest.platforms["darwin-x86_64-app"].signature = "not base64!";
+  });
+  assert.throws(
+    () => verifyManifest(malformed, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /platform 'darwin-x86_64-app' has malformed base64 signature/,
+  );
+
+  const wrongSignedVersion = fresh();
+  editManifest(wrongSignedVersion, (manifest) => {
+    manifest.platforms["darwin-x86_64-app"].signature = fakeSignature(
+      "1.2.2",
+      "ConsorsOffice-macos-x64.app.tar.gz",
+      fs.readFileSync(path.join(wrongSignedVersion, "ConsorsOffice-macos-x64.app.tar.gz")),
+    );
+  });
+  assert.throws(
+    () => verifyManifest(wrongSignedVersion, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /platform 'darwin-x86_64-app' signature targets '1\.2\.2', expected '1\.2\.3'/,
+  );
+
+  const wrongSignature = fresh();
+  editManifest(wrongSignature, (manifest) => {
+    manifest.platforms["darwin-aarch64"].signature = fakeSignature(
+      "1.2.3",
+      "ConsorsOffice-macos-arm64.app.tar.gz",
+      fs.readFileSync(path.join(wrongSignature, "ConsorsOffice-macos-arm64.app.tar.gz")),
+    );
+  });
+  assert.throws(
+    () =>
+      verifyManifest(wrongSignature, "1.2.3", "v1.2.3", {
+        publicKey: TEST_PUBLIC_KEY,
+        platformIds: ["macos-arm64"],
+      }),
+    /platform 'darwin-aarch64' signature does not match ConsorsOffice-macos-arm64\.app\.tar\.gz\.sig/,
+  );
+
+  const tampered = fresh();
+  fs.appendFileSync(path.join(tampered, "ConsorsOffice-macos-x64.app.tar.gz"), "tampered");
+  assert.throws(
+    () =>
+      verifyManifest(tampered, "1.2.3", "v1.2.3", {
+        publicKey: TEST_PUBLIC_KEY,
+        platformIds: ["macos-x64"],
+      }),
+    /signature verification failed/,
+  );
+});
+
 test("a signature with a trailing newline is stored without it", () => {
   const dir = stagedRelease("1.2.3");
   const file = path.join(dir, "ConsorsOffice-linux-x64.deb.sig");
@@ -551,10 +708,40 @@ test("a run without the signing key fails before any build, publishing or not", 
 test("the publish job writes latest.json before the checksums and uploads everything in release-assets", () => {
   const publish = workflow.slice(workflow.indexOf("  publish-release:"));
   const manifest = publish.indexOf("release-assets.mjs manifest release-assets");
+  const verify = publish.indexOf("release-assets.mjs verify release-assets");
   const checksums = publish.indexOf("release-assets.mjs checksums release-assets");
   const upload = publish.indexOf("FILES=(release-assets/*)");
-  assert.ok(manifest > 0 && manifest < checksums && checksums < upload);
-  assert.match(publish, /manifest release-assets "\$VERSION"/);
+  assert.ok(manifest > 0 && manifest < verify && verify < checksums && checksums < upload);
+  assert.match(publish, /manifest release-assets "\$VERSION" "\$TAG"/);
+  assert.match(publish, /verify release-assets "\$VERSION" "\$TAG"/);
+});
+
+test("every release build verifies its staged updater signature and manifest entry before upload", () => {
+  const jobText = (name) => {
+    const start = workflow.indexOf(`\n  ${name}:\n`);
+    assert.ok(start >= 0, `job ${name} exists`);
+    const rest = workflow.slice(start + 1);
+    const next = rest.slice(1).search(/\n  [a-z][\w-]*:\n/);
+    return next < 0 ? rest : rest.slice(0, next + 1);
+  };
+  for (const [jobName, platform] of [
+    ["release-macos", '"$PLATFORM"'],
+    ["build-windows-release", "windows-x64"],
+    ["build-linux-release", '"$PLATFORM"'],
+  ]) {
+    const job = jobText(jobName);
+    const stage = job.indexOf("release-assets.mjs stage");
+    const verifyStep = `release-assets.mjs verify-platform ${platform} dist "$VERSION"`;
+    const verify = job.indexOf(verifyStep);
+    const upload = job.indexOf("- name: Upload ");
+    assert.ok(stage > 0, `${jobName} stages its release files`);
+    assert.ok(verify > stage, `${jobName} verifies the staged updater signature after staging`);
+    assert.ok(upload > verify, `${jobName} verifies before uploading the artifacts`);
+  }
+  const macos = workflow.slice(workflow.indexOf("  release-macos:"), workflow.indexOf("  build-windows-release:"));
+  const verifyStep = macos.slice(macos.indexOf("Verify the staged macOS updater signature and manifest entry"));
+  assert.match(verifyStep, /VERSION: \$\{\{ needs\.prepare\.outputs\.version \}\}/);
+  assert.match(verifyStep, /run: node scripts\/release-assets\.mjs verify-platform "\$PLATFORM" dist "\$VERSION"/);
 });
 
 test("the tag, the app version and latest.json agree, so an updated app finds nothing newer", () => {

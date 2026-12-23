@@ -155,7 +155,7 @@ test("Slice 2: Design system icons, token SVGs, BASE/BOARD custom selects, and c
 
   // Page setup, table property and marker SVGs use CSS tokens, no hex colors
   const dlgSvgMatches = [...html.matchAll(/<span class="icon-radio-icon">(<svg[\s\S]*?<\/svg>)<\/span>/g)].map((m) => m[1]);
-  assert.equal(dlgSvgMatches.length, 15);
+  assert.equal(dlgSvgMatches.length, 18);
   for (const svg of dlgSvgMatches) {
     assert.equal(/#[0-9a-fA-F]{3,6}\b/.test(svg), false, "SVG uses design tokens, not literal hex");
   }

@@ -73,7 +73,7 @@
     const byId = (id) => document.getElementById(id);
     const state = {
       env: env0, list: "current", picked: "", sort: "author", query: "",
-      editing: null, editingList: "current", afterSave: null, place: null, field: null,
+      editing: null, editingList: "current", afterSave: null, place: null, field: null, values: {},
     };
     const listOf = () => C().listOf(state.env.editor);
     const sourceOfPicked = () => activeSources().find((s) => s.tag === state.picked) ?? null;
@@ -197,11 +197,21 @@
 
     // A typed value with each run of white space (a pasted tab or line break) as one space: the engine refuses control characters.
     const typed = (id) => kit.val(id).replaceAll(/\s+/g, " ").trim();
-    const typedFields = () => Object.fromEntries(M().typeOf(kit.val("doc-src-type")).fields.map((name) => [name, typed("doc-src-f-" + name)]));
+    const allFieldNames = () => Object.keys(M().FIELD_LABELS);
 
-    // The fields the form shows for a type, the values already typed kept.
-    function paintFields(values) {
-      const rows = M().typeOf(kit.val("doc-src-type")).fields.map((name) => {
+    // Reads the inputs on screen into the form's values so a change of type or of 모든 참고 문헌 필드 표시 keeps what was typed.
+    function collectFields() {
+      for (const name of allFieldNames()) {
+        const input = byId("doc-src-f-" + name);
+        if (input) state.values[name] = input.value;
+      }
+      return state.values;
+    }
+
+    // The fields the form shows for a type (or every field with 모든 참고 문헌 필드 표시), the values already typed kept.
+    function paintFields() {
+      const names = kit.checked("doc-src-show-all") ? allFieldNames() : M().typeOf(kit.val("doc-src-type")).fields;
+      const rows = names.map((name) => {
         const row = document.createElement("div");
         row.className = "dialog-row";
         const label = document.createElement("label");
@@ -209,7 +219,7 @@
         label.htmlFor = "doc-src-f-" + name;
         label.textContent = M().FIELD_LABELS[name];
         const input = document.createElement("input");
-        Object.assign(input, { id: "doc-src-f-" + name, className: "dialog-text-input", type: "text", value: values[name] ?? "" });
+        Object.assign(input, { id: "doc-src-f-" + name, className: "dialog-text-input", type: "text", value: state.values[name] ?? "" });
         input.setAttribute("autocomplete", "off");
         row.appendChild(label);
         row.appendChild(input);
@@ -220,11 +230,13 @@
 
     function openForm(source) {
       state.editing = source;
+      state.values = { ...(source?.fields ?? {}) };
       byId("doc-src-type").replaceChildren(...M().TYPES.map((t) => Object.assign(document.createElement("option"), { value: t.id, textContent: t.label })));
       kit.setSelect("doc-src-type", source?.type ?? "Book");
       kit.setVal("doc-src-authors", source ? M().authorsToText(source) : "");
       kit.setVal("doc-src-tag", source?.tag ?? "");
-      paintFields(source?.fields ?? {});
+      kit.setChecked("doc-src-show-all", false);
+      paintFields();
       kit.note("doc-src-status", "");
       kit.openDialog("doc-source-dialog");
       focusIn("doc-source-dialog", "#doc-src-authors");
@@ -232,7 +244,11 @@
 
     // The source of the form as the model keeps it, or `{ error }` (the message keeps the form open).
     function sourceOfForm(current, master) {
-      const fields = Object.fromEntries(Object.entries(typedFields()).filter(([, value]) => value));
+      const fields = Object.fromEntries(
+        Object.entries(collectFields())
+          .map(([name, value]) => [name, String(value ?? "").replaceAll(/\s+/g, " ").trim()])
+          .filter(([, value]) => value)
+      );
       const authors = M().authorsFromText(typed("doc-src-authors"));
       if (!fields.Title && authors.length === 0) return { error: MSG_EMPTY };
       if (Object.values(fields).some((v) => Array.from(v).length > M().MAX_FIELD_CHARS)) return { error: MSG_LONG };
@@ -317,6 +333,15 @@
 
     // ---- 새 자리 표시자 추가
 
+    function openPlaceholderDialog(place) {
+      // The place is kept: a closed dialog can leave the caret elsewhere.
+      state.place = place;
+      kit.setVal("doc-placeholder-name", "");
+      kit.note("doc-placeholder-status", "");
+      kit.openDialog("doc-placeholder-dialog");
+      focusIn("doc-placeholder-dialog", "#doc-placeholder-name");
+    }
+
     function openPlaceholder(e) {
       state.env = e;
       const range = e.runs.currentRange();
@@ -325,12 +350,7 @@
         if (feedback) feedback.textContent = MSG_NO_PLACE;
         return;
       }
-      // The place is kept: a closed dialog can leave the caret elsewhere.
-      state.place = range.cloneRange?.() ?? range;
-      kit.setVal("doc-placeholder-name", "");
-      kit.note("doc-placeholder-status", "");
-      kit.openDialog("doc-placeholder-dialog");
-      focusIn("doc-placeholder-dialog", "#doc-placeholder-name");
+      openPlaceholderDialog(range.cloneRange?.() ?? range);
     }
 
     function savePlaceholder() {
@@ -380,7 +400,20 @@
 
     const on = (id, handler) => byId(id)?.addEventListener("click", handler);
     on("btn-doc-src-ok", saveForm);
-    byId("doc-src-type")?.addEventListener("change", () => paintFields(typedFields()));
+    byId("doc-src-type")?.addEventListener("change", () => {
+      collectFields();
+      paintFields();
+    });
+    byId("doc-src-show-all")?.addEventListener("change", () => {
+      collectFields();
+      paintFields();
+    });
+    on("btn-doc-cite-placeholder", () => {
+      const place = state.place;
+      if (!state.env?.editor?.contains?.(place?.endContainer ?? null)) return kit.note("doc-cite-status", MSG_NO_PLACE);
+      kit.closeDialog("doc-cite-dialog");
+      openPlaceholderDialog(place);
+    });
     on("btn-doc-cite-new", () => {
       state.editingList = "current";
       state.afterSave = (tag) => C().insertCitation(state.env, tag, state.place);

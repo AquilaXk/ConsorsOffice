@@ -252,7 +252,6 @@
     function useExample(ex) {
       const inputEl = byId("copilot-input");
       if (!inputEl) return;
-      preferredMode = ASK_ONLY_MODULES.has(getActiveModule()) ? "ask" : "edit";
       composerSlashCtrl?.closeMenu?.();
       preferredMode = "edit";
       inputEl.value = ex.prompt;

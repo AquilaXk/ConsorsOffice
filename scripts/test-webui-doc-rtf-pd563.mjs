@@ -76,7 +76,7 @@ test("선택하여 붙여넣기 lists RTF and pastes its formatting through the 
   t.userClick(studioItem(t.document, "paste-special"));
   await flushAsyncTurns(24);
   assert.equal(t.document.getElementById("doc-paste-special-dialog").open, true);
-  assert.deepEqual(options(t), ["서식 있는 텍스트(RTF)", "서식 없는 텍스트"]);
+  assert.deepEqual(options(t), ["서식 있는 텍스트(RTF)", "서식 없는 텍스트", "그림"]);
   t.userClick(t.document.getElementById("btn-doc-ps-ok"));
   await flushAsyncTurns(24);
   assert.equal(t.document.getElementById("doc-paste-special-dialog").open, false);
@@ -99,19 +99,19 @@ test("선택하여 붙여넣기 lists RTF and pastes its formatting through the 
 test("HTML and RTF on the clipboard are both listed, HTML first", async () => {
   const t = await openWith({ "text/html": "<p>HTML</p>", "text/rtf": RTF, "text/plain": "글" });
   await t.run("paste-special");
-  assert.deepEqual(options(t), ["HTML 형식", "서식 있는 텍스트(RTF)", "서식 없는 텍스트"]);
+  assert.deepEqual(options(t), ["HTML 형식", "서식 있는 텍스트(RTF)", "서식 없는 텍스트", "그림"]);
 });
 
 test("RTF without text in it is not listed, and RTF over the limits falls back to the plain text", async () => {
   const empty = await openWith({ "text/rtf": String.raw`{\rtf1\ansi{\pict\pngblip 89504e47}}`, "text/plain": "글" });
   await empty.run("paste-special");
-  assert.deepEqual(options(empty), ["서식 없는 텍스트"]);
+  assert.deepEqual(options(empty), ["서식 없는 텍스트", "그림"]);
   const R = empty.host.__CONSORSOFFICE_DOC_RTF__;
   assert.equal(R.rtfToHtml("{\\rtf1 " + "x".repeat(R.LIMITS.MAX_RTF_CHARS)), "");
   assert.equal(R.rtfToHtml("{\\rtf1 hello}", { maxHtmlChars: 4 }), "");
   const huge = await openWith({ "text/rtf": "{\\rtf1 " + "a".repeat(R.LIMITS.MAX_RTF_CHARS), "text/plain": "글" });
   await huge.run("paste-special");
-  assert.deepEqual(options(huge), ["서식 없는 텍스트"]);
+  assert.deepEqual(options(huge), ["서식 없는 텍스트", "그림"]);
   huge.document.getElementById("doc-ps-format").value = "text";
   huge.userClick(huge.document.getElementById("btn-doc-ps-ok"));
   await flushAsyncTurns(24);

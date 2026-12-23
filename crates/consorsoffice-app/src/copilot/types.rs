@@ -532,9 +532,15 @@ impl CopilotRunRequest {
     pub fn vision_images(&self) -> &[ImageInput] {
         if super::providers::supports_vision(self.provider.kind, &self.provider.model) {
             &self.images
+        } else {
+            &[]
+        }
+    }
+
     pub fn images_dropped(&self) -> bool {
         !self.images.is_empty()
             && !super::providers::supports_vision(self.provider.kind, &self.provider.model)
+    }
     /// 질문 모드이거나 편집 연산이 없는 모듈(`PDF`)이면 모델이 돌려준 연산은 전부 버린다.
     pub fn is_read_only(&self) -> bool {
         self.mode == CopilotMode::Ask

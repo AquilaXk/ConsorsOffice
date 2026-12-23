@@ -1,8 +1,9 @@
 (function (host) {
   "use strict";
 
-  // How a style writes a citation in the text and an entry of the bibliography (PD-457). The styles are APA (7th), MLA (9th),
-  // Chicago (17th, author-date) and IEEE; the rules are the publication manuals' (facts of punctuation and order, not code).
+  // How a style writes a citation in the text and an entry of the bibliography (PD-457, PD-553). The styles are APA (7th),
+  // MLA (9th), Chicago (17th, author-date) and IEEE, plus GOST, ISO 690, GB/T 7714, Harvard, SIST 02 and Turabian; the rules
+  // are the publication manuals' (facts of punctuation and order, not code).
   // Reuse (구현 원칙): (1) the engines that read CSL styles (the JavaScript processor is CPAL or AGPL, the Rust one MPL-2.0) and the
   // styles themselves (CC BY-SA 3.0) are not licenses this repository takes (`scripts/verify-licenses.mjs`); (2) `Intl.Collator`
   // of the platform sorts; (3) the rules are written here, one function a style and one entry template per source type.
@@ -255,12 +256,87 @@
     }
   }
 
+  // ---- the additional styles of the style list: GOST, ISO 690, GB/T 7714, Harvard, SIST 02 and Turabian (PD-553)
+
+  function citeIso690(source, edit = {}) {
+    const who = authorName(source, edit, (names) => names[0] ?? "");
+    const year = edit.hideYear ? "" : source.fields.Year ?? NO_DATE;
+    const page = edit.page ? "p. " + edit.page : "";
+    return "(" + [who, year, page].filter(Boolean).join(", ") + ")";
+  }
+
+  const citeHarvard = citeIso690;
+  const citeSist02 = citeIso690;
+
+  function entryGeneric(source, { quote = "", container = true } = {}) {
+    const lead = source.corporate || source.authors.map((p) => inverted(p, false)).join(", ");
+    const year = f(source, "Year") || NO_DATE;
+    const title = f(source, "Title");
+    const citedTitle = quote ? quote + title + quote : italic(title);
+    const containerTitle = f(source, "JournalName") || f(source, "BookTitle") || f(source, "PeriodicalTitle") || f(source, "ConferenceName") || f(source, "InternetSiteTitle");
+    const volume = [f(source, "Volume") ? "vol. " + f(source, "Volume") : "", f(source, "Issue") ? "no. " + f(source, "Issue") : "", f(source, "Pages") ? "pp. " + f(source, "Pages") : ""].filter(Boolean).join(", ");
+    const place = [f(source, "City"), f(source, "Publisher") || f(source, "Institution")].filter(Boolean).join(": ");
+    const parts = [];
+    if (lead) parts.push(lead + " (" + year + ").");
+    else parts.push("(" + year + ").");
+    parts.push(citedTitle + ".");
+    if (container && containerTitle) parts.push(italic(containerTitle) + (volume ? ", " + volume : "") + ".");
+    if (place) parts.push(place + ".");
+    if (f(source, "URL")) parts.push(f(source, "URL") + ".");
+    return parts.join(" ");
+  }
+
+  const entryIso690 = (source) => entryGeneric(source, { quote: "" });
+  const entryHarvard = (source) => {
+    const lead = source.corporate || source.authors.map((p) => inverted(p, false)).join(", ");
+    const year = f(source, "Year") || NO_DATE;
+    const title = f(source, "Title");
+    const containerTitle = f(source, "JournalName") || f(source, "BookTitle") || f(source, "PeriodicalTitle") || f(source, "ConferenceName");
+    const volume = [f(source, "Volume") ? "vol. " + f(source, "Volume") : "", f(source, "Issue") ? "no. " + f(source, "Issue") : "", f(source, "Pages") ? "pp. " + f(source, "Pages") : ""].filter(Boolean).join(", ");
+    const place = [f(source, "City"), f(source, "Publisher")].filter(Boolean).join(": ");
+    const head = (lead ? lead + " " : "") + "(" + year + ")";
+    const body = containerTitle
+      ? "'" + title + "', " + italic(containerTitle) + (volume ? ", " + volume : "") + "."
+      : italic(title) + "." + (place ? " " + place + "." : "");
+    return (head + " " + body).trim();
+  };
+  const entrySist02 = (source) => entryGeneric(source, { quote: "" });
+  const entryTurabian = entryChicago;
+
+  function entryGost(source) {
+    const lead = source.corporate || source.authors.map((p) => inverted(p, false)).join(", ");
+    const year = f(source, "Year");
+    const title = f(source, "Title");
+    const place = [f(source, "City"), f(source, "Publisher") || f(source, "Institution")].filter(Boolean).join(" : ");
+    const pages = f(source, "Pages");
+    return [lead, italic(title) + ".", [place, year].filter(Boolean).join(", ") + ".", pages ? pages + " p." : ""].filter(Boolean).join(" ");
+  }
+
+  function entryGb7714(source) {
+    const lead = source.corporate || source.authors.map((p) => natural(p, true)).join(", ");
+    const year = f(source, "Year");
+    const title = f(source, "Title");
+    const type = source.type === "JournalArticle" ? "J" : source.type === "BookSection" ? "M" : source.type === "ConferenceProceedings" ? "C" : source.type === "Report" ? "R" : source.type === "DocumentFromInternetSite" || source.type === "InternetSite" ? "EB/OL" : "M";
+    const container = f(source, "JournalName") || f(source, "BookTitle") || f(source, "ConferenceName") || f(source, "InternetSiteTitle");
+    const vol = f(source, "Volume") + (f(source, "Issue") ? "(" + f(source, "Issue") + ")" : "");
+    const pages = f(source, "Pages") ? ": " + f(source, "Pages") : "";
+    const place = [f(source, "City"), f(source, "Publisher")].filter(Boolean).join(": ");
+    return [lead ? lead + "." : "", title + "[" + type + "].", [container, year, vol].filter(Boolean).join(", ") + pages + ".", place ? place + "." : "", f(source, "URL")].filter(Boolean).join(" ");
+  }
+
   const BY_STYLE = {
     APA: { cite: citeApa, entry: entryApa },
     MLA: { cite: citeMla, entry: entryMla },
     Chicago: { cite: citeChicago, entry: entryChicago },
     IEEE: { cite: null, entry: entryIeee },
+    GOST: { cite: null, entry: entryGost, numeric: true },
+    ISO690: { cite: citeIso690, entry: entryIso690 },
+    GB7714: { cite: null, entry: entryGb7714, numeric: true },
+    Harvard: { cite: citeHarvard, entry: entryHarvard },
+    SIST02: { cite: citeSist02, entry: entrySist02 },
+    Turabian: { cite: citeChicago, entry: entryTurabian },
   };
+  const NUMERIC_STYLES = new Set(["IEEE", "GOST", "GB7714"]);
 
   // An entry cleaned of what empty fields leave: a doubled stop or comma, a space before a stop, an empty pair of marks.
   function tidy(text) {
@@ -277,7 +353,7 @@
   // The text a citation of `source` shows in `style`; `number` is the place of its entry for IEEE and `edit` the switches of
   // 인용 편집.
   function citation(source, style, number, edit) {
-    if (style === "IEEE") {
+    if (NUMERIC_STYLES.has(style)) {
       const page = M().cleanPage(edit?.page);
       return "[" + number + (page ? ", " + pageMark(page) : "") + "]";
     }
@@ -285,10 +361,10 @@
     return rule.cite(source, citeEdit(edit));
   }
 
-  // The entry of `source` in `style` as text with the italic marks; IEEE puts its number first.
+  // The entry of `source` in `style` as text with the italic marks; numeric styles put their number first.
   function entry(source, style, number) {
     const rule = BY_STYLE[style] ?? BY_STYLE.APA;
-    return (style === "IEEE" ? "[" + number + "] " : "") + tidy(rule.entry(source));
+    return (NUMERIC_STYLES.has(style) ? "[" + number + "] " : "") + tidy(rule.entry(source));
   }
 
   // The entry as `[{ text, italic }]` stretches for the DOM.
@@ -306,7 +382,7 @@
   // The sources in the order of the list of `style`: IEEE in the order they are cited (`cited` is the tags in that order), the
   // others by author (Korean collation), then year, then title.
   function order(sources, style, cited) {
-    if (style === "IEEE") {
+    if (NUMERIC_STYLES.has(style)) {
       const place = new Map(cited.map((tag, i) => [tag, i]));
       return [...sources].sort((a, b) => place.get(a.tag) - place.get(b.tag));
     }

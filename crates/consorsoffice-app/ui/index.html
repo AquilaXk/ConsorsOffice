@@ -130,6 +130,17 @@
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="print" role="menuitem" tabindex="-1"><span class="md-label">프린트…</span><span class="md-shortcut">Ctrl+P</span></div>
               <div class="md-sep"></div>
               <div class="md-item" data-kinds="DOC SHEET SLIDE" data-studio-menu-cmd="doc-options" role="menuitem" tabindex="-1"><span class="md-label">옵션</span></div>
+              <div class="md-sub" data-kinds="DOC SHEET SLIDE" role="menuitem" aria-haspopup="menu" tabindex="-1">
+                <span class="md-label">정보</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
+                <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="정보">
+                  <div class="md-sub" data-kinds="DOC SHEET SLIDE" role="menuitem" aria-haspopup="menu" tabindex="-1">
+                    <span class="md-label">문제 확인</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
+                    <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="문제 확인">
+                      <div class="md-item" data-kinds="DOC SHEET SLIDE" data-verify-act="a11y-check-legacy" role="menuitem" tabindex="-1"><span class="md-label">접근성 검사</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
               <div class="md-item" data-window-close="true" role="menuitem" tabindex="-1"><span class="md-label">닫기</span><span class="md-shortcut">Ctrl+W</span></div>
             </div>
           </div>
@@ -1434,7 +1445,7 @@
               <div class="md-item" data-kinds="DOC PAGES HWP SHEET SLIDE PDF" data-studio-menu-cmd="scrub-pii" role="menuitem" tabindex="-1"><span class="md-label">개인정보 스캔/마스킹</span></div>
               <div class="md-item" data-kinds="DOC PAGES HWP SHEET SLIDE PDF" data-studio-menu-cmd="review-verify" role="menuitem" tabindex="-1"><span class="md-label">문서 보안 검사</span></div>
               <div class="md-item" data-kinds="DOC PAGES SLIDE" data-verify-act="doc-inspect" role="menuitem" tabindex="-1"><span class="md-label">문서 검사…</span></div>
-              <div class="md-item" data-kinds="DOC SHEET SLIDE" data-verify-act="a11y-check" role="menuitem" tabindex="-1"><span class="md-label">접근성 검사</span></div>
+              <div class="md-item" data-kinds="DOC SHEET SLIDE" data-verify-act="a11y-check" role="menuitem" tabindex="-1"><span class="md-label">접근성 확인</span></div>
               <div class="md-sep"></div>
               <div class="md-item" data-kinds="DOC PAGES" data-studio-menu-cmd="review-track" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="md-icon"></span><span class="md-label">변경 내용 추적</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="review-accept" role="menuitem" tabindex="-1"><span class="md-label">변경 내용 수락</span></div>
@@ -3719,22 +3730,6 @@
           <button id="btn-doc-cite-ok" type="button" class="dialog-btn dialog-btn-primary">삽입(I)</button>
           <button id="btn-doc-cite-new" type="button" class="dialog-btn">새 원본 추가(N)…</button>
           <button id="btn-doc-cite-placeholder" type="button" class="dialog-btn">새 자리 표시자 추가(P)</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-        </div>
-      </div>
-    </template></dialog>
-
-    <dialog id="doc-citation-edit-dialog" class="tool-dialog" aria-labelledby="doc-citation-edit-title"><template>
-      <div class="dialog-wrap">
-        <div class="dialog-title"><span id="doc-citation-edit-title">인용 편집</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><span class="dialog-label">원본</span><span id="doc-cite-edit-tag" class="dialog-status"></span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-cite-edit-pages">쪽</label><input id="doc-cite-edit-pages" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="예: 12 또는 12-14" /></div>
-          <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-cite-edit-suppress-author" type="checkbox" /><span>작성자 숨기기</span></label></div>
-          <div class="dialog-status-row"><span id="doc-cite-edit-status" class="dialog-status" role="status" aria-live="polite"></span></div>
-        </div>
-        <div class="dialog-footer">
-          <button id="btn-doc-citation-edit-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
         </div>
       </div>
@@ -7648,7 +7643,7 @@
           <div class="sa-pane" data-sa-pane="click" role="tabpanel" aria-labelledby="slide-action-tab-click">
           <label class="dialog-checkbox sa-none"><input id="sa-click-none" type="radio" name="sa-kind-click" value="none" checked />없음(N)</label>
           <label class="dialog-checkbox sa-link"><input id="sa-click-jump" type="radio" name="sa-kind-click" value="jump" />하이퍼링크(H)</label>
-          <select id="sa-link-click" class="sb-combo dialog-select" aria-label="하이퍼링크 대상"><option value="next">다음 슬라이드</option><option value="previous">이전 슬라이드</option><option value="first">첫째 슬라이드</option><option value="last">마지막 슬라이드</option><option value="slide">슬라이드 번호...</option><option value="url" disabled>URL...</option></select>
+          <select id="sa-link-click" class="sb-combo dialog-select" aria-label="하이퍼링크 대상"><option value="next">다음 슬라이드</option><option value="previous">이전 슬라이드</option><option value="first">첫째 슬라이드</option><option value="last">마지막 슬라이드</option><option value="slide">슬라이드 번호…</option><option value="url" disabled>URL…</option></select>
           <label class="dialog-checkbox sa-object"><input id="sa-click-object" type="radio" name="sa-kind-click" value="object" disabled />개체 실행(A)</label>
           <select id="sa-object-click" class="sb-combo dialog-select" disabled aria-label="개체 실행"></select>
           <div class="sa-slide-number" hidden><label class="dialog-label" for="sa-slide-click">슬라이드 번호</label><input id="sa-slide-click" type="number" min="1" max="2000" step="1" value="1" class="dialog-input" /></div>
@@ -7656,7 +7651,7 @@
           <div class="sa-pane" data-sa-pane="hover" role="tabpanel" aria-labelledby="slide-action-tab-hover" hidden>
           <label class="dialog-checkbox sa-none"><input id="sa-hover-none" type="radio" name="sa-kind-hover" value="none" checked />없음(N)</label>
           <label class="dialog-checkbox sa-link"><input id="sa-hover-jump" type="radio" name="sa-kind-hover" value="jump" />하이퍼링크(H)</label>
-          <select id="sa-link-hover" class="sb-combo dialog-select" aria-label="하이퍼링크 대상"><option value="next">다음 슬라이드</option><option value="previous">이전 슬라이드</option><option value="first">첫째 슬라이드</option><option value="last">마지막 슬라이드</option><option value="slide">슬라이드 번호...</option><option value="url" disabled>URL...</option></select>
+          <select id="sa-link-hover" class="sb-combo dialog-select" aria-label="하이퍼링크 대상"><option value="next">다음 슬라이드</option><option value="previous">이전 슬라이드</option><option value="first">첫째 슬라이드</option><option value="last">마지막 슬라이드</option><option value="slide">슬라이드 번호…</option><option value="url" disabled>URL…</option></select>
           <label class="dialog-checkbox sa-object"><input id="sa-hover-object" type="radio" name="sa-kind-hover" value="object" disabled />개체 실행(A)</label>
           <select id="sa-object-hover" class="sb-combo dialog-select" disabled aria-label="개체 실행"></select>
           <div class="sa-slide-number" hidden><label class="dialog-label" for="sa-slide-hover">슬라이드 번호</label><input id="sa-slide-hover" type="number" min="1" max="2000" step="1" value="1" class="dialog-input" /></div>

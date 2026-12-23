@@ -242,29 +242,37 @@ test("모든 참고 문헌 필드 표시 reveals every field and keeps it on the
   assert.equal(fields(h).length, 1);
 });
 
-test("새 자리 표시자 추가 puts a placeholder source and citation in one undo step", async () => {
+test("새 자리 표시자 추가 puts a placeholder citation in one undo step", async () => {
   const h = await createRunHarness([p("본문입니다")]);
   await caretAt(h, h.blocks[0].firstChild, 2);
   await run(h, "insert-citation");
   assert.equal(byId(h, "btn-doc-cite-placeholder").textContent, "새 자리 표시자 추가(P)");
   await click(h, "btn-doc-cite-placeholder");
+  assert.equal(byId(h, "doc-placeholder-dialog").open, true);
+  byId(h, "doc-placeholder-name").value = "Placeholder1";
+  await click(h, "btn-doc-placeholder-ok");
   assert.equal(fields(h)[0].dataset.eoFieldCode, "CITATION Placeholder1 \\l 1042");
-  assert.equal(fields(h)[0].textContent, "(“자리 표시자 1”, n.d.)");
-  assert.deepEqual(annotations(h).bibliography.sources.map((s) => s.tag), ["Placeholder1"]);
+  assert.equal(annotations(h).bibliography, undefined, "a placeholder alone is no source of the document");
   h.userClick(studioItem(h.document, "studio-undo"));
   await flushAsyncTurns(10);
   assert.equal(fields(h).length, 0, "one undo takes the placeholder citation back");
-  assert.equal(annotations(h).bibliography, undefined, "and its source");
-  // A second placeholder takes the next number.
+  // A second placeholder keeps the next tag.
   const para = h.editor.querySelector("p");
   await caretAt(h, para.firstChild, 2);
   await run(h, "insert-citation");
   await click(h, "btn-doc-cite-placeholder");
+  byId(h, "doc-placeholder-name").value = "Placeholder2";
+  await click(h, "btn-doc-placeholder-ok");
   assert.equal(fields(h).length, 1);
   h.host.__CONSORSOFFICE_DOC_WORD_FIELDS__.placeCaretAfter(h.document, fields(h)[0]);
   await run(h, "insert-citation");
   await click(h, "btn-doc-cite-placeholder");
-  assert.deepEqual(annotations(h).bibliography.sources.map((s) => s.tag), ["Placeholder1", "Placeholder2"]);
+  byId(h, "doc-placeholder-name").value = "Placeholder3";
+  await click(h, "btn-doc-placeholder-ok");
+  assert.deepEqual(fields(h).map((f) => f.dataset.eoFieldCode).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), [
+    "CITATION Placeholder2 \\l 1042",
+    "CITATION Placeholder3 \\l 1042",
+  ]);
 });
 
 test("인용 편집 sets pages and hides the author on the field and writes it again in every style, one undo each", async () => {
@@ -275,32 +283,32 @@ test("인용 편집 sets pages and hides the author on the field and writes it a
   await caretAt(h, field.firstChild ?? field, 0);
   assert.equal(studioItem(h.document, "citation-edit").querySelector(".md-label").textContent, "인용 편집");
   await run(h, "citation-edit");
-  assert.equal(byId(h, "doc-citation-edit-dialog").open, true);
-  assert.equal(byId(h, "doc-cite-edit-tag").textContent, "Smi20");
-  byId(h, "doc-cite-edit-pages").value = "12-14";
-  byId(h, "doc-cite-edit-suppress-author").checked = true;
-  await click(h, "btn-doc-citation-edit-ok");
-  assert.equal(field.dataset.eoFieldCode, "CITATION Smi20 \\l 1042 \\p 12-14 \\t");
+  assert.equal(byId(h, "doc-cite-edit-dialog").open, true);
+  assert.equal(byId(h, "doc-cite-edit-heading").textContent, "인용 편집");
+  byId(h, "doc-cite-edit-page").value = "12-14";
+  byId(h, "doc-cite-edit-author").checked = true;
+  await click(h, "btn-doc-cite-edit-ok");
+  assert.equal(field.dataset.eoFieldCode, "CITATION Smi20 \\l 1042 \\p 12-14 \\s");
   assert.equal(field.textContent, "(2020, pp. 12-14)");
   h.userClick(studioItem(h.document, "studio-undo"));
   await flushAsyncTurns(10);
   assert.equal(fields(h)[0].dataset.eoFieldCode, "CITATION Smi20 \\l 1042");
   assert.equal(fields(h)[0].textContent, "(Smith, 2020)");
-  for (const [style, text] of [["mla", "(“Deep Work” 12-14)"], ["chicago", "(2020, 12-14)"], ["ieee", "[1, pp. 12-14]"], ["iso690", "(2020, p. 12-14)"]]) {
+  for (const [style, text] of [["mla", "(12-14)"], ["chicago", "(2020, 12-14)"], ["ieee", "[1, pp. 12-14]"], ["iso690", "(2020, p. 12-14)"]]) {
     let current = fields(h)[0];
     await caretAt(h, current.firstChild ?? current, 0);
     await run(h, "citation-edit");
-    byId(h, "doc-cite-edit-pages").value = "12-14";
-    byId(h, "doc-cite-edit-suppress-author").checked = style !== "ieee";
-    await click(h, "btn-doc-citation-edit-ok");
+    byId(h, "doc-cite-edit-page").value = "12-14";
+    byId(h, "doc-cite-edit-author").checked = style !== "ieee";
+    await click(h, "btn-doc-cite-edit-ok");
     await run(h, "cite-style-" + style);
     assert.equal(fields(h)[0].textContent, text, style);
     current = fields(h)[0];
     await caretAt(h, current.firstChild ?? current, 0);
     await run(h, "citation-edit");
-    byId(h, "doc-cite-edit-pages").value = "";
-    byId(h, "doc-cite-edit-suppress-author").checked = false;
-    await click(h, "btn-doc-citation-edit-ok");
+    byId(h, "doc-cite-edit-page").value = "";
+    byId(h, "doc-cite-edit-author").checked = false;
+    await click(h, "btn-doc-cite-edit-ok");
   }
 });
 

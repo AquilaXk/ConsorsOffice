@@ -51,9 +51,10 @@ test("SLIDE animation menus expose the 11 entrance and exit effects and the 8 mo
   const { readFile } = await import("node:fs/promises");
   const index = await readFile(new URL("../crates/consorsoffice-app/ui/index.html", import.meta.url), "utf8");
   const group = (label) => {
-    const m = index.match(new RegExp(`optgroup label="${label}">(.*?)</optgroup>`, "s"));
-    assert.ok(m, label);
-    return [...m[1].matchAll(/<option value="([^"]+)"/g)].map((o) => o[1]);
+    const groups = [...index.matchAll(/optgroup label="([^"]+)">(.*?)<\/optgroup>/gs)];
+    const found = groups.find((m) => m[1] === label);
+    assert.ok(found, label);
+    return [...found[2].matchAll(/<option value="([^"]+)"/g)].map((o) => o[1]);
   };
   assert.deepEqual(group("나타내기"), ["entrance:appear", "entrance:fade", "entrance:fly", "entrance:wipe", "entrance:zoom", "entrance:shape", "entrance:wheel", "entrance:split", "entrance:float", "entrance:blinds", "entrance:swivel"]);
   assert.deepEqual(group("끝내기"), ["exit:appear", "exit:fade", "exit:fly", "exit:wipe", "exit:zoom", "exit:shape", "exit:wheel", "exit:split", "exit:float", "exit:blinds", "exit:swivel"]);

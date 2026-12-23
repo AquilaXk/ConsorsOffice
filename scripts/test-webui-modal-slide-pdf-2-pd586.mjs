@@ -130,8 +130,8 @@ test("실행 설정 dialog follows the reference tabs, radios and hyperlink list
       ["previous", "이전 슬라이드", false],
       ["first", "첫째 슬라이드", false],
       ["last", "마지막 슬라이드", false],
-      ["slide", "슬라이드 번호...", false],
-      ["url", "URL...", true],
+      ["slide", "슬라이드 번호…", false],
+      ["url", "URL…", true],
     ]);
   }
   assert.deepEqual(Array.from(dlg.querySelectorAll(".sa-footer .dialog-btn"), (n) => n.textContent.trim()), ["취소", "확인"]);

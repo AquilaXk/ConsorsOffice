@@ -437,7 +437,6 @@ const DOC_DIALOGS = [
   ["색인 항목 표시", "doc-xe-dialog", [selectDocText, DOC_MENU("index-mark")]],
   ["색인", "doc-index-dialog", [DOC_MENU("index-insert")]],
   ["인용 삽입", "doc-cite-dialog", [selectDocText, DOC_MENU("insert-citation")]],
-  ["인용 편집", "doc-citation-edit-dialog", [openCitationEdit]],
   ["원본 만들기", "doc-source-dialog", [selectDocText, DOC_MENU("insert-citation"), click("#btn-doc-cite-new")]],
   ["원본 관리자", "doc-sources-dialog", [DOC_MENU("cite-manage")]],
   ["새 자리 표시자 추가", "doc-placeholder-dialog", [selectDocText, DOC_MENU("cite-placeholder")]],

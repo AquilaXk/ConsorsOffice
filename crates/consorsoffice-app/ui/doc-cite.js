@@ -175,7 +175,7 @@
     feedback(env, "인용 스타일: " + style);
   }
 
-  for (const style of ["APA", "MLA", "Chicago", "IEEE"]) commands?.register("cite-style-" + style.toLowerCase(), (env) => setStyle(env, style));
+  for (const style of M().STYLES) commands?.register("cite-style-" + style.toLowerCase(), (env) => setStyle(env, style));
   commands?.register("bibliography-insert", (env) => {
     const result = insertBibliography(env);
     feedback(env, result.error ?? "참고 문헌 " + result.count + "항목");

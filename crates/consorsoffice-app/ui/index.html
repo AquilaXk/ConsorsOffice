@@ -4626,18 +4626,18 @@
             <button id="btn-doc-wm-pick" type="button" class="dialog-btn">그림 선택…</button>
             <input id="doc-wm-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden aria-label="워터마크 그림 선택" />
             <label class="dialog-label doc-wm-scale-label" for="doc-wm-scale">배율:</label>
-            <select id="doc-wm-scale" class="sb-combo dialog-select doc-wm-scale" aria-label="배율"><option value="50">50%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option></select>
+            <select id="doc-wm-scale" class="sb-combo dialog-select doc-wm-scale" aria-label="배율"><option value="auto">자동</option><option value="50">50%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option></select>
             <label class="dialog-checkbox doc-wm-washout"><input id="doc-wm-washout" type="checkbox" checked />희미하게</label>
           </div>
           <div id="doc-wm-text-box" class="doc-wm-group">
             <label class="dialog-label doc-wm-language-label" for="doc-wm-language">언어:</label>
-            <select id="doc-wm-language" class="sb-combo dialog-select doc-wm-language" aria-label="언어"><option value="ko">한국어</option><option value="en">영어</option></select>
+            <select id="doc-wm-language" class="sb-combo dialog-select doc-wm-language" aria-label="언어"><option value="ko">한국어</option><option value="en">영어(미국)</option></select>
             <label class="dialog-label doc-wm-text-label" for="doc-wm-text">텍스트:</label>
             <input id="doc-wm-text" class="dialog-text-input doc-wm-text" type="text" maxlength="64" autocomplete="off" spellcheck="false" />
             <label class="dialog-label doc-wm-font-label" for="doc-wm-font">글꼴:</label>
             <select id="doc-wm-font" class="sb-combo dialog-select doc-wm-font" aria-label="글꼴"><option value="맑은 고딕">맑은 고딕</option><option value="바탕">바탕</option><option value="돋움">돋움</option><option value="Arial">Arial</option></select>
             <label class="dialog-label doc-wm-size-label" for="doc-wm-size">크기:</label>
-            <select id="doc-wm-size" class="sb-combo dialog-select doc-wm-size" aria-label="크기"><option value="36">36</option><option value="48">48</option><option value="60" selected>60</option><option value="72">72</option><option value="96">96</option></select>
+            <select id="doc-wm-size" class="sb-combo dialog-select doc-wm-size" aria-label="크기"><option value="auto">자동</option><option value="36">36</option><option value="48">48</option><option value="60" selected>60</option><option value="72">72</option><option value="96">96</option></select>
             <label class="dialog-label doc-wm-color-label" for="doc-wm-color">색:</label>
             <div id="doc-wm-color-host" class="sb-color-host dialog-color-host doc-wm-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="색" aria-label="색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-wm-color" type="color" value="#808080" aria-label="색" /><div id="doc-wm-color-palette" class="sb-hl-palette" hidden></div></div>
             <span class="dialog-label doc-wm-layout-label">레이아웃:</span>
@@ -5440,15 +5440,15 @@
               <div class="dialog-section">
                 <div id="doc-ps-orient-title" class="dialog-section-title">용지 방향</div>
                 <div id="doc-ps-orient-group" class="dialog-icon-radio-group">
-                <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-ps-orient" value="portrait" id="doc-ps-portrait" /><span class="icon-radio-icon"><svg xmlns="http://www.w3.org/2000/svg" class="orient-icon orient-icon-portrait" width="28" height="36" viewBox="0 0 28 36" aria-hidden="true" focusable="false"><path d="M3 3H25V28L20 33H3Z" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1.5" stroke-linejoin="round" /><path d="M25 28H20V33" fill="none" stroke="var(--accent-subtle)" stroke-width="1.2" stroke-linejoin="round" /><path d="M8.6 26.5L14 12.8L19.4 26.5M10.8 22H17.2" fill="none" stroke="var(--ui-text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span class="icon-radio-text">세로</span></label>
-                <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-ps-orient" value="landscape" id="doc-ps-landscape" /><span class="icon-radio-icon"><svg xmlns="http://www.w3.org/2000/svg" class="orient-icon orient-icon-landscape" width="40" height="28" viewBox="0 0 40 28" aria-hidden="true" focusable="false"><path d="M5 3H35V20L30 25H5Z" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1.5" stroke-linejoin="round" /><path d="M35 20H30V25" fill="none" stroke="var(--accent-subtle)" stroke-width="1.2" stroke-linejoin="round" /><path d="M14.8 21.4L20 10.2L25.2 21.4M17.1 17.2H22.9" fill="none" stroke="var(--ui-text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span class="icon-radio-text">가로</span></label>
+                <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-ps-orient" value="portrait" id="doc-ps-portrait" /><span class="icon-radio-icon"><svg xmlns="http://www.w3.org/2000/svg" class="orient-icon orient-icon-portrait" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 3H27V22L21 28H5Z" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1" stroke-linejoin="round" /><path d="M21 22H27L21 28Z" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1" stroke-linejoin="round" /><path d="M11.4 24.4L15.8 12.4L20.2 24.4M13.2 20.1H18.4" fill="none" stroke="var(--ui-text)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span class="icon-radio-text">세로(V)</span></label>
+                <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-ps-orient" value="landscape" id="doc-ps-landscape" /><span class="icon-radio-icon"><svg xmlns="http://www.w3.org/2000/svg" class="orient-icon orient-icon-landscape" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M3 6H29V20L23 26H3Z" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1" stroke-linejoin="round" /><path d="M23 20H29L23 26Z" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1" stroke-linejoin="round" /><path d="M12.4 22.4L16.5 11.4L20.6 22.4M14.1 18.4H18.9" fill="none" stroke="var(--ui-text)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span class="icon-radio-text">가로(S)</span></label>
                 </div>
               </div>
               <div class="dialog-section">
                 <div id="doc-ps-paper-title" class="dialog-label">용지 크기</div>
                 <div class="dialog-row" id="doc-ps-paper-row"><select id="doc-ps-paper" class="sb-combo dialog-select" aria-label="용지 크기"><option value="A4">A4</option><option value="A3">A3</option><option value="B4">B4</option><option value="B5">B5</option><option value="Letter">Letter</option><option value="Legal">Legal</option><option value="custom">사용자 정의</option></select></div>
-                <div class="dialog-row" id="doc-ps-width-row"><label id="doc-ps-width-label" class="dialog-label" for="doc-ps-width">폭</label><input id="doc-ps-width" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span></div>
-                <div class="dialog-row" id="doc-ps-height-row"><label id="doc-ps-height-label" class="dialog-label" for="doc-ps-height">길이</label><input id="doc-ps-height" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span></div>
+                <div class="dialog-row" id="doc-ps-width-row"><label id="doc-ps-width-label" class="dialog-label" for="doc-ps-width">폭</label><input id="doc-ps-width" class="dialog-input" type="number" data-unit-inside="true" step="0.1" min="0" /><span class="dialog-unit">mm</span></div>
+                <div class="dialog-row" id="doc-ps-height-row"><label id="doc-ps-height-label" class="dialog-label" for="doc-ps-height">길이</label><input id="doc-ps-height" class="dialog-input" type="number" data-unit-inside="true" step="0.1" min="0" /><span class="dialog-unit">mm</span></div>
               </div>
             </div>
           <div id="doc-ps-binding-section" class="dialog-section" hidden>
@@ -5463,45 +5463,52 @@
           <div class="dialog-section" data-ps-pane="page">
             <div id="doc-ps-margin-title" class="dialog-section-title">여백</div>
             <div id="doc-ps-margin-grid" class="dialog-grid dialog-margins">
-              <label id="doc-ps-margin-top-label" class="dialog-label" for="doc-ps-top">위쪽</label><input id="doc-ps-top" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
-              <label id="doc-ps-margin-bottom-label" class="dialog-label" for="doc-ps-bottom">아래쪽</label><input id="doc-ps-bottom" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
-              <label id="doc-ps-left-label" class="dialog-label" for="doc-ps-left">왼쪽</label><input id="doc-ps-left" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
-              <label id="doc-ps-right-label" class="dialog-label" for="doc-ps-right">오른쪽</label><input id="doc-ps-right" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
-              <label id="doc-ps-gutter-label" class="dialog-label" for="doc-ps-gutter">제본</label><input id="doc-ps-gutter" class="dialog-input" type="number" step="0.1" min="0" /><span id="doc-ps-gutter-unit" class="dialog-unit">mm</span>
+              <label id="doc-ps-margin-top-label" class="dialog-label" for="doc-ps-top">위쪽</label><input id="doc-ps-top" class="dialog-input" type="number" data-unit-inside="true" step="0.1" min="0" /><span class="dialog-unit">mm</span>
+              <label id="doc-ps-margin-bottom-label" class="dialog-label" for="doc-ps-bottom">아래쪽</label><input id="doc-ps-bottom" class="dialog-input" type="number" data-unit-inside="true" step="0.1" min="0" /><span class="dialog-unit">mm</span>
+              <label id="doc-ps-left-label" class="dialog-label" for="doc-ps-left">왼쪽</label><input id="doc-ps-left" class="dialog-input" type="number" data-unit-inside="true" step="0.1" min="0" /><span class="dialog-unit">mm</span>
+              <label id="doc-ps-right-label" class="dialog-label" for="doc-ps-right">오른쪽</label><input id="doc-ps-right" class="dialog-input" type="number" data-unit-inside="true" step="0.1" min="0" /><span class="dialog-unit">mm</span>
+              <label id="doc-ps-gutter-label" class="dialog-label" for="doc-ps-gutter">제본</label><input id="doc-ps-gutter" class="dialog-input" type="number" data-unit-inside="true" step="0.1" min="0" /><span id="doc-ps-gutter-unit" class="dialog-unit">mm</span>
             </div>
             <div id="doc-ps-gutter-pos-row" class="dialog-row" hidden><label id="doc-ps-gutter-pos-label" class="dialog-label" for="doc-ps-gutter-pos">제본용 여백 위치</label><select id="doc-ps-gutter-pos" class="sb-combo dialog-select"><option value="0">왼쪽</option><option value="2">위쪽</option></select></div>
             <div id="doc-ps-facing-row" class="dialog-row" hidden><label class="dialog-checkbox"><input id="doc-ps-facing" type="checkbox" /> 페이지 마주보기</label></div>
+            <div id="doc-ps-binding-word" hidden>
+              <div class="dialog-row"><label id="doc-ps-multi-label" class="dialog-label" for="doc-ps-multi">여러 페이지</label><select id="doc-ps-multi" class="sb-combo dialog-select"><option value="0">보통</option><option value="1">대칭 여백</option><option value="3">책 접기</option></select></div>
+            </div>
+            <span class="doc-ps-rule" id="doc-ps-rule-page" aria-hidden="true"></span>
+            <span class="doc-ps-rule" id="doc-ps-rule-margin" aria-hidden="true"></span>
+            <span class="doc-ps-rule" id="doc-ps-rule-preview" aria-hidden="true"></span>
           </div>
           <div class="dialog-section" data-ps-pane="layout">
-            <div id="doc-ps-section-title" class="dialog-section-title doc-ps-doc-only" hidden>구역</div>
+            <div id="doc-ps-section-title" class="dialog-section-title doc-ps-doc-only" hidden> 구역</div>
             <div id="doc-ps-section-start-row" class="dialog-row doc-ps-doc-only" hidden><label id="doc-ps-section-start-label" class="dialog-label" for="doc-ps-section-start">구역 시작(R):</label><select id="doc-ps-section-start" class="sb-combo dialog-select"><option value="newPage">새 페이지부터</option><option value="continuous">계속</option><option value="evenPage">짝수 페이지부터</option><option value="oddPage">홀수 페이지부터</option></select></div>
             <div id="doc-ps-layout-title" class="dialog-section-title">머리글 및 바닥글</div>
             <label id="doc-ps-even-odd-label" class="dialog-checkbox doc-ps-doc-only doc-ps-layout-check" hidden><input id="doc-ps-even-odd" type="checkbox" />짝수와 홀수 페이지를 다르게 지정(O)</label>
             <label id="doc-ps-first-diff-label" class="dialog-checkbox doc-ps-doc-only doc-ps-layout-check" hidden><input id="doc-ps-first-diff" type="checkbox" />첫 페이지를 다르게 지정(P)</label>
             <div id="doc-ps-edge-label" class="dialog-label doc-ps-doc-only" hidden>가장자리에서</div>
             <div id="doc-ps-layout-grid" class="dialog-grid dialog-margins">
-              <label id="doc-ps-header-label" class="dialog-label" for="doc-ps-header">머리글</label><input id="doc-ps-header" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
-              <label id="doc-ps-footer-label" class="dialog-label" for="doc-ps-footer">바닥글</label><input id="doc-ps-footer" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
+              <label id="doc-ps-header-label" class="dialog-label" for="doc-ps-header">머리글</label><input id="doc-ps-header" class="dialog-input" type="number" data-unit-inside="true" step="0.1" min="0" /><span class="dialog-unit">mm</span>
+              <label id="doc-ps-footer-label" class="dialog-label" for="doc-ps-footer">바닥글</label><input id="doc-ps-footer" class="dialog-input" type="number" data-unit-inside="true" step="0.1" min="0" /><span class="dialog-unit">mm</span>
             </div>
             <div id="doc-ps-textdir-title" class="dialog-section-title doc-ps-doc-only" hidden>텍스트 방향</div>
             <div id="doc-ps-dir-label" class="dialog-label doc-ps-doc-only" hidden>방향:</div>
             <label id="doc-ps-dir-horizontal-label" class="dialog-checkbox doc-ps-doc-only doc-ps-dir-option" hidden><input type="radio" name="doc-ps-text-direction" id="doc-ps-dir-horizontal" value="horizontal" checked />가로(Z)</label>
             <label id="doc-ps-dir-vertical-label" class="dialog-checkbox doc-ps-doc-only doc-ps-dir-option" hidden><input type="radio" name="doc-ps-text-direction" id="doc-ps-dir-vertical" value="vertical" />세로(V)</label>
-            <div id="doc-ps-cols-row" class="dialog-row doc-ps-doc-only" hidden><label id="doc-ps-cols-label" class="dialog-label" for="doc-ps-cols">단 개수(C):</label><input id="doc-ps-cols" class="dialog-input" type="number" min="1" max="12" step="1" /><span class="dialog-unit">개</span></div>
+            <div id="doc-ps-cols-row" class="dialog-row doc-ps-doc-only" hidden><label id="doc-ps-cols-label" class="dialog-label" for="doc-ps-cols">단 개수(C):</label><input id="doc-ps-cols" class="dialog-input" type="number" data-unit-inside="true" min="1" max="12" step="1" /><span class="dialog-unit">개</span></div>
             <div id="doc-ps-layout-preview-title" class="dialog-section-title doc-ps-doc-only" hidden>미리보기</div>
             <div id="doc-ps-layout-preview" class="doc-ps-preview doc-ps-doc-only" aria-hidden="true" hidden>
-              <svg xmlns="http://www.w3.org/2000/svg" width="64" height="84" viewBox="0 0 64 84" focusable="false"><rect x="1" y="1" width="62" height="82" rx="1" fill="var(--ui-surface)" stroke="var(--ui-border-strong)" stroke-width="1.5" /><line x1="14" y1="15" x2="50" y2="15" stroke="var(--ui-border-strong)" stroke-width="1.2" /><line x1="14" y1="23" x2="50" y2="23" stroke="var(--ui-border-strong)" stroke-width="1.2" /><line x1="14" y1="31" x2="50" y2="31" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="14" y1="39" x2="50" y2="39" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="14" y1="47" x2="50" y2="47" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="14" y1="55" x2="38" y2="55" stroke="var(--ui-border-light)" stroke-width="1.2" /></svg>
-            </div>
-            <div id="doc-ps-binding-word" hidden>
-              <div class="dialog-row"><label id="doc-ps-multi-label" class="dialog-label" for="doc-ps-multi">여러 페이지</label><select id="doc-ps-multi" class="sb-combo dialog-select"><option value="0">보통</option><option value="1">대칭 여백</option><option value="3">책 접기</option></select></div>
+              <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" focusable="false"><rect x="16" y="2" width="68" height="96" rx="1" fill="var(--ui-surface)" stroke="var(--ui-border-strong)" stroke-width="1.5" /><line x1="28" y1="18" x2="72" y2="18" stroke="var(--ui-border-strong)" stroke-width="1.2" /><line x1="28" y1="27" x2="72" y2="27" stroke="var(--ui-border-strong)" stroke-width="1.2" /><line x1="28" y1="36" x2="72" y2="36" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="28" y1="45" x2="72" y2="45" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="28" y1="54" x2="72" y2="54" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="28" y1="63" x2="72" y2="63" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="28" y1="72" x2="72" y2="72" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="28" y1="81" x2="55" y2="81" stroke="var(--ui-border-light)" stroke-width="1.2" /></svg>
             </div>
             <button id="btn-doc-ps-border" type="button" class="dialog-btn doc-ps-doc-only" hidden>테두리…</button>
             <button id="btn-doc-ps-linenum" type="button" class="dialog-btn doc-ps-doc-only" hidden>줄 번호…</button>
+            <span class="doc-ps-rule" id="doc-ps-rule-section" aria-hidden="true"></span>
+            <span class="doc-ps-rule" id="doc-ps-rule-layout" aria-hidden="true"></span>
+            <span class="doc-ps-rule" id="doc-ps-rule-textdir" aria-hidden="true"></span>
+            <span class="doc-ps-rule" id="doc-ps-rule-layout-preview" aria-hidden="true"></span>
           </div>
           <div class="dialog-section" id="doc-ps-preview-section" data-ps-pane="page">
             <div id="doc-ps-preview-title" class="dialog-section-title">미리보기</div>
             <div class="doc-ps-preview" aria-hidden="true">
-              <svg xmlns="http://www.w3.org/2000/svg" width="64" height="84" viewBox="0 0 64 84" focusable="false"><rect x="1" y="1" width="62" height="82" rx="1" fill="var(--ui-surface)" stroke="var(--ui-border-strong)" stroke-width="1.5" /><line x1="14" y1="15" x2="50" y2="15" stroke="var(--ui-border-strong)" stroke-width="1.2" /><line x1="14" y1="23" x2="50" y2="23" stroke="var(--ui-border-strong)" stroke-width="1.2" /><line x1="14" y1="31" x2="50" y2="31" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="14" y1="39" x2="50" y2="39" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="14" y1="47" x2="50" y2="47" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="14" y1="55" x2="38" y2="55" stroke="var(--ui-border-light)" stroke-width="1.2" /></svg>
+              <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" focusable="false"><rect x="16" y="2" width="68" height="96" rx="1" fill="var(--ui-surface)" stroke="var(--ui-border-strong)" stroke-width="1.5" /><line x1="28" y1="18" x2="72" y2="18" stroke="var(--ui-border-strong)" stroke-width="1.2" /><line x1="28" y1="27" x2="72" y2="27" stroke="var(--ui-border-strong)" stroke-width="1.2" /><line x1="28" y1="36" x2="72" y2="36" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="28" y1="45" x2="72" y2="45" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="28" y1="54" x2="72" y2="54" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="28" y1="63" x2="72" y2="63" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="28" y1="72" x2="72" y2="72" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="28" y1="81" x2="55" y2="81" stroke="var(--ui-border-light)" stroke-width="1.2" /></svg>
             </div>
           </div>
           <div id="doc-ps-apply-row" class="dialog-row" hidden>

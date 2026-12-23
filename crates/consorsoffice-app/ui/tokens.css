@@ -131,20 +131,26 @@
   --numfmt-dialog-width: 570px;
   --numfmt-dialog-height: 500px;
   --page-setup-dialog-width: 540px;
-  --page-setup-dialog-height: 634px;
+  --page-setup-dialog-height: 640px;
   --page-setup-tabs-width: 136px;
-  --page-setup-tabs-top: 10px;
+  --page-setup-tabs-top: 10.5px;
+  --page-setup-tabs-gap: 4.5px;
   --page-setup-tab-width: 68px;
   --page-setup-stage-width: 494px;
   --page-setup-stage-height: 510px;
   --page-setup-tab-height: 22px;
   --page-setup-caption-height: 16px;
   --page-setup-orient-gap: 32px;
+  --page-setup-orient-card-height: 66px;
   --page-setup-orient-icon-height: 46px;
+  --page-setup-orient-icon-size: 32px;
+  --page-setup-stepper-gap: 8px;
+  --page-setup-field-padding-end: 22px;
   --page-setup-preview-size: 100px;
   --page-setup-check-height: 18px;
   --page-setup-dir-height: 16px;
-  --page-setup-footer-padding-right: 19px;
+  --page-setup-footer-padding-top: 19px;
+  --page-setup-footer-padding-right: 20px;
   --page-setup-footer-padding-bottom: 16px;
   --page-setup-footer-gap: 16px;
   /* Modal parity batch 9 (PD-589): reference frames of the size, sheet protection and workbook protection windows. */
@@ -649,21 +655,24 @@
   /* 모달 전수 매칭 1배치(PD-581): 책갈피·줄 번호·단락의 첫 문자 장식 대화상자 치수(참조 대화상자 내용 뷰 기준) */
   /* 선택 창: 참조 선택 패널 384×467, 도구줄 24px, 목록 368×403. */
   --modal-sel-dialog-width: 384px;
+  --modal-sel-dialog-height: 467px;
   --modal-sel-toolbar-top: 16px;
   --modal-sel-toolbar-height: 24px;
   --modal-sel-toolbar-gap: 16px;
   --modal-sel-button-width: 80px;
   --modal-sel-arrow-width: 30px;
   --modal-sel-list-height: 403px;
-  --modal-sel-padding-x: 7px;
+  --modal-sel-padding-x: 8px;
   --modal-sel-padding-bottom: 8px;
   /* 워터마크: 참조 창 396×427(내용 396×395). */
   --modal-wm-dialog-width: 396px;
-  --modal-wm-dialog-height: 421px;
+  --modal-wm-dialog-height: 427px;
   --modal-wm-padding-left: 16px;
-  --modal-wm-padding-right: 19px;
+  --modal-wm-padding-right: 20px;
+  --modal-doc-title-height: 32px;
   --modal-wm-body-height: 395px;
   --modal-wm-choice-height: 16px;
+  --modal-wm-color-height: 23px;
   --modal-wm-footer-bottom: 16px;
   --modal-wm-label-left: 34px;
   --modal-wm-control-left: 101px;

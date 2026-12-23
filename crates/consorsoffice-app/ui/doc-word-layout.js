@@ -266,8 +266,8 @@
     kit.setVal("doc-wm-text", settings.watermark ?? "");
     kit.setSelect("doc-wm-language", style.language === "en" ? "en" : "ko");
     kit.setSelect("doc-wm-font", ["맑은 고딕", "바탕", "돋움", "Arial"].includes(style.font) ? style.font : "맑은 고딕");
-    kit.setSelect("doc-wm-size", ["36", "48", "60", "72", "96"].includes(String(style.size ?? "")) ? String(style.size) : "60");
-    kit.setSelect("doc-wm-scale", ["50", "100", "150", "200"].includes(String(style.scale ?? "")) ? String(style.scale) : "100");
+    kit.setSelect("doc-wm-size", ["auto", "36", "48", "60", "72", "96"].includes(String(style.size ?? "")) ? String(style.size) : "60");
+    kit.setSelect("doc-wm-scale", ["auto", "50", "100", "150", "200"].includes(String(style.scale ?? "")) ? String(style.scale) : "100");
     kit.setVal("doc-wm-color", /^#[0-9a-f]{6}$/i.test(String(style.color || "")) ? String(style.color) : "#808080");
     const layout = style.layout === "diagonal" ? "diagonal" : "horizontal";
     for (const input of document.querySelectorAll('input[name="doc-wm-layout"]')) input.checked = input.value === layout;

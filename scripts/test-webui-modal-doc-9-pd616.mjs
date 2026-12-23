@@ -31,12 +31,16 @@ async function openDoc(win, html = "<p>첫 문단</p><p>둘째 문단</p>") {
 test("PD-616: 워터마크·페이지 설정·선택 창은 참조 치수 토큰과 DOC 전용 배치 규칙을 쓴다", () => {
   for (const [token, value] of [
     ["--modal-wm-dialog-width", "396px"],
-    ["--modal-wm-dialog-height", "421px"],
+    ["--modal-wm-dialog-height", "427px"],
     ["--modal-wm-button-width", "50px"],
     ["--modal-sel-dialog-width", "384px"],
+    ["--modal-sel-dialog-height", "467px"],
     ["--modal-sel-list-height", "403px"],
+    ["--modal-wm-color-height", "23px"],
     ["--page-setup-dialog-width", "540px"],
-    ["--page-setup-dialog-height", "634px"],
+    ["--page-setup-dialog-height", "640px"],
+    ["--page-setup-tabs-top", "10.5px"],
+    ["--page-setup-footer-padding-right", "20px"],
     ["--page-setup-stage-width", "494px"],
     ["--page-setup-stage-height", "510px"],
   ]) {
@@ -44,8 +48,12 @@ test("PD-616: 워터마크·페이지 설정·선택 창은 참조 치수 토큰
   }
   assert.match(shellCss, /#doc-watermark-dialog\s*\{\s*width:\s*min\(var\(--modal-wm-dialog-width\)/);
   assert.match(shellCss, /#doc-select-dialog\s*\{\s*width:\s*min\(var\(--modal-sel-dialog-width\)/);
+  assert.match(shellCss, /#doc-select-dialog \.dialog-wrap\s*\{[^}]*height:\s*var\(--modal-sel-dialog-height\)/);
+  assert.match(shellCss, /#doc-select-dialog \.dialog-title, #doc-select-dialog \.dialog-footer, #doc-select-dialog \.dialog-status-row\s*\{\s*display:\s*none;/);
   assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\]\s*\{[^}]*var\(--page-setup-dialog-width\)/);
   assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] \.dialog-body\s*\{[^}]*--page-setup-stage-height/);
+  assert.doesNotMatch(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] \.eo-stepper > input\.eo-stepper-input/);
+  assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] \.dialog-unit\s*\{\s*display:\s*none;\s*\}/);
 });
 
 test("PD-616: 워터마크 has the reference modes, labels, three buttons and saves text options; choosing 없음 clears it", async () => {
@@ -53,6 +61,10 @@ test("PD-616: 워터마크 has the reference modes, labels, three buttons and sa
   await run(h, "layout-watermark");
   assert.equal(byId(h, "doc-watermark-dialog").open, true);
   assert.equal(byId(h, "doc-wm-title").textContent, "워터마크");
+  assert.equal(byId(h, "btn-doc-wm-pick").textContent.trim(), "그림 선택…");
+  assert.deepEqual(Array.from(byId(h, "doc-wm-language").querySelectorAll("option"), (o) => o.textContent), ["한국어", "영어(미국)"]);
+  assert.equal(byId(h, "doc-wm-scale").querySelector('option[value="auto"]').textContent, "자동");
+  assert.equal(byId(h, "doc-wm-size").querySelector('option[value="auto"]').textContent, "자동");
   assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-watermark-dialog .doc-wm-choice, #doc-watermark-dialog .doc-wm-washout"), (el) => el.textContent.trim()), [
     "워터마크 없음", "그림 워터마크", "텍스트 워터마크", "희미하게", "대각선", "가로", "반투명",
   ]);
@@ -113,6 +125,16 @@ test("PD-616: 페이지 설정 uses the two reference tabs and stages, applies l
     "용지 방향:", "용지 크기(P):", "너비(W):", "높이(E):", "여백", "위쪽(T):", "아래쪽(B):", "왼쪽(L):", "오른쪽(R):", "제본용 여백(G):", "제본용 여백 위치", "미리보기",
   ]);
   assert.equal(by("btn-doc-ps-view-options").hidden, false);
+  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-ps-orient-group .icon-radio-text"), (el) => el.textContent.trim()), ["세로(V)", "가로(S)"]);
+  for (const id of ["width", "height", "top", "bottom", "left", "right", "gutter", "header", "footer", "cols"]) {
+    const input = by("doc-ps-" + id);
+    const frame = input.closest(".eo-stepper");
+    assert.ok(frame, `${id} sits in a stepper frame`);
+    const unit = frame.querySelector(".dialog-unit");
+    assert.ok(unit, `${id} keeps its unit inside the field frame`);
+    assert.equal(unit.parentElement, frame, `${id} unit shares the input frame`);
+  }
+  assert.ok(by("doc-ps-binding-word").closest('[data-ps-pane="page"]'), "여러 페이지 sits on the page tab like the Word program");
   assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-page-setup-dialog .dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인"]);
 
   click(h, "doc-ps-tab-layout");

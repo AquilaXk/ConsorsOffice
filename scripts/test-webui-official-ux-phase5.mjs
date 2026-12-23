@@ -38,7 +38,7 @@ function themeTokens(theme) {
   return map;
 }
 
-test("phase5 tokens: status bar 23px, backstage 215px, dialogs 570/560 and 540/634, check/radio contrast", () => {
+test("phase5 tokens: status bar 23px, backstage 215px, dialogs 570/560 and 540/640, check/radio contrast", () => {
   for (const [name, value] of [
     ["--statusbar-height", "23px"],
     ["--statusbar-zoom-label-width", "44px"],
@@ -49,7 +49,7 @@ test("phase5 tokens: status bar 23px, backstage 215px, dialogs 570/560 and 540/6
     ["--numfmt-dialog-width", "570px"],
     ["--numfmt-dialog-height", "500px"],
     ["--page-setup-dialog-width", "540px"],
-    ["--page-setup-dialog-height", "634px"],
+    ["--page-setup-dialog-height", "640px"],
     ["--control-height-sm", "24px"],
     ["--stepper-width", "16px"],
     ["--checkbox-size", "12px"],

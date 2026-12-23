@@ -100,7 +100,7 @@ export const docPagesPd471Steps = [
     await docMenu(page, "doc-obj-select-pane");
     await page.waitForSelector("#doc-select-dialog[open]");
     assert.ok((await page.evaluate(() => document.getElementById("doc-select-list").children.length)) >= 2);
-    await page.click('#doc-select-dialog [data-dialog-close]');
+    await page.keyboard.press("Escape");
     await page.waitForSelector("#doc-select-dialog[open]", { state: "hidden" });
 
     // Layout view toggles dashed guide outline

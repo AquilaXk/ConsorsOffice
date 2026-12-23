@@ -370,7 +370,7 @@
       setTxt("doc-ps-gutter-pos-label", "제본용 여백 위치");
       setTxt("doc-ps-apply-label", word ? "적용 대상(Y):" : "적용 대상");
       setTxt("doc-ps-multi-label", word ? "여러 페이지:" : "여러 페이지");
-      setTxt("doc-ps-section-title", "구역");
+      setTxt("doc-ps-section-title", " 구역");
       setTxt("doc-ps-section-start-label", "구역 시작(R):");
       setTxt("doc-ps-edge-label", "가장자리에서");
       setTxt("doc-ps-textdir-title", "텍스트 방향");

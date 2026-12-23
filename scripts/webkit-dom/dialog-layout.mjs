@@ -70,7 +70,9 @@ export function collectDialog([dialogId, rowSelector, controlSelector, nonBoxTag
     const a = field.getBoundingClientRect();
     const b = el.getBoundingClientRect();
     if (!parents.has(el.parentElement)) parents.set(el.parentElement, parents.size);
-    return [{ name: name(el), parent: parents.get(el.parentElement), gap: b.left - a.right, dy: (b.top + b.bottom) / 2 - (a.top + a.bottom) / 2 }];
+    // A unit drawn inside its field box (page setup mm/개) is flush with the field, not a detached following label.
+    const inside = b.left >= a.left - 0.5 && b.right <= a.right + 0.5 && b.top >= a.top - 0.5 && b.bottom <= a.bottom + 0.5;
+    return [{ name: name(el), parent: parents.get(el.parentElement), gap: inside ? 0 : b.left - a.right, dy: (b.top + b.bottom) / 2 - (a.top + a.bottom) / 2 }];
   });
   // A box holds more than it shows when its own text is wider than it, or a visible descendant (not a 1px helper such as the
   // colour field's hidden input) reaches past its edge.

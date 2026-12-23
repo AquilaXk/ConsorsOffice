@@ -124,8 +124,7 @@
   function loadDefaultTheme() {
     try {
       const storage = host.localStorage;
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const stored = mig?.readStorageItem ? mig.readStorageItem(storage, STORAGE_KEY) : storage?.getItem(STORAGE_KEY);
+      const stored = storage?.getItem(STORAGE_KEY);
       const raw = JSON.parse(stored ?? "null");
       if (raw && typeof raw === "object" && Array.isArray(raw.colors) && raw.colors.length === 12) {
         return raw;

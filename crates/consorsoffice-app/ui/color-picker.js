@@ -59,8 +59,7 @@
   function readRecent(key) {
     try {
       const storage = host.localStorage;
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const raw = mig?.readStorageItem ? mig.readStorageItem(storage, key) : storage.getItem(key);
+      const raw = storage.getItem(key);
       const saved = JSON.parse(raw || "[]");
       if (!Array.isArray(saved)) return [];
       const colors = saved.filter((c) => typeof c === "string" && HEX_COLOR.test(c)).map((c) => c.toLowerCase());

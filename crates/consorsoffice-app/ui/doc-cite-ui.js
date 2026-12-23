@@ -127,8 +127,7 @@
     function masterSources() {
       try {
         const storage = host.localStorage;
-        const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-        const stored = mig?.readStorageItem ? mig.readStorageItem(storage, MASTER_KEY) : storage?.getItem(MASTER_KEY);
+        const stored = storage?.getItem(MASTER_KEY);
         if (stored !== null && stored !== undefined) {
           const parsed = JSON.parse(stored);
           const raw = Array.isArray(parsed?.sources) ? parsed.sources : parsed;

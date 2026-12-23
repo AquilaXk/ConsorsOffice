@@ -18,7 +18,6 @@ mod doc_pdf_marks;
 mod enterprise_policy;
 mod font_catalog;
 mod font_styles;
-mod legacy_migration;
 // Linux webview runtime fixes (PD-125); other OSes compile it only for its decision-logic tests.
 #[cfg(any(target_os = "linux", test))]
 mod linux_runtime;
@@ -611,9 +610,6 @@ fn main() {
         ])
         .setup(move |app| {
             let app_data_dir = app.path().app_data_dir().ok();
-            if let Some(ref dir) = app_data_dir {
-                let _ = legacy_migration::migrate_legacy_app_data_dir(dir);
-            }
             if let Err(err) = enterprise_policy::init_runtime(app_data_dir.as_deref()) {
                 eprintln!("enterprise policy: {err}");
             }

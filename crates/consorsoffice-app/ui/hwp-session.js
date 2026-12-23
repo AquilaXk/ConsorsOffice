@@ -108,13 +108,6 @@
       if (dbPromise) return dbPromise;
       dbPromise = (async () => {
         if (!indexedDB) throw new Error("IndexedDB를 사용할 수 없습니다.");
-        const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-        if (mig?.migrateIndexedDb && mig.LEGACY_IDB_NAMES?.hwpAutosave) {
-          await mig.migrateIndexedDb(indexedDB, mig.LEGACY_IDB_NAMES.hwpAutosave, DB_NAME, [
-            { name: RECORD_STORE, keyPath: "tabId" },
-            { name: META_STORE, keyPath: "tabId" },
-          ]).catch(() => null);
-        }
         return new Promise((resolve, reject) => {
           const req = indexedDB.open(DB_NAME, 1);
           req.onupgradeneeded = () => {
@@ -229,8 +222,7 @@
       if (windowId) return "hwp-" + windowId;
       try {
         const storage = env.sessionStorage;
-        const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-        const existing = mig?.readStorageItem ? mig.readStorageItem(storage, TAB_ID_KEY) : storage?.getItem(TAB_ID_KEY);
+        const existing = storage?.getItem(TAB_ID_KEY);
         if (existing) return existing;
         const fresh = "hwp-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
         if (storage) storage.setItem(TAB_ID_KEY, fresh);

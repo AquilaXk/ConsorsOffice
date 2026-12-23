@@ -251,8 +251,7 @@
       const storage = webStorage();
       if (!storage || typeof storage.getItem !== "function") return null;
       try {
-        const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-        const raw = mig?.readStorageItem ? mig.readStorageItem(storage, FALLBACK_PREFS_KEY) : storage.getItem(FALLBACK_PREFS_KEY);
+        const raw = storage.getItem(FALLBACK_PREFS_KEY);
         if (typeof raw !== "string" || !raw || utf8Len(raw) > MAX_PREFS_STORAGE_BYTES) return null;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;

@@ -32,8 +32,7 @@
   function readRecent() {
     try {
       const storage = host.localStorage;
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const stored = mig?.readStorageItem ? mig.readStorageItem(storage, RECENT_KEY) : storage?.getItem(RECENT_KEY);
+      const stored = storage?.getItem(RECENT_KEY);
       const raw = JSON.parse(stored || "[]");
       if (!Array.isArray(raw)) return [];
       const out = [];

@@ -771,8 +771,7 @@
     bound = true;
     try {
       const storage = host.localStorage;
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const val = mig?.readStorageItem ? mig.readStorageItem(storage, RULER_KEY) : storage?.getItem(RULER_KEY);
+      const val = storage?.getItem(RULER_KEY);
       rulerVisible = val === "1";
     } catch { rulerVisible = false; }
     const app = document.getElementById("app");

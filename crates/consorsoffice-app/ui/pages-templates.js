@@ -87,12 +87,6 @@
     const idb = host.indexedDB;
     if (!idb || typeof idb.open !== "function") return Promise.resolve(null);
     idbPromise = (async () => {
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      if (mig?.migrateIndexedDb && mig.LEGACY_IDB_NAMES?.userTemplates) {
-        await mig.migrateIndexedDb(idb, mig.LEGACY_IDB_NAMES.userTemplates, DB_NAME, [
-          { name: STORE_NAME, keyPath: "id" },
-        ]).catch(() => null);
-      }
       return new Promise((resolve) => {
         try {
           const req = idb.open(DB_NAME, 1);

@@ -235,13 +235,13 @@ test("the extensions keep the static link until Developer ID signing is availabl
   assert.match(manifest, /crate-type\s*=\s*\[[^\]]*"staticlib"/);
   assert.doesNotMatch(manifest, /crate-type\s*=\s*\[[^\]]*"cdylib"/, "the shared dylib waits for Developer ID signing");
   assert.match(build, /staticLibs\.get\(target\)/, "each extension links the static library for its target");
-  assert.doesNotMatch(build, /libeasyoffice_ql|Contents\/Frameworks|@rpath/, "no partial shared dylib switch");
-  assert.doesNotMatch(config, /libeasyoffice_ql|Contents\/Frameworks/, "no shared dylib staging before the switch");
+  assert.doesNotMatch(build, /libconsorsoffice_ql|Contents\/Frameworks|@rpath/, "no partial shared dylib switch");
+  assert.doesNotMatch(config, /libconsorsoffice_ql|Contents\/Frameworks/, "no shared dylib staging before the switch");
   const files = Object.keys(conf().bundle.macOS.files);
   assert.ok(files.length === EXTENSIONS.length && files.every((path) => path.startsWith("PlugIns/")), "the bundle carries only the two appexes");
   assert.equal(build.match(/--options", "runtime"/g)?.length, 1, "the extensions keep hardened runtime");
   assert.match(build, /const identity = process\.env\.APPLE_SIGNING_IDENTITY \|\| "-"/, "the default identity is ad-hoc");
   assert.doesNotMatch(read(entitlements), /disable-library-validation|allow-unsigned|disable-executable-page-protection/);
   const policy = read(join(repoRoot, "docs/policy-decisions.md"));
-  assert.match(policy, /## PD-659:[\s\S]*Contents\/Frameworks\/libeasyoffice_ql\.dylib/, "the switch procedure is recorded");
+  assert.match(policy, /## PD-659:[\s\S]*Contents\/Frameworks\/libconsorsoffice_ql\.dylib/, "the switch procedure is recorded");
 });

@@ -76,7 +76,6 @@ test("single-module WebUI changes narrow node-tests and enable webkit representa
   assert.ok(slidePlan.selectedTests.includes("test-webui-context-base-alignment.mjs"));
   assert.ok(slidePlan.selectedTests.includes("test-webui-design-consistency-pd531.mjs"));
   assert.ok(slidePlan.selectedTests.includes("test-webui-rendering-fidelity-pd528.mjs"));
-  assert.ok(slidePlan.selectedTests.includes("test-webui-storage-migration-pd533.mjs"));
   assert.ok(slidePlan.selectedTests.includes("test-design-guard.mjs"));
   assert.equal(slidePlan.selectedTests.includes("test-webui-sheet-filter.mjs"), false);
   assert.ok(slidePlan.shardTotal >= 1 && slidePlan.shardTotal <= MAX_PUSH_SHARDS);
@@ -128,7 +127,6 @@ test("single-module WebUI changes narrow node-tests and enable webkit representa
   assert.ok(docPlan.selectedTests.includes("test-webui-doc-font-dialog.mjs"));
   assert.ok(docPlan.selectedTests.includes("test-webui-pages-ms-svg-pd533.mjs"));
   assert.ok(docPlan.selectedTests.includes("test-webui-rendering-fidelity-pd528.mjs"));
-  assert.ok(docPlan.selectedTests.includes("test-webui-storage-migration-pd533.mjs"));
   assert.ok(docPlan.selectedTests.includes("test-webui-security-ipc.mjs"), "single-domain UI change still runs UI-wide security guard");
   assert.equal(docPlan.selectedTests.includes("test-webui-slide-show.mjs"), false);
 
@@ -226,7 +224,6 @@ test("shared WebUI core files fail open to all Node tests and webkit", () => {
     "crates/consorsoffice-app/ui/app.js",
     "crates/consorsoffice-app/ui/tokens.css",
     "crates/consorsoffice-app/ui/index.html",
-    "crates/consorsoffice-app/ui/storage-migration.js",
     "scripts/webui-dom-harness.mjs",
   ]) {
     const plan = buildPushPlan({

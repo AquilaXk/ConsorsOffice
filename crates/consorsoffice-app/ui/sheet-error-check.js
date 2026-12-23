@@ -52,8 +52,7 @@
   function loadRules() {
     try {
       const storage = host.localStorage;
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const stored = mig?.readStorageItem ? mig.readStorageItem(storage, RULES_STORAGE_KEY) : storage?.getItem?.(RULES_STORAGE_KEY);
+      const stored = storage?.getItem?.(RULES_STORAGE_KEY);
       const raw = JSON.parse(stored ?? "null");
       if (raw && typeof raw === "object") {
         sessionRules = cleanRules(raw);

@@ -36,8 +36,7 @@
 
   function readEnabled(storage) {
     try {
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const val = mig?.readStorageItem ? mig.readStorageItem(storage, STORAGE_KEY) : storage?.getItem?.(STORAGE_KEY);
+      const val = storage?.getItem?.(STORAGE_KEY);
       return val === "1";
     } catch {
       return false;
@@ -47,11 +46,7 @@
   function writeEnabled(storage, enabled) {
     try {
       if (enabled) storage?.setItem?.(STORAGE_KEY, "1");
-      else {
-        const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-        if (mig?.removeStorageItem) mig.removeStorageItem(storage, STORAGE_KEY);
-        else storage?.removeItem?.(STORAGE_KEY);
-      }
+      else storage?.removeItem?.(STORAGE_KEY);
     } catch {
       // Ignore storage quota or sandbox restrictions.
     }

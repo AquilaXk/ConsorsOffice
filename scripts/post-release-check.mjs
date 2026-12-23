@@ -35,61 +35,10 @@ export const CURRENT_RELEASE_BRAND = Object.freeze({
   prefix: "ConsorsOffice",
   downloadBaseUrl: RELEASE_DOWNLOAD_BASE_URL,
 });
-/** Pre-rename releases (`<= v0.2.x`) stay immutable under PD-283 with `EasyOffice-*` assets. */
-export const LEGACY_RELEASE_BRAND = Object.freeze({
-  prefix: "EasyOffice",
-  downloadBaseUrl: "https://github.com/AquilaXk/easyoffice/releases/download",
-});
 const MAX_RELEASE_PAGES = 20;
-const SEMVER_VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
 const HEX_SHA256_RE = /^[0-9a-f]{64}$/;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 export const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export function isLegacyBrandAllowedVersion(version) {
-  if (typeof version !== "string") return false;
-  const match = SEMVER_VERSION_RE.exec(version);
-  if (!match) return false;
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  return major === 0 && minor <= 2;
-}
-
-export function applyReleaseBrandPrefix(name, brand = CURRENT_RELEASE_BRAND) {
-  if (!brand || brand.prefix === CURRENT_RELEASE_BRAND.prefix) return name;
-  const currentPrefix = `${CURRENT_RELEASE_BRAND.prefix}-`;
-  if (name.startsWith(currentPrefix)) {
-    return `${brand.prefix}-${name.slice(currentPrefix.length)}`;
-  }
-  return name;
-}
-
-export function resolveReleaseBrand(expectedVersion, assets = []) {
-  const currentPrefix = `${CURRENT_RELEASE_BRAND.prefix}-`;
-  const legacyPrefix = `${LEGACY_RELEASE_BRAND.prefix}-`;
-  let hasCurrent = false;
-  let hasLegacy = false;
-  for (const entry of Array.isArray(assets) ? assets : []) {
-    const name = typeof entry === "string" ? entry : entry?.name;
-    if (typeof name !== "string") continue;
-    if (name.startsWith(currentPrefix)) hasCurrent = true;
-    else if (name.startsWith(legacyPrefix)) hasLegacy = true;
-  }
-  if (hasCurrent && hasLegacy) {
-    throw new Error(
-      `release v${expectedVersion} mixes ${CURRENT_RELEASE_BRAND.prefix}-* and ${LEGACY_RELEASE_BRAND.prefix}-* asset prefixes`,
-    );
-  }
-  if (hasLegacy) {
-    if (!isLegacyBrandAllowedVersion(expectedVersion)) {
-      throw new Error(
-        `release v${expectedVersion} cannot use legacy ${LEGACY_RELEASE_BRAND.prefix}-* assets (>= v0.3.0 requires ${CURRENT_RELEASE_BRAND.prefix}-*)`,
-      );
-    }
-    return LEGACY_RELEASE_BRAND;
-  }
-  return CURRENT_RELEASE_BRAND;
-}
 
 export class TransientVerificationError extends Error {}
 
@@ -125,32 +74,28 @@ function compareStrings(a, b) {
   return a > b ? 1 : 0;
 }
 
-export function expectedReleaseFileNames(brand = CURRENT_RELEASE_BRAND) {
-  return releaseFileNames()
-    .map((name) => applyReleaseBrandPrefix(name, brand))
-    .sort(compareStrings);
+export function expectedReleaseFileNames() {
+  return releaseFileNames().sort(compareStrings);
 }
 
-export function expectedReleaseAssetNames(brand = CURRENT_RELEASE_BRAND) {
-  return [...expectedReleaseFileNames(brand), SUMS_FILE].sort(compareStrings);
+export function expectedReleaseAssetNames() {
+  return [...expectedReleaseFileNames(), SUMS_FILE].sort(compareStrings);
 }
 
-export function expectedManifestUrls(version, brand = CURRENT_RELEASE_BRAND) {
+export function expectedManifestUrls(version) {
   const urls = {};
-  const baseUrl = brand?.downloadBaseUrl ?? RELEASE_DOWNLOAD_BASE_URL;
   for (const platform of Object.values(PLATFORMS)) {
     for (const asset of platform.assets) {
       if (!asset.signed || !Array.isArray(asset.updater)) continue;
-      const assetName = applyReleaseBrandPrefix(asset.name, brand);
       for (const key of asset.updater) {
-        urls[key] = `${baseUrl}/v${version}/${assetName}`;
+        urls[key] = `${RELEASE_DOWNLOAD_BASE_URL}/v${version}/${asset.name}`;
       }
     }
   }
   return urls;
 }
 
-export function validateManifestPayload(rawText, expectedVersion, { brand = CURRENT_RELEASE_BRAND } = {}) {
+export function validateManifestPayload(rawText, expectedVersion) {
   if (typeof rawText !== "string" || rawText.length === 0) {
     throw new Error(`${MANIFEST_FILE} is empty`);
   }
@@ -176,7 +121,7 @@ export function validateManifestPayload(rawText, expectedVersion, { brand = CURR
     throw new Error(`${MANIFEST_FILE} is missing platforms map`);
   }
 
-  const expected = expectedManifestUrls(expectedVersion, brand);
+  const expected = expectedManifestUrls(expectedVersion);
   const actualKeys = Object.keys(manifest.platforms).sort(compareStrings);
   const expectedKeys = Object.keys(expected).sort(compareStrings);
   const missingKeys = expectedKeys.filter((k) => !actualKeys.includes(k));
@@ -246,7 +191,7 @@ export function validateChecksumsPayload(rawText, expectedNames = releaseFileNam
   return map;
 }
 
-export function verifyReleaseMetadata({ release, expectedDraft, expectedVersion, brand }) {
+export function verifyReleaseMetadata({ release, expectedDraft, expectedVersion }) {
   if (!release || typeof release !== "object") {
     throw new Error("release payload is missing");
   }
@@ -276,8 +221,7 @@ export function verifyReleaseMetadata({ release, expectedDraft, expectedVersion,
     assetByName.set(asset.name, asset);
   }
 
-  const resolvedBrand = brand ?? resolveReleaseBrand(expectedVersion, assets);
-  const expectedAssets = expectedReleaseAssetNames(resolvedBrand);
+  const expectedAssets = expectedReleaseAssetNames();
   const missing = expectedAssets.filter((name) => !assetByName.has(name));
   const extra = [...assetByName.keys()].filter((name) => !expectedAssets.includes(name));
   if (missing.length || extra.length) {
@@ -297,22 +241,23 @@ export function verifyReleaseMetadata({ release, expectedDraft, expectedVersion,
     }
   }
 
-  return { expectedTag, expectedAssets, assetByName, brand: resolvedBrand };
+  return { expectedTag, expectedAssets, assetByName, brand: CURRENT_RELEASE_BRAND };
 }
 
 /** The signed packages of the release with the updater keys each one serves. */
-function signedAssets(brand = CURRENT_RELEASE_BRAND) {
+function signedAssets() {
   return Object.values(PLATFORMS)
     .flatMap((platform) => platform.assets)
     .filter((asset) => asset.signed && Array.isArray(asset.updater))
-    .map((asset) => {
-      const name = applyReleaseBrandPrefix(asset.name, brand);
-      return { name, sigName: name + SIGNATURE_SUFFIX, updater: asset.updater };
-    });
+    .map((asset) => ({
+      name: asset.name,
+      sigName: asset.name + SIGNATURE_SUFFIX,
+      updater: asset.updater,
+    }));
 }
 
-export const signatureAssetNames = (brand = CURRENT_RELEASE_BRAND) =>
-  signedAssets(brand).map((asset) => asset.sigName).sort(compareStrings);
+export const signatureAssetNames = () =>
+  signedAssets().map((asset) => asset.sigName).sort(compareStrings);
 
 const sha256Hex = (text) => crypto.createHash("sha256").update(text, "utf8").digest("hex");
 
@@ -321,8 +266,8 @@ const sha256Hex = (text) => crypto.createHash("sha256").update(text, "utf8").dig
  * `release-assets.mjs` writes it: the file without line breaks), and each `.sig` must be the file
  * `SHA256SUMS.txt` lists. `signatureTexts` maps a `.sig` asset name to its downloaded text.
  */
-export function verifyManifestSignatures({ manifest, signatureTexts, checksums, brand = CURRENT_RELEASE_BRAND }) {
-  for (const { name, sigName, updater } of signedAssets(brand)) {
+export function verifyManifestSignatures({ manifest, signatureTexts, checksums }) {
+  for (const { name, sigName, updater } of signedAssets()) {
     const text = signatureTexts.get(sigName);
     if (typeof text !== "string" || text.length === 0) {
       throw new Error(`${sigName} was not downloaded or is empty`);
@@ -347,10 +292,10 @@ export function verifyManifestSignatures({ manifest, signatureTexts, checksums, 
  */
 export function selectSpotCheckAssets(
   assetByName,
-  { count = SPOT_CHECK_COUNT, maxBytes = MAX_SPOT_CHECK_BYTES, brand = CURRENT_RELEASE_BRAND } = {},
+  { count = SPOT_CHECK_COUNT, maxBytes = MAX_SPOT_CHECK_BYTES } = {},
 ) {
   const packages = Object.values(PLATFORMS).flatMap((platform) =>
-    platform.assets.map((asset) => applyReleaseBrandPrefix(asset.name, brand)),
+    platform.assets.map((asset) => asset.name),
   );
   return packages
     .map((name) => assetByName.get(name))
@@ -382,17 +327,15 @@ export function verifyReleaseRecord({
   expectedVersion,
   signatureTexts,
   spotChecks,
-  brand,
 }) {
-  const { expectedTag, expectedAssets, assetByName, brand: resolvedBrand } = verifyReleaseMetadata({
+  const { expectedTag, expectedAssets, assetByName } = verifyReleaseMetadata({
     release,
     expectedDraft,
     expectedVersion,
-    brand,
   });
 
-  const manifest = validateManifestPayload(manifestText, expectedVersion, { brand: resolvedBrand });
-  const checksums = validateChecksumsPayload(sumsText, expectedReleaseFileNames(resolvedBrand));
+  const manifest = validateManifestPayload(manifestText, expectedVersion);
+  const checksums = validateChecksumsPayload(sumsText, expectedReleaseFileNames());
   const manifestDigest = sha256Hex(manifestText);
   const expectedManifestDigest = checksums.get(MANIFEST_FILE);
   if (manifestDigest !== expectedManifestDigest) {
@@ -401,7 +344,7 @@ export function verifyReleaseRecord({
     );
   }
   if (signatureTexts !== undefined) {
-    verifyManifestSignatures({ manifest, signatureTexts, checksums, brand: resolvedBrand });
+    verifyManifestSignatures({ manifest, signatureTexts, checksums });
   }
   if (spotChecks !== undefined) verifySpotChecks({ assetByName, checksums, spotChecks });
 
@@ -415,7 +358,7 @@ export function verifyReleaseRecord({
 
   return {
     tag: expectedTag,
-    brand: resolvedBrand.prefix,
+    brand: CURRENT_RELEASE_BRAND.prefix,
     draft: Boolean(release.draft),
     prerelease: Boolean(release.prerelease),
     assetCount: expectedAssets.length,
@@ -713,7 +656,7 @@ export async function verifyReleaseOnGitHub({
         token,
         fetchImpl,
       });
-      const { assetByName, brand } = verifyReleaseMetadata({
+      const { assetByName } = verifyReleaseMetadata({
         release,
         expectedDraft,
         expectedVersion,
@@ -721,8 +664,8 @@ export async function verifyReleaseOnGitHub({
       const manifestAsset = assetByName.get(MANIFEST_FILE);
       const sumsAsset = assetByName.get(SUMS_FILE);
 
-      const signatureNames = signatureAssetNames(brand);
-      const spotNames = selectSpotCheckAssets(assetByName, { brand });
+      const signatureNames = signatureAssetNames();
+      const spotNames = selectSpotCheckAssets(assetByName);
       const [manifestText, sumsText, signatureList, spotList] = await Promise.all([
         fetchGitHubAssetText(manifestAsset, token, fetchImpl),
         fetchGitHubAssetText(sumsAsset, token, fetchImpl),

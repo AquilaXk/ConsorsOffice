@@ -82,8 +82,7 @@
     function readStoredEnabled() {
       try {
         const storage = win.localStorage;
-        const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-        const val = mig?.readStorageItem ? mig.readStorageItem(storage, STORAGE_KEY) : storage?.getItem?.(STORAGE_KEY);
+        const val = storage?.getItem?.(STORAGE_KEY);
         return val === "on";
       } catch {
         return false;

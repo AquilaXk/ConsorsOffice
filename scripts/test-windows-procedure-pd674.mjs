@@ -1,7 +1,7 @@
 // Windows device inspection procedure contract (PD-674): the v0.2.1 -> v0.2.3 update path and its
 // 24 hour cooldown order come before replacing the install with the v0.3.0 CI build; the CI and
-// release installer names, passive NSIS arguments, updater constants, identifiers and migration,
-// and the code path of each check item are pinned against the current sources and docs.
+// release installer names, passive NSIS arguments, updater constants, identifiers, and the code
+// path of each check item are pinned against the current sources and docs.
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import { PLATFORMS } from "./release-assets.mjs";
 import { REQUIRED_ASSOCIATIONS, checkDesktopBundleConfig } from "./desktop-file-associations.mjs";
-import { isLegacyBrandAllowedVersion } from "./post-release-check.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(REPO, rel));
@@ -71,16 +70,6 @@ test("the CI and release Windows installer names are the current ConsorsOffice b
   const lifecycle = read("scripts/smoke-windows-installer.ps1");
   assert.match(lifecycle, /\^\[A-Za-z0-9\]\+_\(\.\+\)_x64-setup\\\.exe\$/, "the lifecycle smoke derives the version from the installer name");
   assert.match(lifecycle, /ArgumentList @\("\/S"\)/, "the lifecycle smoke installs silently");
-
-  for (const rel of [
-    ".github/workflows/ci-full.yml",
-    ".github/workflows/release.yml",
-    "crates/consorsoffice-desktop/tauri.conf.json",
-    "scripts/release-assets.mjs",
-    "scripts/smoke-windows-installer.ps1",
-  ]) {
-    assert.equal(read(rel).includes("EasyOffice"), false, `${rel} carries no legacy installer prefix`);
-  }
 });
 
 test("the passive NSIS installer and update restart path keep their current settings", () => {
@@ -104,7 +93,7 @@ test("the passive NSIS installer and update restart path keep their current sett
   assert.match(own, /\.on_before_exit\([\s\S]*?windows\.persist_geometry\(\)/);
 });
 
-test("the v0.2.1 to v0.2.3 path, 24 hour cooldown and legacy migration order are pinned", () => {
+test("the v0.2.1 to v0.2.3 path and 24 hour cooldown are pinned", () => {
   const update = read("crates/consorsoffice-desktop/src/update_check.rs");
   assert.ok(update.includes("const CHECK_INTERVAL_SECS: u64 = 86_400;"));
   assert.ok(update.includes('const RECORD_FILE: &str = "update-check.json";'));
@@ -116,25 +105,15 @@ test("the v0.2.1 to v0.2.3 path, 24 hour cooldown and legacy migration order are
   const tests = read("crates/consorsoffice-desktop/src/update_check/tests.rs");
   assert.ok(tests.includes("fn a_check_is_due_once_a_day_and_a_future_time_counts_as_due()"));
   assert.ok(tests.includes("fn the_check_runs_once_a_day_and_the_notice_survives_a_restart()"));
-  assert.equal(isLegacyBrandAllowedVersion("0.2.3"), true, "v0.2.3 stays on the legacy release asset prefix");
-  assert.equal(isLegacyBrandAllowedVersion("0.3.0"), false, "v0.3.0 uses the current release asset prefix");
-
-  const migration = read("crates/consorsoffice-desktop/src/legacy_migration.rs");
-  assert.ok(migration.includes('pub const LEGACY_APP_IDENTIFIER: &str = "com.aquilaxk.easyoffice";'));
-  assert.ok(migration.includes('pub const CURRENT_APP_IDENTIFIER: &str = "com.aquilaxk.consorsoffice";'));
-  assert.ok(migration.includes('"update-check.json"'));
-  assert.ok(migration.includes("const MARKER_FILE_NAME: &str = \"legacy-migration-v1.done\";"));
   const main = read("crates/consorsoffice-desktop/src/main.rs");
-  const migrateAt = main.indexOf("legacy_migration::migrate_legacy_app_data_dir(dir)");
   const startAt = main.indexOf("update_check::start(app.handle(), smoke_mode);");
-  assert.ok(migrateAt > 0 && startAt > migrateAt, "legacy app data is migrated before the update service reads it");
+  assert.ok(startAt > 0, "the update service starts at setup");
 
   const doc = read("docs/DEVELOPMENT.md");
   for (const token of [
     "Windows 실기기 점검 절차(v0.3.0)",
-    "%APPDATA%\\com.aquilaxk.easyoffice\\update-check.json",
+    "%APPDATA%\\com.aquilaxk.consorsoffice\\update-check.json",
     "%APPDATA%\\com.aquilaxk.consorsoffice\\window-state.bin",
-    "legacy-migration-v1.done",
     "CHECK_INTERVAL_SECS = 86_400",
     "v0.2.1",
     "v0.2.3",
@@ -218,7 +197,6 @@ test("the documented check items name their current source paths", () => {
     "ConsorsOffice-windows-x64-setup.exe",
     "/P /UPDATE /R",
     "update-check.json",
-    "com.aquilaxk.easyoffice",
     "com.aquilaxk.consorsoffice",
     "실기기 미확인",
     "PD-674",

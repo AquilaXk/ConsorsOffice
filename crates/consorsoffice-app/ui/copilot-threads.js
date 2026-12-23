@@ -258,8 +258,7 @@
       const storage = webStorage();
       if (!storage || typeof storage.getItem !== "function") return [];
       try {
-        const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-        const raw = mig?.readStorageItem ? mig.readStorageItem(storage, THREADS_STORAGE_KEY) : storage.getItem(THREADS_STORAGE_KEY);
+        const raw = storage.getItem(THREADS_STORAGE_KEY);
         if (typeof raw !== "string" || !raw || utf8Len(raw) > MAX_THREADS_STORAGE_BYTES) return [];
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) return [];

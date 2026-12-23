@@ -21,8 +21,7 @@
   function readStoredMode() {
     try {
       const storage = host.localStorage;
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const stored = mig?.readStorageItem ? mig.readStorageItem(storage, STORAGE_KEY) : storage?.getItem(STORAGE_KEY);
+      const stored = storage?.getItem(STORAGE_KEY);
       return MODES.includes(stored) ? stored : "system";
     } catch {
       return "system";

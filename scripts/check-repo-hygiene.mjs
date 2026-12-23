@@ -192,7 +192,6 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "crates/consorsoffice-app/ui/shell.css",
   "crates/consorsoffice-app/ui/tokens.css",
   "crates/consorsoffice-app/ui/content.css",
-  "crates/consorsoffice-app/ui/storage-migration.js",
   "crates/consorsoffice-app/ui/theme.js",
   "crates/consorsoffice-app/ui/home.css",
   "crates/consorsoffice-app/ui/menu-bar.css",

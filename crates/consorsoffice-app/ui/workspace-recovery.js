@@ -43,15 +43,12 @@
 
   function readManagedItem(storage, key) {
     if (!storage) return null;
-    const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-    return mig?.readStorageItem ? mig.readStorageItem(storage, key) : storage.getItem(key);
+    return storage.getItem(key);
   }
 
   function removeManagedItem(storage, key) {
     if (!storage) return;
-    const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-    if (mig?.removeStorageItem) mig.removeStorageItem(storage, key);
-    else storage.removeItem?.(key);
+    storage.removeItem?.(key);
   }
 
   function readIndexArray(storage) {
@@ -78,10 +75,6 @@
 
   function sweepLegacyKeys(storage, indexedIds, entries, nowMs) {
     if (!storage || typeof storage.length !== "number" || typeof storage.key !== "function") return;
-    const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-    if (mig?.migrateWebStorage) {
-      try { mig.migrateWebStorage(storage, { suffixes: [], includeDynamicAutosave: true }); } catch {}
-    }
     const keys = [];
     for (let i = 0; i < storage.length; i += 1) {
       const key = storage.key(i);

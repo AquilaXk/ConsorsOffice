@@ -26,8 +26,7 @@
   function readAggMetrics() {
     try {
       const storage = host.localStorage;
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const raw = mig?.readStorageItem ? mig.readStorageItem(storage, AGG_KEY) : storage?.getItem(AGG_KEY);
+      const raw = storage?.getItem(AGG_KEY);
       if (!raw) return new Set(ALL_AGG_IDS);
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return new Set(ALL_AGG_IDS);

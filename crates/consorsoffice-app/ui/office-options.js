@@ -98,8 +98,7 @@
   function loadJson(key, normalize, defaults) {
     try {
       const storage = resolveStorage();
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const raw = mig?.readStorageItem ? mig.readStorageItem(storage, key) : storage?.getItem(key);
+      const raw = storage?.getItem(key);
       if (!raw) return normalize(defaults);
       const parsed = JSON.parse(raw);
       return normalize(parsed);

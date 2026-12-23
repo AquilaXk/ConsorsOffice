@@ -29,7 +29,6 @@ function runCachedModule(resolvedPath) {
   return modObj.exports;
 }
 const PROD_PRE_SCRIPTS = [
-  "../crates/consorsoffice-app/ui/storage-migration.js",
   "../crates/consorsoffice-app/ui/theme.js",
   "../crates/consorsoffice-app/ui/zoom-range.js",
   "../crates/consorsoffice-app/ui/icons.js",
@@ -1883,7 +1882,6 @@ export async function createWorkspaceHarness(options = {}) {
     __CONSORSOFFICE_FILE_OPEN_UTILS__: hostEnv.__CONSORSOFFICE_FILE_OPEN_UTILS__,
     __CONSORSOFFICE_DOC_RUNS__: hostEnv.__CONSORSOFFICE_DOC_RUNS__,
     __CONSORSOFFICE_COPILOT_CATALOG__: hostEnv.__CONSORSOFFICE_COPILOT_CATALOG__,
-    __CONSORSOFFICE_STORAGE_MIGRATION__: hostEnv.__CONSORSOFFICE_STORAGE_MIGRATION__,
     dispatchWindowKeydown: (ev) => {
       const eventObj = {
         type: "keydown",

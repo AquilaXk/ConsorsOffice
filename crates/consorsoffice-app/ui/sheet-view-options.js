@@ -18,8 +18,7 @@
   function readFormulaBar() {
     try {
       const storage = host.localStorage;
-      const mig = host.__CONSORSOFFICE_STORAGE_MIGRATION__;
-      const val = mig?.readStorageItem ? mig.readStorageItem(storage, FORMULA_BAR_KEY) : storage?.getItem(FORMULA_BAR_KEY);
+      const val = storage?.getItem(FORMULA_BAR_KEY);
       return val !== "0";
     } catch {
       return true;

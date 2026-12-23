@@ -503,7 +503,6 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "solid-boot.js",
     "solid-island.js",
     "split-compare.js",
-    "storage-migration.js",
     "text-case-core.js",
     "theme.js",
     "toolbar-scroll.js",

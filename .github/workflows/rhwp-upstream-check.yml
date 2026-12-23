@@ -168,7 +168,8 @@ jobs:
             cd "$CANDIDATE_DIR"
             RUSTUP_TOOLCHAIN="$CANDIDATE_TOOLCHAIN" \
               CARGO_TARGET_DIR="$WASM_TARGET" \
-              CARGO_PROFILE_RELEASE_OPT_LEVEL=s \
+              CARGO_PROFILE_RELEASE_OPT_LEVEL=z \
+              CARGO_PROFILE_RELEASE_PANIC=abort \
               RUSTFLAGS="$RUSTFLAGS_VAL" \
               "$HOME/.wasm-pack-bin/bin/wasm-pack" build \
               --target web \

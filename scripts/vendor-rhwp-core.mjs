@@ -58,7 +58,7 @@ function main() {
     wasmOptVersion: execFileSync(opts.wasmOpt, ["--version"], { encoding: "utf8" }).trim().replace(/^wasm-opt\s+version\s+/, ""),
     // Absolute paths of the build host are mapped away so that the module (panic messages, file names) does not carry them.
     rustflags: opts.rustflags,
-    buildCommand: "CARGO_PROFILE_RELEASE_OPT_LEVEL=s RUSTFLAGS=<rustflags> wasm-pack build --target web --release -- --no-default-features --features console_error_panic_hook,wasm-api (cwd: third_party/rhwp)",
+    buildCommand: "CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_PANIC=abort RUSTFLAGS=<rustflags> wasm-pack build --target web --release -- --no-default-features --features console_error_panic_hook,wasm-api (cwd: third_party/rhwp)",
     // The local patches (config/rhwp-local-patches.json) that were on the checkout the module was built from.
     localPatches: provenancePatches(loadRhwpPatches(root)),
     buildHost: opts.host ?? `${process.platform}-${process.arch}`,

@@ -1,101 +1,73 @@
 {
   "schemaVersion": 1,
   "source": "https://github.com/edwardkim/rhwp",
-  "version": "0.9.1",
-  "commit": "981ce66b4183b13c1a3b5907e04a8969c8c42034",
+  "version": "0.9.3",
+  "commit": "d29161a12171a8dab4982089752b25414fd2bd4f",
   "rustToolchain": "1.93.1",
   "wasmPackVersion": "0.14.0",
   "wasmOptVersion": "117 (version_117)",
-  "rustflags": "--remap-path-prefix=/Volumes/MACSSD/Projects/GitProjects/easyoffice/.worktrees/fix-hwp-flake3/third_party/rhwp=/build/rhwp --remap-path-prefix=/Users/aquila/.cargo=/build/cargo --remap-path-prefix=/Users/aquila/.rustup=/build/rustup --remap-path-prefix=/Volumes/MACSSD/Projects/GitProjects/easyoffice/.worktrees/fix-hwp-flake3/target/rhwp-wasm=/build/target",
-  "buildCommand": "CARGO_PROFILE_RELEASE_OPT_LEVEL=s RUSTFLAGS=<rustflags> wasm-pack build --target web --release -- --no-default-features --features console_error_panic_hook,wasm-api (cwd: third_party/rhwp)",
+  "rustflags": "--remap-path-prefix=/Volumes/MACSSD/Projects/GitProjects/easyoffice/.worktrees/rhwp-v093/third_party/rhwp=/build/rhwp --remap-path-prefix=/Users/aquila/.cargo=/build/cargo --remap-path-prefix=/Users/aquila/.rustup=/build/rustup --remap-path-prefix=/private/var/folders/3n/v39pn8gd3n19zcnfw832fl1m0000gn/T/opencode/rhwp-wasm-target093=/build/target",
+  "buildCommand": "CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_PANIC=abort RUSTFLAGS=<rustflags> wasm-pack build --target web --release -- --no-default-features --features console_error_panic_hook,wasm-api (cwd: third_party/rhwp)",
   "localPatches": [
     {
-      "file": "src/document_core/canvas_metric_requests.rs",
-      "patched": "dd70b86bef06444980d80cf56c3825da8b4a9646",
-      "patches": [
-        "PD-530"
-      ]
-    },
-    {
-      "file": "src/document_core/canvas_metrics.rs",
-      "patched": "6c5273a47d0d5328e59ba05a605be6f703d79de7",
-      "patches": [
-        "PD-530"
-      ]
-    },
-    {
       "file": "src/document_core/commands/compose_controls.rs",
-      "patched": "7f9c18ee0bc45cfcbec049eb02004d3782c7ffb9",
+      "patched": "f2ac4c3d645b15460178c79ee74ebe2296933436",
       "patches": [
         "PD-459"
       ]
     },
     {
-      "file": "src/document_core/commands/document.rs",
-      "patched": "07a6f47e92a35c3f4d54140a6e2de3e7b6cf5acd",
-      "patches": [
-        "PD-530"
-      ]
-    },
-    {
       "file": "src/document_core/commands/section_ops.rs",
-      "patched": "8f8e1eba163b13ff069c6b52497756abf3d92f70",
+      "patched": "8691112aeb1417ca86255ba28e9fd512c82b8bad",
       "patches": [
         "PD-459"
       ]
     },
     {
       "file": "src/document_core/commands/text_editing.rs",
-      "patched": "ea935bdd8d194121bb46d35c559176b4b0d825a9",
+      "patched": "f716221ca03527b03a37488b25598ff0e7dab10b",
       "patches": [
         "PD-447"
       ]
     },
     {
-      "file": "src/document_core/mod.rs",
-      "patched": "d50b7ac661f6808e31d3a436370ffd1614709710",
-      "patches": [
-        "PD-530"
-      ]
-    },
-    {
       "file": "src/document_core/queries/field_query.rs",
-      "patched": "c1b0f908ec0d4e008a843c2716c9e2e5a8e27b1a",
+      "patched": "1effa649ff0e329e4323a833edaed70cb3eff73e",
       "patches": [
         "PD-447"
       ]
     },
     {
       "file": "src/document_core/queries/rendering.rs",
-      "patched": "bfefffd1df333c5ce7fc4cf748c0273a66df7281",
+      "patched": "16b15030b3f757b93a6634d2def191b45e627bac",
       "patches": [
         "PD-447"
       ]
     },
     {
       "file": "src/renderer/height_measurer.rs",
-      "patched": "6a4acd0fab99ef2ff013c19222df1345e6e6766b",
+      "patched": "f10946a45b9e753294c9a3428543990ef94c348d",
       "patches": [
         "PD-528"
       ]
     },
     {
       "file": "src/renderer/style_resolver.rs",
-      "patched": "8211ec1a756dbfa1365f40ceb0f4fb6435029a57",
+      "patched": "86e5159a84d506d3cfd9b2947bf5415fda8ca2c2",
       "patches": [
         "PD-459"
       ]
     },
     {
       "file": "src/renderer/svg.rs",
-      "patched": "5025fe9083782e704bed2e66d90443355aeb9177",
+      "patched": "a03203e19f6f93472a1847f311ad18adaa51f128",
       "patches": [
         "PD-403"
       ]
     },
     {
       "file": "src/wasm_api.rs",
-      "patched": "4b49a2bfb467c5f79c270840c5852298df329f55",
+      "patched": "7f2511289f4501d58f48b89f99b5c18ae922e12f",
       "patches": [
         "PD-447"
       ]
@@ -104,24 +76,24 @@
   "buildHost": "darwin-arm64",
   "artifacts": {
     "rhwp_bg.wasm": {
-      "bytes": 15723020,
-      "sha256": "e928c19bd41a2c8789d6cacf253f6df5e2ac531139def856fa5f78ed607b046c"
+      "bytes": 15509805,
+      "sha256": "b472c360ad734f40dbad2df132b63d79b31ce482b63da50a81a34cce8e46d4c0"
     },
     "rhwp.js": {
-      "bytes": 591391,
-      "sha256": "edf70d0df06e5c24e016810c6df8d5caa8b62f15e04f2f8dc43e86ab56c4ef96"
+      "bytes": 693359,
+      "sha256": "c6ce8ebc6c89ca52e1b5e9450a6dd3ff15d8ed0eab546b97772856c2c1cb9265"
     },
     "rhwp.d.ts": {
-      "bytes": 238759,
-      "sha256": "bf55439e7aa408e36a2ace29ba76a56c9223a9465e1d109804bf74441cff4579"
+      "bytes": 284182,
+      "sha256": "b36fb4e8f6a584fb21a42f0fc985819c5f1084f860c73b44752e756aa41689f1"
     },
     "rhwp_bg.wasm.d.ts": {
-      "bytes": 80236,
-      "sha256": "b85cfc25e36b8df099790e7b3b1f6d425ced6c921b2d61f9219ecae17b1e9f8f"
+      "bytes": 94017,
+      "sha256": "33e46bd226bc2e40c7a2ffac836add20fc311766cbe2e0e15339fa2d6a98f334"
     },
     "package.json": {
       "bytes": 428,
-      "sha256": "91b2580f894c05e048d4c13a08159aa701466094edd52e7314e3cc7af0d8e6ca"
+      "sha256": "a43567cbf91784196157c4450fe07e763a5e0397e17a88d9c82cc0d3d8647a29"
     },
     "LICENSE": {
       "bytes": 1072,

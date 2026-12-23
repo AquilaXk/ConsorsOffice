@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { createSelection } from "./test-support/doc-run-harness.mjs";
-import { switchModule } from "./test-support/modules.mjs";
+import { createMemoryStorage, switchModule } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
 import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 
@@ -204,6 +204,63 @@ test("Slice 2: 보기 ▸ 도구 상자 라벨 표시 toggles toolbar labels acr
   assert.equal(document.documentElement.dataset.toolbarLabels, "shown");
   assert.equal(document.querySelector("[data-view-toolbar-labels]").getAttribute("aria-checked"), "true");
   assert.equal(reports.at(-1).toolbarLabels, true);
+});
+
+test("Slice 2: 보기 ▸ 도구 상자 라벨 표시 persists the choice, restores it at start and follows another window's storage event", async () => {
+  const storage = createMemoryStorage({ "toolbar-labels": "hidden" });
+  const reports = [];
+  const shellCommands = {
+    report_menu_state: (args) => { reports.push(args); return null; },
+    report_window_state: () => null,
+    take_pending_open: () => null,
+    list_recent_documents: () => [],
+  };
+  const { document, sandbox } = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-slice2-tblabels-storage",
+    platform: "MacIntel",
+    localStorage: storage,
+    shellCommands,
+  });
+  await flushAsyncTurns(14);
+  const item = document.querySelector("[data-view-toolbar-labels]");
+  assert.equal(document.documentElement.dataset.toolbarLabels, "hidden", "the stored hidden choice is restored at start");
+  assert.equal(item.getAttribute("aria-checked"), "false");
+  assert.equal(reports.at(-1).toolbarLabels, false, "the native check item follows the restored choice");
+
+  item.click();
+  assert.equal(storage.map.get("toolbar-labels"), "shown", "the click saves the choice in localStorage");
+  assert.equal(document.documentElement.dataset.toolbarLabels, "shown");
+  assert.equal(item.getAttribute("aria-checked"), "true");
+  assert.equal(reports.at(-1).toolbarLabels, true);
+
+  item.click();
+  assert.equal(storage.map.get("toolbar-labels"), "hidden");
+  assert.equal(document.documentElement.dataset.toolbarLabels, "hidden");
+  assert.equal(reports.at(-1).toolbarLabels, false);
+
+  storage.setItem("toolbar-labels", "shown");
+  sandbox.dispatchWindowEvent("storage", { key: "toolbar-labels", newValue: "shown" });
+  assert.equal(document.documentElement.dataset.toolbarLabels, "shown", "another window's choice reaches this window");
+  assert.equal(item.getAttribute("aria-checked"), "true");
+  assert.equal(reports.at(-1).toolbarLabels, true);
+  storage.setItem("toolbar-labels", "hidden");
+  sandbox.dispatchWindowEvent("storage", { key: "unrelated-key", newValue: "hidden" });
+  assert.equal(document.documentElement.dataset.toolbarLabels, "shown", "an unrelated storage key is ignored");
+
+  const blocked = { getItem() { throw new Error("denied"); }, setItem() { throw new Error("full"); } };
+  const broken = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-slice2-tblabels-blocked",
+    platform: "MacIntel",
+    localStorage: blocked,
+    shellCommands,
+  });
+  await flushAsyncTurns(14);
+  const brokenItem = broken.document.querySelector("[data-view-toolbar-labels]");
+  assert.equal(broken.document.documentElement.dataset.toolbarLabels, "shown", "unreadable storage defaults to shown");
+  assert.equal(brokenItem.getAttribute("aria-checked"), "true");
+  brokenItem.click();
+  assert.equal(broken.document.documentElement.dataset.toolbarLabels, "hidden", "the window still follows a toggle when saving fails");
+  assert.equal(brokenItem.getAttribute("aria-checked"), "false");
 });
 
 test("Slice 2: Command palette filters cross-module/retired commands, sorts results beyond 18, and includes BASE/BOARD/toolbar-labels", async () => {

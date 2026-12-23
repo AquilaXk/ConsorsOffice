@@ -61,7 +61,13 @@ class FakeNode {
   appendChild(n) { this.children.push(n); return n; }
   append(...ns) { this.children.push(...ns); }
   addEventListener(t, fn) { this.listeners.set(t, fn); }
-  querySelector() { return this; }
+  querySelector(selector) {
+    if (selector.startsWith(".")) {
+      const cls = selector.slice(1);
+      return this.children.find((child) => String(child.className).split(/\s+/).includes(cls)) ?? null;
+    }
+    return this;
+  }
   remove() { this.removed = true; }
 }
 
@@ -70,7 +76,7 @@ class FakeSheet {
   insertRule(rule, index) { this.cssRules.splice(index, 0, rule); return index; }
 }
 
-function setup({ pages, capabilities = ["print-pages-v1"], printImpl, desktopBridge } = {}) {
+function setup({ pages, capabilities = ["print-pages-v1"], printImpl, desktopBridge, answer } = {}) {
   const body = new FakeNode("body");
   const byId = new Map();
   const doc = {
@@ -95,6 +101,7 @@ function setup({ pages, capabilities = ["print-pages-v1"], printImpl, desktopBri
     getCapabilities: () => capabilities,
     call: async (method, params) => {
       requests.push([method, params]);
+      if (answer) return answer(method, params);
       const slice = pages.slice(params.from, params.from + params.count);
       return { pageCount: pages.length, pages: slice };
     },
@@ -185,6 +192,102 @@ test("a failing print dialog removes the pages and reports the error; afterprint
   assert.equal(ok.doc.adoptedStyleSheets.length, 1, "the pages stay while the dialog is open");
   ok.env.after();
   assert.equal(ok.doc.adoptedStyleSheets.length, 0);
+});
+
+test("the progress card counts the reused batches and closes when the print dialog opens", async () => {
+  const seen = [];
+  let cancelLabel = null;
+  let role = null;
+  let t;
+  t = setup({
+    pages: makePages(23),
+    answer: async (method, params) => {
+      const box = t.doc.getElementById(t.internals.PROGRESS_ID);
+      assert.ok(box, "the progress card is up while a batch is fetched");
+      role = box.attrs.get("role");
+      seen.push(box.querySelector(".eo-print-progress-text").textContent);
+      cancelLabel = box.querySelector(".eo-print-progress-cancel").textContent;
+      return { pageCount: 23, pages: makePages(23).slice(params.from, params.from + params.count) };
+    },
+  });
+  assert.equal(await t.print.print(), true);
+  assert.equal(role, "status");
+  assert.deepEqual(seen, ["인쇄 준비 중… (0/0)", "인쇄 준비 중… (10/23)", "인쇄 준비 중… (20/23)"]);
+  assert.equal(cancelLabel, "취소");
+  assert.equal(t.doc.getElementById(t.internals.PROGRESS_ID), null, "the card closes before the print dialog opens");
+  assert.ok(t.notes.includes("인쇄 대화상자를 여는 중…"));
+});
+
+test("cancel while a batch reply is pending resolves at once and a late reply or rejection is dropped", async () => {
+  const pending = [];
+  let deferred = true;
+  const t = setup({
+    pages: makePages(40),
+    answer: (method, params) => {
+      if (!deferred) return Promise.resolve({ pageCount: 40, pages: makePages(40).slice(params.from, params.from + params.count) });
+      return new Promise((resolve, reject) => { pending.push({ resolve, reject, params }); });
+    },
+  });
+  const first = t.print.print();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(pending.length, 1, "the first batch is in flight");
+  const box = t.doc.getElementById(t.internals.PROGRESS_ID);
+  const cancel = box.querySelector(".eo-print-progress-cancel");
+  cancel.listeners.get("click")();
+  const outcome = await Promise.race([first, new Promise((resolve) => setImmediate(() => resolve("still pending")))]);
+  assert.equal(outcome, false, "cancel does not wait for the pending batch timeout");
+  assert.equal(t.print.isBusy(), false);
+  assert.equal(t.doc.adoptedStyleSheets.length, 0);
+  assert.equal(t.doc.getElementById(t.internals.ROOT_ID), null);
+  assert.equal(t.doc.getElementById(t.internals.PROGRESS_ID), null);
+  assert.ok(t.notes.includes("인쇄를 취소했습니다."));
+  pending[0].reject(new Error("late failure"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(t.printed.length, 0);
+  deferred = false;
+  assert.equal(await t.print.print(), true, "the next print starts after the cancelled one was released");
+  assert.equal(t.printed.length, 1);
+});
+
+test("Esc cancels a pending batch reply as well", async () => {
+  let rejectPending;
+  const t = setup({
+    pages: makePages(5),
+    answer: () => new Promise((resolve, reject) => { rejectPending = reject; }),
+  });
+  const running = t.print.print();
+  await new Promise((resolve) => setImmediate(resolve));
+  t.doc.listeners.get("keydown")({ key: "Escape" });
+  const outcome = await Promise.race([running, new Promise((resolve) => setImmediate(() => resolve("still pending")))]);
+  assert.equal(outcome, false);
+  rejectPending(new Error("late failure"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(t.print.isBusy(), false);
+  assert.equal(t.doc.getElementById(t.internals.ROOT_ID), null);
+});
+
+test("buildPreview collects pages without the hidden root and its cancel stops a pending fetch", async () => {
+  const t = setup({ pages: [...makePages(2), ...makePages(1, LANDSCAPE)] });
+  const built = await t.print.buildPreview();
+  assert.equal(built.module, "HWP_EMBED");
+  assert.equal(built.pages.length, 3);
+  assert.deepEqual(built.pageSizesMm, [{ width: 210, height: 297 }, { width: 210, height: 297 }, { width: 297, height: 210 }]);
+  assert.equal(t.doc.adoptedStyleSheets.length, 0, "the preview never installs page rules in the document");
+  assert.equal(t.doc.getElementById(t.internals.ROOT_ID), null, "the preview keeps pages detached");
+  assert.equal(t.doc.getElementById(t.internals.PROGRESS_ID), null);
+  assert.deepEqual(t.requests.map(([, p]) => [p.from, p.count]), [[0, 10]]);
+
+  let resolvePending;
+  const delayed = setup({ pages: [], answer: () => new Promise((resolve) => { resolvePending = resolve; }) });
+  const pending = delayed.print.buildPreview();
+  await new Promise((resolve) => setImmediate(resolve));
+  delayed.print.cancel();
+  await assert.rejects(pending, /인쇄를 취소했습니다/);
+  assert.equal(delayed.print.isBusy(), false);
+  assert.equal(delayed.doc.getElementById(delayed.internals.PROGRESS_ID), null);
+  resolvePending({ pageCount: 1, pages: makePages(1) });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(delayed.print.isBusy(), false);
 });
 
 test("the smoke step checks the prepared pages and rules but never opens the print dialog", async () => {

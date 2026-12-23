@@ -434,12 +434,19 @@ test("toolbarLabels syncs bidirectionally between shellContext and HWP iframe em
   await api.setShellContext({ toolbarLabels: true });
   await settle();
   assert.equal(requests.filter((r) => r.method === "setShellContext").at(-1).params.toolbarLabels, true);
+  const pushedBeforeEvent = requests.filter((r) => r.method === "setShellContext").length;
 
   sendEvent({ schemaVersion: 1, reason: "shell_toolbar_labels", visible: false });
   sendEvent({ schemaVersion: 1, reason: "shell_toolbar_labels", visible: "bad" });
   await settle();
   assert.deepEqual(labelEvents, [false]);
   assert.equal(changes.length, 0, "toolbar-label toggle event never dirties the document");
+  assert.equal(requests.filter((r) => r.method === "setShellContext").length, pushedBeforeEvent, "the editor toggle is not echoed back to the editor");
+  const frameCount = frames.length;
+  await api.reconnect();
+  await settle();
+  assert.equal(frames.length, frameCount + 1);
+  assert.match(frames.at(-1).getAttribute("src"), /[?&]toolbarLabels=hidden(&|$)/, "a new frame starts with the last preference from the editor");
 
   const { sanitizeShellContext, parseShellToolbarLabels } = await import("../apps/hwp-studio/src/embed/shell-menu.ts");
   assert.equal(parseShellToolbarLabels("?theme=dark&toolbarLabels=hidden"), false);

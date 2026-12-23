@@ -317,8 +317,22 @@
       if (event.key === "Escape") cancelPrint();
     }
 
+    function createJob() {
+      let resolveCancel;
+      const cancelSignal = new Promise((resolve) => { resolveCancel = resolve; });
+      return {
+        cancelled: false,
+        cancelSignal,
+        cancel() {
+          if (this.cancelled) return;
+          this.cancelled = true;
+          resolveCancel();
+        },
+      };
+    }
+
     function cancelPrint() {
-      if (job) job.cancelled = true;
+      job?.cancel();
     }
 
     function startDocument() {
@@ -348,8 +362,16 @@
     async function fetchPagesFrom(state, from, total, chars) {
       if (job.cancelled) return false;
       if (total !== null && from >= total) return true;
-      const result = await hwpHost.call("getPrintPages", { from, count: BATCH_PAGES }, { timeoutMs: BATCH_TIMEOUT_MS });
-      const batch = readBatch(result, from, total);
+      // Cancel resolves the race at once, also while a batch reply is still pending; the late reply is
+      // handled and dropped so a cancelled job never appends a page or leaves a rejection behind.
+      const reply = await Promise.race([
+        hwpHost.call("getPrintPages", { from, count: BATCH_PAGES }, { timeoutMs: BATCH_TIMEOUT_MS })
+          .then((result) => ({ result }), (error) => ({ error })),
+        job.cancelSignal.then(() => ({ cancelled: true })),
+      ]);
+      if (job.cancelled || reply.cancelled) return false;
+      if (reply.error) throw reply.error;
+      const batch = readBatch(reply.result, from, total);
       if (batch.pageCount === 0) throw new Error(MSG_EMPTY);
       const used = appendBatch(state, batch, from, chars);
       showProgress(progressText(Math.min(batch.nextFrom, batch.pageCount), batch.pageCount));
@@ -416,7 +438,7 @@
         return false;
       }
       if (!hwpHost.getCapabilities().includes(CAPABILITY)) throw new Error(MSG_UNSUPPORTED);
-      job = { cancelled: false };
+      job = createJob();
       document.addEventListener("keydown", onKeydown);
       showProgress(progressText(0, 0));
       try {
@@ -443,7 +465,7 @@
     async function buildPreview() {
       if (job) throw new Error(MSG_BUSY);
       if (!hwpHost.getCapabilities().includes(CAPABILITY)) throw new Error(MSG_UNSUPPORTED);
-      job = { cancelled: false };
+      job = createJob();
       const pages = [];
       const pageSizesMm = [];
       const sink = {

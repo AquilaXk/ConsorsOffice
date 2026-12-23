@@ -167,7 +167,7 @@ test("open: detect_format with the file name hint and magic prefix, then loadFil
   assert.equal(load1.params.skipUnsavedGuard, true);
   assert.ok(load1.params.data instanceof ArrayBuffer);
   assert.equal(load1.options.transfer[0], load1.params.data);
-  assert.ok(load1.options.timeoutMs >= 60000, "an encrypted document may wait for a password");
+  assert.equal(load1.options.timeoutMs, 10 * 60 * 1000, "an encrypted document waits up to 10 minutes for the user's password (PD-100)");
   assert.equal(ctx.document.tab.textContent, "계획서.hwp");
   assert.equal(JSON.stringify(ctx.session.getCurrent()), JSON.stringify({ name: "계획서.hwp", saveFormat: "hwp" }));
   assert.match(feedbackOf(ctx), /열기 완료: 계획서\.hwp/);
@@ -246,6 +246,26 @@ test("open: password cancel is a cancel; DRM and unsupported encryption are refu
   const { classifyOpenError } = load().utils;
   assert.equal(classifyOpenError("암호화된 문서를 열 수 없습니다. 문서가 손상되었는지 확인하세요."), "refused");
   assert.equal(classifyOpenError("anything else"), "fallback");
+});
+
+test("open: a cancelled password prompt keeps the current document, dirty state and autosave record", async () => {
+  const ctx = load();
+  await ctx.session.openFromBytes("기존.hwp", hwpBytes());
+  ctx.fake.emit({ reason: "dirty_changed", dirty: true });
+  ctx.fake.emit({ reason: "edited" });
+  ctx.env.indexedDB.stores.records.set("tab-A", { tabId: "tab-A", fileName: "기존.hwp", format: "hwp", savedAt: Date.now(), size: 1, bytes: new Uint8Array([1]) });
+  ctx.fake.state.handlers.loadFile = async () => { throw new Error("문서 열기가 취소되었습니다."); };
+  const before = ctx.session.getCurrent();
+  let fallback = 0;
+  const res = await ctx.session.openFromBytes("암호.hwp", hwpBytes(), { textFallback: async () => { fallback += 1; return { ok: true }; } });
+  assert.equal(res.ok, false);
+  assert.equal(res.cancelled, true);
+  assert.equal(fallback, 0, "a password cancel never falls back to the text-only editor");
+  assert.deepEqual(ctx.session.getCurrent(), before);
+  assert.equal(ctx.session.isDirty(), true);
+  assert.equal(ctx.document.tab.textContent, "기존.hwp");
+  assert.equal(ctx.env.indexedDB.stores.records.has("tab-A"), true, "the existing autosave copy is not removed on cancel");
+  assert.match(feedbackOf(ctx), /파일 열기를 취소했습니다 \(암호\.hwp\)/);
 });
 
 test("open: a missing editor bundle goes straight to the text-only decode", async () => {
@@ -1162,6 +1182,20 @@ test("PDF smoke step: rejects when the shell is missing, the page count is wrong
   const failing = loadPdf({ failPages: new Error("1쪽 SVG를 읽지 못했습니다") });
   pdfPages(failing.ctx, 1);
   await assert.rejects(failing.ctx.session.smokePdf(), /1쪽 SVG를 읽지 못했습니다/);
+});
+
+test("PDF export: saving the PDF keeps the document's tracked file, format, tab and dirty state (PD-123)", async () => {
+  const { ctx } = loadPdf();
+  pdfPages(ctx, 2);
+  await ctx.session.openFromBytes("보고서.hwp", hwpBytes());
+  ctx.fake.emit({ reason: "dirty_changed", dirty: true });
+  const before = ctx.session.getCurrent();
+  ctx.fake.calls.length = 0;
+  assert.equal((await ctx.session.exportPdf()).status, "saved");
+  assert.deepEqual(ctx.session.getCurrent(), before, "the exported PDF is not the window's file");
+  assert.equal(ctx.session.getTabId(), "tab-A");
+  assert.equal(ctx.session.isDirty(), true, "exporting a PDF never marks the document saved");
+  assert.equal(ctx.fake.calls.some((c) => c.method === "notifySaved" || c.method === "exportHwp" || c.method === "exportHwpx"), false);
 });
 
 test("conflict_saved on embedded HWP save clears dirty state, keeps original name, and triggers no in-place rewrite", async () => {

@@ -580,6 +580,43 @@ test("the password stays inside the open flow: no storage, logs, embed port or s
   }
 });
 
+test("a real protected HWP and HWPX open only with the password, and a wrong password asks again with the retry text (PD-100)", async () => {
+  globalThis.measureTextWidth = (_font, text) => text.length * 10;
+  const engine = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
+  engine.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  const source = engine.HwpDocument.createEmpty();
+  source.createBlankDocument();
+  const bytesByFormat = [
+    ["hwp", source.exportHwpWithPassword("right-pass")],
+    ["hwpx", source.exportHwpxWithPassword("right-pass")],
+  ];
+  try {
+    for (const [format, bytes] of bytesByFormat) {
+      const messages = [];
+      const flow = await createOpenFlow({
+        loadDocument: (data) => {
+          const opened = new engine.HwpDocument(data);
+          opened.free();
+          return { pageCount: 1 };
+        },
+        loadDocumentWithPassword: (data, password) => {
+          const opened = engine.HwpDocument.openWithPassword(data, password);
+          opened.free();
+          return opened;
+        },
+        dialog: async (_name, message) => {
+          messages.push(message);
+          return messages.length === 1 ? "wrong-pass" : "right-pass";
+        },
+      });
+      assert.deepEqual(await flow.open(bytes, `protected.${format}`), { pageCount: 1 }, format);
+      assert.deepEqual(messages, [undefined, "암호가 일치하지 않거나 문서가 손상되었습니다. 다시 입력하세요."], format);
+    }
+  } finally {
+    source.free();
+  }
+});
+
 test("the pinned engine exports the password open", () => {
   assert.match(readText(path.join(REPO, "vendor/rhwp-core/rhwp.d.ts")), /static openWithPassword\(data: Uint8Array, password: string\): HwpDocument/);
 });
@@ -827,6 +864,26 @@ test("official keys: 문자표 is Ctrl+F10, 줄/칸 추가하기 is Alt+Insert, 
   );
   // A command the build does not register is skipped, not invented.
   applyOfficialShortcuts([], { get: () => undefined, register: () => assert.fail("no registration") });
+});
+
+test("open pipeline: a cancelled password prompt restores the previous document view and says so (PD-100)", () => {
+  const pipeline = readText(path.join(REPO, "apps/hwp-studio/src/embed/open-pipeline.ts"));
+  assert.match(pipeline, /if \(isDocumentOpenCancelled\(error\)\) \{\s+sbMessage\(\)\.textContent = '문서 열기를 취소했습니다\.';\s+restoreViewAfterFailedOpen\(\);\s+return;\s+\}/);
+  assert.match(pipeline, /await loadBytes\(data, file\.name, options\.fileHandle \?\? null, startTime, \{ dataReadProgressShown: true \}\);[\s\S]*?showLoadErrorUnlessCancelled\(error\);/);
+  assert.match(pipeline, /const docInfo = await loadDocumentForOpen\(wasm, data, fileName\);/);
+});
+
+test("the 문서 암호 변경 및 해제 dialog has the official fields, masks input and clears fields on close (PD-461)", () => {
+  const dialog = readText(path.join(REPO, "apps/hwp-studio/src/embed/password-change-dialog.ts"));
+  for (const label of ["문서 암호 변경 및 해제", "암호 변경", "암호 해제", "현재 암호", "새 암호", "암호 확인", "변경", "해제"]) {
+    assert.ok(dialog.includes(label), label);
+  }
+  assert.match(dialog, /super\('문서 암호 변경 및 해제', 380\)/);
+  assert.match(dialog, /input\.type = 'password'/);
+  assert.match(dialog, /input\.autocomplete = 'off'/);
+  assert.match(dialog, /this\.error\.setAttribute\('role', 'alert'\)/);
+  assert.match(dialog, /override hide\(\): void \{\s+for \(const input of \[this\.currentInput, this\.nextInput, this\.confirmInput\]\) if \(input\) input\.value = '';\s+this\.resolve\(null\);\s+super\.hide\(\);/);
+  assert.ok(!/localStorage|sessionStorage|console\.|postMessage/.test(dialog));
 });
 
 test("문서 암호 설정: the dialog's password is kept in the editor, used for the protected export and check, and never leaves or shows in an error (PD-396)", async () => {

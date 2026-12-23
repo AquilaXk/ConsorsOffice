@@ -21,6 +21,14 @@
   const QUARTER_POINTS = 4;
   const WA = () => host.__CONSORSOFFICE_SLIDE_WORDART__;
 
+  // The short label of a tile (the reference item label box is 37×17, so the full style name stays in title/aria-label).
+  function shortLabel(style) {
+    if (style.glow) return "네온";
+    if (style.reflection) return "반사";
+    if (style.outline) return "윤곽선";
+    return "그림자";
+  }
+
   // The run format of a style: the text color and fill, the outline, the shadow, the reflection and the glow.
   function runFormat(style) {
     const patch = { size: SIZE_HALF_PT, bold: true, color: style.fill, tfill: style.fill };
@@ -49,6 +57,11 @@
       if (css.stroke) sample.style.webkitTextStroke = css.stroke;
       if (css.shadow) sample.style.textShadow = css.shadow;
       button.appendChild(sample);
+      const label = document.createElement("span");
+      label.className = "slide-wa-label";
+      label.textContent = shortLabel(style);
+      label.setAttribute("aria-hidden", "true");
+      button.appendChild(label);
       grid.appendChild(button);
     });
   }
@@ -97,6 +110,13 @@
       kit.openDialog(GALLERY);
       e.document.getElementById("doc-wa-grid")?.firstElementChild?.focus?.();
     });
+    // The reference gallery is a popup with no footer button; Escape closes it (the slide gallery keeps its footer).
+    env0.document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || ev.defaultPrevented) return;
+      if (!env0.document.getElementById(GALLERY)?.open) return;
+      ev.preventDefault?.();
+      kit.closeDialog(GALLERY);
+    });
   }
 
   let installed = false;
@@ -108,5 +128,5 @@
     host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.run("insert-wordart", env);
   });
 
-  host.__CONSORSOFFICE_DOC_WORDART__ = { runFormat, insertStyled, SAMPLE_TEXT };
+  host.__CONSORSOFFICE_DOC_WORDART__ = { runFormat, insertStyled, SAMPLE_TEXT, shortLabel };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

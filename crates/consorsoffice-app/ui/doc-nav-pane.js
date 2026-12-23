@@ -501,6 +501,7 @@
       const isWordDoc = mod === "DOC" && editor?.dataset?.eoDocFlavor !== "pages";
       const tabs = document.getElementById("doc-nav-tabs");
       const title = document.getElementById("outline-dialog-title");
+      const dialog = document.getElementById("outline-dialog");
       if (outlineModule !== mod || outlineWordDoc !== isWordDoc) {
         outlineModule = mod;
         outlineWordDoc = isWordDoc;
@@ -508,9 +509,10 @@
         resetDocSearchState();
         activeNavTab = "headings";
       }
-      document.getElementById("outline-dialog")?.classList.toggle("doc-outline", isWordDoc);
+      dialog?.classList.toggle("doc-outline", isWordDoc);
       if (tabs) tabs.hidden = !isWordDoc;
       if (title) title.textContent = isWordDoc ? "탐색" : "문서 개요";
+      dialog?.setAttribute("aria-label", isWordDoc ? "탐색" : "문서 개요");
       applyNavTab(isWordDoc ? activeNavTab : "headings", false);
       renderListbox(document, outlineList, buildOutlineItems(mod));
     }

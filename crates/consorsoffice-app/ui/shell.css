@@ -4833,15 +4833,24 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-mailmerge-dialog .doc-mm-body > .dialog-pdf-note { min-height: var(--dialog-status-height); }
 #doc-mailmerge-dialog .dialog-footer { padding-top: var(--space-2); }
 #doc-mailmerge-dialog #btn-doc-mailmerge-all { margin-right: auto; }
-/* 모달 전수 매칭 배치 23(PD-611): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자. */
-/* WordArt 갤러리: 참조 POSubMenuCollection.nib 221×133과 52×54 항목(그림 32×32) 격자, 4열·스크롤. */
+/* 모달 전수 매칭 배치 23 1:1 재작업(PD-611, PD-950): WordArt 갤러리·페이지 색·문서 개요(탐색) 대화상자. */
+/* WordArt 갤러리: 참조 POSubMenuCollection.nib 221×133과 POSubMenuCollectionViewItem.nib 52×54
+   (그림 32×32, 라벨 37×17), 4열·행 간격 0·스크롤. 참조 팝업처럼 제목 줄·하단 단추가 없어 wrap 221×133이다. */
 #doc-wa-gallery { width: min(var(--modal-wa-dialog-width), calc(100vw - 32px)); }
-#doc-wa-gallery .dialog-body { padding: 0; }
-#doc-wa-gallery #doc-wa-grid { box-sizing: border-box; display: grid; width: 100%; height: var(--modal-wa-gallery-height); margin: 0; padding: 0; grid-template-columns: repeat(4, var(--modal-wa-tile-width)); justify-content: space-between; align-content: start; column-gap: 0; row-gap: var(--space-1); overflow-y: auto; }
-#doc-wa-gallery .slide-wa-style { box-sizing: border-box; width: var(--modal-wa-tile-width); height: var(--modal-wa-tile-height); min-height: 0; padding: 0; }
-#doc-wa-gallery .slide-wa-sample { display: flex; align-items: center; justify-content: center; width: var(--modal-wa-preview-size); height: var(--modal-wa-preview-size); overflow: hidden; font-size: var(--modal-wa-preview-font-size); line-height: 1; white-space: nowrap; }
-/* 페이지 색: 단색·그림 탭, 색(C):, 그림 삽입:/파일:/보기:, 취소→확인. */
+#doc-wa-gallery .dialog-wrap { width: 100%; height: var(--modal-wa-gallery-height); border: 0; box-shadow: inset 0 0 0 var(--control-border-width) var(--color-primary-subtle), var(--shadow-dropdown); overflow: hidden; }
+#doc-wa-gallery .dialog-body { height: 100%; padding: 0; }
+#doc-wa-gallery #doc-wa-grid { box-sizing: border-box; display: grid; width: 100%; height: var(--modal-wa-gallery-height); margin: 0; padding: 0; grid-template-columns: repeat(4, var(--modal-wa-tile-width)); justify-content: space-between; align-content: start; column-gap: 0; row-gap: 0; overflow-y: auto; overflow-x: hidden; }
+#doc-wa-gallery .slide-wa-style { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; width: var(--modal-wa-tile-width); height: var(--modal-wa-tile-height); min-height: 0; margin: 0; padding: 0; gap: var(--modal-wa-label-gap); border: 0; border-radius: 0; background: transparent; }
+#doc-wa-gallery .slide-wa-style:hover, #doc-wa-gallery .slide-wa-style:focus-visible { background: var(--ui-hover); outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+#doc-wa-gallery .slide-wa-sample { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: var(--modal-wa-preview-size); height: var(--modal-wa-preview-size); overflow: hidden; font-size: var(--modal-wa-preview-font-size); line-height: 1; white-space: nowrap; }
+/* 참조 항목 라벨 상자는 52px 타일에 37×17 상자를 왼쪽 7px에 둔다(오른쪽 8px). 한 픽셀 끝 여백으로 가운데 정렬을 7px에 맞춘다. */
+#doc-wa-gallery .slide-wa-label { flex: 0 0 auto; width: var(--modal-wa-label-width); height: var(--modal-wa-label-height); margin-right: var(--modal-wa-label-end-inset); overflow: hidden; font-size: var(--modal-wa-label-font-size); line-height: var(--modal-wa-label-height); color: var(--color-text); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+/* 페이지 색: 로컬 참조 대화상자 자원이 없어 참조 앱 기준 자체 구성(360px). 단색·그림 탭, 색(C):, 그림 삽입:/파일:/보기:, 취소→확인.
+   라벨은 52px 한 열에 오른쪽 정렬하고, 색 단추는 콤보와 같은 왼쪽 9px·오른쪽 5.5px·5px 간격·16px 쉐브론 칸에 단일 chevron-down을 둔다. */
 #doc-page-color-dialog { width: min(var(--modal-pc-dialog-width), calc(100vw - 32px)); }
+#doc-page-color-dialog .dialog-label { width: var(--modal-pc-label-width); min-width: var(--modal-pc-label-width); }
+#doc-page-color-dialog .dialog-color-host .dialog-swatch { display: grid; grid-template-columns: auto var(--chevron-slot); gap: 0 var(--picker-text-gap); align-items: center; padding: 0 var(--picker-padding-end) 0 var(--control-padding-x); }
+#doc-page-color-dialog .dialog-swatch .eo-chevron { justify-self: center; }
 #doc-page-color-dialog .dialog-tabs { margin: var(--space-4) var(--dialog-padding) 0; }
 #doc-page-color-dialog .dialog-body { padding: var(--space-4) var(--dialog-padding) var(--space-2); }
 #doc-page-color-dialog .doc-pc-pane[hidden] { display: none; }
@@ -4849,12 +4858,15 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-page-color-dialog .doc-pc-preview { flex: 1 1 auto; width: auto; min-width: 0; height: var(--modal-pc-preview-height); }
 #doc-page-color-dialog #doc-pc-status { margin-top: var(--space-2); }
 #doc-page-color-dialog #doc-pc-status:empty { display: none; }
-/* 문서 개요(탐색): 참조 POOutlineViewPanelController.nib 내용 480×272, 목록 행 24px·수준 들여쓰기 13px. */
+/* 문서 개요(탐색): 참조 POOutlineViewPanelController.nib 루트 480×272, 스크롤 480×272·클립 478×270,
+   행 24px·13px·셀 15+13(n-1)·오른쪽 36px. 참조 패널에 없는 제목 줄·하단 단추는 숨기고 탐색 탭만 남긴다. */
 #outline-dialog.doc-outline { width: min(var(--modal-ol-dialog-width), calc(100vw - var(--right-dock-offset) - 32px)); }
+#outline-dialog.doc-outline .dialog-wrap { border: 0; box-shadow: inset 0 0 0 var(--control-border-width) var(--color-primary-subtle), var(--shadow-dropdown); overflow: hidden; }
+#outline-dialog.doc-outline .dialog-title, #outline-dialog.doc-outline .dialog-footer { display: none; }
 #outline-dialog.doc-outline .dialog-body { padding: 0; }
 #outline-dialog.doc-outline .dialog-body > [role="tabpanel"] { box-sizing: border-box; height: var(--modal-ol-list-height); overflow: hidden; }
-#outline-dialog.doc-outline #outline-list, #outline-dialog.doc-outline #doc-nav-search-list { box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: 1px solid var(--ui-border-light); overflow-y: auto; }
-#outline-dialog.doc-outline .outline-item { display: block; min-height: var(--modal-ol-row-height); padding: 0 var(--space-3) 0 var(--modal-ol-indent-1); font-size: var(--font-size-sm); line-height: var(--modal-ol-row-height); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#outline-dialog.doc-outline #outline-list, #outline-dialog.doc-outline #doc-nav-search-list { box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: var(--control-border-width) solid var(--ui-border-light); overflow-y: auto; overflow-x: hidden; list-style: none; }
+#outline-dialog.doc-outline .outline-item { display: block; box-sizing: border-box; height: var(--modal-ol-row-height); padding: 0 var(--modal-ol-pad-right) 0 var(--modal-ol-indent-1); font-size: var(--modal-ol-font-size); line-height: var(--modal-ol-row-height); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #outline-dialog.doc-outline .outline-item[data-eo-level="2"] { padding-left: var(--modal-ol-indent-2); }
 #outline-dialog.doc-outline .outline-item[data-eo-level="3"] { padding-left: var(--modal-ol-indent-3); }
 #outline-dialog.doc-outline .outline-item[data-eo-level="4"] { padding-left: var(--modal-ol-indent-4); }

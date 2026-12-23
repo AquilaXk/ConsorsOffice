@@ -10790,3 +10790,17 @@
 - **Alternatives rejected** ad-hoc에서 `disable-library-validation` 권한으로 dylib을 억지로 적재(서명 보호 약화·샌드박스 확장 보안 경계 훼손), 정적 중복을 없애려고 한쪽 확장을 없애기(미리보기·썸네일 기능 상실), 시제품을 확인하지 못한 채 설정·스크립트에 dylib 이름만 넣기(동작하지 않는 반쪽 전환), 추정 감소치를 실측처럼 문서에 적기.
 - **Verified by** `node --test scripts/test-quicklook-config.mjs`(현재 정적 링크·`Contents/Frameworks` 부재·ad-hoc 기본 신분·hardened runtime·예외 권한 부재·PD-659 절차 문서 계약), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`. 시제품 diff 검토·실제 빌드·서명 적재는 하지 않았다.
 - **Revisit when** Developer ID 서명·공증을 도입해 PD-143 Revisit을 여는 때(같은 Team ID로 dylib·확장·앱을 서명할 수 있고 Developer ID 시크릿이 CI에 있을 때), 그리고 시제품 diff를 다시 확보했을 때.
+## PD-660: v0.3.0 실기기 점검 전 업데이트 24시간 쿨다운 순서 고정
+
+- **Status** Implemented (QA 요청 2026-12-24). 문서: `docs/{policy-decisions.md,DEVELOPMENT.md}`, 시험: `crates/consorsoffice-desktop/src/update_check/tests.rs`, `scripts/{test-update-cooldown-pd660.mjs,node-test-weights.json}`, 보고서: `.scratch/report-v030-update-cooldown.md`. 코드 동작 변경 없음. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 v0.3.0 실기기 점검 항목은 `update-check.json`과 `CHECK_INTERVAL_SECS = 86_400` 때문에 v0.3.0을 먼저 실행하면 v0.2.1 → v0.2.3 업데이트 조회가 24시간 막힌다고 경고한다. PD-103의 하루 1회 조회·버전 비교 구현과 기존 시험을 다시 읽고, 점검 순서가 저장소 문서에 남았는지 확인했다.
+- **Decision (`PD-660`)**
+  1. **쿨다운 고정**: `update_check.rs`의 `CHECK_INTERVAL_SECS = 86_400`과 `RECORD_FILE = "update-check.json"`을 그대로 둔다. `UpdateRecord::is_due`는 마지막 시도가 없거나 시계가 거꾸로 갔거나 86,400초 이상 지났을 때만 참이고, `UpdateService::check`는 네트워크 조회 전에 시도 시각을 기록한다. 네트워크 실패와 404도 같은 날 다시 시도하지 않는다.
+  2. **버전 비교 고정**: 실행 중 버전은 `app.package_info().version`에서 읽고 `current_version`·`is_newer`로 비교한다. v0.2.1은 공개된 v0.2.3을 새 버전으로 보지만 v0.3.0은 v0.2.3을 새 버전으로 보지 않는다. 사전 배포와 초안은 알리지 않는다.
+  3. **점검 순서 문서화**: 실기기에서 v0.2.1 → v0.2.3 업데이트 조회·설치를 확인할 때는 v0.2.1을 먼저 실행하고 v0.3.0은 그 뒤에 실행한다. 이미 v0.3.0을 먼저 실행했거나 같은 앱 데이터 폴더에 `update-check.json`이 남아 있으면 조회 전에 파일을 지우거나 `last_check`를 24시간 이상 지난 값으로 고친다. PD-535의 `legacy_migration.rs`는 구 앱 데이터 폴더의 `update-check.json`을 새 폴더로 복사하므로 이전 기록도 그대로 넘어온다. v0.3.0은 v0.2.3을 새 버전으로 보지 않으므로 이 확인을 대신할 수 없다. `docs/DEVELOPMENT.md`의 업데이트 절에도 같은 순서를 적는다.
+  4. **계약 시험**: Rust 시험에서 상수 값 86,400·파일 이름·v0.2.1/v0.2.3/v0.3.0 비교·v0.3.0 조회 뒤 v0.2.1 조회가 86,399초에 막히고 86,400초에 열리는 흐름을 고정한다. Node 계약 시험은 소스 상수·시도 시각 선기록·문서의 점검 순서·위 시험 이름을 확인한다.
+- **Why** 업데이트 조회가 하루 1회로 제한된 채 앱 데이터에 시도 시각을 남기므로, 실기기에서 v0.3.0을 먼저 실행하면 v0.2.1의 업데이트 확인 점검이 하루 동안 재현되지 않는다. 코드는 의도한 동작을 유지하고 점검 순서와 경계를 문서·시험으로 고정해야 같은 함정을 반복하지 않는다.
+- **Trade-offs** 실제 설치본 실행과 공개 릴리스 조회는 이 환경에서 금지되어 있으므로 위 동작은 단위 시험과 소스 계약으로만 확인했고, 실제 설치본의 앱 데이터 폴더 공유·마이그레이션 경로·공개 v0.2.3 응답은 실기기 확인 전이다. PD-660 번호는 동시 작업 브랜치와 겹칠 수 있다.
+- **Alternatives rejected** 쿨다운을 버전별로 나누는 코드 변경(PD-103의 하루 1회 계약을 바꾸며 실제 점검 순서 문제는 문서로 충분), 시작 때 `update-check.json` 시각을 강제로 초기화하기(사용자 설정·알림 이력 훼손), 실제 설치본을 실행해 조회를 흉내 내기(금지).
+- **Verified by** `cargo test -p consorsoffice-desktop update_check`, `node --test scripts/test-update-cooldown-pd660.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs <base> <head>`, `node scripts/parity-summary-rule.mjs`.
+- **Revisit when** 실기기에서 앱 데이터 폴더가 v0.2.x와 v0.3.0 사이에 실제로 공유되는지 확인하거나, 업데이트 쿨다운을 버전별·설치별로 분리해야 할 때, 공개 v0.2.3 릴리스 조회를 실기기에서 확인할 때.

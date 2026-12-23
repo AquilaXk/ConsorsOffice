@@ -111,12 +111,12 @@ fn parse_stdout_json(out: &Output) -> serde_json::Value {
 }
 
 fn plain_para(text: &str, heading: u8, page_break_before: bool) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         heading_level: heading,
         page_break_before,
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn build_test_pptx() -> Vec<u8> {

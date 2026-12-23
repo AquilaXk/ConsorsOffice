@@ -247,6 +247,50 @@ fn a_check_is_due_once_a_day_and_a_future_time_counts_as_due() {
 }
 
 #[test]
+fn the_24_hour_cooldown_blocks_v0_2_1_after_a_v0_3_0_check() {
+    assert_eq!(CHECK_INTERVAL_SECS, 86_400);
+    assert_eq!(RECORD_FILE, "update-check.json");
+    let built_as_0_2_1 = current_version("0.2.1");
+    let built_as_0_3_0 = current_version("0.3.0");
+    let v0_2_3 = release_json("v0.2.3", RELEASE_URL, "");
+    assert!(
+        parse_release(&v0_2_3, built_as_0_2_1).unwrap().is_some(),
+        "v0.2.1 sees the public v0.2.3 release as newer"
+    );
+    assert!(
+        parse_release(&v0_2_3, built_as_0_3_0).unwrap().is_none(),
+        "v0.3.0 does not see v0.2.3 as newer"
+    );
+
+    let dir = scratch("inspection-order");
+    let v0_3_0 = UpdateService::new(Some(&dir), true, built_as_0_3_0);
+    v0_3_0.check(NOW, || Ok(Some(v0_2_3.clone()))).unwrap();
+    let stored = std::fs::read_to_string(dir.join(RECORD_FILE)).unwrap();
+    assert!(
+        stored.contains(&format!("\"last_check\":{NOW}")),
+        "the attempt time is stored before any fetch: {stored}"
+    );
+
+    let calls = Cell::new(0);
+    let v0_2_1 = UpdateService::new(Some(&dir), true, built_as_0_2_1);
+    let fetch = || {
+        calls.set(calls.get() + 1);
+        Ok(Some(v0_2_3.clone()))
+    };
+    v0_2_1.check(NOW + CHECK_INTERVAL_SECS - 1, fetch).unwrap();
+    assert_eq!(
+        calls.get(),
+        0,
+        "a v0.3.0 check blocks the v0.2.1 check inside 24 hours"
+    );
+    assert_eq!(v0_2_1.view().status, "idle");
+    v0_2_1.check(NOW + CHECK_INTERVAL_SECS, fetch).unwrap();
+    assert_eq!(calls.get(), 1);
+    assert_eq!(v0_2_1.view().version.as_deref(), Some("0.2.3"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn the_check_runs_once_a_day_and_the_notice_survives_a_restart() {
     let dir = scratch("daily");
     let calls = Cell::new(0);

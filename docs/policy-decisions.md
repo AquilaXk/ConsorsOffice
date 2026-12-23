@@ -10524,3 +10524,17 @@
 - **Alternatives rejected** 도움말의 `가운데`로 `중간`을 바꾸기(도움말 이름은 도형 서식 창의 `세로 맞춤` 항목이라 리본 `텍스트 맞춤` 이름의 근거가 아님), 도움말의 `누적`으로 `스택형` 바꾸기(공식 용어집이 `Stacked`=`스택형`으로 확정), 근거 없는 이름을 임의 대체어로 바꾸기(금지), `메모 표시`·`이전`·`다음` 동작을 문서만 보고 바꾸기(실기기 확인 범위), 시각 변경으로 전/후 캡처 남기기(UI 문구 변경 없음).
 - **Verified by** `node --test scripts/test-slide-wording-parity.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`.
 - **Revisit when** QA가 한국어판 화면·실기기에서 `중간`·레이아웃 세 이름·`컬러/회색조`·메모 `삭제`·텍스트 방향 90°·270°의 실제 표기와 `메모 표시` 창 모양, `이전`·`다음`의 끝 동작을 확인할 때.
+## PD-641: 한글 파일 이름 넣기·글자 겹치기 문구 근거 없음 확정
+
+- **Status** Decided (QA 요청 2026-12-24; 동작 유지). 근거: `apps/hwp-studio/src/command/file-name.ts`, `apps/hwp-studio/src/command/date-time-model.ts`, `apps/hwp-studio/src/command/overlap-model.ts`, `apps/hwp-studio/src/command/overlap.ts`, `docs/parity/hwp.md`, 시험: `scripts/test-hwp-wording-pd459.mjs`, 보고서: `.scratch/report-hwp-wording-pd459.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `docs/parity/hwp.md`의 `파일 이름 넣기`·`경로 포함`·`글자 겹치기` 행과 PD-452·PD-459 결정을 소스와 공식 도움말 기록(`insert/date/date(filename).htm`·`insert/overtype/overtype.htm`, 출처 59·61)으로 다시 확인했다. 구현은 이미 있고 남은 것은 공식 한국어 근거가 없는 세 동작이다.
+- **Decision (`PD-641`)**
+  1. **저장하지 않은 문서의 파일 이름 넣기**: `file-name.ts`의 `insertFileName`은 `services.wasm.fileName`(창에 보이는 이름)을 그대로 엔진에 넘기고, 값이 비었거나 256자를 넘거나 제어 문자가 있으면 거부한다. 공식 도움말 59(`insert/date/date(filename).htm`)에는 저장하지 않은 문서의 동작이 없다. 검색 근거 없음으로 기록하고 이 동작을 유지한다.
+  2. **`경로 포함` command `$P` 추정**: `file-name.ts`는 `경로 포함` 라디오를 비활성으로 보여 주고 고를 수 없게 둔다(셸이 편집기에 경로를 넘기지 않는 PD-563 정책). `date-time-model.ts`의 `FILE_NAME_COMMAND`는 `$F` 하나이고, 편집기 소스 어디에도 `$P`를 만들거나 쓰는 경로가 없다. 다른 프로그램이 만든 `$P` 경로 코드는 `refreshCodeFields`·`refreshFileNameFields`가 건드리지 않는다. 공식 도움말 59에는 형식 이름 `경로 포함`만 있고 command 표기가 없어 `$P`는 검색 근거 없음인 추정이다. 지금 동작을 유지한다.
+  3. **`기타 문자` 모양 이름**: `overlap-model.ts`의 `OVERLAP_OTHER_SHAPES`는 코드 5~10의 `삼각형`·`반전된 삼각형`·`해`·`마름모`·`반전된 마름모`·`둥근 사각형`이고 `overlap.ts`는 이 이름을 그대로 셀렉트에 넣는다. 공식 도움말 61(`insert/overtype/overtype.htm`)은 `기타 문자`만 적고 모양 이름 목록이 없다. 검색 근거 없음으로 기록하고 우리 이름을 유지한다.
+  4. **계약 시험 고정**: `scripts/test-hwp-wording-pd459.mjs`가 저장하지 않은 문서 이름의 출처(`services.wasm.fileName`), `경로 포함` 비활성 라디오, 편집기 소스의 `$P` 부재, `$P` 코드를 갱신하지 않는 동작, `OVERLAP_OTHER_SHAPES`의 정확한 이름·코드, 세 패리티 행과 이 결정의 기록을 확인하고 패리티 요약이 맞는지 본다.
+- **Why** 공식 한국어 근거가 확인되지 않은 command나 이름을 추정해 넣으면 공식 프로그램이 만든 문서와 어긋나거나 사용자가 다른 이름을 공식으로 오해한다. 지금 동작을 문서와 시험으로 고정해 후속 결정의 기준점을 남긴다.
+- **Trade-offs** 저장하지 않은 문서에서는 창에 보이는 이름이 들어가고, `경로 포함`은 계속 고를 수 없다. `기타 문자` 모양 이름은 공식 명칭과 같은지 확인되지 않은 우리 이름이다. 공식 도움말에 근거가 생기면 표·모델·시험을 함께 고쳐야 한다.
+- **Alternatives rejected** 근거 없이 `$P`를 공식 command로 단정해 `경로 포함`을 구현하기(경로 비노출 정책 위반·표본 없음), `기타 문자` 이름을 공식처럼 추정해 바꾸기(근거 없는 이름 생성), 패리티 행을 바꾸지 않고 현재 구현만 두기(근거 없음 기록과 회귀 방지 부족), 저장하지 않은 문서에서 빈 이름을 넣도록 바꾸기(도움말 근거 없음·기존 시험과 어긋남).
+- **Verified by** `node --test scripts/test-hwp-wording-pd459.mjs`, 관련 `scripts/test-hwp-batch-pd452.mjs`·`scripts/test-hwp-batch-pd459.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`.
+- **Revisit when** 공식 도움말에 저장하지 않은 문서의 동작·`경로 포함` command·`기타 문자` 모양 이름이 나오거나, 공식 프로그램이 만든 `$P` 경로 코드 표본을 얻을 때.

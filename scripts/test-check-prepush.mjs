@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildSteps, parseArgs } from "./check-prepush.mjs";
 
-test("check-prepush runs the Quick Look locked metadata check and the WebKit HWP sort step by default", () => {
+test("check-prepush runs the Quick Look locked metadata check and the WebKit guard steps by default", () => {
   const steps = buildSteps();
   const quicklook = steps.find((step) => step.name === "Quick Look locked metadata");
   assert.ok(quicklook, "Quick Look locked metadata step is present");
@@ -13,6 +13,11 @@ test("check-prepush runs the Quick Look locked metadata check and the WebKit HWP
   assert.ok(webkit, "WebKit HWP sort step is present");
   assert.deepEqual(webkit.args, ["scripts/webkit-dom/run.mjs"]);
   assert.equal(webkit.env.EO_ONLY, "hwp-sort");
+
+  const regression = steps.find((step) => step.name === "WebKit CI regression");
+  assert.ok(regression, "WebKit CI regression step is present");
+  assert.deepEqual(regression.args, ["scripts/webkit-dom/run.mjs"]);
+  assert.equal(regression.env.EO_ONLY, "prepush");
 });
 
 test("check-prepush runs the CI clippy workspace gate with -D warnings by default", () => {

@@ -957,7 +957,9 @@ export const docSteps = [
       const item = (cmd) => [...document.querySelectorAll(`.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="${cmd}"]`)][0];
       const replace = item("replace");
       const ruler = item("doc-ruler");
+      const platform = String(navigator.userAgentData?.platform || navigator.platform || "");
       return {
+        mac: /mac|iphone|ipad/i.test(platform),
         replace: replace?.querySelector(".md-shortcut")?.textContent?.trim(),
         ruler: ruler?.querySelector(".md-shortcut")?.textContent?.trim(),
         checked: ruler?.getAttribute("aria-checked"),
@@ -965,8 +967,8 @@ export const docSteps = [
         rulerHidden: Boolean(ruler?.hidden || ruler?.closest("[hidden]")),
       };
     });
-    assert.equal(labels.replace, "⌥⌘F");
-    assert.equal(labels.ruler, "⌘R");
+    assert.equal(labels.replace, labels.mac ? "⌥⌘F" : "Ctrl+Alt+F");
+    assert.equal(labels.ruler, labels.mac ? "⌘R" : "Ctrl+R");
     assert.equal(labels.replaceHidden, false);
     assert.equal(labels.rulerHidden, false);
     assert.equal(labels.checked, "false");

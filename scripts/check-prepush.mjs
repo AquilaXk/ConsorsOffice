@@ -4,9 +4,10 @@
  *
  * Runs the checks that caught the integration failures before pushing:
  * repository hygiene, the complete Node test suite, the Quick Look `--locked` metadata check,
- * `cargo check --workspace`, the CI Clippy lint gate, the CI Semgrep ruleset, and the WebKit HWP
- * sort step that guards section/column definition paragraphs. Each step reuses the existing
- * repository guard instead of carrying a second copy of its logic.
+ * `cargo check --workspace`, the CI Clippy lint gate, the CI Semgrep ruleset, the WebKit HWP
+ * sort step that guards section/column definition paragraphs, and the WebKit regression steps
+ * that caught the chart dialog, Pages shortcut, source manager, and right-docked pane failures.
+ * Each step reuses the existing repository guard instead of carrying a second copy of its logic.
  *
  * Usage:
  *   node scripts/check-prepush.mjs [--skip-hygiene] [--skip-node] [--skip-quicklook] [--skip-rust] [--skip-semgrep] [--skip-webkit]
@@ -60,6 +61,12 @@ export function buildSteps({ skipHygiene = false, skipNode = false, skipQuickloo
       command: process.execPath,
       args: ["scripts/webkit-dom/run.mjs"],
       env: { ...process.env, EO_ONLY: "hwp-sort" },
+    });
+    steps.push({
+      name: "WebKit CI regression",
+      command: process.execPath,
+      args: ["scripts/webkit-dom/run.mjs"],
+      env: { ...process.env, EO_ONLY: "prepush" },
     });
   }
   return steps;

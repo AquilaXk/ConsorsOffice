@@ -71,7 +71,7 @@ const everything = [
   { module: "BOARD", steps: [...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps] },
   { module: "PDF", steps: [...pdfDialogSteps, ...pdfPd494Steps, ...copilotCursorPdfSteps] },
 ];
-// EO_ONLY=zoom runs zoom steps alone; EO_ONLY=hwp runs all HWP steps alone; EO_ONLY=hwp-sort runs the 도구 ▸ 정렬 steps alone; EO_ONLY=pd489 runs PD-489 steps; EO_ONLY=pd490 runs PD-490 steps; EO_ONLY=pd492 runs PD-492 steps; EO_ONLY=pd494 runs PD-494 steps; EO_ONLY=cursorp2 runs the HWP, PDF, and Pages cursor P2 steps alone.
+// EO_ONLY=zoom runs zoom steps alone; EO_ONLY=hwp runs all HWP steps alone; EO_ONLY=hwp-sort runs the 도구 ▸ 정렬 steps alone; EO_ONLY=prepush runs the pre-push WebKit regression steps alone; EO_ONLY=pd489 runs PD-489 steps; EO_ONLY=pd490 runs PD-490 steps; EO_ONLY=pd492 runs PD-492 steps; EO_ONLY=pd494 runs PD-494 steps; EO_ONLY=cursorp2 runs the HWP, PDF, and Pages cursor P2 steps alone.
 const onlyNames =
   onlyMode === "zoom"
     ? new Set(Object.values(zoomSteps).flat().map(([name]) => name))
@@ -107,7 +107,14 @@ const onlyNames =
                           ? new Set([...docPhase5Steps, ...sheetPhase5Steps, ...slidePhase5Steps].map(([name]) => name))
                           : onlyMode === "phase6"
                             ? new Set([...docPhase6Steps, ...sheetPhase6Steps, ...slidePhase6Steps].map(([name]) => name))
-                            : null;
+                            : onlyMode === "prepush"
+                              ? new Set([
+                                  ...sheetPd470Steps.filter(([name]) => name.startsWith("콤보 차트 동적")).map(([name]) => name),
+                                  ...docSteps.filter(([name]) => name.startsWith("공식 UX Pages:")).map(([name]) => name),
+                                  ...docPd457Steps.filter(([name]) => name.startsWith("원본 관리자: 마스터 목록 tab")).map(([name]) => name),
+                                  ...docRightPanelPd548Steps.map(([name]) => name),
+                                ])
+                              : null;
 const filtered = onlyNames
   ? everything.map((g) => ({ ...g, steps: g.steps.filter(([name]) => onlyNames.has(name)) })).filter((g) => g.steps.length)
   : everything;

@@ -10494,3 +10494,19 @@
 - **Alternatives rejected** PD-519 참조 라벨을 옛 기억 표기로 되돌리기(참조 화면과 불일치), `무작위 선`·`가로·세로`에 근거 없는 대체 이름 넣기, 패리티 표만 고치고 계약 시험을 두지 않기.
 - **Verified by** `node --test scripts/test-webui-slide-wording-pd398.mjs`, 관련 슬라이드 시험, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs <기준 SHA> <결과 SHA>`.
 - **Revisit when** 공식 한국어 도움말이나 화면 캡처로 파일 전용 전환 라벨이나 효과 옵션 `가로·세로` 원문을 확인할 때, 참조 앱 전환 갤러리 구성이 바뀔 때.
+## PD-639: 슬라이드 문구(PD-445) — 공식 확정·사용자 글 1곳·근거 없음 구분과 현재 표기 고정
+
+- **Status** Decided (QA 요청 2026-12-24; 문구 변경 없음). UI: `crates/consorsoffice-app/ui/{index.html,slide-anim-copy.js,slide-shows.js,slide-section.js,slide-reset.js,slide-select-pane.js,slide-text-case.js}`, 데스크톱: `crates/consorsoffice-desktop/src/native_menu/{items_slide.rs,layout/slide.rs}`, 시험: `scripts/{test-webui-slide-wording-pd445.mjs,node-test-weights.json}`, 문서: `docs/{parity/slide.md,office-parity.md,policy-decisions.md}`, 보고서: `.scratch/report-slide-wording-pd445.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 슬라이드 문구(PD-445) 항목은 `애니메이션 복사`·`사용자 지정 슬라이드 쇼`는 공식 확정, 구역 항목은 사용자 글 1곳, `다시 설정`·`구역 제거`·`선택 창`·`모든 서식 지우기`·`대/소문자 바꾸기` 하위 항목은 남았다고 적었다. `docs/parity/slide.md`의 해당 행과 `docs/policy-decisions.md` PD-445·PD-458·PD-602를 다시 읽었다. 기능과 현재 표시 이름은 이미 구현돼 있었고, `애니메이션 복사` 행 메모에는 공식 확정(출처 82)과 달리 "이름은 기억 기반"이 남아 있었으며 `사용자 지정 슬라이드 쇼` 행과 구역·근거 없음 행에는 계약 기록이 없었다.
+- **Decision (`PD-639`)**
+  1. **공식 확정**: `애니메이션 복사`(출처 82)와 `사용자 지정 슬라이드 쇼`(출처 83)는 공식 한국어 도움말로 확인된 이름과 현재 웹·macOS 네이티브 메뉴가 같다. `애니메이션 복사`는 메뉴 항목·도구줄 단추·네이티브 항목이 같은 이름이고, 사용자 지정 슬라이드 쇼는 메뉴 `사용자 지정 슬라이드 쇼`·`사용자 지정 슬라이드 쇼…`와 대화상자 `사용자 지정 쇼`·`새로 만들기…`·`추가`·`슬라이드 쇼 이름`·`프레젠테이션의 슬라이드`가 도움말과 같다. 도움말에 없는 대화상자 동작 `편집`·`복사`·`제거`·`쇼 보기는 공식 한국어 근거 없음으로 둔다.
+  2. **사용자 글 1곳**: 구역 `구역 추가`·`구역 이름 바꾸기`·`모두 축소`·`모두 확장`은 공식 도움말이 아니라 사용자 글 1곳(공식 아님, 출처 84)이 유일한 근거다. `구역 제거`·`구역 및 모든 슬라이드 제거`·`구역 위로 이동`·`구역 아래로 이동`은 리포 추적 파일에서 공식 한국어 근거를 찾지 못해 근거 없음으로 기록한다.
+  3. **근거 없음 유지**: `다시 설정`, `모든 서식 지우기`, `선택 창…`·대화상자 `선택 창`, `선택`의 하위 항목(`모두 선택`·`개체 선택`·`선택 창…`), 대/소문자 바꾸기 하위 항목 중 `문장 대/소문자`를 뺀 넷(`소문자로`·`대문자로`·`각 단어의 첫 글자를 대문자로`·`대/소문자 전환`)은 공식 한국어 근거가 없어 현재 표기를 유지한다. `문장 대/소문자`만 공식 도움말(출처 13)로 확인했다. 근거 없는 대체 이름을 지어내지 않았다. 다른 창의 같은 이름(문서 표의 `모든 서식 지우기`·`선택 창`)은 출처가 적히지 않아 슬라이드 창의 공식 근거로 쓰지 않았다.
+  4. **근거 범위**: 웹 검색 없이 리포 추적 파일(`docs`, `config`, `fixtures`, `crates`, `scripts`)만 대조했다. 공식 한국어 자료 기록은 `docs/parity/slide.md` 출처 82·83과 문서 창 표 출처 13, 사용자 글은 출처 84뿐이고 공식 도움말 원문 파일은 리포에 없다. `TODO.md` 원문은 수정하지 않았다.
+  5. **계약 시험**: `scripts/test-webui-slide-wording-pd445.mjs`가 웹 메뉴·도구줄·대화상자(`index.html`), 모듈 라벨(`slide-text-case.js`), macOS 네이티브 메뉴(`items_slide.rs`·`layout/slide.rs`), 패리티 여섯 행과 출처 82~84의 공식 확정·사용자 글 1곳·근거 없음 기록, PD 결정과 요약 합계 정합성을 확인한다. 이름이나 근거 기록을 잘못 바꾸면 시험이 실패한다.
+  6. **패리티**: 행과 상태 수는 그대로다(슬라이드 139·같음 108·일부 2·없음 4·범위 밖 25·구성 차이 21·문구 미검증 4, 합계 693·같음 540·일부 26·없음 32·범위 밖 95·구성 차이 91·문구 미검증 31). 표 메모와 출처 82~84에 계약 시험 고정 사실만 더한다.
+- **Why** 이미 구현된 이름을 다시 만들지 않고, 공식 도움말로 확인된 이름·사용자 글 1곳·근거 없음을 구분해 남기면 나중에 근거가 생긴 항목만 바꿀 수 있다. 근거 없이 메뉴 이름을 바꾸면 사용자가 보는 이름과 어긋나고 잘못된 공식 표기가 남는다.
+- **Trade-offs** 다시 설정·구역 제거 계열·선택 창·모든 서식 지우기·대/소문자 하위 항목 넷은 공식 한국어판 화면과 대조하기 전까지 근거 없음으로 남는다. 공식 화면에서 다른 표기가 확인되면 패리티 표와 메뉴·시험을 함께 고친다. PD 번호는 `docs/policy-decisions.md` 기준 최대+1인 PD-639이며 동시 QA 대기 브랜치와 겹칠 수 있다. `TODO.md`는 로컬 전용이라 원문을 고치지 않았다.
+- **Alternatives rejected** 근거 없이 다른 한국어 이름으로 바꾸기(근거 없는 추측), 공식 도움말에 없다는 이유로 메뉴 항목 삭제(기능 손실), 이미 구현된 기능을 다시 구현하기, 다른 창 표의 출처 없는 같은 이름을 공식 확정으로 올리기, UI·스타일 수정(문구·계약 기록 범위 밖).
+- **Verified by** `node --test scripts/test-webui-slide-wording-pd445.mjs scripts/test-webui-slide-batch-pd445.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
+- **Revisit when** 공식 한국어 도움말·용어집이나 한국어판 화면에서 다시 설정·구역 제거 계열·선택 창·모든 서식 지우기·대/소문자 하위 항목 이름을 확인할 때.

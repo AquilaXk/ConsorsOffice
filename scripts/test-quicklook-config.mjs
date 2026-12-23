@@ -24,6 +24,15 @@ function plistValue(text, key) {
   return [...match[2].matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]);
 }
 
+/** The text of one `[section]` of a Cargo manifest, up to the next section header. */
+function tomlSection(text, name) {
+  const start = text.indexOf(`[${name}]`);
+  assert.ok(start >= 0, `[${name}] is missing`);
+  const bodyStart = start + name.length + 2;
+  const next = text.slice(bodyStart).search(/^\[/m);
+  return text.slice(bodyStart, next < 0 ? undefined : bodyStart + next);
+}
+
 test("the desktop shell bundles exactly the extensions the build stages", () => {
   assert.deepEqual(conf().bundle.macOS.files, bundleFilesEntries());
 });
@@ -97,17 +106,67 @@ test("the workspace version feeds the extensions and a release version overrides
   assert.equal(appVersion("1.2.3"), "1.2.3");
 });
 
+test("the extension build writes the app version into Info.plist and the release passes the same version to the app", () => {
+  const build = read(join(repoRoot, "scripts/build-quicklook-macos.mjs"));
+  assert.match(build, /const version = appVersion\(\);/);
+  assert.match(build, /readFileSync\(ext\.infoPlist, "utf8"\)\.replaceAll\("@VERSION@", version\)/);
+
+  const release = read(join(repoRoot, ".github/workflows/release.yml"));
+  const macos = release.slice(release.indexOf("  release-macos:"), release.indexOf("  build-windows-release:"));
+  const qlStep = macos.slice(macos.indexOf("Build the Quick Look preview and thumbnail extensions"), macos.indexOf("Build ConsorsOffice desktop shell"));
+  assert.match(qlStep, /CONSORSOFFICE_VERSION:\s*\$\{\{\s*needs\.prepare\.outputs\.version\s*\}\}/);
+  assert.match(qlStep, /run: node scripts\/build-quicklook-macos\.mjs --arch "\$ARCHS"/);
+  const appStep = macos.slice(macos.indexOf("Build ConsorsOffice desktop shell"), macos.indexOf("Verify macOS bundle signature"));
+  assert.match(appStep, /VERSION:\s*\$\{\{\s*needs\.prepare\.outputs\.version\s*\}\}/);
+  assert.match(appStep, /--config [^\n]*\\"version\\":\\"\$\{VERSION\}\\"/);
+});
+
+test("the extensions register one preview and one thumbnail with the exact Quick Look identities", () => {
+  assert.deepEqual(EXTENSIONS.map((ext) => [ext.kind, ext.appexName, ext.bundleId, ext.pointIdentifier]), [
+    ["preview", "ConsorsOfficeQuickLookPreview.appex", "com.aquilaxk.consorsoffice.quicklook.preview", "com.apple.quicklook.preview"],
+    ["thumbnail", "ConsorsOfficeQuickLookThumbnail.appex", "com.aquilaxk.consorsoffice.quicklook.thumbnail", "com.apple.quicklook.thumbnail"],
+  ]);
+  const preview = read(EXTENSIONS.find((ext) => ext.kind === "preview").infoPlist);
+  assert.equal(plistValue(preview, "QLIsDataBasedPreview"), true);
+  assert.equal(plistValue(preview, "QLSupportsSearchableItems"), false);
+  const runtime = read(join(repoRoot, "scripts/verify-quicklook-runtime.mjs"));
+  assert.match(runtime, /for \(const ext of EXTENSIONS\)/);
+  assert.match(runtime, /text\.includes\(ext\.bundleId\)/);
+});
+
+test("the release profiles keep the PD-293 symbol stripping and strip each slice before lipo and codesign", () => {
+  const root = read(join(repoRoot, "Cargo.toml"));
+  const rootRelease = tomlSection(root, "profile.release");
+  assert.match(rootRelease, /^lto\s*=\s*"thin"$/m);
+  assert.match(rootRelease, /^codegen-units\s*=\s*1$/m);
+  assert.match(rootRelease, /^strip\s*=\s*"symbols"$/m);
+  assert.doesNotMatch(rootRelease, /panic\s*=\s*"abort"/);
+  assert.match(tomlSection(root, "profile.release.build-override"), /^strip\s*=\s*"none"$/m);
+
+  const quicklook = read(join(rustRoot, "Cargo.toml"));
+  assert.match(tomlSection(quicklook, "profile.release"), /^strip\s*=\s*"debuginfo"$/m);
+  assert.match(tomlSection(quicklook, "profile.release.build-override"), /^strip\s*=\s*"none"$/m);
+
+  const build = read(join(repoRoot, "scripts/build-quicklook-macos.mjs"));
+  const swiftc = build.indexOf('"swiftc"');
+  const strip = build.indexOf('run("xcrun", ["strip", output])');
+  const lipo = build.indexOf('run("lipo"');
+  const codesign = build.indexOf('run("codesign"');
+  assert.ok(swiftc > 0 && strip > swiftc && lipo > strip && codesign > lipo, "each slice is stripped before lipo and codesign");
+});
+
 test("the verifier accepts a right extension and names each way it can be wrong", () => {
   const externals = [...REQUIRED_UTIS.values()].map((uti) => uti.external);
   const app = {
     CFBundleShortVersionString: "1.0.0",
+    CFBundleVersion: "1.0.0",
     UTExportedTypeDeclarations: ours.map((id) => ({ UTTypeIdentifier: id })),
     CFBundleDocumentTypes: [{ LSItemContentTypes: externals }],
   };
   for (const ext of EXTENSIONS) {
     const info = {
       CFBundleIdentifier: ext.bundleId, CFBundleExecutable: ext.moduleName, CFBundlePackageType: "XPC!",
-      LSMinimumSystemVersion: MIN_MACOS, CFBundleShortVersionString: "1.0.0",
+      LSMinimumSystemVersion: MIN_MACOS, CFBundleShortVersionString: "1.0.0", CFBundleVersion: "1.0.0",
       NSExtension: {
         NSExtensionPointIdentifier: ext.pointIdentifier, NSExtensionPrincipalClass: ext.principalClass,
         NSExtensionAttributes: { QLSupportedContentTypes: supported },
@@ -122,7 +181,12 @@ test("the verifier accepts a right extension and names each way it can be wrong"
     assert.match(problems, /CFBundleShortVersionString/);
     assert.match(problems, /com\.example\.unknown/);
     assert.match(problems, /NSExtensionPointIdentifier/);
-    assert.ok(checkExtensionInfo({}, ext, app).length >= 5);
+    const wrongBuild = structuredClone(info);
+    wrongBuild.CFBundleVersion = "0.9.0";
+    const buildProblems = checkExtensionInfo(wrongBuild, ext, app).join("\n");
+    assert.match(buildProblems, /CFBundleVersion/);
+    assert.doesNotMatch(buildProblems, /CFBundleShortVersionString/);
+    assert.ok(checkExtensionInfo({}, ext, app).length >= 6);
     const unlisted = structuredClone(info);
     unlisted.NSExtension.NSExtensionAttributes.QLSupportedContentTypes = supported;
     assert.match(checkExtensionInfo(unlisted, ext, { ...app, CFBundleDocumentTypes: [] }).join("\n"), /neither exports nor opens/);

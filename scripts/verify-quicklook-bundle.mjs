@@ -27,6 +27,7 @@ export function checkExtensionInfo(info, ext, appInfo) {
   expect("NSExtensionPrincipalClass", extension.NSExtensionPrincipalClass, ext.principalClass);
   expect("LSMinimumSystemVersion", info?.LSMinimumSystemVersion, MIN_MACOS);
   expect("CFBundleShortVersionString", info?.CFBundleShortVersionString, appInfo?.CFBundleShortVersionString);
+  expect("CFBundleVersion", info?.CFBundleVersion, appInfo?.CFBundleVersion);
   const supported = extension.NSExtensionAttributes?.QLSupportedContentTypes;
   const known = new Set([
     ...(appInfo?.UTExportedTypeDeclarations ?? []).map((type) => type.UTTypeIdentifier),

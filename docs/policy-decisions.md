@@ -10167,3 +10167,19 @@
 - **Alternatives rejected** 메모 삽입 창을 부동 메모 패널로 재구성하기(모달 동작·기존 시험 파괴), 참조에 없는 필터 패널 기능을 빼기(기능 후퇴), QA 대기 중인 다른 SHEET 대화상자 재작업.
 - **Verified by** `node --test scripts/test-webui-modal-census-sheet-8-pd615.mjs`(4건)와 관련 시험 18파일 195건 통과, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs f80622b203916ba7ed3e2f58b9657c7c3fdb422b HEAD`, WebKit 라이트·다크 1x/2x 캡처 12케이스와 레이아웃 실측 위반·잘림·겹침·경계 넘침 0(`.scratch/shots/after-layout-check.json`).
 - **Revisit when** 메모 삽입 창을 참조 부동 메모 패널과 같은 비모달 편집으로 바꾸거나, 필터 패널의 추가 줄까지 참조 치수 안에 넣거나, 참조 대화상자의 실화면 픽셀 캡처를 확보할 때.
+
+## PD-616: Pages 파일 ▸ 암호 설정 보류 — 패키지 암호화 쓰기·복호화 API와 허용 라이선스 규격 부재
+
+- **Status** Decided (QA 요청 2026-12-23; 구현 보류). 근거: `crates/consorsoffice-formats/src/pages_package.rs`, `crates/consorsoffice-formats/src/pages_write/{mod.rs,package.rs}`, `crates/consorsoffice-app/src/convert_password.rs`, `crates/consorsoffice-app/ui/office-password.js`, `crates/consorsoffice-app/ui/index.html`, `crates/consorsoffice-desktop/src/native_menu/layout/pages.rs`, `docs/format-support.md`, `docs/parity/pages.md`, 시험: `scripts/test-pages-password-parity.mjs`, 보고서: `.scratch/report-parity-pages-password.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `docs/parity/pages.md`의 `파일 ▸ 암호 설정` 행은 `없음`이고 PD-399 Revisit·PD-416 결정 4에서 Pages 패키지 암호화를 보류했다. 그 뒤 OOXML(`[MS-OFFCRYPTO]`)과 PDF(ISO 32000-2 AES-256) 암호화·복호화는 구현됐지만 Pages 패키지에는 암호 경로가 없었다. 구현 가능 여부를 엔진·UI·데스크톱 셸에서 다시 확인했다.
+- **Decision (`PD-616`)**
+  1. **쓰기 경로 부재**: `pages_write::pack_pages(doc)`는 `RichDocument`만 받고 실험적 Stored ZIP에 평문 IWA·`Metadata/Properties.plist`·`Metadata/DocumentIdentifier`만 기록한다. 암호 인자와 암호화 기록 단계가 없고, `Metadata/Properties.plist`는 `identity::properties()`가 만든 평문 plist다.
+  2. **읽기 경로 Fail-Closed**: `pages_package::load_package`는 `.iwph`·`.iwpv2` 엔트리, 암호화 ZIP 엔트리, `Metadata/Properties.plist`의 `isEncrypted`/`documentEncrypted`가 true인 패키지, 중첩 `Index.zip`의 암호화 신호를 모두 `EncryptedDocumentUnsupported(DocumentFormat::Pages)`로 거부한다. Pages용 복호화 함수는 없고 `rich_read_pages`·`pages_package`에 암호 입력 경로가 없다.
+  3. **공통 암호 계층 제외**: `convert_password.rs`의 `format_supports_open_password`는 `Docx`·`Xlsx`·`Pptx`·`Ppsx`·`Pdf`만 허용한다. `encrypt_for_format`/`decrypt_for_format`은 PDF AES-256과 OOXML Agile만 다루고 Pages 형식을 받지 않는다. OOXML 컨테이너(`[MS-OFFCRYPTO]`)나 PDF AES-256으로 Pages 문서를 감싸는 것은 `.pages` 암호 설정이 아니며 `save_verify`·형식 판별에서도 다른 컨테이너로 거부된다.
+  4. **UI·메뉴 제외**: `office-password.js`의 `SUPPORTED_MODULES`는 `DOC`·`SHEET`·`SLIDE`·`PDF`뿐이고 `pages` 창은 `openEncryptDialog`가 명시적으로 `false`를 돌려준다. 웹 `index.html`의 `doc-encrypt`(`암호로 암호화…`)는 `DOC SHEET SLIDE PDF`에만 뜨고, macOS Pages 파일 메뉴(`layout/pages.rs`)와 `items_pages.rs`에는 `file:doc-encrypt`가 없다. `docs/format-support.md`도 Pages 암호화 문서 거부를 적는다.
+  5. **대체물 금지·상태 유지**: 공개 자료의 구조 설명만으로 salt·IV·키 유도 위치를 추정할 수 없고, 허용 라이선스의 Pages 암호화 쓰기·복호화 구현과 실제 암호 문서 표본이 없다. OOXML/PDF 암호화 재사용이나 평문 plist에 플래그만 쓰는 대체물을 만들지 않고 `없음`을 유지한다. 대신 이 판정과 부재 경로를 소스 계약 시험으로 고정한다.
+- **Why** 암호 설정은 사용자가 파일을 열 때 암호를 요구받고 다시 해제할 수 있어야 성립한다. 쓰기만 흉내 내고 읽기·해제가 불가능하거나 다른 형식 컨테이너를 `.pages`로 저장하면 파일이 열리지 않아 데이터 손실 위험이 크다. 소스에 확인된 경계를 남기면 후속 구현 시 손댈 지점이 분명해진다.
+- **Trade-offs** Pages 창 `파일` 메뉴에는 공식 앱의 `암호 설정`이 계속 없고, 암호가 걸린 `.pages` 문서는 열지 못한다. 기존 OOXML/PDF 암호화 대화상자와 무관하게 Pages 창만 기능 공백이 남는다. `aes`·`cbc`·`sha1`·`sha2` 크레이트는 OOXML/PDF 암호화에 이미 쓰지만 Pages 컨테이너 암호 사양·검증 표본이 없어 키 유도·검증자·스트림 암호 배치를 구현·검증할 수 없다.
+- **Alternatives rejected** OOXML Agile 암호화로 Pages 패키지를 감싸기(확장자만 `.pages`인 다른 컨테이너, 열기·저장 검증 거부), 평문 `.pages`에 `isEncrypted`만 true로 기록하기(열리지 않는 거짓 보호), 메뉴 항목만 추가하고 미지원 안내만 띄우기(기능 흉내), 실제 암호 문서 표본 없이 salt·IV 위치를 추정해 구현하기(검증 불가·손상 위험), QA 대기 중인 다른 패리티 작업과 병합하기.
+- **Verified by** `node --test scripts/test-pages-password-parity.mjs`(소스 계약 시험), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`.
+- **Revisit when** Pages 패키지 암호화의 허용 라이선스 규격·구현과 실제 암호 문서 표본(설정·해제 왕복 검증용)을 확보하거나, 참조 앱이 표준 컨테이너 암호화 형식으로 전환해 규격 대조가 가능해질 때. 그때도 열기·저장 검증과 잘못된 암호 거부·해제 왕복 시험을 함께 갖춘 뒤 메뉴·대화상자를 연결한다.

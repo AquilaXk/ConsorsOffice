@@ -13,7 +13,7 @@
 | 파일 | 복제·이름 변경·다음으로 이동·되돌리기(버전) | — | 범위 밖 | PD-416 | 버전 복원은 클라우드 저장소 이력 |
 | 파일 | 내보내기 ▸ PDF·DOCX·텍스트·RTF | ≠ 내보내기 ▸ PDF·DOCX·ODF·RTF·Markdown·TXT | 같음 | ui/export-dialog.js, PD-564 | 공식 목록은 EPUB을 같은 줄에 쓴다(아래 EPUB 행 참고). ODF·Markdown을 더한다 |
 | 파일 | 내보내기 ▸ EPUB | — | 범위 밖 | PD-564 | EPUB 없음. 오픈소스 오피스 공통 기능 아님 |
-| 파일 | 암호 설정 | — | 없음 | PD-399 | 허용 라이선스 규격·표본 필요(TODO PD-416) |
+| 파일 | 암호 설정 | — | 없음 | PD-399, PD-416, PD-616, docs/format-support.md, crates/consorsoffice-formats/src/pages_package.rs, crates/consorsoffice-formats/src/pages_write/package.rs, crates/consorsoffice-formats/src/pages_write/mod.rs, crates/consorsoffice-app/src/convert_password.rs, crates/consorsoffice-app/ui/office-password.js, crates/consorsoffice-app/ui/index.html, crates/consorsoffice-desktop/src/native_menu/layout/pages.rs | Pages 패키지에는 암호 설정·해제 쓰기 경로가 없다. 엔진 `pack_pages(doc)`는 실험적 Stored ZIP에 평문 IWA와 `Metadata/Properties.plist`만 쓰고 암호 인자를 받지 않는다. 읽기는 `load_package`가 `.iwph`·`.iwpv2`·암호화 ZIP 엔트리·`Properties.plist`의 `isEncrypted`/`documentEncrypted`를 `EncryptedDocumentUnsupported(DocumentFormat::Pages)`로 Fail-Closed 거부하며 복호화 API가 없다. `format_supports_open_password`는 DOCX·XLSX·PPTX·PPSX·PDF만 허용하고 `encrypt_for_format`/`decrypt_for_format`도 OOXML Agile·PDF AES-256만 다룬다. UI `office-password.js`의 `SUPPORTED_MODULES`에 Pages가 없고 pages 창은 `openEncryptDialog`가 false를 돌려주며, 웹 `index.html`의 `doc-encrypt`는 DOC·SHEET·SLIDE·PDF만, macOS Pages 파일 메뉴에는 `file:doc-encrypt`가 없다. `docs/format-support.md`도 암호화 문서 거부를 적는다. 허용 라이선스 규격과 실제 암호 문서 표본이 없어 대체물로 흉내 내지 않고 없는 상태로 둔다(수식 행 제외) |
 | 파일 | 페이지 설정 | 페이지 설정 | 같음 | ui/doc-page-setup.js | |
 | 파일 | 프린트 | 프린트… | 같음 | ui/doc-page-print.js, PD-399 | |
 | 파일 | 프린트 미리 보기 | 프린트 미리 보기 | 같음 | ui/print-preview.js, PD-399 | |

@@ -74,6 +74,7 @@
   "test-line-count-advisory.mjs": 1,
   "test-merge-lcov.mjs": 1,
   "test-oss-names.mjs": 1,
+  "test-pages-password-parity.mjs": 1,
   "test-post-release-check.mjs": 1,
   "test-pretendard-variable-pd298.mjs": 1,
   "test-quicklook-config.mjs": 1,

@@ -147,7 +147,7 @@
    * Plans cell/width mutations for pasting `snap` at 1-based `target` box.
    */
   function planPaste(opts) {
-    const { snap, mode, transpose, target, getEntry, shiftFormula, isFormulaStr, grid } = opts;
+    const { snap, mode, transpose, target, getEntry, shiftFormula, isFormulaStr, grid, skipBlank } = opts;
     const copied = snap.rows !== null;
     const rich = copied || snap.rich === true;
     const result = { edits: [], widths: null, clipped: 0 };
@@ -173,7 +173,9 @@
               result.clipped += 1;
               continue;
             }
-            const edit = emitCellWrite(cells[i][j], mode, copied, rich, isFormulaStr);
+            const source = cells[i][j];
+            if (skipBlank && mode !== "formats" && mode !== "widths" && (!source || (!source.value && !source.formula))) continue;
+            const edit = emitCellWrite(source, mode, copied, rich, isFormulaStr);
             if (!edit) continue;
             const ref = grid.refOf(row, col);
             if (copied && edit.formula) {

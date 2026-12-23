@@ -105,6 +105,45 @@
 
     let footerTab = "slide";
 
+    function syncDateKindRadios(kindId) {
+      const kind = $(kindId)?.value || "auto";
+      for (const radio of document.querySelectorAll(`#slide-footer-dialog [data-date-kind-radio="${kindId}"]`)) {
+        radio.checked = radio.value === kind;
+      }
+    }
+
+    // The preview pane of the dialog (PD-579): the current slide with the footer chosen in the fields, or
+    // the handout sheet with the date, header, footer and page number of the 메모 및 유인물 pane.
+    function syncFooterPreview() {
+      const preview = $("slide-footer-preview-slide");
+      const stage = $("slide-footer-preview-stage");
+      const handoutPreview = $("slide-footer-preview-handout");
+      if (!preview || !stage) return;
+      const slide = deck[getActiveSlideIndex()] || {};
+      const isHandout = footerTab === "handout";
+      stage.hidden = isHandout;
+      if (handoutPreview) handoutPreview.hidden = !isHandout;
+      if (!isHandout) {
+        const draft = { ...slide, footer: chosenFooter() };
+        const title = $("slide-footer-preview-title");
+        if (title) title.textContent = String(slide.title || "");
+        const body = $("slide-footer-preview-body");
+        if (body) body.textContent = String(slide.lower || "");
+        host.__CONSORSOFFICE_SLIDE_EXT__?.paintStage(document, preview, draft, getActiveSlideIndex(), { w: 960, h: 540 });
+        return;
+      }
+      const hf = chosenHandoutHeaderFooter() || {};
+      const dateText = $("slide-footer-preview-handout-date");
+      const footerText = $("slide-footer-preview-handout-footer");
+      const pageText = $("slide-footer-preview-handout-page");
+      const headerText = $("slide-footer-preview-handout-header");
+      const autoDate = host.__CONSORSOFFICE_SLIDE_EXT__?.todayText?.() || "";
+      if (dateText) dateText.textContent = hf.date ? (hf.date.kind === "fixed" ? hf.date.text : autoDate) : "";
+      if (headerText) headerText.textContent = hf.header || "";
+      if (footerText) footerText.textContent = hf.footer || "";
+      if (pageText) pageText.textContent = hf.pageNumber ? "1" : "";
+    }
+
     function showFooterTab(tab) {
       footerTab = tab === "handout" ? "handout" : "slide";
       const isHandout = footerTab === "handout";
@@ -121,6 +160,7 @@
       const allBtn = $("btn-slide-footer-all");
       if (singleBtn) singleBtn.hidden = isHandout;
       if (allBtn) allBtn.classList.toggle("dialog-btn-primary", isHandout);
+      syncFooterPreview();
     }
 
     function openFooter() {
@@ -130,6 +170,7 @@
       kit.note("slide-footer-status", "");
       kit.setChecked("slide-footer-date", Boolean(f.date));
       kit.setSelect("slide-footer-date-kind", f.date?.kind || "auto");
+      syncDateKindRadios("slide-footer-date-kind");
       kit.setVal("slide-footer-date-text", f.date?.kind === "fixed" ? f.date.text : "");
       kit.setChecked("slide-footer-number", Boolean(f.number));
       kit.setChecked("slide-footer-text-on", typeof f.text === "string");
@@ -138,6 +179,7 @@
       const hf = (deck[0]?.handoutFooter !== undefined ? deck[0].handoutFooter : host.__CONSORSOFFICE_SLIDE_HANDOUT__?.handoutHeaderFooter?.()) || {};
       kit.setChecked("slide-hf-date", Boolean(hf.date));
       kit.setSelect("slide-hf-date-kind", hf.date?.kind || "auto");
+      syncDateKindRadios("slide-hf-date-kind");
       kit.setVal("slide-hf-date-text", hf.date?.kind === "fixed" ? hf.date.text : "");
       kit.setChecked("slide-hf-header-on", Boolean(hf.header));
       kit.setVal("slide-hf-header", hf.header || "");
@@ -255,9 +297,20 @@
             nextTab.focus();
           });
         }
+        const footerDialog = $("slide-footer-dialog");
+        for (const radio of footerDialog?.querySelectorAll?.("[data-date-kind-radio]") || []) {
+          radio.addEventListener("change", () => {
+            if (!radio.checked) return;
+            const select = $(radio.dataset.dateKindRadio);
+            if (select) select.value = radio.value;
+            syncFooterPreview();
+          });
+        }
+        footerDialog?.addEventListener?.("input", syncFooterPreview);
+        footerDialog?.addEventListener?.("change", syncFooterPreview);
         $("btn-slide-footer-ok")?.addEventListener("click", () => applyFooter(false));
         $("btn-slide-footer-all")?.addEventListener("click", () => applyFooter(true));
-        $("slide-footer-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog("slide-footer-dialog")));
+        footerDialog?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog("slide-footer-dialog")));
       });
     }
 

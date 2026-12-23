@@ -5376,18 +5376,28 @@
     <dialog id="sheet-paste-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-paste-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-paste-dialog-title">선택하여 붙여넣기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row">
-            <label class="dialog-label" for="sheet-paste-kind-select">붙여넣기</label>
-            <select id="sheet-paste-kind-select" class="sb-combo dialog-select">
-              <option value="all" selected>모두</option>
-              <option value="values">값</option>
-              <option value="formats">서식</option>
-              <option value="formulas">수식</option>
-              <option value="widths">열 너비</option>
-            </select>
+        <div class="dialog-body sheet-paste-body">
+          <fieldset class="sheet-paste-choices">
+            <legend>붙여넣기</legend>
+            <div class="dialog-radio-group sheet-paste-radios">
+              <label class="dialog-checkbox"><input type="radio" name="sheet-paste-kind" value="all" checked data-paste-kind="all" /> 모두</label>
+              <label class="dialog-checkbox"><input type="radio" name="sheet-paste-kind" value="formulas" data-paste-kind="formulas" /> 수식</label>
+              <label class="dialog-checkbox"><input type="radio" name="sheet-paste-kind" value="values" data-paste-kind="values" /> 값</label>
+              <label class="dialog-checkbox"><input type="radio" name="sheet-paste-kind" value="formats" data-paste-kind="formats" /> 서식</label>
+              <label class="dialog-checkbox"><input type="radio" name="sheet-paste-kind" value="widths" data-paste-kind="widths" /> 열 너비</label>
+            </div>
+          </fieldset>
+          <div class="dialog-stack sheet-paste-options">
+            <label class="dialog-checkbox"><input id="sheet-paste-transpose" type="checkbox" />행/열 바꿈</label>
+            <label class="dialog-checkbox"><input id="sheet-paste-skip-blank" type="checkbox" />내용 있는 셀만 붙여넣기</label>
           </div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-paste-transpose" type="checkbox" />행/열 바꿈</label></div>
+          <select id="sheet-paste-kind-select" hidden>
+            <option value="all" selected>모두</option>
+            <option value="values">값</option>
+            <option value="formats">서식</option>
+            <option value="formulas">수식</option>
+            <option value="widths">열 너비</option>
+          </select>
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-paste-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
@@ -6447,15 +6457,43 @@
     <dialog id="sheet-sort-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-sort-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-sort-dialog-title">정렬</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-sort-header" type="checkbox" /> 머리글 행 있음</label><label class="dialog-checkbox"><input id="sheet-sort-case" type="checkbox" /> 대소문자 구분</label></div>
-          <div id="sheet-sort-keys" class="sheet-sort-keys"></div>
+        <div class="dialog-body sheet-sort-body">
+          <div class="sheet-sort-head" aria-hidden="true"><span>정렬 기준</span><span>기준</span><span>순서</span></div>
+          <div id="sheet-sort-keys" class="sheet-sort-keys" role="listbox" aria-label="정렬 기준"></div>
+          <div class="sheet-sort-bar">
+            <label class="dialog-checkbox"><input id="sheet-sort-header" type="checkbox" /> 내 데이터에 머리글 표시</label>
+            <div class="sheet-sort-actions">
+              <button id="btn-sheet-sort-add" type="button" class="dialog-btn">기준 추가</button>
+              <button id="btn-sheet-sort-delete" type="button" class="dialog-btn">기준 삭제</button>
+              <button id="btn-sheet-sort-copy" type="button" class="dialog-btn">기준 복사</button>
+              <button id="btn-sheet-sort-up" type="button" class="dialog-btn sheet-sort-move" aria-label="위로" title="위로"><span class="eo-chevron eo-chevron-up" aria-hidden="true"></span></button>
+              <button id="btn-sheet-sort-down" type="button" class="dialog-btn sheet-sort-move" aria-label="아래로" title="아래로"><span class="eo-chevron" aria-hidden="true"></span></button>
+              <button id="btn-sheet-sort-option" type="button" class="dialog-btn">옵션…</button>
+            </div>
+          </div>
           <p id="sheet-sort-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-sort-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button id="btn-sheet-sort-add" type="button" class="dialog-btn">기준 추가</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="sheet-sort-options-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-sort-options-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="sheet-sort-options-title">정렬 옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body sheet-sort-options-body">
+          <label class="dialog-checkbox"><input id="sheet-sort-case" type="checkbox" /> 대/소문자 구분</label>
+          <div class="dialog-section-title">방향</div>
+          <div class="dialog-stack">
+            <label class="dialog-checkbox"><input id="sheet-sort-direction-vertical" type="radio" name="sheet-sort-direction" value="vertical" checked /> 위쪽에서 아래쪽</label>
+            <label class="dialog-checkbox"><input id="sheet-sort-direction-horizontal" type="radio" name="sheet-sort-direction" value="horizontal" disabled /> 왼쪽에서 오른쪽</label>
+          </div>
+        </div>
+        <div class="dialog-footer">
+          <button id="btn-sheet-sort-options-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-sheet-sort-options-cancel" type="button" class="dialog-btn" data-dialog-close>취소</button>
         </div>
       </div>
     </template></dialog>
@@ -7328,23 +7366,47 @@
           <button type="button" class="dialog-tab active" role="tab" id="slide-footer-tab-slide" aria-selected="true" aria-controls="slide-footer-pane-slide" data-sf-tab="slide">슬라이드</button>
           <button type="button" class="dialog-tab" role="tab" id="slide-footer-tab-handout" aria-selected="false" aria-controls="slide-footer-pane-handout" tabindex="-1" data-sf-tab="handout">메모 및 유인물</button>
         </div>
-        <div class="dialog-body" id="slide-footer-pane-slide" role="tabpanel" aria-labelledby="slide-footer-tab-slide" data-sf-pane="slide">
-          <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-footer-date" type="checkbox" /> 날짜 및 시간</label><select id="slide-footer-date-kind" class="sb-combo dialog-select" aria-label="날짜 종류"><option value="auto">자동 업데이트</option><option value="fixed">고정</option></select></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><input id="slide-footer-date-text" type="text" class="dialog-text-input" maxlength="128" autocomplete="off" aria-label="고정 날짜" /></div>
+        <div class="slide-footer-content">
+        <div class="dialog-body slide-footer-pane" id="slide-footer-pane-slide" role="tabpanel" aria-labelledby="slide-footer-tab-slide" data-sf-pane="slide">
+          <div class="dialog-section-title">슬라이드에 넣을 내용</div>
+          <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-footer-date" type="checkbox" /> 날짜 및 시간</label><select id="slide-footer-date-kind" hidden aria-label="날짜 종류"><option value="auto">자동으로 업데이트</option><option value="fixed">직접 입력</option></select></div>
+          <div class="dialog-row slide-footer-indent"><label class="dialog-checkbox"><input id="slide-footer-date-auto" type="radio" name="slide-footer-date-mode" value="auto" checked data-date-kind-radio="slide-footer-date-kind" /> 자동으로 업데이트</label></div>
+          <div class="dialog-row slide-footer-indent"><label class="dialog-checkbox"><input id="slide-footer-date-fixed" type="radio" name="slide-footer-date-mode" value="fixed" data-date-kind-radio="slide-footer-date-kind" /> 직접 입력</label><input id="slide-footer-date-text" type="text" class="dialog-text-input" maxlength="128" autocomplete="off" aria-label="고정 날짜" /></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-footer-number" type="checkbox" /> 슬라이드 번호</label></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-footer-text-on" type="checkbox" /> 바닥글</label></div>
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><input id="slide-footer-text" type="text" class="dialog-text-input" maxlength="256" autocomplete="off" aria-label="바닥글" /></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-footer-skip-title" type="checkbox" /> 제목 슬라이드에는 표시 안 함</label></div>
           <p id="slide-footer-status" class="dialog-pdf-note" role="status"></p>
         </div>
-        <div class="dialog-body" id="slide-footer-pane-handout" role="tabpanel" aria-labelledby="slide-footer-tab-handout" data-sf-pane="handout" hidden>
-          <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-hf-date" type="checkbox" /> 날짜 및 시간</label><select id="slide-hf-date-kind" class="sb-combo dialog-select" aria-label="유인물 날짜 종류"><option value="auto">자동 업데이트</option><option value="fixed">고정</option></select></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><input id="slide-hf-date-text" type="text" class="dialog-text-input" maxlength="128" autocomplete="off" aria-label="유인물 고정 날짜" /></div>
+        <div class="dialog-body slide-footer-pane" id="slide-footer-pane-handout" role="tabpanel" aria-labelledby="slide-footer-tab-handout" data-sf-pane="handout" hidden>
+          <div class="dialog-section-title">슬라이드에 넣을 내용</div>
+          <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-hf-date" type="checkbox" /> 날짜 및 시간</label><select id="slide-hf-date-kind" hidden aria-label="유인물 날짜 종류"><option value="auto">자동으로 업데이트</option><option value="fixed">직접 입력</option></select></div>
+          <div class="dialog-row slide-footer-indent"><label class="dialog-checkbox"><input id="slide-hf-date-auto" type="radio" name="slide-hf-date-mode" value="auto" checked data-date-kind-radio="slide-hf-date-kind" /> 자동으로 업데이트</label></div>
+          <div class="dialog-row slide-footer-indent"><label class="dialog-checkbox"><input id="slide-hf-date-fixed" type="radio" name="slide-hf-date-mode" value="fixed" data-date-kind-radio="slide-hf-date-kind" /> 직접 입력</label><input id="slide-hf-date-text" type="text" class="dialog-text-input" maxlength="128" autocomplete="off" aria-label="유인물 고정 날짜" /></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-hf-header-on" type="checkbox" /> 머리글</label></div>
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><input id="slide-hf-header" type="text" class="dialog-text-input" maxlength="256" autocomplete="off" aria-label="유인물 머리글" /></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-hf-number" type="checkbox" /> 페이지 번호</label></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-hf-footer-on" type="checkbox" /> 바닥글</label></div>
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><input id="slide-hf-footer" type="text" class="dialog-text-input" maxlength="256" autocomplete="off" aria-label="유인물 바닥글" /></div>
+        </div>
+        <aside class="slide-footer-preview" aria-label="미리 보기">
+          <div class="dialog-section-title">미리 보기</div>
+          <div id="slide-footer-preview-stage" class="slide-footer-preview-stage" role="img" aria-label="슬라이드 미리 보기">
+            <div id="slide-footer-preview-slide" class="slide-footer-preview-slide">
+              <div id="slide-footer-preview-title" class="slide-footer-preview-title"></div>
+              <div id="slide-footer-preview-body" class="slide-footer-preview-body"></div>
+            </div>
+          </div>
+          <div id="slide-footer-preview-handout" class="slide-footer-preview-handout" aria-hidden="true" hidden>
+            <div id="slide-footer-preview-handout-header" class="slide-footer-preview-handout-head"></div>
+            <div class="slide-footer-preview-handout-body"></div>
+            <div class="slide-footer-preview-handout-foot">
+              <span id="slide-footer-preview-handout-date"></span>
+              <span id="slide-footer-preview-handout-footer"></span>
+              <span id="slide-footer-preview-handout-page"></span>
+            </div>
+          </div>
+        </aside>
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-footer-all" type="button" class="dialog-btn">모두 적용</button>

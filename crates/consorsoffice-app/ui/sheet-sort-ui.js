@@ -33,8 +33,9 @@
     const sortCore = host.__CONSORSOFFICE_SHEET_SORT_CORE__;
     const refOf = (r, c) => host.__CONSORSOFFICE_SHEET_RULES__.refOf(r - 1, c - 1);
 
-    // The dialog's state: the sorted range and one `{ col, asc }` per key row.
-    const state = { range: null, keys: [], bound: false };
+    // The dialog's state: the sorted range, one `{ col, asc }` per key row, the selected row and the
+    // snapshot taken when the 정렬 옵션 dialog opens (취소 restores it).
+    const state = { range: null, keys: [], active: 0, bound: false, optionsSnapshot: false, optionsConfirmed: true };
 
     const hasHeader = () => $("sheet-sort-header")?.checked === true;
 
@@ -71,10 +72,16 @@
       select.value = String(current);
     }
 
+    const maxKeys = () => Math.min(MAX_KEYS, state.range ? state.range.c2 - state.range.c1 + 1 : 1);
+
     function rowFor(index) {
       const key = state.keys[index];
       const row = document.createElement("div");
       row.className = "dialog-row sheet-sort-row";
+      row.dataset.rowIndex = String(index);
+      row.dataset.active = index === state.active ? "true" : "false";
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", index === state.active ? "true" : "false");
       const label = document.createElement("label");
       label.className = "dialog-label";
       label.textContent = index === 0 ? FIRST_LABEL : NEXT_LABEL;
@@ -95,37 +102,58 @@
         order.appendChild(option);
       }
       order.value = key.asc ? "asc" : "desc";
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "dialog-btn";
-      remove.textContent = "삭제";
-      remove.dataset.sortRemove = String(index);
-      remove.disabled = state.keys.length === 1;
       col.addEventListener("change", () => {
         key.col = Number(col.value);
       });
       order.addEventListener("change", () => {
         key.asc = order.value === "asc";
       });
-      for (const part of [label, col, order, remove]) row.appendChild(part);
+      for (const part of [label, col, order]) row.appendChild(part);
       return row;
+    }
+
+    function updateActions() {
+      const full = state.keys.length >= maxKeys();
+      const add = $("btn-sheet-sort-add");
+      if (add) add.disabled = full;
+      const copy = $("btn-sheet-sort-copy");
+      if (copy) copy.disabled = state.keys.length >= MAX_KEYS || state.keys.length === 0;
+      const del = $("btn-sheet-sort-delete");
+      if (del) del.disabled = state.keys.length <= 1;
+      const up = $("btn-sheet-sort-up");
+      if (up) up.disabled = state.active <= 0;
+      const down = $("btn-sheet-sort-down");
+      if (down) down.disabled = state.active >= state.keys.length - 1;
+    }
+
+    function setActive(index) {
+      if (index < 0 || index >= state.keys.length) return;
+      state.active = index;
+      for (const row of document.querySelectorAll("#sheet-sort-keys .sheet-sort-row")) {
+        const on = Number(row.dataset.rowIndex) === index;
+        row.dataset.active = on ? "true" : "false";
+        row.setAttribute("aria-selected", on ? "true" : "false");
+      }
+      updateActions();
     }
 
     function render() {
       const box = $("sheet-sort-keys");
       if (!box) return;
+      if (state.active >= state.keys.length) state.active = Math.max(0, state.keys.length - 1);
       box.replaceChildren();
       state.keys.forEach((_, i) => box.appendChild(rowFor(i)));
       host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(document, box);
-      const add = $("btn-sheet-sort-add");
-      if (add) add.disabled = state.keys.length >= Math.min(MAX_KEYS, state.range.c2 - state.range.c1 + 1);
+      updateActions();
     }
 
     function addKey() {
+      if (state.keys.length >= maxKeys()) return;
       const used = new Set(state.keys.map((k) => k.col));
       for (let c = state.range.c1; c <= state.range.c2; c += 1) {
         if (!used.has(c)) {
           state.keys.push({ col: c, asc: true });
+          state.active = state.keys.length - 1;
           note("sheet-sort-status", "");
           render();
           return;
@@ -133,10 +161,40 @@
       }
     }
 
-    function removeKey(index) {
+    function removeKey(index = state.active) {
       if (state.keys.length <= 1) return;
       state.keys.splice(index, 1);
+      state.active = Math.min(index, state.keys.length - 1);
       render();
+    }
+
+    function copyKey() {
+      if (state.keys.length >= MAX_KEYS) return;
+      const key = state.keys[state.active];
+      if (!key) return;
+      state.keys.push({ col: key.col, asc: key.asc });
+      state.active = state.keys.length - 1;
+      render();
+    }
+
+    function moveKey(delta) {
+      const to = state.active + delta;
+      if (to < 0 || to >= state.keys.length) return;
+      const [key] = state.keys.splice(state.active, 1);
+      state.keys.splice(to, 0, key);
+      state.active = to;
+      render();
+    }
+
+    function restoreOptionsSnapshot() {
+      setChecked("sheet-sort-case", state.optionsSnapshot);
+    }
+
+    function openOptions() {
+      state.optionsSnapshot = $("sheet-sort-case")?.checked === true;
+      state.optionsConfirmed = false;
+      setChecked("sheet-sort-direction-vertical", true);
+      openDialog("sheet-sort-options-dialog");
     }
 
     function open() {
@@ -152,6 +210,7 @@
       const active = getRange().c1;
       const first = active >= state.range.c1 && active <= state.range.c2 ? active : state.range.c1;
       state.keys = [{ col: first, asc: true }];
+      state.active = 0;
       setChecked("sheet-sort-header", sortCore.detectHeader(sheetDataStore[name] || {}, state.range, refOf, sortCore.numberOf));
       setChecked("sheet-sort-case", false);
       note("sheet-sort-status", "");
@@ -217,19 +276,45 @@
     function bind() {
       if (state.bound) return;
       state.bound = true;
+      const selectRow = (ev) => {
+        const row = ev.target.closest?.(".sheet-sort-row");
+        if (row && row.dataset.rowIndex !== undefined) setActive(Number(row.dataset.rowIndex));
+      };
       const bindDialog = () => {
         $("btn-sheet-sort-apply")?.addEventListener("click", () => void apply());
         $("btn-sheet-sort-add")?.addEventListener("click", addKey);
-        $("sheet-sort-keys")?.addEventListener("click", (ev) => {
-          const button = ev.target.closest?.("[data-sort-remove]");
-          if (button) removeKey(Number(button.dataset.sortRemove));
-        });
+        $("btn-sheet-sort-delete")?.addEventListener("click", () => removeKey());
+        $("btn-sheet-sort-copy")?.addEventListener("click", copyKey);
+        $("btn-sheet-sort-up")?.addEventListener("click", () => moveKey(-1));
+        $("btn-sheet-sort-down")?.addEventListener("click", () => moveKey(1));
+        $("btn-sheet-sort-option")?.addEventListener("click", openOptions);
+        $("sheet-sort-keys")?.addEventListener("click", selectRow);
+        $("sheet-sort-keys")?.addEventListener("focusin", selectRow);
         // The column names show the header cells when the first row is a header.
         $("sheet-sort-header")?.addEventListener("change", render);
       };
+      const bindOptionsDialog = () => {
+        $("btn-sheet-sort-options-ok")?.addEventListener("click", () => {
+          state.optionsConfirmed = true;
+          closeDialog("sheet-sort-options-dialog");
+        });
+        $("btn-sheet-sort-options-cancel")?.addEventListener("click", () => {
+          if (!state.optionsConfirmed) restoreOptionsSnapshot();
+          state.optionsConfirmed = true;
+        });
+        $("sheet-sort-options-dialog")?.addEventListener("close", () => {
+          if (!state.optionsConfirmed) restoreOptionsSnapshot();
+          state.optionsConfirmed = true;
+        });
+      };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
-      if (lazy?.onHydrate) lazy.onHydrate("sheet-sort-dialog", bindDialog, document);
-      else bindDialog();
+      if (lazy?.onHydrate) {
+        lazy.onHydrate("sheet-sort-dialog", bindDialog, document);
+        lazy.onHydrate("sheet-sort-options-dialog", bindOptionsDialog, document);
+      } else {
+        bindDialog();
+        bindOptionsDialog();
+      }
     }
 
     return { open, apply, quick, bind, state: () => state };

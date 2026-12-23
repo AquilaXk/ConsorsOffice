@@ -310,11 +310,13 @@
     }
 
     // Pastes a block (the in-app copy or clipboard text) at the range: `mode` is one of
-    // `core.MODES`, `transpose` turns rows and columns over.
+    // `core.MODES`, `transpose` turns rows and columns over and `skipBlank` leaves target cells
+    // alone where the source cell has no value or formula.
     function pasteBlock(snap, range, options) {
       if (snap.cells.length === 0) return Promise.resolve(false);
       const mode = options?.mode || "all";
       const transpose = Boolean(options?.transpose);
+      const skipBlank = Boolean(options?.skipBlank);
       const target = { r1: range.r1, c1: range.c1, r2: range.r2, c2: range.c2 };
       const refusal = core.refusalOf({ snap, mode, transpose, target });
       if (refusal) {
@@ -325,6 +327,7 @@
         snap,
         mode,
         transpose,
+        skipBlank,
         target,
         getEntry: (ref) => api.getEntry(ref),
         shiftFormula,

@@ -554,9 +554,16 @@
 #sheet-numfmt-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 #sheet-numfmt-dialog > .dialog-wrap > .dialog-pdf-note { padding: 0 var(--dialog-padding) var(--space-4); }
 #sheet-numfmt-dialog .dialog-footer, #doc-page-setup-dialog .dialog-footer { gap: var(--dialog-button-gap); flex-shrink: 0; }
-#sheet-paste-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; } /* the open list of five choices reaches below the short dialog */
+/* 선택하여 붙여넣기 (PD-579): the reference window is 472×381 with the paste choices on the left and the options on the right. */
+#sheet-paste-dialog { width: min(var(--sheet-paste-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#sheet-paste-dialog .dialog-wrap { min-height: var(--sheet-paste-dialog-height); display: flex; flex-direction: column; }
+#sheet-paste-dialog .sheet-paste-body { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-8); align-items: start; padding: var(--space-6) var(--space-8); }
+#sheet-paste-dialog .sheet-paste-choices { margin: 0; border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-4) var(--space-4); min-width: 0; }
+#sheet-paste-dialog .sheet-paste-choices legend { padding: 0 var(--space-2); font-size: var(--font-size-sm); font-weight: bold; color: var(--color-text); }
+#sheet-paste-dialog .sheet-paste-radios { display: flex; flex-direction: column; gap: var(--dialog-row-gap); padding-top: var(--space-2); }
+#sheet-paste-dialog .sheet-paste-options { padding-top: var(--space-5); gap: var(--dialog-row-gap); }
 /* One label column (the find dialog's 70px, right-aligned: `find-dialog.css` 36-38), and every value control fills the rest of the row like the reference's `.formula-input` and `.formula-select` (`dialogs.css` 1049-1052, `flex: 1`); the decimal field keeps `.dialog-input`'s 72px. */
-#sheet-numfmt-dialog .dialog-label, #sheet-paste-dialog .dialog-label { width: 70px; min-width: 70px; flex-shrink: 0; }
+#sheet-numfmt-dialog .dialog-label { width: 70px; min-width: 70px; flex-shrink: 0; }
 /* The protection dialogs (PD-216) are the same frame at the paste dialog's width and label column; the allowed-actions heading takes its own row, the list of ranges is the names list with two columns. */
 #sheet-protect-dialog .dialog-label, #sheet-wb-protect-dialog .dialog-label, #sheet-password-dialog .dialog-label, #sheet-range-edit-dialog .dialog-label { width: 70px; min-width: 70px; flex-shrink: 0; }
 #sheet-protect-dialog, #sheet-wb-protect-dialog, #sheet-password-dialog, #sheet-range-edit-dialog { width: min(360px, calc(100vw - 32px)); }
@@ -567,7 +574,7 @@
 #sheet-protect-dialog .sheet-protect-heading { width: auto; min-width: 0; text-align: left; }
 #sheet-protect-dialog .dialog-text-input, #sheet-wb-protect-dialog .dialog-text-input, #sheet-password-dialog .dialog-text-input, #sheet-range-edit-dialog .dialog-text-input { flex: 1; min-width: 0; }
 #sheet-ranges-list:empty::before { content: "범위 없음"; }
-#sheet-numfmt-dialog .dialog-text-input, #sheet-numfmt-dialog .custom-select.dialog-select, #sheet-paste-dialog .custom-select.dialog-select, #sheet-numfmt-dialog .sheet-numfmt-sample { flex: 1; min-width: 0; width: auto; }
+#sheet-numfmt-dialog .dialog-text-input, #sheet-numfmt-dialog .custom-select.dialog-select, #sheet-numfmt-dialog .sheet-numfmt-sample { flex: 1; min-width: 0; width: auto; }
 /* The sample line is a field-sized output on the surface color, so a negative color keeps 4.5:1 on it in both themes. */
 .sheet-numfmt-sample { box-sizing: border-box; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--control-font-size); line-height: calc(var(--control-height-sm) - 2 * var(--control-border-width)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet-numfmt-sample.nf-colored { color: var(--nf-color, inherit); }
@@ -750,8 +757,30 @@
 .eo-print-outline-item[data-level="1"] { margin-left: 5mm; list-style-type: circle; }
 .eo-print-outline-item[data-level="2"] { margin-left: 10mm; list-style-type: square; }
 .eo-print-outline-item[data-level="3"], .eo-print-outline-item[data-level="4"] { margin-left: 15mm; list-style-type: square; }
+/* 머리글 및 바닥글 (PD-579): the reference window is 681×400, the content column 473 wide and the preview 160×127. */
+#slide-footer-dialog { width: min(var(--slide-footer-dialog-width), calc(100vw - 32px)); }
+#slide-footer-dialog .dialog-wrap { min-height: var(--slide-footer-dialog-height); display: flex; flex-direction: column; }
 #slide-footer-dialog .dialog-tabs { margin: var(--dialog-padding) var(--dialog-padding) 0; }
+#slide-footer-dialog .slide-footer-content { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) var(--slide-footer-preview-width); gap: var(--space-4); align-items: start; padding: var(--space-6) var(--space-10) var(--space-8); }
+#slide-footer-dialog .slide-footer-pane { padding: 0; min-width: 0; }
 #slide-footer-dialog [data-sf-pane][hidden] { display: none; }
+#slide-footer-dialog .slide-footer-pane .dialog-section-title { margin-bottom: var(--space-5); }
+#slide-footer-dialog .slide-footer-indent { padding-left: var(--space-5); }
+#slide-footer-dialog .dialog-text-input { flex: 1; min-width: 0; width: auto; }
+#slide-footer-dialog .slide-footer-preview { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+#slide-footer-dialog .slide-footer-preview .dialog-section-title { margin: 0; }
+#slide-footer-dialog .slide-footer-preview-stage { position: relative; width: var(--slide-footer-preview-width); height: var(--slide-footer-preview-height); box-sizing: border-box; border: var(--control-border-width) solid var(--color-border); background: var(--doc-paper); color: var(--ui-text); overflow: hidden; }
+#slide-footer-dialog .slide-footer-preview-slide { position: relative; width: 100%; aspect-ratio: 16 / 9; container-type: inline-size; background: var(--doc-paper); }
+#slide-footer-dialog .slide-footer-preview-title { position: absolute; top: 9%; left: 6%; right: 6%; overflow: hidden; color: var(--ui-text); font-size: 4.2cqw; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
+#slide-footer-dialog .slide-footer-preview-body { position: absolute; top: 31%; left: 6%; right: 6%; bottom: 16%; overflow: hidden; padding-top: 2cqw; border-top: 1px solid var(--ui-border-subtle); color: var(--ui-text-secondary); font-size: 2.5cqw; line-height: 1.45; white-space: pre-line; }
+#slide-footer-dialog .slide-footer-preview-handout { box-sizing: border-box; width: var(--slide-footer-preview-width); height: var(--slide-footer-preview-height); padding: var(--space-3); display: flex; flex-direction: column; border: var(--control-border-width) solid var(--color-border); background: var(--doc-paper); color: var(--ui-text); }
+#slide-footer-dialog .slide-footer-preview-handout[hidden] { display: none; }
+#slide-footer-dialog .slide-footer-preview-handout-head { min-height: var(--space-5); overflow: hidden; border-bottom: 1px solid var(--ui-border-subtle); color: var(--ui-text-secondary); font-size: var(--font-size-xs); white-space: nowrap; text-overflow: ellipsis; }
+#slide-footer-dialog .slide-footer-preview-handout-body { flex: 1 1 auto; background: repeating-linear-gradient(to bottom, transparent 0, transparent var(--space-4), var(--ui-border-subtle) var(--space-4), var(--ui-border-subtle) var(--space-5)); }
+#slide-footer-dialog .slide-footer-preview-handout-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--ui-border-subtle); color: var(--ui-text-secondary); font-size: var(--font-size-xs); }
+#slide-footer-dialog .slide-footer-preview-handout-foot > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#slide-footer-dialog .slide-footer-preview-handout-foot > span:nth-child(2) { text-align: center; }
+#slide-footer-dialog .slide-footer-preview-handout-foot > span:last-child { text-align: right; }
 .eo-print-progress { position: fixed; top: var(--space-8); left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: var(--space-6); padding: var(--space-4) var(--space-6); font-size: var(--font-size-base); line-height: 1.45; color: var(--ui-text); background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-dialog); }
 .eo-print-progress-cancel { box-sizing: border-box; height: var(--control-height-sm); padding: 0 var(--button-padding-x); font: inherit; font-size: var(--control-font-size); color: var(--ui-text); background: var(--ui-bg); border: var(--button-border-width) solid var(--ui-border); border-radius: var(--button-radius); cursor: pointer; }
 .eo-print-progress-cancel:hover { background: var(--ui-bg-light); }
@@ -834,11 +863,27 @@
 .sheet-filter-row[aria-disabled="true"] { color: var(--ui-text-muted); cursor: default; }
 .sheet-filter-foot { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0; }
 .sheet-filter-count { margin-right: auto; color: var(--color-text-muted); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
-/* Sort dialog (sheet-sort-ui.js): the cell format dialog's label column and combo box rules; the column list takes the room and the direction list its text. */
-#sheet-sort-dialog { width: min(480px, calc(100vw - 32px)); overflow: visible; } /* an open list reaches below the short dialog */
-#sheet-sort-dialog .dialog-label { width: 70px; min-width: 70px; flex-shrink: 0; }
+/* Sort dialog (sheet-sort-ui.js, PD-579): the reference window is 577×305 with a 538×131 criteria table, the header
+   checkbox and the criterion buttons below it; the 옵션 dialog is 248×192 with the case check box and direction radios. */
+#sheet-sort-dialog { width: min(var(--sheet-sort-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#sheet-sort-dialog .dialog-wrap { min-height: var(--sheet-sort-dialog-height); display: flex; flex-direction: column; }
+#sheet-sort-dialog .sheet-sort-body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; padding: var(--space-5) var(--space-6); }
+#sheet-sort-dialog .sheet-sort-head { display: grid; grid-template-columns: 70px minmax(0, 1fr) 96px; gap: var(--dialog-gap); width: 100%; max-width: var(--sheet-sort-list-width); margin-inline: auto; padding: 0 var(--space-2) var(--space-2); border-bottom: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text-muted); font-size: var(--font-size-sm); }
+#sheet-sort-dialog .sheet-sort-keys { width: 100%; max-width: var(--sheet-sort-list-width); height: var(--sheet-sort-list-height); margin: 0 auto var(--space-4); overflow-y: auto; border: 1px solid var(--color-border); border-top: 0; background: var(--color-surface); }
+#sheet-sort-dialog .sheet-sort-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) 96px; gap: var(--dialog-gap); align-items: center; margin: 0; padding: 0 var(--space-2); min-height: var(--control-height-sm); border-bottom: 1px solid var(--ui-border-subtle); }
+#sheet-sort-dialog .sheet-sort-row:last-child { border-bottom: 0; }
+#sheet-sort-dialog .sheet-sort-row[data-active="true"] { background: var(--ui-selected); }
+#sheet-sort-dialog .dialog-label { width: auto; min-width: 0; text-align: left; }
 #sheet-sort-dialog .custom-select.dialog-select { flex: 1; min-width: 0; width: auto; }
+#sheet-sort-dialog .sheet-sort-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-top: auto; }
+#sheet-sort-dialog .sheet-sort-actions { display: flex; gap: var(--space-3); margin-left: auto; }
 #sheet-sort-dialog .dialog-btn { flex-shrink: 0; }
+#sheet-sort-dialog .sheet-sort-move { min-width: 32px; padding: 0 var(--space-3); display: inline-flex; align-items: center; justify-content: center; }
+#sheet-sort-options-dialog { width: min(var(--sheet-sort-options-width), calc(100vw - 32px)); }
+#sheet-sort-options-dialog .dialog-wrap { min-height: var(--sheet-sort-options-height); display: flex; flex-direction: column; }
+#sheet-sort-options-dialog .sheet-sort-options-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6); }
+#sheet-sort-options-dialog .dialog-stack { gap: var(--dialog-row-gap); }
+#sheet-sort-options-dialog .dialog-section-title { margin: 0; }
 #sheet-filter-dialog { width: min(420px, calc(100vw - 32px)); overflow: visible; }
 #sheet-filter-dialog .dialog-label { width: 40px; min-width: 40px; flex-shrink: 0; }
 #sheet-filter-dialog .dialog-text-input { flex: 1; min-width: 0; }

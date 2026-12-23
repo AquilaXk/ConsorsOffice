@@ -105,6 +105,15 @@ test("text from outside brings content only, and has no formats or widths to pas
   assert.deepEqual(plan(text, "widths"), { edits: [], widths: null, clipped: 0 });
 });
 
+test("skipBlank leaves the target alone where the source cell has no value or formula (PD-579)", () => {
+  const skipped = plan(BLOCK, "all", { skipBlank: true }).edits;
+  assert.deepEqual(skipped.map((e) => [e.ref, e.value, e.formula]), [["E5", "10", ""], ["F5", "", "=A2+B2@3,4"], ["F6", "텍스트", ""]]);
+  const values = plan(BLOCK, "values", { skipBlank: true }).edits;
+  assert.deepEqual(values.map((e) => [e.ref, e.value]), [["E5", "10"], ["F5", "30"], ["F6", "텍스트"]]);
+  const formats = plan(BLOCK, "formats", { skipBlank: true, getEntry: () => ({ value: "keep", formula: "" }) }).edits;
+  assert.equal(formats.length, 4, "format-only paste keeps every cell's format edits");
+});
+
 test("cells past the last row or column are counted, not written", () => {
   const out = plan(BLOCK, "values", { target: { r1: 1048576, c1: 16384, r2: 1048576, c2: 16384 } });
   assert.equal(out.edits.length, 1);

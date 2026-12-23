@@ -82,7 +82,7 @@ test("the edit menu of a sheet window has 선택하여 붙여넣기… after 붙
   assert.equal(menu.indexOf(items[0]), menu.indexOf(paste) + 1);
 });
 
-test("the dialog is the shared tool dialog: combo, checkbox, focus on 확인", async () => {
+test("the dialog is the shared tool dialog: 붙여넣기 radio choices, checkboxes, focus on 확인", async () => {
   const h = await open();
   const { document } = h;
   h.userClick(document.querySelector('.md-item[data-sheet-paste="special"]'));
@@ -92,12 +92,37 @@ test("the dialog is the shared tool dialog: combo, checkbox, focus on 확인", a
   assert.equal(dlg.querySelector(".dialog-title span").textContent, "선택하여 붙여넣기");
   const options = [...dlg.querySelectorAll("#sheet-paste-kind-select option")].map((o) => [o.value, o.textContent]);
   assert.deepEqual(options, [["all", "모두"], ["values", "값"], ["formats", "서식"], ["formulas", "수식"], ["widths", "열 너비"]]);
-  assert.equal(dlg.querySelector('label[for="sheet-paste-kind-select"]').textContent, "붙여넣기");
+  const radios = [...dlg.querySelectorAll('[data-paste-kind]')].map((r) => [r.value, r.checked, r.closest("label").textContent.trim()]);
+  assert.deepEqual(radios, [["all", true, "모두"], ["formulas", false, "수식"], ["values", false, "값"], ["formats", false, "서식"], ["widths", false, "열 너비"]]);
+  assert.equal(dlg.querySelector(".sheet-paste-choices legend").textContent, "붙여넣기");
   assert.equal(dlg.querySelector("#sheet-paste-transpose").parentElement.textContent, "행/열 바꿈");
+  assert.equal(dlg.querySelector("#sheet-paste-skip-blank").parentElement.textContent, "내용 있는 셀만 붙여넣기");
   assert.equal(dlg.querySelector("#sheet-paste-transpose").checked, false);
+  assert.equal(dlg.querySelector("#sheet-paste-skip-blank").checked, false);
   assert.equal(document.activeElement, dlg.querySelector(".dialog-btn-primary"), "the focus starts on 확인");
   assert.equal(dlg.querySelector(".dialog-btn-primary").textContent, "확인");
   assert.equal(dlg.querySelector(".dialog-footer .dialog-btn:not(.dialog-btn-primary)").textContent, "취소");
+});
+
+test("a radio choice drives the paste mode and 내용 있는 셀만 붙여넣기 keeps the target of blank source cells", async () => {
+  const h = await open();
+  const { document } = h;
+  await select(document, "A1", [["ArrowRight", 1], ["ArrowDown", 2]]);
+  copy(document);
+  await select(document, "A6");
+  cell(document, "B8").textContent = "남김";
+  h.userClick(document.querySelector('.md-item[data-sheet-paste="special"]'));
+  const radio = document.querySelector('#sheet-paste-dialog [data-paste-kind="values"]');
+  radio.checked = true;
+  radio.dispatchEvent(new Event("change", { bubbles: true }));
+  assert.equal(document.getElementById("sheet-paste-kind-select").value, "values");
+  const allRadio = document.querySelector('#sheet-paste-dialog [data-paste-kind="all"]');
+  allRadio.checked = true;
+  allRadio.dispatchEvent(new Event("change", { bubbles: true }));
+  document.getElementById("sheet-paste-skip-blank").checked = true;
+  h.userClick(document.getElementById("btn-sheet-paste-apply"));
+  await flushAsyncTurns(15);
+  assert.deepEqual(text(document, ["A8", "B8"]), ["다", "남김"], "the blank source cell B3 leaves B8 alone");
 });
 
 test("Ctrl+Alt+V, the native bar item and the command search open the same dialog", async () => {
@@ -263,8 +288,11 @@ test("one copied cell fills the larger selection it is pasted into, each copy wi
   assert.equal(cell(document, "C4").dataset.formula, "=A4+B4");
 });
 
-test("the dialog is 360px wide with the label column of the cell format dialog, and its open list is not cut by the dialog", () => {
+test("the dialog takes the reference 472×381 frame (PD-579)", () => {
   const css = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url)));
-  assert.match(css, /#sheet-paste-dialog \{ width: min\(360px, calc\(100vw - 32px\)\); overflow: visible; \}/);
-  assert.match(css, /#sheet-numfmt-dialog \.dialog-label, #sheet-paste-dialog \.dialog-label \{ width: 70px;/);
+  const tokens = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/tokens.css", import.meta.url)));
+  assert.match(tokens, /--sheet-paste-dialog-width:\s*472px;/);
+  assert.match(tokens, /--sheet-paste-dialog-height:\s*381px;/);
+  assert.match(css, /#sheet-paste-dialog \{ width: min\(var\(--sheet-paste-dialog-width\), calc\(100vw - 32px\)\); overflow: visible; \}/);
+  assert.match(css, /#sheet-paste-dialog \.dialog-wrap \{[^}]*min-height:\s*var\(--sheet-paste-dialog-height\);/);
 });

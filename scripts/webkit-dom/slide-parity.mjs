@@ -258,7 +258,7 @@ export const slideParitySteps = [
     assert.equal(await page.evaluate(() => document.getElementById("btn-slide-footer-ok").hidden), true);
     assert.equal(await page.evaluate(() => document.getElementById("btn-slide-footer-all").classList.contains("dialog-btn-primary")), true);
     await page.check("#slide-hf-date");
-    await page.selectOption("#slide-hf-date-kind", "fixed");
+    await page.check("#slide-hf-date-fixed");
     await page.fill("#slide-hf-date-text", "2026-12-03");
     await page.check("#slide-hf-header-on");
     await page.fill("#slide-hf-header", "분기 보고서");

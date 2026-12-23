@@ -223,6 +223,7 @@ test("the 정렬 dialog guesses the header, adds a key row and sorts as one undo
   assert.equal(d.getElementById("sheet-sort-dialog").open, true);
   assert.equal(d.getElementById("sheet-sort-header").checked, true, "text over numbers is a header");
   assert.equal(d.getElementById("sheet-sort-case").checked, false);
+  assert.equal(d.getElementById("sheet-sort-header").parentElement.textContent.trim(), "내 데이터에 머리글 표시");
   const col = (i) => d.getElementById("sheet-sort-col-" + i);
   assert.deepEqual([...col(0).querySelectorAll("option")].map((o) => o.textContent), ["부서", "매출"], "the header names the columns");
   d.getElementById("sheet-sort-header").checked = false;
@@ -231,7 +232,7 @@ test("the 정렬 dialog guesses the header, adds a key row and sorts as one undo
   d.getElementById("sheet-sort-header").checked = true;
   d.getElementById("sheet-sort-header").dispatchEvent({ type: "change", target: d.getElementById("sheet-sort-header"), bubbles: true });
   assert.equal(d.querySelector("#sheet-sort-keys .dialog-label").textContent, "정렬 기준");
-  assert.equal(d.querySelector("#sheet-sort-keys [data-sort-remove]").disabled, true, "the only key cannot be removed");
+  assert.equal(d.getElementById("btn-sheet-sort-delete").disabled, true, "the only key cannot be removed");
   await click(h, d.getElementById("btn-sheet-sort-add"));
   assert.equal(d.getElementById("sheet-sort-col-1").value, "2", "the next unused column");
   assert.equal(d.querySelectorAll("#sheet-sort-keys .dialog-label")[1].textContent, "다음 기준");
@@ -249,7 +250,7 @@ test("the 정렬 dialog guesses the header, adds a key row and sorts as one undo
   assert.deepEqual([2, 3, 4, 5].map((r) => cell(d, "A" + r).textContent), ["영업", "개발", "영업", "기획"]);
 });
 
-test("the same column twice is refused and a range of one row has nothing to sort", async () => {
+test("the same column twice is refused, 기준 삭제 removes the active key and 기준 복사/위·아래 move keys", async () => {
   const h = await createHarness();
   const d = h.document;
   cell(d, "A3").focus();
@@ -262,8 +263,49 @@ test("the same column twice is refused and a range of one row has nothing to sor
   assert.equal(d.getElementById("sheet-sort-status").textContent, "같은 열을 두 번 고를 수 없음");
   assert.equal(h.requests.length, 0);
   assert.equal(d.getElementById("sheet-sort-dialog").open, true);
-  await click(h, d.querySelector("#sheet-sort-keys [data-sort-remove='1']"));
+  await click(h, d.getElementById("btn-sheet-sort-copy"));
+  assert.equal(d.querySelectorAll("#sheet-sort-keys .sheet-sort-row").length, 3, "copy adds a row");
+  await click(h, d.getElementById("btn-sheet-sort-up"));
+  assert.equal(d.querySelectorAll("#sheet-sort-keys .sheet-sort-row")[1].dataset.active, "true");
+  await click(h, d.getElementById("btn-sheet-sort-down"));
+  assert.equal(d.querySelectorAll("#sheet-sort-keys .sheet-sort-row")[2].dataset.active, "true");
+  await click(h, d.getElementById("btn-sheet-sort-delete"));
+  assert.equal(d.querySelectorAll("#sheet-sort-keys .sheet-sort-row").length, 2);
+  await click(h, d.getElementById("btn-sheet-sort-delete"));
   assert.equal(d.querySelectorAll("#sheet-sort-keys .sheet-sort-row").length, 1);
+});
+
+test("the 정렬 옵션 dialog holds the case check box and direction radios, and 취소 restores the check box", async () => {
+  const h = await createHarness();
+  const d = h.document;
+  cell(d, "A3").focus();
+  await click(h, act(d, "sort-dialog"));
+  await click(h, d.getElementById("btn-sheet-sort-option"));
+  const options = d.getElementById("sheet-sort-options-dialog");
+  assert.equal(options.open, true);
+  assert.equal(options.querySelector(".dialog-title span").textContent, "정렬 옵션");
+  assert.equal(d.getElementById("sheet-sort-case").checked, false);
+  assert.equal(d.getElementById("sheet-sort-direction-vertical").checked, true);
+  assert.equal(d.getElementById("sheet-sort-direction-horizontal").disabled, true);
+  d.getElementById("sheet-sort-case").checked = true;
+  await click(h, d.getElementById("btn-sheet-sort-options-cancel"));
+  assert.equal(options.open, false);
+  assert.equal(d.getElementById("sheet-sort-case").checked, false, "cancel restores the snapshot");
+  await click(h, d.getElementById("btn-sheet-sort-option"));
+  d.getElementById("sheet-sort-case").checked = true;
+  await click(h, d.getElementById("btn-sheet-sort-options-ok"));
+  assert.equal(options.open, false);
+  assert.equal(d.getElementById("sheet-sort-case").checked, true, "ok keeps the choice");
+});
+
+test("the sort dialog keeps the reference 577×305 frame with a 538×131 criteria area (PD-579)", () => {
+  const css = fs.readFileSync(UI("shell.css"), "utf8");
+  const tokens = fs.readFileSync(UI("tokens.css"), "utf8");
+  assert.match(tokens, /--sheet-sort-dialog-width:\s*577px;/);
+  assert.match(tokens, /--sheet-sort-dialog-height:\s*305px;/);
+  assert.match(tokens, /--sheet-sort-list-width:\s*538px;/);
+  assert.match(tokens, /--sheet-sort-list-height:\s*131px;/);
+  assert.match(css, /#sheet-sort-dialog \{ width: min\(var\(--sheet-sort-dialog-width\), calc\(100vw - 32px\)\); overflow: visible; \}/);
 });
 
 test("the menu, the native bar and the page agree on the 정렬 item", () => {

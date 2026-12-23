@@ -1,8 +1,8 @@
 (function (host) {
   "use strict";
 
-  // The 선택하여 붙여넣기 dialog and 붙여넣기 옵션 gallery of the sheet window (PD-206, PD-487):
-  // the part of the copied cells to paste (모두, 값, 서식, 수식, 열 너비) and 행/열 바꿈.
+  // The 선택하여 붙여넣기 dialog and 붙여넣기 옵션 gallery of the sheet window (PD-206, PD-487, PD-579):
+  // the part of the copied cells to paste (모두, 값, 서식, 수식, 열 너비), 행/열 바꿈 and 내용 있는 셀만 붙여넣기.
   // Menu items carry `data-sheet-paste="special|all|formulas|values|formats|transpose|widths"`.
   const QUICK_MODES = Object.freeze({
     all: { mode: "all", transpose: false },
@@ -18,8 +18,18 @@
     const { $, val, checked, setChecked, setSelect, openDialog, closeDialog } = kit;
     let ready = false;
 
+    function syncKindRadios(value) {
+      for (const radio of document.querySelectorAll("#sheet-paste-dialog [data-paste-kind]")) {
+        radio.checked = radio.value === value;
+      }
+    }
+
     async function apply() {
-      const options = { mode: val("sheet-paste-kind-select") || "all", transpose: checked("sheet-paste-transpose") };
+      const options = {
+        mode: val("sheet-paste-kind-select") || "all",
+        transpose: checked("sheet-paste-transpose"),
+        skipBlank: checked("sheet-paste-skip-blank"),
+      };
       closeDialog("sheet-paste-dialog");
       await clip.pasteSpecial(getRange(), options).catch(() => {});
     }
@@ -36,10 +46,19 @@
       if (!ready) {
         ready = true;
         $("btn-sheet-paste-apply")?.addEventListener("click", () => void apply());
+        for (const radio of document.querySelectorAll("#sheet-paste-dialog [data-paste-kind]")) {
+          radio.addEventListener("change", () => {
+            if (!radio.checked) return;
+            const select = $("sheet-paste-kind-select");
+            if (select) select.value = radio.value;
+          });
+        }
       }
       commitIfEditing();
       setSelect("sheet-paste-kind-select", "all");
+      syncKindRadios("all");
       setChecked("sheet-paste-transpose", false);
+      setChecked("sheet-paste-skip-blank", false);
       openDialog("sheet-paste-dialog");
     }
 

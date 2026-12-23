@@ -132,6 +132,18 @@
   --numfmt-dialog-height: 560px;
   --page-setup-dialog-width: 550px;
   --page-setup-dialog-height: 640px;
+  --sheet-paste-dialog-width: 472px;
+  --sheet-paste-dialog-height: 381px;
+  --sheet-sort-dialog-width: 577px;
+  --sheet-sort-dialog-height: 305px;
+  --sheet-sort-list-width: 538px;
+  --sheet-sort-list-height: 131px;
+  --sheet-sort-options-width: 248px;
+  --sheet-sort-options-height: 192px;
+  --slide-footer-dialog-width: 681px;
+  --slide-footer-dialog-height: 400px;
+  --slide-footer-preview-width: 160px;
+  --slide-footer-preview-height: 127px;
   --dialog-viewport-inset: 32px;
 
   /* 상단 리본 골격(2단계 1단계): 타이틀바 38 + 리본 탭 줄 32 + 리본 80 = 150. 기준 실측은 참조 보고서 1-1 표. */

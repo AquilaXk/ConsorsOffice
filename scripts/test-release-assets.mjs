@@ -454,6 +454,8 @@ test("the macOS job builds one architecture per matrix entry on a runner of that
     assert.equal(PLATFORMS[platform].bundleRoot, `target/${target}/release/bundle`, `${platform} is read from where its target builds`);
   }
   assert.match(job, /runs-on: \$\{\{ matrix\.runner \}\}/);
+  const steps = job.slice(job.indexOf("    steps:"));
+  assert.doesNotMatch(steps, /macos-1[56](?:-intel)?/, "steps take target and arch from the matrix, so changing matrix.runner alone moves the job (PD-297, PD-655)");
   assert.match(job, /fail-fast: false/, "one architecture failing does not cancel the other build");
   assert.match(job, /timeout-minutes: 120/);
   assert.match(job, /release-assets\.mjs" bundles "\$PLATFORM"/);
@@ -461,6 +463,7 @@ test("the macOS job builds one architecture per matrix entry on a runner of that
   assert.match(job, /build-quicklook-macos\.mjs --arch "\$ARCHS"/, "the extensions get only this architecture");
   assert.match(job, /verify-quicklook-bundle\.mjs "target\/\$TARGET\/release\/bundle\/macos\/ConsorsOffice\.app" --archs "\$ARCHS"/);
   assert.match(job, /verify-macos-bundle\.mjs "\$APP" --arch "\$ARCHS" --dmg "\$\{DMGS\[0\]\}"/, "the release checks signature, entitlements, architecture and the dmg");
+  assert.match(job, /"target\/\$TARGET\/release\/bundle\/macos\/ConsorsOffice\.app\/Contents\/MacOS\/ConsorsOffice" --smoke &/, "the smoke test starts the binary built for this target");
   assert.match(job, /release-assets\.mjs stage "\$PLATFORM" dist/);
   assert.match(job, /name: release-\$\{\{ matrix\.platform \}\}/, "the publish job's release-* pattern collects both");
   assert.doesNotMatch(job, /universal-apple-darwin|--universal|macos-universal/, "no universal build is left in the release");
@@ -550,4 +553,24 @@ test("a rerun moves a draft's target commit with its assets and refuses a publis
   assert.match(publish, /\.isDraft/);
   assert.match(publish, /its assets are never replaced/);
   assert.match(publish, /exit 1/);
+});
+
+test("the release records architecture dmg sizes and job times and documents the Intel runner fallback (PD-655)", () => {
+  const publish = workflow.slice(workflow.indexOf("  publish-release:"));
+  assert.match(
+    publish,
+    /node scripts\/post-release-check\.mjs --repo "\$GITHUB_REPOSITORY" --tag "\$TAG" --draft "\$DRAFT"/,
+    "the publish job records the uploaded asset sizes through the post-release check summary",
+  );
+  const timings = workflow.slice(workflow.indexOf("  release-timings:"));
+  assert.match(timings, /permissions:\n(?: {6}.*\n)*? {6}actions: read/m, "release-timings reads job timings of the run");
+  assert.match(timings, /run: node scripts\/release-timing-report\.mjs/, "release-timings runs the timing report script");
+  const performance = read("docs/performance.md");
+  for (const name of ["ConsorsOffice-macos-arm64.dmg", "ConsorsOffice-macos-x64.dmg"]) {
+    assert.ok(performance.includes(name), `performance.md records ${name} size status`);
+  }
+  assert.match(performance, /미확인/, "unmeasured sizes and job times stay marked unconfirmed");
+  const policy = read("docs/policy-decisions.md");
+  assert.match(policy, /^## PD-655:/m);
+  assert.match(policy, /macos-15-intel[\s\S]*?Rosetta/);
 });

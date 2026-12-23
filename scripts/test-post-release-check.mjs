@@ -128,6 +128,20 @@ test("valid published release passes manifest, checksum, asset, and latest point
   assert.equal(summary.manifestKeys, Object.keys(expectedManifestUrls("0.2.3")).length);
 });
 
+test("the release asset summary records the size of each macOS architecture dmg (PD-297, PD-655)", () => {
+  const release = makeRelease({ tag: "v0.3.0", draft: false });
+  const arm = release.assets.find((asset) => asset.name === "ConsorsOffice-macos-arm64.dmg");
+  const x64 = release.assets.find((asset) => asset.name === "ConsorsOffice-macos-x64.dmg");
+  assert.ok(arm && x64, "both architecture dmgs are in the release asset set");
+  arm.size = 52 * 1024 * 1024;
+  x64.size = 57 * 1024 * 1024;
+  const markdown = formatAssetSummaryMarkdown(release);
+  assert.match(markdown, /^\| `ConsorsOffice-macos-arm64\.dmg` \| 52\.00 MiB \|$/m);
+  assert.match(markdown, /^\| `ConsorsOffice-macos-x64\.dmg` \| 57\.00 MiB \|$/m);
+  const names = markdown.split("\n").filter((line) => line.includes("ConsorsOffice-macos-")).map((line) => line.split("`")[1]);
+  assert.deepEqual(names, [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), "rows are sorted by asset name");
+});
+
 test("supports prerelease versions when marked prerelease and rejects prerelease mismatch", () => {
   const manifestText = makeManifestText("0.2.4-rc.1");
   const sumsText = makeChecksumsText(manifestText);

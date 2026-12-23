@@ -67,6 +67,45 @@ test("computeTimingReport excludes Report Release Timing & Regressions self job 
   assert.match(md, /Bundle \\\| NSIS/);
 });
 
+test("per-architecture macOS release jobs are recorded and compared separately (PD-297, PD-655)", () => {
+  const prevJobs = [
+    makeJob("Resolve Release and Check Tag Matches Cargo Workspace Version", 0, 15),
+    makeJob("Build macos-arm64 Release Artifacts", 15, 1800, [
+      ["Build ConsorsOffice desktop shell .dmg and the signed updater archive", 15, 1200],
+    ]),
+    makeJob("Build macos-x64 Release Artifacts", 15, 2100, [
+      ["Build ConsorsOffice desktop shell .dmg and the signed updater archive", 15, 1500],
+    ]),
+  ];
+  const currJobs = [
+    makeJob("Resolve Release and Check Tag Matches Cargo Workspace Version", 0, 15),
+    makeJob("Build macos-arm64 Release Artifacts", 15, 1830, [
+      ["Build ConsorsOffice desktop shell .dmg and the signed updater archive", 15, 1210],
+    ]),
+    makeJob("Build macos-x64 Release Artifacts", 15, 2600, [
+      ["Build ConsorsOffice desktop shell .dmg and the signed updater archive", 15, 1900],
+    ]),
+    makeJob("Report Release Timing & Regressions", 2630, 5),
+  ];
+  const report = computeTimingReport({
+    currentRunId: 300,
+    currentJobs: currJobs,
+    previousRun: { id: 250, head_branch: "v0.3.0" },
+    previousJobs: prevJobs,
+  });
+  const byName = Object.fromEntries(report.jobRows.map((row) => [row.name, row]));
+  assert.equal(byName["Build macos-arm64 Release Artifacts"].currentSec, 1830);
+  assert.equal(byName["Build macos-x64 Release Artifacts"].currentSec, 2600);
+  assert.deepEqual(report.jobRegressions.map((row) => row.job), ["Build macos-x64 Release Artifacts"]);
+  assert.deepEqual(report.stepRegressions.map((row) => `${row.job}:${row.step}`), [
+    "Build macos-x64 Release Artifacts:Build ConsorsOffice desktop shell .dmg and the signed updater archive",
+  ]);
+  const markdown = formatTimingMarkdown(report);
+  assert.match(markdown, /Build macos-arm64 Release Artifacts/);
+  assert.match(markdown, /Build macos-x64 Release Artifacts/);
+  assert.match(markdown, /\| `Build macos-arm64 Release Artifacts` \| success \| 30m 30s \| 30m 00s \| \+30s \(\+2%\) \|/);
+});
+
 test("computeTimingReport handles missing baseline run gracefully", () => {
   const report = computeTimingReport({
     currentRunId: 50,

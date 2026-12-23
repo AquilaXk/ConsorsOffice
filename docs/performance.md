@@ -541,6 +541,20 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 - universal이라 UI 자산(글꼴 20.2 MB, wasm 3.1 MB)이 두 아키텍처 조각에 한 번씩, 합쳐서 두 번 들어간다. 글꼴은 압축이 안 되므로 dmg에서 약 40 MB가 글꼴이다.
 - Quick Look 확장 둘이 각각 rhwp 전체를 정적으로 묶는다(`.text` 7.3 MB 중 rhwp 2.5 MB). 확장마다 아키텍처 둘이라 조각이 4개, 합계 58.5 MB다.
 
+#### 아키텍처별 macOS dmg와 릴리스 잡 시간 (PD-297, PD-655)
+
+2026-12-24 리포 안 파일만 확인했다. 첫 아키텍처별 릴리스 실행의 dmg 크기·잡 시간 실측은 리포 안 어디에도 없다(`docs/releases/v0.3.0.md`에 분리 안내는 있으나 크기·시간 수치는 없다). PD-297의 약 56 MB·약 59 MB는 계속 `[추정]`이다.
+
+| 항목 | 이름·기록 경로 | 실측 |
+|---|---|---|
+| Apple Silicon dmg | `ConsorsOffice-macos-arm64.dmg` (`scripts/release-assets.mjs`) | 미확인 |
+| Intel dmg | `ConsorsOffice-macos-x64.dmg` (`scripts/release-assets.mjs`) | 미확인 |
+| 크기 기록 | `publish-release`의 `scripts/post-release-check.mjs`가 업로드 자산마다 이름·크기를 `Release Asset Verification` 표로 단계 요약에 적음(`formatAssetSummaryMarkdown`). CI `verify`는 arm64 `.dmg` 바이트를 따로 재어 요약에 적음 | 미확인 |
+| 잡 시간 | `release-timings` 잡의 `scripts/release-timing-report.mjs`가 `Build macos-arm64 Release Artifacts`·`Build macos-x64 Release Artifacts`를 포함한 비건너뜀 잡의 시간·직전 실행 대비 차이를 단계 요약에 적고, 잡 30초·10% 초과/단계 15초·10% 초과에서 경고 | 미확인 |
+
+- **Intel 러너 폐기 대안**: `macos-15-intel` 이미지가 사라지면 `release-macos` 행렬의 `macos-x64` `runner`를 `macos-15`로 바꿔 교차 빌드한다(PD-297 2항). 빌드·Quick Look·검증·스모크 단계는 `matrix.target`·`matrix.archs`만 받고 러너 이름을 쓰지 않는다. 다만 그 러너에서 x64 `--smoke`를 실행하려면 Rosetta가 필요하고, 이미지에 Rosetta가 있는지는 리포 안 근거가 없어 미확인이다.
+- **아직 안 한 것**: 실제 수치를 채워 넣는 일은 첫 아키텍처별 릴리스 실행(또는 드래프트 발행 잡)의 단계 요약을 볼 수 있을 때 한다. PD-655은 러너·권한·워크플로 동작을 바꾸지 않았다.
+
 ### 8.4 적용한 것 (PD-293)
 
 | 변경 | 전 | 후 | 차이 |

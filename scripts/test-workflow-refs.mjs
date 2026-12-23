@@ -255,6 +255,17 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
     /^\s{4}if:\s*always\(\)\s*&&\s*!cancelled\(\)\s*&&\s*needs\.release-macos\.result\s*!=\s*'skipped'/m,
     "release.yml release-timings must guard against cancelled runs and skipped tag pushes",
   );
+  assert.match(
+    timingsBlock,
+    /^\s{4}permissions:\n(?:\s{6}.*\n)*?\s{6}actions: read\s*$/m,
+    "release.yml release-timings reads the run's job timings with actions: read",
+  );
+  assert.match(timingsBlock, /run: node scripts\/release-timing-report\.mjs/, "release.yml release-timings runs the timing report script");
+  assert.match(
+    timingsBlock,
+    /needs: \[release-macos, build-windows-release, build-linux-release, publish-release\]/,
+    "release.yml release-timings waits for both macOS architecture jobs after publish",
+  );
 });
 
 test("all literal repo paths, working directories, --prefix dirs, and hashFiles lockfiles exist", () => {

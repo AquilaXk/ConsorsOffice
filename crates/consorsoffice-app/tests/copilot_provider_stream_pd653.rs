@@ -77,7 +77,7 @@ fn assert_events_join(seen: &SeenEvents, request_id: &str, expected: &str) {
     assert_eq!(joined, expected);
 }
 
-fn usage_field<'a>(response: &'a [(String, StrictJsonValue)], key: &str) -> Option<u64> {
+fn usage_field(response: &[(String, StrictJsonValue)], key: &str) -> Option<u64> {
     StrictJsonValue::get_field(response, "usage")
         .and_then(StrictJsonValue::as_object)
         .and_then(|usage| StrictJsonValue::get_field(usage, key))

@@ -353,6 +353,7 @@ const INSERT_DOC: MenuSpec = menu(
         "insert:doc-bibliography",
         "insert:doc-bibliography-update",
         "insert:doc-datetime",
+        "insert:doc-field",
         "insert:doc-field-update",
         S,
         "insert:toc",

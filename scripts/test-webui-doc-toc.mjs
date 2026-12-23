@@ -127,6 +127,16 @@ test("the menu item asks for the levels, 확인 makes the block, the update item
   editor.appendChild(Object.assign(h.document.createElement("h2"), { textContent: "추가" }));
   h.userClick(commandItem(h.document, "doc-mod-toc-update"));
   await flushAsyncTurns(10);
+  const updateDialog = byId(h, "doc-toc-update-dialog");
+  assert.equal(updateDialog.open, true);
+  assert.equal(byId(h, "doc-toc-update-all").checked, true);
+  assert.deepEqual(Array.from(updateDialog.querySelectorAll('input[name="doc-toc-update-mode"]'), (el) => el.closest("label").textContent.trim()), [
+    "페이지 번호만 업데이트",
+    "목차 전체 업데이트",
+  ]);
+  byId(h, "btn-doc-toc-update-ok").click();
+  await flushAsyncTurns(10);
+  assert.equal(updateDialog.open, false);
   assert.equal(editor.querySelectorAll("nav.eo-doc-toc").length, 1);
   assert.equal(editor.querySelectorAll("nav.eo-doc-toc p[data-eo-toc]").length, 4);
   assert.equal(byId(h, "status-command-feedback").textContent, "목차 3항목");
@@ -138,7 +148,7 @@ test("the dialog shows its levels and one button row, and has no explanatory sen
   assert.equal(dialog.className, "tool-dialog");
   assert.equal(dialog.querySelector(".dialog-title span").textContent, "목차");
   assert.equal(dialog.querySelector(".dialog-label").textContent, "포함할 개요");
-  assert.deepEqual(Array.from(dialog.querySelectorAll(".dialog-footer button"), (b) => b.textContent), ["확인", "취소"]);
+  assert.deepEqual(Array.from(dialog.querySelectorAll(".dialog-footer button"), (b) => b.textContent), ["취소", "확인"]);
   assert.ok(dialog.querySelector("#btn-doc-toc-apply").className.includes("dialog-btn-primary"));
   const texts = [...dialog.querySelectorAll(".dialog-title span, .dialog-label, option, .dialog-footer button")].map((el) => el.textContent.trim());
   assert.ok(texts.every((t) => t.length <= 6 && !/[.。]$/.test(t)), texts.join("|"));

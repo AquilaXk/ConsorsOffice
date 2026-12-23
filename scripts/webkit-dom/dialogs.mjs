@@ -348,6 +348,21 @@ async function stubClipboard(page) {
 const FONT_DIALOG = click('[data-studio-menu-cmd="font-dialog"]');
 const DOC_MENU = (cmd) => click(`[data-studio-menu-cmd="${cmd}"]`);
 
+/** Headings with a table of contents already in the document, so the TOC update option dialog opens. */
+async function makeToc(page) {
+  await page.evaluate(() => {
+    const editor = document.getElementById("doc-editor");
+    editor.replaceChildren();
+    const heading = document.createElement("h1");
+    heading.textContent = "개요";
+    editor.appendChild(heading);
+    const sub = document.createElement("h2");
+    sub.textContent = "배경";
+    editor.appendChild(sub);
+    window.__CONSORSOFFICE_DOC_TOC__.applyToc(editor, 3);
+  });
+}
+
 /** The document window as the Pages window (the flavor of an opened `.pages` file), for the commands only that window has. */
 const asPagesWindow = (page) => page.evaluate(() => {
   document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
@@ -409,6 +424,7 @@ const DOC_DIALOGS = [
   ["클립아트", "doc-clipart-dialog", [click('.eo-ribbon-tab[data-ribbon-tab="insert"]'), click('.eo-ribbon-btn[aria-label="클립아트"]')]],
   ["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]],
   ["목차", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]')]],
+  ["목차 업데이트", "doc-toc-update-dialog", [makeToc, DOC_MENU("doc-mod-toc-update")]],
   ["문서 통계", "doc-stats-dialog", [click('[data-studio-menu-cmd="review-stats"]')]],
   ["기호", "symbol-picker-dialog", [click('[data-studio-menu-cmd="mod-symbol"]')]],
   ["단락 들여쓰기 및 간격 탭", "doc-paragraph-dialog", [choose("#doc-linespacing-select", "options")]],
@@ -429,6 +445,7 @@ const DOC_DIALOGS = [
   ["페이지 설정 페이지 탭", "doc-page-setup-dialog", [click('[data-studio-menu-cmd="layout-paper"]'), click("#doc-ps-tab-page")]],
   ["페이지 설정 레이아웃 탭", "doc-page-setup-dialog", [click('[data-studio-menu-cmd="layout-paper"]'), click("#doc-ps-tab-layout")]],
   ["날짜 및 시간", "doc-datetime-dialog", [selectDocText, DOC_MENU("insert-datetime")]],
+  ["필드", "doc-field-dialog", [selectDocText, DOC_MENU("insert-field")]],
   ["책갈피", "doc-bookmark-dialog", [selectDocText, DOC_MENU("insert-bookmark")]],
   ["상호 참조", "doc-xref-dialog", [selectDocText, DOC_MENU("insert-xref")]],
   ["캡션", "doc-caption-dialog", [selectDocText, DOC_MENU("insert-caption")]],

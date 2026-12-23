@@ -123,7 +123,7 @@ test("Pages style edit dialog uses 단락·서체·정렬 terms and restores the
   await flushAsyncTurns(8);
   word.userClick(byId(word, "btn-doc-styles-new"));
   await flushAsyncTurns(8);
-  assert.equal(byId(word, "doc-st-title").textContent, "서식에서 새 스타일 만들기");
+  assert.equal(byId(word, "doc-st-title").textContent, "새 스타일");
   assert.equal(labelFor(word, "doc-st-font"), "글꼴(F)");
   assert.equal(labelFor(word, "doc-st-bold"), "굵게(G)");
   assert.equal(labelFor(word, "doc-st-italic"), "기울임꼴(I)");

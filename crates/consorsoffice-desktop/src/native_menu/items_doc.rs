@@ -177,6 +177,7 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "bibliography-update"
     ),
     sc!("insert:doc-datetime", "날짜 및 시간…", "insert-datetime"),
+    sc!("insert:doc-field", "필드…", "insert-field"),
     sc!("insert:doc-field-update", "필드 업데이트", "field-update"),
     // 서식
     sc!("format:doc-para-dialog", "단락…", "para-dialog"),

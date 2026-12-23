@@ -9977,6 +9977,21 @@
 - **Verified by** `node --test` 관련 시험(PD-586 신설 포함), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 584e3f125ed3539c048d0a70ca8482e600fcce13 HEAD`, WebKit 라이트·다크 1x/2x 캡처 28케이스와 레이아웃 실측 위반 0(`.scratch/shots/after-layout-check.json`).
 - **Revisit when** 단락 문단 모델에 들여쓰기·첫 줄·한글 입력 규칙을 더하거나, 마스터 개체 틀을 날짜·바닥글·슬라이드 번호까지 모델링하거나, 실행 설정의 2차 창(URL·슬라이드 선택)을 참조처럼 분리할 때.
 
+## PD-599: 모달 전수 매칭 14배치 — DOC 스타일 편집·목차(삽입/업데이트)·필드 삽입 대화상자 정렬
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,tokens.css,doc-styles.js,doc-toc.js,doc-field-dialog.js,ribbon-history.js,native-menu-doc.js}`, 데스크톱: `crates/consorsoffice-desktop/src/native_menu/{items_doc.rs,layout/doc.rs}`, 시험: `scripts/{test-webui-modal-doc-5-pd599.mjs,test-webui-doc-toc.mjs,test-webui-pages-terms.mjs,webkit-dom/dialogs.mjs,node-test-weights.json,webui-dom-harness.mjs}`, 문서: `docs/{design-system.md,parity/doc.md,policy-decisions.md}`, 보고서: `.scratch/report-modal-doc-5.md`. 상태: **QA 승인 대기**(시각 변경, main push·PR 안 함).
+- **Context** 배치 1 census에서 `doc-style-edit-dialog`와 `doc-toc-dialog`는 `일부`로 남아 있었다. 스타일 편집 모달은 제목이 `서식에서 새 스타일 만들기`이고 구획·미리 보기·단위 내장 증감 칸이 없었으며, 목차 모달은 참조 목차 업데이트 창(434×223)과 역할·구조가 달랐다. 일반 필드 삽입 대화상자는 census에 항목이 없었고 참조 번들에도 대응 창이 없어 표준 워드프로세서 기준으로 신설했다.
+- **Decision (`PD-599`)**
+  1. **스타일 편집(`doc-style-edit-dialog`)**: 폭을 `--modal-style-dialog-width`(420px)로 두고 `속성`·`서식` 구획 제목을 넣었다. 문서 창 제목은 `새 스타일`·`스타일 수정`으로 맞추고 Pages 창의 `새 단락 스타일`·`단락 스타일 편집`은 유지했다. `미리 보기` 칸은 선택한 글꼴·굵게·기울임꼴·밑줄·글꼴 색·맞춤·크기를 편집 중에 반영하며, 크기·왼쪽 들여쓰기·첫 줄·단락 앞뒤·줄 간격 입력은 `data-unit-inside="true"`로 단위(`pt`·`mm`·`%`)를 상자 안에 넣고 증감 단추를 상자 옆에 두었다. 아래 단추는 `취소`→`확인` 순서다.
+  2. **목차 삽입·업데이트(`doc-toc-dialog`, `doc-toc-update-dialog`)**: 삽입 모달은 434px 폭과 취소→확인 단추·기존 개요/페이지 번호/채울 모양 옵션을 유지하며 참조 여백에 맞췄다. `목차 업데이트` 명령은 참조 창과 같은 434×223 `#doc-toc-update-dialog`(`목차를 업데이트합니다. 다음 옵션 중 하나를 선택하세요.`, `페이지 번호만 업데이트`·`목차 전체 업데이트`, 50×24 취소→확인)를 열고, 페이지 번호만 갱신(`refreshTocPages`)과 전체 재생성(`updateToc`)을 실제로 나눈다.
+  3. **필드 삽입(`doc-field-dialog`)**: `삽입 ▸ 필드…` 명령과 표준 워드프로세서 구성의 `필드` 대화상자를 신설해 `범주(C):`·`필드 이름(F):` 목록, `필드 속성(P)` 영역, `필드 코드(O):`, `설명(D):`, `취소`→`확인`을 둔다. 현재 엔진이 저장·재평가하는 필드 중 날짜 및 시간(`DATE`·`TIME`, 형식 선택), 번호 매기기(`SEQ`, 레이블·번호 서식), 참조(`REF`·`PAGEREF`, 책갈피·하이퍼링크)를 넣고 확인 시 한 단계 실행 취소로 필드를 삽입·업데이트한다.
+  4. **토큰**: `--modal-style-*`·`--modal-toc-*`·`--modal-fld-*` 치수 토큰만 더하고 색·글꼴·24px 컨트롤·12px 글자·기존 부품 키트 클래스는 유지했다. 새 대화상자는 `scripts/webkit-dom/dialogs.mjs`의 measured 목록에 올렸다.
+- **Why** 남은 DOC 모달 세 곳의 구조·문구·배치를 참조 창 또는 표준 워드프로세서 기준으로 맞추면 스타일 편집의 단위 입력과 미리 보기, 목차 업데이트의 두 범위, 임의 필드 삽입의 목록·속성·코드 흐름이 화면에서 바로 보이고 실제 동작으로 이어진다.
+- **Trade-offs** 참조 번들에 새 스타일·스타일 수정 전용 창 자원이 없어 스타일 편집은 표준 워드프로세서 기준이고, 참조 앱 이름·픽셀 대조는 하지 않았다(미확인 항목). 필드 삽입 대화상자도 참조 대응 창이 없어 표준 워드프로세서 기준이며 엔진이 받지 않는 `PAGE`·`NUMPAGES`·`FILENAME`·`AUTHOR` 등은 넣지 않았다. 참조 목차 삽입은 프리셋 메뉴이고 우리는 옵션 모달을 유지해 역할 차이가 남는다. 컴팩트 규격(24px 컨트롤·12px 글자) 때문에 참조 창의 글자 크기·단추 높이와 픽셀 차이가 남는다.
+- **Alternatives rejected** 참조 대응 창이 없는 스타일 편집·필드 삽입을 추측한 참조 좌표로 그리기, 목차 업데이트를 옵션 없이 바로 실행하기(참조 창과 동작 불일치), 엔진이 저장하지 못하는 필드 코드를 목록에 넣기(저장 시 유실), 기존 목차 삽입 시험의 옵션(개요·페이지 번호 표시·채울 모양) 제거.
+- **Verified by** `node --test scripts/test-webui-modal-doc-5-pd599.mjs scripts/test-webui-doc-toc.mjs scripts/test-webui-doc-blocks-pd401.mjs scripts/test-webui-pages-terms.mjs scripts/test-webui-parity-pd487.mjs scripts/test-webui-doc-word-fields.mjs scripts/test-webui-ux-ergonomics.mjs scripts/test-design-guard.mjs scripts/test-webui-no-explanations.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs b3e6f934b860613fc8f6da4ce877fc4879e7e70b HEAD`, WebKit 라이트·다크 1x/2x 캡처 16케이스와 레이아웃 실측 위반 0(`.scratch/shots/after-layout-check.json`).
+- **Revisit when** 참조 번들의 스타일 편집 창 자산이나 필드 삽입 기준 화면을 확보하거나, 목차 삽입을 참조 프리셋 메뉴로 바꾸거나, 엔진이 페이지·문서 정보 필드(`PAGE`·`NUMPAGES`·`FILENAME` 등)를 저장·재평가하게 될 때.
+
 ## PD-602: 모달 전수 매칭 배치 16 — 문서 암호 열기·선택 창·애니메이션 창 1:1 정렬
 
 - **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,shell.css,tokens.css,slide-anim.js,ribbon-home-extras.js}`, 시험: `scripts/{test-webui-modal-slide-pdf-3-pd602.mjs,webkit-dom/slide-batch.mjs,node-test-weights.json}`, 문서: `docs/{policy-decisions.md,parity/slide.md,design-system.md}`, 보고서: `.scratch/report-modal-slide-pdf-3.md`.

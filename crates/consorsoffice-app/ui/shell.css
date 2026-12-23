@@ -522,6 +522,64 @@
   white-space: nowrap;
   pointer-events: none;
 }
+/* 모달 전수 매칭 14배치(PD-599): 스타일 편집·목차(삽입/업데이트)·필드 삽입 대화상자. */
+#doc-style-edit-dialog { width: min(var(--modal-style-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#doc-style-edit-dialog .dialog-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--modal-style-padding-top) var(--modal-style-padding-x) var(--space-4); }
+#doc-style-edit-dialog .doc-st-section { display: flex; align-items: center; gap: var(--space-4); margin: var(--modal-style-section-gap) 0 0; padding: 0; border: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; }
+#doc-style-edit-dialog .doc-st-section:first-child { margin-top: 0; }
+#doc-style-edit-dialog .doc-st-section::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--ui-border); }
+#doc-style-edit-dialog .dialog-row { display: grid; grid-template-columns: var(--modal-style-label-col) minmax(0, 1fr); align-items: center; column-gap: var(--dialog-gap); margin: 0; }
+#doc-style-edit-dialog .dialog-row .dialog-label { min-width: 0; width: auto; text-align: left; }
+#doc-style-edit-dialog .dialog-row .dialog-text-input { width: 100%; min-width: 0; }
+#doc-style-edit-dialog .dialog-row .custom-select { justify-self: stretch; min-width: 0; }
+#doc-style-edit-dialog .dialog-row .eo-stepper { width: var(--modal-style-control-col); max-width: 100%; }
+#doc-style-edit-dialog .eo-stepper:has(> .dialog-unit) { grid-template-columns: minmax(0, 1fr) auto var(--stepper-width); border-color: var(--color-border-input); }
+#doc-style-edit-dialog .eo-stepper:has(> .dialog-unit):focus-within { border-color: var(--color-focus-border); }
+#doc-style-edit-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
+#doc-style-edit-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-input { padding-inline: var(--space-2); font-variant-numeric: tabular-nums; }
+#doc-style-edit-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit { grid-area: 1 / 2; display: inline-flex; align-items: center; align-self: stretch; margin-inline-start: var(--space-2); padding: 0 var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--ui-text-secondary); white-space: nowrap; pointer-events: none; }
+#doc-style-edit-dialog .doc-st-effects { display: flex; align-items: center; gap: var(--space-6); }
+#doc-style-edit-dialog .doc-st-effects .dialog-checkbox { min-width: 0; }
+#doc-style-edit-dialog .doc-st-preview-row { grid-template-columns: var(--modal-style-label-col) minmax(0, 1fr); }
+#doc-style-edit-dialog .doc-st-preview { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: var(--modal-style-preview-height); padding: 0 var(--space-4); overflow: hidden; border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--color-text); font-size: var(--font-size-md); white-space: nowrap; }
+#doc-style-edit-dialog .dialog-status-row:has(> :empty) { display: none; }
+#doc-toc-dialog { width: min(var(--modal-toc-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#doc-toc-dialog .doc-toc-body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--modal-toc-padding-top) var(--modal-toc-padding-x) var(--modal-toc-padding-bottom); }
+#doc-toc-dialog .dialog-row { margin: 0; gap: var(--dialog-gap); }
+#doc-toc-dialog .dialog-label { min-width: 0; width: auto; text-align: left; }
+#doc-toc-dialog .dialog-row .custom-select, #doc-toc-dialog .dialog-row > select { width: var(--modal-toc-control-width); flex: 0 1 var(--modal-toc-control-width); min-width: 0; }
+#doc-toc-dialog .dialog-checkbox { margin-left: var(--modal-toc-padding-x); }
+#doc-toc-dialog .dialog-footer { padding: 0 var(--modal-toc-footer-padding-right) var(--modal-toc-footer-padding-bottom); gap: var(--modal-toc-button-gap); }
+#doc-toc-dialog .dialog-footer .dialog-btn { box-sizing: border-box; width: var(--modal-toc-button-width); min-width: var(--modal-toc-button-width); padding: 0; }
+#doc-toc-dialog .dialog-status-row:has(> :empty) { display: none; }
+#doc-toc-update-dialog { width: min(var(--modal-toc-dialog-width), calc(100vw - 32px)); }
+#doc-toc-update-dialog .dialog-wrap { height: var(--modal-toc-update-dialog-height); display: flex; flex-direction: column; }
+#doc-toc-update-dialog .doc-toc-update-body { position: relative; flex: 1 1 auto; min-height: 0; padding: 0; }
+#doc-toc-update-dialog .doc-toc-update-text { position: absolute; top: var(--modal-toc-update-text-top); left: var(--modal-toc-padding-x); width: var(--modal-toc-update-text-width); color: var(--color-text); font-size: var(--font-size-sm); white-space: nowrap; }
+#doc-toc-update-dialog .doc-toc-update-options { position: absolute; top: var(--modal-toc-update-options-top); left: var(--modal-toc-update-options-left); display: flex; flex-direction: column; gap: var(--modal-toc-update-option-gap); }
+#doc-toc-update-dialog .doc-toc-update-options .dialog-checkbox { min-width: 0; height: var(--modal-toc-update-option-height); }
+#doc-toc-update-dialog .dialog-footer { padding: 0 var(--modal-toc-footer-padding-right) var(--modal-toc-footer-padding-bottom); gap: var(--modal-toc-button-gap); }
+#doc-toc-update-dialog .dialog-footer .dialog-btn { box-sizing: border-box; width: var(--modal-toc-button-width); min-width: var(--modal-toc-button-width); padding: 0; }
+#doc-field-dialog { width: min(var(--modal-fld-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#doc-field-dialog .doc-fld-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--modal-fld-padding-top) var(--modal-fld-padding-x) var(--space-4); }
+#doc-field-dialog .doc-fld-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--modal-fld-column-gap); align-items: start; }
+#doc-field-dialog .doc-fld-col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+#doc-field-dialog .doc-fld-label { min-width: 0; text-align: left; }
+#doc-field-dialog .dialog-list { max-height: var(--modal-fld-list-height); margin: 0; }
+#doc-field-dialog .doc-fld-props-col { box-sizing: border-box; min-height: var(--modal-fld-props-height); }
+#doc-field-dialog .doc-fld-section { display: flex; align-items: center; gap: var(--space-4); margin: 0; padding: 0; border: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; }
+#doc-field-dialog .doc-fld-section::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--ui-border); }
+#doc-field-dialog .doc-fld-props { display: flex; flex-direction: column; gap: var(--space-4); }
+#doc-field-dialog .doc-fld-props .dialog-row { margin: 0; gap: var(--dialog-gap); }
+#doc-field-dialog .doc-fld-props .dialog-row .dialog-label { min-width: 0; text-align: left; }
+#doc-field-dialog .doc-fld-props .dialog-row .dialog-text-input { flex: 1 1 auto; width: auto; min-width: 0; }
+#doc-field-dialog .doc-fld-props .dialog-row .custom-select, #doc-field-dialog .doc-fld-props .dialog-row > select { flex: 1 1 auto; min-width: 0; }
+#doc-field-dialog .doc-fld-code-row, #doc-field-dialog .doc-fld-desc-row { margin: 0; gap: var(--dialog-gap); }
+#doc-field-dialog .doc-fld-code-row .dialog-label, #doc-field-dialog .doc-fld-desc-row .dialog-label { min-width: 0; text-align: left; }
+#doc-field-dialog .doc-fld-code-row .dialog-text-input { flex: 1 1 auto; width: auto; min-width: 0; }
+#doc-field-dialog .doc-fld-desc { flex: 1 1 auto; min-width: 0; color: var(--color-text-secondary); white-space: nowrap; }
+#doc-field-dialog .dialog-status-row:has(> :empty) { display: none; }
+
 /* 단 dialog matched to the reference geometry (PD-601): 478px-wide content, five preset cards, columns stepper,
    line-between check, orientation radios, apply-to combo, 150x150 preview and cancel/confirm footer. */
 #doc-columns-dialog .dialog-body { position: relative; box-sizing: border-box; height: calc(var(--modal-col-content-height) - var(--modal-col-footer-height)); padding: 0; }
@@ -586,14 +644,9 @@
 /* Table of contents dialog (doc-toc.js): the status line has the find dialog's metrics. */
 #doc-toc-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; } /* the open level list reaches below the short dialog */
 #doc-paste-special-dialog { overflow: visible; } /* the format list reaches below the short dialog (PD-563) */
-#doc-toc-dialog .dialog-label { min-width: 64px; }
 #doc-sources-dialog .doc-sources-tools { gap: var(--space-2); }
 #doc-sources-dialog .doc-sources-tools .dialog-label { min-width: auto; }
 #doc-sources-dialog .doc-sources-tools .dialog-text-input { flex: 1; min-width: 0; width: auto; }
-/* The status line takes no room while it is empty. */
-#doc-toc-dialog .dialog-status-row:has(> :empty) { display: none; }
-#doc-toc-dialog .dialog-body:has(.dialog-status:empty) .dialog-row:nth-last-of-type(2) { margin-bottom: 0; }
-#doc-toc-dialog .dialog-checkbox { margin-left: 72px; }
 /* Font dialog of the word processor (doc-font-dialog.js). */
 #doc-font-dialog { width: min(480px, calc(100vw - 32px)); }
 #doc-paragraph-dialog { width: min(472px, calc(100vw - 32px)); }

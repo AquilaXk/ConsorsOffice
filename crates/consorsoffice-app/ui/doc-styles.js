@@ -277,6 +277,27 @@
     let editing = null;
     let targets = [];
 
+    const updatePreview = () => {
+      const preview = byId("doc-st-preview");
+      if (!preview) return;
+      const font = kit.val("doc-st-font").trim();
+      const size = Number(kit.val("doc-st-size"));
+      preview.style.fontFamily = font ? `"${font}", sans-serif` : "";
+      preview.style.fontWeight = kit.checked("doc-st-bold") ? "700" : "";
+      preview.style.fontStyle = kit.checked("doc-st-italic") ? "italic" : "";
+      preview.style.textDecoration = kit.checked("doc-st-underline") ? "underline" : "";
+      preview.style.color = kit.checked("doc-st-color-on") ? kit.val("doc-st-color") : "";
+      preview.style.textAlign = kit.val("doc-st-align") || "";
+      preview.style.fontSize = size >= 1 && size <= 72 ? Math.max(12, Math.min(24, size)) + "px" : "";
+    };
+    const bindPreview = () => {
+      const dialog = byId("doc-style-edit-dialog");
+      if (!dialog || dialog.dataset.eoPreviewBound === "1") return;
+      dialog.dataset.eoPreviewBound = "1";
+      dialog.addEventListener("input", updatePreview);
+      dialog.addEventListener("change", updatePreview);
+    };
+
     const names = () => [...BUILT_IN, ...stylesOf(env.editor).map((s) => s.name)];
     const renderGallery = (chosen) => {
       const grid = byId("doc-styles-gallery");
@@ -338,9 +359,11 @@
       const isPages = env.editor?.dataset?.eoDocFlavor === "pages";
       byId("doc-st-title").textContent = isPages
         ? (def ? "단락 스타일 편집" : "새 단락 스타일")
-        : (def ? "스타일 수정" : "서식에서 새 스타일 만들기");
+        : (def ? "스타일 수정" : "새 스타일");
       byId("doc-st-name").readOnly = Boolean(def);
       showForm(kit, def, document, names());
+      bindPreview();
+      updatePreview();
       kit.openDialog("doc-style-edit-dialog");
     };
 

@@ -75,6 +75,7 @@
     "insert:doc-bibliography": "studio-cmd:bibliography-insert",
     "insert:doc-bibliography-update": "studio-cmd:bibliography-update",
     "insert:doc-datetime": "studio-cmd:insert-datetime",
+    "insert:doc-field": "studio-cmd:insert-field",
     "insert:doc-field-update": "studio-cmd:field-update",
     "format:doc-para-dialog": "studio-cmd:para-dialog",
     "format:doc-para-tabs": "studio-cmd:para-tabs",

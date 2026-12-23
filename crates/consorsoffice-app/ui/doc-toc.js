@@ -293,6 +293,26 @@
     return old ? applyToc(root, levelsOf(old), null, { ...optionsOf(old), targetToc: old }) : { changed: false, error: MSG_NO_TOC };
   }
 
+  // Re-measures only the page numbers of the existing block, keeping its entries and settings.
+  function refreshTocPages(root, targetToc = null) {
+    const toc = targetToc || existingToc(root);
+    if (!toc) return { changed: false, error: MSG_NO_TOC };
+    const entries = Array.from(toc.querySelectorAll("p[data-eo-toc]")).slice(1);
+    const dots = optionsOf(toc).dots;
+    const pages = pageMap();
+    if (!pages) return { changed: false, count: entries.length };
+    let changed = 0;
+    for (const entry of entries) {
+      const heading = headingFor(root, entry);
+      const page = heading ? pages.get(heading) : undefined;
+      const previous = entry.dataset.eoTocPage === undefined ? undefined : Number(entry.dataset.eoTocPage);
+      if (page === previous) continue;
+      setEntryPage(entry, page, dots);
+      changed += 1;
+    }
+    return { changed: changed > 0, count: entries.length };
+  }
+
   // The heading an entry points at: by the link's id, else (an entry read from a file) the heading of the
   // same level and text that comes as often before it as the entry's twins do.
   function headingFor(root, entry) {
@@ -327,6 +347,10 @@
     const ui = () => ({
       dialog: byId("doc-toc-dialog"), levels: byId("doc-toc-levels"), pages: byId("doc-toc-pages"), fill: byId("doc-toc-fill"),
       status: byId("doc-toc-status"), apply: byId("btn-doc-toc-apply"),
+    });
+    const updateUi = () => ({
+      dialog: byId("doc-toc-update-dialog"), pages: byId("doc-toc-update-pages"), all: byId("doc-toc-update-all"),
+      ok: byId("btn-doc-toc-update-ok"),
     });
 
     // 채울 모양 only means something while the page numbers are on.
@@ -377,7 +401,38 @@
       return result;
     }
 
-    // The 목차 업데이트 command: rebuilds the block in the document, feedback on the status line.
+    // The 목차 업데이트 command asks for the update scope first; the dialog shows the reference update option window.
+    function openUpdate() {
+      const root = byId("doc-editor");
+      if (!root) {
+        setFeedback?.(MSG_NO_EDITOR);
+        return false;
+      }
+      if (!existingToc(root)) {
+        setFeedback?.(MSG_NO_TOC);
+        return false;
+      }
+      const els = updateUi();
+      els.all.checked = true;
+      els.pages.checked = false;
+      els.dialog.showModal();
+      return true;
+    }
+
+    function applyUpdate() {
+      const root = byId("doc-editor");
+      const els = updateUi();
+      const pagesOnly = Boolean(els.pages?.checked);
+      els.dialog.close();
+      const result = withUndo(() => {
+        if (!root) return { changed: false, error: MSG_NO_EDITOR };
+        return pagesOnly ? refreshTocPages(root) : updateToc(root);
+      });
+      setFeedback?.(result.error || DEFAULT_TITLE + " " + result.count + "항목");
+      return result;
+    }
+
+    // Rebuilds the block in place; kept for callers that do not need the scope dialog.
     function update() {
       const root = byId("doc-editor");
       const result = withUndo(() => (root ? updateToc(root) : { changed: false, error: MSG_NO_EDITOR }));
@@ -416,9 +471,20 @@
         els.apply.addEventListener("click", apply);
         els.pages.addEventListener("change", syncFill);
       };
+      const bindUpdateDialog = () => {
+        const els = updateUi();
+        if (!els.dialog || !els.ok || els.ok.dataset.eoTocUpdateBound === "1") return;
+        els.ok.dataset.eoTocUpdateBound = "1";
+        els.ok.addEventListener("click", applyUpdate);
+      };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
-      if (lazy?.onHydrate) lazy.onHydrate("doc-toc-dialog", bindDialog, document);
-      else bindDialog();
+      if (lazy?.onHydrate) {
+        lazy.onHydrate("doc-toc-dialog", bindDialog, document);
+        lazy.onHydrate("doc-toc-update-dialog", bindUpdateDialog, document);
+      } else {
+        bindDialog();
+        bindUpdateDialog();
+      }
       byId("doc-editor")?.addEventListener("click", (ev) => {
         const generated = ev.target.closest?.(GENERATED_SELECTOR) ? ev.target.closest("p[data-eo-toc]") : null;
         if (generated?.querySelector("a")) {
@@ -433,9 +499,9 @@
       });
     }
 
-    return { bind, open, update, applyOptions, goTo };
+    return { bind, open, openUpdate, update, applyOptions, goTo };
   }
 
-  host.__CONSORSOFFICE_DOC_TOC__ = { DISPLAY_LEVELS, DEFAULT_LEVELS, TOC_SCOPES, MAX_HEADINGS, MAX_TITLE_CHARS, collectHeadings, applyToc, updateToc, headingFor, optionsOf, levelsOf };
+  host.__CONSORSOFFICE_DOC_TOC__ = { DISPLAY_LEVELS, DEFAULT_LEVELS, TOC_SCOPES, MAX_HEADINGS, MAX_TITLE_CHARS, collectHeadings, applyToc, updateToc, refreshTocPages, headingFor, optionsOf, levelsOf };
   host.__CONSORSOFFICE_CREATE_DOC_TOC__ = createDocToc;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

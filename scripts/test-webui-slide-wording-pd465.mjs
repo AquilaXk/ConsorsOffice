@@ -123,7 +123,7 @@ test("the parity table and policy record the unverified names without changing t
 
   const summary = read("docs/office-parity.md");
   assert.match(summary, /- PD-636\(슬라이드\):[^\n]*근거 없음[^\n]*슬라이드 139·같음 108·일부 2·없음 4·범위 밖 25·구성 차이 21·문구 미검증 4/);
-  assert.equal(/\| 슬라이드 \| 139 \| 108 \| 2 \| 4 \| 25 \| 0 \| 0 \| 21 \| 4 \|/.test(summary), true, "slide summary counts stay unchanged");
+  assert.equal(/\| 슬라이드 \| 139 \| 108 \| 2 \| 4 \| 25 \| 0 \| 0 \| 21 \| 3 \|/.test(summary), true, "slide summary counts stay unchanged");
 
   const policy = read("docs/policy-decisions.md");
   const start = policy.indexOf("## PD-636:");

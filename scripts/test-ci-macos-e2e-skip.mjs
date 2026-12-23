@@ -44,13 +44,16 @@ test("no macOS runner job runs a GUI end-to-end or paid-driver suite", () => {
 
   const macRelease = jobNamed(release, "release-macos");
   assert.match(macRelease, /^\s{4}runs-on:\s*\$\{\{\s*matrix\.runner\s*\}\}/m);
-  assert.match(macRelease, /runner:\s*macos-15-intel/);
+  assert.doesNotMatch(macRelease, /macos-15-intel/, "the x64 build cross-compiles on macos-15 (PD-682)");
   assert.match(macRelease, /runner:\s*macos-15\b/);
+  const macSmoke = jobNamed(release, "smoke-macos-intel");
+  assert.match(macSmoke, /^\s{4}runs-on:\s*macos-15-intel\s*$/m, "the native Intel runner only runs the x64 smoke job (PD-682)");
 
   for (const [label, job] of [
     ["ci-full verify", jobNamed(ciFull, "verify")],
     ["ci-full verify-quicklook", jobNamed(ciFull, "verify-quicklook")],
     ["release release-macos", macRelease],
+    ["release smoke-macos-intel", macSmoke],
   ]) {
     assert.doesNotMatch(job, /scripts\/webkit-dom\/run\.mjs|tauri-driver|wdio|webdriver/i, `${label} does not run GUI e2e`);
   }
@@ -99,6 +102,7 @@ test("macOS jobs keep bundle verification and the native smoke test", () => {
   const macRelease = jobNamed(release, "release-macos");
   assert.match(macRelease, /node scripts\/verify-macos-bundle\.mjs/);
   assert.match(macRelease, /--smoke &/);
+  assert.match(jobNamed(release, "smoke-macos-intel"), /--smoke &/);
 });
 
 test("the skip decision, substitute coverage and revisit conditions are recorded in PD-679", () => {

@@ -191,10 +191,9 @@ jobs:
       CI_ALERT_WEBHOOK_URL: ${{ secrets.CI_ALERT_WEBHOOK_URL }}
 
   # One job per macOS architecture (PD-297), so a user downloads one .dmg of about half the size of the
-  # former universal one. Each architecture builds on a runner of its own: the Intel build runs on
-  # `macos-15-intel`, so the smoke test starts the binary that was built. GitHub runs Intel macOS runners
-  # until the macOS 15 image is retired in fall 2027; then the x64 entry moves to `macos-15` (the build
-  # already names its target and its Quick Look architecture, only the smoke test needs Rosetta there).
+  # former universal one. Both architectures cross-compile on the arm64 runner (`macos-15`) (PD-682); the
+  # build, Quick Look and verifier steps take the target and architecture from the matrix. The native
+  # Intel runner only executes the x64 smoke test from the uploaded artifact (`smoke-macos-intel`).
   release-macos:
     name: Build ${{ matrix.platform }} Release Artifacts
     needs: [prepare, full-gate]
@@ -212,13 +211,16 @@ jobs:
             target: aarch64-apple-darwin
             archs: arm64
             rust-tests: "true"
+            smoke: "true"
           - platform: macos-x64
-            runner: macos-15-intel
+            runner: macos-15
             target: x86_64-apple-darwin
             archs: x86_64
             # The Rust suite runs on the same commit in macos-arm64, linux-x64 and Windows (PD-301); this
-            # job keeps the hygiene, node suites, editor bundle and the engine self-test.
+            # job keeps the hygiene, node suites, editor bundle and the engine self-test. The x64 smoke
+            # test runs on the native Intel runner from the staged artifact instead (PD-682).
             rust-tests: "false"
+            smoke: "false"
     env:
       PLATFORM: ${{ matrix.platform }}
       TARGET: ${{ matrix.target }}
@@ -285,7 +287,7 @@ jobs:
         run: node scripts/verify-quicklook-bundle.mjs "target/$TARGET/release/bundle/macos/ConsorsOffice.app" --archs "$ARCHS"
 
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
-        if: vars.MACOS_SMOKE != 'off'
+        if: vars.MACOS_SMOKE != 'off' && matrix.smoke == 'true'
         run: |
           set -u
           "target/$TARGET/release/bundle/macos/ConsorsOffice.app/Contents/MacOS/ConsorsOffice" --smoke &
@@ -551,9 +553,75 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # PD-682: the native Intel runner runs only the x64 smoke test on the artifact built on the arm64
+  # runner. It gets no signing key and runs no build step, so a cross-compiled bundle is executed on the
+  # architecture it ships to before publish-release may upload it.
+  smoke-macos-intel:
+    name: Smoke Test macos-x64 Release Artifact on Intel Runner
+    needs: [prepare, release-macos]
+    if: needs.prepare.outputs.skip != 'true'
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches trigger SHA
+        uses: ./.github/actions/assert-sha
+        with:
+          expected-sha: ${{ github.sha }}
+
+      - name: Download the macos-x64 release artifact
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-macos-x64
+          path: dist
+
+      - name: Verify the x64 artifact layout and extract the app for the smoke test
+        run: |
+          set -euo pipefail
+          test -f dist/ConsorsOffice-macos-x64.dmg
+          test -f dist/ConsorsOffice-macos-x64.app.tar.gz
+          test -s dist/ConsorsOffice-macos-x64.app.tar.gz.sig
+          SMOKE_DIR="$RUNNER_TEMP/macos-x64-smoke"
+          rm -rf "$SMOKE_DIR"
+          mkdir -p "$SMOKE_DIR"
+          tar -xzf dist/ConsorsOffice-macos-x64.app.tar.gz -C "$SMOKE_DIR"
+          APP="$SMOKE_DIR/ConsorsOffice.app"
+          test -x "$APP/Contents/MacOS/ConsorsOffice"
+          lipo -verify_arch x86_64 "$APP/Contents/MacOS/ConsorsOffice"
+          if lipo -verify_arch arm64 "$APP/Contents/MacOS/ConsorsOffice"; then
+            echo "macos-x64 smoke artifact carries an arm64 slice"
+            exit 1
+          fi
+          echo "SMOKE_APP=$APP" >> "$GITHUB_ENV"
+
+      - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
+        if: vars.MACOS_SMOKE != 'off'
+        run: |
+          set -u
+          "$SMOKE_APP/Contents/MacOS/ConsorsOffice" --smoke &
+          PID=$!
+          for _ in $(seq 1 90); do
+            kill -0 "$PID" 2>/dev/null || break
+            sleep 1
+          done
+          if kill -0 "$PID" 2>/dev/null; then
+            kill -9 "$PID" || true
+            echo "Desktop shell smoke test timed out"
+            exit 1
+          fi
+          wait "$PID" && CODE=0 || CODE=$?
+          if [ "$CODE" -ne 0 ]; then
+            echo "Desktop shell smoke test failed with exit code $CODE"
+            exit 1
+          fi
+
   publish-release:
     name: Publish Combined GitHub Release
-    needs: [prepare, release-macos, build-windows-release, build-linux-release]
+    needs: [prepare, release-macos, smoke-macos-intel, build-windows-release, build-linux-release]
     # publish=false (workflow_dispatch only) stops after the build jobs, leaving the Actions artifacts.
     if: needs.prepare.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.publish)
     concurrency:
@@ -702,7 +770,7 @@ jobs:
 
   release-timings:
     name: Report Release Timing & Regressions
-    needs: [release-macos, build-windows-release, build-linux-release, publish-release]
+    needs: [release-macos, smoke-macos-intel, build-windows-release, build-linux-release, publish-release]
     if: always() && !cancelled() && needs.release-macos.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -458,21 +458,21 @@ test("the release builds run the lockfile's Tauri CLI, not a package fetched by 
   }
 });
 
-test("the macOS job builds one architecture per matrix entry on a runner of that architecture (PD-297)", () => {
+test("the macOS job builds one architecture per matrix entry, both cross-compiled on macos-15 (PD-297, PD-682)", () => {
   const job = workflow.slice(workflow.indexOf("  release-macos:"), workflow.indexOf("  build-windows-release:"));
   const entries = [...job.matchAll(/- platform: (\S+)\n\s+runner: (\S+)\n\s+target: (\S+)\n\s+archs: (\S+)/g)].map(
     ([, platform, runner, target, archs]) => ({ platform, runner, target, archs })
   );
   assert.deepEqual(entries, [
     { platform: "macos-arm64", runner: "macos-15", target: "aarch64-apple-darwin", archs: "arm64" },
-    { platform: "macos-x64", runner: "macos-15-intel", target: "x86_64-apple-darwin", archs: "x86_64" },
+    { platform: "macos-x64", runner: "macos-15", target: "x86_64-apple-darwin", archs: "x86_64" },
   ]);
   for (const { platform, target } of entries) {
     assert.equal(PLATFORMS[platform].bundleRoot, `target/${target}/release/bundle`, `${platform} is read from where its target builds`);
   }
   assert.match(job, /runs-on: \$\{\{ matrix\.runner \}\}/);
   const steps = job.slice(job.indexOf("    steps:"));
-  assert.doesNotMatch(steps, /macos-1[56](?:-intel)?/, "steps take target and arch from the matrix, so changing matrix.runner alone moves the job (PD-297, PD-655)");
+  assert.doesNotMatch(steps, /macos-1[56](?:-intel)?/, "steps take target and arch from the matrix, so the build steps stay independent of the runner label (PD-297, PD-655, PD-682)");
   assert.match(job, /PLATFORM: \$\{\{ matrix\.platform \}\}/);
   assert.match(job, /TARGET: \$\{\{ matrix\.target \}\}/);
   assert.match(job, /ARCHS: \$\{\{ matrix\.archs \}\}/);
@@ -490,9 +490,9 @@ test("the macOS job builds one architecture per matrix entry on a runner of that
   assert.doesNotMatch(job, /universal-apple-darwin|--universal|macos-universal/, "no universal build is left in the release");
 });
 
-// PD-301: the Intel macOS runner (4 cores) fails the suite's time-bound tests by speed alone, so that job
-// skips the Rust suite. The skip is only sound while the same commit runs the suite elsewhere; this test
-// pins that, so removing the other runs or widening the skip fails here.
+// PD-301: the macos-x64 release build skips the Rust suite, and the skip is only sound while the same
+// commit runs the suite elsewhere (macos-arm64 on the same macos-15 runner since PD-682, Linux x64 and
+// Windows). This test pins that, so removing the other runs or widening the skip fails here.
 test("only the Intel macOS job skips the Rust suite, and the suite still runs on the same commit elsewhere (PD-301)", () => {
   const jobs = Object.fromEntries(
     workflow
@@ -545,7 +545,7 @@ test("a run without the signing key fails before any build, publishing or not", 
   assert.match(prepare, /-z "\$\{TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-\}"/);
   assert.match(prepare, /TAURI_SIGNING_PRIVATE_KEY_PASSWORD is required/);
   const jobs = workflow.slice(workflow.indexOf("  release-macos:"));
-  assert.equal(jobs.split("needs: prepare").length - 1 + jobs.split("needs: [prepare,").length - 1, 4, "every other job waits for prepare");
+  assert.equal(jobs.split("needs: prepare").length - 1 + jobs.split("needs: [prepare,").length - 1, 5, "every other job waits for prepare");
 });
 
 test("the publish job writes latest.json before the checksums and uploads everything in release-assets", () => {

@@ -38,7 +38,7 @@ test("a public release stops a tag push before any build and never lets a build 
   const prepare = job("prepare");
   assert.match(prepare, /skip: \$\{\{ steps\.published\.outputs\.skip \}\}/);
   assert.match(prepare, /releases\/tags\/\$TAG/);
-  for (const key of ["release-macos", "build-windows-release", "build-linux-release"]) {
+  for (const key of ["release-macos", "smoke-macos-intel", "build-windows-release", "build-linux-release"]) {
     assert.match(job(key), /\n {4}if: needs\.prepare\.outputs\.skip != 'true'\n/, `${key} is skipped for a public release`);
   }
   assert.match(job("publish-release"), /\n {4}if: needs\.prepare\.outputs\.skip != 'true' && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.publish\)\n/);

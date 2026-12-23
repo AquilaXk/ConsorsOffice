@@ -224,7 +224,7 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
 
   const release = readText(path.join(REPO, ".github/workflows/release.yml"));
   const releaseJobs = splitJobs(release);
-  assert.equal(releaseJobs.length, 7, "release.yml must define prepare, full-gate, and the 5 build/publish/timing jobs");
+  assert.equal(releaseJobs.length, 8, "release.yml must define prepare, full-gate, the build jobs, the Intel x64 smoke job, publish and timing jobs");
   for (const job of releaseJobs) {
     const jobName = job.match(/^ {2}([\w-]+):/)[1];
     if (jobName === "full-gate") {
@@ -263,8 +263,8 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
   assert.match(timingsBlock, /run: node scripts\/release-timing-report\.mjs/, "release.yml release-timings runs the timing report script");
   assert.match(
     timingsBlock,
-    /needs: \[release-macos, build-windows-release, build-linux-release, publish-release\]/,
-    "release.yml release-timings waits for both macOS architecture jobs after publish",
+    /needs: \[release-macos, smoke-macos-intel, build-windows-release, build-linux-release, publish-release\]/,
+    "release.yml release-timings waits for both macOS architecture jobs and the Intel smoke job after publish",
   );
 });
 
@@ -568,7 +568,7 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
   assert.match(quicklookVerifier, /trueEntitlementKeys/, "the verifier asserts the sandbox entitlement keys");
 
   assert.match(release, /runner: macos-15\n/);
-  assert.match(release, /runner: macos-15-intel\n/);
+  assert.match(release, /runs-on: macos-15-intel\n/, "the native Intel runner is kept for the x64 smoke job (PD-682)");
   const releaseMacos = release.slice(release.indexOf("  release-macos:"), release.indexOf("  build-windows-release:"));
   assert.match(releaseMacos, /verify-macos-bundle\.mjs "\$APP" --arch "\$ARCHS" --dmg "\$\{DMGS\[0\]\}"/, "release checks the app and dmg bundle");
 });

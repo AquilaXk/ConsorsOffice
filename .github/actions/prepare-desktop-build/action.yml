@@ -13,8 +13,9 @@ inputs:
   rust-tests:
     description: >-
       "true" runs the whole Rust workspace test suite; "false" skips it and keeps the engine self-test. Only
-      the Intel macOS job passes "false" (PD-301): the same commit runs the suite on the arm64 macOS, x64
-      Linux and Windows jobs, and the suite has time-bound tests that a 4-core Intel runner fails by speed alone.
+      the macos-x64 release build passes "false" (PD-301, PD-682): the same commit runs the suite on the
+      macos-arm64 job (same runner), x64 Linux and Windows jobs, so the macOS suite is not duplicated per
+      release architecture.
     required: false
     default: "true"
   cache-key:

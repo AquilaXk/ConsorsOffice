@@ -63,6 +63,7 @@
   "test-hwp-page-number.mjs": 1,
   "test-hwp-parity-pd477.mjs": 17,
   "test-hwp-parity-track.mjs": 1,
+  "test-hwp-security-level-parity.mjs": 1,
   "test-hwp-studio-ko-overrides.mjs": 1,
   "test-hwp-studio-storage-shim.mjs": 1,
   "test-hwp-studio.mjs": 1,

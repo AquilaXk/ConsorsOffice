@@ -16,6 +16,7 @@
   "test-check-prepush.mjs": 1,
   "test-check-security-local.mjs": 1,
   "test-ci-full-alert.mjs": 1,
+  "test-ci-macos-e2e-skip.mjs": 1,
   "test-ci-select-scope.mjs": 1,
   "test-command-history.mjs": 1,
   "test-commit-messages.mjs": 1,

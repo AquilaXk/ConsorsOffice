@@ -548,6 +548,7 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
   const verify = jobText("verify");
   const verifyQl = jobText("verify-quicklook");
   assert.match(verify, /verify-macos-bundle\.mjs "\$APP" --arch arm64 --dmg "\$\{DMGS\[0\]\}"/, "verify checks the app and dmg bundle");
+  assert.doesNotMatch(verify, /for ext in hwp hwpx docx odt xlsx ods pptx odp pdf/, "verify checks every association from tauri.conf through verify-macos-bundle, not a partial extension list (PD-661)");
   assert.match(verify, /verify-quicklook-runtime\.mjs target\/release\/bundle\/macos\/ConsorsOffice\.app/, "verify registers and renders the extensions");
   assert.match(verify, /--allow-runtime-unavailable/, "hosted verify bounds registration and render attempts instead of hanging");
   assert.match(verify, /field-01\.hwp/);

@@ -35,6 +35,15 @@ test("lipo checks take the input file first and verify one architecture per invo
   assert.deepEqual(lipoArchsArgs(executable), [executable, "-archs"]);
 });
 
+test("the macOS bundle verifier checks every Info.plist document type against the desktop bundle config (PD-661)", () => {
+  const script = read("scripts/verify-macos-bundle.mjs");
+  assert.match(script, /import \{ checkMacInfoPlist \} from "\.\/desktop-file-associations\.mjs"/);
+  assert.match(script, /crates\/consorsoffice-desktop\/tauri\.conf\.json/);
+  assert.match(script, /plutil", \["-convert", "json", "-o", "-", path\]/);
+  assert.match(script, /checkMacInfoPlist\(readPlistJson\(infoPlist\), conf\)/);
+  assert.match(script, /Contents\/Info\.plist/);
+});
+
 test("the Quick Look runtime check uses qlmanage thumbnails, never the hanging preview mode", () => {
   const script = read("scripts/verify-quicklook-runtime.mjs");
   assert.match(script, /qlArgs = \["-t", "-s", "256", "-o", outdir/);

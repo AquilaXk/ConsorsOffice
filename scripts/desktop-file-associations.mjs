@@ -211,6 +211,175 @@ export function bundledContentTypes(assoc) {
   return Array.isArray(assoc?.contentTypes) ? assoc.contentTypes : [];
 }
 
+/**
+ * Standard UTIs tauri-utils 2.10.2 infers for the formats this app associates. Only PDF maps to one
+ * (from the `.pdf` extension and `application/pdf` MIME type); the Office, Pages, HWP template and
+ * BASE/BOARD extensions have no built-in mapping, so their document types match on
+ * `CFBundleTypeExtensions` unless the configuration declares `contentTypes` or an `exportedType`.
+ * The PDF UTI identifier is encoded like the standard identifiers in the hygiene guard.
+ */
+const PDF_UTI = Buffer.from("Y29tLmFkb2JlLnBkZg==", "base64").toString("utf8");
+const INFERRED_UTIS_BY_EXTENSION = new Map([["pdf", PDF_UTI]]);
+const INFERRED_UTIS_BY_MIME = new Map([["application/pdf", PDF_UTI]]);
+
+/** The exact `LSItemContentTypes` list the Tauri bundler writes for one association. */
+export function inferredContentTypes(assoc) {
+  if (assoc?.exportedType) return [assoc.exportedType.identifier];
+  const types = new Set(Array.isArray(assoc?.contentTypes) ? assoc.contentTypes : []);
+  for (const ext of Array.isArray(assoc?.ext) ? assoc.ext : []) {
+    const uti = INFERRED_UTIS_BY_EXTENSION.get(String(ext).toLowerCase());
+    if (uti) types.add(uti);
+  }
+  if (typeof assoc?.mimeType === "string") {
+    const uti = INFERRED_UTIS_BY_MIME.get(assoc.mimeType);
+    if (uti) types.add(uti);
+  }
+  return [...types];
+}
+
+function byCodeUnits(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function sameStringArray(actual, expected) {
+  if (actual.length !== expected.length) return false;
+  return actual.every((value, index) => value === expected[index]);
+}
+
+function checkInfoPlistDocumentTypes(info, associations) {
+  const problems = [];
+  const documentTypes = Array.isArray(info?.CFBundleDocumentTypes) ? info.CFBundleDocumentTypes : [];
+  if (documentTypes.length !== associations.length) {
+    problems.push(
+      `Info.plist CFBundleDocumentTypes has ${documentTypes.length} entries, expected ${associations.length} (one per bundle.fileAssociations entry)`
+    );
+  }
+  const byName = new Map();
+  for (const doc of documentTypes) {
+    const name = doc?.CFBundleTypeName;
+    if (typeof name !== "string" || name === "" || byName.has(name)) {
+      problems.push(`Info.plist CFBundleDocumentTypes has a missing or duplicate CFBundleTypeName ${JSON.stringify(name)}`);
+      continue;
+    }
+    byName.set(name, doc);
+  }
+  for (const assoc of associations) {
+    const extensions = Array.isArray(assoc?.ext) ? assoc.ext.map(String) : [];
+    const name = typeof assoc?.name === "string" && assoc.name !== "" ? assoc.name : (extensions[0] ?? "");
+    const label = extensions.length > 0 ? `.${extensions.join(", .")}` : name;
+    const doc = byName.get(name);
+    if (!doc) {
+      problems.push(`Info.plist CFBundleDocumentTypes is missing '${name}' for ${label}`);
+      continue;
+    }
+    const actualExtensions = Array.isArray(doc.CFBundleTypeExtensions) ? doc.CFBundleTypeExtensions.map(String) : [];
+    if (!sameStringArray(actualExtensions, extensions)) {
+      problems.push(
+        `Info.plist CFBundleDocumentTypes '${name}': CFBundleTypeExtensions is ${JSON.stringify(actualExtensions)}, expected ${JSON.stringify(extensions)}`
+      );
+    }
+    const role = assoc?.role ?? "Editor";
+    if (doc.CFBundleTypeRole !== role) {
+      problems.push(`Info.plist CFBundleDocumentTypes '${name}': CFBundleTypeRole is ${JSON.stringify(doc.CFBundleTypeRole)}, expected ${JSON.stringify(role)}`);
+    }
+    const rank = assoc?.rank ?? "Default";
+    if (doc.LSHandlerRank !== rank) {
+      problems.push(`Info.plist CFBundleDocumentTypes '${name}': LSHandlerRank is ${JSON.stringify(doc.LSHandlerRank)}, expected ${JSON.stringify(rank)}`);
+    }
+    const expectedTypes = inferredContentTypes(assoc);
+    const actualTypes = Array.isArray(doc.LSItemContentTypes) ? doc.LSItemContentTypes.map(String) : [];
+    const sortedActual = [...actualTypes].sort(byCodeUnits);
+    const sortedExpected = [...expectedTypes].sort(byCodeUnits);
+    if (!sameStringArray(sortedActual, sortedExpected)) {
+      problems.push(
+        `Info.plist CFBundleDocumentTypes '${name}': LSItemContentTypes is ${JSON.stringify(actualTypes)}, expected ${JSON.stringify(expectedTypes)}`
+      );
+    }
+  }
+  return problems;
+}
+
+function checkInfoPlistExportedTypes(info, associations) {
+  const problems = [];
+  const declared = Array.isArray(info?.UTExportedTypeDeclarations) ? info.UTExportedTypeDeclarations : [];
+  const exported = associations.filter((assoc) => assoc?.exportedType);
+  if (declared.length !== exported.length) {
+    problems.push(`Info.plist UTExportedTypeDeclarations has ${declared.length} entries, expected ${exported.length}`);
+  }
+  const byIdentifier = new Map();
+  for (const type of declared) {
+    const identifier = type?.UTTypeIdentifier;
+    if (typeof identifier !== "string" || identifier === "" || byIdentifier.has(identifier)) {
+      problems.push(`Info.plist UTExportedTypeDeclarations has a missing or duplicate UTTypeIdentifier ${JSON.stringify(identifier)}`);
+      continue;
+    }
+    byIdentifier.set(identifier, type);
+  }
+  for (const assoc of exported) {
+    const exportedType = assoc.exportedType;
+    const identifier = exportedType.identifier;
+    const type = byIdentifier.get(identifier);
+    if (!type) {
+      problems.push(`Info.plist UTExportedTypeDeclarations is missing '${identifier}'`);
+      continue;
+    }
+    if ((type.UTTypeDescription ?? undefined) !== (assoc.description ?? undefined)) {
+      problems.push(
+        `Info.plist UTExportedTypeDeclarations '${identifier}': UTTypeDescription is ${JSON.stringify(type.UTTypeDescription)}, expected ${JSON.stringify(assoc.description)}`
+      );
+    }
+    const expectedConforms = Array.isArray(exportedType.conformsTo) ? exportedType.conformsTo : [];
+    const actualConforms = Array.isArray(type.UTTypeConformsTo) ? type.UTTypeConformsTo.map(String) : [];
+    if (!sameStringArray(actualConforms, expectedConforms)) {
+      problems.push(
+        `Info.plist UTExportedTypeDeclarations '${identifier}': UTTypeConformsTo is ${JSON.stringify(actualConforms)}, expected ${JSON.stringify(expectedConforms)}`
+      );
+    }
+    const spec = type.UTTypeTagSpecification ?? {};
+    const expectedExtensions = Array.isArray(assoc.ext) ? assoc.ext.map(String) : [];
+    const actualExtensions = Array.isArray(spec["public.filename-extension"]) ? spec["public.filename-extension"].map(String) : [];
+    if (!sameStringArray(actualExtensions, expectedExtensions)) {
+      problems.push(
+        `Info.plist UTExportedTypeDeclarations '${identifier}': public.filename-extension is ${JSON.stringify(actualExtensions)}, expected ${JSON.stringify(expectedExtensions)}`
+      );
+    }
+    if (assoc.mimeType !== undefined) {
+      if (spec["public.mime-type"] !== assoc.mimeType) {
+        problems.push(
+          `Info.plist UTExportedTypeDeclarations '${identifier}': public.mime-type is ${JSON.stringify(spec["public.mime-type"])}, expected ${JSON.stringify(assoc.mimeType)}`
+        );
+      }
+    } else if (spec["public.mime-type"] !== undefined) {
+      problems.push(`Info.plist UTExportedTypeDeclarations '${identifier}': public.mime-type is ${JSON.stringify(spec["public.mime-type"])}, expected none`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Checks the `Info.plist` of a built macOS app against `bundle.fileAssociations` and the minimum system
+ * version (PD-661). Every association (including `.pages`, `.hwt`, `.hwtx`, `.dotx`, `.ppsx`, `.eobase`
+ * and `.eoboard`) must be a `CFBundleDocumentTypes` entry with the configured extensions, role, handler
+ * rank and `LSItemContentTypes`; each `exportedType` must also appear in `UTExportedTypeDeclarations`.
+ * Returns a list of problems (empty when the Info.plist matches the configuration).
+ */
+export function checkMacInfoPlist(info, conf) {
+  const bundle = conf?.bundle ?? {};
+  const associations = Array.isArray(bundle.fileAssociations) ? bundle.fileAssociations : [];
+  const problems = [];
+  const minimumSystemVersion = bundle.macOS?.minimumSystemVersion;
+  if (info?.LSMinimumSystemVersion !== String(minimumSystemVersion ?? "")) {
+    problems.push(
+      `Info.plist LSMinimumSystemVersion is ${JSON.stringify(info?.LSMinimumSystemVersion)}, expected ${JSON.stringify(minimumSystemVersion)}`
+    );
+  }
+  return [
+    ...problems,
+    ...checkInfoPlistDocumentTypes(info, associations),
+    ...checkInfoPlistExportedTypes(info, associations),
+  ];
+}
+
 function checkUtiDeclarations(associations) {
   const problems = [];
   for (const [ext, uti] of REQUIRED_UTIS) {

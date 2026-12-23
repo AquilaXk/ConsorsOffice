@@ -481,12 +481,6 @@ jobs:
           APP_KB=$(du -sk "$APP" | cut -f1)
           echo "ConsorsOffice.app: ${APP_KB} KiB"
           test "$APP_KB" -ge 5120 || { echo "ConsorsOffice.app is unexpectedly small"; exit 1; }
-          PLIST="$APP/Contents/Info.plist"
-          plutil -extract CFBundleDocumentTypes xml1 -o - "$PLIST" > document-types.xml
-          for ext in hwp hwpx docx odt xlsx ods pptx odp pdf; do
-            grep -q "<string>${ext}</string>" document-types.xml || { echo "Info.plist does not register .${ext}"; exit 1; }
-          done
-          test "$(plutil -extract LSMinimumSystemVersion raw "$PLIST")" = "11.0"
           test -f "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md" || { echo "missing THIRD_PARTY_NOTICES.md in the app"; exit 1; }
           test -f "$APP/Contents/Resources/pdf-fonts/NotoSansKR-OFL.txt" || { echo "missing pdf-fonts/NotoSansKR-OFL.txt in the app"; exit 1; }
           test ! -e "$APP/Contents/Resources/pdf-fonts/NotoSansKR-Regular.ttf" || { echo "pdf-fonts/NotoSansKR-Regular.ttf must not ship (PD-397)"; exit 1; }

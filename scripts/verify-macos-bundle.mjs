@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { checkMacInfoPlist } from "./desktop-file-associations.mjs";
 import { EXTENSIONS, entitlements as extensionEntitlements } from "./quicklook-config.mjs";
 
 const BROAD_APP_ENTITLEMENTS = [
@@ -53,11 +54,27 @@ export function lipoVerifyArchArgs(executable, arch) {
   return [executable, "-verify_arch", arch];
 }
 
-function checkApp(app, arch) {
+function readPlistJson(path) {
+  const result = capture("plutil", ["-convert", "json", "-o", "-", path]);
+  if (result.status !== 0) throw new Error(outputOf(result) || "plutil failed");
+  return JSON.parse(result.stdout);
+}
+
+function checkApp(app, arch, conf) {
   const problems = [];
   const executable = join(app, "Contents/MacOS/ConsorsOffice");
   if (!existsSync(app) || !statSync(app).isDirectory()) return [`missing app bundle ${app}`];
   if (!existsSync(executable)) return [`missing ${executable}`];
+  const infoPlist = join(app, "Contents/Info.plist");
+  if (!existsSync(infoPlist)) {
+    problems.push(`missing ${infoPlist}`);
+  } else {
+    try {
+      problems.push(...checkMacInfoPlist(readPlistJson(infoPlist), conf));
+    } catch (err) {
+      problems.push(`Info.plist could not be read: ${err.message}`);
+    }
+  }
 
   const verify = capture("codesign", ["--verify", "--deep", "--strict", app]);
   if (verify.status !== 0) problems.push(`codesign --verify --deep --strict failed: ${outputOf(verify)}`);
@@ -148,11 +165,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error("usage: verify-macos-bundle.mjs <ConsorsOffice.app> --arch <arch> [--dmg <file.dmg>]");
     process.exit(2);
   }
-  const problems = checkApp(resolve(app), arch);
+  const conf = JSON.parse(readFileSync(new URL("../crates/consorsoffice-desktop/tauri.conf.json", import.meta.url), "utf8"));
+  const problems = checkApp(resolve(app), arch, conf);
   if (dmg) problems.push(...checkDmg(resolve(dmg), basename(app)));
   if (problems.length > 0) {
     for (const problem of problems) console.error(`[macos-bundle] ${problem}`);
     process.exit(1);
   }
-  console.log(`[macos-bundle] ${app} is signed, entitled, ${arch}-only and verified${dmg ? ` (dmg mounted: ${dmg})` : ""}`);
+  console.log(`[macos-bundle] ${app} is signed, entitled, ${arch}-only, Info.plist associations match and verified${dmg ? ` (dmg mounted: ${dmg})` : ""}`);
 }

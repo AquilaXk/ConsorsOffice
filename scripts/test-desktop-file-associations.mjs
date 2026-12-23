@@ -4,6 +4,8 @@ import fs from "node:fs";
 import test from "node:test";
 import {
   checkDesktopBundleConfig,
+  checkMacInfoPlist,
+  inferredContentTypes,
   LINUX_DEB_DEPENDS,
   LINUX_DESKTOP_TEMPLATE,
   LINUX_RPM_DEPENDS,
@@ -20,6 +22,37 @@ const confUrl = new URL("../crates/consorsoffice-desktop/tauri.conf.json", impor
 const load = () => JSON.parse(fs.readFileSync(confUrl, "utf8"));
 const repoFile = (rel) => new URL(`../${rel}`, import.meta.url);
 const readRepo = (rel) => fs.readFileSync(repoFile(rel), "utf8");
+
+/** The plist tauri-utils 2.10.2 writes for `bundle.fileAssociations` and the minimum macOS version. */
+function bundledPlist(conf) {
+  const associations = conf.bundle.fileAssociations;
+  const exported = associations
+    .filter((assoc) => assoc.exportedType)
+    .map((assoc) => ({
+      UTTypeIdentifier: assoc.exportedType.identifier,
+      ...(assoc.description !== undefined ? { UTTypeDescription: assoc.description } : {}),
+      ...(assoc.exportedType.conformsTo !== undefined ? { UTTypeConformsTo: assoc.exportedType.conformsTo } : {}),
+      UTTypeTagSpecification: {
+        "public.filename-extension": assoc.ext,
+        ...(assoc.mimeType !== undefined ? { "public.mime-type": assoc.mimeType } : {}),
+      },
+    }));
+  const documentTypes = associations.map((assoc) => {
+    const contentTypes = inferredContentTypes(assoc);
+    return {
+      ...(assoc.ext.length > 0 ? { CFBundleTypeExtensions: assoc.ext } : {}),
+      ...(contentTypes.length > 0 ? { LSItemContentTypes: contentTypes } : {}),
+      CFBundleTypeName: assoc.name ?? assoc.ext[0] ?? "",
+      CFBundleTypeRole: assoc.role ?? "Editor",
+      LSHandlerRank: assoc.rank ?? "Default",
+    };
+  });
+  return {
+    LSMinimumSystemVersion: conf.bundle.macOS.minimumSystemVersion,
+    ...(exported.length > 0 ? { UTExportedTypeDeclarations: exported } : {}),
+    ...(documentTypes.length > 0 ? { CFBundleDocumentTypes: documentTypes } : {}),
+  };
+}
 
 test("the committed desktop bundle config satisfies the macOS, Windows and Linux contract", () => {
   assert.deepEqual(checkDesktopBundleConfig(load()), []);
@@ -235,4 +268,78 @@ test("hwt, hwtx, dotx, ppsx and pages are registered as Editor with Alternate ra
     badMime.bundle.fileAssociations.find((a) => a.ext.includes(ext)).mimeType = "application/octet-stream";
     assert.match(checkDesktopBundleConfig(badMime).join("\n"), new RegExp(`'\\.${ext}' must declare mimeType`));
   }
+});
+
+test("the generated macOS Info.plist registers all seven formats the old CI list skipped (PD-661)", () => {
+  const conf = load();
+  const plist = bundledPlist(conf);
+  assert.deepEqual(checkMacInfoPlist(plist, conf), []);
+  const seven = ["pages", "hwt", "hwtx", "dotx", "ppsx", "eobase", "eoboard"];
+  for (const ext of seven) {
+    const assoc = conf.bundle.fileAssociations.find((a) => Array.isArray(a.ext) && a.ext.includes(ext));
+    assert.ok(assoc, `.${ext} is in bundle.fileAssociations`);
+    const doc = plist.CFBundleDocumentTypes.find((type) => type.CFBundleTypeName === assoc.name);
+    assert.ok(doc, `.${ext} has a CFBundleDocumentTypes entry in Info.plist`);
+    assert.deepEqual(doc.CFBundleTypeExtensions, [ext], `.${ext} is registered by extension`);
+    assert.equal(doc.CFBundleTypeRole, "Editor", `.${ext} is an Editor type`);
+    assert.equal(doc.LSHandlerRank, "Alternate", `.${ext} never takes over the default handler`);
+    assert.equal(doc.CFBundleTypeName, assoc.name, `.${ext} keeps its document type name`);
+    assert.deepEqual(doc.LSItemContentTypes ?? [], inferredContentTypes(assoc), `.${ext} declares the same UTI list the config derives`);
+    assert.equal(plist.LSMinimumSystemVersion, "11.0");
+  }
+  for (const ext of seven) {
+    const missing = structuredClone(plist);
+    const assoc = conf.bundle.fileAssociations.find((a) => Array.isArray(a.ext) && a.ext.includes(ext));
+    missing.CFBundleDocumentTypes = missing.CFBundleDocumentTypes.filter((type) => type.CFBundleTypeName !== assoc.name);
+    const problems = checkMacInfoPlist(missing, conf).join("\n");
+    assert.match(problems, new RegExp(`CFBundleDocumentTypes is missing '${assoc.name}' for \\.${ext}`), ext);
+    assert.match(problems, /CFBundleDocumentTypes has 17 entries, expected 18/, ext);
+  }
+});
+
+test("the macOS Info.plist check reports wrong extensions, roles, ranks, UTIs, exported types and system version", () => {
+  const conf = load();
+  const base = bundledPlist(conf);
+  const doc = (plist, name) => plist.CFBundleDocumentTypes.find((type) => type.CFBundleTypeName === name);
+
+  const wrongExt = structuredClone(base);
+  doc(wrongExt, "ConsorsOffice.Pages").CFBundleTypeExtensions = ["page"];
+  assert.match(checkMacInfoPlist(wrongExt, conf).join("\n"), /'ConsorsOffice\.Pages': CFBundleTypeExtensions is \["page"\], expected \["pages"\]/);
+
+  const wrongRole = structuredClone(base);
+  doc(wrongRole, "ConsorsOffice.Hwt").CFBundleTypeRole = "Viewer";
+  assert.match(checkMacInfoPlist(wrongRole, conf).join("\n"), /'ConsorsOffice\.Hwt': CFBundleTypeRole is "Viewer", expected "Editor"/);
+
+  const wrongRank = structuredClone(base);
+  doc(wrongRank, "ConsorsOffice.Hwtx").LSHandlerRank = "Owner";
+  assert.match(checkMacInfoPlist(wrongRank, conf).join("\n"), /'ConsorsOffice\.Hwtx': LSHandlerRank is "Owner", expected "Alternate"/);
+
+  const wrongUti = structuredClone(base);
+  doc(wrongUti, "ConsorsOffice.Hwp").LSItemContentTypes = ["com.example.hwp"];
+  assert.match(checkMacInfoPlist(wrongUti, conf).join("\n"), /'ConsorsOffice\.Hwp': LSItemContentTypes is \[.*\], expected \[.*consorsoffice\.hwp/);
+
+  const extraUti = structuredClone(base);
+  doc(extraUti, "ConsorsOffice.Base").LSItemContentTypes = ["com.example.base"];
+  assert.match(checkMacInfoPlist(extraUti, conf).join("\n"), /'ConsorsOffice\.Base': LSItemContentTypes is \["com\.example\.base"\], expected \[\]/);
+
+  const missingExport = structuredClone(base);
+  missingExport.UTExportedTypeDeclarations = missingExport.UTExportedTypeDeclarations.filter((type) => type.UTTypeIdentifier !== "com.aquilaxk.consorsoffice.hwpx");
+  const missingText = checkMacInfoPlist(missingExport, conf).join("\n");
+  assert.match(missingText, /UTExportedTypeDeclarations is missing 'com\.aquilaxk\.consorsoffice\.hwpx'/);
+  assert.match(missingText, /UTExportedTypeDeclarations has 1 entries, expected 2/);
+
+  const wrongExport = structuredClone(base);
+  wrongExport.UTExportedTypeDeclarations[0].UTTypeConformsTo = [];
+  wrongExport.UTExportedTypeDeclarations[0].UTTypeTagSpecification["public.mime-type"] = "text/plain";
+  const wrongText = checkMacInfoPlist(wrongExport, conf).join("\n");
+  assert.match(wrongText, /'com\.aquilaxk\.consorsoffice\.hwp': UTTypeConformsTo is \[\], expected \["public\.data"\]/);
+  assert.match(wrongText, /'com\.aquilaxk\.consorsoffice\.hwp': public\.mime-type is "text\/plain", expected "application\/x-hwp"/);
+
+  const wrongMin = structuredClone(base);
+  wrongMin.LSMinimumSystemVersion = "12.0";
+  assert.match(checkMacInfoPlist(wrongMin, conf).join("\n"), /LSMinimumSystemVersion is "12\.0", expected "11\.0"/);
+
+  const duplicateName = structuredClone(base);
+  duplicateName.CFBundleDocumentTypes[1].CFBundleTypeName = duplicateName.CFBundleDocumentTypes[0].CFBundleTypeName;
+  assert.match(checkMacInfoPlist(duplicateName, conf).join("\n"), /missing or duplicate CFBundleTypeName/);
 });

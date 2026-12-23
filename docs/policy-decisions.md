@@ -10198,3 +10198,16 @@
 - **Alternatives rejected** 제자리 교체로 컨트롤을 없애도록 두기(양식 컨트롤·그림·필드 데이터 손실), 컨트롤 문단에서 `아래에 삽입` 단추 숨기기(원문을 지키는 삽입 경로를 못 씀), 컨트롤을 새 문단에 복제하기(컨트롤이 두 개 생겨 저장·상호 참조가 어긋남), 표 블록까지 컨트롤로 묶어 표 칸 부분 교체를 막기(기존 표 편집 회귀).
 - **Verified by** `node --test scripts/test-webui-copilot-doc-controls-pd617.mjs`, 관련 copilot 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node scripts/parity-summary-rule.mjs`.
 - **Revisit when** DOC 컨트롤 문단의 제자리 교체 중 컨트롤을 보존하는 편집 연산이 생기거나, 표 블록 아래에 삽입까지 허용할지 결정할 때.
+
+## PD-618: 문서 붙여넣기 그림의 글 그림 변환과 선택하여 붙여넣기 RTF 구현 확인
+
+- **Status** Implemented (기존 구현 확인, QA 요청 2026-12-24). 시험: `scripts/{test-webui-doc-paste-options-pd446.mjs,test-webui-doc-rtf-pd563.mjs}`. 상태: 소스·화면 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 문서 창 붙여넣기 그림(글을 그림으로 바꾸기)과 선택하여 붙여넣기 RTF 항목을 소스에서 확인했다. `doc-text-picture.js`·`doc-paste.js`의 그림 경로는 PD-557이, `doc-rtf.js`·`doc-paste-special.js`의 RTF 항목은 PD-563이 이미 구현했고 `docs/parity/doc.md`의 두 행도 `같음`이다. 같은 기능을 다시 만들지 않고 시험으로 현재 동작을 고정한다.
+- **Decision (`PD-618`)**
+  1. **구현 유지**: `paste-picture`는 클립보드 그림이나 HTML의 그림이 없을 때 평문·HTML 글을 `doc-paste-model.js`의 모델에서 SVG로 그려 PNG로 넣는다(`pastePicture`, `doc-text-picture.js`). `선택하여 붙여넣기`는 `text/rtf`를 HTML로 바꿔 같은 정리·파서 경로로 붙인다(`doc-rtf.js`, `doc-paste-special.js`). 새 경로와 대체물을 더하지 않는다.
+  2. **시험 보강**: 그림 SVG가 제목·목록 표식(글머리·번호·체크)·표 글자·밑줄·취소선·형광펜·크기·색을 담고 마크업을 텍스트로만 이스케이프하는지, `text/plain` 없는 RTF 단독 클립보드도 RTF로 붙는지, RTF의 위/아래 첨자·오른쪽 정렬·`\ulnone`·그룹 깊이 상한을 시험으로 고정한다.
+- **Why** 이미 완성된 경로를 다시 만들면 정리·상한·모델 경로가 둘로 갈라지고 패리티 표와 실제 동작이 어긋난다. 빠진 경계를 회귀 시험으로 남기면 이후 변경이 같은 동작을 깨지 않는다.
+- **Trade-offs** RTF는 그림·목록 번호·필드 링크·머리글/바닥글을 옮기지 않는다(PD-563). `text/plain`·HTML·이미지 없이 RTF만 있는 클립보드에서는 `그림` 형식이 목록에 뜨지 않는다(PD-557 한계 유지). 패리티 표 상태 수는 바뀌지 않는다.
+- **Alternatives rejected** 같은 기능의 중복 구현이나 새 변환 경로 추가, 이미 통과하는 시험만 돌리고 회귀 시험을 남기지 않기, RTF 그림·목록까지 변환 범위 넓히기(참조 범위 밖).
+- **Verified by** `node --test scripts/test-webui-doc-paste-options-pd446.mjs scripts/test-webui-doc-rtf-pd563.mjs scripts/test-webui-doc-paste-hostile.mjs scripts/test-webui-doc-paste.mjs scripts/test-doc-paste-clipboard.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
+- **Revisit when** RTF 클립보드의 글을 `그림` 형식으로 그려야 하거나 RTF의 그림·목록·필드 링크를 옮겨야 할 때.

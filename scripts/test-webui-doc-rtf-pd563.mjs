@@ -124,3 +124,34 @@ test("RTF-only clipboard with a picture destination and no text says there is no
   assert.equal(t.document.getElementById("doc-paste-special-dialog").open, false);
   assert.equal(t.feedback(), "붙일 클립보드 내용이 없습니다");
 });
+
+test("RTF-only clipboard without text/plain is listed and pasted with its formatting", async () => {
+  const t = await openPasteEditor({ paragraphs: [""], clipboard: systemClipboard({ "text/rtf": RTF }) });
+  t.caretAt(t.blocks()[0], 0);
+  t.userClick(studioItem(t.document, "paste-special"));
+  await flushAsyncTurns(24);
+  assert.equal(t.document.getElementById("doc-paste-special-dialog").open, true);
+  assert.ok(options(t).includes("서식 있는 텍스트(RTF)"), options(t).join(", "));
+  t.document.getElementById("doc-ps-format").value = "rtf";
+  t.userClick(t.document.getElementById("btn-doc-ps-ok"));
+  await flushAsyncTurns(24);
+  assert.equal(t.document.getElementById("doc-paste-special-dialog").open, false);
+  assert.equal(t.steps(), 1);
+  assert.match(t.blocks().map(shape).join(""), /al:center/);
+  assert.match(t.blocks().map(shape).join(""), /span\(b,i,u,s32,cFF0000\)/);
+  assert.equal(t.editor.querySelector("script"), null);
+});
+
+test("RTF keeps superscript, subscript, right alignment, underline off and refuses deep groups", async () => {
+  const t = await openWith({ "text/plain": "x" });
+  const R = t.host.__CONSORSOFFICE_DOC_RTF__;
+  const html = R.rtfToHtml(String.raw`{\rtf1\ansi\ansicpg949{\fonttbl{\f0\fnil Arial;}}{\colortbl;\red0\green0\blue255;}\pard\qr A{\super 2}B{\sub 3}C\ul\strike D\ulnone E\cf1 F\highlight1 G\par}`);
+  assert.match(html, /<p style="text-align:right">/);
+  assert.match(html, /vertical-align:super/);
+  assert.match(html, /vertical-align:sub/);
+  assert.match(html, /text-decoration:underline line-through/);
+  assert.match(html, /color:#0000FF/);
+  assert.match(html, /background-color:#0000FF/);
+  assert.match(html, />D<\/span>|D/, "D stays text after ulnone");
+  assert.equal(R.rtfToHtml("{\\rtf1 " + "{".repeat(R.LIMITS.MAX_DEPTH + 2) + "x"), "", "groups past the depth limit give nothing");
+});

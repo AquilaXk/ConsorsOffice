@@ -369,3 +369,28 @@ test("the list of formats looks at a hostile HTML of the size limit in linear ti
     assert.ok(scanned <= 16 * html.length,`${JSON.stringify(piece)} scanned ${scanned} characters of ${html.length}`);
   }
 });
+
+test("그림 draws rich HTML text as SVG with headings, lists, tables, emphasis and escaped markup", async () => {
+  const t = await openWith({});
+  const blocks = [
+    { type: "text", tag: "h1", list: null, align: null, runs: [{ text: "제목 <tag>", fmt: {}, href: null }] },
+    { type: "text", tag: "li", list: "ul", align: null, runs: [{ text: "항목", fmt: { underline: true, strike: true, highlight: "FFFF00" }, href: null }] },
+    { type: "text", tag: "li", list: "ol", align: null, runs: [{ text: "번호", fmt: { size: 32, color: "00AA00" }, href: null }] },
+    { type: "text", tag: "li", list: "task", align: null, runs: [{ text: "할 일", fmt: { italic: true }, href: null }] },
+    { type: "table", rows: [[{ colSpan: 1, rowSpan: 1, blocks: [{ type: "text", tag: "p", runs: [{ text: "칸1<", fmt: {}, href: null }] }] }, { colSpan: 1, rowSpan: 1, blocks: [{ type: "text", tag: "p", runs: [{ text: "칸2", fmt: {}, href: null }] }] }]] },
+  ];
+  const built = t.host.__CONSORSOFFICE_DOC_TEXT_PICTURE__.buildSvg(blocks);
+  assert.ok(built && built.svg.startsWith("<svg "));
+  assert.match(built.svg, /font-weight="bold"/);
+  assert.match(built.svg, /제목 &lt;tag&gt;/, "markup in text stays escaped");
+  assert.ok(!built.svg.includes("<tag>"));
+  assert.match(built.svg, /• /, "bullet list marker");
+  assert.match(built.svg, /1\. /, "ordered list marker");
+  assert.match(built.svg, /☐ /, "task list marker");
+  assert.match(built.svg, /text-decoration="underline line-through"/);
+  assert.match(built.svg, /fill="#ffff00"/);
+  assert.match(built.svg, /font-size="21.33"/);
+  assert.match(built.svg, /fill="#00aa00"/);
+  assert.match(built.svg, /font-style="italic"/);
+  assert.match(built.svg, /칸1&lt;    칸2/, "table cells are drawn as one line");
+});

@@ -388,7 +388,7 @@
         ["#doc-bookmark-title", "북마크", () => "책갈피"],
         ['label[for="doc-bm-name"]', "북마크 이름(B):", () => "책갈피 이름(B):"],
       ]],
-      ["doc-watermark-dialog", [["#doc-wm-title", "워터마크", () => "인쇄된 워터마크"]]],
+      ["doc-watermark-dialog", [["#doc-wm-title", "워터마크", () => "워터마크"]]],
       ["doc-comment-dialog", [["#doc-comment-dialog-title", "주석 추가", () => "새 메모"]]],
       ["doc-para-border-dialog", [["#doc-pb-title", "단락 테두리 및 규칙", () => "테두리 및 음영"]]],
       ["doc-cell-border-dialog", [

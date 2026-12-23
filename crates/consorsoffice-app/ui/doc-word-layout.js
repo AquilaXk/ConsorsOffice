@@ -28,7 +28,7 @@
     env.runs.withUndo(() => {
       if (after) root.dataset.eoWordMeta = after;
       else delete root.dataset.eoWordMeta;
-      showWatermark(root, settings.watermark);
+      showWatermark(root, settings);
       syncLineNumbersView(env.document, root, settings.lineNumbers);
       host.__CONSORSOFFICE_DOC_PAGE_LOOK__?.syncColor(root);
       return { changed: true };
@@ -37,9 +37,26 @@
     return true;
   }
 
-  function showWatermark(root, text) {
-    if (text) root.dataset.eoWatermarkText = text;
-    else delete root.dataset.eoWatermarkText;
+  function showWatermark(root, settings) {
+    const source = typeof settings === "string" ? { watermark: settings } : (settings || {});
+    const text = String(source.watermark ?? "").trim();
+    const style = source.watermarkStyle && typeof source.watermarkStyle === "object" ? source.watermarkStyle : {};
+    const picture = source.watermarkPicture && typeof source.watermarkPicture === "object" ? source.watermarkPicture : null;
+    const kind = style.kind === "picture" && picture?.id ? "picture" : text ? "text" : "none";
+    const set = (key, value) => {
+      if (value) root.dataset[key] = String(value);
+      else delete root.dataset[key];
+    };
+    set("eoWatermarkText", kind === "text" ? text : "");
+    set("eoWatermarkKind", kind !== "none" ? kind : "");
+    set("eoWatermarkLayout", kind === "text" ? (style.layout === "diagonal" ? "diagonal" : "horizontal") : "");
+    set("eoWatermarkFont", kind === "text" ? (style.font || "맑은 고딕") : "");
+    set("eoWatermarkSize", kind === "text" ? (style.size || "60") : "");
+    set("eoWatermarkColor", kind === "text" ? (style.color || "#808080") : "");
+    set("eoWatermarkTranslucent", kind === "text" && style.translucent === true ? "1" : "");
+    set("eoWatermarkPicture", kind === "picture" ? picture.id : "");
+    set("eoWatermarkScale", kind === "picture" ? (style.scale || "100") : "");
+    set("eoWatermarkWashout", kind === "picture" ? (style.washout === false ? "0" : "1") : "");
   }
 
   function syncLineNumbersView(document, root, lineNumbers) {
@@ -188,19 +205,176 @@
 
   // ---- 워터마크
 
+  let wmPicked = null;
+  let wmModeTouched = false;
+  let wmOpenedMode = "none";
+  let wmOpenedText = "";
+  let wmEnv = null;
+  let wmKit = null;
+
+  function wmModeOf(document) {
+    for (const input of document.querySelectorAll('input[name="doc-wm-mode"]')) {
+      if (input.checked) return input.value;
+    }
+    return "none";
+  }
+
+  function syncWatermarkControls(document) {
+    const mode = wmModeOf(document);
+    for (const [id, enabled] of [["doc-wm-picture-box", mode === "picture"], ["doc-wm-text-box", mode === "text"]]) {
+      const box = document.getElementById(id);
+      if (!box) continue;
+      box.dataset.disabled = enabled ? "false" : "true";
+      for (const el of box.querySelectorAll("button, input, select")) el.disabled = !enabled;
+    }
+  }
+
+  function wmLayoutOf(document) {
+    const diagonal = document.getElementById("doc-wm-layout-diagonal");
+    const horizontal = document.getElementById("doc-wm-layout-horizontal");
+    return diagonal?.checked && !horizontal?.checked ? "diagonal" : "horizontal";
+  }
+
+  function syncWatermarkLayout(document) {
+    const translucent = document.getElementById("doc-wm-translucent");
+    const box = document.getElementById("doc-wm-text-box");
+    if (!box) return;
+    const layout = wmLayoutOf(document);
+    box.dataset.layout = layout;
+    if (translucent) translucent.disabled = wmModeOf(document) !== "text" || layout === "diagonal";
+  }
+
+  function setWatermarkMode(document, value) {
+    for (const other of document.querySelectorAll('input[name="doc-wm-mode"]')) other.checked = other.value === value;
+    syncWatermarkControls(document);
+    syncWatermarkLayout(document);
+  }
+
   function openWatermark(env, kit) {
-    kit.setVal("doc-wm-text", meta().readWordMeta(env.editor.dataset.eoWordMeta).watermark ?? "");
+    const settings = meta().readWordMeta(env.editor.dataset.eoWordMeta);
+    const style = settings.watermarkStyle || {};
+    const picture = settings.watermarkPicture || null;
+    const mode = style.kind === "picture" && picture?.id ? "picture" : settings.watermark ? "text" : "none";
+    wmPicked = picture?.id ? { id: picture.id } : null;
+    wmModeTouched = false;
+    wmOpenedMode = mode;
+    wmOpenedText = settings.watermark ?? "";
+    wmEnv = env;
+    wmKit = kit;
+    const document = env.document;
+    setWatermarkMode(document, mode);
+    kit.setVal("doc-wm-text", settings.watermark ?? "");
+    kit.setSelect("doc-wm-language", style.language === "en" ? "en" : "ko");
+    kit.setSelect("doc-wm-font", ["맑은 고딕", "바탕", "돋움", "Arial"].includes(style.font) ? style.font : "맑은 고딕");
+    kit.setSelect("doc-wm-size", ["36", "48", "60", "72", "96"].includes(String(style.size ?? "")) ? String(style.size) : "60");
+    kit.setSelect("doc-wm-scale", ["50", "100", "150", "200"].includes(String(style.scale ?? "")) ? String(style.scale) : "100");
+    kit.setVal("doc-wm-color", /^#[0-9a-f]{6}$/i.test(String(style.color || "")) ? String(style.color) : "#808080");
+    const layout = style.layout === "diagonal" ? "diagonal" : "horizontal";
+    for (const input of document.querySelectorAll('input[name="doc-wm-layout"]')) input.checked = input.value === layout;
+    const translucent = document.getElementById("doc-wm-translucent");
+    if (translucent) translucent.checked = style.translucent === true;
+    const washout = document.getElementById("doc-wm-washout");
+    if (washout) washout.checked = style.washout !== false;
+    syncWatermarkLayout(document);
     kit.openDialog("doc-watermark-dialog");
   }
 
-  function applyWatermark(env, kit, remove) {
-    const text = remove ? "" : kit.val("doc-wm-text").trim();
-    updateMeta(env, (settings) => {
-      if (text) settings.watermark = text;
-      else delete settings.watermark;
+  function pickWatermarkPicture(env, input) {
+    const file = input?.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      feedback(env, "워터마크 그림은 2MB 이하여야 합니다");
+      return;
+    }
+    const Reader = host.FileReader || globalThis.FileReader;
+    if (typeof Reader !== "function") return;
+    const reader = new Reader();
+    reader.onload = () => {
+      const match = /^data:image\/(png|jpeg|jpg);base64,(.+)$/.exec(String(reader.result || ""));
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      if (!match || !utils?.registerDocImage) {
+        feedback(env, "워터마크 그림을 읽지 못했습니다");
+        return;
+      }
+      wmPicked = { id: utils.registerDocImage(match[2], match[1] === "png" ? "png" : "jpg") };
+      wmModeTouched = true;
+      setWatermarkMode(env.document, "picture");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function applyWatermark(env, kit, remove, options = {}) {
+    const document = env.document;
+    let mode = remove ? "none" : wmModeOf(document);
+    const text = kit.val("doc-wm-text").trim();
+    if (!remove && mode === "none" && !wmModeTouched && wmOpenedMode === "none" && text && text !== wmOpenedText) mode = "text";
+    if (mode === "picture" && !wmPicked?.id) {
+      feedback(env, "워터마크로 사용할 그림을 선택하세요");
+      return false;
+    }
+    const layout = wmLayoutOf(document);
+    const baseStyle = {
+      language: kit.val("doc-wm-language") === "en" ? "en" : "ko",
+      font: kit.val("doc-wm-font") || "맑은 고딕",
+      size: kit.val("doc-wm-size") || "60",
+      color: /^#[0-9a-f]{6}$/i.test(kit.val("doc-wm-color")) ? kit.val("doc-wm-color") : "#808080",
+      layout,
+      translucent: kit.checked("doc-wm-translucent") && layout === "horizontal",
+      scale: kit.val("doc-wm-scale") || "100",
+      washout: kit.checked("doc-wm-washout"),
+    };
+    const changed = updateMeta(env, (settings) => {
+      if (mode === "none") {
+        delete settings.watermark;
+        delete settings.watermarkStyle;
+        delete settings.watermarkPicture;
+        return;
+      }
+      if (mode === "picture") {
+        delete settings.watermark;
+        settings.watermarkStyle = { ...baseStyle, kind: "picture" };
+        settings.watermarkPicture = { id: wmPicked.id };
+        return;
+      }
+      delete settings.watermarkPicture;
+      settings.watermark = text;
+      settings.watermarkStyle = { ...baseStyle, kind: "text" };
     });
-    kit.closeDialog("doc-watermark-dialog");
-    feedback(env, text ? "워터마크 적용 완료" : "워터마크를 지웠습니다");
+    if (options.close !== false) kit.closeDialog("doc-watermark-dialog");
+    if (mode === "none") feedback(env, "워터마크를 지웠습니다");
+    else if (options.close !== false || changed) feedback(env, "워터마크 적용 완료");
+    return true;
+  }
+
+  function bindWatermarkDialog(document, kit) {
+    kit.bindColors?.(["doc-wm-color"]);
+    for (const input of document.querySelectorAll('input[name="doc-wm-mode"]')) {
+      input.addEventListener("change", () => {
+        wmModeTouched = true;
+        if (input.checked) for (const other of document.querySelectorAll('input[name="doc-wm-mode"]')) other.checked = other === input;
+        syncWatermarkControls(document);
+        syncWatermarkLayout(document);
+      });
+    }
+    for (const id of ["doc-wm-layout-diagonal", "doc-wm-layout-horizontal"]) {
+      const input = document.getElementById(id);
+      input?.addEventListener("change", () => {
+        if (input.checked) for (const other of document.querySelectorAll('input[name="doc-wm-layout"]')) other.checked = other === input;
+        syncWatermarkLayout(document);
+      });
+    }
+    document.getElementById("btn-doc-wm-pick")?.addEventListener("click", () => document.getElementById("doc-wm-file")?.click());
+    document.getElementById("doc-wm-file")?.addEventListener("change", (ev) => {
+      const input = ev.target || document.getElementById("doc-wm-file");
+      pickWatermarkPicture(wmEnv, input);
+      if (input) input.value = "";
+    });
+    document.getElementById("doc-wm-text")?.addEventListener("input", () => {
+      if (!wmModeTouched) setWatermarkMode(document, "text");
+    });
+    document.getElementById("btn-doc-wm-apply")?.addEventListener("click", () => {
+      if (wmEnv) applyWatermark(wmEnv, wmKit || kit, false, { close: false });
+    });
   }
 
   // ---- 표: 머리글 행 반복, 텍스트와 표의 변환
@@ -314,6 +488,7 @@
     byId("doc-ln-on")?.addEventListener("change", () => syncLineNumberControls(env.document, kit.checked("doc-ln-on")));
     byId("btn-doc-wm-ok")?.addEventListener("click", () => applyWatermark(env, kit, false));
     byId("btn-doc-wm-remove")?.addEventListener("click", () => applyWatermark(env, kit, true));
+    bindWatermarkDialog(document, kit);
     byId("doc-tc-sep")?.addEventListener("change", syncSeparator);
     byId("btn-doc-tc-ok")?.addEventListener("click", () => {
       const problem = convert === "text-to-table" ? textToTable(env, kit) : tableToText(env, kit);

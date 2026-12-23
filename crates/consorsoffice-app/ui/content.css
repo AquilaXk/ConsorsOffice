@@ -295,6 +295,8 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 #doc-editor br[data-eo-clear="all"] { clear: both; display: block; content: ""; }
 #doc-editor[data-eo-hyphenation="auto"], .eo-print-doc-page[data-eo-hyphenation="auto"] .eo-print-body, #eo-print-root[data-eo-hyphenation="auto"] { hyphens: auto; -webkit-hyphens: auto; }
 #doc-editor[data-eo-watermark-text]::before { content: attr(data-eo-watermark-text); position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 5em; color: var(--ui-border); opacity: 0.5; transform: rotate(-45deg); pointer-events: none; }
+#doc-editor[data-eo-watermark-text][data-eo-watermark-layout="horizontal"]::before { transform: none; }
+#doc-editor[data-eo-watermark-text][data-eo-watermark-translucent="1"]::before { opacity: 0.25; }
 #doc-editor.eo-paged[data-eo-watermark-text]::before { display: none; }
 .eo-page-watermark {
   position: absolute;
@@ -314,6 +316,8 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   transform: rotate(-45deg);
   white-space: nowrap;
 }
+.eo-page-watermark-text[data-layout="horizontal"] { transform: none; }
+.eo-page-watermark-image { display: block; max-height: 100%; object-fit: contain; opacity: 0.35; }
 /* The page border (PD-446): one box on each page; the sides' insets and lines are set by `doc-page-look.js`. */
 .eo-page-border { position: absolute; box-sizing: border-box; pointer-events: none; user-select: none; }
 .doc-pb-preview[data-eo-effect="shadow"] { box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.5); }

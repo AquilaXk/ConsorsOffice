@@ -122,10 +122,30 @@
       const wm = document.createElement("div");
       wm.className = WM_CLASS;
       wm.setAttribute("aria-hidden", "true");
-      const wmText = document.createElement("span");
-      wmText.className = "eo-page-watermark-text";
-      wmText.textContent = watermark;
-      wm.appendChild(wmText);
+      const style = typeof watermark === "string" ? { kind: "text", text: watermark } : watermark;
+      if (style.kind === "picture") {
+        const url = pageImageUrl(style.picture);
+        if (url) {
+          const img = document.createElement("img");
+          img.className = "eo-page-watermark-image";
+          img.src = url;
+          img.alt = "";
+          const scale = Math.max(50, Math.min(200, Number(style.scale) || 100)) / 100;
+          img.dataset.scale = String(scale);
+          img.style.width = `${Math.round(60 * scale)}%`;
+          wm.appendChild(img);
+        }
+      } else {
+        const wmText = document.createElement("span");
+        wmText.className = "eo-page-watermark-text";
+        wmText.textContent = style.text || "";
+        wmText.dataset.layout = style.layout === "diagonal" ? "diagonal" : "horizontal";
+        wmText.style.fontFamily = `"${style.font || "맑은 고딕"}", sans-serif`;
+        wmText.style.fontSize = `${Math.max(18, Math.min(160, Number(style.size) || 60))}px`;
+        wmText.style.color = style.color || "var(--ui-border)";
+        if (style.translucent) wmText.style.opacity = "0.25";
+        wm.appendChild(wmText);
+      }
       pageEl.appendChild(wm);
     }
     if (items && items.length > 0) {
@@ -147,7 +167,11 @@
   function overlaySettings(editor) {
     const read = meta()?.readWordMeta;
     const settings = typeof read === "function" ? read(editor?.dataset?.eoWordMeta) : {};
-    const watermark = String(editor?.dataset?.eoWatermarkText || settings.watermark || "").trim().slice(0, MAX_WATERMARK_CHARS);
+    const text = String(editor?.dataset?.eoWatermarkText || settings.watermark || "").trim().slice(0, MAX_WATERMARK_CHARS);
+    const style = settings.watermarkStyle || {};
+    const picture = settings.watermarkPicture || null;
+    const watermark = style.kind === "picture" && picture?.id ? { kind: "picture", picture, scale: style.scale || "100", washout: style.washout !== false }
+      : text ? { kind: "text", text, layout: style.layout === "diagonal" ? "diagonal" : "horizontal", font: style.font || "맑은 고딕", size: style.size || "60", color: style.color || "", translucent: style.translucent === true } : null;
     const lineNumbers = settings.lineNumbers || null;
     const gapPx = lineNumbers && lineNumbers.distance > 0
       ? Math.round((lineNumbers.distance / TWIPS_PER_PX) * 100) / 100

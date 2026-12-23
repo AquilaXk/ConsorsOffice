@@ -127,7 +127,7 @@ test("여러 페이지 > 책 접기 turns the page to landscape and is saved as 
   byId("doc-ps-multi").value = "3";
   byId("doc-ps-multi").dispatchEvent({ type: "change", target: byId("doc-ps-multi"), bubbles: true });
   assert.equal(byId("doc-ps-landscape").checked, true);
-  assert.deepEqual([byId("doc-ps-left-label").textContent, byId("doc-ps-right-label").textContent], ["안쪽", "바깥쪽"]);
+  assert.deepEqual([byId("doc-ps-left-label").textContent, byId("doc-ps-right-label").textContent], ["안쪽:", "바깥쪽:"]);
   byId("doc-ps-gutter").value = "10";
   byId("btn-doc-ps-apply").click();
   await flushAsyncTurns(4);

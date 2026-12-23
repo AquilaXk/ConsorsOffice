@@ -38,7 +38,7 @@ function themeTokens(theme) {
   return map;
 }
 
-test("phase5 tokens: status bar 23px, backstage 215px, dialogs 570/560 and 550/640, check/radio contrast", () => {
+test("phase5 tokens: status bar 23px, backstage 215px, dialogs 570/560 and 540/634, check/radio contrast", () => {
   for (const [name, value] of [
     ["--statusbar-height", "23px"],
     ["--statusbar-zoom-label-width", "44px"],
@@ -48,8 +48,8 @@ test("phase5 tokens: status bar 23px, backstage 215px, dialogs 570/560 and 550/6
     ["--backstage-side-width", "215px"],
     ["--numfmt-dialog-width", "570px"],
     ["--numfmt-dialog-height", "500px"],
-    ["--page-setup-dialog-width", "550px"],
-    ["--page-setup-dialog-height", "640px"],
+    ["--page-setup-dialog-width", "540px"],
+    ["--page-setup-dialog-height", "634px"],
     ["--control-height-sm", "24px"],
     ["--stepper-width", "16px"],
     ["--checkbox-size", "12px"],
@@ -352,7 +352,7 @@ test("C11/C12/C23: dialog tabs, footer hierarchy, merged fill pane, page setup t
   assert.deepEqual(docFooter, ["취소", "확인"]);
   assert.equal(dd.querySelector("#doc-page-setup-dialog .dialog-footer .dialog-btn-primary").textContent.trim(), "확인");
   const pagePaneLabels = [...dd.querySelectorAll('#doc-page-setup-dialog [data-ps-pane="page"] .dialog-section-title')].filter((el) => !el.closest("[hidden]")).map((el) => el.textContent);
-  assert.deepEqual(pagePaneLabels, ["페이지", "용지 방향", "여백", "미리보기"], "page tab sections match the reference");
-  assert.equal(dd.getElementById("doc-ps-paper-title").textContent, "용지 크기");
-  assert.equal(dd.getElementById("doc-ps-orient-label")?.textContent || "용지 방향", "용지 방향");
+  assert.deepEqual(pagePaneLabels, ["페이지", "용지 방향:", "여백", "미리보기"], "page tab sections match the reference");
+  assert.equal(dd.getElementById("doc-ps-paper-title").textContent, "용지 크기(P):");
+  assert.equal(dd.getElementById("doc-ps-orient-label")?.textContent || "용지 방향:", "용지 방향:");
 });

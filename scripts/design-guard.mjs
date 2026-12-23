@@ -1277,6 +1277,9 @@ export function boxWidthViolations(css, file = "", tokensCss = "") {
     const v = value.trim().replace(/\s*!important$/, "");
     if (/^var\(--control-width-(?:sm|md|lg|full)\)$/.test(v)) return true;
     if (/^calc\(var\(--control-width-full\)/.test(v)) return true;
+    if (/^calc\(.*\)$/.test(v) && /var\(--control-width-(?:sm|md|lg|full)\)/.test(v)
+      && /^[\d.\s+\-*/()%]+$/.test(v.slice(5, -1).replace(/var\(--[a-z0-9-]+\)/g, "0"))
+      && [...v.matchAll(/var\(--([a-z0-9-]+)\)/g)].every((m) => /^--control-width-(?:sm|md|lg|full)$/.test(`--${m[1]}`) || sharedValues.has(resolveToken(tokenMap, `--${m[1]}`)))) return true;
     if (/^var\(--([a-z0-9-]+)\)$/.test(v)) {
       const resolved = resolveToken(tokenMap, `--${/^var\(--([a-z0-9-]+)\)$/.exec(v)[1]}`);
       if (resolved && sharedValues.has(resolved)) return true;

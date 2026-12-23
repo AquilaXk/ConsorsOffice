@@ -284,8 +284,9 @@
     function markBinding() {
       for (const id of BINDING_IDS) byId(id)?.closest(".icon-radio-card")?.classList.toggle("selected", kit.checked(id));
       const facing = !isHwp() && [DUPLEX_BINDING, BOOKFOLD_BINDING].includes(bindingNow());
-      setTxt("doc-ps-left-label", facing ? "안쪽" : "왼쪽");
-      setTxt("doc-ps-right-label", facing ? "바깥쪽" : "오른쪽");
+      const word = !isHwp() && !isPages();
+      setTxt("doc-ps-left-label", (facing ? "안쪽" : "왼쪽") + (word ? (facing ? ":" : "(L):") : ""));
+      setTxt("doc-ps-right-label", (facing ? "바깥쪽" : "오른쪽") + (word ? (facing ? ":" : "(R):") : ""));
       const position = byId("doc-ps-gutter-pos");
       if (position) position.disabled = facing;
     }
@@ -351,29 +352,43 @@
         const el = byId(id);
         if (el) el.hidden = !on;
       };
+      const word = !hwp && !pages;
+      const dialog = byId("doc-page-setup-dialog");
+      if (dialog) dialog.dataset.psFlavor = hwp ? "hwp" : pages ? "pages" : "doc";
       setTxt("doc-page-setup-title", hwp ? "편집 용지" : "페이지 설정");
-      setTxt("doc-ps-paper-title", hwp ? "용지 종류" : "용지 크기");
-      setTxt("doc-ps-width-label", hwp ? "폭" : "너비");
-      setTxt("doc-ps-height-label", hwp ? "길이" : "높이");
+      setTxt("doc-ps-page-title", "페이지");
+      setTxt("doc-ps-orient-title", word ? "용지 방향:" : "용지 방향");
+      setTxt("doc-ps-paper-title", hwp ? "용지 종류" : word ? "용지 크기(P):" : "용지 크기");
+      setTxt("doc-ps-width-label", hwp ? "폭" : word ? "너비(W):" : "너비");
+      setTxt("doc-ps-height-label", hwp ? "길이" : word ? "높이(E):" : "높이");
       setTxt("doc-ps-margin-title", hwp ? "용지 여백" : pages ? "문서 여백" : "여백");
-      setTxt("doc-ps-margin-top-label", pages ? "상단" : "위쪽");
-      setTxt("doc-ps-margin-bottom-label", pages ? "하단" : "아래쪽");
-      setTxt("doc-ps-header-label", hwp || pages ? "머리말" : "머리글");
-      setTxt("doc-ps-footer-label", hwp || pages ? "꼬리말" : "바닥글");
-      setTxt("doc-ps-gutter-label", hwp ? "제본" : "제본용 여백");
+      setTxt("doc-ps-margin-top-label", pages ? "상단" : word ? "위쪽(T):" : "위쪽");
+      setTxt("doc-ps-margin-bottom-label", pages ? "하단" : word ? "아래쪽(B):" : "아래쪽");
+      setTxt("doc-ps-header-label", hwp || pages ? "머리말" : "머리글(H):");
+      setTxt("doc-ps-footer-label", hwp || pages ? "꼬리말" : "바닥글(F):");
+      setTxt("doc-ps-gutter-label", hwp ? "제본" : word ? "제본용 여백(G):" : "제본용 여백");
+      setTxt("doc-ps-gutter-pos-label", "제본용 여백 위치");
+      setTxt("doc-ps-apply-label", word ? "적용 대상(Y):" : "적용 대상");
+      setTxt("doc-ps-multi-label", word ? "여러 페이지:" : "여러 페이지");
+      setTxt("doc-ps-section-title", "구역");
+      setTxt("doc-ps-section-start-label", "구역 시작(R):");
+      setTxt("doc-ps-edge-label", "가장자리에서");
+      setTxt("doc-ps-textdir-title", "텍스트 방향");
+      setTxt("doc-ps-dir-label", "방향:");
       show("doc-ps-binding-section", hwp);
       show("doc-ps-binding-title", hwp);
       show("doc-ps-binding-cards", hwp);
-      show("doc-ps-binding-word", !hwp && !pages);
-      show("doc-ps-gutter-pos-row", !hwp && !pages);
+      show("doc-ps-binding-word", word);
+      show("doc-ps-gutter-pos-row", word);
       for (const id of ["doc-ps-gutter-label", "doc-ps-gutter", "doc-ps-gutter-unit"]) show(id, !pages);
       show("doc-ps-facing-row", pages);
+      for (const el of dialog?.querySelectorAll(".doc-ps-doc-only") ?? []) el.hidden = !word;
       setTxt("doc-ps-layout-title", hwp || pages ? "머리말·꼬리말" : "머리글 및 바닥글");
-      // Word's page setup has the three tabs 여백, 용지 and 레이아웃; the other products show every section at once.
-      show("doc-ps-tabs", !hwp && !pages);
-      show("doc-ps-apply-row", !hwp && !pages);
-      show("doc-ps-preview-section", !hwp && !pages);
-      showPane(!hwp && !pages ? "page" : null);
+      // Word's page setup has the two tabs 페이지 and 레이아웃; the other products show every section at once.
+      show("doc-ps-tabs", word);
+      show("doc-ps-apply-row", word);
+      show("doc-ps-preview-section", word);
+      showPane(word ? "page" : null);
     }
 
     // One pane at a time under the tabs (`name` null: no tabs, every pane shows).
@@ -386,6 +401,8 @@
         tab.tabIndex = on ? 0 : -1;
       }
       for (const pane of dialog?.querySelectorAll("[data-ps-pane]") ?? []) pane.hidden = name !== null && pane.dataset.psPane !== name;
+      const viewOptions = byId("btn-doc-ps-view-options");
+      if (viewOptions) viewOptions.hidden = name === "layout";
     }
 
     // 여러 페이지 > 책 접기 turns the page to landscape, as the Word program does (two pages of the booklet on one sheet).
@@ -398,6 +415,17 @@
     }
 
     let activeSectionIndex = 0;
+
+    function sectionStartKind(editor, secIdx) {
+      if (!editor || secIdx <= 0) return "newPage";
+      let seen = 0;
+      for (const child of Array.from(editor.children || [])) {
+        if (!child.dataset?.eoSectionBreak) continue;
+        seen += 1;
+        if (seen === secIdx) return child.dataset.eoSectionBreak;
+      }
+      return "newPage";
+    }
 
     function sectionSetupOf(editor, secIdx) {
       const base = current(editor);
@@ -438,6 +466,16 @@
       kit.setSelect("doc-ps-apply-to", !isHwp() && !isPages() && (activeSectionIndex > 0 || hasSectionOverride) ? "section" : "whole");
       original = sectionSetupOf(editor, activeSectionIndex);
       populate(original);
+      if (!isHwp() && !isPages()) {
+        byId("doc-ps-even-odd").checked = editor.dataset.eoEvenOdd === "true";
+        byId("doc-ps-first-diff").checked = editor.dataset.eoFirstPage === "true";
+        const vertical = editor.dataset.eoTextDirection === "vertical";
+        byId("doc-ps-dir-vertical").checked = vertical;
+        byId("doc-ps-dir-horizontal").checked = !vertical;
+        const cols = Math.max(1, Math.min(12, Number.parseInt(editor.style.columnCount || "1", 10) || 1));
+        kit.setVal("doc-ps-cols", String(cols));
+        kit.setSelect("doc-ps-section-start", sectionStartKind(editor, activeSectionIndex));
+      }
       kit.note("doc-page-setup-status", "");
       kit.openDialog("doc-page-setup-dialog");
       const paperSelect = byId("doc-ps-paper");
@@ -469,6 +507,55 @@
       const scope = !isHwp() && !pages && kit.val("doc-ps-apply-to") === "section" ? "section" : "whole";
       kit.closeDialog("doc-page-setup-dialog");
       const run = () => {
+        let extraChanged = false;
+        if (!isHwp() && !pages) {
+          const evenOdd = kit.checked("doc-ps-even-odd");
+          const firstDiff = kit.checked("doc-ps-first-diff");
+          if ((editor.dataset.eoEvenOdd === "true") !== evenOdd) {
+            if (evenOdd) editor.dataset.eoEvenOdd = "true";
+            else delete editor.dataset.eoEvenOdd;
+            extraChanged = true;
+          }
+          if ((editor.dataset.eoFirstPage === "true") !== firstDiff) {
+            if (firstDiff) editor.dataset.eoFirstPage = "true";
+            else delete editor.dataset.eoFirstPage;
+            extraChanged = true;
+          }
+          const horizontal = kit.checked("doc-ps-dir-horizontal");
+          if (!horizontal && editor.dataset.eoTextDirection !== "vertical") {
+            editor.dataset.eoTextDirection = "vertical";
+            extraChanged = true;
+          } else if (horizontal && editor.dataset.eoTextDirection) {
+            delete editor.dataset.eoTextDirection;
+            extraChanged = true;
+          }
+          const wantedCols = Math.max(1, Math.min(12, Math.round(Number(kit.val("doc-ps-cols")) || 1)));
+          const nowCols = Number.parseInt(editor.style.columnCount || "1", 10) || 1;
+          if (wantedCols !== nowCols && host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.setColumns) {
+            const current = host.__CONSORSOFFICE_DOC_WORD_COLUMNS__.columnsOf?.(editor) ?? { gap: 425, sep: false, narrow: "none" };
+            const ok = host.__CONSORSOFFICE_DOC_WORD_COLUMNS__.setColumns(
+              { editor, runs: { withUndo: (fn) => { fn(); return true; } } },
+              { count: wantedCols, gap: current.gap ?? 425, sep: current.sep === true, narrow: wantedCols === 2 ? current.narrow ?? "none" : "none" },
+            );
+            if (ok) extraChanged = true;
+          }
+          if (activeSectionIndex > 0) {
+            const wantedKind = kit.val("doc-ps-section-start");
+            if (["nextPage", "continuous", "evenPage", "oddPage"].includes(wantedKind)) {
+              let seen = 0;
+              for (const child of Array.from(editor.children || [])) {
+                if (!child.dataset?.eoSectionBreak) continue;
+                seen += 1;
+                if (seen !== activeSectionIndex) continue;
+                if (child.dataset.eoSectionBreak !== wantedKind) {
+                  child.dataset.eoSectionBreak = wantedKind;
+                  extraChanged = true;
+                }
+                break;
+              }
+            }
+          }
+        }
         const docMeta = host.__CONSORSOFFICE_SAVE_DOC_META__;
         const beforeMeta = editor.dataset.eoWordMeta ?? "";
         const meta = docMeta?.readWordMeta?.(beforeMeta) ?? {};
@@ -525,7 +612,7 @@
             metaChanged = true;
           }
         }
-        if (encode(setup) === editor.dataset.eoPage && !metaChanged) return { changed: false };
+        if (encode(setup) === editor.dataset.eoPage && !metaChanged && !extraChanged) return { changed: false };
         applyToEditor(editor, setup);
         return { changed: true };
       };
@@ -618,6 +705,14 @@
         byId("btn-doc-ps-view-options")?.addEventListener("click", () => {
           kit.closeDialog("doc-page-setup-dialog");
           document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="doc-options"]')?.click();
+        });
+        byId("btn-doc-ps-border")?.addEventListener("click", () => {
+          kit.closeDialog("doc-page-setup-dialog");
+          document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="layout-page-border"]')?.click();
+        });
+        byId("btn-doc-ps-linenum")?.addEventListener("click", () => {
+          kit.closeDialog("doc-page-setup-dialog");
+          document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="layout-linenumbers"]')?.click();
         });
         // A field cannot go below zero or past the engine's bound (the reference clamps the minimum on `change`).
         const max = round1(MAX_TWIPS / TWIPS_PER_MM);

@@ -234,9 +234,9 @@ test("the Word dialog has 여러 페이지 and 제본용 여백: 여백 미러 a
   assert.equal(h.field("multi").value, "0");
   assert.equal(h.field("gutter-pos").value, "0");
   assert.equal(h.field("gutter").value, "0.0");
-  assert.equal(h.field("left-label").textContent, "왼쪽");
+  assert.equal(h.field("left-label").textContent, "왼쪽(L):");
   h.type("multi", 1);
-  assert.deepEqual([h.field("left-label").textContent, h.field("right-label").textContent, h.field("gutter-pos").disabled], ["안쪽", "바깥쪽", true]);
+  assert.deepEqual([h.field("left-label").textContent, h.field("right-label").textContent, h.field("gutter-pos").disabled], ["안쪽:", "바깥쪽:", true]);
   h.type("gutter", 10);
   h.document.getElementById("btn-doc-ps-apply").click();
   await flushAsyncTurns(4);

@@ -256,6 +256,24 @@
     const watermark = noControls(raw.watermark, false).trim().slice(0, MAX_WATERMARK_CHARS);
     if (watermark) meta.watermark = watermark;
     if (DOC_LANGUAGES.includes(raw.language)) meta.language = raw.language;
+    const rawStyle = raw.watermarkStyle;
+    if (rawStyle && typeof rawStyle === "object") {
+      const style = { kind: rawStyle.kind === "picture" ? "picture" : "text" };
+      style.language = rawStyle.language === "en" ? "en" : "ko";
+      const font = noControls(rawStyle.font, false).trim().slice(0, 64);
+      style.font = ["맑은 고딕", "바탕", "돋움", "Arial"].includes(font) ? font : "맑은 고딕";
+      style.size = ["36", "48", "60", "72", "96"].includes(String(rawStyle.size ?? "")) ? String(rawStyle.size) : "60";
+      style.color = /^#[0-9a-f]{6}$/i.test(String(rawStyle.color || "")) ? String(rawStyle.color).toLowerCase() : "#808080";
+      style.layout = rawStyle.layout === "diagonal" ? "diagonal" : "horizontal";
+      style.translucent = rawStyle.translucent === true;
+      style.scale = ["50", "100", "150", "200"].includes(String(rawStyle.scale ?? "")) ? String(rawStyle.scale) : "100";
+      style.washout = rawStyle.washout !== false;
+      meta.watermarkStyle = style;
+    }
+    const rawPicture = raw.watermarkPicture;
+    if (rawPicture && typeof rawPicture === "object" && /^img\d+$/.test(String(rawPicture.id ?? ""))) {
+      meta.watermarkPicture = { id: String(rawPicture.id) };
+    }
     const hy = raw.hyphenation;
     if (hy && hy.auto === true) {
       const cleanHy = { auto: true, caps: hy.caps !== false };

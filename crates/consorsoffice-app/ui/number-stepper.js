@@ -90,14 +90,26 @@
     }
   }
 
+  function nextElement(node) {
+    if (node.nextElementSibling !== undefined) return node.nextElementSibling;
+    const siblings = node.parentNode?.children;
+    if (!siblings) return null;
+    const index = Array.prototype.indexOf.call(siblings, node);
+    return index >= 0 ? siblings[index + 1] ?? null : null;
+  }
+
   function wrapNumberInput(document, input) {
     if (ENHANCED.has(input) || input.closest?.(".eo-stepper") || input.dataset?.nativeNumber === "true") return;
     ENHANCED.add(input);
 
+    const unitInside = input.getAttribute?.("data-unit-inside") === "true" || input.dataset?.unitInside === "true";
+    const after = unitInside ? nextElement(input) : null;
+    const unit = after?.classList?.contains("dialog-unit") ? after : null;
     const frame = makeNode(document, "span", `eo-stepper ${input.className}`.trim());
     input.parentNode.insertBefore(frame, input);
     frame.appendChild(input);
     input.classList.add("eo-stepper-input");
+    if (unit) frame.appendChild(unit);
 
     const label = resolveFieldLabel(document, input);
     const column = makeNode(document, "span", "eo-stepper-buttons");
@@ -133,5 +145,5 @@
     for (const input of targets) wrapNumberInput(document, input);
   }
 
-  host.__CONSORSOFFICE_NUMBER_STEPPER__ = { enhanceNumberFields, stepField };
+  host.__CONSORSOFFICE_NUMBER_STEPPER__ = { enhanceNumberFields, enhanceNumberField: wrapNumberInput, stepField };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

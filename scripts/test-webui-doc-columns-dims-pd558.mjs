@@ -175,3 +175,51 @@ test("the table dimensions survive a section block's save and open data attribut
   assert.equal(block.dataset.eoColWidths, undefined, "returning to two columns clears the table dimensions");
   assert.equal(block.dataset.eoColColumns, undefined);
 });
+
+test("width and gap boxes show mm inside the stepper box and step from the buttons beside it", async () => {
+  const h = await createRunHarness([p("가")]);
+  await run(h, "layout-columns");
+  setValue(h, "doc-col-count", "2");
+  const checkBox = (id) => {
+    const input = byId(h, id);
+    const box = input.parentNode;
+    assert.equal(box.classList.contains("eo-stepper"), true, id + " sits in the stepper box");
+    const children = Array.from(box.children);
+    const unit = children.find((el) => el.classList.contains("dialog-unit"));
+    assert.equal(unit?.textContent, "mm", id + " keeps mm in the box");
+    assert.equal(children.indexOf(unit), children.indexOf(input) + 1, id + " has mm right after the number");
+    const buttons = Array.from(box.querySelectorAll(".eo-stepper-button"));
+    assert.equal(buttons.length, 2, id + " has the two step buttons beside the box");
+    assert.equal(children[children.length - 1].classList.contains("eo-stepper-buttons"), true);
+    return { input, box, unit, buttons };
+  };
+  for (const id of ["doc-col-gap", "doc-col-w1", "doc-col-w2"]) checkBox(id);
+  const gap = checkBox("doc-col-gap");
+  gap.input.value = "7";
+  h.userClick(gap.buttons[0]);
+  assert.equal(gap.input.value, "7.1", "the gap steps by 0.1");
+  h.userClick(gap.buttons[1]);
+  assert.equal(gap.input.value, "7", "and back");
+  assert.equal(gap.input.value, "7", "the unit is not part of the number");
+  const w1 = checkBox("doc-col-w1");
+  w1.input.value = "40";
+  h.userClick(w1.buttons[0]);
+  assert.equal(w1.input.value, "40.5", "the width steps by 0.5");
+
+  setValue(h, "doc-col-count", "3");
+  for (const id of ["doc-col-width-1", "doc-col-spacing-1", "doc-col-width-3", "doc-col-spacing-3"]) checkBox(id);
+  const width = checkBox("doc-col-width-1");
+  width.input.value = "40";
+  h.userClick(width.buttons[0]);
+  assert.equal(width.input.value, "40.5", "a table width row steps by 0.5");
+  const spacing = checkBox("doc-col-spacing-1");
+  spacing.input.value = "7";
+  const seen = [];
+  for (const type of ["input", "change"]) spacing.input.addEventListener(type, () => seen.push(type));
+  h.userClick(spacing.buttons[0]);
+  assert.equal(spacing.input.value, "7.1", "a table gap row steps by 0.1 and tells the dialog");
+  assert.deepEqual(seen, ["input", "change"]);
+  spacing.input.value = "999";
+  h.userClick(spacing.buttons[1]);
+  assert.equal(spacing.input.value, "88.1", "the step stays within the gap bound");
+});

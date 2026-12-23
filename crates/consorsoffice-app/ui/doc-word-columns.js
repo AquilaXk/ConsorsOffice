@@ -284,9 +284,10 @@
       w.id = "doc-col-width-" + i;
       w.className = "dialog-input";
       w.type = "number";
-      w.min = String(MIN_WIDTH_MM);
-      w.max = String(MAX_WIDTH_MM);
-      w.step = "0.5";
+      w.setAttribute("min", String(MIN_WIDTH_MM));
+      w.setAttribute("max", String(MAX_WIDTH_MM));
+      w.setAttribute("step", "0.5");
+      w.setAttribute("data-unit-inside", "true");
       w.setAttribute("aria-label", i + "열 너비");
       const wUnit = doc.createElement("span");
       wUnit.className = "dialog-unit";
@@ -301,9 +302,10 @@
       g.id = "doc-col-spacing-" + i;
       g.className = "dialog-input";
       g.type = "number";
-      g.min = String(DIM_MIN_SPACING_MM);
-      g.max = String(DIM_MAX_SPACING_MM);
-      g.step = "0.1";
+      g.setAttribute("min", String(DIM_MIN_SPACING_MM));
+      g.setAttribute("max", String(DIM_MAX_SPACING_MM));
+      g.setAttribute("step", "0.1");
+      g.setAttribute("data-unit-inside", "true");
       g.setAttribute("aria-label", i + "열 간격");
       const gUnit = doc.createElement("span");
       gUnit.className = "dialog-unit";
@@ -315,6 +317,9 @@
       tr.appendChild(wCell);
       tr.appendChild(gCell);
       body.appendChild(tr);
+      const stepper = host.__CONSORSOFFICE_NUMBER_STEPPER__;
+      stepper?.enhanceNumberField?.(doc, w);
+      stepper?.enhanceNumberField?.(doc, g);
     }
     return Array.from(body.children);
   }

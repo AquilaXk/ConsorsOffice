@@ -374,7 +374,31 @@
 #doc-col-dims-table td { padding: var(--space-1) 0; }
 #doc-col-dims-table td.doc-col-dim-index { width: 24px; padding-right: var(--space-2); color: var(--ui-text-secondary); text-align: right; }
 .doc-col-dim-cell { display: flex; align-items: center; gap: var(--space-1); }
-#doc-col-dims-table .dialog-input { width: 72px; }
+#doc-col-dims-table .doc-col-dim-cell > .eo-stepper { width: 84px; }
+/* Width and gap boxes of the 단 dialog put mm inside the box and keep the stepper column beside it, like the font size box. */
+#doc-columns-dialog .eo-stepper:has(> .dialog-unit) {
+  grid-template-columns: minmax(0, 1fr) auto var(--stepper-width);
+  width: 84px;
+  border-color: var(--color-border-input);
+}
+#doc-columns-dialog .eo-stepper:has(> .dialog-unit):focus-within { border-color: var(--color-focus-border); }
+#doc-columns-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
+#doc-columns-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-input {
+  padding-inline: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+#doc-columns-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit {
+  grid-area: 1 / 2;
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-2) 0 0;
+  font-size: var(--control-font-size);
+  color: var(--ui-text-secondary);
+  white-space: nowrap;
+  pointer-events: none;
+}
 /* Table of contents dialog (doc-toc.js): the status line has the find dialog's metrics. */
 #doc-toc-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; } /* the open level list reaches below the short dialog */
 #doc-paste-special-dialog { overflow: visible; } /* the format list reaches below the short dialog (PD-563) */

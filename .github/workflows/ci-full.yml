@@ -533,6 +533,20 @@ jobs:
             exit 1
           fi
 
+      - name: Launch smoke the packaged .app (normal launch and bounded termination, PD-682)
+        id: macos-launch-smoke
+        if: steps.paths.outputs.run == 'true' && vars.MACOS_SMOKE != 'off'
+        run: node scripts/verify-macos-launch.mjs target/release/bundle/macos/ConsorsOffice.app --log-dir artifacts/macos-launch-smoke
+
+      - name: Upload the macOS launch smoke logs on failure
+        if: steps.paths.outputs.run == 'true' && failure() && steps.macos-launch-smoke.outcome == 'failure'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-macos-launch-smoke-logs-ci
+          path: artifacts/macos-launch-smoke/
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Upload .dmg for review
         if: steps.paths.outputs.run == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

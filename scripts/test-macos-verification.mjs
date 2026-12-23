@@ -682,11 +682,6 @@ test("the hard gate fails when qlmanage renders no valid PNG or times out", () =
   }
 });
 
-test("the verify-quicklook runtime hard gate decision is recorded (PD-683)", () => {
-  const policy = read("docs/policy-decisions.md");
-  const at = policy.indexOf("## PD-683:");
-  assert.ok(at > 0, "PD-683 is recorded in the policy decisions");
-  assert.equal(policy.indexOf("## PD-683:"), policy.lastIndexOf("## PD-683:"), "PD-683 is unique");
 test("bounded command capture kills a hanging child and reports a clear timeout", () => {
   const timedOut = capture(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], 100);
   assert.equal(timedOut.timedOut, true);
@@ -751,7 +746,7 @@ test("the macOS verifiers enforce Developer ID authority, stapling and Gatekeepe
   assert.match(quicklookVerifier, /import \{ checkDeveloperIdSignature \} from "\.\/macos-signing\.mjs"/);
   assert.match(quicklookVerifier, /--require-developer-id/);
   assert.match(quicklookVerifier, /checkDeveloperIdSignature\(details\.stdout \+ details\.stderr, \{ teamId, requireRuntime: true \}\)/);
-  assert.match(quicklookVerifier, /codesign", \["--verify", "--strict", appex\]/);
+  assert.match(quicklookVerifier, /codesign", \["--verify", "--deep", "--strict", appex\]/);
   assert.match(signing, /security/);
   assert.match(signing, /notarytool/);
   assert.match(signing, /stapler/);
@@ -789,11 +784,11 @@ test("the signing hold and the wired Developer ID steps are recorded in the poli
   assert.match(read("docs/architecture.md"), /PD-692/);
 });
 
-test("the verify-quicklook runtime hard gate decision is recorded (PD-682)", () => {
+test("the verify-quicklook runtime hard gate decision is recorded (PD-683)", () => {
   const policy = read("docs/policy-decisions.md");
-  const at = policy.indexOf("## PD-682:");
-  assert.ok(at > 0, "PD-682 is recorded in the policy decisions");
-  assert.equal(policy.indexOf("## PD-682:"), policy.lastIndexOf("## PD-682:"), "PD-682 is unique");
+  const at = policy.indexOf("## PD-683:");
+  assert.ok(at > 0, "PD-683 is recorded in the policy decisions");
+  assert.equal(policy.indexOf("## PD-683:"), policy.lastIndexOf("## PD-683:"), "PD-683 is unique");
   const section = policy.slice(at);
   for (const token of [
     "verify-quicklook",

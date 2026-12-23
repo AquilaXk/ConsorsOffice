@@ -65,6 +65,7 @@ export const GUARD_TESTS = [
   "test-release-public-guard.mjs",
   "test-release-serve-rule.mjs",
   "test-release-timing-report.mjs",
+  "test-repo-json-guard.mjs",
   "test-retry-on-download-failure.mjs",
   "test-rhwp-bump-check.mjs",
   "test-rust-toolchain-pin.mjs",

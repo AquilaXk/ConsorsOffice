@@ -5,6 +5,7 @@
   // the reference dialog measurements so every combo entry and preview uses the same shapes in both themes.
 
   const NS = "http://www.w3.org/2000/svg";
+  const ROOT_ATTRIBUTES = new Set(["viewBox", "role", "aria-label", "xmlns"]);
   const svg = (w, h, body, label) => '<svg xmlns="' + NS + '" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + label + '">' + body + "</svg>";
   const line = (x1, x2, y, stroke, dash, cap) => '<line x1="' + x1 + '" y1="' + y + '" x2="' + x2 + '" y2="' + y + '" stroke="currentColor" stroke-width="' + stroke + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + (cap ? ' stroke-linecap="' + cap + '"' : "") + "/>";
   const band = (y, h, extra) => '<rect x="10.5" y="' + y + '" width="104" height="' + h + '" fill="currentColor"' + (extra ? " " + extra : "") + "/>";
@@ -314,11 +315,12 @@
         continue;
       }
       if (!stack[0].__root) {
-        // first tag is the svg root
-        ["viewBox", "role", "aria-label", "xmlns"].forEach((name) => {
-          const m = new RegExp(name + '="([^"]*)"').exec(attrs);
-          if (m) root.setAttribute(name, m[1]);
-        });
+        // first tag is the svg root; copy only the fixed root attributes our markup emits
+        const rootAttrs = /([\w:-]+)="([^"]*)"/g;
+        let rm;
+        while ((rm = rootAttrs.exec(attrs))) {
+          if (ROOT_ATTRIBUTES.has(rm[1])) root.setAttribute(rm[1], rm[2]);
+        }
         root.__root = true;
         continue;
       }

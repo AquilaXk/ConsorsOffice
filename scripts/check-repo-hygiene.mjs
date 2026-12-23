@@ -608,6 +608,14 @@ for (const file of files) {
       errors.push(`JavaScript syntax check failed in ${rel}: ${stderr}`);
     }
   }
+
+  if (rel.endsWith(".json")) {
+    try {
+      JSON.parse(content);
+    } catch (err) {
+      errors.push(`JSON syntax check failed in ${rel}: ${err.message}`);
+    }
+  }
 }
 
 const FORBIDDEN_UI_GATE_PHRASES = [

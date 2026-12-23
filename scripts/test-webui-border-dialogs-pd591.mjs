@@ -32,6 +32,20 @@ test("border icon sets expose the reference counts and draw SVGs", async () => {
     assert.match(bs.markup(set, value), /<svg[^>]+viewBox=/, set + " " + value);
   }
   assert.match(bs.edgeIcon("du"), /<line/);
+  const root = bs.elementFromMarkup(
+    h.document,
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 20" role="img" aria-label="샘플" data-extra="ignored"><line x1="1" y1="2" x2="3" y2="4"/></svg>',
+  );
+  assert.equal(root.getAttribute("viewBox"), "0 0 10 20");
+  assert.equal(root.getAttribute("role"), "img");
+  assert.equal(root.getAttribute("aria-label"), "샘플");
+  assert.equal(root.getAttribute("xmlns"), "http://www.w3.org/2000/svg");
+  assert.equal(root.getAttribute("data-extra"), null);
+  assert.equal(root.firstChild.tagName.toLowerCase(), "line");
+  const generated = bs.elementFromMarkup(h.document, bs.markup("doc", "wave"));
+  assert.equal(generated.getAttribute("viewBox"), "0 0 125 20");
+  assert.equal(generated.getAttribute("role"), "img");
+  assert.equal(generated.getAttribute("aria-label"), "선 스타일");
 });
 
 test("paragraph option window keeps separate side gaps and applies them to the four borders", async () => {

@@ -1,8 +1,8 @@
 diff --git a/src/renderer/style_resolver.rs b/src/renderer/style_resolver.rs
-index 1adeae1a..8211ec1a 100644
+index 4d6409acd2..86e5159a84 100644
 --- a/src/renderer/style_resolver.rs
 +++ b/src/renderer/style_resolver.rs
-@@ -89,7 +89,8 @@ pub(crate) fn try_resolve_styles_for_document<S: storage::Storage>(
+@@ -147,7 +147,8 @@ pub(crate) fn try_resolve_styles_for_document<S: storage::Storage>(
          styles.page_number_font_is_hft = false;
      }
      if document.provenance.format == crate::model::provenance::SourceFormat::Hwp5 {

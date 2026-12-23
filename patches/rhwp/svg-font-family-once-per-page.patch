@@ -1,10 +1,11 @@
 diff --git a/src/renderer/svg.rs b/src/renderer/svg.rs
+index 01e6957ddf..a03203e19f 100644
 --- a/src/renderer/svg.rs
 +++ b/src/renderer/svg.rs
-@@ -33,6 +33,77 @@ mod italic_fonts;
- mod pua_glyph;
- mod stroke_pattern;
- 
+@@ -95,6 +95,76 @@ fn implicit_symbol_svg(
+         }
+     }
+ }
 +/// A page repeats the same long `font-family` list on thousands of `<text>` elements (the lists are most of the
 +/// bytes of the page). The list most texts of the page share is written once on the root `<svg>` (an inherited
 +/// presentation attribute) and those texts drop their copy; the texts with another list keep theirs.
@@ -75,11 +76,10 @@ diff --git a/src/renderer/svg.rs b/src/renderer/svg.rs
 +    out.push_str(&svg[copied..]);
 +    Some(out)
 +}
-+
+ 
  /// Hanyang-PUA 옛한글 코드포인트를 KS X 1026-1:2007 자모 시퀀스로 확장.
  /// PUA 가 없으면 원본 문자열 그대로 반환 (allocation 없음).
- fn expand_pua_old_hangul(text: &str) -> String {
-@@ -3443,6 +3514,13 @@ impl Renderer for SvgRenderer {
+@@ -3674,6 +3744,13 @@ impl Renderer for SvgRenderer {
              }
          }
          self.output.push_str("</svg>\n");

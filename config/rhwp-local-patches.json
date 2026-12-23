@@ -1,31 +1,9 @@
 {
   "schemaVersion": 1,
   "files": {
-    "src/document_core/canvas_metric_requests.rs": {
-      "base": "31124f94815829ebdc0dc646c33e4e6d09571c9b",
-      "patched": "dd70b86bef06444980d80cf56c3825da8b4a9646",
-      "patches": [
-        {
-          "id": "PD-530",
-          "file": "patches/rhwp/canvas-metric-ticket.patch",
-          "summary": "canvas metric tickets: the request number is kept on the document instead of the metrics session, survives a font generation change, blank document or file reopen, and is refused above the JavaScript safe integer limit, so old metric replies cannot match a new request"
-        }
-      ]
-    },
-    "src/document_core/canvas_metrics.rs": {
-      "base": "a4aea097c32e80e774662250963a99ebee9db58f",
-      "patched": "6c5273a47d0d5328e59ba05a605be6f703d79de7",
-      "patches": [
-        {
-          "id": "PD-530",
-          "file": "patches/rhwp/canvas-metric-ticket.patch",
-          "summary": "canvas metric tickets: the per-session request counter is removed; the document keeps the last issued ticket"
-        }
-      ]
-    },
     "src/document_core/commands/compose_controls.rs": {
-      "base": "7262bf15fe0c24e8cd7aeb81c0ed420bd4b5d516",
-      "patched": "7f9c18ee0bc45cfcbec049eb02004d3782c7ffb9",
+      "base": "13defc7f0a798c325b4d451eb81e849c0c58db33",
+      "patched": "f2ac4c3d645b15460178c79ee74ebe2296933436",
       "patches": [
         {
           "id": "PD-459",
@@ -34,20 +12,9 @@
         }
       ]
     },
-    "src/document_core/commands/document.rs": {
-      "base": "dd3e6cc5e9677d1fa6bdaba9f1941562326d40c3",
-      "patched": "07a6f47e92a35c3f4d54140a6e2de3e7b6cf5acd",
-      "patches": [
-        {
-          "id": "PD-530",
-          "file": "patches/rhwp/canvas-metric-ticket.patch",
-          "summary": "canvas metric tickets: load_bytes carries the document's last ticket into the replacement document and a fresh document starts at zero"
-        }
-      ]
-    },
     "src/document_core/commands/section_ops.rs": {
-      "base": "67445b319958a457a773c74b901cca353292db37",
-      "patched": "8f8e1eba163b13ff069c6b52497756abf3d92f70",
+      "base": "31203c0fac18f338e623da85e291444d818ab54d",
+      "patched": "8691112aeb1417ca86255ba28e9fd512c82b8bad",
       "patches": [
         {
           "id": "PD-459",
@@ -57,8 +24,8 @@
       ]
     },
     "src/document_core/commands/text_editing.rs": {
-      "base": "a11a5300c59e14eac0739e119200eb00cb17a701",
-      "patched": "ea935bdd8d194121bb46d35c559176b4b0d825a9",
+      "base": "63083d4a9737ec15ea5c855408c340d0e63ce6b1",
+      "patched": "f716221ca03527b03a37488b25598ff0e7dab10b",
       "patches": [
         {
           "id": "PD-447",
@@ -67,20 +34,9 @@
         }
       ]
     },
-    "src/document_core/mod.rs": {
-      "base": "d47217e2d551430b224074c00903d2fc5d467cf8",
-      "patched": "d50b7ac661f6808e31d3a436370ffd1614709710",
-      "patches": [
-        {
-          "id": "PD-530",
-          "file": "patches/rhwp/canvas-metric-ticket.patch",
-          "summary": "canvas metric tickets: DocumentCore stores the last issued canvas metric ticket outside the replaceable metrics session"
-        }
-      ]
-    },
     "src/document_core/queries/field_query.rs": {
-      "base": "65cc7efb105a889c362d87c97566aeb32efb9d89",
-      "patched": "c1b0f908ec0d4e008a843c2716c9e2e5a8e27b1a",
+      "base": "da9e525a816c2fbcd58adfbb7cf00048b07d7cc6",
+      "patched": "1effa649ff0e329e4323a833edaed70cb3eff73e",
       "patches": [
         {
           "id": "PD-447",
@@ -90,8 +46,8 @@
       ]
     },
     "src/document_core/queries/rendering.rs": {
-      "base": "9328c58cb0fca770764d396f56bee0dcec0ddfde",
-      "patched": "bfefffd1df333c5ce7fc4cf748c0273a66df7281",
+      "base": "94c2ebe6f726a018e908382808ff6e603aeecd6d",
+      "patched": "16b15030b3f757b93a6634d2def191b45e627bac",
       "patches": [
         {
           "id": "PD-447",
@@ -101,8 +57,8 @@
       ]
     },
     "src/renderer/height_measurer.rs": {
-      "base": "603613e7b167c5002812366cc01287030fcb2c4e",
-      "patched": "6a4acd0fab99ef2ff013c19222df1345e6e6766b",
+      "base": "9ba89073d0d5d1f11cf2f82d85f7b334e2894676",
+      "patched": "f10946a45b9e753294c9a3428543990ef94c348d",
       "patches": [
         {
           "id": "PD-528",
@@ -112,8 +68,8 @@
       ]
     },
     "src/renderer/style_resolver.rs": {
-      "base": "1adeae1a9eaf05ff0090c9312d325dbb7cf8926a",
-      "patched": "8211ec1a756dbfa1365f40ceb0f4fb6435029a57",
+      "base": "4d6409acd20265489714bb94090083c606dfa722",
+      "patched": "86e5159a84d506d3cfd9b2947bf5415fda8ca2c2",
       "patches": [
         {
           "id": "PD-459",
@@ -123,8 +79,8 @@
       ]
     },
     "src/renderer/svg.rs": {
-      "base": "f2d75f21dc3e87e35596bc8c25923e2795e87e0e",
-      "patched": "5025fe9083782e704bed2e66d90443355aeb9177",
+      "base": "01e6957ddf48276c41e26fbc4025194c0d5abe5b",
+      "patched": "a03203e19f6f93472a1847f311ad18adaa51f128",
       "patches": [
         {
           "id": "PD-403",
@@ -134,8 +90,8 @@
       ]
     },
     "src/wasm_api.rs": {
-      "base": "80882ecd1d5a18b244298ada1a545298689d43da",
-      "patched": "4b49a2bfb467c5f79c270840c5852298df329f55",
+      "base": "616e284523492050152e54dc84a8e1c3919539a7",
+      "patched": "7f2511289f4501d58f48b89f99b5c18ae922e12f",
       "patches": [
         {
           "id": "PD-447",

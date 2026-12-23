@@ -1,11 +1,11 @@
 diff --git a/src/document_core/queries/rendering.rs b/src/document_core/queries/rendering.rs
-index 9328c58c..bfefffd1 100644
+index 94c2ebe6f7..16b15030b3 100644
 --- a/src/document_core/queries/rendering.rs
 +++ b/src/document_core/queries/rendering.rs
-@@ -3536,6 +3536,11 @@ impl DocumentCore {
-             .get(section_idx)
+@@ -3992,6 +3992,11 @@ impl DocumentCore {
              .and_then(|section| section.section_def.cell_grid());
          self.apply_section_def_json(section_idx, json)?;
+         Self::renumber_objects_for_section_def(&mut self.document, json);
 +        // 개요 번호 정의는 `createNumbering`으로 막 만들었을 수 있다. 번호 정의 해소본과 번호 글자는 스타일을 다시
 +        // 해소할 때 이 구역의 개요 번호 정의로 다시 정해지므로, 바뀐 모양이 그대로 화면에 나오도록 여기서 다시 해소한다.
 +        if json.contains("\"outlineNumberingId\"") {

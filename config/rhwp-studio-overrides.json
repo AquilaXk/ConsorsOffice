@@ -1,24 +1,24 @@
 {
   "schemaVersion": 1,
   "upstream": {
-    "version": "0.9.1",
-    "commit": "981ce66b4183b13c1a3b5907e04a8969c8c42034",
+    "version": "0.9.3",
+    "commit": "d29161a12171a8dab4982089752b25414fd2bd4f",
     "counterparts": {
-      "main": "34bb7038bdbe4fcd51d8781e677575ef1f3b7515228c7c0a1c98fb29ca3455e6",
-      "core/font-loader": "3c503a5328954fb1fdf2fbc1649e75b920c3252e9212c978053aa55087a66814",
-      "command/print-pages": "b16aa902f12c9227d669f98cb4c2695e0d10056f57ba5de449510d94472801ce",
+      "main": "ffa0367765442bf9c279b8b1e2d1c8a2b2a5af0f4d22c8a62aa98b0e91abe082",
+      "core/font-loader": "2cab67e24a6535a8d1c2aa65330792ee4102be6c1f8f19da7f2773ec6b56c011",
+      "command/print-pages": "ecf68c2157f11af4dfe9740f395344725700a0a559feff90cd8bdc861cc24b02",
       "core/pdf-open": "061c4a0fbba3d6906cf7faf2d7b91d35664c5a2949923eeb4ac6be4a2185666e",
-      "command/shortcut-map": "79717567371e1de04d84b247089419a1f0210492c6c3323e24888b6b6b2f4593",
-      "embed/protocol": "c8e119df02c9d466f54547d26bda1ee41cd35c8d2ecb1f580f90fab6a141bae5",
-      "embed/rpc-router": "b3e26d3784fa781580507622e2073cde772f6ac87912311127932a0566b56a7a",
-      "ui/toolbar": "c002d7d96f9dde577328f476ff9d23ebe436a33cf38602dc6ac6795896987467",
+      "command/shortcut-map": "45b8674d33c429ba1fd5db541d6ae34aaaf08b38e2e810d1023746dfae5c5180",
+      "embed/protocol": "247fce7fb155d9293dbdeb6a184014429e9bb6fdeae32784725c7b358333c62e",
+      "embed/rpc-router": "24d4c7234bf8b643237dcd86a3b8da64a6549ada4ee41a4504bb118de4f8e387",
+      "ui/toolbar": "0bba22daaf32d65b9048ba092b097d9c5098466a484dc40fa7b47ff6f849863b",
       "ui/zoom-dialog": "1d5c739d963f7de25266a4d1331a54319caaae21c829f4c71e6b9ef78b2d1a5a",
-      "ui/new-number-dialog": "c9c98a46c96d3f99a75eb0ddd9646ee499d53021455f2e359cccc0b666a270d7",
+      "ui/new-number-dialog": "3124f2c75ce5c0421b63d73c5ca99b5462694e5c8a01efa17e597b01e5e69c2e",
       "ui/table-create-dialog": "4323e99cabbbd1ecebbe11ccef6271fc6e43b7d639793cf1a9fca7e5f8fa903c",
       "ui/table-row-column-dialog": "ec668f46f9ee5faa6a5b81fb7131e900afe54bc702110b0d7afbbed886fc2479"
     },
     "assets": {
-      "index.html": "a97dfab2900f2ba54496430aba30dc930797b4a99078232a88364775ffec3cbb",
+      "index.html": "adf13d9e323cffacb384c7349fe45ecdb1ff0efc199ae1f9b4a0b2ec718ab8b2",
       "public/print.html": "930907863afbafcc76099d386f6a995bc6c69387cb56838b18e4cdaf6eea6b79",
       "public/theme-init.js": "5a3afcc0139187bfe509414cd60fde2a0dfea72fd72751c4e6e696cdc0f6c587",
       "public/locale-init.js": "633d47a6a53b2211cf816769f8c084b097c1b60b6ab263803d8610c0531539fa",
@@ -30,12 +30,12 @@
     {
       "id": "main",
       "strategy": "fork",
-      "reason": "Embed-only entry point: chrome profile fixed to embed, no ?url= loading, no autosave/recent/PWA/plugin/dev hooks, Canvas2D only, adds the createBlankDocument, verifyBytes, getPrintPages, getSaveProtection, clearSaveProtection, setDragOver, readParagraphRange, applyCopilotEdits, previewCopilotText, getSelectionStart, getCaretRect and refreshFileNameFields RPC handlers (getSelectionStart reports where a selection starts or the caret when there is none, read only; getCaretRect tells the shell Copilot pointer where the caret is, read only; getSaveProtection and clearSaveProtection tell the shell only whether the document was opened with a password or one was set; exportHwpProtected, exportHwpxProtected and verifyProtectedBytes use the password that 문서 암호 설정 asked for (src/embed/save-password.ts) without ever returning it; readParagraphRange, applyCopilotEdits and previewCopilotText serve the shell Copilot panel through src/embed/copilot-bridge.ts; refreshFileNameFields and completeHostSave update `%pat $F` file-name codes on save/Save As, PD-477) and forwards dirty-state, edit and tool:copilot toggle events to the host. Forwards the shell shortcut combos named in the frame URL (Ctrl+S/O/N/K/W) over the embed port, combo string only. The host owns open/save/new and PDF import (shell command import-pdf). The 파일 menu items are shell commands forwarded by name over the embed port (src/embed/shell-menu.ts), the shell theme is applied from the frame URL and from the setShellContext RPC. Registers the view:toolbar-labels command (src/ui/toolbar-labels.ts) and applies the stored choice at start, the tool:copilot command, and the table:cell-selection-enter command (src/command/cell-selection.ts) the native 표 menu sends, and rebinds the keys of the official menu pages (Ctrl+F10 for 문자표, Alt+Insert for 줄/칸 추가하기; src/command/official-shortcuts.ts), and hides its own menu row when the frame URL says nativeMenu=1 (the macOS desktop shell draws the one native bar). The shell's edit:undo/redo/cut/copy commands go to a focused dialog text field instead of the document (src/embed/text-field-edit.ts). Adds the enableHostFonts and hostFontsReply RPC handlers: the installed fonts reach the editor's host-font provider through the shell over the embed port (src/embed/host-fonts.ts). Registers the edit:cut command of src/command/safe-cut.ts over the editor's own, which deletes a text selection only after the system clipboard accepted it. Applies the Mac modifier symbols to the static chrome on macOS and suppresses the browser context menu on the menu bar, toolbars and status bar (src/embed/desktop-chrome.ts). Enhances style-bar and dialog select elements with the custom combo box (src/ui/custom-select.ts). Registers the page:page-number command (쪽 번호 매기기, src/command/page-number.ts over the engine's setPageNumberPosition) and the page:section-break command (구역 나누기, src/command/section-break.ts over splitSection), and passes the optional profile of getPageSvg on to the page renderer (PD-403). Registers the 날짜/시간 문자열·코드·형식 commands (src/command/date-time.ts over the local rhwp patch insertDateField, the date codes are written again when a document is opened, src/embed/open-pipeline.ts), the 개요 번호 모양 command (src/command/outline.ts over createNumbering and setSectionDef), the 정렬 command (src/command/sort.ts over the local rhwp patch permuteParagraphs) and the 가로·세로 눈금자 check commands (src/ui/rulers.ts), and takes over the Ctrl+K chord prefix with the official chords (PD-447). Registers the page:column-def-break command (쪽 ▸ 다단 설정 나누기, src/command/column-break.ts over the local rhwp patch insertColumnDefBreak), caret-scoped column settings commands (src/command/column-settings.ts over getColumnDefAt/setColumnDefAt, PD-477), and the file:change-password command (보안 ▸ 문서 암호 변경 및 해제, the dialog of src/embed/password-change-dialog.ts handed to createSavePassword) (PD-459). The rhwp 0.9 changes of the upstream entry point that are not taken over: the command error boundary, the side panel and AI panel, upstream WASM PDF import (PDF import routes through the ConsorsOffice shell instead), the document open session with abort signals, the declared font environment and local-font prompt, and the encrypted recovery drafts (the embed profile has none of these surfaces)."
+      "reason": "Embed-only entry point: chrome profile fixed to embed, no ?url= loading, no autosave/recent/PWA/plugin/dev hooks, Canvas2D only, adds the createBlankDocument, verifyBytes, getPrintPages, getSaveProtection, clearSaveProtection, setDragOver, readParagraphRange, applyCopilotEdits, previewCopilotText, getSelectionStart, getCaretRect and refreshFileNameFields RPC handlers (getSelectionStart reports where a selection starts or the caret when there is none, read only; getCaretRect tells the shell Copilot pointer where the caret is, read only; getSaveProtection and clearSaveProtection tell the shell only whether the document was opened with a password or one was set; exportHwpProtected, exportHwpxProtected and verifyProtectedBytes use the password that 문서 암호 설정 asked for (src/embed/save-password.ts) without ever returning it; readParagraphRange, applyCopilotEdits and previewCopilotText serve the shell Copilot panel through src/embed/copilot-bridge.ts; refreshFileNameFields and completeHostSave update `%pat $F` file-name codes on save/Save As, PD-477) and forwards dirty-state, edit and tool:copilot toggle events to the host. Forwards the shell shortcut combos named in the frame URL (Ctrl+S/O/N/K/W) over the embed port, combo string only. The host owns open/save/new and PDF import (shell command import-pdf). The 파일 menu items are shell commands forwarded by name over the embed port (src/embed/shell-menu.ts), the shell theme is applied from the frame URL and from the setShellContext RPC. Registers the view:toolbar-labels command (src/ui/toolbar-labels.ts) and applies the stored choice at start, the tool:copilot command, and the table:cell-selection-enter command (src/command/cell-selection.ts) the native 표 menu sends, and rebinds the keys of the official menu pages (Ctrl+F10 for 문자표, Alt+Insert for 줄/칸 추가하기; src/command/official-shortcuts.ts), and hides its own menu row when the frame URL says nativeMenu=1 (the macOS desktop shell draws the one native bar). The shell's edit:undo/redo/cut/copy commands go to a focused dialog text field instead of the document (src/embed/text-field-edit.ts). Adds the enableHostFonts and hostFontsReply RPC handlers: the installed fonts reach the editor's host-font provider through the shell over the embed port (src/embed/host-fonts.ts). Registers the edit:cut command of src/command/safe-cut.ts over the editor's own, which deletes a text selection only after the system clipboard accepted it. Applies the Mac modifier symbols to the static chrome on macOS and suppresses the browser context menu on the menu bar, toolbars and status bar (src/embed/desktop-chrome.ts). Enhances style-bar and dialog select elements with the custom combo box (src/ui/custom-select.ts). Registers the page:page-number command (쪽 번호 매기기, src/command/page-number.ts over the engine's setPageNumberPosition) and the page:section-break command (구역 나누기, src/command/section-break.ts over splitSection), and passes the optional profile of getPageSvg on to the page renderer (PD-403). Registers the 날짜/시간 문자열·코드·형식 commands (src/command/date-time.ts over the local rhwp patch insertDateField, the date codes are written again when a document is opened, src/embed/open-pipeline.ts), the 개요 번호 모양 command (src/command/outline.ts over createNumbering and setSectionDef), the 정렬 command (src/command/sort.ts over the local rhwp patch permuteParagraphs) and the 가로·세로 눈금자 check commands (src/ui/rulers.ts), and takes over the Ctrl+K chord prefix with the official chords (PD-447). Registers the page:column-def-break command (쪽 ▸ 다단 설정 나누기, src/command/column-break.ts over the local rhwp patch insertColumnDefBreak), caret-scoped column settings commands (src/command/column-settings.ts over getColumnDefAt/setColumnDefAt, PD-477), and the file:change-password command (보안 ▸ 문서 암호 변경 및 해제, the dialog of src/embed/password-change-dialog.ts handed to createSavePassword) (PD-459). The rhwp 0.9 changes of the upstream entry point that are not taken over: the command error boundary, the side panel and AI panel, upstream WASM PDF import (PDF import routes through the ConsorsOffice shell instead), the document open session with abort signals, the declared font environment and local-font prompt, and the encrypted recovery drafts (the embed profile has none of these surfaces). The rhwp 0.9.3 desktop host transport, viewport document session, memo markers and host password-save contract are not taken over; the embed profile keeps its own save-password RPCs."
     },
     {
       "id": "core/font-loader",
       "strategy": "fork",
-      "reason": "Registers fonts only through FontFace (no injected style element), only requests the OFL fonts bundled in assets/fonts (CDN and non-shipped catalog entries are never fetched), filters authoring-blocked commercial families from REGISTERED_FONTS and OS font detection (src/core/font-authoring-policy.ts), and serves the nine static Pretendard catalog files from the one variable file with the weight descriptor pinned per catalog name (src/core/pretendard-variable.ts, PD-298). The rhwp 0.9 byte-fetch loader with its 5 second limit and the RHWP Old Hangul critical font are not taken over (that font is not bundled)."
+      "reason": "Registers fonts only through FontFace (no injected style element), only requests the OFL fonts bundled in assets/fonts (CDN and non-shipped catalog entries are never fetched), filters authoring-blocked commercial families from REGISTERED_FONTS and OS font detection (src/core/font-authoring-policy.ts), and serves the nine static Pretendard catalog files from the one variable file with the weight descriptor pinned per catalog name (src/core/pretendard-variable.ts, PD-298). The rhwp 0.9 byte-fetch loader with its 5 second limit and the RHWP Old Hangul critical font are not taken over (that font is not bundled). The rhwp 0.9.3 loadedPageFontBytes helper for the viewport session is not taken over."
     },
     {
       "id": "core/pdf-open",
@@ -45,27 +45,27 @@
     {
       "id": "command/print-pages",
       "strategy": "fork",
-      "reason": "Print styles are externalised: static rules in print.css, per-page @page rules in a constructed stylesheet, so no inline style element is created."
+      "reason": "Print styles are externalised: static rules in print.css, per-page @page rules in a constructed stylesheet, so no inline style element is created. The rhwp 0.9.3 memo print-option styles are not taken over."
     },
     {
       "id": "command/shortcut-map",
       "strategy": "extension",
-      "reason": "Normalizes modified KeyA..KeyZ shortcuts (Ctrl/Cmd/Alt) from physical KeyboardEvent.code when a non-ASCII IME such as Korean 2-beolsik reports Jamo or Process while not composing."
+      "reason": "Normalizes modified KeyA..KeyZ shortcuts (Ctrl/Cmd/Alt) from physical KeyboardEvent.code when a non-ASCII IME such as Korean 2-beolsik reports Jamo or Process while not composing. The rhwp 0.9.3 KeyS code entry for file:save is not taken over; physical KeyA..KeyZ normalization covers IME input."
     },
     {
       "id": "embed/protocol",
       "strategy": "fork",
-      "reason": "Does not advertise plugin-loader-v1 and hwpctrl-v1 (not bundled); adds blank-document-v1, verify-bytes-v1, shell-context-v1, print-pages-v1, save-protection-v1, save-password-v1, host-fonts-v1, drag-over-v1, copilot-v1, selection-start-v1, caret-rect-v1 and refresh-filename-fields-v1."
+      "reason": "Does not advertise plugin-loader-v1 and hwpctrl-v1 (not bundled); adds blank-document-v1, verify-bytes-v1, shell-context-v1, print-pages-v1, save-protection-v1, save-password-v1, host-fonts-v1, drag-over-v1, copilot-v1, selection-start-v1, caret-rect-v1 and refresh-filename-fields-v1. The rhwp 0.9.3 password-save-v1 capability is not advertised; the embed profile uses save-password-v1."
     },
     {
       "id": "embed/rpc-router",
       "strategy": "fork",
-      "reason": "Takes over the optional profile argument of getPageSvg (rhwp 0.9) but not its getCommandErrorState method. Removes the plugin.* RPC methods and adds createBlankDocument, verifyBytes, setShellContext, getPrintPages, getSaveProtection, clearSaveProtection, exportHwpProtected, exportHwpxProtected, verifyProtectedBytes, enableHostFonts, hostFontsReply, setDragOver, readParagraphRange, applyCopilotEdits, previewCopilotText, getSelectionStart, getCaretRect and refreshFileNameFields."
+      "reason": "Takes over the optional profile argument of getPageSvg (rhwp 0.9) but not its getCommandErrorState method. Removes the plugin.* RPC methods and adds createBlankDocument, verifyBytes, setShellContext, getPrintPages, getSaveProtection, clearSaveProtection, exportHwpProtected, exportHwpxProtected, verifyProtectedBytes, enableHostFonts, hostFontsReply, setDragOver, readParagraphRange, applyCopilotEdits, previewCopilotText, getSelectionStart, getCaretRect and refreshFileNameFields. The rhwp 0.9.3 password-save host methods (getSaveProtectionState, exportPasswordProtectedDocument, acknowledgeHostSave) are not taken over."
     },
     {
       "id": "ui/toolbar",
       "strategy": "fork",
-      "reason": "Uses the reference app's custom-select combo boxes, shared color-picker palette and authoring font policy (src/ui/custom-select.ts, src/ui/color-picker.ts, src/ui/toolbar-popup.ts, src/core/font-authoring-policy.ts) for style, language, font, line-spacing, text color and highlight controls. The highlight palette sends highlight-pick and the button ends the continuous highlighter mode (rhwp 0.9); the font lists are not sorted by the editor's name order."
+      "reason": "Uses the reference app's custom-select combo boxes, shared color-picker palette and authoring font policy (src/ui/custom-select.ts, src/ui/color-picker.ts, src/ui/toolbar-popup.ts, src/core/font-authoring-policy.ts) for style, language, font, line-spacing, text color and highlight controls. The highlight palette sends highlight-pick and the button ends the continuous highlighter mode (rhwp 0.9); the font lists are not sorted by the editor's name order. The rhwp 0.9.3 style picker list and resolveFontSlotIds change are not taken over."
     },
     {
       "id": "ui/zoom-dialog",
@@ -75,7 +75,7 @@
     {
       "id": "ui/new-number-dialog",
       "strategy": "fork",
-      "reason": "Reference-aligned 새 번호로 시작 dialog geometry and controls (PD-609): 230×202 window, 번호 종류 heading and rule, 쪽 번호 radio, 시작 번호: box with stepper, and 취소→확인 50×24 footer."
+      "reason": "Reference-aligned 새 번호로 시작 dialog geometry and controls (PD-609): 230×202 window, 번호 종류 heading and rule, 쪽 번호 radio, 시작 번호: box with stepper, and 취소→확인 50×24 footer. The rhwp 0.9.3 table-cell path insertion is not taken over."
     },
     {
       "id": "ui/table-create-dialog",

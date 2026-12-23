@@ -3917,7 +3917,6 @@ export interface InitOutput {
     readonly hwpdocument_getDocumentFontSelectionPlan: (a: number) => [number, number];
     readonly hwpdocument_getDocumentInfo: (a: number) => [number, number];
     readonly hwpdocument_getDocumentSummary: (a: number) => [number, number];
-    readonly hwpdocument_getDpi: (a: number) => number;
     readonly hwpdocument_getEndnoteShape: (a: number, b: number) => [number, number, number, number];
     readonly hwpdocument_getEndnoteSourceAt: (a: number, b: number, c: number) => [number, number, number, number];
     readonly hwpdocument_getEquationProperties: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
@@ -4407,6 +4406,7 @@ export interface InitOutput {
     readonly resamplePrintBitmapRgba: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly resamplePrintFrameRgba: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly version: () => [number, number];
+    readonly hwpdocument_getDpi: (a: number) => number;
     readonly hwpdocument_prepareNativeOtfFonts: (a: number, b: any) => [number, number, number];
     readonly hwpdocument_renderViewportPageToCanvas: (a: number, b: number, c: any, d: number) => [number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;

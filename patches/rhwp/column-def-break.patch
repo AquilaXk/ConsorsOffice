@@ -1,5 +1,5 @@
 diff --git a/src/document_core/commands/section_ops.rs b/src/document_core/commands/section_ops.rs
-index 67445b31..8f8e1eba 100644
+index 31203c0fac..8691112aeb 100644
 --- a/src/document_core/commands/section_ops.rs
 +++ b/src/document_core/commands/section_ops.rs
 @@ -21,6 +21,8 @@ const SECTION_START_BREAK: u8 = 0x03;
@@ -11,7 +11,7 @@ index 67445b31..8f8e1eba 100644
  
  impl DocumentCore {
      /// 본문 캐럿 자리에서 구역을 나눈다. 돌려주는 `section`·`para`는 새 구역의 첫 문단이다.
-@@ -173,6 +175,236 @@ impl DocumentCore {
+@@ -177,6 +179,236 @@ impl DocumentCore {
          )))
      }
  
@@ -248,7 +248,7 @@ index 67445b31..8f8e1eba 100644
      /// `section_idx` 구역을 앞 구역에 합친다. 합친 문단은 앞 구역의 모양을 따른다.
      /// 돌려주는 `para`는 앞 구역에서 옮겨 온 첫 문단의 번호다.
      pub fn merge_section_native(&mut self, section_idx: usize) -> Result<String, HwpError> {
-@@ -311,6 +543,15 @@ fn unsupported_tail() -> HwpError {
+@@ -323,6 +555,15 @@ fn unsupported_tail() -> HwpError {
      )
  }
  

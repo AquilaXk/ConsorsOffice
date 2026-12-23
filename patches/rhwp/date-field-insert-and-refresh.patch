@@ -1,5 +1,5 @@
 diff --git a/src/document_core/queries/field_query.rs b/src/document_core/queries/field_query.rs
-index 65cc7efb..c1b0f908 100644
+index da9e525a81..1effa649ff 100644
 --- a/src/document_core/queries/field_query.rs
 +++ b/src/document_core/queries/field_query.rs
 @@ -4,11 +4,17 @@
@@ -21,7 +21,7 @@ index 65cc7efb..c1b0f908 100644
  /// 필드 위치 정보
  #[derive(Debug, Clone)]
  pub struct FieldLocation {
-@@ -337,6 +343,361 @@ impl DocumentCore {
+@@ -355,6 +361,361 @@ impl DocumentCore {
          ))
      }
  
@@ -382,8 +382,8 @@ index 65cc7efb..c1b0f908 100644
 +
      /// getFieldList: 모든 필드를 JSON 배열로 반환
      pub fn get_field_list_json(&self) -> String {
-         let fields = self.collect_all_fields();
-@@ -2364,6 +2725,130 @@ impl DocumentCore {
+         self.field_list_json(FieldPositions::FieldList)
+@@ -2506,6 +2867,130 @@ impl DocumentCore {
      }
  }
  

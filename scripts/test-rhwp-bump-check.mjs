@@ -552,12 +552,12 @@ test("candidate branch and worktree validation rejects main and unsafe paths", (
   );
 });
 
-test("real repository registers all 10 patches/rhwp/*.patch files with zero orphan patches", () => {
+test("real repository registers all 9 patches/rhwp/*.patch files with zero orphan patches", () => {
   const patches = loadRhwpPatches(REPO);
   assert.deepEqual(checkRhwpPatchRecord(REPO, patches), []);
   assert.deepEqual(checkRhwpPatchDirCoverage(REPO, patches), []);
   const unique = listUniquePatchEntries(patches);
-  assert.equal(unique.length, 10, "expected 10 unique rhwp local patches registered");
+  assert.equal(unique.length, 9, "expected 9 unique rhwp local patches registered");
 
   // Orphan patch detection fails closed.
   const tmpRoot = mkTmp("eo-orphan-patch-");
@@ -624,7 +624,7 @@ test("verifyBumpWorkflowContract passes on real repo and fails closed on auto-pu
 test("CLI --verify-workflow-local passes and --report-only --fail-on-candidate-failure fails closed on 0 HWP steps", () => {
   const localCheck = spawnSync(process.execPath, [CLI, "--verify-workflow-local"], { cwd: REPO, encoding: "utf8" });
   assert.equal(localCheck.status, 0, localCheck.stderr);
-  assert.match(localCheck.stdout, /10 registered patches/);
+  assert.match(localCheck.stdout, /9 registered patches/);
 
   const dir = mkTmp("eo-cli-report-");
   const probeJson = path.join(dir, "probe.json");

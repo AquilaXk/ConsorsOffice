@@ -5,8 +5,8 @@ material that is pinned, vendored or bundled, with the notices their licenses re
 
 ## rhwp (upstream submodule, MIT)
 
-Source: https://github.com/edwardkim/rhwp (pinned at the commit recorded in `config/rhwp-upstream.json`, version 0.9.1).
-It is consumed as the submodule `third_party/rhwp` (PD-076), unmodified except for the 10 local patches listed in `config/rhwp-local-patches.json` (PD-403, PD-447, PD-452, PD-459, PD-477, PD-528, PD-530): `patches/rhwp/svg-font-family-once-per-page.patch` (`src/renderer/svg.rs`, PD-403: hoists the most common font-family list onto the root page SVG element), `patches/rhwp/block-sort-permute.patch` (`src/document_core/commands/text_editing.rs`, PD-447: bounded paragraph and table-column permutation for block sort), `patches/rhwp/date-field-insert-and-refresh.patch` (`src/document_core/queries/field_query.rs`, PD-447, PD-452: date/time and file-name code field insertion/refresh and in-place paragraph character conversion), `patches/rhwp/outline-section-def-rebuild-styles.patch` (`src/document_core/queries/rendering.rs`, PD-447: re-resolves styles when `setSectionDef` sets `outlineNumberingId`), `patches/rhwp/wasm-api-date-field-block-sort.patch` (`src/wasm_api.rs`, PD-447, PD-452, PD-459, PD-477: WebAssembly exports for the added field, character-conversion, block-sort, column-def-break and caret column-definition functions), `patches/rhwp/char-overlap-size-steps.patch` (`src/document_core/commands/compose_controls.rs`, PD-459: extends character-overlap inner-size steps to `-8..+5`), `patches/rhwp/char-overlap-size-bounds.patch` (`src/renderer/style_resolver.rs`, PD-459: clamps rendered HWP 5.0 character-overlap inner size to `-8..+5`), `patches/rhwp/column-def-break.patch` (`src/document_core/commands/section_ops.rs`, PD-459, PD-477: adds `insert_column_def_break_native` for multi-column definition breaks and `get_column_def_at_native`/`set_column_def_at_native` for the column definition active at a paragraph), `patches/rhwp/canvas-metric-ticket.patch` (`src/document_core/canvas_metric_requests.rs`, `src/document_core/canvas_metrics.rs`, `src/document_core/commands/document.rs`, `src/document_core/mod.rs`, PD-530: keeps the canvas metric request ticket on the document across metric-session replacement, blank document and file reopen and refuses tickets above the JavaScript safe integer limit), and `patches/rhwp/height-measurer-frame-bounds.patch` (`src/renderer/height_measurer.rs`, PD-528: tolerates missing or extra frame-paragraph ledger slots and unmatched nested-table cells during table height measurement instead of indexing past the ledger or unwrapping a missing match). The patches are applied by `scripts/checkout-rhwp.mjs`, are covered by the same MIT license (Copyright (c) 2025-2026 Edward Kim for the files they change), and are dropped when rhwp makes the same changes.
+Source: https://github.com/edwardkim/rhwp (pinned at the commit recorded in `config/rhwp-upstream.json`, version 0.9.3).
+It is consumed as the submodule `third_party/rhwp` (PD-076), unmodified except for the 9 local patches listed in `config/rhwp-local-patches.json` (PD-403, PD-447, PD-452, PD-459, PD-477, PD-528): `patches/rhwp/svg-font-family-once-per-page.patch` (`src/renderer/svg.rs`, PD-403: hoists the most common font-family list onto the root page SVG element), `patches/rhwp/block-sort-permute.patch` (`src/document_core/commands/text_editing.rs`, PD-447: bounded paragraph and table-column permutation for block sort), `patches/rhwp/date-field-insert-and-refresh.patch` (`src/document_core/queries/field_query.rs`, PD-447, PD-452: date/time and file-name code field insertion/refresh and in-place paragraph character conversion), `patches/rhwp/outline-section-def-rebuild-styles.patch` (`src/document_core/queries/rendering.rs`, PD-447: re-resolves styles when `setSectionDef` sets `outlineNumberingId`), `patches/rhwp/wasm-api-date-field-block-sort.patch` (`src/wasm_api.rs`, PD-447, PD-452, PD-459, PD-477: WebAssembly exports for the added field, character-conversion, block-sort, column-def-break and caret column-definition functions), `patches/rhwp/char-overlap-size-steps.patch` (`src/document_core/commands/compose_controls.rs`, PD-459: extends character-overlap inner-size steps to `-8..+5`), `patches/rhwp/char-overlap-size-bounds.patch` (`src/renderer/style_resolver.rs`, PD-459: clamps rendered HWP 5.0 character-overlap inner size to `-8..+5`), `patches/rhwp/column-def-break.patch` (`src/document_core/commands/section_ops.rs`, PD-459, PD-477: adds `insert_column_def_break_native` for multi-column definition breaks and `get_column_def_at_native`/`set_column_def_at_native` for the column definition active at a paragraph), and `patches/rhwp/height-measurer-frame-bounds.patch` (`src/renderer/height_measurer.rs`, PD-528: tolerates missing or extra frame-paragraph ledger slots and unmatched nested-table cells during table height measurement instead of indexing past the ledger or unwrapping a missing match). The patches are applied by `scripts/checkout-rhwp.mjs`, are covered by the same MIT license (Copyright (c) 2025-2026 Edward Kim for the files they change), and are dropped when rhwp makes the same changes.
 The selection colour on paper, `rgba(51,144,255,0.35)` in `crates/consorsoffice-app/ui/content.css`, is the overlay colour of `rhwp-studio/src/engine/selection-renderer.ts:94` (PD-267).
 This notice also covers what is derived from it and shipped: the prebuilt WebAssembly package in `vendor/rhwp-core` (PD-081), the rhwp-studio editor sources that the `apps/hwp-studio` overlay bundles, the HWPX OWPML `hh:numberings`, `hh:bullets` and `hh:paraHead` multi-level list schema adapted into `crates/consorsoffice-formats/src/rich_list_writers.rs` (PD-234, from `src/serializer/hwpx/header.rs` lines 448-460 and 792-958, rewritten against this repository's streaming writer and reader with a packed `u64` key, a 32-byte stack buffer and an 8,192-head budget), the HWPX OWPML `<hh:borderFill>` cell border and fill brush parser adapted into `crates/consorsoffice-formats/src/rich_read_hwpx/table_style.rs` (from `src/parser/hwpx/header.rs` `parse_border_fill` lines 1644-1938 and `parse_border_line_type` lines 2478-2505, and `src/serializer/hwpx/header.rs` `write_border_fill` lines 424-485, rewritten against this repository's streaming parser with a 4,096-entry fail-closed cap), the HWPX OWPML drawing shapes (`hp:rect`, `hp:ellipse`, `hp:polygon`, `hp:curve`, `hp:arc`, `hp:line`, `hp:connectLine`, `hp:container`, `hp:textart`, `hp:drawText`, `hp:caption`), `hp:equation` scripts, table-cell `hp:pic` attachments, and `hp:pagePr` / `hp:footNote` / `hp:endNote` / `hp:footNotePr` / `hp:endNotePr` controls adapted into `crates/consorsoffice-formats/src/rich_read_hwpx/objects.rs` and `frame.rs` (PD-247, from `src/parser/hwpx/section.rs` lines 465-497, 1375-1640, 2823-2880, 4615-5219, 5815-5950, and 6909-7054, rewritten against this repository's `XmlReader` with a 16-level nesting cap, a 10,000-note cap, and a 64 KiB equation script cap), and the rhwp-studio code adapted into the ConsorsOffice WebUI (PD-098): `crates/consorsoffice-app/ui/tokens.css` (from `rhwp-studio/src/styles/base.css`, values unchanged, icon-sprite tokens left out) and `crates/consorsoffice-app/ui/theme.js` (from `rhwp-studio/src/core/theme.ts` and `public/theme-init.js`, rewritten as plain JavaScript with the same `data-theme-mode` / `data-theme-effective` attributes), `crates/consorsoffice-app/ui/menu-bar.css` (from `rhwp-studio/src/styles/menu-bar.css`, same selectors and values), `crates/consorsoffice-app/ui/toolbar.css` (surface, border, hover and separator values of `toolbar.css`, `style-bar.css` and `status-bar.css`, plus the `.sb-hl-*` colour-picker palette rules of `rhwp-studio/src/styles/style-bar.css`) and the dialog rules of `crates/consorsoffice-app/ui/shell.css` (`.dialog-row`, `.dialog-label`, `.dialog-input`, `.dialog-pdf-note` from `rhwp-studio/src/styles/dialogs.css`, the sheet hyperlink dialog layout `#sheet-link-dialog` from `rhwp-studio/src/ui/hyperlink-dialog.css`, and the dialog group frame `.dialog-group`, button width `#doc-font-dialog .dialog-footer .dialog-btn`, preview frame `.doc-font-sample` and checkbox spacing `.dialog-effects` from `rhwp-studio/src/styles/char-shape-dialog.css` `.cs-right-col .dialog-btn`, `.cs-fieldset`, `.cs-preview` and `.cs-checkbox-label`, lines 38-41, 44-56, 96-106 and 127-137), the edit-paper dialog `crates/consorsoffice-app/ui/doc-page-setup.js` (the paper list, the field layout and the body-size check of `rhwp-studio/src/ui/page-setup-dialog.ts` and `rhwp-studio/src/core/page-body-limits.ts`, rewritten as plain JavaScript) with the section, margin grid and orientation card rules of `shell.css` (`.dialog-section`, `.margin-grid`, `.icon-radio-card` from `dialogs.css`). The document window takes over the paste, composition, undo and table-Tab behaviour of the same editor (PD-277, rhwp commit `1a76570e833917d15817415a53c09ad61ab3203f`, rewritten as plain JavaScript for the contenteditable page): `crates/consorsoffice-app/ui/doc-paste-sanitize.js` (from `rhwp-studio/src/engine/office-html-sanitize.ts`, whole file, lines 1-78), `crates/consorsoffice-app/ui/doc-clipboard-images.js` (from `rhwp-studio/src/engine/office-clipboard-images.ts` lines 26-105, 108-158, 185-223, 246-281 and 324-327, with added bounds on the RTF text, the pictures and the EMF pieces, and single-pass scans in place of the unbounded `\pict` and `<img>` patterns), `crates/consorsoffice-app/ui/doc-paste.js` (the branch order of `onPaste` in `rhwp-studio/src/engine/input-handler-keyboard.ts` lines 1934-2072, `pasteExternalHtml` 2130-2170, `pasteImageFile` 2173-2230 and `pastePlainText` 419-438 of the same file), `crates/consorsoffice-app/ui/doc-ime.js` (`onCompositionStart`, `onCompositionEnd` and the composing branch of `onInput` in `rhwp-studio/src/engine/input-handler-text.ts` lines 455-540 and 620-707), `crates/consorsoffice-app/ui/command-history.js` (`CommandHistory` in `rhwp-studio/src/engine/history.ts` lines 43-91 and 184-248, without the drop of a failed step) and `crates/consorsoffice-app/ui/doc-table-tab.js` (`case 'Tab'` and `insertRowAfterLastTableCellByTab` in `input-handler-keyboard.ts` lines 211-244 and 1541-1560, `getCellReadingOrder`, `moveToCellNext`, `moveToCellPrev` and `exitTable` in `rhwp-studio/src/engine/cursor.ts` lines 1161-1245 and 1332-1345). The HWPX underline shape and mark tokens (13 line shapes, 7 `symMark` tokens, the `BOTTOM` and `TOP` underline types) are adapted into `crates/consorsoffice-formats/src/rich_char_fx_hwpx.rs` (PD-379, from `src/serializer/hwpx/char_shape_tables/line_shape.rs` lines 3-17, `emphasis.rs` lines 3-11 and `underline.rs` lines 6-26, and the readers of `type`, `shape` and `symMark` in `src/parser/hwpx/header.rs` lines 630-642 and 734-768, with fixed tables to the 17 underline names and 5 emphasis marks, and a colour of six hex digits or none). Each of these files starts with a header naming its source.
 
@@ -38,7 +38,7 @@ SOFTWARE.
 
 This software is based in part on the work of the Independent JPEG Group.
 
-rhwp 0.9.1 links two vendored JPEG crates into the rhwp WebAssembly module, into the desktop shell and into the Quick Look extension: `rhwp-jpeg-encoder` (license `(MIT OR Apache-2.0) AND IJG`, a copy of the `jpeg-encoder` crate whose forward DCT is ported from mozjpeg and the x86 SIMD extension of the IJG library) and `rhwp-zune-jpeg` (license `(MIT OR Apache-2.0 OR Zlib) AND IJG`, a copy of the `zune-jpeg` crate that carries the IJG README). The IJG part of each stays under the IJG conditions below; the rest keeps the MIT, Apache-2.0 or Zlib terms of its crate. The sources and their license files are in the pinned checkout: `third_party/rhwp/vendor/rhwp-jpeg-encoder/LICENSE-IJG` (the conditions below, with `LICENSE-MIT` and `LICENSE-APACHE` next to it) and `third_party/rhwp/vendor/rhwp-zune-jpeg/README.ijg` (the IJG README with the same conditions, with `LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE-ZLIB`). Nothing of either crate is changed here, so condition (1) of the conditions is met by those files and (2) by the sentence above. The documentation also states that the executable code of the program contains work of the Independent JPEG Group.
+rhwp 0.9.3 links two vendored JPEG crates into the rhwp WebAssembly module, into the desktop shell and into the Quick Look extension: `rhwp-jpeg-encoder` (license `(MIT OR Apache-2.0) AND IJG`, a copy of the `jpeg-encoder` crate whose forward DCT is ported from mozjpeg and the x86 SIMD extension of the IJG library) and `rhwp-zune-jpeg` (license `(MIT OR Apache-2.0 OR Zlib) AND IJG`, a copy of the `zune-jpeg` crate that carries the IJG README). The IJG part of each stays under the IJG conditions below; the rest keeps the MIT, Apache-2.0 or Zlib terms of its crate. The sources and their license files are in the pinned checkout: `third_party/rhwp/vendor/rhwp-jpeg-encoder/LICENSE-IJG` (the conditions below, with `LICENSE-MIT` and `LICENSE-APACHE` next to it) and `third_party/rhwp/vendor/rhwp-zune-jpeg/README.ijg` (the IJG README with the same conditions, with `LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE-ZLIB`). Nothing of either crate is changed here, so condition (1) of the conditions is met by those files and (2) by the sentence above. The documentation also states that the executable code of the program contains work of the Independent JPEG Group.
 
 ```text
 This software is copyright (C) 1991-2020, Thomas G. Lane, Guido Vollbeding.
@@ -74,7 +74,7 @@ assumed by the product vendor.
 
 ## Font data inside the rhwp WebAssembly module (GUST Font License, URW metrics, PD-403)
 
-The rhwp 0.9.1 module in `vendor/rhwp-core/rhwp_bg.wasm` embeds two kinds of font data. Neither is a font file that the editor installs or shows as a face for the user's text.
+The rhwp 0.9.3 module in `vendor/rhwp-core/rhwp_bg.wasm` embeds two kinds of font data. Neither is a font file that the editor installs or shows as a face for the user's text.
 
 **Latin Modern Math (GUST Font License).** `src/renderer/equation/variable_outline.rs` includes `assets/fonts/LatinModernMath-VariableOutline-subset.otf` of the rhwp checkout, with the outlines of the upright A-Z and a-z and the italic a-z of Latin Modern Math 1.959 (Copyright 2012-2014 B. Jackowski, P. Strzelczyk, P. Pianowski), for drawing equations. The file is a derived work in the sense of the license: hints and the MATH, GSUB and GPOS tables are removed, and the family, full and PostScript names are changed to `RHWP LMM Variable Outline` as the license requests, with the original copyright and license name records kept. The manifest is `third_party/rhwp/assets/fonts/MANIFEST-RHWP-LMM-VariableOutline.txt` and the license text `third_party/rhwp/assets/fonts/LatinModernMath-GUST-FONT-LICENSE.txt`. The GUST Font License (preliminary version of 2006-09-30) reads:
 
@@ -140,14 +140,14 @@ build-time and test-only crates are not shipped).
 | bumpalo | 3.20.3 | MIT OR Apache-2.0 |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT |
 | bytemuck_derive | 1.12.0 | Zlib OR Apache-2.0 OR MIT |
-| byteorder | 1.5.0 | Unlicense OR MIT |
+| byteorder | 1.5.1 | Unlicense OR MIT |
 | byteorder-lite | 0.1.0 | Unlicense OR MIT |
 | cbc | 0.2.1 | MIT OR Apache-2.0 |
-| cfb | 0.16.0 | MIT |
+| cfb | 0.17.0 | MIT |
 | cfg-if | 1.0.4 | MIT OR Apache-2.0 |
 | chacha20 | 0.10.2 | MIT OR Apache-2.0 |
 | chacha20poly1305 | 0.11.0 | Apache-2.0 OR MIT |
-| chrono | 0.4.45 | MIT OR Apache-2.0 |
+| chrono | 0.4.46 | MIT OR Apache-2.0 |
 | cipher | 0.5.2 | MIT OR Apache-2.0 |
 | cmov | 0.5.4 | Apache-2.0 OR MIT |
 | codepage | 0.1.3 | Apache-2.0 OR MIT |
@@ -158,7 +158,7 @@ build-time and test-only crates are not shipped).
 | constant_time_eq | 0.6.1 | CC0-1.0 OR MIT-0 OR Apache-2.0 |
 | core_maths | 0.1.1 | MIT |
 | cpubits | 0.1.1 | MIT OR Apache-2.0 |
-| crc32fast | 1.5.5 | MIT OR Apache-2.0 |
+| crc32fast | 1.5.6 | MIT OR Apache-2.0 |
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 |
 | ctutils | 0.4.8 | Apache-2.0 OR MIT |
 | curve25519-dalek | 5.0.0 | BSD-3-Clause |
@@ -181,7 +181,7 @@ build-time and test-only crates are not shipped).
 | futures-core | 0.3.34 | MIT OR Apache-2.0 |
 | futures-task | 0.3.34 | MIT OR Apache-2.0 |
 | futures-util | 0.3.34 | MIT OR Apache-2.0 |
-| getrandom | 0.4.3 | MIT OR Apache-2.0 |
+| getrandom | 0.4.4 | MIT OR Apache-2.0 |
 | gif | 0.14.2 | MIT OR Apache-2.0 |
 | half | 2.7.1 | MIT OR Apache-2.0 |
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 |
@@ -204,9 +204,9 @@ build-time and test-only crates are not shipped).
 | memmap2 | 0.9.11 | MIT OR Apache-2.0 |
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
-| ml-dsa | 0.1.2 | Apache-2.0 OR MIT |
-| ml-kem | 0.3.4 | Apache-2.0 OR MIT |
-| module-lattice | 0.2.4 | Apache-2.0 OR MIT |
+| ml-dsa | 0.1.3 | Apache-2.0 OR MIT |
+| ml-kem | 0.3.7 | Apache-2.0 OR MIT |
+| module-lattice | 0.2.7 | Apache-2.0 OR MIT |
 | moxcms | 0.8.1 | BSD-3-Clause OR Apache-2.0 |
 | multiversion_no_op | 1.0.0 | Apache-2.0 OR MIT |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 |
@@ -217,7 +217,7 @@ build-time and test-only crates are not shipped).
 | pcx | 0.2.5 | MIT OR Apache-2.0 OR WTFPL |
 | phc | 0.6.1 | Apache-2.0 OR MIT |
 | pico-args | 0.5.0 | MIT |
-| pin-project-lite | 0.2.17 | Apache-2.0 OR MIT |
+| pin-project-lite | 0.2.19 | Apache-2.0 OR MIT |
 | pkcs8 | 0.11.0 | Apache-2.0 OR MIT |
 | png | 0.18.1 | MIT OR Apache-2.0 |
 | poly1305 | 0.9.1 | Apache-2.0 OR MIT |
@@ -233,12 +233,12 @@ build-time and test-only crates are not shipped).
 | roxmltree | 0.21.2 | MIT OR Apache-2.0 |
 | rustybuzz | 0.20.1 | MIT |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 |
-| serde | 1.0.229 | MIT OR Apache-2.0 |
-| serde_core | 1.0.229 | MIT OR Apache-2.0 |
-| serde_derive | 1.0.229 | MIT OR Apache-2.0 |
-| serde_json | 1.0.154 | MIT OR Apache-2.0 |
+| serde | 1.0.230 | MIT OR Apache-2.0 |
+| serde_core | 1.0.230 | MIT OR Apache-2.0 |
+| serde_derive | 1.0.230 | MIT OR Apache-2.0 |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | sha1 | 0.11.0 | MIT OR Apache-2.0 |
-| sha2 | 0.11.1 | MIT OR Apache-2.0 |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 |
 | sha3 | 0.12.0 | MIT OR Apache-2.0 |
 | shake | 0.1.0 | MIT OR Apache-2.0 |
 | signature | 3.0.0 | Apache-2.0 OR MIT |
@@ -258,7 +258,7 @@ build-time and test-only crates are not shipped).
 | subtle | 2.6.1 | BSD-3-Clause |
 | svgtypes | 0.16.2 | Apache-2.0 OR MIT |
 | syn | 2.0.119 | MIT OR Apache-2.0 |
-| syn | 3.0.3 | MIT OR Apache-2.0 |
+| syn | 3.0.10 | MIT OR Apache-2.0 |
 | tiff | 0.11.3 | MIT |
 | tiny-skia | 0.12.0 | BSD-3-Clause |
 | tiny-skia-path | 0.12.0 | BSD-3-Clause |
@@ -273,7 +273,7 @@ build-time and test-only crates are not shipped).
 | unicode-ident | 1.0.24 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | unicode-properties | 0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | unicode-script | 0.5.8 | MIT OR Apache-2.0 |
-| unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 |
+| unicode-segmentation | 1.14.0 | MIT OR Apache-2.0 |
 | unicode-vo | 0.1.0 | MIT/Apache-2.0 |
 | unicode-width | 0.2.3 | MIT OR Apache-2.0 |
 | universal-hash | 0.6.1 | MIT OR Apache-2.0 |
@@ -289,9 +289,9 @@ build-time and test-only crates are not shipped).
 | xmlwriter | 0.1.0 | MIT |
 | zerocopy | 0.8.56 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zerocopy-derive | 0.8.56 | BSD-2-Clause OR Apache-2.0 OR MIT |
-| zeroize | 1.9.1 | Apache-2.0 OR MIT |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT |
 | zeroize_derive | 1.5.0 | Apache-2.0 OR MIT |
-| zip | 9.5.1 | MIT |
+| zip | 9.9.0 | MIT |
 | zlib-rs | 0.6.7 | Zlib |
 | zmij | 1.0.23 | MIT |
 | zopfli | 0.8.3 | Apache-2.0 |
@@ -529,7 +529,7 @@ limitations under the License.
 
 #### Text 3
 
-Applies to: adler2 2.0.1, itoa 1.0.18, once_cell 1.21.4, paste 1.0.15, pin-project-lite 0.2.17, proc-macro2 1.0.107, quote 1.0.47, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.154, syn 2.0.119, syn 3.0.3, typed-path 0.13.0, unicode-ident 1.0.24, zmij 1.0.23
+Applies to: adler2 2.0.1, itoa 1.0.18, once_cell 1.21.4, paste 1.0.15, pin-project-lite 0.2.19, proc-macro2 1.0.107, quote 1.0.47, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, syn 2.0.119, syn 3.0.10, typed-path 0.13.0, unicode-ident 1.0.24, zmij 1.0.23
 
 ```
 Permission is hereby granted, free of charge, to any
@@ -559,7 +559,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 4
 
-Applies to: aead 0.6.1, aes 0.9.4, argon2 0.6.0, base64ct 1.8.3, blake2 0.11.0, block-buffer 0.12.1, block-padding 0.4.2, cbc 0.2.1, chacha20 0.10.2, chacha20poly1305 0.11.0, cipher 0.5.2, const-oid 0.10.2, cpubits 0.1.1, crypto-common 0.2.2, der 0.8.1, digest 0.11.3, hmac 0.13.0, hybrid-array 0.4.14, inout 0.2.2, keccak 0.2.1, ml-kem 0.3.4, module-lattice 0.2.4, password-hash 0.6.1, pbkdf2 0.13.0, phc 0.6.1, pkcs8 0.11.0, poly1305 0.9.1, sha1 0.11.0, sha2 0.11.1, sha3 0.12.0, shake 0.1.0, signature 3.0.0, spki 0.8.0, sponge-cursor 0.1.0, universal-hash 0.6.1
+Applies to: aead 0.6.1, aes 0.9.4, argon2 0.6.0, base64ct 1.8.3, blake2 0.11.0, block-buffer 0.12.1, block-padding 0.4.2, cbc 0.2.1, chacha20 0.10.2, chacha20poly1305 0.11.0, cipher 0.5.2, const-oid 0.10.2, cpubits 0.1.1, crypto-common 0.2.2, der 0.8.1, digest 0.11.3, hmac 0.13.0, hybrid-array 0.4.14, inout 0.2.2, keccak 0.2.1, ml-kem 0.3.7, module-lattice 0.2.7, password-hash 0.6.1, pbkdf2 0.13.0, phc 0.6.1, pkcs8 0.11.0, poly1305 0.9.1, sha1 0.11.0, sha2 0.11.3, sha3 0.12.0, shake 0.1.0, signature 3.0.0, spki 0.8.0, sponge-cursor 0.1.0, universal-hash 0.6.1
 
 ```
 Apache License
@@ -898,7 +898,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #### Text 9
 
-Applies to: arrayvec 0.7.8, base64 0.22.1, base64 0.23.1, bitflags 2.13.1, bumpalo 3.20.3, cfg-if 1.0.4, data-url 0.3.2, embedded-io 0.7.1, equivalent 1.0.2, euclid 0.22.14, flate2 1.1.11, fnv 1.0.7, gif 0.14.2, hashbrown 0.17.1, heck 0.5.0, indexmap 2.14.0, js-sys 0.3.104, log 0.4.35, num-traits 0.2.19, once_cell 1.21.4, png 0.18.1, roxmltree 0.21.2, scopeguard 1.2.0, simplecss 0.2.2, smallvec 1.16.3, svgtypes 0.16.2, ttf-parser 0.25.1, unicode-bidi 0.3.18, unicode-bidi-mirroring 0.4.0, unicode-ccc 0.4.0, unicode-properties 0.1.5, unicode-segmentation 1.13.3, unicode-vo 0.1.0, unicode-width 0.2.3, uuid 1.28.0, wasm-bindgen 0.2.127, wasm-bindgen-macro 0.2.127, wasm-bindgen-macro-support 0.2.127, wasm-bindgen-shared 0.2.127, web-sys 0.3.104, weezl 0.1.12
+Applies to: arrayvec 0.7.8, base64 0.22.1, base64 0.23.1, bitflags 2.13.1, bumpalo 3.20.3, cfg-if 1.0.4, data-url 0.3.2, embedded-io 0.7.1, equivalent 1.0.2, euclid 0.22.14, flate2 1.1.11, fnv 1.0.7, gif 0.14.2, hashbrown 0.17.1, heck 0.5.0, indexmap 2.14.0, js-sys 0.3.104, log 0.4.35, num-traits 0.2.19, once_cell 1.21.4, png 0.18.1, roxmltree 0.21.2, scopeguard 1.2.0, simplecss 0.2.2, smallvec 1.16.3, svgtypes 0.16.2, ttf-parser 0.25.1, unicode-bidi 0.3.18, unicode-bidi-mirroring 0.4.0, unicode-ccc 0.4.0, unicode-properties 0.1.5, unicode-segmentation 1.14.0, unicode-vo 0.1.0, unicode-width 0.2.3, uuid 1.28.0, wasm-bindgen 0.2.127, wasm-bindgen-macro 0.2.127, wasm-bindgen-macro-support 0.2.127, wasm-bindgen-shared 0.2.127, web-sys 0.3.104, weezl 0.1.12
 
 ```
 Apache License
@@ -2020,7 +2020,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 #### Text 24
 
-Applies to: byteorder 1.5.0, memchr 2.8.3
+Applies to: byteorder 1.5.1, memchr 2.8.3
 
 ```
 This project is dual-licensed under the Unlicense and MIT licenses.
@@ -2030,7 +2030,7 @@ You may use this code under the terms of either license.
 
 #### Text 25
 
-Applies to: byteorder 1.5.0, byteorder-lite 0.1.0, memchr 2.8.3
+Applies to: byteorder 1.5.1, byteorder-lite 0.1.0, memchr 2.8.3
 
 ```
 The MIT License (MIT)
@@ -2058,7 +2058,7 @@ THE SOFTWARE.
 
 #### Text 26
 
-Applies to: byteorder 1.5.0, byteorder-lite 0.1.0, memchr 2.8.3
+Applies to: byteorder 1.5.1, byteorder-lite 0.1.0, memchr 2.8.3
 
 ```
 This is free and unencumbered software released into the public domain.
@@ -2122,7 +2122,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 28
 
-Applies to: cfb 0.16.0
+Applies to: cfb 0.17.0
 
 ```
 MIT License
@@ -2214,7 +2214,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 31
 
-Applies to: chrono 0.4.45
+Applies to: chrono 0.4.46
 
 ```
 Rust-chrono is dual-licensed under The MIT License [1] and
@@ -2492,7 +2492,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 33
 
-Applies to: cmov 0.5.4, codepage 0.1.3, ctutils 0.4.8, encoding_rs 0.8.44, kurbo 0.13.1, multiversion_no_op 1.0.0, polycool 0.4.0, tinyvec 1.12.0, zeroize 1.9.1, zeroize_derive 1.5.0, zune-core 0.5.3, zune-jpeg 0.5.15
+Applies to: cmov 0.5.4, codepage 0.1.3, ctutils 0.4.8, encoding_rs 0.8.44, kurbo 0.13.1, multiversion_no_op 1.0.0, polycool 0.4.0, tinyvec 1.12.0, zeroize 1.9.2, zeroize_derive 1.5.0, zune-core 0.5.3, zune-jpeg 0.5.15
 
 ```
 Apache License
@@ -3064,7 +3064,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 40
 
-Applies to: constant_time_eq 0.4.2, constant_time_eq 0.6.1, itoa 1.0.18, paste 1.0.15, proc-macro2 1.0.107, quote 1.0.47, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.154, syn 2.0.119, syn 3.0.3, typed-path 0.13.0, unicode-ident 1.0.24
+Applies to: constant_time_eq 0.4.2, constant_time_eq 0.6.1, itoa 1.0.18, paste 1.0.15, proc-macro2 1.0.107, quote 1.0.47, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, syn 2.0.119, syn 3.0.10, typed-path 0.13.0, unicode-ident 1.0.24
 
 ```
 Apache License
@@ -3328,7 +3328,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 44
 
-Applies to: crc32fast 1.5.5, quick-error 2.0.1
+Applies to: crc32fast 1.5.6, quick-error 2.0.1
 
 ```
 Apache License
@@ -3536,7 +3536,7 @@ Apache License
 
 #### Text 45
 
-Applies to: crc32fast 1.5.5
+Applies to: crc32fast 1.5.6
 
 ```
 MIT License
@@ -4388,7 +4388,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 #### Text 61
 
-Applies to: fdeflate 0.3.7, half 2.7.1, image 0.25.10, image-webp 0.2.4, miniz_oxide 0.8.9, miniz_oxide 0.9.1, pin-project-lite 0.2.17, resvg 0.47.0, usvg 0.47.0
+Applies to: fdeflate 0.3.7, half 2.7.1, image 0.25.10, image-webp 0.2.4, miniz_oxide 0.8.9, miniz_oxide 0.9.1, pin-project-lite 0.2.19, resvg 0.47.0, usvg 0.47.0
 
 ```
 Apache License
@@ -4963,7 +4963,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 69
 
-Applies to: getrandom 0.4.3
+Applies to: getrandom 0.4.4
 
 ```
 Apache License
@@ -5171,7 +5171,7 @@ limitations under the License.
 
 #### Text 70
 
-Applies to: getrandom 0.4.3
+Applies to: getrandom 0.4.4
 
 ```
 Copyright (c) 2018-2026 The rust-random Project Developers
@@ -5290,7 +5290,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 74
 
-Applies to: heck 0.5.0, unicode-bidi 0.3.18, unicode-properties 0.1.5, unicode-segmentation 1.13.3, unicode-width 0.2.3
+Applies to: heck 0.5.0, unicode-bidi 0.3.18, unicode-properties 0.1.5, unicode-segmentation 1.14.0, unicode-width 0.2.3
 
 ```
 Copyright (c) 2015 The Rust Project Developers
@@ -5447,7 +5447,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 79
 
-Applies to: keccak 0.2.1, zeroize 1.9.1
+Applies to: keccak 0.2.1, zeroize 1.9.2
 
 ```
 Copyright (c) 2018-2026 The RustCrypto Project Developers
@@ -6121,7 +6121,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 #### Text 88
 
-Applies to: ml-dsa 0.1.2
+Applies to: ml-dsa 0.1.3
 
 ```
 Apache License
@@ -6329,7 +6329,7 @@ limitations under the License.
 
 #### Text 89
 
-Applies to: ml-dsa 0.1.2
+Applies to: ml-dsa 0.1.3
 
 ```
 Copyright (c) 2024-2026 RustCrypto Developers
@@ -6361,7 +6361,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 90
 
-Applies to: ml-kem 0.3.4, module-lattice 0.2.4
+Applies to: ml-kem 0.3.7, module-lattice 0.2.7
 
 ```
 Copyright (c) 2024-2026 RustCrypto Developers
@@ -7472,7 +7472,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 110
 
-Applies to: sha1 0.11.0, sha2 0.11.1
+Applies to: sha1 0.11.0, sha2 0.11.3
 
 ```
 Copyright (c) 2016-2026 The RustCrypto Project Developers
@@ -9636,7 +9636,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### Text 147
 
-Applies to: zip 9.5.1
+Applies to: zip 9.9.0
 
 ```
 The MIT License (MIT)
@@ -10039,7 +10039,7 @@ The desktop shell (`crates/consorsoffice-desktop`, not the engine crates) depend
 
 ## Desktop shell first-page preview crates (start-window cards, PD-142)
 
-The desktop shell (`crates/consorsoffice-desktop`, not the engine crates) depends on the rhwp crate of the pinned submodule `third_party/rhwp` (MIT, Copyright (c) 2025-2026 Edward Kim, see the rhwp section; consumed through a `[patch.crates-io]` path entry with the local patches named in the rhwp section, without the `native-skia` feature) to lay out the first page of a Hangul document that has no preview picture; `usvg`, `resvg` and `tiny-skia` (already in the shell, PD-132) draw it. With rhwp 0.9.1 (PD-403) the normal-dependency closure of the rhwp crate is 245 packages (`cargo metadata --locked`, all platforms, so it also counts packages for platforms other than this one; many are shared with the sections below). Their licenses, by SPDX expression: `MIT OR Apache-2.0` (120), `Apache-2.0 OR MIT` (35, among them `resvg`, `usvg`, `svgtypes` and `read-fonts`), `MIT` (33, among them `rhwp`, `cfb`, `quick-xml`, `rhwp-codec-resource`, `rhwp-contracts`, `rhwp-ooxml-chart` and `rhwp-password-crypto`), `BSD-3-Clause` (9: `ed25519-dalek`, `curve25519-dalek`, `subtle`, `alloc-no-stdlib`, `alloc-stdlib`, `tiny-skia` and `tiny-skia-path` in two versions each), `MIT/Apache-2.0` (7), `Unicode-3.0` (4: `yoke`, `zerofrom` and their derive crates), `MIT OR Apache-2.0 OR Zlib` (4, the `zune-*` crates), `Unlicense OR MIT` (3), `Zlib` (3: `foldhash`, `slotmap`, `zlib-rs`), `Zlib OR Apache-2.0 OR MIT` (3: `bytemuck`, `bytemuck_derive`, `tinyvec`), `(MIT OR Apache-2.0) AND Unicode-3.0` (2), `Apache-2.0` (2: `zopfli` and `ureq`, see below), `CC0-1.0 OR MIT-0 OR Apache-2.0` (2), `MIT OR Zlib OR Apache-2.0` (2, `miniz_oxide`), `BSD-3-Clause OR Apache-2.0` (2), `BSD-2-Clause OR Apache-2.0 OR MIT` (2), and one each of `CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception` (`blake3`), `(Apache-2.0 OR MIT) AND BSD-3-Clause` (`encoding_rs`), `MIT OR Apache-2.0 OR WTFPL` (`pcx`), `(MIT OR Apache-2.0) AND IJG` (`rhwp-jpeg-encoder`), `(MIT OR Apache-2.0 OR Zlib) AND IJG` (`rhwp-zune-jpeg`), `BSD-3-Clause/MIT` (`brotli-decompressor`), `BSD-2-Clause` (`arrayref`), `0BSD OR MIT OR Apache-2.0` (`adler2`), `Apache-2.0 OR BSL-1.0` (`ryu`), `MIT OR Apache-2.0 OR LGPL-2.1-or-later` (`r-efi`, UEFI targets only, used under MIT), `MIT OR Apache-2.0 OR BSD-1-Clause` (`fiat-crypto`) and `Apache-2.0 / MIT` (`fnv`). Every expression offers a permissive license; none requires GPL, AGPL or LGPL terms. The two IJG-licensed crates carry the notice in the section "JPEG code of the rhwp checkout" above. rhwp links the `ureq` 3 HTTP client with a TLS stack only to download web fonts; the product replaces it with `vendor/ureq-offline` (this repository's own stand-in, Apache-2.0, every request fails), so no HTTP client or TLS library of rhwp is in the lock files.
+The desktop shell (`crates/consorsoffice-desktop`, not the engine crates) depends on the rhwp crate of the pinned submodule `third_party/rhwp` (MIT, Copyright (c) 2025-2026 Edward Kim, see the rhwp section; consumed through a `[patch.crates-io]` path entry with the local patches named in the rhwp section, without the `native-skia` feature) to lay out the first page of a Hangul document that has no preview picture; `usvg`, `resvg` and `tiny-skia` (already in the shell, PD-132) draw it. With rhwp 0.9.3 (PD-682) the normal-dependency closure of the rhwp crate is 245 packages (`cargo metadata --locked`, all platforms, so it also counts packages for platforms other than this one; many are shared with the sections below). Their licenses, by SPDX expression: `MIT OR Apache-2.0` (120), `Apache-2.0 OR MIT` (35, among them `resvg`, `usvg`, `svgtypes` and `read-fonts`), `MIT` (33, among them `rhwp`, `cfb`, `quick-xml`, `rhwp-codec-resource`, `rhwp-contracts`, `rhwp-ooxml-chart` and `rhwp-password-crypto`), `BSD-3-Clause` (9: `ed25519-dalek`, `curve25519-dalek`, `subtle`, `alloc-no-stdlib`, `alloc-stdlib`, `tiny-skia` and `tiny-skia-path` in two versions each), `MIT/Apache-2.0` (7), `Unicode-3.0` (4: `yoke`, `zerofrom` and their derive crates), `MIT OR Apache-2.0 OR Zlib` (4, the `zune-*` crates), `Unlicense OR MIT` (3), `Zlib` (3: `foldhash`, `slotmap`, `zlib-rs`), `Zlib OR Apache-2.0 OR MIT` (3: `bytemuck`, `bytemuck_derive`, `tinyvec`), `(MIT OR Apache-2.0) AND Unicode-3.0` (2), `Apache-2.0` (2: `zopfli` and `ureq`, see below), `CC0-1.0 OR MIT-0 OR Apache-2.0` (2), `MIT OR Zlib OR Apache-2.0` (2, `miniz_oxide`), `BSD-3-Clause OR Apache-2.0` (2), `BSD-2-Clause OR Apache-2.0 OR MIT` (2), and one each of `CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception` (`blake3`), `(Apache-2.0 OR MIT) AND BSD-3-Clause` (`encoding_rs`), `MIT OR Apache-2.0 OR WTFPL` (`pcx`), `(MIT OR Apache-2.0) AND IJG` (`rhwp-jpeg-encoder`), `(MIT OR Apache-2.0 OR Zlib) AND IJG` (`rhwp-zune-jpeg`), `BSD-3-Clause/MIT` (`brotli-decompressor`), `BSD-2-Clause` (`arrayref`), `0BSD OR MIT OR Apache-2.0` (`adler2`), `Apache-2.0 OR BSL-1.0` (`ryu`), `MIT OR Apache-2.0 OR LGPL-2.1-or-later` (`r-efi`, UEFI targets only, used under MIT), `MIT OR Apache-2.0 OR BSD-1-Clause` (`fiat-crypto`) and `Apache-2.0 / MIT` (`fnv`). Every expression offers a permissive license; none requires GPL, AGPL or LGPL terms. The two IJG-licensed crates carry the notice in the section "JPEG code of the rhwp checkout" above. rhwp links the `ureq` 3 HTTP client with a TLS stack only to download web fonts; the product replaces it with `vendor/ureq-offline` (this repository's own stand-in, Apache-2.0, every request fails), so no HTTP client or TLS library of rhwp is in the lock files.
 
 ## Desktop shell PDF editing crates (PD-170)
 
@@ -10225,7 +10225,7 @@ SOFTWARE.
 
 ## Quick Look extension crates (macOS preview and thumbnail, PD-140)
 
-`apps/quicklook/rust` (its own Cargo workspace, linked into the two `.appex` bundles as a static library) depends on the rhwp crate of the pinned submodule `third_party/rhwp` (MIT, Copyright (c) 2025-2026 Edward Kim, see the rhwp section; consumed with the local patches named in the rhwp section, without the `native-skia` feature), on `usvg`, `resvg`, `tiny-skia`, `svg2pdf` (rhwp's vendored copy, `vendor/svg2pdf`) and `pdf-writer` (the crates of the desktop shell section above; `resvg` and `tiny-skia` are the versions that draw the preview picture of saved files, PD-132), and on `crates/consorsoffice-desktop/src/pdf_font_fallbacks.rs`, which it includes as a module. With rhwp 0.9.1 (PD-403) 224 crates are in the closure (`cargo metadata --locked` for `aarch64-apple-darwin`, normal dependencies, root crate `consorsoffice-quicklook-ffi`, Rust 1.98). Their licenses, by SPDX expression: `MIT OR Apache-2.0` (105), `Apache-2.0 OR MIT` (34, among them `resvg`, `usvg` and `svgtypes`), `MIT` (31, among them `rhwp`, `fontdb`, `rustybuzz`, `imagesize` and the `rhwp-*` crates), `BSD-3-Clause` (8: `curve25519-dalek`, `ed25519-dalek`, `subtle`, `alloc-no-stdlib`, `tiny-skia` and `tiny-skia-path` in two versions each), `MIT/Apache-2.0` (5), `Apache-2.0` (4: this repository's `consorsoffice-quicklook-ffi` and `consorsoffice-formats`, `zopfli`, and the offline `ureq` stand-in), `MIT OR Apache-2.0 OR Zlib` (4, the `zune-*` crates), `Unicode-3.0` (4: `yoke`, `zerofrom` and their derive crates), `Zlib OR Apache-2.0 OR MIT` (3: `bytemuck`, `bytemuck_derive`, `tinyvec`), `Zlib` (3: `slotmap`, `zlib-rs`, `foldhash`), `Unlicense OR MIT` (3), `(MIT OR Apache-2.0) AND Unicode-3.0` (2), `MIT OR Zlib OR Apache-2.0` (2, `miniz_oxide`), `BSD-3-Clause OR Apache-2.0` (2), `BSD-2-Clause OR Apache-2.0 OR MIT` (2), `CC0-1.0 OR MIT-0 OR Apache-2.0` (2), and one each of `BSD-2-Clause` (`arrayref`), `0BSD OR MIT OR Apache-2.0` (`adler2`), `CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception` (`blake3`), `(Apache-2.0 OR MIT) AND BSD-3-Clause` (`encoding_rs`), `MIT OR Apache-2.0 OR WTFPL` (`pcx`), `(MIT OR Apache-2.0) AND IJG` (`rhwp-jpeg-encoder`), `(MIT OR Apache-2.0 OR Zlib) AND IJG` (`rhwp-zune-jpeg`), `BSD-3-Clause/MIT` (`brotli-decompressor`), `Apache-2.0 / MIT` (`fnv`) and `Apache-2.0 OR BSL-1.0` (`ryu`). Every expression offers a permissive license; none requires GPL, AGPL or LGPL terms. The IJG notice is in the section "JPEG code of the rhwp checkout" above; the HTTP client of rhwp is replaced by the offline stand-in `vendor/ureq-offline`, so no TLS library is linked. The license texts of these crates travel in their source packages, as for the crates counted above.
+`apps/quicklook/rust` (its own Cargo workspace, linked into the two `.appex` bundles as a static library) depends on the rhwp crate of the pinned submodule `third_party/rhwp` (MIT, Copyright (c) 2025-2026 Edward Kim, see the rhwp section; consumed with the local patches named in the rhwp section, without the `native-skia` feature), on `usvg`, `resvg`, `tiny-skia`, `svg2pdf` (rhwp's vendored copy, `vendor/svg2pdf`) and `pdf-writer` (the crates of the desktop shell section above; `resvg` and `tiny-skia` are the versions that draw the preview picture of saved files, PD-132), and on `crates/consorsoffice-desktop/src/pdf_font_fallbacks.rs`, which it includes as a module. With rhwp 0.9.3 (PD-682) 224 crates are in the closure (`cargo metadata --locked` for `aarch64-apple-darwin`, normal dependencies, root crate `consorsoffice-quicklook-ffi`, Rust 1.98). Their licenses, by SPDX expression: `MIT OR Apache-2.0` (105), `Apache-2.0 OR MIT` (34, among them `resvg`, `usvg` and `svgtypes`), `MIT` (31, among them `rhwp`, `fontdb`, `rustybuzz`, `imagesize` and the `rhwp-*` crates), `BSD-3-Clause` (8: `curve25519-dalek`, `ed25519-dalek`, `subtle`, `alloc-no-stdlib`, `tiny-skia` and `tiny-skia-path` in two versions each), `MIT/Apache-2.0` (5), `Apache-2.0` (4: this repository's `consorsoffice-quicklook-ffi` and `consorsoffice-formats`, `zopfli`, and the offline `ureq` stand-in), `MIT OR Apache-2.0 OR Zlib` (4, the `zune-*` crates), `Unicode-3.0` (4: `yoke`, `zerofrom` and their derive crates), `Zlib OR Apache-2.0 OR MIT` (3: `bytemuck`, `bytemuck_derive`, `tinyvec`), `Zlib` (3: `slotmap`, `zlib-rs`, `foldhash`), `Unlicense OR MIT` (3), `(MIT OR Apache-2.0) AND Unicode-3.0` (2), `MIT OR Zlib OR Apache-2.0` (2, `miniz_oxide`), `BSD-3-Clause OR Apache-2.0` (2), `BSD-2-Clause OR Apache-2.0 OR MIT` (2), `CC0-1.0 OR MIT-0 OR Apache-2.0` (2), and one each of `BSD-2-Clause` (`arrayref`), `0BSD OR MIT OR Apache-2.0` (`adler2`), `CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception` (`blake3`), `(Apache-2.0 OR MIT) AND BSD-3-Clause` (`encoding_rs`), `MIT OR Apache-2.0 OR WTFPL` (`pcx`), `(MIT OR Apache-2.0) AND IJG` (`rhwp-jpeg-encoder`), `(MIT OR Apache-2.0 OR Zlib) AND IJG` (`rhwp-zune-jpeg`), `BSD-3-Clause/MIT` (`brotli-decompressor`), `Apache-2.0 / MIT` (`fnv`) and `Apache-2.0 OR BSL-1.0` (`ryu`). Every expression offers a permissive license; none requires GPL, AGPL or LGPL terms. The IJG notice is in the section "JPEG code of the rhwp checkout" above; the HTTP client of rhwp is replaced by the offline stand-in `vendor/ureq-offline`, so no TLS library is linked. The license texts of these crates travel in their source packages, as for the crates counted above.
 
 ## Desktop shell MPL-2.0 crates (linked unmodified)
 

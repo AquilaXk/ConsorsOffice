@@ -1,8 +1,8 @@
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index 80882ecd..4b49a2bf 100644
+index 616e284523..7f2511289f 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -1821,6 +1821,14 @@ impl HwpDocument {
+@@ -2102,6 +2102,14 @@ impl HwpDocument {
          ))
      }
  
@@ -17,7 +17,7 @@ index 80882ecd..4b49a2bf 100644
      /// 문서 정보를 JSON 문자열로 반환한다.
      #[wasm_bindgen(js_name = getDocumentInfo)]
      pub fn get_document_info(&self) -> String {
-@@ -3123,6 +3131,22 @@ impl HwpDocument {
+@@ -3541,6 +3549,22 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  
@@ -40,7 +40,7 @@ index 80882ecd..4b49a2bf 100644
      /// 새 번호 지정 컨트롤 삽입 (쪽 > 새 번호로 시작)
      #[wasm_bindgen(js_name = insertNewNumber)]
      pub fn insert_new_number(
-@@ -3166,6 +3190,38 @@ impl HwpDocument {
+@@ -3610,6 +3634,38 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  
@@ -79,7 +79,7 @@ index 80882ecd..4b49a2bf 100644
      /// 현재 문단을 이전 문단에 병합한다 (Backspace at start).
      ///
      /// para_idx의 텍스트가 para_idx-1에 결합되고 para_idx는 삭제된다.
-@@ -6166,6 +6222,173 @@ impl HwpDocument {
+@@ -7561,6 +7617,173 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  

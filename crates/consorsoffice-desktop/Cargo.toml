@@ -65,7 +65,7 @@ hayro = { workspace = true }
 # PD-142: the first page of a recent document without a preview picture. Parser and layout only (no
 # `native-skia`, so no Skia download); the pages come out as SVG that the crates above draw. The
 # workspace `[patch.crates-io]` points this at the pinned checkout `third_party/rhwp`.
-rhwp = { version = "0.9.1", default-features = false }
+rhwp = { version = "0.9.3", default-features = false }
 # Glyph lookup of the PDF fallback-font index (usvg keeps its own lookup private); already in the
 # graph through usvg and svg2pdf.
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }

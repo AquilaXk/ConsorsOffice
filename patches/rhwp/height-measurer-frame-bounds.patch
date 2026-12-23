@@ -1,8 +1,8 @@
 diff --git a/src/renderer/height_measurer.rs b/src/renderer/height_measurer.rs
-index 603613e7..6a4acd0f 100644
+index 9ba89073d0..f10946a45b 100644
 --- a/src/renderer/height_measurer.rs
 +++ b/src/renderer/height_measurer.rs
-@@ -4237,7 +4237,14 @@ let body_height=match nested_body_heights
+@@ -4763,7 +4763,14 @@ let body_height=match nested_body_heights
                              let frame_paragraph = comp.paragraph_with_frame_geometry_with_storage(p, storage)?;
                              if let std::borrow::Cow::Owned(ref paragraph) = frame_paragraph {
                                  if frame_paragraphs.is_none(){frame_paragraphs=Some(crate::storage::try_clone(&cell.paragraphs,storage)?);}
@@ -18,7 +18,7 @@ index 603613e7..6a4acd0f 100644
                              }
                              let p = frame_paragraph.as_ref();
                              // 프레임이 저장 줄을 버리고 다시 끊었는데 새 줄 좌표를 발행하지 않았으면
-@@ -5371,7 +5378,14 @@ let body_height=match nested_body_heights
+@@ -5992,7 +5999,14 @@ let body_height=match nested_body_heights
                              let frame_paragraph = comp.paragraph_with_frame_geometry_with_storage(p, storage)?;
                              if let std::borrow::Cow::Owned(ref paragraph) = frame_paragraph {
                                  if frame_paragraphs.is_none(){frame_paragraphs=Some(crate::storage::try_clone(&cell.paragraphs,storage)?);}
@@ -34,7 +34,7 @@ index 603613e7..6a4acd0f 100644
                              }
                              let p = frame_paragraph.as_ref();
                              let reflow_nested_height = if cell.paragraphs.iter().all(
-@@ -6221,10 +6235,19 @@ let body_height=match nested_body_heights
+@@ -6862,10 +6876,19 @@ let body_height=match nested_body_heights
                          }
                          let frame_paragraph = comp.paragraph_with_frame_geometry_with_storage(p, storage)?;
                          if let std::borrow::Cow::Owned(ref paragraph) = frame_paragraph {
@@ -58,7 +58,7 @@ index 603613e7..6a4acd0f 100644
                          }
                          let p = frame_paragraph.as_ref();
                          let para_style = styles.para_styles.get(p.para_shape_id as usize);
-@@ -6391,12 +6414,13 @@ let mut tables=p.controls.iter().filter_map(|c| match c{Control::Table(t)=>Some(
+@@ -7040,12 +7063,13 @@ let mut tables=p.controls.iter().filter_map(|c| match c{Control::Table(t)=>Some(
          // 중첩 표 셀: 실제 중첩 표 높이를 재귀 측정하여 total_content_height 보정
          for mc in &mut measured_cells {
              if mc.has_nested_table {

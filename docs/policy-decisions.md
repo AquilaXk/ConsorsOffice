@@ -10378,3 +10378,18 @@
 - **Alternatives rejected** 근거 없이 `오른쪽으로 이동` 같은 대체 이름을 지어내기, 번역 흔적이 있는 이름(`추적 선례`·`화살표 제거`)을 그대로 채택하기, 대화상자 항목 이름을 빼거나 영문으로 바꾸기, 같은 구현을 다시 만들기.
 - **Verified by** `node --test scripts/test-webui-sheet-wording-pd630.mjs`(4건)와 관련 시트 문구·패리티·샤드 시험 7파일 82건 통과, 전체 Node 스위트 `node --test scripts/test-*.mjs` 4,321건 중 4,273 통과·46 건너뜀·실패 2(기준선 `test-webui-number-stepper.mjs`·`test-webui-p1-pd492.mjs`, 변경 무관), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`(2,714파일·계약 328개·로컬 전용 0), `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
 - **Revisit when** QA가 한국어판 화면이나 공식 한국어 도움말로 셀 삽입·삭제 항목 이름, 글꼴 크기 목록 값(22·26 포함), 쉼표 스타일 단추 이름을 확인할 때.
+## PD-631: 시트 문구(PD-440 잔여) — 확인된 테두리·노트 이름 고정과 근거 없는 표기 유지
+
+- **Status** Implemented (QA 요청 2026-12-24). 시험: `scripts/{test-webui-sheet-wording-pd440.mjs,node-test-weights.json}`, 문서: `docs/{parity/sheet.md,office-parity.md,policy-decisions.md}`, 보고서: `.scratch/report-sheet-wording-pd440.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `docs/parity/sheet.md`와 PD-440·PD-484·PD-487·PD-549·PD-612·PD-615를 확인했다. `테두리` 하위 항목 이름은 PD-549에서 웹·macOS 네이티브 메뉴 기본 8종을 공식 한국어 메뉴에 맞췄고 복합 6종과 선 종류·그리기 항목도 이미 구현돼 있었다. 공식 `새 노트`는 출처 26에서 확인되나 우리 기능이 답글 없는 셀 메모라 이름을 `노트`로 바꾸면 메뉴·문서·시험 전반을 건드려 별도 작업으로 남긴다. 지우기·이동·표·슬라이서·인쇄 제목·머리글·정렬·창 나누기는 `docs/parity/sheet.md` 출처와 리포 추적 파일(`docs`, `config`, `fixtures`, `crates`, `scripts`)에서 공식 한국어 이름 근거를 확인하지 못했다.
+- **Decision (`PD-631`)**
+  1. **테두리 하위 항목**: 웹 메뉴(`ui/index.html`)와 macOS 네이티브 메뉴(`native_menu/items.rs`)의 테두리 14종, 선 종류 5종, 그리기 3종, `테두리 색…` 표기를 계약 시험으로 고정했다. `선 색`·`선 스타일` 공식 이름은 출처 25에서 확인했으나 우리는 `테두리 색…` 대화상자와 선 종류를 한 단계에 펼쳐 구성 차이가 있어 이름만 바꾸지 않는다(PD-440).
+  2. **공식 `새 노트`**: 출처 26의 `새 메모`·`새 노트` 구분을 패리티 메모에 남기고, 현재 `메모 삽입` 메뉴·대화상자·네이티브 표기를 계약 시험으로 고정했다. `노트` 이름 변경은 이번 범위에 넣지 않는다.
+  3. **근거 없는 이름**: 지우기(`모두 지우기`·`서식 지우기`·`내용 지우기`·`메모 지우기`·`하이퍼링크 지우기`), 이동(`이동…`·`이동 옵션…`), 표(`표 삽입`·대화상자 `표 만들기`), 슬라이서(`슬라이서 삽입`), 인쇄 제목(`인쇄 제목`·`반복할 행:`·`반복할 열:`), 머리글(`머리글`·`행/열 머리글`), 정렬(`오름차순·내림차순 정렬`·상황 메뉴 `텍스트 오름차순 정렬`·`텍스트 내림차순 정렬`), 창 나누기(`창 나누기`)는 공식 한국어 검색 근거 없음으로 기록하고 현재 표기를 유지한다. 대체 이름을 지어내지 않는다.
+  4. **패리티 표**: 관련 행에 PD-631과 근거 없음·계약 시험 메모를 더했다. 상태와 요약 수치는 바꾸지 않았다.
+  5. **계약 시험**: `scripts/test-webui-sheet-wording-pd440.mjs`가 테두리·메모 표기, 근거 없는 이름의 웹·macOS 메뉴 표기, 패리티 행·PD 결정·패리티 요약 일관성을 확인한다. `scripts/node-test-weights.json`에 가중치 1을 더했다.
+- **Why** 이미 맞춘 테두리 이름을 다시 구현하지 않고 시험으로 지키며, 공식 한국어 근거가 없는 이름은 추측해 바꾸지 않은 채 기록해 후속 대조 지점을 남긴다.
+- **Trade-offs** `새 노트`로의 이름 변경과 상태 `같음` 밖의 근거 없는 표기는 실제 한국어판 화면 대조 전까지 남는다. UI 파일을 바꾸지 않아 전/후 캡처는 만들지 않았고 시각 동일성을 주장하지 않는다. `TODO.md`는 수정하지 않았다.
+- **Alternatives rejected** 근거 없이 지우기·이동·정렬·창 나누기 이름을 바꾸기, 공식 이름이 확인됐다는 이유만으로 `메모 삽입`을 이번 작업에서 일괄 변경하기, 패리티 상태를 근거 없이 올리기, 이미 구현된 테두리 이름을 다시 맞추기.
+- **Verified by** `node --test scripts/test-webui-sheet-wording-pd440.mjs`(4건), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
+- **Revisit when** 한국어판 화면이나 공식 한국어 도움말에서 남은 `≠?` 이름을 확인할 때, 시트 메모를 `노트`로 바꾸는 별도 작업을 할 때.

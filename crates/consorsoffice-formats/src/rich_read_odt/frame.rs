@@ -154,7 +154,7 @@ struct OdtLayout {
     /// PD-565: the `draw:fill-image` name of a bitmap page fill (`draw:fill="bitmap"`).
     page_image_name: Option<String>,
     border_sides: [OdtSide; 4],
-    /// PD-619: the reference recorded in `eo:page-border-from`, when the file has a recognized value.
+    /// PD-668: the reference recorded in `eo:page-border-from`, when the file has a recognized value.
     border_from: Option<OdtPageBorderFrom>,
     shadow: bool,
 }

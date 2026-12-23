@@ -1,4 +1,4 @@
-// ODT page border reference (PD-619): ODF has no property telling whether a page border is measured
+// ODT page border reference (PD-668): ODF has no property telling whether a page border is measured
 // from the page edge or from the text. The ODT writer records the reference in the foreign attribute
 // `eo:page-border-from` on the page layout properties, the reader prefers it and falls back to the
 // PD-446 geometry rule when it is absent or unknown, and the border position stays unchanged.
@@ -61,7 +61,7 @@ test("the ODT reader prefers the recorded reference and keeps the geometry fallb
   assert.ok(tests.includes('eo:page-border-from=\\"page\\"'), "the Rust test checks the written attribute");
 });
 
-test("the parity row and policy decision record PD-619 while the summary stays consistent", () => {
+test("the parity row and policy decision record PD-668 while the summary stays consistent", () => {
   const markdown = read("docs/parity/doc.md");
   const line = markdown
     .split(/\r?\n/)
@@ -70,13 +70,13 @@ test("the parity row and policy decision record PD-619 while the summary stays c
   const cells = line.slice(1, -1).split("|").map((cell) => cell.trim());
   assert.equal(cells.length, 6);
   assert.deepEqual(cells.slice(0, 4), ["디자인 ▸ 페이지 배경", "페이지 테두리", "페이지 테두리…", "일부"]);
-  assert.ok(cells[4].includes("PD-619"), "the row names PD-619");
+  assert.ok(cells[4].includes("PD-668"), "the row names PD-668");
   assert.ok(cells[5].includes("eo:page-border-from"), "the row names the ODT reference attribute");
   assert.ok(cells[5].includes("그림 테두리, 머리글·바닥글 둘러싸기, 3차원의 ODT 저장은 없다"), "the remaining gaps stay recorded");
 
   const policy = read("docs/policy-decisions.md");
-  const at = policy.indexOf("## PD-619:");
-  assert.ok(at >= 0, "PD-619 is recorded");
+  const at = policy.indexOf("## PD-668:");
+  assert.ok(at >= 0, "PD-668 is recorded");
   const entry = policy.slice(at);
   for (const token of [
     "eo:page-border-from",
@@ -89,9 +89,9 @@ test("the parity row and policy decision record PD-619 while the summary stays c
     "테두리가 없으면 속성을 쓰지 않는다",
     "기하 규칙",
   ]) {
-    assert.ok(entry.includes(token), `PD-619 names ${token}`);
+    assert.ok(entry.includes(token), `PD-668 names ${token}`);
   }
   const evidence = read("docs/office-parity.md");
-  assert.ok(evidence.includes("PD-619(문서):"), "the parity summary ledger notes PD-619");
+  assert.ok(evidence.includes("PD-668(문서):"), "the parity summary ledger notes PD-668");
   assert.deepEqual(checkParitySummary(REPO), []);
 });

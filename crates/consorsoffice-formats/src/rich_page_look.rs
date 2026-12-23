@@ -6,7 +6,7 @@
 //! no "from the page edge" distance, so the border is placed by the margin and the padding: the text keeps its place and
 //! the border its distance from the page edge (see [`odt_page_look`] and [`odt_read_page_look`]). The reference (`page` or
 //! `text`) rides in the foreign attribute [`ODT_PAGE_BORDER_FROM_ATTR`] so a small margin does not change it on a round
-//! trip (PD-619).
+//! trip (PD-668).
 
 use std::fmt::Write;
 
@@ -20,7 +20,7 @@ use crate::xml_stream::{attr, Attrs};
 /// Foreign attribute of `style:page-layout-properties` naming the edge an ODT page border is measured from (`page` or
 /// `text`). It uses the `urn:consorsoffice:odf-extension:1` namespace declared by the ODT `styles.xml` writer, like the
 /// `eo:` attributes of ODS. Readers that do not know it ignore it and still see the border; a file without it is read by
-/// its geometry (PD-446 · PD-619).
+/// its geometry (PD-446 · PD-668).
 pub(crate) const ODT_PAGE_BORDER_FROM_ATTR: &str = "eo:page-border-from";
 
 /// Which edge an ODT page border's distance is measured from (`eo:page-border-from`).

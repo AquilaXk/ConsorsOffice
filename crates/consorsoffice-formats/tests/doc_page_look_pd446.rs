@@ -462,7 +462,7 @@ fn odt_keeps_a_page_edge_border_when_the_margin_is_wide() {
 #[test]
 fn odt_records_the_page_edge_reference_when_the_margin_is_narrow() {
     // A 36 pt margin with a 12 pt distance leaves 23.5 pt of padding, which the geometry alone would read as from the
-    // text. The attribute keeps the page-edge reference (PD-619) and the text stays at the same place.
+    // text. The attribute keeps the page-edge reference (PD-668) and the text stays at the same place.
     let narrow = RichPageMargins {
         top: 720,
         bottom: 720,

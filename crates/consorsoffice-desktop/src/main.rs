@@ -846,8 +846,7 @@ mod tests {
         );
         assert_eq!(value["windows"], serde_json::json!(["main", "doc-*"]));
         assert_eq!(value["local"], serde_json::json!(true));
-        assert_eq!(app_commands::APP_COMMANDS.len(), 48);
-        assert_eq!(app_commands::APP_COMMANDS.len(), 47);
+        assert_eq!(app_commands::APP_COMMANDS.len(), 50);
     }
 
     #[test]

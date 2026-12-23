@@ -86,6 +86,12 @@ export const LINUX_DESKTOP_TEMPLATE = "./linux/consorsoffice.desktop";
 export const LINUX_STARTUP_WM_CLASS = "ConsorsOffice";
 export const LINUX_ICON_NAME = "ConsorsOffice";
 
+/** AppStream metainfo id (Tauri identifier), file name and the package/source paths (PD-696). */
+export const LINUX_METAINFO_ID = "com.aquilaxk.consorsoffice";
+export const LINUX_METAINFO_FILE = `${LINUX_METAINFO_ID}.metainfo.xml`;
+export const LINUX_METAINFO_SOURCE = `./linux/${LINUX_METAINFO_FILE}`;
+export const LINUX_METAINFO_DESTINATION = `/usr/share/metainfo/${LINUX_METAINFO_FILE}`;
+
 /** The license and NOTICE files every package must carry (Apache-2.0 section 4(a) and 4(d)). */
 export const LICENSE_FILES = ["LICENSE", "NOTICE"];
 
@@ -108,7 +114,14 @@ export const LINUX_DESKTOP_CATEGORY = "Office";
 const PUSHY_RANKS = new Set(["Owner", "Default"]);
 
 const REQUIRED_TARGETS = ["nsis", "app", "dmg", "deb", "rpm", "appimage"];
-const REQUIRED_ICONS = ["icons/icon.icns", "icons/icon.ico"];
+const REQUIRED_ICONS = [
+  "icons/icon.icns",
+  "icons/icon.ico",
+  "icons/32x32.png",
+  "icons/128x128.png",
+  "icons/128x128@2x.png",
+];
+const LINUX_BUNDLE_KINDS = ["deb", "rpm", "appimage"];
 const FORBIDDEN_MAC_KEYS = ["signingIdentity", "providerShortName", "entitlements"];
 /** The macOS version the app bundle supports (`LSMinimumSystemVersion`, PD-140, PD-297). */
 export const MACOS_MIN_SYSTEM_VERSION = "11.0";
@@ -156,6 +169,14 @@ function checkLinuxSettings(bundle) {
     }
     if (linux[kind]?.desktopTemplate !== LINUX_DESKTOP_TEMPLATE) {
       problems.push(`bundle.linux.${kind}.desktopTemplate must be '${LINUX_DESKTOP_TEMPLATE}' (Exec needs the file field code)`);
+    }
+  }
+  for (const kind of LINUX_BUNDLE_KINDS) {
+    const files = linux[kind]?.files;
+    if (files?.[LINUX_METAINFO_DESTINATION] !== LINUX_METAINFO_SOURCE) {
+      problems.push(
+        `bundle.linux.${kind}.files must map '${LINUX_METAINFO_DESTINATION}' to '${LINUX_METAINFO_SOURCE}' (AppStream metadata)`
+      );
     }
   }
   if (bundle.resources?.[NOTICES_SOURCE] !== NOTICES_FILE) {
@@ -415,10 +436,125 @@ function checkFileAssociations(associations) {
   return [...problems, ...checkRequiredExtensions(registered), ...checkUtiDeclarations(associations)];
 }
 
+function checkLinuxIdentity(conf) {
+  const problems = [];
+  if (conf?.identifier !== LINUX_METAINFO_ID) {
+    problems.push(`identifier must be '${LINUX_METAINFO_ID}' (AppStream metainfo id)`);
+  }
+  if (conf?.mainBinaryName !== LINUX_STARTUP_WM_CLASS) {
+    problems.push(`mainBinaryName must be '${LINUX_STARTUP_WM_CLASS}' (StartupWMClass and the execution name)`);
+  }
+  if (conf?.mainBinaryName !== LINUX_ICON_NAME) {
+    problems.push(`mainBinaryName must be '${LINUX_ICON_NAME}' (bundled Linux icon name)`);
+  }
+  if (typeof conf?.productName !== "string" || conf.productName === "") {
+    problems.push("productName must be set (desktop file name and metainfo launchable)");
+  }
+  return problems;
+}
+
+function xmlTagText(xml, tag) {
+  const match = new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`).exec(xml);
+  return match ? match[1].trim() : undefined;
+}
+
+function parseDesktopTemplate(text, conf) {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !/^\{\{[#/]/.test(line))
+    .join("\n")
+    .replaceAll("{{name}}", conf.productName ?? "")
+    .replaceAll("{{comment}}", conf.bundle?.shortDescription ?? "")
+    .replaceAll("{{exec}}", conf.mainBinaryName ?? "")
+    .replaceAll("{{icon}}", conf.mainBinaryName ?? "");
+}
+
+/**
+ * Cross-checks the Linux desktop template and AppStream metainfo against the bundle configuration:
+ * StartupWMClass/exec, the icon name, every MIME type and the metainfo id/launchable must match the
+ * real application identity, bundled icon and file associations (PD-691).
+ */
+export function checkLinuxDesktopMetadata(conf, templateText, metainfoText) {
+  const problems = [];
+  const templateLines = templateText.split(/\r?\n/).map((line) => line.trim());
+  for (const expected of ["Name={{name}}", "Exec={{exec}} %F", "StartupWMClass={{exec}}", "Icon={{icon}}"]) {
+    if (!templateLines.includes(expected)) {
+      problems.push(`the desktop template must contain '${expected}'`);
+    }
+  }
+  const rendered = parseDesktopTemplate(templateText, conf);
+  const entry = new Map();
+  for (const line of rendered.split(/\r?\n/)) {
+    const index = line.indexOf("=");
+    if (index > 0) entry.set(line.slice(0, index), line.slice(index + 1));
+  }
+  if (entry.get("Type") !== "Application") problems.push("the rendered desktop entry Type must be Application");
+  if (entry.get("Name") !== conf?.productName) problems.push(`the rendered desktop entry Name must be '${conf?.productName}'`);
+  if (entry.get("Exec") !== `${conf?.mainBinaryName} %F`) {
+    problems.push(`the rendered desktop entry Exec must be '${conf?.mainBinaryName} %F'`);
+  }
+  if (entry.get("StartupWMClass") !== conf?.mainBinaryName) {
+    problems.push(`the rendered desktop entry StartupWMClass must be '${conf?.mainBinaryName}'`);
+  }
+  if (entry.get("Icon") !== conf?.mainBinaryName) {
+    problems.push(`the rendered desktop entry Icon must be '${conf?.mainBinaryName}'`);
+  }
+  if (!(entry.get("Categories") ?? "").split(";").includes(LINUX_DESKTOP_CATEGORY)) {
+    problems.push(`the rendered desktop entry Categories must include ${LINUX_DESKTOP_CATEGORY}`);
+  }
+  const associations = Array.isArray(conf?.bundle?.fileAssociations) ? conf.bundle.fileAssociations : [];
+  const expectedMimeTypes = associations
+    .filter((assoc) => Array.isArray(assoc?.ext) && assoc.ext.length > 0 && typeof assoc?.mimeType === "string")
+    .map((assoc) => assoc.mimeType);
+  const mimeLine = rendered.split(/\r?\n/).find((line) => line.startsWith("MimeType="));
+  const templateMimeTypes = mimeLine ? mimeLine.slice("MimeType=".length).split(";").filter(Boolean) : [];
+  if (JSON.stringify(templateMimeTypes) !== JSON.stringify(expectedMimeTypes)) {
+    problems.push(
+      `the desktop template MimeType list is ${JSON.stringify(templateMimeTypes)}, expected ${JSON.stringify(expectedMimeTypes)} (bundle.fileAssociations)`
+    );
+  }
+
+  if (!/<component\s+type="desktop-application">/.test(metainfoText)) {
+    problems.push("the AppStream metainfo root must be a desktop-application component");
+  }
+  const id = xmlTagText(metainfoText, "id");
+  if (id !== conf?.identifier) {
+    problems.push(`the AppStream metainfo id is ${JSON.stringify(id)}, expected ${JSON.stringify(conf?.identifier)}`);
+  }
+  const launchable = /<launchable\s+type="desktop-id">([^<]+)<\/launchable>/.exec(metainfoText)?.[1].trim();
+  const expectedDesktopId = `${conf?.productName ?? ""}.desktop`;
+  if (launchable !== expectedDesktopId) {
+    problems.push(`the AppStream launchable is ${JSON.stringify(launchable)}, expected ${JSON.stringify(expectedDesktopId)}`);
+  }
+  const name = xmlTagText(metainfoText, "name");
+  if (name !== conf?.productName) {
+    problems.push(`the AppStream metainfo name is ${JSON.stringify(name)}, expected ${JSON.stringify(conf?.productName)}`);
+  }
+  if (xmlTagText(metainfoText, "metadata_license") !== "CC0-1.0") {
+    problems.push("the AppStream metadata_license must be CC0-1.0");
+  }
+  if (xmlTagText(metainfoText, "project_license") !== "Apache-2.0") {
+    problems.push("the AppStream project_license must be Apache-2.0");
+  }
+  const summary = xmlTagText(metainfoText, "summary") ?? "";
+  if (summary === "" || summary.length > 100 || summary.endsWith(".")) {
+    problems.push("the AppStream summary must be non-empty, at most 100 characters and have no trailing period");
+  }
+  const paragraph = /<description>[\s\S]*?<p>([^<]+)<\/p>[\s\S]*?<\/description>/.exec(metainfoText)?.[1].trim() ?? "";
+  if (paragraph.length < 80) {
+    problems.push("the AppStream description must start with a paragraph of at least 80 characters");
+  }
+  if (!/<url\s+type="homepage">https:\/\/[^<\s]+<\/url>/.test(metainfoText)) {
+    problems.push("the AppStream metainfo must declare an https homepage url");
+  }
+  return problems;
+}
+
 /** Returns a list of problems (empty when the configuration satisfies the contract). */
 export function checkDesktopBundleConfig(conf) {
   const bundle = conf?.bundle ?? {};
   return [
+    ...checkLinuxIdentity(conf),
     ...checkTargetsAndIcons(bundle),
     ...checkMacOsSettings(bundle.macOS ?? {}),
     ...checkLinuxSettings(bundle),

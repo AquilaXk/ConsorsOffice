@@ -7,13 +7,13 @@
  *   - rpm: architecture, requirements, the `rpm -qpl` file list and the `.desktop` file's SHA-256 from the rpm's
  *     own file digests: the deb is built from the same template, so its already checked entry must hash the same.
  *     (The payload is not unpacked: `rpm2cpio` exits without a message on the Tauri-built rpm on the runner.)
- * Every package must carry the main binary, a `.desktop` file, icons under `usr/share/icons/hicolor/`,
+ * Every package must carry the main binary, a `.desktop` file, AppStream metainfo under `usr/share/metainfo/`, icons under `usr/share/icons/hicolor/`,
  * THIRD_PARTY_NOTICES.md (MIT notice condition) and the license of the PDF export font (`pdf-fonts/`,
  * PD-114; the face is the editor's woff2, PD-397); the `.desktop` file must be in the Office menu category,
  * pass the opened files to the app, pass `desktop-file-validate` and declare the expected window class, icon
  * and the MIME type of every document format the app registers.
  * The extracted binary is run with `--version` (must print one `ConsorsOffice <version>` line matching
- * the expected version, PD-691), checked with `ldd` (no missing shared library) and its required GLIBC
+ * the expected version, PD-694), checked with `ldd` (no missing shared library) and its required GLIBC
  * symbol versions (ceiling 2.35, scripts/check-linux-glibc.mjs); the rpm requirements carrying GLIBC
  * versions are held to the same ceiling.
  *
@@ -35,6 +35,7 @@ import {
   LINUX_DEB_DEPENDS,
   LINUX_DESKTOP_CATEGORY,
   LINUX_ICON_NAME,
+  LINUX_METAINFO_DESTINATION,
   LINUX_RPM_DEPENDS,
   LINUX_STARTUP_WM_CLASS,
   NOTICES_FILE,
@@ -45,7 +46,8 @@ import { locateBundles, workspaceVersion } from "./release-assets.mjs";
 
 const MAIN_BINARY = "usr/bin/ConsorsOffice";
 const DESKTOP_FILE = "usr/share/applications/ConsorsOffice.desktop";
-const ICON_PATH = /^usr\/share\/icons\/hicolor\/\d+x\d+\/apps\/[^/]+\.(png|svg)$/;
+const METAINFO_FILE = LINUX_METAINFO_DESTINATION.replace(/^\//, "");
+const ICON_PATH = new RegExp(`^usr/share/icons/hicolor/\\d+x\\d+(?:@2)?/apps/${LINUX_ICON_NAME}\\.png$`);
 const SHA256_HEX_LENGTH = 64;
 const FILE_FIELD_CODE = /%[fFuU](\s|$)/;
 const VERSION_LINE = /^ConsorsOffice (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
@@ -123,9 +125,13 @@ export function checkDesktopEntry(text) {
   if (!(entry.get("Categories") ?? "").split(";").includes(LINUX_DESKTOP_CATEGORY)) {
     problems.push(`Categories must include ${LINUX_DESKTOP_CATEGORY}`);
   }
-  const mimeTypes = (entry.get("MimeType") ?? "").split(";");
+  const mimeTypes = (entry.get("MimeType") ?? "").split(";").filter(Boolean);
+  const allowedMimeTypes = new Set(REQUIRED_MIME_TYPES.values());
   for (const mime of REQUIRED_MIME_TYPES.values()) {
     if (!mimeTypes.includes(mime)) problems.push(`MimeType must list ${mime}`);
+  }
+  for (const mime of mimeTypes) {
+    if (!allowedMimeTypes.has(mime)) problems.push(`MimeType must not list unregistered ${mime}`);
   }
   return problems;
 }
@@ -157,16 +163,26 @@ export function parseRpmDump(text) {
     });
 }
 
+/** An rpm file must be byte for byte the deb's file, judged by the rpm's SHA-256 file digest. */
+function checkRpmFileMatchesDeb(entries, suffix, debText, label) {
+  const entry = entries.find((candidate) => candidate.path.endsWith(suffix));
+  if (!entry) return []; // checkPayload reports the missing file
+  if (debText === undefined) return [`there is no checked deb ${label} to compare the rpm's with`];
+  if (entry.digest?.length !== SHA256_HEX_LENGTH) {
+    return [`the rpm file digest of ${entry.path} is not SHA-256, so it cannot be compared with the deb's ${label}`];
+  }
+  const expected = crypto.createHash("sha256").update(debText).digest("hex");
+  return entry.digest === expected ? [] : [`${entry.path} differs from the deb's ${label}`];
+}
+
 /** The rpm's `.desktop` must be byte for byte the deb's (same template), judged by the rpm's SHA-256 file digest. */
 export function checkRpmDesktopMatchesDeb(entries, debDesktopText) {
-  const entry = entries.find((candidate) => candidate.path.endsWith(".desktop"));
-  if (!entry) return []; // checkPayload reports the missing file
-  if (debDesktopText === undefined) return ["there is no checked deb .desktop file to compare the rpm's with"];
-  if (entry.digest?.length !== SHA256_HEX_LENGTH) {
-    return [`the rpm file digest of ${entry.path} is not SHA-256, so it cannot be compared with the deb's .desktop file`];
-  }
-  const expected = crypto.createHash("sha256").update(debDesktopText).digest("hex");
-  return entry.digest === expected ? [] : [`${entry.path} differs from the deb's .desktop file`];
+  return checkRpmFileMatchesDeb(entries, ".desktop", debDesktopText, ".desktop file");
+}
+
+/** The rpm's AppStream metainfo must be byte for byte the deb's, judged by the rpm's SHA-256 file digest. */
+export function checkRpmMetaInfoMatchesDeb(entries, debMetaInfoText) {
+  return checkRpmFileMatchesDeb(entries, ".metainfo.xml", debMetaInfoText, ".metainfo.xml file");
 }
 
 /** Paths (any leading `./` or `/`) a package unpacks to. */
@@ -176,8 +192,11 @@ export function checkPayload(paths) {
   if (!files.includes(MAIN_BINARY)) problems.push(`the package must contain ${MAIN_BINARY}`);
   if (!files.some((file) => file.endsWith(`/${NOTICES_FILE}`))) problems.push(`the package must contain ${NOTICES_FILE}`);
   if (!files.includes(DESKTOP_FILE)) problems.push(`the package must contain ${DESKTOP_FILE}`);
+  if (!files.includes(METAINFO_FILE)) problems.push(`the package must contain ${METAINFO_FILE}`);
   if (!files.some((file) => ICON_PATH.test(file))) {
-    problems.push("the package must contain an icon under usr/share/icons/hicolor/<size>/apps/");
+    problems.push(
+      `the package must contain an icon named ${LINUX_ICON_NAME}.png under usr/share/icons/hicolor/<size>/apps/`
+    );
   }
   for (const font of PDF_FONT_FILES) {
     if (!files.some((file) => file.endsWith(`/${font}`))) problems.push(`the package must contain ${font} (PDF export font license)`);
@@ -238,6 +257,17 @@ export function desktopValidationProblems(result) {
   return [];
 }
 
+/** Problems reported by `appstreamcli validate`; a missing tool or non-zero status is a failure. */
+export function appstreamValidationProblems(result) {
+  if (result.error) return [`appstreamcli could not run: ${result.error.message}`];
+  const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`.trim();
+  if (result.status !== 0) {
+    if (!output) return [`appstreamcli exited with status ${result.status}`];
+    return output.split(/\r?\n/).map((line) => `appstreamcli: ${line.trim()}`);
+  }
+  return [];
+}
+
 function walk(root, dir = root) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
@@ -279,6 +309,26 @@ function desktopValidation(root, files, tools) {
   );
 }
 
+function metainfoRelative(files) {
+  return files.includes(METAINFO_FILE)
+    ? METAINFO_FILE
+    : files.find((file) => file.endsWith(".metainfo.xml") || file.endsWith(".appdata.xml"));
+}
+
+function metainfoFile(root, files) {
+  const relative = metainfoRelative(files);
+  return relative ? fs.readFileSync(path.join(root, relative), "utf8") : undefined;
+}
+
+function appstreamValidation(root, files) {
+  const relative = metainfoRelative(files);
+  if (!relative) return [];
+  return appstreamValidationProblems(
+    spawnSync("appstreamcli", ["validate", "--no-net", path.join(root, relative)], { encoding: "utf8" })
+  );
+}
+
+
 function lddCheck(binary, tools) {
   const result = tools.spawn("ldd", [binary], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
   if (result.error) return [`ldd could not run on ${binary}: ${result.error.message}`];
@@ -311,12 +361,14 @@ function inspectDeb(file, scratch, arch, context, tools) {
   const listing = parseDpkgContents(tools.execFile("dpkg-deb", ["--contents", file]));
   const binary = path.join(root, MAIN_BINARY);
   context.debDesktop = desktopFile(root, files);
+  context.debMetaInfo = metainfoFile(root, files);
   return [
     ...checkDebControl(parseControl(tools.execFile("dpkg-deb", ["--field", file])), arch.deb),
     ...checkPayload(files),
     ...checkPayload(listing),
     ...desktopProblems(root, files),
     ...desktopValidation(root, files, tools),
+    ...appstreamValidation(root, files),
     ...versionCheck(binary, context.expectedVersion, tools),
     ...lddCheck(binary, tools),
     ...tools.glibc(binary),
@@ -332,6 +384,7 @@ function inspectRpm(file, scratch, arch, context, tools) {
     ...checkPayload(entries.map((entry) => entry.path)),
     ...checkPayload(query("--list").split(/\r?\n/).filter(Boolean)),
     ...checkRpmDesktopMatchesDeb(entries, context.debDesktop),
+    ...checkRpmMetaInfoMatchesDeb(entries, context.debMetaInfo),
     ...rpmGlibcProblems(requires),
   ];
 }
@@ -348,6 +401,7 @@ function inspectAppImage(file, scratch, arch, context, tools) {
     ...checkPayload(files),
     ...desktopProblems(extracted, files),
     ...desktopValidation(extracted, files, tools),
+    ...appstreamValidation(extracted, files),
     ...versionCheck(binary, context.expectedVersion, tools),
     ...lddCheck(binary, tools),
     ...tools.glibc(binary),

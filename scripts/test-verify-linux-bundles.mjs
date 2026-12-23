@@ -8,16 +8,19 @@ import {
   LINUX_DEB_DEPENDS,
   LINUX_DESKTOP_TEMPLATE,
   LINUX_ICON_NAME,
+  LINUX_METAINFO_DESTINATION,
   LINUX_RPM_DEPENDS,
   LINUX_STARTUP_WM_CLASS,
   PDF_FONT_FILES,
   REQUIRED_MIME_TYPES,
 } from "./desktop-file-associations.mjs";
 import {
+  appstreamValidationProblems,
   checkDebControl,
   checkDesktopEntry,
   checkPayload,
   checkRpmDesktopMatchesDeb,
+  checkRpmMetaInfoMatchesDeb,
   checkRpmPackage,
   desktopValidationProblems,
   lddProblems,
@@ -89,6 +92,7 @@ test("the desktop entry must carry the category, window class, icon, file field 
   assert.match(checkDesktopEntry("Name=ConsorsOffice\n").join("\n"), /\[Desktop Entry\]/);
   assert.match(checkDesktopEntry(desktop({ StartupWMClass: null })).join("\n"), /StartupWMClass must be ConsorsOffice/);
   assert.match(checkDesktopEntry(desktop({ Icon: null })).join("\n"), /Icon must be ConsorsOffice/);
+  assert.match(checkDesktopEntry(desktop({ MimeType: `${mimeLine}text/plain;` })).join("\n"), /MimeType must not list unregistered text\/plain/);
 });
 
 test("the payload must hold the binary, desktop file, icons, third-party notices and the PDF export font's license", () => {
@@ -97,6 +101,7 @@ test("the payload must hold the binary, desktop file, icons, third-party notices
     "./usr/bin/ConsorsOffice",
     "./usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md",
     "./usr/share/applications/ConsorsOffice.desktop",
+    `./${LINUX_METAINFO_DESTINATION.replace(/^\//, "")}`,
     "./usr/share/icons/hicolor/32x32/apps/ConsorsOffice.png",
     ...fonts,
   ];
@@ -104,10 +109,16 @@ test("the payload must hold the binary, desktop file, icons, third-party notices
   const problems = checkPayload(["./usr/bin/ConsorsOffice"]).join("\n");
   assert.match(problems, /THIRD_PARTY_NOTICES\.md/);
   assert.match(problems, /\.desktop/);
+  assert.match(problems, /usr\/share\/metainfo\/com\.aquilaxk\.consorsoffice\.metainfo\.xml/);
   assert.match(problems, /usr\/share\/icons\/hicolor/);
   assert.match(problems, /pdf-fonts\/NotoSansKR-OFL\.txt/);
   assert.match(checkPayload(good.slice(0, 4)).join("\n"), /pdf-fonts\/NotoSansKR-OFL\.txt/);
   assert.match(checkPayload(good.filter((file) => !file.includes("/icons/"))).join("\n"), /usr\/share\/icons\/hicolor/);
+  assert.match(checkPayload(good.filter((file) => !file.includes("/metainfo/"))).join("\n"), /usr\/share\/metainfo/);
+  const wrongIcon = good.map((file) => file.replace("apps/ConsorsOffice.png", "apps/Other.png"));
+  assert.match(checkPayload(wrongIcon).join("\n"), /icon named ConsorsOffice\.png/);
+  const highDensity = good.map((file) => file.replace("hicolor/32x32/", "hicolor/128x128@2/"));
+  assert.deepEqual(checkPayload(highDensity), []);
 });
 
 test("a Linux package carrying the removed PDF font TTF copy is rejected", () => {
@@ -115,6 +126,7 @@ test("a Linux package carrying the removed PDF font TTF copy is rejected", () =>
     "./usr/bin/ConsorsOffice",
     "./usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md",
     "./usr/share/applications/ConsorsOffice.desktop",
+    `./${LINUX_METAINFO_DESTINATION.replace(/^\//, "")}`,
     "./usr/share/icons/hicolor/32x32/apps/ConsorsOffice.png",
     ...PDF_FONT_FILES.map((font) => `./usr/lib/ConsorsOffice/${font}`),
   ];
@@ -164,6 +176,7 @@ test("a Tauri deb listing stores paths without a ./ prefix and still passes the 
     "drwxr-xr-x root/root         0 2026-12-18 19:54 usr/",
     "-rwxr-xr-x root/root   1234567 2026-12-18 19:54 usr/bin/ConsorsOffice",
     "-rw-r--r-- root/root       300 2026-12-18 19:54 usr/share/applications/ConsorsOffice.desktop",
+    "-rw-r--r-- root/root       500 2026-12-18 19:54 usr/share/metainfo/com.aquilaxk.consorsoffice.metainfo.xml",
     "-rw-r--r-- root/root       300 2026-12-18 19:54 usr/share/icons/hicolor/32x32/apps/ConsorsOffice.png",
     "-rw-r--r-- root/root       300 2026-12-18 19:54 usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md",
     "-rw-r--r-- root/root       300 2026-12-18 19:54 usr/lib/ConsorsOffice/pdf-fonts/NotoSansKR-OFL.txt",
@@ -174,6 +187,7 @@ test("a Tauri deb listing stores paths without a ./ prefix and still passes the 
     "usr/",
     "usr/bin/ConsorsOffice",
     "usr/share/applications/ConsorsOffice.desktop",
+    "usr/share/metainfo/com.aquilaxk.consorsoffice.metainfo.xml",
     "usr/share/icons/hicolor/32x32/apps/ConsorsOffice.png",
     "usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md",
     "usr/lib/ConsorsOffice/pdf-fonts/NotoSansKR-OFL.txt",
@@ -211,6 +225,19 @@ test("desktop-file-validate failures and a missing tool are reported as problems
   assert.match(failed, /desktop-file-validate: .*value missing/);
   assert.match(desktopValidationProblems({ status: 1, stdout: "", stderr: "" }).join("\n"), /exited with status 1/);
   assert.match(desktopValidationProblems({ error: new Error("spawnSync desktop-file-validate ENOENT") }).join("\n"), /could not run/);
+});
+
+test("appstreamcli validate failures and a missing tool are reported as problems", () => {
+  assert.deepEqual(appstreamValidationProblems({ status: 0, stdout: "Validation was successful.\n", stderr: "" }), []);
+  const failed = appstreamValidationProblems({
+    status: 3,
+    stdout: "Validation failed: errors: 1\n",
+    stderr: "E: metainfo: appstreamcli: value missing\n",
+  }).join("\n");
+  assert.match(failed, /appstreamcli: Validation failed/);
+  assert.match(failed, /appstreamcli: .*value missing/);
+  assert.match(appstreamValidationProblems({ status: 1, stdout: "", stderr: "" }).join("\n"), /exited with status 1/);
+  assert.match(appstreamValidationProblems({ error: new Error("spawnSync appstreamcli ENOENT") }).join("\n"), /could not run/);
 });
 
 test("an rpm must be built for the architecture and require the runtime libraries", () => {
@@ -258,14 +285,20 @@ test("the deb, rpm and AppImage bundles all take the template (the AppImage reus
 });
 
 const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
-const dump = (digest) =>
+const dump = (digest, metainfoDigest = digest) =>
   `/usr/bin/ConsorsOffice 100 1700000000 ${"0".repeat(64)} 0100755 root root 0 0 0 X\n` +
   `/usr/share/applications/ConsorsOffice.desktop 300 1700000000 ${digest} 0100644 root root 0 0 0 X\n` +
+  `/usr/share/metainfo/com.aquilaxk.consorsoffice.metainfo.xml 500 1700000000 ${metainfoDigest} 0100644 root root 0 0 0 X\n` +
   "/usr/share 0 1700000000 0000000000000000000000000000000000000000000000000000000000000000 040755 root root 0 0 0 X\n";
 
 test("rpm --dump lines give the path and the file digest", () => {
   const entries = parseRpmDump(dump("ab".repeat(32)));
-  assert.deepEqual(entries.map((e) => e.path), ["/usr/bin/ConsorsOffice", "/usr/share/applications/ConsorsOffice.desktop", "/usr/share"]);
+  assert.deepEqual(entries.map((e) => e.path), [
+    "/usr/bin/ConsorsOffice",
+    "/usr/share/applications/ConsorsOffice.desktop",
+    "/usr/share/metainfo/com.aquilaxk.consorsoffice.metainfo.xml",
+    "/usr/share",
+  ]);
   assert.equal(entries[1].digest, "ab".repeat(32));
 });
 
@@ -276,6 +309,16 @@ test("the rpm .desktop file must hash like the checked deb one", () => {
   assert.match(checkRpmDesktopMatchesDeb(parseRpmDump(dump("abc123")), text).join("\n"), /not SHA-256/);
   assert.match(checkRpmDesktopMatchesDeb(parseRpmDump(dump(sha256(text))), undefined).join("\n"), /no checked deb/);
   assert.deepEqual(checkRpmDesktopMatchesDeb(parseRpmDump("/usr/bin/ConsorsOffice 1 1 aa 0100755 root root 0 0 0 X\n"), text), []);
+});
+
+test("the rpm AppStream metainfo must hash like the checked deb one", () => {
+  const metainfo = readText(new URL("linux/com.aquilaxk.consorsoffice.metainfo.xml", shellDir));
+  assert.deepEqual(checkRpmMetaInfoMatchesDeb(parseRpmDump(dump(sha256("desktop"), sha256(metainfo))), metainfo), []);
+  assert.match(
+    checkRpmMetaInfoMatchesDeb(parseRpmDump(dump(sha256("desktop"), sha256("other"))), metainfo).join("\n"),
+    /differs from the deb's \.metainfo\.xml/
+  );
+  assert.match(checkRpmMetaInfoMatchesDeb(parseRpmDump(dump(sha256("desktop"))), undefined).join("\n"), /no checked deb/);
 });
 
 test("a release package needs a non-empty signature file next to it", () => {

@@ -23,7 +23,12 @@ import { findHtmlSinkViolations } from "./html-sink-rule.mjs";
 import { findIntakeViolations } from "./intake-rules.mjs";
 import { findServeReleaseViolations } from "./release-serve-rule.mjs";
 import { checkParitySummary } from "./parity-summary-rule.mjs";
-import { checkDesktopBundleConfig } from "./desktop-file-associations.mjs";
+import {
+  checkDesktopBundleConfig,
+  checkLinuxDesktopMetadata,
+  LINUX_DESKTOP_TEMPLATE,
+  LINUX_METAINFO_SOURCE,
+} from "./desktop-file-associations.mjs";
 import {
   collectLineCountWarnings,
   countSourceLines,
@@ -237,6 +242,7 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "crates/consorsoffice-desktop/src/recent.rs",
   "crates/consorsoffice-desktop/tauri.conf.json",
   "crates/consorsoffice-desktop/linux/consorsoffice.desktop",
+  "crates/consorsoffice-desktop/linux/com.aquilaxk.consorsoffice.metainfo.xml",
   "crates/consorsoffice-desktop/capabilities/main-window.json",
   "crates/consorsoffice-desktop/icons/icon.ico",
   "crates/consorsoffice-desktop/icons/icon.icns",
@@ -779,6 +785,16 @@ if (fs.existsSync(desktopConfigFull)) {
     }
     for (const problem of checkDesktopBundleConfig(conf)) {
       errors.push(`${DESKTOP_SHELL_CONFIG}: ${problem}`);
+    }
+    const linuxDir = path.join(ROOT, "crates/consorsoffice-desktop");
+    const templatePath = path.join(linuxDir, LINUX_DESKTOP_TEMPLATE);
+    const metainfoPath = path.join(linuxDir, LINUX_METAINFO_SOURCE);
+    if (fs.existsSync(templatePath) && fs.existsSync(metainfoPath)) {
+      const template = fs.readFileSync(templatePath, "utf8");
+      const metainfo = fs.readFileSync(metainfoPath, "utf8");
+      for (const problem of checkLinuxDesktopMetadata(conf, template, metainfo)) {
+        errors.push(`${DESKTOP_SHELL_CONFIG}: ${problem}`);
+      }
     }
     const openable = new Set(DESKTOP_OPENABLE_EXTENSIONS);
     for (const assoc of Array.isArray(conf.bundle?.fileAssociations) ? conf.bundle.fileAssociations : []) {

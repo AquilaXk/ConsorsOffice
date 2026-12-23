@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.aquilaxk.consorsoffice</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>ConsorsOffice</name>
+  <summary>Offline office workspace for documents, HWP, spreadsheets, slides and PDF</summary>
+  <description>
+    <p>ConsorsOffice is an offline desktop office workspace for documents, HWP, spreadsheets, slides, and PDF files.</p>
+  </description>
+  <launchable type="desktop-id">ConsorsOffice.desktop</launchable>
+  <url type="homepage">https://github.com/AquilaXk/ConsorsOffice</url>
+  <developer id="com.aquilaxk">
+    <name>AquilaXk</name>
+  </developer>
+  <categories>
+    <category>Office</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>

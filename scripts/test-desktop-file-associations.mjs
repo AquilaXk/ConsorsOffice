@@ -4,11 +4,18 @@ import fs from "node:fs";
 import test from "node:test";
 import {
   checkDesktopBundleConfig,
+  checkLinuxDesktopMetadata,
   checkMacInfoPlist,
   inferredContentTypes,
   LINUX_DEB_DEPENDS,
   LINUX_DESKTOP_TEMPLATE,
+  LINUX_ICON_NAME,
+  LINUX_METAINFO_DESTINATION,
+  LINUX_METAINFO_FILE,
+  LINUX_METAINFO_ID,
+  LINUX_METAINFO_SOURCE,
   LINUX_RPM_DEPENDS,
+  LINUX_STARTUP_WM_CLASS,
   LICENSE_FILES,
   MACOS_MIN_SYSTEM_VERSION,
   NOTICES_FILE,
@@ -153,6 +160,64 @@ test("Linux packages must declare the WebKitGTK runtime libraries and the bundle
   assert.match(problems, /bundle\.linux\.deb\.desktopTemplate must be '\.\/linux\/consorsoffice\.desktop'/);
   assert.match(problems, /bundle\.linux\.rpm\.desktopTemplate must be/);
   assert.equal(load().bundle.linux.rpm.desktopTemplate, LINUX_DESKTOP_TEMPLATE);
+});
+
+test("Linux bundles ship the AppStream metainfo in deb, rpm and AppImage and keep the app identity", () => {
+  const conf = load();
+  assert.equal(conf.identifier, LINUX_METAINFO_ID);
+  assert.equal(conf.mainBinaryName, LINUX_STARTUP_WM_CLASS);
+  assert.equal(conf.mainBinaryName, LINUX_ICON_NAME);
+  assert.equal(LINUX_METAINFO_DESTINATION, `/usr/share/metainfo/${LINUX_METAINFO_FILE}`);
+  for (const kind of ["deb", "rpm", "appimage"]) {
+    assert.equal(conf.bundle.linux[kind].files[LINUX_METAINFO_DESTINATION], LINUX_METAINFO_SOURCE, kind);
+  }
+  for (const icon of ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png"]) {
+    assert.ok(conf.bundle.icon.includes(icon), icon);
+    assert.ok(fs.existsSync(repoFile(`crates/consorsoffice-desktop/${icon}`)), icon);
+  }
+  assert.ok(fs.existsSync(repoFile(`crates/consorsoffice-desktop/${LINUX_METAINFO_SOURCE.replace(/^\.\//, "")}`)));
+
+  const broken = load();
+  delete broken.bundle.linux.deb.files;
+  broken.bundle.linux.rpm.files[LINUX_METAINFO_DESTINATION] = "./linux/other.metainfo.xml";
+  delete broken.bundle.linux.appimage;
+  broken.bundle.icon = broken.bundle.icon.filter((icon) => icon !== "icons/32x32.png");
+  broken.identifier = "com.example.other";
+  broken.mainBinaryName = "Other";
+  const problems = checkDesktopBundleConfig(broken).join("\n");
+  assert.match(problems, /bundle\.linux\.deb\.files must map '\/usr\/share\/metainfo\/com\.aquilaxk\.consorsoffice\.metainfo\.xml'/);
+  assert.match(problems, /bundle\.linux\.rpm\.files must map/);
+  assert.match(problems, /bundle\.linux\.appimage\.files must map/);
+  assert.match(problems, /bundle\.icon must list 'icons\/32x32\.png'/);
+  assert.match(problems, /identifier must be 'com\.aquilaxk\.consorsoffice'/);
+  assert.match(problems, /mainBinaryName must be 'ConsorsOffice'/);
+});
+
+test("the Linux desktop template and AppStream metainfo match the real identity, icon, MIME types and file associations", () => {
+  const conf = load();
+  const template = readRepo(`crates/consorsoffice-desktop/${LINUX_DESKTOP_TEMPLATE.replace(/^\.\//, "")}`);
+  const metainfo = readRepo(`crates/consorsoffice-desktop/linux/${LINUX_METAINFO_FILE}`);
+  assert.deepEqual(checkLinuxDesktopMetadata(conf, template, metainfo), []);
+  assert.match(metainfo, /<component type="desktop-application">/);
+  assert.match(metainfo, /<launchable type="desktop-id">ConsorsOffice\.desktop<\/launchable>/);
+
+  const wrongId = metainfo.replace(`<id>${conf.identifier}</id>`, "<id>com.example.other</id>");
+  assert.match(checkLinuxDesktopMetadata(conf, template, wrongId).join("\n"), /AppStream metainfo id is "com\.example\.other"/);
+  const wrongLaunchable = metainfo.replace("ConsorsOffice.desktop", "Other.desktop");
+  assert.match(checkLinuxDesktopMetadata(conf, template, wrongLaunchable).join("\n"), /AppStream launchable is "Other\.desktop"/);
+  const wrongLicense = metainfo.replace("CC0-1.0", "GPL-3.0-only");
+  assert.match(checkLinuxDesktopMetadata(conf, template, wrongLicense).join("\n"), /metadata_license must be CC0-1\.0/);
+  const missingHomepage = metainfo.replace(/\s*<url type="homepage">[^<]+<\/url>/, "");
+  assert.match(checkLinuxDesktopMetadata(conf, template, missingHomepage).join("\n"), /https homepage url/);
+
+  const hardcodedWmClass = template.replace("StartupWMClass={{exec}}", "StartupWMClass=Other");
+  assert.match(checkLinuxDesktopMetadata(conf, hardcodedWmClass, metainfo).join("\n"), /must contain 'StartupWMClass=\{\{exec\}\}'/);
+  const hardcodedIcon = template.replace("Icon={{icon}}", "Icon=Other");
+  assert.match(checkLinuxDesktopMetadata(conf, hardcodedIcon, metainfo).join("\n"), /must contain 'Icon=\{\{icon\}\}'/);
+  const wrongMime = template.replace("application/pdf;", "");
+  assert.match(checkLinuxDesktopMetadata(conf, wrongMime, metainfo).join("\n"), /MimeType list is \[/);
+  const extraMime = template.replace("MimeType=", "MimeType=text/plain;");
+  assert.match(checkLinuxDesktopMetadata(conf, extraMime, metainfo).join("\n"), /MimeType list is \[.*text\/plain/s);
 });
 
 test("a missing MIME type on a file association is reported", () => {

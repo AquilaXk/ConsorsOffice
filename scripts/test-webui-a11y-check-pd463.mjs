@@ -54,6 +54,43 @@ test("the menu items sit in 도구 next to 문서 검사 (접근성 확인) and 
   assert.equal(byId(h, "a11y-check-dialog").open, true, "the legacy path opens the same non-modal window");
 });
 
+test("window wording keeps the official 검사 결과·추가 정보·권장 작업 labels and pins labels without screen evidence (PD-650)", async () => {
+  const h = await run([p("본문")]);
+  const c = core(h);
+  assert.equal(c.WHY_HEADING, "이 오류를 해결해야 하는 이유");
+  assert.equal(c.HOW_HEADING, "권장 작업");
+  assert.deepEqual(c.SEVERITY, { error: "오류", warning: "경고", tip: "팁" });
+  assert.deepEqual(c.SEVERITY_ORDER, ["error", "warning", "tip"]);
+
+  await openCheck(h);
+  const dialog = byId(h, "a11y-check-dialog");
+  assert.deepEqual(
+    Array.from(dialog.querySelectorAll(".doc-inspect-section-head")).map((node) => node.textContent),
+    ["검사 결과", "추가 정보"],
+  );
+  assert.equal(byId(h, "a11y-check-list").getAttribute("aria-label"), "검사 결과");
+  assert.equal(byId(h, "a11y-check-summary").textContent, "문제가 발견되지 않았습니다.");
+  // No tracked screen evidence settles the window title, so the existing heading stays pinned.
+  assert.equal(byId(h, "a11y-check-title").textContent, "접근성 검사");
+  assert.equal(dialog.getAttribute("aria-labelledby"), "a11y-check-title");
+  assert.equal(byId(h, "btn-a11y-check-fix").textContent, "빠른 수정");
+
+  h.editor.append(el(h, "img", { alt: "" }));
+  h.host.__CONSORSOFFICE_A11Y_CHECK__.recheck();
+  assert.equal(byId(h, "a11y-check-summary").textContent, "검사 결과 1건 · 오류 1 · 경고 0 · 팁 0");
+  h.userClick(rows(h)[0]);
+  const detail = byId(h, "a11y-check-detail");
+  assert.deepEqual(
+    Array.from(detail.querySelectorAll(".a11y-check-detail-head")).map((node) => node.textContent),
+    ["이 오류를 해결해야 하는 이유", "권장 작업"],
+  );
+  assert.deepEqual(
+    Array.from(detail.querySelectorAll(".a11y-check-detail-text")).map((node) => node.textContent),
+    [c.RULES.altText.why, c.RULES.altText.how],
+  );
+  dialog.close();
+});
+
 test("contrast ratio follows WCAG 2.x and large or bold text asks for 3:1", async () => {
   const c = core(await run([p("본문")]));
   assert.equal(c.contrastRatio([0, 0, 0], [255, 255, 255]).toFixed(2), "21.00");

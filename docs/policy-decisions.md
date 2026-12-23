@@ -10647,3 +10647,17 @@
 - **Alternatives rejected** 비영 표본 없이 공개 `.proto` 이름·참조 표의 "6pt 올림→12"만으로 반 포인트로 단정해 쓰기(단위 미확정), 필드 14·15가 0인 기본값만 보고 지원으로 계수(실제 비영 값 손실), 상수 `1.0` 필드를 배율 저장 위치로 지목(근거 없음).
 - **Verified by** `cargo test -p consorsoffice-formats --test pages_cleanroom_synthetic`, `cargo test -p consorsoffice-formats --test char_advanced_pd372`, `cargo test -p consorsoffice-formats --test pages_cleanroom_equivalence`, `cargo test -p consorsoffice-formats --test pages_reader`, `cargo test -p consorsoffice-formats --test pages_fixtures`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
 - **Revisit when** 비영 `baseline_shift`·`kerning`·글자 배율 또는 길이 모드 1·4를 쓰는 실제 `.pages` 문서가 생길 때.
+## PD-650: 접근성 검사 창 문구 대조와 현재 표기 계약 고정
+
+- **Status** Implemented (QA 요청 2026-12-24). 시험: `scripts/test-webui-a11y-check-pd463.mjs`, 문서: `docs/{parity/doc.md,parity/sheet.md,parity/slide.md,office-parity.md,policy-decisions.md}`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** PD-463·PD-472는 접근성 검사 창의 한국어판 화면 문구(`접근성 확인`·`검사 결과`·`추가 정보`·`권장 작업`) 대조를 후속으로 남겼고, PD-552는 창 제목을 기존 `접근성 검사`로 유지하며 공식 화면 문구 확정을 Revisit으로 두었다. 이번 작업은 리포 추적 문서·소스만으로 창 문구를 대조하고 확인되는 문구만 반영하며, 확인할 수 없는 문구는 현재 표기를 계약 시험으로 고정한다.
+- **Decision (`PD-650`)**
+  1. **추적 파일 근거**: `docs/parity/doc.md`·`sheet.md`·`slide.md`의 공식 도움말 87 기록은 현재 버전 단추 `접근성 확인`, 이전 경로 `파일 ▸ 정보 ▸ 문제 확인 ▸ 접근성 검사`, 검사 창의 `검사 결과` 아래 경고·오류·팁 목록, 항목 선택 시 `추가 정보`와 `권장 작업`, 규칙 표 열 `이 오류를 해결해야 하는 이유`, 분류 `오류`·`경고`·`팁`을 적는다.
+  2. **일치 확인**: `crates/consorsoffice-app/ui/index.html`의 창 제목·`검사 결과`·`추가 정보` 구획과 목록 `aria-label`, `a11y-check-core.js`의 `WHY_HEADING="이 오류를 해결해야 하는 이유"`·`HOW_HEADING="권장 작업"`·분류표가 근거와 이미 같다. 문구 변경은 하지 않는다.
+  3. **근거 없음과 계약 고정**: 추적 파일에 한국어판 화면의 창 제목, 빈 결과 문구, `빠른 수정`·`일부만 표시`·미지원 안내, 결과 요약 형식의 직접 근거가 없다. 창 제목은 PD-552 결정대로 `접근성 검사`를 유지하고 빈 결과 `문제가 발견되지 않았습니다.`(문서 검사 공용 문구)·`빠른 수정`·`일부만 표시`도 현재 표기를 새 이름으로 바꾸지 않고 `scripts/test-webui-a11y-check-pd463.mjs`의 계약 시험이 고정한다. `권장 작업`의 규칙별 문장은 PD-463대로 우리 대화상자에 맞춰 쓴 문장이다.
+  4. **패리티 표**: 문서·시트·슬라이드 `검토 ▸ 접근성` 행의 근거·메모에 PD-650과 문구 대조 결과만 더한다. 상태와 요약 수치는 그대로다.
+- **Why** 화면을 보지 못한 채 공식 이름을 지어내지 않고, 근거가 있는 문구는 그대로 두며 근거 없는 현재 표기는 회귀하지 않게 시험으로 묶는다. 나중에 화면 근거가 생기면 바꿀 자리가 시험에 드러난다.
+- **Trade-offs** 실제 한국어판 앱 화면은 실행·조작하지 않았으므로 창 제목과 빈 결과 문구가 공식 화면과 같은지는 확인하지 못했다. 현재 창 제목 `접근성 검사`는 현재 단추 이름 `접근성 확인`과 다르고, `추가 정보` 아래에 규칙 표 열 이름과 `권장 작업`을 나란히 두는 배치는 우리 창 구성이다.
+- **Alternatives rejected** 화면 근거 없이 창 제목을 `접근성 확인`으로 바꾸기(새 이름을 지어내는 일), 근거 없는 빈 결과·빠른 수정 문구를 지우거나 바꾸기(기존 동작과 시험 회귀), 웹 검색·GUI 실행으로 화면 문자열 수집(작업 범위 밖).
+- **Verified by** `node --test scripts/test-webui-a11y-check-pd463.mjs`, `node --test scripts/test-webui-a11y-remaining-pd472.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`.
+- **Revisit when** 추적 가능한 화면 자료나 QA 화면 대조로 창 제목·빈 결과·빠른 수정·요약 문구의 한국어판 표기가 확인될 때.

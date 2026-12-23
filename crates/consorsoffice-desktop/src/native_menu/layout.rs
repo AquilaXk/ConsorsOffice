@@ -24,6 +24,8 @@ pub use hwp::hwp_submenu;
 #[cfg(test)]
 pub use hwp::HWP_ZOOM;
 pub use pages::pages_submenu;
+#[cfg(test)]
+pub use pages::PAGES_TRANSFORM;
 pub use slide::slide_submenu;
 #[cfg(test)]
 pub use slide::SLIDE_ALIGN;

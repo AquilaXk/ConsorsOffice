@@ -159,6 +159,32 @@ test("the Windows release job attests the NSIS installer with least-privilege pe
   assert.match(job, /release-assets\.mjs stage windows-x64 dist/);
 });
 
+test("Windows CI and release verify the bundled PDF font license, absence of a second font file and installed smoke", () => {
+  const jobs = [
+    ["ci verify-windows", ci, "verify-windows", [
+      /Select-String -SimpleMatch "THIRD_PARTY_NOTICES\.md"/,
+      /Select-String -SimpleMatch "NotoSansKR-OFL\.txt"/,
+      /Select-String -SimpleMatch "NotoSansKR-Regular\.ttf"/,
+      /NotoSansKR-Regular\.ttf must not ship/,
+    ]],
+    ["release build-windows-release", release, "build-windows-release", [
+      /for file in THIRD_PARTY_NOTICES\.md NotoSansKR-OFL\.txt; do/,
+      /grep -qF "\$file" <<<"\$LISTING"/,
+      /! grep -qF "NotoSansKR-Regular\.ttf" <<<"\$LISTING"/,
+      /NotoSansKR-Regular\.ttf must not ship/,
+    ]],
+  ];
+  for (const [label, workflow, jobName, checks] of jobs) {
+    const job = jobNamed(workflow, jobName);
+    for (const pattern of checks) assert.match(job, pattern, `${label} checks the PDF font license and rejects the old TTF`);
+    assert.match(job, /Start-Process -FilePath "target\/release\/ConsorsOffice\.exe" -ArgumentList @\("--smoke"\)/, `${label} smokes the release binary`);
+  }
+  const windowsRelease = jobNamed(release, "build-windows-release");
+  assert.match(windowsRelease, /grep -aqF "\/hwp-studio\/fonts\/NotoSansKR-Regular\.woff2" target\/release\/ConsorsOffice\.exe/);
+  assert.match(lifecycle, /Start-Process -FilePath \$exePath -ArgumentList @\("--smoke"\)/);
+  assert.match(lifecycle, /Assert-True \(\$smokeExitCode -eq 0\)/);
+});
+
 test("the shard weights include the Windows verification test file", () => {
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
   assert.ok(Number.isInteger(weights["test-windows-ci.mjs"]) && weights["test-windows-ci.mjs"] >= 1);

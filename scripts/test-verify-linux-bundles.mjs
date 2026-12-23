@@ -108,6 +108,40 @@ test("the payload must hold the binary, desktop file, icons, third-party notices
   assert.match(checkPayload(good.filter((file) => !file.includes("/icons/"))).join("\n"), /usr\/share\/icons\/hicolor/);
 });
 
+test("a Linux package carrying the removed PDF font TTF copy is rejected", () => {
+  const good = [
+    "./usr/bin/ConsorsOffice",
+    "./usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md",
+    "./usr/share/applications/ConsorsOffice.desktop",
+    "./usr/share/icons/hicolor/32x32/apps/ConsorsOffice.png",
+    ...PDF_FONT_FILES.map((font) => `./usr/lib/ConsorsOffice/${font}`),
+  ];
+  const withTtf = [...good, "./usr/lib/ConsorsOffice/pdf-fonts/NotoSansKR-Regular.ttf"];
+  assert.match(checkPayload(withTtf).join("\n"), /must not contain pdf-fonts\/NotoSansKR-Regular\.ttf/);
+  assert.deepEqual(checkPayload(withTtf.filter((file) => !file.endsWith(".ttf"))), []);
+});
+
+test("Linux CI and release verify the package font license and the embedded PDF face", () => {
+  const repo = new URL("../", import.meta.url);
+  const read = (rel) => fs.readFileSync(new URL(rel, repo), "utf8");
+  const jobNamed = (workflow, name) => {
+    const start = workflow.indexOf(`\n  ${name}:\n`);
+    assert.ok(start >= 0, `job ${name} exists`);
+    const rest = workflow.slice(start + 1);
+    const next = rest.slice(1).search(/\n  [a-z][\w-]*:\n/);
+    return next < 0 ? rest : rest.slice(0, next + 1);
+  };
+  const ci = read(".github/workflows/ci-full.yml");
+  const release = read(".github/workflows/release.yml");
+  const verifyLinux = jobNamed(ci, "verify-linux");
+  assert.match(verifyLinux, /node scripts\/verify-linux-bundles\.mjs linux-x64/);
+  assert.match(verifyLinux, /target\/release\/ConsorsOffice --smoke/);
+  assert.match(verifyLinux, /APPIMAGE_EXTRACT_AND_RUN=1[\s\S]*?"\$APPIMAGE" --smoke/);
+  const releaseLinux = jobNamed(release, "build-linux-release");
+  assert.match(releaseLinux, /node scripts\/verify-linux-bundles\.mjs "\$PLATFORM" --signed/);
+  assert.match(releaseLinux, /grep -aqF "\/hwp-studio\/fonts\/NotoSansKR-Regular\.woff2" target\/release\/ConsorsOffice/);
+});
+
 test("a dpkg -c listing yields the packaged paths, including symlink lines", () => {
   const listing = [
     "drwxr-xr-x root/root         0 2024-01-01 00:00 ./usr/",

@@ -16,10 +16,10 @@ fn fonts() -> Option<Arc<Database>> {
 }
 
 fn paragraph(text: &str) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         ..RichParagraph::default()
-    })
+    }))
 }
 
 /// A 2x2 opaque PNG (one stored zlib block), enough for the layout to place a picture.
@@ -64,12 +64,12 @@ fn png() -> Vec<u8> {
 
 fn document(extra_paragraphs: usize) -> RichDocument {
     let mut blocks = vec![
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("분기 보고서 Quarterly")],
             heading_level: 1,
             alignment: Some(RichAlignment::Center),
             ..RichParagraph::default()
-        }),
+        })),
         paragraph("한글과 English가 섞인 본문입니다."),
         RichBlock::Table(
             vec![
@@ -150,11 +150,11 @@ fn a_rich_document_becomes_laid_out_pages_with_text_a_table_and_a_picture() {
 fn list_items_get_their_bullet_and_number() {
     let Some(fonts) = fonts() else { return };
     let item = |kind, text: &str| {
-        RichBlock::Paragraph(RichParagraph {
+        RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain(text)],
             list: Some(kind),
             ..RichParagraph::default()
-        })
+        }))
     };
     let doc = RichDocument {
         page_frame: Default::default(),

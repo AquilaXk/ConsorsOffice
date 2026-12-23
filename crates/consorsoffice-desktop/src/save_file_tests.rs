@@ -779,12 +779,12 @@ fn export_formats_reject_spoofed_extensions_control_chars_and_dot_stems() {
     let pdf = document(DocumentFormat::Pdf);
     let pages_doc = consorsoffice_formats::RichDocument {
         title: "저장 시험".to_string(),
-        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(
+        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(Box::new(
             consorsoffice_formats::RichParagraph {
                 runs: vec![consorsoffice_formats::RichRun::plain("본문")],
                 ..Default::default()
             },
-        )],
+        ))],
         ..Default::default()
     };
     let pages =

@@ -840,10 +840,10 @@ fn save_route_pipeline_keeps_original_in_place_after_export_and_blocks_lossy_in_
     let pages_bytes = UniversalFormatConverter::encode_rich(
         &RichDocument {
             title: "단일".to_string(),
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("원본")],
                 ..Default::default()
-            })],
+            }))],
             ..Default::default()
         },
         DocumentFormat::Pages,

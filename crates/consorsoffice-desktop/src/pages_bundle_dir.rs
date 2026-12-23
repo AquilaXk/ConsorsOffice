@@ -316,10 +316,10 @@ mod tests {
     fn sample_pages_zip_bytes() -> Vec<u8> {
         let doc = RichDocument {
             title: "번들 문서".to_string(),
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("폴더 번들 본문 텍스트")],
                 ..Default::default()
-            })],
+            }))],
             ..Default::default()
         };
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None).unwrap()

@@ -28,10 +28,10 @@ fn rich() -> RichDocument {
     RichDocument {
         page_frame: Default::default(),
         title: "저장 시험".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("본문")],
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         ..RichDocument::default()
     }
@@ -399,10 +399,10 @@ fn non_hangul_documents_draw_and_embed_first_page_thumbnails_automatically() {
     let mixed_rich = RichDocument {
         page_frame: Default::default(),
         title: "Report 저장 시험".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("Body 본문")],
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         ..RichDocument::default()
     };
@@ -529,10 +529,10 @@ fn generic_fallback_draws_ink_even_when_bundled_noto_is_absent() {
     let latin_doc = RichDocument {
         page_frame: Default::default(),
         title: "Report 1".to_string(),
-        blocks: vec![RichBlock::Paragraph(RichParagraph {
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
             runs: vec![RichRun::plain("Summary line")],
             ..RichParagraph::default()
-        })],
+        }))],
         official_agency: None,
         ..RichDocument::default()
     };

@@ -277,12 +277,12 @@ mod tests {
         let doc = consorsoffice_formats::RichDocument {
             page_frame: Default::default(),
             title: "t".to_string(),
-            blocks: vec![consorsoffice_formats::RichBlock::Paragraph(
+            blocks: vec![consorsoffice_formats::RichBlock::Paragraph(Box::new(
                 consorsoffice_formats::RichParagraph {
                     runs: vec![consorsoffice_formats::RichRun::plain("본문")],
                     ..Default::default()
                 },
-            )],
+            ))],
             official_agency: None,
             ..consorsoffice_formats::RichDocument::default()
         };
@@ -718,10 +718,10 @@ mod tests {
         };
         let dotx_plain = pack_dotx_rich(&RichDocument {
             title: "서식".to_string(),
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("서식 본문")],
                 ..Default::default()
-            })],
+            }))],
             ..Default::default()
         })
         .unwrap();

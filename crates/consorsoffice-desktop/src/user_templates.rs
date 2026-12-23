@@ -583,10 +583,10 @@ mod tests {
     fn sample_doc(text: &str) -> RichDocument {
         RichDocument {
             title: "템플릿".to_string(),
-            blocks: vec![RichBlock::Paragraph(RichParagraph {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain(text)],
                 ..RichParagraph::default()
-            })],
+            }))],
             ..RichDocument::default()
         }
     }

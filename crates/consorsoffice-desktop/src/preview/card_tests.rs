@@ -63,10 +63,10 @@ fn non_white(png: &[u8]) -> usize {
 }
 
 fn paragraph(text: &str) -> RichBlock {
-    RichBlock::Paragraph(RichParagraph {
+    RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![RichRun::plain(text)],
         ..RichParagraph::default()
-    })
+    }))
 }
 
 fn document() -> RichDocument {
@@ -74,17 +74,17 @@ fn document() -> RichDocument {
         page_frame: Default::default(),
         title: "보고서".to_string(),
         blocks: vec![
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("제목 Heading")],
                 heading_level: 1,
                 ..RichParagraph::default()
-            }),
+            })),
             paragraph(KOREAN),
-            RichBlock::Paragraph(RichParagraph {
+            RichBlock::Paragraph(Box::new(RichParagraph {
                 runs: vec![RichRun::plain("글머리 항목")],
                 list: Some(RichListKind::Bullet),
                 ..RichParagraph::default()
-            }),
+            })),
             RichBlock::Table(
                 vec![
                     vec!["구분".to_string(), "값".to_string()],

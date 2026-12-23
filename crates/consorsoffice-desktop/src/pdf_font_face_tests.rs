@@ -155,6 +155,32 @@ fn the_searchable_pdf_from_the_woff2_face_matches_the_one_from_the_old_ttf() {
     assert!((a - b).abs() / b < 0.02, "pdf sizes {a} vs {b}");
 }
 
+/// The tracked woff2 alone (without the old TTF checkout) makes a searchable Korean PDF: the
+/// embedded font is subset and the ToUnicode map carries the syllables a viewer searches and copies.
+#[test]
+fn the_decoded_woff2_face_alone_makes_a_searchable_korean_pdf() {
+    let font = decode_woff2(&shipped_woff2()).expect("decode");
+    let pdf = pdf_of(&db_of(font));
+    assert_eq!(
+        verify_exported_pdf(&pdf, 1, true),
+        Ok(PdfCheck {
+            pages: 1,
+            warning: None
+        })
+    );
+    assert!(contains(&pdf, b"NotoSansKR"));
+    assert!(contains(&pdf, b"<D55C>") && contains(&pdf, b"<AE00>"));
+    let map = text_map(&pdf);
+    assert!(
+        map.iter().any(|line| line.contains("<D55C>")),
+        "한 in the text map"
+    );
+    assert!(
+        map.iter().any(|line| line.contains("<AE00>")),
+        "글 in the text map"
+    );
+}
+
 /// The `bfchar` lines of the first text map of a PDF, in file order.
 fn text_map(pdf: &[u8]) -> Vec<String> {
     String::from_utf8_lossy(pdf)
@@ -172,6 +198,7 @@ fn text_map(pdf: &[u8]) -> Vec<String> {
 fn the_assets_embedded_in_the_executable_hold_the_face_under_the_key_the_shell_uses() {
     let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
     let key = tauri::utils::assets::AssetKey::from(FACE_ASSET);
+    assert_eq!(key.as_ref(), "/hwp-studio/fonts/NotoSansKR-Regular.woff2");
     let woff2 = context.assets().get(&key).expect("embedded asset");
     assert_eq!(&*woff2, shipped_woff2().as_slice());
 }

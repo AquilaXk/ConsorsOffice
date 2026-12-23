@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import test from "node:test";
 import {
@@ -17,6 +18,8 @@ import {
 
 const confUrl = new URL("../crates/consorsoffice-desktop/tauri.conf.json", import.meta.url);
 const load = () => JSON.parse(fs.readFileSync(confUrl, "utf8"));
+const repoFile = (rel) => new URL(`../${rel}`, import.meta.url);
+const readRepo = (rel) => fs.readFileSync(repoFile(rel), "utf8");
 
 test("the committed desktop bundle config satisfies the macOS, Windows and Linux contract", () => {
   assert.deepEqual(checkDesktopBundleConfig(load()), []);
@@ -136,6 +139,56 @@ test("the PDF export font's license must be shipped as a bundle resource, and no
   const key = Object.keys(conf.bundle.resources).find((source) => source.endsWith("NotoSansKR-OFL.txt"));
   delete conf.bundle.resources[key];
   assert.match(checkDesktopBundleConfig(conf).join("\n"), /bundle\.resources must ship 'pdf-fonts\/NotoSansKR-OFL\.txt'/);
+});
+
+test("the PDF export face travels from the tracked editor woff2 to the embedded asset and the smoke PDF check", () => {
+  const manifest = JSON.parse(readRepo("assets/fonts/fonts.json"));
+  const face = manifest.fonts.find((font) => font.file === "NotoSansKR-Regular.woff2");
+  assert.ok(face, "assets/fonts/fonts.json lists NotoSansKR-Regular.woff2");
+  assert.equal(face.family, "Noto Sans KR");
+  assert.equal(face.style, "Regular");
+  assert.equal(face.license, "OFL-1.1");
+  assert.equal(face.licenseFile, "licenses/NotoSansKR-OFL.txt");
+  const woff2 = fs.readFileSync(repoFile("assets/fonts/NotoSansKR-Regular.woff2"));
+  assert.equal(woff2.length, face.bytes);
+  assert.equal(crypto.createHash("sha256").update(woff2).digest("hex"), face.sha256);
+
+  // The editor build emits every assets/fonts/*.woff2 under fonts/ in the Tauri frontendDist.
+  const vite = readRepo("apps/hwp-studio/vite.config.ts");
+  assert.match(vite, /const fontsDir = resolve\(repoRoot, 'assets\/fonts'\)/);
+  assert.match(vite, /for \(const name of listFiles\(fontsDir, '\.woff2'\)\) emit\(this, `fonts\/\$\{name\}`, resolve\(fontsDir, name\)\);/);
+  const conf = load();
+  assert.equal(conf.build.frontendDist, "../consorsoffice-app/ui");
+  assert.equal(conf.bundle.resources[`../../assets/fonts/${face.licenseFile}`], "pdf-fonts/NotoSansKR-OFL.txt");
+
+  const faceSource = readRepo("crates/consorsoffice-desktop/src/pdf_font_face.rs");
+  const asset = /pub const FACE_ASSET: &str = "([^"]+)";/.exec(faceSource);
+  assert.ok(asset, "pdf_font_face.rs declares FACE_ASSET");
+  assert.equal(asset[1], "hwp-studio/fonts/NotoSansKR-Regular.woff2");
+  // `AssetKey` prefixes the root slash (tauri-utils assets.rs); release.yml greps the binary for "/<key>".
+  const embeddedKey = `/${asset[1]}`;
+
+  const main = readRepo("crates/consorsoffice-desktop/src/main.rs");
+  assert.match(main, /tauri::utils::assets::AssetKey::from\(pdf_font_face::FACE_ASSET\)/);
+  assert.match(main, /\.assets\(\)\s*\.get\(&key\)/);
+  assert.match(main, /\.and_then\(\|woff2\| pdf_font_face::register\(&woff2\)\)/);
+  assert.match(main, /register_bundled_pdf_face\(&context\);/);
+
+  const job = readRepo("crates/consorsoffice-desktop/src/pdf_job.rs");
+  assert.match(job, /ExportTarget::Check \{\s*bundled_font: crate::pdf_font_face::has_face\(&fonts\),\s*\}/);
+  assert.match(job, /smoke_steps::verify_pdf\(pages, self\.has_text, &pdf, bundled_font\)/);
+  const smoke = readRepo("crates/consorsoffice-desktop/src/smoke_steps.rs");
+  assert.match(smoke, /if !bundled_font \{\s*return Err\(/);
+  assert.match(smoke, /pdf_export::verify_exported_pdf\(pdf, pages, has_text\)/);
+
+  assert.match(readRepo("crates/consorsoffice-app/ui/app.js"), /pdf: \(\) => hwpSession\.smokePdf\(\)/);
+  const session = readRepo("crates/consorsoffice-app/ui/hwp-session.js");
+  assert.match(session, /const SMOKE_PDF_NAME = "smoke\.pdf";/);
+  assert.match(session, /async function smokePdf\(\)[\s\S]*?result\?\.status !== "saved" \|\| result\.name !== SMOKE_PDF_NAME/);
+
+  const release = readRepo(".github/workflows/release.yml");
+  assert.ok(release.includes(`grep -aqF "${embeddedKey}"`), "release.yml greps the embedded asset key");
+  assert.equal(release.split(`grep -aqF "${embeddedKey}"`).length - 1, 3, "macOS, Windows and Linux release binaries are all checked");
 });
 
 test("the third-party notice file must be shipped as a bundle resource", () => {

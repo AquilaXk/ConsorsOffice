@@ -2,8 +2,10 @@
 //! only `\dbch` makes it the East Asian face, the complex script face of `\rtlch` and the high ANSI face of `\hich` are not
 //! it, and a bare `\af` stays the associated face of the run as before. The writer names the context.
 //!
-//! The documents are written after the control word patterns the word processors use (a Word run is
-//! `{\rtlch\fcs1 \af<complex> \ltrch\fcs0 \hich\af<latin>\dbch\af<east>\loch\f<latin> text}`), not copied from a file.
+//! The first documents are written after the control word patterns the word processors use (a Word run is
+//! `{\rtlch\fcs1 \af<complex> \ltrch\fcs0 \hich\af<latin>\dbch\af<east>\loch\f<latin> text}`). The last tests
+//! decode stored documents written by the programs themselves (PD-621): corpus Word files and a saved
+//! output of the installed open-source word processor.
 
 use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun,
@@ -274,4 +276,136 @@ fn a_document_with_one_font_writes_and_reads_the_same_font_words() {
     assert_eq!(fonts_of(&once, "하나"), (Some("Arial".into()), None));
     let second = UniversalFormatConverter::encode_rich(&once, DocumentFormat::Rtf, None).unwrap();
     assert_eq!(first, second);
+}
+
+fn repo_file(relative: &str) -> Vec<u8> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(relative);
+    std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn fixture_file(relative: &str) -> Vec<u8> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
+    std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn all_runs(doc: &RichDocument) -> Vec<&RichRun> {
+    doc.blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.as_ref()),
+            _ => None,
+        })
+        .flat_map(|p| p.runs.iter())
+        .collect()
+}
+
+fn run_starting_with<'a>(doc: &'a RichDocument, prefix: &str) -> &'a RichRun {
+    all_runs(doc)
+        .into_iter()
+        .find(|r| r.text.starts_with(prefix))
+        .unwrap_or_else(|| panic!("run starting with {prefix}"))
+}
+
+#[test]
+fn a_stored_word_document_does_not_turn_the_complex_script_face_into_east_asian() {
+    // `fixtures/real-corpus/rtf/rtf-014.rtf`: a Word document whose paragraph and runs carry the
+    // `\rtlch\fcs1 \af31507 ... \ltrch\fcs0 \f...` sequence and no `\dbch\af`.
+    let bytes = repo_file("fixtures/real-corpus/rtf/rtf-014.rtf");
+    let source = std::str::from_utf8(&bytes).unwrap();
+    assert!(source.contains(r"\rtlch\fcs1 \af31507"));
+    assert!(source.contains(r"\ltrch\fcs0 \f31506"));
+    assert!(!source.contains(r"\dbch\af"));
+
+    let doc = decode(&bytes, "rtf-014.rtf");
+    let runs = all_runs(&doc);
+    assert_eq!(runs.len(), 5);
+    for run in &runs {
+        assert_eq!(run.font_east_asia, None, "{:?}", run.text);
+    }
+    assert_eq!(
+        fonts_of(&doc, "Článek týdne"),
+        (Some("Calibri CE".to_string()), None)
+    );
+    assert_eq!(
+        fonts_of(&doc, "\u{2009}n.\u{2009}"),
+        (Some("Calibri".to_string()), None)
+    );
+}
+
+#[test]
+fn a_stored_word_document_with_east_asian_text_reads_its_double_byte_faces() {
+    // `fixtures/real-corpus/rtf/rtf-015.rtf`: a Word document with the East Asian text type sequence
+    // `\loch\af..\hich\af..\dbch\af..` and Japanese text. The complex script `\rtlch\af31507` stays ignored.
+    let bytes = repo_file("fixtures/real-corpus/rtf/rtf-015.rtf");
+    let source = std::str::from_utf8(&bytes).unwrap();
+    assert!(source.contains(r"\rtlch\fcs1 \af31507"));
+    assert!(source.contains(r"\loch\af11\hich\af11\dbch\af11"));
+    assert!(source.contains(r"\loch\af11\hich\af11\dbch\f11"));
+    assert!(source.contains(r"\loch\af15\hich\af15\dbch\af15"));
+    assert!(source.contains(r"\loch\af15\hich\af15\dbch\f15"));
+    assert!(source.contains(r"\loch\af3\dbch\af31506\hich\f3"));
+
+    let doc = decode(&bytes, "rtf-015.rtf");
+    let runs = all_runs(&doc);
+    assert_eq!(runs.len(), 39);
+    assert!(runs
+        .iter()
+        .all(|r| r.font_east_asia.as_deref() != Some("Times New Roman")));
+    assert_eq!(
+        fonts_of(&doc, "This is the header text."),
+        (Some("Calibri".to_string()), None)
+    );
+    let bullet = run_starting_with(&doc, "·\t");
+    assert_eq!(bullet.font.as_deref(), Some("Symbol"));
+    assert_eq!(bullet.font_east_asia.as_deref(), Some("Calibri"));
+    let japanese = run_starting_with(&doc, "ゾルゲ");
+    assert_eq!(japanese.font.as_deref(), Some("MS Mincho"));
+    assert_eq!(japanese.font_east_asia, None);
+    let gothic = run_starting_with(&doc, "（ＧＨＱ）");
+    assert_eq!(gothic.font.as_deref(), Some("MS Gothic"));
+    assert_eq!(gothic.font_east_asia, None);
+}
+
+#[test]
+fn a_stored_open_writer_document_reads_its_named_faces_by_text_type() {
+    // Saved by the installed open-source word processor (26.8.3.1) from a small DOCX with Calibri Latin
+    // text and Malgun Gothic East Asian text. Its paragraph names `\dbch\af6`, a Latin run switches
+    // `\dbch\af7`, and a Hangul run switches only `\dbch\f7`.
+    let bytes = fixture_file("tests/fixtures/rtf/open_writer_sample.rtf");
+    let source = std::str::from_utf8(&bytes).unwrap();
+    assert!(source.contains(r"\rtlch\af8\afs24"));
+    assert!(source.contains(r"\ltrch\hich\af4\afs22"));
+    assert!(source.contains(r"\dbch\af6\langfe1042"));
+    assert!(source.contains(r"\loch\f4\fs22"));
+    assert!(source.contains(r"\hich\afs22\dbch\af7\loch\fs22"));
+    assert!(source.contains(r"\loch\af4\hich\af4\dbch\f7\fs22"));
+
+    let doc = decode(&bytes, "open_writer_sample.rtf");
+    let runs = all_runs(&doc);
+    assert_eq!(runs.len(), 5);
+    // `\rtlch\af8` is the complex script face and is not read as either font.
+    for run in &runs {
+        assert_ne!(run.font.as_deref(), Some("Noto Sans"), "{:?}", run.text);
+        assert_ne!(
+            run.font_east_asia.as_deref(),
+            Some("Noto Sans"),
+            "{:?}",
+            run.text
+        );
+    }
+    let latin = run_starting_with(&doc, "Hello world");
+    assert_eq!(latin.font.as_deref(), Some("Calibri"));
+    assert_eq!(latin.font_east_asia.as_deref(), Some("Malgun Gothic"));
+    let hangul = run_starting_with(&doc, "안녕하세요");
+    assert_eq!(hangul.font.as_deref(), Some("Malgun Gothic"));
+    // The Hangul run has no `\dbch\af` of its own, so the paragraph's `\dbch\af6` is still its East Asian face.
+    assert_eq!(hangul.font_east_asia.as_deref(), Some("Linux Libertine G"));
+    let mixed = run_starting_with(&doc, "mixed");
+    assert_eq!(mixed.font.as_deref(), Some("Calibri"));
+    assert_eq!(mixed.font_east_asia.as_deref(), Some("Malgun Gothic"));
+    let english = run_starting_with(&doc, "English");
+    assert_eq!(english.font.as_deref(), Some("Calibri"));
+    assert_eq!(english.font_east_asia.as_deref(), Some("Malgun Gothic"));
 }

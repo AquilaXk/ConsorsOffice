@@ -6748,9 +6748,9 @@
   4. **상한**: 새 상태는 글자 종류 한 값과 방향 한 비트와 글꼴 번호 둘이며, 그룹 깊이 상한(256)은 그대로다. 번호가 없거나 정수 범위를 넘거나 표에 없는 `\af`는 글꼴 없음이다.
 - **재사용 판단 (구현 원칙 3단계)** (1) 크레이트: `rtf-parser` 0.5.0(MIT)은 `\af`·`\loch`·`\hich`·`\dbch`·`\rtlch`를 읽는 낱말이 없다(소스에서 찾아봄). 읽기 전체를 바꾸는 쪽은 예산·표·목록 처리가 얽혀 범위 밖이다. (2) 이미 쓰는 의존성: 없다. (3) 이식: rtf.js 3.0.9(MIT)가 `\loch`·`\hich`·`\dbch`를 그룹이 이어받는 "글자 종류" 하나로 들고 있어(`Containers.ts` 74-96, `RtfDestination.ts` 68-70) 그 모양을 따랐다. rtf.js는 `\af`를 읽지 않으므로 옮긴 소스는 없고 `\af`의 문맥 규칙은 RTF 1.9.1 명세와 워드프로세서가 쓰는 낱말 순서(`\rtlch\fcs1 \af.. \ltrch\fcs0 \hich\af..\dbch\af..\loch\f..`)에서 새로 썼다(약 45줄). MPL 라이선스의 오픈소스 워드프로세서 구현은 보지 않았다.
 - **Why** 영어판 Word 문서가 열고 저장해도 런마다 가짜 동아시아 글꼴을 달지 않고, 한국어판 Word와 오픈소스 워드프로세서 문서의 `\dbch\af`는 그대로 동아시아 글꼴이 된다.
-- **Trade-offs** (1) 글자 종류 스위치가 없는 `\af`는 명세상 복합 문자나 높은 ANSI일 수 있는데 동아시아 글꼴로 읽는다. 그렇게 해야 PD-376 때 저장한 문서의 글꼴 쌍이 남는다. 다른 생산자가 스위치 없이 복합 문자 글꼴을 `\af`로 쓰면 가짜 동아시아 글꼴이 생길 수 있고, 그 경우도 글자는 `\f` 글꼴로 그려진다. (2) `\hich\af`가 `\f`와 다른 문서의 높은 ANSI 글꼴은 모델에 자리가 없어 잃는다. (3) 시험 문서는 실제 파일이 아니라 두 프로그램이 쓰는 낱말 순서를 따라 손으로 쓴 것이다(저장소에 RTF 표본이 없고, 이 환경에서 워드프로세서를 실행하지 않았다).
-- **Verified by** `crates/consorsoffice-formats/tests/rtf_af_context_pd380.rs`(영어판 Word 머리의 복합 문자 `\af`, 한국어판 Word의 `\hich\af..\dbch\af..\loch\f..`, 오픈소스 워드프로세서의 순서, 문맥 표의 모든 칸, 스위치 없는 `\af`와 `\f1\af0`, 그룹 범위·`\plain`, 번호 없음·범위 밖·음수·20자리 번호, 스위치 70만 개, 그룹 10만 겹, 저장 두 번의 낱말 고정, 한 글꼴 문서), `font_east_asia_pd376.rs`(PD-376 시험이 그대로 통과).
-- **Revisit when** 모델에 복합 문자 글꼴이 들어갈 때, 실제 Word와 오픈소스 워드프로세서의 파일 표본을 저장소에 둘 때, 스위치 없는 `\af`를 만드는 생산자가 확인될 때.
+- **Trade-offs** (1) 글자 종류 스위치가 없는 `\af`는 명세상 복합 문자나 높은 ANSI일 수 있는데 동아시아 글꼴로 읽는다. 그렇게 해야 PD-376 때 저장한 문서의 글꼴 쌍이 남는다. 다른 생산자가 스위치 없이 복합 문자 글꼴을 `\af`로 쓰면 가짜 동아시아 글꼴이 생길 수 있고, 그 경우도 글자는 `\f` 글꼴로 그려진다. (2) `\hich\af`가 `\f`와 다른 문서의 높은 ANSI 글꼴은 모델에 자리가 없어 잃는다. (3) 처음 시험 문서는 실제 파일이 아니라 두 프로그램이 쓰는 낱말 순서를 따라 손으로 쓴 것이다. PD-621에서 저장소의 실제 Word RTF 표본(`rtf-014`·`rtf-015`)과 설치된 오픈소스 워드프로세서 산출물로 대조했고, 한국어판 Word 산출물은 이 환경에 Word가 없고 저장소 표본도 없어 여전히 손으로 쓴 패턴만 시험한다.
+- **Verified by** `crates/consorsoffice-formats/tests/rtf_af_context_pd380.rs`(영어판 Word 머리의 복합 문자 `\af`, 한국어판 Word의 `\hich\af..\dbch\af..\loch\f..`, 오픈소스 워드프로세서의 순서, 문맥 표의 모든 칸, 스위치 없는 `\af`와 `\f1\af0`, 그룹 범위·`\plain`, 번호 없음·범위 밖·음수·20자리 번호, 스위치 70만 개, 그룹 10만 겹, 저장 두 번의 낱말 고정, 한 글꼴 문서), `font_east_asia_pd376.rs`(PD-376 시험이 그대로 통과), PD-621의 실제 표본 대조 시험(`rtf-014`·`rtf-015`·`open_writer_sample.rtf`).
+- **Revisit when** 모델에 복합 문자 글꼴이 들어갈 때, 한국어판 Word와 다른 버전 오픈소스 워드프로세서의 파일 표본을 저장소에 둘 때, 스위치 없는 `\af`를 만드는 생산자가 확인될 때.
 
 ## PD-381 — 문서(DOC)·한글(HWP)·Pages 메뉴 이름을 공식 한국어 원문에서 확인된 것만 고침 (2026-11-28)
 
@@ -10239,3 +10239,17 @@
 - **Alternatives rejected** 그림이 있는 문서도 laid 경로로 합쳐 그림 XObject를 새로 그리기(쪽 배치·그림 위치 변경 범위가 커짐), 저장 손실 안내만 지우기(테두리가 실제로 그려지지 않음), 쪽 색·그림까지 이번에 함께 구현하기(참조 범위 밖).
 - **Verified by** `cargo test -p consorsoffice-formats --test doc_page_look_pd446`(24 통과), `node --test scripts/test-doc-pdf-page-border-pd620.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a501b108969ad802f9d084d3b8b362b125 HEAD`.
 - **Revisit when** 그림 문서의 엔진 PDF에도 쪽 색·쪽 그림을 넣거나, 그림 문서 PDF를 용지·여백·머리글·바닥글 설정대로 배치할 때.
+## PD-621: RTF 글꼴 시험 문서를 실제 산출물과 대조
+
+- **Status** Implemented (QA 요청 2026-12-24). 시험: `crates/consorsoffice-formats/tests/rtf_af_context_pd380.rs`, `crates/consorsoffice-formats/tests/fixtures/rtf/open_writer_sample.rtf`, `scripts/test-doc-rtf-font-parity.mjs`, `scripts/node-test-weights.json`. 문서: `docs/policy-decisions.md`. 보고서: `.scratch/report-doc-rtf-font-verify.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** PD-380의 시험 문서는 영어판·한국어판 Word와 오픈소스 워드프로세서가 쓰는 낱말 순서를 따라 손으로 쓴 것이고, Trade-offs 3항은 저장소에 RTF 표본이 없다고 적었다. 실제로는 `fixtures/real-corpus/rtf/rtf-014.rtf`와 `fixtures/real-corpus/rtf/rtf-015.rtf`가 Word가 쓴 RTF다(둘 다 `\rtlch\fcs1 \af31507 ... \ltrch\fcs0 ...` 머리, `rtf-015`에는 `\loch\af..\hich\af..\dbch\af..`와 일본어 본문). 이 환경에는 Word가 설치돼 있지 않고 한국어판 Word 표본도 없어 한국어판 Word 산출물은 만들지 못했다. 오픈소스 워드프로세서는 설치돼 있어(26.8.3.1) DOCX 표본을 RTF로 내보내 `tests/fixtures/rtf/open_writer_sample.rtf`에 저장했다.
+- **Decision (`PD-621`)**
+  1. **Word 실제 표본**: `rtf-014.rtf`의 모든 런(5개)에서 `\rtlch\fcs1 \af31507`이 동아시아 글꼴로 새지 않고 `font_east_asia`가 없다(라틴 글꼴은 `Calibri CE`/`Calibri`). `rtf-015.rtf`의 39개 런도 Times New Roman을 동아시아 글꼴로 얻지 않는다. 글머리표 런은 `\loch\af3\dbch\af31506\hich\f3` 문맥으로 `Symbol`/`Calibri` 쌍을, 일본어 런은 `\dbch\af11..\dbch\f11`·`\dbch\af15..\dbch\f15`라 같은 이름이 겹쳐 글꼴 하나로 읽히는 `MS Mincho`/`MS Gothic`을 확인한다.
+  2. **오픈소스 워드프로세서 실제 산출물**: 단락 머리가 `\rtlch\af8... \ltrch\hich\af4... \dbch\af6... \loch\f4...`이고 라틴 런은 `\loch..\dbch\af7..`, 한글 런은 `\loch\af4\hich\af4\dbch\f7`을 쓴다. 읽기는 라틴 런 `Calibri`/`Malgun Gothic`, 한글 런 `Malgun Gothic`/단락의 `\dbch\af6`인 `Linux Libertine G`, `\rtlch\af8`(Noto Sans) 무시를 확인한다. 이 파일의 글꼴 번호와 이름은 실제 출력 그대로이며 엔진 규칙을 바꾸지 않는다.
+  3. **손으로 쓴 시험의 범위**: 영어판 Word 패턴은 `rtf-014`, `\hich\af..\dbch\af..\loch\f..` 패턴은 `rtf-015`가 실제로 확인한다. 한국어판 Word 머리(`WORD_KO_HEAD`)와 오픈소스 워드프로세서의 평평한 단락 패턴(`\ltrch\dbch\af8...`)은 손으로 쓴 패턴으로 남는다. 후자는 이 환경의 26.8.3.1 HTML→RTF 출력이 본문에 `\loch\hich\dbch\f6`을 쓰고 스타일시트에만 `\dbch\af9`를 쓰는 것과 달라, 버전별 산출물 차이로 기록한다.
+  4. **계약 시험**: `scripts/test-doc-rtf-font-parity.mjs`가 실제 표본 파일의 낱말 순서·픽스처 경로·PD-621 기록을 검사한다. 패리티 표 상태는 바뀌지 않는다.
+- **Why** 손으로 쓴 낱말 순서가 실제 프로그램 출력과 어긋나면 PD-380 결정이 가짜 문서에만 맞는 구현이 된다. 실제 Word 표본과 실제 오픈소스 워드프로세서 출력으로 같은 결과를 확인해 시험의 근거를 고정했다.
+- **Trade-offs** 실제 Word 표본 `rtf-014`는 라틴 문자(체코어) 본문이고 `rtf-015`는 일본어 본문이라 한국어판 Word 출력은 아직 없다. 오픈소스 워드프로세서 산출물은 이 환경 버전 하나만 넣었고, 손으로 쓴 평평한 단락 패턴과 본문 낱말 순서가 달라 서로를 대신하지 않는다. 엔진 동작과 패리티 상태는 그대로다.
+- **재사용 판단 (구현 원칙 3단계)** 시험 데이터와 계약 검사만 더하므로 크레이트·이식 대상이 없다. 저장소의 실제 표본과 이미 설치된 프로그램 출력을 그대로 썼다.
+- **Verified by** `cargo test -p consorsoffice-formats --test rtf_af_context_pd380`, `node --test scripts/test-doc-rtf-font-parity.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
+- **Revisit when** 한국어판 Word 실제 파일 표본이나 다른 버전 오픈소스 워드프로세서의 RTF 출력을 확보할 때.

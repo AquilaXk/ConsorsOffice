@@ -668,6 +668,53 @@
   --modal-action-combo-width: 365px;
   --modal-action-button-width: 57px;
   --modal-action-footer-inset: 22px;
+  /* 모달 전수 매칭 12배치(PD-597): DOC 글꼴·단락·탭 설정 대화상자 치수(참조 대화상자 내용 뷰 기준) */
+  --modal-doc-font-dialog-width: 419px;
+  --modal-doc-font-dialog-height: 508px;
+  --modal-doc-font-pane-width: 373px;
+  --modal-doc-font-pane-height: 390px;
+  --modal-doc-font-tab-width: 102px;
+  --modal-doc-font-tab-height: 24px;
+  --modal-doc-font-button-width: 50px;
+  --modal-doc-font-control-wide: 228px;
+  --modal-doc-font-control-mid: 111px;
+  --modal-doc-font-control-small: 110px;
+  --modal-doc-font-size-width: 117px;
+  --modal-doc-font-seg-glyph-width: 36px;
+  --modal-doc-font-seg-pair-width: 79px;
+  --modal-doc-font-sep-main-width: 349px;
+  --modal-doc-font-sep-effects-width: 315px;
+  --modal-doc-font-preview-width: 341px;
+  --modal-doc-font-preview-adv-width: 325px;
+  --modal-doc-font-sep-preview-width: 293px;
+  --modal-doc-font-sep-preview-adv-width: 272px;
+  --modal-doc-font-adv-input-width: 172px;
+  --modal-doc-font-adv-popup-width: 177px;
+  --modal-doc-font-preview-height: 96px;
+  --modal-doc-font-footer-gap: 14px;
+  --modal-doc-para-dialog-width: 406px;
+  --modal-doc-para-dialog-height: 480px;
+  --modal-doc-para-pane-height: 416px;
+  --modal-doc-para-title-width: 334px;
+  --modal-doc-para-title-2-width: 311px;
+  --modal-doc-para-title-3-width: 330px;
+  --modal-doc-para-title-4-width: 281px;
+  --modal-doc-para-align-width: 120px;
+  --modal-doc-para-outline-width: 120px;
+  --modal-doc-para-field-width: 88px;
+  --modal-doc-para-button-width: 50px;
+  --modal-doc-para-footer-gap: 14px;
+  --modal-doc-tabs-dialog-width: 348px;
+  --modal-doc-tabs-dialog-height: 344px;
+  --modal-doc-tabs-position-width: 150px;
+  --modal-doc-tabs-default-width: 153px;
+  --modal-doc-tabs-list-width: 150px;
+  --modal-doc-tabs-list-height: 98px;
+  --modal-doc-tabs-popup-width: 156px;
+  --modal-doc-tabs-action-width: 75px;
+  --modal-doc-tabs-sep-width: 308px;
+  --modal-doc-sep-height: 1px;
+
   /* 모달 전수 매칭 배치 15(PD-601): 단 478×412, 문서 보호 380×208, 열기 암호 380×120.
      폭·높이·좌표는 참조 대화상자 내용 뷰 실측값을 쓰고, 색·글꼴·24px 컨트롤은 기존 토큰을 쓴다. */
   --modal-col-dialog-width: 478px;

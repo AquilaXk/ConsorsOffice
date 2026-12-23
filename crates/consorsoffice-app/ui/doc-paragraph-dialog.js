@@ -57,8 +57,11 @@
     const named = currentLine.kind === "multiple"
       ? Object.keys(NAMED_MULTIPLES).find((k) => NAMED_MULTIPLES[k] === currentLine.value)
       : null;
+    const heading = /^H([1-6])$/.exec(blk?.tagName || "");
+    const outline = /^(?:text|[1-9])$/.test(blk?.dataset?.eoOutline || "") ? blk.dataset.eoOutline : (heading ? heading[1] : "text");
     return {
       align,
+      outline,
       leftPt: ptText(leftTwips),
       rightPt: ptText(rightTwips),
       firstKind,
@@ -71,6 +74,9 @@
       keepNext: blk?.dataset?.eoKeepNext === "1",
       keepLines: blk?.dataset?.eoKeepLines === "1",
       pageBreakBefore: blk?.dataset?.eoBreak === "page",
+      asianRule: blk?.dataset?.eoAsianRule === "1",
+      asianLatin: blk?.dataset?.eoAsianLatin === "1",
+      asianHanging: blk?.dataset?.eoAsianHanging === "1",
     };
   }
 
@@ -95,6 +101,8 @@
       paneSpacing: byId("doc-para-pane-spacing"),
       paneBreaks: byId("doc-para-pane-breaks"),
       align: byId("doc-paragraph-align"),
+      alignButtons: Array.from(document.querySelectorAll("#doc-paragraph-dialog [data-para-align]")),
+      outline: byId("doc-paragraph-outline"),
       left: byId("doc-paragraph-left"),
       right: byId("doc-paragraph-right"),
       firstKind: byId("doc-paragraph-firstkind"),
@@ -107,12 +115,24 @@
       keepNext: byId("doc-paragraph-keep-next"),
       keepLines: byId("doc-paragraph-keep-lines"),
       pageBreak: byId("doc-paragraph-page-break"),
+      asianRule: byId("doc-paragraph-asian-rule"),
+      asianLatin: byId("doc-paragraph-asian-latin"),
+      asianHanging: byId("doc-paragraph-asian-hanging"),
       status: byId("doc-paragraph-status"),
       applyBtn: byId("btn-doc-paragraph-apply"),
     };
     if (!els.dialog || !els.lineKind || !els.applyBtn) return null;
 
     let activeState = null;
+
+    function syncAlignButtons() {
+      const value = els.align?.value || "left";
+      for (const btn of els.alignButtons) {
+        const on = btn.dataset.paraAlign === value;
+        btn.setAttribute("aria-pressed", String(on));
+        btn.classList.toggle("active", on);
+      }
+    }
 
     function selectTab(tabName, moveFocus = false) {
       const isBreaks = tabName === "breaks";
@@ -158,6 +178,9 @@
       const patch = {};
       if (els.align && els.align.value !== init.align && ALIGN_VALUES.has(els.align.value)) {
         patch.align = els.align.value;
+      }
+      if (els.outline && els.outline.value !== init.outline && /^(?:text|[1-9])$/.test(els.outline.value)) {
+        patch.outline = els.outline.value;
       }
       if (els.left && String(els.left.value) !== init.leftPt) {
         const v = numText(els.left.value || "0");
@@ -205,6 +228,9 @@
       if (els.keepNext && els.keepNext.checked !== init.keepNext) patch.keepNext = els.keepNext.checked;
       if (els.keepLines && els.keepLines.checked !== init.keepLines) patch.keepLines = els.keepLines.checked;
       if (els.pageBreak && els.pageBreak.checked !== init.pageBreakBefore) patch.pageBreakBefore = els.pageBreak.checked;
+      if (els.asianRule && els.asianRule.checked !== init.asianRule) patch.asianRule = els.asianRule.checked;
+      if (els.asianLatin && els.asianLatin.checked !== init.asianLatin) patch.asianLatin = els.asianLatin.checked;
+      if (els.asianHanging && els.asianHanging.checked !== init.asianHanging) patch.asianHanging = els.asianHanging.checked;
       return patch;
     }
 
@@ -230,6 +256,16 @@
         selectTab(tabs[nextIdx].dataset.paraTab, true);
       });
     });
+    for (const btn of els.alignButtons) {
+      btn.addEventListener("click", () => {
+        const value = btn.dataset.paraAlign;
+        if (!ALIGN_VALUES.has(value) || !els.align) return;
+        els.align.value = value;
+        syncSelectDisplay(els.align);
+        syncAlignButtons();
+      });
+    }
+    els.align?.addEventListener("change", syncAlignButtons);
     els.firstKind?.addEventListener("change", syncFirstLineField);
     els.lineKind.addEventListener("change", syncLineValueField);
     els.applyBtn.addEventListener("click", apply);
@@ -245,6 +281,8 @@
       open(blk, runs) {
         activeState = readBlockState(blk, runs);
         if (els.align) { els.align.value = activeState.align; syncSelectDisplay(els.align); }
+        syncAlignButtons();
+        if (els.outline) { els.outline.value = activeState.outline; syncSelectDisplay(els.outline); }
         if (els.left) els.left.value = activeState.leftPt;
         if (els.right) els.right.value = activeState.rightPt;
         if (els.firstKind) { els.firstKind.value = activeState.firstKind; syncSelectDisplay(els.firstKind); }
@@ -260,11 +298,16 @@
         if (els.keepNext) els.keepNext.checked = activeState.keepNext;
         if (els.keepLines) els.keepLines.checked = activeState.keepLines;
         if (els.pageBreak) els.pageBreak.checked = activeState.pageBreakBefore;
+        if (els.asianRule) els.asianRule.checked = activeState.asianRule;
+        if (els.asianLatin) els.asianLatin.checked = activeState.asianLatin;
+        if (els.asianHanging) els.asianHanging.checked = activeState.asianHanging;
         if (els.status) els.status.textContent = "";
         selectTab("spacing");
         els.dialog.showModal();
-        const focusTarget = els.align ? els.align : (els.lineKind.value in NAMED_MULTIPLES ? els.lineKind : els.lineValue);
-        focusControl(focusTarget);
+        const activeAlign = els.alignButtons.find((btn) => btn.getAttribute("aria-pressed") === "true");
+        const focusTarget = activeAlign || (els.lineKind.value in NAMED_MULTIPLES ? els.lineKind : els.lineValue);
+        if (activeAlign) activeAlign.focus?.();
+        else focusControl(focusTarget);
       },
     };
   }

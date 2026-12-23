@@ -3991,6 +3991,187 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 #doc-source-dialog .dialog-wrap { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
 #doc-source-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 
+/* DOC 글꼴·단락·탭 설정 대화상자 (PD-597): 참조 앱의 POFontWindow, POParagraphWindow, POTabSettingWindow 내용 뷰 좌표·크기를 맞춘다.
+   폭·높이·칸 폭은 tokens.css의 --modal-doc-* 토큰이고 색·글꼴·24px 컨트롤 규격은 기존 토큰을 쓴다. */
+#doc-font-dialog,
+#doc-paragraph-dialog,
+#doc-tabs-dialog { overflow: visible; }
+#doc-font-dialog .doc-font-wrap,
+#doc-paragraph-dialog .doc-para-wrap,
+#doc-tabs-dialog .doc-tabset-wrap { position: relative; box-sizing: border-box; }
+#doc-font-dialog .doc-font-wrap { height: var(--modal-doc-font-dialog-height); }
+#doc-font-dialog .dialog-title,
+#doc-paragraph-dialog .dialog-title,
+#doc-tabs-dialog .dialog-title { height: var(--dialog-title-height); }
+#doc-font-dialog .doc-font-compat[hidden],
+#doc-font-dialog .doc-font-pane[hidden],
+#doc-paragraph-dialog [data-para-pane][hidden] { display: none; }
+
+/* 글꼴 */
+#doc-font-dialog { width: min(var(--modal-doc-font-dialog-width), calc(100vw - 32px)); }
+#doc-font-dialog .doc-font-pane { position: absolute; left: 23px; top: 43px; box-sizing: border-box; width: var(--modal-doc-font-pane-width); height: var(--modal-doc-font-pane-height); margin: 0; padding: 0; overflow: visible; }
+#doc-font-dialog .doc-font-pane > label.dialog-label,
+#doc-font-dialog .doc-font-adv-group > label.dialog-label { position: absolute; min-width: 0; padding: 0; text-align: left; line-height: normal; white-space: nowrap; }
+#doc-font-dialog .dialog-label[for="doc-font-latin"] { left: 14px; top: 4px; }
+#doc-font-dialog .dialog-label[for="doc-font-family"] { left: 14px; top: 54px; }
+#doc-font-dialog .dialog-label[for="doc-font-size"] { left: 254px; top: 4px; }
+#doc-font-dialog .dialog-label[for="doc-font-color"] { left: 254px; top: 54px; }
+#doc-font-dialog .dialog-label[for="doc-font-underline-style"] { left: 14px; top: 128.5px; }
+#doc-font-dialog .dialog-label[for="doc-font-underline-color"] { left: 132px; top: 128.5px; }
+#doc-font-dialog .dialog-label[for="doc-font-emphasis"] { left: 250px; top: 128.5px; }
+#doc-font-dialog .dialog-label[for="doc-font-scale"] { left: 14px; top: 4px; }
+#doc-font-dialog .dialog-label[for="doc-font-spacing-kind"] { left: 14px; top: 54px; }
+#doc-font-dialog .dialog-label[for="doc-font-spacing-value"] { left: 192px; top: 54px; }
+#doc-font-dialog .dialog-label[for="doc-font-position-kind"] { left: 14px; top: 103px; }
+#doc-font-dialog .dialog-label[for="doc-font-position-value"] { left: 192px; top: 103px; }
+#doc-font-dialog .custom-select[data-select-id="doc-font-latin"] { position: absolute; left: 16px; top: 24px; width: var(--modal-doc-font-control-wide); height: var(--control-height-sm); }
+#doc-font-dialog .custom-select[data-select-id="doc-font-family"] { position: absolute; left: 16px; top: 74px; width: var(--modal-doc-font-control-wide); height: var(--control-height-sm); }
+#doc-font-dialog .eo-stepper:has(#doc-font-size) { position: absolute; left: 256px; top: 24px; width: var(--modal-doc-font-size-width); height: var(--control-height-sm); }
+#doc-font-dialog #doc-font-color-host { position: absolute; left: 256px; top: 73.5px; width: var(--modal-doc-font-control-mid); }
+#doc-font-dialog #doc-font-underline-color-host { position: absolute; left: 134px; top: 148.5px; width: var(--modal-doc-font-control-small); }
+#doc-font-dialog #doc-font-color-host .dialog-swatch,
+#doc-font-dialog #doc-font-underline-color-host .dialog-swatch { display: flex; align-items: center; width: 100%; box-sizing: border-box; padding: 0 var(--picker-padding-end) 0 var(--control-padding-x); }
+#doc-font-dialog .custom-select[data-select-id="doc-font-underline-style"] { position: absolute; left: 16px; top: 148.5px; width: var(--modal-doc-font-control-small); height: var(--control-height-sm); }
+#doc-font-dialog .custom-select[data-select-id="doc-font-emphasis"] { position: absolute; left: 252px; top: 148.5px; width: var(--modal-doc-font-control-mid); height: var(--control-height-sm); }
+#doc-font-dialog .custom-select[data-select-id="doc-font-spacing-kind"] { position: absolute; left: 13px; top: 73px; width: var(--modal-doc-font-adv-popup-width); height: var(--control-height-sm); }
+#doc-font-dialog .custom-select[data-select-id="doc-font-position-kind"] { position: absolute; left: 13px; top: 122px; width: var(--modal-doc-font-adv-popup-width); height: var(--control-height-sm); }
+#doc-font-dialog .eo-stepper:has(#doc-font-scale) { position: absolute; left: 16px; top: 25px; width: var(--modal-doc-font-adv-input-width); height: var(--control-height-sm); }
+#doc-font-dialog .eo-stepper:has(#doc-font-spacing-value) { position: absolute; left: 194px; top: 73px; width: var(--modal-doc-font-adv-input-width); height: var(--control-height-sm); }
+#doc-font-dialog .eo-stepper:has(#doc-font-position-value) { position: absolute; left: 194px; top: 122px; width: var(--modal-doc-font-adv-input-width); height: var(--control-height-sm); }
+#doc-font-dialog #doc-font-pane-advanced > .doc-font-adv-group { position: static; margin: 0; padding: 0; border: 0; min-width: 0; }
+#doc-font-dialog #doc-font-pane-advanced .dialog-unit { display: none; }
+#doc-font-dialog .doc-font-sep { position: absolute; height: var(--modal-doc-sep-height); background: var(--ui-border); pointer-events: none; }
+#doc-font-dialog .doc-font-sep-main { left: 12px; top: 110px; width: var(--modal-doc-font-sep-main-width); }
+#doc-font-dialog .doc-font-sep-effects { left: 46px; top: 195px; width: var(--modal-doc-font-sep-effects-width); }
+#doc-font-dialog .doc-font-effects-group { position: static; margin: 0; padding: 0; border: 0; min-width: 0; }
+#doc-font-dialog .doc-font-effects-group > legend { position: absolute; left: 14px; top: 188.5px; padding: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: normal; white-space: nowrap; }
+#doc-font-dialog .doc-font-style-pair,
+#doc-font-dialog .doc-font-strike-pair,
+#doc-font-dialog .doc-font-script-pair { position: absolute; display: flex; align-items: stretch; gap: 0; }
+#doc-font-dialog .doc-font-style-pair { left: 13px; top: 211px; gap: var(--space-1); }
+#doc-font-dialog .doc-font-strike-pair { left: 90px; top: 212px; width: var(--modal-doc-font-seg-pair-width); }
+#doc-font-dialog .doc-font-script-pair { left: 173px; top: 212px; width: var(--modal-doc-font-seg-pair-width); }
+#doc-font-dialog .doc-font-glyph-option { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--modal-doc-font-seg-glyph-width); height: var(--control-height-sm); min-width: 0; padding: 0; border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); line-height: 1; cursor: pointer; }
+#doc-font-dialog .doc-font-strike-pair .doc-font-glyph-option,
+#doc-font-dialog .doc-font-script-pair .doc-font-glyph-option { flex: 1 1 0; width: auto; border-radius: 0; }
+#doc-font-dialog .doc-font-strike-pair .doc-font-glyph-option:first-child,
+#doc-font-dialog .doc-font-script-pair .doc-font-glyph-option:first-child { border-radius: var(--control-radius) 0 0 var(--control-radius); }
+#doc-font-dialog .doc-font-strike-pair .doc-font-glyph-option:last-child,
+#doc-font-dialog .doc-font-script-pair .doc-font-glyph-option:last-child { border-left: 0; border-radius: 0 var(--control-radius) var(--control-radius) 0; }
+#doc-font-dialog .doc-font-glyph-option:hover:not(:disabled) { background: var(--color-accent-bg); }
+#doc-font-dialog .doc-font-glyph-option[aria-pressed="true"] { background: var(--color-accent-bg); border-color: var(--color-primary); color: var(--color-text); font-weight: bold; }
+#doc-font-dialog .doc-font-glyph-option:disabled { opacity: 0.5; cursor: not-allowed; }
+#doc-font-dialog .doc-font-glyph { font-size: var(--font-size-base); line-height: 1; }
+#doc-font-dialog .doc-font-glyph-bold { font-weight: 800; }
+#doc-font-dialog .doc-font-glyph-italic { font-style: italic; font-family: Georgia, serif; }
+#doc-font-dialog .doc-font-glyph-strike { text-decoration: line-through; }
+#doc-font-dialog .doc-font-glyph-dstrike { text-decoration: line-through; text-decoration-style: double; }
+#doc-font-dialog .doc-font-glyph sup,
+#doc-font-dialog .doc-font-glyph sub { font-size: var(--font-size-xs); }
+#doc-font-dialog .doc-font-preview-body { position: absolute; inset: 0; margin: 0; padding: 0; pointer-events: none; }
+#doc-font-dialog .doc-font-preview-group { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; min-width: 0; }
+#doc-font-dialog .doc-font-preview-group > legend { position: absolute; left: 37px; top: 294.5px; padding: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: normal; white-space: nowrap; }
+#doc-font-dialog .doc-font-sep-preview { left: 91px; top: 300px; width: var(--modal-doc-font-sep-preview-width); }
+#doc-font-dialog .doc-font-sample { position: absolute; left: 39px; top: 318.5px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--modal-doc-font-preview-width); height: var(--modal-doc-font-preview-height); padding: 0 var(--space-6); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); overflow: hidden; }
+#doc-font-dialog .doc-font-wrap[data-font-active="advanced"] .doc-font-sep-preview { left: 92px; top: 299px; width: var(--modal-doc-font-sep-preview-adv-width); }
+#doc-font-dialog .doc-font-wrap[data-font-active="advanced"] .doc-font-sample { width: var(--modal-doc-font-preview-adv-width); top: 318px; }
+#doc-font-dialog .dialog-status-row { position: absolute; left: 23px; top: 415px; width: var(--modal-doc-font-pane-width); padding: 0; text-align: left; z-index: 2; }
+#doc-font-dialog .dialog-tabs { position: absolute; left: 50%; top: 437px; display: flex; box-sizing: border-box; width: var(--modal-doc-font-tab-width); height: var(--modal-doc-font-tab-height); margin: 0; padding: 0; transform: translateX(-50%); border: var(--control-border-width) solid var(--ui-border-strong); border-radius: var(--control-radius); background: var(--color-surface); overflow: hidden; }
+#doc-font-dialog .dialog-tab { flex: 1 1 0; box-sizing: border-box; height: auto; min-height: 0; align-self: stretch; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--color-text); font-size: var(--control-font-size); line-height: 1; font-weight: normal; }
+#doc-font-dialog .dialog-tab + .dialog-tab { border-left: var(--control-border-width) solid var(--ui-border-strong); }
+#doc-font-dialog .dialog-tab.active { background: var(--color-accent-bg); color: var(--color-text); font-weight: bold; }
+#doc-font-dialog .dialog-footer-split { position: absolute; left: 20px; right: 18px; top: 472px; display: flex; align-items: center; gap: var(--modal-doc-font-footer-gap); padding: 0; }
+#doc-font-dialog .dialog-footer-gap { flex: 1 1 auto; }
+#doc-font-dialog .dialog-footer .dialog-btn { min-width: 0; white-space: nowrap; }
+#doc-font-dialog #btn-doc-font-apply,
+#doc-font-dialog .dialog-footer .dialog-btn[data-dialog-close] { width: var(--modal-doc-font-button-width); min-width: var(--modal-doc-font-button-width); padding: 0; }
+
+/* 단락 */
+#doc-paragraph-dialog { width: min(var(--modal-doc-para-dialog-width), calc(100vw - 32px)); }
+#doc-paragraph-dialog .doc-para-wrap { height: var(--modal-doc-para-dialog-height); }
+#doc-paragraph-dialog .dialog-tabs { display: none; }
+#doc-paragraph-dialog #doc-para-pane-spacing { position: absolute; left: 0; top: 24px; box-sizing: border-box; width: 100%; height: var(--modal-doc-para-pane-height); margin: 0; padding: 0; overflow: visible; }
+#doc-paragraph-dialog .doc-para-title { position: absolute; margin: 0; padding: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: normal; white-space: nowrap; }
+#doc-paragraph-dialog .doc-para-title[data-para-section="general"] { left: 18px; top: 26px; }
+#doc-paragraph-dialog .doc-para-title[data-para-section="indent"] { left: 18px; top: 116px; }
+#doc-paragraph-dialog .doc-para-title[data-para-section="spacing"] { left: 18px; top: 206px; }
+#doc-paragraph-dialog .doc-para-title[data-para-section="asian"] { left: 18px; top: 294px; }
+#doc-paragraph-dialog .doc-para-sep { position: absolute; height: var(--modal-doc-sep-height); background: var(--ui-border); }
+#doc-paragraph-dialog .doc-para-sep[data-para-sep="general"] { left: 53px; top: 32px; width: var(--modal-doc-para-title-width); }
+#doc-paragraph-dialog .doc-para-sep[data-para-sep="indent"] { left: 75px; top: 122px; width: var(--modal-doc-para-title-2-width); }
+#doc-paragraph-dialog .doc-para-sep[data-para-sep="spacing"] { left: 57px; top: 212px; width: var(--modal-doc-para-title-3-width); }
+#doc-paragraph-dialog .doc-para-sep[data-para-sep="asian"] { left: 105px; top: 300px; width: var(--modal-doc-para-title-4-width); }
+#doc-paragraph-dialog #doc-para-pane-spacing > .dialog-label { position: absolute; min-width: 0; padding: 0; text-align: left; line-height: normal; white-space: nowrap; }
+#doc-paragraph-dialog .dialog-label[for="doc-paragraph-align"] { left: 34px; top: 54px; }
+#doc-paragraph-dialog .dialog-label[for="doc-paragraph-outline"] { left: 34px; top: 82px; }
+#doc-paragraph-dialog .dialog-label[for="doc-paragraph-left"] { left: 33px; top: 144px; }
+#doc-paragraph-dialog .dialog-label[for="doc-paragraph-right"] { left: 217px; top: 144px; }
+#doc-paragraph-dialog .dialog-label[for="doc-paragraph-firstkind"] { left: 33px; top: 172px; }
+#doc-paragraph-dialog .dialog-label[for="doc-paragraph-firstvalue"] { left: 217px; top: 172px; }
+#doc-paragraph-dialog .dialog-label[for="doc-paragraph-before"] { left: 33px; top: 232px; }
+#doc-paragraph-dialog .dialog-label[for="doc-paragraph-after"] { left: 217px; top: 232px; }
+#doc-paragraph-dialog .dialog-label[for="doc-paragraph-linekind"] { left: 33px; top: 260px; }
+#doc-paragraph-dialog .dialog-label[for="doc-paragraph-linevalue"] { left: 217px; top: 260px; }
+#doc-paragraph-dialog .doc-para-align-icons { position: absolute; left: 266px; top: 50px; display: flex; box-sizing: border-box; width: var(--modal-doc-para-align-width); height: var(--control-height-sm); }
+#doc-paragraph-dialog .doc-para-align-glyph { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 1 1 0; width: auto; min-width: 0; height: var(--control-height-sm); padding: 0; border: var(--control-border-width) solid var(--color-border); border-radius: 0; background: var(--color-surface); color: var(--color-text); line-height: 1; cursor: pointer; }
+#doc-paragraph-dialog .doc-para-align-glyph:first-child { border-radius: var(--control-radius) 0 0 var(--control-radius); }
+#doc-paragraph-dialog .doc-para-align-glyph:last-child { border-radius: 0 var(--control-radius) var(--control-radius) 0; }
+#doc-paragraph-dialog .doc-para-align-glyph + .doc-para-align-glyph { border-left: 0; }
+#doc-paragraph-dialog .doc-para-align-glyph:hover { background: var(--color-accent-bg); }
+#doc-paragraph-dialog .doc-para-align-glyph[aria-pressed="true"] { background: var(--color-accent-bg); border-color: var(--color-primary); }
+#doc-paragraph-dialog .custom-select[data-select-id="doc-paragraph-outline"] { position: absolute; left: 266px; top: 78px; width: var(--modal-doc-para-outline-width); height: var(--control-height-sm); }
+#doc-paragraph-dialog .custom-select[data-select-id="doc-paragraph-firstkind"] { position: absolute; left: 114px; top: 168px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
+#doc-paragraph-dialog .custom-select[data-select-id="doc-paragraph-linekind"] { position: absolute; left: 114px; top: 256px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
+#doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-left) { position: absolute; left: 114px; top: 140px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
+#doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-right) { position: absolute; left: 298px; top: 140px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
+#doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-firstvalue) { position: absolute; left: 298px; top: 168px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
+#doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-before) { position: absolute; left: 114px; top: 228px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
+#doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-after) { position: absolute; left: 298px; top: 228px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
+#doc-paragraph-dialog #doc-paragraph-linevalue { position: absolute; left: 298px; top: 256px; box-sizing: border-box; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
+#doc-paragraph-dialog .eo-stepper:has(> .dialog-unit) { grid-template-columns: minmax(0, 1fr) auto var(--stepper-width); }
+#doc-paragraph-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
+#doc-paragraph-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-input { padding-inline: var(--space-2); font-variant-numeric: tabular-nums; }
+#doc-paragraph-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit { grid-area: 1 / 2; display: inline-flex; align-items: center; align-self: stretch; padding: 0 var(--space-1) 0 0; color: var(--ui-text-secondary); font-size: var(--font-size-xs); line-height: 1; white-space: nowrap; pointer-events: none; }
+#doc-paragraph-dialog .doc-para-asian { position: absolute; left: 35px; min-width: 0; padding: 0; gap: var(--checkbox-label-gap); font-size: var(--control-font-size); line-height: 1; }
+#doc-paragraph-dialog .doc-para-asian[for="doc-paragraph-asian-rule"] { top: 320px; }
+#doc-paragraph-dialog .doc-para-asian[for="doc-paragraph-asian-latin"] { top: 346px; }
+#doc-paragraph-dialog .doc-para-asian[for="doc-paragraph-asian-hanging"] { top: 372px; }
+#doc-paragraph-dialog .dialog-status-row { position: absolute; left: 18px; top: 390px; max-width: 240px; padding: 0; text-align: left; }
+#doc-paragraph-dialog .dialog-footer { position: absolute; left: 0; top: 0; display: block; box-sizing: border-box; width: 100%; height: 100%; padding: 0; }
+#doc-paragraph-dialog .dialog-footer .dialog-btn { position: absolute; top: 441px; box-sizing: border-box; width: var(--modal-doc-para-button-width); min-width: var(--modal-doc-para-button-width); padding: 0; }
+#doc-paragraph-dialog .dialog-footer .dialog-btn[data-dialog-close] { left: 272px; }
+#doc-paragraph-dialog .dialog-footer #btn-doc-paragraph-apply { left: 336px; }
+
+/* 탭 */
+#doc-tabs-dialog { width: min(var(--modal-doc-tabs-dialog-width), calc(100vw - 32px)); }
+#doc-tabs-dialog .doc-tabset-wrap { height: var(--modal-doc-tabs-dialog-height); }
+#doc-tabs-dialog .doc-tabset-wrap > .dialog-label { position: absolute; min-width: 0; padding: 0; text-align: left; line-height: normal; white-space: nowrap; }
+#doc-tabs-dialog .dialog-label[for="doc-tab-pos"] { left: 18px; top: 44px; }
+#doc-tabs-dialog .dialog-label[for="doc-tab-default"] { left: 176px; top: 44px; }
+#doc-tabs-dialog .dialog-label[for="doc-tab-align-select"] { left: 19px; top: 203px; }
+#doc-tabs-dialog .dialog-label[for="doc-tab-leader-select"] { left: 176px; top: 203px; }
+#doc-tabs-dialog #doc-tab-pos { position: absolute; left: 20px; top: 68px; box-sizing: border-box; width: var(--modal-doc-tabs-position-width); height: var(--control-height-sm); }
+#doc-tabs-dialog .eo-stepper:has(#doc-tab-default) { position: absolute; left: 178px; top: 68px; width: var(--modal-doc-tabs-default-width); height: var(--control-height-sm); }
+#doc-tabs-dialog #doc-tab-list { position: absolute; left: 20px; top: 97px; box-sizing: border-box; width: var(--modal-doc-tabs-list-width); height: var(--modal-doc-tabs-list-height); margin: 0; padding: 0; border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--control-font-size); }
+#doc-tabs-dialog #doc-tab-list option { padding: var(--space-1) var(--space-2); }
+#doc-tabs-dialog .custom-select[data-select-id="doc-tab-align-select"] { position: absolute; left: 18px; top: 226px; width: var(--modal-doc-tabs-popup-width); height: var(--control-height-sm); }
+#doc-tabs-dialog .custom-select[data-select-id="doc-tab-leader-select"] { position: absolute; left: 175px; top: 226px; width: var(--modal-doc-tabs-popup-width); height: var(--control-height-sm); }
+#doc-tabs-dialog .doc-tabset-wrap > .dialog-btn { position: absolute; top: 254px; box-sizing: border-box; width: var(--modal-doc-tabs-action-width); min-width: var(--modal-doc-tabs-action-width); padding: 0; }
+#doc-tabs-dialog #btn-doc-tab-set { left: 114px; }
+#doc-tabs-dialog #btn-doc-tab-clear { left: 189px; }
+#doc-tabs-dialog #btn-doc-tab-clear-all { left: 264px; }
+#doc-tabs-dialog .doc-tabset-sep { position: absolute; left: 20px; top: 289px; width: var(--modal-doc-tabs-sep-width); height: var(--modal-doc-sep-height); background: var(--ui-border); }
+#doc-tabs-dialog .dialog-status-row { position: absolute; left: 20px; top: 323px; box-sizing: border-box; width: var(--modal-doc-tabs-sep-width); padding: 0; text-align: left; }
+#doc-tabs-dialog .dialog-status-row:has(> :empty) { display: none; }
+#doc-tabs-dialog .dialog-footer { position: absolute; left: 0; top: 0; display: block; box-sizing: border-box; width: 100%; height: 100%; padding: 0; }
+#doc-tabs-dialog .dialog-footer .dialog-btn { position: absolute; top: 299px; box-sizing: border-box; width: var(--modal-doc-tabs-action-width); min-width: var(--modal-doc-tabs-action-width); padding: 0; }
+#doc-tabs-dialog #btn-doc-tab-cancel { left: 187px; }
+#doc-tabs-dialog #btn-doc-tab-ok { left: 262px; }
+
+#doc-tabs-dialog #doc-tab-pos { -webkit-appearance: textfield; appearance: textfield; }
+#doc-tabs-dialog #doc-tab-pos::-webkit-inner-spin-button,
+#doc-tabs-dialog #doc-tab-pos::-webkit-outer-spin-button { display: none; -webkit-appearance: none; margin: 0; }
+
 /* 모달 전수 매칭 배치 20(PD-607): 양식 컨트롤·번역·편지 병합 대화상자. */
 /* 양식 컨트롤: 종류 탭(확인란·드롭다운 목록·텍스트 입력), 라벨 열·입력 열, 취소→확인. */
 #doc-form-dialog { width: min(var(--modal-form-dialog-width), calc(100vw - 32px)); }

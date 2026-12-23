@@ -411,6 +411,41 @@
             applyStyle(b, patch[propKey]);
             changed = true;
           }
+          if (typeof patch.outline === "string" && /^(?:text|[1-9])$/.test(patch.outline)) {
+            const prev = b.dataset?.eoOutline || "text";
+            if (prev !== patch.outline) {
+              if (patch.outline === "text") delete b.dataset.eoOutline;
+              else b.dataset.eoOutline = patch.outline;
+              changed = true;
+            }
+          }
+          if (typeof patch.asianRule === "boolean") {
+            const had = b.dataset?.eoAsianRule === "1";
+            if (had !== patch.asianRule) {
+              if (patch.asianRule) b.dataset.eoAsianRule = "1";
+              else delete b.dataset.eoAsianRule;
+              b.style.lineBreak = patch.asianRule ? "strict" : "";
+              changed = true;
+            }
+          }
+          if (typeof patch.asianLatin === "boolean") {
+            const had = b.dataset?.eoAsianLatin === "1";
+            if (had !== patch.asianLatin) {
+              if (patch.asianLatin) b.dataset.eoAsianLatin = "1";
+              else delete b.dataset.eoAsianLatin;
+              b.style.wordBreak = patch.asianLatin ? "break-all" : "";
+              changed = true;
+            }
+          }
+          if (typeof patch.asianHanging === "boolean") {
+            const had = b.dataset?.eoAsianHanging === "1";
+            if (had !== patch.asianHanging) {
+              if (patch.asianHanging) b.dataset.eoAsianHanging = "1";
+              else delete b.dataset.eoAsianHanging;
+              b.style.hangingPunctuation = patch.asianHanging ? "allow-end" : "";
+              changed = true;
+            }
+          }
         });
         return changed;
       }, "단락 서식을 적용할 문단을 먼저 선택하세요", paragraphTargets);

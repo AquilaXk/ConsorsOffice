@@ -214,8 +214,15 @@
         }),
       );
     const radio = (name) => Array.from(document.querySelectorAll("input[name=\"" + name + "\"]")).find((input) => input.checked)?.value;
+    const syncSelects = () => {
+      const alignSelect = byId("doc-tab-align-select");
+      const leaderSelect = byId("doc-tab-leader-select");
+      if (alignSelect) alignSelect.value = radio("doc-tab-align") ?? "left";
+      if (leaderSelect) leaderSelect.value = radio("doc-tab-leader") ?? "none";
+    };
     const setRadio = (name, value) => {
       for (const input of document.querySelectorAll("input[name=\"" + name + "\"]")) input.checked = input.value === value;
+      syncSelects();
     };
     const load = (pos) => {
       const s = stops.find((t) => t.pos === pos);
@@ -257,6 +264,14 @@
       showList();
     });
     byId("doc-tab-list")?.addEventListener("change", (e) => load(Number(e.target.value)));
+    byId("doc-tab-align-select")?.addEventListener("change", (e) => {
+      setRadio("doc-tab-align", e.target.value);
+      syncSelects();
+    });
+    byId("doc-tab-leader-select")?.addEventListener("change", (e) => {
+      setRadio("doc-tab-leader", e.target.value);
+      syncSelects();
+    });
     byId("btn-doc-tab-ok")?.addEventListener("click", apply);
 
     host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.register("para-tabs", (e) => {

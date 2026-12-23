@@ -180,7 +180,7 @@ test("PD-366: 줄 간격 옵션… opens the 단락 dialog with the paragraph's 
   const kind = h.document.getElementById("doc-paragraph-linekind");
   const value = h.document.getElementById("doc-paragraph-linevalue");
   assert.equal(dialog.open, true);
-  assert.deepEqual(Array.from(kind.querySelectorAll("option")).map((o) => o.textContent), ["한 줄", "1.5줄", "2줄", "최소", "고정", "배수"]);
+  assert.deepEqual(Array.from(kind.querySelectorAll("option")).map((o) => o.textContent), ["1줄", "1.5줄", "2줄", "최소", "고정", "배수"]);
   assert.equal(kind.value, "multiple", "108% is no named multiple");
   assert.equal(value.value, "1.08");
   assert.equal(h.document.getElementById("doc-linespacing-select").value, "108", "the list goes back to what applies");

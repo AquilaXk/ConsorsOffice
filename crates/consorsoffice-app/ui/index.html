@@ -3482,57 +3482,75 @@
     </template></dialog>
 
     <dialog id="doc-paragraph-dialog" class="tool-dialog" aria-labelledby="doc-paragraph-dialog-title"><template>
-      <div class="dialog-wrap">
+      <div class="dialog-wrap doc-para-wrap">
         <div class="dialog-title"><span id="doc-paragraph-dialog-title">단락</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-tabs" role="tablist" aria-label="단락">
           <button type="button" class="dialog-tab active" role="tab" id="doc-para-tab-spacing" aria-selected="true" aria-controls="doc-para-pane-spacing" data-para-tab="spacing">들여쓰기 및 간격</button>
           <button type="button" class="dialog-tab" role="tab" id="doc-para-tab-breaks" aria-selected="false" aria-controls="doc-para-pane-breaks" tabindex="-1" data-para-tab="breaks">줄 및 페이지 나누기</button>
         </div>
         <div class="dialog-body" id="doc-para-pane-spacing" role="tabpanel" aria-labelledby="doc-para-tab-spacing" data-para-pane="spacing">
-          <fieldset class="dialog-group">
-            <legend>일반</legend>
-            <div class="dialog-grid dialog-grid-wide">
-              <label class="dialog-label" for="doc-paragraph-align">맞춤</label>
-              <select id="doc-paragraph-align" class="sb-combo dialog-select">
-                <option value="left">왼쪽</option>
-                <option value="center">가운데</option>
-                <option value="right">오른쪽</option>
-                <option value="justify">양쪽 맞춤</option>
-                <option value="distribute">균등 분할</option>
-              </select>
-            </div>
-          </fieldset>
-          <fieldset class="dialog-group">
-            <legend>들여쓰기</legend>
-            <div class="dialog-grid">
-              <label class="dialog-label" for="doc-paragraph-left">왼쪽</label><input id="doc-paragraph-left" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" /><span class="dialog-unit">pt</span><span></span><span></span>
-              <label class="dialog-label" for="doc-paragraph-right">오른쪽</label><input id="doc-paragraph-right" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" /><span class="dialog-unit">pt</span><span></span><span></span>
-              <label class="dialog-label" for="doc-paragraph-firstkind">첫 줄</label>
-              <select id="doc-paragraph-firstkind" class="sb-combo dialog-select">
-                <option value="none">없음</option>
-                <option value="firstLine">들여쓰기</option>
-                <option value="hanging">내어쓰기</option>
-              </select>
-              <label class="dialog-label" for="doc-paragraph-firstvalue">값</label><input id="doc-paragraph-firstvalue" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" /><span class="dialog-unit">pt</span>
-            </div>
-          </fieldset>
-          <fieldset class="dialog-group">
-            <legend>간격</legend>
-            <div class="dialog-grid">
-              <label class="dialog-label" for="doc-paragraph-before">단락 앞</label><input id="doc-paragraph-before" class="dialog-input dialog-field" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span><span></span><span></span>
-              <label class="dialog-label" for="doc-paragraph-after">단락 뒤</label><input id="doc-paragraph-after" class="dialog-input dialog-field" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span><span></span><span></span>
-              <label class="dialog-label" for="doc-paragraph-linekind">줄 간격(N)</label>
-              <select id="doc-paragraph-linekind" class="sb-combo dialog-select">
-                <option value="single">한 줄</option>
-                <option value="oneHalf">1.5줄</option>
-                <option value="double">2줄</option>
-                <option value="atLeast">최소</option>
-                <option value="exact">고정</option>
-                <option value="multiple">배수</option>
-              </select>
-              <label class="dialog-label" for="doc-paragraph-linevalue">값(A)</label><input id="doc-paragraph-linevalue" class="dialog-text-input dialog-field" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" /><span></span>
-            </div>
-          </fieldset>
+          <div class="dialog-section-title doc-para-title" data-para-section="general">일반</div>
+          <div class="doc-para-sep" data-para-sep="general" aria-hidden="true"></div>
+          <div class="visually-hidden">
+            <select id="doc-paragraph-align" class="sb-combo dialog-select">
+              <option value="left">왼쪽</option>
+              <option value="center">가운데</option>
+              <option value="right">오른쪽</option>
+              <option value="justify">양쪽 맞춤</option>
+              <option value="distribute">균등 분할</option>
+            </select>
+          </div>
+          <div class="doc-para-align-icons" role="group" aria-label="맞춤">
+            <button type="button" class="doc-para-align-glyph" data-para-align="left" aria-pressed="false" title="왼쪽 맞춤" aria-label="왼쪽 맞춤"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12M2 6h8M2 9h12M2 12h8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+            <button type="button" class="doc-para-align-glyph" data-para-align="center" aria-pressed="false" title="가운데 맞춤" aria-label="가운데 맞춤"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12M4 6h8M2 9h12M4 12h8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+            <button type="button" class="doc-para-align-glyph" data-para-align="right" aria-pressed="false" title="오른쪽 맞춤" aria-label="오른쪽 맞춤"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12M6 6h8M2 9h12M6 12h8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+            <button type="button" class="doc-para-align-glyph" data-para-align="justify" aria-pressed="false" title="양쪽 맞춤" aria-label="양쪽 맞춤"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12M2 6h12M2 9h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+            <button type="button" class="doc-para-align-glyph" data-para-align="distribute" aria-pressed="false" title="균등 분할" aria-label="균등 분할"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12M2 6h12M2 9h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" stroke-linecap="round"/></svg></button>
+          </div>
+          <label class="dialog-label" for="doc-paragraph-align">맞춤:</label>
+          <label class="dialog-label" for="doc-paragraph-outline">개요 수준:</label>
+          <select id="doc-paragraph-outline" class="sb-combo dialog-select">
+            <option value="text">본문 텍스트</option>
+            <option value="1">수준 1</option><option value="2">수준 2</option><option value="3">수준 3</option>
+            <option value="4">수준 4</option><option value="5">수준 5</option><option value="6">수준 6</option>
+            <option value="7">수준 7</option><option value="8">수준 8</option><option value="9">수준 9</option>
+          </select>
+          <div class="dialog-section-title doc-para-title" data-para-section="indent">들여쓰기</div>
+          <div class="doc-para-sep" data-para-sep="indent" aria-hidden="true"></div>
+          <label class="dialog-label" for="doc-paragraph-left">왼쪽:</label>
+          <input id="doc-paragraph-left" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span>
+          <label class="dialog-label" for="doc-paragraph-right">오른쪽:</label>
+          <input id="doc-paragraph-right" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span>
+          <label class="dialog-label" for="doc-paragraph-firstkind">첫 줄:</label>
+          <select id="doc-paragraph-firstkind" class="sb-combo dialog-select">
+            <option value="none">없음</option>
+            <option value="firstLine">들여쓰기</option>
+            <option value="hanging">내어쓰기</option>
+          </select>
+          <label class="dialog-label" for="doc-paragraph-firstvalue">값:</label>
+          <input id="doc-paragraph-firstvalue" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span>
+          <div class="dialog-section-title doc-para-title" data-para-section="spacing">간격</div>
+          <div class="doc-para-sep" data-para-sep="spacing" aria-hidden="true"></div>
+          <label class="dialog-label" for="doc-paragraph-before">단락 앞:</label>
+          <input id="doc-paragraph-before" class="dialog-input dialog-field" type="number" min="0" max="400" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span>
+          <label class="dialog-label" for="doc-paragraph-after">단락 뒤:</label>
+          <input id="doc-paragraph-after" class="dialog-input dialog-field" type="number" min="0" max="400" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span>
+          <label class="dialog-label" for="doc-paragraph-linekind">줄 간격(<span class="dialog-key">N</span>):</label>
+          <select id="doc-paragraph-linekind" class="sb-combo dialog-select">
+            <option value="single">1줄</option>
+            <option value="oneHalf">1.5줄</option>
+            <option value="double">2줄</option>
+            <option value="atLeast">최소</option>
+            <option value="exact">고정</option>
+            <option value="multiple">배수</option>
+          </select>
+          <label class="dialog-label" for="doc-paragraph-linevalue">값(<span class="dialog-key">A</span>):</label>
+          <input id="doc-paragraph-linevalue" class="dialog-text-input dialog-field" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" />
+          <div class="dialog-section-title doc-para-title" data-para-section="asian">한글 입력 체계</div>
+          <div class="doc-para-sep" data-para-sep="asian" aria-hidden="true"></div>
+          <label class="dialog-checkbox doc-para-asian" for="doc-paragraph-asian-rule"><input id="doc-paragraph-asian-rule" type="checkbox" /><span>금칙 처리</span></label>
+          <label class="dialog-checkbox doc-para-asian" for="doc-paragraph-asian-latin"><input id="doc-paragraph-asian-latin" type="checkbox" /><span>한글 단어 잘림 허용</span></label>
+          <label class="dialog-checkbox doc-para-asian" for="doc-paragraph-asian-hanging"><input id="doc-paragraph-asian-hanging" type="checkbox" /><span>문장 부호 끌어 맞춤</span></label>
         </div>
         <div class="dialog-body" id="doc-para-pane-breaks" role="tabpanel" aria-labelledby="doc-para-tab-breaks" data-para-pane="breaks" hidden>
           <fieldset class="dialog-group">
@@ -3547,8 +3565,8 @@
         </div>
         <div class="dialog-status-row"><span id="doc-paragraph-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         <div class="dialog-footer">
-          <button id="btn-doc-paragraph-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-paragraph-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -4046,20 +4064,40 @@
     </template></dialog>
 
     <dialog id="doc-tabs-dialog" class="tool-dialog" aria-labelledby="doc-tab-title"><template>
-      <div class="dialog-wrap">
+      <div class="dialog-wrap doc-tabset-wrap">
         <div class="dialog-title"><span id="doc-tab-title">탭</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="doc-tab-pos">탭 정지 위치(T)</label><input id="doc-tab-pos" class="dialog-input" type="number" min="0" max="558" step="0.1" /><span class="dialog-unit">mm</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-tab-list">탭 정지 목록</label><select id="doc-tab-list" class="sb-combo dialog-select" size="5" aria-label="탭 정지 목록"></select></div>
-          <div class="dialog-row"><span class="dialog-label">맞춤</span><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="left" checked />왼쪽(L)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="center" />가운데(C)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="right" />오른쪽(R)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="decimal" />10진수(D)</label></div>
-          <div class="dialog-row"><span class="dialog-label">채움 문자</span><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="none" checked />없음(1)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="dot" />·········(2)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="hyphen" />---------(3)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="underscore" />_________(4)</label></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-tab-default">기본 탭 간격(F)</label><input id="doc-tab-default" class="dialog-input" type="number" readonly /><span class="dialog-unit">mm</span></div>
-          <div class="dialog-row"><button id="btn-doc-tab-set" type="button" class="dialog-btn">설정(S)</button><button id="btn-doc-tab-clear" type="button" class="dialog-btn">지우기(E)</button><button id="btn-doc-tab-clear-all" type="button" class="dialog-btn">모두 지우기(A)</button></div>
-          <div class="dialog-status-row"><span id="doc-tab-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        <label class="dialog-label" for="doc-tab-pos">탭 위치(<span class="dialog-key">T</span>):</label>
+        <input id="doc-tab-pos" class="dialog-input" type="number" min="0" max="558" step="0.1" data-native-number="true" />
+        <label class="dialog-label" for="doc-tab-default">기본 탭(<span class="dialog-key">F</span>):</label>
+        <input id="doc-tab-default" class="dialog-input" type="number" readonly />
+        <label class="dialog-label visually-hidden" for="doc-tab-list">탭 정지 목록</label>
+        <select id="doc-tab-list" class="sb-combo dialog-select" size="5" data-native-select="true" aria-label="탭 정지 목록"></select>
+        <label class="dialog-label" for="doc-tab-align-select">맞춤</label>
+        <select id="doc-tab-align-select" class="sb-combo dialog-select" aria-label="맞춤">
+          <option value="left">왼쪽</option>
+          <option value="center">가운데</option>
+          <option value="right">오른쪽</option>
+          <option value="decimal">10진수</option>
+        </select>
+        <label class="dialog-label" for="doc-tab-leader-select">채움 선</label>
+        <select id="doc-tab-leader-select" class="sb-combo dialog-select" aria-label="채움 선">
+          <option value="none">없음</option>
+          <option value="dot">·········</option>
+          <option value="hyphen">---------</option>
+          <option value="underscore">_________</option>
+        </select>
+        <div class="visually-hidden doc-tabset-compat" aria-hidden="true">
+          <div><span class="dialog-label">맞춤</span><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="left" checked />왼쪽(L)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="center" />가운데(C)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="right" />오른쪽(R)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="decimal" />10진수(D)</label></div>
+          <div><span class="dialog-label">채움 문자</span><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="none" checked />없음(1)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="dot" />·········(2)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="hyphen" />---------(3)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="underscore" />_________(4)</label></div>
         </div>
+        <button id="btn-doc-tab-set" type="button" class="dialog-btn">설정(S)</button>
+        <button id="btn-doc-tab-clear" type="button" class="dialog-btn">지우기(E)</button>
+        <button id="btn-doc-tab-clear-all" type="button" class="dialog-btn">모두 지우기(A)</button>
+        <div class="doc-tabset-sep" aria-hidden="true"></div>
+        <div class="dialog-status-row"><span id="doc-tab-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         <div class="dialog-footer">
+          <button type="button" id="btn-doc-tab-cancel" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-tab-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
         </div>
       </div>
     </template></dialog>
@@ -4583,49 +4621,54 @@
     </template></dialog>
 
     <dialog id="doc-font-dialog" class="tool-dialog" aria-labelledby="doc-font-dialog-title"><template>
-      <div class="dialog-wrap">
+      <div class="dialog-wrap doc-font-wrap" data-font-active="font">
         <div class="dialog-title"><span id="doc-font-dialog-title">글꼴</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-tabs" role="tablist" aria-label="글꼴">
-          <button type="button" class="dialog-tab active" role="tab" id="doc-font-tab-font" aria-selected="true" aria-controls="doc-font-pane-font" data-font-tab="font">글꼴</button>
-          <button type="button" class="dialog-tab" role="tab" id="doc-font-tab-advanced" aria-selected="false" aria-controls="doc-font-pane-advanced" tabindex="-1" data-font-tab="advanced">고급</button>
-        </div>
-        <div class="dialog-body" id="doc-font-pane-font" role="tabpanel" aria-labelledby="doc-font-tab-font" data-font-pane="font">
-          <div class="dialog-font-top">
-            <label class="dialog-label" for="doc-font-family">한글 글꼴(<span class="dialog-key">T</span>):</label>
-            <label class="dialog-label" for="doc-font-style">글꼴 스타일(<span class="dialog-key">Y</span>):</label>
-            <label class="dialog-label" for="doc-font-size">크기(<span class="dialog-key">S</span>):</label>
-            <select id="doc-font-family" class="sb-combo dialog-select" data-accesskey="t"></select>
-            <select id="doc-font-style" class="sb-combo dialog-select" data-accesskey="y"><option value="보통">보통</option><option value="기울임꼴">기울임꼴</option><option value="굵게">굵게</option><option value="굵게 기울임꼴">굵게 기울임꼴</option></select>
-            <input id="doc-font-size" class="dialog-input dialog-field" type="number" min="1" max="1638" step="0.5" data-accesskey="s" list="doc-font-size-presets" />
-            <datalist id="doc-font-size-presets"><option value="8"></option><option value="9"></option><option value="10"></option><option value="10.5"></option><option value="11"></option><option value="12"></option><option value="14"></option><option value="16"></option><option value="18"></option><option value="20"></option><option value="22"></option><option value="24"></option><option value="26"></option><option value="28"></option><option value="36"></option><option value="48"></option><option value="72"></option></datalist>
-            <label class="dialog-label" for="doc-font-latin">영어 글꼴(<span class="dialog-key">F</span>):</label>
-            <select id="doc-font-latin" class="sb-combo dialog-select" data-accesskey="f"></select>          </div>
-          <div class="dialog-font-colors">
-            <label class="dialog-label" for="doc-font-color">글꼴 색(<span class="dialog-key">C</span>):</label>
-            <div id="doc-font-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle data-accesskey="c" aria-haspopup="true" aria-expanded="false" title="글꼴 색" aria-label="글꼴 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="dialog-swatch-text">자동</span><span class="custom-select-arrow" aria-hidden="true"></span></button><input id="doc-font-color" type="color" value="#000000" aria-label="글꼴 색" /><div id="doc-font-color-palette" class="sb-hl-palette" hidden></div></div>
-            <label class="dialog-label" for="doc-font-underline-style">밑줄 스타일(<span class="dialog-key">U</span>):</label>
-            <select id="doc-font-underline-style" class="sb-combo dialog-select" data-accesskey="u">
-              <option value="none">(없음)</option>
-              <option value="0">한 줄</option><option value="1">단어만</option><option value="2">이중 선</option><option value="3">굵은 선</option>
-              <option value="4">점선</option><option value="5">굵은 점선</option><option value="6">파선</option><option value="7">굵은 파선</option>
-              <option value="8">긴 파선</option><option value="9">굵은 긴 파선</option><option value="10">1점 쇄선</option><option value="11">굵은 1점 쇄선</option>
-              <option value="12">2점 쇄선</option><option value="13">굵은 2점 쇄선</option><option value="14">물결선</option><option value="15">굵은 물결선</option>
-              <option value="16">이중 물결선</option>
-            </select>
-            <label class="dialog-label" for="doc-font-underline-color">밑줄 색(<span class="dialog-key">I</span>):</label>
-            <div id="doc-font-underline-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle data-accesskey="i" aria-haspopup="true" aria-expanded="false" title="밑줄 색" aria-label="밑줄 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="dialog-swatch-text">자동</span><span class="custom-select-arrow" aria-hidden="true"></span></button><input id="doc-font-underline-color" type="color" value="#000000" aria-label="밑줄 색" /><div id="doc-font-underline-color-palette" class="sb-hl-palette" hidden></div></div>
-            <label class="dialog-label" for="doc-font-emphasis">강조점(<span class="dialog-key">·</span>):</label>
-            <select id="doc-font-emphasis" class="sb-combo dialog-select">
-              <option value="0">(없음)</option>
-              <option value="1">점</option>
-              <option value="2">쉼표</option>
-              <option value="3">원</option>
-              <option value="4">아래 점</option>
-            </select>
-          </div>
-          <fieldset class="dialog-group">
+        <div class="dialog-body doc-font-pane" id="doc-font-pane-font" role="tabpanel" aria-labelledby="doc-font-tab-font" data-font-pane="font">
+          <label class="dialog-label" for="doc-font-latin">영어 글꼴(<span class="dialog-key">F</span>):</label>
+          <select id="doc-font-latin" class="sb-combo dialog-select" data-accesskey="f"></select>
+          <label class="dialog-label" for="doc-font-family">한글 글꼴(<span class="dialog-key">T</span>):</label>
+          <select id="doc-font-family" class="sb-combo dialog-select" data-accesskey="t"></select>
+          <label class="dialog-label" for="doc-font-size">크기(<span class="dialog-key">S</span>):</label>
+          <input id="doc-font-size" class="dialog-input dialog-field" type="number" min="1" max="1638" step="0.5" data-accesskey="s" list="doc-font-size-presets" />
+          <datalist id="doc-font-size-presets"><option value="8"></option><option value="9"></option><option value="10"></option><option value="10.5"></option><option value="11"></option><option value="12"></option><option value="14"></option><option value="16"></option><option value="18"></option><option value="20"></option><option value="22"></option><option value="24"></option><option value="26"></option><option value="28"></option><option value="36"></option><option value="48"></option><option value="72"></option></datalist>
+          <label class="dialog-label" for="doc-font-color">글꼴 색(<span class="dialog-key">C</span>):</label>
+          <div id="doc-font-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle data-accesskey="c" aria-haspopup="true" aria-expanded="false" title="글꼴 색" aria-label="글꼴 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="dialog-swatch-text">자동</span><span class="custom-select-arrow" aria-hidden="true"></span></button><input id="doc-font-color" type="color" value="#000000" aria-label="글꼴 색" /><div id="doc-font-color-palette" class="sb-hl-palette" hidden></div></div>
+          <div class="doc-font-sep doc-font-sep-main" aria-hidden="true"></div>
+          <label class="dialog-label" for="doc-font-underline-style">밑줄 스타일(<span class="dialog-key">U</span>):</label>
+          <select id="doc-font-underline-style" class="sb-combo dialog-select" data-accesskey="u">
+            <option value="none">(없음)</option>
+            <option value="0">한 줄</option><option value="1">단어만</option><option value="2">이중 선</option><option value="3">굵은 선</option>
+            <option value="4">점선</option><option value="5">굵은 점선</option><option value="6">파선</option><option value="7">굵은 파선</option>
+            <option value="8">긴 파선</option><option value="9">굵은 긴 파선</option><option value="10">1점 쇄선</option><option value="11">굵은 1점 쇄선</option>
+            <option value="12">2점 쇄선</option><option value="13">굵은 2점 쇄선</option><option value="14">물결선</option><option value="15">굵은 물결선</option>
+            <option value="16">이중 물결선</option>
+          </select>
+          <label class="dialog-label" for="doc-font-underline-color">밑줄 색(<span class="dialog-key">I</span>):</label>
+          <div id="doc-font-underline-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle data-accesskey="i" aria-haspopup="true" aria-expanded="false" title="밑줄 색" aria-label="밑줄 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="dialog-swatch-text">자동</span><span class="custom-select-arrow" aria-hidden="true"></span></button><input id="doc-font-underline-color" type="color" value="#000000" aria-label="밑줄 색" /><div id="doc-font-underline-color-palette" class="sb-hl-palette" hidden></div></div>
+          <label class="dialog-label" for="doc-font-emphasis">강조점(<span class="dialog-key">·</span>):</label>
+          <select id="doc-font-emphasis" class="sb-combo dialog-select">
+            <option value="0">(없음)</option>
+            <option value="1">점</option>
+            <option value="2">쉼표</option>
+            <option value="3">원</option>
+            <option value="4">아래 점</option>
+          </select>
+          <div class="doc-font-sep doc-font-sep-effects" aria-hidden="true"></div>
+          <fieldset class="doc-font-effects-group">
             <legend>효과</legend>
-            <div class="dialog-effects">
+            <div class="doc-font-style-pair" role="group" aria-label="글꼴 스타일">
+              <button type="button" id="btn-doc-font-bold" class="doc-font-glyph-option" aria-pressed="false" title="굵게" data-accesskey="b"><span class="doc-font-glyph doc-font-glyph-bold" aria-hidden="true">B</span></button>
+              <button type="button" id="btn-doc-font-italic" class="doc-font-glyph-option" aria-pressed="false" title="기울임꼴"><span class="doc-font-glyph doc-font-glyph-italic" aria-hidden="true">I</span></button>
+            </div>
+            <div class="doc-font-strike-pair" role="group" aria-label="취소선">
+              <button type="button" id="btn-doc-font-strike-toggle" class="doc-font-glyph-option" aria-pressed="false" title="취소선"><span class="doc-font-glyph doc-font-glyph-strike" aria-hidden="true">가</span></button>
+              <button type="button" id="btn-doc-font-dstrike-toggle" class="doc-font-glyph-option" aria-pressed="false" title="이중 취소선"><span class="doc-font-glyph doc-font-glyph-dstrike" aria-hidden="true">가</span></button>
+            </div>
+            <div class="doc-font-script-pair" role="group" aria-label="위 첨자 및 아래 첨자">
+              <button type="button" id="btn-doc-font-sup-toggle" class="doc-font-glyph-option" aria-pressed="false" title="위 첨자"><span class="doc-font-glyph" aria-hidden="true">x<sup>2</sup></span></button>
+              <button type="button" id="btn-doc-font-sub-toggle" class="doc-font-glyph-option" aria-pressed="false" title="아래 첨자"><span class="doc-font-glyph" aria-hidden="true">x<sub>2</sub></span></button>
+            </div>
+            <div class="dialog-effects doc-font-compat visually-hidden">
               <label class="dialog-checkbox"><input id="doc-font-strike" type="checkbox" data-accesskey="k" /><span>취소선(<span class="dialog-key">K</span>)</span></label>
               <label class="dialog-checkbox"><input id="doc-font-smallcaps" type="checkbox" data-accesskey="m" /><span>작은 대문자(<span class="dialog-key">M</span>)</span></label>
               <label class="dialog-checkbox"><input id="doc-font-dstrike" type="checkbox" data-accesskey="l" /><span>이중 취소선(<span class="dialog-key">L</span>)</span></label>
@@ -4635,44 +4678,43 @@
               <label class="dialog-checkbox"><input id="doc-font-sub" type="checkbox" data-accesskey="b" /><span>아래 첨자(<span class="dialog-key">B</span>)</span></label>
             </div>
           </fieldset>
+          <div class="doc-font-compat visually-hidden">
+            <label class="dialog-label" for="doc-font-style">글꼴 스타일(<span class="dialog-key">Y</span>):</label>
+            <select id="doc-font-style" class="sb-combo dialog-select" data-accesskey="y"><option value="보통">보통</option><option value="기울임꼴">기울임꼴</option><option value="굵게">굵게</option><option value="굵게 기울임꼴">굵게 기울임꼴</option></select>
+          </div>
         </div>
-        <div class="dialog-body" id="doc-font-pane-advanced" role="tabpanel" aria-labelledby="doc-font-tab-advanced" data-font-pane="advanced" hidden>
-          <fieldset class="dialog-group">
-            <legend>문자 간격</legend>
+        <div class="dialog-body doc-font-pane" id="doc-font-pane-advanced" role="tabpanel" aria-labelledby="doc-font-tab-advanced" data-font-pane="advanced" hidden>
+          <fieldset class="doc-font-adv-group">
+            <legend class="visually-hidden">문자 간격</legend>
+            <label class="dialog-label" for="doc-font-scale">장평(<span class="dialog-key">C</span>):</label>
+            <input id="doc-font-scale" class="dialog-input dialog-field" type="number" min="1" max="600" step="1" data-accesskey="c" list="doc-font-scale-presets" />
+            <datalist id="doc-font-scale-presets"><option value="200"></option><option value="150"></option><option value="100"></option><option value="90"></option><option value="80"></option><option value="66"></option><option value="50"></option><option value="33"></option></datalist>
+            <label class="dialog-label" for="doc-font-spacing-kind">간격(<span class="dialog-key">S</span>):</label>
+            <select id="doc-font-spacing-kind" class="sb-combo dialog-select" data-accesskey="s">
+              <option value="normal">표준</option>
+              <option value="expanded">넓게</option>
+              <option value="condensed">좁게</option>
+            </select>
+            <label class="dialog-label" for="doc-font-spacing-value">값(<span class="dialog-key">B</span>):</label>
+            <input id="doc-font-spacing-value" class="dialog-input dialog-field" type="number" min="0.1" max="1584" step="0.1" data-accesskey="b" /><span class="dialog-unit">pt</span>
+            <label class="dialog-label" for="doc-font-position-kind">위치(<span class="dialog-key">P</span>):</label>
+            <select id="doc-font-position-kind" class="sb-combo dialog-select" data-accesskey="p">
+              <option value="normal">표준</option>
+              <option value="raised">글자 위치 올림</option>
+              <option value="lowered">글자 위치 내림</option>
+            </select>
+            <label class="dialog-label" for="doc-font-position-value">값(<span class="dialog-key">Y</span>):</label>
+            <input id="doc-font-position-value" class="dialog-input dialog-field" type="number" min="0.5" max="1584" step="0.5" data-accesskey="y" /><span class="dialog-unit">pt</span>
+          </fieldset>
+          <fieldset class="doc-font-compat visually-hidden">
+            <legend>OpenType 기능</legend>
             <div class="dialog-grid">
-              <label class="dialog-label" for="doc-font-scale">배율(<span class="dialog-key">C</span>):</label>
-              <input id="doc-font-scale" class="dialog-input dialog-field" type="number" min="1" max="600" step="1" data-accesskey="c" list="doc-font-scale-presets" />
-              <datalist id="doc-font-scale-presets"><option value="200"></option><option value="150"></option><option value="100"></option><option value="90"></option><option value="80"></option><option value="66"></option><option value="50"></option><option value="33"></option></datalist>
-              <span class="dialog-unit">%</span><span></span><span></span>
-              <label class="dialog-label" for="doc-font-spacing-kind">간격(<span class="dialog-key">S</span>):</label>
-              <select id="doc-font-spacing-kind" class="sb-combo dialog-select" data-accesskey="s">
-                <option value="normal">표준</option>
-                <option value="expanded">넓게</option>
-                <option value="condensed">좁게</option>
-              </select>
-              <label class="dialog-label" for="doc-font-spacing-value">값(<span class="dialog-key">B</span>):</label>
-              <input id="doc-font-spacing-value" class="dialog-input dialog-field" type="number" min="0.1" max="1584" step="0.1" data-accesskey="b" /><span class="dialog-unit">pt</span>
-              <label class="dialog-label" for="doc-font-position-kind">위치(<span class="dialog-key">P</span>):</label>
-              <select id="doc-font-position-kind" class="sb-combo dialog-select" data-accesskey="p">
-                <option value="normal">표준</option>
-                <option value="raised">글자 위치 올림</option>
-                <option value="lowered">글자 위치 내림</option>
-              </select>
-              <label class="dialog-label" for="doc-font-position-value">값(<span class="dialog-key">Y</span>):</label>
-              <input id="doc-font-position-value" class="dialog-input dialog-field" type="number" min="0.5" max="1584" step="0.5" data-accesskey="y" /><span class="dialog-unit">pt</span>
               <label class="dialog-checkbox" for="doc-font-kerning"><input id="doc-font-kerning" type="checkbox" data-accesskey="k" /><span>글꼴 커닝(<span class="dialog-key">K</span>):</span></label>
               <div class="dialog-inline-cell">
                 <input id="doc-font-kerning-value" class="dialog-input dialog-field" type="number" min="1" max="1638" step="0.5" data-accesskey="o" aria-labelledby="doc-font-kerning-unit" />
                 <label id="doc-font-kerning-unit" class="dialog-label dialog-label-left" for="doc-font-kerning-value">포인트 이상(<span class="dialog-key">O</span>)</label>
               </div>
-            </div>
-            <div class="dialog-inline-row">
               <label class="dialog-checkbox" for="doc-font-grid"><input id="doc-font-grid" type="checkbox" data-accesskey="w" /><span>문서 눈금이 지정되어 있으면 줄 눈금에 맞춤(<span class="dialog-key">W</span>)</span></label>
-            </div>
-          </fieldset>
-          <fieldset class="dialog-group">
-            <legend>OpenType 기능</legend>
-            <div class="dialog-grid dialog-grid-wide">
               <label class="dialog-label" for="doc-font-ligatures">합자(<span class="dialog-key">L</span>):</label>
               <select id="doc-font-ligatures" class="sb-combo dialog-select" data-accesskey="l">
                 <option value="0">없음</option>
@@ -4701,26 +4743,29 @@
                 <option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option>
                 <option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option>
               </select>
-            </div>
-            <div class="dialog-inline-row">
               <label class="dialog-checkbox" for="doc-font-alternates"><input id="doc-font-alternates" type="checkbox" data-accesskey="a" /><span>상황별 대체 사용(<span class="dialog-key">A</span>)</span></label>
             </div>
           </fieldset>
         </div>
         <div class="dialog-body doc-font-preview-body">
-          <fieldset class="dialog-group">
+          <fieldset class="doc-font-preview-group">
             <legend>미리 보기</legend>
+            <div class="doc-font-sep doc-font-sep-preview" aria-hidden="true"></div>
             <output id="doc-font-sample" class="doc-font-sample"><span id="doc-font-sample-text">가나다 AaBb</span></output>
-            <span id="doc-font-sample-note" class="dialog-pdf-note"></span>
+            <span id="doc-font-sample-note" class="dialog-pdf-note visually-hidden"></span>
           </fieldset>
           <div class="dialog-status-row"><span id="doc-font-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-tabs" role="tablist" aria-label="글꼴">
+          <button type="button" class="dialog-tab active" role="tab" id="doc-font-tab-font" aria-selected="true" aria-controls="doc-font-pane-font" data-font-tab="font">글꼴</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-font-tab-advanced" aria-selected="false" aria-controls="doc-font-pane-advanced" tabindex="-1" data-font-tab="advanced">고급</button>
         </div>
         <div class="dialog-footer dialog-footer-split">
           <button id="btn-doc-font-default" type="button" class="dialog-btn" data-accesskey="d">기본값으로 설정(<span class="dialog-key">D</span>)</button>
           <button id="btn-doc-font-effects" type="button" class="dialog-btn" data-accesskey="e">텍스트 효과(<span class="dialog-key">E</span>)…</button>
           <span class="dialog-footer-gap"></span>
-          <button id="btn-doc-font-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-font-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

@@ -255,6 +255,31 @@
       if (width > 0) els.dialog.style.setProperty("--doc-font-label-width", `${width}px`);
     };
 
+    // The visible style buttons and the four effect switches mirror the compatible hidden controls.
+    const syncStyleButtons = () => {
+      const chosen = STYLE_OF[styleOfText(els.style.value)];
+      const bold = chosen ? chosen.bold : false;
+      const italic = chosen ? chosen.italic : false;
+      const boldBtn = byId("btn-doc-font-bold");
+      const italicBtn = byId("btn-doc-font-italic");
+      boldBtn?.setAttribute("aria-pressed", String(bold));
+      italicBtn?.setAttribute("aria-pressed", String(italic));
+    };
+    const syncEffectButtons = () => {
+      for (const [btnId, boxId] of [
+        ["btn-doc-font-strike-toggle", "doc-font-strike"],
+        ["btn-doc-font-dstrike-toggle", "doc-font-dstrike"],
+        ["btn-doc-font-sup-toggle", "doc-font-sup"],
+        ["btn-doc-font-sub-toggle", "doc-font-sub"],
+      ]) {
+        const btn = byId(btnId);
+        const box = byId(boxId);
+        if (!btn || !box) continue;
+        btn.setAttribute("aria-pressed", String(box.checked));
+        btn.disabled = Boolean(box.disabled);
+      }
+    };
+
     // Tabs: one pane shows at a time.
     const showPane = (name) => {
       for (const tab of document.querySelectorAll("#doc-font-dialog [data-font-tab]")) {
@@ -264,6 +289,7 @@
         tab.tabIndex = on ? 0 : -1;
       }
       for (const pane of document.querySelectorAll("#doc-font-dialog [data-font-pane]")) pane.hidden = pane.dataset.fontPane !== name;
+      els.dialog.querySelector(".doc-font-wrap")?.setAttribute("data-font-active", name);
       if (name === "advanced") fitAdvancedGrid();
     };
 
@@ -394,6 +420,8 @@
     els.status.textContent = "";
     els.note.textContent = SAMPLE_NOTE;
     showPane("font");
+    syncStyleButtons();
+    syncEffectButtons();
     drawSample();
 
     // A modal dialog takes the selection from the editor (WebKit collapses it), so 확인 applies to the range the dialog opened on.
@@ -415,6 +443,31 @@
       for (const el of [els.family, els.latin, els.style, els.size, els.value, els.scale, els.posValue, els.kernValue, els.strike, els.sup, els.sub]) {
         el.addEventListener("input", () => current.drawSample());
         el.addEventListener("change", () => current.drawSample());
+      }
+      els.style.addEventListener("change", syncStyleButtons);
+      els.style.addEventListener("input", syncStyleButtons);
+      for (const [btnId, boxId] of [
+        ["btn-doc-font-strike-toggle", "doc-font-strike"],
+        ["btn-doc-font-dstrike-toggle", "doc-font-dstrike"],
+        ["btn-doc-font-sup-toggle", "doc-font-sup"],
+        ["btn-doc-font-sub-toggle", "doc-font-sub"],
+      ]) {
+        byId(btnId)?.addEventListener("click", () => {
+          const box = byId(boxId);
+          if (!box || box.disabled) return;
+          box.checked = !box.checked;
+          box.dispatchEvent(typeof host.Event === "function" ? new host.Event("change", { bubbles: true }) : { type: "change", bubbles: true, target: box });
+          syncEffectButtons();
+        });
+      }
+      for (const [bit, btnId] of [["bold", "btn-doc-font-bold"], ["italic", "btn-doc-font-italic"]]) {
+        byId(btnId)?.addEventListener("click", () => {
+          const cur = STYLE_OF[styleOfText(els.style.value)] || STYLE_OF.regular;
+          const next = { ...cur, [bit]: !cur[bit] };
+          els.style.value = STYLE_LABEL[styleKey(next.bold, next.italic)];
+          syncStyleButtons();
+          current.drawSample();
+        });
       }
       for (const [key, el] of [...Object.entries(els.ot), ["grid", els.grid]]) {
         el.addEventListener("change", () => {
@@ -439,6 +492,7 @@
             current.touched.add(EXCLUSIVE[key]);
           }
           current.drawSample();
+          syncEffectButtons();
         });
       }
       // Items whose run property the engine does not keep yet stay visible and off.

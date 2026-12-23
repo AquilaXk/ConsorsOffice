@@ -589,6 +589,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 - 크기는 macOS arm64만 쟀다. 다른 OS의 실행 파일 구성은 설치본 크기와 deb 안의 파일 크기로만 짐작했다.
 - `cargo bloat`의 크레이트별 값은 심볼 이름으로 나눈 추정이다(제네릭 인스턴스는 호출한 쪽이 아니라 정의한 크레이트로 센다).
 - Quick Look 크레이트 빌드가 이 기기에서 한 번 `can't find crate`(proc-macro dylib을 못 불러옴)로 죽었다. 같은 `strip = "debuginfo"` 프로필로 다시 여덟 번(문자 코덱 크레이트 하나만 일곱 번, 전체 한 번) 빌드했을 때는 모두 성공했고 원인은 확인하지 못했다. 방어로 두 `Cargo.toml`에 `[profile.release.build-override] strip = "none"`을 뒀다(PD-293). 8.4절의 Quick Look 값은 첫 실패 뒤 `CARGO_PROFILE_RELEASE_STRIP=none`으로 빌드한 정적 라이브러리를 `swiftc`로 묶은 결과다.
+- 심볼 파일은 릴리스 자산(`dist/`)에 넣지 않고 릴리스 때 따로 보관하지도 않는다(PD-293·PD-657). 현재 릴리스 워크플로는 심볼 파일을 만들거나 올리지 않는다. 릴리스된 빌드의 크래시 신고에서 주소만 남고 함수 이름·프레임을 읽을 수 없어 심볼이 필요하다고 확인되면 같은 커밋·같은 도구체인으로 `CARGO_PROFILE_RELEASE_STRIP=debuginfo cargo build --release -p consorsoffice-desktop`을 다시 빌드하고(Quick Look은 `scripts/build-quicklook-macos.mjs`의 `xcrun strip` 줄을 뺀 빌드), 그 결과를 `target/` 밖 릴리스 자산과 분리한 곳에 보관하는 쪽으로 전환한다. 계약은 `scripts/test-release-symbols-pd657.mjs`가 고정한다.
 
 ### 8.7 Pretendard 가변 글꼴 (PD-298)
 

@@ -94,6 +94,7 @@
   "test-release-notes-file.mjs": 1,
   "test-release-public-guard.mjs": 1,
   "test-release-serve-rule.mjs": 1,
+  "test-release-symbols-pd657.mjs": 1,
   "test-release-timing-report.mjs": 1,
   "test-repo-json-guard.mjs": 1,
   "test-retry-on-download-failure.mjs": 1,

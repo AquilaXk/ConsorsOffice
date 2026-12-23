@@ -10435,3 +10435,19 @@
 - **Alternatives rejected** 공식 ko-kr 도움말의 영문 표기(`StDev`·`StDevp`·`Var`·`Varp`)를 한국어 화면 이름으로 바꿔 쓰기(화면 이름 근거 아님), 근거 없이 `표본 표준 편차`·`표본 분산`·`모 표준 편차` 같은 대체 이름 만들기(PD-492 확정 용어와 충돌·미검증), 라벨 글자에서 임의로 Alt 접근 키 글자 배정하기(공식 화면 근거 없음), 문구 변화가 없는데 시각 캡처를 새로 만들기(1:1 비교 대상 아님).
 - **Verified by** `node --test scripts/test-webui-sheet-subtotal.mjs`, 관련 시트 시험, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs <기준> <결과>`, 전체 Node 스위트는 부하 기준 확인 후 보고서에 기록.
 - **Revisit when** QA가 실제 한국어판 화면에서 부분합 함수 이름 4종·`그룹화할 항목`·대화상자 접근 키를 확인해 줄 때.
+## PD-635: 슬라이드 남은 문구 5건 — 공식 한국어 근거 없음 확인과 현재 표기 고정
+
+- **Status** Implemented (QA 요청 2026-12-24). UI·시험: `scripts/{test-webui-slide-wording-pd635.mjs,node-test-weights.json}`, 문서: `docs/{parity/slide.md,office-parity.md,policy-decisions.md}`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `TODO.md`의 슬라이드 문구(PD-408) 항목은 변환 40종 이름(`아치: 위로` 등), WordArt 스타일 이름, 예행 연습의 `새 슬라이드 시간을 저장하시겠습니까?`, `유인물: 슬라이드 N개`, `다음을 클릭할 때 효과 시작`을 남겼다. 공식 한국어 도움말은 애니메이션 시작 3가지만 싣고 예행 연습은 메뉴 이름만 확인되며, `docs/parity/slide.md`의 세 행(인쇄 모양·WordArt·예행 연습)과 시작 행 메모가 아직 TODO나 `TODO.md` 참조로 남아 있었다.
+- **Decision (`PD-635`)**
+  1. **근거 확인 범위**: 리포 추적 파일(`docs`, `config`, `fixtures`, `crates`, `scripts`)만 대조했다. 공식 한국어 도움말 인용(출처 32·69·73·84)과 WordArt 갤러리 설명은 다섯 문구의 화면 표기를 싣지 않는다. 추적 파일에 없는 이름을 지어내지 않는다.
+  2. **변환 40종·WordArt 스타일 15종**: `slide-wordart.js`의 `WARP_LABELS` 40개와 `STYLES` 15개 이름은 공식 한국어 근거가 없어 현재 표기를 유지한다. 공식 도움말 73은 WordArt의 한국어 쪽을 찾지 못했다고 적고 항목 이름을 확인하지 못했다.
+  3. **예행 연습 대화상자**: `slide-rehearse.js`의 `슬라이드 쇼 총 시간은 …입니다. 새 슬라이드 시간을 저장하시겠습니까?` 문구와 `예`·`아니요` 단추를 유지한다. 공식 도움말 32에서 확인한 것은 `타이밍 예행 연습` 메뉴 이름뿐이다.
+  4. **유인물 이름**: `slide-handout.js`·웹 메뉴(`index.html`)·macOS 네이티브 메뉴(`items_slide.rs`)의 `유인물: 슬라이드 1·2·3·4·6·9개` 표기를 유지한다. 추적 파일의 공식 도움말에 인쇄 모양 항목 이름이 없다.
+  5. **트리거 문구**: `slide-anim.js`의 `슬라이드의 클릭 순서에 따라`와 `다음을 클릭할 때 효과 시작: <개체>` 표기를 유지한다. 공식 도움말 69와 검색 자료 84는 시작 3가지만 확인하고 트리거 문구를 싣지 않는다.
+  6. **계약 시험·표 기록**: `test-webui-slide-wording-pd635.mjs`가 40개 변환 이름, 15개 스타일 이름, 유인물 6개 이름(모듈·웹·네이티브 메뉴), 예행 연습 대화상자 문구·단추, 트리거 문구, 패리티 표의 `근거 없음(PD-635)` 기록을 고정한다. `docs/parity/slide.md`의 네 행 메모에서 TODO 참조를 걷어내고 `PD-635`을 적었다. 항목 수와 상태 수는 그대로다(슬라이드 139·같음 108·일부 2·없음 4·범위 밖 25).
+- **Why** 문구를 바꿀 공식 한국어 근거가 추적 파일에 없으므로 현재 표기를 그대로 두고, 같은 이름을 다시 조사하거나 근거 없이 바꾸지 않도록 시험과 표에 기록한다.
+- **Trade-offs** 다섯 문구의 화면 표기는 여전히 한국어판 공식 화면과 다를 수 있다. 실제 화면 캡처나 공식 지원 문서 인용이 생기면 바꿀 수 있다.
+- **Alternatives rejected** 웹 검색이나 기억으로 대체 이름 지어내기(근거 없음), 근거 없는 이름을 비슷한 번역으로 바꾸기, 패리티 메모를 TODO로 남기기.
+- **Verified by** `node --test scripts/test-webui-slide-wording-pd635.mjs`, `node --test scripts/test-webui-slide-parity-pd408.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, 전체 Node 스위트(기준선 실패 2건 제외).
+- **Revisit when** 공식 한국어 도움말·용어집이나 한국어판 화면 캡처로 다섯 문구 가운데 하나 이상을 확인할 때.

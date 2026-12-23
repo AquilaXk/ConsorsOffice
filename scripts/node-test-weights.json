@@ -48,6 +48,7 @@
   "test-drop-suppressed-sarif.mjs": 1,
   "test-file-size-limits.mjs": 1,
   "test-font-metrics-pd544.mjs": 1,
+  "test-font-style-render-pd623.mjs": 1,
   "test-generate-desktop-icons.mjs": 2,
   "test-html-sink-rule.mjs": 1,
   "test-hwp-batch-pd447.mjs": 55,

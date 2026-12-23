@@ -166,6 +166,32 @@ test("the 문자 간격 field of a large size shows the value the model keeps, n
   assert.ok(editor.querySelector("[data-eo-spacing]"));
 });
 
+test("a variant is drawn by its face and full name only, without borrowing CSS weight or stretch (PD-623)", async () => {
+  const { editor, run, select, face } = await pagesHarness({ shell: () => GROUP });
+  await select();
+  assert.equal(run().style.fontFamily, '"HelveticaNeue-Light", "Helvetica Neue Light"');
+  assert.equal(run().style.fontWeight || "", "", "the light variant's weight is not set as CSS font-weight");
+  assert.equal(run().style.fontStretch || "", "", "the variant's width is not set as CSS font-stretch");
+
+  await select();
+  face().value = "HelveticaNeue-CondensedBold";
+  face().dispatchEvent({ type: "change", target: face(), bubbles: true });
+  await flushAsyncTurns(12);
+  const condensed = editor.querySelector('[data-eo-face="HelveticaNeue-CondensedBold"]');
+  assert.ok(condensed);
+  assert.equal(condensed.style.fontFamily, '"HelveticaNeue-CondensedBold", "Helvetica Neue Condensed Bold"');
+  assert.equal(condensed.style.fontWeight || "", "", "a bold variant's weight is not written as CSS font-weight");
+  assert.equal(condensed.style.fontStretch || "", "", "a condensed variant's width is not written as CSS font-stretch");
+});
+
+test("the bold and italic flags stay separate CSS flags on a variant run (PD-623)", async () => {
+  const { run } = await pagesHarness({ shell: () => GROUP, run: { ...FACED_RUN, bold: true, italic: true } });
+  assert.equal(run().dataset.eoFace, "HelveticaNeue-Light");
+  assert.equal(run().style.fontFamily, '"HelveticaNeue-Light", "Helvetica Neue Light"');
+  assert.equal(run().style.fontWeight, "bold");
+  assert.equal(run().style.fontStyle, "italic");
+});
+
 test("at most 64 variants of an answer are shown", async () => {
   const many = {
     family: "Many",

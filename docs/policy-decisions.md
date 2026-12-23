@@ -6478,7 +6478,7 @@
 - **Why** 서체에 가는체·폭좁은체 같은 변형이 있어도 이름 하나와 굵게·기울임만으로는 고를 수 없고, 변형을 고른 문서를 다른 서식으로 저장하면 서체 이름이 바뀌어 달라 보인다.
 - **Trade-offs** (1) 변형은 데스크톱 셸에서만 열거되고 브라우저 시험·`--serve`에서는 `보통` 하나다. (2) DOCX 등에서는 변형이 서체 이름(전체 이름)이어서 그 서체가 없는 기기는 다른 서체로 대체한다. (3) 한국어 기록이 없는 서체는 영어 이름(`Regular`)이 그대로 보인다(QA 결정). (4) Windows의 그리기와 `.pages` 단위는 실기기로 확인하지 못했다.
 - **Verified by** `crates/consorsoffice-desktop/src/font_styles_tests.rs`(이름 선택 순서, 타이포그래피 서브패밀리 우선, 계열 64개·정렬·중복 제거, 적대 이름, 번들 서체로 계열·PostScript·전체 이름 조회, 무시된 시험 `system_font_styles_are_listed`로 설치 서체 출력), `crates/consorsoffice-formats/tests/font_face_pd368.rs`(Pages 쓰기, 다른 포맷, 상한), `crates/consorsoffice-app/src/convert_open/font_face_tests.rs`(JSON 왕복·적대 값), `scripts/test-webui-font-styles-pd368.mjs`(팝업 항목·변형 적용·보통 변형·셸 없음·이상한 응답·64개), 헤드리스 WebKit 전·후 캡처(밝은·어두운 테마, 셸 응답은 대체).
-- **Revisit when** Windows·Linux 실기기에서 변형이 그려지는지 확인할 때(안 그려지면 `font-weight`·`font-stretch`를 함께 쓴다), 변형을 고른 DOCX를 참조 워드프로세서로 열어 볼 때.
+- **Revisit when** Windows·Linux 실기기에서 변형이 그려지는지 확인할 때(안 그려지면 `font-weight`·`font-stretch`를 함께 쓴다), 변형을 고른 DOCX를 참조 워드프로세서로 열어 볼 때. 2026-12-24 `PD-623`에서 이 환경에 실기기가 없어 보류로 기록하고 현재 렌더 계약을 시험으로 고정했다.
 
 ## PD-369 — 코파일럿 멀티턴 캐시 안정성·제공자 호환 확장·차등 예산·경량 보조 라우팅 고도화 (Phase 1~3) (2026-11-27)
 
@@ -10266,3 +10266,17 @@
 - **Alternatives rejected** 공식 근거 없이 `굵게 기울임꼴`을 `굵은 기울임꼴`로 바꾸기, 밑줄 스타일·강조점 이름을 영문 낱말 번역으로 지어내기, 웹 화면이 알 수 없는 글꼴 종류(`TrueType`·`OpenType`)를 미리 보기 아래에 단정해 적기, 탭 글자에 표시를 더해 화면을 바꾸기.
 - **Verified by** `node --test scripts/test-webui-doc-font-wording-pd622.mjs`, 관련 글꼴 시험(`test-webui-doc-font-official.mjs` 등), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
 - **Revisit when** 공식 한국어 도움말이나 실제 화면에서 밑줄 스타일·강조점 목록, 글꼴 스타일 이름, `한글 글꼴`·`강조점` 접근 키, 미리 보기 아래 글꼴 종류 설명 줄을 확인할 때.
+## PD-623: 서체 스타일 팝업 변형 렌더 실기기 확인 보류와 현재 렌더 계약 고정
+
+- **Status** Decided (QA 요청 2026-12-24; 실기기 확인 불가, 구현 보류). 상태: 시각 변경 없음(main push·PR 안 함). 근거: `crates/consorsoffice-app/ui/{doc-runs.js,doc-font-styles.js,pages-ui.js}`, `crates/consorsoffice-desktop/src/font_styles.rs`, `crates/consorsoffice-formats/src/{rich_document.rs,rich_font_face.rs}`, 시험 `scripts/{test-webui-font-styles-pd368.mjs,test-font-style-render-pd623.mjs}`, 보고서 `.scratch/report-doc-font-style-popup.md`.
+- **Context** `PD-368`은 서체 스타일 팝업과 `font_face` 저장을 구현했고 `TODO.md`에 Windows·Linux 실기기에서 변형이 그려지는지(안 그려지면 `font-weight`·`font-stretch`를 함께 쓴다), 한국어 스타일 이름, 변형을 고른 DOCX를 다른 워드프로세서로 여는 확인을 남겼다. 이 작업 환경은 macOS arm64(Darwin 27.2.0)뿐이고 Windows·Linux 기기와 참조 워드프로세스가 없어 실기기 확인을 실행하지 못했다.
+- **Decision (`PD-623`)**
+  1. **실기기 확인 미실행**: Windows·Linux에서 변형 글자의 실제 렌더, 설치 서체의 한국어 스타일 이름 표시, 변형을 고른 DOCX의 다른 워드프로세스 열기는 확인하지 못했다. macOS에서 확인된 기존 시험(글꼴 DB 번들·시스템 글꼴 이름 선택, `list_font_styles` 응답, `"face", "font"` 순서의 `font-family`)은 그대로 두고 실기기 확인으로 바꿔 말하지 않는다.
+  2. **현재 렌더 경로 실측**: `doc-runs.js`의 `familyToCss`는 `[fmt.face, fmt.font, fmt.eastfont]`를 따옴표로 묶어 `font-family`에 쓰고, `styleFor`·`writeRun`은 `fontWeight`를 `fmt.bold`일 때만 `bold`로, `fontStyle`을 `fmt.italic`일 때만 `italic`로 정한다. `fontStretch`는 설정하지 않는다. `doc-font-styles.js`의 `cleanStyle`은 셸 `list_font_styles` 응답의 `weight`·`width`·`italic`을 받아 두지만 `patchFor`는 `{font, face}`만 돌려주고 `sync`·`fill`·`currentOf`는 `face`와 `fullName`만 쓴다. 문서 모델(`RichRun`)은 `font`와 `font_face`만 보존하고 변형의 굵기·너비·기울임 값은 저장하지 않는다. 셸 `font_styles.rs`는 글꼴 DB 크레이트에서 `weight`(1~1000으로 자름)·`width`(CSS `font-stretch` %)·`italic`을 계산해 응답에 싣는다.
+  3. **폴백 판정**: `font-weight`·`font-stretch` 병기는 이번에 넣지 않는다. Windows에서 변형을 그리려면 계열 이름과 `font-weight`·`font-stretch`가 함께 필요할 수 있지만, 문서를 열 때 런이 가진 것은 `font_face`와 전체 이름뿐이고 목록 응답은 선택 시 비동기로 온다. 변형의 굵기·너비를 문서 모델이나 화면 런 데이터에 새로 담으면 `PD-368` 2항(굵게·기울임 불리언과 변형은 별개)과 저장·열기 계약을 넓혀야 하고, 사용자가 켠 굵게와 변형의 굵기가 CSS `font-weight`에서 충돌한다. 실기기 증거 없이 이름 우선 경로에 추측 값까지 겹치면 macOS·Linux처럼 이름으로 맞는 환경의 모양·계측을 바꿀 수 있다. 그래서 이름 기반 렌더 계약을 유지하고 보류 사유와 현재 계약을 시험으로 고정한다.
+  4. **남는 확인**: Windows·Linux 실기기 렌더와 한국어 스타일 이름, 변형 DOCX의 참조 워드프로세스 열기, 참조 실화면 픽셀 대조가 남는다. `docs/parity/pages.md`의 `사이드바 ▸ 포맷` 행과 `docs/office-parity.md` 요약은 바꾸지 않는다.
+- **Why** 실기기와 외부 프로그램이 없어 검증할 수 없는 렌더 폴백을 추측으로 넣으면 `PD-368`의 모델·화면 계약이 조용히 넓어진다. 현재 코드 경로를 계약 시험으로 묶어 두면 실기기 확보 뒤 `font-weight`·`font-stretch` 병기 여부와 모델 확장을 근거를 갖고 결정할 수 있다.
+- **Trade-offs** Windows에서 PostScript 이름과 전체 이름이 계열로 맞지 않는 서체는 계속 다른 서체로 그려질 수 있고, 이 위험은 남는다. 한국어 스타일 이름과 DOCX 열기도 실기기 확인 전까지 미확인 상태다.
+- **Alternatives rejected** 실기기 증거 없이 `font-weight`·`font-stretch`를 바로 덧붙이기(굵게·기울임 불리언과 충돌하고 대상 OS에서 이득을 확인할 수 없음), 변형 굵기·너비를 문서 모델에 새 필드로 저장하기(`PD-368` 모델 계약 확대·다른 형식과의 왕복 근거 없음), 이름 표시를 빼고 굵기·너비만으로 그리기(셸 목록을 못 받는 열기·브라우저 경로에서 변형이 사라짐).
+- **Verified by** `scripts/test-webui-font-styles-pd368.mjs`(변형을 이름 두 개로만 그리고 `font-weight`·`font-stretch`를 변형 값으로 쓰지 않으며 굵게·기울임 불리언이 따로 붙는 계약), `scripts/test-font-style-render-pd623.mjs`(소스 계약), 기존 `crates/consorsoffice-desktop/src/font_styles_tests.rs`·`crates/consorsoffice-formats/tests/font_face_pd368.rs`·`crates/consorsoffice-app/src/convert_open/font_face_tests.rs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`.
+- **Revisit when** Windows·Linux 실기기에서 변형 글자와 한국어 스타일 이름을 확인하거나, 변형을 고른 DOCX를 참조 워드프로세서로 열어 볼 때, 또는 변형 렌더를 위해 `RichRun`에 굵기·너비 보존을 결정할 때.

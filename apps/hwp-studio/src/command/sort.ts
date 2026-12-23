@@ -16,8 +16,11 @@ import {
   SORT_MAX_KEY_CHARS,
   SORT_MAX_SYMBOLS,
   isIdentityOrder,
+  permuteBodyParagraphs,
+  requireEngineOk,
   sortOrder,
   type SortDelimiter,
+  type SortEngine,
   type SortFormat,
   type SortKey,
   type SortOptions,
@@ -30,12 +33,17 @@ export type SortBlock =
   | { readonly kind: 'body'; readonly section: number; readonly start: number; readonly count: number }
   | { readonly kind: 'cells'; readonly section: number; readonly parentPara: number; readonly control: number; readonly cells: readonly number[] };
 
-interface SortEngine {
-  permuteParagraphs(section: number, start: number, order: Uint32Array): string;
-  permuteCellParagraphs(section: number, parentPara: number, control: number, cells: Uint32Array, order: Uint32Array): string;
-}
-
 const engineOf = (wasm: WasmBridge): SortEngine => (wasm as unknown as { doc: SortEngine }).doc;
+
+function structuralControlsOf(wasm: WasmBridge, block: SortBlock): number[] {
+  if (block.kind !== 'body' || block.start !== 0) return [];
+  try {
+    const positions = wasm.getControlTextPositions(block.section, 0);
+    return Array.isArray(positions) ? positions : [];
+  } catch {
+    return [];
+  }
+}
 
 const NEED_BLOCK = '정렬할 범위를 블록으로 지정하세요. 문단 두 개 이상이나, 표의 한 열에서 두 줄 이상의 셀입니다.';
 
@@ -114,11 +122,21 @@ export function sortBlock(services: CommandServices, block: SortBlock, options: 
     operationType: 'sortBlock',
     operation: (wasm) => {
       const engine = engineOf(wasm);
-      const raw = block.kind === 'body'
-        ? engine.permuteParagraphs(block.section, block.start, indices)
-        : engine.permuteCellParagraphs(block.section, block.parentPara, block.control, Uint32Array.from(block.cells), indices);
-      if ((JSON.parse(raw) as { ok?: boolean }).ok !== true) throw new Error('sortBlock not ok');
-      return block.kind === 'body' ? { sectionIndex: block.section, paragraphIndex: block.start, charOffset: 0 } : before;
+      if (block.kind === 'cells') {
+        requireEngineOk(
+          engine.permuteCellParagraphs(block.section, block.parentPara, block.control, Uint32Array.from(block.cells), indices),
+          'sortBlock',
+        );
+        return before;
+      }
+      permuteBodyParagraphs(
+        engine,
+        block.section,
+        block.start,
+        structuralControlsOf(wasm, block),
+        indices,
+      );
+      return { sectionIndex: block.section, paragraphIndex: block.start, charOffset: 0 };
     },
   });
   return true;

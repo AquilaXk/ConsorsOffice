@@ -71,12 +71,14 @@ const everything = [
   { module: "BOARD", steps: [...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps] },
   { module: "PDF", steps: [...pdfDialogSteps, ...pdfPd494Steps, ...copilotCursorPdfSteps] },
 ];
-// EO_ONLY=zoom runs zoom steps alone; EO_ONLY=hwp runs all HWP steps alone; EO_ONLY=pd489 runs PD-489 steps; EO_ONLY=pd490 runs PD-490 steps; EO_ONLY=pd492 runs PD-492 steps; EO_ONLY=pd494 runs PD-494 steps; EO_ONLY=cursorp2 runs the HWP, PDF, and Pages cursor P2 steps alone.
+// EO_ONLY=zoom runs zoom steps alone; EO_ONLY=hwp runs all HWP steps alone; EO_ONLY=hwp-sort runs the 도구 ▸ 정렬 steps alone; EO_ONLY=pd489 runs PD-489 steps; EO_ONLY=pd490 runs PD-490 steps; EO_ONLY=pd492 runs PD-492 steps; EO_ONLY=pd494 runs PD-494 steps; EO_ONLY=cursorp2 runs the HWP, PDF, and Pages cursor P2 steps alone.
 const onlyNames =
   onlyMode === "zoom"
     ? new Set(Object.values(zoomSteps).flat().map(([name]) => name))
     : onlyMode === "hwp"
       ? new Set([...hwpMenuSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps].map(([name]) => name))
+      : onlyMode === "hwp-sort"
+        ? new Set(hwpMenuSteps.filter(([name]) => name.startsWith("도구 ▸ 정렬")).map(([name]) => name))
       : onlyMode === "cursorp2"
         ? new Set([...copilotCursorHwpSteps, ...copilotCursorPagesSteps, ...copilotCursorPdfSteps].map(([name]) => name))
       : onlyMode === "pd489"

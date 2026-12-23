@@ -135,3 +135,53 @@ export function sortOrder(texts: readonly string[], options: SortOptions): numbe
 
 /** True when `order` leaves every item where it was. */
 export const isIdentityOrder = (order: readonly number[]): boolean => order.every((from, index) => from === index);
+
+/** The engine calls that move a body or cell block; the editor's WasmBridge exposes the raw document here. */
+export interface SortEngine {
+  permuteParagraphs(section: number, start: number, order: Uint32Array): string;
+  permuteCellParagraphs(section: number, parentPara: number, control: number, cells: Uint32Array, order: Uint32Array): string;
+  splitParagraph(section: number, paragraph: number, charOffset: number): string;
+  mergeParagraph(section: number, paragraph: number): string;
+  getParaPropertiesAt(section: number, paragraph: number): string;
+  applyParaFormat(section: number, paragraph: number, propsJson: string): string;
+}
+
+export function requireEngineOk(raw: string, label: string): void {
+  let parsed: { ok?: boolean } | null = null;
+  try {
+    parsed = JSON.parse(raw) as { ok?: boolean };
+  } catch {
+    parsed = null;
+  }
+  if (parsed?.ok !== true) throw new Error(`${label} not ok`);
+}
+
+/** The first paragraph of a section always carries its SectionDef and ColumnDef controls at offset 0. */
+export function startsAtStructuralParagraph(start: number, controlPositions: readonly number[]): boolean {
+  return start === 0 && controlPositions.length === 2 && controlPositions[0] === 0 && controlPositions[1] === 0;
+}
+
+/**
+ * Moves body paragraphs in `order`. When the block starts at the section's structural first paragraph, the engine
+ * refuses to move it, so the text is split into a temporary paragraph, sorted there, and merged back with the incoming
+ * paragraph format while the definitions stay in the first slot.
+ */
+export function permuteBodyParagraphs(
+  engine: SortEngine,
+  section: number,
+  start: number,
+  controlPositions: readonly number[],
+  order: Uint32Array,
+): void {
+  if (!startsAtStructuralParagraph(start, controlPositions)) {
+    requireEngineOk(engine.permuteParagraphs(section, start, order), 'sortBlock');
+    return;
+  }
+  requireEngineOk(engine.splitParagraph(section, 0, 0), 'sortBlock split');
+  requireEngineOk(engine.permuteParagraphs(section, 1, order), 'sortBlock');
+  requireEngineOk(
+    engine.applyParaFormat(section, 0, engine.getParaPropertiesAt(section, 1)),
+    'sortBlock paragraph format',
+  );
+  requireEngineOk(engine.mergeParagraph(section, 1), 'sortBlock merge');
+}

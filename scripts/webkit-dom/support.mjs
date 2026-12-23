@@ -35,11 +35,11 @@ export function parseShardSpec(raw) {
   return { index, total };
 }
 
-/** Parses `EO_ONLY` strictly: unset/empty returns null, `"zoom"`, `"hwp"`, `"cursorp2"`, `"pd489"`, `"pd490"`, `"pd492"`, `"pd493"`, `"pd494"`, `"pd495"`, `"pd498"`, `"pd560"`, `"ribbonhome2"`, `"phase3"`, `"phase4"`, `"phase5"`, or `"phase6"` allowed, anything else fails closed. */
+/** Parses `EO_ONLY` strictly: unset/empty returns null, `"zoom"`, `"hwp"`, `"hwp-sort"`, `"cursorp2"`, `"pd489"`, `"pd490"`, `"pd492"`, `"pd493"`, `"pd494"`, `"pd495"`, `"pd498"`, `"pd560"`, `"ribbonhome2"`, `"phase3"`, `"phase4"`, `"phase5"`, or `"phase6"` allowed, anything else fails closed. */
 export function parseOnlyMode(raw) {
   if (raw === undefined || raw === null || raw === "") return null;
-  if (raw === "zoom" || raw === "hwp" || raw === "cursorp2" || raw === "pd489" || raw === "pd490" || raw === "pd492" || raw === "pd493" || raw === "pd494" || raw === "pd495" || raw === "pd498" || raw === "pd560" || raw === "ribbonhome2" || raw === "phase3" || raw === "phase4" || raw === "phase5" || raw === "phase6") return raw;
-  throw new Error(`unsupported EO_ONLY=${JSON.stringify(raw)}: expected "zoom", "hwp", "cursorp2", "pd489", "pd490", "pd492", "pd493", "pd494", "pd495", "pd498", "pd560", "ribbonhome2", "phase3", "phase4", "phase5", or "phase6"`);
+  if (raw === "zoom" || raw === "hwp" || raw === "hwp-sort" || raw === "cursorp2" || raw === "pd489" || raw === "pd490" || raw === "pd492" || raw === "pd493" || raw === "pd494" || raw === "pd495" || raw === "pd498" || raw === "pd560" || raw === "ribbonhome2" || raw === "phase3" || raw === "phase4" || raw === "phase5" || raw === "phase6") return raw;
+  throw new Error(`unsupported EO_ONLY=${JSON.stringify(raw)}: expected "zoom", "hwp", "hwp-sort", "cursorp2", "pd489", "pd490", "pd492", "pd493", "pd494", "pd495", "pd498", "pd560", "ribbonhome2", "phase3", "phase4", "phase5", or "phase6"`);
 }
 
 /**

@@ -351,6 +351,28 @@ test("permuteParagraphs puts a run of body paragraphs in order, keeps them throu
   doc.free();
 });
 
+test("permuteBodyParagraphs sorts a block that starts at the section-definition paragraph and keeps its controls and formats", async () => {
+  const engine = await loadEngine();
+  const { sortOrder, DEFAULT_SORT_OPTIONS, permuteBodyParagraphs } = await loadTs("apps/hwp-studio/src/command/sort-model.ts");
+  const doc = paragraphsDocument(engine, ["다람쥐", "가지", "나비"]);
+  doc.applyParaFormat(0, 0, JSON.stringify({ alignment: "center" }));
+  doc.applyParaFormat(0, 1, JSON.stringify({ alignment: "right" }));
+  doc.applyParaFormat(0, 2, JSON.stringify({ alignment: "left" }));
+  const controls = JSON.parse(doc.getControlTextPositions(0, 0));
+  const order = sortOrder(bodyTexts(doc), DEFAULT_SORT_OPTIONS);
+  permuteBodyParagraphs(doc, 0, 0, controls, Uint32Array.from(order));
+  assert.deepEqual(bodyTexts(doc), ["가지", "나비", "다람쥐"]);
+  assert.equal(doc.getParagraphCount(0), 3);
+  assert.deepEqual(JSON.parse(doc.getControlTextPositions(0, 0)), [0, 0], "the section and column definitions stay in the first paragraph");
+  assert.deepEqual(JSON.parse(doc.getControlTextPositions(0, 1)), []);
+  assert.deepEqual(
+    [0, 1, 2].map((para) => JSON.parse(doc.getParaPropertiesAt(0, para)).alignment),
+    ["right", "left", "center"],
+    "paragraph formats move with their paragraphs",
+  );
+  doc.free();
+});
+
 test("permuteParagraphs and permuteCellParagraphs refuse a bad order, a bad range and a block they cannot move", async () => {
   const engine = await loadEngine();
   const doc = paragraphsDocument(engine, ["가", "나", "다", "라"]);

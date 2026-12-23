@@ -2,12 +2,14 @@
 /**
  * Local pre-push gate for merges into the main line.
  *
- * Runs the checks that caught the 2026-12-23 integration failure before pushing:
- * repository hygiene, the complete Node test suite, `cargo check --workspace`, and the CI Semgrep ruleset.
- * Each step reuses the existing repository guard instead of carrying a second copy of its logic.
+ * Runs the checks that caught the integration failures before pushing:
+ * repository hygiene, the complete Node test suite, the Quick Look `--locked` metadata check,
+ * `cargo check --workspace`, the CI Semgrep ruleset, and the WebKit HWP sort step that guards
+ * section/column definition paragraphs. Each step reuses the existing repository guard instead of
+ * carrying a second copy of its logic.
  *
  * Usage:
- *   node scripts/check-prepush.mjs [--skip-hygiene] [--skip-node] [--skip-rust] [--skip-semgrep]
+ *   node scripts/check-prepush.mjs [--skip-hygiene] [--skip-node] [--skip-quicklook] [--skip-rust] [--skip-semgrep] [--skip-webkit]
  *
  * Optional one-time hook activation:
  *   git config core.hooksPath .githooks
@@ -25,10 +27,18 @@ const nodeTests = fs
   .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
   .map((name) => path.join("scripts", name));
 
-export function buildSteps({ skipHygiene = false, skipNode = false, skipRust = false, skipSemgrep = false } = {}) {
+export function buildSteps({ skipHygiene = false, skipNode = false, skipQuicklook = false, skipRust = false, skipSemgrep = false, skipWebkit = false } = {}) {
   const steps = [];
   if (!skipHygiene) steps.push({ name: "repo hygiene", command: process.execPath, args: ["scripts/check-repo-hygiene.mjs"] });
   if (!skipNode) steps.push({ name: "Node tests", command: process.execPath, args: ["--test", ...nodeTests] });
+  if (!skipQuicklook) {
+    steps.push({
+      name: "Quick Look locked metadata",
+      command: process.env.CARGO || "cargo",
+      args: ["metadata", "--format-version", "1", "--locked", "--manifest-path", "apps/quicklook/rust/Cargo.toml"],
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+  }
   if (!skipRust) steps.push({ name: "Rust check", command: process.env.CARGO || "cargo", args: ["check", "--workspace"] });
   if (!skipSemgrep) {
     steps.push({
@@ -37,17 +47,27 @@ export function buildSteps({ skipHygiene = false, skipNode = false, skipRust = f
       args: ["scripts/check-security-local.mjs", "--semgrep-only"],
     });
   }
+  if (!skipWebkit) {
+    steps.push({
+      name: "WebKit HWP sort",
+      command: process.execPath,
+      args: ["scripts/webkit-dom/run.mjs"],
+      env: { ...process.env, EO_ONLY: "hwp-sort" },
+    });
+  }
   return steps;
 }
 
 export function parseArgs(argv) {
-  const opts = { skipHygiene: false, skipNode: false, skipRust: false, skipSemgrep: false, help: false };
+  const opts = { skipHygiene: false, skipNode: false, skipQuicklook: false, skipRust: false, skipSemgrep: false, skipWebkit: false, help: false };
   for (const arg of argv) {
     if (arg === "-h" || arg === "--help") opts.help = true;
     else if (arg === "--skip-hygiene") opts.skipHygiene = true;
     else if (arg === "--skip-node") opts.skipNode = true;
+    else if (arg === "--skip-quicklook") opts.skipQuicklook = true;
     else if (arg === "--skip-rust") opts.skipRust = true;
     else if (arg === "--skip-semgrep") opts.skipSemgrep = true;
+    else if (arg === "--skip-webkit") opts.skipWebkit = true;
     else throw new Error(`unknown option: ${arg}`);
   }
   return opts;
@@ -56,13 +76,17 @@ export function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
-    console.log("Usage: node scripts/check-prepush.mjs [--skip-hygiene] [--skip-node] [--skip-rust] [--skip-semgrep]");
+    console.log("Usage: node scripts/check-prepush.mjs [--skip-hygiene] [--skip-node] [--skip-quicklook] [--skip-rust] [--skip-semgrep] [--skip-webkit]");
     return;
   }
   const steps = buildSteps(opts);
   for (const step of steps) {
     console.log(`\n> pre-push: ${step.name} (${step.command} ${step.args.slice(0, 2).join(" ")}${step.args.length > 2 ? " …" : ""})`);
-    const result = spawnSync(step.command, step.args, { cwd: ROOT, stdio: "inherit" });
+    const result = spawnSync(step.command, step.args, {
+      cwd: ROOT,
+      stdio: step.stdio ?? "inherit",
+      env: step.env ?? process.env,
+    });
     if (result.error) {
       console.error(`pre-push: ${step.name} failed to start: ${result.error.message}`);
       process.exit(1);

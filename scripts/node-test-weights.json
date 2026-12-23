@@ -13,6 +13,7 @@
   "test-cargo-audit-report.mjs": 1,
   "test-cargo-cache-key.mjs": 1,
   "test-check-linux-glibc.mjs": 1,
+  "test-check-prepush.mjs": 1,
   "test-check-security-local.mjs": 1,
   "test-ci-full-alert.mjs": 1,
   "test-ci-select-scope.mjs": 1,

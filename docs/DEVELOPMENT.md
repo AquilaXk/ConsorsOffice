@@ -83,7 +83,7 @@ RUSTUP_TOOLCHAIN="$(tr -d '[:space:]' < .github/rust-toolchain-version)" cargo -
 ### 검증 명령 (CI `checks`·`verify`와 같은 목록)
 
 ```bash
-node scripts/check-prepush.mjs                   # 병합 뒤 push 전 게이트: 위생 가드 + 전체 Node 시험 + cargo check --workspace + CI Semgrep 규칙
+node scripts/check-prepush.mjs                   # 병합 뒤 push 전 게이트: 위생 가드 + 전체 Node 시험 + Quick Look --locked 메타데이터 + cargo check --workspace + CI Semgrep 규칙 + WebKit HWP 정렬 단계
 git config core.hooksPath .githooks              # 선택: 위 게이트를 pre-push 훅으로 실행(저장소당 한 번)
 node scripts/check-repo-hygiene.mjs
 node scripts/check-security-local.mjs            # CI와 같은 npm audit(--audit-level=high) + Semgrep 검사 (--changed로 변경 파일만 빠르게 점검 가능)

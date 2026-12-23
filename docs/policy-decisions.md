@@ -10831,3 +10831,17 @@
 - **Alternatives rejected** GUI·설치본을 실행해 수동 확인한 것처럼 기록하기(이 환경에서 불가), 릴리스 노트에 안내 문구를 중복 삽입하기(기존 정책은 README·설치 유의사항을 정본으로 두고 이전 릴리스 노트에도 반복하지 않음), 기존 `test-generate-desktop-icons.mjs`·`test-desktop-file-associations.mjs`를 확장하기(릴리스 횡단 버전·안내 계약을 한 파일에서 추적하기 어렵고 기존 시험의 책임이 넓어짐).
 - **Verified by** `node --test scripts/test-v030-install-version-pd662.mjs`(4/4), `node --test scripts/test-generate-desktop-icons.mjs`(5/5), `node --test scripts/test-about-notice.mjs`, `node --test scripts/test-desktop-file-associations.mjs`, `node --test scripts/test-release-notes-file.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node scripts/parity-summary-rule.mjs`.
 - **Revisit when** v0.3.0 설치본을 실기기에서 실행해 앱 정보 버전·아이콘·Gatekeeper 통과를 확인하거나, 다음 릴리스 버전으로 올리거나, 서명·공증을 켜서 미서명 안내를 바꿀 때.
+## PD-663: macOS universal(v0.2.1) 설치본의 아키텍처별 자동 업데이트 계약 고정
+
+- **Status** Implemented (QA 요청 2026-12-24). 시험: `scripts/test-release-assets.mjs`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-v030-macos-universal.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** PD-297이 macOS 릴리스를 universal 하나에서 `macos-arm64`·`macos-x64` 잡 둘로 나누고 `latest.json`의 `darwin-aarch64`·`darwin-aarch64-app`·`darwin-x86_64`·`darwin-x86_64-app` 키가 각 아키텍처 아카이브와 서명을 가리키게 바꿨다. 실제 v0.2.1 설치본 실행과 공개 릴리스 조회 없이, 저장소 안의 매니페스트 생성 스크립트·워크플로·데스크톱 설정·Rust 검증 코드·플러그인 키 조회가 서로 같은 주소·키·서명을 가리키는지 대조했다.
+- **Decision (`PD-663`)**
+  1. **키 연결**: `tauri-plugin-updater` 2.14.1 소스의 `updater_arch`·`bundle_type`·`get_urls`를 대조했다. macOS 설치본은 실행 중인 조각의 아키텍처로 `darwin-<arch>-app`을 먼저, 없으면 `darwin-<arch>`를 찾는다. `scripts/release-assets.mjs`는 두 키 모두를 각 아키텍처의 `ConsorsOffice-macos-<arch>.app.tar.gz`와 같은 `.sig` 내용으로 채운다. 계약 시험이 네 키 전부의 URL·서명 일치와 universal 아카이브 부재를 고정한다.
+  2. **주소·공개 키 연결**: 데스크톱 `tauri.conf.json`의 업데이터 엔드포인트가 `scripts/release-assets.mjs`의 `DOWNLOAD_BASE_URL`과 `latest.json` 파일명을 합친 값과 같고, `update_install.rs`의 `DOWNLOAD_URL_PREFIX`가 매니페스트가 만드는 패키지 URL 접두사와 같으며, `buildManifest`가 기본으로 데스크톱 설정의 공개 키를 읽어 서명을 검증하는지 시험이 고정한다. 서명 비밀 키 값은 읽지 않는다.
+  3. **중복 구현 없음**: 매니페스트 생성·스테이징·서명 검증·설치 검증 코드는 이미 PD-297·PD-103 결정과 맞으므로 동작 코드를 바꾸지 않고 계약 시험만 보강했다.
+  4. **남은 차이**: v0.2.1 태그의 설치본은 구 `EasyOffice` 시절 저장소 주소를 엔드포인트와 다운로드 접두사에 박았다. 공개된 v0.2.3처럼 같은 구 주소·구 자산 이름을 쓰는 아키텍처별 릴리스에서는 키·서명 연결이 맞지만, 현행 `ConsorsOffice` 주소의 `>= v0.3.0` 매니페스트를 구 설치본이 직접 받는 경로는 구 바이너리의 접두사 검사와 어긋난다. 이 환경에서는 실제 v0.2.1 설치본의 업데이트 수신·설치를 확인하지 않았고, 브랜드 개편(PD-486·PD-488) 결정을 바꾸지 않았다.
+- **Why** 매니페스트 생성기와 앱 설정·검증 코드가 각자 주소나 공개 키를 따로 적으면 한쪽만 바뀔 때 설치본이 조용히 `TargetNotFound`·주소 불일치·서명 실패로 멈춘다. 네 지점을 한 시험으로 묶으면 설정 드리프트를 빌드 전에 잡는다.
+- **Trade-offs** 실제 v0.2.1 universal 설치본의 수신·설치와 Apple Silicon·Intel 실기기 동작은 여전히 미확인이다. 계약 시험은 저장소 안 문자열과 생성 결과만 대조하며, 호스팅 러너의 서명·스테이징 결과나 구 브랜드 설치본 동작은 다루지 않는다. 구 브랜드 설치본에서 현행 릴리스로 바로 올리는 경로는 별도 정책 결정이 필요하다.
+- **Alternatives rejected** 동작 코드에 같은 검사를 또 넣기(이미 있는 검증 경로 중복), 구 브랜드 설치본을 위해 매니페스트 URL을 `easyoffice` 주소로 되돌리기(PD-486·PD-488의 `ConsorsOffice` 주소·자산 규칙과 충돌), 공개 키를 시험에 복사하기(설정과 시험이 두 곳으로 갈라짐), 실제 설치본 없이 업데이트 성공으로 보고하기(거짓 확인).
+- **Verified by** `node --test scripts/test-release-assets.mjs scripts/test-quicklook-config.mjs scripts/test-macos-verification.mjs scripts/test-workflow-refs.mjs scripts/test-latest-guard.mjs scripts/test-post-release-check.mjs`, 관련 Rust 시험, 전체 Node 스위트(조건 충족 시), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node scripts/parity-summary-rule.mjs`.
+- **Revisit when** 구 브랜드 `<= v0.2.x` 설치본에서 `>= v0.3.0`으로 바로 올리는 자동 업데이트 경로를 지원하기로 정하거나, 실제 v0.2.1 universal 설치본에서 아키텍처별 릴리스로의 수신·설치를 실기기로 확인할 때.

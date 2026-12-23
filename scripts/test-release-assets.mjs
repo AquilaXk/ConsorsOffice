@@ -285,22 +285,39 @@ test("an installed universal app finds the archive of its own architecture, with
     stageAssets(`macos-${arch}`, bundles, dist);
   }
   const { platforms } = buildManifest(dist, "1.2.3", undefined, manifestOptions);
-  const lookup = (arch) => {
-    const key = [`darwin-${arch}-app`, `darwin-${arch}`].find((candidate) => platforms[candidate]);
-    return platforms[key];
-  };
   for (const [updaterArch, assetArch] of [["aarch64", "arm64"], ["x86_64", "x64"]]) {
-    const entry = lookup(updaterArch);
     const archive = `ConsorsOffice-macos-${assetArch}.app.tar.gz`;
-    assert.equal(entry.url, `${RELEASE_DOWNLOAD_BASE_URL}/v1.2.3/${archive}`, updaterArch);
-    assert.equal(entry.signature, fs.readFileSync(path.join(dist, `${archive}.sig`), "utf8"), updaterArch);
-    assert.match(Buffer.from(entry.signature, "base64").toString("utf8"), new RegExp(`file:built-for-${assetArch}\\.app\\.tar\\.gz`), "the signature was made for this architecture's archive");
+    const signature = fs.readFileSync(path.join(dist, `${archive}.sig`), "utf8");
+    assert.match(Buffer.from(signature, "base64").toString("utf8"), new RegExp(`file:built-for-${assetArch}\\.app\\.tar\\.gz`), "the signature was made for this architecture's archive");
+    for (const key of [`darwin-${updaterArch}-app`, `darwin-${updaterArch}`]) {
+      const entry = platforms[key];
+      assert.ok(entry, `${key} stays in latest.json for the installed universal app`);
+      assert.equal(entry.url, `${RELEASE_DOWNLOAD_BASE_URL}/v1.2.3/${archive}`, `${key} points at its own architecture's archive`);
+      assert.equal(entry.signature, signature, `${key} carries that archive's signature`);
+    }
   }
-  assert.notEqual(lookup("aarch64").url, lookup("x86_64").url, "the two architectures no longer share one archive");
-  assert.notEqual(lookup("aarch64").signature, lookup("x86_64").signature);
-  for (const key of ["darwin-aarch64", "darwin-aarch64-app", "darwin-x86_64", "darwin-x86_64-app"]) {
-    assert.ok(platforms[key], `${key} stays in latest.json`);
-  }
+  assert.notEqual(platforms["darwin-aarch64"].url, platforms["darwin-x86_64"].url, "the two architectures no longer share one archive");
+  assert.notEqual(platforms["darwin-aarch64"].signature, platforms["darwin-x86_64"].signature);
+  assert.doesNotMatch(JSON.stringify(platforms), /universal/, "no universal archive is offered any more (PD-297)");
+});
+
+// PD-297: the installed app trusts only packages under its download prefix (update_install.rs) and
+// reads the manifest and checks signatures through the endpoint and key in tauri.conf.json. The release
+// generator must keep producing exactly that URL and verify with that same shipped key.
+test("the desktop updater settings, accepted package prefix and manifest generator share one release URL", () => {
+  const config = JSON.parse(read("crates/consorsoffice-desktop/tauri.conf.json"));
+  const updater = config.plugins.updater;
+  assert.deepEqual(updater.endpoints, [`${DOWNLOAD_BASE_URL}/${MANIFEST_FILE}`], "the app reads the manifest the release generator names");
+  assert.equal(updater.requireSignedVersion, true);
+  const rust = read("crates/consorsoffice-desktop/src/update_install.rs");
+  const prefix = rust.match(/pub const DOWNLOAD_URL_PREFIX: &str =\s*"([^"]+)";/)?.[1];
+  assert.equal(prefix, `${RELEASE_DOWNLOAD_BASE_URL}/`, "the app accepts every package URL latest.json emits");
+  const dir = stagedRelease("1.2.3");
+  assert.throws(
+    () => buildManifest(dir, "1.2.3", undefined, { tag: "v1.2.3" }),
+    /does not match updater public key/,
+    "the generator verifies signatures with the public key from the desktop configuration",
+  );
 });
 
 test("the manifest and the checksums complete the release the publish job uploads", () => {

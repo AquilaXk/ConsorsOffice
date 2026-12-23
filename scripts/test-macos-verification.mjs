@@ -43,6 +43,8 @@ test("the macOS bundle verifier checks every Info.plist document type against th
   assert.match(script, /plutil", \["-convert", "json", "-o", "-", path\]/);
   assert.match(script, /checkMacInfoPlist\(readPlistJson\(infoPlist\), conf\)/);
   assert.match(script, /Contents\/Info\.plist/);
+});
+
 test("the release bundle check reads the app's minimum system version from Info.plist", () => {
   assert.equal(MACOS_MIN_SYSTEM_VERSION, "11.0");
   assert.deepEqual(checkAppInfo({ LSMinimumSystemVersion: "11.0" }), []);

@@ -61,7 +61,6 @@ function readPlistJson(path) {
   return JSON.parse(result.stdout);
 }
 
-function checkApp(app, arch, conf) {
 /** Problems of the app's Info.plist against the declared minimum system version. */
 export function checkAppInfo(info) {
   if (info?.LSMinimumSystemVersion === MACOS_MIN_SYSTEM_VERSION) return [];
@@ -70,7 +69,7 @@ export function checkAppInfo(info) {
   ];
 }
 
-function checkApp(app, arch) {
+function checkApp(app, arch, conf) {
   const problems = [];
   const executable = join(app, "Contents/MacOS/ConsorsOffice");
   if (!existsSync(app) || !statSync(app).isDirectory()) return [`missing app bundle ${app}`];

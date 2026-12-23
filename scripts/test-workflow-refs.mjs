@@ -590,9 +590,19 @@ test("Linux artifact jobs pin the oldest runner and verify package contents, GLI
   assert.doesNotMatch(verifyLinux, /continue-on-error:/, "verify-linux does not swallow verification failures");
   assert.match(verifyLinux, /APPIMAGE_EXTRACT_AND_RUN=1 timeout -k 5 \d+ xvfb-run -a/);
   assert.match(verifyLinux, /"\$APPIMAGE" --smoke/, "the AppImage smoke runs the headless smoke steps");
+  assert.match(verifyLinux, /expected exactly one AppImage, found/);
+  assert.match(
+    verifyLinux,
+    /node scripts\/verify-linux-appimage-smoke\.mjs "\$\{IMAGES\[0\]\}" --log-dir artifacts\/linux-appimage-smoke/,
+    "the AppImage smoke runs through the bounded verification script (PD-695)",
+  );
   assert.match(verifyLinux, /id:\s*appimage-smoke\s*\n/);
   assert.match(verifyLinux, /name:\s*consorsoffice-linux-appimage-smoke-logs/);
   assert.match(verifyLinux, /if:\s*failure\(\)\s*&&\s*steps\.appimage-smoke\.outcome\s*==\s*'failure'/);
+  const appImageSmoke = readText(path.join(REPO, "scripts/verify-linux-appimage-smoke.mjs"));
+  assert.match(appImageSmoke, /APPIMAGE_EXTRACT_AND_RUN/);
+  assert.match(appImageSmoke, /xvfb-run/);
+  assert.match(appImageSmoke, /--smoke/, "the AppImage smoke reuses the headless smoke steps");
 
   const apt = readText(path.join(REPO, ".github/actions/install-linux-deps/action.yml"));
   assert.match(apt, /^\s+desktop-file-utils\s*$/m, "install-linux-deps provides desktop-file-validate");

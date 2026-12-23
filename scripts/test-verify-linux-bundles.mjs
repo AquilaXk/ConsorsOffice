@@ -138,7 +138,7 @@ test("Linux CI and release verify the package font license and the embedded PDF 
   const verifyLinux = jobNamed(ci, "verify-linux");
   assert.match(verifyLinux, /node scripts\/verify-linux-bundles\.mjs linux-x64/);
   assert.match(verifyLinux, /target\/release\/ConsorsOffice --smoke/);
-  assert.match(verifyLinux, /APPIMAGE_EXTRACT_AND_RUN=1[\s\S]*?"\$APPIMAGE" --smoke/);
+  assert.match(verifyLinux, /node scripts\/verify-linux-appimage-smoke\.mjs "\$\{IMAGES\[0\]\}" --log-dir artifacts\/linux-appimage-smoke/);
   const releaseLinux = jobNamed(release, "build-linux-release");
   assert.match(releaseLinux, /node scripts\/verify-linux-bundles\.mjs "\$PLATFORM" --signed/);
   assert.match(releaseLinux, /grep -aqF "\/hwp-studio\/fonts\/NotoSansKR-Regular\.woff2" target\/release\/ConsorsOffice/);

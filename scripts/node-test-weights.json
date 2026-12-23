@@ -505,5 +505,7 @@
   "test-ci-macos-wdio-spike-pd687.mjs": 1,
   "test-macos-launch-smoke-pd688.mjs": 1,
   "test-ci-macos-intel-cross-pd689.mjs": 1,
-  "test-ci-macos-deep-policy-pd691.mjs": 1
+  "test-ci-macos-deep-policy-pd691.mjs": 1,
+  "test-linux-appimage-smoke-pd695.mjs": 1,
+  "test-ci-macos-intel-cross-pd689.mjs": 1
 }

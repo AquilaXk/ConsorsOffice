@@ -10578,3 +10578,17 @@
 - **Alternatives rejected** `원본 크기`가 마스크도 지우게 바꾸기(설명서 근거 없음, 저장된 마스크 손실), 보이는 영역 비율을 유지하며 크기 조절하기(기준 앱 동작 근거 없음, 기존 시험 계약과 다른 크기), 근거 없이 다른 한국어 이름으로 바꾸기(공식 문구 대조표에 근거 없는 이름 추가), 이미 구현된 명령을 다시 작성하기(중복 구현·회귀 위험).
 - **Verified by** `node --test scripts/test-pages-mask-original-size-parity.mjs scripts/test-webui-pages-parity-pd453.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`(기준·결과 SHA), `node scripts/parity-summary-rule.mjs`.
 - **Revisit when** 공식 한국어 설명서나 화면에서 이 단추의 이름과 마스크가 있을 때의 동작을 확인하거나, 기준 앱 화면 캡처로 실제 결과 크기를 대조할 수 있을 때.
+## PD-645: Pages 편집 ▸ 변환 항목과 포맷 사이드바 탭 문구의 공식 한국어 근거 재확인 — 근거 없음, 현재 표기 유지
+
+- **Status** Decided (QA 요청 2026-12-24; 문구 변경 없음, 계약 시험 고정). 근거: `docs/parity/pages.md`, `docs/office-parity.md`, `docs/policy-decisions.md`(PD-399·PD-405), `crates/consorsoffice-app/ui/index.html`, `crates/consorsoffice-desktop/src/native_menu/{items_pages.rs,layout/pages.rs}`, 시험: `scripts/{test-pages-wording-pd645.mjs,node-test-weights.json}`, `crates/consorsoffice-desktop/src/native_menu/tests/pages.rs`, 보고서: `.scratch/report-pages-wording-pd399.md`. 상태: 시각 변경 없음(main push·PR 안 함).
+- **Context** `docs/parity/pages.md`의 `편집 ▸ 변환` 행과 `사이드바 ▸ 포맷 텍스트 탭 ▸ 더 보기` 행은 구현과 연결이 끝났고 문구만 `≠?`로 남아 있었다. PD-405는 한국어 설명서가 변환 항목 이름을 싣지 않아 QA 요청 표기를 썼고 한국어 화면 확인이 남았다고 적었으며, PD-399는 포맷 사이드바 탭 이름을 설명서에서 확인하지 못했다고 적었다.
+- **Decision (`PD-645`)**
+  1. **추적 파일 재확인**: 2026-12-24에 `docs`, `config`, `fixtures`, `crates`, `scripts`의 추적 파일만 검색했다. `docs/parity/pages.md`의 공식 설명서 출처(50~52, 69~76, 97)에는 `편집 ▸ 변환` 세 항목과 포맷 사이드바 세 번째 탭 이름이 없다. `docs/office-parity.md`는 도움말에서 찾지 못한 이름을 한국어판 화면 기억으로 적고 실제 화면 대조를 원격 미추적 작업 목록에서 관리한다고 밝힌다. 다른 추적 파일의 `더 보기`·`대문자로`·`소문자로`·`첫 글자를 대문자로` 문자열은 이 앱의 UI·시험·문서뿐이고 공식 한국어 문자열 표나 화면 자료가 아니다. 웹 검색은 하지 않았다.
+  2. **현재 표기 유지**: 공식 한국어 근거가 없으므로 웹·macOS 네이티브 `편집 ▸ 변환`의 세 이름(`대문자로`·`소문자로`·`첫 글자를 대문자로`)과 포맷 사이드바 세 번째 탭 이름(`추가`)을 그대로 둔다. 탭 내용(`대문자`·`합자`·`기준선`·`첫 글자 확대`·`윤곽선 및 그림자`·`페이지 나누기` 4종·`단락 테두리 및 규칙…`)도 바꾸지 않는다. 근거 없는 대체 이름은 만들지 않는다.
+  3. **패리티 표**: 두 행의 `우리 문구`와 상태는 그대로 두고 메모와 근거 칸에 `PD-645`과 `근거 없음`을 기록했다. `≠?`는 2행 그대로다.
+  4. **계약 시험**: `scripts/test-pages-wording-pd645.mjs`가 웹 `index.html`의 Pages `변환` 하위 메뉴 이름과 명령, 네이티브 `items_pages.rs`·`layout/pages.rs`의 같은 이름·순서, `btn-pages-tab-more`의 `추가` 이름과 `#pages-pane-more` 구획, 패리티 두 행과 요약 정합을 고정한다. macOS 네이티브 `native_menu/tests/pages.rs`에도 `변환` 하위 메뉴 이름 시험을 더했다. 새 시험은 `scripts/node-test-weights.json`에 등록했다.
+- **Why** 공식 화면이나 설명서 근거 없이 이름을 바꾸면 확인되지 않은 이름을 또 다른 미확인 이름으로 바꾸는 일이 된다. 구현과 문구를 시험으로 고정해 두면 후속 근거가 생겼을 때 바꿀 지점이 분명하다.
+- **Trade-offs** 한국어판 Pages 화면 대조가 끝나지 않아 두 행은 `≠?`(문구 미검증)로 남는다. Pages 요약의 문구 미검증 2는 그대로이고 합계 문구 미검증 31도 변하지 않는다.
+- **Alternatives rejected** 근거 없이 `더 보기`로 바꾸기(설명서 미확인 이름을 확정처럼 적용), 다른 앱의 대소문자 변환 이름(`모두 대문자로` 등) 차용(공식 근거 아님), 웹 검색으로 외부 화면 수집(범위 밖), 근거 없이 `≠?`를 `같음` 문구 일치로 올리기(거짓 확정), 구현이 이미 있으므로 시험 없이 두기(후속 변경 때 표류).
+- **Verified by** `node --test scripts/test-pages-wording-pd645.mjs`, `cargo test -p consorsoffice-desktop native_menu`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`.
+- **Revisit when** QA가 한국어판 Pages 실제 화면에서 두 곳의 이름을 확인하거나 추적 파일에 공식 한국어 문자열 근거가 생길 때. 그때 웹·네이티브·시험·패리티 표를 함께 고친다. 동시 작업 중인 다른 브랜치가 같은 다음 번호를 쓸 수 있다.

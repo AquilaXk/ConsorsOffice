@@ -87,6 +87,28 @@ fn the_bar_follows_the_reference_menu_order_with_the_table_menu_under_format() {
 }
 
 #[test]
+fn the_transform_menu_keeps_the_unconfirmed_korean_labels() {
+    let transform = layout::pages_submenu(layout::PAGES_TRANSFORM).expect("the 변환 submenu");
+    assert_eq!(transform.title, "변환");
+    assert_eq!(
+        transform.lines,
+        [
+            "edit:transform-upper",
+            "edit:transform-lower",
+            "edit:transform-title"
+        ]
+    );
+    let spec = |id: &str| ITEMS.iter().find(|spec| spec.id == id).expect(id);
+    for (id, label) in [
+        ("edit:transform-upper", "대문자로"),
+        ("edit:transform-lower", "소문자로"),
+        ("edit:transform-title", "첫 글자를 대문자로"),
+    ] {
+        assert_eq!(label_for(MenuKind::Pages, spec(id)), label, "{id}");
+    }
+}
+
+#[test]
 fn the_new_items_run_the_commands_the_document_window_already_has() {
     let action = |id: &str| {
         ITEMS

@@ -1,9 +1,10 @@
 name: Linux GUI Smoke
 
-# P1 blackbox Linux desktop smoke (PD-677): drives the built desktop shell with WebdriverIO
-# through tauri-driver under Xvfb, opening a copied DOCX fixture, editing it in the editor surface,
-# saving in place and reopening the saved file. Schedule/manual only: the push gate in ci.yml and
-# the release gate in ci-full.yml do not run this heavy GUI job.
+# P1 blackbox Linux desktop smoke (PD-677, PD-699): drives the release desktop shell with WebdriverIO
+# through tauri-driver under Xvfb, opening a copied DOCX fixture, verifying the editor surface,
+# editing, saving in place, reopening the saved file and checking the app exits. Schedule/manual
+# only: the push gate in ci.yml and the release gate in ci-full.yml do not run this heavy GUI job.
+# Logs and a summary are kept under $RUNNER_TEMP/linux-gui-smoke-logs and uploaded on failure.
 on:
   schedule:
     - cron: "30 19 * * *"
@@ -60,8 +61,11 @@ jobs:
       - name: Build the hwp-studio editor bundle
         run: node scripts/build-hwp-studio.mjs
 
-      - name: Build the desktop shell
-        run: cargo build -p consorsoffice-desktop --locked
+      - name: Build the release desktop shell
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: cargo build --release -p consorsoffice-desktop --locked
 
       - name: Assert the Linux binary requires no GLIBC version above 2.35
         run: node scripts/check-linux-glibc.mjs target/debug/ConsorsOffice
@@ -87,13 +91,24 @@ jobs:
 
       - name: Run the Linux GUI smoke under Xvfb
         env:
-          EO_APP: ${{ github.workspace }}/target/debug/ConsorsOffice
+          EO_APP: ${{ github.workspace }}/target/release/ConsorsOffice
           EO_TAURI_DRIVER: ${{ runner.temp }}/tauri-driver/bin/tauri-driver
           EO_SMOKE_WORKDIR: ${{ runner.temp }}/linux-gui-smoke
+          EO_SMOKE_LOG_DIR: ${{ runner.temp }}/linux-gui-smoke-logs
         run: |
           set -euo pipefail
-          timeout -k 5 900 xvfb-run -a -s "-screen 0 1280x1024x24" \
+          node scripts/linux-gui-smoke/run.mjs -- \
+            timeout -k 5 900 xvfb-run -a -s "-screen 0 1280x1024x24" \
             node "$RUNNER_TEMP/wdio/node_modules/@wdio/cli/bin/wdio.js" run scripts/linux-gui-smoke/wdio.conf.mjs
+
+      - name: Upload the Linux GUI smoke logs on failure
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: linux-gui-smoke-logs
+          path: ${{ runner.temp }}/linux-gui-smoke-logs
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Upload the Linux GUI smoke captures on failure
         if: failure()
@@ -102,4 +117,27 @@ jobs:
           name: linux-gui-smoke-captures
           path: ${{ runner.temp }}/linux-gui-smoke
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: warn
+
+      - name: Publish the Linux GUI smoke failure summary
+        if: failure()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          echo "::error title=Linux GUI smoke failed::job $JOB_STATUS; upload artifacts linux-gui-smoke-logs and linux-gui-smoke-captures"
+          {
+            echo "### Linux GUI smoke failed"
+            echo ""
+            echo "- Job status: \`$JOB_STATUS\`"
+            echo "- Event: \`${{ github.event_name }}\`"
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Logs artifact: \`linux-gui-smoke-logs\`"
+            echo "- Captures artifact: \`linux-gui-smoke-captures\`"
+            if [ -f "$RUNNER_TEMP/linux-gui-smoke-logs/smoke-summary.txt" ]; then
+              echo ""
+              echo '```'
+              cat "$RUNNER_TEMP/linux-gui-smoke-logs/smoke-summary.txt"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

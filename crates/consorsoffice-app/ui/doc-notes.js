@@ -6,8 +6,37 @@
   const NOTE_KINDS = ["footnote", "endnote"];
   const NOTE_KIND_SET = new Set(NOTE_KINDS);
   const BODY_BLOCK_TAGS = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "BLOCKQUOTE", "PRE", "DIV"]);
-  const MAX_NOTES = 2048, MAX_COMMENTS = 2048, MAX_REVISIONS = 8192, MAX_TEXT_CHARS = 65536;
+  const MAX_NOTES = 2048, MAX_COMMENTS = 2048, MAX_REVISIONS = 8192, MAX_TEXT_CHARS = 65536, MAX_TEXT_BYTES = 65536;
+  const MAX_NOTES_TOTAL = MAX_NOTES * NOTE_KINDS.length, MAX_NOTE_ID = 0xffffffff;
   const DEFAULT_AUTHOR = "작성자";
+  const charByteLength = (ch) => {
+    const cp = ch.codePointAt(0);
+    return cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+  };
+  // The structured save and DOCX/ODT models bound note text by UTF-8 bytes, not UTF-16 code units.
+  function sliceUtf8Bytes(raw, maxBytes) {
+    const text = raw === undefined || raw === null ? "" : String(raw);
+    let total = 0;
+    for (const ch of text) {
+      total += charByteLength(ch);
+      if (total > maxBytes) break;
+    }
+    if (total <= maxBytes) return text;
+    let out = "", used = 0;
+    for (const ch of text) {
+      const bytes = charByteLength(ch);
+      if (used + bytes > maxBytes) break;
+      out += ch;
+      used += bytes;
+    }
+    return out;
+  }
+  function isNoteId(raw) {
+    if (typeof raw === "number") return Number.isInteger(raw) && raw >= 1 && raw <= MAX_NOTE_ID;
+    if (typeof raw !== "string" || !/^[0-9]+$/.test(raw)) return false;
+    const id = Number(raw);
+    return Number.isSafeInteger(id) && id >= 1 && id <= MAX_NOTE_ID;
+  }
   const currentDefaultAuthor = () => host.__CONSORSOFFICE_DOC_OPTIONS__?.userName?.() || DEFAULT_AUTHOR;
   const currentDefaultInitials = () => host.__CONSORSOFFICE_DOC_OPTIONS__?.userInitials?.() || "";
   const nowIso = () => new Date().toISOString();
@@ -123,8 +152,8 @@
     let maxId = 0;
     const refs = root.querySelectorAll(`sup.eo-note-ref[data-eo-note-kind="${kind}"]`);
     if (refs.length >= MAX_NOTES) return 0;
-    for (const r of refs) maxId = Math.max(maxId, Number(r.dataset.eoNoteId) || 0);
-    for (const it of root.querySelectorAll(`section[data-eo-notes="${kind}"] .eo-doc-note-item`)) maxId = Math.max(maxId, Number(it.dataset.eoNoteId) || 0);
+    for (const r of refs) maxId = Math.max(maxId, isNoteId(r.dataset.eoNoteId) ? Number(r.dataset.eoNoteId) : 0);
+    for (const it of root.querySelectorAll(`section[data-eo-notes="${kind}"] .eo-doc-note-item`)) maxId = Math.max(maxId, isNoteId(it.dataset.eoNoteId) ? Number(it.dataset.eoNoteId) : 0);
     return maxId + 1;
   }
 
@@ -134,7 +163,7 @@
     const num = Object.assign(doc.createElement("span"), { className: "eo-doc-note-num", textContent: numLabel });
     num.setAttribute("contenteditable", "false");
     const body = Object.assign(doc.createElement("p"), { className: "eo-doc-note-body" });
-    const clean = text === undefined || text === null ? "" : String(text).slice(0, MAX_TEXT_CHARS);
+    const clean = text === undefined || text === null ? "" : sliceUtf8Bytes(text, MAX_TEXT_BYTES);
     body.appendChild(clean.length > 0 ? doc.createTextNode(clean) : doc.createElement("br"));
     item.replaceChildren(num, body);
     return item;
@@ -159,13 +188,13 @@
       const itemMap = new Map();
       let maxId = 0;
       for (const item of Array.from(sec.children)) {
-        const id = item.classList?.contains("eo-doc-note-item") ? Number(item.dataset?.eoNoteId) : NaN;
+        const id = item.classList?.contains("eo-doc-note-item") && isNoteId(item.dataset?.eoNoteId) ? Number(item.dataset.eoNoteId) : NaN;
         if (Number.isInteger(id) && id >= 1 && !itemMap.has(id)) { itemMap.set(id, item); maxId = Math.max(maxId, id); } else item.remove();
       }
-      for (const ref of refs) maxId = Math.max(maxId, Number(ref.dataset?.eoNoteId) || 0);
+      for (const ref of refs) maxId = Math.max(maxId, isNoteId(ref.dataset?.eoNoteId) ? Number(ref.dataset.eoNoteId) : 0);
       const seen = new Set();
       refs.forEach((ref, idx) => {
-        let id = Number(ref.dataset?.eoNoteId);
+        let id = isNoteId(ref.dataset?.eoNoteId) ? Number(ref.dataset.eoNoteId) : NaN;
         if (!Number.isInteger(id) || id < 1 || seen.has(id)) { id = ++maxId; ref.dataset.eoNoteId = String(id); }
         seen.add(id);
         const numText = idx + 1 + ")";
@@ -567,7 +596,8 @@
   }
 
   host.__CONSORSOFFICE_DOC_NOTES__ = {
-    NOTE_KINDS, NOTE_KIND_SET, DEFAULT_AUTHOR, MAX_NOTES, MAX_COMMENTS, MAX_TEXT_CHARS,
+    NOTE_KINDS, NOTE_KIND_SET, DEFAULT_AUTHOR, MAX_NOTES, MAX_NOTES_TOTAL, MAX_NOTE_ID, MAX_COMMENTS, MAX_TEXT_CHARS, MAX_TEXT_BYTES,
+    sliceUtf8Bytes, isNoteId,
     isNoteOrMetaSection, insideNoteOrMeta, syncNotesDom, insertNoteDom,
     adjacentNoteRef, showNotesTarget, pointAfterRef,
     addCommentDom, deleteCommentDom, syncCommentsDom,

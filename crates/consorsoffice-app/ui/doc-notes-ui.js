@@ -77,6 +77,7 @@
     const editor = () => document.getElementById("doc-editor");
     const isDocOnly = () => getActiveModule?.() === "DOC";
     const isCommentDocSurface = () => isDocOnly() || (getActiveModule?.() === "HWP" && !deps.isHwpEmbedActive?.());
+    const isNotesSurface = () => isCommentDocSurface();
     const syncDock = () => host.__CONSORSOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(document);
 
     function setSelectionPoint(node, offset, focusBody = false) {
@@ -426,14 +427,14 @@
     }
 
     function insertNote(kind, text, options = {}) {
+      if (!N.NOTE_KIND_SET.has(kind)) return { changed: false };
       if (host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(editor())) {
         if (options.feedback !== false) setFeedback?.("편집 제한이 적용된 문서입니다");
         return { changed: false };
       }
-      const normKind = kind === "endnote" ? "endnote" : "footnote";
       paneDismissed = false;
       const range = options.range || activeRange();
-      const res = runMutation((root) => N.insertNoteDom(root, range, normKind, text), options);
+      const res = runMutation((root) => N.insertNoteDom(root, range, kind, text), options);
       if (res.changed) {
         if (res.bodyEl && text === undefined) {
           setSelectionPoint(res.bodyEl, 0, true);
@@ -441,7 +442,7 @@
           const idx = Array.prototype.indexOf.call(res.refEl.parentElement.childNodes, res.refEl) + 1;
           setSelectionPoint(res.refEl.parentElement, idx, false);
         }
-        if (options.feedback !== false) setFeedback?.(normKind === "endnote" ? "미주" : "각주");
+        if (options.feedback !== false) setFeedback?.(kind === "endnote" ? "미주" : "각주");
       }
       return res;
     }
@@ -799,7 +800,10 @@
     const handles = (cmd) => HANDLED_COMMANDS.has(cmd);
 
     function run(cmd) {
-      if (!isDocOnly()) return { changed: false };
+      if (!isDocOnly()) {
+        if (cmd === "mod-endnote" && isNotesSurface()) return insertNote("endnote");
+        return { changed: false };
+      }
       if (Object.hasOwn(NOTE_NAV, cmd)) return goToNote(cmd);
       if (cmd === "note-show") return showNotes();
       if (cmd === "mod-endnote") return insertNote("endnote");
@@ -815,7 +819,7 @@
     }
 
     function scheduleInputSync() {
-      if (!isDocOnly()) return;
+      if (!isNotesSurface()) return;
       if (typeof env.requestAnimationFrame !== "function") {
         syncAll();
         return;
@@ -823,7 +827,7 @@
       if (inputSyncFrame) return;
       inputSyncFrame = env.requestAnimationFrame(() => {
         inputSyncFrame = 0;
-        if (isDocOnly()) syncAll();
+        if (isNotesSurface()) syncAll();
       });
     }
 
@@ -877,6 +881,19 @@
 
   const textSpec = (v) => ({ t: "text", v: String(v) });
   const elSpec = (tag, children, attrs) => ({ t: "el", tag, attrs: attrs || {}, data: {}, style: {}, children: children || [] });
+  const MAX_WIRE_NOTES = host.__CONSORSOFFICE_DOC_NOTES__?.MAX_NOTES_TOTAL ?? 4096;
+  const MAX_WIRE_COMMENTS = 2048;
+  const isWireNoteId = (raw) => {
+    const check = host.__CONSORSOFFICE_DOC_NOTES__?.isNoteId;
+    if (typeof check === "function") return check(raw);
+    return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 0xffffffff;
+  };
+  const sliceWireNoteText = (raw) => {
+    const api = host.__CONSORSOFFICE_DOC_NOTES__;
+    const text = String(raw ?? "");
+    if (typeof api?.sliceUtf8Bytes === "function") return api.sliceUtf8Bytes(text, api.MAX_TEXT_BYTES ?? 65536);
+    return text.slice(0, 65536);
+  };
 
   function normalizeDecodedRev(raw) {
     const id = Number(raw?.id);
@@ -907,20 +924,21 @@
 
   function annotationSectionSpecs(res) {
     const sections = [];
-    const rawNotes = Array.isArray(res?.notes) ? res.notes.slice(0, 2048) : [];
+    const rawNotes = Array.isArray(res?.notes) ? res.notes.slice(0, MAX_WIRE_NOTES) : [];
     for (const kind of ["footnote", "endnote"]) {
       const items = [];
       rawNotes.forEach((n) => {
-        const id = Number(n?.id);
-        if (n?.kind !== kind || !Number.isInteger(id) || id < 1) return;
-        const clean = String(n.text ?? "").slice(0, 65536);
+        if (n?.kind !== kind || !isWireNoteId(n.id)) return;
+        if (n.text !== undefined && n.text !== null && typeof n.text !== "string") return;
+        const id = Number(n.id);
+        const clean = sliceWireNoteText(n.text ?? "");
         const numSpec = elSpec("span", [textSpec(items.length + 1 + ")")], { class: "eo-doc-note-num", contenteditable: "false" });
         const bodySpec = elSpec("p", clean.length > 0 ? [textSpec(clean)] : [elSpec("br")], { class: "eo-doc-note-body" });
         items.push({ ...elSpec("div", [numSpec, bodySpec], { class: "eo-doc-note-item" }), data: { eoNoteId: String(id) } });
       });
       if (items.length > 0) sections.push({ ...elSpec("section", items, { class: "eo-doc-notes eo-doc-" + kind }), data: { eoNotes: kind } });
     }
-    const articles = (Array.isArray(res?.comments) ? res.comments.slice(0, 2048) : []).flatMap((c) => {
+    const articles = (Array.isArray(res?.comments) ? res.comments.slice(0, MAX_WIRE_COMMENTS) : []).flatMap((c) => {
       const id = Number(c?.id);
       if (!Number.isInteger(id) || id < 1) return [];
       const text = String(c.text ?? "").slice(0, 65536);

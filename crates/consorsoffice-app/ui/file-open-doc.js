@@ -14,6 +14,14 @@
   const IMAGE_FORMATS = new Set(["png", "jpg"]);
   const IMAGE_ID_RE = /^[A-Za-z0-9+/=]+$/;
   const TABLE_BORDER_SIDES = [["top", "borderTop"], ["right", "borderRight"], ["bottom", "borderBottom"], ["left", "borderLeft"]];
+  const noteIdOf = (raw) => {
+    const check = host.__CONSORSOFFICE_DOC_NOTES__?.isNoteId;
+    const valid = typeof check === "function"
+      ? check(raw)
+      : (typeof raw === "number" || (typeof raw === "string" && /^[0-9]+$/.test(raw)))
+        && Number.isInteger(Number(raw)) && Number(raw) >= 1 && Number(raw) <= 0xffffffff;
+    return valid ? Number(raw) : 0;
+  };
 
   function twipsToPx(twips) {
     return String(Math.round(twips * PX_PER_TWIP * 1000) / 1000) + "px";
@@ -216,11 +224,12 @@
         return;
       }
       const nr = run?.noteRef;
-      if (nr && (nr.kind === "footnote" || nr.kind === "endnote") && Number.isInteger(Number(nr.id)) && Number(nr.id) >= 1) {
+      const noteId = nr ? noteIdOf(nr.id) : 0;
+      if (nr && (nr.kind === "footnote" || nr.kind === "endnote") && noteId > 0) {
         const seq = noteSeq ? ((noteSeq[nr.kind] = (noteSeq[nr.kind] || 0) + 1)) : 1;
         const sup = {
           ...elSpec("sup", [textSpec(seq + ")")], {}, { class: "eo-note-ref", contenteditable: "false" }),
-          data: { eoNoteKind: nr.kind, eoNoteId: String(Number(nr.id)) },
+          data: { eoNoteKind: nr.kind, eoNoteId: String(noteId) },
         };
         pushPiece(out, sup, cid, rev);
         return;

@@ -7,7 +7,18 @@
   // `eoTrackChanges` since PD-363, `eoWordMeta` (one JSON string) since PD-395.
 
   const MAX_ANNOTATION_ITEMS = 2048;
+  const MAX_NOTE_ITEMS = host.__CONSORSOFFICE_DOC_NOTES__?.MAX_NOTES_TOTAL ?? 4096;
   const TWIPS_PER_MM = 1440 / 25.4;
+  const isNoteIdValue = (raw) => {
+    const check = host.__CONSORSOFFICE_DOC_NOTES__?.isNoteId;
+    if (typeof check === "function") return check(raw);
+    return typeof raw === "string" && /^[0-9]+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 0xffffffff;
+  };
+  const sliceNoteText = (raw) => {
+    const api = host.__CONSORSOFFICE_DOC_NOTES__;
+    const text = raw === undefined || raw === null ? "" : String(raw);
+    return typeof api?.sliceUtf8Bytes === "function" ? api.sliceUtf8Bytes(text, api.MAX_TEXT_BYTES ?? 65536) : text.slice(0, 65536);
+  };
 
   // The document defaults of an opened DOCX, ODT or RTF (PD-363) ride on the editor root as one JSON string (`eoDefaults`)
   // from open to save. Both ends keep only the known keys inside the engine's bounds: integers, and names of at most 256
@@ -394,8 +405,7 @@
         const ds = child.dataset;
         if (tag === "FOOTER" || child.id === "hwp-manuscript-preview" || (ds && (ds.eoNotes !== undefined || ds.eoComments !== undefined || ds.eoHf !== undefined))) continue;
         if (tag === "SUP" && (ds?.eoNoteKind === "footnote" || ds?.eoNoteKind === "endnote")) {
-          const id = Number(ds.eoNoteId);
-          if (Number.isInteger(id) && id >= 1) refKeys.add(ds.eoNoteKind + ":" + id);
+          if (isNoteIdValue(ds.eoNoteId)) refKeys.add(ds.eoNoteKind + ":" + Number(ds.eoNoteId));
           continue;
         }
         if (ds?.eoCommentId !== undefined) {
@@ -411,13 +421,14 @@
       for (const sec of Array.from(root.children || [])) {
         if (sec.dataset?.eoNotes !== kind) continue;
         for (const item of Array.from(sec.children || [])) {
-          if (notes.length >= MAX_ANNOTATION_ITEMS) break;
+          if (notes.length >= MAX_NOTE_ITEMS) break;
           if (!item.classList?.contains("eo-doc-note-item")) continue;
-          const id = Number(item.dataset?.eoNoteId);
-          if (!Number.isInteger(id) || id < 1 || !refKeys.has(kind + ":" + id)) continue;
+          if (!isNoteIdValue(item.dataset?.eoNoteId)) continue;
+          const id = Number(item.dataset.eoNoteId);
+          if (!refKeys.has(kind + ":" + id)) continue;
           const bodies = item.querySelectorAll ? Array.from(item.querySelectorAll(".eo-doc-note-body")) : [];
-          const text = (bodies.length > 0 ? bodies.map((b) => String(b.textContent || "")).join("\n") : String(item.textContent || "")).slice(0, 65536);
-          notes.push({ id, kind, text });
+          const rawText = bodies.length > 0 ? bodies.map((b) => String(b.textContent || "")).join("\n") : String(item.textContent || "");
+          notes.push({ id, kind, text: sliceNoteText(rawText) });
         }
       }
     }

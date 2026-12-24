@@ -318,8 +318,11 @@
 
     function walkNoteRef(node, ctx, fmt) {
       const kind = node.dataset.eoNoteKind;
-      const id = Number(node.dataset.eoNoteId);
-      if (!Number.isInteger(id) || id < 1) return;
+      const rawId = node.dataset.eoNoteId;
+      const notesApi = host.__CONSORSOFFICE_DOC_NOTES__;
+      const valid = typeof notesApi?.isNoteId === "function" ? notesApi.isNoteId(rawId) : /^[0-9]+$/.test(String(rawId ?? ""));
+      const id = valid ? Number(rawId) : 0;
+      if (!Number.isInteger(id) || id < 1 || id > 0xffffffff) return;
       if (!cur) cur = { ctx, runs: [] };
       cur.runs.push(applyFmtFields({ text: "", noteRef: { kind, id } }, fmt, false));
     }

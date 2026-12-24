@@ -1354,6 +1354,10 @@ jobs:
       - name: Verify NSIS installer output
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          if ($null -eq (Get-Command 7z -ErrorAction SilentlyContinue)) {
+            throw "7z is required to inspect the NSIS installer contents"
+          }
           $installers = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe")
           if ($installers.Count -ne 1) {
             throw "Expected exactly one ConsorsOffice NSIS installer, found $($installers.Count)"
@@ -1364,6 +1368,9 @@ jobs:
           Write-Output "Installer: $($installers[0].Name) ($($installers[0].Length) bytes)"
           "### Windows x64 CI Installer`n`n- ``$($installers[0].Name)``: $([math]::Round($installers[0].Length / 1MB, 2)) MiB ($($installers[0].Length) bytes)" >> $env:GITHUB_STEP_SUMMARY
           $listing = & 7z l $installers[0].FullName
+          if ($LASTEXITCODE -ne 0) {
+            throw "7z failed to list the NSIS installer (exit code $LASTEXITCODE)"
+          }
           if (-not ($listing | Select-String -SimpleMatch "THIRD_PARTY_NOTICES.md")) {
             throw "THIRD_PARTY_NOTICES.md is missing from the NSIS installer"
           }
@@ -1408,6 +1415,7 @@ jobs:
         run: node scripts/audit-windows-pe-imports.mjs target/release/ConsorsOffice.exe
 
       - name: Smoke test the NSIS installer lifecycle (silent install, launch, associations, silent uninstall)
+        id: windows-installer-lifecycle
         timeout-minutes: 8
         shell: pwsh
         run: |
@@ -1417,11 +1425,20 @@ jobs:
           if ($installer.Count -ne 1) {
             throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
           }
-          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/consorsoffice-desktop/tauri.conf.json"
+          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/consorsoffice-desktop/tauri.conf.json" -LogDir "artifacts/windows-installer-lifecycle"
           if (-not $smokeOk) {
             Write-Host "::error::Windows installer lifecycle smoke failed; see the error line above."
             exit 1
           }
+
+      - name: Upload the Windows installer lifecycle logs on failure
+        if: failure() && steps.windows-installer-lifecycle.outcome == 'failure'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-windows-installer-lifecycle-logs
+          path: artifacts/windows-installer-lifecycle
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
         id: windows-smoke

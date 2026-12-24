@@ -95,6 +95,7 @@ jobs:
         run: node scripts/release-artifact-smoke.mjs verify --dir release-artifacts --version "$VERSION" --file "$WINDOWS_ASSET"
 
       - name: Smoke test the downloaded Windows installer lifecycle
+        id: windows-installer-lifecycle
         shell: pwsh
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
@@ -102,11 +103,20 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $installer = Join-Path "release-artifacts" $env:WINDOWS_ASSET
-          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer -ConfigPath "crates/consorsoffice-desktop/tauri.conf.json" -ExpectedVersion $env:VERSION
+          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer -ConfigPath "crates/consorsoffice-desktop/tauri.conf.json" -ExpectedVersion $env:VERSION -LogDir "artifacts/windows-installer-lifecycle"
           if (-not $smokeOk) {
             Write-Host "::error::Release artifact installer smoke failed; see the error line above."
             exit 1
           }
+
+      - name: Upload the Windows installer lifecycle logs on failure
+        if: failure() && steps.windows-installer-lifecycle.outcome == 'failure'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-windows-installer-lifecycle-logs-artifact-smoke
+          path: artifacts/windows-installer-lifecycle
+          retention-days: 7
+          if-no-files-found: warn
 
   linux-artifact-smoke:
     name: Linux x64 release artifact smoke

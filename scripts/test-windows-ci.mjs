@@ -16,6 +16,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(REPO, rel));
 const ci = read(".github/workflows/ci-full.yml");
 const release = read(".github/workflows/release.yml");
+const artifactSmoke = read(".github/workflows/release-artifact-smoke.yml");
 const sizeProbe = read(".github/workflows/size-probe.yml");
 const lifecycle = read("scripts/smoke-windows-installer.ps1");
 const signing = read("scripts/verify-windows-signing.ps1");
@@ -78,6 +79,110 @@ test("the installer lifecycle smoke covers install, launch, associations and uni
     assert.match(job, /smoke-windows-installer\.ps1/);
     assert.match(job, /-ConfigPath "crates\/consorsoffice-desktop\/tauri\.conf\.json"/);
   }
+});
+
+test("the Windows installer lifecycle gate fails hard and uploads failure logs from every wired workflow", () => {
+  const targets = [
+    [
+      "ci-full verify-windows",
+      jobNamed(ci, "verify-windows"),
+      "Smoke test the NSIS installer lifecycle",
+      "consorsoffice-windows-installer-lifecycle-logs",
+    ],
+    [
+      "release build-windows-release",
+      jobNamed(release, "build-windows-release"),
+      "Smoke test the NSIS installer lifecycle",
+      "consorsoffice-windows-installer-lifecycle-logs-release",
+    ],
+    [
+      "release-artifact-smoke windows-artifact-smoke",
+      jobNamed(artifactSmoke, "windows-artifact-smoke"),
+      "Smoke test the downloaded Windows installer lifecycle",
+      "consorsoffice-windows-installer-lifecycle-logs-artifact-smoke",
+    ],
+  ];
+  for (const [label, job, smokeMarker, artifactName] of targets) {
+    const smokeStep = stepContaining(job, smokeMarker);
+    assert.match(smokeStep, /^\s*id: windows-installer-lifecycle$/m, `${label} exposes the lifecycle step id`);
+    assert.match(smokeStep, /^\s*shell: pwsh$/m, `${label} runs the lifecycle in PowerShell`);
+    assert.match(smokeStep, /^\s*\$ErrorActionPreference = 'Stop'$/m, `${label} stops on PowerShell errors`);
+    assert.match(smokeStep, /smoke-windows-installer\.ps1/, `${label} calls the lifecycle smoke script`);
+    assert.match(smokeStep, /-LogDir "artifacts\/windows-installer-lifecycle"/, `${label} keeps lifecycle logs`);
+    assert.match(smokeStep, /if \(-not \$smokeOk\)[\s\S]*?exit 1/, `${label} turns a false result into a hard failure`);
+    assert.doesNotMatch(smokeStep, /continue-on-error/, `${label} cannot swallow lifecycle failures`);
+    assert.doesNotMatch(smokeStep, /\|\|\s*true/, `${label} does not ignore the lifecycle status`);
+
+    const uploadStep = stepContaining(job, "Upload the Windows installer lifecycle logs on failure");
+    assert.match(
+      uploadStep,
+      /if: failure\(\) && steps\.windows-installer-lifecycle\.outcome == 'failure'/,
+      `${label} uploads logs only when the lifecycle step fails`,
+    );
+    assert.match(uploadStep, /uses: actions\/upload-artifact@[0-9a-f]{40} # v/, `${label} uses the pinned upload action`);
+    assert.match(uploadStep, new RegExp(`name: ${artifactName}`), `${label} names the failure log artifact`);
+    assert.match(uploadStep, /path: artifacts\/windows-installer-lifecycle/, `${label} uploads the lifecycle log directory`);
+    assert.match(uploadStep, /retention-days: 7/, `${label} keeps failure logs for 7 days`);
+    assert.match(uploadStep, /if-no-files-found: warn/, `${label} warns when no log file was written`);
+    assert.doesNotMatch(uploadStep, /continue-on-error/, `${label} does not swallow upload errors`);
+  }
+});
+
+test("the installer lifecycle script writes success and failure logs and preserves the installed smoke output", () => {
+  assert.match(lifecycle, /\[string\]\$LogDir = "artifacts\/windows-installer-lifecycle"/);
+  assert.match(lifecycle, /Initialize-LifecycleLogs -Directory \$LogDir/);
+  assert.match(lifecycle, /lifecycle\.log/);
+  assert.match(lifecycle, /summary\.txt/);
+  assert.match(lifecycle, /status=\$Status/);
+  assert.match(lifecycle, /installed-smoke-stdout\.txt/);
+  assert.match(lifecycle, /installed-smoke-stderr\.txt/);
+  assert.doesNotMatch(lifecycle, /Remove-Item -LiteralPath \$log/, "the installed smoke logs stay for the failure artifact");
+  assert.match(
+    lifecycle,
+    /Write-LifecycleLog "Silent installing \$installerLeaf"[\s\S]*?Assert-True \(\$installerProcess\.ExitCode -eq 0\)/,
+    "a nonzero silent install exit is a hard failure",
+  );
+  assert.match(
+    lifecycle,
+    /Write-LifecycleLog "Silent uninstalling"[\s\S]*?Assert-True \(\$uninstallerProcess\.ExitCode -eq 0\)/,
+    "a nonzero silent uninstall exit is a hard failure",
+  );
+  assert.match(lifecycle, /File association command for \.\$ext/);
+  assert.match(lifecycle, /File association icon for \.\$ext/);
+  assert.match(lifecycle, /Install directory still exists after silent uninstall/);
+  assert.match(lifecycle, /Start menu shortcut still exists after silent uninstall/);
+  assert.match(lifecycle, /Uninstall registry key still exists after silent uninstall/);
+  assert.match(lifecycle, /File association class registry key still exists after silent uninstall/);
+  assert.match(
+    lifecycle,
+    /Write-LifecycleLog \$message[\s\S]*?Write-Host "::error::\$message"[\s\S]*?Save-LifecycleSummary -Status "failed" -Error \$message[\s\S]*?return \$false/,
+    "the failure path records the error, writes the failed summary and returns false",
+  );
+  assert.match(
+    lifecycle,
+    /Write-LifecycleLog \$summary[\s\S]*?Save-LifecycleSummary -Status "passed"[\s\S]*?return \$true/,
+    "the success path writes the passed summary and returns true",
+  );
+});
+
+test("the Windows installer lifecycle stays off the push gate and refuses a missing listing tool", () => {
+  const pushGate = read(".github/workflows/ci.yml");
+  assert.doesNotMatch(
+    pushGate,
+    /smoke-windows-installer|windows-installer-lifecycle/,
+    "the push gate stays lightweight and does not run the installer lifecycle",
+  );
+  const verifyListing = stepContaining(jobNamed(ci, "verify-windows"), "Verify NSIS installer output");
+  assert.match(verifyListing, /^\s*\$ErrorActionPreference = 'Stop'$/m);
+  assert.match(verifyListing, /Get-Command 7z -ErrorAction SilentlyContinue/);
+  assert.match(verifyListing, /7z is required to inspect the NSIS installer contents/);
+  assert.match(verifyListing, /\$LASTEXITCODE -ne 0/);
+  const releaseListing = stepContaining(
+    jobNamed(release, "build-windows-release"),
+    "Verify the third-party notices and the PDF export font's license are inside the installer",
+  );
+  assert.match(releaseListing, /command -v 7z/);
+  assert.match(releaseListing, /7z failed to list the NSIS installer/);
 });
 
 test("the Authenticode gate has a one-line expectation and reports every checked file", () => {
@@ -275,4 +380,31 @@ test("the Windows GUI smoke reads the committed HWP fixture with the vendored en
   const text = await readDocumentText(fs.readFileSync(DEFAULT_FIXTURE));
   assert.match(text, /가 문단/);
   assert.equal(text.includes(EDIT_MARKER), false);
+});
+
+test("the Windows NSIS lifecycle hardening decision is recorded as PD-700", () => {
+  const policy = read("docs/policy-decisions.md");
+  const heading = "## PD-700: ";
+  const start = policy.indexOf(heading);
+  assert.ok(start >= 0, "PD-700 record exists");
+  const rest = policy.slice(start + heading.length);
+  const next = rest.search(/\n## PD-/);
+  const section = next < 0 ? policy.slice(start) : policy.slice(start, start + heading.length + next);
+  for (const token of [
+    "PD-700",
+    ".github/workflows/{ci-full,release,release-artifact-smoke}.yml",
+    "scripts/smoke-windows-installer.ps1",
+    "scripts/test-windows-ci.mjs",
+    "artifacts/windows-installer-lifecycle",
+    "consorsoffice-windows-installer-lifecycle-logs",
+    "continue-on-error",
+    "7z",
+    "ci.yml",
+    "호스팅",
+  ]) {
+    assert.ok(section.includes(token), `PD-700 mentions ${token}`);
+  }
+  const development = read("docs/DEVELOPMENT.md");
+  assert.match(development, /PD-700/);
+  assert.ok(development.includes("artifacts/windows-installer-lifecycle"));
 });

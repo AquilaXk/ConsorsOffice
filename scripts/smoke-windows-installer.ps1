@@ -2,11 +2,57 @@ param(
   [Parameter(Mandatory = $true)][string]$Installer,
   [string]$ConfigPath = "crates/consorsoffice-desktop/tauri.conf.json",
   [string]$ExpectedVersion = "",
+  [string]$LogDir = "artifacts/windows-installer-lifecycle",
   [int]$LaunchTimeoutSeconds = 90,
   [int]$UninstallTimeoutSeconds = 30
 )
 
 $ErrorActionPreference = "Stop"
+
+$script:lifecycleLogDir = $null
+$script:lifecycleLogPath = $null
+$script:lifecycleSummaryPath = $null
+$script:lifecycleInstaller = ""
+$script:lifecycleProduct = ""
+$script:lifecycleVersion = ""
+$script:lifecycleAssociations = 0
+
+function Initialize-LifecycleLogs {
+  param([string]$Directory)
+  $resolved = [System.IO.Path]::GetFullPath($Directory)
+  [void][System.IO.Directory]::CreateDirectory($resolved)
+  $script:lifecycleLogDir = $resolved
+  $script:lifecycleLogPath = Join-Path $resolved "lifecycle.log"
+  $script:lifecycleSummaryPath = Join-Path $resolved "summary.txt"
+  Set-Content -LiteralPath $script:lifecycleLogPath -Value "" -Encoding UTF8
+  Set-Content -LiteralPath $script:lifecycleSummaryPath -Value "" -Encoding UTF8
+  foreach ($name in @("installed-smoke-stdout.txt", "installed-smoke-stderr.txt")) {
+    Remove-Item -LiteralPath (Join-Path $resolved $name) -Force -ErrorAction SilentlyContinue
+  }
+}
+
+function Write-LifecycleLog {
+  param([string]$Message)
+  Write-Host $Message
+  if ($null -ne $script:lifecycleLogPath) {
+    try { Add-Content -LiteralPath $script:lifecycleLogPath -Value $Message -Encoding UTF8 } catch {}
+  }
+}
+
+function Save-LifecycleSummary {
+  param([string]$Status, [string]$Error = "")
+  if ($null -eq $script:lifecycleSummaryPath) { return }
+  $lines = @(
+    "status=$Status",
+    "installer=$($script:lifecycleInstaller)",
+    "product=$($script:lifecycleProduct)",
+    "version=$($script:lifecycleVersion)",
+    "file_associations=$($script:lifecycleAssociations)",
+    "log_dir=$($script:lifecycleLogDir)"
+  )
+  if (-not [string]::IsNullOrWhiteSpace($Error)) { $lines += "error=$Error" }
+  try { Set-Content -LiteralPath $script:lifecycleSummaryPath -Value ($lines -join [Environment]::NewLine) -Encoding UTF8 } catch {}
+}
 
 function Assert-True {
   param([bool]$Condition, [string]$Message)
@@ -46,6 +92,8 @@ function Wait-Until {
 }
 
 try {
+  Initialize-LifecycleLogs -Directory $LogDir
+  Write-LifecycleLog "Installer lifecycle smoke started: $(Get-Date -Format o)"
   Assert-True ([System.IO.File]::Exists($Installer)) "Installer not found: $Installer"
   Assert-True ([System.IO.File]::Exists($ConfigPath)) "Desktop configuration not found: $ConfigPath"
   $installerPath = [System.IO.Path]::GetFullPath($Installer)
@@ -56,6 +104,8 @@ try {
   Assert-True (-not [string]::IsNullOrWhiteSpace($productName)) "productName is missing from $ConfigPath"
   Assert-True (-not [string]::IsNullOrWhiteSpace($mainBinary)) "mainBinaryName is missing from $ConfigPath"
   Assert-True (-not [string]::IsNullOrWhiteSpace($identifier)) "identifier is missing from $ConfigPath"
+  $script:lifecycleInstaller = [System.IO.Path]::GetFileName($installerPath)
+  $script:lifecycleProduct = $productName
 
   $nsis = $config.bundle.windows.nsis
   $installMode = [string]$nsis.installMode
@@ -78,13 +128,14 @@ try {
   } elseif ($installerLeaf -match '^[A-Za-z0-9]+_(.+)_x64-setup\.exe$') {
     $expectedVersion = $Matches[1]
   }
+  if ($null -ne $expectedVersion) { $script:lifecycleVersion = $expectedVersion }
 
   Assert-True (-not (Test-Path -LiteralPath $installDir)) "Refusing to install: $installDir already exists before the silent install"
   Assert-True (-not (Test-RegistryKey $uninstallSubKey)) "Refusing to install: uninstall registry key already exists ($uninstallSubKey)"
   Assert-True (-not (Test-Path -LiteralPath $shortcutPath)) "Refusing to install: Start menu shortcut already exists ($shortcutPath)"
   Assert-True (-not (Test-Path -LiteralPath $desktopShortcutPath)) "Refusing to install: desktop shortcut already exists ($desktopShortcutPath)"
 
-  Write-Host "Silent installing $installerLeaf"
+  Write-LifecycleLog "Silent installing $installerLeaf"
   $installerProcess = Start-Process -FilePath $installerPath -ArgumentList @("/S") -Wait -PassThru
   Assert-True ($installerProcess.ExitCode -eq 0) "Silent installer exited with code $($installerProcess.ExitCode)"
 
@@ -107,6 +158,7 @@ try {
   Assert-True (Test-RegistryKey $uninstallSubKey) "Uninstall registry key is missing: $uninstallSubKey"
   $displayName = [string](Get-RegistryValue $uninstallSubKey "DisplayName")
   $displayVersion = [string](Get-RegistryValue $uninstallSubKey "DisplayVersion")
+  $script:lifecycleVersion = $displayVersion
   $installLocation = ([string](Get-RegistryValue $uninstallSubKey "InstallLocation")).Trim('"')
   $uninstallString = ([string](Get-RegistryValue $uninstallSubKey "UninstallString")).Trim('"')
   Assert-True ($displayName -eq $productName) "Uninstall DisplayName is '$displayName', expected '$productName'"
@@ -134,11 +186,12 @@ try {
     }
   }
   Assert-True ($associationCount -gt 0) "No file associations were found in $ConfigPath"
-  Write-Host "Verified $associationCount file associations from $ConfigPath"
+  $script:lifecycleAssociations = $associationCount
+  Write-LifecycleLog "Verified $associationCount file associations from $ConfigPath"
 
-  $smokeStdout = Join-Path $env:TEMP ("consorsoffice-installed-smoke-{0}.out" -f [guid]::NewGuid())
-  $smokeStderr = Join-Path $env:TEMP ("consorsoffice-installed-smoke-{0}.err" -f [guid]::NewGuid())
-  Write-Host "Launching installed executable with --smoke (timeout ${LaunchTimeoutSeconds}s)"
+  $smokeStdout = Join-Path $script:lifecycleLogDir "installed-smoke-stdout.txt"
+  $smokeStderr = Join-Path $script:lifecycleLogDir "installed-smoke-stderr.txt"
+  Write-LifecycleLog "Launching installed executable with --smoke (timeout ${LaunchTimeoutSeconds}s)"
   $appProcess = Start-Process -FilePath $exePath -ArgumentList @("--smoke") -PassThru -RedirectStandardOutput $smokeStdout -RedirectStandardError $smokeStderr
   $null = $appProcess.Handle
   $smokeExitCode = $null
@@ -158,12 +211,11 @@ try {
       Write-Host "::group::$(Split-Path -Leaf $log)"
       Get-Content -LiteralPath $log -ErrorAction SilentlyContinue
       Write-Host "::endgroup::"
-      Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
     }
   }
   Assert-True ($smokeExitCode -eq 0) "Installed executable --smoke exited with code $smokeExitCode"
 
-  Write-Host "Silent uninstalling"
+  Write-LifecycleLog "Silent uninstalling"
   $uninstallerProcess = Start-Process -FilePath $uninstallerPath -ArgumentList @("/S") -Wait -PassThru
   Assert-True ($uninstallerProcess.ExitCode -eq 0) "Silent uninstaller exited with code $($uninstallerProcess.ExitCode)"
 
@@ -200,19 +252,22 @@ try {
     if (Test-Path -LiteralPath $candidate) { $userDataLeftovers += $candidate }
   }
   if ($userDataLeftovers.Count -gt 0) {
-    Write-Host "User-data leftovers kept after uninstall (expected): $($userDataLeftovers -join ', ')"
+    Write-LifecycleLog "User-data leftovers kept after uninstall (expected): $($userDataLeftovers -join ', ')"
   } else {
-    Write-Host "No user-data leftovers after uninstall"
+    Write-LifecycleLog "No user-data leftovers after uninstall"
   }
 
   $summary = "Verified silent install, launch (--smoke), $associationCount file associations, and silent uninstall for $productName $displayVersion"
-  Write-Host $summary
+  Write-LifecycleLog $summary
+  Save-LifecycleSummary -Status "passed"
   if ($env:GITHUB_STEP_SUMMARY) {
     Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "- $summary"
   }
   return $true
 } catch {
   $message = "Windows installer lifecycle smoke failed: $($_.Exception.Message)"
+  Write-LifecycleLog $message
   Write-Host "::error::$message"
+  Save-LifecycleSummary -Status "failed" -Error $message
   return $false
 }

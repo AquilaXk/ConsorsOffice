@@ -135,18 +135,17 @@ pub fn refresh(app: &AppHandle) -> Result<(), String> {
         .map(|service| service.view())
         .filter(|view| view.supported)
         .map(|view| view.enabled);
-    native_menu::sync(
-        &menu,
-        &MenuView {
-            theme: state.theme,
-            disabled_mask: state.disabled_mask,
-            update_check,
-            toolbar_labels: state.toolbar_labels,
-            sheet_formula_bar: state.sheet_formula_bar,
-            sheet_headings: state.sheet_headings,
-        },
-    )
-    .map_err(|err| format!("메뉴를 갱신하지 못했습니다: {err}"))
+    let view = MenuView {
+        theme: state.theme,
+        disabled_mask: state.disabled_mask,
+        update_check,
+        toolbar_labels: state.toolbar_labels,
+        sheet_formula_bar: state.sheet_formula_bar,
+        sheet_headings: state.sheet_headings,
+    };
+    kinds
+        .sync(kind, &menu, &view)
+        .map_err(|err| format!("메뉴를 갱신하지 못했습니다: {err}"))
 }
 
 /// Shows the focused window's state on the bar; a failure is only logged (the bar is a convenience

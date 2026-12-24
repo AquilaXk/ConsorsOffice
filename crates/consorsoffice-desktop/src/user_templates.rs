@@ -18,6 +18,7 @@ use crate::save_verify::verify_document_bytes;
 use crate::shell_caller::ShellCaller;
 use crate::IpcError;
 use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::base64_codec;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -277,30 +278,6 @@ fn save_index(dir: &Path, entries: &[UserTemplateMeta]) -> Result<(), String> {
     Ok(())
 }
 
-fn encode_base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b0 = u32::from(chunk[0]);
-        let b1 = u32::from(chunk.get(1).copied().unwrap_or(0));
-        let b2 = u32::from(chunk.get(2).copied().unwrap_or(0));
-        let triple = (b0 << 16) | (b1 << 8) | b2;
-        out.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
-        out.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            TABLE[((triple >> 6) & 0x3f) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            TABLE[(triple & 0x3f) as usize] as char
-        } else {
-            '='
-        });
-    }
-    out
-}
-
 fn live_entries(dir: &Path, entries: Vec<UserTemplateMeta>) -> Vec<UserTemplateMeta> {
     let mut live = Vec::with_capacity(entries.len());
     for entry in entries {
@@ -470,7 +447,7 @@ pub fn read_in_dir(base_data_dir: &Path, raw_id: &str) -> Result<UserTemplatePay
         file_name: format!("{}.{format}", entry.name),
         name: entry.name,
         format: format.to_string(),
-        base64: encode_base64(&bytes),
+        base64: base64_codec::encode(&bytes),
     })
 }
 
@@ -595,12 +572,12 @@ mod tests {
         let bytes =
             UniversalFormatConverter::encode_rich(&sample_doc(text), DocumentFormat::Pages, None)
                 .unwrap();
-        encode_base64(&bytes)
+        base64_codec::encode(&bytes)
     }
 
     fn sample_dotx_b64(text: &str) -> String {
         let bytes = pack_dotx_rich(&sample_doc(text)).unwrap();
-        encode_base64(&bytes)
+        base64_codec::encode(&bytes)
     }
 
     #[test]
@@ -621,6 +598,7 @@ mod tests {
 
         let payload = read_in_dir(dir.path(), &saved_p.id).unwrap();
         assert_eq!(payload.file_name, "월간 보고서.template");
+        assert_eq!(payload.base64, pages_b64);
         let decoded = ConsorsOfficeIpcRouter::decode_base64(&payload.base64).unwrap();
         let read_back = UniversalFormatConverter::decode_rich(&decoded, Some("template")).unwrap();
         assert_eq!(read_back.format, DocumentFormat::Pages);
@@ -654,7 +632,13 @@ mod tests {
         for bad_fmt in ["exe", "docx", "pages", "sh", "../template"] {
             assert!(save_in_dir(dir.path(), "정상", bad_fmt, &valid_b64).is_err());
         }
-        assert!(save_in_dir(dir.path(), "깨짐", "template", &encode_base64(b"not a zip")).is_err());
+        assert!(save_in_dir(
+            dir.path(),
+            "깨짐",
+            "template",
+            &base64_codec::encode(b"not a zip")
+        )
+        .is_err());
         assert!(save_in_dir(dir.path(), "빈파일", "template", "").is_err());
         assert!(read_in_dir(dir.path(), "../etc/passwd").is_err());
         assert!(read_in_dir(dir.path(), "0123456789abcdef").is_err());

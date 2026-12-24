@@ -35,7 +35,10 @@
 //!   state of the bar follows the focused window ([`sync`], fed by `menu_state.rs`); the disabled
 //!   ids come from the page, which owns the module rules (`studioCommandApplies`).
 
-use std::{collections::HashMap, sync::Mutex};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+};
 
 use tauri::menu::{CheckMenuItem, CheckMenuItemBuilder, Menu, MenuItemBuilder, MenuItemKind};
 use tauri::{AppHandle, Manager, Runtime, Wry};
@@ -219,9 +222,21 @@ impl ItemMask {
     }
 }
 
+/// Lookup table from menu id to its index in [`ITEMS`], built once (`PD-744`).
+fn item_index_map() -> &'static HashMap<&'static str, usize> {
+    static MAP: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    MAP.get_or_init(|| {
+        ITEMS
+            .iter()
+            .enumerate()
+            .map(|(index, spec)| (spec.id, index))
+            .collect()
+    })
+}
+
 /// Index of a menu id in [`ITEMS`], if the id is one of ours.
 pub fn item_index(id: &str) -> Option<usize> {
-    ITEMS.iter().position(|spec| spec.id == id)
+    item_index_map().get(id).copied()
 }
 
 /// The page action of a menu id, if the id is one of ours.
@@ -409,24 +424,65 @@ pub fn for_each_item<R: Runtime>(
     walk(menu.items()?, visit)
 }
 
+/// What [`sync`] last wrote to one bar, so unchanged items skip the native calls (`PD-744`).
+#[derive(Default)]
+pub struct MenuSyncState {
+    applied: bool,
+    disabled_mask: ItemMask,
+    check_states: HashMap<String, (bool, bool)>,
+}
+
+impl MenuSyncState {
+    /// Whether a plain item's enabled state differs from the last applied mask (or nothing was applied yet).
+    fn needs_enabled_update(&self, index: usize, disabled: bool) -> bool {
+        !self.applied || self.disabled_mask.contains(index) != disabled
+    }
+}
+
 /// Shows `view` on the bar: grays out the unusable items and sets the marks of the check items.
-pub fn sync<R: Runtime>(menu: &Menu<R>, view: &MenuView) -> tauri::Result<()> {
+/// Items whose state matches `state` are skipped.
+pub fn sync<R: Runtime>(
+    menu: &Menu<R>,
+    view: &MenuView,
+    state: &mut MenuSyncState,
+) -> tauri::Result<()> {
     let mut failed = None;
     for_each_item(menu, &mut |item| {
         let id = item.id().as_ref();
         let result = match item {
-            MenuItemKind::Check(check) => check_state(id, view)
-                .map_or(Ok(()), |(checked, enabled)| {
-                    check.set_checked(checked).and(check.set_enabled(enabled))
-                }),
-            MenuItemKind::MenuItem(plain) => match item_index(id) {
-                Some(index) => plain.set_enabled(!view.disabled_mask.contains(index)),
-                None => Ok(()),
-            },
+            MenuItemKind::Check(check) => {
+                let Some(current) = check_state(id, view) else {
+                    return;
+                };
+                if state.check_states.get(id) == Some(&current) {
+                    return;
+                }
+                let result = check
+                    .set_checked(current.0)
+                    .and(check.set_enabled(current.1));
+                if result.is_ok() {
+                    state.check_states.insert(id.to_string(), current);
+                }
+                result
+            }
+            MenuItemKind::MenuItem(plain) => {
+                let Some(index) = item_index(id) else {
+                    return;
+                };
+                let disabled = view.disabled_mask.contains(index);
+                if !state.needs_enabled_update(index, disabled) {
+                    return;
+                }
+                plain.set_enabled(!disabled)
+            }
             _ => Ok(()),
         };
         failed = failed.take().or(result.err());
     })?;
+    if failed.is_none() {
+        state.disabled_mask = view.disabled_mask;
+        state.applied = true;
+    }
     failed.map_or(Ok(()), Err)
 }
 
@@ -435,6 +491,7 @@ pub fn sync<R: Runtime>(menu: &Menu<R>, view: &MenuView) -> tauri::Result<()> {
 pub struct KindMenus {
     menus: HashMap<MenuKind, Menu<Wry>>,
     shown: Mutex<MenuKind>,
+    sync_states: Mutex<HashMap<MenuKind, MenuSyncState>>,
 }
 
 impl KindMenus {
@@ -446,7 +503,17 @@ impl KindMenus {
         Ok(Self {
             menus,
             shown: Mutex::new(MenuKind::Doc),
+            sync_states: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Applies `view` to the bar of `kind`, skipping items whose state did not change since the last apply.
+    pub fn sync(&self, kind: MenuKind, menu: &Menu<Wry>, view: &MenuView) -> tauri::Result<()> {
+        let mut states = self
+            .sync_states
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        sync(menu, view, states.entry(kind).or_default())
     }
 
     fn menu(&self, kind: MenuKind) -> Menu<Wry> {

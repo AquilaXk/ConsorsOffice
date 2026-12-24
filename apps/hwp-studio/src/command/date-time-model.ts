@@ -9,6 +9,9 @@
 // The refresh only rewrites a code whose command is one of the base formats below; a command of another program is
 // left as saved.
 
+const WEEKDAYS_SHORT_ZH: readonly string[] = ['日', '一', '二', '三', '四', '五', '六'];
+const WEEKDAYS_SHORT_JA: readonly string[] = ['日', '月', '火', '水', '木', '金', '土'];
+
 export interface DateCountry {
   readonly id: string;
   readonly label: string;
@@ -75,7 +78,7 @@ export const DATE_COUNTRIES: readonly DateCountry[] = [
     label: '일본',
     formats: ['yyyy年M月d日', 'yyyy年M月d日 (ddd)', 'yyyy年M月d日 dddd', 'yyyy年MM月dd日 HH:mm'],
     weekdays: ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'],
-    weekdaysShort: ['日', '月', '火', '水', '木', '金', '土'],
+    weekdaysShort: WEEKDAYS_SHORT_JA,
     meridiem: ['午前', '午後'],
   },
   {
@@ -83,7 +86,7 @@ export const DATE_COUNTRIES: readonly DateCountry[] = [
     label: '중국',
     formats: ['yyyy年MM月dd日', 'yyyy年MM月dd日 dddd', 'yyyy-M-d', 'yyyy年M月d日 tt h:mm'],
     weekdays: ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'],
-    weekdaysShort: ['日', '一', '二', '三', '四', '五', '六'],
+    weekdaysShort: WEEKDAYS_SHORT_ZH,
     meridiem: ['上午', '下午'],
   },
   {
@@ -107,8 +110,6 @@ export const DATE_TEXT_MAX_CHARS = 128;
 // `dddZ` and `dddJ` write the short weekday in Chinese and Japanese characters whatever the country is (the official 한국
 // list has both); `P.M` writes A.M or P.M.
 const TOKEN = /yyyy|yy|MMMM|MM|M|dddd|dddZ|dddJ|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|tt|P\.M|'[^']*'|[\s\S]/gu;
-const WEEKDAYS_SHORT_ZH = ['日', '一', '二', '三', '四', '五', '六'];
-const WEEKDAYS_SHORT_JA = ['日', '月', '火', '水', '木', '金', '土'];
 const hasControlCharacter = (text: string): boolean => /\p{Cc}/u.test(text);
 
 export function findCountry(id: string): DateCountry {
@@ -192,15 +193,41 @@ export interface CodeFieldEngine {
  * rewritten only when its command is one of the base formats, a file name code only when its command is `$F`; the codes
  * of another program are left as saved. Returns how many codes changed.
  */
-export function refreshCodeFields(engine: CodeFieldEngine, now: Date = new Date(), fileName = ''): number {
-  let fields: FieldListEntry[];
+function parseFieldList(engine: CodeFieldEngine): FieldListEntry[] | null {
   try {
-    fields = JSON.parse(engine.getFieldList()) as FieldListEntry[];
+    return JSON.parse(engine.getFieldList()) as FieldListEntry[];
   } catch {
+    return null;
+  }
+}
+
+function isUsableFileName(fileName: unknown): fileName is string {
+  return typeof fileName === 'string'
+    && fileName !== ''
+    && [...fileName].length <= FILE_NAME_TEXT_MAX_CHARS
+    && !hasControlCharacter(fileName);
+}
+
+function commitFieldRewrites(
+  engine: CodeFieldEngine,
+  rewrites: [number, string][],
+  failureMessage: string,
+): number {
+  if (rewrites.length === 0) return 0;
+  try {
+    // One engine call for all of them: the engine reads the fields once and draws each paragraph and section once.
+    return (JSON.parse(engine.setCodeFieldTexts(JSON.stringify(rewrites))) as { changed?: number }).changed ?? 0;
+  } catch (err) {
+    console.warn(failureMessage, err);
     return 0;
   }
+}
+
+export function refreshCodeFields(engine: CodeFieldEngine, now: Date = new Date(), fileName = ''): number {
+  const fields = parseFieldList(engine);
+  if (fields === null) return 0;
   const rewrites: [number, string][] = [];
-  const nameFits = fileName !== '' && [...fileName].length <= FILE_NAME_TEXT_MAX_CHARS && !hasControlCharacter(fileName);
+  const nameFits = isUsableFileName(fileName);
   fields.forEach((field, index) => {
     if (rewrites.length >= DATE_REFRESH_MAX || field.cellField === true) return;
     let text: string;
@@ -210,14 +237,7 @@ export function refreshCodeFields(engine: CodeFieldEngine, now: Date = new Date(
     // The codes after the bound keep the text they were saved with: a document made of thousands of them must not slow the open.
     if (text !== field.value) rewrites.push([index, text]);
   });
-  if (rewrites.length === 0) return 0;
-  try {
-    // One engine call for all of them: the engine reads the fields once and draws each paragraph and section once.
-    return (JSON.parse(engine.setCodeFieldTexts(JSON.stringify(rewrites))) as { changed?: number }).changed ?? 0;
-  } catch (err) {
-    console.warn('[date-time] 날짜/시간·파일 이름 코드 갱신 실패:', err);
-    return 0;
-  }
+  return commitFieldRewrites(engine, rewrites, '[date-time] 날짜/시간·파일 이름 코드 갱신 실패:');
 }
 
 /**
@@ -226,33 +246,16 @@ export function refreshCodeFields(engine: CodeFieldEngine, now: Date = new Date(
  * `FILE_NAME_TEXT_MAX_CHARS` Fail-Closed bounds as `refreshCodeFields`.
  */
 export function refreshFileNameFields(engine: CodeFieldEngine, fileName: string): number {
-  if (
-    typeof fileName !== 'string'
-    || fileName === ''
-    || [...fileName].length > FILE_NAME_TEXT_MAX_CHARS
-    || hasControlCharacter(fileName)
-  ) {
-    return 0;
-  }
-  let fields: FieldListEntry[];
-  try {
-    fields = JSON.parse(engine.getFieldList()) as FieldListEntry[];
-  } catch {
-    return 0;
-  }
+  if (!isUsableFileName(fileName)) return 0;
+  const fields = parseFieldList(engine);
+  if (fields === null) return 0;
   const rewrites: [number, string][] = [];
   fields.forEach((field, index) => {
     if (rewrites.length >= DATE_REFRESH_MAX || field.cellField === true) return;
     if (field.fieldType !== 'path' || field.command !== FILE_NAME_COMMAND) return;
     if (fileName !== field.value) rewrites.push([index, fileName]);
   });
-  if (rewrites.length === 0) return 0;
-  try {
-    return (JSON.parse(engine.setCodeFieldTexts(JSON.stringify(rewrites))) as { changed?: number }).changed ?? 0;
-  } catch (err) {
-    console.warn('[file-name] 파일 이름 코드 갱신 실패:', err);
-    return 0;
-  }
+  return commitFieldRewrites(engine, rewrites, '[file-name] 파일 이름 코드 갱신 실패:');
 }
 
 /** The choice of the 날짜/시간 형식 dialog: the country and the base format that 날짜/시간 문자열 and 날짜/시간 코드 write. */

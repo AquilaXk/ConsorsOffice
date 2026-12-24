@@ -16,6 +16,28 @@ const GROUPS: &[&str] = &[
 ];
 
 #[test]
+fn item_index_looks_up_the_table_position() {
+    for (index, spec) in ITEMS.iter().enumerate() {
+        assert_eq!(item_index(spec.id), Some(index), "{}", spec.id);
+    }
+    assert_eq!(item_index("nope"), None);
+}
+
+#[test]
+fn menu_sync_state_skips_mask_bits_that_did_not_change() {
+    let mut state = MenuSyncState::default();
+    assert!(state.needs_enabled_update(3, true));
+    let mut mask = ItemMask::default();
+    mask.insert(3);
+    state.disabled_mask = mask;
+    state.applied = true;
+    assert!(!state.needs_enabled_update(3, true));
+    assert!(state.needs_enabled_update(3, false));
+    assert!(!state.needs_enabled_update(4, false));
+    assert!(state.needs_enabled_update(4, true));
+}
+
+#[test]
 fn ids_are_unique_and_shaped_like_group_colon_name() {
     let mut seen = std::collections::HashSet::new();
     for spec in ITEMS {

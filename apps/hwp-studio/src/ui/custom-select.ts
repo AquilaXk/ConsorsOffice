@@ -21,13 +21,27 @@ const SELECT_SELECTOR = [
 
 const OBSERVED_BODIES = new WeakSet<Node>();
 
+const preventDefault = (event: Event): void => {
+  event.preventDefault();
+};
+
+function notifyChange(select: HTMLSelectElement, sync: () => void): void {
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  sync();
+}
+
+function setRowSelected(row: HTMLElement, selected: boolean): void {
+  row.classList.toggle('selected', selected);
+  row.setAttribute('aria-selected', String(selected));
+}
+
 function observeDynamicSelects(doc: Document): void {
   const body = doc.body;
   if (!body || OBSERVED_BODIES.has(body) || typeof MutationObserver !== 'function') return;
   OBSERVED_BODIES.add(body);
   const bodyObserver = new MutationObserver((records) => {
     for (const record of records) {
-      for (const node of Array.from(record.addedNodes)) {
+      for (const node of record.addedNodes) {
         if (node instanceof HTMLSelectElement && node.matches(SELECT_SELECTOR)) {
           enhanceCustomSelect(node);
         } else if (node instanceof Element || node instanceof DocumentFragment) {
@@ -100,8 +114,7 @@ function enhanceCustomSelect(select: HTMLSelectElement): void {
     select.value = option.value;
     popup.close();
     trigger.focus();
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    sync();
+    notifyChange(select, sync);
   };
 
   const optionRows = new Map<string, HTMLElement>();
@@ -120,21 +133,20 @@ function enhanceCustomSelect(select: HTMLSelectElement): void {
     sizer.replaceChildren();
     optionRows.clear();
     selectedRow = null;
-    const children = Array.from(select.children);
-    for (const child of children) {
+    for (const child of select.children) {
       if (child instanceof HTMLOptGroupElement) {
         const groupLabel = document.createElement('div');
         groupLabel.className = 'custom-select-group';
         groupLabel.textContent = child.label;
         menu.appendChild(groupLabel);
-        Array.from(child.children)
-          .filter((item): item is HTMLOptionElement => item instanceof HTMLOptionElement)
-          .forEach(appendRow);
+        for (const item of child.children) {
+          if (item instanceof HTMLOptionElement) appendRow(item);
+        }
       } else if (child instanceof HTMLOptionElement) {
         appendRow(child);
       }
     }
-    for (const option of Array.from(select.options)) {
+    for (const option of select.options) {
       const span = document.createElement('span');
       span.textContent = option.textContent?.trim() ?? '';
       sizer.appendChild(span);
@@ -152,20 +164,12 @@ function enhanceCustomSelect(select: HTMLSelectElement): void {
     if (label) trigger.setAttribute('aria-label', `${label}: ${value.textContent}`);
 
     const nextRow = optionRows.get(select.value) ?? null;
-    if (selectedRow && selectedRow !== nextRow) {
-      selectedRow.classList.remove('selected');
-      selectedRow.setAttribute('aria-selected', 'false');
-    }
-    if (nextRow) {
-      nextRow.classList.add('selected');
-      nextRow.setAttribute('aria-selected', 'true');
-    }
+    if (selectedRow && selectedRow !== nextRow) setRowSelected(selectedRow, false);
+    if (nextRow) setRowSelected(nextRow, true);
     selectedRow = nextRow;
   };
 
-  trigger.addEventListener('mousedown', (event) => {
-    event.preventDefault();
-  });
+  trigger.addEventListener('mousedown', preventDefault);
   trigger.addEventListener('click', () => {
     sync();
     popup.toggle();
@@ -186,13 +190,15 @@ function enhanceCustomSelect(select: HTMLSelectElement): void {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       const delta = event.key === 'ArrowDown' ? 1 : -1;
       if (menu.contains(event.target as Node)) {
-        const rows = Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).filter(row => !row.disabled);
+        const rows: HTMLButtonElement[] = [];
+        for (const row of menu.querySelectorAll<HTMLButtonElement>('button')) {
+          if (!row.disabled) rows.push(row);
+        }
         const index = rows.indexOf(event.target as HTMLButtonElement);
         rows[(index + delta + rows.length) % rows.length]?.focus();
       } else {
         stepSelection(select, delta);
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        sync();
+        notifyChange(select, sync);
       }
       event.preventDefault();
     }
@@ -218,21 +224,19 @@ function createOptionRow(option: HTMLOptionElement, commit: (option: HTMLOptionE
   row.textContent = option.textContent ?? '';
   row.disabled = option.disabled;
   row.setAttribute('role', 'option');
-  row.addEventListener('mousedown', (event) => {
-    event.preventDefault();
-  });
+  row.addEventListener('mousedown', preventDefault);
   row.addEventListener('click', () => commit(option));
   return row;
 }
 
 function stepSelection(select: HTMLSelectElement, delta: number): void {
-  const options = Array.from(select.options);
-  if (options.length === 0) return;
+  const count = select.options.length;
+  if (count === 0) return;
 
   let index = select.selectedIndex;
-  for (let i = 0; i < options.length; i++) {
-    index = (index + delta + options.length) % options.length;
-    if (!options[index].disabled) {
+  for (let i = 0; i < count; i++) {
+    index = (index + delta + count) % count;
+    if (!select.options[index].disabled) {
       select.selectedIndex = index;
       return;
     }

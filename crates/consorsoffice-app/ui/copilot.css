@@ -1254,11 +1254,17 @@
   white-space: nowrap;
 }
 
-/* 패널 쉐브론: 16px 선형 아이콘(opacity 0.5). 앱 크롬의 10px `.eo-chevron` 마스크와 분리한다. */
+/* 패널 쉐브론: 선형 chevron-down을 md 16px 토큰으로 그린다(opacity 0.5). 앱 크롬의 sm 12px `.eo-chevron`과 크기 토큰만 공유한다. */
 .eo-copilot-caret {
   display: inline-flex;
   flex: none;
   opacity: var(--copilot-chevron-opacity);
+}
+
+.eo-copilot-caret .eo-icon,
+.eo-copilot-steps-caret .eo-icon {
+  width: var(--chevron-glyph-md);
+  height: var(--chevron-glyph-md);
 }
 
 /* 전송·중지 단추(원본 aui-composer-send/cancel: size-7 rounded-full, Button default = bg-primary hover:bg-primary/80) */

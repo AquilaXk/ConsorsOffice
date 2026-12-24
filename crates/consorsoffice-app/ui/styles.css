@@ -692,10 +692,10 @@ select:focus-visible,
 .sheet-shape-math math { font-size: inherit; color: inherit; }
 /* Auto filter (PD-198): the header cells of the range carry the drop-down button; the press is read in sheet-filter-ui.js. */
 .sheet-grid td.filter-head { position: relative; padding-right: 26px; }
-/* 18px: the combo box arrow cell (10px chevron, 7px end padding, 1px frame) and press room; the whole corner of the cell is the target. */
+/* 18px: the combo box arrow cell (12px chevron, 7px end padding, 1px frame) and press room; the whole corner of the cell is the target. */
 .sheet-grid td.filter-head::after, .sheet-grid td.totals-cell.selected-cell::after { content: ""; position: absolute; right: 3px; bottom: 2px; width: 18px; height: 18px; box-sizing: border-box; border: 1px solid var(--ui-border); border-radius: 0; background: var(--ui-surface); cursor: pointer; }
-/* The chevron of that button (PD-377, toolbar.css `.eo-chevron`) is the `::before`, above the button's frame. */
-.sheet-grid td.filter-head::before, .sheet-grid td.totals-cell.selected-cell::before { content: ""; position: absolute; z-index: 1; right: 3px; bottom: 2px; width: 18px; height: 18px; background-color: var(--ui-text); -webkit-mask: var(--chevron-down-mask) center / var(--chevron-size) no-repeat; mask: var(--chevron-down-mask) center / var(--chevron-size) no-repeat; pointer-events: none; }
+/* The filter cell's exception: an 18x18 button centred on the linear sm chevron (`::before` sits above the frame). */
+.sheet-grid td.filter-head::before, .sheet-grid td.totals-cell.selected-cell::before { content: ""; position: absolute; z-index: 1; right: 3px; bottom: 2px; width: 18px; height: 18px; background-color: var(--ui-text); -webkit-mask: var(--chevron-linear-down) center / var(--chevron-glyph-sm) var(--chevron-glyph-sm) no-repeat; mask: var(--chevron-linear-down) center / var(--chevron-glyph-sm) var(--chevron-glyph-sm) no-repeat; pointer-events: none; }
 /* Totals row (PD-232): the selected cell shows the arrow of its function list (same button), the press is read in sheet-table-totals.js. */
 .sheet-grid td.totals-cell.selected-cell { position: relative; padding-right: 22px; }
 /* A column with a condition is a filled button, whether or not its cell is selected. */

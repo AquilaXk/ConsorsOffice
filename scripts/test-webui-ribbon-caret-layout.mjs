@@ -5,8 +5,8 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { switchModule } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// Ribbon caret separation: compact 5x3 carets beside the icon/label, 7x4 carets centred below
-// 74px ribbon button labels, and the matching icon sizes measured from the reference window.
+// Ribbon caret separation: one linear chevron glyph at sm 12px in the ribbon and boxes, md 16px in
+// panels and menus, with the three named placement exceptions and the matching icon sizes.
 
 const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const readUi = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
@@ -17,23 +17,25 @@ async function openModule(module) {
   return harness;
 }
 
-test("리본 캐럿 CSS: 5x3·7x4 채움 삼각형 마스크와 아이콘/라벨 옆 분리 배치를 쓴다", () => {
-  const toolbar = readUi("toolbar.css");
-  assert.match(toolbar, /viewBox='0 0 10 6'[^"]*M0 0H10L5 6Z/);
-  assert.match(toolbar, /center \/ 5px 3px no-repeat/);
+test("리본 캐럿 CSS: 선형 chevron 글리프와 sm 12px·md 16px 두 토큰만 쓰고 세 위치 예외 밖으로 밀지 않는다", () => {
   const shell = readUi("shell.css");
   const tokens = readUi("tokens.css");
-  assert.match(tokens, /--ribbon-caret-small-width:\s*5px;/);
-  assert.match(tokens, /--ribbon-caret-small-height:\s*3px;/);
-  assert.match(tokens, /--ribbon-caret-large-width:\s*7px;/);
-  assert.match(tokens, /--ribbon-caret-large-height:\s*4px;/);
-  assert.match(shell, /\.eo-ribbon-caret \.eo-chevron,\s*\.eo-ribbon-btn-caret \.eo-chevron,\s*\.eo-home-inline-caret \.eo-chevron \{ width: var\(--ribbon-caret-small-width\); height: var\(--ribbon-caret-small-height\);/);
-  assert.match(shell, /#eo-ribbon-tab-body \.eo-ribbon-btn-caret \.eo-chevron,\s*#eo-ribbon-tab-body \.eo-ribbon-caret \.eo-chevron,\s*#app\[data-eo-ribbon-chrome="true"\] \.eo-home-btn > \.eo-ribbon-caret \.eo-chevron \{ width: var\(--ribbon-caret-large-width\); height: var\(--ribbon-caret-large-height\);/);
+  assert.match(tokens, /--chevron-glyph-sm:\s*12px;/);
+  assert.match(tokens, /--chevron-glyph-md:\s*16px;/);
+  for (const old of ["--ribbon-caret-size", "--ribbon-caret-small-width", "--ribbon-caret-small-height", "--ribbon-caret-large-width", "--ribbon-caret-large-height", "--ribbon-home-doc-caret-size"]) {
+    assert.equal(tokens.includes(old + ":"), false, `${old} is replaced by the two chevron-glyph tokens`);
+  }
+  assert.match(shell, /--chevron-linear-down: url\("data:image\/svg\+xml,[^"]*viewBox='0 0 24 24'[^"]*M5\.5 9L12 15\.5L18\.5 9/);
+  assert.match(shell, /--chevron-linear-up: url\("data:image\/svg\+xml,[^"]*viewBox='0 0 24 24'[^"]*M5\.5 15L12 8\.5L18\.5 15/);
+  assert.match(shell, /--chevron-linear-right: url\("data:image\/svg\+xml,[^"]*viewBox='0 0 24 24'[^"]*M9 5\.5L15\.5 12L9 18\.5/);
+  assert.match(shell, /\.eo-ribbon-caret \.eo-chevron,\s*\.eo-ribbon-btn-caret \.eo-chevron,[\s\S]*?\.sb-color-arrow \.eo-chevron \{\s*width: var\(--chevron-glyph-sm\);\s*height: var\(--chevron-glyph-sm\);/);
+  assert.match(shell, /\.eo-ribbon-btn-caret,\s*\.eo-ribbon-caret \{ position: absolute; right: var\(--space-1\); bottom: var\(--space-1\); \}/);
   assert.match(shell, /#eo-ribbon-tab-body \.eo-ribbon-btn > \.eo-ribbon-btn-caret,\s*#eo-ribbon-tab-body \.eo-ribbon-btn > \.eo-ribbon-caret,\s*#app\[data-eo-ribbon-chrome="true"\] \.eo-home-btn > \.eo-ribbon-caret \{[^}]*position: static;[^}]*margin: var\(--space-2\) 0 0;/);
-  assert.match(shell, /#eo-ribbon-tab-body \.eo-ribbon-btn-multiline > \.eo-ribbon-btn-caret,[\s\S]*?\.eo-home-btn-multiline > \.eo-ribbon-caret \{ margin-top: -1px; \}/);
   assert.match(shell, /\.eo-home-icon-btn:has\(> \.eo-ribbon-caret\) \{ flex-direction: row; gap: var\(--space-1\); \}/);
   assert.match(shell, /\.eo-home-sheet-font \.eo-home-format-btn:has\(> \.eo-ribbon-caret\),[\s\S]*?\.eo-home-sheet-icon-btn:has\(> \.eo-ribbon-caret\) \{[^}]*min-width: 27px;[^}]*gap: var\(--space-2\);/);
-  assert.match(shell, /\.eo-style-gallery-scroll-bar \{ width: var\(--ribbon-caret-large-width\); height: 1px; background: currentColor; \}/);
+  assert.match(shell, /\.eo-style-gallery-scroll-bar \{ width: var\(--chevron-glyph-sm\); height: 1px; background: currentColor; \}/);
+  assert.equal(shell.includes("eo-home-strip-arrow"), false, "the border triangle is replaced by the shared chevron");
+  assert.equal(/--ribbon-caret|5px 3px|7px 4px|scale\(0\.75\)/.test(shell), false, "no old tuple or scale shrink remains");
 });
 
 test("DOC·PAGES 홈: 색 단추에 겹치는 캐럿을 붙이지 않고 분리 화살표와 아이콘 옆 캐럿만 둔다", async () => {

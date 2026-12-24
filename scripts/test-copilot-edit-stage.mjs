@@ -3,7 +3,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadPerformParts, loadUiModule } from "./test-support/load-ui-module.mjs";
 
-// PD-764: the 3-stage edit contract of the existing PD-534 presentation. A completed animation writes the same
+// PD-768: the 3-stage edit contract of the existing PD-534 presentation. A completed animation writes the same
 // operations as reduced motion and restores the temporary DOM; a stop or an error cleans up the overlay,
 // the listeners and the temporary text at once.
 

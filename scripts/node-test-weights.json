@@ -73,6 +73,7 @@
   "test-docs-meta-contract.mjs": 1,
   "test-docs-site-contract.mjs": 1,
   "test-drop-suppressed-sarif.mjs": 1,
+  "test-encryption-password-contract.mjs": 1,
   "test-env-vars-contract.mjs": 1,
   "test-error-handling-contract.mjs": 1,
   "test-file-size-limits.mjs": 1,

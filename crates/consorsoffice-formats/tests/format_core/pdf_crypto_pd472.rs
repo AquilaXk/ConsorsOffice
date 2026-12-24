@@ -109,6 +109,12 @@ fn hostile_pdf_encryption_inputs_and_legacy_algorithms_fail_closed() {
         encrypt_pdf_aes256(&plain, &huge_pw),
         Err(ConsorsOfficeError::InvalidArgument(_))
     ));
+    for control_pw in ["line\nbreak", "nul\0byte", "tab\tchar"] {
+        assert!(matches!(
+            encrypt_pdf_aes256(&plain, control_pw),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+    }
 
     let encrypted = encrypt_pdf_aes256(&plain, "Valid#2026").expect("encrypt");
     assert!(matches!(

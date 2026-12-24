@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use crate::convert_hwp::{write_hwp, written_compatibility, ShellWriters};
 use crate::convert_password::{
     accepts_loss, encrypt_for_format, format_supports_open_password, open_password,
-    password_lost_with_open_password, REFUSED_PASSWORD_LOSS,
+    password_lost_with_open_password, save_password, REFUSED_PASSWORD_LOSS,
 };
 use crate::convert_structured::{
     encode_structured, encode_target, parse_structured_content, StructuredContent,
@@ -358,7 +358,9 @@ impl ConsorsOfficeIpcRouter {
             ));
         }
         let accept_loss = accepts_loss(&entries)?;
-        let open_pw_owned = open_password(&entries)?.map(ToString::to_string);
+        let save_pw = save_password(&entries)?;
+        let open_pw = open_password(&entries)?;
+        let open_pw_owned = save_pw.or(open_pw).map(ToString::to_string);
         let for_save = matches!(
             StrictJsonValue::get_field(&entries, "forSave"),
             Some(StrictJsonValue::Bool(true))

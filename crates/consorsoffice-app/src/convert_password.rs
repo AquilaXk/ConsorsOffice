@@ -46,6 +46,11 @@ fn optional_bounded_password<'a>(
             consorsoffice_formats::ooxml_crypto::MAX_PASSWORD_BYTES
         )));
     }
+    if pw.chars().any(char::is_control) {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "암호에 제어 문자를 포함할 수 없습니다.".to_string(),
+        ));
+    }
     Ok(Some(pw))
 }
 
@@ -209,9 +214,56 @@ pub(crate) fn password_lost(content: &StructuredContent, format: DocumentFormat)
 #[cfg(test)]
 mod tests {
     use crate::ConsorsOfficeIpcRouter;
+    use consorsoffice_formats::encrypted_container::is_ole2_offcrypto_encrypted;
     use consorsoffice_formats::{
-        base64_codec, DocumentFormat, UniversalDocumentModel, UniversalFormatConverter,
+        base64_codec, decrypt_ooxml, ConsorsOfficeError, DocumentFormat, StrictJsonValue,
+        UniversalDocumentModel, UniversalFormatConverter,
     };
+
+    #[test]
+    fn structured_save_password_encrypts_ooxml_and_rejects_loss_and_control_characters() {
+        let payload = r#"{"sourceFormat":"docx","targetFormat":"docx","forSave":true,"title":"기밀","savePassword":"Structure#2026","blocks":[{"type":"paragraph","runs":[{"text":"구조화 암호 본문"}]}]}"#;
+        let raw = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload)
+            .expect("structured encrypted save");
+        let parsed = StrictJsonValue::parse(&raw).expect("response json");
+        let StrictJsonValue::Object(entries) = parsed else {
+            panic!("expected response object");
+        };
+        let b64 = entries
+            .iter()
+            .find(|(key, _)| key == "convertedBase64")
+            .and_then(|(_, value)| value.as_str())
+            .expect("convertedBase64");
+        let bytes = base64_codec::decode(b64).expect("base64");
+        assert!(is_ole2_offcrypto_encrypted(&bytes));
+        let plain = decrypt_ooxml(&bytes, "Structure#2026").expect("decrypt structured save");
+        assert!(plain.starts_with(b"PK\x03\x04"));
+        assert!(matches!(
+            decrypt_ooxml(&bytes, "Wrong#2026"),
+            Err(ConsorsOfficeError::WrongPassword)
+        ));
+
+        let odt_payload = payload.replace("\"targetFormat\":\"docx\"", "\"targetFormat\":\"odt\"");
+        let refused = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &odt_payload)
+            .expect("refusal response");
+        assert!(
+            refused.contains("\"refused\":\"passwordLoss\""),
+            "{refused}"
+        );
+
+        let control_save = payload.replace("Structure#2026", "bad\\u0007pw");
+        assert!(
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &control_save).is_err(),
+            "structured savePassword control characters must fail closed"
+        );
+        let decode_control = format!(
+            r#"{{"action":"decode","fileName":"a.docx","sourceBase64":"{b64}","openPassword":"bad\u0000pw"}}"#
+        );
+        assert!(
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &decode_control).is_err(),
+            "openPassword control characters must fail closed"
+        );
+    }
 
     #[test]
     fn convert_action_refuses_dropping_save_password_on_non_ooxml_target_and_rejects_oversized() {

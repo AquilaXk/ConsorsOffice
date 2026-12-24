@@ -6,11 +6,19 @@
   // IPC `convert_document_format` / `pdf_edit_save` requests as `openPassword`.
   const MAX_PASSWORD_BYTES = 1024;
   const SUPPORTED_MODULES = new Set(["DOC", "SHEET", "SLIDE", "PDF"]);
+  const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
   const encoder = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const passwords = Object.create(null);
 
   const utf8Bytes = (s) => (encoder ? encoder.encode(s).length : s.length * 3);
   const normalizeMod = (mod) => (SUPPORTED_MODULES.has(mod) ? mod : "");
+
+  function passwordProblem(pw) {
+    if (!pw) return "암호를 입력하세요.";
+    if (CONTROL_CHARACTERS.test(pw)) return "암호에 제어 문자를 포함할 수 없습니다.";
+    if (utf8Bytes(pw) > MAX_PASSWORD_BYTES) return "암호 길이가 허용 한도를 초과했습니다.";
+    return "";
+  }
 
   function getForModule(mod) {
     const key = normalizeMod(mod);
@@ -20,10 +28,8 @@
   function setForModule(mod, pw) {
     const key = normalizeMod(mod);
     if (!key) return;
-    if (typeof pw === "string" && pw.length > 0 && utf8Bytes(pw) <= MAX_PASSWORD_BYTES) {
+    if (typeof pw === "string" && !passwordProblem(pw)) {
       passwords[key] = pw;
-    } else {
-      delete passwords[key];
     }
   }
 
@@ -65,12 +71,9 @@
       const mod = activeEncryptEnv.module;
       const pw = String(doc.getElementById("office-pwd-input")?.value ?? "");
       const confirmPw = String(doc.getElementById("office-pwd-confirm")?.value ?? "");
-      if (!pw) {
-        kit.note("office-pwd-status", "암호를 입력하세요.");
-        return;
-      }
-      if (utf8Bytes(pw) > MAX_PASSWORD_BYTES) {
-        kit.note("office-pwd-status", "암호 길이가 허용 한도를 초과했습니다.");
+      const problem = passwordProblem(pw);
+      if (problem) {
+        kit.note("office-pwd-status", problem);
         return;
       }
       if (pw !== confirmPw) {
@@ -139,9 +142,10 @@
     const submit = () => {
       if (!pendingOpenResolve) return;
       const pw = String(doc.getElementById("office-open-pwd-input")?.value ?? "");
-      if (!pw) {
+      const problem = passwordProblem(pw);
+      if (problem) {
         const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
-        kit.note("office-open-pwd-status", "암호를 입력하세요.");
+        kit.note("office-open-pwd-status", problem);
         return;
       }
       finishOpenPrompt(doc, pw);
@@ -169,6 +173,11 @@
   function promptOpenPassword(doc, statusMsg) {
     const dlg = doc?.getElementById?.("office-open-password-dialog");
     if (!dlg) return Promise.resolve(null);
+    if (pendingOpenResolve) {
+      const previous = pendingOpenResolve;
+      pendingOpenResolve = null;
+      previous(null);
+    }
     bindOpenDialog(doc);
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
     clearInputs(doc, ["office-open-pwd-input"]);
@@ -183,6 +192,7 @@
   async function decodeWithPassword(doc, invokeIpc, baseRequest, options) {
     const req = { ...baseRequest };
     let usedPassword = typeof options?.openPassword === "string" && options.openPassword ? options.openPassword : "";
+    if (usedPassword && passwordProblem(usedPassword)) usedPassword = "";
     if (usedPassword) req.openPassword = usedPassword;
     let res = await invokeIpc("convert_document_format", JSON.stringify(req));
     while (res?.status === "PASSWORD_REQUIRED" || res?.status === "WRONG_PASSWORD") {
@@ -194,6 +204,9 @@
         return { res: { status: "CANCELLED" }, usedPassword: "" };
       }
       usedPassword = String(pw);
+      if (passwordProblem(usedPassword)) {
+        return { res: { status: "CANCELLED" }, usedPassword: "" };
+      }
       res = await invokeIpc("convert_document_format", JSON.stringify({ ...baseRequest, openPassword: usedPassword }));
     }
     return { res, usedPassword };

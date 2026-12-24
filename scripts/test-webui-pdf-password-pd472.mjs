@@ -62,6 +62,29 @@ test("PDF module enables doc-encrypt menu, sets in-memory openPassword and sends
   assert.equal(calls[1].op, "save");
   assert.equal(calls[1].openPassword, "PdfUiSecret#1", "PDF openPassword is forwarded to pdf_edit_save");
 
-  pwdApi.clearForModule("PDF");
+  pwdApi.setForModule("PDF", "");
+  pwdApi.setForModule("PDF", "bad\npass");
+  assert.equal(pwdApi.getForModule("PDF"), "PdfUiSecret#1", "invalid PDF password input keeps the existing password");
+
+  pwdApi.openEncryptDialog({ document: h.document, module: "PDF" });
+  byId(h, "office-pwd-input").value = "bad\npass";
+  byId(h, "office-pwd-confirm").value = "bad\npass";
+  h.userClick(byId(h, "btn-office-pwd-ok"));
+  assert.equal(byId(h, "office-password-dialog").open, true);
+  assert.match(byId(h, "office-pwd-status").textContent, /제어 문자/);
+  assert.equal(pwdApi.getForModule("PDF"), "PdfUiSecret#1");
+
+  byId(h, "office-pwd-input").value = "PdfUiSecret#2";
+  byId(h, "office-pwd-confirm").value = "PdfUiSecret#2";
+  h.userClick(byId(h, "btn-office-pwd-ok"));
+  assert.equal(byId(h, "office-password-dialog").open, false);
+  assert.equal(pwdApi.getForModule("PDF"), "PdfUiSecret#2", "setting again replaces the PDF password");
+  await pdfEdit.save("out2.pdf");
+  assert.equal(calls.at(-1).openPassword, "PdfUiSecret#2");
+
+  pwdApi.openEncryptDialog({ document: h.document, module: "PDF" });
+  h.userClick(byId(h, "btn-office-pwd-clear"));
   assert.equal(pwdApi.getForModule("PDF"), "");
+  await pdfEdit.save("out3.pdf");
+  assert.equal(calls.at(-1).openPassword, "", "cleared PDF password saves without an open password");
 });

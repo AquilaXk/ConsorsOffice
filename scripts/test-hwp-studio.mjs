@@ -622,6 +622,23 @@ test("cancelling the dialog cancels the open without trying a password", async (
   await assert.rejects(flow.open(new Uint8Array(1), "a.hwp"), (error) => error.name === "DocumentOpenCancelledError");
 });
 
+test("empty and control-character HWP open passwords are rejected before the engine sees them", async () => {
+  const messages = [];
+  const answers = ["", "bad\npass", "good-pass"];
+  const attempts = [];
+  const flow = await createOpenFlow({
+    loadDocument: needsPassword,
+    loadDocumentWithPassword: (_data, password) => attempts.push(password),
+    dialog: async (_name, message) => {
+      messages.push(message);
+      return answers.shift();
+    },
+  });
+  assert.deepEqual(await flow.open(new Uint8Array(1), "a.hwp"), { pageCount: 1 });
+  assert.deepEqual(attempts, ["good-pass"]);
+  assert.deepEqual(messages, [undefined, "암호를 입력하세요.", "암호에 제어 문자를 포함할 수 없습니다."]);
+});
+
 test("unsupported encryption, DRM and corrupt data end with fixed Korean errors that never echo the password", async () => {
   const cases = [
     ["지원하지 않는 암호화 방식 (AES)", /지원하지 않는 암호화 방식의 문서입니다/],

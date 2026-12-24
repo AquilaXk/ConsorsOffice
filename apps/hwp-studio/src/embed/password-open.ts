@@ -54,6 +54,16 @@ async function openPasswordProtectedDocument(wasm: WasmBridge, data: Uint8Array,
   while (true) {
     let password = await showHwpPasswordDialog(fileName, retryMessage);
     if (password === null) throw new DocumentOpenCancelledError();
+    if (password.length === 0) {
+      password = '';
+      retryMessage = '암호를 입력하세요.';
+      continue;
+    }
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(password)) {
+      password = '';
+      retryMessage = '암호에 제어 문자를 포함할 수 없습니다.';
+      continue;
+    }
 
     try {
       wasm.loadDocumentWithPassword(data, password, fileName);

@@ -124,6 +124,12 @@ fn hostile_offcrypto_inputs_fail_closed() {
         encrypt_ooxml_agile(&zip, &"a".repeat(2_000)),
         Err(ConsorsOfficeError::InvalidArgument(_))
     ));
+    for control_pw in ["line\nbreak", "nul\0byte", "tab\tchar"] {
+        assert!(matches!(
+            encrypt_ooxml_agile(&zip, control_pw),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+    }
 
     // XXE DTD inside EncryptionInfo rejected
     let xxe_xml = concat!(

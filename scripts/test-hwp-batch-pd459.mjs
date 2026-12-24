@@ -367,13 +367,33 @@ test("문서 암호 변경 및 해제: the new password writes the HWP and HWPX,
   const change = (next, confirm = next, current = "now-pass") => ({ kind: "change", current, next, confirm });
   assert.equal(checkPasswordChange(change("12345"), "now-pass"), null);
   assert.equal(checkPasswordChange(change("1".repeat(44)), "now-pass"), null);
-  for (const [request, held] of [[change("1234"), "now-pass"], [change("1".repeat(45)), "now-pass"], [change("12345", "12346"), "now-pass"], [change("12345", "12345", "other"), "now-pass"], [change("12345", "12345", null), "now-pass"]]) {
+  for (const [request, held] of [[change("1234"), "now-pass"], [change("1".repeat(45)), "now-pass"], [change("12345", "12346"), "now-pass"], [change("12345", "12345", "other"), "now-pass"], [change("12345", "12345", null), "now-pass"], [change("abc\ndef"), "now-pass"], [change("abc\u0000def"), "now-pass"]]) {
     const message = checkPasswordChange(request, held);
     assert.equal(typeof message, "string");
-    assert.ok(!message.includes("now-pass") && !message.includes("12345") && !message.includes("other"), message);
+    assert.ok(!message.includes("now-pass") && !message.includes("12345") && !message.includes("other") && !message.includes("abc"), message);
   }
   assert.equal(checkPasswordChange({ kind: "clear", current: null }, null), null, "a document opened with its password: the open proved it");
   doc.free();
+});
+
+test("문서 암호 설정 rejects empty, oversized and control-character answers without changing the document", async () => {
+  const { createSavePassword } = await loadTs("apps/hwp-studio/src/embed/save-password.ts");
+  const wasm = { fileName: "d.hwp", documentGeneration: 1, requiresPasswordForSave: false };
+  const dirty = [];
+  let announced = 0;
+  let answer = "";
+  const sp = createSavePassword(async () => answer, () => { announced += 1; }, () => { announced += 1; }, () => false, () => wasm.documentGeneration);
+  const services = { wasm, documentState: { markDirty: (reason) => dirty.push(reason) } };
+  for (const invalid of ["", "bad\npass", "bad\u0000pass", "x".repeat(45)]) {
+    answer = invalid;
+    await sp.command.execute(services);
+    assert.equal(sp.isSet(wasm), false, JSON.stringify(invalid));
+    assert.deepEqual([dirty.length, announced], [0, 0], JSON.stringify(invalid));
+  }
+  answer = "good-pass-1";
+  await sp.command.execute(services);
+  assert.equal(sp.isSet(wasm), true);
+  assert.deepEqual([dirty.length, announced], [1, 1]);
 });
 
 test("문서 암호 변경 및 해제 of a document that was opened with its password does not ask for the current one, and an answer that skipped the checks changes nothing", async () => {

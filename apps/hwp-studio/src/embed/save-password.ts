@@ -38,14 +38,17 @@ export interface PasswordChangeOptions {
 }
 
 const WRONG_CURRENT_MESSAGE = '현재 암호가 맞지 않습니다.';
+const CONTROL_CHARACTER_MESSAGE = '암호에 제어 문자를 포함할 수 없습니다.';
 const TOO_SHORT_MESSAGE = `새 암호는 ${PASSWORD_MIN_CHARS}자 이상이어야 합니다.`;
 const TOO_LONG_MESSAGE = `새 암호는 ${PASSWORD_MAX_CHARS}자까지입니다.`;
 const MISMATCH_MESSAGE = '새 암호와 암호 확인이 같지 않습니다.';
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 
 /** The check of a request against the password this frame holds (null when it holds none). */
 export function checkPasswordChange(request: PasswordChange, held: string | null): string | null {
   if (held !== null && request.current !== held) return WRONG_CURRENT_MESSAGE;
   if (request.kind === 'clear') return null;
+  if (CONTROL_CHARACTERS.test(request.next)) return CONTROL_CHARACTER_MESSAGE;
   if (request.next.length < PASSWORD_MIN_CHARS) return TOO_SHORT_MESSAGE;
   if (request.next.length > PASSWORD_MAX_CHARS) return TOO_LONG_MESSAGE;
   return request.next === request.confirm ? null : MISMATCH_MESSAGE;
@@ -132,6 +135,7 @@ export function createSavePassword(
       const next = await ask(services.wasm.fileName);
       // A document opened or created while the dialog was up is not the one the password was typed for.
       if (next === null || services.wasm.documentGeneration !== generation) return;
+      if (next.length === 0 || next.length > PASSWORD_MAX_CHARS || CONTROL_CHARACTERS.test(next)) return;
       held = { password: next, generation };
       // The file written next differs from the one on disk, so the document counts as changed.
       services.documentState.markDirty('document-password');

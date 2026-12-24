@@ -166,6 +166,11 @@ fn validate_password_len(password: &str) -> Result<(), ConsorsOfficeError> {
             "암호 길이가 허용 상한({MAX_PASSWORD_BYTES}바이트)을 초과했습니다."
         )));
     }
+    if password.chars().any(char::is_control) {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "암호에 제어 문자를 포함할 수 없습니다.".to_string(),
+        ));
+    }
     Ok(())
 }
 

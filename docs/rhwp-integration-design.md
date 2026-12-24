@@ -215,7 +215,7 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
 config/rhwp-upstream.json           # version/tag/commit/rustToolchain/wasmPackVersion (참조 앱 형식)
 config/rhwp-studio-overrides.json   # 오버라이드 목록 + 업스트림 원본 SHA-256
 third_party/rhwp/                   # 서브모듈(gitlink, 읽기 전용)
-vendor/rhwp-core/                   # rhwp.js, rhwp_bg.wasm(약 11.8 MB), rhwp.d.ts, package.json, LICENSE, PROVENANCE.json
+vendor/rhwp-core/                   # rhwp.js, rhwp_bg.wasm(15,509,805 B, PD-619), rhwp.d.ts, package.json, LICENSE, PROVENANCE.json
 apps/hwp-studio/                    # Vite 오버레이 (package.json, package-lock.json, vite.config.ts, index.html, src/**)
 assets/fonts/                       # OFL 글꼴만 (FONTS.md에 출처·라이선스)
 scripts/verify-rhwp-upstream.mjs    # Node 내장 모듈만 사용
@@ -269,7 +269,7 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 ### 3.4 프런트엔드 번들과 자산 포함
 
 - `apps/hwp-studio/`는 참조 앱 `apps/studio-host`의 축소판이다.
-  - 의존성: devDependencies `vite ^8.3.2`, `typescript ^7.0.2`(업스트림과 동일 메이저). `@tauri-apps/*`는 **넣지 않는다**(iframe은 IPC를 쓰지 않음).
+  - 의존성: devDependencies `vite ^8.4.4`만 둔다(TypeScript 설정 변환은 Vite가 처리하고 별도 `typescript` 패키지는 넣지 않는다). `@tauri-apps/*`는 **넣지 않는다**(iframe은 IPC를 쓰지 않음).
   - `canvaskit-wasm`, `vite-plugin-pwa`, `puppeteer-core`는 제외한다. `renderer-session` 정책을 `canvas2d` 고정으로 두는 참조 앱 방식이다. canvaskit을 빼면 wasm 7 MB와 BSD 고지가 줄어든다 `[추정 크기]`.
   - 빌드 환경 변수: `RHWP_DISABLE_EXTERNAL_WEBFONTS=1`(jsDelivr CDN 글꼴 차단), `RHWP_WITHOUT_HWPCTRL=1`.
   - 패키지 관리자는 npm(`package-lock.json`, `npm ci --ignore-scripts`). ConsorsOffice는 이미 Node 22 + `npx`를 쓰므로 pnpm을 새로 도입하지 않는다.
@@ -278,21 +278,21 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
   - `.wasm` MIME은 `application/wasm`이어야 `instantiateStreaming`이 동작한다. 아니면 wasm-bindgen이 경고 후 `arrayBuffer` 경로로 대체한다. 3단계 스모크에서 확인한다.
   - 산출물이 없으면 셸은 HWP 패널에 "HWP 편집기 자산이 포함되지 않은 빌드"를 표시한다(fail-closed, 평문 편집기로 조용히 대체하지 않음).
 - **`--serve`**: 현재 `http_server.rs`는 `include_str!` 고정 표와 `&str` 본문만 지원한다.
-  - **기본 빌드(노드 없이 `cargo build`)가 계속 동작해야 하므로** 내장은 cargo 기능 `hwp-studio`(기본 off)로 둔다.
-  - 기능을 켜면 `build.rs`가 `ui/hwp-studio/asset-manifest.json`(빌드 스크립트가 생성: 경로·MIME·SHA-256)을 읽어 `include_bytes!` 표를 생성한다. 응답 함수는 `&[u8]` 본문을 받도록 일반화한다.
-  - 경로는 매니페스트 허용 목록만 서빙한다(디렉터리 순회 불가).
-  - 릴리스의 CLI 프리뷰 zip은 기능을 켜고 빌드한다. 다른 방법인 실행 파일 옆 디렉터리 런타임 로드는 변조 표면이 생기므로 기각한다.
+  - **기본 빌드(노드 없이 `cargo build`)가 계속 동작해야 하므로** 내장은 cargo 기능 `embed-hwp-studio`(기본 off)로 둔다.
+  - 기능을 켜면 `build.rs`가 `ui/hwp-studio/index.html`·`asset-manifest.json`의 존재를 확인하고 번들 파일을 정렬해 `include_bytes!` 표로 내장한다. `asset-manifest.json`은 빌드 스크립트가 경로·바이트·SHA-256으로 생성하며, MIME은 `hwp_bundle::content_type_for`가 확장자로 정한다. 응답 함수는 `&[u8]` 본문을 받도록 일반화한다.
+  - 서빙 경로는 `hwp_bundle::sanitize_relative_path`가 번들 안의 단순 상대 경로로 검증한다(디렉터리 순회 불가).
+  - 기능이 꺼진 릴리스·개발 빌드는 실행 파일 옆 `ui/hwp-studio`·`hwp-studio` 또는 소스 트리의 `ui/hwp-studio`에서 읽는다(PD-083).
   - CSP 헤더는 경로별로 다르게 준다(§4.2).
 
 ### 3.5 CI · 릴리스 변경과 시간 예산
 
 | 작업 | 변경 | 추가 시간 `[추정]` |
 |---|---|---|
-| `ci.yml` `verify`(macos-15) | 1) 서브모듈 미체크아웃<br>2) 위생 가드가 gitlink·`config/rhwp-upstream.json`·`vendor/rhwp-core` 해시 검증<br>3) `node --test scripts/test-webui-hwp-host.mjs`(가짜 iframe·MessagePort로 부모 프로토콜 검증) 추가 | +10~20초 |
-| `ci.yml` `verify-windows`(windows-latest, 제한 50분) | 1) `scripts/checkout-rhwp.mjs`(sparse): +1~2분<br>2) `node scripts/verify-rhwp-upstream.mjs`<br>3) `npm ci --ignore-scripts` + `vite build`(`scripts/build-hwp-studio.mjs`): +1.5~3분, npm 캐시 사용<br>4) 번들 정적 검사(외부 URL·`eval`·`new Function`): +수 초<br>5) Tauri 빌드: 12 MB wasm brotli 압축·내장 +0.5~1분<br>6) `--smoke` 확장(HWP 패널 iframe `ready` → `createBlankDocument` → `exportHwp` 왕복): +10~20초<br>7) `cargo build -p consorsoffice-app --features hwp-studio`로 `--serve` 경로별 CSP 스모크 | **합계 +4~7분** → 제한 50분 유지 |
+| `ci-full.yml` `verify`(macos-15) | 1) 서브모듈 미체크아웃<br>2) 위생 가드가 gitlink·`config/rhwp-upstream.json`·`vendor/rhwp-core` 해시 검증<br>3) `node --test scripts/test-webui-hwp-host.mjs`(가짜 iframe·MessagePort로 부모 프로토콜 검증) 추가 | +10~20초 |
+| `ci-full.yml` `verify-windows`(windows-latest, 제한 50분) | 1) `scripts/checkout-rhwp.mjs`(sparse): +1~2분<br>2) `node scripts/verify-rhwp-upstream.mjs`<br>3) `npm ci --ignore-scripts` + `vite build`(`scripts/build-hwp-studio.mjs`): +1.5~3분, npm 캐시 사용<br>4) 번들 정적 검사(외부 URL·`eval`·`new Function`): +수 초<br>5) Tauri 빌드: 15.5 MB wasm brotli 압축·내장 +0.5~1분<br>6) `--smoke` 확장(HWP 패널 iframe `ready` → `createBlankDocument` → `exportHwp` 왕복): +10~20초<br>7) `cargo test -p consorsoffice-app --features embed-hwp-studio`와 `--self-test`로 내장 번들 검증 | **합계 +4~7분** → 제한 50분 유지 |
 | `release.yml` Windows | CI와 같은 단계 + `THIRD_PARTY_NOTICES.md`·글꼴 OFL 텍스트를 NSIS 리소스로 포함 | +4~7분 |
 | `release.yml` macOS | 변경 없음(§8 Q1 결정 전) | 0 |
-| 신규 `rhwp-wasm-rebuild.yml`(수동) | ubuntu-24.04, `rustup toolchain install 1.93.1 --target wasm32-unknown-unknown`, wasm-pack 0.14.0(바이너리 릴리스 해시 고정), 재빌드 후 해시 비교 | 콜드 10~20분 `[추정]` |
+| `rhwp-upstream-check.yml`(수동) | ubuntu-22.04, `rustup toolchain install 1.93.1 --target wasm32-unknown-unknown`, wasm-pack `wasmPackVersion` 고정, 후보 재빌드·번들 정적 검사·해시 비교 | 콜드 10~20분 `[추정]` |
 
 ---
 
@@ -396,7 +396,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 | 구간 | 관찰 | 근거 |
 |---|---|---|
-| WASM 로드 | `rhwp_bg.wasm` 11,803,733 B. WebView2는 코드 캐시가 있어 두 번째 실행부터 빠름. 첫 컴파일은 수백 ms 수준 `[추정]` | 참조 앱 `vendor/rhwp-core` |
+| WASM 로드 | `rhwp_bg.wasm` 15,509,805 B(0.9.3 `z` 최적화, PD-619). WebView2는 코드 캐시가 있어 두 번째 실행부터 빠름. 첫 컴파일은 수백 ms 수준 `[추정]` | `vendor/rhwp-core/PROVENANCE.json` |
 | 파싱 | rhwp 자체 벤치(`mydocs/tech/benchmark_vs_alternatives.md`)는 **debug 빌드** CLI로 export-text 중앙값 2234 ms, info 584 ms. 릴리스 WASM은 훨씬 빠를 것 `[추정]`. 세션 재사용 시 호출당 82.1 ms → 0.68 ms(×120.6, `track_f_scale_perf.md` R52), 즉 "한 번 파싱 후 메모리 문서 유지"가 핵심 | rhwp 문서 |
 | 렌더 | 쪽 단위 Canvas2D, 가상 스크롤, LRU 표면, 유휴 시간 프리페치 스케줄러(`page-render-scheduler.ts`, `canvas-pool.ts`, `page-surface-lru.ts`, `render-surface-budget.ts`). 큰 문서에서도 보이는 쪽만 그림 | rhwp-studio |
 | 텍스트 측정 | WASM과 네이티브가 같은 `EmbeddedTextMeasurer`(내장 글꼴 메트릭)를 사용(`src/renderer/layout/text_measurement.rs:810`). 글자마다 JS `measureText`를 왕복하지 않음 | rhwp 소스 |
@@ -509,7 +509,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   - 오버레이 `main.ts`(임베드 전용 진입점), `font-loader` fork(`FontFace` 전용), `print-pages` 스타일 외부화, `file` 명령 부모 위임, canvaskit·PWA·hwpctrl·외부 웹글꼴 제거
   - `assets/fonts/`(OFL만) + `FONTS.md`
   - `scripts/build-hwp-studio.mjs`, `scripts/check-hwp-studio-bundle.mjs`
-  - `rhwp-wasm-rebuild.yml`(수동)
+  - `.github/workflows/rhwp-upstream-check.yml`(수동 후보 검증)
 - **의존**: 1
 - **위험**
   - 업스트림 `main.ts`의 초기화 순서가 오버레이 진입점에서 빠진 부분 때문에 깨질 수 있다(참조 앱 `main.ts` 참고).
@@ -519,7 +519,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   - Windows CI에서 산출물 `ui/hwp-studio/index.html` 생성.
   - 번들 정적 검사 통과(외부 URL / eval / `__TAURI` 0건).
   - 브라우저에서 단독으로 열어 빈 문서 생성 → 입력 → 선택 범위만 글자 크기 변경 → `exportHwp` 바이트를 rhwp로 재로드하면 같은 문자 모양이 나온다(vitest 또는 node 하니스).
-  - 번들 총량 목표 ≤ 20 MB(wasm 11.8 MB + 글꼴 + JS) `[목표치]`.
+  - 번들 예산은 글꼴 제외 20 MiB(20,971,520 B)이며 0.9.3 실측은 글꼴 제외 19,219,619 B(18.33 MiB, PD-619)다. WASM은 15,509,805 B다.
 
 ### 작업 3. HWP 패널 iframe 임베딩 (셸·`--serve`) — 새 문서 편집
 

@@ -96,11 +96,40 @@ function checkManifest(dir, files, errors) {
     errors.push(`${ASSET_MANIFEST} cannot be parsed: ${err.message}`);
     return;
   }
-  const listed = new Map((manifest.files ?? []).map((entry) => [entry.path, entry]));
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    errors.push(`${ASSET_MANIFEST} must be a JSON object`);
+    return;
+  }
+  if (manifest.schemaVersion !== 1) errors.push(`${ASSET_MANIFEST}: schemaVersion must be 1`);
+  if (!Array.isArray(manifest.files)) {
+    errors.push(`${ASSET_MANIFEST}: files must be an array`);
+    return;
+  }
+  const listed = new Map();
+  for (const entry of manifest.files) {
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      typeof entry.path !== "string" ||
+      !Number.isInteger(entry.bytes) ||
+      entry.bytes < 0 ||
+      typeof entry.sha256 !== "string"
+    ) {
+      errors.push(`${ASSET_MANIFEST}: malformed file entry`);
+      continue;
+    }
+    if (listed.has(entry.path)) errors.push(`${ASSET_MANIFEST} lists duplicate file ${entry.path}`);
+    listed.set(entry.path, entry);
+  }
   for (const rel of files.filter((name) => name !== ASSET_MANIFEST)) {
     const entry = listed.get(rel);
-    if (!entry) errors.push(`${rel} is not listed in ${ASSET_MANIFEST}`);
-    else if (sha256(fs.readFileSync(path.join(dir, rel))) !== entry.sha256) errors.push(`${rel} differs from ${ASSET_MANIFEST}`);
+    if (!entry) {
+      errors.push(`${rel} is not listed in ${ASSET_MANIFEST}`);
+      continue;
+    }
+    const data = fs.readFileSync(path.join(dir, rel));
+    if (data.length !== entry.bytes) errors.push(`${rel} bytes differ from ${ASSET_MANIFEST}`);
+    if (sha256(data) !== entry.sha256) errors.push(`${rel} differs from ${ASSET_MANIFEST}`);
   }
   for (const rel of listed.keys()) {
     if (!files.includes(rel)) errors.push(`${ASSET_MANIFEST} lists missing file ${rel}`);
@@ -113,7 +142,12 @@ function checkWasm(dir, files, vendorWasm, errors) {
     errors.push(`expected exactly one .wasm file, found ${wasmFiles.length}`);
     return;
   }
-  if (vendorWasm && fs.existsSync(vendorWasm) && sha256(fs.readFileSync(path.join(dir, wasmFiles[0]))) !== sha256(fs.readFileSync(vendorWasm))) {
+  if (!vendorWasm || !fs.existsSync(vendorWasm)) {
+    const missing = vendorWasm ? path.relative(REPO, vendorWasm).split(path.sep).join("/") : "(unspecified)";
+    errors.push(`${wasmFiles[0]}: vendor wasm ${missing} is missing; cannot verify it matches the vendored module`);
+    return;
+  }
+  if (sha256(fs.readFileSync(path.join(dir, wasmFiles[0]))) !== sha256(fs.readFileSync(vendorWasm))) {
     errors.push(`${wasmFiles[0]} differs from vendor/rhwp-core/rhwp_bg.wasm`);
   }
 }

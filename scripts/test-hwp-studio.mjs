@@ -111,6 +111,10 @@ test("bundle check requires the vendored wasm byte for byte", () => {
     assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("differs from vendor")));
     fs.rmSync(path.join(dir, "assets/rhwp_bg-x.wasm"));
     assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("exactly one .wasm")));
+    write(dir, "assets/rhwp_bg-x.wasm", WASM_BYTES);
+    fs.rmSync(vendorWasm);
+    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("vendor wasm") && e.includes("is missing")));
+    assert.ok(checkBundle(dir, { vendorWasm: null }).errors.some((e) => e.includes("vendor wasm") && e.includes("is missing")));
   } finally {
     cleanup(dir, vendorWasm);
   }
@@ -134,6 +138,17 @@ test("bundle check verifies the asset manifest and referenced files", () => {
       const data = fs.readFileSync(path.join(dir, rel));
       return { path: rel, bytes: data.length, sha256: crypto.createHash("sha256").update(data).digest("hex") };
     });
+    write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files }));
+    assert.deepEqual(checkBundle(dir, { vendorWasm }).errors, []);
+    const wrongBytes = files.map((entry) => (entry.path === "assets/app.js" ? { ...entry, bytes: entry.bytes + 1 } : entry));
+    write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files: wrongBytes }));
+    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("bytes differ from asset-manifest.json")));
+    write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 2, files }));
+    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("schemaVersion must be 1")));
+    write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files: [...files.slice(0, 3), files[3], files[3]] }));
+    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("duplicate file assets/rhwp_bg-x.wasm")));
+    write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files: [{ path: "index.html" }] }));
+    assert.ok(checkBundle(dir, { vendorWasm }).errors.some((e) => e.includes("malformed file entry")));
     write(dir, "asset-manifest.json", JSON.stringify({ schemaVersion: 1, files }));
     assert.deepEqual(checkBundle(dir, { vendorWasm }).errors, []);
     fs.appendFileSync(path.join(dir, "assets/app.css"), "a{}");

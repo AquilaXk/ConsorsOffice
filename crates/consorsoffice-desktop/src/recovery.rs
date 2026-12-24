@@ -232,29 +232,20 @@ fn remove_non_symlink_file(path: &Path) {
     }
 }
 
-fn is_valid_backing_snapshot(path: &Path) -> bool {
+fn is_live_backing_snapshot(path: &Path, expected_bytes: usize) -> bool {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return false;
     };
-    if meta.file_type().is_symlink()
-        || !meta.is_file()
-        || meta.len() == 0
-        || meta.len() > MAX_RECOVERY_FILE_BYTES as u64
-    {
-        return false;
-    }
-    let Ok(raw) = fs::read(path) else {
-        return false;
-    };
-    let Ok(record) = serde_json::from_slice::<RecoveryPayload>(&raw) else {
-        return false;
-    };
-    record.payload_json.len() <= MAX_RECOVERY_FILE_BYTES
-        && serde_json::from_str::<serde_json::Value>(&record.payload_json)
-            .map(|v| v.is_object())
-            .unwrap_or(false)
+    let len = meta.len();
+    !meta.file_type().is_symlink()
+        && meta.is_file()
+        && len > 0
+        && len <= MAX_RECOVERY_FILE_BYTES as u64
+        && len == expected_bytes as u64
 }
 
+/// Filters stale or missing entries using index metadata and the backing file's `symlink_metadata`
+/// only. Content validation (full JSON parse and payload object check) stays on load/restore (PD-723).
 fn filter_live_entries(
     dir: &Path,
     entries: Vec<RecoveryMeta>,
@@ -266,7 +257,7 @@ fn filter_live_entries(
     for entry in entries {
         let expired = now_ms.saturating_sub(entry.saved_at) > RECOVERY_MAX_AGE_MS;
         let path = snapshot_path(dir, &entry.id);
-        if expired || !is_valid_backing_snapshot(&path) {
+        if expired || !is_live_backing_snapshot(&path, entry.bytes) {
             dirty_index = true;
             if prune_stale {
                 remove_non_symlink_file(&path);
@@ -977,3 +968,7 @@ mod tests {
         assert!(load_in_dir_at(dir_cap.path(), "mid-0", now + 22).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "recovery_metadata_tests.rs"]
+mod metadata_tests;

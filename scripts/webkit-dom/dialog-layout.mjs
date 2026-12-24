@@ -16,6 +16,7 @@ import path from "node:path";
 import { REPO } from "./support.mjs";
 import { kitClasses, unregisteredWidgets } from "../design-guard.mjs";
 import { KNOWN_WIDGET_CLASSES } from "../design-guard-known.mjs";
+import { tokenSizes } from "../design-tokens.mjs";
 
 /** Row containers whose controls must line up. */
 export const ROW_SELECTOR = ".dialog-row, .dialog-footer, .dialog-btn-group, .find-buttons";
@@ -29,12 +30,7 @@ const TOLERANCE_PX = 0.5;
 const MAX_UNIT_GAP_PX = 16;
 const NON_BOX_TAGS = ["INPUT", "TEXTAREA", "SELECT", "OPTION", "svg", "path"];
 
-/** The px values of `--<prefix>*` in tokens.css, ascending. */
-export function tokenSizes(prefix, css = fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/ui/tokens.css"), "utf8")) {
-  // nosemgrep: detect-non-literal-regexp prefix는 시험이 넘기는 CSS 변수 접두사 리터럴이다
-  const values = [...css.matchAll(new RegExp(`--${prefix}[a-z0-9-]*:\\s*([\\d.]+)px\\s*;`, "g"))].map((m) => Number(m[1]));
-  return [...new Set(values)].sort((a, b) => a - b);
-}
+export { tokenSizes };
 
 /** Runs in the page: `[dialogId, rowSelector, controlSelector, nonBoxTags]` in, the rows, controls and overflowing boxes out (numbers only). */
 export function collectDialog([dialogId, rowSelector, controlSelector, nonBoxTags]) {

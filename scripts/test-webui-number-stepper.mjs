@@ -114,3 +114,25 @@ test("the stepper exposes the same step as a function, and a field that is alrea
   assert.equal(size.parentNode, box, "a second pass adds no second box");
   assert.equal(box.querySelectorAll(".eo-stepper-button").length, 2);
 });
+
+test("a unit-inside stepper keeps the unit in its frame, labels buttons from the field label and refuses read-only input", async () => {
+  const h = await open();
+  h.host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateAll?.(h.document);
+  const left = h.document.querySelector("#doc-paragraph-left");
+  assert.ok(left, "the paragraph indent field exists");
+  const box = left.parentElement;
+  assert.equal(box.classList.contains("eo-stepper"), true);
+  assert.equal(box.querySelector(".dialog-unit")?.textContent, "pt", "the in-box unit stays between the value and the buttons");
+  assert.equal(box.querySelector(".dialog-unit")?.parentElement, box);
+  assert.deepEqual(buttons(left).map((b) => b.getAttribute("aria-label")), ["왼쪽: 크게", "왼쪽: 작게"]);
+  assert.ok(buttons(left).every((b) => b.querySelector(".eo-chevron[aria-hidden='true']")));
+  left.value = "12";
+  left.readOnly = true;
+  const seen = watch(left);
+  h.userClick(buttons(left)[UP]);
+  assert.equal(left.value, "12", "a read-only field does not step");
+  assert.deepEqual(seen, []);
+  left.readOnly = false;
+  h.userClick(buttons(left)[UP]);
+  assert.equal(left.value, "13");
+});

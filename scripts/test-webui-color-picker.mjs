@@ -35,8 +35,12 @@ test("the visible native colour inputs are gone: a toggle arrow, a palette and a
   const { document } = await openDoc();
   for (const kind of ["textcolor", "highlight"]) {
     const { toggle, panel, input } = parts(document, kind);
+    assert.equal(toggle.getAttribute("aria-haspopup"), "true");
     assert.equal(toggle.getAttribute("aria-expanded"), "false");
     assert.equal(toggle.getAttribute("aria-controls"), panel.id);
+    assert.ok((toggle.getAttribute("aria-label") || "").length > 0, "the toggle announces its colour role");
+    assert.equal(panel.getAttribute("role"), "group");
+    assert.ok(panel.getAttribute("aria-label"), "the palette has a name");
     assert.ok(panel.hidden, "the palette starts closed");
     assert.ok(input.classList.contains("eo-color-input") && input.getAttribute("aria-hidden") === "true");
     assert.equal(input.tabIndex, -1);
@@ -123,6 +127,21 @@ test("the highlight picker has '색 없음' and no recent row", async () => {
   userClick([...panel.querySelectorAll(".sb-hl-palette-actions button")].find((b) => b.textContent === "색 없음"));
   assert.ok(panel.hidden);
   assert.equal(document.getElementById("btn-stylebar-highlight").style.borderBottomColor, "");
+});
+
+test("a disabled colour toggle stays shut and does not change aria-expanded", async () => {
+  const { document, userClick } = await openDoc();
+  const { toggle, panel } = parts(document, "textcolor");
+  toggle.disabled = true;
+  userClick(toggle);
+  assert.ok(panel.hidden);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  toggle.dispatchEvent({ type: "keydown", key: "ArrowDown" });
+  assert.ok(panel.hidden, "a disabled toggle ignores ArrowDown");
+  toggle.disabled = false;
+  userClick(toggle);
+  assert.ok(!panel.hidden);
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
 });
 
 test("keyboard: ArrowDown opens and focuses the first swatch, Escape closes and returns focus", async () => {

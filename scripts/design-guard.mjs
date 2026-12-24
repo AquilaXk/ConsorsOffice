@@ -225,3 +225,132 @@ export function dialogClasses(html) {
   }
   return out;
 }
+
+/** Tags and class/id names of a box control whose own text alignment the style lint judges. */
+const BOX_TAGS = new Set(["input", "select", "textarea", "option"]);
+const BOX_CLASSES = new Set([
+  "dialog-input", "dialog-text-input", "dialog-select", "dialog-swatch-chip", "dialog-swatch-text",
+  "custom-select-trigger", "custom-select-value", "custom-select-option", "sb-combo", "sb-select",
+  "sb-size-input", "sb-ls-select", "sb-spacing-input", "pages-insp-size", "pages-insp-num",
+  "eo-ribbon-time-input", "eo-ribbon-popup-input", "eo-stepper-input", "sheet-fmt-format-list",
+  "cell-ref", "symbol-code-label", "hwp-tc-input", "hwp-rc-count", "hwp-zoom-input", "hwp-nn-input",
+]);
+const BOX_IDS = new Set(["sheet-tc-other-char"]);
+
+/**
+ * The only box controls the standard allows to centre their text: the symbol code readout and the slide layout
+ * thumbnail choice. Every other box is left-aligned (selects and values) or right-aligned (numeric fields).
+ */
+export const CENTER_BOX_EXCEPTIONS = [
+  "#symbol-picker-dialog .symbol-code-label",
+  ".slide-layout-grid-menu .custom-select-option",
+];
+
+function selectorTargetCompound(selector) {
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selector.length; i += 1) {
+    const ch = selector[i];
+    if (ch === "(" || ch === "[") depth += 1;
+    else if (ch === ")" || ch === "]") depth -= 1;
+    else if (depth === 0 && (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~")) start = i + 1;
+  }
+  return selector.slice(start).trim();
+}
+
+function isBoxSelector(selector) {
+  return selector.split(",").some((part) => {
+    const compound = selectorTargetCompound(part);
+    if (compound.includes("::")) return false;
+    const tag = /^([a-zA-Z][\w-]*)/.exec(compound)?.[1]?.toLowerCase();
+    if (tag && BOX_TAGS.has(tag)) return true;
+    const classes = [...compound.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
+    if (classes.some((name) => BOX_CLASSES.has(name))) return true;
+    return [...BOX_IDS].some((id) => compound.includes(`#${id}`));
+  });
+}
+
+/** Box rules that centre their text outside `exceptions` (the standard keeps boxes left- or right-aligned). */
+export function boxCenterViolations(css, exceptions = CENTER_BOX_EXCEPTIONS) {
+  const allowed = new Set(exceptions);
+  const out = [];
+  for (const { selector, declarations } of styleRules(css)) {
+    if (!isBoxSelector(selector)) continue;
+    if (!declarations.some(([name, value]) => name === "text-align" && value === "center")) continue;
+    if (allowed.has(selector.trim())) continue;
+    out.push({ selector, key: selectorKey(selector.trim()) });
+  }
+  return out;
+}
+
+const TRIANGLE_SELECTOR = /(?:arrow|caret|chevron)/i;
+const BORDER_TRIANGLE_PROP = /^border(?:-(?:top|right|bottom|left))?(?:-width|-color|-style)?$/;
+const NONZERO_LENGTH = /(?:\d*\.)?\d+px|(?:\d*\.)?\d+[a-z%]+/i;
+
+function svgTriangleMask(value) {
+  for (const match of value.matchAll(/url\(\s*([^)]*)\)/gi)) {
+    let payload = match[1].trim();
+    if (payload.startsWith('"') || payload.startsWith("'")) payload = payload.slice(1, -1);
+    if (!/^data:image\/svg\+xml,/i.test(payload)) continue;
+    let svg = payload.slice(payload.indexOf(",") + 1);
+    try { svg = decodeURIComponent(svg); } catch { /* keep the raw payload */ }
+    const closed = /<path\b[^>]*\bd\s*=\s*["'][^"']*[Zz][^"']*["']/i.test(svg) || /<polygon\b/i.test(svg);
+    const filled = /fill\s*=\s*["'](?!none["'])[^"']+["']/i.test(svg) || /fill\s*:\s*(?!none\b)[^;"']+/i.test(svg);
+    if (closed && filled) return true;
+  }
+  return false;
+}
+
+/** Closed polygon with exactly three points (a triangle) in a clip-path or mask. */
+function trianglePolygon(value) {
+  for (const match of value.matchAll(/polygon\(([^)]*)\)/gi)) {
+    const points = match[1].split(",").map((part) => part.trim()).filter(Boolean);
+    if (points.length === 3) return true;
+  }
+  return false;
+}
+
+function borderTriangle(selector, declarations) {
+  if (!TRIANGLE_SELECTOR.test(selector)) return false;
+  const widthZero = declarations.some(([name, value]) => (name === "width" || name === "height") && /^0(?:px)?$/.test(value));
+  const border = declarations.some(([name, value]) => BORDER_TRIANGLE_PROP.test(name) && NONZERO_LENGTH.test(value) && /transparent|currentcolor/i.test(value));
+  return widthZero && border;
+}
+
+/**
+ * Rules that draw an arrow with a filled triangle mask, a three-point polygon or the zero-box border trick. The
+ * outline chevrons (`fill='none'`, no closed polygon) pass. Entries are `{ selector, key, properties }`.
+ */
+export function triangleMaskViolations(css) {
+  const found = new Map();
+  const note = (selector, property) => found.set(selector, new Set([...(found.get(selector) ?? []), property]));
+  for (const { selector, declarations } of styleRules(css)) {
+    if (borderTriangle(selector, declarations)) note(selector, "border");
+    for (const [name, value] of declarations) {
+      if (/mask/i.test(name) && svgTriangleMask(value)) {
+        note(selector, name);
+      } else if ((name === "clip-path" || name === "-webkit-clip-path" || name === "mask" || name === "mask-image") && trianglePolygon(value)) {
+        note(selector, name);
+      }
+    }
+  }
+  return [...found].map(([selector, properties]) => ({ selector, key: selectorKey(selector), properties: [...properties].sort(byName) }));
+}
+
+const CARET_SELECTOR = /(?:eo-chevron|eo-ribbon-caret|eo-ribbon-btn-caret|eo-home-inline-caret|eo-home-strip-btn|md-arrow|md-caret|eo-copilot-caret|eo-copilot-steps-caret|sheet-grid td\.filter-head::before|sheet-grid td\.totals-cell\.selected-cell::before)/;
+const OFFSET_PROPS = new Set(["right", "bottom", "left", "top", "margin-left", "margin-top", "margin-right", "margin-bottom", "inset", "inset-inline-start", "inset-inline-end"]);
+const NEGATIVE_OFFSET = /(^|\s)-(?:\d|\.\d)|calc\(\s*-/;
+
+/** Caret rules with a negative offset or a scale shrink (the standard keeps the caret inside its cell). */
+export function caretOffsetViolations(css) {
+  const found = new Map();
+  const note = (selector, property) => found.set(selector, new Set([...(found.get(selector) ?? []), property]));
+  for (const { selector, declarations } of styleRules(css)) {
+    if (!CARET_SELECTOR.test(selector)) continue;
+    for (const [name, value] of declarations) {
+      if (OFFSET_PROPS.has(name) && NEGATIVE_OFFSET.test(value)) note(selector, name);
+      else if ((name === "transform" || name === "scale") && /scale\(/.test(value)) note(selector, name);
+    }
+  }
+  return [...found].map(([selector, properties]) => ({ selector, key: selectorKey(selector), properties: [...properties].sort(byName) }));
+}

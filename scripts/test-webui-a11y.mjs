@@ -3,6 +3,7 @@ import test from "node:test";
 import { createMemoryStorage, typeIntoDocParagraph } from "./test-support/modules.mjs";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
+import { enhanceControlGallery, installControlGallery } from "./test-support/control-gallery.mjs";
 
 // Keyboard and shell fixes: one Tab stop per dropdown, the recent-documents modal, the outline dialog,
 // start-window restore, the Hangul embed's blind tools and the start screen's right-click guard.
@@ -27,6 +28,63 @@ test("a custom select is one Tab stop: the native select is out of the tab order
   assert.equal(select.tabIndex, -1);
   assert.equal(select.getAttribute("aria-hidden"), "true");
   assert.ok(select.parentElement.querySelector(".custom-select-trigger").getAttribute("aria-label"), "the trigger carries the label");
+});
+
+test("the control gallery keeps aria-haspopup, aria-expanded and labels on every combo, colour toggle, stepper and menu", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-a11y-control-gallery" });
+  await flushAsyncTurns(10);
+  const root = installControlGallery(h.document);
+  enhanceControlGallery(h.host, h.document);
+
+  const triggers = root.querySelectorAll(".custom-select-trigger");
+  assert.equal(triggers.length, 3, "closed, disabled and open combos");
+  for (const trigger of triggers) {
+    assert.equal(trigger.getAttribute("aria-haspopup"), "listbox");
+    assert.equal(trigger.getAttribute("aria-expanded"), "false");
+    assert.ok((trigger.getAttribute("aria-label") || "").length > 0, "every combo trigger has a name");
+  }
+  const disabled = root.querySelector("#gallery-combo-disabled").parentElement;
+  assert.equal(disabled.classList.contains("disabled"), true);
+  assert.equal(disabled.querySelector(".custom-select-trigger").disabled, true);
+  const openTrigger = root.querySelector("#gallery-combo-open").parentElement.querySelector(".custom-select-trigger");
+  openTrigger.dispatchEvent({ type: "mousedown", target: openTrigger });
+  assert.equal(openTrigger.getAttribute("aria-expanded"), "true");
+  openTrigger.dispatchEvent({ type: "keydown", key: "Escape", target: openTrigger });
+  assert.equal(openTrigger.getAttribute("aria-expanded"), "false");
+  assert.equal(h.document.activeElement, openTrigger, "Escape returns focus to the combo trigger");
+
+  for (const toggle of root.querySelectorAll("[data-color-toggle]")) {
+    const panel = root.querySelector(`#${toggle.getAttribute("aria-controls")}`);
+    assert.ok(panel, "the colour toggle points at its palette");
+    assert.ok(toggle.getAttribute("aria-haspopup"), "the colour toggle declares its popup");
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    assert.ok((toggle.getAttribute("aria-label") || toggle.getAttribute("title") || "").length > 0, "the colour toggle has a name");
+    assert.equal(panel.getAttribute("role"), "group");
+    assert.ok(panel.getAttribute("aria-label"), "the palette has a name");
+  }
+
+  const inputs = root.querySelectorAll('input[type="number"]');
+  assert.equal(inputs.length, 2);
+  for (const input of inputs) {
+    const box = input.parentElement;
+    assert.equal(box.classList.contains("eo-stepper"), true);
+    assert.ok((input.getAttribute("aria-label") || "").length > 0, "the stepper field has a name");
+    for (const button of box.querySelectorAll(".eo-stepper-button")) {
+      assert.ok((button.getAttribute("aria-label") || "").length > 0, "each step button has a name");
+    }
+  }
+  assert.equal(root.querySelectorAll(".eo-stepper .dialog-unit").length, 1, "an in-box unit stays inside the stepper frame");
+
+  const menuTrigger = root.querySelector("#gallery-menu-trigger");
+  const menu = root.querySelector(`#${menuTrigger.getAttribute("aria-controls")}`);
+  assert.equal(menuTrigger.getAttribute("aria-haspopup"), "menu");
+  assert.equal(menuTrigger.getAttribute("aria-expanded"), "true");
+  assert.ok(menuTrigger.getAttribute("aria-label"));
+  assert.equal(menu.getAttribute("role"), "menu");
+  assert.ok(menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"]').length >= 3);
+  for (const item of menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')) {
+    assert.ok((item.textContent || "").trim().length > 0, "every menu item has a label");
+  }
 });
 
 test("the recent-documents dialog traps Tab, makes the page inert and hands focus back on close", async () => {

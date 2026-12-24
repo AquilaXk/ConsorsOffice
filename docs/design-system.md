@@ -197,3 +197,14 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 8. 높이·글자 크기·안쪽 여백·간격은 크기 토큰(`--control-height-*`, `--font-size-*`, `--space-*`, `--dialog-*`)으로만 적고 리터럴 px를 새로 쓰지 않습니다. 필요한 토큰이 없으면 참조 앱 값으로 `tokens.css`에 더합니다.
 9. 같은 대화상자가 참조 앱에 있으면 두 앱을 나란히 캡처해 라벨 시작 위치, 컨트롤 높이, 글자 크기, 단추 줄이 같은지 봅니다. 없으면 같은 키트의 가장 가까운 대화상자와 맞춥니다.
 10. `scripts/webkit-dom/dialogs.mjs`에 대화상자를 여는 단계를 더해 줄 맞춤·크기 토큰·잘림 검사를 통과시킵니다.
+
+## 6. 가드 방식 (PD-777)
+
+디자인 가드는 아래 다섯 방식만 둡니다. 파일 줄 수 상한이나 줄 수 안내 경고처럼 디자인 결함과 무관한 수치 제한은 두지 않습니다.
+
+1. **컴포넌트 단위 시험**: `scripts/test-webui-custom-select.mjs`, `scripts/test-webui-number-stepper.mjs`, `scripts/test-webui-color-picker.mjs`가 콤보·스테퍼·색 선택의 렌더와 열림/닫힘, 비활성, 키보드(Enter·Space·화살표·Home·End·Escape), 값 동기화를 확인합니다.
+2. **스크린샷 회귀**: `scripts/test-support/control-gallery.mjs`의 컨트롤 갤러리(콤보 닫힘·비활성·열림, 스테퍼와 단위, 색상, 리본 캐럿, 메뉴)를 `scripts/webkit-dom/control-gallery.mjs`가 실제 WebKit에서 캡처해 `fixtures/design-controls/control-gallery-light.png`·`control-gallery-dark.png`(900×540) 기준 이미지와 비교합니다. 실행은 `EO_ONLY=gallery node scripts/webkit-dom/run.mjs <captureDir>`입니다(엔진·`EO_PW_DIR` 준비는 `docs/DEVELOPMENT.md`와 같습니다). 비교는 크기와 채널을 맞추고 채널 차이 3 이하 노이즈를 허용하면서 다른 픽셀 비율이 0.05%를 넘으면 실패합니다.
+   - **기준 이미지 갱신 절차**: 컨트롤 모양이 의도대로 바뀐 변경에서만, CI와 같은 WebKit 빌드·플랫폼에서 `EO_ONLY=gallery EO_UPDATE_CONTROL_GALLERY=1 node scripts/webkit-dom/run.mjs <captureDir>`로 두 테마 기준 이미지를 다시 만듭니다. 갤러리 캡처 두 장을 100%와 확대 크롭으로 확인해 글자 잘림·겹침·캐럿 위치·테마 색이 맞는지 본 뒤에만 함께 커밋합니다. 그다음 `EO_UPDATE_CONTROL_GALLERY` 없이 다시 실행해 통과를 확인합니다. 차이를 숨기려고 기준 이미지만 바꾸지 않습니다.
+3. **스타일 린트**: `scripts/design-guard.mjs`가 토큰 밖 리터럴 높이·안쪽 여백·글자/줄/간격(`sizeViolations`, 스크립트 CSS 포함), 박스 `text-align: center`(예외는 `CENTER_BOX_EXCEPTIONS`의 기호 코드 라벨과 슬라이드 레이아웃 선택 항목 둘만), 채워진 삼각형 마스크·테두리 삼각형·세 점 폴리곤(`triangleMaskViolations`)과 글자 화살표·삼각형 글리프(`glyphArrows`), 음수 캐럿 오프셋·축소(`caretOffsetViolations`)를 검사합니다. 토큰 값 해석은 `scripts/design-tokens.mjs` 한 곳에서 합니다. 기존 트리가 이미 어기는 줄은 `scripts/design-guard-known.mjs`에만 적고 고치는 변경에서 함께 지웁니다.
+4. **접근성**: `scripts/test-webui-a11y-check-pd463.mjs`가 접근성 검사 규칙·창·빠른 수정을 유지하고, `scripts/test-webui-a11y.mjs`와 `scripts/webkit-dom/control-gallery.mjs`가 컨트롤 갤러리의 모든 콤보·색 단추·스테퍼·메뉴에 `aria-haspopup`·`aria-expanded`·`aria-label`(색 단추는 `aria-controls`)이 붙는지 확인합니다.
+5. **디자인 문서 린트**: `scripts/test-design-guard.mjs`가 `designDocViolations`로 이 문서 4-2 부품 키트의 콤팩트 규격 수치, 4-3 컨트롤 크기표의 기준값·측정 px·색·`rgb()` 값, 토큰 옆 괄호 px 표기가 `tokens.css`의 실제 토큰 값과 같은지 검사합니다.

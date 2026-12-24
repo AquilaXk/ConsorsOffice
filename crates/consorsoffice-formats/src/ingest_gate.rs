@@ -12,6 +12,10 @@ use crate::zip_path_tracker::ZipPathTracker;
 use crate::{ConsorsOfficeError, ZipEntryDescriptor, ZipSecurityGuard, ZipSecurityPolicy};
 
 const MIB: u64 = 1024 * 1024;
+/// Maximum raw input accepted at the open/upload boundary. Equal to the page's `MAX_FILE_BYTES`,
+/// the app IPC's `MAX_SOURCE_BYTES`, and the desktop shell's `WindowKind::max_open_bytes`
+/// (`scripts/test-file-size-limits.mjs` keeps them equal).
+pub const MAX_OPEN_INPUT_BYTES: usize = 64 * 1024 * 1024;
 const ZIP_MAGIC: [u8; 4] = [0x50, 0x4B, 0x03, 0x04];
 const ZIP_EMPTY_MAGIC: [u8; 4] = [0x50, 0x4B, 0x05, 0x06];
 const OLE2_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
@@ -58,7 +62,7 @@ impl IngestGatePolicy {
     pub fn for_open() -> Self {
         let zip = ZipSecurityPolicy::default();
         Self {
-            max_input_bytes: 256 * 1024 * 1024,
+            max_input_bytes: MAX_OPEN_INPUT_BYTES,
             max_entries: zip.max_entries,
             max_single_entry_bytes: zip.max_single_entry_uncompressed_bytes,
             max_total_uncompressed_bytes: zip.max_total_uncompressed_bytes,
@@ -160,6 +164,16 @@ fn check_zip_compression_gate(
     };
     let mut guarded = open_guarded(Cursor::new(bytes), limits)?;
     let entry_count = guarded.archive.len();
+    if entry_count != guarded.total_entries {
+        return Err(ConsorsOfficeError::SecurityViolation(
+            "중복되거나 파일/디렉터리가 충돌하는 ZIP 엔트리 경로가 감지되었습니다".to_string(),
+        ));
+    }
+    if entry_count == 0 {
+        return Err(ConsorsOfficeError::CorruptedContainer(
+            "ZIP 아카이브에 엔트리가 없습니다.".to_string(),
+        ));
+    }
     if entry_count > policy.max_entries {
         return Err(ConsorsOfficeError::SecurityViolation(format!(
             "ZIP 엔트리 개수({entry_count})가 허용 상한({})을 초과했습니다.",
@@ -179,12 +193,21 @@ fn check_zip_compression_gate(
         let entry = guarded.archive.by_index_raw(idx).map_err(|err| {
             ConsorsOfficeError::CorruptedContainer(format!("PKZIP 엔트리 메타데이터 오류: {err}"))
         })?;
-        let name = entry
-            .name()
-            .map_err(|err| {
-                ConsorsOfficeError::CorruptedContainer(format!("PKZIP 엔트리 이름 오류: {err}"))
+        if entry.compression() != zip::CompressionMethod::STORE
+            && entry.compression() != zip::CompressionMethod::DEFLATE
+        {
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
+                "지원하지 않는 ZIP 압축 방식({:?})입니다 (Store=0, Deflate=8 전용).",
+                entry.compression()
+            )));
+        }
+        let name = std::str::from_utf8(entry.name_raw())
+            .map_err(|_| {
+                ConsorsOfficeError::InvalidUtf8(
+                    "ZIP 엔트리 경로가 유효한 UTF-8이 아닙니다.".to_string(),
+                )
             })?
-            .into_owned();
+            .to_string();
         ZipSecurityGuard::validate_entry_path(&name)?;
 
         if detected_zip_format.is_none() {

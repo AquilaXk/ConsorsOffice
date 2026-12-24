@@ -290,6 +290,7 @@ impl UniversalFormatConverter {
         deck: &crate::RichSlideDeck,
         format: DocumentFormat,
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        deck.validate()?;
         match format {
             DocumentFormat::Pptx | DocumentFormat::Ppsx => {
                 crate::pptx_rich::pack_pptx_rich(deck, format == DocumentFormat::Ppsx)

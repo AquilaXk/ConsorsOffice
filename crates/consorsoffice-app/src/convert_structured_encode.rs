@@ -832,7 +832,7 @@ fn encode_structured_with_thumbnail(
             let label = format.extension().to_uppercase();
             warnings.extend(doc_save_loss(&doc, format).warnings(&label));
             if format == DocumentFormat::Pdf {
-                let (bytes, notes) = UniversalFormatConverter::encode_rich_pdf(&doc, pdf);
+                let (bytes, notes) = UniversalFormatConverter::encode_rich_pdf_checked(&doc, pdf)?;
                 warnings.extend(notes);
                 return Ok(bytes);
             }

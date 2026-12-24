@@ -10,6 +10,7 @@ const read = (relative) => readText(fileURLToPath(new URL(relative, import.meta.
 const FILE_OPEN_JS = read("../crates/consorsoffice-app/ui/file-open.js");
 const HWP_SESSION_JS = read("../crates/consorsoffice-app/ui/hwp-session.js");
 const CONVERT_OPEN_RS = read("../crates/consorsoffice-app/src/convert_open.rs");
+const INGEST_GATE_RS = read("../crates/consorsoffice-formats/src/ingest_gate.rs");
 const WINDOWS_RS = read("../crates/consorsoffice-desktop/src/windows.rs");
 const MIB = 1024 * 1024;
 
@@ -43,4 +44,9 @@ test("the shell's open limits equal the page's limits of the same kind", () => {
   assert.equal(hwp, constant(FILE_OPEN_JS, /const MAX_HWP_BYTES = (\d+) \* 1024 \* 1024;/, "file-open.js MAX_HWP_BYTES"));
   assert.equal(engine, constant(FILE_OPEN_JS, /const MAX_FILE_BYTES = (\d+) \* 1024 \* 1024;/, "file-open.js MAX_FILE_BYTES"));
   assert.equal(engine, constant(CONVERT_OPEN_RS, /const MAX_SOURCE_BYTES: usize = (\d+) \* 1_048_576;/, "convert_open.rs MAX_SOURCE_BYTES"));
+});
+
+test("the engine upload compression gate uses the same open input limit", () => {
+  const gate = constant(INGEST_GATE_RS, /pub const MAX_OPEN_INPUT_BYTES: usize = (\d+) \* 1024 \* 1024;/, "ingest_gate.rs MAX_OPEN_INPUT_BYTES");
+  assert.equal(gate, constant(CONVERT_OPEN_RS, /const MAX_SOURCE_BYTES: usize = (\d+) \* 1_048_576;/, "convert_open.rs MAX_SOURCE_BYTES"));
 });

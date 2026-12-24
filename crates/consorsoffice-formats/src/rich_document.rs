@@ -733,6 +733,16 @@ impl UniversalFormatConverter {
         crate::rich_writers::serialize_pdf_rich(doc, options)
     }
 
+    /// [`Self::encode_rich_pdf`] behind the engine's document invariant gate: refuses a broken
+    /// document model before serialization instead of emitting a silently damaged PDF.
+    pub fn encode_rich_pdf_checked(
+        doc: &RichDocument,
+        options: &PdfWriteOptions,
+    ) -> Result<(Vec<u8>, Vec<String>), ConsorsOfficeError> {
+        crate::doc_invariants::check_rich_document_encode_invariants(doc)?;
+        Ok(Self::encode_rich_pdf(doc, options))
+    }
+
     /// [`Self::encode_rich`] with a preview picture in the file (PD-132, PD-239). The engine draws
     /// no pages, so `thumbnail_png` comes from the caller; `None`, or a format without a preview
     /// part (see [`crate::supports_thumbnail`]), gives exactly what [`Self::encode_rich`] gives.
@@ -745,6 +755,7 @@ impl UniversalFormatConverter {
         formula_cache: Option<&XlsxFormulaCache>,
         thumbnail_png: Option<&[u8]>,
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        crate::doc_invariants::check_rich_document_encode_invariants(doc)?;
         let Some(png) = thumbnail_png.filter(|_| crate::supports_thumbnail(format)) else {
             return Self::encode_rich(doc, format, formula_cache);
         };

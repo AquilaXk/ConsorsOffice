@@ -455,20 +455,6 @@ fn quote_sheet(name: &str) -> String {
     }
 }
 
-fn push_col_letters(out: &mut String, col: u32) {
-    let mut buf = [0u8; 8];
-    let mut pos = buf.len();
-    let mut n = col + 1;
-    while n > 0 && pos > 0 {
-        pos -= 1;
-        buf[pos] = b'A' + ((n - 1) % 26) as u8;
-        n = (n - 1) / 26;
-    }
-    if let Ok(letters) = std::str::from_utf8(&buf[pos..]) {
-        out.push_str(letters);
-    }
-}
-
 /// The A1 text of `cells`, on `sheet` when that is not the formula's own sheet. `relative_row` leaves the
 /// row without `$` (a `#This Row` reference follows a fill).
 pub(crate) fn a1_text(cells: CellBox, sheet: Option<&str>, relative_row: bool) -> String {
@@ -477,7 +463,7 @@ pub(crate) fn a1_text(cells: CellBox, sheet: Option<&str>, relative_row: bool) -
     let mut out = sheet.map_or_else(String::new, |s| format!("{}!", quote_sheet(s)));
     let push_end = |out: &mut String, col: u32, row: u32| {
         out.push('$');
-        push_col_letters(out, col);
+        crate::rtf_xml_helpers::append_col_letters(out, col);
         out.push_str(row_mark);
         let _ = write!(out, "{}", row + 1);
     };

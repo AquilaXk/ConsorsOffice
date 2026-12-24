@@ -7,11 +7,12 @@ use std::fmt::Write;
 use crate::rich_document::{safe_link_target, RichDocument, RichParagraph};
 use crate::rich_link_writers::{docx_linked_run_properties, DocxLinks};
 use crate::rich_notes::{
-    is_deleted_run, truncate_utf8_bytes, RichNoteKind, RichRevision, RichRevisionKind,
-    MAX_AUTHOR_BYTES, MAX_DATE_BYTES, MAX_NOTES_PER_DOCUMENT,
+    is_deleted_run, RichNoteKind, RichRevision, RichRevisionKind, MAX_AUTHOR_BYTES, MAX_DATE_BYTES,
+    MAX_NOTES_PER_DOCUMENT,
 };
 use crate::rich_page_frame::docx_field_run;
 use crate::rich_run_writers::docx_run_properties;
+use crate::text_limits::truncate_utf8;
 use crate::{ConsorsOfficeError, XmlSanitizer};
 
 const DOCX_FOOTNOTES_PART: &str = "word/footnotes.xml";
@@ -298,9 +299,8 @@ pub(crate) fn push_docx_paragraph_runs(out: &mut String, p: &RichParagraph, link
                     RichRevisionKind::Insert => "w:ins",
                     RichRevisionKind::Delete => "w:del",
                 };
-                let author =
-                    XmlSanitizer::escape(&truncate_utf8_bytes(&rev.author, MAX_AUTHOR_BYTES));
-                let date = XmlSanitizer::escape(&truncate_utf8_bytes(&rev.date, MAX_DATE_BYTES));
+                let author = XmlSanitizer::escape(&truncate_utf8(&rev.author, MAX_AUTHOR_BYTES));
+                let date = XmlSanitizer::escape(&truncate_utf8(&rev.date, MAX_DATE_BYTES));
                 let _ = write!(
                     out,
                     "<{tag} w:id=\"{}\" w:author=\"{author}\" w:date=\"{date}\">",

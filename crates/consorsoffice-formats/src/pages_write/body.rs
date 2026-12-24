@@ -18,9 +18,9 @@ use crate::rich_image::check_document_images;
 use crate::rich_notes::{is_deleted_run, MAX_NOTES_PER_DOCUMENT};
 use crate::rich_table::safe_cell_link_url;
 use crate::{
-    normalize_hex_color, ConsorsOfficeError, RichAlignment, RichBlock, RichDocument, RichField,
-    RichLineSpacing, RichListKind, RichNote, RichNoteKind, RichNumberEnclosure, RichNumberFormat,
-    RichParagraph, RichRun, MAX_LINE_SPACING_TWIPS, MAX_PARA_SPACING_TWIPS,
+    ConsorsOfficeError, RichAlignment, RichBlock, RichDocument, RichField, RichLineSpacing,
+    RichListKind, RichNote, RichNoteKind, RichNumberEnclosure, RichNumberFormat, RichParagraph,
+    RichRun, MAX_LINE_SPACING_TWIPS, MAX_PARA_SPACING_TWIPS,
 };
 
 /// Reader-aligned document ceilings enforced fail-closed during writing.
@@ -65,9 +65,8 @@ pub(super) fn valid_pages_link(raw: &str) -> Option<&str> {
 }
 
 fn parse_rgb(raw: &str) -> Option<[u8; 3]> {
-    let hex = normalize_hex_color(raw)?;
-    let ch = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).ok();
-    Some([ch(0)?, ch(2)?, ch(4)?])
+    let rgb = crate::hex_codec::parse_rgb_trimmed_hash(raw)?;
+    Some([(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8])
 }
 
 /// Returns `true` when `c` belongs to East Asian scripts (Hangul, CJK, Kana, or Fullwidth).

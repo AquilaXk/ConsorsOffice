@@ -406,7 +406,7 @@ pub fn safe_link_target(raw: &str) -> Option<&str> {
 /// `None`.
 pub fn normalize_hex_color(raw: &str) -> Option<String> {
     let hex = raw.trim().trim_start_matches('#');
-    (hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then(|| hex.to_ascii_uppercase())
+    crate::hex_codec::parse_rgb_digits(hex).map(|_| hex.to_ascii_uppercase())
 }
 
 /// Named highlight colors of `w:highlight` and their RGB values.

@@ -5,12 +5,13 @@ use std::fmt::Write;
 
 use crate::rich_document::{safe_link_target, RichBlock, RichDocument, RichParagraph};
 use crate::rich_notes::{
-    is_deleted_run, truncate_utf8_bytes, RichComment, RichNoteKind, RichRevision, RichRevisionKind,
-    MAX_AUTHOR_BYTES, MAX_DATE_BYTES,
+    is_deleted_run, RichComment, RichNoteKind, RichRevision, RichRevisionKind, MAX_AUTHOR_BYTES,
+    MAX_DATE_BYTES,
 };
 use crate::rich_page_frame::odt_field;
 use crate::rich_run_writers::{odt_text_key, odt_text_key_is_plain, OdtTextKey};
 use crate::rich_writers::{push_odt_text, StyleTable};
+use crate::text_limits::truncate_utf8;
 use crate::XmlSanitizer;
 
 /// Collects `<text:changed-region>` entries while writing body paragraphs and renders
@@ -79,8 +80,8 @@ impl OdtNotesContext {
             if self.track_changes { "true" } else { "false" }
         );
         for (cid, rev, deleted_text) in &self.regions {
-            let author = XmlSanitizer::escape(&truncate_utf8_bytes(&rev.author, MAX_AUTHOR_BYTES));
-            let date = XmlSanitizer::escape(&truncate_utf8_bytes(&rev.date, MAX_DATE_BYTES));
+            let author = XmlSanitizer::escape(&truncate_utf8(&rev.author, MAX_AUTHOR_BYTES));
+            let date = XmlSanitizer::escape(&truncate_utf8(&rev.date, MAX_DATE_BYTES));
             let _ = write!(
                 out,
                 "<text:changed-region xml:id=\"{cid}\" text:id=\"{cid}\">"

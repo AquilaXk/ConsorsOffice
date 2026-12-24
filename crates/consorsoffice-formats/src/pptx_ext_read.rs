@@ -214,13 +214,12 @@ pub(crate) fn scan_fx(
                                 if !t.is_empty() && !t.starts_with("eo-role:") {
                                     let clean: String =
                                         t.chars().filter(|c| !c.is_control()).collect();
-                                    let mut cut =
-                                        clean.len().min(crate::rich_image::MAX_ALT_TEXT_BYTES);
-                                    while !clean.is_char_boundary(cut) {
-                                        cut -= 1;
-                                    }
-                                    if cut > 0 {
-                                        out.fx.alt = Some(clean[..cut].to_string());
+                                    let alt = crate::text_limits::truncate_utf8(
+                                        &clean,
+                                        crate::rich_image::MAX_ALT_TEXT_BYTES,
+                                    );
+                                    if !alt.is_empty() {
+                                        out.fx.alt = Some(alt);
                                     }
                                 }
                             }

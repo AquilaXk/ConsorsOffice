@@ -240,12 +240,8 @@ fn table_targets(
     part_path: &str,
     wanted: &HashSet<&str>,
 ) -> HashMap<String, String> {
-    let (dir, file) = part_path.rsplit_once('/').unwrap_or(("", part_path));
     let mut out = HashMap::new();
-    let Some(rels) = entries
-        .get(format!("{dir}/_rels/{file}.rels").as_str())
-        .and_then(|data| std::str::from_utf8(data).ok())
-    else {
+    let Some(rels) = crate::sheet_styling::xlsx_parts::rels_xml_for_part(entries, part_path) else {
         return out;
     };
     let mut reader = XmlReader::unbounded(rels);

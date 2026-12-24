@@ -3,6 +3,7 @@
 
 use std::fmt::Write;
 
+use crate::rtf_xml_helpers::format_col_letters;
 use crate::xml_stream::{attr, local_name as loc, XmlEvent, XmlReader};
 use crate::{ConsorsOfficeError, SheetStyling, XmlSanitizer};
 
@@ -47,23 +48,6 @@ fn invalid(msg: impl Into<String>) -> ConsorsOfficeError {
 #[inline]
 fn budget(msg: impl Into<String>) -> ConsorsOfficeError {
     ConsorsOfficeError::ResourceBudgetExceeded(msg.into())
-}
-
-fn format_col_letters(col0: u32) -> String {
-    let mut buf = [0u8; 4];
-    let mut len = 0usize;
-    let mut n = col0 + 1;
-    while n > 0 && len < buf.len() {
-        n -= 1;
-        buf[len] = b'A' + (n % 26) as u8;
-        len += 1;
-        n /= 26;
-    }
-    let mut out = String::with_capacity(len);
-    for &b in buf[..len].iter().rev() {
-        out.push(b as char);
-    }
-    out
 }
 
 /// Parses a strict single A1 cell coordinate (without sheet prefix) within `max_row`/`max_col` (0-based).

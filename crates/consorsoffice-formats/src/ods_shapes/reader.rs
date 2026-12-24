@@ -17,6 +17,7 @@ use crate::sheet_styling::sheet_shapes::{
     MAX_SHAPE_STROKE_CENTIPT, MAX_SHAPE_TEXT_BYTES, MAX_SHEET_SHAPES_PER_SHEET,
     MAX_WORKBOOK_SHAPES, MIN_SHAPE_FONT_PT,
 };
+use crate::text_limits::truncate_utf8;
 use crate::xml_stream::{Attrs, XmlEvent, XmlReader};
 use crate::{ConsorsOfficeError, SheetStyling};
 
@@ -736,15 +737,4 @@ pub(crate) fn read_shapes(
         }
     }
     Ok(())
-}
-
-fn truncate_utf8(s: &str, max_bytes: usize) -> String {
-    if s.len() <= max_bytes {
-        return s.to_string();
-    }
-    let mut cut = max_bytes;
-    while !s.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    s[..cut].to_string()
 }

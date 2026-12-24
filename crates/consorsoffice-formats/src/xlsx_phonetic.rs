@@ -430,30 +430,14 @@ fn push_phonetic_elements(out: &mut String, ph: &CellPhonetic) {
     out.push_str("/>");
 }
 
-/// Branchless ASCII hex lookup (`0..=15` for valid hex digits, `-1` otherwise).
-const HEX_NIBBLE_LUT: [i8; 256] = {
-    let mut lut = [-1i8; 256];
-    let mut b = b'0';
-    while b <= b'9' {
-        lut[b as usize] = (b - b'0') as i8;
-        b += 1;
-    }
-    let mut c = b'a';
-    while c <= b'f' {
-        lut[c as usize] = (c - b'a' + 10) as i8;
-        lut[(c - 32) as usize] = (c - b'a' + 10) as i8;
-        c += 1;
-    }
-    lut
-};
-
 #[inline]
 const fn decode_hex4(bytes: &[u8], off: usize) -> Option<u16> {
-    let n0 = HEX_NIBBLE_LUT[bytes[off] as usize];
-    let n1 = HEX_NIBBLE_LUT[bytes[off + 1] as usize];
-    let n2 = HEX_NIBBLE_LUT[bytes[off + 2] as usize];
-    let n3 = HEX_NIBBLE_LUT[bytes[off + 3] as usize];
-    if (n0 | n1 | n2 | n3) < 0 {
+    let lut = crate::hex_codec::HEX_NIBBLE_LUT;
+    let n0 = lut[bytes[off] as usize];
+    let n1 = lut[bytes[off + 1] as usize];
+    let n2 = lut[bytes[off + 2] as usize];
+    let n3 = lut[bytes[off + 3] as usize];
+    if (n0 | n1 | n2 | n3) & 0x80 != 0 {
         return None;
     }
     Some(((n0 as u16) << 12) | ((n1 as u16) << 8) | ((n2 as u16) << 4) | (n3 as u16))

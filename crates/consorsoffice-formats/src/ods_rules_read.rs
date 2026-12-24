@@ -30,24 +30,17 @@ fn attr(attrs: &str, name: &str) -> Option<String> {
 
 fn color_of(attrs: &str, name: &str) -> Option<u32> {
     let c = attr(attrs, name)?;
-    let hex = c.strip_prefix('#')?;
-    (hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
-        .then(|| u32::from_str_radix(hex, 16).ok())
-        .flatten()
+    crate::hex_codec::parse_rgb_digits(c.strip_prefix('#')?)
 }
 
 fn opt_color_of(attrs: &str, name: &str) -> Result<Option<u32>, ()> {
     match attr(attrs, name) {
         None => Ok(None),
-        Some(c) => {
-            let Some(hex) = c.strip_prefix('#') else {
-                return Err(());
-            };
-            if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(());
-            }
-            u32::from_str_radix(hex, 16).map(Some).map_err(|_| ())
-        }
+        Some(c) => c
+            .strip_prefix('#')
+            .and_then(crate::hex_codec::parse_rgb_digits)
+            .map(Some)
+            .ok_or(()),
     }
 }
 

@@ -42,11 +42,8 @@ pub(crate) fn scan_svg_desc(sub: &[XmlEvent<'_>]) -> Option<String> {
     if clean.is_empty() {
         return None;
     }
-    let mut cut = clean.len().min(crate::rich_image::MAX_ALT_TEXT_BYTES);
-    while !clean.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    (cut > 0).then(|| clean[..cut].to_string())
+    let text = crate::text_limits::truncate_utf8(&clean, crate::rich_image::MAX_ALT_TEXT_BYTES);
+    (!text.is_empty()).then_some(text)
 }
 
 fn attr_of(attrs: &Attrs<'_>, qualified: &str) -> Option<String> {

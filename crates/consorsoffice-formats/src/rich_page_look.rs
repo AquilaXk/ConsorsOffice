@@ -108,12 +108,11 @@ impl RichPageBorder {
 
 /// `RRGGBB` (with or without `#`) as a number; `None` for anything else, `auto` included.
 pub fn parse_rgb(raw: &str) -> Option<u32> {
-    let hex = crate::normalize_hex_color(raw)?;
-    u32::from_str_radix(&hex, 16).ok()
+    crate::hex_codec::parse_rgb_trimmed_hash(raw)
 }
 
 fn hex(rgb: u32) -> String {
-    format!("{:06X}", rgb & 0xFF_FFFF)
+    crate::hex_codec::format_rgb_hex(rgb)
 }
 
 // ---------------------------------------------------------------- DOCX

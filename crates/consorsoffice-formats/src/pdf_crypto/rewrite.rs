@@ -13,7 +13,7 @@ use super::super::pdf_object_graph::{
 use super::algo::{aes256_cbc_decrypt_pdf, aes256_cbc_encrypt_pdf};
 use crate::{ConsorsOfficeError, FormatDetector};
 
-const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
+const HEX_UPPER: &[u8; 16] = crate::hex_codec::HEX_UPPER;
 /// Maximum total output bytes emitted by PDF encryption/decryption (fail-closed against expansion).
 pub(super) const MAX_PDF_CRYPTO_OUTPUT_BYTES: usize = FormatDetector::MAX_PAYLOAD_BYTES;
 

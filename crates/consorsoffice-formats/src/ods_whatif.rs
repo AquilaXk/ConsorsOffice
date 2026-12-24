@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::rtf_xml_helpers::{parse_a1_zero_based, write_col_letters};
+use crate::rtf_xml_helpers::parse_a1_zero_based;
 use crate::sheet_styling::sheet_whatif::{
     ScenarioCell, SheetDataTable, SheetScenario, SheetWhatIf, MAX_DATA_TABLES,
     MAX_DATA_TABLE_CELLS, MAX_SCENARIOS, MAX_SCENARIO_CELLS, MAX_SHEET_DATA_TABLE_CELLS,
@@ -23,8 +23,7 @@ use crate::xml_stream::Attrs;
 use crate::{OdfCodec, XmlSanitizer};
 
 fn a1_col(col: u32) -> String {
-    let mut buf = [0u8; 4];
-    write_col_letters(&mut buf, col as usize).to_string()
+    crate::rtf_xml_helpers::format_col_letters(col)
 }
 
 fn a1_cell(row: u32, col: u32) -> String {

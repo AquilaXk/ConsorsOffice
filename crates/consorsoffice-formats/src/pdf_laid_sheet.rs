@@ -2,11 +2,6 @@
 
 use super::*;
 
-fn col_name(col: u32) -> String {
-    let mut buf = [0u8; 4];
-    crate::rtf_xml_helpers::write_col_letters(&mut buf, col as usize).to_string()
-}
-
 fn in_runs(runs: &[(u32, u32)], i: u32) -> bool {
     runs.iter().any(|&(a, b)| a <= i && i <= b)
 }
@@ -315,7 +310,7 @@ fn sheet_area_pages(
                     if w <= 0.0 {
                         continue;
                     }
-                    let name = col_name(area.c1 + i as u32);
+                    let name = crate::rtf_xml_helpers::format_col_letters(area.c1 + i as u32);
                     canvas.text(
                         x + (w - width_pt(&name, font)) / 2.0,
                         y - h + (h - font) / 2.0 + scale,

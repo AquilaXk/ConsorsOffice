@@ -15,7 +15,7 @@ use crate::xml_stream::local_name as loc;
 
 #[inline]
 pub(crate) fn rgb_to_hex(rgb: u32) -> String {
-    format!("{:06X}", rgb & 0xFF_FFFF)
+    crate::hex_codec::format_rgb_hex(rgb)
 }
 
 /// Twelve base color slots in `<a:clrScheme>` (ECMA-376 §20.1.6.2).

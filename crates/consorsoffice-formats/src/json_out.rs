@@ -51,7 +51,7 @@ impl Formatter for Unquoted<'_> {
         _writer: &mut W,
         escape: CharEscape,
     ) -> io::Result<()> {
-        const HEX: &[u8; 16] = b"0123456789abcdef";
+        const HEX: &[u8; 16] = crate::hex_codec::HEX_LOWER;
         match escape {
             CharEscape::Quote => self.0.push_str("\\\""),
             CharEscape::ReverseSolidus => self.0.push_str("\\\\"),

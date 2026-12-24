@@ -237,18 +237,9 @@ fn sheet_comment_rels(
     entries: &HashMap<&str, &[u8]>,
     part_path: &str,
 ) -> Result<SheetCommentRels, ConsorsOfficeError> {
-    let (dir, file) = part_path.rsplit_once('/').unwrap_or(("", part_path));
-    let rels_path = if dir.is_empty() {
-        format!("_rels/{file}.rels")
-    } else {
-        format!("{dir}/_rels/{file}.rels")
-    };
     let mut comments = Vec::new();
     let mut vmls = HashMap::new();
-    let Some(xml) = entries
-        .get(rels_path.as_str())
-        .and_then(|d| std::str::from_utf8(d).ok())
-    else {
+    let Some(xml) = crate::sheet_styling::xlsx_parts::rels_xml_for_part(entries, part_path) else {
         return Ok(SheetCommentRels { comments, vmls });
     };
     let sheet_dir = part_path.rsplit_once('/').map_or("", |(d, _)| d);

@@ -839,11 +839,5 @@ impl SlideElement {
 
 /// Longest text a footer field accepts, shared by the JSON and file readers.
 pub fn clamp_footer_text(raw: &str) -> String {
-    let mut end = raw
-        .len()
-        .min(MAX_FOOTER_TEXT_BYTES.min(MAX_SLIDE_TEXT_BYTES));
-    while !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    raw[..end].to_string()
+    crate::text_limits::truncate_utf8(raw, MAX_FOOTER_TEXT_BYTES.min(MAX_SLIDE_TEXT_BYTES))
 }

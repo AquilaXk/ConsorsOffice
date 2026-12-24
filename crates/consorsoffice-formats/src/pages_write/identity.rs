@@ -17,7 +17,7 @@ const FILE_FORMAT_VERSION: &str = "26.3.1";
 /// Maximum dictionary entries representable with 1-byte object references (`1 + 2 * 127 = 255`).
 const MAX_PLIST_ENTRIES: usize = 127;
 
-const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
+const HEX_UPPER: &[u8; 16] = crate::hex_codec::HEX_UPPER;
 
 static ENTROPY_COUNTER: AtomicU64 = AtomicU64::new(0);
 

@@ -468,16 +468,7 @@ fn rels_of_part(
     part_path: &str,
     wanted_type: &str,
 ) -> Vec<(String, String)> {
-    let (dir, file) = part_path.rsplit_once('/').unwrap_or(("", part_path));
-    let rels_path = if dir.is_empty() {
-        format!("_rels/{file}.rels")
-    } else {
-        format!("{dir}/_rels/{file}.rels")
-    };
-    let Some(xml) = entries
-        .get(rels_path.as_str())
-        .and_then(|d| std::str::from_utf8(d).ok())
-    else {
+    let Some(xml) = crate::sheet_styling::xlsx_parts::rels_xml_for_part(entries, part_path) else {
         return Vec::new();
     };
     let mut reader = XmlReader::with_budget(xml, MAX_PIVOT_XML_EVENTS);

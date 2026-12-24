@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::text_limits::truncate_utf8;
 use crate::{RichBlock, RichDocument, RichRun};
 
 /// Maximum footnotes plus endnotes accepted or emitted for one document.
@@ -102,18 +103,6 @@ pub struct RichRevision {
     pub date: String,
 }
 
-/// Truncates `s` to at most `max_bytes` on a UTF-8 character boundary (MSRV 1.85 compatible).
-pub(crate) fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> String {
-    if s.len() <= max_bytes {
-        return s.to_string();
-    }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    s[..end].to_string()
-}
-
 /// Returns true when `run` represents deleted tracked-change text.
 #[inline]
 pub(crate) fn is_deleted_run(run: &RichRun) -> bool {
@@ -137,7 +126,7 @@ pub(crate) fn validate_notes(notes: &[RichNote]) -> Vec<RichNote> {
             out.push(RichNote {
                 id: note.id,
                 kind: note.kind,
-                text: truncate_utf8_bytes(&note.text, MAX_NOTE_TEXT_BYTES),
+                text: truncate_utf8(&note.text, MAX_NOTE_TEXT_BYTES),
             });
         }
     }
@@ -158,9 +147,9 @@ pub(crate) fn validate_comments(comments: &[RichComment]) -> Vec<RichComment> {
         if seen.insert(comment.id) {
             out.push(RichComment {
                 id: comment.id,
-                author: truncate_utf8_bytes(&comment.author, MAX_AUTHOR_BYTES),
-                date: truncate_utf8_bytes(&comment.date, MAX_DATE_BYTES),
-                text: truncate_utf8_bytes(&comment.text, MAX_NOTE_TEXT_BYTES),
+                author: truncate_utf8(&comment.author, MAX_AUTHOR_BYTES),
+                date: truncate_utf8(&comment.date, MAX_DATE_BYTES),
+                text: truncate_utf8(&comment.text, MAX_NOTE_TEXT_BYTES),
             });
         }
     }

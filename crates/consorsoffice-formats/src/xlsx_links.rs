@@ -54,10 +54,7 @@ pub(crate) fn sheet_relationships(
     entries: &std::collections::HashMap<&str, &[u8]>,
     part_path: &str,
 ) -> std::collections::HashMap<String, String> {
-    let (dir, file) = part_path.rsplit_once('/').unwrap_or(("", part_path));
-    entries
-        .get(format!("{dir}/_rels/{file}.rels").as_str())
-        .and_then(|data| std::str::from_utf8(data).ok())
+    crate::sheet_styling::xlsx_parts::rels_xml_for_part(entries, part_path)
         .map(hyperlink_relationships)
         .unwrap_or_default()
 }

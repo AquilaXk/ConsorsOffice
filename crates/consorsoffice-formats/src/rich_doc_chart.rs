@@ -81,11 +81,7 @@ pub struct RichDocChart {
 
 fn clean_chart_text(raw: &str, max_bytes: usize) -> String {
     let clean: String = raw.trim().chars().filter(|c| !c.is_control()).collect();
-    let mut cut = clean.len().min(max_bytes);
-    while !clean.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    clean[..cut].to_string()
+    crate::text_limits::truncate_utf8(&clean, max_bytes)
 }
 
 impl RichDocChart {

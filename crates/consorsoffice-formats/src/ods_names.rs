@@ -14,7 +14,9 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 
-use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_balanced_elements};
+use crate::rtf_xml_helpers::{
+    extract_attr_from_fragment, extract_balanced_elements, format_col_letters,
+};
 use crate::sheet_names::{
     defined_name_problem, fold_name, DefinedName, MAX_NAMES, MAX_NAME_COMMENT_CHARS,
     MAX_REFERS_TO_CHARS,
@@ -24,11 +26,6 @@ use crate::{CellBox, OdfCodec, SheetStyling, XmlSanitizer};
 /// The namespace of `loext:hidden`.
 pub(crate) const LOEXT_NS: &str =
     "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
-
-fn col_letters(col: u32) -> String {
-    let mut buf = [0u8; 4];
-    crate::rtf_xml_helpers::write_col_letters(&mut buf, col as usize).to_string()
-}
 
 fn ods_sheet(name: &str) -> String {
     if !name.is_empty()
@@ -73,7 +70,7 @@ fn plain_range(refers_to: &str) -> Option<(String, CellBox)> {
 }
 
 fn absolute(cell: (u32, u32)) -> String {
-    format!("${}${}", col_letters(cell.1), cell.0 + 1)
+    format!("${}${}", format_col_letters(cell.1), cell.0 + 1)
 }
 
 fn push_one(out: &mut String, def: &DefinedName, base_sheet: &str) {

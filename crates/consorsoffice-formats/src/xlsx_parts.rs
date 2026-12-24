@@ -1,5 +1,30 @@
 //! Parts of the XLSX package: the content types and the part that marks array formulas as dynamic (PD-217).
 
+use std::collections::HashMap;
+
+/// The relationships part path that belongs to `part_path` (`xl/worksheets/sheet1.xml` →
+/// `xl/worksheets/_rels/sheet1.xml.rels`).
+pub(crate) fn part_rels_path(part_path: &str) -> String {
+    let (dir, file) = part_path.rsplit_once('/').unwrap_or(("", part_path));
+    if dir.is_empty() {
+        format!("_rels/{file}.rels")
+    } else {
+        format!("{dir}/_rels/{file}.rels")
+    }
+}
+
+/// The UTF-8 XML of the relationships part that belongs to `part_path`, if the package has it.
+pub(crate) fn rels_xml_for_part<'a>(
+    entries: &HashMap<&str, &'a [u8]>,
+    part_path: &str,
+) -> Option<&'a str> {
+    let path = part_rels_path(part_path);
+    entries
+        .get(path.as_str())
+        .copied()
+        .and_then(|data| std::str::from_utf8(data).ok())
+}
+
 /// The part that marks the array formulas of a sheet as dynamic: cell metadata type 1 of `XLDAPR`
 /// (`cm="1"` on the anchor) with the dynamic array properties (`fDynamic`).
 pub(crate) const DYNAMIC_ARRAY_METADATA: &str = concat!(

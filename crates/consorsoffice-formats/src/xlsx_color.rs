@@ -50,49 +50,10 @@ const SYSTEM_FOREGROUND: usize = 64;
 const SYSTEM_BACKGROUND: usize = 65;
 const MAX_PALETTE_ENTRIES: usize = 64;
 
-const HEX_BAD: u8 = 0xFF;
-
-/// Static lookup table mapping ASCII bytes to hex nibble (`0..=15`) or `0xFF`.
-const HEX_NIBBLE_LUT: [u8; 256] = {
-    let mut table = [HEX_BAD; 256];
-    let mut i = 0u8;
-    while i < 10 {
-        table[(b'0' + i) as usize] = i;
-        i += 1;
-    }
-    let mut a = 0u8;
-    while a < 6 {
-        table[(b'A' + a) as usize] = 10 + a;
-        table[(b'a' + a) as usize] = 10 + a;
-        a += 1;
-    }
-    table
-};
-
 /// Parses an `AARRGGBB` (8-digit) or `RRGGBB` (6-digit) hex color string into `0xRRGGBB`.
 #[inline]
 pub(crate) fn parse_argb(text: &str) -> Option<u32> {
-    let raw = text.as_bytes();
-    let (alpha_pair, rgb_bytes) = match raw.len() {
-        8 => (Some([raw[0], raw[1]]), &raw[2..8]),
-        6 => (None, raw),
-        _ => return None,
-    };
-    if let Some([a0, a1]) = alpha_pair {
-        let ha0 = HEX_NIBBLE_LUT[a0 as usize];
-        let ha1 = HEX_NIBBLE_LUT[a1 as usize];
-        if (ha0 | ha1) & 0x80 != 0 {
-            return None;
-        }
-    }
-    let mut acc = 0u32;
-    let mut invalid = 0u8;
-    for &b in rgb_bytes {
-        let nib = HEX_NIBBLE_LUT[b as usize];
-        invalid |= nib & 0x80;
-        acc = (acc << 4) | u32::from(nib & 0x0F);
-    }
-    (invalid == 0).then_some(acc)
+    crate::hex_codec::parse_argb(text)
 }
 
 /// Theme slot colors and optional workbook indexed palette overrides.

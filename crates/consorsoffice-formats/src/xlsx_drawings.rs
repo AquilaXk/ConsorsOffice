@@ -22,6 +22,7 @@ use crate::sheet_styling::sheet_row_offsets::SheetGrid;
 use crate::sheet_styling::sheet_shapes::{
     RawShapeState, SheetFloatingShape, MAX_SHEET_SHAPES_PER_SHEET, MAX_WORKBOOK_SHAPES,
 };
+use crate::text_limits::truncate_utf8;
 
 #[path = "xlsx_drawings/group.rs"]
 mod group;
@@ -30,7 +31,7 @@ mod sheet_tail;
 #[path = "xlsx_drawings/writer.rs"]
 mod writer;
 use crate::sheet_styling::xlsx_charts::{local_name, parse_chart_xml, CHART_REL_TYPE};
-use crate::sheet_styling::xlsx_parts::resolve_zip_target;
+use crate::sheet_styling::xlsx_parts::{rels_xml_for_part, resolve_zip_target};
 use crate::xml_stream::{unescape_cow, XmlEvent, XmlReader};
 use crate::{ConsorsOfficeError, OoxmlCodec};
 use group::{parse_grp_sp_children, record_group_membership};
@@ -61,17 +62,8 @@ fn rels_for_part_types(
     entries: &HashMap<&str, &[u8]>,
     part_path: &str,
 ) -> Result<HashMap<String, (String, String)>, ConsorsOfficeError> {
-    let (dir, file) = part_path.rsplit_once('/').unwrap_or(("", part_path));
-    let rels_path = if dir.is_empty() {
-        format!("_rels/{file}.rels")
-    } else {
-        format!("{dir}/_rels/{file}.rels")
-    };
     let mut out = HashMap::new();
-    let Some(xml) = entries
-        .get(rels_path.as_str())
-        .and_then(|d| std::str::from_utf8(d).ok())
-    else {
+    let Some(xml) = rels_xml_for_part(entries, part_path) else {
         return Ok(out);
     };
     let mut reader = XmlReader::with_budget(xml, MAX_DRAWING_XML_EVENTS);
@@ -472,17 +464,6 @@ fn resolve_rel_bytes<'a>(
     let path = resolve_zip_target(dir, target).filter(|p| p.starts_with("xl/"))?;
     let bytes = entries.get(path.as_str()).copied()?;
     Some((path, bytes))
-}
-
-fn truncate_utf8(s: &str, max_bytes: usize) -> String {
-    if s.len() <= max_bytes {
-        return s.to_string();
-    }
-    let mut cut = max_bytes;
-    while !s.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    s[..cut].to_string()
 }
 
 fn alloc_unique_chart_id(

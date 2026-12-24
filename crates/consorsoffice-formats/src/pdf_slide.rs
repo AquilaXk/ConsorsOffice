@@ -9,7 +9,6 @@ use crate::pdf_image::{pdf_image_object_with_tone, PdfImageObject, PdfImageTone}
 use crate::pdf_laid::{rgb_ops, width_pt};
 use crate::pdf_text_wrap::wrap_spans;
 use crate::pdf_writer::{text_ops, PdfLaidPage, PdfPageEntry};
-use crate::rich_document::normalize_hex_color;
 use crate::rich_slide::{
     RichSlide, RichSlideDeck, SlideBox, SlideElement, SlideMasterLayout, SlideShapeType,
     SlideTextAlign,
@@ -23,7 +22,7 @@ const KAPPA: f64 = 0.552_284_75;
 const SLIDE_SINGLE_LINE_FACTOR: f64 = 1.2;
 
 pub(super) fn parse_rgb(hex: Option<&str>) -> Option<u32> {
-    normalize_hex_color(hex?).and_then(|s| u32::from_str_radix(&s, 16).ok())
+    crate::hex_codec::parse_rgb_trimmed_hash(hex?)
 }
 
 pub(super) fn contrast_rgb(fill: Option<u32>, explicit: Option<u32>) -> u32 {

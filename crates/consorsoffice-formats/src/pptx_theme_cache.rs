@@ -106,7 +106,7 @@ impl<'a> PptxThemeCache<'a> {
             let xml = utf8_entry(entry, path)?;
             budget.charge(xml.len(), "PPTX 레이아웃 XML")?;
             let (layout_type, clr_map_ovr) = parse_layout_meta(xml)?;
-            let rels_path = part_rels_path(path);
+            let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(path);
             let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
             let master_path =
                 find_rel_target_for_part(self.map, &rels_path, dir, "/slideMaster", budget)?;
@@ -132,7 +132,7 @@ impl<'a> PptxThemeCache<'a> {
             let xml = utf8_entry(entry, path)?;
             budget.charge(xml.len(), "PPTX 마스터 XML")?;
             let clr_map = parse_master_clr_map(xml)?;
-            let rels_path = part_rels_path(path);
+            let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(path);
             let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
             let theme_path = find_rel_target_for_part(self.map, &rels_path, dir, "/theme", budget)?;
             self.masters.insert(
@@ -160,15 +160,6 @@ impl<'a> PptxThemeCache<'a> {
         let palette = PptxThemePalette::from_theme_xml(xml)?;
         self.themes.insert(path.to_string(), palette.clone());
         Ok(palette)
-    }
-}
-
-fn part_rels_path(part_path: &str) -> String {
-    let (dir, file) = part_path.rsplit_once('/').unwrap_or(("", part_path));
-    if dir.is_empty() {
-        format!("_rels/{file}.rels")
-    } else {
-        format!("{dir}/_rels/{file}.rels")
     }
 }
 

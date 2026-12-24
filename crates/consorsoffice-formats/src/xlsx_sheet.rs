@@ -828,22 +828,6 @@ fn find_quoted_end(bytes: &[u8], start: usize) -> usize {
     bytes.len()
 }
 
-#[inline]
-fn push_col_letters(out: &mut String, col0: u32) {
-    let mut buf = [0u8; 3];
-    let mut len = 0usize;
-    let mut n = col0 + 1;
-    while n > 0 && len < buf.len() {
-        n -= 1;
-        buf[len] = b'A' + (n % 26) as u8;
-        len += 1;
-        n /= 26;
-    }
-    for &b in buf[..len].iter().rev() {
-        out.push(b as char);
-    }
-}
-
 /// Translates relative A1 cell references in a shared master formula by `(dr, dc)`.
 pub(super) fn shift_shared_formula(formula: &str, dr: i64, dc: i64) -> Option<String> {
     let bytes = formula.as_bytes();
@@ -882,7 +866,7 @@ pub(super) fn shift_shared_formula(formula: &str, dr: i64, dc: i64) -> Option<St
                 if abs_col {
                     out.push('$');
                 }
-                push_col_letters(&mut out, new_col as u32);
+                crate::rtf_xml_helpers::append_col_letters(&mut out, new_col as u32);
                 if abs_row {
                     out.push('$');
                 }

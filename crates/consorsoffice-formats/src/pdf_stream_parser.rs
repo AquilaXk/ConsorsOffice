@@ -572,22 +572,6 @@ fn map_bytes_with_cmap(cm: &PdfToUnicodeMap, bytes: &[u8]) -> Option<String> {
     any_hit.then_some(mapped)
 }
 
-const HEX_NIBBLE: [u8; 256] = {
-    let mut table = [0xFFu8; 256];
-    let mut i = 0usize;
-    while i < 10 {
-        table[b'0' as usize + i] = i as u8;
-        i += 1;
-    }
-    let mut i = 0usize;
-    while i < 6 {
-        table[b'A' as usize + i] = (10 + i) as u8;
-        table[b'a' as usize + i] = (10 + i) as u8;
-        i += 1;
-    }
-    table
-};
-
 fn decode_hex_bytes_single_pass(hex: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(hex.len() / 2 + 1);
     let mut hi_nibble: Option<u8> = None;
@@ -595,8 +579,8 @@ fn decode_hex_bytes_single_pass(hex: &str) -> Option<Vec<u8>> {
         if b.is_ascii_whitespace() {
             continue;
         }
-        let n = HEX_NIBBLE[usize::from(b)];
-        if n == 0xFF {
+        let n = crate::hex_codec::HEX_NIBBLE_LUT[usize::from(b)];
+        if n == crate::hex_codec::HEX_INVALID {
             return None;
         }
         if let Some(hi) = hi_nibble.take() {
@@ -783,7 +767,7 @@ pub(crate) fn decode_base64_bytes_impl(input: &str) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn encode_utf16be_hex_impl(text: &str) -> String {
-    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    const HEX: &[u8; 16] = crate::hex_codec::HEX_UPPER;
     let mut out = String::with_capacity(text.len() * 4);
     for unit in text.encode_utf16() {
         out.push(HEX[((unit >> 12) & 0x0F) as usize] as char);

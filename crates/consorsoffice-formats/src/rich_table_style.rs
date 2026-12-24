@@ -9,45 +9,6 @@ pub const MAX_COL_WIDTH_TWIPS: u32 = 31_680;
 /// Maximum number of styled cells kept per table.
 pub const MAX_STYLED_TABLE_CELLS: usize = 200_000;
 
-const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
-
-/// Appends 6 uppercase RGB hex characters without allocating.
-#[inline]
-pub(crate) fn write_rgb_hex(rgb: u32, out: &mut String) {
-    let mut buf = [0u8; 6];
-    let mut i = 0usize;
-    while i < 6 {
-        let shift = (5 - i) * 4;
-        buf[i] = HEX_UPPER[((rgb >> shift) & 0xF) as usize];
-        i += 1;
-    }
-    for b in buf {
-        out.push(b as char);
-    }
-}
-
-/// Parses `"RRGGBB"` or `"#RRGGBB"` into a 24-bit RGB integer without heap allocation.
-#[inline]
-pub(crate) fn parse_hex_rgb(s: &str) -> Option<u32> {
-    let trimmed = s.trim();
-    let hex = trimmed.strip_prefix('#').unwrap_or(trimmed);
-    let bytes = hex.as_bytes();
-    if bytes.len() != 6 {
-        return None;
-    }
-    let mut acc = 0u32;
-    for &b in bytes {
-        let nibble = match b {
-            b'0'..=b'9' => b - b'0',
-            b'a'..=b'f' => b - b'a' + 10,
-            b'A'..=b'F' => b - b'A' + 10,
-            _ => return None,
-        };
-        acc = (acc << 4) | u32::from(nibble);
-    }
-    Some(acc)
-}
-
 /// Packed 32-bit cell background fill (`0` = none, `(1 << 24) | rgb` = solid RGB).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct CellFill(u32);
@@ -73,7 +34,7 @@ impl CellFill {
     /// Parses `"RRGGBB"` or `"#RRGGBB"`; rejects `"auto"`, `"transparent"`, `"none"`, etc.
     #[inline]
     pub fn from_hex(s: &str) -> Option<Self> {
-        parse_hex_rgb(s).map(Self::solid)
+        crate::hex_codec::parse_rgb(s).map(Self::solid)
     }
 
     #[inline]
@@ -89,7 +50,7 @@ impl CellFill {
     #[inline]
     pub fn write_hex(self, out: &mut String) {
         if let Some(rgb) = self.rgb() {
-            write_rgb_hex(rgb, out);
+            crate::hex_codec::append_rgb_hex(rgb, out);
         }
     }
 }
@@ -184,7 +145,7 @@ impl TableBorderEdge {
     /// Writes 6 uppercase hex digits of the edge RGB color into `out` without allocating.
     #[inline]
     pub fn write_hex(self, out: &mut String) {
-        write_rgb_hex(self.rgb(), out);
+        crate::hex_codec::append_rgb_hex(self.rgb(), out);
     }
 }
 

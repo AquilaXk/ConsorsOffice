@@ -114,8 +114,8 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
     for s_entry in ordered_slides {
         let s_xml = xml_of(s_entry)?;
         budget.charge(s_xml.len(), "PPTX 슬라이드 XML")?;
-        let (dir, file) = s_entry.path.rsplit_once('/').unwrap_or(("", &s_entry.path));
-        let rels_path = format!("{dir}/_rels/{file}.rels");
+        let (dir, _) = s_entry.path.rsplit_once('/').unwrap_or(("", &s_entry.path));
+        let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(&s_entry.path);
         let (mut slide_rels, mut layout_path, mut notes) = (HashMap::new(), None, String::new());
         let mut legacy_comment_path: Option<String> = None;
         let mut modern_comment_paths: Vec<String> = Vec::new();

@@ -93,6 +93,9 @@ impl OdsStyleTable {
             data_ids: Vec::new(),
             named_styles,
         };
+        let mut data_ids_seen: HashSet<u16> = HashSet::new();
+        let mut row_break_heights_seen: HashSet<usize> = HashSet::new();
+        let mut col_break_widths_seen: HashSet<usize> = HashSet::new();
         for styling in stylings {
             let mut ids = IdMemo::new();
             let unlocked = (!styling.unlocked_cols.is_empty()).then(unlocked_style);
@@ -109,7 +112,7 @@ impl OdsStyleTable {
                 if key == StyleKey::default() || table.cell_index.contains_key(&key) {
                     continue;
                 }
-                if id != 0 && !table.data_ids.contains(&id) {
+                if id != 0 && data_ids_seen.insert(id) {
                     table.data_ids.push(id);
                 }
                 table.cells.push(key);
@@ -147,7 +150,7 @@ impl OdsStyleTable {
                         .copied()
                         .or_else(|| styling.user_default_row_height());
                     if let Some(&idx) = h.and_then(|ht| table.row_height_index.get(&ht)) {
-                        if !table.row_break_heights.contains(&idx) {
+                        if row_break_heights_seen.insert(idx) {
                             table.row_break_heights.push(idx);
                         }
                     }
@@ -161,7 +164,7 @@ impl OdsStyleTable {
                             styling.default_col_width.map(|_| styling.default_col_px())
                         });
                     if let Some(&idx) = px.and_then(|w| table.width_index.get(&w)) {
-                        if !table.col_break_widths.contains(&idx) {
+                        if col_break_widths_seen.insert(idx) {
                             table.col_break_widths.push(idx);
                         }
                     }

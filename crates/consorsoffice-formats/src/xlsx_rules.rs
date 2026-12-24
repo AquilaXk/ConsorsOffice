@@ -204,11 +204,7 @@ fn flag_attr(attrs: &str, name: &str, default: bool) -> bool {
 
 fn rgb_of(attrs: &str) -> Option<u32> {
     let rgb = extract_attr_from_fragment(attrs, "rgb")?;
-    if !(rgb.len() == 6 || rgb.len() == 8) || !rgb.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let hex = &rgb[rgb.len() - 6..];
-    u32::from_str_radix(hex, 16).ok()
+    crate::sheet_styling::xlsx_color::parse_argb(rgb)
 }
 
 fn bounded(text: String) -> String {

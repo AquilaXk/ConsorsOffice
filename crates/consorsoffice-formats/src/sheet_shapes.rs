@@ -232,14 +232,13 @@ pub fn validate_workbook_sheet_shapes(stylings: &[SheetStyling]) -> Result<(), C
 /// Formats `0xRRGGBB` as `"#RRGGBB"`.
 #[inline]
 pub fn format_rgb_hex(rgb: u32) -> String {
-    format!("#{:06X}", rgb & 0xFF_FFFF)
+    let mut out = String::with_capacity(7);
+    out.push('#');
+    crate::hex_codec::append_rgb_hex(rgb, &mut out);
+    out
 }
 
 /// Parses `"#RRGGBB"` or `"RRGGBB"` into 24-bit RGB.
 pub fn parse_rgb_hex(raw: &str) -> Option<u32> {
-    let trimmed = raw.trim().strip_prefix('#').unwrap_or(raw.trim());
-    if trimmed.len() != 6 || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    u32::from_str_radix(trimmed, 16).ok()
+    crate::hex_codec::parse_rgb(raw)
 }

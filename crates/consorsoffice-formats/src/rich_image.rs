@@ -242,14 +242,7 @@ pub(crate) fn truncate_alt(mut alt: String) -> String {
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
-    if alt.len() > MAX_ALT_TEXT_BYTES {
-        let mut cut = MAX_ALT_TEXT_BYTES;
-        while !alt.is_char_boundary(cut) {
-            cut -= 1;
-        }
-        alt.truncate(cut);
-    }
-    alt
+    crate::text_limits::truncate_utf8(&alt, MAX_ALT_TEXT_BYTES)
 }
 
 /// Enforces the per-document picture count and total byte limits (fail closed) across both

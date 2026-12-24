@@ -14,6 +14,7 @@ use crate::sheet_styling::sheet_equation_omml::{emit_shape_math_paragraph, OmmlC
 use crate::sheet_styling::sheet_media_notes::effective_image_two_cell;
 use crate::sheet_styling::sheet_object_arrange::{SheetObjectTransform, SheetShapeGradient};
 use crate::sheet_styling::sheet_row_offsets::SheetGrid;
+use crate::text_limits::truncate_utf8;
 use crate::xml_stream::Attrs;
 use crate::{ConsorsOfficeError, XmlSanitizer};
 
@@ -564,15 +565,4 @@ impl RawShapeState {
             anchor,
         })
     }
-}
-
-pub(crate) fn truncate_utf8(s: &str, max_bytes: usize) -> String {
-    if s.len() <= max_bytes {
-        return s.to_string();
-    }
-    let mut cut = max_bytes;
-    while !s.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    s[..cut].to_string()
 }

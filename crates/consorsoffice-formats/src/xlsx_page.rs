@@ -6,7 +6,7 @@
 use std::fmt::Write;
 
 use crate::rtf_xml_helpers::{
-    extract_attr_from_fragment, extract_balanced_elements, write_col_letters,
+    extract_attr_from_fragment, extract_balanced_elements, format_col_letters,
 };
 use crate::sheet_page::{
     clean_breaks, MAX_FIT_PAGES, MAX_MARGIN_MILS, MAX_PAPER_CODE, MAX_TITLE_COLS, MAX_TITLE_ROWS,
@@ -247,13 +247,8 @@ fn sheet_ref(name: &str) -> String {
     }
 }
 
-fn col_letters(col: u32) -> String {
-    let mut buf = [0u8; 4];
-    write_col_letters(&mut buf, col as usize).to_string()
-}
-
 fn absolute(b: &CellBox) -> String {
-    let corner = |r: u32, c: u32| format!("${}${}", col_letters(c), r + 1);
+    let corner = |r: u32, c: u32| format!("${}${}", format_col_letters(c), r + 1);
     if (b.row0, b.col0) == (b.row1, b.col1) {
         corner(b.row0, b.col0)
     } else {
@@ -278,7 +273,11 @@ pub(crate) fn print_names_inner(sheet_names: &[String], stylings: &[SheetStyling
         }
         let mut titles = Vec::new();
         if let Some((a, b)) = page.title_cols {
-            titles.push(format!("{sheet}!${}:${}", col_letters(a), col_letters(b)));
+            titles.push(format!(
+                "{sheet}!${}:${}",
+                format_col_letters(a),
+                format_col_letters(b)
+            ));
         }
         if let Some((a, b)) = page.title_rows {
             titles.push(format!("{sheet}!${}:${}", a + 1, b + 1));

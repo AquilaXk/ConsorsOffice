@@ -94,13 +94,9 @@ fn rgb_of_tag(body: &str, tag: &str) -> Result<Option<u32>, String> {
     let Some(rgb) = extract_attr_from_fragment(attrs, "rgb") else {
         return Ok(None);
     };
-    if !(rgb.len() == 6 || rgb.len() == 8) || !rgb.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("dataBar".to_string());
-    }
-    let hex = &rgb[rgb.len() - 6..];
-    u32::from_str_radix(hex, 16)
+    crate::sheet_styling::xlsx_color::parse_argb(rgb)
         .map(Some)
-        .map_err(|_| "dataBar".to_string())
+        .ok_or_else(|| "dataBar".to_string())
 }
 
 fn valid_x14_id(raw: &str) -> Option<String> {

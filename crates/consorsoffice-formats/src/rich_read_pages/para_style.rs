@@ -26,7 +26,7 @@ pub(super) const FLAG_BOLD: u8 = 1 << 0;
 pub(super) const FLAG_ITALIC: u8 = 1 << 1;
 pub(super) const FLAG_UNDERLINE: u8 = 1 << 2;
 pub(super) const FLAG_STRIKE: u8 = 1 << 3;
-const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
+const HEX_UPPER: &[u8; 16] = crate::hex_codec::HEX_UPPER;
 
 /// Resolved format of a style chain (first definition along the chain wins).
 /// `style_bits` packs 4 tri-state flags (`bold`, `italic`, `underline`, `strike`):

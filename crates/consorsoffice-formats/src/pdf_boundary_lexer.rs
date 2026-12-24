@@ -59,16 +59,6 @@ pub(crate) fn is_pdf_delim_or_ws(b: u8) -> bool {
     PDF_BYTE_CLASSES[b as usize] & BYTE_DELIM != 0
 }
 
-#[inline]
-const fn hex_nibble(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
-}
-
 pub(crate) fn decode_pdf_name(raw_after_slash: &[u8]) -> String {
     if !raw_after_slash.contains(&b'#') {
         if let Ok(text) = std::str::from_utf8(raw_after_slash) {
@@ -84,8 +74,8 @@ pub(crate) fn decode_pdf_name(raw_after_slash: &[u8]) -> String {
     while i < raw_after_slash.len() {
         if raw_after_slash[i] == b'#' && i + 2 < raw_after_slash.len() {
             if let (Some(hi), Some(lo)) = (
-                hex_nibble(raw_after_slash[i + 1]),
-                hex_nibble(raw_after_slash[i + 2]),
+                crate::hex_codec::hex_nibble(raw_after_slash[i + 1]),
+                crate::hex_codec::hex_nibble(raw_after_slash[i + 2]),
             ) {
                 out.push((hi << 4) | lo);
                 i += 3;

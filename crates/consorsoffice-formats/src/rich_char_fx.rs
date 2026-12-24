@@ -133,10 +133,7 @@ fn index_of(names: &[&str], name: Option<&str>) -> Option<usize> {
 }
 
 fn hex_color(text: &str) -> Option<u32> {
-    let hex = text.trim().trim_start_matches('#');
-    (hex.len() == 6)
-        .then(|| u32::from_str_radix(hex, 16).ok())
-        .flatten()
+    crate::hex_codec::parse_rgb_trimmed_hash(text)
 }
 
 impl TextFx {

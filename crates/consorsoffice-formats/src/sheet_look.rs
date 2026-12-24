@@ -296,10 +296,7 @@ impl BorderLine {
 
 /// `rrggbb` (six hex digits) as an RGB word; `None` for anything else.
 pub fn parse_hex_rgb(text: &str) -> Option<u32> {
-    if text.len() != 6 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    u32::from_str_radix(text, 16).ok()
+    crate::hex_codec::parse_rgb_digits(text)
 }
 
 /// The color of a SpreadsheetML `color` element: an `rgb` of `RRGGBB` or `AARRGGBB`; a theme,

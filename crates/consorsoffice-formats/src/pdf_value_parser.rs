@@ -30,10 +30,14 @@ const ASCII_HEX_LUT: [u8; 256] = {
         table[b] = match b as u8 {
             0x00 | 0x09 | 0x0A | 0x0C | 0x0D | 0x20 => HEX_WS,
             b'>' => HEX_EOD,
-            b'0'..=b'9' => (b as u8) - b'0',
-            b'A'..=b'F' => (b as u8) - b'A' + 10,
-            b'a'..=b'f' => (b as u8) - b'a' + 10,
-            _ => HEX_BAD,
+            _ => {
+                let n = crate::hex_codec::HEX_NIBBLE_LUT[b];
+                if n == crate::hex_codec::HEX_INVALID {
+                    HEX_BAD
+                } else {
+                    n
+                }
+            }
         };
         b += 1;
     }

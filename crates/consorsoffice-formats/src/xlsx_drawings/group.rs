@@ -468,12 +468,15 @@ fn alloc_unique_group_id(
             || s == "__proto__"
     };
     if let Some(raw) = preferred.map(str::trim).filter(|s| !s.is_empty()) {
-        let base = truncate_id(raw);
+        let base = crate::text_limits::truncate_utf8(raw, MAX_SHAPE_NAME_BYTES);
         if !collides_reserved(&base) && used.insert(base.clone()) {
             return base;
         }
-        let suffixed = format!("{}-{counter}", truncate_id(&base));
-        let candidate = truncate_id(&suffixed);
+        let suffixed = format!(
+            "{}-{counter}",
+            crate::text_limits::truncate_utf8(&base, MAX_SHAPE_NAME_BYTES)
+        );
+        let candidate = crate::text_limits::truncate_utf8(&suffixed, MAX_SHAPE_NAME_BYTES);
         if !collides_reserved(&candidate) && used.insert(candidate.clone()) {
             return candidate;
         }
@@ -823,15 +826,4 @@ pub(super) fn record_group_membership(
         }
     }
     Ok(())
-}
-
-fn truncate_id(s: &str) -> String {
-    if s.len() <= MAX_SHAPE_NAME_BYTES {
-        return s.to_string();
-    }
-    let mut cut = MAX_SHAPE_NAME_BYTES;
-    while !s.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    s[..cut].to_string()
 }

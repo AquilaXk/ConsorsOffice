@@ -251,6 +251,11 @@ pub(crate) fn format_col_letters(col: u32) -> String {
     write_col_letters(&mut buf, col as usize).to_string()
 }
 
+pub(crate) fn append_col_letters(out: &mut String, col: u32) {
+    let mut buf = [0u8; 4];
+    out.push_str(write_col_letters(&mut buf, col as usize));
+}
+
 pub(crate) fn parse_a1_zero_based(a1: &str) -> Option<(u32, u32)> {
     let trimmed = a1.trim();
     if trimmed.is_empty() {

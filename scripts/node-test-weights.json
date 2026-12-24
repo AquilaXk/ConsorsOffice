@@ -499,7 +499,7 @@
   "test-webui-zoom-metrics-pd456.mjs": 1,
   "test-webui-zoom-slider-drag.mjs": 20,
   "test-windows-ci.mjs": 2,
-  "test-windows-dpi-ime-pd691.mjs": 1,
+  "test-windows-dpi-ime-pd705.mjs": 1,
   "test-windows-procedure-pd674.mjs": 1,
   "test-workflow-command.mjs": 1,
   "test-workflow-refs.mjs": 1,
@@ -510,5 +510,6 @@
   "test-ci-macos-deep-policy-pd691.mjs": 1,
   "test-linux-appimage-smoke-pd695.mjs": 1,
   "test-ci-macos-intel-cross-pd689.mjs": 1,
-  "test-ci-linux-skip-judgment-pd698.mjs": 1
+  "test-ci-linux-skip-judgment-pd698.mjs": 1,
+  "test-ci-windows-arm64-skip-pd691.mjs": 1
 }

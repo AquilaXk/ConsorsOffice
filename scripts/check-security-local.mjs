@@ -28,7 +28,7 @@ const REPO = path.resolve(HERE, "..");
 const MAX_DIFF_BYTES = 8 * 1024 * 1024;
 
 /** Lockfile directories audited by `.github/workflows/dependency-audit.yml`. */
-export const NPM_AUDIT_DIRS = ["apps/hwp-studio", "scripts/tauri-cli"];
+export const NPM_AUDIT_DIRS = ["apps/hwp-studio", "scripts/tauri-cli", "docs-site"];
 export const NPM_AUDIT_LEVEL = "high";
 
 /** Semgrep configuration mirrored from `.github/workflows/security.yml`. */

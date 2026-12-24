@@ -56,7 +56,7 @@ test("check-security-local stays in sync with dependency-audit.yml npm lockfile 
   }
 });
 
-test("dependency-audit npm gate runs on lockfile changes and fails closed without exceptions", () => {
+test("dependency-audit npm gate includes docs-site and runs on lockfile changes without swallowing failures", () => {
   const workflow = readRepoText(".github/workflows/dependency-audit.yml");
   const jobsStart = workflow.indexOf("\njobs:\n");
   assert.ok(jobsStart > 0);
@@ -78,6 +78,7 @@ test("dependency-audit npm gate runs on lockfile changes and fails closed withou
   assert.match(triggers, /^\s{2}schedule:\s*\n\s{4}-\s+cron:/m, "scheduled audit stays enabled");
   assert.match(triggers, /^\s{2}workflow_dispatch:\s*$/m, "manual audit stays enabled");
 
+  assert.ok(NPM_AUDIT_DIRS.includes("docs-site"), "docs-site lockfile must be in the npm audit scope");
   const npmJob = workflow.slice(workflow.indexOf("  audit-npm:"), workflow.indexOf("  audit-cargo:"));
   assert.doesNotMatch(npmJob, /continue-on-error/, "npm audit steps must not ignore failures");
   assert.doesNotMatch(npmJob, /\|\|\s*true\b/, "npm audit steps must not swallow failures");
@@ -86,7 +87,7 @@ test("dependency-audit npm gate runs on lockfile changes and fails closed withou
   const auditRuns = [...npmJob.matchAll(/^\s+run:\s*(.+?)\s*$/gm)].map((m) => m[1]);
   assert.deepEqual(
     auditRuns,
-    NPM_AUDIT_DIRS.map(() => "npm audit --audit-level=high"),
+    NPM_AUDIT_DIRS.map(() => `npm audit --audit-level=${NPM_AUDIT_LEVEL}`),
     "every npm audit step must run the bare high-level gate command",
   );
   for (const relDir of NPM_AUDIT_DIRS) {
@@ -354,6 +355,97 @@ test("runNpmAudits fails closed on missing lockfile, missing npm binary, or non-
     assert.equal(calls[0].bin, "/fake/npm");
     assert.deepEqual(calls[0].args, ["audit", "--audit-level=high"]);
     assert.equal(calls[0].shell, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runNpmAudits audits every configured lockfile including docs-site in order", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-sec-audit-order-"));
+  try {
+    for (const relDir of NPM_AUDIT_DIRS) {
+      fs.mkdirSync(path.join(dir, relDir), { recursive: true });
+      fs.writeFileSync(path.join(dir, relDir, "package-lock.json"), "{}");
+    }
+    const calls = [];
+    const passed = runNpmAudits({
+      repoRoot: dir,
+      npmCommand: { command: "/fake/node", prefixArgs: ["/fake/npm-cli.js"] },
+      spawn: (bin, args, opts) => {
+        calls.push({ bin, args, cwd: opts.cwd, shell: opts.shell });
+        return { status: 0, error: null };
+      },
+    });
+    assert.equal(passed.ok, true);
+    assert.deepEqual(
+      calls.map((call) => path.relative(dir, call.cwd)),
+      NPM_AUDIT_DIRS,
+      "every lockfile directory must be audited in configured order",
+    );
+    assert.ok(calls.some((call) => path.relative(dir, call.cwd) === "docs-site"));
+    for (const call of calls) {
+      assert.equal(call.bin, "/fake/node");
+      assert.deepEqual(call.args, ["/fake/npm-cli.js", "audit", "--audit-level=high"]);
+      assert.equal(call.shell, false);
+    }
+
+    fs.rmSync(path.join(dir, "docs-site/package-lock.json"));
+    const missingDocs = runNpmAudits({
+      repoRoot: dir,
+      spawn: () => ({ status: 0, error: null }),
+    });
+    assert.equal(missingDocs.ok, false);
+    assert.match(missingDocs.error, /docs-site\/package-lock\.json is missing/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runNpmAudits treats network errors, signals, and null exits as hard failures and stops on first failure", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-sec-audit-net-"));
+  try {
+    fs.mkdirSync(path.join(dir, "apps/hwp-studio"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "apps/hwp-studio/package-lock.json"), "{}");
+
+    const nullStatus = runNpmAudits({
+      repoRoot: dir,
+      dirs: ["apps/hwp-studio"],
+      spawn: () => ({ status: null, error: null }),
+    });
+    assert.equal(nullStatus.ok, false);
+    assert.match(nullStatus.error, /exited with code null/);
+
+    const signaled = runNpmAudits({
+      repoRoot: dir,
+      dirs: ["apps/hwp-studio"],
+      spawn: () => ({ status: null, signal: "SIGTERM", error: null }),
+    });
+    assert.equal(signaled.ok, false);
+    assert.match(signaled.error, /terminated by signal SIGTERM/);
+
+    const networkError = runNpmAudits({
+      repoRoot: dir,
+      dirs: ["apps/hwp-studio"],
+      spawn: () => ({ status: null, error: Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }) }),
+    });
+    assert.equal(networkError.ok, false);
+    assert.match(networkError.error, /failed to start: connect ETIMEDOUT/);
+
+    for (const relDir of ["scripts/tauri-cli", "docs-site"]) {
+      fs.mkdirSync(path.join(dir, relDir), { recursive: true });
+      fs.writeFileSync(path.join(dir, relDir, "package-lock.json"), "{}");
+    }
+    let failedCalls = 0;
+    const firstFails = runNpmAudits({
+      repoRoot: dir,
+      dirs: ["apps/hwp-studio", "scripts/tauri-cli", "docs-site"],
+      spawn: () => {
+        failedCalls += 1;
+        return { status: 1, error: null };
+      },
+    });
+    assert.equal(firstFails.ok, false);
+    assert.equal(failedCalls, 1, "a failing lockfile audit stops the run without passing later dirs");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

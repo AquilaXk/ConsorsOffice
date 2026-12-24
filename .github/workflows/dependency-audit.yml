@@ -64,6 +64,10 @@ jobs:
         working-directory: scripts/tauri-cli
         run: npm audit --audit-level=high
 
+      - name: Audit docs-site lockfile
+        working-directory: docs-site
+        run: npm audit --audit-level=high
+
   audit-cargo:
     name: Audit Cargo lockfiles
     runs-on: ubuntu-latest

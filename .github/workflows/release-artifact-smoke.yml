@@ -2,9 +2,10 @@ name: Release Artifact Smoke
 
 # Clean-runner smoke of published release assets (PD-680): resolves the published release tag, downloads
 # the fixed Windows x64 installer and Linux x64 deb assets with SHA256SUMS.txt and latest.json, verifies
-# the checksum and version, then runs the existing installer lifecycle and --smoke scenarios. Scheduled,
-# release-published and manual only: the push gate in ci.yml and the release gate in release.yml do not
-# run this job.
+# the checksum and version, then runs the existing installer lifecycle and --smoke scenarios. The
+# Windows and macOS updater checks verify the published package signatures against the shipped public
+# key and the updater manifest entries (PD-690, PD-691). Scheduled, release-published and manual only:
+# the push gate in ci.yml and the release gate in release.yml do not run this job.
 on:
   release:
     types: [published]
@@ -196,6 +197,45 @@ jobs:
 
       - name: Assert the installed Linux binary requires no GLIBC version above 2.35
         run: node scripts/check-linux-glibc.mjs /usr/bin/ConsorsOffice
+
+  windows-updater-verify:
+    name: Windows updater signature and manifest verification
+    needs: resolve
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for updater verification
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      - name: Download Windows installer, signature, checksums and manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          WINDOWS_ASSET: ${{ needs.resolve.outputs.windows_asset }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$REPO" --dir release-artifacts \
+            --pattern "$WINDOWS_ASSET" --pattern "$WINDOWS_ASSET.sig" \
+            --pattern SHA256SUMS.txt --pattern latest.json
+
+      - name: Verify Windows updater minisign signature and latest.json NSIS entry
+        shell: bash
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          node scripts/release-artifact-smoke.mjs verify-updater --dir release-artifacts \
+            --version "$VERSION" --tag "$TAG" \
+            --platform windows-x64
 
   macos-updater-verify:
     name: macOS updater signature and manifest verification

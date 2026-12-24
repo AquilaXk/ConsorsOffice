@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
+import { PLATFORMS } from "./release-assets.mjs";
 import {
   DEFAULT_FIXTURE,
   EDIT_MARKER,
@@ -371,13 +372,20 @@ test("the updater signature gate reads the public key from configuration and ver
 
 test("the Windows release job attests the NSIS installer with least-privilege permissions", () => {
   const job = jobNamed(release, "build-windows-release");
+  const stagedAsset = PLATFORMS["windows-x64"].assets.find((asset) => asset.dir === "nsis")?.name;
+  assert.equal(stagedAsset, "ConsorsOffice-windows-x64-setup.exe");
   assert.match(job, /permissions:\n\s+contents: read\n\s+id-token: write\n\s+attestations: write/);
   assert.match(job, /uses: actions\/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4\.2\.2/);
-  assert.match(job, /subject-path: dist\/ConsorsOffice-windows-x64-setup\.exe/);
+  assert.match(job, new RegExp(`subject-path: dist/${stagedAsset.replace(/\./g, "\\.")}`));
+  const stageIndex = job.indexOf("release-assets.mjs stage windows-x64 dist");
+  const verifyIndex = job.indexOf('release-assets.mjs verify-platform windows-x64 dist "$VERSION"');
   const attestIndex = job.indexOf("actions/attest-build-provenance@");
   const uploadIndex = job.indexOf("Upload Windows x64 release artifacts");
-  assert.ok(attestIndex > 0 && attestIndex < uploadIndex, "the attestation follows the staged installer and precedes the upload");
-  assert.match(job, /release-assets\.mjs stage windows-x64 dist/);
+  assert.ok(stageIndex > 0 && stageIndex < verifyIndex, "the installer is staged and signature-verified before provenance");
+  assert.ok(verifyIndex < attestIndex && attestIndex < uploadIndex, "the attestation follows the verified staged installer and precedes the upload");
+  const attestStep = stepContaining(job, "Attest the Windows NSIS installer build provenance");
+  assert.match(attestStep, new RegExp(`subject-path: dist/${stagedAsset.replace(/\./g, "\\.")}`));
+  assert.doesNotMatch(attestStep, /continue-on-error|\|\|\s*true/, "the provenance attestation is a hard gate");
 });
 
 test("Windows CI and release verify the bundled PDF font license, absence of a second font file and installed smoke", () => {

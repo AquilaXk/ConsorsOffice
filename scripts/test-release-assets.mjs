@@ -476,6 +476,48 @@ test("the staged platform gate rejects a tampered, unsigned, wrong-version or mi
   );
 });
 
+test("the staged Windows gate verifies the NSIS installer signature and both updater entries", () => {
+  const root = tempDir();
+  const out = path.join(root, "dist");
+  fakeBundles(root, "windows-x64", { nsis: ["ConsorsOffice_1.2.3_x64-setup.exe"] }, { signedFor: "1.2.3" });
+  stageAssets("windows-x64", root, out);
+  const entries = verifyStagedPlatform("windows-x64", out, "1.2.3", { publicKey: TEST_PUBLIC_KEY });
+  assert.deepEqual(entries, [
+    {
+      asset: "ConsorsOffice-windows-x64-setup.exe",
+      url: `${RELEASE_DOWNLOAD_BASE_URL}/v1.2.3/ConsorsOffice-windows-x64-setup.exe`,
+      keys: ["windows-x86_64", "windows-x86_64-nsis"],
+      signature: fs.readFileSync(path.join(out, "ConsorsOffice-windows-x64-setup.exe.sig"), "utf8"),
+    },
+  ]);
+
+  const tampered = tempDir();
+  fakeBundles(tampered, "windows-x64", { nsis: ["ConsorsOffice_1.2.3_x64-setup.exe"] }, { signedFor: "1.2.3" });
+  stageAssets("windows-x64", tampered, path.join(tampered, "dist"));
+  fs.appendFileSync(path.join(tampered, "dist", "ConsorsOffice-windows-x64-setup.exe"), "tampered");
+  assert.throws(
+    () => verifyStagedPlatform("windows-x64", path.join(tampered, "dist"), "1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /signature verification failed/,
+  );
+
+  const unsigned = tempDir();
+  fakeBundles(unsigned, "windows-x64", { nsis: ["ConsorsOffice_1.2.3_x64-setup.exe"] }, { signedFor: "1.2.3" });
+  stageAssets("windows-x64", unsigned, path.join(unsigned, "dist"));
+  fs.rmSync(path.join(unsigned, "dist", "ConsorsOffice-windows-x64-setup.exe.sig"));
+  assert.throws(
+    () => verifyStagedPlatform("windows-x64", path.join(unsigned, "dist"), "1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /the signature of ConsorsOffice-windows-x64-setup\.exe is missing/,
+  );
+
+  const wrongVersion = tempDir();
+  fakeBundles(wrongVersion, "windows-x64", { nsis: ["ConsorsOffice_1.2.2_x64-setup.exe"] }, { signedFor: "1.2.2" });
+  stageAssets("windows-x64", wrongVersion, path.join(wrongVersion, "dist"));
+  assert.throws(
+    () => verifyStagedPlatform("windows-x64", path.join(wrongVersion, "dist"), "1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /was made for version 1\.2\.2, not 1\.2\.3/,
+  );
+});
+
 test("the written manifest gate verifies version, platforms, URLs, signatures and package bytes", () => {
   const dir = stagedRelease("1.2.3");
   writeManifest(dir, "1.2.3", new Date("2026-12-24T00:00:00.000Z"), manifestOptions);
@@ -573,6 +615,84 @@ test("the written manifest gate rejects wrong version, tag, platform keys, URLs 
       verifyManifest(tampered, "1.2.3", "v1.2.3", {
         publicKey: TEST_PUBLIC_KEY,
         platformIds: ["macos-x64"],
+      }),
+    /signature verification failed/,
+  );
+});
+
+test("the written manifest gate asserts the Windows NSIS entries and their installer signature", () => {
+  const fresh = () => {
+    const dir = stagedRelease("1.2.3");
+    writeManifest(dir, "1.2.3", new Date("2026-12-24T00:00:00.000Z"), manifestOptions);
+    return dir;
+  };
+  const editManifest = (dir, edit) => {
+    const file = path.join(dir, MANIFEST_FILE);
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    edit(manifest);
+    fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+  };
+  const windowsAsset = "ConsorsOffice-windows-x64-setup.exe";
+
+  for (const key of ["windows-x86_64", "windows-x86_64-nsis"]) {
+    const missing = fresh();
+    editManifest(missing, (manifest) => delete manifest.platforms[key]);
+    assert.throws(
+      () => verifyManifest(missing, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+      new RegExp(`missing keys: ${key}`),
+      `${key} must be present in latest.json`,
+    );
+  }
+
+  const nonNsis = fresh();
+  editManifest(nonNsis, (manifest) => {
+    manifest.platforms["windows-x86_64"].url = `${RELEASE_DOWNLOAD_BASE_URL}/v1.2.3/ConsorsOffice-windows-x64.msi`;
+  });
+  assert.throws(
+    () => verifyManifest(nonNsis, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /platform 'windows-x86_64' url is .*ConsorsOffice-windows-x64\.msi.*expected .*ConsorsOffice-windows-x64-setup\.exe/,
+    "Windows updater entries must point at the NSIS .exe installer",
+  );
+
+  const wrongSignedVersion = fresh();
+  editManifest(wrongSignedVersion, (manifest) => {
+    manifest.platforms["windows-x86_64-nsis"].signature = fakeSignature(
+      "1.2.2",
+      windowsAsset,
+      fs.readFileSync(path.join(wrongSignedVersion, windowsAsset)),
+    );
+  });
+  assert.throws(
+    () => verifyManifest(wrongSignedVersion, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /platform 'windows-x86_64-nsis' signature targets '1\.2\.2', expected '1\.2\.3'/,
+  );
+
+  const otherKeys = crypto.generateKeyPairSync("ed25519");
+  const mismatched = fresh();
+  editManifest(mismatched, (manifest) => {
+    manifest.platforms["windows-x86_64"].signature = fakeSignature(
+      "1.2.3",
+      windowsAsset,
+      fs.readFileSync(path.join(mismatched, windowsAsset)),
+      { privateKey: otherKeys.privateKey },
+    );
+  });
+  assert.throws(
+    () =>
+      verifyManifest(mismatched, "1.2.3", "v1.2.3", {
+        publicKey: TEST_PUBLIC_KEY,
+        platformIds: ["windows-x64"],
+      }),
+    /platform 'windows-x86_64' signature does not match ConsorsOffice-windows-x64-setup\.exe\.sig/,
+  );
+
+  const tampered = fresh();
+  fs.appendFileSync(path.join(tampered, windowsAsset), "tampered");
+  assert.throws(
+    () =>
+      verifyManifest(tampered, "1.2.3", "v1.2.3", {
+        publicKey: TEST_PUBLIC_KEY,
+        platformIds: ["windows-x64"],
       }),
     /signature verification failed/,
   );
@@ -742,6 +862,11 @@ test("every release build verifies its staged updater signature and manifest ent
   const verifyStep = macos.slice(macos.indexOf("Verify the staged macOS updater signature and manifest entry"));
   assert.match(verifyStep, /VERSION: \$\{\{ needs\.prepare\.outputs\.version \}\}/);
   assert.match(verifyStep, /run: node scripts\/release-assets\.mjs verify-platform "\$PLATFORM" dist "\$VERSION"/);
+  const windows = workflow.slice(workflow.indexOf("  build-windows-release:"), workflow.indexOf("  build-linux-release:"));
+  const windowsVerifyStep = windows.slice(windows.indexOf("Verify the staged Windows updater signature and manifest entry"));
+  assert.match(windowsVerifyStep, /VERSION: \$\{\{ needs\.prepare\.outputs\.version \}\}/);
+  assert.match(windowsVerifyStep, /run: node scripts\/release-assets\.mjs verify-platform windows-x64 dist "\$VERSION"/);
+  assert.doesNotMatch(windowsVerifyStep, /continue-on-error|\|\|\s*true/, "the Windows staging signature gate fails hard");
 });
 
 test("the tag, the app version and latest.json agree, so an updated app finds nothing newer", () => {

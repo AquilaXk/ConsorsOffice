@@ -16,7 +16,7 @@ import {
   verifyDownloadedArtifacts,
   verifyPublishedUpdaterArtifacts,
 } from "./release-artifact-smoke.mjs";
-import { PLATFORMS, RELEASE_DOWNLOAD_BASE_URL } from "./release-assets.mjs";
+import { PLATFORMS, RELEASE_DOWNLOAD_BASE_URL, signedVersion } from "./release-assets.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -301,9 +301,15 @@ function signUpdaterFixture(version, file, message, { privateKey = TEST_KEYS.pri
 function writeUpdaterFixture({ version = "0.3.0", manifestEdit } = {}) {
   const dir = tempDir();
   const archives = new Map([
+    [WINDOWS_ASSET, Buffer.from("windows-installer-bytes")],
     [ARM64_ARCHIVE, Buffer.from("macos-arm64-archive")],
     [X64_ARCHIVE, Buffer.from("macos-x64-archive")],
   ]);
+  for (const platform of Object.values(PLATFORMS)) {
+    for (const asset of platform.assets) {
+      if (asset.signed && !archives.has(asset.name)) archives.set(asset.name, Buffer.from(`${asset.name}-bytes`));
+    }
+  }
   const signatures = new Map();
   for (const [name, message] of archives) {
     const sig = signUpdaterFixture(version, name, message);
@@ -315,7 +321,7 @@ function writeUpdaterFixture({ version = "0.3.0", manifestEdit } = {}) {
   for (const platform of Object.values(PLATFORMS)) {
     for (const asset of platform.assets) {
       if (!asset.signed) continue;
-      const signature = signatures.get(asset.name) ?? signatures.get(ARM64_ARCHIVE);
+      const signature = signatures.get(asset.name);
       for (const key of asset.updater) {
         platforms[key] = { url: `${RELEASE_DOWNLOAD_BASE_URL}/v${version}/${asset.name}`, signature };
       }
@@ -340,6 +346,24 @@ function writeUpdaterFixture({ version = "0.3.0", manifestEdit } = {}) {
   fs.writeFileSync(path.join(dir, SUMS_FILE), `${lines.join("\n")}\n`);
   return { dir, archives, signatures };
 }
+
+test("the scheduled Windows updater job verifies published minisign signatures and NSIS manifest entries", () => {
+  const workflow = read(".github/workflows/release-artifact-smoke.yml");
+  const start = workflow.indexOf("  windows-updater-verify:");
+  assert.ok(start >= 0, "release-artifact-smoke.yml has the Windows updater job");
+  const job = workflow.slice(start, workflow.indexOf("  macos-updater-verify:"));
+  assert.match(job, /needs: resolve/);
+  assert.match(job, /runs-on: windows-latest/);
+  assert.match(job, /timeout-minutes: 20/);
+  assert.match(job, /--pattern "\$WINDOWS_ASSET" --pattern "\$WINDOWS_ASSET\.sig"/, "downloads the installer and its signature");
+  assert.match(job, /--pattern SHA256SUMS\.txt --pattern latest\.json/);
+  assert.match(job, /shell: bash/, "Windows bash steps use the declared shell");
+  assert.match(job, /release-artifact-smoke\.mjs verify-updater --dir release-artifacts/);
+  assert.match(job, /--version "\$VERSION" --tag "\$TAG"/);
+  assert.match(job, /--platform windows-x64/);
+  assert.doesNotMatch(job, /continue-on-error/, "a signature or manifest failure fails the job");
+  assert.doesNotMatch(job, /\|\|\s*true/, "a signature or manifest failure is never swallowed");
+});
 
 test("the scheduled macOS updater job verifies published minisign signatures and manifest entries", () => {
   const workflow = read(".github/workflows/release-artifact-smoke.yml");
@@ -483,6 +507,167 @@ test("published updater verification rejects tampered packages, signatures and m
   }
 });
 
+test("published Windows updater verification checks the NSIS installer signature and both Windows manifest entries", async () => {
+  const { dir, signatures } = writeUpdaterFixture();
+  try {
+    const results = await verifyPublishedUpdaterArtifacts({
+      dir,
+      version: "0.3.0",
+      tag: "v0.3.0",
+      platformIds: ["windows-x64"],
+      publicKey: TEST_PUBLIC_KEY,
+    });
+    const sorted = (values) => [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    assert.deepEqual(
+      sorted(results.map((entry) => entry.name)),
+      sorted([WINDOWS_ASSET, `${WINDOWS_ASSET}.sig`, MANIFEST_FILE]),
+    );
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, MANIFEST_FILE), "utf8"));
+    for (const key of ["windows-x86_64", "windows-x86_64-nsis"]) {
+      const entry = manifest.platforms[key];
+      assert.ok(entry, `${key} entry exists`);
+      assert.equal(entry.url, `${RELEASE_DOWNLOAD_BASE_URL}/v0.3.0/${WINDOWS_ASSET}`, `${key} points at the NSIS installer`);
+      assert.equal(entry.signature, signatures.get(WINDOWS_ASSET), `${key} carries the installer signature`);
+      assert.equal(signedVersion(entry.signature), "0.3.0", `${key} signature targets the release version`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("published Windows updater verification rejects tampered installers, missing signatures and non-NSIS or wrong manifest entries", async () => {
+  const verify = (dir, overrides = {}) =>
+    verifyPublishedUpdaterArtifacts({
+      dir,
+      version: "0.3.0",
+      tag: "v0.3.0",
+      platformIds: ["windows-x64"],
+      publicKey: TEST_PUBLIC_KEY,
+      ...overrides,
+    });
+
+  const tamperedChecksum = writeUpdaterFixture();
+  try {
+    fs.appendFileSync(path.join(tamperedChecksum.dir, WINDOWS_ASSET), "tampered");
+    await assert.rejects(() => verify(tamperedChecksum.dir), /does not match downloaded file/);
+  } finally {
+    fs.rmSync(tamperedChecksum.dir, { recursive: true, force: true });
+  }
+
+  const tamperedSignature = writeUpdaterFixture();
+  try {
+    const installer = path.join(tamperedSignature.dir, WINDOWS_ASSET);
+    fs.appendFileSync(installer, "tampered");
+    const sumsPath = path.join(tamperedSignature.dir, SUMS_FILE);
+    const sums = fs
+      .readFileSync(sumsPath, "utf8")
+      .replace(
+        `${sha256("windows-installer-bytes")}  ${WINDOWS_ASSET}`,
+        `${sha256(fs.readFileSync(installer))}  ${WINDOWS_ASSET}`,
+      );
+    fs.writeFileSync(sumsPath, sums);
+    await assert.rejects(() => verify(tamperedSignature.dir), /signature verification failed/);
+  } finally {
+    fs.rmSync(tamperedSignature.dir, { recursive: true, force: true });
+  }
+
+  const missingSignature = writeUpdaterFixture();
+  try {
+    fs.rmSync(path.join(missingSignature.dir, `${WINDOWS_ASSET}.sig`));
+    await assert.rejects(() => verify(missingSignature.dir), /downloaded artifact is missing/);
+  } finally {
+    fs.rmSync(missingSignature.dir, { recursive: true, force: true });
+  }
+
+  const wrongTag = writeUpdaterFixture();
+  try {
+    await assert.rejects(() => verify(wrongTag.dir, { tag: "v0.3.1" }), /does not match version/);
+  } finally {
+    fs.rmSync(wrongTag.dir, { recursive: true, force: true });
+  }
+
+  const wrongManifestVersion = writeUpdaterFixture({
+    manifestEdit: (manifest) => {
+      manifest.version = "0.3.1";
+    },
+  });
+  try {
+    await assert.rejects(() => verify(wrongManifestVersion.dir), /version is '0\.3\.1', expected '0\.3\.0'/);
+  } finally {
+    fs.rmSync(wrongManifestVersion.dir, { recursive: true, force: true });
+  }
+
+  for (const key of ["windows-x86_64", "windows-x86_64-nsis"]) {
+    const missingEntry = writeUpdaterFixture({
+      manifestEdit: (manifest) => {
+        delete manifest.platforms[key];
+      },
+    });
+    try {
+      await assert.rejects(() => verify(missingEntry.dir), new RegExp(`missing keys: ${key}`));
+    } finally {
+      fs.rmSync(missingEntry.dir, { recursive: true, force: true });
+    }
+  }
+
+  const msiUrl = writeUpdaterFixture({
+    manifestEdit: (manifest) => {
+      manifest.platforms["windows-x86_64"].url = `${RELEASE_DOWNLOAD_BASE_URL}/v0.3.0/ConsorsOffice-windows-x64.msi`;
+    },
+  });
+  try {
+    await assert.rejects(
+      () => verify(msiUrl.dir),
+      /platform 'windows-x86_64' url is .*ConsorsOffice-windows-x64\.msi.*expected .*ConsorsOffice-windows-x64-setup\.exe/,
+    );
+  } finally {
+    fs.rmSync(msiUrl.dir, { recursive: true, force: true });
+  }
+
+  const wrongSignedVersion = writeUpdaterFixture({
+    manifestEdit: (manifest) => {
+      manifest.platforms["windows-x86_64-nsis"].signature = signUpdaterFixture(
+        "0.2.9",
+        WINDOWS_ASSET,
+        Buffer.from("windows-installer-bytes"),
+      );
+    },
+  });
+  try {
+    await assert.rejects(
+      () => verify(wrongSignedVersion.dir),
+      /platform 'windows-x86_64-nsis' signature targets '0\.2\.9', expected '0\.3\.0'/,
+    );
+  } finally {
+    fs.rmSync(wrongSignedVersion.dir, { recursive: true, force: true });
+  }
+
+  const mismatchedSignature = writeUpdaterFixture();
+  try {
+    const other = crypto.generateKeyPairSync("ed25519");
+    const manifestPath = path.join(mismatchedSignature.dir, MANIFEST_FILE);
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    manifest.platforms["windows-x86_64"].signature = signUpdaterFixture(
+      "0.3.0",
+      WINDOWS_ASSET,
+      Buffer.from("windows-installer-bytes"),
+      { privateKey: other.privateKey, keyId: TEST_KEY_ID },
+    );
+    const text = `${JSON.stringify(manifest, null, 2)}\n`;
+    fs.writeFileSync(manifestPath, text);
+    const sumsPath = path.join(mismatchedSignature.dir, SUMS_FILE);
+    const sums = fs.readFileSync(sumsPath, "utf8").split("\n");
+    const updated = sums.map((line) => (line.endsWith(`  ${MANIFEST_FILE}`) ? `${sha256(text)}  ${MANIFEST_FILE}` : line));
+    fs.writeFileSync(sumsPath, updated.join("\n"));
+    await assert.rejects(
+      () => verify(mismatchedSignature.dir),
+      /platform 'windows-x86_64' signature does not match ConsorsOffice-windows-x64-setup\.exe\.sig/,
+    );
+  } finally {
+    fs.rmSync(mismatchedSignature.dir, { recursive: true, force: true });
+  }
+});
+
 test("the Windows installer lifecycle smoke accepts an expected version for versionless release asset names", () => {
   const script = read("scripts/smoke-windows-installer.ps1");
   assert.match(script, /\[string\]\$ExpectedVersion = ""/);
@@ -493,6 +678,19 @@ test("the Windows installer lifecycle smoke accepts an expected version for vers
 
   const workflow = read(".github/workflows/release-artifact-smoke.yml");
   assert.match(workflow, /-ExpectedVersion \$env:VERSION/);
+});
+
+test("the Windows updater gate decision is recorded as PD-702 with its test weights", () => {
+  const policy = read("docs/policy-decisions.md");
+  assert.match(policy, /## PD-702: /);
+  assert.match(policy, /windows-updater-verify/);
+  assert.match(policy, /windows-x86_64-nsis/);
+  assert.match(policy, /빌드 provenance 증명/);
+  assert.match(policy, /\.github\/workflows\/release-artifact-smoke\.yml/);
+  const weights = JSON.parse(read("scripts/node-test-weights.json"));
+  for (const file of ["test-release-artifact-smoke.mjs", "test-release-assets.mjs", "test-windows-ci.mjs"]) {
+    assert.ok(Number.isInteger(weights[file]) && weights[file] >= 1, `${file} is weighted`);
+  }
 });
 
 test("the release artifact smoke decision is recorded as PD-680 with its test weight", () => {

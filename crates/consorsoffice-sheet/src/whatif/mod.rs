@@ -119,11 +119,7 @@ impl<'a> Probe<'a> {
     }
 
     fn raw_at(&self, sheet: &str, coord: PackedCellCoordinate) -> Option<String> {
-        self.wb
-            .sheet(sheet)?
-            .raw_cells()
-            .get(&coord)
-            .cloned()
+        self.wb.sheet(sheet)?.raw_cells().get(&coord).cloned()
     }
 
     fn missing_sheet(sheet: &str) -> WhatIfError {

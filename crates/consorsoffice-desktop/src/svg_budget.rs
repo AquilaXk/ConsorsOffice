@@ -192,11 +192,15 @@ pub fn check_svg_structure(svg: &str) -> Result<(), &'static str> {
                 has_refs = true;
             }
             let parent = *id_stack.last().unwrap_or(&0);
+            // Gradient color stops describe paint rather than rendered nodes: the SVG parser
+            // shares the gradient and keeps the stops in one table, so references do not clone
+            // them. They still count toward MAX_SVG_TAGS above.
+            let weight = u64::from(local != b"stop");
             let mut pushed = false;
             let active = if let Some(id) = elem_id {
                 let idx = nodes.len();
                 nodes.push(UseNode {
-                    direct: 1,
+                    direct: weight,
                     refs: Vec::new(),
                     child_indices: Vec::new(),
                 });
@@ -208,7 +212,7 @@ pub fn check_svg_structure(svg: &str) -> Result<(), &'static str> {
                 }
                 idx
             } else {
-                nodes[parent].direct = nodes[parent].direct.saturating_add(1);
+                nodes[parent].direct = nodes[parent].direct.saturating_add(weight);
                 parent
             };
             nodes[active].refs.extend(refs);
@@ -628,6 +632,16 @@ mod tests {
             check_svg_structure(&filter_bomb).is_err(),
             "DAG amplification via url() attributes must be refused"
         );
+    }
+
+    #[test]
+    fn gradient_stops_do_not_count_toward_use_expansion() {
+        let stops = r##"<stop offset="0%" stop-color="#ffffff"/>"##
+            .repeat(MAX_SVG_USE_EXPANSION as usize + 1);
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g">{stops}</linearGradient><clipPath id="c"><rect width="1" height="1"/></clipPath></defs><rect width="10" height="10" fill="url(#g)" clip-path="url(#c)"/></svg>"##
+        );
+        check_svg_structure(&svg).expect("gradient stops are paint data, not expanded nodes");
     }
 
     #[test]

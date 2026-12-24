@@ -199,15 +199,20 @@ fn embedded_picture_is_returned_as_stored_or_reported_missing() {
     let hwpx = embedded(&sample("form-002.hwpx"));
     assert_eq!(hwpx.status, STATUS_OK);
     take(hwpx.bytes);
-    assert_eq!(
-        embedded(&sample("tac-case-001.hwp")).status,
-        STATUS_NO_THUMBNAIL
-    );
+    // This sample stores a 177 x 250 GIF preview picture; it comes back as stored for the
+    // system decoder.
+    let gif = embedded(&sample("tac-case-001.hwp"));
+    assert_eq!(gif.status, STATUS_OK);
+    assert_eq!((gif.width, gif.height), (177, 250));
+    assert!(take(gif.bytes).starts_with(b"GIF89a"));
+    let missing = embedded(&hwpx_package(None));
+    assert_eq!(missing.status, STATUS_NO_THUMBNAIL);
+    assert!(missing.bytes.ptr.is_null());
 }
 
-/// An HWPX package (the entries the parser needs to recognize one) whose preview picture holds
-/// `picture` as stored.
-fn hwpx_with_preview(picture: &[u8]) -> Vec<u8> {
+/// An HWPX package (the entries the parser needs to recognize one), with `picture` as its
+/// preview picture when given.
+fn hwpx_package(picture: Option<&[u8]>) -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
     let mut zip = zip::ZipWriter::new(&mut out);
     let options = zip::write::SimpleFileOptions::default()
@@ -218,10 +223,16 @@ fn hwpx_with_preview(picture: &[u8]) -> Vec<u8> {
         zip.start_file(part, options).unwrap();
         zip.write_all(b"<x/>").unwrap();
     }
-    zip.start_file("Preview/PrvImage.png", options).unwrap();
-    zip.write_all(picture).unwrap();
+    if let Some(picture) = picture {
+        zip.start_file("Preview/PrvImage.png", options).unwrap();
+        zip.write_all(picture).unwrap();
+    }
     zip.finish().unwrap();
     out.into_inner()
+}
+
+fn hwpx_with_preview(picture: &[u8]) -> Vec<u8> {
+    hwpx_package(Some(picture))
 }
 
 fn gif_header(width: u16, height: u16) -> Vec<u8> {

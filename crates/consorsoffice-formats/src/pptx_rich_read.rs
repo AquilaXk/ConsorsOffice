@@ -55,10 +55,9 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
         )
     })?;
     let pres_xml = xml_of(pres_entry)?;
-    let title = OoxmlCodec::pptx_title(&entry_map, pres_xml);
-    let slideshow_ct = entry_map
+    let title = OoxmlCodec::pptx_title(xml_by_path.get("docProps/core.xml").copied(), pres_xml);
+    let slideshow_ct = xml_by_path
         .get("[Content_Types].xml")
-        .and_then(|e| std::str::from_utf8(&e.data).ok())
         .is_some_and(|ct| ct.contains(SLIDESHOW_MAIN_CT));
     let is_slideshow =
         slideshow_ct || extract_attr(pres_xml, "<p:presentation", "slideshow") == Some("1");
@@ -73,7 +72,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
     let ordered_slides =
         OoxmlCodec::ordered_pptx_slides(pres_xml, &entries, &entry_map, &pres_rels)?;
 
-    let mut theme_cache = PptxThemeCache::new(&entry_map, &mut budget)?;
+    let mut theme_cache = PptxThemeCache::new(&entry_map, &xml_by_path, &mut budget)?;
     let mut media_cache = HashMap::new();
     let mut clips = ClipReads::default();
     let (mut total_el, mut total_img_b, mut total_math) = (0usize, 0usize, 0usize);
@@ -81,10 +80,10 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
     let mut slides = Vec::with_capacity(ordered_slides.len());
 
     let slide_paths: Vec<String> = ordered_slides.iter().map(|e| e.path.clone()).collect();
-    let comment_authors = pcom::read_authors(&entry_map, &mut budget)?;
-    let modern_authors_path = entry_map
+    let comment_authors = pcom::read_authors(&entry_map, &xml_by_path, &mut budget)?;
+    let modern_authors_path = xml_by_path
         .get("ppt/_rels/presentation.xml.rels")
-        .and_then(|e| std::str::from_utf8(&e.data).ok())
+        .copied()
         .and_then(|r_xml| {
             extract_balanced_elements(r_xml, "Relationship")
                 .into_iter()
@@ -107,8 +106,12 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
                     .ok()
                 })
         });
-    let modern_authors =
-        pcom::read_modern_authors(&entry_map, modern_authors_path.as_deref(), &mut budget)?;
+    let modern_authors = pcom::read_modern_authors(
+        &entry_map,
+        &xml_by_path,
+        modern_authors_path.as_deref(),
+        &mut budget,
+    )?;
     let mut comment_loss = crate::rich_slide_ext::CommentLoss::default();
     let mut consumed_modern: HashSet<String> = HashSet::new();
     for s_entry in ordered_slides {
@@ -158,6 +161,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
             let over_limit_before = comment_loss.over_limit;
             comments = pcom::read_comments(
                 &entry_map,
+                &xml_by_path,
                 lp,
                 &comment_authors,
                 &mut comment_loss,
@@ -168,6 +172,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
             for mp in &modern_comment_paths {
                 if pcom::merge_modern_comments(
                     &entry_map,
+                    &xml_by_path,
                     mp,
                     &modern_authors,
                     &mut comments,
@@ -182,6 +187,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
             for mp in &modern_comment_paths {
                 if pcom::read_modern_comments(
                     &entry_map,
+                    &xml_by_path,
                     mp,
                     &modern_authors,
                     &mut comments,
@@ -218,6 +224,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
             rels: &slide_rels,
             slides: &slide_paths,
             map: &entry_map,
+            xml: &xml_by_path,
             cache: &mut media_cache,
             clips: &mut clips,
             budget: &mut budget,
@@ -337,11 +344,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
             ext,
         });
     }
-    let text_of = |path: &str| {
-        entry_map
-            .get(path)
-            .and_then(|e| std::str::from_utf8(&e.data).ok())
-    };
+    let text_of = |path: &str| xml_by_path.get(path).copied();
     let mut settings = read_deck_settings(
         text_of("ppt/presProps.xml"),
         text_of("ppt/theme/theme1.xml"),
@@ -358,6 +361,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
             master_xml,
             &master_rels,
             &entry_map,
+            &xml_by_path,
             sx,
             sy,
             &palette,

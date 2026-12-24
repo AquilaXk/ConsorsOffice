@@ -167,16 +167,6 @@ pub(crate) fn parse_slide_size_aspect(
     ))
 }
 
-pub(crate) fn utf8_entry<'a>(
-    entry: &'a ZipArchiveEntry,
-    label: &str,
-) -> Result<&'a str, ConsorsOfficeError> {
-    let xml = std::str::from_utf8(&entry.data)
-        .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("{label} UTF-8 오류")))?;
-    XmlSanitizer::validate_safe_xml(xml)?;
-    Ok(xml)
-}
-
 pub(crate) const AX_ID_CAT: &str = "64052224";
 pub(crate) const AX_ID_VAL: &str = "64055552";
 const MAX_CHART_XML_EVENTS: usize = 65_536;
@@ -809,15 +799,8 @@ impl OoxmlCodec {
     }
 
     /// Presentation title: core properties first, then the root attributes, then a default.
-    pub(crate) fn pptx_title(
-        entry_map: &std::collections::HashMap<&str, &ZipArchiveEntry>,
-        pres_xml: &str,
-    ) -> String {
-        let core_title = entry_map
-            .get("docProps/core.xml")
-            .and_then(|e| std::str::from_utf8(&e.data).ok())
-            .and_then(first_dc_title)
-            .filter(|s| !s.is_empty());
+    pub(crate) fn pptx_title(core_xml: Option<&str>, pres_xml: &str) -> String {
+        let core_title = core_xml.and_then(first_dc_title).filter(|s| !s.is_empty());
         core_title
             .or_else(|| {
                 let mut reader = XmlReader::new(pres_xml);

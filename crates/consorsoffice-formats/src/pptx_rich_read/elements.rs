@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::math::read_alternate_math;
 use crate::decode_budget::DecodeBudget;
-use crate::ooxml_presentation::{parse_slide_chart_xml, utf8_entry};
+use crate::ooxml_presentation::parse_slide_chart_xml;
 use crate::pptx_ext_read::{
     apply_footer_ph, scan_fx, scan_text_fx, transform_group, ExtAccum, Member, PendingGroup,
 };
@@ -109,6 +109,7 @@ pub(crate) struct SlideCtx<'a> {
     pub(crate) rels: &'a HashMap<String, String>,
     pub(crate) slides: &'a [String],
     pub(crate) map: &'a HashMap<&'a str, &'a ZipArchiveEntry>,
+    pub(crate) xml: &'a HashMap<&'a str, &'a str>,
     pub(crate) cache: &'a mut HashMap<String, RichImage>,
     pub(crate) clips: &'a mut ClipReads,
     pub(crate) budget: &'a mut DecodeBudget,
@@ -402,8 +403,12 @@ fn parse_graphic_frame(
         }));
     }
     if let Some(rid) = chart_rid {
-        let (path, entry) = resolve_rel_entry(&rid, "차트", ctx)?;
-        let chart_xml = utf8_entry(entry, path)?;
+        let (path, _) = resolve_rel_entry(&rid, "차트", ctx)?;
+        let chart_xml = ctx
+            .xml
+            .get(path)
+            .copied()
+            .ok_or_else(|| ConsorsOfficeError::InvalidUtf8(format!("{path} UTF-8 오류")))?;
         ctx.budget.charge(chart_xml.len(), "PPTX 차트 XML")?;
         let (chart_type, title, categories, series, legend) = parse_slide_chart_xml(chart_xml)?;
         return Ok(Some(SlideElement::Chart {

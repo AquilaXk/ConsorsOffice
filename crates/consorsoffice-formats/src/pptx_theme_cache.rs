@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use crate::decode_budget::DecodeBudget;
-use crate::ooxml_presentation::{resolve_ppt, utf8_entry};
+use crate::ooxml_presentation::resolve_ppt;
 use crate::pptx_theme_color::{PptxClrMap, PptxThemePalette};
 use crate::rich_slide::SlideMasterLayout;
 use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_balanced_elements};
@@ -30,6 +30,7 @@ struct CachedMaster {
 /// shared parts are decoded and charged to [`DecodeBudget`] at most once.
 pub(crate) struct PptxThemeCache<'a> {
     map: &'a HashMap<&'a str, &'a ZipArchiveEntry>,
+    xml: &'a HashMap<&'a str, &'a str>,
     pres_theme_path: Option<String>,
     layouts: HashMap<String, CachedLayout>,
     masters: HashMap<String, CachedMaster>,
@@ -39,10 +40,12 @@ pub(crate) struct PptxThemeCache<'a> {
 impl<'a> PptxThemeCache<'a> {
     pub(crate) fn new(
         map: &'a HashMap<&'a str, &'a ZipArchiveEntry>,
+        xml: &'a HashMap<&'a str, &'a str>,
         budget: &mut DecodeBudget,
     ) -> Result<Self, ConsorsOfficeError> {
         let pres_theme_path = find_rel_target_for_part(
             map,
+            xml,
             "ppt/_rels/presentation.xml.rels",
             "ppt",
             "/theme",
@@ -54,6 +57,7 @@ impl<'a> PptxThemeCache<'a> {
         });
         Ok(Self {
             map,
+            xml,
             pres_theme_path,
             layouts: HashMap::new(),
             masters: HashMap::new(),
@@ -102,14 +106,19 @@ impl<'a> PptxThemeCache<'a> {
         budget: &mut DecodeBudget,
     ) -> Result<&CachedLayout, ConsorsOfficeError> {
         if !self.layouts.contains_key(path) {
-            let entry = self.map[path];
-            let xml = utf8_entry(entry, path)?;
+            let xml = part_xml(self.xml, path)?;
             budget.charge(xml.len(), "PPTX 레이아웃 XML")?;
             let (layout_type, clr_map_ovr) = parse_layout_meta(xml)?;
             let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(path);
             let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
-            let master_path =
-                find_rel_target_for_part(self.map, &rels_path, dir, "/slideMaster", budget)?;
+            let master_path = find_rel_target_for_part(
+                self.map,
+                self.xml,
+                &rels_path,
+                dir,
+                "/slideMaster",
+                budget,
+            )?;
             self.layouts.insert(
                 path.to_string(),
                 CachedLayout {
@@ -128,13 +137,13 @@ impl<'a> PptxThemeCache<'a> {
         budget: &mut DecodeBudget,
     ) -> Result<&CachedMaster, ConsorsOfficeError> {
         if !self.masters.contains_key(path) {
-            let entry = self.map[path];
-            let xml = utf8_entry(entry, path)?;
+            let xml = part_xml(self.xml, path)?;
             budget.charge(xml.len(), "PPTX 마스터 XML")?;
             let clr_map = parse_master_clr_map(xml)?;
             let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(path);
             let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
-            let theme_path = find_rel_target_for_part(self.map, &rels_path, dir, "/theme", budget)?;
+            let theme_path =
+                find_rel_target_for_part(self.map, self.xml, &rels_path, dir, "/theme", budget)?;
             self.masters.insert(
                 path.to_string(),
                 CachedMaster {
@@ -154,8 +163,7 @@ impl<'a> PptxThemeCache<'a> {
         if let Some(cached) = self.themes.get(path) {
             return Ok(cached.clone());
         }
-        let entry = self.map[path];
-        let xml = utf8_entry(entry, path)?;
+        let xml = part_xml(self.xml, path)?;
         budget.charge(xml.len(), "PPTX 테마 XML")?;
         let palette = PptxThemePalette::from_theme_xml(xml)?;
         self.themes.insert(path.to_string(), palette.clone());
@@ -163,17 +171,24 @@ impl<'a> PptxThemeCache<'a> {
     }
 }
 
+fn part_xml<'a>(xml: &'a HashMap<&str, &str>, path: &str) -> Result<&'a str, ConsorsOfficeError> {
+    xml.get(path)
+        .copied()
+        .ok_or_else(|| ConsorsOfficeError::InvalidUtf8(format!("{path} UTF-8 오류")))
+}
+
 fn find_rel_target_for_part(
     map: &HashMap<&str, &ZipArchiveEntry>,
+    xml: &HashMap<&str, &str>,
     rels_path: &str,
     base_dir: &str,
     rel_suffix: &str,
     budget: &mut DecodeBudget,
 ) -> Result<Option<String>, ConsorsOfficeError> {
-    let Some(&re) = map.get(rels_path) else {
+    if !map.contains_key(rels_path) {
         return Ok(None);
-    };
-    let r_xml = utf8_entry(re, rels_path)?;
+    }
+    let r_xml = part_xml(xml, rels_path)?;
     budget.charge(r_xml.len(), "PPTX 관계 XML")?;
     for (attrs, _) in extract_balanced_elements(r_xml, "Relationship") {
         if extract_attr_from_fragment(attrs, "TargetMode") == Some("External") {

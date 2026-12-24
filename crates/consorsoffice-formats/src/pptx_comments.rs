@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::decode_budget::DecodeBudget;
-use crate::ooxml_presentation::{utf8_entry, PML_NS};
+use crate::ooxml_presentation::PML_NS;
 use crate::rich_slide::RichSlideDeck;
 use crate::rich_slide_ext::{
     clean_comment_author, clean_comment_date, clean_iso_comment_date, CommentLoss, SlideComment,
@@ -268,15 +268,26 @@ pub(crate) fn slide_comment_parts(deck: &RichSlideDeck) -> Vec<(usize, String)> 
     parts
 }
 
+fn part_xml<'a>(
+    xml_by_path: &'a HashMap<&str, &str>,
+    path: &str,
+) -> Result<&'a str, ConsorsOfficeError> {
+    xml_by_path
+        .get(path)
+        .copied()
+        .ok_or_else(|| ConsorsOfficeError::InvalidUtf8(format!("{path} UTF-8 오류")))
+}
+
 /// The authors of the package by id; none when it has no `ppt/commentAuthors.xml`.
 pub(crate) fn read_authors(
     entries: &HashMap<&str, &ZipArchiveEntry>,
+    xml_by_path: &HashMap<&str, &str>,
     budget: &mut DecodeBudget,
 ) -> Result<HashMap<u32, String>, ConsorsOfficeError> {
-    let Some(entry) = entries.get(COMMENT_AUTHORS_PATH) else {
+    if !entries.contains_key(COMMENT_AUTHORS_PATH) {
         return Ok(HashMap::new());
-    };
-    let xml = utf8_entry(entry, COMMENT_AUTHORS_PATH)?;
+    }
+    let xml = part_xml(xml_by_path, COMMENT_AUTHORS_PATH)?;
     budget.charge(xml.len(), "PPTX 메모 작성자 XML")?;
     Ok(authors_of(xml))
 }
@@ -300,17 +311,19 @@ fn authors_of(xml: &str) -> HashMap<u32, String> {
 /// The modern authors of the package (`ppt/authors.xml` or custom rel target) by string id (`{GUID}`).
 pub(crate) fn read_modern_authors(
     entries: &HashMap<&str, &ZipArchiveEntry>,
+    xml_by_path: &HashMap<&str, &str>,
     authors_path: Option<&str>,
     budget: &mut DecodeBudget,
 ) -> Result<HashMap<String, String>, ConsorsOfficeError> {
     let path = authors_path.unwrap_or(MODERN_AUTHORS_PATH);
-    let Some(entry) = entries
-        .get(path)
-        .or_else(|| entries.get(MODERN_AUTHORS_PATH))
-    else {
+    if !entries.contains_key(path) && !entries.contains_key(MODERN_AUTHORS_PATH) {
         return Ok(HashMap::new());
-    };
-    let xml = utf8_entry(entry, path)?;
+    }
+    let xml = xml_by_path
+        .get(path)
+        .or_else(|| xml_by_path.get(MODERN_AUTHORS_PATH))
+        .copied()
+        .ok_or_else(|| ConsorsOfficeError::InvalidUtf8(format!("{path} UTF-8 오류")))?;
     budget.charge(xml.len(), "PPTX 현대식 메모 작성자 XML")?;
     let mut reader = XmlReader::unbounded(xml);
     let mut authors = HashMap::new();
@@ -353,6 +366,7 @@ pub(crate) fn unconsumed_modern_slides(
 /// is true (legacy part was clean), any modern-only comments or replies are appended within limits.
 pub(crate) fn merge_modern_comments(
     entries: &HashMap<&str, &ZipArchiveEntry>,
+    xml_by_path: &HashMap<&str, &str>,
     path: &str,
     authors: &HashMap<String, String>,
     out: &mut Vec<SlideComment>,
@@ -364,6 +378,7 @@ pub(crate) fn merge_modern_comments(
     let mut modern_loss = CommentLoss::default();
     if !read_modern_comments(
         entries,
+        xml_by_path,
         path,
         authors,
         &mut modern,
@@ -540,16 +555,17 @@ fn push_modern_reply(
 /// Returns `true` when the part used the `p188` modern comments schema and was consumed.
 pub(crate) fn read_modern_comments(
     entries: &HashMap<&str, &ZipArchiveEntry>,
+    xml_by_path: &HashMap<&str, &str>,
     path: &str,
     authors: &HashMap<String, String>,
     out: &mut Vec<SlideComment>,
     loss: &mut CommentLoss,
     budget: &mut DecodeBudget,
 ) -> Result<bool, ConsorsOfficeError> {
-    let Some(entry) = entries.get(path) else {
+    if !entries.contains_key(path) {
         return Ok(false);
-    };
-    let xml = utf8_entry(entry, path)?;
+    }
+    let xml = part_xml(xml_by_path, path)?;
     budget.charge(xml.len(), "PPTX 현대식 메모 XML")?;
     if !is_p188_cm_lst(xml) {
         return Ok(false);
@@ -704,15 +720,16 @@ fn finish_comment(
 /// memory: what does not fit the limits is counted in `loss`, not kept. A part the package does not hold gives none.
 pub(crate) fn read_comments(
     entries: &HashMap<&str, &ZipArchiveEntry>,
+    xml_by_path: &HashMap<&str, &str>,
     path: &str,
     authors: &HashMap<u32, String>,
     loss: &mut CommentLoss,
     budget: &mut DecodeBudget,
 ) -> Result<Vec<SlideComment>, ConsorsOfficeError> {
-    let Some(entry) = entries.get(path) else {
+    if !entries.contains_key(path) {
         return Ok(Vec::new());
-    };
-    let xml = utf8_entry(entry, path)?;
+    }
+    let xml = part_xml(xml_by_path, path)?;
     budget.charge(xml.len(), "PPTX 메모 XML")?;
     let mut reader = XmlReader::unbounded(xml);
     let (mut out, mut open, mut in_text) = (Vec::new(), None::<OpenComment>, false);

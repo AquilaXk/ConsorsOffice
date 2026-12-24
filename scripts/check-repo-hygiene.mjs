@@ -41,6 +41,7 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "SECURITY.md",
   "LICENSE",
   "Cargo.toml",
+  "clippy.toml",
   "crates/consorsoffice-formats/src/lib.rs",
   "crates/consorsoffice-sheet/src/lib.rs",
   "crates/consorsoffice-layout/src/lib.rs",

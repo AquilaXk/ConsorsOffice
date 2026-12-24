@@ -8,6 +8,11 @@ name: Executable size probe
 on:
   workflow_dispatch:
 
+# Verification only: a second manual probe on the same ref supersedes the old one and never publishes.
+concurrency:
+  group: size-probe-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

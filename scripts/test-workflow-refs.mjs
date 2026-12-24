@@ -77,7 +77,10 @@ test("every workflow declares top-level permissions and job timeouts", () => {
         );
         assert.doesNotMatch(job, /^\s{4}secrets:\s*inherit\b/m, `${rel} job '${jobName}' must pass explicit secrets, not secrets: inherit`);
       } else {
-        assert.match(job, /^\s{4}timeout-minutes:\s+\d+/m, `${rel} job '${jobName}' must set timeout-minutes`);
+        const timeout = job.match(/^ {4}timeout-minutes:\s+(\d+)\s*$/m);
+        assert.ok(timeout, `${rel} job '${jobName}' must set an explicit integer timeout-minutes`);
+        const minutes = Number(timeout[1]);
+        assert.ok(minutes >= 1 && minutes <= 360, `${rel} job '${jobName}' timeout ${minutes}m must stay within 1..360 minutes`);
       }
     }
   }
@@ -1001,6 +1004,63 @@ test("workflow matrix and concurrency hygiene keep parallel jobs bounded and can
     /^\s{2}cancel-in-progress:\s*false\s*$/m,
     "nightly and release full gate runs are never cancelled",
   );
+});
+
+test("every workflow declares a concurrency group and cancel-in-progress policy by job role", () => {
+  const concurrencyBlock = (rel, text) => {
+    const start = text.indexOf("\nconcurrency:\n");
+    assert.ok(start >= 0, `${rel} must declare top-level concurrency`);
+    const rest = text.slice(start + "\nconcurrency:\n".length);
+    const nextTopLevel = rest.search(/^\S/m);
+    return nextTopLevel < 0 ? rest : rest.slice(0, nextTopLevel);
+  };
+  const groupOf = (block) => block.match(/^\s{2}group:\s*(.+?)\s*$/m)?.[1];
+  const cancelOf = (block) => block.match(/^\s{2}cancel-in-progress:\s*(.+?)\s*$/m)?.[1];
+  const policies = {
+    // Push/PR gates cancel superseded PR or branch runs but never cancel main.
+    ".github/workflows/ci.yml": {
+      cancel: "${{ github.ref != 'refs/heads/main' }}",
+      group: /github\.event\.pull_request\.number \|\| github\.ref/,
+    },
+    ".github/workflows/security.yml": {
+      cancel: "${{ github.ref != 'refs/heads/main' }}",
+      group: /github\.event\.pull_request\.number/,
+    },
+    ".github/workflows/dependency-audit.yml": {
+      cancel: "${{ github.event_name == 'pull_request' }}",
+      group: /github\.event\.pull_request\.number \|\| github\.ref/,
+    },
+    // Release and deploy workflows never cancel in-progress runs.
+    ".github/workflows/release.yml": {
+      cancel: "false",
+      group: /format\('dispatch-\{0\}-\{1\}-\{2\}', inputs\.version, inputs\.publish, inputs\.release_draft\) \|\| github\.ref_name/,
+    },
+    ".github/workflows/deploy-docs.yml": { cancel: "false", group: /^pages$/ },
+    ".github/workflows/ci-full.yml": { cancel: "false", group: /^ci-full-/ },
+    ".github/workflows/release-artifact-smoke.yml": { cancel: "false", group: /release-artifact-smoke-/ },
+    // Scheduled full-length verification keeps running instead of cancelling itself.
+    ".github/workflows/fuzz-smoke.yml": { cancel: "false", group: /^fuzz-smoke-/ },
+    ".github/workflows/linux-gui-smoke.yml": { cancel: "false", group: /^linux-gui-smoke-/ },
+    ".github/workflows/rhwp-upstream-check.yml": { cancel: "false", group: /^rhwp-upstream-check-/ },
+    // Latest-release verification is superseded by the next release event.
+    ".github/workflows/latest-guard.yml": { cancel: "true", group: /^latest-guard$/ },
+    // Manual size probes are verification only, so a second probe on the same ref supersedes the old one.
+    ".github/workflows/size-probe.yml": { cancel: "true", group: /^size-probe-/ },
+  };
+  assert.deepEqual(
+    Object.keys(policies).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    workflows,
+    "every workflow has an explicit concurrency cancellation policy",
+  );
+  for (const rel of workflows) {
+    const block = concurrencyBlock(rel, readText(path.join(REPO, rel)));
+    const group = groupOf(block);
+    const cancel = cancelOf(block);
+    assert.ok(group, `${rel} concurrency must declare group`);
+    assert.ok(cancel, `${rel} concurrency must declare cancel-in-progress`);
+    assert.match(group, policies[rel].group, `${rel} concurrency group matches its job isolation scope`);
+    assert.equal(cancel, policies[rel].cancel, `${rel} cancel-in-progress matches its job role`);
+  }
 });
 
 test("network retry settings cover every workflow with Cargo, npm or pip network steps", () => {

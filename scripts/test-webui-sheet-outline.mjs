@@ -107,6 +107,35 @@ test("the layout keeps folded rows apart from hidden ones and in the undo form",
   assert.equal(L.get("S"), null, "a bad view is dropped");
 });
 
+test("hostile freeze counts are dropped or normalized at the layout boundary (PD-208)", () => {
+  for (const [bad, want] of [
+    [{ rows: 1001, cols: 0 }, null],
+    [{ rows: 0, cols: 101 }, null],
+    [{ rows: 1001, cols: 1 }, null],
+    [{ rows: true, cols: 0 }, null],
+    [{ rows: "2", cols: 0 }, null],
+    [{ rows: [2], cols: 0 }, null],
+    [{ rows: { valueOf: () => 2 }, cols: 0 }, null],
+    [{ rows: Number.NaN, cols: 0 }, null],
+    [{ rows: Number.POSITIVE_INFINITY, cols: 0 }, null],
+    [{ rows: "x", cols: 2 }, { rows: 0, cols: 2 }],
+    [{ rows: true, cols: 2 }, { rows: 0, cols: 2 }],
+  ]) {
+    L.setFreeze("F", bad);
+    assert.deepEqual(L.freezeOf("F"), want, JSON.stringify(bad));
+  }
+  L.setFreeze("F", { rows: 1000, cols: 100 });
+  assert.deepEqual(L.freezeOf("F"), { rows: 1000, cols: 100 }, "the upper bounds stay usable");
+  L.setFreeze("F", { rows: 3.9, cols: 0.5 });
+  assert.deepEqual(L.freezeOf("F"), { rows: 3, cols: 0 }, "a positive fraction truncates");
+  L.setFreeze("F", null);
+  assert.equal(L.freezeOf("F"), null);
+  L.replaceAll({ S: { freeze: { rows: 5000, cols: 0 }, tabColor: "3366cc" } });
+  assert.equal(L.freezeOf("S"), null);
+  assert.equal(L.tabColorOf("S"), "3366cc", "only the bad freeze is dropped");
+  assert.deepEqual(L.getAll(), { S: { tabColor: "3366cc" } });
+});
+
 test("folding never shows the rows a filter or the user hid, and unfolding gives back only the group's rows", () => {
   L.replaceAll({ S: { hiddenRows: [[9, 9]], filter: { range: "A1:B20", columns: [], hidden: [[10, 12]] } } });
   const folded = O.fold({ rows: [[8, 14, 1]] }, "row", 15, 15, true).outline;

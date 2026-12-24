@@ -161,6 +161,122 @@ function userClickStudio(document, name) {
   studioItem(document, name).click();
 }
 
+test("scrolling inside the frozen area keeps an edit in that cell alive", async () => {
+  const { document, viewport, act } = await open();
+  await act("freeze-first-row");
+  const rowCell = document.querySelector('#pane-sheet td[data-cell="B1"]');
+  rowCell.focus();
+  rowCell.textContent = "frozen row text";
+  rowCell.dispatchEvent({ type: "input", target: rowCell });
+  await flushAsyncTurns();
+  assert.equal(rowCell.dataset.editMode, "edit");
+  viewport.scrollTop = 22 * 3000;
+  viewport.dispatchEvent({ type: "scroll" });
+  await flushAsyncTurns();
+  assert.equal(document.querySelector('#pane-sheet td[data-cell="B1"]'), rowCell, "the frozen row cell stays materialized");
+  assert.equal(rowCell.dataset.editMode, "edit", "vertical scroll does not commit an edit in a frozen row");
+  assert.equal(document.activeElement, rowCell);
+  rowCell.dispatchEvent({ type: "keydown", key: "Escape", target: rowCell });
+  await flushAsyncTurns();
+  assert.notEqual(rowCell.dataset.editMode, "edit");
+
+  await act("freeze-clear");
+  viewport.scrollTop = 0;
+  viewport.scrollLeft = 0;
+  viewport.dispatchEvent({ type: "scroll" });
+  await flushAsyncTurns();
+  await act("freeze-first-col");
+  const colCell = document.querySelector('#pane-sheet td[data-cell="A5"]');
+  colCell.focus();
+  colCell.textContent = "frozen col text";
+  colCell.dispatchEvent({ type: "input", target: colCell });
+  await flushAsyncTurns();
+  assert.equal(colCell.dataset.editMode, "edit");
+  viewport.scrollLeft = 72 * 50;
+  viewport.dispatchEvent({ type: "scroll" });
+  await flushAsyncTurns();
+  assert.equal(document.querySelector('#pane-sheet td[data-cell="A5"]'), colCell, "the frozen column cell stays materialized");
+  assert.equal(colCell.dataset.editMode, "edit", "horizontal scroll does not commit an edit in a frozen column");
+  assert.equal(document.activeElement, colCell);
+  colCell.dispatchEvent({ type: "keydown", key: "Escape", target: colCell });
+  await flushAsyncTurns();
+  assert.notEqual(colCell.dataset.editMode, "edit");
+
+  await act("freeze-clear");
+  viewport.scrollLeft = 0;
+  viewport.dispatchEvent({ type: "scroll" });
+  await flushAsyncTurns();
+  document.querySelector('#pane-sheet td[data-cell="B2"]').focus();
+  userClickStudio(document, "sheet-mod-freeze");
+  await flushAsyncTurns(20);
+  const bothCell = document.querySelector('#pane-sheet td[data-cell="A1"]');
+  bothCell.focus();
+  bothCell.textContent = "frozen corner text";
+  bothCell.dispatchEvent({ type: "input", target: bothCell });
+  await flushAsyncTurns();
+  viewport.scrollTop = 22 * 3000;
+  viewport.scrollLeft = 72 * 50;
+  viewport.dispatchEvent({ type: "scroll" });
+  await flushAsyncTurns();
+  assert.equal(document.querySelector('#pane-sheet td[data-cell="A1"]'), bothCell);
+  assert.equal(bothCell.dataset.editMode, "edit", "both-axis scroll keeps the frozen corner edit open");
+  assert.equal(document.activeElement, bothCell);
+  bothCell.dispatchEvent({ type: "keydown", key: "Escape", target: bothCell });
+  await flushAsyncTurns();
+});
+
+test("malformed or out-of-range freeze counts are dropped before the layout and grid see them", async () => {
+  const { layout } = await open();
+  for (const bad of [
+    { rows: 1001, cols: 0 },
+    { rows: 0, cols: 101 },
+    { rows: 5000, cols: 1 },
+    { rows: true, cols: 0 },
+    { rows: "2", cols: 0 },
+    { rows: [2], cols: 0 },
+    { rows: Number.NaN, cols: 0 },
+    { rows: Number.POSITIVE_INFINITY, cols: 0 },
+  ]) {
+    layout().setFreeze("Sheet1", bad);
+    assert.equal(layout().freezeOf("Sheet1"), null, JSON.stringify(bad));
+  }
+  layout().setFreeze("Sheet1", { rows: 0, cols: 1 });
+  assert.deepEqual(layout().freezeOf("Sheet1"), { rows: 0, cols: 1 });
+  layout().setFreeze("Sheet1", { rows: 1001, cols: 1 });
+  assert.equal(layout().freezeOf("Sheet1"), null, "an out-of-range axis drops the whole freeze");
+  layout().replaceAll({ Sheet1: { freeze: { rows: 1001, cols: 0 }, tabColor: "3366cc" } });
+  assert.equal(layout().freezeOf("Sheet1"), null);
+  assert.equal(layout().tabColorOf("Sheet1"), "3366cc", "restoring a file keeps the other view settings");
+});
+
+test("each sheet keeps its own freeze across tab and module switches", async () => {
+  const { document, userClick, layout, act } = await open();
+  await act("freeze-first-row");
+  assert.deepEqual(layout().freezeOf("Sheet1"), { rows: 1, cols: 0 });
+  userClick(document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet2"]'));
+  await flushAsyncTurns(20);
+  assert.equal(layout().freezeOf("Sheet2"), null);
+  assert.equal(document.querySelector('#pane-sheet tr[data-row="1"] td.frozen-row'), null, "no frozen row leaks from Sheet1");
+  await act("freeze-first-col");
+  assert.deepEqual(layout().freezeOf("Sheet2"), { rows: 0, cols: 1 });
+  userClick(document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet2"]'));
+  await flushAsyncTurns(20);
+  assert.equal(document.querySelector('#pane-sheet td[data-cell="A2"]').classList.contains("frozen-col"), true);
+  userClick(document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]'));
+  await flushAsyncTurns(20);
+  const sheet1Cell = document.querySelector('#pane-sheet td[data-cell="A1"]');
+  assert.equal(sheet1Cell.classList.contains("frozen-row"), true);
+  assert.equal(sheet1Cell.classList.contains("frozen-col"), false);
+  assert.deepEqual(layout().freezeOf("Sheet1"), { rows: 1, cols: 0 });
+  switchModule(document, "DOC");
+  await flushAsyncTurns();
+  switchModule(document, "SHEET");
+  await flushAsyncTurns();
+  const back = document.querySelector('#pane-sheet td[data-cell="A1"]');
+  assert.equal(back.classList.contains("frozen-row"), true, "the sheet's freeze returns after leaving the module");
+  assert.equal(document.querySelector('#pane-sheet td[data-cell="A2"]').classList.contains("frozen-col"), false);
+});
+
 test("grouping rows draws a bar and a button, folding hides them, a level button folds by depth, undo restores", async () => {
   const { document, act, history, selectRows, layout, userClick } = await open();
   selectRows(3, 5);

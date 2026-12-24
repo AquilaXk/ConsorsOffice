@@ -361,6 +361,12 @@ test("sheet-freeze paint skips unchanged rows, accepts tbody rows, and clears pi
   assert.equal(stateOf(pairs), stateOf(tbody), "pair rows and tbody rows paint the same pins");
   assert.equal(tbody.rows[0][1].children[1].classList.contains("frozen-row"), true);
   assert.equal(tbody.rows[1][1].children[1].classList.contains("frozen-col"), true);
+  freeze = { rows: true, cols: 500 };
+  assert.deepEqual(a.counts(), { rows: 0, cols: 100 }, "bad types freeze no row and columns stay capped");
+  freeze = { rows: -2, cols: "3" };
+  assert.deepEqual(a.counts(), { rows: 0, cols: 0 }, "negative and string counts freeze nothing");
+  freeze = { rows: 2000, cols: 0 };
+  assert.deepEqual(a.counts(), { rows: 1000, cols: 0 }, "an oversized row count stays capped");
   freeze = { rows: 2, cols: 0 };
   a.paint(pairs.head, pairs.rows, view);
   assert.equal(pairs.rows[1][1].children[1].classList.contains("frozen-row"), true);

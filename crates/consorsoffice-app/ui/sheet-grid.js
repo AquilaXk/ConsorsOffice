@@ -506,7 +506,12 @@
       if (!ae) return false;
       const p = parseRef(ae.dataset.cell);
       if (!p) return false;
-      return !sameCols || p.row < next.r0 || p.row > next.r1;
+      const fr = next.layout ? next.fr || 0 : 0;
+      const fc = next.layout ? next.fc || 0 : 0;
+      if (rowIsHidden(p.row)) return true;
+      if (p.row > fr && (p.row < next.r0 || p.row > next.r1)) return true;
+      if (sameCols) return false;
+      return p.col > fc && (p.col < next.c0 || p.col > next.c1);
     }
 
     function syncTableWidth(table, v) {

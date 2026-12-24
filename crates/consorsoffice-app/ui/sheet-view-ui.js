@@ -56,6 +56,10 @@
 
     // ---- frozen rows and columns -----------------------------------------------------------------
     function freezeTo(rows, cols) {
+      if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 0 || cols < 0) {
+        say("고정할 행·열 없음");
+        return Promise.resolve(false);
+      }
       if (rows > MAX_FREEZE_ROWS || cols > MAX_FREEZE_COLS) {
         say("고정할 수 있는 행은 " + MAX_FREEZE_ROWS + "개, 열은 " + MAX_FREEZE_COLS + "개까지");
         return Promise.resolve(false);

@@ -946,8 +946,13 @@
     touch(key, { sheet: name, before, after: value });
   }
 
-  const freezeAxis = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.trunc(Number(v)) : 0);
-  const normalizeFreeze = (f) => { const rows = freezeAxis(f?.rows), cols = freezeAxis(f?.cols); return rows > 0 || cols > 0 ? { rows, cols } : null; };
+  const MAX_FREEZE_ROWS = 1000, MAX_FREEZE_COLS = 100;
+  const freezeAxis = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.trunc(v) : 0);
+  const normalizeFreeze = (f) => {
+    const rows = freezeAxis(f?.rows), cols = freezeAxis(f?.cols);
+    if (rows > MAX_FREEZE_ROWS || cols > MAX_FREEZE_COLS) return null;
+    return rows > 0 || cols > 0 ? { rows, cols } : null;
+  };
   const setFreeze = (name, freeze) => setView(name, "freeze", normalizeFreeze(freeze));
   // The colour of the sheet's tab as "rrggbb", null for none (PD-229).
   const setTabColor = (name, rgb) => setView(name, "tabColor", /^[0-9a-f]{6}$/i.test(rgb || "") ? rgb.toLowerCase() : null);
@@ -1091,7 +1096,7 @@
     mergeAt, mergesIn, addMerge, addMerges, removeMerges, setHidden, rowHidden, rowsHiddenBefore, rowsHiddenTotal, rowAtVisible,
     tablesOf, tablesIn, tableBox, setTables, settleTableHeaders, tableColumnRenames, resetTableHeaders, tableNamed, tableAt, setTableColumn, copiedTables,
     filterOf, setFilter, setTableFilterHidden, setTableFilter, filterOwnerAt, hiddenRunsOf, sameHiddenRuns, NO_RUNS, clearTableFilter, filterToJson,
-    colHidden, hiddenColRuns, freezeOf, setFreeze, tabColorOf, setTabColor, hiddenOf, veryHiddenOf, setHiddenSheet,
+    colHidden, hiddenColRuns, freezeOf, setFreeze, MAX_FREEZE_ROWS, MAX_FREEZE_COLS, tabColorOf, setTabColor, hiddenOf, veryHiddenOf, setHiddenSheet,
     outlineOf, setOutline, rowHeightsOf, setRowHeights, defaultRowHeightOf, setDefaultRowHeight, defaultColPxOf: (name) => bySheet[name]?.defaultColPx || host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__?.colPx() || DEFAULT_COL_PX, DEFAULT_COL_PX, pageOf, setPage, protectOf, setProtect, unlockedOf, setUnlocked,
     getAll, replaceAll, setSheet, toJson, chartsOf, setCharts, pivotsOf, setPivots, pivotBox, pivotsIn, pivotAt,
     imagesOf, setImages, shapesOf, setShapes, objectArrangeOf, setObjectArrange, setFloatingObjects, notesOf, setNotes, noteAtRef, sparklinesOf, setSparklines, whatIfOf, setWhatIf, backgroundOf, setBackground, ignoredErrorsOf, setIgnoredErrors, backgroundFromJson, parseImageHeader, normalizeImageAnchor, trimUtf8,

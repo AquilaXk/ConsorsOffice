@@ -70,8 +70,8 @@ pub(crate) struct ViewScan {
 /// and decimals such as `6.0`; anything else is refused.
 fn split_count(value: Option<std::borrow::Cow<'_, str>>) -> Option<u32> {
     let number = value?.trim().parse::<f64>().ok()?;
-    (number.is_finite() && (0.0..=f64::from(u32::MAX)).contains(&number))
-        .then(|| number.round() as u32)
+    (number.is_finite() && number.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&number))
+        .then_some(number as u32)
 }
 
 #[inline]
@@ -554,6 +554,8 @@ mod tests {
             r#"ySplit="NaN""#,
             r#"ySplit="1001""#,
             r#"xSplit="101""#,
+            r#"ySplit="2.5""#,
+            r#"xSplit="1.25""#,
             r#"xSplit="x""#,
         ] {
             let xml = format!(r#"<sheetView><pane {bad} state="frozen"/></sheetView>"#);

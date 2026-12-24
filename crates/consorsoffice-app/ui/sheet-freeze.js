@@ -6,17 +6,22 @@
   // cells with `position: sticky` offsets, so they stay in place while the rest scrolls under them.
   // The counts are the first rows and columns of the sheet, as a file stores them (`pane`).
 
+  const MAX_FREEZE_ROWS = 1000;
+  const MAX_FREEZE_COLS = 100;
+
   function createFreeze({ layoutApi, getSheetName, rowTop, colLeft, headH, rowHeadW, maxRows, maxCols }) {
     let painted = false;
 
-    const clampCount = (raw, max) => {
-      const n = Number(raw);
-      return !Number.isFinite(n) || !Number.isFinite(max) || max <= 1 ? 0 : Math.max(0, Math.min(max - 1, Math.trunc(n)));
+    const clampCount = (raw, max, cap) => {
+      const n = typeof raw === "number" ? raw : NaN;
+      return !Number.isFinite(n) || !Number.isFinite(max) || max <= 1 ? 0 : Math.max(0, Math.min(max - 1, cap, Math.trunc(n)));
     };
 
     function counts() {
       const f = layoutApi ? layoutApi.freezeOf(getSheetName()) : null;
-      return f ? { rows: clampCount(f.rows, maxRows), cols: clampCount(f.cols, maxCols) } : { rows: 0, cols: 0 };
+      return f
+        ? { rows: clampCount(f.rows, maxRows, MAX_FREEZE_ROWS), cols: clampCount(f.cols, maxCols, MAX_FREEZE_COLS) }
+        : { rows: 0, cols: 0 };
     }
 
     // Height of the first `n` rows (hidden ones count 0) and width of the first `n` columns.

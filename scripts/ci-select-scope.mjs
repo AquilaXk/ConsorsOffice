@@ -49,6 +49,7 @@ export const GUARD_TESTS = [
   "test-commit-messages.mjs",
   "test-design-guard.mjs",
   "test-desktop-file-associations.mjs",
+  "test-docs-link-contract.mjs",
   "test-drop-suppressed-sarif.mjs",
   "test-file-size-limits.mjs",
   "test-html-sink-rule.mjs",

@@ -487,6 +487,7 @@
   "test-webui-sheet-session-order.mjs": 6,
   "test-webui-sheet-session.mjs": 44,
   "test-webui-sheet-shapes-pd425.mjs": 6,
+  "test-webui-sheet-slicer-contract.mjs": 20,
   "test-webui-sheet-slice4-fixes-chrome.mjs": 1,
   "test-webui-sheet-slice4-fixes.mjs": 39,
   "test-webui-sheet-slice4-pd356.mjs": 64,

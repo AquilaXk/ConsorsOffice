@@ -759,13 +759,14 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
                         pt.slicers.len() < MAX_PIVOT_SLICERS,
                         "피벗 슬라이서 수가 상한을 초과했습니다.",
                     )?;
-                    if let Some(s) = parse_eo_slicer_attrs(&attrs) {
-                        check_limit(
-                            s.caption.len() <= MAX_PIVOT_TEXT_BYTES,
-                            "피벗 슬라이서 캡션이 상한을 초과했습니다.",
-                        )?;
-                        pt.slicers.push(s);
-                    }
+                    let Some(s) = parse_eo_slicer_attrs(&attrs) else {
+                        return Ok(None);
+                    };
+                    check_limit(
+                        s.caption.len() <= MAX_PIVOT_TEXT_BYTES,
+                        "피벗 슬라이서 캡션이 상한을 초과했습니다.",
+                    )?;
+                    pt.slicers.push(s);
                 }
                 _ => {}
             },

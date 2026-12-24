@@ -124,6 +124,10 @@ impl PivotSlicer {
             )));
         }
         if self.caption.trim().is_empty()
+            || self
+                .caption
+                .chars()
+                .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
             || self.left > MAX_SLICER_POS_PX
             || self.top > MAX_SLICER_POS_PX
             || !(MIN_SLICER_DIM_PX..=MAX_SLICER_DIM_PX).contains(&self.width)
@@ -183,6 +187,14 @@ fn check_text_len(label: &str, text: &str) -> Result<(), ConsorsOfficeError> {
     if text.len() > MAX_PIVOT_TEXT_BYTES {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "피벗 '{label}' 길이가 허용 상한({MAX_PIVOT_TEXT_BYTES}B)을 초과했습니다."
+        )));
+    }
+    if text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+    {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "피벗 '{label}'에 허용되지 않는 제어 문자가 포함되어 있습니다."
         )));
     }
     Ok(())
@@ -253,6 +265,16 @@ impl SheetPivotTable {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 필터 수가 허용 상한({MAX_PIVOT_FILTERS})을 초과했습니다."
             )));
+        }
+        if self
+            .slicers
+            .iter()
+            .enumerate()
+            .any(|(i, s)| self.slicers[i + 1..].iter().any(|other| other.col == s.col))
+        {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "피벗 슬라이서 열이 중복되었습니다.".to_string(),
+            ));
         }
         if self.field_names.len() > OoxmlCodec::MAX_XLSX_COLS as usize {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(
@@ -603,6 +625,80 @@ mod tests {
         assert!(matches!(
             col.push_cell(CacheCell::from_raw("overflow")),
             Err(CacheCell::Text(_))
+        ));
+    }
+
+    #[test]
+    fn pivot_slicer_contracts_refuse_duplicates_controls_and_out_of_range() {
+        let base = SheetPivotTable {
+            name: "P".to_string(),
+            cache_id: 1,
+            source_sheet: "S".to_string(),
+            source_range: "A1:C5".to_string(),
+            source_table: None,
+            has_header: true,
+            location: CellBox::parse("E1:G3").unwrap(),
+            field_names: vec!["a".into(), "b".into(), "c".into()],
+            row_fields: vec![0],
+            col_fields: vec![],
+            filter_fields: vec![],
+            value_fields: vec![PivotValueField {
+                col: 2,
+                agg: PivotAggKind::Sum,
+                name: "합계".into(),
+            }],
+            filters: vec![],
+            slicers: vec![],
+        };
+        let slicer = |col: u32, caption: &str| PivotSlicer {
+            col,
+            caption: caption.to_string(),
+            left: 24,
+            top: 24,
+            width: 184,
+            height: 210,
+            multi_select: false,
+        };
+        let mut ok = base.clone();
+        ok.slicers = vec![slicer(0, "가")];
+        assert!(ok.check_budgets().is_ok());
+        let mut dup = ok.clone();
+        dup.slicers.push(slicer(0, "나"));
+        assert!(matches!(
+            dup.check_budgets(),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        let mut control = base.clone();
+        control.slicers = vec![slicer(0, "가\u{1}")];
+        assert!(matches!(
+            control.check_budgets(),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        let mut dead = base.clone();
+        dead.slicers = vec![slicer(3, "가")];
+        assert!(matches!(
+            dead.check_budgets(),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        let mut repeated_filters = base.clone();
+        repeated_filters.filters = vec![
+            PivotFilterCriteria {
+                col: 0,
+                values: vec!["x".into()],
+                blank: false,
+            },
+            PivotFilterCriteria {
+                col: 0,
+                values: vec!["y".into()],
+                blank: false,
+            },
+        ];
+        assert!(repeated_filters.check_budgets().is_ok());
+        let mut control_name = base;
+        control_name.name = "P\u{1}".to_string();
+        assert!(matches!(
+            control_name.check_budgets(),
+            Err(ConsorsOfficeError::InvalidArgument(_))
         ));
     }
 }

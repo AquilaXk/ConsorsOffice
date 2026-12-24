@@ -18,8 +18,8 @@
   const MAX_FILTER_VALUES = 2000;
   const MAX_NAME_LEN = 255;
   const MAX_POS = 65535;
-  const DEFAULT_SLICER_W = 184;
-  const DEFAULT_SLICER_H = 210;
+  const MIN_SLICER_DIM = 80;
+  const MAX_SLICER_DIM = 2000;
   const TUPLE_SEP = "\u001f";
 
   const AGG_KINDS = Object.freeze(["sum", "average", "count", "min", "max"]);
@@ -53,6 +53,59 @@
     return chars.length > maxChars ? chars.slice(0, maxChars).join("") : s;
   }
 
+  function isPlainObject(value) {
+    return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function hasForbiddenControl(text) {
+    return /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text);
+  }
+
+  function checkedText(raw, label, maxChars = MAX_NAME_LEN) {
+    if (typeof raw !== "string") throw new Error("피벗 " + label + " 값은 문자열이어야 합니다.");
+    if (hasForbiddenControl(raw)) throw new Error("피벗 " + label + " 값에 허용되지 않는 제어 문자가 있습니다.");
+    return trimChars(raw, maxChars);
+  }
+
+  function strictBool(raw, label, fallback) {
+    if (raw === undefined || raw === null) return fallback;
+    if (typeof raw !== "boolean") throw new Error("피벗 " + label + " 값은 참/거짓이어야 합니다.");
+    return raw;
+  }
+
+  function strictIntInRange(raw, min, max, label) {
+    if (!Number.isInteger(raw) || raw < min || raw > max) {
+      throw new Error("유효하지 않은 피벗 " + label + " 값입니다.");
+    }
+    return raw;
+  }
+
+  function isValidSlicerSpec(slicer, maxCol) {
+    return Boolean(
+      isPlainObject(slicer) &&
+        Number.isInteger(slicer.col) &&
+        slicer.col >= 0 &&
+        slicer.col < maxCol &&
+        typeof slicer.caption === "string" &&
+        slicer.caption.trim() !== "" &&
+        Array.from(slicer.caption).length <= MAX_NAME_LEN &&
+        !hasForbiddenControl(slicer.caption) &&
+        Number.isInteger(slicer.left) &&
+        slicer.left >= 0 &&
+        slicer.left <= MAX_POS &&
+        Number.isInteger(slicer.top) &&
+        slicer.top >= 0 &&
+        slicer.top <= MAX_POS &&
+        Number.isInteger(slicer.width) &&
+        slicer.width >= MIN_SLICER_DIM &&
+        slicer.width <= MAX_SLICER_DIM &&
+        Number.isInteger(slicer.height) &&
+        slicer.height >= MIN_SLICER_DIM &&
+        slicer.height <= MAX_SLICER_DIM &&
+        typeof slicer.multiSelect === "boolean"
+    );
+  }
+
   function parseSingleBox0(rawRange) {
     const text = String(rawRange || "").trim();
     if (!text) return null;
@@ -67,11 +120,10 @@
   }
 
   function checkNonNegInt(val, label) {
-    const n = Number(val);
-    if (!Number.isInteger(n) || n < 0 || n >= 16384) {
+    if (!Number.isInteger(val) || val < 0 || val >= 16384) {
       throw new Error("유효하지 않은 피벗 " + label + " 열 번호입니다.");
     }
-    return n;
+    return val;
   }
 
   function normalizeFieldIndexList(raw, label) {
@@ -100,14 +152,14 @@
       throw new Error("피벗 값 필드 개수가 허용 한도를 초과했습니다.");
     }
     return raw.map((vf) => {
-      if (!vf || typeof vf !== "object") throw new Error("피벗 값 필드 항목이 올바르지 않습니다.");
+      if (!isPlainObject(vf)) throw new Error("피벗 값 필드 항목이 올바르지 않습니다.");
       const col = checkNonNegInt(vf.col, "값");
-      const agg = String(vf.agg || "sum");
-      if (!AGG_SET.has(agg)) {
+      const agg = vf.agg === undefined || vf.agg === null || vf.agg === "" ? "sum" : vf.agg;
+      if (typeof agg !== "string" || !AGG_SET.has(agg)) {
         throw new Error("피벗 집계는 sum, average, count, min, max 중 하나입니다.");
       }
       const fallback = defaultValueFieldName(agg, fieldNames[col]);
-      const name = trimChars(vf.name || fallback, MAX_NAME_LEN) || fallback;
+      const name = vf.name === undefined || vf.name === null ? fallback : checkedText(vf.name, "값 필드 이름") || fallback;
       return { col, agg, name };
     });
   }
@@ -118,9 +170,9 @@
     if (raw.length > MAX_PIVOT_FILTERS) throw new Error("피벗 필터 개수가 허용 한도를 초과했습니다.");
     const byCol = new Map();
     for (const f of raw) {
-      if (!f || typeof f !== "object") throw new Error("피벗 필터 항목이 올바르지 않습니다.");
+      if (!isPlainObject(f)) throw new Error("피벗 필터 항목이 올바르지 않습니다.");
       const col = checkNonNegInt(f.col, "필터");
-      if (f.values !== undefined && !Array.isArray(f.values)) {
+      if (f.values !== undefined && f.values !== null && !Array.isArray(f.values)) {
         throw new Error("피벗 필터 값 목록은 배열이어야 합니다.");
       }
       const vals = Array.isArray(f.values) ? f.values : [];
@@ -129,30 +181,45 @@
       }
       byCol.set(col, {
         col,
-        values: vals.map((v) => String(v ?? "")),
-        blank: f.blank === true,
+        values: vals.map((v) => {
+          if (typeof v !== "string") throw new Error("피벗 필터 값은 문자열이어야 합니다.");
+          if (hasForbiddenControl(v)) throw new Error("피벗 필터 값에 허용되지 않는 제어 문자가 있습니다.");
+          return v;
+        }),
+        blank: strictBool(f.blank, "필터 blank", false),
       });
     }
     return [...byCol.values()];
   }
 
-  function normalizeSlicers(raw, fieldNames) {
+  function normalizeSlicers(raw, fieldNames, knownWidth) {
     if (raw === undefined || raw === null) return [];
     if (!Array.isArray(raw)) throw new Error("피벗 슬라이서 목록은 배열이어야 합니다.");
     if (raw.length > MAX_SLICERS_PER_PIVOT) {
       throw new Error("피벗 슬라이서 개수가 허용 한도를 초과했습니다.");
     }
-    return raw.map((s, idx) => {
-      if (!s || typeof s !== "object") throw new Error("피벗 슬라이서 항목이 올바르지 않습니다.");
+    const seen = new Set();
+    return raw.map((s) => {
+      if (!isPlainObject(s)) throw new Error("피벗 슬라이서 항목이 올바르지 않습니다.");
       const col = checkNonNegInt(s.col, "슬라이서");
-      const caption = trimChars(s.caption || fieldNames[col] || "열 " + (col + 1), MAX_NAME_LEN);
-      const leftNum = Number(s.left);
-      const topNum = Number(s.top);
-      const left = Math.max(0, Math.min(MAX_POS, Number.isFinite(leftNum) ? Math.round(leftNum) : 420 + (idx % 3) * 196));
-      const top = Math.max(0, Math.min(MAX_POS, Number.isFinite(topNum) ? Math.round(topNum) : 28 + Math.floor(idx / 3) * 24));
-      const width = Math.max(120, Math.min(1200, Math.round(Number(s.width) || DEFAULT_SLICER_W)));
-      const height = Math.max(100, Math.min(1200, Math.round(Number(s.height) || DEFAULT_SLICER_H)));
-      return { col, caption, left, top, width, height, multiSelect: s.multiSelect === true };
+      if (knownWidth > 0 && col >= knownWidth) {
+        throw new Error("피벗 슬라이서 열이 원본 범위를 벗어났습니다.");
+      }
+      if (seen.has(col)) throw new Error("피벗 슬라이서 열이 중복되었습니다.");
+      seen.add(col);
+      let caption;
+      if (s.caption === undefined || s.caption === null) {
+        caption = trimChars(fieldNames[col] || "열 " + (col + 1), MAX_NAME_LEN);
+      } else {
+        caption = checkedText(s.caption, "슬라이서 캡션");
+        if (!caption) throw new Error("피벗 슬라이서 캡션이 비어 있습니다.");
+      }
+      const left = strictIntInRange(s.left, 0, MAX_POS, "슬라이서 left");
+      const top = strictIntInRange(s.top, 0, MAX_POS, "슬라이서 top");
+      const width = strictIntInRange(s.width, MIN_SLICER_DIM, MAX_SLICER_DIM, "슬라이서 width");
+      const height = strictIntInRange(s.height, MIN_SLICER_DIM, MAX_SLICER_DIM, "슬라이서 height");
+      const multiSelect = strictBool(s.multiSelect, "슬라이서 multiSelect", false);
+      return { col, caption, left, top, width, height, multiSelect };
     });
   }
 
@@ -162,29 +229,59 @@
     if (rawList.length > MAX_PIVOTS_PER_SHEET) {
       throw new Error("시트당 피벗 테이블 수 한도(" + MAX_PIVOTS_PER_SHEET + "개)를 초과했습니다.");
     }
+    const names = new Set();
     return rawList.map((item, idx) => {
-      if (!item || typeof item !== "object") throw new Error("피벗 테이블 항목이 올바르지 않습니다.");
-      const name = trimChars(item.name || "피벗 테이블" + (idx + 1), MAX_NAME_LEN) || "피벗 테이블" + (idx + 1);
-      const cacheIdNum = Number(item.cacheId);
-      const cacheId = Number.isInteger(cacheIdNum) && cacheIdNum >= 1 ? cacheIdNum : idx + 1;
-      const sourceSheet = trimChars(item.sourceSheet, MAX_NAME_LEN);
+      if (!isPlainObject(item)) throw new Error("피벗 테이블 항목이 올바르지 않습니다.");
+      let name;
+      if (item.name === undefined || item.name === null) name = "피벗 테이블" + (idx + 1);
+      else {
+        name = checkedText(item.name, "이름");
+        if (!name) throw new Error("피벗 테이블 이름이 비어 있습니다.");
+      }
+      const foldedName = name.toLowerCase();
+      if (names.has(foldedName)) throw new Error("피벗 테이블 이름이 중복되었습니다.");
+      names.add(foldedName);
+      let cacheId;
+      if (item.cacheId === undefined || item.cacheId === null) cacheId = idx + 1;
+      else {
+        if (!Number.isInteger(item.cacheId) || item.cacheId < 1 || item.cacheId > 0xffffffff) {
+          throw new Error("피벗 cacheId가 올바르지 않습니다.");
+        }
+        cacheId = item.cacheId;
+      }
+      if (typeof item.sourceSheet !== "string") throw new Error("피벗 테이블 원본 시트 이름이 올바르지 않습니다.");
+      const sourceSheet = checkedText(item.sourceSheet, "원본 시트");
       if (!sourceSheet) throw new Error("피벗 테이블 원본 시트 이름이 비어 있습니다.");
+      if (typeof item.sourceRange !== "string" || hasForbiddenControl(item.sourceRange)) {
+        throw new Error("피벗 테이블 원본 범위가 올바르지 않습니다.");
+      }
       const sourceRange = normalizeRangeA1(item.sourceRange);
       if (!sourceRange) throw new Error("피벗 테이블 원본 범위가 올바르지 않습니다.");
+      if (typeof item.location !== "string" || hasForbiddenControl(item.location)) {
+        throw new Error("피벗 테이블 배치 범위가 올바르지 않습니다.");
+      }
       const location = normalizeRangeA1(item.location);
       if (!location) throw new Error("피벗 테이블 배치 범위가 올바르지 않습니다.");
-      const sourceTable = typeof item.sourceTable === "string" && item.sourceTable.trim()
-        ? trimChars(item.sourceTable, MAX_NAME_LEN)
-        : null;
-      const hasHeader = item.hasHeader !== false;
-      if (item.fieldNames !== undefined && !Array.isArray(item.fieldNames)) {
+      let sourceTable = null;
+      if (item.sourceTable !== undefined && item.sourceTable !== null) {
+        if (typeof item.sourceTable !== "string") throw new Error("피벗 테이블 원본 표 이름이 올바르지 않습니다.");
+        sourceTable = checkedText(item.sourceTable, "원본 표");
+        if (!sourceTable) throw new Error("피벗 테이블 원본 표 이름이 비어 있습니다.");
+      }
+      const hasHeader = strictBool(item.hasHeader, "hasHeader", true);
+      if (item.fieldNames !== undefined && item.fieldNames !== null && !Array.isArray(item.fieldNames)) {
         throw new Error("피벗 필드 이름 목록은 배열이어야 합니다.");
       }
       const rawFields = Array.isArray(item.fieldNames) ? item.fieldNames : [];
       if (rawFields.length > MAX_PIVOT_FIELDS) {
         throw new Error("피벗 필드 개수가 허용 한도를 초과했습니다.");
       }
-      const fieldNames = rawFields.map((fn, i) => trimChars(fn, MAX_NAME_LEN) || "열 " + (i + 1));
+      const fieldNames = rawFields.map((fn, i) => {
+        if (typeof fn !== "string") throw new Error("피벗 필드 이름은 문자열이어야 합니다.");
+        return checkedText(fn, "필드 이름") || "열 " + (i + 1);
+      });
+      const sourceBox = parseSingleBox0(sourceRange);
+      const knownWidth = sourceBox ? sourceBox.col1 - sourceBox.col0 + 1 : fieldNames.length;
       const rowFields = normalizeFieldIndexList(item.rowFields, "행");
       const colFields = normalizeFieldIndexList(item.colFields, "열");
       const filterFields = normalizeFieldIndexList(item.filterFields, "보고서 필터");
@@ -193,7 +290,18 @@
         throw new Error("피벗 테이블은 행 필드 또는 값 필드를 하나 이상 가져야 합니다.");
       }
       const filters = normalizeFilters(item.filters);
-      const slicers = normalizeSlicers(item.slicers, fieldNames);
+      const slicers = normalizeSlicers(item.slicers, fieldNames, knownWidth);
+      for (const col of [
+        ...rowFields,
+        ...colFields,
+        ...filterFields,
+        ...valueFields.map((vf) => vf.col),
+        ...filters.map((f) => f.col),
+      ]) {
+        if (knownWidth > 0 && col >= knownWidth) {
+          throw new Error("피벗 열이 원본 범위를 벗어났습니다.");
+        }
+      }
       return {
         name,
         cacheId,
@@ -857,6 +965,7 @@
     MAX_PIVOT_FIELDS,
     MAX_PIVOT_CELLS,
     MAX_SLICERS_PER_PIVOT,
+    isValidSlicerSpec,
     AGG_KINDS,
     AGG_LABELS,
     aggLabelOf,

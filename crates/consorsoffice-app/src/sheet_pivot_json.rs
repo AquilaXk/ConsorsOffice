@@ -4,8 +4,8 @@ use std::collections::HashSet;
 use std::fmt::Write;
 
 use consorsoffice_formats::{
-    CellBox, ConsorsOfficeError, PivotAggKind, PivotFilterCriteria, PivotSlicer, PivotValueField,
-    SheetPivotTable, StrictJsonValue, MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS,
+    fold_name, CellBox, ConsorsOfficeError, PivotAggKind, PivotFilterCriteria, PivotSlicer,
+    PivotValueField, SheetPivotTable, StrictJsonValue, MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS,
     MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_SLICERS, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS,
 };
 use consorsoffice_sheet::{shift_boxes, Axis, AxisEdit};
@@ -27,6 +27,12 @@ fn check_text(key: &str, text: &str) -> Result<(), ConsorsOfficeError> {
         return Err(over(format!(
             "피벗 '{key}' 길이가 허용 상한({MAX_PIVOT_TEXT_BYTES}B)을 초과했습니다."
         )));
+    }
+    if text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+    {
+        return Err(bad(key));
     }
     Ok(())
 }
@@ -174,6 +180,7 @@ fn parse_slicers(
         )));
     }
     let mut out = Vec::with_capacity(items.len());
+    let mut seen_cols = HashSet::with_capacity(items.len());
     for item in items {
         let sobj = item.as_object().ok_or_else(|| bad("slicers"))?;
         let u32_of = |key: &str| {
@@ -185,8 +192,12 @@ fn parse_slicers(
         let caption = opt_text(sobj, "caption")?
             .filter(|s| !s.trim().is_empty())
             .ok_or_else(|| bad("slicers.caption"))?;
+        let col = u32_of("col")?;
+        if !seen_cols.insert(col) {
+            return Err(bad("slicers.col"));
+        }
         let slicer = PivotSlicer {
-            col: u32_of("col")?,
+            col,
             caption,
             left: u32_of("left")?,
             top: u32_of("top")?,
@@ -210,11 +221,16 @@ pub(crate) fn parse_pivots(
             items.len()
         )));
     }
-    items
-        .iter()
-        .enumerate()
-        .map(|(idx, item)| parse_pivot(idx, item))
-        .collect()
+    let mut names = HashSet::with_capacity(items.len());
+    let mut out = Vec::with_capacity(items.len());
+    for (idx, item) in items.iter().enumerate() {
+        let pivot = parse_pivot(idx, item)?;
+        if !names.insert(fold_name(&pivot.name)) {
+            return Err(bad("name"));
+        }
+        out.push(pivot);
+    }
+    Ok(out)
 }
 
 /// One pivot table of a `pivots` array; `idx` is its place, which a missing name counts from.

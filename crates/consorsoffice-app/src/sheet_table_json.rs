@@ -17,10 +17,11 @@ use crate::sheet_layout_json::{parse_runs_limited, runs_json};
 use crate::table_style_json::{parse_style_def, write_style_def};
 use crate::ConsorsOfficeIpcRouter;
 use consorsoffice_formats::{
-    parse_hex_rgb, tables_within_bounds, CellBox, ConsorsOfficeError, SheetTable, StrictJsonValue,
-    TableSlicer, DEFAULT_THEME, MAX_FILTER_ROWS, MAX_SLICERS_PER_TABLE, MAX_SLICER_DIM_PX,
-    MAX_SLICER_POS_PX, MAX_TABLES, MAX_TABLE_TEXT_CHARS, MIN_SLICER_DIM_PX,
+    fold_name, parse_hex_rgb, tables_within_bounds, CellBox, ConsorsOfficeError, SheetTable,
+    StrictJsonValue, TableSlicer, DEFAULT_THEME, MAX_FILTER_ROWS, MAX_SLICERS_PER_TABLE,
+    MAX_SLICER_DIM_PX, MAX_SLICER_POS_PX, MAX_TABLES, MAX_TABLE_TEXT_CHARS, MIN_SLICER_DIM_PX,
 };
+use std::collections::HashSet;
 use std::fmt::Write;
 
 const LAST_ROW: u32 = 1_048_575;
@@ -46,7 +47,12 @@ fn parse_range(v: &StrictJsonValue, what: &str) -> Result<CellBox, ConsorsOffice
 
 fn text_of(v: &StrictJsonValue, what: &str) -> Result<String, ConsorsOfficeError> {
     v.as_str()
-        .filter(|t| t.chars().count() <= MAX_TABLE_TEXT_CHARS)
+        .filter(|t| {
+            t.chars().count() <= MAX_TABLE_TEXT_CHARS
+                && !t
+                    .chars()
+                    .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+        })
         .map(str::to_string)
         .ok_or_else(|| bad(what))
 }
@@ -135,7 +141,11 @@ fn parse_table(v: &StrictJsonValue) -> Result<SheetTable, ConsorsOfficeError> {
         let width = table.width();
         let mut parsed = Vec::with_capacity(items.len());
         for item in items {
-            parsed.push(parse_slicer(item, width)?);
+            let slicer = parse_slicer(item, width)?;
+            if parsed.iter().any(|s: &TableSlicer| s.col == slicer.col) {
+                return Err(bad("slicers"));
+            }
+            parsed.push(slicer);
         }
         table.slicers = parsed;
     }
@@ -251,6 +261,10 @@ pub(crate) fn parse_tables(v: &StrictJsonValue) -> Result<Vec<SheetTable>, Conso
         return Err(over());
     }
     let tables: Vec<SheetTable> = items.iter().map(parse_table).collect::<Result<_, _>>()?;
+    let mut names = HashSet::with_capacity(tables.len());
+    if !tables.iter().all(|t| names.insert(fold_name(&t.name))) {
+        return Err(bad("tables"));
+    }
     if !tables_within_bounds(&tables) {
         return Err(over());
     }
@@ -489,6 +503,9 @@ mod tests {
             r#"[{"name":"T","range":"A1:B3","columns":["a","b"],"slicers":[{"col":0,"caption":"","left":0,"top":0,"width":180,"height":200}]}]"#,
             r#"[{"name":"T","range":"A1:B3","columns":["a","b"],"slicers":[{"col":0,"caption":"a","left":0,"top":0,"width":20,"height":200}]}]"#,
             r#"[{"name":"T","range":"A1:B3","columns":["a","b"],"slicers":[{"col":0,"caption":"a","left":0,"top":0,"width":180,"height":5000}]}]"#,
+            r#"[{"name":"T","range":"A1:B3","columns":["a","b"],"slicers":[{"col":0,"caption":"a","left":0,"top":0,"width":180,"height":200},{"col":0,"caption":"b","left":0,"top":0,"width":180,"height":200}]}]"#,
+            r#"[{"name":"T","range":"A1:B3","columns":["a","b"],"slicers":[{"col":0,"caption":"a\u0001b","left":0,"top":0,"width":180,"height":200}]}]"#,
+            r#"[{"name":"T","range":"A1:B3","columns":["a","b"]},{"name":"t","range":"A5:B6","columns":["a","b"]}]"#,
         ] {
             assert!(parse(bad_slicer).is_err(), "{bad_slicer}");
         }

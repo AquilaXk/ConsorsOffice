@@ -71,6 +71,10 @@ impl TableSlicer {
         let len = self.caption.chars().count();
         self.col < table_width
             && (1..=MAX_TABLE_TEXT_CHARS).contains(&len)
+            && !self
+                .caption
+                .chars()
+                .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
             && self.left <= MAX_SLICER_POS_PX
             && self.top <= MAX_SLICER_POS_PX
             && (MIN_SLICER_DIM_PX..=MAX_SLICER_DIM_PX).contains(&self.width)
@@ -250,7 +254,7 @@ pub(crate) fn read_table_slicer_parts(
             continue;
         };
         if let Some((name, cache)) = parse_slicer_cache_part(xml) {
-            caches.insert(name, cache);
+            caches.entry(name).or_insert(cache);
         }
     }
     if caches.is_empty() {
@@ -276,6 +280,17 @@ pub(crate) fn read_table_slicer_parts(
         .iter()
         .map(|&(tid, s_idx, t_idx)| (tid, (s_idx, t_idx)))
         .collect();
+    let preexisting: Vec<(usize, usize)> = stylings
+        .iter()
+        .enumerate()
+        .flat_map(|(s_idx, (_, st))| {
+            st.tables
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| !t.slicers.is_empty())
+                .map(move |(t_idx, _)| (s_idx, t_idx))
+        })
+        .collect();
     let mut total_added = 0usize;
     for view in views {
         if total_added >= MAX_SLICERS_TOTAL {
@@ -287,6 +302,9 @@ pub(crate) fn read_table_slicer_parts(
         let Some(&(s_idx, t_idx)) = by_table_id.get(&cache.table_id) else {
             continue;
         };
+        if preexisting.contains(&(s_idx, t_idx)) {
+            continue;
+        }
         let Some((_, st)) = stylings.get_mut(s_idx) else {
             continue;
         };
@@ -416,7 +434,7 @@ pub(crate) fn read_pivot_slicer_parts(
             continue;
         };
         if let Some((name, cache)) = parse_pivot_slicer_cache_part(xml) {
-            caches.insert(name, cache);
+            caches.entry(name).or_insert(cache);
         }
     }
     if caches.is_empty() {
@@ -438,6 +456,17 @@ pub(crate) fn read_pivot_slicer_parts(
         }
     }
 
+    let preexisting: Vec<(usize, usize)> = stylings
+        .iter()
+        .enumerate()
+        .flat_map(|(s_idx, (_, st))| {
+            st.pivots
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| !p.slicers.is_empty())
+                .map(move |(p_idx, _)| (s_idx, p_idx))
+        })
+        .collect();
     let mut total_added = 0usize;
     for view in views {
         if total_added >= MAX_SLICERS_TOTAL {
@@ -449,6 +478,9 @@ pub(crate) fn read_pivot_slicer_parts(
         let target_pos = stylings.iter().enumerate().find_map(|(s_idx, (_, st))| {
             let tab_1 = (s_idx + 1) as u32;
             st.pivots.iter().enumerate().find_map(|(p_idx, pv)| {
+                if preexisting.contains(&(s_idx, p_idx)) {
+                    return None;
+                }
                 let matched_target = cache.targets.iter().any(|(tid, pt_name)| {
                     tid.is_none_or(|t| t == tab_1) && pv.name.eq_ignore_ascii_case(pt_name)
                 });

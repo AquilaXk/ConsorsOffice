@@ -8,6 +8,23 @@
   const DIALOG = "sheet-forecast-dialog";
   const MAX_HISTORY_POINTS = 4096;
   const MAX_FORECAST_STEPS = 512;
+  const STRICT_INT_RE = /^[+-]?\d+$/;
+  const STRICT_NUM_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+  const FORBIDDEN_CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
+
+  function strictIntInput(raw, min, max) {
+    let n = null;
+    if (typeof raw === "number") n = raw;
+    else if (typeof raw === "string" && STRICT_INT_RE.test(raw.trim())) n = Number(raw.trim());
+    return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
+  }
+
+  function strictNumberInput(raw, min, max) {
+    let n = null;
+    if (typeof raw === "number") n = raw;
+    else if (typeof raw === "string" && STRICT_NUM_RE.test(raw.trim())) n = Number(raw.trim());
+    return typeof n === "number" && Number.isFinite(n) && n >= min && n <= max ? n : null;
+  }
   const CHART_TYPES = Object.freeze([
     ["line", "꺾은선형"],
     ["column", "세로 막대형"],
@@ -141,9 +158,20 @@
     }
 
     async function createForecastSheet(spec) {
+      if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
+        return { ok: false, error: "예측 설정이 올바르지 않습니다." };
+      }
       const sourceSheet = getActiveSheetName();
       snapshotDomSheetCells?.();
       const cd = chartData();
+      if (
+        typeof spec.timelineRange !== "string" ||
+        typeof spec.valuesRange !== "string" ||
+        FORBIDDEN_CONTROL_RE.test(spec.timelineRange) ||
+        FORBIDDEN_CONTROL_RE.test(spec.valuesRange)
+      ) {
+        return { ok: false, error: "타임라인과 값 범위가 올바르지 않습니다." };
+      }
       const tBox = cd.parseSheetRangeRef(spec.timelineRange, sourceSheet);
       const vBox = cd.parseSheetRangeRef(spec.valuesRange, sourceSheet);
       if (!tBox || !vBox) return { ok: false, error: "타임라인과 값 범위가 올바르지 않습니다." };
@@ -158,25 +186,62 @@
       if (tCells.length > MAX_HISTORY_POINTS + 1) {
         return { ok: false, error: `데이터 수가 허용 상한(${MAX_HISTORY_POINTS}개)을 초과했습니다.` };
       }
-      const steps = Math.trunc(Number(spec.steps));
-      if (!Number.isInteger(steps) || steps < 1 || steps > MAX_FORECAST_STEPS) {
+      const steps = strictIntInput(spec.steps, 1, MAX_FORECAST_STEPS);
+      if (steps === null) {
         return { ok: false, error: `예측 기간은 1~${MAX_FORECAST_STEPS} 사이 정수여야 합니다.` };
       }
-      const confOn = Boolean(spec.confidenceEnabled);
-      const confPct = Number(spec.confidencePct);
-      if (confOn && (!Number.isFinite(confPct) || confPct < 1 || confPct > 99)) {
-        return { ok: false, error: "신뢰 수준은 1~99 사이 값이어야 합니다." };
+      if (
+        spec.confidenceEnabled !== undefined &&
+        spec.confidenceEnabled !== null &&
+        typeof spec.confidenceEnabled !== "boolean"
+      ) {
+        return { ok: false, error: "신뢰 구간 설정이 올바르지 않습니다." };
+      }
+      if (spec.includeStats !== undefined && spec.includeStats !== null && typeof spec.includeStats !== "boolean") {
+        return { ok: false, error: "예측 통계 설정이 올바르지 않습니다." };
+      }
+      const confOn = spec.confidenceEnabled === true;
+      let confPct = 95;
+      if (confOn) {
+        const parsedPct = strictNumberInput(spec.confidencePct, 1, 99);
+        if (parsedPct === null) {
+          return { ok: false, error: "신뢰 수준은 1~99 사이 값이어야 합니다." };
+        }
+        confPct = parsedPct;
+      }
+      if (
+        spec.seasonMode !== undefined &&
+        spec.seasonMode !== null &&
+        spec.seasonMode !== "auto" &&
+        spec.seasonMode !== "manual"
+      ) {
+        return { ok: false, error: "계절성 설정이 올바르지 않습니다." };
       }
       let seasonArg = 1;
       if (spec.seasonMode === "manual") {
-        const rawSeason = Number(String(spec.seasonLength ?? "").trim());
-        if (!Number.isInteger(rawSeason) || rawSeason < 0 || rawSeason > 64) {
+        const rawSeason = strictIntInput(spec.seasonLength, 0, 64);
+        if (rawSeason === null) {
           return { ok: false, error: "수동 계절성 주기는 0~64 사이 정수여야 합니다." };
         }
         seasonArg = rawSeason;
       }
-      const completionArg = spec.missingMode === "0" ? 0 : 1;
-      const aggArg = Math.max(1, Math.min(7, Math.trunc(Number(spec.aggregation) || 1)));
+      let completionArg = 1;
+      if (spec.missingMode !== undefined && spec.missingMode !== null) {
+        if (spec.missingMode === "0") completionArg = 0;
+        else if (spec.missingMode === "1") completionArg = 1;
+        else return { ok: false, error: "누락된 점 채우기 설정이 올바르지 않습니다." };
+      }
+      let aggArg = 1;
+      if (spec.aggregation !== undefined && spec.aggregation !== null) {
+        const parsedAgg = strictIntInput(spec.aggregation, 1, 7);
+        if (parsedAgg === null) {
+          return { ok: false, error: "중복 집계 설정은 1~7 사이 정수여야 합니다." };
+        }
+        aggArg = parsedAgg;
+      }
+      if (!["line", "column"].includes(spec.chartType ?? "line")) {
+        return { ok: false, error: "차트 종류가 올바르지 않습니다." };
+      }
 
       const firstT = cd.parseCellNumber(tCells[0]);
       const firstV = cd.parseCellNumber(vCells[0]);
@@ -276,7 +341,7 @@
         }
       }
 
-      const includeStats = Boolean(spec.includeStats);
+      const includeStats = spec.includeStats === true;
       if (includeStats) {
         cells.G1 = { value: "통계", style: { ...headerStyle } };
         cells.H1 = { value: "값", style: { ...headerStyle } };

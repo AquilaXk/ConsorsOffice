@@ -839,6 +839,29 @@
     return out;
   }
 
+  // Drops corrupt, out-of-range, duplicate or dangling table slicers as a decoded payload loads.
+  // The pivot model owns the shared slicer bounds contract (`isValidSlicerSpec`).
+  function sanitizeTableSlicers(tables) {
+    const valid = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__?.isValidSlicerSpec;
+    return tables.map((table) => {
+      if (!table || typeof table !== "object" || Array.isArray(table)) return table;
+      if (!Object.prototype.hasOwnProperty.call(table, "slicers")) return table;
+      const width = Array.isArray(table.columns) ? table.columns.length : 0;
+      const seen = new Set();
+      const kept = Array.isArray(table.slicers) && valid && table.header !== false
+        ? table.slicers.filter((slicer) => {
+            if (!valid(slicer, width) || seen.has(slicer.col)) return false;
+            seen.add(slicer.col);
+            return true;
+          })
+        : [];
+      const next = { ...table };
+      if (kept.length > 0) next.slicers = kept;
+      else delete next.slicers;
+      return next;
+    });
+  }
+
   function fromJson(json) {
     const layout = blank();
     layout.merges = mergeRefsFromJson(json?.merges);
@@ -858,8 +881,7 @@
     layout.protect = normalizeProtectJson(json?.protect);
     layout.unlockedRows = normalizeRuns(json?.unlockedRows, MAX_ROW_INDEX);
     layout.unlockedCols = normalizeRuns(json?.unlockedCols, MAX_COL_INDEX);
-    layout.tables = Array.isArray(json?.tables) ? structuredClone(json.tables) : [];
-    layout.charts = chartsFromJson(json?.charts);
+    layout.tables = Array.isArray(json?.tables) ? sanitizeTableSlicers(structuredClone(json.tables)) : [];    layout.charts = chartsFromJson(json?.charts);
     layout.pivots = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__
       ? host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__.pivotsFromJson(json?.pivots)
       : Array.isArray(json?.pivots)

@@ -967,6 +967,7 @@
       noteUi?.syncLayer();
       traceUi?.syncLayer();
       remainingUi?.syncLayers();
+      host.__CONSORSOFFICE_SHEET_SLICER__?.syncLayer?.();
     }
 
     // What follows the active sheet: the filter menu's check, the defined names submenu, and the outline bars.

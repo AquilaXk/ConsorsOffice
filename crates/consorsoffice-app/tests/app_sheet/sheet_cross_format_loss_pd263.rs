@@ -35,6 +35,8 @@ fn payload(target: &str) -> String {
         r#"{{"sourceFormat":"xlsx","targetFormat":"{target}","title":"손실","sheets":[{{
         "name":"S",
         "cells":[{{"ref":"A1","raw":"월"}},{{"ref":"B1","raw":"실적"}},{{"ref":"A2","raw":"1월"}},{{"ref":"B2","raw":"120"}}],
+        "tables":[{{"name":"표1","range":"A1:B2","header":true,"totals":false,"columns":["월","실적"],
+          "slicers":[{{"col":0,"caption":"월","left":24,"top":24,"width":184,"height":210,"multiSelect":false}}]}}],
         "charts":[{{"id":"c1","chartType":"line","title":"추이","dataRange":"A1:B2","switchRowCol":false,"legend":"bottom",
           "anchor":{{"fromCol":4,"fromRow":1,"toCol":10,"toRow":13,"left":320,"top":24,"width":480,"height":288}},
           "series":[{{"name":"실적","nameRef":"S!$B$1","categoriesRef":"S!$A$2:$A$2","valuesRef":"S!$B$2:$B$2"}}]}}],
@@ -72,6 +74,7 @@ fn formats_without_sheet_objects_count_what_they_leave_out() {
             format!("메모 2개는 {label}에 저장하지 않았습니다."),
             format!("피벗 테이블 1개는 {label}에 저장하지 않았습니다."),
             format!("피벗 슬라이서 1개는 {label}에 저장하지 않았습니다."),
+            format!("표 슬라이서 1개는 {label}에 저장하지 않았습니다."),
         ] {
             assert!(w.contains(&want), "{target}: {want} not in {w}");
         }

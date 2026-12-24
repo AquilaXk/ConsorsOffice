@@ -20,6 +20,7 @@ use crate::sheet_styling::table_style::TableStyleDef;
 use crate::sheet_styling::xlsx_filter::{autofilter_xml, FilterScan};
 use crate::sheet_styling::xlsx_filter_dxf::DxfColors;
 use crate::sheet_styling::xlsx_sheet::decode_xlsx_escapes;
+use crate::sheet_styling::TableSlicer;
 use crate::sheet_styling::{from_file_formula, to_file_formula};
 use crate::sheet_table::xlsx_table_totals::{
     column_totals, formula_child, write_attributes, ColumnTotals, MAX_TOTALS_FORMULA_CHARS,
@@ -146,11 +147,14 @@ fn parse_table_with(xml: &str, dxfs: &[DxfColors]) -> Option<(SheetTable, Option
                 if slicers.len() >= crate::sheet_styling::xlsx_slicers::MAX_SLICERS_PER_TABLE {
                     return None;
                 }
-                if let Some(s) =
-                    crate::sheet_styling::xlsx_slicers::parse_eo_slicer(&attrs, max_columns as u32)
-                {
-                    slicers.push(s);
+                let s = crate::sheet_styling::xlsx_slicers::parse_eo_slicer(
+                    &attrs,
+                    max_columns as u32,
+                )?;
+                if slicers.iter().any(|other: &TableSlicer| other.col == s.col) {
+                    return None;
                 }
+                slicers.push(s);
             }
             _ => {}
         }
@@ -831,6 +835,26 @@ mod tests {
         let conditions = t.filter.unwrap();
         assert_eq!(conditions.len(), 1);
         assert_eq!(conditions[0].col, 2);
+    }
+
+    #[test]
+    fn duplicate_or_malformed_table_slicer_extensions_reject_the_part() {
+        let xml = concat!(
+            "<table id=\"1\" name=\"A\" displayName=\"A\" ref=\"A1:B3\">",
+            "<tableColumns count=\"2\"><tableColumn id=\"1\" name=\"x\"/><tableColumn id=\"2\" name=\"y\"/></tableColumns>",
+            "<extLst><ext uri=\"{E0511CE5-2420-4E05-9A11-511CE5000242}\"><eo:slicers xmlns:eo=\"urn:consorsoffice:spreadsheet:slicers:1.0\">",
+            "<eo:slicer col=\"0\" caption=\"a\" left=\"1\" top=\"1\" width=\"180\" height=\"200\" multi=\"0\"/>",
+            "<eo:slicer col=\"0\" caption=\"b\" left=\"1\" top=\"1\" width=\"180\" height=\"200\" multi=\"0\"/>",
+            "</eo:slicers></ext></extLst></table>"
+        );
+        assert!(parse_table(xml).is_none());
+        let malformed = xml.replace(
+            "col=\"0\" caption=\"b\"",
+            "col=\"1\" caption=\"b\" width=\"0\"",
+        );
+        assert!(parse_table(&malformed).is_none());
+        let control = xml.replace("caption=\"b\"", "caption=\"b&#1;\"");
+        assert!(parse_table(&control).is_none());
     }
 
     #[test]

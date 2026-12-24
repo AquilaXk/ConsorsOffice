@@ -448,6 +448,65 @@ fn inspect_readback_and_cli_report_pivot_summary_and_rejected_warnings() {
 }
 
 #[test]
+fn pivot_slicers_and_filters_reject_bad_types_controls_duplicates_and_dead_refs() {
+    let base_slicer = r#"{"col":0,"caption":"지역","left":24,"top":24,"width":184,"height":210,"multiSelect":false}"#;
+    let req = |slicers: &str, filters: &str| {
+        format!(
+            r#"{{"targetFormat":"xlsx","sheets":[{{"name":"S","cells":[{{"ref":"A1","raw":"지역"}},{{"ref":"B1","raw":"값"}}],"pivots":[{{"name":"P","cacheId":1,"sourceSheet":"S","sourceRange":"A1:B2","location":"D1:E3","rowFields":[0],"valueFields":[{{"col":1,"agg":"sum","name":"V"}}],"filters":[{filters}],"slicers":[{slicers}]}}]}}]}}"#
+        )
+    };
+    for (slicers, filters) in [
+        (base_slicer.to_string(), String::new()),
+        (
+            format!("{base_slicer},{{\"col\":1,\"caption\":\"값\",\"left\":24,\"top\":24,\"width\":184,\"height\":210,\"multiSelect\":false}}"),
+            r#"{"col":0,"values":["a"],"blank":false}"#.to_string(),
+        ),
+    ] {
+        assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req(&slicers, &filters)).is_ok());
+    }
+    for (bad_slicers, bad_filters) in [
+        (format!("{base_slicer},{base_slicer}"), String::new()),
+        (
+            r#"{"col":0,"caption":"a\u0001b","left":24,"top":24,"width":184,"height":210,"multiSelect":false}"#.to_string(),
+            String::new(),
+        ),
+        (
+            r#"{"col":2,"caption":"a","left":24,"top":24,"width":184,"height":210,"multiSelect":false}"#.to_string(),
+            String::new(),
+        ),
+        (
+            r#"{"col":0,"caption":"a","left":24,"top":24,"width":79,"height":210,"multiSelect":false}"#.to_string(),
+            String::new(),
+        ),
+        (
+            r#"{"col":0,"caption":"a","left":24,"top":24,"width":184,"height":210,"multiSelect":"yes"}"#.to_string(),
+            String::new(),
+        ),
+        (
+            r#"{"col":0,"caption":"a","left":1e999,"top":24,"width":184,"height":210,"multiSelect":false}"#.to_string(),
+            String::new(),
+        ),
+        (
+            base_slicer.to_string(),
+            r#"{"col":0,"values":[1],"blank":false}"#.to_string(),
+        ),
+        (
+            base_slicer.to_string(),
+            r#"{"col":0,"values":["a\u0001"],"blank":false}"#.to_string(),
+        ),
+    ] {
+        assert!(
+            ConsorsOfficeIpcRouter::dispatch(
+                "convert_document_format",
+                &req(&bad_slicers, &bad_filters)
+            )
+            .is_err(),
+            "slicers={bad_slicers} filters={bad_filters}"
+        );
+    }
+}
+
+#[test]
 fn pivot_json_and_ipc_budgets_fail_closed() {
     // 1. Over MAX_PIVOTS_PER_SHEET
     let many_pivots: Vec<String> = (0..=MAX_PIVOTS_PER_SHEET)

@@ -113,7 +113,12 @@ impl SheetTable {
     /// its syntax only, not for being unique.
     pub fn within_bounds(&self) -> bool {
         let r = self.range;
-        let text_ok = |s: &str| s.chars().count() <= MAX_TABLE_TEXT_CHARS;
+        let text_ok = |s: &str| {
+            s.chars().count() <= MAX_TABLE_TEXT_CHARS
+                && !s
+                    .chars()
+                    .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+        };
         table_name_problem(&self.name).is_none()
             && r.row1 <= LAST_ROW
             && r.col1 <= LAST_COL
@@ -149,7 +154,10 @@ impl SheetTable {
             && (self.slicers.is_empty()
                 || (self.header
                     && self.slicers.len() <= MAX_SLICERS_PER_TABLE
-                    && self.slicers.iter().all(|s| s.within_bounds(self.width()))))
+                    && self.slicers.iter().all(|s| s.within_bounds(self.width()))
+                    && self.slicers.iter().enumerate().all(|(i, s)| {
+                        self.slicers[i + 1..].iter().all(|other| other.col != s.col)
+                    })))
             && self.filter_hidden_within_bounds()
     }
 
@@ -203,6 +211,7 @@ pub fn unique_name(taken: &mut HashSet<String>, name: &str) -> String {
 pub fn tables_within_bounds(tables: &[SheetTable]) -> bool {
     tables.len() <= MAX_TABLES
         && tables.iter().map(|t| t.columns.len()).sum::<usize>() <= MAX_TABLE_COLUMNS_TOTAL
+        && tables.iter().map(|t| t.slicers.len()).sum::<usize>() <= MAX_SLICERS_TOTAL
         && tables.iter().all(SheetTable::within_bounds)
         && tables
             .iter()
@@ -378,6 +387,27 @@ mod tests {
         filtered.header = false;
         filtered.filter = Some(Vec::new());
         assert!(!filtered.within_bounds(), "a filter needs a header row");
+        let slicer = |col: u32, caption: &str| TableSlicer {
+            col,
+            caption: caption.to_string(),
+            left: 24,
+            top: 24,
+            width: 184,
+            height: 210,
+            multi_select: false,
+        };
+        let mut sl = table("T", "A1:B3");
+        sl.slicers = vec![slicer(0, "가")];
+        assert!(sl.within_bounds());
+        sl.slicers.push(slicer(0, "나"));
+        assert!(!sl.within_bounds(), "duplicate slicer columns are refused");
+        sl.slicers = vec![slicer(0, "가\u{1}")];
+        assert!(
+            !sl.within_bounds(),
+            "control characters in captions are refused"
+        );
+        sl.slicers = vec![slicer(0, "가\n나")];
+        assert!(sl.within_bounds(), "line breaks in captions stay readable");
     }
 
     #[test]

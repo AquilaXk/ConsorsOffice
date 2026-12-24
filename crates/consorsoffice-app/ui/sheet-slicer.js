@@ -54,7 +54,22 @@
     let activeTable = null;
     let activePivot = null;
     let activePivotSheet = "";
+    let activeSheet = "";
     let bound = false;
+
+    function clearInsertState() {
+      activeTable = null;
+      activePivot = null;
+      activePivotSheet = "";
+      activeSheet = "";
+      if ($("sheet-slicer-dialog")?.open) closeDialog("sheet-slicer-dialog");
+      $("sheet-slicer-columns")?.replaceChildren();
+      note("sheet-slicer-status", "");
+    }
+
+    function validSlicerSpec(slicer, maxCol) {
+      return Boolean(host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__?.isValidSlicerSpec?.(slicer, maxCol));
+    }
 
     function checkboxes() {
       return [...($("sheet-slicer-columns")?.querySelectorAll("input[data-slicer-col]") || [])];
@@ -90,6 +105,7 @@
       ensureBound();
       activePivot = null;
       activePivotSheet = "";
+      activeSheet = sheet;
       activeTable = table;
       populateColumns(table.columns);
       note("sheet-slicer-status", "");
@@ -111,6 +127,7 @@
       activeTable = null;
       activePivot = pivot;
       activePivotSheet = sheet;
+      activeSheet = sheet;
       populateColumns(fields);
       note("sheet-slicer-status", "");
       openDialog("sheet-slicer-dialog");
@@ -141,10 +158,16 @@
         const fr = screenRect(frame);
         const tr = screenRect(edgeTd);
         const frameW = layoutPx(fr.width);
-        if (frameW > 0 && tr.width > 0) {
+        const trLeft = Number.isFinite(tr.left) ? tr.left : 0;
+        const trTop = Number.isFinite(tr.top) ? tr.top : 0;
+        const trWidth = Number.isFinite(tr.width) ? tr.width : 0;
+        const trRight = Number.isFinite(tr.right) ? tr.right : trLeft + trWidth;
+        const frLeft = Number.isFinite(fr.left) ? fr.left : 0;
+        const frTop = Number.isFinite(fr.top) ? fr.top : 0;
+        if (frameW > 0 && trWidth > 0) {
           return {
-            left: Math.max(BASE_LEFT, Math.min(Math.max(BASE_LEFT, Math.round(frameW - DEFAULT_WIDTH - 16)), Math.round(layoutPx(tr.right - fr.left) + 16))),
-            top: Math.max(BASE_TOP, Math.round(layoutPx(tr.top - fr.top))),
+            left: Math.max(BASE_LEFT, Math.min(Math.max(BASE_LEFT, Math.round(frameW - DEFAULT_WIDTH - 16)), Math.round(layoutPx(trRight - frLeft) + 16))),
+            top: Math.max(BASE_TOP, Math.round(layoutPx(trTop - frTop))),
           };
         }
       }
@@ -153,6 +176,11 @@
 
     function submitInsert() {
       if (!activeTable && !activePivot) return;
+      const sheet = getActiveSheetName();
+      if (!activeSheet || activeSheet !== sheet || (getActiveModule && getActiveModule() !== "SHEET")) {
+        clearInsertState();
+        return;
+      }
       const cols = checkboxes()
         .filter((b) => b.checked)
         .map((b) => Number(b.dataset.slicerCol));
@@ -162,19 +190,24 @@
       }
       if (activePivot) {
         const targetPivot = activePivot;
-        const targetSheet = activePivotSheet || getActiveSheetName();
-        const existingCount = Array.isArray(targetPivot.slicers) ? targetPivot.slicers.length : 0;
+        const targetSheet = activePivotSheet || sheet;
+        const heldPivot = layoutApi.pivotsOf(targetSheet).find((p) => p.name === targetPivot.name);
+        if (!heldPivot) {
+          clearInsertState();
+          return;
+        }
+        const existingCount = Array.isArray(heldPivot.slicers) ? heldPivot.slicers.length : 0;
         if (existingCount + cols.length > MAX_SLICERS_PER_PIVOT || totalSlicers() + cols.length > MAX_SLICERS_TOTAL) {
           note("sheet-slicer-status", "슬라이서 개수 한도를 초과함");
           return;
         }
         const countBefore = sheetSlicerCount(targetSheet);
-        const anchor = anchorBesideBox(layoutApi.pivotBox(targetPivot));
+        const anchor = anchorBesideBox(layoutApi.pivotBox(heldPivot));
         const added = cols.map((col, k) => {
           const n = countBefore + k;
           return {
             col,
-            caption: targetPivot.fieldNames?.[col] || "열 " + (col + 1),
+            caption: heldPivot.fieldNames?.[col] || "열 " + (col + 1),
             left: Math.min(MAX_POS, anchor.left + (n % 3) * STEP_X),
             top: Math.min(MAX_POS, anchor.top + Math.floor(n / 3) * STEP_Y),
             width: DEFAULT_WIDTH,
@@ -183,23 +216,32 @@
           };
         });
         closeDialog("sheet-slicer-dialog");
-        void host.__CONSORSOFFICE_SHEET_PIVOT__?.insertPivotSlicers?.(targetSheet, targetPivot.name, added);
+        clearInsertState();
+        void host.__CONSORSOFFICE_SHEET_PIVOT__?.insertPivotSlicers?.(targetSheet, heldPivot.name, added);
         return;
       }
 
-      const existingCount = Array.isArray(activeTable.slicers) ? activeTable.slicers.length : 0;
+      const target = layoutApi.tablesOf(sheet).find((t) => t.name === activeTable.name);
+      if (!target) {
+        clearInsertState();
+        return;
+      }
+      const existingCount = Array.isArray(target.slicers) ? target.slicers.length : 0;
       if (existingCount + cols.length > MAX_SLICERS_PER_TABLE || totalSlicers() + cols.length > MAX_SLICERS_TOTAL) {
         note("sheet-slicer-status", "슬라이서 개수 한도를 초과함");
         return;
       }
-      const target = activeTable;
-      const countBefore = sheetSlicerCount(getActiveSheetName());
+      const countBefore = sheetSlicerCount(sheet);
       const anchor = anchorBesideBox(layoutApi.tableBox(target));
       closeDialog("sheet-slicer-dialog");
+      clearInsertState();
       void changeTable(target, (held) => {
         if (held.header === false) return { error: "머리글 행이 있는 표에만 슬라이서를 넣을 수 있음" };
         const prev = Array.isArray(held.slicers) ? [...held.slicers] : [];
+        const used = new Set(prev.map((sl) => sl.col));
         cols.forEach((col, k) => {
+          if (used.has(col)) return;
+          used.add(col);
           const n = countBefore + k;
           prev.push({
             col,
@@ -211,7 +253,9 @@
             multiSelect: false,
           });
         });
-        const next = { ...held, slicers: prev };
+        const next = { ...held };
+        if (prev.length > 0) next.slicers = prev;
+        else delete next.slicers;
         if (!Array.isArray(next.filter)) next.filter = [];
         return { table: next, text: "슬라이서 삽입", recalc: false };
       });
@@ -611,28 +655,38 @@
     function syncLayer() {
       host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.();
       const layer = $("sheet-slicer-layer");
-      if (!layer) return;
       if ((getActiveModule && getActiveModule() !== "SHEET") || $("pane-sheet")?.hidden) {
-        layer.hidden = true;
+        clearInsertState();
+        if (layer) {
+          layer.replaceChildren();
+          layer.hidden = true;
+        }
         return;
       }
+      if (!layer) return;
       const sheet = getActiveSheetName();
+      if (activeSheet && activeSheet !== sheet) clearInsertState();
       const cards = [];
       for (const table of layoutApi.tablesOf(sheet)) {
-        if (table.header === false || !Array.isArray(table.slicers)) continue;
+        if (table.header === false || !Array.isArray(table.slicers) || !Array.isArray(table.columns)) continue;
+        const seen = new Set();
         table.slicers.forEach((slicer, idx) => {
-          if (slicer && slicer.col >= 0 && slicer.col < table.columns.length) {
-            cards.push(renderTableCard(sheet, table, slicer, idx));
-          }
+          if (!validSlicerSpec(slicer, table.columns.length)) return;
+          if (seen.has(slicer.col)) return;
+          seen.add(slicer.col);
+          cards.push(renderTableCard(sheet, table, slicer, idx));
         });
       }
       for (const pivot of layoutApi.pivotsOf(sheet)) {
         if (pivot.hasHeader === false || !Array.isArray(pivot.slicers)) continue;
-        const maxCol = Array.isArray(pivot.fieldNames) && pivot.fieldNames.length > 0 ? pivot.fieldNames.length : Infinity;
+        const maxCol = Array.isArray(pivot.fieldNames) ? pivot.fieldNames.length : 0;
+        if (maxCol <= 0) continue;
+        const seen = new Set();
         pivot.slicers.forEach((slicer, idx) => {
-          if (slicer && slicer.col >= 0 && slicer.col < maxCol) {
-            cards.push(renderPivotCard(sheet, pivot, slicer, idx));
-          }
+          if (!validSlicerSpec(slicer, maxCol)) return;
+          if (seen.has(slicer.col)) return;
+          seen.add(slicer.col);
+          cards.push(renderPivotCard(sheet, pivot, slicer, idx));
         });
       }
       layer.replaceChildren(...cards);

@@ -45,6 +45,10 @@ pub(crate) fn warn_unsaved_sheet_objects(
             count(|st| st.pivots.iter().map(|p| p.slicers.len()).sum()),
         ),
         (
+            "표 슬라이서",
+            count(|st| st.tables.iter().map(|t| t.slicers.len()).sum()),
+        ),
+        (
             "배경 그림",
             count(|st| usize::from(st.background.is_some())),
         ),

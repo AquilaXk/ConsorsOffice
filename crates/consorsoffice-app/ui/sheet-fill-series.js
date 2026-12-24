@@ -14,13 +14,18 @@
   const { MAX_FILL_STEPS, MAX_FILL_CELLS } = core;
   const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
   const DIGITS = 15;
-  const TYPES = ["linear", "growth", "date", "auto"];
-  const UNITS = ["day", "weekday", "month", "year"];
+  const TYPES = Object.freeze(["linear", "growth", "date", "auto"]);
+  const UNITS = Object.freeze(["day", "weekday", "month", "year"]);
   const MAX_SERIAL_1900 = 2958465; // 9999-12-31
   const MAX_SERIAL_1904 = 2957003;
+  const MAX_SHEET_ROWS = 1048576;
+  const MAX_SHEET_COLS = 16384;
   const WEEKDAYS_PER_WEEK = 5;
   const DAYS_PER_WEEK = 7;
   const MONTHS_PER_YEAR = 12;
+  const isPositiveInt = (v) => Number.isSafeInteger(v) && v >= 1;
+  const isRect = (r, maxRow, maxCol) =>
+    Boolean(r && typeof r === "object" && isPositiveInt(r.r1) && isPositiveInt(r.c1) && isPositiveInt(r.r2) && isPositiveInt(r.c2) && r.r1 <= r.r2 && r.c1 <= r.c2 && r.r2 <= maxRow && r.c2 <= maxCol);
 
   const parseNumber = (text) => {
     const t = String(text ?? "").trim();
@@ -54,21 +59,22 @@
 
   // The serial numbers of the 1900 date system count a leap day that did not happen (serial 60); the 1904 system has none.
   function calendarOf(date1904) {
+    const use1904 = date1904 === true;
     const epoch1904 = daysFromCivil(1904, 1, 1);
     const epoch1900 = daysFromCivil(1899, 12, 30);
     const epochEarly = daysFromCivil(1899, 12, 31);
     const march1900 = daysFromCivil(1900, 3, 1);
     return {
-      max: date1904 ? MAX_SERIAL_1904 : MAX_SERIAL_1900,
+      max: use1904 ? MAX_SERIAL_1904 : MAX_SERIAL_1900,
       daysOf(serial) {
-        if (date1904) return serial >= 0 && serial <= MAX_SERIAL_1904 ? serial + epoch1904 : null;
+        if (use1904) return serial >= 0 && serial <= MAX_SERIAL_1904 ? serial + epoch1904 : null;
         if (serial >= 61 && serial <= MAX_SERIAL_1900) return serial + epoch1900;
         if (serial >= 1 && serial <= 59) return serial + epochEarly;
         return serial === 60 ? march1900 - 1 : null;
       },
       serialOf(days) {
-        const serial = date1904 ? days - epoch1904 : days >= march1900 ? days - epoch1900 : days - epochEarly;
-        return Number.isSafeInteger(serial) && serial >= (date1904 ? 0 : 1) && serial <= (date1904 ? MAX_SERIAL_1904 : MAX_SERIAL_1900) ? serial : null;
+        const serial = use1904 ? days - epoch1904 : days >= march1900 ? days - epoch1900 : days - epochEarly;
+        return Number.isSafeInteger(serial) && serial >= (use1904 ? 0 : 1) && serial <= (use1904 ? MAX_SERIAL_1904 : MAX_SERIAL_1900) ? serial : null;
       },
     };
   }
@@ -109,7 +115,10 @@
   // The text of a stop value for a date series: a serial number or `YYYY-MM-DD` (`/` and `.` too).
   function parseStopDate(text, calendar) {
     const plain = parseNumber(text);
-    if (plain !== null) return plain;
+    if (plain !== null) {
+      if (!Number.isFinite(plain) || calendar.daysOf(Math.floor(plain)) === null) return null;
+      return plain;
+    }
     const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(String(text ?? "").trim());
     if (!m) return null;
     const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -145,7 +154,8 @@
     if (trend) {
       const fit = trendFit(ys, type === "growth");
       return fit && ((k) => clean(fit(ys.length - 1 + k)));
-    }    if (type === "date") return (k) => dateAt(calendar, start, unit, step, k);
+    }
+    if (type === "date") return (k) => dateAt(calendar, start, unit, step, k);
     if (type === "growth") return (k) => clean(start * step ** k);
     return (k) => clean(start + step * k);
   }
@@ -228,9 +238,17 @@
   }
 
   function validate(o) {
+    if (!o || typeof o !== "object") return "option";
     if (!TYPES.includes(o.type) || !["rows", "cols"].includes(o.axis) || !(o.type !== "date" || UNITS.includes(o.unit))) return "option";
-    if (!Number.isFinite(o.step) || (o.stop !== null && !Number.isFinite(o.stop))) return "option";
-    if (o.type === "date" && !Number.isInteger(o.step)) return "step";
+    if (typeof o.step !== "number" || !Number.isFinite(o.step) || (o.stop !== null && (typeof o.stop !== "number" || !Number.isFinite(o.stop)))) return "option";
+    if (typeof o.trend !== "boolean" || typeof o.date1904 !== "boolean") return "option";
+    if (o.type === "date" && !Number.isSafeInteger(o.step)) return "step";
+    if (!isPositiveInt(o.maxRow) || !isPositiveInt(o.maxCol) || o.maxRow > MAX_SHEET_ROWS || o.maxCol > MAX_SHEET_COLS) return "option";
+    if (!isRect(o.range, o.maxRow, o.maxCol)) return "option";
+    if (typeof o.refOf !== "function" || typeof o.cellAt !== "function") return "option";
+    if (o.type === "auto" && typeof o.shiftFormula !== "function") return "option";
+    if (o.rowHidden !== undefined && o.rowHidden !== null && typeof o.rowHidden !== "function") return "option";
+    if (o.tableFor !== undefined && o.tableFor !== null && typeof o.tableFor !== "function") return "option";
     return null;
   }
 
@@ -238,6 +256,7 @@
   // `step` and `stop` are numbers (`stop` null for none); `trend` is the best fit of the linear and growth types. A line of one
   // cell goes on past the selection up to the stop value. Answers `{ edits, extent }`, `{ refused }` or `{ edits: [] }`.
   function planSeries(opts) {
+    if (!opts || typeof opts !== "object") return { refused: "option" };
     const o = { step: 1, stop: null, trend: false, date1904: false, ...opts };
     const bad = validate(o);
     if (bad) return { refused: bad };

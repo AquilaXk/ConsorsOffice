@@ -142,6 +142,24 @@
 
     // ---- 계열 dialog ---------------------------------------------------------------------------------
     let bound = false;
+    let dialogSheet = null;
+    let openingDialog = false;
+    const activeModule = () => document.getElementById("app")?.dataset?.module ?? "";
+    const onSheet = () => {
+      const mod = activeModule();
+      return mod === "" || mod === "SHEET";
+    };
+    const dialogOpen = () => {
+      const dlg = $("sheet-series-dialog");
+      return Boolean(dlg && (dlg.open === true || dlg.hasAttribute?.("open")));
+    };
+    const dismissDialog = () => {
+      if (dialogOpen()) closeDialog("sheet-series-dialog");
+      dialogSheet = null;
+    };
+    host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+      if (!openingDialog && dialogOpen()) dismissDialog();
+    });
     const status = (text) => {
       const el = $("sheet-series-status");
       if (el) el.textContent = text;
@@ -190,10 +208,15 @@
     async function apply(range) {
       const options = readOptions();
       if (options.error) return status(options.error);
+      if (dialogSheet !== getSheetName() || !onSheet()) {
+        dismissDialog();
+        return false;
+      }
       const plan = planOf(range, options);
       if (plan.refused) return status(MESSAGES[plan.refused] ?? MESSAGES.option);
       if (plan.edits.length === 0) return status(MESSAGES.nothing);
       closeDialog("sheet-series-dialog");
+      dialogSheet = null;
       return write(plan.edits, [plan.extent], "계열 채우기", plan.extent);
     }
 
@@ -221,7 +244,13 @@
       if (step) step.value = "1";
       if (stop) stop.value = "";
       syncEnabled();
-      openDialog("sheet-series-dialog");
+      dialogSheet = getSheetName();
+      openingDialog = true;
+      try {
+        openDialog("sheet-series-dialog");
+      } finally {
+        openingDialog = false;
+      }
       return Promise.resolve(true);
     }
 

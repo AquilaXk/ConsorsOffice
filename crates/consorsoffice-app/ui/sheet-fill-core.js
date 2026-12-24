@@ -6,21 +6,28 @@
 
   const MAX_FILL_STEPS = 100000;
   const MAX_FILL_CELLS = 1000000;
+  const MAX_SHEET_ROWS = 1048576;
+  const MAX_SHEET_COLS = 16384;
   const NUMERIC_RE = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
   const FORECAST_SCALE = 100000;
   const MAX_EXTEND_DIGITS = 15;
   const plainStyle = (style) => host.__CONSORSOFFICE_SHEET_PASTE_CORE__.plainStyle(style);
+  const DIRECTIONS = ["down", "up", "right", "left"];
+  const MODES = ["auto", "copy", "toggle"];
+  const isPositiveInt = (v) => Number.isSafeInteger(v) && v >= 1;
+  const isRect = (r, maxRow = MAX_SHEET_ROWS, maxCol = MAX_SHEET_COLS) =>
+    Boolean(r && typeof r === "object" && isPositiveInt(r.r1) && isPositiveInt(r.c1) && isPositiveInt(r.r2) && isPositiveInt(r.c2) && r.r1 <= r.r2 && r.c1 <= r.c2 && r.r2 <= maxRow && r.c2 <= maxCol);
 
   const WEEK_KO = ["일", "월", "화", "수", "목", "금", "토"];
   const MONTH_KO = Array.from({ length: 12 }, (_, i) => i + 1 + "월");
   const LOOP_SERIES = Object.freeze({
-    koWeek1: WEEK_KO,
-    koWeek2: WEEK_KO.map((d) => d + "요일"),
-    koMonth: MONTH_KO,
-    enWeek1: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-    enWeek2: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-    enMonth1: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-    enMonth2: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    koWeek1: Object.freeze(WEEK_KO),
+    koWeek2: Object.freeze(WEEK_KO.map((d) => d + "요일")),
+    koMonth: Object.freeze(MONTH_KO),
+    enWeek1: Object.freeze(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]),
+    enWeek2: Object.freeze(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]),
+    enMonth1: Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]),
+    enMonth2: Object.freeze(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]),
   });
 
   // O(1)-lookup reverse index built once for localized cyclic tokens (first series wins on overlap).
@@ -385,15 +392,27 @@
   }
 
   function planFill(opts) {
+    if (!opts || typeof opts !== "object") return { refused: "option" };
     const { source: s, direction, count, cellAt, mode = "auto", shiftFormula, refOf, tableFor } = opts;
+    if (!DIRECTIONS.includes(direction) || !MODES.includes(mode)) return { refused: "option" };
+    if (!isRect(s)) return { refused: "option" };
+    if (!Number.isSafeInteger(count) || count < 0) return { refused: "option" };
+    if (typeof cellAt !== "function" || typeof shiftFormula !== "function" || typeof refOf !== "function") return { refused: "option" };
+    if (tableFor !== undefined && tableFor !== null && typeof tableFor !== "function") return { refused: "option" };
     const adjustColumns = Boolean(tableFor) && (direction === "right" || direction === "left" ? mode !== "copy" : mode === "toggle");
     const isDateCode = (code) => host.__CONSORSOFFICE_SHEET_NUMFMT__?.patternKind(code) === "date";
     const vertical = direction === "down" || direction === "up";
     const reverse = direction === "up" || direction === "left";
     const lineCount = vertical ? s.c2 - s.c1 + 1 : s.r2 - s.r1 + 1;
     const size = vertical ? s.r2 - s.r1 + 1 : s.c2 - s.c1 + 1;
+    if (size > MAX_FILL_STEPS || lineCount > MAX_FILL_STEPS || size * lineCount > MAX_FILL_CELLS) return { refused: "limit" };
     if (count < 1) return { edits: [], applyType: "copy" };
     if (count > MAX_FILL_STEPS || count * lineCount > MAX_FILL_CELLS) return { refused: "limit" };
+    if (reverse) {
+      if (vertical ? s.r1 - count < 1 : s.c1 - count < 1) return { refused: "limit" };
+    } else if (vertical ? s.r2 + count > MAX_SHEET_ROWS : s.c2 + count > MAX_SHEET_COLS) {
+      return { refused: "limit" };
+    }
 
     const lines = new Array(lineCount);
     const sources = new Array(lineCount);
@@ -460,6 +479,9 @@
 
   // Contiguous neighbor-column end row calculation for double-click auto-fill, clipped against occupied destination cells.
   function detectFillEnd(source, hasContent, maxRow, maxCol) {
+    if (!source || typeof source !== "object" || typeof hasContent !== "function") return { refused: "option" };
+    if (!isPositiveInt(maxRow) || !isPositiveInt(maxCol) || maxRow > MAX_SHEET_ROWS || maxCol > MAX_SHEET_COLS) return { refused: "option" };
+    if (!isRect(source, maxRow, maxCol)) return { refused: "option" };
     const { r2, c1, c2 } = source;
     const first = r2 + 1;
     if (first > maxRow) return null;
@@ -483,6 +505,8 @@
   host.__CONSORSOFFICE_SHEET_FILL_CORE__ = {
     MAX_FILL_STEPS,
     MAX_FILL_CELLS,
+    MAX_SHEET_ROWS,
+    MAX_SHEET_COLS,
     LOOP_SERIES,
     classify,
     planFill,

@@ -116,6 +116,11 @@
       sync();
     }
 
+    function cancel() {
+      if (drag) stop();
+    }
+    host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, cancel);
+
     function onHandleDown(ev) {
       if (ev.button) return;
       ev.preventDefault?.();
@@ -171,8 +176,21 @@
         feedback("채우기 범위 초과");
         return Promise.resolve(null);
       }
+      const vertical = plan.direction === "down" || plan.direction === "up";
+      if (result.edits.some((edit) => getEntry(edit.ref)?.spillOf)) {
+        feedback("배열 수식 결과 셀은 바꿀 수 없습니다.");
+        return Promise.resolve(null);
+      }
+      const sheet = getSheetName();
+      const edits = vertical && layout?.rowHidden
+        ? result.edits.filter((edit) => {
+          const at = grid.parseRef(edit.ref);
+          return !at || !layout.rowHidden(sheet, at.row);
+        })
+        : result.edits;
+      if (edits.length === 0) return Promise.resolve(null);
       setRange(whole);
-      return applyCellEdits(result.edits, "채우기");
+      return applyCellEdits(edits, "채우기");
     }
 
     function onUp(ev) {
@@ -198,7 +216,7 @@
 
     const hasContent = (entry) => Boolean(entry && (entry.value || entry.formula));
 
-    return { sync, over, isDragging: () => drag !== null };
+    return { sync, over, cancel, isDragging: () => drag !== null };
   }
 
   host.__CONSORSOFFICE_CREATE_SHEET_FILL_UI__ = createSheetFillUi;

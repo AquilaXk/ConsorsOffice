@@ -461,6 +461,7 @@
   "test-webui-sheet-native-menu.mjs": 42,
   "test-webui-sheet-nav.mjs": 111,
   "test-webui-sheet-numfmt.mjs": 210,
+  "test-webui-sheet-outline-contract.mjs": 15,
   "test-webui-sheet-outline.mjs": 1,
   "test-webui-sheet-page-breaks.mjs": 7,
   "test-webui-sheet-page-print.mjs": 41,

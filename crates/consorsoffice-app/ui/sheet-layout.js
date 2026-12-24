@@ -344,6 +344,177 @@
   const colHidden = (name, c) =>
     Boolean(bySheet[name]) && (runContains(bySheet[name].hiddenCols, c) || runContains(bySheet[name].outline?.foldedCols || [], c));
 
+  // Row and column groups (`sheet-outline.js` owns the rules): the engine refuses a damaged outline on
+  // load and save, so the layout reads the same bounds and drops one that breaks them.
+  const OUTLINE_MAX_LEVEL = 7, OUTLINE_MAX_GROUPED = 100000, OUTLINE_MAX_RUNS = 100000, OUTLINE_MAX_ROWS = 1048576, OUTLINE_MAX_COLS = 16384;
+
+  function outlineLevels(value, limit) {
+    if (!Array.isArray(value)) return [];
+    const items = [];
+    for (const item of value) {
+      if (!Array.isArray(item) || item.length !== 3) continue;
+      const [first, last, level] = item;
+      if (!Number.isInteger(first) || !Number.isInteger(last) || !Number.isInteger(level)) continue;
+      if (first < 1 || first > last || last > limit || level < 1 || level > OUTLINE_MAX_LEVEL) continue;
+      items.push([first, last, level]);
+    }
+    items.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+    const runs = [];
+    let total = 0;
+    for (const [first, last, level] of items) {
+      if (runs.length >= OUTLINE_MAX_RUNS) break;
+      const prev = runs[runs.length - 1];
+      if (prev && first <= prev[1]) {
+        if (prev[2] === level && last > prev[1] && total + last - prev[1] <= OUTLINE_MAX_GROUPED) {
+          total += last - prev[1];
+          prev[1] = last;
+        }
+        continue;
+      }
+      const count = last - first + 1;
+      if (total + count > OUTLINE_MAX_GROUPED) break;
+      total += count;
+      if (prev && prev[1] + 1 === first && prev[2] === level) prev[1] = last;
+      else runs.push([first, last, level]);
+    }
+    return runs;
+  }
+
+  function outlineFolded(value, limit) {
+    if (!Array.isArray(value)) return [];
+    const items = [];
+    for (const item of value) {
+      if (!Array.isArray(item) || item.length !== 2) continue;
+      const [first, last] = item;
+      if (!Number.isInteger(first) || !Number.isInteger(last)) continue;
+      if (first < 1 || first > last || last > limit) continue;
+      items.push([first, last]);
+    }
+    items.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const runs = [];
+    let total = 0;
+    for (const item of items) {
+      if (runs.length >= OUTLINE_MAX_RUNS) break;
+      const prev = runs[runs.length - 1];
+      if (prev && item[0] <= prev[1] + 1) prev[1] = Math.max(prev[1], item[1]);
+      else runs.push(item);
+    }
+    for (const [first, last] of runs) {
+      total += last - first + 1;
+      if (total > OUTLINE_MAX_GROUPED) return null;
+    }
+    return runs;
+  }
+
+  function outlineOpen(value, limit) {
+    if (!Array.isArray(value)) return [];
+    const items = [];
+    for (const item of value) {
+      if (!Array.isArray(item) || item.length !== 3) continue;
+      const [first, last, level] = item;
+      if (!Number.isInteger(first) || !Number.isInteger(last) || !Number.isInteger(level)) continue;
+      if (first < 1 || first > last || last > limit || level < 1 || level > OUTLINE_MAX_LEVEL) continue;
+      items.push([first, last, level]);
+    }
+    items.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
+    const runs = [];
+    for (const run of items) {
+      if (runs.length >= OUTLINE_MAX_RUNS) break;
+      const prev = runs[runs.length - 1];
+      if (prev && prev[2] === run[2] && prev[0] === run[0]) continue;
+      runs.push(run);
+    }
+    return runs;
+  }
+
+  function outlineTrimFolded(folded, levels) {
+    if (!levels.length) return folded;
+    const plain = [];
+    for (const [first, last] of levels) {
+      const prev = plain[plain.length - 1];
+      if (prev && first <= prev[1] + 1) prev[1] = Math.max(prev[1], last);
+      else plain.push([first, last]);
+    }
+    const out = [];
+    for (let i = 0, j = 0; i < folded.length && j < plain.length; ) {
+      const first = Math.max(folded[i][0], plain[j][0]);
+      const last = Math.min(folded[i][1], plain[j][1]);
+      if (first <= last) out.push([first, last]);
+      if (folded[i][1] < plain[j][1]) i += 1;
+      else j += 1;
+    }
+    return out;
+  }
+
+  function outlineSegmentsByLevel(levels) {
+    const byLevel = [];
+    for (let depth = 1; depth <= OUTLINE_MAX_LEVEL; depth += 1) {
+      const segments = [];
+      let current = null;
+      for (const [first, last, level] of levels) {
+        if (level < depth) continue;
+        if (current && current[1] + 1 === first) current[1] = last;
+        else {
+          if (current) segments.push(current);
+          current = [first, last];
+        }
+      }
+      if (current) segments.push(current);
+      byLevel[depth] = segments;
+    }
+    return byLevel;
+  }
+
+  function outlineRunCovers(runs, first, last) {
+    let lo = 0;
+    let hi = runs.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (runs[mid][1] < first) lo = mid + 1;
+      else if (runs[mid][0] > first) hi = mid - 1;
+      else return runs[mid][1] >= last;
+    }
+    return false;
+  }
+
+  function outlineFromJson(json) {
+    if (!json || typeof json !== "object" || Array.isArray(json)) return null;
+    const axis = (limit, levelsKey, foldedKey, openKey) => {
+      const levels = outlineLevels(json[levelsKey], limit);
+      const rawFolded = outlineFolded(json[foldedKey], limit);
+      const folded = rawFolded === null ? [] : outlineTrimFolded(rawFolded, levels);
+      const byLevel = outlineSegmentsByLevel(levels);
+      const whole = new Set();
+      for (let depth = 1; depth <= OUTLINE_MAX_LEVEL; depth += 1) for (const [first, last] of byLevel[depth]) whole.add(depth + ":" + first + ":" + last);
+      const rawOpen = outlineOpen(json[openKey], limit);
+      const openKeys = new Set(rawOpen.map(([first, last, level]) => level + ":" + first + ":" + last));
+      const open = rawOpen.filter(([first, last, level]) => {
+        if (!whole.has(level + ":" + first + ":" + last) || !outlineRunCovers(folded, first, last)) return false;
+        for (let outer = 1; outer < level; outer += 1) {
+          for (const [first2, last2] of byLevel[outer]) {
+            if (first2 <= first && last2 >= last && !openKeys.has(outer + ":" + first2 + ":" + last2) && outlineRunCovers(folded, first2, last2)) return true;
+          }
+        }
+        return false;
+      });
+      return { levels, folded, open, refused: rawFolded === null };
+    };
+    const rows = axis(OUTLINE_MAX_ROWS, "rows", "foldedRows", "openRows");
+    if (rows.refused) return null;
+    const cols = axis(OUTLINE_MAX_COLS, "cols", "foldedCols", "openCols");
+    if (cols.refused) return null;
+    const out = {};
+    if (rows.levels.length) out.rows = rows.levels;
+    if (cols.levels.length) out.cols = cols.levels;
+    if (rows.folded.length) out.foldedRows = rows.folded;
+    if (cols.folded.length) out.foldedCols = cols.folded;
+    if (rows.open.length) out.openRows = rows.open;
+    if (cols.open.length) out.openCols = cols.open;
+    if (json.summaryAbove === true) out.summaryAbove = true;
+    if (json.summaryLeft === true) out.summaryLeft = true;
+    return Object.keys(out).length ? out : null;
+  }
+
   // ---- JSON form (the page's save payload and the engine's `structure` answer) ---------------------
   function toJson(layout) {
     const out = {};
@@ -508,7 +679,7 @@
     layout.tabColor = /^[0-9a-f]{6}$/i.test(json?.tabColor || "") ? json.tabColor.toLowerCase() : null;
     layout.veryHidden = json?.veryHidden === true;
     layout.hidden = json?.hidden === true || layout.veryHidden;
-    layout.outline = json?.outline && Object.keys(json.outline).length > 0 ? structuredClone(json.outline) : null;
+    layout.outline = outlineFromJson(json?.outline);
     layout.page = json?.page && Object.keys(json.page).length > 0 ? structuredClone(json.page) : null;
     layout.protect = json?.protect && typeof json.protect === "object" ? structuredClone(json.protect) : null;
     layout.unlockedRows = runs(json?.unlockedRows);
@@ -972,7 +1143,7 @@
   // The default row height in points (`sheet-row-height.js`), null for the grid's own: the height of every row with none of its own.
   const defaultRowHeightOf = (name) => bySheet[name]?.defaultRowHeight ?? null;
   const setDefaultRowHeight = (name, pt) => setView(name, "defaultRowHeight", host.__CONSORSOFFICE_SHEET_ROW_HEIGHT__.defaultFromJson([pt]));
-  const setOutline = (name, outline) => setView(name, "outline", outline && Object.keys(outline).length > 0 ? outline : null);
+  const setOutline = (name, outline) => setView(name, "outline", outlineFromJson(outline));
   const sparklinesOf = (name) => bySheet[name]?.sparklines || null, setSparklines = (name, value) => setView(name, "sparklines", Array.isArray(value?.groups) && value.groups.length > 0 ? value : null); // the engine's `sparklines` JSON, null for none (PD-406)
 
   // The scenarios and data tables of a sheet (`{ scenarios: [...], dataTables: [...] }`), null for none (PD-464).
@@ -1097,7 +1268,7 @@
     tablesOf, tablesIn, tableBox, setTables, settleTableHeaders, tableColumnRenames, resetTableHeaders, tableNamed, tableAt, setTableColumn, copiedTables,
     filterOf, setFilter, setTableFilterHidden, setTableFilter, filterOwnerAt, hiddenRunsOf, sameHiddenRuns, NO_RUNS, clearTableFilter, filterToJson,
     colHidden, hiddenColRuns, freezeOf, setFreeze, MAX_FREEZE_ROWS, MAX_FREEZE_COLS, tabColorOf, setTabColor, hiddenOf, veryHiddenOf, setHiddenSheet,
-    outlineOf, setOutline, rowHeightsOf, setRowHeights, defaultRowHeightOf, setDefaultRowHeight, defaultColPxOf: (name) => bySheet[name]?.defaultColPx || host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__?.colPx() || DEFAULT_COL_PX, DEFAULT_COL_PX, pageOf, setPage, protectOf, setProtect, unlockedOf, setUnlocked,
+    outlineOf, setOutline, outlineFromJson, rowHeightsOf, setRowHeights, defaultRowHeightOf, setDefaultRowHeight, defaultColPxOf: (name) => bySheet[name]?.defaultColPx || host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__?.colPx() || DEFAULT_COL_PX, DEFAULT_COL_PX, pageOf, setPage, protectOf, setProtect, unlockedOf, setUnlocked,
     getAll, replaceAll, setSheet, toJson, chartsOf, setCharts, pivotsOf, setPivots, pivotBox, pivotsIn, pivotAt,
     imagesOf, setImages, shapesOf, setShapes, objectArrangeOf, setObjectArrange, setFloatingObjects, notesOf, setNotes, noteAtRef, sparklinesOf, setSparklines, whatIfOf, setWhatIf, backgroundOf, setBackground, ignoredErrorsOf, setIgnoredErrors, backgroundFromJson, parseImageHeader, normalizeImageAnchor, trimUtf8,
     MAX_MERGES, MAX_IGNORED_ERRORS, MAX_CHARTS_PER_SHEET, MAX_CHART_SERIES, CHART_TYPES, CHART_LEGENDS,

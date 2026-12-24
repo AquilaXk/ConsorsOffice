@@ -29,6 +29,7 @@
     const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     const refsApi = host.__CONSORSOFFICE_SHEET_REFS__;
     const { $, note } = kit;
+    const currentModule = () => document.getElementById("app")?.dataset?.module ?? "";
 
     // The list the command works on: the selected range, or the region around the active cell.
     function listRegion(map) {
@@ -225,6 +226,8 @@
     }
 
     async function open() {
+      const openedSheet = getActiveSheetName();
+      const openedModule = currentModule();
       commitIfEditing();
       const map = snapshotDomSheetCells();
       const region = listRegion(map);
@@ -277,10 +280,18 @@
         kit.openDialog("sheet-subtotal-dialog");
       });
       if (!planned) return false;
+      if (getActiveSheetName() !== openedSheet || (openedModule && currentModule() && currentModule() !== openedModule)) return false;
       return apply(region, planned.rows, planned.groups, !planned.below, planned.pageBreaks || []);
     }
 
-    return { actions: { subtotal: open } };
+    function bind() {
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+        const dlg = $("sheet-subtotal-dialog");
+        if (dlg && (dlg.open === true || dlg.hasAttribute?.("open"))) kit.closeDialog("sheet-subtotal-dialog");
+      });
+    }
+
+    return { actions: { subtotal: open }, bind };
   }
 
   host.__CONSORSOFFICE_CREATE_SHEET_SUBTOTAL_UI__ = createSheetSubtotalUi;

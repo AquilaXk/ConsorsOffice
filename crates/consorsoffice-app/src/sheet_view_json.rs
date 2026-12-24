@@ -15,8 +15,8 @@
 use crate::sheet_layout_json::runs_json;
 use consorsoffice_formats::{
     normalize_runs, parse_hex_rgb, ConsorsOfficeError, Freeze, LevelRun, Outline, SheetStyling,
-    SheetViewMode, StrictJsonValue, ViewState, MAX_OUTLINE_LEVEL, MAX_OUTLINE_RUNS, MAX_ZOOM,
-    MIN_ZOOM,
+    SheetViewMode, StrictJsonValue, ViewState, MAX_OUTLINE_LEVEL, MAX_OUTLINE_ROWS,
+    MAX_OUTLINE_RUNS, MAX_ZOOM, MIN_ZOOM,
 };
 use std::fmt::Write;
 
@@ -138,7 +138,7 @@ fn parse_folded(
     limit: u32,
     what: &str,
 ) -> Result<Vec<(u32, u32)>, ConsorsOfficeError> {
-    crate::sheet_layout_json::parse_runs_limited(v, limit - 1, what, u64::from(limit))
+    crate::sheet_layout_json::parse_runs_limited(v, limit - 1, what, MAX_OUTLINE_ROWS)
 }
 
 pub(crate) fn parse_outline(v: &StrictJsonValue) -> Result<Outline, ConsorsOfficeError> {
@@ -525,6 +525,7 @@ mod tests {
             r#"{"outline":{"rows":[[3,6,1]],"foldedRows":[[3,6]],"openRows":[[3,6]]}}"#,
             r#"{"outline":{"openRows":[[0,1,1]]}}"#,
             r#"{"outline":{"openRows":3}}"#,
+            r#"{"outline":{"rows":[[3,6,1]],"foldedRows":[[3,6]],"openRows":[[3,6,1]]}}"#,
         ] {
             assert!(read(bad_text).is_err(), "{bad_text}");
         }

@@ -18,27 +18,35 @@
 
   const MAX_LEVEL = 7;
   const MAX_GROUPED = 100000;
+  const MAX_ROWS = 1048576;
+  const MAX_COLS = 16384;
+  const MAX_RUNS = 100000;
   const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
 
   const keys = (axis) => (axis === "row" ? { levels: "rows", folded: "foldedRows", open: "openRows" } : { levels: "cols", folded: "foldedCols", open: "openCols" });
-  const levelsOf = (outline, axis) => outline?.[keys(axis).levels] || [];
-  const foldedOf = (outline, axis) => outline?.[keys(axis).folded] || [];
-  const openOf = (outline, axis) => outline?.[keys(axis).open] || [];
+  const listOf = (value) => (Array.isArray(value) ? value : []);
+  const levelsOf = (outline, axis) => listOf(outline?.[keys(axis).levels]);
+  const foldedOf = (outline, axis) => listOf(outline?.[keys(axis).folded]);
+  const openOf = (outline, axis) => listOf(outline?.[keys(axis).open]);
   const summaryAbove = (outline, axis) => Boolean(axis === "row" ? outline?.summaryAbove : outline?.summaryLeft);
+  const axisLimit = (axis) => (axis === "row" ? MAX_ROWS : axis === "col" ? MAX_COLS : 0);
 
   function levelAt(runs, i) {
+    if (!Array.isArray(runs) || !Number.isInteger(i)) return 0;
     let lo = 0;
     let hi = runs.length - 1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (runs[mid][1] < i) lo = mid + 1;
-      else if (runs[mid][0] > i) hi = mid - 1;
-      else return runs[mid][2];
+      const run = runs[mid];
+      if (!Array.isArray(run) || run.length < 3) return 0;
+      if (run[1] < i) lo = mid + 1;
+      else if (run[0] > i) hi = mid - 1;
+      else return Number.isInteger(run[2]) ? run[2] : 0;
     }
     return 0;
   }
 
-  const maxLevel = (outline, axis) => levelsOf(outline, axis).reduce((m, r) => Math.max(m, r[2]), 0);
+  const maxLevel = (outline, axis) => (isValidOutline(outline) ? levelsOf(outline, axis).reduce((m, r) => Math.max(m, r[2]), 0) : 0);
   const groupedTotal = (runs) => runs.reduce((n, r) => n + r[1] - r[0] + 1, 0);
 
   // `runs` with the levels of `first..last` replaced by `fn(level)` (0 outside every group).
@@ -83,6 +91,7 @@
   // Every group of one axis, outermost first: `{ level, first, last, summary }`; `summary` is 0 when
   // the group starts at the first row and its summary would lie above the sheet.
   function groups(outline, axis) {
+    if (!isValidOutline(outline)) return [];
     const runs = levelsOf(outline, axis);
     const above = summaryAbove(outline, axis);
     const out = [];
@@ -108,6 +117,7 @@
   // are sorted and disjoint, so each level is cut by binary search.
   function visibleGroups(outline, axis, lo, hi) {
     const out = [];
+    if (!isValidOutline(outline)) return out;
     for (const list of byLevel(outline, axis)) {
       if (!list) continue;
       let a = 0;
@@ -135,6 +145,107 @@
     return false;
   }
 
+  function levelsValid(runs, limit) {
+    if (!Array.isArray(runs) || runs.length > MAX_RUNS) return false;
+    let prevEnd = 0;
+    let total = 0;
+    for (const run of runs) {
+      if (!Array.isArray(run) || run.length !== 3) return false;
+      const [first, last, level] = run;
+      if (!Number.isInteger(first) || !Number.isInteger(last) || !Number.isInteger(level)) return false;
+      if (first < 1 || first > last || last > limit || level < 1 || level > MAX_LEVEL) return false;
+      if (first <= prevEnd) return false;
+      total += last - first + 1;
+      if (total > MAX_GROUPED) return false;
+      prevEnd = last;
+    }
+    return true;
+  }
+
+  function foldedValid(runs, limit, levels) {
+    if (!Array.isArray(runs) || runs.length > MAX_RUNS) return false;
+    let prevEnd = -1;
+    let total = 0;
+    let at = 0;
+    for (const run of runs) {
+      if (!Array.isArray(run) || run.length !== 2) return false;
+      const [first, last] = run;
+      if (!Number.isInteger(first) || !Number.isInteger(last)) return false;
+      if (first < 1 || first > last || last > limit || first <= prevEnd + 1) return false;
+      total += last - first + 1;
+      if (total > MAX_GROUPED) return false;
+      let cursor = first;
+      while (cursor <= last) {
+        while (at < levels.length && levels[at][1] < cursor) at += 1;
+        const level = levels[at];
+        if (!level || level[0] > cursor) return false;
+        if (level[1] >= last) break;
+        cursor = level[1] + 1;
+      }
+      prevEnd = last;
+    }
+    return true;
+  }
+
+  function openValid(runs, limit, levels, folded) {
+    if (!Array.isArray(runs) || runs.length > MAX_RUNS) return false;
+    if (!runs.length) return true;
+    let prev = null;
+    for (const run of runs) {
+      if (!Array.isArray(run) || run.length !== 3) return false;
+      const [first, last, level] = run;
+      if (!Number.isInteger(first) || !Number.isInteger(last) || !Number.isInteger(level)) return false;
+      if (first < 1 || first > last || last > limit || level < 1 || level > MAX_LEVEL) return false;
+      if (prev && (level < prev[2] || (level === prev[2] && first <= prev[0]))) return false;
+      prev = run;
+    }
+    const byLevel = [];
+    const whole = new Set();
+    for (let level = 1; level <= MAX_LEVEL; level += 1) {
+      byLevel[level] = segments(levels, level);
+      for (const [first, last] of byLevel[level]) whole.add(level + ":" + first + ":" + last);
+    }
+    const openKeys = new Set(runs.map(([first, last, level]) => level + ":" + first + ":" + last));
+    return runs.every(([first, last, level]) => {
+      if (!whole.has(level + ":" + first + ":" + last) || !covers(folded, first, last)) return false;
+      for (let outer = 1; outer < level; outer += 1) {
+        for (const [first2, last2] of byLevel[outer]) {
+          if (first2 <= first && last2 >= last && !openKeys.has(outer + ":" + first2 + ":" + last2) && covers(folded, first2, last2)) return true;
+        }
+      }
+      return false;
+    });
+  }
+
+  const validCache = new WeakMap();
+  function isValidOutline(outline) {
+    if (!outline || typeof outline !== "object" || Array.isArray(outline)) return false;
+    const cached = validCache.get(outline);
+    if (cached !== undefined) return cached;
+    let ok = true;
+    for (const key of ["summaryAbove", "summaryLeft"]) if (outline[key] !== undefined && typeof outline[key] !== "boolean") ok = false;
+    for (const axis of ["row", "col"]) {
+      if (!ok) break;
+      const k = keys(axis);
+      const limit = axisLimit(axis);
+      const levels = outline[k.levels] === undefined ? [] : outline[k.levels];
+      const folded = outline[k.folded] === undefined ? [] : outline[k.folded];
+      const open = outline[k.open] === undefined ? [] : outline[k.open];
+      ok = levelsValid(levels, limit) && foldedValid(folded, limit, levels) && openValid(open, limit, levels, folded);
+    }
+    validCache.set(outline, ok);
+    return ok;
+  }
+
+  function validTarget(axis, first, last) {
+    const limit = axisLimit(axis);
+    return limit > 0 && Number.isInteger(first) && Number.isInteger(last) && first >= 1 && first <= last && last <= limit;
+  }
+
+  function validGroup(axis, group) {
+    return Boolean(group && typeof group === "object" && !Array.isArray(group) && Number.isInteger(group.level) && group.level >= 1 && group.level <= MAX_LEVEL && validTarget(axis, group.first, group.last));
+  }
+
   // Open groups are sorted by level and then position.
   function openIndex(open, group) {
     let lo = 0;
@@ -150,7 +261,7 @@
   }
 
   // A group is folded when its rows are hidden by a fold and it was not left open inside a folded one.
-  const isFolded = (outline, axis, group) => covers(foldedOf(outline, axis), group.first, group.last) && openIndex(openOf(outline, axis), group) < 0;
+  const isFolded = (outline, axis, group) => isValidOutline(outline) && validGroup(axis, group) && covers(foldedOf(outline, axis), group.first, group.last) && openIndex(openOf(outline, axis), group) < 0;
 
   // `runs` sorted and joined where they overlap or touch: one sort, one pass.
   function mergeRuns(runs) {
@@ -220,6 +331,7 @@
   // Groups the rows (columns) `first..last` one level deeper. `{ outline }` or `{ error }`:
   // `level` when one of them already is at the deepest level, `limit` when the sheet holds too many.
   function group(outline, axis, first, last) {
+    if (!isValidOutline(outline) || !validTarget(axis, first, last)) return { error: "invalid" };
     const runs = levelsOf(outline, axis);
     for (const [a, b, level] of runs) if (b >= first && a <= last && level >= MAX_LEVEL) return { error: "level" };
     const mapped = mapLevels(runs, first, last, (level) => level + 1);
@@ -229,6 +341,7 @@
 
   // Takes the rows (columns) `first..last` one level out; `{ error: "none" }` when none is in a group.
   function ungroup(outline, axis, first, last) {
+    if (!isValidOutline(outline) || !validTarget(axis, first, last)) return { error: "invalid" };
     const runs = levelsOf(outline, axis);
     if (!runs.some((r) => r[1] >= first && r[0] <= last)) return { error: "none" };
     const mapped = mapLevels(runs, first, last, (level) => level - 1);
@@ -237,11 +350,17 @@
 
   // Folds or unfolds `group` (a stretch from `groups`); the other groups keep their own state.
   function setFolded(outline, axis, group, fold) {
+    if (!isValidOutline(outline)) return {};
+    if (!validGroup(axis, group) || typeof fold !== "boolean") return clean(outline);
+    const found = groups(outline, axis).some((g) => g.level === group.level && g.first === group.first && g.last === group.last);
+    if (!found) return clean(outline);
     return clean(withClosed(outline, axis, (g) => (g.level === group.level && g.first === group.first ? fold : isFolded(outline, axis, g))));
   }
 
   // What the level button `n` shows: every group from level `n` down is folded, the groups above stay open.
   function showLevel(outline, axis, n) {
+    if (!isValidOutline(outline)) return {};
+    if (axisLimit(axis) === 0 || !Number.isInteger(n) || n < 1 || n > MAX_LEVEL + 1) return clean(outline);
     return clean(withClosed(outline, axis, (g) => g.level >= n));
   }
 
@@ -256,6 +375,7 @@
   }
 
   function fold(outline, axis, first, last, hide) {
+    if (!isValidOutline(outline) || !validTarget(axis, first, last) || typeof hide !== "boolean") return { error: "invalid" };
     const targets = groupsFor(outline, axis, first, last).filter((g) => isFolded(outline, axis, g) !== hide);
     if (!targets.length) return { error: "none" };
     return { outline: targets.reduce((acc, g) => setFolded(acc, axis, g, hide), outline) };
@@ -263,14 +383,16 @@
 
   // 윤곽 지우기: no groups on either axis, the summary sides stay.
   function clear(outline) {
-    return clean({ summaryAbove: outline?.summaryAbove, summaryLeft: outline?.summaryLeft });
+    return clean({ summaryAbove: outline?.summaryAbove === true, summaryLeft: outline?.summaryLeft === true });
   }
 
-  const hasGroups = (outline) => levelsOf(outline, "row").length > 0 || levelsOf(outline, "col").length > 0;
+  const hasGroups = (outline) => isValidOutline(outline) && (levelsOf(outline, "row").length > 0 || levelsOf(outline, "col").length > 0);
 
   host.__CONSORSOFFICE_SHEET_OUTLINE__ = {
     MAX_LEVEL,
     MAX_GROUPED,
+    MAX_ROWS,
+    MAX_COLS,
     levelAt,
     levelsOf,
     foldedOf,

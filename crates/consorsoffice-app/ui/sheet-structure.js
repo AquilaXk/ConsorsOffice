@@ -874,6 +874,8 @@
       sortUi.bind();
       tabUi.bind();
       tabMenu.bind();
+      view.bind?.();
+      subtotalUi?.bind?.();
       outlineUi.bind();
       pageUi.bind();
       namesUi.bind();

@@ -336,25 +336,36 @@ fn open_within(open: &[LevelRun], levels: &[LevelRun], collapsed: &[(u32, u32)])
     if open.is_empty() {
         return true;
     }
-    let mut present_mask = 0u8;
     for &(_, _, level) in open {
         if level == 0 || level > MAX_OUTLINE_LEVEL {
             return false;
         }
-        present_mask |= 1u8 << level;
     }
     let by_level: [Vec<(u32, u32)>; 8] = std::array::from_fn(|k| {
-        if present_mask & (1u8 << k) != 0 {
-            segments(levels, k as u8)
-        } else {
+        if k == 0 {
             Vec::new()
+        } else {
+            segments(levels, k as u8)
         }
     });
     open.iter().all(|&(first, last, level)| {
-        by_level[usize::from(level)]
+        if by_level[usize::from(level)]
             .binary_search(&(first, last))
-            .is_ok()
-            && covered(collapsed, first, last)
+            .is_err()
+            || !covered(collapsed, first, last)
+        {
+            return false;
+        }
+        (1..usize::from(level)).any(|outer| {
+            let segs = &by_level[outer];
+            let at = segs.partition_point(|&(start, _)| start <= first);
+            at > 0
+                && segs[at - 1].1 >= last
+                && covered(collapsed, segs[at - 1].0, segs[at - 1].1)
+                && open
+                    .binary_search_by_key(&(outer as u8, segs[at - 1].0), |r| (r.2, r.0))
+                    .is_err()
+        })
     })
 }
 
@@ -620,6 +631,31 @@ mod tests {
         let mut hidden = vec![(5, 8)];
         let folded = Outline::split_collapsed(&levels, &mut hidden, &[4], true);
         assert_eq!(folded, vec![(5, 8)]);
+    }
+
+    #[test]
+    fn an_open_group_must_lie_inside_a_folded_outer_group() {
+        let nested = Outline {
+            rows: vec![(2, 3, 1), (4, 5, 2), (6, 8, 1)],
+            collapsed_rows: vec![(2, 8)],
+            open_rows: vec![(4, 5, 2)],
+            ..Outline::default()
+        };
+        assert!(nested.within_bounds(100, 10));
+        let self_open = Outline {
+            rows: vec![(2, 8, 2)],
+            collapsed_rows: vec![(2, 8)],
+            open_rows: vec![(2, 8, 2)],
+            ..Outline::default()
+        };
+        assert!(self_open.within_bounds(100, 10));
+        let folded_itself = Outline {
+            rows: vec![(2, 8, 2)],
+            collapsed_rows: vec![(2, 8)],
+            open_rows: vec![(2, 8, 1)],
+            ..Outline::default()
+        };
+        assert!(!folded_itself.within_bounds(100, 10));
     }
 
     #[test]

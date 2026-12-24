@@ -14,6 +14,7 @@
     level: "묶을 수 있는 수준은 7까지",
     limit: "묶을 수 있는 행·열은 100,000개까지",
     none: "대상 그룹 없음",
+    invalid: "선택한 범위가 올바르지 않습니다",
   };
 
   function createSheetView(deps) {
@@ -36,11 +37,16 @@
       if (fb) fb.textContent = text;
     }
 
+    const currentModule = () => document.getElementById("app")?.dataset?.module ?? "";
+    const scope = () => ({ sheet: getActiveSheetName(), module: currentModule() });
+    const sameScope = (before) => getActiveSheetName() === before.sheet && (!before.module || !currentModule() || currentModule() === before.module);
+
     // One undo step over the layout: `change(name)` returns a message to show, or null to leave the
-    // sheet as it is.
-    function step(change) {
+    // sheet as it is. A guard captured when the control was used keeps a switch from applying the step to another sheet.
+    function step(change, guard = null) {
       return enqueueWorkspaceHistoryOp(async () => {
         await drainInFlightSheetWork();
+        if (guard && !sameScope(guard)) return false;
         commitIfEditing();
         const name = getActiveSheetName();
         const record = sheetHistory.begin({ parts: ["sheetLayout"] });
@@ -68,18 +74,21 @@
         say("고정할 행·열 없음");
         return Promise.resolve(false);
       }
+      const before = scope();
       return step((name) => {
         layoutApi.setFreeze(name, { rows, cols });
         return "틀 고정";
-      });
+      }, before);
     }
 
-    const unfreeze = () =>
-      step((name) => {
+    const unfreeze = () => {
+      const before = scope();
+      return step((name) => {
         if (!layoutApi.freezeOf(name)) return null;
         layoutApi.setFreeze(name, null);
         return "틀 고정 취소";
-      });
+      }, before);
+    };
 
     function freezeAtSelection() {
       const rg = getRange();
@@ -122,8 +131,9 @@
     async function editOutline(edit, message, title) {
       // A protected sheet that allows neither rows nor columns to be formatted does not even ask.
       if (title && !getSelection().axis && groupBlocked(null)) return false;
+      const before = scope();
       const axis = await axisOfSelection(title);
-      if (!axis || groupBlocked(axis)) return false;
+      if (!axis || groupBlocked(axis) || !sameScope(before)) return false;
       return step((name) => {
         const t = target(axis);
         const result = edit(layoutApi.outlineOf(name) || {}, t);
@@ -133,35 +143,50 @@
         }
         layoutApi.setOutline(name, result.outline);
         return message;
-      });
+      }, before);
     }
 
     const group = () => editOutline((o, t) => outlineApi.group(o, t.axis, t.first, t.last), "그룹", "그룹");
     const ungroup = () => editOutline((o, t) => outlineApi.ungroup(o, t.axis, t.first, t.last), "그룹 해제", "그룹 해제");
     const hideDetail = () => editOutline((o, t) => outlineApi.fold(o, t.axis, t.first, t.last, true), "세부 정보 숨기기");
     const showDetail = () => editOutline((o, t) => outlineApi.fold(o, t.axis, t.first, t.last, false), "세부 정보 표시");
-    const clearOutline = () =>
-      groupBlocked(null) ? Promise.resolve(false) : step((name) => {
+    const clearOutline = () => {
+      if (groupBlocked(null)) return Promise.resolve(false);
+      const before = scope();
+      return step((name) => {
         const outline = layoutApi.outlineOf(name);
         if (!outline || !outlineApi.hasGroups(outline)) return null;
         layoutApi.setOutline(name, outlineApi.clear(outline));
         return "윤곽 지우기";
-      });
+      }, before);
+    };
 
     // The outline bar's buttons: one group, or a level button for a whole axis.
     function toggleGroup(axis, g, fold) {
       if (groupBlocked(axis)) return Promise.resolve(false);
+      const before = scope();
       return step((name) => {
         layoutApi.setOutline(name, outlineApi.setFolded(layoutApi.outlineOf(name) || {}, axis, g, fold));
         return fold ? "세부 정보 숨기기" : "세부 정보 표시";
-      });
+      }, before);
     }
 
-    const showLevel = (axis, n) =>
-      groupBlocked(axis) ? Promise.resolve(false) : step((name) => {
+    function showLevel(axis, n) {
+      if (groupBlocked(axis) || !Number.isInteger(n) || n < 1 || n > outlineApi.MAX_LEVEL + 1) return Promise.resolve(false);
+      const before = scope();
+      return step((name) => {
         layoutApi.setOutline(name, outlineApi.showLevel(layoutApi.outlineOf(name) || {}, axis, n));
         return "수준 " + n;
+      }, before);
+    }
+
+    // The group dialog belongs to the sheet and module it was opened from: a switch closes it without answering.
+    function bind() {
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+        const dlg = document.getElementById("sheet-group-dialog");
+        if (dlg && (dlg.open === true || dlg.hasAttribute?.("open"))) kit.closeDialog("sheet-group-dialog");
       });
+    }
 
     const ACTIONS = {
       "freeze-first-row": () => freezeTo(1, 0),
@@ -175,7 +200,7 @@
       "outline-clear": clearOutline,
     };
 
-    return { actions: ACTIONS, toggleGroup, showLevel };
+    return { actions: ACTIONS, toggleGroup, showLevel, bind };
   }
 
   host.__CONSORSOFFICE_CREATE_SHEET_VIEW__ = createSheetView;

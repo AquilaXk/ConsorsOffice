@@ -16,7 +16,7 @@ mod tools_ext;
 
 use crate::functions_dist::dist_value;
 use crate::whatif::WhatIfError;
-use crate::{EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine};
+use crate::{EvalContext, EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const MAX_ANALYSIS_CELLS: usize = 50_000;
@@ -259,12 +259,12 @@ pub(super) fn read_rect_eval(
     rect: &SheetRect,
     cancel: Option<&AtomicBool>,
 ) -> Result<Vec<Vec<EvaluatedCellValue>>, WhatIfError> {
-    if wb.sheet(&rect.sheet).is_none() {
+    let Some(sheet) = wb.sheet(&rect.sheet) else {
         return Err(WhatIfError::Invalid(format!(
             "시트 '{}'을(를) 찾을 수 없습니다.",
             rect.sheet
         )));
-    }
+    };
     let count = rect.cell_count();
     if count == 0 {
         return Err(WhatIfError::Invalid("입력 범위가 비어 있습니다.".into()));
@@ -276,14 +276,23 @@ pub(super) fn read_rect_eval(
     }
     let rows = (rect.r2 - rect.r1 + 1) as usize;
     let cols = (rect.c2 - rect.c1 + 1) as usize;
+    let sid = sheet.resolved_sheet_id();
+    let mut ctx = EvalContext::with_workbook(wb, sid);
+    let mut roots: Vec<PackedCellCoordinate> = Vec::with_capacity(cols);
     let mut grid = Vec::with_capacity(rows);
     for r in rect.r1..=rect.r2 {
         check_cancel(cancel)?;
-        let mut row_vals = Vec::with_capacity(cols);
+        roots.clear();
         for c in rect.c1..=rect.c2 {
-            let coord =
-                PackedCellCoordinate::new(r, c).map_err(|e| WhatIfError::Invalid(e.to_string()))?;
-            row_vals.push(wb.evaluate_cell(&rect.sheet, &coord.to_a1()));
+            roots.push(
+                PackedCellCoordinate::new(r, c).map_err(|e| WhatIfError::Invalid(e.to_string()))?,
+            );
+        }
+        sheet.pre_evaluate_dag_iterative(&roots, &mut ctx);
+        let mut row_vals = Vec::with_capacity(cols);
+        for &coord in &roots {
+            ctx.reset_steps();
+            row_vals.push(sheet.eval_coord_ctx(coord, &mut ctx, 0));
         }
         grid.push(row_vals);
     }

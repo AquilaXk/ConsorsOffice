@@ -177,6 +177,15 @@ impl<P> RadixDir<P> {
         root_cap + leaf_bytes + page_bytes
     }
 
+    /// Clears every allocated page in place, keeping the directory and page allocations for reuse.
+    fn clear_pages(&mut self, mut clear: impl FnMut(&mut P)) {
+        for leaf in self.groups.iter_mut().flatten() {
+            for page in leaf.iter_mut().flatten() {
+                clear(page);
+            }
+        }
+    }
+
     #[cfg(test)]
     fn len(&self) -> usize {
         self.groups.len()
@@ -210,6 +219,11 @@ impl MemoPage {
             slots: [0; PAGE_CELLS],
             visiting: [0; PAGE_CELLS / 64],
         })
+    }
+
+    fn clear(&mut self) {
+        self.slots = [0; PAGE_CELLS];
+        self.visiting = [0; PAGE_CELLS / 64];
     }
 }
 
@@ -362,7 +376,7 @@ impl MemoTable {
     }
 
     pub fn clear(&mut self) {
-        self.pages = RadixDir::new();
+        self.pages.clear_pages(MemoPage::clear);
         self.arena.clear();
         self.free.clear();
         self.overflow.clear();

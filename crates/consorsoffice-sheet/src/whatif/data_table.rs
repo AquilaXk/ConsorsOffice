@@ -9,7 +9,7 @@
 //! 한 번에 계산하는 칸은 [`MAX_TABLE_CELLS`]개까지다.
 
 use super::{CellAddr, Probe, WhatIfError};
-use crate::{EvaluatedCellValue, WorkbookEngine};
+use crate::{EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine};
 use std::sync::atomic::AtomicBool;
 
 /// 한 데이터 테이블의 결과 칸 상한.
@@ -42,8 +42,8 @@ fn invalid(msg: &str) -> WhatIfError {
     WhatIfError::Invalid(format!("데이터 테이블: {msg}"))
 }
 
-fn at(spec: &DataTableSpec, row: u32, col: u32) -> Result<CellAddr, WhatIfError> {
-    CellAddr::new(spec.sheet.clone(), row, col)
+fn at(row: u32, col: u32) -> Result<PackedCellCoordinate, WhatIfError> {
+    PackedCellCoordinate::new(row, col).map_err(|e| WhatIfError::Invalid(e.to_string()))
 }
 
 fn check_input(spec: &DataTableSpec, input: &CellAddr) -> Result<(), WhatIfError> {
@@ -86,18 +86,18 @@ pub fn compute(
     if !probe.has_sheet(&spec.sheet) {
         return Err(invalid("시트를 찾을 수 없습니다."));
     }
-    let row_values = header_values(&probe, spec, true)?;
-    let col_values = header_values(&probe, spec, false)?;
+    let row_values = header_values(&mut probe, spec, true)?;
+    let col_values = header_values(&mut probe, spec, false)?;
     let mut values = Vec::with_capacity(total);
     for r in 0..rows {
         for c in 0..cols {
             if let Some(input) = &spec.row_input {
-                probe.put(input, &row_values[c as usize])?;
+                probe.put_at(&input.sheet, input.at, &row_values[c as usize])?;
             }
             if let Some(input) = &spec.col_input {
-                probe.put(input, &col_values[r as usize])?;
+                probe.put_at(&input.sheet, input.at, &col_values[r as usize])?;
             }
-            values.push(probe.eval(&formula_cell(spec, r, c)?)?);
+            values.push(probe.eval_at(&spec.sheet, formula_cell(spec, r, c)?)?);
         }
     }
     Ok(DataTableResult {
@@ -112,7 +112,7 @@ pub fn compute(
 
 /// 머리글 값. 행 값은 위쪽 행(결과 열마다), 열 값은 왼쪽 열(결과 행마다)이다.
 fn header_values(
-    probe: &Probe,
+    probe: &mut Probe,
     spec: &DataTableSpec,
     along_row: bool,
 ) -> Result<Vec<EvaluatedCellValue>, WhatIfError> {
@@ -131,22 +131,22 @@ fn header_values(
     };
     (1..=count)
         .map(|i| {
-            let cell = if along_row {
-                at(spec, spec.top, spec.left + i)?
+            let coord = if along_row {
+                at(spec.top, spec.left + i)?
             } else {
-                at(spec, spec.top + i, spec.left)?
+                at(spec.top + i, spec.left)?
             };
-            Ok(probe.peek(&cell))
+            Ok(probe.peek_at(&spec.sheet, coord))
         })
         .collect()
 }
 
 /// 결과 칸 `(r, c)`가 계산하는 수식 셀.
-fn formula_cell(spec: &DataTableSpec, r: u32, c: u32) -> Result<CellAddr, WhatIfError> {
+fn formula_cell(spec: &DataTableSpec, r: u32, c: u32) -> Result<PackedCellCoordinate, WhatIfError> {
     let (row, col) = match (&spec.row_input, &spec.col_input) {
         (Some(_), Some(_)) => (spec.top, spec.left),
         (None, Some(_)) => (spec.top, spec.left + 1 + c),
         _ => (spec.top + 1 + r, spec.left),
     };
-    at(spec, row, col)
+    at(row, col)
 }

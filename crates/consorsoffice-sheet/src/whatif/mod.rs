@@ -14,7 +14,10 @@ pub mod flash_fill;
 pub mod scenario;
 pub mod solver;
 
-use crate::{CellValueKind, EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine};
+use crate::{
+    CellValueKind, EvalContext, EvaluatedCellValue, FormulaError, MemoTable, PackedCellCoordinate,
+    WorkbookEngine,
+};
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -33,10 +36,6 @@ impl CellAddr {
             sheet: sheet.into(),
             at,
         })
-    }
-
-    pub(crate) fn a1(&self) -> String {
-        self.at.to_a1()
     }
 }
 
@@ -65,6 +64,7 @@ impl std::error::Error for WhatIfError {}
 /// 통합 문서 복사본 하나와 평가 횟수. 입력 셀을 바꾸고 다른 셀을 읽는 데 쓴다.
 pub(crate) struct Probe<'a> {
     wb: WorkbookEngine,
+    memo: MemoTable,
     evaluations: u64,
     budget: u64,
     cancel: Option<&'a AtomicBool>,
@@ -72,8 +72,13 @@ pub(crate) struct Probe<'a> {
 
 impl<'a> Probe<'a> {
     pub(crate) fn new(wb: &WorkbookEngine, budget: u64) -> Self {
+        let primary_id = wb
+            .sheets()
+            .first()
+            .map_or(1, |sheet| sheet.resolved_sheet_id());
         Self {
             wb: wb.clone(),
+            memo: MemoTable::new(primary_id),
             evaluations: 0,
             budget,
             cancel: None,
@@ -110,10 +115,24 @@ impl<'a> Probe<'a> {
     }
 
     pub(crate) fn raw(&self, cell: &CellAddr) -> Option<String> {
+        self.raw_at(&cell.sheet, cell.at)
+    }
+
+    fn raw_at(&self, sheet: &str, coord: PackedCellCoordinate) -> Option<String> {
         self.wb
-            .sheet(&cell.sheet)?
-            .get_raw_cell(&cell.a1())
-            .map(str::to_string)
+            .sheet(sheet)?
+            .raw_cells()
+            .get(&coord)
+            .map(String::clone)
+    }
+
+    fn missing_sheet(sheet: &str) -> WhatIfError {
+        WhatIfError::Invalid(
+            consorsoffice_formats::ConsorsOfficeError::InvalidArgument(format!(
+                "시트를 찾을 수 없습니다: {sheet}"
+            ))
+            .to_string(),
+        )
     }
 
     /// 셀을 원래 입력 문자열로 되돌린다(빈 칸이면 지움).
@@ -122,15 +141,36 @@ impl<'a> Probe<'a> {
         cell: &CellAddr,
         raw: Option<&str>,
     ) -> Result<(), WhatIfError> {
-        self.wb
-            .set_cell(&cell.sheet, &cell.a1(), raw.unwrap_or(""))
-            .map_err(|err| WhatIfError::Invalid(err.to_string()))
+        self.restore_at(&cell.sheet, cell.at, raw)
+    }
+
+    fn restore_at(
+        &mut self,
+        sheet_name: &str,
+        coord: PackedCellCoordinate,
+        raw: Option<&str>,
+    ) -> Result<(), WhatIfError> {
+        let Some(sheet) = self.wb.sheet_mut(sheet_name) else {
+            return Err(Self::missing_sheet(sheet_name));
+        };
+        sheet.set_cell_coord(coord, raw.unwrap_or(""));
+        self.memo.clear();
+        Ok(())
     }
 
     /// 셀에 계산된 값을 넣는다. 숫자·글자·논리값은 종류를 지정해 `=`나 숫자 모양 글자가 수식으로 읽히지 않게 한다.
     pub(crate) fn put(
         &mut self,
         cell: &CellAddr,
+        value: &EvaluatedCellValue,
+    ) -> Result<(), WhatIfError> {
+        self.put_at(&cell.sheet, cell.at, value)
+    }
+
+    fn put_at(
+        &mut self,
+        sheet_name: &str,
+        coord: PackedCellCoordinate,
         value: &EvaluatedCellValue,
     ) -> Result<(), WhatIfError> {
         let (raw, kind) = match value {
@@ -149,9 +189,12 @@ impl<'a> Probe<'a> {
                 ))
             }
         };
-        self.wb
-            .set_cell_typed(&cell.sheet, &cell.a1(), raw, Some(kind))
-            .map_err(|err| WhatIfError::Invalid(err.to_string()))
+        let Some(sheet) = self.wb.sheet_mut(sheet_name) else {
+            return Err(Self::missing_sheet(sheet_name));
+        };
+        sheet.set_cell_typed_coord(coord, raw, Some(kind));
+        self.memo.clear();
+        Ok(())
     }
 
     pub(crate) fn put_number(&mut self, cell: &CellAddr, n: f64) -> Result<(), WhatIfError> {
@@ -160,12 +203,47 @@ impl<'a> Probe<'a> {
 
     /// 셀을 계산한다(평가 횟수 1).
     pub(crate) fn eval(&mut self, cell: &CellAddr) -> Result<EvaluatedCellValue, WhatIfError> {
+        self.eval_at(&cell.sheet, cell.at)
+    }
+
+    fn eval_at(
+        &mut self,
+        sheet: &str,
+        coord: PackedCellCoordinate,
+    ) -> Result<EvaluatedCellValue, WhatIfError> {
         self.charge()?;
-        Ok(self.wb.evaluate_cell(&cell.sheet, &cell.a1()))
+        Ok(self.eval_coord(sheet, coord))
+    }
+
+    fn eval_coord(&mut self, sheet_name: &str, coord: PackedCellCoordinate) -> EvaluatedCellValue {
+        let Self { wb, memo, .. } = self;
+        let wb: &WorkbookEngine = wb;
+        let Some(sheet) = wb.sheet(sheet_name) else {
+            return EvaluatedCellValue::Error(FormulaError::Ref);
+        };
+        let sid = sheet.resolved_sheet_id();
+        let mut ctx = EvalContext::with_workbook(wb, sid);
+        ctx.memo = std::mem::replace(memo, MemoTable::new(sid));
+        let sheet = wb.sheet(sheet_name).expect("sheet checked above");
+        if !ctx.memo.contains_at(sid, coord) {
+            sheet.pre_evaluate_dag_iterative(std::slice::from_ref(&coord), &mut ctx);
+        }
+        ctx.reset_steps();
+        let value = sheet.eval_coord_ctx(coord, &mut ctx, 0);
+        *memo = ctx.memo;
+        value
     }
 
     /// 입력을 바꾸지 않고 읽는 값(평가 횟수 0). 머리글 값을 읽는 데 쓴다.
-    pub(crate) fn peek(&self, cell: &CellAddr) -> EvaluatedCellValue {
-        self.wb.evaluate_cell(&cell.sheet, &cell.a1())
+    pub(crate) fn peek(&mut self, cell: &CellAddr) -> EvaluatedCellValue {
+        self.peek_at(&cell.sheet, cell.at)
+    }
+
+    pub(crate) fn peek_at(
+        &mut self,
+        sheet: &str,
+        coord: PackedCellCoordinate,
+    ) -> EvaluatedCellValue {
+        self.eval_coord(sheet, coord)
     }
 }

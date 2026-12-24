@@ -265,6 +265,9 @@ pub struct RecalcSession {
     over_budget: bool,
     refs: Vec<Ref>,
     queue: Vec<u32>,
+    /// Scratch buffers of [`Self::run_round`], kept between rounds and recalculations.
+    order_scratch: Vec<(CellKey, u32)>,
+    roots_scratch: Vec<PackedCellCoordinate>,
     /// Estimated heap bytes of the defined names and of what they add to the formulas (see `names`).
     name_bytes: usize,
     /// Rules per sheet index (see `rule_session`).
@@ -318,6 +321,8 @@ impl RecalcSession {
             over_budget: false,
             refs: Vec::new(),
             queue: Vec::new(),
+            order_scratch: Vec::new(),
+            roots_scratch: Vec::new(),
             rules: DetMap::default(),
             released: crate::spill::Published::default(),
             dynamic_circular_pass: false,
@@ -682,7 +687,11 @@ impl RecalcSession {
     /// full path. What a pass decided about arrays is returned, not yet applied.
     fn run_round(&mut self) -> Round {
         // Canonical order: sheet, then row-major, the order the full path hands its targets in.
-        let mut order: Vec<(CellKey, u32)> = Vec::with_capacity(self.dirty.len());
+        let mut order = std::mem::take(&mut self.order_scratch);
+        order.clear();
+        if order.capacity() < self.dirty.len() {
+            order.reserve(self.dirty.len());
+        }
         self.dirty.for_each(|v| {
             let (sheet, coord) = self.graph.site(v);
             order.push((cell_key(sheet, coord), v));
@@ -692,17 +701,13 @@ impl RecalcSession {
         let sheets = self.wb.sheets();
         let mut before: Vec<((u16, PackedCellCoordinate), Option<EvaluatedCellValue>)> =
             Vec::with_capacity(order.len());
-        let olds: Vec<Option<EvaluatedCellValue>> = order
-            .iter()
-            .map(|&(_, v)| {
-                let (sheet, coord) = self.graph.site(v);
-                self.cyclic.remove(v);
-                self.memo
-                    .remove_at(sheets[usize::from(sheet)].resolved_sheet_id(), coord)
-            })
-            .collect();
-        for (&(_, v), old) in order.iter().zip(&olds) {
-            before.push((self.graph.site(v), old.clone()));
+        for &(_, v) in &order {
+            let (sheet, coord) = self.graph.site(v);
+            self.cyclic.remove(v);
+            let old = self
+                .memo
+                .remove_at(sheets[usize::from(sheet)].resolved_sheet_id(), coord);
+            before.push(((sheet, coord), old));
         }
 
         let primary_id = sheets.first().map_or(1, |s| s.resolved_sheet_id());
@@ -730,7 +735,8 @@ impl RecalcSession {
             }
             ctx.iter_values = Some(seed);
         }
-        let mut roots: Vec<PackedCellCoordinate> = Vec::new();
+        let mut roots = std::mem::take(&mut self.roots_scratch);
+        roots.clear();
         let mut start = 0;
         while start < order.len() {
             let sheet = self.graph.site(order[start].1).0;
@@ -743,21 +749,22 @@ impl RecalcSession {
             sheets[usize::from(sheet)].pre_evaluate_dag(&roots, &mut ctx, None);
             start = end;
         }
+        self.roots_scratch = roots;
 
         let mut unfinished = Vec::new();
-        for (&(_, v), old) in order.iter().zip(olds) {
-            let (sheet, coord) = self.graph.site(v);
+        for (idx, &(_, v)) in order.iter().enumerate() {
+            let (sheet, coord) = before[idx].0;
             let sid = sheets[usize::from(sheet)].resolved_sheet_id();
             if ctx.memo.get_at(sid, coord).is_some() {
                 continue;
             }
             if ctx.expired() {
                 unfinished.push(v);
-                if let Some(old) = old {
+                if let Some(old) = before[idx].1.as_ref() {
                     if matches!(old, EvaluatedCellValue::Error(FormulaError::Cycle)) {
                         self.cyclic.insert(v);
                     }
-                    ctx.memo.insert_at(sid, coord, old);
+                    ctx.memo.insert_at(sid, coord, old.clone());
                 }
             }
         }
@@ -810,9 +817,11 @@ impl RecalcSession {
         for &v in &unfinished {
             self.dirty.insert(v);
         }
+        let order_len = order.len();
+        self.order_scratch = order;
         Round {
             before,
-            order_len: order.len(),
+            order_len,
             unfinished,
             pending,
             timed_out,
@@ -831,34 +840,31 @@ impl RecalcSession {
         if sheets.iter().all(|s| s.spill.is_empty()) {
             return;
         }
-        let touched = edited
-            .unwrap_or(&[])
-            .iter()
-            .chain(freed.iter())
-            .chain(seeds.iter());
-        for &(sheet, coord) in edited.unwrap_or(&[]) {
+        let edited = edited.unwrap_or(&[]);
+        for &(sheet, coord) in edited {
             if let Some(anchor) = sheets[usize::from(sheet)].spill.owner_of(coord) {
                 if let Some(v) = self.graph.vertex_at(sheet, anchor) {
                     self.dirty.insert(v);
                 }
             }
         }
-        let cells: Vec<(u16, PackedCellCoordinate)> = touched.copied().collect();
         for (idx, sheet) in sheets.iter().enumerate() {
-            let blocked: Vec<_> = sheet.spill.blocked().collect();
-            if blocked.is_empty() {
+            let blocked_count = sheet.spill.blocked().count();
+            if blocked_count == 0 {
                 continue;
             }
-            let mine: Vec<PackedCellCoordinate> = cells
+            let mine_len = edited
                 .iter()
-                .filter(|(s, _)| usize::from(*s) == idx)
-                .map(|&(_, c)| c)
-                .collect();
-            let everything = blocked.len().saturating_mul(mine.len()) > 4_000_000;
-            for (anchor, area) in blocked {
+                .chain(freed)
+                .chain(seeds)
+                .filter(|&&(s, _)| usize::from(s) == idx)
+                .count();
+            let everything = blocked_count.saturating_mul(mine_len) > 4_000_000;
+            for (anchor, area) in sheet.spill.blocked() {
                 let hit = everything
-                    || mine.iter().any(|c| {
-                        c.row() >= anchor.row()
+                    || edited.iter().chain(freed).chain(seeds).any(|&(s, c)| {
+                        usize::from(s) == idx
+                            && c.row() >= anchor.row()
                             && c.col() >= anchor.col()
                             && c.row() - anchor.row() < area.rows
                             && c.col() - anchor.col() < area.cols

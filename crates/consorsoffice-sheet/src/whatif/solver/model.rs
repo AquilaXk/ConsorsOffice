@@ -73,7 +73,7 @@ impl<'a> Model<'a> {
                 "제한 조건은 {MAX_CONSTRAINT_ENTRIES}줄까지입니다."
             )));
         }
-        let probe = Probe::new(wb, u64::MAX);
+        let mut probe = Probe::new(wb, u64::MAX);
         let mut var_index: HashMap<(String, u64), usize> = HashMap::new();
         let mut start = Vec::with_capacity(n);
         for (i, var) in problem.variables.iter().enumerate() {

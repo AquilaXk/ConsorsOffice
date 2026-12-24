@@ -63,7 +63,7 @@ test("every Windows job has an explicit timeout and the app-runtime jobs check W
   assert.match(webview2, /GetValue\("pv"/);
 });
 
-test("all Windows runner labels stay on windows-latest across the five declared jobs", () => {
+test("all Windows runner labels stay on windows-latest across the six declared jobs", () => {
   const dir = path.join(REPO, ".github/workflows");
   let windowsJobCount = 0;
   for (const file of fs.readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
@@ -72,7 +72,7 @@ test("all Windows runner labels stay on windows-latest across the five declared 
     assert.doesNotMatch(text, /runs-on:\s*\$\{\{[^}]*windows/i, `${file} keeps Windows labels literal`);
     windowsJobCount += (text.match(/^\s{4}runs-on:\s*windows-latest\s*$/gm) ?? []).length;
   }
-  assert.equal(windowsJobCount, 5, "the Windows runner label decision covers exactly five jobs (PD-704)");
+  assert.equal(windowsJobCount, 6, "the Windows runner label decision covers exactly six jobs (PD-704)");
 });
 
 test("Windows hygiene steps set explicit timeouts and never mask failures", () => {

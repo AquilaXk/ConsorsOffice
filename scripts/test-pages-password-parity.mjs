@@ -81,9 +81,11 @@ test("the shared open-password layer and Pages UI/native menus exclude Pages", (
   const encrypt = /pub\(crate\) fn encrypt_for_format\(([\s\S]*?)\n\}/.exec(convert)?.[0] ?? "";
   assert.ok(encrypt.includes("DocumentFormat::Pdf") && encrypt.includes("encrypt_ooxml_agile"));
   assert.equal(encrypt.includes("Pages"), false, "Pages is not wrapped as OOXML or PDF");
-  const decrypt = /pub\(crate\) fn decrypt_for_format\(([\s\S]*?)\n\}/.exec(convert)?.[0] ?? "";
-  assert.ok(decrypt.includes("DocumentFormat::Pdf") && decrypt.includes("decrypt_ooxml"));
-  assert.equal(decrypt.includes("Pages"), false);
+  assert.equal(convert.includes("decrypt_for_format"), false, "the unused post-encryption helper stays removed");
+  const decode = /pub\(crate\) fn decode_source_with_password\(([\s\S]*?)\n\}/.exec(convert)?.[0] ?? "";
+  assert.ok(decode.includes("is_pdf_encrypted") && decode.includes("decrypt_pdf"));
+  assert.ok(decode.includes("decode_rich_full_with_password"));
+  assert.equal(decode.includes("Pages"), false, "Pages has no shared open-password decode path");
 
   const pwdUi = read("crates/consorsoffice-app/ui/office-password.js");
   assert.match(pwdUi, /const SUPPORTED_MODULES = new Set\(\["DOC", "SHEET", "SLIDE", "PDF"\]\);/);
@@ -137,7 +139,8 @@ test("the parity row stays 없음 with source evidence and the summary remains c
     "EncryptedDocumentUnsupported(DocumentFormat::Pages)",
     "format_supports_open_password",
     "encrypt_for_format",
-    "decrypt_for_format",
+    "decode_source_with_password",
+    "decrypt_pdf",
     "SUPPORTED_MODULES",
     "openEncryptDialog",
     "doc-encrypt",

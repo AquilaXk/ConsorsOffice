@@ -528,7 +528,7 @@ function effectiveRowGap(css, selectorClass) {
 }
 
 /**
- * Ribbon split-button caret gap deviations (PD-778): stacked carets under `.eo-ribbon-btn` or `.eo-home-btn`
+ * Ribbon split-button caret gap deviations (PD-779): stacked carets under `.eo-ribbon-btn` or `.eo-home-btn`
  * keep `margin-top: var(--ribbon-caret-gap)` and centre alignment; inline carets stay in flow with no vertical
  * offset; the tall buttons keep flex gap 0 so the token is the exact distance from text/icon bottom to caret top.
  * Returns `{ selector, key, properties }` per offending selector in `css`.
@@ -641,7 +641,7 @@ const RIBBON_MULTILINE_RULES = Object.freeze([
 ]);
 
 /**
- * Ribbon two-line big buttons fit inside the shared big-button height (PD-778): the multiline icon size and label
+ * Ribbon two-line big buttons fit inside the shared big-button height (PD-779): the multiline icon size and label
  * line-height tokens, together with the 2px icon/label gap, 2px caret gap and 12px caret glyph, fit the 74px button's
  * content box for two label lines without shrinking the caret or clipping the label. The rules must use those tokens.
  * Returns missing/mismatched rule entries and fit violations with the content overflow and below-button overflow in px.

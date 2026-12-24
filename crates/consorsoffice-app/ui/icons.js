@@ -894,7 +894,7 @@
     }
     // The paper orientation command keeps its 24x24 source path 1:1 across every ribbon and palette entry.
     COLOR_ICONS["layout-orientation"] = PAPER_ORIENTATION_ICON;
-    // The three linear chevrons keep the one common stroke path (PD-778) over any source drawing of the same name.
+    // The three linear chevrons keep the one common stroke path (PD-779) over any source drawing of the same name.
     for (const name of ["chevron-down", "chevron-up", "chevron-right"]) delete COLOR_ICONS[name];
     Object.freeze(COLOR_ICONS);
     ICONS = Object.freeze({ ...STROKE_ICONS, ...COLOR_ICONS, ...SOURCE_GLYPHS });

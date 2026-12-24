@@ -65,7 +65,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | `.dialog-tabs` `.dialog-tab` `.dialog-tab-panel` | 탭 | 높이 `--dialog-tab-height`, 좌우 안쪽 `--dialog-tab-padding-x`, 글자 `--control-font-size` | dialogs.css 530-570 | 촘촘한 탭: 높이 24px, 시작 12px, 글자 12px | PD-098, PD-378 |
 | `.dialog-list` | 목록 상자 | 글자 `--font-size-sm`, 행 안쪽 `--list-row-padding-y` `--list-row-padding-x` | style-dialog.css 30-50 | 글자 12px | PD-098, PD-378 |
 | `.dialog-grid` `.dialog-grid-wide` `.dialog-field` `.dialog-swatch-text` | 라벨·칸·라벨·칸·단위 열 격자와 칸이 셀을 채우는 폭, 색 단추의 이름 | 간격 `--dialog-row-gap` `--dialog-gap`, 글자 `--font-size-sm`, 미리 보기 `--dialog-preview-height` | char-shape-dialog.css 4-31 | 줄 간격 12px, 열 간격 8px | PD-376, PD-378 |
-| `.eo-stepper` `.eo-stepper-input` `.eo-stepper-buttons` `.eo-stepper-button` `.eo-chevron` `.eo-chevron-up` | 숫자 칸(`ui/number-stepper.js` 자체 구현이 모든 `input[type="number"]`를 `.eo-stepper`로 감싸고, 칸의 클래스는 상자가 이어받는다)과 드롭다운·스텝퍼의 자체 선형 쉐브론. 칸 바로 뒤의 단위 표시(`.dialog-unit`)는 플래그 없이 상자 안으로 들어가고, 단위가 없는 칸만 2트랙이다 | 칸 높이는 칸 그대로(`--control-height-sm`), 단위 포함 칸 최소 폭 `--control-unit-width`, 단추 셀 폭 `--stepper-width`, 단추 쉐브론 `--chevron-glyph-sm` 선형 chevron-up/down, 글자 안쪽 `--control-padding-x`, 숫자 오른쪽 정렬 `tabular-nums`, CSS Grid 3단(값·단위·단추) 또는 2단 쌓임 단추 열: 바탕 `--stepper-fill-bg`(호버 `--stepper-fill-bg-hover`, 비활성 `--stepper-fill-bg-disabled`), 테두리 `--stepper-fill-border-width`(칸 테두리 색 상속), 셀 왼쪽 줄 하나, 두 칸 사이 줄 하나, 칸 사이 간격 0 | 자체 CSS Grid 스텝퍼(`shell.css`, `toolbar.css`)·자체 `number-stepper.js`·자체 쉐브론 마스크 | 높이 24px, 단위 칸 최소 88px, 단추 셀 20px, 쉐브론 12px, 글자 시작 9px, 테두리 1px | PD-377, PD-378, PD-475, PD-477, PD-778 |
+| `.eo-stepper` `.eo-stepper-input` `.eo-stepper-buttons` `.eo-stepper-button` `.eo-chevron` `.eo-chevron-up` | 숫자 칸(`ui/number-stepper.js` 자체 구현이 모든 `input[type="number"]`를 `.eo-stepper`로 감싸고, 칸의 클래스는 상자가 이어받는다)과 드롭다운·스텝퍼의 자체 선형 쉐브론. 칸 바로 뒤의 단위 표시(`.dialog-unit`)는 플래그 없이 상자 안으로 들어가고, 단위가 없는 칸만 2트랙이다 | 칸 높이는 칸 그대로(`--control-height-sm`), 단위 포함 칸 최소 폭 `--control-unit-width`, 단추 셀 폭 `--stepper-width`, 단추 쉐브론 `--chevron-glyph-sm` 선형 chevron-up/down, 글자 안쪽 `--control-padding-x`, 숫자 오른쪽 정렬 `tabular-nums`, CSS Grid 3단(값·단위·단추) 또는 2단 쌓임 단추 열: 바탕 `--stepper-fill-bg`(호버 `--stepper-fill-bg-hover`, 비활성 `--stepper-fill-bg-disabled`), 테두리 `--stepper-fill-border-width`(칸 테두리 색 상속), 셀 왼쪽 줄 하나, 두 칸 사이 줄 하나, 칸 사이 간격 0 | 자체 CSS Grid 스텝퍼(`shell.css`, `toolbar.css`)·자체 `number-stepper.js`·자체 쉐브론 마스크 | 높이 24px, 단위 칸 최소 88px, 단추 셀 20px, 쉐브론 12px, 글자 시작 9px, 테두리 1px | PD-377, PD-378, PD-475, PD-477, PD-779 |
 | `.slide-wa-grid` `.sheet-table-swatch` | WordArt 스타일 격자(5열)와 표 스타일 5x5 견본 미리 보기 | 간격 `--space-3`, 칸 안쪽 `--space-2` (표 스타일 견본은 그림 크기로 `DRAWN_SIZES` 예외) | 없음(참조 앱에 같은 갤러리 없음) | 해당 없음 | PD-383, PD-389, PD-408, PD-411 |
 | `.slide-select-row` `.slide-select-name` `.slide-select-eye` | 선택 창의 개체 줄(눈 단추와 이름) | 간격 `--space-3`, 눈 단추 안쪽 `--space-1`, 글자는 `.dialog-list`의 `--font-size-sm` | 없음(참조 앱의 선택 창은 옆 창) | 해당 없음 | PD-445 |
 | `.cp-input-wrap` `.cmd-input` `.cp-input` `.cp-list` | 명령 팔레트 오버레이 입력 칸과 명령 목록 | 높이 `--control-height-sm`, 글자 `--font-size-sm`, 입력 래퍼 안쪽 `--space-5` `--space-6` | 명령 팔레트(참조 앱 셸 오버레이) | 높이 24px, 글자 12px | PD-098, PD-378, PD-383 |
@@ -206,7 +206,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 9. 같은 대화상자가 참조 앱에 있으면 두 앱을 나란히 캡처해 라벨 시작 위치, 컨트롤 높이, 글자 크기, 단추 줄이 같은지 봅니다. 없으면 같은 키트의 가장 가까운 대화상자와 맞춥니다.
 10. `scripts/webkit-dom/dialogs.mjs`에 대화상자를 여는 단계를 더해 줄 맞춤·크기 토큰·잘림 검사를 통과시킵니다.
 
-## 6. 가드 방식 (PD-777)
+## 6. 가드 방식 (PD-778)
 
 디자인 가드는 아래 다섯 방식만 둡니다. 파일 줄 수 상한이나 줄 수 안내 경고처럼 디자인 결함과 무관한 수치 제한은 두지 않습니다.
 

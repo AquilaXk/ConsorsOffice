@@ -190,7 +190,7 @@ export function enhanceControlGallery(host, document) {
   host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document);
 }
 
-/** The one linear chevron-right path of ui/icons.js and the shared masks (PD-778). */
+/** The one linear chevron-right path of ui/icons.js and the shared masks (PD-779). */
 export const CHEVRON_RIGHT_PATH = "M9 5.5L15.5 12L9 18.5";
 
 /**
@@ -223,7 +223,7 @@ export function galleryStructureViolations(root) {
 }
 
 /**
- * Component check of the ribbon split-button caret geometry (PD-778): the caret sits centred right under
+ * Component check of the ribbon split-button caret geometry (PD-779): the caret sits centred right under
  * its label, `gapPx` below the label bottom and inside the button. Each item is
  * `{ id, button:{left,right,bottom}, label:{cx,bottom}, caret:{top,bottom,left,right,cx} }`.
  */
@@ -241,7 +241,7 @@ export function caretGapViolations(items, gapPx, tolerance = 0.5) {
 }
 
 /**
- * Component check of a menu submenu arrow (PD-778): the common linear chevron-right path, a fixed
+ * Component check of a menu submenu arrow (PD-779): the common linear chevron-right path, a fixed
  * `slotPx` square slot at the right end (inside the item's right padding), vertically centred. Each item is
  * `{ id, paths, arrow:{width,height,centerY,right}, sub:{centerY,right,paddingRight} }`.
  */

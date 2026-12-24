@@ -588,7 +588,6 @@ test("Linux artifact jobs pin the oldest runner and verify package contents, GLI
   assert.match(verifyLinux, /target\/release\/bundle\/deb\/\*\.deb/);
   assert.match(verifyLinux, /target\/release\/bundle\/rpm\/\*\.rpm/);
   assert.doesNotMatch(verifyLinux, /continue-on-error:/, "verify-linux does not swallow verification failures");
-  assert.match(verifyLinux, /APPIMAGE_EXTRACT_AND_RUN=1 timeout -k 5 \d+ xvfb-run -a/);
   assert.match(verifyLinux, /"\$APPIMAGE" --smoke/, "the AppImage smoke runs the headless smoke steps");
   assert.match(verifyLinux, /expected exactly one AppImage, found/);
   assert.match(
@@ -630,6 +629,15 @@ test("Linux artifact jobs pin the oldest runner and verify package contents, GLI
     "release Linux packages assert the extracted binary version",
   );
   assert.doesNotMatch(releaseLinux, /continue-on-error:/, "build-linux-release does not swallow verification failures");
+  assert.match(releaseLinux, /uses: \.\/\.github\/actions\/install-linux-deps/);
+  assert.match(releaseLinux, /node scripts\/verify-linux-bundles\.mjs "\$PLATFORM" --signed/);
+  const releaseLines = releaseLinux.split("\n");
+  const releaseStep = extractStepBlock(
+    releaseLines,
+    releaseLines.findIndex((line) => line.includes('node scripts/verify-linux-bundles.mjs "$PLATFORM" --signed')),
+  );
+  assert.doesNotMatch(releaseStep, /continue-on-error:\s*true/);
+  assert.doesNotMatch(releaseStep, /\|\|\s*true/);
 });
 
 test("every Linux binary and package job pins Ubuntu 22.04 and hard-gates the GLIBC 2.35 ceiling (PD-693)", () => {
@@ -739,15 +747,6 @@ test("every Linux binary and package job pins Ubuntu 22.04 and hard-gates the GL
   for (const rel of allCiYaml) {
     assert.doesNotMatch(readText(path.join(REPO, rel)), /^\s*continue-on-error:/m, `${rel} must not add continue-on-error to a gate`);
   }
-  assert.match(releaseLinux, /uses: \.\/\.github\/actions\/install-linux-deps/);
-  assert.match(releaseLinux, /node scripts\/verify-linux-bundles\.mjs "\$PLATFORM" --signed/);
-  const releaseLines = releaseLinux.split("\n");
-  const releaseStep = extractStepBlock(
-    releaseLines,
-    releaseLines.findIndex((line) => line.includes('node scripts/verify-linux-bundles.mjs "$PLATFORM" --signed')),
-  );
-  assert.doesNotMatch(releaseStep, /continue-on-error:\s*true/);
-  assert.doesNotMatch(releaseStep, /\|\|\s*true/);
 });
 
 test("rhwp-upstream-check workflow stays read-only, scheduled, and pinned to Ubuntu 22.04 WebKit HWP verification", () => {

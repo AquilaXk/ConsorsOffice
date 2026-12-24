@@ -387,7 +387,7 @@ function fakeLinuxBundleRoot() {
 
 /** Fake external tools for verifyBundles: success by default, state overrides for failure paths. */
 function fakeLinuxTools(state = {}) {
-  const desktopText = render(template);
+  const desktopText = state.desktopText ?? render(template);
   const files = fakePackageFiles(desktopText);
   const desktopDigest = sha256(desktopText);
   const dump =
@@ -482,6 +482,14 @@ test("verifyBundles runs --version and ldd on extracted binaries and accepts com
     assert.equal(versionRuns.length, 2, "deb and AppImage extracted binaries both run --version");
     const lddRuns = calls.filter((call) => call.command === "ldd");
     assert.equal(lddRuns.length, 2, "deb and AppImage extracted binaries both run ldd");
+    const desktopValidatorRuns = calls.filter((call) => call.command === "desktop-file-validate");
+    assert.equal(desktopValidatorRuns.length, 2, "deb and AppImage desktop entries both run desktop-file-validate");
+    const appstreamRuns = calls.filter((call) => call.command === "appstreamcli");
+    assert.equal(appstreamRuns.length, 2, "deb and AppImage metainfo files both run appstreamcli validate");
+    for (const call of appstreamRuns) {
+      assert.deepEqual(call.args.slice(0, 2), ["validate", "--no-net"]);
+      assert.match(call.args[2], /usr\/share\/metainfo\/com\.aquilaxk\.consorsoffice\.metainfo\.xml$/);
+    }
     assert.ok(calls.some((call) => call.command === "dpkg-deb" && call.args[0] === "--contents"), "deb listing is checked");
     assert.ok(calls.some((call) => call.command === "rpm" && call.args[2] === "--list"), "rpm listing is checked");
   } finally {
@@ -525,6 +533,24 @@ test("verifyBundles reports version, ldd, payload-list and missing-tool failures
     const validatorProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: missingDesktopValidator.tools });
     assert.equal(validatorProblems.filter((problem) => /desktop-file-validate could not run/.test(problem)).length, 2);
 
+    const failedDesktopValidator = fakeLinuxTools({
+      desktopResult: { status: 1, stdout: "", stderr: "ConsorsOffice.desktop: error: value missing\n" },
+    });
+    const failedDesktopProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: failedDesktopValidator.tools });
+    assert.equal(failedDesktopProblems.filter((problem) => /desktop-file-validate: .*value missing/.test(problem)).length, 2);
+
+    const missingAppstream = fakeLinuxTools({
+      appstreamResult: { error: new Error("spawnSync appstreamcli ENOENT"), status: null, stdout: "", stderr: "" },
+    });
+    const appstreamMissingProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: missingAppstream.tools });
+    assert.equal(appstreamMissingProblems.filter((problem) => /appstreamcli could not run/.test(problem)).length, 2);
+
+    const failedAppstream = fakeLinuxTools({
+      appstreamResult: { status: 3, stdout: "Validation failed: errors: 1\n", stderr: "E: metainfo: value missing\n" },
+    });
+    const appstreamFailedProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: failedAppstream.tools });
+    assert.equal(appstreamFailedProblems.filter((problem) => /appstreamcli: Validation failed/.test(problem)).length, 2);
+
     const missingGlibcTool = fakeLinuxTools({ glibc: () => ["readelf could not inspect binary: spawnSync readelf ENOENT"] });
     const glibcProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: missingGlibcTool.tools });
     assert.equal(glibcProblems.filter((problem) => /readelf could not inspect/.test(problem)).length, 2);
@@ -538,6 +564,23 @@ test("verifyBundles reports version, ldd, payload-list and missing-tool failures
         }),
       /spawnSync dpkg-deb ENOENT/,
     );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("verifyBundles rejects a wrong StartupWMClass, icon and MIME list in deb and AppImage packages", () => {
+  const root = fakeLinuxBundleRoot();
+  try {
+    const badDesktop = desktop({ StartupWMClass: "Other", Icon: "Other", MimeType: "application/pdf;" });
+    const { tools } = fakeLinuxTools({ desktopText: badDesktop });
+    const problems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools });
+    for (const packageName of ["ConsorsOffice_0.3.0_amd64.deb", "ConsorsOffice_0.3.0_amd64.AppImage"]) {
+      const packageProblems = problems.filter((problem) => problem.startsWith(`${packageName}: `)).join("\n");
+      assert.match(packageProblems, /StartupWMClass must be ConsorsOffice/, packageName);
+      assert.match(packageProblems, /Icon must be ConsorsOffice/, packageName);
+      assert.match(packageProblems, /MimeType must list application\/x-hwp/, packageName);
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

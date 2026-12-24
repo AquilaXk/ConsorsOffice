@@ -13003,3 +13003,20 @@
 - **Alternatives rejected** 워크플로를 다시 쓰거나 env 구조 변경(이미 안전하고 동작 회귀 위험), 업스트림 버전을 개행만 제거해 통과시키기(값 위조 가능성 유지), 새 시험 파일 추가(`scripts/node-test-weights.json` 등록과 중복 파일 증가), 업스트림 버전 검증 없이 출력만 이스케이프(잘못된 버전이 빌드 단계까지 전달).
 - **Verified by** `.scratch/report-workflow-env-contract.md` 참고: 관련 Node 시험 10파일(145 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`(2,849 파일·330 계약 통과), `node scripts/parity-summary-rule.mjs`(통과), `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <이 커밋 SHA>`(통과). 워크플로·Rust·UI 변경이 없어 Rust 시험·전체 스위트·전체 빌드는 돌리지 않았다. 1분 부하 평균은 18~29였다.
 - **Revisit when** 워크플로 시크릿 이름·env 계층·`GITHUB_ENV`/`GITHUB_OUTPUT` 기록 방식이 바뀌거나, 새 업스트림 필드가 GitHub 출력으로 전달되거나, 호스팅 러너에서 시크릿 마스킹·로그 노출을 직접 확인할 수 있을 때.
+
+## PD-808: 워크플로 러너 라벨·컨테이너 이미지 핀·빌드 타깃 정합 전수 계약
+
+- **Status** Verified (QA 요청 2026-12-24; 기준 `origin/main` `88f86678092173cac2481d99570de88d00b1a5a8`). 코드: `.github/workflows/*.yml` 12개 파일 변경 없음; 시험: `scripts/test-workflow-runner-contract-pd808.mjs`, `scripts/node-test-weights.json`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-workflow-runner-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·워크플로 실행 안 함). PD 번호는 통합 재번호로 PD-808을 부여했다.
+- **Context** `.github/workflows/*.yml` 12개 파일의 `runs-on` 45개와 재사용 워크플로 작업 1개(`release.yml:full-gate`)를 전수로 확인했다. 라벨 분포는 `ubuntu-latest` 20개, `ubuntu-22.04` 13개, `windows-latest` 6개, `macos-15` 3개, `macos-15-intel` 1개, `${{ matrix.runner }}` 2개이고 모두 표준 호스팅 러너 라벨이다. `self-hosted`·대형 유료 러너·`container:`/`services:`·`image:` 참조는 0건이며 `ubuntu-20.04`·`ubuntu-18.04`·`windows-2019`·`macos-11`~`macos-14`처럼 폐기되거나 쓰지 않는 이미지 라벨도 0건이다. 러너와 빌드 타깃은 `release-macos` 두 행이 모두 `macos-15`에서 `aarch64-apple-darwin`·`x86_64-apple-darwin`을 각각 빌드하고 x64 스모크는 `macos-15-intel`이 `release-macos-x64` 산출물만 실행하며, Linux 행렬은 `linux-x64`가 `ubuntu-22.04`, `linux-arm64`가 `ubuntu-22.04-arm`, Windows는 `windows-latest`에서 크로스 타깃 없이 x64로 빌드한다. 기존 시험은 라벨 허용 목록·금지 대상을 부분별로 확인했지만 작업 전수 대응표, `matrix.runner`가 실제로 모든 matrix 행의 `runner` 값을 갖는지, 컨테이너 이미지 다이제스트 핀, 폐기 라벨 전용 거부, 주입 회귀 거부를 한 계약에서 고정하지 않았다.
+- **Decision (`PD-808`)**
+  1. **워크플로 변경 없음**: 실제 결함이 없어 `.github/workflows/*.yml`과 `.github/actions/*`는 기준 커밋과 같은 바이트로 둔다.
+  2. **전수 계약 시험 추가**: `scripts/test-workflow-runner-contract-pd808.mjs`가 12개 워크플로의 모든 작업을 순회해 재사용 작업 외에는 `runs-on`이 정확히 1개인지, 45개 `runs-on` 전체가 기대 대응표와 같은지, 허용 라벨 집합 밖의 라벨·폐기 이미지·`self-hosted`·`macos-latest`를 거부하는지, `${{ matrix.runner }}` 작업의 `matrix.include` 모든 행에 허용된 `runner` 값이 있는지 확인한다.
+  3. **컨테이너 이미지 핀**: 워크플로와 공용 action의 `container:`·`services:` 안 `image:`·`docker://` 참조를 모두 모아 다이제스트(`@sha256:` 64자리 16진수)가 없는 이미지를 거부한다. 현재 참조는 0건이라 위반은 없고, 다이제스트 핀 예시는 허용되는지 시험으로 확인한다.
+  4. **빌드 타깃 정합**: `release.yml`의 `release-macos` 행렬(`platform`·`runner`·`target`·`archs`), `build-linux-release` 행렬(`platform`·`runner`), Windows x64 호스트 빌드와 `smoke-macos-intel`의 `macos-15-intel`·`release-macos-x64` 연결을 고정한다.
+  5. **회귀 주입 시험**: `self-hosted`, `ubuntu-20.04`, `macos-latest`, 태그만 붙은 컨테이너 이미지, `runner`가 빠진 matrix 행, Linux 릴리스 러너 불일치 6가지를 주입해 각각 거부되고 진단 문구가 맞는지 확인한다.
+  6. **가중치**: 새 시험 파일은 `scripts/node-test-weights.json`에 가중치 1로 등록하고 push 가드 목록에는 넣지 않는다.
+- **Why** 라벨 허용 목록이 여러 정책 시험에 나뉘어 있어도 새 작업이 `runs-on`을 빠뜨리거나 matrix 행 하나에 `runner`를 빠뜨리거나 태그 이미지를 들이면 전수 맵과 주입 시험이 먼저 멈춘다. 현재 무결함을 유지하면서 이전 상태 표와 재검토 근거를 한곳에 남긴다.
+- **Trade-offs** 작업 목록과 기대 러너 대응표를 고정했으므로 작업을 추가·이동할 때 시험 대응표도 함께 고쳐야 한다. 다이제스트 핀 규칙은 현재 참조가 없어 실행 중 확인되는 대상이 없고, 실제 호스팅 러너에서의 실행 여부는 시험 범위 밖이다.
+- **Alternatives rejected** 기존 라벨 허용 시험을 그대로 두고 전수 맵·matrix 행 검증·컨테이너 핀 검사를 빼기(새 작업의 누락을 놓침), 워크플로 러너를 근거 없이 바꾸기(현재 정책·검증 환경 위반), 새 시험 파일 대신 이미 긴 기존 시험에 덧붙이기(파일 비대화), 폐기 라벨을 일부만 검사하기(과거 이미지 재도입 여지).
+- **Verified by** `node --test scripts/test-workflow-runner-contract-pd808.mjs`(4 통과·0 실패·0 건너뜀), 관련 기존 시험 13파일(163 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 SHA>`. 호스팅 러너 실실행과 원격 실행 로그는 미확인이다.
+- **Revisit when** 새 워크플로 작업이나 러너 라벨을 추가하거나, `macos-15-intel`·`ubuntu-22.04` 이미지 폐기 일정이 다가오거나, 컨테이너 작업 또는 유료·자체 호스팅 러너를 도입하거나, 릴리스 빌드 타깃 행렬이 바뀔 때.

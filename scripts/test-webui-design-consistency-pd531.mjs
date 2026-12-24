@@ -144,3 +144,30 @@ test("PD-531: Format panel hides [hidden] rows and aligns headers, tokens, and r
   assert.match(homeCss, /\.update-notice\s*\{[^}]*border-radius:\s*var\(--radius-lg\);/);
   assert.match(homeCss, /\.update-notice__button\s*\{[^}]*border-radius:\s*var\(--button-radius\);/);
 });
+
+test("PD-772: format/copilot coexistence rules and new-window chrome stay on shared tokens", () => {
+  const shellCss = stripComments(readUi("shell.css"));
+  const stylesCss = stripComments(readUi("styles.css"));
+  const contentCss = stripComments(readUi("content.css"));
+  const homeCss = stripComments(readUi("home.css"));
+  const tokensCss = stripComments(readUi("tokens.css"));
+  const html = readUi("index.html");
+
+  // Format panel keeps its own grid track beside Copilot; dense Copilot keeps the 260px floor and 34vw cap.
+  assert.match(contentCss, /\.doc-studio-grid:has\(> #pages-inspector:not\(\[hidden\]\)\)\s*\{\s*grid-template-columns:\s*20px minmax\(0,\s*1fr\) var\(--doc-side-width,\s*260px\);\s*\}/);
+  assert.match(shellCss, /:root\[data-eo-right-dock-dense="true"\] \.workspace-stage-row > \.eo-copilot-shell\s*\{\s*width:\s*min\(var\(--copilot-width,\s*320px\),\s*34vw\);\s*min-width:\s*260px;\s*\}/);
+  assert.match(shellCss, /:root\[data-eo-right-dock-dense="true"\] \.workspace-stage-row:has\(> #print-preview-pane:not\(\[hidden\]\)\):has\(> #eo-copilot-shell:not\(\[hidden\]\)\) > \.eo-copilot-shell\s*\{\s*width:\s*min\(var\(--copilot-width,\s*320px\),\s*clamp\(260px,\s*28vw,\s*320px\)\);\s*min-width:\s*260px;\s*\}/);
+  assert.match(shellCss, /#pages-document-sidebar \.pages-insp-row:has\([^}]*grid-template-columns:\s*36px minmax\(0,\s*1fr\) 36px minmax\(0,\s*1fr\);/);
+
+  // All dialogs use the shared kit shell; the command palette keeps its overlay modal shell.
+  const dialogs = [...html.matchAll(/<dialog\b[^>]*\bid="([^"]+)"[^>]*>/g)];
+  assert.ok(dialogs.length >= 180, `dialog census shrank: ${dialogs.length}`);
+  const nonKit = dialogs.filter(([tag]) => !/\bclass="[^"]*\btool-dialog\b/.test(tag) && !/\bclass="[^"]*\bcp-overlay\b/.test(tag));
+  assert.deepEqual(nonKit.map((match) => match[1]), [], "dialogs must use .tool-dialog or the command palette overlay");
+
+  // New-window chrome keeps the existing token family: no new panel/window token block, no literal drop-shadow filter.
+  assert.doesNotMatch(tokensCss, /--(?:panel|window)-[a-z0-9-]+:/);
+  for (const css of [shellCss, stylesCss, contentCss, homeCss]) {
+    assert.doesNotMatch(css, /\.(?:cp-panel|shell-toast|eo-print-progress|update-notice)[^{]*\{[^}]*filter:\s*drop-shadow/s);
+  }
+});

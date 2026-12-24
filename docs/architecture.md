@@ -205,7 +205,7 @@ PDF를 읽고 쓰는 일은 신뢰할 수 없는 입력을 구문 분석하는 �
 - **OS별 제한**(`pdf_edit_os.rs`). Windows는 작업 개체(job object)에 프로세스 메모리 한도와 `KILL_ON_JOB_CLOSE`를 겁니다. Linux는 주소 공간 한도(8 GiB)를 겁니다. macOS는 상주 메모리 폴링만 씁니다. 제한을 걸지 못하면 워커를 돌리지 않고 끝냅니다.
 - **입력 예산**(`pdf_edit_budget.rs`). 원본 파일 64 MiB, 한 번의 편집 세션 256 MiB·원본 64개, 객체 1,000,000개, 쪽 5,000, 쪽 트리 깊이 64, 쪽 내용 64 MiB, 스트림 압축 해제 256 MiB(합계 1 GiB), 출력 256 MiB, 주석 쪽당 2,048·합계 16,384. 한도를 넘으면 저장·열기를 거부합니다.
 - **원본 객체 보존 저장과 단일 원본 증분 저장.** 편집은 쪽 목록 계획으로만 쌓고 저장할 때 `pdf_edit_build.rs`가 처리합니다. 단일 원본 PDF의 모든 쪽을 `0..len` 순서 그대로 유지하면서 `/StructTreeRoot` 또는 `/FT /Sig`·`/Perms`가 있으면 `pdf_edit_incremental.rs`가 원본 바이트 `0..orig.len()`을 바꾸지 않고 고전 `xref` 표 또는 `/Type /XRef` 스트림을 덧붙여 태그 구조 트리(`/StructTreeRoot`·`/MarkInfo`·`/ParentTree`·`/MCID`)와 서명 필드를 보전합니다(`PD-349`). 일반 PDF와 쪽 삭제·복제·순서 변경·병합·분할·비호환 XRef 폴백은 기존 `pdf_edit_build.rs` 재작성 경로로 처리해 링크·북마크·양식·숨긴 레이어·주석·쪽 레이블·첨부 파일·XMP를 옮기고(`PD-245`, `PD-266`, `PD-337`) 옮기지 못한 항목은 `WARNING` 프레임으로 알립니다(문장 1,024바이트·16개 이하, 넘기면 `MSG_WORKER_DIED`).
-- **격리 시험.** `crates/consorsoffice-desktop/tests/pdf_isolation.rs`가 악성 파일마다 워커가 죽고, 고정 문장이 돌아오고, 시험 프로세스가 다음 요청을 처리하는지 확인합니다.
+- **격리 시험.** `crates/consorsoffice-desktop/tests/desktop/pdf_isolation.rs`가 악성 파일마다 워커가 죽고, 고정 문장이 돌아오고, 시험 프로세스가 다음 요청을 처리하는지 확인합니다.
 
 ## 8. 코파일럿 네트워크 경로 (PD-253, PD-267, PD-268, PD-304, PD-360)
 

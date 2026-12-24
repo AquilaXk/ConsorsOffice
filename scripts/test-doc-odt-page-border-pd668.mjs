@@ -50,7 +50,7 @@ test("the ODT reader prefers the recorded reference and keeps the geometry fallb
   assert.match(reader, /m\.saturating_add\(i32::from\(l\.eighths\) \* 20 \/ 8\)\s*\.saturating_add\(side\.padding\)/);
   assert.match(reader, /\.max\(0\) \/ 20\)\.min\(i32::from\(MAX_BORDER_SPACE_PT\)\) as u8/);
 
-  const tests = read("crates/consorsoffice-formats/tests/doc_page_look_pd446.rs");
+  const tests = read("crates/consorsoffice-formats/tests/format_doc/doc_page_look_pd446.rs");
   for (const name of [
     "odt_records_the_page_edge_reference_when_the_margin_is_narrow",
     "odt_records_the_text_reference_and_both_references_round_trip",

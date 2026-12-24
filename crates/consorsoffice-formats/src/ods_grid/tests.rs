@@ -315,7 +315,7 @@ fn legacy_ods_styling(content_xml: &str) -> Vec<(String, SheetStyling)> {
 }
 
 // Samples where the shown text and the raw value agree: the substring scanner took the shown text
-// first, the reader takes the raw value (`tests/ods_cell_values.rs` covers where they differ).
+// first, the reader takes the raw value (`tests/format_sheet/ods_cell_values.rs` covers where they differ).
 const CELL_ROWS: &[&str] = &[
     r#"<table:table-row><table:table-cell office:value-type="string"><text:p>가</text:p></table:table-cell><table:table-cell office:value="3"/><table:covered-table-cell/></table:table-row>"#,
     r#"<table:table-row table:number-rows-repeated="3"><table:table-cell table:number-columns-repeated="2" office:value-type="float" office:value="1.5"><text:p>1.5</text:p></table:table-cell></table:table-row>"#,

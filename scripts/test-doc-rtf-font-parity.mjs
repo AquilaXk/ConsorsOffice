@@ -43,7 +43,7 @@ test("the stored open-source writer fixture carries the exported paragraph and r
 });
 
 test("the PD-380 test file decodes the stored program outputs directly", () => {
-  const source = read("crates/consorsoffice-formats/tests/rtf_af_context_pd380.rs");
+  const source = read("crates/consorsoffice-formats/tests/format_doc/rtf_af_context_pd380.rs");
   for (const rel of [WORD_EN, WORD_CJK]) {
     assert.ok(source.includes(rel), `the test reads ${rel}`);
   }

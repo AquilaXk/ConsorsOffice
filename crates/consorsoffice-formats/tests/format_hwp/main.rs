@@ -1,0 +1,23 @@
+//! Hangul word processor format integration suites.
+//!
+//! One integration test binary for the domain (PD-715). Run with `cargo test -p consorsoffice-formats --test format_hwp`.
+
+#![allow(
+    dead_code,
+    reason = "merged integration test modules keep helpers unused by another suite"
+)]
+
+#[path = "../image_fixture/mod.rs"]
+mod image_fixture;
+#[path = "../pages_fixture/mod.rs"]
+mod pages_fixture;
+
+mod hwp_defaults_pd311;
+mod hwp_reader_boundary_pd269;
+mod hwpx_char_fx_pd379;
+mod hwpx_codec_pd247;
+mod hwpx_list_definitions;
+mod hwpx_pages_ppt_pd332;
+mod hwpx_table_in_run;
+mod legacy_writers;
+mod native_package_pd265;

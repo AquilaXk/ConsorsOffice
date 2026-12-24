@@ -633,7 +633,7 @@ fn a_pdf_goes_to_the_worker_step_and_its_png_is_checked_like_any_other() {
 
 /// The cards of the files in `CONSORSOFFICE_PREVIEW_SAMPLES` (a folder), as the start window asks
 /// for them: one after the other, the first one with the font database cold. PDFs are timed by
-/// `tests/pdf_preview.rs` (they need the worker binary). Run with
+/// `tests/desktop/pdf_preview.rs` (they need the worker binary). Run with
 /// `cargo test -p consorsoffice-desktop --release measure_cards -- --ignored --nocapture`; set
 /// `CONSORSOFFICE_PREVIEW_DUMP` to a folder to keep the pictures.
 #[test]

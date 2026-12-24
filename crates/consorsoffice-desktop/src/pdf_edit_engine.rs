@@ -93,7 +93,7 @@ impl PdfEngine for ChildEngine {
 }
 
 /// The reader and writer called directly, for the tests of everything above the process boundary
-/// (the process boundary has its own tests in `tests/pdf_isolation.rs`).
+/// (the process boundary has its own tests in `tests/desktop/pdf_isolation.rs`).
 #[cfg(test)]
 pub struct InProcessEngine {
     fonts: Arc<usvg::fontdb::Database>,

@@ -85,7 +85,7 @@ Node.js는 `.nvmrc`의 버전(지금 `22`)으로 고정하고 워크플로·공�
 ### 검증 명령 (CI `checks`·`verify`와 같은 목록)
 
 ```bash
-node scripts/check-prepush.mjs                   # 병합 뒤 push 전 게이트: 위생 가드 + 전체 Node 시험 + Quick Look --locked 메타데이터 + cargo check --workspace + CI와 같은 cargo clippy(--workspace --exclude consorsoffice-desktop --all-targets -D warnings) + CI Semgrep 규칙 + WebKit HWP 정렬 단계
+node scripts/check-prepush.mjs                   # 병합 뒤 push 전 게이트: 위생 가드 + 전체 Node 시험 + Quick Look --locked 메타데이터 + cargo check --workspace + CI와 같은 cargo clippy(--workspace --exclude consorsoffice-desktop --all-targets -D warnings) + CI Semgrep 규칙 + WebKit HWP 정렬 단계 + WebKit CI 회귀 단계
 git config core.hooksPath .githooks              # 선택: 위 게이트를 pre-push 훅으로 실행(저장소당 한 번)
 node scripts/check-repo-hygiene.mjs
 node scripts/check-security-local.mjs            # CI와 같은 npm audit(--audit-level=high) + Semgrep 검사 (--changed로 변경 파일만 빠르게 점검 가능)
@@ -101,7 +101,7 @@ cargo test -p consorsoffice-desktop
 ```
 
 - 위생 가드는 타 서비스·앱·오픈소스 이름, AI 흔적, 줄 수 상한, 수치 정합성(문서 숫자 동기화), XSS·CSP·셸 권한 계약을 검사합니다.
-- 커밋 메시지는 `node scripts/check-commit-messages.mjs <base> <head>`(전체 SHA)로 검사합니다. 제목은 한국어 한 줄이고 `[Feat]`·`[Fix]`·`[Test]`·`[Chore]`·`[Docs]` 접두사를 붙입니다.
+- 커밋 메시지는 `node scripts/check-commit-messages.mjs <base> <head>`(전체 SHA)로 검사합니다. 제목은 Conventional Commits 1.0.0 형식의 영어 명령형이고, 전환 기간에는 기존 `[Feat]`·`[Fix]`·`[Test]`·`[Chore]`·`[Docs]` 접두사의 한국어 제목도 허용합니다.
 - flake 판정: 같은 시험이 러너 부하로 한 번 실패하고 재실행에서 통과하면 flake로 보고 기록하지 않는다. 같은 시험이 두 번 막히면 재실행하지 말고 바로 원인을 고친다. 시험에는 벽시계(ms) 단언을 쓰지 않고 훑은 글자 수·호출 횟수·예산 소비 같은 결정적 지표로 단언하며, 성능 측정은 `scripts/bench-*.mjs`와 [performance.md](performance.md)에 남긴다.
 - 실제 WebKit DOM 시험(CI `webkit-dom`, PD-281·PD-469)은 `cargo build -p consorsoffice-app` 뒤 `mkdir -p .scratch/pw && npm install --prefix .scratch/pw --ignore-scripts playwright-core@1.56.1 && node .scratch/pw/node_modules/playwright-core/cli.js install webkit`으로 한 번 준비하고 `EO_PW_DIR=$PWD/.scratch/pw node scripts/webkit-dom/run.mjs`로 돌립니다(브라우저 위치는 `PLAYWRIGHT_BROWSERS_PATH`, 엔진 위치는 `EO_APP`, 분할 실행은 `EO_SHARD=1/4`처럼 지정). 일반 `node --test`에는 들어가지 않으며 브라우저가 없으면 실패합니다.
 - 컨트롤 갤러리 스크린샷 회귀는 같은 준비로 `EO_ONLY=gallery node scripts/webkit-dom/run.mjs <captureDir>`를 실행합니다. 기준 이미지 갱신은 의도한 컨트롤 모양 변경에서만 `EO_UPDATE_CONTROL_GALLERY=1 EO_ONLY=gallery ...`로 다시 만들고 두 테마 캡처를 확대해서 확인한 뒤 커밋합니다(`docs/design-system.md` 6-2).

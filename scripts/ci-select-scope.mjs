@@ -43,6 +43,7 @@ export const GUARD_TESTS = [
   "test-cargo-audit-report.mjs",
   "test-cargo-cache-key.mjs",
   "test-check-linux-glibc.mjs",
+  "test-check-prepush.mjs",
   "test-check-security-local.mjs",
   "test-ci-full-alert.mjs",
   "test-ci-select-scope.mjs",

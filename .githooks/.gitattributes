@@ -1,0 +1,2 @@
+# Hook scripts run through sh; keep LF on checkouts where core.autocrlf would add CRLF.
+* text eol=lf

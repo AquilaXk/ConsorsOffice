@@ -417,6 +417,7 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-verify-licenses.mjs",
   "scripts/i18n-locale-contract.mjs",
   "scripts/test-i18n-locale-contract.mjs",
+  "scripts/test-benchmark-config-contract.mjs",
 ];
 
 const IGNORED_DIRS = new Set([

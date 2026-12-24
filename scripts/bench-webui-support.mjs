@@ -14,6 +14,27 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Reads `--name value` pairs. Flags named in `booleanFlags` may appear without a value: they become
+ * `true` when the next token is missing or another `--` flag.
+ */
+export function parseArgs(argv, { booleanFlags = [] } = {}) {
+  const out = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (!arg.startsWith("--")) continue;
+    const key = arg.slice(2);
+    const next = argv[i + 1];
+    if (booleanFlags.includes(key) && (next === undefined || next.startsWith("--"))) {
+      out[key] = true;
+      continue;
+    }
+    out[key] = next;
+    i += 1;
+  }
+  return out;
+}
+
 /** Serves the UI directory and proxies the engine endpoint. `ui` overrides the directory (before/after runs). */
 export function startUiServer({ enginePort, port, ui = UI_DIR, inputs }) {
   const server = http.createServer((req, res) => {

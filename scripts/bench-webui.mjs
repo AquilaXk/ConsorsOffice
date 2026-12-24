@@ -5,16 +5,18 @@
 //        [--rows 100000 --cols 20] [--paras 10000] [--slides 300] [--port 18461] [--profile <n>] [--json out.json]
 //   --only numfmt: a 5,000 x 20 sheet whose cells all carry a number format (bench-webui-numfmt.mjs).
 //
-// Each row is one user action: wall time, then the browser's own counters for it (script, layout and style
-// recalculation time, layout and recalc counts), DOM nodes and JS heap afterwards. `ui` overrides the served
-// directory, so a before/after pair runs the same scenarios against two checkouts.
+// Each row is one user action: wall time (`wall`), the browser's main-thread busy time (`busy`), then its own
+// counters for it (script, layout and style recalculation time, layout and recalc counts), DOM nodes and JS
+// heap afterwards. `ui` overrides the served directory, so a before/after pair runs the same scenarios against
+// two checkouts.
 import fs from "node:fs";
 import path from "node:path";
-import { REPO, sleep, startEngine, startUiServer, startBrowser, measure } from "./bench-webui-support.mjs";
+import { REPO, sleep, startEngine, startUiServer, startBrowser, measure, parseArgs } from "./bench-webui-support.mjs";
 import { profile } from "./bench-webui-actions.mjs";
 import { makeWorkbook, documentContent, slidesContent, encodeWithEngine } from "./bench-webui-fixtures.mjs";
 
-const args = Object.fromEntries(process.argv.slice(2).reduce((acc, cur, i, all) => (cur.startsWith("--") ? [...acc, [cur.slice(2), all[i + 1]]] : acc), []));
+const args = parseArgs(process.argv.slice(2), { booleanFlags: ["profile"] });
+const PROFILE_LIMIT = args.profile === true ? 10 : Number(args.profile) || 10;
 const ENGINE_PORT = Number(args.port || 18461);
 const ROWS = Number(args.rows || 100000);
 const COLS = Number(args.cols || 20);
@@ -67,7 +69,7 @@ async function measureStep(cdp, step) {
   if (!args.profile) return measure(cdp, step);
   let value;
   const m = await measure(cdp, async () => {
-    lastProfile = await profile(cdp, async () => { value = await step(); }, Number(args.profile) || 10);
+    lastProfile = await profile(cdp, async () => { value = await step(); }, PROFILE_LIMIT);
     return value;
   });
   return m;

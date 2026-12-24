@@ -28,9 +28,17 @@
 |---|---|
 | 데스크톱 셸 경로(`#[ignore]` 시험) | `crates/consorsoffice-desktop/src/perf_bench.rs` |
 | 엔진 열기·저장·재계산(`#[ignore]`) | `crates/consorsoffice-app/src/perf_bench.rs` |
+| 엔진 큰 입력·시트 세션 사례(`#[ignore]`) | `crates/consorsoffice-app/src/perf_bench_ooxml.rs`, `crates/consorsoffice-app/src/perf_bench_sheet.rs` |
 | Quick Look 경로(`#[ignore]`) | `apps/quicklook/rust/src/bench_tests.rs` |
-| 실행기(N회, `time -l`, 중앙값) | `scripts/bench-run.mjs`, `scripts/bench-support.mjs` |
+| 실행기(N회, `time -l`, 중앙값·CPU·RSS·출력·단계) | `scripts/bench-run.mjs`, `scripts/bench-support.mjs` |
 | 프로파일(`sample` + 상위 함수) | `scripts/bench-profile.mjs` |
+| 엔진 두 빌드를 번갈아(최소·중앙값) | `scripts/bench-ab.mjs` |
+| 시트 UI 모듈(Node, `--base`로 전후 비교) | `scripts/bench-ui-paths.mjs` |
+| 문서 필드·책갈피·보드 조회(WebKit·Chromium) | `scripts/bench-ui-dom.mjs` |
+| WebUI 화면 경로(헤드리스 브라우저·실제 엔진) | `scripts/bench-webui.mjs`, `scripts/bench-webui-support.mjs`, `scripts/bench-webui-actions.mjs`, `scripts/bench-webui-fixtures.mjs`, `scripts/bench-webui-sheet.mjs`, `scripts/bench-webui-doc.mjs`, `scripts/bench-webui-common.mjs`, `scripts/bench-webui-numfmt.mjs` |
+| 시트 되돌리기 기록(시험용 DOM, Node) | `scripts/bench-sheet-undo.mjs` |
+| 스파크라인 스크롤 프레임(실제 WebKit) | `scripts/bench-sheet-sparklines.mjs` |
+| 셸 UI 번들·시작·상호작용(실제 WebKit) | `scripts/bench-shell-ui.mjs` |
 
 ```bash
 node scripts/checkout-rhwp.mjs                         # 샘플 문서
@@ -360,7 +368,7 @@ DOCX·ODT·HWPX 읽기는 이벤트마다 `String`을 만들고 이벤트 전체
 
 ### 4.7 WebUI 화면 경로 (시트·문서·슬라이드)
 
-엔진이 아닌 `crates/consorsoffice-app/ui`의 화면 비용이다. 하네스는 `scripts/bench-webui.mjs`다(헤드리스 브라우저와 실제 엔진 `--serve`, 입력은 CDP 이벤트). 한 줄이 사용자 동작 하나이고, 값은 브라우저가 알려 주는 주 스레드 점유 시간(`busy`), 화면까지 걸린 벽시계(`wall`), 레이아웃·스타일 재계산 횟수와 DOM 노드·JS 힙이다. `--profile`을 주면 동작마다 자기 시간이 큰 함수를 찍는다.
+엔진이 아닌 `crates/consorsoffice-app/ui`의 화면 비용이다. 하네스는 `scripts/bench-webui.mjs`다(헤드리스 브라우저와 실제 엔진 `--serve`, 입력은 CDP 이벤트). 한 줄이 사용자 동작 하나이고, 값은 브라우저가 알려 주는 주 스레드 점유 시간(`busy`), 화면까지 걸린 벽시계(`wall`), 스크립트·레이아웃·스타일 시간(`script`·`layout`·`style`)과 레이아웃·스타일 재계산 횟수, DOM 노드·JS 힙이다. `--profile`(뒤에 개수를 붙이면 그만큼)을 주면 동작마다 자기 시간이 큰 함수를 찍는다.
 
 ```bash
 node scripts/bench-webui.mjs --app <consorsoffice-app> --chrome <브라우저> --only sheet --rows 25000 --cols 20

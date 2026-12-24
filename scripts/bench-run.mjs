@@ -2,7 +2,7 @@
 /**
  * Runs the measurement harnesses behind docs/performance.md. Not part of CI: it builds three test
  * binaries in release mode and runs each case in a fresh process N times under `/usr/bin/time -l`
- * (macOS), then prints the median time and the median peak RSS per case.
+ * (macOS), then prints the median wall time, CPU time, peak RSS, output bytes and phases per case.
  *
  * Usage: node scripts/bench-run.mjs [--runs 5] [--suite hwp|synthetic|engine|docpdf|quicklook|all]
  *          [--work <dir>] [--json <file>] [--only <text in the case id>] [--docs <file,file>]
@@ -14,9 +14,10 @@
  *              in-repo `ref-repro` cases run without it.
  *
  * Needs the rhwp checkout (`node scripts/checkout-rhwp.mjs`) for the sample documents. Cases are
- * defined in crates/consorsoffice-desktop/src/perf_bench.rs, crates/consorsoffice-app/src/perf_bench.rs and
- * apps/quicklook/rust/src/bench_tests.rs. Run the quicklook suite with its own CARGO_TARGET_DIR
- * (that crate is a separate workspace).
+ * defined in crates/consorsoffice-desktop/src/perf_bench.rs,
+ * crates/consorsoffice-app/src/perf_bench.rs, crates/consorsoffice-app/src/perf_bench_ooxml.rs,
+ * crates/consorsoffice-app/src/perf_bench_sheet.rs and apps/quicklook/rust/src/bench_tests.rs.
+ * Run the quicklook suite with its own CARGO_TARGET_DIR (that crate is a separate workspace).
  */
 
 import fs from "node:fs";
@@ -227,6 +228,8 @@ function main() {
     // The sheet of 50,000 rows with its page setup (print area, repeated rows, manual page breaks) as the engine's own PDF.
     jobs.push(benchJob({ tool: "eo", binary: app, args, benchCase: "sheetpdf", input: "paged-50000", label: "쪽 설정 5만 행 PDF" }));
     for (const rows of ["1000", "10000", "50000"]) jobs.push(benchJob({ tool: "eo", binary: app, args, benchCase: "recalc", input: rows, label: `${rows}행` }));
+    // The sheet session cases: 5,000 and 100,000 rows of ten columns through `evaluate_sheet`.
+    for (const rows of ["5000", "100000"]) jobs.push(benchJob({ tool: "eo", binary: app, args, benchCase: "sheet", input: rows, label: `시트 세션 ${rows}행` }));
     jobs.push(benchJob({ tool: "eo", binary: app, args, benchCase: "layout", input: "100000", label: "100000회" }));
   }
 
@@ -242,6 +245,9 @@ function main() {
     for (const file of files) {
       for (const benchCase of ["doc_pdf_engine", "doc_pdf_shell"]) jobs.push(benchJob({ tool: "eo", binary: desktop, args, benchCase, input: file, label: path.basename(file) }));
     }
+    // The PDF editor's inspection and first-page card on the engine-generated PDF.
+    const pdf = path.join(generated, "doc-large.pdf");
+    for (const benchCase of ["pdf_inspect", "pdf_card"]) jobs.push(benchJob({ tool: "eo", binary: desktop, args, benchCase, input: pdf, label: path.basename(pdf) }));
   }
 
   const results = [];

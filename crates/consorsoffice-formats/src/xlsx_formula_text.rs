@@ -406,9 +406,9 @@ pub fn from_file_formula(text: &str) -> String {
             tokens.push(token);
             continue;
         };
-        if word.starts_with("_xlop.") {
+        if let Some(rest) = word.strip_prefix("_xlop.") {
             // An optional `LAMBDA` parameter is written `[x]` on the page.
-            let rest = word["_xlop.".len()..].to_string();
+            let rest = rest.to_string();
             tokens.extend([
                 Tok::Punct('['),
                 Tok::Word(Cow::Owned(rest)),

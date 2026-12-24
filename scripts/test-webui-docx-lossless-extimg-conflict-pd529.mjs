@@ -376,3 +376,31 @@ test("desktop bridge accepts conflict_saved outcome and reports conflict recover
   assert.ok(!fb.includes("/") && !fb.includes("\\"), "status feedback must never expose a filesystem path");
   assert.ok(shellCalls.some((c) => c.cmd === "save_document_file"));
 });
+
+test("untouched paragraph sourceXml carrier survives undo serialization and save collection (PD-710)", async () => {
+  const { document, host } = await createWebUiDom();
+  const openDoc = host.__CONSORSOFFICE_FILE_OPEN_DOC__;
+  const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+  const savePayload = host.__CONSORSOFFICE_SAVE_PAYLOAD__;
+
+  const raw =
+    "<w:p w14:paraId=\"11223344\" w:rsidR=\"00AA11BB\"><w:pPr><w:contextualSpacing/></w:pPr>" +
+    "<w:r><w:t>보존 문단</w:t></w:r></w:p>";
+  const specs = openDoc.buildEditorNodes([
+    { type: "paragraph", runs: [{ text: "보존 문단" }], sourceXml: raw, sourceFp: "0123456789ABCDEF" },
+  ]);
+  const editor = document.getElementById("doc-editor");
+  utils.restoreDomChildren(editor, specs, document);
+
+  const collected = savePayload.collectDocBlocks(editor, {});
+  assert.equal(collected.length, 1);
+  assert.equal(collected[0].sourceXml, raw);
+  assert.equal(collected[0].sourceFp, "0123456789abcdef");
+
+  const serialized = utils.serializeDomChildren(editor);
+  utils.restoreDomChildren(editor, serialized, document);
+  const afterUndo = savePayload.collectDocBlocks(editor, {});
+  assert.equal(afterUndo.length, 1);
+  assert.equal(afterUndo[0].sourceXml, raw);
+  assert.equal(afterUndo[0].sourceFp, "0123456789abcdef");
+});

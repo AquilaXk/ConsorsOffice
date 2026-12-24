@@ -29,6 +29,8 @@ mod convert_thmx;
 pub mod copilot;
 mod doc_compare_ipc;
 #[cfg(test)]
+mod docx_lossless_save_tests;
+#[cfg(test)]
 mod editor_merge_tests;
 mod eval_limit;
 #[cfg(test)]

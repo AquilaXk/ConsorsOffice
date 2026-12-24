@@ -54,20 +54,108 @@
     return text.replace(/\n$/u, "").split("\n").length;
   }
 
+  function measureBlock(block) {
+    const text = blockText(block);
+    const compact = text.replace(ALL_SPACES, "");
+    return {
+      text,
+      charsWithSpaces: Array.from(text.replace(/\n/gu, "")).length,
+      charsWithoutSpaces: Array.from(compact).length,
+      words: text.split(ALL_SPACES).filter(Boolean).length,
+    };
+  }
+
+  // A block's text-derived counts stay cached until a DOM mutation reaches it. The observer marks the
+  // containing block and its block ancestors dirty, so the next count recomputes only what changed.
+  const ROOT_CACHE = new WeakMap();
+
+  function blockAncestorOf(node, root) {
+    let el = node?.nodeType === 1 ? node : node?.parentElement;
+    while (el && el !== root) {
+      if (el.nodeType === 1 && el.matches?.(BLOCK_SELECTOR)) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  function markBlockAndAncestors(state, block, root) {
+    let cur = block;
+    while (cur && cur !== root) {
+      if (cur.nodeType === 1 && cur.matches?.(BLOCK_SELECTOR)) state.dirty.add(cur);
+      cur = cur.parentElement;
+    }
+  }
+
+  function invalidateRecord(state, record, root) {
+    if (record.target !== root) {
+      const block = blockAncestorOf(record.target, root);
+      if (block) markBlockAndAncestors(state, block, root);
+    }
+    if (record.type === "childList" && record.addedNodes?.length) {
+      for (const node of Array.from(record.addedNodes)) {
+        if (node.nodeType !== 1) continue;
+        if (node.matches?.(BLOCK_SELECTOR)) markBlockAndAncestors(state, node, root);
+        for (const child of Array.from(node.querySelectorAll?.(BLOCK_SELECTOR) || [])) markBlockAndAncestors(state, child, root);
+      }
+    }
+  }
+
+  function cacheFor(root) {
+    const existing = ROOT_CACHE.get(root);
+    if (existing) return existing;
+    if (typeof host.MutationObserver !== "function") return null;
+    const state = { entries: new WeakMap(), dirty: new Set(), observer: null };
+    state.observer = new host.MutationObserver((records) => {
+      for (const record of records) invalidateRecord(state, record, root);
+    });
+    // Only attributes that change the counted text or the in-scope check invalidate the cache.
+    state.observer.observe(root, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["class", "id", "data-eo-hf", "data-eo-comments", "data-eo-notes"],
+    });
+    ROOT_CACHE.set(root, state);
+    return state;
+  }
+
   function count(root, options = {}) {
     const stats = { words: 0, charsWithSpaces: 0, charsWithoutSpaces: 0, paragraphs: 0, lines: 0 };
     if (!root?.querySelectorAll) return stats;
     const includeNotes = options.includeNotes !== false;
-    for (const block of root.querySelectorAll(BLOCK_SELECTOR)) {
-      if (block.querySelector(BLOCK_SELECTOR) || !inScope(block, root, includeNotes)) continue;
-      const text = blockText(block);
-      const compact = text.replace(ALL_SPACES, "");
+    let cache = null;
+    if (root?.nodeType === 1) {
+      cache = cacheFor(root);
+      if (cache) {
+        const pending = cache.observer.takeRecords?.() || [];
+        for (const record of pending) invalidateRecord(cache, record, root);
+        if (cache.dirty.size > 0) {
+          for (const block of cache.dirty) cache.entries.delete(block);
+          cache.dirty.clear();
+        }
+      }
+    }
+    const allBlocks = Array.from(root.querySelectorAll(BLOCK_SELECTOR));
+    const blockSet = new Set(allBlocks);
+    const parentsWithBlocks = new Set();
+    for (const block of allBlocks) {
+      for (let cur = block.parentElement; cur && cur !== root; cur = cur.parentElement) {
+        if (blockSet.has(cur)) parentsWithBlocks.add(cur);
+      }
+    }
+    for (const block of allBlocks) {
+      if (parentsWithBlocks.has(block) || !inScope(block, root, includeNotes)) continue;
+      let metrics = cache?.entries.get(block);
+      if (!metrics) {
+        metrics = measureBlock(block);
+        cache?.entries.set(block, metrics);
+      }
       stats.paragraphs += 1;
-      stats.charsWithSpaces += Array.from(text.replace(/\n/gu, "")).length;
-      stats.charsWithoutSpaces += Array.from(compact).length;
-      const tokens = text.split(ALL_SPACES).filter(Boolean);
-      stats.words += tokens.length;
-      stats.lines += options.lines === false ? 0 : lineCount(block, text);
+      stats.charsWithSpaces += metrics.charsWithSpaces;
+      stats.charsWithoutSpaces += metrics.charsWithoutSpaces;
+      stats.words += metrics.words;
+      stats.lines += options.lines === false ? 0 : lineCount(block, metrics.text);
     }
     return stats;
   }

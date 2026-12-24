@@ -493,6 +493,20 @@
     }
 
     let smartStatsHooked = false;
+    let statsScheduled = false;
+
+    // Typing calls this instead of computing the two document scans on every key: one scheduled pass runs the
+    // latest statistics and status update after the burst.
+    function scheduleSmartStats() {
+      if (statsScheduled) return;
+      statsScheduled = true;
+      const run = () => {
+        statsScheduled = false;
+        computeSmartStats();
+      };
+      if (typeof host.requestAnimationFrame === "function") host.requestAnimationFrame(run);
+      else host.setTimeout(run, 0);
+    }
 
     function computeSmartStats() {
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
@@ -647,7 +661,7 @@
       describeDeliveryFailure, describeConversionSpec, describePdfHighlight,
       openToolDialog: chrome.openToolDialog,
       saveActiveModuleDocument,
-      computeSmartStats, renderPageStatus, applySmartDiagnoseDom, runSmartDiagnoseAction, runModuleSecurityAudit,
+      computeSmartStats, scheduleSmartStats, renderPageStatus, applySmartDiagnoseDom, runSmartDiagnoseAction, runModuleSecurityAudit,
       fetchSecurityAuditOutcome, applySecurityAuditDom, runSecurityAuditAction, runBenchmarkAction,
       setupStudioChromeControls: chrome.setupStudioChromeControls,
       bindDocOverwriteListener: chrome.bindDocOverwriteListener,

@@ -100,7 +100,7 @@
     getActiveModule: () => activeModule, getDocTab: (mod) => docTabStore[mod],
     captureWorkspaceSnapshot: ribbonHistory.captureWorkspaceSnapshot, pushRawUndoSnapshot: ribbonHistory.pushRawUndoSnapshot,
     getEpoch: ribbonHistory.getHistoryMutationEpoch, markDocStale: () => workspacePanels.markActiveDocTabStale(),
-    computeStats: () => workspacePanels.computeSmartStats(),
+    computeStats: () => workspacePanels.scheduleSmartStats(),
     selectionIsRange: () => { const r = host.getSelection?.()?.rangeCount ? host.getSelection().getRangeAt(0) : null; return Boolean(r && !r.collapsed && document.getElementById("doc-editor")?.contains(r.startContainer)); },
   });
   docRunsUi = host.__CONSORSOFFICE_CREATE_DOC_RUNS_UI__({

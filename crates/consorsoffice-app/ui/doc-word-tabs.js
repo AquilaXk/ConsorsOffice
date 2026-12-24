@@ -102,17 +102,23 @@
     return range.getBoundingClientRect().width;
   };
 
-  function layoutTabs(doc, p, defaultTwips) {
+  // Resets the widths of one paragraph's tab spans before the batch read phase; spans past the bound keep the
+  // plain tab of the editor.
+  function resetTabs(p) {
     const all = Array.from(p.querySelectorAll("." + TAB_CLASS));
-    if (all.length === 0 || typeof host.getComputedStyle !== "function") return;
-    // The tabs past the bound keep the plain tab of the editor.
+    if (all.length === 0 || typeof host.getComputedStyle !== "function") return null;
     const spans = all.slice(0, MAX_TABS_PER_PARAGRAPH);
     for (const span of all.slice(MAX_TABS_PER_PARAGRAPH)) {
       span.style.width = "";
       delete span.dataset.eoLeader;
     }
-    // Single-pass layout measurement: set width 0, measure stop positions & text widths, then apply computed widths.
     for (const span of spans) span.style.width = "0px";
+    return spans;
+  }
+
+  // Measures one prepared paragraph with reads only (computed style, boxes and ranges), so a batch of
+  // paragraphs can read after every reset and before every final width is written: one layout pass.
+  function measureTabs(doc, p, defaultTwips, spans) {
     const cs = host.getComputedStyle(p);
     const box = p.getBoundingClientRect();
     const widthPx = box.width - parseFloat(cs.paddingRight || "0");
@@ -125,7 +131,7 @@
       decimal: widthOfText(doc, span, spans[i + 1] ?? null, p, true, textNodes),
     }));
     let shift = 0;
-    const widths = measured.map((m) => {
+    return measured.map((m) => {
       const left = m.left + shift;
       const stop = stops.find((s) => s.pos > left + 0.5);
       const take = stop?.align === "right" ? m.text : stop?.align === "center" ? m.text / 2 : stop?.align === "decimal" ? m.decimal : 0;
@@ -133,10 +139,28 @@
       shift += width;
       return { width, leader: stop?.leader ?? "none" };
     });
+  }
+
+  function applyTabs(spans, widths) {
     spans.forEach((span, i) => {
       span.style.width = widths[i].width.toFixed(1) + "px";
       span.dataset.eoLeader = widths[i].leader;
     });
+  }
+
+  // Lays out the tab spans of a batch of paragraphs: reset all widths first, measure all paragraphs, then apply
+  // all computed widths. The per-paragraph pass forced one reflow for every dirty paragraph.
+  function layoutTabsBatch(doc, entries) {
+    const prepared = [];
+    for (const { p, defaultTwips } of entries) {
+      const spans = resetTabs(p);
+      if (spans) prepared.push({ p, defaultTwips, spans });
+    }
+    const measured = prepared.map(({ p, defaultTwips, spans }) => ({
+      spans,
+      widths: measureTabs(doc, p, defaultTwips, spans),
+    }));
+    for (const { spans, widths } of measured) applyTabs(spans, widths);
   }
 
   // The selection as the text nodes and offsets it holds: kept through the changes of the spans.
@@ -178,6 +202,7 @@
     const doc = editor.ownerDocument;
     const list = (paragraphs ?? Array.from(editor.querySelectorAll("[data-eo-tabs]"))).slice(0, MAX_PARAGRAPHS);
     const restore = keepSelection(doc);
+    const layouts = [];
     for (const p of list) {
       if (p.dataset.eoTabs === undefined) {
         for (const span of Array.from(p.querySelectorAll("." + TAB_CLASS))) {
@@ -188,8 +213,9 @@
         continue;
       }
       wrapTabs(doc, p);
-      layoutTabs(doc, p, defaultTwips(editor));
+      layouts.push({ p, defaultTwips: defaultTwips(editor) });
     }
+    layoutTabsBatch(doc, layouts);
     restore();
   }
 
@@ -296,10 +322,38 @@
     if (!editor || editor.dataset.eoTabsWatch === "1" || typeof host.MutationObserver !== "function") return;
     editor.dataset.eoTabsWatch = "1";
     let queued = false;
+    let allDirty = true;
+    const dirty = new Set();
+    const tabParagraphOf = (node) => {
+      let el = node?.nodeType === 1 ? node : node?.parentElement;
+      while (el && el !== editor) {
+        if (el.dataset && el.dataset.eoTabs !== undefined) return el;
+        el = el.parentElement;
+      }
+      return null;
+    };
+    const collectAdded = (record) => {
+      let found = false;
+      for (const node of Array.from(record.addedNodes || [])) {
+        if (node.nodeType !== 1) continue;
+        if (node.dataset?.eoTabs !== undefined) {
+          dirty.add(node);
+          found = true;
+        }
+        for (const p of Array.from(node.querySelectorAll?.("[data-eo-tabs]") || [])) {
+          dirty.add(p);
+          found = true;
+        }
+      }
+      return found;
+    };
     const run = () => {
       queued = false;
       observer.disconnect();
-      refresh(editor);
+      if (allDirty) refresh(editor);
+      else if (dirty.size > 0) refresh(editor, Array.from(dirty));
+      allDirty = false;
+      dirty.clear();
       observer.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-eo-tabs"] });
     };
     const schedule = () => {
@@ -308,12 +362,31 @@
       (host.requestAnimationFrame ?? ((fn) => host.setTimeout(fn, 16)))(run);
     };
     const observer = new host.MutationObserver((records) => {
-      if (records.some((r) => !(r.target.nodeType === 1 && r.target.classList?.contains(TAB_CLASS)))) schedule();
+      let need = false;
+      for (const record of records) {
+        if (record.target.nodeType === 1 && record.target.classList?.contains(TAB_CLASS)) continue;
+        need = true;
+        if (record.type === "attributes" && record.attributeName === "data-eo-tabs" && record.target.nodeType === 1) {
+          dirty.add(record.target);
+          continue;
+        }
+        const p = tabParagraphOf(record.target);
+        if (p) {
+          dirty.add(p);
+          continue;
+        }
+        if (record.type === "childList" && collectAdded(record)) continue;
+        allDirty = true;
+      }
+      if (need) schedule();
     });
     observer.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-eo-tabs"] });
     editor.addEventListener("input", (e) => {
       const p = (e.target.nodeType === 1 ? e.target : e.target.parentNode)?.closest?.("[data-eo-tabs]");
-      if (p) schedule();
+      if (p) {
+        dirty.add(p);
+        schedule();
+      }
     });
     schedule();
   }

@@ -183,6 +183,27 @@ mod tests {
         let mut tiny = good;
         tiny[6..8].copy_from_slice(&199u16.to_le_bytes());
         assert_eq!(WindowGeometry::decode(&tiny), None, "edge below minimum");
+        let mut short = good;
+        short[8..10].copy_from_slice(&199u16.to_le_bytes());
+        assert_eq!(WindowGeometry::decode(&short), None, "height below minimum");
+        for (width, height) in [(MIN_EDGE, MIN_EDGE), (u16::MAX, u16::MAX)] {
+            let edge = WindowGeometry {
+                width,
+                height,
+                ..SAMPLE
+            };
+            assert_eq!(
+                WindowGeometry::decode(&edge.encode()),
+                Some(edge),
+                "edges at the record limits round trip"
+            );
+        }
+        let extremes = WindowGeometry {
+            x: i32::MIN,
+            y: i32::MAX,
+            ..SAMPLE
+        };
+        assert_eq!(WindowGeometry::decode(&extremes.encode()), Some(extremes));
     }
 
     #[test]
@@ -191,6 +212,10 @@ mod tests {
         assert_eq!((g.width, g.height, g.x, g.y), (1280, 860, 10, -4));
         assert_eq!(
             WindowGeometry::from_logical((100.0, 860.0), (0.0, 0.0), false),
+            None
+        );
+        assert_eq!(
+            WindowGeometry::from_logical((800.0, 199.4), (0.0, 0.0), false),
             None
         );
         assert_eq!(
@@ -204,6 +229,25 @@ mod tests {
         assert_eq!(
             WindowGeometry::from_logical((800.0, 600.0), (1e12, 0.0), false),
             None
+        );
+        assert_eq!(
+            WindowGeometry::from_logical((f64::INFINITY, 600.0), (0.0, 0.0), false),
+            None
+        );
+        let min = WindowGeometry::from_logical((200.0, 200.0), (-0.4, 0.4), false).unwrap();
+        assert_eq!(
+            (min.width, min.height, min.x, min.y),
+            (MIN_EDGE, MIN_EDGE, 0, 0)
+        );
+        let max = WindowGeometry::from_logical(
+            (f64::from(u16::MAX), f64::from(u16::MAX)),
+            (f64::from(i32::MIN), f64::from(i32::MAX)),
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            (max.width, max.height, max.x, max.y, max.maximized),
+            (u16::MAX, u16::MAX, i32::MIN, i32::MAX, true)
         );
     }
 
@@ -228,6 +272,34 @@ mod tests {
         assert_eq!(SAMPLE.visible_origin(&[primary]), None, "monitor unplugged");
         let edge = WindowGeometry { x: 1850, ..SAMPLE };
         assert_eq!(edge.visible_origin(&[primary]), None, "grip off screen");
+        let inside = WindowGeometry {
+            x: -(VISIBLE_GRIP.0 - 1),
+            y: 0,
+            ..SAMPLE
+        };
+        assert_eq!(
+            inside.visible_origin(&[primary]),
+            None,
+            "the corner left of the monitor fails even when the grip is inside"
+        );
+        let just_inside = WindowGeometry {
+            x: 1920 - VISIBLE_GRIP.0 - 1,
+            y: 1080 - VISIBLE_GRIP.1 - 1,
+            ..SAMPLE
+        };
+        assert_eq!(
+            just_inside.visible_origin(&[primary]),
+            Some((1799.0, 1039.0))
+        );
+        let on_edge = WindowGeometry {
+            x: 1920 - VISIBLE_GRIP.0,
+            ..just_inside
+        };
+        assert_eq!(
+            on_edge.visible_origin(&[primary]),
+            None,
+            "the far monitor edge is exclusive for the grip"
+        );
         let far = WindowGeometry {
             x: i32::MAX,
             ..SAMPLE
@@ -289,6 +361,12 @@ mod tests {
         assert_eq!(WindowGeometry::load(&dir), Some(SAMPLE));
         fs::write(dir.join(FILE_NAME), b"garbage").unwrap();
         assert_eq!(WindowGeometry::load(&dir), None);
+        SAMPLE.save(&dir).unwrap();
+        assert_eq!(
+            WindowGeometry::load(&dir),
+            Some(SAMPLE),
+            "a valid save replaces a damaged record"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

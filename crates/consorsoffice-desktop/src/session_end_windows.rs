@@ -164,6 +164,10 @@ mod native {
             return false;
         };
         if !windows.has_unsaved_documents() {
+            // The shutdown passes on unanswered and tao ends the process in `WM_ENDSESSION`
+            // without window `Destroyed` or event-loop `Exit`, so write the remembered geometry
+            // here or the last move and resize of this run is lost.
+            windows.persist_geometry();
             return false;
         }
         // A carrier that no longer exists took its reason with it: the block must be made anew.

@@ -647,7 +647,11 @@ fn main() {
                 eprintln!("enterprise policy: {err}");
             }
             app.manage(shell_caller::ShellTokens::default());
-            app.manage(AppWindows::new(app_data_dir));
+            app.manage(if smoke_mode {
+                AppWindows::without_geometry(app_data_dir)
+            } else {
+                AppWindows::new(app_data_dir)
+            });
             app.manage(app_quit::AppQuit::default());
             app.manage(std::sync::Arc::new(pdf_job::PdfExports::default()));
             app.manage(std::sync::Arc::new(pdf_edit_job::PdfEdits::default()));

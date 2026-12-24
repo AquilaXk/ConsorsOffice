@@ -109,6 +109,24 @@ impl AppWindows {
         }
     }
 
+    /// A shell that never reads or writes the remembered geometry (`--smoke`): its windows must not
+    /// depend on an earlier launch and a run must not rewrite that launch's record.
+    pub fn without_geometry(recents_dir: Option<PathBuf>) -> Self {
+        let recents = recents_dir
+            .as_deref()
+            .map(RecentList::load)
+            .unwrap_or_default();
+        Self {
+            registry: Mutex::new(WindowRegistry::default()),
+            pending: Mutex::new(PendingOpenQueue::default()),
+            recents: Mutex::new(recents),
+            files: Mutex::new(TrackedFiles::default()),
+            geometry: Mutex::new(None),
+            recents_dir,
+            counter: AtomicU64::new(1),
+        }
+    }
+
     /// The document name `label` reports, "제목 없음" while it has none.
     pub fn shown_name(&self, label: &str) -> String {
         locked(&self.registry).shown_name(label)
@@ -305,13 +323,18 @@ pub fn arrange_rects(
 
 /// Converts a monitor work area from physical pixels at `scale` to logical pixels (PD-099).
 fn logical_work_area(position: (i32, i32), size: (u32, u32), scale: f64) -> Option<WorkArea> {
-    if scale <= 0.0 {
+    if !scale.is_finite() || scale <= 0.0 {
         return None;
     }
-    Some(WorkArea {
+    let area = WorkArea {
         origin: (f64::from(position.0) / scale, f64::from(position.1) / scale),
         size: (f64::from(size.0) / scale, f64::from(size.1) / scale),
-    })
+    };
+    (area.origin.0.is_finite()
+        && area.origin.1.is_finite()
+        && area.size.0.is_finite()
+        && area.size.1.is_finite())
+    .then_some(area)
 }
 
 fn work_area_of(monitor: &tauri::Monitor) -> Option<WorkArea> {

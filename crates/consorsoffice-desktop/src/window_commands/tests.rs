@@ -73,6 +73,18 @@ fn scaled_monitors_and_windows_share_logical_pixels_at_125_and_150_percent() {
     );
     assert_eq!(logical_work_area((0, 0), (1920, 1080), 0.0), None);
     assert_eq!(logical_work_area((0, 0), (1920, 1080), -1.25), None);
+    for bad_scale in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            logical_work_area((0, 0), (1920, 1080), bad_scale),
+            None,
+            "non-finite scale {bad_scale} fails closed"
+        );
+    }
+    assert_eq!(
+        logical_work_area((0, 0), (1920, 1080), f64::MIN_POSITIVE),
+        None,
+        "an underflowing scale cannot produce an infinite work area"
+    );
 
     // Physical window geometry recorded at 125% and 150% stays on its scaled monitor in logical pixels.
     let cases = [
@@ -675,6 +687,73 @@ fn persisting_writes_the_geometry_the_moves_recorded_and_needs_nothing_else() {
     assert_eq!(WindowGeometry::load(&dir), Some(moved));
     let _ = std::fs::remove_dir_all(&dir);
     AppWindows::new(None).persist_geometry();
+}
+
+#[test]
+fn the_smoke_shell_never_reads_or_writes_the_remembered_geometry() {
+    let dir = std::env::temp_dir().join(format!("eo-geometry-smoke-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let saved = WindowGeometry::from_logical((1200.0, 800.0), (140.0, 90.0), true).unwrap();
+    saved.save(&dir).unwrap();
+    let before = fs::read(dir.join("window-state.bin")).unwrap();
+    let smoke = AppWindows::without_geometry(Some(dir.clone()));
+    assert_eq!(*locked(&smoke.geometry), None, "nothing is read");
+    smoke.persist_geometry();
+    assert_eq!(
+        fs::read(dir.join("window-state.bin")).unwrap(),
+        before,
+        "the earlier record is not rewritten"
+    );
+    assert_eq!(
+        *locked(&AppWindows::new(Some(dir.clone())).geometry),
+        Some(saved)
+    );
+    let _ = fs::remove_dir_all(&dir);
+    smoke.persist_geometry();
+}
+
+#[test]
+fn session_end_and_smoke_paths_keep_geometry_state_consistent() {
+    let main = include_str!("../main.rs")
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap();
+    let manage = main
+        .split("app.manage(")
+        .find(|part| part.contains("AppWindows::"))
+        .expect("main manages AppWindows");
+    assert!(manage.contains("AppWindows::without_geometry(app_data_dir)"));
+    assert!(manage.contains("AppWindows::new(app_data_dir)"));
+    assert!(manage.contains("smoke_mode"));
+
+    let session_end = include_str!("../session_end_windows.rs")
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap();
+    let block = &session_end[session_end.find("fn block_session_end").unwrap()..];
+    let clean = &block[block.find("if !windows.has_unsaved_documents()").unwrap()..];
+    let clean = &clean[..clean.find("return false;").unwrap()];
+    assert!(
+        clean.contains("windows.persist_geometry();"),
+        "a clean Windows session end writes geometry before the process is ended"
+    );
+
+    let quit = include_str!("../app_quit.rs")
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap();
+    let reply = &quit[quit.find("fn reply_to_terminate").unwrap()..];
+    let reply = &reply[..reply.find("\n}\n").unwrap()];
+    let terminating = reply
+        .split("if terminate")
+        .nth(1)
+        .expect("the exit is guarded by terminate");
+    let persist = terminating
+        .find("persist_geometry()")
+        .expect("session end persists geometry");
+    let exit = terminating.find("app.exit(0)").expect("session end exits");
+    assert!(persist < exit, "geometry is written before the app exits");
+    assert!(terminating.contains("try_state::<crate::window_commands::AppWindows>()"));
 }
 
 #[test]

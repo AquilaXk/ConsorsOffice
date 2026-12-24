@@ -342,6 +342,9 @@ fn reply_to_terminate(app: &AppHandle, terminate: bool) {
     #[cfg(windows)]
     crate::session_end_windows::release_block();
     if terminate {
+        if let Some(windows) = app.try_state::<crate::window_commands::AppWindows>() {
+            windows.persist_geometry();
+        }
         app.exit(0);
     }
 }

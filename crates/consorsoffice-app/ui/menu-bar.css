@@ -196,6 +196,7 @@
   display: flex;
   align-items: center;
   padding: var(--menu-item-padding);
+  padding-right: var(--space-4);
   cursor: pointer;
   font-size: var(--font-size-base);
   color: var(--color-text);
@@ -215,9 +216,14 @@
 }
 
 .md-arrow {
-  flex-shrink: 0;
+  flex: 0 0 var(--chevron-slot);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--chevron-slot);
+  height: var(--chevron-slot);
   margin-left: auto;
-  padding-left: var(--space-8);
+  padding-left: 0;
   color: var(--color-text-secondary);
 }
 

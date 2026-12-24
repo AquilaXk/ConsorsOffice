@@ -623,15 +623,17 @@ input.sb-ls-select {
 }
 
 /* Drop-down and stepper indicators: one linear 24 viewBox chevron following `currentColor` in both themes.
-   The glyph is drawn at `--chevron-glyph-sm` (12px) inside a `--chevron-slot` (16px) box cell; no filled triangles. */
+   The glyph is drawn at `--chevron-glyph-sm` (12px) inside a `--chevron-slot` (16px) box cell; no filled triangles.
+   Combo boxes follow the reference control's stacked up/down chevron pair (PD-618): a 16px box with 1px stroke,
+   each chevron 7.7px wide and 4.2px tall, 2px apart (10.4px overall), centred in the same 16px arrow cell. */
 :root {
   --chevron-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9L12 15.5L18.5 9'/%3E%3C/svg%3E");
   --chevron-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 15L12 8.5L18.5 15'/%3E%3C/svg%3E");
   --chevron-right-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5.5L15.5 12L9 18.5'/%3E%3C/svg%3E");
+  --combo-caret-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.65 6.5L8 3.3L11.35 6.5'/%3E%3Cpath d='M4.65 9.5L8 12.7L11.35 9.5'/%3E%3C/svg%3E");
 }
 
-.eo-chevron,
-.custom-select-arrow::before {
+.eo-chevron {
   content: "";
   display: inline-block;
   flex: none;
@@ -640,6 +642,17 @@ input.sb-ls-select {
   background-color: currentColor;
   -webkit-mask: var(--chevron-down-mask) center / contain no-repeat;
   mask: var(--chevron-down-mask) center / contain no-repeat;
+}
+
+.custom-select-arrow::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: var(--combo-caret-size);
+  height: var(--combo-caret-size);
+  background-color: currentColor;
+  -webkit-mask: var(--combo-caret-mask) center / contain no-repeat;
+  mask: var(--combo-caret-mask) center / contain no-repeat;
 }
 
 .eo-chevron-up {

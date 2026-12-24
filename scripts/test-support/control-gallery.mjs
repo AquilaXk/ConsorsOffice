@@ -72,26 +72,54 @@ export const CONTROL_GALLERY_HTML = `<div id="${CONTROL_GALLERY_ID}" class="tool
         <div class="dialog-section eo-control-gallery-section" data-gallery-section="caret">
           <div class="dialog-section-title">리본 캐럿</div>
           <div class="dialog-row">
-            <button id="gallery-caret-btn" type="button" class="eo-ribbon-btn" aria-label="드롭다운 메뉴">
-              <span class="eo-ribbon-btn-label">드롭다운</span>
-              <span class="eo-ribbon-btn-caret"><span class="eo-chevron" aria-hidden="true"></span></span>
-            </button>
-            <button id="gallery-caret-btn-2" type="button" class="eo-ribbon-btn" aria-label="굵게">
-              <span class="eo-ribbon-btn-label">굵게</span>
-              <span class="eo-ribbon-caret"><span class="eo-chevron" aria-hidden="true"></span></span>
-            </button>
-            <span class="eo-home-inline-caret"><span class="eo-chevron" aria-hidden="true"></span></span>
+            <div class="eo-ribbon-tab-group" role="group" aria-label="리본 캐럿">
+              <div class="eo-ribbon-tab-group-row">
+                <button id="gallery-caret-btn" type="button" class="eo-ribbon-btn" aria-label="기호">
+                  <span class="eo-ribbon-btn-icon" data-icon="symbols" aria-hidden="true"></span>
+                  <span class="eo-ribbon-btn-label">기호</span>
+                  <span class="eo-ribbon-btn-caret" aria-hidden="true"><span class="eo-chevron"></span></span>
+                </button>
+                <button id="gallery-caret-btn-2" type="button" class="eo-home-btn" aria-label="삽입">
+                  <span class="eo-ribbon-btn-icon eo-home-btn-icon" data-icon="cell-insert" aria-hidden="true"></span>
+                  <span class="eo-home-btn-label">삽입</span>
+                  <span class="eo-ribbon-caret" aria-hidden="true"><span class="eo-chevron"></span></span>
+                </button>
+                <button id="gallery-caret-btn-3" type="button" class="eo-ribbon-btn eo-ribbon-btn-multiline" aria-label="페이지 번호">
+                  <span class="eo-ribbon-btn-icon" data-icon="hash" aria-hidden="true"></span>
+                  <span class="eo-ribbon-btn-label">페이지
+번호</span>
+                  <span class="eo-ribbon-btn-caret" aria-hidden="true"><span class="eo-chevron"></span></span>
+                </button>
+                <button id="gallery-caret-btn-4" type="button" class="eo-home-btn eo-home-btn-multiline" aria-label="조건부 서식">
+                  <span class="eo-ribbon-btn-icon eo-home-btn-icon" data-icon="conditional-format" aria-hidden="true"></span>
+                  <span class="eo-home-btn-label">조건부
+서식</span>
+                  <span class="eo-ribbon-caret" aria-hidden="true"><span class="eo-chevron"></span></span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
         <div class="dialog-section eo-control-gallery-section" data-gallery-section="menu">
           <div class="dialog-section-title">메뉴</div>
-          <button id="gallery-menu-trigger" type="button" class="menu-title" role="menuitem" aria-haspopup="menu" aria-expanded="true" aria-controls="gallery-menu" aria-label="보기 메뉴">보기</button>
-          <div id="gallery-menu" class="context-menu" role="menu" aria-label="보기 메뉴">
-            <button type="button" class="md-item" role="menuitem" tabindex="-1"><span class="md-label">열기…</span><span class="md-shortcut">Ctrl+O</span></button>
-            <button type="button" class="md-item" role="menuitem" tabindex="-1"><span class="md-label">저장</span><span class="md-shortcut">Ctrl+S</span></button>
-            <div class="md-sep" role="separator"></div>
-            <button type="button" class="md-item" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="md-label">밝게</span></button>
-            <button type="button" class="md-item" role="menuitem" aria-disabled="true" tabindex="-1"><span class="md-label">인쇄</span><span class="md-shortcut">Ctrl+P</span></button>
+          <div class="menu-item open eo-control-gallery-menu-item">
+            <button id="gallery-menu-trigger" type="button" class="menu-title" role="menuitem" aria-haspopup="menu" aria-expanded="true" aria-controls="gallery-menu" aria-label="보기 메뉴">보기</button>
+            <div id="gallery-menu" class="menu-dropdown" role="menu" aria-label="보기 메뉴">
+              <div class="md-item" role="menuitem" tabindex="-1"><span class="md-label">문서 개요…</span></div>
+              <div class="md-sep" role="separator"></div>
+              <div class="md-sub" role="menuitem" aria-haspopup="menu" aria-expanded="true" data-opening="1" tabindex="-1">
+                <span class="md-label">테마</span>
+                <span class="md-arrow md-caret" data-icon="chevron-right" aria-hidden="true"></span>
+                <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="테마">
+                  <button type="button" class="md-item" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="md-label">시스템 설정</span></button>
+                  <button type="button" class="md-item" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="md-label">밝게</span></button>
+                  <button type="button" class="md-item" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="md-label">어둡게</span></button>
+                </div>
+              </div>
+              <div class="md-item" role="menuitem" tabindex="-1"><span class="md-label">밝게/어둡게 전환</span><span class="md-shortcut">Ctrl+Alt+D</span></div>
+              <div class="md-sep" role="separator"></div>
+              <div class="md-item" role="menuitem" aria-disabled="true" tabindex="-1"><span class="md-label">인쇄</span><span class="md-shortcut">Ctrl+P</span></div>
+            </div>
           </div>
         </div>
       </div>
@@ -116,16 +144,21 @@ export function layoutControlGallery(target) {
   for (const section of root.querySelectorAll(".eo-control-gallery-section")) {
     section.style.cssText = "margin:0;padding:var(--space-4) var(--space-5);border:1px solid var(--ui-border-light);border-radius:var(--radius-sm);background:var(--ui-surface);min-width:0;";
   }
-  for (const button of root.querySelectorAll(".eo-ribbon-btn")) {
-    button.style.cssText = "height:32px;min-width:88px;padding:2px 12px;gap:2px;";
+  for (const group of root.querySelectorAll(".eo-control-gallery-section .eo-ribbon-tab-group")) {
+    group.style.cssText = "padding:0;border:0;";
+  }
+  for (const row of root.querySelectorAll(".eo-control-gallery-section .eo-ribbon-tab-group-row")) {
+    row.style.cssText = "height:auto;align-items:center;gap:var(--space-2);";
   }
   for (const frame of root.querySelectorAll(".eo-stepper")) {
     frame.style.width = "var(--control-unit-width)";
   }
   const comboSection = root.querySelector('[data-gallery-section="combo"]');
   if (comboSection) comboSection.style.paddingBottom = "calc(var(--control-height-sm) * 4)";
+  const menuItem = root.querySelector(".eo-control-gallery-menu-item");
+  if (menuItem) menuItem.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;height:auto;position:relative;gap:0;";
   const menu = document.getElementById("gallery-menu");
-  if (menu) menu.style.cssText = "position:static;width:220px;min-width:0;box-shadow:var(--shadow-light);";
+  if (menu) menu.style.cssText = "position:static;width:220px;min-width:0;max-height:none;overflow:visible;box-shadow:var(--shadow-light);";
   const openSelect = document.getElementById("gallery-combo-open");
   globalThis.__CONSORSOFFICE_CUSTOM_SELECT__?.openCustomSelect?.(openSelect);
   return root;
@@ -147,4 +180,75 @@ export function enhanceControlGallery(host, document) {
   host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(document);
   host.__CONSORSOFFICE_NUMBER_STEPPER__?.enhanceNumberFields?.(document);
   host.__CONSORSOFFICE_COLOR_PICKER__?.enhanceDialogColorPickers?.(document);
+  host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document);
+}
+
+/** The one linear chevron-right path of ui/icons.js and the shared masks (PD-778). */
+export const CHEVRON_RIGHT_PATH = "M9 5.5L15.5 12L9 18.5";
+
+/**
+ * Component check of the gallery markup: each ribbon split button has its icon slot, label and caret
+ * chevron, and each `.md-sub` has a direct `.md-arrow` holding the common linear chevron-right icon.
+ */
+export function galleryStructureViolations(root) {
+  const out = [];
+  if (!root || typeof root.querySelectorAll !== "function") return ["gallery root is missing"];
+  for (const button of root.querySelectorAll(".eo-ribbon-btn, .eo-home-btn")) {
+    const id = button.id || button.getAttribute("aria-label") || "ribbon button";
+    const icon = button.querySelector(":scope > .eo-ribbon-btn-icon, :scope > .eo-home-btn-icon");
+    const label = button.querySelector(":scope > .eo-ribbon-btn-label, :scope > .eo-home-btn-label");
+    const caret = button.querySelector(":scope > .eo-ribbon-btn-caret, :scope > .eo-ribbon-caret");
+    if (!icon) out.push(`${id}: missing icon slot`);
+    if (!label) out.push(`${id}: missing label`);
+    if (!caret || !caret.querySelector(".eo-chevron")) out.push(`${id}: missing caret chevron`);
+  }
+  for (const sub of root.querySelectorAll(".md-sub")) {
+    const name = sub.querySelector(":scope > .md-label")?.textContent?.trim() || "submenu";
+    const arrow = sub.querySelector(":scope > .md-arrow");
+    if (!arrow) {
+      out.push(`${name}: missing .md-arrow`);
+      continue;
+    }
+    const paths = [...arrow.querySelectorAll("svg path")].map((path) => path.getAttribute("d"));
+    if (paths.length !== 1 || paths[0] !== CHEVRON_RIGHT_PATH) out.push(`${name}: arrow path is not the common chevron-right`);
+  }
+  return out;
+}
+
+/**
+ * Component check of the ribbon split-button caret geometry (PD-778): the caret sits centred right under
+ * its label, `gapPx` below the label bottom and inside the button. Each item is
+ * `{ id, button:{left,right,bottom}, label:{cx,bottom}, caret:{top,bottom,left,right,cx} }`.
+ */
+export function caretGapViolations(items, gapPx, tolerance = 0.5) {
+  const out = [];
+  for (const item of items) {
+    const { id, button, label, caret } = item;
+    const gap = caret.top - label.bottom;
+    if (Math.abs(gap - gapPx) > tolerance) out.push(`${id}: caret gap ${gap.toFixed(2)}px, expected ${gapPx}px`);
+    if (Math.abs(caret.cx - label.cx) > tolerance) out.push(`${id}: caret centre ${caret.cx.toFixed(2)}px, label centre ${label.cx.toFixed(2)}px`);
+    if (caret.left < button.left - tolerance || caret.right > button.right + tolerance) out.push(`${id}: caret outside button horizontally`);
+    if (caret.bottom > button.bottom + tolerance) out.push(`${id}: caret below button bottom`);
+  }
+  return out;
+}
+
+/**
+ * Component check of a menu submenu arrow (PD-778): the common linear chevron-right path, a fixed
+ * `slotPx` square slot at the right end (inside the item's right padding), vertically centred. Each item is
+ * `{ id, paths, arrow:{width,height,centerY,right}, sub:{centerY,right,paddingRight} }`.
+ */
+export function menuArrowGeometryViolations(items, { slotPx, path = CHEVRON_RIGHT_PATH, tolerance = 0.5 }) {
+  const out = [];
+  for (const item of items) {
+    const { id, paths, arrow, sub } = item;
+    if (paths.length !== 1 || paths[0] !== path) out.push(`${id}: arrow path ${JSON.stringify(paths)} is not the common chevron-right`);
+    if (Math.abs(arrow.width - slotPx) > tolerance || Math.abs(arrow.height - slotPx) > tolerance) {
+      out.push(`${id}: arrow slot ${arrow.width.toFixed(2)}x${arrow.height.toFixed(2)}px, expected ${slotPx}x${slotPx}px`);
+    }
+    if (Math.abs(arrow.centerY - sub.centerY) > tolerance) out.push(`${id}: arrow centre y ${arrow.centerY.toFixed(2)}px, submenu item centre y ${sub.centerY.toFixed(2)}px`);
+    const rightGap = sub.right - arrow.right;
+    if (Math.abs(rightGap - sub.paddingRight) > tolerance) out.push(`${id}: arrow right gap ${rightGap.toFixed(2)}px, expected padding ${sub.paddingRight.toFixed(2)}px`);
+  }
+  return out;
 }

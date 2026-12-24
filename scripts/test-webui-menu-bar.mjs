@@ -357,3 +357,27 @@ test("menu and toolbar labels name what their command does", async () => {
     assert.ok(!named.some((text) => text.includes(promised)), `${promised} is not a feature of the app`);
   }
 });
+
+test("every rendered menu submenu carries the common chevron-right arrow in its fixed slot", async () => {
+  const chevronRight = "M9 5.5L15.5 12L9 18.5";
+  const assertArrows = (root, what, expected) => {
+    const subs = [...root.querySelectorAll(".md-sub")];
+    if (expected !== undefined) assert.equal(subs.length, expected, `${what}: submenu count`);
+    for (const sub of subs) {
+      const label = sub.querySelector(":scope > .md-label")?.textContent || "";
+      const arrow = sub.querySelector(":scope > .md-arrow");
+      assert.ok(arrow, `${what}: ${label} has a direct .md-arrow`);
+      assert.equal(arrow.dataset.icon, "chevron-right", `${what}: ${label} names chevron-right`);
+      const paths = [...arrow.querySelectorAll("svg path")].map((path) => path.getAttribute("d"));
+      assert.deepEqual(paths, [chevronRight], `${what}: ${label} draws the common linear chevron-right`);
+    }
+  };
+  const doc = await openModule("DOC");
+  assertArrows(doc.document, "static menus", 98);
+  const editor = doc.document.getElementById("doc-editor");
+  editor.dispatchEvent({ type: "contextmenu", target: editor, clientX: 20, clientY: 20, button: 2 });
+  await flushAsyncTurns(8);
+  assertArrows(doc.document.getElementById("doc-context-menu"), "DOC context menu", 2);
+  const sheet = await openModule("SHEET");
+  assertArrows(sheet.document.getElementById("sheet-fn-library-menu"), "SHEET function library", 8);
+});

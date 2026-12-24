@@ -872,6 +872,26 @@ class MiniElement extends MiniNode {
     return false;
   }
 
+  compareDocumentPosition(other) {
+    if (this === other) return 0;
+    let root = this;
+    while (root.parentNode) root = root.parentNode;
+    let otherRoot = other;
+    while (otherRoot?.parentNode) otherRoot = otherRoot.parentNode;
+    if (root !== otherRoot) return 1;
+    if (this.contains(other)) return 16 | 4;
+    if (other.contains(this)) return 8 | 2;
+    const order = [];
+    const walk = (node) => {
+      order.push(node);
+      for (const child of node.childNodes || []) walk(child);
+    };
+    walk(root);
+    const mine = order.indexOf(this);
+    const theirs = order.indexOf(other);
+    return mine < theirs ? 4 : 2;
+  }
+
   matches(sel) {
     return matchesSelectorList(this, sel, this);
   }

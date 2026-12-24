@@ -983,6 +983,13 @@ test("dynamic date operators map cleanly in the dialog, send today serial and wo
   assert.deepEqual(directPicks.at(-1), ["yearToDate", "연초부터 현재까지"]);
   const periodSub = dateMenu.querySelector(":scope > .md-sub");
   assert.equal(periodSub.querySelector(":scope > .md-label").textContent, "기간 내 모든 날짜");
+  const periodArrow = periodSub.querySelector(":scope > .md-arrow");
+  assert.ok(periodArrow, "기간 내 모든 날짜 keeps its own chevron-right arrow");
+  assert.equal(periodArrow.dataset.icon, "chevron-right");
+  assert.equal(periodArrow.querySelector("svg path")?.getAttribute("d"), "M9 5.5L15.5 12L9 18.5");
+  const dateArrow = dateSub.querySelector(":scope > .md-arrow");
+  assert.ok(dateArrow, "날짜 필터 keeps its chevron-right arrow");
+  assert.equal(dateArrow.querySelector("svg path")?.getAttribute("d"), "M9 5.5L15.5 12L9 18.5");
   const periodPicks = [...periodSub.querySelectorAll("[data-date-pick]")].map((el) => [el.dataset.datePick, el.textContent]);
   assert.equal(periodPicks.length, 16);
   assert.deepEqual(periodPicks[0], ["Q1", "1분기"]);

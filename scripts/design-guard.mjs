@@ -3,7 +3,7 @@
 // control classes and text-glyph arrows out. Rules that the tree already breaks are listed in design-guard-known.mjs and the
 // lists may only shrink.
 
-import { readTokenMap, resolveToken, tokenSizes } from "./design-tokens.mjs";
+import { readTokenMap, resolveToken, tokenPx, tokenSizes } from "./design-tokens.mjs";
 
 const SIZE_PROPS = /^(height|min-height|font-size|line-height|gap|row-gap|column-gap|font|padding(-top|-right|-bottom|-left|-inline|-block)?(-start|-end)?)$/;
 const LITERAL_PX = /(?<![\w.-])(?:\d+\.?\d*|\.\d+)px\b/g;
@@ -500,4 +500,291 @@ export function caretOffsetViolations(css) {
     }
   }
   return [...found].map(([selector, properties]) => ({ selector, key: selectorKey(selector), properties: [...properties].sort(byName) }));
+}
+
+const RIBBON_CARET_CLASSES = new Set(["eo-ribbon-caret", "eo-ribbon-btn-caret"]);
+const RIBBON_CARET_PLACEMENT = new Set([
+  "position", "top", "right", "bottom", "left", "inset", "inset-inline-start", "inset-inline-end",
+  "margin", "margin-top", "margin-left", "transform", "scale", "align-self",
+]);
+const ZERO_OR_AUTO = /^(?:auto|0|0px)$/;
+const CARET_GAP_TOKEN = "var(--ribbon-caret-gap)";
+
+function classesOfCompound(compound) {
+  return [...compound.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
+}
+
+function effectiveRowGap(css, selectorClass) {
+  let rowGap;
+  for (const { selector, declarations } of styleRules(css)) {
+    const exact = splitTop(selector, ",").some((part) => part.trim() === selectorClass);
+    if (!exact) continue;
+    for (const [name, value] of declarations) {
+      if (name === "gap") rowGap = splitTop(value, " ")[0]?.trim() || value;
+      else if (name === "row-gap") rowGap = value;
+    }
+  }
+  return rowGap;
+}
+
+/**
+ * Ribbon split-button caret gap deviations (PD-778): stacked carets under `.eo-ribbon-btn` or `.eo-home-btn`
+ * keep `margin-top: var(--ribbon-caret-gap)` and centre alignment; inline carets stay in flow with no vertical
+ * offset; the tall buttons keep flex gap 0 so the token is the exact distance from text/icon bottom to caret top.
+ * Returns `{ selector, key, properties }` per offending selector in `css`.
+ */
+export function ribbonCaretGapViolations(css) {
+  const found = new Map();
+  const note = (selector, property) => found.set(selector, new Set([...(found.get(selector) ?? []), property]));
+  const marginTop = (declarations) => {
+    const map = new Map(declarations);
+    if (map.has("margin-top")) return map.get("margin-top");
+    if (map.has("margin")) return splitTop(map.get("margin"), " ")[0]?.trim() ?? "";
+    return undefined;
+  };
+  for (const { selector, declarations } of styleRules(css)) {
+    for (const rawPart of splitTop(selector, ",")) {
+      const part = rawPart.trim();
+      if (!part) continue;
+      const target = selectorTargetCompound(part);
+      const targets = classesOfCompound(target);
+      if (!targets.some((name) => RIBBON_CARET_CLASSES.has(name))) continue;
+      if (!declarations.some(([name]) => RIBBON_CARET_PLACEMENT.has(name))) continue;
+      const rowVariant = /data-toolbar-labels\s*=\s*["']hidden["']/.test(part);
+      const stacked = !rowVariant && /\.(?:eo-ribbon-btn|eo-home-btn)(?![\w-])/.test(part);
+      const map = new Map(declarations);
+      if (stacked) {
+        if (map.has("position") && map.get("position") !== "static") note(part, "position");
+        for (const [name, value] of declarations) {
+          if (["top", "right", "bottom", "left", "inset", "inset-inline-start", "inset-inline-end"].includes(name) && !ZERO_OR_AUTO.test(value)) note(part, name);
+          if ((name === "transform" || name === "scale") && value !== "none" && value !== "1" && value !== "scale(1)") note(part, name);
+        }
+        if (map.has("align-self") && map.get("align-self") !== "center") note(part, "align-self");
+        if (marginTop(declarations) !== CARET_GAP_TOKEN) note(part, "margin-top");
+      } else {
+        if (map.has("position") && map.get("position") !== "static") note(part, "position");
+        for (const [name, value] of declarations) {
+          if (["top", "right", "bottom", "left", "inset", "inset-inline-start", "inset-inline-end"].includes(name) && !ZERO_OR_AUTO.test(value)) note(part, name);
+          if ((name === "transform" || name === "scale") && value !== "none" && value !== "1" && value !== "scale(1)") note(part, name);
+        }
+        const top = marginTop(declarations);
+        if (top !== undefined && !ZERO_OR_AUTO.test(top)) note(part, "margin-top");
+      }
+    }
+  }
+  for (const button of [".eo-ribbon-btn", ".eo-home-btn"]) {
+    const definesButton = styleRules(css).some(({ selector }) => splitTop(selector, ",").some((part) => part.trim() === button));
+    if (!definesButton) continue;
+    const rowGap = effectiveRowGap(css, button);
+    if (rowGap !== "0" && rowGap !== "0px") note(button, "gap");
+  }
+  return [...found].map(([selector, properties]) => ({ selector, key: selectorKey(selector), properties: [...properties].sort(byName) }));
+}
+
+const normalizeSelector = (part) => part.trim().replaceAll(/\s+/g, " ");
+
+/** Last value of `property` among rules whose selector list contains `wanted` exactly. */
+function declaredValue(css, wanted, property) {
+  const target = normalizeSelector(wanted);
+  let last;
+  for (const rule of styleRules(css)) {
+    if (!splitTop(rule.selector, ",").some((part) => normalizeSelector(part) === target)) continue;
+    for (const [name, value] of rule.declarations) if (name === property) last = value.trim();
+  }
+  return last;
+}
+
+const tokenOrPx = (tokens, value) => {
+  if (value === undefined) return undefined;
+  const text = value.trim();
+  const ref = /^var\(\s*(--[a-z0-9-]+)\s*\)$/.exec(text);
+  if (ref) return tokenPx(tokens, ref[1]);
+  const px = /^(-?[\d.]+)px$/.exec(text);
+  return px ? Number(px[1]) : undefined;
+};
+
+function ribbonPaddingY(css, selector, tokens) {
+  const topDecl = declaredValue(css, selector, "padding-top");
+  const bottomDecl = declaredValue(css, selector, "padding-bottom");
+  let top = topDecl;
+  let bottom = bottomDecl;
+  if (top === undefined || bottom === undefined) {
+    const shorthand = declaredValue(css, selector, "padding");
+    if (shorthand !== undefined) {
+      const parts = splitTop(shorthand, " ").filter(Boolean);
+      const topPart = parts[0];
+      const bottomPart = parts.length === 1 ? parts[0] : parts.length === 2 ? parts[0] : parts[2];
+      if (top === undefined) top = topPart;
+      if (bottom === undefined) bottom = bottomPart;
+    }
+  }
+  return [tokenOrPx(tokens, top), tokenOrPx(tokens, bottom)];
+}
+
+function ribbonBorderPx(css, selector, tokens) {
+  for (const property of ["border-top-width", "border-width", "border"]) {
+    const value = declaredValue(css, selector, property);
+    if (value === undefined) continue;
+    const px = tokenOrPx(tokens, splitTop(value, " ").filter(Boolean)[0]);
+    if (px !== undefined) return px;
+  }
+  return undefined;
+}
+
+const RIBBON_MULTILINE_RULES = Object.freeze([
+  [".eo-ribbon-btn.eo-ribbon-btn-multiline .eo-ribbon-btn-icon .eo-icon", "width", "--ribbon-btn-multiline-icon-size"],
+  [".eo-ribbon-btn.eo-ribbon-btn-multiline .eo-ribbon-btn-icon .eo-icon", "height", "--ribbon-btn-multiline-icon-size"],
+  [".eo-ribbon-btn.eo-ribbon-btn-multiline .eo-ribbon-btn-label", "line-height", "--ribbon-btn-multiline-label-line-height"],
+  [".eo-home-btn.eo-home-btn-multiline .eo-home-btn-icon .eo-icon", "width", "--ribbon-btn-multiline-icon-size"],
+  [".eo-home-btn.eo-home-btn-multiline .eo-home-btn-icon .eo-icon", "height", "--ribbon-btn-multiline-icon-size"],
+  [".eo-home-btn.eo-home-btn-multiline .eo-home-btn-label", "line-height", "--ribbon-btn-multiline-label-line-height"],
+]);
+
+/**
+ * Ribbon two-line big buttons fit inside the shared big-button height (PD-778): the multiline icon size and label
+ * line-height tokens, together with the 2px icon/label gap, 2px caret gap and 12px caret glyph, fit the 74px button's
+ * content box for two label lines without shrinking the caret or clipping the label. The rules must use those tokens.
+ * Returns missing/mismatched rule entries and fit violations with the content overflow and below-button overflow in px.
+ */
+export function ribbonMultilineFitViolations(css, tokensCss) {
+  const tokens = typeof tokensCss === "string" ? readTokenMap(tokensCss) : tokensCss;
+  const out = [];
+  for (const [selector, property, token] of RIBBON_MULTILINE_RULES) {
+    const expected = `var(${token})`;
+    const actual = declaredValue(css, selector, property);
+    if (actual !== expected) out.push({ selector, property, expected, actual: actual ?? "unset" });
+  }
+  const caretGap = tokenPx(tokens, "--ribbon-caret-gap");
+  const glyph = tokenPx(tokens, "--chevron-glyph-sm");
+  for (const [base, multiline] of [
+    [".eo-ribbon-btn", ".eo-ribbon-btn.eo-ribbon-btn-multiline"],
+    [".eo-home-btn", ".eo-home-btn.eo-home-btn-multiline"],
+  ]) {
+    const height = tokenOrPx(tokens, declaredValue(css, base, "height"));
+    const [padTop, padBottom] = ribbonPaddingY(css, base, tokens);
+    const border = ribbonBorderPx(css, base, tokens);
+    const gap = tokenOrPx(tokens, declaredValue(css, `${base} > ${base}-icon + ${base}-label`, "margin-top"));
+    const iconSize = tokenOrPx(tokens, declaredValue(css, `${multiline} .${base.slice(1)}-icon .eo-icon`, "width"));
+    const lineHeight = tokenOrPx(tokens, declaredValue(css, `${multiline} .${base.slice(1)}-label`, "line-height"));
+    const values = { height, padTop, padBottom, border, gap, iconSize, lineHeight, caretGap, glyph };
+    const missing = Object.entries(values).filter(([, value]) => value === undefined).map(([name]) => name);
+    if (missing.length > 0) {
+      out.push({ selector: multiline, property: "fit", expected: "resolved button geometry", actual: `missing ${missing.join(", ")}` });
+      continue;
+    }
+    const content = height - 2 * border - padTop - padBottom;
+    const children = iconSize + gap + 2 * lineHeight + caretGap + glyph;
+    const overflow = children - content;
+    if (overflow > 0) {
+      out.push({
+        selector: multiline,
+        property: "fit",
+        expected: `two-line children <= ${content}px content height`,
+        actual: `${children}px children`,
+        overflowPx: overflow,
+        belowButtonPx: Math.max(0, border + padTop + children - height),
+      });
+    }
+  }
+  return out;
+}
+
+const HTML_VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+const CHEVRON_RIGHT_DATA_ICON = /\bdata-icon\s*=\s*["']chevron-right["']/;
+
+/**
+ * Menu submenu `.md-sub` items with no direct `.md-arrow` chevron-right child. Each violation names the line
+ * and reason. `requireIcon` demands `data-icon="chevron-right"`; `forbidTextGlyph` refuses text inside the arrow
+ * slot (the bundled HWP overlay draws the common mask through `::before`).
+ */
+export function menuSubArrowViolations(html, options = {}) {
+  const requireIcon = options.requireIcon !== false;
+  const forbidTextGlyph = Boolean(options.forbidTextGlyph);
+  const clean = html.replaceAll(/<!--[\s\S]*?-->/g, "");
+  const violations = [];
+  const evaluate = (el) => {
+    const arrow = el.children.find((child) => child.classes.includes("md-arrow"));
+    const line = clean.slice(0, el.start).split("\n").length;
+    if (!arrow) {
+      violations.push({ line, reason: "missing .md-arrow chevron-right", tag: el.attrs.trim().slice(0, 100) });
+      return;
+    }
+    if (requireIcon && !CHEVRON_RIGHT_DATA_ICON.test(arrow.attrs)) {
+      violations.push({ line, reason: ".md-arrow is not data-icon=chevron-right", tag: arrow.attrs.trim().slice(0, 100) });
+    }
+    if (forbidTextGlyph && (arrow.innerText ?? "").trim().length > 0) {
+      violations.push({ line, reason: ".md-arrow carries a text glyph instead of the common mask slot", tag: arrow.attrs.trim().slice(0, 100) });
+    }
+  };
+  const stack = [];
+  for (const match of clean.matchAll(/<(\/?)([a-zA-Z][\w:-]*)([^>]*)>/g)) {
+    const closing = match[1] === "/";
+    const tag = match[2].toLowerCase();
+    const attrs = match[3];
+    if (closing) {
+      let index = stack.length - 1;
+      while (index >= 0 && stack[index].tag !== tag) index -= 1;
+      if (index < 0) continue;
+      while (stack.length > index) {
+        const el = stack.pop();
+        el.innerText = clean.slice(el.innerStart, match.index);
+        if (el.classes.includes("md-sub")) evaluate(el);
+      }
+      continue;
+    }
+    if (HTML_VOID_TAGS.has(tag) || /\/\s*$/.test(attrs)) continue;
+    const attrMatch = /\bclass\s*=\s*(["'])(.*?)\1/i.exec(attrs);
+    const classes = attrMatch ? attrMatch[2].split(/\s+/).filter(Boolean) : [];
+    const el = { tag, attrs, classes, start: match.index, innerStart: match.index + match[0].length, children: [], innerText: "" };
+    const parent = stack[stack.length - 1];
+    if (parent) parent.children.push(el);
+    stack.push(el);
+  }
+  return violations;
+}
+
+/** JavaScript menu builders that create `.md-sub` without a `.md-arrow` chevron-right sibling. */
+export function menuSubArrowBuilderViolations(source, file = "") {
+  const hits = [...source.matchAll(/\.className\s*=\s*["']md-sub["']|\.classList\.add\(\s*["']md-sub["']|class=["']md-sub["']/g)];
+  const out = [];
+  for (let i = 0; i < hits.length; i += 1) {
+    const start = hits[i].index;
+    const end = i + 1 < hits.length ? hits[i + 1].index : source.length;
+    const chunk = source.slice(start, end);
+    const arrow = /["'`][^"'`]*\bmd-arrow\b|\bmd-arrow\b[^"'`]*["'`]/.test(chunk) || /className\s*=\s*["'][^"']*\bmd-arrow\b/.test(chunk);
+    const chevron = /chevron-right/.test(chunk);
+    if (!arrow || !chevron) out.push({ file, offset: start, reason: `md-sub builder lacks ${!arrow ? ".md-arrow" : "chevron-right"}` });
+  }
+  return out;
+}
+
+/** Menu submenu arrow rule: fixed `--chevron-slot` box at the right end, vertically centred, with a `--chevron-glyph-md` glyph. */
+export function menuArrowSlotViolations(css, options = {}) {
+  const selector = options.selector ?? ".md-arrow";
+  const glyphSelector = options.glyphSelector ?? ".md-arrow .eo-icon";
+  const requiredBox = [
+    ["display", "inline-flex"],
+    ["align-items", "center"],
+    ["justify-content", "center"],
+    ["flex", "0 0 var(--chevron-slot)"],
+    ["width", "var(--chevron-slot)"],
+    ["height", "var(--chevron-slot)"],
+    ["margin-left", "auto"],
+    ["padding-left", "0"],
+  ];
+  const requiredGlyph = [["width", "var(--chevron-glyph-md)"], ["height", "var(--chevron-glyph-md)"]];
+  const declarationsOf = (wanted) => styleRules(css)
+    .filter((rule) => splitTop(rule.selector, ",").some((part) => part.trim().replaceAll(/\s+/g, " ") === wanted))
+    .flatMap((rule) => rule.declarations);
+  const out = [];
+  const check = (wanted, required) => {
+    const declarations = declarationsOf(wanted);
+    for (const [property, expected] of required) {
+      const found = declarations.filter(([name]) => name === property).at(-1)?.[1];
+      if (found !== expected) out.push({ selector: wanted, property, expected, actual: found ?? "unset" });
+    }
+  };
+  check(selector, requiredBox);
+  check(glyphSelector, requiredGlyph);
+  return out;
 }

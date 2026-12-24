@@ -212,10 +212,8 @@ test("80px 리본 큰 단추 치수(74px·32px·12px/15px), 화살표 여백, �
   assert.match(shell, /\.eo-ribbon-btn \.eo-ribbon-btn-icon \.eo-icon \{ width: var\(--icon-size-ribbon-lg\); height: var\(--icon-size-ribbon-lg\); \}/);
   assert.match(shell, /\.eo-home-btn \{[^}]*height: var\(--ribbon-btn-height\);[^}]*min-width: var\(--ribbon-btn-min-width\);/);
   assert.match(shell, /\.eo-home-btn:has\(> \.eo-ribbon-caret\) \{[^}]*padding-right: var\(--ribbon-btn-caret-padding-x\);/);
-  assert.ok(
-    shell.indexOf(".eo-home-sheet-text-btn .eo-ribbon-caret") > shell.indexOf(".eo-home-sheet-icon-btn .eo-ribbon-caret"),
-    "SHEET text-btn inline caret must override icon-btn corner caret in cascade order",
-  );
+  assert.doesNotMatch(shell, /\.eo-home-sheet-icon-btn \.eo-ribbon-caret \{[^}]*position: absolute/, "SHEET inline carets stay in flow");
+  assert.match(shell, /\.eo-home-sheet-text-btn \.eo-ribbon-caret \{ position: static; margin-left: 0; transform: none; \}/);
   assert.match(shell, /\.eo-ribbon-tab-group\[aria-label="메모 표시"\] \.eo-ribbon-btn \{[^}]*height: var\(--control-height-sm\);/);
   assert.match(shell, /:root\[data-toolbar-labels="hidden"\] #app\[data-eo-ribbon-chrome="true"\] #icon-toolbar \.eo-home-btn-label/);
   assert.match(shell, /:root\[data-toolbar-labels="hidden"\] #app\[data-eo-ribbon-chrome="true"\]\[data-module="SHEET"\]\[data-eo-ribbon-tab="home"\] #icon-toolbar \.eo-home-btn \.eo-home-btn-icon \.eo-icon/);

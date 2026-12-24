@@ -823,7 +823,7 @@ host.__CONSORSOFFICE_RIBBON_TABS_EXTRAS__ = function (u) {
     ]);
 
     function makeAnimButton(label, display, icon, target) {
-      const btn = el("button", "eo-ribbon-btn");
+      const btn = el("button", "eo-ribbon-btn" + (String(display).includes("\n") ? " eo-ribbon-btn-multiline" : ""));
       btn.type = "button";
       btn.setAttribute("aria-label", label);
       btn.title = label;
@@ -983,6 +983,7 @@ host.__CONSORSOFFICE_RIBBON_TABS_EXTRAS__ = function (u) {
       if (painter) {
         const painterLabel = painter.querySelector(".eo-ribbon-btn-label");
         if (painterLabel) painterLabel.textContent = "애니메이션\n복사";
+        painter.classList.add("eo-ribbon-btn-multiline");
         actions.appendChild(painter);
       }
       actions.appendChild(windowBtn);

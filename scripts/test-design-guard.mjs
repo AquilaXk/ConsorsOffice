@@ -5,15 +5,16 @@ import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import {
   CENTER_BOX_EXCEPTIONS, SANCTIONED_CARETS, boxCenterViolations, caretOffsetViolations, controlHeightViolations,
-  dialogClasses, glyphArrows, hasLiteralPx, inlineControlHeightViolations, kitClasses, kitRows, sanctionedCaretCounts,
-  scriptSizeViolations, selectorKey, sizeViolations, styleRules, triangleMaskViolations, unitOutsideBoxViolations,
-  unregisteredWidgets,
+  dialogClasses, glyphArrows, hasLiteralPx, inlineControlHeightViolations, kitClasses, kitRows,
+  menuArrowSlotViolations, menuSubArrowBuilderViolations, menuSubArrowViolations, ribbonCaretGapViolations,
+  ribbonMultilineFitViolations, sanctionedCaretCounts, scriptSizeViolations, selectorKey, sizeViolations, styleRules,
+  triangleMaskViolations, unitOutsideBoxViolations, unregisteredWidgets,
 } from "./design-guard.mjs";
 import {
   KNOWN_CARET_OFFSETS, KNOWN_CENTERED_BOXES, KNOWN_GLYPH_ARROWS, KNOWN_SCRIPT_SIZE_VIOLATIONS, KNOWN_SIZE_VIOLATIONS,
   KNOWN_TRIANGLE_MASKS, KNOWN_WIDGET_CLASSES,
 } from "./design-guard-known.mjs";
-import { designDocViolations, readTokenMap, tokenSizes } from "./design-tokens.mjs";
+import { designDocViolations, readTokenMap, tokenPx, tokenSizes } from "./design-tokens.mjs";
 import { analyzeDialog } from "./webkit-dom/dialog-layout.mjs";
 
 // The design standard as a machine check (PD-098, docs/design-system.md "대화상자 부품 키트"). The colour guard of
@@ -267,6 +268,90 @@ test("caret rules keep the caret inside its cell: no negative offset and no scal
   }
   assert.deepEqual(Object.keys(KNOWN_CARET_OFFSETS).filter((name) => !uiFiles(".css").includes(name)), [], "a caret known file is gone");
   assert.equal(knownCount(KNOWN_CARET_OFFSETS), CARET_OFFSET_COUNT, "the caret-offset known list and its count in this test differ");
+});
+
+test("ribbon split-button carets use --ribbon-caret-gap 2px under the icon/label and tall buttons keep flex gap 0", () => {
+  assert.equal(tokenPx(readTokenMap(TOKENS), "--ribbon-caret-gap"), 2);
+  for (const name of uiFiles(".css").filter((file) => file !== "tokens.css")) {
+    assert.deepEqual(ribbonCaretGapViolations(ui(name)).map((v) => [v.selector, v.properties]), [], `${name}: ribbon caret gap deviations`);
+  }
+  const valid = `
+    .eo-ribbon-btn { gap: 0; }
+    .eo-home-btn { gap: 0; }
+    .eo-ribbon-btn > .eo-ribbon-btn-caret,
+    .eo-ribbon-btn > .eo-ribbon-caret,
+    .eo-home-btn > .eo-ribbon-caret { position: static; inset: auto; transform: none; align-self: center; margin: var(--ribbon-caret-gap) 0 0; }
+    .eo-home-icon-btn > .eo-ribbon-caret { position: static; margin: 0; }
+  `;
+  assert.deepEqual(ribbonCaretGapViolations(valid), []);
+  const broken = `
+    .eo-ribbon-btn { gap: var(--ribbon-btn-gap); }
+    .eo-home-btn { gap: 4px; }
+    .eo-ribbon-btn-caret { position: absolute; right: var(--space-1); bottom: var(--space-1); }
+    .eo-ribbon-btn > .eo-ribbon-caret { position: static; align-self: flex-end; margin: var(--space-2) 0 0; }
+    .eo-home-btn > .eo-ribbon-caret { position: absolute; bottom: 2px; }
+    .eo-home-icon-btn > .eo-ribbon-caret { position: absolute; margin-top: 4px; }
+  `;
+  assert.deepEqual(ribbonCaretGapViolations(broken).map((v) => [v.selector, v.properties]), [
+    [".eo-ribbon-btn-caret", ["bottom", "position", "right"]],
+    [".eo-ribbon-btn > .eo-ribbon-caret", ["align-self", "margin-top"]],
+    [".eo-home-btn > .eo-ribbon-caret", ["bottom", "margin-top", "position"]],
+    [".eo-home-icon-btn > .eo-ribbon-caret", ["margin-top", "position"]],
+    [".eo-ribbon-btn", ["gap"]],
+    [".eo-home-btn", ["gap"]],
+  ]);
+});
+
+test("ribbon two-line big buttons fit the 74px button box with the multiline icon and line-height tokens", () => {
+  assert.deepEqual(ribbonMultilineFitViolations(ui("shell.css"), TOKENS), []);
+  const valid = `
+    .eo-ribbon-btn { height: var(--ribbon-btn-height); padding: var(--ribbon-btn-padding-top) var(--ribbon-btn-padding-x) var(--ribbon-btn-padding-bottom); border: 1px solid transparent; }
+    .eo-home-btn { height: var(--ribbon-btn-height); padding: var(--ribbon-btn-padding-top) var(--ribbon-btn-padding-x) var(--ribbon-btn-padding-bottom); border: 1px solid transparent; }
+    .eo-ribbon-btn > .eo-ribbon-btn-icon + .eo-ribbon-btn-label { margin-top: var(--ribbon-btn-gap); }
+    .eo-home-btn > .eo-home-btn-icon + .eo-home-btn-label { margin-top: var(--ribbon-btn-gap); }
+    .eo-ribbon-btn.eo-ribbon-btn-multiline .eo-ribbon-btn-icon .eo-icon,
+    .eo-home-btn.eo-home-btn-multiline .eo-home-btn-icon .eo-icon { width: var(--ribbon-btn-multiline-icon-size); height: var(--ribbon-btn-multiline-icon-size); }
+    .eo-ribbon-btn.eo-ribbon-btn-multiline .eo-ribbon-btn-label,
+    .eo-home-btn.eo-home-btn-multiline .eo-home-btn-label { line-height: var(--ribbon-btn-multiline-label-line-height); }
+  `;
+  assert.deepEqual(ribbonMultilineFitViolations(valid, TOKENS), []);
+  const overflow = valid.replaceAll("var(--ribbon-btn-multiline-icon-size)", "var(--icon-size-ribbon-lg)").replaceAll("var(--ribbon-btn-multiline-label-line-height)", "var(--ribbon-btn-label-line-height)");
+  const found = ribbonMultilineFitViolations(overflow, TOKENS);
+  assert.ok(found.some((v) => v.selector === ".eo-ribbon-btn.eo-ribbon-btn-multiline" && v.overflowPx === 12 && v.belowButtonPx === 9), "two-line 32px icon/15px line-height overflows by 9px below the button");
+  assert.ok(found.some((v) => v.selector === ".eo-home-btn.eo-home-btn-multiline" && v.overflowPx === 12 && v.belowButtonPx === 9), "home two-line overflow is caught too");
+  assert.ok(found.some((v) => v.selector === ".eo-ribbon-btn.eo-ribbon-btn-multiline .eo-ribbon-btn-label" && v.property === "line-height"), "wrong line-height token is reported");
+});
+
+test("menu submenu items carry the common linear chevron-right arrow in a fixed slot and never a text glyph", () => {
+  assert.deepEqual(menuSubArrowViolations(ui("index.html")), []);
+  assert.deepEqual(menuSubArrowViolations(
+    readText(fileURLToPath(new URL("../apps/hwp-studio/index.html", import.meta.url))),
+    { requireIcon: false, forbidTextGlyph: true },
+  ), []);
+  for (const name of uiFiles(".js")) {
+    assert.deepEqual(menuSubArrowBuilderViolations(ui(name), name), [], `${name}: dynamic md-sub builders`);
+  }
+  assert.deepEqual(menuArrowSlotViolations(ui("menu-bar.css")), []);
+  assert.deepEqual(
+    menuArrowSlotViolations(
+      readText(fileURLToPath(new URL("../apps/hwp-studio/src/eo-overrides.css", import.meta.url))),
+      { glyphSelector: ".md-arrow::before" },
+    ),
+    [],
+  );
+  const missing = '<div class="md-sub" role="menuitem"><span class="md-label">테마</span><div class="md-sub-panel" role="menu"></div></div>';
+  assert.deepEqual(menuSubArrowViolations(missing).map((v) => v.reason), ["missing .md-arrow chevron-right"]);
+  const wrong = '<div class="md-sub"><span class="md-label">테마</span><span class="md-arrow md-caret" data-icon="chevron-down"></span><div class="md-sub-panel"></div></div>';
+  assert.deepEqual(menuSubArrowViolations(wrong).map((v) => v.reason), [".md-arrow is not data-icon=chevron-right"]);
+  const textArrow = '<div class="md-sub"><span class="md-label">테마</span><span class="md-arrow">▶</span><div class="md-sub-panel"></div></div>';
+  assert.deepEqual(menuSubArrowViolations(textArrow, { requireIcon: false, forbidTextGlyph: true }).map((v) => v.reason), [".md-arrow carries a text glyph instead of the common mask slot"]);
+  assert.equal(menuSubArrowBuilderViolations('sub.className = "md-sub";\nconst label = document.createElement("span");').length, 1);
+  assert.deepEqual(menuSubArrowBuilderViolations('sub.className = "md-sub";\narrow.className = "md-arrow md-caret"; arrow.dataset.icon = "chevron-right";'), []);
+  const badSlot = '.md-arrow { margin-left: auto; padding-left: var(--space-8); }\n.md-arrow .eo-icon { width: var(--chevron-glyph-sm); height: var(--chevron-glyph-sm); }';
+  const slotViolations = menuArrowSlotViolations(badSlot);
+  assert.ok(slotViolations.some((v) => v.property === "width" && v.actual === "unset"));
+  assert.ok(slotViolations.some((v) => v.property === "padding-left" && v.actual === "var(--space-8)"));
+  assert.ok(slotViolations.some((v) => v.selector === ".md-arrow .eo-icon" && v.actual === "var(--chevron-glyph-sm)"));
 });
 
 test("docs/design-system.md rule numbers match the values of tokens.css", () => {

@@ -866,7 +866,9 @@
   function ensureIconData() {
     if (iconDataReady) return;
     const sourceData = decodeSourcePayload(SOURCE_B64);
-    SOURCE_GLYPHS = Object.freeze(Object.fromEntries(sourceData.t.filter((row) => row[2] === null).map(([name, ids]) => [name, ids.map((i) => sourceData.p[i])])));
+    const sourceGlyphs = Object.fromEntries(sourceData.t.filter((row) => row[2] === null).map(([name, ids]) => [name, ids.map((i) => sourceData.p[i])]));
+    for (const name of ["chevron-down", "chevron-up", "chevron-right"]) sourceGlyphs[name] = STROKE_ICONS[name];
+    SOURCE_GLYPHS = Object.freeze(sourceGlyphs);
     registerSourceData(sourceData);
     for (const b64 of SHEET_SOURCE_B64) registerSourceData(decodeSourcePayload(b64));
     for (const b64 of EXTRA_SOURCE_B64) registerSourceData(decodeSourcePayload(b64));
@@ -892,6 +894,8 @@
     }
     // The paper orientation command keeps its 24x24 source path 1:1 across every ribbon and palette entry.
     COLOR_ICONS["layout-orientation"] = PAPER_ORIENTATION_ICON;
+    // The three linear chevrons keep the one common stroke path (PD-778) over any source drawing of the same name.
+    for (const name of ["chevron-down", "chevron-up", "chevron-right"]) delete COLOR_ICONS[name];
     Object.freeze(COLOR_ICONS);
     ICONS = Object.freeze({ ...STROKE_ICONS, ...COLOR_ICONS, ...SOURCE_GLYPHS });
     iconDataReady = true;

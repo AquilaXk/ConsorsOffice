@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { REPO } from "./support.mjs";
-import { CONTROL_GALLERY_ID, CONTROL_GALLERY_HTML, layoutControlGallery } from "../test-support/control-gallery.mjs";
+import {
+  CONTROL_GALLERY_ID, CONTROL_GALLERY_HTML, caretGapViolations, layoutControlGallery, menuArrowGeometryViolations,
+} from "../test-support/control-gallery.mjs";
 
 // The control gallery screenshot regression (docs/design-system.md "가드 방식"): one page with the combo, stepper, unit,
 // colour, ribbon caret and menu controls, compared against the light and dark baseline PNGs in fixtures/design-controls/.
@@ -142,6 +144,7 @@ async function buildGallery(page) {
     window.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(document);
     window.__CONSORSOFFICE_NUMBER_STEPPER__?.enhanceNumberFields?.(document);
     window.__CONSORSOFFICE_COLOR_PICKER__?.enhanceDialogColorPickers?.(document);
+    window.__CONSORSOFFICE_ICONS__?.applyIcons?.(document);
   }, CONTROL_GALLERY_HTML);
   await page.evaluate(layoutControlGallery, CONTROL_GALLERY_ID);
   await page.waitForSelector(`#${CONTROL_GALLERY_ID}`);
@@ -196,12 +199,22 @@ async function assertGalleryControls(page) {
       if (unit.parentElement?.classList.contains("eo-stepper")) return false;
       return !unit.closest(".sb-size-group");
     }).length;
-    return { combos, colors, steppers, comboHeights, unitBoxes, outsideUnits, tokenHeight, menu: {
+    const submenus = [...menu.querySelectorAll(".md-sub")].map((sub) => ({
+      label: sub.querySelector(":scope > .md-label")?.textContent || "",
+      hasArrow: Boolean(sub.querySelector(":scope > .md-arrow")),
+      hasIcon: Boolean(sub.querySelector(":scope > .md-arrow .eo-icon")),
+      panel: [...sub.querySelectorAll(":scope > .md-sub-panel [role='menuitemradio']")].map((item) => ({
+        label: item.querySelector(".md-label")?.textContent || "",
+        checked: item.getAttribute("aria-checked"),
+      })),
+    }));
+    return { combos, colors, steppers, comboHeights, unitBoxes, outsideUnits, tokenHeight, submenus, menu: {
       haspopup: menuTrigger.getAttribute("aria-haspopup"),
       expanded: menuTrigger.getAttribute("aria-expanded"),
       label: menuTrigger.getAttribute("aria-label") || "",
       role: menu.getAttribute("role"),
       items: [...menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].length,
+      submenus,
     } };
   });
   assert.equal(state.combos.length, 3);
@@ -225,7 +238,21 @@ async function assertGalleryControls(page) {
     assert.equal(stepper.buttons.length, 2);
     assert.ok(stepper.buttons.every((label) => label.length > 0));
   }
-  assert.deepEqual(state.menu, { haspopup: "menu", expanded: "true", label: "보기 메뉴", role: "menu", items: 4 });
+  assert.equal(state.menu.haspopup, "menu");
+  assert.equal(state.menu.expanded, "true");
+  assert.equal(state.menu.label, "보기 메뉴");
+  assert.equal(state.menu.role, "menu");
+  assert.equal(state.menu.items, 7);
+  assert.deepEqual(state.menu.submenus, [{
+    label: "테마",
+    hasArrow: true,
+    hasIcon: true,
+    panel: [
+      { label: "시스템 설정", checked: "false" },
+      { label: "밝게", checked: "true" },
+      { label: "어둡게", checked: "false" },
+    ],
+  }]);
   assert.equal(state.tokenHeight, 24, "gallery reads the shared control height token");
   assert.equal(state.comboHeights.length, 3);
   for (const combo of state.comboHeights) {
@@ -240,6 +267,49 @@ async function assertGalleryControls(page) {
     assert.equal(box.unitAfterValue, true, "the unit follows the value inside the box");
     assert.equal(box.buttonsBeside, true, "the stepper buttons sit after the value and unit");
   }
+}
+
+async function assertGalleryGeometry(page) {
+  const metrics = await page.evaluate(() => {
+    const root = document.getElementById("eo-control-gallery");
+    const round = (n) => Math.round(n * 100) / 100;
+    const rect = (el) => {
+      const r = el.getBoundingClientRect();
+      return { left: round(r.left), right: round(r.right), top: round(r.top), bottom: round(r.bottom), width: round(r.width), height: round(r.height), cx: round(r.left + r.width / 2), centerY: round(r.top + r.height / 2) };
+    };
+    const style = getComputedStyle(document.documentElement);
+    const carets = [...root.querySelectorAll(".eo-ribbon-btn, .eo-home-btn")].map((button) => {
+      const caretEl = button.querySelector(":scope > .eo-ribbon-btn-caret, :scope > .eo-ribbon-caret");
+      const labelEl = button.querySelector(":scope > .eo-ribbon-btn-label, :scope > .eo-home-btn-label");
+      const buttonRect = rect(button);
+      const labelRect = rect(labelEl);
+      const caretRect = rect(caretEl);
+      return { id: button.id, button: buttonRect, label: labelRect, caret: caretRect };
+    });
+    const arrows = [...root.querySelectorAll("#gallery-menu .md-sub")].map((sub) => {
+      const arrow = sub.querySelector(":scope > .md-arrow");
+      const arrowRect = rect(arrow);
+      const subRect = rect(sub);
+      return {
+        id: sub.querySelector(":scope > .md-label")?.textContent || "submenu",
+        paths: [...arrow.querySelectorAll("svg path")].map((path) => path.getAttribute("d")),
+        arrow: arrowRect,
+        sub: { ...subRect, paddingRight: Number.parseFloat(getComputedStyle(sub).paddingRight) },
+      };
+    });
+    return {
+      gapPx: Number.parseFloat(style.getPropertyValue("--ribbon-caret-gap")),
+      slotPx: Number.parseFloat(style.getPropertyValue("--chevron-slot")),
+      carets,
+      arrows,
+    };
+  });
+  assert.ok(metrics.carets.length >= 4, "gallery shows one-line and two-line ribbon split-button carets");
+  assert.ok(metrics.carets.some((item) => item.id === "gallery-caret-btn-3"), "gallery shows a two-line ribbon big button");
+  assert.ok(metrics.carets.some((item) => item.id === "gallery-caret-btn-4"), "gallery shows a two-line home ribbon big button");
+  assert.ok(metrics.arrows.length >= 1, "gallery shows a menu submenu arrow");
+  assert.deepEqual(caretGapViolations(metrics.carets, metrics.gapPx), []);
+  assert.deepEqual(menuArrowGeometryViolations(metrics.arrows, { slotPx: metrics.slotPx }), []);
 }
 
 async function checkSnapshot(page, theme, captureDir) {
@@ -271,6 +341,7 @@ export const controlGallerySteps = [
   ["control gallery light: combo, stepper, unit, colour, ribbon caret and menu match the baseline and expose ARIA state", async (page, captureDir) => {
     await buildGallery(page);
     await assertGalleryControls(page);
+    await assertGalleryGeometry(page);
     await checkSnapshot(page, "light", captureDir);
   }],
   ["control gallery dark: the same controls match the dark baseline", async (page, captureDir) => {

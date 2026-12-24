@@ -300,6 +300,7 @@
   --ribbon-btn-min-width: 50px;
   --ribbon-toolbar-btn-min-width: 36px;
   --ribbon-btn-gap: var(--space-1);
+  --ribbon-caret-gap: 2px;
   --ribbon-btn-padding-top: var(--space-2);
   --ribbon-btn-padding-bottom: var(--space-1);
   --ribbon-btn-padding-y: var(--space-1);
@@ -310,6 +311,10 @@
   --ribbon-label-line-height: 12px;
   --ribbon-btn-label-size: var(--font-size-sm);
   --ribbon-btn-label-line-height: 15px;
+  /* 2줄 라벨 큰 단추는 74px 단추 높이 안에 아이콘·두 줄 라벨·캐럿이 모두 들어가야 한다:
+     내용 66px = 아이콘 24 + 라벨 위 2 + 줄 12×2 + 캐럿 위 2 + 캐럿 12 (여유 2px). */
+  --ribbon-btn-multiline-icon-size: var(--icon-size-ribbon);
+  --ribbon-btn-multiline-label-line-height: var(--ribbon-label-line-height);
   --ribbon-group-label-size: var(--font-size-xs);
   --ribbon-group-label-height: 12px;
   --ribbon-group-padding-x: var(--space-3);
@@ -529,7 +534,8 @@
   --chevron-glyph-sm: 12px;
   --chevron-glyph-md: 16px;
   --chevron-slot: 16px;
-  --picker-padding-end: 7px;
+  --combo-caret-size: 16px;
+  --picker-padding-end: 5.5px;
   --picker-text-gap: 5px;
   --control-unit-width: 88px;
   --stepper-width: 20px;

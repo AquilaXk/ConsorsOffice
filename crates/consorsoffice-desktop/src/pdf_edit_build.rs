@@ -29,7 +29,9 @@ use crate::pdf_edit_budget::{
     Deadline, MAX_OUTPUT_BYTES, MAX_OVERLAY_SIZES, MAX_PAGES, MAX_TOTAL_CONTENT_BYTES,
     PAGES_PER_CHECK_MASK,
 };
-use crate::pdf_edit_carry::{skipped_fields_sentence, Carry, Copies, Warnings};
+use crate::pdf_edit_carry::{
+    skipped_fields_sentence, Carry, Copies, Warnings, MSG_CATALOG_SIGNATURE,
+};
 use crate::pdf_edit_forms::{process_forms, write_catalog_acroform, PageGeom};
 use crate::pdf_edit_inspect::{open_pdf, page_content_bytes, resource_entries, Limits};
 use crate::pdf_edit_outlines::preserve_outlines;
@@ -282,6 +284,8 @@ pub fn build(
         carry
             .warnings
             .push(skipped_fields_sentence(forms_out.skipped_fields));
+    } else if carry.catalog_signed() {
+        carry.warnings.push(MSG_CATALOG_SIGNATURE.to_string());
     }
     let outlines_ref = preserve_outlines(&mut out, &mut next, &dest_map, &parsed, pages, deadline)?;
 

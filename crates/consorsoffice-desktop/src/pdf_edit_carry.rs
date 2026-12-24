@@ -83,6 +83,9 @@ pub struct Carry {
     file_attachments: usize,
     /// The objects of each source that are copied together with its pages.
     roots: BTreeMap<usize, Vec<ObjRef>>,
+    /// True when a source catalog declares a signature (`/Perms` or a `/FT /Sig` field), even if
+    /// its widget is not on the selected pages; full rewrite cannot carry it.
+    catalog_signed: bool,
 }
 
 impl Carry {
@@ -150,6 +153,9 @@ impl Carry {
         let mut attached = self.file_attachments;
         for (&source, pdf) in parsed {
             note_catalog(pdf, &mut self.warnings);
+            if catalog_declares_signature(pdf) {
+                self.catalog_signed = true;
+            }
             if let Some(list) = pdf_edit_oc::read(pdf, &mut self.budget, &mut self.warnings)? {
                 self.add_roots(source, &list);
                 self.layers.push((source, list));
@@ -194,6 +200,11 @@ impl Carry {
     /// same new references the pages' own objects get.
     pub fn roots(&self, source: usize) -> &[ObjRef] {
         self.roots.get(&source).map_or(&[], Vec::as_slice)
+    }
+
+    /// True when any source catalog declares a signature, including orphan fields not on pages.
+    pub fn catalog_signed(&self) -> bool {
+        self.catalog_signed
     }
 
     /// Writes the carried annotations of page `index` of `source` and returns their references.
@@ -311,6 +322,37 @@ fn note_catalog(pdf: &ReadPdf, warnings: &mut Warnings) {
 pub fn skipped_fields_sentence(count: usize) -> String {
     format!("전자서명 등 지원하지 않는 양식 필드 {count}개는 저장하지 못했습니다.")
 }
+
+/// True when a source catalog carries a certification signature or a signature field somewhere in
+/// its AcroForm tree, whether or not that field has a widget on a selected page.
+pub fn catalog_declares_signature(pdf: &ReadPdf) -> bool {
+    let xref = pdf.xref();
+    let Some(catalog) = xref.get::<Dict<'_>>(xref.root_id()) else {
+        return false;
+    };
+    if let Some(perms) = catalog.get::<Dict<'_>>(b"Perms") {
+        let present = |key: &[u8]| {
+            perms
+                .get_raw::<Object<'_>>(key)
+                .is_some_and(|raw| !matches!(raw, MaybeRef::NotRef(Object::Null(_))))
+        };
+        if present(b"DocMDP") || present(b"UR3") || present(b"UR") {
+            return true;
+        }
+    }
+    if catalog
+        .get::<Dict<'_>>(b"AcroForm")
+        .and_then(|acro| acro.get::<u32>(b"SigFlags"))
+        .is_some_and(|flags| flags != 0)
+    {
+        return true;
+    }
+    crate::pdf_edit_incremental_forms::inspect_tags_and_sigs(pdf)
+        .is_ok_and(|info| info.sigs.sig_field_count > 0)
+}
+
+/// The sentence for a signature the full rewrite cannot carry when no page widget was counted.
+pub const MSG_CATALOG_SIGNATURE: &str = "전자서명 문서의 서명 정보는 새 PDF로 저장하지 못했습니다.";
 
 #[cfg(test)]
 mod tests {

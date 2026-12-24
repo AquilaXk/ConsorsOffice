@@ -324,3 +324,50 @@ fn bench_pd266_carry_cost() {
         built.bytes.len()
     );
 }
+
+#[test]
+fn catalog_signature_without_page_widget_is_reported() {
+    let signed_catalog = hand_written_with_xref(
+        &[
+            (
+                1,
+                "<< /Type /Catalog /Pages 2 0 R /Perms << /DocMDP 5 0 R >> /AcroForm << /Fields [5 0 R] /SigFlags 3 >> >>"
+                    .to_string(),
+            ),
+            (
+                2,
+                "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_string(),
+            ),
+            (
+                3,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>".to_string(),
+            ),
+            (
+                4,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>".to_string(),
+            ),
+            (
+                5,
+                "<< /Type /Sig /ByteRange [0 1 2 3] /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 1 >> >>] >>"
+                    .to_string(),
+            ),
+        ],
+        "",
+    );
+    let partial = crate::pdf_edit_build::build(
+        &[Arc::new(signed_catalog)],
+        &[crate::pdf_edit_wire::PagePlan {
+            source: 0,
+            index: 0,
+            turn: 0,
+        }],
+        &crate::pdf_edit_overlay::Overlay::default(),
+        &mut |_, _, _| Ok(Vec::new()),
+        &crate::pdf_edit_fixtures::deadline(),
+    )
+    .expect("partial rewrite succeeds");
+    assert_eq!(
+        partial.warnings,
+        [crate::pdf_edit_carry::MSG_CATALOG_SIGNATURE.to_string()]
+    );
+}

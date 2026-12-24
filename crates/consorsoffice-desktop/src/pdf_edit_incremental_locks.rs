@@ -36,34 +36,43 @@ pub(crate) fn collect_lock_rule_from_lock(
     lock: &Dict<'_>,
     sigs: &mut SigState,
 ) -> Result<(), String> {
+    let has_p = lock.get::<i64>(b"P").is_some();
     if let Some(p) = lock.get::<i64>(b"P") {
         if p == 1 {
             sigs.locked_all = true;
         }
         if (1..=3).contains(&p) {
             sigs.doc_mdp_p = Some(sigs.doc_mdp_p.map_or(p, |cur| cur.min(p)));
+        } else {
+            sigs.locked_all = true;
         }
     }
     if let Some(action) = lock.get::<Name<'_>>(b"Action") {
         match action.as_str() {
             "All" => sigs.locked_all = true,
-            "Include" => {
-                let fields = extract_field_name_list(pdf, lock)?;
-                sigs.lock_rules.push(FieldLockRule {
-                    action: FieldLockAction::Include,
-                    fields,
-                });
-            }
-            "Exclude" => {
-                let fields = extract_field_name_list(pdf, lock)?;
-                sigs.lock_rules.push(FieldLockRule {
-                    action: FieldLockAction::Exclude,
-                    fields,
-                });
-            }
+            "Include" => push_lock_rule(pdf, lock, FieldLockAction::Include, sigs)?,
+            "Exclude" => push_lock_rule(pdf, lock, FieldLockAction::Exclude, sigs)?,
             _ => sigs.locked_all = true,
         }
+    } else if !has_p {
+        // A damaged `/Lock` dictionary without `/P` or `/Action` must not silently grant edits.
+        sigs.locked_all = true;
     }
+    Ok(())
+}
+
+fn push_lock_rule(
+    pdf: &ReadPdf,
+    container: &Dict<'_>,
+    action: FieldLockAction,
+    sigs: &mut SigState,
+) -> Result<(), String> {
+    if !container.contains_key(b"Fields") {
+        sigs.locked_all = true;
+        return Ok(());
+    }
+    let fields = extract_field_name_list(pdf, container)?;
+    sigs.lock_rules.push(FieldLockRule { action, fields });
     Ok(())
 }
 
@@ -81,36 +90,33 @@ pub(crate) fn extract_sig_restrictions(
         }
         match item.get::<Name<'_>>(b"TransformMethod").as_deref() {
             Some(b"DocMDP") => {
-                if let Some(p) = item
+                let p = item
                     .get::<Dict<'_>>(b"TransformParams")
-                    .and_then(|params| params.get::<i64>(b"P"))
-                {
-                    sigs.doc_mdp_p = Some(sigs.doc_mdp_p.map_or(p, |cur| cur.min(p)));
+                    .and_then(|params| params.get::<i64>(b"P"));
+                match p {
+                    Some(p) if (1..=3).contains(&p) => {
+                        sigs.doc_mdp_p = Some(sigs.doc_mdp_p.map_or(p, |cur| cur.min(p)));
+                    }
+                    _ => {
+                        // Missing or out-of-range certification permission: fail closed.
+                        sigs.locked_all = true;
+                    }
                 }
             }
             Some(b"FieldMDP") => {
                 let Some(params) = item.get::<Dict<'_>>(b"TransformParams") else {
+                    sigs.locked_all = true;
                     continue;
                 };
-                if let Some(action) = params.get::<Name<'_>>(b"Action") {
-                    match action.as_str() {
-                        "All" => sigs.locked_all = true,
-                        "Include" => {
-                            let fields = extract_field_name_list(pdf, &params)?;
-                            sigs.lock_rules.push(FieldLockRule {
-                                action: FieldLockAction::Include,
-                                fields,
-                            });
-                        }
-                        "Exclude" => {
-                            let fields = extract_field_name_list(pdf, &params)?;
-                            sigs.lock_rules.push(FieldLockRule {
-                                action: FieldLockAction::Exclude,
-                                fields,
-                            });
-                        }
-                        _ => sigs.locked_all = true,
-                    }
+                let Some(action) = params.get::<Name<'_>>(b"Action") else {
+                    sigs.locked_all = true;
+                    continue;
+                };
+                match action.as_str() {
+                    "All" => sigs.locked_all = true,
+                    "Include" => push_lock_rule(pdf, &params, FieldLockAction::Include, sigs)?,
+                    "Exclude" => push_lock_rule(pdf, &params, FieldLockAction::Exclude, sigs)?,
+                    _ => sigs.locked_all = true,
                 }
             }
             _ => {}

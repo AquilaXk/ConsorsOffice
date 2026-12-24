@@ -939,3 +939,87 @@ fn page_at_max_annots_rejects_adding_markup_or_form_widget() {
     .unwrap_err();
     assert_eq!(form_err, crate::pdf_edit_preserve::too_many_page_annots());
 }
+
+#[test]
+fn damaged_signature_locks_fail_closed() {
+    let build_locked = |sig_body: &str| {
+        let objs = vec![
+            (
+                1,
+                "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R \
+                 /AcroForm << /Fields [6 0 R 7 0 R] /SigFlags 3 >> >>"
+                    .to_string(),
+            ),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string()),
+            (
+                3,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 4 0 R /Annots [6 0 R 7 0 R] >>"
+                    .to_string(),
+            ),
+            (4, "<< /Length 0 >>\nstream\n\nendstream".to_string()),
+            (5, "<< /Type /StructTreeRoot >>".to_string()),
+            (
+                6,
+                "<< /Type /Annot /Subtype /Widget /FT /Tx /T (applicant) /Rect [10 10 120 35] /P 3 0 R >>"
+                    .to_string(),
+            ),
+            (
+                7,
+                format!(
+                    "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Cert) /Rect [10 60 120 90] /P 3 0 R {sig_body} >>"
+                ),
+            ),
+        ];
+        build_classic_with_entries(objs, 1)
+    };
+    for (label, sig_body) in [
+        (
+            "DocMDP P out of range",
+            "/V << /Type /Sig /ByteRange [0 1 2 3] /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 4 >> >>] >>",
+        ),
+        (
+            "DocMDP P missing",
+            "/V << /Type /Sig /ByteRange [0 1 2 3] /Reference [<< /TransformMethod /DocMDP /TransformParams << >> >>] >>",
+        ),
+        (
+            "FieldMDP params missing",
+            "/V << /Type /Sig /ByteRange [0 1 2 3] /Reference [<< /TransformMethod /FieldMDP >>] >>",
+        ),
+        (
+            "FieldMDP action missing",
+            "/V << /Type /Sig /ByteRange [0 1 2 3] /Reference [<< /TransformMethod /FieldMDP /TransformParams << /Fields [(applicant)] >> >>] >>",
+        ),
+        (
+            "Lock without action or P",
+            "/Lock << /Fields [(applicant)] >> /V << /Type /Sig /ByteRange [0 1 2 3] >>",
+        ),
+        (
+            "Lock include without Fields",
+            "/Lock << /Action /Include >> /V << /Type /Sig /ByteRange [0 1 2 3] >>",
+        ),
+    ] {
+        let built = build(
+            &[Arc::new(build_locked(sig_body))],
+            &[PagePlan {
+                source: 0,
+                index: 0,
+                turn: 0,
+            }],
+            &Overlay {
+                form: WireForm {
+                    applicant: Some("홍길동".to_string()),
+                    department: None,
+                },
+                ..Default::default()
+            },
+            &mut edge_make_overlay,
+            &deadline(),
+        )
+        .unwrap();
+        assert!(
+            built.warnings.iter().any(|w| w.contains("수정 잠금")),
+            "{label} must fail closed with a lock warning: {:?}",
+            built.warnings
+        );
+    }
+}

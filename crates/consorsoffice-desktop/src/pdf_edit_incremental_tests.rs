@@ -913,3 +913,86 @@ fn signed_doc_with_only_xfa_widget_aa_or_outline_action_keeps_bytes_and_warns() 
         .get_raw::<Object<'_>>(b"A")
         .is_some());
 }
+
+#[test]
+fn split_signature_field_counts_once_and_orphan_parent_value_is_signed() {
+    let split = hand_written_with_xref(
+        &[
+            (
+                1,
+                "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /SigFlags 3 >> >>"
+                    .to_string(),
+            ),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string()),
+            (
+                3,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R /Annots [7 0 R] >>"
+                    .to_string(),
+            ),
+            (4, "<< /Length 0 >>\nstream\n\nendstream".to_string()),
+            (5, "<< >>".to_string()),
+            (
+                6,
+                "<< /FT /Sig /T (SplitSig) /V << /Type /Sig /ByteRange [0 1 2 3] >> /Kids [7 0 R] >>"
+                    .to_string(),
+            ),
+            (
+                7,
+                "<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [10 10 80 40] >>".to_string(),
+            ),
+        ],
+        "",
+    );
+    let split_pdf = open_pdf(&Arc::new(split)).unwrap();
+    let split_info = crate::pdf_edit_incremental_forms::inspect_tags_and_sigs(&split_pdf).unwrap();
+    assert_eq!(split_info.sigs.sig_field_count, 1);
+    assert_eq!(split_info.sigs.signed_count, 1);
+    assert!(split_info.sigs.is_signed());
+    assert!(split_info
+        .sigs
+        .sig_field_ids
+        .contains(&ObjectIdentifier::new(6, 0)));
+    assert!(split_info
+        .sigs
+        .sig_field_ids
+        .contains(&ObjectIdentifier::new(7, 0)));
+
+    let orphan = hand_written_with_xref(
+        &[
+            (1, "<< /Type /Catalog /Pages 2 0 R >>".to_string()),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string()),
+            (
+                3,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R /Annots [7 0 R 7 0 R] >>"
+                    .to_string(),
+            ),
+            (4, "<< /Length 0 >>\nstream\n\nendstream".to_string()),
+            (5, "<< >>".to_string()),
+            (
+                6,
+                "<< /FT /Sig /T (OrphanSig) /V << /Type /Sig /ByteRange [0 1 2 3] /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 1 >> >>] >> /Kids [7 0 R] >>"
+                    .to_string(),
+            ),
+            (
+                7,
+                "<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [10 10 80 40] >>".to_string(),
+            ),
+        ],
+        "",
+    );
+    let orphan_pdf = open_pdf(&Arc::new(orphan)).unwrap();
+    let orphan_info =
+        crate::pdf_edit_incremental_forms::inspect_tags_and_sigs(&orphan_pdf).unwrap();
+    assert_eq!(orphan_info.sigs.sig_field_count, 1);
+    assert_eq!(orphan_info.sigs.signed_count, 1);
+    assert!(orphan_info.sigs.is_signed());
+    assert_eq!(orphan_info.sigs.doc_mdp_p, Some(1));
+    assert!(orphan_info
+        .sigs
+        .sig_field_ids
+        .contains(&ObjectIdentifier::new(6, 0)));
+    assert!(orphan_info
+        .sigs
+        .sig_field_ids
+        .contains(&ObjectIdentifier::new(7, 0)));
+}

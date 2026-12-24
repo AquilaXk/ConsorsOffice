@@ -43,6 +43,8 @@ pub(crate) struct SigState {
     pub lock_rules: Vec<FieldLockRule>,
     pub used_names: HashSet<String>,
     pub sig_field_ids: HashSet<ObjectIdentifier>,
+    /// Signature field objects already counted, so split field/widget pairs count once.
+    counted_sig_fields: HashSet<ObjectIdentifier>,
 }
 
 impl SigState {
@@ -74,6 +76,7 @@ pub(crate) fn inspect_tags_and_sigs(pdf: &ReadPdf) -> Result<TagAndSigInfo, Stri
         lock_rules: Vec::new(),
         used_names: HashSet::new(),
         sig_field_ids: HashSet::new(),
+        counted_sig_fields: HashSet::new(),
     };
 
     if let Some(perms) = catalog.get::<Dict<'_>>(b"Perms") {
@@ -110,6 +113,7 @@ pub(crate) fn inspect_tags_and_sigs(pdf: &ReadPdf) -> Result<TagAndSigInfo, Stri
         }
     }
 
+    let mut seen_page_annots = HashSet::new();
     for page in pdf.pages().iter() {
         let Some(annots) = page.raw().get::<Array<'_>>(b"Annots") else {
             continue;
@@ -122,7 +126,7 @@ pub(crate) fn inspect_tags_and_sigs(pdf: &ReadPdf) -> Result<TagAndSigInfo, Stri
                 continue;
             }
             if let Some(id) = annot_id {
-                if seen_fields.contains(&id) {
+                if seen_fields.contains(&id) || !seen_page_annots.insert(id) {
                     continue;
                 }
             }
@@ -770,7 +774,16 @@ fn walk_field_tree(
     }
 
     if field_effective_ft(pdf, field).as_deref() == Some("Sig") {
-        record_sig_dict(pdf, field_id, field, sigs)?;
+        if let Some(id) = field_id {
+            sigs.sig_field_ids.insert(id);
+        }
+        let (owner_id, owner, is_self) = signature_field_owner(pdf, field_id, field);
+        if let Some(id) = owner_id {
+            sigs.sig_field_ids.insert(id);
+        }
+        if is_self || owner_id.is_some() {
+            record_sig_dict(pdf, owner_id, &owner, sigs)?;
+        }
     }
 
     if let Some(kids) = field.get::<Array<'_>>(b"Kids") {
@@ -831,9 +844,59 @@ fn inspect_single_widget_sig(
         sigs.used_names.insert(ancestor_parts.join("_"));
     }
     if field_effective_ft(pdf, annot).as_deref() == Some("Sig") {
-        record_sig_dict(pdf, annot_id, annot, sigs)?;
+        if let Some(id) = annot_id {
+            sigs.sig_field_ids.insert(id);
+        }
+        let (owner_id, owner, is_self) = signature_field_owner(pdf, annot_id, annot);
+        if let Some(id) = owner_id {
+            sigs.sig_field_ids.insert(id);
+        }
+        if is_self || owner_id.is_some() {
+            record_sig_dict(pdf, owner_id, &owner, sigs)?;
+        }
     }
     Ok(())
+}
+
+/// Resolves the field dictionary that owns a signature node: the nearest ancestor (or the node
+/// itself) carrying `/T` and inheriting `/FT /Sig`, falling back to the nearest explicit `/FT /Sig`
+/// dictionary, then the node itself. A split parent field and its widget therefore count as one
+/// signature field, and a page widget whose parent field holds `/V` is still seen as signed.
+fn signature_field_owner<'a>(
+    pdf: &'a ReadPdf,
+    node_id: Option<ObjectIdentifier>,
+    node: &Dict<'a>,
+) -> (Option<ObjectIdentifier>, Dict<'a>, bool) {
+    let mut chain: Vec<(Option<ObjectIdentifier>, Dict<'a>)> = vec![(node_id, node.clone())];
+    let mut seen = HashSet::new();
+    if let Some(id) = node_id {
+        seen.insert(id);
+    }
+    let mut cur_id = node.get_ref(b"Parent").map(ObjectIdentifier::from);
+    for _ in 0..MAX_FIELD_TREE_DEPTH {
+        let Some(id) = cur_id else { break };
+        if !seen.insert(id) {
+            break;
+        }
+        let Some(dict) = pdf.xref().get::<Dict<'a>>(id) else {
+            break;
+        };
+        cur_id = dict.get_ref(b"Parent").map(ObjectIdentifier::from);
+        chain.push((Some(id), dict));
+    }
+    for (idx, (id, dict)) in chain.iter().enumerate() {
+        if dict.get::<hayro_syntax::object::String<'_>>(b"T").is_some()
+            && field_effective_ft(pdf, dict).as_deref() == Some("Sig")
+        {
+            return (*id, dict.clone(), idx == 0);
+        }
+    }
+    for (idx, (id, dict)) in chain.iter().enumerate() {
+        if dict.get::<Name<'_>>(b"FT").as_deref() == Some(b"Sig") {
+            return (*id, dict.clone(), idx == 0);
+        }
+    }
+    (node_id, node.clone(), true)
 }
 
 fn field_effective_ft(pdf: &ReadPdf, dict: &Dict<'_>) -> Option<String> {
@@ -862,6 +925,11 @@ fn record_sig_dict(
     dict: &Dict<'_>,
     sigs: &mut SigState,
 ) -> Result<(), String> {
+    if let Some(id) = field_id {
+        if !sigs.counted_sig_fields.insert(id) {
+            return Ok(());
+        }
+    }
     sigs.sig_field_count += 1;
     if let Some(id) = field_id {
         sigs.sig_field_ids.insert(id);
@@ -869,11 +937,34 @@ fn record_sig_dict(
     if let Some(lock) = dict.get::<Dict<'_>>(b"Lock") {
         collect_lock_rule_from_lock(pdf, &lock, sigs)?;
     }
-    if let Some(sig_v) = dict.get::<Dict<'_>>(b"V") {
-        sigs.signed_count += 1;
-        extract_sig_restrictions(pdf, &sig_v, sigs)?;
-    } else if has_non_null(dict, b"V") {
-        sigs.signed_count += 1;
+    let mut cur = dict.clone();
+    let mut seen = HashSet::new();
+    if let Some(id) = field_id {
+        seen.insert(id);
+    }
+    for _ in 0..MAX_FIELD_TREE_DEPTH {
+        match cur.get::<Object<'_>>(b"V") {
+            Some(Object::Null(_)) => break,
+            Some(_) => {
+                sigs.signed_count += 1;
+                if let Some(sig_v) = cur.get::<Dict<'_>>(b"V") {
+                    extract_sig_restrictions(pdf, &sig_v, sigs)?;
+                }
+                break;
+            }
+            None => {
+                let Some(next_id) = cur.get_ref(b"Parent").map(ObjectIdentifier::from) else {
+                    break;
+                };
+                if !seen.insert(next_id) {
+                    break;
+                }
+                let Some(parent) = pdf.xref().get::<Dict<'_>>(next_id) else {
+                    break;
+                };
+                cur = parent;
+            }
+        }
     }
     Ok(())
 }

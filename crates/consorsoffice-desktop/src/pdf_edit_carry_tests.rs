@@ -146,6 +146,28 @@ fn catalog_entries_that_are_not_written_are_reported() {
 }
 
 #[test]
+fn open_action_and_xfa_alone_are_reported_as_scripts() {
+    let open_action = rebuilt(one_page(
+        "/OpenAction << /S /JavaScript /JS (app.alert(1)) >>",
+        "",
+        &[],
+    ));
+    assert_eq!(
+        open_action.warnings,
+        ["문서 스크립트는 보안을 위해 저장하지 않았습니다."]
+    );
+    let xfa = rebuilt(one_page(
+        "/AcroForm << /XFA [(template) (data)] >>",
+        "",
+        &[],
+    ));
+    assert_eq!(
+        xfa.warnings,
+        ["문서 스크립트는 보안을 위해 저장하지 않았습니다."]
+    );
+}
+
+#[test]
 fn a_signature_field_is_reported_and_not_written() {
     let more = vec![
         "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Sign) /Rect [10 10 90 40] >>".to_string(),

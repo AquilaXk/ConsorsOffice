@@ -309,6 +309,10 @@ fn note_catalog(pdf: &ReadPdf, warnings: &mut Warnings) {
     let scripts = catalog
         .get::<Dict<'_>>(b"Names")
         .is_some_and(|names| names.contains_key(b"JavaScript"))
+        || catalog
+            .get::<Dict<'_>>(b"AcroForm")
+            .is_some_and(|acro| acro.contains_key(b"XFA"))
+        || catalog.contains_key(b"OpenAction")
         || catalog.contains_key(b"AA");
     if scripts {
         warnings.push("문서 스크립트는 보안을 위해 저장하지 않았습니다.".to_string());

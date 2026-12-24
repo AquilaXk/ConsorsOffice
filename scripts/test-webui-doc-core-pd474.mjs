@@ -265,6 +265,11 @@ test("PD-474 regressions: multi-exponent ink LaTeX, section-0 이 구역 isolati
   }
   assert.match(mathApi.simpleLatexToMathMl("x^2 + y^2"), /<msup><mi>x<\/mi><mn>2<\/mn><\/msup><mo>\+<\/mo><msup><mi>y<\/mi><mn>2<\/mn><\/msup>/);
   assert.equal(mathApi.simpleLatexToMathMl("{".repeat(30) + "x" + "}".repeat(30)), null, "deep nesting fails closed");
+  assert.equal(mathApi.simpleLatexToMathMl(""), null, "empty input fails closed");
+  assert.equal(mathApi.simpleLatexToMathMl("x".repeat(1025)), null, "oversized input fails closed");
+  for (const corrupt of ["{x + 1", "x + 1}", "\\frac{a}{b", "\\frac{x}", "\\sqrt[3{x}", "x^"]) {
+    assert.equal(mathApi.simpleLatexToMathMl(corrupt), null, `corrupt LaTeX fails closed: ${corrupt}`);
+  }
 
   // 2. Applying section-0 이 구역 page border must NOT bleed onto section 1
   const border0 = {

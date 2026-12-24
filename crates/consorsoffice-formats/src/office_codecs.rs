@@ -485,7 +485,7 @@ impl OoxmlCodec {
         if let Some(&sst_xml) = xml_by_path.get("xl/sharedStrings.xml") {
             shared_strings = read_shared_strings(sst_xml)?;
         }
-        let sheet_specs = read_xlsx_sheet_specs(wb_xml, &xml_by_path)?;
+        let (sheet_specs, all_sheet_names) = read_xlsx_sheet_specs(wb_xml, &xml_by_path)?;
         Self::check_sheet_count(sheet_specs.len())?;
 
         let styles_xml = with_styling
@@ -678,6 +678,7 @@ impl OoxmlCodec {
                 wb_xml,
                 &sheet_part_paths,
                 &workbook_names,
+                &all_sheet_names,
                 &table_registry,
                 theme,
                 date1904,
@@ -790,11 +791,30 @@ fn assemble_xlsx_package_meta(
     (content_types, wb_rels_xml, root_rels)
 }
 
+/// Whether a workbook relationship names a worksheet rather than a macro, chart or dialog sheet.
+fn xlsx_relationship_is_worksheet(target: &str, kind: Option<&str>) -> bool {
+    if let Some(kind) = kind {
+        let kind = kind.trim();
+        if !kind.ends_with("/worksheet") {
+            return false;
+        }
+    }
+    let target = target.to_ascii_lowercase();
+    ![
+        "/macrosheets/",
+        "/chartsheets/",
+        "/dialogsheets/",
+        "/intlmacrosheets/",
+    ]
+    .iter()
+    .any(|segment| target.contains(segment))
+}
+
 fn read_xlsx_sheet_specs(
     wb_xml: &str,
     xml_by_path: &std::collections::HashMap<&str, &str>,
-) -> Result<Vec<(String, String, SheetState)>, ConsorsOfficeError> {
-    let mut rel_targets: std::collections::HashMap<String, String> =
+) -> Result<(Vec<(String, String, SheetState)>, Vec<String>), ConsorsOfficeError> {
+    let mut rel_targets: std::collections::HashMap<String, (String, Option<String>)> =
         std::collections::HashMap::new();
     if let Some(&rels_xml) = xml_by_path.get("xl/_rels/workbook.xml.rels") {
         for (r_attrs, _) in extract_balanced_elements(rels_xml, "Relationship") {
@@ -809,35 +829,56 @@ fn read_xlsx_sheet_specs(
                 } else {
                     format!("xl/{target}")
                 };
-                rel_targets.insert(id.to_string(), normalized);
+                let kind = extract_attr_from_fragment(r_attrs, "Type").map(str::to_string);
+                rel_targets.insert(id.to_string(), (normalized, kind));
             }
         }
     }
     let sheet_tags = extract_balanced_elements(wb_xml, "sheet");
+    let sheet_tag_count = sheet_tags.len();
     let mut sheet_specs: Vec<(String, String, SheetState)> = Vec::new();
+    let mut all_sheet_names: Vec<String> = Vec::with_capacity(sheet_tag_count);
+    let mut worksheet_index = 0usize;
     for (idx, (s_attrs, _)) in sheet_tags.into_iter().enumerate() {
         let name = extract_attr_from_fragment(s_attrs, "name")
             .map(XmlSanitizer::unescape)
             .unwrap_or_else(|| format!("Sheet{}", idx + 1));
-        let target_path = extract_attr_from_fragment(s_attrs, "r:id")
+        all_sheet_names.push(name.clone());
+        let relationship = extract_attr_from_fragment(s_attrs, "r:id")
             .or_else(|| extract_attr_from_fragment(s_attrs, "id"))
-            .and_then(|rid| rel_targets.get(rid).cloned())
-            .unwrap_or_else(|| format!("xl/worksheets/sheet{}.xml", idx + 1));
+            .and_then(|rid| rel_targets.get(rid).cloned());
+        if let Some((target, kind)) = &relationship {
+            if !xlsx_relationship_is_worksheet(target, kind.as_deref()) {
+                continue;
+            }
+        }
+        let target_path = match relationship {
+            Some((target, _)) => target,
+            None => {
+                worksheet_index += 1;
+                format!("xl/worksheets/sheet{worksheet_index}.xml")
+            }
+        };
         let state = SheetState::from_xlsx(extract_attr_from_fragment(s_attrs, "state"));
         sheet_specs.push((name, target_path, state));
     }
-    if sheet_specs.is_empty() {
+    if sheet_tag_count == 0 {
+        all_sheet_names.push("Sheet1".to_string());
         sheet_specs.push((
             "Sheet1".to_string(),
             "xl/worksheets/sheet1.xml".to_string(),
             SheetState::Visible,
+        ));
+    } else if sheet_specs.is_empty() {
+        return Err(ConsorsOfficeError::CorruptedContainer(
+            "XLSX 워크시트가 없습니다.".to_string(),
         ));
     }
     // A workbook shows at least one sheet: a file that hides them all opens on its first.
     if sheet_specs.iter().all(|spec| spec.2 != SheetState::Visible) {
         sheet_specs[0].2 = SheetState::Visible;
     }
-    Ok(sheet_specs)
+    Ok((sheet_specs, all_sheet_names))
 }
 
 #[expect(
@@ -849,6 +890,7 @@ fn apply_xlsx_workbook_meta(
     wb_xml: &str,
     sheet_part_paths: &[&str],
     workbook_names: &[String],
+    all_sheet_names: &[String],
     table_registry: &TableRegistry,
     theme: Option<[u32; 12]>,
     date1904: bool,
@@ -861,17 +903,36 @@ fn apply_xlsx_workbook_meta(
         &table_registry.table_ids,
         stylings,
     );
-    crate::sheet_styling::xlsx_page::apply_print_names(wb_xml, workbook_names, stylings);
+    crate::sheet_styling::xlsx_page::apply_print_names(wb_xml, all_sheet_names, stylings);
     if let Some((_, first)) = stylings.first_mut() {
-        (first.defined_names, first.names_rejected) =
-            crate::sheet_styling::xlsx_names::read_defined_names(wb_xml, workbook_names);
+        let (mut names, mut rejected) =
+            crate::sheet_styling::xlsx_names::read_defined_names(wb_xml, all_sheet_names);
+        let loaded: std::collections::HashSet<&str> =
+            workbook_names.iter().map(String::as_str).collect();
+        let before = names.len();
+        names.retain(|name| {
+            name.scope
+                .as_deref()
+                .is_none_or(|scope| loaded.contains(scope))
+        });
+        rejected = rejected.saturating_add((before - names.len()) as u32);
+        first.defined_names = names;
+        first.names_rejected = rejected;
         first.workbook_protect =
             crate::sheet_styling::xlsx_protect::read_workbook_protection(wb_xml)?;
         first.workbook_theme = theme.filter(|&t| t != DEFAULT_THEME);
         first.date1904 = date1904;
         first.calc_options = calc_options;
-        first.watch_list =
-            crate::sheet_styling::xlsx_sheet_meta::read_workbook_watch_ext(wb_xml, workbook_names)?;
+        let mut watches = crate::sheet_styling::xlsx_sheet_meta::read_workbook_watch_ext(
+            wb_xml,
+            all_sheet_names,
+        )?;
+        let loaded_ci: std::collections::HashSet<String> = workbook_names
+            .iter()
+            .map(|name| name.to_lowercase())
+            .collect();
+        watches.retain(|watch| loaded_ci.contains(&watch.sheet.trim().to_lowercase()));
+        first.watch_list = watches;
         first.properties = crate::ooxml_shared_parts::read_core_properties(
             entry_by_path
                 .get("docProps/core.xml")

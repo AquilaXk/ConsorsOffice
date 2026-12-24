@@ -120,6 +120,7 @@
   "test-logging-contract.mjs": 1,
   "test-macos-signing-pipeline-pd692.mjs": 1,
   "test-macos-verification.mjs": 1,
+  "test-macro-script-contract.mjs": 1,
   "test-linux-gui-smoke.mjs": 1,
   "test-mime-filetype-contract.mjs": 1,
   "test-merge-lcov.mjs": 1,

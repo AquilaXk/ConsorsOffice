@@ -509,6 +509,7 @@
     const src = String(raw || "").trim();
     if (!src || src.length > 1024) return null;
     let overflow = false;
+    let invalid = false;
     const renderExpr = (s, depth) => {
       if (depth > MAX_LATEX_DEPTH) {
         overflow = true;
@@ -518,8 +519,15 @@
       let i = 0;
       const readGroup = () => {
         while (i < s.length && /\s/.test(s[i])) i += 1;
-        if (i >= s.length) return "<mrow></mrow>";
+        if (i >= s.length) {
+          invalid = true;
+          return "";
+        }
         if (s[i] !== "{") {
+          if (s[i] === "}") {
+            invalid = true;
+            return "";
+          }
           if (s[i] === "\\") {
             const m = /^\\([A-Za-z]+)/.exec(s.slice(i));
             if (m && LATEX_SYMBOLS[m[1]]) {
@@ -545,9 +553,10 @@
             }
           }
         }
-        return "<mrow>" + renderExpr(s.slice(start), depth + 1) + "</mrow>";
+        invalid = true;
+        return "";
       };
-      while (i < s.length && !overflow) {
+      while (i < s.length && !overflow && !invalid) {
         const ch = s[i];
         if (/\s/.test(ch)) { i += 1; continue; }
         if (s.startsWith("\\frac", i) && !/[A-Za-z]/.test(s[i + 5] || "")) {
@@ -565,6 +574,8 @@
               nodes.push("<mroot>" + readGroup() + "<mrow>" + deg + "</mrow></mroot>");
               continue;
             }
+            invalid = true;
+            break;
           }
           nodes.push("<msqrt>" + readGroup() + "</msqrt>");
         } else if (ch === "\\") {
@@ -595,13 +606,14 @@
           nodes.push("<mo>" + escXml(ch) + "</mo>");
           i += 1;
         } else {
-          i += 1;
+          invalid = true;
+          break;
         }
       }
       return nodes.join("");
     };
     const body = renderExpr(src, 0);
-    return !overflow && body ? "<math>" + body + "</math>" : null;
+    return !overflow && !invalid && body ? "<math>" + body + "</math>" : null;
   }
 
   function redrawInk(document) {

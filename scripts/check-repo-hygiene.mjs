@@ -27,6 +27,7 @@ import { findServeReleaseViolations } from "./release-serve-rule.mjs";
 import { checkParitySummary } from "./parity-summary-rule.mjs";
 import { checkDocsLinks } from "./docs-link-contract.mjs";
 import { checkIgnoreContract, FORBIDDEN_GIT_PATHS } from "./ignore-contract.mjs";
+import { checkDocsMeta } from "./docs-meta-contract.mjs";
 import {
   checkDesktopBundleConfig,
   checkLinuxDesktopMetadata,
@@ -40,6 +41,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   ".gitignore",
   ".semgrepignore",
   "README.md",
+  "CONTRIBUTING.md",
+  "NOTICE",
   "docs/DEVELOPMENT.md",
   "SECURITY.md",
   "LICENSE",
@@ -292,7 +295,9 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-workflow-command.mjs",
   "scripts/test-workflow-refs.mjs",
   "scripts/docs-link-contract.mjs",
+  "scripts/docs-meta-contract.mjs",
   "scripts/test-docs-link-contract.mjs",
+  "scripts/test-docs-meta-contract.mjs",
   "scripts/ci-select-scope.mjs",
   "scripts/test-ci-select-scope.mjs",
   "scripts/ci-full-alert.mjs",
@@ -570,6 +575,10 @@ for (const linkProblem of checkDocsLinks(ROOT)) {
 
 for (const ignoreProblem of checkIgnoreContract(ROOT)) {
   errors.push(`Ignore contract: ${ignoreProblem}`);
+}
+
+for (const metaProblem of checkDocsMeta(ROOT)) {
+  errors.push(`Root meta docs contract: ${metaProblem}`);
 }
 
 // Verify git tracked files never include local-only files

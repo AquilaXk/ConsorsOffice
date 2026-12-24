@@ -704,10 +704,10 @@ fn dv(kind: DvKind, cmp: Cmp, a: &str, b: &str) -> DataValidation {
 }
 
 fn check(rules: &[DataValidation], cell: &str, input: &str) -> bool {
-    let mut wb = workbook(&[("D1", "red"), ("D2", "green"), ("A1", "4")]);
+    let wb = workbook(&[("D1", "red"), ("D2", "green"), ("A1", "4")]);
     let memo = crate::MemoTable::new(wb.sheets()[0].resolved_sheet_id());
     matches!(
-        validate_input(&mut wb, 0, rules, coord(cell), input, memo).0,
+        validate_input(&wb, 0, rules, coord(cell), input, memo).0,
         Verdict::Valid
     )
 }
@@ -816,10 +816,10 @@ fn a_multiple_list_takes_any_chosen_items_of_the_list() {
 
 #[test]
 fn custom_validation_restores_the_cell_it_tried() {
-    let mut wb = workbook(&[("B2", "keep")]);
+    let wb = workbook(&[("B2", "keep")]);
     let rule = [dv(DvKind::Custom, Cmp::Between, "B2>1", "")];
     let memo = crate::MemoTable::new(wb.sheets()[0].resolved_sheet_id());
-    let _ = validate_input(&mut wb, 0, &rule, coord("B2"), "99", memo);
+    let _ = validate_input(&wb, 0, &rule, coord("B2"), "99", memo);
     assert_eq!(wb.sheet("Sheet1").unwrap().get_raw_cell("B2"), Some("keep"));
 }
 
@@ -828,9 +828,9 @@ fn the_rejection_carries_the_rule_alert() {
     let mut rule = dv(DvKind::Whole, Cmp::Equal, "1", "");
     rule.alert = DvAlert::Warning;
     rule.error_title = "제목".into();
-    let mut wb = workbook(&[]);
+    let wb = workbook(&[]);
     let memo = crate::MemoTable::new(wb.sheets()[0].resolved_sheet_id());
-    let (verdict, _) = validate_input(&mut wb, 0, &[rule], coord("B2"), "2", memo);
+    let (verdict, _) = validate_input(&wb, 0, &[rule], coord("B2"), "2", memo);
     assert_eq!(
         verdict,
         Verdict::Invalid {

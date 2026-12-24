@@ -885,7 +885,7 @@ impl ConsorsOfficeIpcRouter {
             let strict_grid_limits = StrictJsonValue::get_field(entries, "strictGridLimits")
                 .and_then(StrictJsonValue::as_bool)
                 .unwrap_or(false);
-            let (decoded, styling, slide_deck, was_encrypted, decrypted_pdf_bytes) =
+            let (decoded, styling, slide_deck, was_encrypted, decrypted_pdf_bytes, pdf_readback) =
                 match decode_source_with_password(&bytes, source_hint, open_pw)? {
                     PasswordDecodeOutcome::PromptJson(json) => return Ok(json.to_string()),
                     PasswordDecodeOutcome::Decoded(out) => (
@@ -894,6 +894,7 @@ impl ConsorsOfficeIpcRouter {
                         out.slide_deck,
                         out.was_encrypted,
                         out.decrypted_pdf,
+                        out.pdf_readback,
                     ),
                 };
             let mut out = decode_response_with_deck(
@@ -917,8 +918,8 @@ impl ConsorsOfficeIpcRouter {
                 out.push('}');
             }
             if decoded.format == DocumentFormat::Pdf {
-                let pdf_src = decrypted_pdf_bytes.as_deref().unwrap_or(&bytes);
-                crate::readback::doc_slide_pdf::append_pdf_outlines_json(&mut out, pdf_src);
+                let report = pdf_readback.as_ref().and_then(Option::as_ref);
+                crate::readback::doc_slide_pdf::append_pdf_outlines_json(&mut out, report);
             }
             return Ok(out);
         }
@@ -959,7 +960,20 @@ impl ConsorsOfficeIpcRouter {
         };
         let src_fmt = decoded.format;
         let mut warnings = decoded.warnings.clone();
-        let content = into_structured(decoded.content, &styling, pdf_options, slide_deck);
+        let mut content = into_structured(decoded.content, &styling, pdf_options, slide_deck);
+        match &mut content {
+            StructuredContent::Document(doc, _) => {
+                if doc.title != title {
+                    doc.title = title.clone();
+                }
+            }
+            StructuredContent::SlideDeck(deck, _)
+                if !title.trim().is_empty() && deck.title != title =>
+            {
+                deck.title = title.clone();
+            }
+            _ => {}
+        }
         let out_pw = save_password(entries)?;
         if !allow_loss && password_lost_with_open_password(&content, dst_fmt, out_pw.is_some()) {
             return Ok(REFUSED_PASSWORD_LOSS.to_string());
@@ -973,6 +987,12 @@ impl ConsorsOfficeIpcRouter {
             writers,
             &mut warnings,
         )?;
+        let summary = crate::convert_summary::structured_summary(
+            &content,
+            dst_fmt,
+            &title,
+            writers.hwp.is_some(),
+        );
         if let Some(pw) = out_pw {
             if format_supports_open_password(dst_fmt) {
                 dst_bytes = encrypt_for_format(dst_fmt, &dst_bytes, pw)?;
@@ -985,7 +1005,7 @@ impl ConsorsOfficeIpcRouter {
             &dst_bytes,
             &warnings,
             writers.hwp.is_some(),
-            out_pw.filter(|_| format_supports_open_password(dst_fmt)),
+            &summary,
         )
     }
 }

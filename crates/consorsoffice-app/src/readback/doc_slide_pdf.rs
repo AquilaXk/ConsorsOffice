@@ -744,43 +744,47 @@ pub(super) fn write_pdf_readback(out: &mut String, report: &PdfReadbackReport, m
     );
 }
 
-pub(crate) fn append_pdf_outlines_json(out: &mut String, bytes: &[u8]) {
+pub(crate) fn append_pdf_outlines_json(out: &mut String, report: Option<&PdfReadbackReport>) {
     if !out.ends_with('}') {
         return;
     }
-    let (nodes, form) = consorsoffice_formats::PdfSerializer::parse_outlines_and_form_fields(bytes)
-        .unwrap_or_default();
     out.pop();
     out.push_str(",\"pdfOutlines\":[");
-    for (idx, node) in nodes.iter().enumerate() {
-        if idx > 0 {
-            out.push(',');
+    if let Some(report) = report {
+        for (idx, node) in report.outline_nodes.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"title\":");
+            push_json_str(out, &node.title);
+            let _ = write!(out, ",\"level\":{}}}", node.level);
         }
-        out.push_str("{\"title\":");
-        push_json_str(out, &node.title);
-        let _ = write!(out, ",\"level\":{}}}", node.level);
     }
-    let _ = write!(
-        out,
-        "],\"pdfForm\":{{\"hasAcroForm\":{},\"fieldCount\":{},\"applicant\":",
-        form.has_acro_form, form.field_count
-    );
-    push_opt_json_str(out, form.applicant.as_deref());
-    out.push_str(",\"department\":");
-    push_opt_json_str(out, form.department.as_deref());
-    out.push_str(",\"fields\":[");
-    for (idx, field) in form.fields.iter().enumerate() {
-        if idx > 0 {
-            out.push(',');
+    out.push_str("],\"pdfForm\":{");
+    match report.map(|r| &r.form) {
+        Some(form) => {
+            let _ = write!(out, "\"hasAcroForm\":{},\"fieldCount\":{},\"applicant\":", form.has_acro_form, form.field_count);
+            push_opt_json_str(out, form.applicant.as_deref());
+            out.push_str(",\"department\":");
+            push_opt_json_str(out, form.department.as_deref());
+            out.push_str(",\"fields\":[");
+            for (idx, field) in form.fields.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"name\":");
+                push_json_str(out, &field.name);
+                out.push_str(",\"value\":");
+                push_opt_json_str(out, field.value.as_deref());
+                out.push('}');
+            }
+            out.push_str("]}");
         }
-        out.push_str("{\"name\":");
-        push_json_str(out, &field.name);
-        out.push_str(",\"value\":");
-        push_opt_json_str(out, field.value.as_deref());
-        out.push('}');
+        None => out.push_str(
+            "\"hasAcroForm\":false,\"fieldCount\":0,\"applicant\":null,\"department\":null,\"fields\":[]}",
+        ),
     }
-    out.push_str("]}");
-    if let Ok(report) = consorsoffice_formats::PdfSerializer::inspect_readback(bytes) {
+    if let Some(report) = report {
         out.push_str(",\"pdfPages\":[");
         for (idx, page) in report.pages.iter().take(1_000).enumerate() {
             if idx > 0 {

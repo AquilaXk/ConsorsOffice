@@ -90,25 +90,14 @@ pub(crate) fn encrypt_for_format(
     }
 }
 
-/// Decrypts `bytes` with the format's open-password handler for post-encryption verification.
-pub(crate) fn decrypt_for_format(
-    format: DocumentFormat,
-    bytes: &[u8],
-    password: &str,
-) -> Result<Vec<u8>, ConsorsOfficeError> {
-    if format == DocumentFormat::Pdf {
-        consorsoffice_formats::decrypt_pdf(bytes, password)
-    } else {
-        consorsoffice_formats::decrypt_ooxml(bytes, password)
-    }
-}
-
 pub(crate) struct DecodedWithPassword {
     pub(crate) decoded: DecodedDocument,
     pub(crate) styling: Vec<(String, SheetStyling)>,
     pub(crate) slide_deck: Option<RichSlideDeck>,
     pub(crate) was_encrypted: bool,
     pub(crate) decrypted_pdf: Option<Vec<u8>>,
+    /// `Some(report)` for a PDF opened in one parse (`None` when the report could not be built).
+    pub(crate) pdf_readback: Option<Option<consorsoffice_formats::PdfReadbackReport>>,
 }
 
 pub(crate) enum PasswordDecodeOutcome {
@@ -126,39 +115,49 @@ pub(crate) fn decode_source_with_password(
     source_hint: Option<&str>,
     open_pw: Option<&str>,
 ) -> Result<PasswordDecodeOutcome, ConsorsOfficeError> {
-    if let Some(pw) = open_pw {
-        if consorsoffice_formats::is_pdf_encrypted(bytes) {
-            return match consorsoffice_formats::decrypt_pdf(bytes, pw) {
-                Ok(plain) => {
-                    let (decoded, styling, slide_deck) =
-                        UniversalFormatConverter::decode_rich_full(&plain, source_hint)?;
-                    Ok(PasswordDecodeOutcome::Decoded(Box::new(
-                        DecodedWithPassword {
-                            decoded,
-                            styling,
-                            slide_deck,
-                            was_encrypted: true,
-                            decrypted_pdf: Some(plain),
-                        },
-                    )))
-                }
-                Err(ConsorsOfficeError::WrongPassword) => {
-                    Ok(PasswordDecodeOutcome::PromptJson(WRONG_PASSWORD_JSON))
-                }
-                Err(err) => Err(err),
-            };
+    let decoded = (|| -> Result<DecodedWithPassword, ConsorsOfficeError> {
+        if let Some(pw) = open_pw {
+            if consorsoffice_formats::is_pdf_encrypted(bytes) {
+                let plain = consorsoffice_formats::decrypt_pdf(bytes, pw)?;
+                let (decoded, pdf_readback) =
+                    UniversalFormatConverter::decode_pdf_rich_with_readback(&plain, source_hint)?;
+                return Ok(DecodedWithPassword {
+                    decoded,
+                    styling: Vec::new(),
+                    slide_deck: None,
+                    was_encrypted: true,
+                    decrypted_pdf: Some(plain),
+                    pdf_readback: Some(pdf_readback),
+                });
+            }
         }
-    }
-    match UniversalFormatConverter::decode_rich_full_with_password(bytes, source_hint, open_pw) {
-        Ok((decoded, styling, slide_deck, was_encrypted)) => Ok(PasswordDecodeOutcome::Decoded(
-            Box::new(DecodedWithPassword {
-                decoded,
-                styling,
-                slide_deck,
-                was_encrypted,
-                decrypted_pdf: None,
-            }),
-        )),
+        if bytes.starts_with(&consorsoffice_formats::FormatDetector::PDF_MAGIC) {
+            if let Some((decoded, pdf_readback)) =
+                UniversalFormatConverter::decode_pdf_rich_with_readback_if_pdf(bytes, source_hint)?
+            {
+                return Ok(DecodedWithPassword {
+                    decoded,
+                    styling: Vec::new(),
+                    slide_deck: None,
+                    was_encrypted: false,
+                    decrypted_pdf: None,
+                    pdf_readback: Some(pdf_readback),
+                });
+            }
+        }
+        let (decoded, styling, slide_deck, was_encrypted) =
+            UniversalFormatConverter::decode_rich_full_with_password(bytes, source_hint, open_pw)?;
+        Ok(DecodedWithPassword {
+            decoded,
+            styling,
+            slide_deck,
+            was_encrypted,
+            decrypted_pdf: None,
+            pdf_readback: None,
+        })
+    })();
+    match decoded {
+        Ok(out) => Ok(PasswordDecodeOutcome::Decoded(Box::new(out))),
         Err(
             ConsorsOfficeError::EncryptedDocumentUnsupported(_)
             | ConsorsOfficeError::EncryptedOoxmlUnknownKind,

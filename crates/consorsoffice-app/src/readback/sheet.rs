@@ -463,10 +463,10 @@ pub(super) fn write_session_readback(
         }
 
         if let Some(st_rules) = st.filter(|s| !s.rules.dv.is_empty()) {
-            let mut wb_clone = session.workbook().clone();
+            let wb = session.workbook();
             let mut memo = MemoTable::new((idx as u16).saturating_add(1));
             let coords: Vec<(PackedCellCoordinate, String)> = {
-                let engine = wb_clone.sheet(sheet_name).expect("sheet exists");
+                let engine = wb.sheet(sheet_name).expect("sheet exists");
                 let mut pairs: Vec<(PackedCellCoordinate, String)> = engine
                     .raw_cells()
                     .iter()
@@ -481,7 +481,7 @@ pub(super) fn write_session_readback(
             };
             for (coord, raw) in coords.into_iter().take(MAX_VALIDATION_CHECKS) {
                 let (verdict, next_memo) =
-                    validate_input(&mut wb_clone, idx, &st_rules.rules.dv, coord, &raw, memo);
+                    validate_input(wb, idx, &st_rules.rules.dv, coord, &raw, memo);
                 memo = next_memo;
                 if let Verdict::Invalid { alert, .. } = verdict {
                     if dv_violations.len() < query.max_items {

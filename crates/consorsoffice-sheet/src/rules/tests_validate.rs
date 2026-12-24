@@ -122,7 +122,7 @@ fn a_custom_check_that_runs_out_of_time_rejects_and_restores_the_cell() {
     let rules = [rule(DvKind::Custom, "B2>1")];
     let sid = wb.sheets()[0].resolved_sheet_id();
     let (verdict, _) = validate::validate_within(
-        &mut wb,
+        &wb,
         0,
         &rules,
         at("B2"),

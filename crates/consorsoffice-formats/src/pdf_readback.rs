@@ -73,6 +73,7 @@ pub struct PdfReadbackReport {
     pub form_field_count: usize,
     pub has_acro_form: bool,
     pub has_outlines: bool,
+    pub form: PdfFormReadback,
 }
 
 #[derive(Clone, Copy)]
@@ -689,6 +690,15 @@ impl PdfSerializer {
 
     pub fn inspect_readback(bytes: &[u8]) -> Result<PdfReadbackReport, ConsorsOfficeError> {
         let model = Self::parse(bytes)?;
+        Self::readback_report_from_model(bytes, model)
+    }
+
+    /// Builds the readback report of a PDF whose text model was already parsed, so a caller that
+    /// opens the document does not parse it again for the report.
+    pub(crate) fn readback_report_from_model(
+        bytes: &[u8],
+        model: crate::PdfDocumentModel,
+    ) -> Result<PdfReadbackReport, ConsorsOfficeError> {
         let (objects, trailers) = decode_pdf_objects(bytes)?;
         let ordered_objs = ordered_by_sequence(&objects);
         let (_, pages_target) =
@@ -767,6 +777,7 @@ impl PdfSerializer {
             form_field_count,
             has_acro_form,
             has_outlines,
+            form: form_info,
         })
     }
 }

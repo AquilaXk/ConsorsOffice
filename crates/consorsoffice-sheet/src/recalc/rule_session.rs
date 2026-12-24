@@ -172,7 +172,7 @@ impl RecalcSession {
             .map_or(1, |s| s.resolved_sheet_id());
         let blank = self.dirty_without_value();
         let memo = std::mem::replace(&mut self.memo, MemoTable::new(primary_id));
-        let (verdict, memo) = validate_input(&mut self.wb, idx, &rules, coord, input, memo);
+        let (verdict, memo) = validate_input(&self.wb, idx, &rules, coord, input, memo);
         self.memo = memo;
         self.forget(&blank);
         Ok(verdict)

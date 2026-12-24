@@ -25,6 +25,7 @@ mod convert_structured;
 mod convert_structured_doc;
 mod convert_structured_encode;
 mod convert_structured_loss;
+mod convert_summary;
 mod convert_thmx;
 pub mod copilot;
 mod doc_compare_ipc;

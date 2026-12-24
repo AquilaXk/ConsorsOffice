@@ -2,11 +2,13 @@
 //! bytes of the target format. Sheets get their formulas evaluated for the cached values, document
 //! formats get the displayed grids, and PDF goes through the shell's writer when it offers one.
 
+use std::borrow::Cow;
+
 use consorsoffice_formats::{
     doc_save_loss, pages_write_loss, ppt_legacy_slides_loss, CellValueKind, ConsorsOfficeError,
     CsvCodec, DocumentFormat, HAlign, LegacyOle2Codec, LegacyXlsPayload, OdfCodec, OdsUnpacked,
-    OoxmlCodec, PdfWriteOptions, RichBlock, RichDocument, RichParagraph, RichRun, SheetShown,
-    SheetStyling, SpillRef, UniversalDocumentModel, UniversalFormatConverter, VAlign,
+    OoxmlCodec, PdfWriteOptions, RichBlock, RichDocument, RichParagraph, RichRun, RichSlideDeck,
+    SheetShown, SheetStyling, SpillRef, UniversalDocumentModel, UniversalFormatConverter, VAlign,
     XlsxCachedValue, XlsxFormulaCache,
 };
 use consorsoffice_sheet::{
@@ -245,45 +247,53 @@ fn add_spilled_cells(
 }
 
 /// `sheets` without the cells the arrays filled: they are results of the arrays' formulas.
-fn without_spilled_cells(sheets: &[OdsUnpacked], stylings: &[SheetStyling]) -> Vec<OdsUnpacked> {
-    sheets
-        .iter()
-        .enumerate()
-        .map(|(index, (name, cells))| {
-            let spills = stylings.get(index).map_or(&[][..], |st| &st.spills[..]);
-            let kept = if let Some(filter) = SpillRefCoverFilter::new(spills) {
-                cells
-                    .iter()
-                    .filter(|(row, col, _)| !filter.covers_after_anchor(*row, *col))
-                    .cloned()
-                    .collect()
-            } else {
-                cells.clone()
-            };
-            (name.clone(), kept)
-        })
-        .collect()
+fn without_spilled_cells<'a>(
+    sheets: &'a [OdsUnpacked],
+    stylings: &[SheetStyling],
+) -> Cow<'a, [OdsUnpacked]> {
+    if stylings.iter().all(|st| st.spills.is_empty()) {
+        return Cow::Borrowed(sheets);
+    }
+    Cow::Owned(
+        sheets
+            .iter()
+            .enumerate()
+            .map(|(index, (name, cells))| {
+                let spills = stylings.get(index).map_or(&[][..], |st| &st.spills[..]);
+                let kept = if let Some(filter) = SpillRefCoverFilter::new(spills) {
+                    cells
+                        .iter()
+                        .filter(|(row, col, _)| !filter.covers_after_anchor(*row, *col))
+                        .cloned()
+                        .collect()
+                } else {
+                    cells.clone()
+                };
+                (name.clone(), kept)
+            })
+            .collect(),
+    )
 }
 
 /// `sheets` and `stylings` with the cells the arrays filled added as typed values.
-fn with_spilled_cells(
-    sheets: &[OdsUnpacked],
-    stylings: &[SheetStyling],
+fn with_spilled_cells<'a>(
+    sheets: &'a [OdsUnpacked],
+    stylings: &'a [SheetStyling],
     spills: &[SpillArea],
-) -> (Vec<OdsUnpacked>, Vec<SheetStyling>) {
+) -> (Cow<'a, [OdsUnpacked]>, Cow<'a, [SheetStyling]>) {
     if spills.is_empty() {
-        return (sheets.to_vec(), stylings.to_vec());
+        return (Cow::Borrowed(sheets), Cow::Borrowed(stylings));
     }
-    sheets
-        .iter()
-        .enumerate()
-        .map(|(index, (name, cells))| {
-            let mut cells = cells.clone();
-            let mut st = stylings.get(index).cloned().unwrap_or_default();
-            add_spilled_cells(name, &mut cells, Some(&mut st), spills);
-            ((name.clone(), cells), st)
-        })
-        .unzip()
+    let mut out_sheets = Vec::with_capacity(sheets.len());
+    let mut out_stylings = Vec::with_capacity(sheets.len());
+    for (index, (name, cells)) in sheets.iter().enumerate() {
+        let mut cells = cells.clone();
+        let mut st = stylings.get(index).cloned().unwrap_or_default();
+        add_spilled_cells(name, &mut cells, Some(&mut st), spills);
+        out_sheets.push((name.clone(), cells));
+        out_stylings.push(st);
+    }
+    (Cow::Owned(out_sheets), Cow::Owned(out_stylings))
 }
 
 /// Longest list of sheet names a warning spells out.
@@ -781,11 +791,17 @@ fn render_document(
     options: &PdfWriteOptions,
     render: &RichPdfRenderer<'_>,
 ) -> Result<Vec<u8>, String> {
-    let doc = RichDocument {
-        title: title.to_string(),
-        ..doc.clone()
+    let titled;
+    let doc = if doc.title == title {
+        doc
+    } else {
+        titled = RichDocument {
+            title: title.to_string(),
+            ..doc.clone()
+        };
+        &titled
     };
-    let hwpx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Hwpx, None)
+    let hwpx = UniversalFormatConverter::encode_rich(doc, DocumentFormat::Hwpx, None)
         .map_err(|err| err.to_string())?;
     // HWPX has no page color, so the host paints it under each page (`배경색 및 이미지 인쇄`).
     let painted = PdfWriteOptions {
@@ -825,23 +841,29 @@ fn encode_structured_with_thumbnail(
     }
     match content {
         StructuredContent::Document(doc, pdf) => {
-            let doc = RichDocument {
-                title: title.to_string(),
-                ..doc.clone()
+            let titled;
+            let doc = if doc.title == title {
+                doc
+            } else {
+                titled = RichDocument {
+                    title: title.to_string(),
+                    ..doc.clone()
+                };
+                &titled
             };
             let label = format.extension().to_uppercase();
-            warnings.extend(doc_save_loss(&doc, format).warnings(&label));
+            warnings.extend(doc_save_loss(doc, format).warnings(&label));
             if format == DocumentFormat::Pdf {
-                let (bytes, notes) = UniversalFormatConverter::encode_rich_pdf_checked(&doc, pdf)?;
+                let (bytes, notes) = UniversalFormatConverter::encode_rich_pdf_checked(doc, pdf)?;
                 warnings.extend(notes);
                 return Ok(bytes);
             }
             if format == DocumentFormat::Pages {
-                warnings.extend(pages_write_loss(&doc).warnings());
+                warnings.extend(pages_write_loss(doc).warnings());
             }
             let cache = matches!(format, DocumentFormat::Xlsx | DocumentFormat::Ods)
                 .then(|| compute_xlsx_formula_cache(&doc.to_universal_model()));
-            encode_rich_for_host(&doc, format, cache.as_ref(), thumbnail, native_layout_bytes)
+            encode_rich_for_host(doc, format, cache.as_ref(), thumbnail, native_layout_bytes)
         }
         StructuredContent::Workbook(page_sheets, stylings) => {
             // The values, displays and date filters of the workbook count from its own date system (PD-263).
@@ -857,7 +879,7 @@ fn encode_structured_with_thumbnail(
             // The cells an array filled are its formula's results: the engine gives them (and they come
             // back from `with_spilled_cells` and `add_spilled_cells` below), whatever text the page sent.
             let engine_sheets = without_spilled_cells(page_sheets, stylings);
-            let sheets: &[OdsUnpacked] = &engine_sheets;
+            let sheets: &[OdsUnpacked] = engine_sheets.as_ref();
             match format {
                 DocumentFormat::Xlsx => {
                     warn_unsaved_pivot_fields(stylings, warnings);
@@ -868,7 +890,11 @@ fn encode_structured_with_thumbnail(
                         (c, s)
                     };
                     let (out_sheets, out_stylings) = with_spilled_cells(sheets, stylings, &spills);
-                    OoxmlCodec::pack_xlsx_multi_styled(&out_sheets, &caches, &out_stylings)
+                    OoxmlCodec::pack_xlsx_multi_styled(
+                        out_sheets.as_ref(),
+                        &caches,
+                        out_stylings.as_ref(),
+                    )
                 }
                 DocumentFormat::Ods => {
                     warn_unsaved_sheet_objects(stylings, "ODS", warnings);
@@ -879,7 +905,11 @@ fn encode_structured_with_thumbnail(
                         (c, s)
                     };
                     let (out_sheets, out_stylings) = with_spilled_cells(sheets, stylings, &spills);
-                    OdfCodec::pack_ods_multi_styled_with_cache(&out_sheets, &caches, &out_stylings)
+                    OdfCodec::pack_ods_multi_styled_with_cache(
+                        out_sheets.as_ref(),
+                        &caches,
+                        out_stylings.as_ref(),
+                    )
                 }
                 DocumentFormat::Pdf => {
                     let (displays, display_stylings, shown) =
@@ -932,12 +962,17 @@ fn encode_structured_with_thumbnail(
             encode_rich_for_host(&doc, format, None, thumbnail, None)
         }
         StructuredContent::SlideDeck(deck, _) => {
-            let mut titled = deck.clone();
-            if !title.trim().is_empty() {
-                titled.title = title.to_string();
-            }
+            let owned;
+            let titled: &RichSlideDeck = if title.trim().is_empty() || deck.title == title {
+                deck
+            } else {
+                let mut copy = deck.clone();
+                copy.title = title.to_string();
+                owned = copy;
+                &owned
+            };
             let (bytes, ppt_warnings) =
-                UniversalFormatConverter::encode_rich_slides_with_warnings(&titled, format)?;
+                UniversalFormatConverter::encode_rich_slides_with_warnings(titled, format)?;
             warnings.extend(ppt_warnings);
             Ok(bytes)
         }

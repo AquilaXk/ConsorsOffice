@@ -269,6 +269,73 @@ impl UniversalFormatConverter {
         Ok((doc, styling, deck, false))
     }
 
+    /// Decodes a PDF into the structured editor model together with the PDF readback report in
+    /// one parse of the file. Returns `None` when the file is not a PDF.
+    pub fn decode_pdf_rich_with_readback_if_pdf(
+        bytes: &[u8],
+        file_name_hint: Option<&str>,
+    ) -> Result<Option<(DecodedDocument, Option<crate::PdfReadbackReport>)>, ConsorsOfficeError>
+    {
+        crate::ingest_gate::check_upload_compression_gate(
+            bytes,
+            &crate::ingest_gate::IngestGatePolicy::for_open(),
+        )?;
+        if detect_for_open(bytes, file_name_hint)? != DocumentFormat::Pdf {
+            return Ok(None);
+        }
+        Self::decode_pdf_rich_parsed(bytes).map(Some)
+    }
+
+    /// Like [`decode_pdf_rich_with_readback_if_pdf`], for a caller that already decrypted and
+    /// identified a PDF.
+    pub fn decode_pdf_rich_with_readback(
+        bytes: &[u8],
+        file_name_hint: Option<&str>,
+    ) -> Result<(DecodedDocument, Option<crate::PdfReadbackReport>), ConsorsOfficeError> {
+        crate::ingest_gate::check_upload_compression_gate(
+            bytes,
+            &crate::ingest_gate::IngestGatePolicy::for_open(),
+        )?;
+        let format = detect_for_open(bytes, file_name_hint)?;
+        if format != DocumentFormat::Pdf {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "PDF 문서가 아닙니다.".to_string(),
+            ));
+        }
+        Self::decode_pdf_rich_parsed(bytes)
+    }
+
+    fn decode_pdf_rich_parsed(
+        bytes: &[u8],
+    ) -> Result<(DecodedDocument, Option<crate::PdfReadbackReport>), ConsorsOfficeError> {
+        let model = crate::PdfSerializer::parse(bytes)?;
+        let mut paragraphs = Vec::new();
+        let mut agency = None;
+        for page in &model.pages {
+            paragraphs.extend(
+                page.body_text
+                    .lines()
+                    .filter(|l| !l.is_empty())
+                    .map(ToString::to_string),
+            );
+            if agency.is_none() {
+                agency = page.approval_stamp.clone();
+            }
+        }
+        let title = model.title.clone();
+        let mut doc = flat_document(title.clone(), paragraphs, Vec::new());
+        doc.official_agency = agency;
+        let decoded = DecodedDocument {
+            format: DocumentFormat::Pdf,
+            title,
+            content: DecodedContent::Document(doc),
+            warnings: vec!["PDF는 텍스트만 추출합니다(레이아웃·그림·서식 제외).".to_string()],
+        };
+        crate::doc_invariants::check_decoded_document_invariants(&decoded)?;
+        let report = crate::PdfSerializer::readback_report_from_model(bytes, model).ok();
+        Ok((decoded, report))
+    }
+
     #[expect(
         clippy::type_complexity,
         reason = "single-pass decode returns rich content and style maps"

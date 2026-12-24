@@ -245,7 +245,7 @@ fn validate_against_rule(dv: &DataValidation, cells: &mut dyn Cells, input: &str
 
 /// Validates user `input` at `coord` on `sheet` under standard time limits, keeping `memo` intact.
 pub fn validate_input(
-    wb: &mut WorkbookEngine,
+    wb: &WorkbookEngine,
     sheet: usize,
     rules: &[DataValidation],
     coord: PackedCellCoordinate,
@@ -257,7 +257,7 @@ pub fn validate_input(
 
 /// Validates `input` with an explicit execution deadline `limit`.
 pub(crate) fn validate_within(
-    wb: &mut WorkbookEngine,
+    wb: &WorkbookEngine,
     sheet: usize,
     rules: &[DataValidation],
     coord: PackedCellCoordinate,

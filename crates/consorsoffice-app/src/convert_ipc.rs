@@ -6,12 +6,13 @@ use consorsoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, SheetEngine}
 
 use crate::convert_hwp::{write_hwp, written_compatibility, ShellWriters};
 use crate::convert_password::{
-    accepts_loss, decrypt_for_format, encrypt_for_format, format_supports_open_password,
-    open_password, password_lost_with_open_password, REFUSED_PASSWORD_LOSS,
+    accepts_loss, encrypt_for_format, format_supports_open_password, open_password,
+    password_lost_with_open_password, REFUSED_PASSWORD_LOSS,
 };
 use crate::convert_structured::{
     encode_structured, encode_target, parse_structured_content, StructuredContent,
 };
+use crate::convert_summary::{model_summary, structured_summary, OutputSummary};
 use crate::ConsorsOfficeIpcRouter;
 
 /// Evaluates every formula cell XLSX output will contain with the sheet engine, so the written
@@ -269,6 +270,21 @@ impl ConsorsOfficeIpcRouter {
         } else {
             title_owned.as_str()
         };
+        if let Some(content) = structured.as_mut() {
+            match content {
+                StructuredContent::Document(doc, _) => {
+                    if doc.title != title {
+                        doc.title = title.to_string();
+                    }
+                }
+                StructuredContent::SlideDeck(deck, _)
+                    if !title.trim().is_empty() && deck.title != title =>
+                {
+                    deck.title = title.to_string();
+                }
+                _ => {}
+            }
+        }
 
         let src_fmt = DocumentFormat::from_extension(src_ext).ok_or_else(|| {
             ConsorsOfficeError::InvalidArgument(format!("지원하지 않는 원본 포맷: {src_ext}"))
@@ -290,12 +306,15 @@ impl ConsorsOfficeIpcRouter {
         // format (an ordinary save) the encode that makes the output already is that size, so the
         // document is not encoded a second time.
         let open_pw = open_pw_owned.as_deref();
+        let mut summary: Option<OutputSummary> = None;
         let (source_len, mut dst_bytes) = if let Some(content) = &structured {
             if !accept_loss && password_lost_with_open_password(content, dst_fmt, open_pw.is_some())
             {
                 return Ok(REFUSED_PASSWORD_LOSS.to_string());
             }
-            if shell_hwp && matches!(size_fmt, DocumentFormat::Hwpx | DocumentFormat::Hwtx) {
+            let encoded = if shell_hwp
+                && matches!(size_fmt, DocumentFormat::Hwpx | DocumentFormat::Hwtx)
+            {
                 let hwpx = encode_structured(content, DocumentFormat::Hwpx, title, &mut warnings)?;
                 let dst_bytes = write_hwp(&hwpx, writers.hwp, writers.thumbnail)?;
                 (hwpx.len(), dst_bytes)
@@ -314,7 +333,11 @@ impl ConsorsOfficeIpcRouter {
                     encode_structured(content, size_fmt, title, &mut Vec::new())?.len()
                 };
                 (source_len, dst_bytes)
+            };
+            if !for_save {
+                summary = Some(structured_summary(content, dst_fmt, title, shell_hwp));
             }
+            encoded
         } else {
             if !accept_loss && open_pw.is_some() && !format_supports_open_password(dst_fmt) {
                 return Ok(REFUSED_PASSWORD_LOSS.to_string());
@@ -337,7 +360,7 @@ impl ConsorsOfficeIpcRouter {
                     formula_cache.as_ref(),
                 )
             };
-            if shell_hwp {
+            let encoded = if shell_hwp {
                 let hwpx = UniversalFormatConverter::encode(&model, DocumentFormat::Hwpx)?;
                 let dst_bytes = write_hwp(&hwpx, writers.hwp, writers.thumbnail)?;
                 let source_len = if for_save || size_fmt == DocumentFormat::Hwpx {
@@ -354,7 +377,11 @@ impl ConsorsOfficeIpcRouter {
                     encode(size_fmt)?.len()
                 };
                 (source_len, dst_bytes)
+            };
+            if !for_save {
+                summary = Some(model_summary(&model, dst_fmt, shell_hwp));
             }
+            encoded
         };
         let mut encrypted_pw: Option<&str> = None;
         if let Some(pw) = open_pw {
@@ -381,6 +408,7 @@ impl ConsorsOfficeIpcRouter {
                 encrypted_pw,
             })
         } else {
+            let summary = summary.expect("summary for non-save conversion");
             Self::conversion_response_with_password(
                 src_fmt,
                 dst_fmt,
@@ -388,7 +416,7 @@ impl ConsorsOfficeIpcRouter {
                 &dst_bytes,
                 &warnings,
                 writers.hwp.is_some(),
-                encrypted_pw,
+                &summary,
             )
         }
     }
@@ -413,28 +441,21 @@ impl ConsorsOfficeIpcRouter {
         dst_bytes: &[u8],
         warnings: &[String],
         has_shell_hwp: bool,
-        encrypted_pw: Option<&str>,
+        summary: &OutputSummary,
     ) -> Result<String, ConsorsOfficeError> {
-        let decrypted;
-        let verify_bytes = if let Some(pw) = encrypted_pw {
-            decrypted = decrypt_for_format(dst_fmt, dst_bytes, pw)?;
-            decrypted.as_slice()
-        } else {
-            dst_bytes
-        };
-        let (detected_dst, decoded) =
-            UniversalFormatConverter::decode(verify_bytes, Some(dst_fmt.extension()))?;
         Ok(Self::format_conversion_json(ConversionSummary {
             src_fmt,
             dst_fmt,
-            detected_dst,
+            // The bytes were just written by this encoder for `dst_fmt`, so the decoder's
+            // extension-hinted detection would return the same format.
+            detected_dst: dst_fmt,
             source_len,
             dst_bytes,
             warnings,
             has_shell_hwp,
-            paragraph_count: decoded.paragraphs.len(),
-            table_count: decoded.tables.len(),
-            title: &decoded.title,
+            paragraph_count: summary.paragraph_count,
+            table_count: summary.table_count,
+            title: &summary.title,
         }))
     }
 
@@ -826,5 +847,38 @@ mod tests {
         assert!(json.contains("\"targetFormat\":\"hwpx\""));
         assert!(json.contains("\"paragraphCount\":1"));
         assert!(json.contains("\"convertedBase64\":\""));
+    }
+
+    /// The non-save response reports the same title and counts the decoder reads from the
+    /// written bytes, without decoding them in the request path.
+    #[test]
+    fn non_save_response_summary_matches_the_decoded_output() {
+        let blocks = r#""blocks":[{"type":"paragraph","runs":[{"text":"본문"}]},{"type":"table","rows":[[{"text":"가"},{"text":"나"}]]},{"type":"paragraph","runs":[{"text":"끝"}]}]"#;
+        for dst in [
+            "docx", "odt", "rtf", "hwpx", "pdf", "xlsx", "md", "txt", "odp",
+        ] {
+            let json = ConsorsOfficeIpcRouter::dispatch(
+                "convert_document_format",
+                &format!(
+                    r#"{{"sourceFormat":"docx","targetFormat":"{dst}","title":"요약",{blocks}}}"#
+                ),
+            )
+            .unwrap();
+            let bytes =
+                ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64"))
+                    .unwrap();
+            let (_, decoded) = UniversalFormatConverter::decode(&bytes, Some(dst)).unwrap();
+            assert_eq!(
+                json_num_field(&json, "paragraphCount"),
+                decoded.paragraphs.len().to_string(),
+                "{dst}: {json}"
+            );
+            assert_eq!(
+                json_num_field(&json, "tableCount"),
+                decoded.tables.len().to_string(),
+                "{dst}: {json}"
+            );
+            assert_eq!(json_str_field(&json, "title"), decoded.title, "{dst}");
+        }
     }
 }

@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { verifyBumpWorkflowContract } from "./rhwp-bump-report.mjs";
 import { HWP_STUDIO_UPSTREAM_TESTS } from "./ci-select-scope.mjs";
+import { PLATFORMS } from "./release-assets.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1566,6 +1567,241 @@ test("every workflow declares a concurrency group and cancel-in-progress policy 
     assert.match(group, policies[rel].group, `${rel} concurrency group matches its job isolation scope`);
     assert.equal(cancel, policies[rel].cancel, `${rel} cancel-in-progress matches its job role`);
   }
+  });
+
+test("every strategy matrix is non-empty, unique and aligned with job, artifact and shard labels (PD-805)", () => {
+  const splitJobs = (text) =>
+    text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const jobNameOf = (job) => job.match(/^ {2}([\w-]+):/)[1];
+  const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const scalar = (raw) => {
+    const value = raw.trim();
+    const quoted = /^"(.*)"$/.exec(value) ?? /^'(.*)'$/.exec(value);
+    return quoted ? quoted[1] : value;
+  };
+  const parseMappingLine = (line, label) => {
+    const match = /^ {1,}(?:- )?([A-Za-z_][\w-]*):\s*(.+?)\s*$/.exec(line);
+    assert.ok(match, `${label}: unsupported matrix line '${line.trim()}'`);
+    return [match[1], scalar(match[2])];
+  };
+  const parseMatrix = (rel, jobName, jobText) => {
+    const lines = jobText.split("\n");
+    const strategyIndex = lines.findIndex((line) => /^ {4}strategy:\s*$/.test(line));
+    assert.ok(strategyIndex >= 0, `${rel}:${jobName} declares strategy`);
+    const strategyLines = [];
+    for (let i = strategyIndex + 1; i < lines.length; i += 1) {
+      if (lines[i].trim() !== "" && lines[i].search(/\S/) <= 4) break;
+      strategyLines.push(lines[i]);
+    }
+    assert.match(strategyLines.join("\n"), /^ {6}fail-fast:\s*false\s*$/m, `${rel}:${jobName} sets fail-fast: false`);
+    const matrixRel = strategyLines.findIndex((line) => /^ {6}matrix:\s*$/.test(line));
+    assert.ok(matrixRel >= 0, `${rel}:${jobName} declares a matrix`);
+    const axes = new Map();
+    const dynamic = new Map();
+    const include = [];
+    const exclude = [];
+    let section = null;
+    let row = null;
+    for (let i = matrixRel + 1; i < strategyLines.length; i += 1) {
+      const line = strategyLines[i];
+      if (line.trim() === "" || line.trim().startsWith("#")) continue;
+      const indent = line.search(/\S/);
+      if (indent <= 6) break;
+      if (indent === 8) {
+        if (/^ {8}include:\s*$/.test(line)) {
+          section = include;
+          row = null;
+          continue;
+        }
+        if (/^ {8}exclude:\s*$/.test(line)) {
+          section = exclude;
+          row = null;
+          continue;
+        }
+        section = null;
+        row = null;
+        const [key, value] = parseMappingLine(line, `${rel}:${jobName}`);
+        if (/^\$\{\{.*\}\}$/.test(value)) {
+          dynamic.set(key, value);
+          continue;
+        }
+        const list = /^\[(.*)\]$/.exec(value);
+        assert.ok(list, `${rel}:${jobName} matrix axis '${key}' must be an inline list or expression`);
+        const raw = list[1].split(",").map((entry) => scalar(entry));
+        assert.ok(raw.length > 0 && raw.every((entry) => entry !== ""), `${rel}:${jobName} matrix axis '${key}' must not be empty`);
+        assert.equal(new Set(raw).size, raw.length, `${rel}:${jobName} matrix axis '${key}' repeats a value`);
+        axes.set(key, raw);
+        continue;
+      }
+      assert.ok(section, `${rel}:${jobName} matrix line has no include/exclude owner: '${line.trim()}'`);
+      if (/^ {10}-\s+/.test(line)) {
+        row = {};
+        section.push(row);
+      }
+      assert.ok(row, `${rel}:${jobName} matrix list item has no leading '- key: value'`);
+      const [key, value] = parseMappingLine(line, `${rel}:${jobName}`);
+      assert.ok(Object.hasOwn(row, key) === false, `${rel}:${jobName} matrix row repeats key '${key}'`);
+      row[key] = value;
+    }
+    assert.ok(axes.size + dynamic.size + include.length > 0, `${rel}:${jobName} matrix is empty`);
+    assert.equal(new Set(include.map((entry) => JSON.stringify(entry))).size, include.length, `${rel}:${jobName} include has duplicate rows`);
+    for (const entry of [...include, ...exclude]) {
+      assert.ok(Object.keys(entry).length > 0, `${rel}:${jobName} matrix row is empty`);
+    }
+    const dynamicOnly = dynamic.size > 0;
+    if (dynamicOnly) {
+      assert.equal(axes.size, 0, `${rel}:${jobName} mixes expression and static axes`);
+      assert.equal(include.length, 0, `${rel}:${jobName} mixes expression axis and include`);
+    }
+    let combinations = axes.size > 0 ? [{}] : [];
+    if (axes.size > 0) {
+      for (const [key, values] of axes) {
+        combinations = combinations.flatMap((entry) => values.map((value) => ({ ...entry, [key]: value })));
+      }
+      for (const entry of exclude) {
+        for (const [key, value] of Object.entries(entry)) {
+          assert.ok(axes.has(key), `${rel}:${jobName} exclude references unknown axis '${key}'`);
+          assert.ok(axes.get(key).includes(String(value)), `${rel}:${jobName} exclude value '${value}' is not in axis '${key}'`);
+        }
+      }
+      combinations = combinations.filter(
+        (entry) => !exclude.some((rule) => Object.entries(rule).every(([key, value]) => String(entry[key]) === value)),
+      );
+    } else {
+      assert.equal(exclude.length, 0, `${rel}:${jobName} exclude needs a base axis`);
+    }
+    if (include.length > 0) {
+      const merged = include.flatMap((entry) => combinations.map((base) => ({ ...base, ...entry })));
+      combinations = [...combinations, ...merged, ...include];
+    }
+    if (!dynamicOnly) assert.ok(combinations.length > 0, `${rel}:${jobName} matrix yields no job`);
+    return { rel, jobName, jobText, axes, dynamic, include, exclude, combinations };
+  };
+  const parsed = [];
+  for (const rel of workflows) {
+    for (const job of splitJobs(readText(path.join(REPO, rel)))) {
+      if (!/^ {4}strategy:\s*$/m.test(job)) continue;
+      const matrix = parseMatrix(rel, jobNameOf(job), job);
+      parsed.push(matrix);
+      assert.match(
+        matrix.jobText.match(/^ {4}name:\s*(.+)$/m)?.[1] ?? "",
+        /\$\{\{\s*matrix\./,
+        `${rel}:${matrix.jobName} job name must identify its matrix entry`,
+      );
+      const declared = matrix.dynamic.size > 0 ? new Set(matrix.dynamic.keys()) : null;
+      for (const key of new Set([...matrix.jobText.matchAll(/\bmatrix\.([A-Za-z_][\w-]*)/g)].map((match) => match[1]))) {
+        if (declared) {
+          assert.ok(declared.has(key), `${rel}:${matrix.jobName} references undeclared matrix key '${key}'`);
+        } else {
+          assert.ok(
+            matrix.combinations.every(
+              (entry) => Object.hasOwn(entry, key) && entry[key] !== undefined && entry[key] !== "",
+            ),
+            `${rel}:${matrix.jobName} uses matrix.${key}, which is missing from at least one matrix entry`,
+          );
+        }
+      }
+      const jobLines = matrix.jobText.split("\n");
+      for (let i = 0; i < jobLines.length; i += 1) {
+        if (!jobLines[i].includes("actions/upload-artifact@")) continue;
+        const uploadName = extractStepBlock(jobLines, i).match(/^\s+name:\s*(.+?)\s*$/m)?.[1] ?? "";
+        assert.match(
+          uploadName,
+          /\$\{\{\s*matrix\./,
+          `${rel}:${matrix.jobName} matrix upload artifact '${uploadName}' needs a matrix discriminator`,
+        );
+      }
+    }
+  }
+  assert.ok(parsed.length >= 6, `expected at least six matrix jobs, found ${parsed.length}`);
+
+  // Static shard matrices number 1..n and every "/n" label, env spec and source script uses the same n.
+  for (const matrix of parsed.filter((entry) => entry.axes.has("shard"))) {
+    const raw = matrix.axes.get("shard");
+    assert.ok(raw.every((value) => /^[1-9]\d*$/.test(value)), `${matrix.rel}:${matrix.jobName} shard values must be positive integers`);
+    const shards = raw.map(Number);
+    assert.deepEqual(shards, Array.from({ length: shards.length }, (_, i) => i + 1), `${matrix.rel}:${matrix.jobName} shards must be 1..n`);
+    const totals = new Set([
+      ...[...matrix.jobText.matchAll(/\$\{\{\s*matrix\.shard\s*\}\}\s*\/\s*(\d+)/g)].map((match) => Number(match[1])),
+      ...[...matrix.jobText.matchAll(/\$\{MATRIX_SHARD\}\s*\/\s*(\d+)/g)].map((match) => Number(match[1])),
+    ]);
+    assert.ok(totals.size >= 1, `${matrix.rel}:${matrix.jobName} shard total label is missing`);
+    for (const total of totals) {
+      assert.equal(total, shards.length, `${matrix.rel}:${matrix.jobName} shard total /${total} differs from matrix size ${shards.length}`);
+    }
+  }
+
+  // The push node-tests matrix comes from changes outputs and has no fallback that could make it empty.
+  const pushNode = parsed.find((entry) => entry.rel === ".github/workflows/ci.yml" && entry.jobName === "node-tests");
+  assert.ok(pushNode, "ci.yml node-tests is a matrix job");
+  assert.deepEqual([...pushNode.dynamic.entries()], [["shard", "${{ fromJSON(needs.changes.outputs.node_shards) }}"]]);
+  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const changes = splitJobs(ci).find((job) => job.startsWith("  changes:"));
+  assert.match(changes, /^\s{6}node_shards:\s*\$\{\{\s*steps\.scope\.outputs\.node_shards\s*\}\}\s*$/m, "changes exposes node_shards");
+  assert.match(changes, /^\s{6}node_shard_total:\s*\$\{\{\s*steps\.scope\.outputs\.node_shard_total\s*\}\}\s*$/m, "changes exposes node_shard_total");
+  assert.match(pushNode.jobText, /^\s{4}needs:\s*\[changes\]\s*$/m, "node-tests waits for the scope outputs");
+  assert.match(
+    pushNode.jobText.match(/^ {4}name:\s*(.+)$/m)?.[1] ?? "",
+    /\$\{\{\s*matrix\.shard\s*\}\}\/\$\{\{\s*needs\.changes\.outputs\.node_shard_total\s*\}\}/,
+    "node-tests job name uses the same shard total output",
+  );
+  assert.match(
+    pushNode.jobText,
+    /SHARD_SPEC:\s*\$\{\{\s*matrix\.shard\s*\}\}\/\$\{\{\s*needs\.changes\.outputs\.node_shard_total\s*\}\}/,
+    "node-tests passes the same shard total output to the selector",
+  );
+  assert.doesNotMatch(pushNode.jobText, /node_shards[^\n]*\|\|\s*'\[\]'/, "push matrix has no empty-array fallback");
+
+  // fuzz-smoke mirrors the cargo-fuzz binaries and every seed directory exists and is populated.
+  const fuzz = parsed.find((entry) => entry.rel === ".github/workflows/fuzz-smoke.yml" && entry.jobName === "fuzz-smoke");
+  assert.ok(fuzz, "fuzz-smoke matrix job exists");
+  const fuzzTargets = fuzz.include.map((entry) => entry.target);
+  assert.equal(new Set(fuzzTargets).size, fuzzTargets.length, "fuzz targets are unique");
+  const fuzzFiles = fs
+    .readdirSync(path.join(REPO, "fuzz/fuzz_targets"))
+    .filter((name) => name.endsWith(".rs"))
+    .map((name) => name.slice(0, -3))
+    .sort(compareCodeUnits);
+  assert.deepEqual([...fuzzTargets].sort(compareCodeUnits), fuzzFiles, "fuzz matrix targets match fuzz/fuzz_targets");
+  const fuzzBins = [...readText(path.join(REPO, "fuzz/Cargo.toml")).matchAll(/^\[\[bin\]\]\nname = "([^"]+)"/gm)]
+    .map((match) => match[1])
+    .sort(compareCodeUnits);
+  assert.deepEqual([...fuzzTargets].sort(compareCodeUnits), fuzzBins, "fuzz matrix targets match fuzz/Cargo.toml [[bin]] entries");
+  for (const entry of fuzz.include) {
+    const seedDirs = entry.seeds.split(/\s+/).filter(Boolean);
+    assert.ok(seedDirs.length > 0, `${entry.target} lists seed directories`);
+    for (const dir of seedDirs) {
+      const full = path.join(REPO, dir);
+      assert.ok(fs.existsSync(full) && fs.statSync(full).isDirectory(), `${entry.target} seed directory '${dir}' exists`);
+      assert.ok(fs.readdirSync(full).length > 0, `${entry.target} seed directory '${dir}' is not empty`);
+    }
+  }
+  assert.match(fuzz.jobText, /name:\s*fuzz-artifacts-\$\{\{\s*matrix\.target\s*\}\}/, "fuzz crash artifacts are per target");
+  assert.match(fuzz.jobText, /key:\s*fuzz-nightly-\$\{\{\s*matrix\.target\s*\}\}/, "fuzz cache key is per target");
+
+  // Release build matrices produce exactly one release-<platform> artifact per known release platform.
+  const release = readText(path.join(REPO, ".github/workflows/release.yml"));
+  const releaseJobs = splitJobs(release);
+  const releaseArtifacts = [];
+  for (const matrix of parsed.filter((entry) => entry.rel === ".github/workflows/release.yml" && entry.combinations.some((entry) => entry.platform))) {
+    const job = releaseJobs.find((text) => jobNameOf(text) === matrix.jobName);
+    assert.match(job, /name:\s*release-\$\{\{\s*matrix\.platform\s*\}\}/, `${matrix.jobName} uploads release-<platform>`);
+    for (const { platform } of matrix.combinations) {
+      assert.ok(Object.hasOwn(PLATFORMS, platform), `${matrix.jobName} matrix platform '${platform}' is known to release-assets`);
+      releaseArtifacts.push(`release-${platform}`);
+    }
+  }
+  const windowsRelease = releaseJobs.find((job) => job.startsWith("  build-windows-release:"));
+  assert.match(windowsRelease, /name:\s*release-windows-x64\b/, "Windows uploads release-windows-x64");
+  releaseArtifacts.push("release-windows-x64");
+  assert.equal(new Set(releaseArtifacts).size, releaseArtifacts.length, "release artifact names are unique across matrix entries");
+  assert.deepEqual(
+    [...releaseArtifacts].sort(compareCodeUnits),
+    Object.keys(PLATFORMS).map((platform) => `release-${platform}`).sort(compareCodeUnits),
+    "release matrices cover every release platform exactly once",
+  );
+  const publish = release.slice(release.indexOf("  publish-release:"));
+  assert.match(publish, /pattern:\s*release-\*\n\s+merge-multiple:\s*true/, "publish-release collects every release-* artifact");
 });
 
 test("network retry settings cover every workflow with Cargo, npm or pip network steps", () => {

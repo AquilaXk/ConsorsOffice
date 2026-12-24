@@ -12946,3 +12946,24 @@
 - **Alternatives rejected** Rust 대체 캐시의 `restore-keys`를 유지(낡은 `target` 산출물 부분 복원 위험), Rust 대체 캐시를 통째로 제거(같은 잠금 파일·버전 중립 이점 상실), npm 캐시의 `restore-keys`까지 제거(내용 주소 캐시의 정상 복원 이점 상실), linux GUI 스모크 캐시를 별도 키 가족으로 추가(10 GiB 예산과 키 고정 위반), 키 검사를 문자열 나열만으로 두기(잠금 파일 추가·부분 복원 재도입을 놓침), 호스팅 러너 실실행을 로컬에서 대신하기(불가).
 - **Verified by** `node --test scripts/test-workflow-refs.mjs`(20 통과·0 실패·0 건너뜀), 관련 워크플로 계약 시험 7파일(84 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`(2,849 파일·330 계약 통과), `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678 <커밋 SHA>`. 전체 Node 시험·전체 빌드는 1분 부하 평균 30 초과로 보류했다.
 - **Revisit when** Rust 대체 캐시 경로나 키 입력 워크스페이스가 바뀌거나, npm 외 캐시에 부분 복원을 다시 도입하거나, 호스팅 러너에서 잠금 파일 변경 뒤 콜드 빌드 시간이 허용 한도를 넘거나, 새 npm 설치 잡이 공용 Node 설정 액션을 거치지 않고 추가될 때.
+
+## PD-805: 워크플로 매트릭스 계약 — fail-fast·include/exclude·샤드 연속성·이름 정합·빈 매트릭스
+
+- **Status** Implemented (QA 요청 2026-12-24; 기준 `origin/main` `88f86678092173cac2481d99570de88d00b1a5a8`). 코드 변경 없음. 시험: `scripts/test-workflow-refs.mjs`, `scripts/test-ci-select-scope.mjs`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-workflow-matrix-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·워크플로 실행 안 함). PD 번호는 통합 재번호로 PD-805을 부여했다.
+- **Context** `.github/workflows/*.yml`의 `strategy.matrix` 6개를 값·이름·아티팩트까지 전수 대조했다.
+  1. `ci-full.yml` `node-tests`: `fail-fast: false`, 샤드 `[1..10]`, 잡 이름·실행 단계·`MATRIX_SHARD`는 `/10`, 커버리지 파일 `coverage/js-<shard>.lcov`와 아티팩트 `js-coverage-lcov-<shard>`, 커버리지 병합 입력 `coverage/js-1.lcov`..`js-10.lcov`가 모두 일치한다.
+  2. `ci-full.yml` `webkit-dom`: `fail-fast: false`, 샤드 `[1..4]`, 잡 이름·실행 단계·`EO_SHARD`는 `/4`, 실패 캡처 아티팩트 `webkit-dom-captures-<shard>`, 캐시 저장은 샤드 1만 한다.
+  3. `ci.yml` `node-tests`: `fail-fast: false`, `shard`가 `needs.changes.outputs.node_shards`의 `fromJSON`이고 `changes`의 출력 배선, 잡 이름·`SHARD_SPEC`의 `/node_shard_total`, `ci-select-scope.mjs --files`가 같은 합계를 쓴다. 빈 선택은 `computeShardCount`가 예외로 멈추고 빈 배열 대체값은 없다.
+  4. `fuzz-smoke.yml` `fuzz-smoke`: `fail-fast: false`, `include` 대상 8개가 `fuzz/Cargo.toml`의 `[[bin]]` 및 `fuzz/fuzz_targets/*.rs`와 같고 각 `seeds` 디렉터리가 존재하며 비어 있지 않다. 잡 이름·캐시 키·실패 아티팩트가 `matrix.target`을 쓴다.
+  5. `release.yml` `release-macos`: `fail-fast: false`, `macos-arm64`/`macos-x64` 두 항목이 플랫폼·러너·타깃·아키텍처·`rust-tests`·`smoke` 키를 모두 갖고 `release-<platform>` 아티팩트를 올린다.
+  6. `release.yml` `build-linux-release`: `fail-fast: false`, `linux-x64`(ubuntu-22.04)/`linux-arm64`(ubuntu-22.04-arm) 두 항목이 `release-<platform>`을 올리고, Windows 고정 아티팩트 `release-windows-x64`와 합쳐 `release-assets.mjs`의 `PLATFORMS` 다섯 키를 정확히 한 번씩 덮는다. `publish-release`는 `release-*`를 병합해 받는다. 현재 `exclude` 항목은 없다.
+- **Decision (`PD-805`)**
+  1. **실제 결함 없음**: 6개 매트릭스의 `fail-fast` 설정, `include`/`exclude` 정합, 샤드 연속성, 잡 이름·아티팩트 이름·플랫폼 목록, 빈 매트릭스 차단이 모두 맞아 워크플로와 생산 코드는 바꾸지 않았다. 기존 계약 시험을 중복 구현하지 않는다.
+  2. **매트릭스 공통 계약 시험 추가**: `scripts/test-workflow-refs.mjs`에 시험 1건을 더해 모든 `strategy` 블록의 `fail-fast: false`, 비어 있지 않은 축·`include`, 중복 금지, `exclude` 참조 정합과 결과 비어 있지 않음, `matrix.<키>` 참조가 모든 조합에 존재, 잡 이름의 매트릭스 식별자, 업로드 아티팩트 이름의 매트릭스 구분자를 고정한다. 정적 샤드의 `1..n` 연속성과 `/n` 라벨·`${MATRIX_SHARD}/n` 합계 일치도 함께 본다.
+  3. **동적 샤드·대상·플랫폼 정합 시험 추가**: 같은 시험에서 `ci.yml`의 `node_shards`/`node_shard_total` 출력 배선과 빈 배열 대체값 부재, `fuzz-smoke.yml`의 대상·`seeds` 존재·비어 있지 않음, `release.yml` 매트릭스 플랫폼과 `PLATFORMS`·`release-windows-x64`의 아티팩트 일대일 대응을 확인한다. `scripts/test-ci-select-scope.mjs`에는 문서 전용·단일 UI 모듈·공유 코어·빈/누락 diff 다섯 경우의 `shardMatrix`가 1..n 연속이고 각 샤드가 비어 있지 않음을 고정하는 시험 1건을 더했다.
+  4. **검증 경계**: 호스팅 러너에서 워크플로를 실제 실행해 잡 이름과 아티팩트가 표시되는지는 이 환경에서 확인하지 않았다. 정적 계약 시험과 Node 시험·위생 가드로 확인했다.
+- **Why** 매트릭스 표기는 YAML 식 안에 흩어져 있어 잡 이름·아티팩트·샤드 합계와 한쪽만 바뀌어도 시작 전까지 드러나지 않는다. 기존 시험이 `fail-fast`와 두 샤드 매트릭스 일부만 봤으므로, 나머지 매트릭스와 동적 푸시 샤드, 빈 매트릭스 차단을 같은 파일의 계약 시험으로 묶으면 회귀가 push 가드에서 바로 잡힌다.
+- **Trade-offs** 정적 파서가 지원하는 매트릭스 형태는 인라인 축, `include`/`exclude`, `fromJSON` 식 축이다. 호스팅 식 평가와 매트릭스 조합 생성 동작 자체는 러너에서만 확인할 수 있어 미확인으로 남긴다. 동시 작업 브랜치가 `docs/policy-decisions.md` 끝을 수정하면 통합 시 PD 번호를 재배치해야 한다.
+- **Alternatives rejected** 워크플로 YAML을 다시 정리하거나 새 시험 파일을 만들기(실제 결함 없음·`scripts/node-test-weights.json` 갱신 불필요), 기존 두 샤드 시험만 두기(fuzz·release 매트릭스와 동적 푸시 샤드 계약 공백), 매트릭스 값을 상수로 중복 정의해 양쪽을 맞추기(워크플로 식과 YAML 사이에 새 드리프트 지점 생성).
+- **Verified by** 아래 보고서의 검증 표 참고: `node --test scripts/test-workflow-refs.mjs scripts/test-ci-select-scope.mjs scripts/test-shard-node-tests.mjs scripts/test-webkit-dom-shard.mjs scripts/test-release-assets.mjs scripts/test-commit-messages.mjs`(99 통과·0 실패·0 건너뜀), `node scripts/parity-summary-rule.mjs`(종료 코드 0), `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 SHA>`. 검증 시점 1분 부하 평균은 19.7로 30 아래였으나 전체 Node 시험·전체 빌드는 범위 밖이라 돌리지 않았다.
+- **Revisit when** 워크플로에 새 `strategy.matrix`나 `exclude` 항목을 넣거나 샤드 수·플랫폼 목록·`fuzz` 대상을 바꾸거나, `ci-select-scope.mjs`의 출력 이름과 `ci.yml` 매트릭스 배선을 바꿀 때.

@@ -21,7 +21,7 @@ import {
   resolveChangedPaths,
   selectNodeTests,
 } from "./ci-select-scope.mjs";
-import { listTestFiles, loadWeights } from "./shard-node-tests.mjs";
+import { listTestFiles, loadWeights, planShards } from "./shard-node-tests.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = path.join(REPO, "scripts/ci-select-scope.mjs");
@@ -449,6 +449,30 @@ test("every static test list entry exists in scripts/ and computeShardCount reje
   assert.throws(() => computeShardCount([], new Map()), /empty test selection/);
   assert.equal(computeShardCount(["test-a.mjs"], new Map([["test-a.mjs", 9999]])), 1);
   assert.deepEqual(selectNodeTests(classifyChangedPaths(["scripts/test-design-guard.mjs"]), [...allTests]).includes("test-design-guard.mjs"), true);
+});
+
+test("push CI shard matrix is non-empty, contiguous and every advertised shard has files (PD-805)", () => {
+  const allTests = listTestFiles();
+  const weights = loadWeights();
+  for (const [label, changedPaths] of [
+    ["docs-only", ["docs/DEVELOPMENT.md"]],
+    ["single UI module", ["crates/consorsoffice-app/ui/slide-canvas.js"]],
+    ["shared WebUI core", ["crates/consorsoffice-app/ui/app.js"]],
+    ["missing diff fail-open", undefined],
+    ["empty diff fail-open", []],
+  ]) {
+    const plan = buildPushPlan({ changedPaths, allTestNames: allTests, weights });
+    assert.ok(plan.selectedTests.length > 0, `${label} selects at least one suite`);
+    assert.ok(plan.shardTotal >= 1 && plan.shardTotal <= MAX_PUSH_SHARDS, `${label} shard total stays in range`);
+    assert.deepEqual(
+      plan.shardMatrix,
+      Array.from({ length: plan.shardTotal }, (_, index) => index + 1),
+      `${label} shard matrix is contiguous 1..n`,
+    );
+    const shards = planShards(plan.selectedTests, weights, plan.shardTotal);
+    assert.equal(shards.length, plan.shardTotal, `${label} split count matches shard total`);
+    for (const files of shards) assert.ok(files.length > 0, `${label} shard has test files`);
+  }
 });
 
 test("CLI writes safe GitHub outputs and prints shard files without error", () => {

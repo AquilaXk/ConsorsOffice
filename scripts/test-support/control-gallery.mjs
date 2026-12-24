@@ -9,6 +9,7 @@ export const CONTROL_GALLERY_HTML = `<div id="${CONTROL_GALLERY_ID}" class="tool
     <div class="dialog-title"><span id="${CONTROL_GALLERY_TITLE_ID}">컨트롤 갤러리</span></div>
     <div class="dialog-body">
       <div id="eo-control-gallery-grid" class="eo-control-gallery-grid">
+        <div class="eo-control-gallery-column">
         <div class="dialog-section eo-control-gallery-section" data-gallery-section="combo">
           <div class="dialog-section-title">콤보</div>
           <div class="dialog-row">
@@ -35,17 +36,6 @@ export const CONTROL_GALLERY_HTML = `<div id="${CONTROL_GALLERY_ID}" class="tool
             </select>
           </div>
         </div>
-        <div class="dialog-section eo-control-gallery-section" data-gallery-section="stepper">
-          <div class="dialog-section-title">스테퍼·단위</div>
-          <div class="dialog-row">
-            <label class="dialog-label" for="gallery-stepper">글자 크기</label>
-            <input id="gallery-stepper" class="dialog-input" type="number" min="1" max="200" step="0.5" value="11" aria-label="글자 크기" />
-            <span class="dialog-unit">pt</span>
-            <label class="dialog-label" for="gallery-stepper-unit">너비</label>
-            <input id="gallery-stepper-unit" class="dialog-input" type="number" min="0" max="500" step="1" value="120" aria-label="너비" />
-            <span class="dialog-unit">mm</span>
-          </div>
-        </div>
         <div class="dialog-section eo-control-gallery-section" data-gallery-section="color">
           <div class="dialog-section-title">색상</div>
           <div class="dialog-row">
@@ -67,6 +57,19 @@ export const CONTROL_GALLERY_HTML = `<div id="${CONTROL_GALLERY_ID}" class="tool
               <input id="gallery-color-input-2" type="color" value="#dbeafe" aria-label="채우기 색" />
               <div id="gallery-color-palette-2" class="sb-hl-palette" hidden></div>
             </div>
+          </div>
+        </div>
+        </div>
+        <div class="eo-control-gallery-column">
+        <div class="dialog-section eo-control-gallery-section" data-gallery-section="stepper">
+          <div class="dialog-section-title">스테퍼·단위</div>
+          <div class="dialog-row">
+            <label class="dialog-label" for="gallery-stepper">글자 크기</label>
+            <input id="gallery-stepper" class="dialog-input" type="number" min="1" max="200" step="0.5" value="11" aria-label="글자 크기" />
+            <span class="dialog-unit">pt</span>
+            <label class="dialog-label" for="gallery-stepper-unit">너비</label>
+            <input id="gallery-stepper-unit" class="dialog-input" type="number" min="0" max="500" step="1" value="120" aria-label="너비" />
+            <span class="dialog-unit">mm</span>
           </div>
         </div>
         <div class="dialog-section eo-control-gallery-section" data-gallery-section="caret">
@@ -122,6 +125,7 @@ export const CONTROL_GALLERY_HTML = `<div id="${CONTROL_GALLERY_ID}" class="tool
             </div>
           </div>
         </div>
+        </div>
       </div>
     </div>
   </div>
@@ -141,6 +145,9 @@ export function layoutControlGallery(target) {
   if (body) body.style.cssText = "flex:1 1 auto;min-height:0;padding:var(--dialog-padding);overflow:hidden;";
   const grid = root.querySelector("#eo-control-gallery-grid");
   if (grid) grid.style.cssText = "display:grid;grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);gap:var(--dialog-group-gap);align-items:start;";
+  for (const column of root.querySelectorAll(".eo-control-gallery-column")) {
+    column.style.cssText = "display:flex;flex-direction:column;gap:var(--dialog-group-gap);min-width:0;";
+  }
   for (const section of root.querySelectorAll(".eo-control-gallery-section")) {
     section.style.cssText = "margin:0;padding:var(--space-4) var(--space-5);border:1px solid var(--ui-border-light);border-radius:var(--radius-sm);background:var(--ui-surface);min-width:0;";
   }

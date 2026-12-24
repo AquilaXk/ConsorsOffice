@@ -297,13 +297,31 @@ async function assertGalleryGeometry(page) {
         sub: { ...subRect, paddingRight: Number.parseFloat(getComputedStyle(sub).paddingRight) },
       };
     });
+    const sections = [...root.querySelectorAll(".eo-control-gallery-section")].map((section) => ({
+      name: section.dataset.gallerySection || "section",
+      ...rect(section),
+    }));
+    const menu = root.querySelector("#gallery-menu");
+    const menuPanel = root.querySelector("#gallery-menu .md-sub-panel");
     return {
       gapPx: Number.parseFloat(style.getPropertyValue("--ribbon-caret-gap")),
       slotPx: Number.parseFloat(style.getPropertyValue("--chevron-slot")),
       carets,
       arrows,
+      frame: rect(root),
+      sections,
+      menu: menu ? rect(menu) : null,
+      menuPanel: menuPanel ? rect(menuPanel) : null,
     };
   });
+  const insideFrame = (box) => box.left >= metrics.frame.left - 0.5 && box.right <= metrics.frame.right + 0.5
+    && box.top >= metrics.frame.top - 0.5 && box.bottom <= metrics.frame.bottom + 0.5;
+  assert.equal(metrics.sections.length, 5, "gallery lays out all five sections");
+  for (const section of metrics.sections) {
+    assert.ok(insideFrame(section), `gallery section ${section.name} fits inside the 900x540 frame`);
+  }
+  assert.ok(metrics.menu && insideFrame(metrics.menu), "gallery menu dropdown fits inside the 900x540 frame");
+  assert.ok(metrics.menuPanel && insideFrame(metrics.menuPanel), "gallery menu submenu panel fits inside the 900x540 frame");
   assert.ok(metrics.carets.length >= 4, "gallery shows one-line and two-line ribbon split-button carets");
   assert.ok(metrics.carets.some((item) => item.id === "gallery-caret-btn-3"), "gallery shows a two-line ribbon big button");
   assert.ok(metrics.carets.some((item) => item.id === "gallery-caret-btn-4"), "gallery shows a two-line home ribbon big button");

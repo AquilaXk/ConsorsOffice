@@ -29,6 +29,10 @@ const TOKENS = ui("tokens.css");
 const SIZE_VIOLATION_COUNTS = {};
 const GLYPH_ARROW_COUNT = 0;
 const WIDGET_CLASS_COUNT = 0;
+const CENTERED_BOX_COUNT = 0;
+const TRIANGLE_MASK_COUNT = 0;
+const CARET_OFFSET_COUNT = 0;
+const knownCount = (lists) => Object.values(lists).reduce((sum, items) => sum + items.length, 0);
 
 const sameList = (actual, known, what) => {
   const added = actual.filter((item) => !known.includes(item));
@@ -168,6 +172,7 @@ test("box controls centre text only in the two standard exceptions; every other 
     sameList(boxCenterViolations(ui(name)).map((v) => v.key), KNOWN_CENTERED_BOXES[name] ?? [], `${name}: centred boxes`);
   }
   assert.deepEqual(Object.keys(KNOWN_CENTERED_BOXES).filter((name) => !uiFiles(".css").includes(name)), [], "a centred-box known file is gone");
+  assert.equal(knownCount(KNOWN_CENTERED_BOXES), CENTERED_BOX_COUNT, "the centred-box known list and its count in this test differ");
 });
 
 test("arrow triangle masks, border triangles and triangle glyphs are refused", () => {
@@ -187,6 +192,7 @@ test("arrow triangle masks, border triangles and triangle glyphs are refused", (
     KNOWN_TRIANGLE_MASKS["apps/hwp-studio/src/eo-overrides.css"] ?? [],
     "HWP overlay triangle masks",
   );
+  assert.equal(knownCount(KNOWN_TRIANGLE_MASKS), TRIANGLE_MASK_COUNT, "the triangle-mask known list and its count in this test differ");
   assert.deepEqual(
     [...glyphArrows("x.css", '.a::after { content: "\\25BC"; }\n.b::before { content: "▲"; }', "css")],
     [["▼", 1], ["▲", 1]],
@@ -209,6 +215,7 @@ test("caret rules keep the caret inside its cell: no negative offset and no scal
     sameList(caretOffsetViolations(ui(name)).map((v) => v.key), KNOWN_CARET_OFFSETS[name] ?? [], `${name}: caret offsets`);
   }
   assert.deepEqual(Object.keys(KNOWN_CARET_OFFSETS).filter((name) => !uiFiles(".css").includes(name)), [], "a caret known file is gone");
+  assert.equal(knownCount(KNOWN_CARET_OFFSETS), CARET_OFFSET_COUNT, "the caret-offset known list and its count in this test differ");
 });
 
 test("docs/design-system.md rule numbers match the values of tokens.css", () => {

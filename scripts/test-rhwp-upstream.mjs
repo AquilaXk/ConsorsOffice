@@ -51,6 +51,8 @@ function makeRepo({ commit = COMMIT, url = URL_OK, config = {}, gitlink = commit
   // The module's PROVENANCE names the local patches it was built with; the guard compares them with this record.
   const patchRecord = path.join(REPO, "config/rhwp-local-patches.json");
   if (fs.existsSync(patchRecord)) fs.copyFileSync(patchRecord, path.join(dir, "config/rhwp-local-patches.json"));
+  const patchDir = path.join(REPO, "patches/rhwp");
+  if (fs.existsSync(patchDir)) fs.cpSync(patchDir, path.join(dir, "patches/rhwp"), { recursive: true });
   for (const rel of [SHELL_MANIFEST_REL, ROOT_MANIFEST_REL]) {
     fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
     fs.copyFileSync(path.join(REPO, rel), path.join(dir, rel));

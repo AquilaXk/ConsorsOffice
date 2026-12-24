@@ -4,10 +4,15 @@
  *
  * rhwp is a read-only upstream submodule at third_party/rhwp. This guard fails closed when:
  *  - config/rhwp-upstream.json is malformed,
- *  - .gitmodules lists anything but the pinned URL / path / shallow entry,
- *  - the recorded gitlink (git ls-files -s) is missing, not a gitlink, or not the pinned commit,
+ *  - .gitmodules has malformed syntax, duplicate entries/keys, unknown keys, or anything but the
+ *    pinned URL / path / shallow entry,
+ *  - the recorded gitlink (git ls-files -s) is missing, not a gitlink, not the pinned commit, or
+ *    another gitlink is declared elsewhere,
+ *  - the submodule path is a file, a symbolic link, or a non-empty directory without a checkout,
  *  - the submodule work tree is checked out and its remote, HEAD, version or toolchain differ,
  *    or it contains any local modification (tracked or untracked),
+ *  - the local patch record (config/rhwp-local-patches.json) is missing a diff, a registered diff
+ *    has malformed syntax or targets another file, or an unregistered diff sits in patches/rhwp/,
  *  - the vendored WASM package (vendor/rhwp-core, PD-081) is missing, tampered with or unlisted,
  *  - the desktop shell's `rhwp` dependency (PD-142) names another version than the pin, or the
  *    workspace `[patch.crates-io]` does not point rhwp at the checkout: the patch would not
@@ -21,7 +26,13 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { checkVendorCore } from "./verify-rhwp-core.mjs";
-import { checkPatchedTree, loadRhwpPatches } from "./rhwp-local-patches.mjs";
+import {
+  RHWP_PATCHES_REL,
+  checkPatchedTree,
+  checkRhwpPatchDirCoverage,
+  checkRhwpPatchRecord,
+  loadRhwpPatches,
+} from "./rhwp-local-patches.mjs";
 
 export const CONFIG_REL = "config/rhwp-upstream.json";
 export const SUBMODULE_PATH = "third_party/rhwp";
@@ -92,28 +103,70 @@ export function checkConfig(config) {
   return errors;
 }
 
-/** Parses .gitmodules text into Map(name -> {key: value}). */
-export function parseGitmodules(text) {
+const GITMODULES_KEYS = new Set(["path", "url", "shallow"]);
+
+/** Parses .gitmodules strictly: Map(name -> {key: value}) plus syntax and unknown-key problems. */
+export function parseGitmodulesDetailed(text) {
   const entries = new Map();
+  const errors = [];
   let current = null;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
+  let headerName = null;
+  const lines = text.split(/\r?\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    const lineNumber = index + 1;
+    const line = lines[index].trim();
     if (!line || line.startsWith("#") || line.startsWith(";")) continue;
-    const header = /^\[submodule\s+"([^"]+)"\]$/.exec(line);
-    if (header) {
+    if (line.startsWith("[")) {
+      const header = /^\[submodule\s+"([^"]+)"\]$/.exec(line);
+      if (!header) {
+        errors.push(`.gitmodules:${lineNumber}: malformed section header`);
+        current = null;
+        headerName = null;
+        continue;
+      }
+      headerName = header[1];
+      if (!headerName || headerName.trim() !== headerName) {
+        errors.push(`.gitmodules:${lineNumber}: invalid submodule name`);
+      }
+      if (entries.has(headerName)) {
+        errors.push(`.gitmodules:${lineNumber}: duplicate submodule '${headerName}'`);
+      }
       current = {};
-      entries.set(header[1], current);
+      entries.set(headerName, current);
       continue;
     }
-    const kv = /^([A-Za-z][\w-]*)\s*=\s*(\S.*|)$/.exec(line);
-    if (kv && current) current[kv[1].toLowerCase()] = kv[2].trim();
+    const kv = /^([A-Za-z][A-Za-z0-9-]*)\s*=\s*(.*)$/.exec(line);
+    if (!current) {
+      errors.push(`.gitmodules:${lineNumber}: entry is outside a [submodule "..."] section`);
+      continue;
+    }
+    if (!kv) {
+      errors.push(`.gitmodules:${lineNumber}: malformed line (expected key = value)`);
+      continue;
+    }
+    const key = kv[1].toLowerCase();
+    if (!GITMODULES_KEYS.has(key)) {
+      errors.push(`.gitmodules:${lineNumber}: unexpected key '${key}' (only path, url and shallow are allowed)`);
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(current, key)) {
+      errors.push(`.gitmodules:${lineNumber}: duplicate key '${key}' for '${headerName}'`);
+      continue;
+    }
+    current[key] = kv[2].trim();
   }
-  return entries;
+  return { entries, errors };
+}
+
+/** Parses .gitmodules text into Map(name -> {key: value}). */
+export function parseGitmodules(text) {
+  return parseGitmodulesDetailed(text).entries;
 }
 
 export function checkGitmodules(text, config) {
   const errors = [];
-  const entries = parseGitmodules(text);
+  const { entries, errors: syntaxErrors } = parseGitmodulesDetailed(text);
+  errors.push(...syntaxErrors);
   for (const name of entries.keys()) {
     if (name !== config.path) errors.push(`.gitmodules: unexpected submodule '${name}' (only ${config.path} is allowed)`);
   }
@@ -128,21 +181,53 @@ export function checkGitmodules(text, config) {
   return errors;
 }
 
+function parseIndexLines(lsFilesOutput) {
+  const entries = [];
+  for (const raw of lsFilesOutput.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const m = /^(\d+)\s+([0-9a-f]+)\s+\d+\t(.+)$/.exec(line);
+    if (!m) continue;
+    entries.push({ mode: m[1], sha: m[2], file: m[3] });
+  }
+  return entries;
+}
+
 export function parseGitlink(lsFilesOutput) {
-  const line = lsFilesOutput.split("\n").map((s) => s.trim()).find(Boolean);
-  if (!line) return null;
-  const m = /^(\d+)\s+([0-9a-f]+)\s+\d+\t(.+)$/.exec(line);
-  return m ? { mode: m[1], sha: m[2], file: m[3] } : null;
+  return parseIndexLines(lsFilesOutput)[0] ?? null;
 }
 
 export function checkGitlink(lsFilesOutput, config) {
-  const link = parseGitlink(lsFilesOutput);
+  const links = parseIndexLines(lsFilesOutput);
+  if (links.length === 0) return [`gitlink ${config.path} is not recorded in the index`];
+  const link = links.find((entry) => entry.file === config.path);
   if (!link) return [`gitlink ${config.path} is not recorded in the index`];
   if (link.mode !== GITLINK_MODE) return [`${config.path} must be a gitlink (mode ${GITLINK_MODE}), found ${link.mode}`];
   if (link.sha !== config.commit) {
     return [`gitlink commit ${link.sha} differs from ${CONFIG_REL} commit ${config.commit}`];
   }
   return [];
+}
+
+/** Full index check: exactly one gitlink at the pinned path and no undeclared gitlinks elsewhere. */
+export function checkGitlinkIndex(lsFilesOutput, config) {
+  const index = parseIndexLines(lsFilesOutput);
+  const errors = [];
+  for (const entry of index) {
+    if (entry.mode === GITLINK_MODE && entry.file !== config.path) {
+      errors.push(`unexpected gitlink '${entry.file}' in the index (only ${config.path} is allowed)`);
+    }
+  }
+  const atPath = index.filter((entry) => entry.file === config.path);
+  if (atPath.length === 0) {
+    errors.push(`gitlink ${config.path} is not recorded in the index`);
+    return errors;
+  }
+  for (const link of atPath) {
+    if (link.mode !== GITLINK_MODE) errors.push(`${config.path} must be a gitlink (mode ${GITLINK_MODE}), found ${link.mode}`);
+    else if (link.sha !== config.commit) errors.push(`gitlink commit ${link.sha} differs from ${CONFIG_REL} commit ${config.commit}`);
+  }
+  return errors;
 }
 
 export function cargoVersion(text) {
@@ -205,8 +290,29 @@ function readIfExists(file) {
   return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
 }
 
-export function checkWorktree(root, config) {
+export function checkSubmoduleDirectory(root, config) {
   const dir = path.join(root, config.path);
+  let stat;
+  try {
+    stat = fs.lstatSync(dir);
+  } catch (err) {
+    if (err?.code === "ENOENT") return [];
+    return [`${config.path} cannot be inspected: ${err.message}`];
+  }
+  if (stat.isSymbolicLink()) return [`${config.path} must be a directory, not a symbolic link`];
+  if (!stat.isDirectory()) return [`${config.path} must be a directory`];
+  if (fs.existsSync(path.join(dir, ".git"))) return [];
+  const entries = fs.readdirSync(dir);
+  if (entries.length > 0) {
+    return [`${config.path} exists without a git checkout and is not empty (${entries.slice(0, 5).join(", ")})`];
+  }
+  return [];
+}
+
+export function checkWorktree(root, config, patches = loadRhwpPatches(root)) {
+  const dir = path.join(root, config.path);
+  const layout = checkSubmoduleDirectory(root, config);
+  if (layout.length > 0) return layout;
   if (!fs.existsSync(path.join(dir, ".git"))) return [];
   const errors = [];
   try {
@@ -214,7 +320,7 @@ export function checkWorktree(root, config) {
     if (head !== config.commit) errors.push(`${config.path} HEAD ${head} differs from pinned ${config.commit}`);
     const porcelain = git(dir, ["status", "--porcelain", "--ignored=no"]).trim();
     // The recorded local patches (config/rhwp-local-patches.json, PD-403) are the only modification allowed.
-    const modified = checkPatchedTree(dir, loadRhwpPatches(root), porcelain ? porcelain.split("\n") : []);
+    const modified = checkPatchedTree(dir, patches, porcelain ? porcelain.split("\n") : []);
     if (modified.length > 0) {
       errors.push(`${config.path} work tree is modified (upstream stays read-only except for the recorded local patches):\n${modified.slice(0, 10).join("\n")}`);
     }
@@ -257,11 +363,19 @@ export function verifyUpstream(root, { skipVendor = false } = {}) {
   if (modules === null) errors.push(".gitmodules is missing");
   else errors.push(...checkGitmodules(modules, config));
   try {
-    errors.push(...checkGitlink(git(root, ["ls-files", "-s", "--", config.path]), config));
+    errors.push(...checkGitlinkIndex(git(root, ["ls-files", "-s"]), config));
   } catch (err) {
     errors.push(`git ls-files failed: ${String(err.stderr || err.message).trim()}`);
   }
-  errors.push(...checkWorktree(root, config));
+  let patches = null;
+  try {
+    patches = loadRhwpPatches(root);
+    errors.push(...checkRhwpPatchRecord(root, patches));
+    errors.push(...checkRhwpPatchDirCoverage(root, patches));
+  } catch (err) {
+    errors.push(`${RHWP_PATCHES_REL} cannot be read: ${err.message}`);
+  }
+  errors.push(...checkWorktree(root, config, patches ?? new Map()));
   errors.push(...checkShellDeclaration(root, config));
   if (!skipVendor) errors.push(...checkVendorCore(root, config));
   return errors;

@@ -25,6 +25,7 @@ import {
   LF_GIT_CONFIG,
   applyRhwpPatches,
   checkPatchedTree,
+  checkRhwpPatchDirCoverage,
   checkRhwpPatchRecord,
   loadRhwpPatches,
   resetPatchedFiles,
@@ -122,6 +123,12 @@ function parseArgs(argv) {
 export function main(argv = process.argv.slice(2), root = process.cwd()) {
   const opts = parseArgs(argv);
   const config = readConfig(root);
+  const patches = loadRhwpPatches(root);
+  const record = [
+    ...checkRhwpPatchRecord(root, patches),
+    ...checkRhwpPatchDirCoverage(root, patches),
+  ];
+  if (record.length > 0) throw new Error(`invalid rhwp patch record:\n${record.join("\n")}`);
   const plan = sparseCheckoutPlan(config);
   const dir = path.join(root, config.path);
   const source = opts.source ?? config.url;
@@ -163,9 +170,6 @@ export function main(argv = process.argv.slice(2), root = process.cwd()) {
   }
   // The local patches (PD-403) are taken off before the pin is checked out and put on again after it, so a patched
   // file never blocks the checkout and a pin move always starts from the upstream file.
-  const patches = loadRhwpPatches(root);
-  const record = checkRhwpPatchRecord(root, patches);
-  if (record.length > 0) throw new Error(record.join("\n"));
   resetPatchedFiles(dir, patches);
   run(dir, ["checkout", "-q", "--detach", config.commit]);
   const head = run(dir, ["rev-parse", "HEAD"]).trim();

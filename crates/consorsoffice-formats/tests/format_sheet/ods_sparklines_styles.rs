@@ -497,6 +497,33 @@ fn ods_write_fails_closed_on_hostile_sparklines_and_cell_styles() {
     });
     assert!(OdfCodec::pack_ods_multi_styled(&sheets, &[nan_bound]).is_err());
 
+    // 3b. Colour above 24 bits and a two-dimensional date axis
+    let mut bad_color = SheetStyling::default();
+    bad_color.sparklines.groups.push(SparklineGroup {
+        colors: SparklineColors {
+            series: 0x01_00_00_00,
+            ..SparklineColors::default()
+        },
+        sparklines: vec![Sparkline {
+            data: "Sheet1!A1:B1".to_string(),
+            row: 0,
+            col: 1,
+        }],
+        ..SparklineGroup::default()
+    });
+    assert!(OdfCodec::pack_ods_multi_styled(&sheets, &[bad_color]).is_err());
+    let mut square_axis = SheetStyling::default();
+    square_axis.sparklines.groups.push(SparklineGroup {
+        date_axis: Some("Sheet1!A1:B2".to_string()),
+        sparklines: vec![Sparkline {
+            data: "Sheet1!A1:B1".to_string(),
+            row: 0,
+            col: 2,
+        }],
+        ..SparklineGroup::default()
+    });
+    assert!(OdfCodec::pack_ods_multi_styled(&sheets, &[square_axis]).is_err());
+
     // 4. Dangling cell_style ref
     let mut dangling = SheetStyling::default();
     dangling.cells.insert(
@@ -810,4 +837,35 @@ fn ods_sparklines_quote_special_sheet_names_and_reject_cross_sheet_or_bad_date_a
     // x1 had cross-sheet cell-address rejected + empty group rejected, x2 had bad date-axis rejected,
     // plus overflow container rejection.
     assert!(hostile_back[0].1.sparklines.rejected >= 4);
+}
+
+#[test]
+fn ods_sparklines_refuse_a_two_dimensional_or_missing_date_axis_and_control_characters() {
+    let base = OdfCodec::pack_ods_multi_styled(
+        &[("Sheet1".to_string(), vec![(0, 0, "1".to_string())])],
+        &[SheetStyling::default()],
+    )
+    .expect("base ods");
+    let hostile = concat!(
+        "<calcext:sparkline-groups>",
+        r#"<calcext:sparkline-group calcext:date-axis="true" eo:date-axis-range="Sheet1.A1:Sheet1.B2"><calcext:sparklines><calcext:sparkline calcext:cell-address="Sheet1.B1" calcext:data-range="Sheet1.A1:Sheet1.C1"/></calcext:sparklines></calcext:sparkline-group>"#,
+        r#"<calcext:sparkline-group calcext:date-axis="true"><calcext:sparklines><calcext:sparkline calcext:cell-address="Sheet1.B2" calcext:data-range="Sheet1.A1:Sheet1.C1"/></calcext:sparklines></calcext:sparkline-group>"#,
+        r#"<calcext:sparkline-group><calcext:sparklines><calcext:sparkline calcext:cell-address="Sheet1.B3" calcext:data-range="Sheet1.A1:Sheet1.C1"/><calcext:sparkline calcext:cell-address="Sheet1.B4" calcext:data-range="Sheet1.A1:Sheet1.C&#1;1"/><calcext:sparkline calcext:cell-address="&#1;Sheet1.B5" calcext:data-range="Sheet1.A1:Sheet1.C1"/></calcext:sparklines></calcext:sparkline-group>"#,
+        "</calcext:sparkline-groups>"
+    );
+    let content = zip_part(&base, "content.xml");
+    let end = content.find("</table:table>").expect("table end");
+    let patched = replace_part(
+        &base,
+        "content.xml",
+        &format!("{}{}{}", &content[..end], hostile, &content[end..]),
+    );
+    let (_, back) = OdfCodec::unpack_ods_with_styling(&patched).expect("hostile ods still opens");
+    let read = &back[0].1.sparklines;
+    assert_eq!(read.groups.len(), 1);
+    assert_eq!(read.count(), 1);
+    assert_eq!(
+        read.rejected, 4,
+        "two bad date axes, one bad data range and one bad cell"
+    );
 }

@@ -241,14 +241,16 @@ impl SheetSparklines {
         self.groups.len() <= MAX_SPARKLINE_GROUPS_PER_SHEET
             && self.count() <= MAX_SPARKLINES_PER_SHEET
             && self.groups.iter().all(|g| {
-                g.line_weight.is_finite()
+                !g.sparklines.is_empty()
+                    && g.line_weight.is_finite()
                     && (0.0..=1_584.0).contains(&g.line_weight)
+                    && colors_within_bounds(&g.colors)
                     && [g.min, g.max]
                         .iter()
                         .all(|b| !matches!(b, AxisBound::Custom(v) if !v.is_finite()))
                     && g.date_axis
                         .as_deref()
-                        .is_none_or(|f| valid_data_ref(f).is_some())
+                        .is_none_or(|f| valid_date_axis_ref(f).is_some())
                     && g.sparklines
                         .iter()
                         .map(|s| valid_data_ref(&s.data).map_or(u64::MAX, |(_, area)| area.area()))
@@ -270,10 +272,13 @@ impl SheetSparklines {
 }
 
 /// The sheet name part and the box of a data reference: `Sheet1!B2:F2`, `'My sheet'!$B$2:$F$2` or a range of the sheet that holds
-/// the sparkline (`B2:F2`). `None` for a name, a whole row or column, a 3-D reference, a reference with an error or more cells than
-/// [`MAX_SPARKLINE_DATA_CELLS`].
+/// the sparkline (`B2:F2`). `None` for a name, a whole row or column, a 3-D reference, a reference with an error, a control
+/// character or more cells than [`MAX_SPARKLINE_DATA_CELLS`].
 pub fn valid_data_ref(text: &str) -> Option<(Option<String>, CellBox)> {
-    if text.is_empty() || text.chars().count() > MAX_SPARKLINE_REF_CHARS {
+    if text.is_empty()
+        || text.chars().count() > MAX_SPARKLINE_REF_CHARS
+        || text.chars().any(char::is_control)
+    {
         return None;
     }
     let (sheet, range) = split_sheet(text)?;
@@ -285,6 +290,27 @@ pub fn valid_data_ref(text: &str) -> Option<(Option<String>, CellBox)> {
         return None;
     }
     Some((sheet, area))
+}
+
+/// The sheet name part and the box of a date axis reference: a valid data reference over one row or one column.
+pub fn valid_date_axis_ref(text: &str) -> Option<(Option<String>, CellBox)> {
+    let (sheet, area) = valid_data_ref(text)?;
+    (area.row0 == area.row1 || area.col0 == area.col1).then_some((sheet, area))
+}
+
+fn colors_within_bounds(colors: &SparklineColors) -> bool {
+    [
+        colors.series,
+        colors.negative,
+        colors.axis,
+        colors.markers,
+        colors.first,
+        colors.last,
+        colors.high,
+        colors.low,
+    ]
+    .iter()
+    .all(|word| *word <= 0x00FF_FFFF)
 }
 
 /// `text` (a valid data reference) with its sheet name quoted by the one policy of the page and the charts
@@ -372,5 +398,26 @@ mod tests {
         }
         assert!(valid_data_ref(&format!("Sheet1!A1:A{MAX_SPARKLINE_DATA_CELLS}")).is_some());
         assert!(valid_data_ref(&format!("{}!A1", "x".repeat(300))).is_none());
+    }
+
+    #[test]
+    fn a_reference_with_a_control_character_is_refused() {
+        for bad in [
+            "'bad\u{1}name'!A1:C1",
+            "Sheet1!A1:C1\n",
+            "\tSheet1!A1:C1",
+            "Sheet1!A1:\u{b}C1",
+        ] {
+            assert!(valid_data_ref(bad).is_none(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_date_axis_reference_is_a_single_row_or_column() {
+        assert!(valid_date_axis_ref("Dates!A1:E1").is_some());
+        assert!(valid_date_axis_ref("Dates!A1:A5").is_some());
+        assert!(valid_date_axis_ref("Dates!B2").is_some());
+        assert!(valid_date_axis_ref("Dates!A1:B2").is_none());
+        assert!(valid_date_axis_ref("Name").is_none());
     }
 }

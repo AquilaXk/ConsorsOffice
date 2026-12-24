@@ -481,7 +481,50 @@ fn a_model_past_a_limit_or_off_the_sheet_fails_the_save_check() {
     let mut weight = ok.clone();
     weight.groups[0].line_weight = f64::NAN;
     assert!(!weight.within_bounds(1_048_576, 16_384));
+    let mut color = ok.clone();
+    color.groups[0].colors.series = 0x1_00_00_00;
+    assert!(!color.within_bounds(1_048_576, 16_384));
+    let mut axis = ok.clone();
+    axis.groups[0].date_axis = Some("Dates!A1:B2".to_string());
+    assert!(!axis.within_bounds(1_048_576, 16_384));
+    let empty = SheetSparklines {
+        groups: vec![SparklineGroup::default()],
+        ..SheetSparklines::default()
+    };
+    assert!(!empty.within_bounds(1_048_576, 16_384));
     let mut many = ok.clone();
     many.groups = vec![ok.groups[0].clone(); MAX_SPARKLINE_GROUPS_PER_SHEET + 1];
     assert!(!many.within_bounds(1_048_576, 16_384));
+}
+
+#[test]
+fn a_malformed_date_axis_or_control_character_is_left_out_and_counted() {
+    let items = format!("{}{}", one("A1:C1", "D1"), one("A1:C1", "E1"));
+    let group = |attr: &str, head: &str| {
+        format!("<x14:sparklineGroup {attr}>{head}<x14:sparklines>{items}</x14:sparklines></x14:sparklineGroup>")
+    };
+    for (attr, head) in [
+        ("dateAxis=\"1\"", "<xm:f>Sheet1!A1:B2</xm:f>"),
+        ("dateAxis=\"1\"", "<xm:f>Name</xm:f>"),
+        ("dateAxis=\"1\"", ""),
+        ("dateAxis=\"1\"", "<xm:f>Sheet1!A1&#1;:C1</xm:f>"),
+    ] {
+        let read = read(&sheet(&group_ext(&group(attr, head))));
+        assert!(
+            read.groups.is_empty() && read.rejected == 1,
+            "{attr} {head}"
+        );
+    }
+    // A control character in the data or the cell leaves that sparkline out and keeps the other one.
+    let hostile = format!(
+        "{}{}{}{}",
+        one("Sheet1!A1&#1;:C1", "F1"),
+        one("A1:C1", "&#9;F2"),
+        one("A1:C1", "D1"),
+        one("A1:C1", "E1")
+    );
+    let read = read(&sheet(&group_ext(&format!(
+        "<x14:sparklineGroup><x14:sparklines>{hostile}</x14:sparklines></x14:sparklineGroup>"
+    ))));
+    assert_eq!((read.count(), read.rejected), (2, 2));
 }

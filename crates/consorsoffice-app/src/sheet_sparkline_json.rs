@@ -9,9 +9,9 @@
 use std::fmt::Write;
 
 use consorsoffice_formats::{
-    valid_data_ref, AxisBound, CellBox, ConsorsOfficeError, EmptyCells, SheetSparklines, Sparkline,
-    SparklineColors, SparklineGroup, SparklineKind, StrictJsonValue, MAX_SPARKLINES_PER_SHEET,
-    MAX_SPARKLINE_GROUPS_PER_SHEET,
+    valid_data_ref, valid_date_axis_ref, AxisBound, CellBox, ConsorsOfficeError, EmptyCells,
+    SheetSparklines, Sparkline, SparklineColors, SparklineGroup, SparklineKind, StrictJsonValue,
+    MAX_SPARKLINES_PER_SHEET, MAX_SPARKLINE_GROUPS_PER_SHEET, MAX_SPARKLINE_REF_CHARS,
 };
 use consorsoffice_sheet::axis::rewrite_formula_refs;
 use consorsoffice_sheet::{shift_boxes, AxisEdit};
@@ -96,9 +96,11 @@ fn parse_item(item: &StrictJsonValue) -> Result<Sparkline, ConsorsOfficeError> {
         .ok_or_else(|| bad("items"))?;
     let data = pair[0].as_str().ok_or_else(|| bad("items"))?;
     valid_data_ref(data).ok_or_else(|| bad("data"))?;
-    let cell = pair[1]
-        .as_str()
-        .and_then(CellBox::parse)
+    let cell_text = pair[1].as_str().ok_or_else(|| bad("cell"))?;
+    if cell_text.chars().any(char::is_control) {
+        return Err(bad("cell"));
+    }
+    let cell = CellBox::parse(cell_text)
         .filter(|b| b.row0 == b.row1 && b.col0 == b.col1)
         .ok_or_else(|| bad("cell"))?;
     Ok(Sparkline {
@@ -127,7 +129,7 @@ fn parse_group(
     let date_axis = match StrictJsonValue::get_field(obj, "dateAxis") {
         None | Some(StrictJsonValue::Null) => None,
         Some(StrictJsonValue::Str(f)) => {
-            valid_data_ref(f).ok_or_else(|| bad("dateAxis"))?;
+            valid_date_axis_ref(f).ok_or_else(|| bad("dateAxis"))?;
             Some(f.clone())
         }
         Some(_) => return Err(bad("dateAxis")),
@@ -135,6 +137,9 @@ fn parse_group(
     let items = StrictJsonValue::get_field(obj, "items")
         .and_then(StrictJsonValue::as_array)
         .ok_or_else(|| bad("items"))?;
+    if items.is_empty() {
+        return Err(bad("items"));
+    }
     if items.len() > *remaining {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 스파크라인 수가 허용 상한({MAX_SPARKLINES_PER_SHEET})을 초과했습니다."
@@ -303,7 +308,8 @@ pub(crate) fn shift_sparklines(s: &SheetSparklines, own: &str, edit: &AxisEdit) 
                 .is_some()
         });
         if let Some(axis) = group.date_axis.take() {
-            group.date_axis = moved_ref(&axis, own, own, edit);
+            group.date_axis = moved_ref(&axis, own, own, edit)
+                .filter(|moved| valid_date_axis_ref(moved).is_some());
         }
     }
     next.groups.retain(|g| !g.sparklines.is_empty());
@@ -333,8 +339,15 @@ pub(crate) fn shift_other_refs(
     let mut total = 0usize;
     let mut out = String::from("{");
     for (i, (name, list)) in sheets.iter().enumerate() {
+        if name.is_empty()
+            || name.chars().count() > MAX_SPARKLINE_REF_CHARS
+            || name.chars().any(char::is_control)
+            || name.eq_ignore_ascii_case(edited)
+        {
+            return Err(bad("sparklineRefs"));
+        }
         let list = list.as_array().ok_or_else(|| bad("sparklineRefs"))?;
-        total += list.len();
+        total = total.saturating_add(list.len());
         if total > MAX_SPARKLINES_PER_SHEET {
             return Err(bad("sparklineRefs"));
         }
@@ -355,6 +368,11 @@ pub(crate) fn shift_other_refs(
                 triple[0].as_u64().ok_or_else(|| bad("sparklineRefs"))?,
                 triple[1].as_u64().ok_or_else(|| bad("sparklineRefs"))?,
             );
+            if group >= MAX_SPARKLINE_GROUPS_PER_SHEET as u64
+                || at >= MAX_SPARKLINES_PER_SHEET as u64
+            {
+                return Err(bad("sparklineRefs"));
+            }
             if j > 0 {
                 out.push(',');
             }

@@ -15,9 +15,9 @@ use crate::sheet_styling::ods_default_style::{length_to_pt, ods_color};
 use crate::sheet_styling::ods_page::{for_each_table_styling, range_sheet};
 use crate::sheet_styling::sheet_rules::CellBox;
 use crate::sheet_styling::sheet_sparkline::{
-    requoted_data_ref, valid_data_ref, AxisBound, EmptyCells, SheetSparklines, Sparkline,
-    SparklineColors, SparklineGroup, SparklineKind, MAX_GROUP_DATA_CELLS, MAX_SPARKLINES_PER_SHEET,
-    MAX_SPARKLINE_GROUPS_PER_SHEET, MAX_SPARKLINE_REF_CHARS,
+    requoted_data_ref, valid_data_ref, valid_date_axis_ref, AxisBound, EmptyCells, SheetSparklines,
+    Sparkline, SparklineColors, SparklineGroup, SparklineKind, MAX_GROUP_DATA_CELLS,
+    MAX_SPARKLINES_PER_SHEET, MAX_SPARKLINE_GROUPS_PER_SHEET, MAX_SPARKLINE_REF_CHARS,
 };
 use crate::{OdfCodec, SheetStyling, XmlSanitizer};
 
@@ -103,7 +103,7 @@ fn split_ods_endpoint(raw: &str) -> Option<(Option<String>, &str)> {
 /// Parses an ODF `cellAddress` (`Sheet1.F2`, `$Sheet1.$F$2`, `F2`) into zero-based `(row, col)`,
 /// rejecting addresses explicitly targeting a sheet other than `expected_sheet`.
 fn parse_ods_cell_addr(raw: &str, expected_sheet: &str) -> Option<(u32, u32)> {
-    if raw.chars().count() > MAX_SPARKLINE_REF_CHARS {
+    if raw.chars().count() > MAX_SPARKLINE_REF_CHARS || raw.chars().any(char::is_control) {
         return None;
     }
     let (sheet, cell) = split_ods_endpoint(raw)?;
@@ -125,6 +125,9 @@ fn parse_ods_cell_addr(raw: &str, expected_sheet: &str) -> Option<(u32, u32)> {
 /// Parses an ODF `cellRangeAddress` (`Sheet1.A1:Sheet1.E1`, `$Sheet1.$A$1:$E$1`, `.A1:.E1`, `A1:E1`)
 /// into a canonical XLSX data reference and its bounded cell count.
 fn parse_ods_data_ref(raw: &str) -> Option<(u64, String)> {
+    if raw.chars().any(char::is_control) {
+        return None;
+    }
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.chars().count() > MAX_SPARKLINE_REF_CHARS * 2 {
         return None;
@@ -304,11 +307,11 @@ fn parse_ods_group(
     group.display_x_axis = parse_ods_flag(attrs, "calcext:display-x-axis")?;
     group.right_to_left = parse_ods_flag(attrs, "calcext:right-to-left")?;
     if parse_ods_flag(attrs, "calcext:date-axis")? {
-        if let Some(raw_axis) = extract_attr_from_fragment(attrs, "eo:date-axis-range") {
-            let unescaped = XmlSanitizer::unescape(raw_axis);
-            let (_, canonical) = parse_ods_data_ref(&unescaped)?;
-            group.date_axis = Some(canonical);
-        }
+        let raw_axis = extract_attr_from_fragment(attrs, "eo:date-axis-range")?;
+        let unescaped = XmlSanitizer::unescape(raw_axis);
+        let (_, canonical) = parse_ods_data_ref(&unescaped)?;
+        valid_date_axis_ref(&canonical)?;
+        group.date_axis = Some(canonical);
     }
     let defaults = SparklineColors::default();
     group.colors = SparklineColors {
@@ -397,4 +400,21 @@ pub(crate) fn read_sparklines(content_xml: &str, stylings: &mut [(String, SheetS
         }
         styling.sparklines = out;
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_date_axis_range_is_one_row_or_column_and_has_no_control_character() {
+        assert!(parse_ods_data_ref("Sheet1.A1:Sheet1.E1").is_some());
+        assert!(parse_ods_data_ref("Sheet1.A1:Sheet1.A5").is_some());
+        let (_, axis) = parse_ods_data_ref("Sheet1.A1:Sheet1.E1").unwrap();
+        assert!(valid_date_axis_ref(&axis).is_some());
+        let (_, square) = parse_ods_data_ref("Sheet1.A1:Sheet1.B2").unwrap();
+        assert!(valid_date_axis_ref(&square).is_none());
+        assert!(parse_ods_data_ref("Sheet1.A1:Sheet1.C\u{1}1").is_none());
+        assert!(parse_ods_cell_addr("Sheet1.\u{b}B2", "Sheet1").is_none());
+    }
 }

@@ -17,9 +17,10 @@ use crate::rtf_xml_helpers::{
 };
 use crate::sheet_styling::sheet_rules::CellBox;
 use crate::sheet_styling::sheet_sparkline::{
-    requoted_data_ref, valid_data_ref, AxisBound, EmptyCells, SheetSparklines, Sparkline,
-    SparklineColors, SparklineGroup, SparklineKind, MAX_GROUP_DATA_CELLS, MAX_KEPT_EXTENSIONS,
-    MAX_KEPT_EXTENSION_BYTES, MAX_SPARKLINES_PER_SHEET, MAX_SPARKLINE_GROUPS_PER_SHEET,
+    requoted_data_ref, valid_data_ref, valid_date_axis_ref, AxisBound, EmptyCells, SheetSparklines,
+    Sparkline, SparklineColors, SparklineGroup, SparklineKind, MAX_GROUP_DATA_CELLS,
+    MAX_KEPT_EXTENSIONS, MAX_KEPT_EXTENSION_BYTES, MAX_SPARKLINES_PER_SHEET,
+    MAX_SPARKLINE_GROUPS_PER_SHEET,
 };
 use crate::sheet_styling::xlsx_color::{ColorScheme, XlsxColor};
 use crate::xml_stream::xml_part_guard::{
@@ -148,11 +149,13 @@ fn parse_group(
         low: color_of(head, "x14:colorLow", scheme, defaults.low),
     };
     if flag(attrs, "dateAxis")? {
-        group.date_axis = extract_tag_bodies(head, "xm:f")
+        let text = extract_tag_bodies(head, "xm:f")
             .into_iter()
             .next()
-            .map(XmlSanitizer::unescape)
-            .and_then(|f| requoted_data_ref(&f));
+            .map(|f| XmlSanitizer::unescape(f.trim()))?;
+        let axis = requoted_data_ref(&text)?;
+        valid_date_axis_ref(&axis)?;
+        group.date_axis = Some(axis);
     }
     // The cells the data of the group's sparklines hold, over all of them: past the budget the rest is left out (the page reads them
     // all when the group shares its axis).
@@ -167,6 +170,7 @@ fn parse_group(
         let cell = extract_tag_bodies(item, "xm:sqref")
             .into_iter()
             .next()
+            .filter(|s| !s.chars().any(char::is_control))
             .and_then(|s| CellBox::parse(s.trim()))
             .filter(|b| b.row0 == b.row1 && b.col0 == b.col1);
         let checked =

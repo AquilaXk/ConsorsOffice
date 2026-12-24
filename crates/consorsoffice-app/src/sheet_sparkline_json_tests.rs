@@ -80,6 +80,10 @@ fn a_request_that_breaks_a_rule_is_refused_whole() {
         r#"{"groups":[{"kind":"line","items":[["A1:C1","D1"]],"colors":["zzzzzz","000000","000000","000000","000000","000000","000000","000000"]}]}"#.to_string(),
         r#"{"groups":[{"kind":"line","items":[["A1:C1","D1"]],"high":1}]}"#.to_string(),
         r#"{"groups":[{"kind":"line","items":[["A1:C1","D1"]],"dateAxis":"Name"}]}"#.to_string(),
+        r#"{"groups":[{"kind":"line","items":[["A1:C1","D1"]],"dateAxis":"Dates!A1:B2"}]}"#.to_string(),
+        r#"{"groups":[{"kind":"line","items":[]}]}"#.to_string(),
+        r#"{"groups":[{"kind":"line","items":[["'bad\u0001name'!A1:C1","D1"]]}]}"#.to_string(),
+        r#"{"groups":[{"kind":"line","items":[["A1:C1","D\n1"]]}]}"#.to_string(),
         format!(r#"{{"groups":[{{"kind":"line","items":[{item}]}}],"kept":["</ext></extLst></worksheet><evil/>"]}}"#),
         format!(r#"{{"groups":[{{"kind":"line","items":[{item}]}}],"kept":[1]}}"#),
     ];
@@ -193,6 +197,14 @@ fn a_deletion_takes_the_sparkline_whose_cell_or_data_goes_and_the_group_with_it(
     let other = sheet_with(&[("Other!B2:F2", "G2")]);
     let same = shift_sparklines(&other, "Sheet1", &edit(Axis::Row, EditKind::Insert, 0, 4));
     assert_eq!(items(&same), vec![("Other!B2:F2".to_string(), 5, 6)]);
+    let axis = parse_sparklines(&json(
+        r#"{"groups":[{"kind":"line","dateAxis":"Sheet1!A1:E1","items":[["Sheet1!B2:F2","G2"]]}]}"#,
+    ))
+    .unwrap();
+    let moved = shift_sparklines(&axis, "Sheet1", &edit(Axis::Row, EditKind::Insert, 0, 2));
+    assert_eq!(moved.groups[0].date_axis.as_deref(), Some("Sheet1!A3:E3"));
+    let gone = shift_sparklines(&axis, "Sheet1", &edit(Axis::Col, EditKind::Delete, 0, 5));
+    assert_eq!(gone.groups[0].date_axis, None, "a deleted date axis goes");
 }
 
 #[test]
@@ -212,6 +224,10 @@ fn the_data_of_another_sheet_follows_an_edit_of_the_sheet_it_reads() {
         r#"{"S":[[0,0]]}"#,
         r#"{"S":[[0,0,"Name"]]}"#,
         r#"{"S":[["a",0,"A1:B1"]]}"#,
+        r#"{"Sheet1":[[0,0,"Sheet1!A1:B1"]]}"#,
+        r#"{"Bad\u0001Sheet":[[0,0,"A1:B1"]]}"#,
+        r#"{"S":[[1024,0,"A1:B1"]]}"#,
+        r#"{"S":[[0,100000,"A1:B1"]]}"#,
     ] {
         assert!(
             shift_other_refs(

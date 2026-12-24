@@ -177,6 +177,32 @@ test("a sheet name that reads as a cell, a boolean or R1C1, or has an edge space
   assert.equal(moved.groups[0].items[0][0], "'TRUE'!B2:F2");
 });
 
+test("a sheet-less data reference resolves against each sheet and copies or renamed sheets do not reuse its first box", () => {
+  const sp = { groups: [{ kind: "line", weight: 0.75, empty: "zero", colors: [...store.DEFAULT_COLORS], items: [["B2:F2", "G2"]] }], kept: [], rejected: 0 };
+  const item = sp.groups[0].items[0];
+  assert.equal(store.boxOf(item, "S").sheet, "S");
+  assert.equal(store.boxOf(item, "Copy").sheet, "Copy", "the home sheet is part of the box cache key");
+  const copied = store.retargeted(sp, "S", "Copy");
+  assert.equal(copied.groups[0].items[0], item, "a sheet-less item is shared");
+  assert.equal(store.boxOf(copied.groups[0].items[0], "Copy").sheet, "Copy");
+  const layouts = { S: { sparklines: sp } };
+  store.retargetLayouts(layouts, "S", "Renamed");
+  assert.equal(layouts.S.sparklines.groups[0].items[0][0], "B2:F2");
+  assert.equal(store.boxOf(layouts.S.sparklines.groups[0].items[0], "Renamed").sheet, "Renamed");
+});
+
+test("plan refuses malformed boxes and an oversized sparkline count before building the items", () => {
+  assert.equal(store.plan(box("S", 1, 1, 1.5, 1), box("S", 1, 5, 1, 5)).error, "shape");
+  assert.equal(store.plan(box("S", 1, 1, 1, 1), box("S", 1, 0, 1, 5)).error, "shape");
+  assert.equal(store.plan(box("S", 1, 1, 1, 1), box("S", 1, 5, 1, 16385)).error, "shape");
+  assert.equal(store.plan(box("S", 1, 1, 1_048_577, 1), box("S", 1, 5, 1, 5)).error, "limit", "past the last row");
+  assert.equal(store.plan(box("S", 1, 1, 1, 16_385), box("S", 2, 2, 2, 2)).error, "limit", "past the last column");
+  assert.equal(store.plan(box("S", 1, 1, store.MAX_SPARKLINES + 1, 1), box("S", 1, 5, store.MAX_SPARKLINES + 1, 5)).error, "limit", "one over the sheet limit");
+  const exact = store.plan(box("S", 1, 1, store.MAX_SPARKLINES, 1), box("S", 1, 5, store.MAX_SPARKLINES, 5));
+  assert.equal(exact.error, undefined);
+  assert.equal(exact.items.length, store.MAX_SPARKLINES);
+});
+
 test("a group of sparklines reads at most 2,000,000 cells, and a group past the budget does not share its axis by reading them all", () => {
   assert.equal(store.plan(box("S", 1, 1, 122, 16384), box("S", 1, 20000, 122, 20000)).error, undefined);
   assert.equal(store.plan(box("S", 1, 1, 123, 16384), box("S", 1, 20000, 123, 20000)).error, "limit", "123 rows of 16,384 cells");
@@ -298,6 +324,37 @@ test("스파크라인 만들기 asks for the two ranges, refuses the ones that d
   await flushAsyncTurns(30);
   assert.equal(layout(h).sparklinesOf("Sheet1"), null, "one undo step");
   assert.equal(cellAt(h, "F1").dataset.spark, undefined);
+});
+
+test("a sparkline dialog opened on one sheet closes on a sheet switch and never changes the other sheet", async () => {
+  const h = await openSheet();
+  await clearDemo(h);
+  await fill(h, [["1", "3", "2", "5"]], 1);
+  await act(h, "spark-line");
+  assert.equal(get(h, "sheet-spark-dialog").open, true);
+  get(h, "sheet-spark-data").value = "A1:D1";
+  get(h, "sheet-spark-place").value = "F1";
+  h.userClick(h.document.querySelector('.sheet-tab-btn[data-sheet-tab="Sheet2"]'));
+  await flushAsyncTurns(30);
+  assert.equal(get(h, "sheet-spark-dialog").open, false, "the dialog of the first sheet closes on a sheet switch");
+  h.userClick(get(h, "btn-sheet-spark-ok"));
+  await flushAsyncTurns(20);
+  assert.equal(layout(h).sparklinesOf("Sheet2"), null, "the stale task does not create a sparkline on the switched sheet");
+  assert.equal(layout(h).sparklinesOf("Sheet1"), null);
+
+  await h.userClick(h.document.querySelector('.sheet-tab-btn[data-sheet-tab="Sheet1"]'));
+  await flushAsyncTurns(20);
+  await make(h, "spark-line", "A1:D1", "F1");
+  await select(h, "F1");
+  h.userClick(h.document.querySelector('#sheet-spark-bar [data-spark-act="axis-opts"]'));
+  assert.equal(get(h, "sheet-spark-opts-dialog").open, true);
+  h.userClick(h.document.querySelector('.sheet-tab-btn[data-sheet-tab="Sheet2"]'));
+  await flushAsyncTurns(30);
+  assert.equal(get(h, "sheet-spark-opts-dialog").open, false, "the options dialog closes on a sheet switch");
+  h.userClick(get(h, "btn-sheet-spark-opts-ok"));
+  await flushAsyncTurns(20);
+  assert.equal(layout(h).sparklinesOf("Sheet2"), null);
+  assert.equal(layout(h).sparklinesOf("Sheet1").groups[0].xAxis, undefined);
 });
 
 test("the 스파크라인 bar shows over a sparkline and its 종류, 표시 and 지우기 change the group in one step each", async () => {

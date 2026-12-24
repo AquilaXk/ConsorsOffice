@@ -34,34 +34,56 @@
   const cellOf = (text) => refs().parseRef(String(text ?? ""));
 
   const boxes = new WeakMap();
-  // The box of the data of an item (`[data, cell]`), `{ sheet, r1, c1, r2, c2 }`; a data text without a sheet is `home`'s.
+  // The box of the data of an item (`[data, cell]`) for the sheet `home`, `{ sheet, r1, c1, r2, c2 }`; a data text without a sheet is
+  // `home`'s, so the cache is keyed by the home sheet too (a copied sheet shares an item object).
   function boxOf(item, home) {
-    let box = boxes.get(item);
+    let byHome = boxes.get(item);
+    if (byHome === undefined) boxes.set(item, (byHome = new Map()));
+    let box = byHome.get(home);
     if (box === undefined) {
       const text = String(item[0] ?? "");
       box = names().parseRange(text) ?? (text.indexOf("!") < 0 ? ((at) => (at ? { sheet: home, ...at } : null))(names().parseAddress(text)) : null);
-      boxes.set(item, box);
+      byHome.set(home, box);
     }
     return box;
   }
+
+  const validBox = (b) =>
+    Boolean(b) && [b.r1, b.c1, b.r2, b.c2].every((v) => Number.isInteger(v) && v >= 1) && b.r1 <= b.r2 && b.c1 <= b.c2;
 
   // How many sparklines a data box and a location box make, and which: a location of one cell takes the whole data (one row or one
   // column of it); a column of cells as tall as the data takes one row each; a row of cells as wide as the data takes one column each.
   // `{ items: [{ data: box, cell: { row, col } }] }` or `{ error: "shape" | "limit" }`.
   function plan(data, place) {
+    if (!validBox(data) || !validBox(place)) return { error: "shape" };
     const dr = data.r2 - data.r1 + 1;
     const dc = data.c2 - data.c1 + 1;
     const lr = place.r2 - place.r1 + 1;
     const lc = place.c2 - place.c1 + 1;
     const at = (r, c) => ({ row: r, col: c });
-    const items = [];
-    if (lr === 1 && lc === 1 && (dr === 1 || dc === 1)) items.push({ data, cell: at(place.r1, place.c1) });
-    else if (lc === 1 && lr === dr) for (let i = 0; i < dr; i += 1) items.push({ data: { ...data, r1: data.r1 + i, r2: data.r1 + i }, cell: at(place.r1 + i, place.c1) });
-    else if (lr === 1 && lc === dc) for (let j = 0; j < dc; j += 1) items.push({ data: { ...data, c1: data.c1 + j, c2: data.c1 + j }, cell: at(place.r1, place.c1 + j) });
+    let count;
+    let cellsEach;
+    if (lr === 1 && lc === 1 && (dr === 1 || dc === 1)) [count, cellsEach] = [1, dr * dc];
+    else if (lc === 1 && lr === dr) [count, cellsEach] = [dr, dc];
+    else if (lr === 1 && lc === dc) [count, cellsEach] = [dc, dr];
     else return { error: "shape" };
-    const cellsOf = (item) => (item.data.r2 - item.data.r1 + 1) * (item.data.c2 - item.data.c1 + 1);
-    // One sparkline reads at most 16,384 cells, and a group 2,000,000 over all of its sparklines (the same limits as the file's).
-    return items.some((item) => cellsOf(item) > MAX_DATA_CELLS) || items.reduce((n, item) => n + cellsOf(item), 0) > MAX_GROUP_DATA_CELLS ? { error: "limit" } : { items };
+    // One sparkline reads at most 16,384 cells, a group 2,000,000 over its sparklines, and a sheet 100,000 sparklines (the same
+    // limits as the file's). The count is checked before the items are built.
+    const rows = refs().MAX_ROWS;
+    const cols = refs().MAX_COLS;
+    if (
+      count > MAX_SPARKLINES ||
+      cellsEach > MAX_DATA_CELLS ||
+      count * cellsEach > MAX_GROUP_DATA_CELLS ||
+      data.r2 > rows ||
+      data.c2 > cols
+    )
+      return { error: "limit" };
+    const items = [];
+    if (lr === 1 && lc === 1) items.push({ data, cell: at(place.r1, place.c1) });
+    else if (lc === 1) for (let i = 0; i < dr; i += 1) items.push({ data: { ...data, r1: data.r1 + i, r2: data.r1 + i }, cell: at(place.r1 + i, place.c1) });
+    else for (let j = 0; j < dc; j += 1) items.push({ data: { ...data, c1: data.c1 + j, c2: data.c1 + j }, cell: at(place.r1, place.c1 + j) });
+    return { items };
   }
 
   const itemOf = (entry) => [dataText(entry.data.sheet, entry.data), refs().refOf(entry.cell.row, entry.cell.col)];

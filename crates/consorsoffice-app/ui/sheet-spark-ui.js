@@ -30,6 +30,8 @@
     let bound = false;
     // What the 스파크라인 만들기 dialog is for: a new group of `kind`, or the data of the group `edit` (`{ sheet, group }`).
     let task = null;
+    // The sheet a sparkline dialog was opened on; a sheet switch closes the dialog instead of carrying its task to another sheet.
+    let dialogSheet = null;
 
     // The page's readers of the painter (`sheet-spark-paint.js`): the text of a cell and the size of a cell.
     host.__CONSORSOFFICE_SHEET_SPARK__?.configure({
@@ -79,7 +81,9 @@
 
     function openDialog(next, dataText, placeText, title) {
       commitIfEditing?.();
-      task = next;
+      const sheet = getActiveSheetName();
+      task = { ...next, sheet };
+      dialogSheet = sheet;
       $("sheet-spark-title").textContent = title;
       kit.setVal("sheet-spark-data", dataText);
       kit.setVal("sheet-spark-place", placeText);
@@ -125,6 +129,12 @@
 
     async function ok() {
       const sheet = getActiveSheetName();
+      if (!task || task.sheet !== sheet || dialogSheet !== sheet) {
+        kit.closeDialog("sheet-spark-dialog");
+        task = null;
+        dialogSheet = null;
+        return false;
+      }
       const data = readRange(kit.val("sheet-spark-data"), sheet);
       if (data.error) return note("sheet-spark-status", MESSAGES[data.error === "limit" ? "limit" : "ref"]);
       const place = readRange(kit.val("sheet-spark-place"), sheet);
@@ -156,7 +166,11 @@
         return made;
       });
       if (refused) return note("sheet-spark-status", MESSAGES.limit);
-      if (done) kit.closeDialog("sheet-spark-dialog");
+      if (done) {
+        kit.closeDialog("sheet-spark-dialog");
+        task = null;
+        dialogSheet = null;
+      }
       return done;
     }
 
@@ -170,6 +184,13 @@
 
     // Shows the bar while the selection holds a sparkline and sets the controls from the first group.
     function sync() {
+      if (dialogSheet !== null && dialogSheet !== getActiveSheetName()) {
+        for (const id of ["sheet-spark-dialog", "sheet-spark-markers-dialog", "sheet-spark-opts-dialog"]) {
+          if ($(id)?.open) kit.closeDialog(id);
+        }
+        task = null;
+        dialogSheet = null;
+      }
       const el = bar();
       if (!el) return;
       const { sp, picks } = $("pane-sheet")?.hidden ? { sp: null, picks: [] } : selectedGroups();
@@ -220,17 +241,26 @@
     // ---- 표식 색 -----------------------------------------------------------------------------------------
 
     function openMarkerColors() {
+      const sheet = getActiveSheetName();
       const { sp, picks } = selectedGroups();
       if (picks.length === 0 || blocked()) return false;
       const colors = sp.groups[picks[0].group].colors;
       for (const [key] of MARKER_ROWS) kit.setVal("sheet-spark-mc-" + key, "#" + colors[store.COLOR_KEYS.indexOf(key)]);
+      dialogSheet = sheet;
       kit.openDialog("sheet-spark-markers-dialog");
       return true;
     }
 
     function applyMarkerColors() {
+      const sheet = getActiveSheetName();
+      if (dialogSheet !== sheet) {
+        kit.closeDialog("sheet-spark-markers-dialog");
+        dialogSheet = null;
+        return false;
+      }
       const picked = MARKER_ROWS.map(([key]) => [key, kit.val("sheet-spark-mc-" + key).replace(/^#/, "").toLowerCase()]);
       kit.closeDialog("sheet-spark-markers-dialog");
+      dialogSheet = null;
       return onGroups((g) => ({ colors: picked.reduce((colors, [key, hex]) => store.setColor({ colors }, key, hex).colors, g.colors) }))();
     }
 
@@ -244,6 +274,7 @@
     }
 
     function openAxisOpts() {
+      const sheet = getActiveSheetName();
       const { sp, picks } = selectedGroups();
       if (picks.length === 0 || blocked()) return false;
       const g = sp.groups[picks[0].group];
@@ -259,11 +290,18 @@
       kit.setVal("sheet-spark-date-range", typeof g.dateAxis === "string" ? g.dateAxis : "");
       syncAxisCustomFields();
       note("sheet-spark-opts-status", "");
+      dialogSheet = sheet;
       kit.openDialog("sheet-spark-opts-dialog");
       return true;
     }
 
     function applyAxisOpts() {
+      const sheet = getActiveSheetName();
+      if (dialogSheet !== sheet) {
+        kit.closeDialog("sheet-spark-opts-dialog");
+        dialogSheet = null;
+        return false;
+      }
       const parseBound = (modeId, valId) => {
         const mode = kit.val(modeId);
         if (mode === "group") return { ok: true, value: ["group"] };
@@ -294,6 +332,7 @@
       const xAxis = kit.checked("sheet-spark-show-xaxis");
       const rtl = kit.checked("sheet-spark-rtl");
       kit.closeDialog("sheet-spark-opts-dialog");
+      dialogSheet = null;
       return onGroups(() => ({
         min: minB.value,
         max: maxB.value,

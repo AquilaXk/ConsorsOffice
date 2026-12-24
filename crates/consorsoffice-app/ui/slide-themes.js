@@ -107,34 +107,77 @@
     },
   ]);
 
+  const MAX_THMX_BYTES = 2 * 1024 * 1024;
+  const THMX_HEX_RE = /^[0-9A-F]{6}$/;
+  const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/g;
+
+  function cleanThemeLabel(raw, max) {
+    return typeof raw === "string" ? raw.replace(CONTROL_RE, "").trim().slice(0, max) : "";
+  }
+
+  function normalizeThemeForApply(theme, applyBg) {
+    if (!theme || typeof theme !== "object" || Array.isArray(theme)) return null;
+    if (!Array.isArray(theme.colors) || theme.colors.length !== 12) return null;
+    const colors = [];
+    for (const c of theme.colors) {
+      if (typeof c !== "string") return null;
+      const hex = cleanHex6(c);
+      if (!hex) return null;
+      colors.push(hex);
+    }
+    let background = null;
+    if (applyBg && theme.background !== undefined) {
+      const bg = theme.background;
+      if (!bg || typeof bg !== "object" || Array.isArray(bg)) return null;
+      if (bg.kind === "solid") {
+        const color = cleanHex6(bg.color);
+        if (!color) return null;
+        background = { kind: "solid", color };
+      } else if (bg.kind === "gradient") {
+        const from = cleanHex6(bg.from);
+        const to = cleanHex6(bg.to);
+        const angle = bg.angleDeg === undefined ? 0 : bg.angleDeg;
+        if (!from || !to || typeof angle !== "number" || !Number.isFinite(angle)) return null;
+        background = { kind: "gradient", from, to, angleDeg: ((Math.round(angle) % 360) + 360) % 360 };
+      } else {
+        return null;
+      }
+    }
+    return { name: cleanThemeLabel(theme.name, 64) || "사용자 지정", colors, background, fonts: theme.fonts, masterDefaults: theme.masterDefaults };
+  }
+
   function applyThemeToDeck(deck, theme, options = {}) {
-    if (!Array.isArray(deck) || deck.length === 0 || !theme) return false;
+    if (!Array.isArray(deck) || deck.length === 0) return false;
+    const opts = options && typeof options === "object" ? options : {};
+    const applyBg = opts.applyBackground !== false;
+    const normalized = normalizeThemeForApply(theme, applyBg);
+    if (!normalized) return false;
     const colorMath = host.__CONSORSOFFICE_SLIDE_COLORS_MATH__;
     const parity = host.__CONSORSOFFICE_SLIDE_PARITY__;
     const defaultColors = colorMath?.SCHEMES?.[0]?.colors || THEMES[1].colors;
-    const oldColors = deck[0]?.colorScheme?.colors || defaultColors;
-    const map = colorMath ? colorMath.slotMap(oldColors, theme.colors) : new Map();
-    const applyBg = options.applyBackground !== false;
-    const fontScheme = parity?.normalizeFontScheme?.(theme.fonts) || undefined;
-    const masterDefaults = parity?.normalizeMasterDefaults?.(theme.masterDefaults) || undefined;
-    const storedScheme = { name: theme.name, colors: [...theme.colors] };
+    const rawOld = deck[0]?.colorScheme?.colors;
+    const oldColors = Array.isArray(rawOld) && rawOld.length === 12 && rawOld.every((c) => typeof c === "string" && cleanHex6(c))
+      ? rawOld.map((c) => cleanHex6(c))
+      : defaultColors;
+    const map = colorMath ? colorMath.slotMap(oldColors, normalized.colors) : new Map();
+    const fontScheme = parity?.normalizeFontScheme?.(normalized.fonts) || undefined;
+    const masterDefaults = parity?.normalizeMasterDefaults?.(normalized.masterDefaults) || undefined;
+    const storedScheme = { name: normalized.name, colors: [...normalized.colors] };
 
     for (const slide of deck) {
+      if (!slide || typeof slide !== "object" || Array.isArray(slide)) continue;
       if (colorMath && map.size > 0) colorMath.recolorSlide(slide, map);
       slide.colorScheme = { name: storedScheme.name, colors: [...storedScheme.colors] };
       if (fontScheme) slide.fontScheme = structuredClone(fontScheme);
       else delete slide.fontScheme;
       if (masterDefaults) slide.masterDefaults = { ...masterDefaults };
       else delete slide.masterDefaults;
-      if (applyBg && slide.background?.kind !== "picture") {
-        slide.background = { ...theme.background };
+      if (applyBg && normalized.background && slide.background?.kind !== "picture") {
+        slide.background = { ...normalized.background };
       }
     }
     return true;
   }
-
-  const MAX_THMX_BYTES = 2 * 1024 * 1024;
-  const THMX_HEX_RE = /^[0-9A-F]{6}$/;
 
   function bytesToBase64(u8) {
     const CHUNK = 8192;
@@ -168,9 +211,9 @@
       if (!hex) throw new Error("테마 색상 형식이 잘못되었습니다.");
       colors.push(hex);
     }
-    const name = String(t.name || "테마").trim().slice(0, 128) || "테마";
-    const majorFont = String(t.majorFont || "Calibri").trim().slice(0, 128) || "Calibri";
-    const minorFont = String(t.minorFont || "Calibri").trim().slice(0, 128) || "Calibri";
+    const name = cleanThemeLabel(t.name, 128) || "테마";
+    const majorFont = cleanThemeLabel(t.majorFont, 128) || "Calibri";
+    const minorFont = cleanThemeLabel(t.minorFont, 128) || "Calibri";
     return { name, colors, majorFont, minorFont };
   }
 
@@ -437,6 +480,7 @@
     const { document, slideDeckState: deck, getActiveSlideIndex, getPanels, pushUndoSnapshot, noteActivity, invokeIpc } = deps;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
     const $ = (id) => document.getElementById(id);
+    let boundFirst = deck[0] || null;
     const say = (msg) => { const fb = $("status-command-feedback"); if (fb) fb.textContent = msg; };
 
     function themeById(id) {
@@ -584,7 +628,18 @@
       else bindDialog();
     }
 
-    const uiApi = { bind, run, open, openOptions, applyThemeWithUndo, importThmxBytes, closeAll: () => { closeThemePopup(false); kit.closeDialog(DIALOG); } };
+    const uiApi = {
+      bind, run, open, openOptions, applyThemeWithUndo, importThmxBytes,
+      onRender: () => {
+        const first = deck[0] || null;
+        if (first !== boundFirst) {
+          boundFirst = first;
+          closeThemePopup(false);
+          kit.closeDialog(DIALOG);
+        }
+      },
+      closeAll: () => { closeThemePopup(false); kit.closeDialog(DIALOG); },
+    };
     host.__CONSORSOFFICE_SLIDE_THEMES_UI__ = uiApi;
     return uiApi;
   }

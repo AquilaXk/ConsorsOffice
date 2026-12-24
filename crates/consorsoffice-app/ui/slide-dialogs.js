@@ -123,10 +123,10 @@
 
     function openLayoutDialog() {
       const slide = deck[getActiveSlideIndex()] || deck[0];
+      kit.openDialog("slide-layout-dialog");
       kit.note("slide-layout-status", "");
       kit.setSelect("slide-layout-dialog-select", codec.normalizeLayout(slide?.layout));
       canvas.syncMasterDialogFields?.();
-      kit.openDialog("slide-layout-dialog");
       $("btn-slide-layout-ok")?.focus?.();
     }
 

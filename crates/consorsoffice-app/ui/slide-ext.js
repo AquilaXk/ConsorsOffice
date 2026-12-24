@@ -100,12 +100,18 @@
   const FOOTER_HEIGHT_PCT = 5.32;
   const FOOTER_PT = 12;
   const round2 = (v) => Math.round(v * 100) / 100;
-  const hex6 = (raw, fallback) => host.__CONSORSOFFICE_SLIDE_FX__.hex6(raw, fallback);
+  const hex6 = (raw, fallback) => (typeof raw === "string" ? host.__CONSORSOFFICE_SLIDE_FX__.hex6(raw, fallback) : fallback);
+  const finiteNumber = (v) => {
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    if (typeof v === "string" && v.trim() !== "") {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+    return null;
+  };
   const asMs = (v, fallback) => {
-    if (typeof v !== "number" && typeof v !== "string") return fallback;
-    if (typeof v === "string" && v.trim() === "") return fallback;
-    const n = Number(v);
-    return Number.isFinite(n) ? Math.max(0, Math.min(MAX_ANIM_MS, Math.round(n))) : fallback;
+    const n = finiteNumber(v);
+    return n !== null ? Math.max(0, Math.min(MAX_ANIM_MS, Math.round(n))) : fallback;
   };
   const SIDE_DIRECTIONS = new Set(["left", "right", "top", "bottom"]);
   const SIDE_EFFECTS = new Set(["fly", "wipe", "blinds", "checkerboard"]);
@@ -134,21 +140,22 @@
   }
 
   function normalizeBackground(raw) {
-    if (!raw || typeof raw !== "object") return null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     if (raw.kind === "solid") return { kind: "solid", color: hex6(raw.color, "FFFFFF") };
     if (raw.kind === "gradient") {
-      const angle = ((Math.round(Number(raw.angleDeg) || 0) % 360) + 360) % 360;
+      const angleN = finiteNumber(raw.angleDeg) ?? 0;
+      const angle = ((Math.round(angleN) % 360) + 360) % 360;
       return { kind: "gradient", from: hex6(raw.from, "FFFFFF"), to: hex6(raw.to, "CCCCCC"), angleDeg: angle };
     }
     return raw.kind === "picture" ? registerPicture(raw) : null;
   }
 
   function normalizeFooter(raw) {
-    if (!raw || typeof raw !== "object") return null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const out = {};
     if (raw.number === true) out.number = true;
     if (raw.date?.kind === "auto") out.date = { kind: "auto" };
-    else if (raw.date?.kind === "fixed" && String(raw.date.text ?? "") !== "") out.date = { kind: "fixed", text: clipBytes(raw.date.text, MAX_FOOTER_BYTES) };
+    else if (raw.date?.kind === "fixed" && typeof raw.date.text === "string" && raw.date.text !== "") out.date = { kind: "fixed", text: clipBytes(raw.date.text, MAX_FOOTER_BYTES) };
     if (typeof raw.text === "string" && raw.text !== "") out.text = clipBytes(raw.text, MAX_FOOTER_BYTES);
     return Object.keys(out).length > 0 ? out : null;
   }
@@ -425,21 +432,28 @@
   // own, so every slide carries them (as it does the aspect ratio) and the first slide's are the deck's.
   const SCHEME_SLOTS = 12;
   function normalizeScheme(raw) {
-    const colors = Array.isArray(raw?.colors) ? raw.colors.map((c) => hex6(c, "")) : [];
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.colors)) return null;
+    const colors = raw.colors.map((c) => hex6(c, ""));
     if (colors.length !== SCHEME_SLOTS || colors.includes("")) return null;
-    return { name: String(raw.name ?? "").replace(/[\u0000-\u001f]/g, "").slice(0, 64), colors };
+    const name = typeof raw.name === "string" ? raw.name.trim().replace(/[\u0000-\u001f\u007f-\u009f]/g, "").slice(0, 64) : "";
+    return { name, colors };
   }
 
   function normalizeHandoutFooter(raw) {
-    if (!raw || typeof raw !== "object") return null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     let date = null;
-    if (raw.date && typeof raw.date === "object") {
-      const fixed = raw.date.kind === "fixed" ? String(raw.date.text ?? "").trim().slice(0, 128) : "";
-      date = raw.date.kind === "fixed" && fixed ? { kind: "fixed", text: fixed } : { kind: "auto" };
+    if (raw.date && typeof raw.date === "object" && !Array.isArray(raw.date)) {
+      const kind = raw.date.kind;
+      if (kind === "fixed") {
+        const fixed = typeof raw.date.text === "string" ? raw.date.text.trim().slice(0, 128) : "";
+        date = fixed ? { kind: "fixed", text: fixed } : { kind: "auto" };
+      } else if (kind === "auto") {
+        date = { kind: "auto" };
+      }
     }
-    const header = String(raw.header ?? "").trim().slice(0, 256);
-    const footer = String(raw.footer ?? "").trim().slice(0, 256);
-    const pageNumber = Boolean(raw.pageNumber);
+    const header = typeof raw.header === "string" ? raw.header.trim().slice(0, 256) : "";
+    const footer = typeof raw.footer === "string" ? raw.footer.trim().slice(0, 256) : "";
+    const pageNumber = raw.pageNumber === true;
     if (!date && !header && !footer && !pageNumber) return null;
     const out = {};
     if (date) out.date = date;
@@ -450,10 +464,10 @@
   }
 
   function normalizeHandoutMaster(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const spp = Number(raw.slidesPerPage);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const spp = finiteNumber(raw.slidesPerPage);
     const out = {
-      slidesPerPage: HANDOUT_COUNTS.has(spp) ? spp : 6,
+      slidesPerPage: spp !== null && Number.isInteger(spp) && HANDOUT_COUNTS.has(spp) ? spp : 6,
       landscape: raw.landscape === true,
       showHeader: raw.showHeader !== false,
       showDate: raw.showDate !== false,
@@ -467,7 +481,7 @@
   }
 
   function normalizeNotesMaster(raw) {
-    if (!raw || typeof raw !== "object") return null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const out = {
       landscape: raw.landscape === true,
       showHeader: raw.showHeader !== false,
@@ -479,11 +493,45 @@
     if (bg) out.backgroundHex = bg;
     const font = typeof raw.font === "string" ? raw.font.replace(/[\u0000-\u001f\u007f-\u009f<>"&]/g, "").trim().slice(0, 64) : "";
     if (font) out.font = font;
-    const pt = Number(raw.fontSizePt);
-    if (Number.isFinite(pt) && pt >= 6 && pt <= 144) out.fontSizePt = Math.round(pt * 100) / 100;
+    const pt = finiteNumber(raw.fontSizePt);
+    if (pt !== null && pt >= 6 && pt <= 144) out.fontSizePt = Math.round(pt * 100) / 100;
     const clr = hex6(raw.colorHex, "");
     if (clr) out.colorHex = clr;
     if (!out.landscape && !out.backgroundHex && !out.font && !out.fontSizePt && !out.colorHex && out.showHeader && out.showDate && out.showFooter && out.showPageNumber) return null;
+    return out;
+  }
+
+  const MASTER_PLACEHOLDERS = Object.freeze({ title: true, text: true, date: false, slideNumber: false, footer: false });
+  function normalizeMasterPlaceholders(raw) {
+    const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    for (const [key, fallback] of Object.entries(MASTER_PLACEHOLDERS)) {
+      out[key] = typeof src[key] === "boolean" ? src[key] : fallback;
+    }
+    return out;
+  }
+  const isDefaultMasterPlaceholders = (ph) => Object.entries(MASTER_PLACEHOLDERS).every(([key, value]) => ph[key] === value);
+
+  const MASTER_ELEMENT_KINDS = new Set(["textbox", "textBox", "shape", "image"]);
+  function sanitizeMasterElements(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const entry of raw) {
+      if (out.length >= 32) break;
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      if (!MASTER_ELEMENT_KINDS.has(entry.kind) || typeof entry.id !== "string") continue;
+      const id = entry.id.trim().slice(0, 64);
+      if (!id || seen.has(id)) continue;
+      let copy;
+      try {
+        copy = structuredClone(entry);
+      } catch {
+        continue;
+      }
+      seen.add(id);
+      out.push(copy);
+    }
     return out;
   }
 
@@ -509,8 +557,11 @@
     if (fs) out.fontScheme = fs;
     const md = parity?.normalizeMasterDefaults?.(res?.masterDefaults);
     if (md) out.masterDefaults = md;
-    if (Array.isArray(res?.masterElements) && res.masterElements.length > 0) {
-      out.masterElements = res.masterElements.slice(0, 32).map((e) => structuredClone(e));
+    const masterElements = sanitizeMasterElements(res?.masterElements);
+    if (masterElements.length > 0) out.masterElements = masterElements;
+    if (res?.masterPlaceholders && typeof res.masterPlaceholders === "object" && !Array.isArray(res.masterPlaceholders)) {
+      const placeholders = normalizeMasterPlaceholders(res.masterPlaceholders);
+      if (!isDefaultMasterPlaceholders(placeholders)) out.masterPlaceholders = placeholders;
     }
     const hf = normalizeHandoutFooter(res?.handoutFooter);
     if (hf) out.handoutFooter = hf;
@@ -526,6 +577,7 @@
 
   host.__CONSORSOFFICE_SLIDE_EXT__ = {
     deckFields, deckWire, normalizeScheme, normalizeHandoutFooter, normalizeHandoutMaster, normalizeNotesMaster,
+    MASTER_PLACEHOLDERS, normalizeMasterPlaceholders,
     CLASS_EFFECTS, COLOR_EFFECTS, EFFECT_OPTIONS, MAX_ANIMS, defaultOption, optionOf, canonicalPath, clipBytes, normalize, hydrate, wire, pictureTable, registerPictureData, registerPictures, resolvePictureRef, resolveBackgroundRef, prune, pruneRefs, paintStage, footerParts, backgroundCss, todayText,
     MAX_ADVANCE_MS, MAX_TRANSITION_MS, TRANSITION_SIDE, TRANSITION_AXIS, TRANSITION_LR_ONLY, TRANSITION_NO_DIRECTION,
     transitionKind, transitionDirFor, normalizeTransitionMs, normalizeAdvanceAfterMs,

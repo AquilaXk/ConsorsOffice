@@ -46,6 +46,15 @@
     const s = String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f<>"&]/g, "").trim();
     return s ? [...s].slice(0, 64).join("") : "";
   };
+  const finiteNumber = (v) => {
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    if (typeof v === "string" && v.trim() !== "") {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+    return null;
+  };
+  const MASTER_ELEMENT_KINDS = new Set(["textbox", "textBox", "shape", "image"]);
 
   function normalizeFontScheme(raw) {
     if (!raw || typeof raw !== "object") return null;
@@ -59,28 +68,21 @@
   }
 
   function normalizeMasterDefaults(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const sizeOr = (value, fallback) => (typeof value === "number" && Number.isFinite(value) ? clamp(value, 6, 144) : fallback);
-    const ts = sizeOr(raw.titleSizePt, 44);
-    const bs = sizeOr(raw.bodySizePt, 28);
-    const tc = raw.titleColor ? hex6(raw.titleColor, "") : "";
-    const bc = raw.bodyColor ? hex6(raw.bodyColor, "") : "";
-    if (Math.abs(ts - 44) < 0.01 && Math.abs(bs - 28) < 0.01 && !tc && !bc) return null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const rawTs = finiteNumber(raw.titleSizePt);
+    const rawBs = finiteNumber(raw.bodySizePt);
+    const ts = rawTs !== null ? clamp(rawTs, 6, 144) : 44;
+    const bs = rawBs !== null ? clamp(rawBs, 6, 144) : 28;
+    const tc = typeof raw.titleColor === "string" ? hex6(raw.titleColor, "") : "";
+    const bc = typeof raw.bodyColor === "string" ? hex6(raw.bodyColor, "") : "";    if (Math.abs(ts - 44) < 0.01 && Math.abs(bs - 28) < 0.01 && !tc && !bc) return null;
     const out = { titleSizePt: round2(ts), bodySizePt: round2(bs) };
     if (tc) out.titleColor = tc;
     if (bc) out.bodyColor = bc;
     return out;
   }
 
-  const MASTER_PLACEHOLDERS = Object.freeze({ title: true, text: true, date: false, slideNumber: false, footer: false });
-  function normalizeMasterPlaceholders(raw) {
-    const src = raw && typeof raw === "object" ? raw : {};
-    const out = {};
-    for (const [key, fallback] of Object.entries(MASTER_PLACEHOLDERS)) {
-      out[key] = typeof src[key] === "boolean" ? src[key] : fallback;
-    }
-    return out;
-  }
+  const MASTER_PLACEHOLDERS = host.__CONSORSOFFICE_SLIDE_EXT__?.MASTER_PLACEHOLDERS || Object.freeze({ title: true, text: true, date: false, slideNumber: false, footer: false });
+  const normalizeMasterPlaceholders = (raw) => host.__CONSORSOFFICE_SLIDE_EXT__?.normalizeMasterPlaceholders?.(raw) || { ...MASTER_PLACEHOLDERS };
 
   function normalizeFillExt(raw, picTable) {
     if (!raw || typeof raw !== "object") return null;
@@ -357,7 +359,11 @@
     const layer = document.createElement("div");
     layer.className = "slide-master-layer";
     layer.setAttribute("aria-hidden", "true");
+    const seen = new Set();
     for (const el of masterEls.slice(0, MAX_MASTER_ELEMENTS)) {
+      if (!el || typeof el !== "object" || Array.isArray(el)) continue;
+      if (typeof el.id !== "string" || el.id === "" || seen.has(el.id) || !MASTER_ELEMENT_KINDS.has(el.kind)) continue;
+      seen.add(el.id);
       const card = codec.buildElementDom(document, el, stage, { interactive: false });
       codec.positionElementDom(card, el, stage);
       layer.appendChild(card);
@@ -397,6 +403,14 @@
     let mediaTargetId = null;
 
     let selectedMasterIdx = -1;
+    let boundFirst = deck[0] || null;
+
+    function resetDialogState() {
+      mediaTargetId = null;
+      selectedMasterIdx = -1;
+      openedMasterFields = null;
+      openedMasterPlaceholders = null;
+    }
 
     function renderMasterList() {
       const list = $("slide-master-el-list");
@@ -476,6 +490,7 @@
     }
 
     function syncMasterDialogFields() {
+      selectedMasterIdx = -1;
       const md = deck[0]?.masterDefaults || { titleSizePt: 44, titleColor: "", bodySizePt: 28, bodyColor: "" };
       kit.setVal("slide-master-title-sz", String(md.titleSizePt ?? 44));
       kit.setVal("slide-master-title-color", "#" + hex6(md.titleColor, "111827").toLowerCase());
@@ -508,13 +523,21 @@
       return true;
     }
 
+    function nextMasterId(prefix, cur) {
+      const used = new Set(cur.map((e) => (e && typeof e === "object" ? e.id : null)));
+      let seq = cur.length + 1;
+      while (used.has(prefix + seq)) seq += 1;
+      return prefix + seq;
+    }
+
     function addMasterElement(kind) {
       const cur = Array.isArray(deck[0]?.masterElements) ? deck[0].masterElements : [];
       if (cur.length >= MAX_MASTER_ELEMENTS) return kit.note("slide-layout-status", "마스터 개체는 최대 32개까지 추가할 수 있습니다.");
-      const label = String(kit.val("slide-master-el-text") || "").trim() || (kind === "shape" ? "마스터 도형" : "마스터 머리글");
+      const rawLabel = String(kit.val("slide-master-el-text") || "").trim();
+      const label = [...rawLabel].slice(0, 256).join("") || (kind === "shape" ? "마스터 도형" : "마스터 머리글");
       const el = kind === "shape"
-        ? { id: "m-sh-" + (cur.length + 1), kind: "shape", x: 24, y: 492, w: 180, h: 32, shapeType: "roundRect", text: label, fill: "2563EB", stroke: "1D4ED8", strokeWidthPt: 1, color: "FFFFFF", fontSizePt: 12, bold: true, italic: false, underline: false, align: "center" }
-        : { id: "m-tb-" + (cur.length + 1), kind: "textbox", x: 24, y: 12, w: 240, h: 28, text: label, fontSizePt: 12, bold: true, italic: false, underline: false, align: "left", color: "64748B", fill: "" };
+        ? { id: nextMasterId("m-sh-", cur), kind: "shape", x: 24, y: 492, w: 180, h: 32, shapeType: "roundRect", text: label, fill: "2563EB", stroke: "1D4ED8", strokeWidthPt: 1, color: "FFFFFF", fontSizePt: 12, bold: true, italic: false, underline: false, align: "center" }
+        : { id: nextMasterId("m-tb-", cur), kind: "textbox", x: 24, y: 12, w: 240, h: 28, text: label, fontSizePt: 12, bold: true, italic: false, underline: false, align: "left", color: "64748B", fill: "" };
       pushUndoSnapshot(false);
       const next = [...cur, el];
       for (const s of deck) s.masterElements = next.map((e) => structuredClone(e));
@@ -627,7 +650,21 @@
       });
     }
 
-    return { bind, run, syncMasterDialogFields, openMediaOpts, editSelectedObject, closeAll: () => kit.closeDialog("slide-media-opts-dialog") };
+    return {
+      bind, run, syncMasterDialogFields, openMediaOpts, editSelectedObject,
+      onRender: () => {
+        const first = deck[0] || null;
+        if (first !== boundFirst) {
+          boundFirst = first;
+          kit.closeDialog("slide-media-opts-dialog");
+          resetDialogState();
+        }
+      },
+      closeAll: () => {
+        kit.closeDialog("slide-media-opts-dialog");
+        resetDialogState();
+      },
+    };
   }
 
   function wireParityPayload(payload) {
@@ -657,19 +694,33 @@
     for (const s of payload.slides || []) for (const el of s?.elements || []) wireEl(el);
     if (Array.isArray(payload.masterElements)) {
       const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
-      payload.masterElements = payload.masterElements.slice(0, MAX_MASTER_ELEMENTS).map((raw) => {
-        const el = structuredClone(raw);
+      const seen = new Set();
+      const kept = [];
+      for (const raw of payload.masterElements) {
+        if (kept.length >= MAX_MASTER_ELEMENTS) break;
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+        if (!MASTER_ELEMENT_KINDS.has(raw.kind) || typeof raw.id !== "string") continue;
+        const id = raw.id.trim().slice(0, 64);
+        if (!id || seen.has(id)) continue;
+        let el;
+        try {
+          el = structuredClone(raw);
+        } catch {
+          continue;
+        }
+        seen.add(id);
         if (el.kind === "image" && el.imageId) {
           const data = utils?.getDocImage?.(el.imageId)?.base64;
-          if (!data) return null;
+          if (!data) continue;
           el.imageRef = refOf(el.imageId, el.mime === "image/jpeg" ? "image/jpeg" : "image/png", data);
           delete el.imageId;
           delete el.mime;
           delete el.data;
         }
         wireEl(el);
-        return el;
-      }).filter(Boolean);
+        kept.push(el);
+      }
+      payload.masterElements = kept;
     }
     return payload;
   }
@@ -699,15 +750,24 @@
       const aspect = slides[0].aspect || "16:9";
       const orient = slides[0].orientation || "landscape";
       const resolved = [];
-      res.masterElements.slice(0, MAX_MASTER_ELEMENTS).forEach((raw, idx) => {
-        const norm = codec.normalizeSlideElement(slideExt.resolvePictureRef(raw, picTable), aspect, "m-" + (idx + 1), orient);
-        if (!norm) return;
+      const seenRaw = new Set();
+      const seen = new Set();
+      for (const raw of res.masterElements) {
+        if (resolved.length >= MAX_MASTER_ELEMENTS) break;
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+        if (!MASTER_ELEMENT_KINDS.has(raw.kind) || typeof raw.id !== "string") continue;
+        const rawId = raw.id.trim().slice(0, 64);
+        if (!rawId || seenRaw.has(rawId)) continue;
+        seenRaw.add(rawId);
+        const norm = codec.normalizeSlideElement(slideExt.resolvePictureRef(raw, picTable), aspect, rawId, orient);
+        if (!norm || seen.has(norm.id)) continue;
+        seen.add(norm.id);
         if (raw?.fillExt?.kind === "picture" && typeof raw.fillExt.imageRef === "string") {
           const f = normalizeFillExt(raw.fillExt, picTable);
           if (f) norm.fillExt = f;
         }
         resolved.push(norm);
-      });
+      }
       for (const s of slides) {
         if (resolved.length > 0) s.masterElements = resolved.map((e) => structuredClone(e));
         else delete s.masterElements;

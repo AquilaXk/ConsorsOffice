@@ -124,6 +124,7 @@
       onLeave: () => {
         slideDialogs?.closeAll?.();
         slideTools.forEach((m) => m?.closeAll?.());
+        slideClip = null;
         endShow();
       },
     });
@@ -195,7 +196,9 @@
       applyDeckChange(() => {
         const base = deck[getActiveSlideIndex()] || deck[0];
         const empty = host.__CONSORSOFFICE_RIBBON_CATALOG__.createEmptySlideStyleFields();
-        const nextLayout = base?.layout && base.layout !== "titleSlide" ? base.layout : "titleAndContent";
+        const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+        const baseLayout = codec?.normalizeLayout ? codec.normalizeLayout(base?.layout) : "titleAndContent";
+        const nextLayout = baseLayout && baseLayout !== "titleSlide" ? baseLayout : "titleAndContent";
         deck.push({
           title: "",
           lower: "",

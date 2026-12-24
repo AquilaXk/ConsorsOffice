@@ -61,12 +61,16 @@
 
   // Moves the colors of one slide through `map`.
   function recolorSlide(slide, map) {
+    if (!slide || typeof slide !== "object") return;
     const swap = (c) => (typeof c === "string" && map.has(c.toUpperCase().replace(/^#/, "")) ? map.get(c.toUpperCase().replace(/^#/, "")) : c);
-    for (const el of slide.elements || []) {
-      for (const key of ["fill", "stroke", "color"]) if (el[key]) el[key] = swap(el[key]);
-      if (el.outline?.color) el.outline = { ...el.outline, color: swap(el.outline.color) };
-      if (el.shadow?.color) el.shadow = { ...el.shadow, color: swap(el.shadow.color) };
-      if (el.fillExt?.kind === "gradient") el.fillExt = { ...el.fillExt, from: swap(el.fillExt.from), to: swap(el.fillExt.to) };
+    for (const list of [slide.elements, slide.masterElements]) {
+      for (const el of Array.isArray(list) ? list : []) {
+        if (!el || typeof el !== "object") continue;
+        for (const key of ["fill", "stroke", "color"]) if (el[key]) el[key] = swap(el[key]);
+        if (el.outline?.color) el.outline = { ...el.outline, color: swap(el.outline.color) };
+        if (el.shadow?.color) el.shadow = { ...el.shadow, color: swap(el.shadow.color) };
+        if (el.fillExt?.kind === "gradient") el.fillExt = { ...el.fillExt, from: swap(el.fillExt.from), to: swap(el.fillExt.to) };
+      }
     }
     const bg = slide.background;
     if (bg?.kind === "solid") slide.background = { ...bg, color: swap(bg.color) };

@@ -365,6 +365,14 @@ pub fn validate_master_elements(elements: &[SlideElement]) -> Result<(), Consors
     }
     let mut ids = std::collections::HashSet::with_capacity(elements.len());
     for el in elements {
+        if !matches!(
+            el,
+            SlideElement::TextBox { .. } | SlideElement::Shape { .. } | SlideElement::Image { .. }
+        ) {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "슬라이드 마스터에는 텍스트 상자·도형·그림만 둘 수 있습니다.".to_string(),
+            ));
+        }
         el.rect().validate()?;
         if !ids.insert(el.id()) {
             return Err(ConsorsOfficeError::InvalidArgument(format!(

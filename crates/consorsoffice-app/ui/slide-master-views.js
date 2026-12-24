@@ -37,9 +37,10 @@
     };
 
     let activeMode = null; // null | "handout" | "notes"
+    let boundFirst = null;
 
-    const currentHandout = () => ({ ...DEFAULT_HANDOUT, ...(deck[0]?.handoutMaster || {}) });
-    const currentNotes = () => ({ ...DEFAULT_NOTES, ...(deck[0]?.notesMaster || {}) });
+    const currentHandout = () => ({ ...DEFAULT_HANDOUT, ...(ext()?.normalizeHandoutMaster?.(deck[0]?.handoutMaster) || {}) });
+    const currentNotes = () => ({ ...DEFAULT_NOTES, ...(ext()?.normalizeNotesMaster?.(deck[0]?.notesMaster) || {}) });
 
     function setDeckMaster(key, normalized) {
       pushUndoSnapshot(false);
@@ -168,7 +169,7 @@
         showPageNumber: Boolean($("slide-hm-num")?.checked),
       });
       setDeckMaster("handoutMaster", next);
-      host.__CONSORSOFFICE_SLIDE_HANDOUT__?.setLayout?.("handout" + spp);
+      host.__CONSORSOFFICE_SLIDE_HANDOUT__?.setLayout?.("handout" + (next || DEFAULT_HANDOUT).slidesPerPage);
       renderPreview();
       say("유인물 마스터를 적용했습니다");
     }
@@ -195,6 +196,7 @@
     function open(mode) {
       if (!activeMode) host.__CONSORSOFFICE_SLIDE_RUN_ACT__?.("view-normal");
       activeMode = mode;
+      boundFirst = deck[0] || null;
       syncControls();
       say(mode === "handout" ? "유인물 마스터" : "노트 마스터");
     }
@@ -202,6 +204,7 @@
     function close() {
       if (!activeMode) return;
       activeMode = null;
+      boundFirst = null;
       syncControls();
       say("마스터 보기를 닫았습니다");
     }
@@ -251,7 +254,18 @@
       $("btn-slide-master-view-close")?.addEventListener("click", close);
     }
 
-    return { bind, run, handleKeydown, closeAll: close, onRender: () => { if (activeMode) syncControls(); }, isOpen: () => Boolean(activeMode), mode: () => activeMode };
+    function onRender() {
+      if (!activeMode) return;
+      if ((deck[0] || null) !== boundFirst) {
+        activeMode = null;
+        boundFirst = null;
+        syncControls();
+        return;
+      }
+      syncControls();
+    }
+
+    return { bind, run, handleKeydown, closeAll: close, onRender, isOpen: () => Boolean(activeMode), mode: () => activeMode };
   }
 
   host.__CONSORSOFFICE_CREATE_SLIDE_MASTER_VIEWS__ = createSlideMasterViews;

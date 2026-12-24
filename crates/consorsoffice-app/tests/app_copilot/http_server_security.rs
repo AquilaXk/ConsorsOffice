@@ -239,7 +239,13 @@ fn start_server() -> (u16, Arc<AtomicBool>, thread::JoinHandle<()>) {
 }
 
 fn get(port: u16, path: &str) -> Vec<u8> {
-    let raw = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    get_with_headers(port, path, "")
+}
+
+fn get_with_headers(port: u16, path: &str, extra_headers: &str) -> Vec<u8> {
+    let raw = format!(
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{extra_headers}Connection: close\r\n\r\n"
+    );
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
@@ -371,6 +377,158 @@ fn test_bundle_files_are_binary_exact_with_mime_and_iframe_csp() {
         head.contains(EXPECTED_XFO_DENY),
         "main page keeps its XFO: {head}"
     );
+    stop.store(true, Ordering::Release);
+    handle.join().unwrap();
+}
+
+/// The release `--serve` binary embeds the hwp-studio bundle behind `embed-hwp-studio`. Every
+/// manifest entry must come back byte exact with its SHA-256 ETag, stale validators must get 304
+/// without a body, and a missing bundle file must stay a 404 even when the bundle is embedded.
+#[cfg(feature = "embed-hwp-studio")]
+#[test]
+fn test_embedded_bundle_serves_manifest_all_files_etag_304_and_404() {
+    use consorsoffice_app::hwp_bundle;
+    use sha2::{Digest, Sha256};
+
+    assert!(
+        hwp_bundle::is_embedded(),
+        "bundle serving smoke requires the embed-hwp-studio feature"
+    );
+    let sha256_hex = |bytes: &[u8]| -> String {
+        use std::fmt::Write as _;
+        let digest = Sha256::digest(bytes);
+        let mut out = String::with_capacity(64);
+        for byte in digest {
+            let _ = write!(out, "{byte:02x}");
+        }
+        out
+    };
+    let (port, stop, handle) = start_server();
+    let bundle_csp = format!(
+        "Content-Security-Policy: {}\r\n",
+        hwp_bundle::studio_csp_for_origin(&format!("http://127.0.0.1:{port}")).unwrap()
+    );
+
+    let (manifest_head, manifest_body) =
+        split_response(&get(port, "/hwp-studio/asset-manifest.json"));
+    assert!(
+        manifest_head.starts_with("HTTP/1.1 200 OK\r\n"),
+        "{manifest_head}"
+    );
+    assert!(
+        manifest_head.contains("Content-Type: application/json; charset=utf-8\r\n"),
+        "{manifest_head}"
+    );
+    assert!(
+        manifest_head.contains("Access-Control-Allow-Origin: *\r\n"),
+        "{manifest_head}"
+    );
+    assert!(manifest_head.contains(&bundle_csp), "{manifest_head}");
+    assert!(
+        manifest_head.contains("Cache-Control: public, max-age=0, must-revalidate\r\n"),
+        "{manifest_head}"
+    );
+    let manifest_etag = sha256_hex(&manifest_body);
+    assert!(
+        manifest_head.contains(&format!("ETag: \"{manifest_etag}\"\r\n")),
+        "{manifest_head}"
+    );
+
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&manifest_body).expect("served asset-manifest.json parses");
+    assert_eq!(manifest["schemaVersion"], 1);
+    let files = manifest["files"]
+        .as_array()
+        .expect("asset-manifest.json has a files array");
+    assert!(!files.is_empty());
+    let mut total_bytes = 0usize;
+    for entry in files {
+        let rel = entry["path"].as_str().expect("manifest entry path");
+        let bytes = entry["bytes"].as_u64().expect("manifest entry bytes") as usize;
+        let sha = entry["sha256"].as_str().expect("manifest entry sha256");
+        assert_ne!(
+            rel, "asset-manifest.json",
+            "the manifest does not list itself"
+        );
+        let (head, body) = split_response(&get(port, &format!("/hwp-studio/{rel}")));
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{rel}: {head}");
+        assert_eq!(body.len(), bytes, "{rel} byte length");
+        assert_eq!(sha256_hex(&body), sha, "{rel} SHA-256");
+        assert!(
+            head.contains(&format!("Content-Length: {bytes}\r\n")),
+            "{rel}: {head}"
+        );
+        assert!(
+            head.contains(&format!("ETag: \"{sha}\"\r\n")),
+            "{rel}: {head}"
+        );
+        assert!(head.contains(&bundle_csp), "{rel}: {head}");
+        assert!(
+            head.contains("Access-Control-Allow-Origin: *\r\n"),
+            "{rel}: {head}"
+        );
+        total_bytes += bytes;
+    }
+    assert!(total_bytes > 0);
+
+    let quoted_manifest_etag = format!("\"{manifest_etag}\"");
+    let weak_manifest_etag = format!("W/{quoted_manifest_etag}");
+    for validator in [
+        quoted_manifest_etag.as_str(),
+        weak_manifest_etag.as_str(),
+        "*",
+    ] {
+        let (head, body) = split_response(&get_with_headers(
+            port,
+            "/hwp-studio/asset-manifest.json",
+            &format!("If-None-Match: {validator}\r\n"),
+        ));
+        assert!(
+            head.starts_with("HTTP/1.1 304 Not Modified\r\n"),
+            "{validator}: {head}"
+        );
+        assert!(
+            head.contains(&format!("ETag: \"{manifest_etag}\"\r\n")),
+            "{validator}: {head}"
+        );
+        assert!(head.contains(&bundle_csp), "{validator}: {head}");
+        assert!(
+            head.contains("Access-Control-Allow-Origin: *\r\n"),
+            "{validator}: {head}"
+        );
+        assert!(body.is_empty(), "{validator} 304 must not carry a body");
+    }
+    let (head, body) = split_response(&get_with_headers(
+        port,
+        "/hwp-studio/asset-manifest.json",
+        "If-None-Match: \"stale\"\r\n",
+    ));
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert_eq!(body, manifest_body);
+
+    for missing in [
+        "/hwp-studio/missing.js",
+        "/hwp-studio/assets/missing.wasm",
+        "/hwp-studio/../Cargo.toml",
+    ] {
+        let (head, body) = split_response(&get(port, missing));
+        assert!(
+            head.starts_with("HTTP/1.1 404 Not Found\r\n"),
+            "{missing}: {head}"
+        );
+        assert_eq!(body, b"{\"status\":\"not_found\"}");
+        assert!(head.contains(&bundle_csp), "{missing}: {head}");
+        assert!(
+            head.contains("Access-Control-Allow-Origin: *\r\n"),
+            "{missing}: {head}"
+        );
+        assert!(
+            head.contains("Cache-Control: no-store\r\n"),
+            "{missing}: {head}"
+        );
+        assert!(!head.contains("ETag:"), "{missing}: {head}");
+    }
+
     stop.store(true, Ordering::Release);
     handle.join().unwrap();
 }

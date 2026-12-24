@@ -1765,10 +1765,9 @@
           <span class="eo-style-sep" aria-hidden="true" data-kinds="DOC PAGES"></span>
           <div id="doc-para-spacing-group" class="sb-spacing-group" data-kinds="DOC PAGES">
             <label class="sb-spacing-label" for="doc-space-before-input">단락 앞</label>
-            <input id="doc-space-before-input" class="sb-spacing-input" type="number" min="0" max="400" step="1" value="0" aria-label="단락 앞 간격 (pt)" title="단락 앞 간격 (0~400pt)" />
+            <input id="doc-space-before-input" class="sb-spacing-input" type="number" min="0" max="400" step="1" value="0" aria-label="단락 앞 간격 (pt)" title="단락 앞 간격 (0~400pt)" /><span class="dialog-unit">pt</span>
             <label class="sb-spacing-label" for="doc-space-after-input">단락 뒤</label>
-            <input id="doc-space-after-input" class="sb-spacing-input" type="number" min="0" max="400" step="1" value="0" aria-label="단락 뒤 간격 (pt)" title="단락 뒤 간격 (0~400pt)" />
-            <span class="sb-size-unit">pt</span>
+            <input id="doc-space-after-input" class="sb-spacing-input" type="number" min="0" max="400" step="1" value="0" aria-label="단락 뒤 간격 (pt)" title="단락 뒤 간격 (0~400pt)" /><span class="dialog-unit">pt</span>
           </div>
         </div>
       </div>
@@ -1949,12 +1948,12 @@
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-insp-size">서체 크기</label>
                         <input id="pages-insp-size" class="pages-insp-size" type="number" min="4" max="200" step="0.5" value="11.0" aria-label="서체 크기" />
-                        <span class="pages-insp-unit">pt</span>
+                        <span class="pages-insp-unit dialog-unit">pt</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-insp-spacing">문자 간격</label>
                         <input id="pages-insp-spacing" class="pages-insp-num" type="number" min="-50" max="500" step="1" value="0" aria-label="문자 간격" />
-                        <span class="pages-insp-unit">%</span>
+                        <span class="pages-insp-unit dialog-unit">%</span>
                       </div>
                       <div class="pages-insp-row"><select id="pages-insp-face" class="sb-combo sb-select" aria-label="서체 스타일" disabled><option value="">보통</option></select></div>
                       <div class="pages-insp-seg" role="group" aria-label="서체 포맷">
@@ -1979,7 +1978,7 @@
                         <div id="pages-insp-grad-start-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="그라디언트 시작 색" aria-label="그라디언트 시작 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="pages-insp-grad-start" type="color" value="#1e5eff" aria-label="그라디언트 시작 색" title="그라디언트 시작 색" /><div id="pages-insp-grad-start-palette" class="sb-hl-palette" hidden></div></div>
                         <div id="pages-insp-grad-end-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="그라디언트 끝 색" aria-label="그라디언트 끝 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="pages-insp-grad-end" type="color" value="#0ea5e9" aria-label="그라디언트 끝 색" title="그라디언트 끝 색" /><div id="pages-insp-grad-end-palette" class="sb-hl-palette" hidden></div></div>
                         <input id="pages-insp-grad-angle" class="pages-insp-num" type="number" min="0" max="360" step="15" value="90" aria-label="그라디언트 각도" />
-                        <span class="pages-insp-unit">°</span>
+                        <span class="pages-insp-unit dialog-unit">°</span>
                       </div>
                       <div id="pages-insp-imgfill-row" class="pages-insp-row" hidden>
                         <button id="btn-pages-insp-imgfill" type="button" class="dialog-btn">이미지 선택…</button>
@@ -2010,7 +2009,7 @@
                           <option value="between">줄 사이</option>
                         </select>
                         <input id="pages-insp-lineamount" class="pages-insp-num" type="number" min="0.1" max="10" step="0.1" value="1.1" aria-label="줄 간격 값" />
-                        <span id="pages-insp-lineunit" class="pages-insp-unit" hidden>pt</span>
+                        <span id="pages-insp-lineunit" class="pages-insp-unit dialog-unit" hidden>pt</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-insp-space-before">단락 앞</label>
@@ -2030,17 +2029,17 @@
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-insp-indent-first">첫 번째</label>
                         <input id="pages-insp-indent-first" class="pages-insp-num" type="number" min="-2.5" max="5" step="0.1" value="0" aria-label="첫 번째" />
-                        <span class="pages-insp-unit">cm</span>
+                        <span class="pages-insp-unit dialog-unit">cm</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-insp-indent-left">왼쪽</label>
                         <input id="pages-insp-indent-left" class="pages-insp-num" type="number" min="0" max="5" step="0.1" value="0" aria-label="왼쪽" />
-                        <span class="pages-insp-unit">cm</span>
+                        <span class="pages-insp-unit dialog-unit">cm</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-insp-indent-right">오른쪽</label>
                         <input id="pages-insp-indent-right" class="pages-insp-num" type="number" min="0" max="5" step="0.1" value="0" aria-label="오른쪽" />
-                        <span class="pages-insp-unit">cm</span>
+                        <span class="pages-insp-unit dialog-unit">cm</span>
                       </div>
                     </div>
                     <div class="pages-insp-section">
@@ -2052,7 +2051,7 @@
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-insp-col-gap">간격</label>
                         <input id="pages-insp-col-gap" class="pages-insp-num" type="number" min="0" max="8.8" step="0.01" value="1.27" aria-label="열 간격" />
-                        <span class="pages-insp-unit">cm</span>
+                        <span class="pages-insp-unit dialog-unit">cm</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="dialog-checkbox"><input id="pages-insp-col-sep" type="checkbox" /> 열 사이에 선 표시</label>
@@ -2065,7 +2064,7 @@
                       <span class="pages-insp-label">탭</span>
                       <div class="pages-insp-row">
                         <input id="pages-insp-tab-pos" class="pages-insp-num" type="number" min="0" max="55.8" step="0.5" value="2" aria-label="탭 중단 지점" />
-                        <span class="pages-insp-unit">cm</span>
+                        <span class="pages-insp-unit dialog-unit">cm</span>
                         <button id="btn-pages-insp-tab-add" type="button" class="dialog-btn">추가</button>
                       </div>
                       <div class="pages-insp-row">
@@ -2120,7 +2119,7 @@
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-insp-baseline">기준선 이동</label>
                         <input id="pages-insp-baseline" class="pages-insp-num" type="number" min="-50" max="50" step="0.5" value="0" aria-label="기준선 이동" />
-                        <span class="pages-insp-unit">pt</span>
+                        <span class="pages-insp-unit dialog-unit">pt</span>
                       </div>
                     </div>
                     <div class="pages-insp-section">
@@ -2208,22 +2207,22 @@
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-obj-img-opacity">불투명도</label>
                         <input id="pages-obj-img-opacity" class="pages-insp-num" type="number" min="0" max="100" step="5" value="100" aria-label="이미지 불투명도" />
-                        <span class="pages-insp-unit">%</span>
+                        <span class="pages-insp-unit dialog-unit">%</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-obj-img-brightness">밝기</label>
                         <input id="pages-obj-img-brightness" class="pages-insp-num" type="number" min="20" max="200" step="5" value="100" aria-label="이미지 밝기" />
-                        <span class="pages-insp-unit">%</span>
+                        <span class="pages-insp-unit dialog-unit">%</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-obj-img-contrast">대비</label>
                         <input id="pages-obj-img-contrast" class="pages-insp-num" type="number" min="20" max="200" step="5" value="100" aria-label="이미지 대비" />
-                        <span class="pages-insp-unit">%</span>
+                        <span class="pages-insp-unit dialog-unit">%</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-obj-img-saturate">채도</label>
                         <input id="pages-obj-img-saturate" class="pages-insp-num" type="number" min="0" max="200" step="5" value="100" aria-label="이미지 채도" />
-                        <span class="pages-insp-unit">%</span>
+                        <span class="pages-insp-unit dialog-unit">%</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="dialog-checkbox"><input id="pages-obj-img-shadow" type="checkbox" /> 그림자</label>
@@ -2264,12 +2263,12 @@
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-obj-shape-strokew">두께</label>
                         <input id="pages-obj-shape-strokew" class="pages-insp-num" type="number" min="0" max="24" step="0.5" value="1.5" aria-label="도형 테두리 두께" />
-                        <span class="pages-insp-unit">pt</span>
+                        <span class="pages-insp-unit dialog-unit">pt</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-obj-shape-opacity">불투명도</label>
                         <input id="pages-obj-shape-opacity" class="pages-insp-num" type="number" min="0" max="100" step="5" value="100" aria-label="도형 불투명도" />
-                        <span class="pages-insp-unit">%</span>
+                        <span class="pages-insp-unit dialog-unit">%</span>
                       </div>
                     </div>
                     <div class="pages-insp-section">
@@ -2277,17 +2276,17 @@
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-obj-shape-w">너비</label>
                         <input id="pages-obj-shape-w" class="pages-insp-num" type="number" min="1" max="30" step="0.1" value="7" aria-label="도형 너비" />
-                        <span class="pages-insp-unit">cm</span>
+                        <span class="pages-insp-unit dialog-unit">cm</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-obj-shape-h">높이</label>
                         <input id="pages-obj-shape-h" class="pages-insp-num" type="number" min="1" max="30" step="0.1" value="4" aria-label="도형 높이" />
-                        <span class="pages-insp-unit">cm</span>
+                        <span class="pages-insp-unit dialog-unit">cm</span>
                       </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-obj-shape-rotate">회전</label>
                         <input id="pages-obj-shape-rotate" class="pages-insp-num" type="number" min="0" max="360" step="5" value="0" aria-label="도형 회전" />
-                        <span class="pages-insp-unit">°</span>
+                        <span class="pages-insp-unit dialog-unit">°</span>
                       </div>
                     </div>
                     <div class="pages-insp-section">
@@ -3557,9 +3556,9 @@
           <div class="dialog-section-title doc-para-title" data-para-section="indent">들여쓰기</div>
           <div class="doc-para-sep" data-para-sep="indent" aria-hidden="true"></div>
           <label class="dialog-label" for="doc-paragraph-left">왼쪽:</label>
-          <input id="doc-paragraph-left" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span>
+          <input id="doc-paragraph-left" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" /><span class="dialog-unit">pt</span>
           <label class="dialog-label" for="doc-paragraph-right">오른쪽:</label>
-          <input id="doc-paragraph-right" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span>
+          <input id="doc-paragraph-right" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" /><span class="dialog-unit">pt</span>
           <label class="dialog-label" for="doc-paragraph-firstkind">첫 줄:</label>
           <select id="doc-paragraph-firstkind" class="sb-combo dialog-select">
             <option value="none">없음</option>
@@ -3567,13 +3566,13 @@
             <option value="hanging">내어쓰기</option>
           </select>
           <label class="dialog-label" for="doc-paragraph-firstvalue">값:</label>
-          <input id="doc-paragraph-firstvalue" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span>
+          <input id="doc-paragraph-firstvalue" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" /><span class="dialog-unit">pt</span>
           <div class="dialog-section-title doc-para-title" data-para-section="spacing">간격</div>
           <div class="doc-para-sep" data-para-sep="spacing" aria-hidden="true"></div>
           <label class="dialog-label" for="doc-paragraph-before">단락 앞:</label>
-          <input id="doc-paragraph-before" class="dialog-input dialog-field" type="number" min="0" max="400" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span>
+          <input id="doc-paragraph-before" class="dialog-input dialog-field" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span>
           <label class="dialog-label" for="doc-paragraph-after">단락 뒤:</label>
-          <input id="doc-paragraph-after" class="dialog-input dialog-field" type="number" min="0" max="400" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span>
+          <input id="doc-paragraph-after" class="dialog-input dialog-field" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span>
           <label class="dialog-label" for="doc-paragraph-linekind">줄 간격(<span class="dialog-key">N</span>):</label>
           <select id="doc-paragraph-linekind" class="sb-combo dialog-select">
             <option value="single">1줄</option>
@@ -4017,7 +4016,7 @@
           <div id="doc-ln-fields">
             <div id="doc-ln-grid">
               <label class="dialog-label" for="doc-ln-start">시작 번호(S):</label><input id="doc-ln-start" class="dialog-input" type="number" min="0" max="31680" step="1" />
-              <label class="dialog-label" for="doc-ln-distance">텍스트와의 간격(F):</label><input id="doc-ln-distance" class="dialog-input" type="number" min="0" step="0.1" data-unit-inside="true" /><span class="dialog-unit">mm</span>
+              <label class="dialog-label" for="doc-ln-distance">텍스트와의 간격(F):</label><input id="doc-ln-distance" class="dialog-input" type="number" min="0" step="0.1" /><span class="dialog-unit">mm</span>
               <label class="dialog-label" for="doc-ln-by">번호 간격(B):</label><input id="doc-ln-by" class="dialog-input" type="number" min="1" max="31680" step="1" />
             </div>
             <div id="doc-ln-restart">
@@ -4084,8 +4083,8 @@
           <div class="dialog-status-row" id="doc-col-status-row"><span id="doc-col-status" class="dialog-status" role="status" aria-live="polite"></span></div>
           <div id="doc-col-legacy">
             <div class="dialog-row" id="doc-col-narrow-row"><label class="dialog-label" for="doc-col-narrow">미리 설정</label><select id="doc-col-narrow" class="sb-combo dialog-select"><option value="none">같은 너비(둘 또는 셋)</option><option value="first">왼쪽(좁은 단이 앞)</option><option value="last">오른쪽(좁은 단이 뒤)</option></select></div>
-            <div class="dialog-row" id="doc-col-gap-row"><label class="dialog-label" for="doc-col-gap">간격(P)</label><input id="doc-col-gap" class="dialog-input" type="number" min="0" max="352" step="0.1" data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
-            <div class="dialog-row" id="doc-col-widths-row"><label class="dialog-label" for="doc-col-w1">1열 너비</label><input id="doc-col-w1" class="dialog-input" type="number" min="10" max="400" step="0.5" data-unit-inside="true" /><span class="dialog-unit">mm</span><label class="dialog-label" for="doc-col-w2">2열 너비</label><input id="doc-col-w2" class="dialog-input" type="number" min="10" max="400" step="0.5" data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+            <div class="dialog-row" id="doc-col-gap-row"><label class="dialog-label" for="doc-col-gap">간격(P)</label><input id="doc-col-gap" class="dialog-input" type="number" min="0" max="352" step="0.1" /><span class="dialog-unit">mm</span></div>
+            <div class="dialog-row" id="doc-col-widths-row"><label class="dialog-label" for="doc-col-w1">1열 너비</label><input id="doc-col-w1" class="dialog-input" type="number" min="10" max="400" step="0.5" /><span class="dialog-unit">mm</span><label class="dialog-label" for="doc-col-w2">2열 너비</label><input id="doc-col-w2" class="dialog-input" type="number" min="10" max="400" step="0.5" /><span class="dialog-unit">mm</span></div>
             <fieldset id="doc-col-dims" class="dialog-group" hidden>
               <legend>너비 및 간격</legend>
               <table id="doc-col-dims-table">
@@ -4278,7 +4277,7 @@
             <label class="dialog-label" for="doc-dc-font">글꼴(E)</label>
             <input id="doc-dc-font" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" />
             <label class="dialog-label" for="doc-dc-lines">장식 문자 높이(줄 수)(L):</label><input id="doc-dc-lines" class="dialog-input" type="number" min="2" max="10" step="1" />
-            <label class="dialog-label" for="doc-dc-distance">텍스트와의 간격(X):</label><input id="doc-dc-distance" class="dialog-input" type="number" min="0" max="5.08" step="0.1" data-unit-inside="true" /><span class="dialog-unit">cm</span>
+            <label class="dialog-label" for="doc-dc-distance">텍스트와의 간격(X):</label><input id="doc-dc-distance" class="dialog-input" type="number" min="0" max="5.08" step="0.1" /><span class="dialog-unit">cm</span>
           </div>
           <div class="dialog-status-row"><span id="doc-dc-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
@@ -4357,15 +4356,15 @@
           <div class="dialog-row"><label class="dialog-label" for="doc-st-next">다음 단락의 스타일(X)</label><select id="doc-st-next" class="sb-combo dialog-select"><option value="">(같은 스타일)</option></select></div>
           <div class="dialog-section-title doc-st-section">서식</div>
           <div class="dialog-row"><label class="dialog-label" for="doc-st-font">글꼴(F)</label><select id="doc-st-font" class="sb-combo dialog-select"><option value="">(기본 글꼴)</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-size">크기(S)</label><input id="doc-st-size" class="dialog-input" type="number" min="1" max="819" step="0.5" data-unit-inside="true" /><span class="dialog-unit">pt</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-size">크기(S)</label><input id="doc-st-size" class="dialog-input" type="number" min="1" max="819" step="0.5" /><span class="dialog-unit">pt</span></div>
           <div class="dialog-row doc-st-effects"><label class="dialog-checkbox"><input id="doc-st-bold" type="checkbox" />굵게(G)</label><label class="dialog-checkbox"><input id="doc-st-italic" type="checkbox" />기울임꼴(I)</label><label class="dialog-checkbox"><input id="doc-st-underline" type="checkbox" />밑줄(U)</label></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-st-color-on" type="checkbox" />글꼴 색(C)</label><div id="doc-st-color-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="글꼴 색" aria-label="글꼴 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-st-color" type="color" value="#000000" aria-label="글꼴 색" /><div id="doc-st-color-palette" class="sb-hl-palette" hidden></div></div></div>
           <div class="dialog-row"><label class="dialog-label" for="doc-st-align">맞춤(A)</label><select id="doc-st-align" class="sb-combo dialog-select"><option value="">변경 안 함</option><option value="left">왼쪽</option><option value="center">가운데</option><option value="right">오른쪽</option><option value="justify">양쪽</option></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-left">왼쪽 들여쓰기</label><input id="doc-st-left" class="dialog-input" type="number" min="0" step="0.1" data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-first">첫 줄</label><input id="doc-st-first" class="dialog-input" type="number" step="0.1" data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-before">단락 앞(R)</label><input id="doc-st-before" class="dialog-input" type="number" min="0" max="400" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-after">단락 뒤(E)</label><input id="doc-st-after" class="dialog-input" type="number" min="0" max="400" step="1" data-unit-inside="true" /><span class="dialog-unit">pt</span></div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-st-line">줄 간격(L)</label><input id="doc-st-line" class="dialog-input" type="number" min="1" max="1000" step="5" data-unit-inside="true" /><span class="dialog-unit">%</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-left">왼쪽 들여쓰기</label><input id="doc-st-left" class="dialog-input" type="number" min="0" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-first">첫 줄</label><input id="doc-st-first" class="dialog-input" type="number" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-before">단락 앞(R)</label><input id="doc-st-before" class="dialog-input" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-after">단락 뒤(E)</label><input id="doc-st-after" class="dialog-input" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-st-line">줄 간격(L)</label><input id="doc-st-line" class="dialog-input" type="number" min="1" max="1000" step="5" /><span class="dialog-unit">%</span></div>
           <div class="dialog-row doc-st-preview-row"><span class="dialog-label">미리 보기</span><div id="doc-st-preview" class="doc-st-preview" aria-hidden="true">가나다라 Abc 123</div></div>
           <div class="dialog-status-row"><span id="doc-st-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
@@ -7339,7 +7338,7 @@
             <div class="dialog-section-title doc-tp-section">크기</div>
             <div class="dialog-row doc-tp-row">
               <label class="dialog-checkbox"><input id="doc-tp-table-width-on" type="checkbox" />너비 지정:</label>
-              <input id="doc-tp-table-width" class="dialog-input" type="number" min="2.5" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" aria-label="표 너비" /><span class="dialog-unit">mm</span>
+              <input id="doc-tp-table-width" class="dialog-input" type="number" min="2.5" max="500" step="0.1" data-doc-tp-input aria-label="표 너비" /><span class="dialog-unit">mm</span>
             </div>
             <div class="dialog-section-title doc-tp-section">맞춤</div>
             <div class="doc-tp-align-layout">
@@ -7350,7 +7349,7 @@
               </div>
               <div class="doc-tp-side">
                 <span class="dialog-label">왼쪽으로 들여쓰기</span>
-                <input id="doc-tp-indent" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" aria-label="왼쪽으로 들여쓰기" /><span class="dialog-unit">mm</span>
+                <input id="doc-tp-indent" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input aria-label="왼쪽으로 들여쓰기" /><span class="dialog-unit">mm</span>
               </div>
             </div>
             <div class="dialog-section-title doc-tp-section">텍스트 배치</div>
@@ -7360,10 +7359,10 @@
             </div>
             <div class="dialog-section-title doc-tp-section">기본 셀 여백</div>
             <div class="doc-tp-margins">
-              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-top">위쪽:</label><input id="doc-tp-margin-top" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
-              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-left">왼쪽:</label><input id="doc-tp-margin-left" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
-              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-bottom">아래쪽:</label><input id="doc-tp-margin-bottom" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
-              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-right">오른쪽:</label><input id="doc-tp-margin-right" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-top">위쪽:</label><input id="doc-tp-margin-top" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-left">왼쪽:</label><input id="doc-tp-margin-left" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-bottom">아래쪽:</label><input id="doc-tp-margin-bottom" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-right">오른쪽:</label><input id="doc-tp-margin-right" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input /><span class="dialog-unit">mm</span></div>
             </div>
             <button id="btn-doc-table-props-border" type="button" class="dialog-btn">테두리 및 음영…</button>
           </div>
@@ -7372,7 +7371,7 @@
             <div class="doc-tp-label">크기</div>
             <div class="dialog-row doc-tp-row">
               <label class="dialog-checkbox"><input id="doc-tp-row-height-on" type="checkbox" />높이 지정</label>
-              <input id="doc-tp-row-height" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" aria-label="행 높이" /><span class="dialog-unit">mm</span>
+              <input id="doc-tp-row-height" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input aria-label="행 높이" /><span class="dialog-unit">mm</span>
             </div>
             <div class="doc-tp-label">옵션</div>
             <div class="dialog-row doc-tp-row"><label class="dialog-checkbox"><input id="doc-tp-row-repeat" type="checkbox" />페이지마다 머리글 행 반복(H)</label></div>
@@ -7380,14 +7379,14 @@
             <div class="doc-tp-label">크기</div>
             <div class="dialog-row doc-tp-row">
               <label class="dialog-checkbox"><input id="doc-tp-col-width-on" type="checkbox" />너비 지정</label>
-              <input id="doc-table-col-width" class="dialog-input" type="number" min="2.5" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" aria-label="열 너비" /><span class="dialog-unit">mm</span>
+              <input id="doc-table-col-width" class="dialog-input" type="number" min="2.5" max="500" step="0.1" data-doc-tp-input aria-label="열 너비" /><span class="dialog-unit">mm</span>
             </div>
           </div>
           <div class="dialog-tab-panel doc-tp-pane" id="doc-tp-pane-cell" role="tabpanel" aria-labelledby="doc-tp-tab-cell" data-doc-tp-pane="cell" hidden>
             <div class="dialog-section-title doc-tp-section">크기</div>
             <div class="dialog-row doc-tp-row">
               <label class="dialog-checkbox"><input id="doc-tp-cell-width-on" type="checkbox" />너비 지정:</label>
-              <input id="doc-tp-cell-width" class="dialog-input" type="number" min="2.5" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" aria-label="셀 너비" /><span class="dialog-unit">mm</span>
+              <input id="doc-tp-cell-width" class="dialog-input" type="number" min="2.5" max="500" step="0.1" data-doc-tp-input aria-label="셀 너비" /><span class="dialog-unit">mm</span>
             </div>
             <div class="dialog-section-title doc-tp-section">세로 맞춤</div>
             <div class="doc-tp-cards" role="radiogroup" aria-label="세로 맞춤">
@@ -7397,10 +7396,10 @@
             </div>
             <div class="dialog-section-title doc-tp-section">셀 여백</div>
             <div class="doc-tp-margins">
-              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-top">위쪽:</label><input id="doc-tp-cell-margin-top" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
-              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-left">왼쪽:</label><input id="doc-tp-cell-margin-left" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
-              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-bottom">아래쪽:</label><input id="doc-tp-cell-margin-bottom" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
-              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-right">오른쪽:</label><input id="doc-tp-cell-margin-right" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input data-unit-inside="true" /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-top">위쪽:</label><input id="doc-tp-cell-margin-top" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-left">왼쪽:</label><input id="doc-tp-cell-margin-left" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-bottom">아래쪽:</label><input id="doc-tp-cell-margin-bottom" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input /><span class="dialog-unit">mm</span></div>
+              <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-cell-margin-right">오른쪽:</label><input id="doc-tp-cell-margin-right" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input /><span class="dialog-unit">mm</span></div>
             </div>
           </div>
           <div class="dialog-tab-panel doc-tp-pane" id="doc-tp-pane-alt" role="tabpanel" aria-labelledby="doc-tp-tab-alt" data-doc-tp-pane="alt" hidden>
@@ -8161,7 +8160,7 @@
         <div class="dialog-title"><span id="slide-cols-dialog-title">열</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <div class="dialog-row slide-cols-row"><label class="dialog-label" for="slide-cols-number">숫자(<span class="dialog-key">N</span>):</label><input id="slide-cols-number" type="number" min="1" max="16" step="1" value="1" class="dialog-input" data-accesskey="n" /></div>
-          <div class="dialog-row slide-cols-row"><label class="dialog-label" for="slide-cols-spacing">간격(<span class="dialog-key">S</span>):</label><input id="slide-cols-spacing" type="number" min="0" max="7.05" step="0.01" value="1.27" class="dialog-input" data-accesskey="s" data-unit-inside="true" /><span class="dialog-unit">cm</span></div>
+          <div class="dialog-row slide-cols-row"><label class="dialog-label" for="slide-cols-spacing">간격(<span class="dialog-key">S</span>):</label><input id="slide-cols-spacing" type="number" min="0" max="7.05" step="0.01" value="1.27" class="dialog-input" data-accesskey="s" /><span class="dialog-unit">cm</span></div>
           <p id="slide-cols-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">

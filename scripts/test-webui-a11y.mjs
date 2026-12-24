@@ -73,7 +73,10 @@ test("the control gallery keeps aria-haspopup, aria-expanded and labels on every
       assert.ok((button.getAttribute("aria-label") || "").length > 0, "each step button has a name");
     }
   }
-  assert.equal(root.querySelectorAll(".eo-stepper .dialog-unit").length, 1, "an in-box unit stays inside the stepper frame");
+  assert.equal(root.querySelectorAll(".eo-stepper .dialog-unit").length, 2, "both steppers keep their unit inside the frame");
+  const unitSection = root.querySelector('[data-gallery-section="stepper"]');
+  const directUnits = [...unitSection.querySelectorAll(".dialog-unit")].filter((unit) => !unit.parentNode.classList.contains("eo-stepper"));
+  assert.deepEqual(directUnits, [], "no unit sits outside its stepper frame");
 
   const menuTrigger = root.querySelector("#gallery-menu-trigger");
   const menu = root.querySelector(`#${menuTrigger.getAttribute("aria-controls")}`);

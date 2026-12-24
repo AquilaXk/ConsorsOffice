@@ -89,7 +89,8 @@ test("열 dialog puts cm inside the spacing box, keeps the stepper beside it and
   const markup = slideColsMarkup();
   assert.match(markup, /숫자\(<span class="dialog-key">N<\/span>\):/);
   assert.match(markup, /간격\(<span class="dialog-key">S<\/span>\):/);
-  assert.match(markup, /id="slide-cols-spacing"[^>]*data-unit-inside="true"[^>]*\/>\s*<span class="dialog-unit">cm<\/span>/);
+  assert.match(markup, /id="slide-cols-spacing"[^>]*\/>\s*<span class="dialog-unit">cm<\/span>/);
+  assert.doesNotMatch(markup, /data-unit-inside/);
   const cancelAt = markup.indexOf("data-dialog-close>취소</button>");
   const okAt = markup.indexOf('id="btn-slide-cols-ok"');
   assert.ok(cancelAt >= 0 && okAt > cancelAt, "cancel before confirm");
@@ -112,5 +113,6 @@ test("the unit sits inside the numeric box and the stepper sits beside the box",
   assert.match(CSS, /\.hwp-zoom-box input\.dialog-input \{[^}]*padding: 0 16px 0 6px !important;/);
   assert.match(CSS, /\.hwp-zoom-field \{[^}]*display: flex;[^}]*gap: 8px;/);
   const markup = slideColsMarkup();
-  assert.match(markup, /data-unit-inside="true"/);
+  assert.match(markup, /id="slide-cols-spacing"[^>]*\/>\s*<span class="dialog-unit">cm<\/span>/);
+  assert.doesNotMatch(markup, /data-unit-inside/);
 });

@@ -531,6 +531,7 @@
   --chevron-slot: 16px;
   --picker-padding-end: 7px;
   --picker-text-gap: 5px;
+  --control-unit-width: 88px;
   --stepper-width: 20px;
   --stepper-fill-border-width: 1px;
   --stepper-fill-bg: var(--ui-surface-muted);

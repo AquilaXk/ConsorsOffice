@@ -179,35 +179,24 @@ impl SheetEngine {
             ctx = ctx.with_time_limit(limit);
         }
         let mut results = HashMap::with_capacity(self.cells.len());
-        let all_coords;
-        let built;
         let coords: &[PackedCellCoordinate] =
             if let Some((max_iters, max_delta)) = crate::in_iteration() {
-                all_coords = self.cell_index().sorted_coords.clone();
+                let sorted = self.cell_index().sorted_coords.as_slice();
                 crate::calc_options_runtime::pre_evaluate_iterative(
-                    self,
-                    &all_coords,
-                    &mut ctx,
-                    max_iters,
-                    max_delta,
+                    self, sorted, &mut ctx, max_iters, max_delta,
                 );
-                &all_coords
+                sorted
             } else {
-                let plan = match self.plan.get().filter(|p| p.matches(self)) {
-                    Some(plan) => {
-                        plan.replay(self, &mut ctx);
-                        plan
+                if let Some(plan) = self.plan.get().filter(|p| p.matches(self)) {
+                    plan.replay(self, &mut ctx);
+                } else {
+                    let built = crate::dag::RecalcPlan::build(self, &mut ctx);
+                    if !ctx.expired() {
+                        // Another thread may have stored a plan first; either one is valid.
+                        let _ = self.plan.set(built);
                     }
-                    None => {
-                        built = crate::dag::RecalcPlan::build(self, &mut ctx);
-                        if !ctx.expired() {
-                            // Another thread may have stored a plan first; either one is valid.
-                            let _ = self.plan.set(built.clone());
-                        }
-                        &built
-                    }
-                };
-                &plan.coords
+                }
+                self.cell_index().sorted_coords.as_slice()
             };
         for &coord in coords {
             ctx.reset_steps();

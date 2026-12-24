@@ -543,13 +543,12 @@ impl SheetEngine {
     }
 }
 
-/// Post-order of the formula cells of the last full recalculation plus every cell coordinate in
-/// evaluation-result order. Valid until the sheet is edited or renamed.
+/// Post-order of the formula cells of the last full recalculation. Valid until the sheet is edited
+/// or renamed. The coordinates themselves stay in the sheet's cell index.
 #[derive(Debug, Clone)]
 pub(crate) struct RecalcPlan {
     name: String,
     cells_len: usize,
-    pub(crate) coords: Vec<PackedCellCoordinate>,
     order: Vec<PackedCellCoordinate>,
     cycle_owners: Vec<PackedCellCoordinate>,
 }
@@ -569,13 +568,12 @@ impl RecalcPlan {
 
     /// Runs the pre-pass for every populated cell (recording the order) on a fresh context.
     pub(crate) fn build(sheet: &SheetEngine, ctx: &mut EvalContext<'_>) -> Self {
-        let coords = sheet.cell_index().sorted_coords.clone();
+        let coords = sheet.cell_index().sorted_coords.as_slice();
         let mut rec = PlanRecorder::default();
-        sheet.pre_evaluate_dag(&coords, ctx, Some(&mut rec));
+        sheet.pre_evaluate_dag(coords, ctx, Some(&mut rec));
         Self {
             name: sheet.name.clone(),
             cells_len: sheet.cells.len(),
-            coords,
             order: rec.order,
             cycle_owners: rec.cycle_owners,
         }

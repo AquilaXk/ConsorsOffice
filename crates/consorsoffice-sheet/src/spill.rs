@@ -538,6 +538,11 @@ pub(crate) struct Published {
     pub(crate) link_toggled: Vec<(u16, PackedCellCoordinate)>,
 }
 
+/// Cells an area covers; `None` covers none.
+fn area_cells(area: Option<Area>) -> usize {
+    area.map_or(0, |a| a.rows as usize * a.cols as usize)
+}
+
 /// Applies the placements a pass decided to the sheets and the memo.
 pub(crate) fn publish(
     wb: &mut WorkbookEngine,
@@ -545,7 +550,10 @@ pub(crate) fn publish(
     pending: Vec<Pending>,
 ) -> Published {
     let mut out = Published::default();
-    for p in pending {
+    let sheet_count = wb.sheets().len();
+    let mut total_cells = vec![0usize; sheet_count];
+    let mut targets = Vec::with_capacity(pending.len());
+    for p in &pending {
         let Some(idx) = wb.find_sheet_index_by_id(p.sheet_id).or_else(|| {
             wb.sheets()
                 .iter()
@@ -553,7 +561,28 @@ pub(crate) fn publish(
         }) else {
             continue;
         };
-        publish_one(&mut wb.sheets_mut()[idx], idx as u16, memo, &p, &mut out);
+        let old = wb.sheets()[idx].spill.area_entry(p.anchor);
+        let cells = area_cells(old).max(area_cells(Some(p.area)));
+        total_cells[idx] = total_cells[idx].saturating_add(cells);
+        targets.push((idx, p));
+    }
+    let mut bulk = vec![false; sheet_count];
+    for (idx, total) in total_cells.into_iter().enumerate() {
+        // Many small spills together cost as much as one bulk area: rebuild the index once.
+        if total > BULK_CELLS {
+            wb.sheets_mut()[idx].drop_indexes();
+            bulk[idx] = true;
+        }
+    }
+    for (idx, p) in targets {
+        publish_one(
+            &mut wb.sheets_mut()[idx],
+            idx as u16,
+            memo,
+            p,
+            &mut out,
+            bulk[idx],
+        );
     }
     out
 }
@@ -564,6 +593,7 @@ fn publish_one(
     memo: &mut MemoTable,
     p: &Pending,
     out: &mut Published,
+    bulk: bool,
 ) {
     let anchor = p.anchor;
     let next_anchor_link = !p.area.blocked && p.anchor_link;
@@ -576,10 +606,9 @@ fn publish_one(
         out.link_toggled.push((idx, anchor));
     }
     let old = sheet.spill.areas.get(&anchor).copied();
-    // Many cells at once: the populated-cell index is rebuilt in one sorted pass instead of patched cell by cell.
-    let cells = |a: Option<Area>| a.map_or(0, |a| a.rows as usize * a.cols as usize);
-    if cells(old).max(cells(Some(p.area))) > BULK_CELLS {
-        sheet.drop_indexes();
+    if bulk {
+        // Already dropped once for the whole batch in `publish`; keep the indexes lazy.
+        debug_assert!(sheet.cell_index.get().is_none());
     }
     let new_extent = if p.area.blocked {
         (1, 1)
@@ -633,13 +662,14 @@ fn publish_one(
                 } else {
                     sheet.spill.active_links.remove(&cell)
                 };
-                let was = memo.get_at(p.sheet_id, cell).cloned();
-                if was.as_ref() != Some(&value) || prev_link != next_link {
-                    out.before.push((idx, cell, was.clone()));
+                let old = memo.get_at(p.sheet_id, cell);
+                let value_changed = old != Some(&value);
+                if value_changed || prev_link != next_link {
+                    out.before.push((idx, cell, old.cloned()));
                     if prev_link != next_link {
                         out.link_toggled.push((idx, cell));
                     }
-                    if was.as_ref() != Some(&value) {
+                    if value_changed {
                         out.touched.push((idx, cell));
                         changed = true;
                     }
@@ -693,7 +723,7 @@ pub(crate) fn release_anchor(
     if let Ok(mut cache) = sheet.lookup_cache.0.write() {
         cache.clear();
     }
-    if old.rows as usize * old.cols as usize > BULK_CELLS {
+    if area_cells(Some(old)) > BULK_CELLS {
         sheet.drop_indexes();
     }
     let sid = sheet.resolved_sheet_id();
@@ -800,6 +830,34 @@ impl SheetEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_spills_share_one_bulk_index_drop() {
+        let mut wb = WorkbookEngine::new();
+        let sid = wb.add_sheet("Sheet1").resolved_sheet_id();
+        let mut memo = MemoTable::new(sid);
+        let pending = |count: u32| -> Vec<Pending> {
+            (0..count)
+                .map(|row| Pending {
+                    sheet_id: sid,
+                    anchor: PackedCellCoordinate::new(row, 0).unwrap(),
+                    area: Area {
+                        rows: 2,
+                        cols: 2,
+                        blocked: false,
+                    },
+                    grid: None,
+                    anchor_link: false,
+                })
+                .collect()
+        };
+        let _ = wb.sheets()[0].cell_index();
+        let _ = publish(&mut wb, &mut memo, pending(64));
+        assert!(wb.sheets()[0].cell_index.get().is_some());
+        let _ = wb.sheets()[0].cell_index();
+        let _ = publish(&mut wb, &mut memo, pending(65));
+        assert!(wb.sheets()[0].cell_index.get().is_none());
+    }
 
     #[test]
     fn sheet_lock_covers_large_ranges_instantly() {

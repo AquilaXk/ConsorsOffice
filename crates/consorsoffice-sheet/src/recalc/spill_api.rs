@@ -322,9 +322,9 @@ impl RecalcSession {
             &mut ctx.memo,
             crate::MemoTable::new(engine.resolved_sheet_id()),
         );
-        let coords = engine.cell_index().sorted_coords.clone();
+        let coords = engine.cell_index().sorted_coords.as_slice();
         let mut out = HashMap::with_capacity(coords.len());
-        for coord in coords {
+        for &coord in coords {
             let value = match self.memo.get_at(engine.resolved_sheet_id(), coord) {
                 Some(v) => v.clone(),
                 None => {

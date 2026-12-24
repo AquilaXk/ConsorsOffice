@@ -367,7 +367,8 @@ test("PD-361: SHEET font preview caps oversized pt, fits narrow containers, and 
   assert.match(hwpCss, /\.dialog-wrap input\[type="number"\]::-webkit-inner-spin-button[\s\S]*?margin-inline-start:\s*4px/);
   assert.match(hwpCss, /\.dialog-wrap input\[type="number"\]\.dialog-input:not\(\.pp-sync-spinner\)\s*\{[^}]*min-width:\s*60px;/);
   assert.match(hwpCss, /\.cs-dialog input\[type="number"\]\[step="0\.5"\]\.dialog-input\s*\{[^}]*min-width:\s*72px;/);
-  assert.match(hwpCss, /\.cs-dialog input\[type="number"\]\[step="0\.5"\]\.dialog-input\s*\{[^}]*text-align:\s*center;/);
+  assert.doesNotMatch(hwpCss, /\.cs-dialog input\[type="number"\]\[step="0\.5"\]\.dialog-input\s*\{[^}]*text-align:\s*center;/);
+  assert.match(hwpCss, /input\[type="number"\]\.dialog-input\s*\{[^}]*text-align:\s*right;[^}]*font-variant-numeric:\s*tabular-nums;/s);
 });
 
 test("Official Korean terminology separation holds across DOC, PAGES, SHEET, SLIDE, and HWP", async () => {

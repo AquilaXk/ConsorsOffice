@@ -133,7 +133,6 @@
   box-sizing: border-box;
   padding: 0 6px !important;
   font-size: var(--font-size-base);
-  text-align: right;
 }
 
 .hwp-tc-col {
@@ -203,7 +202,6 @@
   box-sizing: border-box;
   padding: 0 6px !important;
   font-size: var(--font-size-base);
-  text-align: left;
 }
 
 .hwp-rc-choice,
@@ -444,7 +442,6 @@
   box-sizing: border-box;
   padding: 0 16px 0 6px !important;
   font-size: var(--font-size-base);
-  text-align: right;
 }
 
 .hwp-zoom-box input.dialog-input::-webkit-inner-spin-button,
@@ -552,5 +549,4 @@
   box-sizing: border-box;
   padding: 0 6px !important;
   font-size: var(--font-size-base);
-  text-align: right;
 }

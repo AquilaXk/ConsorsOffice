@@ -12,9 +12,13 @@ use consorsoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
 pub const MAX_IPC_HTTP_BODY_BYTES: usize = 96 * 1_048_576;
 
 mod asset_etag;
+#[cfg(any(test, feature = "bench"))]
 pub mod benchmark;
+#[cfg(any(test, feature = "bench"))]
 mod benchmark_baselines;
+#[cfg(any(test, feature = "bench"))]
 pub mod benchmark_large;
+#[cfg(any(test, feature = "bench"))]
 pub mod benchmark_real;
 pub mod cli_args;
 mod convert_hwp;
@@ -127,6 +131,7 @@ mod table_style_json;
 #[cfg(feature = "embed-webui")]
 mod webui_assets;
 
+#[cfg(any(test, feature = "bench"))]
 pub use benchmark::*;
 pub use convert_hwp::{RichHwpWriter, RichThumbnailRenderer, ShellWriters};
 pub use convert_structured::RichPdfRenderer;
@@ -251,6 +256,7 @@ impl ConsorsOfficeIpcRouter {
             "scrub_pii" => Self::handle_scrub_pii(payload),
             "convert_document_format" => Self::handle_convert_document_format(payload, writers),
             "get_ribbon_category_commands" => Self::handle_get_ribbon_category_commands(payload),
+            #[cfg(any(test, feature = "bench"))]
             "run_engine_benchmark" => Self::handle_run_engine_benchmark(payload),
             other => Err(ConsorsOfficeError::InvalidArgument(format!(
                 "알 수 없는 IPC 명령입니다: {other}"
@@ -933,6 +939,7 @@ impl ConsorsOfficeIpcRouter {
         ))
     }
 
+    #[cfg(any(test, feature = "bench"))]
     fn handle_run_engine_benchmark(payload: &str) -> Result<String, ConsorsOfficeError> {
         let iters = payload.trim().parse::<usize>().unwrap_or(5).clamp(3, 25);
         let mut report = run_deterministic_benchmarks(iters);

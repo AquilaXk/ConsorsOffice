@@ -167,6 +167,7 @@ fn decode_one_utf16_unit<const BE: bool>(
 }
 
 /// Baseline two-pass `Vec<u16>` UTF-16LE decoder retained for benchmark verification.
+#[cfg(any(test, feature = "bench"))]
 pub fn decode_utf16le_vec_baseline(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
     if !bytes.len().is_multiple_of(2) {
         return Err(ConsorsOfficeError::CorruptedContainer(
@@ -267,6 +268,7 @@ pub fn encode_utf16le_swar(text: &str) -> Vec<u8> {
 }
 
 /// Baseline scalar `encode_utf16()` UTF-16LE encoder retained for benchmark verification.
+#[cfg(any(test, feature = "bench"))]
 pub fn encode_utf16le_scalar_baseline(text: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len() * 2);
     for u in text.encode_utf16() {

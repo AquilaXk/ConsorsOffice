@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# Benchmark-only reference implementations, compiled for tests or with this feature.
+bench = []
+
 [dependencies]
 consorsoffice-formats = { path = "../consorsoffice-formats" }
 regex = { workspace = true }

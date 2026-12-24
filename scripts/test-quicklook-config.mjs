@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import test from "node:test";
 import { REQUIRED_UTIS, bundledContentTypes } from "./desktop-file-associations.mjs";
 import {
@@ -99,6 +99,53 @@ test("the Rust crate unwinds into catch_unwind, links as a static library and ha
   assert.match(sources, /catch_unwind/);
   assert.doesNotMatch(sources, /std::net|TcpStream|reqwest|ureq/);
   assert.match(manifest, /^\[workspace\]\s*$/m, "the crate is its own workspace, outside the CI --workspace jobs");
+});
+
+test("the Quick Look crate keeps its own workspace and Cargo.lock outside the root workspace", () => {
+  const rootWorkspace = tomlSection(read(join(repoRoot, "Cargo.toml")), "workspace");
+  assert.doesNotMatch(rootWorkspace, /apps\/quicklook/, "the root workspace does not own the Quick Look crate");
+  const manifest = read(join(rustRoot, "Cargo.toml"));
+  assert.match(manifest, /^\[workspace\]\s*$/m, "the Quick Look crate is its own workspace");
+  const lockPath = join(rustRoot, "Cargo.lock");
+  assert.ok(fs.existsSync(lockPath), "the Quick Look workspace keeps its own Cargo.lock");
+  const lock = read(lockPath);
+  assert.match(lock, /name = "consorsoffice-quicklook-ffi"/);
+  assert.match(lock, /name = "consorsoffice-formats"/);
+  assert.doesNotMatch(lock, /name = "consorsoffice-desktop"/, "the desktop shell stays outside the Quick Look lock");
+});
+
+test("cross-workspace #[path] includes stay on the three shared desktop guard modules", () => {
+  const shared = new Map([
+    ["crates/consorsoffice-desktop/src/raster_budget.rs", "raster_budget"],
+    ["crates/consorsoffice-desktop/src/svg_budget.rs", "svg_budget"],
+    ["crates/consorsoffice-desktop/src/pdf_font_fallbacks.rs", "pdf_font_fallbacks"],
+  ]);
+  const seen = new Set();
+  const visit = (file) => {
+    for (const match of read(file).matchAll(/#\[path\s*=\s*"([^"]+)"\]/g)) {
+      const target = resolve(dirname(file), match[1]);
+      assert.ok(fs.existsSync(target), `${relative(repoRoot, file)}: missing #[path] target ${match[1]}`);
+      const rel = relative(repoRoot, target).replaceAll("\\", "/");
+      if (!rel.startsWith("apps/quicklook/rust/")) {
+        const sameDirectory = !match[1].split("/").includes("..") && relative(dirname(file), target).replaceAll("\\", "/").split("/").length === 1;
+        assert.ok(shared.has(rel) || sameDirectory, `unexpected cross-workspace #[path] target: ${rel}`);
+        if (shared.has(rel)) seen.add(rel);
+      }
+      if (shared.has(rel)) visit(target);
+    }
+  };
+  const sourceDir = join(rustRoot, "src");
+  for (const name of fs.readdirSync(sourceDir).filter((entry) => entry.endsWith(".rs"))) {
+    visit(join(sourceDir, name));
+  }
+  assert.deepEqual([...seen].sort(byCodeUnits), [...shared.keys()].sort(byCodeUnits));
+  const desktopMain = read(join(repoRoot, "crates/consorsoffice-desktop/src/main.rs"));
+  for (const [rel, moduleName] of shared) {
+    const source = read(join(repoRoot, rel));
+    assert.doesNotMatch(source, /\bcrate::/, `${rel}: shared guard reaches into the desktop crate`);
+    assert.doesNotMatch(source, /\buse (?:consorsoffice_|tauri|serde)/, `${rel}: shared guard imports a desktop dependency`);
+    assert.match(desktopMain, new RegExp(`^mod ${moduleName};$`, "m"), `${moduleName} stays compiled by the desktop shell`);
+  }
 });
 
 test("the app requires macOS 11.0 and the extensions 12.0, each architecture gets its matching Swift target", () => {

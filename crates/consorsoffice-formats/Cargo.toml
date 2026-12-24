@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# Benchmark-only reference implementations, compiled for tests or with this feature.
+bench = []
+
 [dependencies]
 adler2 = { workspace = true }
 aes = { workspace = true }
@@ -27,6 +31,8 @@ zip = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
+# Integration tests compare the optimised paths with the benchmark baselines.
+consorsoffice-formats = { path = ".", features = ["bench"] }
 
 [lints]
 workspace = true

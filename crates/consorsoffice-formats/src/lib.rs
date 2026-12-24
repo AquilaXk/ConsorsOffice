@@ -283,9 +283,9 @@ pub use rich_table_style::{
     TableCellStyleEntry, MAX_COL_WIDTH_TWIPS, MAX_STYLED_TABLE_CELLS, MIN_COL_WIDTH_TWIPS,
 };
 pub use rich_word_features::MAX_PROPERTY_BYTES;
-pub use rtf_xml_helpers::{
-    unescape_xml_five_pass_baseline, unescape_xml_single_pass, RtfCodec, RtfPayload,
-};
+#[cfg(any(test, feature = "bench"))]
+pub use rtf_xml_helpers::unescape_xml_five_pass_baseline;
+pub use rtf_xml_helpers::{unescape_xml_single_pass, RtfCodec, RtfPayload};
 pub use sheet_styling::*;
 pub use strict_json::StrictJsonValue;
 pub use strict_json_borrow::*;
@@ -295,9 +295,11 @@ pub use thmx_read::{
     read_thmx_theme, ParsedTheme, MAX_THMX_BYTES, MAX_THMX_ENTRIES, MAX_THMX_XML_BYTES,
 };
 pub use utf16_swar::{
-    decode_utf16le_swar, decode_utf16le_vec_baseline, encode_utf16le_scalar_baseline,
-    encode_utf16le_swar, encode_utf16le_swar_into, expand_ascii4_to_utf16le_u64, SectorBitset,
+    decode_utf16le_swar, encode_utf16le_swar, encode_utf16le_swar_into,
+    expand_ascii4_to_utf16le_u64, SectorBitset,
 };
+#[cfg(any(test, feature = "bench"))]
+pub use utf16_swar::{decode_utf16le_vec_baseline, encode_utf16le_scalar_baseline};
 pub use xls_sheet_names::{sheet_name_problem, SheetNameProblem, MAX_SHEET_NAME_UNITS};
 pub use zip_codec::*;
 pub use zip_guard::{open_guarded, GuardedArchive, GuardedReader, OpenLimits};
@@ -948,6 +950,7 @@ impl XmlSanitizer {
         out
     }
 
+    #[cfg(any(test, feature = "bench"))]
     pub fn escape_scalar_baseline(text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         for ch in text.chars() {

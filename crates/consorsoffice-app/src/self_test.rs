@@ -13,9 +13,11 @@ use consorsoffice_sheet::{
     CellRange, EvaluatedCellValue, PivotAggregation, SheetEngine, WorkbookEngine,
 };
 
+#[cfg(any(test, feature = "bench"))]
+use crate::run_deterministic_benchmarks;
 use crate::{
-    invoke_c_abi_roundtrip, run_deterministic_benchmarks, ConsorsOfficeIpcRouter,
-    DocumentSecurityAuditor, RibbonCommandRouter, RibbonWorkspaceState,
+    invoke_c_abi_roundtrip, ConsorsOfficeIpcRouter, DocumentSecurityAuditor, RibbonCommandRouter,
+    RibbonWorkspaceState,
 };
 
 #[cfg(feature = "embed-webui")]
@@ -334,29 +336,34 @@ pub fn run_self_test() -> Result<String, ConsorsOfficeError> {
         return Err(ConsorsOfficeError::CorruptedContainer(reason));
     }
 
-    let mut bench_report = run_deterministic_benchmarks(5);
-    bench_report.real_paths = crate::benchmark_real::run_real_path_benchmarks();
-    if let Err(reason) = crate::benchmark_real::real_path_gate(&bench_report.real_paths) {
-        return Err(ConsorsOfficeError::CorruptedContainer(format!(
-            "실제 경로 벤치마크 검증 실패: {reason}"
-        )));
+    let mut summary = format!(
+        "ConsorsOffice Rust Cross-Platform Self-Test PASSED (platform={}, formats=20, functions=314, ribbon_commands=140, ipc_commands=15",
+        DesktopPlatform::current().os_label()
+    );
+    #[cfg(any(test, feature = "bench"))]
+    {
+        let mut bench_report = run_deterministic_benchmarks(5);
+        bench_report.real_paths = crate::benchmark_real::run_real_path_benchmarks();
+        if let Err(reason) = crate::benchmark_real::real_path_gate(&bench_report.real_paths) {
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
+                "실제 경로 벤치마크 검증 실패: {reason}"
+            )));
+        }
+        if let Err(reason) = crate::benchmark_large::performance_gate(&bench_report) {
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
+                "엔진 성능 게이트 실패: {reason}"
+            )));
+        }
+        if !bench_report.all_equivalent || bench_report.suites.len() != 7 {
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "엔진 저수준 최적화 벤치마크 동등성 검증 실패".to_string(),
+            ));
+        }
+        summary.push_str(", ");
+        summary.push_str(&bench_report.summary_line());
     }
-    if let Err(reason) = crate::benchmark_large::performance_gate(&bench_report) {
-        return Err(ConsorsOfficeError::CorruptedContainer(format!(
-            "엔진 성능 게이트 실패: {reason}"
-        )));
-    }
-    if !bench_report.all_equivalent || bench_report.suites.len() != 7 {
-        return Err(ConsorsOfficeError::CorruptedContainer(
-            "엔진 저수준 최적화 벤치마크 동등성 검증 실패".to_string(),
-        ));
-    }
-
-    Ok(format!(
-        "ConsorsOffice Rust Cross-Platform Self-Test PASSED (platform={}, formats=20, functions=314, ribbon_commands=140, ipc_commands=15, {})",
-        DesktopPlatform::current().os_label(),
-        bench_report.summary_line()
-    ))
+    summary.push(')');
+    Ok(summary)
 }
 
 #[cfg(test)]

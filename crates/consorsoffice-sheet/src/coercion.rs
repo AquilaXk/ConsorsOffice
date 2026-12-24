@@ -641,6 +641,7 @@ pub fn wildcard_prefix_match(text: &str, pattern: &str) -> bool {
 }
 
 #[doc(hidden)]
+#[cfg(any(test, feature = "bench"))]
 pub fn wildcard_match_alloc_baseline(text: &str, pattern: &str) -> bool {
     let t: Vec<char> = text.to_lowercase().chars().collect();
     let pat_lower = pattern.to_lowercase();

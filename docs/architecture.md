@@ -89,7 +89,7 @@ ConsorsOffice/
   - OS별: macOS `objc2*`, Windows `windows-sys`, Unix `libc`.
 - 새 외부 의존은 전이 의존의 라이선스(MIT·Apache-2.0·BSD·Zlib 등)를 확인한 뒤 `THIRD_PARTY_NOTICES.md`에 올립니다(PD-101 3항).
 - 워크스페이스 `[patch.crates-io]`(루트 `Cargo.toml`)는 세 곳을 바꿉니다. SVG→PDF 변환기는 `vendor/svg2pdf`(PD-101), PDF 쪽 복사기는 `vendor/` 아래의 패치 사본(PD-266, 바꾼 곳은 그 폴더의 `PATCHES.md`), rhwp는 `third_party/rhwp`(PD-142)입니다. 엔진 크레이트는 이 셋을 링크하지 않습니다.
-- `apps/quicklook/rust`는 별도 워크스페이스라 위 표에 들어가지 않습니다(`apps/quicklook/rust/Cargo.toml`의 `[workspace]`).
+- `apps/quicklook/rust`는 별도 워크스페이스라 위 표에 들어가지 않습니다(`apps/quicklook/rust/Cargo.toml`의 `[workspace]`와 별도 `Cargo.lock`). 데스크톱과 공유하는 SVG·글꼴 가드 3파일(`raster_budget.rs`·`svg_budget.rs`·`pdf_font_fallbacks.rs`)만 `#[path]`로 포함하고, 그 밖의 크레이트 경계를 넘는 `#[path]`는 허용하지 않습니다(`scripts/test-quicklook-config.mjs`가 고정).
 
 ---
 

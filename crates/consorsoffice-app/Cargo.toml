@@ -14,7 +14,7 @@ name = "consorsoffice-app"
 path = "src/main.rs"
 
 [features]
-default = ["embed-webui"]
+default = ["embed-webui", "bench"]
 # Embeds the static WebUI assets (`ui/*`) and enables the `--serve` dev/test HTTP server.
 # Enabled by default for CLI and integration tests; `consorsoffice-desktop` disables it
 # because Tauri embeds the frontend directly via `frontendDist`.
@@ -22,6 +22,9 @@ embed-webui = []
 # Embeds the generated hwp-studio bundle (ui/hwp-studio) into the executable for `--serve`; the
 # bundle must be built first (scripts/build-hwp-studio.mjs). Off by default (PD-083).
 embed-hwp-studio = ["embed-webui"]
+# Deterministic benchmark suites and their scalar baselines. On by default for the CLI and
+# `--self-test`; the desktop shell disables default features, so its release build leaves them out.
+bench = ["consorsoffice-formats/bench", "consorsoffice-sheet/bench"]
 
 [dependencies]
 consorsoffice-formats = { path = "../consorsoffice-formats" }
@@ -33,6 +36,10 @@ sha2 = { workspace = true }
 
 [build-dependencies]
 sha2 = { workspace = true }
+
+[dev-dependencies]
+consorsoffice-formats = { path = "../consorsoffice-formats", features = ["bench"] }
+consorsoffice-sheet = { path = "../consorsoffice-sheet", features = ["bench"] }
 
 [lints]
 workspace = true

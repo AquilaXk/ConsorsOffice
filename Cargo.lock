@@ -850,6 +850,7 @@ dependencies = [
  "aes 0.9.4",
  "base64 0.23.1",
  "cbc 0.2.1",
+ "consorsoffice-formats",
  "crc32fast",
  "encoding_rs",
  "getrandom 0.4.3",

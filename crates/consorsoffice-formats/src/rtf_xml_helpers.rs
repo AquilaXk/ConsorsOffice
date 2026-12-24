@@ -225,6 +225,7 @@ pub fn unescape_xml_single_pass(text: &str) -> String {
 }
 
 /// Baseline 5-pass `.replace` XML unescaper retained for benchmark verification.
+#[cfg(any(test, feature = "bench"))]
 pub fn unescape_xml_five_pass_baseline(text: &str) -> String {
     text.replace("&quot;", "\"")
         .replace("&apos;", "'")

@@ -92,6 +92,7 @@ impl XmlSanitizer {
 
     /// Byte-at-a-time reading of the rules of [`Self::validate_safe_xml`], kept as the reference
     /// for the equivalence test and the benchmark.
+    #[cfg(any(test, feature = "bench"))]
     pub fn validate_safe_xml_scalar_baseline(xml: &str) -> Result<(), ConsorsOfficeError> {
         let b = xml.as_bytes();
         let find = |from: usize, needle: &[u8]| {

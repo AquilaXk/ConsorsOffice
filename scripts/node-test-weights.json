@@ -113,6 +113,7 @@
   "test-rhwp-checkout.mjs": 1,
   "test-rhwp-local-patches.mjs": 1,
   "test-rhwp-upstream.mjs": 2,
+  "test-rust-bench-isolation.mjs": 1,
   "test-rust-test-harness-pd715.mjs": 1,
   "test-rust-toolchain-pin.mjs": 1,
   "test-shard-node-tests.mjs": 1,

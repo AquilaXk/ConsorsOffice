@@ -134,6 +134,13 @@ pub(crate) fn parse_toc(
             .ok_or_else(|| invalid("구조화 저장: 'tocSource'가 범위를 벗어났습니다."))?
         }
     };
+    if matches!(toc, Some(RichToc::Group))
+        && !matches!(source.as_deref(), Some(RichTocSource::Index { .. }))
+    {
+        return Err(invalid(
+            "구조화 저장: 'toc' 10은 색인 블록에만 쓸 수 있습니다.",
+        ));
+    }
     Ok((toc, source))
 }
 

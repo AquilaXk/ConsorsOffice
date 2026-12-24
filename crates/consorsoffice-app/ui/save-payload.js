@@ -504,17 +504,24 @@
       if (tbl.rows.length > 0) blocks.push(tbl);
     }
 
-    // The table-of-contents role of a block (`doc-toc.js`): 0 is the title, 1-6 an entry level.
+    // The table-of-contents role of a block (`doc-toc.js`, `doc-index.js`): 0 is the title, 1-9 an entry level, 10 an
+    // index letter line (the engine's wire roles). Anything else is no role, so a damaged block is saved as plain text.
+  const TOC_ROLE_RE = /^(?:0|[1-9]|10)$/;
+  const TOC_PAGE_RE = /^[1-9]\d{0,6}$/;
+  const MAX_TOC_PAGE = 9999999;
   function tocRole(node) {
-    const role = Number(node.dataset?.eoToc);
-    return node.dataset?.eoToc !== undefined && Number.isInteger(role) ? role : undefined;
+    const raw = node.dataset?.eoToc;
+    return raw !== undefined && TOC_ROLE_RE.test(String(raw)) ? Number(raw) : undefined;
   }
 
-  // The page number a table-of-contents entry shows (`doc-toc.js`), within the engine's seven digits.
-  const MAX_TOC_PAGE = 9999999;
+  // The page number a table-of-contents entry shows (`doc-toc.js`), within the engine's seven digits. Only an entry
+  // level (not the title or an index letter line) carries one.
   function tocPage(node) {
-    const page = Number(node.dataset?.eoTocPage);
-    return tocRole(node) > 0 && Number.isInteger(page) && page >= 1 && page <= MAX_TOC_PAGE ? page : undefined;
+    const role = tocRole(node);
+    const raw = node.dataset?.eoTocPage;
+    if (!(role >= 1 && role <= 9) || raw === undefined || !TOC_PAGE_RE.test(String(raw))) return undefined;
+    const page = Number(raw);
+    return page >= 1 && page <= MAX_TOC_PAGE ? page : undefined;
   }
 
   function blockContext(node, tag, ctx) {
@@ -547,13 +554,16 @@
         const gapsTwips = parseColDims(node.dataset?.eoColGaps, colsCount, 0, 65535);
         if (widthsTwips && gapsTwips) columns = { ...columns, equal: false, widthsTwips, gapsTwips };
       }
+      const toc = tocRole(node) ?? ctx.toc;
+      const tocSource = host.__CONSORSOFFICE_DOC_GEN_LIST__?.sourceOfNode(node.dataset?.eoTocSource !== undefined ? node : node.parentElement) ?? ctx.tocSource;
+      const generatedPages = tocSource?.kind === "index" || tocSource?.kind === "bibliography";
       return {
         align: (node.dataset?.eoAlign === "distribute" ? "distribute" : normalizeAlign(node.style?.textAlign)) || normalizeAlign(node.dataset?.eoZone) || ctx.align,
         heading: headingMatch ? Number(headingMatch[1]) : ctx.heading,
-        toc: tocRole(node) ?? ctx.toc,
+        toc,
         bookmark: headingMatch || node.dataset?.eoCaption === "1" ? bookmarkNumber(node.id) : undefined,
-        tocSource: host.__CONSORSOFFICE_DOC_GEN_LIST__?.sourceOfNode(node.dataset?.eoTocSource !== undefined ? node : node.parentElement) ?? ctx.tocSource,
-        tocPage: tocPage(node),
+        tocSource,
+        tocPage: generatedPages ? undefined : tocPage(node),
         tocDots: node.dataset?.eoTocDots === "true",
         pageBreak: node.dataset?.eoBreak === "page",
         keepNext: node.dataset?.eoKeepNext === "1",

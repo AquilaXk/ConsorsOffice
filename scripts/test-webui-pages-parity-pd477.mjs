@@ -720,3 +720,25 @@ test("R2-P0-02 regression: custom-select detects optgroup boundary moves and Pag
   assert.equal(Object.isFrozen(peeked.styles[0]), true, "peekWordMeta style entries are frozen");
   assert.throws(() => { peeked.styles.push({ name: "poison" }); }, TypeError);
 });
+
+
+test("Pages format TOC change keeps the block's blank dot fill while updating its scope", async () => {
+  const h = await openPages();
+  const editor = h.editor;
+  editor.replaceChildren();
+  const h1 = h.document.createElement("h1");
+  h1.textContent = "제목";
+  const body = h.document.createElement("p");
+  body.textContent = "본문";
+  editor.appendChild(h1);
+  editor.appendChild(body);
+  const toc = h.host.__CONSORSOFFICE_DOC_TOC__;
+  toc.applyToc(editor, 3, null, { pages: true, dots: false });
+  const nav = editor.querySelector("nav.eo-doc-toc");
+  assert.equal(toc.optionsOf(nav).dots, false);
+  const scope = byId(h, "pages-toc-scope");
+  scope.value = "section";
+  scope.dispatchEvent({ type: "change" });
+  await flushAsyncTurns(6);
+  assert.equal(toc.optionsOf(editor.querySelector("nav.eo-doc-toc")).dots, false, "the blank fill stays through a format change");
+});

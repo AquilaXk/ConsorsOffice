@@ -38,11 +38,50 @@
   const MSG_LONG = "항목이 너무 깁니다";
   const MSG_COLON = "주 항목과 하위 항목에는 콜론(:)을 쓸 수 없습니다";
   const MSG_NO_PLACE = "본문에서 삽입할 위치를 먼저 선택하세요";
+  const MSG_CONTROL = "사용할 수 없는 문자가 있습니다";
 
   const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const bytes = (text) => (UTF8_ENCODER ? UTF8_ENCODER.encode(text).length : String(text).length * 3);
-  const clean = (text) => String(text ?? "").replaceAll(/\s+/g, " ").replaceAll('"', "'").trim();
+  const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/;
+  const clean = (text) => (typeof text === "string" ? text : "").replaceAll(/\s+/g, " ").replaceAll('"', "'").trim();
   const inBody = (el) => !el.closest("[data-eo-notes], [data-eo-comments], [data-eo-hf], nav.eo-doc-toc");
+
+  // The switches of an index field as tokens (a quoted text stays one token); `\r` is the run-in form.
+  function switchTokens(text) {
+    if (typeof text !== "string" || text.trim() === "") return [];
+    const tokens = [];
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /\s/.test(text[i])) i += 1;
+      if (i >= text.length) break;
+      if (text[i] === '"') {
+        let j = i + 1;
+        while (j < text.length) {
+          if (text[j] === "\\" && j + 1 < text.length) { j += 2; continue; }
+          if (text[j] === '"') { j += 1; break; }
+          j += 1;
+        }
+        tokens.push(text.slice(i, j));
+        i = j;
+      } else {
+        let j = i;
+        while (j < text.length && !/\s/.test(text[j]) && text[j] !== '"') j += 1;
+        tokens.push(text.slice(i, j));
+        i = j;
+      }
+    }
+    return tokens;
+  }
+  const isRuninToken = (token) => !token.startsWith('"') && token.toLowerCase() === "\\r";
+  const hasRuninSwitch = (switches) => switchTokens(switches).some(isRuninToken);
+  function setRuninSwitch(switches, on) {
+    const tokens = switchTokens(switches);
+    const has = tokens.some(isRuninToken);
+    if (on === has) return typeof switches === "string" && switches.trim() !== "" ? switches : undefined;
+    const kept = tokens.filter((token) => !isRuninToken(token));
+    if (on) kept.push("\\r");
+    return kept.length > 0 ? kept.join(" ") : undefined;
+  }
 
   // The text of a selection: the slice of a text node when it is inside one, else what the range reports.
   const selectedText = (range) =>
@@ -67,11 +106,12 @@
   function markCode(main, sub, opts = {}) {
     const first = clean(main);
     const second = clean(sub);
+    const xref = clean(opts?.xref);
     if (!first) return { error: MSG_EMPTY };
+    if (CONTROL_RE.test(first) || CONTROL_RE.test(second) || CONTROL_RE.test(xref)) return { error: MSG_CONTROL };
     if (first.includes(LEVEL_SEPARATOR) || second.includes(LEVEL_SEPARATOR)) return { error: MSG_COLON };
     const text = (second ? first + LEVEL_SEPARATOR + second : first).replaceAll("\\", "\\\\");
     let code = `XE "${text}"`;
-    const xref = clean(opts?.xref);
     if (xref) code += ` \\t "${xref.replaceAll("\\", "\\\\")}"`;
     if (opts?.bold) code += " \\b";
     if (opts?.italic) code += " \\i";
@@ -150,13 +190,16 @@
 
   // The marks of the body in document order as `{ span, main, sub }`, or `{ error }`.
   function collectMarks(root) {
+    if (!root || typeof root.querySelectorAll !== "function") return { error: MSG_NO_MARKS };
     const marks = [];
     for (const span of root.querySelectorAll(MARK_SELECTOR)) {
       const text = G().markText(span.dataset.eoFieldCode);
       if (text === null || !inBody(span)) continue;
       if (marks.length >= G().MAX_ENTRIES) return { error: MSG_TOO_MANY };
-      const [main, sub] = text.split(LEVEL_SEPARATOR, 2);
-      if (main.trim()) marks.push({ span, main: main.trim(), sub: (sub ?? "").trim() });
+      const sep = text.indexOf(LEVEL_SEPARATOR);
+      const main = sep < 0 ? text : text.slice(0, sep);
+      const sub = sep < 0 ? "" : text.slice(sep + 1);
+      if (main.trim()) marks.push({ span, main: main.trim(), sub: sub.trim() });
     }
     return marks.length === 0 ? { error: MSG_NO_MARKS } : { marks };
   }
@@ -184,8 +227,8 @@
   function linesOf(entries, rightAlignOrOpts) {
     const opts = typeof rightAlignOrOpts === "object" && rightAlignOrOpts !== null
       ? rightAlignOrOpts
-      : { rightAlign: Boolean(rightAlignOrOpts) };
-    const rightAlign = Boolean(opts.rightAlign);
+      : { rightAlign: rightAlignOrOpts === true };
+    const rightAlign = opts.rightAlign === true;
     const runin = opts.type === "runin";
     const lang = VALID_INDEX_LANGS.has(opts.lang) ? opts.lang : "ko";
     const collator = new Intl.Collator(lang);
@@ -225,7 +268,7 @@
     const paragraphs = linesOf(entriesOf(marks), options).map(({ role, text }) => {
       const p = document.createElement("p");
       p.dataset.eoToc = String(role);
-      if (options.rightAlign && role !== LETTER_ROLE) p.dataset.eoTabs = G().rightTabStop(leader);
+      if (options.rightAlign === true && role !== LETTER_ROLE) p.dataset.eoTabs = G().rightTabStop(leader);
       p.textContent = text;
       return p;
     });
@@ -234,29 +277,41 @@
 
   function indexOptionsOf(nav) {
     const source = G().sourceOf(nav.dataset.eoTocSource) || { columns: 1, rightAlign: true };
+    const type = VALID_INDEX_TYPES.has(nav.dataset.idxType)
+      ? nav.dataset.idxType
+      : hasRuninSwitch(nav.dataset.eoTocSwitches) ? "runin" : "indented";
     return {
       columns: source.columns,
       rightAlign: source.rightAlign,
-      type: VALID_INDEX_TYPES.has(nav.dataset.idxType) ? nav.dataset.idxType : "indented",
+      type,
       leader: VALID_INDEX_LEADERS.has(nav.dataset.idxLeader) ? nav.dataset.idxLeader : "dot",
       format: VALID_INDEX_FORMATS.has(nav.dataset.idxFormat) ? nav.dataset.idxFormat : "template",
       lang: VALID_INDEX_LANGS.has(nav.dataset.idxLang) ? nav.dataset.idxLang : "ko",
     };
   }
 
+  const indexColumns = (value) => {
+    const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+    return Number.isInteger(n) && n >= 1 && n <= 4 ? n : 1;
+  };
+
   // Puts the index in place of `old`, or before the block the caret is in. `{ count, nav }` or `{ error }`.
   function applyIndex(root, options, { old = null, range = null } = {}) {
     const collected = collectMarks(root);
     if (collected.error) return { error: collected.error };
+    const input = options && typeof options === "object" ? options : {};
     const norm = {
-      columns: options.columns || 1,
-      rightAlign: Boolean(options.rightAlign),
-      type: VALID_INDEX_TYPES.has(options.type) ? options.type : "indented",
-      leader: VALID_INDEX_LEADERS.has(options.leader) ? options.leader : "dot",
-      format: VALID_INDEX_FORMATS.has(options.format) ? options.format : "template",
-      lang: VALID_INDEX_LANGS.has(options.lang) ? options.lang : "ko",
+      columns: indexColumns(input.columns),
+      rightAlign: input.rightAlign === true,
+      type: VALID_INDEX_TYPES.has(input.type) ? input.type : "indented",
+      leader: VALID_INDEX_LEADERS.has(input.leader) ? input.leader : "dot",
+      format: VALID_INDEX_FORMATS.has(input.format) ? input.format : "template",
+      lang: VALID_INDEX_LANGS.has(input.lang) ? input.lang : "ko",
     };
     const nav = G().createBlock(root.ownerDocument, G().encodeIndex(norm.columns, norm.rightAlign), old);
+    const switches = setRuninSwitch(nav.dataset.eoTocSwitches, norm.type === "runin");
+    if (switches === undefined) delete nav.dataset.eoTocSwitches;
+    else nav.dataset.eoTocSwitches = switches;
     nav.dataset.idxType = norm.type;
     nav.dataset.idxLeader = norm.leader;
     nav.dataset.idxFormat = norm.format;
@@ -272,6 +327,7 @@
 
   // 색인 업데이트: every index of the document is made again with its own columns and alignment; `{ count, error }`.
   function updateIndexes(root) {
+    if (!root || typeof root.querySelectorAll !== "function") return { count: 0, error: MSG_NO_INDEX };
     const indexes = G().blocksOf(root, "index");
     let count = 0;
     let error = indexes.length === 0 ? MSG_NO_INDEX : "";

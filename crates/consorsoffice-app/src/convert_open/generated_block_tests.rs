@@ -142,6 +142,39 @@ fn a_hostile_block_source_or_entry_mark_rejects_the_save() {
 }
 
 #[test]
+fn a_source_over_the_field_instruction_bound_and_a_page_on_an_index_entry_reject_the_save() {
+    let long_label = "가".repeat(40);
+    let switches = format!("\\t \"{}\"", "a".repeat(180));
+    let long = FIGURES.replace(
+        "\"label\":\"그림\"",
+        &format!("\"label\":\"{long_label}\",\"switches\":\"{switches}\""),
+    );
+    assert_ne!(long, FIGURES);
+    assert!(save_docx(&long).is_none(), "instruction over 256 bytes");
+
+    let index_page = INDEX.replace(
+        "\"toc\":1,\"tocSource\":{\"kind\":\"index\",\"columns\":2,\"rightAlign\":true}",
+        "\"toc\":1,\"tocPage\":1,\"tocSource\":{\"kind\":\"index\",\"columns\":2,\"rightAlign\":true}",
+    );
+    assert_ne!(index_page, INDEX);
+    assert!(
+        save_docx(&index_page).is_none(),
+        "an index entry keeps its pages in its text"
+    );
+
+    let group_payload = "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"toc\":10,\"runs\":[{\"text\":\"ㄱ\"}]}]}";
+    assert!(
+        save_docx(group_payload).is_none(),
+        "a letter line needs the index source"
+    );
+    let captions_group = FIGURES.replace("\"toc\":1", "\"toc\":10");
+    assert!(
+        save_docx(&captions_group).is_none(),
+        "a captions list has no letter line"
+    );
+}
+
+#[test]
 fn a_foreign_toc_field_is_not_a_block_source() {
     // A `TOC \o` field with figure-list styles and an INDEX with 9 columns are plain paragraphs, not blocks.
     let hostile = [

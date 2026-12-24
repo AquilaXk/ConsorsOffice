@@ -170,9 +170,10 @@
       return;
     }
     const runs = host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ || null;
+    const currentDots = tocApi.optionsOf(nav).dots !== false;
     const apply = () => tocApi.applyToc(editor, Math.max(...useLevels), runs?.currentRange?.() || null, {
       pages,
-      dots: true,
+      dots: currentDots,
       scope,
       includeLevels: useLevels,
       targetToc: nav,

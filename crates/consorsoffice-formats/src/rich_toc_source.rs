@@ -61,29 +61,37 @@ pub fn safe_switches(switches: &str) -> Option<&str> {
 }
 
 impl RichTocSource {
-    /// The source checked against its bounds: a label of [`safe_caption_label`], 1 to [`MAX_INDEX_COLUMNS`] columns and
-    /// switches of [`safe_switches`].
+    /// The source checked against its bounds: a label of [`safe_caption_label`], 1 to [`MAX_INDEX_COLUMNS`] columns,
+    /// switches of [`safe_switches`] and an instruction within [`MAX_BLOCK_INSTRUCTION_BYTES`] (with and without page
+    /// numbers, so whichever the block writes is read back as the same block).
     pub fn checked(self) -> Option<Self> {
-        let valid = match &self {
-            Self::Headings => true,
-            Self::Captions { label, switches } => {
-                safe_caption_label(label).is_some()
-                    && switches
-                        .as_deref()
-                        .is_none_or(|s| safe_switches(s).is_some())
-            }
-            Self::Index {
-                columns, switches, ..
-            } => {
-                (1..=MAX_INDEX_COLUMNS).contains(columns)
-                    && switches
-                        .as_deref()
-                        .is_none_or(|s| safe_switches(s).is_some())
-            }
-            Self::Bibliography { switches } => switches
-                .as_deref()
-                .is_none_or(|s| safe_switches(s).is_some()),
-        };
+        let instruction_fits = self
+            .instruction(false)
+            .is_none_or(|text| text.len() <= MAX_BLOCK_INSTRUCTION_BYTES)
+            && self
+                .instruction(true)
+                .is_none_or(|text| text.len() <= MAX_BLOCK_INSTRUCTION_BYTES);
+        let valid = instruction_fits
+            && match &self {
+                Self::Headings => true,
+                Self::Captions { label, switches } => {
+                    safe_caption_label(label).is_some()
+                        && switches
+                            .as_deref()
+                            .is_none_or(|s| safe_switches(s).is_some())
+                }
+                Self::Index {
+                    columns, switches, ..
+                } => {
+                    (1..=MAX_INDEX_COLUMNS).contains(columns)
+                        && switches
+                            .as_deref()
+                            .is_none_or(|s| safe_switches(s).is_some())
+                }
+                Self::Bibliography { switches } => switches
+                    .as_deref()
+                    .is_none_or(|s| safe_switches(s).is_some()),
+            };
         valid.then_some(self)
     }
 
@@ -323,6 +331,19 @@ mod tests {
         assert_eq!(parse_block_instruction("TOC \\c \"unterminated"), None);
         let long_switches = format!("TOC \\c \"x\" \\t \"{}\"", "a".repeat(220));
         assert_eq!(parse_block_instruction(&long_switches), None);
+    }
+
+    #[test]
+    fn a_label_and_switches_whose_instruction_exceeds_the_field_bound_are_refused() {
+        let label = "가".repeat(MAX_CAPTION_LABEL_CHARS);
+        let switches = format!("\\t \"{}\"", "a".repeat(180));
+        assert!(safe_switches(&switches).is_some(), "{switches}");
+        let source = RichTocSource::Captions {
+            label,
+            switches: Some(switches),
+        };
+        assert_eq!(source.checked(), None);
+        assert!(safe_caption_label(&"가".repeat(MAX_CAPTION_LABEL_CHARS)).is_some());
     }
 
     #[test]

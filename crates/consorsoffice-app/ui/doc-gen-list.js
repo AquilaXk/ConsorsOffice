@@ -139,7 +139,10 @@
 
   // The entry text of a mark instruction, or null for an instruction that is not one.
   function markText(code) {
-    const text = MARK_RE.exec(String(code ?? "").trim())?.[1];
+    if (typeof code !== "string") return null;
+    const raw = code.trim();
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(raw)) return null;
+    const text = MARK_RE.exec(raw)?.[1];
     return text === undefined ? null : text.replaceAll(/\\(.)/g, "$1");
   }
 

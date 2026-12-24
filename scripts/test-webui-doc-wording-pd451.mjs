@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { flushAsyncTurns } from "./webui-dom-harness.mjs";
@@ -154,4 +155,32 @@ test("the parity rows, source notes and PD decision record the confirmed and unv
 
   const weights = JSON.parse(readText(path.join(REPO, "scripts/node-test-weights.json")));
   assert.equal(weights["test-webui-doc-wording-pd451.mjs"], 1);
+});
+
+
+test("toc and index parity rows cite existing evidence files and policy decisions, and weights have no orphan", () => {
+  const policy = readText(path.join(REPO, "docs/policy-decisions.md"));
+  const pds = new Set([...policy.matchAll(/^## PD-(\d+)\b/gm)].map((match) => match[1]));
+  const rowRe = /(목차|색인|차례|그림 목차|항목 표시|표 업데이트|INDEX|TOC)/;
+  for (const app of ["doc", "hwp", "pages"]) {
+    for (const line of readText(path.join(REPO, `docs/parity/${app}.md`)).split(/\r?\n/)) {
+      if (!line.startsWith("|") || !rowRe.test(line)) continue;
+      const cells = line.split("|").map((cell) => cell.trim());
+      if (cells.length < 7) continue;
+      const evidence = cells[5];
+      for (const [, pd] of evidence.matchAll(/PD-(\d+)/g)) assert.ok(pds.has(pd), `${app}: PD-${pd} is missing`);
+      for (const [, ref] of evidence.matchAll(/(?:^|[\s,`])((?:ui|scripts|crates|apps|native_menu|vendor|docs|config|fixtures|assets)\/[A-Za-z0-9_./-]+\.(?:js|mjs|rs|css|html|d\.ts|md|json))/g)) {
+        const candidates = [
+          ref,
+          path.join("crates/consorsoffice-app", ref),
+          path.join("crates/consorsoffice-desktop/src", ref),
+        ];
+        assert.ok(candidates.some((candidate) => fs.existsSync(path.join(REPO, candidate))), `${app}: ${ref} is missing`);
+      }
+    }
+  }
+  const weights = JSON.parse(readText(path.join(REPO, "scripts/node-test-weights.json")));
+  for (const name of Object.keys(weights)) {
+    assert.ok(fs.existsSync(path.join(REPO, "scripts", name)), `orphan test weight for missing file ${name}`);
+  }
 });

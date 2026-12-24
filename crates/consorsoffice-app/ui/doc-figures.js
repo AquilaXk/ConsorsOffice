@@ -33,6 +33,7 @@
 
   // The captions of `label` as `{ p, text }`, or `{ error }` (fail-closed: a document over a bound keeps its lists as they were).
   function collectCaptions(root, label) {
+    if (!root || typeof root.querySelectorAll !== "function") return { error: MSG_NO_CAPTIONS };
     const found = [];
     for (const c of captionParagraphs(root)) {
       if (c.label !== label) continue;
@@ -97,7 +98,7 @@
     const includeLabel = options.includeLabel !== false;
     const format = VALID_FORMATS.has(options.format) ? options.format : "template";
     const leader = VALID_LEADERS.has(options.leader) ? options.leader : options.dots === false ? "none" : "dot";
-    nav.dataset.tocPages = String(options.pages);
+    nav.dataset.tocPages = String(options.pages === true);
     nav.dataset.tocDots = String(rightAlign && leader !== "none");
     nav.dataset.tocRight = String(rightAlign);
     nav.dataset.tocIncludeLabel = String(includeLabel);
@@ -135,17 +136,18 @@
 
   // Puts the list for `label` in place of `old`, or before the block the caret is in. `{ count, nav }` or `{ error }`.
   function applyList(root, label, options, { old = null, range = null } = {}) {
-    if (!LABEL_RE.test(label)) return { error: MSG_NO_CAPTIONS };
+    if (typeof label !== "string" || !LABEL_RE.test(label)) return { error: MSG_NO_CAPTIONS };
     const collected = collectCaptions(root, label);
     if (collected.error) return { error: collected.error };
+    const opts = options && typeof options === "object" ? { ...options, pages: options.pages === true } : { pages: false };
     assignIds(root, collected.captions);
-    const nav = buildList(root.ownerDocument, label, collected.captions, options, old);
+    const nav = buildList(root.ownerDocument, label, collected.captions, opts, old);
     G().place(root, nav, old, range);
-    if (options.pages) {
+    if (opts.pages) {
       const entries = Array.from(nav.querySelectorAll("p[data-eo-toc]"));
       G().settle(
         () => collected.captions.map((c) => G().pageOf(c.p)),
-        (pages) => entries.forEach((p, i) => setEntryPage(p, pages[i], options))
+        (pages) => entries.forEach((p, i) => setEntryPage(p, pages[i], opts))
       );
     }
     return { count: collected.captions.length, nav };
@@ -153,6 +155,7 @@
 
   // 표 업데이트: every list of the document is made again with its own label and options; `{ count, error }`.
   function updateLists(root) {
+    if (!root || typeof root.querySelectorAll !== "function") return { count: 0, error: MSG_NO_LIST };
     const lists = G().blocksOf(root, "captions");
     let count = 0;
     let error = lists.length === 0 ? MSG_NO_LIST : "";

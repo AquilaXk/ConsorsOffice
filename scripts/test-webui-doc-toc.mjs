@@ -332,3 +332,73 @@ test("the save payload carries each entry's page and fill, and a file with them 
   assert.equal(res.toc.dataset.tocPages, "true", "a file keeps no setting: the numbers it shows decide");
   assert.ok(Array.from(res.toc.querySelectorAll("p[data-eo-toc-page]")).length >= 3);
 });
+
+
+test("damaged level values and headings outside the body are refused cleanly", async () => {
+  const h = await createRunHarness([heading(1, "개요"), heading(2, "배경"), heading(3, "세부")]);
+  const allowed = toc(h).collectHeadings(h.editor, 3, "document", null, [true, [2], "3"]).headings;
+  assert.deepEqual(allowed.map((x) => [x.level, x.text]), [[3, "세부"]], "only a real level 3 is kept");
+  toc(h).applyToc(h.editor, [2]);
+  assert.equal(navOf(h).dataset.tocLevels, "3", "an array is not a level");
+  toc(h).applyToc(h.editor, true);
+  assert.equal(navOf(h).dataset.tocLevels, "3", "a boolean is not a level 1");
+  toc(h).applyToc(h.editor, "2");
+  assert.equal(navOf(h).dataset.tocLevels, "2", "a numeric string from the dialog is a level");
+  const notes = h.document.createElement("section");
+  notes.dataset.eoNotes = "footnote";
+  notes.appendChild(Object.assign(h.document.createElement("h1"), { textContent: "각주 제목" }));
+  const hf = h.document.createElement("header");
+  hf.dataset.eoHf = "header";
+  hf.appendChild(Object.assign(h.document.createElement("h2"), { textContent: "머리말 제목" }));
+  h.editor.appendChild(notes);
+  h.editor.appendChild(hf);
+  const listed = toc(h).collectHeadings(h.editor, 3).headings.map((x) => x.text);
+  assert.deepEqual(listed, ["개요", "배경", "세부"], "notes and header/footer headings are not in the body TOC");
+});
+
+test("page-number-only update leaves a block made without page numbers without them", async () => {
+  const h = await createRunHarness(sixHeadings());
+  fakePages(h);
+  toc(h).applyToc(h.editor, 3, null, { pages: false });
+  const res = toc(h).refreshTocPages(h.editor);
+  assert.equal(res.changed, false);
+  assert.deepEqual(pageNumbers(h), [undefined, undefined, undefined, undefined]);
+  assert.equal(toc(h).applyToc(null, 3).error, "삽입 위치 없음");
+});
+
+test("damaged toc roles and pages in the editor are not sent as invalid payload values", async () => {
+  const h = await createRunHarness([heading(1, "개요")]);
+  toc(h).applyToc(h.editor, 3);
+  const doc = h.document;
+  const bad = doc.createElement("p");
+  bad.dataset.eoToc = "11";
+  bad.dataset.eoTocPage = "3";
+  bad.textContent = "손상";
+  navOf(h).appendChild(bad);
+  const zero = doc.createElement("p");
+  zero.dataset.eoToc = "01";
+  zero.dataset.eoTocPage = "2";
+  zero.textContent = "손상2";
+  navOf(h).appendChild(zero);
+  const title = navOf(h).querySelector('p[data-eo-toc="0"]');
+  title.dataset.eoTocPage = "2";
+  const entry = navOf(h).querySelector('p[data-eo-toc="1"]');
+  entry.dataset.eoTocPage = "0x10";
+  const indexNav = doc.createElement("nav");
+  indexNav.className = "eo-doc-toc";
+  indexNav.dataset.eoTocSource = "index:2:1";
+  const letter = doc.createElement("p");
+  letter.dataset.eoToc = "10";
+  letter.dataset.eoTocPage = "3";
+  letter.textContent = "ㄱ";
+  indexNav.appendChild(letter);
+  h.editor.appendChild(indexNav);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const plain = blocks.filter((b) => b.runs?.[0]?.text === "손상" || b.runs?.[0]?.text === "손상2");
+  assert.deepEqual(plain.map((b) => [b.toc, b.tocPage]), [[undefined, undefined], [undefined, undefined]]);
+  assert.equal(blocks.find((b) => b.runs?.[0]?.text === "목차").tocPage, undefined);
+  assert.equal(blocks.find((b) => b.runs?.[0]?.text === "개요" && b.toc === 1).tocPage, undefined);
+  const groupBlock = blocks.find((b) => b.toc === 10);
+  assert.equal(groupBlock.tocPage, undefined, "an index letter line never carries a page number");
+  assert.deepEqual(groupBlock.tocSource, { kind: "index", columns: 2, rightAlign: true });
+});

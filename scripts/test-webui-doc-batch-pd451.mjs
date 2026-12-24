@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs";
 
@@ -430,4 +431,64 @@ test("the other switches of a block's field stay on its block through open, upda
   assert.equal(again.dataset.eoTocSwitches, '\\h \\z \\p " "');
   const entry = saved(h).find((b) => b.toc === 1);
   assert.deepEqual(entry.tocSource, { kind: "captions", label: "그림", switches: '\\h \\z \\p " "' });
+});
+
+
+test("index options reject damaged values, keep run-in as a field switch and round-trip it through save and open", async () => {
+  const h = await createRunHarness([p("사과 배")]);
+  const span = h.document.createElement("span");
+  span.dataset.eoFieldCode = 'XE "사과"';
+  h.blocks[0].appendChild(span);
+  const api = h.host.__CONSORSOFFICE_DOC_INDEX__;
+  const bad = api.applyIndex(h.editor, { columns: 9, rightAlign: "true", type: "bad", leader: "bad", format: "bad", lang: "bad" });
+  assert.equal(bad.nav.dataset.eoTocSource, "index:1:0");
+  assert.equal(bad.nav.dataset.idxType, "indented");
+  const arrayCols = api.applyIndex(h.editor, { columns: [2], rightAlign: true }, { old: bad.nav });
+  assert.equal(arrayCols.nav.dataset.eoTocSource, "index:1:1");
+  const runin = api.applyIndex(h.editor, { columns: "2", rightAlign: true, type: "runin" }, { old: arrayCols.nav });
+  assert.equal(runin.nav.dataset.eoTocSource, "index:2:1");
+  assert.equal(runin.nav.dataset.eoTocSwitches, "\\r");
+
+  const blocks = saved(h);
+  const indexBlocks = blocks.filter((b) => b.tocSource?.kind === "index");
+  assert.ok(indexBlocks.length > 0);
+  assert.ok(indexBlocks.every((b) => b.tocSource.switches === "\\r"), JSON.stringify(indexBlocks));
+  const opened = await createWorkspaceHarness();
+  await flushAsyncTurns(10);
+  await pickFile(opened.document, makeFixtureFile("색인.docx", { blocks }));
+  const editor = byId(opened, "doc-editor");
+  const nav = editor.querySelector('nav.eo-doc-toc[data-eo-toc-source^="index:"]');
+  assert.equal(nav.dataset.eoTocSwitches, "\\r");
+  assert.equal(opened.host.__CONSORSOFFICE_DOC_INDEX__.indexOptionsOf(nav).type, "runin");
+  const updated = opened.host.__CONSORSOFFICE_DOC_INDEX__.updateIndexes(editor);
+  assert.equal(updated.count, 1);
+  assert.equal(editor.querySelector('nav.eo-doc-toc[data-eo-toc-source^="index:"]').dataset.eoTocSwitches, "\\r");
+  const switched = api.applyIndex(h.editor, { columns: 2, rightAlign: true, type: "indented" }, { old: runin.nav });
+  assert.equal(switched.nav.dataset.eoTocSwitches, undefined, "switching back to indented removes the run-in switch");
+});
+
+test("damaged index entries and marks are refused or kept whole instead of losing text", async () => {
+  const h = await createRunHarness([p("가")]);
+  const api = h.host.__CONSORSOFFICE_DOC_INDEX__;
+  const gen = h.host.__CONSORSOFFICE_DOC_GEN_LIST__;
+  assert.equal(api.markCode("가\u0000나", "").error, "사용할 수 없는 문자가 있습니다");
+  assert.equal(api.markCode("가", "", { xref: "\u0001" }).error, "사용할 수 없는 문자가 있습니다");
+  assert.equal(api.markCode(["가"], "").error, "주 항목을 입력하세요");
+  assert.equal(api.markCode("가", "", { xref: ["x"] }).code, 'XE "가"');
+  assert.equal(gen.markText('XE "가\u0000나"'), null);
+  assert.equal(gen.markText('XE "가"\t\\b'), null);
+  assert.equal(gen.markText(['XE "가"']), null);
+  const doubleColon = h.document.createElement("span");
+  doubleColon.dataset.eoFieldCode = 'XE "주:하위:더"';
+  h.editor.firstChild.appendChild(doubleColon);
+  const marks = api.collectMarks(h.editor).marks;
+  assert.deepEqual(marks.map((m) => [m.main, m.sub]), [["주", "하위:더"]], "the text after the first colon stays whole");
+  h.editor.replaceChildren();
+  assert.deepEqual(api.applyIndex(h.editor, { columns: 1, rightAlign: true }), { error: "색인 항목 없음" });
+  assert.deepEqual(api.applyIndex(null, { columns: 1, rightAlign: true }), { error: "색인 항목 없음" });
+  assert.deepEqual(api.updateIndexes(null), { count: 0, error: "색인 없음" });
+  const figures = h.host.__CONSORSOFFICE_DOC_FIGURES__;
+  assert.deepEqual(figures.applyList(null, "그림", { pages: true }), { error: "캡션 없음" });
+  assert.deepEqual(figures.applyList(h.editor, ["그림"], { pages: true }), { error: "캡션 없음" });
+  assert.deepEqual(figures.updateLists(null), { count: 0, error: "그림 목차 없음" });
 });

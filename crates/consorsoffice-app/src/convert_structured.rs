@@ -18,10 +18,10 @@ use consorsoffice_formats::{
     letter_spacing, normalize_hex_color, safe_link_target, CharAdvanced, ConsorsOfficeError,
     ImageBudget, OdsUnpacked, OpenType, PdfWriteOptions, RichAlignment, RichBlock, RichColumns,
     RichDocument, RichField, RichListKind, RichListNumber, RichPageFrame, RichParagraph, RichRun,
-    RichScript, RichSlideDeck, RichToc, SheetStyling, SlidePdfOptions, StrictJsonValue, TextFx,
-    MAX_KERNING_HALF_PT, MAX_LETTER_SPACING_TWIPS, MAX_PACKED_FX, MAX_PACKED_OPEN_TYPE,
-    MAX_PAGE_FRAME_PARAGRAPHS, MAX_PARA_SPACING_TWIPS, MAX_POSITION_HALF_PT, MAX_SCALE_PERCENT,
-    MAX_TOC_PAGE,
+    RichScript, RichSlideDeck, RichToc, RichTocSource, SheetStyling, SlidePdfOptions,
+    StrictJsonValue, TextFx, MAX_KERNING_HALF_PT, MAX_LETTER_SPACING_TWIPS, MAX_PACKED_FX,
+    MAX_PACKED_OPEN_TYPE, MAX_PAGE_FRAME_PARAGRAPHS, MAX_PARA_SPACING_TWIPS, MAX_POSITION_HALF_PT,
+    MAX_SCALE_PERCENT, MAX_TOC_PAGE,
 };
 
 #[path = "convert_structured_bibliography.rs"]
@@ -513,7 +513,13 @@ fn parse_paragraph(
             v.as_u64()
                 .and_then(|n| u32::try_from(n).ok())
                 .filter(|n| (1..=MAX_TOC_PAGE).contains(n))
-                .filter(|_| matches!(toc, Some(RichToc::Entry(_))))
+                .filter(|_| {
+                    matches!(toc, Some(RichToc::Entry(_)))
+                        && !matches!(
+                            toc_source.as_deref(),
+                            Some(RichTocSource::Index { .. } | RichTocSource::Bibliography { .. })
+                        )
+                })
                 .ok_or_else(|| {
                     invalid("구조화 저장: 'tocPage'는 목차 항목의 1~9999999 정수여야 합니다.")
                 })?,

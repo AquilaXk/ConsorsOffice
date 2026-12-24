@@ -26,23 +26,30 @@
   const MSG_NO_TOC = "목차 없음";
   const MSG_NO_EDITOR = "삽입 위치 없음";
 
+  const numericLevel = (value) => {
+    if (typeof value === "number") return value;
+    if (typeof value === "string" && value.trim() !== "") return Number(value);
+    return NaN;
+  };
   const normalizeLevels = (value) => {
-    const n = Number(value);
+    const n = numericLevel(value);
     return DISPLAY_LEVELS.includes(n) ? n : DEFAULT_LEVELS;
   };
   const normalizeScope = (value) => (TOC_SCOPES.includes(value) ? value : "document");
   function normalizeLevelSet(raw, maxLevel) {
     if (Array.isArray(raw) && raw.length > 0) {
-      const set = new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6));
+      const set = new Set(raw.map(numericLevel).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6));
       if (set.size > 0) return set;
     }
     const set = new Set();
-    for (let i = 1; i <= maxLevel; i += 1) set.add(i);
+    const limit = Number.isInteger(maxLevel) ? Math.max(0, Math.min(6, maxLevel)) : DEFAULT_LEVELS;
+    for (let i = 1; i <= limit; i += 1) set.add(i);
     return set;
   }
 
   const levelOf = (heading) => Number(String(heading.tagName).slice(1));
   const insideToc = (el) => Boolean(el.closest?.(TOC_SELECTOR));
+  const outsideBody = (el) => Boolean(el.closest?.("[data-eo-notes], [data-eo-comments], [data-eo-hf], nav.eo-doc-toc"));
   const entryTitle = (el) => String(el.textContent || "").replaceAll(/\s+/g, " ").trim();
 
   function topBlockOf(root, node) {
@@ -87,12 +94,13 @@
 
   // The headings matching `levelSet` in document order within `scope`, as `{ el, level, text }`, or `{ error }`.
   function collectHeadings(root, maxLevel, scope = "document", anchor = null, levelSet = null) {
+    if (!root || typeof root.querySelectorAll !== "function") return { error: MSG_NO_HEADINGS };
     const allowed = normalizeLevelSet(levelSet ? Array.from(levelSet) : null, maxLevel);
     const kind = normalizeScope(scope);
     const candidates = kind === "document"
       ? Array.from(root.querySelectorAll(HEADING_SELECTOR))
       : scopedBlocks(root, kind, anchor).flatMap((blk) => {
-          if (!blk || insideToc(blk)) return [];
+          if (!blk || insideToc(blk) || outsideBody(blk)) return [];
           const matched = /^H[1-6]$/.test(String(blk.tagName || "")) ? [blk] : [];
           const nested = typeof blk.querySelectorAll === "function" ? Array.from(blk.querySelectorAll(HEADING_SELECTOR)) : [];
           return matched.concat(nested);
@@ -101,7 +109,7 @@
     for (const el of candidates) {
       const level = levelOf(el);
       const text = entryTitle(el);
-      if (!allowed.has(level) || text === "" || insideToc(el)) continue;
+      if (!allowed.has(level) || text === "" || outsideBody(el)) continue;
       if (found.length >= MAX_HEADINGS) return { error: MSG_TOO_MANY };
       if (text.length > MAX_TITLE_CHARS) return { error: MSG_TITLE_LONG };
       found.push({ el, level, text });
@@ -221,7 +229,7 @@
     return nav;
   }
 
-  const existingToc = (root) => root.querySelector(TOC_SELECTOR);
+  const existingToc = (root) => (root && typeof root.querySelector === "function" ? root.querySelector(TOC_SELECTOR) : null);
   const titleOf = (nav) => {
     const titleP = nav.querySelector('p[data-eo-toc="0"]');
     return (titleP && entryTitle(titleP)) || DEFAULT_TITLE;
@@ -238,12 +246,13 @@
   // The page options of a block: the ones it was made with, else what its entries show (a file opened from
   // disk keeps no setting).
   function optionsOf(nav) {
+    if (!nav || !nav.dataset) return { pages: false, dots: true, scope: "document", includeLevels: null };
     const shown = nav.querySelector("p[data-eo-toc-page]");
     const pages = nav.dataset.tocPages === undefined ? Boolean(shown) : nav.dataset.tocPages === "true";
     const dots = nav.dataset.tocDots === undefined ? shown?.dataset.eoTocDots !== "false" : nav.dataset.tocDots === "true";
     const scope = normalizeScope(nav.dataset.tocScope || "document");
     const includeLevels = nav.dataset.tocLevelSet
-      ? nav.dataset.tocLevelSet.split(",").map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6)
+      ? nav.dataset.tocLevelSet.split(",").map(numericLevel).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6)
       : null;
     return { pages, dots, scope, includeLevels: includeLevels?.length ? includeLevels : null };
   }
@@ -258,16 +267,19 @@
   // Builds the block for headings matching `levels`/`scope`/`includeLevels` and puts it in place of `targetToc`
   // (or existing document TOC when `scope === "document"` and `replaceExisting !== false`), else before the caret block.
   function applyToc(root, levels, range = null, pageOptions = {}) {
+    if (!root) return { changed: false, error: MSG_NO_EDITOR };
+    const input = pageOptions && typeof pageOptions === "object" ? pageOptions : {};
+    const includeLevels = Array.isArray(input.includeLevels)
+      ? Array.from(new Set(input.includeLevels.map(numericLevel).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6))).sort((a, b) => a - b)
+      : [];
     const options = {
-      pages: pageOptions.pages === true,
-      dots: pageOptions.dots !== false,
-      scope: normalizeScope(pageOptions.scope || "document"),
-      includeLevels: Array.isArray(pageOptions.includeLevels) && pageOptions.includeLevels.length > 0
-        ? pageOptions.includeLevels.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6)
-        : null,
+      pages: input.pages === true,
+      dots: input.dots !== false,
+      scope: normalizeScope(input.scope || "document"),
+      includeLevels: includeLevels.length > 0 ? includeLevels : null,
     };
     const shown = normalizeLevels(levels);
-    const old = pageOptions.targetToc || (options.scope === "document" && pageOptions.replaceExisting !== false ? existingToc(root) : null);
+    const old = input.targetToc || (options.scope === "document" && input.replaceExisting !== false ? existingToc(root) : null);
     const anchor = old || topBlockOf(root, range?.startContainer ?? null) || root.firstChild;
     const collected = collectHeadings(root, shown, options.scope, anchor, options.includeLevels);
     if (collected.error) return { changed: false, error: collected.error };
@@ -289,16 +301,20 @@
 
   // Rebuilds the block that is in the document with its own levels and scope.
   function updateToc(root, targetToc = null) {
+    if (!root) return { changed: false, error: MSG_NO_EDITOR };
     const old = targetToc || existingToc(root);
     return old ? applyToc(root, levelsOf(old), null, { ...optionsOf(old), targetToc: old }) : { changed: false, error: MSG_NO_TOC };
   }
 
   // Re-measures only the page numbers of the existing block, keeping its entries and settings.
   function refreshTocPages(root, targetToc = null) {
+    if (!root) return { changed: false, error: MSG_NO_EDITOR };
     const toc = targetToc || existingToc(root);
     if (!toc) return { changed: false, error: MSG_NO_TOC };
     const entries = Array.from(toc.querySelectorAll("p[data-eo-toc]")).slice(1);
-    const dots = optionsOf(toc).dots;
+    const blockOptions = optionsOf(toc);
+    if (!blockOptions.pages) return { changed: false, count: entries.length };
+    const dots = blockOptions.dots;
     const pages = pageMap();
     if (!pages) return { changed: false, count: entries.length };
     let changed = 0;
@@ -316,6 +332,7 @@
   // The heading an entry points at: by the link's id, else (an entry read from a file) the heading of the
   // same level and text that comes as often before it as the entry's twins do.
   function headingFor(root, entry) {
+    if (!root || !entry) return null;
     const id = String(entry.querySelector("a")?.getAttribute("href") || "").slice(1);
     const all = Array.from(root.querySelectorAll(HEADING_SELECTOR));
     if (id) {
@@ -325,7 +342,7 @@
     const level = Number(entry.dataset.eoToc);
     const text = entryTitle(entry);
     let ordinal = 0;
-    for (const p of entry.parentNode.querySelectorAll("p[data-eo-toc]")) {
+    for (const p of entry.parentNode?.querySelectorAll?.("p[data-eo-toc]") || []) {
       if (p === entry) break;
       if (Number(p.dataset.eoToc) === level && entryTitle(p) === text) ordinal += 1;
     }
@@ -458,8 +475,9 @@
 
     // An entry of a table of figures: the caption its link names (`eo-h-<number>`).
     function goToCaption(entry) {
+      const editor = byId("doc-editor");
       const id = LINK_TARGET_RE.exec(String(entry.querySelector("a")?.getAttribute("href") || ""))?.[1];
-      const target = id ? Array.from(byId("doc-editor").querySelectorAll("[id^='eo-h-']")).find((el) => el.id === id) : null;
+      const target = id && editor ? Array.from(editor.querySelectorAll("[id^='eo-h-']")).find((el) => el.id === id) : null;
       target?.scrollIntoView?.({ block: "start" });
       return Boolean(target);
     }

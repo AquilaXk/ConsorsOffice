@@ -194,6 +194,7 @@
       if (curMod === "SHEET" && mod !== "SHEET") {
         host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__?.onLeaveModule?.();
         sheetController.hideDataValidationWidgets?.();
+        host.__CONSORSOFFICE_SHEET_PAGE_UI__?.onSheetSwitch?.();
       }
       if (!skipTabBufferSync && curMod === "SHEET" && mod !== "SHEET") {
         await sheetController.flushFocusedSheetCellBeforeSwitch();

@@ -974,6 +974,7 @@
       bind,
       closeMenu,
       refreshSheetChrome,
+      onSheetSwitch: () => pageUi.onSheetSwitch?.(),
       syncLayers,
       refreshTrace: () => traceUi?.refresh?.(),
       onCellsEvaluated: (options) => dataTableUi?.autoRecalculate?.(options)?.catch?.(() => false),

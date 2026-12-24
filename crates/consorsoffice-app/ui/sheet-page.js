@@ -42,8 +42,10 @@
 
   // `A1:D10, F15` as normalised range texts, or null when one is not a range or there are too many.
   function parseRanges(text) {
+    if (text === undefined || text === null) return [];
+    if (typeof text !== "string") return null;
     const out = [];
-    for (const token of String(text ?? "").split(/[\s,;]+/).filter(Boolean)) {
+    for (const token of text.split(/[\s,;]+/).filter(Boolean)) {
       const [a, b = a, extra] = token.replaceAll("$", "").split(":");
       const p = refs().parseRef(a);
       const q = refs().parseRef(b);
@@ -58,7 +60,9 @@
 
   // `1:2` or `3` as `[first, last]` (1-based) within `limit` lines and `max` of them, `[]` for empty text, null when wrong.
   function parseLines(text, kind) {
-    const value = String(text ?? "").trim().replaceAll("$", "");
+    if (text === undefined || text === null) return [];
+    if (typeof text !== "string") return null;
+    const value = text.trim().replaceAll("$", "");
     if (value === "") return [];
     const [a, b = a, extra] = value.split(":");
     const toIndex = (part) => {
@@ -74,13 +78,19 @@
 
   const linesText = (run, kind) => {
     if (!Array.isArray(run) || run.length !== 2) return "";
+    const limit = kind === "row" ? MAX_ROW : MAX_COL;
+    const valid = (n) => Number.isInteger(n) && n >= 1 && n <= limit;
+    if (!valid(run[0]) || !valid(run[1]) || run[0] > run[1]) return "";
     const name = (n) => (kind === "row" ? String(n) : refs().colName(n));
     return run[0] === run[1] ? name(run[0]) : name(run[0]) + ":" + name(run[1]);
   };
 
   // ---- the setup as the dialog's fields -----------------------------------------------------------
 
-  const marginsOf = (page) => ({ ...NORMAL_MARGINS, ...(page?.margins ?? {}) });
+  const marginsOf = (page) => ({
+    ...NORMAL_MARGINS,
+    ...(page?.margins && typeof page.margins === "object" ? page.margins : {}),
+  });
 
   const HF_SIDES = ["left", "center", "right"];
   const HF_PRESETS = new Set(["none", "page", "pageTotal", "date", "time", "fileName", "sheetName", "custom"]);
@@ -127,8 +137,9 @@
   // The fields of a setup as the dialog shows them (millimetres, text).
   function toFields(page) {
     const m = marginsOf(page);
-    const scale = page?.scale ?? { percent: 100 };
+    const scale = page?.scale && typeof page.scale === "object" ? page.scale : { percent: 100 };
     const hf = hfFromPage(page);
+    const areas = Array.isArray(page?.printArea) ? page.printArea.filter((text) => typeof text === "string") : [];
     return {
       paper: page?.paper === undefined ? DEFAULT_PAPER : page.paper,
       landscape: page?.landscape === true,
@@ -139,7 +150,7 @@
       fitHeight: scale.fitHeight ?? 1,
       centerH: page?.centerH === true,
       centerV: page?.centerV === true,
-      area: (page?.printArea ?? []).join(", "),
+      area: areas.join(", "),
       rows: linesText(page?.titleRows, "row"),
       cols: linesText(page?.titleCols, "col"),
       grid: page?.grid === true,
@@ -161,52 +172,54 @@
   // The setup of the fields, or `{ error }` for the first one that is wrong. A margin left as shown keeps its exact
   // thousandths of an inch (`original`), so pressing 확인 does not round a file's margins to a tenth of a millimetre.
   function fromFields(fields, original) {
-    const area = parseRanges(fields.area);
+    const input = fields && typeof fields === "object" ? fields : {};
+    const area = parseRanges(input.area);
     if (area === null) return { error: MSG_AREA };
-    const rows = parseLines(fields.rows, "row");
+    const rows = parseLines(input.rows, "row");
     if (rows === null) return { error: MSG_ROWS };
-    const cols = parseLines(fields.cols, "col");
+    const cols = parseLines(input.cols, "col");
     if (cols === null) return { error: MSG_COLS };
     const page = {};
-    if (fields.landscape) page.landscape = true;
-    if (Number(fields.paper) > 0) page.paper = Number(fields.paper);
+    if (input.landscape) page.landscape = true;
+    if (Number(input.paper) > 0) page.paper = Number(input.paper);
     const shown = toFields(original).margins;
     const exact = marginsOf(original);
+    const marginsInput = input.margins && typeof input.margins === "object" ? input.margins : {};
     const margins = {};
     for (const key of MARGIN_KEYS) {
-      const mm = Number(fields.margins[key]);
+      const mm = Number(marginsInput[key]);
       if (!Number.isFinite(mm) || mm < 0 || mmToMils(mm) > MAX_MARGIN_MILS) return { error: MSG_MARGIN };
       margins[key] = mm === shown[key] ? exact[key] : mmToMils(mm);
     }
     if (original?.margins || MARGIN_KEYS.some((key) => margins[key] !== NORMAL_MARGINS[key])) page.margins = margins;
-    if (fields.fit) {
-      const [width, height] = [Number(fields.fitWidth), Number(fields.fitHeight)];
+    if (input.fit) {
+      const [width, height] = [Number(input.fitWidth), Number(input.fitHeight)];
       if (![width, height].every((n) => Number.isInteger(n) && n >= 0 && n <= MAX_FIT_PAGES)) return { error: MSG_FIT };
       page.scale = { fitWidth: width, fitHeight: height };
     } else {
-      const percent = Number(fields.percent);
+      const percent = Number(input.percent);
       if (!Number.isInteger(percent) || percent < MIN_PERCENT || percent > MAX_PERCENT) return { error: MSG_SCALE };
       if (percent !== 100) page.scale = { percent };
     }
-    for (const [key, on] of [["centerH", fields.centerH], ["centerV", fields.centerV], ["grid", fields.grid], ["headings", fields.headings]]) {
+    for (const [key, on] of [["centerH", input.centerH], ["centerV", input.centerV], ["grid", input.grid], ["headings", input.headings]]) {
       if (on) page[key] = true;
     }
     if (area.length > 0) page.printArea = area;
     if (rows.length === 2) page.titleRows = rows;
     if (cols.length === 2) page.titleCols = cols;
-    if (fields.blackWhite) page.blackWhite = true;
-    if (fields.simplePrint) page.simplePrint = true;
-    if (fields.memo && fields.memo !== "none") page.memo = fields.memo;
-    if (fields.cellError && fields.cellError !== "none") page.cellError = fields.cellError;
-    if (fields.pageOrder === "overThenDown") page.pageOrder = "overThenDown";
-    const header = readHfSide(fields.header);
-    const footer = readHfSide(fields.footer);
+    if (input.blackWhite) page.blackWhite = true;
+    if (input.simplePrint) page.simplePrint = true;
+    if (input.memo && input.memo !== "none") page.memo = input.memo;
+    if (input.cellError && input.cellError !== "none") page.cellError = input.cellError;
+    if (input.pageOrder === "overThenDown") page.pageOrder = "overThenDown";
+    const header = readHfSide(input.header);
+    const footer = readHfSide(input.footer);
     if (!header || !footer) return { error: MSG_HF };
     const hf = {};
-    if (fields.hfFirst === true) hf.firstPageDifferent = true;
-    if (fields.hfOddEven === true) hf.oddEvenDifferent = true;
-    const headerPreset = HF_PRESETS.has(fields.headerPreset) ? fields.headerPreset : "none";
-    const footerPreset = HF_PRESETS.has(fields.footerPreset) ? fields.footerPreset : "none";
+    if (input.hfFirst === true) hf.firstPageDifferent = true;
+    if (input.hfOddEven === true) hf.oddEvenDifferent = true;
+    const headerPreset = HF_PRESETS.has(input.headerPreset) ? input.headerPreset : "none";
+    const footerPreset = HF_PRESETS.has(input.footerPreset) ? input.footerPreset : "none";
     if (headerPreset !== "none") hf.headerPreset = headerPreset;
     if (footerPreset !== "none") hf.footerPreset = footerPreset;
     if (headerPreset === "custom" && hfHasText(header)) hf.header = header;
@@ -222,11 +235,15 @@
   // The print area as 1-based rectangles `{ r1, c1, r2, c2 }`.
   function areaBoxes(page) {
     const out = [];
-    for (const text of page?.printArea ?? []) {
-      const [a, b = a] = text.split(":");
+    if (!page || typeof page !== "object") return out;
+    const list = Array.isArray(page.printArea) ? page.printArea : [];
+    for (const text of list) {
+      if (typeof text !== "string") continue;
+      const [a, b = a, extra] = text.replaceAll("$", "").split(":");
+      if (extra !== undefined) continue;
       const p = refs().parseRef(a);
       const q = refs().parseRef(b);
-      if (p && q) out.push({ r1: p.row, c1: p.col, r2: q.row, c2: q.col });
+      if (p && q) out.push({ r1: Math.min(p.row, q.row), c1: Math.min(p.col, q.col), r2: Math.max(p.row, q.row), c2: Math.max(p.col, q.col) });
     }
     return out;
   }
@@ -245,6 +262,7 @@
     const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     const byId = (id) => document.getElementById(id);
     let original = null;
+    let openedSheet = null;
     const hfEditing = { header: false, footer: false };
 
     const pad2 = (n) => String(n).padStart(2, "0");
@@ -410,7 +428,8 @@
     }
 
     function open() {
-      original = layoutApi.pageOf(getActiveSheetName());
+      openedSheet = getActiveSheetName();
+      original = layoutApi.pageOf(openedSheet);
       populate(original);
       kit.note("sp-status", "");
       showPane("paper");
@@ -419,28 +438,50 @@
       return true;
     }
 
+    // A sheet switch closes the dialog: what it shows belongs to the sheet it was opened on.
+    function onSheetSwitch() {
+      if (byId("sheet-page-dialog")?.open) kit.closeDialog("sheet-page-dialog");
+      openedSheet = null;
+      original = null;
+    }
+
+    const onOpenedSheet = () => openedSheet !== null && getActiveSheetName() === openedSheet;
+    function staleSheet() {
+      if (onOpenedSheet()) return false;
+      kit.closeDialog("sheet-page-dialog");
+      openedSheet = null;
+      original = null;
+      return true;
+    }
+
     // 확인: a field that is wrong keeps the dialog open with the reason; else the setup is the sheet's, as one undo step.
     function apply() {
+      if (staleSheet()) return Promise.resolve(false);
       const result = fromFields(readFields(), original);
       if (result.error) {
         kit.note("sp-status", result.error);
         return Promise.resolve(false);
       }
+      const sheet = openedSheet;
       kit.closeDialog("sheet-page-dialog");
       return step((name) => {
+        if (name !== sheet) return null;
         layoutApi.setPage(name, result.page);
         return "페이지 설정 적용";
       });
     }
 
     function printFromDialog() {
+      if (staleSheet()) return Promise.resolve(false);
       const result = fromFields(readFields(), original);
       if (result.error) {
         kit.note("sp-status", result.error);
         return Promise.resolve(false);
       }
+      const sheet = openedSheet;
       kit.closeDialog("sheet-page-dialog");
       const applied = step((name) => {
+        if (name !== sheet) return null;
         layoutApi.setPage(name, result.page);
         return "페이지 설정 적용";
       });
@@ -619,7 +660,7 @@
       "break-remove": removePageBreak,
       "break-reset": resetPageBreaks,
     };
-    return { actions, open, apply, bind, setPrintArea, clearPrintArea, setScale };
+    return { actions, open, apply, bind, onSheetSwitch, setPrintArea, clearPrintArea, setScale };
   }
 
   host.__CONSORSOFFICE_SHEET_PAGE_CORE__ = { PAPERS, NORMAL_MARGINS, MARGIN_KEYS, milsToMm, mmToMils, parseRanges, parseLines, linesText, toFields, fromFields, hfFromPage, areaBoxes, paperMm, MAX_HF_CHARS, MAX_FIT_PAGES, MAX_PERCENT, MIN_PERCENT };

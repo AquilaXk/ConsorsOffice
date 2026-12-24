@@ -242,33 +242,55 @@ fn range_tail(text: &str) -> &str {
     at.map_or(text, |i| &text[i + 1..])
 }
 
+/// One range token `Sheet1.A1:Sheet1.B2` (exactly one colon outside quotes) as its box.
+fn parse_print_range(token: &str) -> Option<CellBox> {
+    let token = token.trim();
+    if token.is_empty() {
+        return None;
+    }
+    let mut quoted = false;
+    let mut colon = None;
+    for (i, c) in token.char_indices() {
+        match c {
+            '\'' => quoted = !quoted,
+            ':' if !quoted => {
+                if colon.is_some() {
+                    return None;
+                }
+                colon = Some(i);
+            }
+            _ => {}
+        }
+    }
+    let (a, b) = match colon {
+        Some(at) => (&token[..at], &token[at + 1..]),
+        None => (token, token),
+    };
+    let (a, b) = (range_tail(a), range_tail(b));
+    CellBox::parse(&format!("{a}:{b}"))
+}
+
 fn parse_print_ranges(text: &str) -> Vec<CellBox> {
     let mut out = Vec::new();
     let (mut start, mut quoted) = (0, false);
-    let mut push = |token: &str| {
-        let token = token.trim();
-        if token.is_empty() {
-            return;
-        }
-        let (a, b) = token
-            .split_once(':')
-            .map_or((token, token), |(a, b)| (a, b));
-        let (a, b) = (range_tail(a), range_tail(b));
-        if let Some(r) = CellBox::parse(&format!("{a}:{b}")) {
-            out.push(r);
-        }
-    };
     for (i, c) in text.char_indices() {
         match c {
             '\'' => quoted = !quoted,
             ' ' if !quoted => {
-                push(&text[start..i]);
+                if let Some(r) = parse_print_range(&text[start..i]) {
+                    out.push(r);
+                    if out.len() > MAX_PRINT_RANGES {
+                        return out;
+                    }
+                }
                 start = i + 1;
             }
             _ => {}
         }
     }
-    push(&text[start..]);
+    if let Some(r) = parse_print_range(&text[start..]) {
+        out.push(r);
+    }
     out
 }
 
@@ -377,8 +399,15 @@ fn count_lines(fragment: &str, tag: &str, repeat: &str) -> u64 {
 }
 
 /// The rows or columns a table repeats on every page (`table:table-header-rows` or `table:table-header-columns`) as a
-/// zero-based inclusive run; `None` without one or over `max` lines.
-fn header_run(inner: &str, wrapper: &str, tag: &str, repeat: &str, max: u32) -> Option<(u32, u32)> {
+/// zero-based inclusive run inside a sheet of `limit` lines; `None` without one, over `max` lines or past the sheet.
+fn header_run(
+    inner: &str,
+    wrapper: &str,
+    tag: &str,
+    repeat: &str,
+    max: u32,
+    limit: u32,
+) -> Option<(u32, u32)> {
     let open = format!("<{wrapper}>");
     let at = inner.find(&open)?;
     let body_start = at + open.len();
@@ -393,7 +422,7 @@ fn header_run(inner: &str, wrapper: &str, tag: &str, repeat: &str, max: u32) -> 
         .checked_add(within)?
         .checked_sub(1)
         .and_then(|end| u32::try_from(end).ok())?;
-    Some((first, last))
+    (last < limit).then_some((first, last))
 }
 
 /// The wrappers that write `title` lines at the start of a table (`None` for a run that starts later).
@@ -467,6 +496,7 @@ pub(crate) fn read_pages(
             "<table:table-row",
             "table:number-rows-repeated",
             MAX_TITLE_ROWS,
+            crate::OdfCodec::MAX_ROWS + 1,
         );
         styling.page.title_cols = header_run(
             inner,
@@ -474,6 +504,7 @@ pub(crate) fn read_pages(
             "<table:table-column",
             "table:number-columns-repeated",
             MAX_TITLE_COLS,
+            crate::OdfCodec::MAX_COLS + 1,
         );
         if let Some(ranges) = extract_attr_from_fragment(attrs, "table:print-ranges") {
             let boxes = parse_print_ranges(&XmlSanitizer::unescape(ranges));
@@ -589,6 +620,7 @@ mod tests {
                 "table:table-header-rows",
                 "<table:table-row",
                 "table:number-rows-repeated",
+                u32::MAX,
                 u32::MAX
             ),
             None

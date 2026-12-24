@@ -406,6 +406,13 @@ fn hostile_ods_values_are_left_out() {
         1,
         "a range of another sheet reads by its cells, junk is dropped"
     );
+    // more than one colon outside quotes is not a range and must not swallow the middle sheet prefix
+    let chained = part(&bytes, "content.xml").replace("<table:table table:name=\"Sheet1\"", "<table:table table:print-ranges=\"Sheet1.A1:Sheet1.B2:Sheet1.C3 Sheet1.D4:Sheet1.D5\" table:name=\"Sheet1\"");
+    assert_eq!(
+        read_ods(&replace_part(&bytes, "content.xml", &chained))[0].print_area,
+        vec![CellBox::parse("D4:D5").unwrap()],
+        "a double-colon token is dropped and the valid token is kept"
+    );
 }
 
 #[test]
@@ -488,5 +495,28 @@ fn repeated_lines_that_start_later_are_read_from_a_file_and_over_the_bounds_are_
             .title_rows,
         None,
         "a row group is not a header"
+    );
+    // header lines placed after a repeated run that already reaches the last row or column are outside the sheet
+    let past_rows = with(
+        "<table:table-row table:number-rows-repeated=\"1048576\"/><table:table-header-rows><table:table-row/></table:table-header-rows>",
+        "",
+    );
+    assert_eq!(
+        read_ods(&replace_part(&bytes, "content.xml", &past_rows))
+            .remove(0)
+            .title_rows,
+        None,
+        "repeated rows cannot start past the last row"
+    );
+    let past_cols = with(
+        "",
+        "<table:table-column table:number-columns-repeated=\"16384\"/><table:table-header-columns><table:table-column/></table:table-header-columns>",
+    );
+    assert_eq!(
+        read_ods(&replace_part(&bytes, "content.xml", &past_cols))
+            .remove(0)
+            .title_cols,
+        None,
+        "repeated columns cannot start past the last column"
     );
 }

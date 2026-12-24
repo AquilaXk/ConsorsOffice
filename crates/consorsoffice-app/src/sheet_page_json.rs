@@ -22,6 +22,12 @@ fn bad(what: &str) -> ConsorsOfficeError {
     ConsorsOfficeError::InvalidArgument(format!("페이지 설정 JSON이 올바르지 않습니다: {what}"))
 }
 
+fn bounds_error() -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(
+        "페이지 설정 값(배율·여백·인쇄 영역·반복 행열)이 한도를 초과했습니다.".into(),
+    )
+}
+
 type Obj<'a> = &'a [(String, StrictJsonValue)];
 
 fn field<'a>(obj: Obj<'a>, key: &str) -> Option<&'a StrictJsonValue> {
@@ -173,9 +179,7 @@ pub(crate) fn parse_page(
         page.col_breaks = parse_breaks(v, COLS, "colBreaks")?;
     }
     if !page.within_bounds(ROWS, COLS) {
-        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-            "페이지 설정 값(배율·여백·인쇄 영역·반복 행열)이 한도를 초과했습니다.".into(),
-        ));
+        return Err(bounds_error());
     }
     styling.page = page;
     Ok(())
@@ -259,10 +263,12 @@ pub(crate) fn moved_page_json(
     parse_page(&holder, &mut styling)?;
     let page = &mut styling.page;
     page.print_area = consorsoffice_sheet::shift_boxes(&page.print_area, edit, false);
+    // A repeated run is one contiguous block: an insertion inside it widens the block, not splits it. A scoped cell
+    // edit leaves it alone, as it leaves whole-line breaks.
     let on_axis = |run: Option<(u32, u32)>, axis| {
         run.and_then(|r| {
-            if edit.axis == axis {
-                consorsoffice_sheet::shift_runs(&[r], edit).first().copied()
+            if edit.axis == axis && edit.cross.is_none() {
+                edit.shift_span(r.0, r.1)
             } else {
                 Some(r)
             }
@@ -292,6 +298,9 @@ pub(crate) fn moved_page_json(
     };
     page.row_breaks = moved(&page.row_breaks, consorsoffice_sheet::Axis::Row, ROWS);
     page.col_breaks = moved(&page.col_breaks, consorsoffice_sheet::Axis::Col, COLS);
+    if !page.within_bounds(ROWS, COLS) {
+        return Err(bounds_error());
+    }
     Ok(page_json(page))
 }
 
@@ -484,6 +493,40 @@ mod tests {
         assert_eq!(
             moved(Axis::Col, EditKind::Insert, 0, 1),
             r#"{"landscape":true,"printArea":["C2:E10"],"titleRows":[1,2],"titleCols":[3,4]}"#
+        );
+        // rows inserted inside the repeated rows widen them instead of dropping the tail of the block
+        let wide = StrictJsonValue::parse(
+            r#"{"titleRows":[1,3],"titleCols":[1,3],"printArea":["A1:C3"]}"#,
+        )
+        .unwrap();
+        let moved_wide = |axis, kind, at, count| {
+            moved_page_json(&wide, &AxisEdit::new(axis, kind, at, count).unwrap()).unwrap()
+        };
+        assert_eq!(
+            moved_wide(Axis::Row, EditKind::Insert, 1, 2),
+            r#"{"printArea":["A1:C5"],"titleRows":[1,5],"titleCols":[1,3]}"#
+        );
+        assert_eq!(
+            moved_wide(Axis::Col, EditKind::Insert, 1, 1),
+            r#"{"printArea":["A1:D3"],"titleRows":[1,3],"titleCols":[1,4]}"#
+        );
+        // a scoped cell edit moves neither the repeated rows nor their columns
+        let scoped = AxisEdit::new(Axis::Row, EditKind::Insert, 1, 1)
+            .unwrap()
+            .with_cols(0, 0)
+            .unwrap();
+        assert_eq!(
+            moved_page_json(&wide, &scoped).unwrap(),
+            r#"{"printArea":["A1:C3"],"titleRows":[1,3],"titleCols":[1,3]}"#
+        );
+        // an insertion that would grow the block past its bound is refused, not written out unreadable
+        let full = StrictJsonValue::parse(r#"{"titleRows":[1,256],"titleCols":[1,64]}"#).unwrap();
+        let over = AxisEdit::new(Axis::Row, EditKind::Insert, 10, 1).unwrap();
+        assert!(moved_page_json(&full, &over).is_err());
+        let shifted = AxisEdit::new(Axis::Row, EditKind::Insert, 0, 1).unwrap();
+        assert_eq!(
+            moved_page_json(&full, &shifted).unwrap(),
+            r#"{"titleRows":[2,257],"titleCols":[1,64]}"#
         );
         let err = read(r#"{"page":{"scale":{"percent":9}}}"#).unwrap_err();
         assert!(err.to_string().contains("페이지 설정"));

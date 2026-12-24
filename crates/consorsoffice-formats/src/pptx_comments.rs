@@ -364,16 +364,27 @@ pub(crate) fn unconsumed_modern_slides(
 /// Returns `true` when the part used the `p188` schema and was consumed.
 /// Identical `(author, text)` mirrors from dual-written files are deduplicated 1-for-1; when `merge_extras`
 /// is true (legacy part was clean), any modern-only comments or replies are appended within limits.
+pub(crate) struct ModernCommentMerge<'a> {
+    pub(crate) entries: &'a HashMap<&'a str, &'a ZipArchiveEntry>,
+    pub(crate) xml_by_path: &'a HashMap<&'a str, &'a str>,
+    pub(crate) path: &'a str,
+    pub(crate) authors: &'a HashMap<String, String>,
+    pub(crate) merge_extras: bool,
+}
+
 pub(crate) fn merge_modern_comments(
-    entries: &HashMap<&str, &ZipArchiveEntry>,
-    xml_by_path: &HashMap<&str, &str>,
-    path: &str,
-    authors: &HashMap<String, String>,
+    merge: &ModernCommentMerge<'_>,
     out: &mut Vec<SlideComment>,
     loss: &mut CommentLoss,
-    merge_extras: bool,
     budget: &mut DecodeBudget,
 ) -> Result<bool, ConsorsOfficeError> {
+    let ModernCommentMerge {
+        entries,
+        xml_by_path,
+        path,
+        authors,
+        merge_extras,
+    } = *merge;
     let mut modern = Vec::new();
     let mut modern_loss = CommentLoss::default();
     if !read_modern_comments(

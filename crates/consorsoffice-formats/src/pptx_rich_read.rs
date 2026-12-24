@@ -171,13 +171,15 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
                 && comment_loss.over_limit == over_limit_before;
             for mp in &modern_comment_paths {
                 if pcom::merge_modern_comments(
-                    &entry_map,
-                    &xml_by_path,
-                    mp,
-                    &modern_authors,
+                    &pcom::ModernCommentMerge {
+                        entries: &entry_map,
+                        xml_by_path: &xml_by_path,
+                        path: mp,
+                        authors: &modern_authors,
+                        merge_extras: legacy_clean,
+                    },
                     &mut comments,
                     &mut comment_loss,
-                    legacy_clean,
                     &mut budget,
                 )? {
                     consumed_modern.insert(mp.clone());

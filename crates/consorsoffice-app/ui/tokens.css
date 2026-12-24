@@ -300,6 +300,7 @@
   --ribbon-btn-min-width: 50px;
   --ribbon-toolbar-btn-min-width: 36px;
   --ribbon-btn-gap: var(--space-1);
+  --ribbon-caret-gap: 2px;
   --ribbon-btn-padding-top: var(--space-2);
   --ribbon-btn-padding-bottom: var(--space-1);
   --ribbon-btn-padding-y: var(--space-1);

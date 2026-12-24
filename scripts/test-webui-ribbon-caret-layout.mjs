@@ -4,6 +4,10 @@ import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { switchModule } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
+import {
+  CHEVRON_RIGHT_PATH, caretGapViolations, enhanceControlGallery, galleryStructureViolations, installControlGallery,
+  menuArrowGeometryViolations,
+} from "./test-support/control-gallery.mjs";
 
 // Ribbon caret separation: one linear chevron glyph at sm 12px in the ribbon and boxes, md 16px in
 // panels and menus, with the three named placement exceptions and the matching icon sizes.
@@ -17,7 +21,7 @@ async function openModule(module) {
   return harness;
 }
 
-test("리본 캐럿 CSS: 공통 선형 쉐브론 마스크와 sm 12px·md 16px 두 토큰만 쓰고 세 위치 예외 밖으로 밀지 않는다", () => {
+test("리본 캐럿 CSS: 공통 선형 쉐브론 마스크·sm 12px·md 16px 토큰과 --ribbon-caret-gap 2px만 쓰고 절대 위치를 두지 않는다", () => {
   const toolbar = readUi("toolbar.css");
   assert.match(toolbar, /viewBox='0 0 24 24'[^"]*M5\.5 9L12 15\.5L18\.5 9/);
   assert.match(toolbar, /center \/ contain no-repeat/);
@@ -34,13 +38,17 @@ test("리본 캐럿 CSS: 공통 선형 쉐브론 마스크와 sm 12px·md 16px �
   }
   assert.equal(/--chevron-linear-|--chevron-(?:down|up|right)-mask\s*:/.test(shell), false, "shell reuses the common W1 masks and defines no duplicate mask");
   assert.match(shell, /\.eo-ribbon-caret \.eo-chevron,\s*\.eo-ribbon-btn-caret \.eo-chevron,[\s\S]*?\.sb-color-arrow \.eo-chevron \{\s*width: var\(--chevron-glyph-sm\);\s*height: var\(--chevron-glyph-sm\);\s*-webkit-mask: var\(--chevron-down-mask\) center \/ contain no-repeat;\s*mask: var\(--chevron-down-mask\) center \/ contain no-repeat;/);
-  assert.match(shell, /\.eo-ribbon-btn-caret,\s*\.eo-ribbon-caret \{ position: absolute; right: var\(--space-1\); bottom: var\(--space-1\); \}/);
-  assert.match(shell, /#eo-ribbon-tab-body \.eo-ribbon-btn > \.eo-ribbon-btn-caret,\s*#eo-ribbon-tab-body \.eo-ribbon-btn > \.eo-ribbon-caret,\s*#app\[data-eo-ribbon-chrome="true"\] \.eo-home-btn > \.eo-ribbon-caret \{[^}]*position: static;[^}]*margin: var\(--space-2\) 0 0;/);
+  assert.match(tokens, /--ribbon-caret-gap:\s*2px;/);
+  assert.equal((tokens.match(/--ribbon-caret-gap\s*:/g) ?? []).length, 1);
+  assert.equal(shell.includes("position: absolute; right: var(--space-1); bottom: var(--space-1)"), false, "ribbon carets are no longer pinned to a corner");
+  assert.match(shell, /\.eo-ribbon-btn > \.eo-ribbon-btn-caret,\s*\.eo-ribbon-btn > \.eo-ribbon-caret,\s*\.eo-home-btn > \.eo-ribbon-caret \{[^}]*position: static;[^}]*align-self: center;[^}]*margin: var\(--ribbon-caret-gap\) 0 0;/);
+  assert.match(shell, /\.eo-ribbon-btn > \.eo-ribbon-btn-icon \+ \.eo-ribbon-btn-label \{ margin-top: var\(--ribbon-btn-gap\); \}/);
+  assert.match(shell, /\.eo-home-btn > \.eo-home-btn-icon \+ \.eo-home-btn-label \{ margin-top: var\(--ribbon-btn-gap\); \}/);
   assert.match(shell, /\.eo-home-icon-btn:has\(> \.eo-ribbon-caret\) \{ flex-direction: row; gap: var\(--space-1\); \}/);
   assert.match(shell, /\.eo-home-sheet-font \.eo-home-format-btn:has\(> \.eo-ribbon-caret\),[\s\S]*?\.eo-home-sheet-icon-btn:has\(> \.eo-ribbon-caret\) \{[^}]*min-width: 27px;[^}]*gap: var\(--space-2\);/);
   assert.match(shell, /\.eo-style-gallery-scroll-bar \{ width: var\(--chevron-glyph-sm\); height: 1px; background: currentColor; \}/);
   assert.equal(shell.includes("eo-home-strip-arrow"), false, "the border triangle is replaced by the shared chevron");
-  assert.equal(/--ribbon-caret|5px 3px|7px 4px|scale\(0\.75\)/.test(shell), false, "no old tuple or scale shrink remains");
+  assert.equal(/--ribbon-caret-(?:size|small-width|small-height|large-width|large-height)|5px 3px|7px 4px|scale\(0\.75\)/.test(shell), false, "no old tuple or scale shrink remains");
 });
 
 test("DOC·PAGES 홈: 색 단추에 겹치는 캐럿을 붙이지 않고 분리 화살표와 아이콘 옆 캐럿만 둔다", async () => {
@@ -134,4 +142,53 @@ test("switchModule로 SHEET와 DOC를 오가도 잘못된 캐럿이 붙지 않�
   switchModule(document, "DOC");
   await flushAsyncTurns(8);
   assert.equal(document.querySelector("#btn-stylebar-textcolor > .eo-ribbon-caret"), null);
+});
+
+test("컨트롤 갤러리는 실제 리본·메뉴 부품을 쓰고 캐럿 간격·하위 메뉴 화살표 검출기가 음성을 잡는다", async () => {
+  const harness = await openModule("DOC");
+  const root = installControlGallery(harness.document);
+  enhanceControlGallery(harness.host, harness.document);
+  assert.deepEqual(galleryStructureViolations(root), []);
+  const ribbon = root.querySelector("#gallery-caret-btn");
+  const home = root.querySelector("#gallery-caret-btn-2");
+  assert.ok(ribbon?.classList.contains("eo-ribbon-btn") && ribbon.querySelector(":scope > .eo-ribbon-btn-caret .eo-chevron"), "actual tall ribbon button");
+  assert.ok(home?.classList.contains("eo-home-btn") && home.querySelector(":scope > .eo-ribbon-caret .eo-chevron"), "actual home ribbon button");
+  const sub = root.querySelector("#gallery-menu .md-sub");
+  assert.equal(sub?.querySelector(":scope > .md-label")?.textContent, "테마");
+  const arrowIcon = sub.querySelector(":scope > .md-arrow")?.querySelector("svg path");
+  assert.equal(arrowIcon?.getAttribute("d"), CHEVRON_RIGHT_PATH);
+  assert.equal(sub.querySelector(":scope > .md-arrow .eo-icon"), sub.querySelector(":scope > .md-arrow")?.querySelector("svg"));
+  const bright = [...sub.querySelectorAll(":scope > .md-sub-panel .md-item")].find((item) => item.querySelector(".md-label")?.textContent === "밝게");
+  assert.equal(bright?.getAttribute("role"), "menuitemradio");
+  assert.equal(bright?.getAttribute("aria-checked"), "true");
+  assert.equal(bright?.classList.contains("md-sub"), false, "밝게 is a theme radio item, not a submenu");
+
+  const brokenRoot = harness.document.createElement("div");
+  brokenRoot.innerHTML = '<div class="md-sub"><span class="md-label">테마</span><div class="md-sub-panel"></div></div><button class="eo-ribbon-btn"><span class="eo-ribbon-btn-label">표</span></button>';
+  assert.deepEqual(galleryStructureViolations(brokenRoot), [
+    "ribbon button: missing icon slot",
+    "ribbon button: missing caret chevron",
+    "테마: missing .md-arrow",
+  ]);
+
+  const goodCaret = [{ id: "표", button: { left: 0, right: 54, bottom: 74 }, label: { cx: 27, bottom: 40 }, caret: { top: 42, bottom: 54, left: 21, right: 33, cx: 27 } }];
+  assert.deepEqual(caretGapViolations(goodCaret, 2), []);
+  assert.deepEqual(caretGapViolations([{ ...goodCaret[0], caret: { ...goodCaret[0].caret, top: 48, cx: 40 } }], 2), [
+    "표: caret gap 8.00px, expected 2px",
+    "표: caret centre 40.00px, label centre 27.00px",
+  ]);
+  const goodArrow = [{ id: "테마", paths: [CHEVRON_RIGHT_PATH], arrow: { width: 16, height: 16, centerY: 20, right: 204 }, sub: { centerY: 20, right: 220, paddingRight: 16 } }];
+  assert.deepEqual(menuArrowGeometryViolations(goodArrow, { slotPx: 16 }), []);
+  assert.deepEqual(
+    menuArrowGeometryViolations(
+      [{ id: "테마", paths: ["M0 0L1 1"], arrow: { width: 12, height: 12, centerY: 22, right: 216 }, sub: { centerY: 20, right: 220, paddingRight: 16 } }],
+      { slotPx: 16 },
+    ),
+    [
+      "테마: arrow path [\"M0 0L1 1\"] is not the common chevron-right",
+      "테마: arrow slot 12.00x12.00px, expected 16x16px",
+      "테마: arrow centre y 22.00px, submenu item centre y 20.00px",
+      "테마: arrow right gap 4.00px, expected padding 16.00px",
+    ],
+  );
 });

@@ -34,16 +34,27 @@ test("caret rules have no negative offsets and no scale shrink", () => {
   assert.deepEqual(violations, []);
 });
 
-test("the three allowed caret placements are the only placed carets", () => {
+test("the ribbon caret sits under its label with the gap token and the menu arrow keeps its fixed slot", () => {
   const shell = styleRules(ui("shell.css"));
   const rules = (file, selector) => styleRules(ui(file)).filter((rule) => rule.selector === selector);
-  const ribbon = rules("shell.css", ".eo-ribbon-btn-caret, .eo-ribbon-caret").find((rule) => prop(rule, "position") === "absolute");
-  assert.ok(ribbon, "ribbon split caret rule");
-  assert.equal(prop(ribbon, "right"), "var(--space-1)");
-  assert.equal(prop(ribbon, "bottom"), "var(--space-1)");
+  const stacked = rules("shell.css", ".eo-ribbon-btn > .eo-ribbon-btn-caret, .eo-ribbon-btn > .eo-ribbon-caret, .eo-home-btn > .eo-ribbon-caret")[0];
+  assert.ok(stacked, "common stacked ribbon caret rule");
+  assert.equal(prop(stacked, "position"), "static");
+  assert.equal(prop(stacked, "align-self"), "center");
+  assert.equal(prop(stacked, "margin"), "var(--ribbon-caret-gap) 0 0");
+  assert.equal(shell.some((rule) => /\.eo-ribbon-(?:btn-)?caret\b/.test(rule.selector) && prop(rule, "position") === "absolute"), false, "no absolute ribbon caret placement");
   const arrow = rules("menu-bar.css", ".md-arrow").at(-1);
   assert.ok(arrow, "menu sub arrow rule");
   assert.equal(prop(arrow, "margin-left"), "auto");
+  assert.equal(prop(arrow, "display"), "inline-flex");
+  assert.equal(prop(arrow, "align-items"), "center");
+  assert.equal(prop(arrow, "justify-content"), "center");
+  assert.equal(prop(arrow, "width"), "var(--chevron-slot)");
+  assert.equal(prop(arrow, "height"), "var(--chevron-slot)");
+  assert.equal(prop(arrow, "padding-left"), "0");
+  const arrowIcon = rules("menu-bar.css", ".md-arrow .eo-icon")[0];
+  assert.equal(prop(arrowIcon, "width"), "var(--chevron-glyph-md)");
+  assert.equal(prop(arrowIcon, "height"), "var(--chevron-glyph-md)");
   const filter = rules("styles.css", ".sheet-grid td.filter-head::before, .sheet-grid td.totals-cell.selected-cell::before")[0];
   assert.ok(filter, "sheet filter cell arrow rule");
   assert.deepEqual(["right", "bottom", "width", "height"].map((name) => [name, prop(filter, name)]), [
@@ -66,8 +77,9 @@ test("chevron sizes come only from the two glyph tokens, and the old ribbon tupl
   const allowedSize = new Set(["var(--chevron-glyph-sm)", "var(--chevron-glyph-md)", "auto", "100%", "0", "inherit"]);
   for (const rule of caretRules()) {
     if (W1_STEPPER.test(rule.selector) || !CHEVRON_SELECTOR.test(rule.selector)) continue;
+    const arrowSlot = /(?:^|,)\s*\.md-arrow\s*$/.test(rule.selector);
     for (const [name, value] of rule.declarations) {
-      if (["width", "height", "min-width", "min-height", "inline-size", "block-size"].includes(name) && !FILTER_BEFORE.test(rule.selector) && !allowedSize.has(value)) {
+      if (["width", "height", "min-width", "min-height", "inline-size", "block-size"].includes(name) && !FILTER_BEFORE.test(rule.selector) && !allowedSize.has(value) && !(arrowSlot && value === "var(--chevron-slot)")) {
         violations.push(`${rule.name} ${rule.selector} ${name}: ${value}`);
       }
       if (["mask-size", "-webkit-mask-size"].includes(name) && !/var\(--chevron-glyph-(?:sm|md)\)/.test(value)) {

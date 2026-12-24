@@ -121,6 +121,7 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
     // nosemgrep: detect-non-literal-regexp name은 시험이 넘기는 CSS 변수 이름 리터럴이다
     assert.match(hwpOverrides, new RegExp(`${name}:\\s*${value};`), `HWP token ${name} ${value}`);
   }
+  assert.match(tokens, /--ribbon-caret-gap:\s*2px;/, "tokens.css --ribbon-caret-gap 2px");
 
   for (const [label, css] of [["toolbar.css", toolbar], ["HWP custom-select.css", hwpSelect]]) {
     assert.equal(declared(css, ".custom-select-trigger", "grid-template-columns"), "minmax(0, 1fr) var(--chevron-slot)", `${label}: chevron slot`);

@@ -85,6 +85,12 @@ test("the control gallery keeps aria-haspopup, aria-expanded and labels on every
   for (const item of menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')) {
     assert.ok((item.textContent || "").trim().length > 0, "every menu item has a label");
   }
+  const submenu = menu.querySelector(".md-sub");
+  assert.ok(submenu, "the theme submenu is in the menu");
+  const subArrow = submenu.querySelector(":scope > .md-arrow");
+  assert.ok(subArrow?.querySelector("svg path"), "the submenu carries the common chevron-right icon");
+  assert.equal(subArrow.querySelector("svg path").getAttribute("d"), "M9 5.5L15.5 12L9 18.5");
+  assert.equal(submenu.querySelector(":scope > .md-sub-panel [role='menuitemradio'][aria-checked='true'] .md-label")?.textContent, "밝게");
 });
 
 test("the recent-documents dialog traps Tab, makes the page inert and hands focus back on close", async () => {

@@ -255,6 +255,7 @@ const REQUIRED_TRACKED_CONTRACTS = [
   ".github/workflows/ci-full.yml",
   ".github/workflows/release.yml",
   ".github/workflows/dependency-audit.yml",
+  ".github/dependabot.yml",
   ".github/workflows/latest-guard.yml",
   ".github/workflows/rhwp-upstream-check.yml",
   ".github/actions/assert-sha/action.yml",

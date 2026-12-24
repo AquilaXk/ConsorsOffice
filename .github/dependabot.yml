@@ -1,0 +1,186 @@
+# Dependency update automation configuration (schema version 2).
+#
+# This file enables version updates only. Security updates are a separate repository security
+# setting: advisories are raised as they are published, outside the schedule below, outside
+# open-pull-requests-limit (security updates have their own fixed limit), and outside the
+# version-update cooldown. No target-branch is set, so labels and commit-message rules also
+# apply to security updates.
+#
+# Every package ecosystem with a tracked lock file has one entry below, and only that ecosystem's
+# minor and patch version updates are grouped into one pull request; major updates stay separate.
+# Do not add ignore or allow rules without a policy decision that records the rationale and an
+# expiry date. No suppression is currently justified, so this file has no ignore/allow block.
+
+version: 2
+
+updates:
+  # Workflow and composite-action pins used by the repository automation.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "Asia/Seoul"
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+      - "ci"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+
+  # Workspace lock file (crates and patched vendored dependencies).
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "03:00"
+      timezone: "Asia/Seoul"
+    open-pull-requests-limit: 5
+    groups:
+      cargo-root-minor-patch:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+      - "chore"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
+  # Fuzz targets keep their own lock file outside the workspace.
+  - package-ecosystem: "cargo"
+    directory: "/fuzz"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "03:00"
+      timezone: "Asia/Seoul"
+    open-pull-requests-limit: 5
+    groups:
+      cargo-fuzz-minor-patch:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+      - "chore"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
+  # Quick Look extension is a separate Cargo workspace with its own lock file.
+  - package-ecosystem: "cargo"
+    directory: "/apps/quicklook/rust"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "03:00"
+      timezone: "Asia/Seoul"
+    open-pull-requests-limit: 5
+    groups:
+      cargo-quicklook-minor-patch:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+      - "chore"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
+  # Editor overlay build.
+  - package-ecosystem: "npm"
+    directory: "/apps/hwp-studio"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+      time: "03:00"
+      timezone: "Asia/Seoul"
+    open-pull-requests-limit: 5
+    groups:
+      npm-hwp-studio-minor-patch:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+      - "chore"
+    commit-message:
+      prefix: "build"
+      prefix-development: "build"
+      include: "scope"
+
+  # Pinned release CLI.
+  - package-ecosystem: "npm"
+    directory: "/scripts/tauri-cli"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+      time: "03:00"
+      timezone: "Asia/Seoul"
+    open-pull-requests-limit: 5
+    groups:
+      npm-tauri-cli-minor-patch:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+      - "chore"
+    commit-message:
+      prefix: "build"
+      prefix-development: "build"
+      include: "scope"
+
+  # Documentation site build.
+  - package-ecosystem: "npm"
+    directory: "/docs-site"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+      time: "03:00"
+      timezone: "Asia/Seoul"
+    open-pull-requests-limit: 5
+    groups:
+      npm-docs-site-minor-patch:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+      - "chore"
+    commit-message:
+      prefix: "build"
+      prefix-development: "build"
+      include: "scope"

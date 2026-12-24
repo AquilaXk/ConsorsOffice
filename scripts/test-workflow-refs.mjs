@@ -1181,3 +1181,177 @@ test("network retry settings cover every workflow with Cargo, npm or pip network
     "nextest download retries transient failures",
   );
 });
+
+test("dependency update automation config covers every tracked lockfile with bounded weekly version updates", () => {
+  const config = readText(path.join(REPO, ".github/dependabot.yml"));
+  assert.match(config, /^version: 2$/m, "dependabot config uses schema version 2");
+  assert.match(config, /# This file enables version updates only\./m, "config states it controls version updates");
+  assert.match(config, /Security updates are a separate repository security/m, "config documents security updates as a separate setting");
+  assert.doesNotMatch(config, /^\s+ignore:/m, "config carries no ignore suppression without a dated policy decision");
+  assert.doesNotMatch(config, /^\s+allow:/m, "config carries no allow restriction without a dated policy decision");
+  assert.doesNotMatch(config, /^\s+target-branch:/m, "default branch keeps labels and commit-message rules on security updates too");
+
+  const lines = config.split("\n");
+  const updatesStart = lines.findIndex((line) => /^updates:\s*$/.test(line));
+  assert.ok(updatesStart >= 0, "config defines top-level updates:");
+  const entries = [];
+  for (let i = updatesStart + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\S/.test(line) && !line.startsWith("#")) {
+      assert.fail(`unexpected top-level dependabot key after updates: ${line}`);
+    }
+    if (/^  - /.test(line)) {
+      entries.push([line.replace(/^  - /, "    ")]);
+    } else if (entries.length > 0) {
+      entries[entries.length - 1].push(line);
+    } else if (line.trim() !== "" && !line.trim().startsWith("#")) {
+      assert.fail(`unexpected dependabot config line before first update entry: ${line}`);
+    }
+  }
+  assert.ok(entries.length >= 4, "config lists every package ecosystem and directory");
+
+  const unquote = (value) => value.replace(/^"(.*)"$/, "$1");
+  const scalar = (blockLines, indent, key) => {
+    const prefix = `${" ".repeat(indent)}${key}:`;
+    const line = blockLines.find((entry) => entry.startsWith(prefix));
+    return line === undefined ? undefined : unquote(line.slice(prefix.length).trim());
+  };
+  const block = (blockLines, indent, key) => {
+    const header = `${" ".repeat(indent)}${key}:`;
+    const index = blockLines.findIndex((line) => line === header);
+    if (index < 0) return null;
+    const out = [];
+    for (let i = index + 1; i < blockLines.length; i += 1) {
+      const line = blockLines[i];
+      if (line.trim() === "" || line.trim().startsWith("#")) continue;
+      if (line.search(/\S/) <= indent) break;
+      out.push(line);
+    }
+    return out;
+  };
+  const list = (blockLines, indent, key) => {
+    if (!blockLines) return null;
+    const header = `${" ".repeat(indent)}${key}:`;
+    const index = blockLines.findIndex((line) => line === header);
+    if (index < 0) return null;
+    const items = [];
+    for (let i = index + 1; i < blockLines.length; i += 1) {
+      const line = blockLines[i];
+      if (line.trim() === "" || line.trim().startsWith("#")) continue;
+      if (line.search(/\S/) <= indent) break;
+      const match = line.match(/^\s+-\s+(.+?)\s*$/);
+      assert.ok(match, `expected a list item under ${key}: ${line}`);
+      items.push(unquote(match[1]));
+    }
+    return items;
+  };
+  const parseGroups = (entry) => {
+    const groupLines = block(entry, 4, "groups");
+    assert.ok(groupLines && groupLines.length > 0, "each update entry defines groups:");
+    const groups = {};
+    let active = null;
+    for (const line of groupLines) {
+      const header = line.match(/^ {6}([a-z][a-z0-9-]*):\s*$/);
+      if (header) {
+        active = header[1];
+        assert.equal(groups[active], undefined, `duplicate group id ${active}`);
+        groups[active] = [];
+      } else {
+        assert.ok(active, `group property before group id: ${line}`);
+        groups[active].push(line);
+      }
+    }
+    return Object.fromEntries(
+      Object.entries(groups).map(([id, groupEntry]) => [
+        id,
+        {
+          appliesTo: scalar(groupEntry, 8, "applies-to"),
+          patterns: list(groupEntry, 8, "patterns"),
+          updateTypes: list(groupEntry, 8, "update-types"),
+        },
+      ]),
+    );
+  };
+
+  const parsed = entries.map((entry) => {
+    const scheduleLines = block(entry, 4, "schedule");
+    const commitLines = block(entry, 4, "commit-message");
+    assert.ok(scheduleLines, "update entry defines schedule:");
+    assert.ok(commitLines, "update entry defines commit-message:");
+    return {
+      ecosystem: scalar(entry, 4, "package-ecosystem"),
+      directory: scalar(entry, 4, "directory"),
+      schedule: {
+        interval: scalar(scheduleLines, 6, "interval"),
+        day: scalar(scheduleLines, 6, "day"),
+        time: scalar(scheduleLines, 6, "time"),
+        timezone: scalar(scheduleLines, 6, "timezone"),
+      },
+      limit: Number(scalar(entry, 4, "open-pull-requests-limit")),
+      groups: parseGroups(entry),
+      labels: list(entry, 4, "labels"),
+      commitMessage: {
+        prefix: scalar(commitLines, 6, "prefix"),
+        prefixDevelopment: scalar(commitLines, 6, "prefix-development"),
+        include: scalar(commitLines, 6, "include"),
+      },
+    };
+  });
+
+  const skippedDirs = new Set([".git", ".worktrees", ".scratch", "node_modules", "target", "third_party"]);
+  const lockDirs = [];
+  const walk = (dir, rel) => {
+    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (item.isDirectory()) {
+        if (skippedDirs.has(item.name)) continue;
+        walk(path.join(dir, item.name), rel ? `${rel}/${item.name}` : item.name);
+      } else if (item.name === "Cargo.lock") {
+        lockDirs.push(`cargo:${rel ? `/${rel}` : "/"}`);
+      } else if (item.name === "package-lock.json") {
+        lockDirs.push(`npm:${rel ? `/${rel}` : "/"}`);
+      }
+    }
+  };
+  walk(REPO, "");
+  const expectedKeys = [...lockDirs, "github-actions:/"].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const actualKeys = parsed.map((entry) => `${entry.ecosystem}:${entry.directory}`);
+  assert.equal(new Set(actualKeys).size, actualKeys.length, "each ecosystem+directory pair appears once");
+  assert.deepEqual([...actualKeys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), expectedKeys, "every tracked lockfile directory and github-actions has one entry");
+
+  const expectedDay = { "github-actions": "monday", cargo: "tuesday", npm: "wednesday" };
+  const expectedLabels = { "github-actions": ["dependencies", "ci"], cargo: ["dependencies", "chore"], npm: ["dependencies", "chore"] };
+  const expectedCommit = {
+    "github-actions": { prefix: "ci", prefixDevelopment: undefined, include: "scope" },
+    cargo: { prefix: "build", prefixDevelopment: undefined, include: "scope" },
+    npm: { prefix: "build", prefixDevelopment: "build", include: "scope" },
+  };
+  const groupIds = new Set();
+  for (const item of parsed) {
+    const key = `${item.ecosystem}:${item.directory}`;
+    assert.ok(["github-actions", "cargo", "npm"].includes(item.ecosystem), `${key} uses a supported ecosystem`);
+    assert.match(item.directory, /^\/(?:$|[A-Za-z0-9._/-]+)$/, `${key} uses a repository-relative directory`);
+    assert.equal(item.schedule.interval, "weekly", `${key} checks weekly`);
+    assert.equal(item.schedule.day, expectedDay[item.ecosystem], `${key} spreads ecosystem checks to its scheduled day`);
+    assert.equal(item.schedule.time, "03:00", `${key} checks at 03:00 local time`);
+    assert.equal(item.schedule.timezone, "Asia/Seoul", `${key} pins the schedule timezone`);
+    assert.ok(Number.isInteger(item.limit) && item.limit >= 1 && item.limit <= 5, `${key} caps open version-update pull requests at 5 or fewer`);
+    assert.deepEqual(item.labels, expectedLabels[item.ecosystem], `${key} uses the fixed label set`);
+    assert.deepEqual(item.commitMessage, expectedCommit[item.ecosystem], `${key} uses the repository Conventional Commits prefix`);
+
+    const ids = Object.keys(item.groups);
+    assert.ok(ids.length >= 1, `${key} defines at least one version-update group`);
+    for (const id of ids) {
+      assert.match(id, /^[a-z][a-z0-9-]*[a-z]$/, `${key} group id ${id} is a branch-safe lowercase identifier`);
+      assert.ok(!groupIds.has(id), `group id ${id} is unique across entries`);
+      groupIds.add(id);
+      const group = item.groups[id];
+      assert.equal(group.appliesTo, "version-updates", `${key} group ${id} applies only to version updates`);
+      assert.deepEqual(group.patterns, ["*"], `${key} group ${id} covers every dependency`);
+      assert.deepEqual(
+        [...group.updateTypes].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+        ["minor", "patch"],
+        `${key} group ${id} groups only minor and patch updates`,
+      );
+    }
+  }
+});

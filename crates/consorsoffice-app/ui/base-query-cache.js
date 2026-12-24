@@ -6,10 +6,10 @@
   const MAX_REL_STEPS = 32, MAX_DIRTY_BATCH = 64;
   const cmpCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const isEmpty = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
-  const fieldsSig = (fields) => fields.map((f) => `${f.id}\0${f.name}\0${f.type}\0${f.formula || ""}\0${f.relationTableId || ""}\0${(f.options || []).join("\x01")}`).join("\x02");
+  const fieldsSig = (fields) => (Array.isArray(fields) ? fields : []).map((f) => `${f.id}\0${f.name}\0${f.type}\0${f.formula || ""}\0${f.relationTableId || ""}\0${Array.isArray(f.options) ? f.options.join("\x01") : ""}`).join("\x02");
   const viewSig = (t) => {
-    const fPart = (t.filters || []).map((r) => `${r?.fieldId || ""}\x03${r?.op || ""}\x03${String(r?.value ?? "")}`).join("\x04");
-    const sPart = (t.sorts || []).map((s) => `${s?.fieldId || ""}\x03${s?.dir === "desc" ? "d" : "a"}`).join("\x04");
+    const fPart = (Array.isArray(t.filters) ? t.filters : []).map((r) => `${r?.fieldId || ""}\x03${r?.op || ""}\x03${String(r?.value ?? "")}`).join("\x04");
+    const sPart = (Array.isArray(t.sorts) ? t.sorts : []).map((s) => `${s?.fieldId || ""}\x03${s?.dir === "desc" ? "d" : "a"}`).join("\x04");
     return `${fPart}\x05${t.filterConjunction === "or" ? "or" : "and"}\x05${sPart}\x05${t.groupByFieldId || ""}`; };
 
   function analyzeRelations(table, stateIndex) {
@@ -17,7 +17,7 @@
     let selfCyclic = false;
     for (let q = 0; q < queue.length && q <= MAX_REL_STEPS; q += 1) {
       const t = stateIndex.tablesById.get(queue[q]); if (!t) continue;
-      for (const fld of t.fields || []) {
+      for (const fld of Array.isArray(t.fields) ? t.fields : []) {
         if (fld.type !== "relation" || !fld.relationTableId) continue;
         if (fld.relationTableId === table.id) selfCyclic = true; else extDeps.add(fld.relationTableId);
         if (!visited.has(fld.relationTableId)) { visited.add(fld.relationTableId); queue.push(fld.relationTableId); }
@@ -44,13 +44,13 @@
   }
 
   function compilePlan(table, stateIndex, M) {
-    const meta = stateIndex.fieldsByTableId.get(table.id), plainFields = [], formulaFields = [], sumIds = [];
-    for (const fld of table.fields) {
+    const meta = stateIndex.fieldsByTableId.get(table.id) || { byId: new Map(), byName: new Map(), byNameLower: new Map(), primaryField: null }, plainFields = [], formulaFields = [], sumIds = [];
+    for (const fld of Array.isArray(table.fields) ? table.fields : []) {
       if (fld.type === "formula") { formulaFields.push(fld); sumIds.push(fld.id); }
       else { plainFields.push(fld); if (fld.type === "number") sumIds.push(fld.id); }
     }
-    const activeFilters = (table.filters || []).map((rule) => ({ rule, field: meta.byId.get(rule?.fieldId) })).filter((x) => x.field);
-    const activeSorts = (table.sorts || []).map((s) => ({ dir: s?.dir === "desc" ? -1 : 1, field: meta.byId.get(s?.fieldId) })).filter((x) => x.field);
+    const activeFilters = (Array.isArray(table.filters) ? table.filters : table.filters == null ? [] : [null]).map((rule) => ({ rule, field: rule ? meta.byId.get(rule?.fieldId) : undefined }));
+    const activeSorts = (Array.isArray(table.sorts) ? table.sorts : []).map((s) => ({ dir: s?.dir === "desc" ? -1 : 1, field: meta.byId.get(s?.fieldId) })).filter((x) => x.field);
     const groupField = table.groupByFieldId ? meta.byId.get(table.groupByFieldId) : null, keySlot = M.NATURAL_KEY_SLOT;
     const cmpRows = !activeSorts.length ? (a, b) => a.origIdx - b.origIdx : (a, b) => {
       for (let si = 0; si < activeSorts.length; si += 1) { const { field, dir } = activeSorts[si];
@@ -105,7 +105,7 @@
 
     function rowPasses(row, plan) {
       if (!plan.activeFilters.length) return true;
-      for (const { rule, field } of plan.activeFilters) { const hit = M.matchesFilterRule(rule, row, field); if (plan.useOr && hit) return true; if (!plan.useOr && !hit) return false; }
+      for (const { rule, field } of plan.activeFilters) { const hit = field ? M.matchesFilterRule(rule, row, field) : false; if (plan.useOr && hit) return true; if (!plan.useOr && !hit) return false; }
       return !plan.useOr;
     }
 
@@ -148,23 +148,23 @@
       }
       if (plan.activeSorts.length) { M.primeNaturalKeys?.(filteredRows, plan.activeSorts); filteredRows.sort(plan.cmpRows); }
       entry.filteredRows = filteredRows;
-      buildGroups(entry, filteredRows, new Set(table.collapsedGroups || []));
+      buildGroups(entry, filteredRows, new Set(Array.isArray(table.collapsedGroups) ? table.collapsedGroups : []));
       return wrapResult(entry, table);
     }
 
     function wrapResult(entry, table) {
       if (!entry.plan.groupField && entry.groups[0]) entry.groups[0].count = entry.filteredRows.length;
-      const q = { table, fields: table.fields, totalCount: entry.allRows.length, filteredCount: entry.filteredRows.length, rows: entry.filteredRows, groups: entry.groups, numericSums: entry.numericSums, index: stateIndex };
+      const q = { table, fields: Array.isArray(table.fields) ? table.fields : [], totalCount: entry.allRows.length, filteredCount: entry.filteredRows.length, rows: entry.filteredRows, groups: entry.groups, numericSums: entry.numericSums, index: stateIndex };
       Object.defineProperty(q, "numericCounts", { value: entry.numericCounts, enumerable: false, configurable: true });
       entry.query = q; return q;
     }
     function buildFullEntry(state, table) {
       stateIndex.relationWork = undefined;
-      const rel = analyzeRelations(table, stateIndex), plan = compilePlan(table, stateIndex, M), recs = table.records;
+      const rel = analyzeRelations(table, stateIndex), plan = compilePlan(table, stateIndex, M), recs = Array.isArray(table.records) ? table.records : [];
       const allRows = new Array(recs.length), passFlags = new Array(recs.length), idxById = new Map();
       for (let r = 0; r < recs.length; r += 1) { allRows[r] = evalRow(state, table, recs[r], r, plan); idxById.set(recs[r].id, r); }
       const entry = {
-        fSig: fieldsSig(table.fields), vSig: viewSig(table), cSig: (table.collapsedGroups || []).join("\0"),
+        fSig: fieldsSig(table.fields), vSig: viewSig(table), cSig: (Array.isArray(table.collapsedGroups) ? table.collapsedGroups : []).join("\0"),
         plan, selfCyclic: rel.selfCyclic, extDeps: rel.externalDeps, extRevs: new Map(rel.externalDeps.map((id) => [id, revOf(id)])),
         budgetHit: Boolean(stateIndex.relationWork && stateIndex.relationWork.left <= 0), allRows, passFlags, idxById, filteredRows: [], dirty: new Set(),
       };
@@ -241,7 +241,7 @@
         }
         filteredRows = entry.filteredRows = merged; if (!plan.groupField && entry.groups[0]) entry.groups[0].records = merged;
       }
-      if (groupRebuild) buildGroups(entry, filteredRows, new Set(table.collapsedGroups || [])); else reSumFiltered(entry, reSumIds);
+      if (groupRebuild) buildGroups(entry, filteredRows, new Set(Array.isArray(table.collapsedGroups) ? table.collapsedGroups : [])); else reSumFiltered(entry, reSumIds);
       return true;
     }
 
@@ -249,9 +249,9 @@
       ensureIndex(state);
       const table = M.getTable(state, tableId);
       if (!table) return { table: null, fields: [], totalCount: 0, filteredCount: 0, rows: [], groups: [], numericSums: {}, index: stateIndex };
-      const fSig = fieldsSig(table.fields), vSig = viewSig(table), cSig = (table.collapsedGroups || []).join("\0");
+      const fSig = fieldsSig(table.fields), vSig = viewSig(table), cSig = (Array.isArray(table.collapsedGroups) ? table.collapsedGroups : []).join("\0");
       let entry = entries.get(table.id);
-      if (!entry || entry.fSig !== fSig || entry.allRows.length !== table.records.length || (entry.selfCyclic && entry.dirty.size > 0)
+      if (!entry || entry.fSig !== fSig || entry.allRows.length !== (Array.isArray(table.records) ? table.records.length : 0) || (entry.selfCyclic && entry.dirty.size > 0)
         || entry.budgetHit || entry.extDeps.some((id) => entry.extRevs.get(id) !== revOf(id))) {
         entry = buildFullEntry(state, table); entries.set(table.id, entry); return entry.query;
       }
@@ -261,7 +261,7 @@
       if (entry.vSig !== vSig) { entry.plan = compilePlan(table, stateIndex, M); entry.vSig = vSig; entry.cSig = cSig; return projectView(entry, table); }
       if (entry.cSig !== cSig) {
         entry.cSig = cSig;
-        if (entry.plan.groupField) { const col = new Set(table.collapsedGroups || []); for (const g of entry.groups) g.collapsed = col.has(g.key); }
+        if (entry.plan.groupField) { const col = new Set(Array.isArray(table.collapsedGroups) ? table.collapsedGroups : []); for (const g of entry.groups) g.collapsed = col.has(g.key); }
       }
       return wrapResult(entry, table);
     }
@@ -290,7 +290,7 @@
         const pos = !entry.plan.activeFilters.length && !entry.plan.activeSorts.length ? delIdx : binarySearchExact(entry.filteredRows, prevRow, entry.plan.cmpRows);
         if (pos < 0) { entries.delete(tableId); return; }
         entry.filteredRows.splice(pos, 1);
-        if (entry.plan.groupField) buildGroups(entry, entry.filteredRows, new Set(M.getTable(state, tableId)?.collapsedGroups || []));
+        if (entry.plan.groupField) buildGroups(entry, entry.filteredRows, new Set(Array.isArray(M.getTable(state, tableId)?.collapsedGroups) ? M.getTable(state, tableId).collapsedGroups : []));
         else { const reSumIds = new Set(); applySumDelta(entry, prevRow, null, reSumIds); reSumFiltered(entry, reSumIds); }
       }
       entry.allRows.splice(delIdx, 1); entry.passFlags.splice(delIdx, 1); entry.idxById.delete(recId);

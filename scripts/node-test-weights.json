@@ -11,6 +11,7 @@
   "test-base-engine-pd259.mjs": 5,
   "test-base-hostile-model-pd265.mjs": 1,
   "test-base-query-cache-pd317.mjs": 30,
+  "test-base-query-contract.mjs": 5,
   "test-base-record-seq.mjs": 1,
   "test-base-virtual-pd290.mjs": 1,
   "test-base64-bytes.mjs": 1,

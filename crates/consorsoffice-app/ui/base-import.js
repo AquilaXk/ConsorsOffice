@@ -322,6 +322,7 @@
       activeTbl.records = records;
       activeTbl.view = "grid";
       activeTbl.filters = [];
+      activeTbl.filterConjunction = "and";
       activeTbl.sorts = [];
       activeTbl.groupByFieldId = "";
       activeTbl.collapsedGroups = [];

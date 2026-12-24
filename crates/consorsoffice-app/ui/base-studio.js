@@ -12,7 +12,7 @@
   ]);
   const pad2 = (n) => String(n).padStart(2, "0");
   // Printed table (mm): the page margin, the height of every row and of the title, and a little room the paper keeps free.
-  const PRINT_MARGIN_MM = 10, PRINT_ROW_MM = 6, PRINT_TITLE_MM = 10, PRINT_GUARD_MM = 2;
+  const PRINT_MARGIN_MM = 10, PRINT_ROW_MM = 6, PRINT_TITLE_MM = 10, PRINT_GUARD_MM = 2, CTRL_CHAR_RE = /[\u0000-\u001f\u007f-\u009f]/;
 
   function parseMonthStr(raw) {
     const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(raw || ""));
@@ -82,6 +82,7 @@
     const recordUndo = () => { deps.recordUndo?.(); };
     const noteActivity = () => { deps.noteActivity?.(); };
     const byId = (id) => doc.getElementById(id);
+    const resetQueryUi = () => { queryPanel = ""; draftFilters = []; draftConjunction = "and"; draftSorts = []; editingFieldId = null; invalidCell = null; liveQuery = null; relationOptions = new Map(); closeDialog(refs?.fieldDlg); };
 
     function ensureRoot() {
       if (rootEl) { rootEl.classList.add("base-pane"); if (!rootEl.getAttribute("aria-label")) rootEl.setAttribute("aria-label", "데이터베이스 편집기"); return rootEl; }
@@ -324,7 +325,7 @@
             mkBtn("dialog-btn", "삭제", () => { draftFilters.splice(idx, 1); renderQueryBar(table); }, "", "필터 조건 삭제")));
         });
         appendAll(actions,
-          mkBtn("dialog-btn", "필터 추가", () => { draftFilters.push({ fieldId: table.fields[0]?.id || "", op: "contains", value: "" }); renderQueryBar(table); }, "btn-base-filter-add"),
+          mkBtn("dialog-btn", "필터 추가", () => { if (draftFilters.length >= 64) return; draftFilters.push({ fieldId: table.fields[0]?.id || "", op: "contains", value: "" }); renderQueryBar(table); }, "btn-base-filter-add"),
           mkBtn("dialog-btn dialog-btn-primary", "적용", () => setFilters(draftFilters, draftConjunction), "btn-base-filter-apply"),
           mkBtn("dialog-btn", "초기화", () => { draftFilters = []; setFilters([], "and"); }, "btn-base-filter-reset"),
           mkBtn("dialog-btn", "닫기", () => { queryPanel = ""; syncQueryControls(table); }, "btn-base-query-close")
@@ -343,7 +344,7 @@
             mkBtn("dialog-btn", "삭제", () => { draftSorts.splice(idx, 1); renderQueryBar(table); }, "", "정렬 기준 삭제")));
         });
         appendAll(actions,
-          mkBtn("dialog-btn", "정렬 추가", () => { draftSorts.push({ fieldId: table.fields[0]?.id || "", dir: "asc" }); renderQueryBar(table); }, "btn-base-sort-add"),
+          mkBtn("dialog-btn", "정렬 추가", () => { if (draftSorts.length >= 16) return; draftSorts.push({ fieldId: table.fields[0]?.id || "", dir: "asc" }); renderQueryBar(table); }, "btn-base-sort-add"),
           mkBtn("dialog-btn dialog-btn-primary", "적용", () => setSorts(draftSorts), "btn-base-sort-apply"),
           mkBtn("dialog-btn", "초기화", () => { draftSorts = []; setSorts([]); }, "btn-base-sort-reset"),
           mkBtn("dialog-btn", "닫기", () => { queryPanel = ""; syncQueryControls(table); }, "btn-base-query-close")
@@ -720,7 +721,7 @@
       for (const tbl of state.tables) {
         const active = tbl.id === table.id;
         const btn = mkBtn("sheet-tab-btn base-table-tab" + (active ? " active" : ""), tbl.name, () => {
-          state.activeTableId = tbl.id; invalidCell = null; queryPanel = ""; render();
+          state.activeTableId = tbl.id; resetQueryUi(); render();
         });
         btn.dataset.tableId = tbl.id;
         setAttr(setAttr(btn, "role", "tab"), "aria-selected", active ? "true" : "false");
@@ -777,13 +778,13 @@
     function setState(next) {
       const res = M.hydrateBaseState(next);
       if (!res.ok) { setFeedback(res.error); return res; }
-      state = res.state; invalidCell = null; qCache?.reset(state); gridMemo.key = ""; if (gridSize) gridSize.clearAll(gridWidths); else gridWidths.clear();
+      state = res.state; resetQueryUi(); qCache?.reset(state); gridMemo.key = ""; if (gridSize) gridSize.clearAll(gridWidths); else gridWidths.clear();
       if (bound) render();
       return { ok: true, state: getState() };
     }
 
     function resetBlank() {
-      state = M.createInitialBaseState(); invalidCell = null; qCache?.reset(state); queryPanel = ""; gridMemo.key = ""; if (gridSize) gridSize.clearAll(gridWidths); else gridWidths.clear();
+      state = M.createInitialBaseState(); resetQueryUi(); qCache?.reset(state); gridMemo.key = ""; if (gridSize) gridSize.clearAll(gridWidths); else gridWidths.clear();
       if (bound) render();
       return getState();
     }
@@ -877,26 +878,24 @@
       return { ok: true, view: viewMode };
     }
 
+    const validFilter = (f, ids) => Boolean(f) && typeof f === "object" && !Array.isArray(f) && typeof f.fieldId === "string" && ids.has(f.fieldId) && M.FILTER_OPS.includes(f.op) && (f.value === undefined || (typeof f.value === "string" && f.value.length <= M.MAX_CELL_CHARS && !CTRL_CHAR_RE.test(f.value)));
+    const validSort = (s, ids) => Boolean(s) && typeof s === "object" && !Array.isArray(s) && typeof s.fieldId === "string" && ids.has(s.fieldId) && (s.dir === "asc" || s.dir === "desc");
     const setFilters = (filters = [], conjunction = "and") => withActive((tbl) => {
-      tbl.filters = Array.isArray(filters) ? filters.slice(0, 64).map((f) => ({
-        fieldId: String(f?.fieldId || ""), op: M.FILTER_OPS.includes(f?.op) ? f.op : "contains", value: String(f?.value ?? ""),
-      })) : [];
-      tbl.filterConjunction = conjunction === "or" ? "or" : "and";
-      gridSize?.invalidateTable(tbl.id, gridWidths);
-      return { ok: true };
+      if (!Array.isArray(filters) || filters.length > 64) return { ok: false, error: "필터는 최대 64개까지 허용됩니다." };
+      const fieldIds = new Set(tbl.fields.map((f) => f.id));
+      if ((conjunction !== "and" && conjunction !== "or") || Array.from(filters).some((f) => !validFilter(f, fieldIds))) return { ok: false, error: "필터 조건이 올바르지 않습니다." };
+      tbl.filters = filters.map((f) => ({ fieldId: f.fieldId, op: f.op, value: f.value ?? "" })); tbl.filterConjunction = conjunction; gridSize?.invalidateTable(tbl.id, gridWidths); return { ok: true };
     });
-
     const setSorts = (sorts = []) => withActive((tbl) => {
-      tbl.sorts = Array.isArray(sorts) ? sorts.slice(0, 16).map((s) => ({ fieldId: String(s?.fieldId || ""), dir: s?.dir === "desc" ? "desc" : "asc" })) : [];
-      gridSize?.invalidateTable(tbl.id, gridWidths);
-      return { ok: true };
+      if (!Array.isArray(sorts) || sorts.length > 16) return { ok: false, error: "정렬은 최대 16개까지 허용됩니다." };
+      const fieldIds = new Set(tbl.fields.map((f) => f.id));
+      if (Array.from(sorts).some((s) => !validSort(s, fieldIds))) return { ok: false, error: "정렬 기준이 올바르지 않습니다." };
+      tbl.sorts = sorts.map((s) => ({ fieldId: s.fieldId, dir: s.dir })); gridSize?.invalidateTable(tbl.id, gridWidths); return { ok: true };
     });
-
     const setGroupBy = (fieldId = "") => withActive((tbl) => {
-      tbl.groupByFieldId = String(fieldId || "");
-      tbl.collapsedGroups = [];
-      gridSize?.invalidateTable(tbl.id, gridWidths);
-      return { ok: true };
+      if (typeof fieldId !== "string") return { ok: false, error: "그룹화 필드가 올바르지 않습니다." };
+      if (fieldId && !tbl.fields.some((f) => f.id === fieldId)) return { ok: false, error: "그룹화 필드를 찾을 수 없습니다." };
+      tbl.groupByFieldId = fieldId; tbl.collapsedGroups = []; gridSize?.invalidateTable(tbl.id, gridWidths); return { ok: true };
     });
 
     async function exportAs(format) {
@@ -971,8 +970,9 @@
       return pages;
     }
 
+    function leaveModule() { resetQueryUi(); if (bound && refs) { const tbl = activeTable(); if (tbl) syncQueryControls(tbl); } }
     const api = {
-      bind, render, getState, setState, resetBlank,
+      bind, render, getState, setState, resetBlank, leaveModule,
       addTable, addField, updateField, deleteField, setFieldWidth, setRowHeight, fitFieldWidth, addRecord, updateCell, updateCells, applyUndoEdits, deleteRecord,
       selection: cellSel.selection, selectedRanges: cellSel.selectedRanges, runClipboardCommand: cellSel.runClipboardCommand, setView, setFilters, setSorts, setGroupBy, exportAs, buildPrintPages,
       liveQuery: () => liveQuery || (activeTable() ? queryOf(activeTable().id) : null),
@@ -980,7 +980,7 @@
       onChange: (fn) => (changeListeners.add(fn), () => changeListeners.delete(fn)),
       cellCount: () => state.tables.reduce((s, t) => s + t.records.length * t.fields.length, 0),
       activeCellTarget: cellSel.activeTarget, selectCellById: cellSel.selectRecordField, relationIds,
-      runStateMutation: (fn) => runMut(() => { const r = fn(state); if (r?.ok) { qCache?.invalidateSchema(state); gridSize?.clearAll?.(gridWidths); gridMemo.key = ""; queryPanel = ""; } return r || { ok: false, error: "변경에 실패했습니다." }; }, true),
+      runStateMutation: (fn) => runMut(() => { const r = fn(state); if (r?.ok) { qCache?.invalidateSchema(state); gridSize?.clearAll?.(gridWidths); gridMemo.key = ""; resetQueryUi(); } return r || { ok: false, error: "변경에 실패했습니다." }; }, true),
     };
     host.__CONSORSOFFICE_BASE_STUDIO__ = api;
     return api;

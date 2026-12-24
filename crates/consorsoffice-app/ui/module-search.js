@@ -5,18 +5,37 @@
   // conforming to find-replace.js's source interface (`kind`, `sync`, `anchor`, `show`,
   // `clearHighlight`, `watch`, `dispose`).
 
+  const NODE_BLOCK_TAGS = new Set([
+    "P", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "TD", "TH", "BLOCKQUOTE", "PRE", "FIGCAPTION",
+    "CAPTION", "DT", "DD", "DIV", "UL", "OL", "TABLE", "TR", "SECTION", "ARTICLE", "HEADER", "FOOTER",
+  ]);
+
+  // Text of serialized inline nodes: inline runs join with no inserted space (as in the document editor), while
+  // blocks and <br> keep a space so a match does not cross paragraphs or lines.
   function textOfNodeSpecs(specs) {
     if (!Array.isArray(specs)) return "";
-    const parts = [];
+    let text = "";
+    const breakText = () => {
+      if (text !== "" && !/\s$/.test(text)) text += " ";
+    };
     const walk = (list) => {
       for (const s of list) {
         if (!s || typeof s !== "object") continue;
-        if (s.t === "text" && s.v) parts.push(String(s.v));
-        else if (Array.isArray(s.children)) walk(s.children);
+        if (s.t === "text") {
+          const value = s.v ?? s.text;
+          if (value !== undefined && value !== null) text += String(value);
+          continue;
+        }
+        const tag = String(s.tag || "").toUpperCase();
+        if (tag === "BR") { breakText(); continue; }
+        const block = NODE_BLOCK_TAGS.has(tag);
+        if (block) breakText();
+        if (Array.isArray(s.children)) walk(s.children);
+        if (block) breakText();
       }
     };
     walk(specs);
-    return parts.join(" ");
+    return text.replace(/\s+$/, "");
   }
 
   function clearSearchClass(document, cls) {
@@ -243,16 +262,17 @@
       if (kind === "page") {
         const pageNum = Number(parts[2]) || 1;
         goToPdfPage?.(pageNum);
-        const queryVal = String(document.getElementById("find-query")?.value || "").toLowerCase();
+        const queryVal = String(document.getElementById("find-query")?.value || "").normalize("NFC").toLowerCase();
+        const paraText = (p) => String(p.textContent || "").normalize("NFC").toLowerCase();
         const paras = Array.from(document.querySelectorAll("#pdf-page-card p:not(#pdf-form-status)"));
         const pages = typeof getPdfPages === "function" ? getPdfPages() : [];
         const { start, end } = pageParagraphBounds(pages, paras, pageNum);
         const inPage = paras.slice(start, end);
         const hit =
-          inPage.find((p) => queryVal && String(p.textContent || "").toLowerCase().includes(queryVal)) ||
-          paras.slice(start).find((p) => queryVal && String(p.textContent || "").toLowerCase().includes(queryVal)) ||
+          inPage.find((p) => queryVal && paraText(p).includes(queryVal)) ||
+          paras.slice(start).find((p) => queryVal && paraText(p).includes(queryVal)) ||
           inPage[0] ||
-          paras.find((p) => queryVal && String(p.textContent || "").toLowerCase().includes(queryVal)) ||
+          paras.find((p) => queryVal && paraText(p).includes(queryVal)) ||
           paras[0];
         hit?.classList?.add("eo-search-hit");
         hit?.scrollIntoView?.({ block: "nearest" });

@@ -238,6 +238,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "crates/consorsoffice-app/ui/find-core.js",
   "crates/consorsoffice-app/ui/find-doc.js",
   "crates/consorsoffice-app/ui/find-sheet.js",
+  "crates/consorsoffice-app/ui/find-base.js",
+  "crates/consorsoffice-app/ui/module-search.js",
   "crates/consorsoffice-app/ui/find-replace.js",
   "crates/consorsoffice-app/ui/hwp-session.js",
   "crates/consorsoffice-app/ui/shell-chrome.js",

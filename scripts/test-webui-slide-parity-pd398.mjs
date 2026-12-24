@@ -55,6 +55,30 @@ test("바꾸기 replaces text in text boxes, table cells, notes and picture alt 
   assert.equal(canvas.currentSlide().notes, "사과 메모");
 });
 
+test("find reads text across inline runs of inserted nodes and leaves those nodes to find only", async () => {
+  const h = await openSlide();
+  const deck = h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__.getSlideDeck();
+  deck[0].title = "";
+  deck[0].lower = "";
+  deck[0].insertedNodes = [{
+    t: "el", tag: "p", data: { slideObject: "1" }, children: [
+      { t: "el", tag: "strong", children: [{ t: "text", v: "사" }] },
+      { t: "text", v: "과" },
+    ],
+  }];
+  h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__.renderSlideDeck(0);
+  assert.equal(ctrl(h, "h").defaultPrevented, true);
+  type(h, "find-query", "사과");
+  assert.equal($(h.document, "find-count").textContent || $(h.document, "find-status").textContent, "1 / 1");
+  type(h, "find-replacement", "포도");
+  $(h.document, "btn-find-replace-all").dispatchEvent({ type: "click" });
+  await flushAsyncTurns(4);
+  assert.match($(h.document, "find-status").textContent, /차트·삽입 개체 1개는 건너뜀/);
+  assert.equal(deck[0].insertedNodes[0].children[1].v, "과", "inserted nodes stay read only for find");
+  assert.equal(deck[0].insertedNodes[0].children[0].children[0].v, "사");
+  $(h.document, "find-dialog").close();
+});
+
 const act = (document, name) => {
   const item = document.querySelector(`#menu-bar [data-slide-act="${name}"]`);
   assert.ok(item, `missing menu item ${name}`);

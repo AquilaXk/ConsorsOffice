@@ -115,6 +115,35 @@ test("budgets: the match cap and the time budget stop a search instead of runnin
   const partial = slow.search(matcherOf("a"));
   assert.equal(partial.complete, false);
   assert.ok(partial.total < 3, "blocks past the budget stay stale for the next call");
+  assert.equal(slow.search(matcherOf("a")).complete, false, "the next call continues the interrupted search");
+  assert.deepEqual(slow.search(matcherOf("a")), { total: 3, complete: true }, "the search finishes on a later call");
+});
+
+test("exactly MAX_MATCHES is complete and only one more match turns the result into N+", () => {
+  const index = core.createFindIndex();
+  index.setBlocks([{ id: "exact", text: "a".repeat(core.MAX_MATCHES) }]);
+  assert.deepEqual(index.search(matcherOf("a")), { total: core.MAX_MATCHES, complete: true });
+  assert.deepEqual([index.at(0).start, index.at(core.MAX_MATCHES - 1).start, index.at(core.MAX_MATCHES)], [0, core.MAX_MATCHES - 1, null]);
+
+  index.setBlocks([{ id: "exact", text: "a".repeat(core.MAX_MATCHES) }, { id: "next", text: "a" }]);
+  assert.deepEqual(index.search(matcherOf("a")), { total: core.MAX_MATCHES, complete: false }, "one extra match crosses the cap");
+
+  index.setBlocks([{ id: "exact", text: "a".repeat(core.MAX_MATCHES + 1) }]);
+  assert.deepEqual(index.search(matcherOf("a")), { total: core.MAX_MATCHES, complete: false });
+
+  index.setBlocks([{ id: "exact", text: "a".repeat(core.MAX_MATCHES) }, { id: "next", text: "b" }]);
+  assert.deepEqual(index.search(matcherOf("a")), { total: core.MAX_MATCHES, complete: true }, "a later block without a match keeps the exact cap complete");
+});
+
+test("whole-cell matching allows ignored whitespace and punctuation around the matched text", () => {
+  const space = matcherOf("사과 파이", { wholeCell: true, ignoreSpace: true });
+  assert.equal(core.matchesOf(" 사과파이 ", space).length, 1);
+  assert.equal(core.matchesOf("사과 파이!", space).length, 0);
+  const punct = matcherOf("(a.b)", { wholeCell: true, ignorePunct: true });
+  assert.equal(core.matchesOf("ab", punct).length, 1);
+  assert.equal(core.matchesOf("(a.b)", punct).length, 1);
+  assert.equal(core.matchesOf("a b", punct).length, 0, "punctuation-only ignore still respects spaces");
+  assert.equal(core.matchesOf("abc", punct).length, 0);
 });
 
 test("whole-cell matching keeps only a block whose entire text is the query (case option still applies)", () => {

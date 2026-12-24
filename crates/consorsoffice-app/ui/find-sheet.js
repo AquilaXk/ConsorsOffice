@@ -32,9 +32,9 @@
       for (const ref of Object.keys(map)) {
         const entry = map[ref];
         const packed = entry ? gridUtils.packRef(ref) : 0;
-        // A formula a protected sheet hides is not searched (PD-216).
+        // A formula a protected sheet hides is searched as the value it shows, never by its formula text (PD-216).
         const col = packed & 32767;
-        const seen = packed > 0 ? host.__CONSORSOFFICE_SHEET_PROTECT__.visibleEntry(sheet, (packed - col) / 32768, col, entry) : entry;
+        const seen = packed > 0 ? host.__CONSORSOFFICE_SHEET_PROTECT__?.visibleEntry(sheet, (packed - col) / 32768, col, entry) : entry;
         const text = packed > 0 ? cellText(seen, options.formula) : "";
         if (text !== "") cells.push({ packed, id: cellId(sheet, ref, options.workbook), text });
       }
@@ -106,7 +106,10 @@
         // A locked cell of a protected sheet is left as it is (PD-216).
         const at = gridUtils.parseRef(ref);
         const editable = !at || host.__CONSORSOFFICE_SHEET_PROTECT__?.cellEditable(sheet, at.row, at.col, entry?.style) !== false;
-        if (entry && editable && editEntry(entry, edits, options.formula)) replaced += edits.length;
+        // A hidden formula is indexed by its shown value: editing the original formula text with those offsets would
+        // corrupt it, so it is skipped in formula mode too.
+        const hiddenFormula = Boolean(entry && at && host.__CONSORSOFFICE_SHEET_PROTECT__?.visibleEntry?.(sheet, at.row, at.col, entry) !== entry);
+        if (entry && !hiddenFormula && editable && editEntry(entry, edits, options.formula)) replaced += edits.length;
         else skipped += edits.length;
       }
       if (replaced === 0) return { replaced, skipped };

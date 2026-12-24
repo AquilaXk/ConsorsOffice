@@ -221,7 +221,9 @@ test("focused blocked external image handles Backspace/Delete with preventDefaul
   const res = findIdx.search(matcher);
   assert.equal(res.total, 1, "Find must match only document prose, never blocked image placeholder chrome");
   assert.equal(findIdx.at(0).id.text, "본문 그림 문단입니다.");
-  findSrc.replace([{ id: findIdx.at(0).id, edits: [{ start: 3, end: 5, text: "이미지" }] }]);
+  const bodyOutcome = findSrc.replace([{ id: findIdx.at(0).id, edits: [{ start: 3, end: 5, value: "이미지" }] }]);
+  assert.equal(bodyOutcome.replaced, 1);
+  assert.equal(editor.querySelector("p").textContent, "본문 이미지 문단입니다.", "Replace writes the body prose it found");
   const figBefore = editor.querySelector("figure.eo-blocked-external-image");
   assert.match(figBefore.textContent, /연결된 그림을 표시할 수 없습니다\./, "Replace must not mutate placeholder headline");
   assert.match(figBefore.textContent, /외부 연결 그림 차단됨/, "Replace must not mutate placeholder status");

@@ -1,11 +1,11 @@
 (function (host) {
   "use strict";
 
-  // The find / replace dialog (#find-dialog) for the document, sheet and base modules (Ctrl+F finds,
-  // Ctrl+H replaces in the Office windows and the Pages window uses Option+Command+F; the Hangul window keeps the editor's
-  // Ctrl+F2). It is not modal: the page stays editable, the matches are painted with the CSS Custom Highlight API (no DOM change) when the web view has it,
+  // The find / replace dialog (#find-dialog) for DOC, SHEET, SLIDE, BASE, PDF and BOARD (the embedded Hangul editor keeps
+  // its own find/replace). Ctrl+F finds, Ctrl+H replaces in the Office windows and the Pages window uses Option+Command+F;
+  // the Hangul window keeps the editor's Ctrl+F2. It is not modal: the page stays editable, the matches are painted with the CSS Custom Highlight API (no DOM change) when the web view has it,
   // otherwise the current match is selected. The text, the matches and the offset table live in
-  // `find-core.js` and a source (`find-doc.js`, `find-sheet.js`, `find-base.js`); this file is the UI around them.
+  // `find-core.js` and a source (`find-doc.js`, `find-sheet.js`, `find-base.js`, `module-search.js`); this file is the UI around them.
 
   const { buildMatcher, createFindIndex } = host.__CONSORSOFFICE_FIND_CORE__;
   const DIALOG_ID = "find-dialog";
@@ -33,6 +33,7 @@
     let countTimer = null;
     let lastSearch = null; // { key, revision, result }: reuse while input blocks and options are unchanged
     let allHighlighted = false;
+    let replacing = false;
 
     // The dialog is static markup: its elements are looked up once.
     let elements = null;
@@ -86,10 +87,12 @@
       });
     }
 
-    // One undo step around a synchronous document edit.
+    // One undo step around a synchronous document edit; a mutation that changed nothing (only skipped blocks)
+    // leaves the undo stacks alone.
     function withUndo(mutate) {
       const pre = deps.captureWorkspaceSnapshot(false);
       const result = mutate();
+      if (result?.replaced === 0) return result;
       deps.saveDocState();
       deps.commitDeferredUndoSnapshot(pre);
       deps.noteActivity();
@@ -172,7 +175,7 @@
       const optionsKey = (options.wholeCell ? "1" : "0") + (options.formula ? "1" : "0") + (options.workbook ? "1" : "0");
       const key = nextMatcher.key + "|" + optionsKey;
       const revision = index.revision();
-      if (lastSearch && lastSearch.key === key && lastSearch.revision === revision) {
+      if (lastSearch && lastSearch.key === key && lastSearch.revision === revision && lastSearch.result.complete) {
         matcher = nextMatcher;
         return lastSearch.result;
       }
@@ -213,20 +216,27 @@
     }
 
     async function replaceCurrent() {
+      if (replacing) return;
       const result = refresh();
       if (!result || matcher.empty) return;
       if (!current) return step(true);
-      const value = ui().replacement.value;
-      const { id, start, end } = current;
-      const outcome = await source.replace([{ id, edits: [{ start, end, value }] }], sheetOptions());
-      origin = { id, offset: start + value.length };
-      current = null;
-      const next = refresh();
-      goTo(next ? index.neighbour(id, origin.offset, true) : -1, next);
-      if (outcome.replaced === 0) showStatus(outcome.notice || "수식 셀의 결과 값은 바꿀 수 없습니다");
+      replacing = true;
+      try {
+        const value = ui().replacement.value;
+        const { id, start, end } = current;
+        const outcome = await source.replace([{ id, edits: [{ start, end, value }] }], sheetOptions());
+        origin = { id, offset: start + value.length };
+        current = null;
+        const next = refresh();
+        goTo(next ? index.neighbour(id, origin.offset, true) : -1, next);
+        if (outcome.replaced === 0) showStatus(outcome.notice || "수식 셀의 결과 값은 바꿀 수 없습니다");
+      } finally {
+        replacing = false;
+      }
     }
 
     async function replaceAll() {
+      if (replacing) return;
       const result = refresh();
       if (!result || matcher.empty) return;
       if (!result.complete) return showStatus(MSG_TOO_MANY);
@@ -237,12 +247,17 @@
         if (found.length > 0) plan.push({ id, edits: found.map((m) => ({ start: m.start, end: m.end, value: replacement })) });
       }
       if (plan.length === 0) return showStatus(MSG_NO_MATCH);
-      const outcome = await source.replace(plan, sheetOptions());
-      current = null;
-      origin = null;
-      const after = refresh();
-      source.clearHighlight();
-      showStatus(reportReplaced(outcome) + (after && after.total > 0 ? " · 남은 일치 " + totalLabel(after) : ""));
+      replacing = true;
+      try {
+        const outcome = await source.replace(plan, sheetOptions());
+        current = null;
+        origin = null;
+        const after = refresh();
+        source.clearHighlight();
+        showStatus(reportReplaced(outcome) + (after && after.total > 0 ? " · 남은 일치 " + totalLabel(after) : ""));
+      } finally {
+        replacing = false;
+      }
     }
 
     // ---- dialog -----------------------------------------------------------------------------
@@ -347,7 +362,7 @@
       allHighlighted = true;
       const n = current ? current.index : index.neighbour(origin?.id, origin?.offset ?? 0, true);
       goTo(n, result);
-      showStatus(MSG_HIGHLIGHT.replace("%d", totalLabel(result)));
+      showStatus(MSG_HIGHLIGHT.replace("%d", String(Math.min(result.total, MAX_HIGHLIGHT_ALL))));
     }
 
     function clearHighlightMatches() {

@@ -150,3 +150,19 @@ test("dispose stops watching and clears the highlight", async () => {
   assert.equal(t.observers.at(-1).gone, true);
   assert.equal(sets.size, 0);
 });
+test("a read-only document refuses replacement with an edit-restriction notice", async () => {
+  const t = await setup("<p>보호 문단</p>");
+  t.root.dataset.eoProtection = "readOnly";
+  t.source.sync(t.index);
+  t.index.search(t.matcher("보호"));
+  const [id] = t.index.blockIds();
+  const m = t.index.matchesInBlock(id)[0];
+  const outcome = await t.source.replace([{ id, edits: [{ start: m.start, end: m.end, value: "변경" }] }]);
+  assert.equal(outcome.replaced, 0);
+  assert.equal(outcome.skipped, 1);
+  assert.match(outcome.skippedLabel, /편집 제한/);
+  assert.match(outcome.notice, /편집 제한/);
+  assert.equal(t.undoRuns.length, 0, "a refused replacement makes no undo step");
+  assert.equal(t.root.textContent, "보호 문단", "the text stays unchanged");
+  delete t.root.dataset.eoProtection;
+});

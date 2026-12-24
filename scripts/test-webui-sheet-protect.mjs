@@ -828,6 +828,10 @@ test("checklist: find and replace by value, by formula and over all sheets leave
   await find("SUM", "AVERAGE", { formula: true, workbook: true });
   assert.equal(t.cell("F2").dataset.formula, "=SUM(B2:E2)");
   assert.equal(t.layout.protectOf("Sheet2"), null, "another sheet that is not protected is replaced normally");
+  await find("4100", "9999", { formula: true });
+  assert.equal(t.cell("F3").dataset.formula, "=SUM(B3:E3)", "a hidden formula searched as its shown value is never edited with formula-text offsets");
+  assert.equal(cellText(t, "F3"), "4100");
+  assert.match(t.byId("find-status").textContent, /수식 셀 1개는 건너뜀/);
 });
 
 test("checklist: copy, cut, paste and 골라 붙이기 by value, format, formula, column width and turned over", async () => {

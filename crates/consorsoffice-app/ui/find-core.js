@@ -17,16 +17,17 @@
     if (text === "") return { ok: true, empty: true, key: "" };
     if (text.length > MAX_QUERY_CHARS) return { ok: false, error: MSG_TOO_LONG };
     let body;
+    let gap = "";
     if (ignoreSpace || ignorePunct) {
       const ignored = (ignoreSpace ? "\\s" : "") + (ignorePunct ? "\\p{P}\\p{S}" : "");
       const chars = Array.from(text.replace(new RegExp("[" + ignored + "]+", "gu"), ""));
       if (chars.length === 0) return { ok: true, empty: true, key: "" };
-      const gap = "[" + ignored + "]*";
+      gap = "[" + ignored + "]*";
       body = chars.map(escapeRegExp).join(gap);
     } else {
       body = escapeRegExp(text);
     }
-    let source = wholeCell ? "^" + body + "$" : body;
+    let source = wholeCell ? "^" + gap + body + gap + "$" : body;
     if (wholeWord) source = "(?<![\\p{L}\\p{N}_])(?:" + source + ")(?![\\p{L}\\p{N}_])";
     const optionKey = (wholeWord ? "d" : "n") + (ignoreSpace ? "s" : "n") + (ignorePunct ? "p" : "n");
     return {
@@ -106,6 +107,7 @@
     let ids = [];
     let texts = [];
     let matches = [];
+    let capped = [];
     let prefix = [0];
     let slotOf = new Map();
     let matcherKey = "";
@@ -123,18 +125,23 @@
       const nextIds = new Array(n);
       const nextTexts = new Array(n);
       const nextMatches = new Array(n);
+      const nextCapped = new Array(n);
       const nextSlots = new Map();
       for (let i = 0; i < n; i += 1) {
         const { id, text } = blocks[i];
         const prevSlot = slotOf.get(id);
+        // A capped block was scanned only up to the cap relative to the old block order; a changed block list scans it again.
+        const reused = prevSlot !== undefined && texts[prevSlot] === text && capped[prevSlot] !== true;
         nextIds[i] = id;
         nextTexts[i] = text;
-        nextMatches[i] = prevSlot !== undefined && texts[prevSlot] === text ? matches[prevSlot] : null;
+        nextMatches[i] = reused ? matches[prevSlot] : null;
+        nextCapped[i] = false;
         nextSlots.set(id, i);
       }
       ids = nextIds;
       texts = nextTexts;
       matches = nextMatches;
+      capped = nextCapped;
       slotOf = nextSlots;
       revision += 1;
     }
@@ -144,6 +151,7 @@
       if (i === undefined || texts[i] === text) return;
       texts[i] = text;
       matches[i] = null;
+      capped[i] = false;
       revision += 1;
     }
 
@@ -151,24 +159,48 @@
       if (matcher.key !== matcherKey) {
         matcherKey = matcher.key;
         matches.fill(null);
+        capped.fill(false);
       }
       const deadline = now() + SEARCH_BUDGET_MS;
       let totalMatches = 0;
       let complete = true;
+      let overCap = false;
       prefix = new Array(matches.length + 1);
       for (let i = 0; i < matches.length; i += 1) {
         prefix[i] = totalMatches;
+        if (capped[i]) {
+          overCap = true;
+          complete = false;
+        }
         if (matches[i] === null) {
-          if (totalMatches >= MAX_MATCHES || now() > deadline) {
+          // Once one block proved the result exceeds the cap, the later blocks need no scan. A result at
+          // exactly MAX_MATCHES stays complete; only one more match turns it into N+.
+          if (overCap || now() > deadline) {
             complete = false;
             continue;
           }
-          matches[i] = matchesOf(texts[i], matcher, MAX_MATCHES - totalMatches);
+          const remaining = Math.max(0, MAX_MATCHES - totalMatches);
+          const found = matchesOf(texts[i], matcher, remaining + 1);
+          if (found.length > remaining) {
+            matches[i] = found.slice(0, remaining);
+            capped[i] = true;
+            overCap = true;
+            complete = false;
+          } else {
+            matches[i] = found;
+          }
         }
-        totalMatches += matches[i].length;
+        const next = totalMatches + matches[i].length;
+        if (next > MAX_MATCHES) {
+          totalMatches = MAX_MATCHES;
+          overCap = true;
+          complete = false;
+        } else {
+          totalMatches = next;
+        }
       }
       prefix[matches.length] = totalMatches;
-      return { total: totalMatches, complete: complete && totalMatches < MAX_MATCHES };
+      return { total: totalMatches, complete };
     }
 
     function total() {

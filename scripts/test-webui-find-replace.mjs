@@ -172,6 +172,34 @@ test("find dialog keys follow the reference: Enter next, Shift+Enter previous, E
   assert.deepEqual(after.calls, [], "keys are not captured once the dialog is closed");
 });
 
+test("a read-only document refuses replace all with the edit restriction, not a formula skip message", async () => {
+  const h = await openDoc();
+  const before = editorText(h);
+  $(h.document, "doc-editor").dataset.eoProtection = "readOnly";
+  ctrl(h, "h");
+  type(h, "find-query", "apple");
+  type(h, "find-replacement", "pear");
+  $(h.document, "btn-find-replace-all").click();
+  await flushAsyncTurns(8);
+  assert.match(count(h), /^0개를 바꿨습니다 \(편집 제한 4개는 건너뜀\)/);
+  assert.equal(editorText(h), before, "the document stays unchanged");
+  assert.doesNotMatch(count(h), /수식 셀/);
+  delete $(h.document, "doc-editor").dataset.eoProtection;
+  $(h.document, "find-dialog").close();
+});
+
+test("highlight all reports only the number of matches it actually highlights over the 2,000 cap", async () => {
+  const h = await createWorkspaceHarness();
+  await flushAsyncTurns(8);
+  $(h.document, "doc-editor").innerHTML = "<p>" + "apple ".repeat(2100) + "</p>";
+  ctrl(h, "f");
+  type(h, "find-query", "apple");
+  assert.equal(count(h), "1 / 2100");
+  $(h.document, "btn-find-highlight").click();
+  assert.match($(h.document, "find-status").textContent, /^2000개 항목이 강조 표시되었습니다/);
+  $(h.document, "find-dialog").close();
+});
+
 test("the sheet module finds cell text, replaces values (not formula results), as one undo step", async () => {
   const h = await createWorkspaceHarness();
   switchModule(h.document, "SHEET");

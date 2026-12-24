@@ -212,6 +212,13 @@ test("the binding is a gutter and a kind: it travels in data-eo-page, takes room
   assert.equal(core.violation({ ...base, gutter: 9000, binding: 0 })?.startsWith("좌우 여백이 너무 커서"), true);
   assert.equal(core.violation({ ...base, gutter: 9000, binding: 2 }), null, "a gutter at the top takes height");
   assert.equal(core.violation({ ...base, gutter: 15000, binding: 2 })?.startsWith("위아래 여백"), true);
+  for (const bad of [-1, 4, 1.5, Number.NaN]) {
+    assert.equal(core.violation({ ...base, binding: bad }), "제본 설정이 올바르지 않습니다.", String(bad));
+  }
+  for (const bad of [-1, 4, 1.5]) {
+    assert.equal(core.fromFields({ ...core.toFields(base), binding: bad }, base).binding, bad, "fromFields keeps the value for violation to refuse");
+  }
+  assert.equal(core.violation({ ...base, binding: 3 }), null, "책 접기 is the last valid binding kind");
   assert.equal(core.layoutFields({ ...base, gutter: 300, binding: 0 }).padding, "132.33px 113.4px 106px 128.4px".replace("113.4px 106px 128.4px", "113.4px 106px 133.4px"));
   assert.match(core.layoutFields({ ...base, gutter: 300, binding: 2 }).padding, /^152\.33px /);
   assert.deepEqual(core.payloadOf(core.encode({ ...base, gutter: 567, binding: 1 })).pageSetup.binding, { kind: "duplex", gutter: 567 });

@@ -11,7 +11,7 @@
 | 파일 | 열기 | 열기… | 같음 | ui/file-open.js, ui/office-password.js | 암호 걸린 문서를 열 때 `암호` 창은 참조 열기 암호 창(380×152)의 `암호를 입력하세요`·입력 칸·`취소`→`확인` 배열로 맞췄다(PD-601) |
 | 파일 | 저장 | 저장 | 같음 | ui/index.html | |
 | 파일 | 다른 이름으로 저장 | 다른 이름으로 저장 | 같음 | ui/index.html | |
-| 파일 | 인쇄(인쇄 미리 보기 포함) | ≠ 인쇄…, 인쇄 미리 보기 | 같음 | ui/doc-page-print.js | 공식은 한 화면, 우리는 항목 둘 |
+| 파일 | 인쇄(인쇄 미리 보기 포함) | ≠ 인쇄…, 인쇄 미리 보기 | 같음 | ui/office-print.js, ui/print-preview.js, ui/doc-page-print.js | 공식은 한 화면, 우리는 항목 둘 |
 | 파일 | 내보내기 ▸ PDF/XPS 문서 만들기 ▸ PDF | ≠ 내보내기 ▸ PDF 문서 (.pdf) | 같음 | ui/export-dialog.js, PD-559 | 공식 이름 확인(출처 16). PDF 내보내기는 `EXPORT_SPECS.DOC`와 `test-webui-export-pd355.mjs`·`test-webui-parity-remainder5-pd559.mjs`가 확인한다. XPS는 아래 범위 밖 행 |
 | 파일 | 내보내기 ▸ PDF/XPS 문서 만들기 ▸ XPS | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님(office-parity 범위 밖 판단) |
 | 파일 | 내보내기 ▸ PDF/XPS 문서 만들기 (PDF) | ≠ 내보내기 ▸ PDF 문서 (.pdf) | 같음 | ui/export-dialog.js, PD-564 | 공식은 한 명령에서 PDF와 XPS를 고른다. 우리는 PDF 형식 하나를 둔다. 공식 이름 확인(출처 16) |

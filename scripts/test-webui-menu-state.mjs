@@ -96,7 +96,17 @@ test("the disabled ids are exactly the table items the page's own rule refuses i
     assert.deepEqual(embedOnly.sort(byName), ["file:export-pdf", "file:hwp-import-pdf", "file:save-as-hwpx"]);
     const printOff = rule("print", mod) ? [] : ["file:print"];
     const cfClearOff = mod === "SHEET" ? ["format:cf-clear-pivot", "format:cf-clear-table"] : [];
-    const expected = [...commands.filter(([, command]) => !rule(command, mod)).map(([id]) => id), ...editorOnly, ...embedOnly, ...printOff, ...cfClearOff];
+    const verifyAllowed = {
+      "doc-inspect": ["DOC", "SLIDE"],
+      "a11y-check": ["DOC", "SHEET", "SLIDE"],
+      "a11y-check-legacy": ["DOC", "SHEET", "SLIDE"],
+      "print-preview": ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "HWP_EMBED"],
+    };
+    const verifyOff = Object.entries(page.__CONSORSOFFICE_NATIVE_MENU_TABLE__.NATIVE_MENU_ACTIONS)
+      .filter(([, action]) => action.startsWith("verify-act:"))
+      .filter(([, action]) => !verifyAllowed[action.slice("verify-act:".length)].includes(mod))
+      .map(([id]) => id);
+    const expected = [...commands.filter(([, command]) => !rule(command, mod)).map(([id]) => id), ...editorOnly, ...embedOnly, ...printOff, ...cfClearOff, ...verifyOff];
     assert.ok(reports.length > 0, `${mod} reported`);
     assert.deepEqual([...reports.at(-1).disabled].sort(byName), expected.sort(byName), mod);
   }
@@ -244,10 +254,11 @@ test("in the Hangul editor window the zoom and cell items are enabled, and the e
   shellChrome.pushMenuState("HWP_EMBED");
   const last = sent.at(-1);
   for (const id of Object.keys(EMBED_EDITOR_COMMANDS)) assert.ok(!last.disabled.includes(id), `${id} is enabled in the editor window`);
-  for (const id of ["file:export-pdf", "file:print"]) assert.ok(!last.disabled.includes(id), `${id} is enabled in the editor window`);
+  for (const id of ["file:export-pdf", "file:print", "file:print-preview"]) assert.ok(!last.disabled.includes(id), `${id} is enabled in the editor window`);
 
   shellChrome.pushMenuState("START");
   const startState = sent.at(-1);
+  assert.ok(startState.disabled.includes("file:print-preview"), "print preview is grayed out in the start window");
   for (const id of ["file:save", "file:save-as", "edit:find"]) {
     assert.ok(startState.disabled.includes(id), `${id} is disabled in the start window`);
   }

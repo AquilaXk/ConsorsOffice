@@ -183,6 +183,26 @@ test("progress text counts pages and the unsupported, empty and oversized cases 
   await assert.rejects(setup({ pages: [{ svg: "<svg/>", widthMm: 0, heightMm: 297 }] }).print.print(), /올바르지 않은 쪽/);
 });
 
+test("a malformed batch reply with more pages than remain, an empty page or an overrun is refused before it is added", async () => {
+  const overrun = setup({ pages: makePages(12), answer: (method, params) => (
+    params.from === 0 ? { pageCount: 12, pages: makePages(10) } : { pageCount: 12, pages: makePages(4) }
+  ) });
+  await assert.rejects(overrun.print.print(), /올바르지 않은 쪽/);
+  assert.equal(overrun.doc.adoptedStyleSheets.length, 0, "no hidden root or rules stay after the bad second batch");
+  assert.equal(overrun.printed.length, 0, "the print dialog never opened");
+  assert.equal(overrun.print.isBusy(), false, "the failed job released its slot");
+
+  const tooMany = setup({ pages: makePages(2), answer: () => ({ pageCount: 2, pages: makePages(3) }) });
+  await assert.rejects(tooMany.print.buildPreview(), /올바르지 않은 쪽/);
+  assert.equal(tooMany.print.isBusy(), false);
+  assert.equal(tooMany.doc.getElementById(tooMany.internals.PROGRESS_ID), null);
+
+  const emptyPage = setup({ pages: makePages(2), answer: () => ({ pageCount: 2, pages: [{ svg: "", ...A4 }, { svg: "<svg/>", ...A4 }] }) });
+  await assert.rejects(emptyPage.print.print(), /올바르지 않은 쪽/);
+  assert.equal(emptyPage.printed.length, 0);
+  assert.equal(emptyPage.doc.adoptedStyleSheets.length, 0);
+});
+
 test("a failing print dialog removes the pages and reports the error; afterprint also cleans up", async () => {
   const t = setup({ pages: makePages(2), printImpl: () => { throw new Error("no printer"); } });
   await assert.rejects(t.print.print(), /no printer/);

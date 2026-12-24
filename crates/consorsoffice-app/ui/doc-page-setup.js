@@ -52,6 +52,7 @@
   ];
   const MSG_NO_EDITOR = "열린 문서가 없습니다";
   const MSG_TOO_BIG = "용지 크기와 여백은 " + Math.floor((MAX_TWIPS / TWIPS_PER_MM) * 10) / 10 + "mm 이하여야 합니다.";
+  const MSG_BINDING = "제본 설정이 올바르지 않습니다.";
   const MSG_PAGED_ONLY = "쪽 보기에서만 설정";
 
   const round1 = (v) => Math.round(v * 10) / 10;
@@ -82,6 +83,8 @@
   // margins, and a body of at least 10 mm in both directions. Returns the reason or null.
   function violation(setup, mod = "DOC", pages = false) {
     if (![...KEYS, "gutter"].every((key) => Number.isInteger(setup[key] ?? 0) && (setup[key] ?? 0) >= 0 && (setup[key] ?? 0) <= MAX_TWIPS)) return MSG_TOO_BIG;
+    const binding = setup.binding ?? 0;
+    if (!Number.isInteger(binding) || binding < 0 || binding >= BINDING_KINDS.length) return MSG_BINDING;
     const hfPair = mod === "HWP" || pages ? "머리말·꼬리말" : "머리글·바닥글";
     const tbPair = pages ? "상단·하단" : "위쪽·아래쪽";
     if ((setup.header ?? 0) > (setup.top ?? 0) || (setup.footer ?? 0) > (setup.bottom ?? 0)) {

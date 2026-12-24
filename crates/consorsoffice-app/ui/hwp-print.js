@@ -243,8 +243,9 @@
       throw new Error(MSG_BAD_PAGE);
     }
     if (pageCount > 0 && (pages.length === 0 || pages.length > BATCH_PAGES)) throw new Error(MSG_BAD_PAGE);
+    if (pages.length > pageCount - expectedFrom) throw new Error(MSG_BAD_PAGE);
     for (const page of pages) {
-      if (typeof page?.svg !== "string" || !isValidPaperMm(page.widthMm) || !isValidPaperMm(page.heightMm)) {
+      if (typeof page?.svg !== "string" || page.svg.trim() === "" || !isValidPaperMm(page.widthMm) || !isValidPaperMm(page.heightMm)) {
         throw new Error(MSG_BAD_PAGE);
       }
     }

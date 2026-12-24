@@ -291,13 +291,54 @@ test("PDF multi-page print & preview paginate long documents without clipping an
   assert.match(preview.pages.at(-1).textContent, /문단 50:/);
 });
 
-test("the print menu item follows the module: on in document, sheet, slide, and PDF", async () => {
-  for (const [moduleCode, grayed] of [["DOC", false], ["SHEET", false], ["SLIDE", false], ["PDF", false]]) {
+test("slides: hidden slides are skipped, and a deck of only hidden slides prints every slide", async () => {
+  const t = await setup("SLIDE");
+  const { document } = t.h;
+  const deck = t.h.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
+  const base = { ...deck[0], elements: [], comments: [], insertedNodes: [] };
+  deck.splice(0, deck.length, { ...base, hidden: true, title: "숨김" }, { ...base, hidden: false, title: "보임" });
+  await t.print();
+  const shown = [...t.printed.at(-1).querySelectorAll(".eo-print-page")];
+  assert.deepEqual(shown.map((p) => p.querySelector(".slide-title-zone h2").textContent), ["보임"], "only the visible slide prints");
+  t.h.sandbox.dispatchWindowEvent("afterprint");
+  deck[0].hidden = true;
+  deck[1].hidden = true;
+  await t.print();
+  const allHidden = [...t.printed.at(-1).querySelectorAll(".eo-print-page")];
+  assert.deepEqual(allHidden.map((p) => p.querySelector(".slide-title-zone h2").textContent), ["숨김", "보임"], "a deck of only hidden slides prints them all");
+  assert.match(document.getElementById("status-command-feedback").textContent, /인쇄 대화상자를 여는 중/);
+});
+
+test("print preview shows the refusal for an empty PDF and recovers once content is printable", async () => {
+  const t = await setup("PDF");
+  const { document } = t.h;
+  const preview = document.defaultView.__CONSORSOFFICE_PRINT_PREVIEW__;
+  assert.equal(await preview.open(), true);
+  await flushAsyncTurns(6);
+  const stage = document.getElementById("print-preview-stage");
+  assert.equal(stage.querySelectorAll(".print-preview-sheet").length, 0);
+  assert.match(stage.textContent, /인쇄할 내용이 없습니다/);
+  assert.equal(document.getElementById("pp-page-status").textContent, "0 / 0 페이지");
+  document.getElementById("pane-pdf").dataset.empty = "false";
+  const card = document.getElementById("pdf-page-card");
+  card.hidden = false;
+  card.querySelector("h3").textContent = "복구 문서";
+  assert.equal(await preview.refreshNow(), true);
+  assert.equal(stage.querySelectorAll(".print-preview-sheet").length, 1);
+  assert.match(stage.textContent, /복구 문서/);
+  assert.equal(document.getElementById("pp-page-status").textContent, "1 / 1 페이지");
+  preview.close();
+  assert.equal(document.getElementById("print-preview-pane").hidden, true);
+});
+
+test("the print and print-preview menu items follow the module: on in document, sheet, slide, base, board and PDF", async () => {
+  for (const [moduleCode, grayed] of [["DOC", false], ["SHEET", false], ["SLIDE", false], ["BASE", false], ["BOARD", false], ["PDF", false]]) {
     const reports = [];
     const h = await createWorkspaceHarness({ platform: "MacIntel", shellCommands: { report_menu_state: (a) => { reports.push(a); return null; } } });
     await flushAsyncTurns(10);
     switchModule(h.document, moduleCode);
     await flushAsyncTurns(10);
     assert.equal(reports.at(-1)?.disabled.includes("file:print"), grayed, moduleCode);
+    assert.equal(reports.at(-1)?.disabled.includes("file:print-preview"), false, moduleCode + " preview");
   }
 });

@@ -108,7 +108,7 @@ ConsorsOffice/
 macOS, Windows, Linux 데스크톱 환경에서 동일한 문서 포맷 검증, 수식 계산, 조판 레이아웃, Fail-Closed 보안 불변식을 공유하기 위해 Rust 크레이트 4개(기반 코덱은 유지되는 크레이트를 어댑터로 감싸 씁니다, PD-269)와 로컬 루프백 WebUI 계층을 제공합니다.
 
 1. **`crates/consorsoffice-formats` (20종 포맷 레지스트리·RFC 1951/1950 DEFLATE 어댑터·CRC-32 어댑터·SWAR UTF-16LE 코덱)**
-   - 20종 `DocumentFormat` 및 `ContainerFamily` 메타데이터, 확장자-매직 바이트(`PK\x03\x04`, `\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1`, `%PDF-`, `{\rtf1`, UTF-8) 교차 검증(`FormatDetector::detect`, 최대 입력 `512 MiB`)을 수행합니다.
+   - 20종 `DocumentFormat` 및 `ContainerFamily` 메타데이터, 확장자-매직 바이트(`PK\x03\x04`, `\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1`, `%PDF-`, `{\rtf`, UTF-8) 교차 검증(`FormatDetector::detect`, 최대 입력 `512 MiB`)을 수행합니다.
    - `IeeeCrc32`(`crc32.rs`)는 `crc32fast`(x86_64 PCLMULQDQ·aarch64 CRC 명령 자동 선택)를 감싸고, `deflate` 모듈은 DEFLATE 크레이트의 압축·해제 위에 출력 상한(`ResourceBudgetExceeded`), 선언 크기를 믿지 않는 점진 버퍼, 소비한 입력 바이트 수, RFC 1950 트레일러 규칙(`inflate_auto`)과 Adler-32 크레이트 기반 `adler32`를 더해 `deflate_raw`·`inflate_raw`·`deflate_zlib`·`inflate_zlib`을 제공합니다(PD-269).
    - `ZipArchiveCodec`(`zip_codec.rs`)은 `zip` 크레이트로 중앙 디렉터리를 읽고 아카이브를 씁니다. 항목 본문은 크레이트의 상한 없는 해제 대신 원시 바이트를 `deflate`의 예산 해제기에 넘기고, 로컬·중앙 헤더 대조, 겹침 검사, 중복 경로, EOCD 정확 일치, ZIP64·다중 디스크·암호화 거부는 래퍼에 둡니다.
    - `xml_stream.rs`의 `XmlReader`는 XML 읽기 크레이트의 `Reader::from_str`을 감싸 시작·끝·글자 세 가지 이벤트로 바꿉니다. 이벤트는 입력 문자열을 빌리고(엔티티를 풀 때만 할당), 속성은 조회할 때 풀며, 빈 요소는 시작 뒤에 끝 이벤트를 하나 더 냅니다. 끝 태그를 짝지어 보지 않고 이름 공간은 풀지 않습니다. 열기 전 `XmlSanitizer::validate_safe_xml` 검사는 그대로 먼저 돕니다.
@@ -248,4 +248,4 @@ copilot-ui.js / copilot-agent-loop.js (최대 6턴·사후 검증 게이트)
 - **읽기는 Fail-Closed입니다.** 패키지 64 MiB, `model.json` 12 MiB, `manifest.json` 256 KiB, 압축 해제 합계 32 MiB, 파트 515개(그림 512), 이름 규칙 `[a-z0-9_-]` 40자 이하, JSON 중첩 32단계·중복 키 거부(`StrictJsonValue`). 목록에 없는 파트, 있어야 하는데 없는 파트, 구조가 깨진 그림, 더 새로운 `formatVersion`이 하나라도 있으면 파일 전체를 거부합니다. 선언 크기를 검사한 뒤에 풉니다.
 - **쓰기는 다시 읽어 확인합니다.** 쓴 바이트를 같은 읽기로 검사해 통과할 때만 돌려줍니다. 데스크톱 저장 검증(`save_verify.rs`)도 같은 읽기를 씁니다.
 - **IPC.** `convert_document_format`의 `decode`(열기)와 `encode_package`(저장)가 `native_package_ipc.rs`를 거칩니다. 모델의 의미 검사는 화면이 합니다(`base-model.js`의 `hydrateBaseState`, `board-studio.js`의 엄격 정규화).
-- **파일 연결.** `tauri.conf.json`이 두 확장자를 등록하고 셸이 `WindowKind::Base`·`Board` 창으로 엽니다(`windows.rs`).
+- **파일 연결.** `tauri.conf.json`의 `bundle.fileAssociations`가 `.eobase`·`.eoboard`를 포함한 16개 확장자를 등록하고, 셸이 `WindowKind::Base`·`Board` 창으로 엽니다(`windows.rs`).

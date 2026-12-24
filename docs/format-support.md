@@ -70,7 +70,20 @@ HWP 5.0·HWPX의 읽기와 쓰기도 엔진 자체 코덱입니다. 편집기 �
 | `.eobase` | BASE 편집 패키지. 표·필드·관계·수식·보기 설정 (PD-265) 및 CSV/TSV/XLSX 표 가져오기 (`base-import.js`, `convert_document_format` `decode`, PD-357) | 있음. 쓴 바이트를 같은 읽기로 다시 확인한 뒤에만 돌려줌 | 모델 전체(표 유형·관계·수식·보기). XLSX·CSV·TSV는 내보내기 및 `파일 ▸ 가져오기…`로 새 테이블·추가·덮어쓰기 모드로 가져올 수 있으며 CSV 수식 중화(음수 리터럴 보존) 적용 (PD-265, PD-357) | 패키지 불일치는 파일 전체를 거부. 가져오기는 엔진 디코더 잘림 경고가 있거나 일치 열이 없으면 거부(Fail-Closed) | 패키지 64 MiB, `model.json` 12 MiB, `manifest.json` 256 KiB, 압축 해제 합계 32 MiB, 파트 515개, JSON 중첩 32단계·중복 키 거부 (`native_package.rs`, PD-265). 표 가져오기 상한: 파일 10 MiB, 레코드 10,000건, 필드 64개, 시트 64개, 머리글 128자, 셀 8,192자, UTF-8·NUL 바이트 차단 (PD-357) |
 | `.eoboard` | BOARD 편집 패키지. 도형·글·그림(`media/`의 PNG·JPEG)·차트·연결선·선택 스타일 (PD-265, PD-357) | 있음. 64 MiB를 넘는 보드는 저장을 거부 | 노드·연결선 전체(스타일 막대 및 다중 노드·연결선 클립보드 편집 포함, PD-265, PD-357). PDF는 내보내기 (PD-265) | 없음. 노드 하나라도 틀리면 파일 전체를 거부. 스냅샷 복원만 틀린 항목을 건너뛰고 개수를 알림 | `.eobase`와 같음. 그림 파트 512개, 그림 화소 5천만 이하, 노드 512개·연결선 1,024개 상한 (PD-265, PD-357) |
 
-## 8. 이 문서에서 미확인으로 남긴 것
+## 8. 파일 형식·MIME·연결 계약
+
+| 범위 | 계약 | 근거 |
+| :--- | :--- | :--- |
+| 엔진 형식 목록 | `DocumentFormat::ALL` 20종과 실험적 쓰기 Pages, `.eobase`/`.eoboard` 편집 패키지. `from_extension`은 서식·매크로 변형(`dotx`·`docm`·`dotm`·`xltx`·`xlsm`·`xltm`·`potx`·`pptm`·`potm`·`markdown`·`template`)을 대응 형식으로 받습니다 | `crates/consorsoffice-formats/src/lib.rs` `DocumentFormat::{ALL,extension,from_extension}`, `native_package.rs` `PackageKind` |
+| 열기·저장 필터 | 열기 대화상자 필터 26개 확장자와 `WindowKind::for_extension`, WebUI `SUPPORTED_EXTENSIONS`·`PACKAGE_EXTENSIONS`·`EXTENSION_KINDS`가 같은 목록입니다. 저장 대화상자는 저장 요청의 확장자 하나를 필터로 겁니다 | `window_commands.rs` `OPEN_DIALOG_EXTENSIONS`, `windows.rs`, `ui/file-open.js`, `ui/window-bridge.js`, `main.rs` `pick_save_path` |
+| OS 파일 연결 | `bundle.fileAssociations` 16개 확장자(`PDF`만 Viewer, 나머지는 Editor, 모두 Alternate)와 Linux `.desktop` `MimeType=` 16종이 같습니다. HWP·HWPX는 자체 UTI와 외부 UTI를 따로 선언합니다 | `crates/consorsoffice-desktop/{tauri.conf.json,linux/consorsoffice.desktop}`, `scripts/desktop-file-associations.mjs` `REQUIRED_ASSOCIATIONS`·`REQUIRED_MIME_TYPES`·`REQUIRED_UTIS` |
+| HTTP 정적 MIME | WebUI 자산(`html`·`css`·`js`·`svg`·`woff2`)과 편집기 번들(`html`·`js`·`mjs`·`css`·`wasm`·`woff2`·`json`·`txt`·`svg`·`png`·`ico`)을 확장자별 MIME로 서빙하고 두 경로 모두 `X-Content-Type-Options: nosniff`를 붙입니다 | `webui_assets.rs`, `hwp_bundle.rs` `content_type_for`, `http_server.rs` |
+| 형식 판별 | 빈 입력, 512 MiB 초과, 미지원 확장자, 컨테이너 서명 불일치를 Fail-Closed로 거부합니다. ZIP(`PK\x03\x04`), OLE2(`\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1`), PDF(`%PDF-`), RTF(`{\rtf`)와 UTF-8 텍스트 판별을 씁니다 | `crates/consorsoffice-formats/src/lib.rs` `FormatDetector::{MAX_PAYLOAD_BYTES,detect,verify_magic_for_format}` |
+| 슬라이드 미디어 | 허용 6종(`mp4`·`m4v`·`mov`·`mp3`·`m4a`·`wav`)의 확장자·MIME·매직 바이트가 라이브러리와 UI 선택기에서 같습니다 | `rich_slide_media.rs` `MediaFormat`, `ui/index.html` |
+
+계약 시험은 `scripts/test-mime-filetype-contract.mjs`이며(`PD-858`), 위 목록이 갈라지면 위생·Node 시험에서 실패합니다.
+
+## 9. 이 문서에서 미확인으로 남긴 것
 
 - ODT의 포맷별 개수·크기 상한과 DOCX·RTF의 일반 문단 수 상한은 공통 상한 및 표에 적은 개별 기능 상한(`rich_word_*`, `rich_read_rtf.rs`) 외에 코드에서 확인하지 못했습니다.
 - HWP 5.0 편집기의 항목별 왕복 보존 범위는 rhwp 엔진이 정하며 이 저장소에서 목록으로 확인하지 못했습니다.

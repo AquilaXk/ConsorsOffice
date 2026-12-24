@@ -288,6 +288,7 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-retry-on-download-failure.mjs",
   "scripts/desktop-file-associations.mjs",
   "scripts/test-desktop-file-associations.mjs",
+  "scripts/test-mime-filetype-contract.mjs",
   "scripts/release-assets.mjs",
   "scripts/test-release-assets.mjs",
   "scripts/release-notes.mjs",
@@ -854,7 +855,7 @@ const DESKTOP_SHELL_PERMISSIONS = new Set(
 // app commands (no core/shell/fs/http/dialog permissions reach the WebView).
 // Extensions `WindowKind::for_extension` opens (crates/consorsoffice-desktop/src/windows.rs).
 const DESKTOP_OPENABLE_EXTENSIONS = [
-  "docx", "dotx", "doc", "odt", "rtf", "md", "markdown", "txt", "pages", "hwp", "hwpx", "hwt", "hwtx",
+  "docx", "dotx", "doc", "odt", "rtf", "md", "markdown", "txt", "pages", "template", "hwp", "hwpx", "hwt", "hwtx",
   "xlsx", "xls", "ods", "csv", "tsv", "pptx", "ppt", "ppsx", "odp", "eobase", "eoboard", "pdf",
 ];
 const desktopConfigFull = path.join(ROOT, DESKTOP_SHELL_CONFIG);

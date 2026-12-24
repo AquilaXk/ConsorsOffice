@@ -137,16 +137,17 @@
         }
         elements.push(norm);
       }
+      const transition = codec?.normalizeTransition ? codec.normalizeTransition(slideInput?.transition) : String(slideInput?.transition || "none");
       const hydrated = {
         title: String(slideInput?.title || ""),
         lower: Array.isArray(slideInput?.bullets) ? slideInput.bullets.join("\n") : String(slideInput?.lower || ""),
         notes: String(slideInput?.notes || ""),
-        transition: codec?.normalizeTransition ? codec.normalizeTransition(slideInput?.transition) : String(slideInput?.transition || "none"),
+        transition,
         ...(createEmptySlideStyleFields ? createEmptySlideStyleFields() : {}),
         aspect, orientation,
         layout: codec?.normalizeLayout ? codec.normalizeLayout(slideInput?.layout) : String(slideInput?.layout || "titleAndContent"),
         elements,
-        ...(slideExt?.hydrate ? slideExt.hydrate(slideInput, elements) : {}),
+        ...(slideExt?.hydrate ? slideExt.hydrate({ ...slideInput, transition }, elements) : {}),
         ...(slideExt?.deckFields ? slideExt.deckFields(res) : {}),
       };
       const sound = rawSlide?.transitionSound;

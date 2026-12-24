@@ -303,10 +303,11 @@
         }
         return wire;
       }).filter(Boolean);
+      const transition = normalizeTransition(s.transition);
       return {
         title: (s.title || "").trim(), bullets, notes: (s.notes || "").trim(),
-        layout: normalizeLayout(s.layout), transition: normalizeTransition(s.transition), elements,
-        ...slideExt.wire(s, elements, pictures.ref),
+        layout: normalizeLayout(s.layout), transition, elements,
+        ...slideExt.wire({ ...s, transition }, elements, pictures.ref),
       };
     });
     return { aspect, orientation, ...slideExt.deckWire(slideDeckState[0]), images: pictures.list(), slides };
@@ -329,11 +330,12 @@
         const norm = normalizeSlideElement(slideExt.resolvePictureRef(rawEls[i], pictures), aspect, "el-" + (i + 1), orientation);
         if (norm) elements.push(norm);
       }
+      const transition = normalizeTransition(s?.transition);
       return {
         title: String(s?.title || ""), lower: Array.isArray(s?.bullets) ? s.bullets.join("\n") : String(s?.lower || ""),
-        notes: String(s?.notes || ""), transition: normalizeTransition(s?.transition),
+        notes: String(s?.notes || ""), transition,
         ...createEmptySlideStyleFields(), aspect, orientation, layout: normalizeLayout(s?.layout), elements,
-        ...slideExt.hydrate(s, elements), ...slideExt.deckFields(res),
+        ...slideExt.hydrate({ ...s, transition }, elements), ...slideExt.deckFields(res),
       };
     });
   }

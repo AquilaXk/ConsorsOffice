@@ -5,11 +5,12 @@
   // 쇼 설정 stores deck-wide show controls (`showLoop`, `manualAdvance`), while 화면 전환 stores per-slide
   // transition effects, directional sides, click advance (`noClickAdvance` off), and auto-advance timing (`advanceAfterMs`).
   // The show drives playback via `slide-show-timing.js` and the transition rules in `styles.css`.
-  const AXIS_EFFECTS = new Set(["split", "randomBar", "blinds", "checker", "comb", "doors", "window"]);
-  const LR_ONLY_EFFECTS = new Set(["flip", "gallery"]);
-  const NO_DIRECTION = new Set(["none", "fade", "zoom", "clock", "wedge", "shape", "dissolve", "newsflash", "ripple", "honeycomb", "flash"]);
+  const ext = host.__CONSORSOFFICE_SLIDE_EXT__;
+  const AXIS_EFFECTS = ext.TRANSITION_AXIS;
+  const LR_ONLY_EFFECTS = ext.TRANSITION_LR_ONLY;
+  const NO_DIRECTION = ext.TRANSITION_NO_DIRECTION;
   const MAX_SECONDS = 86400;
-  const MAX_TRANSITION_MS = 60000; // the file engine's limit for the run time of a transition (PD-443)
+  const MAX_TRANSITION_MS = ext.MAX_TRANSITION_MS; // the file engine's limit for the run time of a transition (PD-443)
   const SHOW_DIALOG = "slide-show-dialog";
   const TRANS_DIALOG = "slide-trans-dialog";
 
@@ -48,7 +49,7 @@
 
     // The side controls follow the effect: none for an effect without a side, a direction list, or the axis of a split.
     function syncDirection() {
-      const effect = kit.val("slide-trans-effect");
+      const effect = codec.normalizeTransition(kit.val("slide-trans-effect"));
       const axis = AXIS_EFFECTS.has(effect);
       const lrOnly = LR_ONLY_EFFECTS.has(effect);
       // A select is drawn as a `.custom-select` wrapper, so the wrapper is what is shown or hidden.
@@ -128,14 +129,18 @@
       if (!s) return;
       sound = s.transitionSound ? { ...s.transitionSound } : null;
       syncSoundList();
-      kit.setVal("slide-trans-duration", Number.isFinite(s.transitionMs) ? String(s.transitionMs / 1000) : "");
+      const ms = ext.normalizeTransitionMs(s.transitionMs);
+      kit.setVal("slide-trans-duration", ms !== undefined ? String(ms / 1000) : "");
       kit.note("slide-trans-status", "");
-      kit.setSelect("slide-trans-effect", s.transition || "none");
-      kit.setSelect("slide-trans-dir", s.transitionDir || "left");
-      kit.setSelect("slide-trans-axis", s.transitionDir === "top" || s.transitionDir === "bottom" ? "top" : "left");
+      const effect = codec.normalizeTransition(s.transition);
+      const dir = ext.transitionDirFor(effect, s.transitionDir);
+      kit.setSelect("slide-trans-effect", effect);
+      kit.setSelect("slide-trans-dir", dir || "left");
+      kit.setSelect("slide-trans-axis", dir === "top" ? "top" : "left");
       kit.setChecked("slide-trans-click", s.noClickAdvance !== true);
-      kit.setChecked("slide-trans-timed", Number.isFinite(s.advanceAfterMs));
-      kit.setVal("slide-trans-seconds", String((Number.isFinite(s.advanceAfterMs) ? s.advanceAfterMs : 5000) / 1000));
+      const wait = ext.normalizeAdvanceAfterMs(s.advanceAfterMs);
+      kit.setChecked("slide-trans-timed", wait !== undefined);
+      kit.setVal("slide-trans-seconds", String((wait !== undefined ? wait : 5000) / 1000));
       syncDirection();
       kit.openDialog(TRANS_DIALOG);
       $("btn-slide-trans-ok")?.focus?.();
@@ -143,13 +148,14 @@
 
     // The fields the dialog sets, as they go on a slide.
     function transitionFields() {
-      const effect = kit.val("slide-trans-effect");
+      const effect = codec.normalizeTransition(kit.val("slide-trans-effect"));
       const seconds = Math.min(MAX_SECONDS, Math.max(0, Number(kit.val("slide-trans-seconds")) || 0));
-      let dir = AXIS_EFFECTS.has(effect) ? kit.val("slide-trans-axis") : kit.val("slide-trans-dir");
-      if (LR_ONLY_EFFECTS.has(effect) && dir !== "right") dir = "left";
+      const dir = NO_DIRECTION.has(effect)
+        ? undefined
+        : (ext.transitionDirFor(effect, AXIS_EFFECTS.has(effect) ? kit.val("slide-trans-axis") : kit.val("slide-trans-dir")) || "left");
       return {
-        transition: codec.normalizeTransition(effect),
-        transitionDir: NO_DIRECTION.has(effect) ? undefined : dir,
+        transition: effect,
+        transitionDir: dir,
         noClickAdvance: kit.checked("slide-trans-click") ? undefined : true,
         advanceAfterMs: kit.checked("slide-trans-timed") ? Math.round(seconds * 1000) : undefined,
         transitionMs: durationMs(),
@@ -161,8 +167,16 @@
       const fields = transitionFields();
       kit.closeDialog(TRANS_DIALOG);
       pushUndoSnapshot(false);
-      // Every slide gets its own copy of the sound (a slide changed later must not change the others).
-      for (const s of all ? deck : [slide()]) if (s) Object.assign(s, fields, { transitionSound: sound ? { ...sound } : undefined });
+      for (const s of all ? deck : [slide()]) {
+        if (!s) continue;
+        for (const [key, value] of Object.entries(fields)) {
+          if (value === undefined) delete s[key];
+          else s[key] = value;
+        }
+        // Every slide gets its own copy of the sound (a slide changed later must not change the others).
+        if (sound) s.transitionSound = { ...sound };
+        else delete s.transitionSound;
+      }
       getPanels().renderSlideDeck(getActiveSlideIndex());
       noteActivity();
     }
@@ -207,8 +221,9 @@
       for (const s of deck) {
         if (!s) continue;
         s.transition = normalized;
-        if (NO_DIRECTION.has(normalized)) delete s.transitionDir;
-        else if (!s.transitionDir) s.transitionDir = "left";
+        const dir = NO_DIRECTION.has(normalized) ? undefined : (ext.transitionDirFor(normalized, s.transitionDir) || "left");
+        if (dir) s.transitionDir = dir;
+        else delete s.transitionDir;
         if (ms === undefined) delete s.transitionMs;
         else s.transitionMs = ms;
       }

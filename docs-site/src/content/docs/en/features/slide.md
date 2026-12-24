@@ -17,7 +17,7 @@ The slide window opens and saves PPTX, PPT, PPSX and ODP.
 
 ## Transitions and animation
 
-- There are nine slide transitions (none, fade, push, wipe, split, cover, pull, zoom, random bars), with direction and automatic advance.
+- There are 27 slide transitions (15 in the gallery and 12 file-only), with direction, duration, sound and automatic advance.
 - Animation supports entrance, emphasis, exit, motion paths and triggers.
 - Show settings and rehearsal are included.
 

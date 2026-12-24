@@ -72,7 +72,7 @@
 - **스마트 정렬 가이드 및 캔버스 개체 제어 (`SnapGuideCalculator`)**:
   - `SlideCanvasElement`(글상자·6종 도형·그림과 자르기·오디오/비디오 미디어·표 병합·10종 차트·워드아트·수식) 배치, 그룹/회전/대칭/서식, Z-Order 제어(`bringElementToFront`, `sendElementToBack`), 눈금자·눈금선·안내선(`p:guideLst`, `PD-402`) 및 스냅 가이드 계산.
 - **전환 효과 및 발표자 세션 (`PresenterSession`)**:
-  - 슬라이드 전환 27종(`none`, `fade`, `push`, `wipe`, `split`, `cover`, `pull`, `zoom`, `randomBar`, `PD-398`)과 방향·자동 넘김·애니메이션(나타내기·강조·끝내기·이동 경로·트리거, `PD-394`, `PD-408`), 쇼 설정·예행 연습(`PD-398`, `PD-408`), 슬라이드 정렬·개요 보기, 유인물·메모 인쇄, 발표자 보기.
+  - 슬라이드 전환 27종(갤러리 15종과 파일 전용 12종, `PD-398`, `PD-473`, `PD-488`)과 방향·기간·소리·자동 넘김·애니메이션(나타내기·강조·끝내기·이동 경로·트리거, `PD-394`, `PD-408`), 쇼 설정·예행 연습(`PD-398`, `PD-408`), 슬라이드 정렬·개요 보기, 유인물·메모 인쇄, 발표자 보기.
 
 ### 2.4 PDF Studio (`PDFStudioDocumentModel`, `crates/consorsoffice-*`)
 - **열람, 북마크 및 본문 검색**:

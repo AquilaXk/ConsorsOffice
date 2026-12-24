@@ -511,8 +511,15 @@
       const sel = document.getElementById("slide-transition-select");
       const { curSlide, curIdx } = ctx;
       if (!sel || !curSlide) return;
-      sel.value = SLIDE_TRANSITIONS[(SLIDE_TRANSITIONS.indexOf(sel.value) + 1) % SLIDE_TRANSITIONS.length];
-      curSlide.transition = sel.value;
+      const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+      const ext = host.__CONSORSOFFICE_SLIDE_EXT__;
+      const current = (codec?.normalizeTransition ? codec.normalizeTransition(curSlide.transition) : sel.value) || "none";
+      const next = SLIDE_TRANSITIONS[(SLIDE_TRANSITIONS.indexOf(current) + 1) % SLIDE_TRANSITIONS.length];
+      sel.value = next;
+      curSlide.transition = next;
+      const dir = ext?.transitionDirFor ? ext.transitionDirFor(next, curSlide.transitionDir) : undefined;
+      if (dir) curSlide.transitionDir = dir;
+      else delete curSlide.transitionDir;
       getWorkspacePanels().renderSlideDeck(curIdx);
     }
 

@@ -333,13 +333,21 @@
     const slide = current.module === "SLIDE" ? canvas?.currentSlide?.() : null;
     const duration = document.getElementById("slide-ribbon-transition-duration");
     if (duration && slide) {
-      const seconds = Number.isFinite(slide.transitionMs) ? (slide.transitionMs / 1000).toFixed(2) : "2.00";
+      const ms = host.__CONSORSOFFICE_SLIDE_EXT__?.normalizeTransitionMs?.(slide.transitionMs);
+      const seconds = ms !== undefined ? (ms / 1000).toFixed(2) : "2.00";
       if (document.activeElement !== duration && duration.value !== seconds) duration.value = seconds;
-      const value = slide.transition || "none";
+      const value = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__?.normalizeTransition?.(slide.transition) || "none";
       for (const tile of document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")) {
         const on = tile.dataset.transition === value;
         if (tile.classList.contains("selected") !== on) tile.classList.toggle("selected", on);
         if (tile.getAttribute("aria-pressed") !== String(on)) tile.setAttribute("aria-pressed", String(on));
+      }
+      const detail = document.querySelector('#eo-ribbon-tab-body .eo-ribbon-transition-action[aria-label="효과 옵션"]');
+      if (detail) detail.disabled = value === "none";
+      const click = document.getElementById("slide-ribbon-transition-click");
+      if (click) {
+        const on = slide.noClickAdvance !== true;
+        if (click.checked !== on) click.checked = on;
       }
     }
     const animDur = document.getElementById("slide-ribbon-anim-duration");

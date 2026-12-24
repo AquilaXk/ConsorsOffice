@@ -461,6 +461,7 @@
         inDeckRender = false;
       }
       extraTools.forEach((m) => m?.onRender?.());
+      host.__CONSORSOFFICE_RIBBON_TABS__?.scheduleSync?.();
     }
 
     // ---- editing: typing-granular undo snapshots for the stage zones and notes -----------------
@@ -671,9 +672,14 @@
     // is a frame that only appears (the animation preview).
     function paintTransition(frame, slide, { effect = true } = {}) {
       const skipBack = arrivedBack && host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideSkipTransitionOnBack?.() === true;
-      frame.dataset.transition = effect && !skipBack ? slide.transition || "none" : "none";
-      frame.dataset.dir = DIR_CODE[slide.transitionDir] || "l";
-      if (Number.isFinite(slide.transitionMs)) frame.style.setProperty("--slide-trans-dur", slide.transitionMs + "ms");
+      const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+      const ext = host.__CONSORSOFFICE_SLIDE_EXT__;
+      const transition = codec?.normalizeTransition ? codec.normalizeTransition(slide.transition) : "none";
+      frame.dataset.transition = effect && !skipBack ? transition : "none";
+      const dir = ext?.transitionDirFor ? ext.transitionDirFor(transition, slide.transitionDir) : (DIR_CODE[slide.transitionDir] ? slide.transitionDir : "left");
+      frame.dataset.dir = DIR_CODE[dir] || "l";
+      const ms = ext?.normalizeTransitionMs ? ext.normalizeTransitionMs(slide.transitionMs) : undefined;
+      if (ms !== undefined) frame.style.setProperty("--slide-trans-dur", ms + "ms");
     }
 
     function paintShowSlide() {

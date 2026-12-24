@@ -301,7 +301,7 @@
         flip: "transition-fall", gallery: "transition-drape", doors: "transition-curtain",
       };
       function mark() {
-        const value = select?.value || "none";
+        const value = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__?.normalizeTransition?.(select?.value) || "none";
         for (const tile of tiles) {
           const on = tile.dataset.transition === value;
           tile.classList.toggle("selected", on);
@@ -342,10 +342,12 @@
         const seconds = Math.max(0, Math.min(60, Number(input.value) || 0));
         input.value = seconds.toFixed(2);
         const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
-        const slide = canvas?.currentSlide?.();
-        if (!slide) return;
-        slide.transitionMs = Math.round(seconds * 1000);
-        canvas.render?.();
+        canvas?.mutateWithUndo?.(() => {
+          const slide = canvas.currentSlide?.();
+          if (!slide) return false;
+          slide.transitionMs = Math.round(seconds * 1000);
+          return true;
+        });
       });
       const unit = el("span", "eo-ribbon-field-label", "sec");
       timing.appendChild(input);

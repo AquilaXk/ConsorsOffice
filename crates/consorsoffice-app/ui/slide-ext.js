@@ -54,6 +54,27 @@
   const MAX_ANIM_MS = 60000;
   const MAX_ADVANCE_MS = 86400000; // the file engine's limit: one day
   const MAX_TRANSITION_MS = 60000; // the file engine's limit for the run time of a transition (PD-443)
+  // The transition effects by the side each takes, matching the file engine (`SlideTransition::has_side`/`has_axis`).
+  const TRANSITION_SIDE = new Set(["push", "wipe", "cover", "pull", "cube", "rotate", "vortex"]);
+  const TRANSITION_AXIS = new Set(["split", "randomBar", "blinds", "checker", "comb", "doors", "window"]);
+  const TRANSITION_LR_ONLY = new Set(["flip", "gallery"]);
+  const TRANSITION_NO_DIRECTION = new Set(["none", "fade", "zoom", "clock", "wedge", "shape", "dissolve", "newsflash", "ripple", "honeycomb", "flash"]);
+  const TRANSITION_KINDS = new Set([...TRANSITION_SIDE, ...TRANSITION_AXIS, ...TRANSITION_LR_ONLY, ...TRANSITION_NO_DIRECTION]);
+  const transitionKind = (raw) => (TRANSITION_KINDS.has(raw) ? raw : "none");
+  // The side a transition keeps (PD-897): none for an effect without a side, left/right for flip and gallery, the axis
+  // left/top for split, bars, doors and window (right/bottom are the same axis), and the four sides otherwise.
+  function transitionDirFor(effect, raw) {
+    const kind = transitionKind(effect);
+    if (typeof raw !== "string" || !DIRECTIONS.has(raw) || TRANSITION_NO_DIRECTION.has(kind)) return undefined;
+    if (TRANSITION_LR_ONLY.has(kind)) return raw === "right" ? "right" : raw === "left" ? "left" : undefined;
+    if (TRANSITION_AXIS.has(kind)) return raw === "top" || raw === "bottom" ? "top" : "left";
+    return raw;
+  }
+  const normalizeTransitionMs = (raw) => (Number.isInteger(raw) && raw >= 0 && raw <= MAX_TRANSITION_MS ? raw : undefined);
+  function normalizeAdvanceAfterMs(raw) {
+    const wait = raw === null || raw === undefined || raw === "" ? NaN : Number(raw);
+    return Number.isFinite(wait) && wait >= 0 ? Math.min(MAX_ADVANCE_MS, Math.round(wait)) : undefined;
+  }
   const DEFAULT_ANIM_MS = 500;
   const MAX_FOOTER_BYTES = 1024; // the file engine's limit, counted in UTF-8 bytes
   const MAX_GROUPS = 64;
@@ -233,14 +254,18 @@
     if (groups.length > 0) out.groups = groups;
     if (anims.length > 0) out.anims = anims;
     // Transition side and show timing (PD-398): the side the effect moves toward, the wait before the show moves on by itself,
-    // and a click that does not move it on.
-    if (DIRECTIONS.has(raw?.transitionDir)) out.transitionDir = raw.transitionDir;
-    const wait = raw?.advanceAfterMs === null || raw?.advanceAfterMs === undefined || raw.advanceAfterMs === "" ? NaN : Number(raw.advanceAfterMs);
-    if (Number.isFinite(wait) && wait >= 0) out.advanceAfterMs = Math.min(MAX_ADVANCE_MS, Math.round(wait));
+    // and a click that does not move it on. A side is kept only when the slide's transition takes it (PD-897).
+    if (raw && typeof raw === "object" && Object.hasOwn(raw, "transition")) {
+      const dir = transitionDirFor(raw.transition, raw.transitionDir);
+      if (dir) out.transitionDir = dir;
+    } else if (DIRECTIONS.has(raw?.transitionDir)) out.transitionDir = raw.transitionDir;
+    const wait = normalizeAdvanceAfterMs(raw?.advanceAfterMs);
+    if (wait !== undefined) out.advanceAfterMs = wait;
     if (raw?.noClickAdvance === true) out.noClickAdvance = true;
     // How long the transition runs (`p14:dur`) and the sound that starts with it (`p:sndAc`), PD-443. The sound is a clip of the
     // media registry (`slide-media.js`), named by `mediaId`; the wire form (`mediaRef`) is made and read there.
-    if (Number.isInteger(raw?.transitionMs) && raw.transitionMs >= 0 && raw.transitionMs <= MAX_TRANSITION_MS) out.transitionMs = raw.transitionMs;
+    const ms = normalizeTransitionMs(raw?.transitionMs);
+    if (ms !== undefined) out.transitionMs = ms;
     const sound = normalizeTransitionSound(raw?.transitionSound);
     if (sound) out.transitionSound = sound;
     const lvls = host.__CONSORSOFFICE_SLIDE_PARITY__?.normalizeBulletLevels?.(raw?.bulletLevels);
@@ -492,5 +517,7 @@
   host.__CONSORSOFFICE_SLIDE_EXT__ = {
     deckFields, deckWire, normalizeScheme, normalizeHandoutFooter, normalizeHandoutMaster, normalizeNotesMaster,
     CLASS_EFFECTS, COLOR_EFFECTS, EFFECT_OPTIONS, defaultOption, optionOf, canonicalPath, clipBytes, normalize, hydrate, wire, pictureTable, registerPictureData, registerPictures, resolvePictureRef, resolveBackgroundRef, prune, pruneRefs, paintStage, footerParts, backgroundCss, todayText,
+    MAX_ADVANCE_MS, MAX_TRANSITION_MS, TRANSITION_SIDE, TRANSITION_AXIS, TRANSITION_LR_ONLY, TRANSITION_NO_DIRECTION,
+    transitionKind, transitionDirFor, normalizeTransitionMs, normalizeAdvanceAfterMs,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -325,9 +325,11 @@
       }
       applySlideDomStyles(slide);
       if (notesInput) notesInput.value = slide.notes;
-      if (transSelect) transSelect.value = slide.transition;
+      const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+      const transition = codec.normalizeTransition(slide.transition);
+      if (transSelect) transSelect.value = transition;
       if (metaStatus) {
-        const transitionLabel = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__.TRANSITION_LABELS[slide.transition] || slide.transition;
+        const transitionLabel = codec.TRANSITION_LABELS[transition] || transition;
         metaStatus.textContent =
           "슬라이드 " + (idx + 1) + " / " + slideDeckState.length + " · 전환: " + transitionLabel;
       }

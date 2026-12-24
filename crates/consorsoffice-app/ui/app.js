@@ -680,16 +680,6 @@
   function setupSlideAndPdfHandlers() {
     ribbonHistory.bindPdfHighlightDialog();
     document.getElementById("btn-add-slide")?.addEventListener("click", () => slideStudio.addSlide());
-    const slideTransSelect = document.getElementById("slide-transition-select");
-    if (slideTransSelect) {
-      slideTransSelect.addEventListener("change", () => {
-        ribbonHistory.pushUndoSnapshot(false);
-        if (slideDeckState[activeSlideIndex]) {
-          slideDeckState[activeSlideIndex].transition = slideTransSelect.value;
-        }
-        workspacePanels.renderSlideDeck(activeSlideIndex);
-      });
-    }
     const slideStageBox = document.getElementById("slide-stage-box");
     if (slideStageBox) {
       slideStageBox.addEventListener("pointermove", (ev) => {

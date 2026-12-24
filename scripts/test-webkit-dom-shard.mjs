@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { keepEditorPort } from "./webkit-dom/hwp.mjs";
+import { GALLERY_BASELINES, comparePng, decodePng, galleryBaselinePath } from "./webkit-dom/control-gallery.mjs";
 import {
   MAX_SHARDS,
   WEBKIT_WASM_JSC_ENV,
@@ -60,7 +61,7 @@ test("parseShardSpec fails closed on out-of-range, malformed, or padded values",
   }
 });
 
-test("parseOnlyMode accepts unset/empty, zoom, hwp, hwp-sort, prepush, pd489, pd490, pd492, pd493, pd494, pd495, pd498, and pd560, and fails closed on unknown modes", () => {
+test("parseOnlyMode accepts unset/empty, zoom, hwp, hwp-sort, gallery, prepush, pd489, pd490, pd492, pd493, pd494, pd495, pd498, and pd560, and fails closed on unknown modes", () => {
   assert.equal(parseOnlyMode(undefined), null);
   assert.equal(parseOnlyMode(null), null);
   assert.equal(parseOnlyMode(""), null);
@@ -68,6 +69,7 @@ test("parseOnlyMode accepts unset/empty, zoom, hwp, hwp-sort, prepush, pd489, pd
   assert.equal(parseOnlyMode("hwp"), "hwp");
   assert.equal(parseOnlyMode("hwp-sort"), "hwp-sort");
   assert.equal(parseOnlyMode("cursorp2"), "cursorp2");
+  assert.equal(parseOnlyMode("gallery"), "gallery");
   assert.equal(parseOnlyMode("pd489"), "pd489");
   assert.equal(parseOnlyMode("pd490"), "pd490");
   assert.equal(parseOnlyMode("pd492"), "pd492");
@@ -85,6 +87,23 @@ test("parseOnlyMode accepts unset/empty, zoom, hwp, hwp-sort, prepush, pd489, pd
   for (const raw of [" ", "ZOOM", " zoom", "zoom ", "PD489", "sheet", "all", 42]) {
     assert.throws(() => parseOnlyMode(raw), /EO_ONLY/, `expected rejection for ${JSON.stringify(raw)}`);
   }
+});
+
+test("the control gallery baselines exist as 900x540 PNGs and the comparison catches a different theme", () => {
+  const buffers = {};
+  for (const [theme, file] of Object.entries(GALLERY_BASELINES)) {
+    assert.equal(path.basename(galleryBaselinePath(theme)), file);
+    const buffer = fs.readFileSync(galleryBaselinePath(theme));
+    buffers[theme] = buffer;
+    const decoded = decodePng(buffer);
+    assert.deepEqual([decoded.width, decoded.height, decoded.channels], [900, 540, 4], `${theme} baseline dimensions`);
+    const same = comparePng(buffer, buffer);
+    assert.equal(same.ok, true);
+    assert.equal(same.mismatched, 0);
+  }
+  const different = comparePng(buffers.light, buffers.dark);
+  assert.equal(different.ok, false);
+  assert.ok(different.mismatched > 1000, "light and dark baselines differ");
 });
 
 test("selectShardGroups partitions multi-module steps with global round-robin, zero loss, and zero overlap", () => {

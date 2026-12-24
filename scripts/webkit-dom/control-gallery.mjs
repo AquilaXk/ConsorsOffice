@@ -1,0 +1,244 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+import { REPO } from "./support.mjs";
+import { CONTROL_GALLERY_ID, CONTROL_GALLERY_HTML, layoutControlGallery } from "../test-support/control-gallery.mjs";
+
+// The control gallery screenshot regression (docs/design-system.md "가드 방식"): one page with the combo, stepper, unit,
+// colour, ribbon caret and menu controls, compared against the light and dark baseline PNGs in fixtures/design-controls/.
+// The baseline is refreshed only on an intended control change with EO_UPDATE_CONTROL_GALLERY=1 in the same WebKit build.
+
+export const GALLERY_BASELINE_DIR = path.join(REPO, "fixtures/design-controls");
+export const GALLERY_BASELINES = Object.freeze({
+  light: "control-gallery-light.png",
+  dark: "control-gallery-dark.png",
+});
+export const MAX_CHANNEL_DELTA = 3;
+export const MAX_MISMATCH_RATIO = 0.0005;
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const paeth = (a, b, c) => {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+};
+
+/** Decodes a non-interlaced 8-bit RGB/RGBA PNG (the screenshot output) into `{ width, height, channels, data }`. */
+export function decodePng(buffer) {
+  assert.ok(buffer.length >= 8 && buffer.subarray(0, 8).equals(PNG_SIGNATURE), "not a PNG file");
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let colorType = 0;
+  const idat = [];
+  while (offset + 8 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString("ascii", offset + 4, offset + 8);
+    const data = buffer.subarray(offset + 8, offset + 8 + length);
+    offset += 12 + length;
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      const bitDepth = data[8];
+      colorType = data[9];
+      const interlace = data[12];
+      assert.equal(bitDepth, 8, "only 8-bit PNG screenshots are supported");
+      assert.ok(colorType === 2 || colorType === 6, "only RGB/RGBA PNG screenshots are supported");
+      assert.equal(interlace, 0, "interlaced PNG screenshots are not supported");
+    } else if (type === "IDAT") idat.push(data);
+    else if (type === "IEND") break;
+  }
+  assert.ok(width > 0 && height > 0, "PNG has no IHDR");
+  const channels = colorType === 6 ? 4 : 3;
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  assert.equal(raw.length, (stride + 1) * height, "PNG pixel data size does not match its header");
+  const data = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[y * (stride + 1)];
+    const row = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    const out = data.subarray(y * stride, (y + 1) * stride);
+    const prev = y > 0 ? data.subarray((y - 1) * stride, y * stride) : null;
+    for (let x = 0; x < stride; x += 1) {
+      const left = x >= channels ? out[x - channels] : 0;
+      const up = prev ? prev[x] : 0;
+      const upLeft = prev && x >= channels ? prev[x - channels] : 0;
+      const predictor = filter === 0 ? 0 : filter === 1 ? left : filter === 2 ? up : filter === 3 ? Math.floor((left + up) / 2) : paeth(left, up, upLeft);
+      assert.ok(filter >= 0 && filter <= 4, `unsupported PNG filter ${filter}`);
+      out[x] = (row[x] + predictor) & 0xff;
+    }
+  }
+  return { width, height, channels, data };
+}
+
+/** Compares two decoded screenshots, allowing a tiny antialiasing delta and reporting the mismatch ratio. */
+export function comparePng(actualBuffer, baselineBuffer, options = {}) {
+  const maxChannelDelta = options.maxChannelDelta ?? MAX_CHANNEL_DELTA;
+  const maxMismatchRatio = options.maxMismatchRatio ?? MAX_MISMATCH_RATIO;
+  const actual = decodePng(actualBuffer);
+  const baseline = decodePng(baselineBuffer);
+  if (actual.width !== baseline.width || actual.height !== baseline.height || actual.channels !== baseline.channels) {
+    return {
+      ok: false,
+      actual: { width: actual.width, height: actual.height, channels: actual.channels },
+      baseline: { width: baseline.width, height: baseline.height, channels: baseline.channels },
+      mismatched: actual.width * actual.height,
+      total: actual.width * actual.height,
+      ratio: 1,
+      message: `dimensions differ: screenshot ${actual.width}x${actual.height} (${actual.channels}ch) vs baseline ${baseline.width}x${baseline.height} (${baseline.channels}ch)`,
+    };
+  }
+  const total = actual.width * actual.height;
+  let mismatched = 0;
+  for (let i = 0; i < total; i += 1) {
+    let different = false;
+    for (let c = 0; c < actual.channels; c += 1) {
+      if (Math.abs(actual.data[i * actual.channels + c] - baseline.data[i * baseline.channels + c]) > maxChannelDelta) {
+        different = true;
+        break;
+      }
+    }
+    if (different) mismatched += 1;
+  }
+  const ratio = total === 0 ? 0 : mismatched / total;
+  const ok = ratio <= maxMismatchRatio;
+  return {
+    ok,
+    actual: { width: actual.width, height: actual.height, channels: actual.channels },
+    baseline: { width: baseline.width, height: baseline.height, channels: baseline.channels },
+    mismatched,
+    total,
+    ratio,
+    message: ok
+      ? `${mismatched}/${total} pixels differ (${(ratio * 100).toFixed(3)}%, channel delta <= ${maxChannelDelta})`
+      : `${mismatched}/${total} pixels differ (${(ratio * 100).toFixed(3)}%, limit ${(maxMismatchRatio * 100).toFixed(3)}%, channel delta > ${maxChannelDelta})`,
+  };
+}
+
+export const galleryBaselinePath = (theme) => path.join(GALLERY_BASELINE_DIR, GALLERY_BASELINES[theme]);
+
+async function setTheme(page, theme) {
+  await page.evaluate((mode) => {
+    const controller = window.__CONSORSOFFICE_THEME__;
+    if (controller?.setMode) controller.setMode(mode);
+    else {
+      document.documentElement.dataset.themeMode = mode;
+      document.documentElement.dataset.themeEffective = mode;
+    }
+  }, theme);
+  await page.waitForFunction((mode) => document.documentElement.dataset.themeEffective === mode, theme);
+}
+
+async function buildGallery(page) {
+  await page.evaluate((html) => {
+    const old = document.getElementById("eo-control-gallery");
+    if (old) old.remove();
+    const holder = document.createElement("div");
+    holder.innerHTML = html;
+    document.body.appendChild(holder.firstElementChild);
+    window.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(document);
+    window.__CONSORSOFFICE_NUMBER_STEPPER__?.enhanceNumberFields?.(document);
+    window.__CONSORSOFFICE_COLOR_PICKER__?.enhanceDialogColorPickers?.(document);
+  }, CONTROL_GALLERY_HTML);
+  await page.evaluate(layoutControlGallery, CONTROL_GALLERY_ID);
+  await page.waitForSelector(`#${CONTROL_GALLERY_ID}`);
+  await page.waitForSelector(`#${CONTROL_GALLERY_ID} .custom-select.open`);
+  await page.evaluate(async () => {
+    await document.fonts?.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
+async function assertGalleryControls(page) {
+  const state = await page.evaluate(() => {
+    const root = document.getElementById("eo-control-gallery");
+    const combos = [...root.querySelectorAll(".custom-select-trigger")].map((trigger) => ({
+      haspopup: trigger.getAttribute("aria-haspopup"),
+      expanded: trigger.getAttribute("aria-expanded"),
+      label: trigger.getAttribute("aria-label") || "",
+      disabled: trigger.disabled,
+    }));
+    const colors = [...root.querySelectorAll("[data-color-toggle]")].map((toggle) => ({
+      haspopup: toggle.getAttribute("aria-haspopup"),
+      expanded: toggle.getAttribute("aria-expanded"),
+      label: toggle.getAttribute("aria-label") || "",
+      controls: toggle.getAttribute("aria-controls") || "",
+    }));
+    const steppers = [...root.querySelectorAll('input[type="number"]')].map((input) => ({
+      inBox: input.parentElement.classList.contains("eo-stepper"),
+      label: input.getAttribute("aria-label") || "",
+      buttons: [...input.parentElement.querySelectorAll(".eo-stepper-button")].map((button) => button.getAttribute("aria-label") || ""),
+    }));
+    const menuTrigger = root.querySelector("#gallery-menu-trigger");
+    const menu = root.querySelector("#gallery-menu");
+    return { combos, colors, steppers, menu: {
+      haspopup: menuTrigger.getAttribute("aria-haspopup"),
+      expanded: menuTrigger.getAttribute("aria-expanded"),
+      label: menuTrigger.getAttribute("aria-label") || "",
+      role: menu.getAttribute("role"),
+      items: [...menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].length,
+    } };
+  });
+  assert.equal(state.combos.length, 3);
+  for (const combo of state.combos) {
+    assert.equal(combo.haspopup, "listbox");
+    assert.ok(combo.expanded === "true" || combo.expanded === "false");
+    assert.ok(combo.label.length > 0);
+  }
+  assert.deepEqual(state.combos.map((combo) => combo.disabled), [false, true, false]);
+  assert.equal(state.colors.length, 2);
+  for (const color of state.colors) {
+    assert.ok(color.haspopup);
+    assert.equal(color.expanded, "false");
+    assert.ok(color.label.length > 0);
+    assert.ok(color.controls.length > 0);
+  }
+  assert.equal(state.steppers.length, 2);
+  for (const stepper of state.steppers) {
+    assert.equal(stepper.inBox, true);
+    assert.ok(stepper.label.length > 0);
+    assert.equal(stepper.buttons.length, 2);
+    assert.ok(stepper.buttons.every((label) => label.length > 0));
+  }
+  assert.deepEqual(state.menu, { haspopup: "menu", expanded: "true", label: "보기 메뉴", role: "menu", items: 4 });
+}
+
+async function checkSnapshot(page, theme, captureDir) {
+  await setTheme(page, theme);
+  await page.evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const actual = await page.locator(`#${CONTROL_GALLERY_ID}`).screenshot({ animations: "disabled" });
+  const baselinePath = galleryBaselinePath(theme);
+  const capturePath = path.join(captureDir, GALLERY_BASELINES[theme]);
+  fs.mkdirSync(path.dirname(capturePath), { recursive: true });
+  fs.writeFileSync(capturePath, actual);
+  if (process.env.EO_UPDATE_CONTROL_GALLERY === "1") {
+    fs.mkdirSync(GALLERY_BASELINE_DIR, { recursive: true });
+    fs.writeFileSync(baselinePath, actual);
+    return;
+  }
+  assert.ok(fs.existsSync(baselinePath), `missing control gallery baseline ${path.relative(REPO, baselinePath)}: run with EO_ONLY=gallery EO_UPDATE_CONTROL_GALLERY=1`);
+  const result = comparePng(actual, fs.readFileSync(baselinePath));
+  if (!result.ok) {
+    const failedDir = path.join(captureDir, "gallery-diff");
+    fs.mkdirSync(failedDir, { recursive: true });
+    fs.writeFileSync(path.join(failedDir, GALLERY_BASELINES[theme]), actual);
+    throw new Error(`control gallery ${theme} differs from ${path.relative(REPO, baselinePath)}: ${result.message}; screenshot in ${capturePath}`);
+  }
+}
+
+export const controlGallerySteps = [
+  ["control gallery light: combo, stepper, unit, colour, ribbon caret and menu match the baseline and expose ARIA state", async (page, captureDir) => {
+    await buildGallery(page);
+    await assertGalleryControls(page);
+    await checkSnapshot(page, "light", captureDir);
+  }],
+  ["control gallery dark: the same controls match the dark baseline", async (page, captureDir) => {
+    await buildGallery(page);
+    await checkSnapshot(page, "dark", captureDir);
+  }],
+];

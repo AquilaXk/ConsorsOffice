@@ -4,11 +4,16 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import {
-  SANCTIONED_CARETS, dialogClasses, glyphArrows, hasLiteralPx, kitClasses, kitRows, sanctionedCaretCounts,
-  scriptSizeViolations, selectorKey, sizeViolations, styleRules, unregisteredWidgets,
+  CENTER_BOX_EXCEPTIONS, SANCTIONED_CARETS, boxCenterViolations, caretOffsetViolations, dialogClasses, glyphArrows,
+  hasLiteralPx, kitClasses, kitRows, sanctionedCaretCounts, scriptSizeViolations, selectorKey, sizeViolations,
+  styleRules, triangleMaskViolations, unregisteredWidgets,
 } from "./design-guard.mjs";
-import { KNOWN_GLYPH_ARROWS, KNOWN_SCRIPT_SIZE_VIOLATIONS, KNOWN_SIZE_VIOLATIONS, KNOWN_WIDGET_CLASSES } from "./design-guard-known.mjs";
-import { analyzeDialog, tokenSizes } from "./webkit-dom/dialog-layout.mjs";
+import {
+  KNOWN_CARET_OFFSETS, KNOWN_CENTERED_BOXES, KNOWN_GLYPH_ARROWS, KNOWN_SCRIPT_SIZE_VIOLATIONS, KNOWN_SIZE_VIOLATIONS,
+  KNOWN_TRIANGLE_MASKS, KNOWN_WIDGET_CLASSES,
+} from "./design-guard-known.mjs";
+import { designDocViolations, readTokenMap, tokenSizes } from "./design-tokens.mjs";
+import { analyzeDialog } from "./webkit-dom/dialog-layout.mjs";
 
 // The design standard as a machine check (PD-098, docs/design-system.md "대화상자 부품 키트"). The colour guard of
 // test-webui-theme.mjs keeps literal colours out; this keeps literal sizes, new control classes and text-glyph arrows out.
@@ -146,6 +151,80 @@ test("every <dialog id> in index.html is measured by scripts/webkit-dom/dialogs.
 test("the control heights and font sizes of the layout guard are the tokens of tokens.css", () => {
   assert.deepEqual(tokenSizes("control-height-"), [24]);
   assert.deepEqual(tokenSizes("control-font-size"), [12]);
+});
+
+test("box controls centre text only in the two standard exceptions; every other centred box is a known legacy row", () => {
+  assert.deepEqual(CENTER_BOX_EXCEPTIONS, ["#symbol-picker-dialog .symbol-code-label", ".slide-layout-grid-menu .custom-select-option"]);
+  const found = boxCenterViolations(`
+    .custom-select-trigger { text-align: left; }
+    .custom-select-option { text-align: center; }
+    .slide-layout-grid-menu .custom-select-option { text-align: center; }
+    #symbol-picker-dialog .symbol-code-label { text-align: center; }
+    input.dialog-input { text-align: center; }
+  `);
+  assert.deepEqual(found.map((v) => v.selector), [".custom-select-option", "input.dialog-input"]);
+  assert.deepEqual(boxCenterViolations("#symbol-picker-dialog .symbol-code-label { text-align: center; }"), []);
+  for (const name of uiFiles(".css").filter((file) => file !== "tokens.css")) {
+    sameList(boxCenterViolations(ui(name)).map((v) => v.key), KNOWN_CENTERED_BOXES[name] ?? [], `${name}: centred boxes`);
+  }
+  assert.deepEqual(Object.keys(KNOWN_CENTERED_BOXES).filter((name) => !uiFiles(".css").includes(name)), [], "a centred-box known file is gone");
+});
+
+test("arrow triangle masks, border triangles and triangle glyphs are refused", () => {
+  const filled = ':root { --chevron-down-mask: url("data:image/svg+xml,%3Csvg viewBox=\'0 0 10 6\'%3E%3Cpath d=\'M0 0H10L5 6Z\' fill=\'black\'/%3E%3C/svg%3E"); }';
+  const linear = ':root { --chevron-down-mask: url("data:image/svg+xml,%3Csvg viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\'%3E%3Cpath d=\'M5.5 9L12 15.5L18.5 9\'/%3E%3C/svg%3E"); }';
+  assert.deepEqual(triangleMaskViolations(filled).map((v) => [v.key, v.properties]), [[":root", ["--chevron-down-mask"]]]);
+  assert.deepEqual(triangleMaskViolations(linear), []);
+  assert.deepEqual(triangleMaskViolations(".eo-home-strip-arrow { width: 0; height: 0; border-top: 4px solid transparent; border-left: 5px solid currentColor; }").map((v) => v.key), [".eo-home-strip-arrow"]);
+  assert.deepEqual(triangleMaskViolations(".caret { clip-path: polygon(50% 0, 100% 100%, 0 100%); }").map((v) => v.key), [".caret"]);
+  assert.deepEqual(triangleMaskViolations(".triangle-shape { clip-path: polygon(50% 0, 100% 100%, 0 100%); }").map((v) => v.key), [".triangle-shape"]);
+  for (const name of uiFiles(".css").filter((file) => file !== "tokens.css")) {
+    sameList(triangleMaskViolations(ui(name)).map((v) => v.key), KNOWN_TRIANGLE_MASKS[name] ?? [], `${name}: triangle masks`);
+  }
+  const hwpOverrides = readText(fileURLToPath(new URL("../apps/hwp-studio/src/eo-overrides.css", import.meta.url)));
+  assert.deepEqual(
+    triangleMaskViolations(hwpOverrides).map((v) => v.key),
+    KNOWN_TRIANGLE_MASKS["apps/hwp-studio/src/eo-overrides.css"] ?? [],
+    "HWP overlay triangle masks",
+  );
+  assert.deepEqual(
+    [...glyphArrows("x.css", '.a::after { content: "\\25BC"; }\n.b::before { content: "▲"; }', "css")],
+    [["▼", 1], ["▲", 1]],
+    "triangle glyph characters and their CSS escapes are caught by the glyph rule",
+  );
+});
+
+test("caret rules keep the caret inside its cell: no negative offset and no scale shrink", () => {
+  const css = `
+    .eo-ribbon-caret { position: absolute; right: var(--space-1); bottom: var(--space-1); }
+    .eo-home-sheet-icon-btn .eo-ribbon-caret { right: -3px; bottom: -1px; transform: scale(0.75); }
+    .eo-home-sheet-font .eo-home-format-btn .eo-ribbon-caret { margin-left: -4px; }
+    .md-arrow { margin-left: auto; }
+  `;
+  assert.deepEqual(caretOffsetViolations(css).map((v) => [v.selector, v.properties]), [
+    [".eo-home-sheet-icon-btn .eo-ribbon-caret", ["bottom", "right", "transform"]],
+    [".eo-home-sheet-font .eo-home-format-btn .eo-ribbon-caret", ["margin-left"]],
+  ]);
+  for (const name of uiFiles(".css").filter((file) => file !== "tokens.css")) {
+    sameList(caretOffsetViolations(ui(name)).map((v) => v.key), KNOWN_CARET_OFFSETS[name] ?? [], `${name}: caret offsets`);
+  }
+  assert.deepEqual(Object.keys(KNOWN_CARET_OFFSETS).filter((name) => !uiFiles(".css").includes(name)), [], "a caret known file is gone");
+});
+
+test("docs/design-system.md rule numbers match the values of tokens.css", () => {
+  assert.deepEqual(designDocViolations(DESIGN_SYSTEM, TOKENS), []);
+  assert.match(TOKENS, /--control-height-sm:\s*24px;/);
+  const tokens = readTokenMap(TOKENS);
+  assert.equal(tokens.get("--dialog-padding"), "var(--space-6)");
+  const broken = DESIGN_SYSTEM.replace("| 칸·콤보·단추 높이 | `--control-height-sm` | 24px |", "| 칸·콤보·단추 높이 | `--control-height-sm` | 28px |");
+  assert.ok(designDocViolations(broken, TOKENS).some((message) => message.includes("기준값 28px")));
+  const brokenCompact = DESIGN_SYSTEM.replace("| 높이 `--control-height-sm`, 글자 `--control-font-size`, 좌우 안쪽 `--control-padding-x`", "| 높이 `--control-height-sm`, 글자 `--control-font-size`, 좌우 안쪽 `--control-padding-x`")
+    .replace("| 높이 24px, 글자 12px, 글자 시작 9px, 테두리 1px, 모서리 2px |", "| 높이 24px, 글자 13px, 글자 시작 9px, 테두리 1px, 모서리 2px |");
+  assert.ok(designDocViolations(brokenCompact, TOKENS).some((message) => message.includes("콤팩트 규격 13px")));
+  const brokenToken = DESIGN_SYSTEM.replace("`--control-height-sm`", "`--missing-height`");
+  assert.ok(designDocViolations(brokenToken, TOKENS).some((message) => message.includes("--missing-height")));
+  const brokenProse = DESIGN_SYSTEM.replace("`--dialog-padding`(12px)", "`--dialog-padding`(16px)");
+  assert.ok(designDocViolations(brokenProse, TOKENS).some((message) => message.includes("--dialog-padding")));
 });
 
 const dialogOf = (controls, clipped = []) => ({ dialogId: "x-dialog", controls, clipped });

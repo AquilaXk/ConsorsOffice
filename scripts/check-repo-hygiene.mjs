@@ -30,12 +30,6 @@ import {
   LINUX_DESKTOP_TEMPLATE,
   LINUX_METAINFO_SOURCE,
 } from "./desktop-file-associations.mjs";
-import {
-  collectLineCountWarnings,
-  countSourceLines,
-  isLineAdvisoryScoped,
-  reportHygieneOutcome,
-} from "./line-count-advisory.mjs";
 
 const ROOT = process.cwd();
 
@@ -364,8 +358,6 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-sort-comparator-rule.mjs",
   "scripts/release-serve-rule.mjs",
   "scripts/test-release-serve-rule.mjs",
-  "scripts/line-count-advisory.mjs",
-  "scripts/test-line-count-advisory.mjs",
   "scripts/test-webui-sheet-format.mjs",
   "scripts/test-webui-sheet-styles.mjs",
   "scripts/verify-licenses.mjs",
@@ -534,7 +526,6 @@ async function findJavaScriptSyntaxFailures(files) {
 }
 
 const errors = [];
-const lineAdvisoryEntries = [];
 
 // PD-086: `--serve` is a developer/CI mode; the release workflow must not publish it.
 {
@@ -717,7 +708,6 @@ for (const uiRel of ["crates/consorsoffice-app/ui/index.html", "crates/consorsof
     }
   }
   if (uiRel.endsWith(".js")) {
-    lineAdvisoryEntries.push({ rel: uiRel, lineCount: countSourceLines(uiText) });
     for (const violation of findHtmlSinkViolations(uiText, uiRel)) {
       errors.push(`Prohibited HTML sink in ${uiRel} (${violation})`);
     }
@@ -727,16 +717,13 @@ for (const uiRel of ["crates/consorsoffice-app/ui/index.html", "crates/consorsof
   }
 }
 
-// Non-blocking line-count advisory (PD-543) and hwp-studio TypeScript HTML-sink checks.
+// hwp-studio TypeScript HTML-sink checks (no source line-count cap or advisory: the guard checks defects only).
 for (const file of files) {
   const rel = path.relative(ROOT, file).replaceAll("\\", "/");
-  if (!rel.startsWith("crates/consorsoffice-app/ui/") && isLineAdvisoryScoped(rel)) {
+  if (rel.startsWith("apps/hwp-studio/src/") && rel.endsWith(".ts")) {
     const sourceText = fs.readFileSync(file, "utf8");
-    lineAdvisoryEntries.push({ rel, lineCount: countSourceLines(sourceText) });
-    if (rel.startsWith("apps/hwp-studio/src/") && rel.endsWith(".ts")) {
-      for (const violation of findHtmlSinkViolations(sourceText, rel)) {
-        errors.push(`Prohibited HTML sink in ${rel} (${violation})`);
-      }
+    for (const violation of findHtmlSinkViolations(sourceText, rel)) {
+      errors.push(`Prohibited HTML sink in ${rel} (${violation})`);
     }
   }
 }
@@ -990,12 +977,9 @@ if (
   }
 }
 
-const lineCountWarnings = collectLineCountWarnings(lineAdvisoryEntries);
-const exitCode = reportHygieneOutcome({
-  errors,
-  warnings: lineCountWarnings,
-  passMessage: `Repository hygiene check passed (${files.length} repository files inspected, ${REQUIRED_TRACKED_CONTRACTS.length} required contracts verified, 0 local-only files tracked, WebUI CSP/XSS & numeric doc-sync guards verified).`,
-});
-if (exitCode !== 0) {
-  process.exitCode = exitCode;
+if (errors.length > 0) {
+  console.error(["Repository hygiene check failed:", ...errors.map((err) => `  - ${err}`)].join("\n"));
+  process.exitCode = 1;
+} else {
+  console.log(`Repository hygiene check passed (${files.length} repository files inspected, ${REQUIRED_TRACKED_CONTRACTS.length} required contracts verified, 0 local-only files tracked, WebUI CSP/XSS & numeric doc-sync guards verified).`);
 }

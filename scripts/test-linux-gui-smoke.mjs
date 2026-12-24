@@ -401,8 +401,8 @@ test("the Linux GUI smoke decision is recorded as PD-677 and supplemented by PD-
   assert.match(policy, /## PD-677: /);
   assert.match(policy, /scripts\/linux-gui-smoke\/\{fixture\.mjs,wdio\.conf\.mjs,smoke\.e2e\.mjs\}/);
   assert.match(policy, /\.github\/workflows\/linux-gui-smoke\.yml/);
-  assert.equal([...policy.matchAll(/^## PD-691:/gm)].length, 1, "PD-691 exists once");
-  const start = policy.indexOf("## PD-691:");
+  assert.equal([...policy.matchAll(/^## PD-699:/gm)].length, 1, "PD-699 exists once");
+  const start = policy.indexOf("## PD-699:");
   const rest = policy.slice(start + 1);
   const next = rest.search(/\n## /);
   const section = next < 0 ? policy.slice(start) : policy.slice(start, start + 1 + next);
@@ -419,8 +419,8 @@ test("the Linux GUI smoke decision is recorded as PD-677 and supplemented by PD-
     "scripts/test-linux-gui-smoke.mjs",
     "미확인",
   ]) {
-    assert.ok(section.includes(token), `PD-691 records ${token}`);
+    assert.ok(section.includes(token), `PD-699 records ${token}`);
   }
   const development = read("docs/DEVELOPMENT.md");
-  assert.match(development, /PD-691/);
+  assert.match(development, /PD-699/);
 });

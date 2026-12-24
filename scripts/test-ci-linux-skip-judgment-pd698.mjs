@@ -24,6 +24,7 @@ const STANDARD_RUNNER_LABELS = new Set([
 ]);
 
 const INSTALL_PACKAGES = [
+  "appstream",
   "build-essential",
   "curl",
   "desktop-file-utils",

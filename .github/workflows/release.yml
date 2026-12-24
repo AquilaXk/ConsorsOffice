@@ -173,6 +173,22 @@ jobs:
             exit 1
           fi
 
+      - name: Setup Node.js for release notes validation
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      # A present notes file with an empty body, a missing language section or a missing macOS asset
+      # line fails here before any build; an absent file still falls back to generated notes (PD-274).
+      - name: Validate the hand-written release notes file
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          NOTES_FILE="docs/releases/v${VERSION}.md"
+          if [ -f "$NOTES_FILE" ]; then
+            node scripts/release-notes.mjs "$NOTES_FILE" "$VERSION"
+          fi
+
   # Mandatory full CI gate before any release build or publish (PD-536): invokes ci-full.yml
   # with the exact trigger SHA and explicit least-privilege secrets (no secrets: inherit).
   full-gate:

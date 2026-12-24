@@ -165,7 +165,7 @@ cargo run -p consorsoffice-desktop     # 데스크톱 셸 실행
 
 ## 릴리스 패키지와 플랫폼별 빌드
 
-릴리스 노트는 `docs/releases/v<버전>.md`에 한국어(`## 변경 사항`)·영어(`## Changes`)로 직접 쓴다. 파일이 있으면 릴리스 작업이 본문으로 쓰고, 없으면 자동 생성 노트를 쓴다(PD-274). macOS 설치 파일이 아키텍처별로 둘이므로(PD-297) 노트 끝에 어떤 파일을 받는지 한 줄을 넣는다. 한국어는 `Mac은 Apple Silicon(M1 이후)이면 ConsorsOffice-macos-arm64.dmg, Intel이면 ConsorsOffice-macos-x64.dmg를 받습니다.`, 영어는 `On a Mac, download ConsorsOffice-macos-arm64.dmg for Apple Silicon (M1 and later) or ConsorsOffice-macos-x64.dmg for Intel.`이다.
+릴리스 노트는 `docs/releases/v<버전>.md`에 한국어(`## 변경 사항`)·영어(`## Changes`)로 직접 쓴다. 파일이 있으면 릴리스 작업이 본문으로 쓰고, 없으면 자동 생성 노트를 쓴다(PD-274). 노트 파일이 비었거나 두 언어 절·macOS 내려받기 줄이 빠지면 릴리스 작업이 빌드 전에 실패한다(`scripts/release-notes.mjs`, PD-794). macOS 설치 파일이 아키텍처별로 둘이므로(PD-297) 노트 끝에 어떤 파일을 받는지 한 줄을 넣는다. 한국어는 `Mac은 Apple Silicon(M1 이후)이면 ConsorsOffice-macos-arm64.dmg, Intel이면 ConsorsOffice-macos-x64.dmg를 받습니다.`, 영어는 `On a Mac, download ConsorsOffice-macos-arm64.dmg for Apple Silicon (M1 and later) or ConsorsOffice-macos-x64.dmg for Intel.`이다.
 
 **공개된 릴리스는 다시 빌드하지 않습니다(PD-283).** QA가 드래프트를 공개하면 태그가 생기고 그 태그 push가 릴리스 작업을 다시 시작합니다. 태그의 릴리스가 이미 공개돼 있으면 `prepare` 잡이 빌드와 발행을 모두 건너뛰고, 어떤 경로로도 공개된 자산을 덮어쓰지 않습니다. 공개된 버전을 고쳐 내려면 새 버전(태그)으로 냅니다. 수동 실행(`publish=true`)이 공개된 버전을 가리키면 빌드 전에 실패합니다.
 

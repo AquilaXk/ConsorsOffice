@@ -271,6 +271,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-desktop-file-associations.mjs",
   "scripts/release-assets.mjs",
   "scripts/test-release-assets.mjs",
+  "scripts/release-notes.mjs",
+  "scripts/test-release-notes-file.mjs",
   "scripts/post-release-check.mjs",
   "scripts/test-post-release-check.mjs",
   "scripts/latest-guard.mjs",

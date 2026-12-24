@@ -555,6 +555,9 @@ export function runProbe({
       ? fs.readFileSync(path.join(checkoutDir, "rust-toolchain.toml"), "utf8")
       : "";
     const candidateVersion = cargoVersion(cargoText);
+    if (candidateVersion !== null && !SEMVER_RE.test(candidateVersion)) {
+      throw new Error(`candidate Cargo.toml version ${JSON.stringify(candidateVersion)} must be x.y.z`);
+    }
     const candidateToolchain = parseChannel(toolchainText);
 
     const patchSummary = probePatchesOnTree({ root, checkoutDir, patches, runGit });
@@ -857,24 +860,32 @@ export function stageCandidateBundle({
   return { bundleDir, stats };
 }
 
+/** Formats one GITHUB_OUTPUT line; CR/LF in a value is rejected so it cannot forge extra outputs. */
+export function formatGithubOutputLine(key, value) {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`invalid GitHub output key: ${key}`);
+  const text = String(value ?? "");
+  if (/[\r\n]/.test(text)) throw new Error(`GitHub output ${key} must be a single line`);
+  return `${key}=${text}`;
+}
+
 function writeOutputs(filePath, probe) {
   const lines = [
-    `status=${probe.status}`,
-    `has_update=${probe.hasUpdate}`,
-    `candidate_ref=${probe.candidate?.ref ?? ""}`,
-    `candidate_tag=${probe.candidate?.tag ?? ""}`,
-    `candidate_commit=${probe.candidate?.commit ?? ""}`,
-    `candidate_version=${probe.candidate?.version ?? ""}`,
-    `candidate_rust_toolchain=${probe.candidate?.rustToolchain ?? probe.pinned.rustToolchain}`,
-    `wasm_pack_version=${probe.pinned.wasmPackVersion}`,
-    `patches_total=${probe.patches?.total ?? 0}`,
-    `patches_applied=${probe.patches?.applied ?? 0}`,
-    `patches_conflicted=${probe.patches?.conflicted ?? 0}`,
-    `all_patches_clean=${probe.patches?.allClean ?? false}`,
-    `override_drift_count=${(probe.overrides?.changed.length ?? 0) + (probe.overrides?.missing.length ?? 0)}`,
-    `svg2pdf_drift=${probe.svg2pdf?.drift ?? false}`,
-    `checkout_dir=${probe.checkoutDir ?? ""}`,
-  ];
+    ["status", probe.status],
+    ["has_update", probe.hasUpdate],
+    ["candidate_ref", probe.candidate?.ref ?? ""],
+    ["candidate_tag", probe.candidate?.tag ?? ""],
+    ["candidate_commit", probe.candidate?.commit ?? ""],
+    ["candidate_version", probe.candidate?.version ?? ""],
+    ["candidate_rust_toolchain", probe.candidate?.rustToolchain ?? probe.pinned.rustToolchain],
+    ["wasm_pack_version", probe.pinned.wasmPackVersion],
+    ["patches_total", probe.patches?.total ?? 0],
+    ["patches_applied", probe.patches?.applied ?? 0],
+    ["patches_conflicted", probe.patches?.conflicted ?? 0],
+    ["all_patches_clean", probe.patches?.allClean ?? false],
+    ["override_drift_count", (probe.overrides?.changed.length ?? 0) + (probe.overrides?.missing.length ?? 0)],
+    ["svg2pdf_drift", probe.svg2pdf?.drift ?? false],
+    ["checkout_dir", probe.checkoutDir ?? ""],
+  ].map(([key, value]) => formatGithubOutputLine(key, value));
   fs.appendFileSync(filePath, `${lines.join("\n")}\n`);
 }
 

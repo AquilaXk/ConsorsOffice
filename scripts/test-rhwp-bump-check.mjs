@@ -21,6 +21,7 @@ import {
   candidateBranchError,
   candidateWorktreeError,
   compareSemver,
+  formatGithubOutputLine,
   parseArgs,
   parseLsRemoteRefs,
   prepareCandidateBranch,
@@ -89,6 +90,15 @@ test("parseArgs validates targets, booleans, integers, semver, and rejects malfo
   ]) {
     assert.throws(() => parseArgs(bad), undefined, `expected rejection for ${JSON.stringify(bad)}`);
   }
+});
+
+test("GitHub output lines reject CR/LF values and invalid keys", () => {
+  assert.equal(formatGithubOutputLine("candidate_version", "0.9.2"), "candidate_version=0.9.2");
+  assert.equal(formatGithubOutputLine("candidate_tag", null), "candidate_tag=");
+  for (const bad of ["0.9.2\nforged=1", "0.9.2\r\nforged=1", "0.9.2\rforged=1"]) {
+    assert.throws(() => formatGithubOutputLine("candidate_version", bad), /must be a single line/);
+  }
+  assert.throws(() => formatGithubOutputLine("bad-key", "x"), /invalid GitHub output key/);
 });
 
 test("compareSemver and parseLsRemoteRefs handle annotated peeled tags and oversized output fail-closed", () => {
@@ -478,6 +488,19 @@ test("runProbe handles up-to-date, clean multi-file patch apply, and partial con
   assert.equal(absorbed.patches.results[1].alreadyUpstream, true);
   const absorbedReport = buildBumpReport({ probe: absorbed });
   assert.match(absorbedReport.markdown, /already upstream/);
+});
+
+test("runProbe rejects a candidate Cargo.toml version that could forge GitHub outputs", () => {
+  const { upstream, superRoot } = makeEndToEndFixture();
+  fs.writeFileSync(path.join(upstream, "Cargo.toml"), '[package]\nname = "rhwp"\nversion = "0.9.5\nforged_output=yes"\n');
+  git(upstream, "add", ".");
+  git(upstream, "commit", "-q", "-m", "v0.9.5");
+  git(upstream, "tag", "v0.9.5");
+  assert.throws(
+    () => runProbe({ root: superRoot, target: "v0.9.5", source: upstream }),
+    /candidate Cargo\.toml version .* must be x\.y\.z/,
+    "an upstream version with a newline fails closed before GITHUB_OUTPUT is written",
+  );
 });
 
 test("prepareCandidateBranch stops on conflicts and only creates an isolated candidate branch when clean", () => {

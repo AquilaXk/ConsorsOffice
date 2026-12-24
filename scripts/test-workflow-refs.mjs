@@ -2236,3 +2236,187 @@ test("dependency update automation config covers every tracked lockfile with bou
     }
   }
 });
+
+test("workflow secrets pass only through env or reusable-workflow mappings and never reach logs or env files", () => {
+  const secretOfLine = /^\s+([A-Za-z0-9_-]+):\s*\$\{\{\s*secrets\.([A-Z0-9_]+)(?:\s*\|\|\s*'-')?\s*\}\}\s*$/;
+  const referenced = new Set();
+  for (const rel of allCiYaml) {
+    const text = readText(path.join(REPO, rel));
+    assert.doesNotMatch(text, /^\s*secrets:\s*inherit\b/m, `${rel} must not use secrets: inherit`);
+    assert.doesNotMatch(text, /^\s*set\s+-x\b/m, `${rel} must not enable shell tracing`);
+    const mappedEnv = new Set();
+    const lines = text.split("\n");
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (line.trim().startsWith("#") || !line.includes("secrets.")) continue;
+      const match = line.match(secretOfLine);
+      assert.ok(
+        match,
+        `${rel}:${i + 1} secret must be mapped on its own line in env: or reusable-workflow secrets: (${line.trim()})`,
+      );
+      referenced.add(match[2]);
+      mappedEnv.add(match[1]);
+    }
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (line.trim().startsWith("#")) continue;
+      const prints = /\b(?:echo|printf|cat|tee|Write-Host|Write-Output)\b/.test(line);
+      const writesEnvFile = />>\s*"\$(?:GITHUB_ENV|GITHUB_OUTPUT|GITHUB_PATH)"|\$env:GITHUB_(?:ENV|OUTPUT|PATH)\b/.test(line);
+      if (!prints && !writesEnvFile) continue;
+      for (const name of mappedEnv) {
+        const expansion = new RegExp(`\\$(?:\\{)?${name}\\b`);
+        assert.doesNotMatch(line, expansion, `${rel}:${i + 1} must not print or write secret-derived ${name}`);
+      }
+      assert.doesNotMatch(line, /\$\{\{\s*secrets\./, `${rel}:${i + 1} must not interpolate a secret into a command or file`);
+    }
+  }
+  assert.deepEqual(
+    [...referenced].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    [
+      "APPLE_API_ISSUER",
+      "APPLE_API_KEY",
+      "APPLE_API_KEY_ID",
+      "APPLE_CERTIFICATE",
+      "APPLE_CERTIFICATE_PASSWORD",
+      "APPLE_SIGNING_IDENTITY",
+      "APPLE_TEAM_ID",
+      "CI_ALERT_WEBHOOK_URL",
+      "GITHUB_TOKEN",
+      "SONAR_TOKEN",
+      "TAURI_SIGNING_PRIVATE_KEY",
+      "TAURI_SIGNING_PRIVATE_KEY_PASSWORD",
+    ],
+    "the workflow secret inventory stays fixed",
+  );
+
+  const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
+  const callBlock = ciFull.slice(ciFull.indexOf("\n  workflow_call:"), ciFull.indexOf("\nconcurrency:"));
+  const declared = [...callBlock.matchAll(/^ {6}([A-Z0-9_]+):\s*$/gm)].map((m) => m[1]).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const release = readText(path.join(REPO, ".github/workflows/release.yml"));
+  const fullGate = release.slice(release.indexOf("\n  full-gate:"), release.indexOf("\n  release-macos:"));
+  const forwarded = [...fullGate.matchAll(/^ {6}([A-Z0-9_]+): \$\{\{ secrets\.([A-Z0-9_]+) \}\}$/gm)]
+    .map((m) => {
+      assert.equal(m[1], m[2], "full-gate forwards each secret under the same name");
+      return m[1];
+    })
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  assert.deepEqual(declared, forwarded, "release.yml forwards exactly the secrets declared by ci-full.yml");
+  assert.equal(declared.length, 9, "ci-full.yml declares its nine input secrets explicitly");
+});
+
+test("the documented workflow secret inventory matches every secret reference", () => {
+  const development = readText(path.join(REPO, "docs/DEVELOPMENT.md"));
+  for (const name of [
+    "GITHUB_TOKEN",
+    "TAURI_SIGNING_PRIVATE_KEY",
+    "TAURI_SIGNING_PRIVATE_KEY_PASSWORD",
+    "SONAR_TOKEN",
+    "APPLE_SIGNING_IDENTITY",
+    "APPLE_CERTIFICATE",
+    "APPLE_CERTIFICATE_PASSWORD",
+    "APPLE_TEAM_ID",
+    "APPLE_API_KEY",
+    "APPLE_API_KEY_ID",
+    "APPLE_API_ISSUER",
+    "CI_ALERT_WEBHOOK_URL",
+  ]) {
+    assert.ok(development.includes(`\`${name}\``), `docs/DEVELOPMENT.md records the workflow secret ${name}`);
+  }
+  assert.match(development, /워크플로 환경변수·시크릿 계약/, "docs/DEVELOPMENT.md has the secret contract section");
+  assert.match(development, /시크릿 값은 로그·아티팩트·`GITHUB_ENV`·`GITHUB_OUTPUT`·`GITHUB_STEP_SUMMARY`에 쓰지 않으며/);
+  assert.match(development, /시크릿을 넣은 실제 호스팅 러너 실행은 미확인/);
+});
+
+test("workflow and composite-action env blocks have no duplicate or shadowed names", () => {
+  const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  for (const rel of allCiYaml) {
+    const isWorkflow = rel.startsWith(".github/workflows/");
+    const lines = readText(path.join(REPO, rel)).split("\n");
+    const blocks = [];
+    let current = null;
+    let job = "";
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (line.trim() === "" || line.trim().startsWith("#")) continue;
+      const indent = line.search(/\S/);
+      if (current && indent <= current.indent) current = null;
+      if (isWorkflow && !current && indent === 2 && /^ {2}[a-z][\w-]*:\s*$/.test(line)) {
+        job = line.match(/^ {2}([\w-]+):/)[1];
+        continue;
+      }
+      if (/^\s*env:\s*$/.test(line)) {
+        const scope = !isWorkflow
+          ? `step:${i + 1}`
+          : indent === 0
+            ? "workflow"
+            : indent === 4
+              ? `job:${job}`
+              : `step:${job}:${i + 1}`;
+        current = { indent, scope, start: i + 1, keys: [] };
+        blocks.push(current);
+        continue;
+      }
+      if (!current) continue;
+      const entry = line.match(/^\s+([A-Za-z_][A-Za-z0-9_]*):/);
+      if (entry) current.keys.push({ key: entry[1], line: i + 1 });
+    }
+
+    const byScope = new Map();
+    for (const block of blocks) {
+      const seen = new Map();
+      for (const { key, line } of block.keys) {
+        assert.ok(!seen.has(key), `${rel}:${line} duplicate env ${key} in ${block.scope} (first at line ${seen.get(key)})`);
+        seen.set(key, line);
+        assert.doesNotMatch(key, /^(?:GITHUB_|RUNNER_|ACTIONS_|STATE_)/, `${rel}:${line} must not override reserved env ${key}`);
+      }
+      byScope.set(block.scope, new Map(block.keys.map((entry) => [entry.key, entry.line])));
+    }
+    if (!isWorkflow) continue;
+    const top = byScope.get("workflow") ?? new Map();
+    for (const [scope, keys] of byScope) {
+      if (scope === "workflow") continue;
+      if (scope.startsWith("job:")) {
+        for (const [key, line] of keys) {
+          assert.ok(!top.has(key), `${rel}:${line} job env ${key} shadows workflow env at line ${top.get(key)}`);
+        }
+      } else {
+        const jobScope = scope.split(":")[1];
+        const jobKeys = byScope.get(`job:${jobScope}`) ?? new Map();
+        for (const [key, line] of keys) {
+          assert.ok(!jobKeys.has(key), `${rel}:${line} step env ${key} shadows job env at line ${jobKeys.get(key)}`);
+          assert.ok(!top.has(key), `${rel}:${line} step env ${key} shadows workflow env at line ${top.get(key)}`);
+        }
+      }
+    }
+    const scopes = [...byScope.keys()].sort(compare);
+    assert.ok(scopes.length >= 1, `${rel} has at least one env block`);
+  }
+});
+
+test("GITHUB_ENV and GITHUB_OUTPUT writer lines stay single-line and never interpolate expressions", () => {
+  const writerLines = [];
+  for (const rel of allCiYaml) {
+    const lines = readText(path.join(REPO, rel)).split("\n");
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (line.trim().startsWith("#")) continue;
+      if (!/(?:>>\s*"?\$(?:GITHUB_ENV|GITHUB_OUTPUT|GITHUB_PATH)"?|\$env:GITHUB_(?:ENV|OUTPUT|PATH)\b|Add-Content[^\n]*GITHUB_ENV)/.test(line)) {
+        continue;
+      }
+      writerLines.push(`${rel}:${i + 1}`);
+      assert.doesNotMatch(line, /\$\{\{/, `${rel}:${i + 1} must not interpolate an expression into a GitHub env/output file`);
+      assert.doesNotMatch(line, /secrets\./, `${rel}:${i + 1} must not write a secret into a GitHub env/output file`);
+      assert.doesNotMatch(line, /\$\(/, `${rel}:${i + 1} must assign a pre-validated value before appending to a GitHub env/output file`);
+    }
+  }
+  assert.ok(writerLines.length >= 10, `expected the workflow env/output writers to be audited, found ${writerLines.length}`);
+
+  const rhwpCheck = readText(path.join(REPO, "scripts/rhwp-bump-check.mjs"));
+  assert.match(rhwpCheck, /export function formatGithubOutputLine\(key, value\)/);
+  assert.match(rhwpCheck, /if \(\/\[\\r\\n\]\/\.test\(text\)\) throw new Error\(`GitHub output \$\{key\} must be a single line`\)/);
+  assert.match(rhwpCheck, /\.map\(\(\[key, value\]\) => formatGithubOutputLine\(key, value\)\)/);
+  assert.match(rhwpCheck, /candidateVersion !== null && !SEMVER_RE\.test\(candidateVersion\)/);
+  const edgeDriver = readText(path.join(REPO, "scripts/install-msedgedriver.ps1"));
+  assert.match(edgeDriver, /if \(\$runtimeVersion -notmatch '\^\\d\+\\\.\\d\+\\\.\\d\+\\\.\\d\+\$'\)/);
+  assert.match(edgeDriver, /Add-Content -LiteralPath \$env:GITHUB_ENV -Value "EO_WEBVIEW2_VERSION=\$runtimeVersion"/);
+});

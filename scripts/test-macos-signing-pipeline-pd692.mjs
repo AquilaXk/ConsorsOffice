@@ -415,6 +415,18 @@ test("setup imports the certificate into a temporary keychain, redacts secrets a
     assert.equal(readFileSync(keyPath, "utf8"), `${apiKey}\n`);
     assert.equal(statSync(tempDir).mode & 0o777, 0o700);
     assert.equal(written[PREVIOUS_KEYCHAINS_ENV], JSON.stringify(["/Users/example/Library/Keychains/login.keychain-db"]));
+    assert.deepEqual(
+      Object.keys(written).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+      [MODE_ENV, NOTARY_KEY_PATH_ENV, PREVIOUS_KEYCHAINS_ENV, SIGNING_KEYCHAIN_ENV, SIGNING_TEMP_DIR_ENV].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+      "GITHUB_ENV receives only the fixed setup keys, with no injected environment entries",
+    );
+    const envText = readFileSync(envFile, "utf8");
+    for (const line of envText.split("\n").filter(Boolean)) {
+      assert.match(line, /^[A-Z0-9_]+=/, "each GITHUB_ENV line is one KEY=value entry");
+    }
+    for (const secret of [certPassword, apiKey, "fake-private-key-body", Buffer.from("fake-p12-bytes").toString("base64")]) {
+      assert.equal(envText.includes(secret), false, "GITHUB_ENV never receives a secret value");
+    }
     assert.ok(calls.some((call) => call[0] === "security" && call[1] === "import" && call.includes("-P") && call.includes(certPassword)));
     assert.ok(calls.some((call) => call[0] === "security" && call[1] === "list-keychains" && call.includes("/Users/example/Library/Keychains/login.keychain-db")));
     assert.ok(calls.some((call) => call[0] === "security" && call[1] === "find-identity" && call.includes(keychain)));

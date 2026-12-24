@@ -96,7 +96,7 @@ test("clean Windows and Linux runners download published assets, verify them and
 test("release tags accept semantic versions with an optional prerelease and reject anything else", () => {
   assert.deepEqual(parseReleaseTag("v0.3.0"), { tag: "v0.3.0", version: "0.3.0" });
   assert.deepEqual(parseReleaseTag("0.3.0-rc.1"), { tag: "v0.3.0-rc.1", version: "0.3.0-rc.1" });
-  for (const invalid of ["", "v0.3", "v0.3.0.1", "v01.2.3", "v0.3.0/../x", "release-1", null]) {
+  for (const invalid of ["", "v0.3", "v0.3.0.1", "v01.2.3", "v0.3.0/../x", "v0.3.0\nforged=1", "v0.3.0\rforged=1", "release-1", null]) {
     assert.throws(() => parseReleaseTag(invalid), /release tag/, `expected rejection for ${JSON.stringify(invalid)}`);
   }
 });

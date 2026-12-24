@@ -1,6 +1,7 @@
 //! Chart reference parsing/formatting, fail-closed workbook chart budget validation,
 //! and O(1) packed coordinate series resolution (`SheetCellIndex`, `PD-254`, `PD-483`).
 
+use std::borrow::Cow;
 use std::fmt::Write;
 
 use crate::cell_numbers::numeric_cell_value;
@@ -49,22 +50,30 @@ fn split_sheet_bang(s: &str) -> Option<(&str, &str)> {
     None
 }
 
-fn unquote_sheet_name(raw: &str) -> Option<String> {
+fn unquote_sheet_name(raw: &str) -> Option<Cow<'_, str>> {
     let t = raw.trim();
     if t.is_empty() {
         return None;
     }
     if let Some(inner) = t.strip_prefix('\'') {
         let body = inner.strip_suffix('\'')?;
-        let unescaped = body.replace("''", "'");
+        let unescaped = if body.contains("''") {
+            Cow::Owned(body.replace("''", "'"))
+        } else {
+            Cow::Borrowed(body)
+        };
         (!unescaped.trim().is_empty()).then_some(unescaped)
     } else {
-        Some(t.to_string())
+        Some(Cow::Borrowed(t))
     }
 }
 
 /// Parses `"Sheet1!$A$2:$A$5"`, `"'My Sheet'!A2:A5"`, or `"A2:A5"` into `(sheet_name, CellBox)`.
-pub fn parse_sheet_and_box(default_sheet: &str, raw_ref: &str) -> Option<(String, CellBox)> {
+/// Borrows the default sheet or unquoted sheet name from the input when no escape needs unquoting.
+pub fn parse_sheet_and_box<'a>(
+    default_sheet: &'a str,
+    raw_ref: &'a str,
+) -> Option<(Cow<'a, str>, CellBox)> {
     let trimmed = raw_ref.trim();
     if trimmed.is_empty() {
         return None;
@@ -72,7 +81,7 @@ pub fn parse_sheet_and_box(default_sheet: &str, raw_ref: &str) -> Option<(String
     let (sheet, a1_part) = if let Some((prefix, rest)) = split_sheet_bang(trimmed) {
         (unquote_sheet_name(prefix)?, rest.trim())
     } else {
-        (default_sheet.to_string(), trimmed)
+        (Cow::Borrowed(default_sheet), trimmed)
     };
     Some((sheet, CellBox::parse(a1_part)?))
 }
@@ -378,6 +387,21 @@ mod tests {
                 format!("{name}!$A$2:$B$3")
             );
         }
+    }
+
+    #[test]
+    fn parse_sheet_and_box_borrows_plain_refs_and_owns_only_unescaped_quotes() {
+        use std::borrow::Cow;
+
+        let (sheet, area) = parse_sheet_and_box("Sheet1", "$A$1:$B$2").unwrap();
+        assert!(matches!(sheet, Cow::Borrowed("Sheet1")));
+        assert_eq!(area.to_a1(), "A1:B2");
+        let (sheet, area) = parse_sheet_and_box("Default", "'My Sheet'!A2:B3").unwrap();
+        assert!(matches!(sheet, Cow::Borrowed("My Sheet")));
+        assert_eq!(area.to_a1(), "A2:B3");
+        let (sheet, _) = parse_sheet_and_box("Default", "'O''Brien'!A1").unwrap();
+        assert!(matches!(sheet, Cow::Owned(_)));
+        assert_eq!(sheet, "O'Brien");
     }
 
     #[test]

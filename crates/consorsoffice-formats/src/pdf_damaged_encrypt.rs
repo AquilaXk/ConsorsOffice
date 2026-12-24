@@ -17,6 +17,7 @@ use crate::pdf_stream_parser::{
     ParenJumpTable, PdfNonCodeKind,
 };
 use crate::{ConsorsOfficeError, DocumentFormat};
+use std::cell::OnceCell;
 
 #[derive(Clone, Copy, Default)]
 struct RawSplicedHits {
@@ -32,7 +33,16 @@ enum DamagedLengthHint {
 
 struct DamagedParenTables<'a> {
     strict: &'a ParenJumpTable,
-    damaged: &'a ParenJumpTable,
+    bytes: &'a [u8],
+    damaged: OnceCell<ParenJumpTable>,
+}
+
+impl DamagedParenTables<'_> {
+    /// Builds the damaged-text jump table only when strict parsing falls back to it.
+    fn damaged(&self) -> &ParenJumpTable {
+        self.damaged
+            .get_or_init(|| ParenJumpTable::build_damaged(self.bytes))
+    }
 }
 
 fn is_damaged_top_boundary(
@@ -141,7 +151,7 @@ fn step_closed_unspliced_literal(
     limit: usize,
 ) -> Option<usize> {
     step_closed_unspliced_single(bytes, tables.strict, q, limit)
-        .or_else(|| step_closed_unspliced_single(bytes, tables.damaged, q, limit))
+        .or_else(|| step_closed_unspliced_single(bytes, tables.damaged(), q, limit))
 }
 
 fn parse_value_prefer_strict(
@@ -159,7 +169,7 @@ fn parse_value_prefer_strict(
             return Some((val, next_p));
         }
     }
-    parse_pdf_value_with_table(bytes, Some(tables.damaged), p, limit, depth)
+    parse_pdf_value_with_table(bytes, Some(tables.damaged()), p, limit, depth)
         .ok()
         .flatten()
 }
@@ -855,10 +865,10 @@ fn try_step_undamaged_object(
 
 fn has_encrypt_in_damaged_or_cipher_pdf(bytes: &[u8], start_offset: usize) -> bool {
     let strict_table = ParenJumpTable::build(bytes);
-    let damaged_table = ParenJumpTable::build_damaged(bytes);
     let tables = DamagedParenTables {
         strict: &strict_table,
-        damaged: &damaged_table,
+        bytes,
+        damaged: OnceCell::new(),
     };
     let (eof_markers, int_objs) = build_eof_and_int_index(bytes, &strict_table);
     let mut endobj_cache = (0usize, 0usize);

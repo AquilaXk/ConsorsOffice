@@ -12,9 +12,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::rtf_xml_helpers::{
-    extract_attr_from_fragment, extract_tag_bodies, extract_tags_or_self_closing_with_attrs,
-};
+use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_tags_or_self_closing_with_attrs};
 use crate::sheet_styling::sheet_cell_styles::{
     NamedCellStyle, MAX_BUILTIN_ID, PART_ALIGNMENT, PART_BORDER, PART_FILL, PART_FONT, PART_NUMBER,
     PART_PROTECTION,
@@ -42,6 +40,10 @@ use crate::sheet_styling::{
 };
 use crate::XmlSanitizer;
 use std::sync::Arc;
+
+#[path = "xlsx_styles_scan.rs"]
+mod scan;
+use scan::collect_style_sections;
 
 /// `cellStyles` entries a reader looks at (a spreadsheet program keeps fewer than this many cell styles).
 pub(crate) const MAX_CELL_STYLE_ENTRIES: usize = 65_536;
@@ -593,8 +595,8 @@ fn parse_fill(body: &str, colors: &ColorScheme) -> Option<u32> {
 }
 
 /// The fill colour of every entry of the `fills` element, in file order (at most [`MAX_FILL_DEFS`]).
-fn parse_fills(styles_xml: &str, colors: &ColorScheme) -> Vec<Option<u32>> {
-    let Some(body) = extract_tag_bodies(styles_xml, "fills").into_iter().next() else {
+fn parse_fills(body: Option<&str>, colors: &ColorScheme) -> Vec<Option<u32>> {
+    let Some(body) = body else {
         return Vec::new();
     };
     extract_tags_or_self_closing_with_attrs(body, "fill")
@@ -634,8 +636,8 @@ pub(crate) fn parse_border_edge(body: &str, tag: &str, color: impl Fn(&str) -> u
 }
 
 /// The edge sets of the `borders` element, in file order (at most [`MAX_BORDER_DEFS`]).
-fn parse_borders(styles_xml: &str) -> Vec<CellBorders> {
-    let Some(body) = extract_tag_bodies(styles_xml, "borders").into_iter().next() else {
+fn parse_borders(body: Option<&str>) -> Vec<CellBorders> {
+    let Some(body) = body else {
         return Vec::new();
     };
     extract_tags_or_self_closing_with_attrs(body, "border")
@@ -687,8 +689,8 @@ impl XfStyles {
 }
 
 /// `numFmtId` -> `formatCode` of the `numFmts` element.
-fn read_num_fmt_codes(styles_xml: &str) -> HashMap<u32, String> {
-    let Some(body) = extract_tag_bodies(styles_xml, "numFmts").into_iter().next() else {
+fn read_num_fmt_codes(body: Option<&str>) -> HashMap<u32, String> {
+    let Some(body) = body else {
         return HashMap::new();
     };
     extract_tags_or_self_closing_with_attrs(body, "numFmt")
@@ -722,7 +724,8 @@ fn model_num_fmt(id: u32, codes: &HashMap<u32, String>, table: &mut NumFmtTable)
 /// Style of every `cellXfs` entry, resolved against `fonts` and `numFmts`. A font size equal to
 /// the default font's (font 0) reads as "no explicit size".
 pub(crate) fn parse_cell_xf_styles(styles_xml: &str, colors: &ColorScheme) -> XfStyles {
-    let Some(fonts_xml) = extract_tag_bodies(styles_xml, "fonts").into_iter().next() else {
+    let sections = collect_style_sections(styles_xml);
+    let Some(fonts_xml) = sections.fonts else {
         return XfStyles::unstyled();
     };
     let fonts: Vec<(CellStyle, Option<String>)> =
@@ -733,7 +736,7 @@ pub(crate) fn parse_cell_xf_styles(styles_xml: &str, colors: &ColorScheme) -> Xf
             .collect();
     // The Normal style's font is the default font (PD-306): its digit is the unit of the widths in characters, and a cell
     // font of its name and size reads as "not set". It is not always font 0 (PD-305).
-    let normal_id = normal_font_id(styles_xml);
+    let normal_id = normal_font_id(sections.cell_styles, sections.cell_style_xfs);
     let normal = fonts
         .get(normal_id)
         .map(|(look, name)| (look, name.as_deref()));
@@ -750,16 +753,16 @@ pub(crate) fn parse_cell_xf_styles(styles_xml: &str, colors: &ColorScheme) -> Xf
         .as_ref()
         .map_or(STANDARD_FONT_NAME, DefaultFont::name)
         .to_string();
-    let fills = parse_fills(styles_xml, colors);
-    let Some(xfs_xml) = extract_tag_bodies(styles_xml, "cellXfs").into_iter().next() else {
+    let fills = parse_fills(sections.fills, colors);
+    let Some(xfs_xml) = sections.cell_xfs else {
         return XfStyles {
             default_font: kept_font,
             ..XfStyles::default()
         };
     };
-    let codes = read_num_fmt_codes(styles_xml);
-    let borders = parse_borders(styles_xml);
-    let entries = read_cell_style_entries(styles_xml);
+    let codes = read_num_fmt_codes(sections.num_fmts);
+    let borders = parse_borders(sections.borders);
+    let entries = read_cell_style_entries(sections.cell_styles);
     let link_styles = hyperlink_style_xfs(&entries);
     let named = named_entries(&entries);
     let named_by_xf = style_ids_by_xf(&named);
@@ -865,9 +868,8 @@ pub(crate) fn parse_cell_xf_styles(styles_xml: &str, colors: &ColorScheme) -> Xf
         })
         .collect();
     // The formats the named styles stand on, read after the cell formats so the ids of those do not move (PD-404).
-    let style_xfs = extract_tag_bodies(styles_xml, "cellStyleXfs")
-        .into_iter()
-        .next()
+    let style_xfs = sections
+        .cell_style_xfs
         .map(|xml| extract_tags_or_self_closing_with_attrs(xml, "xf"))
         .unwrap_or_default();
     // A style whose format is missing keeps its name with the default format, so the ids of the others stay where `named_by_xf` put them.

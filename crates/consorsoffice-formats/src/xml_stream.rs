@@ -169,6 +169,14 @@ pub(crate) fn attr<'a>(attrs: &Attrs<'a>, name: &str) -> Option<Cow<'a, str>> {
     attrs.get(name)
 }
 
+/// Looks up the first raw attribute value by its qualified name, without resolving entities.
+pub(crate) fn raw_attr<'a>(attrs: &Attrs<'a>, name: &str) -> Option<&'a str> {
+    attrs
+        .iter_raw()
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| value)
+}
+
 /// The name without its namespace prefix: what follows the last `:` (`a:off` is `off`). The prefix is a few
 /// bytes, and `str::rsplit` set up a word-at-a-time reverse search for them on every start tag of a slide
 /// file (about a tenth of reading a 500 slide deck, PD-397), so the short name is scanned byte by byte.

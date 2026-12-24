@@ -851,7 +851,7 @@ fn infer_data_range_and_orientation(
                 continue;
             }
             if ref_sheet.is_none() {
-                ref_sheet = Some(sh);
+                ref_sheet = Some(sh.into_owned());
             }
             if idx == 0 && r == ser.values_ref && b.row0 == b.row1 && b.col1 > b.col0 {
                 switch_row_col = true;

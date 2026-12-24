@@ -571,7 +571,7 @@ fn validation_xml(dv: &DataValidation) -> String {
 /// Namespace and extension id of the part that tells the check box and the multiple list from a
 /// plain list: the file formats have no such validation, so it is written as the list of its
 /// values and this extension (ignored by other programs) names the rules that are more.
-const KIND_NS: &str = "urn:consorsoffice:sheet-rules";
+pub(crate) const KIND_NS: &str = "urn:consorsoffice:sheet-rules";
 const KIND_EXT_URI: &str = "{4D0B5E1C-7A52-4C77-9F0A-2E6B1D93A8C4}";
 
 /// Inner `<ext uri="...">...</ext>` fragment (no outer `<extLst>`) for checkbox / multi-select DV
@@ -789,13 +789,22 @@ fn push_unsupported(rules: &mut SheetRules, message: String) {
     }
 }
 
-fn parse_conditional_formatting(sheet_xml: &str, dxf: &[CfStyle], rules: &mut SheetRules) {
-    let mut x14 = parse_x14_data_bars(sheet_xml);
-    for (block_attrs, block) in extract_tags_or_self_closing_with_attrs_limit(
-        sheet_xml,
-        "conditionalFormatting",
-        MAX_RULES_PER_SHEET,
-    ) {
+pub(crate) fn parse_conditional_formatting(
+    cf_blocks: &[&str],
+    x14_blocks: &[&str],
+    x14_rule_tags: &[&str],
+    dxf: &[CfStyle],
+    rules: &mut SheetRules,
+) {
+    let mut x14 = parse_x14_data_bars(x14_blocks);
+    for raw_block in cf_blocks {
+        let Some((block_attrs, block)) =
+            extract_tags_or_self_closing_with_attrs_limit(raw_block, "conditionalFormatting", 1)
+                .into_iter()
+                .next()
+        else {
+            continue;
+        };
         if rules.cf.len() >= MAX_RULES_PER_SHEET {
             break;
         }
@@ -839,7 +848,7 @@ fn parse_conditional_formatting(sheet_xml: &str, dxf: &[CfStyle], rules: &mut Sh
         }
     }
     // Icon sets outside the 2007 schema (stars, triangles, boxes, custom icons) live only here.
-    let count = count_unsupported_x14_rules(sheet_xml);
+    let count = count_unsupported_x14_rules(x14_rule_tags);
     let room = MAX_RULES_PER_SHEET.saturating_sub(rules.unsupported.len());
     for _ in 0..count.min(room) {
         push_unsupported(rules, "조건부 서식 확장 아이콘".to_string());
@@ -855,11 +864,14 @@ fn first_formula(body: &str, tag: &str) -> String {
 }
 
 /// Turns the lists the kind extension names back into check boxes and multiple lists.
-fn restore_kinds(sheet_xml: &str, rules: &mut SheetRules) {
-    if !sheet_xml.contains(KIND_NS) {
-        return;
-    }
-    for (attrs, _) in extract_tags_or_self_closing_with_attrs(sheet_xml, "eo:dv") {
+fn restore_kinds(eo_dv: &[&str], rules: &mut SheetRules) {
+    for raw in eo_dv {
+        let Some((attrs, _)) = extract_tags_or_self_closing_with_attrs_limit(raw, "eo:dv", 1)
+            .into_iter()
+            .next()
+        else {
+            continue;
+        };
         let (Some(sqref), Some(kind)) = (
             attr(attrs, "sqref"),
             attr(attrs, "kind").and_then(|k| DvKind::from_name(&k)),
@@ -886,12 +898,21 @@ fn restore_kinds(sheet_xml: &str, rules: &mut SheetRules) {
     }
 }
 
-fn parse_validations(sheet_xml: &str, rules: &mut SheetRules) {
-    for (attrs, body) in extract_tags_or_self_closing_with_attrs_limit(
-        sheet_xml,
-        "dataValidation",
-        MAX_RULES_PER_SHEET,
-    ) {
+pub(crate) fn parse_validations(
+    validations: &[&str],
+    eo_dv: &[&str],
+    has_kind_ns: bool,
+    x14_validation_count: usize,
+    rules: &mut SheetRules,
+) {
+    for raw in validations {
+        let Some((attrs, body)) =
+            extract_tags_or_self_closing_with_attrs_limit(raw, "dataValidation", 1)
+                .into_iter()
+                .next()
+        else {
+            continue;
+        };
         if rules.len() >= MAX_RULES_PER_SHEET {
             break;
         }
@@ -942,23 +963,13 @@ fn parse_validations(sheet_xml: &str, rules: &mut SheetRules) {
         dv.prompt = bounded(attr(attrs, "prompt").unwrap_or_default());
         rules.dv.push(dv);
     }
-    restore_kinds(sheet_xml, rules);
-    let ext_count = sheet_xml.matches("<x14:dataValidation ").count();
+    if has_kind_ns {
+        restore_kinds(eo_dv, rules);
+    }
     let room = MAX_RULES_PER_SHEET.saturating_sub(rules.unsupported.len());
-    for _ in 0..ext_count.min(room) {
+    for _ in 0..x14_validation_count.min(room) {
         push_unsupported(rules, "데이터 유효성 확장".to_string());
     }
 }
 
-/// Rules of one worksheet; `dxf` is [`parse_dxf_styles`] of the workbook.
-pub(crate) fn parse_worksheet_rules(sheet_xml: &str, dxf: &[CfStyle]) -> SheetRules {
-    let mut rules = SheetRules::default();
-    if sheet_xml.contains("<conditionalFormatting") || sheet_xml.contains("x14:cfRule") {
-        parse_conditional_formatting(sheet_xml, dxf, &mut rules);
-    }
-    if sheet_xml.contains("<dataValidation") || sheet_xml.contains("x14:dataValidation") {
-        parse_validations(sheet_xml, &mut rules);
-    }
-    rules.cf.sort_by_key(|r| r.priority);
-    rules
-}
+pub(crate) use super::xlsx_rules_scan::parse_worksheet_rules;

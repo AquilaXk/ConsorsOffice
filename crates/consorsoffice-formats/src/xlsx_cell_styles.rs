@@ -5,9 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
-use crate::rtf_xml_helpers::{
-    extract_attr_from_fragment, extract_tag_bodies, extract_tags_or_self_closing_with_attrs,
-};
+use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_tags_or_self_closing_with_attrs};
 use crate::sheet_styling::sheet_cell_styles::{
     valid_cell_style_name, NamedCellStyle, MAX_CELL_STYLES, PART_ALIGNMENT, PART_BORDER, PART_FILL,
     PART_FONT, PART_NUMBER, PART_PROTECTION,
@@ -27,11 +25,8 @@ pub(crate) struct CellStyleEntry {
 }
 
 /// The `cellStyle` elements of `styles.xml`, at most [`MAX_CELL_STYLE_ENTRIES`] of them.
-pub(crate) fn read_cell_style_entries(styles_xml: &str) -> Vec<CellStyleEntry> {
-    let Some(body) = extract_tag_bodies(styles_xml, "cellStyles")
-        .into_iter()
-        .next()
-    else {
+pub(crate) fn read_cell_style_entries(body: Option<&str>) -> Vec<CellStyleEntry> {
+    let Some(body) = body else {
         return Vec::new();
     };
     extract_tags_or_self_closing_with_attrs(body, "cellStyle")

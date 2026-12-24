@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
+use std::sync::Arc;
 
 use crate::sheet_names::fold_name;
 use crate::sheet_styling::sheet_chart::{parse_sheet_and_box, SheetCellIndex};
@@ -84,7 +85,7 @@ impl PivotWriter {
             .collect();
         let (mut parts, mut content_types, mut wb_rels, mut wb_caches_inner) =
             (Vec::new(), String::new(), String::new(), String::new());
-        let mut cache_ids: HashMap<CacheSourceKey, (u32, Vec<String>)> = HashMap::new();
+        let mut cache_ids: HashMap<CacheSourceKey, (u32, Arc<Vec<String>>)> = HashMap::new();
         let (mut next_cid, mut next_pid) = (1u32, 1usize);
 
         for (s_idx, (sheet_name, _)) in sheets.iter().enumerate() {
@@ -100,11 +101,11 @@ impl PivotWriter {
                     table: pivot.source_table.as_deref().map(fold_name),
                 };
                 let (cid, field_names) = if let Some((c, n)) = cache_ids.get(&key) {
-                    (*c, n.clone())
+                    (*c, Arc::clone(n))
                 } else {
                     let cid = next_cid;
                     next_cid += 1;
-                    let names = emit_cache_parts(
+                    let names = Arc::new(emit_cache_parts(
                         cid,
                         &src_sheet,
                         src_box,
@@ -115,7 +116,7 @@ impl PivotWriter {
                         &max_rows_by_sheet,
                         &mut parts,
                         &mut content_types,
-                    )?;
+                    )?);
                     let _ = write!(
                         wb_rels,
                         "<Relationship Id=\"rIdPC{cid}\" Type=\"{PIVOT_CACHE_DEF_REL}\" \
@@ -125,7 +126,7 @@ impl PivotWriter {
                         wb_caches_inner,
                         "<pivotCache cacheId=\"{cid}\" r:id=\"rIdPC{cid}\"/>"
                     );
-                    cache_ids.insert(key, (cid, names.clone()));
+                    cache_ids.insert(key, (cid, Arc::clone(&names)));
                     (cid, names)
                 };
 
@@ -237,12 +238,12 @@ fn emit_cache_parts(
                 let txt = cell_index
                     .cell_display_text(src_sheet, r, src_box.col0 + c_off as u32, caches)
                     .unwrap_or_default();
-                let cell = CacheCell::from_raw(&txt);
-                match shared.push_cell(&cell) {
-                    Some(idx) => {
+                let cell = CacheCell::from_owned(txt);
+                match shared.push_cell(cell) {
+                    Ok(idx) => {
                         let _ = write!(records_xml, "<x v=\"{idx}\"/>");
                     }
-                    None => cell.write_xml(&mut records_xml),
+                    Err(cell) => cell.write_xml(&mut records_xml),
                 }
             }
             records_xml.push_str("</r>");
@@ -372,18 +373,19 @@ fn emit_pivot_table_xml(
     if !pivot.value_fields.is_empty() {
         let _ = write!(xml, "<dataFields count=\"{}\">", pivot.value_fields.len());
         for vf in &pivot.value_fields {
-            let name = if vf.name.trim().is_empty() {
-                resolved_names
-                    .get(vf.col as usize)
-                    .cloned()
-                    .unwrap_or_else(|| format!("Value{}", vf.col + 1))
+            let fallback;
+            let name: &str = if !vf.name.trim().is_empty() {
+                &vf.name
+            } else if let Some(found) = resolved_names.get(vf.col as usize) {
+                found.as_str()
             } else {
-                vf.name.clone()
+                fallback = format!("Value{}", vf.col + 1);
+                &fallback
             };
             let _ = write!(
                 xml,
                 "<dataField name=\"{}\" fld=\"{}\" subtotal=\"{}\" baseField=\"0\" baseItem=\"0\"/>",
-                XmlSanitizer::escape(&name),
+                XmlSanitizer::escape(name),
                 vf.col,
                 vf.agg.ooxml_subtotal(),
             );
@@ -832,12 +834,13 @@ pub(crate) fn read_workbook_pivots(
         }
     }
 
-    let table_lookup: HashMap<String, (String, CellBox)> = stylings
+    let table_lookup: HashMap<String, (usize, CellBox)> = stylings
         .iter()
-        .flat_map(|(sh, st)| {
+        .enumerate()
+        .flat_map(|(sh_idx, (_, st))| {
             st.tables
                 .iter()
-                .map(move |t| (fold_name(&t.name), (sh.clone(), t.range)))
+                .map(move |t| (fold_name(&t.name), (sh_idx, t.range)))
         })
         .collect();
 
@@ -903,8 +906,8 @@ pub(crate) fn read_workbook_pivots(
                     .as_deref()
                     .or(cache_def.source_table.as_deref())
                 {
-                    if let Some((sh, range)) = table_lookup.get(&fold_name(tbl_name)) {
-                        cache_def.source_sheet = sh.clone();
+                    if let Some(&(sh_idx, range)) = table_lookup.get(&fold_name(tbl_name)) {
+                        cache_def.source_sheet = stylings[sh_idx].0.clone();
                         cache_def.source_range = range.to_a1();
                     }
                 }

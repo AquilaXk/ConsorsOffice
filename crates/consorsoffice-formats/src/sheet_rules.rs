@@ -16,6 +16,8 @@ pub(crate) mod ods_rules;
 pub(crate) mod ods_rules_read;
 #[path = "xlsx_rules.rs"]
 pub(crate) mod xlsx_rules;
+#[path = "xlsx_rules_scan.rs"]
+pub(crate) mod xlsx_rules_scan;
 #[path = "xlsx_rules_x14.rs"]
 pub(crate) mod xlsx_rules_x14;
 

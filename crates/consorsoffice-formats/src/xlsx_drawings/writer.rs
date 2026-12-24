@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
-use super::group::{emit_group_anchor, plan_emit_units, EmitUnit};
+use super::group::{emit_group_anchor, plan_emit_units, DrawingIndexes, EmitUnit};
 use super::{DRAWING_CONTENT_TYPE, DRAWING_REL_TYPE, IMAGE_REL_TYPE, REL_NS};
 use crate::rich_image_writers::{docx_content_type_defaults, MediaParts};
 use crate::sheet_styling::sheet_anchor_edit::AnchorEdit;
@@ -151,7 +151,8 @@ impl<'a> DrawingWriter<'a> {
             image_rids.push(img_rid);
         }
 
-        for unit in plan_emit_units(charts, images, shapes, arrange) {
+        let indexes = DrawingIndexes::new(charts, images, shapes, arrange);
+        for unit in plan_emit_units(charts, images, shapes, arrange, &indexes) {
             match unit {
                 EmitUnit::Chart(ci) => {
                     let chart = &charts[ci];
@@ -214,13 +215,14 @@ impl<'a> DrawingWriter<'a> {
                 EmitUnit::Group(gid) => {
                     emit_group_anchor(
                         &mut drawing_xml,
-                        &gid,
+                        gid,
                         images,
                         &image_rids,
                         shapes,
                         arrange,
                         &grid,
                         &mut shape_id,
+                        &indexes,
                     );
                 }
             }

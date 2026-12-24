@@ -40,6 +40,7 @@ fn pivot_def(sheet: &str, pivot: &SheetPivotTable) -> Option<PivotTableDef> {
         &pivot.source_sheet
     };
     let (source_sheet, source) = parse_sheet_and_box(held_in, &pivot.source_range)?;
+    let source_sheet = source_sheet.into_owned();
     let columns = |fields: &[u32]| fields.iter().map(|&c| c as usize).collect();
     let def = PivotTableDef {
         location: range_of(pivot.location)?,

@@ -22,91 +22,122 @@ use crate::sheet_styling::xlsx_charts::local_name;
 use crate::xml_stream::{XmlEvent, XmlReader};
 use crate::{ConsorsOfficeError, SheetChart, XmlSanitizer};
 
-pub(super) enum EmitUnit {
+pub(super) enum EmitUnit<'a> {
     Chart(usize),
     Image(usize),
     Shape(usize),
-    Group(String),
+    Group(&'a str),
+}
+
+/// ID lookup tables shared by emission planning and every group anchor of one sheet.
+pub(super) struct DrawingIndexes<'a> {
+    chart_idx: HashMap<&'a str, Vec<usize>>,
+    img_idx: HashMap<&'a str, usize>,
+    shape_idx: HashMap<&'a str, usize>,
+    group_map: HashMap<&'a str, &'a SheetObjectGroup>,
+    parent_of: HashMap<&'a str, &'a str>,
+}
+
+impl<'a> DrawingIndexes<'a> {
+    pub(super) fn new(
+        charts: &'a [SheetChart],
+        images: &'a [SheetFloatingImage],
+        shapes: &'a [SheetFloatingShape],
+        arrange: &'a SheetObjectArrange,
+    ) -> Self {
+        let mut chart_idx: HashMap<&str, Vec<usize>> = HashMap::with_capacity(charts.len());
+        for (i, c) in charts.iter().enumerate() {
+            chart_idx.entry(c.id.as_str()).or_default().push(i);
+        }
+        let img_idx: HashMap<&str, usize> = images
+            .iter()
+            .enumerate()
+            .map(|(i, im)| (im.id.as_str(), i))
+            .collect();
+        let shape_idx: HashMap<&str, usize> = shapes
+            .iter()
+            .enumerate()
+            .map(|(i, sh)| (sh.id.as_str(), i))
+            .collect();
+        let group_map: HashMap<&str, &SheetObjectGroup> =
+            arrange.groups.iter().map(|g| (g.id.as_str(), g)).collect();
+        let mut parent_of: HashMap<&str, &str> = HashMap::new();
+        for g in &arrange.groups {
+            for m in &g.members {
+                parent_of.insert(m.as_str(), g.id.as_str());
+            }
+        }
+        Self {
+            chart_idx,
+            img_idx,
+            shape_idx,
+            group_map,
+            parent_of,
+        }
+    }
+
+    fn top_of(&self, mut cur: &'a str) -> &'a str {
+        for _ in 0..=MAX_OBJECT_GROUP_DEPTH {
+            let Some(&parent) = self.parent_of.get(cur) else {
+                break;
+            };
+            cur = parent;
+        }
+        cur
+    }
 }
 
 /// Computes the back-to-front top-level emission sequence across charts, pictures, shapes, and groups.
-pub(super) fn plan_emit_units(
-    charts: &[SheetChart],
-    images: &[SheetFloatingImage],
-    shapes: &[SheetFloatingShape],
-    arrange: &SheetObjectArrange,
-) -> Vec<EmitUnit> {
-    let mut chart_idx: HashMap<&str, Vec<usize>> = HashMap::with_capacity(charts.len());
-    for (i, c) in charts.iter().enumerate() {
-        chart_idx.entry(c.id.as_str()).or_default().push(i);
-    }
-    let mut img_idx: HashMap<&str, usize> = HashMap::with_capacity(images.len());
-    for (i, im) in images.iter().enumerate() {
-        img_idx.insert(im.id.as_str(), i);
-    }
-    let mut shape_idx: HashMap<&str, usize> = HashMap::with_capacity(shapes.len());
-    for (i, sh) in shapes.iter().enumerate() {
-        shape_idx.insert(sh.id.as_str(), i);
-    }
-    let group_map: HashMap<&str, &SheetObjectGroup> =
-        arrange.groups.iter().map(|g| (g.id.as_str(), g)).collect();
-    let mut parent_of: HashMap<&str, &str> = HashMap::new();
-    for g in &arrange.groups {
-        for m in &g.members {
-            parent_of.insert(m.as_str(), g.id.as_str());
-        }
-    }
-    let parent_map = parent_of;
-    let top_of = |id: &str| -> String {
-        let mut cur = id;
-        for _ in 0..=MAX_OBJECT_GROUP_DEPTH {
-            let Some(&p) = parent_map.get(cur) else {
-                break;
-            };
-            cur = p;
-        }
-        cur.to_string()
-    };
-
+pub(super) fn plan_emit_units<'a>(
+    charts: &'a [SheetChart],
+    images: &'a [SheetFloatingImage],
+    shapes: &'a [SheetFloatingShape],
+    arrange: &'a SheetObjectArrange,
+    indexes: &DrawingIndexes<'a>,
+) -> Vec<EmitUnit<'a>> {
     // Only shapes/images can be embedded inside `<xdr:grpSp>`; charts remain standalone anchors.
     let mut units = Vec::new();
     let mut seen_charts: HashSet<usize> = HashSet::new();
     let mut seen_imgs: HashSet<usize> = HashSet::new();
     let mut seen_shapes: HashSet<usize> = HashSet::new();
-    let mut seen_groups: HashSet<String> = HashSet::new();
+    let mut seen_groups: HashSet<&'a str> = HashSet::new();
 
-    let mut push_id = |id: &str| {
-        if let Some(list) = chart_idx.get(id) {
+    let mut push_id = |id: &'a str| {
+        if let Some(list) = indexes.chart_idx.get(id) {
             if let Some(&ci) = list.iter().find(|&&ci| !seen_charts.contains(&ci)) {
                 seen_charts.insert(ci);
                 units.push(EmitUnit::Chart(ci));
                 return;
             }
         }
-        let top_owned = top_of(id);
-        let top = top_owned.as_str();
-        if group_map.contains_key(top) {
-            if group_has_drawable_leaf(top, &group_map, &img_idx, &shape_idx, 1)
-                && seen_groups.insert(top.to_string())
+        let top = indexes.top_of(id);
+        if indexes.group_map.contains_key(top) {
+            if group_has_drawable_leaf(
+                top,
+                &indexes.group_map,
+                &indexes.img_idx,
+                &indexes.shape_idx,
+                1,
+            ) && seen_groups.insert(top)
             {
                 mark_group_leaves(
                     top,
-                    &group_map,
-                    &img_idx,
-                    &shape_idx,
+                    &indexes.group_map,
+                    &indexes.img_idx,
+                    &indexes.shape_idx,
                     &mut seen_imgs,
                     &mut seen_shapes,
                     1,
                 );
-                units.push(EmitUnit::Group(top.to_string()));
+                units.push(EmitUnit::Group(top));
             }
             return;
         }
-        if let Some(&ii) = img_idx.get(id) {
+        if let Some(&ii) = indexes.img_idx.get(id) {
             if seen_imgs.insert(ii) {
                 units.push(EmitUnit::Image(ii));
             }
-        } else if let Some(&si) = shape_idx.get(id) {
+        } else if let Some(&si) = indexes.shape_idx.get(id) {
             if seen_shapes.insert(si) {
                 units.push(EmitUnit::Shape(si));
             }
@@ -203,21 +234,17 @@ pub(super) fn emit_group_anchor(
     arrange: &SheetObjectArrange,
     grid: &SheetGrid<'_>,
     shape_id: &mut usize,
+    indexes: &DrawingIndexes<'_>,
 ) {
-    let group_map: HashMap<&str, &SheetObjectGroup> =
-        arrange.groups.iter().map(|g| (g.id.as_str(), g)).collect();
-    let img_idx: HashMap<&str, usize> = images
-        .iter()
-        .enumerate()
-        .map(|(i, im)| (im.id.as_str(), i))
-        .collect();
-    let shape_idx: HashMap<&str, usize> = shapes
-        .iter()
-        .enumerate()
-        .map(|(i, sh)| (sh.id.as_str(), i))
-        .collect();
     let Some((min_x, min_y, max_x, max_y)) = group_emu_bounds(
-        gid, &group_map, &img_idx, &shape_idx, images, shapes, grid, 1,
+        gid,
+        &indexes.group_map,
+        &indexes.img_idx,
+        &indexes.shape_idx,
+        images,
+        shapes,
+        grid,
+        1,
     ) else {
         return;
     };
@@ -236,9 +263,9 @@ pub(super) fn emit_group_anchor(
     emit_grp_sp(
         drawing_xml,
         gid,
-        &group_map,
-        &img_idx,
-        &shape_idx,
+        &indexes.group_map,
+        &indexes.img_idx,
+        &indexes.shape_idx,
         images,
         image_rids,
         shapes,

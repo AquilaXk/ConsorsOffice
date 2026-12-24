@@ -31,8 +31,8 @@ const XM_NS: &str = concat!(
 );
 const X14_CF_EXT_URI: &str = "{78C0D932-649D-46B8-A469-E5A362C6BD93}";
 const CF_RULE_ID_EXT_URI: &str = "{B025F937-C7B1-4748-B12E-C04C6255231F}";
-const MAX_X14_BLOCKS: usize = MAX_RULES_PER_SHEET * 2;
-const MAX_X14_RULES: usize = MAX_RULES_PER_SHEET * 4;
+pub(crate) const MAX_X14_BLOCKS: usize = MAX_RULES_PER_SHEET * 2;
+pub(crate) const MAX_X14_RULES: usize = MAX_RULES_PER_SHEET * 4;
 const MAX_X14_ID_LEN: usize = 64;
 
 #[derive(Debug, Clone)]
@@ -293,33 +293,30 @@ fn parse_one_x14_bar(
     })
 }
 
-pub(crate) fn count_unsupported_x14_rules(sheet_xml: &str) -> usize {
-    if !sheet_xml.contains("<x14:cfRule") {
-        return 0;
-    }
-    extract_tags_or_self_closing_with_attrs_limit(sheet_xml, "x14:cfRule", MAX_X14_RULES)
-        .into_iter()
-        .filter(|(attrs, _)| extract_attr_from_fragment(attrs, "type") != Some("dataBar"))
+pub(crate) fn count_unsupported_x14_rules(rule_tags: &[&str]) -> usize {
+    rule_tags
+        .iter()
+        .filter(|tag| extract_attr_from_fragment(tag, "type") != Some("dataBar"))
         .take(MAX_RULES_PER_SHEET)
         .count()
 }
 
-pub(crate) fn parse_x14_data_bars(sheet_xml: &str) -> X14ParseResult {
+pub(crate) fn parse_x14_data_bars(blocks: &[&str]) -> X14ParseResult {
     let mut out = X14ParseResult {
         by_id: HashMap::new(),
         order: Vec::new(),
         standalone: Vec::new(),
         consumed: HashSet::new(),
     };
-    if !sheet_xml.contains("<x14:cfRule") {
-        return out;
-    }
     let mut seen_rules = 0usize;
-    for (_, block_body) in extract_tags_or_self_closing_with_attrs_limit(
-        sheet_xml,
-        "x14:conditionalFormatting",
-        MAX_X14_BLOCKS,
-    ) {
+    for block in blocks.iter().take(MAX_X14_BLOCKS) {
+        let Some((_, block_body)) =
+            extract_tags_or_self_closing_with_attrs_limit(block, "x14:conditionalFormatting", 1)
+                .into_iter()
+                .next()
+        else {
+            continue;
+        };
         if seen_rules >= MAX_X14_RULES {
             break;
         }
@@ -510,6 +507,14 @@ mod tests {
             rules.cf.is_empty(),
             "oversized x14 id must not be promoted to a standalone rule"
         );
+    }
+
+    #[test]
+    fn rules_after_sheet_data_use_the_tail_scan_and_earlier_rules_still_parse() {
+        let after = r#"<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>A1&gt;0</formula></cfRule></conditionalFormatting></worksheet>"#;
+        let before = r#"<worksheet><conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>A1&gt;0</formula></cfRule></conditionalFormatting><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>"#;
+        assert_eq!(parse_worksheet_rules(after, &[]).cf.len(), 1);
+        assert_eq!(parse_worksheet_rules(before, &[]).cf.len(), 1);
     }
 
     #[test]

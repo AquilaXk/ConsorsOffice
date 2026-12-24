@@ -123,7 +123,7 @@ fn find_closing_sheet_data(xml: &str, mut pos: usize, open_name: &str) -> Option
 /// Returns the worksheet XML slice immediately following `</[prefix:]sheetData>` or
 /// `<[prefix:]sheetData .../>` so post-data elements (`<drawing>`, `<picture>`) can be scanned
 /// without burning `MAX_DRAWING_XML_EVENTS` on large `<sheetData>` bodies.
-pub(super) fn sheet_post_data_tail(sheet_xml: &str) -> &str {
+pub(crate) fn sheet_post_data_tail(sheet_xml: &str) -> &str {
     let bytes = sheet_xml.as_bytes();
     let mut pos = 0;
     while let Some(rel) = sheet_xml[pos..].find('<') {

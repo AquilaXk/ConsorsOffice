@@ -34,7 +34,8 @@ use crate::sheet_styling::xlsx_parts::resolve_zip_target;
 use crate::xml_stream::{unescape_cow, XmlEvent, XmlReader};
 use crate::{ConsorsOfficeError, OoxmlCodec};
 use group::{parse_grp_sp_children, record_group_membership};
-use sheet_tail::{rel_id_attr, sheet_post_data_tail};
+use sheet_tail::rel_id_attr;
+pub(crate) use sheet_tail::sheet_post_data_tail;
 pub(crate) use writer::DrawingWriter;
 use writer::{emit_picture_el, write_two_cell_bounds};
 

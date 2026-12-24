@@ -1,6 +1,7 @@
 //! ECMA-376 SpreadsheetML PivotTable & PivotCache domain model (`§18.10`) with
 //! fail-closed resource budgets and zero-allocation deduplication keys (`PD-255`).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -361,6 +362,7 @@ pub fn validate_workbook_pivots(stylings: &[SheetStyling]) -> Result<(), Consors
     Ok(())
 }
 
+#[derive(Debug, PartialEq)]
 pub(crate) enum CacheCell {
     Blank,
     Number(f64),
@@ -369,7 +371,13 @@ pub(crate) enum CacheCell {
 }
 
 impl CacheCell {
+    #[cfg(test)]
     pub(crate) fn from_raw(raw: &str) -> Self {
+        Self::from_owned(raw.to_string())
+    }
+
+    /// Builds a cell from display text that is already owned, keeping text cells without a copy.
+    pub(crate) fn from_owned(raw: String) -> Self {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
             return Self::Blank;
@@ -388,7 +396,7 @@ impl CacheCell {
                 return Self::Number(n);
             }
         }
-        Self::Text(raw.to_string())
+        Self::Text(raw)
     }
 
     pub(crate) fn write_xml(&self, out: &mut String) {
@@ -412,13 +420,14 @@ enum SharedKey {
     Blank,
     Number(u64),
     Bool(bool),
-    Text(String),
 }
 
 #[derive(Default)]
 pub(crate) struct SharedItemsCol {
     pub(crate) items: Vec<CacheCell>,
     index: HashMap<SharedKey, usize>,
+    /// Text is looked up by borrowed `&str` so a repeated cell does not clone its string.
+    text_index: HashMap<String, usize>,
     pub(crate) has_str: bool,
     pub(crate) has_num: bool,
     pub(crate) has_bool: bool,
@@ -437,8 +446,9 @@ impl SharedItemsCol {
         }
     }
 
-    pub(crate) fn push_cell(&mut self, cell: &CacheCell) -> Option<usize> {
-        let key = match cell {
+    /// Returns the shared item index, or hands the cell back when the column overflowed.
+    pub(crate) fn push_cell(&mut self, cell: CacheCell) -> Result<usize, CacheCell> {
+        let key = match &cell {
             CacheCell::Blank => {
                 self.has_blank = true;
                 SharedKey::Blank
@@ -459,26 +469,31 @@ impl SharedItemsCol {
             }
             CacheCell::Text(s) => {
                 self.has_str = true;
-                SharedKey::Text(s.clone())
+                if let Some(&idx) = self.text_index.get(s.as_str()) {
+                    return Ok(idx);
+                }
+                if self.overflowed || self.items.len() >= MAX_SHARED_ITEMS_PER_FIELD {
+                    self.overflowed = true;
+                    return Err(cell);
+                }
+                let idx = self.items.len();
+                let key = s.clone();
+                self.items.push(cell);
+                self.text_index.insert(key, idx);
+                return Ok(idx);
             }
         };
         if let Some(&idx) = self.index.get(&key) {
-            return Some(idx);
+            return Ok(idx);
         }
         if self.overflowed || self.items.len() >= MAX_SHARED_ITEMS_PER_FIELD {
             self.overflowed = true;
-            return None;
+            return Err(cell);
         }
         let idx = self.items.len();
-        let owned = match cell {
-            CacheCell::Blank => CacheCell::Blank,
-            CacheCell::Number(n) => CacheCell::Number(*n),
-            CacheCell::Bool(b) => CacheCell::Bool(*b),
-            CacheCell::Text(s) => CacheCell::Text(s.clone()),
-        };
-        self.items.push(owned);
+        self.items.push(cell);
         self.index.insert(key, idx);
-        Some(idx)
+        Ok(idx)
     }
 
     pub(crate) fn write_cache_field_xml(&self, fname: &str, out: &mut String) {
@@ -515,12 +530,12 @@ impl SharedItemsCol {
     }
 }
 
-fn find_table_source(
+fn find_table_source<'a>(
     table_name: &str,
     preferred_sheet: &str,
-    sheets: &[OdsUnpacked],
+    sheets: &'a [OdsUnpacked],
     stylings: &[SheetStyling],
-) -> Option<(String, CellBox)> {
+) -> Option<(&'a str, CellBox)> {
     let folded = fold_name(table_name);
     for prefer in [true, false] {
         for (idx, st) in stylings.iter().enumerate() {
@@ -532,19 +547,19 @@ fn find_table_source(
                 continue;
             }
             if let Some(t) = st.tables.iter().find(|t| fold_name(&t.name) == folded) {
-                return Some((sh_name.to_string(), t.range));
+                return Some((sh_name, t.range));
             }
         }
     }
     None
 }
 
-pub(crate) fn resolve_pivot_source(
-    pivot: &SheetPivotTable,
-    sheet_name: &str,
-    sheets: &[OdsUnpacked],
+pub(crate) fn resolve_pivot_source<'a>(
+    pivot: &'a SheetPivotTable,
+    sheet_name: &'a str,
+    sheets: &'a [OdsUnpacked],
     stylings: &[SheetStyling],
-) -> (String, CellBox) {
+) -> (Cow<'a, str>, CellBox) {
     if !pivot.source_range.trim().is_empty() {
         let def_sh = if pivot.source_sheet.trim().is_empty() {
             sheet_name
@@ -557,13 +572,13 @@ pub(crate) fn resolve_pivot_source(
     }
     if let Some(tbl) = pivot.source_table.as_deref() {
         if let Some((sh, b)) = find_table_source(tbl, &pivot.source_sheet, sheets, stylings) {
-            return (sh, b);
+            return (Cow::Borrowed(sh), b);
         }
     }
     let sh = if pivot.source_sheet.trim().is_empty() {
-        sheet_name.to_string()
+        Cow::Borrowed(sheet_name)
     } else {
-        pivot.source_sheet.clone()
+        Cow::Borrowed(pivot.source_sheet.as_str())
     };
     (sh, pivot.location)
 }
@@ -575,13 +590,19 @@ mod tests {
     #[test]
     fn shared_items_deduplicates_without_allocating_numeric_keys_and_bounds_overflow() {
         let mut col = SharedItemsCol::new();
-        assert_eq!(col.push_cell(&CacheCell::from_raw("-0")), Some(0));
-        assert_eq!(col.push_cell(&CacheCell::from_raw("0")), Some(0));
-        assert_eq!(col.push_cell(&CacheCell::from_raw("TRUE")), Some(1));
-        assert_eq!(col.push_cell(&CacheCell::from_raw("false")), Some(2));
+        assert_eq!(col.push_cell(CacheCell::from_raw("-0")), Ok(0));
+        assert_eq!(col.push_cell(CacheCell::from_raw("0")), Ok(0));
+        assert_eq!(col.push_cell(CacheCell::from_raw("TRUE")), Ok(1));
+        assert_eq!(col.push_cell(CacheCell::from_raw("false")), Ok(2));
+        assert_eq!(col.push_cell(CacheCell::from_raw("text")), Ok(3));
+        assert_eq!(col.push_cell(CacheCell::from_raw("text")), Ok(3));
         for i in 0..MAX_SHARED_ITEMS_PER_FIELD {
-            let _ = col.push_cell(&CacheCell::Number((i + 100) as f64));
+            let _ = col.push_cell(CacheCell::Number((i + 100) as f64));
         }
         assert!(col.overflowed);
+        assert!(matches!(
+            col.push_cell(CacheCell::from_raw("overflow")),
+            Err(CacheCell::Text(_))
+        ));
     }
 }

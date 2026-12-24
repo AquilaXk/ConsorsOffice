@@ -22,17 +22,19 @@ use crate::rich_slide::{
 };
 use crate::rich_slide_guides::{needs_view_props, view_props_xml, VIEW_PROPS_CT, VIEW_PROPS_PATH};
 use crate::rich_slide_media::ClipParts;
-use crate::rtf_xml_helpers::{
-    extract_attr, extract_attr_from_fragment, extract_balanced_elements, extract_tag_bodies,
-};
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
-use crate::xml_stream::{attr, XmlEvent, XmlReader};
+use crate::xml_stream::{attr, raw_attr, XmlEvent, XmlReader};
 use crate::{
     ConsorsOfficeError, OoxmlCodec, OoxmlPptxPayload, RichImageFormat, XmlSanitizer,
     ZipArchiveCodec, ZipArchiveEntry,
 };
 use std::collections::HashSet;
 use std::fmt::Write;
+
+#[path = "ooxml_presentation_notes.rs"]
+mod notes;
+pub(crate) use notes::extract_notes_xml_text;
+use notes::first_dc_title;
 
 pub(crate) const PML_NS: &str = concat!(
     "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" ",
@@ -106,14 +108,18 @@ pub(crate) fn read_ppt_rels(
     base: &str,
 ) -> Result<std::collections::HashMap<String, String>, ConsorsOfficeError> {
     let mut map = std::collections::HashMap::new();
-    for (attrs, _) in extract_balanced_elements(xml, "Relationship") {
-        let (Some(id), Some(target)) = (
-            extract_attr_from_fragment(attrs, "Id"),
-            extract_attr_from_fragment(attrs, "Target"),
-        ) else {
+    let mut reader = XmlReader::new(xml);
+    while let Ok(Some(ev)) = reader.next_event() {
+        let XmlEvent::Start { name, attrs } = ev else {
             continue;
         };
-        if extract_attr_from_fragment(attrs, "TargetMode") == Some("External") {
+        if name != "Relationship" {
+            continue;
+        }
+        let (Some(id), Some(target)) = (raw_attr(&attrs, "Id"), raw_attr(&attrs, "Target")) else {
+            continue;
+        };
+        if raw_attr(&attrs, "TargetMode") == Some("External") {
             continue;
         }
         let b = if target.starts_with("ppt/") { "" } else { base };
@@ -125,11 +131,15 @@ pub(crate) fn read_ppt_rels(
 pub(crate) fn parse_slide_size_aspect(
     pres_xml: &str,
 ) -> Result<(SlideAspect, SlideOrientation, f64, f64), ConsorsOfficeError> {
-    for (attrs, _) in extract_balanced_elements(pres_xml, "p:sldSz") {
-        let (Some(cxs), Some(cys)) = (
-            extract_attr_from_fragment(attrs, "cx"),
-            extract_attr_from_fragment(attrs, "cy"),
-        ) else {
+    let mut reader = XmlReader::new(pres_xml);
+    while let Ok(Some(ev)) = reader.next_event() {
+        let XmlEvent::Start { name, attrs } = ev else {
+            continue;
+        };
+        if name != "p:sldSz" {
+            continue;
+        }
+        let (Some(cxs), Some(cys)) = (raw_attr(&attrs, "cx"), raw_attr(&attrs, "cy")) else {
             continue;
         };
         let (Ok(cx), Ok(cy)) = (cxs.trim().parse::<u64>(), cys.trim().parse::<u64>()) else {
@@ -165,54 +175,6 @@ pub(crate) fn utf8_entry<'a>(
         .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("{label} UTF-8 오류")))?;
     XmlSanitizer::validate_safe_xml(xml)?;
     Ok(xml)
-}
-
-fn shape_paragraph_texts(sp_body: &str) -> Vec<String> {
-    extract_tag_bodies(sp_body, "a:p")
-        .into_iter()
-        .map(|p_inner| {
-            extract_tag_bodies(p_inner, "a:t")
-                .into_iter()
-                .map(XmlSanitizer::unescape)
-                .collect::<Vec<_>>()
-                .join("")
-        })
-        .collect()
-}
-
-pub(crate) fn extract_notes_xml_text(notes_xml: &str) -> Option<String> {
-    let mut non_empty = Vec::new();
-    let mut saw_included = false;
-    for sp in extract_tag_bodies(notes_xml, "p:sp") {
-        let nv_pr = extract_tag_bodies(sp, "p:nvSpPr")
-            .first()
-            .copied()
-            .unwrap_or(sp);
-        let ph_elems = extract_balanced_elements(nv_pr, "p:ph");
-        let include = if ph_elems.is_empty() && !nv_pr.contains("<p:ph") {
-            true
-        } else {
-            ph_elems.iter().any(|(a, _)| {
-                let ph_type = extract_attr_from_fragment(a, "type");
-                !matches!(ph_type, Some("sldImg" | "sldNum" | "hdr" | "ftr" | "dt"))
-                    && ph_type == Some("body")
-            })
-        };
-        if include {
-            saw_included = true;
-            let text = shape_paragraph_texts(sp).join("\n");
-            if !text.is_empty() {
-                non_empty.push(text);
-            }
-        }
-    }
-    if !non_empty.is_empty() {
-        Some(non_empty.join("\n"))
-    } else if saw_included {
-        Some(String::new())
-    } else {
-        None
-    }
 }
 
 pub(crate) const AX_ID_CAT: &str = "64052224";
@@ -806,15 +768,21 @@ impl OoxmlCodec {
         rel_targets: &std::collections::HashMap<String, String>,
     ) -> Result<Vec<&'a ZipArchiveEntry>, ConsorsOfficeError> {
         let (mut ordered, mut seen, mut cnt) = (Vec::new(), HashSet::new(), 0usize);
-        for (attrs, _) in extract_balanced_elements(pres_xml, "p:sldId") {
+        let mut reader = XmlReader::new(pres_xml);
+        while let Ok(Some(ev)) = reader.next_event() {
+            let XmlEvent::Start { name, attrs } = ev else {
+                continue;
+            };
+            if name != "p:sldId" {
+                continue;
+            }
             cnt += 1;
             if cnt > MAX_PPTX_SLIDES * 4 {
                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "PPTX 슬라이드 참조 수 한도를 초과했습니다.".to_string(),
                 ));
             }
-            let rid = extract_attr_from_fragment(attrs, "r:id")
-                .or_else(|| extract_attr_from_fragment(attrs, "id"));
+            let rid = raw_attr(&attrs, "r:id").or_else(|| raw_attr(&attrs, "id"));
             if let Some(&entry) = rid
                 .and_then(|r| rel_targets.get(r))
                 .and_then(|p| entry_map.get(p.as_str()))
@@ -848,14 +816,22 @@ impl OoxmlCodec {
         let core_title = entry_map
             .get("docProps/core.xml")
             .and_then(|e| std::str::from_utf8(&e.data).ok())
-            .and_then(|xml| extract_tag_bodies(xml, "dc:title").into_iter().next())
-            .map(XmlSanitizer::unescape)
+            .and_then(first_dc_title)
             .filter(|s| !s.is_empty());
         core_title
             .or_else(|| {
-                extract_attr(pres_xml, "<p:presentation", "title")
-                    .or_else(|| extract_attr(pres_xml, "<p:presentation", "name"))
-                    .map(XmlSanitizer::unescape)
+                let mut reader = XmlReader::new(pres_xml);
+                while let Ok(Some(ev)) = reader.next_event() {
+                    let XmlEvent::Start { name, attrs } = ev else {
+                        continue;
+                    };
+                    if name == "p:presentation" {
+                        return raw_attr(&attrs, "title")
+                            .or_else(|| raw_attr(&attrs, "name"))
+                            .map(XmlSanitizer::unescape);
+                    }
+                }
+                None
             })
             .unwrap_or_else(|| "발표자료".to_string())
     }

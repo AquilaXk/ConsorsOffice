@@ -65,6 +65,7 @@
   "test-font-style-render-pd623.mjs": 1,
   "test-fuzz-target-contract.mjs": 1,
   "test-generate-desktop-icons.mjs": 2,
+  "test-github-meta-settings.mjs": 1,
   "test-gitignore-contract.mjs": 1,
   "test-gitmodules-contract.mjs": 1,
   "test-glib-version-pd652.mjs": 1,

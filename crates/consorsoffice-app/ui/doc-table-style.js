@@ -745,8 +745,7 @@
       if (!prox) return false;
       if (prox.nearRight) return true;
       if (hasPrevCellSibling(prox.cell)) return true;
-      const pos = grid.layoutOf(prox.table).at.get(prox.cell);
-      return Boolean(pos && pos.col > 0);
+      return grid.rowStartsAfterColumnZero(prox.table, prox.cell);
     }
 
     function hitColumnBorder(ev, root) {

@@ -146,9 +146,34 @@ test("R2-P0-03: doc-table selectionchange/input avoid review card rebuilds and p
   editor.dispatchEvent({ type: "pointermove", target: middleCell, clientX: 338, clientY: 225 });
   assert.equal(editor.style.cursor, "col-resize", "pointermove must restore col-resize if editor.style.cursor was reset externally");
 
-  // Left outer border of column 0 stays non-resizable.
+  // Left outer border of column 0 stays non-resizable without rebuilding the table layout.
+  layoutCalls = 0;
   editor.dispatchEvent({ type: "pointermove", target: firstColCell, clientX: 101, clientY: 225 });
   assert.equal(editor.style.cursor, "", "outer left border of col 0 is not resizable");
+  assert.equal(layoutCalls, 0, "pointermove on the outer left border of col 0 must not call grid.layoutOf");
+
+  // A first-in-row cell shifted past column 0 by a rowSpan above is resizable without layoutOf.
+  const spanTable = document.createElement("table");
+  spanTable.className = "doc-inline-table";
+  const spanBody = document.createElement("tbody");
+  const spanRowTop = document.createElement("tr");
+  const spanAnchor = document.createElement("td");
+  spanAnchor.rowSpan = 2;
+  spanAnchor.getBoundingClientRect = () => ({ left: 600, right: 680, top: 400, bottom: 448, width: 80, height: 48 });
+  spanRowTop.appendChild(spanAnchor);
+  const spanRowBottom = document.createElement("tr");
+  const shiftedCell = document.createElement("td");
+  shiftedCell.getBoundingClientRect = () => ({ left: 680, right: 760, top: 424, bottom: 448, width: 80, height: 24 });
+  spanRowBottom.appendChild(shiftedCell);
+  spanBody.appendChild(spanRowTop);
+  spanBody.appendChild(spanRowBottom);
+  spanTable.appendChild(spanBody);
+  editor.appendChild(spanTable);
+  layoutCalls = 0;
+  editor.dispatchEvent({ type: "pointermove", target: shiftedCell, clientX: 681, clientY: 436 });
+  assert.equal(editor.style.cursor, "col-resize", "shifted first-in-row cell left edge is resizable");
+  assert.equal(layoutCalls, 0, "pointermove on a rowSpan-shifted first-in-row cell must not call grid.layoutOf");
+  spanTable.remove();
 
   // A cell inside a nested plain <table> (without doc-inline-table) inside an inline table must not get col-resize cursor.
   const nestedTable = document.createElement("table");

@@ -64,6 +64,44 @@
     return { trs, slots, at, width };
   }
 
+  function firstRowSpan(tr) {
+    for (const child of tr.children || []) if (isCell(child)) return spanOf(child.rowSpan);
+    return 0;
+  }
+
+  function coverColumnZero(tr, rowIndex, coveredUntil) {
+    if (rowIndex < coveredUntil) return coveredUntil;
+    const span = firstRowSpan(tr);
+    return span > 0 ? rowIndex + span : coveredUntil;
+  }
+
+  // Whether the row of `cell` starts after column 0 in the table layout, without building the layout. A row's
+  // first cell starts at column 0 unless a cell above spans into column 0 of its row.
+  function rowStartsAfterColumnZero(table, cell) {
+    const targetRow = cell?.parentNode;
+    if (!targetRow || targetRow.dataset?.eoPgArtifact !== undefined) return false;
+    let rowIndex = 0;
+    let coveredUntil = 0;
+    for (const child of table.children || []) {
+      const tag = tagOf(child);
+      if (tag === "TR") {
+        if (child.dataset?.eoPgArtifact !== undefined) continue;
+        if (child === targetRow) return rowIndex < coveredUntil;
+        coveredUntil = coverColumnZero(child, rowIndex, coveredUntil);
+        rowIndex += 1;
+        continue;
+      }
+      if (!ROW_TAGS.has(tag)) continue;
+      for (const tr of child.children || []) {
+        if (tagOf(tr) !== "TR" || tr.dataset?.eoPgArtifact !== undefined) continue;
+        if (tr === targetRow) return rowIndex < coveredUntil;
+        coveredUntil = coverColumnZero(tr, rowIndex, coveredUntil);
+        rowIndex += 1;
+      }
+    }
+    return false;
+  }
+
   // Puts `cell` into row `tr` before the first cell that starts at `col` or later (else last).
   function placeCell(layout, tr, cell, col) {
     const next = Array.from(tr.children).find((el) => isCell(el) && layout.at.has(el) && layout.at.get(el).col >= col);
@@ -423,7 +461,7 @@
   }
 
   host.__CONSORSOFFICE_DOC_TABLE_GRID__ = {
-    layoutOf, rectOf, insertRow, insertColumn, deleteRows, deleteColumns, mergeCells, splitCell, blockSum, cellIn, tableAt,
+    layoutOf, rowStartsAfterColumnZero, rectOf, insertRow, insertColumn, deleteRows, deleteColumns, mergeCells, splitCell, blockSum, cellIn, tableAt,
     findColgroup, colsOf, syncTableWidthFromCols, measureDefaultColTwips, ensureColgroup, equalizeColumns,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

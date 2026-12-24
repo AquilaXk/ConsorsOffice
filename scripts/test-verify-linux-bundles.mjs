@@ -363,6 +363,7 @@ function fakePackageFiles(desktopText) {
   return {
     "usr/bin/ConsorsOffice": "binary",
     "usr/share/applications/ConsorsOffice.desktop": desktopText,
+    "usr/share/metainfo/com.aquilaxk.consorsoffice.metainfo.xml": "<component/>",
     "usr/share/icons/hicolor/32x32/apps/ConsorsOffice.png": "png",
     "usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md": "notices",
     "usr/lib/ConsorsOffice/pdf-fonts/NotoSansKR-OFL.txt": "ofl",
@@ -440,6 +441,9 @@ function fakeLinuxTools(state = {}) {
     },
     spawn(command, args) {
       calls.push({ command, args });
+      if (command === "appstreamcli") {
+        return state.appstreamResult ?? { status: 0, stdout: "", stderr: "" };
+      }
       if (command === "desktop-file-validate") {
         return state.desktopResult ?? { status: 0, stdout: "", stderr: "" };
       }

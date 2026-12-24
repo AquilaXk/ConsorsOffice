@@ -320,11 +320,11 @@ function metainfoFile(root, files) {
   return relative ? fs.readFileSync(path.join(root, relative), "utf8") : undefined;
 }
 
-function appstreamValidation(root, files) {
+function appstreamValidation(root, files, tools) {
   const relative = metainfoRelative(files);
   if (!relative) return [];
   return appstreamValidationProblems(
-    spawnSync("appstreamcli", ["validate", "--no-net", path.join(root, relative)], { encoding: "utf8" })
+    tools.spawn("appstreamcli", ["validate", "--no-net", path.join(root, relative)], { encoding: "utf8" })
   );
 }
 
@@ -368,7 +368,7 @@ function inspectDeb(file, scratch, arch, context, tools) {
     ...checkPayload(listing),
     ...desktopProblems(root, files),
     ...desktopValidation(root, files, tools),
-    ...appstreamValidation(root, files),
+    ...appstreamValidation(root, files, tools),
     ...versionCheck(binary, context.expectedVersion, tools),
     ...lddCheck(binary, tools),
     ...tools.glibc(binary),
@@ -401,7 +401,7 @@ function inspectAppImage(file, scratch, arch, context, tools) {
     ...checkPayload(files),
     ...desktopProblems(extracted, files),
     ...desktopValidation(extracted, files, tools),
-    ...appstreamValidation(extracted, files),
+    ...appstreamValidation(extracted, files, tools),
     ...versionCheck(binary, context.expectedVersion, tools),
     ...lddCheck(binary, tools),
     ...tools.glibc(binary),

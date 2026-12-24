@@ -155,7 +155,7 @@ test("no new macOS runner job is added for native UI automation or menu/file ass
       if (runsOnMac || matrixMac) macJobs.push(`${path.posix.basename(rel)}:${job.name}`);
     }
   }
-  assert.deepEqual(macJobs.sort(byCodeUnits), ["ci-full.yml:verify", "ci-full.yml:verify-quicklook", "release.yml:release-macos"]);
+  assert.deepEqual(macJobs.sort(byCodeUnits), ["ci-full.yml:verify", "ci-full.yml:verify-quicklook", "release-artifact-smoke.yml:macos-updater-verify", "release.yml:release-macos", "release.yml:smoke-macos-intel"]);
 
   const jobs = Object.fromEntries(splitJobs(read(".github/workflows/ci-full.yml")).map((job) => [job.name, job.block]));
   assert.match(jobs.verify, /cargo nextest run -p consorsoffice-desktop/, "verify keeps the Rust menu and open-path tests");
@@ -177,7 +177,7 @@ test("menu and file association substitutes stay wired without GUI runtime tests
 
   const bundleVerifier = read("scripts/verify-macos-bundle.mjs");
   assert.match(bundleVerifier, /import \{ checkMacInfoPlist \} from "\.\/desktop-file-associations\.mjs"/);
-  assert.match(bundleVerifier, /checkMacInfoPlist\(readPlistJson\(infoPlist\), conf\)/);
+  assert.match(bundleVerifier, /checkMacInfoPlist\(info, conf\)/);
 
   const smokeSteps = read("crates/consorsoffice-desktop/src/smoke_steps.rs");
   assert.match(smokeSteps, /pub const MENU: &str = "menu"/);

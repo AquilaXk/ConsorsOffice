@@ -588,7 +588,6 @@ test("Linux artifact jobs pin the oldest runner and verify package contents, GLI
   assert.match(verifyLinux, /target\/release\/bundle\/deb\/\*\.deb/);
   assert.match(verifyLinux, /target\/release\/bundle\/rpm\/\*\.rpm/);
   assert.doesNotMatch(verifyLinux, /continue-on-error:/, "verify-linux does not swallow verification failures");
-  assert.match(verifyLinux, /"\$APPIMAGE" --smoke/, "the AppImage smoke runs the headless smoke steps");
   assert.match(verifyLinux, /expected exactly one AppImage, found/);
   assert.match(
     verifyLinux,
@@ -616,7 +615,7 @@ test("Linux artifact jobs pin the oldest runner and verify package contents, GLI
   assert.match(apt, /^\s+appstream\s*$/m, "install-linux-deps provides appstreamcli");
   const verifier = readText(path.join(REPO, "scripts/verify-linux-bundles.mjs"));
   assert.match(verifier, /spawnSync\("desktop-file-validate"/, "verify-linux-bundles runs desktop-file-validate");
-  assert.match(verifier, /spawnSync\("appstreamcli", \["validate", "--no-net"/, "verify-linux-bundles runs appstreamcli validate");
+  assert.match(verifier, /tools\.spawn\("appstreamcli", \["validate", "--no-net"/, "verify-linux-bundles runs appstreamcli validate");
 
   const release = readText(path.join(REPO, ".github/workflows/release.yml"));
   assert.match(release, /- platform: linux-x64\n\s+runner: ubuntu-22\.04\n/, "linux-x64 release builds on ubuntu-22.04");

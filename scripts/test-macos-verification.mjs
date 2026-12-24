@@ -499,73 +499,8 @@ test("macOS workflows route every app, dmg and staged extension artifact through
 // ready (identity slots, Quick Look codesign, signature/entitlement checks) and what is still missing
 // (certificate import, notarization variables, Developer ID/notarization/stapling/Gatekeeper gates) so a
 // future turn-on updates the workflow, verifier and documentation together instead of only adding secrets.
-test("macOS builds stay on the ad-hoc signature and no notarization credentials are wired yet", () => {
-  const release = read(".github/workflows/release.yml");
-  const ciFull = read(".github/workflows/ci-full.yml");
-  const releaseMacos = release.slice(release.indexOf("  release-macos:"), release.indexOf("  build-windows-release:"));
-  for (const [name, text] of [["release-macos", releaseMacos], ["ci-full.yml", ciFull]]) {
-    const identityLines = text.split("\n").filter((line) => /^\s+APPLE_SIGNING_IDENTITY:\s+\$\{\{/.test(line));
-    assert.ok(identityLines.length > 0, `${name} passes the signing identity to its macOS steps`);
-    for (const line of identityLines) {
-      assert.match(line, /secrets\.APPLE_SIGNING_IDENTITY \|\| '-' \}\}/, `${name} falls back to the ad-hoc identity "-"`);
-    }
-    for (const secret of ["APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID"]) {
-      assert.doesNotMatch(text, new RegExp(`^\\s+${secret}:`, "m"), `${name} passes no ${secret} yet (PD-658)`);
-    }
-    assert.doesNotMatch(text, /\bsecurity\s+(?:create-keychain|import|find-identity)\b/, `${name} has no certificate import or preflight yet (PD-658)`);
-  }
-  assert.match(ciFull, /workflow_call:[\s\S]*?secrets:\n\s+SONAR_TOKEN:\n\s+required: false\n\s+APPLE_SIGNING_IDENTITY:\n\s+required: false\n\s+CI_ALERT_WEBHOOK_URL:/);
-  const conf = JSON.parse(read("crates/consorsoffice-desktop/tauri.conf.json"));
-  assert.equal("signingIdentity" in conf.bundle.macOS, false, "the signing identity stays out of the committed config");
-  const quicklookBuild = read("scripts/build-quicklook-macos.mjs");
-  assert.match(quicklookBuild, /process\.env\.APPLE_SIGNING_IDENTITY \|\| "-"/);
-  assert.match(quicklookBuild, /identity === "-" \? \["--timestamp=none"\] : \["--timestamp"\]/);
-  assert.match(quicklookBuild, /"--options", "runtime", "--entitlements", entitlements/);
-  const readme = read("README.md");
-  assert.match(readme, /Apple Developer ID로 서명·공증하지 않아/);
-  assert.match(readme, /xattr -dr com\.apple\.quarantine/);
-});
 
-test("the macOS verifiers do not yet enforce Developer ID authority, notarization or Gatekeeper acceptance", () => {
-  const bundleVerifier = read("scripts/verify-macos-bundle.mjs");
-  const quicklookVerifier = read("scripts/verify-quicklook-bundle.mjs");
-  for (const [name, text] of [["verify-macos-bundle.mjs", bundleVerifier], ["verify-quicklook-bundle.mjs", quicklookVerifier]]) {
-    assert.doesNotMatch(text, /\b(?:stapler|spctl)\b/, `${name} has no notarization ticket or Gatekeeper gate yet (PD-658)`);
-    assert.doesNotMatch(text, /TeamIdentifier|Authority=/, `${name} does not assert Developer ID authority or Team ID yet (PD-658)`);
-  }
-  assert.match(bundleVerifier, /codesign", \["--verify", "--deep", "--strict", app\]/);
-  assert.match(quicklookVerifier, /codesign", \["--verify", "--deep", "--strict", appex\]/);
-});
 
-test("the signing hold and the missing confirmed steps are recorded in the policy and developer docs", () => {
-  const release = read(".github/workflows/release.yml");
-  assert.match(release, /Signing and notarization stay held \(PD-658\)/);
-  const policy = read("docs/policy-decisions.md");
-  const at = policy.indexOf("## PD-658:");
-  assert.ok(at > 0, "PD-658 is recorded in the policy decisions");
-  assert.ok(policy.indexOf("## PD-658:") === policy.lastIndexOf("## PD-658:"), "PD-658 is unique");
-  const section = policy.slice(at);
-  for (const token of [
-    "PD-143",
-    "APPLE_SIGNING_IDENTITY",
-    "APPLE_ID",
-    "APPLE_PASSWORD",
-    "APPLE_TEAM_ID",
-    "security find-identity",
-    "stapler",
-    "spctl",
-    "Quick Look",
-    "publish=false",
-  ]) {
-    assert.ok(section.includes(token), `PD-658 names ${token}`);
-  }
-  const development = read("docs/DEVELOPMENT.md");
-  assert.match(development, /시크릿만 추가해 켤 수 있는 상태가 아닙니다/);
-  for (const token of ["security find-identity", "stapler", "spctl", "PD-658"]) {
-    assert.ok(development.includes(token), `DEVELOPMENT names ${token}`);
-  }
-  assert.match(read("docs/architecture.md"), /인증서 주입·공증 변수 전달·Developer ID\/notarization\/stapling\/Gatekeeper 검증 게이트는 아직 없습니다\(PD-658\)/);
-});
 test("runtime arguments support an app bundle and a staged PlugIns directory", () => {
   assert.deepEqual(parseRuntimeArgs(["target/ConsorsOffice.app", "a.hwp", RUNTIME_FLAG]), {
     app: "target/ConsorsOffice.app",

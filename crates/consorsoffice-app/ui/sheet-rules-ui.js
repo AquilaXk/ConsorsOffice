@@ -851,7 +851,9 @@
         rule.a = val("sheet-dv-on").trim();
         rule.b = val("sheet-dv-off").trim();
         rule.op = "between";
-        if (rule.a && rule.a.toLowerCase() === rule.b.toLowerCase()) return { error: "선택 값과 해제 값이 같음" };
+        const on = (rule.a || "TRUE").toLowerCase();
+        const off = (rule.b || "FALSE").toLowerCase();
+        if (on === off) return { error: "선택 값과 해제 값이 같음" };
       } else if (!rule.a) {
         return { error: "값을 입력하세요." };
       } else if ((rule.op === "between" || rule.op === "notBetween") && t !== "custom" && !rule.b) {
@@ -876,7 +878,7 @@
         };
         return strip(candidate) === strip(dv.original);
       };
-      await commitRules((next) => {
+      const applied = await commitRules((next) => {
         const at = next.dv.findIndex((d) => d.r === rule.r);
         if (at >= 0) {
           next.dv[at] = rule;
@@ -888,6 +890,7 @@
           }
         } else next.dv.push(rule);
       });
+      if (applied === false) return;
       dv.original = null;
       closeDialog("sheet-dv-dialog");
     }
@@ -961,6 +964,10 @@
       if (verdict.alert === "stop") {
         await showAlert(title, message, false);
         return false;
+      }
+      if (verdict.alert === "information") {
+        await showAlert(title, message, false);
+        return true;
       }
       return showAlert(title, message + (verdict.alert === "warning" ? "\n계속하시겠습니까?" : ""), true);
     }

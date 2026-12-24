@@ -341,7 +341,7 @@
         }
       }
       for (const r of rulesObj?.dv || []) {
-        if (r.t === "checkbox" || ((r.t === "list" || r.t === "listNoArrow") && !r.a?.startsWith("="))) continue;
+        if (r.t === "checkbox" || ((r.t === "list" || r.t === "listMultiple") && !r.a?.startsWith("="))) continue;
         for (const k of ["a", "b"]) if (r[k] && mentionsAny(r[k])) pushSite(r[k], (v) => { r[k] = v; });
       }
     }

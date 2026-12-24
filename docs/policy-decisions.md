@@ -14369,3 +14369,20 @@
 - **Alternatives rejected** NaN·무한대 배율만 기본값으로 접기(작업 영역을 모르는 상태에서 위치·크기 복원 계속), 스모크에서 읽은 값을 종료 때 지우기(읽기 자체가 남음), 종료 경로마다 `RunEvent::Exit`만 믿기(Windows `WM_ENDSESSION`의 직접 종료를 놓침), PD-099 본문의 옛 한도 숫자만 고치기(결정 이력과 현재 코드의 차이를 드러내지 못함), 새 저장 형식·의존성 추가(기존 18바이트 레코드로 충분).
 - **Verified by** `cargo test -p consorsoffice-desktop window_state`(7 통과), `cargo test -p consorsoffice-desktop window_commands::tests::`(33 통과), `cargo test -p consorsoffice-desktop`(통과 수치와 무시 수는 보고서 참고), `node --test scripts/test-window-state-contract-pd895.mjs scripts/test-windows-procedure-pd674.mjs scripts/test-windows-dpi-ime-pd705.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a HEAD`. 전체 Node 시험은 검증 시점 1분 부하 평균과 함께 보고서에 적는다.
 - **Revisit when** 시스템 종료·재시작 경로가 바뀌거나, 창 상태 기록을 창별로 나누거나 세션 배치를 복원할 때, 실제 Windows 배율·세션 종료에서 저장 누락이 관찰될 때.
+## PD-896: 시트 데이터 유효성 검사 경계 입력·표시 상태·전환 격리 결함 수정과 계약 시험
+
+- **Status** Implemented (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 코드: `crates/consorsoffice-app/ui/sheet-dv-widgets.js`·`crates/consorsoffice-app/ui/sheet-rules-ui.js`·`crates/consorsoffice-app/ui/sheet-controller.js`·`crates/consorsoffice-app/ui/ribbon-history.js`·`crates/consorsoffice-app/ui/sheet-tabs.js`; 문서: `docs/policy-decisions.md`·`docs/format-support.md`·`docs/parity/sheet.md`; 시험: `scripts/test-webui-sheet-data-validation-contract.mjs`, `scripts/node-test-weights.json`.
+- **Context** 데이터 유효성 검사 계약을 규칙 종류·경계값·표시 상태·저장·복원·모듈·시트 전환·문서 고지로 나눠 점검했다. 확인한 결함은 다음 다섯 가지다. (1) 정보 알림이 확인 대화상자로 떠 취소할 수 있었고, 중지·경고와 같은 버튼 구성을 썼다. (2) 목록이 아닌 규칙과 드롭다운을 숨긴 목록 규칙은 설명 메시지를 표시하지 않았고, 규칙이 없는 칸으로 이동하거나 시트를 떠나도 남은 메시지를 지우지 않았다. (3) 다른 시트로 전환해도 열린 목록 메뉴가 이전 시트 항목을 그대로 보여 주었고, 다른 모듈로 전환하면 목록 화살표와 메뉴가 화면에 남았다. (4) 확인란 규칙에서 선택 값을 비우고 해제 값에 `TRUE`를 넣으면 실제 기본값과 같아져 어떤 값도 통과하지 못하는데 대화상자가 저장했다. (5) 시트 복사 시 표 이름을 치환하는 규칙 수집기가 없어진 `listNoArrow` 종류를 참조하고 다중 선택 목록의 문자 목록까지 치환 대상으로 삼았다.
+- **Decision (`PD-896`)**
+  1. **알림 상태**: 정보 알림은 `확인` 단추 하나만 보이고 입력을 허용한다. 중지는 거부하고, 경고만 `계속하시겠습니까?`와 취소 선택을 둔다. `showError`가 거짓인 규칙은 조용히 통과한다.
+  2. **설명 메시지와 화살표 분리**: `showPrompt`가 켜진 모든 규칙이 선택 칸의 설명 메시지를 상태 줄에 보이고, 규칙이 없는 칸이나 다른 규칙 칸으로 이동하면 이 위젯이 쓴 메시지만 지운다. 화살표와 메뉴는 드롭다운을 표시하는 목록 규칙에만 붙는다.
+  3. **모듈·시트 격리**: 메뉴는 시트가 바뀌면 닫히고 다음 열기에서 현재 시트 항목을 다시 채운다. 시트 모듈을 떠날 때 화살표·메뉴를 숨기고 돌아오면 선택 칸 기준으로 닫힌 상태로 다시 맞춘다. `sheet-controller.js`가 위젯 동기화·숨김 진입점을 제공하고 `ribbon-history.js`가 모듈 전환과 `afterSwitch`에서 부른다.
+  4. **확인란 경계**: 빈 선택 값은 `TRUE`, 빈 해제 값은 `FALSE`로 보고 두 값이 대소문자 없이 같으면 저장하지 않는다. `PD-204`의 대화상자 거부 조건과 맞춘다.
+  5. **죽은 참조 정리**: `sheet-tabs.js`의 규칙 수집기는 확인란과 문자 목록인 `list`·`listMultiple`을 치환 대상에서 빼고 `listNoArrow` 참조를 없앤다.
+  6. **문서 고지 연결**: `docs/parity/sheet.md`의 데이터 유효성 행에 실제 대화상자·위젯 파일과 PD 번호를 적고, `docs/format-support.md`의 XLSX·XLS·ODS 행에 확인란·다중 선택 목록 보존/손실과 XLS 저장 손실 경고를 맞췄다.
+  7. **계약 시험**: `scripts/test-webui-sheet-data-validation-contract.mjs`가 9종 규칙과 경계 칸, 손상·빈 폼 입력 거부, 중지·경고·정보·조용한 통과 알림, 저장 payload 재열기 왕복, 설명 메시지·화살표·시트·모듈 전환 격리, 손상 규칙 범위 격리, 엔진 종류·알림 이름·문서·고지 상호 참조를 고정한다.
+- **Why** 입력 제한은 사용자가 입력을 확정하기 직전에 보이는 상태가 규칙의 뜻과 같아야 한다. 정보 알림이 입력을 막거나 다른 시트 항목이 새 시트 메뉴에 남으면 저장된 규칙과 화면이 다른 판단을 한다.
+- **Trade-offs** 시각 변경은 없다. 화살표·메뉴·설명 메시지의 표시 시점만 바뀌고, 저장·파일 형식·엔진 판정 코드는 바꾸지 않았다. Rust 엔진 시험은 `third_party/rhwp` 체크아웃이 없는 이 워크트리에서 돌리지 않았다.
+- **Alternatives rejected** 정보 알림을 경고와 같은 취소 가능 대화상자로 두기(입력 거부 선택이 생김), 시트 전환 뒤 메뉴를 열어 둔 채 항목만 바꾸기(이전 시트 선택이 새 시트에 쓰임), 문서만 고치고 코드 정리를 미루기(`listNoArrow` 죽은 참조와 문자 목록 오치환 잔존), 기존 시험 기준 완화(손상 입력·상태 격리 회귀를 놓침).
+- **Verified by** 아래 보고서의 검증 표 참고: `.scratch/report-data-validation-contract.md`.
+- **Revisit when** 데이터 유효성 알림에 세 번째 단추나 비차단 토스트가 생기거나, 시트 세션 없이도 화면에서 유효성을 판정하거나, 목록 메뉴가 여러 시트 선택을 지원할 때.

@@ -191,7 +191,10 @@
         host.__CONSORSOFFICE_CLOSE_MENUS__?.(document);
       }
       if (curMod === "DOC" && mod !== "DOC") host.__CONSORSOFFICE_DOC_READING_MODE__?.close?.(true);
-      if (curMod === "SHEET" && mod !== "SHEET") host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__?.onLeaveModule?.();
+      if (curMod === "SHEET" && mod !== "SHEET") {
+        host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__?.onLeaveModule?.();
+        sheetController.hideDataValidationWidgets?.();
+      }
       if (!skipTabBufferSync && curMod === "SHEET" && mod !== "SHEET") {
         await sheetController.flushFocusedSheetCellBeforeSwitch();
         sheetController.saveActiveSheetCellsToWorkbook();
@@ -217,6 +220,7 @@
       });
       const target = panes[mod] || panes.DOC;
       if (target) target.hidden = false;
+      if (mod === "SHEET" && curMod !== "SHEET") sheetController.syncDataValidationWidgets?.();
 
       getWindowBridge?.()?.refresh();
       if (mod === "BOARD") {

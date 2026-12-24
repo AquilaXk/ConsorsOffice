@@ -40,10 +40,29 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
 
   function createDvWidgets(deps) {
     const { document, rules, getActiveSheetName, applyCellEdits } = deps;
-    const arrow = { button: null, menu: null, ref: "", index: -1 };
+    const arrow = { button: null, menu: null, ref: "", sheet: "", index: -1, prompt: "" };
 
     const selectedTd = () => document.querySelector("#pane-sheet td.selected-cell");
     const cellText = (td) => String(td?.textContent ?? "").trim();
+    const statusFeedback = () => document.getElementById("status-command-feedback");
+
+    // The input prompt is the widget's only window into the status line: clear it only while the line
+    // still shows the prompt this widget wrote, so another command's message stays.
+    function clearPrompt() {
+      const fb = statusFeedback();
+      if (arrow.prompt && fb && fb.textContent === arrow.prompt) fb.textContent = "";
+      arrow.prompt = "";
+    }
+
+    function setPrompt(text) {
+      if (!text) {
+        clearPrompt();
+        return;
+      }
+      const fb = statusFeedback();
+      if (fb) fb.textContent = text;
+      arrow.prompt = fb ? text : "";
+    }
 
     // One cell write as an undo step. The edit's own status text ("목록 선택: 1칸") says nothing a
     // click on a box or a pick in a menu has not shown, and it would stay on the status bar, so it is cleared.
@@ -65,6 +84,9 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       if (arrow.button) arrow.button.hidden = true;
       setOpen(false);
       arrow.index = -1;
+      arrow.ref = "";
+      arrow.sheet = "";
+      clearPrompt();
     }
 
     function menuItems() {
@@ -80,12 +102,17 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
     // Writes the cell for a picked item; a multiple list keeps its menu open.
     function pick(item) {
       const sheet = getActiveSheetName();
-      const rule = rules.validationAt(sheet, arrow.ref);
+      if (arrow.sheet !== sheet) {
+        hide();
+        return;
+      }
+      const ref = arrow.ref;
+      const rule = rules.validationAt(sheet, ref);
       if (!rule) return;
       const multiple = rule.t === "listMultiple";
       const value = multiple ? toggledText(rules.listItems(sheet, rule), cellText(selectedTd()), item) : item;
       if (!multiple) hide();
-      void writeCell(arrow.ref, value, multiple ? "다중 선택" : "목록 선택").then(() => {
+      void writeCell(ref, value, multiple ? "다중 선택" : "목록 선택").then(() => {
         if (multiple && arrow.menu && !arrow.menu.hidden) fillMenu(rule, sheet);
       });
     }
@@ -159,18 +186,36 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       setOpen(true);
     }
 
-    // Shows the arrow beside the selected cell when it has a list or multiple list validation.
+    // Shows the selected cell's input prompt and, for a list with its arrow shown, the arrow beside it.
+    // A sheet change closes the menu, whose items belong to the sheet it was filled from.
     function sync() {
+      const sheet = getActiveSheetName();
       const td = selectedTd();
       const ref = td?.dataset?.cell;
-      const rule = ref && rules.hasAny() ? rules.validationAt(getActiveSheetName(), ref) : null;
+      const rule = ref && rules.hasAny() ? rules.validationAt(sheet, ref) : null;
+      const sheetChanged = arrow.sheet !== sheet;
+      if (sheetChanged) {
+        if (arrow.button) arrow.button.hidden = true;
+        setOpen(false);
+        arrow.index = -1;
+        arrow.ref = "";
+        arrow.sheet = sheet;
+      }
+      if (rule && rule.showPrompt && (rule.prompt || rule.promptTitle)) {
+        setPrompt([rule.promptTitle, rule.prompt].filter(Boolean).join(": "));
+      } else {
+        clearPrompt();
+      }
       if (!rule || (rule.t !== "list" && rule.t !== "listMultiple") || rule.drop === false) {
-        hide();
+        if (arrow.button) arrow.button.hidden = true;
+        setOpen(false);
+        arrow.index = -1;
         return;
       }
       ensure();
       // A pick in a multiple list rewrites the cell and the menu stays open on it.
-      const keepOpen = arrow.ref === ref && !arrow.menu.hidden && rule.t === "listMultiple";
+      const keepOpen = !sheetChanged && arrow.ref === ref && !arrow.menu.hidden && rule.t === "listMultiple";
+      arrow.sheet = sheet;
       arrow.ref = ref;
       const box = screenRect(td);
       // The arrow cell fills the cell's height inside its right and bottom borders.
@@ -179,10 +224,6 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       arrow.button.style.height = box.height - 1 + "px";
       arrow.button.hidden = false;
       setOpen(keepOpen);
-      if (rule.showPrompt && (rule.prompt || rule.promptTitle)) {
-        const fb = document.getElementById("status-command-feedback");
-        if (fb) fb.textContent = [rule.promptTitle, rule.prompt].filter(Boolean).join(": ");
-      }
     }
 
     // ---- check box ------------------------------------------------------------------------------

@@ -426,6 +426,7 @@
   "test-webui-sheet-context-submenus.mjs": 18,
   "test-webui-sheet-core-parity-pd476.mjs": 67,
   "test-webui-sheet-data-tools-pd400.mjs": 41,
+  "test-webui-sheet-data-validation-contract.mjs": 40,
   "test-webui-sheet-date1904-pd263.mjs": 43,
   "test-webui-sheet-default-col-px-pd305.mjs": 65,
   "test-webui-sheet-default-col-width-pd303.mjs": 13,

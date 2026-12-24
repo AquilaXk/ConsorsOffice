@@ -665,6 +665,7 @@
         if (fb) fb.textContent = "시트 탭 전환: " + target;
         structure.refreshSheetChrome();
         input.afterSheetSwitch(target);
+        rulesUi?.syncArrow();
         rulesUi?.syncClearMenu();
       },
     });
@@ -922,6 +923,8 @@
       openConditionalFormatDialog: () => rulesUi.openConditionalFormatDialog(),
       syncCfClearMenu: () => rulesUi?.syncClearMenu(),
       openDataValidationDialog: () => rulesUi.openDataValidationDialog(),
+      hideDataValidationWidgets: () => rulesUi?.hideArrow(),
+      syncDataValidationWidgets: () => rulesUi?.syncArrow(),
       openHyperlinkDialog: structure.openHyperlink,
       openPivotDialog: () => rulesUi.openPivotDialog(),
       openChartDialog: (id, type) => chartUi?.openChartDialog(id, type),

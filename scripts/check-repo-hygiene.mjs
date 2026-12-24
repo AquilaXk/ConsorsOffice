@@ -804,7 +804,7 @@ for (const file of files) {
 // field library puts a style sheet of its own into the page. The policy is fixed here to the character; the policies of the app
 // (`MAIN_CSP` of `--serve` and the shell's, checked below) and of the editor bundle (`STUDIO_CSP`) have no `'unsafe-inline'`.
 const MATH_EDITOR_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 const readIfThere = (rel) => (fs.existsSync(path.join(ROOT, rel)) ? fs.readFileSync(path.join(ROOT, rel), "utf8") : null);
 {
   const bundleText = readIfThere("crates/consorsoffice-app/src/hwp_bundle.rs");
@@ -833,9 +833,11 @@ const DESKTOP_SHELL_CSP = {
   "media-src": "'self' blob:",
   "frame-src": "'self'",
   "connect-src": "'self' ipc: http://ipc.localhost",
-  // `default-src` does not cover a base URL, and a plug-in object has no use here.
+  // `default-src` does not cover a base URL, form submission or embedding, and a plug-in object has no use here.
   "base-uri": "'none'",
   "object-src": "'none'",
+  "form-action": "'none'",
+  "frame-ancestors": "'self'",
 };
 // The app commands live in one Rust list (shared by build.rs and the crate); the capability file may
 // grant exactly those (PD-088: engine IPC, save, and the narrow window commands; none takes a path).

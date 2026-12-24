@@ -169,7 +169,7 @@ pub fn is_allowed_origin(origin: &str, port: u16) -> bool {
 /// The equation page (`/math-editor.html`, PD-405) has a policy of its own too, for the same reason: see
 /// `hwp_bundle::MATH_EDITOR_CSP`. This one has no inline style and no inline script.
 const MAIN_CSP: &str =
-    "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
+    "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'";
 
 fn write_http_response(stream: &mut TcpStream, status: &str, content_type: &str, body: &str) {
     write_http_bytes_mode(

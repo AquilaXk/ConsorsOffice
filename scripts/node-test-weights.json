@@ -30,6 +30,7 @@
   "test-commit-messages.mjs": 1,
   "test-config-dir-contract.mjs": 1,
   "test-contributing-security-contract.mjs": 1,
+  "test-csp-security-contract-pd855.mjs": 1,
   "test-conflict-recovery-doc-pd711.mjs": 1,
   "test-coverage-config-contract.mjs": 1,
   "test-control-anatomy-core.mjs": 1,

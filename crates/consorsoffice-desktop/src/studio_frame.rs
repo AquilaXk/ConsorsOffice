@@ -127,7 +127,7 @@ pub(crate) fn harden_studio_response(
 mod tests {
     use super::*;
 
-    const APP_CSP: &str = "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost";
+    const APP_CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'";
 
     fn request(uri: &str) -> Request<Vec<u8>> {
         Request::builder().uri(uri).body(Vec::new()).unwrap()
@@ -186,14 +186,14 @@ mod tests {
         assert_eq!(
             windows.to_str().unwrap(),
             "default-src http://tauri.localhost; script-src http://tauri.localhost 'wasm-unsafe-eval'; \
-             img-src http://tauri.localhost data: blob:; object-src 'none'; base-uri 'none'; \
+             img-src http://tauri.localhost data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; \
              frame-ancestors http://tauri.localhost"
         );
         let mac = studio_csp_value(app_origin(false));
         assert_eq!(
             mac.to_str().unwrap(),
             "default-src tauri://localhost; script-src tauri://localhost 'wasm-unsafe-eval'; \
-             img-src tauri://localhost data: blob:; object-src 'none'; base-uri 'none'; \
+             img-src tauri://localhost data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; \
              frame-ancestors tauri://localhost"
         );
         // Both are origins the shell accepts for navigation, i.e. the ones its pages are served from.

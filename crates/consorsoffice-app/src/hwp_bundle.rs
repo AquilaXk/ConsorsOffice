@@ -20,7 +20,7 @@ const MAX_REL_LEN: usize = 160;
 /// Content-Security-Policy of every `/hwp-studio/*` response. `wasm-unsafe-eval` is the only
 /// relaxation (WebAssembly compilation); there is no inline script or style, no remote origin and
 /// no `unsafe-eval`. Only the app's own origin may embed the document.
-pub const STUDIO_CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
+pub const STUDIO_CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
 /// [`STUDIO_CSP`] with every `'self'` written as the explicit `origin` (`scheme://authority`).
 ///
@@ -45,7 +45,7 @@ pub const MATH_FONTS_URL_PREFIX: &str = "/vendor/mathlive/fonts/";
 /// not in the policy of the app. Script is `'self'` alone (no `wasm-unsafe-eval`, no inline script), nothing is fetched from
 /// a remote origin, and only the app's own origin may embed the page. The page runs in a frame sandboxed like the editor's and
 /// talks to the shell over a transferred message port only.
-pub const MATH_EDITOR_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
+pub const MATH_EDITOR_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
 /// [`MATH_EDITOR_CSP`] with every `'self'` written as the explicit `origin`, for the same reason as [`studio_csp_for_origin`].
 pub fn math_editor_csp_for_origin(origin: &str) -> Option<String> {
@@ -342,7 +342,8 @@ mod tests {
         assert_eq!(
             math_editor_csp_for_origin("tauri://localhost").unwrap(),
             "default-src tauri://localhost; script-src tauri://localhost; style-src tauri://localhost 'unsafe-inline'; \
-             img-src tauri://localhost data:; object-src 'none'; base-uri 'none'; frame-ancestors tauri://localhost"
+             img-src tauri://localhost data:; object-src 'none'; base-uri 'none'; form-action 'none'; \
+             frame-ancestors tauri://localhost"
         );
         for directive in MATH_EDITOR_CSP.split("; ") {
             let inline = directive.contains("'unsafe-inline'");
@@ -362,7 +363,7 @@ mod tests {
         assert_eq!(
             csp,
             "default-src tauri://localhost; script-src tauri://localhost 'wasm-unsafe-eval'; \
-             img-src tauri://localhost data: blob:; object-src 'none'; base-uri 'none'; \
+             img-src tauri://localhost data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; \
              frame-ancestors tauri://localhost"
         );
         assert_eq!(

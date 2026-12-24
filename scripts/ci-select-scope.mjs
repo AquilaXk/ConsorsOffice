@@ -58,6 +58,7 @@ export const GUARD_TESTS = [
   "test-contributing-security-contract.mjs",
   "test-coverage-config-contract.mjs",
   "test-crates-contract.mjs",
+  "test-csp-security-contract-pd855.mjs",
   "test-design-guard.mjs",
   "test-desktop-file-associations.mjs",
   "test-docs-dir-contract.mjs",

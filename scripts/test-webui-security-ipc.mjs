@@ -431,14 +431,18 @@ test("editor frame: the window capability is local-only, global Tauri stays off 
   assert.equal(capability.webviews, undefined);
   const conf = JSON.parse(readRel("crates/consorsoffice-desktop/tauri.conf.json"));
   assert.equal(conf.app.withGlobalTauri, false);
+  assert.equal(conf.app.security.csp["default-src"], "'self'");
   assert.equal(conf.app.security.csp["frame-src"], "'self'");
   // PD-405: the app policy has no inline style allowance; only the equation page's own policy has one (below).
   assert.equal(conf.app.security.csp["style-src"], undefined);
   assert.equal(conf.app.security.csp["script-src"], "'self' 'wasm-unsafe-eval'");
   assert.equal(conf.app.security.csp["img-src"], "'self' data: blob:");
   assert.equal(conf.app.security.csp["media-src"], "'self' blob:");
+  assert.equal(conf.app.security.csp["connect-src"], "'self' ipc: http://ipc.localhost");
   assert.equal(conf.app.security.csp["base-uri"], "'none'");
   assert.equal(conf.app.security.csp["object-src"], "'none'");
+  assert.equal(conf.app.security.csp["form-action"], "'none'");
+  assert.equal(conf.app.security.csp["frame-ancestors"], "'self'");
   const mainCsp = readRel("crates/consorsoffice-app/src/http_server.rs").match(/MAIN_CSP:\s*&str\s*=\s*"([^"]+)"/)[1];
   const ciSmokeCsp = readRel(".github/workflows/ci-full.yml").match(/\$csp\s+-ne\s+"([^"]+)"/)[1];
   assert.equal(ciSmokeCsp, mainCsp, "Windows --serve CI smoke test CSP must match http_server.rs MAIN_CSP");

@@ -29,7 +29,7 @@ const WASM_JS = path.join(REPO, "vendor/rhwp-core/rhwp.js");
 const WASM_BIN = path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm");
 
 export const STUDIO_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 const PARENT_CSP = "default-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'";
 const MIME = {
   ".html": "text/html; charset=utf-8",

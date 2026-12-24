@@ -308,6 +308,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   "connect-src": "'self' ipc: http://ipc.localhost",
   "script-src": "'self' 'wasm-unsafe-eval'",
   "img-src": "'self' data: blob:",
+  "media-src": "'self' blob:",
   "frame-src": "'self'",
   "object-src": "'none'",
   "base-uri": "'none'",
@@ -315,6 +316,8 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   "frame-ancestors": "'self'"
 }
 ```
+
+현재 `tauri.conf.json`과 위생 가드의 `DESKTOP_SHELL_CSP`는 위 지시어 전체를 정확값으로 고정한다(PD-404의 `media-src 'self' blob:` 포함).
 
 | 지시어 | 이유 |
 |---|---|
@@ -329,14 +332,14 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 ### 4.2 `--serve` CSP
 
-- `/`, `/index.html` 및 기존 자산은 **`default-src 'self'` 그대로**다. CI 스모크가 정확값을 검사한다.
-- `/hwp-studio/*` 응답에만 `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'`를 준다.
+- `/`, `/index.html` 및 기존 자산은 `http_server.rs`의 `MAIN_CSP`(`default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'`)다. CI 스모크가 정확값을 검사한다.
+- `/hwp-studio/*` 응답에만 `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`를 준다.
   - iframe 문서의 CSP는 그 문서 응답 헤더로 결정되므로 부모 페이지는 엄격한 정책을 유지한다.
   - CI 스모크에 `/hwp-studio/index.html` 헤더 검사를 추가한다.
 
 ### 4.3 권한(capabilities)과 fail-closed 유지
 
-- `capabilities/main-window.json`은 **변경하지 않는다**. 대상 창은 `main`, 권한은 `allow-ipc-dispatch`·`allow-save-document-file`뿐이다.
+- 구현 당시 `capabilities/main-window.json`은 변경하지 않아 대상 창은 `main`, 권한은 `allow-ipc-dispatch`·`allow-save-document-file`뿐이었다. 이후 앱 명령이 늘어 현재는 `main`·`doc-*` 창에 `app_commands.rs`의 `APP_COMMANDS` 50종과 1:1인 `allow-*`만 허용한다(architecture 6절, `main.rs` 시험).
   - iframe은 IPC를 직접 호출하지 않는다. 처음에는 "Tauri v2가 하위 프레임에 IPC를 주입하는지는 플랫폼에 따라 다르다 `[추정]`"로 두고 번들의 `__TAURI_INTERNALS__` 참조 부재만 정적 검사로 고정했다. 실측 결과 같은 출처 iframe은 `window.parent`(전 OS)와 Windows의 하위 프레임 주입 사본으로 창의 앱 명령에 닿았다. 그래서 iframe을 불투명 출처로 만들었고(`Origin: null` 요청은 Tauri가 거부), 편집기 문서 CSP에서 `ipc:`를 뺐으며, Windows의 `postMessage` 폴백은 문서로 닫을 수 없어 모든 앱 명령이 창의 호출 토큰을 요구한다(스모크 `frame_ipc`로 실측). 근거와 한계는 PD-083 5·6·11·12항.
 - 5단계(파일 연결·단일 인스턴스)에서 명령이 늘어난다. 예: `open_document_file`은 Rust 대화상자로 경로를 고르고 바이트만 반환하며, 기동 인자 큐를 비우는 명령이 추가된다. 그때도 참조 앱처럼 `fs:*` 권한을 WebView에 주지 않고 앱 명령 + `AppManifest` 기본 거부 + 허용 목록 갱신 방식을 따른다.
 - 오버레이에서 제거하는 업스트림 기능:
@@ -536,9 +539,9 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   - 선택한 글자만 크기·굵게 적용(문단·편집기 전체에 적용되지 않음).
   - 탭·표 도구가 rhwp 도구모음에서 정상 동작.
   - `--serve`(기능 on)에서 동일하게 동작.
-  - `/` CSP는 여전히 `default-src 'self'`.
+  - `/` CSP는 부모 페이지 정책(`MAIN_CSP`)을 유지한다.
   - 자산 없는 빌드는 명확한 안내를 표시.
-  - capabilities 변경 없음.
+  - capabilities는 `APP_COMMANDS`와 1:1을 유지한다.
 
 ### 작업 4. 열기·저장·수정 상태·자동 저장 통합 (#111·#104 연동)
 

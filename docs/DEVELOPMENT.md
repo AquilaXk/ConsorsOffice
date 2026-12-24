@@ -141,6 +141,8 @@ cargo run -p consorsoffice-desktop     # 데스크톱 셸 실행
 
 루트 `Cargo.toml`의 `[patch.crates-io]`가 `third_party/rhwp`를 가리키므로 체크아웃이 없으면 `cargo` 명령이 `third_party/rhwp/Cargo.toml`을 읽지 못하고 실패합니다(`--self-test`도 마찬가지). worktree를 새로 만들면 체크아웃을 다시 받습니다. 번들 `ui/hwp-studio/`가 없으면 데스크톱 셸의 `build.rs`가 빌드를 실패시킵니다. 개발 전용 로컬 WebUI는 `cargo run -p consorsoffice-app -- --serve 8787`입니다.
 
+네트워크 fetch가 실패하면 `checkout-rhwp.mjs`가 로컬 메인 체크아웃(공용 `.git`의 본 체크아웃과 상위 경로)의 `third_party/rhwp`를 찾아 고정 커밋과 작업 트리 상태가 정확히 맞을 때만 그 저장소를 읽기 전용 fetch 원본으로 재사용합니다(PD-717). 재사용 경로와 커밋은 콘솔에 출력하고, 불일치·수정·경로 부재면 기존처럼 fetch 실패로 끝납니다. 원본 체크아웃은 바꾸지 않습니다.
+
 ### 오픈소스 이식 규칙
 
 새로 짜기 전에 비슷한 기능을 구현한 오픈소스를 먼저 찾고, 다음 순서로 판단해 결과를 결정 기록(PD)에 적습니다.

@@ -15,17 +15,29 @@
   const THEME_COLOR = { dark: "#2b3037", light: "#f5f5f5" };
   const listeners = [];
   let mediaQuery = null;
+  let storageBound = false;
 
   const root = () => host.document?.documentElement ?? null;
+
+  const normalizeMode = (value) => (MODES.includes(value) ? value : "system");
 
   function readStoredMode() {
     try {
       const storage = host.localStorage;
-      const stored = storage?.getItem(STORAGE_KEY);
-      return MODES.includes(stored) ? stored : "system";
+      return normalizeMode(storage?.getItem(STORAGE_KEY));
     } catch {
       return "system";
     }
+  }
+
+  // A storage event from another window carries the new value; a clear (key null) falls back to
+  // what storage holds now. Corrupt values fall back to "system" like a bad stored value at load.
+  function storageEventMode(event) {
+    if (!event) return null;
+    if (event.key === null) return readStoredMode();
+    if (event.key !== STORAGE_KEY) return null;
+    if (typeof event.newValue === "string") return normalizeMode(event.newValue);
+    return readStoredMode();
   }
 
   function getMode() {
@@ -72,8 +84,7 @@
     }
   }
 
-  function notify() {
-    const mode = getMode();
+  function notify(mode = getMode()) {
     const effective = apply(mode);
     syncMenu(mode);
     for (const listener of listeners) listener(effective, mode);
@@ -86,9 +97,7 @@
     } catch {
       // The choice still applies to this window when storage is unavailable.
     }
-    const el = root();
-    if (el) el.dataset.themeMode = mode;
-    notify();
+    notify(mode);
     return getEffective();
   }
 
@@ -105,9 +114,17 @@
     listeners.push(listener);
   }
 
-  // Applies the stored mode, wires the menu and follows OS changes while the mode is "system".
+  // Applies the stored mode, wires the menu, follows OS changes while the mode is "system", and
+  // follows another window's stored choice.
   function init() {
-    notify();
+    notify(getMode());
+    if (!storageBound && typeof host.addEventListener === "function") {
+      storageBound = true;
+      host.addEventListener("storage", (event) => {
+        const next = storageEventMode(event);
+        if (next !== null && next !== getMode()) notify(next);
+      });
+    }
     if (mediaQuery || typeof host.matchMedia !== "function") return;
     mediaQuery = host.matchMedia(DARK_QUERY);
     mediaQuery?.addEventListener?.("change", () => {

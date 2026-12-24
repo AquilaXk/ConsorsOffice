@@ -24,7 +24,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 
 ## 2. 테마
 
-- 모드는 시스템 / 밝게 / 어둡게이며 기본은 시스템입니다. `ui/theme.js`가 `<head>`에서 동기로 `<html data-theme-mode data-theme-effective>`와 `color-scheme`을 적용하고, 선택을 `localStorage`의 `consorsoffice.theme-mode`에 저장하며, 시스템 모드일 때만 OS 변경을 따릅니다.
+- 모드는 시스템 / 밝게 / 어둡게이며 기본은 시스템입니다. `ui/theme.js`가 `<head>`에서 동기로 `<html data-theme-mode data-theme-effective>`와 `color-scheme`을 적용하고, 선택을 `localStorage`의 `consorsoffice.theme-mode`에 저장하며, 시스템 모드일 때만 OS 변경을 따릅니다. 다른 창이 저장값을 바꾸면 `storage` 이벤트로 같은 모드를 따르고, 손상되거나 읽을 수 없는 저장값은 시스템으로 되돌립니다.
 - 메뉴는 보기 > 테마 > (시스템 설정 / 밝게 / 어둡게) 라디오 항목(`data-theme-mode-choice`)입니다. Ctrl+Alt+D와 상단 버튼은 밝게/어둡게 전환(명시 선택)입니다.
 - 한글 편집기(iframe)에는 같은 모드가 전달됩니다.
 

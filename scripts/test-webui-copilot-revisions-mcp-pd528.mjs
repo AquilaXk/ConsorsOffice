@@ -334,6 +334,8 @@ test("WebUI '바뀐 곳 N' drawer, manual-edit confirm flow, and MCP one-click r
   assert.equal(afterItems[0].dataset.kind, "revert");
   assert.equal(afterItems[1].dataset.actor, "human");
   assert.equal(afterItems[2].dataset.actor, "ai");
+  assert.equal(afterItems[1].querySelector(".eo-copilot-rev-loc")?.textContent, "문단 1", "human revision lists derived changed place");
+  assert.match(afterItems[2].querySelector(".eo-copilot-rev-loc")?.textContent ?? "", /^문단 \d+$/, "AI revision lists its changed place");
 
   // Non-destructive clone-on-revert: click "이 시점으로 복원" on the human edit to bring it back!
   const restoreHumanBtn = afterItems[1].querySelector('button[data-rev-action="restore"]');

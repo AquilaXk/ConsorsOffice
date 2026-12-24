@@ -11444,3 +11444,18 @@
 - **Alternatives rejected** 네이티브 ARM64 Windows 러너·워크플로 추가(안정성·비용 근거 없음, 현재 요구 없음), 지금 x64 러너에서 Windows ARM64 크로스컴파일 추가(서명·스모크·업데이터 키·자산 계약을 함께 늘려야 하고 검증 기준 없음), 판단 기록 없이 워크플로만 유지(누군가 ARM64 잡·자산을 추가하거나 x64 게이트를 완화할 때 근거 상실), `ci.yml` push 게이트에 Windows ARM64 잡 추가(경량 우분투 push 게이트 정책 PD-536·PD-681 위반, 빌드 비용).
 - **Verified by** `node --test scripts/test-ci-windows-arm64-skip-pd707.mjs scripts/test-windows-ci.mjs scripts/test-windows-procedure-pd674.mjs scripts/test-release-assets.mjs scripts/test-workflow-refs.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs bde05a93 HEAD`, `node scripts/parity-summary-rule.mjs`, 로컬 YAML 파서 파싱. 실제 호스팅 Windows 러너 실행과 ARM64 실기기 확인은 미확인이다.
 - **Revisit when** Windows ARM64 지원이 제품 요구로 정해지거나 ARM64 전용 결함이 반복 보고될 때, 또는 표준 x64 러너에서 Windows ARM64 크로스컴파일·서명·번들 검증 경로가 확실해지고 QA가 산출물 추가를 승인할 때. 호스팅 ARM64 Windows 러너의 안정성·비용 근거가 생길 때도 다시 판단한다. PD 번호는 기준 최대 PD-690+1이며 동시 작업 브랜치와 겹칠 수 있다.
+
+## PD-708: 코파일럿 편집 리비전의 바뀐 곳 목록 보완과 계약 고정
+
+- **Status** Implemented (QA 요청 2026-12-24). UI: `crates/consorsoffice-app/ui/copilot-revisions.js`, 시험: `scripts/test-copilot-edit-revision-pd708.mjs`, `scripts/test-webui-copilot-revisions-mcp-pd528.mjs`, 가중치: `scripts/node-test-weights.json`. 상태: 시각 변경 없음(main push·PR·태그·workflow_dispatch 안 함).
+- **Context** TODO의 코파일럿 편집 리비전 항목을 소스에서 확인한 결과 PD-540이 append-only 리비전 저장소(`copilot-revisions.js`), 사람/AI 행위자 구분, `"바뀐 곳 N"` 막대·서랍 UI(`index.html`, `copilot-ui.js`), AI 편집 한 번에 되돌리기와 후속 수동 편집 확인, 과거 스냅숏 복제 복원을 이미 구현했고 `test-webui-copilot-revisions-mcp-pd528.mjs`가 핵심 흐름을 고정하고 있었다. 빠진 부분은 (1) 사람 편집 리비전이 `locations`를 받지 않아 서랍 행에 변경 위치 칩이 없고 변경 수가 항상 편집 1건으로 계산되던 것, (2) 시트 delta 편집 기록의 셀 참조를 위치로 쓰지 않던 것, (3) AI 편집에 서버 위치가 비어 있을 때 스냅숏 차이로 위치를 찾지 않던 것이다.
+- **Decision (`PD-708`)**
+  1. **바뀐 곳 유도**: `deriveChangedLocations(before, after)`가 문서 `editorNodes`/텍스트, 시트 셀 맵, 슬라이드 배열의 차이에서 바뀐 문단(`문단 N`·`paragraphIndex`), 셀(`ref`·`sheet`·`range`), 슬라이드(`슬라이드 N`·`slideIndex`)를 찾는다. 사람 편집은 명시 위치가 없으면 이 차이를 쓰고, 시트 delta 기록은 `__CONSORSOFFICE_SHEET_DELTA__.cells`로 바뀐 셀 참조를 바로 위치로 남긴다. AI 편집은 서버가 준 위치가 비어 있을 때만 같은 차이를 쓴다.
+  2. **지연 스냅숏 보충**: 전체 작업공간 스냅숏 사람 편집은 커밋 시점에 이전 스냅숏만 있어 이후 스냅숏이 다음 기록에서 보충된다. 보충 시 `derivedLocations` 표시가 있는 리비전의 위치와 `changeCount`를 함께 갱신해 append-only 항목을 유지한다.
+  3. **개수와 칩 상한**: 위치 칩은 최대 32개만 만들고 `changeCount`에는 바뀐 곳 전체 수를 남긴다. `"바뀐 곳 N"`과 수동 편집 겹침 확인은 이 수와 기존 `inspectRevertAi`/`revertAiRevision` 계약을 그대로 따른다.
+  4. **번호**: 기준 `docs/policy-decisions.md`의 최대 번호 PD-690 + 1인 PD-708을 쓴다. 동시 작업 브랜치가 같은 번호를 쓸 수 있다.
+- **Why** 기존 리비전·되돌리기·확인 흐름은 이미 있어 중복 구현하지 않고, 사람 편집과 시트 delta 편집이 어디를 바꿨는지 목록에 드러나게 하면 `"바뀐 곳 N"` 목록이 사람/AI 구분과 함께 실제 변경 위치를 보여 준다.
+- **Trade-offs** 사람 편집의 지연 스냅숏은 다음 기록이나 되돌리기·복원 시점까지 위치 칩이 비어 있을 수 있다. 스냅숏 차이는 직렬화 비교로 비용이 들지만 리비전 커밋·보충 경로에서만 실행한다. 한글 내장 편집기 AI 편집은 작업공간 스냅숏 경로를 쓰지 않아 기존처럼 리비전 저장소 밖에 남는다.
+- **Alternatives rejected** 기존 PD-540 구현 전체를 다시 만들기(중복), 사람 편집마다 현재 DOM 스냅숏을 커밋 시점에 캡처(문서 입력 기록이 변경 전에 커밋되는 흐름과 어긋남), 시트 셀을 전부 개별 칩으로 무제한 표시(큰 범위 편집에서 목록 폭주).
+- **Verified by** `node --test scripts/test-copilot-edit-revision-pd708.mjs scripts/test-webui-copilot-revisions-mcp-pd528.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs bde05a93 HEAD`. 전체 Node 스위트·무거운 검증은 1분 부하 평균 30 초과로 보류했다(보고서 기록).
+- **Revisit when** 한글 내장 편집기 편집도 리비전 저장소에 넣거나, 리비전 위치를 세션 간 영속화하거나, 큰 범위 편집의 접힌 범위 표시가 필요할 때.

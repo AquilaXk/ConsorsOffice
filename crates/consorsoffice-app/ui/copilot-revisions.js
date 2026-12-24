@@ -1,5 +1,5 @@
 // ConsorsOffice 코파일럿 편집 리비전(사람/AI 행위자 구분 append-only 기록, "바뀐 곳 N" 목록 UI,
-// AI 편집 한 번에 되돌리기 + 후속 수동 편집 확인, 과거 리비전 복제 방식) (PD-540).
+// AI 편집 한 번에 되돌리기 + 후속 수동 편집 확인, 과거 리비전 복제 방식) (PD-540, PD-691).
 
 (function (host) {
   "use strict";
@@ -7,6 +7,8 @@
   const MAX_REVISIONS = 64;
   const MAX_REVISION_BYTES = 64 * 1024 * 1024;
   const BASE_SNAPSHOT_BYTES = 16 * 1024;
+  const MAX_DERIVED_LOCATIONS = 32;
+  const DOC_BLOCK_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "table", "ul", "ol", "blockquote", "pre", "div"]);
   const MODULE_LABELS = Object.freeze({
     DOC: "문서",
     HWP: "HWP",
@@ -39,6 +41,107 @@
     }
     if (Array.isArray(snap.slides)) bytes += snap.slides.length * 1024;
     return bytes;
+  }
+
+  function snapshotKey(value) {
+    if (value === undefined) return "";
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+
+  function docBlocks(tab) {
+    if (!tab || typeof tab !== "object") return null;
+    if (typeof tab.text === "string") return [tab.text];
+    if (Array.isArray(tab.editorNodes)) {
+      return tab.editorNodes.filter((node) => {
+        if (!node || node.t !== "el") return false;
+        return DOC_BLOCK_TAGS.has(String(node.tag || "").toLowerCase());
+      });
+    }
+    return null;
+  }
+
+  // 이전/이후 작업공간 스냅숏에서 바뀐 문단·셀·슬라이드를 찾아 "바뀐 곳" 목록의 재료로 쓴다.
+  // 목록 칩은 상한 안에서만 만들고, 전체 개수는 changeCount에 그대로 남긴다.
+  function deriveChangedLocations(beforeSnap, afterSnap) {
+    const locations = [];
+    let total = 0;
+    const push = (loc) => {
+      total += 1;
+      if (locations.length < MAX_DERIVED_LOCATIONS) locations.push(loc);
+    };
+    if (!beforeSnap || !afterSnap || typeof beforeSnap !== "object" || typeof afterSnap !== "object") {
+      return { locations, total };
+    }
+    const beforeDoc = beforeSnap.docTabs?.DOC;
+    const afterDoc = afterSnap.docTabs?.DOC;
+    if (beforeDoc || afterDoc) {
+      const beforeBlocks = docBlocks(beforeDoc) || [];
+      const afterBlocks = docBlocks(afterDoc) || [];
+      const count = Math.max(beforeBlocks.length, afterBlocks.length);
+      for (let i = 0; i < count; i += 1) {
+        if (snapshotKey(beforeBlocks[i]) !== snapshotKey(afterBlocks[i])) {
+          push({ module: "DOC", label: `문단 ${i + 1}`, paragraphIndex: i });
+        }
+      }
+    }
+    const beforeSheets = beforeSnap.sheets;
+    const afterSheets = afterSnap.sheets;
+    if (beforeSheets || afterSheets) {
+      const sheetNames = new Set([...Object.keys(beforeSheets || {}), ...Object.keys(afterSheets || {})]);
+      for (const sheet of sheetNames) {
+        const beforeMap = beforeSheets?.[sheet] || {};
+        const afterMap = afterSheets?.[sheet] || {};
+        const refs = new Set([...Object.keys(beforeMap), ...Object.keys(afterMap)]);
+        for (const ref of refs) {
+          if (snapshotKey(beforeMap[ref]) !== snapshotKey(afterMap[ref])) {
+            push({ module: "SHEET", label: ref, sheet, range: ref });
+          }
+        }
+      }
+    }
+    if (Array.isArray(beforeSnap.slides) || Array.isArray(afterSnap.slides)) {
+      const beforeSlides = Array.isArray(beforeSnap.slides) ? beforeSnap.slides : [];
+      const afterSlides = Array.isArray(afterSnap.slides) ? afterSnap.slides : [];
+      const count = Math.max(beforeSlides.length, afterSlides.length);
+      for (let i = 0; i < count; i += 1) {
+        if (snapshotKey(beforeSlides[i]) !== snapshotKey(afterSlides[i])) {
+          push({ module: "SLIDE", label: `슬라이드 ${i + 1}`, slideIndex: i });
+        }
+      }
+    }
+    return { locations, total };
+  }
+
+  function locationsFromSheetDeltaRecord(record) {
+    if (!record || record.kind !== "delta" || !Array.isArray(record.sheets)) return null;
+    const deltaApi = host.__CONSORSOFFICE_SHEET_DELTA__;
+    const locations = [];
+    let total = 0;
+    const push = (loc) => {
+      total += 1;
+      if (locations.length < MAX_DERIVED_LOCATIONS) locations.push(loc);
+    };
+    for (const sheet of record.sheets) {
+      if (!sheet || typeof sheet !== "object") continue;
+      const name = String(sheet.alias || sheet.name || "");
+      if (sheet.absent) {
+        push({ module: "SHEET", label: name || "시트", ...(name ? { sheet: name } : {}) });
+        continue;
+      }
+      const delta = sheet.delta;
+      if (delta && deltaApi && typeof deltaApi.cells === "function") {
+        for (const [ref] of deltaApi.cells(delta)) {
+          push({ module: "SHEET", label: ref, ...(name ? { sheet: name } : {}), range: ref });
+        }
+      } else if (delta && Number.isFinite(delta.n)) {
+        total += Math.max(0, delta.n);
+      }
+    }
+    return total > 0 ? { locations, total } : null;
   }
 
   function normalizeLocations(raw, fallbackModule) {
@@ -150,6 +253,13 @@
       const added = estimateSnapshotBytes(cloned);
       tail.bytes += added;
       totalBytes += added;
+      if (tail.derivedLocations && tail.beforeSnapshot) {
+        const diff = deriveChangedLocations(tail.beforeSnapshot, cloned);
+        if (diff.total > 0) {
+          tail.locations = normalizeLocations(diff.locations, tail.module);
+          tail.changeCount = Math.max(1, diff.total);
+        }
+      }
     }
 
     function finalizeTailSnapshot() {
@@ -171,16 +281,34 @@
     }
 
     function recordHumanEdit({ module, label, locations, beforeSnapshot, afterSnapshot, record, epochAfter } = {}) {
-      const mod = String(module || record?.activeModule || getActiveModule?.() || "DOC");
+      const mod = String(module || record?.activeModule || record?.view?.activeModule || getActiveModule?.() || "DOC");
       const rawBefore = beforeSnapshot || (isFullWorkspaceSnapshot(record) ? record : null);
       if (rawBefore) backfillTailAfter(rawBefore);
-      const locs = normalizeLocations(locations, mod);
+      const explicitLocs = normalizeLocations(locations, mod);
+      let locs = explicitLocs;
+      let changeTotal = explicitLocs.length;
+      let derivedLocations = false;
+      if (!locs.length) {
+        const deltaLocs = locationsFromSheetDeltaRecord(record);
+        if (deltaLocs) {
+          locs = normalizeLocations(deltaLocs.locations, mod);
+          changeTotal = deltaLocs.total;
+        }
+        if (!locs.length) derivedLocations = true;
+      }
       const clonedBefore = cloneSnapshot(rawBefore);
       const resolvedAfter = afterSnapshot
         || (!rawBefore && (record?.kind === "delta" || record?.kind === "base-cells") && typeof captureSnapshot === "function"
           ? captureSnapshot(false, false, { syncDom: false })
           : null);
       const clonedAfter = cloneSnapshot(resolvedAfter);
+      if (derivedLocations && clonedBefore && clonedAfter) {
+        const diff = deriveChangedLocations(clonedBefore, clonedAfter);
+        if (diff.total > 0) {
+          locs = normalizeLocations(diff.locations, mod);
+          changeTotal = diff.total;
+        }
+      }
       const seq = nextSeq++;
       const bytes = estimateSnapshotBytes(clonedBefore) + estimateSnapshotBytes(clonedAfter);
       const epoch = Number.isInteger(epochAfter)
@@ -195,7 +323,7 @@
         label: String(label || defaultHumanLabel(mod, record)),
         turnId: null,
         locations: locs,
-        changeCount: Math.max(1, locs.length),
+        changeCount: Math.max(1, changeTotal || locs.length),
         at: Date.now(),
         epochAfter: epoch,
         beforeSnapshot: clonedBefore,
@@ -204,6 +332,7 @@
         clonedFromRevisionId: null,
         revertedById: null,
         includedHumanIds: [],
+        derivedLocations,
         sourceRecord: record || null,
         bytes,
       });
@@ -229,10 +358,18 @@
     function recordAiEdit({ module, label, turnId, locations, beforeSnapshot, afterSnapshot, epochAfter } = {}) {
       const mod = String(module || getActiveModule?.() || "DOC");
       if (beforeSnapshot) backfillTailAfter(beforeSnapshot);
-      const locs = normalizeLocations(locations, mod);
+      let locs = normalizeLocations(locations, mod);
+      let changeTotal = locs.length;
       const clonedBefore = cloneSnapshot(beforeSnapshot);
       const resolvedAfter = afterSnapshot || (typeof captureSnapshot === "function" ? captureSnapshot(false) : null);
       const clonedAfter = cloneSnapshot(resolvedAfter);
+      if (!locs.length && clonedBefore && clonedAfter) {
+        const diff = deriveChangedLocations(clonedBefore, clonedAfter);
+        if (diff.total > 0) {
+          locs = normalizeLocations(diff.locations, mod);
+          changeTotal = diff.total;
+        }
+      }
       const seq = nextSeq++;
       const bytes = estimateSnapshotBytes(clonedBefore) + estimateSnapshotBytes(clonedAfter);
       const epoch = Number.isInteger(epochAfter)
@@ -247,7 +384,7 @@
         label: String(label || defaultAiLabel(mod, locs)),
         turnId: turnId ? String(turnId) : null,
         locations: locs,
-        changeCount: Math.max(1, locs.length),
+        changeCount: Math.max(1, changeTotal || locs.length),
         at: Date.now(),
         epochAfter: epoch,
         beforeSnapshot: clonedBefore,

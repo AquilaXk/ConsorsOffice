@@ -121,8 +121,8 @@ function consorsOfficeStaticAssets(upstreamStudio: string, manifest: { verbatimA
 
 export function buildStudioViteConfig(opts: StudioViteOptions): UserConfig {
   const upstreamStudio = resolve(opts.upstreamStudio);
+  const upstreamRoot = resolve(upstreamStudio, '..');
   const upstreamSrc = resolve(upstreamStudio, 'src');
-  const upstreamPublic = resolve(upstreamStudio, 'public');
   const vendorWasm = resolve(opts.vendorWasm);
   const outDir = resolve(opts.outDir);
   const manifest = readManifest(repoRoot);
@@ -143,6 +143,8 @@ export function buildStudioViteConfig(opts: StudioViteOptions): UserConfig {
     base: './',
     root: here,
     publicDir: false,
+    // No ambient VITE_* environment variable reaches the client bundle.
+    envPrefix: [],
     // Keep Vite's cache out of the read-only upstream checkout.
     cacheDir: resolve(here, 'node_modules/.vite'),
     plugins: [
@@ -153,8 +155,6 @@ export function buildStudioViteConfig(opts: StudioViteOptions): UserConfig {
     ],
     define: {
       __APP_VERSION__: JSON.stringify(opts.version),
-      __RHWP_DISABLE_EXTERNAL_WEBFONTS__: JSON.stringify(true),
-      __RHWP_HWPCTRL__: JSON.stringify(false),
       __EO_BUNDLED_FONT_FILES__: JSON.stringify(bundledFontFiles),
     },
     resolve: {
@@ -175,7 +175,8 @@ export function buildStudioViteConfig(opts: StudioViteOptions): UserConfig {
     server: {
       host: '127.0.0.1',
       port: 7711,
-      fs: { allow: [here, upstreamStudio, upstreamPublic, resolve(vendorWasm, '..'), fontsDir] },
+      // Upstream sources also import sibling checkout directories (rhwp-shared, npm/editor, assets/fonts, src).
+      fs: { allow: [here, upstreamRoot, resolve(vendorWasm, '..'), fontsDir] },
     },
   };
 }

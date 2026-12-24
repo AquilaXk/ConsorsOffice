@@ -107,6 +107,7 @@ export const GUARD_TESTS = [
   "test-verify-licenses.mjs",
   "test-verify-linux-bundles.mjs",
   "test-verify-linux-pkg-install.mjs",
+  "test-vite-config-contract.mjs",
   "test-wasm-bundle-contract.mjs",
   "test-webkit-dom-shard.mjs",
   "test-windows-ci.mjs",

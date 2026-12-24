@@ -66,7 +66,7 @@
 |---|---|---|
 | `.gitmodules`, `config/rhwp-upstream.json`(`version`/`tag`/`commit`/`rustToolchain 1.93.1`/`wasmPackVersion 0.14.0`) | 단일 원천(SSOT) 고정 파일 | `cargoPatches`는 네이티브 어댑터(§3.6)를 도입할 때만 사용 |
 | `scripts/verify-rhwp-upstream.mjs`, `docs/operations/RHWP_UPDATE.md` | 검증 항목 전체: 원격 URL, HEAD = 고정 커밋, 작업 트리 clean, 버전 3종 일치, 벤더 파일 크기·SHA-256, 오버라이드 원본 해시 | `pnpm` 대신 Node 내장 모듈만 사용(ConsorsOffice 스크립트 관례) |
-| `apps/studio-host/vite.config.ts`, `참조 앱-overrides.ts`, `config/rhwp-studio-overrides.json` | alias 순서(오버라이드 id → `@wasm/rhwp.js` → `@/upstream` → `@upstream` → `@`). 각 오버라이드 항목에 `strategy`(extension/fork/contribution)와 `reason`을 필수로 둠. 원본 파일의 SHA-256 기준선 | 참조 앱의 데스크톱 전용 오버라이드(`tauri-bridge.ts`, `chunked-fs.ts`, `home-screen`, `recent-documents`, `update-notice`)는 쓰지 않음. ConsorsOffice는 부모 셸이 그 역할을 함 |
+| `apps/studio-host/vite.config.ts`, `참조 앱-overrides.ts`, `config/rhwp-studio-overrides.json` | 오버라이드 id는 resolve 단계에서 대체하고 alias 순서는 `@wasm/rhwp.js` → `@noble/hashes/*` → `@upstream` → `@`. 각 오버라이드 항목에 `strategy`(extension/fork/contribution)와 `reason`을 필수로 둠. 원본 파일의 SHA-256 기준선 | 참조 앱의 데스크톱 전용 오버라이드(`tauri-bridge.ts`, `chunked-fs.ts`, `home-screen`, `recent-documents`, `update-notice`)는 쓰지 않음. ConsorsOffice는 부모 셸이 그 역할을 함 |
 | `apps/studio-host/vendor/rhwp-core/{rhwp.js,rhwp_bg.wasm,rhwp.d.ts,package.json,LICENSE,PROVENANCE.json}` | `wasm-pack --target web` 산출물 벤더링 + 출처 증명. CI는 WASM을 다시 빌드하지 않고 해시만 검증 | 경로는 `vendor/rhwp-core/`(저장소 루트) |
 | `apps/studio-host/src/core/font-loader.ts`(fork), `font-catalog.ts`, `font-authoring-policy.ts`, `assets/fonts/FONTS.md` | HWP 글꼴명을 번들 OFL woff2에 대응. 제한 글꼴(HY*, 휴먼명조 등)을 작성 단계에서 차단. `FontFace` API 사용 | `<style>` 주입을 없애도록 fork 범위를 정함(§4) |
 | `apps/studio-host/src/core/document-open.ts` | `loadDocument(bytes, fileName)` + 비밀번호 재시도 루프(`showHwpPasswordDialog`) | — |
@@ -140,7 +140,7 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
   | 화면 크롬 | `chrome.get`, `chrome.set` |
   | 변경 이벤트 | `document-change-events-v1` |
 
-- ConsorsOffice 오버레이에서 **비활성화할 capability**: `plugin-loader-v1`, `document-agent-command-v1`, `hwpctrl-v1`(빌드 시 `RHWP_WITHOUT_HWPCTRL=1`). 부모가 쓰지 않는 기능은 공격 표면이므로 오버레이 `embed/runtime`에서 제거한다(`strategy: fork`, `reason` 명시).
+- ConsorsOffice 오버레이에서 **비활성화할 capability**: `plugin-loader-v1`, `document-agent-command-v1`, `hwpctrl-v1`. 부모가 쓰지 않는 기능은 공격 표면이므로 오버레이 `embed/protocol`·`embed/runtime` 포크에서 제거한다(`strategy: fork`, `reason` 명시).
 - 큰 바이트는 `ArrayBuffer`를 **transfer 목록으로 이동**한다(복사 없음).
 
 ### 2.4 열기 (#111 `openDocumentFromBytes`)
@@ -269,9 +269,9 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 ### 3.4 프런트엔드 번들과 자산 포함
 
 - `apps/hwp-studio/`는 참조 앱 `apps/studio-host`의 축소판이다.
-  - 의존성: devDependencies `vite ^8.4.4`만 둔다(TypeScript 설정 변환은 Vite가 처리하고 별도 `typescript` 패키지는 넣지 않는다). `@tauri-apps/*`는 **넣지 않는다**(iframe은 IPC를 쓰지 않음).
+  - 의존성: devDependencies `vite ^8.4.4`, 런타임 `@noble/hashes ^2.4.0`. Vite가 TypeScript를 변환하므로 `typescript` 패키지는 두지 않는다. `@tauri-apps/*`는 **넣지 않는다**(iframe은 IPC를 쓰지 않음).
   - `canvaskit-wasm`, `vite-plugin-pwa`, `puppeteer-core`는 제외한다. `renderer-session` 정책을 `canvas2d` 고정으로 두는 참조 앱 방식이다. canvaskit을 빼면 wasm 7 MB와 BSD 고지가 줄어든다 `[추정 크기]`.
-  - 빌드 환경 변수: `RHWP_DISABLE_EXTERNAL_WEBFONTS=1`(jsDelivr CDN 글꼴 차단), `RHWP_WITHOUT_HWPCTRL=1`.
+  - 빌드 상수: `__APP_VERSION__`(고정 버전), `__EO_BUNDLED_FONT_FILES__`(번들 글꼴 목록). 외부 글꼴 차단과 hwpctrl 제외는 환경 변수 스위치가 아니라 오버레이 포크(`font-loader`, `main`, `embed/protocol`)가 맡고, `envPrefix: []`로 클라이언트에 환경 변수를 싣지 않는다.
   - 패키지 관리자는 npm(`package-lock.json`, `npm ci --ignore-scripts`). ConsorsOffice는 이미 Node 22 + `npx`를 쓰므로 pnpm을 새로 도입하지 않는다.
   - 출력: `base: './'`, `outDir: ../../crates/consorsoffice-app/ui/hwp-studio`, `emptyOutDir: true`, 글꼴은 `hwp-studio/fonts/`로 복사.
 - **Tauri 셸**: `frontendDist`는 그대로 `../consorsoffice-app/ui`다. 빌드 산출물이 그 아래 `hwp-studio/`에 있으므로 tauri-codegen이 함께 내장(brotli 압축)한다.
@@ -505,7 +505,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 - **범위**
   - `vendor/rhwp-core/*` + `PROVENANCE.json`(rustToolchain 1.93.1, wasmPack 0.14.0, 커밋, 파일별 크기·SHA-256)
-  - `apps/hwp-studio/`: `package.json`, `package-lock.json`, `vite.config.ts`(참조 앱 alias 순서), `config/rhwp-studio-overrides.json`
+  - `apps/hwp-studio/`: `package.json`, `package-lock.json`, `vite.config.ts`(오버라이드 resolve·별칭), `config/rhwp-studio-overrides.json`
   - 오버레이 `main.ts`(임베드 전용 진입점), `font-loader` fork(`FontFace` 전용), `print-pages` 스타일 외부화, `file` 명령 부모 위임, canvaskit·PWA·hwpctrl·외부 웹글꼴 제거
   - `assets/fonts/`(OFL만) + `FONTS.md`
   - `scripts/build-hwp-studio.mjs`, `scripts/check-hwp-studio-bundle.mjs`

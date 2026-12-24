@@ -19,7 +19,8 @@
   function clickSteps(anims) {
     const clicks = [];
     for (const a of anims) {
-      if (a.start === "onClick" || clicks.length === 0) clicks.push([[a]]);
+      const joins = clicks.length > 0 && (a.start === "withPrevious" || a.start === "afterPrevious");
+      if (!joins) clicks.push([[a]]);
       else if (a.start === "afterPrevious") clicks[clicks.length - 1].push([a]);
       else {
         const lastClick = clicks[clicks.length - 1];
@@ -29,6 +30,11 @@
     return clicks;
   }
 
+  const msOf = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(60000, Math.round(n))) : fallback;
+  };
+
   function createShowAnim() {
     const groupApi = () => host.__CONSORSOFFICE_SLIDE_GROUP__;
     let layer = null;
@@ -36,6 +42,8 @@
     let steps = [];
     let index = 0;
     let running = [];
+    let generation = 0;
+    let autoPlayMs = 0;
 
     const cardsOf = (id) => groupApi().leavesOf(slide, id).map((leaf) => layer.querySelector(groupApi().cardSelector(leaf))).filter(Boolean);
 
@@ -111,7 +119,7 @@
 
     // Single linear O(A) pass over `slide.anims` to compute entrance visibility without O(A^2) rescans.
     function resetCards() {
-      const anims = slide.anims || [];
+      const anims = Array.isArray(slide?.anims) ? slide.anims : [];
       if (anims.length === 0) return;
       const entranceTargets = new Set();
       const allTargets = new Set();
@@ -130,8 +138,17 @@
     }
 
     function stopRunning() {
-      for (let i = 0; i < running.length; i += 1) running[i].cancel();
+      generation += 1;
+      for (let i = 0; i < running.length; i += 1) running[i].anim?.cancel?.();
       running = [];
+    }
+
+    function settleRecord(rec) {
+      if (rec.done) return;
+      rec.done = true;
+      if (rec.token !== generation) return;
+      if (rec.a.class === "exit") rec.card.style.visibility = "hidden";
+      settle(rec.a);
     }
 
     function settleUpTo(count) {
@@ -149,10 +166,13 @@
 
     function play(click) {
       let start = 0;
+      const token = generation;
       for (const group of click) {
         let maxSpan = 0;
         for (const a of group) {
-          const span = a.delayMs + a.durationMs;
+          const durationMs = msOf(a.durationMs, 500);
+          const delayMs = msOf(a.delayMs, 0);
+          const span = delayMs + durationMs;
           if (span > maxSpan) maxSpan = span;
           if (a.sound) host.__CONSORSOFFICE_SLIDE_PARITY__?.playAnimSound?.(a.sound);
           for (const card of cardsOf(a.target)) {
@@ -161,17 +181,18 @@
               settle(a);
               continue;
             }
+            const rec = { a, card, anim: null, token, done: false };
             const anim = card.animate(keyframes(card, a), {
-              duration: Math.max(1, a.durationMs),
-              delay: start + a.delayMs,
+              duration: Math.max(1, durationMs),
+              delay: start + delayMs,
               fill: "both",
               easing: "ease-in-out",
             });
-            running.push(anim);
+            rec.anim = anim;
+            running.push(rec);
             anim.finished.then(
               () => {
-                if (a.class === "exit") card.style.visibility = "hidden";
-                settle(a);
+                if (rec.token === generation) settleRecord(rec);
               },
               () => {},
             );
@@ -208,8 +229,16 @@
     }
 
     function finishRunning() {
-      for (let i = 0; i < running.length; i += 1) running[i].finish();
-      running = [];
+      for (let i = 0; i < running.length; i += 1) {
+        const rec = running[i];
+        if (rec.done) continue;
+        try {
+          rec.anim?.finish?.();
+        } catch {
+          // A detached animation finishes at once; its record still settles below.
+        }
+        settleRecord(rec);
+      }
     }
 
     // 애니메이션 미리 보기 (PD-443): the clicks that are left play one after the other with no click, then `done` is called.
@@ -222,12 +251,19 @@
         index += 1;
         previewTimer = host.setTimeout(step, ms);
       };
+      if (autoPlayMs > 0) {
+        const wait = autoPlayMs;
+        autoPlayMs = 0;
+        previewTimer = host.setTimeout(step, wait);
+        return;
+      }
       step();
     }
 
     function stopPreview() {
       if (previewTimer !== null) host.clearTimeout(previewTimer);
       previewTimer = null;
+      autoPlayMs = 0;
       stopRunning();
     }
 
@@ -235,9 +271,11 @@
       playAll,
       stopPreview,
       start(frame, shownSlide, { complete = false } = {}) {
+        stopRunning();
+        autoPlayMs = 0;
         layer = frame.querySelector(".slide-canvas-layer--static");
         slide = shownSlide;
-        const anims = layer && Array.isArray(slide.anims) ? slide.anims : [];
+        const anims = layer && Array.isArray(slide?.anims) ? slide.anims : [];
         const sequence = [];
         const triggered = [];
         for (let i = 0; i < anims.length; i += 1) {
@@ -246,7 +284,6 @@
         }
         steps = clickSteps(sequence);
         index = 0;
-        running = [];
         bindTriggers(triggered);
         if (steps.length === 0) {
           if (anims.length > 0) settleUpTo(0);
@@ -254,7 +291,7 @@
         }
         settleUpTo(complete ? steps.length : 0);
         if (!complete && sequence[0].start !== "onClick") {
-          play(steps[0]);
+          autoPlayMs = play(steps[0]);
           index = 1;
         }
       },

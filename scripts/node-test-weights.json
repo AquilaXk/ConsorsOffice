@@ -520,6 +520,7 @@
   "test-webui-slice2-terms-design.mjs": 42,
   "test-webui-slice5-pd357.mjs": 73,
   "test-webui-slice5-real-chrome.mjs": 1,
+  "test-webui-slide-animation-contract.mjs": 30,
   "test-webui-slide-batch-pd445.mjs": 118,
   "test-webui-slide-batch-pd449.mjs": 82,
   "test-webui-slide-batch-pd455.mjs": 51,

@@ -1029,7 +1029,7 @@ host.__CONSORSOFFICE_RIBBON_TABS_EXTRAS__ = function (u) {
           const anims = canvas.currentSlide?.()?.anims || [];
           const last = anims[anims.length - 1];
           if (!last) return false;
-          last.start = next || "onClick";
+          last.start = ["onClick", "withPrevious", "afterPrevious"].includes(next) ? next : "onClick";
           return true;
         });
         if (!canvas?.currentSlide?.()?.anims?.length) {

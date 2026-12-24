@@ -84,19 +84,26 @@
   // module does not play.
   function keyframes(a, base, cr) {
     const entering = a.class === "entrance";
+    const color = typeof a.color === "string" && /^[0-9A-Fa-f]{6}$/.test(a.color) ? "#" + a.color : ACCENT;
     switch (a.effect) {
       case "shape": {
         const outward = a.direction === "out" || (!entering && a.direction !== "in");
         const useOut = entering ? outward : !outward;
-        const make = (useOut ? SHAPES_OUT : SHAPES)[a.option] ?? (useOut ? SHAPES_OUT[0] : SHAPES[0]);
+        const option = Number.isInteger(a.option) && a.option >= 0 && a.option < 4 ? a.option : 0;
+        const make = (useOut ? SHAPES_OUT : SHAPES)[option];
         return steps((t) => make(useOut ? t : 1 - t), base, entering);
       }
-      case "wheel":
-        return steps((t) => wheel(Number.isInteger(a.option) && a.option > 0 ? a.option : 4, t), base, entering);
-      case "split":
-        return steps((t) => split(a.option, t), base, entering);
+      case "wheel": {
+        const spokes = [1, 2, 3, 4, 8].includes(a.option) ? a.option : 4;
+        return steps((t) => wheel(spokes, t), base, entering);
+      }
+      case "split": {
+        const option = Number.isInteger(a.option) && a.option >= 0 && a.option < 4 ? a.option : (a.class === "exit" ? 3 : 2);
+        return steps((t) => split(option, t), base, entering);
+      }
       case "float": {
-        const rise = `translateY(${Math.round(cr.height * 0.25)}px)`;
+        const height = Number.isFinite(cr?.height) ? cr.height : 0;
+        const rise = `translateY(${Math.round(height * 0.25)}px)`;
         const hidden = { transform: `${rise} ${base}`, opacity: 0, visibility: "visible" };
         const shown = { transform: base, opacity: 1, visibility: "visible" };
         return entering ? [hidden, shown] : leaving([shown, hidden]);
@@ -114,18 +121,12 @@
         return [{ transform: base }, { transform: `${base} scale(1.05)` }, { transform: base }];
       case "teeter":
         return [{ transform: base }, { transform: `${base} rotate(3deg)` }, { transform: `${base} rotate(-3deg)` }, { transform: base }];
-      case "lineColor": {
-        const clr = a.color ? "#" + a.color : ACCENT;
-        return [{ outline: "0 solid transparent" }, { outline: `3px solid ${clr}` }, { outline: "0 solid transparent" }];
-      }
-      case "fillColor": {
-        const clr = a.color ? "#" + a.color : ACCENT;
-        return [{ backgroundColor: "transparent" }, { backgroundColor: clr }];
-      }
-      case "fontColor": {
-        const clr = a.color ? "#" + a.color : ACCENT;
-        return [{ color: "inherit" }, { color: clr }];
-      }
+      case "lineColor":
+        return [{ outline: "0 solid transparent" }, { outline: `3px solid ${color}` }, { outline: "0 solid transparent" }];
+      case "fillColor":
+        return [{ backgroundColor: "transparent" }, { backgroundColor: color }];
+      case "fontColor":
+        return [{ color: "inherit" }, { color }];
       case "transparency":
         return [{ opacity: 1 }, { opacity: 0.5 }];
       case "lighten":

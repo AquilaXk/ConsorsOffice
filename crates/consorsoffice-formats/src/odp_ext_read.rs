@@ -615,6 +615,27 @@ pub(crate) fn parse_timeline(
                     if loc(name) == "animateColor" && a.color.is_none() {
                         a.color = color_attr(attrs, "smil:to");
                     }
+                    if loc(name) == "transitionFilter" {
+                        if let Some(sub) = attr_of(attrs, "smil:subtype") {
+                            match a.effect {
+                                AnimEffect::Blinds => {
+                                    a.direction = if sub.eq_ignore_ascii_case("horizontal") {
+                                        AnimDir::Bottom
+                                    } else {
+                                        AnimDir::Left
+                                    };
+                                }
+                                AnimEffect::Checkerboard => {
+                                    a.direction = if sub.eq_ignore_ascii_case("down") {
+                                        AnimDir::Bottom
+                                    } else {
+                                        AnimDir::Left
+                                    };
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     if let Some(d) = attr_of(attrs, "smil:dur")
                         .and_then(|v| clock_ms(&v))
                         .filter(|d| *d > 1)
@@ -644,6 +665,11 @@ pub(crate) fn parse_timeline(
                         let delay = attr_of(attrs, "smil:begin")
                             .and_then(|v| clock_ms(&v))
                             .unwrap_or(0);
+                        let (duration_ms, duration_set) =
+                            match attr_of(attrs, "smil:dur").as_deref().and_then(clock_ms) {
+                                Some(d) => (d, true),
+                                None => (0, false),
+                            };
                         let raw = RawAnim {
                             spid: String::new(),
                             class,
@@ -651,7 +677,8 @@ pub(crate) fn parse_timeline(
                             start,
                             direction,
                             option,
-                            duration_ms: 0,
+                            duration_ms,
+                            duration_set,
                             delay_ms: delay,
                             path: None,
                             color: None,
@@ -665,7 +692,7 @@ pub(crate) fn parse_timeline(
             XmlEvent::End(_) => {
                 if cur.as_ref().is_some_and(|(d, _)| *d == depth) {
                     if let Some((_, mut a)) = cur.take() {
-                        if a.duration_ms == 0 {
+                        if !a.duration_set && a.duration_ms == 0 {
                             a.duration_ms = DEFAULT_ANIM_MS;
                         }
                         if !a.spid.is_empty() {

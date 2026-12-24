@@ -90,7 +90,7 @@
       return true;
     }
 
-    return { run, bind() {}, closeAll: stop, isPlaying: () => layer !== null };
+    return { run, bind() {}, closeAll: stop, onSlideChange: stop, isPlaying: () => layer !== null };
   }
 
   host.__CONSORSOFFICE_CREATE_SLIDE_PREVIEW__ = createSlidePreview;

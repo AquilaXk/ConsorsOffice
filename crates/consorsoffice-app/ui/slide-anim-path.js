@@ -83,9 +83,11 @@
       if (!slide || ids.length === 0) return say("개체를 먼저 선택하세요");
       const canonical = ext().canonicalPath(path);
       if (!canonical) return say("이동 경로를 만들 수 없습니다");
-      pushUndoSnapshot(false);
       const targets = [...new Set(ids.map((id) => groupApi().topOf(slide, id)))];
-      slide.anims = [...(slide.anims || []), ...targets.map((target) => ({ target, class: "path", effect: "motionPath", start: "onClick", durationMs: DEFAULT_MS, delayMs: 0, direction: "bottom", path: canonical }))];
+      const existing = Array.isArray(slide.anims) ? slide.anims : [];
+      if (existing.length + targets.length > (ext().MAX_ANIMS ?? 256)) return say("슬라이드당 애니메이션 수 한도(" + (ext().MAX_ANIMS ?? 256) + "개)를 초과했습니다");
+      pushUndoSnapshot(false);
+      slide.anims = [...existing, ...targets.map((target) => ({ target, class: "path", effect: "motionPath", start: "onClick", durationMs: DEFAULT_MS, delayMs: 0, direction: "bottom", path: canonical }))];
       noteActivity();
       return say("애니메이션 추가: 이동 경로 " + label);
     }
@@ -156,7 +158,7 @@
       return true;
     }
 
-    return { bind() {}, run, closeAll: stopDrawing, onRender: () => {} };
+    return { bind() {}, run, closeAll: stopDrawing, onSlideChange: stopDrawing, onRender: () => {} };
   }
 
   host.__CONSORSOFFICE_SLIDE_ANIM_PATH__ = { PRESETS, LABELS, sample };

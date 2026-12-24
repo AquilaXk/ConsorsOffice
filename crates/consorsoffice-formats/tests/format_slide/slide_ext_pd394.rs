@@ -232,6 +232,163 @@ fn assert_ext_roundtrip(read: &RichSlideDeck, want: &RichSlide) {
     assert_eq!(ids, ["t1", "s1", "i1", "t2"]);
 }
 
+fn timed_anim(
+    class: AnimClass,
+    effect: AnimEffect,
+    option: u8,
+    direction: AnimDir,
+    start: AnimStart,
+    duration_ms: u32,
+    delay_ms: u32,
+) -> SlideAnim {
+    SlideAnim {
+        target: "t1".into(),
+        class,
+        effect,
+        start,
+        duration_ms,
+        delay_ms,
+        direction,
+        option,
+        path: None,
+        color: if effect.has_color() {
+            Some("12AB9F".into())
+        } else {
+            None
+        },
+        trigger: None,
+        sound: None,
+    }
+}
+
+#[test]
+fn animation_effects_and_boundary_timing_survive_pptx_and_odp_round_trips() {
+    let entrance_exit = [
+        AnimEffect::Appear,
+        AnimEffect::Fade,
+        AnimEffect::Fly,
+        AnimEffect::Wipe,
+        AnimEffect::Zoom,
+        AnimEffect::Shape,
+        AnimEffect::Wheel,
+        AnimEffect::Split,
+        AnimEffect::Float,
+        AnimEffect::Blinds,
+        AnimEffect::Swivel,
+    ];
+    let emphasis = [
+        AnimEffect::Spin,
+        AnimEffect::GrowShrink,
+        AnimEffect::Pulse,
+        AnimEffect::LineColor,
+        AnimEffect::Teeter,
+        AnimEffect::Transparency,
+        AnimEffect::FillColor,
+        AnimEffect::FontColor,
+        AnimEffect::Lighten,
+        AnimEffect::Darken,
+    ];
+    let starts = [
+        AnimStart::OnClick,
+        AnimStart::WithPrevious,
+        AnimStart::AfterPrevious,
+    ];
+    let durations = [0u32, 1, 2, 700, 60_000];
+    let delays = [0u32, 1, 200, 60_000];
+    let sides = [AnimDir::Left, AnimDir::Right, AnimDir::Top, AnimDir::Bottom];
+    let mut anims = Vec::new();
+    let mut n = 0usize;
+    for class in [AnimClass::Entrance, AnimClass::Exit] {
+        for effect in entrance_exit {
+            let option = match effect {
+                AnimEffect::Shape => (n % 4) as u8,
+                AnimEffect::Wheel => [1, 2, 3, 4, 8][n % 5],
+                AnimEffect::Split => (n % 4) as u8,
+                _ => 0,
+            };
+            let direction = match effect {
+                AnimEffect::Fly | AnimEffect::Wipe => sides[n % 4],
+                AnimEffect::Shape => {
+                    if n % 2 == 0 {
+                        AnimDir::In
+                    } else {
+                        AnimDir::Out
+                    }
+                }
+                _ => AnimDir::Bottom,
+            };
+            anims.push(timed_anim(
+                class,
+                effect,
+                option,
+                direction,
+                starts[n % 3],
+                durations[n % durations.len()],
+                delays[n % delays.len()],
+            ));
+            n += 1;
+        }
+    }
+    for effect in emphasis {
+        anims.push(timed_anim(
+            AnimClass::Emphasis,
+            effect,
+            0,
+            AnimDir::Bottom,
+            starts[n % 3],
+            durations[n % durations.len()],
+            delays[n % delays.len()],
+        ));
+        n += 1;
+    }
+    let deck = deck_with(vec![RichSlide {
+        title: "애니메이션".into(),
+        elements: vec![text_box("t1", rect(40.0, 40.0, 200.0, 60.0), "글")],
+        ext: SlideExt {
+            anims: anims.clone(),
+            ..SlideExt::default()
+        },
+        ..RichSlide::default()
+    }]);
+
+    let pptx =
+        OoxmlCodec::unpack_pptx_rich(&OoxmlCodec::pack_pptx_rich(&deck, false).expect("pack pptx"))
+            .expect("unpack pptx");
+    assert_eq!(pptx.slides[0].ext.anims, anims, "pptx animation fields");
+    let odp = OdfCodec::unpack_odp_rich(&OdfCodec::pack_odp_rich(&deck).expect("pack odp"))
+        .expect("unpack odp");
+    assert_eq!(odp.slides[0].ext.anims, anims, "odp animation fields");
+
+    let path_anim = SlideAnim {
+        target: "t1".into(),
+        class: AnimClass::Path,
+        effect: AnimEffect::MotionPath,
+        start: AnimStart::AfterPrevious,
+        duration_ms: 0,
+        delay_ms: 60_000,
+        direction: AnimDir::Bottom,
+        option: 0,
+        path: Some("M 0 0 L 0.25 0 E".into()),
+        color: None,
+        trigger: None,
+        sound: None,
+    };
+    let path_deck = deck_with(vec![RichSlide {
+        title: "경로".into(),
+        elements: vec![text_box("t1", rect(40.0, 40.0, 200.0, 60.0), "글")],
+        ext: SlideExt {
+            anims: vec![path_anim.clone()],
+            ..SlideExt::default()
+        },
+        ..RichSlide::default()
+    }]);
+    let path_back = OoxmlCodec::unpack_pptx_rich(
+        &OoxmlCodec::pack_pptx_rich(&path_deck, false).expect("pack path pptx"),
+    )
+    .expect("unpack path pptx");
+    assert_eq!(path_back.slides[0].ext.anims, vec![path_anim]);
+}
+
 #[test]
 fn pptx_roundtrip_keeps_every_extension() {
     let deck = deck_with(vec![full_slide()]);

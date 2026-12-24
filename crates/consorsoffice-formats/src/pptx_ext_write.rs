@@ -670,8 +670,9 @@ fn effect_par(
     let grp = if text_shape { " grpId=\"0\"" } else { "" };
     let _ = write!(
         out,
-        "<p:par><p:cTn id=\"{}\" presetID=\"{preset}\" presetClass=\"{class}\" presetSubtype=\"{subtype}\" fill=\"hold\"{grp} nodeType=\"{node}\"><p:stCondLst><p:cond delay=\"{}\"/></p:stCondLst><p:childTnLst>",
+        "<p:par><p:cTn id=\"{}\" presetID=\"{preset}\" presetClass=\"{class}\" presetSubtype=\"{subtype}\" fill=\"hold\"{grp} nodeType=\"{node}\" dur=\"{}\"><p:stCondLst><p:cond delay=\"{}\"/></p:stCondLst><p:childTnLst>",
         ids.next(),
+        a.duration_ms,
         a.delay_ms
     );
     behaviors(out, ids, a, spid);

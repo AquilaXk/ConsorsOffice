@@ -52,6 +52,7 @@
   const DIRECTIONS = new Set(["left", "right", "top", "bottom"]);
   const SHAPE_DIRECTIONS = new Set(["in", "out"]);
   const MAX_ANIM_MS = 60000;
+  const MAX_ANIMS = 256;
   const MAX_ADVANCE_MS = 86400000; // the file engine's limit: one day
   const MAX_TRANSITION_MS = 60000; // the file engine's limit for the run time of a transition (PD-443)
   // The transition effects by the side each takes, matching the file engine (`SlideTransition::has_side`/`has_axis`).
@@ -101,9 +102,13 @@
   const round2 = (v) => Math.round(v * 100) / 100;
   const hex6 = (raw, fallback) => host.__CONSORSOFFICE_SLIDE_FX__.hex6(raw, fallback);
   const asMs = (v, fallback) => {
+    if (typeof v !== "number" && typeof v !== "string") return fallback;
+    if (typeof v === "string" && v.trim() === "") return fallback;
     const n = Number(v);
-    return v !== null && v !== "" && Number.isFinite(n) ? Math.max(0, Math.min(MAX_ANIM_MS, Math.round(n))) : fallback;
+    return Number.isFinite(n) ? Math.max(0, Math.min(MAX_ANIM_MS, Math.round(n))) : fallback;
   };
+  const SIDE_DIRECTIONS = new Set(["left", "right", "top", "bottom"]);
+  const SIDE_EFFECTS = new Set(["fly", "wipe", "blinds", "checkerboard"]);
 
   const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
 
@@ -149,15 +154,20 @@
   }
 
   function normalizeAnims(raw) {
-    return (Array.isArray(raw) ? raw : []).slice(0, 256).flatMap((a) => {
-      if (!a || typeof a.target !== "string" || !CLASS_EFFECTS[a.class]?.includes(a.effect)) return [];
+    return (Array.isArray(raw) ? raw : []).slice(0, MAX_ANIMS).flatMap((a) => {
+      const effects = a && typeof a === "object" && Object.hasOwn(CLASS_EFFECTS, a.class) ? CLASS_EFFECTS[a.class] : null;
+      if (typeof a?.target !== "string" || !effects?.includes(a.effect)) return [];
       // A motion path effect has a path in the canonical text and no other effect has one (PD-408).
       const path = a.effect === "motionPath" ? canonicalPath(a.path) : null;
       if ((a.effect === "motionPath") !== (path !== null)) return [];
+      const shapeFallback = a.class === "exit" ? "out" : "in";
+      const direction = a.effect === "shape"
+        ? (SHAPE_DIRECTIONS.has(a.direction) ? a.direction : shapeFallback)
+        : SIDE_EFFECTS.has(a.effect) && SIDE_DIRECTIONS.has(a.direction) ? a.direction : "bottom";
       const out = {
         target: a.target, class: a.class, effect: a.effect, start: STARTS.has(a.start) ? a.start : "onClick",
         durationMs: asMs(a.durationMs, DEFAULT_ANIM_MS), delayMs: asMs(a.delayMs, 0),
-        direction: a.effect === "shape" && SHAPE_DIRECTIONS.has(a.direction) ? a.direction : DIRECTIONS.has(a.direction) ? a.direction : "bottom",
+        direction,
         option: optionOf(a.class, a.effect, a.option),
       };
       if (path) out.path = path;
@@ -516,7 +526,7 @@
 
   host.__CONSORSOFFICE_SLIDE_EXT__ = {
     deckFields, deckWire, normalizeScheme, normalizeHandoutFooter, normalizeHandoutMaster, normalizeNotesMaster,
-    CLASS_EFFECTS, COLOR_EFFECTS, EFFECT_OPTIONS, defaultOption, optionOf, canonicalPath, clipBytes, normalize, hydrate, wire, pictureTable, registerPictureData, registerPictures, resolvePictureRef, resolveBackgroundRef, prune, pruneRefs, paintStage, footerParts, backgroundCss, todayText,
+    CLASS_EFFECTS, COLOR_EFFECTS, EFFECT_OPTIONS, MAX_ANIMS, defaultOption, optionOf, canonicalPath, clipBytes, normalize, hydrate, wire, pictureTable, registerPictureData, registerPictures, resolvePictureRef, resolveBackgroundRef, prune, pruneRefs, paintStage, footerParts, backgroundCss, todayText,
     MAX_ADVANCE_MS, MAX_TRANSITION_MS, TRANSITION_SIDE, TRANSITION_AXIS, TRANSITION_LR_ONLY, TRANSITION_NO_DIRECTION,
     transitionKind, transitionDirFor, normalizeTransitionMs, normalizeAdvanceAfterMs,
   };

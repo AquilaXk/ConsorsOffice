@@ -69,13 +69,14 @@
       const cutIds = new Set(items.map((e) => e.id));
       clipItems = items.map(cloneElement);
       pasteSeq = 0;
-      canvas.mutateWithUndo?.((els) => {
+      const cut = canvas.mutateWithUndo?.((els) => {
         for (let i = els.length - 1; i >= 0; i -= 1) {
           if (cutIds.has(els[i].id)) els.splice(i, 1);
         }
         canvas.clearSelection?.();
         return true;
       });
+      if (cut) host.__CONSORSOFFICE_SLIDE_EXT__?.prune?.(canvas.currentSlide?.());
       document.getElementById("slide-stage-box")?.focus?.();
       setFeedback?.("슬라이드 개체 " + clipItems.length + "개 잘라내기");
       return true;

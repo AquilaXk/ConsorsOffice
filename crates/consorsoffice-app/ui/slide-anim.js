@@ -26,6 +26,8 @@
   });
   const KIND_LABELS = Object.freeze({ textbox: "텍스트 상자", shape: "도형", image: "그림", table: "표", chart: "차트" });
   const START_LABELS = Object.freeze({ onClick: "클릭", withPrevious: "함께", afterPrevious: "다음" });
+  const STARTS = new Set(["onClick", "withPrevious", "afterPrevious"]);
+  const SIDE_VALUES = new Set(["left", "right", "top", "bottom"]);
   const DIRECTED = new Set(["fly", "wipe", "shape", "blinds"]);
   const SIDE_DIRS = Object.freeze([["bottom", "아래에서"], ["top", "위에서"], ["left", "왼쪽에서"], ["right", "오른쪽에서"]]);
   const SHAPE_DIRS = Object.freeze([["in", "안쪽"], ["out", "바깥쪽"]]);
@@ -44,6 +46,14 @@
     let working = [];
     let current = -1;
     let filling = false;
+    let boundSlide = null;
+
+    const resetWorking = () => {
+      working = [];
+      current = -1;
+      boundSlide = null;
+    };
+    const activeSlideChanged = () => Boolean(boundSlide && boundSlide !== slide());
 
     const slide = () => deck[getActiveSlideIndex()];
     const effectKey = (a) => a.class + ":" + a.effect;
@@ -62,11 +72,14 @@
       const ids = canvas.getSelectedIds();
       if (!sl || ids.length === 0) return say("개체를 먼저 선택하세요");
       const targets = [...new Set(ids.map((id) => groupApi().topOf(sl, id)))];
+      const existing = Array.isArray(sl.anims) ? sl.anims : [];
+      const maxAnims = host.__CONSORSOFFICE_SLIDE_EXT__.MAX_ANIMS ?? 256;
+      if (existing.length + targets.length > maxAnims) return say("슬라이드당 애니메이션 수 한도(" + maxAnims + "개)를 초과했습니다");
       pushUndoSnapshot(false);
       const option = host.__CONSORSOFFICE_SLIDE_EXT__.defaultOption(cls, effect);
       const direction = effect === "shape" ? (cls === "exit" ? "out" : "in") : "bottom";
       const added = targets.map((target) => ({ target, class: cls, effect, start: "onClick", durationMs: DEFAULT_MS, delayMs: 0, direction, option }));
-      sl.anims = [...(sl.anims || []), ...added];
+      sl.anims = [...existing, ...added];
       noteActivity();
       return say("애니메이션 추가: " + EFFECT_LABELS[cls + ":" + effect]);
     }
@@ -167,7 +180,8 @@
     function openPane(mode = "panel") {
       const sl = slide();
       if (!sl) return;
-      working = structuredClone(sl.anims || []);
+      boundSlide = sl;
+      working = structuredClone(Array.isArray(sl.anims) ? sl.anims : []);
       current = working.length > 0 ? 0 : -1;
       kit.note("slide-anim-status", "");
       const dlg = $(DIALOG);
@@ -195,21 +209,46 @@
 
     // The edit controls write into the entry that is selected in the list.
     function readControls() {
+      if (activeSlideChanged()) {
+        onSlideChange();
+        return;
+      }
+      if (!$(DIALOG)?.open) return;
       const a = working[current];
       if (!a || filling) return;
-      const [cls, effect] = kit.val("slide-anim-effect").split(":");
-      const ms = (id) => Math.round(Math.max(0, Math.min(60, Number(kit.val(id)) || 0)) * 1000);
+      const effectValue = String(kit.val("slide-anim-effect") || "");
+      if (!Object.hasOwn(EFFECT_LABELS, effectValue)) return;
+      const [cls, effect] = effectValue.split(":");
+      const ms = (id) => {
+        const n = Number(kit.val(id));
+        return Math.round(Math.max(0, Math.min(60, Number.isFinite(n) ? n : 0)) * 1000);
+      };
       const changedEffect = a.class !== cls || a.effect !== effect;
+      const fallbackDir = effect === "shape" ? (cls === "exit" ? "out" : "in") : "bottom";
+      const rawDir = kit.val("slide-anim-direction");
       const nextDir = changedEffect
-        ? (effect === "shape" ? (cls === "exit" ? "out" : "in") : "bottom")
-        : (kit.val("slide-anim-direction") || (effect === "shape" ? (cls === "exit" ? "out" : "in") : "bottom"));
-      Object.assign(a, { class: cls, effect, start: kit.val("slide-anim-start"), direction: nextDir, durationMs: ms("slide-anim-duration"), delayMs: ms("slide-anim-delay") });
+        ? fallbackDir
+        : effect === "shape"
+          ? (rawDir === "in" || rawDir === "out" ? rawDir : fallbackDir)
+          : (SIDE_VALUES.has(rawDir) ? rawDir : "bottom");
+      const startValue = kit.val("slide-anim-start");
+      const start = STARTS.has(startValue) ? startValue : "onClick";
+      const durationMs = ms("slide-anim-duration");
+      const delayMs = ms("slide-anim-delay");
+      Object.assign(a, { class: cls, effect, start, direction: nextDir, durationMs, delayMs });
+      kit.setVal("slide-anim-duration", String(durationMs / 1000));
+      kit.setVal("slide-anim-delay", String(delayMs / 1000));
       // A new effect starts with its own default option; the same effect takes the one chosen.
       const slideExt = host.__CONSORSOFFICE_SLIDE_EXT__;
       a.option = changedEffect ? slideExt.defaultOption(cls, effect) : slideExt.optionOf(cls, effect, Number(kit.val("slide-anim-option")));
       if (changedEffect) {
-        fillDirection(a);
-        fillOption(a);
+        filling = true;
+        try {
+          fillDirection(a);
+          fillOption(a);
+        } finally {
+          filling = false;
+        }
       }
       const colorRow = $("slide-anim-color-row");
       if (colorRow) colorRow.hidden = !COLOR_EFFECTS.has(effect);
@@ -235,6 +274,11 @@
     }
 
     function move(by) {
+      if (activeSlideChanged()) {
+        onSlideChange();
+        return;
+      }
+      if (!$(DIALOG)?.open) return;
       const to = current + by;
       if (current < 0 || to < 0 || to >= working.length) return;
       [working[current], working[to]] = [working[to], working[current]];
@@ -243,7 +287,11 @@
     }
 
     function remove() {
-      if (current < 0) return;
+      if (activeSlideChanged()) {
+        onSlideChange();
+        return;
+      }
+      if (!$(DIALOG)?.open || current < 0) return;
       working.splice(current, 1);
       current = Math.min(current, working.length - 1);
       renderList();
@@ -251,11 +299,24 @@
 
     function commit() {
       const sl = slide();
+      const dlg = $(DIALOG);
+      if (!dlg?.open || !boundSlide || activeSlideChanged() || boundSlide !== sl) {
+        if (dlg?.open) kit.closeDialog(DIALOG);
+        resetWorking();
+        return;
+      }
       kit.closeDialog(DIALOG);
-      if (!sl) return;
       pushUndoSnapshot(false);
       sl.anims = working.map((a) => ({ ...a }));
       noteActivity();
+      resetWorking();
+    }
+
+    // The panel follows the active slide, not the one it was opened on: a slide switch or deck render drops the draft.
+    function onSlideChange() {
+      const dlg = $(DIALOG);
+      if (dlg?.open) kit.closeDialog(DIALOG);
+      resetWorking();
     }
 
     // ---- menu entry ------------------------------------------------------------------------------
@@ -298,7 +359,13 @@
       else bindDialog();
     }
 
-    return { bind, run, addEffect, openPane, handleKeydown, closeAll: () => kit.closeDialog(DIALOG) };
+    return {
+      bind, run, addEffect, openPane, handleKeydown, onSlideChange,
+      closeAll: () => {
+        kit.closeDialog(DIALOG);
+        resetWorking();
+      },
+    };
   }
 
   host.__CONSORSOFFICE_CREATE_SLIDE_ANIM__ = createSlideAnim;

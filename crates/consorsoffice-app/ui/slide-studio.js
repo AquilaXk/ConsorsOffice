@@ -460,7 +460,11 @@
       } finally {
         inDeckRender = false;
       }
-      extraTools.forEach((m) => m?.onRender?.());
+      slideTools.forEach((m) => m?.onSlideChange?.());
+      extraTools.forEach((m) => {
+        m?.onSlideChange?.();
+        m?.onRender?.();
+      });
       host.__CONSORSOFFICE_RIBBON_TABS__?.scheduleSync?.();
     }
 
@@ -807,6 +811,7 @@
     function endShow() {
       if (!showing) return;
       showing = false;
+      showAnim?.stopPreview?.();
       timing?.cancel();
       fullscreenEntered = false;
       if (clockTimer !== null) host.clearTimeout?.(clockTimer);

@@ -10,6 +10,7 @@
   const MSG_NONE = "복사할 애니메이션이 없습니다";
   const MSG_ARMED = "애니메이션을 적용할 개체를 클릭하세요";
   const BUTTON = "btn-slide-anim-painter";
+  const MAX_ANIMS = 256;
 
   // The animations of `source` as they go on `target`: the same effects in the same order, trigger as it was.
   function copiesFor(anims, source, target) {
@@ -47,10 +48,19 @@
 
     function paste() {
       const sl = slide();
+      if (!sl || source === null) return;
       const targets = topIds(canvas.getSelectedIds()).filter((id) => id !== source);
-      if (!sl || source === null || targets.length === 0) return;
+      if (targets.length === 0) return;
+      const anims = Array.isArray(sl.anims) ? sl.anims : [];
+      const sourceExists = (sl.elements || []).some((e) => e.id === source) || (sl.groups || []).some((g) => g.id === source);
+      if (!sourceExists || !anims.some((a) => a.target === source)) {
+        disarm();
+        return say(MSG_NONE);
+      }
+      const next = applyCopies(anims, source, targets);
+      if (next.length > MAX_ANIMS) return say("슬라이드당 애니메이션 수 한도(" + MAX_ANIMS + "개)를 초과했습니다");
       pushUndoSnapshot(false);
-      sl.anims = applyCopies(sl.anims || [], source, targets);
+      sl.anims = next;
       noteActivity?.();
       say("애니메이션 복사 적용 완료");
     }
@@ -68,7 +78,8 @@
       const sl = slide();
       const ids = sl ? topIds(canvas.getSelectedIds()) : [];
       if (ids.length === 0) return say(MSG_NOTHING);
-      if (!(sl.anims || []).some((a) => a.target === ids[0])) return say(MSG_NONE);
+      const anims = Array.isArray(sl.anims) ? sl.anims : [];
+      if (!anims.some((a) => a.target === ids[0])) return say(MSG_NONE);
       source = ids[0];
       locked = keep;
       layer()?.addEventListener("click", onClick);
@@ -114,7 +125,7 @@
       });
     }
 
-    return { run, bind, handleKeydown, closeAll: disarm, isArmed: () => source !== null, isLocked: () => locked };
+    return { run, bind, handleKeydown, closeAll: disarm, onSlideChange: disarm, isArmed: () => source !== null, isLocked: () => locked };
   }
 
   host.__CONSORSOFFICE_SLIDE_ANIM_COPY_RULES__ = { copiesFor, applyCopies };

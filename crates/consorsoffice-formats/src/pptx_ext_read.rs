@@ -51,6 +51,8 @@ pub(crate) struct RawAnim {
     pub direction: AnimDir,
     pub option: u8,
     pub duration_ms: u32,
+    /// True when the effect's own timing node stated its duration (including 0 ms), not only a fallback default.
+    pub duration_set: bool,
     pub delay_ms: u32,
     /// `path` of the `p:animMotion` of a motion path effect, in its canonical text.
     pub path: Option<String>,
@@ -581,18 +583,26 @@ pub(crate) fn parse_timing(
                                 }
                             } else if effect == AnimEffect::Blinds {
                                 if subtype == 10 {
-                                    AnimDir::Top
+                                    AnimDir::Bottom
                                 } else {
                                     AnimDir::Left
                                 }
                             } else if effect == AnimEffect::Checkerboard {
                                 if subtype == 5 {
-                                    AnimDir::Top
+                                    AnimDir::Bottom
                                 } else {
                                     AnimDir::Left
                                 }
-                            } else {
+                            } else if matches!(effect, AnimEffect::Fly | AnimEffect::Wipe) {
                                 dir_of(subtype)
+                            } else {
+                                AnimDir::Bottom
+                            };
+                            let (duration_ms, duration_set) = match attr(attrs, "dur")
+                                .and_then(|v| v.trim().parse::<u32>().ok())
+                            {
+                                Some(d) => (d.min(MAX_ANIM_MS), true),
+                                None => (0, false),
                             };
                             let raw = RawAnim {
                                 spid: String::new(),
@@ -601,7 +611,8 @@ pub(crate) fn parse_timing(
                                 start,
                                 direction,
                                 option,
-                                duration_ms: 0,
+                                duration_ms,
+                                duration_set,
                                 delay_ms: 0,
                                 path: None,
                                 color: None,
@@ -670,7 +681,7 @@ pub(crate) fn parse_timing(
                     .is_some_and(|(depth, _, _)| stack.len() == *depth)
                 {
                     if let Some((_, mut a, _)) = cur.take() {
-                        if a.duration_ms == 0 {
+                        if !a.duration_set && a.duration_ms == 0 {
                             a.duration_ms = DEFAULT_ANIM_MS;
                         }
                         // A path effect without a usable path (or any other effect that carries none) is left out, as is

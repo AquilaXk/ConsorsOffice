@@ -665,7 +665,7 @@ pub(crate) fn push_timeline(out: &mut String, anims: &[SlideAnim], ids: &HashMap
                 let sub = preset_sub_type(a)
                     .map(|s| format!(" presentation:preset-sub-type=\"{s}\""))
                     .unwrap_or_default();
-                let _ = write!(out, "<anim:par smil:begin=\"{}\" smil:fill=\"hold\" presentation:node-type=\"{node}\" presentation:preset-class=\"{class}\" presentation:preset-id=\"{}\"{sub}>", clock(a.delay_ms), preset_name(a));
+                let _ = write!(out, "<anim:par smil:begin=\"{}\" smil:dur=\"{}\" smil:fill=\"hold\" presentation:node-type=\"{node}\" presentation:preset-class=\"{class}\" presentation:preset-id=\"{}\"{sub}>", clock(a.delay_ms), clock(a.duration_ms), preset_name(a));
                 behaviors(out, t, a);
                 out.push_str("</anim:par>");
             }

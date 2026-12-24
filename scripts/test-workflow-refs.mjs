@@ -1802,6 +1802,226 @@ test("every strategy matrix is non-empty, unique and aligned with job, artifact 
   );
   const publish = release.slice(release.indexOf("  publish-release:"));
   assert.match(publish, /pattern:\s*release-\*\n\s+merge-multiple:\s*true/, "publish-release collects every release-* artifact");
+  });
+
+test("scheduled workflows keep valid staggered cron triggers, manual dispatch, and bounded read-only jobs (PD-806)", () => {
+  const splitJobs = (text) =>
+    text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const jobNameOf = (job) => job.match(/^ {2}([\w-]+):/)[1];
+  const triggerOf = (text) => text.slice(text.indexOf("\non:") + 1, text.indexOf("\njobs:\n"));
+  const topBlockOf = (text, key) => {
+    const start = text.indexOf(`\n${key}:\n`);
+    if (start < 0) return null;
+    const lines = text.slice(start + 1).split("\n");
+    const block = [lines[0]];
+    for (let i = 1; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (line.trim() !== "" && line.search(/\S/) === 0) break;
+      block.push(line);
+    }
+    return block.join("\n");
+  };
+
+  const cronRanges = [
+    [0, 59],
+    [0, 23],
+    [1, 31],
+    [1, 12],
+    [0, 7],
+  ];
+  const expandCronField = (field, min, max, label) => {
+    const values = new Set();
+    for (const part of field.split(",")) {
+      assert.match(part, /^(?:\*|\d+(?:-\d+)?)(?:\/\d+)?$/, `${label}: invalid cron field '${field}'`);
+      const [base, stepText] = part.split("/");
+      const step = stepText === undefined ? 1 : Number(stepText);
+      assert.ok(Number.isInteger(step) && step > 0, `${label}: cron step must be positive in '${field}'`);
+      let start;
+      let end;
+      if (base === "*") {
+        start = min;
+        end = max;
+      } else if (base.includes("-")) {
+        [start, end] = base.split("-").map(Number);
+      } else {
+        start = Number(base);
+        end = stepText === undefined ? start : max;
+      }
+      assert.ok(start >= min && end <= max && start <= end, `${label}: cron field '${field}' must stay within ${min}-${max}`);
+      for (let value = start; value <= end; value += step) values.add(value);
+    }
+    return values;
+  };
+  const parseCron = (expression, label) => {
+    const fields = expression.trim().split(/\s+/);
+    assert.equal(fields.length, 5, `${label}: cron '${expression}' must have 5 fields`);
+    const sets = fields.map((field, index) => expandCronField(field, ...cronRanges[index], label));
+    if (sets[4].has(7)) {
+      sets[4].delete(7);
+      sets[4].add(0);
+    }
+    return {
+      minute: sets[0],
+      hour: sets[1],
+      dom: sets[2],
+      month: sets[3],
+      dow: sets[4],
+      domAny: fields[2] === "*",
+      dowAny: fields[4] === "*",
+    };
+  };
+  const cronFires = (cron) => {
+    const fires = [];
+    for (let offset = 0; offset < 1461; offset += 1) {
+      const day = new Date(Date.UTC(2024, 0, 1) + offset * 86400000);
+      if (!cron.month.has(day.getUTCMonth() + 1)) continue;
+      const domOk = cron.dom.has(day.getUTCDate());
+      const dowOk = cron.dow.has(day.getUTCDay());
+      const dayOk = !cron.domAny && !cron.dowAny ? domOk || dowOk : domOk && dowOk;
+      if (!dayOk) continue;
+      const date = day.toISOString().slice(0, 10);
+      for (const hour of cron.hour) {
+        for (const minute of cron.minute) {
+          fires.push(`${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}Z`);
+        }
+      }
+    }
+    return fires;
+  };
+
+  const expectedScheduled = [
+    ".github/workflows/ci-full.yml",
+    ".github/workflows/dependency-audit.yml",
+    ".github/workflows/fuzz-smoke.yml",
+    ".github/workflows/latest-guard.yml",
+    ".github/workflows/linux-gui-smoke.yml",
+    ".github/workflows/release-artifact-smoke.yml",
+    ".github/workflows/rhwp-upstream-check.yml",
+  ];
+  const expectedTargets = {
+    ".github/workflows/ci-full.yml": [
+      "checks",
+      "node-tests",
+      "checks-rust",
+      "rust-windows",
+      "sonar",
+      "verify",
+      "verify-quicklook",
+      "hwp-bundle",
+      "webkit-dom",
+      "webkit-dom-linux",
+      "verify-linux",
+      "verify-windows",
+      "notify-failure",
+    ],
+    ".github/workflows/dependency-audit.yml": ["audit-npm", "audit-cargo"],
+    ".github/workflows/fuzz-smoke.yml": ["fuzz-smoke"],
+    ".github/workflows/latest-guard.yml": ["verify-latest"],
+    ".github/workflows/linux-gui-smoke.yml": ["linux-gui-smoke"],
+    ".github/workflows/release-artifact-smoke.yml": [
+      "resolve",
+      "windows-artifact-smoke",
+      "linux-artifact-smoke",
+      "windows-updater-verify",
+      "macos-updater-verify",
+    ],
+    ".github/workflows/rhwp-upstream-check.yml": ["probe-and-build", "verify-candidate-webkit-hwp"],
+  };
+  // Only the read-only short latest-guard check supersedes an overlapping run; every other schedule run is serialized or PR-only.
+  const expectedScheduleCancel = {
+    ".github/workflows/ci-full.yml": false,
+    ".github/workflows/dependency-audit.yml": false,
+    ".github/workflows/fuzz-smoke.yml": false,
+    ".github/workflows/latest-guard.yml": true,
+    ".github/workflows/linux-gui-smoke.yml": false,
+    ".github/workflows/release-artifact-smoke.yml": false,
+    ".github/workflows/rhwp-upstream-check.yml": false,
+  };
+
+  const scheduled = [];
+  const fires = new Map();
+  const groups = new Map();
+  for (const rel of workflows) {
+    const text = readText(path.join(REPO, rel));
+    const trigger = triggerOf(text);
+    const triggerLines = trigger.split("\n");
+    const scheduleIndex = triggerLines.findIndex((line) => /^ {2}schedule:\s*$/.test(line));
+    if (scheduleIndex < 0) continue;
+    scheduled.push(rel);
+    assert.match(trigger, /^ {2}workflow_dispatch:/m, `${rel} schedule must stay runnable by hand with workflow_dispatch`);
+
+    const crons = [];
+    for (let i = scheduleIndex + 1; i < triggerLines.length; i += 1) {
+      const line = triggerLines[i];
+      if (line.trim() !== "" && line.search(/\S/) <= 2) break;
+      const match = line.match(/^ {4}-\s*cron:\s*["']([^"']+)["']\s*$/);
+      if (match) crons.push(match[1]);
+    }
+    assert.ok(crons.length >= 1, `${rel} schedule must declare at least one cron expression`);
+    for (const expression of crons) {
+      const label = `${rel} cron '${expression}'`;
+      const cron = parseCron(expression, label);
+      for (const at of cronFires(cron)) {
+        const previous = fires.get(at);
+        assert.ok(previous === undefined, `schedule collision at ${at}: ${previous} overlaps ${label}`);
+        fires.set(at, label);
+      }
+    }
+
+    const topPermissions = topBlockOf(text.slice(0, text.indexOf("\njobs:\n")), "permissions");
+    assert.ok(topPermissions, `${rel} must declare top-level permissions`);
+    const topGrants = [...topPermissions.matchAll(/^ {2}([\w-]+):\s*(\S+)\s*$/gm)].map((m) => `${m[1]}: ${m[2]}`);
+    assert.deepEqual(topGrants, ["contents: read"], `${rel} scheduled runs keep read-only top-level permissions`);
+
+    const concurrency = topBlockOf(text, "concurrency");
+    assert.ok(concurrency, `${rel} scheduled workflow must declare top-level concurrency`);
+    const group = concurrency.match(/^ {2}group:\s*(\S.*?)\s*$/m)?.[1];
+    assert.ok(group, `${rel} concurrency must declare a group`);
+    assert.ok(!groups.has(group), `${rel} concurrency group '${group}' collides with ${groups.get(group)}`);
+    groups.set(group, rel);
+    const cancel = concurrency.match(/^ {2}cancel-in-progress:\s*(.+?)\s*$/m)?.[1];
+    assert.ok(cancel, `${rel} concurrency must declare cancel-in-progress explicitly`);
+    let cancelOnSchedule;
+    if (cancel === "true") cancelOnSchedule = true;
+    else if (cancel === "false" || cancel === "${{ github.event_name == 'pull_request' }}") cancelOnSchedule = false;
+    else assert.fail(`${rel} concurrency cancel-in-progress '${cancel}' must resolve explicitly for schedule runs`);
+    assert.equal(cancelOnSchedule, expectedScheduleCancel[rel], `${rel} schedule cancel-in-progress policy changed`);
+
+    const jobs = splitJobs(text);
+    assert.ok(jobs.length >= 1, `${rel} has a schedule trigger but no target jobs`);
+    const jobNames = jobs.map(jobNameOf);
+    for (const target of expectedTargets[rel]) {
+      assert.ok(jobNames.includes(target), `${rel} schedule target job '${target}' is missing`);
+    }
+    for (const job of jobs) {
+      const name = jobNameOf(job);
+      const timeout = job.match(/^ {4}timeout-minutes:\s*(\d+)\s*$/m);
+      assert.ok(timeout && Number(timeout[1]) > 0, `${rel} job '${name}' needs a positive timeout-minutes`);
+      const header = job.split(/^ {4}steps:/m, 1)[0];
+      assert.doesNotMatch(header, /^ {4}if:.*github\.event_name/m, `${rel} job '${name}' must not gate out schedule events`);
+      const inlineNeeds = job.match(/^ {4}needs:\s*\[([^\]]*)\]\s*$/m);
+      const scalarNeeds = job.match(/^ {4}needs:\s*([\w-]+)\s*$/m);
+      const blockNeeds = job.match(/^ {4}needs:\s*\n((?: {6}- [\w-]+\n)+)/m);
+      const needs = new Set();
+      if (inlineNeeds) for (const value of inlineNeeds[1].split(",")) if (value.trim()) needs.add(value.trim());
+      if (scalarNeeds) needs.add(scalarNeeds[1]);
+      if (blockNeeds) for (const m of blockNeeds[1].matchAll(/^ {6}- ([\w-]+)$/gm)) needs.add(m[1]);
+      for (const needed of needs) {
+        assert.ok(jobNames.includes(needed), `${rel} job '${name}' needs missing target job '${needed}'`);
+      }
+      const jobPermissions = job.match(/^ {4}permissions:\s*\n((?: {6}.*\n)+)/m);
+      if (jobPermissions) {
+        for (const m of jobPermissions[1].matchAll(/^ {6}([\w-]+):\s*(\S+)\s*$/gm)) {
+          const notifier = rel === ".github/workflows/ci-full.yml" && name === "notify-failure";
+          assert.ok(
+            m[2] === "read" || (notifier && m[1] === "issues" && m[2] === "write"),
+            `${rel} job '${name}' must not grant write permission '${m[1]}: ${m[2]}'`,
+          );
+        }
+      }
+    }
+  }
+  assert.deepEqual(scheduled, expectedScheduled, "scheduled workflow set must stay explicit (no stale or orphan schedule triggers)");
 });
 
 test("network retry settings cover every workflow with Cargo, npm or pip network steps", () => {

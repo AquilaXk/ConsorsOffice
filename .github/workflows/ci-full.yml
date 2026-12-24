@@ -1,6 +1,6 @@
 name: CI Full
 
-# Full 24-job verification suite (PD-536): runs nightly on schedule, manually on workflow_dispatch,
+# Full verification suite (PD-536): runs nightly on schedule, manually on workflow_dispatch,
 # and as a mandatory pre-release gate called from release.yml. Push/PR runs use the lightweight
 # tiered gate in .github/workflows/ci.yml.
 # The HWP WASM editor bundle and Linux debug engine binary are built once in `hwp-bundle` and
@@ -193,49 +193,6 @@ jobs:
       - name: Run Rust engine self-test
         run: cargo run -p consorsoffice-app -- --self-test
 
-  rust-linux:
-    name: rust-linux
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-
-      - name: Verify checked-out commit matches release trigger SHA
-        if: inputs.expected_sha != ''
-        uses: ./.github/actions/assert-sha
-        with:
-          expected-sha: ${{ inputs.expected_sha }}
-
-      - name: Setup Node.js for the rhwp checkout script
-        uses: ./.github/actions/setup-node-ci
-        with:
-          node-version: "22"
-
-      - name: Check out the pinned rhwp upstream (sparse, shallow)
-        run: node scripts/checkout-rhwp.mjs
-
-      - name: Set up the pinned Rust toolchain (PD-147)
-        id: rust
-        uses: ./.github/actions/setup-rust
-
-      - name: Cache Rust dependencies and build artifacts
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: rust-${{ steps.rust.outputs.version }}
-          save-if: ${{ github.event_name != 'pull_request' }}
-
-      - name: Check Rust toolchain version
-        run: cargo --version && rustc --version
-
-      - name: Run Rust Clippy lint gate across workspace
-        run: cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings
-
-      - name: Run Rust workspace test suite
-        run: cargo test --workspace --exclude consorsoffice-desktop
-
   rust-windows:
     name: rust-windows
     runs-on: windows-latest
@@ -402,6 +359,11 @@ jobs:
           node-version: "22"
           cache: "true"
 
+      - name: Install the pinned Tauri CLI from the lockfile
+        if: steps.paths.outputs.run == 'true'
+        shell: bash
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/tauri-cli
+
       - name: Set up the pinned Rust toolchain (PD-147)
         if: steps.paths.outputs.run == 'true'
         id: rust
@@ -499,7 +461,7 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
           CARGO_PROFILE_RELEASE_LTO: "off"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-        run: node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --ci --bundles app,dmg
+        run: node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- node "$GITHUB_WORKSPACE/scripts/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --ci --bundles app,dmg
 
       - name: Notarize the app and dmg, staple both and run the Gatekeeper hard gate
         if: steps.paths.outputs.run == 'true' && env.APPLE_SIGNING_MODE == 'developer-id'
@@ -781,6 +743,9 @@ jobs:
 
       - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
         run: node scripts/build-hwp-studio.mjs
+
+      - name: Run the hwp-studio Node suites with the pinned upstream and built bundle
+        run: node --test scripts/test-hwp-studio.mjs scripts/test-hwp-studio-ko-overrides.mjs scripts/test-hwp-stylebar-combo-height.mjs scripts/test-webui-ime-shortcuts-pd326.mjs scripts/test-webui-modal-slide-pdf-4-pd609.mjs scripts/test-webui-modal-slide-pdf-5-pd613.mjs
 
       - name: Record the hwp-studio bundle size
         run: |
@@ -1082,6 +1047,10 @@ jobs:
           node-version: "22"
           cache: "true"
 
+      - name: Install the pinned Tauri CLI from the lockfile
+        shell: bash
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/tauri-cli
+
       - name: Set up the pinned Rust toolchain (PD-147)
         id: rust
         uses: ./.github/actions/setup-rust
@@ -1122,7 +1091,7 @@ jobs:
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
         run: |
           BUNDLES="$(node "$GITHUB_WORKSPACE/scripts/release-assets.mjs" bundles linux-x64)"
-          node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --ci --bundles "$BUNDLES"
+          node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- node "$GITHUB_WORKSPACE/scripts/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --ci --bundles "$BUNDLES"
 
       - name: Assert exactly one AppImage, deb and rpm were built
         shell: bash
@@ -1232,12 +1201,16 @@ jobs:
         shell: pwsh
         run: ./scripts/check-windows-webview2.ps1
 
-      - name: Setup Node.js for the hwp-studio bundle build
+      - name: Setup Node.js for the hwp-studio bundle build and the Tauri CLI
         uses: ./.github/actions/setup-node-ci
         with:
           node-version: "22"
           cache: "true"
           cache-mainline-only: "true"
+
+      - name: Install the pinned Tauri CLI from the lockfile
+        shell: bash
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/tauri-cli
 
       - name: Run repository hygiene guard on a Windows checkout
         run: node scripts/check-repo-hygiene.mjs
@@ -1354,7 +1327,7 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_LTO: "off"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-        run: node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --ci --bundles nsis
+        run: node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- node "$GITHUB_WORKSPACE/scripts/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --ci --bundles nsis
 
       - name: Verify NSIS installer output
         shell: pwsh
@@ -1550,7 +1523,6 @@ jobs:
       - checks
       - node-tests
       - checks-rust
-      - rust-linux
       - rust-windows
       - sonar
       - verify

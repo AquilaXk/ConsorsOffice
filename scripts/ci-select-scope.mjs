@@ -120,6 +120,16 @@ export const HWP_STUDIO_EXTRA_TESTS = [
   "test-webui-review-regressions.mjs",
 ];
 
+/** Suites with cases gated on the pinned rhwp checkout or built hwp-studio bundle; hwp-bundle runs them after building both. */
+export const HWP_STUDIO_UPSTREAM_TESTS = [
+  "test-hwp-studio.mjs",
+  "test-hwp-studio-ko-overrides.mjs",
+  "test-hwp-stylebar-combo-height.mjs",
+  "test-webui-ime-shortcuts-pd326.mjs",
+  "test-webui-modal-slide-pdf-4-pd609.mjs",
+  "test-webui-modal-slide-pdf-5-pd613.mjs",
+];
+
 export const DESKTOP_TESTS = [
   "test-desktop-file-associations.mjs",
   "test-generate-desktop-icons.mjs",
@@ -388,7 +398,9 @@ export function classifyChangedPaths(changedPaths) {
     }
 
     if (/^scripts\/test-[^/]+\.mjs$/.test(p)) {
-      extraTests.add(path.posix.basename(p));
+      const baseName = path.posix.basename(p);
+      extraTests.add(baseName);
+      if (HWP_STUDIO_UPSTREAM_TESTS.includes(baseName)) hwpChanged = true;
       continue;
     }
 

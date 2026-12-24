@@ -9,6 +9,7 @@ import {
   DESKTOP_TESTS,
   GUARD_TESTS,
   HWP_STUDIO_EXTRA_TESTS,
+  HWP_STUDIO_UPSTREAM_TESTS,
   MAX_PUSH_SHARDS,
   NOTICE_TESTS,
   QUICKLOOK_TESTS,
@@ -332,6 +333,16 @@ test("workflow changes always run workflow contract tests and exercise CI gates"
     });
     assert.ok(guardPlan.selectedTests.includes(expectedGuard), `${changed} must run ${expectedGuard}`);
   }
+
+  for (const upstreamTest of HWP_STUDIO_UPSTREAM_TESTS) {
+    const changePlan = buildPushPlan({
+      changedPaths: [`scripts/${upstreamTest}`],
+      allTestNames: allTests,
+      weights,
+    });
+    assert.equal(changePlan.hwpChanged, true, `${upstreamTest} edits must run hwp-bundle with the pinned upstream and built bundle`);
+    assert.ok(changePlan.selectedTests.includes(upstreamTest), `${upstreamTest} edits must run the suite itself`);
+  }
 });
 
 test("resolveChangedPaths fails open on workflow_dispatch, zero SHA, invalid SHA, or git error", () => {
@@ -414,6 +425,7 @@ test("every static test list entry exists in scripts/ and computeShardCount reje
     ["UI_WIDE_TESTS", UI_WIDE_TESTS],
     ["NOTICE_TESTS", NOTICE_TESTS],
     ["HWP_STUDIO_EXTRA_TESTS", HWP_STUDIO_EXTRA_TESTS],
+    ["HWP_STUDIO_UPSTREAM_TESTS", HWP_STUDIO_UPSTREAM_TESTS],
     ["DESKTOP_TESTS", DESKTOP_TESTS],
     ["QUICKLOOK_TESTS", QUICKLOOK_TESTS],
   ]) {

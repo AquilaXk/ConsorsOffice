@@ -3,7 +3,7 @@ name: CI
 # Tiered push/PR fast gate (PD-536): runs fast checks, impacted Node suites, Rust fmt/Clippy when
 # Rust inputs change, and the representative WebKit DOM shard (1/4, plus full HWP WebKit steps when
 # HWP inputs change) sharing a single prebuilt HWP WASM bundle artifact from `hwp-bundle`.
-# The complete 24-job cross-platform suite runs nightly and before every release in ci-full.yml.
+# The complete cross-platform suite runs nightly and before every release in ci-full.yml.
 on:
   push:
     branches:
@@ -217,6 +217,9 @@ jobs:
 
       - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
         run: node scripts/build-hwp-studio.mjs
+
+      - name: Run the hwp-studio Node suites with the pinned upstream and built bundle
+        run: node --test scripts/test-hwp-studio.mjs scripts/test-hwp-studio-ko-overrides.mjs scripts/test-hwp-stylebar-combo-height.mjs scripts/test-webui-ime-shortcuts-pd326.mjs scripts/test-webui-modal-slide-pdf-4-pd609.mjs scripts/test-webui-modal-slide-pdf-5-pd613.mjs
 
       - name: Record the hwp-studio bundle size
         run: |

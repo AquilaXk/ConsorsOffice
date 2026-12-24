@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { verifyBumpWorkflowContract } from "./rhwp-bump-report.mjs";
+import { HWP_STUDIO_UPSTREAM_TESTS } from "./ci-select-scope.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -178,7 +179,7 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
   }
 
   // Full gate (ci-full.yml, PD-536): nightly schedule + workflow_dispatch + pre-release workflow_call,
-  // with all 24 original jobs, shared hwp-bundle artifact producer, and notify-failure alert job.
+  // with all full-gate jobs, shared hwp-bundle artifact producer, and notify-failure alert job.
   const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
   assert.match(ciFull, /^\s{2}schedule:\n(?:\s+#.*\n)*\s+- cron:/m, "ci-full.yml runs on a nightly schedule");
   assert.match(ciFull, /^\s{2}workflow_dispatch:/m, "ci-full.yml supports manual dispatch");
@@ -473,6 +474,30 @@ test("webkit-dom shares prebuilt hwp-bundle artifacts across balanced shards in 
   }
 });
 
+test("hwp-bundle runs the pinned-upstream and built-bundle hwp-studio Node suites in both gates", () => {
+  const splitJobs = (text) =>
+    text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const jobText = (rel, name) => {
+    const job = splitJobs(readText(path.join(REPO, rel))).find((entry) => entry.startsWith(`  ${name}:`));
+    assert.ok(job, `${rel} defines ${name}`);
+    return job;
+  };
+
+  for (const rel of [".github/workflows/ci.yml", ".github/workflows/ci-full.yml"]) {
+    const job = jobText(rel, "hwp-bundle");
+    const checkoutIndex = job.indexOf("node scripts/checkout-rhwp.mjs");
+    const buildIndex = job.indexOf("node scripts/build-hwp-studio.mjs");
+    const testLine = job.split("\n").find((line) => line.includes("node --test scripts/test-hwp-studio.mjs"));
+    assert.ok(checkoutIndex >= 0 && buildIndex > checkoutIndex, `${rel} hwp-bundle checks out upstream before building the bundle`);
+    assert.ok(testLine, `${rel} hwp-bundle runs the hwp-studio Node suites`);
+    assert.ok(job.indexOf(testLine.trim()) > buildIndex, `${rel} hwp-bundle runs the hwp-studio Node suites after building the bundle`);
+    assert.doesNotMatch(job, /continue-on-error/, `${rel} hwp-bundle must not soften the hwp-studio Node suites`);
+    for (const suite of HWP_STUDIO_UPSTREAM_TESTS) {
+      assert.ok(testLine.includes(`scripts/${suite}`), `${rel} hwp-bundle must run scripts/${suite}`);
+    }
+  }
+});
+
 test("macOS verify splits Quick Look checks into verify-quicklook and keeps release LTO intact (PD-466)", () => {
   const ci = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
   const jobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
@@ -647,7 +672,7 @@ test("every Linux binary and package job pins Ubuntu 22.04 and hard-gates the GL
 
   const allowedFloatingJobs = {
     ".github/workflows/ci.yml": ["changes", "checks", "node-tests", "rust-clippy"],
-    ".github/workflows/ci-full.yml": ["checks", "checks-rust", "node-tests", "notify-failure", "rust-linux", "sonar"],
+    ".github/workflows/ci-full.yml": ["checks", "checks-rust", "node-tests", "notify-failure", "sonar"],
     ".github/workflows/dependency-audit.yml": ["audit-cargo", "audit-npm"],
     ".github/workflows/deploy-docs.yml": ["build", "deploy"],
     ".github/workflows/latest-guard.yml": ["verify-latest"],
@@ -770,24 +795,23 @@ test("cross-platform Rust jobs cover Linux and Windows check, test and Clippy on
   const checksRust = jobText("checks-rust");
   const rustLinux = jobText("rust-linux");
   const rustWindows = jobText("rust-windows");
-  assert.ok(checksRust && rustLinux && rustWindows, "ci-full.yml defines the Rust gate jobs");
+  assert.ok(checksRust && rustWindows, "ci-full.yml defines the Linux and Windows Rust gate jobs");
+  assert.equal(rustLinux, undefined, "the duplicate Linux engine job is folded into checks-rust");
+  assert.doesNotMatch(ciFull, /^\s{4}rust-linux:\s*$/m, "ci-full.yml keeps one Linux engine gate");
+  assert.doesNotMatch(ciFull, /^\s{6}- rust-linux$/m, "notify-failure does not reference the removed duplicate job");
   for (const [label, job] of [
     ["checks-rust", checksRust],
-    ["rust-linux", rustLinux],
     ["rust-windows", rustWindows],
   ]) {
     assert.match(job, /^\s{4}timeout-minutes:\s+\d+/m, `${label} has an explicit timeout`);
   }
 
   assert.match(checksRust, /^\s{4}runs-on:\s*ubuntu-latest\s*$/m);
+  assert.match(checksRust, /node scripts\/verify-licenses\.mjs/);
   assert.match(checksRust, /cargo fmt --all -- --check/);
   assert.match(checksRust, clippyEngine);
   assert.match(checksRust, testEngine);
   assert.match(checksRust, /cargo run -p consorsoffice-app -- --self-test/);
-
-  assert.match(rustLinux, /^\s{4}runs-on:\s*ubuntu-latest\s*$/m);
-  assert.match(rustLinux, clippyEngine, "Linux engine Clippy gate remains enabled");
-  assert.match(rustLinux, testEngine, "Linux engine test suite remains enabled");
 
   assert.match(rustWindows, /^\s{4}runs-on:\s*windows-latest\s*$/m);
   assert.match(rustWindows, /check-windows-webview2\.ps1/);

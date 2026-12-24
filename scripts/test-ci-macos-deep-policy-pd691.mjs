@@ -90,7 +90,7 @@ test("the cache surface stays within the pinned key families and macOS keeps onl
     }
   }
   assert.deepEqual([...keys].sort(byCodeUnits), EXPECTED_CACHE_KEYS, "no new cache key family is added to the repository cache budget");
-  assert.equal(rustCacheCount, 14, "Rust cache declarations stay at the pinned count");
+  assert.equal(rustCacheCount, 13, "Rust cache declarations stay at the pinned count after folding the duplicate Linux job (PD-729)");
   assert.equal(combinedCacheCount, 2, "combined cache actions stay at the pinned count");
   assert.equal(cacheSaveCount, 7, "explicit cache save steps stay at the pinned count");
   assert.equal(cacheRestoreCount, 11, "explicit cache restore steps stay at the pinned count");

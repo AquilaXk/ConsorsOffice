@@ -68,18 +68,33 @@ test("does not retry a compile failure", async () => {
 
 // Workflow structure (PD-118): every bundling build retries downloads and has the tool cache restored.
 const read = (rel) => readText(new URL(`../${rel}`, import.meta.url));
-const CLI_BUILD = /@tauri-apps\/cli@(\d+\.\d+\.\d+) build/g;
 
-// CI runs the CLI through npx; the release builds run the copy installed from the committed lockfile.
-const RELEASE_CLI = 'node "$GITHUB_WORKSPACE/scripts/tauri-cli/node_modules/@tauri-apps/cli/tauri.js"';
+// Every CI full and release build runs the copy installed from the committed lockfile.
+const LOCKFILE_CLI = 'node "$GITHUB_WORKSPACE/scripts/tauri-cli/node_modules/@tauri-apps/cli/tauri.js"';
+const LOCKFILE_INSTALL = "npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/tauri-cli";
 
 test("every Tauri build runs through the retry wrapper", () => {
-  for (const [file, runner] of [[".github/workflows/ci-full.yml", "npx "], [".github/workflows/release.yml", RELEASE_CLI]]) {
-    const lines = read(file).split("\n").filter((line) => line.includes(runner) && line.includes(" build "));
-    assert.ok(lines.length > 0, `${file} has no bundling build`);
+  for (const file of [".github/workflows/ci-full.yml", ".github/workflows/release.yml"]) {
+    const text = read(file);
+    assert.doesNotMatch(text, /\bnpx\b/, `${file} must use the lockfile CLI instead of fetching a package by name`);
+    assert.doesNotMatch(text, /@tauri-apps\/cli@\d+\.\d+\.\d+/, `${file} must not pin a package name in a build command`);
+    const lines = text.split("\n").filter((line) => line.includes(LOCKFILE_CLI) && line.includes(" build "));
+    assert.equal(lines.length, 3, `${file} runs the lockfile CLI for its three bundling builds`);
     for (const line of lines) {
-      assert.ok(line.includes(`scripts/retry-on-download-failure.mjs" -- ${runner}`), `${file}: ${line.trim()}`);
+      assert.ok(line.includes(`scripts/retry-on-download-failure.mjs" -- ${LOCKFILE_CLI}`), `${file}: ${line.trim()}`);
     }
+  }
+});
+
+test("every CI full Tauri build job installs the lockfile CLI before bundling", () => {
+  const ciFull = read(".github/workflows/ci-full.yml");
+  const jobs = ciFull.slice(ciFull.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const buildJobs = jobs.filter((job) => job.includes(LOCKFILE_CLI));
+  assert.equal(buildJobs.length, 3, "macOS verify, verify-linux and verify-windows run the Tauri CLI");
+  for (const job of buildJobs) {
+    const name = job.match(/^ {2}([\w-]+):/)[1];
+    assert.ok(job.includes(LOCKFILE_INSTALL), `${name} installs the pinned Tauri CLI from scripts/tauri-cli`);
+    assert.ok(job.indexOf(LOCKFILE_INSTALL) < job.indexOf(LOCKFILE_CLI), `${name} installs the CLI before running it`);
   }
 });
 
@@ -95,12 +110,12 @@ test("the tool cache is restored for the CI Linux and Windows builds and every r
 
 test("the cached CLI version equals the version the builds run", () => {
   const versions = new Set();
-  for (const file of [".github/workflows/ci-full.yml", ".github/workflows/release.yml"]) {
-    for (const match of read(file).matchAll(CLI_BUILD)) versions.add(match[1]);
-  }
   for (const file of [".github/workflows/ci-full.yml", ".github/actions/prepare-desktop-build/action.yml"]) {
     for (const match of read(file).matchAll(/tauri-cli-version: (\S+)/g)) versions.add(match[1]);
   }
   versions.add(JSON.parse(read("scripts/tauri-cli/package.json")).dependencies["@tauri-apps/cli"]);
   assert.equal(versions.size, 1, `Tauri CLI versions differ: ${[...versions].join(", ")}`);
+  assert.match(read(".github/actions/prepare-desktop-build/action.yml"), /npm ci --ignore-scripts [^\n]*--prefix scripts\/tauri-cli/);
+  const lock = JSON.parse(read("scripts/tauri-cli/package-lock.json"));
+  assert.equal(lock.packages["node_modules/@tauri-apps/cli"].version, [...versions][0]);
 });

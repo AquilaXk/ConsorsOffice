@@ -220,11 +220,22 @@
     }
 
     // Merges the materialized window into the sheet model (cells outside the window are
-    // already authoritative in the model) and returns the model map.
-    function snapshotDomSheetCells() {
+    // already authoritative in the model) and returns the model map. `refs` names the only cells whose DOM may
+    // differ (a single-cell edit): those are synced one by one and reported to the session diff without a full scan.
+    function snapshotDomSheetCells(options) {
       const curSheet = getActiveSheetName();
       const map = sheetDataStore[curSheet] || {};
+      if (Array.isArray(options?.refs)) {
+        const refs = [...new Set(options.refs)].filter((ref) => typeof ref === "string" && ref);
+        for (const ref of refs) {
+          const td = grid.getTdByRef?.(ref) || document.querySelector('#pane-sheet td[data-cell="' + ref + '"]');
+          if (td) syncTdIntoMap(map, td);
+        }
+        sheetStoreHelpers.markCellsDirty?.(curSheet, refs);
+        return map;
+      }
       document.querySelectorAll("#pane-sheet td[data-cell]").forEach((td) => syncTdIntoMap(map, td));
+      sheetStoreHelpers.markCellsUntracked?.();
       return map;
     }
 
@@ -397,7 +408,8 @@
           await new Promise((resolve) => host.setTimeout(resolve, 0));
           if (epoch !== sheetSnapshotEpoch || seq !== latestSheetRecalcSeq) return;
         }
-        sheetDataStore[curSheet] = snapshotDomSheetCells();
+        const targeted = Array.isArray(options.snapshotRefs) && (!options.snapshotSheet || options.snapshotSheet === curSheet);
+        sheetDataStore[curSheet] = targeted ? snapshotDomSheetCells({ refs: options.snapshotRefs }) : snapshotDomSheetCells();
         if (manualUnforced) {
           if (!(options.rulesChanged && edited.size === 0) && sheetStoreHelpers.sheetMapHasAnyFormula(sheetDataStore)) calcApi.markPending(document);
           if (edited.size === 0 && !options.rulesChanged) {
@@ -410,7 +422,11 @@
         const allowTarget = (sh, cell) =>
           !partialScope || (sh === curSheet && (force === "sheet" || edited.has(cell)));
         const prevValues = partialScope ? snapshotFormulaValues(sheetDataStore) : null;
-        const liveEval = await evaluateLiveFormulaTargets(sheetDataStore, curSheet);
+        const liveEval = await evaluateLiveFormulaTargets(
+          sheetDataStore,
+          curSheet,
+          targeted ? { trackedDirty: true } : undefined
+        );
         if (epoch !== sheetSnapshotEpoch || seq !== latestSheetRecalcSeq) return;
         if (!liveEval) {
           if (force === "all" || !calcApi?.isManual?.()) calcApi?.clearPending(document);
@@ -780,13 +796,16 @@
     // It runs after the step that changed them (an undo restores the cells after the layout).
     // The same for the pivot tables `GETPIVOTDATA` reads: a create, an edit, a delete and an undo of one (PD-292).
     const layoutStale = () => sheetStoreHelpers.hiddenRowsStale(getActiveSheetName()) || sheetStoreHelpers.pivotsStale() || Boolean(sheetStoreHelpers.cellMetaStale?.(sheetDataStore));
-    host.__CONSORSOFFICE_SHEET_LAYOUT__.onChange(() => {
-      if (getActiveModule() === "SHEET") rulesUi?.syncClearMenu();
-      if (getActiveModule() !== "SHEET" || !layoutStale()) return;
-      void enqueueWorkspaceHistoryOp(async () => {
-        if (layoutStale()) await recalculateActiveSheetFormulas({ updateFocusedDisplay: true });
-      }).catch(() => {});
-    });
+    host.__CONSORSOFFICE_SHEET_LAYOUT__.onChange(
+      ["hiddenRows", "hiddenCols", "filter", "tables", "outline", "pivots", "protect", "unlockedRows", "unlockedCols"],
+      () => {
+        if (getActiveModule() === "SHEET") rulesUi?.syncClearMenu();
+        if (getActiveModule() !== "SHEET" || !layoutStale()) return;
+        void enqueueWorkspaceHistoryOp(async () => {
+          if (layoutStale()) await recalculateActiveSheetFormulas({ updateFocusedDisplay: true });
+        }).catch(() => {});
+      }
+    );
     sheetRules.on("repaint", () => grid.repaintFx());
     sheetRules.on("readCells", (sheet, ref) => String(sheetDataStore[sheet]?.[ref]?.value ?? ""));
     chartUi = host.__CONSORSOFFICE_CREATE_SHEET_CHART_UI__?.({

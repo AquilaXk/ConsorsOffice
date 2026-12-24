@@ -157,7 +157,7 @@
     function bind() {
       for (const id of ["sheet-outline-rows", "sheet-outline-cols"]) $(id)?.addEventListener("click", onClick);
       viewport()?.addEventListener("scroll", renderAll);
-      layoutApi.onChange(renderAll);
+      layoutApi.onChange(["outline", "freeze", "hiddenRows", "hiddenCols", "filter", "tables", "rowHeights", "defaultRowHeight", "merges"], renderAll);
       host.addEventListener?.("resize", renderAll);
       const RO = host.ResizeObserver;
       if (typeof RO === "function" && viewport()) new RO(renderAll).observe(viewport());

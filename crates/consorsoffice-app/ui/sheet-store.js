@@ -139,6 +139,14 @@
       cellMeta: null,
       mergesVersion: -1,
       gen: 0,
+      // Single-cell edits report the refs they changed; while every sheet map is the same object the last
+      // full diff saw, a sync checks only those refs and reuses the cached formula list.
+      dirty: new Map(),
+      sheetRefs: new Map(),
+      formulaRefs: new Map(),
+      formulaCount: 0,
+      tracked: false,
+      trackedSheetKey: "",
     };
     let sessionChain = Promise.resolve();
     const hiddenRows = host.__CONSORSOFFICE_CREATE_SHEET_HIDDEN_ROWS_SYNC__({ session, sessionCall: (body) => sessionCall(body), isFormulaStr, takeSpills: (m, r) => takeSpills(m, r), getColumnWidths: deps.getColumnWidths, getFileName: deps.getFileName });
@@ -149,6 +157,15 @@
 
     function sessionCall(body) {
       return invokeIpc("evaluate_sheet", JSON.stringify({ ...body, ...date1904Field() }));
+    }
+
+    function resetTracking() {
+      session.dirty = new Map();
+      session.sheetRefs = new Map();
+      session.formulaRefs = new Map();
+      session.formulaCount = 0;
+      session.tracked = false;
+      session.trackedSheetKey = "";
     }
 
     function resetSession() {
@@ -167,6 +184,20 @@
       session.hiddenRows = new Map();
       session.cellMeta = null;
       session.mergesVersion = -1;
+      resetTracking();
+    }
+
+    // Records the refs of a single-cell edit (or a known small batch) for the next diff.
+    function markCellsDirty(sheet, refs) {
+      if (!session.tracked || !sheet || !Array.isArray(refs) || refs.length === 0) return;
+      let dirty = session.dirty.get(sheet);
+      if (!dirty) session.dirty.set(sheet, (dirty = new Set()));
+      for (const ref of refs) if (typeof ref === "string" && ref) dirty.add(ref);
+    }
+
+    // The caller changed cells without naming them: the next diff scans every sheet against the mirror again.
+    function markCellsUntracked() {
+      if (session.tracked || session.dirty.size > 0) resetTracking();
     }
 
     // Forgets the session and tells the engine to release it (an unknown id is harmless there).
@@ -207,12 +238,80 @@
       session.sheetKey = sheetKey;
     }
 
+    function visitMirrorCell(shName, snap, ref, mirror, gen, changes, formulaRefs) {
+      const entry = snap[ref];
+      const valid = Boolean(entry && isInputEntry(entry));
+      const formula = valid ? entry.formula || "" : "";
+      if (valid && isFormulaStr(formula)) formulaRefs.add(ref);
+      else formulaRefs.delete(ref);
+      if (!valid || (!entry.formula && !entry.value)) {
+        if (mirror.has(ref)) {
+          mirror.delete(ref);
+          changes.push({ sheet: shName, cell: ref, value: "" });
+        }
+        return;
+      }
+      const raw = entry.formula ? entry.formula : entry.t === "s" ? String(entry.value) : normalizeFormattedNumericCell(entry.value);
+      const t = entry.formula ? "" : (host.__CONSORSOFFICE_SHEET_CELL_TYPE__?.wireTag(raw, entry.t) || "");
+      const ph = !entry.formula && entry.ph?.b === entry.value ? (entry.ph.r || "") : "";
+      const known = mirror.get(ref);
+      const mkChange = () => ({ sheet: shName, cell: ref, value: raw, ...(t ? { t } : {}), ...(ph ? { ph } : {}) });
+      if (known === undefined) {
+        mirror.set(ref, { raw, t, ph, gen });
+        changes.push(mkChange());
+      } else {
+        known.gen = gen;
+        if (known.raw !== raw || known.t !== t || (known.ph || "") !== ph) {
+          known.raw = raw; known.t = t; known.ph = ph;
+          changes.push(mkChange());
+        }
+      }
+    }
+
+    function buildFormulaTargets(names) {
+      if (session.formulaCount === 0) return [];
+      const formulaTargets = [];
+      for (const shName of names) {
+        const refs = session.formulaRefs.get(shName);
+        if (!refs) continue;
+        const shPrefix = shName + "!";
+        for (const ref of refs) formulaTargets.push({ sheet: shName, cell: ref, key: shPrefix + ref });
+      }
+      return formulaTargets;
+    }
+
     // Brings the mirror up to `sheetsMap`; returns the cells to send and the formula targets.
-    function diffAgainstMirror(sheetsMap, names) {
+    function diffAgainstMirror(sheetsMap, names, options) {
+      const sheetKey = sheetSetKey(names);
+      const fast =
+        options?.trackedDirty === true &&
+        session.tracked &&
+        session.trackedSheetKey === sheetKey &&
+        names.every((shName) => session.sheetRefs.get(shName) === sheetsMap[shName]);
       session.gen += 1;
       const gen = session.gen;
       const changes = [];
-      const formulaTargets = [];
+      if (fast) {
+        for (const [shName, refs] of session.dirty) {
+          if (!names.includes(shName)) continue;
+          const snap = sheetsMap[shName] || {};
+          let mirror = session.raw.get(shName);
+          if (!mirror) {
+            mirror = new Map();
+            session.raw.set(shName, mirror);
+          }
+          let formulaRefs = session.formulaRefs.get(shName);
+          if (!formulaRefs) session.formulaRefs.set(shName, (formulaRefs = new Set()));
+          const beforeCount = formulaRefs.size;
+          for (const ref of refs) visitMirrorCell(shName, snap, ref, mirror, gen, changes, formulaRefs);
+          session.formulaCount += formulaRefs.size - beforeCount;
+        }
+        session.dirty.clear();
+        return { changes, formulaTargets: buildFormulaTargets(names) };
+      }
+      const sheetRefs = new Map();
+      const formulaRefs = new Map();
+      let formulaCount = 0;
       for (const shName of names) {
         const snap = sheetsMap[shName] || {};
         let mirror = session.raw.get(shName);
@@ -220,41 +319,28 @@
           mirror = new Map();
           session.raw.set(shName, mirror);
         }
-        const shPrefix = shName + "!";
-        for (const ref of Object.keys(snap)) {
-          const entry = snap[ref];
-          if (!entry || !isInputEntry(entry)) continue;
-          if (isFormulaStr(entry.formula || "")) {
-            formulaTargets.push({ sheet: shName, cell: ref, key: shPrefix + ref });
-          }
-          if (!entry.formula && !entry.value) continue;
-          const raw = entry.formula ? entry.formula : entry.t === "s" ? String(entry.value) : normalizeFormattedNumericCell(entry.value);
-          const t = entry.formula ? "" : (host.__CONSORSOFFICE_SHEET_CELL_TYPE__?.wireTag(raw, entry.t) || "");
-          const ph = !entry.formula && entry.ph?.b === entry.value ? (entry.ph.r || "") : "";
-          const known = mirror.get(ref);
-          const mkChange = () => ({ sheet: shName, cell: ref, value: raw, ...(t ? { t } : {}), ...(ph ? { ph } : {}) });
-          if (known === undefined) {
-            mirror.set(ref, { raw, t, ph, gen });
-            changes.push(mkChange());
-          } else {
-            known.gen = gen;
-            if (known.raw !== raw || known.t !== t || (known.ph || "") !== ph) {
-              known.raw = raw; known.t = t; known.ph = ph;
-              changes.push(mkChange());
-            }
-          }
-        }
+        const refs = new Set();
+        for (const ref of Object.keys(snap)) visitMirrorCell(shName, snap, ref, mirror, gen, changes, refs);
         for (const [ref, known] of mirror) {
           if (known.gen !== gen) {
             mirror.delete(ref);
             changes.push({ sheet: shName, cell: ref, value: "" });
           }
         }
+        sheetRefs.set(shName, sheetsMap[shName]);
+        formulaRefs.set(shName, refs);
+        formulaCount += refs.size;
       }
-      return { changes, formulaTargets };
+      session.sheetRefs = sheetRefs;
+      session.formulaRefs = formulaRefs;
+      session.formulaCount = formulaCount;
+      session.trackedSheetKey = sheetKey;
+      session.tracked = true;
+      session.dirty = new Map();
+      return { changes, formulaTargets: buildFormulaTargets(names) };
     }
 
-    async function syncSessionOnce(sheetsMap) {
+    async function syncSessionOnce(sheetsMap, options) {
       const names = orderedSheetNames(sheetsMap);
       const sheetKey = sheetSetKey(names);
       if (session.id === null || session.sheetKey !== sheetKey) {
@@ -263,7 +349,7 @@
       await syncNames(sheetsMap);
       const mergeChanged = await syncMerges(names, sheetsMap);
       const metaChanged = await hiddenRows.syncMeta(names, sheetsMap);
-      const { changes, formulaTargets } = diffAgainstMirror(sheetsMap, names);
+      const { changes, formulaTargets } = diffAgainstMirror(sheetsMap, names, options);
       let at = 0;
       let last = null;
       do {
@@ -322,6 +408,7 @@
       for (const c of Array.isArray(answer.changed) ? answer.changed : []) {
         if (spillApi.setValue(sheetsMap?.[c.sheet], c.cell, c.value, c.link === true)) changed = true;
       }
+      if (changed) resetTracking();
       return changed;
     }
 
@@ -445,6 +532,7 @@
         for (const [idx, val] of answer.textRewrites || []) calcSites[idx][0].calculatedColumns[calcSites[idx][1]] = val;
         if (answer.names && namesApi) namesApi.replaceAll(answer.names);
         layoutApi.setTableColumn(r.sheet, r.table, r.index, r.to);
+        resetTracking();
         changed = true;
       }
       return changed;
@@ -567,6 +655,7 @@
       }
       // The engine rebuilt its session without rules; the next sync sends them again.
       session.rules = new Map();
+      resetTracking();
     }
 
     // Sends `request` as the session action `action` after the session holds `sheetsMap`; `done` folds
@@ -642,13 +731,13 @@
     // One retry after a reset covers an expired or evicted session. `null` sends the caller to the
     // stateless command: after two failures, and at once for a sheet set the engine refused for
     // size (the engine already dropped that session, so reopening it would only repeat the load).
-    async function syncSession(sheetsMap) {
+    async function syncSession(sheetsMap, options) {
       return runSessionExclusive(async () => {
         const names = orderedSheetNames(sheetsMap);
         if (session.refusedKey !== null && session.refusedKey === sheetSetKey(names)) return null;
         for (let attempt = 0; attempt < 2; attempt += 1) {
           try {
-            return await syncSessionOnce(sheetsMap);
+            return await syncSessionOnce(sheetsMap, options);
           } catch (err) {
             if (err?.refused === true) {
               resetSession();
@@ -788,10 +877,23 @@
       return { sheets, extraValue, circular: rpcRes?.circular === true };
     }
 
-    async function evaluateLiveFormulaTargets(sheetsMap, defaultSheet) {
+    function dirtyRefsHaveFormula(sheetsMap) {
+      for (const [shName, refs] of session.dirty) {
+        const snap = sheetsMap[shName];
+        if (!snap) continue;
+        for (const ref of refs) {
+          if (isFormulaStr(snap[ref]?.formula || "")) return true;
+        }
+      }
+      return false;
+    }
+
+    async function evaluateLiveFormulaTargets(sheetsMap, defaultSheet, options) {
       if (session.enabled) {
-        if (!sheetMapHasAnyFormula(sheetsMap) && !rulesInPlay()) return null;
-        const viaSession = await syncSession(sheetsMap);
+        const fast = options?.trackedDirty === true && session.tracked;
+        const hasFormula = fast ? session.formulaCount > 0 || dirtyRefsHaveFormula(sheetsMap) : sheetMapHasAnyFormula(sheetsMap);
+        if (!hasFormula && !rulesInPlay()) return null;
+        const viaSession = await syncSession(sheetsMap, options);
         if (viaSession) {
           return {
             rpcRes: { circular: viaSession.circular, timedOut: viaSession.timedOut, pending: viaSession.pending },
@@ -896,6 +998,8 @@
         session.id !== null &&
         session.sheetKey.split("\u0000").some((name) => (session.pivots.get(name) ?? "[]") !== JSON.stringify(spillApi?.pivotPayload(name, host.__CONSORSOFFICE_SHEET_LAYOUT__) ?? [])),
       enableSheetSessions,
+      markCellsDirty,
+      markCellsUntracked,
       scrubSheetStoreMap,
     };
   }

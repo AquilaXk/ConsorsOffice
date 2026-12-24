@@ -191,7 +191,7 @@
       if (bound) return;
       bound = true;
       document.getElementById("sheet-viewport")?.addEventListener("scroll", render);
-      layoutApi?.onChange(() => refresh());
+      layoutApi?.onChange?.(["merges", "hiddenRows", "hiddenCols", "filter", "tables", "outline", "rowHeights", "defaultRowHeight", "freeze"], () => refresh());
     }
 
     // One click: the first on a cell shows the direct links, each next one on the same cell and direction follows one step more.

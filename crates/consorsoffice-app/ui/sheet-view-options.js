@@ -112,7 +112,7 @@
       }
     }
 
-    layoutApi?.onChange?.(() => {
+    layoutApi?.onChange?.(["page"], () => {
       const sheet = getActiveSheetName();
       if ((viewState?.viewMode ? viewState.viewMode(sheet) : "normal") === "pageLayout") {
         syncPageLayoutBar(sheet, true);

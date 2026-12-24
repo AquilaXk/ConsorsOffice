@@ -207,7 +207,7 @@
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) lazy.onHydrate(DIALOG, bindDialog, document);
       else bindDialog();
-      layoutApi.onChange(syncLayer);
+      layoutApi.onChange(["background"], syncLayer);
     }
 
     const actions = {

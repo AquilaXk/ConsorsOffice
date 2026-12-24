@@ -350,7 +350,7 @@
       const pane = $("pane-sheet");
       pane?.addEventListener("focusin", sync);
       pane?.addEventListener("click", sync);
-      layoutApi.onChange(sync);
+      layoutApi.onChange(["sparklines", "hiddenRows", "hiddenCols", "outline", "filter", "tables", "merges"], sync);
       return true;
     }
 

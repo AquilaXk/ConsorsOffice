@@ -647,7 +647,7 @@
       if (lazy?.onHydrate) lazy.onHydrate("sheet-slicer-dialog", bindDialog, document);
       else bindDialog();
       filter.onChange(syncLayer);
-      layoutApi.onChange(syncLayer);
+      layoutApi.onChange(["tables", "pivots", "merges", "hiddenRows", "hiddenCols", "filter", "outline", "rowHeights", "defaultRowHeight", "freeze", "hidden"], syncLayer);
     }
 
     const api = { openInsert, openDialogForPivot, syncLayer, ensureBound };

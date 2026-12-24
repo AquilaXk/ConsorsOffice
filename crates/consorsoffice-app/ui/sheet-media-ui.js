@@ -510,7 +510,7 @@
       }
     }
 
-    function syncLayer() {
+    function syncLayer(patch = null) {
       const layer = $("sheet-image-layer");
       if (!layer) return;
       if ((getActiveModule && getActiveModule() !== "SHEET") || $("pane-sheet")?.hidden) {
@@ -527,8 +527,39 @@
         return;
       }
       if (selectedImageId && !images.some((im) => im.id === selectedImageId)) selectedImageId = null;
-      layer.replaceChildren(...images.map((img) => renderCard(sheet, img)));
+      if (patch && !patch.all && patch.topics.length === 1 && patch.topics[0] === "images") {
+        const byId = new Map();
+        for (const card of Array.from(layer.children)) {
+          const id = card.dataset?.imageId;
+          if (id && !byId.has(id)) byId.set(id, card);
+        }
+        const cards = images.map((img) => {
+          const signature = JSON.stringify(img);
+          const existing = byId.get(img.id);
+          if (existing && existing.__eoSignature === signature) {
+            byId.delete(img.id);
+            return existing;
+          }
+          const card = renderCard(sheet, img);
+          card.__eoSignature = signature;
+          return card;
+        });
+        let same = images.length === cards.length && layer.children.length === cards.length;
+        for (let i = 0; same && i < cards.length; i += 1) if (layer.children[i] !== cards[i]) same = false;
+        if (!same) layer.replaceChildren(...cards);
+      } else {
+        layer.replaceChildren(...images.map((img) => {
+          const card = renderCard(sheet, img);
+          card.__eoSignature = JSON.stringify(img);
+          return card;
+        }));
+      }
       layer.hidden = false;
+    }
+
+    function onLayoutChange(patch) {
+      if (patch && !patch.all && !Object.hasOwn(patch.sheets, getActiveSheetName())) return;
+      syncLayer(patch);
     }
 
     function ensureBound() {
@@ -581,7 +612,7 @@
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) lazy.onHydrate("sheet-image-dialog", bindDialog, document);
       else bindDialog();
-      layoutApi.onChange(syncLayer);
+      layoutApi.onChange(["images", "objectArrange", "merges", "hiddenRows", "hiddenCols", "filter", "tables", "outline", "rowHeights", "defaultRowHeight", "freeze", "hidden"], onLayoutChange);
     }
 
     const actions = {

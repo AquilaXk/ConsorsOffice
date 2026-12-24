@@ -131,6 +131,8 @@
     async function recalcAfterCellEdit(td, editSheet, keepFocus, updateFocusedDisplay) {
       await recalculateActiveSheetFormulas({
         editedRef: isFormulaStr(td.dataset.formula || "") ? td.dataset.cell : null,
+        snapshotSheet: editSheet,
+        snapshotRefs: [td.dataset.cell],
         updateFocusedDisplay,
       });
       if (keepFocus && document.activeElement === td && !sheetCellFocusState.get(td)?.userEdited) {
@@ -187,7 +189,7 @@
         return Promise.resolve(false);
       }
       if (!isFormulaStr(td.dataset.formula || "")) grid.setDisplayValue(td, nextValue);
-      sheetDataStore[editSheet] = snapshotDomSheetCells();
+      sheetDataStore[editSheet] = snapshotDomSheetCells({ refs: [td.dataset.cell] });
       if (edited) autoLink(editSheet, td.dataset.cell, true);
       grid.syncRowFit?.();
       return trackSheetAsyncWork(recalcAfterCellEdit(td, editSheet, keepFocus, updateFocusedDisplay));

@@ -784,7 +784,7 @@
       document.addEventListener("keydown", onGlobalKeydown);
       host.addEventListener?.("blur", cancelBand);
       getSelectPane()?.bind();
-      layoutApi.onChange(() => {
+      layoutApi.onChange(["charts", "images", "shapes", "objectArrange"], () => {
         reconcileSelection(getActiveSheetName());
         if (selectPane?.isOpen()) selectPane.render();
       });

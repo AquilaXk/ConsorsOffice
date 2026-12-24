@@ -288,7 +288,7 @@
           state.pending?.(false);
         });
       });
-      layoutApi.onChange(refreshMenu);
+      layoutApi.onChange(["protect"], refreshMenu);
       guard.onWorkbookChange(refreshMenu);
       refreshMenu();
     }

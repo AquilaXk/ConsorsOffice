@@ -32,6 +32,24 @@
 
   const bySheet = Object.create(null), listeners = [];
   let version = 0;
+  // Listeners may name the layout topics they watch (`onChange([topics], fn)`) and receive a patch of the
+  // changed fields; a bare `onChange(fn)` keeps watching every topic.
+  const normalizeTopics = (selector) => {
+    if (typeof selector === "function") return null;
+    const list = (Array.isArray(selector) ? selector : [selector]).filter((t) => typeof t === "string" && t);
+    return list.includes("*") || list.includes("all") ? null : new Set(list);
+  };
+  function onChange(selector, maybeFn) {
+    const fn = typeof selector === "function" ? selector : maybeFn;
+    if (typeof fn !== "function") return () => {};
+    const topics = typeof selector === "function" ? null : normalizeTopics(selector);
+    const record = { fn, topics };
+    listeners.push(record);
+    return () => {
+      const at = listeners.indexOf(record);
+      if (at >= 0) listeners.splice(at, 1);
+    };
+  }
 
   function blank() {
     return { merges: [], hiddenRows: [], hiddenCols: [], rowHeights: new Map(), defaultRowHeight: null, defaultColWidth: null, defaultColPx: null, filter: null, freeze: null, tabColor: null, hidden: false, veryHidden: false, outline: null, page: null, protect: null, unlockedRows: [], unlockedCols: [], tables: [], charts: [], pivots: [], images: [], shapes: [], objectArrange: null, notes: [], sparklines: null, whatIf: null, background: null, ignoredErrors: [], noteMap: null, index: null, rows: null };
@@ -43,9 +61,31 @@
     return !l || (!l.merges.length && !l.hiddenRows.length && !l.hiddenCols.length && !l.rowHeights.size && l.defaultRowHeight === null && !l.defaultColWidth && !l.filter && !l.freeze && !l.tabColor && !l.hidden && !l.veryHidden && !l.outline && !l.page && !l.protect && !l.unlockedRows.length && !l.unlockedCols.length && !l.tables.length && !l.charts.length && !l.pivots.length && !l.images.length && !l.shapes.length && !l.objectArrange && !l.notes.length && !l.sparklines && !l.whatIf && !l.background && !l.ignoredErrors?.length);
   }
 
-  function touch() {
+  function touch(topics, detail = {}) {
     version += 1;
-    listeners.forEach((fn) => fn());
+    const all = detail.all === true;
+    const list = all ? ["*"] : [...new Set((Array.isArray(topics) ? topics : [topics]).filter(Boolean))];
+    const sheet = detail.sheet || "";
+    const patch = { version, all, topics: list, sheets: {}, changes: [] };
+    if (sheet) patch.sheets[sheet] = list.slice();
+    if (!all) {
+      if (Array.isArray(detail.changes)) {
+        patch.changes.push(...detail.changes);
+        for (const ch of detail.changes) {
+          if (!ch?.sheet) continue;
+          const fields = patch.sheets[ch.sheet] || (patch.sheets[ch.sheet] = []);
+          if (ch.topic && !fields.includes(ch.topic)) fields.push(ch.topic);
+        }
+      } else {
+        for (const topic of list) patch.changes.push({ sheet, topic, before: detail.before, after: detail.after });
+      }
+    } else if (sheet) {
+      patch.sheets[sheet] = ["*"];
+    }
+    for (const record of listeners.slice()) {
+      if (record.topics && !all && !list.some((t) => record.topics.has(t))) continue;
+      record.fn(patch);
+    }
   }
 
   // ---- runs -----------------------------------------------------------------------------------
@@ -159,10 +199,11 @@
   // Merges the range; merges it overlaps are replaced (the reference's add-merge rule).
   function addMerge(name, r1, c1, r2, c2) {
     const layout = entry(name);
+    const before = layout.merges;
     layout.merges = layout.merges.filter((m) => !(m.r1 <= r2 && m.r2 >= r1 && m.c1 <= c2 && m.c2 >= c1));
     if ((r2 > r1 || c2 > c1) && layout.merges.length < MAX_MERGES) layout.merges.push({ r1, c1, r2, c2 });
     layout.index = null;
-    touch();
+    touch("merges", { sheet: name, before, after: layout.merges });
   }
 
   // Adds the merges of a pasted block in one pass and one version step. The rectangles do not overlap each other and lie where
@@ -170,21 +211,23 @@
   // merge, and the sheet's bound ends the list.
   function addMerges(name, list) {
     const layout = entry(name);
+    const before = layout.merges.slice();
     for (const m of list) {
       if (layout.merges.length >= MAX_MERGES) break;
       if (m.r2 >= m.r1 && m.c2 >= m.c1 && (m.r2 > m.r1 || m.c2 > m.c1)) layout.merges.push({ r1: m.r1, c1: m.c1, r2: m.r2, c2: m.c2 });
     }
     layout.index = null;
-    touch();
+    touch("merges", { sheet: name, before, after: layout.merges });
   }
 
   // Unmerges every merge that touches the range; returns how many it removed.
   function removeMerges(name, r1, c1, r2, c2) {
     const layout = entry(name);
-    const before = layout.merges.length;
-    layout.merges = layout.merges.filter((m) => !(m.r1 <= r2 && m.r2 >= r1 && m.c1 <= c2 && m.c2 >= c1));
+    const was = layout.merges;
+    const before = was.length;
+    layout.merges = was.filter((m) => !(m.r1 <= r2 && m.r2 >= r1 && m.c1 <= c2 && m.c2 >= c1));
     layout.index = null;
-    if (layout.merges.length !== before) touch();
+    if (layout.merges.length !== before) touch("merges", { sheet: name, before: was, after: layout.merges });
     return before - layout.merges.length;
   }
 
@@ -192,9 +235,10 @@
   function setHidden(name, axis, a, b, hidden) {
     const layout = entry(name);
     const key = axis === "row" ? "hiddenRows" : "hiddenCols";
+    const before = layout[key];
     layout[key] = hidden ? addRun(layout[key], a, b) : removeRun(layout[key], a, b);
     layout.rows = null;
-    touch();
+    touch(key, { sheet: name, before, after: layout[key] });
   }
 
   // ---- the rows the user or the filter hides ------------------------------------------------------
@@ -462,7 +506,7 @@
     }
     for (const name of Object.keys(bySheet)) delete bySheet[name];
     Object.assign(bySheet, nextMap);
-    touch();
+    touch("*", { all: true });
   }
 
   // Replaces one sheet's layout with the JSON the engine answered.
@@ -507,63 +551,86 @@
     if (prevIgnoredErrors?.length && layout.ignoredErrors.length === 0) layout.ignoredErrors = structuredClone(prevIgnoredErrors);
     if (isEmpty(layout)) delete bySheet[name];
     else bySheet[name] = layout;
-    touch();
+    touch("*", { sheet: name, all: true });
   }
 
   const chartsOf = (name) => bySheet[name]?.charts || [];
   function setCharts(name, charts) {
     const next = chartsFromJson(charts);
     const layout = entry(name);
+    const before = layout.charts;
     layout.charts = next;
     if (isEmpty(layout)) delete bySheet[name];
-    touch();
+    touch("charts", { sheet: name, before, after: next });
   }
 
   const imagesOf = (name) => bySheet[name]?.images || [];
   function setImages(name, images) {
     const next = imagesFromJson(images);
     const layout = entry(name);
+    const before = layout.images;
     layout.images = next;
     if (isEmpty(layout)) delete bySheet[name];
-    touch();
+    touch("images", { sheet: name, before, after: next });
   }
 
   const shapesOf = (name) => bySheet[name]?.shapes || [];
   function setShapes(name, shapes) {
     const next = shapesFromJson(shapes);
     const layout = entry(name);
+    const before = layout.shapes;
     layout.shapes = next;
     if (isEmpty(layout)) delete bySheet[name];
-    touch();
+    touch("shapes", { sheet: name, before, after: next });
   }
 
   const objectArrangeOf = (name) => bySheet[name]?.objectArrange || null;
   function setObjectArrange(name, arrange) {
     const next = objectArrangeFromJson(arrange);
     const layout = entry(name);
+    const before = layout.objectArrange;
     layout.objectArrange = next;
     if (isEmpty(layout)) delete bySheet[name];
-    touch();
+    touch("objectArrange", { sheet: name, before, after: next });
   }
 
   function setFloatingObjects(name, patch) {
     const layout = entry(name);
-    if (patch.charts !== undefined) layout.charts = chartsFromJson(patch.charts);
-    if (patch.images !== undefined) layout.images = imagesFromJson(patch.images);
-    if (patch.shapes !== undefined) layout.shapes = shapesFromJson(patch.shapes);
-    if (patch.objectArrange !== undefined) layout.objectArrange = objectArrangeFromJson(patch.objectArrange);
+    const changes = [];
+    const change = (topic, before, after) => changes.push({ sheet: name, topic, before, after });
+    if (patch.charts !== undefined) {
+      const before = layout.charts;
+      layout.charts = chartsFromJson(patch.charts);
+      change("charts", before, layout.charts);
+    }
+    if (patch.images !== undefined) {
+      const before = layout.images;
+      layout.images = imagesFromJson(patch.images);
+      change("images", before, layout.images);
+    }
+    if (patch.shapes !== undefined) {
+      const before = layout.shapes;
+      layout.shapes = shapesFromJson(patch.shapes);
+      change("shapes", before, layout.shapes);
+    }
+    if (patch.objectArrange !== undefined) {
+      const before = layout.objectArrange;
+      layout.objectArrange = objectArrangeFromJson(patch.objectArrange);
+      change("objectArrange", before, layout.objectArrange);
+    }
     if (isEmpty(layout)) delete bySheet[name];
-    touch();
+    touch(changes.map((c) => c.topic), { sheet: name, changes });
   }
 
   const notesOf = (name) => bySheet[name]?.notes || [];
   function setNotes(name, notes) {
     const next = notesFromJson(notes);
     const layout = entry(name);
+    const before = layout.notes;
     layout.notes = next;
     layout.noteMap = null;
     if (isEmpty(layout)) delete bySheet[name];
-    touch();
+    touch("notes", { sheet: name, before, after: next });
   }
 
   function noteAtRef(name, ref) {
@@ -585,9 +652,10 @@
     const model = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
     const next = model ? model.pivotsFromJson(pivots) : structuredClone(pivots || []);
     const layout = entry(name);
+    const before = layout.pivots;
     layout.pivots = next;
     if (isEmpty(layout)) delete bySheet[name];
-    touch();
+    touch("pivots", { sheet: name, before, after: next });
   }
 
   function parseRef1(refText) {
@@ -626,10 +694,11 @@
   // Sets (or with null removes) the sheet's filter.
   function setFilter(name, filter) {
     const layout = entry(name);
+    const before = layout.filter;
     layout.filter = filter;
     layout.rows = null;
     if (isEmpty(layout)) delete bySheet[name];
-    touch();
+    touch("filter", { sheet: name, before, after: filter });
   }
 
   // Sets the rows (1-based runs) the conditions of a table's own filter hide (PD-226).
@@ -640,7 +709,7 @@
     if (runs.length) table.filterHidden = runs.map((r) => [r[0], r[1]]);
     else delete table.filterHidden;
     layout.rows = null;
-    touch();
+    touch(["tables", "filter"], { sheet: name, before: table, after: table });
     return true;
   }
 
@@ -659,7 +728,7 @@
     if (runs?.length) table.filterHidden = runs.map((r) => [r[0], r[1]]);
     else delete table.filterHidden;
     layout.rows = null;
-    touch();
+    touch(["tables", "filter"], { sheet: name, before: table, after: table });
     return true;
   }
 
@@ -687,7 +756,7 @@
     if (table.filter) table.filter = [];
     delete table.filterHidden;
     layout.rows = null;
-    touch();
+    touch(["tables", "filter"], { sheet: name, before: table, after: table });
     return true;
   }
 
@@ -717,10 +786,11 @@
   // Replaces the tables of a sheet (the page's own changes to them: a new table, a new style, a new size); one version step.
   function setTables(name, tables) {
     const layout = entry(name);
+    const before = layout.tables;
     layout.tables = tables;
     layout.rows = null;
     if (isEmpty(layout)) delete bySheet[name];
-    touch();
+    touch("tables", { sheet: name, before, after: tables });
   }
 
   // A header cell holds the text of its name: a formula typed there is fixed as the text of its result, as the
@@ -782,8 +852,9 @@
   function setTableColumn(sheet, table, index, columnName) {
     const t = tablesOf(sheet).find((x) => x.name === table);
     if (!t || index < 0 || index >= t.columns.length || t.columns[index] === columnName) return false;
+    const before = t.columns[index];
     t.columns[index] = columnName;
-    touch();
+    touch("tables", { sheet, before, after: columnName });
     return true;
   }
 
@@ -826,10 +897,11 @@
 
   function setView(name, key, value) {
     const layout = entry(name);
+    const before = layout[key];
     layout[key] = value;
     layout.rows = null;
     if (isEmpty(layout)) delete bySheet[name];
-    touch();
+    touch(key, { sheet: name, before, after: value });
   }
 
   const freezeAxis = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.trunc(Number(v)) : 0);
@@ -962,16 +1034,17 @@
         nextIgnored.push(mapped === item.sqref ? item : { ...item, sqref: mapped });
       }
       if (changed) {
+        const before = layout.ignoredErrors;
         layout.ignoredErrors = nextIgnored;
         if (isEmpty(layout)) delete bySheet[name];
-        touch();
+        touch("ignoredErrors", { sheet: name, before, after: nextIgnored });
       }
     }
     return changed;
   }
 
   host.__CONSORSOFFICE_SHEET_LAYOUT__ = {
-    mapIndex, remapRef, remapSqref, applyEdit, get: (name) => bySheet[name] || null, version: () => version, onChange: (fn) => listeners.push(fn),
+    mapIndex, remapRef, remapSqref, applyEdit, get: (name) => bySheet[name] || null, version: () => version, onChange,
     isEmpty, runContains, runAt, addRun, removeRun, hiddenBefore, hiddenTotal, visibleToIndex,
     mergeAt, mergesIn, addMerge, addMerges, removeMerges, setHidden, rowHidden, rowsHiddenBefore, rowsHiddenTotal, rowAtVisible,
     tablesOf, tablesIn, tableBox, setTables, settleTableHeaders, tableColumnRenames, resetTableHeaders, tableNamed, tableAt, setTableColumn, copiedTables,

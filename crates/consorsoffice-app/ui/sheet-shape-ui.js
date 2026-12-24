@@ -614,7 +614,7 @@
       }
     }
 
-    function syncLayer() {
+    function syncLayer(patch = null) {
       ensureBound();
       const layer = $("sheet-shape-layer");
       if (!layer) return;
@@ -625,15 +625,47 @@
       const sheet = getActiveSheetName();
       const arr = arrangeApi();
       const shapes = layoutApi.shapesOf(sheet).filter((s) => !(arr ? arr.isHidden(sheet, s.id) : s.hidden));
-      layer.textContent = "";
       if (shapes.length === 0) {
+        layer.textContent = "";
         selectedShapeId = null;
         layer.hidden = true;
         return;
       }
       if (selectedShapeId && !shapes.some((s) => s.id === selectedShapeId)) selectedShapeId = null;
+      if (patch && !patch.all && patch.topics.length === 1 && patch.topics[0] === "shapes") {
+        const byId = new Map();
+        for (const card of Array.from(layer.children)) {
+          const id = card.dataset?.shapeId;
+          if (id && !byId.has(id)) byId.set(id, card);
+        }
+        const cards = shapes.map((shape, idx) => {
+          const signature = JSON.stringify(shape);
+          const existing = byId.get(shape.id);
+          if (existing && existing.__eoSignature === signature) {
+            byId.delete(shape.id);
+            return existing;
+          }
+          const card = buildShapeCard(sheet, shape, idx);
+          card.__eoSignature = signature;
+          return card;
+        });
+        let same = shapes.length === cards.length && layer.children.length === cards.length;
+        for (let i = 0; same && i < cards.length; i += 1) if (layer.children[i] !== cards[i]) same = false;
+        if (!same) layer.replaceChildren(...cards);
+      } else {
+        layer.textContent = "";
+        shapes.forEach((sh, i) => {
+          const card = buildShapeCard(sheet, sh, i);
+          card.__eoSignature = JSON.stringify(sh);
+          layer.appendChild(card);
+        });
+      }
       layer.hidden = false;
-      shapes.forEach((sh, i) => layer.appendChild(buildShapeCard(sheet, sh, i)));
+    }
+
+    function onLayoutChange(patch) {
+      if (patch && !patch.all && !Object.hasOwn(patch.sheets, getActiveSheetName())) return;
+      syncLayer(patch);
     }
 
     function ensureBound() {
@@ -664,7 +696,7 @@
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) lazy.onHydrate("sheet-shape-dialog", bindDialog, document);
       else bindDialog();
-      layoutApi.onChange(syncLayer);
+      layoutApi.onChange(["shapes", "objectArrange", "merges", "hiddenRows", "hiddenCols", "filter", "tables", "outline", "rowHeights", "defaultRowHeight", "freeze", "hidden"], onLayoutChange);
     }
 
     const actions = {

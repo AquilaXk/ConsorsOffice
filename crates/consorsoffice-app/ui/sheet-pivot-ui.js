@@ -657,7 +657,7 @@
         pane?.addEventListener("keydown", (ev) => host.__CONSORSOFFICE_SHEET_PIVOT__?._handleAltF5?.(ev));
         pane?.addEventListener("focusin", () => host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.());
         pane?.addEventListener("click", () => host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.());
-        layoutApi?.onChange(() => host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.());
+        layoutApi?.onChange(["pivots", "tables", "filter", "hiddenRows", "outline", "merges"], () => host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.());
       }
       if (!windowKeyBound && typeof host.addEventListener === "function") {
         windowKeyBound = true;

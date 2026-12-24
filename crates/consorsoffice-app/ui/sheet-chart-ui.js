@@ -568,7 +568,7 @@
       }
     }
 
-    function syncLayer() {
+    function syncLayer(patch = null) {
       // The sparklines in the cells follow the data as the charts do (PD-406).
       host.__CONSORSOFFICE_SHEET_SPARK__?.repaintView();
       const layer = $("sheet-chart-layer");
@@ -586,15 +586,55 @@
         layer.hidden = true;
         return;
       }
-      const cards = charts.map((chart) => renderCard(sheet, chart));
-      layer.replaceChildren(...cards);
-      layer.hidden = false;
+      if (patch && !patch.all && patch.topics.length === 1 && patch.topics[0] === "charts") {
+        const cards = reconcileCards(layer, charts, "chartId", (chart) => renderCard(sheet, chart));
+        let same = charts.length === cards.length && layer.children.length === cards.length;
+        for (let i = 0; same && i < cards.length; i += 1) if (layer.children[i] !== cards[i]) same = false;
+        if (!same) layer.replaceChildren(...cards);
+        layer.hidden = false;
+      } else {
+        const cards = charts.map((chart) => {
+          const card = renderCard(sheet, chart);
+          card.__eoSignature = JSON.stringify(chart);
+          return card;
+        });
+        layer.replaceChildren(...cards);
+        layer.hidden = false;
+      }
       // The grid is there once a chart is: the cards follow its scroll.
       if (!scrollBound) {
         const viewport = $("sheet-viewport");
         viewport?.addEventListener("scroll", syncScrollPositions);
         scrollBound = Boolean(viewport);
       }
+    }
+
+    // Keeps the cards of unchanged chart objects and builds new ones only for the objects that changed.
+    function reconcileCards(layer, items, keyAttr, render) {
+      const byId = new Map();
+      for (const card of Array.from(layer.children)) {
+        const id = card.dataset?.[keyAttr];
+        if (id && !byId.has(id)) byId.set(id, card);
+      }
+      return items.map((item) => {
+        const signature = JSON.stringify(item);
+        const existing = byId.get(item.id);
+        if (existing && existing.__eoSignature === signature) {
+          byId.delete(item.id);
+          return existing;
+        }
+        const card = render(item);
+        card.__eoSignature = signature;
+        return card;
+      });
+    }
+
+    function onLayoutChange(patch) {
+      if (patch && !patch.all && !Object.hasOwn(patch.sheets, getActiveSheetName())) {
+        host.__CONSORSOFFICE_SHEET_SPARK__?.repaintView();
+        return;
+      }
+      syncLayer(patch);
     }
 
     function ensureBound() {
@@ -624,7 +664,7 @@
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) lazy.onHydrate("sheet-chart-dialog", bindDialog, document);
       else bindDialog();
-      layoutApi.onChange(syncLayer);
+      layoutApi.onChange(["charts", "objectArrange", "merges", "hiddenRows", "hiddenCols", "filter", "tables", "outline", "rowHeights", "defaultRowHeight", "freeze", "hidden"], onLayoutChange);
     }
 
     ensureBound();

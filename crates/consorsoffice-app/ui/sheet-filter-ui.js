@@ -849,7 +849,7 @@
       if (lazy?.onHydrate) lazy.onHydrate("sheet-filter-dialog", bindDialog, document);
       else bindDialog();
       filter.onChange(refreshMenu);
-      layoutApi.onChange(refreshMenu);
+      layoutApi.onChange(["filter", "tables"], refreshMenu);
       refreshMenu();
     }
 

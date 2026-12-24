@@ -290,9 +290,14 @@
       }
     }
 
-    function syncLayer() {
-      syncCellIndicators();
-      refreshMenu();
+    function syncLayer(patch = null) {
+      const notesOnly = Boolean(patch && !patch.all && patch.topics.includes("notes"));
+      if (!patch || patch.all || notesOnly) {
+        syncCellIndicators();
+        refreshMenu();
+      } else if (patch.topics.includes("outline") || patch.topics.includes("tables")) {
+        refreshMenu();
+      }
       const layer = $("sheet-note-layer");
       if (!layer) return;
       if ((getActiveModule && getActiveModule() !== "SHEET") || $("pane-sheet")?.hidden) {
@@ -307,15 +312,49 @@
         return;
       }
       const focusRef = focusedGridRef();
-      const cards = [];
-      for (const note of notes) {
-        if (note.visible || note.ref === hoveredRef || note.ref === focusRef) {
+      const visible = notes.filter((note) => note.visible || note.ref === hoveredRef || note.ref === focusRef);
+      if (notesOnly) {
+        const byRef = new Map();
+        for (const card of Array.from(layer.children)) {
+          const ref = card.dataset?.noteRef;
+          if (ref && !byRef.has(ref)) byRef.set(ref, card);
+        }
+        const cards = [];
+        for (const note of visible) {
+          const signature = JSON.stringify(note);
+          const existing = byRef.get(note.ref);
+          if (existing && existing.__eoSignature === signature) {
+            byRef.delete(note.ref);
+            cards.push(existing);
+            continue;
+          }
           const card = renderNoteCard(note);
-          if (card) cards.push(card);
+          if (card) {
+            card.__eoSignature = signature;
+            cards.push(card);
+          }
+        }
+        let same = cards.length === layer.children.length;
+        for (let i = 0; same && i < cards.length; i += 1) if (layer.children[i] !== cards[i]) same = false;
+        if (!same) layer.replaceChildren(...cards);
+        layer.hidden = cards.length === 0;
+        return;
+      }
+      const cards = [];
+      for (const note of visible) {
+        const card = renderNoteCard(note);
+        if (card) {
+          card.__eoSignature = JSON.stringify(note);
+          cards.push(card);
         }
       }
       layer.replaceChildren(...cards);
       layer.hidden = cards.length === 0;
+    }
+
+    function onLayoutChange(patch) {
+      if (patch && !patch.all && !Object.hasOwn(patch.sheets, getActiveSheetName())) return;
+      syncLayer(patch);
     }
 
     function handleShiftF2(ev) {
@@ -373,7 +412,7 @@
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) lazy.onHydrate("sheet-note-dialog", bindDialog, document);
       else bindDialog();
-      layoutApi.onChange(syncLayer);
+      layoutApi.onChange(["notes", "merges", "hiddenRows", "hiddenCols", "filter", "tables", "outline", "rowHeights", "defaultRowHeight", "freeze", "hidden"], onLayoutChange);
     }
 
     const actions = {

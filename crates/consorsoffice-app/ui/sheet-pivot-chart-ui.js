@@ -462,7 +462,7 @@
           }
         });
       });
-      layoutApi.onChange(syncLinkedCharts);
+      layoutApi.onChange(["charts", "pivots"], syncLinkedCharts);
     }
 
     const actions = {

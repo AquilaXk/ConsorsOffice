@@ -704,7 +704,7 @@
         pick: setTotalsFunction,
       });
       totalsMenu.bind();
-      layoutApi.onChange(sync);
+      layoutApi.onChange(["tables", "pivots", "filter", "hiddenRows", "hiddenCols", "outline", "protect"], sync);
       host.__CONSORSOFFICE_SHEET_TABLE_BAR__ = { sync, expandAfter, fillCalculated, afterCellInput, growth };
     }
 

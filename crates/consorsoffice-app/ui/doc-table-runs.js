@@ -278,8 +278,31 @@
     return cellParasNeedSave(paragraphs) ? paragraphs : null;
   }
 
+  // UTF-8 byte length without a TextEncoder buffer; a lone surrogate counts as three bytes like TextEncoder.
+  function utf8ByteLength(str) {
+    let bytes = 0;
+    for (let i = 0; i < str.length; i += 1) {
+      const code = str.charCodeAt(i);
+      if (code < 0x80) {
+        bytes += 1;
+      } else if (code < 0x800) {
+        bytes += 2;
+      } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+        const trail = str.charCodeAt(i + 1);
+        if (trail >= 0xdc00 && trail <= 0xdfff) {
+          bytes += 4;
+          i += 1;
+        } else {
+          bytes += 3;
+        }
+      } else {
+        bytes += 3;
+      }
+    }
+    return bytes;
+  }
+
   function paragraphsToTextAndLinks(paragraphs) {
-    const enc = new (host.TextEncoder || TextEncoder)();
     let text = "";
     let bytePos = 0;
     const links = [];
@@ -291,7 +314,7 @@
       for (const run of paragraphs[pIdx].runs || []) {
         const rt = String(run?.text || "");
         if (!rt) continue;
-        const bLen = enc.encode(rt).length;
+        const bLen = utf8ByteLength(rt);
         const start = bytePos;
         const end = start + bLen;
         if (run.link) {
@@ -320,7 +343,6 @@
   function applyCellLinksToParagraphs(paragraphs, cellLinks) {
     if (!Array.isArray(cellLinks) || cellLinks.length === 0) return paragraphs;
     if (paragraphs.some((p) => Array.isArray(p.runs) && p.runs.some((r) => r.link))) return paragraphs;
-    const enc = new (host.TextEncoder || TextEncoder)();
     let bytePos = 0;
     return paragraphs.map((p, pIdx) => {
       if (pIdx > 0) bytePos += 1;
@@ -332,7 +354,7 @@
         const charStarts = new Array(chars.length + 1);
         charStarts[0] = bytePos;
         for (let i = 0; i < chars.length; i += 1) {
-          charStarts[i + 1] = charStarts[i] + enc.encode(chars[i]).length;
+          charStarts[i + 1] = charStarts[i] + utf8ByteLength(chars[i]);
         }
         const runEnd = charStarts[chars.length];
         let segStart = 0;

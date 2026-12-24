@@ -83,6 +83,113 @@ test("copilot-text utf8ByteLength matches TextEncoder for ASCII, CJK, surrogate 
   }
 });
 
+test("sheet-layout-objects trimUtf8 cuts multi-byte text at code-point boundaries without TextEncoder", () => {
+  const OriginalTextEncoder = globalThis.TextEncoder;
+  const referenceEncoder = new OriginalTextEncoder();
+  let constructed = 0;
+  let encoded = 0;
+  class CountingEncoder extends OriginalTextEncoder {
+    constructor() {
+      super();
+      constructed += 1;
+    }
+    encode(input) {
+      encoded += 1;
+      return super.encode(input);
+    }
+  }
+  globalThis.TextEncoder = CountingEncoder;
+  try {
+    const env = {};
+    loadUiModule(ui("sheet-layout-objects.js"), env);
+    const { trimUtf8 } = env.__CONSORSOFFICE_SHEET_LAYOUT_OBJECTS__;
+    const referenceTrim = (str, maxBytes) => {
+      const s = String(str ?? "");
+      if (s.length * 3 <= maxBytes) return s;
+      if (referenceEncoder.encode(s).length <= maxBytes) return s;
+      let out = "";
+      let used = 0;
+      for (const ch of s) {
+        const b = referenceEncoder.encode(ch).length;
+        if (used + b > maxBytes) break;
+        out += ch;
+        used += b;
+      }
+      return out;
+    };
+    const sample = "한글😀가".repeat(50);
+    for (const limit of [0, 2, 3, 4, 5, 6, 7, 10, 99, 649, 650, 651]) {
+      assert.equal(trimUtf8(sample, limit), referenceTrim(sample, limit), `limit ${limit}`);
+    }
+    assert.equal(trimUtf8("😀😀", 3), "");
+    assert.equal(trimUtf8("😀😀", 4), "😀");
+    assert.equal(trimUtf8("가\uD800나", 5), "가");
+    assert.equal(trimUtf8(sample, 1024), sample);
+    for (let i = 0; i < 20; i += 1) trimUtf8(sample, 7);
+    assert.equal(constructed, 0, "trimUtf8 creates no TextEncoder");
+    assert.equal(encoded, 0, "trimUtf8 allocates no TextEncoder buffers");
+  } finally {
+    globalThis.TextEncoder = OriginalTextEncoder;
+  }
+});
+
+test("doc-table-runs measures UTF-8 offsets without TextEncoder construction or buffers", () => {
+  const OriginalTextEncoder = globalThis.TextEncoder;
+  let constructed = 0;
+  let encoded = 0;
+  class CountingEncoder extends OriginalTextEncoder {
+    constructor() {
+      super();
+      constructed += 1;
+    }
+    encode(input) {
+      encoded += 1;
+      return super.encode(input);
+    }
+  }
+  globalThis.TextEncoder = CountingEncoder;
+  try {
+    const env = {};
+    loadUiModule(ui("doc-table-runs.js"), env);
+    const api = env.__CONSORSOFFICE_DOC_TABLE_RUNS__;
+    const helpers = {
+      isSkippedElement: () => false,
+      styleFormat: () => ({ bold: true, link: "https://example.test/a" }),
+      normalizeAlign: (v) => v || null,
+      parseLineSpacing: () => null,
+      applyFmtFields: (run, fmt) => ({ ...run, ...fmt }),
+      sameFormat: (a, b) => Boolean(a && b && a.bold === b.bold && a.link === b.link),
+      textSpec: (v) => ({ tag: "text", text: v }),
+      elSpec: (tag, children, style) => ({ tag, children: children || [], style: style || {} }),
+      runSpecs: (runs) => runs.map((r) => ({ tag: "text", text: r.text, link: r.link || null })),
+      imageSpec: (item) => item,
+      cellInlineSpecs: (text) => [{ tag: "text", text }],
+    };
+    const cell = {
+      nodeType: 1,
+      tagName: "TD",
+      style: {},
+      dataset: {},
+      childNodes: [{ nodeType: 1, tagName: "P", style: {}, dataset: {}, childNodes: [{ nodeType: 3, nodeValue: "가😀b" }] }],
+    };
+    const entry = { paragraphs: [{ runs: [{ text: "가😀b" }] }] };
+    for (let i = 0; i < 20; i += 1) {
+      const save = api.readCellSaveEntry(cell, helpers, null);
+      assert.equal(save.text, "가😀b");
+      assert.deepEqual(save.links, [{ start: 0, end: 8, url: "https://example.test/a" }]);
+      const spec = api.buildCellChildrenSpecs("가😀b", [{ start: 0, end: 7, url: "u" }], entry, [], helpers);
+      assert.deepEqual(spec.children, [
+        { tag: "text", text: "가😀", link: "u" },
+        { tag: "text", text: "b", link: null },
+      ]);
+    }
+    assert.equal(constructed, 0, "cell runs reuse no per-call TextEncoder");
+    assert.equal(encoded, 0, "cell run offsets allocate no TextEncoder buffers");
+  } finally {
+    globalThis.TextEncoder = OriginalTextEncoder;
+  }
+});
+
 test("copilot mentions take the smallest coordinates in code-unit order without sorting all 10k cells", () => {
   const env = {};
   loadUiModule(ui("sheet-refs.js"), env);

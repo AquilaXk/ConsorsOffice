@@ -10,8 +10,30 @@
   const MAX_SHAPES_WORKBOOK = 256;
   const MAX_SHAPE_TEXT_BYTES = 8192;
   const MAX_SHAPE_OMML_BYTES = 32768;
-  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
-  const utf8ByteLength = (text) => (UTF8_ENCODER ? UTF8_ENCODER.encode(String(text)).length : String(text).length * 3);
+  // UTF-8 byte length without a TextEncoder buffer; a lone surrogate counts as three bytes like TextEncoder.
+  function utf8ByteLength(text) {
+    const s = String(text);
+    let bytes = 0;
+    for (let i = 0; i < s.length; i += 1) {
+      const code = s.charCodeAt(i);
+      if (code < 0x80) {
+        bytes += 1;
+      } else if (code < 0x800) {
+        bytes += 2;
+      } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < s.length) {
+        const trail = s.charCodeAt(i + 1);
+        if (trail >= 0xdc00 && trail <= 0xdfff) {
+          bytes += 4;
+          i += 1;
+        } else {
+          bytes += 3;
+        }
+      } else {
+        bytes += 3;
+      }
+    }
+    return bytes;
+  }
   const MAX_OBJECT_ARRANGE_ENTRIES = 256;
   const MAX_OBJECT_GROUPS_PER_SHEET = 64;
   const MAX_OBJECT_GROUP_MEMBERS = 64;
@@ -62,7 +84,7 @@
     let out = "";
     let used = 0;
     for (const ch of s) {
-      const b = enc.encode(ch).length;
+      const b = utf8ByteLength(ch);
       if (used + b > maxBytes) break;
       out += ch;
       used += b;

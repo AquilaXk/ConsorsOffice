@@ -21,6 +21,7 @@
   "test-ci-select-scope.mjs": 1,
   "test-command-history.mjs": 1,
   "test-commit-messages.mjs": 1,
+  "test-conflict-recovery-doc-pd711.mjs": 1,
   "test-copilot-bridge-controls.mjs": 1,
   "test-copilot-cursor-continuity.mjs": 1,
   "test-copilot-cursor-pd268.mjs": 26,

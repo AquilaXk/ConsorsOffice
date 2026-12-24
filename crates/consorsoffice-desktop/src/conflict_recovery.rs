@@ -346,6 +346,116 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn missing_original_archives_local_edits_without_recreating_original() {
+        let dir = scratch("missing-copy");
+        let original = dir.join("삭제됨.hwp");
+        fs::write(&original, b"v1-opened").unwrap();
+        let opened_fp = Fingerprint::of(&original).unwrap();
+        fs::remove_file(&original).unwrap();
+
+        let mut saw_state = None;
+        let outcome = save_in_place_with_conflict_recovery(
+            &original,
+            &opened_fp,
+            b"unsynced-local-edits",
+            None,
+            |state| {
+                saw_state = Some(state);
+                ConflictAction::SaveConflictCopy
+            },
+        )
+        .unwrap();
+
+        assert_eq!(saw_state, Some(DiskState::Missing));
+        let InPlaceConflictResult::ConflictSaved {
+            recovery_path,
+            written,
+        } = outcome
+        else {
+            panic!("expected ConflictSaved, got {outcome:?}");
+        };
+        assert_eq!(written.bytes, b"unsynced-local-edits".len());
+        assert!(!original.exists(), "missing original must not be recreated");
+        assert_ne!(recovery_path, original);
+        assert_eq!(fs::read(&recovery_path).unwrap(), b"unsynced-local-edits");
+        let name = recovery_path.file_name().unwrap().to_string_lossy();
+        assert!(name.starts_with("삭제됨 (충돌 복구 "), "{name}");
+        assert!(name.ends_with(".hwp"), "{name}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn overwrite_churn_limit_archives_local_edits_instead_of_overwriting() {
+        let dir = scratch("churn-copy");
+        let original = dir.join("계속변경.hwpx");
+        fs::write(&original, b"v1-opened").unwrap();
+        let opened_fp = Fingerprint::of(&original).unwrap();
+        fs::write(&original, b"external-0").unwrap();
+
+        let mut asked = 0;
+        let outcome = save_in_place_with_conflict_recovery(
+            &original,
+            &opened_fp,
+            b"unsynced-local-edits",
+            None,
+            |_state| {
+                asked += 1;
+                fs::write(&original, format!("external-{asked}").as_bytes()).unwrap();
+                ConflictAction::Overwrite
+            },
+        )
+        .unwrap();
+
+        assert_eq!(asked, 3, "matches MAX_CONFIRMATIONS re-asks");
+        assert_eq!(fs::read(&original).unwrap(), b"external-3");
+        let InPlaceConflictResult::ConflictSaved {
+            recovery_path,
+            written,
+        } = outcome
+        else {
+            panic!("expected ConflictSaved, got {outcome:?}");
+        };
+        assert_eq!(written.bytes, b"unsynced-local-edits".len());
+        assert_ne!(recovery_path, original);
+        assert_eq!(fs::read(&recovery_path).unwrap(), b"unsynced-local-edits");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn conflict_file_name_sanitizes_unsafe_stem_and_defaults_bad_extension() {
+        assert_eq!(
+            build_conflict_file_name(Path::new("/tmp/a/b:c*d?.docx"), "20261224-120000", 1),
+            "bcd (충돌 복구 20261224-120000).docx"
+        );
+        assert_eq!(
+            build_conflict_file_name(Path::new("CON.verylongext"), "stamp", 1),
+            "문서 (충돌 복구 stamp).docx"
+        );
+        assert_eq!(
+            build_conflict_file_name(Path::new("보고서.HWP"), "stamp", 2),
+            "보고서 (충돌 복구 stamp-2).HWP"
+        );
+    }
+
+    #[test]
+    fn fallback_directory_refuses_writes_past_its_file_limit() {
+        let dir = scratch("fallback-limit");
+        let app_data = dir.join("app-data");
+        let fallback = app_data.join(FALLBACK_DIR_NAME);
+        fs::create_dir_all(&fallback).unwrap();
+        for index in 0..MAX_FALLBACK_CONFLICT_FILES {
+            fs::write(fallback.join(format!("old-{index}.docx")), b"old").unwrap();
+        }
+        let original = dir.join("deleted-folder").join("보고서.docx");
+
+        let err = write_conflict_copy_at(&original, b"local", Some(&app_data), 1_709_210_096)
+            .unwrap_err();
+        assert!(err.to_string().contains("보고서.docx"), "{err}");
+        assert!(!original.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[cfg(unix)]
     #[test]
     fn refuses_symlink_parent_directory_and_falls_back_safely() {

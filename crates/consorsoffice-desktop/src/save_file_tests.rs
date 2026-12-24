@@ -573,6 +573,24 @@ fn outcomes_serialize_for_the_webview() {
             "no directory leaks: {json}"
         );
     }
+    let conflict = serde_json::to_string(&SaveOutcome::conflict_saved(
+        Path::new("/home/me/docs/보고서 (충돌 복구 20261224-120000).docx"),
+        7,
+    ))
+    .unwrap();
+    assert_eq!(
+        conflict,
+        r#"{"status":"conflict_saved","name":"보고서 (충돌 복구 20261224-120000).docx","bytes":7}"#
+    );
+    let nested_conflict = serde_json::to_string(&SaveOutcome::conflict_saved(
+        Path::new("C:/Users/me/계약서 (충돌 복구 20261224-120000).hwp"),
+        9,
+    ))
+    .unwrap();
+    assert_eq!(
+        nested_conflict,
+        r#"{"status":"conflict_saved","name":"계약서 (충돌 복구 20261224-120000).hwp","bytes":9}"#
+    );
 }
 
 #[cfg(windows)]

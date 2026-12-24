@@ -29,6 +29,12 @@
   let selectedFunction = "";
   let bound = false;
 
+  function cleanRecentName(item) {
+    if (typeof item !== "string") return "";
+    const name = item.trim().toUpperCase();
+    return name.length <= 64 && FUNCTION_NAME_RE.test(name) ? name : "";
+  }
+
   function readRecent() {
     try {
       const storage = host.localStorage;
@@ -37,8 +43,8 @@
       if (!Array.isArray(raw)) return [];
       const out = [];
       for (const item of raw.slice(0, MAX_RECENT)) {
-        const name = String(item || "").toUpperCase();
-        if (FUNCTION_NAME_RE.test(name) && !out.includes(name)) out.push(name);
+        const name = cleanRecentName(item);
+        if (name && !out.includes(name)) out.push(name);
       }
       return out;
     } catch {
@@ -47,7 +53,9 @@
   }
 
   function writeRecent(name) {
-    const next = [name, ...readRecent().filter((item) => item !== name)].slice(0, MAX_RECENT);
+    const clean = cleanRecentName(name);
+    if (!clean) return readRecent();
+    const next = [clean, ...readRecent().filter((item) => item !== clean)].slice(0, MAX_RECENT);
     try {
       host.localStorage?.setItem(RECENT_KEY, JSON.stringify(next));
     } catch {

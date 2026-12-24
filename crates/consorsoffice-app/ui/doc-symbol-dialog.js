@@ -42,6 +42,8 @@
   const GRID_COLS = 16;
   const RECENT_KEY = "consorsoffice.symbol-recent";
   const RECENT_MAX = 10;
+  const RECENT_CHAR_MAX = 8;
+  const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 
   function createDocSymbolDialog(deps) {
     const {
@@ -144,14 +146,27 @@
       updatePreview();
     }
 
+    function cleanRecentSymbol(item) {
+      if (typeof item !== "string" || !item || item.length > RECENT_CHAR_MAX * 2 || CONTROL_CHARS.test(item)) return "";
+      return [...item].length <= RECENT_CHAR_MAX ? item : "";
+    }
+
     function loadRecentSymbols() {
       try {
         const raw = host.localStorage?.getItem?.(RECENT_KEY);
         if (!raw) return recentSymbols;
         const parsed = JSON.parse(raw);
-        recentSymbols = Array.isArray(parsed)
-          ? parsed.filter((item) => typeof item === "string" && item.length > 0).slice(0, RECENT_MAX)
-          : [];
+        if (!Array.isArray(parsed)) {
+          recentSymbols = [];
+          return recentSymbols;
+        }
+        const out = [];
+        for (const item of parsed) {
+          const glyph = cleanRecentSymbol(item);
+          if (glyph && !out.includes(glyph)) out.push(glyph);
+          if (out.length >= RECENT_MAX) break;
+        }
+        recentSymbols = out;
       } catch {
         recentSymbols = [];
       }
@@ -159,8 +174,9 @@
     }
 
     function rememberSymbol(ch) {
-      if (!ch) return;
-      const next = [ch, ...recentSymbols.filter((item) => item !== ch)].slice(0, RECENT_MAX);
+      const glyph = cleanRecentSymbol(ch);
+      if (!glyph) return;
+      const next = [glyph, ...recentSymbols.filter((item) => item !== glyph)].slice(0, RECENT_MAX);
       recentSymbols = next;
       try {
         host.localStorage?.setItem?.(RECENT_KEY, JSON.stringify(next));

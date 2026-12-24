@@ -41,16 +41,18 @@
   let options = { ...DEFAULTS };
 
   function clampInt(v, lo, hi, fallback) {
-    if (typeof v === "boolean" || v === null || v === undefined || (typeof v === "string" && !v.trim())) {
+    if ((typeof v !== "number" && typeof v !== "string") || (typeof v === "string" && !v.trim())) {
       return fallback;
     }
-    const n = Number(v);
+    const n = Number(typeof v === "string" ? v.trim() : v);
     return Number.isInteger(n) && n >= lo && n <= hi ? n : fallback;
   }
 
   function cleanStr(v, maxLen, fallback) {
-    const s = String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, maxLen);
-    return s || fallback;
+    if (typeof v !== "string") return fallback;
+    const s = v.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+    if (!s || [...s].length > maxLen) return fallback;
+    return s;
   }
 
   function load() {
@@ -58,7 +60,7 @@
       const storage = host.localStorage;
       const stored = storage?.getItem(STORAGE_KEY);
       const raw = JSON.parse(stored ?? "null");
-      if (!raw || typeof raw !== "object") {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
         options = { ...DEFAULTS };
         return;
       }

@@ -585,5 +585,6 @@
   "test-workflow-runner-contract-pd808.mjs": 1,
   "test-vite-config-contract.mjs": 1,
   "test-paragraph-list-contract.mjs": 2,
-  "test-page-number-contract.mjs": 1
+  "test-page-number-contract.mjs": 1,
+  "test-settings-preferences-contract.mjs": 1
 }

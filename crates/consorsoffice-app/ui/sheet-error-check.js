@@ -40,12 +40,12 @@
   let sessionRules = { ...DEFAULT_RULES };
 
   function cleanRules(raw) {
-    if (!raw || typeof raw !== "object") return { ...DEFAULT_RULES };
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...DEFAULT_RULES };
     return {
-      evalError: raw.evalError !== false,
-      inconsistent: raw.inconsistent !== false,
-      numberAsText: raw.numberAsText !== false,
-      omittedAdjacent: raw.omittedAdjacent !== false,
+      evalError: typeof raw.evalError === "boolean" ? raw.evalError : DEFAULT_RULES.evalError,
+      inconsistent: typeof raw.inconsistent === "boolean" ? raw.inconsistent : DEFAULT_RULES.inconsistent,
+      numberAsText: typeof raw.numberAsText === "boolean" ? raw.numberAsText : DEFAULT_RULES.numberAsText,
+      omittedAdjacent: typeof raw.omittedAdjacent === "boolean" ? raw.omittedAdjacent : DEFAULT_RULES.omittedAdjacent,
     };
   }
 
@@ -54,7 +54,7 @@
       const storage = host.localStorage;
       const stored = storage?.getItem?.(RULES_STORAGE_KEY);
       const raw = JSON.parse(stored ?? "null");
-      if (raw && typeof raw === "object") {
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) {
         sessionRules = cleanRules(raw);
         return sessionRules;
       }

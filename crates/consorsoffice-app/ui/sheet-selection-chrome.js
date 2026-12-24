@@ -30,7 +30,9 @@
       if (!raw) return new Set(ALL_AGG_IDS);
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return new Set(ALL_AGG_IDS);
-      return new Set(parsed.filter((id) => ALL_AGG_IDS.includes(id)));
+      const valid = parsed.filter((id) => typeof id === "string" && ALL_AGG_IDS.includes(id));
+      if (parsed.length > 0 && valid.length === 0) return new Set(ALL_AGG_IDS);
+      return new Set(valid);
     } catch {
       return new Set(ALL_AGG_IDS);
     }

@@ -39,20 +39,21 @@
   });
 
   function inRangeInt(val, min, max, fallback) {
-    if (typeof val === "boolean" || val === "" || val === null || val === undefined) return fallback;
+    if ((typeof val !== "number" && typeof val !== "string") || (typeof val === "string" && !val.trim())) return fallback;
     const raw = typeof val === "string" ? val.trim() : val;
-    if (raw === "") return fallback;
     const n = Number(raw);
     return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
   }
 
   function cleanText(raw, maxLen) {
     if (typeof raw !== "string") return "";
-    return [...raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim()].slice(0, maxLen).join("");
+    const cleaned = raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+    const chars = [...cleaned];
+    return chars.length > maxLen ? "" : chars.join("");
   }
 
   function normalizeSheetOptions(raw) {
-    const src = raw && typeof raw === "object" ? raw : {};
+    const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     return {
       defaultFontSizePt: inRangeInt(src.defaultFontSizePt, 1, 409, SHEET_DEFAULTS.defaultFontSizePt),
       newSheetCount: inRangeInt(src.newSheetCount, 1, 16, SHEET_DEFAULTS.newSheetCount),
@@ -68,7 +69,7 @@
   }
 
   function normalizeSlideOptions(raw) {
-    const src = raw && typeof raw === "object" ? raw : {};
+    const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     return {
       userName: cleanText(src.userName, 64),
       userInitials: cleanText(src.userInitials, 16),

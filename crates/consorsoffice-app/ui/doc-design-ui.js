@@ -121,14 +121,46 @@
 
   let sessionDefaultTheme = null;
 
+  function cleanThemeText(raw, maxLen, fallback) {
+    if (raw === undefined || raw === null) return fallback;
+    if (typeof raw !== "string") return null;
+    const text = raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+    if (!text) return fallback;
+    return [...text].length > maxLen ? null : text;
+  }
+
+  function sanitizeStoredTheme(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (!Array.isArray(raw.colors) || raw.colors.length !== 12) return null;
+    const colors = [];
+    for (const color of raw.colors) {
+      if (typeof color !== "string") return null;
+      const hex = color.trim().replace(/^#/, "").toUpperCase();
+      if (!/^[0-9A-F]{6}$/.test(hex)) return null;
+      colors.push(hex);
+    }
+    const name = cleanThemeText(raw.name, 128, "사용자 지정 테마");
+    const majorFont = cleanThemeText(raw.majorFont, 128, "맑은 고딕");
+    const minorFont = cleanThemeText(raw.minorFont, 128, majorFont || "맑은 고딕");
+    if (name === null || majorFont === null || minorFont === null) return null;
+    return {
+      name,
+      colors,
+      majorFont,
+      minorFont,
+      styleSet: STYLE_SETS.some((item) => item.id === raw.styleSet) ? raw.styleSet : "default",
+      paraSpacing: PARA_SPACINGS.some((item) => item.id === raw.paraSpacing) ? raw.paraSpacing : "open",
+      effect: EFFECTS.some((item) => item.id === raw.effect) ? raw.effect : "office",
+    };
+  }
+
   function loadDefaultTheme() {
     try {
       const storage = host.localStorage;
       const stored = storage?.getItem(STORAGE_KEY);
       const raw = JSON.parse(stored ?? "null");
-      if (raw && typeof raw === "object" && Array.isArray(raw.colors) && raw.colors.length === 12) {
-        return raw;
-      }
+      const theme = sanitizeStoredTheme(raw);
+      if (theme) return theme;
     } catch {
       // Blocked storage falls back to session memory.
     }
@@ -136,9 +168,11 @@
   }
 
   function saveDefaultTheme(docTheme) {
-    sessionDefaultTheme = docTheme;
+    const clean = sanitizeStoredTheme(docTheme);
+    if (!clean) return false;
+    sessionDefaultTheme = clean;
     try {
-      host.localStorage?.setItem(STORAGE_KEY, JSON.stringify(docTheme));
+      host.localStorage?.setItem(STORAGE_KEY, JSON.stringify(clean));
       return true;
     } catch {
       return false;

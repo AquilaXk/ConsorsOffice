@@ -777,7 +777,12 @@
       const links = host.__CONSORSOFFICE_SHEET_LINK__?.payloadOf(store) ?? [];
       if (links.length > 0) sheet.links = links;
       const rules = rulesBySheet?.[name];
-      if (rules && ((rules.cf || []).length > 0 || (rules.dv || []).length > 0)) sheet.rules = rules;
+      if (rules && typeof rules === "object" && !Array.isArray(rules)) {
+        const ruleObjects = (list) => (Array.isArray(list) ? list.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule)).slice(0, 256) : []);
+        const cf = ruleObjects(rules.cf);
+        const dv = ruleObjects(rules.dv);
+        if (cf.length > 0 || dv.length > 0) sheet.rules = { ...rules, cf, dv };
+      }
       // Merged ranges and hidden rows and columns (PD-194): `merges`, `hiddenRows`, `hiddenCols`.
       Object.assign(sheet, layoutBySheet?.[name]);
       if (Array.isArray(sheet.images) && sheet.images.length > 0) {

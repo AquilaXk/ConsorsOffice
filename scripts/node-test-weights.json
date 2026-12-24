@@ -448,6 +448,7 @@
   "test-webui-sheet-formula-point.mjs": 177,
   "test-webui-sheet-formula-shift.mjs": 23,
   "test-webui-sheet-getpivotdata.mjs": 57,
+  "test-webui-sheet-goto-special-contract.mjs": 22,
   "test-webui-sheet-goto.mjs": 22,
   "test-webui-sheet-hidden-rows.mjs": 27,
   "test-webui-sheet-identical-pd516.mjs": 60,

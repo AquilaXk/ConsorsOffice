@@ -927,6 +927,7 @@
       openDataValidationDialog: () => rulesUi.openDataValidationDialog(),
       hideDataValidationWidgets: () => rulesUi?.hideArrow(),
       syncDataValidationWidgets: () => rulesUi?.syncArrow(),
+      onLeaveSheetModule: () => structure?.onLeaveModule?.(),
       openHyperlinkDialog: structure.openHyperlink,
       openPivotDialog: () => rulesUi.openPivotDialog(),
       openChartDialog: (id, type) => chartUi?.openChartDialog(id, type),

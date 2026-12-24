@@ -45,7 +45,8 @@
         const entry = map[refsApi.refOf(row, col)];
         return Boolean(entry) && (Boolean(entry.formula) || String(entry.value ?? "") !== "");
       };
-      return special.regionAround({ maxRows: grid.MAX_ROWS, maxCols: grid.MAX_COLS, isFilled: filled }, at.ar, at.ac);
+      return special.regionAround({ maxRows: grid.MAX_ROWS, maxCols: grid.MAX_COLS, isFilled: filled }, at.ar, at.ac)
+        ?? { r1: at.ar, c1: at.ac, r2: at.ar, c2: at.ac };
     }
 
     const cellsOfRow = (map, row, region) => {

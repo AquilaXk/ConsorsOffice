@@ -7,6 +7,8 @@
   // and painted onto the cells the grid materializes.
 
   const MAX_COLS = 16384;
+  const MAX_RULES_PER_SHEET = 256;
+  const MAX_RANGES_PER_RULE = 32;
   // The rows of a packed cell are 20 bits of its first word (the top bit says a border follows).
   const ROW_MASK = 0xfffff;
 
@@ -150,12 +152,13 @@
     const out = [];
     for (const part of String(text || "").split(/\s+/)) {
       if (!part) continue;
-      const ends = part.split(":");
-      if (ends.length > 2) return null;
-      const [a, b = a] = ends;
+      const cells = part.split(":");
+      if (cells.length > 2) return null;
+      const [a, b = a] = cells;
       const p = parseCell(a);
       const q = parseCell(b);
       if (!p || !q) return null;
+      if (out.length >= MAX_RANGES_PER_RULE) return null;
       out.push({
         row0: Math.min(p.row, q.row),
         col0: Math.min(p.col, q.col),
@@ -384,8 +387,8 @@
     const isRuleObject = (rule) => rule !== null && typeof rule === "object" && !Array.isArray(rule);
     // File and snapshot input can carry a missing or malformed list: keep only the rule objects, never crash a paint or payload.
     const normalizeSet = (r) => ({
-      cf: Array.isArray(r?.cf) ? r.cf.filter(isRuleObject) : [],
-      dv: Array.isArray(r?.dv) ? r.dv.filter(isRuleObject) : [],
+      cf: Array.isArray(r?.cf) ? r.cf.filter(isRuleObject).slice(0, MAX_RULES_PER_SHEET) : [],
+      dv: Array.isArray(r?.dv) ? r.dv.filter(isRuleObject).slice(0, MAX_RULES_PER_SHEET) : [],
     });
     const isEmpty = (r) => !isRuleObject(r) || (normalizeSet(r).cf.length === 0 && normalizeSet(r).dv.length === 0);
 
@@ -450,7 +453,8 @@
       const hadAny = hasAny();
       rules.clear();
       clearFx();
-      for (const [sheet, r] of Object.entries(bySheet || {})) {
+      const sets = bySheet && typeof bySheet === "object" && !Array.isArray(bySheet) ? bySheet : {};
+      for (const [sheet, r] of Object.entries(sets)) {
         if (!isEmpty(r)) rules.set(sheet, normalizeSet(r));
       }
       const boxes = refreshBoxes();

@@ -292,7 +292,7 @@
         const entry = map[refsApi.refOf(row, col)];
         return Boolean(entry) && (Boolean(entry.formula) || String(entry.value ?? "") !== "");
       };
-      return special.regionAround({ maxRows: grid.MAX_ROWS, maxCols: grid.MAX_COLS, isFilled: filled }, rg.r1, rg.c1);
+      return special.regionAround({ maxRows: grid.MAX_ROWS, maxCols: grid.MAX_COLS, isFilled: filled }, rg.r1, rg.c1) ?? rg;
     }
 
     function syncTarget() {

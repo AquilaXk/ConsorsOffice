@@ -41,8 +41,18 @@
           kit.closeDialog(id);
           resolve(value);
         }
+        let busy = false;
         const press = async () => {
-          const answer = await onOk();
+          if (busy || settled) return;
+          busy = true;
+          let answer = false;
+          try {
+            answer = await onOk();
+          } catch {
+            answer = false;
+          } finally {
+            busy = false;
+          }
           if (answer === true) finish(true);
         };
         const cancel = () => finish(false);
@@ -56,11 +66,38 @@
 
     // ---- the reference ------------------------------------------------------------------------------------
 
+    // Splits a reference list at commas outside quoted sheet names (`'Sales, 2024'!A1`).
+    function splitRefs(text) {
+      const parts = [];
+      let current = "";
+      let quoted = false;
+      for (let i = 0; i < text.length; i += 1) {
+        const ch = text[i];
+        if (ch === "'") {
+          if (quoted && text[i + 1] === "'") {
+            current += "''";
+            i += 1;
+          } else {
+            quoted = !quoted;
+            current += ch;
+          }
+        } else if (ch === "," && !quoted) {
+          parts.push(current.trim());
+          current = "";
+        } else current += ch;
+      }
+      if (quoted) return null;
+      parts.push(current.trim());
+      return parts;
+    }
+
     // The ranges a reference text names, on one sheet: `{ sheet, ranges }` or `{ error }`.
     function resolve(text) {
+      if (typeof text !== "string") return { error: "badRef" };
       const sheet = getActiveSheetName();
-      const parts = String(text ?? "").split(",").map((part) => part.trim()).filter(Boolean);
-      if (parts.length === 0) return { error: "badRef" };
+      const parts = splitRefs(text);
+      if (!parts || parts.length === 0 || parts.some((part) => part === "")) return { error: "badRef" };
+      if (parts.length > special.MAX_RANGES) return { error: "ranges" };
       let target = null;
       const ranges = [];
       for (const part of parts) {
@@ -72,14 +109,14 @@
         target = target ?? onSheet;
         ranges.push({ r1: at.r1, c1: at.c1, r2: at.r2, c2: at.c2 });
       }
-      if (ranges.length > special.MAX_RANGES) return { error: "ranges" };
-      const targetKey = Object.keys(sheetDataStore).find((name) => names.fold(name) === names.fold(target));
+      const targetKey = Object.keys(sheetDataStore || {}).find((name) => names.fold(name) === names.fold(target));
       if (targetKey && layoutApi?.hiddenOf?.(targetKey) === true) return { error: "hidden" };
       return { sheet: target, ranges };
     }
 
     async function select(sheet, ranges) {
-      const key = Object.keys(sheetDataStore).find((name) => names.fold(name) === names.fold(sheet));
+      if (!Array.isArray(ranges) || ranges.length === 0) return false;
+      const key = Object.keys(sheetDataStore || {}).find((name) => names.fold(name) === names.fold(sheet));
       if (!key) return false;
       if (layoutApi?.hiddenOf?.(key) === true) return false;
       if (key !== getActiveSheetName()) await switchSheet(key);
@@ -168,25 +205,50 @@
     // What the 이동 옵션 search reads from the sheet.
     function specialView() {
       const sheet = getActiveSheetName();
-      const map = sheetDataStore[sheet] || {};
-      const extent = getExtent();
+      const storeKey = Object.keys(sheetDataStore || {}).find((name) => names.fold(name) === names.fold(sheet));
+      const rawMap = storeKey ? sheetDataStore[storeKey] : null;
+      const map = rawMap && typeof rawMap === "object" && !Array.isArray(rawMap) ? rawMap : {};
+      const extent = getExtent() || {};
       const at = (row, col) => map[refsApi.refOf(row, col)];
       const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
       const rulesApi = host.__CONSORSOFFICE_SHEET_RULES__;
       const parse = (ref) => refsApi.parseRef(ref);
+      const ruleList = (kind) => {
+        if (!rulesApi || typeof rulesApi.get !== "function") return [];
+        const sheetRules = rulesApi.get(sheet);
+        const list = kind === "condFmt" ? sheetRules?.cf : sheetRules?.dv;
+        return Array.isArray(list) ? list.slice(0, 256) : [];
+      };
       const parseRuleBoxes = (kind) => {
         if (!rulesApi) return [];
-        const list = kind === "condFmt" ? rulesApi.get(sheet)?.cf || [] : rulesApi.get(sheet)?.dv || [];
         const out = [];
-        for (const rule of list) {
-          const raw = rule?.ranges;
+        for (const rule of ruleList(kind)) {
+          if (!rule || typeof rule !== "object" || Array.isArray(rule)) continue;
+          const raw = typeof rule.r === "string" ? rule.r : rule.ranges;
           const boxes = typeof raw === "string" ? rulesApi.parseRanges?.(raw) || [] : Array.isArray(raw) ? raw : [];
+          if (!Array.isArray(boxes) || boxes.length > 32) continue;
           for (const b of boxes) {
-            if (Array.isArray(b) && b.length >= 4) out.push({ r1: b[0] + 1, c1: b[1] + 1, r2: b[2] + 1, c2: b[3] + 1 });
-            else if (b && Number.isInteger(b.row0)) out.push({ r1: b.row0 + 1, c1: b.col0 + 1, r2: b.row1 + 1, c2: b.col1 + 1 });
+            let box = null;
+            if (Array.isArray(b) && b.length >= 4) {
+              const nums = b.slice(0, 4);
+              if (nums.every((n) => Number.isInteger(n) && n >= 0)) box = { r1: nums[0] + 1, c1: nums[1] + 1, r2: nums[2] + 1, c2: nums[3] + 1 };
+            } else if (b && typeof b === "object" && !Array.isArray(b)
+              && [b.row0, b.col0, b.row1, b.col1].every((n) => Number.isInteger(n) && n >= 0)) {
+              box = { r1: b.row0 + 1, c1: b.col0 + 1, r2: b.row1 + 1, c2: b.col1 + 1 };
+            }
+            if (!box || box.r1 > box.r2 || box.c1 > box.c2 || box.r2 > grid.MAX_ROWS || box.c2 > grid.MAX_COLS) continue;
+            out.push(box);
           }
         }
         return out;
+      };
+      const listLength = (fn) => {
+        try {
+          const list = fn?.();
+          return Array.isArray(list) ? list.length : 0;
+        } catch {
+          return 0;
+        }
       };
       return {
         sheetName: sheet,
@@ -195,7 +257,7 @@
         usedRows: extent.dataRows,
         usedCols: extent.dataCols,
         entryAt: at,
-        objectCount: () => (layoutApi.chartsOf?.(sheet)?.length || 0) + (layoutApi.imagesOf?.(sheet)?.length || 0) + (layoutApi.shapesOf?.(sheet)?.length || 0),
+        objectCount: () => listLength(() => layoutApi.chartsOf?.(sheet)) + listLength(() => layoutApi.imagesOf?.(sheet)) + listLength(() => layoutApi.shapesOf?.(sheet)),
         ruleBoxes: parseRuleBoxes,
         allLevels: kit.checked?.("sheet-special-all-levels") === true,
         forEachEntry(visit) {
@@ -205,7 +267,10 @@
           }
         },
         forEachNote(visit) {
-          for (const note of layoutApi.notesOf(sheet)) {
+          const notes = layoutApi.notesOf?.(sheet);
+          if (!Array.isArray(notes)) return;
+          for (const note of notes) {
+            if (!note || typeof note !== "object" || typeof note.ref !== "string") continue;
             const p = parse(note.ref);
             if (p) visit(p.row, p.col);
           }
@@ -214,11 +279,11 @@
           const entry = at(row, col);
           return Boolean(entry) && (Boolean(entry.formula) || (entry.value !== undefined && entry.value !== null && entry.value !== ""));
         },
-        hasNote: (row, col) => Boolean(layoutApi.noteAtRef(sheet, refsApi.refOf(row, col))),
+        hasNote: (row, col) => Boolean(layoutApi.noteAtRef?.(sheet, refsApi.refOf(row, col))),
         rowHidden: (row) => grid.rowHidden(row),
         colHidden: (col) => grid.colHidden(col),
         arrayAt: (row, col) => spill?.areaOf((ref) => map[ref], refsApi.refOf(row, col)) ?? null,
-        inferTag: host.__CONSORSOFFICE_SHEET_CELL_TYPE__.inferTag,
+        inferTag: host.__CONSORSOFFICE_SHEET_CELL_TYPE__?.inferTag,
       };
     }
 
@@ -306,6 +371,14 @@
       return select(getActiveSheetName(), found.ranges);
     }
 
+    // A sheet or module change closes the dialogs of this window, so a search cannot read the next sheet.
+    function closeDialogs() {
+      for (const id of ["sheet-special-dialog", "sheet-goto-dialog"]) {
+        const dialog = $(id);
+        if (dialog?.open) kit.closeDialog(id);
+      }
+    }
+
     return {
       actions: {
         goto: openGotoWithOptions,
@@ -318,6 +391,9 @@
       },
       resolve,
       selectSpecialDirect,
+      onSheetSwitch: closeDialogs,
+      onLeaveModule: closeDialogs,
+      closeDialogs,
     };
   }
 

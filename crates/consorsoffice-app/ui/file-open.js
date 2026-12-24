@@ -140,7 +140,12 @@
       rowCounts[sheet.name] = Math.max(12, maxRow);
       const widths = columnWidthMap(sheet.columns);
       if (Object.keys(widths).length > 0) columnWidths[sheet.name] = widths;
-      if ((sheet.rules?.cf || []).length > 0 || (sheet.rules?.dv || []).length > 0) rulesBySheet[sheet.name] = sheet.rules;
+      const ruleObjects = (list) => (Array.isArray(list) ? list.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule)).slice(0, 256) : []);
+      if (sheet.rules && typeof sheet.rules === "object" && !Array.isArray(sheet.rules)) {
+        const cf = ruleObjects(sheet.rules.cf);
+        const dv = ruleObjects(sheet.rules.dv);
+        if (cf.length > 0 || dv.length > 0) rulesBySheet[sheet.name] = { ...sheet.rules, cf, dv };
+      }
       if (LAYOUT_KEYS.some((key) => sheet[key]?.length || (sheet[key] && !Array.isArray(sheet[key])))) {
         layoutBySheet[sheet.name] = Object.fromEntries(LAYOUT_KEYS.map((key) => [key, sheet[key]]));
       }

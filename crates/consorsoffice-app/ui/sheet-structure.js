@@ -998,6 +998,8 @@
       syncLayers,
       refreshTrace: () => traceUi?.refresh?.(),
       onCellsEvaluated: (options) => dataTableUi?.autoRecalculate?.(options)?.catch?.(() => false),
+      onSheetSwitch: () => gotoUi?.onSheetSwitch?.(),
+      onLeaveModule: () => gotoUi?.onLeaveModule?.(),
       openHyperlink: () => linkUi.open(),
       autoLink,
       expandAfter: tableUi.expandAfter,

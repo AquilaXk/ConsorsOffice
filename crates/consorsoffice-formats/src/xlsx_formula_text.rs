@@ -6,6 +6,8 @@
 //! Both directions scan the text; neither parses it, and quoted text and quoted sheet names pass
 //! untouched.
 
+use std::borrow::Cow;
+
 /// Functions a file spells `_xlfn._xlws.NAME` ([MS-XLSX] 2.2.2 `worksheet-only-function-list`).
 const WORKSHEET_ONLY: [&str; 3] = ["FILTER", "PY", "SORT"];
 
@@ -200,11 +202,11 @@ use super::xlsx_eta_funcs::{
 };
 
 #[derive(Clone, PartialEq, Debug)]
-pub(crate) enum Tok {
+pub(crate) enum Tok<'a> {
     /// A word: a function, a name, a cell address, a number.
-    Word(String),
+    Word(Cow<'a, str>),
     /// Quoted text or a quoted sheet name, with its quotes.
-    Quoted(String),
+    Quoted(&'a str),
     Punct(char),
 }
 
@@ -218,7 +220,7 @@ fn is_word_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'$')
 }
 
-fn tokenize(text: &str) -> Vec<Tok> {
+fn tokenize(text: &str) -> Vec<Tok<'_>> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -232,7 +234,7 @@ fn tokenize(text: &str) -> Vec<Tok> {
                 .is_some_and(|&c| matches!(c, b'@' | b'#' | b'['));
             if named || opens {
                 if let Some(end) = crate::structured_ref::group_end(text, i) {
-                    out.push(Tok::Quoted(text[i..end].to_string()));
+                    out.push(Tok::Quoted(&text[i..end]));
                     i = end;
                     continue;
                 }
@@ -251,7 +253,7 @@ fn tokenize(text: &str) -> Vec<Tok> {
                 j += 1;
             }
             let end = (j + 1).min(bytes.len());
-            out.push(Tok::Quoted(text[i..end].to_string()));
+            out.push(Tok::Quoted(&text[i..end]));
             i = end;
         } else if b.is_ascii() {
             if is_word_byte(b) {
@@ -270,7 +272,7 @@ fn tokenize(text: &str) -> Vec<Tok> {
                     }
                     j += char_bytes;
                 }
-                out.push(Tok::Word(text[i..j].to_string()));
+                out.push(Tok::Word(Cow::Borrowed(&text[i..j])));
                 i = j;
             } else {
                 out.push(Tok::Punct(b as char));
@@ -290,7 +292,7 @@ fn tokenize(text: &str) -> Vec<Tok> {
                     }
                 }
                 j += char_bytes;
-                out.push(Tok::Word(text[i..j].to_string()));
+                out.push(Tok::Word(Cow::Borrowed(&text[i..j])));
                 i = j;
             } else {
                 out.push(Tok::Punct(ch));
@@ -301,11 +303,12 @@ fn tokenize(text: &str) -> Vec<Tok> {
     out
 }
 
-fn join(tokens: &[Tok]) -> String {
+fn join(tokens: &[Tok<'_>]) -> String {
     let mut out = String::new();
     for token in tokens {
         match token {
-            Tok::Word(s) | Tok::Quoted(s) => out.push_str(s),
+            Tok::Word(s) => out.push_str(s),
+            Tok::Quoted(s) => out.push_str(s),
             Tok::Punct(c) => out.push(*c),
         }
     }
@@ -357,17 +360,17 @@ pub fn to_file_formula(text: &str) -> String {
             out.push_str(&upper);
         } else if called
             && FUTURE.binary_search(&upper.as_str()).is_ok()
-            && !variables.contains(&upper)
+            && !variables.contains(upper.as_str())
         {
             out.push_str("_xlfn.");
             out.push_str(&upper);
-        } else if !qualified && variables.contains(&upper) {
+        } else if !qualified && variables.contains(upper.as_str()) {
             out.push_str("_xlpm.");
             out.push_str(word);
         } else if eta_mask[i]
             && !called
             && !qualified
-            && !variables.contains(&upper)
+            && !variables.contains(upper.as_str())
             && is_builtin_eta_function(&upper)
         {
             out.push_str("_xleta.");
@@ -397,22 +400,27 @@ pub fn from_file_formula(text: &str) -> String {
     {
         return text.to_string();
     }
-    let mut tokens: Vec<Tok> = Vec::new();
+    let mut tokens: Vec<Tok<'_>> = Vec::new();
     for token in tokenize(text) {
         let Tok::Word(word) = token else {
             tokens.push(token);
             continue;
         };
-        if let Some(rest) = word.strip_prefix("_xlop.") {
+        if word.starts_with("_xlop.") {
             // An optional `LAMBDA` parameter is written `[x]` on the page.
+            let rest = word["_xlop.".len()..].to_string();
             tokens.extend([
                 Tok::Punct('['),
-                Tok::Word(rest.to_string()),
+                Tok::Word(Cow::Owned(rest)),
                 Tok::Punct(']'),
             ]);
             continue;
         }
-        tokens.push(Tok::Word(strip_file_prefixes(&word).to_string()));
+        let word = match word {
+            Cow::Borrowed(word) => Cow::Borrowed(strip_file_prefixes(word)),
+            Cow::Owned(word) => Cow::Owned(strip_file_prefixes(&word).to_string()),
+        };
+        tokens.push(Tok::Word(word));
     }
     match single_operators(spill_operators(tokens)) {
         Some(tokens) => join(&tokens),
@@ -421,8 +429,8 @@ pub fn from_file_formula(text: &str) -> String {
 }
 
 /// `[x]` in an argument list as the word `_xlop.x`.
-fn optional_parameters(tokens: Vec<Tok>) -> Vec<Tok> {
-    let mut out: Vec<Tok> = Vec::with_capacity(tokens.len());
+fn optional_parameters<'a>(tokens: Vec<Tok<'a>>) -> Vec<Tok<'a>> {
+    let mut out: Vec<Tok<'a>> = Vec::with_capacity(tokens.len());
     let mut i = 0;
     while i < tokens.len() {
         let before_ok = matches!(out.last(), Some(Tok::Punct('(' | ',')))
@@ -435,7 +443,7 @@ fn optional_parameters(tokens: Vec<Tok>) -> Vec<Tok> {
             (before_ok, &tokens[i], tokens.get(i + 1), tokens.get(i + 2))
         {
             if !w.contains('.') {
-                out.push(Tok::Word(format!("_xlop.{w}")));
+                out.push(Tok::Word(Cow::Owned(format!("_xlop.{w}"))));
                 i += 3;
                 continue;
             }
@@ -447,8 +455,8 @@ fn optional_parameters(tokens: Vec<Tok>) -> Vec<Tok> {
 }
 
 /// `A1#` as `_xlfn.ANCHORARRAY(A1)`.
-fn anchor_calls(tokens: Vec<Tok>) -> Vec<Tok> {
-    let mut out: Vec<Tok> = Vec::with_capacity(tokens.len());
+fn anchor_calls<'a>(tokens: Vec<Tok<'a>>) -> Vec<Tok<'a>> {
+    let mut out: Vec<Tok<'a>> = Vec::with_capacity(tokens.len());
     for token in tokens {
         if token == Tok::Punct('#') && matches!(out.last(), Some(Tok::Word(_))) {
             let mut start = out.len() - 1;
@@ -456,7 +464,7 @@ fn anchor_calls(tokens: Vec<Tok>) -> Vec<Tok> {
                 start -= 2;
             }
             let reference: Vec<Tok> = out.split_off(start);
-            out.push(Tok::Word("_xlfn.ANCHORARRAY".to_string()));
+            out.push(Tok::Word(Cow::Borrowed("_xlfn.ANCHORARRAY")));
             out.push(Tok::Punct('('));
             out.extend(reference);
             out.push(Tok::Punct(')'));
@@ -468,8 +476,8 @@ fn anchor_calls(tokens: Vec<Tok>) -> Vec<Tok> {
 }
 
 /// `ANCHORARRAY(A1)` as `A1#`.
-fn spill_operators(tokens: Vec<Tok>) -> Vec<Tok> {
-    let mut out: Vec<Tok> = Vec::with_capacity(tokens.len());
+fn spill_operators<'a>(tokens: Vec<Tok<'a>>) -> Vec<Tok<'a>> {
+    let mut out: Vec<Tok<'a>> = Vec::with_capacity(tokens.len());
     let mut i = 0;
     while i < tokens.len() {
         let is_call = matches!(&tokens[i], Tok::Word(w) if w.eq_ignore_ascii_case("ANCHORARRAY"))
@@ -492,7 +500,7 @@ fn spill_operators(tokens: Vec<Tok>) -> Vec<Tok> {
 }
 
 /// The variables of every `LET` (the names before a value) and `LAMBDA` (its parameters), upper case.
-fn declared_variables(tokens: &[Tok]) -> std::collections::HashSet<String> {
+fn declared_variables(tokens: &[Tok<'_>]) -> std::collections::HashSet<String> {
     struct Call {
         name: String,
         depth: usize,
@@ -513,7 +521,7 @@ fn declared_variables(tokens: &[Tok]) -> std::collections::HashSet<String> {
             Tok::Punct('(') => {
                 if let Some(Tok::Word(name)) = prev_significant(tokens, i) {
                     calls.push(Call {
-                        name: strip_file_prefixes(name).to_ascii_uppercase(),
+                        name: strip_file_prefixes(name.as_ref()).to_ascii_uppercase(),
                         depth: depth + 1,
                         arg: 0,
                     });
@@ -717,6 +725,22 @@ mod tests {
             assert_eq!(from_file_formula(&to_file_formula(text)), text, "{text}");
         }
         assert_eq!(from_file_formula("_xlfn.ANCHORARRAY(B2)"), "B2#");
+    }
+
+    #[test]
+    fn tokenize_borrows_the_input_without_copying_words_and_quotes() {
+        let text = "SUM(A1:B2)&\"x\"";
+        let tokens = tokenize(text);
+        let inside = |s: &str| {
+            s.as_ptr() >= text.as_ptr() && s.as_ptr() < text.as_ptr().wrapping_add(text.len())
+        };
+        assert!(matches!(&tokens[0], Tok::Word(Cow::Borrowed(word)) if inside(word)));
+        assert!(matches!(
+            tokens.iter().find(|t| matches!(t, Tok::Quoted(_))),
+            Some(Tok::Quoted(q)) if *q == "\"x\"" && inside(q)
+        ));
+        let file = tokenize("_xlfn.LET(_xlpm.x,1,x)");
+        assert!(file.iter().all(|t| !matches!(t, Tok::Word(Cow::Owned(_)))));
     }
 
     #[test]

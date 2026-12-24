@@ -6,7 +6,8 @@
 //! ([`BLANK_CELL_CAP`] per sheet). Reading folds the cells back into rectangles. Conditions the
 //! reader does not recognise are named in [`SheetRules::unsupported`].
 
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
 use std::fmt::Write;
 
 use crate::sheet_styling::sheet_look::ods_border_attrs;
@@ -348,7 +349,8 @@ impl OdsRuleTable {
         xml
     }
 
-    /// Attribute naming the validation of a cell (empty when none applies).
+    /// Attribute naming the validation of a cell (empty when none applies). Reference scan used by tests.
+    #[cfg(test)]
     pub(crate) fn cell_attr(
         &self,
         sheet: usize,
@@ -368,6 +370,12 @@ impl OdsRuleTable {
             }
         }
         ""
+    }
+
+    /// A row-order cursor over one sheet's validation ranges: rows advance once and each cell asks
+    /// for its validation in O(log columns) instead of scanning every validation (PD-722).
+    pub(crate) fn validation_sweep(&self, sheet: usize) -> ValidationSweep<'_> {
+        ValidationSweep::new(self, sheet)
     }
 
     /// Empty cells that must exist to carry a validation: ranges small enough to spell out.
@@ -412,6 +420,143 @@ impl OdsRuleTable {
         } else {
             format!("<calcext:conditional-formats>{xml}</calcext:conditional-formats>")
         }
+    }
+}
+
+const VALIDATION_TREE_COLS: usize = 1 << 14;
+
+/// Validation range lookup for the writer's ascending row order. Each range enters and leaves
+/// its row span once and is stored in a column segment tree so an overlapping range is found
+/// without visiting the ranges that do not cover the cell.
+pub(crate) struct ValidationSweep<'a> {
+    table: &'a OdsRuleTable,
+    entries: Vec<(CellBox, usize)>,
+    starts: Vec<(u32, usize)>,
+    ends: Vec<(u32, usize)>,
+    next_start: usize,
+    next_end: usize,
+    alive: Vec<bool>,
+    heaps: Vec<BinaryHeap<Reverse<usize>>>,
+}
+
+impl<'a> ValidationSweep<'a> {
+    fn new(table: &'a OdsRuleTable, sheet: usize) -> Self {
+        let entries = table
+            .sheet_validations
+            .get(sheet)
+            .map_or(&[][..], Vec::as_slice);
+        if entries.is_empty() {
+            return Self {
+                table,
+                entries: Vec::new(),
+                starts: Vec::new(),
+                ends: Vec::new(),
+                next_start: 0,
+                next_end: 0,
+                alive: Vec::new(),
+                heaps: Vec::new(),
+            };
+        }
+        let entries = entries.to_vec();
+        let mut starts: Vec<(u32, usize)> = entries
+            .iter()
+            .enumerate()
+            .map(|(order, (range, _))| (range.row0, order))
+            .collect();
+        starts.sort_unstable();
+        let mut ends: Vec<(u32, usize)> = entries
+            .iter()
+            .enumerate()
+            .map(|(order, (range, _))| (range.row1.saturating_add(1), order))
+            .collect();
+        ends.sort_unstable();
+        Self {
+            table,
+            alive: vec![false; entries.len()],
+            entries,
+            starts,
+            ends,
+            next_start: 0,
+            next_end: 0,
+            heaps: (0..2 * VALIDATION_TREE_COLS)
+                .map(|_| BinaryHeap::new())
+                .collect(),
+        }
+    }
+
+    fn add_range(&mut self, order: usize) {
+        let range = self.entries[order].0;
+        let col0 = range.col0.min(VALIDATION_TREE_COLS as u32) as usize;
+        let col1 = (range.col1 as usize).min(VALIDATION_TREE_COLS - 1);
+        if col0 > col1 || col0 >= VALIDATION_TREE_COLS {
+            return;
+        }
+        let mut left = col0 + VALIDATION_TREE_COLS;
+        let mut right = col1 + VALIDATION_TREE_COLS + 1;
+        while left < right {
+            if left & 1 == 1 {
+                self.heaps[left].push(Reverse(order));
+                left += 1;
+            }
+            if right & 1 == 1 {
+                right -= 1;
+                self.heaps[right].push(Reverse(order));
+            }
+            left >>= 1;
+            right >>= 1;
+        }
+    }
+
+    pub(crate) fn enter_row(&mut self, row: u32) {
+        while self
+            .starts
+            .get(self.next_start)
+            .is_some_and(|&(start, _)| start <= row)
+        {
+            let order = self.starts[self.next_start].1;
+            self.alive[order] = true;
+            self.add_range(order);
+            self.next_start += 1;
+        }
+        while self
+            .ends
+            .get(self.next_end)
+            .is_some_and(|&(end, _)| end <= row)
+        {
+            let order = self.ends[self.next_end].1;
+            self.alive[order] = false;
+            self.next_end += 1;
+        }
+    }
+
+    /// Attribute naming the validation of the current row's `col` (empty when none applies).
+    pub(crate) fn attr_at(&mut self, col: u32) -> &str {
+        if self.entries.is_empty() || col as usize >= VALIDATION_TREE_COLS {
+            return "";
+        }
+        let mut best: Option<usize> = None;
+        let mut node = col as usize + VALIDATION_TREE_COLS;
+        while node > 0 {
+            let heap = &mut self.heaps[node];
+            while heap
+                .peek()
+                .is_some_and(|&Reverse(order)| !self.alive[order])
+            {
+                heap.pop();
+            }
+            if let Some(&Reverse(order)) = heap.peek() {
+                best = Some(best.map_or(order, |current| current.min(order)));
+            }
+            node >>= 1;
+        }
+        let Some(order) = best else {
+            return "";
+        };
+        let validation = self.entries[order].1;
+        self.table
+            .attr_strings
+            .get(validation)
+            .map_or("", String::as_str)
     }
 }
 
@@ -515,5 +660,51 @@ pub(crate) fn range_from_ods(range: &str) -> String {
     match sheet.filter(|s| !s.is_empty()) {
         Some(s) => format!("{s}!{cells}"),
         None => cells,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sheet_styling::sheet_rules::{DataValidation, DvKind};
+    use crate::sheet_styling::{CellBox, SheetStyling};
+
+    #[test]
+    fn validation_sweep_matches_the_linear_scan_and_keeps_first_order() {
+        let dv = |ranges: &[&str]| {
+            let mut dv = DataValidation::new(
+                ranges.iter().map(|r| CellBox::parse(r).unwrap()).collect(),
+                DvKind::Whole,
+            );
+            dv.a = "1".into();
+            dv.b = "10".into();
+            dv
+        };
+        let styling = SheetStyling {
+            rules: SheetRules {
+                dv: vec![
+                    dv(&["B2:C3", "E1:F2"]),
+                    dv(&["A1:B1", "C2:D4"]),
+                    dv(&["C3"]),
+                ],
+                ..SheetRules::default()
+            },
+            ..SheetStyling::default()
+        };
+        let stylings = [styling];
+        let table = OdsRuleTable::build(&stylings);
+        let mut sweep = table.validation_sweep(0);
+        for row in 0..6 {
+            sweep.enter_row(row);
+            for col in 0..8 {
+                assert_eq!(
+                    sweep.attr_at(col),
+                    table.cell_attr(0, &stylings, row, col),
+                    "({row}, {col})"
+                );
+            }
+        }
+        let mut next_sheet = table.validation_sweep(1);
+        assert_eq!(next_sheet.attr_at(0), "");
     }
 }

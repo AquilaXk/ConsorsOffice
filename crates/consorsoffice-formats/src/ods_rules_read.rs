@@ -1,6 +1,7 @@
 //! Reading side of [`crate::ods_rules`]: conditional formatting and data validation back from
 //! `content.xml` (PD-171).
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 
 use crate::rtf_xml_helpers::{
@@ -72,7 +73,40 @@ fn bar_direction_of(attrs: &str) -> Option<CfBarDirection> {
     }
 }
 
+/// Colours and flags of one rule cell style body (`style:style` with `style:family="table-cell"`).
+pub(crate) fn rule_style_from_body(body: &str) -> CfStyle {
+    let mut style = CfStyle::default();
+    if let Some((a, _)) =
+        extract_tags_or_self_closing_with_attrs(body, "style:table-cell-properties").first()
+    {
+        style.bg = color_of(a, "fo:background-color");
+        style.border = ods_borders_from(|name| extract_attr_from_fragment(a, name));
+    }
+    if let Some((a, _)) =
+        extract_tags_or_self_closing_with_attrs(body, "style:text-properties").first()
+    {
+        style.fg = color_of(a, "fo:color");
+        let on = |n: &str| extract_attr_from_fragment(a, n).is_some_and(|v| v != "none");
+        if extract_attr_from_fragment(a, "fo:font-weight")
+            .is_some_and(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600))
+        {
+            style.flags |= FLAG_BOLD;
+        }
+        if extract_attr_from_fragment(a, "fo:font-style").is_some_and(|s| s == "italic") {
+            style.flags |= FLAG_ITALIC;
+        }
+        if on("style:text-underline-style") {
+            style.flags |= FLAG_UNDERLINE;
+        }
+        if on("style:text-line-through-style") {
+            style.flags |= FLAG_STRIKE;
+        }
+    }
+    style
+}
+
 /// Colours and flags of the cell styles declared in `content.xml` (automatic and common styles).
+#[cfg(test)]
 pub(crate) fn parse_rule_styles(content_xml: &str) -> HashMap<String, CfStyle> {
     let mut out = HashMap::new();
     for (attrs, body) in extract_tags_with_attrs(content_xml, "style:style") {
@@ -82,34 +116,7 @@ pub(crate) fn parse_rule_styles(content_xml: &str) -> HashMap<String, CfStyle> {
         let Some(name) = attr(attrs, "style:name") else {
             continue;
         };
-        let mut style = CfStyle::default();
-        if let Some((a, _)) =
-            extract_tags_or_self_closing_with_attrs(body, "style:table-cell-properties").first()
-        {
-            style.bg = color_of(a, "fo:background-color");
-            style.border = ods_borders_from(|name| extract_attr_from_fragment(a, name));
-        }
-        if let Some((a, _)) =
-            extract_tags_or_self_closing_with_attrs(body, "style:text-properties").first()
-        {
-            style.fg = color_of(a, "fo:color");
-            let on = |n: &str| extract_attr_from_fragment(a, n).is_some_and(|v| v != "none");
-            if extract_attr_from_fragment(a, "fo:font-weight")
-                .is_some_and(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600))
-            {
-                style.flags |= FLAG_BOLD;
-            }
-            if extract_attr_from_fragment(a, "fo:font-style").is_some_and(|s| s == "italic") {
-                style.flags |= FLAG_ITALIC;
-            }
-            if on("style:text-underline-style") {
-                style.flags |= FLAG_UNDERLINE;
-            }
-            if on("style:text-line-through-style") {
-                style.flags |= FLAG_STRIKE;
-            }
-        }
-        out.insert(name, style);
+        out.insert(name, rule_style_from_body(body));
     }
     out
 }
@@ -723,14 +730,15 @@ fn fold_cell_validations(
 }
 
 /// Workbook-level pieces of the reader, parsed once per `content.xml`.
-pub(crate) struct OdsRuleReader {
+pub(crate) struct OdsRuleReader<'a> {
     has_rules: bool,
-    styles: HashMap<String, CfStyle>,
+    styles: Cow<'a, HashMap<String, CfStyle>>,
     validations: HashMap<String, ValidationSpec>,
     unsupported_validations: Vec<String>,
 }
 
-impl OdsRuleReader {
+impl<'a> OdsRuleReader<'a> {
+    #[cfg(test)]
     pub(crate) fn new(content_xml: &str) -> Self {
         let has_rules = content_xml.contains("calcext:conditional-format")
             || content_xml.contains("table:content-validation");
@@ -738,10 +746,30 @@ impl OdsRuleReader {
         Self {
             has_rules,
             styles: if has_rules {
-                parse_rule_styles(content_xml)
+                Cow::Owned(parse_rule_styles(content_xml))
+            } else {
+                Cow::Owned(HashMap::new())
+            },
+            validations: if has_rules {
+                parse_validations(content_xml, &mut unsupported_validations)
             } else {
                 HashMap::new()
             },
+            unsupported_validations,
+        }
+    }
+
+    /// Reuses the style bodies already parsed from `office:automatic-styles` so a file with rules
+    /// does not scan `style:style` a second time.
+    pub(crate) fn from_automatic_styles(
+        content_xml: &str,
+        has_rules: bool,
+        styles: &'a HashMap<String, CfStyle>,
+    ) -> Self {
+        let mut unsupported_validations = Vec::new();
+        Self {
+            has_rules,
+            styles: Cow::Borrowed(styles),
             validations: if has_rules {
                 parse_validations(content_xml, &mut unsupported_validations)
             } else {
@@ -765,7 +793,7 @@ impl OdsRuleReader {
     ) -> SheetRules {
         let mut rules = SheetRules::default();
         if table_xml.contains("calcext:conditional-format") {
-            parse_conditional_formats(table_xml, &self.styles, &mut rules);
+            parse_conditional_formats(table_xml, self.styles.as_ref(), &mut rules);
         }
         if !validated.is_empty() {
             fold_cell_validations(validated, &self.validations, &mut rules);
@@ -802,5 +830,23 @@ mod tests {
         validated.insert("x".to_string(), BTreeSet::new());
         let rules = reader.table_rules(&content, &validated);
         assert!(rules.unsupported.len() <= MAX_RULES_PER_SHEET);
+    }
+
+    #[test]
+    fn automatic_style_scan_collects_the_same_rule_styles_as_the_standalone_scan() {
+        let xml = concat!(
+            r##"<office:document-content><office:automatic-styles>"##,
+            r##"<style:style style:name="eocf1" style:family="table-cell"><style:table-cell-properties fo:background-color="#ffc7ce" fo:border="#000000 solid 1pt"/><style:text-properties fo:color="#9c0006" fo:font-weight="bold" fo:font-style="italic" style:text-underline-style="solid" style:text-line-through-style="solid"/></style:style>"##,
+            r#"<style:style style:name="ce1" style:family="table-cell"><style:text-properties fo:font-weight="normal"/></style:style>"#,
+            r#"<style:style style:name="co1" style:family="table-column"><style:table-column-properties style:column-width="1in"/></style:style>"#,
+            r#"</office:automatic-styles><office:body><office:spreadsheet>"#,
+            r#"<table:table table:name="S1"><calcext:conditional-formats><calcext:conditional-format calcext:target-range-address="S1.A1"><calcext:condition calcext:apply-style-name="eocf1" calcext:value="cell-content()&gt;1"/></calcext:conditional-format></calcext:conditional-formats></table:table>"#,
+            r#"</office:spreadsheet></office:body></office:document-content>"#,
+        );
+        let styles = crate::sheet_styling::ods_styles::parse_automatic_styles(xml);
+        assert!(styles.has_rules);
+        assert_eq!(styles.rule_styles, parse_rule_styles(xml));
+        assert_eq!(styles.rule_styles.len(), 2);
+        assert!(styles.rule_styles["eocf1"].fg == Some(0x9C0006));
     }
 }

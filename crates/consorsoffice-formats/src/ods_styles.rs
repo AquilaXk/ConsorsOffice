@@ -31,7 +31,10 @@ use crate::sheet_styling::sheet_row_height::{
     kept_default_row_height, ods_row_style_xml, read_ods_row_properties, settle_heights, HeightRun,
     RowHeight, MAX_ROW_BLOCK, MAX_ROW_HEIGHTS,
 };
-use crate::sheet_styling::sheet_rules::ods_rules_read::{OdsRuleReader, ValidationSink};
+use crate::sheet_styling::sheet_rules::ods_rules_read::{
+    rule_style_from_body, OdsRuleReader, ValidationSink,
+};
+use crate::sheet_styling::sheet_rules::CfStyle;
 use crate::sheet_styling::sheet_view::{
     push_level, LevelRun, Outline, MAX_OUTLINE_LEVEL, MAX_OUTLINE_ROWS,
 };
@@ -318,6 +321,10 @@ pub(crate) struct AutomaticStyles {
     pub(crate) num_fmts_rejected: u32,
     pub(crate) fonts: Arc<Vec<String>>,
     pub(crate) fonts_rejected: u32,
+    /// Whether the file names any conditional format or validation.
+    pub(crate) has_rules: bool,
+    /// Rule cell styles read from the same `style:style` elements as `cells`.
+    pub(crate) rule_styles: HashMap<String, CfStyle>,
 }
 
 #[cfg(test)]
@@ -329,6 +336,8 @@ pub(crate) fn parse_automatic_styles_with_named(
     content_xml: &str,
     named: Option<&OdsNamedStyles>,
 ) -> AutomaticStyles {
+    let has_rules = content_xml.contains("calcext:conditional-format")
+        || content_xml.contains("table:content-validation");
     let mut styles = AutomaticStyles {
         cells: HashMap::new(),
         columns: HashMap::new(),
@@ -340,6 +349,8 @@ pub(crate) fn parse_automatic_styles_with_named(
         num_fmts_rejected: 0,
         fonts: Arc::default(),
         fonts_rejected: 0,
+        has_rules,
+        rule_styles: HashMap::new(),
     };
     let mut num_fmts = NumFmtTable::default();
     let mut font_table = FontTable::default();
@@ -363,6 +374,11 @@ pub(crate) fn parse_automatic_styles_with_named(
             if family == "table-cell" {
                 let parent = extract_attr_from_fragment(attrs, "style:parent-style-name")
                     .map(XmlSanitizer::unescape);
+                if has_rules {
+                    styles
+                        .rule_styles
+                        .insert(name.clone(), rule_style_from_body(body));
+                }
                 raw_auto_cells.push(RawAutoCellStyle {
                     name,
                     parent,
@@ -854,9 +870,11 @@ pub(crate) fn with_rules(
     content_xml: &str,
     mut tables: Vec<(String, SheetStyling)>,
     validation: ValidationSink,
+    styles: &AutomaticStyles,
 ) -> Vec<(String, SheetStyling)> {
     let validated = validation.into_tables();
-    let mut reader = OdsRuleReader::new(content_xml);
+    let mut reader =
+        OdsRuleReader::from_automatic_styles(content_xml, styles.has_rules, &styles.rule_styles);
     if !reader.has_rules() {
         return tables;
     }
@@ -894,5 +912,10 @@ pub(crate) fn parse_ods_styling_with_named(
     let mut budget = crate::decode_budget::DecodeBudget::new();
     let date1904 = crate::sheet_styling::ods_date_system::is_date1904(content_xml);
     walk_ods(content_xml, true, date1904, &mut sinks, &mut budget)?;
-    Ok(with_rules(content_xml, sinks.0.into_tables(), sinks.1))
+    Ok(with_rules(
+        content_xml,
+        sinks.0.into_tables(),
+        sinks.1,
+        &styles,
+    ))
 }

@@ -6,6 +6,8 @@
 //! the end of an operand is looked up once per start. A formula nested deeper than `MAX_NESTING`
 //! levels (the limit of the spreadsheet format) is not converted; the callers keep its text.
 
+use std::borrow::Cow;
+
 use super::xlsx_formula_text::Tok;
 
 /// Levels of nested functions and brackets the spreadsheet format allows.
@@ -16,11 +18,11 @@ const NONE: u32 = u32::MAX;
 /// Marks an operand start not looked up yet.
 const UNSET: u32 = u32::MAX - 1;
 
-fn is_space(tok: &Tok) -> bool {
+fn is_space(tok: &Tok<'_>) -> bool {
     matches!(tok, Tok::Punct(c) if c.is_whitespace())
 }
 
-fn skip_space(tokens: &[Tok], mut i: usize) -> usize {
+fn skip_space(tokens: &[Tok<'_>], mut i: usize) -> usize {
     while tokens.get(i).is_some_and(is_space) {
         i += 1;
     }
@@ -34,7 +36,7 @@ struct Brackets {
 
 impl Brackets {
     /// `None` when brackets nest deeper than `MAX_NESTING`.
-    fn of(tokens: &[Tok]) -> Option<Self> {
+    fn of(tokens: &[Tok<'_>]) -> Option<Self> {
         let mut after = vec![NONE; tokens.len()];
         let mut parens: Vec<usize> = Vec::new();
         let mut braces: Vec<usize> = Vec::new();
@@ -70,16 +72,16 @@ impl Brackets {
 }
 
 /// The end of the operand of an `@`, looked up once per start index.
-struct Operands<'a> {
-    tokens: &'a [Tok],
+struct Operands<'t, 'a> {
+    tokens: &'a [Tok<'t>],
     brackets: &'a Brackets,
     memo: Vec<u32>,
     /// Starts whose answer is the answer of the start after them (`@@A1`, `A1:B1:C1`).
     chain: Vec<usize>,
 }
 
-impl<'a> Operands<'a> {
-    fn new(tokens: &'a [Tok], brackets: &'a Brackets) -> Self {
+impl<'t, 'a> Operands<'t, 'a> {
+    fn new(tokens: &'a [Tok<'t>], brackets: &'a Brackets) -> Self {
         Self {
             tokens,
             brackets,
@@ -149,7 +151,7 @@ impl<'a> Operands<'a> {
 
 /// Unary `@<operand>` as `_xlfn.SINGLE(<operand>)`. `None` when the text nests deeper than
 /// `MAX_NESTING`.
-pub(crate) fn single_calls(tokens: Vec<Tok>) -> Option<Vec<Tok>> {
+pub(crate) fn single_calls<'a>(tokens: Vec<Tok<'a>>) -> Option<Vec<Tok<'a>>> {
     if !tokens.contains(&Tok::Punct('@')) {
         return Some(tokens);
     }
@@ -175,7 +177,7 @@ pub(crate) fn single_calls(tokens: Vec<Tok>) -> Option<Vec<Tok>> {
                 if closes.len() == MAX_NESTING {
                     return None;
                 }
-                out.push(Tok::Word("_xlfn.SINGLE".to_string()));
+                out.push(Tok::Word(Cow::Borrowed("_xlfn.SINGLE")));
                 out.push(Tok::Punct('('));
                 closes.push(end);
                 i = op_start;
@@ -187,7 +189,7 @@ pub(crate) fn single_calls(tokens: Vec<Tok>) -> Option<Vec<Tok>> {
     }
 }
 
-fn has_top_level_comma(tokens: &[Tok]) -> bool {
+fn has_top_level_comma(tokens: &[Tok<'_>]) -> bool {
     let mut depth = 0usize;
     for tok in tokens {
         match tok {
@@ -201,7 +203,7 @@ fn has_top_level_comma(tokens: &[Tok]) -> bool {
 }
 
 /// The index after the bracket that closes the `open` bracket at `start`.
-fn matching_delim(tokens: &[Tok], start: usize, open: char, close: char) -> Option<usize> {
+fn matching_delim(tokens: &[Tok<'_>], start: usize, open: char, close: char) -> Option<usize> {
     let mut depth = 0usize;
     for (offset, tok) in tokens[start..].iter().enumerate() {
         match tok {
@@ -218,7 +220,7 @@ fn matching_delim(tokens: &[Tok], start: usize, open: char, close: char) -> Opti
     None
 }
 
-fn is_outer_parenthesized(tokens: &[Tok]) -> bool {
+fn is_outer_parenthesized(tokens: &[Tok<'_>]) -> bool {
     let start = skip_space(tokens, 0);
     let mut end = tokens.len();
     while end > start && is_space(&tokens[end - 1]) {
@@ -228,7 +230,7 @@ fn is_outer_parenthesized(tokens: &[Tok]) -> bool {
         && matching_delim(tokens, start, '(', ')') == Some(end)
 }
 
-fn has_single_top_level_op(tokens: &[Tok]) -> bool {
+fn has_single_top_level_op(tokens: &[Tok<'_>]) -> bool {
     let mut depth = 0usize;
     for tok in tokens {
         match tok {
@@ -259,8 +261,9 @@ struct Call {
 
 /// `SINGLE(<operand>)` as `@<operand>` (or `@(<operand>)` when top-level operators appear inside).
 /// `None` when the text nests deeper than `MAX_NESTING`.
-pub(crate) fn single_operators(tokens: Vec<Tok>) -> Option<Vec<Tok>> {
-    let is_single = |t: &Tok| matches!(t, Tok::Word(w) if w.eq_ignore_ascii_case("SINGLE"));
+pub(crate) fn single_operators<'a>(tokens: Vec<Tok<'a>>) -> Option<Vec<Tok<'a>>> {
+    let is_single =
+        |t: &Tok<'_>| matches!(t, Tok::Word(w) if w.as_ref().eq_ignore_ascii_case("SINGLE"));
     if !tokens.iter().any(is_single) {
         return Some(tokens);
     }

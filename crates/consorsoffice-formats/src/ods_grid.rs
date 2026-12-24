@@ -734,7 +734,8 @@ pub(crate) fn read_ods_sheets_with_named(
     let table_multi_ops = std::mem::take(&mut text.table_multi_ops);
     let scenarios = std::mem::take(&mut text.scenarios);
     let scenario_indices = std::mem::take(&mut text.scenario_table_indices);
-    let mut tables = with_rules(content_xml, style.into_tables(), validation);
+    let style_tables = style.into_tables();
+    let mut tables = with_rules(content_xml, style_tables, validation, &styles);
     if !scenario_indices.is_empty() {
         let mut idx = 0usize;
         tables.retain(|_| {

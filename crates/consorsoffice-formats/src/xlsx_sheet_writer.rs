@@ -4,7 +4,7 @@
 //! Empty tail rows up to 1,048,575 caused by full-column filters or sheet-wide unlocking
 //! are clamped to the effective sheet bounds to prevent unbounded empty row allocations.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::rtf_xml_helpers::write_col_letters;
@@ -133,19 +133,35 @@ pub(crate) fn group_cells_by_row<'a>(
     for (row, col, raw) in cells {
         rows_map.entry(*row).or_default().push((*col, raw));
     }
+    let has_blank_sources = styling.is_some_and(|st| !st.cells.is_empty() || !st.links.is_empty());
+    if has_blank_sources {
+        for row_cells in rows_map.values_mut() {
+            row_cells.sort_by_key(|(col, _)| *col);
+        }
+    }
     if let Some(st) = styling {
-        if !st.cells.is_empty() || !st.links.is_empty() {
-            let valued: HashSet<(u32, u32)> = cells.iter().map(|(r, c, _)| (*r, *c)).collect();
+        if has_blank_sources {
             let blank_cells: BTreeSet<(u32, u32)> = st
                 .cells
                 .iter()
                 .filter(|(_, style)| !style.is_plain())
                 .map(|(&at, _)| at)
                 .chain(st.links.keys().copied())
-                .filter(|at| !valued.contains(at))
+                .filter(|&(row, col)| {
+                    !rows_map.get(&row).is_some_and(|row_cells| {
+                        row_cells.binary_search_by_key(&col, |(c, _)| *c).is_ok()
+                    })
+                })
                 .collect();
+            let mut changed_rows = BTreeSet::new();
             for (row, col) in blank_cells {
                 rows_map.entry(row).or_default().push((col, blank));
+                changed_rows.insert(row);
+            }
+            for row in changed_rows {
+                if let Some(row_cells) = rows_map.get_mut(&row) {
+                    row_cells.sort_by_key(|(col, _)| *col);
+                }
             }
         }
 
@@ -217,6 +233,11 @@ pub(crate) fn group_cells_by_row<'a>(
             }
         }
     }
+    if !has_blank_sources {
+        for row_cells in rows_map.values_mut() {
+            row_cells.sort_by_key(|(col, _)| *col);
+        }
+    }
     rows_map
 }
 
@@ -229,6 +250,106 @@ pub(crate) fn summary_rows(styling: &SheetStyling) -> Vec<u32> {
         &outline.open_rows,
         outline.summary_above,
     )
+}
+
+/// Column coverage of the spill areas active at one row. Rows are visited in order, so the
+/// areas enter and leave once and each formula cell checks its column in O(log columns).
+struct SpillCover<'a> {
+    spills: &'a [SpillRef],
+    starts: Vec<usize>,
+    ends: Vec<usize>,
+    next_start: usize,
+    next_end: usize,
+    tree: Vec<i32>,
+    anchor_counts: HashMap<(u32, u32), u32>,
+}
+
+const SPILL_TREE_COLS: usize = 1 << 14;
+
+impl<'a> SpillCover<'a> {
+    fn new(spills: &'a [SpillRef]) -> Self {
+        let usable: Vec<usize> = (0..spills.len())
+            .filter(|&i| spills[i].rows > 0 && spills[i].cols > 0)
+            .collect();
+        let mut starts = usable.clone();
+        starts.sort_unstable_by_key(|&i| spills[i].row);
+        let mut ends = usable.clone();
+        ends.sort_unstable_by_key(|&i| u64::from(spills[i].row) + u64::from(spills[i].rows));
+        let mut anchor_counts = HashMap::new();
+        for &i in &usable {
+            let r = &spills[i];
+            *anchor_counts.entry((r.row, r.col)).or_insert(0u32) += 1;
+        }
+        Self {
+            spills,
+            starts,
+            ends,
+            next_start: 0,
+            next_end: 0,
+            tree: vec![0; SPILL_TREE_COLS + 1],
+            anchor_counts,
+        }
+    }
+
+    fn add_point(&mut self, col: u32, delta: i32) {
+        let mut i = col as usize + 1;
+        while i <= SPILL_TREE_COLS {
+            self.tree[i] += delta;
+            i += i & i.wrapping_neg();
+        }
+    }
+
+    fn add_range(&mut self, col0: u32, col1: u32, delta: i32) {
+        let col0 = col0 as usize;
+        let col1 = (col1 as usize).min(SPILL_TREE_COLS - 1);
+        if col0 > col1 || col0 >= SPILL_TREE_COLS {
+            return;
+        }
+        self.add_point(col0 as u32, delta);
+        if col1 + 1 < SPILL_TREE_COLS {
+            self.add_point((col1 + 1) as u32, -delta);
+        }
+    }
+
+    fn range_of(&self, i: usize) -> (u32, u32) {
+        let r = &self.spills[i];
+        (r.col, r.col.saturating_add(r.cols - 1))
+    }
+
+    fn enter_row(&mut self, row: u32) {
+        while self
+            .starts
+            .get(self.next_start)
+            .is_some_and(|&i| self.spills[i].row <= row)
+        {
+            let i = self.starts[self.next_start];
+            let (c0, c1) = self.range_of(i);
+            self.add_range(c0, c1, 1);
+            self.next_start += 1;
+        }
+        while self.ends.get(self.next_end).is_some_and(|&i| {
+            u64::from(self.spills[i].row) + u64::from(self.spills[i].rows) <= u64::from(row)
+        }) {
+            let i = self.ends[self.next_end];
+            let (c0, c1) = self.range_of(i);
+            self.add_range(c0, c1, -1);
+            self.next_end += 1;
+        }
+    }
+
+    fn covered_after_anchor(&self, row: u32, col: u32) -> bool {
+        if col as usize >= SPILL_TREE_COLS {
+            return false;
+        }
+        let mut count = 0i32;
+        let mut i = col as usize + 1;
+        while i > 0 {
+            count += self.tree[i];
+            i &= i - 1;
+        }
+        let anchors = self.anchor_counts.get(&(row, col)).copied().unwrap_or(0) as i32;
+        count > anchors
+    }
 }
 
 pub(crate) fn build_sheet_xml(
@@ -275,11 +396,14 @@ pub(crate) fn build_sheet_xml(
     let spill_anchors: HashMap<(u32, u32), SpillRef> = styling
         .map(|st| st.spills.iter().map(|r| ((r.row, r.col), *r)).collect())
         .unwrap_or_default();
+    let mut spill_cover = (!spill_areas.is_empty()).then(|| SpillCover::new(spill_areas));
     let data_tables = styling
         .map(|st| crate::sheet_styling::sheet_whatif::data_table_masters(&st.what_if))
         .unwrap_or_default();
-    for (row, mut row_cells) in rows_map {
-        row_cells.sort_by_key(|(col, _)| *col);
+    for (row, row_cells) in rows_map {
+        if let Some(cover) = spill_cover.as_mut() {
+            cover.enter_row(row);
+        }
         let row_num = row.saturating_add(1);
         let hidden = styling.is_some_and(|st| st.row_hidden(row));
         let _ = write!(
@@ -328,9 +452,9 @@ pub(crate) fn build_sheet_xml(
                     cached,
                     spill: spill_anchors.get(&(row, col)),
                     filled: kind == crate::CellValueKind::Formula
-                        && spill_areas
-                            .iter()
-                            .any(|area| area.covers_after_anchor(row, col)),
+                        && spill_cover
+                            .as_ref()
+                            .is_some_and(|cover| cover.covered_after_anchor(row, col)),
                     text_only: headers.contains(row, col),
                     phonetic: styling.and_then(|st| st.cell_phonetic(row, col, raw)),
                 },
@@ -393,4 +517,100 @@ pub(crate) fn build_sheet_xml(
     }
     sheet_xml.push_str("</worksheet>");
     sheet_xml
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spill_cover_matches_the_direct_area_check_row_by_row() {
+        let spills = vec![
+            SpillRef {
+                row: 0,
+                col: 1,
+                rows: 2,
+                cols: 3,
+            },
+            SpillRef {
+                row: 1,
+                col: 3,
+                rows: 1,
+                cols: 2,
+            },
+            SpillRef {
+                row: 0,
+                col: 1,
+                rows: 2,
+                cols: 3,
+            },
+            SpillRef {
+                row: 3,
+                col: 0,
+                rows: 0,
+                cols: 4,
+            },
+            SpillRef {
+                row: 4,
+                col: 2,
+                rows: 2,
+                cols: 2,
+            },
+        ];
+        let mut cover = SpillCover::new(&spills);
+        for row in 0..7 {
+            cover.enter_row(row);
+            for col in 0..7 {
+                assert_eq!(
+                    cover.covered_after_anchor(row, col),
+                    spills.iter().any(|r| r.covers_after_anchor(row, col)),
+                    "({row}, {col})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn blank_styled_cells_are_added_once_and_rows_stay_sorted() {
+        let cells = vec![
+            (2, 4, "d".to_string()),
+            (0, 3, "c".to_string()),
+            (0, 1, "a".to_string()),
+        ];
+        let mut styles = BTreeMap::new();
+        styles.insert(
+            (0, 2),
+            crate::CellStyle {
+                bold: true,
+                ..crate::CellStyle::default()
+            },
+        );
+        styles.insert(
+            (0, 1),
+            crate::CellStyle {
+                italic: true,
+                ..crate::CellStyle::default()
+            },
+        );
+        let styling = SheetStyling {
+            cells: styles,
+            ..SheetStyling::default()
+        };
+        let blank = String::new();
+        let rows = group_cells_by_row(&cells, Some(&styling), &blank);
+        assert_eq!(
+            rows[&0]
+                .iter()
+                .map(|(col, text)| (*col, text.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(1, "a"), (2, ""), (3, "c")]
+        );
+        assert_eq!(
+            rows[&2]
+                .iter()
+                .map(|(col, text)| (*col, text.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(4, "d")]
+        );
+    }
 }

@@ -10,7 +10,7 @@
 //! cells as strings.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::sheet_filter::SheetFilter;
@@ -356,11 +356,11 @@ impl HeaderCells {
     }
 
     pub(crate) fn contains(&self, row: u32, col: u32) -> bool {
-        let from = self.spans.partition_point(|s| s.0 < row);
-        self.spans[from..]
-            .iter()
-            .take_while(|s| s.0 == row)
-            .any(|&(_, c0, c1)| (c0..=c1).contains(&col))
+        let from = self.spans.partition_point(|s| (s.0, s.1) <= (row, col));
+        from > 0 && {
+            let (r, c0, c1) = self.spans[from - 1];
+            r == row && c0 <= col && col <= c1
+        }
     }
 }
 
@@ -559,56 +559,92 @@ impl TableWriter {
         if tables.is_empty() {
             return SheetTables::default();
         }
-        let mut by_row: HashMap<u32, Vec<usize>> = HashMap::new();
-        for (i, t) in tables.iter().enumerate().filter(|(_, t)| t.header) {
-            by_row.entry(t.range.row0).or_default().push(i);
+        // Group cells once by row and sweep the tables by row so a cell finds its table in
+        // O(log rows + log tables) instead of scanning every table (PD-722).
+        let mut rows_map: BTreeMap<u32, Vec<(u32, &str)>> = BTreeMap::new();
+        for (row, col, raw) in cells {
+            rows_map.entry(*row).or_default().push((*col, raw.as_str()));
         }
-        let mut totals_by_row: HashMap<u32, Vec<usize>> = HashMap::new();
-        for (i, t) in tables.iter().enumerate().filter(|(_, t)| t.totals) {
-            totals_by_row.entry(t.range.row1).or_default().push(i);
+        for row_cells in rows_map.values_mut() {
+            row_cells.sort_by_key(|(col, _)| *col);
         }
-        // Single pass over `cells` for header text, totals cells, and per-column data formulas (PD-232, PD-237).
+        let mut starts: Vec<(u32, usize)> = tables
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.range.row0, i))
+            .collect();
+        starts.sort_unstable();
+        let mut ends: Vec<(u32, usize)> = tables
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.range.row1.saturating_add(1), i))
+            .collect();
+        ends.sort_unstable();
+        let mut next_start = 0usize;
+        let mut next_end = 0usize;
+        let mut active: Vec<usize> = Vec::new();
+        // Single pass over the grouped cells for header text, totals cells, and per-column data formulas (PD-232, PD-237).
         let mut totals_cells: HashMap<(usize, u32), &str> = HashMap::new();
         let mut data_formulas: HashMap<(usize, u32), (usize, Option<&str>, bool)> = HashMap::new();
-        for (row, col, raw) in cells {
-            for &i in totals_by_row.get(row).into_iter().flatten() {
-                if (tables[i].range.col0..=tables[i].range.col1).contains(col) {
-                    totals_cells.insert((i, *col), raw.as_str());
-                }
+        let mut texts: HashMap<(usize, u32), Cow<'_, str>> = HashMap::new();
+        let mut formulas: Vec<Vec<u32>> = vec![Vec::new(); tables.len()];
+        for (row, row_cells) in &rows_map {
+            let mut changed = false;
+            while starts.get(next_start).is_some_and(|&(r, _)| r <= *row) {
+                active.push(starts[next_start].1);
+                next_start += 1;
+                changed = true;
             }
-            for (i, t) in tables.iter().enumerate() {
+            while ends.get(next_end).is_some_and(|&(r, _)| r <= *row) {
+                let idx = ends[next_end].1;
+                if let Some(pos) = active.iter().position(|&i| i == idx) {
+                    active.swap_remove(pos);
+                    changed = true;
+                }
+                next_end += 1;
+            }
+            if changed {
+                active.sort_unstable_by_key(|&i| tables[i].range.col0);
+            }
+            for &(col, raw) in row_cells {
+                let after = active.partition_point(|&i| tables[i].range.col0 <= col);
+                let Some(i) = after
+                    .checked_sub(1)
+                    .map(|p| active[p])
+                    .filter(|&i| col <= tables[i].range.col1)
+                else {
+                    continue;
+                };
+                let t = &tables[i];
                 let d0 = t.range.row0 + u32::from(t.header);
                 let d1 = t.range.row1.saturating_sub(u32::from(t.totals));
-                if (*row >= d0 && *row <= d1) && (t.range.col0..=t.range.col1).contains(col) {
-                    let entry = data_formulas.entry((i, *col)).or_insert((0, None, true));
+                if *row >= d0 && *row <= d1 {
+                    let entry = data_formulas.entry((i, col)).or_insert((0, None, true));
                     entry.0 += 1;
                     if !raw.starts_with('=') || raw[1..].trim().is_empty() {
                         entry.2 = false;
                     } else if entry.1.is_none() {
-                        entry.1 = Some(raw.as_str());
-                    } else if entry.1 != Some(raw.as_str()) {
+                        entry.1 = Some(raw);
+                    } else if entry.1 != Some(raw) {
                         entry.2 = false;
                     }
                 }
-            }
-        }
-        // A header cell holds text: a formula there is its result, which the spreadsheet program also keeps
-        // as fixed text.
-        let mut texts: HashMap<(usize, u32), Cow<'_, str>> = HashMap::new();
-        let mut formulas: Vec<Vec<u32>> = vec![Vec::new(); tables.len()];
-        for (row, col, raw) in cells {
-            for &i in by_row.get(row).into_iter().flatten() {
-                if (tables[i].range.col0..=tables[i].range.col1).contains(col) {
+                if t.totals && *row == t.range.row1 {
+                    totals_cells.insert((i, col), raw);
+                }
+                // A header cell holds text: a formula there is its result, which the spreadsheet program also keeps
+                // as fixed text.
+                if t.header && *row == t.range.row0 {
                     let text = match (
                         raw.starts_with('='),
-                        cache.and_then(|c| c.get(&(*row, *col))),
+                        cache.and_then(|c| c.get(&(*row, col))),
                     ) {
                         (true, Some(value)) => Cow::Owned(cached_text(value)),
-                        _ => Cow::Borrowed(raw.as_str()),
+                        _ => Cow::Borrowed(raw),
                     };
-                    texts.insert((i, *col), text);
+                    texts.insert((i, col), text);
                     if raw.starts_with('=') {
-                        formulas[i].push(*col);
+                        formulas[i].push(col);
                     }
                 }
             }
@@ -893,6 +929,39 @@ mod tests {
         assert!(patched.contains(&(0, 1, "A2".to_string())));
         let added = second.cells.unwrap();
         assert!(added.contains(&(0, 0, "Column1".to_string())) && added.len() == 2);
+    }
+
+    #[test]
+    fn table_parts_do_not_depend_on_cell_or_table_row_order() {
+        let mut t2 = table("Late", "A6:B8");
+        t2.totals = true;
+        t2.columns = vec!["h2".into(), "v2".into()];
+        let mut t1 = table("Early", "A1:B4");
+        t1.totals = true;
+        t1.columns = vec!["h1".into(), "v1".into()];
+        let cells = vec![
+            (0, 0, "h1".to_string()),
+            (2, 1, "=B2*2".to_string()),
+            (3, 0, "=SUM(B2:B3)".to_string()),
+            (5, 0, "h2".to_string()),
+            (6, 1, "=B7*2".to_string()),
+            (7, 0, "=SUM(B7:B7)".to_string()),
+        ];
+        let mut reversed = cells.clone();
+        reversed.reverse();
+        let mut writer_a = TableWriter::default();
+        let out_a = writer_a.add_sheet(
+            &[t1.clone(), t2.clone()],
+            &cells,
+            None,
+            &DxfTable::default(),
+        );
+        let mut writer_b = TableWriter::default();
+        let out_b = writer_b.add_sheet(&[t1, t2], &reversed, None, &DxfTable::default());
+        assert_eq!(writer_a.parts, writer_b.parts);
+        assert_eq!(out_a.parts_xml, out_b.parts_xml);
+        assert_eq!(out_a.rels, out_b.rels);
+        assert_eq!(out_a.ext_xml, out_b.ext_xml);
     }
 
     #[test]

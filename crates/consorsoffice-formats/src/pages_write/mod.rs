@@ -18,7 +18,8 @@
 //! Unrepresentable features (`RichToc` containers, empty `0x0` tables, internal `#_Toc<N>`
 //! anchors, `page_break_before`, top binding/gutter, `page_start > 1`, `FileName` fields,
 //! mixed footnote/endnote conversions, tracked revisions) are tallied by [`pages_write_loss`].
-//! Every written package is round-trip verified through [`read_pages`] before returning.
+//! Debug builds round-trip verify every written package through [`read_pages`] before returning;
+//! release builds skip that internal self-check so saving does not decode the package twice.
 
 mod body;
 mod frame;
@@ -512,15 +513,17 @@ pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
         &written_notes,
         &ordered_comments,
     );
-    verify_written(
-        &bytes,
-        &expected,
-        section_id.is_some(),
-        expected_pages_notes(note_kind, note_format, note_numbering),
-        per_page_notes,
-        note_format,
-        written_notes.len(),
-    )?;
+    if cfg!(debug_assertions) {
+        verify_written(
+            &bytes,
+            &expected,
+            section_id.is_some(),
+            expected_pages_notes(note_kind, note_format, note_numbering),
+            per_page_notes,
+            note_format,
+            written_notes.len(),
+        )?;
+    }
     Ok(bytes)
 }
 

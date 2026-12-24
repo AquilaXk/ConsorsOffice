@@ -347,14 +347,14 @@ pub(crate) fn strip_file_prefixes(mut word: &str) -> &str {
     }
 }
 
-pub(crate) fn prev_significant(tokens: &[Tok], i: usize) -> Option<&Tok> {
+pub(crate) fn prev_significant<'t, 'a>(tokens: &'a [Tok<'t>], i: usize) -> Option<&'a Tok<'t>> {
     tokens[..i]
         .iter()
         .rev()
         .find(|t| !matches!(t, Tok::Punct(c) if c.is_whitespace()))
 }
 
-pub(crate) fn next_significant(tokens: &[Tok], i: usize) -> Option<&Tok> {
+pub(crate) fn next_significant<'t, 'a>(tokens: &'a [Tok<'t>], i: usize) -> Option<&'a Tok<'t>> {
     tokens
         .get(i + 1..)?
         .iter()
@@ -364,7 +364,7 @@ pub(crate) fn next_significant(tokens: &[Tok], i: usize) -> Option<&Tok> {
 /// Returns a per-token mask indicating whether the token sits inside an explicit eta-reduced
 /// lambda argument slot (propagating through nested `HSTACK`/`VSTACK` and parenthesized expressions,
 /// and reset by any other function call such as `LAMBDA` or `LET`).
-pub(crate) fn eta_token_mask(tokens: &[Tok]) -> Vec<bool> {
+pub(crate) fn eta_token_mask(tokens: &[Tok<'_>]) -> Vec<bool> {
     struct OpenParen {
         open_idx: usize,
         arg_count: usize,
@@ -457,7 +457,9 @@ pub(crate) fn eta_token_mask(tokens: &[Tok]) -> Vec<bool> {
             Tok::Punct('}') => brace_depth = brace_depth.saturating_sub(1),
             Tok::Punct('(') => {
                 let name = match prev_significant(tokens, i) {
-                    Some(Tok::Word(w)) => Some(strip_file_prefixes(w).to_ascii_uppercase()),
+                    Some(Tok::Word(w)) => {
+                        Some(strip_file_prefixes(w.as_ref()).to_ascii_uppercase())
+                    }
                     _ => None,
                 };
                 frames.push(Frame {

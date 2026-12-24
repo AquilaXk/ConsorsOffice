@@ -78,37 +78,82 @@ pub(crate) fn wrap_spans(line: &str, max_units: u32) -> Vec<Range<usize>> {
     }
     let trimmed = |start: usize, end: usize| start..start + line[start..end].trim_end().len();
     let mut out: Vec<Range<usize>> = Vec::new();
-    // The line being built is `line[start..end]`; `off` is where the next word begins.
-    let (mut start, mut end, mut off) = (0usize, 0usize, 0usize);
+    // The line being built is `line[start..end]`. `width` is the sum of all its character advances;
+    // `trailing` is the advance of its trailing ASCII spaces, which `text_units` leaves out.
+    let (mut start, mut end) = (0usize, 0usize);
+    let (mut width, mut trailing) = (0u32, 0u32);
+    let mut has_non_ws = false;
+    let mut off = 0usize;
     for word in words_with_trailing_spaces(line) {
-        let word_end = off + word.len();
         let word_off = off;
+        let word_end = word_off + word.len();
         off = word_end;
-        if text_units(&line[start..word_end]) <= max_units {
+        let (mut word_units, mut word_trailing, mut word_has_non_ws) = (0u32, 0u32, false);
+        for ch in word.chars() {
+            let units = cid_units(ch);
+            word_units += units;
+            if ch == ' ' {
+                word_trailing += units;
+            } else {
+                word_trailing = 0;
+            }
+            if !ch.is_whitespace() {
+                word_has_non_ws = true;
+            }
+        }
+        if width + word_units - word_trailing <= max_units {
             end = word_end;
+            width += word_units;
+            trailing = word_trailing;
+            has_non_ws |= word_has_non_ws;
             continue;
         }
-        if !line[start..end].trim_end().is_empty() {
+        if has_non_ws {
             out.push(trimmed(start, end));
-            (start, end) = (word_off, word_off);
-            if text_units(word) <= max_units {
+            start = word_off;
+            end = word_off;
+            width = 0;
+            trailing = 0;
+            has_non_ws = false;
+            if word_units - word_trailing <= max_units {
                 end = word_end;
+                width = word_units;
+                trailing = word_trailing;
+                has_non_ws = word_has_non_ws;
                 continue;
             }
         }
         for (i, ch) in word.char_indices() {
             let at = word_off + i;
             let ch_end = at + ch.len_utf8();
-            if !line[start..end].trim_end().is_empty()
-                && text_units(&line[start..ch_end]) > max_units
-            {
+            let units = cid_units(ch);
+            let is_space = ch == ' ';
+            let candidate = if is_space {
+                width - trailing
+            } else {
+                width + units
+            };
+            if has_non_ws && candidate > max_units {
                 out.push(trimmed(start, end));
                 start = at;
+                width = units;
+                trailing = if is_space { units } else { 0 };
+                has_non_ws = !ch.is_whitespace();
+            } else {
+                width += units;
+                if is_space {
+                    trailing += units;
+                } else {
+                    trailing = 0;
+                }
+                if !ch.is_whitespace() {
+                    has_non_ws = true;
+                }
             }
             end = ch_end;
         }
     }
-    if !line[start..end].trim_end().is_empty() || out.is_empty() {
+    if has_non_ws || out.is_empty() {
         out.push(trimmed(start, end));
     }
     out
@@ -207,6 +252,18 @@ mod tests {
         let spaced = "가 ".repeat(250_000);
         assert!(wrap_line(&spaced, max).iter().all(|l| text_units(l) <= max));
         assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_long_word_with_a_wide_limit_stays_linear() {
+        let started = std::time::Instant::now();
+        let text = "x".repeat(60_000);
+        let max = 11_120_000;
+        let lines = wrap_line(&text, max);
+        let elapsed = started.elapsed();
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines.concat(), text);
+        assert!(elapsed.as_secs_f64() < 1.0, "{elapsed:?}");
     }
 
     #[test]

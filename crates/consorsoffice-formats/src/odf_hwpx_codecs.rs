@@ -626,6 +626,7 @@ impl OdfCodec {
                 format!(" table:style-name=\"{name}\"")
             });
         let mut ids = IdMemo::new();
+        let mut validations = rules.table.validation_sweep(rules.sheet);
         let no_levels = crate::Outline::default();
         let outline = styling.map_or(&no_levels, |st| &st.outline);
         let mut groups = GroupWriter::new(
@@ -639,6 +640,7 @@ impl OdfCodec {
             .map(|st| st.spills.iter().map(|r| ((r.row, r.col), *r)).collect())
             .unwrap_or_default();
         for (row, row_cells) in grid {
+            validations.enter_row(row);
             if row > expected_row {
                 groups.close_all(content);
                 push_empty_rows(content, row - expected_row, &default_style);
@@ -685,7 +687,7 @@ impl OdfCodec {
                     .map_or(String::new(), |name| {
                         format!(" table:style-name=\"{name}\"")
                     })
-                    + rules.table.cell_attr(rules.sheet, rules.stylings, row, col);
+                    + validations.attr_at(col);
                 let cached = cache.and_then(|c| c.get(&(row, col)));
                 // An array that spills is a matrix formula over its area (the cells after the first
                 // are written as the values the formula gave).

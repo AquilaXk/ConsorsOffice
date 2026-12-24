@@ -268,6 +268,7 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "docs/design-system.md",
   "docs/product-spec.md",
   "docs/architecture.md",
+  "docs/logging.md",
   ".github/release.yml",
   ".github/workflows/ci.yml",
   ".github/workflows/ci-full.yml",

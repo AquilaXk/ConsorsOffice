@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 // Quick Look preview of HWP and HWPX files (the Space bar in Finder). Structure after the reference
 // app's `apps/desktop/quicklook/Sources/Preview/HwpPreviewProvider.swift` (MIT, see
 // THIRD_PARTY_NOTICES.md). Differences: a failure is thrown (the system shows its default preview)
-// instead of replying with a text message, and file names are logged as private.
+// instead of replying with a text message, and file names are not logged.
 
 final class HwpPreviewProvider: QLPreviewProvider, QLPreviewingController {
     private static let logger = Logger(

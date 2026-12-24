@@ -112,6 +112,7 @@
   "test-latest-guard.mjs": 1,
   "test-license-notice-contract.mjs": 1,
   "test-lint-format-contract.mjs": 1,
+  "test-logging-contract.mjs": 1,
   "test-macos-signing-pipeline-pd692.mjs": 1,
   "test-macos-verification.mjs": 1,
   "test-linux-gui-smoke.mjs": 1,

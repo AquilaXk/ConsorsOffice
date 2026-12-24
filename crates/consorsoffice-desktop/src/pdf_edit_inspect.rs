@@ -4,8 +4,8 @@
 //! compressed streams inflate to (`pdf_edit_scan.rs`), then, after the reader has parsed the
 //! file, whether it is encrypted, the object count, the page count, the depth of the page tree,
 //! the entries of the resource dictionaries and the decoded size of the page contents. Past any
-//! limit the file is refused with a fixed sentence (fail closed); the reader's own reasons go to
-//! the log only.
+//! limit the file is refused with a fixed sentence (fail closed); the reader's own error is not
+//! sent to the page or the log.
 //!
 //! All of it runs in the worker process (`pdf_edit_worker.rs`). The counts here cannot cover
 //! everything the reader may do with a crafted file; what is left is contained by the worker's
@@ -93,7 +93,8 @@ pub struct SourceInfo {
 /// Parses `bytes` as an unencrypted PDF. The file is opened with a password nobody has: a file the
 /// reader finds encrypted does not open (and is refused), an unencrypted one does, so the
 /// answer comes from the reader's reading of the trailer and cannot be hidden by how the entry is
-/// spelled. The reader's own failure reasons go to the log.
+/// spelled. The reader's own error becomes a fixed sentence; the detail is not sent to the page or
+/// the log.
 pub fn open_pdf(bytes: &Arc<Vec<u8>>) -> Result<Pdf, String> {
     Pdf::new_with_password(Arc::clone(bytes), PROBE_PASSWORD).map_err(|err| match err {
         LoadPdfError::Decryption(_) => MSG_ENCRYPTED.to_string(),

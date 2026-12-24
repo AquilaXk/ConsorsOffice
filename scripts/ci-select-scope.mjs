@@ -77,6 +77,7 @@ export const GUARD_TESTS = [
   "test-latest-guard.mjs",
   "test-license-notice-contract.mjs",
   "test-lint-format-contract.mjs",
+  "test-logging-contract.mjs",
   "test-macos-verification.mjs",
   "test-mime-filetype-contract.mjs",
   "test-merge-lcov.mjs",

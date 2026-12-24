@@ -1,14 +1,14 @@
 // External intake rules (PD-274, PD-441): issues come in only as bug reports and feature requests. The
 // tracked tree may hold the two issue forms, their config and CONTRIBUTING.md; pull request templates,
-// other issue forms and label configuration stay forbidden. Discussions (PD-442) get one form, the Q&A
-// category template.
+// code owners files, other issue forms and label configuration stay forbidden. Discussions (PD-442) get
+// one form, the Q&A category template.
 
 const REQUIRED_ISSUE_FORMS = ["bug_report.yml", "feature_request.yml"];
 const ALLOWED_ISSUE_TEMPLATE_FILES = new Set([...REQUIRED_ISSUE_FORMS, "config.yml"]);
 const ISSUE_TEMPLATE_DIR = ".github/ISSUE_TEMPLATE/";
 const DISCUSSION_QA_FORM = ".github/DISCUSSION_TEMPLATE/q-a.yml";
 const DISCUSSION_TEMPLATE_DIR = ".github/DISCUSSION_TEMPLATE/";
-const FORBIDDEN_NAME = /(^|\/)(pull_request_template(\.[^/]*)?|labeler\.ya?ml|labels\.ya?ml|issue_template\.[^/]*)$/i;
+const FORBIDDEN_NAME = /(^|\/)(pull_request_template(\.[^/]*)?|labeler\.ya?ml|labels\.ya?ml|issue_template\.[^/]*|codeowners)$/i;
 const FORBIDDEN_DIR = /(^|\/)pull_request_template\//i;
 
 /** Problems among tracked paths, one string per path that breaks the intake rules. */
@@ -32,7 +32,7 @@ export function findIntakeViolations(paths) {
         problems.push(`${rel}: only bug_report.yml, feature_request.yml and config.yml may live in ${ISSUE_TEMPLATE_DIR}`);
       }
     } else if (FORBIDDEN_NAME.test(rel) || FORBIDDEN_DIR.test(rel)) {
-      problems.push(`${rel}: pull request templates and label configuration are not allowed`);
+      problems.push(`${rel}: pull request templates, code owners files and label configuration are not allowed`);
     }
   }
   return problems;

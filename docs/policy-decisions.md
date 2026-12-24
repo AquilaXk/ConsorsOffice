@@ -13035,3 +13035,21 @@
 - **Alternatives rejected** `SECONDS` 이름을 유지하고 검증 뒤 즉시 다른 변수에 복사하기(특수 변수 의미가 남아 오해와 재발 위험), fuzz 입력 검증 완화나 제거(잘못된 입력을 조용히 받음), 필수 워크플로에 경로 필터 추가(필수 검사 누락), 기존 시험에 일부 정규식만 덧붙이고 전수 허용 목록·입력 검증·태그 정합을 생략(누락된 워크플로 회귀 미검출), 새 시험 파일 추가(가중치 표와 중복 파일 증가).
 - **Verified by** 아래 보고서 검증 표 참고: `node --test scripts/test-workflow-refs.mjs`(22 통과·0 실패·0 건너뜀), 관련 워크플로 시험 5파일, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <HEAD>`.
 - **Revisit when** 워크플로 이벤트·브랜치/경로·태그 필터나 수동 입력을 추가·변경하거나, 필수 검사 워크플로에 경로 필터 또는 `pull_request_target`을 도입하거나, 릴리스 버전 규칙·태그 형식이 바뀔 때.
+
+## PD-810: GitHub 템플릿·소유자 메타 파일 전수 계약과 위생 검사 연결
+
+- **Status** Implemented (QA 요청 2026-12-24; 기준 `origin/main` `88f86678092173cac2481d99570de88d00b1a5a8`). 구현: `scripts/github-meta-contract.mjs`, `scripts/intake-rules.mjs`, `scripts/check-repo-hygiene.mjs`; 시험: `scripts/test-intake-rules.mjs`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-github-templates-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·워크플로 실행 안 함). PD 번호는 통합 재번호로 PD-810을 부여했다.
+- **Context** `.github/` 메타 파일은 경로 존재와 일부 정규식 단언만 있어 YAML 문법, 폼 필드 스키마, 링크 대상 경로, 릴리스 노트 라벨 정합을 확인하는 계약 검사가 없었다. 대상 파일은 이슈 양식 `bug_report.yml`·`feature_request.yml`·`config.yml`, 토론 양식 `DISCUSSION_TEMPLATE/q-a.yml`, `release.yml`, `FUNDING.yml`, 복합 액션 7개와 워크플로 12개다. `CODEOWNERS`, PR 템플릿, 라벨러·라벨 설정은 1인 프로젝트·PR 미사용 정책으로 두지 않으며, 이 가운데 CODEOWNERS만 금지 목록에 없었다.
+- **Decision (`PD-810`)**
+  1. **메타 계약 모듈**: `scripts/github-meta-contract.mjs`가 `.github/`의 모든 YAML 파일을 엄격한 YAML 부분집합 파서(블록 매핑·시퀀스, 흐름 시퀀스, 따옴표/평문 스칼라, 리터럴·접힘 블록 스칼라)로 읽는다. 탭 들여쓰기, 중복 키, 닫히지 않은 따옴표·흐름 시퀀스는 실패로 처리한다.
+  2. **폼·설정 검증**: 이슈 양식은 상위 키와 `name`·`description`·`body` 필수 여부, 요소 타입, 중복·형식이 틀린 `id`, 필수 `attributes.label`, `dropdown` 선택지 중복, `checkboxes` 선택지 구조와 요소 수준 `validations` 금지, `input`·`textarea`·`dropdown`의 `validations` 불리언을 확인한다. 토론 양식은 상위 키 `title`·`labels`·`body`만 허용하고 같은 `body` 규칙을 쓴다. `config.yml`은 `blank_issues_enabled` 불리언과 연락 링크의 `name`·`url`·`about` 및 https URL을 확인한다.
+  3. **경로·주소 정합**: `config.yml`에 Q&A 카테고리와 비공개 보안 권고 링크가 모두 있고 같은 저장소를 가리키는지 확인한다. 폼과 설정의 저장소 `blob` 링크가 가리키는 추적 경로(`SECURITY.md`)가 실제로 있는지 확인한다. `FUNDING.yml`의 `github` 핸들에 저장소 소유자가 들어 있는지 확인한다.
+  4. **라벨·릴리스 노트 정합**: `release.yml`은 `changelog`만 허용하고 제외·분류 라벨의 중복(대소문자 무시), 공백, `*` 위치와 단독 사용, 분류 제목과 라벨 목록을 확인한다. 양식·토론에 `labels`가 생기면 `release.yml`의 제외·분류 라벨에 모두 있어야 한다. 현재 두 이슈 양식과 Q&A 양식에는 `labels`가 없다.
+  5. **액션·워크플로**: 복합 액션은 `name`·`description`·`runs.using: composite`·`steps`와 실행 단계의 `shell`을 확인한다. 각 워크플로는 YAML 구문, 최상위 `on`과 매핑 `jobs`를 확인한다. 기존 `scripts/test-workflow-refs.mjs`의 SHA 고정·권한·타임아웃·경로 계약은 그대로 둔다.
+  6. **CODEOWNERS 금지**: `scripts/intake-rules.mjs`의 금지 이름에 `CODEOWNERS`(어느 위치든, 대소문자 무시)를 더했다. `scripts/test-intake-rules.mjs`는 `.github/CODEOWNERS`, 루트 `CODEOWNERS`, `docs/CODEOWNERS`를 거부 대상으로 검사한다.
+  7. **위생 검사 연결**: `scripts/check-repo-hygiene.mjs`가 `checkGithubMeta(ROOT)` 결과를 `GitHub metadata contract:` 오류로 모아 실패로 처리한다.
+- **Why** 템플릿·설정 파일은 GitHub가 읽는 구조화 문서라 오타나 잘못된 키가 조용히 무시되기 쉽다. 텍스트 존재 검사만으로는 구문 오류, 없는 경로 링크, 라벨 불일치, 정책 위반 파일을 잡지 못하므로 공용 파서와 스키마 검사를 두고 push 위생 검사에 연결했다.
+- **Trade-offs** 이 파서는 저장소가 쓰는 YAML 부분집합만 지원하므로 흐름 매핑(`{...}`) 같은 새 문법을 도입하면 파서를 넓히거나 파일을 풀어 써야 한다. `release.yml`의 라벨이 실제 원격 저장소 라벨로 존재하는지, 토론 분류 `q-a`가 호스팅 설정에 있는지는 저장소 파일만으로 확인할 수 없어 미확인으로 남긴다.
+- **Alternatives rejected** 외부 YAML 패키지 추가(저장소 루트에 Node 의존성 없음), 정규식만 늘리기(중첩 구조·중복 키·블록 스칼라를 판정하지 못함), CODEOWNERS 파일 새로 두기(PR 미사용 정책과 맞지 않음), 원격 API로 라벨·분류 조회(CI 실패 시 외부 상태 의존과 토큰 필요).
+- **Verified by** 아래 보고서 검증 표 참고: `node --test scripts/test-intake-rules.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 SHA>`. 호스팅 러너 실실행과 원격 라벨·분류 상태는 확인하지 않았다.
+- **Revisit when** 이슈·토론 양식에 라벨이나 새 요소 타입을 더하거나, `release.yml` 분류 라벨 목록을 바꾸거나, 1인 프로젝트 정책이 바뀌어 CODEOWNERS·PR 템플릿을 허용할 때.

@@ -22,6 +22,7 @@ import { checkUiVendor, VENDOR_DIR_REL } from "./verify-ui-vendor.mjs";
 import { findBareSorts, isSortRuleScoped } from "./sort-comparator-rule.mjs";
 import { findHtmlSinkViolations } from "./html-sink-rule.mjs";
 import { findIntakeViolations } from "./intake-rules.mjs";
+import { checkGithubMeta } from "./github-meta-contract.mjs";
 import { findServeReleaseViolations } from "./release-serve-rule.mjs";
 import { checkParitySummary } from "./parity-summary-rule.mjs";
 import {
@@ -551,6 +552,10 @@ for (const rel of REQUIRED_TRACKED_CONTRACTS) {
 
 for (const parityProblem of checkParitySummary(ROOT)) {
   errors.push(`Parity table guard: ${parityProblem}`);
+}
+
+for (const metaProblem of checkGithubMeta(ROOT)) {
+  errors.push(`GitHub metadata contract: ${metaProblem}`);
 }
 
 // Verify git tracked files never include local-only files

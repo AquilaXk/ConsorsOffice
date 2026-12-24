@@ -132,6 +132,7 @@ function load(options = {}) {
     resolveBaseName: () => "보고서",
     deliverSavedFile: options.deliver,
     pdfExport: options.pdfExport,
+    store: options.store,
     setFeedback: options.setFeedback,
     defaultNotice: "기본 안내",
     autosaveIdleMs: 20, autosaveMaxWaitMs: 50,
@@ -877,6 +878,54 @@ test("autosave failures never throw into the editor: storage errors become a sta
   await delay(100);
   assert.match(feedbackOf(ctx), /자동 저장 실패: IndexedDB를 사용할 수 없습니다/);
   assert.equal(ctx.session.isDirty(), true);
+});
+
+test("autosave: edits made while a save outlasts the timers get a new deadline after the save", async () => {
+  const ctx = load();
+  ctx.fake.emit({ reason: "dirty_changed", dirty: true });
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const saving = ctx.session.save({
+    baseName: "x",
+    deliver: async () => {
+      ctx.fake.emit({ reason: "edited" });
+      await gate;
+      return { ok: true, cancelled: false, name: "x.hwp", error: "" };
+    },
+  });
+  await delay(90);
+  assert.equal(ctx.env.indexedDB.stores.records.size, 0, "no autosave races the running save");
+  release();
+  const res = await saving;
+  assert.equal(res.ok, true);
+  assert.match(res.message, /수정됨 상태를 유지합니다/);
+  assert.equal(ctx.session.isDirty(), true);
+  await delay(120);
+  assert.equal(ctx.env.indexedDB.stores.records.size, 1, "the edit made during the save is autosaved after it ends");
+});
+
+test("autosave: discarding returns the store removal so a closing window can await it", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const removed = [];
+  const ctx = load({
+    store: {
+      put: async () => {},
+      get: async () => null,
+      purgeStale: async () => 0,
+      remove: async (tabId) => { removed.push(tabId); await gate; },
+    },
+  });
+  ctx.fake.emit({ reason: "dirty_changed", dirty: true });
+  const discarding = ctx.session.discardAutosave();
+  let done = false;
+  discarding.then(() => { done = true; });
+  await delay(5);
+  assert.equal(done, false, "close must wait for the IndexedDB removal");
+  release();
+  await discarding;
+  assert.equal(done, true);
+  assert.deepEqual(removed, ["tab-A"]);
 });
 
 // ---- restore ----------------------------------------------------------------------------

@@ -37,9 +37,9 @@
     return run;
   }
 
-  function enqueueWorkspaceHistoryOp(opFn) {
+  function enqueueWorkspaceHistoryOp(opFn, options = {}) {
     const run = chainWorkspaceQueue(opFn);
-    workspaceSession?.noteActivity();
+    if (options.markEdit !== false) workspaceSession?.noteActivity();
     return run;
   }
 
@@ -70,10 +70,10 @@
     save: () => saveWorkspaceDocument({ closing: true }),
     discardStoredState: () => {
       const cleanup = workspaceSession.discardStoredState();
-      hwpSession.discardAutosave();
+      const hwpCleanup = Promise.resolve(hwpSession.discardAutosave()).catch(() => {});
       host.__CONSORSOFFICE_SHEET_TAB_STRIP__?.clearGroup?.();
       host.__CONSORSOFFICE_SLIDE_MEDIA__?.reset?.();
-      return cleanup;
+      return Promise.all([Promise.resolve(cleanup), hwpCleanup]).then(() => true);
     },
   });
 

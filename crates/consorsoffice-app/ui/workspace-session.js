@@ -160,7 +160,8 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     return value === "" || value === null || value === false ? undefined : value;
   }
 
-  const fingerprintPdfStudio = (s) => (s && typeof s === "object" ? (({ formVisible: _fv, ...rest }) => rest)(s) : s);
+  // Form panel visibility and the selected page are view state, not edits.
+  const fingerprintPdfStudio = (s) => (s && typeof s === "object" ? (({ formVisible: _fv, currentPage: _cp, ...rest }) => rest)(s) : s);
 
   // `workbookProtect`: the protection of the workbook (no part of a snapshot); a workbook without one adds nothing.
   function contentFingerprint(snap, workbookProtect) {
@@ -489,9 +490,9 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     }
 
     function syncUnloadGuard() {
-      const want = dirty || pendingActivity || externalDirty;
       const shell = document.getElementById("app");
       const unsaved = hasUnsavedChanges();
+      const want = unsaved;
       if (shell) shell.dataset.dirty = unsaved ? "true" : "false";
       const saveState = dirty || externalDirty ? "unsaved" : pendingActivity || pendingEdit ? "saving" : "saved";
       const label = saveStateLabel(saveState);
@@ -709,8 +710,11 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       autoRecoverTimer = null;
     }
 
-    function scheduleAutoRecover() {
-      clearAutoRecoverTimer();
+    // The periodic recovery timer runs beside the debounce: edits never push its deadline out, so
+    // continuous typing still saves at the configured interval. A settings change restarts it.
+    function scheduleAutoRecover({ restart = false } = {}) {
+      if (restart) clearAutoRecoverTimer();
+      else if (autoRecoverTimer !== null) return;
       if (discarded || deps.isCapturePaused?.()) return;
       autoRecoverTimer = host.setTimeout?.(() => {
         autoRecoverTimer = null;
@@ -748,7 +752,10 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     function establishBaseline(restoredRecord) {
       const snap = captureWorkspaceSnapshot(false);
       const hash = contentFingerprint(snap, workbookProtectOf());
-      baselineHash = typeof restoredRecord?.baseline === "string" ? restoredRecord.baseline : hash;
+      const hasBaseline = typeof restoredRecord?.baseline === "string";
+      // A record saved as unsaved without a stored baseline must stay unsaved until it is saved:
+      // a sentinel that no content hash can equal keeps later comparisons from calling it clean.
+      baselineHash = hasBaseline ? restoredRecord.baseline : restoredRecord?.dirty === true ? "restored-unsaved" : hash;
       dirty = hash !== baselineHash;
       // The content was just compared: what happened before is part of the comparison.
       pendingEdit = false;
@@ -846,7 +853,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       });
       host.addEventListener?.("pagehide", () => flushAutosaveNow());
       document.addEventListener?.("eo-doc-options-change", () => {
-        if (dirty || pendingActivity) scheduleAutoRecover();
+        if (dirty || pendingActivity) scheduleAutoRecover({ restart: true });
       });
       document.addEventListener?.("selectionchange", () => {
         const r = captureSelectionRange();

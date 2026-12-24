@@ -271,6 +271,14 @@
       maxTimer = null;
     }
 
+    // A timer that fired while the session was busy or saving was cleared; once that work ends the
+    // unsaved edits must get a new deadline instead of waiting for another edit event.
+    function ensureAutosaveScheduled() {
+      if (discarded || busy || saving || autosaving || !dirty || hwpHost.getStatus() !== "ready") return;
+      if (idleTimer !== null || maxTimer !== null) return;
+      scheduleAutosave();
+    }
+
     function resetDocumentState() {
       current = null;
       setDirty(false);
@@ -428,6 +436,7 @@
         return await openChecked(name, data, format, hooks);
       } finally {
         busy = false;
+        ensureAutosaveScheduled();
       }
     }
 
@@ -666,6 +675,7 @@
         return failure(wanted, describeError(err));
       } finally {
         saving = false;
+        ensureAutosaveScheduled();
       }
     }
 
@@ -930,6 +940,7 @@
         return { ok: false, error: msg };
       } finally {
         busy = false;
+        ensureAutosaveScheduled();
       }
     }
 
@@ -968,7 +979,7 @@
       discardAutosave: () => {
         clearAutosaveTimers();
         discarded = true;
-        void store.remove(tabId).catch(() => null);
+        return store.remove(tabId).catch(() => null);
       },
     };
   }

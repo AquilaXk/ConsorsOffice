@@ -234,7 +234,7 @@ function referenceSheetDigest(sheets) {
 }
 
 function referenceContentFingerprint(snap, protect) {
-  const pdf = (s) => (s && typeof s === "object" ? (({ formVisible: _fv, ...rest }) => rest)(s) : s);
+  const pdf = (s) => (s && typeof s === "object" ? (({ formVisible: _fv, currentPage: _cp, ...rest }) => rest)(s) : s);
   const parts = [
     snap.docTabs, snap.sheetRowCounts, snap.sheetColumnWidths, snap.sheetRules, snap.sheetLayout, snap.workbookTheme, snap.customTableStyles, snap.cellStyles, snap.definedNames,
     snap.sheetFrozen, snap.sheetOrder, snap.calcOptions, snap.workbookProps, snap.slides, pdf(snap.pdfStudio), snap.pdfRotationDeg,
@@ -249,7 +249,7 @@ function referenceModuleFingerprint(snap, mod) {
     const rest = [snap.sheetRowCounts, snap.sheetColumnWidths, snap.sheetRules, snap.sheetLayout, snap.workbookTheme, snap.customTableStyles, snap.cellStyles, snap.definedNames, snap.sheetFrozen, snap.sheetOrder, snap.calcOptions, snap.workbookProps];
     return referenceHash(JSON.stringify(referenceCanonicalizeContent(rest, ""))) + "-" + referenceSheetDigest(snap.sheets);
   }
-  const pdf = (s) => (s && typeof s === "object" ? (({ formVisible: _fv, ...rest }) => rest)(s) : s);
+  const pdf = (s) => (s && typeof s === "object" ? (({ formVisible: _fv, currentPage: _cp, ...rest }) => rest)(s) : s);
   const parts = {
     DOC: [snap.docTabs?.DOC], HWP: [snap.docTabs?.HWP], SLIDE: [snap.slides], BASE: [snap.baseState],
     BOARD: [snap.boardState?.nodes, snap.boardState?.connectors], PDF: [pdf(snap.pdfStudio), snap.pdfRotationDeg],
@@ -277,7 +277,7 @@ test("the workspace fingerprint gives the exact canonical string for canonical a
     sheetLayout: { Sheet1: { merges: ["A1:B2"], page: { orientation: "landscape" } } }, workbookTheme: null,
     customTableStyles: {}, cellStyles: [], definedNames: {}, sheetFrozen: { Sheet1: { rows: 1 } }, sheetOrder: ["Sheet1"],
     calcOptions: { mode: "auto" }, workbookProps: { title: "제목" }, defaultFont: null,
-    slides: [{ title: "슬라이드", bullets: ["", "하나"] }], pdfStudio: { formVisible: false, page: 1 }, pdfRotationDeg: 0,
+    slides: [{ title: "슬라이드", bullets: ["", "하나"] }], pdfStudio: { formVisible: false, currentPage: 1, page: 1 }, pdfRotationDeg: 0,
     baseState: { tables: [], data: { docAvg: 1, keep: true } }, boardState: { nodes: [{ id: "n1", x: 1 }], connectors: [] },
   });
   for (const variant of ["a", "b", "한글", "\ud83d\ude00"]) {

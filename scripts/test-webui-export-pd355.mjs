@@ -321,6 +321,45 @@ test("PDF form toggle does not dirty clean document, extracted AcroForm fields r
   assert.doesNotMatch(document.getElementById("status-command-feedback").textContent, /1쪽\)/, "PDF export feedback does not use 쪽");
 });
 
+test("PDF page navigation and form toggle are not edits and do not prompt when opening another PDF", async () => {
+  const offline = await createOffline();
+  const confirmCalls = [];
+  const { document, host, userClick, advanceTimers } = await createWorkspaceHarness({
+    search: "?module=PDF&win=w-pdf-page-nav",
+    platform: "MacIntel",
+    shellCommands: {
+      report_menu_state: () => null,
+      report_window_state: () => null,
+      confirm_dialog: (args) => { confirmCalls.push(args); return true; },
+      pdf_edit_open: () => ({ pages: 2, sources: 1, turn: 0, stamp: "", watermark: "" }),
+      pdf_edit_apply: () => ({ pages: 2, turn: 0, stamp: "", watermark: "" }),
+    },
+    tauriInvoke: async (cmd, { payload }) => JSON.stringify(await offline[cmd](payload)),
+  });
+  await flushAsyncTurns(10);
+  const model = (title) => ({
+    format: "pdf",
+    title,
+    blocks: [{ type: "paragraph", runs: [{ text: "본문" }] }],
+    pdfOutlines: [{ title: "둘째 쪽", page: 2 }],
+    pdfPages: [{ pageNumber: 1, text: "첫 쪽" }, { pageNumber: 2, text: "둘째 쪽" }],
+    pdfForm: { hasAcroForm: false, fieldCount: 0, applicant: null, department: null, fields: [] },
+  });
+  await pickFile(document, makeFixtureFile("쪽문서.pdf", model("쪽문서")));
+  await flushAsyncTurns(12);
+  host.__CONSORSOFFICE_MODULE_FIND_HOOKS__.goToPdfPage(2);
+  assert.match(document.getElementById("pdf-page-indicator").textContent, /2 \/ 2/);
+  userClick(document.getElementById("btn-pdf-form-toggle"));
+  advanceTimers(2500);
+  await flushAsyncTurns(10);
+  assert.equal(document.getElementById("app").dataset.dirty, "false");
+  assert.equal(confirmCalls.length, 0);
+  await pickFile(document, makeFixtureFile("다른문서.pdf", model("다른문서")));
+  await flushAsyncTurns(12);
+  assert.equal(confirmCalls.length, 0, "viewing another page is not an unsaved edit");
+  assert.equal(document.querySelector("#pdf-page-card h3").textContent, "다른문서");
+});
+
 test("BASE/BOARD export send valid backend sourceFormats, reject empty BOARD PDF, sanitize reserved names, and START/CONV disable export", async () => {
   const offline = await createOffline();
   const converts = [];

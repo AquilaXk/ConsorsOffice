@@ -748,4 +748,135 @@ test("pure selection and cell clicks do not trigger unnecessary autosave seriali
   assert.equal(storage.getItem(AUTOSAVE_KEY), null, "plain cell click must not trigger autosave timer");
 });
 
+test("auto recover interval follows the active module's settings with fail-closed bounds", async () => {
+  const storage = createMemoryStorage({
+    "consorsoffice.doc-options": JSON.stringify({ autoRecoverMinutes: 5 }),
+    "consorsoffice.sheet-options": JSON.stringify({ autoRecoverMinutes: 2 }),
+    "consorsoffice.slide-options": JSON.stringify({ autoRecoverMinutes: 3 }),
+  });
+  const { document, host } = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-autorecover-settings",
+    localStorage: storage,
+  });
+  await flushAsyncTurns(10);
+  const interval = () => host.__CONSORSOFFICE_WORKSPACE_SESSION_STATE__.autoRecoverIntervalMs();
+  assert.equal(interval(), 5 * 60_000);
+  for (const [mod, minutes] of [["SHEET", 2], ["SLIDE", 3], ["PDF", 5], ["HWP", 5], ["BASE", 5], ["BOARD", 5], ["DOC", 5]]) {
+    switchModule(document, mod);
+    await flushAsyncTurns(2);
+    assert.equal(interval(), minutes * 60_000, mod);
+  }
+});
+
+test("continuous typing still autosaves at the periodic recovery interval", async () => {
+  const storage = createMemoryStorage({
+    "consorsoffice.doc-options": JSON.stringify({ autoRecoverMinutes: 1 }),
+  });
+  const key = `${AUTOSAVE_KEY}.w-autorecover-periodic`;
+  const { document, advanceTimers } = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-autorecover-periodic",
+    localStorage: storage,
+  });
+  await flushAsyncTurns(10);
+  const editor = document.getElementById("doc-editor");
+  const p = editor.querySelector("p");
+  for (let i = 0; i < 65 && storage.getItem(key) === null; i += 1) {
+    p.textContent = "연속 입력 " + i;
+    editor.dispatchEvent({ type: "input", target: p });
+    advanceTimers(1000);
+    await flushAsyncTurns(1);
+  }
+  assert.ok(storage.getItem(key), "continuous edits without a 1.2s pause still save at the configured minute interval");
+});
+
+test("a cancelled or failed save keeps a clean document clean", async () => {
+  for (const [label, saveResult] of [
+    ["cancel", () => ({ status: "cancelled", name: null, bytes: 0 })],
+    ["fail", () => { throw new Error("쓰기 권한이 없습니다."); }],
+  ]) {
+    const shellCommands = {
+      save_document_file: saveResult,
+      report_window_state: () => null,
+      report_menu_state: () => null,
+      list_recent_documents: () => [],
+    };
+    const h = await createWorkspaceHarness({
+      search: `?module=DOC&win=w-clean-save-${label}`,
+      localStorage: createMemoryStorage(),
+      shellCommands,
+    });
+    await flushAsyncTurns(10);
+    assert.equal(h.document.getElementById("app").dataset.dirty, "false");
+    h.userClick(studioItem(h.document, "studio-save"));
+    await flushAsyncTurns(12);
+    assert.equal(h.document.getElementById("app").dataset.dirty, "false", `${label}: save is not an edit`);
+    assert.doesNotMatch(h.document.title, /^● /);
+    assert.equal(h.sandbox.getWindowListenerCount("beforeunload"), 0, `${label}: no unload guard on a clean document`);
+    assert.equal(h.sandbox.dispatchWindowEvent("beforeunload").defaultPrevented, false);
+    assert.match(
+      h.document.getElementById("status-command-feedback").textContent,
+      label === "cancel" ? /문서 저장 취소/ : /문서 저장 실패/
+    );
+    h.advanceTimers(2000);
+    await flushAsyncTurns(6);
+    assert.equal(h.document.getElementById("app").dataset.dirty, "false");
+  }
+});
+
+test("a restored unsaved record without a stored baseline stays dirty and guarded", async () => {
+  const record = {
+    version: 1,
+    savedAt: Date.now(),
+    dirty: true,
+    titles: { DOC: "복구.docx" },
+    snapshot: {
+      activeModule: "DOC",
+      docTabs: {
+        DOC: {
+          editorNodes: [{ t: "el", tag: "p", attrs: {}, data: {}, style: {}, children: [{ t: "text", v: "복구 본문" }] }],
+          layoutStyle: {},
+        },
+        HWP: null,
+      },
+      sheets: {},
+      sheetRowCounts: {},
+      slides: [],
+    },
+  };
+  const storage = createMemoryStorage({ [`${AUTOSAVE_KEY}.w-restore-nobaseline`]: JSON.stringify(record) });
+  const h = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-restore-nobaseline",
+    localStorage: storage,
+  });
+  await flushAsyncTurns(12);
+  assert.equal(h.document.getElementById("doc-editor").querySelector("p").textContent, "복구 본문");
+  assert.equal(h.document.getElementById("app").dataset.dirty, "true");
+  assert.equal(h.sandbox.getWindowListenerCount("beforeunload"), 1);
+  assert.equal(h.sandbox.dispatchWindowEvent("beforeunload").defaultPrevented, true);
+});
+
+test("PDF form panel and selected page are view state in the workspace fingerprint", async () => {
+  const { host } = await createWorkspaceHarness({ localStorage: createMemoryStorage() });
+  await flushAsyncTurns(6);
+  const { contentFingerprint, moduleFingerprint } = host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
+  const base = {
+    docTabs: {}, sheets: {}, slides: [],
+    pdfStudio: { stampValue: "", watermarkInput: "", formVisible: false, currentPage: 1 },
+    pdfRotationDeg: 0, baseState: null, boardState: null,
+  };
+  const view = structuredClone(base);
+  view.pdfStudio.formVisible = true;
+  view.pdfStudio.currentPage = 2;
+  assert.equal(contentFingerprint(base, null), contentFingerprint(view, null));
+  assert.equal(moduleFingerprint(base, "PDF"), moduleFingerprint(view, "PDF"));
+  const edited = structuredClone(base);
+  edited.pdfStudio.watermarkInput = "대외비";
+  assert.notEqual(contentFingerprint(base, null), contentFingerprint(edited, null));
+  assert.notEqual(moduleFingerprint(base, "PDF"), moduleFingerprint(edited, "PDF"));
+  const rotated = structuredClone(base);
+  rotated.pdfRotationDeg = 90;
+  assert.notEqual(contentFingerprint(base, null), contentFingerprint(rotated, null));
+  assert.notEqual(moduleFingerprint(base, "PDF"), moduleFingerprint(rotated, "PDF"));
+});
+
 

@@ -441,7 +441,8 @@
     }
 
     function saveActiveModuleDocument(options) {
-      return enqueueWorkspaceHistoryOp(() => runSaveActiveModuleDocument(options?.closing, options?.saveAs === true));
+      // A save (or a cancelled save dialog) is not an edit: a clean document stays clean.
+      return enqueueWorkspaceHistoryOp(() => runSaveActiveModuleDocument(options?.closing, options?.saveAs === true), { markEdit: false });
     }
 
     let chrome = null;

@@ -214,6 +214,8 @@ pub struct SheetEngine {
     pub(crate) name_budget: Arc<std::sync::atomic::AtomicUsize>,
     /// Persistent exact-lookup index cache, invalidated per column on edits.
     pub(crate) lookup_cache: crate::lookup_index::SharedLookupCache,
+    /// Bounded compiled-regex cache shared by `REGEXTEST`, `REGEXEXTRACT`, and `REGEXREPLACE`.
+    pub(crate) regex_cache: crate::functions_regex::RegexCache,
 }
 
 impl SheetEngine {
@@ -257,6 +259,7 @@ impl SheetEngine {
             name_uses: CellMap::default(),
             name_budget: Arc::default(),
             lookup_cache: crate::lookup_index::SharedLookupCache::default(),
+            regex_cache: crate::functions_regex::RegexCache::default(),
         }
     }
 

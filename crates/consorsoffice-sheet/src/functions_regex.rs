@@ -3,13 +3,17 @@
 //! Uses bounded Thompson/DFA regex compilation (`MAX_PATTERN_BYTES`, `REGEX_SIZE_LIMIT`,
 //! `REGEX_NEST_LIMIT`) guaranteeing linear-time matching without backtracking DoS, enforces
 //! cell text and array size budgets early, and streams replacements (`occurrence == 0`, early
-//! stop for positive `occurrence`, bounded tail ring for negative `occurrence`).
+//! stop for positive `occurrence`, bounded tail ring for negative `occurrence`). Compiled
+//! patterns live in a bounded per-engine `Arc<Regex>` cache shared across calls and passes.
 
 use crate::array::{Env, Grid, Val};
 use crate::array_eval::ValResult;
 use crate::{EvalContext, EvaluatedCellValue as V, Expr, FormulaError, SheetEngine};
 use regex::{Captures, Regex, RegexBuilder};
-use std::collections::VecDeque;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, VecDeque};
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, RwLock};
 
 /// Compiled program size and lazy DFA cache limit per pattern, in bytes.
 const REGEX_SIZE_LIMIT: usize = 1 << 20;
@@ -17,11 +21,94 @@ const REGEX_SIZE_LIMIT: usize = 1 << 20;
 const REGEX_NEST_LIMIT: u32 = 64;
 /// Maximum accepted regex pattern length in bytes.
 const MAX_PATTERN_BYTES: usize = 4096;
+/// Maximum compiled patterns one sheet engine keeps.
+const MAX_CACHE_ENTRIES: usize = 64;
+/// Maximum total pattern bytes one sheet engine keeps.
+const MAX_CACHE_PATTERN_BYTES: usize = 64 * 1024;
 
-fn new_regex(pattern: &str, case_insensitive: bool) -> Result<Regex, FormulaError> {
-    if pattern.len() > MAX_PATTERN_BYTES {
-        return Err(FormulaError::Value);
+#[derive(Debug)]
+struct CachedRegex {
+    pattern: Box<str>,
+    case_insensitive: bool,
+    regex: Arc<Regex>,
+}
+
+#[derive(Debug, Default)]
+struct RegexCacheState {
+    entries: HashMap<u64, Vec<CachedRegex>>,
+    count: usize,
+    pattern_bytes: usize,
+}
+
+/// Bounded compiled-regex cache: a lock-protected map from `(pattern, case_insensitive)` to
+/// shared compiled programs. Cloning a sheet starts with an empty cache.
+#[derive(Debug, Default)]
+pub(crate) struct RegexCache(RwLock<RegexCacheState>);
+
+impl Clone for RegexCache {
+    fn clone(&self) -> Self {
+        Self::default()
     }
+}
+
+fn cache_key(pattern: &str, case_insensitive: bool) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    pattern.hash(&mut hasher);
+    case_insensitive.hash(&mut hasher);
+    hasher.finish()
+}
+
+impl RegexCache {
+    fn get(&self, pattern: &str, case_insensitive: bool) -> Option<Arc<Regex>> {
+        let state = self.0.read().ok()?;
+        state
+            .entries
+            .get(&cache_key(pattern, case_insensitive))?
+            .iter()
+            .find(|entry| entry.case_insensitive == case_insensitive && &*entry.pattern == pattern)
+            .map(|entry| Arc::clone(&entry.regex))
+    }
+
+    fn insert(&self, pattern: &str, case_insensitive: bool, regex: &Arc<Regex>) {
+        let Ok(mut state) = self.0.write() else {
+            return;
+        };
+        if state.count >= MAX_CACHE_ENTRIES
+            || state.pattern_bytes.saturating_add(pattern.len()) > MAX_CACHE_PATTERN_BYTES
+        {
+            return;
+        }
+        let bucket = state
+            .entries
+            .entry(cache_key(pattern, case_insensitive))
+            .or_default();
+        if bucket
+            .iter()
+            .any(|entry| entry.case_insensitive == case_insensitive && &*entry.pattern == pattern)
+        {
+            return;
+        }
+        bucket.push(CachedRegex {
+            pattern: pattern.into(),
+            case_insensitive,
+            regex: Arc::clone(regex),
+        });
+        state.count += 1;
+        state.pattern_bytes += pattern.len();
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.0.read().map_or(0, |state| state.count)
+    }
+
+    #[cfg(test)]
+    fn pattern_bytes(&self) -> usize {
+        self.0.read().map_or(0, |state| state.pattern_bytes)
+    }
+}
+
+fn build_regex(pattern: &str, case_insensitive: bool) -> Result<Regex, FormulaError> {
     RegexBuilder::new(pattern)
         .case_insensitive(case_insensitive)
         .size_limit(REGEX_SIZE_LIMIT)
@@ -49,6 +136,22 @@ fn push_expanded(
 }
 
 impl SheetEngine {
+    fn cached_regex(
+        &self,
+        pattern: &str,
+        case_insensitive: bool,
+    ) -> Result<Arc<Regex>, FormulaError> {
+        if pattern.len() > MAX_PATTERN_BYTES {
+            return Err(FormulaError::Value);
+        }
+        if let Some(regex) = self.regex_cache.get(pattern, case_insensitive) {
+            return Ok(regex);
+        }
+        let regex = Arc::new(build_regex(pattern, case_insensitive)?);
+        self.regex_cache.insert(pattern, case_insensitive, &regex);
+        Ok(regex)
+    }
+
     fn get_string(
         &self,
         args: &[Expr],
@@ -100,7 +203,7 @@ impl SheetEngine {
             return Err(FormulaError::Value);
         }
         let case_insensitive = self.get_case_insensitive(args, 3, env, ctx, depth)?;
-        let re = new_regex(&pattern, case_insensitive)?;
+        let re = self.cached_regex(&pattern, case_insensitive)?;
         let row: Vec<V> = if return_mode == 1 {
             let max_cells =
                 usize::try_from(crate::PackedCellCoordinate::MAX_COLS).unwrap_or(16_384);
@@ -150,7 +253,7 @@ impl SheetEngine {
         let replacement = self.get_string(args, 2, env, ctx, depth)?;
         let occurrence = self.arg_number(args, 3, 0.0, env, ctx, depth)?.trunc() as i64;
         let case_insensitive = self.get_case_insensitive(args, 4, env, ctx, depth)?;
-        let re = new_regex(&pattern, case_insensitive)?;
+        let re = self.cached_regex(&pattern, case_insensitive)?;
         let mut out = String::new();
         let mut tail = 0usize;
         if occurrence == 0 {
@@ -200,7 +303,73 @@ impl SheetEngine {
         let text = self.get_string(args, 0, env, ctx, depth)?;
         let pattern = self.get_string(args, 1, env, ctx, depth)?;
         let case_insensitive = self.get_case_insensitive(args, 2, env, ctx, depth)?;
-        let re = new_regex(&pattern, case_insensitive)?;
+        let re = self.cached_regex(&pattern, case_insensitive)?;
         Ok(Val::scalar(V::Boolean(re.is_match(&text))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compiled_patterns_are_reused_and_keyed_by_case_sensitivity() {
+        let engine = SheetEngine::new("S");
+        let plain = engine.cached_regex("^a+$", false).unwrap();
+        let again = engine.cached_regex("^a+$", false).unwrap();
+        assert!(Arc::ptr_eq(&plain, &again));
+        assert_eq!(engine.regex_cache.len(), 1);
+        assert_eq!(engine.regex_cache.pattern_bytes(), 4);
+
+        let folded = engine.cached_regex("^a+$", true).unwrap();
+        assert!(!Arc::ptr_eq(&plain, &folded));
+        assert_eq!(engine.regex_cache.len(), 2);
+        assert_eq!(engine.regex_cache.pattern_bytes(), 8);
+
+        let cloned = engine.clone();
+        assert_eq!(cloned.regex_cache.len(), 0);
+        assert!(Arc::ptr_eq(
+            &cloned.cached_regex("^a+$", false).unwrap(),
+            &cloned.cached_regex("^a+$", false).unwrap()
+        ));
+    }
+
+    #[test]
+    fn cache_is_bounded_by_entries_and_pattern_bytes() {
+        let cache = RegexCache::default();
+        let regex = Arc::new(build_regex("a", false).unwrap());
+        for i in 0..MAX_CACHE_ENTRIES + 10 {
+            cache.insert(&format!("p{i}"), false, &regex);
+        }
+        assert_eq!(cache.len(), MAX_CACHE_ENTRIES);
+        assert!(cache.get("p0", false).is_some());
+        assert!(cache
+            .get(&format!("p{}", MAX_CACHE_ENTRIES + 5), false)
+            .is_none());
+
+        let cache = RegexCache::default();
+        let width = MAX_CACHE_PATTERN_BYTES / MAX_PATTERN_BYTES;
+        for i in 0..width + 1 {
+            let pattern = format!("{}{i:04}", "a".repeat(MAX_PATTERN_BYTES - 4));
+            assert_eq!(pattern.len(), MAX_PATTERN_BYTES);
+            cache.insert(&pattern, false, &regex);
+        }
+        assert_eq!(cache.len(), width);
+        assert_eq!(cache.pattern_bytes(), MAX_CACHE_PATTERN_BYTES);
+    }
+
+    #[test]
+    fn rejected_patterns_keep_the_value_error_and_do_not_enter_the_cache() {
+        let engine = SheetEngine::new("S");
+        let too_long = "a".repeat(MAX_PATTERN_BYTES + 1);
+        assert_eq!(
+            engine.cached_regex(&too_long, false).unwrap_err(),
+            FormulaError::Value
+        );
+        assert_eq!(
+            engine.cached_regex("[", false).unwrap_err(),
+            FormulaError::Value
+        );
+        assert_eq!(engine.regex_cache.len(), 0);
     }
 }

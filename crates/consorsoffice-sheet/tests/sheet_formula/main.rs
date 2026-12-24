@@ -33,6 +33,7 @@ mod sheet_number_format_codes;
 mod sheet_openformula_bench;
 mod sheet_openformula_limits;
 mod sheet_round13_parity;
+mod sheet_sort_regex_pd719;
 mod sheet_text_format_and_large_ranges;
 mod sheet_text_locale_functions;
 mod sheet_trimrange_pd329;

@@ -21,6 +21,15 @@ fn type_precedence(v: &V) -> u8 {
     }
 }
 
+/// ASCII-case-insensitive text order with a raw byte tie-break, without allocating folded keys.
+#[inline]
+fn compare_text_keys(x: &str, y: &str) -> Ordering {
+    x.bytes()
+        .map(|b| b.to_ascii_lowercase())
+        .cmp(y.bytes().map(|b| b.to_ascii_lowercase()))
+        .then_with(|| x.cmp(y))
+}
+
 /// Spreadsheet-order comparison for `SORT`, `SORTBY`, and `GROUPBY`: numbers < text < booleans
 /// < errors, with empty cells always ordered last regardless of sort direction.
 pub(crate) fn sort_key_cmp(a: &V, b: &V, ascending: bool) -> Ordering {
@@ -34,10 +43,7 @@ pub(crate) fn sort_key_cmp(a: &V, b: &V, ascending: bool) -> Ordering {
     } else {
         match (a, b) {
             (V::Number(x), V::Number(y)) => x.total_cmp(y),
-            (V::Text(x), V::Text(y)) => x
-                .to_ascii_lowercase()
-                .cmp(&y.to_ascii_lowercase())
-                .then_with(|| x.cmp(y)),
+            (V::Text(x), V::Text(y)) => compare_text_keys(x, y),
             (V::Boolean(x), V::Boolean(y)) => x.cmp(y),
             (V::Error(x), V::Error(y)) => x.code().cmp(y.code()),
             _ => Ordering::Equal,
@@ -458,5 +464,45 @@ impl SheetEngine {
         } else {
             grid.take_rows_checked(ctx, &picks)?
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference_text_order(x: &str, y: &str) -> Ordering {
+        x.to_ascii_lowercase()
+            .cmp(&y.to_ascii_lowercase())
+            .then_with(|| x.cmp(y))
+    }
+
+    #[test]
+    fn text_sort_key_matches_the_allocating_reference() {
+        let samples = [
+            "", "a", "A", "b", "B", "aa", "aA", "Aa", "AA", "apple", "APPLE", "Apple", "a-", "a_",
+            "0", "9", "z", "Z", "é", "É", "ä", "Ä", "ß", "İ", "한", "한글", "😀",
+        ];
+        for x in samples {
+            for y in samples {
+                let expected = reference_text_order(x, y);
+                assert_eq!(compare_text_keys(x, y), expected, "{x:?} vs {y:?}");
+                let a = V::Text(x.to_string());
+                let b = V::Text(y.to_string());
+                assert_eq!(sort_key_cmp(&a, &b, true), expected, "{x:?} vs {y:?}");
+                assert_eq!(
+                    sort_key_cmp(&a, &b, false),
+                    expected.reverse(),
+                    "descending {x:?} vs {y:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn text_keys_break_case_insensitive_ties_by_raw_bytes() {
+        assert_eq!(compare_text_keys("APPLE", "Apple"), Ordering::Less);
+        assert_eq!(compare_text_keys("Apple", "apple"), Ordering::Less);
+        assert_eq!(compare_text_keys("apple", "APPLE"), Ordering::Greater);
     }
 }

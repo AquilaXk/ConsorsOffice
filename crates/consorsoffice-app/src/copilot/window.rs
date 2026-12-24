@@ -17,44 +17,76 @@ impl Line {
     }
 }
 
-pub fn total_cost(lines: &[Line]) -> usize {
-    lines
-        .iter()
-        .fold(0usize, |acc, l| acc.saturating_add(l.cost()))
+/// A line whose escaped text is produced only when it is kept, with its cost already known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CostLine {
+    pub index: usize,
+    pub cost: usize,
 }
 
-fn count_fitting_lines<'a, I>(lines: I, budget: usize) -> usize
+pub trait CostedLine {
+    fn line_index(&self) -> usize;
+    fn line_cost(&self) -> usize;
+}
+
+impl CostedLine for Line {
+    fn line_index(&self) -> usize {
+        self.index
+    }
+
+    fn line_cost(&self) -> usize {
+        self.cost()
+    }
+}
+
+impl CostedLine for CostLine {
+    fn line_index(&self) -> usize {
+        self.index
+    }
+
+    fn line_cost(&self) -> usize {
+        self.cost
+    }
+}
+
+pub fn total_cost<T: CostedLine>(lines: &[T]) -> usize {
+    lines
+        .iter()
+        .fold(0usize, |acc, l| acc.saturating_add(l.line_cost()))
+}
+
+fn count_fitting_lines<'a, T: CostedLine + 'a, I>(lines: I, budget: usize) -> usize
 where
-    I: IntoIterator<Item = &'a Line>,
+    I: IntoIterator<Item = &'a T>,
 {
     lines
         .into_iter()
         .scan(0usize, |acc, line| {
-            *acc = acc.checked_add(line.cost())?;
+            *acc = acc.checked_add(line.line_cost())?;
             (*acc <= budget).then_some(())
         })
         .count()
 }
 
 /// 선택 경계(`lines.len()`)에서 위쪽 방향으로 누적 바이트가 `max_bytes` 이하가 되는 최대 접미사를 돌려준다.
-pub fn prune_lines_from_top(lines: &[Line], max_bytes: usize) -> &[Line] {
+pub fn prune_lines_from_top<T: CostedLine>(lines: &[T], max_bytes: usize) -> &[T] {
     let keep = count_fitting_lines(lines.iter().rev(), max_bytes);
     &lines[lines.len() - keep..]
 }
 
 /// 선택 경계(`0`)에서 아래쪽 방향으로 누적 바이트가 `max_bytes` 이하가 되는 최대 접두사를 돌려준다.
-pub fn prune_lines_from_bottom(lines: &[Line], max_bytes: usize) -> &[Line] {
+pub fn prune_lines_from_bottom<T: CostedLine>(lines: &[T], max_bytes: usize) -> &[T] {
     let keep = count_fitting_lines(lines.iter(), max_bytes);
     &lines[..keep]
 }
 
 /// 남은 예산 `room`을 `prefix`와 `suffix` 총량 비율에 따라 배분해 각각 선택 인접 구간을 취하고,
 /// 줄 경계 절삭으로 생긴 잔여 바이트를 선택과 가까운 쪽부터 균형 있게 확장한다.
-pub fn fit_around<'a>(
-    prefix: &'a [Line],
-    suffix: &'a [Line],
+pub fn fit_around<'a, T: CostedLine>(
+    prefix: &'a [T],
+    suffix: &'a [T],
     room: usize,
-) -> (&'a [Line], &'a [Line]) {
+) -> (&'a [T], &'a [T]) {
     let before_bytes = total_cost(prefix);
     let after_bytes = total_cost(suffix);
     let total_bytes = before_bytes.saturating_add(after_bytes);
@@ -73,11 +105,11 @@ pub fn fit_around<'a>(
     loop {
         let up_fit = left_start
             .checked_sub(1)
-            .map(|i| prefix[i].cost())
+            .map(|i| prefix[i].line_cost())
             .filter(|&c| c <= remaining);
         let down_fit = suffix
             .get(right_end)
-            .map(Line::cost)
+            .map(|l| l.line_cost())
             .filter(|&c| c <= remaining);
         let take_up = match (up_fit, down_fit) {
             (None, None) => break,
@@ -97,15 +129,18 @@ pub fn fit_around<'a>(
 }
 
 /// `lines`(인덱스 오름차순)를 선택 범위 `span` 기준 앞·선택·뒤 세 슬라이스로 분할한다.
-pub struct Windowed<'a> {
-    pub before: &'a [Line],
-    pub selected: &'a [Line],
-    pub after: &'a [Line],
+pub struct Windowed<'a, T: CostedLine> {
+    pub before: &'a [T],
+    pub selected: &'a [T],
+    pub after: &'a [T],
 }
 
-pub fn partition<'a>(lines: &'a [Line], span: &std::ops::RangeInclusive<usize>) -> Windowed<'a> {
-    let first = lines.partition_point(|l| l.index < *span.start());
-    let last = lines.partition_point(|l| l.index <= *span.end());
+pub fn partition<'a, T: CostedLine>(
+    lines: &'a [T],
+    span: &std::ops::RangeInclusive<usize>,
+) -> Windowed<'a, T> {
+    let first = lines.partition_point(|l| l.line_index() < *span.start());
+    let last = lines.partition_point(|l| l.line_index() <= *span.end());
     Windowed {
         before: &lines[..first],
         selected: &lines[first..last],
@@ -114,11 +149,11 @@ pub fn partition<'a>(lines: &'a [Line], span: &std::ops::RangeInclusive<usize>) 
 }
 
 /// 선택 범위를 먼저 담고 남은 `budget`으로 앞뒤 문맥을 채운다. 선택만으로 예산을 초과하면 `None`.
-pub fn select_window<'a>(
-    lines: &'a [Line],
+pub fn select_window<'a, T: CostedLine>(
+    lines: &'a [T],
     span: &std::ops::RangeInclusive<usize>,
     budget: usize,
-) -> Option<(&'a [Line], &'a [Line], &'a [Line])> {
+) -> Option<(&'a [T], &'a [T], &'a [T])> {
     let parts = partition(lines, span);
     let room = budget.checked_sub(total_cost(parts.selected))?;
     let (before, after) = fit_around(parts.before, parts.after, room);

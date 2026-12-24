@@ -1,5 +1,6 @@
 //! JSON parser, decoder serializer, and readback serializer for [`RichSlideDeck`] (`PD-257`).
 
+use std::collections::HashMap;
 use std::fmt::Write;
 
 use consorsoffice_formats::{
@@ -16,7 +17,9 @@ use crate::slide_ext_json::{
     parse_element_fx, parse_slide_ext, parse_table_fx, write_element_fx, write_slide_ext,
 };
 use crate::slide_image_table::{image_by_ref, parse_image_table, ImageRefs, ImageTable};
-use crate::slide_list_json::{merge_object_look, parse_object_look, parse_show_lists};
+use crate::slide_list_json::{
+    index_pushed_fx, merge_object_look, parse_object_look, parse_show_lists,
+};
 use crate::slide_media_json::{attach_media, parse_media_table, MediaTable};
 use crate::slide_transition_json::{parse_transition_timing, write_transition_timing};
 
@@ -340,6 +343,7 @@ pub(crate) fn parse_slide_deck(
         };
         let mut elements = Vec::new();
         let mut fxs = Vec::new();
+        let mut fx_index = HashMap::new();
         if let Some(ev) = field(obj, "elements") {
             let arr = as_array(ev, "elements")?;
             if arr.len() > MAX_ELEMENTS_PER_SLIDE {
@@ -359,7 +363,9 @@ pub(crate) fn parse_slide_deck(
                     SlideElement::Table { rows, .. } => {
                         let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
                         let obj = as_object(e_item, "elements")?;
+                        let before = fxs.len();
                         fxs.extend(parse_table_fx(obj, el.id(), rows.len(), cols)?);
+                        index_pushed_fx(&fxs, before, &mut fx_index);
                     }
                     SlideElement::Chart { .. } => {}
                     _ => {
@@ -383,7 +389,9 @@ pub(crate) fn parse_slide_deck(
                             }
                         }
                         let fx = attach_media(as_object(e_item, "elements")?, &el, fx, &media)?;
+                        let before = fxs.len();
                         fxs.extend(fx.filter(|f| !f.is_default()));
+                        index_pushed_fx(&fxs, before, &mut fx_index);
                     }
                 }
                 if let Some(look) = parse_object_look(
@@ -391,7 +399,7 @@ pub(crate) fn parse_slide_deck(
                     el.id(),
                     matches!(el, SlideElement::Image { .. }),
                 )? {
-                    merge_object_look(&mut fxs, look);
+                    merge_object_look(&mut fxs, &mut fx_index, look);
                 }
                 elements.push(el);
             }
@@ -708,12 +716,17 @@ pub(crate) fn write_slide_deck_decode_fields(
             s.transition.as_str()
         );
         if !s.elements.is_empty() {
+            let mut fx_by_id: HashMap<&str, &ElementFx> = HashMap::with_capacity(s.ext.fx.len());
+            for fx in &s.ext.fx {
+                fx_by_id.entry(fx.id.as_str()).or_insert(fx);
+            }
             out.push_str(",\"elements\":[");
             for (ei, el) in s.elements.iter().enumerate() {
                 if ei > 0 {
                     out.push(',');
                 }
-                write_element_json(out, el, s.ext.fx_of(el.id()), (&table, &media), push_str);
+                let fx = fx_by_id.get(el.id()).copied();
+                write_element_json(out, el, fx, (&table, &media), push_str);
             }
             out.push(']');
         }

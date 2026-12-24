@@ -14,7 +14,7 @@ use super::types::{
     CopilotCommand, CopilotModule, CopilotRunRequest, MAX_CJK_PROMPT_CONTEXT_BYTES,
     MAX_PROMPT_CONTEXT_BYTES,
 };
-use super::window::{select_window, Line};
+use super::window::{select_window, CostLine, Line};
 
 const CONTEXT_TAG: &str = "document_context";
 const ATTACHED_TAG: &str = "attached_context";
@@ -144,6 +144,51 @@ pub(crate) fn escape_xml_tag<'a>(text: &'a str, tag_lower: &str) -> Cow<'a, str>
 /// 문맥 데이터 안의 `<document_context`·`</document_context`를 `<`만 `&lt;`로 바꿔 구분 태그를 닫지 못하게 한다.
 pub fn escape_context_text(text: &str) -> Cow<'_, str> {
     escape_xml_tag(text, CONTEXT_TAG)
+}
+
+/// `escape_context_text(text)` when the escaped text is at most `max_len` bytes; `None` otherwise.
+/// Escaping only grows, so an input over the limit is rejected without scanning or allocating.
+pub(super) fn escape_context_text_bounded(text: &str, max_len: usize) -> Option<Cow<'_, str>> {
+    if text.len() > max_len {
+        return None;
+    }
+    let escaped = escape_context_text(text);
+    (escaped.len() <= max_len).then_some(escaped)
+}
+
+/// The byte length of `escape_context_text(text)` without allocating.
+pub(super) fn escape_context_text_len(text: &str) -> usize {
+    if !text.contains('<') && !text.contains('\u{FF1C}') && !text.contains('\u{FE64}') {
+        return text.len();
+    }
+    let angle = |c: char| matches!(c, '<' | '\u{FF1C}' | '\u{FE64}');
+    let mut extra = 0usize;
+    for (at, c) in text.char_indices() {
+        if angle(c) && matches_tag_after(text, at + c.len_utf8(), CONTEXT_TAG) {
+            extra += 4 - c.len_utf8();
+        }
+    }
+    text.len() + extra
+}
+
+/// The escaped text built only up to at least `max_bytes`, for clipping an oversized first line.
+pub(super) fn escape_context_text_prefix(text: &str, max_bytes: usize) -> String {
+    let mut out = String::new();
+    if max_bytes == 0 {
+        return out;
+    }
+    let angle = |c: char| matches!(c, '<' | '\u{FF1C}' | '\u{FE64}');
+    for (at, c) in text.char_indices() {
+        if angle(c) && matches_tag_after(text, at + c.len_utf8(), CONTEXT_TAG) {
+            out.push_str("&lt;");
+        } else {
+            out.push(c);
+        }
+        if out.len() >= max_bytes {
+            break;
+        }
+    }
+    out
 }
 
 fn is_cjk_char(c: char) -> bool {
@@ -283,6 +328,44 @@ pub(super) fn write_windowed(
     let mut kept_ids = Vec::with_capacity(before.len() + selected.len() + after.len());
     for line in before.iter().chain(selected).chain(after) {
         out.push_str(&line.text);
+        out.push('\n');
+        kept_ids.push(line.index);
+    }
+    let full_after = lines.iter().filter(|l| l.index > *span.end()).count();
+    let tail = if after.len() == full_after {
+        natural_end.max(span.end() + 1)
+    } else {
+        after
+            .last()
+            .or(selected.last())
+            .map_or(*span.end(), |l| l.index)
+            + 1
+    };
+    Some((tail, kept_ids))
+}
+
+/// Like [`write_windowed`], selecting lines by precomputed costs and escaping only the kept lines.
+pub(super) fn write_windowed_costs(
+    out: &mut String,
+    lines: &[CostLine],
+    span: &std::ops::RangeInclusive<usize>,
+    natural_end: usize,
+    unit: &str,
+    mut write_line: impl FnMut(&mut String, usize),
+) -> Option<(usize, Vec<usize>)> {
+    let budget = MAX_PROMPT_CONTEXT_BYTES.saturating_sub(out.len() + OMIT_NOTICE_RESERVE);
+    let (before, selected, after) = select_window(lines, span, budget)?;
+    let cut_front = lines
+        .iter()
+        .filter(|l| l.index < *span.start())
+        .count()
+        .saturating_sub(before.len());
+    if cut_front > 0 {
+        let _ = writeln!(out, "[앞 {cut_front}{unit} 생략]");
+    }
+    let mut kept_ids = Vec::with_capacity(before.len() + selected.len() + after.len());
+    for line in before.iter().chain(selected).chain(after) {
+        write_line(out, line.index);
         out.push('\n');
         kept_ids.push(line.index);
     }
@@ -847,6 +930,32 @@ mod tests {
             "<div>",
         ] {
             assert_eq!(escape_context_text(plain), plain);
+        }
+    }
+
+    #[test]
+    fn bounded_escape_len_and_prefix_match_the_full_escape() {
+        for text in [
+            "",
+            "plain",
+            "a<b",
+            "<document_context>x",
+            "앞 ＜document_context 뒤 </ document_context",
+        ] {
+            let full = escape_context_text(text);
+            assert_eq!(escape_context_text_len(text), full.len(), "{text:?}");
+            for max_len in 0..=full.len() + 2 {
+                match escape_context_text_bounded(text, max_len) {
+                    Some(bounded) => {
+                        assert_eq!(bounded, full);
+                        assert!(bounded.len() <= max_len);
+                    }
+                    None => assert!(full.len() > max_len, "{text:?} / {max_len}"),
+                }
+                let prefix = escape_context_text_prefix(text, max_len);
+                assert_eq!(prefix, full[..prefix.len()], "{text:?} / {max_len}");
+                assert!(prefix.len() >= max_len.min(full.len()));
+            }
         }
     }
 

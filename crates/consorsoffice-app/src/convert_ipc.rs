@@ -3,6 +3,7 @@ use consorsoffice_formats::{
     UniversalFormatConverter, XlsxCachedValue, XlsxFormulaCache,
 };
 use consorsoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, SheetEngine};
+use std::fmt::Write as _;
 
 use crate::convert_hwp::{write_hwp, written_compatibility, ShellWriters};
 use crate::convert_password::{
@@ -501,56 +502,57 @@ impl ConsorsOfficeIpcRouter {
     }
 
     fn format_conversion_json(s: ConversionSummary<'_>) -> String {
-        let warnings_json = s
-            .warnings
-            .iter()
-            .map(|w| format!("\"{}\"", Self::escape_json_str(w)))
-            .collect::<Vec<_>>()
-            .join(",");
-        let b64 = Self::encode_base64(s.dst_bytes);
         let (compatibility, specification) = written_compatibility(s.dst_fmt, s.has_shell_hwp);
-        let compatibility_warning = compatibility.warning().map_or_else(
-            || "null".to_string(),
-            |w| format!("\"{}\"", Self::escape_json_str(w)),
+        let warnings_len: usize = s.warnings.iter().map(|w| w.len() + 3).sum();
+        let mut out = String::with_capacity(
+            s.dst_bytes.len().div_ceil(3) * 4 + 512 + s.title.len() + warnings_len,
         );
-
-        format!(
-            concat!(
-                "{{",
-                "\"sourceFormat\":\"{}\",",
-                "\"targetFormat\":\"{}\",",
-                "\"sourceBytes\":{},",
-                "\"outputBytes\":{},",
-                "\"targetBytes\":{},",
-                "\"detectedTarget\":\"{}\",",
-                "\"containerFamily\":\"{}\",",
-                "\"specification\":\"{}\",",
-                "\"compatibility\":\"{}\",",
-                "\"compatibilityWarning\":{},",
-                "\"paragraphCount\":{},",
-                "\"tableCount\":{},",
-                "\"title\":\"{}\",",
-                "\"convertedBase64\":\"{}\",",
-                "\"warnings\":[{}],",
-                "\"status\":\"OK\"",
-                "}}"
-            ),
-            s.src_fmt.extension(),
-            s.dst_fmt.extension(),
+        out.push_str("{\"sourceFormat\":\"");
+        out.push_str(s.src_fmt.extension());
+        out.push_str("\",\"targetFormat\":\"");
+        out.push_str(s.dst_fmt.extension());
+        let _ = write!(
+            out,
+            "\",\"sourceBytes\":{},\"outputBytes\":{},\"targetBytes\":{},\"detectedTarget\":\"",
             s.source_len,
             s.dst_bytes.len(),
-            s.dst_bytes.len(),
-            s.detected_dst.extension(),
-            s.dst_fmt.container_family().as_str(),
-            specification,
-            compatibility.as_str(),
-            compatibility_warning,
-            s.paragraph_count,
-            s.table_count,
-            Self::escape_json_str(s.title),
-            b64,
-            warnings_json
-        )
+            s.dst_bytes.len()
+        );
+        out.push_str(s.detected_dst.extension());
+        out.push_str("\",\"containerFamily\":\"");
+        out.push_str(s.dst_fmt.container_family().as_str());
+        out.push_str("\",\"specification\":\"");
+        out.push_str(specification);
+        out.push_str("\",\"compatibility\":\"");
+        out.push_str(compatibility.as_str());
+        out.push_str("\",\"compatibilityWarning\":");
+        match compatibility.warning() {
+            Some(w) => {
+                out.push('"');
+                Self::escape_json_into(&mut out, w);
+                out.push('"');
+            }
+            None => out.push_str("null"),
+        }
+        let _ = write!(
+            out,
+            ",\"paragraphCount\":{},\"tableCount\":{},\"title\":\"",
+            s.paragraph_count, s.table_count
+        );
+        Self::escape_json_into(&mut out, s.title);
+        out.push_str("\",\"convertedBase64\":\"");
+        consorsoffice_formats::base64_codec::encode_into(s.dst_bytes, &mut out);
+        out.push_str("\",\"warnings\":[");
+        for (i, w) in s.warnings.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push('"');
+            Self::escape_json_into(&mut out, w);
+            out.push('"');
+        }
+        out.push_str("],\"status\":\"OK\"}");
+        out
     }
 }
 

@@ -4,6 +4,7 @@
 //! `customShows` (`[{ "name", "slides": [place…] }]`) and `sections` (`[{ "name", "first" }]`). A place is a 0-based slide
 //! number: one past the last slide is dropped, a list past its limit or a value that is not a whole number is refused.
 
+use std::collections::HashMap;
 use std::fmt::Write;
 
 use consorsoffice_formats::{
@@ -54,14 +55,27 @@ pub(crate) fn parse_object_look(
 }
 
 /// Puts the name, alt, and hidden flag of `look` on the entry of `fxs` for the same element.
-pub(crate) fn merge_object_look(fxs: &mut Vec<ElementFx>, look: ElementFx) {
-    match fxs.iter_mut().find(|f| f.id == look.id) {
-        Some(f) => {
-            f.name = look.name;
-            f.alt = look.alt;
-            f.hidden = look.hidden;
-        }
-        None => fxs.push(look),
+/// `index` maps the first entry of each id so the merge stays constant time per element.
+pub(crate) fn merge_object_look(
+    fxs: &mut Vec<ElementFx>,
+    index: &mut HashMap<String, usize>,
+    look: ElementFx,
+) {
+    if let Some(&at) = index.get(&look.id) {
+        let f = &mut fxs[at];
+        f.name = look.name;
+        f.alt = look.alt;
+        f.hidden = look.hidden;
+    } else {
+        index.insert(look.id.clone(), fxs.len());
+        fxs.push(look);
+    }
+}
+
+/// Records the entries of `fxs[from..]` in `index`, keeping the first one of each id.
+pub(crate) fn index_pushed_fx(fxs: &[ElementFx], from: usize, index: &mut HashMap<String, usize>) {
+    for (offset, f) in fxs[from..].iter().enumerate() {
+        index.entry(f.id.clone()).or_insert(from + offset);
     }
 }
 
@@ -181,5 +195,37 @@ pub(crate) fn write_show_lists(
             let _ = write!(out, ",\"first\":{}}}", sec.first);
         }
         out.push(']');
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_object_look_updates_the_indexed_entry_or_pushes_a_new_one() {
+        let mut fxs = Vec::new();
+        let mut index = HashMap::new();
+        let mut first = ElementFx::new("t1");
+        first.rotation_deg = 90.0;
+        fxs.push(first);
+        index_pushed_fx(&fxs, 0, &mut index);
+        assert_eq!(index.get("t1"), Some(&0));
+
+        let mut look = ElementFx::new("t1");
+        look.name = Some("제목".into());
+        look.hidden = true;
+        merge_object_look(&mut fxs, &mut index, look);
+        assert_eq!(fxs.len(), 1);
+        assert_eq!(fxs[0].name.as_deref(), Some("제목"));
+        assert!(fxs[0].hidden);
+        assert_eq!(fxs[0].rotation_deg, 90.0);
+
+        let mut added = ElementFx::new("t2");
+        added.alt = Some("설명".into());
+        merge_object_look(&mut fxs, &mut index, added);
+        assert_eq!(fxs.len(), 2);
+        assert_eq!(index.get("t2"), Some(&1));
+        assert_eq!(fxs[1].alt.as_deref(), Some("설명"));
     }
 }

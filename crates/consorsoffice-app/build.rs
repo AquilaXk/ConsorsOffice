@@ -117,6 +117,8 @@ fn main() {
     }
     let mut files = Vec::new();
     collect(&bundle, &bundle, &mut files);
+    // `hwp_bundle::lookup` binary-searches FILES by relative path; emit it in that order.
+    files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut source = String::from("pub static FILES: &[(&str, &[u8])] = &[\n");
     for (rel, path) in &files {
         writeln!(

@@ -10,6 +10,7 @@ use consorsoffice_sheet::{
     EvaluatedCellValue, SpillArea, WorkbookBatchEvaluation, WorkbookEngine, WorkbookEvalTarget,
     MAX_EVAL_TIME,
 };
+use std::fmt::Write as _;
 use std::time::Duration;
 
 /// The longest a save or conversion calculates the formulas it writes values for. Nobody is typing
@@ -76,94 +77,127 @@ pub(crate) fn evaluate(
     wb.evaluate_targets_within(&targets, eval_time())
 }
 
+/// Appends an already JSON-escaped value as a quoted string, or `null`.
+fn push_optional_escaped_string(out: &mut String, value: Option<&str>) {
+    match value {
+        Some(value) => {
+            out.push('"');
+            out.push_str(value);
+            out.push('"');
+        }
+        None => out.push_str("null"),
+    }
+}
+
 /// The stateless `evaluate_sheet` answer: a target the pass did not reach is `null` (the page keeps
 /// the value it shows) and left out of `values`; `timedOut` is added when any was not reached.
 pub(crate) fn answer(requests: &[(&str, &str)], batch: &WorkbookBatchEvaluation) -> String {
-    let esc = ConsorsOfficeIpcRouter::escape_json_str;
-    let shown =
-        |i: usize| (!batch.is_unreached(i)).then(|| esc(&batch.values[i].to_display_string()));
-    let mut values = Vec::with_capacity(requests.len());
-    let mut target_values = Vec::with_capacity(requests.len());
+    let displayed: Vec<Option<String>> = (0..requests.len())
+        .map(|i| {
+            (!batch.is_unreached(i)).then(|| {
+                ConsorsOfficeIpcRouter::escape_json_str(&batch.values[i].to_display_string())
+            })
+        })
+        .collect();
+    let mut out = String::with_capacity(160usize.saturating_add(requests.len().saturating_mul(64)));
+    out.push_str("{\"query\":\"");
+    ConsorsOfficeIpcRouter::escape_json_into(&mut out, requests[0].1);
+    out.push_str("\",\"value\":");
+    push_optional_escaped_string(&mut out, displayed[0].as_deref());
+    out.push_str(",\"values\":{");
+    let mut first = true;
     for (i, &(sheet, expr)) in requests.iter().enumerate() {
-        match shown(i) {
-            Some(v) => {
-                values.push(format!("\"{}!{}\":\"{v}\"", esc(sheet), esc(expr)));
-                target_values.push(format!("\"{v}\""));
-            }
-            None => target_values.push("null".to_string()),
+        let Some(value) = displayed[i].as_deref() else {
+            continue;
+        };
+        if !first {
+            out.push(',');
         }
+        first = false;
+        out.push('"');
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, sheet);
+        out.push('!');
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, expr);
+        out.push_str("\":\"");
+        out.push_str(value);
+        out.push('"');
     }
-    let first = shown(0).map_or("null".to_string(), |v| format!("\"{v}\""));
-    with_timed_out(
-        format!(
-            "{{\"query\":\"{}\",\"value\":{first},\"values\":{{{}}},\"targetValues\":[{}],\"circular\":{}{}{}}}",
-            esc(requests[0].1),
-            values.join(","),
-            target_values.join(","),
-            batch.circular,
-            spills_field(batch),
-            formula_links_field(batch)
-        ),
-        batch.timed_out,
-    )
+    out.push_str("},\"targetValues\":[");
+    for (i, value) in displayed.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        push_optional_escaped_string(&mut out, value.as_deref());
+    }
+    out.push_str("],\"circular\":");
+    out.push_str(if batch.circular { "true" } else { "false" });
+    if !batch.spills.is_empty() {
+        out.push_str(",\"spills\":");
+        push_spill_areas_json(&mut out, &batch.spills);
+    }
+    if batch.has_hyperlink_formulas || !batch.formula_links.is_empty() {
+        out.push_str(",\"formulaLinks\":[");
+        for (i, (sheet, coord)) in batch.formula_links.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push('"');
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, sheet);
+            out.push('!');
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, &coord.to_a1());
+            out.push('"');
+        }
+        out.push(']');
+    }
+    out.push('}');
+    with_timed_out(out, batch.timed_out)
+}
+
+fn push_spill_areas_json(out: &mut String, areas: &[SpillArea]) {
+    out.push('[');
+    for (i, a) in areas.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"sheet\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(out, &a.sheet);
+        out.push_str("\",\"cell\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(out, &a.anchor.to_a1());
+        let _ = write!(
+            out,
+            "\",\"rows\":{},\"cols\":{},\"blocked\":{},\"values\":[",
+            a.rows, a.cols, a.blocked
+        );
+        for (vi, v) in a.values.iter().enumerate() {
+            if vi > 0 {
+                out.push(',');
+            }
+            out.push('"');
+            ConsorsOfficeIpcRouter::escape_json_into(out, &v.to_display_string());
+            out.push('"');
+        }
+        out.push(']');
+        if !a.links.is_empty() {
+            out.push_str(",\"links\":[");
+            for (li, &b) in a.links.iter().enumerate() {
+                if li > 0 {
+                    out.push(',');
+                }
+                out.push_str(if b { "true" } else { "false" });
+            }
+            out.push(']');
+        }
+        out.push('}');
+    }
+    out.push(']');
 }
 
 /// `[{"sheet","cell","rows","cols","blocked","values"}, ...]`: the arrays that spill with the values of their
 /// area, row by row (PD-217).
 pub(crate) fn spill_areas_json(areas: &[SpillArea]) -> String {
-    let esc = ConsorsOfficeIpcRouter::escape_json_str;
-    let items: Vec<String> = areas
-        .iter()
-        .map(|a| {
-            let values: Vec<String> = a
-                .values
-                .iter()
-                .map(|v| format!("\"{}\"", esc(&v.to_display_string())))
-                .collect();
-            let links_suffix = if a.links.is_empty() {
-                String::new()
-            } else {
-                let flags: Vec<&str> = a
-                    .links
-                    .iter()
-                    .map(|&b| if b { "true" } else { "false" })
-                    .collect();
-                format!(",\"links\":[{}]", flags.join(","))
-            };
-            format!(
-                "{{\"sheet\":\"{}\",\"cell\":\"{}\",\"rows\":{},\"cols\":{},\"blocked\":{},\"values\":[{}]{links_suffix}}}",
-                esc(&a.sheet),
-                a.anchor.to_a1(),
-                a.rows,
-                a.cols,
-                a.blocked,
-                values.join(",")
-            )
-        })
-        .collect();
-    format!("[{}]", items.join(","))
-}
-
-/// `,"spills":[...]` of a stateless answer; nothing for a workbook without an array.
-fn spills_field(batch: &WorkbookBatchEvaluation) -> String {
-    if batch.spills.is_empty() {
-        return String::new();
-    }
-    format!(",\"spills\":{}", spill_areas_json(&batch.spills))
-}
-
-/// `,"formulaLinks":["Sheet!A1",...]` of a stateless answer when the workbook contains `HYPERLINK` formulas (PD-236).
-fn formula_links_field(batch: &WorkbookBatchEvaluation) -> String {
-    if !batch.has_hyperlink_formulas && batch.formula_links.is_empty() {
-        return String::new();
-    }
-    let esc = ConsorsOfficeIpcRouter::escape_json_str;
-    let items: Vec<String> = batch
-        .formula_links
-        .iter()
-        .map(|(sheet, coord)| format!("\"{}!{}\"", esc(sheet), coord.to_a1()))
-        .collect();
-    format!(",\"formulaLinks\":[{}]", items.join(","))
+    let mut out = String::with_capacity(2usize.saturating_add(areas.len().saturating_mul(96)));
+    push_spill_areas_json(&mut out, areas);
+    out
 }
 
 /// Evaluates `targets` for a file. With `complete` the save is refused when the pass did not reach

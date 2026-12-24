@@ -16,7 +16,14 @@ const ENGINE: GeneralPurpose = GeneralPurpose::new(
 
 /// Encodes `bytes` as padded standard Base64.
 pub fn encode(bytes: &[u8]) -> String {
-    ENGINE.encode(bytes)
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    encode_into(bytes, &mut out);
+    out
+}
+
+/// Appends `bytes` encoded as padded standard Base64 to `out`.
+pub fn encode_into(bytes: &[u8], out: &mut String) {
+    ENGINE.encode_string(bytes, out);
 }
 
 /// Decodes padded standard Base64, ignoring ASCII whitespace. Returns `None` for empty input,
@@ -114,6 +121,15 @@ mod tests {
                 assert_eq!(decode(coded).as_deref(), Some(plain.as_bytes()));
             }
         }
+    }
+
+    #[test]
+    fn encode_into_appends_at_the_current_end() {
+        let mut out = String::from("prefix:");
+        super::encode_into(b"foobar", &mut out);
+        assert_eq!(out, "prefix:Zm9vYmFy");
+        super::encode_into(b"", &mut out);
+        assert_eq!(out, "prefix:Zm9vYmFy");
     }
 
     #[test]

@@ -12,6 +12,7 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 pub const BUNDLE_URL_PREFIX: &str = "/hwp-studio/";
 const MAX_REL_LEN: usize = 160;
@@ -243,6 +244,33 @@ fn disk_roots() -> Vec<PathBuf> {
     roots
 }
 
+/// The existing bundle roots, canonicalized once per process for the symlink guard.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "internal symlink containment check; canonical paths never leave this function"
+)]
+fn canonical_disk_roots() -> &'static [PathBuf] {
+    static ROOTS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    ROOTS.get_or_init(|| {
+        disk_roots()
+            .iter()
+            .filter_map(|root| root.canonicalize().ok())
+            .collect()
+    })
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "internal symlink containment check; canonical paths never leave this function"
+)]
+fn read_below_canonical(canonical_root: &Path, rel: &str) -> Option<Vec<u8>> {
+    let file = canonical_root.join(rel).canonicalize().ok()?;
+    if !file.starts_with(canonical_root) || !file.is_file() {
+        return None;
+    }
+    std::fs::read(file).ok()
+}
+
 /// Reads `rel` below `root`; the resolved file must stay inside the canonical root (symlink guard).
 #[expect(
     clippy::disallowed_methods,
@@ -250,24 +278,21 @@ fn disk_roots() -> Vec<PathBuf> {
 )]
 pub fn read_from_dir(root: &Path, rel: &str) -> Option<Vec<u8>> {
     let canonical_root = root.canonicalize().ok()?;
-    let file = canonical_root.join(rel).canonicalize().ok()?;
-    if !file.starts_with(&canonical_root) || !file.is_file() {
-        return None;
-    }
-    std::fs::read(file).ok()
+    read_below_canonical(&canonical_root, rel)
 }
 
 pub fn lookup(rel: &str) -> Option<BundleFile> {
     let content_type = content_type_for(rel);
     #[cfg(feature = "embed-hwp-studio")]
-    if let Some((_, bytes)) = embedded::FILES.iter().find(|(name, _)| *name == rel) {
+    if let Ok(at) = embedded::FILES.binary_search_by(|(name, _)| (*name).cmp(rel)) {
+        let (_, bytes) = embedded::FILES[at];
         return Some(BundleFile {
             bytes: Cow::Borrowed(bytes),
             content_type,
         });
     }
-    disk_roots().iter().find_map(|root| {
-        read_from_dir(root, rel).map(|bytes| BundleFile {
+    canonical_disk_roots().iter().find_map(|root| {
+        read_below_canonical(root, rel).map(|bytes| BundleFile {
             bytes: Cow::Owned(bytes),
             content_type,
         })
@@ -459,6 +484,19 @@ mod tests {
         assert!(content_type_for("assets/index.js").starts_with("text/javascript"));
         assert!(content_type_for("index.html").starts_with("text/html"));
         assert_eq!(content_type_for("noext"), "application/octet-stream");
+    }
+
+    #[test]
+    fn canonical_disk_roots_are_cached() {
+        let first = canonical_disk_roots();
+        let second = canonical_disk_roots();
+        assert!(std::ptr::eq(first, second));
+    }
+
+    #[cfg(feature = "embed-hwp-studio")]
+    #[test]
+    fn embedded_files_are_sorted_for_binary_search() {
+        assert!(embedded::FILES.windows(2).all(|pair| pair[0].0 < pair[1].0));
     }
 
     #[test]

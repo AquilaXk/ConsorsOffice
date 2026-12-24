@@ -8,14 +8,15 @@ use std::fmt::Write as _;
 use super::context::{BaseContext, DocContext, PdfContext, SelectionContext, SlideItem};
 use super::delta::Tier2Included;
 use super::prompt::{
-    escape_context_text, push_line_with_limit, push_omitted, req_context_byte_budget,
-    write_common_context_header, write_doc_selection_header, write_windowed,
+    escape_context_text, escape_context_text_bounded, escape_context_text_len,
+    escape_context_text_prefix, push_line_with_limit, push_omitted, req_context_byte_budget,
+    write_common_context_header, write_doc_selection_header, write_windowed, write_windowed_costs,
 };
 use super::types::{
     CopilotModule, CopilotRunRequest, MAX_PROMPT_BASE_RECORDS, MAX_PROMPT_CONTEXT_BYTES,
     MAX_PROMPT_DOC_PARAGRAPHS, MAX_PROMPT_SLIDES,
 };
-use super::window::{select_window, Line};
+use super::window::{select_window, CostLine, Line};
 
 #[path = "compact_sheet.rs"]
 mod sheet;
@@ -59,12 +60,13 @@ pub fn doc_has_unread_blocks(req: &CopilotRunRequest) -> bool {
     let mut used = header.len();
     for (idx, slot) in doc.paragraphs.iter().enumerate() {
         if let Some(p) = slot.as_ref().filter(|p| !p.trim().is_empty()) {
-            let line_bytes =
-                DOC_LINE_AFFIX_BYTES + decimal_digits(idx) + escape_context_text(p).len();
-            if used + line_bytes > budget {
+            let affix = DOC_LINE_AFFIX_BYTES + decimal_digits(idx);
+            let Some(escaped) =
+                escape_context_text_bounded(p, budget.saturating_sub(used.saturating_add(affix)))
+            else {
                 return true;
-            }
-            used += line_bytes;
+            };
+            used += affix + escaped.len();
         }
     }
     false
@@ -156,7 +158,7 @@ pub fn write_doc_context_with_budget(
     if command {
         let start = selection.paragraph_index.unwrap_or(0);
         let span = start..=selection.paragraph_end.unwrap_or(start);
-        let lines: Vec<Line> = doc
+        let lines: Vec<CostLine> = doc
             .paragraphs
             .iter()
             .enumerate()
@@ -165,14 +167,25 @@ pub fn write_doc_context_with_budget(
                 if text.trim().is_empty() && !span.contains(&idx) {
                     return None;
                 }
-                Some(Line {
+                Some(CostLine {
                     index: idx,
-                    text: format!("  [{idx}] {}", escape_context_text(text)),
+                    cost: 5 + decimal_digits(idx) + escape_context_text_len(text) + 1,
                 })
             })
             .collect();
-        let (tail, kept_ids) = write_windowed(out, &lines, &span, doc.paragraphs.len(), "문단")
-            .ok_or_else(selection_too_large)?;
+        let (tail, kept_ids) = write_windowed_costs(
+            out,
+            &lines,
+            &span,
+            doc.paragraphs.len(),
+            "문단",
+            |out, idx| {
+                if let Some(text) = doc.paragraphs.get(idx).and_then(|slot| slot.as_deref()) {
+                    let _ = write!(out, "  [{idx}] {}", escape_context_text(text));
+                }
+            },
+        )
+        .ok_or_else(selection_too_large)?;
         included.extend(kept_ids);
         push_omitted(
             out,
@@ -194,14 +207,18 @@ pub fn write_doc_context_with_budget(
                     consumed = idx + 1;
                 }
                 Some(text) => {
-                    if !text.trim().is_empty()
-                        && !push_line_with_limit(
-                            out,
-                            &format!("  [{idx}] {}", escape_context_text(text)),
-                            budget,
-                        )
-                    {
-                        break;
+                    if !text.trim().is_empty() {
+                        let prefix_len = 5 + decimal_digits(idx);
+                        let allowed = budget
+                            .saturating_sub(out.len().saturating_add(prefix_len).saturating_add(1));
+                        let Some(escaped) = escape_context_text_bounded(text, allowed) else {
+                            break;
+                        };
+                        let mut line = String::with_capacity(prefix_len + escaped.len());
+                        let _ = write!(line, "  [{idx}] {escaped}");
+                        if !push_line_with_limit(out, &line, budget) {
+                            break;
+                        }
                     }
                     included.insert(idx);
                     consumed = idx + 1;
@@ -336,9 +353,9 @@ pub fn write_pdf_context_with_budget(
             target_start.get_or_insert(idx);
             target_end = Some(idx);
         }
-        lines.push(Line {
+        lines.push(CostLine {
             index: idx,
-            text: escape_context_text(raw).into_owned(),
+            cost: escape_context_text_len(raw) + 1,
         });
         line_pages.push(assigned);
     }
@@ -355,7 +372,7 @@ pub fn write_pdf_context_with_budget(
             let _ = writeln!(out, "[앞 {cut_front}줄 생략]");
         }
         for line in before.iter().chain(selected).chain(after) {
-            out.push_str(&line.text);
+            out.push_str(&escape_context_text(raw_lines[line.index]));
             out.push('\n');
             if let Some(p) = line_pages.get(line.index).copied().flatten() {
                 emitted_pages.insert(p);
@@ -371,36 +388,37 @@ pub fn write_pdf_context_with_budget(
     }
     let limit = context_limit.saturating_sub(OMIT_NOTICE_RESERVE);
     if start > 0 {
+        let first_bytes = escape_context_text_len(raw_lines[0]);
         if start == 2
-            && lines[0].text.ends_with("쪽 생략]")
-            && lines[1].text.is_empty()
-            && out.len() + lines[0].text.len() + 2 <= limit
+            && raw_lines[0].ends_with("쪽 생략]")
+            && raw_lines[1].is_empty()
+            && out.len() + first_bytes + 2 <= limit
         {
-            out.push_str(&lines[0].text);
+            out.push_str(&escape_context_text(raw_lines[0]));
             out.push_str("\n\n");
         } else if out.len() + 32 <= limit {
             let _ = writeln!(out, "[앞 {start}줄 생략]");
         }
     }
     let (mut shown, mut clipped_first) = (0usize, false);
-    for line in &lines[start..] {
-        if out.len() + line.text.len() < limit {
-            out.push_str(&line.text);
+    for (idx, &raw) in raw_lines.iter().enumerate().skip(start) {
+        let escaped_len = escape_context_text_len(raw);
+        if out.len() + escaped_len < limit {
+            out.push_str(&escape_context_text(raw));
             out.push('\n');
-            if let Some(p) = line_pages.get(line.index).copied().flatten() {
+            if let Some(p) = line_pages.get(idx).copied().flatten() {
                 emitted_pages.insert(p);
             }
             shown += 1;
         } else {
             if shown == 0 {
-                let cut = super::cache::clamp_utf8_boundary(
-                    &line.text,
-                    limit.saturating_sub(out.len() + 1),
-                );
+                let room = limit.saturating_sub(out.len() + 1);
+                let prefix = escape_context_text_prefix(raw, room);
+                let cut = super::cache::clamp_utf8_boundary(&prefix, room);
                 if cut > 0 {
-                    out.push_str(&line.text[..cut]);
+                    out.push_str(&prefix[..cut]);
                     out.push('\n');
-                    if let Some(p) = line_pages.get(line.index).copied().flatten() {
+                    if let Some(p) = line_pages.get(idx).copied().flatten() {
                         emitted_pages.insert(p);
                     }
                     clipped_first = true;
@@ -409,7 +427,7 @@ pub fn write_pdf_context_with_budget(
             break;
         }
     }
-    let omitted = lines.len().saturating_sub(start + shown);
+    let omitted = raw_lines.len().saturating_sub(start + shown);
     push_omitted(
         out,
         if clipped_first {
@@ -560,5 +578,44 @@ mod tests {
         assert!(!doc_has_unread_blocks(&req));
         req.context.doc.as_mut().unwrap().paragraphs.push(None);
         assert!(doc_has_unread_blocks(&req));
+    }
+
+    #[test]
+    fn huge_document_paragraph_is_omitted_without_being_written() {
+        let doc = DocContext {
+            paragraphs: vec![Some("a".repeat(2 * 1024 * 1024))],
+            ..DocContext::default()
+        };
+        let mut out = String::new();
+        let mut tier2 = Tier2Included::default();
+        write_doc_context_with_budget(
+            &mut out,
+            &doc,
+            &SelectionContext::default(),
+            false,
+            false,
+            &mut tier2,
+            MAX_PROMPT_CONTEXT_BYTES,
+        )
+        .unwrap();
+        assert!(out.len() < 1024, "{}", out.len());
+        assert!(out.contains("[이하 1문단 생략]"));
+    }
+
+    #[test]
+    fn huge_pdf_line_is_clipped_to_the_context_limit() {
+        let mut text = String::from("[1쪽] ");
+        text.push_str(&"b".repeat(2 * 1024 * 1024));
+        let pdf = PdfContext {
+            text,
+            page_count: 1,
+            active_page: Some(1),
+            anchor_page: None,
+        };
+        let mut out = String::new();
+        let mut pages = BTreeSet::new();
+        write_pdf_context_with_budget(&mut out, &pdf, false, &mut pages, MAX_PROMPT_CONTEXT_BYTES);
+        assert!(out.len() <= MAX_PROMPT_CONTEXT_BYTES, "{}", out.len());
+        assert!(out.contains("bbbb"));
     }
 }

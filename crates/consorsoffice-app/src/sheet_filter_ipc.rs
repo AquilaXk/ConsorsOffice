@@ -30,6 +30,7 @@ use consorsoffice_sheet::filter::{
     NO_COLOR,
 };
 use consorsoffice_sheet::{code_shows_date, compile_for_page, format_typed_cell_value};
+use std::collections::HashMap;
 use std::fmt::Write;
 
 type Entries = [(String, StrictJsonValue)];
@@ -309,7 +310,14 @@ fn values_answer(
         listed.union_with(&tree_rows(&aux.numbers, &aux.dates, &excluded));
     }
     let list = value_list(target.texts, &listed, query, MAX_FILTER_VALUES);
-    let mut out = String::from("{\"items\":[");
+    let capacity = 32
+        + list
+            .items
+            .iter()
+            .map(|item| item.text.len() + 16)
+            .sum::<usize>();
+    let mut out = String::with_capacity(capacity);
+    out.push_str("{\"items\":[");
     for (i, item) in list.items.iter().enumerate() {
         if i > 0 {
             out.push(',');
@@ -453,6 +461,7 @@ fn open_columns(
         .map(|(at, _)| at)
         .collect();
     if !colored.is_empty() {
+        let at_by_col: HashMap<u32, usize> = colored.iter().map(|&at| (cols[at], at)).collect();
         for &at in &colored {
             let aux = data[at].aux.get_or_insert_with(CellAux::default);
             aux.fills = vec![NO_COLOR; rows];
@@ -460,7 +469,7 @@ fn open_columns(
         }
         let band = (range.row0 + 1, 0)..=(range.row1, u32::MAX);
         for (&(row, col), style) in styling.cells.range(band) {
-            let Some(at) = colored.iter().copied().find(|&at| cols[at] == col) else {
+            let Some(&at) = at_by_col.get(&col) else {
                 continue;
             };
             let offset = (row - range.row0 - 1) as usize;

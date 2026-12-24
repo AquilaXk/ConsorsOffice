@@ -428,7 +428,7 @@ pub(crate) fn write_columns(out: &mut String, columns: &[FilterColumn]) {
 
 /// The JSON object of `filter`.
 pub(crate) fn filter_json(filter: &SheetFilter) -> String {
-    let mut out = String::with_capacity(128);
+    let mut out = String::with_capacity(128 + filter.columns.len() * 48);
     let _ = write!(out, "{{\"range\":\"{}\",\"columns\":", filter.range.to_a1());
     write_columns(&mut out, &filter.columns);
     if !filter.hidden.is_empty() {

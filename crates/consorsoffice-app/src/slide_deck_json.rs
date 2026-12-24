@@ -14,7 +14,7 @@ use consorsoffice_formats::{
 
 use crate::convert_structured::{as_array, as_object, field, invalid, opt_str, Budget, JsonObject};
 use crate::slide_ext_json::{
-    parse_element_fx, parse_slide_ext, parse_table_fx, write_element_fx, write_slide_ext,
+    parse_element_fx, parse_slide_ext, parse_table_fx, push_f64, write_element_fx, write_slide_ext,
 };
 use crate::slide_image_table::{image_by_ref, parse_image_table, ImageRefs, ImageTable};
 use crate::slide_list_json::{
@@ -22,15 +22,6 @@ use crate::slide_list_json::{
 };
 use crate::slide_media_json::{attach_media, parse_media_table, MediaTable};
 use crate::slide_transition_json::{parse_transition_timing, write_transition_timing};
-
-fn push_f64(out: &mut String, v: f64) {
-    if v.is_finite() {
-        let r = (v * 1000.0).round() / 1000.0;
-        let _ = write!(out, "{}", if r == 0.0 { 0.0 } else { r });
-    } else {
-        out.push('0');
-    }
-}
 
 fn opt_bool_def(obj: &JsonObject, key: &str, default: bool) -> Result<bool, ConsorsOfficeError> {
     match field(obj, key) {

@@ -15,6 +15,7 @@ use consorsoffice_formats::{
 };
 
 use crate::convert_structured::{as_array, as_object, field, invalid, opt_str, JsonObject};
+use crate::slide_ext_json::push_f64;
 use crate::slide_image_table::{image_by_ref, ImageRefs, ImageTable};
 
 /// `spc` of an element or a run: whole hundredths of a point within the `ST_TextPoint` range. A run keeps a zero (no spacing
@@ -72,11 +73,6 @@ fn opt_hex(obj: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOfficeE
     normalize_hex_color(raw)
         .map(Some)
         .ok_or_else(|| invalid(format!("슬라이드 '{key}'는 RRGGBB 색이어야 합니다: {raw}")))
-}
-
-fn push_f64(out: &mut String, v: f64) {
-    let r = (v * 1000.0).round() / 1000.0;
-    let _ = write!(out, "{}", if r == 0.0 { 0.0 } else { r });
 }
 
 pub(crate) fn parse_font_scheme(

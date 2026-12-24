@@ -110,8 +110,7 @@ impl LocalSmartAssistant {
                     i + 1
                 ));
             }
-            if s.contains("되어지다") || s.contains("보여지다") || s.contains("생각되어지다")
-            {
+            if s.contains("되어지다") || s.contains("보여지다") {
                 suggestions.push(format!(
                     "문장 {}에 이중 피동 표현('되어지다/보여지다')이 포함되어 있습니다. 능동형으로 교정을 권장합니다.",
                     i + 1

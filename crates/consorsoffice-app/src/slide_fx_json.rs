@@ -11,12 +11,7 @@ use consorsoffice_formats::{
 };
 
 use crate::convert_structured::{as_object, field, invalid, opt_bool, opt_str, JsonObject};
-use crate::slide_ext_json::num;
-
-fn push_f64(out: &mut String, v: f64) {
-    let r = (v * 1000.0).round() / 1000.0;
-    let _ = write!(out, "{}", if r == 0.0 { 0.0 } else { r });
-}
+use crate::slide_ext_json::{num, push_f64};
 
 fn pct(o: &JsonObject, key: &str, default: f64) -> Result<u8, ConsorsOfficeError> {
     let v = num(o, key)?.unwrap_or(default);

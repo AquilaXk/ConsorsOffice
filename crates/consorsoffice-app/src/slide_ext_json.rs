@@ -710,9 +710,14 @@ pub(crate) fn write_deck_settings(
     crate::slide_list_json::write_show_lists(out, settings, push_str);
 }
 
-fn push_f64(out: &mut String, v: f64) {
-    let r = (v * 1000.0).round() / 1000.0;
-    let _ = write!(out, "{}", if r == 0.0 { 0.0 } else { r });
+/// Writes a point value rounded to thousandths, zero without a sign, and a non-finite value as `0`.
+pub(crate) fn push_f64(out: &mut String, v: f64) {
+    if v.is_finite() {
+        let r = (v * 1000.0).round() / 1000.0;
+        let _ = write!(out, "{}", if r == 0.0 { 0.0 } else { r });
+    } else {
+        out.push('0');
+    }
 }
 
 /// Fields appended to an element object: nothing for an element without effects.

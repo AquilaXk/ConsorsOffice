@@ -141,31 +141,6 @@ fn parse_widths(v: &StrictJsonValue) -> Result<BTreeMap<u32, u32>, ConsorsOffice
     Ok(widths)
 }
 
-/// The rows the request carries before the edit: heights, default height, hidden rows, folded groups and filters.
-fn request_rows(entries: &Entries) -> Result<SheetStyling, ConsorsOfficeError> {
-    let field = |key: &str| StrictJsonValue::get_field(entries, key);
-    let mut rows = SheetStyling::default();
-    if let Some(v) = field("hiddenRows") {
-        rows.hidden_rows = parse_hidden_rows(v)?;
-    }
-    if let Some(v) = field("rowHeights") {
-        rows.row_heights = parse_row_heights(v)?;
-    }
-    if let Some(v) = field("defaultRowHeight") {
-        rows.default_row_height = Some(parse_default_row_height(v)?);
-    }
-    if let Some(v) = field("outline") {
-        rows.outline = parse_outline(v)?;
-    }
-    if let Some(v) = field("filter").filter(|v| !matches!(v, StrictJsonValue::Null)) {
-        rows.filter = Some(parse_filter(v)?);
-    }
-    if let Some(v) = field("tables") {
-        rows.tables = crate::sheet_table_json::parse_tables(v)?;
-    }
-    Ok(rows)
-}
-
 /// The layout the request carries, moved for `edit`, as the answer's JSON fields.
 fn moved_layout_json(
     entries: &Entries,
@@ -174,10 +149,13 @@ fn moved_layout_json(
     out: &mut String,
 ) -> Result<(), ConsorsOfficeError> {
     let field = |key: &str| StrictJsonValue::get_field(entries, key);
-    // The rows after the edit, which place the pictures and charts that move with it (PD-299).
+    // The rows before and after the edit: the pictures and charts read the request's rows and move onto the
+    // rows the edit leaves (PD-299), so each layout field is parsed once for both.
+    let mut before_rows = SheetStyling::default();
     let mut after_rows = SheetStyling::default();
     if let Some(v) = field("defaultRowHeight") {
-        after_rows.default_row_height = Some(parse_default_row_height(v)?);
+        before_rows.default_row_height = Some(parse_default_row_height(v)?);
+        after_rows.default_row_height = before_rows.default_row_height;
     }
     let straddles = |b: &CellBox| edit.straddles_box(b);
     if let Some(v) = field("merges") {
@@ -193,14 +171,17 @@ fn moved_layout_json(
         let moved = if edit.axis == Axis::Row {
             shift_runs(&rows, edit)
         } else {
-            rows
+            rows.clone()
         };
         let _ = write!(out, ",\"hiddenRows\":{}", runs_json(&moved));
+        before_rows.hidden_rows = rows;
         after_rows.hidden_rows = moved;
     }
     if let Some(v) = field("rowHeights") {
-        let moved = shift_row_heights(&parse_row_heights(v)?, edit);
+        let heights = parse_row_heights(v)?;
+        let moved = shift_row_heights(&heights, edit);
         let _ = write!(out, ",\"rowHeights\":{}", row_heights_json(&moved));
+        before_rows.row_heights = heights;
         after_rows.row_heights = moved;
     }
     if let Some(v) = field("hiddenCols") {
@@ -227,8 +208,10 @@ fn moved_layout_json(
         let _ = write!(out, ",\"unlockedCols\":{moved}");
     }
     if let Some(v) = field("outline") {
-        let moved = shift_outline(&parse_outline(v)?, edit);
+        let outline = parse_outline(v)?;
+        let moved = shift_outline(&outline, edit);
         let _ = write!(out, ",\"outline\":{}", outline_json(&moved));
+        before_rows.outline = outline;
         after_rows.outline = moved;
     }
     // `null` is the page saying the sheet has no filter.
@@ -247,6 +230,7 @@ fn moved_layout_json(
         if shifted.reapply {
             out.push_str(",\"filterReapply\":true");
         }
+        before_rows.filter = Some(parsed);
         after_rows.filter = shifted.filter;
     }
     if let Some(v) = field("tables") {
@@ -269,6 +253,7 @@ fn moved_layout_json(
             ",\"tables\":{}",
             crate::sheet_table_json::tables_json(&moved)
         );
+        before_rows.tables = parsed;
         after_rows.tables = moved;
     }
     let parsed_widths = field("widths").map(parse_widths).transpose()?;
@@ -276,7 +261,7 @@ fn moved_layout_json(
         .as_ref()
         .map(|w| shift_widths(w, edit))
         .unwrap_or_default();
-    if let Some(widths_map) = &parsed_widths {
+    if parsed_widths.is_some() {
         out.push_str(",\"widths\":[");
         for (i, (col, px)) in shifted_cols.iter().enumerate() {
             if i > 0 {
@@ -285,17 +270,14 @@ fn moved_layout_json(
             let _ = write!(out, "[{},{px}]", col + 1);
         }
         out.push(']');
-        let _ = widths_map;
     }
     let present = |key: &str| field(key).filter(|v| !matches!(v, StrictJsonValue::Null));
     // The objects are read on the rows the request has and move onto the rows the edit leaves.
     let (charts, images, shapes) = (present("charts"), present("images"), present("shapes"));
-    let widths_before = parsed_widths.clone().unwrap_or_default();
+    let empty_widths = BTreeMap::new();
+    let widths_before = parsed_widths.as_ref().unwrap_or(&empty_widths);
     let (rows_before, rows_after) = if charts.is_some() || images.is_some() || shapes.is_some() {
-        (
-            RowOffsets::of(&request_rows(entries)?),
-            RowOffsets::of(&after_rows),
-        )
+        (RowOffsets::of(&before_rows), RowOffsets::of(&after_rows))
     } else {
         Default::default()
     };
@@ -307,7 +289,7 @@ fn moved_layout_json(
     };
     let default_px = parse_default_col_px(field("defaultColWidth"), digit)?;
     let (before, after) = (
-        SheetGrid::new(&widths_before, default_px, rows_before),
+        SheetGrid::new(widths_before, default_px, rows_before),
         SheetGrid::new(&shifted_cols, default_px, rows_after),
     );
     if let Some(v) = charts {

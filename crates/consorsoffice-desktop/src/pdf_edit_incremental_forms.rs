@@ -157,18 +157,7 @@ pub(crate) fn apply_incremental_forms(
     budget: &mut Budget,
     deadline: &Deadline,
 ) -> Result<FormUpdateResult, String> {
-    let mut used_names = sigs.used_names.clone();
-    let mut widget_cache: HashMap<WidgetCacheKey, Ref> = HashMap::new();
-    let mut matched_applicant = false;
-    let mut matched_dept = false;
-    let mut wrote_custom_ap = false;
-    // An untouched text-like widget that has a value but no `/AP /N` is still drawn by the viewer
-    // because of `/NeedAppearances`; dropping the flag would blank it.
-    let mut viewer_draws_untouched = false;
-    let mut locked_field_modified = false;
     let mut added_fields = Vec::new();
-    let mut field_count = sigs.sig_field_count;
-
     if form.applicant.is_none() && form.department.is_none() && fields.is_empty() {
         return Ok(FormUpdateResult {
             wrote_any: false,
@@ -178,8 +167,91 @@ pub(crate) fn apply_incremental_forms(
         });
     }
 
+    let mut state = FormUpdateState {
+        used_names: sigs.used_names.clone(),
+        widget_cache: HashMap::new(),
+        matched_applicant: false,
+        matched_dept: false,
+        wrote_custom_ap: false,
+        // An untouched text-like widget that has a value but no `/AP /N` is still drawn by the
+        // viewer because of `/NeedAppearances`; dropping the flag would blank it.
+        viewer_draws_untouched: false,
+        locked_field_modified: false,
+        field_count: sigs.sig_field_count,
+    };
+
+    update_existing_widgets(
+        pdf,
+        page_ids,
+        page_geoms,
+        form,
+        fields,
+        sigs,
+        make_overlay,
+        inline_annot_patches,
+        page_dirty,
+        modified_objs,
+        writer,
+        budget,
+        deadline,
+        &mut state,
+    )?;
+
+    add_missing_labeled_widgets(
+        page_ids,
+        page_geoms,
+        form,
+        make_overlay,
+        writer,
+        budget,
+        total_annots,
+        pending_annots,
+        page_dirty,
+        &mut added_fields,
+        &mut state,
+    )?;
+
+    Ok(FormUpdateResult {
+        wrote_any: state.wrote_custom_ap,
+        clear_need_appearances: state.wrote_custom_ap && !state.viewer_draws_untouched,
+        added_fields,
+        locked_field_modified: state.locked_field_modified,
+    })
+}
+
+struct FormUpdateState {
+    used_names: HashSet<String>,
+    widget_cache: HashMap<WidgetCacheKey, Ref>,
+    matched_applicant: bool,
+    matched_dept: bool,
+    wrote_custom_ap: bool,
+    viewer_draws_untouched: bool,
+    locked_field_modified: bool,
+    field_count: usize,
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "incremental form writer passes PDF object tables explicitly"
+)]
+fn update_existing_widgets(
+    pdf: &ReadPdf,
+    page_ids: &[ObjectIdentifier],
+    page_geoms: &[(PageGeom, hayro_syntax::object::Rect)],
+    form: &WireForm,
+    fields: &[WireFormField],
+    sigs: &SigState,
+    make_overlay: &mut OverlayMaker<'_>,
+    inline_annot_patches: &mut [HashMap<usize, IncVal>],
+    page_dirty: &mut [bool],
+    modified_objs: &mut BTreeMap<ObjectIdentifier, IncVal>,
+    writer: &mut IncWriter,
+    budget: &mut Budget,
+    deadline: &Deadline,
+    state: &mut FormUpdateState,
+) -> Result<(), String> {
     let orig_pages = pdf.pages();
-    for (idx, ((&page_id, &(geom, _)), patches)) in page_ids
+    for (idx, ((_page_id, &(geom, _)), patches)) in page_ids
         .iter()
         .zip(page_geoms)
         .zip(inline_annot_patches.iter_mut())
@@ -196,145 +268,204 @@ pub(crate) fn apply_incremental_forms(
             let (annot_obj_id, Some(annot)) = resolve_raw_dict(pdf, raw_annot) else {
                 continue;
             };
-            if annot.get::<Name<'_>>(b"Subtype").as_deref() != Some(b"Widget") {
-                continue;
-            }
-            let Some(rect) = read_shifted_rect(&annot, 0.0, 0.0) else {
-                continue;
-            };
-            // `read_inherited_field` returns `Ok(None)` for `/FT /Sig`, never overwriting
-            // signature fields even if named `applicant` or `department`.
-            let Some(field) = read_inherited_field(&annot)? else {
-                continue;
-            };
-            field_count += 1;
-            if field_count > MAX_FORM_FIELDS {
-                return Err(format!(
-                    "PDF 양식 필드 수가 한도({MAX_FORM_FIELDS})를 초과합니다."
-                ));
-            }
-            if !field.leaf_name.is_empty() {
-                used_names.insert(field.leaf_name.clone());
-            }
-            if !field.full_name.is_empty() {
-                used_names.insert(field.full_name.clone());
-            }
-
-            let depends_on_viewer = depends_on_need_appearances(&field, &annot);
-            if field.field_type != FieldType::Text {
-                viewer_draws_untouched |= depends_on_viewer;
-                continue;
-            }
-            if annot_obj_id.is_some_and(|id| sigs.sig_field_ids.contains(&id)) {
-                continue;
-            }
-            let mut update_spec: Option<(&str, OverlayKind)> = match match_field_role(&field) {
-                Some(FormRole::Applicant) => {
-                    matched_applicant = true;
-                    form.applicant.as_deref().map(|val| {
-                        let kind = if field.mapping_name == EO_LABELED_TAG {
-                            OverlayKind::ApplicantLabeled
-                        } else {
-                            OverlayKind::ApplicantField
-                        };
-                        (val, kind)
-                    })
-                }
-                Some(FormRole::Department) => {
-                    matched_dept = true;
-                    form.department.as_deref().map(|val| {
-                        let kind = if field.mapping_name == EO_LABELED_TAG {
-                            OverlayKind::DepartmentLabeled
-                        } else {
-                            OverlayKind::DepartmentField
-                        };
-                        (val, kind)
-                    })
-                }
-                None => None,
-            };
-            if update_spec.is_none() {
-                update_spec = match_generic_field(fields, &field).map(|(index, request)| {
-                    (request.value.as_str(), OverlayKind::GenericField(index))
-                });
-            }
-
-            let Some((val, kind)) = update_spec else {
-                viewer_draws_untouched |= depends_on_viewer;
-                continue;
-            };
-            if sigs.locked_all {
-                locked_field_modified = true;
-            } else if !sigs.lock_rules.is_empty() {
-                let parts = collect_field_name_parts(pdf, annot_obj_id, &annot)?;
-                if is_field_locked(sigs, &parts, &field) {
-                    locked_field_modified = true;
-                }
-            }
-
-            let ap_ref = build_cached_widget_ap(
+            update_existing_widget(
+                pdf,
+                annot_obj_id,
+                &annot,
+                annot_idx,
+                idx,
+                &geom,
+                patches,
+                page_dirty,
+                form,
+                fields,
+                sigs,
+                modified_objs,
                 writer,
-                rect,
-                geom.rotate,
-                val,
-                kind,
-                &mut widget_cache,
+                budget,
                 make_overlay,
+                state,
             )?;
-            let ap_id = ObjectIdentifier::new(
-                u32::try_from(ap_ref.get()).map_err(|_| "양식 외형 객체 번호 오류")?,
-                0,
-            );
-            wrote_custom_ap = true;
+        }
+    }
+    Ok(())
+}
 
-            let encoded_v = IncVal::Str(encode_pdf_text_bytes(val));
-            if let Some(annot_id) = annot_obj_id {
-                let mut remove_child_v = false;
-                if let Some((owner_id, owner_dict)) =
-                    find_value_owner(pdf, &annot, annot_id, &sigs.sig_field_ids)?
-                {
-                    let owner_val =
-                        load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
-                    owner_val.set(b"V", encoded_v);
-                    remove_child_v = owner_id != annot_id;
-                }
-                let annot_val = load_obj_val(pdf, annot_id, &annot, modified_objs, budget)?;
-                if remove_child_v {
-                    annot_val.remove(b"V");
-                }
-                let mut ap_dict = BTreeMap::new();
-                ap_dict.insert(b"N".to_vec(), IncVal::Ref(ap_id));
-                annot_val.set(b"AP", IncVal::Dict(ap_dict));
-            } else {
-                let mut inline_val =
-                    IncVal::read_dict(&annot, budget).map_err(|r| r.sentence("PDF 양식 위젯"))?;
-                if annot.get_ref(b"Parent").is_some() {
-                    if let Some((owner_id, owner_dict)) =
-                        find_parent_owner(pdf, &annot, &sigs.sig_field_ids)?
-                    {
-                        let owner_val =
-                            load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
-                        owner_val.set(b"V", encoded_v);
-                        inline_val.remove(b"V");
-                    }
+#[expect(
+    clippy::too_many_arguments,
+    reason = "incremental form writer passes PDF object tables explicitly"
+)]
+fn update_existing_widget(
+    pdf: &ReadPdf,
+    annot_obj_id: Option<ObjectIdentifier>,
+    annot: &Dict<'_>,
+    annot_idx: usize,
+    page_idx: usize,
+    geom: &PageGeom,
+    patches: &mut HashMap<usize, IncVal>,
+    page_dirty: &mut [bool],
+    form: &WireForm,
+    fields: &[WireFormField],
+    sigs: &SigState,
+    modified_objs: &mut BTreeMap<ObjectIdentifier, IncVal>,
+    writer: &mut IncWriter,
+    budget: &mut Budget,
+    make_overlay: &mut OverlayMaker<'_>,
+    state: &mut FormUpdateState,
+) -> Result<(), String> {
+    if annot.get::<Name<'_>>(b"Subtype").as_deref() != Some(b"Widget") {
+        return Ok(());
+    }
+    let Some(rect) = read_shifted_rect(annot, 0.0, 0.0) else {
+        return Ok(());
+    };
+    // `read_inherited_field` returns `Ok(None)` for `/FT /Sig`, never overwriting
+    // signature fields even if named `applicant` or `department`.
+    let Some(field) = read_inherited_field(annot)? else {
+        return Ok(());
+    };
+    state.field_count += 1;
+    if state.field_count > MAX_FORM_FIELDS {
+        return Err(format!(
+            "PDF 양식 필드 수가 한도({MAX_FORM_FIELDS})를 초과합니다."
+        ));
+    }
+    if !field.leaf_name.is_empty() {
+        state.used_names.insert(field.leaf_name.clone());
+    }
+    if !field.full_name.is_empty() {
+        state.used_names.insert(field.full_name.clone());
+    }
+
+    let depends_on_viewer = depends_on_need_appearances(&field, annot);
+    if field.field_type != FieldType::Text {
+        state.viewer_draws_untouched |= depends_on_viewer;
+        return Ok(());
+    }
+    if annot_obj_id.is_some_and(|id| sigs.sig_field_ids.contains(&id)) {
+        return Ok(());
+    }
+    let mut update_spec: Option<(&str, OverlayKind)> = match match_field_role(&field) {
+        Some(FormRole::Applicant) => {
+            state.matched_applicant = true;
+            form.applicant.as_deref().map(|val| {
+                let kind = if field.mapping_name == EO_LABELED_TAG {
+                    OverlayKind::ApplicantLabeled
                 } else {
-                    inline_val.set(b"V", encoded_v);
-                }
-                let mut ap_dict = BTreeMap::new();
-                ap_dict.insert(b"N".to_vec(), IncVal::Ref(ap_id));
-                inline_val.set(b"AP", IncVal::Dict(ap_dict));
-                patches.insert(annot_idx, inline_val);
-                page_dirty[idx] = true;
-            }
-            let _ = page_id;
+                    OverlayKind::ApplicantField
+                };
+                (val, kind)
+            })
+        }
+        Some(FormRole::Department) => {
+            state.matched_dept = true;
+            form.department.as_deref().map(|val| {
+                let kind = if field.mapping_name == EO_LABELED_TAG {
+                    OverlayKind::DepartmentLabeled
+                } else {
+                    OverlayKind::DepartmentField
+                };
+                (val, kind)
+            })
+        }
+        None => None,
+    };
+    if update_spec.is_none() {
+        update_spec = match_generic_field(fields, &field)
+            .map(|(index, request)| (request.value.as_str(), OverlayKind::GenericField(index)));
+    }
+
+    let Some((val, kind)) = update_spec else {
+        state.viewer_draws_untouched |= depends_on_viewer;
+        return Ok(());
+    };
+    if sigs.locked_all {
+        state.locked_field_modified = true;
+    } else if !sigs.lock_rules.is_empty() {
+        let parts = collect_field_name_parts(pdf, annot_obj_id, annot)?;
+        if is_field_locked(sigs, &parts, &field) {
+            state.locked_field_modified = true;
         }
     }
 
+    let ap_ref = build_cached_widget_ap(
+        writer,
+        rect,
+        geom.rotate,
+        val,
+        kind,
+        &mut state.widget_cache,
+        make_overlay,
+    )?;
+    let ap_id = ObjectIdentifier::new(
+        u32::try_from(ap_ref.get()).map_err(|_| "양식 외형 객체 번호 오류")?,
+        0,
+    );
+    state.wrote_custom_ap = true;
+
+    let encoded_v = IncVal::Str(encode_pdf_text_bytes(val));
+    if let Some(annot_id) = annot_obj_id {
+        let mut remove_child_v = false;
+        if let Some((owner_id, owner_dict)) =
+            find_value_owner(pdf, annot, annot_id, &sigs.sig_field_ids)?
+        {
+            let owner_val = load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
+            owner_val.set(b"V", encoded_v);
+            remove_child_v = owner_id != annot_id;
+        }
+        let annot_val = load_obj_val(pdf, annot_id, annot, modified_objs, budget)?;
+        if remove_child_v {
+            annot_val.remove(b"V");
+        }
+        let mut ap_dict = BTreeMap::new();
+        ap_dict.insert(b"N".to_vec(), IncVal::Ref(ap_id));
+        annot_val.set(b"AP", IncVal::Dict(ap_dict));
+    } else {
+        let mut inline_val =
+            IncVal::read_dict(annot, budget).map_err(|r| r.sentence("PDF 양식 위젯"))?;
+        if annot.get_ref(b"Parent").is_some() {
+            if let Some((owner_id, owner_dict)) =
+                find_parent_owner(pdf, annot, &sigs.sig_field_ids)?
+            {
+                let owner_val = load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
+                owner_val.set(b"V", encoded_v);
+                inline_val.remove(b"V");
+            }
+        } else {
+            inline_val.set(b"V", encoded_v);
+        }
+        let mut ap_dict = BTreeMap::new();
+        ap_dict.insert(b"N".to_vec(), IncVal::Ref(ap_id));
+        inline_val.set(b"AP", IncVal::Dict(ap_dict));
+        patches.insert(annot_idx, inline_val);
+        page_dirty[page_idx] = true;
+    }
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "incremental form writer passes PDF object tables explicitly"
+)]
+fn add_missing_labeled_widgets(
+    page_ids: &[ObjectIdentifier],
+    page_geoms: &[(PageGeom, hayro_syntax::object::Rect)],
+    form: &WireForm,
+    make_overlay: &mut OverlayMaker<'_>,
+    writer: &mut IncWriter,
+    budget: &mut Budget,
+    total_annots: &mut usize,
+    pending_annots: &mut [Vec<ObjectIdentifier>],
+    page_dirty: &mut [bool],
+    added_fields: &mut Vec<ObjectIdentifier>,
+    state: &mut FormUpdateState,
+) -> Result<(), String> {
     if let Some(&(first_geom, first_crop)) = page_geoms.first() {
         let p0_id = page_ids[0];
         let add_app =
-            !matched_applicant && form.applicant.as_deref().is_some_and(|v| !v.is_empty());
-        let add_dept = !matched_dept && form.department.as_deref().is_some_and(|v| !v.is_empty());
+            !state.matched_applicant && form.applicant.as_deref().is_some_and(|v| !v.is_empty());
+        let add_dept =
+            !state.matched_dept && form.department.as_deref().is_some_and(|v| !v.is_empty());
         let mut slot = 0usize;
         for (should_add, name, alt, value_opt, kind) in [
             (
@@ -355,8 +486,8 @@ pub(crate) fn apply_incremental_forms(
             if !should_add {
                 continue;
             }
-            field_count += 1;
-            if field_count > MAX_FORM_FIELDS {
+            state.field_count += 1;
+            if state.field_count > MAX_FORM_FIELDS {
                 return Err(format!(
                     "PDF 양식 필드 수가 한도({MAX_FORM_FIELDS})를 초과합니다."
                 ));
@@ -384,7 +515,7 @@ pub(crate) fn apply_incremental_forms(
                 first_geom.rotate,
                 value,
                 kind,
-                &mut widget_cache,
+                &mut state.widget_cache,
                 make_overlay,
             )?;
             let spec = InheritedField {
@@ -401,7 +532,7 @@ pub(crate) fn apply_incremental_forms(
                 max_len: None,
                 options: Vec::new(),
             };
-            let unique_name = allocate_field_name(&spec, &mut used_names);
+            let unique_name = allocate_field_name(&spec, &mut state.used_names);
             let widget_ref = write_merged_widget(
                 &mut chunk,
                 &mut next,
@@ -429,16 +560,10 @@ pub(crate) fn apply_incremental_forms(
             pending_annots[0].push(widget_id);
             added_fields.push(widget_id);
             page_dirty[0] = true;
-            wrote_custom_ap = true;
+            state.wrote_custom_ap = true;
         }
     }
-
-    Ok(FormUpdateResult {
-        wrote_any: wrote_custom_ap,
-        clear_need_appearances: wrote_custom_ap && !viewer_draws_untouched,
-        added_fields,
-        locked_field_modified,
-    })
+    Ok(())
 }
 
 /// True for a text or choice widget that carries a value but has no normal appearance stream.

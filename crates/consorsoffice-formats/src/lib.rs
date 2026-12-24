@@ -52,6 +52,7 @@ mod odt_notes_writer;
 mod odt_rich_writer;
 pub mod office_codecs;
 pub mod ole2_codec;
+mod ooxml_chart;
 pub mod ooxml_crypto;
 pub use ooxml_crypto::{decrypt_ooxml, encrypt_ooxml_agile, verify_encrypted_ooxml_container};
 pub use text_pdf_codecs::pdf_crypto::{

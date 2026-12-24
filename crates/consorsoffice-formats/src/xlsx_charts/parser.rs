@@ -1,15 +1,15 @@
 //! Streaming ECMA-376 DrawingML chart XML parser.
 
-use super::local_name;
 use crate::chart_kinds::{ChartAxisBound, ChartFormatOptions, ComboSeriesKind, ComboSeriesSpec};
+use crate::ooxml_chart::{
+    drive_chart_xml_events, local_name, ooxml_bool_val, plot_family, ChartPlotFamily,
+};
 use crate::sheet_styling::sheet_chart::{
     parse_sheet_and_box, ChartAnchor, ChartKind, ChartLegendPos, ChartSeriesRef, SheetChart,
     MAX_CHART_TEXT_BYTES, MAX_POINTS_PER_SERIES, MAX_SERIES_PER_CHART,
 };
-use crate::xml_stream::{Attrs, XmlEvent, XmlReader};
+use crate::xml_stream::{Attrs, XmlEvent};
 use crate::{CellBox, ConsorsOfficeError};
-
-const MAX_CHART_XML_EVENTS: usize = 65_536;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SeriesSlot {
@@ -96,10 +96,6 @@ fn finalize_combo_groups(
     *series = items.into_iter().map(|(_, _, s, _)| s).collect();
 }
 
-fn ooxml_bool_val(raw: Option<&str>) -> bool {
-    !matches!(raw.map(str::trim), Some("0" | "false" | "FALSE"))
-}
-
 /// Parses an ECMA-376 `xl/charts/chart*.xml` stream into [`SheetChart`], returning `Ok(None)` on
 /// unsupported or over-budget elements.
 pub(crate) fn parse_chart_xml(
@@ -108,26 +104,14 @@ pub(crate) fn parse_chart_xml(
     chart_id: String,
     anchor: ChartAnchor,
 ) -> Result<Option<SheetChart>, ConsorsOfficeError> {
-    let mut reader = XmlReader::with_budget(xml, MAX_CHART_XML_EVENTS);
     let mut state = ChartXmlState::new();
-    while let Some(event) = reader.next_event()? {
-        match event {
-            XmlEvent::Start { name, attrs } => {
-                if state.on_start(name, &attrs).is_err() {
-                    return Ok(None);
-                }
-            }
-            XmlEvent::Text(t) => {
-                if state.on_text(&t).is_err() {
-                    return Ok(None);
-                }
-            }
-            XmlEvent::End(name) => {
-                if state.on_end(name).is_err() {
-                    return Ok(None);
-                }
-            }
-        }
+    let completed = drive_chart_xml_events(xml, |event| match event {
+        XmlEvent::Start { name, attrs } => state.on_start(name, &attrs),
+        XmlEvent::Text(t) => state.on_text(&t),
+        XmlEvent::End(name) => state.on_end(name),
+    })?;
+    if !completed {
+        return Ok(None);
     }
     Ok(state.finish(default_sheet, chart_id, anchor))
 }
@@ -295,69 +279,12 @@ impl ChartXmlState {
                 self.txt_target = ChartTextTarget::AxisTitle;
                 self.text_buf.clear();
             }
-            "barChart" | "bar3DChart" if self.plot_d > 0 && self.cur_group.is_none() => {
-                if self.kind.is_none() {
-                    self.kind = Some(ChartKind::Column);
-                }
-                self.bar_d = depth;
-                self.cur_group = Some((
-                    depth,
-                    ParsedPlotGroup {
-                        kind: ComboSeriesKind::Column,
-                        ax_ids: Vec::new(),
-                        series_indices: Vec::new(),
-                    },
-                ));
-            }
+            tag if plot_family(tag).is_some() => self.on_plot_family(tag, depth),
             "barDir" if self.bar_d > 0 && attrs.get("val").as_deref() == Some("bar") => {
                 if self.parsed_groups.is_empty() {
                     self.kind = Some(ChartKind::Bar);
                     self.cur_group = None;
                 }
-            }
-            "lineChart" | "line3DChart" if self.plot_d > 0 && self.cur_group.is_none() => {
-                if self.kind.is_none() {
-                    self.kind = Some(ChartKind::Line);
-                }
-                self.cur_group = Some((
-                    depth,
-                    ParsedPlotGroup {
-                        kind: ComboSeriesKind::Line,
-                        ax_ids: Vec::new(),
-                        series_indices: Vec::new(),
-                    },
-                ));
-            }
-            "areaChart" | "area3DChart" if self.plot_d > 0 && self.cur_group.is_none() => {
-                if self.kind.is_none() {
-                    self.kind = Some(ChartKind::Combo);
-                }
-                self.cur_group = Some((
-                    depth,
-                    ParsedPlotGroup {
-                        kind: ComboSeriesKind::Area,
-                        ax_ids: Vec::new(),
-                        series_indices: Vec::new(),
-                    },
-                ));
-            }
-            "pieChart" | "pie3DChart" if self.plot_d > 0 && self.kind.is_none() => {
-                self.kind = Some(ChartKind::Pie);
-            }
-            "doughnutChart" if self.plot_d > 0 && self.kind.is_none() => {
-                self.kind = Some(ChartKind::Doughnut);
-            }
-            "radarChart" if self.plot_d > 0 && self.kind.is_none() => {
-                self.kind = Some(ChartKind::Radar);
-            }
-            "bubbleChart" if self.plot_d > 0 && self.kind.is_none() => {
-                self.kind = Some(ChartKind::Bubble);
-            }
-            "stockChart" if self.plot_d > 0 && self.kind.is_none() => {
-                self.kind = Some(ChartKind::Stock);
-            }
-            "scatterChart" if self.plot_d > 0 && self.kind.is_none() => {
-                self.kind = Some(ChartKind::Scatter);
             }
             "ser" if self.plot_d > 0 && self.ser_d == 0 => {
                 if self.series.len() >= MAX_SERIES_PER_CHART {
@@ -415,6 +342,63 @@ impl ChartXmlState {
             _ => {}
         }
         Ok(())
+    }
+
+    fn on_plot_family(&mut self, tag: &str, depth: usize) {
+        if self.plot_d == 0 {
+            return;
+        }
+        let Some(family) = plot_family(tag) else {
+            return;
+        };
+        let grouped = |kind: ComboSeriesKind, ax_ids: Vec<String>, series_indices: Vec<usize>| {
+            ParsedPlotGroup {
+                kind,
+                ax_ids,
+                series_indices,
+            }
+        };
+        match family {
+            ChartPlotFamily::Bar if self.cur_group.is_none() => {
+                if self.kind.is_none() {
+                    self.kind = Some(ChartKind::Column);
+                }
+                self.bar_d = depth;
+                self.cur_group = Some((
+                    depth,
+                    grouped(ComboSeriesKind::Column, Vec::new(), Vec::new()),
+                ));
+            }
+            ChartPlotFamily::Line if self.cur_group.is_none() => {
+                if self.kind.is_none() {
+                    self.kind = Some(ChartKind::Line);
+                }
+                self.cur_group = Some((
+                    depth,
+                    grouped(ComboSeriesKind::Line, Vec::new(), Vec::new()),
+                ));
+            }
+            ChartPlotFamily::Area if self.cur_group.is_none() => {
+                if self.kind.is_none() {
+                    self.kind = Some(ChartKind::Combo);
+                }
+                self.cur_group = Some((
+                    depth,
+                    grouped(ComboSeriesKind::Area, Vec::new(), Vec::new()),
+                ));
+            }
+            ChartPlotFamily::Pie if self.kind.is_none() => self.kind = Some(ChartKind::Pie),
+            ChartPlotFamily::Doughnut if self.kind.is_none() => {
+                self.kind = Some(ChartKind::Doughnut);
+            }
+            ChartPlotFamily::Radar if self.kind.is_none() => self.kind = Some(ChartKind::Radar),
+            ChartPlotFamily::Bubble if self.kind.is_none() => self.kind = Some(ChartKind::Bubble),
+            ChartPlotFamily::Stock if self.kind.is_none() => self.kind = Some(ChartKind::Stock),
+            ChartPlotFamily::Scatter if self.kind.is_none() => {
+                self.kind = Some(ChartKind::Scatter);
+            }
+            _ => {}
+        }
     }
 
     fn on_text(&mut self, t: &str) -> Result<(), ()> {

@@ -19,13 +19,16 @@ use crate::odp_text_style::char_attrs_raw;
 use crate::odp_transition::{sound_xml, transition_attrs};
 use crate::pptx_master::{odp_layout_boxes_pt, slide_placeholder_visibility};
 use crate::rich_image_writers::MediaParts;
-use crate::rich_slide::{RichSlideDeck, SlideBox, SlideElement, SlideMasterLayout, SlideTextAlign};
+use crate::rich_slide::{
+    RichSlideDeck, SlideBox, SlideChartSeries, SlideElement, SlideMasterLayout, SlideTextAlign,
+};
 use crate::rich_slide_ext::{
     hex6, ElementFx, SlideBullet, SlideElementFill, SlideExt, SlideNode, SlideParaFmt,
     MAX_SLIDE_OUTLINE_LEVEL,
 };
 use crate::rich_slide_media::ClipParts;
 use crate::rich_slide_table::{cover_map, CellCover};
+use crate::sheet_chart::{ChartKind, ChartLegendPos};
 use crate::{ConsorsOfficeError, XmlSanitizer};
 
 const ODP_CONTENT_NS: &str = concat!(
@@ -560,60 +563,7 @@ impl PageEmit<'_> {
                 rows,
                 header_row,
                 fill,
-            } => {
-                let gid = self.sg.add_graphic(
-                    fill.as_deref(),
-                    None,
-                    None,
-                    false,
-                    None,
-                    self.fills,
-                    self.media,
-                );
-                let cols = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
-                let _ = write!(
-                    self.body,
-                    "<draw:frame draw:name=\"{}\"{idx} draw:style-name=\"{gid}\" {}><table:table table:use-first-row-styles=\"{header_row}\"><table:table-column table:number-columns-repeated=\"{cols}\"/>",
-                    self.name_of(id), place_attrs(*rect, None)
-                );
-                let cover = cover_map(fx.map_or(&[][..], |f| f.spans.as_slice()), rows.len(), cols);
-                for (r, row) in rows.iter().enumerate() {
-                    self.body.push_str("<table:table-row>");
-                    for (c, &covered) in cover[r].iter().enumerate() {
-                        let cell = row.get(c).map_or("", String::as_str);
-                        match covered {
-                            CellCover::Covered { .. } => {
-                                self.body.push_str("<table:covered-table-cell/>");
-                                continue;
-                            }
-                            CellCover::Origin(s) => {
-                                let _ = write!(
-                                    self.body,
-                                    "<table:table-cell office:value-type=\"string\" table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">",
-                                    s.col_span, s.row_span
-                                );
-                            }
-                            CellCover::Plain => self
-                                .body
-                                .push_str("<table:table-cell office:value-type=\"string\">"),
-                        }
-                        for line in cell.split('\n') {
-                            let _ = write!(
-                                self.body,
-                                "<text:p>{}</text:p>",
-                                XmlSanitizer::escape(line)
-                            );
-                        }
-                        self.body.push_str("</table:table-cell>");
-                    }
-                    self.body.push_str("</table:table-row>");
-                }
-                self.body.push_str("</table:table>");
-                if let Some(act) = fx.map(|f| f.action) {
-                    write_action_listeners(&mut self.body, act, self.pages);
-                }
-                self.body.push_str("</draw:frame>");
-            }
+            } => self.element_table(id, *rect, rows, *header_row, fill.as_deref(), &idx),
             SlideElement::Chart {
                 id,
                 rect,
@@ -622,28 +572,108 @@ impl PageEmit<'_> {
                 categories,
                 series,
                 legend,
-            } => {
-                let c_num = self.charts.len() + 1;
-                self.charts.push((
-                    c_num,
-                    build_odp_chart_xml(*chart_type, title, categories, series, *legend),
-                ));
-                let desc = fx
-                    .and_then(|f| f.alt.as_deref())
-                    .filter(|a| !a.is_empty())
-                    .map(|a| format!("<svg:desc>{}</svg:desc>", XmlSanitizer::escape(a)))
-                    .unwrap_or_default();
-                let _ = write!(
-                    self.body,
-                    "<draw:frame draw:name=\"{}\"{idx} {}><draw:object xlink:href=\"./Object {c_num}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>{desc}",
-                    self.name_of(id), place_attrs(*rect, None)
-                );
-                if let Some(act) = fx.map(|f| f.action) {
-                    write_action_listeners(&mut self.body, act, self.pages);
-                }
-                self.body.push_str("</draw:frame>");
-            }
+            } => self.element_chart(
+                id,
+                *rect,
+                *chart_type,
+                title,
+                categories,
+                series,
+                *legend,
+                &idx,
+            ),
         }
+    }
+
+    fn element_table(
+        &mut self,
+        id: &str,
+        rect: SlideBox,
+        rows: &[Vec<String>],
+        header_row: bool,
+        fill: Option<&str>,
+        idx: &str,
+    ) {
+        let fx = self.ext.fx_of(id);
+        let gid = self
+            .sg
+            .add_graphic(fill, None, None, false, None, self.fills, self.media);
+        let cols = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+        let _ = write!(
+            self.body,
+            "<draw:frame draw:name=\"{}\"{idx} draw:style-name=\"{gid}\" {}><table:table table:use-first-row-styles=\"{header_row}\"><table:table-column table:number-columns-repeated=\"{cols}\"/>",
+            self.name_of(id), place_attrs(rect, None)
+        );
+        let cover = cover_map(fx.map_or(&[][..], |f| f.spans.as_slice()), rows.len(), cols);
+        for (r, row) in rows.iter().enumerate() {
+            self.body.push_str("<table:table-row>");
+            for (c, &covered) in cover[r].iter().enumerate() {
+                let cell = row.get(c).map_or("", String::as_str);
+                match covered {
+                    CellCover::Covered { .. } => {
+                        self.body.push_str("<table:covered-table-cell/>");
+                        continue;
+                    }
+                    CellCover::Origin(s) => {
+                        let _ = write!(
+                            self.body,
+                            "<table:table-cell office:value-type=\"string\" table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">",
+                            s.col_span, s.row_span
+                        );
+                    }
+                    CellCover::Plain => self
+                        .body
+                        .push_str("<table:table-cell office:value-type=\"string\">"),
+                }
+                for line in cell.split('\n') {
+                    let _ = write!(self.body, "<text:p>{}</text:p>", XmlSanitizer::escape(line));
+                }
+                self.body.push_str("</table:table-cell>");
+            }
+            self.body.push_str("</table:table-row>");
+        }
+        self.body.push_str("</table:table>");
+        if let Some(act) = fx.map(|f| f.action) {
+            write_action_listeners(&mut self.body, act, self.pages);
+        }
+        self.body.push_str("</draw:frame>");
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "ODP chart frame emission takes the slide element fields directly"
+    )]
+    fn element_chart(
+        &mut self,
+        id: &str,
+        rect: SlideBox,
+        chart_type: ChartKind,
+        title: &str,
+        categories: &[String],
+        series: &[SlideChartSeries],
+        legend: ChartLegendPos,
+        idx: &str,
+    ) {
+        let fx = self.ext.fx_of(id);
+        let c_num = self.charts.len() + 1;
+        self.charts.push((
+            c_num,
+            build_odp_chart_xml(chart_type, title, categories, series, legend),
+        ));
+        let desc = fx
+            .and_then(|f| f.alt.as_deref())
+            .filter(|a| !a.is_empty())
+            .map(|a| format!("<svg:desc>{}</svg:desc>", XmlSanitizer::escape(a)))
+            .unwrap_or_default();
+        let _ = write!(
+            self.body,
+            "<draw:frame draw:name=\"{}\"{idx} {}><draw:object xlink:href=\"./Object {c_num}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>{desc}",
+            self.name_of(id), place_attrs(rect, None)
+        );
+        if let Some(act) = fx.map(|f| f.action) {
+            write_action_listeners(&mut self.body, act, self.pages);
+        }
+        self.body.push_str("</draw:frame>");
     }
 
     fn node(&mut self, node: &SlideNode<'_>, elements: &[SlideElement]) {

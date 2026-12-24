@@ -73,6 +73,75 @@ struct RuleContext<'a> {
     sheet_names: &'a [&'a str],
 }
 
+fn build_ods_grid<'a>(
+    cells: &'a [(u32, u32, String)],
+    styling: Option<&SheetStyling>,
+    rules: &RuleContext<'_>,
+    blank: &'a String,
+) -> std::collections::BTreeMap<u32, std::collections::BTreeMap<u32, &'a String>> {
+    let mut grid: std::collections::BTreeMap<u32, std::collections::BTreeMap<u32, &String>> =
+        std::collections::BTreeMap::new();
+    for (row, col, raw) in cells {
+        grid.entry(*row).or_default().insert(*col, raw);
+    }
+    // Styled cells without a value are still written (`<table:table-cell table:style-name=".."/>`).
+    if let Some(st) = styling {
+        for (&(row, col), style) in &st.cells {
+            if !style.is_plain() {
+                grid.entry(row).or_default().entry(col).or_insert(blank);
+            }
+        }
+        // Cells that only carry a data validation.
+        for (row, col) in rules.table.blank_cells(&st.rules) {
+            grid.entry(row).or_default().entry(col).or_insert(blank);
+        }
+        // Cells that only carry a hyperlink (an empty `text:a` holds it).
+        for &(row, col) in st.links.keys() {
+            grid.entry(row).or_default().entry(col).or_insert(blank);
+        }
+        // The repeated rows are written, empty ones too, so the wrapper has its extent.
+        for row in 0..title_end(st.page.title_rows).unwrap_or(0) {
+            grid.entry(row).or_default();
+        }
+        // The rows of a group are written, empty ones too, so the group has its extent.
+        for &(first, last, _) in &st.outline.rows {
+            for row in first..=last {
+                grid.entry(row).or_default();
+            }
+        }
+        // The rows with a height are written, empty ones too, to carry it (PD-278).
+        for &row in st.row_heights.keys() {
+            grid.entry(row).or_default();
+        }
+        // The rows a filter hides are written, empty ones too, to carry their visibility (PD-226).
+        for row in st.filter_hidden_runs().flat_map(|&(a, b)| a..=b) {
+            grid.entry(row).or_default();
+        }
+        // Manual page-break rows carry `fo:break-before="page"` (PD-428).
+        for &row in &st.page.row_breaks {
+            if (1..=OdfCodec::MAX_ROWS).contains(&row) {
+                grid.entry(row).or_default();
+            }
+        }
+        // Data table result cells carry `of:=MULTIPLE.OPERATIONS(...)` even when empty (PD-476).
+        let mut dt_budget = 0u64;
+        for t in &st.what_if.data_tables {
+            let n = t.cells();
+            if dt_budget + n > crate::sheet_styling::sheet_whatif::MAX_SHEET_DATA_TABLE_CELLS {
+                break;
+            }
+            dt_budget += n;
+            for r in t.first_row..=t.last_row {
+                let row_map = grid.entry(r).or_default();
+                for c in t.first_col..=t.last_col {
+                    row_map.entry(c).or_insert(blank);
+                }
+            }
+        }
+    }
+    grid
+}
+
 impl OdfCodec {
     pub const MIMETYPE_ODT: &str = "application/vnd.oasis.opendocument.text";
     pub const MIMETYPE_ODS: &str = "application/vnd.oasis.opendocument.spreadsheet";
@@ -527,66 +596,7 @@ impl OdfCodec {
         ),
     ) {
         let blank = String::new();
-        let mut grid: std::collections::BTreeMap<u32, std::collections::BTreeMap<u32, &String>> =
-            std::collections::BTreeMap::new();
-        for (row, col, raw) in cells {
-            grid.entry(*row).or_default().insert(*col, raw);
-        }
-        // Styled cells without a value are still written (`<table:table-cell table:style-name=".."/>`).
-        if let Some(st) = styling {
-            for (&(row, col), style) in &st.cells {
-                if !style.is_plain() {
-                    grid.entry(row).or_default().entry(col).or_insert(&blank);
-                }
-            }
-            // Cells that only carry a data validation.
-            for (row, col) in rules.table.blank_cells(&st.rules) {
-                grid.entry(row).or_default().entry(col).or_insert(&blank);
-            }
-            // Cells that only carry a hyperlink (an empty `text:a` holds it).
-            for &(row, col) in st.links.keys() {
-                grid.entry(row).or_default().entry(col).or_insert(&blank);
-            }
-            // The repeated rows are written, empty ones too, so the wrapper has its extent.
-            for row in 0..title_end(st.page.title_rows).unwrap_or(0) {
-                grid.entry(row).or_default();
-            }
-            // The rows of a group are written, empty ones too, so the group has its extent.
-            for &(first, last, _) in &st.outline.rows {
-                for row in first..=last {
-                    grid.entry(row).or_default();
-                }
-            }
-            // The rows with a height are written, empty ones too, to carry it (PD-278).
-            for &row in st.row_heights.keys() {
-                grid.entry(row).or_default();
-            }
-            // The rows a filter hides are written, empty ones too, to carry their visibility (PD-226).
-            for row in st.filter_hidden_runs().flat_map(|&(a, b)| a..=b) {
-                grid.entry(row).or_default();
-            }
-            // Manual page-break rows carry `fo:break-before="page"` (PD-428).
-            for &row in &st.page.row_breaks {
-                if (1..=OdfCodec::MAX_ROWS).contains(&row) {
-                    grid.entry(row).or_default();
-                }
-            }
-            // Data table result cells carry `of:=MULTIPLE.OPERATIONS(...)` even when empty (PD-476).
-            let mut dt_budget = 0u64;
-            for t in &st.what_if.data_tables {
-                let n = t.cells();
-                if dt_budget + n > crate::sheet_styling::sheet_whatif::MAX_SHEET_DATA_TABLE_CELLS {
-                    break;
-                }
-                dt_budget += n;
-                for r in t.first_row..=t.last_row {
-                    let row_map = grid.entry(r).or_default();
-                    for c in t.first_col..=t.last_col {
-                        row_map.entry(c).or_insert(&blank);
-                    }
-                }
-            }
-        }
+        let grid = build_ods_grid(cells, styling, rules, &blank);
         let tab_style = styling
             .and_then(|st| tab_styles.name(st))
             .map_or(String::new(), |name| {

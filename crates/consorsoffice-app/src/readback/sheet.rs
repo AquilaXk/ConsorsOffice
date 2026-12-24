@@ -342,21 +342,34 @@ fn write_evaluated_json_value(out: &mut String, val: &EvaluatedCellValue) -> &'s
     }
 }
 
-pub(super) fn write_session_readback(
-    out: &mut String,
-    session: &mut RecalcSession,
-    outcome: &RecalcOutcome,
-    stylings: &[(String, SheetStyling)],
+struct SheetReadbackAccumulators {
+    total_formula_cells: usize,
+    total_error_cells: usize,
+    all_errors: Vec<ErrorEntry>,
+    dv_violations: Vec<DvViolation>,
+    target_values: Option<HashMap<PackedCellCoordinate, EvaluatedCellValue>>,
+    target_used_box: Option<CellBox>,
+}
+
+struct RejectedCounts {
+    names: u32,
+    links: u32,
+    tables: u32,
+    merges: u32,
+    num_fmts: u32,
+    fonts: u32,
+    charts: u32,
+    pivots: u32,
+    images: u32,
+    notes: u32,
+}
+
+fn resolve_readback_target(
+    sheet_names: &[String],
     query: &ReadbackQuery,
-) -> Result<(), ConsorsOfficeError> {
-    let sheet_names: Vec<String> = session
-        .workbook()
-        .sheet_names()
-        .into_iter()
-        .map(ToString::to_string)
-        .collect();
-    let target_idx = if let Some(wanted) = &query.sheet {
-        Some(
+) -> Result<Option<usize>, ConsorsOfficeError> {
+    if let Some(wanted) = &query.sheet {
+        Ok(Some(
             sheet_names
                 .iter()
                 .position(|n| same_sheet_name(n, wanted))
@@ -365,206 +378,260 @@ pub(super) fn write_session_readback(
                         "시트를 찾을 수 없습니다: {wanted}"
                     ))
                 })?,
-        )
+        ))
     } else {
-        (!sheet_names.is_empty()).then_some(0)
-    };
+        Ok((!sheet_names.is_empty()).then_some(0))
+    }
+}
 
-    let spills: Vec<SpillArea> = session.spill_areas();
+fn summarize_spill_areas(spills: &[SpillArea]) -> (usize, HashMap<String, usize>) {
     let mut blocked_spill_count = 0usize;
     let mut spills_per_sheet: HashMap<String, usize> = HashMap::new();
-    for sp in &spills {
+    for sp in spills {
         *spills_per_sheet.entry(sp.sheet.clone()).or_insert(0) += 1;
         if sp.blocked {
             blocked_spill_count += 1;
         }
     }
+    (blocked_spill_count, spills_per_sheet)
+}
 
-    let mut total_formula_cells = 0usize;
-    let mut total_error_cells = 0usize;
-    let mut all_errors: Vec<ErrorEntry> = Vec::new();
-    let mut dv_violations: Vec<DvViolation> = Vec::new();
-    let mut target_values: Option<HashMap<PackedCellCoordinate, EvaluatedCellValue>> = None;
-    let mut target_used_box: Option<CellBox> = None;
-
-    out.push_str("\"sheets\":[");
-    for (idx, sheet_name) in sheet_names.iter().enumerate() {
-        if idx > 0 {
-            out.push(',');
+fn collect_sheet_usage_and_errors(
+    engine: &consorsoffice_sheet::SheetEngine,
+    values: &HashMap<PackedCellCoordinate, EvaluatedCellValue>,
+    spills: &[SpillArea],
+    sheet_name: &str,
+    max_items: usize,
+    all_errors: &mut Vec<ErrorEntry>,
+) -> (Option<CellBox>, usize, ErrorHistogram) {
+    let mut hist = ErrorHistogram::default();
+    let mut formula_count = 0usize;
+    let mut used: Option<CellBox> = None;
+    // The used box is a min/max fold: a full coordinate sort is unnecessary.
+    for coord in engine.raw_cells().keys().copied() {
+        let b = CellBox::cell(coord.row(), coord.col());
+        used = Some(match used {
+            None => b,
+            Some(prev) => CellBox {
+                row0: prev.row0.min(b.row0),
+                col0: prev.col0.min(b.col0),
+                row1: prev.row1.max(b.row1),
+                col1: prev.col1.max(b.col1),
+            },
+        });
+        if is_formula_cell(engine, coord) {
+            formula_count += 1;
         }
-        let values = session.sheet_values(sheet_name);
-        let st = styling_of(stylings, sheet_name);
-        let mut hist = ErrorHistogram::default();
-        let mut formula_count = 0usize;
-        let mut used: Option<CellBox> = None;
-
-        {
-            let engine = session.workbook().sheet(sheet_name).expect("sheet exists");
-            // The used box is a min/max fold: a full coordinate sort is unnecessary.
-            for coord in engine.raw_cells().keys().copied() {
-                let b = CellBox::cell(coord.row(), coord.col());
-                used = Some(match used {
-                    None => b,
-                    Some(prev) => CellBox {
-                        row0: prev.row0.min(b.row0),
-                        col0: prev.col0.min(b.col0),
-                        row1: prev.row1.max(b.row1),
-                        col1: prev.col1.max(b.col1),
-                    },
+    }
+    for sp in spills
+        .iter()
+        .filter(|s| s.sheet == sheet_name && !s.blocked)
+    {
+        let end_r = sp.anchor.row() + (sp.rows.saturating_sub(1)) as u32;
+        let end_c = sp.anchor.col() + (sp.cols.saturating_sub(1)) as u32;
+        used = Some(match used {
+            None => CellBox {
+                row0: sp.anchor.row(),
+                col0: sp.anchor.col(),
+                row1: end_r,
+                col1: end_c,
+            },
+            Some(prev) => CellBox {
+                row0: prev.row0.min(sp.anchor.row()),
+                col0: prev.col0.min(sp.anchor.col()),
+                row1: prev.row1.max(end_r),
+                col1: prev.col1.max(end_c),
+            },
+        });
+    }
+    // Only error cells are needed in coordinate order; sorting every evaluated cell is
+    // O(N log N) for a sheet that usually has few or no errors.
+    let mut error_coords: Vec<PackedCellCoordinate> = values
+        .iter()
+        .filter_map(|(&coord, value)| {
+            matches!(value, EvaluatedCellValue::Error(_)).then_some(coord)
+        })
+        .collect();
+    error_coords.sort_unstable();
+    for coord in error_coords {
+        if let Some(EvaluatedCellValue::Error(err)) = values.get(&coord) {
+            hist.record(*err);
+            if all_errors.len() < max_items {
+                let formula = engine.raw_cells().get(&coord).cloned().unwrap_or_default();
+                all_errors.push(ErrorEntry {
+                    sheet: sheet_name.to_string(),
+                    cell: coord.to_a1(),
+                    formula,
+                    error: err.code(),
                 });
-                if is_formula_cell(engine, coord) {
-                    formula_count += 1;
-                }
             }
-            for sp in spills
-                .iter()
-                .filter(|s| s.sheet == *sheet_name && !s.blocked)
-            {
-                let end_r = sp.anchor.row() + (sp.rows.saturating_sub(1)) as u32;
-                let end_c = sp.anchor.col() + (sp.cols.saturating_sub(1)) as u32;
-                used = Some(match used {
-                    None => CellBox {
-                        row0: sp.anchor.row(),
-                        col0: sp.anchor.col(),
-                        row1: end_r,
-                        col1: end_c,
-                    },
-                    Some(prev) => CellBox {
-                        row0: prev.row0.min(sp.anchor.row()),
-                        col0: prev.col0.min(sp.anchor.col()),
-                        row1: prev.row1.max(end_r),
-                        col1: prev.col1.max(end_c),
-                    },
+        }
+    }
+    (used, formula_count, hist)
+}
+
+fn collect_sheet_dv_violations(
+    wb: &WorkbookEngine,
+    sheet_idx: usize,
+    sheet_name: &str,
+    st: Option<&SheetStyling>,
+    max_items: usize,
+    dv_violations: &mut Vec<DvViolation>,
+) {
+    let Some(st_rules) = st.filter(|s| !s.rules.dv.is_empty()) else {
+        return;
+    };
+    let mut memo = MemoTable::new((sheet_idx as u16).saturating_add(1));
+    let coords: Vec<(PackedCellCoordinate, String)> = {
+        let engine = wb.sheet(sheet_name).expect("sheet exists");
+        let mut pairs: Vec<(PackedCellCoordinate, String)> = engine
+            .raw_cells()
+            .iter()
+            .filter(|&(&c, raw)| {
+                engine.explicit_cell_kind(c) == Some(CellValueKind::Text)
+                    || !raw.trim_start().starts_with('=')
+            })
+            .map(|(&c, raw)| (c, raw.clone()))
+            .collect();
+        pairs.sort_unstable_by_key(|&(c, _)| c);
+        pairs
+    };
+    for (coord, raw) in coords.into_iter().take(MAX_VALIDATION_CHECKS) {
+        let (verdict, next_memo) =
+            validate_input(wb, sheet_idx, &st_rules.rules.dv, coord, &raw, memo);
+        memo = next_memo;
+        if let Verdict::Invalid { alert, .. } = verdict {
+            if dv_violations.len() < max_items {
+                dv_violations.push(DvViolation {
+                    sheet: sheet_name.to_string(),
+                    cell: coord.to_a1(),
+                    value: raw,
+                    alert: alert.name(),
                 });
             }
-            // Only error cells are needed in coordinate order; sorting every evaluated cell is
-            // O(N log N) for a sheet that usually has few or no errors.
-            let mut error_coords: Vec<PackedCellCoordinate> = values
-                .iter()
-                .filter_map(|(&coord, value)| {
-                    matches!(value, EvaluatedCellValue::Error(_)).then_some(coord)
-                })
-                .collect();
-            error_coords.sort_unstable();
-            for coord in error_coords {
-                if let Some(EvaluatedCellValue::Error(err)) = values.get(&coord) {
-                    hist.record(*err);
-                    if all_errors.len() < query.max_items {
-                        let formula = engine.raw_cells().get(&coord).cloned().unwrap_or_default();
-                        all_errors.push(ErrorEntry {
-                            sheet: sheet_name.clone(),
-                            cell: coord.to_a1(),
-                            formula,
-                            error: err.code(),
-                        });
-                    }
-                }
-            }
         }
+    }
+}
 
-        if let Some(st_rules) = st.filter(|s| !s.rules.dv.is_empty()) {
-            let wb = session.workbook();
-            let mut memo = MemoTable::new((idx as u16).saturating_add(1));
-            let coords: Vec<(PackedCellCoordinate, String)> = {
-                let engine = wb.sheet(sheet_name).expect("sheet exists");
-                let mut pairs: Vec<(PackedCellCoordinate, String)> = engine
-                    .raw_cells()
-                    .iter()
-                    .filter(|&(&c, raw)| {
-                        engine.explicit_cell_kind(c) == Some(CellValueKind::Text)
-                            || !raw.trim_start().starts_with('=')
-                    })
-                    .map(|(&c, raw)| (c, raw.clone()))
-                    .collect();
-                pairs.sort_unstable_by_key(|&(c, _)| c);
-                pairs
-            };
-            for (coord, raw) in coords.into_iter().take(MAX_VALIDATION_CHECKS) {
-                let (verdict, next_memo) =
-                    validate_input(wb, idx, &st_rules.rules.dv, coord, &raw, memo);
-                memo = next_memo;
-                if let Verdict::Invalid { alert, .. } = verdict {
-                    if dv_violations.len() < query.max_items {
-                        dv_violations.push(DvViolation {
-                            sheet: sheet_name.clone(),
-                            cell: coord.to_a1(),
-                            value: raw,
-                            alert: alert.name(),
-                        });
-                    }
-                }
-            }
-        }
-
-        total_formula_cells += formula_count;
-        total_error_cells += hist.total();
+#[expect(
+    clippy::too_many_arguments,
+    reason = "sheet readback entry serializer takes worksheet parts explicitly"
+)]
+fn write_sheet_readback_entry(
+    out: &mut String,
+    session: &mut RecalcSession,
+    idx: usize,
+    sheet_name: &str,
+    stylings: &[(String, SheetStyling)],
+    spills: &[SpillArea],
+    spills_per_sheet: &HashMap<String, usize>,
+    query: &ReadbackQuery,
+    target_idx: Option<usize>,
+    acc: &mut SheetReadbackAccumulators,
+) {
+    if idx > 0 {
+        out.push(',');
+    }
+    let values = session.sheet_values(sheet_name);
+    let st = styling_of(stylings, sheet_name);
+    let (used, formula_count, hist) = {
         let engine = session.workbook().sheet(sheet_name).expect("sheet exists");
-        let populated_count = engine.raw_cells().len();
-        let engine_tables = session.workbook().tables_of(sheet_name);
-        write_sheet_summary(
-            out,
+        collect_sheet_usage_and_errors(
+            engine,
+            &values,
+            spills,
             sheet_name,
-            populated_count,
-            formula_count,
-            used,
-            st,
-            &engine_tables,
-            spills_per_sheet.get(sheet_name).copied().unwrap_or(0),
-            &hist,
-        );
-
-        if target_idx == Some(idx) {
-            target_used_box = used;
-            target_values = Some(values);
-        }
-    }
-    out.push_str("],\"rangeReadback\":");
-
-    if let Some(t_idx) = target_idx {
-        let t_name = &sheet_names[t_idx];
-        let t_st = styling_of(stylings, t_name);
-        let effective_box = query.range.or(target_used_box);
-        let vals = target_values.unwrap_or_default();
-        let t_engine = session.workbook().sheet(t_name).expect("sheet exists");
-        write_range_readback(
-            out,
-            t_name,
-            t_engine,
-            t_st,
-            effective_box,
-            &vals,
-            &spills,
             query.max_items,
-        );
-    } else {
-        out.push_str("null");
-    }
+            &mut acc.all_errors,
+        )
+    };
+    collect_sheet_dv_violations(
+        session.workbook(),
+        idx,
+        sheet_name,
+        st,
+        query.max_items,
+        &mut acc.dv_violations,
+    );
 
-    let defined_names_count = session.workbook().names().len();
-    let (
-        mut rej_names,
-        mut rej_links,
-        mut rej_tables,
-        mut rej_merges,
-        mut rej_fmts,
-        mut rej_fonts,
-        mut rej_charts,
-        mut rej_pivots,
-        mut rej_images,
-        mut rej_notes,
-    ) = (0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
-    for (_, st) in stylings {
-        rej_names = rej_names.saturating_add(st.names_rejected);
-        rej_links = rej_links.saturating_add(st.links_rejected);
-        rej_tables = rej_tables.saturating_add(st.tables_rejected);
-        rej_merges = rej_merges.saturating_add(st.merges_dropped);
-        rej_fmts = rej_fmts.saturating_add(st.num_fmts_rejected);
-        rej_fonts = rej_fonts.saturating_add(st.fonts_rejected);
-        rej_charts = rej_charts.saturating_add(st.charts_rejected);
-        rej_pivots = rej_pivots.saturating_add(st.pivots_rejected);
-        rej_images = rej_images.saturating_add(st.images_rejected);
-        rej_notes = rej_notes.saturating_add(st.notes_rejected);
+    acc.total_formula_cells += formula_count;
+    acc.total_error_cells += hist.total();
+    let engine = session.workbook().sheet(sheet_name).expect("sheet exists");
+    let populated_count = engine.raw_cells().len();
+    let engine_tables = session.workbook().tables_of(sheet_name);
+    write_sheet_summary(
+        out,
+        sheet_name,
+        populated_count,
+        formula_count,
+        used,
+        st,
+        &engine_tables,
+        spills_per_sheet.get(sheet_name).copied().unwrap_or(0),
+        &hist,
+    );
+
+    if target_idx == Some(idx) {
+        acc.target_used_box = used;
+        acc.target_values = Some(values);
     }
+}
+
+fn sum_rejected_counts(stylings: &[(String, SheetStyling)]) -> RejectedCounts {
+    let mut counts = RejectedCounts {
+        names: 0,
+        links: 0,
+        tables: 0,
+        merges: 0,
+        num_fmts: 0,
+        fonts: 0,
+        charts: 0,
+        pivots: 0,
+        images: 0,
+        notes: 0,
+    };
+    for (_, st) in stylings {
+        counts.names = counts.names.saturating_add(st.names_rejected);
+        counts.links = counts.links.saturating_add(st.links_rejected);
+        counts.tables = counts.tables.saturating_add(st.tables_rejected);
+        counts.merges = counts.merges.saturating_add(st.merges_dropped);
+        counts.num_fmts = counts.num_fmts.saturating_add(st.num_fmts_rejected);
+        counts.fonts = counts.fonts.saturating_add(st.fonts_rejected);
+        counts.charts = counts.charts.saturating_add(st.charts_rejected);
+        counts.pivots = counts.pivots.saturating_add(st.pivots_rejected);
+        counts.images = counts.images.saturating_add(st.images_rejected);
+        counts.notes = counts.notes.saturating_add(st.notes_rejected);
+    }
+    counts
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "session checks serializer takes workbook totals explicitly"
+)]
+fn write_session_checks(
+    out: &mut String,
+    outcome: &RecalcOutcome,
+    total_formula_cells: usize,
+    total_error_cells: usize,
+    blocked_spill_count: usize,
+    defined_names_count: usize,
+    all_errors: &[ErrorEntry],
+    dv_violations: &[DvViolation],
+    rejected: RejectedCounts,
+) {
+    let RejectedCounts {
+        names: rej_names,
+        links: rej_links,
+        tables: rej_tables,
+        merges: rej_merges,
+        num_fmts: rej_fmts,
+        fonts: rej_fonts,
+        charts: rej_charts,
+        pivots: rej_pivots,
+        images: rej_images,
+        notes: rej_notes,
+    } = rejected;
 
     let _ = write!(
         out,
@@ -595,6 +662,85 @@ pub(super) fn write_session_readback(
     let _ = write!(
         out,
         "],\"rejectedCounts\":{{\"names\":{rej_names},\"links\":{rej_links},\"tables\":{rej_tables},\"merges\":{rej_merges},\"numFmts\":{rej_fmts},\"fonts\":{rej_fonts},\"charts\":{rej_charts},\"pivots\":{rej_pivots},\"images\":{rej_images},\"notes\":{rej_notes}}}}}"
+    );
+}
+
+pub(super) fn write_session_readback(
+    out: &mut String,
+    session: &mut RecalcSession,
+    outcome: &RecalcOutcome,
+    stylings: &[(String, SheetStyling)],
+    query: &ReadbackQuery,
+) -> Result<(), ConsorsOfficeError> {
+    let sheet_names: Vec<String> = session
+        .workbook()
+        .sheet_names()
+        .into_iter()
+        .map(ToString::to_string)
+        .collect();
+    let target_idx = resolve_readback_target(&sheet_names, query)?;
+
+    let spills: Vec<SpillArea> = session.spill_areas();
+    let (blocked_spill_count, spills_per_sheet) = summarize_spill_areas(&spills);
+
+    let mut acc = SheetReadbackAccumulators {
+        total_formula_cells: 0,
+        total_error_cells: 0,
+        all_errors: Vec::new(),
+        dv_violations: Vec::new(),
+        target_values: None,
+        target_used_box: None,
+    };
+
+    out.push_str("\"sheets\":[");
+    for (idx, sheet_name) in sheet_names.iter().enumerate() {
+        write_sheet_readback_entry(
+            out,
+            session,
+            idx,
+            sheet_name,
+            stylings,
+            &spills,
+            &spills_per_sheet,
+            query,
+            target_idx,
+            &mut acc,
+        );
+    }
+    out.push_str("],\"rangeReadback\":");
+
+    if let Some(t_idx) = target_idx {
+        let t_name = &sheet_names[t_idx];
+        let t_st = styling_of(stylings, t_name);
+        let effective_box = query.range.or(acc.target_used_box);
+        let vals = acc.target_values.take().unwrap_or_default();
+        let t_engine = session.workbook().sheet(t_name).expect("sheet exists");
+        write_range_readback(
+            out,
+            t_name,
+            t_engine,
+            t_st,
+            effective_box,
+            &vals,
+            &spills,
+            query.max_items,
+        );
+    } else {
+        out.push_str("null");
+    }
+
+    let defined_names_count = session.workbook().names().len();
+    let rejected = sum_rejected_counts(stylings);
+    write_session_checks(
+        out,
+        outcome,
+        acc.total_formula_cells,
+        acc.total_error_cells,
+        blocked_spill_count,
+        defined_names_count,
+        &acc.all_errors,
+        &acc.dv_violations,
+        rejected,
     );
     Ok(())
 }

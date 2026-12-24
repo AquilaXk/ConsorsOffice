@@ -383,6 +383,186 @@ fn alloc_ods_group_id(raw: Option<String>, seq: &mut usize, used: &mut HashSet<S
 
 /// Reads `<table:shapes>` (`<draw:custom-shape>`, `<draw:frame><draw:text-box>`, `<draw:g>`)
 /// from an ODS workbook fail-closed into `stylings[i].shapes` and `object_arrange`.
+fn start_ods_group(
+    attrs: &Attrs<'_>,
+    sheet_group_count: &mut usize,
+    group_id_seq: &mut usize,
+    used_group_ids: &mut HashSet<String>,
+    group_stack: &mut Vec<(String, Vec<String>)>,
+) -> Result<(), ConsorsOfficeError> {
+    if group_stack.len() >= MAX_OBJECT_GROUP_DEPTH {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "ODS 개체 그룹 중첩 깊이가 허용 상한({MAX_OBJECT_GROUP_DEPTH})을 초과했습니다."
+        )));
+    }
+    *sheet_group_count += 1;
+    if *sheet_group_count > MAX_OBJECT_GROUPS_PER_SHEET {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "ODS 개체 그룹 수가 허용 상한({MAX_OBJECT_GROUPS_PER_SHEET})을 초과했습니다."
+        )));
+    }
+    let raw_name = attrs
+        .get("draw:name")
+        .map(|s| s.trim().to_string())
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= MAX_SHAPE_NAME_BYTES
+                && !s.starts_with("shape-")
+                && !s.starts_with("pic-")
+                && !s.starts_with("chart-")
+                && s != "__proto__"
+        });
+    let gid = alloc_ods_group_id(raw_name, group_id_seq, used_group_ids);
+    group_stack.push((gid, Vec::new()));
+    Ok(())
+}
+
+fn finish_ods_group(
+    cur_sheet: Option<usize>,
+    stylings: &mut [(String, SheetStyling)],
+    group_stack: &mut Vec<(String, Vec<String>)>,
+) -> Result<(), ConsorsOfficeError> {
+    let (Some(sh_idx), Some((gid, members))) = (cur_sheet, group_stack.pop()) else {
+        return Ok(());
+    };
+    if members.is_empty() {
+        return Ok(());
+    }
+    if members.len() > MAX_OBJECT_GROUP_MEMBERS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "ODS 개체 그룹 구성원 수가 허용 상한({MAX_OBJECT_GROUP_MEMBERS})을 초과했습니다."
+        )));
+    }
+    if let Some((_, parent_members)) = group_stack.last_mut() {
+        parent_members.push(gid.clone());
+    }
+    stylings[sh_idx]
+        .1
+        .object_arrange
+        .groups
+        .push(SheetObjectGroup { id: gid, members });
+    Ok(())
+}
+
+fn push_active_ods_shape(
+    a: ActiveOdsShape,
+    sh_idx: usize,
+    stylings: &mut [(String, SheetStyling)],
+    gstyles: &HashMap<String, GraphicStyle>,
+    gradients: &HashMap<String, SheetShapeGradient>,
+    group_stack: &mut [(String, Vec<String>)],
+    wb_shapes: &mut usize,
+) -> Result<(), ConsorsOfficeError> {
+    if a.tag == "draw:frame" && !a.has_text_box {
+        return Ok(());
+    }
+    let st = &mut stylings[sh_idx].1;
+    if st.shapes.len() >= MAX_SHEET_SHAPES_PER_SHEET {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "시트 도형 수가 허용 상한({MAX_SHEET_SHAPES_PER_SHEET})을 초과했습니다."
+        )));
+    }
+    *wb_shapes += 1;
+    if *wb_shapes > MAX_WORKBOOK_SHAPES {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "통합 문서 전체 도형 수가 허용 상한({MAX_WORKBOOK_SHAPES})을 초과했습니다."
+        )));
+    }
+    let kind = kind_from_odf(a.tag, a.geom_type.as_deref());
+    let gs = a
+        .style_name
+        .as_deref()
+        .and_then(|n| gstyles.get(n))
+        .cloned()
+        .unwrap_or_default();
+    let gradient = gs
+        .fill_gradient
+        .as_deref()
+        .and_then(|gn| gradients.get(gn).copied());
+    let default_fill = if kind.is_text_box() {
+        Some(0xFFFFFF)
+    } else {
+        Some(0xD9E1F2)
+    };
+    let fill_rgb = if gs.fill_none {
+        None
+    } else if let Some(g) = gradient {
+        Some(g.from_rgb)
+    } else {
+        gs.fill_rgb.or(default_fill)
+    };
+    let stroke_rgb = if gs.stroke_none {
+        None
+    } else {
+        gs.stroke_rgb.or(Some(0x4472C4))
+    };
+    let stroke_width_centipt = if stroke_rgb.is_none() {
+        0
+    } else {
+        gs.stroke_width_centipt.unwrap_or(125)
+    };
+    let seq = st.shapes.len() + 1;
+    let id = format!("shape-{seq}");
+    let shape_name = a
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| truncate_utf8(s, MAX_SHAPE_NAME_BYTES))
+        .unwrap_or_else(|| {
+            if kind.is_text_box() {
+                format!("텍스트 상자 {seq}")
+            } else {
+                format!("도형 {seq}")
+            }
+        });
+    let grid = SheetGrid::of(st);
+    let mut anchor = ChartAnchor {
+        left_px: a.x_px,
+        top_px: a.y_px,
+        width_px: a.w_px,
+        height_px: a.h_px,
+        ..ChartAnchor::default()
+    };
+    sync_image_grid_from_px(&mut anchor, &grid);
+    let group_id = group_stack.last().map(|(gid, _)| gid.clone());
+    if let Some((_, members)) = group_stack.last_mut() {
+        members.push(id.clone());
+    }
+    if a.hidden && st.object_arrange.hidden_ids.len() < MAX_OBJECT_ARRANGE_ENTRIES {
+        st.object_arrange.hidden_ids.push(id.clone());
+    }
+    if !a.tf.is_identity() && st.object_arrange.transforms.len() < MAX_OBJECT_ARRANGE_ENTRIES {
+        st.object_arrange.transforms.insert(id.clone(), a.tf);
+    }
+    if st.object_arrange.order.len() < MAX_OBJECT_ARRANGE_ENTRIES {
+        st.object_arrange.order.push(id.clone());
+    }
+    st.shapes.push(SheetFloatingShape {
+        id,
+        name: shape_name,
+        alt: a.alt.trim().to_string(),
+        kind,
+        text: a.text,
+        fill_rgb,
+        gradient,
+        stroke_rgb,
+        stroke_width_centipt,
+        text_rgb: gs.text_rgb.unwrap_or(0x1F2937),
+        font_size_pt: gs.font_size_pt.unwrap_or(11),
+        bold: gs.bold,
+        italic: gs.italic,
+        rot_deg: a.tf.rot_deg,
+        flip_h: a.tf.flip_h,
+        flip_v: a.tf.flip_v,
+        hidden: a.hidden,
+        group_id,
+        math_omml: None,
+        anchor,
+    });
+    Ok(())
+}
+
 pub(crate) fn read_shapes(
     content_xml: &str,
     styles_xml: Option<&str>,
@@ -488,49 +668,16 @@ pub(crate) fn read_shapes(
                 name: "draw:g",
                 attrs,
             } if in_table_shapes && active.is_none() => {
-                if group_stack.len() >= MAX_OBJECT_GROUP_DEPTH {
-                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                        "ODS 개체 그룹 중첩 깊이가 허용 상한({MAX_OBJECT_GROUP_DEPTH})을 초과했습니다."
-                    )));
-                }
-                sheet_group_count += 1;
-                if sheet_group_count > MAX_OBJECT_GROUPS_PER_SHEET {
-                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                        "ODS 개체 그룹 수가 허용 상한({MAX_OBJECT_GROUPS_PER_SHEET})을 초과했습니다."
-                    )));
-                }
-                let raw_name = attrs
-                    .get("draw:name")
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| {
-                        !s.is_empty()
-                            && s.len() <= MAX_SHAPE_NAME_BYTES
-                            && !s.starts_with("shape-")
-                            && !s.starts_with("pic-")
-                            && !s.starts_with("chart-")
-                            && s != "__proto__"
-                    });
-                let gid = alloc_ods_group_id(raw_name, &mut group_id_seq, &mut used_group_ids);
-                group_stack.push((gid, Vec::new()));
+                start_ods_group(
+                    &attrs,
+                    &mut sheet_group_count,
+                    &mut group_id_seq,
+                    &mut used_group_ids,
+                    &mut group_stack,
+                )?;
             }
             XmlEvent::End("draw:g") if in_table_shapes && active.is_none() => {
-                if let (Some(sh_idx), Some((gid, members))) = (cur_sheet, group_stack.pop()) {
-                    if !members.is_empty() {
-                        if members.len() > MAX_OBJECT_GROUP_MEMBERS {
-                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                                "ODS 개체 그룹 구성원 수가 허용 상한({MAX_OBJECT_GROUP_MEMBERS})을 초과했습니다."
-                            )));
-                        }
-                        if let Some((_, parent_members)) = group_stack.last_mut() {
-                            parent_members.push(gid.clone());
-                        }
-                        stylings[sh_idx]
-                            .1
-                            .object_arrange
-                            .groups
-                            .push(SheetObjectGroup { id: gid, members });
-                    }
-                }
+                finish_ods_group(cur_sheet, stylings, &mut group_stack)?;
             }
             XmlEvent::Start { name, attrs }
                 if in_table_shapes
@@ -618,115 +765,15 @@ pub(crate) fn read_shapes(
             XmlEvent::End(name) if active.as_ref().is_some_and(|a| a.tag == name) => {
                 let Some(a) = active.take() else { continue };
                 let Some(sh_idx) = cur_sheet else { continue };
-                if a.tag == "draw:frame" && !a.has_text_box {
-                    continue;
-                }
-                let st = &mut stylings[sh_idx].1;
-                if st.shapes.len() >= MAX_SHEET_SHAPES_PER_SHEET {
-                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                        "시트 도형 수가 허용 상한({MAX_SHEET_SHAPES_PER_SHEET})을 초과했습니다."
-                    )));
-                }
-                wb_shapes += 1;
-                if wb_shapes > MAX_WORKBOOK_SHAPES {
-                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                        "통합 문서 전체 도형 수가 허용 상한({MAX_WORKBOOK_SHAPES})을 초과했습니다."
-                    )));
-                }
-                let kind = kind_from_odf(a.tag, a.geom_type.as_deref());
-                let gs = a
-                    .style_name
-                    .as_deref()
-                    .and_then(|n| gstyles.get(n))
-                    .cloned()
-                    .unwrap_or_default();
-                let gradient = gs
-                    .fill_gradient
-                    .as_deref()
-                    .and_then(|gn| gradients.get(gn).copied());
-                let default_fill = if kind.is_text_box() {
-                    Some(0xFFFFFF)
-                } else {
-                    Some(0xD9E1F2)
-                };
-                let fill_rgb = if gs.fill_none {
-                    None
-                } else if let Some(g) = gradient {
-                    Some(g.from_rgb)
-                } else {
-                    gs.fill_rgb.or(default_fill)
-                };
-                let stroke_rgb = if gs.stroke_none {
-                    None
-                } else {
-                    gs.stroke_rgb.or(Some(0x4472C4))
-                };
-                let stroke_width_centipt = if stroke_rgb.is_none() {
-                    0
-                } else {
-                    gs.stroke_width_centipt.unwrap_or(125)
-                };
-                let seq = st.shapes.len() + 1;
-                let id = format!("shape-{seq}");
-                let shape_name = a
-                    .name
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(|s| truncate_utf8(s, MAX_SHAPE_NAME_BYTES))
-                    .unwrap_or_else(|| {
-                        if kind.is_text_box() {
-                            format!("텍스트 상자 {seq}")
-                        } else {
-                            format!("도형 {seq}")
-                        }
-                    });
-                let grid = SheetGrid::of(st);
-                let mut anchor = ChartAnchor {
-                    left_px: a.x_px,
-                    top_px: a.y_px,
-                    width_px: a.w_px,
-                    height_px: a.h_px,
-                    ..ChartAnchor::default()
-                };
-                sync_image_grid_from_px(&mut anchor, &grid);
-                let group_id = group_stack.last().map(|(gid, _)| gid.clone());
-                if let Some((_, members)) = group_stack.last_mut() {
-                    members.push(id.clone());
-                }
-                if a.hidden && st.object_arrange.hidden_ids.len() < MAX_OBJECT_ARRANGE_ENTRIES {
-                    st.object_arrange.hidden_ids.push(id.clone());
-                }
-                if !a.tf.is_identity()
-                    && st.object_arrange.transforms.len() < MAX_OBJECT_ARRANGE_ENTRIES
-                {
-                    st.object_arrange.transforms.insert(id.clone(), a.tf);
-                }
-                if st.object_arrange.order.len() < MAX_OBJECT_ARRANGE_ENTRIES {
-                    st.object_arrange.order.push(id.clone());
-                }
-                st.shapes.push(SheetFloatingShape {
-                    id,
-                    name: shape_name,
-                    alt: a.alt.trim().to_string(),
-                    kind,
-                    text: a.text,
-                    fill_rgb,
-                    gradient,
-                    stroke_rgb,
-                    stroke_width_centipt,
-                    text_rgb: gs.text_rgb.unwrap_or(0x1F2937),
-                    font_size_pt: gs.font_size_pt.unwrap_or(11),
-                    bold: gs.bold,
-                    italic: gs.italic,
-                    rot_deg: a.tf.rot_deg,
-                    flip_h: a.tf.flip_h,
-                    flip_v: a.tf.flip_v,
-                    hidden: a.hidden,
-                    group_id,
-                    math_omml: None,
-                    anchor,
-                });
+                push_active_ods_shape(
+                    a,
+                    sh_idx,
+                    stylings,
+                    &gstyles,
+                    &gradients,
+                    &mut group_stack,
+                    &mut wb_shapes,
+                )?;
             }
             _ => {}
         }

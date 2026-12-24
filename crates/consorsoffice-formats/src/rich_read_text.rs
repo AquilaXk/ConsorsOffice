@@ -186,76 +186,23 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeE
     while idx < raw_lines.len() {
         // 1. Inside an open fenced code block: strip only up to `fence.quote_depth` markers so
         // literal `>` inside code stays intact and dropping out of the blockquote closes the fence.
-        if let Some(ref mut fence) = in_fence {
-            let (fq_depth, fq_extra, fq_after) =
-                strip_up_to_n_blockquote_markers(&raw_lines[idx], fence.quote_depth);
-            if fq_depth < fence.quote_depth {
-                let mut completed = in_fence.take().expect("fence present");
-                if completed.text.ends_with('\n') {
-                    completed.text.pop();
-                }
-                push_block(
-                    &mut blocks,
-                    RichBlock::Paragraph(Box::new(plain_paragraph(
-                        completed.text,
-                        quote_indent(completed.quote_depth),
-                    ))),
-                )?;
-            } else if is_closing_fence(fq_extra, fq_after, fence.ch, fence.len) {
-                let mut completed = in_fence.take().expect("fence present");
-                if completed.text.ends_with('\n') {
-                    completed.text.pop();
-                }
-                push_block(
-                    &mut blocks,
-                    RichBlock::Paragraph(Box::new(plain_paragraph(
-                        completed.text,
-                        quote_indent(completed.quote_depth),
-                    ))),
-                )?;
-                idx += 1;
-                continue;
-            } else {
-                if fence.text.len() + fq_extra + fq_after.len() + 1 > MAX_INLINE_BYTES {
-                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                        "코드 블록 크기가 허용 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
-                    )));
-                }
-                for _ in 0..fq_extra {
-                    fence.text.push(' ');
-                }
-                fence.text.push_str(fq_after);
-                fence.text.push('\n');
-                idx += 1;
-                continue;
-            }
+        if advance_markdown_fence(&raw_lines, &mut idx, &mut in_fence, &mut blocks)? {
+            continue;
         }
 
         let (quote_depth, extra_spaces, after_quote) = strip_blockquote_markers(&raw_lines[idx])?;
 
-        // 2. Check Setext heading underline when a paragraph is open at the same quote depth.
-        if let Some(ref para) = pending_para {
-            if para.quote_depth == quote_depth {
-                if let Some(level) = parse_setext_underline(extra_spaces, after_quote) {
-                    let completed = pending_para.take().expect("pending para");
-                    let runs = try_parse_md_inline_with_budget(
-                        completed.text.trim(),
-                        &mut links_remaining,
-                    )?;
-                    push_block(
-                        &mut blocks,
-                        RichBlock::Paragraph(Box::new(RichParagraph {
-                            runs,
-                            heading_level: level,
-                            left_indent_twips: quote_indent(completed.quote_depth),
-                            ..RichParagraph::default()
-                        })),
-                    )?;
-                    list_indents.clear();
-                    idx += 1;
-                    continue;
-                }
-            }
+        if try_markdown_setext_heading(
+            extra_spaces,
+            after_quote,
+            quote_depth,
+            &mut pending_para,
+            &mut blocks,
+            &mut links_remaining,
+            &mut list_indents,
+            &mut idx,
+        )? {
+            continue;
         }
 
         // 3. Blank line handling.
@@ -273,34 +220,30 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeE
         let leading = extra_spaces + leading_columns(after_quote);
 
         // 4. Indented code block continuation/start (when outside pending paragraph/list).
-        if let Some(ref mut code) = indented_code {
-            if quote_depth == code.quote_depth && leading >= 4 {
-                let (rem_spaces, body) =
-                    strip_up_to_4_columns_with_extra(extra_spaces, after_quote);
-                if code.text.len() + rem_spaces + body.len() + 1 > MAX_INLINE_BYTES {
-                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                        "들여쓴 코드 블록 크기가 허용 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
-                    )));
-                }
-                code.trailing_blanks = 0;
-                for _ in 0..rem_spaces {
-                    code.text.push(' ');
-                }
-                code.text.push_str(body);
-                code.text.push('\n');
-                idx += 1;
-                continue;
-            } else {
-                flush_indented_code(&mut indented_code, &mut blocks)?;
-            }
+        if continue_markdown_indented_code(
+            &mut indented_code,
+            &mut blocks,
+            quote_depth,
+            leading,
+            extra_spaces,
+            after_quote,
+            &mut idx,
+        )? {
+            continue;
         }
 
         // 5. Thematic break (`---`, `***`, `___`), emits no block per spec contract.
-        if leading <= 3 && is_thematic_break(after_quote) {
-            flush_pending_para(&mut pending_para, &mut blocks, &mut links_remaining)?;
-            flush_pending_list(&mut pending_list, &mut blocks, &mut links_remaining)?;
-            list_indents.clear();
-            idx += 1;
+        if leading <= 3
+            && finish_markdown_thematic_break(
+                after_quote,
+                &mut pending_para,
+                &mut pending_list,
+                &mut blocks,
+                &mut links_remaining,
+                &mut list_indents,
+                &mut idx,
+            )?
+        {
             continue;
         }
 
@@ -363,103 +306,34 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeE
         }
 
         // 9. New indented code block (`>= 4` columns, cannot interrupt a paragraph or list item).
-        if leading >= 4 && pending_para.is_none() && pending_list.is_none() {
-            list_indents.clear();
-            let (rem_spaces, body) = strip_up_to_4_columns_with_extra(extra_spaces, after_quote);
-            if rem_spaces + body.len() + 1 > MAX_INLINE_BYTES {
-                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                    "들여쓴 코드 블록 크기가 허용 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
-                )));
-            }
-            let mut text = String::with_capacity(rem_spaces + body.len() + 1);
-            for _ in 0..rem_spaces {
-                text.push(' ');
-            }
-            text.push_str(body);
-            text.push('\n');
-            indented_code = Some(IndentedCode {
+        if leading >= 4
+            && pending_para.is_none()
+            && pending_list.is_none()
+            && start_markdown_indented_code(
+                &mut indented_code,
+                &mut list_indents,
                 quote_depth,
-                text,
-                trailing_blanks: 0,
-            });
-            idx += 1;
+                extra_spaces,
+                after_quote,
+                &mut idx,
+            )?
+        {
             continue;
         }
 
-        // 10. GFM pipe table (validate separator row first so non-table pipe paragraphs never trip MAX_TABLE_COLS).
-        if idx + 1 < raw_lines.len() && after_quote.contains('|') {
-            let (next_q, _next_extra, next_after) = strip_blockquote_markers(&raw_lines[idx + 1])?;
-            if next_q == quote_depth {
-                if let Some(sep_cols) = parse_table_separator_cols(next_after)? {
-                    if let Ok(header_cells) = split_pipe_row_bounded(after_quote, sep_cols) {
-                        if header_cells.len() == sep_cols {
-                            flush_pending_para(
-                                &mut pending_para,
-                                &mut blocks,
-                                &mut links_remaining,
-                            )?;
-                            flush_pending_list(
-                                &mut pending_list,
-                                &mut blocks,
-                                &mut links_remaining,
-                            )?;
-                            list_indents.clear();
-
-                            let col_count = header_cells.len();
-                            let mut rows: Vec<Vec<String>> = Vec::new();
-                            let mut table_links: Vec<TableCellLink> = Vec::new();
-
-                            append_table_row(
-                                0,
-                                &header_cells,
-                                col_count,
-                                &mut rows,
-                                &mut table_links,
-                                &mut links_remaining,
-                                &mut total_table_cells,
-                            )?;
-
-                            idx += 2;
-                            let mut row_idx = 1usize;
-                            while idx < raw_lines.len() {
-                                let (rq, rx, rafter) = strip_blockquote_markers(&raw_lines[idx])?;
-                                if rq != quote_depth || rafter.trim().is_empty() {
-                                    break;
-                                }
-                                let rlead = rx + leading_columns(rafter);
-                                if rlead <= 3
-                                    && (is_thematic_break(rafter)
-                                        || parse_fence_open(rafter).is_some()
-                                        || parse_atx_heading(rafter).is_some()
-                                        || parse_list_marker(rafter, rlead).is_some())
-                                {
-                                    break;
-                                }
-                                if !rafter.contains('|') {
-                                    break;
-                                }
-                                let body_cells = split_pipe_row_bounded(rafter, MAX_TABLE_COLS)?;
-                                append_table_row(
-                                    row_idx,
-                                    &body_cells,
-                                    col_count,
-                                    &mut rows,
-                                    &mut table_links,
-                                    &mut links_remaining,
-                                    &mut total_table_cells,
-                                )?;
-                                row_idx += 1;
-                                idx += 1;
-                            }
-
-                            let mut table = RichTable::from(rows);
-                            table.links = table_links;
-                            push_block(&mut blocks, RichBlock::Table(table))?;
-                            continue;
-                        }
-                    }
-                }
-            }
+        if parse_markdown_table_block(
+            &raw_lines,
+            &mut idx,
+            after_quote,
+            quote_depth,
+            &mut blocks,
+            &mut pending_para,
+            &mut pending_list,
+            &mut list_indents,
+            &mut links_remaining,
+            &mut total_table_cells,
+        )? {
+            continue;
         }
 
         // 11. Lazy continuation of an active list item, or paragraph accumulation.
@@ -522,6 +396,268 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeE
     flush_pending_para(&mut pending_para, &mut blocks, &mut links_remaining)?;
 
     Ok(blocks)
+}
+
+fn advance_markdown_fence(
+    raw_lines: &[std::borrow::Cow<'_, str>],
+    idx: &mut usize,
+    in_fence: &mut Option<FenceBlock>,
+    blocks: &mut Vec<RichBlock>,
+) -> Result<bool, ConsorsOfficeError> {
+    let Some(fence) = in_fence.as_mut() else {
+        return Ok(false);
+    };
+    let (fq_depth, fq_extra, fq_after) =
+        strip_up_to_n_blockquote_markers(&raw_lines[*idx], fence.quote_depth);
+    if fq_depth < fence.quote_depth {
+        let mut completed = in_fence.take().expect("fence present");
+        if completed.text.ends_with('\n') {
+            completed.text.pop();
+        }
+        push_block(
+            blocks,
+            RichBlock::Paragraph(Box::new(plain_paragraph(
+                completed.text,
+                quote_indent(completed.quote_depth),
+            ))),
+        )?;
+    } else if is_closing_fence(fq_extra, fq_after, fence.ch, fence.len) {
+        let mut completed = in_fence.take().expect("fence present");
+        if completed.text.ends_with('\n') {
+            completed.text.pop();
+        }
+        push_block(
+            blocks,
+            RichBlock::Paragraph(Box::new(plain_paragraph(
+                completed.text,
+                quote_indent(completed.quote_depth),
+            ))),
+        )?;
+        *idx += 1;
+        return Ok(true);
+    } else {
+        if fence.text.len() + fq_extra + fq_after.len() + 1 > MAX_INLINE_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "코드 블록 크기가 허용 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
+            )));
+        }
+        for _ in 0..fq_extra {
+            fence.text.push(' ');
+        }
+        fence.text.push_str(fq_after);
+        fence.text.push('\n');
+        *idx += 1;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Markdown table parsing updates the shared block/paragraph/list state"
+)]
+fn parse_markdown_table_block(
+    raw_lines: &[std::borrow::Cow<'_, str>],
+    idx: &mut usize,
+    after_quote: &str,
+    quote_depth: usize,
+    blocks: &mut Vec<RichBlock>,
+    pending_para: &mut Option<PendingPara>,
+    pending_list: &mut Option<PendingListItem>,
+    list_indents: &mut Vec<usize>,
+    links_remaining: &mut usize,
+    total_table_cells: &mut usize,
+) -> Result<bool, ConsorsOfficeError> {
+    // 10. GFM pipe table (validate separator row first so non-table pipe paragraphs never trip MAX_TABLE_COLS).
+    if *idx + 1 < raw_lines.len() && after_quote.contains('|') {
+        let (next_q, _next_extra, next_after) = strip_blockquote_markers(&raw_lines[*idx + 1])?;
+        if next_q == quote_depth {
+            if let Some(sep_cols) = parse_table_separator_cols(next_after)? {
+                if let Ok(header_cells) = split_pipe_row_bounded(after_quote, sep_cols) {
+                    if header_cells.len() == sep_cols {
+                        flush_pending_para(pending_para, blocks, links_remaining)?;
+                        flush_pending_list(pending_list, blocks, links_remaining)?;
+                        list_indents.clear();
+
+                        let col_count = header_cells.len();
+                        let mut rows: Vec<Vec<String>> = Vec::new();
+                        let mut table_links: Vec<TableCellLink> = Vec::new();
+
+                        append_table_row(
+                            0,
+                            &header_cells,
+                            col_count,
+                            &mut rows,
+                            &mut table_links,
+                            links_remaining,
+                            total_table_cells,
+                        )?;
+
+                        *idx += 2;
+                        let mut row_idx = 1usize;
+                        while *idx < raw_lines.len() {
+                            let (rq, rx, rafter) = strip_blockquote_markers(&raw_lines[*idx])?;
+                            if rq != quote_depth || rafter.trim().is_empty() {
+                                break;
+                            }
+                            let rlead = rx + leading_columns(rafter);
+                            if rlead <= 3
+                                && (is_thematic_break(rafter)
+                                    || parse_fence_open(rafter).is_some()
+                                    || parse_atx_heading(rafter).is_some()
+                                    || parse_list_marker(rafter, rlead).is_some())
+                            {
+                                break;
+                            }
+                            if !rafter.contains('|') {
+                                break;
+                            }
+                            let body_cells = split_pipe_row_bounded(rafter, MAX_TABLE_COLS)?;
+                            append_table_row(
+                                row_idx,
+                                &body_cells,
+                                col_count,
+                                &mut rows,
+                                &mut table_links,
+                                links_remaining,
+                                total_table_cells,
+                            )?;
+                            row_idx += 1;
+                            *idx += 1;
+                        }
+
+                        let mut table = RichTable::from(rows);
+                        table.links = table_links;
+                        push_block(blocks, RichBlock::Table(table))?;
+                        return Ok(true);
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(false)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Setext heading detection updates pending paragraph and block state"
+)]
+fn try_markdown_setext_heading(
+    extra_spaces: usize,
+    after_quote: &str,
+    quote_depth: usize,
+    pending_para: &mut Option<PendingPara>,
+    blocks: &mut Vec<RichBlock>,
+    links_remaining: &mut usize,
+    list_indents: &mut Vec<usize>,
+    idx: &mut usize,
+) -> Result<bool, ConsorsOfficeError> {
+    let Some(para) = pending_para.as_ref() else {
+        return Ok(false);
+    };
+    if para.quote_depth != quote_depth {
+        return Ok(false);
+    }
+    let Some(level) = parse_setext_underline(extra_spaces, after_quote) else {
+        return Ok(false);
+    };
+    let completed = pending_para.take().expect("pending para");
+    let runs = try_parse_md_inline_with_budget(completed.text.trim(), links_remaining)?;
+    push_block(
+        blocks,
+        RichBlock::Paragraph(Box::new(RichParagraph {
+            runs,
+            heading_level: level,
+            left_indent_twips: quote_indent(completed.quote_depth),
+            ..RichParagraph::default()
+        })),
+    )?;
+    list_indents.clear();
+    *idx += 1;
+    Ok(true)
+}
+
+fn continue_markdown_indented_code(
+    indented_code: &mut Option<IndentedCode>,
+    blocks: &mut Vec<RichBlock>,
+    quote_depth: usize,
+    leading: usize,
+    extra_spaces: usize,
+    after_quote: &str,
+    idx: &mut usize,
+) -> Result<bool, ConsorsOfficeError> {
+    let Some(code) = indented_code.as_mut() else {
+        return Ok(false);
+    };
+    if quote_depth == code.quote_depth && leading >= 4 {
+        let (rem_spaces, body) = strip_up_to_4_columns_with_extra(extra_spaces, after_quote);
+        if code.text.len() + rem_spaces + body.len() + 1 > MAX_INLINE_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "들여쓴 코드 블록 크기가 허용 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
+            )));
+        }
+        code.trailing_blanks = 0;
+        for _ in 0..rem_spaces {
+            code.text.push(' ');
+        }
+        code.text.push_str(body);
+        code.text.push('\n');
+        *idx += 1;
+        Ok(true)
+    } else {
+        flush_indented_code(indented_code, blocks)?;
+        Ok(false)
+    }
+}
+
+fn finish_markdown_thematic_break(
+    after_quote: &str,
+    pending_para: &mut Option<PendingPara>,
+    pending_list: &mut Option<PendingListItem>,
+    blocks: &mut Vec<RichBlock>,
+    links_remaining: &mut usize,
+    list_indents: &mut Vec<usize>,
+    idx: &mut usize,
+) -> Result<bool, ConsorsOfficeError> {
+    if !is_thematic_break(after_quote) {
+        return Ok(false);
+    }
+    flush_pending_para(pending_para, blocks, links_remaining)?;
+    flush_pending_list(pending_list, blocks, links_remaining)?;
+    list_indents.clear();
+    *idx += 1;
+    Ok(true)
+}
+
+fn start_markdown_indented_code(
+    indented_code: &mut Option<IndentedCode>,
+    list_indents: &mut Vec<usize>,
+    quote_depth: usize,
+    extra_spaces: usize,
+    after_quote: &str,
+    idx: &mut usize,
+) -> Result<bool, ConsorsOfficeError> {
+    list_indents.clear();
+    let (rem_spaces, body) = strip_up_to_4_columns_with_extra(extra_spaces, after_quote);
+    if rem_spaces + body.len() + 1 > MAX_INLINE_BYTES {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "들여쓴 코드 블록 크기가 허용 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
+        )));
+    }
+    let mut text = String::with_capacity(rem_spaces + body.len() + 1);
+    for _ in 0..rem_spaces {
+        text.push(' ');
+    }
+    text.push_str(body);
+    text.push('\n');
+    *indented_code = Some(IndentedCode {
+        quote_depth,
+        text,
+        trailing_blanks: 0,
+    });
+    *idx += 1;
+    Ok(true)
 }
 
 #[inline]

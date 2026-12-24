@@ -363,6 +363,38 @@ test("shared PII vectors in fixtures/pii-scrub-vectors.json match JS sheet-utils
   assert.deepEqual(metaRes.strippedMetadataFields, ["Author", "Company"]);
 });
 
+test("offline RPC mirrors MCP tool registry metadata and legacy audit entry grammar", async () => {
+  const { sandbox } = await createWebUiDom();
+  const rpc = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
+    getActiveModule: () => "DOC",
+    ribbonCategoryTools: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS,
+    ribbonStyleLabels: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_STYLE_LABELS,
+    contextualToolBadges: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.CONTEXTUAL_TOOL_BADGES,
+    moduleSpecs: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.MODULE_SPECS,
+    localRibbonState: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.createDefaultRibbonState(),
+  });
+  const info = rpc.run_smart_assistant(JSON.stringify({ action: "copilot_mcp_info" }));
+  const mcpEnv = {};
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/copilot-mcp-ui.js", import.meta.url), mcpEnv);
+  const ui = mcpEnv.__CONSORSOFFICE_COPILOT_MCP_UI__.DEFAULT_INFO;
+  assert.equal(info.toolCount, ui.toolCount);
+  assert.deepEqual(
+    info.tools.map(({ name, description }) => ({ name, description })),
+    ui.tools.map(({ name, description }) => ({ name, description }))
+  );
+  for (const tool of info.tools) {
+    assert.equal(typeof tool.module, "string");
+    assert.equal(tool.inputSchema?.type, "object");
+    assert.equal(tool.inputSchema.additionalProperties, false);
+    assert.ok(tool.inputSchema.properties?.path);
+  }
+  const safe = rpc.audit_security("word/document.xml:50:4096;word/styles.xml:10:20:false");
+  assert.equal(safe.status, "SAFE");
+  assert.equal(safe.checkedEntries, 2);
+  assert.throws(() => rpc.audit_security("word/document.xml:50:4096:maybe"), /InvalidArgument/);
+  assert.throws(() => rpc.audit_security("word/document.xml:50:4096:false|<doc/>"), /InvalidArgument/);
+});
+
 // ---- HWP editor frame isolation (PD-083) ------------------------------------------------
 // Tauri decides IPC access per window/webview and per origin (local or remote), never per frame, so
 // an editor frame that shares the shell's origin inherits every command the window may call. The

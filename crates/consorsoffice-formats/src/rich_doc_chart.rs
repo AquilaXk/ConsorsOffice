@@ -9,12 +9,13 @@
 use std::fmt::Write;
 
 use crate::chart_kinds::{axes_xml_with_format, plot_groups, ChartFormatOptions};
+use crate::ooxml_chart::{drive_chart_xml_events, local_name, plot_family, ChartPlotFamily};
 use crate::ooxml_presentation::{AX_ID_CAT, AX_ID_VAL};
 use crate::rich_image::MAX_ALT_TEXT_BYTES;
 use crate::rich_table::RichTable;
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
-use crate::xlsx_charts::{local_name, CHART_CONTENT_TYPE, CHART_REL_TYPE};
-use crate::xml_stream::{attr, XmlEvent, XmlReader};
+use crate::xlsx_charts::{CHART_CONTENT_TYPE, CHART_REL_TYPE};
+use crate::xml_stream::{attr, Attrs, XmlEvent};
 use crate::{ConsorsOfficeError, XmlSanitizer};
 
 pub const MAX_DOC_CHARTS: usize = 64;
@@ -26,7 +27,6 @@ pub const DEFAULT_DOC_CHART_HEIGHT_EMU: u32 = 2_743_200;
 pub const MIN_DOC_CHART_EMU: u32 = 360_000;
 pub const MAX_DOC_CHART_EMU: u32 = 20_116_800;
 
-const MAX_DOC_CHART_XML_EVENTS: usize = 65_536;
 const CHART_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const DRAWING_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -374,6 +374,310 @@ enum DocChartText {
     Value,
 }
 
+struct DocChartState {
+    depth: usize,
+    chart_d: usize,
+    plot_d: usize,
+    title_d: usize,
+    leg_d: usize,
+    bar_d: usize,
+    ser_d: usize,
+    slot_d: usize,
+    slot: Option<DocChartSlot>,
+    txt: DocChartText,
+    cur_pt_idx: Option<usize>,
+    buf: String,
+    kind: Option<ChartKind>,
+    title: String,
+    legend: ChartLegendPos,
+    categories: Vec<String>,
+    series: Vec<RichDocChartSeries>,
+    ser_name: String,
+    ser_cats: Vec<(usize, String)>,
+    ser_vals: Vec<(usize, RichDocChartValue)>,
+}
+
+impl DocChartState {
+    fn new() -> Self {
+        Self {
+            depth: 0,
+            chart_d: 0,
+            plot_d: 0,
+            title_d: 0,
+            leg_d: 0,
+            bar_d: 0,
+            ser_d: 0,
+            slot_d: 0,
+            slot: None,
+            txt: DocChartText::None,
+            cur_pt_idx: None,
+            buf: String::new(),
+            kind: None,
+            title: String::new(),
+            legend: ChartLegendPos::None,
+            categories: Vec::new(),
+            series: Vec::new(),
+            ser_name: String::new(),
+            ser_cats: Vec::new(),
+            ser_vals: Vec::new(),
+        }
+    }
+
+    fn on_start(&mut self, name: &str, attrs: &Attrs<'_>) {
+        self.depth += 1;
+        let depth = self.depth;
+        match local_name(name) {
+            "chart" if self.chart_d == 0 => self.chart_d = depth,
+            "plotArea" if self.chart_d > 0 && self.plot_d == 0 => self.plot_d = depth,
+            "title" if self.chart_d > 0 && self.plot_d == 0 && self.title_d == 0 => {
+                self.title_d = depth
+            }
+            "legend" if self.chart_d > 0 && self.plot_d == 0 && self.leg_d == 0 => {
+                self.leg_d = depth;
+                self.legend = ChartLegendPos::Right;
+            }
+            "legendPos" if self.leg_d > 0 => {
+                if let Some(val) = attrs.get("val") {
+                    self.legend = ChartLegendPos::from_ooxml(&val);
+                }
+            }
+            "t" | "v" if self.title_d > 0 => {
+                self.txt = DocChartText::Title;
+                self.buf.clear();
+            }
+            tag if self.plot_d > 0 && plot_family(tag).is_some() => {
+                self.on_plot_family(tag, depth);
+            }
+            "ser" if self.plot_d > 0 && self.ser_d == 0 => {
+                self.ser_d = depth;
+                self.ser_name.clear();
+                self.ser_cats.clear();
+                self.ser_vals.clear();
+            }
+            "tx" if self.ser_d > 0 && self.slot_d == 0 => {
+                self.slot = Some(DocChartSlot::Tx);
+                self.slot_d = depth;
+            }
+            "cat" | "xVal" if self.ser_d > 0 && self.slot_d == 0 => {
+                self.slot = Some(DocChartSlot::Cat);
+                self.slot_d = depth;
+            }
+            "val" | "yVal" if self.ser_d > 0 && self.slot_d == 0 => {
+                self.slot = Some(DocChartSlot::Val);
+                self.slot_d = depth;
+            }
+            "pt" if self.slot_d > 0 => {
+                self.cur_pt_idx = attrs
+                    .get("idx")
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .filter(|&i| i < MAX_DOC_CHART_CATEGORIES);
+            }
+            "v" if self.slot_d > 0 => {
+                self.txt = DocChartText::Value;
+                self.buf.clear();
+            }
+            _ => {}
+        }
+    }
+
+    fn on_plot_family(&mut self, tag: &str, depth: usize) {
+        let Some(family) = plot_family(tag) else {
+            return;
+        };
+        match family {
+            ChartPlotFamily::Bar
+                if self.kind == Some(ChartKind::Line) && !self.series.is_empty() =>
+            {
+                self.kind = Some(ChartKind::Combo);
+            }
+            ChartPlotFamily::Bar if self.kind.is_none() => {
+                self.kind = Some(ChartKind::Column);
+                self.bar_d = depth;
+            }
+            ChartPlotFamily::Line
+                if self.kind == Some(ChartKind::Column) && !self.series.is_empty() =>
+            {
+                self.kind = Some(ChartKind::Combo);
+            }
+            ChartPlotFamily::Line | ChartPlotFamily::Area if self.kind.is_none() => {
+                self.kind = Some(ChartKind::Line);
+            }
+            ChartPlotFamily::Pie if self.kind.is_none() => self.kind = Some(ChartKind::Pie),
+            ChartPlotFamily::Doughnut if self.kind.is_none() => {
+                self.kind = Some(ChartKind::Doughnut);
+            }
+            ChartPlotFamily::Scatter if self.kind.is_none() => {
+                self.kind = Some(ChartKind::Scatter);
+            }
+            ChartPlotFamily::Radar if self.kind.is_none() => self.kind = Some(ChartKind::Radar),
+            ChartPlotFamily::Bubble if self.kind.is_none() => self.kind = Some(ChartKind::Bubble),
+            ChartPlotFamily::Stock if self.kind.is_none() => self.kind = Some(ChartKind::Stock),
+            _ => {}
+        }
+    }
+
+    fn push_text(&mut self, text: &str) {
+        if self.txt == DocChartText::None || self.buf.len() >= MAX_DOC_CHART_TEXT_BYTES {
+            return;
+        }
+        let take = MAX_DOC_CHART_TEXT_BYTES - self.buf.len();
+        if text.len() <= take {
+            self.buf.push_str(text);
+        } else {
+            let mut cut = take;
+            while !text.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            self.buf.push_str(&text[..cut]);
+        }
+    }
+
+    fn on_end(&mut self, name: &str) {
+        let loc = local_name(name);
+        let depth = self.depth;
+        if self.txt == DocChartText::Title && (loc == "t" || loc == "v") {
+            if self.title.len() < MAX_DOC_CHART_TEXT_BYTES {
+                self.title.push_str(&self.buf);
+            }
+            self.buf.clear();
+            self.txt = DocChartText::None;
+        } else if self.txt == DocChartText::Value && loc == "v" {
+            let val_str = self.buf.trim().to_string();
+            self.buf.clear();
+            self.txt = DocChartText::None;
+            match self.slot {
+                Some(DocChartSlot::Tx) if self.ser_name.is_empty() => {
+                    self.ser_name = clean_chart_text(&val_str, MAX_DOC_CHART_TEXT_BYTES);
+                }
+                Some(DocChartSlot::Cat) => {
+                    if let Some(i) = self.cur_pt_idx {
+                        if self.ser_cats.len() < MAX_DOC_CHART_CATEGORIES {
+                            self.ser_cats
+                                .push((i, clean_chart_text(&val_str, MAX_DOC_CHART_TEXT_BYTES)));
+                        }
+                    }
+                }
+                Some(DocChartSlot::Val) => {
+                    if let Some(i) = self.cur_pt_idx {
+                        if self.ser_vals.len() < MAX_DOC_CHART_CATEGORIES {
+                            if let Some(num) =
+                                val_str.parse::<f64>().ok().and_then(RichDocChartValue::new)
+                            {
+                                self.ser_vals.push((i, num));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if loc == "pt" {
+            self.cur_pt_idx = None;
+        }
+        if depth == self.slot_d {
+            self.slot = None;
+            self.slot_d = 0;
+        }
+        if depth == self.ser_d {
+            self.finish_series();
+            self.ser_d = 0;
+        }
+        if depth == self.bar_d {
+            self.bar_d = 0;
+        }
+        if depth == self.title_d {
+            self.title_d = 0;
+        }
+        if depth == self.leg_d {
+            self.leg_d = 0;
+        }
+        if depth == self.plot_d {
+            self.plot_d = 0;
+        }
+        if depth == self.chart_d {
+            self.chart_d = 0;
+        }
+        self.depth = depth.saturating_sub(1);
+    }
+
+    fn finish_series(&mut self) {
+        if self.series.len() >= MAX_DOC_CHART_SERIES || self.ser_vals.is_empty() {
+            return;
+        }
+        if self.categories.is_empty() && !self.ser_cats.is_empty() {
+            let max_c = self.ser_cats.iter().map(|(i, _)| *i).max().unwrap_or(0);
+            let mut dense = vec![String::new(); max_c + 1];
+            for (i, label) in self.ser_cats.drain(..) {
+                dense[i] = label;
+            }
+            for (i, label) in dense.iter_mut().enumerate() {
+                if label.is_empty() {
+                    *label = format!("항목 {}", i + 1);
+                }
+            }
+            self.categories = dense;
+        }
+        let max_v = self
+            .ser_vals
+            .iter()
+            .map(|(i, _)| *i)
+            .max()
+            .unwrap_or(0)
+            .max(self.categories.len().saturating_sub(1));
+        let zero = RichDocChartValue::new(0.0).unwrap_or(RichDocChartValue(0));
+        let mut dense_v = vec![zero; max_v + 1];
+        for (i, num) in self.ser_vals.drain(..) {
+            if i < dense_v.len() {
+                dense_v[i] = num;
+            }
+        }
+        let name = if self.ser_name.is_empty() {
+            format!("계열 {}", self.series.len() + 1)
+        } else {
+            std::mem::take(&mut self.ser_name)
+        };
+        self.series.push(RichDocChartSeries {
+            name,
+            values: dense_v,
+        });
+    }
+
+    fn finish(
+        mut self,
+        width_emu: u32,
+        height_emu: u32,
+        alt: Option<String>,
+    ) -> Option<RichDocChart> {
+        let kind = self.kind?;
+        if self.series.is_empty() {
+            return None;
+        }
+        let max_val_len = self
+            .series
+            .iter()
+            .map(|s| s.values.len())
+            .max()
+            .unwrap_or(0)
+            .min(MAX_DOC_CHART_CATEGORIES);
+        while self.categories.len() < max_val_len {
+            let next = self.categories.len() + 1;
+            self.categories.push(format!("항목 {next}"));
+        }
+        let clean_title = clean_chart_text(&self.title, MAX_DOC_CHART_TEXT_BYTES);
+        let chart = RichDocChart {
+            kind,
+            title: clean_title,
+            legend: self.legend,
+            categories: self.categories,
+            series: self.series,
+            alt,
+            width_emu: width_emu.clamp(MIN_DOC_CHART_EMU, MAX_DOC_CHART_EMU),
+            height_emu: height_emu.clamp(MIN_DOC_CHART_EMU, MAX_DOC_CHART_EMU),
+        };
+        chart.is_valid().then_some(chart)
+    }
+}
+
 /// Parses an ECMA-376 `word/charts/chart*.xml` stream into [`RichDocChart`].
 /// Supports both inline literals (`c:strLit`/`c:numLit`) and cached references (`c:strCache`/`c:numCache`).
 pub(crate) fn parse_docx_chart_xml(
@@ -382,272 +686,17 @@ pub(crate) fn parse_docx_chart_xml(
     height_emu: u32,
     alt: Option<String>,
 ) -> Result<Option<RichDocChart>, ConsorsOfficeError> {
-    let mut reader = XmlReader::with_budget(xml, MAX_DOC_CHART_XML_EVENTS);
-    let (
-        mut depth,
-        mut chart_d,
-        mut plot_d,
-        mut title_d,
-        mut leg_d,
-        mut bar_d,
-        mut ser_d,
-        mut slot_d,
-    ) = (0usize, 0, 0, 0, 0, 0, 0, 0);
-    let mut slot: Option<DocChartSlot> = None;
-    let mut txt = DocChartText::None;
-    let mut cur_pt_idx: Option<usize> = None;
-    let mut buf = String::new();
-
-    let mut kind: Option<ChartKind> = None;
-    let mut title = String::new();
-    let mut legend = ChartLegendPos::None;
-    let mut categories: Vec<String> = Vec::new();
-    let mut series: Vec<RichDocChartSeries> = Vec::new();
-
-    let mut ser_name = String::new();
-    let mut ser_cats: Vec<(usize, String)> = Vec::new();
-    let mut ser_vals: Vec<(usize, RichDocChartValue)> = Vec::new();
-
-    while let Some(event) = reader.next_event()? {
+    let mut state = DocChartState::new();
+    let completed = drive_chart_xml_events(xml, |event| {
         match event {
-            XmlEvent::Start { name, attrs } => {
-                depth += 1;
-                match local_name(name) {
-                    "chart" if chart_d == 0 => chart_d = depth,
-                    "plotArea" if chart_d > 0 && plot_d == 0 => plot_d = depth,
-                    "title" if chart_d > 0 && plot_d == 0 && title_d == 0 => title_d = depth,
-                    "legend" if chart_d > 0 && plot_d == 0 && leg_d == 0 => {
-                        leg_d = depth;
-                        legend = ChartLegendPos::Right;
-                    }
-                    "legendPos" if leg_d > 0 => {
-                        if let Some(val) = attrs.get("val") {
-                            legend = ChartLegendPos::from_ooxml(&val);
-                        }
-                    }
-                    "t" | "v" if title_d > 0 => {
-                        txt = DocChartText::Title;
-                        buf.clear();
-                    }
-                    "barChart" | "bar3DChart"
-                        if plot_d > 0 && kind == Some(ChartKind::Line) && !series.is_empty() =>
-                    {
-                        kind = Some(ChartKind::Combo);
-                    }
-                    "barChart" | "bar3DChart" if plot_d > 0 && kind.is_none() => {
-                        kind = Some(ChartKind::Column);
-                        bar_d = depth;
-                    }
-                    "barDir" if bar_d > 0 && attrs.get("val").as_deref() == Some("bar") => {
-                        kind = Some(ChartKind::Bar);
-                    }
-                    "lineChart" | "line3DChart"
-                        if plot_d > 0 && kind == Some(ChartKind::Column) && !series.is_empty() =>
-                    {
-                        kind = Some(ChartKind::Combo);
-                    }
-                    "lineChart" | "line3DChart" | "areaChart" | "area3DChart"
-                        if plot_d > 0 && kind.is_none() =>
-                    {
-                        kind = Some(ChartKind::Line);
-                    }
-                    "pieChart" | "pie3DChart" if plot_d > 0 && kind.is_none() => {
-                        kind = Some(ChartKind::Pie);
-                    }
-                    "doughnutChart" if plot_d > 0 && kind.is_none() => {
-                        kind = Some(ChartKind::Doughnut);
-                    }
-                    "scatterChart" if plot_d > 0 && kind.is_none() => {
-                        kind = Some(ChartKind::Scatter);
-                    }
-                    "radarChart" if plot_d > 0 && kind.is_none() => {
-                        kind = Some(ChartKind::Radar);
-                    }
-                    "bubbleChart" if plot_d > 0 && kind.is_none() => {
-                        kind = Some(ChartKind::Bubble);
-                    }
-                    "stockChart" if plot_d > 0 && kind.is_none() => {
-                        kind = Some(ChartKind::Stock);
-                    }
-                    "ser" if plot_d > 0 && ser_d == 0 => {
-                        ser_d = depth;
-                        ser_name.clear();
-                        ser_cats.clear();
-                        ser_vals.clear();
-                    }
-                    "tx" if ser_d > 0 && slot_d == 0 => {
-                        slot = Some(DocChartSlot::Tx);
-                        slot_d = depth;
-                    }
-                    "cat" | "xVal" if ser_d > 0 && slot_d == 0 => {
-                        slot = Some(DocChartSlot::Cat);
-                        slot_d = depth;
-                    }
-                    "val" | "yVal" if ser_d > 0 && slot_d == 0 => {
-                        slot = Some(DocChartSlot::Val);
-                        slot_d = depth;
-                    }
-                    "pt" if slot_d > 0 => {
-                        cur_pt_idx = attrs
-                            .get("idx")
-                            .and_then(|v| v.trim().parse::<usize>().ok())
-                            .filter(|&i| i < MAX_DOC_CHART_CATEGORIES);
-                    }
-                    "v" if slot_d > 0 => {
-                        txt = DocChartText::Value;
-                        buf.clear();
-                    }
-                    _ => {}
-                }
-            }
-            XmlEvent::Text(t) if txt != DocChartText::None => {
-                if buf.len() < MAX_DOC_CHART_TEXT_BYTES {
-                    let take = MAX_DOC_CHART_TEXT_BYTES - buf.len();
-                    if t.len() <= take {
-                        buf.push_str(&t);
-                    } else {
-                        let mut cut = take;
-                        while !t.is_char_boundary(cut) {
-                            cut -= 1;
-                        }
-                        buf.push_str(&t[..cut]);
-                    }
-                }
-            }
-            XmlEvent::Text(_) => {}
-            XmlEvent::End(name) => {
-                let loc = local_name(name);
-                if txt == DocChartText::Title && (loc == "t" || loc == "v") {
-                    if title.len() < MAX_DOC_CHART_TEXT_BYTES {
-                        title.push_str(&buf);
-                    }
-                    buf.clear();
-                    txt = DocChartText::None;
-                } else if txt == DocChartText::Value && loc == "v" {
-                    let val_str = buf.trim().to_string();
-                    buf.clear();
-                    txt = DocChartText::None;
-                    match slot {
-                        Some(DocChartSlot::Tx) if ser_name.is_empty() => {
-                            ser_name = clean_chart_text(&val_str, MAX_DOC_CHART_TEXT_BYTES);
-                        }
-                        Some(DocChartSlot::Cat) => {
-                            if let Some(i) = cur_pt_idx {
-                                if ser_cats.len() < MAX_DOC_CHART_CATEGORIES {
-                                    ser_cats.push((
-                                        i,
-                                        clean_chart_text(&val_str, MAX_DOC_CHART_TEXT_BYTES),
-                                    ));
-                                }
-                            }
-                        }
-                        Some(DocChartSlot::Val) => {
-                            if let Some(i) = cur_pt_idx {
-                                if ser_vals.len() < MAX_DOC_CHART_CATEGORIES {
-                                    if let Some(num) =
-                                        val_str.parse::<f64>().ok().and_then(RichDocChartValue::new)
-                                    {
-                                        ser_vals.push((i, num));
-                                    }
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                if loc == "pt" {
-                    cur_pt_idx = None;
-                }
-                if depth == slot_d {
-                    slot = None;
-                    slot_d = 0;
-                }
-                if depth == ser_d {
-                    if series.len() < MAX_DOC_CHART_SERIES && !ser_vals.is_empty() {
-                        if categories.is_empty() && !ser_cats.is_empty() {
-                            let max_c = ser_cats.iter().map(|(i, _)| *i).max().unwrap_or(0);
-                            let mut dense = vec![String::new(); max_c + 1];
-                            for (i, label) in ser_cats.drain(..) {
-                                dense[i] = label;
-                            }
-                            for (i, label) in dense.iter_mut().enumerate() {
-                                if label.is_empty() {
-                                    *label = format!("항목 {}", i + 1);
-                                }
-                            }
-                            categories = dense;
-                        }
-                        let max_v = ser_vals
-                            .iter()
-                            .map(|(i, _)| *i)
-                            .max()
-                            .unwrap_or(0)
-                            .max(categories.len().saturating_sub(1));
-                        let zero = RichDocChartValue::new(0.0).unwrap_or(RichDocChartValue(0));
-                        let mut dense_v = vec![zero; max_v + 1];
-                        for (i, num) in ser_vals.drain(..) {
-                            if i < dense_v.len() {
-                                dense_v[i] = num;
-                            }
-                        }
-                        let name = if ser_name.is_empty() {
-                            format!("계열 {}", series.len() + 1)
-                        } else {
-                            std::mem::take(&mut ser_name)
-                        };
-                        series.push(RichDocChartSeries {
-                            name,
-                            values: dense_v,
-                        });
-                    }
-                    ser_d = 0;
-                }
-                if depth == bar_d {
-                    bar_d = 0;
-                }
-                if depth == title_d {
-                    title_d = 0;
-                }
-                if depth == leg_d {
-                    leg_d = 0;
-                }
-                if depth == plot_d {
-                    plot_d = 0;
-                }
-                if depth == chart_d {
-                    chart_d = 0;
-                }
-                depth = depth.saturating_sub(1);
-            }
+            XmlEvent::Start { name, attrs } => state.on_start(name, &attrs),
+            XmlEvent::Text(t) => state.push_text(&t),
+            XmlEvent::End(name) => state.on_end(name),
         }
-    }
-
-    let Some(kind) = kind else {
-        return Ok(None);
-    };
-    if series.is_empty() {
+        Ok(())
+    })?;
+    if !completed {
         return Ok(None);
     }
-    let max_val_len = series
-        .iter()
-        .map(|s| s.values.len())
-        .max()
-        .unwrap_or(0)
-        .min(MAX_DOC_CHART_CATEGORIES);
-    while categories.len() < max_val_len {
-        let next = categories.len() + 1;
-        categories.push(format!("항목 {next}"));
-    }
-    let clean_title = clean_chart_text(&title, MAX_DOC_CHART_TEXT_BYTES);
-    let chart = RichDocChart {
-        kind,
-        title: clean_title,
-        legend,
-        categories,
-        series,
-        alt,
-        width_emu: width_emu.clamp(MIN_DOC_CHART_EMU, MAX_DOC_CHART_EMU),
-        height_emu: height_emu.clamp(MIN_DOC_CHART_EMU, MAX_DOC_CHART_EMU),
-    };
-    Ok(chart.is_valid().then_some(chart))
+    Ok(state.finish(width_emu, height_emu, alt))
 }

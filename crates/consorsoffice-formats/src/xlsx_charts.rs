@@ -25,10 +25,7 @@ pub(crate) const CHART_CONTENT_TYPE: &str =
 const AX_ID_CAT: &str = "64052224";
 const AX_ID_VAL: &str = "64055552";
 
-#[inline]
-pub(crate) fn local_name(name: &str) -> &str {
-    name.rsplit(':').next().unwrap_or(name)
-}
+pub(crate) use crate::ooxml_chart::local_name;
 
 /// Serializes an ECMA-376 `§21.2.2.29 c:chartSpace` part with cached values resolved via `cell_index`.
 pub(crate) fn build_chart_xml(

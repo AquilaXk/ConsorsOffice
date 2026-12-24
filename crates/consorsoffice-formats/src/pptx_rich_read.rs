@@ -17,7 +17,7 @@ use crate::pptx_parity_ext::{parse_anim_sound, read_timing_media_opts};
 use crate::pptx_theme_cache::PptxThemeCache;
 use crate::pptx_transition::TransitionRead;
 use crate::rich_slide::{RichSlide, RichSlideDeck};
-use crate::rich_slide_ext::charge_background;
+use crate::rich_slide_ext::{charge_background, SlideComment};
 use crate::rich_slide_guides::read_view_part;
 use crate::rich_slide_media::{ClipReads, MediaKind};
 use crate::rtf_xml_helpers::{extract_attr, extract_attr_from_fragment, extract_balanced_elements};
@@ -35,6 +35,243 @@ use elements::{dispatch_shape_subtree, parse_pic, walk_grp_sp, SlideAccum};
 pub(crate) use elements::{parse_cnvpr, parse_xfrm, resolve_rel_entry, GroupFrame, SlideCtx};
 
 pub(crate) use crate::xml_stream::local_name as loc;
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "PPTX slide scanning threads theme, media, budget, and package maps"
+)]
+fn scan_pptx_slide(
+    s_xml: &str,
+    sx: f64,
+    sy: f64,
+    slide_rels: &HashMap<String, String>,
+    slide_paths: &[String],
+    entry_map: &HashMap<&str, &ZipArchiveEntry>,
+    xml_by_path: &HashMap<&str, &str>,
+    media_cache: &mut HashMap<String, crate::RichImage>,
+    clips: &mut ClipReads,
+    budget: &mut DecodeBudget,
+    palette: &crate::pptx_theme_color::PptxThemePalette,
+    clr_map: &crate::pptx_theme_color::PptxClrMap,
+    totals: (usize, usize, usize),
+) -> Result<(SlideAccum, TransitionRead), ConsorsOfficeError> {
+    let (total_el, total_img_b, total_math) = totals;
+    let mut reader = XmlReader::with_budget(s_xml, MAX_SLIDE_XML_EVENTS);
+    let (mut tr, mut in_tr, mut sp_d, mut d) =
+        (TransitionRead::default(), false, None::<usize>, 0usize);
+    let (mut in_bare_t, mut bare_t) = (false, String::new());
+    let mut acc = SlideAccum {
+        total_el,
+        total_img_b,
+        total_math,
+        ..SlideAccum::default()
+    };
+    let mut groups = Vec::new();
+    let mut ctx = SlideCtx {
+        sx,
+        sy,
+        rels: slide_rels,
+        slides: slide_paths,
+        map: entry_map,
+        xml: xml_by_path,
+        cache: media_cache,
+        clips,
+        budget,
+        palette,
+        clr_map,
+    };
+
+    while let Some(ev) = reader.next_event()? {
+        match &ev {
+            XmlEvent::Start { name, attrs } => {
+                d += 1;
+                let ln = loc(name);
+                if ln == "transition" {
+                    in_tr = true;
+                    tr.on_start(attrs);
+                    continue;
+                }
+                if in_tr {
+                    tr.on_child(ln, attrs);
+                    continue;
+                }
+                if ln == "spTree" && sp_d.is_none() {
+                    sp_d = Some(d);
+                    continue;
+                }
+                if sp_d.is_none() && matches!(ln, "bg" | "timing") {
+                    let is_bg = ln == "bg";
+                    let sub = reader.collect_subtree(ev)?;
+                    d -= 1;
+                    if is_bg {
+                        acc.x.background = parse_bg(&sub, &mut ctx)?;
+                    } else {
+                        parse_timing(&sub, &mut acc.x.anims, &mut ctx)?;
+                        acc.x.media_opts.extend(read_timing_media_opts(&sub));
+                    }
+                    continue;
+                }
+                if sp_d.is_none() && ln == "t" {
+                    in_bare_t = true;
+                    bare_t.clear();
+                }
+                if sp_d.is_some_and(|sd| d == sd + 1)
+                    && matches!(
+                        ln,
+                        "sp" | "pic" | "graphicFrame" | "cxnSp" | "grpSp" | "AlternateContent"
+                    )
+                {
+                    let kind = ln;
+                    let sub = reader.collect_subtree(ev)?;
+                    d -= 1;
+                    if kind == "grpSp" {
+                        walk_grp_sp(&sub, 1, &mut groups, &mut ctx, &mut acc)?;
+                    } else {
+                        dispatch_shape_subtree(kind, &sub, &mut ctx, &groups, &mut acc)?;
+                    }
+                }
+            }
+            XmlEvent::Text(t) if in_bare_t => bare_t.push_str(t),
+            XmlEvent::End(name) => {
+                let ln = loc(name);
+                if ln == "t" && in_bare_t {
+                    in_bare_t = false;
+                    if !bare_t.is_empty() {
+                        acc.loose.push(std::mem::take(&mut bare_t));
+                    }
+                }
+                if ln == "transition" {
+                    in_tr = false;
+                } else if in_tr {
+                    tr.on_child_end();
+                }
+                if sp_d == Some(d) && ln == "spTree" {
+                    sp_d = None;
+                }
+                d = d.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    Ok((acc, tr))
+}
+
+struct SlideRelations {
+    rels: HashMap<String, String>,
+    layout_path: Option<String>,
+    notes: String,
+    comments: Vec<SlideComment>,
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "slide relationship and comment resolution threads package maps and comment loss accounting"
+)]
+fn read_slide_relations_and_comments(
+    slide_path: &str,
+    entry_map: &HashMap<&str, &ZipArchiveEntry>,
+    xml_by_path: &HashMap<&str, &str>,
+    comment_authors: &HashMap<u32, String>,
+    modern_authors: &HashMap<String, String>,
+    comment_loss: &mut crate::rich_slide_ext::CommentLoss,
+    consumed_modern: &mut HashSet<String>,
+    budget: &mut DecodeBudget,
+) -> Result<SlideRelations, ConsorsOfficeError> {
+    let (dir, _) = slide_path.rsplit_once('/').unwrap_or(("", slide_path));
+    let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(slide_path);
+    let (mut slide_rels, mut layout_path, mut notes) = (HashMap::new(), None, String::new());
+    let mut legacy_comment_path: Option<String> = None;
+    let mut modern_comment_paths: Vec<String> = Vec::new();
+    if let Some(&re) = entry_map.get(rels_path.as_str()) {
+        let r_xml = xml_by_path
+            .get(re.path.as_str())
+            .copied()
+            .ok_or_else(|| ConsorsOfficeError::InvalidUtf8(format!("{} UTF-8 오류", re.path)))?;
+        for (attrs, _) in extract_balanced_elements(r_xml, "Relationship") {
+            let (Some(id), Some(target)) = (
+                extract_attr_from_fragment(attrs, "Id"),
+                extract_attr_from_fragment(attrs, "Target"),
+            ) else {
+                continue;
+            };
+            if extract_attr_from_fragment(attrs, "TargetMode") == Some("External") {
+                continue;
+            }
+            let rt = extract_attr_from_fragment(attrs, "Type").unwrap_or("");
+            let tp = resolve_ppt(if target.starts_with("ppt/") { "" } else { dir }, target)?;
+            if rt.ends_with("/slideLayout") && layout_path.is_none() {
+                layout_path = Some(tp.clone());
+            } else if rt.ends_with("/notesSlide") && notes.is_empty() {
+                if let Some(&ne) = entry_map.get(tp.as_str()) {
+                    let n_xml = xml_by_path.get(ne.path.as_str()).copied().ok_or_else(|| {
+                        ConsorsOfficeError::InvalidUtf8(format!("{} UTF-8 오류", ne.path))
+                    })?;
+                    budget.charge(n_xml.len(), "PPTX 노트 XML")?;
+                    if let Some(n) = extract_notes_xml_text(n_xml) {
+                        notes = n;
+                    }
+                }
+            }
+            if rt == pcom::MODERN_COMMENTS_REL {
+                modern_comment_paths.push(tp.clone());
+            } else if rt.ends_with("/comments") && legacy_comment_path.is_none() {
+                legacy_comment_path = Some(tp.clone());
+            }
+            slide_rels.insert(id.to_string(), tp);
+        }
+    }
+    let mut comments = Vec::new();
+    if let Some(lp) = legacy_comment_path.as_deref() {
+        let unreadable_before = comment_loss.unreadable;
+        let over_limit_before = comment_loss.over_limit;
+        comments = pcom::read_comments(
+            entry_map,
+            xml_by_path,
+            lp,
+            comment_authors,
+            comment_loss,
+            budget,
+        )?;
+        let legacy_clean = comment_loss.unreadable == unreadable_before
+            && comment_loss.over_limit == over_limit_before;
+        for mp in &modern_comment_paths {
+            if pcom::merge_modern_comments(
+                &pcom::ModernCommentMerge {
+                    entries: entry_map,
+                    xml_by_path,
+                    path: mp,
+                    authors: modern_authors,
+                    merge_extras: legacy_clean,
+                },
+                &mut comments,
+                comment_loss,
+                budget,
+            )? {
+                consumed_modern.insert(mp.clone());
+            }
+        }
+    } else {
+        for mp in &modern_comment_paths {
+            if pcom::read_modern_comments(
+                entry_map,
+                xml_by_path,
+                mp,
+                modern_authors,
+                &mut comments,
+                comment_loss,
+                budget,
+            )? {
+                consumed_modern.insert(mp.clone());
+            }
+        }
+    }
+    Ok(SlideRelations {
+        rels: slide_rels,
+        layout_path,
+        notes,
+        comments,
+    })
+}
 
 /// Unpacks a `.pptx` or `.ppsx` OOXML package into a [`RichSlideDeck`].
 pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeError> {
@@ -117,195 +354,40 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
     for s_entry in ordered_slides {
         let s_xml = xml_of(s_entry)?;
         budget.charge(s_xml.len(), "PPTX 슬라이드 XML")?;
-        let (dir, _) = s_entry.path.rsplit_once('/').unwrap_or(("", &s_entry.path));
-        let rels_path = crate::sheet_styling::xlsx_parts::part_rels_path(&s_entry.path);
-        let (mut slide_rels, mut layout_path, mut notes) = (HashMap::new(), None, String::new());
-        let mut legacy_comment_path: Option<String> = None;
-        let mut modern_comment_paths: Vec<String> = Vec::new();
-        if let Some(&re) = entry_map.get(rels_path.as_str()) {
-            let r_xml = xml_of(re)?;
-            for (attrs, _) in extract_balanced_elements(r_xml, "Relationship") {
-                let (Some(id), Some(target)) = (
-                    extract_attr_from_fragment(attrs, "Id"),
-                    extract_attr_from_fragment(attrs, "Target"),
-                ) else {
-                    continue;
-                };
-                if extract_attr_from_fragment(attrs, "TargetMode") == Some("External") {
-                    continue;
-                }
-                let rt = extract_attr_from_fragment(attrs, "Type").unwrap_or("");
-                let tp = resolve_ppt(if target.starts_with("ppt/") { "" } else { dir }, target)?;
-                if rt.ends_with("/slideLayout") && layout_path.is_none() {
-                    layout_path = Some(tp.clone());
-                } else if rt.ends_with("/notesSlide") && notes.is_empty() {
-                    if let Some(&ne) = entry_map.get(tp.as_str()) {
-                        let n_xml = xml_of(ne)?;
-                        budget.charge(n_xml.len(), "PPTX 노트 XML")?;
-                        if let Some(n) = extract_notes_xml_text(n_xml) {
-                            notes = n;
-                        }
-                    }
-                }
-                if rt == pcom::MODERN_COMMENTS_REL {
-                    modern_comment_paths.push(tp.clone());
-                } else if rt.ends_with("/comments") && legacy_comment_path.is_none() {
-                    legacy_comment_path = Some(tp.clone());
-                }
-                slide_rels.insert(id.to_string(), tp);
-            }
-        }
-        let mut comments = Vec::new();
-        if let Some(lp) = legacy_comment_path.as_deref() {
-            let unreadable_before = comment_loss.unreadable;
-            let over_limit_before = comment_loss.over_limit;
-            comments = pcom::read_comments(
-                &entry_map,
-                &xml_by_path,
-                lp,
-                &comment_authors,
-                &mut comment_loss,
-                &mut budget,
-            )?;
-            let legacy_clean = comment_loss.unreadable == unreadable_before
-                && comment_loss.over_limit == over_limit_before;
-            for mp in &modern_comment_paths {
-                if pcom::merge_modern_comments(
-                    &pcom::ModernCommentMerge {
-                        entries: &entry_map,
-                        xml_by_path: &xml_by_path,
-                        path: mp,
-                        authors: &modern_authors,
-                        merge_extras: legacy_clean,
-                    },
-                    &mut comments,
-                    &mut comment_loss,
-                    &mut budget,
-                )? {
-                    consumed_modern.insert(mp.clone());
-                }
-            }
-        } else {
-            for mp in &modern_comment_paths {
-                if pcom::read_modern_comments(
-                    &entry_map,
-                    &xml_by_path,
-                    mp,
-                    &modern_authors,
-                    &mut comments,
-                    &mut comment_loss,
-                    &mut budget,
-                )? {
-                    consumed_modern.insert(mp.clone());
-                }
-            }
-        }
-        if notes.is_empty() {
+        let mut rel = read_slide_relations_and_comments(
+            &s_entry.path,
+            &entry_map,
+            &xml_by_path,
+            &comment_authors,
+            &modern_authors,
+            &mut comment_loss,
+            &mut consumed_modern,
+            &mut budget,
+        )?;
+        if rel.notes.is_empty() {
             if let Some(an) = extract_attr(s_xml, "<p:sld", "notes") {
-                notes = XmlSanitizer::unescape(an);
+                rel.notes = XmlSanitizer::unescape(an);
             }
         }
-        budget.charge(notes.len(), "PPTX 슬라이드 노트")?;
+        budget.charge(rel.notes.len(), "PPTX 슬라이드 노트")?;
         let (layout, palette, clr_map) =
-            theme_cache.resolve_for_slide(layout_path.as_deref(), s_xml, &mut budget)?;
+            theme_cache.resolve_for_slide(rel.layout_path.as_deref(), s_xml, &mut budget)?;
 
-        let mut reader = XmlReader::with_budget(s_xml, MAX_SLIDE_XML_EVENTS);
-        let (mut tr, mut in_tr, mut sp_d, mut d) =
-            (TransitionRead::default(), false, None::<usize>, 0usize);
-        let (mut in_bare_t, mut bare_t) = (false, String::new());
-        let mut acc = SlideAccum {
-            total_el,
-            total_img_b,
-            total_math,
-            ..SlideAccum::default()
-        };
-        let mut groups = Vec::new();
-        let mut ctx = SlideCtx {
+        let (mut acc, mut tr) = scan_pptx_slide(
+            s_xml,
             sx,
             sy,
-            rels: &slide_rels,
-            slides: &slide_paths,
-            map: &entry_map,
-            xml: &xml_by_path,
-            cache: &mut media_cache,
-            clips: &mut clips,
-            budget: &mut budget,
-            palette: &palette,
-            clr_map: &clr_map,
-        };
-
-        while let Some(ev) = reader.next_event()? {
-            match &ev {
-                XmlEvent::Start { name, attrs } => {
-                    d += 1;
-                    let ln = loc(name);
-                    if ln == "transition" {
-                        in_tr = true;
-                        tr.on_start(attrs);
-                        continue;
-                    }
-                    if in_tr {
-                        tr.on_child(ln, attrs);
-                        continue;
-                    }
-                    if ln == "spTree" && sp_d.is_none() {
-                        sp_d = Some(d);
-                        continue;
-                    }
-                    if sp_d.is_none() && matches!(ln, "bg" | "timing") {
-                        let is_bg = ln == "bg";
-                        let sub = reader.collect_subtree(ev)?;
-                        d -= 1;
-                        if is_bg {
-                            acc.x.background = parse_bg(&sub, &mut ctx)?;
-                        } else {
-                            parse_timing(&sub, &mut acc.x.anims, &mut ctx)?;
-                            acc.x.media_opts.extend(read_timing_media_opts(&sub));
-                        }
-                        continue;
-                    }
-                    if sp_d.is_none() && ln == "t" {
-                        in_bare_t = true;
-                        bare_t.clear();
-                    }
-                    if sp_d.is_some_and(|sd| d == sd + 1)
-                        && matches!(
-                            ln,
-                            "sp" | "pic" | "graphicFrame" | "cxnSp" | "grpSp" | "AlternateContent"
-                        )
-                    {
-                        let kind = ln;
-                        let sub = reader.collect_subtree(ev)?;
-                        d -= 1;
-                        if kind == "grpSp" {
-                            walk_grp_sp(&sub, 1, &mut groups, &mut ctx, &mut acc)?;
-                        } else {
-                            dispatch_shape_subtree(kind, &sub, &mut ctx, &groups, &mut acc)?;
-                        }
-                    }
-                }
-                XmlEvent::Text(t) if in_bare_t => bare_t.push_str(t),
-                XmlEvent::End(name) => {
-                    let ln = loc(name);
-                    if ln == "t" && in_bare_t {
-                        in_bare_t = false;
-                        if !bare_t.is_empty() {
-                            acc.loose.push(std::mem::take(&mut bare_t));
-                        }
-                    }
-                    if ln == "transition" {
-                        in_tr = false;
-                    } else if in_tr {
-                        tr.on_child_end();
-                    }
-                    if sp_d == Some(d) && ln == "spTree" {
-                        sp_d = None;
-                    }
-                    d = d.saturating_sub(1);
-                }
-                _ => {}
-            }
-        }
+            &rel.rels,
+            &slide_paths,
+            &entry_map,
+            &xml_by_path,
+            &mut media_cache,
+            &mut clips,
+            &mut budget,
+            &palette,
+            &clr_map,
+            (total_el, total_img_b, total_math),
+        )?;
         total_el = acc.total_el;
         total_img_b = acc.total_img_b;
         total_math = acc.total_math;
@@ -320,16 +402,31 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
         acc.bullets.extend(acc.loose);
         let hidden = matches!(extract_attr(s_xml, "<p:sld", "show"), Some("0" | "false"));
         let mut ext = finish_ext(std::mem::take(&mut acc.x), &mut acc.els, hidden)?;
-        ext.comments = comments;
+        ext.comments = rel.comments;
         ext.transition_dir = tr.dir;
         ext.advance_after_ms = tr.advance_after_ms;
         ext.no_click_advance = tr.no_click_advance;
         ext.transition_ms = tr.duration_ms;
         // Only an audio clip is a transition sound: a placeholder or a part that is not audio gives none.
+        let mut sound_ctx = SlideCtx {
+            sx,
+            sy,
+            rels: &rel.rels,
+            slides: &slide_paths,
+            map: &entry_map,
+            xml: &xml_by_path,
+            cache: &mut media_cache,
+            clips: &mut clips,
+            budget: &mut budget,
+            palette: &palette,
+            clr_map: &clr_map,
+        };
         ext.transition_sound = tr
             .sound
             .take()
-            .and_then(|(name, rid)| parse_anim_sound(name.as_deref(), rid.as_deref(), &mut ctx))
+            .and_then(|(name, rid)| {
+                parse_anim_sound(name.as_deref(), rid.as_deref(), &mut sound_ctx)
+            })
             .filter(|s| {
                 s.audio
                     .as_ref()
@@ -339,7 +436,7 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeErro
         slides.push(RichSlide {
             title: s_title,
             bullets: acc.bullets,
-            notes,
+            notes: rel.notes,
             layout,
             transition: tr.transition,
             elements: acc.els,

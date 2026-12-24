@@ -449,48 +449,105 @@ pub(super) fn write_body<'a>(
                 }
                 flow.close_link();
             }
-            RichBlock::Table(tbl) => {
-                let Some(att_id) =
-                    write_table_attachment(bp, styles, tbl, body_width_pt, &mut table_budget)?
-                else {
-                    continue;
-                };
-                flow.emit_attachment_id(styles, att_id, MAX_PARAGRAPHS)?;
-                for ci in tbl.validated_cell_images() {
-                    flow.emit_attachment_paragraph(styles, MAX_PARAGRAPHS, |st| {
-                        write_image_attachment(
-                            bp,
-                            st,
-                            &ci.image,
-                            &mut image_data,
-                            &mut next_image_num,
-                        )
-                    })?;
-                }
-            }
-            RichBlock::Image(img) => {
-                flow.emit_attachment_paragraph(styles, MAX_PARAGRAPHS, |st| {
-                    write_image_attachment(bp, st, img, &mut image_data, &mut next_image_num)
-                })?;
-            }
-            RichBlock::ExternalImage(ext) => {
-                let fallback = clean(&ext.fallback_text());
-                flow.emit_plain_body_paragraph(styles, &fallback, MAX_PARAGRAPHS)?;
-            }
-            RichBlock::Chart(chart) => {
-                if chart.is_valid() {
-                    flow.emit_attachment_paragraph(styles, MAX_PARAGRAPHS, |st| {
-                        write_chart_attachment(bp, st, chart)
-                    })?;
-                } else {
-                    let fallback = clean(chart.fallback_title());
-                    flow.emit_plain_body_paragraph(styles, &fallback, MAX_PARAGRAPHS)?;
-                }
-            }
+            _ => write_non_paragraph_block(
+                block,
+                bp,
+                styles,
+                &mut flow,
+                body_width_pt,
+                &mut table_budget,
+                &mut image_data,
+                &mut next_image_num,
+            )?,
         }
     }
+    append_unattached_comment_anchors(
+        bp,
+        &comments,
+        &comment_by_id,
+        &anchored_comment_ids,
+        &mut comment_anchors,
+        &mut used_comment_offsets,
+    )?;
 
-    for comment in &comments {
+    let handled_comment_texts = {
+        let mut ordered = comment_anchors.clone();
+        ordered.sort_unstable_by_key(|(at, _, _)| *at);
+        ordered.into_iter().map(|(_, _, text)| text).collect()
+    };
+    let fields = build_body_storage_fields(
+        flow,
+        styles,
+        any_list_level,
+        footnote_entries,
+        comment_anchors,
+        section_id,
+    );
+    bp.put(doc_comp, body_id, ty::STORAGE, &fields)?;
+    Ok((body_id, written_notes, handled_comment_texts))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "body block dispatch threads writer state and attachment caches"
+)]
+fn write_non_paragraph_block<'a>(
+    block: &'a RichBlock,
+    bp: &mut Blueprint,
+    styles: &mut Styles,
+    flow: &mut BodyFlow<'a>,
+    body_width_pt: f32,
+    table_budget: &mut TableWriteBudget,
+    image_data: &mut HashMap<&'a [u8], u64>,
+    next_image_num: &mut usize,
+) -> Result<(), ConsorsOfficeError> {
+    match block {
+        RichBlock::Table(tbl) => {
+            let Some(att_id) =
+                write_table_attachment(bp, styles, tbl, body_width_pt, table_budget)?
+            else {
+                return Ok(());
+            };
+            flow.emit_attachment_id(styles, att_id, MAX_PARAGRAPHS)?;
+            for ci in tbl.validated_cell_images() {
+                flow.emit_attachment_paragraph(styles, MAX_PARAGRAPHS, |st| {
+                    write_image_attachment(bp, st, &ci.image, image_data, next_image_num)
+                })?;
+            }
+        }
+        RichBlock::Image(img) => {
+            flow.emit_attachment_paragraph(styles, MAX_PARAGRAPHS, |st| {
+                write_image_attachment(bp, st, img, image_data, next_image_num)
+            })?;
+        }
+        RichBlock::ExternalImage(ext) => {
+            let fallback = clean(&ext.fallback_text());
+            flow.emit_plain_body_paragraph(styles, &fallback, MAX_PARAGRAPHS)?;
+        }
+        RichBlock::Chart(chart) => {
+            if chart.is_valid() {
+                flow.emit_attachment_paragraph(styles, MAX_PARAGRAPHS, |st| {
+                    write_chart_attachment(bp, st, chart)
+                })?;
+            } else {
+                let fallback = clean(chart.fallback_title());
+                flow.emit_plain_body_paragraph(styles, &fallback, MAX_PARAGRAPHS)?;
+            }
+        }
+        RichBlock::Paragraph(_) => {}
+    }
+    Ok(())
+}
+
+fn append_unattached_comment_anchors(
+    bp: &mut Blueprint,
+    comments: &[crate::rich_notes::RichComment],
+    comment_by_id: &HashMap<u32, String>,
+    anchored_comment_ids: &BTreeSet<u32>,
+    comment_anchors: &mut Vec<(u64, u64, String)>,
+    used_comment_offsets: &mut BTreeSet<u64>,
+) -> Result<(), ConsorsOfficeError> {
+    for comment in comments {
         if anchored_comment_ids.contains(&comment.id) {
             continue;
         }
@@ -503,17 +560,26 @@ pub(super) fn write_body<'a>(
             ));
         }
         let hl_id = write_comment_highlight(bp, comment_text)?;
-        let at = next_free_offset(&mut used_comment_offsets, 0);
+        let at = next_free_offset(used_comment_offsets, 0);
         comment_anchors.push((at, hl_id, comment_text.clone()));
     }
+    Ok(())
+}
 
+fn build_body_storage_fields(
+    mut flow: BodyFlow<'_>,
+    styles: &Styles,
+    any_list_level: bool,
+    footnote_entries: Vec<Fld>,
+    comment_anchors: Vec<(u64, u64, String)>,
+    section_id: Option<u64>,
+) -> Vec<Fld> {
     if flow.lines == 0 {
         flow.paragraph_entries
             .push(table_entry(0, Some(styles.body)));
         flow.list_styles.push((0, styles.list));
         flow.layout_styles.push((0, styles.body_column));
     }
-
     let mut fields: Vec<Fld> = vec![varint(1, 0), reference(2, styles.stylesheet)];
     if !flow.text.is_empty() {
         fields.push(string(storage::TEXT, &flow.text));
@@ -582,20 +648,17 @@ pub(super) fn write_body<'a>(
             vec![table_entry(0, Some(sec_id))],
         ));
     }
-    let mut ordered_comments = Vec::new();
     if !comment_anchors.is_empty() {
+        let mut comment_anchors = comment_anchors;
         comment_anchors.sort_unstable_by_key(|(at, _, _)| *at);
         let mut entries = Vec::with_capacity(comment_anchors.len());
-        for (at, id, text) in comment_anchors {
+        for (at, id, _) in comment_anchors {
             entries.push(table_entry(at, Some(id)));
-            ordered_comments.push(text);
         }
         fields.push(msg(23, entries));
     }
     fields.push(zero_entry(24));
-
-    bp.put(doc_comp, body_id, ty::STORAGE, &fields)?;
-    Ok((body_id, written_notes, ordered_comments))
+    fields
 }
 
 #[cfg(test)]

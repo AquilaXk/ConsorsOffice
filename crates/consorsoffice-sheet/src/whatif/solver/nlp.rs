@@ -398,10 +398,7 @@ fn pick_all_different_conflict(model: &Model<'_>, x: &[f64]) -> Option<(usize, u
     None
 }
 
-fn solve_discrete_bb(
-    model: &mut Model<'_>,
-    problem: &SolverProblem,
-) -> Result<SolveOutcome, WhatIfError> {
+fn compute_root_bounds(model: &Model<'_>, problem: &SolverProblem) -> Option<Vec<(f64, f64)>> {
     let n = model.vars.len();
     let mut root_bounds: Vec<(f64, f64)> = (0..n)
         .map(|i| {
@@ -433,16 +430,181 @@ fn solve_discrete_bb(
         for &idx in group {
             root_bounds[idx] = (root_bounds[idx].0.max(1.0), root_bounds[idx].1.min(m));
             if root_bounds[idx].0 > root_bounds[idx].1 {
-                return Ok(outcome(
-                    model,
-                    SolveStatus::Infeasible,
-                    model.start.clone(),
-                    None,
-                    None,
-                ));
+                return None;
             }
         }
     }
+    Some(root_bounds)
+}
+
+fn bb_constraint_rows(model: &Model<'_>) -> Vec<(usize, Relation, Side, bool)> {
+    model
+        .rows
+        .iter()
+        .flat_map(|r| {
+            let both = r.relation == Relation::Eq;
+            std::iter::once((r.lhs, r.relation, r.rhs, true))
+                .chain(both.then_some((r.lhs, r.relation, r.rhs, false)))
+        })
+        .collect()
+}
+
+fn most_fractional_var(
+    model: &Model<'_>,
+    x: &[f64],
+    bounds: &[(f64, f64)],
+    int_tol: f64,
+) -> Option<(usize, f64)> {
+    let mut frac_var: Option<(usize, f64)> = None;
+    for (j, &is_int) in model.integer.iter().enumerate() {
+        if !is_int {
+            continue;
+        }
+        let (lo, hi) = bounds[j];
+        if (hi - lo).abs() <= 1e-9 {
+            continue;
+        }
+        let diff = (x[j] - x[j].round()).abs();
+        if diff > int_tol && frac_var.is_none_or(|(_, best_d)| diff > best_d) {
+            frac_var = Some((j, diff));
+        }
+    }
+    frac_var
+}
+
+fn push_fractional_branches(
+    heap: &mut BinaryHeap<BbNode>,
+    next_id: &mut usize,
+    bounds: &[(f64, f64)],
+    rel_x: &[f64],
+    rel_score: f64,
+    j: usize,
+) {
+    let fl = rel_x[j].floor();
+    let cl = fl + 1.0;
+    if bounds[j].0 <= fl {
+        let mut left = bounds.to_vec();
+        left[j].1 = left[j].1.min(fl);
+        heap.push(BbNode {
+            score: rel_score,
+            id: *next_id,
+            bounds: left,
+            warm_x: rel_x.to_vec(),
+        });
+        *next_id += 1;
+    }
+    if cl <= bounds[j].1 {
+        let mut right = bounds.to_vec();
+        right[j].0 = right[j].0.max(cl);
+        heap.push(BbNode {
+            score: rel_score,
+            id: *next_id,
+            bounds: right,
+            warm_x: rel_x.to_vec(),
+        });
+        *next_id += 1;
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "AllDifferent conflict branching builds up to four child nodes from bounds and conflict indices"
+)]
+fn push_all_different_branches(
+    heap: &mut BinaryHeap<BbNode>,
+    next_id: &mut usize,
+    bounds: &[(f64, f64)],
+    rel_x: &[f64],
+    rel_score: f64,
+    a: usize,
+    b: usize,
+    k: i64,
+) {
+    let kf = k as f64;
+    let candidates = [
+        Some((a, None, Some(kf - 1.0), None)),
+        Some((a, Some(kf + 1.0), None, None)),
+        Some((a, Some(kf), Some(kf), Some((b, None, Some(kf - 1.0))))),
+        Some((a, Some(kf), Some(kf), Some((b, Some(kf + 1.0), None)))),
+    ];
+    for item in candidates.into_iter().flatten() {
+        let (v1, lo1, hi1, second) = item;
+        let mut nb = bounds.to_vec();
+        if let Some(l) = lo1 {
+            nb[v1].0 = nb[v1].0.max(l);
+        }
+        if let Some(h) = hi1 {
+            nb[v1].1 = nb[v1].1.min(h);
+        }
+        if nb[v1].0 > nb[v1].1 {
+            continue;
+        }
+        if let Some((v2, lo2, hi2)) = second {
+            if let Some(l) = lo2 {
+                nb[v2].0 = nb[v2].0.max(l);
+            }
+            if let Some(h) = hi2 {
+                nb[v2].1 = nb[v2].1.min(h);
+            }
+            if nb[v2].0 > nb[v2].1 {
+                continue;
+            }
+        }
+        heap.push(BbNode {
+            score: rel_score,
+            id: *next_id,
+            bounds: nb,
+            warm_x: rel_x.to_vec(),
+        });
+        *next_id += 1;
+    }
+}
+
+fn finalize_discrete_bb(
+    model: &mut Model<'_>,
+    problem: &SolverProblem,
+    best: Option<(f64, Vec<f64>, Vec<f64>)>,
+    hit_limit: bool,
+    initial_out: Option<Vec<f64>>,
+) -> SolveOutcome {
+    let Some((_, best_x, best_out)) = best else {
+        let st = if hit_limit {
+            SolveStatus::LimitReached
+        } else {
+            SolveStatus::Infeasible
+        };
+        return outcome(model, st, model.start.clone(), None, None);
+    };
+    let status = if hit_limit {
+        SolveStatus::LimitReached
+    } else {
+        SolveStatus::Converged
+    };
+    let final_obj = Some(best_out[0]).filter(|v| v.is_finite());
+    let report = if problem.include_report {
+        let init = initial_out.as_deref().unwrap_or(&best_out);
+        Some(super::report::build_report(
+            model, problem, init, &best_x, &best_out, None,
+        ))
+    } else {
+        None
+    };
+    outcome(model, status, best_x, final_obj, report)
+}
+
+fn solve_discrete_bb(
+    model: &mut Model<'_>,
+    problem: &SolverProblem,
+) -> Result<SolveOutcome, WhatIfError> {
+    let Some(root_bounds) = compute_root_bounds(model, problem) else {
+        return Ok(outcome(
+            model,
+            SolveStatus::Infeasible,
+            model.start.clone(),
+            None,
+            None,
+        ));
+    };
 
     let max_points =
         (u64::from(problem.options.max_iterations).saturating_mul(40)).min(MAX_GRG_POINTS);
@@ -454,15 +616,7 @@ fn solve_discrete_bb(
     } else {
         None
     };
-    let rows: Vec<(usize, Relation, Side, bool)> = model
-        .rows
-        .iter()
-        .flat_map(|r| {
-            let both = r.relation == Relation::Eq;
-            std::iter::once((r.lhs, r.relation, r.rhs, true))
-                .chain(both.then_some((r.lhs, r.relation, r.rhs, false)))
-        })
-        .collect();
+    let rows = bb_constraint_rows(model);
 
     let mut heap = BinaryHeap::new();
     let mut next_id = 0usize;
@@ -540,110 +694,29 @@ fn solve_discrete_bb(
         }
 
         // Branch on most fractional integer/binary variable first, else AllDifferent conflict.
-        let mut frac_var: Option<(usize, f64)> = None;
-        for (j, &is_int) in model.integer.iter().enumerate() {
-            if !is_int {
-                continue;
-            }
-            let (lo, hi) = node.bounds[j];
-            if (hi - lo).abs() <= 1e-9 {
-                continue;
-            }
-            let diff = (rel_x[j] - rel_x[j].round()).abs();
-            if diff > int_tol && frac_var.is_none_or(|(_, best_d)| diff > best_d) {
-                frac_var = Some((j, diff));
-            }
-        }
-        if let Some((j, _)) = frac_var {
-            let fl = rel_x[j].floor();
-            let cl = fl + 1.0;
-            if node.bounds[j].0 <= fl {
-                let mut left = node.bounds.clone();
-                left[j].1 = left[j].1.min(fl);
-                heap.push(BbNode {
-                    score: rel_score,
-                    id: next_id,
-                    bounds: left,
-                    warm_x: rel_x.clone(),
-                });
-                next_id += 1;
-            }
-            if cl <= node.bounds[j].1 {
-                let mut right = node.bounds.clone();
-                right[j].0 = right[j].0.max(cl);
-                heap.push(BbNode {
-                    score: rel_score,
-                    id: next_id,
-                    bounds: right,
-                    warm_x: rel_x,
-                });
-                next_id += 1;
-            }
+        if let Some((j, _)) = most_fractional_var(model, &rel_x, &node.bounds, int_tol) {
+            push_fractional_branches(&mut heap, &mut next_id, &node.bounds, &rel_x, rel_score, j);
         } else if let Some((a, b, k)) = pick_all_different_conflict(model, &rel_x) {
-            let kf = k as f64;
-            let candidates = [
-                Some((a, None, Some(kf - 1.0), None)),
-                Some((a, Some(kf + 1.0), None, None)),
-                Some((a, Some(kf), Some(kf), Some((b, None, Some(kf - 1.0))))),
-                Some((a, Some(kf), Some(kf), Some((b, Some(kf + 1.0), None)))),
-            ];
-            for item in candidates.into_iter().flatten() {
-                let (v1, lo1, hi1, second) = item;
-                let mut nb = node.bounds.clone();
-                if let Some(l) = lo1 {
-                    nb[v1].0 = nb[v1].0.max(l);
-                }
-                if let Some(h) = hi1 {
-                    nb[v1].1 = nb[v1].1.min(h);
-                }
-                if nb[v1].0 > nb[v1].1 {
-                    continue;
-                }
-                if let Some((v2, lo2, hi2)) = second {
-                    if let Some(l) = lo2 {
-                        nb[v2].0 = nb[v2].0.max(l);
-                    }
-                    if let Some(h) = hi2 {
-                        nb[v2].1 = nb[v2].1.min(h);
-                    }
-                    if nb[v2].0 > nb[v2].1 {
-                        continue;
-                    }
-                }
-                heap.push(BbNode {
-                    score: rel_score,
-                    id: next_id,
-                    bounds: nb,
-                    warm_x: rel_x.clone(),
-                });
-                next_id += 1;
-            }
+            push_all_different_branches(
+                &mut heap,
+                &mut next_id,
+                &node.bounds,
+                &rel_x,
+                rel_score,
+                a,
+                b,
+                k,
+            );
         }
     }
 
-    let Some((_, best_x, best_out)) = best else {
-        let st = if hit_limit {
-            SolveStatus::LimitReached
-        } else {
-            SolveStatus::Infeasible
-        };
-        return Ok(outcome(model, st, model.start.clone(), None, None));
-    };
-    let status = if hit_limit {
-        SolveStatus::LimitReached
-    } else {
-        SolveStatus::Converged
-    };
-    let final_obj = Some(best_out[0]).filter(|v| v.is_finite());
-    let report = if problem.include_report {
-        let init = initial_out.as_deref().unwrap_or(&best_out);
-        Some(super::report::build_report(
-            model, problem, init, &best_x, &best_out, None,
-        ))
-    } else {
-        None
-    };
-    Ok(outcome(model, status, best_x, final_obj, report))
+    Ok(finalize_discrete_bb(
+        model,
+        problem,
+        best,
+        hit_limit,
+        initial_out,
+    ))
 }
 
 #[cfg(test)]

@@ -410,6 +410,90 @@ fn write_data_list(
 
 /// Writes `tbl` into the `Document` component and returns its `TSWP.DrawableAttachment` (2003)
 /// identifier, or `None` for empty `0x0` tables.
+fn append_table_header_bucket(
+    bp: &mut Blueprint,
+    doc_comp: ComponentId,
+    widths: Option<&[u32]>,
+    store_fields: &mut Vec<Fld>,
+) -> Result<(), ConsorsOfficeError> {
+    let Some(widths) = widths else {
+        return Ok(());
+    };
+    let entries: Vec<Fld> = widths
+        .iter()
+        .enumerate()
+        .map(|(col_idx, &w_tw)| {
+            msg(
+                table::HEADER_BUCKET_ENTRIES,
+                vec![
+                    varint(table::HEADER_ENTRY_INDEX, col_idx as u64),
+                    float(table::HEADER_ENTRY_SIZE, w_tw as f32 / 20.0),
+                ],
+            )
+        })
+        .collect();
+    let bucket_id = bp.add(doc_comp, ty::TABLE_HEADER_BUCKET, &entries)?;
+    store_fields.push(reference(table::STORE_COL_HEADERS, bucket_id));
+    Ok(())
+}
+
+fn append_table_list_tables(
+    bp: &mut Blueprint,
+    doc_comp: ComponentId,
+    store_fields: &mut Vec<Fld>,
+    next_string_key: u32,
+    string_entries: Vec<Fld>,
+    next_style_key: u32,
+    style_entries: Vec<Fld>,
+) -> Result<(), ConsorsOfficeError> {
+    if !string_entries.is_empty() {
+        let str_list_id = write_data_list(bp, doc_comp, 1, next_string_key, string_entries)?;
+        store_fields.push(reference(table::STORE_STRING_LIST, str_list_id));
+    }
+    if !style_entries.is_empty() {
+        let style_list_id = write_data_list(
+            bp,
+            doc_comp,
+            table::LIST_KIND_STYLE,
+            next_style_key,
+            style_entries,
+        )?;
+        store_fields.push(reference(table::STORE_STYLE_LIST, style_list_id));
+    }
+    Ok(())
+}
+
+fn append_table_merges(
+    bp: &mut Blueprint,
+    doc_comp: ComponentId,
+    tbl: &RichTable,
+    store_fields: &mut Vec<Fld>,
+) -> Result<(), ConsorsOfficeError> {
+    let merges = tbl.validated_merges();
+    if merges.is_empty() {
+        return Ok(());
+    }
+    let mut merge_fields = Vec::with_capacity(merges.len());
+    for m in merges {
+        if m.row <= 0xFFFF && m.col <= 0xFFFF && m.row_span <= 0xFFFF && m.col_span <= 0xFFFF {
+            let origin = (u64::from(m.row) << 16) | u64::from(m.col);
+            let size = (u64::from(m.row_span) << 16) | u64::from(m.col_span);
+            merge_fields.push(msg(
+                table::MERGE_RANGES,
+                vec![
+                    varint(table::RANGE_ORIGIN, origin),
+                    varint(table::RANGE_SIZE, size),
+                ],
+            ));
+        }
+    }
+    if !merge_fields.is_empty() {
+        let merge_map_id = bp.add(doc_comp, TYPE_MERGE_REGION_MAP, &merge_fields)?;
+        store_fields.push(reference(table::STORE_MERGE_REGION_MAP, merge_map_id));
+    }
+    Ok(())
+}
+
 pub(super) fn write_table_attachment(
     bp: &mut Blueprint,
     styles: &mut Styles,
@@ -563,61 +647,18 @@ pub(super) fn write_table_attachment(
     tile_entries.push(varint(table::TILES_SIZE, table::DEFAULT_TILE_ROWS));
     let validated_widths = tbl.validated_col_widths();
     let mut store_fields = Vec::new();
-    if let Some(widths) = &validated_widths {
-        let entries: Vec<Fld> = widths
-            .iter()
-            .enumerate()
-            .map(|(col_idx, &w_tw)| {
-                msg(
-                    table::HEADER_BUCKET_ENTRIES,
-                    vec![
-                        varint(table::HEADER_ENTRY_INDEX, col_idx as u64),
-                        float(table::HEADER_ENTRY_SIZE, w_tw as f32 / 20.0),
-                    ],
-                )
-            })
-            .collect();
-        let bucket_id = bp.add(doc_comp, ty::TABLE_HEADER_BUCKET, &entries)?;
-        store_fields.push(reference(table::STORE_COL_HEADERS, bucket_id));
-    }
+    append_table_header_bucket(bp, doc_comp, validated_widths.as_deref(), &mut store_fields)?;
     store_fields.push(msg(table::STORE_TILES, tile_entries));
-
-    if !string_entries.is_empty() {
-        let str_list_id = write_data_list(bp, doc_comp, 1, next_string_key, string_entries)?;
-        store_fields.push(reference(table::STORE_STRING_LIST, str_list_id));
-    }
-    if !style_entries.is_empty() {
-        let style_list_id = write_data_list(
-            bp,
-            doc_comp,
-            table::LIST_KIND_STYLE,
-            next_style_key,
-            style_entries,
-        )?;
-        store_fields.push(reference(table::STORE_STYLE_LIST, style_list_id));
-    }
-
-    let merges = tbl.validated_merges();
-    if !merges.is_empty() {
-        let mut merge_fields = Vec::with_capacity(merges.len());
-        for m in merges {
-            if m.row <= 0xFFFF && m.col <= 0xFFFF && m.row_span <= 0xFFFF && m.col_span <= 0xFFFF {
-                let origin = (u64::from(m.row) << 16) | u64::from(m.col);
-                let size = (u64::from(m.row_span) << 16) | u64::from(m.col_span);
-                merge_fields.push(msg(
-                    table::MERGE_RANGES,
-                    vec![
-                        varint(table::RANGE_ORIGIN, origin),
-                        varint(table::RANGE_SIZE, size),
-                    ],
-                ));
-            }
-        }
-        if !merge_fields.is_empty() {
-            let merge_map_id = bp.add(doc_comp, TYPE_MERGE_REGION_MAP, &merge_fields)?;
-            store_fields.push(reference(table::STORE_MERGE_REGION_MAP, merge_map_id));
-        }
-    }
+    append_table_list_tables(
+        bp,
+        doc_comp,
+        &mut store_fields,
+        next_string_key,
+        string_entries,
+        next_style_key,
+        style_entries,
+    )?;
+    append_table_merges(bp, doc_comp, tbl, &mut store_fields)?;
 
     if !rich_entries.is_empty() {
         let rt_list_id = write_data_list(bp, doc_comp, 9, next_rich_key, rich_entries)?;

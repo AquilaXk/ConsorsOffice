@@ -154,6 +154,47 @@ fn sheet_area_pages(
     cells: &HashMap<(u32, u32), &str>,
     unset: bool,
 ) -> Result<(), ConsorsOfficeError> {
+    let layout = sheet_area_layout(entries.len(), area, page, styling, shown, cells, unset)?;
+    for cg in &layout.col_groups {
+        let cols = lines_of(*cg, layout.title_cols);
+        for rg in &layout.row_groups {
+            let rows = lines_of(*rg, layout.title_rows);
+            render_sheet_area_page(
+                entries, area, page, sheet_name, sheets, cell_index, styling, shown, cells, &cols,
+                &rows, &layout,
+            );
+        }
+    }
+    Ok(())
+}
+
+struct SheetAreaLayout {
+    paper_w: f64,
+    paper_h: f64,
+    m_left: f64,
+    m_top: f64,
+    box_w: f64,
+    box_h: f64,
+    col_sizes: Vec<f64>,
+    row_sizes: Vec<f64>,
+    head_w: f64,
+    head_h: f64,
+    scale: f64,
+    title_rows: Option<(usize, usize)>,
+    title_cols: Option<(usize, usize)>,
+    col_groups: Vec<(usize, usize, bool)>,
+    row_groups: Vec<(usize, usize, bool)>,
+}
+
+fn sheet_area_layout(
+    entries_len: usize,
+    area: Area,
+    page: &SheetPage,
+    styling: Option<&SheetStyling>,
+    shown: Option<&SheetShown>,
+    cells: &HashMap<(u32, u32), &str>,
+    unset: bool,
+) -> Result<SheetAreaLayout, ConsorsOfficeError> {
     let (pw, ph) = page.paper_mm();
     let (paper_w, paper_h) = if page.landscape { (ph, pw) } else { (pw, ph) };
     let (paper_w, paper_h) = (paper_w * PT_PER_MM, paper_h * PT_PER_MM);
@@ -261,7 +302,7 @@ fn sheet_area_pages(
     let Some(total_pages) = col_groups
         .len()
         .checked_mul(row_groups.len())
-        .and_then(|n| entries.len().checked_add(n))
+        .and_then(|n| entries_len.checked_add(n))
     else {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "인쇄 범위가 너무 커서 PDF로 저장할 수 없습니다.".to_string(),
@@ -272,227 +313,318 @@ fn sheet_area_pages(
             "인쇄 범위가 너무 커서 PDF로 저장할 수 없습니다.".to_string(),
         ));
     }
-    for cg in &col_groups {
-        let cols = lines_of(*cg, title_cols);
-        for rg in &row_groups {
-            let rows = lines_of(*rg, title_rows);
-            let content_w = (cols.iter().map(|&i| col_sizes[i]).sum::<f64>() + head_w) * scale;
-            let content_h = (rows.iter().map(|&i| row_sizes[i]).sum::<f64>() + head_h) * scale;
-            let x0 = m_left
-                + if page.center_horizontal {
-                    (box_w - content_w) / 2.0
-                } else {
-                    0.0
-                };
-            let y_top = paper_h
-                - m_top
-                - if page.center_vertical {
-                    (box_h - content_h) / 2.0
-                } else {
-                    0.0
-                };
-            let mut canvas = Canvas::new(paper_w, paper_h);
-            let font = SHEET_FONT_PT * scale;
-            let pad = CELL_PAD_PT * scale;
-            let mut y = y_top;
-            // The edges the cells share are drawn once: one line per row edge and per column edge, across the whole page.
-            let mut xs = vec![x0];
-            let mut ys = vec![y_top];
-            let mut xs_done = false;
-            if head_w > 0.0 {
-                xs.push(x0 + head_w * scale);
+    Ok(SheetAreaLayout {
+        paper_w,
+        paper_h,
+        m_left,
+        m_top,
+        box_w,
+        box_h,
+        col_sizes,
+        row_sizes,
+        head_w,
+        head_h,
+        scale,
+        title_rows,
+        title_cols,
+        col_groups,
+        row_groups,
+    })
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "explicit PDF page layout parameters"
+)]
+fn render_sheet_area_page(
+    entries: &mut Vec<PdfLaidPage>,
+    area: Area,
+    page: &SheetPage,
+    sheet_name: &str,
+    sheets: &[crate::OdsUnpacked],
+    cell_index: &crate::sheet_styling::sheet_chart::SheetCellIndex<'_>,
+    styling: Option<&SheetStyling>,
+    shown: Option<&SheetShown>,
+    cells: &HashMap<(u32, u32), &str>,
+    cols: &[usize],
+    rows: &[usize],
+    layout: &SheetAreaLayout,
+) {
+    let SheetAreaLayout {
+        paper_w,
+        paper_h,
+        m_left,
+        m_top,
+        box_w,
+        box_h,
+        col_sizes,
+        row_sizes,
+        head_w,
+        head_h,
+        scale,
+        ..
+    } = layout;
+    let (paper_w, paper_h, m_left, m_top, box_w, box_h, head_w, head_h, scale) = (
+        *paper_w, *paper_h, *m_left, *m_top, *box_w, *box_h, *head_w, *head_h, *scale,
+    );
+    let content_w = (cols.iter().map(|&i| col_sizes[i]).sum::<f64>() + head_w) * scale;
+    let content_h = (rows.iter().map(|&i| row_sizes[i]).sum::<f64>() + head_h) * scale;
+    let x0 = m_left
+        + if page.center_horizontal {
+            (box_w - content_w) / 2.0
+        } else {
+            0.0
+        };
+    let y_top = paper_h
+        - m_top
+        - if page.center_vertical {
+            (box_h - content_h) / 2.0
+        } else {
+            0.0
+        };
+    let mut canvas = Canvas::new(paper_w, paper_h);
+    let font = SHEET_FONT_PT * scale;
+    let pad = CELL_PAD_PT * scale;
+    let mut y = y_top;
+    // The edges the cells share are drawn once: one line per row edge and per column edge, across the whole page.
+    let mut xs = vec![x0];
+    let mut ys = vec![y_top];
+    let mut xs_done = false;
+    if head_w > 0.0 {
+        xs.push(x0 + head_w * scale);
+    }
+    if head_h > 0.0 {
+        let h = head_h * scale;
+        let mut x = x0 + head_w * scale;
+        for &i in cols {
+            let w = col_sizes[i] * scale;
+            if w <= 0.0 {
+                continue;
             }
-            if head_h > 0.0 {
-                let h = head_h * scale;
-                let mut x = x0 + head_w * scale;
-                for &i in &cols {
-                    let w = col_sizes[i] * scale;
-                    if w <= 0.0 {
-                        continue;
-                    }
-                    let name = crate::rtf_xml_helpers::format_col_letters(area.c1 + i as u32);
-                    canvas.text(
-                        x + (w - width_pt(&name, font)) / 2.0,
-                        y - h + (h - font) / 2.0 + scale,
-                        font,
-                        &name,
-                    );
-                    x += w;
-                }
-                y -= h;
-                ys.push(y);
+            let name = crate::rtf_xml_helpers::format_col_letters(area.c1 + i as u32);
+            canvas.text(
+                x + (w - width_pt(&name, font)) / 2.0,
+                y - h + (h - font) / 2.0 + scale,
+                font,
+                &name,
+            );
+            x += w;
+        }
+        y -= h;
+        ys.push(y);
+    }
+    // What the conditional formats paint goes under the text (their boxes) or over the grid lines (their edges).
+    let mut rule_layer = RuleLayer::new(scale);
+    let layer_at = canvas.mark();
+    let mut page_cols: Vec<u32> = Vec::with_capacity(cols.len());
+    let mut page_rows: Vec<u32> = Vec::with_capacity(rows.len());
+    for &i in rows {
+        let h = row_sizes[i] * scale;
+        if h <= 0.0 {
+            continue;
+        }
+        let r = area.r1 + i as u32;
+        page_rows.push(r);
+        let mut x = x0;
+        if head_w > 0.0 {
+            let label = (r + 1).to_string();
+            canvas.text(
+                x + (head_w * scale - width_pt(&label, font)) / 2.0,
+                y - h + (h - font) / 2.0 + scale,
+                font,
+                &label,
+            );
+            x += head_w * scale;
+        }
+        for &k in cols {
+            let w = col_sizes[k] * scale;
+            if w <= 0.0 {
+                continue;
             }
-            // What the conditional formats paint goes under the text (their boxes) or over the grid lines (their edges).
-            let mut rule_layer = RuleLayer::new(scale);
-            let layer_at = canvas.mark();
-            let mut page_cols: Vec<u32> = Vec::with_capacity(cols.len());
-            let mut page_rows: Vec<u32> = Vec::with_capacity(rows.len());
-            for &i in &rows {
-                let h = row_sizes[i] * scale;
-                if h <= 0.0 {
-                    continue;
-                }
-                let r = area.r1 + i as u32;
-                page_rows.push(r);
-                let mut x = x0;
-                if head_w > 0.0 {
-                    let label = (r + 1).to_string();
-                    canvas.text(
-                        x + (head_w * scale - width_pt(&label, font)) / 2.0,
-                        y - h + (h - font) / 2.0 + scale,
-                        font,
-                        &label,
-                    );
-                    x += head_w * scale;
-                }
-                for &k in &cols {
-                    let w = col_sizes[k] * scale;
-                    if w <= 0.0 {
-                        continue;
-                    }
-                    let c = area.c1 + k as u32;
-                    if !xs_done {
-                        page_cols.push(c);
-                    }
-                    let at = (r, c);
-                    let look = styling.and_then(|s| s.cells.get(&at));
-                    let how_opt = shown.and_then(|m| m.get(&at)).copied();
-                    let rule = how_opt.and_then(|cell| cell.rule);
-                    let fill = rule
-                        .and_then(|rule| rule.bg)
-                        .or_else(|| look.and_then(|style| style.fill));
-                    let cell_box = (x, y - h, w, h);
-                    match (rule, fill) {
-                        (Some(_), Some(rgb)) => rule_layer.fill(cell_box, rgb),
-                        (None, Some(rgb)) => canvas.fill_rect(x, y - h, w, h, rgb),
-                        _ => {}
-                    }
-                    let (icon_key, hidden) = pdf_sheet_rules::effective_rule_icon(rule);
-                    if let Some(rule) = rule {
-                        if let Some(bar) = rule.bar {
-                            rule_layer.bar(cell_box, bar, fill);
-                        }
-                        rule_layer.edges(cell_box, rule.border);
-                    }
-                    let icon_inset = if let Some(key) = icon_key {
-                        if let Some(slot) = pdf_sheet_icons::icon_slot(cell_box, scale, hidden) {
-                            rule_layer.icon(slot, key);
-                            slot.text_inset
-                        } else {
-                            0.0
-                        }
-                    } else {
-                        0.0
-                    };
-                    if let Some(text) = cells.get(&at).filter(|_| !hidden) {
-                        let how = how_opt.unwrap_or_default();
-                        let cell_font = pdf_sheet_rules::cell_font_pt(look, font, scale);
-                        let right_aligned = match how_opt {
-                            Some(cell) => cell.numeric,
-                            None => plain_cell_numeric(styling, at, text),
-                        };
-                        let h_align = look.map_or(HAlign::General, |style| style.h_align);
-                        let color = how
-                            .color
-                            .or_else(|| rule.and_then(|rule| rule.fg))
-                            .or_else(|| look.and_then(|style| style.font_color))
-                            .or_else(|| auto_text_color(fill));
-                        let flags = look.map_or(0, crate::CellStyle::flags)
-                            | rule.map_or(0, |rule| rule.flags);
-                        if look.is_some_and(|style| style.wrap) {
-                            let v_align = look.map_or(VAlign::Bottom, |style| style.v_align);
-                            let icon_inset_unscaled = if icon_inset > 0.0 {
-                                icon_key
-                                    .and_then(|_| {
-                                        pdf_sheet_icons::icon_slot(
-                                            (
-                                                0.0,
-                                                0.0,
-                                                col_sizes[k],
-                                                row_sizes[i].max(22.0 * PDF_PT_PER_PX),
-                                            ),
-                                            1.0,
-                                            false,
-                                        )
-                                    })
-                                    .map_or(0.0, |slot| slot.text_inset)
-                            } else {
-                                0.0
-                            };
-                            let wrap_room =
-                                (col_sizes[k] - 2.0 * CELL_PAD_PT - icon_inset_unscaled).max(0.0);
-                            let wrap_font = pdf_sheet_rules::cell_font_pt(look, SHEET_FONT_PT, 1.0);
-                            wrap::draw_wrapped_cell(
-                                &mut canvas,
-                                cell_box,
-                                (pad, icon_inset, scale),
-                                cell_font,
-                                (wrap_room, wrap_font),
-                                text,
-                                (h_align, v_align, right_aligned),
-                                (color, flags),
-                            );
-                        } else {
-                            let room = (w - 2.0 * pad - icon_inset).max(0.0);
-                            let filled = filled_text(text, how.fill, cell_font, room);
-                            let (drawn, tw) = fit_text_with_width(&filled, cell_font, room);
-                            let tx =
-                                wrap::cell_tx(x, w, pad, icon_inset, tw, h_align, right_aligned);
-                            let ty = y - h + (h - cell_font) / 2.0 + scale;
-                            pdf_sheet_rules::draw_cell_text(
-                                &mut canvas,
-                                cell_box,
-                                (tx, ty),
-                                cell_font,
-                                drawn,
-                                tw,
-                                (color, flags),
-                            );
-                        }
-                    }
-                    x += w;
-                    if !xs_done {
-                        xs.push(x);
-                    }
-                }
-                xs_done = true;
-                y -= h;
-                ys.push(y);
+            let c = area.c1 + k as u32;
+            if !xs_done {
+                page_cols.push(c);
             }
-            canvas.grid(&xs, &ys, page.grid_lines, page.headings);
-            let RuleOps {
-                under,
-                over,
-                gradients,
-                icons,
-            } = rule_layer.into_ops();
-            canvas.insert_ops(layer_at, under, gradients, icons);
-            for op in over {
-                canvas.push_raw_op(op);
+            let at = (r, c);
+            let look = styling.and_then(|s| s.cells.get(&at));
+            let how_opt = shown.and_then(|m| m.get(&at)).copied();
+            let text = cells.get(&at).copied();
+            draw_sheet_cell(
+                &mut canvas,
+                &mut rule_layer,
+                x,
+                y,
+                w,
+                h,
+                k,
+                i,
+                at,
+                look,
+                how_opt,
+                text,
+                col_sizes,
+                row_sizes,
+                pad,
+                scale,
+                font,
+                styling,
+            );
+            x += w;
+            if !xs_done {
+                xs.push(x);
             }
-            let xobjects = if let Some(st) = styling {
-                crate::pdf_sheet_media::render_sheet_overlays(
-                    &mut canvas,
-                    sheet_name,
-                    sheets,
-                    cell_index,
-                    st,
-                    &page_cols,
-                    &page_rows,
-                    &xs,
-                    &ys,
-                    (area.r1, &row_sizes),
-                    head_w,
-                    head_h,
-                    scale,
-                )
+        }
+        xs_done = true;
+        y -= h;
+        ys.push(y);
+    }
+    canvas.grid(&xs, &ys, page.grid_lines, page.headings);
+    let RuleOps {
+        under,
+        over,
+        gradients,
+        icons,
+    } = rule_layer.into_ops();
+    canvas.insert_ops(layer_at, under, gradients, icons);
+    for op in over {
+        canvas.push_raw_op(op);
+    }
+    let xobjects = if let Some(st) = styling {
+        crate::pdf_sheet_media::render_sheet_overlays(
+            &mut canvas,
+            sheet_name,
+            sheets,
+            cell_index,
+            st,
+            &page_cols,
+            &page_rows,
+            &xs,
+            &ys,
+            (area.r1, row_sizes),
+            head_w,
+            head_h,
+            scale,
+        )
+    } else {
+        Vec::new()
+    };
+    let mut laid = canvas.into_laid(0);
+    laid.xobjects = xobjects;
+    entries.push(laid);
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "explicit PDF cell layout parameters"
+)]
+fn draw_sheet_cell(
+    canvas: &mut Canvas,
+    rule_layer: &mut RuleLayer,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    k: usize,
+    i: usize,
+    at: (u32, u32),
+    look: Option<&crate::CellStyle>,
+    how_opt: Option<pdf_sheet_rules::CellShown>,
+    text: Option<&str>,
+    col_sizes: &[f64],
+    row_sizes: &[f64],
+    pad: f64,
+    scale: f64,
+    font: f64,
+    styling: Option<&SheetStyling>,
+) {
+    let rule = how_opt.and_then(|cell| cell.rule);
+    let fill = rule
+        .and_then(|rule| rule.bg)
+        .or_else(|| look.and_then(|style| style.fill));
+    let cell_box = (x, y - h, w, h);
+    match (rule, fill) {
+        (Some(_), Some(rgb)) => rule_layer.fill(cell_box, rgb),
+        (None, Some(rgb)) => canvas.fill_rect(x, y - h, w, h, rgb),
+        _ => {}
+    }
+    let (icon_key, hidden) = pdf_sheet_rules::effective_rule_icon(rule);
+    if let Some(rule) = rule {
+        if let Some(bar) = rule.bar {
+            rule_layer.bar(cell_box, bar, fill);
+        }
+        rule_layer.edges(cell_box, rule.border);
+    }
+    let icon_inset = if let Some(key) = icon_key {
+        if let Some(slot) = pdf_sheet_icons::icon_slot(cell_box, scale, hidden) {
+            rule_layer.icon(slot, key);
+            slot.text_inset
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    if let Some(text) = text.filter(|_| !hidden) {
+        let how = how_opt.unwrap_or_default();
+        let cell_font = pdf_sheet_rules::cell_font_pt(look, font, scale);
+        let right_aligned = match how_opt {
+            Some(cell) => cell.numeric,
+            None => plain_cell_numeric(styling, at, text),
+        };
+        let h_align = look.map_or(HAlign::General, |style| style.h_align);
+        let color = how
+            .color
+            .or_else(|| rule.and_then(|rule| rule.fg))
+            .or_else(|| look.and_then(|style| style.font_color))
+            .or_else(|| auto_text_color(fill));
+        let flags = look.map_or(0, crate::CellStyle::flags) | rule.map_or(0, |rule| rule.flags);
+        if look.is_some_and(|style| style.wrap) {
+            let v_align = look.map_or(VAlign::Bottom, |style| style.v_align);
+            let icon_inset_unscaled = if icon_inset > 0.0 {
+                icon_key
+                    .and_then(|_| {
+                        pdf_sheet_icons::icon_slot(
+                            (
+                                0.0,
+                                0.0,
+                                col_sizes[k],
+                                row_sizes[i].max(22.0 * PDF_PT_PER_PX),
+                            ),
+                            1.0,
+                            false,
+                        )
+                    })
+                    .map_or(0.0, |slot| slot.text_inset)
             } else {
-                Vec::new()
+                0.0
             };
-            let mut laid = canvas.into_laid(0);
-            laid.xobjects = xobjects;
-            entries.push(laid);
+            let wrap_room = (col_sizes[k] - 2.0 * CELL_PAD_PT - icon_inset_unscaled).max(0.0);
+            let wrap_font = pdf_sheet_rules::cell_font_pt(look, SHEET_FONT_PT, 1.0);
+            wrap::draw_wrapped_cell(
+                canvas,
+                cell_box,
+                (pad, icon_inset, scale),
+                cell_font,
+                (wrap_room, wrap_font),
+                text,
+                (h_align, v_align, right_aligned),
+                (color, flags),
+            );
+        } else {
+            let room = (w - 2.0 * pad - icon_inset).max(0.0);
+            let filled = filled_text(text, how.fill, cell_font, room);
+            let (drawn, tw) = fit_text_with_width(&filled, cell_font, room);
+            let tx = wrap::cell_tx(x, w, pad, icon_inset, tw, h_align, right_aligned);
+            let ty = y - h + (h - cell_font) / 2.0 + scale;
+            pdf_sheet_rules::draw_cell_text(
+                canvas,
+                cell_box,
+                (tx, ty),
+                cell_font,
+                drawn,
+                tw,
+                (color, flags),
+            );
         }
     }
-    Ok(())
 }

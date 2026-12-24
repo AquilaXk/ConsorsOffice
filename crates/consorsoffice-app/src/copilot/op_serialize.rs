@@ -288,6 +288,40 @@ fn write_doc_table_json(out: &mut String, op: &super::op_types::DocTableOperatio
 
 pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
     match op {
+        CopilotOperation::SheetWrite { .. }
+        | CopilotOperation::SheetFormat { .. }
+        | CopilotOperation::SheetSortFilter { .. } => write_sheet_cells_operation_json(out, op),
+        CopilotOperation::SheetChart { .. }
+        | CopilotOperation::SheetTable { .. }
+        | CopilotOperation::SheetPivot { .. }
+        | CopilotOperation::SheetCondFormat { .. }
+        | CopilotOperation::SheetStructure { .. }
+        | CopilotOperation::SheetNote { .. } => write_sheet_layout_operation_json(out, op),
+        CopilotOperation::DocAppend { .. }
+        | CopilotOperation::DocReplaceParagraphs { .. }
+        | CopilotOperation::DocReplaceSpan { .. }
+        | CopilotOperation::DocReplaceRange { .. }
+        | CopilotOperation::DocFormatSpan { .. }
+        | CopilotOperation::DocFormatParagraph { .. }
+        | CopilotOperation::DocTable(_)
+        | CopilotOperation::DocScrubPii => write_doc_operation_json(out, op),
+        CopilotOperation::SlideAdd { .. }
+        | CopilotOperation::SlideUpdate { .. }
+        | CopilotOperation::SlideAddElement { .. } => write_slide_operation_json(out, op),
+        CopilotOperation::BaseAddField { .. }
+        | CopilotOperation::BaseAddRecords { .. }
+        | CopilotOperation::BaseUpdateRecords { .. }
+        | CopilotOperation::BaseSetView { .. } => write_base_operation_json(out, op),
+        CopilotOperation::BoardAddGraph { .. } => write_board_operation_json(out, op),
+        CopilotOperation::PdfMarkup { .. }
+        | CopilotOperation::PdfStamp { .. }
+        | CopilotOperation::PdfWatermark { .. }
+        | CopilotOperation::PdfRotate { .. } => write_pdf_operation_json(out, op),
+    }
+}
+
+fn write_sheet_cells_operation_json(out: &mut String, op: &CopilotOperation) {
+    match op {
         CopilotOperation::SheetWrite {
             sheet,
             range,
@@ -354,6 +388,38 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
             }
             out.push('}');
         }
+        CopilotOperation::SheetSortFilter {
+            sheet,
+            action,
+            range,
+            col_offset,
+            ascending,
+            query,
+        } => {
+            out.push_str("{\"kind\":\"sheet.sort_filter\",\"sheet\":");
+            push_json_str(out, sheet);
+            out.push_str(",\"action\":");
+            push_json_str(out, action);
+            out.push_str(",\"range\":");
+            push_json_str(out, range);
+            if let Some(co) = col_offset {
+                let _ = write!(out, ",\"colOffset\":{co}");
+            }
+            if let Some(asc) = ascending {
+                let _ = write!(out, ",\"ascending\":{asc}");
+            }
+            if let Some(q) = query {
+                out.push_str(",\"query\":");
+                push_json_str(out, q);
+            }
+            out.push('}');
+        }
+        _ => {}
+    }
+}
+
+fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
+    match op {
         CopilotOperation::SheetChart {
             sheet,
             chart_type,
@@ -481,32 +547,6 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
             }
             out.push('}');
         }
-        CopilotOperation::SheetSortFilter {
-            sheet,
-            action,
-            range,
-            col_offset,
-            ascending,
-            query,
-        } => {
-            out.push_str("{\"kind\":\"sheet.sort_filter\",\"sheet\":");
-            push_json_str(out, sheet);
-            out.push_str(",\"action\":");
-            push_json_str(out, action);
-            out.push_str(",\"range\":");
-            push_json_str(out, range);
-            if let Some(co) = col_offset {
-                let _ = write!(out, ",\"colOffset\":{co}");
-            }
-            if let Some(asc) = ascending {
-                let _ = write!(out, ",\"ascending\":{asc}");
-            }
-            if let Some(q) = query {
-                out.push_str(",\"query\":");
-                push_json_str(out, q);
-            }
-            out.push('}');
-        }
         CopilotOperation::SheetStructure {
             sheet,
             action,
@@ -533,6 +573,12 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
             push_json_str(out, text);
             out.push('}');
         }
+        _ => {}
+    }
+}
+
+fn write_doc_operation_json(out: &mut String, op: &CopilotOperation) {
+    match op {
         CopilotOperation::DocAppend { blocks } => {
             out.push_str("{\"kind\":\"doc.append\",\"blocks\":");
             write_doc_blocks(out, blocks);
@@ -618,6 +664,12 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         CopilotOperation::DocScrubPii => {
             out.push_str("{\"kind\":\"doc.scrub_pii\"}");
         }
+        _ => {}
+    }
+}
+
+fn write_slide_operation_json(out: &mut String, op: &CopilotOperation) {
+    match op {
         CopilotOperation::SlideAdd {
             title,
             bullets,
@@ -709,6 +761,12 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
             write_slide_element(out, element);
             out.push('}');
         }
+        _ => {}
+    }
+}
+
+fn write_base_operation_json(out: &mut String, op: &CopilotOperation) {
+    match op {
         CopilotOperation::BaseAddField {
             name,
             field_type,
@@ -786,53 +844,63 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
             }
             out.push('}');
         }
-        CopilotOperation::BoardAddGraph {
-            direction,
-            nodes,
-            edges,
-        } => {
-            out.push_str("{\"kind\":\"board.add_graph\",\"direction\":");
-            push_json_str(out, direction);
-            out.push_str(",\"nodes\":[");
-            for (idx, n) in nodes.iter().enumerate() {
-                if idx > 0 {
-                    out.push(',');
-                }
-                out.push_str("{\"id\":");
-                push_json_str(out, &n.id);
-                out.push_str(",\"kind\":");
-                push_json_str(out, &n.kind);
-                if let Some(sh) = &n.shape {
-                    out.push_str(",\"shape\":");
-                    push_json_str(out, sh);
-                }
-                out.push_str(",\"text\":");
-                push_json_str(out, &n.text);
-                if let Some(f) = &n.fill {
-                    out.push_str(",\"fill\":");
-                    push_json_str(out, f);
-                }
-                out.push('}');
+        _ => {}
+    }
+}
+
+fn write_board_operation_json(out: &mut String, op: &CopilotOperation) {
+    if let CopilotOperation::BoardAddGraph {
+        direction,
+        nodes,
+        edges,
+    } = op
+    {
+        out.push_str("{\"kind\":\"board.add_graph\",\"direction\":");
+        push_json_str(out, direction);
+        out.push_str(",\"nodes\":[");
+        for (idx, n) in nodes.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
             }
-            out.push_str("],\"edges\":[");
-            for (idx, e) in edges.iter().enumerate() {
-                if idx > 0 {
-                    out.push(',');
-                }
-                out.push_str("{\"from\":");
-                push_json_str(out, &e.from_id);
-                out.push_str(",\"to\":");
-                push_json_str(out, &e.to_id);
-                if let Some(lbl) = &e.label {
-                    out.push_str(",\"label\":");
-                    push_json_str(out, lbl);
-                }
-                out.push_str(",\"style\":");
-                push_json_str(out, &e.style);
-                out.push('}');
+            out.push_str("{\"id\":");
+            push_json_str(out, &n.id);
+            out.push_str(",\"kind\":");
+            push_json_str(out, &n.kind);
+            if let Some(sh) = &n.shape {
+                out.push_str(",\"shape\":");
+                push_json_str(out, sh);
             }
-            out.push_str("]}");
+            out.push_str(",\"text\":");
+            push_json_str(out, &n.text);
+            if let Some(f) = &n.fill {
+                out.push_str(",\"fill\":");
+                push_json_str(out, f);
+            }
+            out.push('}');
         }
+        out.push_str("],\"edges\":[");
+        for (idx, e) in edges.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"from\":");
+            push_json_str(out, &e.from_id);
+            out.push_str(",\"to\":");
+            push_json_str(out, &e.to_id);
+            if let Some(lbl) = &e.label {
+                out.push_str(",\"label\":");
+                push_json_str(out, lbl);
+            }
+            out.push_str(",\"style\":");
+            push_json_str(out, &e.style);
+            out.push('}');
+        }
+        out.push_str("]}");
+    }
+}
+
+fn write_pdf_operation_json(out: &mut String, op: &CopilotOperation) {
+    match op {
         CopilotOperation::PdfMarkup { text, style, color } => {
             out.push_str("{\"kind\":\"pdf.markup\",\"text\":");
             push_json_str(out, text);
@@ -859,6 +927,7 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         CopilotOperation::PdfRotate { degrees } => {
             let _ = write!(out, "{{\"kind\":\"pdf.rotate\",\"degrees\":{degrees}}}");
         }
+        _ => {}
     }
 }
 

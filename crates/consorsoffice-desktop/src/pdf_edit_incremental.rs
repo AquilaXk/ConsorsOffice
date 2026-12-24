@@ -108,20 +108,10 @@ pub(crate) fn try_incremental_build(
         }
     };
 
-    let mut page_ids = Vec::with_capacity(page_count);
-    for src_page in orig_pages.iter() {
-        let Some(id) = src_page.raw().obj_id() else {
-            return Ok(IncrementalOutcome::Fallback(
-                "원본 쪽 객체 식별자가 없어 새 PDF로 다시 저장했습니다.".to_string(),
-            ));
-        };
-        if id.obj_number == 0 || id.obj_number as usize >= MAX_OBJECTS {
-            return Ok(IncrementalOutcome::Fallback(
-                "원본 쪽 객체 번호가 허용 범위를 벗어나 새 PDF로 다시 저장했습니다.".to_string(),
-            ));
-        }
-        page_ids.push(id);
-    }
+    let page_ids = match collect_incremental_page_ids(orig_pages) {
+        Ok(ids) => ids,
+        Err(outcome) => return Ok(outcome),
+    };
 
     let mut budget = Budget::default();
     let mut writer = IncWriter::new(orig, meta)?;
@@ -142,23 +132,20 @@ pub(crate) fn try_incremental_build(
     let dangerous = inspect_dangerous(&pdf, &catalog_dict, &dest_map)?;
     let is_signed = doc_info.sigs.is_signed();
 
-    if !is_signed {
-        apply_unsigned_catalog_sanitization(
-            &pdf,
-            &catalog_dict,
-            &mut catalog_val,
-            &mut catalog_dirty,
-            &dangerous,
-            &dest_map,
-            &page_ids,
-            &mut page_dirty,
-            &mut modified_objs,
-            &mut budget,
-            &mut warnings,
-        )?;
-    } else if dangerous.any() {
-        warnings.push(MSG_SIGNED_DANGEROUS_KEPT.to_string());
-    }
+    apply_initial_catalog_sanitization(
+        &pdf,
+        &catalog_dict,
+        &mut catalog_val,
+        &mut catalog_dirty,
+        &dangerous,
+        &dest_map,
+        &page_ids,
+        &mut page_dirty,
+        &mut modified_objs,
+        &mut budget,
+        &mut warnings,
+        is_signed,
+    )?;
 
     let mut total_annots = 0usize;
     let mut added_markups = 0usize;
@@ -166,10 +153,318 @@ pub(crate) fn try_incremental_build(
     let mut inline_annot_patches: Vec<HashMap<usize, IncVal>> = vec![HashMap::new(); page_count];
     let mut page_geoms = Vec::with_capacity(page_count);
     let mut overlay_forms: HashMap<(u32, u32, bool), ObjectIdentifier> = HashMap::new();
+    let wrote_visual_edit = process_incremental_pages(
+        &pdf,
+        orig_pages,
+        pages,
+        &page_ids,
+        overlay,
+        make_overlay,
+        &mut writer,
+        deadline,
+        &mut budget,
+        &mut modified_objs,
+        &mut page_dirty,
+        &mut pending_annots,
+        &mut page_geoms,
+        &mut overlay_forms,
+        &mut total_annots,
+        &mut added_markups,
+    )?;
+
+    run_incremental_edit_pipeline(
+        &pdf,
+        orig_pages,
+        &page_ids,
+        &page_geoms,
+        overlay,
+        &doc_info,
+        make_overlay,
+        deadline,
+        &catalog_dict,
+        &mut catalog_val,
+        &mut catalog_dirty,
+        &dangerous,
+        &dest_map,
+        is_signed,
+        wrote_visual_edit,
+        &mut total_annots,
+        &mut pending_annots,
+        &mut inline_annot_patches,
+        &mut page_dirty,
+        &mut modified_objs,
+        &mut writer,
+        &mut budget,
+        &mut warnings,
+    )?;
+
+    finish_incremental_output(
+        writer,
+        catalog_id,
+        catalog_dirty,
+        &catalog_val,
+        &modified_objs,
+        orig.as_slice(),
+        page_count,
+        &doc_info,
+        warnings,
+    )
+}
+
+fn collect_incremental_page_ids(
+    orig_pages: &[Page<'_>],
+) -> Result<Vec<ObjectIdentifier>, IncrementalOutcome> {
+    let mut page_ids = Vec::with_capacity(orig_pages.len());
+    for src_page in orig_pages.iter() {
+        let Some(id) = src_page.raw().obj_id() else {
+            return Err(IncrementalOutcome::Fallback(
+                "원본 쪽 객체 식별자가 없어 새 PDF로 다시 저장했습니다.".to_string(),
+            ));
+        };
+        if id.obj_number == 0 || id.obj_number as usize >= MAX_OBJECTS {
+            return Err(IncrementalOutcome::Fallback(
+                "원본 쪽 객체 번호가 허용 범위를 벗어나 새 PDF로 다시 저장했습니다.".to_string(),
+            ));
+        }
+        page_ids.push(id);
+    }
+    Ok(page_ids)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "incremental PDF writer takes source, edits, and object tables explicitly"
+)]
+fn apply_initial_catalog_sanitization(
+    pdf: &ReadPdf,
+    catalog_dict: &Dict<'_>,
+    catalog_val: &mut IncVal,
+    catalog_dirty: &mut bool,
+    dangerous: &crate::pdf_edit_incremental_sanitize::DangerousEntries,
+    dest_map: &PageDestMap,
+    page_ids: &[ObjectIdentifier],
+    page_dirty: &mut [bool],
+    modified_objs: &mut BTreeMap<ObjectIdentifier, IncVal>,
+    budget: &mut Budget,
+    warnings: &mut Warnings,
+    is_signed: bool,
+) -> Result<(), String> {
+    if !is_signed {
+        apply_unsigned_catalog_sanitization(
+            pdf,
+            catalog_dict,
+            catalog_val,
+            catalog_dirty,
+            dangerous,
+            dest_map,
+            page_ids,
+            page_dirty,
+            modified_objs,
+            budget,
+            warnings,
+        )?;
+    } else if dangerous.any() {
+        warnings.push(MSG_SIGNED_DANGEROUS_KEPT.to_string());
+    }
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "incremental PDF writer takes source, edits, and object tables explicitly"
+)]
+fn maybe_update_catalog_acroform(
+    pdf: &ReadPdf,
+    catalog_dict: &Dict<'_>,
+    catalog_val: &mut IncVal,
+    catalog_dirty: &mut bool,
+    form_res: &crate::pdf_edit_incremental_forms::FormUpdateResult,
+    is_signed: bool,
+    modified_objs: &mut BTreeMap<ObjectIdentifier, IncVal>,
+    writer: &mut IncWriter,
+    budget: &mut Budget,
+) -> Result<(), String> {
+    if !form_res.added_fields.is_empty() || (!is_signed && form_res.clear_need_appearances) {
+        update_catalog_acroform(
+            pdf,
+            catalog_dict,
+            catalog_val,
+            catalog_dirty,
+            &form_res.added_fields,
+            !is_signed && form_res.clear_need_appearances,
+            modified_objs,
+            writer,
+            budget,
+        )?;
+    }
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "incremental PDF writer takes source, edits, and object tables explicitly"
+)]
+fn run_incremental_edit_pipeline(
+    pdf: &ReadPdf,
+    orig_pages: &[Page<'_>],
+    page_ids: &[ObjectIdentifier],
+    page_geoms: &[(PageGeom, hayro_syntax::object::Rect)],
+    overlay: &Overlay,
+    doc_info: &TagAndSigInfo,
+    make_overlay: &mut OverlayMaker<'_>,
+    deadline: &Deadline,
+    catalog_dict: &Dict<'_>,
+    catalog_val: &mut IncVal,
+    catalog_dirty: &mut bool,
+    dangerous: &crate::pdf_edit_incremental_sanitize::DangerousEntries,
+    dest_map: &PageDestMap,
+    is_signed: bool,
+    wrote_visual_edit: bool,
+    total_annots: &mut usize,
+    pending_annots: &mut Vec<Vec<ObjectIdentifier>>,
+    inline_annot_patches: &mut Vec<HashMap<usize, IncVal>>,
+    page_dirty: &mut Vec<bool>,
+    modified_objs: &mut BTreeMap<ObjectIdentifier, IncVal>,
+    writer: &mut IncWriter,
+    budget: &mut Budget,
+    warnings: &mut Warnings,
+) -> Result<(), String> {
+    let form_res = apply_incremental_forms(
+        pdf,
+        page_ids,
+        page_geoms,
+        &overlay.form,
+        &overlay.fields,
+        &doc_info.sigs,
+        make_overlay,
+        total_annots,
+        pending_annots,
+        inline_annot_patches,
+        page_dirty,
+        modified_objs,
+        writer,
+        budget,
+        deadline,
+    )?;
+
+    if !is_signed && dangerous.has_unsafe_annot_action {
+        sanitize_page_annots_and_fields(
+            pdf,
+            catalog_dict,
+            catalog_val,
+            catalog_dirty,
+            dest_map,
+            inline_annot_patches,
+            page_dirty,
+            modified_objs,
+            budget,
+        )?;
+    }
+
+    apply_pending_page_annots(
+        pdf,
+        orig_pages,
+        page_ids,
+        page_dirty,
+        pending_annots,
+        inline_annot_patches,
+        modified_objs,
+        budget,
+    )?;
+
+    maybe_update_catalog_acroform(
+        pdf,
+        catalog_dict,
+        catalog_val,
+        catalog_dirty,
+        &form_res,
+        is_signed,
+        modified_objs,
+        writer,
+        budget,
+    )?;
+
+    let wrote_form_edit = form_res.wrote_any;
+    let added_new_fields = !form_res.added_fields.is_empty();
+    push_signed_edit_warning(
+        warnings,
+        doc_info,
+        is_signed,
+        wrote_visual_edit,
+        wrote_form_edit,
+        added_new_fields,
+        form_res.locked_field_modified,
+    );
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "incremental PDF writer takes source, edits, and object tables explicitly"
+)]
+fn finish_incremental_output(
+    mut writer: IncWriter,
+    catalog_id: ObjectIdentifier,
+    catalog_dirty: bool,
+    catalog_val: &IncVal,
+    modified_objs: &BTreeMap<ObjectIdentifier, IncVal>,
+    orig: &[u8],
+    page_count: usize,
+    doc_info: &TagAndSigInfo,
+    warnings: Warnings,
+) -> Result<IncrementalOutcome, String> {
+    for (obj_id, val) in modified_objs {
+        if *obj_id == catalog_id {
+            continue;
+        }
+        writer.write_val(*obj_id, val)?;
+    }
+    if catalog_dirty {
+        writer.write_val(catalog_id, catalog_val)?;
+    }
+
+    let orig_len = writer.orig_len();
+    let out_bytes = writer.finish_update()?;
+    if out_bytes.len() > MAX_OUTPUT_BYTES {
+        return Err(MSG_TOO_BIG.to_string());
+    }
+    if out_bytes.get(..orig_len) != Some(orig) {
+        return Err("증분 저장 결과가 원본 바이트 접두부를 유지하지 못했습니다.".to_string());
+    }
+
+    verify_incremental_output(&out_bytes, page_count, doc_info)?;
+
+    Ok(IncrementalOutcome::Built(Built {
+        bytes: out_bytes,
+        warnings: warnings.into_vec(),
+    }))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "incremental PDF page writer takes source, edits, and object tables explicitly"
+)]
+fn process_incremental_pages(
+    pdf: &ReadPdf,
+    orig_pages: &[Page<'_>],
+    pages: &[PagePlan],
+    page_ids: &[ObjectIdentifier],
+    overlay: &Overlay,
+    make_overlay: &mut OverlayMaker<'_>,
+    writer: &mut IncWriter,
+    deadline: &Deadline,
+    budget: &mut Budget,
+    modified_objs: &mut BTreeMap<ObjectIdentifier, IncVal>,
+    page_dirty: &mut [bool],
+    pending_annots: &mut [Vec<ObjectIdentifier>],
+    page_geoms: &mut Vec<(PageGeom, hayro_syntax::object::Rect)>,
+    overlay_forms: &mut HashMap<(u32, u32, bool), ObjectIdentifier>,
+    total_annots: &mut usize,
+    added_markups: &mut usize,
+) -> Result<bool, String> {
     let interp_cache = overlay.markup.as_ref().map(|_| InterpreterCache::new());
     let mut wrote_visual_edit = false;
-
-    for (idx, (plan, &page_id)) in pages.iter().zip(&page_ids).enumerate() {
+    for (idx, (plan, &page_id)) in pages.iter().zip(page_ids).enumerate() {
         deadline.check()?;
         let src_page = orig_pages.get(idx).ok_or("없는 쪽을 가리킵니다.")?;
         let (width, height) = src_page.base_dimensions();
@@ -191,13 +486,7 @@ pub(crate) fn try_incremental_build(
         ));
 
         if plan.turn % 360 != 0 {
-            let page_val = load_obj_val(
-                &pdf,
-                page_id,
-                src_page.raw(),
-                &mut modified_objs,
-                &mut budget,
-            )?;
+            let page_val = load_obj_val(pdf, page_id, src_page.raw(), modified_objs, budget)?;
             page_val.set(b"Rotate", IncVal::Int(i64::from(new_rot)));
             page_dirty[idx] = true;
             wrote_visual_edit = true;
@@ -225,12 +514,12 @@ pub(crate) fn try_incremental_build(
                     OverlayKind::Watermark
                 };
                 let extracted_id =
-                    append_overlay_xobject(shown, kind, make_overlay, &mut writer, deadline)?;
+                    append_overlay_xobject(shown, kind, make_overlay, writer, deadline)?;
                 overlay_forms.insert(key, extracted_id);
                 extracted_id
             };
             apply_page_overlay(
-                &pdf,
+                pdf,
                 src_page,
                 page_id,
                 new_rot,
@@ -238,15 +527,15 @@ pub(crate) fn try_incremental_build(
                 height,
                 crop,
                 ov_id,
-                &mut modified_objs,
-                &mut writer,
-                &mut budget,
+                modified_objs,
+                writer,
+                budget,
             )?;
             page_dirty[idx] = true;
             wrote_visual_edit = true;
         }
 
-        let mut seen_markups = collect_existing_annots(src_page, &mut total_annots)?;
+        let mut seen_markups = collect_existing_annots(src_page, total_annots)?;
         if let (Some(markup), Some(cache)) = (&overlay.markup, &interp_cache) {
             let mut chunk = Chunk::new();
             let mut next = writer.peek_next_ref()?;
@@ -259,8 +548,8 @@ pub(crate) fn try_incremental_build(
                 (width, height),
                 Ref::new(page_ref_i32),
                 markup,
-                &mut added_markups,
-                &mut total_annots,
+                added_markups,
+                total_annots,
                 &mut seen_markups,
                 false,
             )?;
@@ -274,14 +563,7 @@ pub(crate) fn try_incremental_build(
                         0,
                     );
                     if page_id.gen_number != 0 {
-                        patch_annot_parent_ref(
-                            &mut writer,
-                            &chunk,
-                            &offsets,
-                            obj_id,
-                            page_id,
-                            &mut budget,
-                        )?;
+                        patch_annot_parent_ref(writer, &chunk, &offsets, obj_id, page_id, budget)?;
                     }
                     pending_annots[idx].push(obj_id);
                 }
@@ -290,43 +572,27 @@ pub(crate) fn try_incremental_build(
             }
         }
     }
+    Ok(wrote_visual_edit)
+}
 
-    let form_res = apply_incremental_forms(
-        &pdf,
-        &page_ids,
-        &page_geoms,
-        &overlay.form,
-        &overlay.fields,
-        &doc_info.sigs,
-        make_overlay,
-        &mut total_annots,
-        &mut pending_annots,
-        &mut inline_annot_patches,
-        &mut page_dirty,
-        &mut modified_objs,
-        &mut writer,
-        &mut budget,
-        deadline,
-    )?;
-
-    if !is_signed && dangerous.has_unsafe_annot_action {
-        sanitize_page_annots_and_fields(
-            &pdf,
-            &catalog_dict,
-            &mut catalog_val,
-            &mut catalog_dirty,
-            &dest_map,
-            &mut inline_annot_patches,
-            &mut page_dirty,
-            &mut modified_objs,
-            &mut budget,
-        )?;
-    }
-
+#[expect(
+    clippy::too_many_arguments,
+    reason = "incremental PDF page writer passes PDF object tables explicitly"
+)]
+fn apply_pending_page_annots(
+    pdf: &ReadPdf,
+    orig_pages: &[Page<'_>],
+    page_ids: &[ObjectIdentifier],
+    page_dirty: &mut [bool],
+    pending_annots: &[Vec<ObjectIdentifier>],
+    inline_annot_patches: &[HashMap<usize, IncVal>],
+    modified_objs: &mut BTreeMap<ObjectIdentifier, IncVal>,
+    budget: &mut Budget,
+) -> Result<(), String> {
     for (idx, ((&page_id, dirty), added)) in page_ids
         .iter()
-        .zip(&mut page_dirty)
-        .zip(&pending_annots)
+        .zip(page_dirty)
+        .zip(pending_annots)
         .enumerate()
     {
         let patches = &inline_annot_patches[idx];
@@ -335,7 +601,7 @@ pub(crate) fn try_incremental_build(
         }
         let src_page = orig_pages.get(idx).ok_or("없는 쪽을 가리킵니다.")?;
         if !added.is_empty() || !patches.is_empty() {
-            let mut annots_vec = read_page_annots_vec(&pdf, src_page.raw(), &mut budget)?;
+            let mut annots_vec = read_page_annots_vec(pdf, src_page.raw(), budget)?;
             for (&annot_idx, patched) in patches {
                 if let Some(slot) = annots_vec.get_mut(annot_idx) {
                     *slot = patched.clone();
@@ -347,38 +613,27 @@ pub(crate) fn try_incremental_build(
             if annots_vec.len() > MAX_PAGE_ANNOTS {
                 return Err(crate::pdf_edit_preserve::too_many_page_annots());
             }
-            let page_val = load_obj_val(
-                &pdf,
-                page_id,
-                src_page.raw(),
-                &mut modified_objs,
-                &mut budget,
-            )?;
+            let page_val = load_obj_val(pdf, page_id, src_page.raw(), modified_objs, budget)?;
             page_val.set(b"Annots", IncVal::Array(annots_vec));
             *dirty = true;
         }
     }
+    Ok(())
+}
 
-    if !form_res.added_fields.is_empty() || (!is_signed && form_res.clear_need_appearances) {
-        update_catalog_acroform(
-            &pdf,
-            &catalog_dict,
-            &mut catalog_val,
-            &mut catalog_dirty,
-            &form_res.added_fields,
-            !is_signed && form_res.clear_need_appearances,
-            &mut modified_objs,
-            &mut writer,
-            &mut budget,
-        )?;
-    }
-
-    let wrote_form_edit = form_res.wrote_any;
-    let added_new_fields = !form_res.added_fields.is_empty();
+fn push_signed_edit_warning(
+    warnings: &mut Warnings,
+    doc_info: &TagAndSigInfo,
+    is_signed: bool,
+    wrote_visual_edit: bool,
+    wrote_form_edit: bool,
+    added_new_fields: bool,
+    locked_field_modified: bool,
+) {
     if is_signed && (wrote_visual_edit || wrote_form_edit) {
         if doc_info.sigs.doc_mdp_p == Some(1)
             || doc_info.sigs.locked_all
-            || form_res.locked_field_modified
+            || locked_field_modified
             || (doc_info.sigs.doc_mdp_p == Some(2) && added_new_fields)
         {
             warnings.push(MSG_SIGNED_LOCKED_EDIT.to_string());
@@ -390,32 +645,6 @@ pub(crate) fn try_incremental_build(
             warnings.push(MSG_SIGNED_FORM_EDIT.to_string());
         }
     }
-
-    for (obj_id, val) in &modified_objs {
-        if *obj_id == catalog_id {
-            continue;
-        }
-        writer.write_val(*obj_id, val)?;
-    }
-    if catalog_dirty {
-        writer.write_val(catalog_id, &catalog_val)?;
-    }
-
-    let orig_len = writer.orig_len();
-    let out_bytes = writer.finish_update()?;
-    if out_bytes.len() > MAX_OUTPUT_BYTES {
-        return Err(MSG_TOO_BIG.to_string());
-    }
-    if out_bytes.get(..orig_len) != Some(orig.as_slice()) {
-        return Err("증분 저장 결과가 원본 바이트 접두부를 유지하지 못했습니다.".to_string());
-    }
-
-    verify_incremental_output(&out_bytes, page_count, &doc_info)?;
-
-    Ok(IncrementalOutcome::Built(Built {
-        bytes: out_bytes,
-        warnings: warnings.into_vec(),
-    }))
 }
 
 pub(crate) fn verify_incremental_output(

@@ -74,6 +74,93 @@
   const LOCAL_KINDS = new Set(["ollama", "lmstudio", "local_http"]);
   const CLOUD_KINDS = new Set(["openai", "anthropic", "google", "deepseek", "openrouter", "mistral", "groq", "xai"]);
 
+  const OFFLINE_MCP_PATH_PROPERTY = Object.freeze({
+    type: "string",
+    minLength: 1,
+    maxLength: 4096,
+    description: "조회할 로컬 문서 경로(--document 고정 시 생략 가능).",
+  });
+
+  function offlineMcpSchema(properties, required) {
+    return {
+      type: "object",
+      properties: { ...properties, path: OFFLINE_MCP_PATH_PROPERTY },
+      required: [...required],
+      additionalProperties: false,
+    };
+  }
+
+  // Mirrors crates/consorsoffice-app/src/copilot/schema.rs SHARED_READ_TOOLS and mcp/tools.rs catalog.
+  const OFFLINE_MCP_TOOLS = [
+    {
+      name: "inspect_document",
+      description: "문서·시트·슬라이드·HWP·PDF 파일의 구조와 요약 정보를 읽는다.",
+      module: "ALL",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: { type: "string", minLength: 1, maxLength: 4096 },
+          sheet: { type: "string", minLength: 1, maxLength: 256 },
+          range: { type: "string", minLength: 1, maxLength: 128 },
+          maxItems: { type: "integer", minimum: 1, maximum: 10000 },
+        },
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "read_doc_blocks",
+      description: "지정 범위의 문단을 추가로 읽는다.",
+      module: "DOC",
+      inputSchema: offlineMcpSchema({
+        startIndex: { type: "integer", minimum: 0 },
+        endIndex: { type: "integer", minimum: 0 },
+      }, ["startIndex", "endIndex"]),
+    },
+    {
+      name: "read_sheet_range",
+      description: "지정한 셀 범위의 수식과 값을 읽는다.",
+      module: "SHEET",
+      inputSchema: offlineMcpSchema({
+        sheet: { type: "string" },
+        range: { type: "string" },
+      }, ["range"]),
+    },
+    {
+      name: "find_sheet_cells",
+      description: "시트에서 검색어가 들어 있는 셀을 찾는다.",
+      module: "SHEET",
+      inputSchema: offlineMcpSchema({
+        sheet: { type: "string" },
+        query: { type: "string" },
+      }, ["query"]),
+    },
+    {
+      name: "search_pdf_pages",
+      description: "PDF 전체 쪽에서 검색어가 있는 쪽과 발췌문을 찾는다.",
+      module: "PDF",
+      inputSchema: offlineMcpSchema({ query: { type: "string" } }, ["query"]),
+    },
+    {
+      name: "read_base_records",
+      description: "현재 베이스 테이블의 레코드를 오프셋과 검색어로 추가 조회한다.",
+      module: "BASE",
+      inputSchema: offlineMcpSchema({
+        offset: { type: "integer", minimum: 0 },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+        query: { type: "string" },
+      }, ["offset", "limit"]),
+    },
+    {
+      name: "read_slides",
+      description: "지정한 번호부터 슬라이드의 제목·항목·노트·개체를 모두 읽는다. 문맥에는 활성 슬라이드만 자세히 있다.",
+      module: "SLIDE",
+      inputSchema: offlineMcpSchema({
+        start: { type: "integer", minimum: 0 },
+        count: { type: "integer", minimum: 1, maximum: 20 },
+      }, ["start", "count"]),
+    },
+  ];
+
   function offlineCopilotTestProvider(doc) {
     const prov = doc.provider && typeof doc.provider === "object" ? doc.provider : {};
     const kind = String(prov.kind || "");
@@ -339,16 +426,8 @@
             protocolVersion: "2025-03-26",
             command: "consorsoffice-app",
             args: ["--mcp"],
-            toolCount: 7,
-            tools: [
-              { name: "inspect_document", description: "문서·시트·슬라이드·한글·PDF 파일의 구조와 요약 정보를 읽는다." },
-              { name: "read_doc_blocks", description: "지정 범위의 문단을 추가로 읽는다." },
-              { name: "read_sheet_range", description: "지정한 셀 범위의 수식과 값을 읽는다." },
-              { name: "find_sheet_cells", description: "시트에서 검색어가 들어 있는 셀을 찾는다." },
-              { name: "search_pdf_pages", description: "PDF 전체 쪽에서 검색어가 있는 쪽과 발췌문을 찾는다." },
-              { name: "read_base_records", description: "현재 베이스 테이블의 레코드를 오프셋과 검색어로 추가 조회한다." },
-              { name: "read_slides", description: "지정한 번호부터 슬라이드의 제목·항목·노트·개체를 모두 읽는다." },
-            ],
+            toolCount: OFFLINE_MCP_TOOLS.length,
+            tools: structuredClone(OFFLINE_MCP_TOOLS),
           };
         }
       }
@@ -473,34 +552,39 @@
     }
   }
 
+  // Mirrors security_ipc.rs `parse_text_audit_entry`: `name:compressed:uncompressed[:encrypted]`.
   function parseLegacyAuditToken(tok) {
     const parts = tok.split(":");
-    if (parts.length !== 4) {
-      throw new Error("InvalidArgument: 잘못된 보안 감사 엔트리 구문");
+    if (parts.length !== 3 && parts.length !== 4) {
+      throw new Error("InvalidArgument: 유효하지 않은 보안 감사 엔트리 형식입니다: " + tok);
     }
-    const comp = Number(parts[1]);
-    const uncomp = Number(parts[2]);
-    if (!Number.isSafeInteger(comp) || !Number.isSafeInteger(uncomp)) {
-      throw new TypeError("InvalidArgument: ZIP 엔트리 크기 필드는 음수 아닌 정수여야 합니다.");
-    }
-    if (parts[3] !== "true" && parts[3] !== "false") {
-      throw new Error("InvalidArgument: 유효하지 않은 encrypted 불리언 값");
-    }
-    return { name: parts[0], compressed: comp, uncompressed: uncomp, encrypted: parts[3] === "true" };
+    const name = parts[0].trim();
+    if (!name) throw new Error("InvalidArgument: ZIP 엔트리 이름이 비어 있습니다.");
+    const parseSize = (raw, field) => {
+      const trimmed = raw.trim();
+      if (!/^\+?\d+$/.test(trimmed) || !Number.isSafeInteger(Number(trimmed))) {
+        throw new Error("InvalidArgument: 유효하지 않은 " + field);
+      }
+      return Number(trimmed);
+    };
+    const compressed = parseSize(parts[1], "compressed_size");
+    const uncompressed = parseSize(parts[2], "uncompressed_size");
+    const rawEnc = parts.length === 4 ? parts[3].trim() : "false";
+    let encrypted;
+    if (rawEnc === "false" || rawEnc === "0") encrypted = false;
+    else if (rawEnc === "true" || rawEnc === "1") encrypted = true;
+    else throw new Error("InvalidArgument: 유효하지 않은 encrypted 불리언 값");
+    return { name, compressed, uncompressed, encrypted };
   }
 
   function auditSafeResult(checkedEntries) {
     return { status: "SAFE", verdict: "SAFE", xxeGuard: "PASSED", zipGuard: "PASSED", checkedEntries };
   }
 
-  // Compact form: "name:compressed:uncompressed:encrypted,...|<xml>".
+  // Compact form: `name:compressed:uncompressed[:encrypted]` entries separated by `,` or `;`.
   function auditLegacyPayload(trimmed) {
-    const pipeIdx = trimmed.indexOf("|");
-    const entryPart = pipeIdx >= 0 ? trimmed.slice(0, pipeIdx) : trimmed;
-    const xmlPart = pipeIdx >= 0 ? trimmed.slice(pipeIdx + 1) : "";
-    if (hasDangerousXmlDirective(xmlPart)) throw new Error(XML_DIRECTIVE_MESSAGE);
-    const rawItems = entryPart
-      .split(",")
+    const rawItems = trimmed
+      .split(/[,;]/)
       .map((s) => s.trim())
       .filter(Boolean);
     if (rawItems.length === 0) throw new Error(EMPTY_AUDIT_MESSAGE);

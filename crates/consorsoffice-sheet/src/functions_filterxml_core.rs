@@ -233,6 +233,268 @@ fn fn_lang(arena: &XmlArena<'_>, ctx_node: u32, target: &str) -> bool {
     clippy::too_many_arguments,
     reason = "XPath evaluator passes node tree, context, and limits explicitly"
 )]
+fn eval_node_name_fn(
+    name: &str,
+    args: &[XExpr],
+    arena: &mut XmlArena<'_>,
+    ctx_node: u32,
+    ctx_pos: usize,
+    ctx_size: usize,
+    budget: &mut WorkBudget,
+    ctx: &mut EvalContext<'_>,
+    depth: usize,
+) -> Result<XPathVal, FormulaError> {
+    let opt = first_node_from_optional_arg(
+        1, args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?;
+    match name {
+        "local-name" => {
+            let text = opt
+                .map(|id| match arena.nodes[id as usize].kind {
+                    NodeKind::Element | NodeKind::Attribute | NodeKind::Pi => {
+                        arena.nodes[id as usize].local
+                    }
+                    _ => "",
+                })
+                .unwrap_or("");
+            Ok(XPathVal::String(text.to_string()))
+        }
+        "namespace-uri" => {
+            let uri = opt
+                .and_then(|id| match arena.nodes[id as usize].kind {
+                    NodeKind::Element | NodeKind::Attribute => arena.nodes[id as usize].ns_uri,
+                    _ => None,
+                })
+                .unwrap_or("");
+            Ok(XPathVal::String(uri.to_string()))
+        }
+        _ => {
+            let qname = opt
+                .map(|id| {
+                    let n = &arena.nodes[id as usize];
+                    match n.kind {
+                        NodeKind::Element | NodeKind::Attribute => {
+                            if n.prefix.is_empty() {
+                                n.local.to_string()
+                            } else {
+                                format!("{}:{}", n.prefix, n.local)
+                            }
+                        }
+                        NodeKind::Pi => n.local.to_string(),
+                        _ => String::new(),
+                    }
+                })
+                .unwrap_or_default();
+            Ok(XPathVal::String(qname))
+        }
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "XPath evaluator passes node tree, context, and limits explicitly"
+)]
+fn eval_string_basic_fn(
+    name: &str,
+    args: &[XExpr],
+    arena: &mut XmlArena<'_>,
+    ctx_node: u32,
+    ctx_pos: usize,
+    ctx_size: usize,
+    budget: &mut WorkBudget,
+    ctx: &mut EvalContext<'_>,
+    depth: usize,
+) -> Result<XPathVal, FormulaError> {
+    match name {
+        "string" => Ok(XPathVal::String(optional_string_arg(
+            args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+        )?)),
+        "string-length" => {
+            let s =
+                optional_string_arg(args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth)?;
+            Ok(XPathVal::Number(s.chars().count() as f64))
+        }
+        _ => {
+            let s =
+                optional_string_arg(args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth)?;
+            Ok(XPathVal::String(fn_normalize_space(&s)))
+        }
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "XPath evaluator passes node tree, context, and limits explicitly"
+)]
+fn eval_starts_contains_fn(
+    name: &str,
+    args: &[XExpr],
+    arena: &mut XmlArena<'_>,
+    ctx_node: u32,
+    ctx_pos: usize,
+    ctx_size: usize,
+    budget: &mut WorkBudget,
+    ctx: &mut EvalContext<'_>,
+    depth: usize,
+) -> Result<XPathVal, FormulaError> {
+    check_exact(args, 2)?;
+    let a = eval_arg(
+        &args[0], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?
+    .into_string(arena, budget, ctx)?;
+    let b = eval_arg(
+        &args[1], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?
+    .into_string(arena, budget, ctx)?;
+    Ok(XPathVal::Boolean(if name == "starts-with" {
+        a.starts_with(&b)
+    } else {
+        a.contains(&b)
+    }))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "XPath evaluator passes node tree, context, and limits explicitly"
+)]
+fn eval_substring_before_after_fn(
+    name: &str,
+    args: &[XExpr],
+    arena: &mut XmlArena<'_>,
+    ctx_node: u32,
+    ctx_pos: usize,
+    ctx_size: usize,
+    budget: &mut WorkBudget,
+    ctx: &mut EvalContext<'_>,
+    depth: usize,
+) -> Result<XPathVal, FormulaError> {
+    check_exact(args, 2)?;
+    let a = eval_arg(
+        &args[0], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?
+    .into_string(arena, budget, ctx)?;
+    let b = eval_arg(
+        &args[1], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?
+    .into_string(arena, budget, ctx)?;
+    let out = if b.is_empty() {
+        if name == "substring-after" {
+            a
+        } else {
+            String::new()
+        }
+    } else if let Some(pos) = a.find(&b) {
+        if name == "substring-before" {
+            a[..pos].to_string()
+        } else {
+            a[pos + b.len()..].to_string()
+        }
+    } else {
+        String::new()
+    };
+    Ok(XPathVal::String(out))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "XPath evaluator passes node tree, context, and limits explicitly"
+)]
+fn eval_substring_fn(
+    args: &[XExpr],
+    arena: &mut XmlArena<'_>,
+    ctx_node: u32,
+    ctx_pos: usize,
+    ctx_size: usize,
+    budget: &mut WorkBudget,
+    ctx: &mut EvalContext<'_>,
+    depth: usize,
+) -> Result<XPathVal, FormulaError> {
+    if !(2..=3).contains(&args.len()) {
+        return Err(FormulaError::Value);
+    }
+    let s = eval_arg(
+        &args[0], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?
+    .into_string(arena, budget, ctx)?;
+    let start = eval_arg(
+        &args[1], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?
+    .into_number(arena, budget, ctx)?;
+    let len = if args.len() == 3 {
+        Some(
+            eval_arg(
+                &args[2], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+            )?
+            .into_number(arena, budget, ctx)?,
+        )
+    } else {
+        None
+    };
+    Ok(XPathVal::String(fn_substring(&s, start, len)))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "XPath evaluator passes node tree, context, and limits explicitly"
+)]
+fn eval_translate_fn(
+    args: &[XExpr],
+    arena: &mut XmlArena<'_>,
+    ctx_node: u32,
+    ctx_pos: usize,
+    ctx_size: usize,
+    budget: &mut WorkBudget,
+    ctx: &mut EvalContext<'_>,
+    depth: usize,
+) -> Result<XPathVal, FormulaError> {
+    check_exact(args, 3)?;
+    let s = eval_arg(
+        &args[0], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?
+    .into_string(arena, budget, ctx)?;
+    let from = eval_arg(
+        &args[1], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?
+    .into_string(arena, budget, ctx)?;
+    let to = eval_arg(
+        &args[2], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?
+    .into_string(arena, budget, ctx)?;
+    budget.charge(s.len(), ctx)?;
+    Ok(XPathVal::String(fn_translate(&s, &from, &to)))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "XPath evaluator passes node tree, context, and limits explicitly"
+)]
+fn eval_round_fn(
+    name: &str,
+    args: &[XExpr],
+    arena: &mut XmlArena<'_>,
+    ctx_node: u32,
+    ctx_pos: usize,
+    ctx_size: usize,
+    budget: &mut WorkBudget,
+    ctx: &mut EvalContext<'_>,
+    depth: usize,
+) -> Result<XPathVal, FormulaError> {
+    check_exact(args, 1)?;
+    let n = eval_arg(
+        &args[0], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+    )?
+    .into_number(arena, budget, ctx)?;
+    Ok(XPathVal::Number(match name {
+        "floor" => n.floor(),
+        "ceiling" => n.ceil(),
+        _ => xpath_round(n),
+    }))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "XPath evaluator passes node tree, context, and limits explicitly"
+)]
 pub(super) fn eval_core_fn(
     name: &str,
     args: &[XExpr],
@@ -264,57 +526,12 @@ pub(super) fn eval_core_fn(
             Ok(XPathVal::Number(ns.len() as f64))
         }
         "id" => node_id_match(args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth),
-        "local-name" => {
-            let opt = first_node_from_optional_arg(
-                1, args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?;
-            let text = opt
-                .map(|id| match arena.nodes[id as usize].kind {
-                    NodeKind::Element | NodeKind::Attribute | NodeKind::Pi => {
-                        arena.nodes[id as usize].local
-                    }
-                    _ => "",
-                })
-                .unwrap_or("");
-            Ok(XPathVal::String(text.to_string()))
-        }
-        "namespace-uri" => {
-            let opt = first_node_from_optional_arg(
-                1, args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?;
-            let uri = opt
-                .and_then(|id| match arena.nodes[id as usize].kind {
-                    NodeKind::Element | NodeKind::Attribute => arena.nodes[id as usize].ns_uri,
-                    _ => None,
-                })
-                .unwrap_or("");
-            Ok(XPathVal::String(uri.to_string()))
-        }
-        "name" => {
-            let opt = first_node_from_optional_arg(
-                1, args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?;
-            let qname = opt
-                .map(|id| {
-                    let n = &arena.nodes[id as usize];
-                    match n.kind {
-                        NodeKind::Element | NodeKind::Attribute => {
-                            if n.prefix.is_empty() {
-                                n.local.to_string()
-                            } else {
-                                format!("{}:{}", n.prefix, n.local)
-                            }
-                        }
-                        NodeKind::Pi => n.local.to_string(),
-                        _ => String::new(),
-                    }
-                })
-                .unwrap_or_default();
-            Ok(XPathVal::String(qname))
-        }
-        "string" => Ok(XPathVal::String(optional_string_arg(
-            args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-        )?)),
+        "local-name" | "namespace-uri" | "name" => eval_node_name_fn(
+            name, args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+        ),
+        "string" | "string-length" | "normalize-space" => eval_string_basic_fn(
+            name, args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+        ),
         "concat" => {
             if args.len() < 2 {
                 return Err(FormulaError::Value);
@@ -330,99 +547,17 @@ pub(super) fn eval_core_fn(
             }
             Ok(XPathVal::String(out))
         }
-        "starts-with" | "contains" => {
-            check_exact(args, 2)?;
-            let a = eval_arg(
-                &args[0], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?
-            .into_string(arena, budget, ctx)?;
-            let b = eval_arg(
-                &args[1], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?
-            .into_string(arena, budget, ctx)?;
-            Ok(XPathVal::Boolean(if name == "starts-with" {
-                a.starts_with(&b)
-            } else {
-                a.contains(&b)
-            }))
-        }
-        "substring-before" | "substring-after" => {
-            check_exact(args, 2)?;
-            let a = eval_arg(
-                &args[0], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?
-            .into_string(arena, budget, ctx)?;
-            let b = eval_arg(
-                &args[1], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?
-            .into_string(arena, budget, ctx)?;
-            let out = if b.is_empty() {
-                if name == "substring-after" {
-                    a
-                } else {
-                    String::new()
-                }
-            } else if let Some(pos) = a.find(&b) {
-                if name == "substring-before" {
-                    a[..pos].to_string()
-                } else {
-                    a[pos + b.len()..].to_string()
-                }
-            } else {
-                String::new()
-            };
-            Ok(XPathVal::String(out))
-        }
+        "starts-with" | "contains" => eval_starts_contains_fn(
+            name, args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+        ),
+        "substring-before" | "substring-after" => eval_substring_before_after_fn(
+            name, args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+        ),
         "substring" => {
-            if !(2..=3).contains(&args.len()) {
-                return Err(FormulaError::Value);
-            }
-            let s = eval_arg(
-                &args[0], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?
-            .into_string(arena, budget, ctx)?;
-            let start = eval_arg(
-                &args[1], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?
-            .into_number(arena, budget, ctx)?;
-            let len = if args.len() == 3 {
-                Some(
-                    eval_arg(
-                        &args[2], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-                    )?
-                    .into_number(arena, budget, ctx)?,
-                )
-            } else {
-                None
-            };
-            Ok(XPathVal::String(fn_substring(&s, start, len)))
-        }
-        "string-length" => {
-            let s =
-                optional_string_arg(args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth)?;
-            Ok(XPathVal::Number(s.chars().count() as f64))
-        }
-        "normalize-space" => {
-            let s =
-                optional_string_arg(args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth)?;
-            Ok(XPathVal::String(fn_normalize_space(&s)))
+            eval_substring_fn(args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth)
         }
         "translate" => {
-            check_exact(args, 3)?;
-            let s = eval_arg(
-                &args[0], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?
-            .into_string(arena, budget, ctx)?;
-            let from = eval_arg(
-                &args[1], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?
-            .into_string(arena, budget, ctx)?;
-            let to = eval_arg(
-                &args[2], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?
-            .into_string(arena, budget, ctx)?;
-            budget.charge(s.len(), ctx)?;
-            Ok(XPathVal::String(fn_translate(&s, &from, &to)))
+            eval_translate_fn(args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth)
         }
         "boolean" => {
             check_exact(args, 1)?;
@@ -481,18 +616,9 @@ pub(super) fn eval_core_fn(
             }
             Ok(XPathVal::Number(total))
         }
-        "floor" | "ceiling" | "round" => {
-            check_exact(args, 1)?;
-            let n = eval_arg(
-                &args[0], arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
-            )?
-            .into_number(arena, budget, ctx)?;
-            Ok(XPathVal::Number(match name {
-                "floor" => n.floor(),
-                "ceiling" => n.ceil(),
-                _ => xpath_round(n),
-            }))
-        }
+        "floor" | "ceiling" | "round" => eval_round_fn(
+            name, args, arena, ctx_node, ctx_pos, ctx_size, budget, ctx, depth,
+        ),
         _ => Err(FormulaError::Value),
     }
 }

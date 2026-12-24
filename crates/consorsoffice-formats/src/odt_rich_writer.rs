@@ -39,27 +39,13 @@ pub(crate) fn pack_odt_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOffice
     ZipArchiveCodec::pack_compressed(&entries)
 }
 
-pub(crate) fn odt_rich_entries(
-    doc: &RichDocument,
-) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
-    check_document_images(doc)?;
-    let mut media = MediaParts::new();
-    let page_fill = doc.page_frame.page_image.as_ref().map(|img| {
-        let part = media.add(ODT_MEDIA_DIR, img);
-        (format!("eoPageBg{}", part.part), part.path)
-    });
-    let mut para_styles: StyleTable<OdtParaKey> = StyleTable::new();
-    let mut text_styles: StyleTable<OdtTextKey> = StyleTable::new();
-    let mut table_styles = OdtTableStyles::new();
-    let mut body = String::with_capacity(1024);
-    let lists = plan_lists(&doc.blocks);
-    let mut open_lists = OdtListWriter::default();
-    let mut toc_scope = TocScope::odt();
-    let mut frame_notes_ctx = OdtNotesContext::default();
-    let mut notes_ctx = OdtNotesContext::new(doc);
-    // Headers and footers go first so their styles enter the shared automatic style tables.
-    let page = &doc.page_frame;
-    let [header_xml, footer_xml, first_hdr_xml, first_ftr_xml, even_hdr_xml, even_ftr_xml] = [
+fn build_odt_header_footer_xml(
+    page: &crate::RichPageFrame,
+    para_styles: &mut StyleTable<OdtParaKey>,
+    text_styles: &mut StyleTable<OdtTextKey>,
+    frame_notes_ctx: &mut OdtNotesContext,
+) -> [Option<String>; 6] {
+    [
         (&page.header, true),
         (&page.footer, true),
         (&page.first_header, page.first_page_different),
@@ -82,9 +68,9 @@ pub(crate) fn odt_rich_entries(
                         push_odt_paragraph(
                             &mut xml,
                             &frame_paragraph(p),
-                            &mut para_styles,
-                            &mut text_styles,
-                            &mut frame_notes_ctx,
+                            para_styles,
+                            text_styles,
+                            frame_notes_ctx,
                         );
                         let _ = write!(xml, "</{tag}>");
                     }
@@ -94,15 +80,188 @@ pub(crate) fn odt_rich_entries(
                     push_odt_paragraph(
                         &mut xml,
                         &frame_paragraph(p),
-                        &mut para_styles,
-                        &mut text_styles,
-                        &mut frame_notes_ctx,
+                        para_styles,
+                        text_styles,
+                        frame_notes_ctx,
                     );
                 }
             }
             xml
         })
+    })
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "ODT package finalization assembles shared automatic styles, master pages, and entries"
+)]
+fn finish_odt_package(
+    doc: &RichDocument,
+    page: &crate::RichPageFrame,
+    page_fill: Option<&(String, String)>,
+    body: &str,
+    media: MediaParts,
+    para_styles: &mut StyleTable<OdtParaKey>,
+    text_styles: &mut StyleTable<OdtTextKey>,
+    table_styles: &mut OdtTableStyles,
+    lists: &crate::rich_list_writers::ListPlan,
+    section_styles: &[RichColumns],
+    toc_master_styles: &[(String, String, usize)],
+    table_master_styles: &[usize],
+    notes_ctx: &OdtNotesContext,
+    extra_section_indices: &[usize],
+    headers: [Option<&str>; 6],
+) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
+    let [header_xml, footer_xml, first_hdr_xml, first_ftr_xml, even_hdr_xml, even_ftr_xml] =
+        headers;
+    let mut run_styles = String::new();
+    for (idx, key) in para_styles.keys.iter().enumerate() {
+        run_styles.push_str(&odt_para_style_xml(idx + 1, key));
+    }
+    for (idx, key) in text_styles.keys.iter().enumerate() {
+        run_styles.push_str(&odt_text_style_xml(idx + 1, key));
+    }
+    let mut table_auto_styles = String::new();
+    table_styles.write_automatic_styles(&mut table_auto_styles);
+    let mut styles = String::from("<office:automatic-styles>");
+    styles.push_str(ODT_TABLE_CELL_P_STYLE);
+    if doc.blocks.iter().any(is_toc_block) {
+        styles.push_str(&odt_toc_styles_xml());
+    }
+    for (derived, base, n) in toc_master_styles {
+        let _ = write!(styles,
+            "<style:style style:name=\"{derived}\" style:family=\"paragraph\" style:parent-style-name=\"{base}\" style:master-page-name=\"Section{n}\"/>"
+        );
+    }
+    for &n in table_master_styles {
+        let _ = write!(styles,
+            "<style:style style:name=\"TblSec{n}\" style:family=\"table\" style:master-page-name=\"Section{n}\"/>"
+        );
+    }
+    styles.push_str(&run_styles);
+    for (number, cols) in section_styles.iter().enumerate() {
+        let _ = write!(styles,
+            "<style:style style:name=\"Sect{}\" style:family=\"section\"><style:section-properties><style:columns fo:column-count=\"{}\" fo:column-gap=\"{}\"/></style:section-properties></style:style>",
+            number + 1,
+            cols.count.min(16),
+            odt_pt(u32::from(cols.gap_twips))
+        );
+    }
+    styles.push_str(&table_auto_styles);
+    styles.push_str(&odt_list_styles_xml(lists));
+    styles.push_str("</office:automatic-styles>");
+    let defaults = RichDefaults::of(doc);
+    let font_decls = odt_font_face_decls(&text_styles.keys, &defaults);
+    let styles = format!("{font_decls}{styles}");
+
+    let tracked_changes_xml = notes_ctx.tracked_changes_xml();
+    let content = format!(
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content ",
+            "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" ",
+            "xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" ",
+            "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" ",
+            "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" ",
+            "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" ",
+            "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" ",
+            "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" {}",
+            "office:version=\"1.2\" title=\"{}\">{}<office:body><office:text>{}{}</office:text></office:body></office:document-content>"
+        ),
+        ODT_PICTURE_NAMESPACES,
+        XmlSanitizer::escape(&doc.display_title()),
+        styles,
+        tracked_changes_xml,
+        body
+    );
+    XmlSanitizer::validate_safe_xml(&content)?;
+    let mut listing = media.listing();
+    listing.insert(0, ("styles.xml".to_string(), "text/xml"));
+    let manifest = OdfCodec::build_manifest_with_media(OdfCodec::MIMETYPE_ODT, &listing);
+    let extra_sections: Vec<_> = extra_section_indices
+        .iter()
+        .map(|&sec_idx| {
+            let (p, m, b, br) = page.effective_section(sec_idx);
+            (p, m, b, br, page.effective_section_background(sec_idx))
+        })
+        .collect();
+    let (s0_paper, s0_margins, s0_binding, s0_border) = page.effective_section(0);
+    let (layout, master) = odt_master_pages(
+        OdtMasterInput {
+            header: header_xml,
+            footer: footer_xml,
+            first_header: first_hdr_xml,
+            first_footer: first_ftr_xml,
+            even_header: even_hdr_xml,
+            even_footer: even_ftr_xml,
+            first_page_different: page.first_page_different,
+            even_odd_different: page.even_odd_different,
+            margins: s0_margins.as_ref(),
+            paper: s0_paper.as_ref(),
+            binding: s0_binding,
+            columns: None,
+            page_color: page.effective_section_background(0),
+            page_border: s0_border,
+            page_image_name: page_fill.as_ref().map(|(name, _)| name.as_str()),
+        },
+        &extra_sections,
+    );
+    let fill_images = page_fill.as_ref().map_or_else(String::new, |(name, path)| {
+        format!(
+            "<draw:fill-image draw:name=\"{}\" xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>",
+            XmlSanitizer::escape(name),
+            XmlSanitizer::escape(path)
+        )
     });
+    let styles_xml = odt_styles_xml(
+        &font_decls,
+        &run_styles,
+        &layout,
+        &master,
+        &defaults,
+        page.hyphenation,
+        &fill_images,
+    );
+    XmlSanitizer::validate_safe_xml(&styles_xml)?;
+    let mut entries = vec![
+        (
+            "mimetype".to_string(),
+            OdfCodec::MIMETYPE_ODT.as_bytes().to_vec(),
+        ),
+        ("META-INF/manifest.xml".to_string(), manifest.into_bytes()),
+        ("content.xml".to_string(), content.into_bytes()),
+        ("styles.xml".to_string(), styles_xml.into_bytes()),
+    ];
+    entries.extend(media.into_entries());
+    Ok(entries)
+}
+
+pub(crate) fn odt_rich_entries(
+    doc: &RichDocument,
+) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
+    check_document_images(doc)?;
+    let mut media = MediaParts::new();
+    let page_fill = doc.page_frame.page_image.as_ref().map(|img| {
+        let part = media.add(ODT_MEDIA_DIR, img);
+        (format!("eoPageBg{}", part.part), part.path)
+    });
+    let mut para_styles: StyleTable<OdtParaKey> = StyleTable::new();
+    let mut text_styles: StyleTable<OdtTextKey> = StyleTable::new();
+    let mut table_styles = OdtTableStyles::new();
+    let mut body = String::with_capacity(1024);
+    let lists = plan_lists(&doc.blocks);
+    let mut open_lists = OdtListWriter::default();
+    let mut toc_scope = TocScope::odt();
+    let mut frame_notes_ctx = OdtNotesContext::default();
+    let mut notes_ctx = OdtNotesContext::new(doc);
+    // Headers and footers go first so their styles enter the shared automatic style tables.
+    let page = &doc.page_frame;
+    let [header_xml, footer_xml, first_hdr_xml, first_ftr_xml, even_hdr_xml, even_ftr_xml] =
+        build_odt_header_footer_xml(
+            page,
+            &mut para_styles,
+            &mut text_styles,
+            &mut frame_notes_ctx,
+        );
     // The columns of a paragraph make a `text:section`; the blocks after a paragraph stay in its section.
     let mut section: Option<RichColumns> = None;
     let mut section_styles: Vec<RichColumns> = Vec::new();
@@ -264,123 +423,28 @@ pub(crate) fn odt_rich_entries(
         body.push_str("</text:section>");
     }
 
-    let mut run_styles = String::new();
-    for (idx, key) in para_styles.keys.iter().enumerate() {
-        run_styles.push_str(&odt_para_style_xml(idx + 1, key));
-    }
-    for (idx, key) in text_styles.keys.iter().enumerate() {
-        run_styles.push_str(&odt_text_style_xml(idx + 1, key));
-    }
-    let mut table_auto_styles = String::new();
-    table_styles.write_automatic_styles(&mut table_auto_styles);
-    let mut styles = String::from("<office:automatic-styles>");
-    styles.push_str(ODT_TABLE_CELL_P_STYLE);
-    if doc.blocks.iter().any(is_toc_block) {
-        styles.push_str(&odt_toc_styles_xml());
-    }
-    for (derived, base, n) in &toc_master_styles {
-        let _ = write!(styles,
-            "<style:style style:name=\"{derived}\" style:family=\"paragraph\" style:parent-style-name=\"{base}\" style:master-page-name=\"Section{n}\"/>"
-        );
-    }
-    for &n in &table_master_styles {
-        let _ = write!(styles,
-            "<style:style style:name=\"TblSec{n}\" style:family=\"table\" style:master-page-name=\"Section{n}\"/>"
-        );
-    }
-    styles.push_str(&run_styles);
-    for (number, cols) in section_styles.iter().enumerate() {
-        let _ = write!(styles,
-            "<style:style style:name=\"Sect{}\" style:family=\"section\"><style:section-properties><style:columns fo:column-count=\"{}\" fo:column-gap=\"{}\"/></style:section-properties></style:style>",
-            number + 1,
-            cols.count.min(16),
-            odt_pt(u32::from(cols.gap_twips))
-        );
-    }
-    styles.push_str(&table_auto_styles);
-    styles.push_str(&odt_list_styles_xml(&lists));
-    styles.push_str("</office:automatic-styles>");
-    let defaults = RichDefaults::of(doc);
-    let font_decls = odt_font_face_decls(&text_styles.keys, &defaults);
-    let styles = format!("{font_decls}{styles}");
-
-    let tracked_changes_xml = notes_ctx.tracked_changes_xml();
-    let content = format!(
-        concat!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content ",
-            "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" ",
-            "xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" ",
-            "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" ",
-            "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" ",
-            "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" ",
-            "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" ",
-            "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" {}",
-            "office:version=\"1.2\" title=\"{}\">{}<office:body><office:text>{}{}</office:text></office:body></office:document-content>"
-        ),
-        ODT_PICTURE_NAMESPACES,
-        XmlSanitizer::escape(&doc.display_title()),
-        styles,
-        tracked_changes_xml,
-        body
-    );
-    XmlSanitizer::validate_safe_xml(&content)?;
-    let mut listing = media.listing();
-    listing.insert(0, ("styles.xml".to_string(), "text/xml"));
-    let manifest = OdfCodec::build_manifest_with_media(OdfCodec::MIMETYPE_ODT, &listing);
-    let extra_sections: Vec<_> = extra_section_indices
-        .iter()
-        .map(|&sec_idx| {
-            let (p, m, b, br) = page.effective_section(sec_idx);
-            (p, m, b, br, page.effective_section_background(sec_idx))
-        })
-        .collect();
-    let (s0_paper, s0_margins, s0_binding, s0_border) = page.effective_section(0);
-    let (layout, master) = odt_master_pages(
-        OdtMasterInput {
-            header: header_xml.as_deref(),
-            footer: footer_xml.as_deref(),
-            first_header: first_hdr_xml.as_deref(),
-            first_footer: first_ftr_xml.as_deref(),
-            even_header: even_hdr_xml.as_deref(),
-            even_footer: even_ftr_xml.as_deref(),
-            first_page_different: page.first_page_different,
-            even_odd_different: page.even_odd_different,
-            margins: s0_margins.as_ref(),
-            paper: s0_paper.as_ref(),
-            binding: s0_binding,
-            columns: None,
-            page_color: page.effective_section_background(0),
-            page_border: s0_border,
-            page_image_name: page_fill.as_ref().map(|(name, _)| name.as_str()),
-        },
-        &extra_sections,
-    );
-    let fill_images = page_fill.as_ref().map_or_else(String::new, |(name, path)| {
-        format!(
-            "<draw:fill-image draw:name=\"{}\" xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>",
-            XmlSanitizer::escape(name),
-            XmlSanitizer::escape(path)
-        )
-    });
-    let styles_xml = odt_styles_xml(
-        &font_decls,
-        &run_styles,
-        &layout,
-        &master,
-        &defaults,
-        page.hyphenation,
-        &fill_images,
-    );
-    XmlSanitizer::validate_safe_xml(&styles_xml)?;
-    let mut entries = vec![
-        (
-            "mimetype".to_string(),
-            OdfCodec::MIMETYPE_ODT.as_bytes().to_vec(),
-        ),
-        ("META-INF/manifest.xml".to_string(), manifest.into_bytes()),
-        ("content.xml".to_string(), content.into_bytes()),
-        ("styles.xml".to_string(), styles_xml.into_bytes()),
-    ];
-    entries.extend(media.into_entries());
-    Ok(entries)
+    finish_odt_package(
+        doc,
+        page,
+        page_fill.as_ref(),
+        &body,
+        media,
+        &mut para_styles,
+        &mut text_styles,
+        &mut table_styles,
+        &lists,
+        &section_styles,
+        &toc_master_styles,
+        &table_master_styles,
+        &notes_ctx,
+        &extra_section_indices,
+        [
+            header_xml.as_deref(),
+            footer_xml.as_deref(),
+            first_hdr_xml.as_deref(),
+            first_ftr_xml.as_deref(),
+            even_hdr_xml.as_deref(),
+            even_ftr_xml.as_deref(),
+        ],
+    )
 }

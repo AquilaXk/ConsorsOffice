@@ -19,7 +19,7 @@ use crate::sheet_styling::sheet_shapes::{
     emit_shape_sp, shape_emu_box, RawShapeState, SheetFloatingShape, MAX_SHAPE_NAME_BYTES,
 };
 use crate::sheet_styling::xlsx_charts::local_name;
-use crate::xml_stream::{XmlEvent, XmlReader};
+use crate::xml_stream::{Attrs, XmlEvent, XmlReader};
 use crate::{ConsorsOfficeError, SheetChart, XmlSanitizer};
 
 pub(super) enum EmitUnit<'a> {
@@ -493,20 +493,134 @@ fn alloc_unique_group_id(
 
 /// Parses a `<xdr:grpSp>` subtree (after its opening start tag was read) into flattened child
 /// `DrawingAnchorRaw` entries carrying `group_chain` from outermost to innermost group.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "group child start updates the raw anchor and transform state"
+)]
+fn apply_grp_child_start(
+    raw: &mut DrawingAnchorRaw,
+    ox: &mut i64,
+    oy: &mut i64,
+    cx: &mut i64,
+    cy: &mut i64,
+    in_xfrm: &mut bool,
+    tag: &str,
+    name: &str,
+    attrs: &Attrs<'_>,
+) {
+    match tag {
+        "cNvPr" => {
+            if raw.name.is_none() {
+                raw.name = attrs
+                    .get("name")
+                    .map(|s| s.into_owned())
+                    .filter(|s| !s.is_empty());
+            }
+            if raw.descr.is_none() {
+                raw.descr = attrs
+                    .get("descr")
+                    .map(|s| s.into_owned())
+                    .filter(|s| !s.is_empty());
+            }
+            if attrs
+                .get("hidden")
+                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            {
+                raw.hidden = true;
+            }
+        }
+        "blip" if raw.has_pic && raw.pic_rid.is_none() => {
+            raw.pic_rid = attrs
+                .get("r:embed")
+                .or_else(|| attrs.get("embed"))
+                .map(|s| s.into_owned())
+                .filter(|s| !s.is_empty());
+        }
+        "xfrm" => {
+            *in_xfrm = true;
+            let rot = attrs
+                .get("rot")
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .unwrap_or(0);
+            let fh = attrs
+                .get("flipH")
+                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+            let fv = attrs
+                .get("flipV")
+                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+            raw.transform = SheetObjectTransform::from_ooxml_rot(rot, fh, fv);
+        }
+        "off" if *in_xfrm => {
+            *ox = attrs
+                .get("x")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(*ox);
+            *oy = attrs
+                .get("y")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(*oy);
+        }
+        "ext" if *in_xfrm => {
+            *cx = attrs
+                .get("cx")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(*cx);
+            *cy = attrs
+                .get("cy")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(*cy);
+        }
+        _ => {}
+    }
+    if raw.shape.has_sp {
+        raw.shape.on_start_full(name, attrs);
+    }
+}
+
+fn emit_grp_child(
+    mut raw: DrawingAnchorRaw,
+    mut bx: i64,
+    mut by: i64,
+    mut bw: i64,
+    mut bh: i64,
+    stack: &[GrpState],
+    out: &mut Vec<DrawingAnchorRaw>,
+) -> Result<(), ConsorsOfficeError> {
+    for frame in stack.iter().rev() {
+        (bx, by, bw, bh) = frame.frame.map_box((bx, by, bw, bh));
+    }
+    if stack.iter().any(|g| g.hidden) {
+        raw.hidden = true;
+    }
+    raw.pos_x = Some(bx.max(0) as u64);
+    raw.pos_y = Some(by.max(0) as u64);
+    raw.ext_cx = Some(bw.max(1) as u64);
+    raw.ext_cy = Some(bh.max(1) as u64);
+    raw.group_chain = stack.iter().map(|g| g.name.clone()).collect();
+    out.push(raw);
+    if out.len() > MAX_DRAWING_ANCHORS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "시트 드로잉 요소 수가 허용 상한({MAX_DRAWING_ANCHORS})을 초과했습니다."
+        )));
+    }
+    Ok(())
+}
+
+struct GrpState {
+    name: String,
+    frame: GroupFrame,
+    in_nv: bool,
+    in_grp_sp_pr: bool,
+    hidden: bool,
+    seq: usize,
+}
+
 pub(super) fn parse_grp_sp_children(
     reader: &mut XmlReader<'_>,
     out: &mut Vec<DrawingAnchorRaw>,
     group_counter: &mut usize,
     used_group_ids: &mut HashSet<String>,
 ) -> Result<(), ConsorsOfficeError> {
-    struct GrpState {
-        name: String,
-        frame: GroupFrame,
-        in_nv: bool,
-        in_grp_sp_pr: bool,
-        hidden: bool,
-        seq: usize,
-    }
     *group_counter += 1;
     if *group_counter > MAX_OBJECT_GROUPS_PER_SHEET {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
@@ -530,73 +644,7 @@ pub(super) fn parse_grp_sp_children(
             XmlEvent::Start { name, attrs } => {
                 let tag = local_name(name);
                 if let Some((raw, ox, oy, cx, cy, in_xfrm)) = child.as_mut() {
-                    match tag {
-                        "cNvPr" => {
-                            if raw.name.is_none() {
-                                raw.name = attrs
-                                    .get("name")
-                                    .map(|s| s.into_owned())
-                                    .filter(|s| !s.is_empty());
-                            }
-                            if raw.descr.is_none() {
-                                raw.descr = attrs
-                                    .get("descr")
-                                    .map(|s| s.into_owned())
-                                    .filter(|s| !s.is_empty());
-                            }
-                            if attrs
-                                .get("hidden")
-                                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                            {
-                                raw.hidden = true;
-                            }
-                        }
-                        "blip" if raw.has_pic && raw.pic_rid.is_none() => {
-                            raw.pic_rid = attrs
-                                .get("r:embed")
-                                .or_else(|| attrs.get("embed"))
-                                .map(|s| s.into_owned())
-                                .filter(|s| !s.is_empty());
-                        }
-                        "xfrm" => {
-                            *in_xfrm = true;
-                            let rot = attrs
-                                .get("rot")
-                                .and_then(|v| v.trim().parse::<i64>().ok())
-                                .unwrap_or(0);
-                            let fh = attrs
-                                .get("flipH")
-                                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-                            let fv = attrs
-                                .get("flipV")
-                                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-                            raw.transform = SheetObjectTransform::from_ooxml_rot(rot, fh, fv);
-                        }
-                        "off" if *in_xfrm => {
-                            *ox = attrs
-                                .get("x")
-                                .and_then(|v| v.trim().parse().ok())
-                                .unwrap_or(*ox);
-                            *oy = attrs
-                                .get("y")
-                                .and_then(|v| v.trim().parse().ok())
-                                .unwrap_or(*oy);
-                        }
-                        "ext" if *in_xfrm => {
-                            *cx = attrs
-                                .get("cx")
-                                .and_then(|v| v.trim().parse().ok())
-                                .unwrap_or(*cx);
-                            *cy = attrs
-                                .get("cy")
-                                .and_then(|v| v.trim().parse().ok())
-                                .unwrap_or(*cy);
-                        }
-                        _ => {}
-                    }
-                    if raw.shape.has_sp {
-                        raw.shape.on_start_full(name, &attrs);
-                    }
+                    apply_grp_child_start(raw, ox, oy, cx, cy, in_xfrm, tag, name, &attrs);
                     continue;
                 }
                 match tag {
@@ -739,27 +787,10 @@ pub(super) fn parse_grp_sp_children(
                     }
                     let done = (tag == "sp" && raw.shape.has_sp) || (tag == "pic" && raw.has_pic);
                     if done {
-                        let Some((mut raw, mut bx, mut by, mut bw, mut bh, _)) = child.take()
-                        else {
+                        let Some((raw, bx, by, bw, bh, _)) = child.take() else {
                             continue;
                         };
-                        for frame in stack.iter().rev() {
-                            (bx, by, bw, bh) = frame.frame.map_box((bx, by, bw, bh));
-                        }
-                        if stack.iter().any(|g| g.hidden) {
-                            raw.hidden = true;
-                        }
-                        raw.pos_x = Some(bx.max(0) as u64);
-                        raw.pos_y = Some(by.max(0) as u64);
-                        raw.ext_cx = Some(bw.max(1) as u64);
-                        raw.ext_cy = Some(bh.max(1) as u64);
-                        raw.group_chain = stack.iter().map(|g| g.name.clone()).collect();
-                        out.push(raw);
-                        if out.len() > MAX_DRAWING_ANCHORS {
-                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                                "시트 드로잉 요소 수가 허용 상한({MAX_DRAWING_ANCHORS})을 초과했습니다."
-                            )));
-                        }
+                        emit_grp_child(raw, bx, by, bw, bh, &stack, out)?;
                     }
                     continue;
                 }

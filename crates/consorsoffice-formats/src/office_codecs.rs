@@ -302,42 +302,6 @@ impl OoxmlCodec {
         }
         insert_workbook_pivot_caches(&mut workbook_xml, &pivot_writer.wb_pivot_caches);
         let has_spills = stylings.iter().any(|s| !s.spills.is_empty());
-        let (content_types, mut wb_rels_xml) = if has_spills {
-            (
-                crate::sheet_styling::xlsx_parts::build_content_types(active_sheets.len()).replace(
-                    "</Types>",
-                    crate::sheet_styling::xlsx_parts::DYNAMIC_ARRAY_OVERRIDE,
-                ),
-                wb_rels_xml.replace(
-                    "</Relationships>",
-                    crate::sheet_styling::xlsx_parts::DYNAMIC_ARRAY_RELATIONSHIP,
-                ),
-            )
-        } else {
-            (
-                crate::sheet_styling::xlsx_parts::build_content_types(active_sheets.len()),
-                wb_rels_xml,
-            )
-        };
-        let extra_default_types = format!(
-            "{}{}",
-            drawing_writer.default_content_types(),
-            comment_writer.default_content_types()
-        );
-        let content_types = if extra_default_types.is_empty() {
-            content_types
-        } else {
-            const XML_DEFAULT: &str =
-                "<Default Extension=\"xml\" ContentType=\"application/xml\"/>";
-            content_types.replace(XML_DEFAULT, &format!("{XML_DEFAULT}{extra_default_types}"))
-        };
-        let extra_wb_rels = format!("{}{}", table_writer.slicers.wb_rels, pivot_writer.wb_rels);
-        if !extra_wb_rels.is_empty() {
-            wb_rels_xml = wb_rels_xml.replace(
-                "</Relationships>",
-                &format!("{extra_wb_rels}</Relationships>"),
-            );
-        }
         let custom_theme = stylings
             .first()
             .and_then(|s| s.workbook_theme)
@@ -346,54 +310,17 @@ impl OoxmlCodec {
             .first()
             .map(|s| &s.properties)
             .filter(|p| !p.is_empty());
-        let core_override = if wb_props.is_some() {
-            crate::ooxml_shared_parts::CORE_PROPERTIES_OVERRIDE_XML
-        } else {
-            ""
-        };
-        let extra_types = format!(
-            "{}{}{}{}{}{}",
-            table_writer.content_types,
-            table_writer.slicers.content_types,
-            drawing_writer.content_types,
-            comment_writer.content_types,
-            pivot_writer.content_types,
-            core_override
+        let (content_types, wb_rels_xml, root_rels) = assemble_xlsx_package_meta(
+            active_sheets.len(),
+            has_spills,
+            wb_rels_xml,
+            &table_writer,
+            &drawing_writer,
+            &comment_writer,
+            &pivot_writer,
+            wb_props.is_some(),
+            custom_theme.is_some(),
         );
-        let root_rels = if wb_props.is_some() {
-            XLSX_ROOT_RELS.replace(
-                "</Relationships>",
-                &format!(
-                    "{}</Relationships>",
-                    crate::ooxml_shared_parts::CORE_PROPERTIES_REL_XML
-                ),
-            )
-        } else {
-            XLSX_ROOT_RELS.to_string()
-        };
-        let (content_types, wb_rels_xml) = if custom_theme.is_some() {
-            (
-                content_types.replace(
-                    "</Types>",
-                    &format!(
-                        "{extra_types}{}</Types>",
-                        crate::sheet_styling::xlsx_slicers::THEME_CONTENT_OVERRIDE
-                    ),
-                ),
-                wb_rels_xml.replace(
-                    "</Relationships>",
-                    &format!(
-                        "{}</Relationships>",
-                        crate::sheet_styling::xlsx_slicers::THEME_WORKBOOK_REL
-                    ),
-                ),
-            )
-        } else {
-            (
-                content_types.replace("</Types>", &format!("{extra_types}</Types>")),
-                wb_rels_xml,
-            )
-        };
         XmlSanitizer::validate_safe_xml(&workbook_xml)?;
         XmlSanitizer::validate_safe_xml(&wb_rels_xml)?;
         let mut entries = vec![
@@ -554,56 +481,12 @@ impl OoxmlCodec {
             )
         })?;
 
-        let mut rel_targets: std::collections::HashMap<String, String> =
-            std::collections::HashMap::new();
-        if let Some(&rels_xml) = xml_by_path.get("xl/_rels/workbook.xml.rels") {
-            for (r_attrs, _) in extract_balanced_elements(rels_xml, "Relationship") {
-                if let (Some(id), Some(target)) = (
-                    extract_attr_from_fragment(r_attrs, "Id"),
-                    extract_attr_from_fragment(r_attrs, "Target"),
-                ) {
-                    let normalized = if let Some(stripped) = target.strip_prefix('/') {
-                        stripped.to_string()
-                    } else if target.starts_with("xl/") {
-                        target.to_string()
-                    } else {
-                        format!("xl/{target}")
-                    };
-                    rel_targets.insert(id.to_string(), normalized);
-                }
-            }
-        }
-
         let mut shared_strings = SharedStrings::default();
         if let Some(&sst_xml) = xml_by_path.get("xl/sharedStrings.xml") {
             shared_strings = read_shared_strings(sst_xml)?;
         }
-
-        let sheet_tags = extract_balanced_elements(wb_xml, "sheet");
-        Self::check_sheet_count(sheet_tags.len())?;
-        let mut sheet_specs: Vec<(String, String, SheetState)> = Vec::new();
-        for (idx, (s_attrs, _)) in sheet_tags.into_iter().enumerate() {
-            let name = extract_attr_from_fragment(s_attrs, "name")
-                .map(XmlSanitizer::unescape)
-                .unwrap_or_else(|| format!("Sheet{}", idx + 1));
-            let target_path = extract_attr_from_fragment(s_attrs, "r:id")
-                .or_else(|| extract_attr_from_fragment(s_attrs, "id"))
-                .and_then(|rid| rel_targets.get(rid).cloned())
-                .unwrap_or_else(|| format!("xl/worksheets/sheet{}.xml", idx + 1));
-            let state = SheetState::from_xlsx(extract_attr_from_fragment(s_attrs, "state"));
-            sheet_specs.push((name, target_path, state));
-        }
-        if sheet_specs.is_empty() {
-            sheet_specs.push((
-                "Sheet1".to_string(),
-                "xl/worksheets/sheet1.xml".to_string(),
-                SheetState::Visible,
-            ));
-        }
-        // A workbook shows at least one sheet: a file that hides them all opens on its first.
-        if sheet_specs.iter().all(|spec| spec.2 != SheetState::Visible) {
-            sheet_specs[0].2 = SheetState::Visible;
-        }
+        let sheet_specs = read_xlsx_sheet_specs(wb_xml, &xml_by_path)?;
+        Self::check_sheet_count(sheet_specs.len())?;
 
         let styles_xml = with_styling
             .then(|| xml_by_path.get("xl/styles.xml").copied())
@@ -790,39 +673,213 @@ impl OoxmlCodec {
         }
 
         if with_styling {
-            read_workbook_pivots(&entry_by_path, wb_xml, &sheet_part_paths, &mut stylings)?;
-            crate::sheet_styling::xlsx_slicers::read_table_slicer_parts(
+            apply_xlsx_workbook_meta(
                 &entry_by_path,
-                &table_registry.table_ids,
-                &mut stylings,
-            );
-            crate::sheet_styling::xlsx_page::apply_print_names(
                 wb_xml,
+                &sheet_part_paths,
                 &workbook_names,
+                &table_registry,
+                theme,
+                date1904,
+                calc_options,
                 &mut stylings,
-            );
-            if let Some((_, first)) = stylings.first_mut() {
-                (first.defined_names, first.names_rejected) =
-                    crate::sheet_styling::xlsx_names::read_defined_names(wb_xml, &workbook_names);
-                first.workbook_protect =
-                    crate::sheet_styling::xlsx_protect::read_workbook_protection(wb_xml)?;
-                first.workbook_theme = theme.filter(|&t| t != DEFAULT_THEME);
-                first.date1904 = date1904;
-                first.calc_options = calc_options;
-                first.watch_list = crate::sheet_styling::xlsx_sheet_meta::read_workbook_watch_ext(
-                    wb_xml,
-                    &workbook_names,
-                )?;
-                first.properties = crate::ooxml_shared_parts::read_core_properties(
-                    entry_by_path
-                        .get("docProps/core.xml")
-                        .and_then(|b| std::str::from_utf8(b).ok()),
-                    true,
-                );
-            }
+            )?;
         }
         Ok((parsed_sheets, stylings))
     }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "XLSX package metadata assembly threads writer extensions and workbook metadata"
+)]
+fn assemble_xlsx_package_meta(
+    active_sheet_count: usize,
+    has_spills: bool,
+    wb_rels_xml: String,
+    table_writer: &TableWriter,
+    drawing_writer: &DrawingWriter,
+    comment_writer: &CommentWriter,
+    pivot_writer: &PivotWriter,
+    has_props: bool,
+    has_custom_theme: bool,
+) -> (String, String, String) {
+    let (content_types, mut wb_rels_xml) = if has_spills {
+        (
+            crate::sheet_styling::xlsx_parts::build_content_types(active_sheet_count).replace(
+                "</Types>",
+                crate::sheet_styling::xlsx_parts::DYNAMIC_ARRAY_OVERRIDE,
+            ),
+            wb_rels_xml.replace(
+                "</Relationships>",
+                crate::sheet_styling::xlsx_parts::DYNAMIC_ARRAY_RELATIONSHIP,
+            ),
+        )
+    } else {
+        (
+            crate::sheet_styling::xlsx_parts::build_content_types(active_sheet_count),
+            wb_rels_xml,
+        )
+    };
+    let extra_default_types = format!(
+        "{}{}",
+        drawing_writer.default_content_types(),
+        comment_writer.default_content_types()
+    );
+    let content_types = if extra_default_types.is_empty() {
+        content_types
+    } else {
+        const XML_DEFAULT: &str = "<Default Extension=\"xml\" ContentType=\"application/xml\"/>";
+        content_types.replace(XML_DEFAULT, &format!("{XML_DEFAULT}{extra_default_types}"))
+    };
+    let extra_wb_rels = format!("{}{}", table_writer.slicers.wb_rels, pivot_writer.wb_rels);
+    if !extra_wb_rels.is_empty() {
+        wb_rels_xml = wb_rels_xml.replace(
+            "</Relationships>",
+            &format!("{extra_wb_rels}</Relationships>"),
+        );
+    }
+    let core_override = if has_props {
+        crate::ooxml_shared_parts::CORE_PROPERTIES_OVERRIDE_XML
+    } else {
+        ""
+    };
+    let extra_types = format!(
+        "{}{}{}{}{}{}",
+        table_writer.content_types,
+        table_writer.slicers.content_types,
+        drawing_writer.content_types,
+        comment_writer.content_types,
+        pivot_writer.content_types,
+        core_override
+    );
+    let root_rels = if has_props {
+        XLSX_ROOT_RELS.replace(
+            "</Relationships>",
+            &format!(
+                "{}</Relationships>",
+                crate::ooxml_shared_parts::CORE_PROPERTIES_REL_XML
+            ),
+        )
+    } else {
+        XLSX_ROOT_RELS.to_string()
+    };
+    let (content_types, wb_rels_xml) = if has_custom_theme {
+        (
+            content_types.replace(
+                "</Types>",
+                &format!(
+                    "{extra_types}{}</Types>",
+                    crate::sheet_styling::xlsx_slicers::THEME_CONTENT_OVERRIDE
+                ),
+            ),
+            wb_rels_xml.replace(
+                "</Relationships>",
+                &format!(
+                    "{}</Relationships>",
+                    crate::sheet_styling::xlsx_slicers::THEME_WORKBOOK_REL
+                ),
+            ),
+        )
+    } else {
+        (
+            content_types.replace("</Types>", &format!("{extra_types}</Types>")),
+            wb_rels_xml,
+        )
+    };
+    (content_types, wb_rels_xml, root_rels)
+}
+
+fn read_xlsx_sheet_specs(
+    wb_xml: &str,
+    xml_by_path: &std::collections::HashMap<&str, &str>,
+) -> Result<Vec<(String, String, SheetState)>, ConsorsOfficeError> {
+    let mut rel_targets: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    if let Some(&rels_xml) = xml_by_path.get("xl/_rels/workbook.xml.rels") {
+        for (r_attrs, _) in extract_balanced_elements(rels_xml, "Relationship") {
+            if let (Some(id), Some(target)) = (
+                extract_attr_from_fragment(r_attrs, "Id"),
+                extract_attr_from_fragment(r_attrs, "Target"),
+            ) {
+                let normalized = if let Some(stripped) = target.strip_prefix('/') {
+                    stripped.to_string()
+                } else if target.starts_with("xl/") {
+                    target.to_string()
+                } else {
+                    format!("xl/{target}")
+                };
+                rel_targets.insert(id.to_string(), normalized);
+            }
+        }
+    }
+    let sheet_tags = extract_balanced_elements(wb_xml, "sheet");
+    let mut sheet_specs: Vec<(String, String, SheetState)> = Vec::new();
+    for (idx, (s_attrs, _)) in sheet_tags.into_iter().enumerate() {
+        let name = extract_attr_from_fragment(s_attrs, "name")
+            .map(XmlSanitizer::unescape)
+            .unwrap_or_else(|| format!("Sheet{}", idx + 1));
+        let target_path = extract_attr_from_fragment(s_attrs, "r:id")
+            .or_else(|| extract_attr_from_fragment(s_attrs, "id"))
+            .and_then(|rid| rel_targets.get(rid).cloned())
+            .unwrap_or_else(|| format!("xl/worksheets/sheet{}.xml", idx + 1));
+        let state = SheetState::from_xlsx(extract_attr_from_fragment(s_attrs, "state"));
+        sheet_specs.push((name, target_path, state));
+    }
+    if sheet_specs.is_empty() {
+        sheet_specs.push((
+            "Sheet1".to_string(),
+            "xl/worksheets/sheet1.xml".to_string(),
+            SheetState::Visible,
+        ));
+    }
+    // A workbook shows at least one sheet: a file that hides them all opens on its first.
+    if sheet_specs.iter().all(|spec| spec.2 != SheetState::Visible) {
+        sheet_specs[0].2 = SheetState::Visible;
+    }
+    Ok(sheet_specs)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "post-loop workbook metadata application reuses parsed stylesheet and theme state"
+)]
+fn apply_xlsx_workbook_meta(
+    entry_by_path: &std::collections::HashMap<&str, &[u8]>,
+    wb_xml: &str,
+    sheet_part_paths: &[&str],
+    workbook_names: &[String],
+    table_registry: &TableRegistry,
+    theme: Option<[u32; 12]>,
+    date1904: bool,
+    calc_options: crate::sheet_calc_options::CalcOptions,
+    stylings: &mut [(String, SheetStyling)],
+) -> Result<(), ConsorsOfficeError> {
+    read_workbook_pivots(entry_by_path, wb_xml, sheet_part_paths, stylings)?;
+    crate::sheet_styling::xlsx_slicers::read_table_slicer_parts(
+        entry_by_path,
+        &table_registry.table_ids,
+        stylings,
+    );
+    crate::sheet_styling::xlsx_page::apply_print_names(wb_xml, workbook_names, stylings);
+    if let Some((_, first)) = stylings.first_mut() {
+        (first.defined_names, first.names_rejected) =
+            crate::sheet_styling::xlsx_names::read_defined_names(wb_xml, workbook_names);
+        first.workbook_protect =
+            crate::sheet_styling::xlsx_protect::read_workbook_protection(wb_xml)?;
+        first.workbook_theme = theme.filter(|&t| t != DEFAULT_THEME);
+        first.date1904 = date1904;
+        first.calc_options = calc_options;
+        first.watch_list =
+            crate::sheet_styling::xlsx_sheet_meta::read_workbook_watch_ext(wb_xml, workbook_names)?;
+        first.properties = crate::ooxml_shared_parts::read_core_properties(
+            entry_by_path
+                .get("docProps/core.xml")
+                .and_then(|b| std::str::from_utf8(b).ok()),
+            true,
+        );
+    }
+    Ok(())
 }
 
 pub(crate) use crate::encrypted_container::{

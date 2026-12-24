@@ -303,7 +303,6 @@ impl LpProblem {
         bounds: &[(f64, f64)],
         max_simplex_iters: usize,
     ) -> Result<RelaxSolution, LpError> {
-        let n = self.obj.len();
         let sign = match self.direction {
             Direction::Minimize => 1.0,
             Direction::Maximize => -1.0,
@@ -311,215 +310,40 @@ impl LpProblem {
         let min_obj: Vec<f64> = self.obj.iter().map(|&c| sign * c).collect();
 
         // 1. 변수 치환: 모든 내부 변수를 0 <= y_k <= U_k 형태로 변환한다.
-        let mut maps: Vec<VarMap> = Vec::with_capacity(n);
-        let mut col_obj: Vec<f64> = Vec::new();
-        let mut col_upper: Vec<f64> = Vec::new();
-        let mut obj_const = 0.0;
-
-        for (j, &(lo, hi)) in bounds.iter().enumerate() {
-            if lo > hi + FEAS_TOL {
-                return Err(LpError::Infeasible);
-            }
-            if lo.is_finite() && hi.is_finite() && (hi - lo).abs() <= ZERO_TOL {
-                let fixed = 0.5 * (lo + hi);
-                obj_const += min_obj[j] * fixed;
-                maps.push(VarMap::Fixed(fixed));
-            } else if lo.is_finite() {
-                let col = col_obj.len();
-                let upper = if hi.is_finite() {
-                    (hi - lo).max(0.0)
-                } else {
-                    f64::INFINITY
-                };
-                col_obj.push(min_obj[j]);
-                col_upper.push(upper);
-                obj_const += min_obj[j] * lo;
-                maps.push(VarMap::Shifted { base: lo, col });
-            } else if hi.is_finite() {
-                let col = col_obj.len();
-                col_obj.push(-min_obj[j]);
-                col_upper.push(f64::INFINITY);
-                obj_const += min_obj[j] * hi;
-                maps.push(VarMap::Reflected { upper: hi, col });
-            } else {
-                let pos = col_obj.len();
-                let neg = pos + 1;
-                col_obj.push(min_obj[j]);
-                col_obj.push(-min_obj[j]);
-                col_upper.push(f64::INFINITY);
-                col_upper.push(f64::INFINITY);
-                maps.push(VarMap::Free { pos, neg });
-            }
-        }
+        let (maps, mut col_obj, mut col_upper, obj_const) = build_var_maps(&min_obj, bounds)?;
 
         let num_struct = col_obj.len();
 
         // 2. 제한 조건 정규화 및 여유/인공 변수 배치.
-        let mut rows_a: Vec<Vec<(usize, f64)>> = Vec::new();
-        let mut rows_rhs: Vec<f64> = Vec::new();
-        let mut rows_op: Vec<CmpOp> = Vec::new();
-
-        for c in &self.constraints {
-            let mut rhs = c.rhs;
-            let mut dense = vec![0.0; num_struct];
-            for &(var_idx, coef) in &c.terms {
-                if coef.abs() <= ZERO_TOL {
-                    continue;
-                }
-                match maps[var_idx] {
-                    VarMap::Fixed(v) => rhs -= coef * v,
-                    VarMap::Shifted { base, col } => {
-                        rhs -= coef * base;
-                        dense[col] += coef;
-                    }
-                    VarMap::Reflected { upper, col } => {
-                        rhs -= coef * upper;
-                        dense[col] -= coef;
-                    }
-                    VarMap::Free { pos, neg } => {
-                        dense[pos] += coef;
-                        dense[neg] -= coef;
-                    }
-                }
-            }
-            let sparse: Vec<(usize, f64)> = dense
-                .into_iter()
-                .enumerate()
-                .filter(|&(_, v)| v.abs() > ZERO_TOL)
-                .collect();
-            if sparse.is_empty() {
-                let ok = match c.op {
-                    CmpOp::Le => 0.0 <= rhs + FEAS_TOL * (1.0 + rhs.abs()),
-                    CmpOp::Ge => 0.0 >= rhs - FEAS_TOL * (1.0 + rhs.abs()),
-                    CmpOp::Eq => rhs.abs() <= FEAS_TOL * (1.0 + rhs.abs()),
-                };
-                if !ok {
-                    return Err(LpError::Infeasible);
-                }
-                continue;
-            }
-            rows_a.push(sparse);
-            rows_rhs.push(rhs);
-            rows_op.push(c.op);
-        }
+        let (rows_a, rows_rhs, rows_op) =
+            normalize_constraint_rows(&self.constraints, &maps, num_struct)?;
 
         // 활성 제약이 없으면 각 변수를 목적 계수 부호에 따라 경계로 보낸다.
         if rows_a.is_empty() {
-            let mut y = vec![0.0; num_struct];
-            let mut z = obj_const;
-            for k in 0..num_struct {
-                if col_obj[k] < -OPT_TOL {
-                    if !col_upper[k].is_finite() {
-                        return Err(LpError::Unbounded);
-                    }
-                    y[k] = col_upper[k];
-                    z += col_obj[k] * y[k];
-                }
-            }
-            let values = reconstruct(&maps, &y);
-            return Ok(RelaxSolution { min_obj: z, values });
+            return solve_unconstrained_relaxation(&col_obj, &col_upper, &maps, obj_const);
         }
 
-        let m = rows_a.len();
-        let mut total_cols = num_struct;
-        let mut slack_for_row: Vec<Option<(usize, f64)>> = vec![None; m];
-        for i in 0..m {
-            match rows_op[i] {
-                CmpOp::Le => {
-                    slack_for_row[i] = Some((total_cols, 1.0));
-                    col_obj.push(0.0);
-                    col_upper.push(f64::INFINITY);
-                    total_cols += 1;
-                }
-                CmpOp::Ge => {
-                    slack_for_row[i] = Some((total_cols, -1.0));
-                    col_obj.push(0.0);
-                    col_upper.push(f64::INFINITY);
-                    total_cols += 1;
-                }
-                CmpOp::Eq => {}
-            }
-        }
+        let (total_cols, slack_for_row) =
+            add_slack_variables(&rows_op, num_struct, &mut col_obj, &mut col_upper);
 
         // RHS >= 0으로 맞추고, 단위 +1 여유 변수가 없는 행에 인공 변수를 붙인다.
-        let mut basis = vec![0usize; m];
-        let mut art_cols: Vec<usize> = Vec::new();
-        let mut row_signs = vec![1.0f64; m];
-        for i in 0..m {
-            if rows_rhs[i] < 0.0 {
-                row_signs[i] = -1.0;
-                rows_rhs[i] = -rows_rhs[i];
-            }
-            if let Some((s_col, s_coef)) = slack_for_row[i] {
-                if s_coef * row_signs[i] > 0.0 {
-                    basis[i] = s_col;
-                    continue;
-                }
-            }
-            let a_col = total_cols;
-            total_cols += 1;
-            col_obj.push(0.0);
-            col_upper.push(f64::INFINITY);
-            art_cols.push(a_col);
-            basis[i] = a_col;
-        }
-
-        let first_art = total_cols - art_cols.len();
-        let mut tab = Tableau::new(m, total_cols, col_upper, basis, rows_rhs);
-        for i in 0..m {
-            let s = row_signs[i];
-            for &(col, coef) in &rows_a[i] {
-                tab.set(i, col, s * coef);
-            }
-            if let Some((s_col, s_coef)) = slack_for_row[i] {
-                tab.set(i, s_col, s * s_coef);
-            }
-            if tab.basis[i] >= first_art {
-                tab.set(i, tab.basis[i], 1.0);
-            }
-        }
+        let (mut tab, art_cols, first_art, total_cols) = build_phase_tableau(
+            &rows_a,
+            rows_rhs,
+            &slack_for_row,
+            total_cols,
+            &mut col_obj,
+            col_upper,
+        );
 
         // 3. Phase 1: 인공 변수 합 최소화.
-        if !art_cols.is_empty() {
-            let mut p1_obj = vec![0.0; total_cols];
-            for &a in &art_cols {
-                p1_obj[a] = 1.0;
-            }
-            tab.load_objective(&p1_obj);
-            match tab.iterate_with_limit(total_cols, max_simplex_iters)? {
-                SimplexResult::Optimal => {}
-                SimplexResult::Unbounded => {
-                    return Err(LpError::Numerical("Phase 1 비유계".to_string()));
-                }
-            }
-            if tab.z > FEAS_TOL * (1.0 + tab.rhs_scale) {
-                return Err(LpError::Infeasible);
-            }
-            // 기저에 남은 인공 변수를 구조/여유 변수로 밀어낸다.
-            // 양수 잔차 bar_y[i]가 남아 있으면 진입 변수와 다른 모든 행이 경계 [0, upper] 안에 머무는 열을 우선한다.
-            // 그런 열이 없으면 이미 Phase 1 허용 오차 안인 잔차를 0으로 내린 뒤 최대 피벗 열로 교체해
-            // Phase 2 원시 실행 가능성(0 <= bar_y <= upper)을 보존한다.
-            for i in 0..m {
-                if tab.basis[i] >= first_art {
-                    if let Some((col, preserves_all)) = pick_artificial_pivot(&tab, i, first_art) {
-                        if !preserves_all {
-                            tab.bar_y[i] = 0.0;
-                        }
-                        tab.degenerate_swap(i, col);
-                    } else {
-                        // 종속된 0=0 행: 인공 변수를 0에 잠근다.
-                        let a = tab.basis[i];
-                        tab.upper[a] = 0.0;
-                        tab.bar_y[i] = 0.0;
-                    }
-                }
-            }
-            for &a in &art_cols {
-                if !matches!(tab.state[a], VarState::Basic(_)) {
-                    tab.state[a] = VarState::Locked;
-                }
-            }
-        }
+        run_phase_one(
+            &mut tab,
+            &art_cols,
+            first_art,
+            total_cols,
+            max_simplex_iters,
+        )?;
 
         // 4. Phase 2: 원래 목적 함수 최소화.
         tab.load_objective(&col_obj);
@@ -574,6 +398,268 @@ impl LpProblem {
         }
         true
     }
+}
+
+#[expect(
+    clippy::type_complexity,
+    reason = "variable maps, column objective, bounds, and constant are built together"
+)]
+fn build_var_maps(
+    min_obj: &[f64],
+    bounds: &[(f64, f64)],
+) -> Result<(Vec<VarMap>, Vec<f64>, Vec<f64>, f64), LpError> {
+    let n = min_obj.len();
+    let mut maps: Vec<VarMap> = Vec::with_capacity(n);
+    let mut col_obj: Vec<f64> = Vec::new();
+    let mut col_upper: Vec<f64> = Vec::new();
+    let mut obj_const = 0.0;
+
+    for (j, &(lo, hi)) in bounds.iter().enumerate() {
+        if lo > hi + FEAS_TOL {
+            return Err(LpError::Infeasible);
+        }
+        if lo.is_finite() && hi.is_finite() && (hi - lo).abs() <= ZERO_TOL {
+            let fixed = 0.5 * (lo + hi);
+            obj_const += min_obj[j] * fixed;
+            maps.push(VarMap::Fixed(fixed));
+        } else if lo.is_finite() {
+            let col = col_obj.len();
+            let upper = if hi.is_finite() {
+                (hi - lo).max(0.0)
+            } else {
+                f64::INFINITY
+            };
+            col_obj.push(min_obj[j]);
+            col_upper.push(upper);
+            obj_const += min_obj[j] * lo;
+            maps.push(VarMap::Shifted { base: lo, col });
+        } else if hi.is_finite() {
+            let col = col_obj.len();
+            col_obj.push(-min_obj[j]);
+            col_upper.push(f64::INFINITY);
+            obj_const += min_obj[j] * hi;
+            maps.push(VarMap::Reflected { upper: hi, col });
+        } else {
+            let pos = col_obj.len();
+            let neg = pos + 1;
+            col_obj.push(min_obj[j]);
+            col_obj.push(-min_obj[j]);
+            col_upper.push(f64::INFINITY);
+            col_upper.push(f64::INFINITY);
+            maps.push(VarMap::Free { pos, neg });
+        }
+    }
+    Ok((maps, col_obj, col_upper, obj_const))
+}
+
+#[expect(
+    clippy::type_complexity,
+    reason = "normalized rows, right-hand sides, and operators are built together"
+)]
+fn normalize_constraint_rows(
+    constraints: &[ConstraintRow],
+    maps: &[VarMap],
+    num_struct: usize,
+) -> Result<(Vec<Vec<(usize, f64)>>, Vec<f64>, Vec<CmpOp>), LpError> {
+    let mut rows_a: Vec<Vec<(usize, f64)>> = Vec::new();
+    let mut rows_rhs: Vec<f64> = Vec::new();
+    let mut rows_op: Vec<CmpOp> = Vec::new();
+
+    for c in constraints {
+        let mut rhs = c.rhs;
+        let mut dense = vec![0.0; num_struct];
+        for &(var_idx, coef) in &c.terms {
+            if coef.abs() <= ZERO_TOL {
+                continue;
+            }
+            match maps[var_idx] {
+                VarMap::Fixed(v) => rhs -= coef * v,
+                VarMap::Shifted { base, col } => {
+                    rhs -= coef * base;
+                    dense[col] += coef;
+                }
+                VarMap::Reflected { upper, col } => {
+                    rhs -= coef * upper;
+                    dense[col] -= coef;
+                }
+                VarMap::Free { pos, neg } => {
+                    dense[pos] += coef;
+                    dense[neg] -= coef;
+                }
+            }
+        }
+        let sparse: Vec<(usize, f64)> = dense
+            .into_iter()
+            .enumerate()
+            .filter(|&(_, v)| v.abs() > ZERO_TOL)
+            .collect();
+        if sparse.is_empty() {
+            let ok = match c.op {
+                CmpOp::Le => 0.0 <= rhs + FEAS_TOL * (1.0 + rhs.abs()),
+                CmpOp::Ge => 0.0 >= rhs - FEAS_TOL * (1.0 + rhs.abs()),
+                CmpOp::Eq => rhs.abs() <= FEAS_TOL * (1.0 + rhs.abs()),
+            };
+            if !ok {
+                return Err(LpError::Infeasible);
+            }
+            continue;
+        }
+        rows_a.push(sparse);
+        rows_rhs.push(rhs);
+        rows_op.push(c.op);
+    }
+    Ok((rows_a, rows_rhs, rows_op))
+}
+
+fn solve_unconstrained_relaxation(
+    col_obj: &[f64],
+    col_upper: &[f64],
+    maps: &[VarMap],
+    obj_const: f64,
+) -> Result<RelaxSolution, LpError> {
+    let num_struct = col_obj.len();
+    let mut y = vec![0.0; num_struct];
+    let mut z = obj_const;
+    for k in 0..num_struct {
+        if col_obj[k] < -OPT_TOL {
+            if !col_upper[k].is_finite() {
+                return Err(LpError::Unbounded);
+            }
+            y[k] = col_upper[k];
+            z += col_obj[k] * y[k];
+        }
+    }
+    let values = reconstruct(maps, &y);
+    Ok(RelaxSolution { min_obj: z, values })
+}
+
+fn add_slack_variables(
+    rows_op: &[CmpOp],
+    num_struct: usize,
+    col_obj: &mut Vec<f64>,
+    col_upper: &mut Vec<f64>,
+) -> (usize, Vec<Option<(usize, f64)>>) {
+    let m = rows_op.len();
+    let mut total_cols = num_struct;
+    let mut slack_for_row: Vec<Option<(usize, f64)>> = vec![None; m];
+    for i in 0..m {
+        match rows_op[i] {
+            CmpOp::Le => {
+                slack_for_row[i] = Some((total_cols, 1.0));
+                col_obj.push(0.0);
+                col_upper.push(f64::INFINITY);
+                total_cols += 1;
+            }
+            CmpOp::Ge => {
+                slack_for_row[i] = Some((total_cols, -1.0));
+                col_obj.push(0.0);
+                col_upper.push(f64::INFINITY);
+                total_cols += 1;
+            }
+            CmpOp::Eq => {}
+        }
+    }
+    (total_cols, slack_for_row)
+}
+
+fn build_phase_tableau(
+    rows_a: &[Vec<(usize, f64)>],
+    mut rows_rhs: Vec<f64>,
+    slack_for_row: &[Option<(usize, f64)>],
+    mut total_cols: usize,
+    col_obj: &mut Vec<f64>,
+    mut col_upper: Vec<f64>,
+) -> (Tableau, Vec<usize>, usize, usize) {
+    let m = rows_a.len();
+    let mut basis = vec![0usize; m];
+    let mut art_cols: Vec<usize> = Vec::new();
+    let mut row_signs = vec![1.0f64; m];
+    for i in 0..m {
+        if rows_rhs[i] < 0.0 {
+            row_signs[i] = -1.0;
+            rows_rhs[i] = -rows_rhs[i];
+        }
+        if let Some((s_col, s_coef)) = slack_for_row[i] {
+            if s_coef * row_signs[i] > 0.0 {
+                basis[i] = s_col;
+                continue;
+            }
+        }
+        let a_col = total_cols;
+        total_cols += 1;
+        col_obj.push(0.0);
+        col_upper.push(f64::INFINITY);
+        art_cols.push(a_col);
+        basis[i] = a_col;
+    }
+
+    let first_art = total_cols - art_cols.len();
+    let mut tab = Tableau::new(m, total_cols, col_upper, basis, rows_rhs);
+    for i in 0..m {
+        let s = row_signs[i];
+        for &(col, coef) in &rows_a[i] {
+            tab.set(i, col, s * coef);
+        }
+        if let Some((s_col, s_coef)) = slack_for_row[i] {
+            tab.set(i, s_col, s * s_coef);
+        }
+        if tab.basis[i] >= first_art {
+            tab.set(i, tab.basis[i], 1.0);
+        }
+    }
+    (tab, art_cols, first_art, total_cols)
+}
+
+fn run_phase_one(
+    tab: &mut Tableau,
+    art_cols: &[usize],
+    first_art: usize,
+    total_cols: usize,
+    max_simplex_iters: usize,
+) -> Result<(), LpError> {
+    if art_cols.is_empty() {
+        return Ok(());
+    }
+    let m = tab.basis.len();
+    let mut p1_obj = vec![0.0; total_cols];
+    for &a in art_cols {
+        p1_obj[a] = 1.0;
+    }
+    tab.load_objective(&p1_obj);
+    match tab.iterate_with_limit(total_cols, max_simplex_iters)? {
+        SimplexResult::Optimal => {}
+        SimplexResult::Unbounded => {
+            return Err(LpError::Numerical("Phase 1 비유계".to_string()));
+        }
+    }
+    if tab.z > FEAS_TOL * (1.0 + tab.rhs_scale) {
+        return Err(LpError::Infeasible);
+    }
+    // 기저에 남은 인공 변수를 구조/여유 변수로 밀어낸다.
+    // 양수 잔차 bar_y[i]가 남아 있으면 진입 변수와 다른 모든 행이 경계 [0, upper] 안에 머무는 열을 우선한다.
+    // 그런 열이 없으면 이미 Phase 1 허용 오차 안인 잔차를 0으로 내린 뒤 최대 피벗 열로 교체해
+    // Phase 2 원시 실행 가능성(0 <= bar_y <= upper)을 보존한다.
+    for i in 0..m {
+        if tab.basis[i] >= first_art {
+            if let Some((col, preserves_all)) = pick_artificial_pivot(tab, i, first_art) {
+                if !preserves_all {
+                    tab.bar_y[i] = 0.0;
+                }
+                tab.degenerate_swap(i, col);
+            } else {
+                // 종속된 0=0 행: 인공 변수를 0에 잠근다.
+                let a = tab.basis[i];
+                tab.upper[a] = 0.0;
+                tab.bar_y[i] = 0.0;
+            }
+        }
+    }
+    for &a in art_cols {
+        if !matches!(tab.state[a], VarState::Basic(_)) {
+            tab.state[a] = VarState::Locked;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy)]

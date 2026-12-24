@@ -160,69 +160,252 @@ impl LegacyBodyAccumulator {
     }
 }
 
+struct ParsedConvertRequest {
+    structured: Option<StructuredContent>,
+    warnings: Vec<String>,
+    accept_loss: bool,
+    for_save: bool,
+    open_pw_owned: Option<String>,
+    src_owned: String,
+    dst_owned: String,
+    title_owned: String,
+    body_owned: String,
+}
+
+enum ConvertRequestOutcome {
+    Request(Box<ParsedConvertRequest>),
+    Response(String),
+}
+
+enum ConversionEncodeOutcome {
+    Refused(String),
+    Encoded {
+        source_len: usize,
+        dst_bytes: Vec<u8>,
+        summary: Option<OutputSummary>,
+    },
+}
+
+fn is_shell_hwp_target(dst_fmt: DocumentFormat, writers: ShellWriters<'_>) -> bool {
+    dst_fmt == DocumentFormat::Hwp || (dst_fmt == DocumentFormat::Hwt && writers.hwp.is_some())
+}
+
 impl ConsorsOfficeIpcRouter {
     pub(crate) fn handle_convert_document_format(
         payload: &str,
         writers: ShellWriters<'_>,
     ) -> Result<String, ConsorsOfficeError> {
         let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
-        let mut structured: Option<StructuredContent> = None;
-        let mut warnings: Vec<String> = Vec::new();
-        let mut accept_loss = false;
-        let mut for_save = false;
-        let mut open_pw_owned: Option<String> = None;
-        let (src_owned, dst_owned, title_owned, body_owned) = if trimmed.starts_with('{') {
-            let entries = Self::parse_rpc_json_object(trimmed)?;
-            let action = Self::optional_json_str(&entries, "action")?;
-            if action == Some("parse_thmx") {
-                return crate::convert_thmx::handle_parse_thmx(&entries);
-            }
-            if let Some(b64) = Self::optional_json_str(&entries, "sourceBase64")? {
-                return Self::handle_source_file_request(&entries, b64, writers);
-            }
-            if crate::readback::is_inspect_action(action) {
-                return crate::readback::inspect_structured_entries(&entries);
-            }
-            if action == Some("encode_package") {
-                return Self::encode_native_package(&entries);
-            }
-            if action == Some("decode") {
-                return Err(ConsorsOfficeError::InvalidArgument(
-                    "decode 요청에는 sourceBase64가 필요합니다.".to_string(),
+        let ParsedConvertRequest {
+            mut structured,
+            mut warnings,
+            accept_loss,
+            for_save,
+            open_pw_owned,
+            src_owned,
+            dst_owned,
+            title_owned,
+            body_owned,
+        } = match Self::parse_convert_request(payload, trimmed, writers)? {
+            ConvertRequestOutcome::Request(parsed) => *parsed,
+            ConvertRequestOutcome::Response(response) => return Ok(response),
+        };
+
+        let src_ext = src_owned.as_str();
+        let dst_ext = dst_owned.as_str();
+        let body = body_owned.as_str();
+        let title = if title_owned.is_empty() {
+            "변환_문서"
+        } else {
+            title_owned.as_str()
+        };
+        Self::apply_conversion_title(&mut structured, title);
+
+        let (src_fmt, dst_fmt) = Self::parse_conversion_formats(src_ext, dst_ext)?;
+
+        // A source format that is not written in full (.pages) without sourceBase64 uses DOCX as the
+        // size baseline.
+        let size_fmt = if src_fmt.is_experimental_write() {
+            DocumentFormat::Docx
+        } else {
+            src_fmt
+        };
+        // `sourceBytes` is the size of the document in its source format. When that is the target
+        // format (an ordinary save) the encode that makes the output already is that size, so the
+        // document is not encoded a second time.
+        let open_pw = open_pw_owned.as_deref();
+        let outcome = if let Some(content) = &structured {
+            Self::encode_structured_conversion(
+                content,
+                src_fmt,
+                dst_fmt,
+                size_fmt,
+                dst_ext,
+                title,
+                writers,
+                for_save,
+                accept_loss,
+                open_pw,
+                &mut warnings,
+            )?
+        } else {
+            Self::encode_legacy_conversion(
+                body,
+                title,
+                dst_fmt,
+                size_fmt,
+                writers,
+                for_save,
+                accept_loss,
+                open_pw,
+            )?
+        };
+        let (source_len, mut dst_bytes, summary) = match outcome {
+            ConversionEncodeOutcome::Refused(message) => return Ok(message),
+            ConversionEncodeOutcome::Encoded {
+                source_len,
+                dst_bytes,
+                summary,
+            } => (source_len, dst_bytes, summary),
+        };
+        let mut encrypted_pw: Option<&str> = None;
+        if let Some(pw) = open_pw {
+            if format_supports_open_password(dst_fmt) {
+                dst_bytes = encrypt_for_format(dst_fmt, &dst_bytes, pw)?;
+                encrypted_pw = Some(pw);
+            } else {
+                warnings.push(format!(
+                    "대상 형식(.{})은 열기 암호를 지원하지 않아 암호 없이 저장했습니다.",
+                    dst_fmt.extension()
                 ));
             }
-            accept_loss = accepts_loss(&entries)?;
-            open_pw_owned = open_password(&entries)?.map(ToString::to_string);
-            for_save = matches!(
-                StrictJsonValue::get_field(&entries, "forSave"),
-                Some(StrictJsonValue::Bool(true))
-            );
-            if let Some((content, parse_warnings)) = parse_structured_content(&entries)? {
-                structured = Some(content);
-                warnings = parse_warnings;
-            }
-            let src = match Self::optional_json_str(&entries, "sourceFormat")? {
-                Some(s) => s,
-                None => Self::optional_json_str(&entries, "source")?.unwrap_or("docx"),
-            }
+        }
+        if for_save {
+            Self::conversion_response_for_save(SaveResponseInput {
+                src_fmt,
+                dst_fmt,
+                source_len,
+                dst_bytes: &dst_bytes,
+                warnings: &warnings,
+                has_shell_hwp: writers.hwp.is_some(),
+                structured: structured.as_ref(),
+                title,
+                encrypted_pw,
+            })
+        } else {
+            let summary = summary.expect("summary for non-save conversion");
+            Self::conversion_response_with_password(
+                src_fmt,
+                dst_fmt,
+                source_len,
+                &dst_bytes,
+                &warnings,
+                writers.hwp.is_some(),
+                &summary,
+            )
+        }
+    }
+
+    fn parse_convert_request(
+        payload: &str,
+        trimmed: &str,
+        writers: ShellWriters<'_>,
+    ) -> Result<ConvertRequestOutcome, ConsorsOfficeError> {
+        if trimmed.starts_with('{') {
+            return Self::parse_json_convert_request(trimmed, writers);
+        }
+        let (src_owned, dst_owned, title_owned, body_owned) =
+            Self::parse_legacy_convert_payload(payload);
+        Ok(ConvertRequestOutcome::Request(Box::new(
+            ParsedConvertRequest {
+                structured: None,
+                warnings: Vec::new(),
+                accept_loss: false,
+                for_save: false,
+                open_pw_owned: None,
+                src_owned,
+                dst_owned,
+                title_owned,
+                body_owned,
+            },
+        )))
+    }
+
+    fn parse_json_convert_request(
+        trimmed: &str,
+        writers: ShellWriters<'_>,
+    ) -> Result<ConvertRequestOutcome, ConsorsOfficeError> {
+        let entries = Self::parse_rpc_json_object(trimmed)?;
+        let action = Self::optional_json_str(&entries, "action")?;
+        if action == Some("parse_thmx") {
+            return crate::convert_thmx::handle_parse_thmx(&entries)
+                .map(ConvertRequestOutcome::Response);
+        }
+        if let Some(b64) = Self::optional_json_str(&entries, "sourceBase64")? {
+            return Self::handle_source_file_request(&entries, b64, writers)
+                .map(ConvertRequestOutcome::Response);
+        }
+        if crate::readback::is_inspect_action(action) {
+            return crate::readback::inspect_structured_entries(&entries)
+                .map(ConvertRequestOutcome::Response);
+        }
+        if action == Some("encode_package") {
+            return Self::encode_native_package(&entries).map(ConvertRequestOutcome::Response);
+        }
+        if action == Some("decode") {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "decode 요청에는 sourceBase64가 필요합니다.".to_string(),
+            ));
+        }
+        let accept_loss = accepts_loss(&entries)?;
+        let open_pw_owned = open_password(&entries)?.map(ToString::to_string);
+        let for_save = matches!(
+            StrictJsonValue::get_field(&entries, "forSave"),
+            Some(StrictJsonValue::Bool(true))
+        );
+        let mut structured: Option<StructuredContent> = None;
+        let mut warnings: Vec<String> = Vec::new();
+        if let Some((content, parse_warnings)) = parse_structured_content(&entries)? {
+            structured = Some(content);
+            warnings = parse_warnings;
+        }
+        let src = match Self::optional_json_str(&entries, "sourceFormat")? {
+            Some(s) => s,
+            None => Self::optional_json_str(&entries, "source")?.unwrap_or("docx"),
+        }
+        .trim()
+        .to_string();
+        let dst = match Self::optional_json_str(&entries, "targetFormat")? {
+            Some(d) => d,
+            None => Self::optional_json_str(&entries, "target")?.unwrap_or("hwpx"),
+        }
+        .trim()
+        .to_string();
+        let t = Self::optional_json_str(&entries, "title")?
+            .unwrap_or("")
             .trim()
             .to_string();
-            let dst = match Self::optional_json_str(&entries, "targetFormat")? {
-                Some(d) => d,
-                None => Self::optional_json_str(&entries, "target")?.unwrap_or("hwpx"),
-            }
+        let b = Self::optional_json_str(&entries, "body")?
+            .unwrap_or("본문 텍스트")
             .trim()
             .to_string();
-            let t = Self::optional_json_str(&entries, "title")?
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let b = Self::optional_json_str(&entries, "body")?
-                .unwrap_or("본문 텍스트")
-                .trim()
-                .to_string();
-            (src, dst, t, b)
-        } else if let Some((first, rest)) = payload.split_once('|') {
+        Ok(ConvertRequestOutcome::Request(Box::new(
+            ParsedConvertRequest {
+                structured,
+                warnings,
+                accept_loss,
+                for_save,
+                open_pw_owned,
+                src_owned: src,
+                dst_owned: dst,
+                title_owned: t,
+                body_owned: b,
+            },
+        )))
+    }
+
+    fn parse_legacy_convert_payload(payload: &str) -> (String, String, String, String) {
+        if let Some((first, rest)) = payload.split_once('|') {
             if let Some((s, d)) = first.split_once("->") {
                 let (t, b) = rest.split_once('|').unwrap_or((rest, ""));
                 (
@@ -261,16 +444,10 @@ impl ConsorsOfficeIpcRouter {
                 "변환_문서".to_string(),
                 "본문 텍스트".to_string(),
             )
-        };
+        }
+    }
 
-        let src_ext = src_owned.as_str();
-        let dst_ext = dst_owned.as_str();
-        let body = body_owned.as_str();
-        let title = if title_owned.is_empty() {
-            "변환_문서"
-        } else {
-            title_owned.as_str()
-        };
+    fn apply_conversion_title(structured: &mut Option<StructuredContent>, title: &str) {
         if let Some(content) = structured.as_mut() {
             match content {
                 StructuredContent::Document(doc, _) => {
@@ -286,140 +463,143 @@ impl ConsorsOfficeIpcRouter {
                 _ => {}
             }
         }
+    }
 
+    fn parse_conversion_formats(
+        src_ext: &str,
+        dst_ext: &str,
+    ) -> Result<(DocumentFormat, DocumentFormat), ConsorsOfficeError> {
         let src_fmt = DocumentFormat::from_extension(src_ext).ok_or_else(|| {
             ConsorsOfficeError::InvalidArgument(format!("지원하지 않는 원본 포맷: {src_ext}"))
         })?;
         let dst_fmt = DocumentFormat::from_extension(dst_ext).ok_or_else(|| {
             ConsorsOfficeError::InvalidArgument(format!("지원하지 않는 대상 포맷: {dst_ext}"))
         })?;
+        Ok((src_fmt, dst_fmt))
+    }
 
-        // A source format that is not written in full (.pages) without sourceBase64 uses DOCX as the
-        // size baseline.
-        let size_fmt = if src_fmt.is_experimental_write() {
-            DocumentFormat::Docx
-        } else {
-            src_fmt
-        };
-        let shell_hwp = dst_fmt == DocumentFormat::Hwp
-            || (dst_fmt == DocumentFormat::Hwt && writers.hwp.is_some());
-        // `sourceBytes` is the size of the document in its source format. When that is the target
-        // format (an ordinary save) the encode that makes the output already is that size, so the
-        // document is not encoded a second time.
-        let open_pw = open_pw_owned.as_deref();
-        let mut summary: Option<OutputSummary> = None;
-        let (source_len, mut dst_bytes) = if let Some(content) = &structured {
-            if !accept_loss && password_lost_with_open_password(content, dst_fmt, open_pw.is_some())
-            {
-                return Ok(REFUSED_PASSWORD_LOSS.to_string());
-            }
-            let encoded = if shell_hwp
-                && matches!(size_fmt, DocumentFormat::Hwpx | DocumentFormat::Hwtx)
-            {
-                let hwpx = encode_structured(content, DocumentFormat::Hwpx, title, &mut warnings)?;
-                let dst_bytes = write_hwp(&hwpx, writers.hwp, writers.thumbnail)?;
-                (hwpx.len(), dst_bytes)
-            } else {
-                let mut dst_bytes =
-                    encode_target(content, dst_fmt, src_fmt, title, writers, &mut warnings)?;
-                if dst_ext.eq_ignore_ascii_case("dotx")
-                    && matches!(content, StructuredContent::Document(..))
-                {
-                    dst_bytes = consorsoffice_formats::docx_bytes_to_dotx(&dst_bytes)?;
-                }
-                let source_len = if for_save || size_fmt == dst_fmt {
-                    dst_bytes.len()
-                } else {
-                    // Only what the target loses is reported; the source-side encode is just for its size.
-                    encode_structured(content, size_fmt, title, &mut Vec::new())?.len()
-                };
-                (source_len, dst_bytes)
-            };
-            if !for_save {
-                summary = Some(structured_summary(content, dst_fmt, title, shell_hwp));
-            }
-            encoded
-        } else {
-            if !accept_loss && open_pw.is_some() && !format_supports_open_password(dst_fmt) {
-                return Ok(REFUSED_PASSWORD_LOSS.to_string());
-            }
-            let model = Self::legacy_body_model(body, title);
-            let cached = [
-                DocumentFormat::Xlsx,
-                DocumentFormat::Ods,
-                DocumentFormat::Xls,
-            ];
-            let formula_cache = if cached.contains(&size_fmt) || cached.contains(&dst_fmt) {
-                Some(compute_xlsx_formula_cache(&model))
-            } else {
-                None
-            };
-            let encode = |format| {
-                UniversalFormatConverter::encode_with_formula_cache(
-                    &model,
-                    format,
-                    formula_cache.as_ref(),
-                )
-            };
-            let encoded = if shell_hwp {
-                let hwpx = UniversalFormatConverter::encode(&model, DocumentFormat::Hwpx)?;
-                let dst_bytes = write_hwp(&hwpx, writers.hwp, writers.thumbnail)?;
-                let source_len = if for_save || size_fmt == DocumentFormat::Hwpx {
-                    hwpx.len()
-                } else {
-                    encode(size_fmt)?.len()
-                };
-                (source_len, dst_bytes)
-            } else {
-                let dst_bytes = encode(dst_fmt)?;
-                let source_len = if for_save || size_fmt == dst_fmt {
-                    dst_bytes.len()
-                } else {
-                    encode(size_fmt)?.len()
-                };
-                (source_len, dst_bytes)
-            };
-            if !for_save {
-                summary = Some(model_summary(&model, dst_fmt, shell_hwp));
-            }
-            encoded
-        };
-        let mut encrypted_pw: Option<&str> = None;
-        if let Some(pw) = open_pw {
-            if format_supports_open_password(dst_fmt) {
-                dst_bytes = encrypt_for_format(dst_fmt, &dst_bytes, pw)?;
-                encrypted_pw = Some(pw);
-            } else {
-                warnings.push(format!(
-                    "대상 형식(.{})은 열기 암호를 지원하지 않아 암호 없이 저장했습니다.",
-                    dst_fmt.extension()
-                ));
-            }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "structured conversion encoding takes the request parts explicitly"
+    )]
+    fn encode_structured_conversion(
+        content: &StructuredContent,
+        src_fmt: DocumentFormat,
+        dst_fmt: DocumentFormat,
+        size_fmt: DocumentFormat,
+        dst_ext: &str,
+        title: &str,
+        writers: ShellWriters<'_>,
+        for_save: bool,
+        accept_loss: bool,
+        open_pw: Option<&str>,
+        warnings: &mut Vec<String>,
+    ) -> Result<ConversionEncodeOutcome, ConsorsOfficeError> {
+        if !accept_loss && password_lost_with_open_password(content, dst_fmt, open_pw.is_some()) {
+            return Ok(ConversionEncodeOutcome::Refused(
+                REFUSED_PASSWORD_LOSS.to_string(),
+            ));
         }
-        if for_save {
-            Self::conversion_response_for_save(SaveResponseInput {
-                src_fmt,
-                dst_fmt,
-                source_len,
-                dst_bytes: &dst_bytes,
-                warnings: &warnings,
-                has_shell_hwp: writers.hwp.is_some(),
-                structured: structured.as_ref(),
-                title,
-                encrypted_pw,
-            })
+        let shell_hwp = is_shell_hwp_target(dst_fmt, writers);
+        let (source_len, dst_bytes) = if shell_hwp
+            && matches!(size_fmt, DocumentFormat::Hwpx | DocumentFormat::Hwtx)
+        {
+            let hwpx = encode_structured(content, DocumentFormat::Hwpx, title, warnings)?;
+            let dst_bytes = write_hwp(&hwpx, writers.hwp, writers.thumbnail)?;
+            (hwpx.len(), dst_bytes)
         } else {
-            let summary = summary.expect("summary for non-save conversion");
-            Self::conversion_response_with_password(
-                src_fmt,
-                dst_fmt,
-                source_len,
-                &dst_bytes,
-                &warnings,
-                writers.hwp.is_some(),
-                &summary,
+            let mut dst_bytes = encode_target(content, dst_fmt, src_fmt, title, writers, warnings)?;
+            if dst_ext.eq_ignore_ascii_case("dotx")
+                && matches!(content, StructuredContent::Document(..))
+            {
+                dst_bytes = consorsoffice_formats::docx_bytes_to_dotx(&dst_bytes)?;
+            }
+            let source_len = if for_save || size_fmt == dst_fmt {
+                dst_bytes.len()
+            } else {
+                // Only what the target loses is reported; the source-side encode is just for its size.
+                encode_structured(content, size_fmt, title, &mut Vec::new())?.len()
+            };
+            (source_len, dst_bytes)
+        };
+        let summary = if !for_save {
+            Some(structured_summary(content, dst_fmt, title, shell_hwp))
+        } else {
+            None
+        };
+        Ok(ConversionEncodeOutcome::Encoded {
+            source_len,
+            dst_bytes,
+            summary,
+        })
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "legacy conversion encoding takes the request parts explicitly"
+    )]
+    fn encode_legacy_conversion(
+        body: &str,
+        title: &str,
+        dst_fmt: DocumentFormat,
+        size_fmt: DocumentFormat,
+        writers: ShellWriters<'_>,
+        for_save: bool,
+        accept_loss: bool,
+        open_pw: Option<&str>,
+    ) -> Result<ConversionEncodeOutcome, ConsorsOfficeError> {
+        if !accept_loss && open_pw.is_some() && !format_supports_open_password(dst_fmt) {
+            return Ok(ConversionEncodeOutcome::Refused(
+                REFUSED_PASSWORD_LOSS.to_string(),
+            ));
+        }
+        let shell_hwp = is_shell_hwp_target(dst_fmt, writers);
+        let model = Self::legacy_body_model(body, title);
+        let cached = [
+            DocumentFormat::Xlsx,
+            DocumentFormat::Ods,
+            DocumentFormat::Xls,
+        ];
+        let formula_cache = if cached.contains(&size_fmt) || cached.contains(&dst_fmt) {
+            Some(compute_xlsx_formula_cache(&model))
+        } else {
+            None
+        };
+        let encode = |format| {
+            UniversalFormatConverter::encode_with_formula_cache(
+                &model,
+                format,
+                formula_cache.as_ref(),
             )
-        }
+        };
+        let (source_len, dst_bytes) = if shell_hwp {
+            let hwpx = UniversalFormatConverter::encode(&model, DocumentFormat::Hwpx)?;
+            let dst_bytes = write_hwp(&hwpx, writers.hwp, writers.thumbnail)?;
+            let source_len = if for_save || size_fmt == DocumentFormat::Hwpx {
+                hwpx.len()
+            } else {
+                encode(size_fmt)?.len()
+            };
+            (source_len, dst_bytes)
+        } else {
+            let dst_bytes = encode(dst_fmt)?;
+            let source_len = if for_save || size_fmt == dst_fmt {
+                dst_bytes.len()
+            } else {
+                encode(size_fmt)?.len()
+            };
+            (source_len, dst_bytes)
+        };
+        let summary = if !for_save {
+            Some(model_summary(&model, dst_fmt, shell_hwp))
+        } else {
+            None
+        };
+        Ok(ConversionEncodeOutcome::Encoded {
+            source_len,
+            dst_bytes,
+            summary,
+        })
     }
 
     /// Legacy text-markup `body` (`[[TABLE_ROW]]`, `[[SHEET_A1]]`, `[[SLIDE]]`, `[[AGENCY]]` lines).

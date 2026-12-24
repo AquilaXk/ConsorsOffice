@@ -284,6 +284,14 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, ConsorsOffic
         }
     }
 
+    validate_agile_descriptor(key_data, data_integrity, password_key)
+}
+
+fn validate_agile_descriptor(
+    key_data: Option<AgileKeyData>,
+    data_integrity: Option<AgileDataIntegrity>,
+    password_key: Option<AgilePasswordKey>,
+) -> Result<AgileDescriptor, ConsorsOfficeError> {
     let key_data = key_data.ok_or_else(|| {
         ConsorsOfficeError::CorruptedContainer("Agile keyData 요소가 누락되었습니다.".to_string())
     })?;

@@ -71,7 +71,7 @@ fn frame_zone_text(paras: &[RichParagraph]) -> String {
         .join("\n")
 }
 
-pub(super) fn write_document_readback(out: &mut String, doc: &RichDocument, max_items: usize) {
+fn write_doc_page_setup(out: &mut String, doc: &RichDocument) {
     let frame = &doc.page_frame;
     let paper = frame.paper.unwrap_or(consorsoffice_formats::RichPaper::A4);
     let orientation = if paper.width > paper.height {
@@ -86,10 +86,10 @@ pub(super) fn write_document_readback(out: &mut String, doc: &RichDocument, max_
         RichBindingKind::BookFold => "bookfold",
     };
     let _ = write!(
-        out,
-        "\"pageSetup\":{{\"paper\":{{\"widthTwips\":{},\"heightTwips\":{},\"orientation\":\"{orientation}\"}},\"margins\":",
-        paper.width, paper.height
-    );
+    out,
+    "\"pageSetup\":{{\"paper\":{{\"widthTwips\":{},\"heightTwips\":{},\"orientation\":\"{orientation}\"}},\"margins\":",
+    paper.width, paper.height
+);
     match frame.margins {
         Some(m) => {
             let _ = write!(
@@ -101,10 +101,10 @@ pub(super) fn write_document_readback(out: &mut String, doc: &RichDocument, max_
         None => out.push_str("null"),
     }
     let _ = write!(
-        out,
-        ",\"binding\":{{\"kind\":\"{binding_kind}\",\"gutterTwips\":{}}},\"firstPageDifferent\":{},\"evenOddDifferent\":{},\"headersFooters\":{{",
-        frame.binding.gutter, frame.first_page_different, frame.even_odd_different
-    );
+    out,
+    ",\"binding\":{{\"kind\":\"{binding_kind}\",\"gutterTwips\":{}}},\"firstPageDifferent\":{},\"evenOddDifferent\":{},\"headersFooters\":{{",
+    frame.binding.gutter, frame.first_page_different, frame.even_odd_different
+);
     for (i, (key, paras)) in [
         ("header", &frame.header),
         ("footer", &frame.footer),
@@ -125,6 +125,126 @@ pub(super) fn write_document_readback(out: &mut String, doc: &RichDocument, max_
         out.push('}');
     }
     out.push_str("}},");
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    reason = "document readback tail serializes images, checks, notes, comments, and revisions"
+)]
+fn write_doc_readback_tail(
+    out: &mut String,
+    doc: &RichDocument,
+    max_items: usize,
+    image_entries: &[(usize, Option<(u32, u32)>, &RichImage)],
+    empty_headings: &[usize],
+    missing_alt_images: &[usize],
+    irregular_tables: &[usize],
+    broken_bookmarks: &[(usize, String)],
+    table_formula_count: usize,
+    validated_notes: &[consorsoffice_formats::RichNote],
+    validated_comments: &[consorsoffice_formats::RichComment],
+    revisions: &[(usize, &RichRevision, &str)],
+) {
+    out.push_str("],\"images\":[");
+    for (i, (b_idx, cell_pos, img)) in image_entries.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        match cell_pos {
+            Some((r, c)) => {
+                let _ = write!(
+                    out,
+                    "{{\"tableBlockIndex\":{b_idx},\"row\":{r},\"col\":{c},"
+                );
+            }
+            None => {
+                let _ = write!(out, "{{\"blockIndex\":{b_idx},");
+            }
+        }
+        write_readback_image_meta(out, img);
+        out.push('}');
+    }
+
+    out.push_str("],\"checks\":{\"emptyHeadings\":[");
+    write_usize_list(out, empty_headings);
+    out.push_str("],\"missingAltImages\":[");
+    write_usize_list(out, missing_alt_images);
+    out.push_str("],\"irregularTables\":[");
+    write_usize_list(out, irregular_tables);
+    out.push_str("],\"brokenInternalBookmarks\":[");
+    for (i, (b_idx, target)) in broken_bookmarks.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "{{\"blockIndex\":{b_idx},\"target\":");
+        push_json_str(out, target);
+        out.push('}');
+    }
+    let _ = write!(out, "],\"tableFormulaCount\":{table_formula_count}}}");
+    if !validated_notes.is_empty() {
+        out.push_str(",\"notes\":[");
+        for (i, n) in validated_notes.iter().take(max_items).enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "{{\"id\":{},\"kind\":\"{}\",\"text\":",
+                n.id,
+                n.kind.wire_name()
+            );
+            push_json_preview(out, &n.text);
+            out.push('}');
+        }
+        out.push(']');
+    }
+    if !validated_comments.is_empty() {
+        out.push_str(",\"comments\":[");
+        for (i, c) in validated_comments.iter().take(max_items).enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "{{\"id\":{},\"author\":", c.id);
+            push_json_str(out, &c.author);
+            out.push_str(",\"date\":");
+            push_json_str(out, &c.date);
+            out.push_str(",\"text\":");
+            push_json_preview(out, &c.text);
+            out.push('}');
+        }
+        out.push(']');
+    }
+    if !revisions.is_empty() {
+        out.push_str(",\"revisions\":[");
+        for (i, (b_idx, rev, text)) in revisions.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "{{\"blockIndex\":{b_idx},\"id\":{},\"kind\":\"{}\",\"author\":",
+                rev.id,
+                rev.kind.wire_name()
+            );
+            push_json_str(out, &rev.author);
+            out.push_str(",\"date\":");
+            push_json_str(out, &rev.date);
+            out.push_str(",\"text\":");
+            push_json_preview(out, text);
+            out.push('}');
+        }
+        out.push(']');
+    }
+    out.push(',');
+    crate::layout_lint_json::write_layout_lint_property(
+        out,
+        &consorsoffice_formats::lint_document(doc),
+    );
+}
+
+pub(super) fn write_document_readback(out: &mut String, doc: &RichDocument, max_items: usize) {
+    write_doc_page_setup(out, doc);
 
     let mut bookmark_ids: HashSet<u32> = HashSet::new();
     for block in &doc.blocks {
@@ -334,100 +454,19 @@ pub(super) fn write_document_readback(out: &mut String, doc: &RichDocument, max_
         write_doc_block_summary(out, idx, block);
     }
 
-    out.push_str("],\"images\":[");
-    for (i, (b_idx, cell_pos, img)) in image_entries.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        match cell_pos {
-            Some((r, c)) => {
-                let _ = write!(
-                    out,
-                    "{{\"tableBlockIndex\":{b_idx},\"row\":{r},\"col\":{c},"
-                );
-            }
-            None => {
-                let _ = write!(out, "{{\"blockIndex\":{b_idx},");
-            }
-        }
-        write_readback_image_meta(out, img);
-        out.push('}');
-    }
-
-    out.push_str("],\"checks\":{\"emptyHeadings\":[");
-    write_usize_list(out, &empty_headings);
-    out.push_str("],\"missingAltImages\":[");
-    write_usize_list(out, &missing_alt_images);
-    out.push_str("],\"irregularTables\":[");
-    write_usize_list(out, &irregular_tables);
-    out.push_str("],\"brokenInternalBookmarks\":[");
-    for (i, (b_idx, target)) in broken_bookmarks.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        let _ = write!(out, "{{\"blockIndex\":{b_idx},\"target\":");
-        push_json_str(out, target);
-        out.push('}');
-    }
-    let _ = write!(out, "],\"tableFormulaCount\":{table_formula_count}}}");
-    if !validated_notes.is_empty() {
-        out.push_str(",\"notes\":[");
-        for (i, n) in validated_notes.iter().take(max_items).enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            let _ = write!(
-                out,
-                "{{\"id\":{},\"kind\":\"{}\",\"text\":",
-                n.id,
-                n.kind.wire_name()
-            );
-            push_json_preview(out, &n.text);
-            out.push('}');
-        }
-        out.push(']');
-    }
-    if !validated_comments.is_empty() {
-        out.push_str(",\"comments\":[");
-        for (i, c) in validated_comments.iter().take(max_items).enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            let _ = write!(out, "{{\"id\":{},\"author\":", c.id);
-            push_json_str(out, &c.author);
-            out.push_str(",\"date\":");
-            push_json_str(out, &c.date);
-            out.push_str(",\"text\":");
-            push_json_preview(out, &c.text);
-            out.push('}');
-        }
-        out.push(']');
-    }
-    if !revisions.is_empty() {
-        out.push_str(",\"revisions\":[");
-        for (i, (b_idx, rev, text)) in revisions.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            let _ = write!(
-                out,
-                "{{\"blockIndex\":{b_idx},\"id\":{},\"kind\":\"{}\",\"author\":",
-                rev.id,
-                rev.kind.wire_name()
-            );
-            push_json_str(out, &rev.author);
-            out.push_str(",\"date\":");
-            push_json_str(out, &rev.date);
-            out.push_str(",\"text\":");
-            push_json_preview(out, text);
-            out.push('}');
-        }
-        out.push(']');
-    }
-    out.push(',');
-    crate::layout_lint_json::write_layout_lint_property(
+    write_doc_readback_tail(
         out,
-        &consorsoffice_formats::lint_document(doc),
+        doc,
+        max_items,
+        &image_entries,
+        &empty_headings,
+        &missing_alt_images,
+        &irregular_tables,
+        &broken_bookmarks,
+        table_formula_count,
+        &validated_notes,
+        &validated_comments,
+        &revisions,
     );
 }
 

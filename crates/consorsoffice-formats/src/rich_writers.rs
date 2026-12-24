@@ -28,7 +28,7 @@ use crate::rich_list_writers::{
 pub(crate) use crate::rich_markdown_writer::render_markdown_rich;
 use crate::rich_page_frame::{
     docx_cols_xml, docx_frame_parts_and_refs, docx_line_numbers_xml, docx_page_number_start_xml,
-    docx_paper, docx_settings, page_text_width_twips, DOCX_SETTINGS_PART,
+    docx_paper, docx_settings, page_text_width_twips, DocxFrameRefs, DOCX_SETTINGS_PART,
 };
 use crate::rich_page_look::{docx_body_open, docx_section_margins_and_border};
 pub(crate) use crate::rich_plain_pdf::{render_plain_text, serialize_pdf_rich};
@@ -368,6 +368,166 @@ pub(crate) fn pack_docx_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOffic
     ZipArchiveCodec::pack_compressed(&entries)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "DOCX package finalization assembles section, note, theme, and citation parts"
+)]
+fn finish_docx_package(
+    doc: &RichDocument,
+    mut body: String,
+    rels: &str,
+    core_xml: String,
+    styles: String,
+    lists: &crate::rich_list_writers::ListPlan,
+    links: DocxLinks,
+    media: MediaParts,
+    image_rels: String,
+    mut frame: DocxFrameRefs,
+    frame_entries: Vec<(String, Vec<u8>)>,
+    charts: DocxCharts,
+    last_cols: (
+        Option<RichColumns>,
+        Option<RichColumnLook>,
+        Option<&[crate::rich_word_blocks::RichColumnSpec]>,
+    ),
+    cur_section_idx: usize,
+    first_section_end: Option<usize>,
+    page_num_type_xml: &str,
+    section_start: Option<RichSectionBreak>,
+    line_numbers_xml: &str,
+) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
+    let defaults = RichDefaults::of(doc);
+    let note_parts = build_docx_note_parts(doc)?;
+    frame.relationships.push_str(&note_parts.relationships);
+    frame.content_types.push_str(&note_parts.content_types);
+    let pf = &doc.page_frame;
+    let settings = docx_settings(
+        pf.binding,
+        pf.even_odd_different,
+        doc.track_changes,
+        defaults.tab_stop_twips,
+        pf.hyphenation,
+        pf.page_color.is_some() || pf.page_image.is_some(),
+        doc.protection.as_deref(),
+    );
+    frame.relationships.push_str(&settings.1);
+    frame.content_types.push_str(&settings.2);
+    let theme_xml = crate::rich_doc_design::register_docx_theme(
+        doc.theme.as_deref(),
+        &mut frame.relationships,
+        &mut frame.content_types,
+    );
+    let (last_paper, last_margins, last_binding, last_border) =
+        doc.page_frame.effective_section(cur_section_idx);
+    let pg_sz = docx_paper(last_paper.as_ref());
+    let pg_mar = docx_section_margins_and_border(last_margins.as_ref(), last_binding, last_border);
+    let last_cols_xml = docx_cols_xml(
+        last_cols.0,
+        last_cols.1,
+        last_cols.2,
+        last_paper.as_ref(),
+        last_margins.as_ref(),
+    );
+    let (refs, title_pg, pg_num_xml) = if first_section_end.is_none() {
+        (frame.section.as_str(), frame.title_pg, page_num_type_xml)
+    } else {
+        ("", "", "")
+    };
+    let last_type = section_start.map_or(String::new(), |k| {
+        format!("<w:type w:val=\"{}\"/>", k.wire_name())
+    });
+    body.push_str(&format!(
+        "<w:sectPr>{refs}{last_type}{pg_sz}{pg_mar}{line_numbers_xml}{pg_num_xml}{last_cols_xml}{title_pg}</w:sectPr>"
+    ));
+    body.push_str("</w:body></w:document>");
+
+    let has_lists = has_docx_numbering(lists);
+    let numbering = has_lists.then(|| docx_numbering_xml(lists));
+    // The sources of the citations are a custom XML part with its own relationship and content type (PD-457).
+    let bibliography = doc.bibliography.as_ref().map(|b| b.docx_parts());
+    let content_types = docx_content_types(
+        &media,
+        has_lists,
+        &format!(
+            "{}{}{}",
+            frame.content_types,
+            charts.content_types,
+            bibliography
+                .as_ref()
+                .map_or("", |b| b.content_type_override.as_str())
+        ),
+    );
+    let numbering_rel = if has_lists {
+        format!(
+            "<Relationship Id=\"{DOCX_NUMBERING_REL_ID}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>"
+        )
+    } else {
+        String::new()
+    };
+    let doc_rels = format!(
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>",
+            "{}{}{}{}{}{}</Relationships>"
+        ),
+        numbering_rel,
+        image_rels,
+        links.relationships(),
+        frame.relationships,
+        charts.relationships,
+        bibliography
+            .as_ref()
+            .map_or("", |b| b.document_relationship.as_str())
+    );
+
+    for xml in [&body, &core_xml, &styles, &doc_rels]
+        .into_iter()
+        .chain(numbering.as_ref())
+    {
+        XmlSanitizer::validate_safe_xml(xml)?;
+    }
+    let bibliography_entries = bibliography.map(|b| b.entries).unwrap_or_default();
+    for (_, part_bytes) in frame_entries.iter().chain(&bibliography_entries) {
+        if let Ok(xml) = std::str::from_utf8(part_bytes) {
+            XmlSanitizer::validate_safe_xml(xml)?;
+        }
+    }
+
+    let mut entries = vec![
+        (
+            "[Content_Types].xml".to_string(),
+            content_types.into_bytes(),
+        ),
+        ("_rels/.rels".to_string(), rels.as_bytes().to_vec()),
+        ("word/document.xml".to_string(), body.into_bytes()),
+        (
+            "word/_rels/document.xml.rels".to_string(),
+            doc_rels.into_bytes(),
+        ),
+        ("word/styles.xml".to_string(), styles.into_bytes()),
+        ("docProps/core.xml".to_string(), core_xml.into_bytes()),
+    ];
+    if let Some(numbering) = numbering {
+        entries.push(("word/numbering.xml".to_string(), numbering.into_bytes()));
+    }
+    // The settings part holds fixed flags only, so it needs no scan.
+    entries.push((DOCX_SETTINGS_PART.to_string(), settings.0.into_bytes()));
+    if let Some(xml) = theme_xml {
+        XmlSanitizer::validate_safe_xml(&xml)?;
+        entries.push((
+            crate::rich_doc_design::DOCX_THEME_PART.to_string(),
+            xml.into_bytes(),
+        ));
+    }
+    entries.extend(note_parts.entries);
+    entries.extend(frame_entries);
+    entries.extend(bibliography_entries);
+    entries.extend(charts.entries);
+    entries.extend(media.into_entries());
+    Ok(entries)
+}
+
 pub(crate) fn docx_rich_entries(
     doc: &RichDocument,
 ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
@@ -460,7 +620,7 @@ pub(crate) fn docx_rich_entries(
     let mut section_start: Option<RichSectionBreak> = None;
     let mut cur_section_idx = 0usize;
     let text_width_twips = page_text_width_twips(&doc.page_frame);
-    let (frame_entries, mut frame) = docx_frame_parts_and_refs(&doc.page_frame);
+    let (frame_entries, frame) = docx_frame_parts_and_refs(&doc.page_frame);
     // The frame belongs to the first section: its references and `titlePg` go on the `sectPr` that ends it, the later sections
     // inherit them (a section with none of its own would show no header at all).
     let first_section_end = section_end_cols.iter().position(Option::is_some);
@@ -548,137 +708,30 @@ pub(crate) fn docx_rich_entries(
         }
     }
     toc_scope.enter(&mut body, &doc.blocks, doc.blocks.len());
-    let note_parts = build_docx_note_parts(doc)?;
-    frame.relationships.push_str(&note_parts.relationships);
-    frame.content_types.push_str(&note_parts.content_types);
-    let pf = &doc.page_frame;
-    let settings = docx_settings(
-        pf.binding,
-        pf.even_odd_different,
-        doc.track_changes,
-        defaults.tab_stop_twips,
-        pf.hyphenation,
-        pf.page_color.is_some() || pf.page_image.is_some(),
-        doc.protection.as_deref(),
-    );
-    frame.relationships.push_str(&settings.1);
-    frame.content_types.push_str(&settings.2);
-    let theme_xml = crate::rich_doc_design::register_docx_theme(
-        doc.theme.as_deref(),
-        &mut frame.relationships,
-        &mut frame.content_types,
-    );
-    let (last_paper, last_margins, _, _) = doc.page_frame.effective_section(cur_section_idx);
-    let (pg_sz, pg_mar) = section_page_xml(cur_section_idx);
-    let last_cols_xml = docx_cols_xml(
-        last_para_cols.0,
-        last_para_cols.1,
-        last_para_cols.2.as_deref(),
-        last_paper.as_ref(),
-        last_margins.as_ref(),
-    );
-    let (refs, title_pg, pg_num_xml) = if first_section_end.is_none() {
-        (
-            frame.section.as_str(),
-            frame.title_pg,
-            page_num_type_xml.as_str(),
-        )
-    } else {
-        ("", "", "")
-    };
-    let last_type = section_start.map_or(String::new(), |k| {
-        format!("<w:type w:val=\"{}\"/>", k.wire_name())
-    });
-    body.push_str(&format!(
-        "<w:sectPr>{refs}{last_type}{pg_sz}{pg_mar}{line_numbers_xml}{pg_num_xml}{last_cols_xml}{title_pg}</w:sectPr>"
-    ));
-    body.push_str("</w:body></w:document>");
-
-    let has_lists = has_docx_numbering(&lists);
-    let numbering = has_lists.then(|| docx_numbering_xml(&lists));
-    // The sources of the citations are a custom XML part with its own relationship and content type (PD-457).
-    let bibliography = doc.bibliography.as_ref().map(|b| b.docx_parts());
-    let content_types = docx_content_types(
-        &media,
-        has_lists,
-        &format!(
-            "{}{}{}",
-            frame.content_types,
-            charts.content_types,
-            bibliography
-                .as_ref()
-                .map_or("", |b| b.content_type_override.as_str())
-        ),
-    );
-    let numbering_rel = if has_lists {
-        format!(
-            "<Relationship Id=\"{DOCX_NUMBERING_REL_ID}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>"
-        )
-    } else {
-        String::new()
-    };
-    let doc_rels = format!(
-        concat!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
-            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>",
-            "{}{}{}{}{}{}</Relationships>"
-        ),
-        numbering_rel,
+    finish_docx_package(
+        doc,
+        body,
+        rels,
+        core_xml,
+        styles,
+        &lists,
+        links,
+        media,
         image_rels,
-        links.relationships(),
-        frame.relationships,
-        charts.relationships,
-        bibliography
-            .as_ref()
-            .map_or("", |b| b.document_relationship.as_str())
-    );
-
-    for xml in [&body, &core_xml, &styles, &doc_rels]
-        .into_iter()
-        .chain(numbering.as_ref())
-    {
-        XmlSanitizer::validate_safe_xml(xml)?;
-    }
-    let bibliography_entries = bibliography.map(|b| b.entries).unwrap_or_default();
-    for (_, part_bytes) in frame_entries.iter().chain(&bibliography_entries) {
-        if let Ok(xml) = std::str::from_utf8(part_bytes) {
-            XmlSanitizer::validate_safe_xml(xml)?;
-        }
-    }
-
-    let mut entries = vec![
+        frame,
+        frame_entries,
+        charts,
         (
-            "[Content_Types].xml".to_string(),
-            content_types.into_bytes(),
+            last_para_cols.0,
+            last_para_cols.1,
+            last_para_cols.2.as_deref(),
         ),
-        ("_rels/.rels".to_string(), rels.as_bytes().to_vec()),
-        ("word/document.xml".to_string(), body.into_bytes()),
-        (
-            "word/_rels/document.xml.rels".to_string(),
-            doc_rels.into_bytes(),
-        ),
-        ("word/styles.xml".to_string(), styles.into_bytes()),
-        ("docProps/core.xml".to_string(), core_xml.into_bytes()),
-    ];
-    if let Some(numbering) = numbering {
-        entries.push(("word/numbering.xml".to_string(), numbering.into_bytes()));
-    }
-    // The settings part holds fixed flags only, so it needs no scan.
-    entries.push((DOCX_SETTINGS_PART.to_string(), settings.0.into_bytes()));
-    if let Some(xml) = theme_xml {
-        XmlSanitizer::validate_safe_xml(&xml)?;
-        entries.push((
-            crate::rich_doc_design::DOCX_THEME_PART.to_string(),
-            xml.into_bytes(),
-        ));
-    }
-    entries.extend(note_parts.entries);
-    entries.extend(frame_entries);
-    entries.extend(bibliography_entries);
-    entries.extend(charts.entries);
-    entries.extend(media.into_entries());
-    Ok(entries)
+        cur_section_idx,
+        first_section_end,
+        &page_num_type_xml,
+        section_start,
+        &line_numbers_xml,
+    )
 }
 
 // ---------------------------------------------------------------- ODT

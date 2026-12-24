@@ -25,7 +25,8 @@ pub use crate::pptx_rich_read::unpack_pptx_rich;
 use crate::pptx_transition::{sound_xml, transition_xml};
 use crate::rich_image_writers::MediaParts;
 use crate::rich_slide::{
-    pt_to_emu, pt_to_signed_emu, RichSlideDeck, SlideBox, SlideElement, SlideTextAlign,
+    pt_to_emu, pt_to_signed_emu, RichSlideDeck, SlideBox, SlideChartSeries, SlideElement,
+    SlideTextAlign,
 };
 use crate::rich_slide_ext::{
     hex6, is_valid_src_pad, ElementFx, MediaPlaybackOpts, SlideDash, SlideExt, SlideMath,
@@ -33,7 +34,8 @@ use crate::rich_slide_ext::{
 };
 use crate::rich_slide_media::{ClipParts, MediaKind};
 use crate::rich_slide_table::{cover_map, CellCover};
-use crate::{ConsorsOfficeError, XmlSanitizer};
+use crate::sheet_chart::{ChartKind, ChartLegendPos};
+use crate::{ConsorsOfficeError, RichImage, XmlSanitizer};
 
 fn write_xfrm(out: &mut String, tag: &str, r: SlideBox, fx: Option<&ElementFx>) {
     let (x, y, cx, cy) = (
@@ -447,59 +449,7 @@ impl SlideShapeEmitter<'_> {
                 rect,
                 image,
                 alt,
-            } => {
-                let mref = self.media.add("ppt/media", image);
-                let rid = format!("rId{}", self.next_rel);
-                self.next_rel += 1;
-                self.rels.push((
-                    rid.clone(),
-                    "image",
-                    format!(
-                        "../{}",
-                        mref.path.strip_prefix("ppt/").unwrap_or(&mref.path)
-                    ),
-                ));
-                let descr = if alt.is_empty() {
-                    image.alt()
-                } else {
-                    alt.as_str()
-                };
-                let (click, nvpr) = match fx.and_then(|f| f.media.as_ref()) {
-                    Some(clip) => {
-                        let refs = relate_clip(self.clips, clip, self.rels, &mut self.next_rel);
-                        let opts = fx.and_then(|f| f.media_opts.clone());
-                        self.clip_spids.push((sid, clip.kind(), opts.clone()));
-                        (
-                            PLAY_ON_CLICK,
-                            media_nvpr_with_opts(clip.kind(), &refs, opts.as_ref()),
-                        )
-                    }
-                    None => ("", "<p:nvPr/>".to_string()),
-                };
-                // A picture that plays a clip keeps its play-on-click; any other picture takes the jumps of its action.
-                let end = if click.is_empty() {
-                    self.cnv_end(id)
-                } else {
-                    format!(">{click}</p:cNvPr>")
-                };
-                let attrs = self.cnv_attrs(id);
-                let _ = write!(
-                    self.xml,
-                    "<p:pic><p:nvPicPr><p:cNvPr id=\"{sid}\" {attrs} descr=\"{}\"{end}\
-                     <p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr>{nvpr}</p:nvPicPr>\
-                     <p:blipFill><a:blip r:embed=\"{rid}\"/>{}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>",
-                    XmlSanitizer::escape(descr),
-                    src_rect_xml(fx)
-                );
-                write_xfrm(&mut self.xml, "a:xfrm", *rect, fx);
-                self.xml
-                    .push_str("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>");
-                if let Some(o) = fx.and_then(|f| f.outline.as_ref()) {
-                    push_ln(&mut self.xml, Some(o.width_pt), Some(&o.color), dash_of(fx));
-                }
-                push_effects(&mut self.xml, fx);
-                self.xml.push_str("</p:spPr></p:pic>");
-            }
+            } => self.emit_image_element(sid, id, *rect, image, alt),
             SlideElement::Table {
                 id,
                 rect,
@@ -515,30 +465,113 @@ impl SlideShapeEmitter<'_> {
                 categories,
                 series,
                 legend,
-            } => {
-                let num = self.charts.len() + 1;
-                self.charts.push((
-                    num,
-                    build_slide_chart_xml(*chart_type, title, categories, series, *legend),
-                ));
-                let rid = format!("rId{}", self.next_rel);
-                self.next_rel += 1;
-                self.rels
-                    .push((rid.clone(), "chart", format!("../charts/chart{num}.xml")));
-                self.open_graphic_frame(
-                    sid,
-                    id,
-                    *rect,
-                    "http://schemas.openxmlformats.org/drawingml/2006/chart",
-                );
-                let _ = write!(
-                    self.xml,
-                    "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" \
-                     xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:id=\"{rid}\"/>\
-                     </a:graphicData></a:graphic></p:graphicFrame>"
-                );
-            }
+            } => self.emit_chart_element(
+                sid,
+                id,
+                *rect,
+                *chart_type,
+                title,
+                categories,
+                series,
+                *legend,
+            ),
         }
+    }
+
+    fn emit_image_element(
+        &mut self,
+        sid: usize,
+        id: &str,
+        rect: SlideBox,
+        image: &RichImage,
+        alt: &str,
+    ) {
+        let fx = self.ext.fx_of(id);
+        let mref = self.media.add("ppt/media", image);
+        let rid = format!("rId{}", self.next_rel);
+        self.next_rel += 1;
+        self.rels.push((
+            rid.clone(),
+            "image",
+            format!(
+                "../{}",
+                mref.path.strip_prefix("ppt/").unwrap_or(&mref.path)
+            ),
+        ));
+        let descr = if alt.is_empty() { image.alt() } else { alt };
+        let (click, nvpr) = match fx.and_then(|f| f.media.as_ref()) {
+            Some(clip) => {
+                let refs = relate_clip(self.clips, clip, self.rels, &mut self.next_rel);
+                let opts = fx.and_then(|f| f.media_opts.clone());
+                self.clip_spids.push((sid, clip.kind(), opts.clone()));
+                (
+                    PLAY_ON_CLICK,
+                    media_nvpr_with_opts(clip.kind(), &refs, opts.as_ref()),
+                )
+            }
+            None => ("", "<p:nvPr/>".to_string()),
+        };
+        // A picture that plays a clip keeps its play-on-click; any other picture takes the jumps of its action.
+        let end = if click.is_empty() {
+            self.cnv_end(id)
+        } else {
+            format!(">{click}</p:cNvPr>")
+        };
+        let attrs = self.cnv_attrs(id);
+        let _ = write!(
+            self.xml,
+            "<p:pic><p:nvPicPr><p:cNvPr id=\"{sid}\" {attrs} descr=\"{}\"{end}\
+             <p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr>{nvpr}</p:nvPicPr>\
+             <p:blipFill><a:blip r:embed=\"{rid}\"/>{}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>",
+            XmlSanitizer::escape(descr),
+            src_rect_xml(fx)
+        );
+        write_xfrm(&mut self.xml, "a:xfrm", rect, fx);
+        self.xml
+            .push_str("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>");
+        if let Some(o) = fx.and_then(|f| f.outline.as_ref()) {
+            push_ln(&mut self.xml, Some(o.width_pt), Some(&o.color), dash_of(fx));
+        }
+        push_effects(&mut self.xml, fx);
+        self.xml.push_str("</p:spPr></p:pic>");
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "PPTX chart frame emission takes the slide element fields directly"
+    )]
+    fn emit_chart_element(
+        &mut self,
+        sid: usize,
+        id: &str,
+        rect: SlideBox,
+        chart_type: ChartKind,
+        title: &str,
+        categories: &[String],
+        series: &[SlideChartSeries],
+        legend: ChartLegendPos,
+    ) {
+        let num = self.charts.len() + 1;
+        self.charts.push((
+            num,
+            build_slide_chart_xml(chart_type, title, categories, series, legend),
+        ));
+        let rid = format!("rId{}", self.next_rel);
+        self.next_rel += 1;
+        self.rels
+            .push((rid.clone(), "chart", format!("../charts/chart{num}.xml")));
+        self.open_graphic_frame(
+            sid,
+            id,
+            rect,
+            "http://schemas.openxmlformats.org/drawingml/2006/chart",
+        );
+        let _ = write!(
+            self.xml,
+            "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" \
+             xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:id=\"{rid}\"/>\
+             </a:graphicData></a:graphic></p:graphicFrame>"
+        );
     }
 
     fn emit_table(

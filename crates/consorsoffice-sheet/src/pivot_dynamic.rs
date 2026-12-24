@@ -253,6 +253,606 @@ fn populated_rows_in_cols(
     out
 }
 
+fn dynamic_needed_cols(spec: &DynamicPivotSpec) -> Vec<usize> {
+    let mut needed_cols: Vec<usize> = spec
+        .row_fields
+        .iter()
+        .chain(spec.col_fields.iter())
+        .chain(spec.filter_fields.iter())
+        .chain(spec.value_fields.iter().map(|(c, _)| c))
+        .chain(spec.filters.iter().map(|f| &f.col_offset))
+        .copied()
+        .collect();
+    needed_cols.sort_unstable();
+    needed_cols.dedup();
+    needed_cols
+}
+
+fn dynamic_tracked_cols(spec: &DynamicPivotSpec) -> Vec<usize> {
+    let mut tracked_cols: Vec<usize> = spec
+        .row_fields
+        .iter()
+        .chain(spec.col_fields.iter())
+        .chain(spec.filter_fields.iter())
+        .copied()
+        .collect();
+    tracked_cols.sort_unstable();
+    tracked_cols.dedup();
+    tracked_cols
+}
+
+fn dynamic_populated_rows(
+    cell_index: &crate::dag::CellIndex,
+    first_row_idx: Option<u32>,
+    max_r: u32,
+    min_c: u32,
+    needed_cols: &[usize],
+) -> Vec<u32> {
+    let abs_needed_cols: Vec<u32> = needed_cols
+        .iter()
+        .filter_map(|&off| min_c.checked_add(off as u32))
+        .collect();
+    match first_row_idx {
+        Some(start_r) => populated_rows_in_cols(cell_index, start_r, max_r, &abs_needed_cols),
+        None => Vec::new(),
+    }
+}
+
+fn read_dynamic_row_values(
+    needed_cols: &[usize],
+    min_c: u32,
+    row_idx: u32,
+    row_vals: &mut [EvaluatedCellValue],
+    value_at: &mut impl FnMut(PackedCellCoordinate) -> Result<EvaluatedCellValue, PivotError>,
+) -> Result<bool, PivotError> {
+    let mut any_non_empty = false;
+    for (slot, &col_off) in needed_cols.iter().enumerate() {
+        let Ok(coord) = PackedCellCoordinate::new(row_idx, min_c + col_off as u32) else {
+            row_vals[slot] = EvaluatedCellValue::Empty;
+            continue;
+        };
+        let val = value_at(coord)?;
+        if !is_cell_blank(&val) {
+            any_non_empty = true;
+        }
+        row_vals[slot] = val;
+    }
+    Ok(any_non_empty)
+}
+
+fn normalize_dynamic_key_slots(
+    needs_key_norm: &[bool],
+    val_slot_mask: u64,
+    val_slot_extra: &[bool],
+    row_vals: &mut [EvaluatedCellValue],
+    row_keys: &mut [(String, String)],
+) {
+    for (slot, need) in needs_key_norm.iter().enumerate() {
+        if *need {
+            let v = std::mem::replace(&mut row_vals[slot], EvaluatedCellValue::Empty);
+            let is_val = if slot < 64 {
+                (val_slot_mask & (1u64 << slot)) != 0
+            } else {
+                val_slot_extra.get(slot).copied().unwrap_or(false)
+            };
+            if is_val {
+                row_vals[slot] = v.clone();
+            }
+            row_keys[slot] = normalize_pivot_key(v);
+        }
+    }
+}
+
+fn evaluate_dynamic_filters(
+    compiled_filters: &[CompiledFilter],
+    row_keys: &[(String, String)],
+) -> (usize, usize) {
+    let mut fail_count = 0usize;
+    let mut only_failed = 0usize;
+    for (f_idx, cf) in compiled_filters.iter().enumerate() {
+        let (_, ref canon) = row_keys[cf.slot];
+        let pass = if canon.is_empty() {
+            cf.allow_blank
+        } else {
+            cf.allowed.contains(canon)
+        };
+        if !pass {
+            fail_count += 1;
+            only_failed = f_idx;
+            if fail_count > 1 {
+                break;
+            }
+        }
+    }
+    (fail_count, only_failed)
+}
+
+fn record_dynamic_filter_availability(
+    fail_count: usize,
+    only_failed: usize,
+    collectors: &mut [FieldCollector],
+    collector_ids: &[u32],
+    row_keys: &[(String, String)],
+) {
+    if fail_count <= 1 {
+        for (ci, fc) in collectors.iter_mut().enumerate() {
+            if fail_count == 0 || fc.filter_idx == Some(only_failed) {
+                fc.record_avail_id(collector_ids[ci], row_keys[fc.slot].0.is_empty());
+            }
+        }
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "dynamic pivot interning updates row tuple table, accumulators, and map together"
+)]
+fn intern_dynamic_row(
+    row_collector_indices: &[usize],
+    collector_ids: &[u32],
+    collectors: &[FieldCollector],
+    row_ids_buf: &mut [u32; MAX_PIVOT_FIELDS],
+    row_tuples: &mut Vec<Vec<String>>,
+    row_accs: &mut Vec<PivotAccumulator>,
+    row_map: &mut FastMap<Vec<u32>, usize>,
+    val_count: usize,
+    col_tuple_count: usize,
+    max_cells: usize,
+) -> Result<usize, PivotError> {
+    // Intern row tuple (O(1) stack slice lookup on hits, reusing cached collector IDs)
+    for (k, &ci) in row_collector_indices.iter().enumerate() {
+        row_ids_buf[k] = collector_ids[ci];
+    }
+    let r_slice = &row_ids_buf[..row_collector_indices.len()];
+    let r_idx = if let Some(&existing) = row_map.get(r_slice) {
+        existing
+    } else {
+        let idx = row_tuples.len();
+        let tuple: Vec<String> = row_collector_indices
+            .iter()
+            .zip(r_slice.iter())
+            .map(|(&ci, &id)| collectors[ci].all_displays[id as usize].clone())
+            .collect();
+        row_tuples.push(tuple);
+        row_accs.resize(row_accs.len() + val_count, PivotAccumulator::default());
+        if exceeds_cell_budget(row_tuples.len(), col_tuple_count, val_count, max_cells) {
+            return Err(PivotError::TooLarge);
+        }
+        row_map.insert(r_slice.to_vec(), idx);
+        idx
+    };
+    Ok(r_idx)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "dynamic pivot interning updates column tuple table, accumulators, and map together"
+)]
+fn intern_dynamic_col(
+    col_collector_indices: &[usize],
+    collector_ids: &[u32],
+    collectors: &[FieldCollector],
+    col_ids_buf: &mut [u32; MAX_PIVOT_FIELDS],
+    col_tuples: &mut Vec<Vec<String>>,
+    col_accs: &mut Vec<PivotAccumulator>,
+    col_map: &mut FastMap<Vec<u32>, usize>,
+    val_count: usize,
+    row_tuple_count: usize,
+    max_cells: usize,
+) -> Result<usize, PivotError> {
+    // Intern column tuple (reusing cached collector IDs)
+    for (k, &ci) in col_collector_indices.iter().enumerate() {
+        col_ids_buf[k] = collector_ids[ci];
+    }
+    let c_slice = &col_ids_buf[..col_collector_indices.len()];
+    let c_idx = if let Some(&existing) = col_map.get(c_slice) {
+        existing
+    } else {
+        let idx = col_tuples.len();
+        let tuple: Vec<String> = col_collector_indices
+            .iter()
+            .zip(c_slice.iter())
+            .map(|(&ci, &id)| collectors[ci].all_displays[id as usize].clone())
+            .collect();
+        col_tuples.push(tuple);
+        col_accs.resize(col_accs.len() + val_count, PivotAccumulator::default());
+        if exceeds_cell_budget(row_tuple_count, col_tuples.len(), val_count, max_cells) {
+            return Err(PivotError::TooLarge);
+        }
+        col_map.insert(c_slice.to_vec(), idx);
+        idx
+    };
+    Ok(c_idx)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "dynamic pivot cell accumulation updates cell, row, column, and grand accumulators"
+)]
+fn accumulate_dynamic_cell(
+    r_idx: usize,
+    c_idx: usize,
+    val_count: usize,
+    val_slots: &[(usize, PivotAggregation)],
+    row_vals: &[EvaluatedCellValue],
+    buckets: &mut Vec<PivotAccumulator>,
+    cell_slots: &mut FastMap<u64, usize>,
+    row_accs: &mut [PivotAccumulator],
+    col_accs: &mut [PivotAccumulator],
+    grand_accs: &mut [PivotAccumulator],
+) {
+    if val_count == 0 {
+        return;
+    }
+    let rc_key = pack_rc(r_idx, c_idx);
+    let cell_base = if let Some(&slot) = cell_slots.get(&rc_key) {
+        slot * val_count
+    } else {
+        let slot = buckets.len() / val_count;
+        buckets.resize(buckets.len() + val_count, PivotAccumulator::default());
+        cell_slots.insert(rc_key, slot);
+        slot * val_count
+    };
+
+    for (v_idx, &(val_slot, agg)) in val_slots.iter().enumerate() {
+        if let Some(input) = pivot_input(&row_vals[val_slot], agg) {
+            buckets[cell_base + v_idx].add_input(input);
+            row_accs[r_idx * val_count + v_idx].add_input(input);
+            col_accs[c_idx * val_count + v_idx].add_input(input);
+            grand_accs[v_idx].add_input(input);
+        }
+    }
+}
+
+fn ensure_dynamic_axes(
+    spec: &DynamicPivotSpec,
+    val_count: usize,
+    max_cells: usize,
+    row_tuples: &mut Vec<Vec<String>>,
+    row_accs: &mut Vec<PivotAccumulator>,
+    col_tuples: &mut Vec<Vec<String>>,
+    col_accs: &mut Vec<PivotAccumulator>,
+) -> Result<(), PivotError> {
+    if spec.row_fields.is_empty() && row_tuples.is_empty() {
+        row_tuples.push(Vec::new());
+        row_accs.resize(val_count, PivotAccumulator::default());
+    }
+    if spec.col_fields.is_empty() && col_tuples.is_empty() {
+        col_tuples.push(Vec::new());
+        col_accs.resize(val_count, PivotAccumulator::default());
+    }
+    if exceeds_cell_budget(row_tuples.len(), col_tuples.len(), val_count, max_cells) {
+        return Err(PivotError::TooLarge);
+    }
+    Ok(())
+}
+
+fn build_dynamic_values_matrix(
+    spec: &DynamicPivotSpec,
+    val_count: usize,
+    row_tuples: &[Vec<String>],
+    col_tuples: &[Vec<String>],
+    cell_slots: &FastMap<u64, usize>,
+    buckets: &[PivotAccumulator],
+) -> Vec<Vec<Vec<f64>>> {
+    let mut values_matrix = Vec::with_capacity(row_tuples.len());
+    for r in 0..row_tuples.len() {
+        let mut row_cells = Vec::with_capacity(col_tuples.len());
+        for c in 0..col_tuples.len() {
+            let vals = match cell_slots.get(&pack_rc(r, c)) {
+                Some(&slot) => {
+                    let base = slot * val_count;
+                    spec.value_fields
+                        .iter()
+                        .enumerate()
+                        .map(|(v, &(_, agg))| buckets[base + v].result(agg))
+                        .collect()
+                }
+                None => vec![0.0; val_count],
+            };
+            row_cells.push(vals);
+        }
+        values_matrix.push(row_cells);
+    }
+    values_matrix
+}
+
+fn build_dynamic_axis_totals(
+    spec: &DynamicPivotSpec,
+    val_count: usize,
+    axis_len: usize,
+    accs: &[PivotAccumulator],
+) -> Vec<Vec<f64>> {
+    (0..axis_len)
+        .map(|r| {
+            let base = r * val_count;
+            spec.value_fields
+                .iter()
+                .enumerate()
+                .map(|(v, &(_, agg))| accs[base + v].result(agg))
+                .collect()
+        })
+        .collect()
+}
+
+#[expect(
+    clippy::type_complexity,
+    reason = "field item and blank maps are exported together for both axes"
+)]
+fn export_dynamic_field_maps(
+    collectors: Vec<FieldCollector>,
+) -> (
+    BTreeMap<usize, Vec<String>>,
+    BTreeMap<usize, Vec<String>>,
+    BTreeMap<usize, bool>,
+    BTreeMap<usize, bool>,
+) {
+    let mut field_items = BTreeMap::new();
+    let mut available_field_items = BTreeMap::new();
+    let mut field_blanks = BTreeMap::new();
+    let mut available_field_blanks = BTreeMap::new();
+    for fc in collectors {
+        field_items.insert(fc.col_offset, fc.export_all_non_blank());
+        available_field_items.insert(fc.col_offset, fc.avail_displays);
+        field_blanks.insert(fc.col_offset, fc.all_blank);
+        available_field_blanks.insert(fc.col_offset, fc.avail_blank);
+    }
+    (
+        field_items,
+        available_field_items,
+        field_blanks,
+        available_field_blanks,
+    )
+}
+
+struct DynamicPivotState {
+    val_count: usize,
+    collectors: Vec<FieldCollector>,
+    needs_key_norm: Vec<bool>,
+    row_collector_indices: Vec<usize>,
+    col_collector_indices: Vec<usize>,
+    val_slots: Vec<(usize, PivotAggregation)>,
+    val_slot_mask: u64,
+    val_slot_extra: Vec<bool>,
+    row_vals: Vec<EvaluatedCellValue>,
+    row_keys: Vec<(String, String)>,
+    collector_ids: Vec<u32>,
+    row_ids_buf: [u32; MAX_PIVOT_FIELDS],
+    col_ids_buf: [u32; MAX_PIVOT_FIELDS],
+    row_tuples: Vec<Vec<String>>,
+    col_tuples: Vec<Vec<String>>,
+    row_map: FastMap<Vec<u32>, usize>,
+    col_map: FastMap<Vec<u32>, usize>,
+    cell_slots: FastMap<u64, usize>,
+    buckets: Vec<PivotAccumulator>,
+    row_accs: Vec<PivotAccumulator>,
+    col_accs: Vec<PivotAccumulator>,
+    grand_accs: Vec<PivotAccumulator>,
+}
+
+impl DynamicPivotState {
+    fn new(
+        spec: &DynamicPivotSpec,
+        needed_cols: &[usize],
+        compiled_filters: &[CompiledFilter],
+        slot_of: &impl Fn(usize) -> usize,
+        filter_idx_by_col: &HashMap<usize, usize>,
+        val_count: usize,
+    ) -> Self {
+        let tracked_cols = dynamic_tracked_cols(spec);
+
+        let collectors: Vec<FieldCollector> = tracked_cols
+            .iter()
+            .map(|&col| {
+                FieldCollector::new(col, slot_of(col), filter_idx_by_col.get(&col).copied())
+            })
+            .collect();
+        let collector_idx_of = |col: usize| tracked_cols.binary_search(&col).ok();
+
+        let mut needs_key_norm = vec![false; needed_cols.len()];
+        for fc in &collectors {
+            needs_key_norm[fc.slot] = true;
+        }
+        for cf in compiled_filters {
+            needs_key_norm[cf.slot] = true;
+        }
+
+        let row_collector_indices: Vec<usize> = spec
+            .row_fields
+            .iter()
+            .map(|&c| collector_idx_of(c).expect("row field tracked"))
+            .collect();
+        let col_collector_indices: Vec<usize> = spec
+            .col_fields
+            .iter()
+            .map(|&c| collector_idx_of(c).expect("col field tracked"))
+            .collect();
+        let val_slots: Vec<(usize, PivotAggregation)> = spec
+            .value_fields
+            .iter()
+            .map(|&(c, agg)| (slot_of(c), agg))
+            .collect();
+
+        let mut val_slot_mask = 0u64;
+        let mut val_slot_extra: Vec<bool> = Vec::new();
+        for &(vs, _) in &val_slots {
+            if vs < 64 {
+                val_slot_mask |= 1u64 << vs;
+            } else {
+                if vs >= val_slot_extra.len() {
+                    val_slot_extra.resize(vs + 1, false);
+                }
+                val_slot_extra[vs] = true;
+            }
+        }
+
+        let row_vals: Vec<EvaluatedCellValue> = vec![EvaluatedCellValue::Empty; needed_cols.len()];
+        let row_keys: Vec<(String, String)> =
+            vec![(String::new(), String::new()); needed_cols.len()];
+        let collector_ids: Vec<u32> = vec![0; collectors.len()];
+        let row_ids_buf = [0u32; MAX_PIVOT_FIELDS];
+        let col_ids_buf = [0u32; MAX_PIVOT_FIELDS];
+
+        Self {
+            val_count,
+            collectors,
+            needs_key_norm,
+            row_collector_indices,
+            col_collector_indices,
+            val_slots,
+            val_slot_mask,
+            val_slot_extra,
+            row_vals,
+            row_keys,
+            collector_ids,
+            row_ids_buf,
+            col_ids_buf,
+            row_tuples: Vec::new(),
+            col_tuples: Vec::new(),
+            row_map: FastMap::default(),
+            col_map: FastMap::default(),
+            cell_slots: FastMap::default(),
+            buckets: Vec::new(),
+            row_accs: Vec::new(),
+            col_accs: Vec::new(),
+            grand_accs: vec![PivotAccumulator::default(); val_count],
+        }
+    }
+
+    fn process_row(
+        &mut self,
+        row_idx: u32,
+        min_c: u32,
+        needed_cols: &[usize],
+        compiled_filters: &[CompiledFilter],
+        max_cells: usize,
+        value_at: &mut impl FnMut(PackedCellCoordinate) -> Result<EvaluatedCellValue, PivotError>,
+    ) -> Result<(), PivotError> {
+        if !read_dynamic_row_values(needed_cols, min_c, row_idx, &mut self.row_vals, value_at)? {
+            return Ok(());
+        }
+
+        normalize_dynamic_key_slots(
+            &self.needs_key_norm,
+            self.val_slot_mask,
+            &self.val_slot_extra,
+            &mut self.row_vals,
+            &mut self.row_keys,
+        );
+
+        for (ci, fc) in self.collectors.iter_mut().enumerate() {
+            let (ref disp, ref canon) = self.row_keys[fc.slot];
+            self.collector_ids[ci] = fc.record_all(disp, canon);
+        }
+
+        let (fail_count, only_failed) = evaluate_dynamic_filters(compiled_filters, &self.row_keys);
+
+        record_dynamic_filter_availability(
+            fail_count,
+            only_failed,
+            &mut self.collectors,
+            &self.collector_ids,
+            &self.row_keys,
+        );
+        if fail_count > 0 {
+            return Ok(());
+        }
+
+        let r_idx = intern_dynamic_row(
+            &self.row_collector_indices,
+            &self.collector_ids,
+            &self.collectors,
+            &mut self.row_ids_buf,
+            &mut self.row_tuples,
+            &mut self.row_accs,
+            &mut self.row_map,
+            self.val_count,
+            self.col_tuples.len(),
+            max_cells,
+        )?;
+
+        let c_idx = intern_dynamic_col(
+            &self.col_collector_indices,
+            &self.collector_ids,
+            &self.collectors,
+            &mut self.col_ids_buf,
+            &mut self.col_tuples,
+            &mut self.col_accs,
+            &mut self.col_map,
+            self.val_count,
+            self.row_tuples.len(),
+            max_cells,
+        )?;
+
+        accumulate_dynamic_cell(
+            r_idx,
+            c_idx,
+            self.val_count,
+            &self.val_slots,
+            &self.row_vals,
+            &mut self.buckets,
+            &mut self.cell_slots,
+            &mut self.row_accs,
+            &mut self.col_accs,
+            &mut self.grand_accs,
+        );
+        Ok(())
+    }
+
+    fn into_summary(
+        mut self,
+        spec: &DynamicPivotSpec,
+        max_cells: usize,
+    ) -> Result<DynamicPivotSummary, PivotError> {
+        ensure_dynamic_axes(
+            spec,
+            self.val_count,
+            max_cells,
+            &mut self.row_tuples,
+            &mut self.row_accs,
+            &mut self.col_tuples,
+            &mut self.col_accs,
+        )?;
+
+        let values_matrix = build_dynamic_values_matrix(
+            spec,
+            self.val_count,
+            &self.row_tuples,
+            &self.col_tuples,
+            &self.cell_slots,
+            &self.buckets,
+        );
+
+        let row_totals =
+            build_dynamic_axis_totals(spec, self.val_count, self.row_tuples.len(), &self.row_accs);
+        let col_totals =
+            build_dynamic_axis_totals(spec, self.val_count, self.col_tuples.len(), &self.col_accs);
+
+        let grand_totals: Vec<f64> = spec
+            .value_fields
+            .iter()
+            .enumerate()
+            .map(|(v, &(_, agg))| self.grand_accs[v].result(agg))
+            .collect();
+
+        let (field_items, available_field_items, field_blanks, available_field_blanks) =
+            export_dynamic_field_maps(self.collectors);
+
+        Ok(DynamicPivotSummary {
+            row_tuples: self.row_tuples,
+            col_tuples: self.col_tuples,
+            values_matrix,
+            row_totals,
+            col_totals,
+            grand_totals,
+            field_items,
+            available_field_items,
+            field_blanks,
+            available_field_blanks,
+        })
+    }
+}
+
 fn tally_dynamic(
     spec: &DynamicPivotSpec,
     max_cells: usize,
@@ -274,106 +874,22 @@ fn tally_dynamic(
     let first_row_idx = min_r.checked_add(u32::from(spec.header));
 
     // Collect deduplicated columns we actually need to read per row.
-    let mut needed_cols: Vec<usize> = spec
-        .row_fields
-        .iter()
-        .chain(spec.col_fields.iter())
-        .chain(spec.filter_fields.iter())
-        .chain(spec.value_fields.iter().map(|(c, _)| c))
-        .chain(spec.filters.iter().map(|f| &f.col_offset))
-        .copied()
-        .collect();
-    needed_cols.sort_unstable();
-    needed_cols.dedup();
+    let needed_cols = dynamic_needed_cols(spec);
     let slot_of = |col: usize| needed_cols.binary_search(&col).expect("needed col exists");
 
-    let abs_needed_cols: Vec<u32> = needed_cols
-        .iter()
-        .filter_map(|&off| min_c.checked_add(off as u32))
-        .collect();
-    let populated_rows = match first_row_idx {
-        Some(start_r) => populated_rows_in_cols(cell_index, start_r, max_r, &abs_needed_cols),
-        None => Vec::new(),
-    };
+    let populated_rows =
+        dynamic_populated_rows(cell_index, first_row_idx, max_r, min_c, &needed_cols);
 
     let (compiled_filters, filter_idx_by_col) = build_compiled_filters(&spec.filters, &slot_of);
 
-    let mut tracked_cols: Vec<usize> = spec
-        .row_fields
-        .iter()
-        .chain(spec.col_fields.iter())
-        .chain(spec.filter_fields.iter())
-        .copied()
-        .collect();
-    tracked_cols.sort_unstable();
-    tracked_cols.dedup();
-
-    let mut collectors: Vec<FieldCollector> = tracked_cols
-        .iter()
-        .map(|&col| FieldCollector::new(col, slot_of(col), filter_idx_by_col.get(&col).copied()))
-        .collect();
-    let collector_idx_of = |col: usize| tracked_cols.binary_search(&col).ok();
-
-    let mut needs_key_norm = vec![false; needed_cols.len()];
-    for fc in &collectors {
-        needs_key_norm[fc.slot] = true;
-    }
-    for cf in &compiled_filters {
-        needs_key_norm[cf.slot] = true;
-    }
-
-    let row_collector_indices: Vec<usize> = spec
-        .row_fields
-        .iter()
-        .map(|&c| collector_idx_of(c).expect("row field tracked"))
-        .collect();
-    let col_collector_indices: Vec<usize> = spec
-        .col_fields
-        .iter()
-        .map(|&c| collector_idx_of(c).expect("col field tracked"))
-        .collect();
-    let val_slots: Vec<(usize, PivotAggregation)> = spec
-        .value_fields
-        .iter()
-        .map(|&(c, agg)| (slot_of(c), agg))
-        .collect();
-
-    let mut val_slot_mask = 0u64;
-    let mut val_slot_extra: Vec<bool> = Vec::new();
-    for &(vs, _) in &val_slots {
-        if vs < 64 {
-            val_slot_mask |= 1u64 << vs;
-        } else {
-            if vs >= val_slot_extra.len() {
-                val_slot_extra.resize(vs + 1, false);
-            }
-            val_slot_extra[vs] = true;
-        }
-    }
-    let is_val_slot = |slot: usize| -> bool {
-        if slot < 64 {
-            (val_slot_mask & (1u64 << slot)) != 0
-        } else {
-            val_slot_extra.get(slot).copied().unwrap_or(false)
-        }
-    };
-
-    let mut row_vals: Vec<EvaluatedCellValue> = vec![EvaluatedCellValue::Empty; needed_cols.len()];
-    let mut row_keys: Vec<(String, String)> =
-        vec![(String::new(), String::new()); needed_cols.len()];
-    let mut collector_ids: Vec<u32> = vec![0; collectors.len()];
-    let mut row_ids_buf = [0u32; MAX_PIVOT_FIELDS];
-    let mut col_ids_buf = [0u32; MAX_PIVOT_FIELDS];
-
-    let mut row_tuples: Vec<Vec<String>> = Vec::new();
-    let mut col_tuples: Vec<Vec<String>> = Vec::new();
-    let mut row_map: FastMap<Vec<u32>, usize> = FastMap::default();
-    let mut col_map: FastMap<Vec<u32>, usize> = FastMap::default();
-    let mut cell_slots: FastMap<u64, usize> = FastMap::default();
-    let mut buckets: Vec<PivotAccumulator> = Vec::new();
-    let mut row_accs: Vec<PivotAccumulator> = Vec::new();
-    let mut col_accs: Vec<PivotAccumulator> = Vec::new();
-    let mut grand_accs: Vec<PivotAccumulator> = vec![PivotAccumulator::default(); val_count];
+    let mut state = DynamicPivotState::new(
+        spec,
+        &needed_cols,
+        &compiled_filters,
+        &slot_of,
+        &filter_idx_by_col,
+        val_count,
+    );
 
     for (iter_idx, &row_idx) in populated_rows.iter().enumerate() {
         if (iter_idx as u32).is_multiple_of(CLOCK_ROWS)
@@ -381,218 +897,17 @@ fn tally_dynamic(
         {
             return Err(PivotError::TimedOut);
         }
-        let mut any_non_empty = false;
-        for (slot, &col_off) in needed_cols.iter().enumerate() {
-            let Ok(coord) = PackedCellCoordinate::new(row_idx, min_c + col_off as u32) else {
-                row_vals[slot] = EvaluatedCellValue::Empty;
-                continue;
-            };
-            let val = value_at(coord)?;
-            if !is_cell_blank(&val) {
-                any_non_empty = true;
-            }
-            row_vals[slot] = val;
-        }
-        if !any_non_empty {
-            continue;
-        }
-
-        for (slot, need) in needs_key_norm.iter().enumerate() {
-            if *need {
-                let v = std::mem::replace(&mut row_vals[slot], EvaluatedCellValue::Empty);
-                if is_val_slot(slot) {
-                    row_vals[slot] = v.clone();
-                }
-                row_keys[slot] = normalize_pivot_key(v);
-            }
-        }
-
-        for (ci, fc) in collectors.iter_mut().enumerate() {
-            let (ref disp, ref canon) = row_keys[fc.slot];
-            collector_ids[ci] = fc.record_all(disp, canon);
-        }
-
-        let mut fail_count = 0usize;
-        let mut only_failed = 0usize;
-        for (f_idx, cf) in compiled_filters.iter().enumerate() {
-            let (_, ref canon) = row_keys[cf.slot];
-            let pass = if canon.is_empty() {
-                cf.allow_blank
-            } else {
-                cf.allowed.contains(canon)
-            };
-            if !pass {
-                fail_count += 1;
-                only_failed = f_idx;
-                if fail_count > 1 {
-                    break;
-                }
-            }
-        }
-
-        if fail_count <= 1 {
-            for (ci, fc) in collectors.iter_mut().enumerate() {
-                if fail_count == 0 || fc.filter_idx == Some(only_failed) {
-                    fc.record_avail_id(collector_ids[ci], row_keys[fc.slot].0.is_empty());
-                }
-            }
-        }
-        if fail_count > 0 {
-            continue;
-        }
-
-        // Intern row tuple (O(1) stack slice lookup on hits, reusing cached collector IDs)
-        for (k, &ci) in row_collector_indices.iter().enumerate() {
-            row_ids_buf[k] = collector_ids[ci];
-        }
-        let r_slice = &row_ids_buf[..row_collector_indices.len()];
-        let r_idx = if let Some(&existing) = row_map.get(r_slice) {
-            existing
-        } else {
-            let idx = row_tuples.len();
-            let tuple: Vec<String> = row_collector_indices
-                .iter()
-                .zip(r_slice.iter())
-                .map(|(&ci, &id)| collectors[ci].all_displays[id as usize].clone())
-                .collect();
-            row_tuples.push(tuple);
-            row_accs.resize(row_accs.len() + val_count, PivotAccumulator::default());
-            if exceeds_cell_budget(row_tuples.len(), col_tuples.len(), val_count, max_cells) {
-                return Err(PivotError::TooLarge);
-            }
-            row_map.insert(r_slice.to_vec(), idx);
-            idx
-        };
-
-        // Intern column tuple (reusing cached collector IDs)
-        for (k, &ci) in col_collector_indices.iter().enumerate() {
-            col_ids_buf[k] = collector_ids[ci];
-        }
-        let c_slice = &col_ids_buf[..col_collector_indices.len()];
-        let c_idx = if let Some(&existing) = col_map.get(c_slice) {
-            existing
-        } else {
-            let idx = col_tuples.len();
-            let tuple: Vec<String> = col_collector_indices
-                .iter()
-                .zip(c_slice.iter())
-                .map(|(&ci, &id)| collectors[ci].all_displays[id as usize].clone())
-                .collect();
-            col_tuples.push(tuple);
-            col_accs.resize(col_accs.len() + val_count, PivotAccumulator::default());
-            if exceeds_cell_budget(row_tuples.len(), col_tuples.len(), val_count, max_cells) {
-                return Err(PivotError::TooLarge);
-            }
-            col_map.insert(c_slice.to_vec(), idx);
-            idx
-        };
-
-        if val_count > 0 {
-            let rc_key = pack_rc(r_idx, c_idx);
-            let cell_base = if let Some(&slot) = cell_slots.get(&rc_key) {
-                slot * val_count
-            } else {
-                let slot = buckets.len() / val_count;
-                buckets.resize(buckets.len() + val_count, PivotAccumulator::default());
-                cell_slots.insert(rc_key, slot);
-                slot * val_count
-            };
-
-            for (v_idx, &(val_slot, agg)) in val_slots.iter().enumerate() {
-                if let Some(input) = pivot_input(&row_vals[val_slot], agg) {
-                    buckets[cell_base + v_idx].add_input(input);
-                    row_accs[r_idx * val_count + v_idx].add_input(input);
-                    col_accs[c_idx * val_count + v_idx].add_input(input);
-                    grand_accs[v_idx].add_input(input);
-                }
-            }
-        }
+        state.process_row(
+            row_idx,
+            min_c,
+            &needed_cols,
+            &compiled_filters,
+            max_cells,
+            &mut value_at,
+        )?;
     }
 
-    if spec.row_fields.is_empty() && row_tuples.is_empty() {
-        row_tuples.push(Vec::new());
-        row_accs.resize(val_count, PivotAccumulator::default());
-    }
-    if spec.col_fields.is_empty() && col_tuples.is_empty() {
-        col_tuples.push(Vec::new());
-        col_accs.resize(val_count, PivotAccumulator::default());
-    }
-    if exceeds_cell_budget(row_tuples.len(), col_tuples.len(), val_count, max_cells) {
-        return Err(PivotError::TooLarge);
-    }
-
-    let mut values_matrix = Vec::with_capacity(row_tuples.len());
-    for r in 0..row_tuples.len() {
-        let mut row_cells = Vec::with_capacity(col_tuples.len());
-        for c in 0..col_tuples.len() {
-            let vals = match cell_slots.get(&pack_rc(r, c)) {
-                Some(&slot) => {
-                    let base = slot * val_count;
-                    spec.value_fields
-                        .iter()
-                        .enumerate()
-                        .map(|(v, &(_, agg))| buckets[base + v].result(agg))
-                        .collect()
-                }
-                None => vec![0.0; val_count],
-            };
-            row_cells.push(vals);
-        }
-        values_matrix.push(row_cells);
-    }
-
-    let row_totals: Vec<Vec<f64>> = (0..row_tuples.len())
-        .map(|r| {
-            let base = r * val_count;
-            spec.value_fields
-                .iter()
-                .enumerate()
-                .map(|(v, &(_, agg))| row_accs[base + v].result(agg))
-                .collect()
-        })
-        .collect();
-
-    let col_totals: Vec<Vec<f64>> = (0..col_tuples.len())
-        .map(|c| {
-            let base = c * val_count;
-            spec.value_fields
-                .iter()
-                .enumerate()
-                .map(|(v, &(_, agg))| col_accs[base + v].result(agg))
-                .collect()
-        })
-        .collect();
-
-    let grand_totals: Vec<f64> = spec
-        .value_fields
-        .iter()
-        .enumerate()
-        .map(|(v, &(_, agg))| grand_accs[v].result(agg))
-        .collect();
-
-    let mut field_items = BTreeMap::new();
-    let mut available_field_items = BTreeMap::new();
-    let mut field_blanks = BTreeMap::new();
-    let mut available_field_blanks = BTreeMap::new();
-    for fc in collectors {
-        field_items.insert(fc.col_offset, fc.export_all_non_blank());
-        available_field_items.insert(fc.col_offset, fc.avail_displays);
-        field_blanks.insert(fc.col_offset, fc.all_blank);
-        available_field_blanks.insert(fc.col_offset, fc.avail_blank);
-    }
-
-    Ok(DynamicPivotSummary {
-        row_tuples,
-        col_tuples,
-        values_matrix,
-        row_totals,
-        col_totals,
-        grand_totals,
-        field_items,
-        available_field_items,
-        field_blanks,
-        available_field_blanks,
-    })
+    state.into_summary(spec, max_cells)
 }
 
 impl WorkbookEngine {

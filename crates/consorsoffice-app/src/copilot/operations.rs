@@ -826,6 +826,407 @@ fn parse_doc_table_op(
     })))
 }
 
+fn validate_sheet_write_op(
+    obj: &[(String, StrictJsonValue)],
+    default_sheet: &str,
+) -> Option<CopilotOperation> {
+    let sheet = StrictJsonValue::get_str(obj, "sheet")
+        .unwrap_or(default_sheet)
+        .to_string();
+    let raw_cells = StrictJsonValue::get_field(obj, "cells")?.as_array()?;
+    if raw_cells.is_empty() || raw_cells.len() > MAX_SHEET_WRITE_CELLS {
+        return None;
+    }
+    let mut cells = Vec::with_capacity(raw_cells.len());
+    for c_val in raw_cells {
+        let c_obj = c_val.as_object()?;
+        let coord = StrictJsonValue::get_str(c_obj, "coord")?.trim();
+        if !is_valid_a1_coord(coord) {
+            return None;
+        }
+        let raw = StrictJsonValue::get_field(c_obj, "raw")
+            .and_then(StrictJsonValue::to_scalar_string)
+            .unwrap_or_default();
+        cells.push(SheetWriteCell {
+            coord: coord.to_string(),
+            raw,
+            num_fmt: opt_num_fmt(c_obj),
+            bold: StrictJsonValue::get_field(c_obj, "bold").and_then(StrictJsonValue::as_bool),
+            fill: opt_hex(c_obj, "fill"),
+            color: opt_hex(c_obj, "color"),
+        });
+    }
+    let range = match StrictJsonValue::get_str(obj, "range") {
+        Some(r) => {
+            let t = r.trim();
+            if !is_valid_range_ref(t) {
+                return None;
+            }
+            t.to_string()
+        }
+        None => cells[0].coord.clone(),
+    };
+    Some(CopilotOperation::SheetWrite {
+        sheet,
+        range,
+        cells,
+    })
+}
+
+fn validate_sheet_format_op(
+    obj: &[(String, StrictJsonValue)],
+    default_sheet: &str,
+) -> Option<CopilotOperation> {
+    let range = StrictJsonValue::get_str(obj, "range")?.trim();
+    if !is_valid_range_ref(range) {
+        return None;
+    }
+    let sheet = StrictJsonValue::get_str(obj, "sheet")
+        .unwrap_or(default_sheet)
+        .to_string();
+    Some(CopilotOperation::SheetFormat {
+        sheet,
+        range: range.to_string(),
+        fill: opt_hex(obj, "fill"),
+        color: opt_hex(obj, "color"),
+        bold: StrictJsonValue::get_field(obj, "bold").and_then(StrictJsonValue::as_bool),
+        num_fmt: opt_num_fmt(obj),
+    })
+}
+
+fn validate_doc_append_op(
+    req: &CopilotRunRequest,
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    let allow_tables = matches!(req.module, CopilotModule::Doc | CopilotModule::Hwp);
+    if let Some(raw_blocks) =
+        StrictJsonValue::get_field(obj, "blocks").and_then(StrictJsonValue::as_array)
+    {
+        let blocks = parse_doc_blocks(raw_blocks, allow_tables)?;
+        return Some(CopilotOperation::DocAppend { blocks });
+    }
+    let text = StrictJsonValue::get_str(obj, "text")?;
+    Some(CopilotOperation::DocAppend {
+        blocks: vec![DocBlock::Paragraph {
+            text: text.to_string(),
+        }],
+    })
+}
+
+fn validate_doc_replace_paragraphs_op(
+    req: &CopilotRunRequest,
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    let max_para = effective_doc_para_count(req);
+    if let Some(raw_blocks) =
+        StrictJsonValue::get_field(obj, "blocks").and_then(StrictJsonValue::as_array)
+    {
+        let blocks = parse_doc_blocks(
+            raw_blocks,
+            matches!(req.module, CopilotModule::Doc | CopilotModule::Hwp),
+        )?;
+        let start_index = opt_usize(obj, "startIndex");
+        let end_index = opt_usize(obj, "endIndex");
+        match (start_index, end_index) {
+            (Some(s), Some(e)) => {
+                if s > e || e >= max_para {
+                    return None;
+                }
+                return Some(CopilotOperation::DocReplaceRange {
+                    start_index: Some(s),
+                    end_index: Some(e),
+                    blocks,
+                });
+            }
+            (Some(s), None) => {
+                if s >= max_para {
+                    return None;
+                }
+                return Some(CopilotOperation::DocReplaceRange {
+                    start_index: Some(s),
+                    end_index: Some(s),
+                    blocks,
+                });
+            }
+            (None, None) => {
+                return Some(CopilotOperation::DocReplaceRange {
+                    start_index: None,
+                    end_index: None,
+                    blocks,
+                });
+            }
+            (None, Some(_)) => return None,
+        }
+    }
+    let arr = StrictJsonValue::get_field(obj, "replacements")?.as_array()?;
+    let mut replacements = Vec::new();
+    for item in arr {
+        let r_obj = item.as_object()?;
+        let index = opt_usize(r_obj, "index")?;
+        if index >= max_para {
+            return None;
+        }
+        replacements.push(DocReplacement {
+            index,
+            text: StrictJsonValue::get_str(r_obj, "text")?.to_string(),
+        });
+    }
+    (!replacements.is_empty()).then_some(CopilotOperation::DocReplaceParagraphs { replacements })
+}
+
+fn validate_doc_replace_span_op(
+    req: &CopilotRunRequest,
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    let max_para = effective_doc_para_count(req);
+    let index = opt_usize(obj, "index")?;
+    if index >= max_para {
+        return None;
+    }
+    let search = StrictJsonValue::get_str(obj, "search")?;
+    let replace = StrictJsonValue::get_str(obj, "replace")?;
+    if search.trim().is_empty() || search.len() > 8_192 || replace.len() > MAX_PROMPT_CONTEXT_BYTES
+    {
+        return None;
+    }
+    if let Some(para_text) = effective_doc_para_text(req, index) {
+        let plain = strip_simple_inline_tags(para_text);
+        let plain_hits = plain.match_indices(search).count();
+        if plain_hits > 1 {
+            return None;
+        }
+        if plain_hits == 0 && para_text.match_indices(search).count() != 1 {
+            return None;
+        }
+    }
+    Some(CopilotOperation::DocReplaceSpan {
+        index,
+        search: search.to_string(),
+        replace: replace.to_string(),
+    })
+}
+
+fn validate_doc_format_span_op(
+    req: &CopilotRunRequest,
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    if !only_allowed_fields(
+        obj,
+        &[
+            "kind",
+            "op",
+            "index",
+            "search",
+            "occurrence",
+            "start",
+            "end",
+            "format",
+        ],
+    ) {
+        return None;
+    }
+    let max_para = effective_doc_para_count(req);
+    let index = opt_usize(obj, "index")?;
+    if index >= max_para {
+        return None;
+    }
+    let format = parse_char_format_value(StrictJsonValue::get_field(obj, "format")?)?;
+    if format.is_empty() {
+        return None;
+    }
+    let has_search = StrictJsonValue::get_field(obj, "search").is_some();
+    let has_range = StrictJsonValue::get_field(obj, "start").is_some()
+        || StrictJsonValue::get_field(obj, "end").is_some();
+    if has_search == has_range {
+        return None;
+    }
+    if has_search {
+        let search = StrictJsonValue::get_str(obj, "search")?;
+        if search.trim().is_empty() || search.len() > 8_192 {
+            return None;
+        }
+        let occurrence = match StrictJsonValue::get_field(obj, "occurrence") {
+            None => None,
+            Some(v) => Some(usize::try_from(v.as_u64()?).ok()?),
+        };
+        return Some(CopilotOperation::DocFormatSpan {
+            index,
+            search: Some(search.to_string()),
+            occurrence,
+            start: None,
+            end: None,
+            format,
+        });
+    }
+    let start = opt_usize(obj, "start")?;
+    let end = opt_usize(obj, "end")?;
+    if end <= start || end > 8_000 {
+        return None;
+    }
+    Some(CopilotOperation::DocFormatSpan {
+        index,
+        search: None,
+        occurrence: None,
+        start: Some(start),
+        end: Some(end),
+        format,
+    })
+}
+
+fn validate_doc_format_paragraph_op(
+    req: &CopilotRunRequest,
+    obj: &[(String, StrictJsonValue)],
+) -> Option<CopilotOperation> {
+    if !only_allowed_fields(obj, &["kind", "op", "index", "format"]) {
+        return None;
+    }
+    let max_para = effective_doc_para_count(req);
+    let index = opt_usize(obj, "index")?;
+    if index >= max_para {
+        return None;
+    }
+    let format = parse_para_format_value(StrictJsonValue::get_field(obj, "format")?)?;
+    if format.is_empty() {
+        return None;
+    }
+    Some(CopilotOperation::DocFormatParagraph { index, format })
+}
+
+fn validate_slide_index_value(
+    value: Option<&StrictJsonValue>,
+    known_slides: Option<usize>,
+) -> Option<Option<usize>> {
+    match value {
+        None | Some(StrictJsonValue::Null) => Some(None),
+        Some(v) => {
+            let idx = v.as_u64().and_then(|n| usize::try_from(n).ok())?;
+            if known_slides.is_some_and(|slides| idx >= slides) {
+                return None;
+            }
+            Some(Some(idx))
+        }
+    }
+}
+
+fn validate_slide_add_op(
+    obj: &[(String, StrictJsonValue)],
+    known_slides: Option<usize>,
+) -> Option<CopilotOperation> {
+    if known_slides.is_some_and(|n| n >= MAX_SLIDES) {
+        return None;
+    }
+    let layout = parse_slide_layout(obj)?;
+    let transition = parse_slide_transition(obj)?;
+    let elements = parse_slide_elements_opt(obj)?;
+    let bullets = parse_slide_bullets_or_body(obj)?.unwrap_or_default();
+    let title = match StrictJsonValue::get_str(obj, "title") {
+        Some(t) => t.to_string(),
+        None if layout.is_some() || elements.is_some() || !bullets.is_empty() => String::new(),
+        None => return None,
+    };
+    let notes = StrictJsonValue::get_str(obj, "notes")
+        .unwrap_or("")
+        .to_string();
+    Some(CopilotOperation::SlideAdd {
+        title,
+        bullets,
+        notes,
+        layout,
+        transition,
+        elements,
+    })
+}
+
+fn validate_slide_update_op(
+    obj: &[(String, StrictJsonValue)],
+    known_slides: Option<usize>,
+) -> Option<CopilotOperation> {
+    let index = validate_slide_index_value(StrictJsonValue::get_field(obj, "index"), known_slides)?;
+    let title = StrictJsonValue::get_str(obj, "title").map(ToString::to_string);
+    let bullets = parse_slide_bullets_or_body(obj)?;
+    let notes = StrictJsonValue::get_str(obj, "notes").map(ToString::to_string);
+    let layout = parse_slide_layout(obj)?;
+    let transition = parse_slide_transition(obj)?;
+    let elements = parse_slide_elements_opt(obj)?;
+    if title.is_none()
+        && bullets.is_none()
+        && notes.is_none()
+        && layout.is_none()
+        && transition.is_none()
+        && elements.is_none()
+    {
+        return None;
+    }
+    Some(CopilotOperation::SlideUpdate {
+        index,
+        title,
+        bullets,
+        notes,
+        layout,
+        transition,
+        elements,
+    })
+}
+
+fn validate_slide_add_element_op(
+    obj: &[(String, StrictJsonValue)],
+    known_slides: Option<usize>,
+) -> Option<CopilotOperation> {
+    let slide_index = validate_slide_index_value(
+        StrictJsonValue::get_field(obj, "slideIndex")
+            .or_else(|| StrictJsonValue::get_field(obj, "index")),
+        known_slides,
+    )?;
+    let el_obj = StrictJsonValue::get_field(obj, "element")?.as_object()?;
+    let element = Box::new(parse_slide_element(el_obj)?);
+    Some(CopilotOperation::SlideAddElement {
+        slide_index,
+        element,
+    })
+}
+
+fn validate_pdf_markup_op(obj: &[(String, StrictJsonValue)]) -> Option<CopilotOperation> {
+    let text = clean_pdf_text(StrictJsonValue::get_str(obj, "text")?, MAX_PDF_MARKUP_CHARS)?;
+    let style = match opt_pdf_str(obj, "style")? {
+        None => None,
+        Some(raw) => {
+            let t = raw.trim();
+            if t.is_empty() {
+                None
+            } else if matches!(t, "highlight" | "underline") {
+                Some(t.to_string())
+            } else {
+                return None;
+            }
+        }
+    };
+    let color = match opt_pdf_str(obj, "color")? {
+        None => None,
+        Some(raw) => {
+            let t = raw.trim();
+            if t.is_empty() {
+                None
+            } else if is_valid_hex_color(t) {
+                Some(t.to_string())
+            } else {
+                return None;
+            }
+        }
+    };
+    Some(CopilotOperation::PdfMarkup { text, style, color })
+}
+
+fn validate_pdf_rotate_op(obj: &[(String, StrictJsonValue)]) -> Option<CopilotOperation> {
+    let degrees = match StrictJsonValue::get_field(obj, "degrees")? {
+        StrictJsonValue::Number(raw) => raw.parse::<i32>().ok()?,
+        _ => return None,
+    };
+    if degrees == 0 || degrees % 90 != 0 || !(-360..=360).contains(&degrees) {
+        return None;
+    }
+    Some(CopilotOperation::PdfRotate { degrees })
+}
+
 fn validate_single_operation(
     req: &CopilotRunRequest,
     obj: &[(String, StrictJsonValue)],
@@ -844,375 +1245,30 @@ fn validate_single_operation(
         .map(|s| s.name.as_str())
         .unwrap_or("Sheet1");
     match kind {
-        "sheet.write" => {
-            let sheet = StrictJsonValue::get_str(obj, "sheet")
-                .unwrap_or(default_sheet)
-                .to_string();
-            let raw_cells = StrictJsonValue::get_field(obj, "cells")?.as_array()?;
-            if raw_cells.is_empty() || raw_cells.len() > MAX_SHEET_WRITE_CELLS {
-                return None;
-            }
-            let mut cells = Vec::with_capacity(raw_cells.len());
-            for c_val in raw_cells {
-                let c_obj = c_val.as_object()?;
-                let coord = StrictJsonValue::get_str(c_obj, "coord")?.trim();
-                if !is_valid_a1_coord(coord) {
-                    return None;
-                }
-                let raw = StrictJsonValue::get_field(c_obj, "raw")
-                    .and_then(StrictJsonValue::to_scalar_string)
-                    .unwrap_or_default();
-                cells.push(SheetWriteCell {
-                    coord: coord.to_string(),
-                    raw,
-                    num_fmt: opt_num_fmt(c_obj),
-                    bold: StrictJsonValue::get_field(c_obj, "bold")
-                        .and_then(StrictJsonValue::as_bool),
-                    fill: opt_hex(c_obj, "fill"),
-                    color: opt_hex(c_obj, "color"),
-                });
-            }
-            let range = match StrictJsonValue::get_str(obj, "range") {
-                Some(r) => {
-                    let t = r.trim();
-                    if !is_valid_range_ref(t) {
-                        return None;
-                    }
-                    t.to_string()
-                }
-                None => cells[0].coord.clone(),
-            };
-            Some(CopilotOperation::SheetWrite {
-                sheet,
-                range,
-                cells,
-            })
-        }
-        "sheet.format" => {
-            let range = StrictJsonValue::get_str(obj, "range")?.trim();
-            if !is_valid_range_ref(range) {
-                return None;
-            }
-            let sheet = StrictJsonValue::get_str(obj, "sheet")
-                .unwrap_or(default_sheet)
-                .to_string();
-            Some(CopilotOperation::SheetFormat {
-                sheet,
-                range: range.to_string(),
-                fill: opt_hex(obj, "fill"),
-                color: opt_hex(obj, "color"),
-                bold: StrictJsonValue::get_field(obj, "bold").and_then(StrictJsonValue::as_bool),
-                num_fmt: opt_num_fmt(obj),
-            })
-        }
+        "sheet.write" => validate_sheet_write_op(obj, default_sheet),
+        "sheet.format" => validate_sheet_format_op(obj, default_sheet),
         "sheet.chart" => validate_sheet_chart(obj, default_sheet),
         "sheet.table" | "sheet.pivot" | "sheet.cond_format" | "sheet.sort_filter"
         | "sheet.structure" | "sheet.note" => validate_extended_sheet_op(kind, obj, default_sheet),
-        "doc.append" => {
-            let allow_tables = matches!(req.module, CopilotModule::Doc | CopilotModule::Hwp);
-            if let Some(raw_blocks) =
-                StrictJsonValue::get_field(obj, "blocks").and_then(StrictJsonValue::as_array)
-            {
-                let blocks = parse_doc_blocks(raw_blocks, allow_tables)?;
-                return Some(CopilotOperation::DocAppend { blocks });
-            }
-            let text = StrictJsonValue::get_str(obj, "text")?;
-            Some(CopilotOperation::DocAppend {
-                blocks: vec![DocBlock::Paragraph {
-                    text: text.to_string(),
-                }],
-            })
-        }
-        "doc.replace_paragraphs" => {
-            let max_para = effective_doc_para_count(req);
-            if let Some(raw_blocks) =
-                StrictJsonValue::get_field(obj, "blocks").and_then(StrictJsonValue::as_array)
-            {
-                let blocks = parse_doc_blocks(
-                    raw_blocks,
-                    matches!(req.module, CopilotModule::Doc | CopilotModule::Hwp),
-                )?;
-                let start_index = opt_usize(obj, "startIndex");
-                let end_index = opt_usize(obj, "endIndex");
-                match (start_index, end_index) {
-                    (Some(s), Some(e)) => {
-                        if s > e || e >= max_para {
-                            return None;
-                        }
-                        return Some(CopilotOperation::DocReplaceRange {
-                            start_index: Some(s),
-                            end_index: Some(e),
-                            blocks,
-                        });
-                    }
-                    (Some(s), None) => {
-                        if s >= max_para {
-                            return None;
-                        }
-                        return Some(CopilotOperation::DocReplaceRange {
-                            start_index: Some(s),
-                            end_index: Some(s),
-                            blocks,
-                        });
-                    }
-                    (None, None) => {
-                        return Some(CopilotOperation::DocReplaceRange {
-                            start_index: None,
-                            end_index: None,
-                            blocks,
-                        });
-                    }
-                    (None, Some(_)) => return None,
-                }
-            }
-            let arr = StrictJsonValue::get_field(obj, "replacements")?.as_array()?;
-            let mut replacements = Vec::new();
-            for item in arr {
-                let r_obj = item.as_object()?;
-                let index = opt_usize(r_obj, "index")?;
-                if index >= max_para {
-                    return None;
-                }
-                replacements.push(DocReplacement {
-                    index,
-                    text: StrictJsonValue::get_str(r_obj, "text")?.to_string(),
-                });
-            }
-            (!replacements.is_empty())
-                .then_some(CopilotOperation::DocReplaceParagraphs { replacements })
-        }
-        "doc.replace_span" => {
-            let max_para = effective_doc_para_count(req);
-            let index = opt_usize(obj, "index")?;
-            if index >= max_para {
-                return None;
-            }
-            let search = StrictJsonValue::get_str(obj, "search")?;
-            let replace = StrictJsonValue::get_str(obj, "replace")?;
-            if search.trim().is_empty()
-                || search.len() > 8_192
-                || replace.len() > MAX_PROMPT_CONTEXT_BYTES
-            {
-                return None;
-            }
-            if let Some(para_text) = effective_doc_para_text(req, index) {
-                let plain = strip_simple_inline_tags(para_text);
-                let plain_hits = plain.match_indices(search).count();
-                if plain_hits > 1 {
-                    return None;
-                }
-                if plain_hits == 0 && para_text.match_indices(search).count() != 1 {
-                    return None;
-                }
-            }
-            Some(CopilotOperation::DocReplaceSpan {
-                index,
-                search: search.to_string(),
-                replace: replace.to_string(),
-            })
-        }
-        "doc.format_span" => {
-            if !only_allowed_fields(
-                obj,
-                &[
-                    "kind",
-                    "op",
-                    "index",
-                    "search",
-                    "occurrence",
-                    "start",
-                    "end",
-                    "format",
-                ],
-            ) {
-                return None;
-            }
-            let max_para = effective_doc_para_count(req);
-            let index = opt_usize(obj, "index")?;
-            if index >= max_para {
-                return None;
-            }
-            let format = parse_char_format_value(StrictJsonValue::get_field(obj, "format")?)?;
-            if format.is_empty() {
-                return None;
-            }
-            let has_search = StrictJsonValue::get_field(obj, "search").is_some();
-            let has_range = StrictJsonValue::get_field(obj, "start").is_some()
-                || StrictJsonValue::get_field(obj, "end").is_some();
-            if has_search == has_range {
-                return None;
-            }
-            if has_search {
-                let search = StrictJsonValue::get_str(obj, "search")?;
-                if search.trim().is_empty() || search.len() > 8_192 {
-                    return None;
-                }
-                let occurrence = match StrictJsonValue::get_field(obj, "occurrence") {
-                    None => None,
-                    Some(v) => Some(usize::try_from(v.as_u64()?).ok()?),
-                };
-                return Some(CopilotOperation::DocFormatSpan {
-                    index,
-                    search: Some(search.to_string()),
-                    occurrence,
-                    start: None,
-                    end: None,
-                    format,
-                });
-            }
-            let start = opt_usize(obj, "start")?;
-            let end = opt_usize(obj, "end")?;
-            if end <= start || end > 8_000 {
-                return None;
-            }
-            Some(CopilotOperation::DocFormatSpan {
-                index,
-                search: None,
-                occurrence: None,
-                start: Some(start),
-                end: Some(end),
-                format,
-            })
-        }
-        "doc.format_paragraph" => {
-            if !only_allowed_fields(obj, &["kind", "op", "index", "format"]) {
-                return None;
-            }
-            let max_para = effective_doc_para_count(req);
-            let index = opt_usize(obj, "index")?;
-            if index >= max_para {
-                return None;
-            }
-            let format = parse_para_format_value(StrictJsonValue::get_field(obj, "format")?)?;
-            if format.is_empty() {
-                return None;
-            }
-            Some(CopilotOperation::DocFormatParagraph { index, format })
-        }
+        "doc.append" => validate_doc_append_op(req, obj),
+        "doc.replace_paragraphs" => validate_doc_replace_paragraphs_op(req, obj),
+        "doc.replace_span" => validate_doc_replace_span_op(req, obj),
+        "doc.format_span" => validate_doc_format_span_op(req, obj),
+        "doc.format_paragraph" => validate_doc_format_paragraph_op(req, obj),
         "doc.table" => {
             let max_para = effective_doc_para_count(req);
             parse_doc_table_op(obj, max_para)
         }
         "doc.scrub_pii" => Some(CopilotOperation::DocScrubPii),
-        "slide.add" => {
-            if known_slides.is_some_and(|n| n >= MAX_SLIDES) {
-                return None;
-            }
-            let layout = parse_slide_layout(obj)?;
-            let transition = parse_slide_transition(obj)?;
-            let elements = parse_slide_elements_opt(obj)?;
-            let bullets = parse_slide_bullets_or_body(obj)?.unwrap_or_default();
-            let title = match StrictJsonValue::get_str(obj, "title") {
-                Some(t) => t.to_string(),
-                None if layout.is_some() || elements.is_some() || !bullets.is_empty() => {
-                    String::new()
-                }
-                None => return None,
-            };
-            let notes = StrictJsonValue::get_str(obj, "notes")
-                .unwrap_or("")
-                .to_string();
-            Some(CopilotOperation::SlideAdd {
-                title,
-                bullets,
-                notes,
-                layout,
-                transition,
-                elements,
-            })
-        }
-        "slide.update" => {
-            let index = match StrictJsonValue::get_field(obj, "index") {
-                None | Some(StrictJsonValue::Null) => None,
-                Some(v) => {
-                    let idx = v.as_u64().and_then(|n| usize::try_from(n).ok())?;
-                    if known_slides.is_some_and(|slides| idx >= slides) {
-                        return None;
-                    }
-                    Some(idx)
-                }
-            };
-            let title = StrictJsonValue::get_str(obj, "title").map(ToString::to_string);
-            let bullets = parse_slide_bullets_or_body(obj)?;
-            let notes = StrictJsonValue::get_str(obj, "notes").map(ToString::to_string);
-            let layout = parse_slide_layout(obj)?;
-            let transition = parse_slide_transition(obj)?;
-            let elements = parse_slide_elements_opt(obj)?;
-            if title.is_none()
-                && bullets.is_none()
-                && notes.is_none()
-                && layout.is_none()
-                && transition.is_none()
-                && elements.is_none()
-            {
-                return None;
-            }
-            Some(CopilotOperation::SlideUpdate {
-                index,
-                title,
-                bullets,
-                notes,
-                layout,
-                transition,
-                elements,
-            })
-        }
-        "slide.add_element" => {
-            let slide_index = match StrictJsonValue::get_field(obj, "slideIndex")
-                .or_else(|| StrictJsonValue::get_field(obj, "index"))
-            {
-                None | Some(StrictJsonValue::Null) => None,
-                Some(v) => {
-                    let idx = v.as_u64().and_then(|n| usize::try_from(n).ok())?;
-                    if known_slides.is_some_and(|slides| idx >= slides) {
-                        return None;
-                    }
-                    Some(idx)
-                }
-            };
-            let el_obj = StrictJsonValue::get_field(obj, "element")?.as_object()?;
-            let element = Box::new(parse_slide_element(el_obj)?);
-            Some(CopilotOperation::SlideAddElement {
-                slide_index,
-                element,
-            })
-        }
+        "slide.add" => validate_slide_add_op(obj, known_slides),
+        "slide.update" => validate_slide_update_op(obj, known_slides),
+        "slide.add_element" => validate_slide_add_element_op(obj, known_slides),
         "base.add_field"
         | "base.add_records"
         | "base.update_records"
         | "base.set_view"
         | "board.add_graph" => validate_base_or_board_op(kind, obj),
-        "pdf.markup" => {
-            let text =
-                clean_pdf_text(StrictJsonValue::get_str(obj, "text")?, MAX_PDF_MARKUP_CHARS)?;
-            let style = match opt_pdf_str(obj, "style")? {
-                None => None,
-                Some(raw) => {
-                    let t = raw.trim();
-                    if t.is_empty() {
-                        None
-                    } else if matches!(t, "highlight" | "underline") {
-                        Some(t.to_string())
-                    } else {
-                        return None;
-                    }
-                }
-            };
-            let color = match opt_pdf_str(obj, "color")? {
-                None => None,
-                Some(raw) => {
-                    let t = raw.trim();
-                    if t.is_empty() {
-                        None
-                    } else if is_valid_hex_color(t) {
-                        Some(t.to_string())
-                    } else {
-                        return None;
-                    }
-                }
-            };
-            Some(CopilotOperation::PdfMarkup { text, style, color })
-        }
+        "pdf.markup" => validate_pdf_markup_op(obj),
         "pdf.stamp" => Some(CopilotOperation::PdfStamp {
             text: clean_pdf_text(
                 StrictJsonValue::get_str(obj, "text")?,
@@ -1225,16 +1281,7 @@ fn validate_single_operation(
                 MAX_PDF_OVERLAY_CHARS,
             )?,
         }),
-        "pdf.rotate" => {
-            let degrees = match StrictJsonValue::get_field(obj, "degrees")? {
-                StrictJsonValue::Number(raw) => raw.parse::<i32>().ok()?,
-                _ => return None,
-            };
-            if degrees == 0 || degrees % 90 != 0 || !(-360..=360).contains(&degrees) {
-                return None;
-            }
-            Some(CopilotOperation::PdfRotate { degrees })
-        }
+        "pdf.rotate" => validate_pdf_rotate_op(obj),
         _ => None,
     }
 }

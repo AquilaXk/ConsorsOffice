@@ -12499,3 +12499,21 @@
 - **Alternatives rejected** 아이콘·생성기를 다시 작성하거나 아트워크를 손보기(확정 아트워크 변경 금지, 기존 구현과 중복), 기존 계약 시험을 새 파일로 복제하기(같은 픽셀 계약 중복), 기준 커밋의 아이콘 변경을 이 브랜치에서 다시 커밋하기(기준에 이미 포함, 불필요한 바이너리 diff).
 - **Verified by** 아래 보고서 검증 표 참고: `node scripts/generate-desktop-icons.mjs --check`, `node --test scripts/test-generate-desktop-icons.mjs`(5 통과·0 실패·0 건너뜀), `node --test scripts/test-v030-install-version-pd662.mjs scripts/test-desktop-file-associations.mjs`(23 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 794216d9e198978fed89a62221ca254924437685 <HEAD 전체 SHA>`. Rust 소스 변경이 없어 `cargo fmt`·Rust 시험은 돌리지 않았다. 검증 시점 1분 부하 평균은 7.9~13.7로 30 아래였지만 전체 Node 시험·전체 `cargo test --workspace`는 아이콘 범위 밖이라 돌리지 않았다.
 - **Revisit when** macOS 아이콘 그리드 규격·ICNS 슬롯 구성이 바뀌거나, 원본 아트워크가 새 소스로 교체되거나, 실제 macOS 번들 설치 화면에서 아이콘 표시를 직접 캡처해 대조할 때.
+
+## PD-777: 전체 Node 기준선 비시각 실패 3건 — 한글 개요 패리티 복구, Pages 계약 정합, 한글 번들 시험 환경 확인
+
+- **Status** Implemented (QA 요청 2026-12-24; 기준 `origin/main` `e480420c057468e29991bbd07ea4f421f103f7ab`). 코드 변경 없음. 문서: `docs/parity/hwp.md`, `docs/parity/pages.md`, `docs/policy-decisions.md`; 시험: `scripts/test-pages-password-parity.mjs`; 보고서: `.scratch/report-baseline-fail-fix.md`. 상태: 시각 변경 없음(main push·PR·태그·워크플로 실행 안 함). PD 번호는 기준 최대(PD-776)+1인 PD-777이며 동시 작업 브랜치와 겹칠 수 있어 통합 시 배치한다.
+- **Context** 전체 Node 기준선 실패 6건 가운데 비시각 3건만 다뤘다. 재현 결과 두 건은 기준 커밋의 문서·시험 드리프트였고 한 건은 환경 건너뜀 상태였다.
+  1. **`test-hwp-date-sort-outline-parity`**: 4건 중 3 통과·1 실패. `d25918af`가 중복 패리티 행을 정리하며 `docs/parity/hwp.md`의 개요 번호 모양 행에 있던 최신 중복 행을 지우고 PD-642·소스 경로·계약 시험이 적힌 새 내용 대신 이전 행을 남겼다. 그래서 개요 행에 `PD-642`, `apps/hwp-studio/src/command/outline-model.ts`, `기본 목록`, `scripts/test-hwp-date-sort-outline-parity.mjs`가 빠졌다.
+  2. **`test-pages-password-parity`**: 4건 중 3 통과·1 실패. `9ea42a83`이 쓰는 곳이 없던 `decrypt_for_format`을 제거하고 PD 기록에 남겼지만 `docs/parity/pages.md`의 암호 설정 행과 `scripts/test-pages-password-parity.mjs`가 그 함수의 존재를 계속 고정하고 있었다. 현재 복호화는 `decode_source_with_password`가 PDF만 `decrypt_pdf`로 풀고 OOXML 등은 `decode_rich_full_with_password`에 맡는다.
+  3. **`test-hwp-studio-ko-overrides`**: 5건 중 3 통과·2 건너뜀·0 실패. 이 워크트리에 `third_party/rhwp` 체크아웃과 `crates/consorsoffice-app/ui/hwp-studio` 번들이 없어 업스트림 카탈로그 시험과 번들 시험이 각각 이유를 남기고 건너뛴다. 기준 실패는 코드 결함이 아니라 이전 편집기 번들 산출물이 있던 환경에서 생긴 것으로 보이며 이 워크트리에는 번들이 없어 재현되지 않는다. 제품 코드·시험 변경은 하지 않았다.
+- **Decision (`PD-777`)**
+  1. **한글 패리티 행 복구**: 개요 번호 모양 행에 삭제된 최신 내용(소스 경로, `PD-642`, 기본 목록 6가지, 계약 시험 문장)을 되살렸다. 다른 행과 요약 수는 바꾸지 않았다.
+  2. **Pages 계약을 현재 소스에 맞춤**: `docs/parity/pages.md`에서 `decrypt_for_format` 언급을 현재 복호화 경로(`decode_source_with_password`, `decrypt_pdf`, `decode_rich_full_with_password`)로 바꾸고 Pages 제외 사실을 유지했다. 시험은 삭제된 도우미의 부재와 현재 복호화 경로의 PDF 처리·Pages 부재를 확인하도록 바꿨고 패리티 행 토큰 검사도 현재 근거 이름으로 맞췄다. 죽은 도우미를 다시 넣지 않았다.
+  3. **한글 ko 시험**: 환경 건너뜀 2건은 기존 이유대로 두고 코드·시험을 바꾸지 않았다.
+  4. **전/후 수치**: 관련 시험 3파일은 변경 전 13건 중 통과 9·실패 2·건너뜀 2였고 변경 후 13건 중 통과 11·실패 0·건너뜀 2다. 건너뜀 2건은 `third_party/rhwp` 체크아웃과 HWP 번들 부재 때문이다. 전체 Node 시험은 검증 시점 1분 부하 평균이 30을 넘어 보류했다.
+- **Why** 중복 정리와 성능 리팩터가 기준 커밋에 이미 승인된 동작을 바꿨다면 남은 계약 문서·시험을 현재 소스와 근거에 맞춰야 한다. 죽은 함수를 시험 문구 때문에 되살리거나 시험 기대값을 근거 없이 줄이지 않고, 삭제된 패리티 근거는 복구하고 현재 복호화 경로를 같은 강도로 고정했다.
+- **Trade-offs** 한글 번들·업스트림 카탈로그 시험 2건은 이 워크트리 환경에서 실행하지 못했다. Pages 복호화 도우미가 나중에 실제 호출자와 함께 다시 생기면 시험의 부재 단언을 함께 고쳐야 한다.
+- **Alternatives rejected** `decrypt_for_format`을 호출자 없이 제품 코드에 되살리기(죽은 코드 재도입), Pages 시험에서 복호화 경로 확인을 빼고 패리티 문구만 남기기(근거 약화), 한글 ko 시험의 건너뜀을 없애려고 빈 체크아웃·번들을 만들기(환경 문제를 코드 변경으로 덮음), 시각 관련 기준선 실패 3건 손대기(디자인 전체 보류 범위), 시험 삭제·기준 완화·재시도.
+- **Verified by** `node --test scripts/test-hwp-date-sort-outline-parity.mjs scripts/test-hwp-studio-ko-overrides.mjs scripts/test-pages-password-parity.mjs`(13건 중 통과 11·실패 0·건너뜀 2), `node scripts/parity-summary-rule.mjs`, `node scripts/check-repo-hygiene.mjs`(2,849개 파일·330 계약 통과), `node scripts/check-commit-messages.mjs e480420c057468e29991bbd07ea4f421f103f7ab <커밋 SHA>`(보고서에 결과 기록). 전체 Node 시험은 1분 부하 평균이 30을 넘어 보류했다.
+- **Revisit when** HWP 번들이나 `third_party/rhwp` 체크아웃이 있는 환경에서 ko 카탈로그·번들 시험이 실패하거나, Pages 공통 암호 계층에 실제 복호화 도우미가 다시 생기거나, 한글 패리티 개요 번호 모양 행의 근거가 바뀔 때.

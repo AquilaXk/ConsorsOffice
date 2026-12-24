@@ -49,10 +49,9 @@ export function tokenPx(tokens, name) {
 /** The px values of `--<prefix>*` tokens in `css`, ascending and unique. */
 export function tokenSizes(prefix, css = fs.readFileSync(TOKENS_CSS_PATH, "utf8")) {
   const tokens = readTokenMap(css);
-  const pattern = new RegExp(`^--${prefix}[a-z0-9-]*$`);
   const sizes = new Set();
   for (const name of tokens.keys()) {
-    if (!pattern.test(name)) continue;
+    if (!name.startsWith(`--${prefix}`) || !/^--[a-z0-9-]+$/.test(name)) continue;
     const px = tokenPx(tokens, name);
     if (px !== undefined) sizes.add(px);
   }

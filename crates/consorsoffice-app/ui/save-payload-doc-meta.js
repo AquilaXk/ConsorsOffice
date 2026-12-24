@@ -327,6 +327,7 @@
     if (meta.bibliography) out.bibliography = meta.bibliography;
     if (meta.docTheme) out.docTheme = meta.docTheme;
     if (meta.docProtection) out.docProtection = meta.docProtection;
+    if (meta.multilevelList) out.multilevelList = meta.multilevelList;
     if (meta.pagesNotes) out.pagesNotes = meta.pagesNotes;
     if (meta.pageStart) out.pageStart = meta.pageStart;
     if (meta.columns) {
@@ -374,7 +375,7 @@
         pageImage = { id: utils.registerDocImage(base64, format), ...(alt ? { alt } : {}) };
       }
     }
-    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
+    return packWordMeta({ props: { ...res?.properties, ...own }, lineNumbers: res?.lineNumbers, watermark: res?.watermark, hyphenation: res?.hyphenation, pageColor: res?.pageColor, pageImage, pageBorder: res?.pageBorder, sectionSetups: res?.sectionSetups, styles: res?.styles, columns, bibliography: res?.bibliography, docTheme: res?.docTheme, docProtection: res?.docProtection, multilevelList: res?.multilevelList, pagesNotes: res?.pagesNotes, pageStart: res?.pageStart });
   }
 
   function collectDocAnnotations(root) {

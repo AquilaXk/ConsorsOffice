@@ -8,6 +8,7 @@
   });
 
   const SCRIPT_TAGS = { superscript: "sup", subscript: "sub" };
+  const LIST_NUMBER_RE = /^(?:decimal|lowerLatin|upperLatin|lowerRoman|upperRoman|hangul):(?:dot|paren|rparen)$/;
   const PX_PER_TWIP = 1 / 15; // 1 twip = 1/20 pt, 1 pt = 4/3 px
   const EMU_PER_PX = 9525;
   const IMAGE_FORMATS = new Set(["png", "jpg"]);
@@ -67,7 +68,7 @@
     else if (typeof block.frameCopy === "string" && block.frameCopy) spec.data.eoFrameCopy = "s:" + block.frameCopy;
     const lvl = Number(block.listLevel);
     if (Number.isInteger(lvl) && lvl >= 1 && lvl <= 8) spec.data.eoListLevel = String(lvl);
-    if (typeof block.listNumber === "string" && block.listNumber) spec.data.eoListNum = block.listNumber;
+    if (typeof block.listNumber === "string" && LIST_NUMBER_RE.test(block.listNumber)) spec.data.eoListNum = block.listNumber;
     host.__CONSORSOFFICE_DOC_TABLE_RUNS__?.applyParagraphSpacingSpec?.(spec, block, twipsToPx);
     const cols = block.columns;
     if (cols && Number.isInteger(cols.count) && cols.count >= 2 && cols.count <= 16) {

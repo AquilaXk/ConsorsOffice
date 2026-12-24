@@ -893,7 +893,10 @@
         const runs = deps.getDocRuns?.();
         const now = listKindOf(selectedBlocks()[0]);
         const want = ev.target.value;
-        if (runs && want !== now) runs.toggleList(want || now);
+        if (runs && want !== now) {
+          if (want) runs.toggleList(want);
+          else runs.clearList();
+        }
         syncInspectorValues();
       });
       for (const [id, which] of [["pages-insp-space-before", "before"], ["pages-insp-space-after", "after"]]) {

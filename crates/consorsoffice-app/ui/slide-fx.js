@@ -437,6 +437,6 @@
   }
 
   host.__CONSORSOFFICE_SLIDE_FX__ = {
-    BULLET_CHARS, NUMBER_STYLES, BEVEL_PRESETS, MAX_CROP_SIDE, MAX_TEXT_COLUMNS, MAX_COLUMN_SPACING_CPT, ACTION_WIRE, cleanObjectName, normalize, normalizeShapeFx, normalizeCrop, normalizeSrcPad, cropImage, clear, withFx, paintText, beginTextEdit, applyDom, markerFor, hex6, decorationOf,
+    BULLET_CHARS, NUMBER_STYLES, BEVEL_PRESETS, MAX_CROP_SIDE, MAX_TEXT_COLUMNS, MAX_COLUMN_SPACING_CPT, ACTION_WIRE, cleanObjectName, normalize, normalizePara, normalizeShapeFx, normalizeCrop, normalizeSrcPad, cropImage, clear, withFx, paintText, beginTextEdit, applyDom, markerFor, hex6, decorationOf,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

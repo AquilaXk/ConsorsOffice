@@ -97,12 +97,14 @@
 
   function cleanMultilevelDef(raw) {
     if (!raw || typeof raw !== "object" || !Array.isArray(raw.levels) || raw.levels.length === 0) return null;
+    if (raw.levels.length > MAX_LEVELS) return null;
     const levels = [];
-    for (let i = 0; i < Math.min(MAX_LEVELS, raw.levels.length); i += 1) {
+    for (let i = 0; i < raw.levels.length; i += 1) {
       const lv = raw.levels[i];
       if (!lv || typeof lv !== "object") return null;
-      const numStyle = STYLE_SET.has(lv.numStyle) ? lv.numStyle : "decimal";
-      const format = String(lv.format ?? "").replace(/[\u0000-\u001f\u007f]/g, "").slice(0, MAX_FORMAT_CHARS);
+      if (!STYLE_SET.has(lv.numStyle) || typeof lv.format !== "string") return null;
+      const numStyle = lv.numStyle;
+      const format = lv.format.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, MAX_FORMAT_CHARS);
       const start = Number(lv.start);
       const indentMm = Number(lv.indentMm);
       if (!format || !Number.isInteger(start) || start < 1 || start > MAX_START) return null;
@@ -175,6 +177,22 @@
     }
     const listTag = BULLET_STYLES.has(clean.levels[0].numStyle) ? "ul" : "ol";
     const encoded = JSON.stringify(clean);
+    const retagList = (list, tag) => {
+      if (list.tagName === tag) return list;
+      const next = doc.createElement(tag);
+      for (const attr of Array.from(list.attributes || [])) next.setAttribute(attr.name, attr.value);
+      while (list.firstChild) next.appendChild(list.firstChild);
+      list.parentNode?.insertBefore(next, list);
+      list.remove();
+      return next;
+    };
+    const listDepth = (list) => {
+      let depth = 0;
+      for (let p = list.parentElement; p && p !== root; p = p.parentElement) {
+        if (p.tagName === "OL" || p.tagName === "UL") depth += 1;
+      }
+      return depth;
+    };
 
     env.runs.withUndo(() => {
       if (meta) {
@@ -201,6 +219,7 @@
           const li = doc.createElement("li");
           li.dataset.eoMlLevel = "0";
           li.dataset.eoMlMarker = renderLevelLabel(clean.levels, 0);
+          li.style.listStyleType = cssListType(clean.levels[0].numStyle);
           li.style.paddingLeft = Math.round(clean.levels[0].indentMm * PX_PER_MM) + "px";
           while (blk.firstChild) li.appendChild(blk.firstChild);
           if (!li.firstChild) li.appendChild(doc.createElement("br"));
@@ -209,22 +228,30 @@
         }
         listNodes.add(list);
       } else {
-        for (const list of listNodes) {
+        for (const original of listNodes) {
+          const depth = listDepth(original);
+          const listLvIdx = Math.min(MAX_LEVELS - 1, depth);
+          const listStyle = clean.levels[listLvIdx];
+          const targetTag = BULLET_STYLES.has(listStyle.numStyle) ? "ul" : "ol";
+          const list = retagList(original, targetTag);
+          delete list.dataset.eoList;
+          if (list.classList?.remove) list.classList.remove("eo-task-list");
           list.dataset.eoMlDef = encoded;
-          let depth = 0;
-          for (let p = list.parentElement; p && p !== root; p = p.parentElement) {
-            if (p.tagName === "OL" || p.tagName === "UL") depth += 1;
-          }
-          const lvIdx = Math.min(MAX_LEVELS - 1, depth);
-          const lv = clean.levels[lvIdx];
-          list.style.listStyleType = cssListType(lv.numStyle);
+          list.style.listStyleType = cssListType(listStyle.numStyle);
           if (list.tagName === "OL") {
-            if (lv.start > 1) list.setAttribute("start", String(lv.start));
+            if (listStyle.start > 1) list.setAttribute("start", String(listStyle.start));
             else list.removeAttribute("start");
+          } else {
+            list.removeAttribute("start");
           }
           for (const li of Array.from(list.children || []).filter((c) => c.tagName === "LI")) {
+            const attrLevel = Math.max(0, Number.parseInt(li.dataset.eoListLevel || "0", 10) || 0);
+            const lvIdx = Math.min(MAX_LEVELS - 1, depth + attrLevel);
+            const lv = clean.levels[lvIdx];
+            delete li.dataset.eoChecked;
             li.dataset.eoMlLevel = String(lvIdx);
             li.dataset.eoMlMarker = renderLevelLabel(clean.levels, lvIdx);
+            li.style.listStyleType = cssListType(lv.numStyle);
             li.style.paddingLeft = Math.round(lv.indentMm * PX_PER_MM) + "px";
           }
         }

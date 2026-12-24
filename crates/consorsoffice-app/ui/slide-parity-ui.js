@@ -130,6 +130,12 @@
     return "";
   }
 
+  const cleanParagraphPara = (raw) => {
+    const normalizePara = host.__CONSORSOFFICE_SLIDE_FX__?.normalizePara;
+    if (normalizePara) return normalizePara(raw);
+    return raw && typeof raw === "object" ? raw : null;
+  };
+
   function normalizeParagraphs(raw) {
     if (!Array.isArray(raw) || raw.length === 0) return null;
     const out = [];
@@ -155,7 +161,8 @@
       }
       const np = { level, runs: runs.length > 0 ? runs : [{ text: "" }] };
       if (["left", "center", "right"].includes(p.align)) np.align = p.align;
-      if (p.para && typeof p.para === "object") np.para = p.para;
+      const para = cleanParagraphPara(p.para);
+      if (para) np.para = para;
       out.push(np);
     }
     return out.length > 0 ? out : null;
@@ -268,8 +275,15 @@
     const targets = paraIndex >= 0 && paraIndex < paras.length ? [paras[paraIndex]] : paras;
     for (const p of targets) {
       if (Number.isInteger(patch.level)) p.level = clamp(patch.level, 0, MAX_LEVEL);
-      if (patch.align) p.align = patch.align === "justify" ? "left" : patch.align;
-      if (patch.para) p.para = structuredClone(patch.para);
+      if (patch.align) {
+        const align = patch.align === "justify" ? "left" : patch.align;
+        if (["left", "center", "right"].includes(align)) p.align = align;
+      }
+      if (patch.para) {
+        const para = cleanParagraphPara(patch.para);
+        if (para) p.para = structuredClone(para);
+        else delete p.para;
+      }
     }
     return { paragraphs: paras };
   }

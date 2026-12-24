@@ -21,6 +21,7 @@
   const PX_VALUE_RE = /^(-?\d+(?:\.\d+)?)px$/;
   const LINE_SPACING_RE = /^(\d+(?:\.\d+)?)(%?)$/;
   const HEADING_TAG_RE = /^H([1-6])$/;
+  const LIST_NUMBER_RE = /^(?:decimal|lowerLatin|upperLatin|lowerRoman|upperRoman|hangul):(?:dot|paren|rparen)$/;
   const COLS_RE = /^(\d+),([01]),(\d+)$/;
   const parseColDims = (raw, count, min, max) => {
     const parts = String(raw ?? "").split(",");
@@ -531,7 +532,7 @@
       const attrLevel = tag === "LI" ? Math.max(0, Number.parseInt(node.dataset?.eoListLevel || "0", 10) || 0) : 0;
       const listLevel = tag === "LI" ? Math.min(8, ulDepth + attrLevel) : (ctx.listLevel || 0);
       const listNumber = tag === "LI"
-        ? (nextList === "ordered" && node.dataset?.eoListNum ? String(node.dataset.eoListNum) : undefined)
+        ? (nextList === "ordered" && LIST_NUMBER_RE.test(node.dataset?.eoListNum || "") ? String(node.dataset.eoListNum) : undefined)
         : ctx.listNumber;
       const colsMatch = COLS_RE.exec(String(node.dataset?.eoCols || ""));
       const colsCount = colsMatch ? Number(colsMatch[1]) : 0;

@@ -654,6 +654,7 @@
       applyParagraphProps: para.applyParagraphProps,
       paragraphTargets: para.paragraphTargets,
       toggleList: para.toggleList,
+      clearList: para.clearList,
       toggleTaskChecked: para.toggleTaskChecked,
       shiftListLevel: para.shiftListLevel,
       setStyle: para.setStyle,

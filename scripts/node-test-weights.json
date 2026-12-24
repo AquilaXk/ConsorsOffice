@@ -576,5 +576,5 @@
   "test-npm-lock-contract.mjs": 1,
   "test-package-manifest-contract.mjs": 1,
   "test-workflow-runner-contract-pd808.mjs": 1,
-  "test-vite-config-contract.mjs": 1
-}
+  "test-vite-config-contract.mjs": 1,
+  "test-paragraph-list-contract.mjs": 2}

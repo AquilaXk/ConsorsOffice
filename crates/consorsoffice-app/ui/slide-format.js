@@ -223,17 +223,20 @@
       const els = selected(TEXT_KINDS);
       const el = els.find((e) => e.id === canvas.getSelectedElement()?.id) || els[0];
       if (!el) return say("텍스트 상자나 도형을 먼저 선택하세요");
-      const para = el.para || {};
+      const pIdx = Number.isInteger(el._eoParaIdx) ? el._eoParaIdx : -1;
+      const richPara = pIdx >= 0 && el.paragraphs?.[pIdx] ? el.paragraphs[pIdx] : null;
+      const fallbackPara = !richPara && Array.isArray(el.paragraphs) && el.paragraphs.length > 0 ? el.paragraphs[0] : null;
+      const activePara = richPara || fallbackPara || {};
+      const para = activePara.para || el.para || {};
       kit.note("slide-para-status", "");
-      kit.setSelect("slide-para-align", para.justify ? "justify" : el.align || "left");
+      kit.setSelect("slide-para-align", para.justify ? "justify" : activePara.align || el.align || "left");
       kit.setSelect("slide-para-bullet", para.bullet?.kind === "char" ? para.bullet.char : "");
       kit.setSelect("slide-para-number", para.bullet?.kind === "number" ? para.bullet.style : "");
       kit.setSelect("slide-para-line-mode", "multiple");
       kit.setVal("slide-para-line", String((para.lineSpacingPct || 100) / 100));
       kit.setVal("slide-para-before", String(para.spaceBeforePt || 0));
       kit.setVal("slide-para-after", String(para.spaceAfterPt || 0));
-      const pIdx = Number.isInteger(el._eoParaIdx) ? el._eoParaIdx : -1;
-      const pLvl = pIdx >= 0 && el.paragraphs?.[pIdx] ? el.paragraphs[pIdx].level || 0 : (el.paragraphs?.[0]?.level || 0);
+      const pLvl = richPara ? richPara.level || 0 : (fallbackPara?.level || 0);
       kit.setSelect("slide-para-level", String(pLvl));
       kit.setSelect("slide-para-target", pIdx >= 0 ? String(pIdx) : "all");
       const tSel = document.getElementById("slide-para-target");
@@ -339,6 +342,19 @@
           });
         }
         document.getElementById("slide-para-align")?.addEventListener("change", syncParaAlignButtons);
+        const bulletSel = document.getElementById("slide-para-bullet");
+        const numberSel = document.getElementById("slide-para-number");
+        const syncCustom = (el) => host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(el);
+        bulletSel?.addEventListener("change", () => {
+          if (!bulletSel.value || !numberSel) return;
+          numberSel.value = "";
+          syncCustom(numberSel);
+        });
+        numberSel?.addEventListener("change", () => {
+          if (!numberSel.value || !bulletSel) return;
+          bulletSel.value = "";
+          syncCustom(bulletSel);
+        });
         document.getElementById("slide-para-line-mode")?.addEventListener("change", () => {
           const mode = kit.val("slide-para-line-mode");
           if (mode === "1" || mode === "1.5" || mode === "2") kit.setVal("slide-para-line", mode);

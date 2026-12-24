@@ -468,6 +468,17 @@
       }, "번호·글머리표·체크리스트를 적용할 문단을 먼저 선택하세요", pick);
     }
 
+    function clearList() {
+      const pick = () => paragraphTargets().filter((b) => isListItem(b));
+      return runOnParagraphs((blocks, range) => {
+        const replaced = new Map();
+        blocks.forEach((b) => {
+          if (isListItem(b)) replaced.set(b, itemToParagraph(b));
+        });
+        restoreSelection(range, replaced);
+      }, "목록을 해제할 문단을 먼저 선택하세요", pick);
+    }
+
     function toggleTaskChecked(explicitItems) {
       const pick = Array.isArray(explicitItems)
         ? () => explicitItems.filter((b) => isItemOf(b, "task"))
@@ -852,6 +863,7 @@
       setSpacing,
       applyParagraphProps,
       toggleList,
+      clearList,
       toggleTaskChecked,
       shiftListLevel,
       setStyle,

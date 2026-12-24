@@ -12714,3 +12714,19 @@
 - **Alternatives rejected** CI `verify-linux`에 `--signed`를 붙이기(서명 키가 없는 CI 빌드는 `.sig`를 만들지 않아 항상 실패), 서명 존재만 단위 시험으로 두기(`verifyBundles`가 `signed:true`를 무시하는 회귀를 놓침), 공개 Linux 검증을 새 스크립트로 작성하기(기존 `verify-updater` 경로와 중복), 클린 컨테이너 설치·AppImage 스모크를 다시 구현하기(이미 검증된 PD-697·PD-695 동작과 중복), 호스팅 러너 실실행을 확인했다고 기록.
 - **Verified by** 아래 보고서 검증 표 참고: `node --test scripts/test-verify-linux-bundles.mjs scripts/test-verify-linux-pkg-install.mjs scripts/test-linux-appimage-smoke-pd695.mjs scripts/test-release-artifact-smoke.mjs scripts/test-workflow-refs.mjs scripts/test-ci-linux-skip-judgment-pd698.mjs`(88 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 전체 SHA>`, 워크플로 YAML 파싱. 호스팅 Linux 러너 실행과 실제 공개 릴리스 서명 검증은 미확인이다.
 - **Revisit when** 공개 릴리스 Linux 자산 목록·플랫폼 키가 바뀌거나, 릴리스 Linux 서명 설정·`--signed` 검증이 바뀌거나, 호스팅 러너에서 `linux-updater-verify`·컨테이너 설치·AppImage 스모크가 실패할 때.
+
+## PD-790: 최신 버전 매니페스트 가드의 실패 경로 계약 시험 보강
+
+- **Status** Verified (QA 요청 2026-12-24; 기준 `origin/main` `88f86678092173cac2481d99570de88d00b1a5a8`). 소스 변경 없음. 시험: `scripts/test-latest-guard.mjs`, `scripts/test-post-release-check.mjs`, `scripts/test-release-assets.mjs`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-latest-manifest-guard-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·workflow_dispatch 안 함). PD 번호는 통합 재번호로 PD-790을 부여했다.
+- **Context** `scripts/release-assets.mjs`의 `buildManifest`·`verifyManifest`(270~406행), `scripts/post-release-check.mjs`의 `validateManifestPayload`·`verifyManifestSignatures`(98~153행, 269~286행), `scripts/latest-guard.mjs`의 `evaluateLatestState`(91~102행)가 버전 역행, 플랫폼 키 누락·추가, URL·서명 불일치를 이미 예외로 거부했다. 기존 시험은 `/releases/latest` 지연과 `verifyManifest`의 일부 경로를 고정했지만, `latest-guard`에서 `latest.json` 버전 역행·플랫폼 누락·URL·서명 불일치가 하드 실패인지, 재시도로 넘어가지 않는지 확인하는 계약이 없었다. `validateManifestPayload`의 버전 역행·플랫폼 키 누락·추가·서명 형식 오류, `buildManifest`의 새 패키지를 옛 버전 번호로 매니페스트에 넣는 경로, `verifyManifest`의 추가 플랫폼 키와 옛 릴리스 URL도 시험 밖이었다.
+- **Decision (`PD-790`)**
+  1. **추가 제품 구현 없음**: 대상 스크립트 세 개는 기준 커밋과 같은 바이트로 두었다. 확인한 실패 경로가 모두 하드 실패라서 재시도·기준 완화 없이 계약 시험만 보강한다.
+  2. **`latest-guard` 계약 2건**: `evaluateLatestState`가 옛 버전 매니페스트, 플랫폼 키 누락, MSI·옛 버전 URL, 다른 버전용 서명을 비일시 오류로 거부하는지 고정했다. `runLatestGuard`가 옛 매니페스트를 받으면 한 번만 조회하고 재시도·대기 없이 끝나는지도 고정했다.
+  3. **`post-release-check` 계약 1건**: `validateManifestPayload`가 버전 역행, 플랫폼 키 누락·추가, 형식이 깨진 서명을 거부하는지 고정했다.
+  4. **`release-assets` 기존 시험 보강**: `buildManifest`가 새 패키지를 옛 버전 번호로 받지 않는지, `verifyManifest`가 추가 플랫폼 키와 옛 릴리스 버전 URL을 거부하는지 기존 실패 시험에 단언을 더했다.
+  5. **전/후 수치**: 관련 시험 세 파일은 73건(통과 73·실패 0·건너뜀 0)에서 76건(통과 76·실패 0·건너뜀 0)이 됐다. 새 시험 블록 3건 외 기존 시험은 줄이거나 완화하지 않았다.
+- **Why** 매니페스트가 옛 버전이나 빠진 플랫폼을 광고하면 업데이터가 설치된 앱을 되돌리거나 해당 플랫폼의 업데이트를 찾지 못한다. 구현이 이미 막고 있어도 가드 스크립트의 비일시 실패와 재시도 없음까지 시험이 고정해야 다음 변경에서 조용히 통과하지 않는다.
+- **Trade-offs** 서비스 호스팅 상태와 실제 서명 릴리스에서의 동작은 시험하지 않았고 로컬 합성 매니페스트·서명만 사용했다. 이 PD 번호는 동시 작업 브랜치와 겹칠 수 있다.
+- **Alternatives rejected** 이미 동작하는 검증 스크립트를 다시 작성하거나 새 시험 파일 추가(`scripts/node-test-weights.json` 가중치와 기존 파일 중복), 검증 실패를 재시도로 덮기(하드 실패 계약 위반), 실패 문구만 맞추고 예외 종류·재시도 횟수는 확인하지 않기.
+- **Verified by** `node --test scripts/test-latest-guard.mjs scripts/test-post-release-check.mjs scripts/test-release-assets.mjs`(76 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 전체 SHA>`. 상세 표와 검증 시점 부하는 보고서에 적는다.
+- **Revisit when** `latest.json` 생성·검증 경로(플랫폼 표, 플랫폼 키, URL 접두사, 서명 신뢰 주석 버전 검사)가 바뀌거나, `latest-guard`의 비일시·일시 오류 구분 또는 `/releases/latest` 판정 규칙이 바뀔 때.

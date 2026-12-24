@@ -348,9 +348,10 @@ test("the manifest and the checksums complete the release the publish job upload
   assert.deepEqual(fs.readdirSync(dir).sort(byName), [...releaseFileNames(), SUMS_FILE].sort(byName));
 });
 
-test("latest.json is refused for a version the signatures were not made for (no update loop, no old package under a new number)", () => {
+test("latest.json is refused for a version the signatures were not made for (no update loop, no old package under a new number or new package under an old number)", () => {
   const dir = stagedRelease("1.2.3");
   assert.throws(() => buildManifest(dir, "1.2.4", undefined, manifestOptions), /was made for version 1\.2\.3, not 1\.2\.4/);
+  assert.throws(() => buildManifest(dir, "1.2.2", undefined, manifestOptions), /was made for version 1\.2\.3, not 1\.2\.2/);
   assert.throws(() => buildManifest(dir, "v1.2.3", undefined, manifestOptions), /not a release version/);
   assert.throws(() => buildManifest(dir, "1.2", undefined, manifestOptions), /not a release version/);
   const unversioned = stagedRelease(null);
@@ -578,6 +579,15 @@ test("the written manifest gate rejects wrong version, tag, platform keys, URLs 
     /platform keys mismatch \(missing keys: darwin-aarch64-app\)/,
   );
 
+  const extraKey = fresh();
+  editManifest(extraKey, (manifest) => {
+    manifest.platforms["windows-x86_64-msi"] = { ...manifest.platforms["windows-x86_64"] };
+  });
+  assert.throws(
+    () => verifyManifest(extraKey, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /platform keys mismatch \(unexpected keys: windows-x86_64-msi\)/,
+  );
+
   const wrongUrl = fresh();
   editManifest(wrongUrl, (manifest) => {
     manifest.platforms["darwin-aarch64-app"].url = `${RELEASE_DOWNLOAD_BASE_URL}/v1.2.3/ConsorsOffice-macos-x64.app.tar.gz`;
@@ -585,6 +595,15 @@ test("the written manifest gate rejects wrong version, tag, platform keys, URLs 
   assert.throws(
     () => verifyManifest(wrongUrl, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY }),
     /platform 'darwin-aarch64-app' url is .*ConsorsOffice-macos-x64.*expected .*ConsorsOffice-macos-arm64/,
+  );
+
+  const staleUrl = fresh();
+  editManifest(staleUrl, (manifest) => {
+    manifest.platforms["darwin-aarch64-app"].url = `${RELEASE_DOWNLOAD_BASE_URL}/v1.2.2/ConsorsOffice-macos-arm64.app.tar.gz`;
+  });
+  assert.throws(
+    () => verifyManifest(staleUrl, "1.2.3", "v1.2.3", { publicKey: TEST_PUBLIC_KEY }),
+    /platform 'darwin-aarch64-app' url is .*\/v1\.2\.2\/.*expected .*\/v1\.2\.3\//,
   );
 
   const malformed = fresh();

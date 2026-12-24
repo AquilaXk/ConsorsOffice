@@ -96,6 +96,103 @@ test("evaluateLatestState fails when /releases/latest lags behind a newer publis
   );
 });
 
+test("evaluateLatestState hard-fails on manifest version regression, missing platform and URL/signature mismatch", () => {
+  const latest = makeRelease("v0.2.3");
+  const releases = [makeRelease("v0.2.2"), latest];
+  const manifestText = makeManifest("0.2.3");
+  const check = (text) =>
+    evaluateLatestState({
+      releases,
+      latestRelease: latest,
+      manifestText: text,
+      sumsText: makeSums(text),
+    });
+  const edited = (edit) => {
+    const manifest = JSON.parse(manifestText);
+    edit(manifest);
+    return JSON.stringify(manifest);
+  };
+
+  assert.throws(
+    () => check(makeManifest("0.2.2")),
+    (err) =>
+      !(err instanceof TransientVerificationError) &&
+      /latest\.json version is '0\.2\.2', expected '0\.2\.3'/.test(err.message),
+    "a manifest older than the highest published release is a hard failure",
+  );
+  assert.throws(
+    () => check(edited((manifest) => delete manifest.platforms["darwin-aarch64-app"])),
+    (err) =>
+      !(err instanceof TransientVerificationError) &&
+      /platform keys mismatch \(missing keys: darwin-aarch64-app\)/.test(err.message),
+  );
+  assert.throws(
+    () =>
+      check(
+        edited((manifest) => {
+          manifest.platforms["windows-x86_64"].url = `${RELEASE_DOWNLOAD_BASE_URL}/v0.2.3/ConsorsOffice-windows-x64.msi`;
+        }),
+      ),
+    (err) =>
+      !(err instanceof TransientVerificationError) &&
+      /platform 'windows-x86_64' url is .*ConsorsOffice-windows-x64\.msi/.test(err.message),
+  );
+  assert.throws(
+    () =>
+      check(
+        edited((manifest) => {
+          manifest.platforms["windows-x86_64"].signature = makeSig("0.2.2");
+        }),
+      ),
+    (err) =>
+      !(err instanceof TransientVerificationError) &&
+      /platform 'windows-x86_64' signature targets '0\.2\.2', expected '0\.2\.3'/.test(err.message),
+  );
+});
+
+test("runLatestGuard fails hard without retry when latest.json is stale or mismatched", async () => {
+  const latest = makeRelease("v0.2.3");
+  const releases = [makeRelease("v0.2.2"), latest];
+  const staleManifest = makeManifest("0.2.2");
+  let listCalls = 0;
+  let latestCalls = 0;
+  const sleeps = [];
+  await assert.rejects(
+    () =>
+      runLatestGuard({
+        repo: "AquilaXk/ConsorsOffice",
+        token: "tok",
+        summaryPath: "",
+        maxAttempts: 4,
+        retryDelayMs: 25,
+        sleepImpl: async (ms) => {
+          sleeps.push(ms);
+        },
+        fetchImpl: async (url) => {
+          if (url.endsWith("/releases?per_page=100")) {
+            listCalls += 1;
+            return new Response(JSON.stringify(releases), { status: 200 });
+          }
+          if (url.endsWith("/releases/latest")) {
+            latestCalls += 1;
+            return new Response(JSON.stringify(latest), { status: 200 });
+          }
+          if (url.includes("/releases/assets/")) {
+            const idx = Number(url.split("/").pop()) - 1;
+            const name = latest.assets[idx].name;
+            if (name === MANIFEST_FILE) return new Response(staleManifest, { status: 200 });
+            if (name === SUMS_FILE) return new Response(makeSums(staleManifest), { status: 200 });
+          }
+          return new Response("not found", { status: 404 });
+        },
+      }),
+    /latest\.json version is '0\.2\.2', expected '0\.2\.3'/,
+  );
+  assert.equal(listCalls, 1);
+  assert.equal(latestCalls, 1);
+  assert.deepEqual(sleeps, [], "a stale manifest is a hard failure, not a propagation delay");
+});
+
 test("runLatestGuard paginates releases and verifies assets without modifying state", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "latest-guard-test-"));
   const summaryFile = path.join(tmpDir, "summary.md");

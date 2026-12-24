@@ -320,6 +320,34 @@ test("rejects manifest signature targeting wrong version, wrong URL, or mismatch
   );
 });
 
+test("rejects manifest version regression, missing or extra platform key, or malformed signature", () => {
+  assert.throws(
+    () => validateManifestPayload(makeManifestText("0.2.2"), "0.2.3"),
+    /latest\.json version is '0\.2\.2', expected '0\.2\.3'/,
+  );
+
+  const missingPlatform = JSON.parse(makeManifestText("0.2.3"));
+  delete missingPlatform.platforms["darwin-aarch64-app"];
+  assert.throws(
+    () => validateManifestPayload(JSON.stringify(missingPlatform), "0.2.3"),
+    /platform keys mismatch \(missing keys: darwin-aarch64-app\)/,
+  );
+
+  const extraPlatform = JSON.parse(makeManifestText("0.2.3"));
+  extraPlatform.platforms["windows-x86_64-msi"] = { ...extraPlatform.platforms["windows-x86_64"] };
+  assert.throws(
+    () => validateManifestPayload(JSON.stringify(extraPlatform), "0.2.3"),
+    /platform keys mismatch \(unexpected keys: windows-x86_64-msi\)/,
+  );
+
+  const malformed = JSON.parse(makeManifestText("0.2.3"));
+  malformed.platforms["linux-x86_64-deb"].signature = "not base64!";
+  assert.throws(
+    () => validateManifestPayload(JSON.stringify(malformed), "0.2.3"),
+    /platform 'linux-x86_64-deb' has malformed base64 signature/,
+  );
+});
+
 test("rejects corrupted, missing, or duplicate SHA256SUMS entries", () => {
   const manifestText = makeManifestText("0.2.3");
   assert.throws(() => validateChecksumsPayload(""), /empty/);

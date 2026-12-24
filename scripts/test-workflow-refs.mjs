@@ -9,52 +9,132 @@ import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function listYamlFiles(dirRel) {
+function listYamlFiles(dirRel, { recursive = false } = {}) {
   const full = path.join(REPO, dirRel);
   if (!fs.existsSync(full)) return [];
   const results = [];
-  for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
-    const rel = path.posix.join(dirRel, entry.name);
-    if (entry.isDirectory()) {
-      const actionFile = path.posix.join(rel, "action.yml");
-      if (fs.existsSync(path.join(REPO, actionFile))) results.push(actionFile);
-    } else if (entry.isFile() && (entry.name.endsWith(".yml") || entry.name.endsWith(".yaml"))) {
-      results.push(rel);
+  const walk = (currentRel) => {
+    for (const entry of fs.readdirSync(path.join(REPO, currentRel), { withFileTypes: true })) {
+      const rel = path.posix.join(currentRel, entry.name);
+      if (entry.isDirectory()) {
+        if (recursive) walk(rel);
+      } else if (entry.isFile() && (entry.name.endsWith(".yml") || entry.name.endsWith(".yaml"))) {
+        results.push(rel);
+      }
     }
-  }
+  };
+  walk(dirRel);
   return results.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 const workflows = listYamlFiles(".github/workflows");
-const actions = listYamlFiles(".github/actions");
+const actions = listYamlFiles(".github/actions", { recursive: true });
 const allCiYaml = [...workflows, ...actions];
+
+const LOCAL_USE_RE = /^\.\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/;
+const EXTERNAL_ACTION_RE =
+  /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)@([0-9a-f]{40})\s+#\s+(v\d+\.\d+\.\d+)$/;
+const DOCKER_ACTION_RE = /^docker:\/\/([^\s@]+)@sha256:([0-9a-f]{64})(?:\s+#\s+(v\d+\.\d+\.\d+))?$/;
+
+function classifyActionUse(rawTarget) {
+  const target = rawTarget.trim();
+  if (target.startsWith("./")) {
+    return LOCAL_USE_RE.test(target) && !target.slice(2).split("/").some((segment) => segment === "." || segment === "..")
+      ? { kind: "local", path: target.slice(2) }
+      : { kind: "invalid", reason: "local target must stay inside the repository without '.' or '..' segments" };
+  }
+  if (target.startsWith("docker://")) {
+    const match = target.match(DOCKER_ACTION_RE);
+    return match
+      ? { kind: "docker", image: match[1], digest: match[2], version: match[3] }
+      : { kind: "invalid", reason: "docker:// action must pin a lowercase sha256 digest" };
+  }
+  const match = target.match(EXTERNAL_ACTION_RE);
+  return match
+    ? { kind: "external", action: match[1], sha: match[2], version: match[3] }
+    : { kind: "invalid", reason: "external action must be pinned to a 40-char commit SHA with a # vX.Y.Z comment" };
+}
 
 const REPO_PATH_RE =
   /(?<![A-Za-z0-9_./-])((?:scripts|\.github\/(?:workflows|actions)|apps\/[A-Za-z0-9_-]+|crates\/[A-Za-z0-9_-]+)\/[A-Za-z0-9_./@-]+\.(?:mjs|sh|ps1|json|yml|yaml|toml|rs))(?![A-Za-z0-9_/-])/g;
 
-test("every external GitHub Action is pinned to a 40-char commit SHA with a version comment", () => {
+test("every external GitHub Action is pinned to a 40-char commit SHA with a consistent version comment", () => {
   assert.ok(workflows.length >= 2);
+  const counts = { local: 0, docker: 0, external: 0 };
+  const versionToSha = new Map();
+  const shaToVersion = new Map();
   for (const rel of allCiYaml) {
     const lines = readText(path.join(REPO, rel)).split("\n");
     for (let i = 0; i < lines.length; i += 1) {
       const match = lines[i].match(/^\s*(?:-\s*)?uses:\s*(.+?)\s*$/);
       if (!match) continue;
       const target = match[1];
-      if (target.startsWith("./")) {
-        const relTarget = target.slice(2);
+      const parsed = classifyActionUse(target);
+      assert.notEqual(parsed.kind, "invalid", `${rel}:${i + 1} action '${target}': ${parsed.reason}`);
+      counts[parsed.kind] += 1;
+      if (parsed.kind === "local") {
         const localFile =
-          relTarget.endsWith(".yml") || relTarget.endsWith(".yaml")
-            ? path.join(REPO, relTarget)
-            : path.join(REPO, relTarget, "action.yml");
+          parsed.path.endsWith(".yml") || parsed.path.endsWith(".yaml")
+            ? path.join(REPO, parsed.path)
+            : path.join(REPO, parsed.path, "action.yml");
         assert.ok(fs.existsSync(localFile), `${rel}:${i + 1} local target '${target}' is missing (${localFile})`);
-      } else {
-        assert.match(
-          target,
-          /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*@[0-9a-f]{40}\s+#\s+v\S+/,
-          `${rel}:${i + 1} action '${target}' must be pinned to a 40-char hex SHA with a # v... comment`,
-        );
+        continue;
       }
+      const pinKey = parsed.kind === "docker" ? `docker://${parsed.image}` : parsed.action;
+      const pinSha = parsed.kind === "docker" ? parsed.digest : parsed.sha;
+      if (parsed.version === undefined) continue;
+      const versionKey = `${pinKey}@${parsed.version}`;
+      const previousSha = versionToSha.get(versionKey);
+      assert.ok(
+        previousSha === undefined || previousSha === pinSha,
+        `${rel}:${i + 1} '${pinKey}' version comment # ${parsed.version} disagrees with an earlier pin`,
+      );
+      versionToSha.set(versionKey, pinSha);
+      const shaKey = `${pinKey}@${pinSha}`;
+      const previousVersion = shaToVersion.get(shaKey);
+      assert.ok(
+        previousVersion === undefined || previousVersion === parsed.version,
+        `${rel}:${i + 1} '${pinKey}' SHA is documented as both # ${previousVersion} and # ${parsed.version}`,
+      );
+      shaToVersion.set(shaKey, parsed.version);
     }
+  }
+  assert.ok(counts.local >= 1, "local action references were not scanned");
+  assert.ok(counts.external >= 1, "external action references were not scanned");
+});
+
+test("action pinning contract rejects floating refs and requires container image digests", () => {
+  const sha = "a".repeat(40);
+  const digest = "b".repeat(64);
+  assert.deepEqual(classifyActionUse("./.github/actions/example"), { kind: "local", path: ".github/actions/example" });
+  assert.deepEqual(classifyActionUse(`example/action@${sha} # v1.2.3`), {
+    kind: "external",
+    action: "example/action",
+    sha,
+    version: "v1.2.3",
+  });
+  assert.deepEqual(classifyActionUse(`docker://example/image:1.2@sha256:${digest}`), {
+    kind: "docker",
+    image: "example/image:1.2",
+    digest,
+    version: undefined,
+  });
+  assert.equal(classifyActionUse(`docker://example/image:1.2@sha256:${digest} # v1.2.3`).version, "v1.2.3");
+  for (const bad of [
+    "example/action@v1.2.3",
+    "example/action@main",
+    `example/action@${sha}`,
+    `example/action@${sha} # main`,
+    `example/action@${sha} # v1.2`,
+    `example/action@${sha} # v1.2.3-rc.1`,
+    "docker://example/image:1.2",
+    `docker://example/image@sha256:${digest.slice(0, 63)}`,
+    `docker://example/image@sha256:${"B".repeat(64)}`,
+    `docker://@sha256:${digest}`,
+    "./../outside/action",
+    "./.github/./actions/example",
+  ]) {
+    assert.equal(classifyActionUse(bad).kind, "invalid", `expected invalid uses target: ${bad}`);
   }
 });
 

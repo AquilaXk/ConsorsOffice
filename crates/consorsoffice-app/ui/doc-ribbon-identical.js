@@ -616,8 +616,42 @@
   // ---- 검토 탭: 맞춤법 및 문법 검사(오프라인 규칙 검사)
   const SPELL_FIXES = Object.freeze([
     ["안됩니다", "안 됩니다"], ["안되", "안 돼"], ["할수", "할 수"],
-    ["될수", "될 수"], ["몇일", "며칠"], ["왠지", "왠지"],
+    ["될수", "될 수"], ["몇일", "며칠"], ["웬지", "왠지"],
   ]);
+  const SPACING_PATTERN = /([ \t]{2,}|[ \t]+[.,!?]|([A-Za-z]{2,})[ \t]+\2\b)/;
+
+  // These strings also occur inside correct Korean words (할수록, 될수록, 안되다, 안되어).
+  function spellReplacementAllowed(from, rest) {
+    if (from === "안되") return rest === "" || !/^[가-힣]/.test(rest) || /^(?:요|서)/.test(rest);
+    if (from === "할수" || from === "될수") return !rest.startsWith("록");
+    return true;
+  }
+
+  function replaceSpellRule(text, from, to) {
+    let out = "";
+    let cursor = 0;
+    for (;;) {
+      const at = text.indexOf(from, cursor);
+      if (at < 0) return out + text.slice(cursor);
+      out += text.slice(cursor, at);
+      const rest = text.slice(at + from.length);
+      out += spellReplacementAllowed(from, rest) ? to : from;
+      cursor = at + from.length;
+    }
+  }
+
+  function applySpellRules(text, onIssue) {
+    let changed = String(text ?? "");
+    for (const [from, to] of SPELL_FIXES) {
+      if (from === to) continue;
+      const next = replaceSpellRule(changed, from, to);
+      if (next !== changed) {
+        onIssue?.(from, to);
+        changed = next;
+      }
+    }
+    return changed;
+  }
 
   function proofIssues(editor) {
     const issues = [];
@@ -625,7 +659,7 @@
     const collect = (node) => {
       for (const child of Array.from(node?.childNodes || [])) {
         if (child.nodeType === 3) textNodes.push(child);
-        else if (child.nodeType === 1) collect(child);
+        else if (child.nodeType === 1 && child.hidden !== true && !child.hasAttribute?.("hidden")) collect(child);
       }
     };
     collect(editor);
@@ -635,15 +669,8 @@
       if (!text.trim()) continue;
       const parent = node.parentElement;
       if (parent?.closest?.("footer, section[data-eo-hf], section[data-eo-notes], section[data-eo-comments]")) continue;
-      let changed = text;
-      for (const [from, to] of SPELL_FIXES) {
-        if (from === to) continue;
-        if (changed.includes(from)) {
-          issues.push({ node, from, to, block });
-          changed = changed.split(from).join(to);
-        }
-      }
-      const spaceMatch = /([ \t]{2,}|[ \t]+[.,!?]|([A-Za-z]{2,})[ \t]+\2\b)/.exec(text);
+      const changed = applySpellRules(text, (from, to) => issues.push({ node, from, to, block }));
+      const spaceMatch = SPACING_PATTERN.exec(changed);
       if (spaceMatch) issues.push({ node, from: spaceMatch[0], to: "", block, regex: true });
       block += 1;
     }
@@ -693,17 +720,20 @@
       const issues = editor ? proofIssues(editor) : [];
       if (editor && issues.length > 0) {
         withUndo(() => {
-          const seen = new Set();
+          const seenRegex = new Set();
+          const seenSpell = new Set();
           for (const issue of issues) {
             if (issue.regex) {
-              if (seen.has(issue.node)) continue;
-              seen.add(issue.node);
+              if (seenRegex.has(issue.node)) continue;
+              seenRegex.add(issue.node);
               let value = String(issue.node.nodeValue || "");
               value = value.replace(/[ \t]+([.,!?])/g, "$1").replace(/[ \t]{2,}/g, " ");
               value = value.replace(/\b([A-Za-z]{2,})[ \t]+\1\b/g, "$1");
               issue.node.nodeValue = value;
             } else {
-              issue.node.nodeValue = String(issue.node.nodeValue || "").split(issue.from).join(issue.to);
+              if (seenSpell.has(issue.node)) continue;
+              seenSpell.add(issue.node);
+              issue.node.nodeValue = applySpellRules(issue.node.nodeValue);
             }
           }
           return { changed: true };

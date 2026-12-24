@@ -162,6 +162,7 @@
   "test-slide-wording-parity.mjs": 1,
   "test-solid-island-pd538.mjs": 1,
   "test-sort-comparator-rule.mjs": 1,
+  "test-spellcheck-contract.mjs": 1,
   "test-static-analysis-config-contract.mjs": 1,
   "test-third-party-contract.mjs": 1,
   "test-tsconfig-contract.mjs": 1,

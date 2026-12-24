@@ -313,6 +313,140 @@ test("all workflow and composite-action caches keep pull_request runs read-only"
   assert.ok(cacheSaveStepCount >= 4, `expected >= 4 guarded cache write steps, found ${cacheSaveStepCount}`);
 });
 
+test("workflow caches include lockfile or pinned tool versions and restore compiled artifacts only by exact key", () => {
+  const splitJobs = (text) =>
+    text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const jobName = (job) => job.match(/^ {2}([\w-]+):/)[1];
+  const stepLines = (job) => job.split("\n");
+  const stepBlockById = (job, id) => {
+    const lines = stepLines(job);
+    const index = lines.findIndex((line) => new RegExp(`^\\s*id:\\s*${id}\\s*$`).test(line));
+    assert.ok(index >= 0, `step id '${id}' exists`);
+    return extractStepBlock(lines, index);
+  };
+
+  const setupNode = readText(path.join(REPO, ".github/actions/setup-node-ci/action.yml"));
+  const npmKey =
+    "npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/hwp-studio/package-lock.json', 'scripts/tauri-cli/package-lock.json') }}";
+  assert.equal(setupNode.split(`key: ${npmKey}`).length - 1, 2, "both npm cache paths key on the installed lockfile hashes");
+  const npmRestore =
+    "restore-keys: |\n          npm-${{ runner.os }}-${{ runner.arch }}-";
+  assert.equal(setupNode.split(npmRestore).length - 1, 2, "both npm cache paths fall back only within the same OS and architecture");
+  assert.match(setupNode, /cache_dir="\$\(npm config get cache\)"/, "the npm cache path is resolved from npm itself");
+  assert.match(setupNode, /path:\s*\$\{\{\s*steps\.cache-dir\.outputs\.dir\s*\}\}/, "the npm cache stores only the package manager cache directory");
+  assert.doesNotMatch(setupNode, /node_modules|target\/|dist\//, "the npm cache never carries installed dependency trees or build output");
+  for (const lockRel of ["apps/hwp-studio/package-lock.json", "scripts/tauri-cli/package-lock.json"]) {
+    assert.ok(fs.existsSync(path.join(REPO, lockRel)), `${lockRel} exists for the npm cache key`);
+  }
+
+  for (const rel of workflows) {
+    for (const job of splitJobs(readText(path.join(REPO, rel)))) {
+      if (!/npm ci\b|build-hwp-studio\.mjs/.test(job)) continue;
+      const name = jobName(job);
+      const lines = stepLines(job);
+      const setupIndex = lines.findIndex((line) => line.includes("./.github/actions/setup-node-ci"));
+      assert.ok(setupIndex >= 0, `${rel}:${name} sets up Node through the shared action`);
+      assert.match(
+        extractStepBlock(lines, setupIndex),
+        /^\s+cache:\s*"true"\s*$/m,
+        `${rel}:${name} runs npm ci and must enable the read-only-safe npm cache`,
+      );
+    }
+  }
+
+  const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
+  const ciFullJobs = Object.fromEntries(splitJobs(ciFull).map((job) => [jobName(job), job]));
+  assert.match(
+    stepBlockById(ciFullJobs.verify, "cargo-key"),
+    /node scripts\/cargo-cache-key\.mjs Cargo\.toml Cargo\.lock apps\/quicklook\/rust\/Cargo\.toml apps\/quicklook\/rust\/Cargo\.lock/,
+    "the macOS fallback cache key covers every cached workspace manifest and lockfile",
+  );
+  assert.match(
+    stepBlockById(ciFullJobs["verify-windows"], "cargo-key"),
+    /node scripts\/cargo-cache-key\.mjs Cargo\.toml Cargo\.lock/,
+    "the Windows fallback cache key covers the workspace manifest and lockfile",
+  );
+  for (const [name, id, prefix] of [
+    ["verify", "macos-rust-fallback", "macos-rust-fallback"],
+    ["verify-windows", "win-rust-fallback", "win-rust-fallback"],
+  ]) {
+    const restore = stepBlockById(ciFullJobs[name], id);
+    assert.match(
+      restore,
+      new RegExp(`key:\\s*${prefix}-\\$\\{\\{\\s*steps\\.rust\\.outputs\\.version\\s*\\}\\}-\\$\\{\\{\\s*steps\\.cargo-key\\.outputs\\.key\\s*\\}\\}`),
+      `${name} restores the fallback cache only for the exact lockfile digest`,
+    );
+    assert.doesNotMatch(restore, /^\s+restore-keys:/m, `${name} must not partially restore compiled Rust artifacts across lockfile changes`);
+  }
+  for (const rel of allCiYaml) {
+    if (rel === ".github/actions/setup-node-ci/action.yml") continue;
+    assert.doesNotMatch(
+      readText(path.join(REPO, rel)),
+      /^\s+restore-keys:/m,
+      `${rel} restores an exact cache key instead of partially restoring stale compiled or downloaded outputs`,
+    );
+  }
+
+  for (const rel of allCiYaml) {
+    const lines = readText(path.join(REPO, rel)).split("\n");
+    for (let i = 0; i < lines.length; i += 1) {
+      if (!lines[i].includes("Swatinem/rust-cache@")) continue;
+      const block = extractStepBlock(lines, i);
+      assert.doesNotMatch(block, /^\s+add-rust-environment-hash-key:\s*false\s*$/m, `${rel}:${i + 1} keeps the automatic Cargo manifest and lockfile hash`);
+      const blockLines = block.split("\n");
+      const wsIndex = blockLines.findIndex((line) => /^\s+workspaces:/.test(line));
+      if (wsIndex < 0) continue;
+      const wsIndent = blockLines[wsIndex].search(/\S/);
+      const inline = blockLines[wsIndex].replace(/^\s+workspaces:\s*/, "").trim();
+      const entries = [];
+      if (inline && inline !== "|" && !inline.includes("${{")) entries.push(inline);
+      if (inline === "|") {
+        for (let j = wsIndex + 1; j < blockLines.length; j += 1) {
+          if (!blockLines[j].trim()) continue;
+          if (blockLines[j].search(/\S/) <= wsIndent) break;
+          entries.push(blockLines[j].trim());
+        }
+      }
+      for (const entry of entries) {
+        const workspace = entry.split("->")[0].trim();
+        const dir = workspace === "." ? "" : workspace;
+        for (const file of ["Cargo.toml", "Cargo.lock"]) {
+          assert.ok(
+            fs.existsSync(path.join(REPO, dir, file)),
+            `${rel}:${i + 1} Rust cache workspace '${workspace}' has ${file} for the automatic cache key`,
+          );
+        }
+      }
+    }
+  }
+
+  for (const rel of allCiYaml) {
+    const text = readText(path.join(REPO, rel));
+    if (text.includes("-${{ env.PLAYWRIGHT_VERSION }}")) {
+      assert.match(text, /^\s+PLAYWRIGHT_VERSION:\s*"\d+\.\d+\.\d+"\s*$/m, `${rel} pins the browser driver version used in its cache key`);
+      assert.match(text, /playwright-core@\$PLAYWRIGHT_VERSION/, `${rel} installs the same pinned browser driver version`);
+    }
+    for (const match of text.matchAll(/^\s+key:\s*(webkit-[^\n]+)$/gm)) {
+      assert.match(match[1], /runner\.os.*ubuntu-22\.04.*runner\.arch.*env\.PLAYWRIGHT_VERSION/, `${rel} keys the browser cache by runner, architecture and driver version`);
+    }
+  }
+
+  const audit = readText(path.join(REPO, ".github/workflows/dependency-audit.yml"));
+  const auditKeys = [...audit.matchAll(/^\s+key:\s*(cargo-audit-[^\n]+)$/gm)].map((match) => match[1]);
+  assert.equal(auditKeys.length, 2, "cargo-audit restore and save use one key family");
+  assert.equal(new Set(auditKeys).size, 1);
+  assert.match(auditKeys[0], /env\.CARGO_AUDIT_VERSION/);
+  assert.match(audit, /cargo install --locked cargo-audit --version "\$CARGO_AUDIT_VERSION"/);
+
+  const rhwp = readText(path.join(REPO, ".github/workflows/rhwp-upstream-check.yml"));
+  const wasmPackKeys = [...rhwp.matchAll(/^\s+key:\s*(wasm-pack-[^\n]+)$/gm)].map((match) => match[1]);
+  assert.equal(wasmPackKeys.length, 2, "wasm-pack restore and save use one key family");
+  assert.equal(new Set(wasmPackKeys).size, 1);
+  assert.match(wasmPackKeys[0], /steps\.probe\.outputs\.wasm_pack_version/);
+  assert.match(rhwp, /WASM_PACK_VERSION:\s*\$\{\{\s*steps\.probe\.outputs\.wasm_pack_version\s*\}\}/);
+  assert.match(rhwp, /cargo install --locked wasm-pack --version "\$WASM_PACK_VERSION"/);
+});
+
 test("workflow job dependency and release-guard trigger contracts hold", () => {
   const splitJobs = (text) =>
     text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);

@@ -44,6 +44,7 @@ jobs:
         uses: ./.github/actions/setup-node-ci
         with:
           node-version: "22"
+          cache: "true"
 
       - name: Set up the pinned Rust toolchain
         id: rust

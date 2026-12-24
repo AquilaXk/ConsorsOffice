@@ -441,6 +441,67 @@ test("Edit menu cut/copy/paste act on the real selection and the system clipboar
   assert.equal(docEditor.querySelector("p").textContent, original);
 });
 
+test("PDF clipboard commands copy selected text and password fields are never copied or cut", async () => {
+  const clipboard = createFakeClipboard();
+  const { document, host } = await createWorkspaceHarness({ clipboard, search: "?module=PDF&win=w-clipboard-contract" });
+  await flushAsyncTurns();
+  const session = host.__CONSORSOFFICE_CREATE_WORKSPACE_SESSION__({
+    document, storage: createMemoryStorage(), getActiveModule: () => "PDF",
+    getEditorEl: () => null, getWorkspacePanels: () => ({ computeSmartStats() {} }),
+    noteActivity() {},
+    snapshotNow() { return {}; }, syncCurrentModeFromState() {}, updateModeHeader() {}, updateStatusBar() {},
+    applyTextAlign() {}, refreshRulerForActiveDocument() {}, showRulerAndTabsIfNeeded() {}, onUndoRedo() {},
+    docDefaults: { headingSizeByTag: {}, docParagraphBg: () => "" }, styleActions: new Set(), shortcutBindings: [],
+  });
+  const field = document.createElement("input");
+  field.type = "text";
+  field.value = "PDF 본문";
+  field.selectionStart = 0;
+  field.selectionEnd = 3;
+  document.body.appendChild(field);
+  field.focus();
+  await session.runClipboardCommand("clip-copy", (fn) => fn());
+  await flushAsyncTurns(2);
+  assert.deepEqual(clipboard.writes, ["PDF"], "PDF copy runs through the text field command");
+  assert.equal(document.getElementById("status-command-feedback").textContent, "선택 영역 복사 완료");
+
+  const utils = host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
+  const password = document.createElement("input");
+  password.type = "password";
+  password.value = "secret-token";
+  password.selectionStart = 0;
+  password.selectionEnd = 6;
+  document.body.appendChild(password);
+  password.focus();
+  const writes = [];
+  let execCalls = 0;
+  document.execCommand = () => { execCalls += 1; return true; };
+  assert.equal(utils.execTextFieldEdit("copy", document, (text) => writes.push(text)), false);
+  assert.equal(utils.execTextFieldEdit("cut", document, (text) => writes.push(text)), false);
+  assert.deepEqual(writes, [], "a password field never reaches the clipboard");
+  assert.equal(execCalls, 0, "a password field skips the browser copy/cut command");
+  assert.equal(password.value, "secret-token", "a password field is not cleared by cut");
+  for (const type of ["copy", "cut"]) {
+    const ev = { type, target: password, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    document.dispatchEvent(ev);
+    assert.equal(ev.defaultPrevented, true, type + " on a password field is prevented");
+  }
+
+  const plain = document.createElement("input");
+  plain.type = "text";
+  plain.value = "abcd";
+  plain.selectionStart = 0;
+  plain.selectionEnd = 2;
+  document.body.appendChild(plain);
+  plain.focus();
+  document.execCommand = () => false;
+  assert.equal(utils.execTextFieldEdit("copy", document, (text) => writes.push(text)), true);
+  assert.deepEqual(writes, ["ab"], "ordinary text fields still copy");
+  const allowed = { type: "copy", target: plain, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  document.dispatchEvent(allowed);
+  assert.equal(allowed.defaultPrevented, false, "copy on a text field is allowed");
+});
+
 test("the symbol table opens a picker dialog, inserts at the caret and keeps the paragraph's inline runs, in DOC and in the Hangul fallback", async () => {
   for (const moduleName of ["DOC", "HWP"]) {
     const selection = createSelectionHolder();

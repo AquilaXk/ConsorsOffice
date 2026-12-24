@@ -396,11 +396,18 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     return typeof r.cloneRange === "function" ? r.cloneRange() : r;
   }
 
+  function isSecretTextField(el) {
+    if (!el || String(el.tagName || "").toUpperCase() !== "INPUT") return false;
+    return String(el.type || el.getAttribute?.("type") || "").toLowerCase() === "password";
+  }
+
   function execTextFieldEdit(execName, doc = host.document, writeClip) {
     if (!doc || !execName) return false;
+    const el = doc.activeElement;
+    // Credentials (document passwords, worksheet protection, API keys) are never copied or cut.
+    if ((execName === "cut" || execName === "copy") && isSecretTextField(el)) return false;
     try { if (typeof doc.execCommand === "function" && doc.execCommand(execName)) return true; } catch {}
     if (execName !== "cut" && execName !== "copy") return false;
-    const el = doc.activeElement;
     const isInput = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA");
     const hasRange = isInput && Number.isInteger(el.selectionStart) && Number.isInteger(el.selectionEnd);
     const sel = isInput ? null : (doc.getSelection?.() || doc.defaultView?.getSelection?.() || host.getSelection?.());

@@ -24,12 +24,19 @@ export interface FocusedElement {
   getAttribute(name: string): string | null;
 }
 
+/** Credentials in a password input are never copied or cut. */
+export function isSecretField(active: FocusedElement | null): boolean {
+  if (!active) return false;
+  return active.tagName.toUpperCase() === 'INPUT' && String(active.type ?? active.getAttribute('type') ?? '').toLowerCase() === 'password';
+}
+
 /** The `execCommand` name for an edit command when a text field (not the editor's own input) has the focus. */
 export function textFieldEditCommand(id: string, active: FocusedElement | null): string | null {
   if (!Object.hasOwn(TEXT_FIELD_EDIT_COMMANDS, id) || !active) return null;
   const tag = active.tagName.toUpperCase();
   const isField = tag === 'TEXTAREA' || (tag === 'INPUT' && !NON_TEXT_INPUT_TYPES.has((active.type ?? 'text').toLowerCase()));
   if (!isField || active.getAttribute('aria-label') === EDITOR_INPUT_LABEL) return null;
+  if (isSecretField(active) && (id === 'edit:cut' || id === 'edit:copy')) return null;
   return TEXT_FIELD_EDIT_COMMANDS[id as keyof typeof TEXT_FIELD_EDIT_COMMANDS];
 }
 
@@ -40,8 +47,19 @@ export function runEditCommand<T>(
   execCommand: (name: string) => boolean,
   runDocument: () => T,
 ): T | { ok: true } {
+  if (isSecretField(active) && (id === 'edit:cut' || id === 'edit:copy')) return { ok: true };
   const fieldCommand = textFieldEditCommand(id, active);
   if (!fieldCommand) return runDocument();
   execCommand(fieldCommand);
   return { ok: true };
+}
+
+/** Blocks the browser's copy/cut events on a password input (keyboard shortcuts as well as menu commands). */
+export function installSecretClipboardGuard(doc: Document): void {
+  const block = (event: Event) => {
+    const target = event.target as FocusedElement | null;
+    if (isSecretField(target) || isSecretField(doc.activeElement as FocusedElement | null)) event.preventDefault();
+  };
+  doc.addEventListener('copy', block, true);
+  doc.addEventListener('cut', block, true);
 }

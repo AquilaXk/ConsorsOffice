@@ -152,3 +152,39 @@ test("the editor wires safe cut and safe copy over its own commands, and shows a
   assert.ok(glue.includes("#sb-message"), "writes cut refusal notice to #sb-message");
 });
 
+test("password fields are not copied or cut by the editor commands or browser copy/cut events", async () => {
+  const { installSecretClipboardGuard, isSecretField, runEditCommand, textFieldEditCommand } = await import("../apps/hwp-studio/src/embed/text-field-edit.ts");
+  const password = { tagName: "INPUT", type: "password", getAttribute: () => null };
+  const text = { tagName: "INPUT", type: "text", getAttribute: () => null };
+  const executed = [];
+  let documentRan = 0;
+  const runDocument = () => { documentRan += 1; return "document"; };
+  for (const id of ["edit:copy", "edit:cut"]) {
+    assert.deepEqual(runEditCommand(id, password, (command) => executed.push(command), runDocument), { ok: true });
+  }
+  assert.deepEqual(executed, [], "no copy or cut command reaches a password field");
+  assert.equal(documentRan, 0, "the document command is not used instead");
+  assert.equal(isSecretField(password), true);
+  assert.equal(isSecretField(text), false);
+  assert.equal(textFieldEditCommand("edit:copy", password), null);
+  assert.equal(textFieldEditCommand("edit:cut", password), null);
+  assert.equal(textFieldEditCommand("edit:undo", password), "undo");
+  assert.deepEqual(runEditCommand("edit:undo", password, (command) => executed.push(command), runDocument), { ok: true });
+  assert.deepEqual(executed, ["undo"]);
+
+  const listeners = [];
+  const doc = { activeElement: password, addEventListener(type, fn) { listeners.push([type, fn]); } };
+  installSecretClipboardGuard(doc);
+  for (const type of ["copy", "cut"]) {
+    const listener = listeners.find(([name]) => name === type)?.[1];
+    assert.equal(typeof listener, "function", type + " listener installed");
+    const blocked = { type, target: password, prevented: false, preventDefault() { this.prevented = true; } };
+    listener(blocked);
+    assert.equal(blocked.prevented, true, type + " on a password input is blocked");
+  }
+  doc.activeElement = text;
+  const allowed = { type: "copy", target: text, prevented: false, preventDefault() { this.prevented = true; } };
+  listeners.find(([name]) => name === "copy")[1](allowed);
+  assert.equal(allowed.prevented, false, "copy on a text input stays allowed");
+});
+

@@ -12,11 +12,18 @@
   // `apps/studio-host/src/core/desktop-chrome.ts`: the same chrome selector and context-menu guard.
   const NON_EDITOR_CHROME_SELECTOR = "#home-screen, #menu-bar, #icon-toolbar, #doc-style-bar, #status-bar";
 
+  function isSecretTextField(target) {
+    const el = target?.nodeType === 1 ? target : target?.parentElement;
+    if (!el || String(el.tagName || "").toUpperCase() !== "INPUT") return false;
+    return String(el.type || el.getAttribute?.("type") || "").toLowerCase() === "password";
+  }
+
   function createWorkspaceSessionEdit(ctx) {
     const {
       document, shortcutBindings, getActiveModule, isDesktopShell, getWorkspacePanels,
       getDocPaste, getSheetController, getLastEditableRange, setFeedback, noteActivity,
       editableRootFor, captureSelectionRange, studioCommandApplies, shortcutComboFromEvent, isMacClient,
+      execTextFieldEdit,
     } = ctx;
 
     let internalClipboard = "";
@@ -48,6 +55,7 @@
           // Permission denied: fall through to the legacy copy command.
         }
       }
+      if (isSecretTextField(document.activeElement)) return false;
       try {
         return Boolean(document.execCommand?.("copy"));
       } catch {
@@ -106,7 +114,7 @@
       }
       if (mod === "PDF") {
         if (cmd === "clip-copy") {
-          const copied = Boolean(deps.execTextFieldEdit?.("copy", document, writeSystemClipboard));
+          const copied = Boolean(execTextFieldEdit?.("copy", document, writeSystemClipboard));
           setFeedback(copied ? "선택 영역 복사 완료" : "복사할 텍스트를 먼저 선택하세요");
           return;
         }
@@ -231,6 +239,13 @@
       document.body.addEventListener("contextmenu", (ev) => {
         if (ev.target?.closest?.(NON_EDITOR_CHROME_SELECTOR) && !isTextEntryTarget(ev.target)) ev.preventDefault();
       });
+      // A password input (document, worksheet and provider credentials) never hands its text to the
+      // system clipboard through the page's copy/cut commands.
+      const blockSecretClipboard = (ev) => {
+        if (isSecretTextField(ev.target) || isSecretTextField(document.activeElement)) ev.preventDefault();
+      };
+      document.addEventListener("copy", blockSecretClipboard, true);
+      document.addEventListener("cut", blockSecretClipboard, true);
     }
 
     // Palette hint and quick-access tooltips; returns the active modifier glyph.

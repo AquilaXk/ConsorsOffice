@@ -13,7 +13,7 @@ import { MenuBar } from '@/ui/menu-bar';
 import { loadWebFonts } from '@/core/font-loader';
 import { CommandRegistry } from '@/command/registry';
 import { AutomationHost } from '@/automation/host';
-import { runEditCommand } from './embed/text-field-edit.ts';
+import { installSecretClipboardGuard, runEditCommand } from './embed/text-field-edit.ts';
 import { getChromeVisibility, setChromeVisibility } from '@/automation/chrome';
 import type { ChromeVisibility } from '@/automation/types';
 import { CommandDispatcher } from '@/command/dispatcher';
@@ -565,6 +565,7 @@ async function initialize(): Promise<void> {
     setupEventListeners();
     setupModalFocusRestore();
     setupGlobalShortcuts({ dispatcher, getInputHandler: () => inputHandler, getCanvasView: () => canvasView });
+    installSecretClipboardGuard(document);
     // ConsorsOffice: no startup document. The host loads or creates the document over the embed protocol.
     rendererInitialized = true;
   } catch (error) {

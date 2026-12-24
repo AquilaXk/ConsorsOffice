@@ -1,14 +1,29 @@
 # Paths the static analysis skips. A custom file replaces the built-in defaults, so they are repeated here.
 
 # Built-in defaults
+.git/
+.svn/
+.hg/
+_darcs/
+CVS/
 test/
 tests/
+testsuite/
 *_test.go
 node_modules/
 vendor/
 *.min.js
 *.min.css
-.git/
+build/
+dist/
+.env/
+.tox/
+.npm/
+.yarn/
+.venv/
+_opam/
+_build/
+_cargo/
 
 # The upstream editor checkout and its bundled sources are not our code (scripts/checkout-rhwp.mjs, third_party/).
 third_party/
@@ -19,6 +34,21 @@ crates/consorsoffice-app/ui/hwp-studio/
 # Test inputs: sample documents and vectors, no executable code.
 fixtures/
 crates/consorsoffice-formats/tests/fixtures/
+fuzz/corpus/
+fuzz/artifacts/
 
-# Cargo and npm build output.
-target/
+# Cargo, npm, site, coverage, packaging, and Tauri build output.
+target*/
+release-build/
+coverage/
+*.app/
+*.dmg
+*.pkg
+docs-site/.astro/
+crates/consorsoffice-desktop/gen/
+crates/consorsoffice-desktop/permissions/
+
+# Local scratch and worktrees.
+.scratch/
+.worktrees/
+tmp/

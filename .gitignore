@@ -17,10 +17,17 @@ release-build/
 *.dmg
 *.pkg
 
-# Environment & secrets
+# Environment, secrets, and signing credentials
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
 
 # Local scratch & worktrees
 .scratch/
@@ -28,6 +35,20 @@ release-build/
 tmp/
 *.log
 *.local.md
+.idea/
+
+# Local-only notes and agent configuration (never tracked)
+TODO.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+CURSOR.md
+COPILOT.md
+.agents/
+.claude/
+.codex/
+.gemini/
+**/docs/agent/
 
 # Tauri build-time schema output
 crates/consorsoffice-desktop/gen/
@@ -36,12 +57,9 @@ crates/consorsoffice-desktop/gen/
 crates/consorsoffice-desktop/permissions/
 
 # hwp-studio overlay: npm dependencies and the generated editor bundle (PD-081)
-apps/hwp-studio/node_modules/
+node_modules/
 crates/consorsoffice-app/ui/hwp-studio/
 
 # Quick Look extension (PD-140): its own Cargo target directory
 apps/quicklook/rust/target/
 /coverage/
-
-# The pinned Tauri CLI the release builds install (scripts/tauri-cli/package-lock.json)
-scripts/tauri-cli/node_modules/

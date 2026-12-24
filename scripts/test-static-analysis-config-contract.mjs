@@ -26,18 +26,6 @@ const REQUIRED_KEYS = [
 
 const PATH_LIST_KEY_RE = /^sonar\.(?:sources|tests|inclusions|exclusions|cpd\.exclusions|coverage\.exclusions)$/;
 
-const SEMGREP_BUILTIN_DEFAULTS = new Set([
-  "test/",
-  "tests/",
-  "*_test.go",
-  "node_modules/",
-  "vendor/",
-  "*.min.js",
-  "*.min.css",
-  ".git/",
-  "target/",
-]);
-
 function parseProperties(text) {
   const entries = [];
   const seen = new Map();
@@ -250,47 +238,6 @@ function validateProperties(root, text) {
   return problems;
 }
 
-function validateSemgrepIgnore(root, text) {
-  const problems = [];
-  const lines = text.split("\n");
-  const seen = new Set();
-  for (let index = 0; index < lines.length; index += 1) {
-    const raw = lines[index];
-    const line = raw.trim();
-    const lineNo = index + 1;
-    if (line === "" || line.startsWith("#")) continue;
-    if (raw !== line) problems.push(`line ${lineNo}: surrounding whitespace around ignore rule`);
-    if (seen.has(line)) problems.push(`line ${lineNo}: duplicate ignore rule '${line}'`);
-    seen.add(line);
-    if (SEMGREP_BUILTIN_DEFAULTS.has(line)) continue;
-    const negated = line.startsWith("!");
-    const pattern = negated ? line.slice(1) : line;
-    if (negated) {
-      problems.push(`line ${lineNo}: repository ignore rules rely on a built-in negation`);
-      continue;
-    }
-    const directory = pattern.endsWith("/");
-    const rel = directory ? pattern.slice(0, -1) : pattern;
-    const relProblem = pathPatternProblem(rel);
-    if (relProblem) {
-      problems.push(`line ${lineNo}: ignore path '${pattern}' ${relProblem}`);
-      continue;
-    }
-    if (directory) {
-      if (!fs.existsSync(path.join(root, rel)) && !isGitignoredPath(root, rel)) {
-        problems.push(`line ${lineNo}: ignore path '${pattern}' references missing directory`);
-      }
-    } else if (pattern.includes("*")) {
-      if (!pathPatternExists(root, pattern)) {
-        problems.push(`line ${lineNo}: ignore pattern '${pattern}' has no live prefix`);
-      }
-    } else if (!fs.existsSync(path.join(root, pattern))) {
-      problems.push(`line ${lineNo}: ignore path '${pattern}' references missing file`);
-    }
-  }
-  return problems;
-}
-
 function jobsOf(text) {
   const start = text.indexOf("\njobs:\n");
   assert.ok(start >= 0, "workflow defines jobs:");
@@ -342,10 +289,6 @@ test("static analysis exclusions and ignore criteria reference only live or gene
     false,
     "deleted legacy binary asset directory must not remain in exclusions",
   );
-  assert.deepEqual(validateSemgrepIgnore(REPO, readText(path.join(REPO, ".semgrepignore"))), []);
-  const gitignore = readText(path.join(REPO, ".gitignore"));
-  assert.match(gitignore, /^crates\/consorsoffice-app\/ui\/hwp-studio\/$/m, "generated editor bundle stays ignored");
-  assert.match(gitignore, /^\/target\*\/$/m, "Cargo output stays ignored");
 });
 
 test("static analysis property validation rejects deleted paths, malformed globs, and mismatched criteria", () => {

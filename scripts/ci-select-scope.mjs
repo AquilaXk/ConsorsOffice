@@ -53,6 +53,7 @@ export const GUARD_TESTS = [
   "test-docs-link-contract.mjs",
   "test-drop-suppressed-sarif.mjs",
   "test-file-size-limits.mjs",
+  "test-gitignore-contract.mjs",
   "test-gitmodules-contract.mjs",
   "test-html-sink-rule.mjs",
   "test-intake-rules.mjs",
@@ -434,6 +435,7 @@ export function classifyChangedPaths(changedPaths) {
 
     if (
       p === "scripts/check-repo-hygiene.mjs" ||
+      p === "scripts/ignore-contract.mjs" ||
       p === "scripts/prohibited-terms.mjs" ||
       p === "scripts/check-commit-messages.mjs" ||
       p === "scripts/html-sink-rule.mjs" ||

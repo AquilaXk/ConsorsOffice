@@ -26,6 +26,7 @@ import { checkGithubMeta } from "./github-meta-contract.mjs";
 import { findServeReleaseViolations } from "./release-serve-rule.mjs";
 import { checkParitySummary } from "./parity-summary-rule.mjs";
 import { checkDocsLinks } from "./docs-link-contract.mjs";
+import { checkIgnoreContract, FORBIDDEN_GIT_PATHS } from "./ignore-contract.mjs";
 import {
   checkDesktopBundleConfig,
   checkLinuxDesktopMetadata,
@@ -36,6 +37,8 @@ import {
 const ROOT = process.cwd();
 
 const REQUIRED_TRACKED_CONTRACTS = [
+  ".gitignore",
+  ".semgrepignore",
   "README.md",
   "docs/DEVELOPMENT.md",
   "SECURITY.md",
@@ -392,27 +395,6 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-verify-licenses.mjs",
 ];
 
-// Local-only filenames/directories that must NEVER be tracked by Git (Base64 encoded)
-// ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "CURSOR.md", "COPILOT.md", "TODO.md", ".agents/", ".claude/", ".codex/", ".gemini/", "docs/agent/"]
-const FORBIDDEN_GIT_PATH_B64 = [
-  "QUdFTlRTLm1k",
-  "Q0xBVURFLm1k",
-  "R0VNSU5JLm1k",
-  "Q1VSU09SLm1k",
-  "Q09QSUxPVC5tZA==",
-  "VE9ETy5tZA==",
-  "LmFnZW50cy8=",
-  "LmNsYXVkZS8=",
-  "LmNvZGV4Lw==",
-  "LmdlbWluaS8=",
-  "ZG9jcy9hZ2VudC8=",
-];
-
-const FORBIDDEN_GIT_PATHS = FORBIDDEN_GIT_PATH_B64.map((b) =>
-  Buffer.from(b, "base64").toString("utf8")
-);
-
-
 const IGNORED_DIRS = new Set([
   ".git",
   ".build",
@@ -584,6 +566,10 @@ for (const metaProblem of checkGithubMeta(ROOT)) {
 
 for (const linkProblem of checkDocsLinks(ROOT)) {
   errors.push(`Docs link guard: ${linkProblem}`);
+}
+
+for (const ignoreProblem of checkIgnoreContract(ROOT)) {
+  errors.push(`Ignore contract: ${ignoreProblem}`);
 }
 
 // Verify git tracked files never include local-only files

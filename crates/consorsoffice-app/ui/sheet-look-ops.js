@@ -258,6 +258,7 @@
       const lock = Object.keys(locks || {}).length > 0;
       const hasValues = Object.keys(values || {}).length > 0;
       let structureChanged = false;
+      const before = { sheet: getActiveSheetName(), module: (typeof getActiveModule === "function" ? getActiveModule() : "") || document.getElementById("app")?.dataset?.module || "" };
       const res = await format.editStyles(label, (ctx) => {
         if (mergeOp) {
           const mergeErr = applyMergeChange(ctx, mergeOp);
@@ -290,7 +291,7 @@
         }
         if (mergeOp) n = Math.max(n, 1);
         return refused || n;
-      }, lock);
+      }, lock, mergeOp ? before : null);
       if (structureChanged && typeof res !== "string") await onStructureChange?.();
       return res;
     }

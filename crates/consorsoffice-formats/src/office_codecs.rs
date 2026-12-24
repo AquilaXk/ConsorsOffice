@@ -652,7 +652,9 @@ impl OoxmlCodec {
                 if let std::borrow::Cow::Owned(kept) =
                     merges_clear_of_tables(&styling.merges, &styling.tables)
                 {
-                    styling.merges_dropped = (styling.merges.len() - kept.len()) as u32;
+                    styling.merges_dropped = styling
+                        .merges_dropped
+                        .saturating_add((styling.merges.len() - kept.len()) as u32);
                     styling.merges = kept;
                 }
                 if let (None, Some(tab), Some(theme)) = (styling.tab_color, scan.tab_theme, &theme)

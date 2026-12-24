@@ -457,6 +457,7 @@
   "test-webui-sheet-look-sync-p1-01.mjs": 1,
   "test-webui-sheet-manual-new-formulas.mjs": 21,
   "test-webui-sheet-media-notes-pd256.mjs": 76,
+  "test-webui-sheet-merged-cell-contract.mjs": 1,
   "test-webui-sheet-names.mjs": 86,
   "test-webui-sheet-native-menu.mjs": 42,
   "test-webui-sheet-nav.mjs": 111,

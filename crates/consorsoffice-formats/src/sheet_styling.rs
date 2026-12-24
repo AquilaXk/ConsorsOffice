@@ -226,7 +226,10 @@ pub use table_style::{
     EDGE_KEYS, MAX_STRIPE, MAX_TABLE_STYLES,
 };
 pub use xlsx_formula_text::{from_file_formula, to_file_formula};
-pub use xlsx_layout::{intersect_runs, normalize_runs, run_total, MAX_HIDDEN_ROWS, MAX_MERGES};
+pub use xlsx_layout::{
+    intersect_runs, merges_overlap, merges_valid, normalize_runs, run_total, MAX_HIDDEN_ROWS,
+    MAX_MERGES,
+};
 pub use xlsx_phonetic::{
     CellPhonetic, PhoneticAlign, PhoneticKind, PhoneticRun, MAX_PHONETIC_RUNS_PER_CELL,
     MAX_PHONETIC_TEXT_BYTES,

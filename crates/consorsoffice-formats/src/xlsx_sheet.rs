@@ -796,6 +796,13 @@ pub(crate) fn scan_worksheet(
         }
     }
 
+    if !builder.styling.merges.is_empty() {
+        let (kept, dropped) = crate::sheet_styling::xlsx_layout::dedupe_merges(std::mem::take(
+            &mut builder.styling.merges,
+        ));
+        builder.styling.merges = kept;
+        builder.styling.merges_dropped = builder.styling.merges_dropped.saturating_add(dropped);
+    }
     builder.styling.filter = filter.finish();
     builder.styling.page = page.finish();
     builder.styling.protect = protect.finish()?;

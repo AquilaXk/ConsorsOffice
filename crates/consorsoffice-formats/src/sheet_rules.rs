@@ -120,6 +120,34 @@ impl CellBox {
         })
     }
 
+    /// A merged-range reference `A1:B2` for sheet merges: exactly two cell endpoints in ascending
+    /// row and column order (`B2:A1` is refused, not turned around), no whole rows or columns, no
+    /// `$` marks, and strictly more than one cell.
+    pub fn parse_merged_range(text: &str) -> Option<Self> {
+        if text.contains('$') {
+            return None;
+        }
+        let (head, tail) = text.split_once(':')?;
+        if tail.contains(':') {
+            return None;
+        }
+        let (r0, c0) = parse_endpoint(head.trim())?;
+        let (r1, c1) = parse_endpoint(tail.trim())?;
+        let (Some(row0), Some(col0), Some(row1), Some(col1)) = (r0, c0, r1, c1) else {
+            return None;
+        };
+        if row0 > row1 || col0 > col1 {
+            return None;
+        }
+        let boxed = Self {
+            row0,
+            col0,
+            row1,
+            col1,
+        };
+        (boxed.area() > 1).then_some(boxed)
+    }
+
     pub fn to_a1(&self) -> String {
         let corner = |r: u32, c: u32| format!("{}{}", format_col_letters(c), r + 1);
         if self.row0 == self.row1 && self.col0 == self.col1 {

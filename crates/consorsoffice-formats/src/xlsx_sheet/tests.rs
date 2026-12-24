@@ -528,6 +528,23 @@ fn hidden_rows_and_columns_and_merges_are_read() {
 }
 
 #[test]
+fn damaged_and_overlapping_merges_are_dropped_from_a_sheet() {
+    let xml = r#"<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><mergeCells count="5"><mergeCell ref="A1:B2"/><mergeCell ref="B2:C3"/><mergeCell ref="D4:C4"/><mergeCell ref="A1:A1"/><mergeCell ref="E4:E5"/></mergeCells></worksheet>"#;
+    let table = SharedStrings::from_strings(&[]);
+    let scan = scan_worksheet(
+        xml,
+        &table,
+        &XfStyles::default(),
+        true,
+        &mut DecodeBudget::new(),
+    )
+    .unwrap();
+    let refs: Vec<String> = scan.styling.merges.iter().map(|m| m.to_a1()).collect();
+    assert_eq!(refs, vec!["A1:B2", "E4:E5"]);
+    assert_eq!(scan.styling.merges_dropped, 1);
+}
+
+#[test]
 fn hostile_giant_spill_merge_and_excess_spills_do_not_oom() {
     let table = SharedStrings::from_strings(&[]);
     let giant_merge_and_spill = r#"<worksheet><sheetData><row r="1"><c r="A1"><f t="array" ref="A1:AZZ1000">SEQUENCE(1000,1378)</f><v>anchor</v></c></row><row r="500"><c r="B500" t="inlineStr"><is><t>spilled</t></is></c><c r="BAA500" t="inlineStr"><is><t>outside</t></is></c></row></sheetData><mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells></worksheet>"#;

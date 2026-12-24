@@ -115,6 +115,12 @@
       if (fb) fb.textContent = text;
     }
 
+    // A command captured on one sheet and module must not land on another if the user switches before the
+    // queued history step runs (a sheet or module switch drops it instead).
+    const currentModule = () => document.getElementById("app")?.dataset?.module ?? (typeof getActiveModule === "function" ? getActiveModule() : "");
+    const scope = () => ({ sheet: getActiveSheetName(), module: currentModule() });
+    const sameScope = (before) => getActiveSheetName() === before.sheet && (!before.module || !currentModule() || currentModule() === before.module);
+
     const sizeDialogs = host.__CONSORSOFFICE_CREATE_SHEET_SIZE_DIALOGS__?.({
       ...deps,
       kit,
@@ -496,8 +502,9 @@
 
     // Merging keeps the anchor cell's content and clears the other cells of the range.
     function merge(mode = "all") {
+      const before = scope();
       const rg = getRange();
-      if (mode === "center" && layoutApi.mergesIn(getActiveSheetName(), rg.r1, rg.c1, rg.r2, rg.c2).length > 0) return unmerge();
+      if (mode === "center" && layoutApi.mergesIn(before.sheet, rg.r1, rg.c1, rg.r2, rg.c2).length > 0) return unmerge();
       if (mode === "across" ? rg.c1 === rg.c2 : rg.r1 === rg.r2 && rg.c1 === rg.c2) {
         say("병합할 범위를 선택");
         return Promise.resolve(false);
@@ -507,27 +514,38 @@
         return Promise.resolve(false);
       }
       // The spreadsheet program does not merge cells of a table (PD-224).
-      if (layoutApi.tablesIn(getActiveSheetName(), rg.r1, rg.c1, rg.r2, rg.c2).length > 0) {
+      if (layoutApi.tablesIn(before.sheet, rg.r1, rg.c1, rg.r2, rg.c2).length > 0) {
         say("표 안의 칸은 병합할 수 없음");
         return Promise.resolve(false);
       }
       return enqueueWorkspaceHistoryOp(async () => {
         await drainInFlightSheetWork();
+        if (!sameScope(before)) return false;
         commitIfEditing();
-        const name = getActiveSheetName();
+        const name = before.sheet;
         const map = snapshotDomSheetCells();
         sheetDataStore[name] = map;
         if (protectApi && !(protectApi.guardAction(name, "formatCells") && protectApi.guardCells(name, rg, (r, c) => map[grid.refOf(r, c)]?.style))) return false;
-        const change = sheetHistory.begin({ range: rg, parts: ["sheetLayout"] });
         const parse = grid.parseRef;
         const boxes = mergeBoxes(rg, mode);
+        const validBox = (b) => Number.isInteger(b.r1) && Number.isInteger(b.c1) && Number.isInteger(b.r2) && Number.isInteger(b.c2)
+          && b.r1 >= 1 && b.c1 >= 1 && b.r2 <= grid.MAX_ROWS && b.c2 <= grid.MAX_COLS
+          && b.r1 <= b.r2 && b.c1 <= b.c2 && (b.r1 < b.r2 || b.c1 < b.c2);
+        if (!boxes.every(validBox)) return false;
+        const current = layoutApi.get(name)?.merges || [];
+        const overlap = (a, b) => a.r1 <= b.r2 && a.r2 >= b.r1 && a.c1 <= b.c2 && a.c2 >= b.c1;
+        const projected = current.filter((m) => !boxes.some((b) => overlap(m, b))).length + boxes.length;
+        if (projected > layoutApi.MAX_MERGES) return false;
+        const change = sheetHistory.begin({ range: rg, parts: ["sheetLayout"] });
         for (const ref of Object.keys(map)) {
           const p = parse(ref);
           if (p && boxes.some((b) => p.row >= b.r1 && p.row <= b.r2 && p.col >= b.c1 && p.col <= b.c2 && !(p.row === b.r1 && p.col === b.c1))) {
             delete map[ref];
           }
         }
-        for (const b of boxes) layoutApi.addMerge(name, b.r1, b.c1, b.r2, b.c2);
+        let merged = false;
+        for (const b of boxes) merged = layoutApi.addMerge(name, b.r1, b.c1, b.r2, b.c2) || merged;
+        if (!merged) return false;
         if (mode === "center") {
           const anchor = grid.refOf(rg.r1, rg.c1);
           map[anchor] = { value: "", formula: "", ...map[anchor], style: { ...map[anchor]?.style, textAlign: "center" } };
@@ -543,14 +561,16 @@
     }
 
     function unmerge() {
+      const before = scope();
       const rg = getRange();
-      const name = getActiveSheetName();
+      const name = before.sheet;
       if (layoutApi.mergesIn(name, rg.r1, rg.c1, rg.r2, rg.c2).length === 0) {
         say("병합된 셀 없음");
         return Promise.resolve(false);
       }
       return enqueueWorkspaceHistoryOp(async () => {
         await drainInFlightSheetWork();
+        if (!sameScope(before)) return false;
         commitIfEditing();
         if (protectApi && !protectApi.guardAction(name, "formatCells")) return false;
         const change = sheetHistory.begin({ parts: ["sheetLayout"] });

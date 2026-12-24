@@ -317,6 +317,12 @@
       $("sheet-numfmt-dialog")?.addEventListener("close", () => {
         styleMode = null;
       });
+      // The dialog belongs to the sheet and module it was opened on: a sheet or module switch closes it
+      // without applying its panes (a merge checkbox included) to the new selection.
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+        const dlg = $("sheet-numfmt-dialog");
+        if (dlg && (dlg.open === true || dlg.hasAttribute?.("open"))) closeDialog("sheet-numfmt-dialog");
+      });
     }
 
     // `pane` is the tab shown first: `numfmt`, `align` or `border` (PD-207).

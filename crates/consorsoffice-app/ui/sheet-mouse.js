@@ -112,10 +112,19 @@
         else if (p) point.over({ r: p.row, c: p.col });
         return;
       }
-      if (p && (p.row !== sel.cr || p.col !== sel.cc)) {
-        sel.cr = p.row;
-        sel.cc = p.col;
-        refreshChrome();
+      if (p) {
+        let row = p.row;
+        let col = p.col;
+        const merged = grid.mergeAt?.(row, col);
+        if (merged) {
+          row = sel.ar <= merged.r1 ? merged.r2 : merged.r1;
+          col = sel.ac <= merged.c1 ? merged.c2 : merged.c1;
+        }
+        if (row !== sel.cr || col !== sel.cc) {
+          sel.cr = row;
+          sel.cc = col;
+          refreshChrome();
+        }
       }
     }
 

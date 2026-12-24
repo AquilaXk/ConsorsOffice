@@ -55,6 +55,13 @@ impl OdfCodec {
                     "ODS 틀 고정·탭 색·그룹·페이지 설정 값이 허용 범위를 초과했습니다.",
                 ));
             }
+            if !crate::merges_valid(&styling.merges, Self::MAX_ROWS + 1, Self::MAX_COLS + 1)
+                || styling.merges.len() > crate::MAX_MERGES
+            {
+                return Err(ods_budget_error(
+                    "ODS 병합 범위가 허용 범위를 초과했습니다.",
+                ));
+            }
             if !crate::row_heights_within_bounds(
                 &styling.row_heights,
                 styling.default_row_height,

@@ -26,16 +26,19 @@ pub(crate) fn parse_merges(v: &StrictJsonValue) -> Result<Vec<CellBox>, ConsorsO
             "병합 범위 수가 한도({MAX_MERGES})를 초과했습니다."
         )));
     }
-    items
-        .iter()
-        .map(|item| {
-            item.as_str()
-                .filter(|t| t.bytes().any(|b| b.is_ascii_digit()) && t.contains(':'))
-                .and_then(CellBox::parse)
-                .filter(|b| b.area() > 1 && b.row1 <= LAST_ROW && b.col1 <= LAST_COL)
-                .ok_or_else(|| bad("merges"))
-        })
-        .collect()
+    let mut merges = Vec::with_capacity(items.len());
+    for item in items {
+        let merged = item
+            .as_str()
+            .and_then(CellBox::parse_merged_range)
+            .filter(|b| b.row1 <= LAST_ROW && b.col1 <= LAST_COL)
+            .ok_or_else(|| bad("merges"))?;
+        merges.push(merged);
+    }
+    if consorsoffice_formats::merges_overlap(&merges) {
+        return Err(bad("merges"));
+    }
+    Ok(merges)
 }
 
 /// The `merges` field of a request without a session: `{"Sheet1": ["A1:B2", ...], ...}` (PD-222); none when absent.
@@ -725,6 +728,14 @@ mod tests {
             r#"{"merges":["A1"]}"#,
             r#"{"merges":["A:C"]}"#,
             r#"{"merges":[1]}"#,
+            r#"{"merges":["A1:A1"]}"#,
+            r#"{"merges":["B2:A1"]}"#,
+            r#"{"merges":["A1:B2","B2:C3"]}"#,
+            r#"{"merges":["A1:B2","A1:B2"]}"#,
+            r#"{"merges":["A1:XFE2"]}"#,
+            r#"{"merges":"A1:B2"}"#,
+            r#"{"merges":[null]}"#,
+            r#"{"merges":[true]}"#,
             r#"{"hiddenRows":[[0,3]]}"#,
             r#"{"hiddenRows":[[5,3]]}"#,
             r#"{"hiddenRows":[[1,1048577]]}"#,

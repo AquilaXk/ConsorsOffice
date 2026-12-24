@@ -235,6 +235,8 @@
     const numfmt = host.__CONSORSOFFICE_SHEET_NUMFMT__;
     const multiApi = host.__CONSORSOFFICE_SHEET_MULTI_RANGE__;
     let stateTimer = null;
+    const currentModule = () => (typeof getActiveModule === "function" ? getActiveModule() : "") || document.getElementById("app")?.dataset?.module || "";
+    const sameScope = (before) => getActiveSheetName() === before.sheet && (!before.module || !currentModule() || currentModule() === before.module);
 
     // A protected sheet refuses a change of format unless it allows 셀 서식; the lock state of a cell changes only on
     // a sheet that is not protected (PD-216). True when the change is refused (the status line says so).
@@ -437,9 +439,10 @@
 
     // One undoable operation over the styles of the selection (PD-207): `edit({ map, rg, patch })` writes
     // through `patch(ref, mutate)` and answers the number of cells it changed (or a refusal note).
-    function editStyles(label, edit, lock = false) {
+    function editStyles(label, edit, lock = false, guard = null) {
       return enqueueWorkspaceHistoryOp(async () => {
         await drainInFlightSheetWork();
+        if (guard && !sameScope(guard)) return 0;
         if (formatBlocked(lock)) return 0;
         // A border also sets the edge the cell next to the range shares, and the locks of a row or column are layout.
         const ranges = effectiveRanges();

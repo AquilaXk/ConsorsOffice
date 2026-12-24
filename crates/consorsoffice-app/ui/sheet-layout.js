@@ -174,23 +174,74 @@
   }
 
   // ---- merges ---------------------------------------------------------------------------------
-  function buildIndex(layout) {
-    const buckets = new Map();
-    const tall = [];
-    for (const m of layout.merges) {
-      const first = Math.floor(m.r1 / BLOCK);
-      const last = Math.floor(m.r2 / BLOCK);
-      if (last - first > TALL_BLOCKS) {
-        tall.push(m);
-        continue;
-      }
-      for (let b = first; b <= last; b += 1) {
-        const list = buckets.get(b);
-        if (list) list.push(m);
-        else buckets.set(b, [m]);
-      }
+  const MERGE_MAX_ROWS = 1048576, MERGE_MAX_COLS = 16384;
+  const isCoord = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
+  // A merged rectangle is a non-single, ordered, in-sheet rectangle of integer cells (fail-closed on damaged input).
+  function mergeBox(r1, c1, r2, c2) {
+    if (!isCoord(r1, MERGE_MAX_ROWS) || !isCoord(r2, MERGE_MAX_ROWS) || !isCoord(c1, MERGE_MAX_COLS) || !isCoord(c2, MERGE_MAX_COLS)) return null;
+    if (r1 > r2 || c1 > c2 || (r1 === r2 && c1 === c2)) return null;
+    return { r1, c1, r2, c2 };
+  }
+  function normalizeMerge(m) {
+    if (!m || typeof m !== "object" || Array.isArray(m)) return null;
+    return mergeBox(m.r1, m.c1, m.r2, m.c2);
+  }
+  function mergeRect(r1, c1, r2, c2) {
+    if (!isCoord(r1, MERGE_MAX_ROWS) || !isCoord(r2, MERGE_MAX_ROWS) || !isCoord(c1, MERGE_MAX_COLS) || !isCoord(c2, MERGE_MAX_COLS)) return null;
+    return r1 <= r2 && c1 <= c2 ? { r1, c1, r2, c2 } : null;
+  }
+  const overlaps = (a, b) => a.r1 <= b.r2 && a.r2 >= b.r1 && a.c1 <= b.c2 && a.c2 >= b.c1;
+  function indexAdd(index, m) {
+    const first = Math.floor(m.r1 / BLOCK);
+    const last = Math.floor(m.r2 / BLOCK);
+    if (last - first > TALL_BLOCKS) {
+      index.tall.push(m);
+      return;
     }
-    layout.index = { buckets, tall };
+    for (let b = first; b <= last; b += 1) {
+      const list = index.buckets.get(b);
+      if (list) list.push(m);
+      else index.buckets.set(b, [m]);
+    }
+  }
+  function buildIndex(layout) {
+    const index = { buckets: new Map(), tall: [] };
+    for (const m of layout.merges) indexAdd(index, m);
+    layout.index = index;
+  }
+  function ensureIndex(layout) {
+    if (!layout.index) buildIndex(layout);
+    return layout.index;
+  }
+  function overlapsExisting(layout, m) {
+    const index = ensureIndex(layout);
+    for (const k of index.tall) if (overlaps(k, m)) return true;
+    const first = Math.floor(m.r1 / BLOCK), last = Math.floor(m.r2 / BLOCK);
+    if (last - first > TALL_BLOCKS) return layout.merges.some((k) => overlaps(k, m));
+    for (let b = first; b <= last; b += 1) {
+      const list = index.buckets.get(b);
+      if (list) for (const k of list) if (overlaps(k, m)) return true;
+    }
+    return false;
+  }
+  function mergeRefsFromJson(list) {
+    if (!Array.isArray(list)) return [];
+    const parse = host.__CONSORSOFFICE_SHEET_GRID_UTILS__.parseRef;
+    const layout = { merges: [], index: null };
+    for (const text of list) {
+      if (layout.merges.length >= MAX_MERGES) break;
+      if (typeof text !== "string") continue;
+      const parts = text.split(":");
+      if (parts.length !== 2) continue;
+      const p = parse(parts[0]);
+      const q = parse(parts[1]);
+      if (!p || !q) continue;
+      const m = mergeBox(p.row, p.col, q.row, q.col);
+      if (!m || overlapsExisting(layout, m)) continue;
+      layout.merges.push(m);
+      indexAdd(layout.index, m);
+    }
+    return layout.merges;
   }
 
   function contains(m, r, c) {
@@ -200,6 +251,7 @@
   function mergeAt(name, r, c) {
     const layout = bySheet[name];
     if (!layout || layout.merges.length === 0) return null;
+    if (!isCoord(r, MERGE_MAX_ROWS) || !isCoord(c, MERGE_MAX_COLS)) return null;
     if (!layout.index) buildIndex(layout);
     const list = layout.index.buckets.get(Math.floor(r / BLOCK));
     if (list) for (const m of list) if (contains(m, r, c)) return m;
@@ -210,39 +262,54 @@
   function mergesIn(name, r1, c1, r2, c2) {
     const layout = bySheet[name];
     if (!layout) return [];
-    return layout.merges.filter((m) => m.r1 <= r2 && m.r2 >= r1 && m.c1 <= c2 && m.c2 >= c1);
+    const rect = mergeRect(r1, c1, r2, c2);
+    if (!rect) return [];
+    return layout.merges.filter((m) => overlaps(m, rect));
   }
 
-  // Merges the range; merges it overlaps are replaced (the reference's add-merge rule).
+  // Merges the range; merges it overlaps are replaced (the reference's add-merge rule). A damaged rectangle changes nothing.
   function addMerge(name, r1, c1, r2, c2) {
+    const m = mergeBox(r1, c1, r2, c2);
+    if (!m) return false;
     const layout = entry(name);
     const before = layout.merges;
-    layout.merges = layout.merges.filter((m) => !(m.r1 <= r2 && m.r2 >= r1 && m.c1 <= c2 && m.c2 >= c1));
-    if ((r2 > r1 || c2 > c1) && layout.merges.length < MAX_MERGES) layout.merges.push({ r1, c1, r2, c2 });
+    const kept = before.filter((x) => !overlaps(x, m));
+    if (kept.length >= MAX_MERGES) return false;
+    layout.merges = [...kept, m];
     layout.index = null;
     touch("merges", { sheet: name, before, after: layout.merges });
+    return true;
   }
 
-  // Adds the merges of a pasted block in one pass and one version step. The rectangles do not overlap each other and lie where
-  // the caller has just cleared (`removeMerges`), so none replaces another; a single cell or an upside-down rectangle is no
-  // merge, and the sheet's bound ends the list.
+  // Adds the merges of a pasted block in one pass and one version step. Damaged, out-of-sheet, single-cell and
+  // overlapping rectangles are dropped fail-closed; the sheet's bound ends the list.
   function addMerges(name, list) {
+    if (!Array.isArray(list)) return 0;
     const layout = entry(name);
     const before = layout.merges.slice();
-    for (const m of list) {
+    ensureIndex(layout);
+    let added = 0;
+    for (const raw of list) {
       if (layout.merges.length >= MAX_MERGES) break;
-      if (m.r2 >= m.r1 && m.c2 >= m.c1 && (m.r2 > m.r1 || m.c2 > m.c1)) layout.merges.push({ r1: m.r1, c1: m.c1, r2: m.r2, c2: m.c2 });
+      const m = normalizeMerge(raw);
+      if (!m || overlapsExisting(layout, m)) continue;
+      layout.merges.push(m);
+      indexAdd(layout.index, m);
+      added += 1;
     }
-    layout.index = null;
-    touch("merges", { sheet: name, before, after: layout.merges });
+    if (added > 0) touch("merges", { sheet: name, before, after: layout.merges });
+    return added;
   }
 
-  // Unmerges every merge that touches the range; returns how many it removed.
+  // Unmerges every merge that touches the range; returns how many it removed. A damaged range removes none.
   function removeMerges(name, r1, c1, r2, c2) {
-    const layout = entry(name);
+    const rect = mergeRect(r1, c1, r2, c2);
+    if (!rect) return 0;
+    const layout = bySheet[name];
+    if (!layout) return 0;
     const was = layout.merges;
     const before = was.length;
-    layout.merges = was.filter((m) => !(m.r1 <= r2 && m.r2 >= r1 && m.c1 <= c2 && m.c2 >= c1));
+    layout.merges = was.filter((m) => !overlaps(m, rect));
     layout.index = null;
     if (layout.merges.length !== before) touch("merges", { sheet: name, before: was, after: layout.merges });
     return before - layout.merges.length;
@@ -676,13 +743,7 @@
 
   function fromJson(json) {
     const layout = blank();
-    const parse = host.__CONSORSOFFICE_SHEET_GRID_UTILS__.parseRef;
-    for (const text of Array.isArray(json?.merges) ? json.merges : []) {
-      const [a, b] = String(text).split(":");
-      const p = parse(a);
-      const q = parse(b ?? "");
-      if (p && q && layout.merges.length < MAX_MERGES) layout.merges.push({ r1: p.row, c1: p.col, r2: q.row, c2: q.col });
-    }
+    layout.merges = mergeRefsFromJson(json?.merges);
     layout.hiddenRows = normalizeRuns(json?.hiddenRows, MAX_ROW_INDEX);
     layout.hiddenCols = normalizeRuns(json?.hiddenCols, MAX_COL_INDEX);
     layout.rowHeights = host.__CONSORSOFFICE_SHEET_ROW_HEIGHT__.fromJson(json?.rowHeights);

@@ -135,8 +135,28 @@
       return Boolean(filter) && layout.runContains(filter.hidden, row);
     }
 
+    // A copied range grows over every merged range it touches, so clicking a merged cell (whose
+    // selection is its anchor alone) copies the whole merge and never half of one.
+    function expandedRange(range) {
+      let box = { ...range };
+      for (let i = 0; i < 64; i += 1) {
+        const hits = layout?.mergesIn?.(sheetName(), box.r1, box.c1, box.r2, box.c2) || [];
+        let r1 = box.r1, c1 = box.c1, r2 = box.r2, c2 = box.c2;
+        for (const m of hits) {
+          if (m.r1 < r1) r1 = m.r1;
+          if (m.c1 < c1) c1 = m.c1;
+          if (m.r2 > r2) r2 = m.r2;
+          if (m.c2 > c2) c2 = m.c2;
+        }
+        if (r1 === box.r1 && c1 === box.c1 && r2 === box.r2 && c2 === box.c2) return box;
+        box = { r1, c1, r2, c2 };
+      }
+      return box;
+    }
+
     // The in-app copy of a range: the cells as they are now and the text the system clipboard gets.
     function snapshotOf(range) {
+      range = expandedRange(range);
       const rows = [];
       const cells = [];
       for (let r = range.r1; r <= range.r2; r += 1) {
@@ -245,6 +265,17 @@
       const area = (range.r2 - range.r1 + 1) * (range.c2 - range.c1 + 1);
       if (area > 200000) return api.applyCellEdits(api.clearExisting(range, dropLinks), "범위 지우기");
       return api.applyCellEdits(clearEdits(range, dropLinks), "범위 지우기");
+    }
+
+    // Cutting moves a merged range with its cells: the source loses the merge in the same step as its values.
+    function cutRange(range) {
+      const area = expandedRange(range);
+      const count = (area.r2 - area.r1 + 1) * (area.c2 - area.c1 + 1);
+      const edits = count > 200000 ? api.clearExisting(area, true) : clearEdits(area, true);
+      const merges = (layout?.mergesIn?.(sheetName(), area.r1, area.c1, area.r2, area.c2) || []).length > 0
+        ? { clear: area, add: [] }
+        : undefined;
+      return api.applyCellEdits(edits, "범위 지우기", undefined, merges);
     }
 
     function clearRanges(ranges, dropLinks = false) {
@@ -376,7 +407,7 @@
       if (!data || typeof data.setData !== "function") return false;
       data.setData("text/plain", snap.text);
       ev.preventDefault();
-      if (cut) void clearRange(range, true).catch(() => {});
+      if (cut) void cutRange(range).catch(() => {});
       return true;
     }
 
@@ -428,7 +459,7 @@
       const snap = snapshotOf(range);
       remember(snap);
       const toSystem = await writeSystem(snap.text);
-      if (cmd === "clip-cut") await clearRange(range, true);
+      if (cmd === "clip-cut") await cutRange(range);
       return toSystem ? "system" : "internal";
     }
 

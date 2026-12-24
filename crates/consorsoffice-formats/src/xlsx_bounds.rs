@@ -41,34 +41,32 @@ impl OoxmlCodec {
                 .keys()
                 .find(|&&c| c >= Self::MAX_XLSX_COLS)
                 .map(|&c| (0, c));
-            let layout = styling
-                .merges
-                .iter()
-                .any(|m| m.row1 >= Self::MAX_XLSX_ROWS || m.col1 >= Self::MAX_XLSX_COLS)
-                || styling
-                    .hidden_rows
-                    .iter()
-                    .any(|r| r.1 >= Self::MAX_XLSX_ROWS)
-                || styling
-                    .hidden_cols
-                    .iter()
-                    .any(|c| c.1 >= Self::MAX_XLSX_COLS)
-                || styling.merges.len() > crate::MAX_MERGES
-                || crate::run_total(&styling.hidden_rows) > crate::MAX_HIDDEN_ROWS
-                || !crate::row_heights_within_bounds(
-                    &styling.row_heights,
-                    styling.default_row_height,
-                    Self::MAX_XLSX_ROWS,
-                )
-                || styling
-                    .default_col_width
-                    .is_some_and(|w| !w.within_bounds())
-                || !styling.calc_options.within_bounds()
-                || styling.filter.as_ref().is_some_and(|f| {
-                    !f.within_bounds()
-                        || f.range.row1 >= Self::MAX_XLSX_ROWS
-                        || f.range.col1 >= Self::MAX_XLSX_COLS
-                });
+            let layout =
+                !crate::merges_valid(&styling.merges, Self::MAX_XLSX_ROWS, Self::MAX_XLSX_COLS)
+                    || styling
+                        .hidden_rows
+                        .iter()
+                        .any(|r| r.1 >= Self::MAX_XLSX_ROWS)
+                    || styling
+                        .hidden_cols
+                        .iter()
+                        .any(|c| c.1 >= Self::MAX_XLSX_COLS)
+                    || styling.merges.len() > crate::MAX_MERGES
+                    || crate::run_total(&styling.hidden_rows) > crate::MAX_HIDDEN_ROWS
+                    || !crate::row_heights_within_bounds(
+                        &styling.row_heights,
+                        styling.default_row_height,
+                        Self::MAX_XLSX_ROWS,
+                    )
+                    || styling
+                        .default_col_width
+                        .is_some_and(|w| !w.within_bounds())
+                    || !styling.calc_options.within_bounds()
+                    || styling.filter.as_ref().is_some_and(|f| {
+                        !f.within_bounds()
+                            || f.range.row1 >= Self::MAX_XLSX_ROWS
+                            || f.range.col1 >= Self::MAX_XLSX_COLS
+                    });
             if layout {
                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "XLSX 병합·숨김·행 높이·기본 열 너비 범위가 허용 범위를 초과했습니다."

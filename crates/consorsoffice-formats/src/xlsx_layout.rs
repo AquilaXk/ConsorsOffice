@@ -7,7 +7,7 @@
 use crate::sheet_styling::sheet_view::Outline;
 use crate::sheet_styling::xlsx_styles::{cols_xml, px_to_xlsx_width};
 use crate::{CellBox, SheetStyling};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
 /// Maximum merged ranges permitted on one worksheet.
@@ -353,17 +353,194 @@ pub(crate) fn merge_cells_xml(merges: &[CellBox]) -> String {
     xml
 }
 
-/// Parses a merged rectangle `ref` spanning strictly more than one cell (excluding whole rows/cols).
+/// Parses a merged rectangle `ref` spanning strictly more than one cell (excluding whole rows/cols),
+/// refusing reversed corners (`B2:A1`) instead of turning them around.
 pub(crate) fn parse_merge(reference: &str) -> Option<CellBox> {
-    let has_cell_parts = |end: &str| {
-        end.bytes().any(|b| b.is_ascii_alphabetic()) && end.bytes().any(|b| b.is_ascii_digit())
-    };
-    reference
-        .split(':')
-        .all(has_cell_parts)
-        .then(|| CellBox::parse(reference))
-        .flatten()
-        .filter(|b| b.area() > 1)
+    CellBox::parse_merged_range(reference)
+}
+
+struct MaxSegTree {
+    n: usize,
+    max: Vec<i32>,
+    lazy: Vec<i32>,
+}
+
+impl MaxSegTree {
+    fn new(n: usize) -> Self {
+        Self {
+            n,
+            max: vec![0; 4 * n + 4],
+            lazy: vec![0; 4 * n + 4],
+        }
+    }
+
+    fn push(&mut self, node: usize) {
+        let value = self.lazy[node];
+        if value != 0 {
+            for child in [node * 2, node * 2 + 1] {
+                self.lazy[child] += value;
+                self.max[child] += value;
+            }
+            self.lazy[node] = 0;
+        }
+    }
+
+    fn add(&mut self, from: usize, to: usize, value: i32) {
+        if from <= to && self.n > 0 {
+            self.add_rec(1, 0, self.n - 1, from, to, value);
+        }
+    }
+
+    fn add_rec(&mut self, node: usize, lo: usize, hi: usize, from: usize, to: usize, value: i32) {
+        if from <= lo && hi <= to {
+            self.max[node] += value;
+            self.lazy[node] += value;
+            return;
+        }
+        self.push(node);
+        let mid = (lo + hi) / 2;
+        if from <= mid {
+            self.add_rec(node * 2, lo, mid, from, to, value);
+        }
+        if to > mid {
+            self.add_rec(node * 2 + 1, mid + 1, hi, from, to, value);
+        }
+        self.max[node] = self.max[node * 2].max(self.max[node * 2 + 1]);
+    }
+
+    fn query_max(&mut self, from: usize, to: usize) -> i32 {
+        if from > to || self.n == 0 {
+            0
+        } else {
+            self.query_rec(1, 0, self.n - 1, from, to)
+        }
+    }
+
+    fn query_rec(&mut self, node: usize, lo: usize, hi: usize, from: usize, to: usize) -> i32 {
+        if from <= lo && hi <= to {
+            return self.max[node];
+        }
+        self.push(node);
+        let mid = (lo + hi) / 2;
+        let mut best = 0;
+        if from <= mid {
+            best = best.max(self.query_rec(node * 2, lo, mid, from, to));
+        }
+        if to > mid {
+            best = best.max(self.query_rec(node * 2 + 1, mid + 1, hi, from, to));
+        }
+        best
+    }
+}
+
+fn boxes_overlap(a: &CellBox, b: &CellBox) -> bool {
+    a.row0 <= b.row1 && a.row1 >= b.row0 && a.col0 <= b.col1 && a.col1 >= b.col0
+}
+
+/// Whether any two rectangles share a cell, in O(n log n) by sweeping rows and counting the
+/// active column intervals on a compressed-column segment tree (hostile merge lists stay fast).
+pub fn merges_overlap(merges: &[CellBox]) -> bool {
+    if merges.len() < 2 {
+        return false;
+    }
+    if merges.iter().any(|m| m.row0 > m.row1 || m.col0 > m.col1) {
+        return true;
+    }
+    let mut xs: Vec<u32> = Vec::with_capacity(merges.len() * 2);
+    for m in merges {
+        xs.push(m.col0);
+        xs.push(m.col1.saturating_add(1));
+    }
+    xs.sort_unstable();
+    xs.dedup();
+    let segments = xs.len().saturating_sub(1);
+    if segments == 0 {
+        return false;
+    }
+    let mut events: Vec<(u32, bool, usize, usize)> = Vec::with_capacity(merges.len() * 2);
+    for m in merges {
+        let left = xs.binary_search(&m.col0).unwrap_or(0);
+        let end_col = m.col1.saturating_add(1);
+        let right = xs
+            .binary_search(&end_col)
+            .unwrap_or(xs.len() - 1)
+            .saturating_sub(1);
+        if left > right || right >= segments {
+            return true;
+        }
+        events.push((m.row0, true, left, right));
+        events.push((m.row1.saturating_add(1), false, left, right));
+    }
+    events.sort_unstable_by_key(|&(row, add, _, _)| (row, u8::from(add)));
+    let mut tree = MaxSegTree::new(segments);
+    for (_, add, left, right) in events {
+        if add {
+            if tree.query_max(left, right) > 0 {
+                return true;
+            }
+            tree.add(left, right, 1);
+        } else {
+            tree.add(left, right, -1);
+        }
+    }
+    false
+}
+
+/// Whether every rectangle is a valid non-single merged range inside `max_rows` by `max_cols` cells
+/// and no two share a cell.
+pub fn merges_valid(merges: &[CellBox], max_rows: u32, max_cols: u32) -> bool {
+    merges.iter().all(|m| {
+        m.row0 <= m.row1
+            && m.col0 <= m.col1
+            && m.row1 < max_rows
+            && m.col1 < max_cols
+            && m.area() > 1
+    }) && !merges_overlap(merges)
+}
+
+const MERGE_BLOCK_ROWS: u32 = 64;
+const MERGE_TALL_BLOCKS: u32 = 4096;
+
+/// Keeps the first of overlapping or damaged merged ranges, as a merge list read from a file or a
+/// save request needs; returns the kept list and how many were dropped.
+pub(crate) fn dedupe_merges(merges: Vec<CellBox>) -> (Vec<CellBox>, u32) {
+    let mut kept: Vec<CellBox> = Vec::with_capacity(merges.len());
+    let mut buckets: HashMap<u32, Vec<usize>> = HashMap::new();
+    let mut tall: Vec<usize> = Vec::new();
+    let mut dropped = 0u32;
+    for m in merges {
+        if m.row0 > m.row1 || m.col0 > m.col1 || m.area() <= 1 {
+            dropped += 1;
+            continue;
+        }
+        let first = m.row0 / MERGE_BLOCK_ROWS;
+        let last = m.row1 / MERGE_BLOCK_ROWS;
+        let is_tall = last - first > MERGE_TALL_BLOCKS;
+        let conflict = if is_tall {
+            kept.iter().any(|k| boxes_overlap(k, &m))
+        } else {
+            tall.iter().any(|&i| boxes_overlap(&kept[i], &m))
+                || (first..=last).any(|b| {
+                    buckets
+                        .get(&b)
+                        .is_some_and(|list| list.iter().any(|&i| boxes_overlap(&kept[i], &m)))
+                })
+        };
+        if conflict {
+            dropped += 1;
+            continue;
+        }
+        let idx = kept.len();
+        kept.push(m);
+        if is_tall {
+            tall.push(idx);
+        } else {
+            for b in first..=last {
+                buckets.entry(b).or_default().push(idx);
+            }
+        }
+    }
+    (kept, dropped)
 }
 
 #[cfg(test)]
@@ -493,5 +670,32 @@ mod tests {
         assert!(parse_merge("C3:C3").is_none());
         assert!(parse_merge("A:C").is_none() && parse_merge("2:5").is_none());
         assert_eq!(parse_merge("C3:D3").unwrap().to_a1(), "C3:D3");
+        assert!(
+            parse_merge("D3:C3").is_none(),
+            "reversed corners are refused"
+        );
+        assert!(parse_merge("B2:C2").is_some());
+        assert!(parse_merge("$C$3:$D$3").is_none());
+    }
+
+    #[test]
+    fn merged_ranges_refuse_overlaps_and_keep_the_first_of_damaged_lists() {
+        let a = CellBox::parse("A1:B2").unwrap();
+        let b = CellBox::parse("B2:C3").unwrap();
+        let c = CellBox::parse("D4:E5").unwrap();
+        assert!(merges_valid(&[a, c], 1_048_576, 16_384));
+        assert!(!merges_valid(&[a, b], 1_048_576, 16_384));
+        assert!(merges_overlap(&[a, b]));
+        assert!(!merges_overlap(&[a, c]));
+        assert!(!merges_valid(&[CellBox::cell(1, 1)], 1_048_576, 16_384));
+        let reversed = CellBox {
+            row0: 3,
+            col0: 3,
+            row1: 2,
+            col1: 2,
+        };
+        let (kept, dropped) = dedupe_merges(vec![a, b, reversed, c, a]);
+        assert_eq!(kept, vec![a, c]);
+        assert_eq!(dropped, 3);
     }
 }

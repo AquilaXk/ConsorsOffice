@@ -182,9 +182,12 @@
       document, api, grid, sel, protectApi, point, fill, getRange, getRanges, getExtraRanges: () => extraRanges, stateOf, tdAt,
     });
 
-    // Public selection refresh (focus, outline links, restore, recalculation).
+    // Public selection refresh (focus, outline links, restore, recalculation). A covered cell of a merged
+    // range is the range's top-left anchor, the only cell it holds.
     function updateSelection(cellRef) {
-      const p = grid.parseRef(cellRef) || { row: 1, col: 1 };
+      let p = grid.parseRef(cellRef) || { row: 1, col: 1 };
+      const merged = grid.mergeAt?.(p.row, p.col);
+      if (merged) p = { row: merged.r1, col: merged.c1 };
       if (p.row !== sel.ar || p.col !== sel.ac) {
         resetNav(null);
         sel.ar = sel.cr = p.row;
@@ -216,12 +219,28 @@
       return !protectApi || protectApi.canSelect(api.getSheetName(), r, c, api.getEntry(grid.refOf(r, c))?.style);
     }
 
+    // The corner an extended selection takes over a merged range: its far edge from the anchor so the
+    // range never cuts a merged cell in half (A1 to C3 over B2:C3 selects A1:C3).
+    function mergeCorner(merged, anchorRow, anchorCol) {
+      return {
+        r: anchorRow <= merged.r1 ? merged.r2 : merged.r1,
+        c: anchorCol <= merged.c1 ? merged.c2 : merged.c1,
+      };
+    }
+
     function select(row, col, extend, keepExtras = false) {
       const targetRow = clamp(row, 1, grid.MAX_ROWS);
       const targetCol = clamp(col, 1, grid.MAX_COLS);
-      const merged = extend ? null : grid.mergeAt?.(targetRow, targetCol);
-      const r = merged ? merged.r1 : targetRow;
-      const c = merged ? merged.c1 : targetCol;
+      const merged = grid.mergeAt?.(targetRow, targetCol) || null;
+      let r = targetRow;
+      let c = targetCol;
+      if (merged) {
+        if (extend) ({ r, c } = mergeCorner(merged, sel.ar, sel.ac));
+        else {
+          r = merged.r1;
+          c = merged.c1;
+        }
+      }
       if (!extend && !selectable(r, c)) return;
       commitIfEditing();
       resetNav(null, keepExtras || extend);
@@ -232,7 +251,7 @@
         sel.ar = sel.cr = r;
         sel.ac = sel.cc = c;
       }
-      const frozen = merged && grid.frozenCounts ? grid.frozenCounts() : null;
+      const frozen = merged && !extend && grid.frozenCounts ? grid.frozenCounts() : null;
       const vr = frozen && r <= frozen.rows && targetRow > frozen.rows ? targetRow : r;
       const vc = frozen && c <= frozen.cols && targetCol > frozen.cols ? targetCol : c;
       grid.ensureVisible(vr, vc);
@@ -450,12 +469,27 @@
       return true;
     }
 
+    // A covered cell of a merged range edits its top-left anchor; the covered cell itself holds no value.
+    function mergeAnchorTd(td) {
+      const merged = td ? grid.mergeAt?.(td._row, td._col) : null;
+      if (!merged || (merged.r1 === td._row && merged.c1 === td._col)) return td;
+      let anchor = tdAt(merged.r1, merged.c1);
+      if (!anchor) {
+        grid.ensureVisible(merged.r1, merged.c1);
+        anchor = tdAt(merged.r1, merged.c1);
+      }
+      if (!anchor) return null;
+      if (document.activeElement !== anchor) anchor.focus({ preventScroll: true });
+      return anchor;
+    }
+
     function startEdit(td, mode, replace) {
-      if (editBlocked(td)) return;
+      td = mergeAnchorTd(td);
+      if (!td || editBlocked(td)) return null;
       const st = stateOf(td) || api.ensureSheetCellFocusEntry(td, api.getSheetName());
       if (st.mode) {
         markEditing(td, st, mode);
-        return;
+        return td;
       }
       api.ensurePendingSnapshot(st);
       st.restore = {
@@ -486,6 +520,7 @@
       placeCaret(td);
       editBox.fit(td);
       point.refresh();
+      return td;
     }
 
     function endEdit(td) {
@@ -524,6 +559,14 @@
     }
 
     function onFocus(td) {
+      const merged = grid.mergeAt?.(td._row, td._col);
+      if (merged && (merged.r1 !== td._row || merged.c1 !== td._col)) {
+        const anchor = tdAt(merged.r1, merged.c1);
+        if (anchor && anchor !== td) {
+          anchor.focus({ preventScroll: true });
+          return;
+        }
+      }
       const existing = stateOf(td);
       if ((point.holdsBlur() || uiHoldBlur) && existing && isEditing(existing)) {
         updateSelection(td.dataset.cell);
@@ -567,6 +610,11 @@
 
     // The cell an entry that went on in the formula bar comes back to: edited again, with the mode it had.
     function resumeCell(row, col, mode) {
+      const merged = grid.mergeAt?.(row, col);
+      if (merged) {
+        row = merged.r1;
+        col = merged.c1;
+      }
       grid.ensureVisible(row, col);
       const td = tdAt(row, col);
       if (!td) return null;
@@ -576,6 +624,11 @@
     }
 
     function focusHeldCell(row, col, text, from, to, mode) {
+      const merged = grid.mergeAt?.(row, col);
+      if (merged) {
+        row = merged.r1;
+        col = merged.c1;
+      }
       grid.ensureVisible(row, col);
       const td = tdAt(row, col);
       if (!td) return null;
@@ -810,7 +863,12 @@
 
     function startTyping(ev, td) {
       if (td && document.activeElement === td) {
-        startEdit(td, "enter", true);
+        const target = startEdit(td, "enter", true);
+        if (target && target !== td) {
+          target.textContent = ev.key;
+          onInput(target);
+          placeCaret(target);
+        }
         return;
       }
       // Focus is on the viewport (the anchor cell scrolled out): bring it back and type for the user.
@@ -826,8 +884,9 @@
     }
 
     function onBeforeInput(ev) {
-      const td = gridTdOf(ev.target);
+      let td = gridTdOf(ev.target);
       if (!td) return;
+      td = mergeAnchorTd(td) || td;
       const st = stateOf(td);
       if (isEditing(st)) return;
       if (ev.inputType === "insertText" || ev.inputType === "insertCompositionText") {
@@ -836,8 +895,10 @@
     }
 
     function onCompositionStart(ev) {
-      const td = gridTdOf(ev.target);
-      if (td && !isEditing(stateOf(td))) startEdit(td, "enter", true);
+      let td = gridTdOf(ev.target);
+      if (!td) return;
+      td = mergeAnchorTd(td) || td;
+      if (!isEditing(stateOf(td))) startEdit(td, "enter", true);
     }
 
     const mouse = host.__CONSORSOFFICE_CREATE_SHEET_MOUSE__({

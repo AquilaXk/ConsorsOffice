@@ -94,7 +94,7 @@
     function applyCellEdits(edits, label, widths, merges) {
       const widthCols = widths ? Object.keys(widths) : [];
       const mergesChange = Boolean(merges) && (merges.add.length > 0 || host.__CONSORSOFFICE_SHEET_LAYOUT__.mergesIn(getActiveSheetName(), merges.clear.r1, merges.clear.c1, merges.clear.r2, merges.clear.c2).length > 0);
-      if (edits.length === 0 && widthCols.length === 0) return Promise.resolve(false);
+      if (edits.length === 0 && widthCols.length === 0 && !mergesChange) return Promise.resolve(false);
       return enqueueWorkspaceHistoryOp(async () => {
         await drainInFlightSheetWork();
         const curSheet = getActiveSheetName();
@@ -118,7 +118,7 @@
         });
         refreshChrome();
         const fb = document.getElementById("status-command-feedback");
-        if (fb) fb.textContent = (label || "셀 편집") + ": " + (edits.length > 0 ? edits.length + "칸" : widthCols.length + "열");
+        if (fb) fb.textContent = (label || "셀 편집") + ": " + (edits.length > 0 ? edits.length + "칸" : widthCols.length > 0 ? widthCols.length + "열" : "병합");
         return true;
       });
     }

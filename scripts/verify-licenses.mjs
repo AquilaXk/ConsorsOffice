@@ -603,7 +603,16 @@ export function verifyRepositoryLicenses(repoRoot, { runCargo = true, cargoBin =
   };
 }
 
-const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+function canonicalPath(filePath) {
+  try {
+    return fs.realpathSync(filePath);
+  } catch {
+    return path.resolve(filePath);
+  }
+}
+
+const isEntrypoint =
+  process.argv[1] && canonicalPath(process.argv[1]) === canonicalPath(fileURLToPath(import.meta.url));
 if (isEntrypoint) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const { errors, summary } = verifyRepositoryLicenses(root, { runCargo: !process.argv.includes("--no-cargo") });

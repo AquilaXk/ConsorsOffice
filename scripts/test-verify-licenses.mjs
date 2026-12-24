@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -174,6 +175,20 @@ test("Cargo metadata verifier rejects GPL, unannounced/modified/engine-linked MP
   const errs = verifyCargoMetadata(okMeta, missingNotice, { repoRoot: "/ws", label: "Cargo.toml", allowDesktopMpl: true });
   assert.ok(errs.some((e) => e.includes("missing from THIRD_PARTY_NOTICES.md")));
   assert.ok(errs.some((e) => e.includes("other-mpl@9.9.9")));
+
+  // A removed MPL-2.0 section or truncated license text fails closed.
+  const noMplSection = parseMplNotices(validNoticeDoc().replace("## Desktop shell MPL-2.0 crates (linked unmodified)", "## Other notices"));
+  assert.equal(noMplSection.missingSection, true);
+  assert.match(
+    verifyCargoMetadata(okMeta, noMplSection, { repoRoot: "/ws", label: "Cargo.toml", allowDesktopMpl: true }).join("\n"),
+    /must include '## Desktop shell MPL-2\.0 crates \(linked unmodified\)'/,
+  );
+  const truncatedMpl = parseMplNotices(validNoticeDoc().replace("Exhibit A - Source Code Form License Notice", ""));
+  assert.equal(truncatedMpl.hasFullLicenseText, false);
+  assert.match(
+    verifyCargoMetadata(okMeta, truncatedMpl, { repoRoot: "/ws", label: "Cargo.toml", allowDesktopMpl: true }).join("\n"),
+    /with full MPL-2\.0 license text/,
+  );
 });
 
 test("NPM lockfile verifier enforces registry integrity, notice duty for prod MPL-2.0, and GPL rejection", () => {
@@ -216,6 +231,64 @@ test("Vendored & WASM table verifier rejects MPL/GPL in vendor/ or WASM notices 
     assert.ok(res.errors.some((e) => e.includes("vendored code must use a permissive license")));
     assert.ok(res.errors.some((e) => e.includes("missing LICENSE/COPYING file")));
     assert.ok(res.errors.some((e) => e.includes("expected permissive license, found 'GPL-2.0-only'")));
+
+    const markerless = verifyVendoredAndWasm(tmp, "no generated markers");
+    assert.ok(markerless.errors.some((e) => e.includes("generated WASM notice markers are missing or out of order")));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("Repository verifier fails closed on missing notices, missing lockfiles, and disallowed dependencies", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lic-repo-"));
+  try {
+    const missingNotices = verifyRepositoryLicenses(tmp, { runCargo: false });
+    assert.ok(missingNotices.errors.some((e) => e.includes("THIRD_PARTY_NOTICES.md is missing")));
+
+    fs.writeFileSync(path.join(tmp, "THIRD_PARTY_NOTICES.md"), validNoticeDoc());
+    const missingLocks = verifyRepositoryLicenses(tmp, { runCargo: false });
+    assert.ok(missingLocks.errors.some((e) => e.includes("no package-lock.json files found to inspect")));
+
+    const appDir = path.join(tmp, "app");
+    fs.mkdirSync(appDir);
+    fs.writeFileSync(
+      path.join(appDir, "package-lock.json"),
+      JSON.stringify({ packages: { "": {}, "node_modules/new-gpl": { version: "1.0.0", license: "GPL-3.0-only" } } }),
+    );
+    const badDependency = verifyRepositoryLicenses(tmp, { runCargo: false });
+    assert.ok(badDependency.errors.some((e) => e.includes("new-gpl@1.0.0 has rejected license 'GPL-3.0-only'")));
+
+    fs.writeFileSync(
+      path.join(appDir, "package-lock.json"),
+      JSON.stringify({ packages: { "": {}, "node_modules/new-mit": { version: "1.0.0", license: "MIT" } } }),
+    );
+    const allowedDependency = verifyRepositoryLicenses(tmp, { runCargo: false });
+    assert.deepEqual(allowedDependency.errors, [], allowedDependency.errors.join("\n"));
+    assert.equal(allowedDependency.summary.npmLockfiles, 1);
+    assert.equal(allowedDependency.summary.npmPackages, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("License verifier CLI exits non-zero on a failing repository and zero on a passing one", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lic-cli-"));
+  try {
+    fs.mkdirSync(path.join(tmp, "scripts"));
+    const script = path.join(tmp, "scripts", "verify-licenses.mjs");
+    fs.copyFileSync(path.join(ROOT, "scripts", "verify-licenses.mjs"), script);
+    fs.writeFileSync(path.join(tmp, "THIRD_PARTY_NOTICES.md"), validNoticeDoc());
+    const lockPath = path.join(tmp, "package-lock.json");
+    fs.writeFileSync(lockPath, JSON.stringify({ packages: { "": {}, "node_modules/new-gpl": { version: "1.0.0", license: "GPL-3.0-only" } } }));
+    const failed = spawnSync(process.execPath, [script, "--no-cargo"], { encoding: "utf8" });
+    assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+    assert.match(failed.stderr, /Dependency license check failed:/);
+    assert.match(failed.stderr, /new-gpl@1\.0\.0 has rejected license 'GPL-3\.0-only'/);
+
+    fs.writeFileSync(lockPath, JSON.stringify({ packages: { "": {}, "node_modules/new-mit": { version: "1.0.0", license: "MIT" } } }));
+    const passed = spawnSync(process.execPath, [script, "--no-cargo"], { encoding: "utf8" });
+    assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+    assert.match(passed.stdout, /Dependency license check passed \(/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

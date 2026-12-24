@@ -180,6 +180,19 @@ test("HWP changes trigger hwp_changed, webkit_changed, and HWP node tests", () =
     assert.equal(depPlan.hwpChanged, true, `${depManifest} must trigger HWP verification`);
   }
 
+  for (const depManifest of ["docs-site/package.json", "docs-site/package-lock.json"]) {
+    const depPlan = buildPushPlan({
+      changedPaths: [depManifest],
+      allTestNames: allTests,
+      weights,
+    });
+    assert.equal(depPlan.docsOnly, false, `${depManifest} is a license gate input, not docs-only`);
+    assert.equal(depPlan.rustChanged, true, `${depManifest} must trigger rust-clippy license verification`);
+    assert.equal(depPlan.webkitChanged, false, `${depManifest} must not enable webkit jobs`);
+    assert.equal(depPlan.hwpChanged, false, `${depManifest} must not enable HWP jobs`);
+    assert.ok(depPlan.selectedTests.includes("test-verify-licenses.mjs"));
+  }
+
   for (const hwpTrigger of [
     "crates/consorsoffice-app/ui/copilot-perform-hwp.js",
     "scripts/webkit-dom/run.mjs",

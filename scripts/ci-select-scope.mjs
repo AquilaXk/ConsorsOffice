@@ -265,6 +265,13 @@ export function classifyChangedPaths(changedPaths) {
   let allDocs = true;
 
   for (const p of cleaned) {
+    // docs-site dependency manifests feed the repository license verifier; they are not docs-only.
+    if (p === "docs-site/package.json" || p === "docs-site/package-lock.json") {
+      allDocs = false;
+      rustChanged = true;
+      domains.add("guards");
+      continue;
+    }
     if (isDocPath(p)) {
       if (p.startsWith("docs-site/") || p.startsWith("docs/media-src/")) {
         extraTests.add("test-site-media.mjs");

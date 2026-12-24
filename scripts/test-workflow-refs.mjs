@@ -878,6 +878,7 @@ test("cross-platform Rust jobs cover Linux and Windows check, test and Clippy on
   const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
   const pushRust = ci.slice(ci.indexOf("\n  rust-clippy:\n"));
   assert.match(pushRust, /^\s{4}runs-on:\s*ubuntu-latest\s*$/m);
+  assert.match(pushRust, /node scripts\/verify-licenses\.mjs/, "push gate runs the dependency license verifier");
   assert.match(pushRust, clippyEngine, "push gate stays a lightweight Linux Clippy job");
 });
 

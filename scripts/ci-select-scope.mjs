@@ -76,6 +76,7 @@ export const GUARD_TESTS = [
   "test-rust-toolchain-pin.mjs",
   "test-shard-node-tests.mjs",
   "test-sort-comparator-rule.mjs",
+  "test-static-analysis-config-contract.mjs",
   "test-verify-licenses.mjs",
   "test-verify-linux-bundles.mjs",
   "test-verify-linux-pkg-install.mjs",

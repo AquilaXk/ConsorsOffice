@@ -727,7 +727,7 @@ test("every Linux binary and package job pins Ubuntu 22.04 and hard-gates the GL
     [".github/workflows/ci-full.yml:hwp-bundle", "target/debug/consorsoffice-app"],
     [".github/workflows/ci-full.yml:verify-linux", "target/release/ConsorsOffice"],
     [".github/workflows/release.yml:build-linux-release", "target/release/ConsorsOffice"],
-    [".github/workflows/linux-gui-smoke.yml:linux-gui-smoke", "target/debug/ConsorsOffice"],
+    [".github/workflows/linux-gui-smoke.yml:linux-gui-smoke", "target/release/ConsorsOffice"],
     [".github/workflows/size-probe.yml:probe-linux", "target/release/ConsorsOffice"],
     [".github/workflows/rhwp-upstream-check.yml:probe-and-build", "target/debug/consorsoffice-app"],
     [".github/workflows/release-artifact-smoke.yml:linux-artifact-smoke", "/usr/bin/ConsorsOffice"],

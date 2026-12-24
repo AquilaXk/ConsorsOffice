@@ -260,18 +260,18 @@ test("ci-full verify-linux hard-gates the clean-container install and keeps fail
   assert.match(job, /name:\s*consorsoffice-linux-appimage-smoke-logs/, "the existing AppImage failure logs stay");
 });
 
-test("the push gate stays unchanged and PD-691 records the decision and unverified hosted run", () => {
+test("the push gate stays unchanged and PD-697 records the decision and unverified hosted run", () => {
   const ci = read(".github/workflows/ci.yml");
   assert.doesNotMatch(ci, /verify-linux-pkg-install|linux-pkg-install/, "the heavy container gate is not added to the push gate");
   const policy = read("docs/policy-decisions.md");
-  assert.equal([...policy.matchAll(/^## PD-691:/gm)].length, 1, "PD-691 exists once");
-  const start = policy.indexOf("## PD-691:");
+  assert.equal([...policy.matchAll(/^## PD-697:/gm)].length, 1, "PD-697 exists once");
+  const start = policy.indexOf("## PD-697:");
   const rest = policy.slice(start + 1);
   const next = rest.search(/\n## /);
   const section = next < 0 ? policy.slice(start) : policy.slice(start, start + 1 + next);
   assert.match(section, /\*\*Status\*\* Implemented/);
   for (const token of [
-    "PD-691",
+    "PD-697",
     "ubuntu:22.04",
     "fedora:44",
     "verify-linux-pkg-install.mjs",
@@ -281,7 +281,7 @@ test("the push gate stays unchanged and PD-691 records the decision and unverifi
     "미확인",
     "**Revisit when**",
   ]) {
-    assert.ok(section.includes(token), `PD-691 records ${token}`);
+    assert.ok(section.includes(token), `PD-697 records ${token}`);
   }
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
   assert.ok(Number.isInteger(weights["test-verify-linux-pkg-install.mjs"]) && weights["test-verify-linux-pkg-install.mjs"] >= 1);

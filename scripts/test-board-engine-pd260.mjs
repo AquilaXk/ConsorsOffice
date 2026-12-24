@@ -455,3 +455,88 @@ test("PD-260: 동일 셀·동일 포트(startCell === goalCell, fromPort === toP
     }
   }
 });
+
+test("PD-726: 드래그 mousemove는 이동 노드 연결·교차 커넥터만 재라우팅하고 SVG 참조를 캐시한다", async () => {
+  const { document, host, pane, studio } = await openBoardHarness();
+  studio.addNode({ id: "a", kind: "shape", x: 40, y: 300, w: 100, h: 60, text: "A" });
+  studio.addNode({ id: "b", kind: "shape", x: 520, y: 300, w: 100, h: 60, text: "B" });
+  studio.addNode({ id: "move", kind: "shape", x: 260, y: 40, w: 80, h: 60, text: "이동" });
+  studio.addNode({ id: "farA", kind: "shape", x: 40, y: 720, w: 100, h: 60, text: "먼 곳 A" });
+  studio.addNode({ id: "farB", kind: "shape", x: 520, y: 720, w: 100, h: 60, text: "먼 곳 B" });
+
+  const cCross = studio.addConnector({ fromId: "a", toId: "b", routing: "orthogonal", label: "가로" });
+  const cMovedOrtho = studio.addConnector({ fromId: "move", toId: "farA", routing: "orthogonal" });
+  const cMovedCurved = studio.addConnector({ fromId: "move", toId: "farB", routing: "curved" });
+  const cFar = studio.addConnector({ fromId: "farA", toId: "farB", routing: "orthogonal" });
+  assert.ok(cCross && cMovedOrtho && cMovedCurved && cFar);
+
+  const routeBefore = {
+    cross: studio.getConnectorRoute(cCross.id),
+    movedOrtho: studio.getConnectorRoute(cMovedOrtho.id),
+    movedCurved: studio.getConnectorRoute(cMovedCurved.id),
+    far: studio.getConnectorRoute(cFar.id),
+  };
+  const farPath = pane.querySelector(`#board-connector-layer .board-connector[data-connector-id="${cFar.id}"] path.board-connector-path`);
+  assert.ok(farPath);
+  const farPathD = farPath.getAttribute("d");
+
+  const router = host.__CONSORSOFFICE_BOARD_ROUTER__;
+  const origRouteConnector = router.routeConnector;
+  const routedIds = [];
+  router.routeConnector = function (...args) {
+    routedIds.push(args[0].id);
+    return origRouteConnector.apply(this, args);
+  };
+
+  const layer = pane.querySelector("#board-connector-layer");
+  let domLookups = 0;
+  const countLookups = (target, method) => {
+    const orig = target[method].bind(target);
+    target[method] = (...args) => { domLookups += 1; return orig(...args); };
+  };
+  for (const g of layer.querySelectorAll("g.board-connector")) {
+    countLookups(g, "querySelector");
+    countLookups(g, "querySelectorAll");
+  }
+  countLookups(layer, "querySelector");
+  countLookups(layer, "querySelectorAll");
+
+  const moveDom = pane.querySelector('.board-node[data-node-id="move"]');
+  moveDom.dispatchEvent({ type: "mousedown", button: 0, clientX: 300, clientY: 70, target: moveDom });
+  routedIds.length = 0;
+  domLookups = 0;
+  for (let i = 1; i <= 10; i += 1) document.dispatchEvent({ type: "mousemove", clientX: 300, clientY: 70 + i * 26 });
+  document.dispatchEvent({ type: "mouseup", clientX: 300, clientY: 330 });
+
+  const moved = studio.getState().nodes.find((n) => n.id === "move");
+  assert.equal(moved.y, 300, "drag moved node down onto the horizontal connector path");
+  assert.ok(routedIds.includes(cCross.id), "connector crossed by the moved node reroutes during drag");
+  assert.ok(routedIds.includes(cMovedOrtho.id), "orthogonal connector attached to the moved node reroutes during drag");
+  assert.ok(routedIds.includes(cMovedCurved.id), "curved connector attached to the moved node reroutes during drag");
+  assert.equal(routedIds.includes(cFar.id), false, "far connector unrelated to the moved node is not rerouted");
+  assert.equal(domLookups, 0, "drag reuses cached SVG element references without DOM lookups");
+
+  assert.equal(studio.getConnectorRoute(cFar.id), routeBefore.far, "unrelated connector keeps the same cached route object");
+  assert.equal(farPath.getAttribute("d"), farPathD, "unrelated connector path attribute is untouched");
+  assert.equal(pane.querySelector(`#board-connector-layer .board-connector[data-connector-id="${cFar.id}"] path.board-connector-path`), farPath);
+
+  const crossAfter = studio.getConnectorRoute(cCross.id);
+  assert.notEqual(crossAfter.pathD, routeBefore.cross.pathD, "crossing connector detours around the moved node");
+  assertOrthogonalAvoids(crossAfter.points, [moved]);
+  assert.notEqual(studio.getConnectorRoute(cMovedOrtho.id).pathD, routeBefore.movedOrtho.pathD, "attached orthogonal connector follows the moved node");
+  assert.notEqual(studio.getConnectorRoute(cMovedCurved.id).pathD, routeBefore.movedCurved.pathD, "attached curved connector follows the moved node");
+
+  // Label element refs stay attached across removal and re-addition through a full render.
+  const withLabel = studio.getState();
+  withLabel.connectors.find((c) => c.id === cCross.id).label = "";
+  studio.replaceState(withLabel);
+  const crossG = pane.querySelector(`#board-connector-layer .board-connector[data-connector-id="${cCross.id}"]`);
+  assert.ok(crossG);
+  assert.equal(crossG.querySelector("text.board-connector-label"), null, "label elements removed");
+  const relabel = studio.getState();
+  relabel.connectors.find((c) => c.id === cCross.id).label = "복원";
+  studio.replaceState(relabel);
+  const labelText = pane.querySelector(`#board-connector-layer .board-connector[data-connector-id="${cCross.id}"] text.board-connector-label`);
+  assert.ok(labelText, "label text element re-attached to the connector group");
+  assert.equal(labelText.textContent, "복원");
+});

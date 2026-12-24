@@ -16,7 +16,7 @@
   display: inline-flex;
   align-items: stretch;
   min-width: 0;
-  height: 22px;
+  height: var(--control-height-sm);
   vertical-align: middle;
   font-size: var(--font-size-base);
   color: var(--color-text);
@@ -37,12 +37,12 @@
   appearance: none;
   -webkit-appearance: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 10px;
-  column-gap: 5px;
+  grid-template-columns: minmax(0, 1fr) var(--chevron-slot);
+  column-gap: var(--picker-text-gap);
   align-items: center;
   width: 100%;
   height: 100%;
-  padding: 0 7px 0 6px;
+  padding: 0 var(--picker-padding-end) 0 var(--control-padding-x);
   border: 1px solid var(--color-border-input);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
@@ -106,8 +106,8 @@
   content: "";
   display: inline-block;
   flex: none;
-  width: 10px;
-  height: 10px;
+  width: var(--chevron-glyph-sm);
+  height: var(--chevron-glyph-sm);
   background-color: currentColor;
   -webkit-mask: var(--chevron-down-mask) center / contain no-repeat;
   mask: var(--chevron-down-mask) center / contain no-repeat;
@@ -216,12 +216,12 @@
 }
 
 .dialog-wrap .custom-select {
-  height: 22px;
+  height: var(--control-height-sm);
   font-size: var(--font-size-sm);
 }
 
 .dialog-wrap .custom-select-trigger {
-  padding-left: 6px;
+  padding-left: var(--control-padding-x);
   font-size: var(--font-size-sm);
 }
 

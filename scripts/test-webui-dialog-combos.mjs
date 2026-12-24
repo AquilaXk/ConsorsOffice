@@ -12,19 +12,25 @@ const MIN_TEXT_GAP_PX = 4;
 const shellCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url)));
 const toolbarCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/toolbar.css", import.meta.url)));
 const tokensCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/tokens.css", import.meta.url)));
+const tokenPx = (name) => {
+  // nosemgrep: detect-non-literal-regexp name은 시험이 넘기는 CSS 변수 이름 리터럴이다
+  const match = new RegExp(`${name}:\\s*([\\d.]+)px`).exec(tokensCss);
+  return match ? Number.parseFloat(match[1]) : Number.NaN;
+};
 const px = (body, property) => {
   const declaration = body.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${property}:`));
-  return declaration?.slice(property.length + 1).trim().split(/\s+/).map((v) => Number.parseFloat(v));
+  const value = declaration?.slice(property.length + 1).trim();
+  return value?.replace(/var\((--[a-z0-9-]+)\)/g, (_, name) => String(tokenPx(name))).split(/\s+/).map((v) => Number.parseFloat(v));
 };
 
 test("one rule gives every dialog combo box its text gap, and no dialog repeats it", () => {
-  // PD-378, PD-477: the compact picker's text start (9px), chevron cell (10px) and the 5px between them are tokens, set once in toolbar.css.
+  // PD-378, PD-477: the compact picker's text start (9px), chevron cell (16px) and the 5px between them are tokens, set once in toolbar.css.
   const trigger = ruleWithSelector(toolbarCss, ".custom-select-trigger");
   assert.ok(trigger, "the common rule exists");
   const declared = (property) => trigger.body.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${property}:`))?.slice(property.length + 1).trim();
   assert.equal(declared("padding"), "0 var(--picker-padding-end) 0 var(--control-padding-x)", "the text starts a control padding inside the frame");
   assert.equal(declared("column-gap"), "var(--picker-text-gap)");
-  assert.equal(declared("grid-template-columns"), "minmax(0, 1fr) var(--chevron-size)", "the chevron cell is the icon size, with no divider");
+  assert.equal(declared("grid-template-columns"), "minmax(0, 1fr) var(--chevron-slot)", "the chevron cell is the 16px slot, with no divider");
   // nosemgrep: detect-non-literal-regexp name은 시험이 넘기는 CSS 변수 이름 리터럴이다
   const token = (name) => Number.parseFloat(new RegExp(`${name}:\\s*([\\d.]+)px`).exec(tokensCss)[1]);
   assert.ok(token("--picker-text-gap") >= MIN_TEXT_GAP_PX, "at least 4px between the text and the chevron");
@@ -60,6 +66,6 @@ test("hwp-studio overlay dialog combo boxes keep the shared text gap and sizer w
   const gap = px(triggerBody, "column-gap");
   assert.ok(gap && gap[0] >= MIN_TEXT_GAP_PX, "hwp-studio text-to-chevron gap >= 4px");
   assert.ok(px(sizerBody, "padding-right")[0] >= MIN_TEXT_GAP_PX, "hwp-studio sizer right gap >= 4px");
-  assert.match(triggerBody, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+10px/, "the chevron cell is the shared 10px icon cell");
+  assert.match(triggerBody, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+var\(--chevron-slot\)/, "the chevron cell is the shared 16px slot");
   assert.ok(studioTs.includes("custom-select-sizer"), "hwp-studio custom-select builds hidden sizer");
 });

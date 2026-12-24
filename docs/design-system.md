@@ -56,7 +56,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | `.dialog-row` `.dialog-stack` | 한 줄(라벨과 컨트롤), 세로 쌓기 | 간격 `--dialog-gap`, 줄 아래 `--dialog-row-gap`, 세로 가운데 맞춤 | dialogs.css 110-119 | 열 간격 8px, 줄 간격 12px | PD-098, PD-378 |
 | `.dialog-label` | 라벨 | 글자 `--font-size-sm`, 최소 폭 `--dialog-label-min-width`, 찾기류 열은 `--dialog-label-width`, 오른쪽 맞춤, 칸 위 라벨은 글자 위 `--label-top-to-text`·아래 `--label-bottom-to-text` | dialogs.css 121-126, find-dialog.css 36-38 | 글자 12px, 위 4px, 아래 5px | PD-098, PD-378 |
 | `.dialog-input` `.dialog-text-input` | 숫자·글 입력 | 높이 `--control-height-sm`, 글자 `--control-font-size`, 좌우 안쪽 `--control-padding-x`, 테두리 `--control-border-width`, 모서리 `--control-radius` | dialogs.css 128-146·634-646, find-dialog.css 42-47 | 높이 24px, 글자 12px, 글자 시작 9px, 테두리 1px, 모서리 2px | PD-098, PD-378 |
-| `.dialog-select` `.sb-combo` `.native-select-hidden` `.custom-select` `.custom-select-trigger` `.custom-select-value` `.custom-select-arrow` `.custom-select-sizer` `.custom-select-menu` `.custom-select-option` `.custom-select-group` | 콤보(`ui/custom-select.js`가 `<select class="dialog-select">`를 `.custom-select`로 바꾸고 원래 요소는 `.native-select-hidden`) | 높이 `--control-height-sm`, 글자 `--control-font-size`, 글자 시작 `--control-padding-x`, 쉐브론 칸 `--chevron-size`와 끝 안쪽 `--picker-padding-end`, 글자와 쉐브론 `--picker-text-gap`, 화살표 칸의 구분선은 없고 쉐브론만 | dialogs.css 154-169 | 높이 24px, 글자 12px, 글자 시작 9px, 쉐브론 10px, 끝 7px, 글자와 쉐브론 5px | PD-098, PD-377, PD-378 |
+| `.dialog-select` `.sb-combo` `.native-select-hidden` `.custom-select` `.custom-select-trigger` `.custom-select-value` `.custom-select-arrow` `.custom-select-sizer` `.custom-select-menu` `.custom-select-option` `.custom-select-group` | 콤보(`ui/custom-select.js`가 `<select class="dialog-select">`를 `.custom-select`로 바꾸고 원래 요소는 `.native-select-hidden`) | 높이 `--control-height-sm`, 글자 `--control-font-size`, 글자 시작 `--control-padding-x`, 쉐브론 칸 `--chevron-slot`과 끝 안쪽 `--picker-padding-end`, 글자와 쉐브론 `--picker-text-gap`, 글리프 `--chevron-glyph-sm` 선형 chevron-down, 화살표 칸의 구분선은 없고 쉐브론만 | dialogs.css 154-169 | 높이 24px, 글자 12px, 글자 시작 9px, 쉐브론 칸 16px·글리프 12px, 끝 7px, 글자와 쉐브론 5px | PD-098, PD-377, PD-378 |
 | `.dialog-checkbox` `.dialog-radio-group` `.dialog-icon-radio-group` `.icon-radio-card` `.icon-radio-icon` `.icon-radio-input` `.icon-radio-text` | 체크·라디오(`input[type="checkbox"]`·`[type="radio"]`는 전부 `shell.css`의 한 규칙)와 아이콘 라디오 카드 | 글자 `--control-font-size`, 상자 `--checkbox-size`, 테두리 `--checkbox-border-width`, 모서리 `--checkbox-radius`, 글자와 상자 `--checkbox-label-gap`, 카드 간격 `--space-3`·안쪽 `--space-3` `--space-4`·글자 `--font-size-xs` | dialogs.css 176-193·572-584 | 상자 12px, 테두리 2px, 모서리 2px, 글자와 상자 9px | PD-098, PD-378, PD-383 |
 | `.dialog-unit` | 단위 표기 | 글자 `--font-size-xs` | dialogs.css 171-174 | 글자 11px | PD-098, PD-378 |
 | `.dialog-swatch` `.dialog-swatch-chip` `.dialog-color-host` `.sb-color-host` `.eo-color-input` `.eo-color-palette` `.sb-hl-palette` `.sb-hl-palette-row` `.sb-hl-palette-actions` `.sb-hl-swatch` | 색 선택(`ui/color-picker.js`) | 높이 `--control-height-sm`, 콤보와 같은 안쪽 | toolbar.css 팔레트 | 콤보와 같음 | PD-098, PD-378 |
@@ -65,7 +65,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | `.dialog-tabs` `.dialog-tab` `.dialog-tab-panel` | 탭 | 높이 `--dialog-tab-height`, 좌우 안쪽 `--dialog-tab-padding-x`, 글자 `--control-font-size` | dialogs.css 530-570 | 촘촘한 탭: 높이 24px, 시작 12px, 글자 12px | PD-098, PD-378 |
 | `.dialog-list` | 목록 상자 | 글자 `--font-size-sm`, 행 안쪽 `--list-row-padding-y` `--list-row-padding-x` | style-dialog.css 30-50 | 글자 12px | PD-098, PD-378 |
 | `.dialog-grid` `.dialog-grid-wide` `.dialog-field` `.dialog-swatch-text` | 라벨·칸·라벨·칸·단위 열 격자와 칸이 셀을 채우는 폭, 색 단추의 이름 | 간격 `--dialog-row-gap` `--dialog-gap`, 글자 `--font-size-sm`, 미리 보기 `--dialog-preview-height` | char-shape-dialog.css 4-31 | 줄 간격 12px, 열 간격 8px | PD-376, PD-378 |
-| `.eo-stepper` `.eo-stepper-input` `.eo-stepper-buttons` `.eo-stepper-button` `.eo-chevron` `.eo-chevron-up` | 숫자 칸(`ui/number-stepper.js` 자체 구현이 모든 `input[type="number"]`를 `.eo-stepper`로 감싸고, 칸의 클래스는 상자가 이어받는다)과 드롭다운·스텝퍼의 자체 선형 쉐브론 | 칸 높이는 칸 그대로(`--control-height-sm`), 단추 셀 폭 `--stepper-width`, 단추 쉐브론 `--stepper-chevron-size`, 글자 안쪽 `--control-padding-x`, CSS Grid 2단 쌓임 단추 열: 바탕 `--stepper-fill-bg`(호버 `--stepper-fill-bg-hover`, 비활성 `--stepper-fill-bg-disabled`), 테두리 `--stepper-fill-border-width`(칸 테두리 색 상속), 셀 왼쪽 줄 하나, 두 칸 사이 줄 하나, 칸 사이 간격 0 | 자체 CSS Grid 스텝퍼(`shell.css`, `toolbar.css`)·자체 `number-stepper.js`·자체 쉐브론 마스크 | 높이 24px, 단추 셀 20px, 쉐브론 6px, 글자 시작 9px, 테두리 1px | PD-377, PD-378, PD-475, PD-477 |
+| `.eo-stepper` `.eo-stepper-input` `.eo-stepper-buttons` `.eo-stepper-button` `.eo-chevron` `.eo-chevron-up` | 숫자 칸(`ui/number-stepper.js` 자체 구현이 모든 `input[type="number"]`를 `.eo-stepper`로 감싸고, 칸의 클래스는 상자가 이어받는다)과 드롭다운·스텝퍼의 자체 선형 쉐브론 | 칸 높이는 칸 그대로(`--control-height-sm`), 단추 셀 폭 `--stepper-width`, 단추 쉐브론 `--chevron-glyph-sm` 선형 chevron-up/down, 글자 안쪽 `--control-padding-x`, 숫자 오른쪽 정렬 `tabular-nums`, CSS Grid 2단 쌓임 단추 열: 바탕 `--stepper-fill-bg`(호버 `--stepper-fill-bg-hover`, 비활성 `--stepper-fill-bg-disabled`), 테두리 `--stepper-fill-border-width`(칸 테두리 색 상속), 셀 왼쪽 줄 하나, 두 칸 사이 줄 하나, 칸 사이 간격 0 | 자체 CSS Grid 스텝퍼(`shell.css`, `toolbar.css`)·자체 `number-stepper.js`·자체 쉐브론 마스크 | 높이 24px, 단추 셀 20px, 쉐브론 12px, 글자 시작 9px, 테두리 1px | PD-377, PD-378, PD-475, PD-477 |
 | `.slide-wa-grid` `.sheet-table-swatch` | WordArt 스타일 격자(5열)와 표 스타일 5x5 견본 미리 보기 | 간격 `--space-3`, 칸 안쪽 `--space-2` (표 스타일 견본은 그림 크기로 `DRAWN_SIZES` 예외) | 없음(참조 앱에 같은 갤러리 없음) | 해당 없음 | PD-383, PD-389, PD-408, PD-411 |
 | `.slide-select-row` `.slide-select-name` `.slide-select-eye` | 선택 창의 개체 줄(눈 단추와 이름) | 간격 `--space-3`, 눈 단추 안쪽 `--space-1`, 글자는 `.dialog-list`의 `--font-size-sm` | 없음(참조 앱의 선택 창은 옆 창) | 해당 없음 | PD-445 |
 | `.cp-input-wrap` `.cmd-input` `.cp-input` `.cp-list` | 명령 팔레트 오버레이 입력 칸과 명령 목록 | 높이 `--control-height-sm`, 글자 `--font-size-sm`, 입력 래퍼 안쪽 `--space-5` `--space-6` | 명령 팔레트(참조 앱 셸 오버레이) | 높이 24px, 글자 12px | PD-098, PD-378, PD-383 |
@@ -98,11 +98,13 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | 글자 시작(왼쪽 안쪽) | `--control-padding-x` | 9px | 10px - 테두리 1px | 9px |
 | 칸 테두리 두께 | `--control-border-width` | 1px | 단일 1px 프레임 | 1px |
 | 칸 모서리 | `--control-radius` | 2px | 앱 크롬 직각 모서리 | 2px |
-| 쉐브론 그림 크기 | `--chevron-size` | 10px | 콤보 드롭다운 화살표 | 10px |
+| 컨트롤 높이 단계 | `--control-height-md` `--control-height-lg` | 28px / 32px | sm 24px 위 중·대형 컨트롤 높이 | 28px / 32px |
+| 쉐브론 글리프 크기 | `--chevron-glyph-sm` `--chevron-glyph-md` | 12px / 16px | 24 viewBox 선형 쉐브론, 24px 컨트롤은 sm | 12px / 16px |
+| 쉐브론 칸 폭 | `--chevron-slot` | 16px | 콤보 오른쪽 쉐브론 열 | 16px |
 | 콤보 끝 안쪽(쉐브론 오른쪽) | `--picker-padding-end` | 7px | 오른쪽 프레임 여백 | 7px |
 | 콤보 글자와 쉐브론 사이 | `--picker-text-gap` | 5px | 글자·아이콘 최소 간격 | 5px |
 | 스텝퍼 단추 셀 폭 | `--stepper-width` | 20px | CSS Grid 오른쪽 단추 트랙 폭 | 20px |
-| 스텝퍼 쉐브론 | `--stepper-chevron-size` | 6px | 반높이 단추 중앙 쉐브론 | 6px |
+| 스텝퍼 쉐브론 | `--chevron-glyph-sm` | 12px | 반높이 단추 중앙 선형 쉐브론 | 12px |
 | 스텝퍼 채움 테두리 | `--stepper-fill-border-width` | 1px | 열 왼쪽선 및 상하 구분선 | 1px |
 | 스텝퍼 채움 바탕 | `--stepper-fill-bg` `--stepper-fill-bg-hover` `--stepper-fill-bg-disabled` | `--ui-surface-muted` / `--ui-hover` / `--ui-surface-muted` | 기본 #e8e8e8 / 호버 #e0e0e0 / 비활성 #e8e8e8 | rgb(232) / rgb(224) / rgb(232) |
 | 스텝퍼 칸 간격·구분선 | (CSS Grid 트랙 간격 0) | 0px, 1px 구분선 | 위 단추 하단 테두리 없음, 아래 단추 상단 1px 테두리(`border-color: inherit`) | 칸 사이 0, 왼쪽·가운데 1px |
@@ -171,6 +173,17 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 - **모달 전수 매칭 24배치(PD-612)**: 시트 표 만들기(`#sheet-table-dialog`, 298×151·238px 입력·100px 단추), 이동 옵션(`#sheet-special-dialog`, 522×323·두 열 옵션·66px 단추), 사용자 지정 자동 필터(`#sheet-filter-dialog`, 420px·내용 폭 조건 콤보)는 `tokens.css`의 `--modal-tbl-*`·`--modal-sp-*`·`--modal-flt-*` 치수 토큰과 기존 부품 키트 클래스만 쓴다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
 
 - **모달 전수 매칭 15배치(PD-601)**: 문서의 단(`#doc-columns-dialog`, 478×412 내용), 문서 보호(`#office-password-dialog`, 380×208 내용), 열기 암호(`#office-open-password-dialog`, 380×120 내용)는 `tokens.css`의 `--modal-col-*`·`--modal-pwd-*`·`--modal-openpwd-*` 치수 토큰과 기존 부품 키트 클래스(아이콘 라디오 카드·스텝퍼·칸·단추)만 쓴다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
+
+
+## 4-8. 컨트롤 해부학 공통 규칙
+
+목록 펼침과 값 증감은 화면마다 따로 그리지 않고 이 공통 규칙 하나를 씁니다. 수치는 `tokens.css`와 `scripts/test-control-anatomy-core.mjs`가 검증합니다.
+
+- 글리프는 24 viewBox 선형 chevron 하나만 씁니다. 펼침은 path `M5.5 9L12 15.5L18.5 9`, 증감의 위·아래는 `M5.5 15L12 8.5L18.5 15`와 같은 아래 path이며 stroke 1.75, round cap/join입니다. 채운 삼각형 마스크를 쓰지 않습니다.
+- 크기 토큰은 글리프 sm 12px(`--chevron-glyph-sm`), md 16px(`--chevron-glyph-md`), 쉐브론 칸 16px(`--chevron-slot`), 컨트롤 높이 sm 24px(`--control-height-sm`)·md 28px(`--control-height-md`)·lg 32px(`--control-height-lg`)입니다.
+- 콤보 상자는 CSS Grid `minmax(0, 1fr) var(--chevron-slot)`, 세로 가운데 맞춤, 왼쪽 안쪽 `--control-padding-x` 9px, 오른쪽 안쪽 `--picker-padding-end` 7px, 글자와 쉐브론 사이 `--picker-text-gap` 5px이며 값은 왼쪽 정렬과 말줄임을 씁니다.
+- 숫자 칸 값은 오른쪽 정렬과 `tabular-nums`를 씁니다.
+- 스테퍼는 오른쪽 `--stepper-width` 20px 열에 두 단추를 쌓고, 글리프는 `--chevron-glyph-sm` 12px를 단추 가운데에 둡니다. 찌그러진 6×6 mask-size를 쓰지 않습니다.
 
 ## 5. 새 화면을 만들 때
 

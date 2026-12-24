@@ -797,13 +797,13 @@ test("the line-spacing combo hides its tiny arrow cell and keeps the value area 
   assert.match(block('#style-bar .custom-select[data-select-id="linespacing-select"] .custom-select-trigger'), /grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   assert.match(block('#style-bar .custom-select[data-select-id="linespacing-select"] .custom-select-arrow'), /display:\s*none/);
   assert.match(block("\n.custom-select-arrow {"), /display:\s*inline-flex/, "other combo boxes keep their arrow cell");
-  assert.match(block("\n.custom-select-arrow::before"), /width:\s*10px[\s\S]*height:\s*10px[\s\S]*var\(--chevron-down-mask\)/, "the combo arrow is the shared 10px chevron mask");
+  assert.match(block("\n.custom-select-arrow::before"), /width:\s*var\(--chevron-glyph-sm\)[\s\S]*height:\s*var\(--chevron-glyph-sm\)[\s\S]*var\(--chevron-down-mask\)/, "the combo arrow is the shared 12px linear chevron mask");
   const source = readText(path.join(REPO, "apps/hwp-studio/src/ui/custom-select.ts"));
   assert.equal(source.includes("arrow.textContent = '▾'"), false, "combo arrows are drawn, not typed as 8px glyphs");
   const overrides = readText(path.join(REPO, "apps/hwp-studio/src/eo-overrides.css"));
   assert.match(overrides, /#ruler-corner\s*\{[^}]*display:\s*flex[^}]*font-size:\s*10px/, "the HWP ruler corner shows its unit without clipping");
   assert.match(overrides, /\.sb-dd::before,[\s\S]*?var\(--chevron-down-mask\)/, "HWP dropdown glyphs use the shared chevron mask");
-  assert.match(overrides, /\.sb-arrow::before\s*\{[^}]*width:\s*6px[^}]*height:\s*6px/, "HWP stepper arrows use the 6px chevron mask");
+  assert.match(overrides, /\.sb-arrow::before\s*\{[^}]*width:\s*var\(--chevron-glyph-sm\)[^}]*height:\s*var\(--chevron-glyph-sm\)/, "HWP stepper arrows use the shared 12px chevron glyph");
 });
 
 test("the line-spacing value box and the stacked up/down arrow box have the same height", { skip: !fs.existsSync(path.join(REPO, "third_party/rhwp/rhwp-studio/src/styles/style-bar.css")) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {

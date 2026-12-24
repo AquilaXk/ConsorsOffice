@@ -17,10 +17,11 @@ async function openModule(module) {
   return harness;
 }
 
-test("리본 캐럿 CSS: 5x3·7x4 채움 삼각형 마스크와 아이콘/라벨 옆 분리 배치를 쓴다", () => {
+test("리본 캐럿 CSS: 공통 선형 쉐브론 마스크와 5x3·7x4 캐럿·아이콘/라벨 옆 분리 배치를 쓴다", () => {
   const toolbar = readUi("toolbar.css");
-  assert.match(toolbar, /viewBox='0 0 10 6'[^"]*M0 0H10L5 6Z/);
-  assert.match(toolbar, /center \/ 5px 3px no-repeat/);
+  assert.match(toolbar, /viewBox='0 0 24 24'[^"]*M5\.5 9L12 15\.5L18\.5 9/);
+  assert.match(toolbar, /center \/ contain no-repeat/);
+  assert.doesNotMatch(toolbar, /M0 0H10L5 6Z/);
   const shell = readUi("shell.css");
   const tokens = readUi("tokens.css");
   assert.match(tokens, /--ribbon-caret-small-width:\s*5px;/);

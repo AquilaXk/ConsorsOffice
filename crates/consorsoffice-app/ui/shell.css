@@ -859,7 +859,7 @@
 #doc-font-dialog .dialog-font-colors > .custom-select, #doc-font-dialog .dialog-font-colors > .dialog-color-host { justify-self: stretch; }
 .tool-dialog .dialog-font-colors .custom-select-trigger { width: 100%; box-sizing: border-box; }
 /* A color button has the combo box's cells: the chip and the name, then the chevron cell (`.custom-select-arrow`). */
-#doc-font-dialog .dialog-font-colors .dialog-swatch { display: grid; grid-template-columns: auto minmax(0, 1fr) var(--chevron-size); column-gap: var(--picker-text-gap); width: 100%; box-sizing: border-box; padding: 0 var(--picker-padding-end) 0 var(--control-padding-x); }
+#doc-font-dialog .dialog-font-colors .dialog-swatch { display: grid; grid-template-columns: auto minmax(0, 1fr) var(--chevron-slot); column-gap: var(--picker-text-gap); width: 100%; box-sizing: border-box; padding: 0 var(--picker-padding-end) 0 var(--control-padding-x); }
 /* The check boxes: two columns, `.cs-checkbox-label` margin-right 16px (`rhwp-studio/src/styles/char-shape-dialog.css` 127-137), rows `--dialog-row-gap` apart as `.dialog-row`. */
 #doc-font-dialog .dialog-effects { display: grid; grid-template-columns: 1fr 1fr; gap: var(--dialog-row-gap) var(--space-8); }
 /* The font dialog's footer: 기본값으로 설정 and 텍스트 효과 on the left, 확인 and 취소 on the right. */
@@ -2336,7 +2336,8 @@ table[data-eo-header-rows] thead { display: table-header-group; }
   outline: none;
   color: inherit;
   font: inherit;
-  text-align: inherit;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
   -webkit-appearance: textfield;
   appearance: textfield;
 }
@@ -2400,10 +2401,8 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 }
 .eo-stepper-button .eo-chevron,
 .sb-step-btn .eo-chevron {
-  inline-size: var(--stepper-chevron-size);
-  block-size: 100%;
-  -webkit-mask-size: var(--stepper-chevron-size) var(--stepper-chevron-size);
-  mask-size: var(--stepper-chevron-size) var(--stepper-chevron-size);
+  inline-size: var(--chevron-glyph-sm);
+  block-size: var(--chevron-glyph-sm);
 }
 .eo-stepper-button:hover:not(:disabled) { background: var(--stepper-fill-bg-hover); color: var(--color-text); }
 .eo-stepper-button:active:not(:disabled) { background: var(--stepper-fill-bg-hover); }

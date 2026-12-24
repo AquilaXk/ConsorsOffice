@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
@@ -190,16 +192,25 @@ test("a .pages file opened into a Pages window through a pending open renders wi
 test("the embedded asset tables serve every script and style index.html references in sorted order", () => {
   const html = readUi("index.html");
   const source = readAppSource("webui_assets.rs");
-  const tableNames = (constant) => {
-    const pattern = constant === "JS_ASSETS"
-      ? /const JS_ASSETS: &\[\(&str, &str, &str\)\] = ui_js_table!\[([\s\S]*?)\];/
-      : /const CSS_ASSETS: &\[\(&str, &str, &str\)\] = ui_css_table!\[([\s\S]*?)\];/;
-    const block = pattern.exec(source);
-    assert.ok(block, `${constant} table found`);
-    return [...block[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
-  };
-  const js = tableNames("JS_ASSETS");
-  const css = tableNames("CSS_ASSETS");
+  const builder = readAppSource("../build.rs");
+  assert.match(
+    source,
+    /include!\(concat!\(env!\("OUT_DIR"\), "\/webui_assets_tables\.rs"\)\);/,
+    "webui_assets.rs includes the generated tables"
+  );
+  assert.ok(builder.includes("files.sort();"), "build.rs sorts the generated asset tables");
+  const collect = (ext, dir = fileURLToPath(UI_DIR), base = dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      if (entry.isDirectory()) {
+        if (entry.name === "hwp-studio") return [];
+        return collect(ext, path.join(dir, entry.name), base);
+      }
+      return entry.name.endsWith(ext)
+        ? [path.relative(base, path.join(dir, entry.name)).replaceAll("\\", "/")]
+        : [];
+    });
+  const js = collect(".js");
+  const css = collect(".css");
   const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   for (const [label, names] of [["JS_ASSETS", js], ["CSS_ASSETS", css]]) {
     assert.deepEqual(names, [...names].sort(byName), `${label} stays sorted for binary search`);

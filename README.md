@@ -51,7 +51,7 @@
 - **BASE** — 표·관계·수식과 데이터시트·보드·일정 보기를 갖춘 관계형 데이터베이스 (`.eobase`)
 - **BOARD** — 도형·글·그림·차트·연결선을 놓는 무한 캔버스 (`.eoboard`)
 - **코파일럿** — 앱에 모델을 내장하지 않고, 등록한 AI 모델 서버에 연결하는 채팅 패널
-- **변환** — 20종 포맷 사이의 변환과 일괄 변환
+- **변환** — 20종 포맷과 Pages 사이의 변환과 일괄 변환
 - **데스크톱 통합** — Rust 엔진 위의 [Tauri](https://tauri.app) v2 셸이 파일 열기·저장·PDF 내보내기·인쇄·파일 연결을 맡습니다.
 
 포맷별 읽기·쓰기·보존 범위와 상한은 [docs/format-support.md](docs/format-support.md), 기능 명세는 [docs/product-spec.md](docs/product-spec.md)에 있습니다.

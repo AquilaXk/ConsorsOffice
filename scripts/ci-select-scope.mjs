@@ -40,6 +40,7 @@ function compareCodeUnits(a, b) {
 export const GUARD_TESTS = [
   "test-about-notice.mjs",
   "test-agent-docs-contract.mjs",
+  "test-assets-contract.mjs",
   "test-audit-windows-pe-imports.mjs",
   "test-cargo-audit-report.mjs",
   "test-cargo-cache-key.mjs",

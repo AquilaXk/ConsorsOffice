@@ -60,15 +60,19 @@
     return true;
   }
 
+  function cleanFieldLabel(raw) {
+    return String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim();
+  }
+
   function resolveFieldLabel(document, input) {
-    const explicit = input.getAttribute("aria-label");
+    const explicit = cleanFieldLabel(input.getAttribute("aria-label"));
     if (explicit) return explicit;
     if (input.id) {
       const label = document.querySelector(`label[for="${input.id}"]`);
-      const text = (label?.textContent || "").trim();
+      const text = cleanFieldLabel(label?.textContent);
       if (text) return text;
     }
-    return input.title || "";
+    return cleanFieldLabel(input.title);
   }
 
   function bindDisabledMirror(input, sync) {

@@ -43,7 +43,8 @@
     const list = document.getElementById(id);
     const selectedIndex = items.findIndex((item) => item.value === selected);
     list.setAttribute("tabindex", "0");
-    list.setAttribute("aria-activedescendant", selectedIndex >= 0 ? id + "-opt-" + selectedIndex : "");
+    if (selectedIndex >= 0 && items.length > 0) list.setAttribute("aria-activedescendant", id + "-opt-" + selectedIndex);
+    else list.removeAttribute("aria-activedescendant");
     list.replaceChildren(
       ...items.map((item, index) => {
         const li = document.createElement("li");

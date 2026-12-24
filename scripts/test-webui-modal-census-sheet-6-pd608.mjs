@@ -96,7 +96,7 @@ test("하이퍼링크 삽입 has the three reference tabs, labels, icons and 링
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "sheet-link-dialog-title").textContent, "하이퍼링크 삽입");
   assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((n) => n.textContent.trim()), ["기존 파일/웹 페이지", "현재 문서", "전자 메일"]);
-  assert.deepEqual([...dlg.querySelectorAll("label")].map((n) => n.textContent.trim()), [
+  assert.deepEqual([...dlg.querySelectorAll(".dialog-label")].map((n) => n.textContent.trim()), [
     "표시할 텍스트(T)", "웹 주소 및 파일 위치(E)",
     "표시할 텍스트(T)", "참조할 셀 입력(E)", "이 문서에서 위치 선택(C)",
     "표시할 텍스트(T)", "전자 메일 주소:",

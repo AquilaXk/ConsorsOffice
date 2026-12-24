@@ -111,6 +111,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       menu.id = "sheet-dv-dropdown-menu";
       menu.className = "cf-dropdown-menu";
       menu.setAttribute("role", "listbox");
+      menu.setAttribute("aria-label", "목록에서 선택");
       menu.hidden = true;
       menu.addEventListener("mousedown", (ev) => ev.preventDefault());
       menu.addEventListener("click", (ev) => {

@@ -96,14 +96,19 @@
   }
 
   // A picture block: bytes live in the image store, the node carries only the id, size and alt.
+  function cleanAlt(blockAlt) {
+    const clean = host.__CONSORSOFFICE_A11Y_CORE__?.cleanAltText || host.__CONSORSOFFICE_SAVE_PAYLOAD_TABLE__?.cleanAltText;
+    return clean ? clean(blockAlt) : String(blockAlt ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, 1024);
+  }
+
   function imageSpec(block) {
     const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
     const format = String(block.format || "");
     const base64 = String(block.base64 || "");
     if (!utils || !IMAGE_FORMATS.has(format) || !IMAGE_ID_RE.test(base64)) {
-      return elSpec("p", [textSpec(String(block.alt || "[그림]"))]);
+      return elSpec("p", [textSpec(String(cleanAlt(block.alt) || "[그림]"))]);
     }
-    const alt = String(block.alt ?? "");
+    const alt = cleanAlt(block.alt);
     const rawW = Number(block.widthEmu);
     const rawH = Number(block.heightEmu);
     const widthEmu = Number.isFinite(rawW) && rawW > 0 ? Math.trunc(rawW) : 0;
@@ -147,7 +152,7 @@
   const ALLOWED_EXT_IMG_WRAPS = new Set(["square", "topBottom", "behind", "front"]);
   function externalImageSpec(block) {
     const target = String(block.target || "").trim();
-    const alt = String(block.alt ?? "").trim();
+    const alt = cleanAlt(block.alt);
     const rawW = Number(block.widthEmu);
     const rawH = Number(block.heightEmu);
     const widthEmu = Number.isFinite(rawW) && rawW > 0 ? Math.trunc(rawW) : 0;

@@ -249,7 +249,7 @@
         input.type = "text";
         input.className = "dialog-text-input";
         input.setAttribute("aria-label", "아이콘 " + (i + 1) + " 기준 값");
-        label.htmlFor = kind.id;
+        label.setAttribute("for", kind.id);
         for (const [value, text] of VALUE_KINDS.filter(([v]) => v !== "min" && v !== "max")) {
           const opt = document.createElement("option");
           opt.value = value;

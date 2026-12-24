@@ -418,7 +418,10 @@
       card.dataset.imageId = img.id;
       card.tabIndex = 0;
       card.setAttribute("role", "region");
-      card.setAttribute("aria-label", img.alt || img.name || "그림");
+      const cardLabel = String(img.alt ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim()
+        || String(img.name ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim()
+        || "그림";
+      card.setAttribute("aria-label", cardLabel);
       const { gx, gy, w, h } = contentRectOf(img.anchor);
       const pos = screenPosOf(gx, gy);
       card.style.left = pos.left + "px";

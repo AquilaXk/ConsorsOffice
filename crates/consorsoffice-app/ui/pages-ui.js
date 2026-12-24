@@ -671,7 +671,10 @@
         doc.body.appendChild(menu);
       }
       menu.replaceChildren();
-      menu.setAttribute("aria-label", button.getAttribute("aria-label") || "");
+      const cleanMenuLabel = (raw) => String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim();
+      const menuLabel = cleanMenuLabel(button.getAttribute("aria-label")) || cleanMenuLabel(button.title) || cleanMenuLabel(button.textContent);
+      if (menuLabel) menu.setAttribute("aria-label", menuLabel);
+      else menu.removeAttribute("aria-label");
       for (const [label, cmd] of items) {
         const item = doc.createElement("button");
         item.type = "button";

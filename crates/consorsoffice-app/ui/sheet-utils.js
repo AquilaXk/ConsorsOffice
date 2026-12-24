@@ -9,6 +9,59 @@
   // Horizontal cell inset (2px left + 2px right + 1px gridline = 5px, ECMA-376-1 §18.3.1.81 baseColWidth, PD-528).
   const CELL_INSET_PX = 5;
   const SAFE_SERIALIZED_ATTRS = ["id", "class", "contenteditable", "href", "target", "rel", "colspan", "rowspan", "title", "role", "aria-label", "aria-hidden", "tabindex"];
+  const VALID_ROLES = new Set([
+    "alert", "alertdialog", "application", "article", "banner", "blockquote", "button", "caption", "cell", "checkbox", "code",
+    "columnheader", "combobox", "command", "comment", "complementary", "composite", "contentinfo", "definition", "deletion",
+    "dialog", "directory", "document", "emphasis", "feed", "figure", "form", "generic", "grid", "gridcell", "group", "heading",
+    "image", "img", "input", "insertion", "landmark", "link", "list", "listbox", "listitem", "log", "main", "mark", "marquee",
+    "math", "menu", "menubar", "menuitem", "menuitemcheckbox", "menuitemradio", "meter", "navigation", "none", "note", "option",
+    "paragraph", "presentation", "progressbar", "radio", "radiogroup", "range", "region", "roletype", "row", "rowgroup",
+    "rowheader", "scrollbar", "search", "searchbox", "section", "sectionhead", "select", "separator", "slider", "spinbutton",
+    "status", "strong", "structure", "subscript", "suggestion", "superscript", "switch", "tab", "table", "tablist", "tabpanel",
+    "term", "textbox", "time", "timer", "toolbar", "tooltip", "tree", "treegrid", "treeitem", "widget", "window",
+  ]);
+  const ARIA_ID_LIST_ATTRS = new Set(["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-activedescendant"]);
+  const ARIA_BOOLEAN_ATTRS = new Set(["aria-hidden", "aria-expanded", "aria-pressed", "aria-selected", "aria-checked", "aria-disabled", "aria-invalid", "aria-readonly", "aria-required", "aria-multiselectable", "aria-modal"]);
+  const MAX_RESTORED_LABEL_CHARS = 1024;
+
+  function cleanAccessibleText(raw, maxChars = MAX_RESTORED_LABEL_CHARS) {
+    const text = String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim();
+    return text.length > maxChars ? text.slice(0, maxChars).trim() : text;
+  }
+
+  // Accessibility attributes restored from a snapshot or undo history are cleaned: malformed roles, empty labels,
+  // non-boolean states and non-integer tab stops are dropped instead of copied into the live document.
+  function sanitizeAccessibleAttr(name, raw) {
+    const lower = String(name || "").toLowerCase();
+    const value = String(raw ?? "");
+    if (lower === "role") {
+      const roles = value.trim().split(/\s+/).filter((token) => VALID_ROLES.has(token));
+      return roles.length ? roles.join(" ") : null;
+    }
+    if (lower === "aria-label") {
+      const text = cleanAccessibleText(value);
+      return text || null;
+    }
+    if (ARIA_BOOLEAN_ATTRS.has(lower)) {
+      const text = value.trim();
+      return text === "true" || text === "false" ? text : null;
+    }
+    if (ARIA_ID_LIST_ATTRS.has(lower)) {
+      const ids = value.trim().split(/\s+/).filter((token) => /^[A-Za-z_][\w:.-]*$/.test(token));
+      return ids.length ? [...new Set(ids)].join(" ") : null;
+    }
+    if (lower === "tabindex") {
+      const text = value.trim();
+      if (!/^-?\d+$/.test(text)) return null;
+      const n = Number(text);
+      return Number.isSafeInteger(n) && n >= -32768 && n <= 32768 ? String(n) : null;
+    }
+    if (lower === "contenteditable") {
+      const text = value.trim().toLowerCase();
+      return text === "" || text === "true" || text === "false" || text === "plaintext-only" ? text : null;
+    }
+    return value;
+  }
 
   function asciiUpperJs(str) {
     const s = String(str ?? "");
@@ -141,7 +194,10 @@
     SAFE_SERIALIZED_ATTRS.forEach((name) => {
       if (typeof node.getAttribute === "function") {
         const val = node.getAttribute(name);
-        if (val !== null && val !== undefined) attrs[name] = String(val);
+        if (val !== null && val !== undefined) {
+          const clean = sanitizeAccessibleAttr(name, val);
+          if (clean !== null) attrs[name] = clean;
+        }
       } else if (name === "id" && node.id) {
         attrs.id = String(node.id);
       } else if (name === "class" && node.className) {
@@ -218,12 +274,16 @@
       if (lower === "style" || lower.startsWith("on")) return;
       if (lower === "hidden") {
         el.hidden = true;
-      } else if (typeof el.setAttribute === "function") {
-        el.setAttribute(name, String(attrs[name]));
+        return;
+      }
+      const value = sanitizeAccessibleAttr(lower, attrs[name]);
+      if (value === null) return;
+      if (typeof el.setAttribute === "function") {
+        el.setAttribute(lower, value);
       } else if (lower === "id") {
-        el.id = String(attrs[name]);
+        el.id = value;
       } else if (lower === "class") {
-        el.className = String(attrs[name]);
+        el.className = value;
       }
     });
     if (typeof spec.colSpan === "number" && spec.colSpan > 1) {
@@ -385,7 +445,7 @@
   function hydrateDocImage(el, data) {
     const url = docImageUrl(data.eoImageId);
     if (url) el.setAttribute("src", url);
-    el.setAttribute("alt", String(data.eoImageAlt ?? ""));
+    el.setAttribute("alt", String(data.eoImageAlt ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, MAX_RESTORED_LABEL_CHARS));
   }
 
   function restoreDomChildren(container, specs, doc) {

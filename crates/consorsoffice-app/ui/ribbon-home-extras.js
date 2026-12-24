@@ -568,6 +568,7 @@
         const menu = el("div", "menu-dropdown eo-home-add-slide-menu");
         menu.hidden = true;
         menu.setAttribute("role", "menu");
+        menu.setAttribute("aria-label", arrow.getAttribute("aria-label"));
         const addSlidePopup = wireFixedMenu(arrow, menu);
         const layouts = [["titleSlide", "제목 슬라이드"], ["titleAndContent", "제목 및 내용"], ["sectionHeader", "구역 머리글"], ["twoColumn", "콘텐츠 2개"], ["comparison", "비교"], ["titleOnly", "제목만"], ["blank", "빈 화면"], ["contentWithCaption", "캡션 있는 콘텐츠"], ["pictureWithCaption", "캡션 있는 그림"]];
         for (const [value, text] of layouts) {
@@ -632,6 +633,7 @@
       const anchorMenu = el("div", "menu-dropdown eo-home-inline-menu");
       anchorMenu.hidden = true;
       anchorMenu.setAttribute("role", "menu");
+      anchorMenu.setAttribute("aria-label", "텍스트 맞춤");
       const anchorPopup = wireFixedMenu(anchorBtn, anchorMenu);
       for (const [value, text] of [["top", "위쪽"], ["middle", "가운데"], ["bottom", "아래쪽"]]) {
         const item = el("button", "md-item");
@@ -659,6 +661,7 @@
       const dirMenu = el("div", "menu-dropdown eo-home-inline-menu");
       dirMenu.hidden = true;
       dirMenu.setAttribute("role", "menu");
+      dirMenu.setAttribute("aria-label", "텍스트 방향");
       const dirPopup = wireFixedMenu(dirBtn, dirMenu);
       for (const [value, text] of [["horz", "가로"], ["rotate90", "세로"], ["stacked", "세로 쌓기"]]) {
         const item = el("button", "md-item");
@@ -762,6 +765,7 @@
       galleryMenu.id = "eo-shape-gallery-menu";
       galleryMenu.hidden = true;
       galleryMenu.setAttribute("role", "menu");
+      galleryMenu.setAttribute("aria-label", all.getAttribute("aria-label"));
       const galleryPopup = wireFixedMenu(all, galleryMenu, true);
       for (const [shape, label, icon] of SLIDE_SHAPES) {
         const item = el("button", "eo-shape-menu-item");

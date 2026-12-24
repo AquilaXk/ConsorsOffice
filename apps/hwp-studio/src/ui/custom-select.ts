@@ -78,12 +78,21 @@ function enhanceCustomSelect(select: HTMLSelectElement): void {
   root.dataset.selectId = select.id || '';
   root.tabIndex = -1;
 
+  const cleanLabel = (raw: string | null | undefined): string => String(raw ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const resolveLabel = (): string => cleanLabel(select.getAttribute('aria-label'))
+    || cleanLabel(select.labels?.[0]?.textContent)
+    || cleanLabel(select.title);
   const trigger = document.createElement('button');
   trigger.type = 'button';
   trigger.className = 'custom-select-trigger';
   trigger.setAttribute('aria-haspopup', 'listbox');
   trigger.setAttribute('aria-expanded', 'false');
-  const label = select.getAttribute('aria-label') ?? select.labels?.[0]?.textContent?.trim() ?? select.title;
+  const label = resolveLabel();
+  if (label) trigger.setAttribute('aria-label', label);
+  else trigger.removeAttribute('aria-label');
 
   const value = document.createElement('span');
   value.className = 'custom-select-value';
@@ -99,6 +108,8 @@ function enhanceCustomSelect(select: HTMLSelectElement): void {
   const menu = document.createElement('div');
   menu.className = 'custom-select-menu';
   menu.setAttribute('role', 'listbox');
+  if (label) menu.setAttribute('aria-label', label);
+  else menu.removeAttribute('aria-label');
 
   trigger.append(value, sizer, arrow);
   select.before(root);
@@ -161,7 +172,12 @@ function enhanceCustomSelect(select: HTMLSelectElement): void {
     const selected = select.selectedOptions[0] ?? select.options[select.selectedIndex];
     value.textContent = selected?.textContent?.trim() || '';
     value.title = value.textContent;
-    if (label) trigger.setAttribute('aria-label', `${label}: ${value.textContent}`);
+    const currentLabel = resolveLabel();
+    const nextLabel = currentLabel ? `${currentLabel}: ${value.textContent}` : '';
+    if (nextLabel) trigger.setAttribute('aria-label', nextLabel);
+    else trigger.removeAttribute('aria-label');
+    if (currentLabel) menu.setAttribute('aria-label', currentLabel);
+    else menu.removeAttribute('aria-label');
 
     const nextRow = optionRows.get(select.value) ?? null;
     if (selectedRow && selectedRow !== nextRow) setRowSelected(selectedRow, false);
@@ -208,7 +224,7 @@ function enhanceCustomSelect(select: HTMLSelectElement): void {
     rebuildMenu();
     sync();
   });
-  observer.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'label'] });
+  observer.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'label', 'aria-label', 'title'] });
 
   select.addEventListener('change', sync);
   rebuildMenu();

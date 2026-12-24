@@ -176,3 +176,197 @@ test("the start screen blocks the web view's right-click menu", async () => {
   const home = document.getElementById("home-screen");
   assert.equal(!home.dispatchEvent({ type: "contextmenu", target: home }), true);
 });
+
+test("dialog labels, aria references and menu names have no orphans or dead targets", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-a11y-contract" });
+  await flushAsyncTurns(10);
+  const { document, host } = h;
+  host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateAll?.(document);
+
+  for (const label of document.querySelectorAll("label[for]")) {
+    const target = document.getElementById(label.getAttribute("for"));
+    assert.ok(target, `label for ${label.getAttribute("for")} resolves`);
+    assert.ok(/^(INPUT|SELECT|TEXTAREA|OUTPUT|METER|PROGRESS)$/.test(target.tagName), `${label.getAttribute("for")} is labelable`);
+  }
+  for (const label of document.querySelectorAll("label")) {
+    if (label.hasAttribute("for")) continue;
+    assert.ok(label.querySelector("input, select, textarea"), `label "${label.textContent.trim()}" contains a control`);
+  }
+  for (const attr of ["aria-labelledby", "aria-controls", "aria-describedby", "aria-owns", "aria-activedescendant"]) {
+    for (const el of document.querySelectorAll(`[${attr}]`)) {
+      const raw = el.getAttribute(attr);
+      assert.ok(raw.trim().length > 0, `${attr} on ${el.id || el.tagName} is not empty`);
+      for (const id of raw.split(/\s+/)) assert.ok(document.getElementById(id), `${attr} target ${id} exists`);
+    }
+  }
+  for (const el of document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [role="toolbar"], [role="tablist"], [role="radiogroup"]')) {
+    assert.ok(
+      (el.getAttribute("aria-label") || "").trim() || (el.getAttribute("aria-labelledby") || "").trim(),
+      `${el.getAttribute("role")} ${el.id || el.className} has a name`,
+    );
+  }
+  const slideAction = document.getElementById("slide-action-dialog");
+  for (const tab of slideAction.querySelectorAll("[data-sa-tab]")) {
+    assert.ok(document.getElementById(tab.getAttribute("aria-controls")), `${tab.id} controls an existing pane`);
+  }
+  assert.equal(document.getElementById("doc-hwp-pic-file").getAttribute("aria-labelledby"), "doc-hwp-pic-label doc-hwp-pic-file");
+  assert.equal(document.getElementById("doc-link-current-list").getAttribute("aria-labelledby"), "doc-link-current-list-label");
+  assert.equal(document.getElementById("sheet-link-list").getAttribute("aria-labelledby"), "sheet-link-list-label");
+});
+
+test("visible access keys resolve to their own control, with no duplicate explicit binding", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-a11y-keys-contract" });
+  await flushAsyncTurns(10);
+  const { document, host } = h;
+  const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+  lazy.hydrateAll?.(document);
+  const visible = (dialog, el) => {
+    if (!dialog.contains(el)) return false;
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      if (node.hidden || node.hasAttribute?.("hidden")) return false;
+      if (/display\s*:\s*none/i.test(node.getAttribute?.("style") || "")) return false;
+    }
+    return true;
+  };
+  for (const dialog of document.querySelectorAll("dialog")) {
+    for (const el of dialog.querySelectorAll("[data-accesskey]")) {
+      if (!visible(dialog, el)) continue;
+      const key = String(el.getAttribute("data-accesskey") || "").toLowerCase();
+      assert.match(key, /^[a-z]$/, `${dialog.id} has one letter access key`);
+      const hit = lazy.resolveAccessKey(dialog, key);
+      assert.ok(hit?.target, `${dialog.id} ${key} resolves`);
+      const expected = el.tagName === "SELECT" && el.id
+        ? dialog.querySelector(`.custom-select[data-select-id="${el.id}"] .custom-select-trigger`) || el
+        : el;
+      assert.equal(hit.target, expected, `${dialog.id} ${key} reaches ${el.id || el.tagName} without a duplicate`);
+    }
+  }
+  const font = document.getElementById("doc-font-dialog");
+  assert.equal(document.getElementById("btn-doc-font-bold").hasAttribute("data-accesskey"), false, "bold does not steal below-subscript Alt+B");
+  assert.equal(lazy.resolveAccessKey(font, "b")?.target, document.getElementById("doc-font-sub"));
+});
+
+test("empty or damaged labels are cleaned on combos, steppers and colour palettes", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-a11y-clean-labels" });
+  await flushAsyncTurns(10);
+  const { document, host } = h;
+  const editor = document.getElementById("doc-editor");
+  editor.innerHTML = `
+    <label for="a11y-clean-select">색</label>
+    <select id="a11y-clean-select" class="dialog-select"><option value="red" selected>빨강</option><option value="blue">파랑</option></select>
+    <select id="a11y-clean-unlabeled" class="dialog-select"><option value="red" selected>빨강</option></select>
+    <label for="a11y-clean-step">너비</label>
+    <input id="a11y-clean-step" type="number" aria-label=" \u0000\u0007 " value="1" />
+  `;
+  host.__CONSORSOFFICE_CUSTOM_SELECT__.enhanceCustomSelects(document);
+  const select = document.getElementById("a11y-clean-select");
+  const trigger = select.parentElement.querySelector(".custom-select-trigger");
+  const menu = select.parentElement.querySelector(".custom-select-menu");
+  assert.equal(trigger.getAttribute("aria-label"), "색: 빨강");
+  assert.equal(menu.getAttribute("aria-label"), "색");
+  select.setAttribute("aria-label", " \u0000 ");
+  host.__CONSORSOFFICE_CUSTOM_SELECT__.syncCustomSelect(select);
+  assert.equal(trigger.getAttribute("aria-label"), "색: 빨강", "a blank aria-label falls back to the label text");
+  assert.equal(menu.getAttribute("aria-label"), "색");
+
+  const unlabeled = document.getElementById("a11y-clean-unlabeled");
+  const unlabeledRoot = unlabeled.parentElement;
+  const unlabeledTrigger = unlabeledRoot.querySelector(".custom-select-trigger");
+  const unlabeledMenu = unlabeledRoot.querySelector(".custom-select-menu");
+  assert.equal(unlabeledTrigger.hasAttribute("aria-label"), false, "no empty name is invented");
+  assert.equal(unlabeledMenu.hasAttribute("aria-label"), false);
+  unlabeled.setAttribute("aria-label", "\u0000 초깃값\u0007 ");
+  host.__CONSORSOFFICE_CUSTOM_SELECT__.syncCustomSelect(unlabeled);
+  assert.equal(unlabeledTrigger.getAttribute("aria-label"), "초깃값: 빨강");
+  assert.equal(unlabeledMenu.getAttribute("aria-label"), "초깃값");
+  unlabeled.setAttribute("aria-label", "   ");
+  host.__CONSORSOFFICE_CUSTOM_SELECT__.syncCustomSelect(unlabeled);
+  assert.equal(unlabeledTrigger.hasAttribute("aria-label"), false, "clearing the label removes the stale name");
+  assert.equal(unlabeledMenu.hasAttribute("aria-label"), false);
+
+  host.__CONSORSOFFICE_NUMBER_STEPPER__.enhanceNumberFields(document, editor);
+  const step = document.getElementById("a11y-clean-step");
+  const buttons = Array.from(step.closest(".eo-stepper").querySelectorAll(".eo-stepper-button"));
+  assert.deepEqual(buttons.map((b) => b.getAttribute("aria-label")), ["너비 크게", "너비 작게"]);
+
+  const makeHost = (id, title, inputLabel, panelId) => {
+    const hostEl = document.createElement("div");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("data-color-toggle", "");
+    if (id) button.id = id;
+    if (title !== null) button.title = title;
+    if (title !== null) button.setAttribute("aria-label", title);
+    const input = document.createElement("input");
+    input.type = "color";
+    if (inputLabel !== null) input.setAttribute("aria-label", inputLabel);
+    const panel = document.createElement("div");
+    panel.className = "sb-hl-palette";
+    if (panelId) panel.id = panelId;
+    hostEl.appendChild(button);
+    hostEl.appendChild(input);
+    hostEl.appendChild(panel);
+    document.body.appendChild(hostEl);
+    return { hostEl, button, panel };
+  };
+  const empty = makeHost("a11y-empty-color", " \u0000 ", " \u0007 ", null);
+  host.__CONSORSOFFICE_COLOR_PICKER__.setupColorPicker(empty.hostEl, () => {});
+  assert.equal(empty.panel.hasAttribute("aria-label"), false, "a blank colour label leaves no empty name");
+  assert.equal(empty.button.hasAttribute("aria-controls"), false, "a palette without an id leaves no dead aria-controls");
+  const named = makeHost("a11y-named-color", "\u0000 글꼴 색\u0007 ", null, "a11y-named-color-palette");
+  host.__CONSORSOFFICE_COLOR_PICKER__.setupColorPicker(named.hostEl, () => {});
+  assert.equal(named.panel.getAttribute("aria-label"), "글꼴 색");
+  assert.equal(named.button.getAttribute("aria-controls"), "a11y-named-color-palette");
+});
+
+test("damaged or empty alt text is dropped before it reaches accessibility attributes", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-a11y-alt-clean" });
+  await flushAsyncTurns(10);
+  const { document, host } = h;
+  const model = host.__CONSORSOFFICE_DOC_WORD_MODEL__;
+  const open = host.__CONSORSOFFICE_FILE_OPEN_UTILS__;
+
+  const emptyChart = model.chartSpec({ chartType: "column", title: "차트", categories: ["가"], series: [{ name: "값", values: [1] }], alt: " \u0000\u0007 " });
+  assert.equal(emptyChart.attrs["aria-label"], undefined);
+  assert.equal(emptyChart.data.eoAlt, undefined);
+  const chart = model.chartSpec({ chartType: "column", title: "차트", categories: ["가"], series: [{ name: "값", values: [1] }], alt: "\u0000월별 추이\u0007 " });
+  assert.equal(chart.attrs["aria-label"], "월별 추이");
+  assert.equal(chart.data.eoAlt, "월별 추이");
+
+  const external = open.buildEditorNodes([{ type: "externalImage", target: "https://example.com/a.png", alt: "\u0000외부 그림\u0007 " }])[0];
+  assert.match(external.attrs["aria-label"], /외부 그림$/);
+  assert.equal(external.attrs["aria-label"].includes("\u0000"), false);
+  assert.equal(external.data.eoExtImgAlt, "외부 그림");
+  const image = open.buildEditorNodes([{ type: "image", format: "png", base64: "AAAA", alt: " \u0000사진\u0007 " }])[0];
+  assert.equal(image.data.eoImageAlt, "사진");
+  assert.equal(image.attrs.title, "사진");
+  const blankImage = open.buildEditorNodes([{ type: "image", format: "png", base64: "AAAA", alt: " \u0000 " }])[0];
+  assert.equal(blankImage.data.eoImageAlt, "");
+});
+
+test("snapshot restore rejects malformed accessibility attributes and removes empty ones", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-a11y-snapshot-attrs" });
+  await flushAsyncTurns(10);
+  const { document, host } = h;
+  const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+  const holder = document.createElement("div");
+  utils.restoreDomChildren(holder, [
+    { t: "el", tag: "div", attrs: { role: "bogus", "aria-label": " \u0000 ", "aria-hidden": "maybe", tabindex: "abc" }, data: {}, style: {}, children: [] },
+    { t: "el", tag: "div", attrs: { role: "button", "aria-label": "\u0000 확인\u0007 ", "aria-hidden": "true", tabindex: " 2 " }, data: {}, style: {}, children: [] },
+  ], document);
+  const [bad, good] = holder.children;
+  for (const attr of ["role", "aria-label", "aria-hidden", "tabindex"]) assert.equal(bad.hasAttribute(attr), false, `malformed ${attr} is dropped`);
+  assert.equal(good.getAttribute("role"), "button");
+  assert.equal(good.getAttribute("aria-label"), "확인");
+  assert.equal(good.getAttribute("aria-hidden"), "true");
+  assert.equal(good.getAttribute("tabindex"), "2");
+
+  const serialSource = document.createElement("div");
+  const dirty = document.createElement("span");
+  dirty.setAttribute("aria-label", " \u0000 ");
+  dirty.setAttribute("role", "not-a-role");
+  serialSource.appendChild(dirty);
+  const [childSpec] = utils.serializeDomChildren(serialSource);
+  assert.equal(childSpec.attrs["aria-label"], undefined);
+  assert.equal(childSpec.attrs.role, undefined);
+});

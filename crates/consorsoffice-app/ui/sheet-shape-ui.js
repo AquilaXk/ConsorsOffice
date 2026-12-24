@@ -476,7 +476,8 @@
       card.dataset.shapeId = shape.id;
       card.dataset.shapeKind = shape.kind;
       card.setAttribute("role", "region");
-      card.setAttribute("aria-label", shape.name || SHAPE_LABELS[shape.kind] || "도형");
+      const shapeLabel = String(shape.name ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim() || SHAPE_LABELS[shape.kind] || "도형";
+      card.setAttribute("aria-label", shapeLabel);
       card.tabIndex = 0;
       card.style.left = pos.left + "px";
       card.style.top = pos.top + "px";

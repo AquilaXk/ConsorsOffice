@@ -493,7 +493,8 @@
       card.style.width = slicer.width + "px";
       card.style.height = slicer.height + "px";
       card.setAttribute("role", "region");
-      card.setAttribute("aria-label", "슬라이서: " + slicer.caption);
+      const slicerCaption = String(slicer.caption ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim();
+      card.setAttribute("aria-label", slicerCaption ? "슬라이서: " + slicerCaption : "슬라이서");
       card.addEventListener("keydown", (ev) => {
         if ((ev.key === "Delete" || ev.key === "Backspace") && ev.target === card) {
           ev.preventDefault?.();

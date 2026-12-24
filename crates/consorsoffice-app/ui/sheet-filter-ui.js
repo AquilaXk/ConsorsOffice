@@ -231,7 +231,8 @@
         ok.disabled = disabled;
         ok.setAttribute("aria-disabled", disabled ? "true" : "false");
       }
-      list.setAttribute("aria-activedescendant", state.cursor >= 0 ? "sheet-filter-row-" + state.cursor : "");
+      if (state.cursor >= 0 && n > 0) list.setAttribute("aria-activedescendant", "sheet-filter-row-" + state.cursor);
+      else list.removeAttribute("aria-activedescendant");
     }
 
     function ensureVisible(i) {

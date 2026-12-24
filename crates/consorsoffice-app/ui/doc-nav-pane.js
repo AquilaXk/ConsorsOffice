@@ -42,6 +42,10 @@
   function renderListbox(document, listEl, items) {
     listEl.replaceChildren();
     listEl.setAttribute("role", "listbox");
+    if (!listEl.getAttribute("aria-label") && !listEl.getAttribute("aria-labelledby")) {
+      const heading = document.getElementById("outline-dialog-title")?.textContent?.trim();
+      listEl.setAttribute("aria-label", heading || "문서 개요");
+    }
     if (!listEl.dataset.keysBound) {
       listEl.dataset.keysBound = "true";
       listEl.addEventListener("keydown", (event) => onOutlineKeydown(event, listEl));

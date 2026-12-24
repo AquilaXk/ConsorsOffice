@@ -35,6 +35,10 @@
     return node;
   }
 
+  function cleanAriaLabel(raw) {
+    return String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim();
+  }
+
   function createOptionRow(document, option, commit, select) {
     const row = el(document, "button", "custom-select-option");
     row.type = "button";
@@ -50,7 +54,9 @@
         icon.setAttribute("aria-hidden", "true");
         icon.appendChild(iconNode);
         row.appendChild(icon);
-        row.setAttribute("aria-label", option.textContent || option.value);
+        const label = cleanAriaLabel(option.textContent) || cleanAriaLabel(option.value);
+        if (label) row.setAttribute("aria-label", label);
+        else row.removeAttribute("aria-label");
         row.title = option.textContent || "";
       } else {
         row.textContent = option.textContent || "";
@@ -198,13 +204,16 @@
     trigger.setAttribute("aria-expanded", "false");
     // The native select leaves the accessibility tree, so a `<label for>` name moves to the trigger.
     const labelEl = select.id ? document.querySelector(`label[for="${select.id}"]`) : null;
-    const selectLabel = select.getAttribute("aria-label") || select.getAttribute("title") || (labelEl?.textContent || "").trim();
+    const selectLabel = cleanAriaLabel(select.getAttribute("aria-label")) || cleanAriaLabel(select.getAttribute("title")) || cleanAriaLabel(labelEl?.textContent);
     if (selectLabel) trigger.setAttribute("aria-label", selectLabel);
+    else trigger.removeAttribute("aria-label");
     const value = el(document, "span", "custom-select-value");
     const arrow = el(document, "span", "custom-select-arrow");
     arrow.setAttribute("aria-hidden", "true");
     const menu = el(document, "div", "custom-select-menu");
     menu.setAttribute("role", "listbox");
+    if (selectLabel) menu.setAttribute("aria-label", selectLabel);
+    else menu.removeAttribute("aria-label");
     const sizer = el(document, "span", "custom-select-sizer");
     sizer.setAttribute("aria-hidden", "true");
     trigger.appendChild(value);
@@ -300,13 +309,17 @@
           lastValueText = nextText;
         }
       }
-      const label = select.getAttribute("aria-label") || select.getAttribute("title") || selectLabel;
-      if (label) {
-        const nextAria = nextText ? `${label}: ${nextText}` : label;
-        if (nextAria !== lastAriaLabel) {
-          trigger.setAttribute("aria-label", nextAria);
-          lastAriaLabel = nextAria;
-        }
+      const label = cleanAriaLabel(select.getAttribute("aria-label")) || cleanAriaLabel(select.getAttribute("title")) || selectLabel;
+      const nextAria = label ? (nextText ? `${label}: ${nextText}` : label) : "";
+      if (nextAria !== lastAriaLabel) {
+        if (nextAria) trigger.setAttribute("aria-label", nextAria);
+        else trigger.removeAttribute("aria-label");
+        lastAriaLabel = nextAria;
+      }
+      const menuLabel = label || "";
+      if (menu.getAttribute("aria-label") !== (menuLabel || null)) {
+        if (menuLabel) menu.setAttribute("aria-label", menuLabel);
+        else menu.removeAttribute("aria-label");
       }
       const nextRow = rowByValue.get(select.value) || null;
       if (selectedRow !== nextRow) {
@@ -491,7 +504,7 @@
       new host.MutationObserver(() => {
         if (optionsChanged()) rebuild();
         else sync();
-      }).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "label", "aria-label"] });
+      }).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "label", "aria-label", "title"] });
     }
     observeValue(select, sync);
     rebuild();

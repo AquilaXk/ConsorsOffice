@@ -85,6 +85,8 @@
     const menu = el("div", "eo-ribbon-popup-menu");
     menu.hidden = true;
     menu.setAttribute("role", "menu");
+    const menuLabel = String(btn.getAttribute("aria-label") || btn.title || btn.textContent || "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim();
+    if (menuLabel) menu.setAttribute("aria-label", menuLabel);
     document.body.appendChild(menu);
     let open = false;
     const outside = (ev) => {
@@ -543,6 +545,7 @@
           menu.id = "eo-style-gallery-menu";
           menu.className = "menu-dropdown eo-ribbon-gallery-menu";
           menu.setAttribute("role", "menu");
+          menu.setAttribute("aria-label", "스타일 갤러리");
           menu.textContent = "";
           for (const style of DOC_STYLES) {
             const item = el("button", "md-item");

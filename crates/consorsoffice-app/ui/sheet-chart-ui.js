@@ -439,7 +439,7 @@
       card.dataset.chartType = chart.chartType;
       card.tabIndex = 0;
       card.setAttribute("role", "region");
-      const labelTitle = chart.title || svgApi.CHART_TYPE_LABELS[chart.chartType] || "차트";
+      const labelTitle = String(chart.title ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim() || svgApi.CHART_TYPE_LABELS[chart.chartType] || "차트";
       card.setAttribute("aria-label", "차트: " + labelTitle);
       const rect = rectOf(chart.anchor);
       const pos = screenPosOf(rect.gx, rect.gy);

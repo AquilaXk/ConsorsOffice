@@ -92,11 +92,6 @@
     return out;
   }
 
-  function cleanAltText(raw) {
-    const s = String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
-    return s ? trimUtf8(s, 1024) : "";
-  }
-
   // The 22 px row and 72 px column fallbacks of the anchor readers below only stand in for a value a malformed anchor lacks (PD-299, PD-528).
   function normalizeChartAnchor(raw) {
     const a = raw && typeof raw === "object" ? raw : {};
@@ -243,10 +238,11 @@
         if (!Number(item.naturalWidthPx)) naturalWidthPx = Math.max(1, Math.round(Number(item.anchor?.widthPx) || 240));
         if (!Number(item.naturalHeightPx)) naturalHeightPx = Math.max(1, Math.round(Number(item.anchor?.heightPx) || 160));
       }
+      const alt = typeof item.alt === "string" ? trimUtf8(item.alt.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim(), 1024) : "";
       return {
         id: trimUtf8(item.id || "pic-" + (idx + 1), 128),
         name: trimUtf8(item.name || "그림 " + (idx + 1), 256),
-        alt: cleanAltText(item.alt),
+        alt,
         mime,
         imageId,
         naturalWidthPx,

@@ -89,6 +89,12 @@ interface ColorPickerOptions {
   documentVersion?: () => number;
 }
 
+let colorPaletteSeq = 0;
+
+function cleanPickerLabel(raw: string | null | undefined): string {
+  return String(raw ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 /** The text and highlight controls use the same palette and native picker. */
 export function setupColorPicker(
   host: HTMLElement,
@@ -100,16 +106,26 @@ export function setupColorPicker(
   picker.type = 'color';
   picker.tabIndex = -1;
   picker.classList.add('eo-color-input');
-  picker.setAttribute('aria-label', button.title);
   picker.setAttribute('aria-hidden', 'true');
   if (!picker.parentElement) host.appendChild(picker);
   const panel = host.querySelector<HTMLElement>('.sb-hl-palette') ?? document.createElement('div');
-  panel.id ||= `${button.id}-palette`;
+  if (!panel.id) {
+    colorPaletteSeq += 1;
+    panel.id = `${button.id || 'eo-color'}-palette-${colorPaletteSeq}`;
+  }
   panel.className = 'sb-hl-palette eo-color-palette';
   panel.setAttribute('role', 'group');
-  panel.setAttribute('aria-label', button.title);
+  const label = cleanPickerLabel(button.title) || cleanPickerLabel(picker.getAttribute('aria-label')) || cleanPickerLabel(button.getAttribute('aria-label'));
+  if (label) {
+    picker.setAttribute('aria-label', label);
+    panel.setAttribute('aria-label', label);
+  } else {
+    picker.removeAttribute('aria-label');
+    panel.removeAttribute('aria-label');
+  }
   if (!panel.parentElement) host.appendChild(panel);
-  button.setAttribute('aria-controls', panel.id);
+  if (panel.id) button.setAttribute('aria-controls', panel.id);
+  else button.removeAttribute('aria-controls');
   const popup = createToolbarPopup(host, button, panel);
   let nativeChoice: { documentVersion: number | undefined; color: string } | undefined;
   const applyColor = (color: string) => {

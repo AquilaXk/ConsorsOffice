@@ -323,9 +323,11 @@
       eoChartJson: JSON.stringify({ categories, series }),
     };
     const attrs = { class: "eo-doc-chart" };
-    if (block.alt) {
-      data.eoAlt = String(block.alt);
-      attrs["aria-label"] = String(block.alt);
+    const cleanAlt = host.__CONSORSOFFICE_A11Y_CORE__?.cleanAltText || host.__CONSORSOFFICE_SAVE_PAYLOAD_TABLE__?.cleanAltText;
+    const alt = cleanAlt ? cleanAlt(block.alt) : String(block.alt ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, 1024);
+    if (alt) {
+      data.eoAlt = alt;
+      attrs["aria-label"] = alt;
     }
     if (Number.isInteger(block.widthEmu) && block.widthEmu > 0) data.eoChartWEmu = String(block.widthEmu);
     if (Number.isInteger(block.heightEmu) && block.heightEmu > 0) data.eoChartHEmu = String(block.heightEmu);

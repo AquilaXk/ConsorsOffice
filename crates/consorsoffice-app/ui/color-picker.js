@@ -270,8 +270,12 @@
     input.setAttribute("aria-hidden", "true");
     panel.classList.add("eo-color-palette");
     panel.setAttribute("role", "group");
-    panel.setAttribute("aria-label", button.title || input.getAttribute("aria-label") || "");
-    button.setAttribute("aria-controls", panel.id);
+    const cleanLabel = (raw) => String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim();
+    const panelLabel = cleanLabel(button.title) || cleanLabel(button.getAttribute("aria-label")) || cleanLabel(input.getAttribute("aria-label"));
+    if (panelLabel) panel.setAttribute("aria-label", panelLabel);
+    else panel.removeAttribute("aria-label");
+    if (panel.id) button.setAttribute("aria-controls", panel.id);
+    else button.removeAttribute("aria-controls");
     const popup = createPopup(document, hostEl, button, panel);
     const hasAutoLabel = Boolean(hostEl.querySelector(".dialog-swatch-text"));
     const syncChip = () => syncDialogSwatchChip(hostEl, input);

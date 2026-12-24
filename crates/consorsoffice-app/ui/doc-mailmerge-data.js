@@ -7,11 +7,31 @@
   const MAX_COLS = 64;
   const MAX_BATCH_MERGE_RECORDS = 100;
 
+  const MAX_COLS_ERROR = "열 수가 상한(" + MAX_COLS + "열)을 초과했습니다.";
+
   function parseDelimited(text, delim) {
     const rows = [];
     let row = [];
     let cell = "";
     let inQuotes = false;
+    let afterQuote = false;
+    let error = "";
+    const pushCell = () => {
+      if (row.length >= MAX_COLS) {
+        error = MAX_COLS_ERROR;
+        return false;
+      }
+      row.push(cell.trim());
+      cell = "";
+      afterQuote = false;
+      return true;
+    };
+    const finishRow = () => {
+      if (!pushCell()) return false;
+      if (row.some((v) => v !== "")) rows.push(row);
+      row = [];
+      return true;
+    };
     for (let i = 0; i < text.length; i += 1) {
       const ch = text[i];
       if (inQuotes) {
@@ -20,30 +40,44 @@
           i += 1;
         } else if (ch === '"') {
           inQuotes = false;
+          afterQuote = true;
         } else {
           cell += ch;
         }
+      } else if (afterQuote) {
+        if (ch === delim) {
+          if (!pushCell()) break;
+        } else if (ch === "\r" || ch === "\n") {
+          if (ch === "\r" && text[i + 1] === "\n") i += 1;
+          if (!finishRow()) break;
+          if (rows.length > MAX_RECORDS + 1) break;
+        } else if (ch !== " " && ch !== "\t") {
+          error = "따옴표 표기가 올바르지 않습니다.";
+          break;
+        }
       } else if (ch === '"') {
-        inQuotes = true;
+        if (cell.trim() === "") {
+          cell = "";
+          inQuotes = true;
+        } else {
+          error = "따옴표 표기가 올바르지 않습니다.";
+          break;
+        }
       } else if (ch === delim) {
-        if (row.length < MAX_COLS) row.push(cell.trim());
-        cell = "";
+        if (!pushCell()) break;
       } else if (ch === "\r" || ch === "\n") {
         if (ch === "\r" && text[i + 1] === "\n") i += 1;
-        if (row.length < MAX_COLS) row.push(cell.trim());
-        if (row.some((v) => v !== "")) rows.push(row);
-        row = [];
-        cell = "";
+        if (!finishRow()) break;
         if (rows.length > MAX_RECORDS + 1) break;
       } else {
         cell += ch;
       }
     }
-    if (cell !== "" || row.length > 0) {
-      if (row.length < MAX_COLS) row.push(cell.trim());
-      if (row.some((v) => v !== "")) rows.push(row);
+    if (!error && inQuotes) error = "따옴표가 닫히지 않았습니다.";
+    if (!error && (cell !== "" || row.length > 0 || afterQuote)) {
+      if (!finishRow()) error = error || MAX_COLS_ERROR;
     }
-    return rows;
+    return { rows, error };
   }
 
   function utf8BytesExceed(text, limit) {
@@ -83,15 +117,24 @@
         const fieldSet = new Set();
         const records = [];
         for (const item of parsed) {
-          if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+          if (!item || typeof item !== "object" || Array.isArray(item)) {
+            return { error: "JSON 레코드는 객체여야 합니다." };
+          }
+          if (Object.keys(item).length > MAX_COLS) return { error: MAX_COLS_ERROR };
           const rec = Object.create(null);
-          for (const k of Object.keys(item).slice(0, MAX_COLS)) {
+          for (const k of Object.keys(item)) {
             const key = String(k).trim();
             if (!key) continue;
+            const value = item[k];
+            if (value !== null && typeof value === "object") {
+              return { error: "JSON 필드 값은 문자열·숫자·불리언·null만 지원합니다." };
+            }
             fieldSet.add(key);
-            rec[key] = item[k] === null || item[k] === undefined ? "" : String(item[k]);
+            if (fieldSet.size > MAX_COLS) return { error: MAX_COLS_ERROR };
+            rec[key] = value === null || value === undefined ? "" : String(value);
           }
-          if (Object.keys(rec).length > 0) records.push(rec);
+          if (Object.keys(rec).length === 0) return { error: "필드가 없는 JSON 레코드가 있습니다." };
+          records.push(rec);
         }
         return records.length > 0 ? { fields: [...fieldSet], records } : { error: "유효한 레코드가 없습니다." };
       } catch {
@@ -100,15 +143,21 @@
     }
     const firstLine = text.split(/\r?\n/, 1)[0] || "";
     const delim = lower.endsWith(".tsv") || (firstLine.includes("\t") && !firstLine.includes(",")) ? "\t" : ",";
-    const rows = parseDelimited(text, delim);
+    const parsedRows = parseDelimited(text, delim);
+    if (parsedRows.error) return { error: parsedRows.error };
+    const rows = parsedRows.rows;
     if (rows.length < 2) return { error: "머리글 행과 1건 이상의 데이터 행이 필요합니다." };
     if (rows.length - 1 > MAX_RECORDS) return { error: "레코드 수가 상한(" + MAX_RECORDS + "건)을 초과했습니다." };
     const fields = rows[0].map((h, i) => h || "열" + (i + 1));
-    const records = rows.slice(1).map((r) => {
+    const records = [];
+    for (const r of rows.slice(1)) {
+      for (let i = fields.length; i < r.length; i += 1) {
+        if (r[i] !== "") return { error: "데이터 행의 열 수가 머리글 열 수를 초과했습니다." };
+      }
       const rec = Object.create(null);
       for (let i = 0; i < fields.length; i += 1) rec[fields[i]] = r[i] ?? "";
-      return rec;
-    });
+      records.push(rec);
+    }
     return { fields, records };
   }
 
@@ -123,23 +172,48 @@
     return false;
   }
 
-  function evalMailRules(text, record) {
+  function renderTokens(text, record, substituteFields) {
     const map = record || {};
-    let out = String(text || "");
-    // {{GREETING:prefix|field|suffix|fallback}}
-    out = out.replace(/\{\{GREETING:([^|}]*)\|([^|}]*)\|([^|}]*)\|([^}]*)\}\}/g, (_, pre, fld, suf, fallback) => {
-      const val = String(map[String(fld || "").trim()] ?? "").trim();
-      if (!val) return String(fallback || "");
-      return [pre, val + suf].filter((s) => String(s || "").trim() !== "").join(" ");
+    return String(text || "").replace(/\{\{([^}]+)\}\}/g, (full, inner) => {
+      if (inner.startsWith("GREETING:")) {
+        const parts = inner.slice("GREETING:".length).split("|");
+        if (parts.length < 4) return full;
+        const pre = parts[0];
+        const fld = parts[1];
+        const suf = parts[2];
+        const fallback = parts.slice(3).join("|");
+        const val = String(map[String(fld || "").trim()] ?? "").trim();
+        if (!val) return String(fallback || "");
+        return [pre, val + suf].filter((s) => String(s || "").trim() !== "").join(" ");
+      }
+      if (inner.startsWith("IF:")) {
+        const parts = inner.slice("IF:".length).split("|");
+        if (parts.length < 5) return full;
+        const fld = parts[0];
+        const op = parts[1];
+        const exp = parts[2];
+        const tTxt = parts[3];
+        const fTxt = parts.slice(4).join("|");
+        const actual = map[String(fld || "").trim()] ?? "";
+        return evalRuleCond(actual, String(op || "").trim(), exp) ? String(tTxt || "") : String(fTxt || "");
+      }
+      if (inner.startsWith("SKIPIF:") || inner === "NEXT") return "";
+      if (substituteFields) {
+        const key = inner.trim();
+        if (key && Object.hasOwn(map, key)) return String(map[key] ?? "");
+      }
+      return full;
     });
-    // {{IF field|op|expected|trueText|falseText}}
-    out = out.replace(/\{\{IF:([^|}]*)\|([^|}]*)\|([^|}]*)\|([^|}]*)\|([^}]*)\}\}/g, (_, fld, op, exp, tTxt, fTxt) => {
-      const actual = map[String(fld || "").trim()] ?? "";
-      return evalRuleCond(actual, String(op || "").trim(), exp) ? String(tTxt || "") : String(fTxt || "");
-    });
-    // {{SKIPIF:field|op|expected}} and {{NEXT}} leave no visible text after evaluation
-    out = out.replace(/\{\{SKIPIF:[^}]*\}\}/g, "").replace(/\{\{NEXT\}\}/g, "");
-    return out;
+  }
+
+  // Rules and field tokens are evaluated in one left-to-right pass: record values that contain
+  // `{{...}}` are emitted literally instead of being expanded again by a later pass.
+  function renderMailMergeText(text, record) {
+    return renderTokens(text, record, true);
+  }
+
+  function evalMailRules(text, record) {
+    return renderTokens(text, record, false);
   }
 
   function shouldSkipRecord(docText, record) {
@@ -154,7 +228,8 @@
 
   function formatRecordPreview(docText, record, replaceFn) {
     const sample = String(docText || "").trim().slice(0, 600);
-    return replaceFn(evalMailRules(sample, record || {}), record || {});
+    const map = record || {};
+    return typeof replaceFn === "function" ? replaceFn(sample, map) : renderMailMergeText(sample, map);
   }
 
   function parseA1Ref(ref) {
@@ -286,6 +361,7 @@
     parseWorkbookSheets,
     decodeXlsxForMailMerge,
     parseA1Ref,
+    renderMailMergeText,
     evalMailRules,
     shouldSkipRecord,
     formatRecordPreview,

@@ -13,7 +13,13 @@
     const tokens = [];
     const text = String(docEditor?.textContent || "");
     for (const m of text.matchAll(MAIL_MERGE_TOKEN_RE)) {
-      const key = m[1].trim();
+      const inner = String(m[1] || "").trim();
+      if (!inner) continue;
+      let key = inner;
+      if (inner.startsWith("GREETING:")) key = String(inner.slice(9).split("|")[1] || "").trim();
+      else if (inner.startsWith("IF:")) key = String(inner.slice(3).split("|")[0] || "").trim();
+      else if (inner.startsWith("SKIPIF:")) key = String(inner.slice(7).split("|")[0] || "").trim();
+      else if (inner === "NEXT") continue;
       if (key && !seen.has(key)) {
         seen.add(key);
         tokens.push(key);
@@ -24,10 +30,12 @@
 
   function replaceTokensInText(text, valueMap) {
     const mmData = host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
-    const afterRules = mmData?.evalMailRules ? mmData.evalMailRules(text, valueMap) : String(text || "");
+    const map = valueMap || Object.create(null);
+    if (mmData?.renderMailMergeText) return mmData.renderMailMergeText(text, map);
+    const afterRules = mmData?.evalMailRules ? mmData.evalMailRules(text, map) : String(text || "");
     return afterRules.replace(MAIL_MERGE_TOKEN_RE, (full, rawKey) => {
       const key = String(rawKey || "").trim();
-      return Object.hasOwn(valueMap, key) ? valueMap[key] : full;
+      return Object.hasOwn(map, key) ? map[key] : full;
     });
   }
 
@@ -99,11 +107,12 @@
     let editingChartOriginalType = "";
     let bound = false;
 
-    function addMergeFieldRow(name, val) {
+    function addMergeFieldRow(name, val, fromRecord = false) {
       const list = $("doc-mailmerge-rows");
       if (!list) return;
       const row = document.createElement("div");
       row.className = "dialog-row doc-mailmerge-row";
+      if (fromRecord) row.dataset.eoRecordField = "1";
       const keyInput = document.createElement("input");
       keyInput.type = "text";
       keyInput.className = "dialog-input doc-mm-key";
@@ -117,7 +126,7 @@
       row.appendChild(keyInput);
       row.appendChild(valInput);
       list.appendChild(row);
-      return { keyInput, valInput };
+      return { row, keyInput, valInput };
     }
 
     function syncMergeRecordUi() {
@@ -135,7 +144,7 @@
           list.replaceChildren();
           const editorTokens = collectMergeTokens($("doc-editor"));
           const keys = [...new Set([...editorTokens, ...Object.keys(rec)])];
-          for (const k of keys) addMergeFieldRow(k, rec[k] ?? "");
+          for (const k of keys) addMergeFieldRow(k, rec[k] ?? "", Object.hasOwn(rec, k));
         }
       }
       syncMergePreview();
@@ -177,6 +186,9 @@
       const res = mmData?.parseDataSourceText?.(rawText, fileName);
       const st = $("doc-mailmerge-status");
       if (!res || res.error) {
+        mergeWorkbookSheets = null;
+        syncMergeSheetUi([], "");
+        clearMergeRecords();
         if (st) st.textContent = res?.error || "데이터 원본을 읽지 못했습니다.";
         return false;
       }
@@ -223,6 +235,9 @@
       if (res?.sheetNames?.length > 0) {
         mergeWorkbookSheets = sheets;
         syncMergeSheetUi(res.sheetNames, res.activeSheet);
+      } else {
+        mergeWorkbookSheets = null;
+        syncMergeSheetUi([], "");
       }
       if (!res || res.error) {
         clearMergeRecords();
@@ -249,6 +264,9 @@
       );
       if (seq !== mergeLoadSeq) return false;
       if (!decoded || decoded.error) {
+        mergeWorkbookSheets = null;
+        syncMergeSheetUi([], "");
+        clearMergeRecords();
         if (st) st.textContent = decoded?.error || "통합 문서를 읽지 못했습니다.";
         return false;
       }
@@ -285,7 +303,7 @@
       for (const row of list.querySelectorAll(".doc-mailmerge-row")) {
         const key = String(row.querySelector(".doc-mm-key")?.value || "").trim();
         const val = String(row.querySelector(".doc-mm-val")?.value ?? "");
-        if (key && val !== "") map[key] = val;
+        if (key && (val !== "" || row.dataset?.eoRecordField === "1")) map[key] = val;
       }
       return map;
     }
@@ -323,7 +341,7 @@
       }
       const preserved = [];
       const templateNodes = [];
-      for (const child of Array.from(editor.children || [])) {
+      for (const child of Array.from(editor.childNodes || [])) {
         if (isExcludedMergeNode(child)) preserved.push(child);
         else templateNodes.push(child);
       }
@@ -335,7 +353,10 @@
         const out = [];
         slice.forEach((rec, idx) => {
           const clones = templateNodes.map((n) => n.cloneNode(true));
-          if (idx > 0 && clones[0]?.dataset) clones[0].dataset.eoBreak = "page";
+          if (idx > 0) {
+            const firstEl = clones.find((c) => c.nodeType === 1);
+            if (firstEl?.dataset) firstEl.dataset.eoBreak = "page";
+          }
           clones.forEach((c) => mergeTokensInDom(c, rec));
           out.push(...clones);
         });

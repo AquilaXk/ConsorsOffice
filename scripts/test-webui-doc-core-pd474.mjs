@@ -531,3 +531,64 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
     h.host.__CONSORSOFFICE_DOC_REVIEW_PANE__ = origReview;
   }
 });
+
+test("F5b: mail merge text sources enforce column/quote/JSON bounds and render rules in one pass", async () => {
+  const h = await createRunHarness([p("본문")]);
+  const mm = h.host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
+
+  // CSV, TSV and JSON reject the 65th column instead of truncating it.
+  const csv66 = Array.from({ length: 66 }, (_, i) => "c" + i).join(",") + "\n" + Array.from({ length: 66 }, () => "v").join(",");
+  assert.match(mm.parseDataSourceText(csv66, "wide.csv").error, /64열/);
+  const tsv66 = Array.from({ length: 66 }, (_, i) => "c" + i).join("\t") + "\n" + Array.from({ length: 66 }, () => "v").join("\t");
+  assert.match(mm.parseDataSourceText(tsv66, "wide.tsv").error, /64열/);
+  const json66 = JSON.stringify([Object.fromEntries(Array.from({ length: 66 }, (_, i) => ["c" + i, "v"]))]);
+  assert.match(mm.parseDataSourceText(json66, "wide.json").error, /64열/);
+  const jsonUnion67 = JSON.stringify([
+    Object.fromEntries(Array.from({ length: 64 }, (_, i) => ["a" + i, "v"])),
+    Object.fromEntries(Array.from({ length: 2 }, (_, i) => ["b" + i, "v"])),
+  ]);
+  assert.match(mm.parseDataSourceText(jsonUnion67, "union.json").error, /64열/);
+  const csv64 = Array.from({ length: 64 }, (_, i) => "c" + i).join(",") + "\n" + Array.from({ length: 64 }, () => "v").join(",");
+  assert.equal(mm.parseDataSourceText(csv64, "ok.csv").fields.length, 64);
+
+  // Malformed quotes and extra data columns fail closed; valid quoted CSV keeps commas, newlines and escaped quotes.
+  assert.match(mm.parseDataSourceText('성명,부서\n"김철수,개발팀', "bad.csv").error, /따옴표/);
+  assert.match(mm.parseDataSourceText('성명,부서\n김"철수,개발팀', "bad.csv").error, /따옴표/);
+  assert.match(mm.parseDataSourceText('성명,부서\n"김철수"님,개발팀', "bad.csv").error, /따옴표/);
+  assert.match(mm.parseDataSourceText("성명,부서\n김철수,개발팀,추가", "bad.csv").error, /열 수/);
+  const quoted = mm.parseDataSourceText('성명,메모\n"김, 철수","1줄\n2줄 ""인용"""\n', "ok.csv");
+  assert.equal(quoted.records[0]["성명"], "김, 철수");
+  assert.equal(quoted.records[0]["메모"], '1줄\n2줄 "인용"');
+
+  // Corrupt JSON records fail closed instead of being skipped or stringified.
+  assert.match(mm.parseDataSourceText('[{"성명":"김"}, null]', "bad.json").error, /객체/);
+  assert.match(mm.parseDataSourceText('[{"성명":{"first":"김"}}]', "bad.json").error, /필드 값/);
+  assert.match(mm.parseDataSourceText('[{"성명":"김"}, {}]', "bad.json").error, /필드가 없는/);
+  assert.match(mm.parseDataSourceText(" \n", "empty.csv").error, /비어 있습니다/);
+
+  // Record bounds: 500 accepted, 501 rejected.
+  const rows = (n) => "성명\n" + Array.from({ length: n }, (_, i) => "u" + i).join("\n") + "\n";
+  assert.equal(mm.parseDataSourceText(rows(500), "max.csv").records.length, 500);
+  assert.match(mm.parseDataSourceText(rows(501), "max.csv").error, /500건/);
+
+  // Rule tokens and field values are evaluated in one pass: record values containing rule/token syntax stay literal.
+  const greeting = "{{GREETING:안녕하세요,|성명|님께,|고객님께,}}";
+  assert.equal(
+    mm.evalMailRules(greeting, { 성명: "{{IF:등급|==|VIP|VIP|일반}}", 등급: "VIP" }),
+    "안녕하세요, {{IF:등급|==|VIP|VIP|일반}}님께,",
+  );
+  assert.equal(
+    mm.renderMailMergeText("{{성명}} / {{부서}}", { 성명: "{{부서}}", 부서: "개발팀" }),
+    "{{부서}} / 개발팀",
+  );
+  const preview = mm.formatRecordPreview(
+    "{{성명}} / {{IF:등급|==|VIP|우선|일반}}",
+    { 성명: "{{IF:등급|==|VIP|PWN|safe}}", 등급: "VIP" },
+    mm.renderMailMergeText,
+  );
+  assert.equal(preview, "{{IF:등급|==|VIP|PWN|safe}} / 우선");
+  assert.equal(
+    mm.formatRecordPreview("{{성명}} ({{등급}})", { 성명: "김철수", 등급: "VIP" }),
+    "김철수 (VIP)",
+  );
+});

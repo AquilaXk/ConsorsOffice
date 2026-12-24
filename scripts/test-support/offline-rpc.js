@@ -1265,10 +1265,10 @@ function offlineSourceConversion(parsed) {
       const password = String(doc.password ?? "");
       if (doc.sessionAction === "protectHash") {
         if (password === "") return { problem: "empty" };
-        if ([...password].length > 255) return { problem: "long" };
+        if (password.length > 255) return { problem: "long" };
         return { pwd: { kind: "both", alg: "SHA-512", hash: offlineDigest(password), salt: "SALT", spin: 100000, key: "KEY", keyAlg: "uri" } };
       }
-      if ([...password].length > 255) return { unsupported: "long" };
+      if (password.length > 255) return { unsupported: "long" };
       return { ok: !doc.pwd || doc.pwd.hash === offlineDigest(password) };
     }
 

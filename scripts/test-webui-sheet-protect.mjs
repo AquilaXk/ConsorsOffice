@@ -179,6 +179,24 @@ test("the password must be typed twice alike and is kept only as the digest the 
   assert.equal(t.byId("sheet-password-input").value, "");
 });
 
+test("the password boundary counts the engine's UTF-16 units for astral characters", async () => {
+  const t = await open();
+  await t.act("sheet-protect");
+  const over = "😀".repeat(128);
+  assert.equal(over.length, 256, "128 code points, 256 UTF-16 units");
+  t.byId("sheet-protect-password").value = over;
+  t.byId("sheet-protect-confirm").value = over;
+  await t.click("btn-sheet-protect-apply");
+  assert.equal(t.byId("sheet-protect-status").textContent, "암호는 255자까지");
+  assert.equal(t.layout.protectOf("Sheet1"), null);
+  const edge = "😀".repeat(127) + "a";
+  assert.equal(edge.length, 255);
+  t.byId("sheet-protect-password").value = edge;
+  t.byId("sheet-protect-confirm").value = edge;
+  await t.click("btn-sheet-protect-apply");
+  assert.equal(isDigest(t.layout.protectOf("Sheet1").pwd), true);
+});
+
 test("a protected sheet refuses typing into a locked cell, and says why", async () => {
   const t = await open();
   await protectWithoutPassword(t);
@@ -320,6 +338,62 @@ test("the 보호 pane of the cell format dialog sets 잠금 and 숨기기 and a 
   assert.equal(style.hideFormula, true);
   assert.deepEqual(codec.styleToPayload(style), { unlocked: true, hideFormula: true });
   assert.deepEqual(codec.styleToPayload(codec.styleFromPayload({ locked: true })), { locked: true });
+});
+
+test("a password range unlocks only its own range even when a damaged file repeats its title", async () => {
+  const t = await open();
+  const pwd = (hash) => ({ kind: "both", alg: "SHA-512", hash, salt: "S", spin: 1, key: "K" });
+  t.layout.setProtect("Sheet1", {
+    on: true,
+    deny: t.guard.FLAG_NAMES.filter((f) => !t.guard.DEFAULT_ALLOWED.includes(f)),
+    ranges: [{ name: "dup", sqref: ["B2"], pwd: pwd("A") }, { name: "dup", sqref: ["C2"], pwd: pwd("B") }],
+  });
+  const range = t.guard.lockedRangeAt("Sheet1", 2, 2);
+  assert.equal(range.index, 0);
+  assert.equal(t.guard.cellEditable("Sheet1", 2, 2), false);
+  t.guard.unlockRange("Sheet1", range.name, range.index);
+  assert.equal(t.guard.cellEditable("Sheet1", 2, 2), true);
+  assert.equal(t.guard.cellEditable("Sheet1", 2, 3), false, "another range with the same title stays locked");
+  assert.deepEqual(t.guard.openRangeBoxes("Sheet1").map((b) => [b.r1, b.c1, b.r2, b.c2]), [[2, 2, 2, 2]]);
+  const lock = t.host.__CONSORSOFFICE_SHEET_SPILL__.lockPayload("Sheet1", {}, t.layout);
+  assert.deepEqual(lock.unlocked, [[2, 2, 2]], "the opened range is told to the engine session");
+});
+
+test("damaged protection JSON, flags and workbook protection stay closed", async () => {
+  const t = await open();
+  t.layout.setProtect("Sheet1", { on: "yes", deny: "formatCells", ranges: "bad" });
+  assert.equal(t.guard.isOn("Sheet1"), true);
+  assert.equal(t.guard.allows("Sheet1", "formatCells"), false);
+  assert.equal(t.guard.cellEditable("Sheet1", 3, 2), false);
+  t.layout.setProtect("Sheet1", { on: true, deny: [], ranges: [{ name: "r", sqref: ["B2"], pwd: "" }] });
+  assert.equal(t.guard.cellEditable("Sheet1", 2, 2), false, "a damaged range password stays locked");
+  assert.equal(t.layout.protectOf("Sheet1").ranges[0].pwd.kind, "invalid");
+  const tooMany = Array.from({ length: 1001 }, (_, i) => ({ name: "r" + i, sqref: ["B2"] }));
+  t.layout.setProtect("Sheet1", { on: true, deny: ["formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells", "formatCells"], ranges: tooMany });
+  assert.equal(t.layout.protectOf("Sheet1").ranges.length, 0);
+  assert.equal(t.guard.allows("Sheet1", "selectLockedCells"), false, "an oversized deny list denies everything");
+  t.layout.replaceAll({ Sheet1: { protect: { on: true, deny: [] }, unlockedRows: [[1, 99999999]], unlockedCols: [[1, "wide"]] } });
+  assert.deepEqual(t.layout.unlockedOf("Sheet1", "row"), []);
+  assert.deepEqual(t.layout.unlockedOf("Sheet1", "col"), []);
+  assert.equal(t.guard.cellEditable("Sheet1", 5, 2), false);
+  t.layout.setProtect("Sheet1", { on: true, deny: t.guard.FLAG_NAMES.filter((f) => !t.guard.DEFAULT_ALLOWED.includes(f)) });
+  assert.equal(t.guard.cellEditable("Sheet1", 3, 2, { unlocked: "yes" }), false);
+  assert.equal(t.guard.cellEditable("Sheet1", 3, 2, { unlocked: true, locked: "yes" }), false);
+  assert.equal(t.guard.cellEditable("Sheet1", 3, 2, { locked: "yes" }), false);
+  assert.equal(t.guard.formulaHidden("Sheet1", 2, 6, { hideFormula: 1 }), true);
+  const codec = t.host.__CONSORSOFFICE_SHEET_STYLE_CODEC__;
+  assert.deepEqual(codec.styleToPayload({ unlocked: "yes", locked: "yes", hideFormula: "yes" }), { locked: true, hideFormula: true });
+  const lock = t.host.__CONSORSOFFICE_SHEET_SPILL__.lockPayload("Sheet1", { B2: { style: { unlocked: "yes" } }, C2: { style: { locked: "yes" } } }, t.layout);
+  assert.deepEqual(lock.locked, [[2, 3, 3]]);
+  assert.equal(lock.unlocked.some(([r, c]) => r === 2 && c === 2), false);
+  t.guard.setWorkbook({ structure: "yes", windows: false, pwd: "" });
+  assert.equal(t.guard.structureLocked(), true);
+  assert.equal(t.guard.getWorkbook().pwd.kind, "invalid");
+  t.guard.setWorkbook("damaged");
+  assert.equal(t.guard.structureLocked(), true);
+  t.guard.setWorkbook(null);
+  assert.equal(t.guard.structureLocked(), false);
+  t.layout.replaceAll({});
 });
 
 test("a hidden formula is not shown in the formula bar of a protected sheet and not copied", async () => {
@@ -1073,6 +1147,35 @@ test("the autosave record keeps the protection of the sheet and of the workbook,
   assert.deepEqual(next.host.__CONSORSOFFICE_SHEET_LAYOUT__.protectOf("Sheet1"), sheet, "the sheet is still protected with its password");
   assert.equal(restored.structureLocked(), true, "so is the workbook");
   assert.deepEqual(restored.getWorkbook(), book);
+});
+
+test("a damaged autosave protection is restored fail-closed", async () => {
+  const storage = createMemoryStorage();
+  const t = await open({ localStorage: storage });
+  await protectWithoutPassword(t);
+  t.guard.setWorkbook({ structure: true, windows: false });
+  t.advanceTimers(5000);
+  await flushAsyncTurns(10);
+  const record = JSON.parse(storage.getItem(AUTOSAVE_KEY));
+  record.snapshot.sheetLayout = record.snapshot.sheetLayout || {};
+  record.snapshot.sheetLayout.Sheet1 = {
+    ...(record.snapshot.sheetLayout.Sheet1 || {}),
+    protect: { on: "yes", deny: "formatCells", ranges: "bad" },
+    unlockedRows: [[1, 99999999]],
+    unlockedCols: [[1, "wide"]],
+  };
+  record.workbookProtect = { structure: "yes", windows: "no" };
+  storage.setItem(AUTOSAVE_KEY, JSON.stringify(record));
+  const next = await createWorkspaceHarness({ localStorage: storage });
+  await flushAsyncTurns(15);
+  const restored = next.host.__CONSORSOFFICE_SHEET_PROTECT__;
+  const layout = next.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  assert.equal(restored.isOn("Sheet1"), true);
+  assert.equal(restored.allows("Sheet1", "formatCells"), false);
+  assert.equal(restored.cellEditable("Sheet1", 3, 2), false);
+  assert.equal(layout.unlockedOf("Sheet1", "row").length, 0);
+  assert.equal(layout.unlockedOf("Sheet1", "col").length, 0);
+  assert.equal(restored.structureLocked(), true);
 });
 
 test("a workbook that only has its structure protected is kept by the autosave too", async () => {

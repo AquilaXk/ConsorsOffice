@@ -56,14 +56,18 @@ fn too_long() -> ConsorsOfficeError {
 
 /// The key the attributes of a start tag describe.
 fn read_key(tag: &str) -> Result<Credential, ConsorsOfficeError> {
-    let Some(key) = extract_attr_from_fragment(tag, "table:protection-key") else {
-        return Ok(Credential::None);
+    let key = extract_attr_from_fragment(tag, "table:protection-key").map(XmlSanitizer::unescape);
+    let algorithm = extract_attr_from_fragment(tag, "table:protection-key-digest-algorithm")
+        .map(XmlSanitizer::unescape);
+    let credential = match (key, algorithm) {
+        (None, None) => return Ok(Credential::None),
+        // A damaged tag with an algorithm but no key stays closed: no password matches an empty key.
+        (None, Some(algorithm)) => Credential::Odf(OdfKey {
+            key: String::new(),
+            algorithm: Some(algorithm),
+        }),
+        (Some(key), algorithm) => Credential::Odf(OdfKey { key, algorithm }),
     };
-    let credential = Credential::Odf(OdfKey {
-        key: XmlSanitizer::unescape(key),
-        algorithm: extract_attr_from_fragment(tag, "table:protection-key-digest-algorithm")
-            .map(XmlSanitizer::unescape),
-    });
     if credential_within_bounds(&credential) {
         Ok(credential)
     } else {
@@ -153,7 +157,7 @@ pub(crate) fn read_protection(
     content_xml: &str,
     stylings: &mut [(String, SheetStyling)],
 ) -> Result<(), ConsorsOfficeError> {
-    if !content_xml.contains("protected=") {
+    if !content_xml.contains("protected") {
         return Ok(());
     }
     if let (Some(tag), Some((_, first))) = (
@@ -268,6 +272,25 @@ mod tests {
         let xml = format!("<office:spreadsheet><table:table table:name=\"A\" table:protected=\"true\" table:protection-key=\"{long}\"></table:table></office:spreadsheet>");
         let mut stylings = vec![("A".to_string(), SheetStyling::default())];
         assert!(read_protection(&xml, &mut stylings).is_err());
+    }
+
+    #[test]
+    fn whitespace_around_equals_and_a_key_algorithm_without_a_key_stay_closed() {
+        let xml = "<office:spreadsheet table:structure-protected = \"true\">\
+            <table:table table:name=\"A\" table:protected = \"true\" \
+            table:protection-key-digest-algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"></table:table>\
+            </office:spreadsheet>";
+        let read = read(xml, &["A"]);
+        let protect = read[0].1.protect.as_ref().expect("protected table");
+        assert!(protect.on);
+        assert_ne!(protect.credential.verify(""), PasswordCheck::Accepted);
+        assert_ne!(protect.credential.verify("pw"), PasswordCheck::Accepted);
+        let book = read[0]
+            .1
+            .workbook_protect
+            .as_ref()
+            .expect("protected structure");
+        assert!(book.lock_structure);
     }
 
     #[test]

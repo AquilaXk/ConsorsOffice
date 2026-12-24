@@ -60,9 +60,17 @@ pub(crate) fn cell_protect(k: StyleKey) -> Option<&'static str> {
 pub(crate) fn parse_cell_protect(value: &str, style: &mut CellStyle) {
     let tokens: Vec<&str> = value.split_whitespace().collect();
     let has = |t: &str| tokens.contains(&t);
-    let hidden_all = has("hidden-and-protected");
-    style.formula_hidden = has("formula-hidden") || hidden_all;
-    let locked = has("protected") || hidden_all;
+    let known = !tokens.is_empty()
+        && tokens.iter().all(|t| {
+            matches!(
+                *t,
+                "none" | "protected" | "formula-hidden" | "hidden" | "hidden-and-protected"
+            )
+        });
+    // A damaged or unknown value stays locked instead of opening the cell.
+    let hidden_all = known && has("hidden-and-protected");
+    style.formula_hidden = known && (has("formula-hidden") || hidden_all);
+    let locked = !known || has("protected") || hidden_all;
     style.unlocked = !locked;
     style.force_locked = locked;
 }
@@ -786,7 +794,35 @@ impl<'a> AutoStyleResolver<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::referenced_body_style_names;
+    use super::{parse_cell_protect, referenced_body_style_names};
+    use crate::CellStyle;
+
+    #[test]
+    fn cell_protect_unknown_values_stay_locked_and_only_none_unlocks() {
+        let parse = |value: &str| {
+            let mut style = CellStyle::default();
+            parse_cell_protect(value, &mut style);
+            style
+        };
+        for locked in [
+            "bogus",
+            "",
+            "protected",
+            "hidden-and-protected",
+            "none protected",
+            "bogus none",
+        ] {
+            let style = parse(locked);
+            assert!(!style.unlocked && style.force_locked, "{locked:?}");
+        }
+        let hidden_formula = parse("formula-hidden");
+        assert!(hidden_formula.unlocked && hidden_formula.formula_hidden);
+        assert!(!parse("bogus").formula_hidden);
+        let none = parse("none");
+        assert!(none.unlocked && !none.force_locked);
+        let both = parse("protected formula-hidden");
+        assert!(!both.unlocked && both.force_locked && both.formula_hidden);
+    }
 
     #[test]
     fn body_style_references_accept_either_quote_and_ignore_the_styles_part() {

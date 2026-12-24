@@ -852,6 +852,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       restoring = true;
       try {
         await runExclusive(() => restoreWorkspaceSnapshot(record.snapshot, null));
+        host.__CONSORSOFFICE_SHEET_PROTECT__.forgetUnlocked?.();
         host.__CONSORSOFFICE_SHEET_PROTECT__.setWorkbook(record.workbookProtect ?? null);
         if (record.titles && typeof deps.applyTitles === "function") deps.applyTitles(record.titles);
       } finally {

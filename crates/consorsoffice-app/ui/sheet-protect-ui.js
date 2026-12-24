@@ -144,7 +144,8 @@
       if (password === "" && confirm === "") return {};
       if (password === "") return { message: MESSAGES.empty };
       if (confirm === "" || password !== confirm) return { message: MESSAGES.mismatch };
-      if ([...password].length > MAX_PASSWORD) return { message: MESSAGES.long };
+      // The engine bounds a password to 255 UTF-16 code units (what the spreadsheet programs count).
+      if (password.length > MAX_PASSWORD) return { message: MESSAGES.long };
       let hashed;
       try {
         hashed = await hashPassword(password);

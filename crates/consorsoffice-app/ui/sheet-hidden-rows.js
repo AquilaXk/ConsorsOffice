@@ -44,25 +44,35 @@
       const spillApi = host.__CONSORSOFFICE_SHEET_SPILL__;
       const parseRef = spillApi?.parseRef;
       if (!parseRef) return null;
+      const closedFlag = (value) => value === true || (typeof value === "string" ? value !== "" : value !== undefined && value !== null && value !== false && value !== 0);
       const unlocked = [];
       const locked = [];
       for (const ref of Object.keys(sheetMap || {})) {
         const style = sheetMap[ref]?.style;
-        if (!style || (!style.unlocked && !style.locked)) continue;
+        const isUnlocked = style?.unlocked === true && !closedFlag(style?.locked);
+        const isLocked = !isUnlocked && closedFlag(style?.locked);
+        if (!isUnlocked && !isLocked) continue;
         const at = parseRef(ref);
-        if (at) (style.unlocked ? unlocked : locked).push([at.row, at.col, at.col]);
+        if (at) (isUnlocked ? unlocked : locked).push([at.row, at.col, at.col]);
       }
       const p = layout?.protectOf?.(name);
       if (p?.on === true) {
-        for (const range of p.ranges || []) {
-          if (range.pwd) continue;
-          for (const box of range.sqref || []) {
-            const [a, b = a] = String(box).split(":");
-            const from = parseRef(a);
-            const to = parseRef(b);
-            if (!from || !to) continue;
-            for (let r = from.row; r <= to.row && unlocked.length < MAX_LOCK_CELLS; r += 1) {
-              unlocked.push([r, Math.min(from.col, to.col), Math.max(from.col, to.col)]);
+        const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
+        if (guard?.openRangeBoxes) {
+          for (const b of guard.openRangeBoxes(name)) {
+            for (let r = b.r1; r <= b.r2 && unlocked.length < MAX_LOCK_CELLS; r += 1) unlocked.push([r, b.c1, b.c2]);
+          }
+        } else {
+          for (const range of p.ranges || []) {
+            if (range.pwd) continue;
+            for (const box of range.sqref || []) {
+              const [a, b = a] = String(box).split(":");
+              const from = parseRef(a);
+              const to = parseRef(b);
+              if (!from || !to) continue;
+              for (let r = Math.min(from.row, to.row); r <= Math.max(from.row, to.row) && unlocked.length < MAX_LOCK_CELLS; r += 1) {
+                unlocked.push([r, Math.min(from.col, to.col), Math.max(from.col, to.col)]);
+              }
             }
           }
         }

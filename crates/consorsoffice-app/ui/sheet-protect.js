@@ -37,9 +37,91 @@
   const WORKBOOK_BLOCKED = "통합 문서 보호";
   // Ranges up to this many cells are tested cell by cell.
   const EACH_CELL_LIMIT = 40000;
+  const MAX_PROTECTED_RANGES = 1000;
+  const MAX_RANGE_AREAS = 256;
+  const MAX_PROTECT_TEXT = 1024;
+  const CREDENTIAL_KINDS = new Set(["agile", "both", "legacy", "odf"]);
 
   const layout = () => host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const refs = () => host.__CONSORSOFFICE_SHEET_GRID_UTILS__;
+
+  // A boolean style flag: the model keeps `true` or `""`, so a damaged value counts as set (fail-closed).
+  function flagOn(value) {
+    if (value === true) return true;
+    if (typeof value === "string") return value !== "";
+    return value !== undefined && value !== null && value !== false && value !== 0;
+  }
+
+  function hasOwn(obj, key) {
+    return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
+  function validCredential(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value) || !CREDENTIAL_KINDS.has(value.kind)) return false;
+    if (value.kind === "agile" || value.kind === "both") {
+      if (typeof value.alg !== "string" || typeof value.hash !== "string" || typeof value.salt !== "string") return false;
+      if (!Number.isInteger(value.spin) || value.spin < 0 || value.spin > 0xffffffff) return false;
+      if (value.kind === "both") {
+        if (typeof value.key !== "string" || (value.keyAlg !== undefined && typeof value.keyAlg !== "string")) return false;
+      }
+      return true;
+    }
+    if (value.kind === "legacy") return typeof value.hash === "string" && /^[0-9a-f]{1,4}$/i.test(value.hash);
+    return typeof value.key === "string" && (value.alg === undefined || typeof value.alg === "string");
+  }
+
+  // A damaged credential stays present as a digest no password and no save accepts (fail-closed).
+  const credentialOrInvalid = (value) => (validCredential(value) ? structuredClone(value) : { kind: "invalid" });
+
+  function normalizeProtect(raw) {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw !== "object" || Array.isArray(raw)) return { on: true, deny: [...FLAG_NAMES] };
+    const on = raw.on === false ? false : true;
+    const denyOk = Array.isArray(raw.deny) && raw.deny.length <= FLAG_NAMES.length && raw.deny.every((name) => typeof name === "string" && FLAG_NAMES.includes(name));
+    const deny = denyOk ? FLAG_NAMES.filter((name) => raw.deny.includes(name)) : [...FLAG_NAMES];
+    const out = { on, deny };
+    if (hasOwn(raw, "pwd") && raw.pwd !== undefined) out.pwd = credentialOrInvalid(raw.pwd);
+    if (raw.ranges !== undefined) {
+      if (!Array.isArray(raw.ranges) || raw.ranges.length > MAX_PROTECTED_RANGES) {
+        out.ranges = [];
+      } else {
+        out.ranges = [];
+        for (const item of raw.ranges) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+          if (typeof item.name !== "string" || [...item.name].length > MAX_PROTECT_TEXT) continue;
+          if (!Array.isArray(item.sqref) || item.sqref.length > MAX_RANGE_AREAS) continue;
+          const sqref = item.sqref.filter((box) => typeof box === "string" && parseBox(box) !== null);
+          const range = { name: item.name, sqref };
+          if (hasOwn(item, "pwd") && item.pwd !== undefined) range.pwd = credentialOrInvalid(item.pwd);
+          if (typeof item.descriptor === "string" && item.descriptor.length <= MAX_PROTECT_TEXT) range.descriptor = item.descriptor;
+          out.ranges.push(range);
+        }
+      }
+    }
+    return out;
+  }
+
+  function normalizeWorkbook(next) {
+    if (next === null || next === undefined) return null;
+    if (typeof next !== "object" || Array.isArray(next)) return { structure: true, windows: false };
+    const flag = (key) => (hasOwn(next, key) && next[key] !== undefined && next[key] !== null ? next[key] !== false : false);
+    const structure = flag("structure");
+    const windows = flag("windows");
+    const hasPwd = hasOwn(next, "pwd") && next.pwd !== undefined;
+    const revisions = [];
+    if (Array.isArray(next.revisions) && next.revisions.length <= 16) {
+      for (const pair of next.revisions) {
+        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string" || typeof pair[1] !== "string") continue;
+        if (pair[0].length > 64 || [...pair[1]].length > MAX_PROTECT_TEXT) continue;
+        revisions.push([pair[0], pair[1]]);
+      }
+    }
+    if (!structure && !windows && !hasPwd && revisions.length === 0) return null;
+    const out = { structure, windows };
+    if (hasPwd) out.pwd = credentialOrInvalid(next.pwd);
+    if (revisions.length > 0) out.revisions = revisions;
+    return out;
+  }
 
   function runHas(runs, i) {
     let lo = 0;
@@ -75,18 +157,22 @@
   const isOn = (sheet) => protectOf(sheet) !== null;
   const allows = (sheet, flag) => {
     const p = protectOf(sheet);
-    return !p || !p.deny.includes(flag);
+    if (!p) return true;
+    return Array.isArray(p.deny) && !p.deny.includes(flag);
   };
 
-  // The allowed ranges as boxes, parsed once per protection object.
+  // The allowed ranges as boxes, parsed once per protection object. Each keeps its own position so a password
+  // unlocks only the range it was typed for, even if a damaged file names two ranges alike.
   const boxCache = new WeakMap();
   function rangesOf(p) {
     let list = boxCache.get(p);
     if (list) return list;
-    list = (p.ranges || []).map((range) => ({
-      name: range.name,
-      open: !range.pwd,
-      boxes: (range.sqref || []).map(parseBox).filter(Boolean),
+    const raw = Array.isArray(p.ranges) ? p.ranges : [];
+    list = raw.map((range, index) => ({
+      index,
+      name: range?.name,
+      open: !(hasOwn(range, "pwd") && range.pwd !== undefined),
+      boxes: (Array.isArray(range?.sqref) ? range.sqref : []).map(parseBox).filter(Boolean),
     }));
     boxCache.set(p, list);
     return list;
@@ -101,23 +187,33 @@
 
   // Ranges a password opened in this window (not kept in a file or a snapshot).
   const unlockedRanges = new Set();
-  const rangeKey = (sheet, name) => sheet + "\u0000" + name;
+  const rangeKey = (sheet, range) => sheet + "\u0000" + String(range.index);
 
   function inOpenRange(sheet, p, row, col) {
-    return rangesOf(p).some((range) => (range.open || unlockedRanges.has(rangeKey(sheet, range.name))) && range.boxes.some((b) => row >= b.r1 && row <= b.r2 && col >= b.c1 && col <= b.c2));
+    return rangesOf(p).some((range) => (range.open || unlockedRanges.has(rangeKey(sheet, range))) && range.boxes.some((b) => row >= b.r1 && row <= b.r2 && col >= b.c1 && col <= b.c2));
   }
 
   // The allowed range with a password that holds the cell, or null.
   function lockedRangeAt(sheet, row, col) {
     const p = protectOf(sheet);
     if (!p) return null;
-    return rangesOf(p).find((range) => !range.open && !unlockedRanges.has(rangeKey(sheet, range.name)) && range.boxes.some((b) => row >= b.r1 && row <= b.r2 && col >= b.c1 && col <= b.c2)) || null;
+    return rangesOf(p).find((range) => !range.open && !unlockedRanges.has(rangeKey(sheet, range)) && range.boxes.some((b) => row >= b.r1 && row <= b.r2 && col >= b.c1 && col <= b.c2)) || null;
   }
 
-  // Whether the cell's own format or its row or column unlocks it.
+  // The boxes of the allowed ranges that are open now (without a password, or opened by one in this window).
+  function openRangeBoxes(sheet) {
+    const p = protectOf(sheet);
+    if (!p) return [];
+    return rangesOf(p)
+      .filter((range) => range.open || unlockedRanges.has(rangeKey(sheet, range)))
+      .flatMap((range) => range.boxes.map((b) => ({ ...b })));
+  }
+
+  // Whether the cell's own format or its row or column unlocks it. Only an exact `true` unlocks; any damaged
+  // flag that says otherwise keeps the cell locked.
   function cellUnlocked(sheet, row, col, style) {
-    if (style?.unlocked) return true;
-    if (style?.locked) return false;
+    if (flagOn(style?.locked)) return false;
+    if (style?.unlocked === true) return true;
     const api = layout();
     return runHas(api.unlockedOf(sheet, "row"), row) || runHas(api.unlockedOf(sheet, "col"), col);
   }
@@ -148,11 +244,11 @@
   function canSelect(sheet, row, col, style) {
     const p = protectOf(sheet);
     if (!p) return true;
-    return p.deny.includes(cellUnlocked(sheet, row, col, style) ? "selectUnlockedCells" : "selectLockedCells") === false;
+    return Array.isArray(p.deny) && p.deny.includes(cellUnlocked(sheet, row, col, style) ? "selectUnlockedCells" : "selectLockedCells") === false;
   }
 
   // Whether a protected sheet hides the formula of the cell.
-  const formulaHidden = (sheet, row, col, style) => Boolean(style?.hideFormula) && isOn(sheet);
+  const formulaHidden = (sheet, row, col, style) => flagOn(style?.hideFormula) && isOn(sheet);
 
   // ---- the answers every blocked edit gives ------------------------------------------------------------
   function say(text) {
@@ -201,7 +297,7 @@
   const workbookJson = () => (workbook ? structuredClone(workbook) : null);
 
   function setWorkbook(next) {
-    workbook = next && (next.structure || next.windows || next.pwd || (next.revisions || []).length) ? structuredClone(next) : null;
+    workbook = normalizeWorkbook(next);
     listeners.forEach((fn) => fn());
   }
 
@@ -234,8 +330,9 @@
   // a range the snapshot lacks stays, and one only the snapshot has is not brought back.
   function withRangesOf(current, then) {
     const out = structuredClone(current);
-    const placed = new Map((then?.ranges || []).map((range) => [range.name, range.sqref]));
-    for (const range of out.ranges || []) if (placed.has(range.name)) range.sqref = structuredClone(placed.get(range.name));
+    const thenRanges = Array.isArray(then?.ranges) ? then.ranges : [];
+    const placed = new Map(thenRanges.filter((range) => typeof range?.name === "string" && Array.isArray(range.sqref)).map((range) => [range.name, range.sqref]));
+    for (const range of Array.isArray(out.ranges) ? out.ranges : []) if (placed.has(range.name)) range.sqref = structuredClone(placed.get(range.name));
     return out;
   }
 
@@ -278,11 +375,14 @@
     return false;
   }
 
+  host.__CONSORSOFFICE_SHEET_PROTECT_NORMALIZE__ = normalizeProtect;
+
   host.__CONSORSOFFICE_SHEET_PROTECT__ = {
     visibleEntry,
     keepProtection,
     restoreWouldChange,
     alertBlocked,
+    normalizeProtect,
     FLAGS,
     FLAG_NAMES,
     DEFAULT_ALLOWED,
@@ -297,7 +397,16 @@
     canSelect,
     formulaHidden,
     lockedRangeAt,
-    unlockRange: (sheet, name) => unlockedRanges.add(rangeKey(sheet, name)),
+    openRangeBoxes,
+    unlockRange: (sheet, name, index) => {
+      if (Number.isInteger(index)) {
+        unlockedRanges.add(sheet + "\u0000" + String(index));
+        return;
+      }
+      const p = protectOf(sheet);
+      const first = p ? rangesOf(p).find((range) => range.name === name) : null;
+      if (first) unlockedRanges.add(rangeKey(sheet, first));
+    },
     forgetUnlocked: () => unlockedRanges.clear(),
     say,
     guardAction,

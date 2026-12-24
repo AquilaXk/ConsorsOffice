@@ -510,6 +510,9 @@ impl SheetProtection {
             && self.ranges.iter().all(|r| {
                 r.areas.len() <= MAX_RANGE_AREAS
                     && r.name.chars().count() <= MAX_PROTECT_TEXT_CHARS
+                    && r.descriptor
+                        .as_deref()
+                        .is_none_or(|d| d.chars().count() <= MAX_PROTECT_TEXT_CHARS)
                     && credential_within_bounds(&r.credential)
             })
             && credential_within_bounds(&self.credential)
@@ -726,6 +729,10 @@ mod tests {
         p.on = false;
         assert!(p.cell_editable(1, 1, false));
         assert!(SheetProtection::default().is_default());
+        p.ranges[0].descriptor = Some("D".repeat(MAX_PROTECT_TEXT_CHARS + 1));
+        assert!(!p.within_bounds());
+        p.ranges[0].descriptor = Some("D".repeat(MAX_PROTECT_TEXT_CHARS));
+        assert!(p.within_bounds());
     }
 
     #[test]

@@ -81,6 +81,9 @@ fn parse_credential(v: Option<&StrictJsonValue>) -> Result<Credential, ConsorsOf
         ),
         Some("legacy") => {
             let hash = text(obj, "hash")?.ok_or_else(|| bad("hash"))?;
+            if hash.is_empty() || hash.len() > 4 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(bad("hash"));
+            }
             Credential::Legacy(u16::from_str_radix(&hash, 16).map_err(|_| bad("hash"))?)
         }
         Some("odf") => Credential::Odf(OdfKey {
@@ -175,10 +178,11 @@ fn parse_range(v: &StrictJsonValue) -> Result<ProtectedRange, ConsorsOfficeError
 pub(crate) fn parse_protection(v: &StrictJsonValue) -> Result<SheetProtection, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("protect"))?;
     let mut deny = 0u16;
-    for item in field(obj, "deny")
+    let deny_items = field(obj, "deny")
         .and_then(StrictJsonValue::as_array)
-        .ok_or_else(|| bad("deny"))?
-    {
+        .filter(|a| a.len() <= FLAG_NAMES.len())
+        .ok_or_else(|| bad("deny"))?;
+    for item in deny_items {
         let name = item.as_str().ok_or_else(|| bad("deny"))?;
         let (_, bit) = FLAG_NAMES
             .iter()
@@ -196,8 +200,12 @@ pub(crate) fn parse_protection(v: &StrictJsonValue) -> Result<SheetProtection, C
             ranges.push(parse_range(item)?);
         }
     }
+    let on = field(obj, "on")
+        .ok_or_else(|| bad("on"))?
+        .as_bool()
+        .ok_or_else(|| bad("on"))?;
     let protection = SheetProtection {
-        on: flag(obj, "on")?,
+        on,
         deny,
         credential: parse_credential(field(obj, "pwd"))?,
         ranges,
@@ -305,7 +313,11 @@ pub(crate) fn parse_workbook_protect(
     let obj = v.as_object().ok_or_else(|| bad("workbookProtect"))?;
     let mut revisions = Vec::new();
     if let Some(list) = field(obj, "revisions") {
-        for item in list.as_array().ok_or_else(|| bad("revisions"))? {
+        let items = list
+            .as_array()
+            .filter(|a| a.len() <= 16)
+            .ok_or_else(|| bad("revisions"))?;
+        for item in items {
             let pair = item
                 .as_array()
                 .filter(|p| p.len() == 2)
@@ -313,6 +325,9 @@ pub(crate) fn parse_workbook_protect(
             let (Some(k), Some(v)) = (pair[0].as_str(), pair[1].as_str()) else {
                 return Err(bad("revisions"));
             };
+            if k.len() > 64 || v.chars().count() > MAX_PROTECT_TEXT_CHARS {
+                return Err(bad("revisions"));
+            }
             revisions.push((k.to_string(), v.to_string()));
         }
     }
@@ -409,9 +424,9 @@ pub(crate) fn parse_sheet_lock(
             ));
         }
         let mut out = Vec::with_capacity(items.len());
-        let coord = |x: &StrictJsonValue| -> Result<u32, ConsorsOfficeError> {
+        let coord = |x: &StrictJsonValue, last: u32| -> Result<u32, ConsorsOfficeError> {
             x.as_u64()
-                .filter(|n| (1..=1_048_576).contains(n))
+                .filter(|n| (1..=u64::from(last)).contains(n))
                 .map(|n| n as u32 - 1)
                 .ok_or_else(bad)
         };
@@ -420,7 +435,7 @@ pub(crate) fn parse_sheet_lock(
             let [r, c0, c1] = triple else {
                 return Err(bad());
             };
-            let (r, c0, c1) = (coord(r)?, coord(c0)?, coord(c1)?);
+            let (r, c0, c1) = (coord(r, 1_048_576)?, coord(c0, 16_384)?, coord(c1, 16_384)?);
             out.push((r, c0.min(c1), c0.max(c1)));
         }
         out.sort_unstable();
@@ -476,17 +491,32 @@ mod tests {
         for bad_text in [
             r#"{"protect":{"on":true,"deny":["nope"]}}"#.to_string(),
             r#"{"protect":{"on":"yes","deny":[]}}"#.to_string(),
+            r#"{"protect":{"deny":[]}}"#.to_string(),
             r#"{"protect":{"on":true}}"#.to_string(),
             r#"{"protect":{"on":true,"deny":[],"pwd":{"kind":"agile","alg":"SHA-512","hash":"A","salt":"B","spin":-1}}}"#.to_string(),
             r#"{"protect":{"on":true,"deny":[],"pwd":{"kind":"agile","alg":"SHA-512","hash":"A","salt":"B","spin":4294967296}}}"#.to_string(),
             r#"{"protect":{"on":true,"deny":[],"pwd":{"kind":"other"}}}"#.to_string(),
             r#"{"protect":{"on":true,"deny":[],"pwd":{"kind":"legacy","hash":"zz"}}}"#.to_string(),
+            r#"{"protect":{"on":true,"deny":[],"pwd":{"kind":"legacy","hash":"+83AF"}}}"#.to_string(),
+            r#"{"protect":{"on":true,"deny":[],"pwd":{"kind":"legacy","hash":"000083AF"}}}"#.to_string(),
+            format!(
+                r#"{{"protect":{{"on":true,"deny":[{}]}}}}"#,
+                ["formatCells"; 16].map(|f| format!("\"{f}\"")).join(",")
+            ),
             format!(r#"{{"protect":{{"on":true,"deny":[],"pwd":{{"kind":"odf","key":"{long}"}}}}}}"#),
             r#"{"protect":{"on":true,"deny":[],"ranges":[{"name":"x","sqref":["??"]}]}}"#.to_string(),
             r#"{"unlockedRows":[[0,3]]}"#.to_string(),
         ] {
             assert!(read(&bad_text).is_err(), "{bad_text}");
         }
+        let many_revisions = format!(
+            r#"{{"structure":true,"revisions":[{}]}}"#,
+            (0..17)
+                .map(|i| format!("[\"k{i}\",\"v\"]"))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        assert!(parse_workbook_protect(&StrictJsonValue::parse(&many_revisions).unwrap()).is_err());
         // A huge spin or an unknown algorithm is kept (and never checked).
         let kept = read(r#"{"protect":{"on":true,"deny":[],"pwd":{"kind":"agile","alg":"WHIRLPOOL","hash":"A","salt":"B","spin":4294967295}}}"#).unwrap();
         assert!(!kept.protect.unwrap().credential.is_none());
@@ -508,6 +538,8 @@ mod tests {
             r#"{"locked":[[1,2,3,4]]}"#,
             r#"{"locked":[[0,2,3]]}"#,
             r#"{"locked":[[1,2,1048577]]}"#,
+            r#"{"locked":[[1,16385,16385]]}"#,
+            r#"{"unlocked":[[1,1,16385]]}"#,
             r#"{"locked":[[1,"2",3]]}"#,
             r##"{"locked":[{"r":1,"c":[2,3]}]}"##,
             r#"{"unlocked":"nope"}"#,

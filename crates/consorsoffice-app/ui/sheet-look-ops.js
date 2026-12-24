@@ -301,6 +301,7 @@
 
     // `"1"` when every cell of the selection is locked, `""` when none is, `"mixed"`; the same for hidden formulas.
     function protectStates(rgOrList) {
+      const closedFlag = (value) => value === true || (typeof value === "string" ? value !== "" : value !== undefined && value !== null && value !== false && value !== 0);
       const ranges = activeRanges(rgOrList);
       const rg = ranges[0];
       const sheet = getActiveSheetName();
@@ -316,13 +317,13 @@
         const runs = layoutApi.unlockedOf(sheet, axis === "row" ? "row" : "col");
         const [a, b] = axis === "row" ? [rg.r1, rg.r2] : [rg.c1, rg.c2];
         const covered = axis ? runs.some((r) => r[0] <= a && r[1] >= b) : false;
-        const explicit = Object.values(map).some((e) => e?.style?.unlocked || e?.style?.locked);
+        const explicit = Object.values(map).some((e) => e?.style?.unlocked === true || closedFlag(e?.style?.locked));
         return { locked: covered && !explicit ? "" : explicit || !axis ? "mixed" : "1", hidden: "mixed" };
       }
       const checkCell = (r, c) => {
         const st = map[gridUtils.refOf(r, c)]?.style;
         locked = seen(locked, protectApi.cellUnlocked(sheet, r, c, st) ? "" : "1");
-        hidden = seen(hidden, st?.hideFormula ? "1" : "");
+        hidden = seen(hidden, closedFlag(st?.hideFormula) ? "1" : "");
       };
       if (ranges.length === 1 || !multiApi) {
         for (let r = rg.r1; r <= rg.r2; r += 1) {
@@ -337,6 +338,7 @@
     // Writes `locks` (`{ locked, hideFormula }`, each a boolean or absent) into the cells of an `editStyles` step. A
     // whole row or column also takes the lock as its own, so the cells beyond the used part follow it.
     function applyLocks({ map, rg, patch }, locks) {
+      const closedFlag = (value) => value === true || (typeof value === "string" ? value !== "" : value !== undefined && value !== null && value !== false && value !== 0);
       const sheet = getActiveSheetName();
       const axis = getSelection?.().axis;
       const whole = getRange();
@@ -350,7 +352,7 @@
         for (const ref of Object.keys(map)) {
           const at = gridUtils.parseRef(ref);
           const inside = at && at.row >= rg.r1 && at.row <= rg.r2 && at.col >= rg.c1 && at.col <= rg.c2;
-          if (inside && (map[ref].style?.unlocked || map[ref].style?.locked)) {
+          if (inside && (map[ref].style?.unlocked === true || closedFlag(map[ref].style?.locked))) {
             patch(ref, (st) => {
               st.unlocked = "";
               st.locked = "";

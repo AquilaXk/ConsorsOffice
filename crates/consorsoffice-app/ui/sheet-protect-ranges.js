@@ -125,12 +125,13 @@
     }
 
     // The 범위 잠금 해제 dialog for a cell of a range with a password.
-    async function askUnlock(sheet, name) {
-      const range = (layoutApi.protectOf(sheet)?.ranges || []).find((r) => r.name === name);
+    async function askUnlock(sheet, name, index) {
+      const ranges = layoutApi.protectOf(sheet)?.ranges || [];
+      const range = Number.isInteger(index) ? ranges[index] : ranges.find((r) => r.name === name);
       if (!range?.pwd) return false;
       const accepted = await ui.askPassword("범위 잠금 해제", (password) => ui.checkPassword(range.pwd, password));
       if (accepted) {
-        guard.unlockRange(sheet, name);
+        guard.unlockRange(sheet, range.name, Number.isInteger(index) ? index : ranges.indexOf(range));
         grid.layoutChanged();
         grid.refreshCells();
       }
@@ -171,7 +172,7 @@
         }
         byId("sheet-range-edit-dialog")?.addEventListener("close", () => ui.clearFields("sheet-range-edit"));
       });
-      guard.askRangeUnlock = (sheet, name) => void askUnlock(sheet, name);
+      guard.askRangeUnlock = (sheet, name, index) => void askUnlock(sheet, name, index);
     }
 
     const actions = { "range-allow": open };

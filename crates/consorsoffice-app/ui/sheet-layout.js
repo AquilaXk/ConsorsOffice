@@ -29,6 +29,23 @@
   const CHART_TYPES = OBJ?.CHART_TYPES ?? Object.freeze(["column", "bar", "line", "pie", "scatter", "doughnut", "radar", "bubble", "stock", "combo"]);
   const CHART_LEGENDS = OBJ?.CHART_LEGENDS ?? Object.freeze(["right", "bottom", "top", "none", "left"]);
   const BLOCK = 64, TALL_BLOCKS = 4096, DEFAULT_COL_PX = OBJ?.DEFAULT_COL_PX ?? host.__CONSORSOFFICE_SHEET_UTILS__?.GRID_METRICS?.DEFAULT_COL_W ?? 72, MIN_COL_PX = 8, MAX_DEFAULT_COL_PX = 2000; // the last three: PD-305, PD-306, `default_col_px`
+  const MAX_ROW_INDEX = 1048576, MAX_COL_INDEX = 16384;
+
+  // Runs of rows or columns as `[first, last]` (1-based): damaged, inverted or out-of-range pairs are dropped (fail-closed).
+  const normalizeRuns = (list, last) =>
+    (Array.isArray(list) ? list : [])
+      .filter((p) => Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0] >= 1 && p[1] >= p[0] && p[1] <= last)
+      .map((p) => [p[0], p[1]]);
+
+  // Protection JSON is normalized by `sheet-protect.js` when it is loaded; the fallback keeps a damaged marker
+  // closed instead of silently dropping it.
+  const normalizeProtectJson = (raw) => {
+    const normalize = host.__CONSORSOFFICE_SHEET_PROTECT_NORMALIZE__;
+    if (typeof normalize === "function") return normalize(raw);
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw !== "object" || Array.isArray(raw)) return { on: true, deny: [] };
+    return structuredClone(raw);
+  };
 
   const bySheet = Object.create(null), listeners = [];
   let version = 0;
@@ -666,10 +683,8 @@
       const q = parse(b ?? "");
       if (p && q && layout.merges.length < MAX_MERGES) layout.merges.push({ r1: p.row, c1: p.col, r2: q.row, c2: q.col });
     }
-    const runs = (list) =>
-      (Array.isArray(list) ? list : []).filter((p) => Array.isArray(p) && p[0] >= 1 && p[1] >= p[0]).map((p) => [p[0], p[1]]);
-    layout.hiddenRows = runs(json?.hiddenRows);
-    layout.hiddenCols = runs(json?.hiddenCols);
+    layout.hiddenRows = normalizeRuns(json?.hiddenRows, MAX_ROW_INDEX);
+    layout.hiddenCols = normalizeRuns(json?.hiddenCols, MAX_COL_INDEX);
     layout.rowHeights = host.__CONSORSOFFICE_SHEET_ROW_HEIGHT__.fromJson(json?.rowHeights);
     layout.defaultRowHeight = host.__CONSORSOFFICE_SHEET_ROW_HEIGHT__.defaultFromJson(json?.defaultRowHeight);
     layout.defaultColWidth = json?.defaultColWidth && typeof json.defaultColWidth === "object" ? { ...json.defaultColWidth } : null; // XLSX `defaultColWidth`, `baseColWidth`: kept so a save writes them back (PD-303)
@@ -681,9 +696,9 @@
     layout.hidden = json?.hidden === true || layout.veryHidden;
     layout.outline = outlineFromJson(json?.outline);
     layout.page = json?.page && Object.keys(json.page).length > 0 ? structuredClone(json.page) : null;
-    layout.protect = json?.protect && typeof json.protect === "object" ? structuredClone(json.protect) : null;
-    layout.unlockedRows = runs(json?.unlockedRows);
-    layout.unlockedCols = runs(json?.unlockedCols);
+    layout.protect = normalizeProtectJson(json?.protect);
+    layout.unlockedRows = normalizeRuns(json?.unlockedRows, MAX_ROW_INDEX);
+    layout.unlockedCols = normalizeRuns(json?.unlockedCols, MAX_COL_INDEX);
     layout.tables = Array.isArray(json?.tables) ? structuredClone(json.tables) : [];
     layout.charts = chartsFromJson(json?.charts);
     layout.pivots = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__
@@ -1133,10 +1148,10 @@
   const setPage = (name, page) => setView(name, "page", page && Object.keys(page).length > 0 ? structuredClone(page) : null);
   // The protection of the sheet (`sheet-protect.js`): the engine's `protect` JSON, null for none.
   const protectOf = (name) => bySheet[name]?.protect || null;
-  const setProtect = (name, protect) => setView(name, "protect", protect ? structuredClone(protect) : null);
+  const setProtect = (name, protect) => setView(name, "protect", normalizeProtectJson(protect));
   // Rows and columns whose own format is unlocked, as runs.
   const unlockedOf = (name, axis) => bySheet[name]?.[axis === "row" ? "unlockedRows" : "unlockedCols"] || [];
-  const setUnlocked = (name, axis, runs) => setView(name, axis === "row" ? "unlockedRows" : "unlockedCols", runs.map((r) => [r[0], r[1]]));
+  const setUnlocked = (name, axis, runs) => setView(name, axis === "row" ? "unlockedRows" : "unlockedCols", normalizeRuns(runs, axis === "row" ? MAX_ROW_INDEX : MAX_COL_INDEX));
   // The heights a user set (`sheet-row-height.js`): a `Map` of the row to points, replaced whole.
   const rowHeightsOf = (name) => bySheet[name]?.rowHeights || null;
   const setRowHeights = (name, map) => setView(name, "rowHeights", map);

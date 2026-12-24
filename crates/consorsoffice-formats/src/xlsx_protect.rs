@@ -30,6 +30,10 @@ fn too_long() -> ConsorsOfficeError {
     )
 }
 
+fn duplicate_protection() -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument("XLSX 보호 정보가 두 번 이상 나타났습니다.".to_string())
+}
+
 /// The attribute names that carry one credential: the legacy hex and the four agile ones.
 struct CredentialNames {
     legacy: &'static str,
@@ -92,9 +96,14 @@ fn read_credential(
     let Some(legacy) = text_of(attrs, names.legacy)? else {
         return Ok(Credential::None);
     };
-    Ok(match u16::from_str_radix(legacy.trim(), 16) {
-        Ok(hash) => Credential::Legacy(hash),
-        Err(_) => Credential::Agile(AgileHash {
+    let hex = legacy.trim();
+    Ok(match u16::from_str_radix(hex, 16) {
+        Ok(hash)
+            if !hex.is_empty() && hex.len() <= 4 && hex.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
+            Credential::Legacy(hash)
+        }
+        _ => Credential::Agile(AgileHash {
             algorithm: "unknown".to_string(),
             hash: String::new(),
             salt: String::new(),
@@ -144,6 +153,7 @@ impl ProtectScan {
         };
         let result = match *name {
             "sheetProtection" if self.protection.is_none() => self.sheet(attrs),
+            "sheetProtection" => Err(duplicate_protection()),
             "protectedRange" => self.range(attrs),
             _ => Ok(()),
         };
@@ -255,6 +265,8 @@ pub(crate) fn read_workbook_protection(
     workbook_xml: &str,
 ) -> Result<Option<WorkbookProtection>, ConsorsOfficeError> {
     let mut reader = crate::xml_stream::XmlReader::unbounded(workbook_xml);
+    let mut seen = false;
+    let mut result = None;
     while let Some(event) = reader.next_event()? {
         let XmlEvent::Start {
             name: "workbookProtection",
@@ -263,6 +275,10 @@ pub(crate) fn read_workbook_protection(
         else {
             continue;
         };
+        if seen {
+            return Err(duplicate_protection());
+        }
+        seen = true;
         let flag = |name: &str| attrs.get(name).as_deref().is_some_and(truthy);
         let mut revisions = Vec::new();
         for name in [
@@ -283,9 +299,9 @@ pub(crate) fn read_workbook_protection(
             credential: read_credential(&attrs, &WORKBOOK_NAMES)?,
             revisions,
         };
-        return Ok(Some(protection).filter(|p| !p.is_default()));
+        result = Some(protection).filter(|p| !p.is_default());
     }
-    Ok(None)
+    Ok(result)
 }
 
 /// `<workbookProtection .../>` (empty without protection).
@@ -399,6 +415,21 @@ mod tests {
         ))
         .is_err());
         assert!(scan(&format!(r#"<protectedRange sqref="A1" name="{long}"/>"#)).is_err());
+    }
+
+    #[test]
+    fn duplicate_protection_elements_and_non_hex_legacy_hashes_fail_closed() {
+        assert!(scan(r#"<sheetProtection sheet="0"/><sheetProtection sheet="1"/>"#).is_err());
+        let weird = scan(r#"<sheetProtection sheet="1" password="+83AF"/>"#)
+            .unwrap()
+            .unwrap();
+        assert_ne!(weird.credential.verify("password"), PasswordCheck::Accepted);
+        assert!(
+            read_workbook_protection(
+                r#"<workbook><workbookProtection lockStructure="0"/><workbookProtection lockStructure="1"/></workbook>"#
+            )
+            .is_err()
+        );
     }
 
     #[test]

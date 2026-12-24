@@ -86,6 +86,7 @@
   const FLAG_KINDS = ["bold", "italic", "underline", "strike"];
   const MIN_SIZE_PT = 1;
   const MAX_SIZE_PT = 409;
+  const closedFlag = (value) => value === true || (typeof value === "string" ? value !== "" : value !== undefined && value !== null && value !== false && value !== 0);
 
   function styleToPayload(style, internNf, internFn, internCs) {
     if (!style) return null;
@@ -114,9 +115,10 @@
     if (ind) out.ind = ind;
     const border = look.freezeBorder(style.border);
     if (border) out.bd = { ...border };
-    if (style.unlocked) out.unlocked = true;
-    if (style.locked) out.locked = true;
-    if (style.hideFormula) out.hideFormula = true;
+    // Only an exact `true` unlocks a cell; a damaged locked or hidden flag stays closed.
+    if (style.unlocked === true) out.unlocked = true;
+    if (closedFlag(style.locked)) out.locked = true;
+    if (closedFlag(style.hideFormula)) out.hideFormula = true;
     if (look.normalizeColor(style.fill) === style.fill) out.fill = style.fill;
     if (look.normalizeColor(style.fontColor) === style.fontColor) out.fc = style.fontColor;
     const mask = entryMask({ style });
@@ -156,6 +158,10 @@
     if (payload.unlocked === true) style.unlocked = true;
     else if (payload.locked === true) style.locked = true;
     if (payload.hideFormula === true) style.hideFormula = true;
+    if (style.unlocked && style.locked) {
+      delete style.unlocked;
+      style.locked = true;
+    }
     const fill = look.normalizeColor(payload.fill);
     if (fill) style.fill = fill;
     const fontColor = look.normalizeColor(payload.fc);

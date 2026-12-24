@@ -443,7 +443,7 @@
       // A cell of an allowed range with a password asks it first (범위 잠금 해제).
       const range = protectApi.lockedRangeAt(api.getSheetName(), td._row, td._col);
       if (range && protectApi.askRangeUnlock) {
-        protectApi.askRangeUnlock(api.getSheetName(), range.name);
+        protectApi.askRangeUnlock(api.getSheetName(), range.name, range.index);
         return true;
       }
       protectApi.alertBlocked();

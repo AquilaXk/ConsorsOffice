@@ -393,7 +393,7 @@ function fakeLinuxTools(state = {}) {
   const dump =
     Object.entries(files)
       .map(([relative]) => {
-        const digest = relative.endsWith(".desktop") ? desktopDigest : "0".repeat(64);
+        const digest = relative.endsWith(".desktop") ? desktopDigest : relative.endsWith(".metainfo.xml") ? sha256(files[relative]) : "0".repeat(64);
         return `/${relative} 1 1700000000 ${digest} 0100644 root root 0 0 0 X`;
       })
       .join("\n") + "\n";
@@ -517,7 +517,7 @@ test("verifyBundles reports version, ldd, payload-list and missing-tool failures
     });
     const listingProblems = verifyBundles("linux-x64", root, { expectedVersion: TEST_LINUX_VERSION, tools: missingDesktop.tools }).join("\n");
     assert.match(listingProblems, /ConsorsOffice_0\.3\.0_amd64\.deb: the package must contain usr\/share\/applications\/ConsorsOffice\.desktop/);
-    assert.match(listingProblems, /ConsorsOffice-0\.3\.0-1\.x86_64\.rpm: the package must contain an icon under usr\/share\/icons\/hicolor/);
+    assert.match(listingProblems, /ConsorsOffice-0\.3\.0-1\.x86_64\.rpm: the package must contain an icon named ConsorsOffice\.png under usr\/share\/icons\/hicolor\/<size>\/apps\//);
 
     const missingDesktopValidator = fakeLinuxTools({
       desktopResult: { error: new Error("spawnSync desktop-file-validate ENOENT"), status: null, stdout: "", stderr: "" },

@@ -614,7 +614,7 @@ test("Linux artifact jobs pin the oldest runner and verify package contents, GLI
   assert.match(apt, /^\s+desktop-file-utils\s*$/m, "install-linux-deps provides desktop-file-validate");
   assert.match(apt, /^\s+appstream\s*$/m, "install-linux-deps provides appstreamcli");
   const verifier = readText(path.join(REPO, "scripts/verify-linux-bundles.mjs"));
-  assert.match(verifier, /spawnSync\("desktop-file-validate"/, "verify-linux-bundles runs desktop-file-validate");
+  assert.match(verifier, /tools\.spawn\("desktop-file-validate"/, "verify-linux-bundles runs desktop-file-validate");
   assert.match(verifier, /tools\.spawn\("appstreamcli", \["validate", "--no-net"/, "verify-linux-bundles runs appstreamcli validate");
 
   const release = readText(path.join(REPO, ".github/workflows/release.yml"));

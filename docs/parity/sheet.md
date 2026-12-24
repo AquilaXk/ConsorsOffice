@@ -146,7 +146,7 @@
 | 검토 ▸ 보호 | 통합 문서 보호 | 통합 문서 보호 | 같음 | ui/sheet-protect-ui.js | |
 | 검토 ▸ 보호 | 범위 편집 허용 | 범위 편집 허용 | 같음 | ui/sheet-protect-ranges.js | |
 | 검토 ▸ 보호 | 통합 문서 공유 | — | 범위 밖 | PD-393, PD-567 | 다중 사용자 동시 편집. 오픈소스 오피스 공통 기능 아님 |
-| 검토 ▸ 보호 | 변경 내용 추적 | 변경 내용 추적 | 없음 | ui/index.html, crates/consorsoffice-app/src/ribbon.rs, PD-567 | 리본과 메뉴에 `변경 내용 추적` 항목이 있고 리본 상태만 토글하지만, 시트 편집 변경을 기록·수락·거부하는 엔진과 화면이 없다 |
+| 검토 ▸ 보호 | 변경 내용 추적 | 변경 내용 추적 | 없음 | ui/index.html, crates/consorsoffice-app/src/ribbon.rs, PD-564, PD-567 | 리본 명령과 백엔드 상태 토글만 있고 SHEET 메뉴·명령 팔레트에는 보이지 않는다(PD-564). 시트 편집 변경을 기록·수락·거부하는 엔진과 화면이 없다 |
 | 보기 ▸ 통합 문서 보기 | 기본 | — | 같음 | ui/sheet-view-options.js | 기본 보기가 기본이다 |
 | 보기 ▸ 통합 문서 보기 | 페이지 나누기 미리 보기 | 페이지 나누기 미리 보기 | 같음 | ui/sheet-view-options.js | |
 | 보기 ▸ 통합 문서 보기 | 페이지 레이아웃 | 페이지 레이아웃 | 같음 | ui/sheet-view-options.js, `sheet_view.rs`, `xlsx_view.rs`, `ods_view.rs`, PD-470, PD-487 | 시트별 `기본`·`페이지 나누기 미리 보기`·`페이지 레이아웃` 전환과 XLSX `<sheetView view="pageLayout">`·ODS `ShowPageLayout` 왕복, 페이지 경계선·가로/세로 cm 눈금자·여백 위 6구역 제자리 머리글/바닥글 편집(255자 Fail-Closed·보호 시트 차단·1단계 실행 취소)을 지원한다 |

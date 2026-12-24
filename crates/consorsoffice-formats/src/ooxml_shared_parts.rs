@@ -24,7 +24,8 @@ const MAX_ODF_KEYWORDS: usize = 64;
 /// Text area width (twips) of an A4 page with 1-inch side margins.
 const DOCX_TEXT_WIDTH_TWIPS: usize = 9026;
 
-/// `docProps/core.xml` carrying the document title (ECMA-376 Part 2 §11).
+/// `docProps/core.xml` carrying the document title (ECMA-376 Part 2 §11). A package with no
+/// author property does not invent a creator name (PD-395, PD-886).
 pub(crate) fn core_properties_xml(title: &str) -> String {
     format!(
         concat!(
@@ -32,7 +33,7 @@ pub(crate) fn core_properties_xml(title: &str) -> String {
             "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" ",
             "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" ",
             "xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">",
-            "<dc:title>{}</dc:title><dc:creator>ConsorsOffice</dc:creator>",
+            "<dc:title>{}</dc:title>",
             "</cp:coreProperties>"
         ),
         XmlSanitizer::escape(title)

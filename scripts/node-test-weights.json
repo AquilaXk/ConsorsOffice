@@ -27,6 +27,7 @@
   "test-ci-full-alert.mjs": 1,
   "test-ci-macos-e2e-skip.mjs": 1,
   "test-ci-select-scope.mjs": 1,
+  "test-collaboration-sharing-contract-pd886.mjs": 1,
   "test-command-history.mjs": 1,
   "test-commit-messages.mjs": 1,
   "test-config-dir-contract.mjs": 1,

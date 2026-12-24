@@ -425,34 +425,40 @@ fn scan_drawing<'e>(events: &[XmlEvent<'e>]) -> DrawingFields<'e> {
     fields
 }
 
+fn non_picture_note() -> String {
+    "포함된 그림이 아닌 도형·차트 등 그리기 개체는 가져오지 않았습니다.".to_string()
+}
+
 /// Reads the picture of one `w:drawing` subtree (`events` spans its start to its end).
 pub(crate) fn drawing_picture(events: &[XmlEvent<'_>], media: &DocxMedia<'_>) -> DrawingOutcome {
     let fields = scan_drawing(events);
-    let Some(entry) = fields.embed.as_deref().and_then(|id| media.by_rel.get(id)) else {
-        let external_target = fields
-            .link
-            .as_deref()
-            .and_then(|id| media.external_by_rel.get(id))
-            .or_else(|| {
-                fields
-                    .embed
-                    .as_deref()
-                    .and_then(|id| media.external_by_rel.get(id))
-            });
-        if let Some(target) = external_target {
-            if let Ok(mut ext) =
-                RichExternalImage::new(target.clone(), fields.alt.as_deref().unwrap_or_default())
-            {
-                if let Some((cx, cy)) = fields.extent {
-                    let _ = ext.set_display_emu(cx, cy);
-                }
-                let _ = ext.set_layout(fields.layout());
-                return DrawingOutcome::ExternalBlocked(ext);
-            }
+    // An external relationship referenced by either `r:link` or `r:embed` always wins over an
+    // embedded fallback, so a linked picture cannot bypass the blocked placeholder and lose its
+    // external relationship on DOCX save.
+    let external_target = fields
+        .link
+        .as_deref()
+        .and_then(|id| media.external_by_rel.get(id))
+        .or_else(|| {
+            fields
+                .embed
+                .as_deref()
+                .and_then(|id| media.external_by_rel.get(id))
+        });
+    if let Some(target) = external_target {
+        let Ok(mut ext) =
+            RichExternalImage::new(target.clone(), fields.alt.as_deref().unwrap_or_default())
+        else {
+            return DrawingOutcome::Skipped(non_picture_note());
+        };
+        if let Some((cx, cy)) = fields.extent {
+            let _ = ext.set_display_emu(cx, cy);
         }
-        return DrawingOutcome::Skipped(
-            "포함된 그림이 아닌 도형·차트 등 그리기 개체는 가져오지 않았습니다.".to_string(),
-        );
+        let _ = ext.set_layout(fields.layout());
+        return DrawingOutcome::ExternalBlocked(ext);
+    }
+    let Some(entry) = fields.embed.as_deref().and_then(|id| media.by_rel.get(id)) else {
+        return DrawingOutcome::Skipped(non_picture_note());
     };
     let built = media
         .picture(entry, fields.alt.as_deref().unwrap_or_default())

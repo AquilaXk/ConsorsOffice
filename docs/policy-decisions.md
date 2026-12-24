@@ -11506,3 +11506,17 @@
 - **Alternatives rejected** 충돌 복구 문서를 새로 구현하거나 저장 위치를 WebView에 노출(PD-541·PD-088 중복·위반), 기존 시험만 믿고 `Missing`·재확인 상한·폴백 상한·BASE 저장 경로를 계약으로 남기지 않기(회귀 감지 공백), 실제 대화상자를 띄우는 GUI 시험 추가(금지·비결정적), Rust 시험을 부하 무시하고 빌드(작업 환경 규칙 위반).
 - **Verified by** `node --test scripts/test-conflict-recovery-doc-pd711.mjs scripts/test-webui-docx-lossless-extimg-conflict-pd529.mjs scripts/test-webui-hwp-session.mjs scripts/test-webui-base-board-package-pd265.mjs scripts/test-repo-json-guard.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs bde05a93bdc51cb9bc6d4c14f728eb8bdf5e5681 $(git rev-parse HEAD)`. Rust 시험과 전체 Node 스위트는 1분 부하 평균 30 초과로 보류했다.
 - **Revisit when** 충돌 복구에 새 저장 형식·새 저장 경로가 생기거나, 사용자가 폴백 보관함 위치를 앱 안에서 찾아야 하거나, Rust 시험을 저부하에서 실행해 실패가 드러날 때.
+## PD-712: DOCX 외부 연결 그림 우선 차단과 관계 유지 계약 고정
+
+- **Status** Implemented (QA 요청 2026-12-24). 코드: `crates/consorsoffice-formats/src/rich_read_images.rs`, 시험: `crates/consorsoffice-formats/tests/docx_lossless_extimg_gate_pd529.rs`, `scripts/test-webui-docx-lossless-extimg-conflict-pd529.mjs`, 문서: `docs/policy-decisions.md`. 상태: 시각 변경 없음(main push·PR·태그·workflow_dispatch 안 함).
+- **Context** `TODO.md` P1 DOCX 외부 연결 그림 차단 표시 항목을 소스에서 확인했다. PD-541·PD-542로 본문의 외부 연결 그림(`a:blip r:link` + `TargetMode="External"`)은 다운로드 없이 `RichBlock::ExternalImage`로 차단 표시되고, 저장 시 `TargetMode="External"` 관계와 `a:blip r:link`를 다시 쓰며, WebUI는 `<img>`·`src`·`href`·`url()` 없는 `<figure class="eo-blocked-external-image">`를 표시하는 상태였다. 다만 `a:blip`이 내부 `r:embed`와 외부 `r:link`를 함께 가지면 `drawing_picture`가 내부 임베드 그림을 먼저 찾아 `RichBlock::Image`로 읽고, 저장 과정에서 외부 관계가 사라지는 경로가 남아 있었다. 표 안 외부 연결 그림은 경고만 남기고 블록 모델에 대응 필드가 없어 관계 유지를 보장하지 않는다(기존 계약 시험에 명시).
+- **Decision (`PD-712`)**
+  1. **외부 관계 우선**: `w:drawing`의 `a:blip`이 참조하는 `r:link` 또는 `r:embed`가 `TargetMode="External"` 이미지 관계를 가리키면 내부 임베드 그림이 함께 있어도 항상 `DrawingOutcome::ExternalBlocked`로 읽는다. 대상 검증이 실패하면 임베드로 대체하지 않고 기존 경고로 건너뛴다.
+  2. **관계 유지**: 이 경우에도 DOCX 저장은 외부 `TargetMode="External"` 관계와 `a:blip r:link`를 다시 쓰고 `word/media/*`에 임베드 대체 바이트를 내보내지 않는다. 다시 열어도 같은 외부 대상이 차단 상태로 복원된다.
+  3. **계약 시험**: `docx_external_blip_link_beats_embedded_fallback_and_preserves_external_relationship`이 내부 `r:embed`+외부 `r:link`와 외부 `r:embed` 두 경우의 차단·저장 관계 유지·미디어 미포함·재열기 왕복을 고정한다. WebUI 시험은 차단 자리표시자에 `<img>`·`src`·`href`·`url()`·배경 이미지 요청이 없는지 확인한다.
+  4. **남은 범위**: 표 안·머리말·꼬리말의 외부 연결 그림은 기존처럼 경고만 남기고 관계 유지를 보장하지 않는다. 표 셀 블록 모델과 머리말 저장 구조를 함께 넓혀야 해서 이번 최소 수정 범위에서 제외한다.
+- **Why** 외부 연결 그림에 임베드 대체물이 함께 들어 있으면 차단 자리표시자 대신 로컬 그림을 보여주면서 외부 관계가 저장에서 조용히 사라질 수 있었다. 외부 관계를 먼저 판정하면 표시와 저장 계약이 같은 기준을 따른다.
+- **Trade-offs** 내부 `r:embed`+외부 `r:link` 그림은 임베드 미리보기가 있어도 차단 자리표시자로 보여준다. WebUI는 원격 로드를 허용하지 않으므로 사용자가 그 자리에서 그림을 볼 수 없고, 표·머리말·꼬리말 외부 연결 그림은 계속 미지원 범위다.
+- **Alternatives rejected** 내부 `r:embed`를 우선해 그림을 표시하고 외부 관계만 따로 보존하기(그림과 관계의 표시 기준 분리, 외부 연결 그림 차단 정책과 어긋남), 표·머리말까지 이번에 확장하기(블록 모델·저장 구조 변경 범위 큼), 외부 대상 검증 실패 시 내부 임베드로 폴백(외부 관계가 사라진 채 조용히 통과).
+- **Verified by** `cargo test -p consorsoffice-formats --test docx_lossless_extimg_gate_pd529`, `node --test scripts/test-webui-docx-lossless-extimg-conflict-pd529.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs bde05a93 HEAD`, `node scripts/parity-summary-rule.mjs`. 전체 Node 시험과 무거운 검증은 1분 부하 평균 30 초과로 보류했다.
+- **Revisit when** 표 안·머리말·꼬리말 외부 연결 그림까지 차단 표시와 관계 유지를 요구하거나, 임베드 미리보기와 외부 연결을 함께 보여주는 정책으로 바뀔 때. PD 번호는 기준 최대 PD-690+1이며 동시 작업 브랜치와 겹칠 수 있다.

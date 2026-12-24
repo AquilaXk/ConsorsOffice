@@ -1,3 +1,9 @@
+#[allow(
+    dead_code,
+    reason = "shared fixture module; this binary only builds PNG"
+)]
+mod image_fixture;
+
 use consorsoffice_formats::doc_invariants::check_rich_document_invariants;
 use consorsoffice_formats::ingest_gate::{check_upload_compression_gate, IngestGatePolicy};
 use consorsoffice_formats::{
@@ -6,7 +12,11 @@ use consorsoffice_formats::{
     ZipArchiveCodec, ZipSecurityPolicy,
 };
 
-fn build_raw_docx(document_xml: &str, extra_rels: &str) -> Vec<u8> {
+fn build_raw_docx_with_parts(
+    document_xml: &str,
+    extra_rels: &str,
+    extra_parts: &[(&str, &[u8])],
+) -> Vec<u8> {
     let ct = concat!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
         "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">",
@@ -38,7 +48,7 @@ fn build_raw_docx(document_xml: &str, extra_rels: &str) -> Vec<u8> {
         "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>",
         "</w:styles>"
     );
-    ZipArchiveCodec::pack_compressed(&[
+    let mut entries = vec![
         ("[Content_Types].xml".to_string(), ct.as_bytes().to_vec()),
         ("_rels/.rels".to_string(), root_rels.as_bytes().to_vec()),
         (
@@ -50,8 +60,17 @@ fn build_raw_docx(document_xml: &str, extra_rels: &str) -> Vec<u8> {
             doc_rels.as_bytes().to_vec(),
         ),
         ("word/styles.xml".to_string(), styles.as_bytes().to_vec()),
-    ])
-    .expect("pack raw docx")
+    ];
+    entries.extend(
+        extra_parts
+            .iter()
+            .map(|(path, bytes)| ((*path).to_string(), bytes.to_vec())),
+    );
+    ZipArchiveCodec::pack_compressed(&entries).expect("pack raw docx")
+}
+
+fn build_raw_docx(document_xml: &str, extra_rels: &str) -> Vec<u8> {
+    build_raw_docx_with_parts(document_xml, extra_rels, &[])
 }
 
 fn entry_utf8(docx: &[u8], path: &str) -> String {
@@ -443,6 +462,107 @@ fn docx_lossless_regenerates_localized_heading_style_and_deduplicates_para_id() 
     };
     assert_eq!(h1.heading_level, 1);
     assert_eq!(h1.runs[0].text, "1장 개요");
+}
+
+#[test]
+fn docx_external_blip_link_beats_embedded_fallback_and_preserves_external_relationship() {
+    let embedded_png = image_fixture::make_png(2, 2, 2, 3);
+    let rels = concat!(
+        "<Relationship Id=\"rIdInt\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/embedded.png\"/>",
+        "<Relationship Id=\"rIdExtLink\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"https://remote.invalid/linked.png?token=hidden\" TargetMode=\"External\"/>",
+        "<Relationship Id=\"rIdExtEmbed\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"https://remote.invalid/embed-external.png\" TargetMode=\"External\"/>"
+    );
+    let drawing = |embed: &str, link: &str, id: u32, alt: &str| {
+        format!(
+            concat!(
+                "<w:p><w:r><w:drawing><wp:inline><wp:extent cx=\"1905000\" cy=\"952500\"/>",
+                "<wp:docPr id=\"{id}\" name=\"External {id}\" descr=\"{alt}\"/>",
+                "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
+                "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"{id}\" name=\"ext{id}\"/><pic:cNvPicPr/></pic:nvPicPr>",
+                "<pic:blipFill><a:blip r:embed=\"{embed}\"{link}/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>",
+                "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1905000\" cy=\"952500\"/></a:xfrm>",
+                "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>",
+                "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
+            ),
+            id = id,
+            alt = alt,
+            embed = embed,
+            link = if link.is_empty() {
+                String::new()
+            } else {
+                format!(" r:link=\"{link}\"")
+            },
+        )
+    };
+    let doc_xml = format!(
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+            "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ",
+            "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" ",
+            "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" ",
+            "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" ",
+            "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
+            "<w:body>{}{}<w:sectPr/></w:body></w:document>"
+        ),
+        drawing("rIdInt", "rIdExtLink", 11, "연결 그림"),
+        drawing("rIdExtEmbed", "", 12, "외부 embed"),
+    );
+    let src = build_raw_docx_with_parts(
+        &doc_xml,
+        rels,
+        &[("word/media/embedded.png", embedded_png.as_slice())],
+    );
+    let decoded = UniversalFormatConverter::decode_rich(&src, Some("both.docx")).unwrap();
+    let DecodedContent::Document(doc) = decoded.content else {
+        panic!("expected document");
+    };
+    assert_eq!(doc.blocks.len(), 2);
+    assert!(matches!(
+        &doc.blocks[0],
+        RichBlock::ExternalImage(ext)
+            if ext.target() == "https://remote.invalid/linked.png?token=hidden"
+                && ext.alt() == "연결 그림"
+    ));
+    assert!(matches!(
+        &doc.blocks[1],
+        RichBlock::ExternalImage(ext)
+            if ext.target() == "https://remote.invalid/embed-external.png"
+                && ext.alt() == "외부 embed"
+    ));
+
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap();
+    let entries = ZipArchiveCodec::unpack(&saved, &ZipSecurityPolicy::default()).unwrap();
+    assert!(
+        !entries.iter().any(|e| e.path.starts_with("word/media/")),
+        "blocked linked picture must not carry embedded fallback bytes into the saved package"
+    );
+    let rels_xml = entry_utf8(&saved, "word/_rels/document.xml.rels");
+    assert!(rels_xml.contains("https://remote.invalid/linked.png?token=hidden"));
+    assert!(rels_xml.contains("https://remote.invalid/embed-external.png"));
+    assert_eq!(rels_xml.matches("TargetMode=\"External\"").count(), 2);
+    let out_doc_xml = entry_utf8(&saved, "word/document.xml");
+    assert!(out_doc_xml.contains("r:link=\"rIdExtImg1\""));
+    assert!(out_doc_xml.contains("r:link=\"rIdExtImg2\""));
+
+    let reopened = UniversalFormatConverter::decode_rich(&saved, Some("both.docx")).unwrap();
+    let DecodedContent::Document(doc2) = reopened.content else {
+        panic!("expected document");
+    };
+    let targets: Vec<&str> = doc2
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            RichBlock::ExternalImage(ext) => Some(ext.target()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        targets,
+        vec![
+            "https://remote.invalid/linked.png?token=hidden",
+            "https://remote.invalid/embed-external.png",
+        ]
+    );
 }
 
 #[test]

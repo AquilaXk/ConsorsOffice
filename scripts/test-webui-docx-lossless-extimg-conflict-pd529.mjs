@@ -39,6 +39,8 @@ test("blocked external image renders non-fetching placeholder and roundtrips tar
   assert.equal(editor.querySelectorAll("img").length, 0, "external image must never render an <img> tag");
   assert.equal(editor.querySelectorAll("[src]").length, 0, "external image must never set src");
   assert.equal(editor.querySelectorAll("a[href]").length, 0, "external image must never render an active link");
+  assert.ok(!editor.innerHTML.includes("url("), "external image placeholder must never emit CSS url() loads");
+  assert.equal(editor.querySelector(".eo-blocked-external-image")?.style.backgroundImage, "", "placeholder must not set a background image URL");
 
   const fig = editor.querySelector("figure.eo-blocked-external-image");
   assert.ok(fig, "blocked external image placeholder must be rendered");

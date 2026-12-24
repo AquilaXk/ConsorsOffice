@@ -223,3 +223,151 @@ fn stale_formula_and_vlookup_cache_isolation_on_edit() {
         EvaluatedCellValue::Number(20.0)
     );
 }
+
+#[test]
+fn sumif_averageif_and_countif_use_column_index_for_inequalities_and_ids() {
+    let mut s = SheetEngine::new("CritIndexP0");
+    let rows = 300u32;
+    for r in 1..=rows {
+        s.set_cell(&format!("A{r}"), r.to_string()).unwrap();
+        s.set_cell(&format!("B{r}"), (r * 10).to_string()).unwrap();
+        s.set_cell(&format!("C{r}"), format!("ID-{r:04}")).unwrap();
+    }
+    // Duplicate an ID so sums and averages fold two matching rows in row order.
+    s.set_cell("C300", "ID-0007").unwrap();
+    // ID with a dot and digits (previously excluded from the text-key path).
+    s.set_cell("C301", "A.100").unwrap();
+    s.set_cell("B301", "7").unwrap();
+
+    let sumif_gt = s.evaluate_formula_str("=SUMIF(A1:A300, \">250\", B1:B300)");
+    assert_eq!(sumif_gt, EvaluatedCellValue::Number(137_750.0));
+    assert_eq!(
+        s.evaluate_formula_str("=SUMIF(A1:A300, \">250\")"),
+        EvaluatedCellValue::Number(13_775.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=AVERAGEIF(A1:A300, \"<=50\", B1:B300)"),
+        EvaluatedCellValue::Number(255.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIF(A1:A300, \">=250\")"),
+        EvaluatedCellValue::Number(51.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=SUMIF(C1:C301, \"ID-0007\", B1:B301)"),
+        EvaluatedCellValue::Number(3_070.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=SUMIF(C1:C301, \"id-0007\", B1:B301)"),
+        EvaluatedCellValue::Number(3_070.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=AVERAGEIF(C1:C301, \"ID-0007\", B1:B301)"),
+        EvaluatedCellValue::Number(1_535.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIF(C1:C301, \"A.100\")"),
+        EvaluatedCellValue::Number(1.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=SUMIF(C1:C301, \"A.100\", B1:B301)"),
+        EvaluatedCellValue::Number(7.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIFS(C1:C300, \"id-0007\", B1:B300, \">100\")"),
+        EvaluatedCellValue::Number(1.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=SUMIFS(B1:B300, C1:C300, \"ID-0007\")"),
+        EvaluatedCellValue::Number(3_070.0)
+    );
+
+    // Edits invalidate the cached column index for both numeric and ID criteria.
+    s.set_cell("C7", "ID-9999").unwrap();
+    assert_eq!(
+        s.evaluate_formula_str("=SUMIF(C1:C301, \"ID-0007\", B1:B301)"),
+        EvaluatedCellValue::Number(3_000.0)
+    );
+    s.set_cell("B300", "4000").unwrap();
+    assert_eq!(
+        s.evaluate_formula_str("=AVERAGEIF(C1:C301, \"ID-0007\", B1:B301)"),
+        EvaluatedCellValue::Number(4_000.0)
+    );
+    s.set_cell("A300", "100").unwrap();
+    assert_eq!(
+        s.evaluate_formula_str("=SUMIF(A1:A300, \">250\", B1:B300)"),
+        EvaluatedCellValue::Number(134_750.0)
+    );
+}
+
+#[test]
+fn criteria_index_numeric_inequality_respects_tolerance_boundaries() {
+    let mut s = SheetEngine::new("CritCmpTol");
+    s.set_cell("A1", "=0.1+0.2").unwrap();
+    for r in 2..=120 {
+        s.set_cell(&format!("A{r}"), "txt").unwrap();
+    }
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIF(A1:A120, \">0.3\")"),
+        EvaluatedCellValue::Number(0.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIF(A1:A120, \">=0.3\")"),
+        EvaluatedCellValue::Number(1.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIF(A1:A120, \"<0.3\")"),
+        EvaluatedCellValue::Number(0.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIF(A1:A120, \"<=0.3\")"),
+        EvaluatedCellValue::Number(1.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIF(A1:A120, \"<>0.3\")"),
+        EvaluatedCellValue::Number(119.0)
+    );
+}
+
+#[test]
+#[ignore = "measurement harness: run with --release -- --ignored --nocapture"]
+fn bench_p0_05_criteria_release() {
+    use std::time::Instant;
+    let mut s = SheetEngine::new("BenchCrit");
+    let rows = 5_000u32;
+    for r in 1..=rows {
+        s.set_cell(&format!("A{r}"), r.to_string()).unwrap();
+        s.set_cell(&format!("B{r}"), (r * 7 % 1000).to_string())
+            .unwrap();
+        s.set_cell(&format!("C{r}"), format!("ID-{r:05}")).unwrap();
+    }
+    let queries = 1_000u32;
+    for (label, formula) in [
+        (
+            "sumif_id",
+            "=SUMIF($C$1:$C$5000, \"ID-02500\", $B$1:$B$5000)",
+        ),
+        (
+            "averageif_id",
+            "=AVERAGEIF($C$1:$C$5000, \"ID-02500\", $B$1:$B$5000)",
+        ),
+        ("countif_id", "=COUNTIF($C$1:$C$5000, \"ID-02500\")"),
+        ("sumif_gt", "=SUMIF($A$1:$A$5000, \">2500\", $B$1:$B$5000)"),
+        (
+            "averageif_lt",
+            "=AVERAGEIF($A$1:$A$5000, \"<2500\", $B$1:$B$5000)",
+        ),
+        ("countif_ge", "=COUNTIF($A$1:$A$5000, \">=2500\")"),
+    ] {
+        let started = Instant::now();
+        let mut last = None;
+        for _ in 0..queries {
+            last = Some(s.evaluate_formula_str(formula));
+        }
+        eprintln!(
+            "bench_p0_05 {label}: {queries} calls over {rows} rows took {:.3} ms",
+            started.elapsed().as_secs_f64() * 1000.0
+        );
+        assert!(matches!(last, Some(EvaluatedCellValue::Number(_))));
+    }
+}

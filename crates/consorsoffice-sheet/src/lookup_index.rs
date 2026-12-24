@@ -65,6 +65,18 @@ fn matches_lookup_key(v: &EvaluatedCellValue, key: &LookupKey) -> bool {
     }
 }
 
+/// Whether a compiled `TextEq` criterion can be answered from the text-key map without missing
+/// numeric, boolean, error, blank, or date coercions. ID-like strings containing digits or
+/// punctuation are indexable when they are not strict numbers.
+#[inline]
+pub(crate) fn text_eq_key_indexable(s: &str) -> bool {
+    !s.is_empty()
+        && s != "true"
+        && s != "false"
+        && !s.starts_with('#')
+        && crate::coercion::parse_strict_number(s).is_none()
+}
+
 #[inline]
 fn has_wildcard_chars(s: &str) -> bool {
     s.bytes().any(|b| matches!(b, b'*' | b'?' | b'~'))
@@ -188,15 +200,41 @@ impl LookupColIndex {
                 offsets.sort_unstable();
                 Some(offsets)
             }
+            CompiledCriteria::NumericCmp(op, cn)
+                if matches!(
+                    op,
+                    CritNumOp::Ge | CritNumOp::Le | CritNumOp::Gt | CritNumOp::Lt
+                ) =>
+            {
+                let op = *op;
+                let cn = *cn;
+                if !cn.is_finite() {
+                    return None;
+                }
+                let (start, end) = match op {
+                    CritNumOp::Ge | CritNumOp::Gt => {
+                        let start = self.numeric_cells.partition_point(|x| {
+                            !crate::criteria::CompiledCriteria::cmp_f64(op, x.0, cn)
+                        });
+                        (start, self.numeric_cells.len())
+                    }
+                    CritNumOp::Le | CritNumOp::Lt => {
+                        let end = self.numeric_cells.partition_point(|x| {
+                            crate::criteria::CompiledCriteria::cmp_f64(op, x.0, cn)
+                        });
+                        (0, end)
+                    }
+                    _ => return None,
+                };
+                let mut offsets: Vec<u32> = self.numeric_cells[start..end]
+                    .iter()
+                    .map(|(_, off)| *off)
+                    .collect();
+                offsets.sort_unstable();
+                Some(offsets)
+            }
             CompiledCriteria::TextEq(ref s) => {
-                if !s.is_empty()
-                    && s != "true"
-                    && s != "false"
-                    && !s.starts_with('#')
-                    && !s
-                        .bytes()
-                        .any(|b| b.is_ascii_digit() || b == b'.' || b == b'-' || b == b'+')
-                {
+                if text_eq_key_indexable(s) {
                     self.by_key.get(&LookupKey::Text(s.clone())).cloned()
                 } else {
                     None
@@ -221,9 +259,13 @@ pub(crate) struct LookupCache {
 }
 
 impl LookupCache {
-    pub(crate) fn invalidate_col(&mut self, col: u32) {
+    pub(crate) fn invalidate_cell(&mut self, row: u32, col: u32) {
         self.slices.retain(|k, slot| {
-            if k.axis == SliceAxis::Col && k.fixed == col {
+            let hit = match k.axis {
+                SliceAxis::Col => k.fixed == col,
+                SliceAxis::Row => k.fixed == row,
+            };
+            if hit {
                 if let SliceSlot::Indexed(ref idx) = slot {
                     let count = idx.by_key.values().map(|v| v.len()).sum::<usize>()
                         + idx.numeric_cells.len();
@@ -488,13 +530,21 @@ pub(crate) fn is_pure_constant_slice(
     slice: SliceKey,
     ctx: &crate::EvalContext<'_>,
 ) -> bool {
-    if ctx.cell_overlay.is_some() || !sheet.spill.is_empty() {
-        return false;
-    }
     let (min_r, max_r, min_c, max_c) = match slice.axis {
         SliceAxis::Col => (slice.start, slice.end, slice.fixed, slice.fixed),
         SliceAxis::Row => (slice.fixed, slice.fixed, slice.start, slice.end),
     };
+    if let Some((o_sid, o_coord, _)) = ctx.cell_overlay.as_ref() {
+        if *o_sid == sheet.resolved_sheet_id()
+            && (min_r..=max_r).contains(&o_coord.row())
+            && (min_c..=max_c).contains(&o_coord.col())
+        {
+            return false;
+        }
+    }
+    if sheet.spill.intersects_rect(min_r, max_r, min_c, max_c) {
+        return false;
+    }
     sheet
         .formula_index()
         .count_in_range(min_r, max_r, min_c, max_c)
@@ -662,7 +712,8 @@ pub(crate) use crate::lookup_helpers::*;
 
 #[cfg(test)]
 mod tests {
-    use crate::{EvaluatedCellValue, SheetEngine, WorkbookEngine};
+    use super::{is_pure_constant_slice, SliceAxis, SliceKey};
+    use crate::{EvalContext, EvaluatedCellValue, SheetEngine, WorkbookEngine};
     use std::time::Instant;
 
     #[test]
@@ -846,5 +897,171 @@ mod tests {
             )
             .unwrap();
         assert_eq!(s_cyc.evaluate_cell("A5"), EvaluatedCellValue::Number(14.0));
+    }
+
+    #[test]
+    fn row_slice_shared_cache_invalidates_on_key_edit() {
+        let mut s = SheetEngine::new("RowSliceCache");
+        s.set_cell("A1", "a").unwrap();
+        s.set_cell("B1", "b").unwrap();
+        s.set_cell("C1", "c").unwrap();
+        s.set_cell("A2", "1").unwrap();
+        s.set_cell("B2", "2").unwrap();
+        s.set_cell("C2", "3").unwrap();
+        assert_eq!(
+            s.evaluate_formula_str(
+                "=HLOOKUP(\"b\", A1:C2, 2, FALSE) + HLOOKUP(\"b\", A1:C2, 2, FALSE)"
+            ),
+            EvaluatedCellValue::Number(4.0)
+        );
+        {
+            let cache = s.lookup_cache.0.read().unwrap();
+            assert!(cache
+                .slices
+                .keys()
+                .any(|k| k.axis == SliceAxis::Row && k.fixed == 0 && k.start == 0 && k.end == 2));
+        }
+        s.set_cell("B1", "x").unwrap();
+        assert_eq!(
+            s.evaluate_formula_str("=HLOOKUP(\"b\", A1:C2, 2, FALSE)"),
+            EvaluatedCellValue::Error(crate::FormulaError::Na)
+        );
+        s.set_cell("A1", "b").unwrap();
+        assert_eq!(
+            s.evaluate_formula_str("=HLOOKUP(\"b\", A1:C2, 2, FALSE)"),
+            EvaluatedCellValue::Number(1.0)
+        );
+        s.set_cell("A1", "").unwrap();
+        assert_eq!(
+            s.evaluate_formula_str("=HLOOKUP(\"b\", A1:C2, 2, FALSE)"),
+            EvaluatedCellValue::Error(crate::FormulaError::Na)
+        );
+    }
+
+    #[test]
+    fn shared_lookup_cache_is_used_when_spill_is_outside_slice() {
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("SpillOutside");
+        for r in 1..=200u32 {
+            wb.set_cell("SpillOutside", &format!("A{r}"), format!("k{r}"))
+                .unwrap();
+            wb.set_cell("SpillOutside", &format!("B{r}"), (r * 2).to_string())
+                .unwrap();
+        }
+        wb.set_cell("SpillOutside", "F1", "=SEQUENCE(3)").unwrap();
+        let mut session = crate::RecalcSession::new(wb).unwrap();
+        session.recalculate();
+        let sheet = session.workbook().sheet("SpillOutside").unwrap();
+        assert_eq!(
+            sheet.evaluate_formula_str(
+                "=VLOOKUP(\"k150\", $A$1:$B$200, 2, FALSE) + VLOOKUP(\"k150\", $A$1:$B$200, 2, FALSE)"
+            ),
+            EvaluatedCellValue::Number(600.0)
+        );
+        let cache = sheet.lookup_cache.0.read().unwrap();
+        assert!(cache
+            .slices
+            .keys()
+            .any(|k| k.axis == SliceAxis::Col && k.fixed == 0 && k.start == 0 && k.end == 199));
+    }
+
+    #[test]
+    fn spill_entering_and_leaving_lookup_slice_does_not_stale_shared_cache() {
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("SpillSlice");
+        wb.set_cell("SpillSlice", "B1", "=SEQUENCE(1,1)").unwrap();
+        wb.set_cell(
+            "SpillSlice",
+            "F1",
+            "=XLOOKUP(2, C1:C4, C1:C4, 0) + XLOOKUP(2, C1:C4, C1:C4, 0)",
+        )
+        .unwrap();
+        let mut session = crate::RecalcSession::new(wb).unwrap();
+        session.recalculate();
+        let a1 = |s: &str| crate::PackedCellCoordinate::parse_a1(s).unwrap();
+        let f1 = a1("F1");
+        assert_eq!(
+            session.cell_value("SpillSlice", f1),
+            EvaluatedCellValue::Number(0.0)
+        );
+        session
+            .set_cell("SpillSlice", a1("B1"), "=SEQUENCE(1,3)")
+            .unwrap();
+        session.recalculate();
+        assert_eq!(
+            session.cell_value("SpillSlice", f1),
+            EvaluatedCellValue::Number(4.0)
+        );
+        {
+            let sheet = session.workbook().sheet("SpillSlice").unwrap();
+            let cache = sheet.lookup_cache.0.read().unwrap();
+            assert!(!cache
+                .slices
+                .keys()
+                .any(|k| k.axis == SliceAxis::Col && k.fixed == 2 && k.start == 0 && k.end == 3));
+        }
+        session
+            .set_cell("SpillSlice", a1("B1"), "=SEQUENCE(1,1)")
+            .unwrap();
+        session.recalculate();
+        assert_eq!(
+            session.cell_value("SpillSlice", f1),
+            EvaluatedCellValue::Number(0.0)
+        );
+    }
+
+    #[test]
+    fn cell_overlay_blocks_shared_purity_only_inside_slice() {
+        let mut s = SheetEngine::new("OverlaySlice");
+        for r in 1..=100 {
+            s.set_cell(&format!("A{r}"), r.to_string()).unwrap();
+        }
+        let slice = SliceKey::for_col(&s, 0, 0, 99);
+        let mut ctx = EvalContext::standalone_id(s.resolved_sheet_id());
+        ctx.cell_overlay = Some((
+            s.resolved_sheet_id(),
+            crate::PackedCellCoordinate::parse_a1("B5").unwrap(),
+            EvaluatedCellValue::Number(1.0),
+        ));
+        assert!(is_pure_constant_slice(&s, slice, &ctx));
+        ctx.cell_overlay = Some((
+            s.resolved_sheet_id(),
+            crate::PackedCellCoordinate::parse_a1("A5").unwrap(),
+            EvaluatedCellValue::Number(1.0),
+        ));
+        assert!(!is_pure_constant_slice(&s, slice, &ctx));
+    }
+
+    #[test]
+    #[ignore = "measurement harness: run with --release -- --ignored --nocapture"]
+    fn bench_p0_05_spill_shared_cache_release() {
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("SpillBench");
+        let rows = 5_000u32;
+        for r in 1..=rows {
+            wb.set_cell("SpillBench", &format!("A{r}"), r.to_string())
+                .unwrap();
+            wb.set_cell("SpillBench", &format!("B{r}"), (r * 2).to_string())
+                .unwrap();
+        }
+        wb.set_cell("SpillBench", "F1", "=SEQUENCE(3)").unwrap();
+        let mut session = crate::RecalcSession::new(wb).unwrap();
+        session.recalculate();
+        let formula = "=XLOOKUP(2500, $A$1:$A$5000, $B$1:$B$5000, 0, 0) + XLOOKUP(2500, $A$1:$A$5000, $B$1:$B$5000, 0, 0)";
+        let queries = 1_000u32;
+        let started = Instant::now();
+        let mut last = None;
+        for _ in 0..queries {
+            last = Some(
+                session
+                    .workbook()
+                    .evaluate_formula_on_sheet("SpillBench", formula),
+            );
+        }
+        eprintln!(
+            "bench_p0_05 spill_shared_cache: {queries} calls with 2 lookups over {rows} rows took {:.3} ms",
+            started.elapsed().as_secs_f64() * 1000.0
+        );
+        assert_eq!(last, Some(EvaluatedCellValue::Number(10_000.0)));
     }
 }

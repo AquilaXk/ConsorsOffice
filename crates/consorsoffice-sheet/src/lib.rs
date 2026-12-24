@@ -369,7 +369,7 @@ impl SheetEngine {
             }
         }
         if let Ok(mut cache) = self.lookup_cache.0.write() {
-            cache.invalidate_col(coord.col());
+            cache.invalidate_cell(coord.row(), coord.col());
         }
     }
 

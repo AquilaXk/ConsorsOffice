@@ -163,7 +163,7 @@ impl CompiledCriteria {
     }
 
     #[inline]
-    fn cmp_f64(op: CritNumOp, lhs_num: f64, rhs_num: f64) -> bool {
+    pub(crate) fn cmp_f64(op: CritNumOp, lhs_num: f64, rhs_num: f64) -> bool {
         match op {
             CritNumOp::Ge => lhs_num > rhs_num || Self::num_eq(lhs_num, rhs_num),
             CritNumOp::Le => lhs_num < rhs_num || Self::num_eq(lhs_num, rhs_num),
@@ -245,14 +245,7 @@ impl CompiledCriteria {
     pub(crate) fn to_exact_lookup_key(&self) -> Option<crate::lookup_index::LookupKey> {
         match self {
             Self::TextEq(ref s) => {
-                if !s.is_empty()
-                    && s != "true"
-                    && s != "false"
-                    && !s.starts_with('#')
-                    && !s
-                        .bytes()
-                        .any(|b| b.is_ascii_digit() || b == b'.' || b == b'-' || b == b'+')
-                {
+                if crate::lookup_index::text_eq_key_indexable(s) {
                     if s.is_ascii() {
                         Some(crate::lookup_index::LookupKey::Text(s.to_ascii_lowercase()))
                     } else {
@@ -482,6 +475,32 @@ impl SheetEngine {
             Some(arg) => Some(self.resolve_sum_target(arg, (r_count, c_count), ctx, depth)?),
             None => None,
         };
+        let mut indexed_offsets = None;
+        if !transposed && c_count == 1 && r_count > 64 {
+            let is_self = range_spec
+                .0
+                .as_deref()
+                .is_none_or(|name| WorkbookEngine::is_same_sheet_identity(name, &self.name));
+            let wb_idx = if is_self {
+                None
+            } else {
+                ctx.workbook
+                    .and_then(|wb| wb.find_sheet_index(range_spec.0.as_deref().unwrap()))
+            };
+            if is_self || wb_idx.is_some() {
+                let max_r = range_spec.1 + (r_count as u32).saturating_sub(1);
+                let col_res = if is_self {
+                    self.get_or_build_col_index(range_spec.2, range_spec.1, max_r, ctx, depth)
+                } else {
+                    let sheet = &ctx.workbook.unwrap().sheets()[wb_idx.unwrap()];
+                    sheet.get_or_build_col_index(range_spec.2, range_spec.1, max_r, ctx, depth)
+                };
+                if let Ok(Some(col_idx)) = col_res {
+                    indexed_offsets = col_idx.matching_offsets_for_crit(&compiled_crit);
+                }
+            }
+        }
+
         let mut anchor_spec = target_spec.as_ref().unwrap_or(&range_spec);
         if !transposed && !anchor_spec.5 && !compiled_crit.matches(&EvaluatedCellValue::Empty) {
             if let (Some(crit_pop), Some(targ_pop)) = (
@@ -511,35 +530,58 @@ impl SheetEngine {
                 ctx,
             )
         };
+        let use_index = match (indexed_offsets.as_ref(), sparse.as_ref()) {
+            (Some(offsets), Some(pop_coords)) => offsets.len() <= pop_coords.len(),
+            (Some(_), None) => true,
+            (None, _) => false,
+        };
 
         let mut sum = 0.0f64;
         let mut count = 0usize;
-        let mut accumulate =
-            |dr: usize, dc: usize, ctx: &mut EvalContext<'_>| -> Result<(), FormulaError> {
-                let val = self.eval_streaming_cell_allow_error(&range_spec, dr, dc, ctx, depth)?;
-                if !compiled_crit.matches(&val) {
-                    return Ok(());
+        if use_index {
+            for off in indexed_offsets.unwrap_or_default() {
+                let dr = off as usize;
+                if dr >= r_count {
+                    continue;
                 }
                 let target_v = match target_spec {
-                    Some(ref ts) => self.eval_streaming_cell(ts, dr, dc, ctx, depth)?,
-                    None => val,
+                    Some(ref ts) => self.eval_streaming_cell(ts, dr, 0, ctx, depth)?,
+                    None => self.eval_streaming_cell_allow_error(&range_spec, dr, 0, ctx, depth)?,
                 };
                 if let EvaluatedCellValue::Number(n) = target_v {
                     sum += n;
                     count += 1;
                 }
-                Ok(())
-            };
-        if let Some(pop_coords) = sparse {
-            for coord in pop_coords {
-                let dr = (coord.row() - anchor_spec.1) as usize;
-                let dc = (coord.col() - anchor_spec.2) as usize;
-                accumulate(dr, dc, ctx)?;
             }
         } else {
-            for dr in 0..r_count {
-                for dc in 0..c_count {
+            let mut accumulate =
+                |dr: usize, dc: usize, ctx: &mut EvalContext<'_>| -> Result<(), FormulaError> {
+                    let val =
+                        self.eval_streaming_cell_allow_error(&range_spec, dr, dc, ctx, depth)?;
+                    if !compiled_crit.matches(&val) {
+                        return Ok(());
+                    }
+                    let target_v = match target_spec {
+                        Some(ref ts) => self.eval_streaming_cell(ts, dr, dc, ctx, depth)?,
+                        None => val,
+                    };
+                    if let EvaluatedCellValue::Number(n) = target_v {
+                        sum += n;
+                        count += 1;
+                    }
+                    Ok(())
+                };
+            if let Some(pop_coords) = sparse {
+                for coord in pop_coords {
+                    let dr = (coord.row() - anchor_spec.1) as usize;
+                    let dc = (coord.col() - anchor_spec.2) as usize;
                     accumulate(dr, dc, ctx)?;
+                }
+            } else {
+                for dr in 0..r_count {
+                    for dc in 0..c_count {
+                        accumulate(dr, dc, ctx)?;
+                    }
                 }
             }
         }
@@ -670,44 +712,6 @@ impl SheetEngine {
     ) -> Result<CritTotals, FormulaError> {
         let total = job.r_count.saturating_mul(job.c_count);
         let mut totals = CritTotals::default();
-        if total > 64 && job.c_count == 1 {
-            for (sp, crit) in job.specs.iter().zip(job.crits.iter()) {
-                if !sp.5 {
-                    let is_self = sp.0.as_deref().is_none_or(|name| {
-                        WorkbookEngine::is_same_sheet_identity(name, &self.name)
-                    });
-                    let wb_idx = if is_self {
-                        None
-                    } else {
-                        ctx.workbook
-                            .and_then(|wb| wb.find_sheet_index(sp.0.as_deref().unwrap()))
-                    };
-                    if is_self || wb_idx.is_some() {
-                        let min_r = sp.1;
-                        let max_r = sp.1 + (job.r_count as u32).saturating_sub(1);
-                        let col_res = if is_self {
-                            self.get_or_build_col_index(sp.2, min_r, max_r, ctx, depth)
-                        } else {
-                            let sheet = &ctx.workbook.unwrap().sheets()[wb_idx.unwrap()];
-                            sheet.get_or_build_col_index(sp.2, min_r, max_r, ctx, depth)
-                        };
-                        if let Ok(Some(col_idx)) = col_res {
-                            if let Some(offsets) = col_idx.matching_offsets_for_crit(crit) {
-                                for dr_u32 in offsets {
-                                    let dr = dr_u32 as usize;
-                                    if dr < job.r_count
-                                        && self.cell_passes_all(job, dr, 0, ctx, depth)?
-                                    {
-                                        self.accumulate_match(job, dr, 0, &mut totals, ctx, depth)?;
-                                    }
-                                }
-                                return Ok(totals);
-                            }
-                        }
-                    }
-                }
-            }
-        }
         let best_sparse = if total > 64 {
             let crit_cands = job
                 .specs
@@ -731,13 +735,57 @@ impl SheetEngine {
         } else {
             None
         };
-        if let Some((anchor, min_pop)) = best_sparse.filter(|&(_, pop)| {
+        let sparse_anchor = best_sparse.filter(|&(_, pop)| {
             pop == 0 || total > pop.saturating_mul(2).max(SPARSE_BLOCK_MIN_CELLS)
-        }) {
-            if min_pop == 0 {
-                ctx.steps = ctx.steps.saturating_add(1);
-                return Ok(totals);
+        });
+        if let Some((_, 0)) = sparse_anchor {
+            ctx.steps = ctx.steps.saturating_add(1);
+            return Ok(totals);
+        }
+        if total > 64 && job.c_count == 1 {
+            for (sp, crit) in job.specs.iter().zip(job.crits.iter()) {
+                if !sp.5 {
+                    let is_self = sp.0.as_deref().is_none_or(|name| {
+                        WorkbookEngine::is_same_sheet_identity(name, &self.name)
+                    });
+                    let wb_idx = if is_self {
+                        None
+                    } else {
+                        ctx.workbook
+                            .and_then(|wb| wb.find_sheet_index(sp.0.as_deref().unwrap()))
+                    };
+                    if is_self || wb_idx.is_some() {
+                        let min_r = sp.1;
+                        let max_r = sp.1 + (job.r_count as u32).saturating_sub(1);
+                        let col_res = if is_self {
+                            self.get_or_build_col_index(sp.2, min_r, max_r, ctx, depth)
+                        } else {
+                            let sheet = &ctx.workbook.unwrap().sheets()[wb_idx.unwrap()];
+                            sheet.get_or_build_col_index(sp.2, min_r, max_r, ctx, depth)
+                        };
+                        if let Ok(Some(col_idx)) = col_res {
+                            if let Some(offsets) = col_idx.matching_offsets_for_crit(crit) {
+                                let use_index = sparse_anchor
+                                    .is_none_or(|(_, min_pop)| offsets.len() <= min_pop);
+                                if !use_index {
+                                    break;
+                                }
+                                for dr_u32 in offsets {
+                                    let dr = dr_u32 as usize;
+                                    if dr < job.r_count
+                                        && self.cell_passes_all(job, dr, 0, ctx, depth)?
+                                    {
+                                        self.accumulate_match(job, dr, 0, &mut totals, ctx, depth)?;
+                                    }
+                                }
+                                return Ok(totals);
+                            }
+                        }
+                    }
+                }
             }
+        }
+        if let Some((anchor, _)) = sparse_anchor {
             self.multi_criteria_sparse(job, anchor, &mut totals, ctx, depth)?;
         } else if total > 64 && job.target_spec.is_none() && job.specs.iter().all(|sp| !sp.5) {
             let pop_sum: Option<usize> = job

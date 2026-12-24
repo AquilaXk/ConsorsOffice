@@ -50,11 +50,52 @@ pub(crate) struct SpillTable {
     areas: CellMap<Area>,
     owner: CellMap<PackedCellCoordinate>,
     active_links: crate::DetSet<PackedCellCoordinate>,
+    /// Inclusive bounding box `(min_r, max_r, min_c, max_c)` of unblocked areas, if any.
+    bounds: Option<(u32, u32, u32, u32)>,
 }
 
 impl SpillTable {
     pub(crate) fn is_empty(&self) -> bool {
         self.areas.is_empty() && self.active_links.is_empty()
+    }
+
+    fn refresh_bounds(&mut self) {
+        let mut bounds: Option<(u32, u32, u32, u32)> = None;
+        for (&anchor, area) in &self.areas {
+            if area.blocked || area.rows == 0 || area.cols == 0 {
+                continue;
+            }
+            let r0 = anchor.row();
+            let c0 = anchor.col();
+            let r1 = r0.saturating_add(area.rows - 1);
+            let c1 = c0.saturating_add(area.cols - 1);
+            bounds = Some(match bounds {
+                Some((br0, br1, bc0, bc1)) => (br0.min(r0), br1.max(r1), bc0.min(c0), bc1.max(c1)),
+                None => (r0, r1, c0, c1),
+            });
+        }
+        self.bounds = bounds;
+    }
+
+    /// Whether any unblocked spill area overlaps the inclusive rectangle.
+    #[inline]
+    pub(crate) fn intersects_rect(&self, min_r: u32, max_r: u32, min_c: u32, max_c: u32) -> bool {
+        let Some((br0, br1, bc0, bc1)) = self.bounds else {
+            return false;
+        };
+        if max_r < br0 || min_r > br1 || max_c < bc0 || min_c > bc1 {
+            return false;
+        }
+        self.areas.iter().any(|(&anchor, area)| {
+            if area.blocked || area.rows == 0 || area.cols == 0 {
+                return false;
+            }
+            let r0 = anchor.row();
+            let c0 = anchor.col();
+            let r1 = r0.saturating_add(area.rows - 1);
+            let c1 = c0.saturating_add(area.cols - 1);
+            r0 <= max_r && r1 >= min_r && c0 <= max_c && c1 >= min_c
+        })
     }
 
     #[inline]
@@ -608,8 +649,12 @@ fn publish_one(
         }
     }
     sheet.spill.areas.insert(anchor, p.area);
+    sheet.spill.refresh_bounds();
     if shape || changed {
         out.touched.push((idx, anchor));
+        if let Ok(mut cache) = sheet.lookup_cache.0.write() {
+            cache.clear();
+        }
     }
     let single = p.area.rows * p.area.cols == 1 && !p.area.blocked;
     if shape && !(old.is_none() && single) {
@@ -644,6 +689,10 @@ pub(crate) fn release_anchor(
     let Some(old) = sheet.spill.areas.remove(&anchor) else {
         return;
     };
+    sheet.spill.refresh_bounds();
+    if let Ok(mut cache) = sheet.lookup_cache.0.write() {
+        cache.clear();
+    }
     if old.rows as usize * old.cols as usize > BULK_CELLS {
         sheet.drop_indexes();
     }

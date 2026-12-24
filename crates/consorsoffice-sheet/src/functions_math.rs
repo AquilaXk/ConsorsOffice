@@ -129,20 +129,20 @@ fn ceiling_floor(is_ceiling: bool, num: f64, sig: f64) -> CellResult {
 fn average_a_value(
     sum: &mut f64,
     count: &mut usize,
-    v: EvaluatedCellValue,
+    v: &EvaluatedCellValue,
 ) -> Result<(), FormulaError> {
     match v {
         EvaluatedCellValue::Empty => {}
         EvaluatedCellValue::Number(n) => {
-            *sum += n;
+            *sum += *n;
             *count += 1;
         }
         EvaluatedCellValue::Boolean(b) => {
-            *sum += if b { 1.0 } else { 0.0 };
+            *sum += if *b { 1.0 } else { 0.0 };
             *count += 1;
         }
         EvaluatedCellValue::Text(_) => *count += 1,
-        EvaluatedCellValue::Error(e) => return Err(e),
+        EvaluatedCellValue::Error(e) => return Err(*e),
     }
     Ok(())
 }
@@ -506,7 +506,7 @@ impl SheetEngine {
         let mut sum = 0.0f64;
         self.visit_args_streaming(args, ctx, depth, |v| {
             if let EvaluatedCellValue::Number(x) = v {
-                sum += x * x;
+                sum += *x * *x;
             }
             Ok(())
         })?;
@@ -525,7 +525,7 @@ impl SheetEngine {
         self.visit_args_streaming(args, ctx, depth, |v| {
             let x = match v {
                 EvaluatedCellValue::Empty => return Ok(()),
-                EvaluatedCellValue::Number(n) => n,
+                EvaluatedCellValue::Number(n) => *n,
                 _ => return Err(FormulaError::Value),
             };
             if !(0.0..9_007_199_254_740_992.0).contains(&x) {

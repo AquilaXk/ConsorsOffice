@@ -332,16 +332,6 @@ pub const CANONICAL_FUNCTIONS: [&str; 314] = [
     "FORECAST.ETS.STAT",
 ];
 
-/// The numeric values among `vals`.
-fn numeric_values(vals: &[EvaluatedCellValue]) -> Vec<f64> {
-    vals.iter()
-        .filter_map(|v| match v {
-            EvaluatedCellValue::Number(n) => Some(*n),
-            _ => None,
-        })
-        .collect()
-}
-
 #[inline]
 pub(crate) fn cmp_f64(a: &f64, b: &f64) -> std::cmp::Ordering {
     a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
@@ -654,14 +644,12 @@ impl SheetEngine {
         let mut count = 0usize;
         let mut mean = 0.0f64;
         let mut m2 = 0.0f64;
-        self.visit_args_streaming(args, ctx, depth, |v| {
-            if let EvaluatedCellValue::Number(x) = v {
-                count += 1;
-                let delta = x - mean;
-                mean += delta / (count as f64);
-                let delta2 = x - mean;
-                m2 += delta * delta2;
-            }
+        self.visit_arg_numbers(args, ctx, depth, |x| {
+            count += 1;
+            let delta = x - mean;
+            mean += delta / (count as f64);
+            let delta2 = x - mean;
+            m2 += delta * delta2;
             Ok(())
         })?;
         if name == "DEVSQ" {
@@ -688,6 +676,39 @@ impl SheetEngine {
         }))
     }
 
+    /// Streams the numeric values of `args` into `f` without materializing every cell value.
+    fn visit_arg_numbers<F>(
+        &self,
+        args: &[Expr],
+        ctx: &mut EvalContext<'_>,
+        depth: usize,
+        mut f: F,
+    ) -> Result<(), FormulaError>
+    where
+        F: FnMut(f64) -> Result<(), FormulaError>,
+    {
+        self.visit_args_streaming(args, ctx, depth, |v| {
+            if let EvaluatedCellValue::Number(n) = v {
+                f(*n)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn collect_arg_numbers(
+        &self,
+        args: &[Expr],
+        ctx: &mut EvalContext<'_>,
+        depth: usize,
+    ) -> Result<Vec<f64>, FormulaError> {
+        let mut nums = Vec::new();
+        self.visit_arg_numbers(args, ctx, depth, |n| {
+            nums.push(n);
+            Ok(())
+        })?;
+        Ok(nums)
+    }
+
     fn eval_stat_basic(
         &self,
         name: &str,
@@ -695,52 +716,75 @@ impl SheetEngine {
         ctx: &mut EvalContext<'_>,
         depth: usize,
     ) -> Result<EvaluatedCellValue, FormulaError> {
-        let vals = self.expand_args_ctx(args, ctx, depth)?;
-        let mut nums = numeric_values(&vals);
         match name {
-            "MEDIAN" => {
-                if nums.is_empty() {
-                    return Err(FormulaError::Num);
-                }
-                let mid = nums.len() / 2;
-                let med = if (nums.len() & 1) == 1 {
-                    let (_, &mut m, _) = nums.select_nth_unstable_by(mid, cmp_f64);
-                    m
-                } else {
-                    let (a, b) = select_pair(&mut nums, mid - 1, mid);
-                    (a + b) * 0.5
-                };
-                Ok(EvaluatedCellValue::Number(med))
-            }
-            "MODE" | "MODE.SNGL" => mode_of(&nums),
-            "AVEDEV" => {
-                if nums.is_empty() {
-                    return Err(FormulaError::Num);
-                }
-                let nf = nums.len() as f64;
-                let mean = nums.iter().sum::<f64>() / nf;
-                let sum_dev: f64 = nums.iter().map(|&x| (x - mean).abs()).sum();
-                Ok(EvaluatedCellValue::Number(sum_dev / nf))
-            }
             "GEOMEAN" => {
-                if nums.is_empty() || nums.iter().any(|&x| x <= 0.0) {
+                let mut count = 0usize;
+                let mut invalid = false;
+                let mut log_sum = 0.0f64;
+                self.visit_arg_numbers(args, ctx, depth, |x| {
+                    count += 1;
+                    if x <= 0.0 {
+                        invalid = true;
+                    } else {
+                        log_sum += x.ln();
+                    }
+                    Ok(())
+                })?;
+                if count == 0 || invalid {
                     return Err(FormulaError::Num);
                 }
-                let log_sum: f64 = nums.iter().map(|&x| x.ln()).sum();
-                Ok(EvaluatedCellValue::Number(
-                    (log_sum / (nums.len() as f64)).exp(),
-                ))
+                Ok(EvaluatedCellValue::Number((log_sum / (count as f64)).exp()))
             }
             "HARMEAN" => {
-                if nums.is_empty() || nums.iter().any(|&x| x <= 0.0) {
+                let mut count = 0usize;
+                let mut invalid = false;
+                let mut inv_sum = 0.0f64;
+                self.visit_arg_numbers(args, ctx, depth, |x| {
+                    count += 1;
+                    if x <= 0.0 {
+                        invalid = true;
+                    } else {
+                        inv_sum += 1.0 / x;
+                    }
+                    Ok(())
+                })?;
+                if count == 0 || invalid {
                     return Err(FormulaError::Num);
                 }
-                let inv_sum: f64 = nums.iter().map(|&x| 1.0 / x).sum();
-                Ok(EvaluatedCellValue::Number((nums.len() as f64) / inv_sum))
+                Ok(EvaluatedCellValue::Number((count as f64) / inv_sum))
             }
-            "SKEW" | "KURT" => stat_skew_kurt(name == "KURT", &nums),
-            "SKEW.P" => stat_skew_p(&nums),
-            _ => Err(FormulaError::Name),
+            _ => {
+                let mut nums = self.collect_arg_numbers(args, ctx, depth)?;
+                match name {
+                    "MEDIAN" => {
+                        if nums.is_empty() {
+                            return Err(FormulaError::Num);
+                        }
+                        let mid = nums.len() / 2;
+                        let med = if (nums.len() & 1) == 1 {
+                            let (_, &mut m, _) = nums.select_nth_unstable_by(mid, cmp_f64);
+                            m
+                        } else {
+                            let (a, b) = select_pair(&mut nums, mid - 1, mid);
+                            (a + b) * 0.5
+                        };
+                        Ok(EvaluatedCellValue::Number(med))
+                    }
+                    "MODE" | "MODE.SNGL" => mode_of(&nums),
+                    "AVEDEV" => {
+                        if nums.is_empty() {
+                            return Err(FormulaError::Num);
+                        }
+                        let nf = nums.len() as f64;
+                        let mean = nums.iter().sum::<f64>() / nf;
+                        let sum_dev: f64 = nums.iter().map(|&x| (x - mean).abs()).sum();
+                        Ok(EvaluatedCellValue::Number(sum_dev / nf))
+                    }
+                    "SKEW" | "KURT" => stat_skew_kurt(name == "KURT", &nums),
+                    "SKEW.P" => stat_skew_p(&nums),
+                    _ => Err(FormulaError::Name),
+                }
+            }
         }
     }
 
@@ -771,9 +815,9 @@ impl SheetEngine {
         if args.len() != 2 {
             return Err(FormulaError::Value);
         }
-        let vals = self.eval_range_vec(&args[0], ctx, depth)?;
+        let nums = self.collect_arg_numbers(std::slice::from_ref(&args[0]), ctx, depth)?;
         let pct = self.eval_arg_num(&args[1], ctx, depth)?;
-        Self::trimmean_from_nums(numeric_values(&vals), pct)
+        Self::trimmean_from_nums(nums, pct)
     }
 
     fn stat_small_large(
@@ -786,9 +830,9 @@ impl SheetEngine {
         if args.len() != 2 {
             return Err(FormulaError::Value);
         }
-        let vals = self.eval_range_vec(&args[0], ctx, depth)?;
+        let nums = self.collect_arg_numbers(std::slice::from_ref(&args[0]), ctx, depth)?;
         let k = self.eval_arg_num(&args[1], ctx, depth)?.trunc() as isize;
-        Self::small_large_from_nums(is_small, numeric_values(&vals), k)
+        Self::small_large_from_nums(is_small, nums, k)
     }
 
     fn stat_rank(
@@ -821,12 +865,7 @@ impl SheetEngine {
         if !(2..=3).contains(&args.len()) {
             return Err(FormulaError::Value);
         }
-        let vals = self.eval_range_vec(&args[0], ctx, depth)?;
-        for v in &vals {
-            if let EvaluatedCellValue::Error(e) = v {
-                return Err(*e);
-            }
-        }
+        let mut nums = self.collect_arg_numbers(std::slice::from_ref(&args[0]), ctx, depth)?;
         let x = self.eval_arg_num(&args[1], ctx, depth)?;
         let sig = match args.get(2) {
             Some(arg) if !matches!(arg, Expr::Missing) => {
@@ -838,7 +877,6 @@ impl SheetEngine {
             }
             _ => 3,
         };
-        let mut nums = numeric_values(&vals);
         if nums.is_empty() {
             return Err(FormulaError::Num);
         }
@@ -881,8 +919,8 @@ impl SheetEngine {
         if args.len() != 2 {
             return Err(FormulaError::Value);
         }
-        let vals = self.eval_range_vec(&args[0], ctx, depth)?;
+        let nums = self.collect_arg_numbers(std::slice::from_ref(&args[0]), ctx, depth)?;
         let param = self.eval_arg_num(&args[1], ctx, depth)?;
-        Self::percentile_from_nums(name, numeric_values(&vals), param)
+        Self::percentile_from_nums(name, nums, param)
     }
 }

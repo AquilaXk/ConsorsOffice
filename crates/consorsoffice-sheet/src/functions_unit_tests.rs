@@ -159,3 +159,28 @@ fn statistical_math_text_and_date_reference_upgrades() {
         EvaluatedCellValue::Error(FormulaError::Na)
     );
 }
+
+#[test]
+fn text_before_after_case_insensitive_reuses_delimiter_scanner() {
+    let e = SheetEngine::new("TextDelim");
+    assert_eq!(
+        e.evaluate_formula_str("=TEXTBEFORE(\"가나다가나다\",\"가나\",2,1)"),
+        EvaluatedCellValue::Text("가나다".into())
+    );
+    assert_eq!(
+        e.evaluate_formula_str("=TEXTAFTER(\"가나다가나다\",\"가나\",1,1)"),
+        EvaluatedCellValue::Text("다가나다".into())
+    );
+    assert_eq!(
+        e.evaluate_formula_str("=TEXTBEFORE(\"FooBARfoo\",\"bar\",-1,1)"),
+        EvaluatedCellValue::Text("Foo".into())
+    );
+    assert_eq!(
+        e.evaluate_formula_str("=TEXTAFTER(\"FooBARfoo\",\"FOO\",-1,1)"),
+        EvaluatedCellValue::Text(String::new())
+    );
+    assert_eq!(
+        e.evaluate_formula_str("=TEXTBEFORE(\"caféCAFÉ\",\"CAFÉ\",2,1)"),
+        EvaluatedCellValue::Text("café".into())
+    );
+}

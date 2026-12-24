@@ -177,7 +177,7 @@ impl SheetEngine {
         let mut nums = Vec::new();
         self.visit_args_streaming(&sheet_exprs, ctx, depth, |v| {
             if let EvaluatedCellValue::Number(x) = v {
-                nums.push(x);
+                nums.push(*x);
             }
             Ok(())
         })?;
@@ -379,6 +379,7 @@ impl SheetEngine {
         let mut better_count = 0usize;
         self.visit_args_streaming(ref_exprs, ctx, depth, |v| {
             if let EvaluatedCellValue::Number(x) = v {
+                let x = *x;
                 if x == target {
                     equal_count += 1;
                 } else if (order == 0 && x > target) || (order != 0 && x < target) {

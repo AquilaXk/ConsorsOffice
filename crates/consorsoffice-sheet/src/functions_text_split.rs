@@ -30,7 +30,7 @@ fn fold_char(c: char) -> char {
 
 /// If `delim` matches at the start of `hay`, returns the matched byte length in `hay`.
 #[inline]
-fn match_delim_at(hay: &str, delim: &str, case_insensitive: bool) -> Option<usize> {
+pub(crate) fn match_delim_at(hay: &str, delim: &str, case_insensitive: bool) -> Option<usize> {
     if !case_insensitive {
         return hay.starts_with(delim).then_some(delim.len());
     }

@@ -265,12 +265,12 @@ impl SheetEngine {
         }
         let mut bins = Vec::new();
         self.visit_args_streaming(std::slice::from_ref(&args[1]), ctx, depth, |v| match v {
-            V::Error(e) => Err(e),
+            V::Error(e) => Err(*e),
             V::Number(n) => {
                 if !n.is_finite() {
                     return Err(E::Num);
                 }
-                bins.push(n);
+                bins.push(*n);
                 Ok(())
             }
             _ => Ok(()),
@@ -285,8 +285,9 @@ impl SheetEngine {
 
         let mut counts = vec![0usize; m + 1];
         self.visit_args_streaming(std::slice::from_ref(&args[0]), ctx, depth, |v| match v {
-            V::Error(e) => Err(e),
+            V::Error(e) => Err(*e),
             V::Number(n) => {
+                let n = *n;
                 if !n.is_finite() {
                     return Err(E::Num);
                 }
@@ -324,8 +325,9 @@ impl SheetEngine {
                 || crate::array_class::needs_array(arg);
             if is_range {
                 self.visit_args_streaming(std::slice::from_ref(arg), ctx, depth, |v| match v {
-                    V::Error(e) => Err(e),
+                    V::Error(e) => Err(*e),
                     V::Number(n) => {
+                        let n = *n;
                         if !n.is_finite() {
                             return Err(E::Num);
                         }

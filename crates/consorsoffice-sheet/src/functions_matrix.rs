@@ -266,11 +266,11 @@ fn multiply_with_ctx(
 }
 
 /// A matrix cell: numbers and numeric text; blank, logical and other text cells are `#VALUE!`.
-fn matrix_number(v: EvaluatedCellValue) -> Result<f64, FormulaError> {
+fn matrix_number(v: &EvaluatedCellValue) -> Result<f64, FormulaError> {
     match v {
-        EvaluatedCellValue::Error(e) => Err(e),
+        EvaluatedCellValue::Error(e) => Err(*e),
         EvaluatedCellValue::Empty | EvaluatedCellValue::Boolean(_) => Err(FormulaError::Value),
-        other => coerce_to_number(&other),
+        other => coerce_to_number(other),
     }
 }
 
@@ -418,7 +418,7 @@ impl SheetEngine {
             return Ok(Matrix {
                 rows: 1,
                 cols: 1,
-                data: vec![matrix_number(v)?],
+                data: vec![matrix_number(&v)?],
             });
         };
         let (_, _, _, rows, cols, _) = spec;
@@ -429,8 +429,9 @@ impl SheetEngine {
         for r in 0..rows {
             ctx.charge_steps((cols >> 6).max(1))?;
             for c in 0..cols {
-                let v = self.eval_streaming_cell_allow_error(&spec, r, c, ctx, depth)?;
-                m.data[r * cols + c] = matrix_number(v)?;
+                let value =
+                    self.with_streaming_cell_value(&spec, r, c, ctx, depth, matrix_number)??;
+                m.data[r * cols + c] = value;
             }
         }
         Ok(m)

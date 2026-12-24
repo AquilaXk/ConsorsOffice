@@ -56,17 +56,17 @@ impl SheetEngine {
                 || crate::array_class::needs_array(arg)
             {
                 self.visit_args_streaming(std::slice::from_ref(arg), ctx, depth, |v| match v {
-                    V::Error(e) => Err(e),
+                    V::Error(e) => Err(*e),
                     V::Empty => Ok(()),
                     V::Number(n) => {
                         if !n.is_finite() {
                             return Err(E::Num);
                         }
-                        st.push(n);
+                        st.push(*n);
                         Ok(())
                     }
                     V::Boolean(b) => {
-                        st.push(f64::from(u8::from(b)));
+                        st.push(f64::from(u8::from(*b)));
                         Ok(())
                     }
                     V::Text(_) => {

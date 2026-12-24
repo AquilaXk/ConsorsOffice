@@ -2,6 +2,7 @@
 //! `SUMIFS`, `AVERAGEIFS`, `MINIFS`, `MAXIFS`) backed by `CellIndex` column range lookups.
 
 use crate::coercion::wildcard_match;
+use crate::filter::Wildcard;
 use crate::functions_date_fin::parse_iso_date_serial;
 use crate::range_refs::StreamingRangeSpec;
 use crate::{
@@ -30,8 +31,33 @@ pub(crate) enum CompiledCriteria {
     TextEq(String),
     TextNe(String),
     TextOrd(CritNumOp, String),
-    Wildcard(String),
-    NotWildcard(String),
+    Wildcard(CompiledWildcard),
+    NotWildcard(CompiledWildcard),
+}
+
+/// Compiled wildcard criterion: the bounded Glushkov NFA for patterns up to its limit, and the
+/// linear-space fallback for longer patterns so every currently accepted criterion still matches.
+pub(crate) enum CompiledWildcard {
+    Nfa(Wildcard),
+    Legacy(String),
+}
+
+impl CompiledWildcard {
+    #[inline]
+    fn compile(pattern: &str) -> Self {
+        match Wildcard::new(pattern) {
+            Some(matcher) => Self::Nfa(matcher),
+            None => Self::Legacy(pattern.to_string()),
+        }
+    }
+
+    #[inline]
+    fn is_match(&self, text: &str) -> bool {
+        match self {
+            Self::Nfa(matcher) => matcher.is_match(text, &mut Vec::new()),
+            Self::Legacy(pattern) => wildcard_match(text, pattern),
+        }
+    }
 }
 
 impl CompiledCriteria {
@@ -78,7 +104,7 @@ impl CompiledCriteria {
             return Self::IsoDateEq(rhs_serial);
         }
         if Self::has_wildcard_meta(text) {
-            Self::Wildcard(text.to_string())
+            Self::Wildcard(CompiledWildcard::compile(text))
         } else {
             Self::TextEq(text.to_lowercase())
         }
@@ -95,9 +121,9 @@ impl CompiledCriteria {
         let is_eq = matches!(op_kind, CritNumOp::Eq);
         if (is_eq || matches!(op_kind, CritNumOp::Ne)) && Self::has_wildcard_meta(rhs) {
             return if is_eq {
-                Self::Wildcard(rhs.to_string())
+                Self::Wildcard(CompiledWildcard::compile(rhs))
             } else {
-                Self::NotWildcard(rhs.to_string())
+                Self::NotWildcard(CompiledWildcard::compile(rhs))
             };
         }
         let rhs_lower = rhs.to_lowercase();
@@ -230,11 +256,11 @@ impl CompiledCriteria {
                 }
             }
             Self::Wildcard(ref pat) => match cell {
-                EvaluatedCellValue::Text(s) => wildcard_match(s, pat),
+                EvaluatedCellValue::Text(s) => pat.is_match(s),
                 _ => false,
             },
             Self::NotWildcard(ref pat) => match cell {
-                EvaluatedCellValue::Text(s) => !wildcard_match(s, pat),
+                EvaluatedCellValue::Text(s) => !pat.is_match(s),
                 _ => true,
             },
         }
@@ -409,8 +435,14 @@ impl SheetEngine {
                     let pop_len = pop_coords.len();
                     let mut cnt = 0usize;
                     for coord in pop_coords {
-                        let val = self.eval_sheet_coord(sheet_opt.as_deref(), coord, ctx, depth);
-                        cnt += usize::from(compiled_crit.matches(&val));
+                        let matched = self.with_sheet_coord_value(
+                            sheet_opt.as_deref(),
+                            coord,
+                            ctx,
+                            depth,
+                            |val| compiled_crit.matches(val),
+                        );
+                        cnt += usize::from(matched);
                     }
                     if compiled_crit.matches(&EvaluatedCellValue::Empty) {
                         cnt += total.saturating_sub(pop_len);
@@ -422,8 +454,11 @@ impl SheetEngine {
         let mut cnt = 0usize;
         for dr in 0..r_count {
             for dc in 0..c_count {
-                let val = self.eval_streaming_cell_allow_error(&range_spec, dr, dc, ctx, depth)?;
-                cnt += usize::from(compiled_crit.matches(&val));
+                let matched =
+                    self.with_streaming_cell_value(&range_spec, dr, dc, ctx, depth, |val| {
+                        compiled_crit.matches(val)
+                    })?;
+                cnt += usize::from(matched);
             }
         }
         Ok(EvaluatedCellValue::Number(cnt as f64))
@@ -544,33 +579,72 @@ impl SheetEngine {
                 if dr >= r_count {
                     continue;
                 }
-                let target_v = match target_spec {
-                    Some(ref ts) => self.eval_streaming_cell(ts, dr, 0, ctx, depth)?,
-                    None => self.eval_streaming_cell_allow_error(&range_spec, dr, 0, ctx, depth)?,
-                };
-                if let EvaluatedCellValue::Number(n) = target_v {
+                let target_num =
+                    match target_spec {
+                        Some(ref ts) => {
+                            self.with_streaming_cell_value(ts, dr, 0, ctx, depth, |v| match v {
+                                EvaluatedCellValue::Error(e) => Err(*e),
+                                EvaluatedCellValue::Number(n) => Ok(Some(*n)),
+                                _ => Ok(None),
+                            })??
+                        }
+                        None => {
+                            self.with_streaming_cell_value(&range_spec, dr, 0, ctx, depth, |v| {
+                                match v {
+                                    EvaluatedCellValue::Number(n) => Ok(Some(*n)),
+                                    _ => Ok(None),
+                                }
+                            })??
+                        }
+                    };
+                if let Some(n) = target_num {
                     sum += n;
                     count += 1;
                 }
             }
         } else {
-            let mut accumulate =
-                |dr: usize, dc: usize, ctx: &mut EvalContext<'_>| -> Result<(), FormulaError> {
-                    let val =
-                        self.eval_streaming_cell_allow_error(&range_spec, dr, dc, ctx, depth)?;
-                    if !compiled_crit.matches(&val) {
-                        return Ok(());
+            let mut accumulate = |dr: usize,
+                                  dc: usize,
+                                  ctx: &mut EvalContext<'_>|
+             -> Result<(), FormulaError> {
+                let target_num = match target_spec {
+                    None => {
+                        self.with_streaming_cell_value(&range_spec, dr, dc, ctx, depth, |val| {
+                            if !compiled_crit.matches(val) {
+                                return None;
+                            }
+                            match val {
+                                EvaluatedCellValue::Number(n) => Some(*n),
+                                _ => None,
+                            }
+                        })?
                     }
-                    let target_v = match target_spec {
-                        Some(ref ts) => self.eval_streaming_cell(ts, dr, dc, ctx, depth)?,
-                        None => val,
-                    };
-                    if let EvaluatedCellValue::Number(n) = target_v {
-                        sum += n;
-                        count += 1;
+                    Some(ref ts) => {
+                        let passed = self.with_streaming_cell_value(
+                            &range_spec,
+                            dr,
+                            dc,
+                            ctx,
+                            depth,
+                            |val| compiled_crit.matches(val),
+                        )?;
+                        if !passed {
+                            None
+                        } else {
+                            self.with_streaming_cell_value(ts, dr, dc, ctx, depth, |v| match v {
+                                EvaluatedCellValue::Error(e) => Err(*e),
+                                EvaluatedCellValue::Number(n) => Ok(Some(*n)),
+                                _ => Ok(None),
+                            })??
+                        }
                     }
-                    Ok(())
                 };
+                if let Some(n) = target_num {
+                    sum += n;
+                    count += 1;
+                }
+                Ok(())
+            };
             if let Some(pop_coords) = sparse {
                 for coord in pop_coords {
                     let dr = (coord.row() - anchor_spec.1) as usize;
@@ -673,8 +747,9 @@ impl SheetEngine {
         depth: usize,
     ) -> Result<bool, FormulaError> {
         for (sp, cc) in job.specs.iter().zip(job.crits.iter()) {
-            let val = self.eval_streaming_cell_allow_error(sp, dr, dc, ctx, depth)?;
-            if !cc.matches(&val) {
+            let matched =
+                self.with_streaming_cell_value(sp, dr, dc, ctx, depth, |val| cc.matches(val))?;
+            if !matched {
                 return Ok(false);
             }
         }
@@ -695,7 +770,13 @@ impl SheetEngine {
             totals.count += 1;
             return Ok(());
         };
-        if let EvaluatedCellValue::Number(n) = self.eval_streaming_cell(ts, dr, dc, ctx, depth)? {
+        let target_num =
+            self.with_streaming_cell_value(ts, dr, dc, ctx, depth, |v| match v {
+                EvaluatedCellValue::Error(e) => Err(*e),
+                EvaluatedCellValue::Number(n) => Ok(Some(*n)),
+                _ => Ok(None),
+            })??;
+        if let Some(n) = target_num {
             totals.sum += n;
             totals.count += 1;
             totals.min_val = Some(totals.min_val.map_or(n, |v| v.min(n)));

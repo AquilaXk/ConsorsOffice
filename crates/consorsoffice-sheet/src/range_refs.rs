@@ -528,15 +528,18 @@ impl SheetEngine {
         Ok(Some((sheet_opt, min_r, min_c, rows, cols, transposed)))
     }
 
+    /// Evaluates the streaming cell at `(dr, dc)` and borrows the value in `f`: memoized cells
+    /// come directly from the memo table without a clone.
     #[inline]
-    pub(crate) fn eval_streaming_cell_allow_error(
+    pub(crate) fn with_streaming_cell_value<R>(
         &self,
         spec: &StreamingRangeSpec<'_>,
         dr: usize,
         dc: usize,
         ctx: &mut EvalContext<'_>,
         depth: usize,
-    ) -> Result<EvaluatedCellValue, FormulaError> {
+        f: impl FnOnce(&EvaluatedCellValue) -> R,
+    ) -> Result<R, FormulaError> {
         // Dense walks over very wide ranges stop once the per-root step budget is spent
         // instead of spinning through billions of empty coordinates.
         if ctx.steps > Self::MAX_EVAL_STEPS {
@@ -549,7 +552,19 @@ impl SheetEngine {
             (min_r + dr as u32, min_c + dc as u32)
         };
         let coord = PackedCellCoordinate::new(r, c).map_err(|_| FormulaError::Ref)?;
-        Ok(self.eval_sheet_coord(sheet_opt.as_deref(), coord, ctx, depth))
+        Ok(self.with_sheet_coord_value(sheet_opt.as_deref(), coord, ctx, depth, f))
+    }
+
+    #[inline]
+    pub(crate) fn eval_streaming_cell_allow_error(
+        &self,
+        spec: &StreamingRangeSpec<'_>,
+        dr: usize,
+        dc: usize,
+        ctx: &mut EvalContext<'_>,
+        depth: usize,
+    ) -> Result<EvaluatedCellValue, FormulaError> {
+        self.with_streaming_cell_value(spec, dr, dc, ctx, depth, EvaluatedCellValue::clone)
     }
 
     #[inline]
@@ -576,7 +591,7 @@ impl SheetEngine {
         mut f: F,
     ) -> Result<(), FormulaError>
     where
-        F: FnMut(EvaluatedCellValue) -> Result<(), FormulaError>,
+        F: FnMut(&EvaluatedCellValue) -> Result<(), FormulaError>,
     {
         for arg in args {
             if let Some(spec) = self.extract_streaming_range_ctx(arg, ctx, depth)? {
@@ -599,17 +614,28 @@ impl SheetEngine {
                         .cell_index()
                         .range_coords(min_r, max_r, min_c, max_c);
                     for coord in pop_coords {
-                        let v = self.eval_sheet_coord(sheet_opt.as_deref(), coord, ctx, depth);
-                        if let EvaluatedCellValue::Error(e) = v {
-                            return Err(e);
-                        }
-                        f(v)?;
+                        self.with_sheet_coord_value(
+                            sheet_opt.as_deref(),
+                            coord,
+                            ctx,
+                            depth,
+                            |v| {
+                                if let EvaluatedCellValue::Error(e) = v {
+                                    return Err(*e);
+                                }
+                                f(v)
+                            },
+                        )?;
                     }
                 } else {
                     for dr in 0..rows {
                         for dc in 0..cols {
-                            let v = self.eval_streaming_cell(&spec, dr, dc, ctx, depth)?;
-                            f(v)?;
+                            self.with_streaming_cell_value(&spec, dr, dc, ctx, depth, |v| {
+                                if let EvaluatedCellValue::Error(e) = v {
+                                    return Err(*e);
+                                }
+                                f(v)
+                            })??;
                         }
                     }
                 }
@@ -619,13 +645,13 @@ impl SheetEngine {
                     if let EvaluatedCellValue::Error(e) = v {
                         return Err(e);
                     }
-                    f(v)?;
+                    f(&v)?;
                 }
             } else if matches!(arg.peeled(), Expr::Missing) {
-                f(EvaluatedCellValue::Number(0.0))?;
+                f(&EvaluatedCellValue::Number(0.0))?;
             } else {
                 let v = self.eval_arg_val(arg, ctx, depth)?;
-                f(v)?;
+                f(&v)?;
             }
         }
         Ok(())

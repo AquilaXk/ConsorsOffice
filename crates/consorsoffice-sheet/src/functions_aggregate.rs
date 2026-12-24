@@ -362,8 +362,9 @@ impl SheetEngine {
                 if skip.nested && self.is_nested_subtotal_cell(sheet_name, coord, ctx) {
                     continue;
                 }
-                let val = self.eval_streaming_cell_allow_error(spec, r_off, c_off, ctx, depth)?;
-                on_val(&val, true)?;
+                self.with_streaming_cell_value(spec, r_off, c_off, ctx, depth, |val| {
+                    on_val(val, true)
+                })??;
                 step += 1;
                 if (step & 1023) == 0 {
                     ctx.charge_steps(1)?;

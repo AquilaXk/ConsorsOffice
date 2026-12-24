@@ -379,8 +379,9 @@ impl SheetEngine {
         }
         for dr in 0..rows {
             for dc in 0..cols {
-                let v = self.eval_streaming_cell_allow_error(&spec, dr, dc, ctx, depth)?;
-                fold.fold(&v, dr * cols + dc, true)?;
+                self.with_streaming_cell_value(&spec, dr, dc, ctx, depth, |v| {
+                    fold.fold(v, dr * cols + dc, true)
+                })??;
             }
         }
         Ok(fold)

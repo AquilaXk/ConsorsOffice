@@ -240,7 +240,10 @@ pub fn format_general_number(n: f64) -> String {
     }
     let sign = if n.is_sign_negative() { "-" } else { "" };
     let abs_n = n.abs();
-    let sci = format!("{abs_n:.14e}");
+    let mut raw = [0u8; 64];
+    let Some(sci) = crate::sig_digits::format_scientific_stack(abs_n, 14, &mut raw) else {
+        return format!("{n}");
+    };
     let Some((mantissa_str, exp_str)) = sci.split_once('e') else {
         return format!("{n}");
     };
@@ -248,25 +251,37 @@ pub fn format_general_number(n: f64) -> String {
         return format!("{n}");
     };
 
-    let mut digits = String::with_capacity(16);
-    for ch in mantissa_str.chars() {
-        if ch != '.' {
-            digits.push(ch);
+    let mut digit_buf = [0u8; 16];
+    let mut len = 0usize;
+    for b in mantissa_str.bytes() {
+        if b != b'.' && len < digit_buf.len() {
+            digit_buf[len] = b;
+            len += 1;
         }
     }
-    while digits.len() > 1 && digits.ends_with('0') {
-        digits.pop();
+    if len == 0 {
+        return format!("{n}");
     }
+    while len > 1 && digit_buf[len - 1] == b'0' {
+        len -= 1;
+    }
+    let Ok(digits) = core::str::from_utf8(&digit_buf[..len]) else {
+        return format!("{n}");
+    };
 
     if !(-9..=14).contains(&exp) {
-        let mantissa_fmt = if digits.len() == 1 {
-            digits
-        } else {
-            format!("{}.{}", &digits[..1], &digits[1..])
-        };
-        let exp_sign = if exp >= 0 { '+' } else { '-' };
-        let exp_abs = exp.unsigned_abs();
-        return format!("{sign}{mantissa_fmt}E{exp_sign}{exp_abs}");
+        let mut out = String::with_capacity(sign.len() + digits.len() + 10);
+        out.push_str(sign);
+        out.push(digits.as_bytes()[0] as char);
+        if digits.len() > 1 {
+            out.push('.');
+            out.push_str(&digits[1..]);
+        }
+        out.push('E');
+        out.push(if exp >= 0 { '+' } else { '-' });
+        use core::fmt::Write as _;
+        let _ = write!(out, "{}", exp.unsigned_abs());
+        return out;
     }
 
     let k = digits.len() as i32;
@@ -274,14 +289,19 @@ pub fn format_general_number(n: f64) -> String {
     if dec_pos >= k {
         let mut out = String::with_capacity(sign.len() + dec_pos as usize);
         out.push_str(sign);
-        out.push_str(&digits);
+        out.push_str(digits);
         for _ in 0..(dec_pos - k) {
             out.push('0');
         }
         out
     } else if dec_pos > 0 {
         let split = dec_pos as usize;
-        format!("{sign}{}.{}", &digits[..split], &digits[split..])
+        let mut out = String::with_capacity(sign.len() + digits.len() + 1);
+        out.push_str(sign);
+        out.push_str(&digits[..split]);
+        out.push('.');
+        out.push_str(&digits[split..]);
+        out
     } else {
         let leading_zeros = (-dec_pos) as usize;
         let mut out = String::with_capacity(sign.len() + 2 + leading_zeros + digits.len());
@@ -290,7 +310,7 @@ pub fn format_general_number(n: f64) -> String {
         for _ in 0..leading_zeros {
             out.push('0');
         }
-        out.push_str(&digits);
+        out.push_str(digits);
         out
     }
 }
@@ -329,25 +349,40 @@ pub fn format_fixed_number(num: f64, decimals: i32, use_commas: bool) -> String 
     } else {
         ""
     };
+    let mut raw_buf = [0u8; crate::sig_digits::FIXED_STACK_BUF_LEN];
+    if let Some(raw) = crate::sig_digits::format_fixed_stack(abs_v, prec, &mut raw_buf) {
+        return assemble_fixed_number(sign, raw, use_commas);
+    }
     let raw = format!("{abs_v:.prec$}");
+    assemble_fixed_number(sign, &raw, use_commas)
+}
+
+fn assemble_fixed_number(sign: &str, raw: &str, use_commas: bool) -> String {
     if !use_commas {
-        return format!("{sign}{raw}");
+        let mut out = String::with_capacity(sign.len() + raw.len());
+        out.push_str(sign);
+        out.push_str(raw);
+        return out;
     }
     let (int_part, frac_opt) = match raw.split_once('.') {
         Some((i, f)) => (i, Some(f)),
-        None => (raw.as_str(), None),
+        None => (raw, None),
     };
-    let mut grouped = String::with_capacity(int_part.len() + int_part.len() / 3);
+    let mut out = String::with_capacity(
+        sign.len() + int_part.len() + int_part.len() / 3 + frac_opt.map_or(0, |f| f.len() + 1),
+    );
+    out.push_str(sign);
     for (idx, ch) in int_part.chars().enumerate() {
         if idx > 0 && (int_part.len() - idx) % 3 == 0 {
-            grouped.push(',');
+            out.push(',');
         }
-        grouped.push(ch);
+        out.push(ch);
     }
-    match frac_opt {
-        Some(f) => format!("{sign}{grouped}.{f}"),
-        None => format!("{sign}{grouped}"),
+    if let Some(f) = frac_opt {
+        out.push('.');
+        out.push_str(f);
     }
+    out
 }
 
 pub use crate::text_format::{

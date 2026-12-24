@@ -470,8 +470,9 @@ impl SheetEngine {
         let mut m2 = 0.0f64;
         self.visit_args_streaming(std::slice::from_ref(&args[0]), ctx, depth, |v| {
             match v {
-                EvaluatedCellValue::Error(e) => return Err(e),
+                EvaluatedCellValue::Error(e) => return Err(*e),
                 EvaluatedCellValue::Number(x) => {
+                    let x = *x;
                     count += 1;
                     let delta = x - mean;
                     mean += delta / (count as f64);
@@ -523,20 +524,20 @@ impl SheetEngine {
         check_arity(args, 2, 2)?;
         let mut fv = self.eval_strict_num_arg(&args[0], ctx, depth)?;
         let sched_arg = &args[1];
-        let mut apply_cell = |v: EvaluatedCellValue| -> Result<(), FormulaError> {
+        let mut apply_cell = |v: &EvaluatedCellValue| -> Result<(), FormulaError> {
             match v {
-                EvaluatedCellValue::Number(r) => fv *= 1.0 + r,
+                EvaluatedCellValue::Number(r) => fv *= 1.0 + *r,
                 EvaluatedCellValue::Empty => {}
                 EvaluatedCellValue::Text(_) | EvaluatedCellValue::Boolean(_) => {
                     return Err(FormulaError::Value);
                 }
-                EvaluatedCellValue::Error(e) => return Err(e),
+                EvaluatedCellValue::Error(e) => return Err(*e),
             }
             Ok(())
         };
         if let Expr::Array(lit) = sched_arg.peeled() {
             for v in &lit.data {
-                apply_cell(v.clone())?;
+                apply_cell(v)?;
             }
         } else if self
             .extract_streaming_range_ctx(sched_arg, ctx, depth)?
@@ -627,7 +628,7 @@ impl SheetEngine {
         let mut sum_im = 0.0f64;
         let mut suffix_opt: Option<char> = None;
         self.visit_args_streaming(args, ctx, depth, |v| {
-            if let Some((re, im, s_opt)) = coerce_cell_to_complex(&v)? {
+            if let Some((re, im, s_opt)) = coerce_cell_to_complex(v)? {
                 suffix_opt = merge_suffix(suffix_opt, s_opt)?;
                 sum_re += re;
                 sum_im += im;
@@ -651,7 +652,7 @@ impl SheetEngine {
         let mut suffix_opt: Option<char> = None;
         let mut has_any = false;
         self.visit_args_streaming(args, ctx, depth, |v| {
-            if let Some((re, im, s_opt)) = coerce_cell_to_complex(&v)? {
+            if let Some((re, im, s_opt)) = coerce_cell_to_complex(v)? {
                 suffix_opt = merge_suffix(suffix_opt, s_opt)?;
                 let next_re = prod_re * re - prod_im * im;
                 let next_im = prod_re * im + prod_im * re;

@@ -228,21 +228,16 @@ fn find_delim_matches(text: &str, delim: &str, case_insensitive: bool) -> Vec<(u
         }
         return out;
     }
-    let d_low = delim.to_lowercase();
-    let d_chars = d_low.chars().count();
-    let mut skip_until = 0usize;
-    for (b_idx, _) in text.char_indices() {
-        if b_idx < skip_until {
-            continue;
-        }
-        let rem = &text[b_idx..];
-        let end_rel = rem
-            .char_indices()
-            .nth(d_chars)
-            .map_or(rem.len(), |(i, _)| i);
-        if rem.chars().count() >= d_chars && rem[..end_rel].to_lowercase() == d_low {
-            out.push((b_idx, b_idx + end_rel));
-            skip_until = b_idx + end_rel;
+    let mut pos = 0usize;
+    while pos <= text.len() {
+        let rem = &text[pos..];
+        if let Some(len) = crate::functions_text_split::match_delim_at(rem, delim, true) {
+            out.push((pos, pos + len));
+            pos += len;
+        } else if let Some(ch) = rem.chars().next() {
+            pos += ch.len_utf8();
+        } else {
+            break;
         }
     }
     out
@@ -862,14 +857,14 @@ impl SheetEngine {
                     match v {
                         EvaluatedCellValue::Boolean(b) => {
                             seen += 1;
-                            trues += usize::from(b);
+                            trues += usize::from(*b);
                         }
                         EvaluatedCellValue::Number(n) => {
                             seen += 1;
-                            trues += usize::from(n != 0.0);
+                            trues += usize::from(*n != 0.0);
                         }
                         EvaluatedCellValue::Empty | EvaluatedCellValue::Text(_) => {}
-                        EvaluatedCellValue::Error(e) => return Err(e),
+                        EvaluatedCellValue::Error(e) => return Err(*e),
                     }
                     Ok(())
                 })?;

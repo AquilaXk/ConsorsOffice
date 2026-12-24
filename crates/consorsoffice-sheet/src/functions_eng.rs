@@ -352,10 +352,10 @@ impl SheetEngine {
             }
             Ok(())
         };
-        let mut push_cell = |cell_val: EvaluatedCellValue| -> Result<(), FormulaError> {
+        let mut push_cell = |cell_val: &EvaluatedCellValue| -> Result<(), FormulaError> {
             match cell_val {
-                EvaluatedCellValue::Error(e) => Err(e),
-                EvaluatedCellValue::Number(x) => push_term(x),
+                EvaluatedCellValue::Error(e) => Err(*e),
+                EvaluatedCellValue::Number(x) => push_term(*x),
                 _ => Ok(()),
             }
         };
@@ -363,7 +363,7 @@ impl SheetEngine {
             let peeled = arg.peeled();
             if let Expr::Array(lit) = peeled {
                 for v in &lit.data {
-                    push_cell(v.clone())?;
+                    push_cell(v)?;
                 }
             } else if self.extract_streaming_range_ctx(arg, ctx, depth)?.is_some()
                 || self.matrix_expr(arg, ctx, depth)?.is_some()
@@ -371,7 +371,7 @@ impl SheetEngine {
                 self.visit_args_streaming(std::slice::from_ref(arg), ctx, depth, &mut push_cell)?;
             } else {
                 let x = self.eval_arg_num(arg, ctx, depth)?;
-                push_cell(EvaluatedCellValue::Number(x))?;
+                push_cell(&EvaluatedCellValue::Number(x))?;
             }
         }
         finite_num(acc)
@@ -401,16 +401,16 @@ impl SheetEngine {
             count += 1;
             Ok(())
         };
-        let mut push_cell = |v: EvaluatedCellValue| -> Result<(), FormulaError> {
+        let mut push_cell = |v: &EvaluatedCellValue| -> Result<(), FormulaError> {
             match v {
-                EvaluatedCellValue::Error(e) => Err(e),
-                EvaluatedCellValue::Number(c) => add_coeff(c),
+                EvaluatedCellValue::Error(e) => Err(*e),
+                EvaluatedCellValue::Number(c) => add_coeff(*c),
                 _ => Ok(()),
             }
         };
         if let Expr::Array(lit) = peeled {
             for v in &lit.data {
-                push_cell(v.clone())?;
+                push_cell(v)?;
             }
         } else if self
             .extract_streaming_range_ctx(coeff_arg, ctx, depth)?

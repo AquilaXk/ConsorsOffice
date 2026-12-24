@@ -118,10 +118,10 @@ impl SheetEngine {
         depth: usize,
         mut on_cf: impl FnMut(f64) -> Result<(), FormulaError>,
     ) -> Result<(), FormulaError> {
-        let mut push_cell = |v: EvaluatedCellValue| -> Result<(), FormulaError> {
+        let mut push_cell = |v: &EvaluatedCellValue| -> Result<(), FormulaError> {
             match v {
-                EvaluatedCellValue::Error(e) => Err(e),
-                EvaluatedCellValue::Number(n) if n.is_finite() => on_cf(n),
+                EvaluatedCellValue::Error(e) => Err(*e),
+                EvaluatedCellValue::Number(n) if n.is_finite() => on_cf(*n),
                 EvaluatedCellValue::Number(_) => Err(FormulaError::Num),
                 EvaluatedCellValue::Empty
                 | EvaluatedCellValue::Text(_)
@@ -131,12 +131,12 @@ impl SheetEngine {
         for arg in exprs {
             let peeled = arg.peeled();
             if matches!(peeled, Expr::Missing) {
-                push_cell(EvaluatedCellValue::Number(0.0))?;
+                push_cell(&EvaluatedCellValue::Number(0.0))?;
                 continue;
             }
             if let Expr::Array(lit) = peeled {
                 for v in &lit.data {
-                    push_cell(v.clone())?;
+                    push_cell(v)?;
                 }
                 continue;
             }
@@ -146,7 +146,7 @@ impl SheetEngine {
                 self.visit_args_streaming(std::slice::from_ref(arg), ctx, depth, &mut push_cell)?;
             } else {
                 let n = self.eval_arg_num(arg, ctx, depth)?;
-                push_cell(EvaluatedCellValue::Number(n))?;
+                push_cell(&EvaluatedCellValue::Number(n))?;
             }
         }
         Ok(())

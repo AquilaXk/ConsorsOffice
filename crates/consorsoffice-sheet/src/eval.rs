@@ -347,7 +347,7 @@ impl SheetEngine {
     ) -> Result<Vec<EvaluatedCellValue>, FormulaError> {
         let mut out = Vec::new();
         self.visit_args_streaming(args, ctx, depth, |v| {
-            out.push(v);
+            out.push(v.clone());
             Ok(())
         })?;
         Ok(out)

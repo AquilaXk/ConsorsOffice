@@ -41,6 +41,24 @@ pub(crate) fn format_scientific_stack(
     core::str::from_utf8(&buf[..len]).ok()
 }
 
+/// Fixed-capacity stack buffer size for non-exponential decimal formatting of an `f64`
+/// (at most 309 integer digits, a decimal point, and 20 fraction digits).
+pub(crate) const FIXED_STACK_BUF_LEN: usize = 384;
+
+/// Formats `value` with `frac_digits` decimal places in fixed notation into `buf`, returning the
+/// populated ASCII slice or `None` when the digits do not fit the buffer.
+#[inline]
+pub(crate) fn format_fixed_stack(
+    value: f64,
+    frac_digits: usize,
+    buf: &mut [u8; FIXED_STACK_BUF_LEN],
+) -> Option<&str> {
+    let mut out = StackFmtBuf { buf, len: 0 };
+    write!(out, "{value:.frac_digits$}").ok()?;
+    let len = out.len;
+    core::str::from_utf8(&buf[..len]).ok()
+}
+
 /// Formats `value` with `precision` significant digits into a stack buffer and
 /// parses it back to `f64`, eliminating trailing binary representation noise
 /// without heap allocation.
@@ -61,6 +79,27 @@ pub(crate) fn to_precision(value: f64, precision: usize) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_stack_and_general_number_formatting_keep_exact_text() {
+        let mut buf = [0u8; FIXED_STACK_BUF_LEN];
+        assert_eq!(format_fixed_stack(1234.5, 2, &mut buf), Some("1234.50"));
+        assert_eq!(format_fixed_stack(-0.0, 0, &mut buf), Some("-0"));
+        assert!(format_fixed_stack(f64::MAX, 20, &mut buf).is_some());
+        assert_eq!(crate::coercion::format_general_number(1.5), "1.5");
+        assert_eq!(crate::coercion::format_general_number(-0.0), "0");
+        assert_eq!(crate::coercion::format_general_number(1.0e20), "1E+20");
+        assert_eq!(crate::coercion::format_general_number(0.000001), "0.000001");
+        assert_eq!(
+            crate::coercion::format_fixed_number(-1234.567, 2, true),
+            "-1,234.57"
+        );
+        assert_eq!(crate::coercion::format_fixed_number(42.0, -1, false), "40");
+        assert_eq!(
+            crate::coercion::format_fixed_number(1.0e300, 2, false).len(),
+            304
+        );
+    }
 
     #[test]
     fn normalizes_binary_noise_at_15_digits() {

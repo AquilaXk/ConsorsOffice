@@ -371,3 +371,84 @@ fn bench_p0_05_criteria_release() {
         assert!(matches!(last, Some(EvaluatedCellValue::Number(_))));
     }
 }
+
+#[test]
+fn compiled_wildcard_criteria_uses_bounded_nfa_and_legacy_fallback() {
+    use super::{CompiledCriteria, CompiledWildcard};
+    let patterns = [
+        "*", "?", "a*", "*a", "a*b", "a?b", "~*", "~?", "~~", "*a*b*", "한?*", "É*é",
+    ];
+    let texts = [
+        "",
+        "a",
+        "A",
+        "b",
+        "ab",
+        "axb",
+        "ba",
+        "*",
+        "?",
+        "~",
+        "aabbb",
+        "한글테스트",
+        "café",
+    ];
+    for pat in patterns {
+        let compiled = CompiledCriteria::compile(&EvaluatedCellValue::Text(pat.to_string()));
+        assert!(matches!(
+            &compiled,
+            CompiledCriteria::Wildcard(CompiledWildcard::Nfa(_) | CompiledWildcard::Legacy(_))
+        ));
+        for text in texts {
+            let cell = EvaluatedCellValue::Text(text.to_string());
+            assert_eq!(
+                compiled.matches(&cell),
+                crate::coercion::wildcard_match(text, pat),
+                "pattern={pat:?}, text={text:?}"
+            );
+        }
+    }
+    let negated = CompiledCriteria::compile(&EvaluatedCellValue::Text("<>a*b".to_string()));
+    assert!(matches!(
+        &negated,
+        CompiledCriteria::NotWildcard(CompiledWildcard::Nfa(_))
+    ));
+    assert!(!negated.matches(&EvaluatedCellValue::Text("axb".to_string())));
+    assert!(negated.matches(&EvaluatedCellValue::Text("xyz".to_string())));
+    // Patterns over the NFA bound fall back to the legacy matcher without changing results.
+    let long = format!("{}*", "a".repeat(255));
+    let compiled = CompiledCriteria::compile(&EvaluatedCellValue::Text(long));
+    assert!(matches!(
+        &compiled,
+        CompiledCriteria::Wildcard(CompiledWildcard::Legacy(_))
+    ));
+    let hit = format!("{}z", "a".repeat(255));
+    let miss = "a".repeat(254);
+    assert!(compiled.matches(&EvaluatedCellValue::Text(hit)));
+    assert!(!compiled.matches(&EvaluatedCellValue::Text(miss)));
+
+    let mut s = SheetEngine::new("WildcardNfa");
+    for (idx, text) in [
+        "report_2026_final.xlsx",
+        "Report_2026_Draft.xlsx",
+        "a*b",
+        "axb",
+    ]
+    .iter()
+    .enumerate()
+    {
+        s.set_cell(&format!("A{}", idx + 1), *text).unwrap();
+    }
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIF(A1:A4, \"report*final.xlsx\")"),
+        EvaluatedCellValue::Number(1.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIF(A1:A4, \"a~*b\")"),
+        EvaluatedCellValue::Number(1.0)
+    );
+    assert_eq!(
+        s.evaluate_formula_str("=COUNTIF(A1:A4, \"<>a~*b\")"),
+        EvaluatedCellValue::Number(3.0)
+    );
+}

@@ -441,13 +441,12 @@ pub fn load_enterprise_policy(
         policy.copilot.model = Some(cleaned);
     }
     policy.copilot.lock_provider = file_policy.copilot.lock_provider;
-    if file_policy.copilot.lock_provider {
-        if policy.copilot.provider.is_none()
+    if file_policy.copilot.lock_provider
+        && (policy.copilot.provider.is_none()
             || policy.copilot.base_url.is_none()
-            || policy.copilot.model.is_none()
-        {
-            return Err("잠긴 기업 정책에는 제공자·엔드포인트·모델이 모두 필요합니다.".to_string());
-        }
+            || policy.copilot.model.is_none())
+    {
+        return Err("잠긴 기업 정책에는 제공자·엔드포인트·모델이 모두 필요합니다.".to_string());
     }
     if file_policy.copilot.allowed_hosts.len() > MAX_ALLOWED_HOSTS {
         return Err("허용 호스트 목록 개수가 상한을 초과했습니다.".to_string());

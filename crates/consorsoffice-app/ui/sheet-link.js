@@ -202,9 +202,18 @@
   const MAX_ADDRESS_CHARS = 2048;
   const AUTO_SCHEME_RE = /^(?:https?:\/\/|mailto:)/i;
   const AUTO_WHITESPACE_RE = /\s/;
+  // Addresses are bounded in Unicode scalar values, as the engine counts them; stop at the bound.
+  function overMaxChars(text) {
+    let count = 0;
+    for (let i = 0; i < text.length; i += text.codePointAt(i) > 0xffff ? 2 : 1) {
+      count += 1;
+      if (count > MAX_ADDRESS_CHARS) return true;
+    }
+    return false;
+  }
   function autoTarget(text) {
     const typed = String(text ?? "").trim();
-    if (typed.length > MAX_ADDRESS_CHARS || AUTO_WHITESPACE_RE.test(typed)) return null;
+    if (overMaxChars(typed) || AUTO_WHITESPACE_RE.test(typed)) return null;
     const scheme = AUTO_SCHEME_RE.exec(typed);
     if (scheme) return typed.length > scheme[0].length ? normalizeTarget(typed) : null;
     if (typed.slice(0, 4).toLowerCase() === "www.") {
@@ -247,12 +256,15 @@
   }
 
   // Puts the links of a file on the entries of `map`; a link of a cell with nothing in it makes an empty entry.
+  // The first valid link of a cell wins, as in the engine's reader (`LinkCollector`).
   function attach(map, links) {
     let count = 0;
     for (const item of Array.isArray(links) ? links : []) {
       const link = CELL_REF_RE.test(item?.ref) ? make(item.target, item.tip) : null;
       if (!link || count >= MAX_LINKS_PER_SHEET) continue;
-      (map[item.ref] ||= { value: "", formula: "" }).link = link;
+      const entry = map[item.ref] ||= { value: "", formula: "" };
+      if (entry.link) continue;
+      entry.link = link;
       count += 1;
     }
   }

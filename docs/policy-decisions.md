@@ -13992,3 +13992,19 @@
 - **Alternatives rejected** 머리글 행을 `TH`로 바꿔 정렬에서 거르기(기존 `TD` 표와 저장 형식이 바뀌고 반복 머리글 모델과 어긋남), 중첩 표 행을 바깥 표 계산에 포함하기(표를 텍스트로 변환할 때 같은 글자가 여러 문단·칸에 중복), 구조 편집 때마다 머리글 표시를 지우기(사용자가 지정한 반복 머리글이 사라짐), 열 끌기 상한을 두지 않고 저장 시 엔진 클램프에 맡기기(화면 너비와 다시 연 너비가 달라짐), 0칸 병합을 호출자 정규화에 맡기기(직접 호출 계약이 손상 값 허용), 문서의 없는 파일명을 그대로 두기(근거 추적 불가), 기존 시험 삭제·기준 완화.
 - **Verified by** 아래 보고서의 검증 표 참고: 관련 Node 30파일 278 통과·0 실패·0 건너뜀, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a <커밋 SHA>` 통과. 시각 변경이 없어 캡처·레이아웃 측정은 하지 않았고 Rust 소스 변경이 없어 Rust 시험은 돌리지 않았다.
 - **Revisit when** 표 머리글 행 반복·정렬·표 나누기 규칙이 바뀌거나, 표 속성의 세로 맞춤·행 높이·여백을 파일 형식에 기록하게 되거나, 슬라이드 표 병합 이동에 새 축 편집이 생기거나, 패리티 표 근거 형식이 바뀔 때.
+
+## PD-871: 하이퍼링크 계약 보강 — 셸 링크 열기 경로·주소 길이/공백 규칙 정합·내부 앵커 이동·시트 링크 첫 항목 유지
+
+- **Status** Implemented (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 코드: `crates/consorsoffice-app/ui/{doc-link.js,doc-context-menu.js,sheet-link.js}`, `crates/consorsoffice-formats/src/rich_document.rs`; 시험: `scripts/{test-webui-doc-link.mjs,test-webui-sheet-link.mjs,test-webui-slide-batch-pd455.mjs}`, `crates/consorsoffice-formats/tests/format_doc/rich_links.rs`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-hyperlink-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·배포 안 함). PD 번호는 기준 최대(PD-779)+1인 PD-871이며 동시 작업 브랜치와 겹칠 수 있어 통합 시 배치한다.
+- **Context** 하이퍼링크 계약 범위(DOC·SHEET·SLIDE·HWP·PDF 링크 편집·열기, 내부 책갈피, 주소 검증, 표시 텍스트 분리, 저장·복원, 보호 경계, 문서 상호 참조)를 대조하니 문맥 메뉴의 문서 `링크 열기`가 셸 브리지를 거치지 않고 `host.open`을 불러 데스크톱 창에서 열리지 않았고 내부 앵커 열기·복사는 비활성 상태였다. 주소 정책은 JS가 UTF-16 코드 단위로 길이를 세어 엔진의 Unicode 스칼라 값 상한과 어긋났고, 양쪽 모두 경로 안의 유니코드 공백(U+00A0·U+2028·U+3000)을 통과시켰다. 슬라이드 하이퍼링크 대화상자는 `전자 메일` 탭에서 확인해도 웹 주소 칸만 읽었으며, 시트 링크 첨부는 같은 셀의 뒤 링크가 앞 링크를 덮어써 엔진 판독기의 첫 링크 우선 규칙과 달랐다.
+- **Decision (`PD-871`)**
+  1. **문서 링크 열기·복사**: `doc-context-menu.js`가 `normalizeTarget`으로 허용 대상을 판정하고, 바깥 주소는 데스크톱 셸의 `openLink`(창 토큰 있는 `open_link`)를 거치며 브리지가 없을 때만 페이지 `host.open`으로 폴백한다. 내부 `#앵커`는 `doc-link.js`의 `followAnchor`로 제목 id나 책갈피 시작 표시로 이동하고, 대상이 없으면 `연결 대상 없음`을 알린다. 내부 앵커도 주소 복사가 된다.
+  2. **주소 길이·공백 정합**: `doc-link.js`와 `sheet-link.js`가 주소를 Unicode 코드 포인트로 세어 2,048자 상한을 엔진과 같게 적용한다. `UNSAFE_CHARS_RE`는 유니코드 공백을 거부하고 Rust `safe_link_target`도 `char::is_whitespace`·`is_control`로 같은 문자를 거부한다. `normalizeEmail`도 같은 상한·문자 규칙을 쓴다.
+  3. **슬라이드 대화상자 탭**: 슬라이드 대상에서 `전자 메일` 탭은 `normalizeEmail` 결과를 적용하고 `현재 문서` 탭은 위치 목록이 없으므로 `선택한 위치 없음`으로 거부한다.
+  4. **시트 링크 첫 항목 우선**: `sheet-link.js`의 `attach`가 이미 링크가 있는 셀의 뒤 항목을 건너뛰어 유효한 첫 링크를 유지하고 상한 카운트도 새 링크에만 올린다.
+  5. **계약 시험**: 문서 정책의 코드 포인트 경계·유니코드 공백·메일 검증, 현재 문서 탭의 책갈피·제목 링크 생성과 편집·내부 이동·사라진 대상 거부, 문맥 메뉴의 브리지 열기·내부 이동·내부 복사·브리지 거부 문구, 시트 정책의 같은 경계와 `attach` 첫 링크 우선, 슬라이드 전자 메일 탭 적용·위험 주소·현재 문서 탭 거부, 6개 모듈 하이퍼링크 패리티 행의 UI 파일·PD 번호 실존을 고정했다.
+- **Trade-offs** 문서 현재 문서 탭이 만드는 임의 `#책갈피`·`#제목` 링크는 엔진 저장 허용 목록(PD-192, 외부 주소와 `#_Toc<N>`만)을 유지하므로 저장 시 링크 없이 글자만 남는다. 이번 변경은 편집기 안 이동과 계약 시험에 집중했고 임의 책갈피 링크 직렬화를 넓히지 않았다. `rich_links` Rust 시험은 `third_party/rhwp` 체크아웃이 없어 이 워크트리에서 실행하지 못했다.
+- **Why** 데스크톱 셸은 내장 출처 밖 탐색을 막으므로 문맥 메뉴가 `host.open`만 부르면 사용자는 링크 열기를 눌러도 아무 일이 없다. 주소 상한과 공백 문자 규칙을 페이지와 엔진이 같은 단위로 판정해야 파일에서 읽은 링크가 편집기에서 조용히 일반 글자로 바뀌지 않으며, 누르면 열리지 않을 이메일 주소를 대화상자가 허용하면 안 된다.
+- **Alternatives rejected** 문맥 메뉴에서 `host.open`만 유지하기(데스크톱에서 열기 무동작), 내부 앵커를 복사·열기에서 계속 비활성하기(링크 계약의 열기 범위 누락), JS 길이를 UTF-16 단위로 두기(이모지가 든 주소의 상한 어긋남), 슬라이드 전자 메일 탭을 숨기기(시각 변경 금지 범위), 같은 셀의 뒤 링크로 덮어쓰기(엔진 첫 링크 우선 규칙과 불일치), 기존 시험 삭제·기준 완화.
+- **Verified by** `node --test` 관련 9파일 131 통과·0 실패·0 건너뜀, `node --test` 추가 관련 시험 결과와 위생·패리티·커밋 가드 수치는 `.scratch/report-hyperlink-contract.md`에 기록한다. Rust `rich_links` 시험은 `third_party/rhwp` 부재로 실행하지 못했다.
+- **Revisit when** 문서 임의 책갈피·제목 링크를 DOCX·ODT·HWPX 저장 왕복에 넣거나, 셸 `open_link` 정책(사용자 이름·첨부 파라미터 거부)을 페이지 대화상자 정책과 완전히 맞추거나, 슬라이드에 실제 하이퍼링크 개체 모델을 추가할 때.

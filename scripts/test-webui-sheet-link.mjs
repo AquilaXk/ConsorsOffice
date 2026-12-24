@@ -88,6 +88,41 @@ test("the address policy takes web, mail and workbook targets only and refuses c
   assert.equal(links.internalTarget("Sheet1", { r1: 5, c1: 1, r2: 5, c2: 1 }), "#Sheet1!A5");
 });
 
+test("the address policy counts code points like the engine, refuses Unicode whitespace and keeps the first valid link of a cell", async () => {
+  const { links, host } = await open();
+  const docLinks = host.__CONSORSOFFICE_DOC_LINK__;
+  const prefix = "https://a.b/";
+  const exact = prefix + "😀".repeat(docLinks.MAX_URL_CHARS - prefix.length);
+  assert.equal(docLinks.normalizeUrl(exact), exact);
+  assert.equal(docLinks.normalizeUrl(exact + "😀"), null);
+  assert.equal(links.normalizeTarget(exact), exact);
+  assert.equal(links.normalizeTarget(exact + "😀"), null);
+  assert.equal(links.autoTarget(exact), exact);
+  assert.equal(links.autoTarget(exact + "😀"), null);
+  for (const bad of ["https://a.b/\u00a0x", "https://a.b/\u2028x", "mailto:a@b.co\u3000x"]) {
+    assert.equal(docLinks.normalizeUrl(bad), null, JSON.stringify(bad));
+    assert.equal(links.normalizeTarget(bad), null, JSON.stringify(bad));
+    assert.equal(links.autoTarget(bad), null, JSON.stringify(bad));
+  }
+  assert.equal(docLinks.normalizeEmail("me@example.com"), "mailto:me@example.com");
+  assert.equal(docLinks.normalizeEmail("me@example.com\u00a0x"), null);
+
+  const map = {};
+  links.attach(map, [
+    { ref: "A1", target: "https://example.com/first", tip: "첫째" },
+    { ref: "A1", target: "https://example.com/second", tip: "둘째" },
+    { ref: "B2", target: "javascript:alert(1)" },
+    { ref: "B2", target: "#Sheet2!B2" },
+    null,
+    { ref: "__proto__", target: "https://example.com/p" },
+  ]);
+  assert.equal(map.A1.link.target, "https://example.com/first", "the first valid link of a cell wins");
+  assert.equal(map.A1.link.tip, "첫째");
+  assert.equal(map.A1.value, "");
+  assert.equal(map.B2.link.target, "#Sheet2!B2", "an unsafe first link does not hide the next valid one");
+  assert.equal(Object.prototype.link, undefined);
+});
+
 test("the 삽입 menu opens the dialog on the active cell with the reference editor's labels; 확인 makes the cell a link, one undo step", async () => {
   const t = await open();
   await t.select("A2");

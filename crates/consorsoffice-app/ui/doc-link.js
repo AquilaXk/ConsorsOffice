@@ -11,8 +11,8 @@
   const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;
   const WEB_TARGET_RE = /^https?:\/\/[^\s/?#]+/i;
   const MAIL_TARGET_RE = /^mailto:[^\s?]+/i;
-  // Whitespace and control characters (C0, DEL, C1) anywhere in an address.
-  const UNSAFE_CHARS_RE = /[\u0000- \u007f-\u009f]/;
+  // Whitespace (including Unicode spaces) and control characters (C0, DEL, C1) anywhere in an address.
+  const UNSAFE_CHARS_RE = /[\s\u0000-\u001f\u007f-\u009f]/;
   const MSG_BAD_URL = "허용되지 않는 주소";
   const MSG_ONE_PARAGRAPH = "한 문단 안에서 선택";
   const MSG_OVERLAP = "다른 링크와 겹침";
@@ -21,10 +21,20 @@
   const ANCHOR_RE = /^#[\p{Alphabetic}_][\p{Alphabetic}\p{N}_-]{0,63}$/u;
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+  // The engine counts address characters as Unicode scalar values, not UTF-16 code units; stop at the bound.
+  function overMaxChars(text) {
+    let count = 0;
+    for (let i = 0; i < text.length; i += text.codePointAt(i) > 0xffff ? 2 : 1) {
+      count += 1;
+      if (count > MAX_URL_CHARS) return true;
+    }
+    return false;
+  }
+
   // The address as it is stored, or null when the policy refuses it.
   function normalizeUrl(raw) {
     const text = String(raw ?? "").trim();
-    if (text === "" || text.length > MAX_URL_CHARS || UNSAFE_CHARS_RE.test(text)) return null;
+    if (text === "" || overMaxChars(text) || UNSAFE_CHARS_RE.test(text)) return null;
     const scheme = SCHEME_RE.exec(text)?.[1].toLowerCase();
     if (!ALLOWED_SCHEMES.includes(scheme)) return null;
     return (scheme === "mailto" ? MAIL_TARGET_RE : WEB_TARGET_RE).test(text) ? text : null;
@@ -45,10 +55,39 @@
   // A mail address from the 전자 메일 field, with `mailto:` added when the user typed only the address.
   function normalizeEmail(raw) {
     const text = String(raw ?? "").trim();
-    if (text === "" || text.length > MAX_URL_CHARS || UNSAFE_CHARS_RE.test(text)) return null;
+    if (text === "" || overMaxChars(text) || UNSAFE_CHARS_RE.test(text)) return null;
     const candidate = /^mailto:/i.test(text) ? text : EMAIL_RE.test(text) ? "mailto:" + text : text;
     const url = normalizeUrl(candidate);
     return url && /^mailto:/i.test(url) ? url : null;
+  }
+
+  // Moves the caret to the heading id or bookmark marker an internal `#anchor` link names; false when it is gone.
+  function followAnchor(root, raw) {
+    const target = normalizeAnchor(raw);
+    if (!target || !root) return false;
+    const name = target.slice(1);
+    const idTarget = Array.from(root.querySelectorAll("[id]")).find((el) => el.id === name) || null;
+    const bookmark = idTarget
+      ? null
+      : Array.from(root.querySelectorAll("[data-eo-bookmark-start]")).find((el) => el.dataset.eoBookmarkStart === name) || null;
+    const node = idTarget || bookmark;
+    if (!node) return false;
+    node.scrollIntoView?.({ block: "center" });
+    try {
+      const doc = node.ownerDocument;
+      const sel = doc?.defaultView?.getSelection?.() || host.getSelection?.();
+      const range = doc?.createRange?.();
+      if (sel && range) {
+        if (bookmark) range.setStartAfter(bookmark);
+        else range.setStart(node, 0);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    } catch {
+      // The target still scrolls into view above.
+    }
+    return true;
   }
 
   const isLink = (node) => node?.nodeType === 1 && String(node.tagName || "").toUpperCase() === "A" && Boolean(node.dataset?.[LINK_DATA_KEY]);
@@ -347,7 +386,13 @@
       const els = ui();
       const text = String(activeLabel()?.value ?? "").trim();
       if (target.mode === "slide") {
-        const url = normalizeUrl(els.webAddress.value);
+        let url = "";
+        if (state.tab === "current") {
+          els.status.textContent = MSG_NO_LOCATION;
+          return;
+        }
+        if (state.tab === "email") url = normalizeEmail(els.emailAddress.value) || "";
+        else url = normalizeUrl(els.webAddress.value) || "";
         if (!url) {
           els.status.textContent = MSG_BAD_URL;
           return;
@@ -433,6 +478,6 @@
     return { bind, open };
   }
 
-  host.__CONSORSOFFICE_DOC_LINK__ = { ALLOWED_SCHEMES, MAX_URL_CHARS, normalizeUrl, normalizeAnchor, normalizeTarget, normalizeEmail, linkAt, addLink, updateLink, removeLink };
+  host.__CONSORSOFFICE_DOC_LINK__ = { ALLOWED_SCHEMES, MAX_URL_CHARS, normalizeUrl, normalizeAnchor, normalizeTarget, normalizeEmail, followAnchor, linkAt, addLink, updateLink, removeLink };
   host.__CONSORSOFFICE_CREATE_DOC_LINK__ = createDocLink;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

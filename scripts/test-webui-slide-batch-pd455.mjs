@@ -3,7 +3,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
-import { studioItem, switchModule } from "./test-support/modules.mjs";
+import { commandItem, studioItem, switchModule } from "./test-support/modules.mjs";
 
 // PD-455: the animation effects 도형·바퀴·분할·올라오기·펄스·색 윤곽선·흔들기 with their options, 삽입 > 동작 and 보기 > 노트 마스터.
 
@@ -36,6 +36,41 @@ const addSlide = async (h) => {
   await flushAsyncTurns(3);
 };
 const deckOf = (h) => h.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
+
+test("the hyperlink dialog applies the selected tab on a slide and refuses unsafe or unlisted targets", async () => {
+  const h = await openSlide();
+  const d = h.document;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const el = add(canvas, { text: "연락처" });
+  canvas.selectElement(el.id);
+  h.userClick(commandItem(d, "slide-insert-link"));
+  await flushAsyncTurns(6);
+  const dialog = $(d, "doc-link-dialog");
+  assert.equal(dialog.open, true);
+  $(d, "doc-link-tab-email").click();
+  $(d, "doc-link-email-label").value = "메일";
+  $(d, "doc-link-email-address").value = "me@example.com";
+  h.userClick($(d, "btn-doc-link-apply"));
+  await flushAsyncTurns(6);
+  assert.equal(dialog.open, false);
+  assert.equal(canvas.getElements().find((e) => e.id === el.id).text, "연락처 메일 (mailto:me@example.com)");
+
+  canvas.selectElement(el.id);
+  h.userClick(commandItem(d, "slide-insert-link"));
+  await flushAsyncTurns(6);
+  $(d, "doc-link-tab-email").click();
+  $(d, "doc-link-email-address").value = "javascript:alert(1)";
+  h.userClick($(d, "btn-doc-link-apply"));
+  await flushAsyncTurns(4);
+  assert.equal(dialog.open, true, "a refused address keeps the dialog");
+  assert.equal($(d, "doc-link-status").textContent, "허용되지 않는 주소");
+  assert.equal(canvas.getElements().find((e) => e.id === el.id).text, "연락처 메일 (mailto:me@example.com)");
+  $(d, "doc-link-tab-current").click();
+  h.userClick($(d, "btn-doc-link-apply"));
+  await flushAsyncTurns(4);
+  assert.equal($(d, "doc-link-status").textContent, "선택한 위치 없음", "a slide has no internal document list");
+  dialog.close();
+});
 
 test("the menus carry the new commands", async () => {
   const h = await openSlide();

@@ -396,7 +396,8 @@
     function buildLinkEntries(link, isPages) {
       const linkApi = host.__CONSORSOFFICE_DOC_LINK__;
       const rawHref = link.getAttribute?.("href") || "";
-      const safeUrl = linkApi?.normalizeUrl?.(rawHref) || null;
+      const safeTarget = linkApi?.normalizeTarget?.(rawHref) || null;
+      const internal = Boolean(safeTarget?.startsWith("#"));
       return [
         {
           label: isPages ? "링크 편집…" : "하이퍼링크 편집…",
@@ -420,21 +421,34 @@
         {
           label: "링크 열기",
           edits: false,
-          disabled: !safeUrl,
+          disabled: !safeTarget,
           run: () => {
-            if (!safeUrl) return setFeedback?.("허용되지 않는 주소");
-            host.open?.(safeUrl, "_blank", "noopener,noreferrer");
-            setFeedback?.("링크 열기: " + safeUrl);
+            if (!safeTarget) return setFeedback?.("허용되지 않는 주소");
+            if (internal) {
+              const root = editorEl();
+              if (!root || !linkApi.followAnchor(root, safeTarget)) return setFeedback?.("연결 대상 없음");
+              setFeedback?.("링크 열기: " + safeTarget);
+              return;
+            }
+            const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+            if (bridge?.isAvailable?.()) {
+              Promise.resolve(bridge.openLink(safeTarget))
+                .then(() => setFeedback?.("링크 열기: " + safeTarget))
+                .catch((err) => setFeedback?.("웹 주소를 열지 못했습니다: " + (err?.message || String(err))));
+              return;
+            }
+            host.open?.(safeTarget, "_blank", "noopener,noreferrer");
+            setFeedback?.("링크 열기: " + safeTarget);
           },
         },
         {
           label: "링크 주소 복사",
           edits: false,
-          disabled: !safeUrl,
+          disabled: !safeTarget,
           run: () => {
-            if (!safeUrl) return setFeedback?.("허용되지 않는 주소");
-            if (typeof copyTextToClipboard === "function") void Promise.resolve(copyTextToClipboard(safeUrl)).catch(() => {});
-            else if (host.navigator?.clipboard?.writeText) void Promise.resolve(host.navigator.clipboard.writeText(safeUrl)).catch(() => {});
+            if (!safeTarget) return setFeedback?.("허용되지 않는 주소");
+            if (typeof copyTextToClipboard === "function") void Promise.resolve(copyTextToClipboard(safeTarget)).catch(() => {});
+            else if (host.navigator?.clipboard?.writeText) void Promise.resolve(host.navigator.clipboard.writeText(safeTarget)).catch(() => {});
             setFeedback?.("링크 주소 복사 완료");
           },
         },

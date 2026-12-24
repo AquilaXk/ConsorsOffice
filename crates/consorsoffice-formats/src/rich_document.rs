@@ -383,7 +383,7 @@ pub fn toc_bookmark_number(name: &str) -> Option<u32> {
 /// control characters and addresses over [`MAX_LINK_CHARS`]) apart from the in-document `#_Toc<number>` bookmark target. The editor's `doc-link.js` applies the same rule.
 pub fn safe_link_target(raw: &str) -> Option<&str> {
     let url = raw.trim();
-    let unsafe_char = |c: char| c <= ' ' || ('\u{7f}'..='\u{9f}').contains(&c);
+    let unsafe_char = |c: char| c.is_whitespace() || c.is_control();
     if url.is_empty() || url.chars().count() > MAX_LINK_CHARS || url.chars().any(unsafe_char) {
         return None;
     }

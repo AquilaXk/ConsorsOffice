@@ -1,8 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 import { createRunHarness, rangeOf, p, span, textNodeOf } from "./test-support/doc-run-harness.mjs";
+import { readText } from "./test-support/read-text.mjs";
 
 // Document hyperlinks (doc-link.js): the address policy, add / update / remove on the editor DOM, the
 // dialog, and the save payload and the reopened file that carry the link.
@@ -26,6 +30,25 @@ test("the address policy takes web and mail targets only and refuses control cha
   ]) {
     assert.equal(normalizeUrl(bad), null, JSON.stringify(bad));
   }
+});
+
+test("the address policy counts characters as Unicode code points and refuses Unicode whitespace and malformed mail", async () => {
+  const h = await createRunHarness([p("x")]);
+  const { normalizeUrl, normalizeEmail, MAX_URL_CHARS } = links(h);
+  const prefix = "https://a.b/";
+  const exact = prefix + "😀".repeat(MAX_URL_CHARS - prefix.length);
+  assert.equal(normalizeUrl(exact), exact, "the bound counts code points, as the engine does");
+  assert.equal(normalizeUrl(exact + "😀"), null);
+  for (const bad of [
+    "https://a.b/\u00a0x", "https://a.b/\u2028x", "https://a.b/\u3000x", "mailto:a@b.co\u00a0x",
+  ]) {
+    assert.equal(normalizeUrl(bad), null, JSON.stringify(bad));
+  }
+  assert.equal(normalizeEmail("me@example.com"), "mailto:me@example.com");
+  assert.equal(normalizeEmail("MAILTO:me@example.com"), "MAILTO:me@example.com");
+  assert.equal(normalizeEmail("me@example.com\u00a0x"), null);
+  assert.equal(normalizeEmail("me@example.com\u2028x"), null);
+  assert.equal(normalizeEmail("javascript:alert(1)"), null);
 });
 
 test("adding a link to part of a paragraph wraps only those characters and keeps the run formatting inside", async () => {
@@ -156,6 +179,155 @@ test("a file opened with link runs shows them as links, an unsafe address as pla
   const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   const linked = blocks[0].runs.filter((r) => r.link);
   assert.deepEqual(linked.map((r) => [r.text, r.link, r.bold]), [["링크", URL, true]]);
+});
+
+test("the 현재 문서 tab links bookmarks and headings, and following an internal link moves to its target or says it is gone", async () => {
+  const h = await createRunHarness([p("본문")]);
+  const [first] = h.blocks;
+  const heading = h.document.createElement("h2");
+  heading.textContent = "제목 위치";
+  h.editor.appendChild(heading);
+  const start = h.document.createElement("span");
+  start.dataset.eoBookmarkStart = "표지";
+  const end = h.document.createElement("span");
+  end.dataset.eoBookmarkEnd = "표지";
+  first.appendChild(start);
+  first.appendChild(h.document.createTextNode("표지 글"));
+  first.appendChild(end);
+  h.selection.addRange(rangeOf(textNodeOf(first), 0, textNodeOf(first), 2));
+  h.userClick(h.document.querySelector('[data-studio-cmd="insert-link"]'));
+  await flushAsyncTurns(30);
+  const list = byId(h, "doc-link-current-list");
+  byId(h, "doc-link-tab-current").click();
+  const items = Array.from(list.querySelectorAll("li"));
+  assert.ok(items.some((li) => li.textContent === "표지" && li.dataset.docLinkTarget === "#표지"));
+  assert.ok(items.some((li) => li.textContent === "제목 위치" && li.dataset.docLinkTarget === "#" + heading.id));
+  assert.match(heading.id, /^eo-link-\d+$/);
+  const bookmarkItem = items.find((li) => li.dataset.docLinkTarget === "#표지");
+  bookmarkItem.dispatchEvent({ type: "click", target: bookmarkItem, bubbles: true });
+  h.userClick(byId(h, "btn-doc-link-apply"));
+  await flushAsyncTurns(10);
+  const [anchor] = linkElements(h);
+  assert.equal(anchor.getAttribute("href"), "#표지");
+  assert.equal(text(anchor), "본문");
+  const scrolled = [];
+  start.scrollIntoView = () => scrolled.push("표지");
+  heading.scrollIntoView = () => scrolled.push("제목 위치");
+  const api = links(h);
+  assert.equal(api.followAnchor(h.editor, "#표지"), true);
+  assert.equal(api.followAnchor(h.editor, "#" + heading.id), true);
+  assert.deepEqual(scrolled, ["표지", "제목 위치"]);
+  assert.equal(api.followAnchor(h.editor, "#사라진책갈피"), false, "a missing target is refused");
+  assert.equal(api.followAnchor(h.editor, "https://example.com/"), false, "only internal anchors are followed");
+  // Editing the link to the heading keeps the label and changes only the target.
+  h.selection.addRange(rangeOf(anchor.childNodes[0], 1, anchor.childNodes[0], 1));
+  h.userClick(h.document.querySelector('[data-studio-cmd="insert-link"]'));
+  await flushAsyncTurns(30);
+  assert.equal(byId(h, "doc-link-tab-current").getAttribute("aria-selected"), "true");
+  const headingItem = Array.from(list.querySelectorAll("li")).find((li) => li.dataset.docLinkTarget === "#" + heading.id);
+  headingItem.dispatchEvent({ type: "click", target: headingItem, bubbles: true });
+  h.userClick(byId(h, "btn-doc-link-apply"));
+  await flushAsyncTurns(10);
+  assert.equal(anchor.getAttribute("href"), "#" + heading.id);
+  assert.equal(text(anchor), "본문");
+});
+
+test("the link context menu opens external links through the shell bridge and follows or copies internal anchors", async () => {
+  const h = await createRunHarness([p("본문")]);
+  const doc = h.document;
+  const editor = h.editor;
+  const menu = byId(h, "doc-context-menu");
+  const opened = [];
+  const copied = [];
+  h.host.navigator = { clipboard: { writeText: (t) => { copied.push(t); return Promise.resolve(); } } };
+  h.host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable: () => true, openLink: async (url) => { opened.push(url); } };
+  const dispatch = (target) => target.dispatchEvent({
+    type: "contextmenu", target, clientX: 120, clientY: 140, bubbles: true, cancelable: true,
+  }) === false;
+  const item = (label) => {
+    const row = Array.from(menu.querySelectorAll(":scope > .md-item")).find(
+      (el) => el.querySelector(":scope > .md-label")?.textContent?.trim() === label,
+    );
+    assert.ok(row, label);
+    return row;
+  };
+  const feedback = () => byId(h, "status-command-feedback").textContent;
+
+  const paragraph = editor.firstChild;
+  const external = doc.createElement("a");
+  external.dataset.eoLink = "1";
+  external.setAttribute("href", URL);
+  external.textContent = "바깥";
+  paragraph.replaceChildren(external);
+  assert.equal(dispatch(external), true);
+  assert.equal(item("링크 열기").getAttribute("aria-disabled"), null);
+  h.userClick(item("링크 열기"));
+  await flushAsyncTurns(6);
+  assert.deepEqual(opened, [URL], "the shell command opens the address, not the webview");
+  assert.equal(feedback(), "링크 열기: " + URL);
+
+  const heading = doc.createElement("h2");
+  heading.id = "eo-link-7";
+  heading.textContent = "대상";
+  editor.appendChild(heading);
+  const scrolled = [];
+  heading.scrollIntoView = () => scrolled.push("대상");
+  const internal = doc.createElement("a");
+  internal.dataset.eoLink = "1";
+  internal.setAttribute("href", "#eo-link-7");
+  internal.textContent = "안쪽";
+  paragraph.replaceChildren(internal);
+  assert.equal(dispatch(internal), true);
+  assert.equal(item("링크 열기").getAttribute("aria-disabled"), null, "an internal anchor can be followed");
+  h.userClick(item("링크 열기"));
+  await flushAsyncTurns(4);
+  assert.deepEqual(scrolled, ["대상"]);
+  assert.deepEqual(opened, [URL], "an internal anchor is not handed to the shell");
+  assert.equal(dispatch(internal), true);
+  h.userClick(item("링크 주소 복사"));
+  await flushAsyncTurns(4);
+  assert.deepEqual(copied, ["#eo-link-7"]);
+
+  internal.setAttribute("href", "#없는대상");
+  assert.equal(dispatch(internal), true);
+  h.userClick(item("링크 열기"));
+  await flushAsyncTurns(4);
+  assert.equal(feedback(), "연결 대상 없음");
+  assert.deepEqual(scrolled, ["대상"]);
+
+  h.host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable: () => true, openLink: async () => { throw new Error("거부"); } };
+  external.setAttribute("href", URL);
+  paragraph.replaceChildren(external);
+  assert.equal(dispatch(external), true);
+  h.userClick(item("링크 열기"));
+  await flushAsyncTurns(6);
+  assert.equal(feedback(), "웹 주소를 열지 못했습니다: 거부");
+});
+
+test("hyperlink parity rows name existing UI modules and policy decisions", () => {
+  const root = fileURLToPath(new globalThis.URL("../", import.meta.url));
+  const repo = (rel) => readText(path.join(root, rel));
+  const rows = [
+    ["docs/parity/doc.md", "| 삽입 ▸ 링크 | 링크 | 링크 |"],
+    ["docs/parity/sheet.md", "| 삽입 ▸ 링크 | 링크 | 링크 |"],
+    ["docs/parity/slide.md", "| 삽입 ▸ 링크 | 링크 | 링크 |"],
+    ["docs/parity/slide.md", "| 삽입 ▸ 링크 | 실행(동작) ▸ 하이퍼링크 |"],
+    ["docs/parity/hwp.md", "| 입력 | 하이퍼링크 |"],
+    ["docs/parity/pages.md", "| 삽입 | 링크 | 링크 |"],
+  ];
+  const policy = repo("docs/policy-decisions.md");
+  const decisions = new Set(Array.from(policy.matchAll(/^## PD-(\d+)/gm), (m) => m[1]));
+  for (const [file, prefix] of rows) {
+    const row = repo(file).split(/\r?\n/).find((line) => line.startsWith(prefix));
+    assert.ok(row, `${file}: ${prefix}`);
+    for (const [, module] of row.matchAll(/ui\/([\w.-]+)/g)) {
+      assert.equal(fs.existsSync(path.join(root, "crates/consorsoffice-app/ui", module)), true, `${file}: missing ${module}`);
+    }
+    for (const [, number] of row.matchAll(/PD-(\d+)/g)) {
+      assert.equal(decisions.has(number), true, `${file}: PD-${number} is missing from policy-decisions.md`);
+    }
+  }
+  for (const number of ["192", "218", "582", "440", "492", "608"]) assert.equal(decisions.has(number), true, `PD-${number}`);
 });
 
 test("Ctrl+K and Cmd+K open the link dialog on the selected text of the document window; Ctrl+/ stays the command search", async () => {

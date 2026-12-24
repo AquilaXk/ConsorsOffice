@@ -47,95 +47,97 @@
     return hasFormat && !hasText;
   }
 
+  // The read tool definitions mirror `copilot::schema::shared_read_tool_registry` in the engine.
+  // The engine pushes its JSON form through `copilot_tool_registry` and `syncSharedReadTools`
+  // replaces these fallback definitions, so the action loop and MCP server share one contract.
+  const READ_TOOL_ANNOTATIONS = Object.freeze({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+
   /** 액션 단위로 분리된 기본 코파일럿 도구 명세. */
   const BUILTIN_TOOL_SPECS = Object.freeze([
     // ---- 읽기(Read) 액션 도구
     {
-      name: "doc.read_blocks",
-      aliases: ["read_doc_blocks"],
+      name: "read_doc_blocks",
+      aliases: ["doc.read_blocks"],
       title: "문서 문단 읽기",
-      description: "문서 또는 HWP 문서의 지정된 범위 문단을 읽습니다.",
+      description: "지정 범위의 문단을 추가로 읽는다.",
       category: "read",
       modules: ["DOC", "HWP"],
       structural: false,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: READ_TOOL_ANNOTATIONS,
       inputSchema: jsonObjectSchema({
         startIndex: { type: "integer", minimum: 0 },
         endIndex: { type: "integer", minimum: 0 },
-        start: { type: "integer", minimum: 0 },
-        count: { type: "integer", minimum: 1, maximum: 200 },
-      }),
+      }, ["startIndex", "endIndex"]),
     },
     {
-      name: "sheet.read_range",
-      aliases: ["read_sheet_range"],
+      name: "read_sheet_range",
+      aliases: ["sheet.read_range"],
       title: "시트 범위 읽기",
-      description: "스프레드시트 지정 범위의 셀 값과 수식을 읽습니다.",
+      description: "지정한 셀 범위의 수식과 값을 읽는다.",
       category: "read",
       modules: ["SHEET"],
       structural: false,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: READ_TOOL_ANNOTATIONS,
       inputSchema: jsonObjectSchema({
         sheet: { type: "string" },
         range: { type: "string" },
-      }),
+      }, ["range"]),
     },
     {
-      name: "sheet.find_cells",
-      aliases: ["find_sheet_cells"],
+      name: "find_sheet_cells",
+      aliases: ["sheet.find_cells"],
       title: "시트 셀 검색",
-      description: "스프레드시트에서 조건에 맞는 셀을 검색합니다.",
+      description: "시트에서 검색어가 들어 있는 셀을 찾는다.",
       category: "read",
       modules: ["SHEET"],
       structural: false,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: READ_TOOL_ANNOTATIONS,
       inputSchema: jsonObjectSchema({
-        query: { type: "string" },
         sheet: { type: "string" },
-        limit: { type: "integer", minimum: 1, maximum: 200 },
-      }),
+        query: { type: "string" },
+      }, ["query"]),
     },
     {
-      name: "slide.read",
-      aliases: ["read_slides"],
-      title: "슬라이드 읽기",
-      description: "프레젠테이션의 지정된 슬라이드 내용과 요소 목록을 읽습니다.",
-      category: "read",
-      modules: ["SLIDE"],
-      structural: false,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: jsonObjectSchema({
-        start: { type: "integer", minimum: 0 },
-        count: { type: "integer", minimum: 1, maximum: 64 },
-      }),
-    },
-    {
-      name: "base.read_records",
-      aliases: ["read_base_records"],
-      title: "데이터베이스 레코드 읽기",
-      description: "데이터베이스 테이블의 레코드 목록을 읽습니다.",
-      category: "read",
-      modules: ["BASE"],
-      structural: false,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: jsonObjectSchema({
-        offset: { type: "integer", minimum: 0 },
-        limit: { type: "integer", minimum: 1, maximum: 200 },
-      }),
-    },
-    {
-      name: "pdf.search_pages",
-      aliases: ["search_pdf_pages"],
+      name: "search_pdf_pages",
+      aliases: ["pdf.search_pages"],
       title: "PDF 페이지 검색",
-      description: "PDF 문서에서 검색어가 포함된 페이지와 발췌를 찾습니다.",
+      description: "PDF 전체 쪽에서 검색어가 있는 쪽과 발췌문을 찾는다.",
       category: "read",
       modules: ["PDF"],
       structural: false,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: READ_TOOL_ANNOTATIONS,
       inputSchema: jsonObjectSchema({
         query: { type: "string" },
+      }, ["query"]),
+    },
+    {
+      name: "read_base_records",
+      aliases: ["base.read_records"],
+      title: "데이터베이스 레코드 읽기",
+      description: "현재 베이스 테이블의 레코드를 오프셋과 검색어로 추가 조회한다.",
+      category: "read",
+      modules: ["BASE"],
+      structural: false,
+      annotations: READ_TOOL_ANNOTATIONS,
+      inputSchema: jsonObjectSchema({
+        offset: { type: "integer", minimum: 0 },
         limit: { type: "integer", minimum: 1, maximum: 50 },
-      }),
+        query: { type: "string" },
+      }, ["offset", "limit"]),
+    },
+    {
+      name: "read_slides",
+      aliases: ["slide.read"],
+      title: "슬라이드 읽기",
+      description: "지정한 번호부터 슬라이드의 제목·항목·노트·개체를 모두 읽는다. 문맥에는 활성 슬라이드만 자세히 있다.",
+      category: "read",
+      modules: ["SLIDE"],
+      structural: false,
+      annotations: READ_TOOL_ANNOTATIONS,
+      inputSchema: jsonObjectSchema({
+        start: { type: "integer", minimum: 0 },
+        count: { type: "integer", minimum: 1, maximum: 20 },
+      }, ["start", "count"]),
     },
     // ---- 편집(Edit) 액션 도구
     {
@@ -950,11 +952,11 @@
 
   function createDefaultToolRegistry(executors = {}, { verifyDomain: defaultVerifyDomain } = {}) {
     const registry = createToolRegistry();
+    const findExecutor = (spec) => executors[spec.name]
+      || (spec.aliases || []).map((a) => executors[a]).find((fn) => typeof fn === "function")
+      || null;
     for (const spec of BUILTIN_TOOL_SPECS) {
-      const boundExecute = executors[spec.name]
-        || (spec.aliases || []).map((a) => executors[a]).find((fn) => typeof fn === "function")
-        || null;
-      registry.registerTool({ ...spec, execute: boundExecute });
+      registry.registerTool({ ...spec, execute: findExecutor(spec) });
     }
     if (!executors["copilot.review_edits"] && !executors.review_proposed_edits) {
       const reviewEntry = registry.getTool("copilot.review_edits");
@@ -964,6 +966,46 @@
         });
       }
     }
+    // Replace the built-in read specs with the engine's shared registry so the action loop and
+    // the MCP server use one tool list (names, descriptions, modules and JSON Schemas).
+    registry.syncSharedReadTools = (rawSpecs) => {
+      if (!Array.isArray(rawSpecs)) return 0;
+      let updated = 0;
+      for (const raw of rawSpecs) {
+        if (!raw || typeof raw !== "object") continue;
+        const name = String(raw.name || "").trim();
+        if (!name) continue;
+        const existing = registry.getTool(name);
+        const aliases = existing && existing.category === "read" ? [...existing.aliases] : [];
+        const moduleName = String(raw.module || "").trim().toUpperCase();
+        const modules = moduleName === "DOC" ? ["DOC", "HWP"] : moduleName ? [moduleName] : (existing?.modules || ["*"]);
+        let inputSchema = raw.inputSchema ?? raw.input_schema;
+        if (typeof inputSchema === "string") {
+          try {
+            inputSchema = JSON.parse(inputSchema);
+          } catch {
+            inputSchema = null;
+          }
+        }
+        if (!inputSchema || typeof inputSchema !== "object" || Array.isArray(inputSchema)) continue;
+        const spec = {
+          name,
+          aliases,
+          title: existing?.title || name,
+          description: String(raw.description ?? existing?.description ?? ""),
+          category: "read",
+          modules,
+          structural: false,
+          annotations: existing?.annotations || READ_TOOL_ANNOTATIONS,
+          inputSchema,
+          execute: existing?.execute || findExecutor({ name, aliases }),
+        };
+        if (existing) registry.unregisterTool(existing.name);
+        registry.registerTool(spec);
+        updated += 1;
+      }
+      return updated;
+    };
     return registry;
   }
 

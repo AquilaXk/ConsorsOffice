@@ -842,13 +842,42 @@
       return { ok: true, issues: [] };
     }
 
+    // 적용 전 자기 검토(Review): 공유 도구 레지스트리의 스키마·모듈·도메인 검증과 적용 직전
+    // 레이아웃/개체 검사를 함께 통과해야 실제 적용 경로로 넘어간다.
+    async function reviewApplyOperations(mod, operations) {
+      const list = Array.isArray(operations) ? operations : [];
+      const verifyDomain = async (targetMod, listOps) => {
+        const verdict = await verifyApplyOperations(targetMod, listOps);
+        return verdict && typeof verdict === "object" ? verdict : { ok: true, issues: [] };
+      };
+      if (toolRegistry?.reviewOperations) {
+        const gate = await toolRegistry.reviewOperations(mod, list, { verifyDomain });
+        const ok = gate?.ok === true;
+        const issues = Array.isArray(gate?.issues) ? gate.issues : [];
+        return {
+          ok,
+          issues: ok ? [] : (issues.length > 0 ? issues : ["적용할 수 없는 편집입니다."]),
+          stage: "review",
+          checkedCount: list.length,
+          ...(gate?.summary ? { summary: gate.summary } : {}),
+        };
+      }
+      const fallback = await verifyDomain(mod, list);
+      return {
+        ok: fallback.ok !== false,
+        issues: Array.isArray(fallback.issues) ? fallback.issues : [],
+        stage: "review",
+        checkedCount: list.length,
+      };
+    }
+
     const readExecutors = {
-      "doc.read_blocks": (args, ctx) => extOps.readDocBlocksTool(ctx?.mod || getActiveModule(), args, docBlocksOf),
-      "base.read_records": (args) => extOps.readBaseRecordsTool(args),
-      "slide.read": (args) => slideRead.readSlidesTool(args),
-      "sheet.read_range": (args) => sheetOps.readSheetRangeTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
-      "sheet.find_cells": (args) => sheetOps.findSheetCellsTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
-      "pdf.search_pages": (args) => extOps.searchPdfPagesTool(args),
+      read_doc_blocks: (args, ctx) => extOps.readDocBlocksTool(ctx?.mod || getActiveModule(), args, docBlocksOf),
+      read_base_records: (args) => extOps.readBaseRecordsTool(args),
+      read_slides: (args) => slideRead.readSlidesTool(args),
+      read_sheet_range: (args) => sheetOps.readSheetRangeTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
+      find_sheet_cells: (args) => sheetOps.findSheetCellsTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
+      search_pdf_pages: (args) => extOps.searchPdfPagesTool(args),
     };
     const toolRegistryApi = host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__;
     const toolRegistry = toolRegistryApi?.createDefaultToolRegistry?.(readExecutors, {
@@ -861,12 +890,15 @@
     }) || null;
     toolRegistry?.bindEditExecutor?.((op, args, ctx) => applyOperations(ctx?.mod || getActiveModule(), "edit", [{ ...args, op }], ctx?.turnId));
     toolRegistryApi?.registerActiveRegistry?.(toolRegistry);
-    const LEGACY_READ_MAP = { read_doc_blocks: "doc.read_blocks", read_base_records: "base.read_records", read_slides: "slide.read", read_sheet_range: "sheet.read_range", find_sheet_cells: "sheet.find_cells", search_pdf_pages: "pdf.search_pages" };
+
+    function syncSharedReadTools(specs) {
+      return toolRegistry?.syncSharedReadTools?.(specs) || 0;
+    }
 
     async function executeReadTool(mod, toolName, args) {
       const entry = toolRegistry?.getTool(toolName);
       if (entry?.category === "read" && typeof entry.execute === "function") return entry.execute(args || {}, { mod });
-      const fn = readExecutors[LEGACY_READ_MAP[toolName] || toolName];
+      const fn = readExecutors[toolName];
       if (fn) return fn(args || {}, { mod });
       throw new Error("알 수 없는 조회 도구입니다: " + toolName);
     }
@@ -875,8 +907,17 @@
      * 포인터가 편집할 곳으로 가서 선택하고 글을 한 자씩 쳐 넣는 연출을 한 뒤 연산을 적용한다. 적용은 연출이 끝난 다음 한 번이고 되돌리기도 한 단계다.
      * 연출을 멈추면(중지, 손을 댐) 쓰던 부분까지만 적용한다. 움직임 줄이기가 켜져 있으면 연출 없이 바로 적용한다.
      */
-    async function applyOperationsAnimated(mod, mode, operations, turnId) {
+    async function applyOperationsAnimated(mod, mode, operations, turnId, options = {}) {
       if (!canApply(mod, mode, operations)) return { applied: false, locations: [] };
+      if (!options.preReviewed) {
+        const verdict = await reviewApplyOperations(mod, operations);
+        if (typeof options.isCancelled === "function" && options.isCancelled()) {
+          return { applied: false, locations: [] };
+        }
+        if (!verdict.ok) {
+          throw new Error((verdict.issues || []).join("; ") || "적용할 수 없는 편집입니다.");
+        }
+      }
       // 내장 HWP 편집기는 되돌리기를 편집기가 맡는다(`applyOperations`가 그 경로를 탄다): 작업공간 스냅숏이 필요 없다.
       const beforeSnap = mod === "HWP" && extOps.getEmbedHwpHost() ? undefined : captureWorkspaceSnapshot(false);
       // 포인터가 실제 화면 요소를 조작하는 구간이 있으면 그 흐름이 맡는다. 움직임 줄이기가 켜져 있으면 조작도 연출도 없이 바로 적용한다.
@@ -996,7 +1037,7 @@
       getSelectionLabel, freezeSheetSelection, extractContext, extractContextAsync,
       refreshHwpSnapshot: extOps.refreshHwpSnapshot, getCommandTarget, snapshotTarget,
       applyOperations, applyOperationsAnimated, pointAtPdfPages, dryRunVerifyOperations,
-      executeReadTool, verifyFingerprintAsync, getToolRegistry: () => toolRegistry,
+      executeReadTool, verifyFingerprintAsync, reviewApplyOperations, syncSharedReadTools, getToolRegistry: () => toolRegistry,
       setPresenceCursorHook: (fn) => { presenceCursorHook = typeof fn === "function" ? fn : null; },
       // 쓰던 부분도 적용하지 않고 버린다(새 대화).
       stopPerformance: () => activeRun?.stop(), abortPerformance: () => activeRun?.discard(), whenIdle,

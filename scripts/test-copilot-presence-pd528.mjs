@@ -450,10 +450,10 @@ test("action-unit tool registry exports MCP tools/list, supports alias/canonical
   assert.deepEqual(boardEditTools.map((t) => t.name), ["board.add_graph"]);
 
   // Canonical & legacy alias dispatch
-  const r1 = await registry.callTool("doc.read_blocks", { startIndex: 0, count: 2 });
+  const r1 = await registry.callTool("doc.read_blocks", { startIndex: 0, endIndex: 1 });
   assert.equal(r1.isError, false);
   assert.equal(r1.structuredContent.totalParagraphs, 2);
-  const r2 = await registry.callTool("read_doc_blocks", { startIndex: 1, count: 1 });
+  const r2 = await registry.callTool("read_doc_blocks", { startIndex: 1, endIndex: 1 });
   assert.equal(r2.isError, false);
   assert.equal(seen.length, 2);
 

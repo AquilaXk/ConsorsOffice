@@ -523,10 +523,10 @@
   "test-ci-macos-intel-cross-pd689.mjs": 1,
   "test-ci-macos-deep-policy-pd691.mjs": 1,
   "test-linux-appimage-smoke-pd695.mjs": 1,
-  "test-ci-macos-intel-cross-pd689.mjs": 1,
   "test-ci-linux-skip-judgment-pd698.mjs": 1,
   "test-ci-windows-arm64-skip-pd707.mjs": 1,
   "test-copilot-mcp-contract-pd709.mjs": 1,
   "test-webui-hotpath-p1-11.mjs": 1,
-  "test-webui-r2-collator-p2-04.mjs": 1
+  "test-webui-r2-collator-p2-04.mjs": 1,
+  "test-copilot-action-tools-pd767.mjs": 3
 }

@@ -269,6 +269,7 @@
         baseIssues = storeLintBaseline(slideCache, "SLIDE", slideBaseKey, lintApi, await collectSlideLintIssues(ctx, lintApi, slidePayload));
       }
       const savedDeck = JSON.parse(JSON.stringify(ctx.slideDeckState));
+      const originalSlideCount = savedDeck.length;
       try {
         for (const op of operations) {
           const kind = String(op?.op || op?.type || op?.kind || "").trim();
@@ -277,7 +278,13 @@
           }
         }
         const afterIssues = await collectSlideLintIssues(ctx, lintApi);
-        newIssues.push(...diffNewLintIssues(baseIssues, afterIssues));
+        // A newly added slide may legitimately hold only a title; do not reject it for an empty body.
+        const newSlideEmptyBody = (issue) => {
+          const text = typeof issue === "string" ? issue : String(issue?.message || "");
+          const match = /^슬라이드 (\d+)의? 본문(?: 영역)?이 비어 있습니다\.$/.exec(text.trim());
+          return Boolean(match && Number(match[1]) > originalSlideCount);
+        };
+        newIssues.push(...diffNewLintIssues(baseIssues, afterIssues).filter((issue) => !newSlideEmptyBody(issue)));
       } catch (err) {
         newIssues.push(String(err?.message || err));
       } finally {
@@ -877,6 +884,7 @@
         || host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__?.createDefaultToolRegistry?.()
         || null;
       let lastReview = null;
+      let reviewBlocked = false;
       onPresenceState?.("reading");
       let priorHistory = compactApi
         ? compactApi.compactHistory(baseReq.history, MAX_HISTORY_SEND)
@@ -1075,25 +1083,30 @@
             : await verifyDomain(baseReq.module, normalizedOps);
           lastReview = gate || { ok: true, stage: "review", checkedCount: normalizedOps.length, issues: [] };
           if (isCancelled()) return null;
-          if (gate && !gate.ok && gate.issues.length > 0 && lintRetries < MAX_LINT_RETRIES && turnIdx + 1 < MAX_TURNS) {
-            lintRetries += 1;
-            onToolStep?.("변경 사항 자체 검토");
-            onPresenceState?.("reading");
-            if (compactor) {
-              const pair = compactor.summarizeValidationFailure(res, normalizedOps, gate.issues);
-              compactor.pushStepPair(loopSteps, pair.assistantText, pair.userText);
-            } else {
-              const summary = gate.issues.slice(0, 6).join("; ");
-              loopSteps.push({
-                role: "assistant",
-                text: JSON.stringify({ reply: res?.reply || "", operations: normalizedOps }),
-              });
-              loopSteps.push({
-                role: "user",
-                text: `[자동 검증 게이트 오류] ${summary}. 좌표·크기·수식 참조만 수정해 연산을 다시 생성하십시오.`,
-              });
+          if (gate && !gate.ok) {
+            if (gate.issues.length > 0 && lintRetries < MAX_LINT_RETRIES && turnIdx + 1 < MAX_TURNS) {
+              lintRetries += 1;
+              onToolStep?.("변경 사항 자체 검토");
+              onPresenceState?.("reading");
+              if (compactor) {
+                const pair = compactor.summarizeValidationFailure(res, normalizedOps, gate.issues);
+                compactor.pushStepPair(loopSteps, pair.assistantText, pair.userText);
+              } else {
+                const summary = gate.issues.slice(0, 6).join("; ");
+                loopSteps.push({
+                  role: "assistant",
+                  text: JSON.stringify({ reply: res?.reply || "", operations: normalizedOps }),
+                });
+                loopSteps.push({
+                  role: "user",
+                  text: `[자동 검증 게이트 오류] ${summary}. 좌표·크기·수식 참조만 수정해 연산을 다시 생성하십시오.`,
+                });
+              }
+              continue;
             }
-            continue;
+            // Fail closed: never return unreviewed operations after retries are exhausted.
+            reviewBlocked = true;
+            onToolStep?.("변경 사항 자체 검토");
           }
         }
 
@@ -1116,6 +1129,7 @@
         : undefined;
       return {
         ...finalRes,
+        ...(reviewBlocked ? { operations: [], reviewBlocked: true } : {}),
         droppedOperations: totalDropped,
         ...(lastReview ? { review: lastReview } : {}),
         ...(hasUsage ? { usage: finalUsage, lastContextTokens } : {}),

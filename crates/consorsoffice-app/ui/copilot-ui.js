@@ -40,6 +40,25 @@
     const byId = (id) => document.getElementById(id);
     let isOpen = false, preferredMode = "edit", running = false, activeRunToken = 0, activeRequestId = "", activeSmoother = null, regenerating = false;
     let lastModuleForChange = getActiveModule();
+    let sharedToolsSyncPromise = null;
+
+    // Engine shared read registry is the single source for read tool definitions; keep the action
+    // registry in sync before the first turn uses tool review/calls.
+    function syncSharedReadTools() {
+      if (sharedToolsSyncPromise) return sharedToolsSyncPromise;
+      if (typeof invokeIpc !== "function" || typeof copilotActions.syncSharedReadTools !== "function") {
+        return Promise.resolve(0);
+      }
+      sharedToolsSyncPromise = Promise.resolve()
+        .then(() => invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_tool_registry" })))
+        .then((raw) => {
+          const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+          if (!parsed || parsed.status !== "ok" || !Array.isArray(parsed.tools)) return 0;
+          return copilotActions.syncSharedReadTools(parsed.tools);
+        })
+        .catch(() => 0);
+      return sharedToolsSyncPromise;
+    }
     const isReducedMotion = () => Boolean(document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
     const presenceApi = host.__CONSORSOFFICE_COPILOT_PRESENCE__;
     const presence = presenceApi?.createCopilotPresence?.({ document, win: document.defaultView || host, isReducedMotion }) || null;
@@ -509,28 +528,32 @@
     }
 
     // 새 내용만 더하는 응답은 미리보기 없이 문서에 초안으로 바로 넣는다(포인터·타이핑 연출 포함). 유지하거나 버릴 때까지 되돌리기 한 단계로 둔다.
-    async function applyDraft(entry, mod, operations) {
+    async function applyDraft(entry, mod, operations, token) {
       const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
       entry.change = { state: "draft", mod, operations };
       presence?.setState("editing");
       renderThread({ keepScroll: !stickToBottom });
       try {
-        const res = await copilotActions.applyOperationsAnimated(mod, "edit", operations, entry.id);
+        const res = await copilotActions.applyOperationsAnimated(mod, "edit", operations, entry.id, {
+          isCancelled: () => token !== undefined && token !== activeRunToken,
+        });
+        if (token !== undefined && token !== activeRunToken) return;
         entry.applied = res.applied;
         entry.updatedInPlace = res.applied;
         if (entry.locations.length === 0) entry.locations = res.locations;
         if (!res.applied) entry.change.state = "none";
         if (res.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
       } catch (err) {
+        if (token !== undefined && token !== activeRunToken) return;
         entry.change.state = "none";
         entry.error = true;
         entry.reply = String(err?.message || "코파일럿 편집을 적용하지 못했습니다.");
       }
     }
 
-    function presentEdit(entry, mod, rawOperations, frozenSelection) {
+    function presentEdit(entry, mod, rawOperations, frozenSelection, token) {
       const operations = copilotActions.normalizeOperations(mod, rawOperations, frozenSelection);
-      if (editMode.classifyEditMode(mod, operations, copilotActions.editProbe) === editMode.DRAFT) return applyDraft(entry, mod, operations);
+      if (editMode.classifyEditMode(mod, operations, copilotActions.editProbe) === editMode.DRAFT) return applyDraft(entry, mod, operations, token);
       return propose(entry, mod, operations);
     }
 
@@ -610,6 +633,8 @@
         if (Array.isArray(mcpTools) && mcpTools.length > 0) baseReq.mcpTools = mcpTools;
         if (turnImages.length > 0) baseReq.images = turnImages;
         if (turn.request.command) baseReq.command = turn.request.command;
+        await syncSharedReadTools();
+        if (token !== activeRunToken) return;
         const turnArgs = {
           baseReq,
           frozenSelection: turn.frozenSelection,
@@ -663,7 +688,8 @@
           assistantEntry.usage = null;
         }
         usageTracker?.record(res.usage, res.lastContextTokens);
-        const ops = Array.isArray(res?.operations) ? res.operations : [];
+        const reviewOk = !res?.review || res.review.ok !== false;
+        const ops = reviewOk && Array.isArray(res?.operations) ? res.operations : [];
         const explicitLocs = normalizeLocations(res?.locations, mod);
         const finalReply = String(res?.reply || "요청을 처리했습니다.");
         if (smoother && finalReply) {
@@ -678,6 +704,10 @@
         assistantEntry.locations = explicitLocs;
         assistantEntry.piiProtected = Boolean(res?.piiProtected);
         assistantEntry.piiRedactedCount = Number(res?.piiRedactedCount) || 0;
+        if (!reviewOk) {
+          assistantEntry.error = true;
+          assistantEntry.reply = (res.review.issues || []).join("; ") || finalReply;
+        }
         if (mod === "PDF" && explicitLocs.some((loc) => Number.isInteger(loc?.page))) {
           pdfPointing = true;
           presence?.setState("reading");
@@ -686,7 +716,7 @@
             if (token === activeRunToken && !running) void presence?.exit();
           });
         }
-        if (mode === "edit" && ops.length > 0) await presentEdit(assistantEntry, mod, ops, turn.frozenSelection);
+        if (mode === "edit" && ops.length > 0) await presentEdit(assistantEntry, mod, ops, turn.frozenSelection, token);
         const dropped = Number(res?.droppedOperations) || 0;
         if (dropped > 0) setStatusFeedback?.("형식이 맞지 않는 작업 " + dropped + "개를 건너뛰었습니다");
         else if (res?.truncated) setStatusFeedback?.("출력 토큰 상한으로 응답이 일부 잘렸습니다");

@@ -75,6 +75,24 @@ pub fn shared_read_tool_registry() -> &'static [CopilotToolSpec] {
     SHARED_READ_TOOLS
 }
 
+/// Shared read tool definitions serialized for the WebUI action tool registry.
+pub fn shared_read_tool_registry_json() -> String {
+    let tools: Vec<serde_json::Value> = SHARED_READ_TOOLS
+        .iter()
+        .map(|spec| {
+            let input_schema: serde_json::Value = serde_json::from_str(spec.parameters_json)
+                .unwrap_or_else(|_| serde_json::json!({ "type": "object", "properties": {} }));
+            serde_json::json!({
+                "name": spec.name,
+                "description": spec.description,
+                "module": format!("{:?}", spec.module).to_ascii_uppercase(),
+                "inputSchema": input_schema,
+            })
+        })
+        .collect();
+    serde_json::json!({ "status": "ok", "tools": tools }).to_string()
+}
+
 struct ToolDef<'a> {
     name: &'a str,
     description: &'a str,
@@ -586,5 +604,24 @@ mod tests {
         };
         let out = synthesize_completion_from_tools(String::new(), &[raw_surrogate]).unwrap();
         assert!(out.contains("\\uFFFD") || out.contains('\u{FFFD}'), "{out}");
+    }
+
+    #[test]
+    fn shared_read_tool_registry_json_exposes_the_same_specs() {
+        let parsed: serde_json::Value =
+            serde_json::from_str(&shared_read_tool_registry_json()).unwrap();
+        assert_eq!(parsed["status"], "ok");
+        let tools = parsed["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), SHARED_READ_TOOLS.len());
+        for (tool, spec) in tools.iter().zip(SHARED_READ_TOOLS) {
+            assert_eq!(tool["name"], spec.name);
+            assert_eq!(tool["description"], spec.description);
+            assert_eq!(
+                tool["module"],
+                format!("{:?}", spec.module).to_ascii_uppercase()
+            );
+            let expected: serde_json::Value = serde_json::from_str(spec.parameters_json).unwrap();
+            assert_eq!(tool["inputSchema"], expected);
+        }
     }
 }

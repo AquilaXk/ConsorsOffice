@@ -318,7 +318,7 @@
       copilotActions.setPreviewBusy?.(Boolean(isBusy()));
     }
 
-    async function runVerifiedReview(msg, applyWork) {
+    async function runVerifiedReview(msg, applyWork, options = {}) {
       const change = msg?.change;
       if (!change || change.state !== "pending" || isBusy()) return;
       const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
@@ -348,8 +348,27 @@
           panelExtras?.clearQueue?.();
           return;
         }
+        const opsToApply = typeof options.prepare === "function" ? options.prepare(curOps) : curOps;
+        onPresenceState?.("reviewing");
+        if (typeof copilotActions.reviewApplyOperations === "function") {
+          const verdict = await copilotActions.reviewApplyOperations(
+            change.mod,
+            Array.isArray(options.reviewOperations) ? options.reviewOperations : opsToApply,
+          );
+          if (token !== getActiveRunToken() || change.state !== "pending") return;
+          if (verdict && verdict.ok === false) {
+            throw new Error((verdict.issues || []).join("; ") || "적용할 수 없는 편집입니다.");
+          }
+        } else if (typeof copilotActions.verifyApplyOperations === "function") {
+          const verdict = await copilotActions.verifyApplyOperations(change.mod, opsToApply);
+          if (token !== getActiveRunToken() || change.state !== "pending") return;
+          if (verdict && verdict.ok === false) {
+            throw new Error((verdict.issues || []).join("; ") || "적용할 수 없는 편집입니다.");
+          }
+        }
+        if (token !== getActiveRunToken() || change.state !== "pending") return;
         // 미리보기는 재생 동안 남겨 두고, 적용이 끝난 뒤 각 수락 경로가 정리한다.
-        shouldDrain = Boolean(await applyWork(change, curOps, token));
+        shouldDrain = Boolean(await applyWork(change, opsToApply, token));
       } catch (err) {
         if (token !== getActiveRunToken()) return;
         copilotActions.clearPreview();
@@ -369,16 +388,9 @@
     }
 
     async function accept(msg, { below = false } = {}) {
-      await runVerifiedReview(msg, async (change, ops, token) => {
-        const opsToApply = below ? copilotActions.insertBelowOperations(change.mod, ops) : ops;
-        if (typeof copilotActions.verifyApplyOperations === "function") {
-          const verdict = await copilotActions.verifyApplyOperations(change.mod, opsToApply);
-          if (verdict && verdict.ok === false) {
-            throw new Error((verdict.issues || []).join("; ") || "적용할 수 없는 편집입니다.");
-          }
-        }
+      await runVerifiedReview(msg, async (change, opsToApply, token) => {
         onPresenceState?.("editing");
-        const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", opsToApply, msg.id);
+        const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", opsToApply, msg.id, { preReviewed: true });
         copilotActions.clearPreview();
         if (token !== getActiveRunToken()) return false;
         for (const entry of change.changes?.entries || []) {
@@ -393,14 +405,14 @@
         if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
         onPresenceExit?.({ immediate: Boolean(appliedRes.interrupted) });
         return !appliedRes.interrupted;
-      });
+      }, below ? { prepare: (ops) => copilotActions.insertBelowOperations(msg.change.mod, ops) } : {});
     }
 
     async function acceptItem(msg, entry) {
       if (!entry?.op || entryStatus(entry) !== "pending") return;
       await runVerifiedReview(msg, async (change, _curOps, token) => {
         onPresenceState?.("editing");
-        const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", [entry.op], msg.id);
+        const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", [entry.op], msg.id, { preReviewed: true });
         copilotActions.clearPreview();
         if (token !== getActiveRunToken()) return false;
         if (!appliedRes.applied) {
@@ -425,7 +437,7 @@
         onPresenceState?.("reviewing");
         showPendingPreview(msg);
         return false;
-      });
+      }, { prepare: () => [entry.op], reviewOperations: [entry.op] });
     }
 
     function rejectItem(msg, entry) {

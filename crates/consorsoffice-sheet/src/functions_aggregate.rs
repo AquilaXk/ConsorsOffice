@@ -288,6 +288,63 @@ impl SheetEngine {
             None
         };
 
+        let (phys_rows, phys_cols) = if transposed {
+            (cols, rows)
+        } else {
+            (rows, cols)
+        };
+        let max_r = min_r + (phys_rows as u32).saturating_sub(1);
+        let max_c = min_c + (phys_cols as u32).saturating_sub(1);
+        let total = rows.saturating_mul(cols);
+        let target_index = target_sheet.map(|ts| ts.cell_index());
+        let pop_count =
+            target_index.map_or(total, |ci| ci.count_in_range(min_r, max_r, min_c, max_c));
+        let use_sparse = target_index.is_some()
+            && total > 64
+            && (pop_count == 0 || total > pop_count.saturating_mul(2));
+        if use_sparse {
+            let ci = target_index.expect("target index is present when sparse");
+            if pop_count == 0 {
+                ctx.steps = ctx.steps.saturating_add(1);
+                if ctx.steps & crate::deadline::POLL_STEPS_MASK == 0 {
+                    ctx.poll_deadline();
+                }
+                if ctx.steps > Self::MAX_EVAL_STEPS || ctx.expired() {
+                    return Err(E::Value);
+                }
+                return Ok(());
+            }
+            let mut coords = ci.range_coords(min_r, max_r, min_c, max_c);
+            if transposed && coords.len() > 1 {
+                coords.sort_unstable_by_key(|c| (c.col(), c.row()));
+            }
+            let mut step = 0usize;
+            for coord in coords {
+                if let Some(ref hr) = hidden {
+                    if hr.status(coord.row()) != RowStatus::Normal {
+                        continue;
+                    }
+                }
+                if skip.nested && self.is_nested_subtotal_cell(sheet_name, coord, ctx) {
+                    continue;
+                }
+                if ctx.steps > Self::MAX_EVAL_STEPS {
+                    return Err(E::Value);
+                }
+                self.with_sheet_coord_value(sheet_name, coord, ctx, depth, |val| {
+                    on_val(val, true)
+                })?;
+                step += 1;
+                if (step & 1023) == 0 {
+                    ctx.charge_steps(1)?;
+                    ctx.poll_deadline();
+                    if ctx.expired() {
+                        return Err(E::Value);
+                    }
+                }
+            }
+            return Ok(());
+        }
         let mut step = 0usize;
         for r_off in 0..rows {
             for c_off in 0..cols {

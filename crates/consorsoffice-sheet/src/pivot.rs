@@ -220,11 +220,13 @@ impl Groups {
 fn tally(
     spec: &PivotSpec,
     max_cells: usize,
+    cell_index: &crate::dag::CellIndex,
     deadline: Option<Instant>,
     mut value_at: impl FnMut(PackedCellCoordinate) -> Result<EvaluatedCellValue, PivotError>,
 ) -> Result<PivotTableSummary, PivotError> {
     let (row_count, col_count) = spec.range.dimensions();
     let min_r = spec.range.start.row().min(spec.range.end.row());
+    let max_r = spec.range.start.row().max(spec.range.end.row());
     let min_c = spec.range.start.col().min(spec.range.end.col());
     let first_row = usize::from(spec.header);
     let mut rows = Groups::default();
@@ -245,13 +247,17 @@ fn tally(
         } else {
             None
         };
-        for r_off in first_row..row_count {
-            if (r_off as u32).is_multiple_of(CLOCK_ROWS)
+        if row_count > first_row && deadline.is_some_and(|d| Instant::now() >= d) {
+            return Err(PivotError::TimedOut);
+        }
+        let data_start = min_r.checked_add(first_row as u32).unwrap_or(u32::MAX);
+        let key_rows = cell_index.col_rows_slice(key_col, data_start, max_r);
+        for (iter_idx, &row_idx) in key_rows.iter().enumerate() {
+            if (iter_idx as u32).is_multiple_of(CLOCK_ROWS)
                 && deadline.is_some_and(|d| Instant::now() >= d)
             {
                 return Err(PivotError::TimedOut);
             }
-            let row_idx = min_r + r_off as u32;
             let (Ok(kc), Ok(vc)) = (
                 PackedCellCoordinate::new(row_idx, key_col),
                 PackedCellCoordinate::new(row_idx, val_col),
@@ -372,7 +378,7 @@ impl SheetEngine {
             agg: aggregation,
         };
         let mut ctx = EvalContext::standalone_id(self.resolved_sheet_id());
-        tally(&spec, MAX_PIVOT_CELLS, None, |coord| {
+        tally(&spec, MAX_PIVOT_CELLS, self.cell_index(), None, |coord| {
             ctx.reset_steps();
             Ok(self.eval_coord_ctx(coord, &mut ctx, 0))
         })
@@ -398,18 +404,26 @@ impl WorkbookEngine {
                 if settled.outcome.timed_out {
                     return Err(PivotError::TimedOut);
                 }
-                let values = settled.session.sheet_values(sheet);
-                return tally(spec, max_cells, deadline, |coord| {
-                    Ok(values
-                        .get(&coord)
-                        .cloned()
-                        .unwrap_or(EvaluatedCellValue::Empty))
-                });
+                if let Some(result) =
+                    settled
+                        .session
+                        .with_sheet_reader(sheet, deadline, |eng, read| {
+                            tally(spec, max_cells, eng.cell_index(), deadline, |coord| {
+                                let (val, expired) = read(coord);
+                                if expired {
+                                    return Err(PivotError::TimedOut);
+                                }
+                                Ok(val)
+                            })
+                        })
+                {
+                    return result;
+                }
             }
         }
         let mut ctx =
             EvalContext::with_workbook(self, engine.resolved_sheet_id()).with_time_limit(limit);
-        tally(spec, max_cells, deadline, |coord| {
+        tally(spec, max_cells, engine.cell_index(), deadline, |coord| {
             ctx.reset_steps();
             let value = engine.eval_coord_ctx(coord, &mut ctx, 0);
             if ctx.expired() {
@@ -417,5 +431,104 @@ impl WorkbookEngine {
             }
             Ok(value)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::SheetEngine;
+
+    #[test]
+    fn sparse_tally_reads_only_populated_key_rows() {
+        let mut sheet = SheetEngine::new("S");
+        for (r, (key, col, val)) in [
+            ("A", "Q1", "10"),
+            ("B", "Q2", "20"),
+            ("A", "Q2", "5"),
+            ("C", "Q1", "7"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let row = r + 2;
+            sheet.set_cell(&format!("A{row}"), *key).unwrap();
+            sheet.set_cell(&format!("B{row}"), *col).unwrap();
+            sheet.set_cell(&format!("C{row}"), *val).unwrap();
+        }
+        sheet.set_cell("Z500000", "1").unwrap();
+        let spec = PivotSpec {
+            range: CellRange::parse("A1:C500000").unwrap(),
+            header: true,
+            row: 0,
+            col: Some(1),
+            value: 2,
+            agg: PivotAggregation::Sum,
+        };
+        let mut ctx = EvalContext::standalone_id(sheet.resolved_sheet_id());
+        let mut reads = 0usize;
+        let summary = tally(&spec, MAX_PIVOT_CELLS, sheet.cell_index(), None, |coord| {
+            reads += 1;
+            ctx.reset_steps();
+            Ok(sheet.eval_coord_ctx(coord, &mut ctx, 0))
+        })
+        .unwrap();
+        // 4 populated key rows * (key + column + value) = 12 reads, not 499,999 row scans.
+        assert_eq!(reads, 12);
+        assert_eq!(summary.row_keys, vec!["A", "B", "C"]);
+        assert_eq!(summary.column_keys, vec!["Q1", "Q2"]);
+        assert_eq!(summary.grand_total, 42.0);
+    }
+
+    #[test]
+    fn sparse_tally_skips_empty_key_rows_and_keeps_total_column() {
+        let mut sheet = SheetEngine::new("S");
+        sheet.set_cell("A3", "A").unwrap();
+        sheet.set_cell("B3", "10").unwrap();
+        sheet.set_cell("C50000", "7").unwrap();
+        let spec = PivotSpec {
+            range: CellRange::parse("A1:B50000").unwrap(),
+            header: false,
+            row: 0,
+            col: None,
+            value: 1,
+            agg: PivotAggregation::Sum,
+        };
+        let mut ctx = EvalContext::standalone_id(sheet.resolved_sheet_id());
+        let summary = tally(&spec, MAX_PIVOT_CELLS, sheet.cell_index(), None, |coord| {
+            ctx.reset_steps();
+            Ok(sheet.eval_coord_ctx(coord, &mut ctx, 0))
+        })
+        .unwrap();
+        assert_eq!(summary.row_keys, vec!["A"]);
+        assert_eq!(summary.column_keys, vec!["Total"]);
+        assert_eq!(summary.grand_total, 10.0);
+    }
+
+    #[test]
+    fn workbook_pivot_includes_array_spills_without_cloning_sheet_values() {
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("S");
+        wb.set_cell("S", "A1", "Grp").unwrap();
+        wb.set_cell("S", "B1", "Val").unwrap();
+        wb.set_cell("S", "A2", "A").unwrap();
+        wb.set_cell("S", "A3", "A").unwrap();
+        wb.set_cell("S", "A4", "B").unwrap();
+        wb.set_cell("S", "B2", "=SEQUENCE(3,1,10,10)").unwrap();
+        wb.set_cell("S", "Z200000", "far").unwrap();
+        let spec = PivotSpec {
+            range: CellRange::parse("A1:B200000").unwrap(),
+            header: true,
+            row: 0,
+            col: None,
+            value: 1,
+            agg: PivotAggregation::Sum,
+        };
+        let summary = wb
+            .compute_pivot_within("S", &spec, MAX_PIVOT_CELLS, Duration::from_secs(5))
+            .unwrap();
+        assert_eq!(summary.row_keys, vec!["A", "B"]);
+        assert_eq!(summary.row_totals, vec![30.0, 30.0]);
+        assert_eq!(summary.grand_total, 60.0);
     }
 }

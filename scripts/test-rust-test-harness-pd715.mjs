@@ -20,7 +20,7 @@ const HARNESSES = {
     format_zip: { modules: 2, tests: 3 },
   },
   sheet: {
-    sheet_analysis: { modules: 12, tests: 77 },
+    sheet_analysis: { modules: 13, tests: 81 },
     sheet_core: { modules: 6, tests: 38 },
     sheet_dynamic: { modules: 20, tests: 132 },
     sheet_formula: { modules: 28, tests: 214 },
@@ -37,8 +37,8 @@ const HARNESSES = {
 };
 
 const MAX_TARGETS = 16;
-const BASELINE_TESTS = 3518;
-const BASELINE_MODULES = 415;
+const BASELINE_TESTS = 3522;
+const BASELINE_MODULES = 416;
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function crateTestsDir(crate) {

@@ -16,6 +16,7 @@ mod sheet_hidden_rows_bench;
 mod sheet_pivot_errors_pd263;
 mod sheet_pivot_limits;
 mod sheet_slot_memo_and_plan_cache;
+mod sheet_sparse_aggregate_pivot_pd718;
 mod solver_pd489;
 mod whatif_analysis_pd470;
 mod whatif_analysis_pd483;

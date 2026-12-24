@@ -12836,3 +12836,18 @@
 - **Alternatives rejected** `docs-site`를 npm 감사 잡에 추가하고 의존성 대폭 업그레이드(범위 밖 제품·사이트 의존 변경과 기준 실패 유발), `npm audit` 결과를 JSON으로 파싱하는 새 래퍼 작성(현재 하드 실패 계약이 이미 충족, 중복 구현), 허용 목록·만료 검증 장치 신설(현재 예외가 없어 불필요한 복잡도).
 - **Verified by** 아래 보고서 검증 표 참고: `node --test scripts/test-check-security-local.mjs`(13 통과·0 실패·0 건너뜀), 관련 Node 시험 5파일(37 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`(2,849 파일·330 계약 통과), `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <HEAD 전체 SHA>`. 검증 시점 1분 부하 평균은 13.7로 30 아래였다. Rust 소스 변경이 없어 Rust 시험은 돌리지 않았다.
 - **Revisit when** npm 감사 대상 디렉터리나 취약점 기준 레벨이 바뀌거나, 허용 목록·예외를 도입할 때, `docs-site` 의존성을 npm 감사 범위에 넣을 때.
+
+## PD-798: 보안 스캔 워크플로 계약 확인과 누락 계약 시험 보강
+
+- **Status** Verified (QA 요청 2026-12-24; 기준 `origin/main` `88f86678092173cac2481d99570de88d00b1a5a8`). 대상: `.github/workflows/security.yml`, `.github/workflows/dependency-audit.yml`, `.semgrepignore`, `scripts/check-security-local.mjs`, `scripts/drop-suppressed-sarif.mjs`; 시험: `scripts/test-check-security-local.mjs`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-security-workflow-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·워크플로 실행 안 함). PD 번호는 통합 재번호로 PD-798을 부여했다.
+- **Context** 보안 검사가 실패를 실제로 CI 실패로 남기는지, `continue-on-error`·`|| true` 같은 우회가 없는지, 스케줄과 트리거 경로가 핵심 소스를 빠뜨리지 않는지 확인했다. 기존 계약 시험은 Semgrep 설정 동기화와 일부 Trivy 제외 목록만 고정했고 하드 실패 플래그, 실패 은폐 금지, 트리거·스캔 범위 전체는 고정하지 않았다.
+- **Decision (`PD-798`)**
+  1. **하드 실패 확인**: `.github/workflows/security.yml`은 검사 단계에 `continue-on-error`·`|| true`·`set +e`가 없고, Trivy는 `exit-code: "1"`·`severity: CRITICAL,HIGH`·`ignore-unfixed: true`, Semgrep은 `--error`·`--timeout 30 --timeout-threshold 0`으로 실패를 그대로 반환한다. 권한은 `contents: read`뿐이며 시크릿과 코드 스캔 게시를 쓰지 않는다.
+  2. **트리거·범위 확인**: `security.yml`은 main push, pull_request(`opened`·`synchronize`·`reopened`·`ready_for_review`), `workflow_dispatch`에서 돌고 경로 필터가 없어 핵심 소스를 빠뜨리지 않는다. 별도 주간 스케줄은 `dependency-audit.yml`이 맡고 push·PR 경로에 `**/Cargo.lock`·`**/package-lock.json`·워크플로·보고서 스크립트를 포함한다. `.semgrepignore`는 생성 번들·테스트 입력·외부 체크아웃만 빼고 `crates/`·`apps/hwp-studio/src/`·`scripts/`·루트 `Cargo.lock`을 남긴다.
+  3. **계약 시험 보강**: `scripts/test-check-security-local.mjs`에 두 시험을 더해 Trivy·Semgrep 하드 실패 플래그, 실패 은폐 금지, SARIF 업로드·억제 제거 절차, 트리거·무경로 필터, 대표 핵심 소스의 정적 분석 대상 포함, 주간 의존성 감사 스케줄과 경로 패턴을 고정했다. 시험 12건에서 14건으로 늘었다.
+  4. **실제 결함 없음**: 워크플로와 관련 스크립트는 이미 fail-closed였어 동작 변경 없이 시험과 기록만 더했다.
+- **Why** 보안 게이트의 약화는 설정 한 줄 삭제로 조용히 생길 수 있어, 플래그와 트리거 범위를 계약 시험으로 고정해야 회귀를 바로 잡는다. 현재 구현이 이미 정책대로 동작하므로 중복 구현이나 동작 변경을 하지 않았다.
+- **Trade-offs** 호스팅 러너에서의 실제 스캔 실행, 새 규칙·취약점 DB 갱신에 따른 실패 여부, 시크릿 없는 실행 조건은 이 로컬 환경에서 확인하지 못했다. 주간 스케줄은 보안 스캔이 아니라 의존성 감사에만 있으며 이는 PD-436 결정을 그대로 둔 것이다.
+- **Alternatives rejected** `security.yml` 동작을 바꾸거나 스케줄을 새로 넣기(현 정책과 다르고 호스팅 검증 불가), 기존 `test-workflow-refs.mjs`의 일반 워크플로 검사만으로 충분하다고 보기(Trivy·Semgrep 세부 플래그와 스캔 범위 공백), 제외 목록 완화나 재시도로 실패 은폐하기.
+- **Verified by** `node --test scripts/test-check-security-local.mjs`(14 통과·0 실패·0 건너뜀), `node --test scripts/test-check-security-local.mjs scripts/test-workflow-refs.mjs scripts/test-drop-suppressed-sarif.mjs scripts/test-glib-version-pd652.mjs`(41 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 SHA>`(보고서에 결과 기록).
+- **Revisit when** `security.yml`의 스캐너·플래그·권한·트리거가 바뀌거나, 주간 의존성 감사 스케줄·경로 패턴이 바뀌거나, `.semgrepignore`에서 핵심 소스 디렉터리가 빠질 때.

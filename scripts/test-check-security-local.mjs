@@ -124,6 +124,103 @@ test("check-security-local stays in sync with security.yml Semgrep configuration
   assert.match(semgrepJob, /--error/);
 });
 
+test("security.yml hard-fails both scans and never masks failures", () => {
+  const workflow = readRepoText(".github/workflows/security.yml");
+  const executable = workflow
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+  assert.doesNotMatch(executable, /^\s*continue-on-error:/m, "security.yml must not soften a scan step with continue-on-error");
+  assert.doesNotMatch(executable, /\|\|\s*(?:true|:|exit\s+0)\b/, "security.yml must not swallow command failures with ||");
+  assert.doesNotMatch(executable, /\bset\s+\+e\b/, "security.yml must keep shell errexit");
+  assert.match(workflow, /^permissions:\n {2}contents:\s*read\s*$/m, "security.yml keeps read-only contents permission");
+  assert.doesNotMatch(workflow, /security-events\s*:|upload-sarif|codeql-action/, "SARIF stays a workflow artifact, not a code scanning upload");
+  assert.doesNotMatch(workflow, /\bsecrets\./, "security scans use no secrets");
+
+  const jobs = workflow.slice(workflow.indexOf("\njobs:\n") + 1);
+  const trivyStart = jobs.indexOf("  trivy:");
+  const semgrepStart = jobs.indexOf("  semgrep:");
+  assert.ok(trivyStart >= 0 && semgrepStart > trivyStart, "security.yml defines trivy and semgrep jobs");
+  const trivy = jobs.slice(trivyStart, semgrepStart);
+  const semgrep = jobs.slice(semgrepStart);
+
+  assert.match(trivy, /uses:\s*aquasecurity\/trivy-action@[0-9a-f]{40}\s+#\s+v\S+/, "Trivy action stays pinned to a commit SHA");
+  assert.match(trivy, /^\s+version:\s*v\d+\.\d+\.\d+\s*$/m, "Trivy CLI version is pinned");
+  assert.match(trivy, /^\s+scan-type:\s*fs\s*$/m);
+  assert.match(trivy, /^\s+scan-ref:\s*\.\s*$/m);
+  assert.match(trivy, /^\s+scanners:\s*vuln,secret,misconfig\s*$/m);
+  assert.match(trivy, /^\s+severity:\s*CRITICAL,HIGH\s*$/m);
+  assert.match(trivy, /^\s+ignore-unfixed:\s*true\s*$/m);
+  assert.match(trivy, /^\s+exit-code:\s*"1"\s*$/m, "Trivy exits non-zero on blocking findings");
+  assert.match(trivy, /^\s+format:\s*sarif\s*$/m);
+  assert.match(trivy, /^\s+output:\s*trivy\.sarif\s*$/m);
+  assert.match(trivy, /^\s+skip-dirs:\s*"\*\*\/target,\*\*\/node_modules"\s*$/m, "Trivy skips only build output directories");
+  assert.match(
+    trivy,
+    /name:\s*Upload the Trivy report\n\s+if:\s*always\(\)\n\s+uses:\s*actions\/upload-artifact@[0-9a-f]{40}[\s\S]*?^\s+name:\s*trivy-sarif\s*$\n\s+path:\s*trivy\.sarif\s*$/m,
+    "Trivy SARIF is uploaded even when the scan fails",
+  );
+
+  assert.match(semgrep, /^\s+SEMGREP_VERSION:\s*"\d+\.\d+\.\d+"\s*$/m, "Semgrep version is pinned");
+  assert.match(semgrep, /"semgrep==\$SEMGREP_VERSION"/, "Semgrep installs the pinned version");
+  assert.match(semgrep, /\s--error\s/, "Semgrep fails the step on blocking findings");
+  assert.doesNotMatch(semgrep, /--no-error\b/, "Semgrep must not disable its failure exit");
+  assert.match(semgrep, /--metrics=off\s+--disable-version-check/);
+  assert.match(semgrep, /--timeout\s+30\s+--timeout-threshold\s+0/, "Semgrep reports timeouts instead of dropping rule runs");
+  assert.match(semgrep, /--sarif-output\s+semgrep\.sarif/);
+  assert.match(
+    semgrep,
+    /name:\s*Drop reviewed nosemgrep suppressions from SARIF report\n\s+if:\s*always\(\)\s*&&\s*!cancelled\(\)\n\s+run:\s*\|\n\s+if \[ -f semgrep\.sarif \]; then\n\s+node scripts\/drop-suppressed-sarif\.mjs semgrep\.sarif\n\s+fi/,
+    "Semgrep SARIF is post-processed before upload",
+  );
+  assert.match(
+    semgrep,
+    /name:\s*Upload the Semgrep report\n\s+if:\s*always\(\)\n\s+uses:\s*actions\/upload-artifact@[0-9a-f]{40}[\s\S]*?^\s+name:\s*semgrep-sarif\s*$\n\s+path:\s*semgrep\.sarif\s*$/m,
+    "Semgrep SARIF is uploaded even when the scan fails",
+  );
+});
+
+test("security scan triggers and weekly dependency audit cover core sources", () => {
+  const workflow = readRepoText(".github/workflows/security.yml");
+  const triggers = workflow.slice(workflow.indexOf("\non:") + 1, workflow.indexOf("\njobs:\n"));
+  assert.match(triggers, /^ {2}push:\n {4}branches:\n {6}- main\s*$/m, "security scan runs on pushes to main");
+  assert.match(
+    triggers,
+    /^ {2}pull_request:\n {4}types:\s*\[opened,\s*synchronize,\s*reopened,\s*ready_for_review\]\s*$/m,
+    "security scan runs on pull request updates including ready_for_review",
+  );
+  assert.match(triggers, /^ {2}workflow_dispatch:\s*$/m, "security scan supports manual dispatch");
+  assert.doesNotMatch(triggers, /^\s+(?:paths|paths-ignore):/m, "security scan has no path filter that could skip core sources");
+
+  const rules = loadSemgrepIgnoreRules(REPO);
+  for (const rel of [
+    "Cargo.lock",
+    "crates/consorsoffice-formats/src/lib.rs",
+    "crates/consorsoffice-sheet/src/lib.rs",
+    "crates/consorsoffice-app/src/lib.rs",
+    "crates/consorsoffice-app/src/security_ipc.rs",
+    "crates/consorsoffice-desktop/src/app_commands.rs",
+    "apps/hwp-studio/src/main.ts",
+    "scripts/check-security-local.mjs",
+    ".github/workflows/security.yml",
+  ]) {
+    assert.equal(isSemgrepIgnored(rel, rules), false, `${rel} stays in static analysis scope`);
+  }
+
+  const audit = readRepoText(".github/workflows/dependency-audit.yml");
+  assert.match(audit, /^ {2}schedule:\n {4}- cron:\s*"\d+ \d+ \* \* \d+"\s*$/m, "dependency audit keeps its weekly schedule");
+  const auditTriggers = audit.slice(audit.indexOf("\non:") + 1, audit.indexOf("\nconcurrency:\n"));
+  for (const pattern of [
+    '"**/Cargo.lock"',
+    '"**/package-lock.json"',
+    ".github/workflows/dependency-audit.yml",
+    "scripts/cargo-audit-report.mjs",
+  ]) {
+    const occurrences = auditTriggers.split(pattern).length - 1;
+    assert.ok(occurrences >= 2, `dependency audit push and pull_request paths include ${pattern}`);
+  }
+});
+
 test("parseArgs accepts valid modes and rejects invalid or conflicting options", () => {
   assert.deepEqual(parseArgs([]), {
     runNpmAudit: true,

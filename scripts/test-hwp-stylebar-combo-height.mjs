@@ -7,7 +7,7 @@ import { styleRules } from "./design-guard.mjs";
 import { UPSTREAM_CHECKOUT_SKIP_REASON } from "./hwp-studio-overrides.mjs";
 
 // Regression guard for the HWP formatting toolbar combos: style/language/font combos take the reference
-// `.sb-combo` 27px height, the line-spacing combo keeps its 27px exception and dialog combos stay 22px.
+// `.sb-combo` 27px height, the line-spacing combo keeps its 27px exception and dialog combos take the 24px token.
 // The reference file lives in the rhwp submodule, which CI does not check out, so the test is skipped
 // when the file is absent (same pattern as the height test in scripts/test-hwp-studio.mjs).
 
@@ -22,7 +22,7 @@ const declaration = (selector, property) => {
   return undefined;
 };
 
-test("hwp-studio style-bar combos match the reference .sb-combo height and dialogs keep 22px", { skip: !fs.existsSync(referencePath) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
+test("hwp-studio style-bar combos match the reference .sb-combo height and dialogs take the 24px token", { skip: !fs.existsSync(referencePath) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
   const reference = readText(referencePath);
   const referenceHeight = styleRules(reference)
     .filter((rule) => rule.selector.split(",").map((part) => part.trim()).includes(".sb-combo"))
@@ -31,5 +31,5 @@ test("hwp-studio style-bar combos match the reference .sb-combo height and dialo
   assert.equal(declaration("#style-bar .custom-select", "height"), referenceHeight);
   assert.equal(declaration("#style-bar .custom-select", "height"), "27px");
   assert.equal(declaration('#style-bar .custom-select[data-select-id="linespacing-select"]', "height"), "27px");
-  assert.equal(declaration(".dialog-wrap .custom-select", "height"), "22px");
+  assert.equal(declaration(".dialog-wrap .custom-select", "height"), "var(--control-height-sm)");
 });

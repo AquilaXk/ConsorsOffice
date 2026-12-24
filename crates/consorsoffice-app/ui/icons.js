@@ -23,7 +23,6 @@
     footnote: ["M5 5h14v10H5z", "M8 19h8", "M9 9h6"],
     search: [circle(10.5, 10.5, 6.5), "M15.5 15.5L21 21"],
     "chevron-down": ["M5.5 9L12 15.5L18.5 9"],
-    "chevron-down-thin": ["M5.5 9L12 15.5L18.5 9"],
     "chevron-up": ["M5.5 15L12 8.5L18.5 15"],
     "chevron-right": ["M9 5.5L15.5 12L9 18.5"],
     "arrow-right": ["M4.5 12H19.5", "M13 6L19.5 12L13 18"],
@@ -871,7 +870,6 @@
     registerSourceData(sourceData);
     for (const b64 of SHEET_SOURCE_B64) registerSourceData(decodeSourcePayload(b64));
     for (const b64 of EXTRA_SOURCE_B64) registerSourceData(decodeSourcePayload(b64));
-    delete SOURCE_ICONS["chevron-down-thin"];
     Object.assign(COLOR_ICONS, SOURCE_ICONS, EXTRA_SOURCE_DEFS, MANUAL_COLOR_ICONS, RIBBON_OVERRIDES);
     // The reference app draws bold, italic and underline as neutral glyphs; keep the theme text token.
     for (const key of ["bold", "italic", "underline"]) {

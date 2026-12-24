@@ -144,7 +144,7 @@ test("every <dialog id> in index.html is measured by scripts/webkit-dom/dialogs.
 });
 
 test("the control heights and font sizes of the layout guard are the tokens of tokens.css", () => {
-  assert.deepEqual(tokenSizes("control-height-"), [24]);
+  assert.deepEqual(tokenSizes("control-height-"), [24, 28, 32]);
   assert.deepEqual(tokenSizes("control-font-size"), [12]);
 });
 

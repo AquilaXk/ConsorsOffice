@@ -23,6 +23,7 @@
   "test-command-history.mjs": 1,
   "test-commit-messages.mjs": 1,
   "test-conflict-recovery-doc-pd711.mjs": 1,
+  "test-control-anatomy-core.mjs": 1,
   "test-copilot-bridge-controls.mjs": 1,
   "test-copilot-bridge-p0-11.mjs": 1,
   "test-copilot-cursor-continuity.mjs": 1,

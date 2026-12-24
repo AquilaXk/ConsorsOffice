@@ -253,13 +253,18 @@
       const rg = getRange();
       const extent = { rows: grid.MAX_ROWS, cols: grid.MAX_COLS };
       const single = rg.r1 === rg.r2 && rg.c1 === rg.c2;
-      const full = single ? filterCore.regionFrom(map, sel.ar, sel.ac, grid.refOf, extent) : rg;
+      const has = (r, c) => {
+        const cell = map[grid.refOf(r, c)];
+        return Boolean(cell && (cell.value || cell.formula));
+      };
+      const full = single ? filterCore.regionFrom(rg, has, extent) : rg;
       const hasHeader = sortCore.detectHeader(map, full, grid.refOf, sortCore.numberOf);
       const dataRange = { ...full, r1: full.r1 + (hasHeader ? 1 : 0) };
       if (dataRange.r2 <= dataRange.r1) return false;
       const entry = map[grid.refOf(sel.ar, sel.ac)];
       const rgb = String(entry?.style?.[mode === "font" ? "fontColor" : "fill"] ?? "").replace(/^#/, "").toLowerCase();
-      const res = sortCore.sortByColor(map, dataRange, sel.ac, mode, rgb, grid.refOf, 1);
+      const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+      const res = sortCore.sortByColor(map, dataRange, sel.ac, mode, rgb, grid.refOf, 1, (r) => Boolean(layoutApi?.rowHidden?.(sheet, r)));
       if (res.moved === 0) {
         say("이미 정렬되어 있음");
         return true;

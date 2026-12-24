@@ -34,8 +34,15 @@
     let state = null;
     let timer = 0;
     let rowEls = [];
+    let menuSheet = null;
 
     const filterNow = () => layoutApi.filterOf(getActiveSheetName());
+    const activeModule = () => document.getElementById("app")?.dataset?.module ?? "";
+    const onSheet = () => activeModule() === "" || activeModule() === "SHEET";
+    const dialogOpen = (id) => {
+      const dlg = $(id);
+      return Boolean(dlg && (dlg.open === true || dlg.hasAttribute?.("open")));
+    };
     // The filter the panel works on: the sheet's (`owner` null) or the table `owner`'s (PD-226, PD-231).
     const viewNow = (owner) => filter.viewOf(getActiveSheetName(), owner);
     const columnOf = (filterModel, col) => filterModel?.columns.find((c) => c.col === col) || null;
@@ -322,8 +329,9 @@
       }
       const criteria = columnOf(viewNow(state.owner), state.col);
       // A list condition (values, dates or both) says what is checked; any other condition shows everything checked.
-      const listed = Boolean(criteria && (criteria.values || criteria.dates));
-      const picked = listed ? new Set(criteria.values || []) : null;
+      const listed = Boolean(criteria && (Array.isArray(criteria.values) || Array.isArray(criteria.dates)));
+      const picked = listed && Array.isArray(criteria.values) ? new Set(criteria.values) : null;
+      const dates = Array.isArray(criteria?.dates) ? criteria.dates : [];
       const searching = query !== "";
       state.query = query;
       state.more = answer.more === true || answer.dates?.more === true;
@@ -333,7 +341,7 @@
         checked: searching || !picked || picked.has(text),
       }));
       state.blank = answer.blank > 0 ? { count: answer.blank, checked: !picked || criteria.blank === true } : null;
-      state.tree = buildTree(answer.dates, !listed, criteria?.dates || []);
+      state.tree = buildTree(answer.dates, !listed, dates);
       state.cursor = -1;
       rebuildFlat();
       renderDates(answer.dates, criteria);
@@ -388,7 +396,7 @@
       const el = panel();
       if (!f || !el) return;
       close(false);
-      state = { col, owner, items: [], blank: null, tree: [], flat: [{ kind: "all" }], more: false, query: "", cursor: -1, token: 0 };
+      state = { col, owner, sheet: getActiveSheetName(), items: [], blank: null, tree: [], flat: [{ kind: "all" }], more: false, query: "", cursor: -1, token: 0 };
       renderDates(null, null);
       renderColors(null, null);
       const has = Boolean(columnOf(f, col));
@@ -419,6 +427,10 @@
 
     function confirm() {
       if (!state || readOnly(state)) return;
+      if (state.sheet !== getActiveSheetName() || !onSheet()) {
+        close(false);
+        return;
+      }
       const picked = state.items.filter((i) => i.checked).map((i) => i.text);
       const blank = Boolean(state.blank?.checked);
       const dates = datesFromTree(state.tree);
@@ -760,6 +772,7 @@
     // ---- the custom condition dialog ---------------------------------------------------------------------
     let customCol = 0;
     let customOwner = null;
+    let customSheet = null;
     const rowIds = [
       ["sheet-filter-op1", "sheet-filter-text1"],
       ["sheet-filter-op2", "sheet-filter-text2"],
@@ -777,6 +790,7 @@
       if (!f) return;
       customCol = col;
       customOwner = owner;
+      customSheet = getActiveSheetName();
       const forms = core.formsFromCriteria(columnOf(f, col));
       forms.rows.forEach((form, k) => {
         setSelect(rowIds[k][0], form.op);
@@ -793,6 +807,10 @@
     }
 
     function applyCustom() {
+      if (customSheet !== getActiveSheetName() || !onSheet()) {
+        closeDialog("sheet-filter-dialog");
+        return;
+      }
       const forms = rowIds.map(([opId, textId]) => ({ op: $(opId)?.value ?? "none", text: $(textId)?.value ?? "" }));
       const result = core.criteriaFromForms($("sheet-filter-and")?.checked === true, forms);
       if (result.error) {
@@ -806,7 +824,13 @@
     // ---- state shown elsewhere ----------------------------------------------------------------------------
     // The "필터" menu item is checked while the sheet has a filter.
     function refreshMenu() {
-      const on = filterNow() || filter.activeTable(getActiveSheetName())?.filter ? "true" : "false";
+      const name = getActiveSheetName();
+      if (menuSheet !== null && menuSheet !== name) {
+        close(false);
+        if (dialogOpen("sheet-filter-dialog")) closeDialog("sheet-filter-dialog");
+      }
+      menuSheet = name;
+      const on = filterNow() || filter.activeTable(name)?.filter ? "true" : "false";
       for (const el of document.querySelectorAll('[data-sheet-act="filter-toggle"]')) el.setAttribute("aria-checked", on);
     }
 
@@ -849,6 +873,10 @@
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) lazy.onHydrate("sheet-filter-dialog", bindDialog, document);
       else bindDialog();
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+        close(false);
+        if (dialogOpen("sheet-filter-dialog")) closeDialog("sheet-filter-dialog");
+      });
       filter.onChange(refreshMenu);
       layoutApi.onChange(["filter", "tables"], refreshMenu);
       refreshMenu();

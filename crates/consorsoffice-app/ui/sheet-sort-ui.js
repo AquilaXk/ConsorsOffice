@@ -33,11 +33,28 @@
     const sortCore = host.__CONSORSOFFICE_SHEET_SORT_CORE__;
     const refOf = (r, c) => host.__CONSORSOFFICE_SHEET_RULES__.refOf(r - 1, c - 1);
 
-    // The dialog's state: the sorted range, one `{ col, asc }` per key row, the selected row and the
-    // snapshot taken when the 정렬 옵션 dialog opens (취소 restores it).
-    const state = { range: null, keys: [], active: 0, bound: false, optionsSnapshot: false, optionsConfirmed: true };
+    // The dialog's state: the sorted range, one `{ col, asc }` per key row, the selected row, the sheet
+    // and module it was opened in, and the snapshot taken when the 정렬 옵션 dialog opens (취소 restores it).
+    const state = { range: null, keys: [], active: 0, bound: false, optionsSnapshot: false, optionsConfirmed: true, sheet: null, opening: false };
 
     const hasHeader = () => $("sheet-sort-header")?.checked === true;
+    const activeModule = () => document.getElementById("app")?.dataset?.module ?? "";
+    const dialogOpen = (id) => {
+      const dlg = $(id);
+      return Boolean(dlg && (dlg.open === true || dlg.hasAttribute?.("open")));
+    };
+    const stale = () => state.sheet !== getActiveSheetName() || (activeModule() !== "" && activeModule() !== "SHEET");
+    function dismissDialogs() {
+      for (const id of ["sheet-sort-options-dialog", "sheet-sort-dialog"]) if (dialogOpen(id)) closeDialog(id);
+    }
+    function openWithFlag(id) {
+      state.opening = true;
+      try {
+        return openDialog(id);
+      } finally {
+        state.opening = false;
+      }
+    }
 
     // The range a sort covers: the selection, or the region around a single cell, clipped to the
     // cells that hold something.
@@ -194,7 +211,7 @@
       state.optionsSnapshot = $("sheet-sort-case")?.checked === true;
       state.optionsConfirmed = false;
       setChecked("sheet-sort-direction-vertical", true);
-      openDialog("sheet-sort-options-dialog");
+      openWithFlag("sheet-sort-options-dialog");
     }
 
     function open() {
@@ -211,16 +228,23 @@
       const first = active >= state.range.c1 && active <= state.range.c2 ? active : state.range.c1;
       state.keys = [{ col: first, asc: true }];
       state.active = 0;
+      state.sheet = name;
       setChecked("sheet-sort-header", sortCore.detectHeader(sheetDataStore[name] || {}, state.range, refOf, sortCore.numberOf));
       setChecked("sheet-sort-case", false);
       note("sheet-sort-status", "");
       render();
-      openDialog("sheet-sort-dialog");
+      openWithFlag("sheet-sort-dialog");
       return true;
     }
 
-    // The sort as one undoable step; the dialog closes first.
+    // The sort as one undoable step; the dialog closes first. A dialog left open across a sheet or
+    // module switch is dismissed without touching the newly active sheet.
     function apply() {
+      if (!state.range || stale()) {
+        dismissDialogs();
+        return Promise.resolve(false);
+      }
+      const sheet = state.sheet;
       const cols = state.keys.map((k) => k.col);
       if (new Set(cols).size !== cols.length) {
         note("sheet-sort-status", "같은 열을 두 번 고를 수 없음");
@@ -235,7 +259,8 @@
       closeDialog("sheet-sort-dialog");
       return enqueueWorkspaceHistoryOp(async () => {
         await drainInFlightSheetWork();
-        sheetDataStore[getActiveSheetName()] = snapshotDomSheetCells();
+        if (stale() || getActiveSheetName() !== sheet) return false;
+        sheetDataStore[sheet] = snapshotDomSheetCells();
         const change = sheetHistory.begin({ range: spec.range });
         const moved = await sortRange(spec);
         if (moved) sheetHistory.commit(change);
@@ -307,6 +332,10 @@
           state.optionsConfirmed = true;
         });
       };
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+        if (state.opening) return;
+        if (dialogOpen("sheet-sort-dialog") || dialogOpen("sheet-sort-options-dialog")) dismissDialogs();
+      });
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) {
         lazy.onHydrate("sheet-sort-dialog", bindDialog, document);

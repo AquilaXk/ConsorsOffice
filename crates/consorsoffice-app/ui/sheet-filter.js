@@ -110,11 +110,14 @@
     }
   }
 
-  // The form a condition came from (the reverse of `toCondition`).
+  // The form a condition came from (the reverse of `toCondition`). A damaged stored condition (not an
+  // object, missing text) reads as an empty form row instead of throwing.
   function toForm(condition) {
-    const { op, text } = condition;
+    if (!condition || typeof condition !== "object") return { op: "none", text: "" };
+    const op = condition.op;
+    const text = typeof condition.text === "string" ? condition.text : String(condition.text ?? "");
     if (op === "notEqual") {
-      if (text === " ") return { op: "notEmpty", text: "" };
+      if (text === " " || text === "") return { op: "notEmpty", text: "" };
       if (text.length >= 2 && text.startsWith("*") && text.endsWith("*")) {
         return { op: "notContains", text: text.slice(1, -1) };
       }
@@ -181,9 +184,12 @@
     }
     const stat = statForm(criteria);
     if (stat) return { and: true, rows: [stat, { op: "none", text: "" }] };
-    const rows = (criteria?.conditions || []).map(toForm);
+    const list = (Array.isArray(criteria?.conditions) ? criteria.conditions : [])
+      .filter((condition) => condition && typeof condition === "object")
+      .slice(0, 2);
+    const rows = list.map(toForm);
     // A new condition (or a single one) joins with AND, as a spreadsheet's dialog starts.
-    return { and: criteria?.conditions?.length === 2 ? criteria.and === true : true, rows: [rows[0] || { op: "none", text: "" }, rows[1] || { op: "none", text: "" }] };
+    return { and: list.length === 2 ? criteria.and === true : true, rows: [rows[0] || { op: "none", text: "" }, rows[1] || { op: "none", text: "" }] };
   }
 
   // ---- the range a filter is created for --------------------------------------------------------

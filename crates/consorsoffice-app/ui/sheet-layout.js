@@ -390,18 +390,60 @@
     return out;
   }
 
+  // Valid 1-based inclusive runs clipped nowhere: an entry that is not a run inside `lo..hi` is dropped,
+  // and overlapping or out-of-order runs are sorted and merged so the row index stays binary-searchable.
+  function filterRuns(list, lo, hi) {
+    const out = [];
+    for (const run of Array.isArray(list) ? list : []) {
+      if (!Array.isArray(run) || run.length < 2) continue;
+      const [a, b] = run;
+      if (!Number.isInteger(a) || !Number.isInteger(b) || a > b || a < lo || b > hi) continue;
+      out.push([a, b]);
+    }
+    out.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    const merged = [];
+    for (const run of out) {
+      const last = merged[merged.length - 1];
+      if (last && run[0] <= last[1] + 1) last[1] = Math.max(last[1], run[1]);
+      else merged.push([run[0], run[1]]);
+    }
+    return merged;
+  }
+
   function filterFromJson(json) {
+    if (!json || typeof json !== "object") return null;
     const parse = host.__CONSORSOFFICE_SHEET_GRID_UTILS__.parseRef;
-    const [a, b] = String(json?.range ?? "").split(":");
-    const p = parse(a);
-    const q = parse(b ?? "");
+    const parts = String(json.range ?? "").split(":");
+    if (parts.length !== 2) return null;
+    const p = parse(parts[0]);
+    const q = parse(parts[1]);
     if (!p || !q) return null;
-    const out = {
-      range: { r1: p.row, c1: p.col, r2: q.row, c2: q.col },
-      columns: Array.isArray(json.columns) ? structuredClone(json.columns) : [],
-      hidden: Array.isArray(json.hidden) ? json.hidden.map((r) => [r[0], r[1]]) : [],
+    // The engine normalizes the corners of a cell box; the page does the same for a saved payload.
+    const range = {
+      r1: Math.min(p.row, q.row),
+      c1: Math.min(p.col, q.col),
+      r2: Math.max(p.row, q.row),
+      c2: Math.max(p.col, q.col),
     };
-    if (Array.isArray(json.hiddenButtons) && json.hiddenButtons.length) out.hiddenButtons = [...json.hiddenButtons];
+    const columns = [];
+    if (Array.isArray(json.columns)) {
+      const byCol = new Map();
+      for (const column of json.columns) {
+        if (!column || typeof column !== "object" || Array.isArray(column)) continue;
+        if (!Number.isInteger(column.col) || column.col < range.c1 || column.col > range.c2 || byCol.has(column.col)) continue;
+        byCol.set(column.col, structuredClone(column));
+      }
+      columns.push(...[...byCol.values()].sort((a, b) => a.col - b.col));
+    }
+    const out = {
+      range,
+      columns,
+      hidden: filterRuns(json.hidden, range.r1 + 1, range.r2),
+    };
+    if (Array.isArray(json.hiddenButtons)) {
+      const cols = [...new Set(json.hiddenButtons.filter((c) => Number.isInteger(c) && c >= range.c1 && c <= range.c2))].sort((a, b) => a - b);
+      if (cols.length) out.hiddenButtons = cols;
+    }
     return out;
   }
 

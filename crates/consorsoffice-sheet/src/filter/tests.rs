@@ -71,9 +71,11 @@ fn the_judgement_table() {
         (one(Some(NotEqual), "*b*"), "abc", false),
         (one(Some(NotEqual), "*b*"), "xyz", true),
         (one(Some(NotEqual), "*b*"), "", true),
-        // A pattern of one space is "not empty".
+        // A pattern of one space or an empty value is "not empty".
         (one(Some(NotEqual), " "), "x", true),
         (one(Some(NotEqual), " "), "", false),
+        (one(Some(NotEqual), ""), "x", true),
+        (one(Some(NotEqual), ""), "", false),
         // Text match: the whole text, letter case ignored, empty only against "".
         (one(None, "abc"), "ABC", true),
         (one(None, "abc"), "abcd", false),

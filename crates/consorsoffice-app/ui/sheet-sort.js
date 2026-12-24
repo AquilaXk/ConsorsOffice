@@ -96,13 +96,14 @@
   }
 
   // Stable partition by cell fill or font color (PD-428): rows whose anchor cell in `col` matches `targetColor`
-  // move to the top while preserving relative order among matching and non-matching rows.
-  function sortByColor(map, range, col, mode, targetColor, refOf, h = 1) {
+  // move to the top while preserving relative order among matching and non-matching rows. Hidden unit rows
+  // (by the user, a filter or a folded outline) stay where they are, like the key sort (PD-203).
+  function sortByColor(map, range, col, mode, targetColor, refOf, h = 1, hidden = () => false) {
     const step = Number.isInteger(h) && h >= 1 ? h : 1;
     const norm = String(targetColor ?? "").replace(/^#/, "").trim().toLowerCase();
     const prop = mode === "font" ? "fontColor" : "fill";
     const rows = [];
-    for (let r = range.r1; r + step - 1 <= range.r2; r += step) rows.push(r);
+    for (let r = range.r1; r + step - 1 <= range.r2; r += step) if (!hidden(r)) rows.push(r);
     if (rows.length < 2) return { rows, order: rows.map((_, i) => i), moved: 0 };
     const top = [];
     const rest = [];

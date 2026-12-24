@@ -65,9 +65,14 @@
   // still fails closed with `"heading"`.
   // Columns with >2 conditions in the same row are split into multiple AND `passes` (each <= 2 per col).
   function plan(headings, criteria, firstCol) {
+    if (!Array.isArray(headings) || !Array.isArray(criteria)) return { error: "criteria" };
+    if (!Number.isInteger(firstCol) || firstCol < 1) return { error: "criteria" };
     if (criteria.length < 1 || headings.length === 0) return { error: "criteria" };
     if (criteria.length - 1 > MAX_CRITERIA_ROWS) return { error: "many" };
-    if (criteria[0].length > MAX_CRITERIA_COLS) return { error: "conditions" };
+    if (criteria.some((row) => !Array.isArray(row))) return { error: "criteria" };
+    const width = criteria[0].length;
+    if (criteria.some((row) => row.length !== width)) return { error: "criteria" };
+    if (width > MAX_CRITERIA_COLS || headings.length > MAX_CRITERIA_COLS) return { error: "conditions" };
     const cellVal = (c) => (c && typeof c === "object" ? String(c.value ?? "") : String(c ?? ""));
     const cellFormula = (c) => (c && typeof c === "object" && typeof c.formula === "string" && c.formula.trim().startsWith("=") ? c.formula.trim() : "");
     const at = new Map();
@@ -133,6 +138,7 @@
   // The rows (sheet rows `first..last`) that stay: a row stays when any of the criteria rows keeps it. `hiddenPerGroup[g]` are the runs
   // `[first, last]` that group `g` hides.
   function visibleRows(first, last, hiddenPerGroup) {
+    if (!Number.isInteger(first) || !Number.isInteger(last) || last < first) return [];
     const kept = new Uint8Array(last - first + 1);
     for (const runs of hiddenPerGroup) {
       const out = new Uint8Array(last - first + 1).fill(1);
@@ -146,6 +152,7 @@
 
   // Merges multiple hidden-run arrays with logical AND (a row is hidden if ANY pass hides it).
   function unionHiddenRuns(first, last, runsList) {
+    if (!Number.isInteger(first) || !Number.isInteger(last)) return [];
     const len = last - first + 1;
     if (len <= 0) return [];
     const hidden = new Uint8Array(len);
@@ -182,10 +189,11 @@
   }
 
   // 고유 레코드만: the first of the rows that read the same (the texts compared without case, as the program does).
+  // The key is a JSON array so a separator character inside a cell cannot merge two different records.
   function uniqueRows(rows, textsOf) {
     const seen = new Set();
     return rows.filter((row) => {
-      const key = textsOf(row).map((t) => String(t).toLowerCase()).join("\u0001");
+      const key = JSON.stringify(textsOf(row).map((t) => String(t).toLowerCase()));
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -203,6 +211,8 @@
     const filterCore = host.__CONSORSOFFICE_SHEET_FILTER_CORE__;
     const $ = (id) => document.getElementById(id);
     let bound = false;
+    let openedSheet = null;
+    let openedModule = "";
 
     // An address of the active sheet in the dialog: `$A$1:$D$9` or `Sheet1!A1:D9`.
     function resolve(text) {
@@ -301,6 +311,8 @@
       kit.setVal("sheet-advfilter-target", "");
       kit.setChecked("sheet-advfilter-unique", false);
       kit.note("sheet-advfilter-status", "");
+      openedSheet = getActiveSheetName();
+      openedModule = document.getElementById("app")?.dataset?.module ?? "";
       syncTarget();
       kit.openDialog("sheet-advfilter-dialog");
       return true;
@@ -309,6 +321,10 @@
     function bind() {
       $("btn-sheet-advfilter-ok")?.addEventListener("click", () => void apply());
       for (const id of ["sheet-advfilter-inplace", "sheet-advfilter-copy"]) $(id)?.addEventListener("change", syncTarget);
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+        const dlg = $("sheet-advfilter-dialog");
+        if (dlg && (dlg.open === true || dlg.hasAttribute?.("open"))) kit.closeDialog("sheet-advfilter-dialog");
+      });
       return true;
     }
 
@@ -318,6 +334,11 @@
     };
 
     async function apply() {
+      const moduleName = document.getElementById("app")?.dataset?.module ?? "";
+      if (openedSheet !== getActiveSheetName() || (openedModule !== "" && moduleName !== "" && moduleName !== openedModule)) {
+        kit.closeDialog("sheet-advfilter-dialog");
+        return false;
+      }
       const copy = kit.checked("sheet-advfilter-copy");
       const list = resolve(kit.val("sheet-advfilter-list"));
       if (!list) return fail("list");

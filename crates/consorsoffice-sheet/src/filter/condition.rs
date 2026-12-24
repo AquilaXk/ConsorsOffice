@@ -82,7 +82,7 @@ impl CustomPredicate {
     fn compile(cond: &CustomCondition) -> Option<Self> {
         match cond.op {
             Some(CustomOp::NotEqual) => {
-                if cond.text == " " {
+                if cond.text == " " || cond.text.is_empty() {
                     return Some(Self::NonBlank);
                 }
                 if let Some(n) = number_of(&cond.text) {

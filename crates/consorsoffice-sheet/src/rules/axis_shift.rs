@@ -89,7 +89,7 @@ fn anchor_cell_deleted(rule: &CfRule, edit: &AxisEdit) -> bool {
 /// changed.
 pub fn shift_rules(rules: &mut SheetRules, own: &str, target: &str, edit: &AxisEdit) -> bool {
     let before = rules.clone();
-    let on_target_sheet = own.eq_ignore_ascii_case(target);
+    let on_target_sheet = crate::WorkbookEngine::is_same_sheet_identity(own, target);
     let ctx = RewriteContext { own, target, edit };
 
     for rule in &mut rules.cf {

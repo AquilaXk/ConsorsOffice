@@ -43,10 +43,6 @@ pub(crate) fn name_key(folded: &str) -> NameKey {
     })
 }
 
-fn same_sheet(a: &str, b: &str) -> bool {
-    a.eq_ignore_ascii_case(b) || a.to_lowercase() == b.to_lowercase()
-}
-
 /// One definition, expanded. `expr` is `Err` when the definition cannot be read or its names cannot
 /// be resolved.
 #[derive(Debug, Clone, PartialEq)]
@@ -312,7 +308,9 @@ impl NameTable {
         let mut global = None;
         for entry in entries {
             match entry.scope.as_deref() {
-                Some(s) if same_sheet(s, sheet) => return Some(entry),
+                Some(s) if crate::WorkbookEngine::is_same_sheet_identity(s, sheet) => {
+                    return Some(entry)
+                }
                 None => global = Some(entry),
                 _ => {}
             }
@@ -433,11 +431,19 @@ impl NameTable {
         if defined_name_problem(&def.name).is_some() {
             return Some(NameIssue::BadName);
         }
-        if strict && (is_function(&def.name) || sheets.iter().any(|s| same_sheet(s, &def.name))) {
+        if strict
+            && (is_function(&def.name)
+                || sheets
+                    .iter()
+                    .any(|s| crate::WorkbookEngine::is_same_sheet_identity(s, &def.name)))
+        {
             return Some(NameIssue::Reserved);
         }
         if let Some(scope) = def.scope.as_deref() {
-            if !sheets.iter().any(|s| same_sheet(s, scope)) {
+            if !sheets
+                .iter()
+                .any(|s| crate::WorkbookEngine::is_same_sheet_identity(s, scope))
+            {
                 return Some(NameIssue::UnknownScope);
             }
         }
@@ -520,10 +526,10 @@ impl NameTable {
     }
 }
 
-fn scope_eq(a: Option<&str>, b: Option<&str>) -> bool {
+pub(crate) fn scope_eq(a: Option<&str>, b: Option<&str>) -> bool {
     match (a, b) {
         (None, None) => true,
-        (Some(a), Some(b)) => same_sheet(a, b),
+        (Some(a), Some(b)) => a == b || crate::WorkbookEngine::is_same_sheet_identity(a, b),
         _ => false,
     }
 }
@@ -576,7 +582,12 @@ fn expand_all(
         ids.iter()
             .copied()
             .find(|&j| {
-                scope.is_some_and(|s| defs[j].scope.as_deref().is_some_and(|d| same_sheet(d, s)))
+                scope.is_some_and(|s| {
+                    defs[j]
+                        .scope
+                        .as_deref()
+                        .is_some_and(|d| crate::WorkbookEngine::is_same_sheet_identity(d, s))
+                })
             })
             .or_else(|| ids.iter().copied().find(|&j| defs[j].scope.is_none()))
     };

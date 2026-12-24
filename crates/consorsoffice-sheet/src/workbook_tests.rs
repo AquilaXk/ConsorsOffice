@@ -853,6 +853,9 @@ fn test_sheet_whitespace_trim_and_apostrophe_cross_sheet_lookup() {
     ));
     assert!(!WorkbookEngine::is_same_sheet_identity("A'B", "'A''B'"));
     assert!(!WorkbookEngine::is_same_sheet_identity("   ", ""));
+    assert!(crate::names::scope_eq(Some("Main"), Some("MAIN")));
+    assert!(!crate::names::scope_eq(Some("Main"), None));
+    assert!(crate::names::scope_eq(None, None));
 
     let mut wb_spaces = WorkbookEngine::new();
     wb_spaces.add_sheet("Main");

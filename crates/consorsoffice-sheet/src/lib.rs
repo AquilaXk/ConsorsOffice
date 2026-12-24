@@ -456,9 +456,7 @@ impl SheetEngine {
 
     pub(crate) fn rebuild_compiled_asts(&mut self) {
         self.invalidate_caches();
-        if self.sheet_id == 0 {
-            self.sheet_id = compute_sheet_id(&self.name);
-        }
+        self.sheet_id = self.resolved_sheet_id();
         self.compiled_asts.clear();
         self.subtotal_coords.clear();
         self.array_formulas.clear();

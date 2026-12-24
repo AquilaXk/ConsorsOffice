@@ -6,7 +6,7 @@
 //! `SORT` key order. The labels of subtotal and grand total rows (`<item> Total`, `Total`) are
 //! this engine's choice: the documentation shows its output only as pictures.
 
-use crate::functions_spill::{cell_key, sort_key_cmp, CellKey};
+use crate::functions_spill::{sort_key_cmp, CellKeyRef};
 use crate::{EvaluatedCellValue as V, FormulaError};
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -26,7 +26,7 @@ pub(crate) struct Node {
 pub(crate) struct Tree<'a> {
     pub(crate) nodes: Vec<Node>,
     /// The value of group column `level` in kept row `row`.
-    key: Box<dyn Fn(usize, usize) -> V + 'a>,
+    key: Box<dyn Fn(usize, usize) -> &'a V + 'a>,
     table: bool,
     /// The node of the deepest group each kept row is in.
     pub(crate) leaf_of_row: Vec<usize>,
@@ -101,7 +101,7 @@ impl<'a> Tree<'a> {
         fields: usize,
         rows: usize,
         table: bool,
-        key: impl Fn(usize, usize) -> V + 'a,
+        key: impl Fn(usize, usize) -> &'a V + 'a,
     ) -> Self {
         let root = Node {
             level: 0,
@@ -117,33 +117,33 @@ impl<'a> Tree<'a> {
             leaf_of_row: Vec::with_capacity(rows),
             fields,
         };
-        let mut index: HashMap<(usize, Vec<CellKey>), usize> = HashMap::new();
+        // The children of every node by their borrowed key; the probe buffer is reused so an
+        // existing group allocates nothing.
+        let mut index: Vec<HashMap<Vec<CellKeyRef<'a>>, usize>> = vec![HashMap::new()];
+        let mut probe: Vec<CellKeyRef<'a>> = Vec::with_capacity(fields.max(1));
         for row in 0..rows {
             let mut node = 0;
             // A table has one step to a group that holds the whole combination.
             let steps = if table { 1 } else { fields };
             for step in 0..steps {
-                let columns = if table { 0..fields } else { step..step + 1 };
-                let probe = (
-                    node,
-                    columns
-                        .clone()
-                        .map(|l| cell_key(&(tree.key)(l, row)))
-                        .collect(),
-                );
-                node = match index.get(&probe) {
-                    Some(&child) => child,
+                let (first, end) = if table { (0, fields) } else { (step, step + 1) };
+                probe.clear();
+                probe.extend((first..end).map(|l| CellKeyRef::from_value((tree.key)(l, row))));
+                let found = index[node].get(probe.as_slice()).copied();
+                node = match found {
+                    Some(child) => child,
                     None => {
                         let child = tree.nodes.len();
                         tree.nodes.push(Node {
-                            level: columns.end,
+                            level: end,
                             first_row: row as u32,
                             parent: node,
                             children: Vec::new(),
                             rows: Vec::new(),
                         });
                         tree.nodes[node].children.push(child);
-                        index.insert(probe, child);
+                        index.push(HashMap::new());
+                        index[node].insert(probe.clone(), child);
                         child
                     }
                 };
@@ -163,7 +163,7 @@ impl<'a> Tree<'a> {
                 at = self.nodes[at].parent;
             }
         }
-        (self.key)(l, self.nodes[at].first_row as usize)
+        (self.key)(l, self.nodes[at].first_row as usize).clone()
     }
 
     /// The values of the group columns that lead to `node`.

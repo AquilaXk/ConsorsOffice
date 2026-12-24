@@ -31,24 +31,42 @@ impl PackedCellCoordinate {
         (self.0 & 0xFFFF_FFFF) as u32
     }
 
+    /// 1-based column number of 1 to 3 ASCII letters (`A` is 1, `XFD` is 16384).
+    pub(crate) fn column_number(letters: &[u8]) -> Option<u32> {
+        if letters.is_empty() || letters.len() > 3 || !letters.iter().all(u8::is_ascii_alphabetic) {
+            return None;
+        }
+        let mut acc: u32 = 0;
+        for &b in letters {
+            acc = acc * 26 + u32::from(b.to_ascii_uppercase() - b'A' + 1);
+        }
+        Some(acc)
+    }
+
+    /// Appends the uppercase A1 column letters for zero-based `col` (`0` is `A`).
+    pub(crate) fn write_col_label(out: &mut String, col: u32) {
+        let mut idx = col + 1;
+        let mut buf = [0u8; 8];
+        let mut pos = buf.len();
+        while idx > 0 && pos > 0 {
+            idx -= 1;
+            pos -= 1;
+            buf[pos] = b'A' + (idx % 26) as u8;
+            idx /= 26;
+        }
+        if let Ok(label) = std::str::from_utf8(&buf[pos..]) {
+            out.push_str(label);
+        }
+    }
+
     pub fn parse_col_only(input: &str) -> Result<u32, ConsorsOfficeError> {
         let trimmed = input.trim();
         let bytes = trimmed.as_bytes();
         let i = if bytes.first() == Some(&b'$') { 1 } else { 0 };
         let letter_slice = &bytes[i..];
-        if letter_slice.is_empty()
-            || letter_slice.len() > 3
-            || !letter_slice.iter().all(u8::is_ascii_alphabetic)
-        {
-            return Err(ConsorsOfficeError::InvalidArgument(format!(
-                "유효하지 않은 열 주소: {input}"
-            )));
-        }
-        let mut col_acc: u32 = 0;
-        for &b in letter_slice {
-            col_acc = col_acc * 26 + ((b.to_ascii_uppercase() - b'A') as u32 + 1);
-        }
-        let col = col_acc - 1;
+        let invalid =
+            || ConsorsOfficeError::InvalidArgument(format!("유효하지 않은 열 주소: {input}"));
+        let col = Self::column_number(letter_slice).ok_or_else(invalid)? - 1;
         if col >= Self::MAX_COLS {
             return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "열 범위 초과: {input}"
@@ -98,25 +116,13 @@ impl PackedCellCoordinate {
 
         let bytes = trimmed.as_bytes();
         let mut i = if bytes.first() == Some(&b'$') { 1 } else { 0 };
-        let mut col_acc: u32 = 0;
-        let mut letter_count = 0usize;
-
+        let letters_start = i;
         while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
-            if letter_count >= 3 {
-                return Err(ConsorsOfficeError::InvalidArgument(format!(
-                    "유효하지 않은 A1 셀 주소: {input}"
-                )));
-            }
-            letter_count += 1;
-            let upper = bytes[i].to_ascii_uppercase();
-            col_acc = col_acc * 26 + ((upper - b'A') as u32 + 1);
             i += 1;
         }
-        if letter_count == 0 {
-            return Err(ConsorsOfficeError::InvalidArgument(format!(
-                "유효하지 않은 A1 셀 주소: {input}"
-            )));
-        }
+        let col_acc = Self::column_number(&bytes[letters_start..i]).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("유효하지 않은 A1 셀 주소: {input}"))
+        })?;
         if bytes.get(i) == Some(&b'$') {
             i += 1;
         }
@@ -143,16 +149,9 @@ impl PackedCellCoordinate {
     }
 
     pub fn format_col_label(col: u32) -> String {
-        let mut idx = col + 1;
-        let mut buf = [0u8; 8];
-        let mut pos = buf.len();
-        while idx > 0 && pos > 0 {
-            let rem = ((idx - 1) % 26) as u8;
-            pos -= 1;
-            buf[pos] = b'A' + rem;
-            idx = (idx - 1) / 26;
-        }
-        String::from_utf8_lossy(&buf[pos..]).into_owned()
+        let mut out = String::with_capacity(4);
+        Self::write_col_label(&mut out, col);
+        out
     }
 
     pub fn to_a1(self) -> String {
@@ -164,16 +163,7 @@ impl PackedCellCoordinate {
     /// Appends the A1 reference (`B7`) to `out`.
     pub fn write_a1(self, out: &mut String) {
         use std::fmt::Write;
-        let mut idx = self.col() + 1;
-        let mut buf = [0u8; 8];
-        let mut pos = buf.len();
-        while idx > 0 && pos > 0 {
-            let rem = ((idx - 1) % 26) as u8;
-            pos -= 1;
-            buf[pos] = b'A' + rem;
-            idx = (idx - 1) / 26;
-        }
-        out.push_str(std::str::from_utf8(&buf[pos..]).unwrap_or(""));
+        Self::write_col_label(out, self.col());
         let _ = write!(out, "{}", self.row() + 1);
     }
 }
@@ -487,6 +477,27 @@ pub fn compute_sheet_id(name: &str) -> u16 {
 #[cfg(test)]
 mod tests {
     use crate::*;
+
+    #[test]
+    fn column_label_helpers_round_trip_and_reject_bad_input() {
+        for (col, label) in [
+            (0u32, "A"),
+            (25, "Z"),
+            (26, "AA"),
+            (701, "ZZ"),
+            (702, "AAA"),
+            (16_383, "XFD"),
+        ] {
+            assert_eq!(PackedCellCoordinate::format_col_label(col), label);
+            assert_eq!(
+                PackedCellCoordinate::column_number(label.as_bytes()),
+                Some(col + 1)
+            );
+        }
+        for bad in [&b""[..], b"A1", b"ABCD", b" XFD", b"$A"] {
+            assert_eq!(PackedCellCoordinate::column_number(bad), None);
+        }
+    }
 
     #[test]
     fn test_korean_formulas_openformula_prefixes_and_quoted_sheet_brackets() {

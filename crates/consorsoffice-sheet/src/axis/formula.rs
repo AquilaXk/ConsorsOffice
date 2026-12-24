@@ -10,51 +10,6 @@ use crate::PackedCellCoordinate;
 use std::fmt::Write;
 use std::ops::Range;
 
-/// Maximum length in characters accepted for an unquoted or quoted sheet prefix body.
-const MAX_COL_LETTERS: usize = 3;
-
-#[inline]
-const fn col_to_zero_based(letters: &[u8]) -> Option<u32> {
-    if letters.is_empty() || letters.len() > MAX_COL_LETTERS {
-        return None;
-    }
-    let mut acc: u32 = 0;
-    let mut i = 0;
-    while i < letters.len() {
-        let ch = letters[i];
-        let upper = if ch >= b'a' && ch <= b'z' {
-            ch - 32
-        } else if ch >= b'A' && ch <= b'Z' {
-            ch
-        } else {
-            return None;
-        };
-        acc = acc * 26 + ((upper - b'A') as u32 + 1);
-        i += 1;
-    }
-    if acc == 0 || acc > PackedCellCoordinate::MAX_COLS {
-        None
-    } else {
-        Some(acc - 1)
-    }
-}
-
-#[inline]
-fn write_col_letters(out: &mut String, zero_col: u32) {
-    let mut n = zero_col + 1;
-    let mut buf = [0u8; 4];
-    let mut pos = buf.len();
-    while n > 0 {
-        n -= 1;
-        pos -= 1;
-        buf[pos] = b'A' + (n % 26) as u8;
-        n /= 26;
-    }
-    if let Ok(s) = std::str::from_utf8(&buf[pos..]) {
-        out.push_str(s);
-    }
-}
-
 #[inline]
 const fn is_ident_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
@@ -104,7 +59,7 @@ impl Endpoint {
             if fixed {
                 out.push('$');
             }
-            write_col_letters(out, c);
+            PackedCellCoordinate::write_col_label(out, c);
         }
         if let Some((r, fixed)) = self.row {
             if fixed {
@@ -127,7 +82,10 @@ fn parse_endpoint(bytes: &[u8], start: usize) -> Option<Endpoint> {
     }
 
     let (col, row_fixed) = if cur > alpha_start {
-        let col = (col_to_zero_based(&bytes[alpha_start..cur])?, leading_dollar);
+        let col = PackedCellCoordinate::column_number(&bytes[alpha_start..cur])
+            .filter(|&n| n <= PackedCellCoordinate::MAX_COLS)?
+            - 1;
+        let col = (col, leading_dollar);
         let row_fixed = bytes.get(cur) == Some(&b'$');
         if row_fixed {
             cur += 1;
@@ -288,11 +246,12 @@ fn parse_ref_unit(text: &str, start: usize, head_sheet: Option<&str>) -> Option<
         let mut at = first.end + 1;
         let mut tail_prefix = at..at;
         if let (Some(head), Some(pfx)) = (head_sheet, parse_sheet_prefix(text, at)) {
-            let same_head = (pfx.end.is_none() && pfx.start.eq_ignore_ascii_case(head))
+            let same_head = (pfx.end.is_none()
+                && crate::WorkbookEngine::is_same_sheet_identity(&pfx.start, head))
                 || pfx
                     .quoted_whole
                     .as_deref()
-                    .is_some_and(|w| w.eq_ignore_ascii_case(head));
+                    .is_some_and(|w| crate::WorkbookEngine::is_same_sheet_identity(w, head));
             if same_head {
                 tail_prefix = at..at + pfx.len;
                 at += pfx.len;
@@ -557,13 +516,8 @@ pub fn rewrite_formula_refs(
     edit: &AxisEdit,
     collapse: bool,
 ) -> Option<String> {
-    let sheet_matches = |name: &str| {
-        if name.is_ascii() && target_sheet.is_ascii() {
-            name.eq_ignore_ascii_case(target_sheet)
-        } else {
-            name.to_lowercase() == target_sheet.to_lowercase()
-        }
-    };
+    let sheet_matches =
+        |name: &str| crate::WorkbookEngine::is_same_sheet_identity(name, target_sheet);
     scan_refs(text, |site| {
         let mut unit = site.unit.clone()?;
         let points_to_target = if let Some(whole) = site.quoted_whole.as_deref() {

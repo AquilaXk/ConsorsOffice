@@ -6,9 +6,7 @@
 
 use crate::criteria::CompiledCriteria;
 use crate::range_refs::StreamingRangeSpec;
-use crate::{
-    EvalContext, EvaluatedCellValue, Expr, FormulaError, PackedCellCoordinate, SheetEngine,
-};
+use crate::{EvalContext, EvaluatedCellValue, Expr, FormulaError, SheetEngine};
 
 type CellResult = Result<EvaluatedCellValue, FormulaError>;
 
@@ -372,6 +370,4 @@ impl SheetEngine {
         }
         acc.finish()
     }
-
-    fn _ensure_coord_link(_p: PackedCellCoordinate) {}
 }

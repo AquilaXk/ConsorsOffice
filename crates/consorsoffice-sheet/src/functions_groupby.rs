@@ -405,12 +405,12 @@ impl SheetEngine {
         let mut row_tree = Tree::build(kr, rows, req.table, |l, i| {
             req.row_fields
                 .as_ref()
-                .map_or(V::Empty, |g| g.get(req.kept[i], l).clone())
+                .map_or(&crate::EMPTY_VALUE, |g| g.get(req.kept[i], l))
         });
         let mut col_tree = Tree::build(kc, rows, false, |l, i| {
             req.col_fields
                 .as_ref()
-                .map_or(V::Empty, |g| g.get(req.kept[i], l).clone())
+                .map_or(&crate::EMPTY_VALUE, |g| g.get(req.kept[i], l))
         });
         let all_rows: Vec<u32> = (0..rows as u32).collect();
         // the column of every row, made once per value column for a function that compares with it

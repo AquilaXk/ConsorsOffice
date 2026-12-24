@@ -122,7 +122,7 @@ impl WorkbookEngine {
     ) -> Option<crate::NameIssue> {
         let same = |def: &DefinedName, (name, scope): (&str, Option<&str>)| {
             consorsoffice_formats::fold_name(&def.name) == consorsoffice_formats::fold_name(name)
-                && def.scope.as_deref().map(str::to_lowercase) == scope.map(str::to_lowercase)
+                && crate::names::scope_eq(def.scope.as_deref(), scope)
         };
         let mut defs: Vec<DefinedName> = self
             .names()

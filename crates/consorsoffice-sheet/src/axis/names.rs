@@ -42,7 +42,7 @@ pub fn follow_sheet_change_names(
     defs: &[DefinedName],
     change: SheetChange<'_>,
 ) -> Option<Vec<DefinedName>> {
-    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b) || a.to_lowercase() == b.to_lowercase();
+    let same = crate::WorkbookEngine::is_same_sheet_identity;
     let mut changed = false;
     let mut out = Vec::with_capacity(defs.len());
     for def in defs {

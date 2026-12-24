@@ -234,7 +234,7 @@ impl WorkbookEngine {
             rename => rename,
         };
         for (si, engine) in self.sheets().iter().enumerate() {
-            let deleted = matches!(change, SheetChange::Delete { name, .. } if engine.name.eq_ignore_ascii_case(name));
+            let deleted = matches!(change, SheetChange::Delete { name, .. } if crate::WorkbookEngine::is_same_sheet_identity(&engine.name, name));
             if deleted {
                 continue;
             }

@@ -179,7 +179,7 @@ impl Entry {
     /// The parts of the table a formula can see.
     fn same_shape(&self, other: &Entry) -> bool {
         let (a, b) = (&self.table, &other.table);
-        self.sheet.eq_ignore_ascii_case(&other.sheet)
+        WorkbookEngine::is_same_sheet_identity(&self.sheet, &other.sheet)
             && a.range == b.range
             && a.header == b.header
             && a.totals == b.totals
@@ -237,7 +237,7 @@ impl TableIndex {
     pub fn tables_of(&self, sheet: &str) -> Vec<SheetTable> {
         self.entries
             .iter()
-            .filter(|e| e.sheet.eq_ignore_ascii_case(sheet))
+            .filter(|e| WorkbookEngine::is_same_sheet_identity(&e.sheet, sheet))
             .map(|e| e.table.clone())
             .collect()
     }
@@ -258,14 +258,14 @@ impl TableIndex {
         let mut all: Vec<(String, SheetTable)> = self
             .entries
             .iter()
-            .filter(|e| !e.sheet.eq_ignore_ascii_case(sheet))
+            .filter(|e| !WorkbookEngine::is_same_sheet_identity(&e.sheet, sheet))
             .map(|e| (e.sheet.clone(), e.table.clone()))
             .collect();
         all.extend(tables.into_iter().map(|t| (sheet.to_string(), t)));
         let position = |name: &str| {
             sheet_order
                 .iter()
-                .position(|s| s.eq_ignore_ascii_case(name))
+                .position(|s| WorkbookEngine::is_same_sheet_identity(s, name))
                 .unwrap_or(usize::MAX)
         };
         all.sort_by_key(|(name, _)| position(name));
@@ -315,7 +315,7 @@ impl TableIndex {
         let (row, col) = (coord.row(), coord.col());
         self.entries.iter().find(|e| {
             let r = e.table.range;
-            e.sheet.eq_ignore_ascii_case(sheet)
+            WorkbookEngine::is_same_sheet_identity(&e.sheet, sheet)
                 && (r.row0..=r.row1).contains(&row)
                 && (r.col0..=r.col1).contains(&col)
         })
@@ -342,7 +342,7 @@ impl TableIndex {
             // when the spreadsheet program deletes the table a formula names.
             return Expr::ErrorLiteral(FormulaError::Ref);
         };
-        let same_sheet = entry.sheet.eq_ignore_ascii_case(ctx.sheet);
+        let same_sheet = WorkbookEngine::is_same_sheet_identity(&entry.sheet, ctx.sheet);
         let row = ctx
             .coord
             .filter(|_| same_sheet)

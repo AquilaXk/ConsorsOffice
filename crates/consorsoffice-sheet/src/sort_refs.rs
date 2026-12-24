@@ -193,7 +193,7 @@ pub(crate) fn adjust_formula_row_refs(raw: &str, own_sheet: &str, rows: SortedRo
             in_single_quotes = !in_single_quotes;
             if !in_single_quotes && bytes.get(i + 1) == Some(&b'!') {
                 let unescaped = raw[quote_start..i].replace("''", "'");
-                foreign = !unescaped.eq_ignore_ascii_case(own_sheet);
+                foreign = !crate::WorkbookEngine::is_same_sheet_identity(&unescaped, own_sheet);
                 out.push_str("'!");
                 i += 2;
                 continue;
@@ -217,7 +217,10 @@ pub(crate) fn adjust_formula_row_refs(raw: &str, own_sheet: &str, rows: SortedRo
                 prev_char.is_some_and(|ch| ch.is_alphanumeric() || ch == '_' || ch == '.');
             if !prev_is_ident {
                 if let Some(prefix) = sheet_prefix_len(bytes, i) {
-                    foreign = !raw[i..i + prefix - 1].eq_ignore_ascii_case(own_sheet);
+                    foreign = !crate::WorkbookEngine::is_same_sheet_identity(
+                        &raw[i..i + prefix - 1],
+                        own_sheet,
+                    );
                     out.push_str(&raw[i..i + prefix]);
                     i += prefix;
                     continue;

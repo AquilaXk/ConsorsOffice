@@ -52,10 +52,7 @@ impl SpanResult {
 
 #[inline]
 fn sheet_eq(a: &str, b: &str) -> bool {
-    if a.is_ascii() && b.is_ascii() {
-        return a.eq_ignore_ascii_case(b);
-    }
-    a.to_lowercase() == b.to_lowercase()
+    a == b || crate::WorkbookEngine::is_same_sheet_identity(a, b)
 }
 
 #[inline]

@@ -1,7 +1,7 @@
 //! Dynamic-array sorting, multi-key sorting, deduplication, and predicate filtering per ECMA-376:
 //! `SORT`, `SORTBY`, `UNIQUE`, and `FILTER`.
 //!
-//! `UNIQUE` hashes borrowed cell keys via zero-allocation `FNV-1a` (`LineKeyRef`) over scalar slices.
+//! `UNIQUE` hashes borrowed row/column views via zero-allocation `FNV-1a` (`LineView`) over scalar slices.
 
 use crate::array::{Env, Grid, Val};
 use crate::array_eval::{single, ValResult};
@@ -56,15 +56,62 @@ pub(crate) fn sort_key_cmp(a: &V, b: &V, ascending: bool) -> Ordering {
     }
 }
 
-/// Hashable scalar equality key matching spreadsheet exact-value comparison (`-0.0 == 0.0`,
-/// ASCII-case-insensitive text).
-#[derive(Hash, PartialEq, Eq)]
-pub(crate) enum CellKey {
+/// Borrowed scalar equality key matching spreadsheet exact-value comparison (`-0.0 == 0.0`,
+/// ASCII-case-insensitive text), so group lookups do not allocate folded strings.
+#[derive(Clone, Copy)]
+pub(crate) enum CellKeyRef<'a> {
     Number(u64),
     Boolean(bool),
-    Text(String),
+    Text(&'a str),
     Error(&'static str),
     Empty,
+}
+
+impl PartialEq for CellKeyRef<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Number(a), Self::Number(b)) => a == b,
+            (Self::Boolean(a), Self::Boolean(b)) => a == b,
+            (Self::Text(a), Self::Text(b)) => {
+                a.len() == b.len()
+                    && a.bytes()
+                        .zip(b.bytes())
+                        .all(|(x, y)| x.eq_ignore_ascii_case(&y))
+            }
+            (Self::Error(a), Self::Error(b)) => a == b,
+            (Self::Empty, Self::Empty) => true,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for CellKeyRef<'_> {}
+
+impl std::hash::Hash for CellKeyRef<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Self::Number(v) => {
+                0u8.hash(state);
+                v.hash(state);
+            }
+            Self::Boolean(b) => {
+                1u8.hash(state);
+                b.hash(state);
+            }
+            Self::Text(s) => {
+                2u8.hash(state);
+                s.len().hash(state);
+                for b in s.bytes() {
+                    b.to_ascii_lowercase().hash(state);
+                }
+            }
+            Self::Error(e) => {
+                3u8.hash(state);
+                e.hash(state);
+            }
+            Self::Empty => 4u8.hash(state),
+        }
+    }
 }
 
 #[inline]
@@ -76,13 +123,15 @@ fn canonical_num_bits(x: f64) -> u64 {
     }
 }
 
-pub(crate) fn cell_key(v: &V) -> CellKey {
-    match v {
-        V::Number(x) => CellKey::Number(canonical_num_bits(*x)),
-        V::Boolean(b) => CellKey::Boolean(*b),
-        V::Text(s) => CellKey::Text(s.to_ascii_lowercase()),
-        V::Error(e) => CellKey::Error(e.code()),
-        V::Empty => CellKey::Empty,
+impl<'a> CellKeyRef<'a> {
+    pub(crate) fn from_value(v: &'a V) -> Self {
+        match v {
+            V::Number(x) => Self::Number(canonical_num_bits(*x)),
+            V::Boolean(b) => Self::Boolean(*b),
+            V::Text(s) => Self::Text(s),
+            V::Error(e) => Self::Error(e.code()),
+            V::Empty => Self::Empty,
+        }
     }
 }
 
@@ -497,6 +546,21 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn borrowed_cell_keys_hash_and_compare_like_folded_keys() {
+        let apple = V::Text("Apple".to_string());
+        let neg_zero = V::Number(-0.0);
+        let mut map = std::collections::HashMap::new();
+        map.insert(CellKeyRef::from_value(&apple), 1);
+        map.insert(CellKeyRef::from_value(&neg_zero), 2);
+        let upper_apple = V::Text("aPPLE".to_string());
+        let zero = V::Number(0.0);
+        let umlaut = V::Text("äpple".to_string());
+        assert_eq!(map.get(&CellKeyRef::from_value(&upper_apple)), Some(&1));
+        assert_eq!(map.get(&CellKeyRef::from_value(&zero)), Some(&2));
+        assert_eq!(map.get(&CellKeyRef::from_value(&umlaut)), None);
     }
 
     #[test]

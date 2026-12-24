@@ -39,23 +39,6 @@ fn validate_hyperlink_url(raw: &str) -> Result<String, FormulaError> {
     Err(FormulaError::Value)
 }
 
-/// Formats a zero-based column index as uppercase A1 letters (`0 -> A`, `26 -> AA`).
-fn push_col_letters(out: &mut String, mut col_zero: u32) {
-    let mut buf = [0u8; 4];
-    let mut len = 0usize;
-    loop {
-        buf[len] = b'A' + ((col_zero % 26) as u8);
-        len += 1;
-        if col_zero < 26 {
-            break;
-        }
-        col_zero = col_zero / 26 - 1;
-    }
-    for &b in buf[..len].iter().rev() {
-        out.push(char::from(b));
-    }
-}
-
 /// Linear view over a 1-D vector or outer row/column edge of a 2-D range.
 struct LookupStrip<'a> {
     spec: &'a StreamingRangeSpec<'a>,
@@ -489,7 +472,7 @@ impl SheetEngine {
             if abs_col {
                 out.push('$');
             }
-            push_col_letters(&mut out, c_int - 1);
+            PackedCellCoordinate::write_col_label(&mut out, c_int - 1);
             if abs_row {
                 out.push('$');
             }

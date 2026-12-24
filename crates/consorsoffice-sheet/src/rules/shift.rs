@@ -22,22 +22,6 @@ fn split_reference(word: &str) -> Option<(bool, &str, bool, &str)> {
     Some((col_abs, letters, row_abs, digits))
 }
 
-fn column_number(letters: &str) -> i64 {
-    letters.bytes().fold(0i64, |n, b| {
-        n * 26 + i64::from(b.to_ascii_uppercase() - b'A' + 1)
-    })
-}
-
-fn push_column(out: &mut String, mut col: i64) {
-    let mut buf = Vec::new();
-    while col > 0 {
-        col -= 1;
-        buf.push(b'A' + (col % 26) as u8);
-        col /= 26;
-    }
-    out.extend(buf.iter().rev().map(|&b| b as char));
-}
-
 /// `formula` with every relative reference moved by `(dr, dc)` rows and columns; `None` when a
 /// reference would leave the sheet.
 pub(crate) fn shift_formula(formula: &str, dr: i64, dc: i64) -> Option<String> {
@@ -72,7 +56,9 @@ pub(crate) fn shift_formula(formula: &str, dr: i64, dc: i64) -> Option<String> {
             let is_call = tail.starts_with('(') || tail.starts_with('!');
             match split_reference(word).filter(|_| !is_call) {
                 Some((col_abs, letters, row_abs, digits)) => {
-                    let col = column_number(letters) + if col_abs { 0 } else { dc };
+                    let col = i64::from(crate::PackedCellCoordinate::column_number(
+                        letters.as_bytes(),
+                    )?) + if col_abs { 0 } else { dc };
                     let row = digits.parse::<i64>().ok()? + if row_abs { 0 } else { dr };
                     if !(1..=16_384).contains(&col) || !(1..=1_048_576).contains(&row) {
                         return None;
@@ -80,7 +66,7 @@ pub(crate) fn shift_formula(formula: &str, dr: i64, dc: i64) -> Option<String> {
                     if col_abs {
                         out.push('$');
                     }
-                    push_column(&mut out, col);
+                    crate::PackedCellCoordinate::write_col_label(&mut out, (col - 1) as u32);
                     if row_abs {
                         out.push('$');
                     }

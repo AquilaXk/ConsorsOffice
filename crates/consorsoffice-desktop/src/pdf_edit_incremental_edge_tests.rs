@@ -1,7 +1,7 @@
 //! Edge-case, boundary and security regression tests for incremental PDF save (PD-349).
 
 use crate::pdf_edit_build::build;
-use crate::pdf_edit_fixtures::deadline;
+use crate::pdf_edit_fixtures::{deadline, hand_written_with_xref};
 use crate::pdf_edit_incremental::try_incremental_build;
 use crate::pdf_edit_incremental::IncrementalOutcome;
 use crate::pdf_edit_incremental_xref::{inspect_xref, XRefFormat, XRefInspectResult};
@@ -853,6 +853,42 @@ fn partial_field_locks_and_doc_mdp_p2_warn_only_when_violated() {
         "DocMDP P=2 adding new form field must emit lock warning: {:?}",
         p2_add_new.warnings
     );
+}
+
+#[test]
+fn existing_annot_count_includes_non_dictionary_entries() {
+    let file = hand_written_with_xref(
+        &[
+            (1, "<< /Type /Catalog /Pages 2 0 R >>".to_string()),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string()),
+            (
+                3,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [0 4 0 R] >>"
+                    .to_string(),
+            ),
+            (
+                4,
+                "<< /Type /Annot /Subtype /Highlight /Rect [10 10 50 50] >>".to_string(),
+            ),
+        ],
+        "",
+    );
+    let pdf = open_pdf(&Arc::new(file)).unwrap();
+    let mut total = 0usize;
+    let seen = super::collect_existing_annots(&pdf, &pdf.pages()[0], &mut total).unwrap();
+    assert_eq!(
+        total, 2,
+        "the malformed first entry still counts toward the limits"
+    );
+    assert_eq!(
+        seen.len(),
+        1,
+        "valid annotations after it are still inspected"
+    );
+
+    let mut at_limit = crate::pdf_edit_budget::MAX_TOTAL_ANNOTS;
+    let err = super::collect_existing_annots(&pdf, &pdf.pages()[0], &mut at_limit).unwrap_err();
+    assert_eq!(err, crate::pdf_edit_preserve::too_many_annots());
 }
 
 #[test]

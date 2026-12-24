@@ -242,6 +242,21 @@ fn an_annotation_without_a_usable_rectangle_is_counted_as_not_kept() {
     );
 }
 
+#[test]
+fn empty_ink_strokes_are_not_carried() {
+    let more = vec![
+        "<< /Type /Annot /Subtype /Ink /Rect [10 10 50 50] /InkList [] >>".to_string(),
+        "<< /Type /Annot /Subtype /Ink /Rect [10 10 50 50] /InkList [[]] >>".to_string(),
+        "<< /Type /Annot /Subtype /Ink /Rect [10 10 50 50] /InkList [[10 10 50 50]] >>".to_string(),
+    ];
+    let built = rebuilt(annotated("5 0 R 6 0 R 7 0 R", more));
+    assert_eq!(page_annots(&read(&built.bytes)).len(), 1);
+    assert_eq!(
+        built.warnings,
+        ["지원하지 않는 주석 2개는 저장하지 못했습니다 (Ink 2)."]
+    );
+}
+
 fn ink_with(points: usize, nested: usize) -> String {
     let stroke = format!("[{}]", "1 ".repeat(points));
     let list = format!("{}{stroke}{}", "[".repeat(nested), "]".repeat(nested));

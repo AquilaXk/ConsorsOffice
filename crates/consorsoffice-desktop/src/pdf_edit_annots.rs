@@ -16,7 +16,7 @@ use crate::pdf_edit_annots_safe::{
 use crate::pdf_edit_budget::{
     MAX_ATTACHMENTS, MAX_PAGE_ANNOTS, MAX_VALUE_INLINED_BYTES, MAX_VALUE_NODES,
 };
-use crate::pdf_edit_preserve::too_many_page_annots;
+use crate::pdf_edit_preserve::{resolve_annot_dict, too_many_page_annots};
 use crate::pdf_edit_value::{spend_bytes, spend_node, Budget, Value};
 use hayro_syntax::object::{Array, Dict, Name};
 use hayro_syntax::page::Page;
@@ -109,10 +109,13 @@ pub fn scan_page(
     )]
     let (dx, dy) = (-(crop.x0 as f32), -(crop.y0 as f32));
     let mut carried = Vec::new();
-    for (idx, annot) in annots.iter::<Dict<'_>>().enumerate() {
+    for (idx, raw_annot) in annots.raw_iter().enumerate() {
         if idx >= MAX_PAGE_ANNOTS {
             return Err(too_many_page_annots());
         }
+        let Some(annot) = resolve_annot_dict(pdf, raw_annot) else {
+            continue;
+        };
         let Some(subtype) = annot.get::<Name<'_>>(b"Subtype") else {
             continue;
         };
@@ -396,6 +399,9 @@ fn transform_points(value: &mut Value, cm: &Matrix) -> bool {
     let Value::Array(items) = value else {
         return false;
     };
+    if items.is_empty() {
+        return false;
+    }
     if items.iter().all(|item| item.as_f32().is_some()) {
         return transform_point_pairs(items, cm);
     }
@@ -482,6 +488,12 @@ mod tests {
         );
         let mut mixed = Value::Array(vec![Value::Int(1), Value::Name(b"x".to_vec())]);
         assert!(!transform_points(&mut mixed, &cm));
+        assert!(
+            !transform_points(&mut Value::Array(Vec::new()), &cm),
+            "no points"
+        );
+        let mut empty_stroke = Value::Array(vec![Value::Array(Vec::new())]);
+        assert!(!transform_points(&mut empty_stroke, &cm), "empty stroke");
     }
 
     #[test]

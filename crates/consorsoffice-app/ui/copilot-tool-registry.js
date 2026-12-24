@@ -8,6 +8,9 @@
   const MAX_VALUE_NODES = 4096;
   const MAX_OPERATIONS = 64;
   const MAX_BOARD_COORD = 100000;
+  const MAX_PDF_MARKUP_CHARS = 200;
+  const MAX_PDF_OVERLAY_CHARS = 100;
+  const PDF_CONTROL_CHAR = /[\u0000-\u001F\u007F-\u009F]/;
   const compareNames = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
 
@@ -744,15 +747,33 @@
         issues.push(`연산 #${index + 1}(doc.replace_paragraphs): startIndex(${op.startIndex})가 endIndex(${op.endIndex})보다 큽니다.`);
       }
     } else if (kind === "pdf.markup") {
-      if (typeof op.text !== "string") issues.push(`연산 #${index + 1}(pdf.markup): text가 문자열이어야 합니다.`);
-      if (op.style !== undefined && op.style !== null && op.style !== "" && !["highlight", "underline"].includes(op.style)) {
-        issues.push(`연산 #${index + 1}(pdf.markup): 지원하지 않는 주석 종류입니다.`);
+      if (typeof op.text !== "string") {
+        issues.push(`연산 #${index + 1}(pdf.markup): text가 문자열이어야 합니다.`);
+      } else {
+        const text = op.text.trim();
+        if (Array.from(text).length > MAX_PDF_MARKUP_CHARS || PDF_CONTROL_CHAR.test(text)) {
+          issues.push(`연산 #${index + 1}(pdf.markup): 문구는 줄바꿈 없이 200자 이내여야 합니다.`);
+        }
       }
-      if (op.color !== undefined && op.color !== null && op.color !== "" && !/^#[0-9A-Fa-f]{6}$/.test(String(op.color))) {
-        issues.push(`연산 #${index + 1}(pdf.markup): 색상은 #RRGGBB 형식이어야 합니다.`);
+      if (op.style !== undefined && op.style !== null && op.style !== "") {
+        if (typeof op.style !== "string" || !["highlight", "underline"].includes(op.style.trim())) {
+          issues.push(`연산 #${index + 1}(pdf.markup): 지원하지 않는 주석 종류입니다.`);
+        }
+      }
+      if (op.color !== undefined && op.color !== null && op.color !== "") {
+        if (typeof op.color !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(op.color.trim())) {
+          issues.push(`연산 #${index + 1}(pdf.markup): 색상은 #RRGGBB 형식이어야 합니다.`);
+        }
       }
     } else if (kind === "pdf.stamp" || kind === "pdf.watermark") {
-      if (typeof op.text !== "string") issues.push(`연산 #${index + 1}(${kind}): text가 문자열이어야 합니다.`);
+      if (typeof op.text !== "string") {
+        issues.push(`연산 #${index + 1}(${kind}): text가 문자열이어야 합니다.`);
+      } else {
+        const text = op.text.trim();
+        if (Array.from(text).length > MAX_PDF_OVERLAY_CHARS || PDF_CONTROL_CHAR.test(text)) {
+          issues.push(`연산 #${index + 1}(${kind}): 문구는 줄바꿈 없이 100자 이내여야 합니다.`);
+        }
+      }
     } else if (kind === "pdf.rotate") {
       if (!Number.isInteger(op.degrees) || op.degrees === 0 || op.degrees % 90 !== 0 || Math.abs(op.degrees) > 360) {
         issues.push(`연산 #${index + 1}(pdf.rotate): 회전 각도는 0이 아닌 90의 배수여야 합니다.`);

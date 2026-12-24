@@ -435,10 +435,61 @@
       ["pdf-watermark-layer", "textContent", "watermarkLayer"],
       ["pdf-form-applicant", "value", "applicant"],
       ["pdf-form-dept", "value", "dept"],
-      ["pdf-highlight-input", "value", "highlightInput"],
-      ["pdf-highlight-kind", "value", "highlightKind"],
-      ["pdf-highlight-color", "value", "highlightColor"],
     ];
+
+    const PDF_HIGHLIGHT_KINDS = new Set(["highlight", "underline"]);
+    const PDF_HIGHLIGHT_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+    const PDF_HIGHLIGHT_CONTROL = /[\u0000-\u001F\u007F-\u009F]/;
+    const PDF_HIGHLIGHT_MAX_CHARS = 200;
+    const PDF_HIGHLIGHT_TEXT_ERROR = "형광펜·밑줄 주석 문구는 줄바꿈 없이 200자 이내여야 합니다.";
+    const PDF_HIGHLIGHT_STYLE_ERROR = "지원하지 않는 주석 종류 또는 색상입니다.";
+
+    function normalizePdfHighlight(highlight) {
+      if (!highlight || typeof highlight !== "object" || Array.isArray(highlight)) {
+        throw new Error(PDF_HIGHLIGHT_STYLE_ERROR);
+      }
+      if (typeof highlight.text !== "string") throw new Error(PDF_HIGHLIGHT_TEXT_ERROR);
+      const text = highlight.text.trim();
+      if (Array.from(text).length > PDF_HIGHLIGHT_MAX_CHARS || PDF_HIGHLIGHT_CONTROL.test(text)) {
+        throw new Error(PDF_HIGHLIGHT_TEXT_ERROR);
+      }
+      const rawKind = highlight.kind;
+      if (rawKind !== undefined && rawKind !== null && rawKind !== "" &&
+          (typeof rawKind !== "string" || !PDF_HIGHLIGHT_KINDS.has(rawKind))) {
+        throw new Error(PDF_HIGHLIGHT_STYLE_ERROR);
+      }
+      const rawColor = highlight.color;
+      if (rawColor !== undefined && rawColor !== null && rawColor !== "" &&
+          (typeof rawColor !== "string" || !PDF_HIGHLIGHT_HEX_COLOR.test(rawColor))) {
+        throw new Error(PDF_HIGHLIGHT_STYLE_ERROR);
+      }
+      return {
+        text,
+        kind: rawKind === "underline" ? "underline" : "highlight",
+        color: rawColor || "#FFFF00",
+      };
+    }
+
+    function restorePdfHighlightFields(pdfStudio) {
+      const set = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) el.value = value;
+      };
+      let clean;
+      try {
+        clean = normalizePdfHighlight({
+          text: typeof pdfStudio.highlightInput === "string" ? pdfStudio.highlightInput : "",
+          kind: pdfStudio.highlightKind,
+          color: pdfStudio.highlightColor,
+        });
+      } catch {
+        clean = { text: "", kind: "highlight", color: "#FFFF00" };
+      }
+      set("pdf-highlight-input", clean.text);
+      set("pdf-highlight-kind", clean.kind);
+      set("pdf-highlight-color", clean.color);
+      return clean.text;
+    }
 
     function restorePdfCardHeading(pdfStudio) {
       const cardHeading = document.querySelector("#pdf-page-card h3");
@@ -514,6 +565,7 @@
         const el = document.getElementById(id);
         if (el && pdfStudio[key] !== undefined) el[prop] = pdfStudio[key];
       }
+      const restoredHighlight = restorePdfHighlightFields(pdfStudio);
       const hasFormValues =
         String(pdfStudio.applicant || "").trim() !== "" ||
         String(pdfStudio.dept || "").trim() !== "" ||
@@ -523,7 +575,12 @@
       const card = document.getElementById("pdf-page-card");
       restorePdfCardBody(pdfStudio, card);
       if (card) {
-        syncPdfCardBadge(card, { cls: "pdf-highlight-badge", dataKey: "pdfHighlight" }, pdfStudio.highlightText);
+        const highlightBadge = restoredHighlight
+          ? (typeof pdfStudio.highlightText === "string" && pdfStudio.highlightText
+              ? pdfStudio.highlightText
+              : tools.describePdfHighlight(restoredHighlight, document.getElementById("pdf-highlight-kind")?.value))
+          : "";
+        syncPdfCardBadge(card, { cls: "pdf-highlight-badge", dataKey: "pdfHighlight" }, highlightBadge);
         syncPdfCardBadge(card, { cls: "pdf-splitmerge-badge", dataKey: "pdfSplitmerge" }, pdfStudio.splitMergeText);
       }
       const formStatus = document.getElementById("pdf-form-status");
@@ -567,19 +624,19 @@
 
     // Stores the confirmed phrase, kind and color (an empty phrase clears them) and shows the card badge.
     function applyPdfHighlight(highlight) {
-      const text = String(highlight?.text ?? "").trim();
+      const clean = normalizePdfHighlight(highlight);
       const set = (id, value) => {
         const el = document.getElementById(id);
         if (el) el.value = value;
       };
-      set("pdf-highlight-input", text);
-      if (text) {
-        set("pdf-highlight-kind", highlight.kind === "underline" ? "underline" : "highlight");
-        set("pdf-highlight-color", highlight.color || "#FFFF00");
+      set("pdf-highlight-input", clean.text);
+      if (clean.text) {
+        set("pdf-highlight-kind", clean.kind);
+        set("pdf-highlight-color", clean.color);
       }
       const card = document.getElementById("pdf-page-card");
       const kind = document.getElementById("pdf-highlight-kind")?.value;
-      if (card) syncPdfCardBadge(card, { cls: "pdf-highlight-badge", dataKey: "pdfHighlight" }, text ? tools.describePdfHighlight(text, kind) : "");
+      if (card) syncPdfCardBadge(card, { cls: "pdf-highlight-badge", dataKey: "pdfHighlight" }, clean.text ? tools.describePdfHighlight(clean.text, kind) : "");
     }
 
     function applyPdfStudioFormState() {

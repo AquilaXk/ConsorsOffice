@@ -4,12 +4,16 @@
 use crate::pdf_edit_budget::Deadline;
 use crate::pdf_edit_engine::InProcessEngine;
 use crate::pdf_edit_fixtures::{hand_written_with_xref, picture_bytes, pictures_by_page, read};
-use crate::pdf_edit_preserve::decode_pdf_text;
+use crate::pdf_edit_preserve::{
+    decode_pdf_text, read_rgb_color, read_shifted_quads, read_shifted_rect,
+};
 use crate::pdf_edit_session::EditSession;
 use crate::pdf_edit_wire::WireFormField;
 use crate::pdf_first_page::first_page_png;
 use consorsoffice_formats::{PdfDocumentModel, PdfPageModel, PdfSerializer};
-use hayro_syntax::object::{Array, Dict, MaybeRef, Name, Number, ObjRef, ObjectIdentifier};
+use hayro_syntax::object::{
+    Array, Dict, FromBytes, MaybeRef, Name, Number, ObjRef, ObjectIdentifier,
+};
 use pdf_writer::types::{ActionType, AnnotationFlags, AnnotationType, CheckBoxState, FieldType};
 use pdf_writer::{Content, Finish, Name as WName, Pdf, Rect, Ref, Str, TextStr};
 use std::collections::HashMap;
@@ -836,6 +840,66 @@ fn cyclic_outlines_name_trees_and_field_parents_fail_closed() {
     assert!(valid.set_markup("제1조", None, Some("not-hex")).is_err());
     assert!(valid.set_form(Some(&"홍".repeat(201)), None).is_err());
     assert!(valid.set_form(None, Some("기획\0팀")).is_err());
+}
+
+#[test]
+fn malformed_rect_color_and_quad_arrays_fail_closed() {
+    let dict = |body: &'static [u8]| Dict::from_bytes(body).unwrap();
+    let rect = dict(b"<< /Rect [10 20 30 40] >>");
+    assert_eq!(
+        read_shifted_rect(&rect, 1.0, 2.0),
+        Some([11.0, 22.0, 31.0, 42.0])
+    );
+    assert_eq!(
+        read_shifted_rect(&dict(b"<< /Rect [10 20 30 40 50] >>"), 0.0, 0.0),
+        None,
+        "an extra item is not a rectangle"
+    );
+    assert_eq!(
+        read_shifted_rect(&dict(b"<< /Rect [10 20 /X 40] >>"), 0.0, 0.0),
+        None,
+        "a non-number item is not a rectangle"
+    );
+    assert_eq!(
+        read_shifted_rect(&dict(b"<< /Rect [100000000000000000000000000000000000000 20 100000000000000000000000000000000000000 40] >>"), f32::MAX, 0.0),
+        None,
+        "a shifted coordinate that leaves the finite range is refused"
+    );
+
+    assert_eq!(
+        read_rgb_color(&dict(b"<< /C [0.25 0.5 0.75] >>")),
+        Some([0.25, 0.5, 0.75])
+    );
+    assert_eq!(
+        read_rgb_color(&dict(b"<< /C [0.5] >>")),
+        Some([0.5, 0.5, 0.5])
+    );
+    assert_eq!(read_rgb_color(&dict(b"<< /C [1 0] >>")), None);
+    assert_eq!(read_rgb_color(&dict(b"<< /C [1 0 0 1] >>")), None);
+    assert_eq!(read_rgb_color(&dict(b"<< /C [1 0 /X] >>")), None);
+    assert_eq!(
+        read_rgb_color(&dict(
+            b"<< /C [1 0 10000000000000000000000000000000000000000] >>"
+        )),
+        None
+    );
+
+    let quads = |body: &'static [u8]| read_shifted_quads(&dict(body), 1.0, 2.0);
+    let valid = quads(b"<< /QuadPoints [10 20 30 20 10 10 30 10] >>");
+    assert_eq!(valid, [[11.0, 22.0, 31.0, 22.0, 11.0, 12.0, 31.0, 12.0]]);
+    assert!(quads(b"<< /QuadPoints [10 20 30 20 10 10 30 10 1] >>").is_empty());
+    assert!(quads(b"<< /QuadPoints [10 20 30 20 10 10 30 /X] >>").is_empty());
+    assert!(
+        read_shifted_quads(
+            &dict(
+                b"<< /QuadPoints [100000000000000000000000000000000000000 20 30 20 10 10 30 10] >>"
+            ),
+            f32::MAX,
+            0.0
+        )
+        .is_empty(),
+        "a shifted quad that leaves the finite range is refused"
+    );
 }
 
 #[test]

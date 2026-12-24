@@ -532,10 +532,13 @@ pub fn preserve_page_annots(
     )]
     let (dx, dy) = (-(crop.x0 as f32), -(crop.y0 as f32));
     let mut kept = Vec::new();
-    for (idx, annot) in annots.iter::<Dict<'_>>().enumerate() {
+    for (idx, raw_annot) in annots.raw_iter().enumerate() {
         if idx >= MAX_PAGE_ANNOTS {
             return Err(too_many_page_annots());
         }
+        let Some(annot) = resolve_annot_dict(pdf, raw_annot) else {
+            continue;
+        };
         let Some(subtype) = annot.get::<Name<'_>>(b"Subtype") else {
             continue;
         };
@@ -577,35 +580,69 @@ pub fn too_many_page_annots() -> String {
     format!("쪽 하나의 주석 수가 한도({MAX_PAGE_ANNOTS})를 초과합니다.")
 }
 
+/// Resolves one `/Annots` entry to its annotation dictionary; malformed non-dictionary entries and
+/// dangling references are skipped without stopping the walk over the rest of the array.
+pub(crate) fn resolve_annot_dict<'a>(
+    pdf: &'a ReadPdf,
+    raw: MaybeRef<Object<'a>>,
+) -> Option<Dict<'a>> {
+    match raw {
+        MaybeRef::NotRef(Object::Dict(dict)) => Some(dict),
+        MaybeRef::Ref(r) => pdf.xref().get::<Dict<'a>>(r.into()),
+        _ => None,
+    }
+}
+
+/// The four finite numbers of a rectangle array, with no extra items.
+fn exact_number_array<const N: usize>(arr: &Array<'_>) -> Option<[f32; N]> {
+    let mut raw = arr.raw_iter();
+    for _ in 0..N {
+        raw.next()?;
+    }
+    if raw.next().is_some() {
+        return None;
+    }
+    let mut vals = arr.iter::<Number>().map(|n| n.as_f32());
+    let mut out = [0.0f32; N];
+    for slot in &mut out {
+        *slot = vals.next()?;
+    }
+    if vals.next().is_some() || !out.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    Some(out)
+}
+
 pub fn read_shifted_rect(dict: &Dict<'_>, dx: f32, dy: f32) -> Option<[f32; 4]> {
     let arr = dict.get::<Array<'_>>(b"Rect")?;
-    let mut nums = arr.iter::<Number>();
-    let (a, b, c, d) = (
-        nums.next()?.as_f32() + dx,
-        nums.next()?.as_f32() + dy,
-        nums.next()?.as_f32() + dx,
-        nums.next()?.as_f32() + dy,
-    );
+    let [a, b, c, d] = exact_number_array::<4>(&arr)?;
+    let (a, b, c, d) = (a + dx, b + dy, c + dx, d + dy);
     if ![a, b, c, d].iter().all(|v| v.is_finite()) {
         return None;
     }
     Some([a.min(c), b.min(d), a.max(c), b.max(d)])
 }
 
-fn read_shifted_quads(dict: &Dict<'_>, dx: f32, dy: f32) -> Vec<OrientedQuad> {
+pub(crate) fn read_shifted_quads(dict: &Dict<'_>, dx: f32, dy: f32) -> Vec<OrientedQuad> {
     let Some(arr) = dict.get::<Array<'_>>(b"QuadPoints") else {
         return Vec::new();
     };
-    let vals: Vec<f32> = arr
-        .iter::<Number>()
-        .take(2_048 * 8)
-        .map(|n| n.as_f32())
-        .collect();
-    if vals.len() < 8 || (vals.len() & 7) != 0 || !vals.iter().all(|v| v.is_finite()) {
+    let mut raw = arr.raw_iter();
+    let mut count = 0usize;
+    while raw.next().is_some() {
+        count += 1;
+        if count > 2_048 * 8 {
+            return Vec::new();
+        }
+    }
+    if count < 8 || (count & 7) != 0 {
         return Vec::new();
     }
-    let count = vals.len() >> 3;
-    (0..count)
+    let vals: Vec<f32> = arr.iter::<Number>().map(|n| n.as_f32()).collect();
+    if vals.len() != count || !vals.iter().all(|v| v.is_finite()) {
+        return Vec::new();
+    }
+    let quads: Vec<OrientedQuad> = (0..vals.len() >> 3)
         .map(|i| {
             let c = &vals[i * 8..i * 8 + 8];
             [
@@ -619,19 +656,34 @@ fn read_shifted_quads(dict: &Dict<'_>, dx: f32, dy: f32) -> Vec<OrientedQuad> {
                 c[7] + dy,
             ]
         })
-        .collect()
+        .collect();
+    if !quads.iter().flatten().all(|v| v.is_finite()) {
+        return Vec::new();
+    }
+    quads
 }
 
 pub fn read_rgb_color(dict: &Dict<'_>) -> Option<[f32; 3]> {
     let arr = dict.get::<Array<'_>>(b"C")?;
-    let vals: Vec<f32> = arr
-        .iter::<Number>()
-        .take(4)
-        .map(|n| n.as_f32().clamp(0.0, 1.0))
-        .collect();
+    let mut raw = arr.raw_iter();
+    let mut count = 0usize;
+    while raw.next().is_some() {
+        count += 1;
+        if count > 3 {
+            return None;
+        }
+    }
+    if count != 1 && count != 3 {
+        return None;
+    }
+    let vals: Vec<f32> = arr.iter::<Number>().map(|n| n.as_f32()).collect();
+    if vals.len() != count || !vals.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    let clamp = |v: f32| v.clamp(0.0, 1.0);
     match vals.as_slice() {
-        [g] => Some([*g, *g, *g]),
-        [r, g, b] => Some([*r, *g, *b]),
+        [g] => Some([clamp(*g), clamp(*g), clamp(*g)]),
+        [r, g, b] => Some([clamp(*r), clamp(*g), clamp(*b)]),
         _ => None,
     }
 }

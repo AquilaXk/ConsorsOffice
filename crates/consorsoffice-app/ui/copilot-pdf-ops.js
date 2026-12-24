@@ -31,20 +31,28 @@
     }
 
     function metric(text, maxChars) {
-      const chars = Array.from(String(text ?? ""));
-      return chars.length > maxChars || CONTROL.test(String(text ?? ""));
+      const chars = Array.from(text);
+      return chars.length > maxChars || CONTROL.test(text);
     }
 
     function applyMarkup(text, style, color) {
-      const trimmed = String(text ?? "").trim();
-      const kind = style === "underline" ? "underline" : "highlight";
-      const paint = String(color ?? "").trim() || "#FFFF00";
+      if (typeof text !== "string") {
+        throw new Error("형광펜·밑줄 주석 문구는 줄바꿈 없이 200자 이내여야 합니다.");
+      }
+      const trimmed = text.trim();
       if (metric(trimmed, MAX_MARKUP_CHARS)) {
         throw new Error("형광펜·밑줄 주석 문구는 줄바꿈 없이 200자 이내여야 합니다.");
       }
-      if (style !== undefined && style !== null && style !== "" && !MARKUP_STYLES.has(style)) {
+      const rawStyle = style ?? "";
+      if (typeof rawStyle !== "string") throw new Error("지원하지 않는 주석 종류 또는 색상입니다.");
+      const styleName = rawStyle.trim();
+      if (styleName !== "" && !MARKUP_STYLES.has(styleName)) {
         throw new Error("지원하지 않는 주석 종류 또는 색상입니다.");
       }
+      const kind = styleName === "underline" ? "underline" : "highlight";
+      const rawColor = color ?? "";
+      if (typeof rawColor !== "string") throw new Error("지원하지 않는 주석 종류 또는 색상입니다.");
+      const paint = rawColor.trim() || "#FFFF00";
       if (!HEX_COLOR.test(paint)) throw new Error("지원하지 않는 주석 종류 또는 색상입니다.");
       const panels = getWorkspacePanels?.();
       if (typeof panels?.applyPdfHighlight !== "function") throw new Error("PDF 강조 표시를 적용할 수 없습니다.");
@@ -55,7 +63,8 @@
     }
 
     function applyOverlayField(kind, text) {
-      const trimmed = String(text ?? "").trim();
+      if (typeof text !== "string") throw new Error("스탬프와 워터마크 문구는 줄바꿈 없이 100자 이내여야 합니다.");
+      const trimmed = text.trim();
       if (metric(trimmed, MAX_OVERLAY_CHARS)) throw new Error("스탬프와 워터마크 문구는 줄바꿈 없이 100자 이내여야 합니다.");
       if (kind === "pdf.stamp") {
         const badge = el("pdf-stamp-badge");
@@ -75,8 +84,8 @@
     }
 
     function applyRotation(degrees) {
-      const delta = Number(degrees);
-      if (!Number.isInteger(delta) || delta === 0 || delta % 90 !== 0 || delta < -360 || delta > 360) {
+      const delta = degrees;
+      if (typeof delta !== "number" || !Number.isInteger(delta) || delta === 0 || delta % 90 !== 0 || delta < -360 || delta > 360) {
         throw new Error("PDF 회전 각도는 90의 배수여야 합니다.");
       }
       const next = normalizeDegrees(currentRotation() + delta);
@@ -115,10 +124,12 @@
 
     function entries(op, entriesList, change) {
       const kind = String(op?.op || op?.type || op?.kind || "").trim();
+      const textValue = (value) => (typeof value === "string" ? value.trim() : "");
       if (kind === "pdf.markup") {
         const before = valueOf("pdf-highlight-input");
-        const after = String(op?.text ?? "").trim();
-        const style = String(op?.style ?? valueOf("pdf-highlight-kind") ?? "highlight").trim() === "underline" ? "underline" : "highlight";
+        const after = textValue(op?.text);
+        const styleSource = op?.style === undefined || op?.style === null || op?.style === "" ? valueOf("pdf-highlight-kind") : op.style;
+        const style = (typeof styleSource === "string" && styleSource.trim() === "underline") ? "underline" : "highlight";
         const label = after
           ? (style === "underline" ? "밑줄 주석" : "형광펜 주석")
           : "형광펜·밑줄 주석 지움";
@@ -128,21 +139,22 @@
       }
       if (kind === "pdf.stamp") {
         const before = textOf("pdf-stamp-badge");
-        const after = String(op?.text ?? "").trim();
+        const after = textValue(op?.text);
         const label = after ? "결재 스탬프: " + after : "결재 스탬프 지움";
         entriesList.push(change(before && !after ? "replace" : (!before && after ? "insert" : "replace"), label, before, after, { module: "PDF", label }, { op }));
         return;
       }
       if (kind === "pdf.watermark") {
         const before = textOf("pdf-watermark-layer");
-        const after = String(op?.text ?? "").trim();
+        const after = textValue(op?.text);
         const label = after ? "워터마크: " + after : "워터마크 지움";
         entriesList.push(change(before && !after ? "replace" : (!before && after ? "insert" : "replace"), label, before, after, { module: "PDF", label }, { op }));
         return;
       }
       if (kind === "pdf.rotate") {
         const before = currentRotation();
-        const after = normalizeDegrees(before + (Number(op?.degrees) || 0));
+        const delta = typeof op?.degrees === "number" && Number.isInteger(op.degrees) ? op.degrees : 0;
+        const after = normalizeDegrees(before + delta);
         entriesList.push(change("replace", "페이지 회전", before + "°", after + "°", { module: "PDF", label: "페이지 회전" }, { op }));
       }
     }

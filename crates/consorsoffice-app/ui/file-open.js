@@ -187,12 +187,15 @@
       formFields,
       formVisible: hasForm,
       formStatus: hasForm ? (fieldCount > 0 ? "양식 필드 " + fieldCount + "개 감지됨" : "양식 필드 감지됨") : "",
+      highlightInput: "", highlightKind: "highlight", highlightColor: "#FFFF00", highlightText: "",
+      splitMergeText: "",
       cardHeadingNodes: [textSpec(title)],
       cardBodyParagraphsNodes: lines.filter((l) => l.trim()).map((l) => [textSpec(l)]),
       outlines: Array.isArray(res.pdfOutlines) ? res.pdfOutlines : [],
       pages: Array.isArray(res.pdfPages)
         ? res.pdfPages.map((p, idx) => ({ pageNumber: Number(p?.pageNumber) || idx + 1, text: String(p?.text || "") }))
         : [],
+      currentPage: 1,
     };
     next.pdfRotationDeg = 0;
   }

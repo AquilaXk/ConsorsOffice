@@ -39,7 +39,9 @@ use crate::pdf_edit_incremental_writer::IncWriter;
 use crate::pdf_edit_incremental_xref::{inspect_xref, XRefInspectResult};
 use crate::pdf_edit_inspect::{check_page_limits, open_pdf, open_scanned_within, Limits};
 use crate::pdf_edit_overlay::{upright_matrix, Overlay};
-use crate::pdf_edit_preserve::{markup_key, read_shifted_rect, MarkupKey, PageDestMap};
+use crate::pdf_edit_preserve::{
+    markup_key, read_shifted_rect, resolve_annot_dict, MarkupKey, PageDestMap,
+};
 use crate::pdf_edit_text_pos::add_page_phrase_markups_in_space;
 use crate::pdf_edit_value::Budget;
 use crate::pdf_edit_wire::{OverlayKind, OverlayMaker, PagePlan};
@@ -535,7 +537,7 @@ fn process_incremental_pages(
             wrote_visual_edit = true;
         }
 
-        let mut seen_markups = collect_existing_annots(src_page, total_annots)?;
+        let mut seen_markups = collect_existing_annots(pdf, src_page, total_annots)?;
         if let (Some(markup), Some(cache)) = (&overlay.markup, &interp_cache) {
             let mut chunk = Chunk::new();
             let mut next = writer.peek_next_ref()?;
@@ -872,6 +874,7 @@ fn collect_stream_array(arr: &Array<'_>, out: &mut Vec<ObjectIdentifier>) -> Res
 }
 
 fn collect_existing_annots(
+    pdf: &ReadPdf,
     src_page: &Page<'_>,
     total_annots: &mut usize,
 ) -> Result<HashSet<MarkupKey>, String> {
@@ -879,7 +882,7 @@ fn collect_existing_annots(
     let Some(annots) = src_page.raw().get::<Array<'_>>(b"Annots") else {
         return Ok(seen);
     };
-    for (idx, annot) in annots.iter::<Dict<'_>>().enumerate() {
+    for (idx, raw_annot) in annots.raw_iter().enumerate() {
         if idx >= MAX_PAGE_ANNOTS {
             return Err(crate::pdf_edit_preserve::too_many_page_annots());
         }
@@ -887,6 +890,9 @@ fn collect_existing_annots(
         if *total_annots > MAX_TOTAL_ANNOTS {
             return Err(crate::pdf_edit_preserve::too_many_annots());
         }
+        let Some(annot) = resolve_annot_dict(pdf, raw_annot) else {
+            continue;
+        };
         let Some(subtype) = annot.get::<Name<'_>>(b"Subtype") else {
             continue;
         };

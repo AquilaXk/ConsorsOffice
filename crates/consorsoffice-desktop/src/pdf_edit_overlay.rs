@@ -134,9 +134,6 @@ pub fn parse_markup(
     color: Option<&str>,
 ) -> Result<Option<WireMarkup>, String> {
     let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
     if trimmed.chars().count() > MAX_MARKUP_CHARS || trimmed.chars().any(char::is_control) {
         return Err(MSG_MARKUP_TEXT.to_string());
     }
@@ -149,6 +146,9 @@ pub fn parse_markup(
         None => [255, 255, 0],
         Some(hex) => parse_hex_rgb(hex).ok_or_else(|| MSG_MARKUP_STYLE.to_string())?,
     };
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
     Ok(Some(WireMarkup {
         text: trimmed.to_string(),
         underline,
@@ -157,7 +157,7 @@ pub fn parse_markup(
 }
 
 fn parse_hex_rgb(raw: &str) -> Option<[u8; 3]> {
-    let hex = raw.strip_prefix('#').unwrap_or(raw);
+    let hex = raw.strip_prefix('#')?;
     if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
@@ -380,6 +380,21 @@ mod tests {
         assert!(Overlay::new(Some(&"가".repeat(MAX_OVERLAY_CHARS + 1)), None).is_err());
         assert!(Overlay::new(Some("a\nb"), None).is_err());
         assert!(Overlay::new(None, Some("a\u{0}b")).is_err());
+    }
+
+    #[test]
+    fn markup_validation_checks_style_and_color_even_when_clearing() {
+        assert_eq!(
+            parse_markup("", Some("highlight"), Some("#FFFF00")).unwrap(),
+            None
+        );
+        assert_eq!(parse_markup("  ", None, None).unwrap(), None);
+        assert!(parse_markup("", Some("wavy"), None).is_err());
+        assert!(parse_markup("", None, Some("#GGGGGG")).is_err());
+        assert!(parse_markup("", None, Some("FFFF00")).is_err());
+        assert!(parse_markup("문구", None, Some("FFFF00")).is_err());
+        assert!(parse_markup("문구", Some("underline"), Some("#90CAF9")).is_ok());
+        assert!(parse_markup("문구\u{0}", None, None).is_err());
     }
 
     #[test]

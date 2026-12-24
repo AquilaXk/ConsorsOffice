@@ -587,5 +587,6 @@
   "test-vite-config-contract.mjs": 1,
   "test-paragraph-list-contract.mjs": 2,
   "test-page-number-contract.mjs": 1,
-  "test-settings-preferences-contract.mjs": 1
+  "test-settings-preferences-contract.mjs": 1,
+  "test-telemetry-privacy-contract.mjs": 1
 }

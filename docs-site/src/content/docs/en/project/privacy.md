@@ -11,8 +11,9 @@ ConsorsOffice is built to work offline. Everything from opening a document to sa
 
 Requests go to the AI model server you registered, and only when you use the copilot. No model is built into the app. If you do not use the copilot, this connection is never made.
 
-- Before anything goes to a remote server, personal data is replaced with placeholders locally, and restored when the answer comes back.
-- API keys are kept in memory only.
+- Before anything goes to a remote server, personal data in text is replaced with placeholders locally, and restored when the answer comes back. Text inside attached images is not masked.
+- `Resend original` sends that one turn without masking.
+- API keys stay in memory by default. Only when `Save API keys in the system keychain` is turned on in the model settings are they stored in the operating system keychain, and turning it off deletes the stored keys. They are never written to plain files or web storage.
 
 See [Copilot](/en/features/copilot/) for the details.
 

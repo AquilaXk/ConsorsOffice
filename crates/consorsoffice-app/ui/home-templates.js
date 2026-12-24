@@ -550,7 +550,7 @@
       if (opened?.ok !== true) return false;
       const bridge = targetEnv?.__CONSORSOFFICE_DESKTOP_BRIDGE__ || host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
       if (bridge?.isAvailable?.() && typeof bridge.windowCommand === "function") {
-        await bridge.windowCommand("abandonTrackedOpen", {}).catch(() => {});
+        await bridge.windowCommand("abandonTrackedOpen", { keepRecent: true }).catch(() => {});
       }
       return true;
     } catch {

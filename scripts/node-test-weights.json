@@ -113,6 +113,7 @@
   "test-hwp-toc-index-parity.mjs": 1,
   "test-hwp-wording-pd459.mjs": 1,
   "test-i18n-locale-contract.mjs": 1,
+  "test-import-export-contract.mjs": 1,
   "test-intake-rules.mjs": 1,
   "test-latest-guard.mjs": 1,
   "test-license-notice-contract.mjs": 1,

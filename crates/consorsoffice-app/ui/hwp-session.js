@@ -955,7 +955,9 @@
           feedback("PDF 가져오기 실패: 10 MiB를 초과하는 PDF는 가져올 수 없습니다");
           return;
         }
-        void file.arrayBuffer().then((buf) => importPdfFromBytes(file.name, new Uint8Array(buf)));
+        void file.arrayBuffer()
+          .then((buf) => importPdfFromBytes(file.name, new Uint8Array(buf)))
+          .catch((err) => feedback("PDF 가져오기 실패: " + describeError(err)));
       });
       input.click();
     }

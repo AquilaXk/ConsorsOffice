@@ -121,6 +121,14 @@ impl RecentList {
         self.entries.clear();
     }
 
+    /// Forgets the entry of `path` (a document the shell could not show); true when one was removed.
+    pub fn remove(&mut self, path: &Path) -> bool {
+        let key = path_key(path);
+        let before = self.entries.len();
+        self.entries.retain(|e| path_key(&e.path) != key);
+        self.entries.len() != before
+    }
+
     pub fn path_for(&self, id: &str) -> Option<PathBuf> {
         self.entries
             .iter()
@@ -328,6 +336,22 @@ mod tests {
         assert!(list.update(None, RecentList::clear).is_ok());
         assert!(list.entries.is_empty());
         let _ = fs::remove_dir_all(blocker.parent().unwrap());
+    }
+
+    #[test]
+    fn removing_a_failed_open_drops_only_its_own_entry() {
+        let mut list = RecentList::default();
+        list.add(PathBuf::from("C:/d/one.docx"));
+        list.add(PathBuf::from("C:/d/two.pdf"));
+        assert!(list.remove(Path::new("C:/d/one.docx")));
+        assert!(!list.remove(Path::new("C:/d/one.docx")));
+        assert_eq!(
+            list.entries
+                .iter()
+                .map(|e| e.path.as_path())
+                .collect::<Vec<_>>(),
+            vec![Path::new("C:/d/two.pdf")]
+        );
     }
 
     #[test]

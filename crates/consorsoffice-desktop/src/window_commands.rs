@@ -148,14 +148,41 @@ impl AppWindows {
     /// A save to a file of its own that finished first (the page may still have been asking about
     /// the open) is not the failed open's: that file and its claim stay.
     fn abandon_open(&self, label: &str) {
+        self.abandon_open_keeping_recent(label, false);
+    }
+
+    /// `keep_recent`: the file was shown after all (a template copy or text-only open), so its
+    /// recent entry stays; otherwise the reference the failed open added is removed as an orphan.
+    fn abandon_open_keeping_recent(&self, label: &str, keep_recent: bool) -> bool {
         locked(&self.pending).discard(label);
         let mut files = locked(&self.files);
         if files.is_saved_file(label) {
-            return;
+            return false;
         }
+        let shown = files
+            .get(label)
+            .filter(|tracked| tracked.from_open)
+            .map(|tracked| tracked.shown);
         files.untrack(label);
         drop(files);
         locked(&self.registry).release_path(label);
+        if keep_recent {
+            return false;
+        }
+        let Some(shown) = shown else {
+            return false;
+        };
+        let mut removed = false;
+        let result = locked(&self.recents).update(self.recents_dir.as_deref(), |recents| {
+            removed = recents.remove(&shown);
+        });
+        match result {
+            Ok(()) => removed,
+            Err(err) => {
+                eprintln!("recent: {err}");
+                false
+            }
+        }
     }
 
     fn remember(&self, app: &AppHandle, path: &Path) {
@@ -578,8 +605,16 @@ fn attach_handlers(app: &AppHandle, window: &WebviewWindow) {
             let state = app.state::<AppWindows>();
             state.persist_geometry();
             locked(&state.registry).remove(&label);
-            locked(&state.pending).discard(&label);
-            locked(&state.files).untrack(&label);
+            let untaken = locked(&state.pending).take(&label).is_some();
+            let removed = if untaken {
+                state.abandon_open_keeping_recent(&label, false)
+            } else {
+                locked(&state.files).untrack(&label);
+                false
+            };
+            if removed {
+                crate::recent::notify_changed(&app);
+            }
             crate::menu_state::forget(&app, &label);
             crate::app_quit::window_destroyed(&app, &label);
             if let Some(probe) = app.try_state::<SmokeProbe>() {
@@ -1023,10 +1058,21 @@ pub async fn take_pending_open(
 /// The page could not show the file this window was opened for (too large for its kind, damaged,
 /// a password asked for and not given): the shell forgets the file, so a save from the empty
 /// window asks where to write instead of replacing the original, and the file can be opened again.
-/// Takes no argument: what is forgotten is decided here, by the window.
+/// The file is named only by the window; `keep_recent` is set when the file was shown as a
+/// template copy or text-only open, whose recent entry stays.
 #[tauri::command]
-pub fn abandon_tracked_open(_caller: ShellCaller, app: AppHandle, window: WebviewWindow) {
-    app.state::<AppWindows>().abandon_open(window.label());
+pub fn abandon_tracked_open(
+    _caller: ShellCaller,
+    app: AppHandle,
+    window: WebviewWindow,
+    keep_recent: Option<bool>,
+) {
+    let removed = app
+        .state::<AppWindows>()
+        .abandon_open_keeping_recent(window.label(), keep_recent == Some(true));
+    if removed {
+        crate::recent::notify_changed(&app);
+    }
 }
 
 #[tauri::command]

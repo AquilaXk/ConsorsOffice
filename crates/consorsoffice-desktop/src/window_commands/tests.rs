@@ -409,6 +409,51 @@ fn an_abandoned_open_lets_go_of_the_file_and_its_bytes() {
 }
 
 #[test]
+fn an_abandoned_open_removes_its_orphan_recent_entry_but_a_shown_one_keeps_it() {
+    let dir = scratch_dir("abandon-recent");
+    let failed = dir.join("broken.docx");
+    let shown = dir.join("template.docx");
+    fs::write(&failed, b"x").unwrap();
+    fs::write(&shown, b"y").unwrap();
+    let state = AppWindows::new(Some(dir.clone()));
+    for (label, path) in [("doc-1-a", &failed), ("doc-2-b", &shown)] {
+        let canonical = canonical_for_test(path);
+        locked(&state.registry).register(label, WindowKind::Doc);
+        locked(&state.registry)
+            .claim_path(label, path_key(&canonical))
+            .unwrap();
+        locked(&state.files).track_opened(
+            label,
+            canonical.clone(),
+            canonical.clone(),
+            Fingerprint::of(&canonical).unwrap(),
+        );
+        locked(&state.recents).add(canonical);
+    }
+    state.abandon_open("doc-1-a");
+    assert_eq!(
+        locked(&state.recents)
+            .path_for(&crate::recent::recent_id(&canonical_for_test(&failed))),
+        None,
+        "a failed open leaves no orphan entry in the recent list"
+    );
+    assert_eq!(
+        locked(&state.recents)
+            .path_for(&crate::recent::recent_id(&canonical_for_test(&shown))),
+        Some(canonical_for_test(&shown)),
+        "the shown document keeps its entry"
+    );
+    assert!(!state.abandon_open_keeping_recent("doc-2-b", true));
+    assert_eq!(
+        locked(&state.recents)
+            .path_for(&crate::recent::recent_id(&canonical_for_test(&shown))),
+        Some(canonical_for_test(&shown)),
+        "a shown template copy or text-only open keeps its recent entry"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn app_state_shares_the_registry_and_queue_by_label() {
     let state = AppWindows::new(None);
     locked(&state.registry).register("doc-1-a", WindowKind::Doc);

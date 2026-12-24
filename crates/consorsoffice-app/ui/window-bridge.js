@@ -625,7 +625,9 @@
         // a template (`.dotx`/`.template`) opens as a new untitled copy: Save asks where to write, never overwrites.
         tracked = opened && outcome.textOnly !== true && outcome.isTemplate !== true;
       } finally {
-        if (!tracked && desktopAvailable()) await shell("abandonTrackedOpen", {}).catch(() => {});
+        if (!tracked && desktopAvailable()) {
+          await shell("abandonTrackedOpen", opened ? { keepRecent: true } : {}).catch(() => {});
+        }
       }
       if (opened) await afterShown?.();
     }

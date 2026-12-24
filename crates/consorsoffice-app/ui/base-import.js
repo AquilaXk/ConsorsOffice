@@ -456,7 +456,13 @@
       const file = ev?.target?.files?.[0];
       const status = byId("base-import-status");
       const applyBtn = byId("btn-base-import-apply");
+      const sheetSel = byId("base-import-sheet");
+      const sheetRow = byId("base-import-sheet-row");
+      const prev = byId("base-import-preview");
       decoded = null;
+      if (sheetSel) { sheetSel.replaceChildren(); sheetSel.hidden = true; host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sheetSel); }
+      if (sheetRow) sheetRow.hidden = true;
+      if (prev) prev.textContent = "";
       if (!file) { if (applyBtn) applyBtn.disabled = true; return; }
       selectedFileName = file.name || "";
       if ((file.size || 0) > MAX_IMPORT_BYTES) {
@@ -464,7 +470,14 @@
         if (applyBtn) applyBtn.disabled = true;
         return;
       }
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      let bytes;
+      try {
+        bytes = new Uint8Array(await file.arrayBuffer());
+      } catch (err) {
+        if (status) status.textContent = "파일을 읽지 못했습니다: " + (err?.message || String(err));
+        if (applyBtn) applyBtn.disabled = true;
+        return;
+      }
       const res = await decodeImportFile(selectedFileName, bytes, getInvoke());
       if (!res.ok) {
         if (status) status.textContent = res.error;
@@ -472,8 +485,6 @@
         return;
       }
       decoded = res;
-      const sheetSel = byId("base-import-sheet");
-      const sheetRow = byId("base-import-sheet-row");
       if (sheetSel && sheetRow) {
         sheetSel.replaceChildren();
         res.sheets.forEach((s, i) => {

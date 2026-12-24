@@ -49,7 +49,7 @@
     ],
   });
 
-  const KNOWN_EXT_RE = /\.(?:docx|dotx|doc|odt|rtf|pages|template|md|markdown|txt|xlsx|xls|ods|csv|tsv|pptx|ppsx|ppt|odp|pdf|eobase|eoboard|hwpx|hwp)$/i;
+  const KNOWN_EXT_RE = /\.(?:docx|dotx|doc|odt|rtf|pages|template|md|markdown|txt|xlsx|xls|ods|csv|tsv|pptx|ppsx|ppt|odp|pdf|eobase|eoboard|hwpx|hwtx|hwt|hwp)$/i;
   const WINDOWS_RESERVED_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 
   const TEMPLATE_EXTS = new Set(["dotx", "template"]);

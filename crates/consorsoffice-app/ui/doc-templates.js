@@ -157,7 +157,7 @@
     const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
     if (bridge?.isAvailable?.() && typeof bridge.windowCommand === "function") {
       try {
-        await bridge.windowCommand("abandonTrackedOpen", {});
+        await bridge.windowCommand("abandonTrackedOpen", { keepRecent: true });
       } catch {
         // Ignore bridge errors after document open.
       }

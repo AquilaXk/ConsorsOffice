@@ -247,7 +247,7 @@
     activateHwp: () => ribbonHistory.activatePane("HWP"),
     deliverSavedFile: (base64, name, ext, options) => workspacePanels.deliverSavedFile(base64, name, ext, options),
     canRewriteSavedFile: () => desktopBridge.isAvailable(),
-    abandonTrackedOpen: () => (desktopBridge.isAvailable() ? desktopBridge.windowCommand("abandonTrackedOpen", {}) : Promise.resolve()),
+    abandonTrackedOpen: () => (desktopBridge.isAvailable() ? desktopBridge.windowCommand("abandonTrackedOpen", { keepRecent: true }) : Promise.resolve()),
     resolveBaseName: () => workspacePanels.resolveSaveFileBase("HWP"),
     pdfExport: desktopBridge.isAvailable() ? desktopBridge.pdfExport : null,
     getDocumentId: () => windowBridge.launch.windowId,
@@ -648,8 +648,12 @@
               if (box) box.textContent = "변환 취소: 암호 없이 저장하지 않았습니다";
               return;
             }
-            const delivery = await workspacePanels.deliverSavedFile(res?.convertedBase64, convTitle, dst, { inPlace: false, exportOnly: true });
-            if (box && res) {
+            if (!res || res.status !== "OK" || !res.convertedBase64) {
+              throw new Error(res?.message || res?.error || "변환 결과가 비어 있습니다");
+            }
+            const delivery = await workspacePanels.deliverSavedFile(res.convertedBase64, convTitle, dst, { inPlace: false, exportOnly: true });
+            if (!delivery?.ok && !delivery?.cancelled) throw new Error(delivery?.error || "파일 다운로드를 시작하지 못했습니다");
+            if (box) {
               const srcTxt = `${res.sourceFormat.toUpperCase()} (${res.sourceBytes}B)`;
               const dstTxt = `${res.targetFormat.toUpperCase()} (${res.outputBytes}B)`;
               box.textContent = `[${res.status}] ${srcTxt} → ${dstTxt} · ${workspacePanels.describeConversionSpec(res)}${workspacePanels.describeDeliveryFailure(delivery, " · ")}`;

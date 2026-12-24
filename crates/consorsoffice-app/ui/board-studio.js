@@ -884,20 +884,30 @@
     async function exportPdf(title) {
       if (state.nodes.length === 0) { notify("PDF로 내보낼 보드 요소가 없습니다."); return null; }
       const invokeIpc = deps.invokeIpc || host.__CONSORSOFFICE_INVOKE_BACKEND__;
-      if (typeof invokeIpc !== "function") throw new Error("PDF 변환 백엔드를 사용할 수 없습니다.");
-      const payload = toSlideDeckPdfPayload(title), res = await invokeIpc("convert_document_format", JSON.stringify(payload));
-      const b64 = String(res?.convertedBase64 || "");
-      if (!b64) throw new Error("PDF 변환 결과가 비어 있습니다.");
-      const baseTitle = String(payload.title || "보드"), fileName = baseTitle + ".pdf";
-      if (typeof deps.deliverExport === "function") {
-        const delivery = await deps.deliverExport(b64, baseTitle, "pdf");
-        if (delivery?.cancelled) { notify("PDF 저장 취소: 저장 위치를 선택하지 않았습니다."); return null; }
-      } else {
-        const bridge = deps.desktopBridge || host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
-        if (bridge?.isAvailable?.()) await bridge.saveFile(b64, fileName, { inPlace: false, exportOnly: true });
+      if (typeof invokeIpc !== "function") { notify("PDF 내보내기 실패: PDF 변환 백엔드를 사용할 수 없습니다."); return null; }
+      try {
+        const payload = toSlideDeckPdfPayload(title);
+        const res = await invokeIpc("convert_document_format", JSON.stringify(payload));
+        const b64 = String(res?.convertedBase64 || "");
+        if (!b64) throw new Error("PDF 변환 결과가 비어 있습니다.");
+        const baseTitle = String(payload.title || "보드"), fileName = baseTitle + ".pdf";
+        if (typeof deps.deliverExport === "function") {
+          const delivery = await deps.deliverExport(b64, baseTitle, "pdf");
+          if (delivery?.cancelled) { notify("PDF 저장 취소: 저장 위치를 선택하지 않았습니다."); return null; }
+          if (!delivery?.ok) { notify("PDF 내보내기 실패 (" + fileName + "): " + (delivery?.error || "파일 저장에 실패했습니다.")); return null; }
+        } else {
+          const bridge = deps.desktopBridge || host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+          if (bridge?.isAvailable?.()) {
+            const saved = await bridge.saveFile(b64, fileName, { inPlace: false, exportOnly: true });
+            if (saved?.status === "cancelled") { notify("PDF 저장 취소: 저장 위치를 선택하지 않았습니다."); return null; }
+          }
+        }
+        notify("PDF 내보내기 완료 (" + fileName + ")");
+        return res;
+      } catch (err) {
+        notify("PDF 내보내기 실패: " + (err?.message || String(err)));
+        return null;
       }
-      notify("PDF 내보내기 완료 (" + fileName + ")");
-      return res;
     }
 
     function createDialogShell(id, titleId, titleText, xId, bodyEl, footSpecs) {

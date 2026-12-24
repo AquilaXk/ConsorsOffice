@@ -206,52 +206,70 @@ export function clearLoadedLocalFontFaces(): void {
 }
 const GENERIC_FAMILIES = ['monospace', 'serif', 'sans-serif'] as const;
 
-interface FontMeasurementBatch {
-  probe: HTMLSpanElement;
-  fallbackWidths: number[];
+const FONT_PROBE_TEXT = 'mmmmmmmmmwwwwwwwWMWMWM한글글꼴측정0123456789';
+
+function escapeFontFamily(name: string): string {
+  return name.replace(/(["\\])/g, String.raw`\$1`);
 }
 
-function createFontMeasurementBatch(): FontMeasurementBatch | null {
-  const body = document.body;
-  if (!body) return null;
-  try {
-    const probe = document.createElement('span');
-    probe.textContent = 'mmmmmmmmmwwwwwwwWMWMWM한글글꼴측정0123456789';
-    probe.style.position = 'absolute';
-    probe.style.visibility = 'hidden';
-    probe.style.whiteSpace = 'nowrap';
-    probe.style.fontSize = '72px';
-    probe.style.fontStyle = 'normal';
-    probe.style.fontWeight = 'normal';
-    body.appendChild(probe);
-    const fallbackWidths = GENERIC_FAMILIES.map(family => {
-      probe.style.fontFamily = family;
-      return probe.offsetWidth;
-    });
-    return { probe, fallbackWidths };
-  } catch {
-    return null;
-  }
+function createFontProbe(fontFamily: string): HTMLSpanElement {
+  const probe = document.createElement('span');
+  probe.textContent = FONT_PROBE_TEXT;
+  probe.style.position = 'absolute';
+  probe.style.visibility = 'hidden';
+  probe.style.whiteSpace = 'nowrap';
+  probe.style.fontSize = '72px';
+  probe.style.fontStyle = 'normal';
+  probe.style.fontWeight = 'normal';
+  probe.style.fontFamily = fontFamily;
+  return probe;
 }
 
 /**
  * 등록 전 시스템 글꼴을 generic fallback과의 폭 비교로 감지한다.
  * `document.fonts.check()`만 사용하면 일치하는 @font-face가 없을 때도
  * fallback으로 렌더할 수 있어 설치 여부를 확정할 수 없다.
+ * 모든 probe를 단일 DocumentFragment로 한 번에 붙인 뒤 폭만 읽어 강제 리플로우를 1회로 모은다.
  */
-function isSystemFontAvailable(name: string, batch: FontMeasurementBatch | null): boolean {
-  if (batch) {
-    try {
-      const escapedName = name.replace(/(["\\])/g, String.raw`\$1`);
-      return GENERIC_FAMILIES.some((family, index) => {
-        batch.probe.style.fontFamily = `"${escapedName}", ${family}`;
-        return batch.probe.offsetWidth !== batch.fallbackWidths[index];
+function measureSystemFonts(candidates: readonly string[]): Map<string, boolean> | null {
+  const body = document.body;
+  if (!body) return null;
+  const probes: HTMLSpanElement[] = [];
+  try {
+    const fragment = document.createDocumentFragment();
+    const fallbackProbes = GENERIC_FAMILIES.map(family => {
+      const probe = createFontProbe(family);
+      probes.push(probe);
+      fragment.appendChild(probe);
+      return probe;
+    });
+    const candidateProbes = candidates.map(name => {
+      const quoted = `"${escapeFontFamily(name)}"`;
+      return GENERIC_FAMILIES.map(family => {
+        const probe = createFontProbe(`${quoted}, ${family}`);
+        probes.push(probe);
+        fragment.appendChild(probe);
+        return probe;
       });
-    } catch {
-      // body가 아직 없거나 레이아웃 측정을 지원하지 않는 surface는 기존 API로 보수적으로 처리한다.
-    }
+    });
+    body.appendChild(fragment);
+    const fallbackWidths = fallbackProbes.map(probe => probe.offsetWidth);
+    const measured = new Map<string, boolean>();
+    candidates.forEach((name, index) => {
+      const available = candidateProbes[index].some(
+        (probe, familyIndex) => probe.offsetWidth !== fallbackWidths[familyIndex],
+      );
+      measured.set(name, available);
+    });
+    return measured;
+  } catch {
+    return null;
+  } finally {
+    for (const probe of probes) probe.remove();
   }
+}
 
+function isSystemFontListed(name: string): boolean {
   try {
     return document.fonts.check(`16px "${name}"`);
   } catch {
@@ -262,21 +280,23 @@ function isSystemFontAvailable(name: string, batch: FontMeasurementBatch | null)
 /** OS 폰트 감지 실행 (@font-face 등록 전에 호출) */
 function detectOSFonts(fontNames: readonly string[]): void {
   const candidates = new Set([...OS_FONT_CANDIDATES, ...fontNames]);
-  const batch = createFontMeasurementBatch();
-  try {
-    for (const name of candidates) {
-      if (isAuthoringBlockedFontFamily(name)) continue;
-      const normalized = normalizeFontFamily(name);
-      if (!normalized || detectedOSFontFamilies.has(normalized) || isRegisteredFontFamily(name)) continue;
-      try {
-        if (isSystemFontAvailable(name, batch)) {
-          detectedOSFonts.add(name);
-          detectedOSFontFamilies.add(normalized);
-        }
-      } catch { /* 무시 */ }
-    }
-  } finally {
-    batch?.probe.remove();
+  const eligible: string[] = [];
+  for (const name of candidates) {
+    if (isAuthoringBlockedFontFamily(name)) continue;
+    const normalized = normalizeFontFamily(name);
+    if (!normalized || detectedOSFontFamilies.has(normalized) || isRegisteredFontFamily(name)) continue;
+    eligible.push(name);
+  }
+  if (eligible.length === 0) return;
+  const measured = measureSystemFonts(eligible);
+  for (const name of eligible) {
+    try {
+      const available = measured?.get(name) ?? isSystemFontListed(name);
+      if (available) {
+        detectedOSFonts.add(name);
+        detectedOSFontFamilies.add(normalizeFontFamily(name));
+      }
+    } catch { /* 무시 */ }
   }
 }
 

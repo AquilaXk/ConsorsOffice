@@ -158,22 +158,9 @@ fn snapshot_path(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.json"))
 }
 
-fn load_index_tolerant(dir: &Path) -> Result<Vec<RecoveryMeta>, String> {
-    let index_file = dir.join(INDEX_FILE_NAME);
-    refuse_symlink(&index_file)?;
-    let Ok(meta) = fs::symlink_metadata(&index_file) else {
-        return Ok(Vec::new());
-    };
-    if !meta.is_file() || meta.len() > MAX_INDEX_BYTES {
-        return Ok(Vec::new());
-    }
-    let Ok(raw) = fs::read_to_string(&index_file) else {
-        return Ok(Vec::new());
-    };
-    let Ok(parsed) = serde_json::from_str::<Vec<RecoveryMeta>>(&raw) else {
-        return Ok(Vec::new());
-    };
-    let mut clean = Vec::with_capacity(parsed.len().min(MAX_RECOVERY_FILES));
+fn clean_index_entries(parsed: Vec<RecoveryMeta>) -> (Vec<RecoveryMeta>, bool) {
+    let parsed_len = parsed.len();
+    let mut clean = Vec::with_capacity(parsed_len.min(MAX_RECOVERY_FILES));
     for mut entry in parsed {
         let Ok(id) = validate_recovery_id(&entry.id) else {
             continue;
@@ -204,7 +191,109 @@ fn load_index_tolerant(dir: &Path) -> Result<Vec<RecoveryMeta>, String> {
             break;
         }
     }
-    Ok(clean)
+    let dirty = clean.len() != parsed_len;
+    (clean, dirty)
+}
+
+fn read_snapshot_meta(path: &Path, id: &str, now_ms: u64) -> Option<RecoveryMeta> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if meta.file_type().is_symlink()
+        || !meta.is_file()
+        || meta.len() == 0
+        || meta.len() > MAX_RECOVERY_FILE_BYTES as u64
+    {
+        return None;
+    }
+    let raw = fs::read(path).ok()?;
+    let record = serde_json::from_slice::<RecoveryPayload>(&raw).ok()?;
+    if record.id != id
+        || record.payload_json.is_empty()
+        || record.payload_json.len() > MAX_RECOVERY_FILE_BYTES
+    {
+        return None;
+    }
+    let module = validate_recovery_module(&record.module).ok()?;
+    let title = validate_recovery_title(&record.title).ok()?;
+    let saved_at = validate_saved_at(record.saved_at).ok()?;
+    if now_ms.saturating_sub(saved_at) > RECOVERY_MAX_AGE_MS {
+        return None;
+    }
+    let payload = serde_json::from_str::<serde_json::Value>(&record.payload_json).ok()?;
+    if !payload.is_object() {
+        return None;
+    }
+    Some(RecoveryMeta {
+        id: id.to_string(),
+        module: module.to_string(),
+        title,
+        saved_at,
+        bytes: raw.len(),
+    })
+}
+
+fn sort_and_trim_entries(dir: &Path, entries: &mut Vec<RecoveryMeta>) -> bool {
+    entries.sort_by(|a, b| b.saved_at.cmp(&a.saved_at).then_with(|| a.id.cmp(&b.id)));
+    if entries.len() <= MAX_RECOVERY_FILES {
+        return false;
+    }
+    for dropped in entries.drain(MAX_RECOVERY_FILES..) {
+        remove_non_symlink_file(&snapshot_path(dir, &dropped.id));
+    }
+    true
+}
+
+/// Recovers valid snapshot files that the index does not know about (a crash between snapshot and
+/// index writes, or a missing/corrupt index) instead of treating them as orphans to delete.
+fn recover_unindexed_snapshots(dir: &Path, entries: &mut Vec<RecoveryMeta>, now_ms: u64) -> bool {
+    let Ok(read_dir) = fs::read_dir(dir) else {
+        return false;
+    };
+    let mut changed = false;
+    for item in read_dir.flatten() {
+        let path = item.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name == INDEX_FILE_NAME || !name.ends_with(".json") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Ok(id) = validate_recovery_id(stem) else {
+            continue;
+        };
+        if entries.iter().any(|entry| entry.id == id) {
+            continue;
+        }
+        let Some(meta) = read_snapshot_meta(&path, &id, now_ms) else {
+            continue;
+        };
+        entries.push(meta);
+        changed = true;
+    }
+    if sort_and_trim_entries(dir, entries) {
+        changed = true;
+    }
+    changed
+}
+
+fn load_index_tolerant(dir: &Path) -> Result<(Vec<RecoveryMeta>, bool), String> {
+    let index_file = dir.join(INDEX_FILE_NAME);
+    refuse_symlink(&index_file)?;
+    let Ok(meta) = fs::symlink_metadata(&index_file) else {
+        return Ok((Vec::new(), false));
+    };
+    if !meta.is_file() || meta.len() > MAX_INDEX_BYTES {
+        return Ok((Vec::new(), true));
+    }
+    let Ok(raw) = fs::read_to_string(&index_file) else {
+        return Ok((Vec::new(), true));
+    };
+    let Ok(parsed) = serde_json::from_str::<Vec<RecoveryMeta>>(&raw) else {
+        return Ok((Vec::new(), true));
+    };
+    Ok(clean_index_entries(parsed))
 }
 
 fn save_index(dir: &Path, entries: &[RecoveryMeta]) -> Result<(), String> {
@@ -326,7 +415,9 @@ pub fn save_in_dir_with_replace_at(
     if let Some(old_id) = clean_replace.as_deref() {
         refuse_symlink(&snapshot_path(&dir, old_id))?;
     }
-    let (mut entries, _) = filter_live_entries(&dir, load_index_tolerant(&dir)?, now_ms, true);
+    let (loaded, _) = load_index_tolerant(&dir)?;
+    let (mut entries, _) = filter_live_entries(&dir, loaded, now_ms, true);
+    let _ = recover_unindexed_snapshots(&dir, &mut entries, now_ms);
     let existing_pos = entries.iter().position(|e| e.id == id);
     let replace_pos = clean_replace
         .as_deref()
@@ -399,8 +490,12 @@ pub fn list_in_dir_at(base_data_dir: &Path, now_ms: u64) -> Result<Vec<RecoveryM
     if !dir.exists() {
         return Ok(Vec::new());
     }
-    let loaded = load_index_tolerant(&dir)?;
-    let (live, dirty_index) = filter_live_entries(&dir, loaded, now_ms, true);
+    let (loaded, mut dirty_index) = load_index_tolerant(&dir)?;
+    let (mut live, filter_dirty) = filter_live_entries(&dir, loaded, now_ms, true);
+    dirty_index = dirty_index || filter_dirty;
+    if recover_unindexed_snapshots(&dir, &mut live, now_ms) {
+        dirty_index = true;
+    }
     if let Ok(read_dir) = fs::read_dir(&dir) {
         for item in read_dir.flatten() {
             let path = item.path();
@@ -480,7 +575,10 @@ pub fn delete_in_dir(base_data_dir: &Path, raw_id: &str) -> Result<bool, String>
     }
     let target = snapshot_path(&dir, &id);
     refuse_symlink(&target)?;
-    let mut entries = load_index_tolerant(&dir)?;
+    let (mut entries, mut index_dirty) = load_index_tolerant(&dir)?;
+    if recover_unindexed_snapshots(&dir, &mut entries, now_unix_ms()) {
+        index_dirty = true;
+    }
     let had_entry = entries.iter().any(|e| e.id == id);
     entries.retain(|e| e.id != id);
     let had_file = target.exists();
@@ -490,7 +588,7 @@ pub fn delete_in_dir(base_data_dir: &Path, raw_id: &str) -> Result<bool, String>
             "복구 스냅샷을 삭제하지 못했습니다.".to_string()
         })?;
     }
-    if had_entry {
+    if had_entry || index_dirty {
         save_index(&dir, &entries)?;
     }
     Ok(had_entry || had_file)
@@ -820,6 +918,88 @@ mod tests {
             .join(STORE_DIR_NAME)
             .join("corrupt.json")
             .exists());
+    }
+
+    #[test]
+    fn corrupt_or_missing_index_recovers_valid_snapshots_instead_of_deleting_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = now_unix_ms();
+        let payload = sample_payload("유지 본문");
+        save_in_dir_at(dir.path(), "keep-doc", "DOC", "유지", now, &payload, now).unwrap();
+        save_in_dir_at(
+            dir.path(),
+            "keep-sheet",
+            "SHEET",
+            "표",
+            now + 1,
+            &payload,
+            now + 1,
+        )
+        .unwrap();
+        let store = dir.path().join(STORE_DIR_NAME);
+
+        // Corrupt index: valid snapshots are recovered, broken files are removed, index is repaired.
+        fs::write(store.join(INDEX_FILE_NAME), b"{corrupt").unwrap();
+        fs::write(store.join("broken.json"), b"{broken").unwrap();
+        let listed = list_in_dir_at(dir.path(), now + 1).unwrap();
+        assert_eq!(listed.len(), 2);
+        assert!(listed.iter().any(|e| e.id == "keep-doc"));
+        assert!(listed.iter().any(|e| e.id == "keep-sheet"));
+        assert!(!store.join("broken.json").exists());
+        assert!(store.join("keep-doc.json").exists());
+        let repaired: Vec<RecoveryMeta> =
+            serde_json::from_str(&fs::read_to_string(store.join(INDEX_FILE_NAME)).unwrap())
+                .unwrap();
+        assert_eq!(repaired.len(), 2);
+
+        // Missing index: snapshots are still found and the index is written again.
+        fs::remove_file(store.join(INDEX_FILE_NAME)).unwrap();
+        let listed = list_in_dir_at(dir.path(), now + 1).unwrap();
+        assert_eq!(listed.len(), 2);
+        assert!(store.join(INDEX_FILE_NAME).exists());
+
+        // Save and delete after index corruption keep the recovered snapshots.
+        fs::write(store.join(INDEX_FILE_NAME), b"{corrupt").unwrap();
+        save_in_dir_at(
+            dir.path(),
+            "third",
+            "DOC",
+            "셋째",
+            now + 2,
+            &payload,
+            now + 2,
+        )
+        .unwrap();
+        assert_eq!(list_in_dir_at(dir.path(), now + 2).unwrap().len(), 3);
+        assert!(delete_in_dir(dir.path(), "keep-doc").unwrap());
+        let listed = list_in_dir_at(dir.path(), now + 2).unwrap();
+        assert_eq!(listed.len(), 2);
+        assert!(!store.join("keep-doc.json").exists());
+    }
+
+    #[test]
+    fn unindexed_valid_snapshot_is_recovered_and_unindexed_corrupt_file_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = now_unix_ms();
+        let payload = sample_payload("고아 아님");
+        save_in_dir_at(dir.path(), "indexed", "DOC", "기존", now, &payload, now).unwrap();
+        let store = dir.path().join(STORE_DIR_NAME);
+        let raw = fs::read_to_string(store.join("indexed.json")).unwrap();
+        let orphan = raw.replacen("\"id\":\"indexed\"", "\"id\":\"orphan-recovered\"", 1);
+        assert_ne!(orphan, raw);
+        fs::write(store.join("orphan-recovered.json"), orphan).unwrap();
+        fs::write(store.join("ghost.json"), b"{broken").unwrap();
+
+        let listed = list_in_dir_at(dir.path(), now).unwrap();
+        assert_eq!(listed.len(), 2);
+        assert!(listed.iter().any(|e| e.id == "orphan-recovered"));
+        assert!(store.join("orphan-recovered.json").exists());
+        assert!(!store.join("ghost.json").exists());
+        let index: Vec<RecoveryMeta> =
+            serde_json::from_str(&fs::read_to_string(store.join(INDEX_FILE_NAME)).unwrap())
+                .unwrap();
+        assert_eq!(index.len(), 2);
+        assert!(load_in_dir_at(dir.path(), "orphan-recovered", now).is_ok());
     }
 
     #[cfg(unix)]

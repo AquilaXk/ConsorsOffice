@@ -503,7 +503,12 @@
   function resolveRevisionsDom(root, targetId, accept) {
     if (!root) return { changed: false };
     const R = host.__CONSORSOFFICE_DOC_RUNS__;
-    const all = Array.from(root.querySelectorAll("ins[data-eo-rev-id], del[data-eo-rev-id]")).filter((el) => targetId === null || Number(el.dataset.eoRevId) === Number(targetId));
+    const wantedId = targetId === null ? null : Number(targetId);
+    if (wantedId !== null && (!Number.isInteger(wantedId) || wantedId < 1)) return { changed: false };
+    const all = Array.from(root.querySelectorAll("ins[data-eo-rev-id], del[data-eo-rev-id]")).filter((el) => {
+      const id = Number(el.dataset.eoRevId);
+      return Number.isInteger(id) && id >= 1 && (wantedId === null || id === wantedId);
+    });
     if (!all.length) return { changed: false };
     const containers = new Set();
     const blocks = new Set();

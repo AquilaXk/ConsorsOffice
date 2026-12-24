@@ -8,6 +8,8 @@
   const AUTOSAVE_STORAGE_KEY = "consorsoffice.workspace.autosave.v1";
   const AUTOSAVE_SCHEMA_VERSION = 1;
   const AUTOSAVE_DEBOUNCE_MS = 1200;
+  // The same seven-day recovery lifetime the start screen list and the desktop store enforce.
+  const RECOVERY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 // Workbooks above this many cells are not autosaved: fingerprinting/serializing them would stall
 // typing and exceed the browser storage quota anyway (the unsaved-changes guard stays active).
 const AUTOSAVE_MAX_SHEET_CELLS = 20000;
@@ -783,11 +785,30 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       });
     }
 
+    // Drops a damaged or expired recovery record so it cannot stay as an orphan or fail on every start.
+    function forgetRecoveryRecord(targetId, source) {
+      if (source === "desktop" && targetId) {
+        const rec = desktopRecovery();
+        if (rec?.remove) return rec.remove(targetId).then(() => true, () => false);
+        return Promise.resolve(false);
+      }
+      if (source === "browser") {
+        const storage = resolveStorage();
+        const recHelper = recoveryMod();
+        try {
+          if (storage && recHelper && targetId) recHelper.removeBrowserRecord(storage, targetId);
+          else if (storage) storage.removeItem(storageKey());
+        } catch {}
+      }
+      return Promise.resolve(true);
+    }
+
     async function restoreFromStorage(recoverIdOverride) {
       const docId = docIdOf();
       const targetId = String(recoverIdOverride || docId || "");
       const desktopRec = desktopRecovery();
       let record = null;
+      let source = "";
       if (desktopRec && targetId) {
         let unsupported = false;
         const loaded = await desktopRec.load(targetId).catch((err) => {
@@ -798,8 +819,10 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
           if (!loaded || typeof loaded.payloadJson !== "string") return null;
           try {
             record = JSON.parse(loaded.payloadJson);
+            source = "desktop";
           } catch {
             setFeedback("자동 저장 데이터를 읽을 수 없어 기본 문서로 시작합니다");
+            await forgetRecoveryRecord(targetId, "desktop");
             return null;
           }
         }
@@ -812,13 +835,18 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
           const raw = storage.getItem(readKey);
           if (!raw) return null;
           record = JSON.parse(raw);
+          source = "browser";
         } catch {
           setFeedback("자동 저장 데이터를 읽을 수 없어 기본 문서로 시작합니다");
+          await forgetRecoveryRecord(targetId, "browser");
           return null;
         }
       }
-      if (record?.version !== AUTOSAVE_SCHEMA_VERSION || !isRestorableSnapshot(record.snapshot)) {
-        setFeedback("자동 저장 데이터 형식이 올바르지 않아 복원하지 않았습니다");
+      const savedAt = Number(record?.savedAt);
+      const expired = Number.isFinite(savedAt) && savedAt > 0 && Date.now() - savedAt > RECOVERY_MAX_AGE_MS;
+      if (record?.version !== AUTOSAVE_SCHEMA_VERSION || !isRestorableSnapshot(record.snapshot) || !Number.isFinite(savedAt) || savedAt <= 0 || expired) {
+        setFeedback(expired ? "자동 저장 데이터가 만료되어 복원하지 않았습니다" : "자동 저장 데이터 형식이 올바르지 않아 복원하지 않았습니다");
+        await forgetRecoveryRecord(targetId, source);
         return null;
       }
       restoring = true;

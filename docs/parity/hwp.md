@@ -117,8 +117,8 @@
 | 검토 | 사전·유의어/반의어 사전 | — | 범위 밖 | PD-396 | 허용 사전 데이터 없음 |
 | 검토 | 메모 ▸ 새 메모 | 새 메모 | 일부 | 편집기 `insert:comment` | 입력 메뉴 행과 같은 명령. 검토 메뉴에도 같은 묶음이 있다(출처 44) |
 | 검토 | 변경 내용 추적 | — | 없음 | `apps/hwp-studio/index.html`, `vendor/rhwp-core/rhwp.d.ts`, rhwp 0.9.3 | 편집기 검토 메뉴에 항목이 없다. rhwp는 기존 HWP5 변경 추적 레코드(`HWPTAG_TRACK_CHANGE`)의 숨김 여부를 읽어 표시에서 거르는 투영(`src/parser/tracked_viewtext.rs`의 `tracked_viewtext::project`)과 설정 비트 보존(`src/model/document.rs`의 `DocInfo::track_change_flags`)만 있고, 추적 켜기·편집 기록·표시 전환·수락/거부 API가 없다(`rhwp.d.ts` 공개 메서드에도 없음). DOC의 DOM 기반 `ui/doc-notes.js` 변경 추적은 HWP WASM 문서 모델에 쓸 수 없다 |
-| 검토 | 문서 비교 | 문서 비교 | 같음 | 편집기 `edit:compare-documents` | |
-| 검토 | 문서 이력 관리 | 문서 이력 관리 | 같음 | 편집기 `edit:document-history` | |
+| 검토 | 문서 비교 | 문서 비교 | 같음 | 편집기 `edit:compare-documents`, `apps/hwp-studio/src/main.ts`, `crates/consorsoffice-app/ui/shell-chrome.js` | 전체 편집기 명령은 있으나 앱 embed 프로필은 다른 파일을 편집기에 불러오는 문서 교체를 막으려 명령을 숨기고 macOS 네이티브 항목(`tool:hwp-compare`)도 비활성화한다 |
+| 검토 | 문서 이력 관리 | 문서 이력 관리 | 같음 | 편집기 `edit:document-history`, `apps/hwp-studio/static/storage-shim.js` | 스냅샷 저장·목록·삭제·현재 문서와 비교. 앱 embed 프로필의 불투명 출처 프레임은 IndexedDB 대신 메모리 저장소로 동작한다 |
 | 검토 | 교정 부호 | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |
 | 도구 | 환경 설정 | 환경 설정 | 같음 | 편집기 `tool:options` | |
 | 도구 | 매크로 | — | 범위 밖 | PD-393 | 매크로 미지원 |

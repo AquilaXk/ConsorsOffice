@@ -318,6 +318,10 @@
 
   // Menu id -> Hangul editor command id (`automation.execute`).
   const EMBED_EDITOR_COMMANDS = hwpMenu.EDITOR_COMMANDS;
+  // The editor drops document-replacing commands in its embed profile. 문서 비교 would load another
+  // file into the editor behind the host's back, so its native item stays disabled in the Hangul window
+  // instead of sending an editor command that is not registered there.
+  const EMBED_UNAVAILABLE_EDITOR_IDS = Object.freeze(new Set(["tool:hwp-compare"]));
 
   // Same items when a plain text field has focus.
   const TEXT_FIELD_EDIT_COMMANDS = Object.freeze({ "edit:undo": "undo", "edit:redo": "redo", "edit:cut": "cut", "edit:copy": "copy" });
@@ -419,7 +423,9 @@
     if (!p) return true;
     if ((commandModule === "START" || commandModule === "CONV") && (p.name === "export" || p.name === "export-dialog")) return false;
     if (commandModule === "START" && START_DISABLED_SET.has(p.name)) return false;
-    if (commandModule === "HWP_EMBED" && (Object.hasOwn(EMBED_EDITOR_COMMANDS, id) || EMBED_ONLY_SET.has(p.name) || p.name === "hwp-editor")) return true;
+    if (commandModule === "HWP_EMBED" && (Object.hasOwn(EMBED_EDITOR_COMMANDS, id) || EMBED_ONLY_SET.has(p.name) || p.name === "hwp-editor")) {
+      return !EMBED_UNAVAILABLE_EDITOR_IDS.has(id);
+    }
     if (p.name === "hwp-save-as" || p.name === "hwp-editor") return false;
     if (p.name === "verify-act") return (VERIFY_ACT_MODULES[p.argument] ?? PRINT_PREVIEW_MODULES).has(commandModule);
     if (p.name.startsWith("sheet-")) return commandModule === "SHEET";
@@ -529,7 +535,7 @@
         } else if (commandModule === "START" && START_DISABLED_SET.has(name)) {
           isDisabled = true;
         } else if (Object.hasOwn(EMBED_EDITOR_COMMANDS, id) && commandModule === "HWP_EMBED") {
-          isDisabled = false;
+          isDisabled = EMBED_UNAVAILABLE_EDITOR_IDS.has(id);
         } else if (EMBED_ONLY_SET.has(name)) {
           isDisabled = commandModule !== "HWP_EMBED";
         } else if (commandModule === "SHEET" && (id === "format:cf-clear-table" || id === "format:cf-clear-pivot")) {
@@ -997,5 +1003,5 @@
   }
 
   host.__CONSORSOFFICE_CREATE_SHELL_CHROME__ = createShellChrome;
-  host.__CONSORSOFFICE_NATIVE_MENU_TABLE__ = { NATIVE_MENU_ACTIONS, PARSED_NATIVE_MENU_ACTIONS, EMBED_EDITOR_COMMANDS, EMBED_ONLY_ACTIONS, EMBED_ONLY_SET, START_DISABLED_SET, TEXT_FIELD_EDIT_COMMANDS, allowsNativeMenuContext, runNativeMenuAction, pageMenuActions, sheetMenuPaletteItems };
+  host.__CONSORSOFFICE_NATIVE_MENU_TABLE__ = { NATIVE_MENU_ACTIONS, PARSED_NATIVE_MENU_ACTIONS, EMBED_EDITOR_COMMANDS, EMBED_UNAVAILABLE_EDITOR_IDS, EMBED_ONLY_ACTIONS, EMBED_ONLY_SET, START_DISABLED_SET, TEXT_FIELD_EDIT_COMMANDS, allowsNativeMenuContext, runNativeMenuAction, pageMenuActions, sheetMenuPaletteItems };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

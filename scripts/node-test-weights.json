@@ -175,6 +175,7 @@
   "test-verify-licenses.mjs": 1,
   "test-verify-linux-bundles.mjs": 1,
   "test-verify-linux-pkg-install.mjs": 1,
+  "test-version-history-contract-pd884.mjs": 1,
   "test-wasm-bundle-contract.mjs": 1,
   "test-webkit-dom-shard.mjs": 1,
   "test-webui-a11y-check-pd463.mjs": 50,

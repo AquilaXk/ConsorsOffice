@@ -977,8 +977,11 @@
     const restoredRecord = windowBridge.isStart ? null : await workspaceSession.restoreFromStorage(recoverId).catch(() => null);
     workspaceSession.establishBaseline(restoredRecord);
     if (restoredRecord && recoverId && recoverId !== windowBridge.launch.windowId) {
-      const adopted = await workspaceSession.flushAutosaveNow({ replaceId: recoverId });
-      if (adopted) await windowBridge.discardRecoveryEntry?.(recoverId);
+      // A handoff record (새 창 or start-screen recovery) is temporary. A dirty document adopts it under
+      // the new window id first; a clean copy needs no record and only has to drop the temporary one.
+      const dirtyBefore = workspaceSession.isDirty();
+      const adopted = dirtyBefore ? await workspaceSession.flushAutosaveNow({ replaceId: recoverId }) : false;
+      if (adopted || !dirtyBefore) await windowBridge.discardRecoveryEntry?.(recoverId);
     }
     if (!windowBridge.isStart) host.__CONSORSOFFICE_OFFICE_OPTIONS__?.initBootDefaults?.(restoredRecord);
     workspaceSession.installActivityTracking();

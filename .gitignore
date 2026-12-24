@@ -23,6 +23,7 @@ release-build/
 !.env.example
 
 # Local scratch & worktrees
+.scratch/
 .worktrees/
 tmp/
 *.log

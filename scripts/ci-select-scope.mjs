@@ -67,6 +67,7 @@ export const GUARD_TESTS = [
   "test-repo-hygiene-syntax-pd716.mjs",
   "test-repo-json-guard.mjs",
   "test-retry-on-download-failure.mjs",
+  "test-root-config-contract.mjs",
   "test-rhwp-bump-check.mjs",
   "test-rust-toolchain-pin.mjs",
   "test-shard-node-tests.mjs",

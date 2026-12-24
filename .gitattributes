@@ -9,6 +9,19 @@
 *.yml text eol=lf
 *.md text eol=lf
 *.toml text eol=lf
+Cargo.lock text eol=lf
+*.sh text eol=lf
+*.ps1 text eol=lf
+*.properties text eol=lf
+# Root configuration and the pre-push hook are read as plain text on every platform.
+/.gitattributes text eol=lf
+/.gitignore text eol=lf
+/.gitmodules text eol=lf
+/.editorconfig text eol=lf
+/.nvmrc text eol=lf
+/.semgrepignore text eol=lf
+/.github/rust-toolchain-version text eol=lf
+/.githooks/* text eol=lf
 # Later rules win: the vendored and generated artifacts below stay byte-exact.
 # Vendored and generated artifacts are hashed byte-for-byte (PD-076, PD-081); never normalise line endings.
 vendor/rhwp-core/** -text
@@ -16,5 +29,6 @@ assets/fonts/** -text
 crates/consorsoffice-app/ui/vendor/** -text
 # Recorded diffs go through git apply, which rejects CRLF ("corrupt patch"); keep them byte-exact.
 patches/**/*.patch -text
-# The bundler reads this Handlebars template on Linux; keep its line ends LF on every checkout.
+# The bundler and Linux packagers read these templates on Linux; keep their line ends LF on every checkout.
 crates/consorsoffice-desktop/linux/*.desktop text eol=lf
+crates/consorsoffice-desktop/linux/*.xml text eol=lf

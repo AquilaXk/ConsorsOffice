@@ -80,6 +80,8 @@ RUSTUP_TOOLCHAIN="$(tr -d '[:space:]' < .github/rust-toolchain-version)" cargo -
 
 버전을 올릴 때는 그 파일 한 줄을 바꾸고 같은 버전으로 `clippy`·`test` 전체를 돌린 뒤 한 커밋으로 올립니다. `node --test scripts/test-rust-toolchain-pin.mjs`가 원천이 하나인지 검사합니다.
 
+Node.js는 `.nvmrc`의 버전(지금 `22`)으로 고정하고 워크플로·공용 액션의 `node-version`도 같은 값이어야 하며, 중복 원천인 `.node-version`은 두지 않습니다. `.editorconfig`는 UTF-8·LF·최종 줄바꿈과 Rust 4칸, JS·TS·JSON·YAML·CSS·HTML 2칸 들여쓰기를 정하고, `.gitattributes`는 루트 설정·소스·훅을 LF로, 벤더 파일·글꼴·패치를 바이트 그대로 고정합니다. `node --test scripts/test-root-config-contract.mjs`가 이 계약과 `.gitignore`·`.githooks/pre-push` 정합을 검사합니다(PD-811).
+
 ### 검증 명령 (CI `checks`·`verify`와 같은 목록)
 
 ```bash

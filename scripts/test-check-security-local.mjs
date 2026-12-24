@@ -124,6 +124,147 @@ test("check-security-local stays in sync with security.yml Semgrep configuration
   assert.match(semgrepJob, /--metrics=off\s+--disable-version-check/);
   assert.match(semgrepJob, /--error/);
 });
+test("security.yml pins the Semgrep install, SARIF post-processing, and Trivy output", () => {
+  const workflow = readRepoText(".github/workflows/security.yml");
+  const trivyIdx = workflow.indexOf("  trivy:");
+  const semgrepIdx = workflow.indexOf("  semgrep:");
+  assert.ok(trivyIdx > 0 && semgrepIdx > trivyIdx, "security.yml defines trivy then semgrep");
+  const trivyJob = workflow.slice(trivyIdx, semgrepIdx);
+  const semgrepJob = workflow.slice(semgrepIdx);
+
+  assert.match(workflow, /^permissions:\n  contents: read$/m, "security.yml stays read-only");
+  assert.doesNotMatch(semgrepJob, /continue-on-error|\|\|\s*true/, "Semgrep failures are never softened");
+  assert.doesNotMatch(trivyJob, /continue-on-error|\|\|\s*true/, "Trivy failures are never softened");
+  assert.match(semgrepJob, /^\s+SEMGREP_VERSION:\s+"\d+\.\d+\.\d+"\s*$/m, "SEMGREP_VERSION is a full pinned version");
+  assert.ok(
+    semgrepJob.includes(
+      '"$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet --disable-pip-version-check --retries 3 --timeout 30 "semgrep==$SEMGREP_VERSION"',
+    ),
+    "Semgrep is installed at the pinned version",
+  );
+  assert.ok(semgrepJob.includes('"$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan'));
+  assert.match(semgrepJob, /--sarif-output semgrep\.sarif/);
+  assert.match(semgrepJob, /if: always\(\) && !cancelled\(\)[\s\S]*node scripts\/drop-suppressed-sarif\.mjs semgrep\.sarif/);
+  assert.match(semgrepJob, /name: semgrep-sarif\n\s+path: semgrep\.sarif\n\s+if-no-files-found: ignore/);
+
+  assert.match(trivyJob, /^\s+skip-dirs:\s+"\*\*\/target,\*\*\/node_modules"\s*$/m);
+  assert.match(trivyJob, /^\s+output:\s+trivy\.sarif\s*$/m);
+  assert.match(trivyJob, /name: trivy-sarif\n\s+path: trivy\.sarif\n\s+if-no-files-found: ignore/);
+  assert.match(trivyJob, /^\s+exit-code:\s+"1"\s*$/m);
+});
+
+test("repository .semgrepignore rules are unique and point at existing or generated paths", () => {
+  const raw = readRepoText(".semgrepignore");
+  const builtInDefaults = new Set([
+    "test/",
+    "tests/",
+    "*_test.go",
+    "node_modules/",
+    "vendor/",
+    "*.min.js",
+    "*.min.css",
+    ".git/",
+  ]);
+  const generatedPaths = new Set(["crates/consorsoffice-app/ui/hwp-studio/", "target/"]);
+  const entries = [];
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith("#")) continue;
+    assert.equal(line, line.trim(), ".semgrepignore rules have no surrounding whitespace");
+    assert.equal(entries.includes(line), false, `duplicate .semgrepignore rule: ${line}`);
+    entries.push(line);
+  }
+  const rules = parseSemgrepIgnore(raw);
+  assert.equal(rules.length, entries.length, "every .semgrepignore rule parses");
+  for (const entry of entries) {
+    if (builtInDefaults.has(entry) || generatedPaths.has(entry)) continue;
+    assert.equal(entry.includes("*"), false, `unclassified .semgrepignore glob: ${entry}`);
+    assert.equal(entry.startsWith("!"), false, `unclassified .semgrepignore negation: ${entry}`);
+    const rel = entry.replace(/^\/+/, "").replace(/\/+$/, "");
+    assert.ok(fs.existsSync(path.join(REPO, rel)), `.semgrepignore entry lacks an existing path: ${entry}`);
+  }
+  assert.match(readRepoText(".gitignore"), /^crates\/consorsoffice-app\/ui\/hwp-studio\/$/m, "generated editor bundle stays ignored");
+  assert.match(readRepoText(".gitignore"), /^\/target\*\/$/m, "Cargo output stays ignored");
+});
+
+function parseProperties(text) {
+  const entries = new Map();
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    assert.ok(eq > 0, `sonar-project.properties:${i + 1} must be key=value`);
+    const key = line.slice(0, eq);
+    const value = line.slice(eq + 1);
+    assert.match(key, /^[A-Za-z0-9_.-]+$/, `sonar-project.properties:${i + 1} key`);
+    assert.ok(value.length > 0, `sonar-project.properties:${i + 1} value is empty`);
+    assert.equal(entries.has(key), false, `duplicate sonar property: ${key}`);
+    entries.set(key, value);
+  }
+  return entries;
+}
+
+function globBasePath(glob) {
+  const base = [];
+  for (const segment of glob.split("/")) {
+    if (segment.includes("*")) break;
+    base.push(segment);
+  }
+  return base.join("/");
+}
+
+test("sonar-project.properties paths, exclusions, and multicriteria all resolve", () => {
+  const props = parseProperties(readRepoText("sonar-project.properties"));
+  assert.equal(props.get("sonar.sources"), ".");
+  assert.equal(props.get("sonar.javascript.lcov.reportPaths"), "coverage/js.lcov");
+
+  const generatedGlobs = new Set(["crates/consorsoffice-app/ui/hwp-studio/**", "**/node_modules/**"]);
+  for (const key of ["sonar.exclusions", "sonar.cpd.exclusions", "sonar.coverage.exclusions"]) {
+    const value = props.get(key);
+    assert.ok(value, `${key} is present`);
+    const globs = value.split(",").map((item) => item.trim());
+    assert.equal(new Set(globs).size, globs.length, `${key} has no duplicate entries`);
+    for (const glob of globs) {
+      assert.ok(glob.length > 0, `${key} has no empty entry`);
+      assert.equal(glob.startsWith("/"), false, `${key} uses repo-relative globs: ${glob}`);
+      assert.equal(glob.split("/").includes(".."), false, `${key} stays inside the repo: ${glob}`);
+      if (generatedGlobs.has(glob)) continue;
+      const base = globBasePath(glob);
+      assert.ok(base.length > 0, `${key} has unclassified leading wildcard: ${glob}`);
+      assert.ok(fs.existsSync(path.join(REPO, base)), `${key} entry lacks an existing path: ${glob}`);
+    }
+  }
+
+  const ids = props.get("sonar.issue.ignore.multicriteria").split(",");
+  assert.equal(new Set(ids).size, ids.length, "multicriteria ids are unique");
+  const criteria = new Map();
+  for (const [key, value] of props) {
+    if (!key.startsWith("sonar.issue.ignore.multicriteria.")) continue;
+    const match = /^sonar\.issue\.ignore\.multicriteria\.(e\d+)\.(ruleKey|resourceKey)$/.exec(key);
+    assert.ok(match, `unexpected multicriteria property: ${key}`);
+    const entry = criteria.get(match[1]) ?? {};
+    entry[match[2]] = value;
+    criteria.set(match[1], entry);
+  }
+  assert.deepEqual([...criteria.keys()].sort(compareCodeUnits), [...ids].sort(compareCodeUnits));
+  const pairs = new Set();
+  for (const id of ids) {
+    const entry = criteria.get(id);
+    assert.match(entry.ruleKey, /^(?:javascript|jssecurity|rust):S\d+$/, `${id} ruleKey`);
+    const resource = entry.resourceKey;
+    assert.equal(resource.startsWith("/"), false, `${id} resourceKey stays repo-relative`);
+    assert.equal(resource.split("/").includes(".."), false, `${id} resourceKey stays inside the repo`);
+    if (resource.includes("*")) {
+      const base = globBasePath(resource);
+      assert.ok(base.length > 0 && fs.existsSync(path.join(REPO, base)), `${id} wildcard lacks an existing base: ${resource}`);
+    } else {
+      assert.ok(fs.statSync(path.join(REPO, resource), { throwIfNoEntry: false })?.isFile(), `${id} resourceKey lacks a file: ${resource}`);
+    }
+    const pair = `${entry.ruleKey}\u0000${resource}`;
+    assert.equal(pairs.has(pair), false, `duplicate multicriteria pair: ${id}`);
+    pairs.add(pair);
+  }
+});
 
 test("security.yml hard-fails both scans and never masks failures", () => {
   const workflow = readRepoText(".github/workflows/security.yml");

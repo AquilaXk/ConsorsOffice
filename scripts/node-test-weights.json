@@ -148,6 +148,7 @@
   "test-update-install-pd670.mjs": 1,
   "test-update-rhwp.mjs": 1,
   "test-v030-install-version-pd662.mjs": 2,
+  "test-vendor-contract.mjs": 1,
   "test-verify-licenses.mjs": 1,
   "test-verify-linux-bundles.mjs": 1,
   "test-verify-linux-pkg-install.mjs": 1,

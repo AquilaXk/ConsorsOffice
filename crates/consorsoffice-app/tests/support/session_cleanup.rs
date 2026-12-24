@@ -5,15 +5,15 @@
 //! domain binary runs all of them in one process: with more parallel worker threads than the cap,
 //! one test's session could be evicted mid-test by other tests opening theirs, and its next call
 //! answered as expired. So each worker thread closes its previous session before recording a newer
-//! one, and at most [`MAX_SESSION_THREADS`] threads hold a session at once, leaving headroom under
-//! the registry cap for tests that open a second session.
+//! one, and only one thread holds a session at once: a single large session can also evict
+//! others through the all-session cell/byte bounds, so any concurrency risks mid-test eviction.
 
 use consorsoffice_app::ConsorsOfficeIpcRouter;
 use std::cell::RefCell;
 use std::sync::{Condvar, Mutex, PoisonError};
 
 /// Worker threads allowed to hold a sheet session at the same time.
-const MAX_SESSION_THREADS: usize = 6;
+const MAX_SESSION_THREADS: usize = 1;
 
 static SESSION_THREADS: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
 
@@ -69,6 +69,8 @@ pub fn close_previous() {
 
 /// Records the session id from an `open` response for the next [`close_previous`].
 pub fn remember(response: &str) {
+    // Suites that open without calling `close_previous` first still take a slot.
+    acquire_slot();
     let marker = "\"session\":\"";
     let Some(at) = response.find(marker) else {
         return;

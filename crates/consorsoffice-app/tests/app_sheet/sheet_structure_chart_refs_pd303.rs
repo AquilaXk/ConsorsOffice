@@ -261,7 +261,10 @@ fn a_hostile_chart_refs_is_refused_before_the_session_changes() {
     ))
     .unwrap();
     assert!(refs_of(&res, "T")
-        .unwrap()
+        .unwrap_or_else(|| panic!(
+            "no chartRefs T in {}",
+            StrictJsonValue::to_json_string(&res)
+        ))
         .contains(r#""dataRange":"S!$A$2:$A$6""#));
 }
 

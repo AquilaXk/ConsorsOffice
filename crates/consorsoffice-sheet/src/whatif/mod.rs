@@ -123,7 +123,7 @@ impl<'a> Probe<'a> {
             .sheet(sheet)?
             .raw_cells()
             .get(&coord)
-            .map(String::clone)
+            .cloned()
     }
 
     fn missing_sheet(sheet: &str) -> WhatIfError {

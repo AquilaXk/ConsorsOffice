@@ -18,6 +18,38 @@
     const editor = byId("doc-editor");
     if (editor && typeof host.Event === "function") editor.dispatchEvent(new host.Event("eo-doc-mutated", { bubbles: true }));
   };
+  let resyncPending = false;
+  let needsStateCache = null;
+  let needsStateResetScheduled = false;
+
+  function invalidateNeedsState() {
+    needsStateCache = null;
+  }
+
+  function scheduleFrame(fn) {
+    if (typeof host.requestAnimationFrame === "function") return host.requestAnimationFrame(fn);
+    if (typeof host.queueMicrotask === "function") return host.queueMicrotask(fn);
+    return host.setTimeout(fn, 0);
+  }
+
+  function scheduleResync() {
+    invalidateNeedsState();
+    if (resyncPending) return;
+    resyncPending = true;
+    scheduleFrame(() => {
+      resyncPending = false;
+      host.__CONSORSOFFICE_RIBBON_TABS__?.scheduleSync?.();
+    });
+  }
+
+  function scheduleNeedsStateReset() {
+    if (needsStateResetScheduled) return;
+    needsStateResetScheduled = true;
+    scheduleFrame(() => {
+      needsStateResetScheduled = false;
+      needsStateCache = null;
+    });
+  }
 
   // ---- 위치 프리셋(텍스트 줄 안 + 페이지 3×3)
   const POSITIONS = Object.freeze([
@@ -878,6 +910,7 @@
   }
 
   function needsState() {
+    if (needsStateCache) return needsStateCache;
     const editor = byId("doc-editor");
     const doc = document;
     const objects = activeObjects();
@@ -893,7 +926,7 @@
         paragraphHasText = Array.from(editor.querySelectorAll?.("p, h1, h2, h3, h4, h5, h6") || []).some(hasText);
       }
     }
-    return {
+    needsStateCache = {
       "doc-object": objects.length > 0,
       "doc-paragraph-text": paragraphHasText,
       "doc-toc": Boolean(editor?.querySelector?.('.eo-doc-toc, [data-eo-toc]')),
@@ -903,6 +936,8 @@
       "doc-revision": Boolean(editor?.querySelector?.("ins[data-eo-rev-id], del[data-eo-rev-id]")),
       "doc-ink": Boolean(document.querySelector?.("#doc-ink-layer [data-eo-ink-id]")),
     };
+    scheduleNeedsStateReset();
+    return needsStateCache;
   }
 
   function syncHomeClipboard(activeModule) {
@@ -988,21 +1023,22 @@
     registry?.register?.("doc.translate", () => openTranslateDialog(), { label: "번역" });
     bindLayoutDialog();
     const editor = byId("doc-editor");
-    const resync = () => host.__CONSORSOFFICE_RIBBON_TABS__?.scheduleSync?.();
+    const resync = () => scheduleResync();
     editor?.addEventListener?.("click", resync);
     editor?.addEventListener?.("mouseup", resync);
     editor?.addEventListener?.("keyup", resync);
     editor?.addEventListener?.("input", resync);
+    document.addEventListener("selectionchange", invalidateNeedsState);
     document.addEventListener("mousedown", (ev) => {
       const menu = byId("doc-position-menu");
       if (!menu || menu.hidden) return;
       if (!menu.contains(ev.target) && !ev.target?.closest?.('[data-eo-command="doc.position"]')) closePositionMenu(false);
     });
     if (typeof host.MutationObserver === "function" && editor) {
-      const observer = new host.MutationObserver(() => host.__CONSORSOFFICE_RIBBON_TABS__?.scheduleSync?.());
+      const observer = new host.MutationObserver(() => scheduleResync());
       observer.observe(editor, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "dir"] });
     }
-    document.addEventListener("eo-doc-mutated", () => host.__CONSORSOFFICE_RIBBON_TABS__?.scheduleSync?.());
+    document.addEventListener("eo-doc-mutated", () => scheduleResync());
     host.__CONSORSOFFICE_DOC_IDENTICAL__ = Object.freeze({ decorateTab, sync, applyPositionPreset, openLayoutSettings, applyLayoutSettings });
   }
 

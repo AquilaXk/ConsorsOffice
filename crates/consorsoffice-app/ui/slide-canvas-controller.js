@@ -32,6 +32,7 @@
     const $ = (id) => document.getElementById(id);
 
     let selectedId = null, selectedIds = new Set(), snapEnabled = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideSnapToGuides?.() ?? true, activeDrag = null, editingSessionKey = "", onElementDblClick = null;
+    let snapNodes = null;
 
     const say = (msg) => { const fb = $("status-command-feedback"); if (fb) fb.textContent = msg; };
     const currentAspect = () => (isKnownAspect(deck[0]?.aspect) ? deck[0].aspect : "16:9");
@@ -51,32 +52,67 @@
     function hideSnapGuides() {
       const snapLayer = $("slide-snap-layer");
       if (!snapLayer) return;
+      if (snapLayer.hidden && !snapNodes && (snapLayer.childNodes?.length ?? 0) === 0) return;
       snapLayer.replaceChildren();
       snapLayer.hidden = true;
+      snapNodes = null;
     }
     function renderSnapGuides(vLine, hLine, stage) {
       const snapLayer = $("slide-snap-layer");
       if (!snapLayer) return;
-      snapLayer.replaceChildren();
-      if (vLine === null && hLine === null) { snapLayer.hidden = true; return; }
+      const setLineShown = (line, current, shown) => {
+        if (current === shown) return current;
+        line.style.display = shown ? "" : "none";
+        return shown;
+      };
+      if (vLine === null && hLine === null) {
+        if (snapNodes && snapNodes.layer === snapLayer) {
+          snapNodes.vShown = setLineShown(snapNodes.v, snapNodes.vShown, false);
+          snapNodes.hShown = setLineShown(snapNodes.h, snapNodes.hShown, false);
+        }
+        snapLayer.hidden = true;
+        return;
+      }
+      if (!snapNodes || snapNodes.layer !== snapLayer) {
+        snapNodes = { layer: snapLayer, v: null, h: null, vLeft: "", hTop: "", vShown: false, hShown: false };
+      }
+      if (!snapNodes.v || snapNodes.v.parentElement !== snapLayer) {
+        snapNodes.v = document.createElement("div");
+        snapNodes.v.className = "slide-snap-line slide-snap-line-v";
+        snapNodes.v.style.display = "none";
+        snapLayer.appendChild(snapNodes.v);
+        snapNodes.vLeft = "";
+        snapNodes.vShown = false;
+      }
       if (vLine !== null) {
-        const line = document.createElement("div");
-        line.className = "slide-snap-line slide-snap-line-v";
-        line.style.left = round2((vLine / stage.w) * 100) + "%";
-        snapLayer.appendChild(line);
+        const left = round2((vLine / stage.w) * 100) + "%";
+        if (snapNodes.vLeft !== left) {
+          snapNodes.v.style.left = left;
+          snapNodes.vLeft = left;
+        }
+      }
+      snapNodes.vShown = setLineShown(snapNodes.v, snapNodes.vShown, vLine !== null);
+      if (!snapNodes.h || snapNodes.h.parentElement !== snapLayer) {
+        snapNodes.h = document.createElement("div");
+        snapNodes.h.className = "slide-snap-line slide-snap-line-h";
+        snapNodes.h.style.display = "none";
+        snapLayer.appendChild(snapNodes.h);
+        snapNodes.hTop = "";
+        snapNodes.hShown = false;
       }
       if (hLine !== null) {
-        const line = document.createElement("div");
-        line.className = "slide-snap-line slide-snap-line-h";
-        line.style.top = round2((hLine / stage.h) * 100) + "%";
-        snapLayer.appendChild(line);
+        const top = round2((hLine / stage.h) * 100) + "%";
+        if (snapNodes.hTop !== top) {
+          snapNodes.h.style.top = top;
+          snapNodes.hTop = top;
+        }
       }
+      snapNodes.hShown = setLineShown(snapNodes.h, snapNodes.hShown, hLine !== null);
       snapLayer.hidden = false;
     }
     function beginInlineUndoOnce(key) {
       if (editingSessionKey === key) return;
       const pre = captureWorkspaceSnapshot(false);
-      pre.slides = structuredClone(deck);
       pushRawUndoSnapshot(pre);
       editingSessionKey = key;
     }
@@ -208,7 +244,6 @@
       if (!stageBox) return;
       const rect = host.__CONSORSOFFICE_ZOOM__?.screenRect(stageBox) ?? stageBox.getBoundingClientRect(), stage = stageSizeOf(currentAspect(), currentOrientation());
       const preSnap = captureWorkspaceSnapshot(false);
-      preSnap.slides = structuredClone(deck);
       const layer = $("slide-canvas-layer");
       // The rest of the selection (the other members of a group) travels with a moved element.
       const others = mode !== "move" ? [] : ensureElements().filter((e) => e.id !== el.id && selectedIds.has(e.id)).map((e) => ({
@@ -259,7 +294,6 @@
 
     function beginGesture() {
       const pre = captureWorkspaceSnapshot(false);
-      pre.slides = structuredClone(deck);
       return { commit: () => { pushRawUndoSnapshot(pre); noteActivity?.(); } };
     }
 
@@ -376,7 +410,6 @@
     function mutateWithUndo(fn) {
       const els = ensureElements();
       const preSnap = captureWorkspaceSnapshot(false);
-      preSnap.slides = structuredClone(deck);
       if (fn(els) === false) return false;
       pushRawUndoSnapshot(preSnap);
       render();

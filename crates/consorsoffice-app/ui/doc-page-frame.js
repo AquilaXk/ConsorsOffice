@@ -64,6 +64,8 @@
     let editing = null;
     let scheduled = false;
     let paintedKey = "";
+    let hfDirty = true;
+    let sectionContentKey = "";
     let lastZoneIdx = 0;
     let savedRange = null;
     const bound = [];
@@ -123,6 +125,7 @@
         for (const node of Array.from(child.childNodes)) buckets[idx].push(node.cloneNode(true));
       }
       replaceKids(section, ZONES.map((zone, idx) => makeZoneParagraph(zone, buckets[idx])));
+      hfDirty = true;
     }
 
     function create(kind, useZones = false) {
@@ -140,6 +143,7 @@
       const layer = layerOf();
       if (layer) layer.before(section);
       else editor.appendChild(section);
+      hfDirty = true;
       return section;
     }
 
@@ -215,6 +219,10 @@
       const layer = layerOf();
       if (!layer) return;
       const allSections = ALL_KINDS.map((kind) => sectionOf(kind));
+      if (!observer || hfDirty) {
+        sectionContentKey = allSections.map((s) => (s ? (s.dataset.eoHfZones || "") + ":" + s.innerHTML : "")).join("\u0001");
+        hfDirty = false;
+      }
       const sheets = layer.children.length;
       const pageCount = Math.max(1, sheets);
       const editIdx = editing ? editSheetIndex(editing, pageCount) : -1;
@@ -224,7 +232,7 @@
       const pitch = Number(pages?.geometry?.()?.pitch) || 0;
       const startPage = pageStartOf();
       const key = [
-        allSections.map((s) => (s ? (s.dataset.eoHfZones || "") + ":" + s.innerHTML : "")).join("\u0001"),
+        sectionContentKey,
         editing,
         editIdx,
         pitch,
@@ -340,15 +348,47 @@
         }
       }
       for (const field of editor.querySelectorAll("." + FIELD_CLASS)) {
-        if (field.getAttribute("contenteditable") !== "false") field.setAttribute("contenteditable", "false");
-        if (editing && field.dataset.eoField === "filename" && field.dataset.eoName !== fileName()) field.dataset.eoName = fileName();
+        if (field.getAttribute("contenteditable") !== "false") {
+          field.setAttribute("contenteditable", "false");
+          hfDirty = true;
+        }
+        if (editing && field.dataset.eoField === "filename" && field.dataset.eoName !== fileName()) {
+          field.dataset.eoName = fileName();
+          hfDirty = true;
+        }
       }
       updateToolbar();
       paint();
     }
 
+    function inFrame(node) {
+      for (let el = node?.nodeType === 1 ? node : node?.parentElement; el && el !== editor; el = el.parentElement) {
+        if (isFrame(el)) return true;
+      }
+      return false;
+    }
+
+    function mutationsTouchFrames(records) {
+      for (const record of records) {
+        const target = record.target;
+        if (record.type === "childList" && target === editor) {
+          const changed = [...Array.from(record.addedNodes || []), ...Array.from(record.removedNodes || [])];
+          if (changed.some((node) => isFrame(node) || node?.querySelector?.("section.eo-page-frame"))) return true;
+          continue;
+        }
+        if (record.type === "attributes") {
+          if (isFrame(target) && record.attributeName === "data-eo-hf-zones") return true;
+          if (inFrame(target)) return true;
+          continue;
+        }
+        if (inFrame(target)) return true;
+      }
+      return false;
+    }
+
     function onMutations(records) {
       if (records.every((r) => layerOf()?.contains(r.target))) return;
+      if (mutationsTouchFrames(records)) hfDirty = true;
       schedule();
     }
 
@@ -417,7 +457,10 @@
 
     function pruneEmptySlot(kind) {
       const section = kind ? sectionOf(kind) : null;
-      if (section && !hasNodeContent(section)) section.remove();
+      if (section && !hasNodeContent(section)) {
+        section.remove();
+        hfDirty = true;
+      }
     }
 
     function openSlot(kind, undoable = true) {
@@ -560,6 +603,7 @@
           delete section.dataset.eoHfZones;
           replaceKids(section, kept);
         }
+        hfDirty = true;
         return { changed: true };
       };
       if (deps.withUndo) deps.withUndo(run);
@@ -589,6 +633,7 @@
       setEditState(null);
       const run = () => {
         sectionOf(kind)?.remove();
+        hfDirty = true;
         return { changed: true };
       };
       if (deps.withUndo) deps.withUndo(run);
@@ -646,6 +691,7 @@
           stripPlaceholderBr(target);
           target.appendChild(field);
         }
+        hfDirty = true;
         return { changed: true };
       };
       if (deps.withUndo) deps.withUndo(run);
@@ -669,6 +715,7 @@
       sel.removeAllRanges();
       sel.addRange(range);
       savedRange = range.cloneRange();
+      hfDirty = true;
       schedule();
     }
 
@@ -729,6 +776,8 @@
       detach();
       editor = root;
       pages = pagesApi;
+      hfDirty = true;
+      sectionContentKey = "";
       const Observer = env.MutationObserver;
       if (typeof Observer === "function") {
         observer = new Observer(onMutations);
@@ -757,6 +806,8 @@
       editor = null;
       pages = null;
       savedRange = null;
+      hfDirty = true;
+      sectionContentKey = "";
     }
 
     const api = {

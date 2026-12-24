@@ -506,6 +506,17 @@
   let activeTab = "home";
   let bound = false;
   let renderedTab = null;
+  let targetCache = new Map();
+
+  function clearTargetCache() {
+    if (targetCache.size > 0) targetCache.clear();
+  }
+
+  function scheduleFrame(fn) {
+    if (typeof host.requestAnimationFrame === "function") return host.requestAnimationFrame(fn);
+    if (typeof host.queueMicrotask === "function") return host.queueMicrotask(fn);
+    return host.setTimeout(fn, 0);
+  }
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -516,13 +527,17 @@
 
   function findTarget(selector) {
     if (!selector) return null;
+    const cached = targetCache.get(selector);
+    if (cached && cached.parentElement && !cached.hidden && !cached.closest?.("[hidden]")) return cached;
     let nodes = [];
     try {
       nodes = [...document.querySelectorAll(selector)];
     } catch {
       return null;
     }
-    return nodes.find((node) => !node.hidden && !node.closest("[hidden]")) || nodes[0] || null;
+    const found = nodes.find((node) => !node.hidden && !node.closest("[hidden]")) || nodes[0] || null;
+    if (found && found.parentElement && !found.hidden && !found.closest?.("[hidden]")) targetCache.set(selector, found);
+    return found;
   }
 
   function targetUnavailable(target, allowHiddenProxy = false) {
@@ -696,6 +711,7 @@
       const parked = document.getElementById("btn-slide-anim-painter");
       const slot = document.getElementById("eo-slide-anim-copy-slot");
       if (parked && slot && body.contains(parked)) slot.appendChild(parked);
+      clearTargetCache();
       renderedTab = signature;
       while (body.firstChild) body.firstChild.remove();
       body.setAttribute("aria-labelledby", `eo-ribbon-tab-${module.toLowerCase()}-${key}`);
@@ -933,14 +949,10 @@
         // Status bar state changes (save-time visibility, view toggles) must not resync the ribbon while a ribbon
         // checkbox click is still before its change event, or syncDocOptions puts the old checked value back.
         if (Array.isArray(records) && records.length > 0 && records.every((rec) => rec.target?.closest?.("#status-bar"))) return;
+        clearTargetCache();
         if (scheduled) return;
         scheduled = true;
-        const schedule = typeof host.queueMicrotask === "function"
-          ? (fn) => host.queueMicrotask(fn)
-          : typeof host.Promise === "function"
-            ? (fn) => host.Promise.resolve().then(fn)
-            : (fn) => host.setTimeout(fn, 0);
-        schedule(() => {
+        scheduleFrame(() => {
           scheduled = false;
           syncRibbonCommands();
         });

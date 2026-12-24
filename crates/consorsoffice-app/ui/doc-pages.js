@@ -160,6 +160,7 @@
     let allDirty = true;
     let active = false;
     let units = [];
+    let unitIndex = new Map();
     let result = null;
     let lastCurrent = 1;
     let lastCount = 1;
@@ -292,7 +293,7 @@
 
     // Reads the natural height and gap of every block in `need` (their page styling cleared first): one write
     // phase, then one read phase.
-    function measure(list, need) {
+    function measure(list, need, indexOf) {
       for (const el of need) {
         const rec = recs.get(el);
         if (rec) clearApplied(el, rec);
@@ -310,7 +311,7 @@
       };
       let changed = false;
       for (const el of need) {
-        const index = list.indexOf(el);
+        const index = indexOf.get(el) ?? list.indexOf(el);
         const r = rectOf(el);
         const prevBottom = index > 0 ? rectOf(list[index - 1]).bottom : ed.top;
         const info = styleInfo(el);
@@ -435,6 +436,7 @@
         layer?.remove();
         layer = null;
         units = [];
+        unitIndex = new Map();
         result = null;
       }
       allDirty = true;
@@ -456,13 +458,16 @@
       const list = collectUnits();
       const need = list.filter((el) => allDirty || dirty.has(el) || !recs.has(el));
       const structure = list.length !== units.length || list.some((el, i) => el !== units[i]);
-      units = list;
+      if (structure) {
+        units = list;
+        unitIndex = new Map(list.map((el, i) => [el, i]));
+      }
       let changed = structure;
       if (need.length === list.length && need.length > 64) {
         measureAll(list);
         changed = true;
       } else if (need.length > 0) {
-        changed = measure(list, need) || changed;
+        changed = measure(list, need, unitIndex) || changed;
       }
       allDirty = false;
       dirty.clear();

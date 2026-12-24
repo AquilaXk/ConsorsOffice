@@ -7,6 +7,7 @@
   const MAX_NAV_MATCHES = 500;
   const MAX_NAV_QUERY_CHARS = 256;
   const SNIPPET_RADIUS = 24;
+  const NAV_SEARCH_DEBOUNCE_MS = 120;
   const OUTLINE_KEY_STEP = { ArrowDown: 1, ArrowUp: -1 };
 
   // Non-modal docked navigation pane (PD-493): keeps the outline/results pane docked open on jump.
@@ -313,13 +314,20 @@
       }
     }
 
-    function runDocSearch() {
+    let searchTimer = null;
+    let searchTrailing = false;
+    let lastSearchQuery = null;
+    const setTimer = (fn, ms) => (typeof host.setTimeout === "function" ? host.setTimeout(fn, ms) : setTimeout(fn, ms));
+    const clearTimer = (id) => (typeof host.clearTimeout === "function" ? host.clearTimeout(id) : clearTimeout(id));
+
+    function runDocSearchNow() {
       const input = document.getElementById("doc-nav-search-input");
       const countEl = document.getElementById("doc-nav-search-count");
       const listEl = document.getElementById("doc-nav-search-list");
       const editor = document.getElementById("doc-editor");
       if (!input || !listEl) return;
       const q = String(input.value || "").slice(0, MAX_NAV_QUERY_CHARS).trim();
+      lastSearchQuery = q;
       if (!q) {
         if (countEl) countEl.textContent = "";
         listEl.replaceChildren();
@@ -333,6 +341,45 @@
         active: idx === 0,
       }));
       renderListbox(document, listEl, items);
+    }
+
+    function cancelSearchTimer() {
+      if (searchTimer !== null) {
+        clearTimer(searchTimer);
+        searchTimer = null;
+      }
+      searchTrailing = false;
+    }
+
+    function runDocSearch() {
+      cancelSearchTimer();
+      runDocSearchNow();
+    }
+
+    function finishSearchWindow() {
+      searchTimer = null;
+      if (!searchTrailing) return;
+      searchTrailing = false;
+      const input = document.getElementById("doc-nav-search-input");
+      const q = String(input?.value || "").slice(0, MAX_NAV_QUERY_CHARS).trim();
+      if (q !== lastSearchQuery) runDocSearchNow();
+    }
+
+    function scheduleDocSearch() {
+      const input = document.getElementById("doc-nav-search-input");
+      const q = String(input?.value || "").slice(0, MAX_NAV_QUERY_CHARS).trim();
+      if (searchTimer !== null) {
+        if (!q) {
+          runDocSearch();
+          return;
+        }
+        clearTimer(searchTimer);
+        searchTrailing = true;
+        searchTimer = setTimer(finishSearchWindow, NAV_SEARCH_DEBOUNCE_MS);
+        return;
+      }
+      runDocSearchNow();
+      searchTimer = setTimer(finishSearchWindow, NAV_SEARCH_DEBOUNCE_MS);
     }
 
     function ensureNavBound() {
@@ -358,7 +405,7 @@
         next.focus();
       });
       const input = document.getElementById("doc-nav-search-input");
-      input?.addEventListener("input", runDocSearch);
+      input?.addEventListener("input", scheduleDocSearch);
     }
 
     let pendingOutlineMod = null;

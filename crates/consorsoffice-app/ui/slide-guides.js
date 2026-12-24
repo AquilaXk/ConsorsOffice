@@ -138,14 +138,29 @@
     const shown = () => first()?.showGuides === true;
     const stageSize = () => canvas.stageSize();
 
-    function setGuides(next, options = {}) {
-      if (options.recordUndo !== false) pushUndoSnapshot(false);
+    function writeGuides(next, options = {}) {
       for (const s of deck) {
         s.guides = next.length > 0 ? next : undefined;
         s.showGuides = options.show ?? s.showGuides;
       }
+    }
+
+    function setGuides(next, options = {}) {
+      if (options.recordUndo !== false) pushUndoSnapshot(false);
+      writeGuides(next, options);
       noteActivity?.();
       paint();
+    }
+
+    function patchGuideLine(idx, guide, stage) {
+      const el = $("slide-guide-layer");
+      const line = el?.querySelector?.('.slide-guide[data-guide-idx="' + idx + '"]');
+      if (!line || !shown()) {
+        paint();
+        return;
+      }
+      if (guide.orient === "vert") line.style.left = round2((guide.posPt / stage.w) * 100) + "%";
+      else line.style.top = round2((guide.posPt / stage.h) * 100) + "%";
     }
 
     function layer() {
@@ -233,7 +248,9 @@
       const move = (e) => {
         const raw = start.orient === "vert" ? ((Number(e.clientX) - rect.left) / rect.width) * stage.w : ((Number(e.clientY) - rect.top) / rect.height) * stage.h;
         working[at] = { ...start, posPt: Math.round(raw * 8) / 8 };
-        setGuides([...working], { recordUndo: false });
+        writeGuides(working);
+        noteActivity?.();
+        patchGuideLine(at, working[at], stage);
       };
       const up = () => {
         document.removeEventListener("mousemove", move);

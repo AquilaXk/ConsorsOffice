@@ -60,7 +60,35 @@
     return added;
   }
 
-  async function collectSlideLintIssues(ctx, lintApi) {
+  const LINT_BASELINE_CACHE = new WeakMap();
+
+  function lintCacheFor(ctx, fallback) {
+    const scope = typeof ctx?.invokeIpc === "function" ? ctx.invokeIpc : fallback;
+    if (!scope || (typeof scope !== "object" && typeof scope !== "function")) return null;
+    let byKind = LINT_BASELINE_CACHE.get(scope);
+    if (!byKind) {
+      byKind = new Map();
+      LINT_BASELINE_CACHE.set(scope, byKind);
+    }
+    return byKind;
+  }
+
+  function cachedLintBaseline(cache, kind, key, lintApi) {
+    const entry = cache?.get(kind);
+    return entry && entry.key === key && entry.lintApi === lintApi ? entry.issues : null;
+  }
+
+  function storeLintBaseline(cache, kind, key, lintApi, issues) {
+    cache?.set(kind, { key, lintApi, issues });
+    return issues;
+  }
+
+  function slideLintPayload(ctx) {
+    const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+    return codec?.serializeDeckPayload?.(ctx.slideDeckState, ctx.document) || { slides: ctx.slideDeckState };
+  }
+
+  async function collectSlideLintIssues(ctx, lintApi, precomputedPayload = null) {
     const merged = [];
     const seen = new Set();
     const pushIssue = (it) => {
@@ -73,8 +101,7 @@
     for (const it of lintApi?.lintWorkspaceSync?.()?.issues || []) pushIssue(it);
     if (typeof ctx.invokeIpc === "function") {
       try {
-        const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
-        const slidePayload = codec?.serializeDeckPayload?.(ctx.slideDeckState, ctx.document) || { slides: ctx.slideDeckState };
+        const slidePayload = precomputedPayload || slideLintPayload(ctx);
         const res = await ctx.invokeIpc("convert_document_format", JSON.stringify({
           action: "inspect",
           sourceFormat: "pptx",
@@ -234,7 +261,13 @@
     const newIssues = [];
 
     if (mod === "SLIDE") {
-      const baseIssues = await collectSlideLintIssues(ctx, lintApi);
+      const slidePayload = slideLintPayload(ctx);
+      const slideCache = lintCacheFor(ctx, ctx.slideDeckState);
+      const slideBaseKey = JSON.stringify(slidePayload);
+      let baseIssues = cachedLintBaseline(slideCache, "SLIDE", slideBaseKey, lintApi);
+      if (!baseIssues) {
+        baseIssues = storeLintBaseline(slideCache, "SLIDE", slideBaseKey, lintApi, await collectSlideLintIssues(ctx, lintApi, slidePayload));
+      }
       const savedDeck = JSON.parse(JSON.stringify(ctx.slideDeckState));
       try {
         for (const op of operations) {
@@ -558,7 +591,12 @@
         if (typeof blk.cloneNode === "function") clone.appendChild(blk.cloneNode(true));
       }
       try {
-        const baseIssues = await collectDocContainerLintIssues(clone, ctx, lintApi);
+        const docCache = lintCacheFor(ctx, ctx.document);
+        const docBaseKey = clone.innerHTML;
+        let baseIssues = cachedLintBaseline(docCache, "DOC", docBaseKey, lintApi);
+        if (!baseIssues) {
+          baseIssues = storeLintBaseline(docCache, "DOC", docBaseKey, lintApi, await collectDocContainerLintIssues(clone, ctx, lintApi));
+        }
         applyDocOpsToClone(clone, operations, ctx);
         const afterIssues = await collectDocContainerLintIssues(clone, ctx, lintApi);
         newIssues.push(...diffNewLintIssues(baseIssues, afterIssues));

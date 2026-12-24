@@ -250,7 +250,7 @@ fn tally(
         if row_count > first_row && deadline.is_some_and(|d| Instant::now() >= d) {
             return Err(PivotError::TimedOut);
         }
-        let data_start = min_r.checked_add(first_row as u32).unwrap_or(u32::MAX);
+        let data_start = min_r.saturating_add(first_row as u32);
         let key_rows = cell_index.col_rows_slice(key_col, data_start, max_r);
         for (iter_idx, &row_idx) in key_rows.iter().enumerate() {
             if (iter_idx as u32).is_multiple_of(CLOCK_ROWS)

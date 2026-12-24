@@ -362,6 +362,7 @@ test("the Node suites run as shards of the whole test glob in ci-full and impact
   assert.match(ci, /node scripts\/ci-select-scope\.mjs --github-output "\$GITHUB_OUTPUT"/);
   assert.match(ci, /shard:\s*\$\{\{\s*fromJSON\(needs\.changes\.outputs\.node_shards\)\s*\}\}/);
   assert.match(ci, /out="\$\(node scripts\/ci-select-scope\.mjs --files\)"/);
+  assert.doesNotMatch(ci, /--experimental-test-coverage/, "push gate runs Node suites without coverage instrumentation");
 
   // The job that merges reads one file per shard and nothing else.
   const sonar = jobText("sonar");

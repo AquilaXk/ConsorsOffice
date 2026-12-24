@@ -881,8 +881,8 @@ class MiniElement extends MiniNode {
   }
 
   // The page asks the same few selectors again and again while the tree stays as it is, so the matches of a
-  // selector are kept per root until the structure or an attribute the selector reads changes (see
-  // `structureEpoch`). A root outside the document has no entry (its changes are not counted).
+  // selector are kept per root until the subtree epoch or an attribute the selector reads changes (see
+  // `_subEpoch` and `attributeEpochs`). A root outside the document has no entry (its changes are not counted).
   _queryEntry(sel) {
     if (!isUnderDocument(this)) return null;
     let entries = QUERY_CACHE.get(this);
@@ -1220,13 +1220,6 @@ class MiniDocument {
     this.body =
       this.documentElement.querySelector("body") || new MiniElement("body", this);
     this.activeElement = this.body;
-  }
-
-  _isConnected(node) {
-    for (let cur = node; cur; cur = cur.parentElement) {
-      if (cur === this.documentElement) return true;
-    }
-    return false;
   }
 
   createElement(tag) {

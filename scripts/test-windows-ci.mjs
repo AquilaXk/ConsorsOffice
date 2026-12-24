@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,8 +9,10 @@ import { PLATFORMS } from "./release-assets.mjs";
 import {
   DEFAULT_FIXTURE,
   EDIT_MARKER,
+  FAILURE_JSON_NAME,
   parseDriverVersion,
   readDocumentText,
+  run,
   versionsCompatible,
 } from "./windows-gui-smoke.mjs";
 
@@ -655,4 +658,116 @@ test("the Windows NSIS lifecycle hardening decision is recorded as PD-700", () =
   const development = read("docs/DEVELOPMENT.md");
   assert.match(development, /PD-700/);
   assert.ok(development.includes("artifacts/windows-installer-lifecycle"));
+});
+
+test("the Windows GUI smoke is a hard gate in the full and release gates without soft failures", () => {
+  const job = jobNamed(ci, "verify-windows");
+  assert.doesNotMatch(job, /continue-on-error/, "verify-windows never soft-fails");
+  assert.doesNotMatch(job, /\|\|\s*true\b/, "verify-windows never masks a failure with || true");
+
+  const installStep = stepContaining(job, "Install the WebView2-matched Edge WebDriver");
+  const smokeStep = stepContaining(job, "Smoke test the desktop shell through the WebView2 driver");
+  const uploadStep = stepContaining(job, "Upload the Windows GUI smoke captures on failure");
+  for (const [label, step] of [["install", installStep], ["smoke", smokeStep], ["upload", uploadStep]]) {
+    assert.doesNotMatch(step, /continue-on-error/, `${label} step has no continue-on-error`);
+    assert.doesNotMatch(step, /\|\|\s*true\b/, `${label} step does not mask failures`);
+  }
+  assert.match(smokeStep, /^\s+timeout-minutes:\s+10\s*$/m);
+  assert.match(uploadStep, /if-no-files-found: error/, "a missing failure capture fails the upload step");
+  assert.match(uploadStep, /retention-days:\s*7/);
+
+  const notify = jobNamed(ci, "notify-failure");
+  assert.match(notify, /^\s+- verify-windows\s*$/m, "failure notification waits for verify-windows");
+  assert.match(notify, /contains\(needs\.\*\.result, 'failure'\)/);
+
+  const fullGate = jobNamed(release, "full-gate");
+  assert.match(fullGate, /uses: \.\/\.github\/workflows\/ci-full\.yml/);
+  assert.match(fullGate, /expected_sha: \$\{\{\s*github\.sha\s*\}\}/);
+  for (const name of ["release-macos", "build-windows-release", "build-linux-release"]) {
+    assert.match(jobNamed(release, name), /needs: \[[^\]]*full-gate[^\]]*\]/, `${name} waits for the full gate`);
+  }
+});
+
+test("the Windows GUI smoke writes failure diagnostics for preflight, launcher and watchdog failures", async () => {
+  const runner = read("scripts/run-windows-gui-smoke.ps1");
+  assert.match(runner, /function Save-RunDiagnostics/);
+  assert.match(runner, /Save-RunDiagnostics -Reason "launcher-exit"/);
+  assert.match(runner, /Save-RunDiagnostics -Reason "timeout"/);
+  assert.match(runner, /Save-RunDiagnostics -Reason "invalid-exit-code"/);
+  assert.match(runner, /Save-RunDiagnostics -Reason "spec-exit"/);
+  assert.match(runner, /windows-gui-smoke-output\.log/);
+  assert.match(runner, /windows-gui-smoke-launcher\.json/);
+
+  const spec = read("scripts/windows-gui-smoke.mjs");
+  assert.match(spec, /export const FAILURE_JSON_NAME = "windows-gui-smoke-failure\.json"/);
+  assert.match(spec, /export const FAILURE_PNG_NAME = "windows-gui-smoke-failure\.png"/);
+  assert.match(spec, /let currentRun = null;/);
+  assert.match(spec, /if \(state\) await captureFailure\(state\.getSession\(\), state\.options, error\)/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-windows-gui-smoke-test-"));
+  const loweredDir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-windows-gui-smoke-lowered-"));
+  try {
+    await assert.rejects(
+      run({
+        app: path.join(dir, "missing-consorsoffice.exe"),
+        driver: path.join(dir, "missing-msedgedriver.exe"),
+        webview2Version: "159.0.4402.72",
+        fixture: DEFAULT_FIXTURE,
+        captureDir: dir,
+        requireLowered: false,
+      }),
+      /app binary not found/,
+    );
+    const failure = JSON.parse(fs.readFileSync(path.join(dir, FAILURE_JSON_NAME), "utf8"));
+    assert.match(failure.error, /app binary not found/);
+    assert.equal(failure.state, null);
+    assert.equal(failure.webview2Version, "159.0.4402.72");
+    assert.equal(failure.fixture, DEFAULT_FIXTURE);
+
+    await assert.rejects(
+      run({
+        app: DEFAULT_FIXTURE,
+        driver: DEFAULT_FIXTURE,
+        webview2Version: "159.0.4402.72",
+        fixture: DEFAULT_FIXTURE,
+        captureDir: loweredDir,
+        requireLowered: true,
+      }),
+      /restricted-token launcher/,
+    );
+    const lowered = JSON.parse(fs.readFileSync(path.join(loweredDir, FAILURE_JSON_NAME), "utf8"));
+    assert.match(lowered.error, /restricted-token launcher/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(loweredDir, { recursive: true, force: true });
+  }
+});
+
+test("PD-706 records the Windows GUI smoke decision and embedded WebDriver skip", () => {
+  const policy = read("docs/policy-decisions.md");
+  assert.equal([...policy.matchAll(/^## PD-706:/gm)].length, 1, "PD-706 exists once");
+  const start = policy.indexOf("## PD-706:");
+  const rest = policy.slice(start + 1);
+  const next = rest.search(/\n## /);
+  const section = next < 0 ? policy.slice(start) : policy.slice(start, start + 1 + next);
+  assert.match(section, /\*\*Status\*\* Implemented/);
+  for (const token of [
+    "embedded WebDriver",
+    "msedgedriver",
+    "WebView2",
+    "runas",
+    "/trustlevel:0x20000",
+    "continue-on-error",
+    "|| true",
+    "if-no-files-found: error",
+    "windows-gui-smoke-failure.json",
+    "windows-gui-smoke-launcher.json",
+    "release.yml",
+    "full-gate",
+    "scripts/test-windows-ci.mjs",
+    "실기기 미확인",
+    "**Revisit when**",
+  ]) {
+    assert.ok(section.includes(token), `PD-706 records ${token}`);
+  }
 });

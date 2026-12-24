@@ -23,8 +23,21 @@ const WASM_JS = path.join(REPO, "vendor/rhwp-core/rhwp.js");
 const WASM_BIN = path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm");
 export const DEFAULT_FIXTURE = path.join(REPO, "fixtures/real-corpus/hwp/hwp-005.hwp");
 export const EDIT_MARKER = "winsmoke2026";
+export const FAILURE_JSON_NAME = "windows-gui-smoke-failure.json";
+export const FAILURE_PNG_NAME = "windows-gui-smoke-failure.png";
 const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let currentRun = null;
+
+function withTimeout(promise, timeoutMs) {
+  let timer = null;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
 
 export function parseDriverVersion(text) {
   const match = /\b(\d+\.\d+\.\d+\.\d+)\b/.exec(String(text ?? ""));
@@ -361,51 +374,53 @@ async function saveDocument(session) {
 async function captureFailure(session, options, error) {
   if (!options.captureDir) return;
   fs.mkdirSync(options.captureDir, { recursive: true });
-  const state = session ? await snapshot(session).catch(() => null) : null;
-  const shot = session ? await session.screenshot().catch(() => null) : null;
-  if (shot) fs.writeFileSync(path.join(options.captureDir, "windows-gui-smoke-failure.png"), Buffer.from(shot, "base64"));
+  const state = session ? await withTimeout(snapshot(session), 5000).catch(() => null) : null;
+  const shot = session ? await withTimeout(session.screenshot(), 5000).catch(() => null) : null;
+  if (shot) fs.writeFileSync(path.join(options.captureDir, FAILURE_PNG_NAME), Buffer.from(shot, "base64"));
   const details = {
     error: error.message,
     state,
     driverOutput: session?.getDriverOutput?.().slice(-8000) || "",
-    app: options.app,
-    driver: options.driver,
-    webview2Version: options.webview2Version,
-    fixture: options.fixture,
+    app: options.app ?? "",
+    driver: options.driver ?? "",
+    webview2Version: options.webview2Version ?? "",
+    fixture: options.fixture ?? "",
   };
-  fs.writeFileSync(path.join(options.captureDir, "windows-gui-smoke-failure.json"), JSON.stringify(details, null, 2));
+  fs.writeFileSync(path.join(options.captureDir, FAILURE_JSON_NAME), JSON.stringify(details, null, 2));
 }
 
 export async function run(options, log = console.log) {
-  if (options.requireLowered && process.env.EO_WINDOWS_GUI_SMOKE_LOWERED !== "1") {
-    throw new Error("this smoke must run under the restricted-token launcher (run-windows-gui-smoke.ps1)");
-  }
-  if (!options.app || !fs.existsSync(options.app)) throw new Error(`app binary not found: ${options.app}`);
-  if (!options.driver || !fs.existsSync(options.driver)) throw new Error(`msedgedriver not found: ${options.driver}`);
-  if (!fs.existsSync(options.fixture)) throw new Error(`fixture not found: ${options.fixture}`);
-  if (!versionPrefix(options.webview2Version)) throw new Error(`invalid --webview2-version: ${options.webview2Version}`);
-
-  const versionResult = spawnSync(options.driver, ["--version"], { encoding: "utf8" });
-  if (versionResult.status !== 0) {
-    throw new Error(`msedgedriver --version failed: ${versionResult.stderr || versionResult.stdout || versionResult.error}`);
-  }
-  const driverVersion = parseDriverVersion(versionResult.stdout);
-  if (!driverVersion) throw new Error(`could not parse msedgedriver version from: ${versionResult.stdout}`);
-  if (!versionsCompatible(driverVersion, options.webview2Version)) {
-    throw new Error(`msedgedriver ${driverVersion} does not match WebView2 Runtime ${options.webview2Version} (first three parts must match)`);
-  }
-  log(`WebView2 Runtime ${options.webview2Version}; msedgedriver ${driverVersion}`);
-
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-windows-gui-smoke-"));
-  const fixtureCopy = path.join(workDir, path.basename(options.fixture));
-  fs.copyFileSync(options.fixture, fixtureCopy);
-  const beforeBytes = fs.readFileSync(fixtureCopy);
-  const beforeText = await readDocumentText(beforeBytes);
-  if (beforeText.includes(EDIT_MARKER)) throw new Error("the fixture already contains the edit marker");
-  const fixtureName = path.basename(fixtureCopy);
-
   let active = null;
+  let workDir = null;
+  currentRun = { options, getSession: () => active?.session ?? null };
   try {
+    if (options.requireLowered && process.env.EO_WINDOWS_GUI_SMOKE_LOWERED !== "1") {
+      throw new Error("this smoke must run under the restricted-token launcher (run-windows-gui-smoke.ps1)");
+    }
+    if (!options.app || !fs.existsSync(options.app)) throw new Error(`app binary not found: ${options.app}`);
+    if (!options.driver || !fs.existsSync(options.driver)) throw new Error(`msedgedriver not found: ${options.driver}`);
+    if (!fs.existsSync(options.fixture)) throw new Error(`fixture not found: ${options.fixture}`);
+    if (!versionPrefix(options.webview2Version)) throw new Error(`invalid --webview2-version: ${options.webview2Version}`);
+
+    const versionResult = spawnSync(options.driver, ["--version"], { encoding: "utf8" });
+    if (versionResult.status !== 0) {
+      throw new Error(`msedgedriver --version failed: ${versionResult.stderr || versionResult.stdout || versionResult.error}`);
+    }
+    const driverVersion = parseDriverVersion(versionResult.stdout);
+    if (!driverVersion) throw new Error(`could not parse msedgedriver version from: ${versionResult.stdout}`);
+    if (!versionsCompatible(driverVersion, options.webview2Version)) {
+      throw new Error(`msedgedriver ${driverVersion} does not match WebView2 Runtime ${options.webview2Version} (first three parts must match)`);
+    }
+    log(`WebView2 Runtime ${options.webview2Version}; msedgedriver ${driverVersion}`);
+
+    workDir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-windows-gui-smoke-"));
+    const fixtureCopy = path.join(workDir, path.basename(options.fixture));
+    fs.copyFileSync(options.fixture, fixtureCopy);
+    const beforeBytes = fs.readFileSync(fixtureCopy);
+    const beforeText = await readDocumentText(beforeBytes);
+    if (beforeText.includes(EDIT_MARKER)) throw new Error("the fixture already contains the edit marker");
+    const fixtureName = path.basename(fixtureCopy);
+
     log("opening the fixture through WebView2 (first session)");
     const first = await startSession({ driverPath: options.driver, appPath: options.app, fixturePath: fixtureCopy, log });
     active = first;
@@ -439,16 +454,22 @@ export async function run(options, log = console.log) {
     await captureFailure(active?.session ?? null, options, err);
     throw err;
   } finally {
+    currentRun = null;
     if (active) {
       try { await active.close(); } catch { /* best effort */ }
     }
-    fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (workDir) fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const watchdog = setTimeout(() => {
-    console.error("windows-gui-smoke: timed out");
+  const watchdog = setTimeout(async () => {
+    const error = new Error("windows-gui-smoke: timed out");
+    const state = currentRun;
+    try {
+      if (state) await captureFailure(state.getSession(), state.options, error);
+    } catch { /* best effort before failing the run */ }
+    console.error(error.message);
     process.exit(1);
   }, 240000);
   try {

@@ -18,6 +18,29 @@ $specPath = (Resolve-Path -LiteralPath (Join-Path $repo $Spec)).Path
 $capturePath = if ([System.IO.Path]::IsPathRooted($CaptureDir)) { $CaptureDir } else { Join-Path $repo $CaptureDir }
 New-Item -ItemType Directory -Path $capturePath -Force | Out-Null
 
+function Save-RunDiagnostics {
+  param([string]$Reason, [int]$ExitCode = -1)
+  try {
+    New-Item -ItemType Directory -Path $capturePath -Force | Out-Null
+    if (Test-Path -LiteralPath $log -PathType Leaf) {
+      Copy-Item -LiteralPath $log -Destination (Join-Path $capturePath "windows-gui-smoke-output.log") -Force
+    }
+    $details = [ordered]@{
+      reason = $Reason
+      exitCode = $ExitCode
+      timestamp = (Get-Date).ToUniversalTime().ToString("o")
+      node = $nodePath
+      app = $appPath
+      driver = $driverPath
+      webView2Version = $WebView2Version
+      captureDir = $capturePath
+    }
+    $details | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $capturePath "windows-gui-smoke-launcher.json") -Encoding UTF8
+  } catch {
+    Write-Host "Could not write Windows GUI smoke diagnostics: $($_.Exception.Message)"
+  }
+}
+
 # The app and msedgedriver must run at the same lowered integrity level: the hosted Windows runner
 # runs as an administrator, so both are launched together under a restricted Basic User token.
 $work = Join-Path $env:RUNNER_TEMP ("eo-windows-gui-smoke-" + [guid]::NewGuid().ToString("N"))
@@ -39,6 +62,7 @@ $runas = Join-Path $env:SystemRoot "System32\runas.exe"
 $arguments = '/trustlevel:0x20000 "cmd.exe /c \"' + $wrapper + '\""'
 $launcher = Start-Process -FilePath $runas -ArgumentList $arguments -PassThru -Wait
 if ($launcher.ExitCode -ne 0) {
+  Save-RunDiagnostics -Reason "launcher-exit" -ExitCode $launcher.ExitCode
   Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
   throw "runas /trustlevel:0x20000 could not start the lowered-rights smoke (exit code $($launcher.ExitCode))"
 }
@@ -48,6 +72,7 @@ while (-not (Test-Path -LiteralPath $exitFile)) {
   if ((Get-Date) -ge $deadline) {
     & taskkill.exe /IM msedgedriver.exe /F 2>$null | Out-Null
     & taskkill.exe /IM (Split-Path -Leaf $appPath) /T /F 2>$null | Out-Null
+    Save-RunDiagnostics -Reason "timeout" -ExitCode -1
     if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Write-Host }
     throw "Windows GUI smoke timed out after $TimeoutSeconds seconds"
   }
@@ -57,9 +82,14 @@ while (-not (Test-Path -LiteralPath $exitFile)) {
 $raw = (Get-Content -Raw -LiteralPath $exitFile).Trim()
 $exitCode = 0
 if (-not [int]::TryParse($raw, [ref]$exitCode)) {
+  Save-RunDiagnostics -Reason "invalid-exit-code" -ExitCode -1
+  Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
   throw "Windows GUI smoke wrote an invalid exit code '$raw'"
 }
 if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | Write-Host }
+if ($exitCode -ne 0) {
+  Save-RunDiagnostics -Reason "spec-exit" -ExitCode $exitCode
+}
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 if ($exitCode -ne 0) {
   throw "Windows GUI smoke failed with exit code $exitCode"

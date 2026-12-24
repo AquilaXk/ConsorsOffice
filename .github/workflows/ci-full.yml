@@ -1508,7 +1508,7 @@ jobs:
           name: consorsoffice-windows-gui-smoke-captures
           path: gui-smoke-captures
           retention-days: 7
-          if-no-files-found: warn
+          if-no-files-found: error
 
       - name: Run the standalone hwp-studio harness (blank document, partial font size, export, reload)
         if: vars.WINDOWS_SMOKE != 'off'

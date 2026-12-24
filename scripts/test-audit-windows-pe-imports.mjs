@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { auditWindowsPeImports, bundledRuntimeDlls, parsePeImports } from "./audit-windows-pe-imports.mjs";
+import { fileURLToPath } from "node:url";
+import {
+  auditWindowsPeArtifacts,
+  auditWindowsPeImports,
+  bundledRuntimeDlls,
+  parsePeImports,
+  resolvePeArtifacts,
+} from "./audit-windows-pe-imports.mjs";
+
+const SCRIPT = fileURLToPath(new URL("./audit-windows-pe-imports.mjs", import.meta.url));
 
 const PE_OFFSET = 0x40;
 const OPTIONAL_OFFSET = PE_OFFSET + 24;
@@ -216,6 +226,130 @@ test("the PE import audit flags VC runtime imports unless the installer configur
     assert.deepEqual(bundled.unhandled, []);
     assert.deepEqual(bundled.bundled, ["msvcp140.dll", "vcruntime140.dll"]);
     assert.deepEqual([...bundledRuntimeDlls({ bundle: { resources: { "other.dll": "other/OTHER.dll" } } })], []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the PE import audit flags UCRT API sets, ucrtbase, MSVCR and suffixed VC runtime DLLs", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pe-runtime-"));
+  try {
+    const exe = path.join(dir, "app.exe");
+    fs.writeFileSync(
+      exe,
+      buildPe({
+        imports: [
+          "API-MS-WIN-CRT-RUNTIME-L1-1-0.dll",
+          "KERNEL32.dll",
+          "MSVCP140_1.dll",
+          "MSVCR120.dll",
+          "ucrtbase.dll",
+          "VCRUNTIME140_1.dll",
+        ],
+      }),
+    );
+    const configPath = path.join(dir, "tauri.conf.json");
+    fs.writeFileSync(configPath, JSON.stringify({ bundle: { resources: {} } }));
+
+    const result = auditWindowsPeImports(exe, configPath);
+    assert.deepEqual(result.offending, [
+      "API-MS-WIN-CRT-RUNTIME-L1-1-0.dll",
+      "MSVCP140_1.dll",
+      "MSVCR120.dll",
+      "ucrtbase.dll",
+      "VCRUNTIME140_1.dll",
+    ]);
+    assert.deepEqual(result.unhandled, result.offending);
+    assert.equal(result.imports.includes("KERNEL32.dll"), true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the PE artifact audit scans explicit files and top-level directory executables and DLLs", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pe-artifacts-"));
+  try {
+    const exe = path.join(dir, "app.exe");
+    const dll = path.join(dir, "helper.dll");
+    const nestedDir = path.join(dir, "nested");
+    fs.mkdirSync(nestedDir);
+    fs.writeFileSync(exe, buildPe({ imports: ["KERNEL32.dll"] }));
+    fs.writeFileSync(dll, buildPe({ imports: ["KERNEL32.dll", "MSVCP140.dll"] }));
+    fs.writeFileSync(path.join(dir, "notes.txt"), "not a PE");
+    fs.writeFileSync(path.join(nestedDir, "ignored.dll"), buildPe({ imports: ["VCRUNTIME140.dll"] }));
+    const configPath = path.join(dir, "tauri.conf.json");
+    fs.writeFileSync(configPath, JSON.stringify({ bundle: { resources: {} } }));
+
+    assert.deepEqual(resolvePeArtifacts([dir]), [exe, dll]);
+    assert.deepEqual(resolvePeArtifacts([exe, dir]), [exe, dll], "explicit files and directory entries are de-duplicated");
+
+    const results = auditWindowsPeArtifacts([exe, dir], configPath);
+    assert.equal(results.length, 2);
+    assert.equal(results[0].file, exe);
+    assert.deepEqual(results[0].unhandled, []);
+    assert.equal(results[1].file, dll);
+    assert.deepEqual(results[1].unhandled, ["MSVCP140.dll"]);
+
+    const emptyDir = path.join(dir, "empty");
+    fs.mkdirSync(emptyDir);
+    fs.writeFileSync(path.join(emptyDir, "readme.txt"), "no PE files");
+    assert.throws(() => resolvePeArtifacts([emptyDir]), /no \.exe or \.dll files found/);
+    assert.throws(() => resolvePeArtifacts([path.join(dir, "missing.exe")]), /PE audit input not found/);
+    assert.throws(() => resolvePeArtifacts([]), /at least one PE file or directory is required/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the PE audit CLI fails closed on missing paths, empty directories, bad PE files and unbundled runtime imports", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pe-cli-"));
+  const run = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
+  try {
+    const configPath = path.join(dir, "tauri.conf.json");
+    fs.writeFileSync(configPath, JSON.stringify({ bundle: { resources: {} } }));
+    const cleanExe = path.join(dir, "clean.exe");
+    fs.writeFileSync(cleanExe, buildPe({ imports: ["KERNEL32.dll", "USER32.dll"] }));
+    const runtimeExe = path.join(dir, "runtime.exe");
+    fs.writeFileSync(runtimeExe, buildPe({ imports: ["KERNEL32.dll", "VCRUNTIME140.dll"] }));
+    const malformed = path.join(dir, "malformed.exe");
+    fs.writeFileSync(malformed, Buffer.from("not a PE file"));
+    const emptyDir = path.join(dir, "empty");
+    fs.mkdirSync(emptyDir);
+
+    const ok = run([cleanExe, "--config", configPath]);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /PE audit: .*clean\.exe/);
+    assert.match(ok.stdout, /machine: AMD64/);
+    assert.match(ok.stdout, /No Visual C\+\+ redistributable runtime DLL imports found/);
+    assert.match(ok.stdout, /PE import audit passed for 1 file\(s\)/);
+
+    const missing = run([path.join(dir, "missing.exe"), "--config", configPath]);
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /::error::PE audit input not found/);
+
+    const missingConfig = run([cleanExe, "--config", path.join(dir, "missing.json")]);
+    assert.equal(missingConfig.status, 1);
+    assert.match(missingConfig.stderr, /::error::desktop configuration not found/);
+
+    const empty = run([emptyDir, "--config", configPath]);
+    assert.equal(empty.status, 1);
+    assert.match(empty.stderr, /::error::no \.exe or \.dll files found in directory/);
+
+    const badPe = run([malformed, "--config", configPath]);
+    assert.equal(badPe.status, 1);
+    assert.match(badPe.stderr, /::error::not a PE file/);
+
+    const runtime = run([runtimeExe, "--config", configPath]);
+    assert.equal(runtime.status, 1);
+    assert.match(runtime.stderr, /::error::PE artifacts import Visual C\+\+ runtime DLLs/);
+    assert.match(runtime.stderr, /VCRUNTIME140\.dll/);
+
+    const noArgs = run([]);
+    assert.equal(noArgs.status, 1);
+    assert.match(noArgs.stderr, /usage: audit-windows-pe-imports\.mjs/);
+
+    const source = fs.readFileSync(SCRIPT, "utf8");
+    assert.doesNotMatch(source, /node:child_process/, "the audit relies only on Node.js built-ins, not external inspection tools");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

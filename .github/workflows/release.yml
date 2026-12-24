@@ -490,8 +490,8 @@ jobs:
           }
           Write-Host "Windows Authenticode signing assertion passed for $($paths.Count) file(s)."
 
-      - name: Audit the desktop executable's PE imports
-        run: node scripts/audit-windows-pe-imports.mjs target/release/ConsorsOffice.exe
+      - name: Audit Windows PE imports of the executable, installer and DLLs
+        run: node scripts/audit-windows-pe-imports.mjs target/release target/release/bundle/nsis
 
       # 7-Zip lists the files inside an NSIS installer without running it.
       - name: Verify the third-party notices and the PDF export font's license are inside the installer

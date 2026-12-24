@@ -345,10 +345,48 @@ test("the Windows signing step uses the artifact names from the desktop bundle c
   }
 });
 
-test("the PE import audit runs after every Windows installer build", () => {
-  for (const job of [jobNamed(ci, "verify-windows"), jobNamed(release, "build-windows-release")]) {
-    assert.match(job, /audit-windows-pe-imports\.mjs target\/release\/ConsorsOffice\.exe/);
+test("the PE import audit gates the Windows executable, installer and DLLs with static MSVC CRT", () => {
+  const auditScript = read("scripts/audit-windows-pe-imports.mjs");
+  assert.match(auditScript, /api-ms-win-crt-/);
+  assert.match(auditScript, /ucrtbase/);
+  assert.match(auditScript, /vcruntime/);
+  assert.match(auditScript, /msvcp/);
+  assert.doesNotMatch(auditScript, /node:child_process/, "the audit has no external tool that could be missing");
+
+  for (const [label, job] of [
+    ["ci verify-windows", jobNamed(ci, "verify-windows")],
+    ["release build-windows-release", jobNamed(release, "build-windows-release")],
+  ]) {
+    const auditStep = stepContaining(job, "audit-windows-pe-imports.mjs target/release target/release/bundle/nsis");
+    assert.match(
+      auditStep,
+      /^\s*run: node scripts\/audit-windows-pe-imports\.mjs target\/release target\/release\/bundle\/nsis\s*$/m,
+      `${label} audits the executable, top-level DLLs and NSIS installer`,
+    );
+    assert.doesNotMatch(auditStep, /continue-on-error|\|\|\s*true|--allow/, `${label} PE audit is a hard gate`);
+    const auditIndex = job.indexOf("audit-windows-pe-imports.mjs");
+    const bundleIndex = job.indexOf("--bundles");
+    const lifecycleIndex = job.indexOf("smoke-windows-installer.ps1");
+    assert.ok(bundleIndex > 0 && bundleIndex < auditIndex, `${label} audits after the NSIS bundle build`);
+    assert.ok(auditIndex < lifecycleIndex, `${label} audits before the installer lifecycle smoke`);
   }
+  assert.doesNotMatch(read(".github/workflows/ci.yml"), /audit-windows-pe-imports/, "the push gate stays lightweight (PD-536)");
+
+  const cargoConfig = read(".cargo/config.toml");
+  assert.match(cargoConfig, /^\[target\.x86_64-pc-windows-msvc\]$/m);
+  assert.match(cargoConfig, /rustflags\s*=\s*\["-C",\s*"target-feature=\+crt-static"\]/);
+  assert.match(cargoConfig, /PD-703/);
+
+  const auditIndex = lifecycle.indexOf("audit-windows-pe-imports.mjs");
+  const launchIndex = lifecycle.indexOf("Launching installed executable with --smoke");
+  assert.ok(auditIndex > 0 && auditIndex < launchIndex, "the installer smoke audits installed files before launching the app");
+  assert.match(lifecycle, /Join-Path \$PSScriptRoot "audit-windows-pe-imports\.mjs"/);
+  assert.match(lifecycle, /\[System\.IO\.File\]::Exists\(\$peAuditScript\)/, "the lifecycle smoke fails when the audit script is missing");
+  assert.match(lifecycle, /Get-Command node -ErrorAction SilentlyContinue/);
+  assert.match(lifecycle, /Assert-True \(\$null -ne \$nodeCommand/, "the lifecycle smoke fails when node is missing");
+  assert.match(lifecycle, /& \$nodeExe \$peAuditScript \$installDir --config \$ConfigPath/);
+  assert.match(lifecycle, /Assert-True \(\$LASTEXITCODE -eq 0\)/, "the lifecycle smoke fails when the PE audit exits non-zero");
+  assert.match(read("docs/policy-decisions.md"), /^## PD-703:/m);
 });
 
 test("the updater signature gate reads the public key from configuration and verifies before manifest", () => {

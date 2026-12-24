@@ -1,0 +1,5 @@
+# PD-691: Windows x64 binaries link the MSVC C runtime statically so the shipped executable and
+# bundled DLLs do not import redistributable VC++ runtime DLLs (vcruntime, msvcp, UCRT API sets).
+# The PE import audit in scripts/audit-windows-pe-imports.mjs enforces the resulting import table.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

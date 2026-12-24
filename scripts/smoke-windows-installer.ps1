@@ -149,6 +149,15 @@ try {
   Assert-True (Test-Path -LiteralPath $shortcutPath -PathType Leaf) "Start menu shortcut is missing after silent install: $shortcutPath"
   Assert-True (Test-Path -LiteralPath $desktopShortcutPath -PathType Leaf) "Desktop shortcut is missing after silent install: $desktopShortcutPath"
 
+  $peAuditScript = Join-Path $PSScriptRoot "audit-windows-pe-imports.mjs"
+  Assert-True ([System.IO.File]::Exists($peAuditScript)) "PE import audit script not found: $peAuditScript"
+  $nodeCommand = Get-Command node -ErrorAction SilentlyContinue | Select-Object -First 1
+  Assert-True ($null -ne $nodeCommand -and -not [string]::IsNullOrWhiteSpace([string]$nodeCommand.Source)) "node is required for the PE import audit of installed files"
+  $nodeExe = [string]$nodeCommand.Source
+  Write-Host "Auditing PE imports of installed files in $installDir"
+  & $nodeExe $peAuditScript $installDir --config $ConfigPath
+  Assert-True ($LASTEXITCODE -eq 0) "PE import audit failed for installed files in $installDir (exit code $LASTEXITCODE)"
+
   $shell = New-Object -ComObject WScript.Shell
   $shortcut = $shell.CreateShortcut($shortcutPath)
   Assert-True ($shortcut.TargetPath -ieq $exePath) "Start menu shortcut targets '$($shortcut.TargetPath)', expected '$exePath'"

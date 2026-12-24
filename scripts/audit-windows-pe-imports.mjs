@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 /**
- * Windows PE import audit: prints every DLL the executable imports, including bound and delay-loaded DLLs, and
- * fails when a Visual C++ redistributable runtime DLL is imported unless the installer configuration
- * bundles that DLL (a matching file in `bundle.resources`). The audit is read-only and does not change
- * the linkage; it records the dependencies the built executable actually has.
+ * Windows PE import audit: prints every DLL each executable or DLL imports, including bound and
+ * delay-loaded DLLs, and fails when a Visual C++ redistributable or UCRT runtime DLL is imported
+ * unless the installer configuration bundles that DLL (a matching file in `bundle.resources`).
+ * The audit is read-only and does not change the linkage; it records the dependencies the built
+ * artifacts actually have. Explicit files and directories (top-level `.exe` and `.dll` files) are
+ * accepted together. Missing paths, directories with no PE files, parse failures and unbundled
+ * runtime imports are hard failures. It uses only Node.js built-ins and does not call external
+ * inspection tools.
  *
- * Usage: node scripts/audit-windows-pe-imports.mjs <exe> [--config <tauri.conf.json>]
+ * Usage: node scripts/audit-windows-pe-imports.mjs <exe-or-dir>... [--config <tauri.conf.json>]
  */
 
 import fs from "node:fs";
@@ -16,7 +20,8 @@ const DEFAULT_CONFIG_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../crates/consorsoffice-desktop/tauri.conf.json",
 );
-const VC_RUNTIME_DLL = /^(?:vcruntime140|msvcp140|concrt140|vccorlib140|mfc140|vcomp140).*\.dll$/i;
+const VC_RUNTIME_DLL =
+  /^(?:api-ms-win-crt-[a-z0-9-]+|ucrtbase[a-z0-9_]*|vcruntime\d+[a-z0-9_]*|(?:msvcp|msvcr|concrt|vccorlib|mfc|vcomp)\d+[a-z0-9_]*)\.dll$/i;
 const DATA_DIRECTORY_SIZE = 8;
 const IMPORT_DESCRIPTOR_SIZE = 20;
 const DELAY_DESCRIPTOR_SIZE = 32;
@@ -244,55 +249,134 @@ export function bundledRuntimeDlls(config) {
   return bundled;
 }
 
-/** Runs the import audit against an executable and the desktop configuration. */
-export function auditWindowsPeImports(exePath, configPath = DEFAULT_CONFIG_PATH) {
-  const parsed = parsePeImports(fs.readFileSync(exePath));
-  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-  const bundled = bundledRuntimeDlls(config);
+function sortNames(names) {
+  return [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function loadBundledRuntimeDlls(configPath) {
+  if (!fs.existsSync(configPath) || !fs.statSync(configPath).isFile()) {
+    throw new Error(`desktop configuration not found: ${configPath}`);
+  }
+  return bundledRuntimeDlls(JSON.parse(fs.readFileSync(configPath, "utf8")));
+}
+
+function auditPeFile(filePath, bundled) {
+  if (!fs.existsSync(filePath)) throw new Error(`PE file not found: ${filePath}`);
+  if (!fs.statSync(filePath).isFile()) throw new Error(`PE file is not a regular file: ${filePath}`);
+  const parsed = parsePeImports(fs.readFileSync(filePath));
   const combined = [...new Set([...parsed.imports, ...parsed.boundImports, ...parsed.delayImports])];
   const offending = combined.filter((name) => VC_RUNTIME_DLL.test(name));
   const unhandled = offending.filter((name) => !bundled.has(name.toLowerCase()));
-  return { ...parsed, bundled: [...bundled].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), offending, unhandled };
+  return {
+    file: filePath,
+    ...parsed,
+    bundled: sortNames(bundled),
+    offending,
+    unhandled,
+  };
+}
+
+/** Runs the import audit against an executable and the desktop configuration. */
+export function auditWindowsPeImports(exePath, configPath = DEFAULT_CONFIG_PATH) {
+  return auditPeFile(exePath, loadBundledRuntimeDlls(configPath));
+}
+
+/** Expands explicit PE files and top-level `.exe`/`.dll` directory entries into an ordered file list. */
+export function resolvePeArtifacts(inputs) {
+  if (!Array.isArray(inputs) || inputs.length === 0) {
+    throw new Error("at least one PE file or directory is required");
+  }
+  const files = [];
+  const seen = new Set();
+  for (const input of inputs) {
+    if (!fs.existsSync(input)) throw new Error(`PE audit input not found: ${input}`);
+    const stat = fs.statSync(input);
+    if (stat.isDirectory()) {
+      const entries = fs
+        .readdirSync(input, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && /\.(?:exe|dll)$/i.test(entry.name))
+        .map((entry) => path.join(input, entry.name))
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      if (entries.length === 0) {
+        throw new Error(`no .exe or .dll files found in directory: ${input}`);
+      }
+      for (const entry of entries) {
+        const key = path.resolve(entry);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        files.push(entry);
+      }
+    } else if (stat.isFile()) {
+      const key = path.resolve(input);
+      if (!seen.has(key)) {
+        seen.add(key);
+        files.push(input);
+      }
+    } else {
+      throw new Error(`unsupported PE audit input: ${input}`);
+    }
+  }
+  if (files.length === 0) throw new Error("no PE artifacts were resolved for the audit");
+  return files;
+}
+
+/** Audits every resolved executable or DLL against the desktop configuration. */
+export function auditWindowsPeArtifacts(inputs, configPath = DEFAULT_CONFIG_PATH) {
+  const bundled = loadBundledRuntimeDlls(configPath);
+  return resolvePeArtifacts(inputs).map((file) => auditPeFile(file, bundled));
 }
 
 function main(argv) {
-  let exePath;
+  const inputs = [];
   let configPath = DEFAULT_CONFIG_PATH;
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === "--config") {
       index += 1;
       if (!argv[index]) throw new Error("--config needs a path");
       configPath = argv[index];
-    } else if (!exePath) {
-      exePath = argv[index];
+    } else if (argv[index].startsWith("--")) {
+      throw new Error(`unknown option '${argv[index]}'`);
     } else {
-      throw new Error(`unexpected argument '${argv[index]}'`);
+      inputs.push(argv[index]);
     }
   }
-  if (!exePath) throw new Error("usage: audit-windows-pe-imports.mjs <exe> [--config <tauri.conf.json>]");
+  if (inputs.length === 0) {
+    throw new Error("usage: audit-windows-pe-imports.mjs <exe-or-dir>... [--config <tauri.conf.json>]");
+  }
 
-  const result = auditWindowsPeImports(exePath, configPath);
-  console.log(`PE machine: ${result.machine}`);
-  console.log(`Imported DLLs (${result.imports.length}):`);
-  for (const name of result.imports) console.log(`  ${name}`);
-  if (result.boundImports.length > 0) {
-    console.log(`Bound DLLs (${result.boundImports.length}):`);
-    for (const name of result.boundImports) console.log(`  ${name}`);
+  const results = auditWindowsPeArtifacts(inputs, configPath);
+  const failures = [];
+  for (const result of results) {
+    console.log(`PE audit: ${result.file}`);
+    console.log(`  machine: ${result.machine}`);
+    console.log(`  Imported DLLs (${result.imports.length}):`);
+    for (const name of result.imports) console.log(`    ${name}`);
+    if (result.boundImports.length > 0) {
+      console.log(`  Bound DLLs (${result.boundImports.length}):`);
+      for (const name of result.boundImports) console.log(`    ${name}`);
+    }
+    if (result.delayImports.length > 0) {
+      console.log(`  Delay-loaded DLLs (${result.delayImports.length}):`);
+      for (const name of result.delayImports) console.log(`    ${name}`);
+    }
+    if (result.offending.length === 0) {
+      console.log("  No Visual C++ redistributable runtime DLL imports found.");
+    } else if (result.unhandled.length === 0) {
+      console.log(`  Visual C++ runtime DLLs are bundled by the installer configuration: ${result.offending.join(", ")}`);
+    } else {
+      failures.push(`${result.file}: ${result.unhandled.join(", ")}`);
+    }
   }
-  if (result.delayImports.length > 0) {
-    console.log(`Delay-loaded DLLs (${result.delayImports.length}):`);
-    for (const name of result.delayImports) console.log(`  ${name}`);
+  if (failures.length > 0) {
+    throw new Error(
+      `PE artifacts import Visual C++ runtime DLLs that need a redistributable on a clean machine and are not bundled by the installer configuration: ${failures.join("; ")}`,
+    );
   }
-  if (result.offending.length === 0) {
-    console.log("No Visual C++ redistributable runtime DLL imports found.");
-    return;
-  }
-  if (result.unhandled.length === 0) {
-    console.log(`Visual C++ runtime DLLs are bundled by the installer configuration: ${result.offending.join(", ")}`);
-    return;
-  }
-  throw new Error(
-    `Executable imports Visual C++ runtime DLLs that need a redistributable on a clean machine and are not bundled by the installer configuration: ${result.unhandled.join(", ")}`,
+  const bundledHits = results.filter((result) => result.offending.length > 0).length;
+  console.log(
+    `PE import audit passed for ${results.length} file(s)${
+      bundledHits > 0 ? ` (${bundledHits} rely on configured bundled runtime DLLs)` : ""
+    }.`,
   );
 }
 
@@ -300,7 +384,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     main(process.argv.slice(2));
   } catch (err) {
-    console.error(`::error::${err.message}`);
+    console.error(`::error::${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
   }
 }

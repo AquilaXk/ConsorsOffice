@@ -35,6 +35,8 @@
   const fail = (error) => ({ ok: false, error });
   const cmpCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const isEmpty = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
+  const fieldOptionSets = new WeakMap(), NO_OPTIONS = [];
+  const optionSetOf = (options) => { const key = options || NO_OPTIONS; if (!Array.isArray(key)) return new Set(key); let set = fieldOptionSets.get(key); if (!set) { set = new Set(key); fieldOptionSets.set(key, set); } return set; };
 
   function colIndexToLetters(colIdx) {
     const ext = host.__CONSORSOFFICE_SHEET_UTILS__?.colIndexToLetters;
@@ -161,11 +163,11 @@
     select(field, raw, v) {
       const str = raw == null ? "" : String(raw).trim();
       if (!str) return v.required ? fail(`'${field.name}' 항목을 선택해 주세요.`) : { ok: true, value: "" };
-      return (field.options || []).includes(str) ? { ok: true, value: str } : fail(`'${field.name}'에 허용되지 않은 선택 값입니다: ${str}`);
+      return optionSetOf(field.options).has(str) ? { ok: true, value: str } : fail(`'${field.name}'에 허용되지 않은 선택 값입니다: ${str}`);
     },
     multiSelect(field, raw, v) {
       const arr = !raw ? [] : Array.isArray(raw) ? raw.map((x) => String(x ?? "").trim()).filter(Boolean) : String(raw).split(",").map((s) => s.trim()).filter(Boolean);
-      const opts = new Set(field.options || []), deduped = [], seen = new Set();
+      const opts = optionSetOf(field.options), deduped = [], seen = new Set();
       let charSum = 0;
       for (const item of arr) {
         if (!opts.has(item)) return fail(`'${field.name}'에 허용되지 않은 항목입니다: ${item}`);
@@ -437,12 +439,15 @@
   function relationItemLabel(state, ctx, primary, rec) {
     const key = `${ctx.targetTable.id}/${primary.id}/${rec.id}`;
     if (relationChain.has(key) || relationChain.size >= MAX_RELATION_DEPTH) return "#CYCLE!";
-    relationChain.add(key);
+    const work = ctx.index.relationWork || (ctx.index.relationWork = { left: MAX_RELATION_EVALS });
+    const cache = relationChain.size === 0 ? (ctx.index.relationLabelCache || (ctx.index.relationLabelCache = new Map())) : null, hit = cache && cache.get(key);
+    if (hit) { if (hit.cost > work.left) { work.left = 0; return "#ERROR!"; } work.left -= hit.cost; return hit.label; }
+    const before = work.left; relationChain.add(key);
     try {
-      return formatCellDisplay(primary, readTargetVal(state, ctx, primary, rec), state, ctx.index) || rec.id;
-    } finally {
-      relationChain.delete(key);
-    }
+      const label = formatCellDisplay(primary, readTargetVal(state, ctx, primary, rec), state, ctx.index) || rec.id;
+      if (cache && label !== "#ERROR!" && work.left > 0) cache.set(key, { label, cost: before - work.left });
+      return label;
+    } finally { relationChain.delete(key); }
   }
 
   function resolveRelationItems(state, field, rawValue, indexOpt) {
@@ -489,7 +494,7 @@
   // ---- Clean-Room Predicate Evaluation, Natural Unicode/Digit Sort, Projection & Grouping ----
 
   const KO_COLLATOR = typeof Intl !== "undefined" ? new Intl.Collator("ko") : null;
-  const MAX_NATURAL_RUNS = 512;
+  const MAX_NATURAL_RUNS = 512, NATURAL_KEY_SLOT = Symbol("naturalSortKeys");
   const isDigitByte = (cc) => cc >= 48 && cc <= 57;
 
   const FILTER_PREDICATES = {
@@ -522,46 +527,47 @@
     return op === "gt" ? ord > 0 : op === "gte" ? ord >= 0 : op === "lt" ? ord < 0 : op === "lte" ? ord <= 0 : true;
   }
 
-  // 경계 상한을 둔 두 커서 영숫자 비교기 (ASCII 자릿수 크기 우선 + 한국어 로캘 텍스트 비교)
-  function compareNaturalText(aStr, bStr) {
-    if (aStr === bStr) return 0;
-    let ia = 0, ib = 0;
-    for (let runs = 0; ia < aStr.length && ib < bStr.length; runs += 1) {
-      if (runs >= MAX_NATURAL_RUNS) {
-        const ra = aStr.slice(ia), rb = bStr.slice(ib);
-        return KO_COLLATOR ? KO_COLLATOR.compare(ra, rb) : cmpCode(ra, rb);
-      }
-      const dA = isDigitByte(aStr.charCodeAt(ia)), dB = isDigitByte(bStr.charCodeAt(ib));
-      if (dA !== dB) return dA ? 1 : -1;
-      if (dA) {
-        let ea = ia, eb = ib, za = ia, zb = ib;
-        while (ea < aStr.length && isDigitByte(aStr.charCodeAt(ea))) ea += 1;
-        while (eb < bStr.length && isDigitByte(bStr.charCodeAt(eb))) eb += 1;
-        while (za < ea && aStr.charCodeAt(za) === 48) za += 1;
-        while (zb < eb && bStr.charCodeAt(zb) === 48) zb += 1;
-        if (ea - za !== eb - zb) return ea - za > eb - zb ? 1 : -1;
-        for (let k = 0; k < ea - za; k += 1) { const diff = aStr.charCodeAt(za + k) - bStr.charCodeAt(zb + k); if (diff !== 0) return diff > 0 ? 1 : -1; }
-        ia = ea; ib = eb;
-      } else {
-        let ta = ia + 1, tb = ib + 1;
-        while (ta < aStr.length && !isDigitByte(aStr.charCodeAt(ta))) ta += 1;
-        while (tb < bStr.length && !isDigitByte(bStr.charCodeAt(tb))) tb += 1;
-        const segA = aStr.slice(ia, ta), segB = bStr.slice(ib, tb);
-        if (segA !== segB) { const c = KO_COLLATOR ? KO_COLLATOR.compare(segA, segB) : cmpCode(segA, segB); if (c !== 0) return c; }
-        ia = ta; ib = tb;
-      }
+  // 경계 상한을 둔 영숫자 토큰 비교기 (토큰은 정렬 키 캐시에 한 번만 만든다, PD-727)
+  function naturalKeys(text) {
+    const tokens = []; let i = 0;
+    while (i < text.length && tokens.length < MAX_NATURAL_RUNS) {
+      const digit = isDigitByte(text.charCodeAt(i)); let e = i + 1, s = i;
+      if (digit) { while (e < text.length && isDigitByte(text.charCodeAt(e))) e += 1; while (s < e && text.charCodeAt(s) === 48) s += 1; tokens.push([1, text.slice(s, e)]); }
+      else { while (e < text.length && !isDigitByte(text.charCodeAt(e))) e += 1; tokens.push([0, text.slice(i, e)]); }
+      i = e;
     }
-    return ia < aStr.length ? 1 : ib < bStr.length ? -1 : 0;
+    return { tokens, tail: i < text.length ? text.slice(i) : "" }; }
+
+  function primeNaturalKeys(rows, sorts) {
+    const natural = sorts.map(({ field }) => field.type !== "number" && field.type !== "checkbox" && field.type !== "date");
+    if (!natural.includes(true)) return;
+    for (const row of rows) { const keys = new Array(sorts.length);
+      for (let i = 0; i < sorts.length; i += 1) if (natural[i] && typeof row.values[sorts[i].field.id] !== "number") keys[i] = naturalKeys(row.displays[sorts[i].field.id]);
+      Object.defineProperty(row, NATURAL_KEY_SLOT, { value: keys, writable: true, configurable: true }); }
   }
 
-  function compareFieldValues(aVal, bVal, aDisp, bDisp, field) {
+  function compareNaturalKeys(ak, bk) {
+    const at = ak.tokens, bt = bk.tokens, n = Math.min(at.length, bt.length);
+    for (let i = 0; i < n; i += 1) {
+      const a = at[i], b = bt[i];
+      if (a[0] !== b[0]) return a[0] ? 1 : -1;
+      if (a[0]) { if (a[1].length !== b[1].length) return a[1].length > b[1].length ? 1 : -1; const c = cmpCode(a[1], b[1]); if (c !== 0) return c; }
+      else if (a[1] !== b[1]) { const c = KO_COLLATOR ? KO_COLLATOR.compare(a[1], b[1]) : cmpCode(a[1], b[1]); if (c !== 0) return c; }
+    }
+    if (n === MAX_NATURAL_RUNS && ak.tail && bk.tail) return KO_COLLATOR ? KO_COLLATOR.compare(ak.tail, bk.tail) : cmpCode(ak.tail, bk.tail);
+    return at.length !== bt.length ? (at.length > bt.length ? 1 : -1) : ak.tail ? 1 : bk.tail ? -1 : 0;
+  }
+
+  function compareNaturalText(aStr, bStr, keyA, keyB) { if (aStr === bStr) return 0; return compareNaturalKeys(keyA || naturalKeys(aStr), keyB || naturalKeys(bStr)); }
+
+  function compareFieldValues(aVal, bVal, aDisp, bDisp, field, keyA, keyB) {
     if (field.type === "checkbox" || (typeof aVal === "boolean" && typeof bVal === "boolean")) return (aVal ? 1 : 0) - (bVal ? 1 : 0);
     if (field.type === "number" || (typeof aVal === "number" && typeof bVal === "number")) {
       const an = typeof aVal === "number" ? aVal : parseStrictNumber(aVal), bn = typeof bVal === "number" ? bVal : parseStrictNumber(bVal);
       if (an !== null && bn !== null) return an - bn;
       if (an !== null || bn !== null) return an !== null ? -1 : 1;
     }
-    return field.type === "date" ? cmpCode(aDisp, bDisp) : compareNaturalText(aDisp, bDisp);
+    return field.type === "date" ? cmpCode(aDisp, bDisp) : compareNaturalText(aDisp, bDisp, keyA, keyB);
   }
 
   function accumulateRowMetrics(row, sumFields, bucketSums, totalSums) {
@@ -612,16 +618,16 @@
       if (matched) filteredRows.push(row);
     }
     const activeSorts = (table.sorts || []).map((s) => ({ dir: s?.dir === "desc" ? -1 : 1, field: fieldsMeta.byId.get(s?.fieldId) })).filter((x) => x.field);
-    if (activeSorts.length) filteredRows.sort((a, b) => {
-      for (const { field, dir } of activeSorts) {
+    if (activeSorts.length) { primeNaturalKeys(filteredRows, activeSorts); filteredRows.sort((a, b) => {
+      for (let si = 0; si < activeSorts.length; si += 1) { const { field, dir } = activeSorts[si];
         const ae = isEmpty(a.values[field.id]), be = isEmpty(b.values[field.id]);
         if (ae && be) continue;
         if (ae || be) return ae ? 1 : -1;
-        const cmp = compareFieldValues(a.values[field.id], b.values[field.id], a.displays[field.id], b.displays[field.id], field);
+        const cmp = compareFieldValues(a.values[field.id], b.values[field.id], a.displays[field.id], b.displays[field.id], field, a[NATURAL_KEY_SLOT]?.[si], b[NATURAL_KEY_SLOT]?.[si]);
         if (cmp !== 0) return cmp * dir;
       }
       return a.origIdx - b.origIdx;
-    });
+    }); }
     const zeroSums = () => Object.fromEntries(sumFields.map((f) => [f.id, 0])), numericSums = zeroSums();
     const groupField = table.groupByFieldId ? fieldsMeta.byId.get(table.groupByFieldId) : null;
     if (!groupField) {
@@ -976,7 +982,7 @@
     VIEW_MODES, FIELD_TYPES, FIELD_TYPE_LABELS, FILTER_OPS, FILTER_OP_LABELS,
     createInitialBaseState, buildStateIndex, getTable, parseIsoDateUtcMs, parseStrictNumber, normalizeUrlValue, validateCellValue, compileFormula, evaluateFormula,
     resolveRelationDisplay, resolveRelationItems, rollupSum, formatCellDisplay, queryTableView,
-    matchesFilterRule, compareFieldValues,
+    matchesFilterRule, compareFieldValues, primeNaturalKeys, NATURAL_KEY_SLOT,
     addTable, addField, updateField, deleteField, addRecord, updateCell, updateCells, deleteRecord,
     setFieldWidth, setRowHeight, toSheetsPayload, toDelimitedText, serializeBaseState, hydrateBaseState,
   };

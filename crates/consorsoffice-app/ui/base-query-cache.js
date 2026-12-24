@@ -10,15 +10,13 @@
   const viewSig = (t) => {
     const fPart = (t.filters || []).map((r) => `${r?.fieldId || ""}\x03${r?.op || ""}\x03${String(r?.value ?? "")}`).join("\x04");
     const sPart = (t.sorts || []).map((s) => `${s?.fieldId || ""}\x03${s?.dir === "desc" ? "d" : "a"}`).join("\x04");
-    return `${fPart}\x05${t.filterConjunction === "or" ? "or" : "and"}\x05${sPart}\x05${t.groupByFieldId || ""}`;
-  };
+    return `${fPart}\x05${t.filterConjunction === "or" ? "or" : "and"}\x05${sPart}\x05${t.groupByFieldId || ""}`; };
 
   function analyzeRelations(table, stateIndex) {
     const visited = new Set(), queue = [table.id], extDeps = new Set();
     let selfCyclic = false;
     for (let q = 0; q < queue.length && q <= MAX_REL_STEPS; q += 1) {
-      const t = stateIndex.tablesById.get(queue[q]);
-      if (!t) continue;
+      const t = stateIndex.tablesById.get(queue[q]); if (!t) continue;
       for (const fld of t.fields || []) {
         if (fld.type !== "relation" || !fld.relationTableId) continue;
         if (fld.relationTableId === table.id) selfCyclic = true; else extDeps.add(fld.relationTableId);
@@ -30,14 +28,12 @@
 
   function binarySearchExact(arr, target, cmp) {
     let lo = 0, hi = arr.length - 1;
-    while (lo <= hi) { const mid = (lo + hi) >>> 1, d = cmp(arr[mid], target); if (d === 0) return mid; if (d < 0) lo = mid + 1; else hi = mid - 1; }
-    return -1;
+    while (lo <= hi) { const mid = (lo + hi) >>> 1, d = cmp(arr[mid], target); if (d === 0) return mid; if (d < 0) lo = mid + 1; else hi = mid - 1; } return -1;
   }
 
   function lowerBound(arr, target, cmp) {
     let lo = 0, hi = arr.length;
-    while (lo < hi) { const mid = (lo + hi) >>> 1; if (cmp(arr[mid], target) < 0) lo = mid + 1; else hi = mid; }
-    return lo;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (cmp(arr[mid], target) < 0) lo = mid + 1; else hi = mid; } return lo;
   }
 
   function replaceSorted(arr, prevRow, nextRow, cmp) {
@@ -55,13 +51,13 @@
     }
     const activeFilters = (table.filters || []).map((rule) => ({ rule, field: meta.byId.get(rule?.fieldId) })).filter((x) => x.field);
     const activeSorts = (table.sorts || []).map((s) => ({ dir: s?.dir === "desc" ? -1 : 1, field: meta.byId.get(s?.fieldId) })).filter((x) => x.field);
-    const groupField = table.groupByFieldId ? meta.byId.get(table.groupByFieldId) : null;
+    const groupField = table.groupByFieldId ? meta.byId.get(table.groupByFieldId) : null, keySlot = M.NATURAL_KEY_SLOT;
     const cmpRows = !activeSorts.length ? (a, b) => a.origIdx - b.origIdx : (a, b) => {
-      for (const { field, dir } of activeSorts) {
+      for (let si = 0; si < activeSorts.length; si += 1) { const { field, dir } = activeSorts[si];
         const ae = isEmpty(a.values[field.id]), be = isEmpty(b.values[field.id]);
         if (ae && be) continue;
         if (ae || be) return ae ? 1 : -1;
-        const c = M.compareFieldValues(a.values[field.id], b.values[field.id], a.displays[field.id], b.displays[field.id], field);
+        const c = M.compareFieldValues(a.values[field.id], b.values[field.id], a.displays[field.id], b.displays[field.id], field, keySlot && a[keySlot]?.[si], keySlot && b[keySlot]?.[si]);
         if (c !== 0) return c * dir;
       }
       return a.origIdx - b.origIdx;
@@ -150,7 +146,7 @@
         passFlags[r] = pass ? 1 : 0;
         if (pass) filteredRows.push(allRows[r]);
       }
-      if (plan.activeSorts.length) filteredRows.sort(plan.cmpRows);
+      if (plan.activeSorts.length) { M.primeNaturalKeys?.(filteredRows, plan.activeSorts); filteredRows.sort(plan.cmpRows); }
       entry.filteredRows = filteredRows;
       buildGroups(entry, filteredRows, new Set(table.collapsedGroups || []));
       return wrapResult(entry, table);
@@ -218,29 +214,33 @@
     }
 
     function flushDirty(state, table, entry) {
-      if (entry.dirty.size > MAX_DIRTY_BATCH) return false;
-      stateIndex.relationWork = { left: 100000 };
-      const { plan, filteredRows, idxById } = entry, reSumIds = new Set();
-      let groupRebuild = false;
+      if (entry.dirty.size > MAX_DIRTY_BATCH) return false; stateIndex.relationWork = { left: 100000 };
+      const { plan, idxById } = entry, reSumIds = new Set(); let filteredRows = entry.filteredRows, groupRebuild = false;
+      const plain = !plan.activeFilters.length && !plan.activeSorts.length && !plan.groupField, removed = [], added = [];
       for (const recId of entry.dirty) {
         const idx = idxById.get(recId), rec = stateIndex.recordMapsByTableId.get(table.id)?.get(recId);
         if (idx === undefined || !rec) { entry.dirty.clear(); return false; }
         const prevRow = entry.allRows[idx], wasPass = entry.passFlags[idx] === 1;
         const nextRow = evalRow(state, table, rec, idx, plan), nowPass = rowPasses(nextRow, plan);
-        entry.allRows[idx] = nextRow; entry.passFlags[idx] = nowPass ? 1 : 0;
-        if (!plan.activeFilters.length && !plan.activeSorts.length && !plan.groupField) {
-          if (prevRow) filteredRows[idx] = nextRow; else filteredRows.push(nextRow);
-          applySumDelta(entry, prevRow, nextRow, reSumIds);
-          continue;
-        }
-        if (wasPass && nowPass) { if (replaceSorted(filteredRows, prevRow, nextRow, plan.cmpRows) < 0) return false; }
-        else if (wasPass) { const p = binarySearchExact(filteredRows, prevRow, plan.cmpRows); if (p < 0) return false; filteredRows.splice(p, 1); }
-        else if (nowPass) filteredRows.splice(lowerBound(filteredRows, nextRow, plan.cmpRows), 0, nextRow);
+        entry.allRows[idx] = nextRow; entry.passFlags[idx] = nowPass ? 1 : 0; if (plan.activeSorts.length) M.primeNaturalKeys?.([nextRow], plan.activeSorts);
+        if (plain) { if (prevRow) filteredRows[idx] = nextRow; else filteredRows.push(nextRow); applySumDelta(entry, prevRow, nextRow, reSumIds); continue; }
+        if (wasPass) removed.push(prevRow); if (nowPass) added.push(nextRow);
         applySumDelta(entry, wasPass ? prevRow : null, nowPass ? nextRow : null, reSumIds);
         if (plan.groupField && !groupRebuild && !patchGroupedRow(entry, prevRow, nextRow, wasPass, nowPass, reSumIds)) groupRebuild = true;
       }
       entry.dirty.clear();
       if (stateIndex.relationWork.left <= 0) { entry.budgetHit = true; return false; }
+      if (!plain && (removed.length || added.length)) {
+        const gone = new Set(), oldLen = filteredRows.length;
+        for (const row of removed) { const p = binarySearchExact(filteredRows, row, plan.cmpRows); if (p < 0) return false; gone.add(p); }
+        added.sort(plan.cmpRows);
+        const inserts = added.map((row) => lowerBound(filteredRows, row, plan.cmpRows)), merged = new Array(oldLen - removed.length + added.length);
+        let write = 0, ai = 0; for (let i = 0; i <= oldLen; i += 1) {
+          while (ai < inserts.length && inserts[ai] <= i) merged[write++] = added[ai++];
+          if (i < oldLen && !gone.has(i)) merged[write++] = filteredRows[i];
+        }
+        filteredRows = entry.filteredRows = merged; if (!plan.groupField && entry.groups[0]) entry.groups[0].records = merged;
+      }
       if (groupRebuild) buildGroups(entry, filteredRows, new Set(table.collapsedGroups || [])); else reSumFiltered(entry, reSumIds);
       return true;
     }
@@ -269,7 +269,7 @@
     function notePaste(state, tableId, dirtyIds, createdRecords) {
       const recMap = state === boundState ? stateIndex?.recordMapsByTableId.get(tableId) : null;
       if (recMap) for (const rec of createdRecords) recMap.set(rec.id, rec);
-      bumpRev(tableId);
+      bumpRev(tableId); if (stateIndex) stateIndex.relationLabelCache?.clear();
       const entry = state === boundState ? entries.get(tableId) : null;
       if (!entry) return;
       if (entry.selfCyclic || entry.budgetHit || dirtyIds.length + createdRecords.length > MAX_DIRTY_BATCH) { entries.delete(tableId); return; }
@@ -280,7 +280,7 @@
 
     function noteDelete(state, tableId, recId) {
       if (state === boundState) stateIndex?.recordMapsByTableId.get(tableId)?.delete(recId);
-      bumpRev(tableId);
+      bumpRev(tableId); if (stateIndex) stateIndex.relationLabelCache?.clear();
       const entry = state === boundState ? entries.get(tableId) : null;
       if (!entry) return;
       if (entry.selfCyclic || entry.budgetHit || entry.dirty.size > 0) { entries.delete(tableId); return; }

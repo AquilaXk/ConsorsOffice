@@ -975,6 +975,7 @@
       addTable, addField, updateField, deleteField, setFieldWidth, setRowHeight, fitFieldWidth, addRecord, updateCell, updateCells, applyUndoEdits, deleteRecord,
       selection: cellSel.selection, selectedRanges: cellSel.selectedRanges, runClipboardCommand: cellSel.runClipboardCommand, setView, setFilters, setSorts, setGroupBy, exportAs, buildPrintPages,
       liveQuery: () => liveQuery || (activeTable() ? queryOf(activeTable().id) : null),
+      queryTable: (tableId) => queryOf(tableId),
       onChange: (fn) => (changeListeners.add(fn), () => changeListeners.delete(fn)),
       cellCount: () => state.tables.reduce((s, t) => s + t.records.length * t.fields.length, 0),
       activeCellTarget: cellSel.activeTarget, selectCellById: cellSel.selectRecordField, relationIds,

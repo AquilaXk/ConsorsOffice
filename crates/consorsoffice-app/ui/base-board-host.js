@@ -244,11 +244,16 @@
     return null;
   }
 
+  // Queries go through the studio's incremental cache when the live studio is there, so host readers reuse its entry.
+  function baseQuery(M, st, tableId) {
+    return typeof baseStudio?.queryTable === "function" ? baseStudio.queryTable(tableId) : M.queryTableView(st, tableId);
+  }
+
   function extractPlainText(mod) {
     if (mod === "BASE" && baseStudio) {
       const M = host.__CONSORSOFFICE_BASE_MODEL__, st = baseStudio.getState();
       return (st.tables || []).map((t) => {
-        const q = M.queryTableView(st, t.id);
+        const q = baseQuery(M, st, t.id);
         const lines = [t.name, q.fields.map((f) => f.name).join(" ")];
         for (const r of q.rows) lines.push(q.fields.map((f) => r.displays[f.id] || "").filter(Boolean).join(" "));
         return lines.join("\n");
@@ -271,7 +276,7 @@
     const M = host.__CONSORSOFFICE_BASE_MODEL__, st = baseStudio.getState();
     const tbl = M.getTable(st, st.activeTableId) || st.tables?.[0];
     if (!tbl) return "활성 테이블이 없습니다.";
-    const q = M.queryTableView(st, tbl.id);
+    const q = baseQuery(M, st, tbl.id);
     const fields = q.fields.slice(0, COPILOT_MAX_FIELDS);
     const offset = Math.max(0, Number.parseInt(args?.offset, 10) || 0);
     const limit = Math.min(COPILOT_MAX_RECORDS, Math.max(1, Number.parseInt(args?.limit, 10) || 20));
@@ -316,7 +321,7 @@
     if (mod === "BASE" && baseStudio) {
       const M = host.__CONSORSOFFICE_BASE_MODEL__, st = baseStudio.getState();
       const tbl = M.getTable(st, st.activeTableId) || st.tables?.[0];
-      const q = tbl ? M.queryTableView(st, tbl.id) : { fields: [], rows: [] };
+      const q = tbl ? baseQuery(M, st, tbl.id) : { fields: [], rows: [] };
       const fields = q.fields.slice(0, COPILOT_MAX_FIELDS);
       return {
         selection: { range: tbl?.name || "테이블 1" },

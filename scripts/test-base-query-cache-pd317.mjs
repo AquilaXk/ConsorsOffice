@@ -294,3 +294,215 @@ test("PD-317 in-place grid refresh keeps table and untouched rows while replacin
   assert.equal(rowsAfterVisibleEdit[0].querySelector('td[data-field-id="f1"] input').value, "새 이름");
   assert.equal(rowsAfterVisibleEdit[1], row1Before);
 });
+
+// PD-727: natural sort keys are tokenized once per row, relation labels are cached per state index,
+// field option sets are cached per options array, dirty batches merge once, and host readers reuse the studio cache.
+
+function referenceNaturalCompare(aStr, bStr) {
+  if (aStr === bStr) return 0;
+  const collator = typeof Intl !== "undefined" ? new Intl.Collator("ko") : null;
+  const isDigit = (c) => c >= 48 && c <= 57;
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const MAX_RUNS = 512;
+  let ia = 0, ib = 0;
+  for (let runs = 0; ia < aStr.length && ib < bStr.length; runs += 1) {
+    if (runs >= MAX_RUNS) {
+      const ra = aStr.slice(ia), rb = bStr.slice(ib);
+      return collator ? collator.compare(ra, rb) : cmp(ra, rb);
+    }
+    const dA = isDigit(aStr.charCodeAt(ia)), dB = isDigit(bStr.charCodeAt(ib));
+    if (dA !== dB) return dA ? 1 : -1;
+    if (dA) {
+      let ea = ia, eb = ib, za = ia, zb = ib;
+      while (ea < aStr.length && isDigit(aStr.charCodeAt(ea))) ea += 1;
+      while (eb < bStr.length && isDigit(bStr.charCodeAt(eb))) eb += 1;
+      while (za < ea && aStr.charCodeAt(za) === 48) za += 1;
+      while (zb < eb && bStr.charCodeAt(zb) === 48) zb += 1;
+      if (ea - za !== eb - zb) return ea - za > eb - zb ? 1 : -1;
+      for (let k = 0; k < ea - za; k += 1) { const diff = aStr.charCodeAt(za + k) - bStr.charCodeAt(zb + k); if (diff !== 0) return diff > 0 ? 1 : -1; }
+      ia = ea; ib = eb;
+    } else {
+      let ta = ia + 1, tb = ib + 1;
+      while (ta < aStr.length && !isDigit(aStr.charCodeAt(ta))) ta += 1;
+      while (tb < bStr.length && !isDigit(bStr.charCodeAt(tb))) tb += 1;
+      const segA = aStr.slice(ia, ta), segB = bStr.slice(ib, tb);
+      if (segA !== segB) { const c = collator ? collator.compare(segA, segB) : cmp(segA, segB); if (c !== 0) return c; }
+      ia = ta; ib = tb;
+    }
+  }
+  return ia < aStr.length ? 1 : ib < bStr.length ? -1 : 0;
+}
+
+test("PD-727 natural sort keys keep the reference order across numbers, Korean text, and the 512-run cap", async () => {
+  const env = {};
+  loadUiModule(new URL(UI + "base-model.js", import.meta.url), env);
+  loadUiModule(new URL(UI + "base-query-cache.js", import.meta.url), env);
+  const M = env.__CONSORSOFFICE_BASE_MODEL__, C = env.__CONSORSOFFICE_CREATE_BASE_QUERY_CACHE__;
+  const manyRunsA = Array.from({ length: 530 }, (_, i) => (i % 2 ? String(i % 10) : ["가", "나", "다"][i % 3])).join("");
+  const manyRunsB = manyRunsA.slice(0, -1) + "9";
+  const samples = [
+    "항목 1", "항목 2", "항목 10", "항목 02", "항목 002", "A-1", "A-01", "a-2",
+    "가나다 3", "가나 10", "가\u1100\u1161", "ㄱㄴㄷ", "", "0", "00", "1e3", " 2", "2 ",
+    "x1y2z3", "x01y002z0003", manyRunsA, manyRunsB, "가".repeat(40) + "1", "가".repeat(40) + "2",
+  ];
+  const field = { id: "f1", name: "이름", type: "text" };
+  for (const a of samples) for (const b of samples) {
+    const got = M.compareFieldValues(a, b, a, b, field);
+    const want = referenceNaturalCompare(a, b);
+    assert.equal(got === 0 ? 0 : got < 0 ? -1 : 1, want === 0 ? 0 : want < 0 ? -1 : 1, `pair ${JSON.stringify(a)} / ${JSON.stringify(b)}`);
+  }
+  const labels = ["항목 10", "항목 2", "항목 02", ...samples.filter((s) => s && s.length < 200), manyRunsA, manyRunsB];
+  const state = {
+    version: 1, activeTableId: "t1",
+    tables: [{
+      id: "t1", name: "표", fields: [field],
+      records: labels.map((value, i) => ({ id: "r" + i, values: { f1: value } })),
+      sorts: [{ fieldId: "f1", dir: "asc" }],
+    }],
+  };
+  const q = M.queryTableView(state, "t1");
+  const expected = labels.slice().sort((a, b) => referenceNaturalCompare(a, b));
+  assert.deepEqual(q.rows.map((r) => r.values.f1), expected);
+  for (const row of q.rows) assert.deepEqual(Object.keys(row), ["record", "values", "displays", "origIdx"], "row enumeration keys stay unchanged");
+
+  const cache = C(M);
+  const qc = cache.query(state, "t1");
+  assert.deepEqual(qc.rows.map((r) => r.values.f1), expected);
+  M.updateCell(state, "t1", "r0", "f1", "항목 0", cache.index(state));
+  cache.noteUpdate(state, "t1", ["r0"]);
+  const after = cache.query(state, "t1");
+  assert.deepEqual(after.rows.map((r) => r.values.f1), M.queryTableView(state, "t1").rows.map((r) => r.values.f1));
+});
+
+test("PD-727 relation labels are cached inside a query and refreshed through the query cache", () => {
+  const env = {};
+  loadUiModule(new URL(UI + "base-model.js", import.meta.url), env);
+  loadUiModule(new URL(UI + "base-query-cache.js", import.meta.url), env);
+  const M = env.__CONSORSOFFICE_BASE_MODEL__, C = env.__CONSORSOFFICE_CREATE_BASE_QUERY_CACHE__;
+  let reads = 0;
+  const customers = {
+    id: "tc", name: "고객",
+    fields: [{ id: "title", name: "제목", type: "formula", formula: "{이름}" }, { id: "cname", name: "이름", type: "text" }],
+    records: Array.from({ length: 20 }, (_, i) => {
+      const values = { cname: "고객 " + i };
+      return { id: "c" + i, values: new Proxy(values, { get(t, p, r) { if (p === "cname") reads += 1; return Reflect.get(t, p, r); } }) };
+    }),
+  };
+  const orders = {
+    id: "to", name: "주문",
+    fields: [{ id: "o1", name: "번호", type: "text" }, { id: "o2", name: "고객", type: "relation", relationTableId: "tc" }],
+    records: Array.from({ length: 500 }, (_, i) => ({ id: "o" + i, values: { o1: "주문 " + i, o2: ["c" + (i % 20)] } })),
+  };
+  const state = { version: 1, activeTableId: "to", tables: [customers, orders] };
+  const cache = C(M);
+  const q = cache.query(state, "to");
+  assert.equal(q.rows.length, 500);
+  assert.equal(q.rows[0].displays.o2, "고객 0");
+  assert.equal(reads, 20, "the 500 rows read each of the 20 target labels once");
+  assert.equal(q.index.relationLabelCache.size, 20);
+  M.updateCell(state, "tc", "c0", "cname", "새 고객", cache.index(state));
+  cache.noteUpdate(state, "tc", ["c0"]);
+  const q2 = cache.query(state, "to");
+  assert.equal(q2.rows.find((r) => r.record.id === "o0").displays.o2, "새 고객");
+  assert.equal(q2.rows.find((r) => r.record.id === "o20").displays.o2, "새 고객");
+  assert.equal(reads, 40, "the cache is cleared on target edits and rebuilt once for the next query");
+});
+
+test("PD-727 field option sets are built once per options array and refresh with the field options", () => {
+  const env = {};
+  loadUiModule(new URL(UI + "base-model.js", import.meta.url), env);
+  const M = env.__CONSORSOFFICE_BASE_MODEL__;
+  const state = M.createInitialBaseState();
+  const options = Array.from({ length: 128 }, (_, i) => "옵션 " + i);
+  let reads = 0;
+  const proxyOptions = new Proxy(options, { get(t, p, r) { if (typeof p === "string" && /^\d+$/.test(p)) reads += 1; return Reflect.get(t, p, r); } });
+  const multi = { id: "m", name: "분류", type: "multiSelect", options: proxyOptions, validation: {} };
+  const select = { id: "s", name: "상태", type: "select", options: proxyOptions, validation: {} };
+  for (let i = 0; i < 500; i += 1) {
+    assert.equal(M.validateCellValue(multi, ["옵션 0", "옵션 " + (i % 128)], state).ok, true);
+    assert.equal(M.validateCellValue(select, "옵션 " + (i % 128), state).ok, true);
+  }
+  assert.ok(reads > 0 && reads <= options.length, `the option set iterated the options once (${reads})`);
+  assert.equal(M.validateCellValue(select, "없는 옵션", state).ok, false);
+  assert.equal(M.updateField(state, "tbl-1", "fld-2", { options: ["새 대기", "완료"] }).ok, true);
+  const updated = state.tables[0].fields.find((f) => f.id === "fld-2");
+  assert.equal(M.validateCellValue(updated, "대기", state).ok, false);
+  assert.equal(M.validateCellValue(updated, "새 대기", state).ok, true);
+});
+
+test("PD-727 flushDirty merges a dirty batch once and evaluates only the changed rows", async () => {
+  const env = {};
+  loadUiModule(new URL(UI + "base-model.js", import.meta.url), env);
+  loadUiModule(new URL(UI + "base-query-cache.js", import.meta.url), env);
+  const M = env.__CONSORSOFFICE_BASE_MODEL__, C = env.__CONSORSOFFICE_CREATE_BASE_QUERY_CACHE__;
+  const t1 = {
+    id: "t1", name: "표",
+    fields: [
+      { id: "f1", name: "이름", type: "text" }, { id: "f2", name: "수량", type: "number" },
+      { id: "f3", name: "상태", type: "select", options: ["대기", "진행", "완료"] },
+      { id: "f4", name: "합계", type: "formula", formula: "{수량} * 2" },
+    ],
+    records: Array.from({ length: 400 }, (_, i) => ({ id: "r" + i, values: { f1: "항목 " + i, f2: i % 60, f3: ["대기", "진행", "완료"][i % 3] } })),
+    filters: [{ fieldId: "f2", op: "gte", value: "10" }],
+    sorts: [{ fieldId: "f2", dir: "asc" }, { fieldId: "f1", dir: "desc" }],
+    groupByFieldId: "f3",
+  };
+  const state = { version: 1, activeTableId: "t1", tables: [t1] };
+  let formulas = 0;
+  const trackedM = { ...M, evaluateFormula(...args) { formulas += 1; return M.evaluateFormula(...args); } };
+  const cache = C(trackedM);
+  const before = cache.query(state, "t1");
+  const untouched = before.rows.find((r) => r.record.id === "r350");
+  const edits = [];
+  for (let k = 0; k < 40; k += 1) {
+    const id = "r" + (k * 9 + 3);
+    edits.push({ recordId: id, fieldId: "f2", value: k % 4 === 0 ? 5 : 70 + k });
+    if (k % 3 === 0) edits.push({ recordId: id, fieldId: "f3", value: ["대기", "진행", "완료"][(k + 1) % 3] });
+  }
+  const f0 = formulas;
+  const res = M.updateCells(state, "t1", edits, cache.index(state));
+  assert.equal(res.ok, true);
+  cache.noteUpdate(state, "t1", res.dirtyIds);
+  const after = cache.query(state, "t1");
+  assert.equal(formulas - f0, res.dirtyIds.length, "only the dirty rows are evaluated");
+  assert.deepEqual(normalizeQuery(after), normalizeQuery(M.queryTableView(state, "t1")));
+  assert.equal(after.rows.find((r) => r.record.id === "r350"), untouched, "untouched row objects keep identity");
+});
+
+test("PD-727 base-board-host readers go through the studio query cache", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=BASE&win=w-base-p0-13" });
+  const { host } = h;
+  const api = host.__CONSORSOFFICE_BASE_BOARD_HOST__, studio = api.getBaseStudio(), M = host.__CONSORSOFFICE_BASE_MODEL__;
+  const state = {
+    version: 1, activeTableId: "t1",
+    tables: [{
+      id: "t1", name: "표",
+      fields: [{ id: "f1", name: "이름", type: "text" }, { id: "f2", name: "수량", type: "number" }],
+      records: Array.from({ length: 120 }, (_, i) => ({ id: "r" + i, values: { f1: "항목 " + i, f2: i } })),
+    }, {
+      id: "t2", name: "둘째",
+      fields: [{ id: "g1", name: "제목", type: "text" }],
+      records: [{ id: "x1", values: { g1: "둘째 항목" } }],
+    }],
+  };
+  studio.setState(state);
+  let routed = 0;
+  const origQueryTable = studio.queryTable;
+  studio.queryTable = (id) => { routed += 1; return origQueryTable(id); };
+  const plain = api.extractPlainText("BASE");
+  const ctx = api.extractCopilotContext("BASE");
+  const tool = api.readBaseRecordsTool({ offset: 0, limit: 5 });
+  assert.ok(routed >= 4, "two table queries for plain text, one for context, one for the tool");
+  assert.match(plain, /항목 0/);
+  assert.equal(ctx.context.base.totalRecords, 120);
+  assert.match(tool, /일치 120건/);
+  const origStateless = M.queryTableView;
+  M.queryTableView = () => { throw new Error("stateless queryTableView must not be called"); };
+  try {
+    assert.equal(api.extractPlainText("BASE"), plain);
+    assert.deepEqual(api.extractCopilotContext("BASE"), ctx);
+    assert.equal(api.readBaseRecordsTool({ offset: 0, limit: 5 }), tool);
+  } finally {
+    M.queryTableView = origStateless;
+  }
+});

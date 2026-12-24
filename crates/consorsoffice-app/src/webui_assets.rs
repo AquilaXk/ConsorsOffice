@@ -16,33 +16,69 @@ const FAVICON_SVG: &str = include_str!("../ui/favicon.svg");
 
 include!(concat!(env!("OUT_DIR"), "/webui_assets_tables.rs"));
 
-/// Resolves a loopback `GET` route (`/` or `/filename.ext`) to `(content_type, body)`.
-pub(crate) fn static_asset(route: &str) -> Option<(&'static str, &'static str)> {
+fn special_etag(bytes: &str, slot: &'static std::sync::OnceLock<String>) -> &'static str {
+    slot.get_or_init(|| crate::asset_etag::sha256_hex(bytes.as_bytes()))
+        .as_str()
+}
+
+static INDEX_HTML_ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static FRAME_PROBE_HTML_ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static MATH_EDITOR_HTML_ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static FAVICON_SVG_ETAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Resolves a loopback `GET` route (`/` or `/filename.ext`) to `(content_type, etag, body)`.
+pub(crate) fn static_asset(route: &str) -> Option<(&'static str, &'static str, &'static str)> {
     match route {
-        "/" | "/index.html" => return Some((HTML_CT, INDEX_HTML)),
-        "/frame-probe.html" => return Some((HTML_CT, FRAME_PROBE_HTML)),
-        "/math-editor.html" => return Some((HTML_CT, MATH_EDITOR_HTML)),
-        "/favicon.ico" | "/favicon.svg" => return Some((SVG_CT, FAVICON_SVG)),
+        "/" | "/index.html" => {
+            return Some((
+                HTML_CT,
+                special_etag(INDEX_HTML, &INDEX_HTML_ETAG),
+                INDEX_HTML,
+            ))
+        }
+        "/frame-probe.html" => {
+            return Some((
+                HTML_CT,
+                special_etag(FRAME_PROBE_HTML, &FRAME_PROBE_HTML_ETAG),
+                FRAME_PROBE_HTML,
+            ))
+        }
+        "/math-editor.html" => {
+            return Some((
+                HTML_CT,
+                special_etag(MATH_EDITOR_HTML, &MATH_EDITOR_HTML_ETAG),
+                MATH_EDITOR_HTML,
+            ))
+        }
+        "/favicon.ico" | "/favicon.svg" => {
+            return Some((
+                SVG_CT,
+                special_etag(FAVICON_SVG, &FAVICON_SVG_ETAG),
+                FAVICON_SVG,
+            ))
+        }
         _ => {}
     }
-    if let Ok(idx) = CSS_ASSETS.binary_search_by_key(&route, |&(p, _, _)| p) {
-        let (_, ct, body) = CSS_ASSETS[idx];
-        return Some((ct, body));
+    if let Ok(idx) = CSS_ASSETS.binary_search_by_key(&route, |&(p, _, _, _)| p) {
+        let (_, ct, etag, body) = CSS_ASSETS[idx];
+        return Some((ct, etag, body));
     }
-    if let Ok(idx) = JS_ASSETS.binary_search_by_key(&route, |&(p, _, _)| p) {
-        let (_, ct, body) = JS_ASSETS[idx];
-        return Some((ct, body));
+    if let Ok(idx) = JS_ASSETS.binary_search_by_key(&route, |&(p, _, _, _)| p) {
+        let (_, ct, etag, body) = JS_ASSETS[idx];
+        return Some((ct, etag, body));
     }
     None
 }
 
 /// Resolves a loopback `GET` route for an embedded binary asset (such as bundled equation WOFF2 fonts).
-pub(crate) fn static_binary_asset(route: &str) -> Option<(&'static str, &'static [u8])> {
+pub(crate) fn static_binary_asset(
+    route: &str,
+) -> Option<(&'static str, &'static str, &'static [u8])> {
     let idx = BINARY_ASSETS
-        .binary_search_by_key(&route, |&(p, _, _)| p)
+        .binary_search_by_key(&route, |&(p, _, _, _)| p)
         .ok()?;
-    let (_, ct, body) = BINARY_ASSETS[idx];
-    Some((ct, body))
+    let (_, ct, etag, body) = BINARY_ASSETS[idx];
+    Some((ct, etag, body))
 }
 
 #[cfg(test)]
@@ -86,11 +122,17 @@ mod tests {
                 .map(|file| format!("/{file}"))
                 .collect()
         };
-        let css: Vec<String> = CSS_ASSETS.iter().map(|&(p, _, _)| p.to_string()).collect();
-        let js: Vec<String> = JS_ASSETS.iter().map(|&(p, _, _)| p.to_string()).collect();
+        let css: Vec<String> = CSS_ASSETS
+            .iter()
+            .map(|&(p, _, _, _)| p.to_string())
+            .collect();
+        let js: Vec<String> = JS_ASSETS
+            .iter()
+            .map(|&(p, _, _, _)| p.to_string())
+            .collect();
         let binary: Vec<String> = BINARY_ASSETS
             .iter()
-            .map(|&(p, _, _)| p.to_string())
+            .map(|&(p, _, _, _)| p.to_string())
             .collect();
         assert_eq!(css, routes(".css"));
         assert_eq!(js, routes(".js"));
@@ -128,10 +170,12 @@ mod tests {
     #[test]
     fn bundled_equation_katex_woff2_fonts_are_served_as_binary() {
         assert_eq!(BINARY_ASSETS.len(), 20);
-        for &(route, expected_ct, expected_bytes) in BINARY_ASSETS {
-            let (ct, bytes) = static_binary_asset(route).expect("font route is served");
+        for &(route, expected_ct, expected_etag, expected_bytes) in BINARY_ASSETS {
+            let (ct, etag, bytes) = static_binary_asset(route).expect("font route is served");
             assert_eq!(ct, WOFF2_CT);
             assert_eq!(ct, expected_ct);
+            assert_eq!(etag, expected_etag);
+            assert_eq!(etag.len(), 64);
             assert_eq!(bytes.len(), expected_bytes.len());
             assert!(
                 bytes.starts_with(b"wOF2"),
@@ -150,12 +194,14 @@ mod tests {
     /// for the library's own style sheet).
     #[test]
     fn the_equation_page_and_the_vendored_script_are_served() {
-        let (content_type, body) =
+        let (content_type, etag, body) =
             static_asset("/vendor/mathlive/mathlive.min.js").expect("the script is served");
         assert_eq!(content_type, JS_CT);
+        assert_eq!(etag.len(), 64);
         assert_eq!(body.len(), 847_547);
         assert!(static_asset("/vendor/mathlive/PROVENANCE.json").is_none());
-        let (content_type, page) = static_asset("/math-editor.html").expect("the page is served");
+        let (content_type, _etag, page) =
+            static_asset("/math-editor.html").expect("the page is served");
         assert_eq!(content_type, HTML_CT);
         for referenced in [
             "./vendor/mathlive/mathlive.min.js",
@@ -172,16 +218,19 @@ mod tests {
 
     #[test]
     fn the_vendored_solid_runtime_and_bridge_are_served() {
-        let (content_type, body) =
+        let (content_type, etag, body) =
             static_asset("/vendor/solid-js/solid.js").expect("solid runtime is served");
         assert_eq!(content_type, JS_CT);
+        assert_eq!(etag.len(), 64);
         assert_eq!(body.len(), 53_706);
         assert!(static_asset("/vendor/solid-js/PROVENANCE.json").is_none());
         assert!(static_asset("/vendor/solid-js/LICENSE.txt").is_none());
-        let (boot_ct, boot_body) = static_asset("/solid-boot.js").expect("solid-boot.js is served");
+        let (boot_ct, _boot_etag, boot_body) =
+            static_asset("/solid-boot.js").expect("solid-boot.js is served");
         assert_eq!(boot_ct, JS_CT);
         assert!(boot_body.contains("./vendor/solid-js/solid.js"));
-        let (island_ct, _) = static_asset("/solid-island.js").expect("solid-island.js is served");
+        let (island_ct, _island_etag, _) =
+            static_asset("/solid-island.js").expect("solid-island.js is served");
         assert_eq!(island_ct, JS_CT);
     }
 

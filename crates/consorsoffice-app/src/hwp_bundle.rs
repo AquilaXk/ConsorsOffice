@@ -80,6 +80,8 @@ mod embedded {
 pub struct BundleFile {
     pub bytes: Cow<'static, [u8]>,
     pub content_type: &'static str,
+    /// Lower-case SHA-256 hex of `bytes`, quoted by the HTTP layer as the ETag value.
+    pub etag: String,
 }
 
 pub fn content_type_for(rel: &str) -> &'static str {
@@ -284,17 +286,22 @@ pub fn read_from_dir(root: &Path, rel: &str) -> Option<Vec<u8>> {
 pub fn lookup(rel: &str) -> Option<BundleFile> {
     let content_type = content_type_for(rel);
     #[cfg(feature = "embed-hwp-studio")]
-    if let Ok(at) = embedded::FILES.binary_search_by(|(name, _)| (*name).cmp(rel)) {
-        let (_, bytes) = embedded::FILES[at];
+    if let Ok(at) = embedded::FILES.binary_search_by(|(name, _, _)| (*name).cmp(rel)) {
+        let (_, etag, bytes) = embedded::FILES[at];
         return Some(BundleFile {
             bytes: Cow::Borrowed(bytes),
             content_type,
+            etag: etag.to_string(),
         });
     }
     canonical_disk_roots().iter().find_map(|root| {
-        read_below_canonical(root, rel).map(|bytes| BundleFile {
-            bytes: Cow::Owned(bytes),
-            content_type,
+        read_below_canonical(root, rel).map(|bytes| {
+            let etag = crate::asset_etag::sha256_hex(&bytes);
+            BundleFile {
+                bytes: Cow::Owned(bytes),
+                content_type,
+                etag,
+            }
         })
     })
 }
@@ -310,7 +317,7 @@ pub fn embedded_integrity_error() -> Option<String> {
     let has = |suffix: &str| {
         embedded::FILES
             .iter()
-            .any(|(n, b)| n.ends_with(suffix) && !b.is_empty())
+            .any(|(n, _, b)| n.ends_with(suffix) && !b.is_empty())
     };
     if !has("index.html") || !has(".wasm") || !has("asset-manifest.json") {
         return Some(

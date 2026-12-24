@@ -28,6 +28,115 @@ fn test_parse_ipc_http_body_unicode_escapes_and_host_origin_guards() {
 }
 
 #[test]
+fn parse_ipc_http_request_keeps_nested_payload_object_and_entries() {
+    let nested =
+        r#"{"command":"run_smart_assistant","payload":{"action":"compare_documents","before":[]}}"#;
+    let request = parse_ipc_http_request(nested).unwrap();
+    assert_eq!(request.command, "run_smart_assistant");
+    assert_eq!(
+        request.payload,
+        r#"{"action":"compare_documents","before":[]}"#
+    );
+    let entries = request
+        .parsed_payload
+        .as_deref()
+        .expect("nested payload object is kept from the root parse");
+    assert_eq!(
+        StrictJsonValue::get_str(entries, "action"),
+        Some("compare_documents")
+    );
+
+    let string_payload =
+        r#"{"command":"run_smart_assistant","payload":"{\"action\":\"copilot_list_models\"}"}"#;
+    let request = parse_ipc_http_request(string_payload).unwrap();
+    assert!(request.parsed_payload.is_none());
+    let entries = ConsorsOfficeIpcRouter::parse_smart_assistant_entries(&request.payload)
+        .expect("payload string parses as a JSON object");
+    assert_eq!(
+        StrictJsonValue::get_str(&entries, "action"),
+        Some("copilot_list_models")
+    );
+    assert!(ConsorsOfficeIpcRouter::parse_smart_assistant_entries("plain text").is_none());
+    assert!(ConsorsOfficeIpcRouter::parse_smart_assistant_entries("{broken").is_none());
+}
+
+#[test]
+fn static_assets_send_etag_cache_control_and_answer_if_none_match_with_304() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_stop = Arc::clone(&stop);
+    let handle = std::thread::spawn(move || serve_http_on_listener(listener, server_stop));
+    let fetch = |extra: &str| -> (String, Vec<u8>) {
+        let raw = format!(
+            "GET /tokens.css HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{extra}Connection: close\r\n\r\n"
+        );
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        stream.write_all(raw.as_bytes()).unwrap();
+        let mut out = Vec::new();
+        stream.read_to_end(&mut out).unwrap();
+        let end = out
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("header end")
+            + 4;
+        (
+            String::from_utf8_lossy(&out[..end]).into_owned(),
+            out[end..].to_vec(),
+        )
+    };
+
+    let (head, body) = fetch("");
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert!(
+        head.contains("Cache-Control: public, max-age=0, must-revalidate\r\n"),
+        "{head}"
+    );
+    assert!(!head.contains("Cache-Control: no-store"), "{head}");
+    assert!(
+        head.contains("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:;"),
+        "{head}"
+    );
+    let etag = head
+        .lines()
+        .find_map(|line| line.strip_prefix("ETag: "))
+        .expect("ETag header")
+        .to_string();
+    assert!(etag.starts_with('"') && etag.ends_with('"'), "{etag}");
+    assert_eq!(etag.len(), 66, "{etag}");
+    assert!(!body.is_empty());
+
+    for validator in [etag.as_str(), "*"] {
+        let (head, not_modified_body) = fetch(&format!("If-None-Match: {validator}\r\n"));
+        assert!(head.starts_with("HTTP/1.1 304 Not Modified\r\n"), "{head}");
+        assert!(head.contains(&format!("ETag: {etag}\r\n")), "{head}");
+        assert!(
+            head.contains("Cache-Control: public, max-age=0, must-revalidate\r\n"),
+            "{head}"
+        );
+        assert!(
+            head.contains(
+                "Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:;"
+            ),
+            "{head}"
+        );
+        assert!(not_modified_body.is_empty(), "304 must not carry a body");
+    }
+    let (head, not_modified_body) = fetch(&format!("If-None-Match: W/{etag}\r\n"));
+    assert!(head.starts_with("HTTP/1.1 304 Not Modified\r\n"), "{head}");
+    assert!(not_modified_body.is_empty());
+    let (head, body_again) = fetch("If-None-Match: \"does-not-match\"\r\n");
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert_eq!(body_again, body);
+
+    stop.store(true, Ordering::Release);
+    handle.join().unwrap();
+}
+
+#[test]
 fn requests_without_host_header_are_forbidden() {
     let headers = RequestHeaders {
         host: None,
@@ -36,6 +145,7 @@ fn requests_without_host_header_are_forbidden() {
         ipc_marker: false,
         wants_close: false,
         wants_sse: false,
+        if_none_match: None,
     };
     let get_msg = forbidden_header_message(&headers, "GET", "/", 8787);
     assert!(
@@ -50,6 +160,7 @@ fn requests_without_host_header_are_forbidden() {
         ipc_marker: true,
         wants_close: false,
         wants_sse: false,
+        if_none_match: None,
     };
     let post_msg = forbidden_header_message(&post_headers, "POST", "/api/ipc", 8787);
     assert!(

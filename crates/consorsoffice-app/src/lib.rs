@@ -11,6 +11,7 @@ use consorsoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
 /// budget.
 pub const MAX_IPC_HTTP_BODY_BYTES: usize = 96 * 1_048_576;
 
+mod asset_etag;
 pub mod benchmark;
 mod benchmark_baselines;
 pub mod benchmark_large;
@@ -191,12 +192,7 @@ impl ConsorsOfficeIpcRouter {
         Self::dispatch_inner(command, payload, owner, writers)
     }
 
-    fn dispatch_inner(
-        command: &str,
-        payload: &str,
-        owner: &str,
-        writers: ShellWriters<'_>,
-    ) -> Result<String, ConsorsOfficeError> {
+    fn ensure_payload_within_limit(payload: &str) -> Result<(), ConsorsOfficeError> {
         // The same ceiling the HTTP server puts on a request body. The desktop shell calls this
         // directly, so the check lives here: no command decodes or parses what the server would
         // have refused.
@@ -206,6 +202,36 @@ impl ConsorsOfficeIpcRouter {
                 max: MAX_IPC_HTTP_BODY_BYTES,
             });
         }
+        Ok(())
+    }
+
+    /// [`Self::dispatch_inner`] with a payload JSON object the transport already parsed, so
+    /// `run_smart_assistant` does not parse the same payload a second time.
+    pub(crate) fn dispatch_pre_parsed(
+        command: &str,
+        payload: &str,
+        owner: &str,
+        writers: ShellWriters<'_>,
+        parsed_entries: Option<&[(String, StrictJsonValue)]>,
+    ) -> Result<String, ConsorsOfficeError> {
+        if command == "run_smart_assistant" {
+            Self::ensure_payload_within_limit(payload)?;
+            return Self::handle_run_smart_assistant_entries(
+                payload,
+                parsed_entries,
+                writers.copilot_host(),
+            );
+        }
+        Self::dispatch_inner(command, payload, owner, writers)
+    }
+
+    fn dispatch_inner(
+        command: &str,
+        payload: &str,
+        owner: &str,
+        writers: ShellWriters<'_>,
+    ) -> Result<String, ConsorsOfficeError> {
+        Self::ensure_payload_within_limit(payload)?;
         match command {
             "get_workspace_bootstrap" => Self::handle_workspace_bootstrap(),
             "detect_format" => Self::handle_detect_format(payload),
@@ -275,6 +301,21 @@ impl ConsorsOfficeIpcRouter {
             _ => Err(ConsorsOfficeError::InvalidArgument(
                 "RPC JSON 페이로드 루트는 객체여야 합니다.".to_string(),
             )),
+        }
+    }
+
+    /// The strict object entries of a `run_smart_assistant` payload when it is a JSON object;
+    /// invalid or non-object payloads fall back to plain text in the handler.
+    pub(crate) fn parse_smart_assistant_entries(
+        payload: &str,
+    ) -> Option<Vec<(String, StrictJsonValue)>> {
+        let clean = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
+        if !clean.starts_with('{') {
+            return None;
+        }
+        match StrictJsonValue::parse(clean) {
+            Ok(StrictJsonValue::Object(entries)) => Some(entries),
+            _ => None,
         }
     }
 
@@ -761,26 +802,27 @@ impl ConsorsOfficeIpcRouter {
         payload: &str,
         host: CopilotHost<'_>,
     ) -> Result<String, ConsorsOfficeError> {
-        let trimmed = payload
-            .strip_prefix('\u{FEFF}')
-            .unwrap_or(payload)
-            .trim_start();
-        let text_owned: Option<String> = if trimmed.starts_with('{') {
-            if let Ok(entries) = Self::parse_rpc_json_object(trimmed) {
-                if let Some(action) = StrictJsonValue::get_str(&entries, "action") {
-                    if action.starts_with("copilot_") {
-                        return copilot::handle_copilot_ipc_entries(action, &entries, host);
-                    }
-                    if action == "compare_documents" {
-                        return doc_compare_ipc::handle_compare_documents(&entries);
-                    }
+        let entries = Self::parse_smart_assistant_entries(payload);
+        Self::handle_run_smart_assistant_entries(payload, entries.as_deref(), host)
+    }
+
+    fn handle_run_smart_assistant_entries(
+        payload: &str,
+        entries: Option<&[(String, StrictJsonValue)]>,
+        host: CopilotHost<'_>,
+    ) -> Result<String, ConsorsOfficeError> {
+        let text_owned: Option<String> = if let Some(entries) = entries {
+            if let Some(action) = StrictJsonValue::get_str(entries, "action") {
+                if action.starts_with("copilot_") {
+                    return copilot::handle_copilot_ipc_entries(action, entries, host);
                 }
-                match StrictJsonValue::get_field(&entries, "text") {
-                    Some(StrictJsonValue::Str(s)) => Some(s.clone()),
-                    _ => None,
+                if action == "compare_documents" {
+                    return doc_compare_ipc::handle_compare_documents(entries);
                 }
-            } else {
-                None
+            }
+            match StrictJsonValue::get_field(entries, "text") {
+                Some(StrictJsonValue::Str(s)) => Some(s.clone()),
+                _ => None,
             }
         } else {
             None

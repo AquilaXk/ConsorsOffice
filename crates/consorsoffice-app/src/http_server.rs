@@ -1,6 +1,6 @@
 use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::borrow::Cow;
-use std::io::{Read, Write};
+use std::io::{IoSlice, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -24,8 +24,12 @@ pub const MAX_CONNECTION_DURATION: Duration = Duration::from_secs(3);
 const MAX_KEEP_ALIVE_REQUESTS: usize = 128;
 const KEEP_ALIVE_IDLE_TIMEOUT: Duration = Duration::from_millis(1100);
 const HEADER_READ_STACK_BYTES: usize = 4096;
-const SMALL_RESPONSE_COALESCE_BYTES: usize = 64 * 1024;
 const SSE_WRITE_TIMEOUT: Duration = Duration::from_secs(15);
+const NO_STORE_CACHE_CONTROL: &str = "no-store";
+/// Static assets are immutable for a running server, so the browser stores them and revalidates
+/// with `If-None-Match` (a 304 keeps the body out of the response). `max-age=0` still picks up a
+/// rebuilt `--serve` binary on the next request.
+const STATIC_CACHE_CONTROL: &str = "public, max-age=0, must-revalidate";
 
 pub type IpcDispatchFn =
     dyn Fn(&str, &str) -> Result<String, ConsorsOfficeError> + Send + Sync + 'static;
@@ -64,32 +68,69 @@ impl Drop for ConnectionSlotGuard {
     }
 }
 
-pub fn parse_ipc_http_body(body: &str) -> Result<(String, String), ConsorsOfficeError> {
+/// One parsed `POST /api/ipc` body. `parsed_payload` keeps a nested JSON object from the body's
+/// root parse so a JSON command (such as `run_smart_assistant`) does not parse it again.
+struct ParsedIpcRequest {
+    command: String,
+    payload: String,
+    parsed_payload: Option<Vec<(String, StrictJsonValue)>>,
+}
+
+fn parse_ipc_http_request(body: &str) -> Result<ParsedIpcRequest, ConsorsOfficeError> {
     let trimmed = body.strip_prefix('\u{FEFF}').unwrap_or(body).trim();
     if trimmed.starts_with('{') {
         let root = StrictJsonValue::parse(trimmed)?;
-        let entries = root.as_object().ok_or_else(|| {
-            ConsorsOfficeError::InvalidArgument(
-                "IPC HTTP 요청 본문은 JSON 객체여야 합니다.".to_string(),
-            )
-        })?;
-        let cmd = StrictJsonValue::get_str(entries, "command")
+        let entries = match root {
+            StrictJsonValue::Object(entries) => entries,
+            _ => {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "IPC HTTP 요청 본문은 JSON 객체여야 합니다.".to_string(),
+                ))
+            }
+        };
+        let command = StrictJsonValue::get_str(&entries, "command")
             .ok_or_else(|| {
                 ConsorsOfficeError::InvalidArgument(
                     "IPC JSON 요청에 문자열 'command' 필드가 필요합니다.".to_string(),
                 )
             })?
             .to_string();
-        let payload = match StrictJsonValue::get_field(entries, "payload") {
-            Some(v) => v.to_scalar_string().unwrap_or_else(|| v.to_json_string()),
-            None => String::new(),
+        let (payload, parsed_payload) = match entries.into_iter().find(|(key, _)| key == "payload")
+        {
+            Some((_, value)) => {
+                let payload = value
+                    .to_scalar_string()
+                    .unwrap_or_else(|| value.to_json_string());
+                let parsed_payload = match value {
+                    StrictJsonValue::Object(entries) => Some(entries),
+                    _ => None,
+                };
+                (payload, parsed_payload)
+            }
+            None => (String::new(), None),
         };
-        Ok((cmd, payload))
+        Ok(ParsedIpcRequest {
+            command,
+            payload,
+            parsed_payload,
+        })
     } else if let Some((c, p)) = trimmed.split_once('|') {
-        Ok((c.trim().to_string(), p.to_string()))
+        Ok(ParsedIpcRequest {
+            command: c.trim().to_string(),
+            payload: p.to_string(),
+            parsed_payload: None,
+        })
     } else {
-        Ok((trimmed.to_string(), String::new()))
+        Ok(ParsedIpcRequest {
+            command: trimmed.to_string(),
+            payload: String::new(),
+            parsed_payload: None,
+        })
     }
+}
+
+pub fn parse_ipc_http_body(body: &str) -> Result<(String, String), ConsorsOfficeError> {
+    parse_ipc_http_request(body).map(|request| (request.command, request.payload))
 }
 
 #[inline]
@@ -161,37 +202,20 @@ fn write_http_bytes(
     );
 }
 
-fn write_http_bytes_mode(
-    stream: &mut TcpStream,
-    status: &str,
-    content_type: &str,
-    csp: &str,
-    extra_headers: &str,
-    body: &[u8],
-    keep_alive: bool,
-) -> bool {
-    let x_frame_options = if csp.contains("frame-ancestors 'none'") {
-        "X-Frame-Options: DENY\r\n"
-    } else {
-        "X-Frame-Options: SAMEORIGIN\r\n"
-    };
-    let conn_header = if keep_alive {
-        "Connection: keep-alive\r\nKeep-Alive: timeout=1, max=128\r\n"
-    } else {
-        "Connection: close\r\n"
-    };
-    let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nContent-Security-Policy: {csp}\r\n{x_frame_options}X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n{extra_headers}{conn_header}\r\n",
-        body.len()
-    );
-    let wrote_ok = if body.len() <= SMALL_RESPONSE_COALESCE_BYTES {
-        let mut combined = Vec::with_capacity(head.len() + body.len());
-        combined.extend_from_slice(head.as_bytes());
-        combined.extend_from_slice(body);
-        stream.write_all(&combined).is_ok()
-    } else {
-        stream.write_all(head.as_bytes()).is_ok() && stream.write_all(body).is_ok()
-    };
+fn write_all_vectored(stream: &mut TcpStream, bufs: &mut [IoSlice<'_>]) -> std::io::Result<()> {
+    let mut remaining = bufs;
+    while !remaining.is_empty() {
+        match stream.write_vectored(remaining) {
+            Ok(0) => return Err(std::io::Error::from(std::io::ErrorKind::WriteZero)),
+            Ok(n) => IoSlice::advance_slices(&mut remaining, n),
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
+}
+
+fn finish_http_write(stream: &mut TcpStream, wrote_ok: bool, keep_alive: bool) -> bool {
     let flushed_ok = wrote_ok && stream.flush().is_ok();
     if !keep_alive || !flushed_ok {
         let _ = stream.shutdown(std::net::Shutdown::Write);
@@ -205,6 +229,129 @@ fn write_http_bytes_mode(
         return false;
     }
     true
+}
+
+fn write_http_bytes_mode(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    csp: &str,
+    extra_headers: &str,
+    body: &[u8],
+    keep_alive: bool,
+) -> bool {
+    write_http_bytes_with_cache(
+        stream,
+        status,
+        content_type,
+        csp,
+        extra_headers,
+        body,
+        keep_alive,
+        NO_STORE_CACHE_CONTROL,
+        None,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "HTTP response fields grouped on one write path"
+)]
+fn write_http_bytes_with_cache(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    csp: &str,
+    extra_headers: &str,
+    body: &[u8],
+    keep_alive: bool,
+    cache_control: &str,
+    etag: Option<&str>,
+) -> bool {
+    let x_frame_options = if csp.contains("frame-ancestors 'none'") {
+        "X-Frame-Options: DENY\r\n"
+    } else {
+        "X-Frame-Options: SAMEORIGIN\r\n"
+    };
+    let conn_header = if keep_alive {
+        "Connection: keep-alive\r\nKeep-Alive: timeout=1, max=128\r\n"
+    } else {
+        "Connection: close\r\n"
+    };
+    let etag_header = etag.map_or_else(String::new, |value| format!("ETag: \"{value}\"\r\n"));
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nContent-Security-Policy: {csp}\r\n{x_frame_options}X-Content-Type-Options: nosniff\r\nCache-Control: {cache_control}\r\n{etag_header}{extra_headers}{conn_header}\r\n",
+        body.len()
+    );
+    let wrote_ok = if body.is_empty() {
+        stream.write_all(head.as_bytes()).is_ok()
+    } else {
+        let mut slices = [IoSlice::new(head.as_bytes()), IoSlice::new(body)];
+        write_all_vectored(stream, &mut slices).is_ok()
+    };
+    finish_http_write(stream, wrote_ok, keep_alive)
+}
+
+fn etag_matches(if_none_match: Option<&str>, etag: &str) -> bool {
+    let Some(header) = if_none_match else {
+        return false;
+    };
+    header.split(',').any(|candidate| {
+        let candidate = candidate.trim();
+        if candidate == "*" {
+            return true;
+        }
+        let candidate = candidate.strip_prefix("W/").unwrap_or(candidate).trim();
+        candidate
+            .strip_prefix('"')
+            .and_then(|value| value.strip_suffix('"'))
+            .is_some_and(|value| value == etag)
+    })
+}
+
+struct StaticAsset<'a> {
+    content_type: &'a str,
+    csp: &'a str,
+    extra_headers: &'a str,
+    body: &'a [u8],
+    etag: &'a str,
+}
+
+fn write_static_response(
+    stream: &mut TcpStream,
+    asset: StaticAsset<'_>,
+    keep_alive: bool,
+    if_none_match: Option<&str>,
+) -> bool {
+    if etag_matches(if_none_match, asset.etag) {
+        let x_frame_options = if asset.csp.contains("frame-ancestors 'none'") {
+            "X-Frame-Options: DENY\r\n"
+        } else {
+            "X-Frame-Options: SAMEORIGIN\r\n"
+        };
+        let conn_header = if keep_alive {
+            "Connection: keep-alive\r\nKeep-Alive: timeout=1, max=128\r\n"
+        } else {
+            "Connection: close\r\n"
+        };
+        let head = format!(
+            "HTTP/1.1 304 Not Modified\r\nContent-Security-Policy: {}\r\n{x_frame_options}X-Content-Type-Options: nosniff\r\nCache-Control: {STATIC_CACHE_CONTROL}\r\nETag: \"{}\"\r\n{}{conn_header}\r\n",
+            asset.csp, asset.etag, asset.extra_headers
+        );
+        let wrote_ok = stream.write_all(head.as_bytes()).is_ok();
+        return finish_http_write(stream, wrote_ok, keep_alive);
+    }
+    write_http_bytes_with_cache(
+        stream,
+        "200 OK",
+        asset.content_type,
+        asset.csp,
+        asset.extra_headers,
+        asset.body,
+        keep_alive,
+        STATIC_CACHE_CONTROL,
+        Some(asset.etag),
+    )
 }
 
 fn write_http_413(stream: &mut TcpStream) {
@@ -273,19 +420,23 @@ fn write_bundle_file(
     request_path: &str,
     csp: &str,
     keep_alive: bool,
+    if_none_match: Option<&str>,
 ) -> bool {
     let path_only = request_path.split(['?', '#']).next().unwrap_or("");
     let file =
         hwp_bundle::sanitize_relative_path(path_only).and_then(|rel| hwp_bundle::lookup(&rel));
     match file {
-        Some(file) => write_http_bytes_mode(
+        Some(file) => write_static_response(
             stream,
-            "200 OK",
-            file.content_type,
-            csp,
-            hwp_bundle::STUDIO_CORS_HEADER,
-            &file.bytes,
+            StaticAsset {
+                content_type: file.content_type,
+                csp,
+                extra_headers: hwp_bundle::STUDIO_CORS_HEADER,
+                body: &file.bytes,
+                etag: &file.etag,
+            },
             keep_alive,
+            if_none_match,
         ),
         None => {
             write_http_bytes(
@@ -401,6 +552,8 @@ struct RequestHeaders {
     wants_close: bool,
     /// Client accepts `text/event-stream` SSE responses.
     wants_sse: bool,
+    /// `If-None-Match` validator sent by a cached client for static assets.
+    if_none_match: Option<String>,
 }
 
 /// Why the header block was refused.
@@ -470,6 +623,14 @@ fn parse_request_headers<'a>(
             })
         {
             headers.wants_sse = true;
+        } else if key.eq_ignore_ascii_case("if-none-match") {
+            match &mut headers.if_none_match {
+                Some(existing) => {
+                    existing.push_str(", ");
+                    existing.push_str(value);
+                }
+                None => headers.if_none_match = Some(value.to_string()),
+            }
         }
     }
     Ok(headers)
@@ -507,14 +668,8 @@ fn is_ipc_path(path: &str) -> bool {
     path.split('?').next() == Some("/api/ipc")
 }
 
-fn is_streaming_copilot_request(cmd: &str, payload: &str) -> bool {
-    if cmd != "run_smart_assistant" {
-        return false;
-    }
-    let Ok(root) = StrictJsonValue::parse(payload) else {
-        return false;
-    };
-    let Some(entries) = root.as_object() else {
+fn is_streaming_copilot_entries(entries: Option<&[(String, StrictJsonValue)]>) -> bool {
+    let Some(entries) = entries else {
         return false;
     };
     StrictJsonValue::get_str(entries, "action") == Some("copilot_run")
@@ -537,7 +692,12 @@ fn write_sse_frame(stream: &mut TcpStream, event: &str, data: &str) -> bool {
     stream.write_all(frame.as_bytes()).is_ok() && stream.flush().is_ok()
 }
 
-fn dispatch_copilot_sse_request(stream: &mut TcpStream, cmd: &str, payload: &str) {
+fn dispatch_copilot_sse_request(
+    stream: &mut TcpStream,
+    cmd: &str,
+    payload: &str,
+    entries: Option<&[(String, StrictJsonValue)]>,
+) {
     let _ = stream.set_write_timeout(Some(SSE_WRITE_TIMEOUT));
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nContent-Security-Policy: {MAIN_CSP}\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\nConnection: close\r\n\r\n"
@@ -570,8 +730,7 @@ fn dispatch_copilot_sse_request(stream: &mut TcpStream, cmd: &str, payload: &str
         copilot_events: Some(event_sink),
         ..ShellWriters::default()
     };
-    let result =
-        ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(cmd, payload, "", writers);
+    let result = ConsorsOfficeIpcRouter::dispatch_pre_parsed(cmd, payload, "", writers, entries);
     if !write_failed.get() {
         let mut s = shared_stream.borrow_mut();
         match result {
@@ -592,10 +751,17 @@ fn dispatch_copilot_sse_request(stream: &mut TcpStream, cmd: &str, payload: &str
         .shutdown(std::net::Shutdown::Write);
 }
 
+enum ServerIpcHandler {
+    /// The default router: HTTP may hand over the parsed payload so it is parsed only once.
+    Router,
+    /// A caller-supplied `Fn(&str, &str)` handler receives the payload string as before.
+    Custom(Arc<IpcDispatchFn>),
+}
+
 fn handle_http_connection(
     stream: &mut TcpStream,
     port: u16,
-    ipc_handler: &IpcDispatchFn,
+    ipc_handler: &ServerIpcHandler,
     allow_copilot_sse: bool,
     stop: &AtomicBool,
 ) {
@@ -683,6 +849,7 @@ fn handle_http_connection(
                 path,
                 &studio_csp_for_host(headers.host.as_deref(), port),
                 allow_keep_alive,
+                headers.if_none_match.as_deref(),
             );
             if kept {
                 continue;
@@ -693,36 +860,56 @@ fn handle_http_connection(
         // Document windows are addressed with launch parameters (`/?module=DOC&win=...`); routing ignores them.
         let route = path.split('?').next().unwrap_or("/");
         if method == "GET" {
-            if let Some((ct, bytes)) = webui_assets::static_binary_asset(route) {
+            if let Some((ct, etag, bytes)) = webui_assets::static_binary_asset(route) {
                 let extra = if hwp_bundle::is_math_font_request_path(route) {
                     hwp_bundle::STUDIO_CORS_HEADER
                 } else {
                     ""
                 };
-                if write_http_bytes_mode(
+                let kept = write_static_response(
                     stream,
-                    "200 OK",
-                    ct,
-                    MAIN_CSP,
-                    extra,
-                    bytes,
+                    StaticAsset {
+                        content_type: ct,
+                        csp: MAIN_CSP,
+                        extra_headers: extra,
+                        body: bytes,
+                        etag,
+                    },
                     allow_keep_alive,
-                ) {
+                    headers.if_none_match.as_deref(),
+                );
+                if kept {
+                    continue;
+                }
+                return;
+            }
+            if let Some((ct, etag, body)) = webui_assets::static_asset(route) {
+                let math_csp;
+                let csp = if route == hwp_bundle::MATH_EDITOR_ROUTE {
+                    math_csp = math_editor_csp_for_host(headers.host.as_deref(), port);
+                    math_csp.as_str()
+                } else {
+                    MAIN_CSP
+                };
+                let kept = write_static_response(
+                    stream,
+                    StaticAsset {
+                        content_type: ct,
+                        csp,
+                        extra_headers: "",
+                        body: body.as_bytes(),
+                        etag,
+                    },
+                    allow_keep_alive,
+                    headers.if_none_match.as_deref(),
+                );
+                if kept {
                     continue;
                 }
                 return;
             }
         }
-        let static_hit = if method == "GET" {
-            webui_assets::static_asset(route)
-        } else {
-            None
-        };
         let (status, content_type, response_body) = match (method, route) {
-            ("GET", _) if static_hit.is_some() => {
-                let (ct, body) = static_hit.unwrap_or(("text/plain; charset=utf-8", ""));
-                ("200 OK", ct, Cow::Borrowed(body))
-            }
             ("POST", "/api/ipc") => {
                 let parsed = std::str::from_utf8(body_slice)
                     .map_err(|_| {
@@ -730,16 +917,50 @@ fn handle_http_connection(
                             "HTTP 본문이 유효한 UTF-8 문자열이 아닙니다.".to_string(),
                         )
                     })
-                    .and_then(parse_ipc_http_body);
-                if allow_copilot_sse && headers.wants_sse {
-                    if let Ok((ref cmd, ref payload)) = parsed {
-                        if is_streaming_copilot_request(cmd, payload) {
-                            dispatch_copilot_sse_request(stream, cmd, payload);
+                    .and_then(parse_ipc_http_request);
+                let dispatched = match parsed {
+                    Err(err) => Err(err),
+                    Ok(mut request) => {
+                        let entries = if request.command == "run_smart_assistant"
+                            && matches!(ipc_handler, ServerIpcHandler::Router)
+                        {
+                            request.parsed_payload.take().or_else(|| {
+                                ConsorsOfficeIpcRouter::parse_smart_assistant_entries(
+                                    &request.payload,
+                                )
+                            })
+                        } else {
+                            None
+                        };
+                        if allow_copilot_sse
+                            && headers.wants_sse
+                            && request.command == "run_smart_assistant"
+                            && is_streaming_copilot_entries(entries.as_deref())
+                        {
+                            dispatch_copilot_sse_request(
+                                stream,
+                                &request.command,
+                                &request.payload,
+                                entries.as_deref(),
+                            );
                             return;
                         }
+                        match ipc_handler {
+                            ServerIpcHandler::Router => {
+                                ConsorsOfficeIpcRouter::dispatch_pre_parsed(
+                                    &request.command,
+                                    &request.payload,
+                                    "",
+                                    ShellWriters::default(),
+                                    entries.as_deref(),
+                                )
+                            }
+                            ServerIpcHandler::Custom(handler) => {
+                                handler(&request.command, &request.payload)
+                            }
+                        }
                     }
-                }
-                let dispatched = parsed.and_then(|(cmd, payload)| ipc_handler(&cmd, &payload));
+                };
                 match dispatched {
                     Ok(json) => (
                         "200 OK",
@@ -766,28 +987,15 @@ fn handle_http_connection(
         };
 
         let keep_static = allow_keep_alive && status == "200 OK";
-        let kept = if route == hwp_bundle::MATH_EDITOR_ROUTE && status == "200 OK" {
-            let csp = math_editor_csp_for_host(headers.host.as_deref(), port);
-            write_http_bytes_mode(
-                stream,
-                status,
-                content_type,
-                &csp,
-                "",
-                response_body.as_bytes(),
-                keep_static,
-            )
-        } else {
-            write_http_bytes_mode(
-                stream,
-                status,
-                content_type,
-                MAIN_CSP,
-                "",
-                response_body.as_bytes(),
-                keep_static,
-            )
-        };
+        let kept = write_http_bytes_mode(
+            stream,
+            status,
+            content_type,
+            MAIN_CSP,
+            "",
+            response_body.as_bytes(),
+            keep_static,
+        );
         if !kept {
             return;
         }
@@ -795,12 +1003,7 @@ fn handle_http_connection(
 }
 
 pub fn serve_http_on_listener(listener: TcpListener, stop: Arc<AtomicBool>) {
-    serve_http_on_listener_inner(
-        listener,
-        stop,
-        Arc::new(ConsorsOfficeIpcRouter::dispatch),
-        true,
-    );
+    serve_http_on_listener_inner(listener, stop, ServerIpcHandler::Router, true);
 }
 
 pub fn serve_http_on_listener_with_handler(
@@ -808,17 +1011,18 @@ pub fn serve_http_on_listener_with_handler(
     stop: Arc<AtomicBool>,
     ipc_handler: Arc<IpcDispatchFn>,
 ) {
-    serve_http_on_listener_inner(listener, stop, ipc_handler, false);
+    serve_http_on_listener_inner(listener, stop, ServerIpcHandler::Custom(ipc_handler), false);
 }
 
 fn serve_http_on_listener_inner(
     listener: TcpListener,
     stop: Arc<AtomicBool>,
-    ipc_handler: Arc<IpcDispatchFn>,
+    ipc_handler: ServerIpcHandler,
     allow_copilot_sse: bool,
 ) {
     let bound_port = listener.local_addr().map(|a| a.port()).unwrap_or(8787);
     let _ = listener.set_nonblocking(true);
+    let ipc_handler = Arc::new(ipc_handler);
     let active_threads = Arc::new(AtomicUsize::new(0));
     let mut workers: Vec<thread::JoinHandle<()>> = Vec::new();
     let mut idle_sleep_ms: u64 = 1;
@@ -850,7 +1054,7 @@ fn serve_http_on_listener_inner(
                             handle_http_connection(
                                 &mut stream,
                                 bound_port,
-                                &*handler,
+                                handler.as_ref(),
                                 allow_copilot_sse,
                                 &worker_stop,
                             );

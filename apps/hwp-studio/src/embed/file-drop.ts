@@ -36,7 +36,13 @@ export function setupFileInput({ wasm, chromeMode, loadFile, getInputHandler }: 
 
   // 드래그 앤 드롭 지원 (scroll-container 영역)
   const container = document.getElementById('scroll-container')!;
+  const hasFiles = (e: DragEvent): boolean => {
+    const dt = e.dataTransfer;
+    if (!dt) return false;
+    return Boolean(dt.files?.length) || Array.from(dt.types || []).includes('Files');
+  };
   container.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
     e.preventDefault();
     container.classList.add('drag-over');
   });
@@ -66,11 +72,12 @@ export function setupFileInput({ wasm, chromeMode, loadFile, getInputHandler }: 
       if (!await showDropConfirmDialog(file.name)) return;
       const inputHandler = getInputHandler();
       if (!inputHandler || wasm.pageCount === 0) return;
-      const data = new Uint8Array(await file.arrayBuffer());
       const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
-      const img = new Image();
-      const url = URL.createObjectURL(file);
+      let url = '';
       try {
+        const data = new Uint8Array(await file.arrayBuffer());
+        const img = new Image();
+        url = URL.createObjectURL(file);
         img.src = url;
         await img.decode();
         const result = inputHandler.insertDroppedImageAtClientPoint(
@@ -89,13 +96,13 @@ export function setupFileInput({ wasm, chromeMode, loadFile, getInputHandler }: 
           });
         }
       } catch {
-        console.warn('[drop] 이미지 디코딩 실패:', file.name);
+        console.warn('[drop] 이미지 읽기·디코딩 실패:', file.name);
         showToast({
           message: '그림을 삽입할 수 없습니다.\n브라우저가 이 이미지 파일을 읽지 못했습니다.',
           durationMs: 6000,
         });
       } finally {
-        URL.revokeObjectURL(url);
+        if (url) URL.revokeObjectURL(url);
       }
       return;
     }

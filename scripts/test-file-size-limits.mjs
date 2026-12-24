@@ -12,6 +12,7 @@ const HWP_SESSION_JS = read("../crates/consorsoffice-app/ui/hwp-session.js");
 const CONVERT_OPEN_RS = read("../crates/consorsoffice-app/src/convert_open.rs");
 const INGEST_GATE_RS = read("../crates/consorsoffice-formats/src/ingest_gate.rs");
 const WINDOWS_RS = read("../crates/consorsoffice-desktop/src/windows.rs");
+const WINDOW_COMMANDS_RS = read("../crates/consorsoffice-desktop/src/window_commands.rs");
 const MIB = 1024 * 1024;
 
 const constant = (source, pattern, what) => {
@@ -49,4 +50,29 @@ test("the shell's open limits equal the page's limits of the same kind", () => {
 test("the engine upload compression gate uses the same open input limit", () => {
   const gate = constant(INGEST_GATE_RS, /pub const MAX_OPEN_INPUT_BYTES: usize = (\d+) \* 1024 \* 1024;/, "ingest_gate.rs MAX_OPEN_INPUT_BYTES");
   assert.equal(gate, constant(CONVERT_OPEN_RS, /const MAX_SOURCE_BYTES: usize = (\d+) \* 1_048_576;/, "convert_open.rs MAX_SOURCE_BYTES"));
+});
+
+// A file the page's picker or a drop accepts must map to a window kind in the shell and a format on
+// the page: the three extension lists are one contract.
+test("the page's format table and picker extensions equal the shell's open window kinds", () => {
+  const byName = (a, b) => a.localeCompare(b);
+  const strings = (block) => [...block.matchAll(/"([a-z0-9]+)"/g)].map((m) => m[1]);
+  const supportedBlock = /const SUPPORTED_EXTENSIONS = \[([\s\S]*?)\];/.exec(FILE_OPEN_JS);
+  const packageBlock = /const PACKAGE_EXTENSIONS = \[([\s\S]*?)\];/.exec(FILE_OPEN_JS);
+  assert.ok(supportedBlock && packageBlock, "file-open.js extension lists found");
+  const page = [...strings(supportedBlock[1]), ...strings(packageBlock[1])].sort(byName);
+  const formatBlock = /const EXT_TO_FORMAT = Object\.freeze\(\{([\s\S]*?)\}\);/.exec(FILE_OPEN_JS);
+  assert.ok(formatBlock, "file-open.js EXT_TO_FORMAT found");
+  const formats = [...formatBlock[1].matchAll(/(?:^|[,{])\s*(?:([a-z0-9]+)|"([a-z0-9]+)")\s*:/g)].map((m) => m[1] ?? m[2]).sort(byName);
+  assert.deepEqual(formats, [...strings(supportedBlock[1])].sort(byName), "every supported extension has one format and only those do");
+
+  const kindFn = /pub fn for_extension\(ext: &str\) -> Option<Self> \{([\s\S]*?)\n    \}/.exec(WINDOWS_RS);
+  assert.ok(kindFn, "windows.rs WindowKind::for_extension found");
+  const shellKinds = [...kindFn[1].matchAll(/b"([a-z0-9]+)"/g)].map((m) => m[1]).sort(byName);
+  assert.deepEqual(shellKinds, page, "the shell opens exactly the extensions the page accepts");
+
+  const dialog = /pub\(crate\) const OPEN_DIALOG_EXTENSIONS: &\[&str\] = &\[([\s\S]*?)\];/.exec(WINDOW_COMMANDS_RS);
+  assert.ok(dialog, "window_commands.rs OPEN_DIALOG_EXTENSIONS found");
+  const dialogExts = [...dialog[1].matchAll(/"([a-z0-9]+)"/g)].map((m) => m[1]).sort(byName);
+  assert.deepEqual(dialogExts, page, "the native open dialog offers exactly the supported extensions");
 });

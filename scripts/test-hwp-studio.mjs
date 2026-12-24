@@ -759,6 +759,14 @@ test("the editor shows the drop highlight on its scroll container when the shell
   assert.ok(EMBED_CAPABILITIES.includes("drag-over-v1"));
 });
 
+test("the file drop path outlines only file drags and reports an unreadable image instead of rejecting silently", () => {
+  const drop = readText(path.join(REPO, "apps/hwp-studio/src/embed/file-drop.ts"));
+  assert.match(drop, /container\.addEventListener\('dragover', \(e\) => \{\s+if \(!hasFiles\(e\)\) return;\s+e\.preventDefault\(\);\s+container\.classList\.add\('drag-over'\);/);
+  assert.match(drop, /const hasFiles = \(e: DragEvent\): boolean => \{[\s\S]*?includes\('Files'\)/);
+  assert.match(drop, /try \{\s+const data = new Uint8Array\(await file\.arrayBuffer\(\)\);[\s\S]*?await img\.decode\(\);[\s\S]*?\} catch \{[\s\S]*?브라우저가 이 이미지 파일을 읽지 못했습니다\./);
+  assert.match(drop, /finally \{\s+if \(url\) URL\.revokeObjectURL\(url\);/);
+});
+
 // ---- password documents (save-protection-v1, PD-120) ------------------------------------------
 
 test("the editor tells the shell whether the document was opened with a password, and only that flag", async () => {

@@ -51,7 +51,7 @@
 
     let state = M.createInitialBaseState(), rootEl = deps.rootEl || null, bound = false;
     let queryPanel = "", draftFilters = [], draftConjunction = "and", draftSorts = [];
-    let editingFieldId = null, draggedRecordId = "", invalidCell = null, refs = null;
+    let editingFieldId = null, invalidCell = null, refs = null;
     // The rows of the datasheet around the visible ones (`base-grid-window.js`); the scroll offset, the measured row heights and the fixed column widths outlive a redraw.
     let gridWin = null, gridLive = null, liveQuery = null;
     const changeListeners = new Set();
@@ -619,7 +619,7 @@
         if (toKey !== "") next.push(toKey);
         updateCell(recId, chosen.id, next);
       };
-      let draggedFromKey = "";
+      let dragged = null;
       const colsEl = el("div", "base-kanban-columns"), primaryField = query.fields[0];
       for (const col of columns) {
         const colEl = el("div", "base-kanban-col");
@@ -627,9 +627,9 @@
         colEl.addEventListener("dragover", (e) => { e.preventDefault?.(); });
         colEl.addEventListener("drop", (e) => {
           e.preventDefault?.();
-          const recId = e.dataTransfer?.getData?.("text/plain") || draggedRecordId;
-          draggedRecordId = "";
-          if (recId) moveCard(recId, draggedFromKey, col.key);
+          const active = dragged;
+          dragged = null;
+          if (active) moveCard(active.recId, active.fromKey, col.key);
         });
         const items = buckets.get(col.key) || [];
         const colHead = appendAll(el("div", "base-kanban-col-head"), el("span", "base-kanban-col-title", col.label), el("span", "base-kanban-count", String(items.length)));
@@ -637,7 +637,8 @@
         for (const row of items) {
           const recId = row.record.id, card = setAttr(el("article", "base-kanban-card"), "draggable", "true");
           card.dataset.recordId = recId;
-          card.addEventListener("dragstart", (e) => { draggedRecordId = recId; draggedFromKey = col.key; e.dataTransfer?.setData?.("text/plain", recId); });
+          card.addEventListener("dragstart", (e) => { dragged = { recId, fromKey: col.key }; e.dataTransfer?.setData?.("text/plain", recId); });
+          card.addEventListener("dragend", () => { dragged = null; });
           const titleTxt = (primaryField ? row.displays[primaryField.id] : "") || "(제목 없음)";
           card.appendChild(el("div", "base-kanban-card-title", titleTxt));
           const badges = el("div", "base-kanban-badges");

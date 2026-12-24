@@ -328,6 +328,14 @@ test("drag and drop reorders thumbnails and the right-click menu offers every op
   await flushAsyncTurns();
   assert.deepEqual(thumbTitles(document), original);
 
+  // A text drag from outside the list carries no thumbnail of this editor, even when its text is an index.
+  const external = { data: {}, setData() {}, getData(t) { return t === "text/plain" ? "1" : ""; }, effectAllowed: "" };
+  const externalTarget = document.querySelector('.slide-thumb[data-slide-idx="2"]');
+  externalTarget.dispatchEvent({ type: "dragover", target: externalTarget, dataTransfer: external, clientY: 0 });
+  externalTarget.dispatchEvent({ type: "drop", target: externalTarget, dataTransfer: external, clientY: 0 });
+  await flushAsyncTurns();
+  assert.deepEqual(thumbTitles(document), original, "an external drop does not reorder the slides");
+
   const menu = $(document, "slide-context-menu");
   assert.equal(menu.hidden, true);
   const target = document.querySelector('.slide-thumb[data-slide-idx="1"]');

@@ -118,3 +118,27 @@ test("a multi-select card with a tag the options lost is not moved, and the tag 
   drag(root, recId, "A", "C");
   assert.deepEqual(studio.getState().tables[0].records[0].values[tags.id], ["A", "B"], "the move is refused whole, no tag is dropped");
 });
+
+test("only a drag that started on a card moves it; an external drop and a cancelled drag change nothing", async () => {
+  const { root, studio, log } = await openBoard();
+  studio.addRecord({ "fld-1": "기획안", "fld-2": "대기" });
+  const recId = studio.getState().tables[0].records[0].id;
+  root.querySelector('[data-base-view="kanban"]').click();
+  const col = (key) => root.querySelector(`.base-kanban-col[data-kanban-value="${key}"]`);
+  const before = log.undo;
+
+  // A text or file drop from outside the board carries no card of this board, even when its text names a record.
+  col("완료").dispatchEvent({ type: "drop", target: col("완료"), dataTransfer: { getData: () => recId } });
+  assert.equal(studio.getState().tables[0].records[0].values["fld-2"], "대기", "an external drop does not move the card");
+  assert.equal(log.undo, before);
+
+  const card = col("대기").querySelector(`.base-kanban-card[data-record-id="${recId}"]`);
+  card.dispatchEvent({ type: "dragstart", target: card, dataTransfer: { setData: () => {} } });
+  card.dispatchEvent({ type: "dragend", target: card });
+  col("완료").dispatchEvent({ type: "drop", target: col("완료"), dataTransfer: { getData: () => "" } });
+  assert.equal(studio.getState().tables[0].records[0].values["fld-2"], "대기", "a cancelled drag leaves no card to move");
+  assert.equal(log.undo, before);
+
+  drag(root, recId, "대기", "완료");
+  assert.equal(studio.getState().tables[0].records[0].values["fld-2"], "완료", "the card's own drag still moves it");
+});

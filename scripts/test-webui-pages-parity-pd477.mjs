@@ -251,6 +251,62 @@ test("페이지 썸네일 reorders pages in one undo step, refuses multi-page sp
   assert.match(refusedDest.error, /여러 쪽에 걸친/);
 });
 
+test("thumbnail drag moves a page only when the drag started on a thumbnail, and a cancelled drag clears its mark", async () => {
+  const h = await openPages();
+  const p1 = h.document.createElement("p");
+  p1.textContent = "첫째 쪽";
+  const p2 = h.document.createElement("p");
+  p2.textContent = "둘째 쪽";
+  p2.dataset.eoBreak = "page";
+  const p3 = h.document.createElement("p");
+  p3.textContent = "셋째 쪽";
+  p3.dataset.eoBreak = "page";
+  h.editor.replaceChildren(p1, p2, p3);
+  const makePageNode = (txt) => {
+    const d = h.document.createElement("div");
+    d.className = "eo-print-page eo-print-doc-page";
+    d.textContent = txt;
+    return d;
+  };
+  h.host.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview = async () => ({
+    pages: [...h.editor.children].map((n) => makePageNode(n.textContent)),
+    pageSizesMm: Array.from({ length: h.editor.children.length }, () => ({ width: 210, height: 297 })),
+    paperMm: { width: 210, height: 297 },
+  });
+  Object.assign(h.host.__CONSORSOFFICE_DOC_PAGES__, {
+    pageCount: () => h.editor.children.length,
+    currentPage: () => 1,
+    blockPages: () => [...h.editor.children].map((el, i) => ({ el, page: i + 1, endPage: i + 1 })),
+    layoutNow: () => {},
+  });
+  await run(h, "view-page-thumbnails");
+  const list = byId(h, "pages-thumbs-list");
+  const shown = () => [...h.editor.children].map((n) => n.textContent);
+
+  // A text or file drag from outside the list is not a page move, even when its text is a page number.
+  const dst = [...list.children][2];
+  dst.dispatchEvent({ type: "drop", target: dst, dataTransfer: { getData: () => "1" } });
+  await flushAsyncTurns(10);
+  assert.deepEqual(shown(), ["첫째 쪽", "둘째 쪽", "셋째 쪽"], "an external drop does not reorder pages");
+
+  const src = [...list.children][0];
+  const textOnly = { data: {}, setData(t, v) { this.data[t] = v; }, getData(t) { return this.data[t]; }, effectAllowed: "" };
+  src.dispatchEvent({ type: "dragstart", target: src, dataTransfer: textOnly });
+  assert.equal(src.classList.contains("dragging"), true);
+  src.dispatchEvent({ type: "dragend", target: src, dataTransfer: textOnly });
+  assert.equal(src.classList.contains("dragging"), false, "a cancelled drag clears the drag mark");
+  [...list.children][2].dispatchEvent({ type: "drop", target: [...list.children][2], dataTransfer: { getData: () => "1" } });
+  await flushAsyncTurns(10);
+  assert.deepEqual(shown(), ["첫째 쪽", "둘째 쪽", "셋째 쪽"], "a cancelled drag leaves no page to move");
+
+  // The thumbnail's own drag still reorders in one undo step.
+  [...list.children][0].dispatchEvent({ type: "dragstart", target: [...list.children][0], dataTransfer: textOnly });
+  [...list.children][2].dispatchEvent({ type: "dragover", target: [...list.children][2], dataTransfer: textOnly });
+  [...list.children][2].dispatchEvent({ type: "drop", target: [...list.children][2], dataTransfer: textOnly });
+  await flushAsyncTurns(20);
+  assert.deepEqual(shown(), ["둘째 쪽", "셋째 쪽", "첫째 쪽"], "the thumbnail drag moves the page");
+});
+
 test("PD-477 regression: page reorder preserves explicit page breaks across page 1 boundary, and multiple section TOCs keep distinct anchors", async () => {
   const h = await openPages();
   const a = h.document.createElement("p");

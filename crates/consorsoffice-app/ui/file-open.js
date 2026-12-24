@@ -532,8 +532,9 @@
         if (files.length === 0) return;
         if (getActiveModule() !== "CONV" && deps.routeFile?.(files[0])) return;
         const pending = getActiveModule() === "CONV" ? setConverterSource(files[0]) : openFile(files[0]);
-        void pending.then(() => {
-          if (files.length > 1) {
+        void pending.then((result) => {
+          const accepted = typeof result === "boolean" ? result : result?.ok === true;
+          if (files.length > 1 && accepted) {
             setFeedback(feedbackEl()?.textContent + " · 여러 파일 중 첫 번째 파일만 열었습니다 (" + files.length + "개 선택됨)");
           }
         });

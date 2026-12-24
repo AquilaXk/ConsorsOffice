@@ -333,6 +333,54 @@ test("dropping a file on the workspace opens it; non-file drags are ignored; ext
   assert.ok(!app.classList.contains("eo-drop-active"));
 });
 
+test("a drop that fails or is declined changes nothing, clears the outline, and does not claim a file opened", async () => {
+  let answer = false;
+  const { document, sandbox, calls } = await createOpenHarness({ confirm: () => answer });
+  const app = document.querySelector(".canvas-stage");
+  const before = document.getElementById("doc-editor").innerHTML;
+  const limit = sandbox.__CONSORSOFFICE_FILE_OPEN_UTILS__.MAX_FILE_BYTES;
+
+  app.dispatchEvent({ type: "dragover", dataTransfer: { types: ["Files"], files: [] } });
+  const huge = makeFile("거대.docx", new Uint8Array(4), limit + 1);
+  app.dispatchEvent({ type: "drop", dataTransfer: { types: ["Files"], files: [huge, fixtureFile("둘째.docx", DOC_MODEL)] } });
+  await flushAsyncTurns(20);
+  assert.ok(!app.classList.contains("eo-drop-active"), "the drop outline is cleared on a failed drop");
+  assert.match(feedback(document), /^파일 열기 실패: 파일이 너무 큽니다/);
+  assert.doesNotMatch(feedback(document), /첫 번째 파일만/, "a failed drop does not report that the first file opened");
+  assert.equal(document.getElementById("doc-editor").innerHTML, before);
+  assert.equal(calls.filter((c) => c.command === "convert_document_format").length, 0);
+
+  // A drop that asks about unsaved edits and is declined leaves the document as it was.
+  document.getElementById("doc-editor").innerHTML = "<p>내가 쓴 내용</p>";
+  document.getElementById("doc-editor").dispatchEvent({ type: "input", target: document.getElementById("doc-editor") });
+  await flushAsyncTurns(10);
+  app.dispatchEvent({ type: "drop", dataTransfer: { types: ["Files"], files: [fixtureFile("새문서.docx", DOC_MODEL)] } });
+  await flushAsyncTurns(20);
+  assert.match(feedback(document), /파일 열기를 취소했습니다/);
+  assert.equal(document.getElementById("doc-editor").textContent, "내가 쓴 내용");
+  assert.notEqual(tabTitle(document, "DOC"), "새문서.docx");
+  assert.ok(!app.classList.contains("eo-drop-active"));
+
+  // Accepting opens the first file and still reports the extra files.
+  answer = true;
+  app.dispatchEvent({ type: "drop", dataTransfer: { types: ["Files"], files: [fixtureFile("새문서.docx", DOC_MODEL), fixtureFile("둘째.docx", DOC_MODEL)] } });
+  await flushAsyncTurns(40);
+  assert.equal(tabTitle(document, "DOC"), "새문서.docx");
+  assert.match(feedback(document), /첫 번째 파일만 열었습니다 \(2개 선택됨\)/);
+});
+
+test("every supported extension names a converter format, and foreign names get none", async () => {
+  const { host } = await createOpenHarness();
+  const { SUPPORTED_EXTENSIONS: exts, PACKAGE_EXTENSIONS } = host.__CONSORSOFFICE_FILE_OPEN_UTILS__;
+  const infer = host.__CONSORSOFFICE_INFER_FORMAT__;
+  for (const ext of exts) {
+    assert.match(infer("문서." + ext.toUpperCase()), /^[a-z0-9]+$/, ext);
+  }
+  for (const ext of PACKAGE_EXTENSIONS) assert.equal(infer("묶음." + ext), "", "edit packages are not converter source formats");
+  assert.equal(infer("이름 없음"), "");
+  assert.equal(infer(""), "");
+});
+
 test("the browser's drop behaviour is off for the whole document and only the editing area shows the drop outline", async () => {
   const { document } = await createOpenHarness();
   for (const type of ["dragover", "drop"]) {

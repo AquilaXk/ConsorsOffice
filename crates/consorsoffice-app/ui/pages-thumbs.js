@@ -327,7 +327,7 @@
     });
     list.addEventListener("drop", (ev) => {
       const card = ev.target?.closest?.(".pages-thumb");
-      const from = dragFromPage || Number(ev.dataTransfer?.getData?.("text/plain") || 0);
+      const from = dragFromPage;
       dragFromPage = 0;
       for (const c of Array.from(list.children)) c.classList.remove("dragging", "drag-over");
       if (!card || !from) return;

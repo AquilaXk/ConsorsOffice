@@ -291,11 +291,12 @@
     }
 
     function syncLayer(patch = null) {
-      const notesOnly = Boolean(patch && !patch.all && patch.topics.includes("notes"));
+      const topics = Array.isArray(patch?.topics) ? patch.topics : null;
+      const notesOnly = Boolean(patch && !patch.all && topics?.includes("notes"));
       if (!patch || patch.all || notesOnly) {
         syncCellIndicators();
         refreshMenu();
-      } else if (patch.topics.includes("outline") || patch.topics.includes("tables")) {
+      } else if (topics?.includes("outline") || topics?.includes("tables")) {
         refreshMenu();
       }
       const layer = $("sheet-note-layer");

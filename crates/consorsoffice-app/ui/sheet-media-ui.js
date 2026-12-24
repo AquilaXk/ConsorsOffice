@@ -527,7 +527,7 @@
         return;
       }
       if (selectedImageId && !images.some((im) => im.id === selectedImageId)) selectedImageId = null;
-      if (patch && !patch.all && patch.topics.length === 1 && patch.topics[0] === "images") {
+      if (patch && !patch.all && patch.topics?.length === 1 && patch.topics[0] === "images") {
         const byId = new Map();
         for (const card of Array.from(layer.children)) {
           const id = card.dataset?.imageId;

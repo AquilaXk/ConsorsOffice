@@ -586,7 +586,7 @@
         layer.hidden = true;
         return;
       }
-      if (patch && !patch.all && patch.topics.length === 1 && patch.topics[0] === "charts") {
+      if (patch && !patch.all && patch.topics?.length === 1 && patch.topics[0] === "charts") {
         const cards = reconcileCards(layer, charts, "chartId", (chart) => renderCard(sheet, chart));
         let same = charts.length === cards.length && layer.children.length === cards.length;
         for (let i = 0; same && i < cards.length; i += 1) if (layer.children[i] !== cards[i]) same = false;

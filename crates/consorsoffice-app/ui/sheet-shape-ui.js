@@ -632,7 +632,7 @@
         return;
       }
       if (selectedShapeId && !shapes.some((s) => s.id === selectedShapeId)) selectedShapeId = null;
-      if (patch && !patch.all && patch.topics.length === 1 && patch.topics[0] === "shapes") {
+      if (patch && !patch.all && patch.topics?.length === 1 && patch.topics[0] === "shapes") {
         const byId = new Map();
         for (const card of Array.from(layer.children)) {
           const id = card.dataset?.shapeId;

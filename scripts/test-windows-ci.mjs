@@ -47,19 +47,113 @@ test("every Windows job has an explicit timeout and the app-runtime jobs check W
     ["ci rust-windows", jobNamed(ci, "rust-windows")],
     ["ci verify-windows", jobNamed(ci, "verify-windows")],
     ["release build-windows-release", jobNamed(release, "build-windows-release")],
+    ["release-artifact-smoke windows-artifact-smoke", jobNamed(artifactSmoke, "windows-artifact-smoke")],
     ["size-probe probe-windows", jobNamed(sizeProbe, "probe-windows")],
   ];
   for (const [label, job] of windowsJobs) {
     assert.match(job, /runs-on: windows-latest/, `${label} uses the Windows hosted runner`);
     assert.match(job, /^\s{4}timeout-minutes:\s+\d+/m, `${label} has an explicit timeout`);
   }
-  for (const [label, job] of windowsJobs.slice(0, 3)) {
+  for (const [label, job] of windowsJobs.slice(0, 4)) {
     assert.match(job, /check-windows-webview2\.ps1/, `${label} asserts the WebView2 runtime`);
   }
   assert.doesNotMatch(jobNamed(sizeProbe, "probe-windows"), /check-windows-webview2|--smoke/, "the size probe builds only and does not run the app");
   assert.match(webview2, /F3017226-FE2A-4295-8BDF-00C3A9A7E4C5/);
   assert.match(webview2, /WebView2 Evergreen Runtime is not installed/);
   assert.match(webview2, /GetValue\("pv"/);
+});
+
+test("all Windows runner labels stay on windows-latest across the five declared jobs", () => {
+  const dir = path.join(REPO, ".github/workflows");
+  let windowsJobCount = 0;
+  for (const file of fs.readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+    const text = read(`.github/workflows/${file}`);
+    assert.doesNotMatch(text, /runs-on:\s*windows-(?!latest)/, `${file} must not use a version-pinned or self-hosted Windows label`);
+    assert.doesNotMatch(text, /runs-on:\s*\$\{\{[^}]*windows/i, `${file} keeps Windows labels literal`);
+    windowsJobCount += (text.match(/^\s{4}runs-on:\s*windows-latest\s*$/gm) ?? []).length;
+  }
+  assert.equal(windowsJobCount, 5, "the Windows runner label decision covers exactly five jobs (PD-704)");
+});
+
+test("Windows hygiene steps set explicit timeouts and never mask failures", () => {
+  const steps = [
+    ["ci rust-windows", jobNamed(ci, "rust-windows"), "Assert the WebView2 runtime is present and log its version"],
+    ["ci verify-windows", jobNamed(ci, "verify-windows"), "Assert the WebView2 runtime is present and log its version"],
+    ["ci verify-windows", jobNamed(ci, "verify-windows"), "Smoke test the NSIS installer lifecycle"],
+    ["ci verify-windows", jobNamed(ci, "verify-windows"), "Smoke test desktop shell window"],
+    ["ci verify-windows", jobNamed(ci, "verify-windows"), "Install the WebView2-matched Edge WebDriver"],
+    ["ci verify-windows", jobNamed(ci, "verify-windows"), "Smoke test the desktop shell through the WebView2 driver"],
+    ["ci verify-windows", jobNamed(ci, "verify-windows"), "Run the standalone hwp-studio harness"],
+    ["release build-windows-release", jobNamed(release, "build-windows-release"), "Assert the WebView2 runtime is present and log its version"],
+    ["release build-windows-release", jobNamed(release, "build-windows-release"), "Smoke test desktop shell window"],
+    ["release build-windows-release", jobNamed(release, "build-windows-release"), "Smoke test the NSIS installer lifecycle"],
+    ["release-artifact-smoke windows-artifact-smoke", jobNamed(artifactSmoke, "windows-artifact-smoke"), "Assert the WebView2 runtime is present and log its version"],
+    ["release-artifact-smoke windows-artifact-smoke", jobNamed(artifactSmoke, "windows-artifact-smoke"), "Smoke test the downloaded Windows installer lifecycle"],
+  ];
+  for (const [label, job, marker] of steps) {
+    const step = stepContaining(job, marker);
+    assert.match(step, /^\s{8}timeout-minutes:\s+\d+/m, `${label} step '${marker}' sets an explicit timeout`);
+  }
+  for (const [label, job] of [
+    ["ci rust-windows", jobNamed(ci, "rust-windows")],
+    ["ci verify-windows", jobNamed(ci, "verify-windows")],
+    ["release build-windows-release", jobNamed(release, "build-windows-release")],
+    ["release-artifact-smoke windows-artifact-smoke", jobNamed(artifactSmoke, "windows-artifact-smoke")],
+  ]) {
+    assert.doesNotMatch(job, /continue-on-error/, `${label} does not continue on error`);
+    assert.doesNotMatch(job, /\|\|\s*true/, `${label} does not mask queued command failures`);
+  }
+  assert.match(webview2, /^\$ErrorActionPreference = "Stop"$/m);
+  assert.match(webview2, /if \(\$version -notmatch '\^\\d\+\\\.\\d\+\\\.\\d\+\\\.\\d\+\$'\)/);
+  assert.match(webview2, /throw "Unexpected WebView2 Evergreen Runtime version/);
+  assert.match(webview2, /Write-Output \$summary/);
+  assert.match(webview2, /Add-Content -LiteralPath \$env:GITHUB_STEP_SUMMARY/);
+  assert.doesNotMatch(webview2, /continue-on-error|\|\|\s*true/);
+});
+
+test("Windows caches save only on the mainline and restore read-only on other refs", () => {
+  const rustWindows = jobNamed(ci, "rust-windows");
+  assert.match(rustWindows, /cache-mainline-only: "true"/);
+  assert.match(
+    stepContaining(rustWindows, "Cache Rust dependencies and build artifacts"),
+    /save-if:\s*\$\{\{\s*github\.event_name\s*!=\s*'pull_request'\s*&&\s*github\.ref\s*==\s*'refs\/heads\/main'\s*\}\}/,
+  );
+  const verifyWindows = jobNamed(ci, "verify-windows");
+  const setupNode = stepContaining(verifyWindows, "Setup Node.js for the hwp-studio bundle build");
+  assert.match(setupNode, /cache-mainline-only: "true"/);
+  assert.match(
+    stepContaining(verifyWindows, "Cache Rust dependencies and build artifacts"),
+    /save-if:\s*\$\{\{\s*github\.event_name\s*!=\s*'pull_request'\s*&&\s*github\.ref\s*==\s*'refs\/heads\/main'\s*\}\}/,
+  );
+  assert.match(
+    stepContaining(verifyWindows, "Save Windows Rust fallback cache on failure"),
+    /if:\s*failure\(\)\s*&&\s*github\.event_name != 'pull_request'\s*&&\s*github\.ref == 'refs\/heads\/main'/,
+  );
+  assert.match(
+    stepContaining(verifyWindows, "Cache the Tauri bundler tools (NSIS)"),
+    /cache-mainline-only: "true"/,
+  );
+  assert.match(
+    stepContaining(jobNamed(release, "build-windows-release"), "Run the shared release gates and prepare the editor bundle"),
+    /cache-mainline-only: "true"/,
+  );
+  assert.match(
+    stepContaining(jobNamed(sizeProbe, "probe-windows"), "Setup Node.js for the hwp-studio bundle build"),
+    /cache-mainline-only: "true"/,
+  );
+  for (const rel of [
+    ".github/actions/setup-node-ci/action.yml",
+    ".github/actions/cache-tauri-tools/action.yml",
+    ".github/actions/prepare-desktop-build/action.yml",
+  ]) {
+    const action = read(rel);
+    assert.match(
+      action,
+      /cache-mainline-only:\n\s+description: .*\n\s+required: false\n\s+default: "false"/,
+      `${rel} keeps the mainline-only cache opt-in so other platforms keep their existing policy`,
+    );
+    assert.match(action, /github\.ref == 'refs\/heads\/main'/, `${rel} defines the mainline save guard`);
+  }
 });
 
 test("the installer lifecycle smoke covers install, launch, associations and uninstall", () => {

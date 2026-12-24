@@ -26,6 +26,10 @@ inputs:
     description: Workspaces specification passed to Swatinem/rust-cache.
     required: false
     default: ". -> target"
+  cache-mainline-only:
+    description: Set to "true" to save npm, bundler tool and Rust caches only on refs/heads/main; all other refs restore read-only.
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -42,6 +46,7 @@ runs:
       with:
         node-version: "22"
         cache: "true"
+        cache-mainline-only: ${{ inputs.cache-mainline-only }}
 
     # The CLI the signing step runs comes from the committed lockfile: every package is checked against its
     # integrity hash and no install script runs, so a changed registry package cannot reach the signing key.
@@ -54,6 +59,7 @@ runs:
       uses: ./.github/actions/cache-tauri-tools
       with:
         tauri-cli-version: 2.12.4
+        cache-mainline-only: ${{ inputs.cache-mainline-only }}
 
     - name: Run repository hygiene guard
       shell: bash
@@ -76,7 +82,7 @@ runs:
       with:
         key: rust-${{ steps.rust.outputs.version }}-${{ inputs.cache-key }}
         workspaces: ${{ inputs.cache-workspaces }}
-        save-if: ${{ github.event_name != 'pull_request' }}
+        save-if: ${{ github.event_name != 'pull_request' && (inputs.cache-mainline-only != 'true' || github.ref == 'refs/heads/main') }}
 
     - name: Run Rust workspace test suite
       if: inputs.rust-tests != 'false'

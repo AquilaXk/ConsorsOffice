@@ -81,6 +81,7 @@ jobs:
         with:
           node-version: "22"
           cache: "true"
+          cache-mainline-only: "true"
 
       - name: Set up the pinned Rust toolchain (PD-147)
         uses: ./.github/actions/setup-rust

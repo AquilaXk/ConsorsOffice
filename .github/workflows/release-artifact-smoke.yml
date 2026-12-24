@@ -71,6 +71,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Assert the WebView2 runtime is present and log its version
+        timeout-minutes: 2
+        shell: pwsh
+        run: ./scripts/check-windows-webview2.ps1
+
       - name: Setup Node.js for artifact verification
         uses: ./.github/actions/setup-node-ci
         with:
@@ -97,6 +102,7 @@ jobs:
 
       - name: Smoke test the downloaded Windows installer lifecycle
         id: windows-installer-lifecycle
+        timeout-minutes: 8
         shell: pwsh
         env:
           VERSION: ${{ needs.resolve.outputs.version }}

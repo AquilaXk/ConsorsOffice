@@ -12,6 +12,10 @@ inputs:
     description: Set to "true" in jobs that run npm ci/install to enable npm cache restore (and save on push).
     required: false
     default: "false"
+  cache-mainline-only:
+    description: Set to "true" to save the npm cache only on refs/heads/main; all other refs restore read-only.
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -30,7 +34,7 @@ runs:
         printf 'dir=%s\n' "${cache_dir%$'\r'}" >> "$GITHUB_OUTPUT"
 
     - name: Restore and save npm cache (non-PR)
-      if: inputs.cache == 'true' && github.event_name != 'pull_request'
+      if: inputs.cache == 'true' && github.event_name != 'pull_request' && (inputs.cache-mainline-only != 'true' || github.ref == 'refs/heads/main')
       uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
       with:
         path: ${{ steps.cache-dir.outputs.dir }}
@@ -38,8 +42,8 @@ runs:
         restore-keys: |
           npm-${{ runner.os }}-${{ runner.arch }}-
 
-    - name: Restore npm cache read-only (pull_request)
-      if: inputs.cache == 'true' && github.event_name == 'pull_request'
+    - name: Restore npm cache read-only (pull_request or non-mainline)
+      if: inputs.cache == 'true' && (github.event_name == 'pull_request' || (inputs.cache-mainline-only == 'true' && github.ref != 'refs/heads/main'))
       uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
       with:
         path: ${{ steps.cache-dir.outputs.dir }}

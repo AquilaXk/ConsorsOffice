@@ -9,19 +9,23 @@ inputs:
   tauri-cli-version:
     description: Version of the @tauri-apps/cli package the build runs; the bundler pins its tool versions to it.
     required: true
+  cache-mainline-only:
+    description: Set to "true" to save the bundler tool cache only on refs/heads/main; all other refs restore read-only.
+    required: false
+    default: "false"
 
 runs:
   using: composite
   steps:
     - name: Restore and save the Tauri bundler tool cache (non-PR)
-      if: runner.os != 'macOS' && github.event_name != 'pull_request'
+      if: runner.os != 'macOS' && github.event_name != 'pull_request' && (inputs.cache-mainline-only != 'true' || github.ref == 'refs/heads/main')
       uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
       with:
         path: ${{ runner.os == 'Windows' && '~/AppData/Local/tauri' || '~/.cache/tauri' }}
         key: tauri-tools-${{ runner.os }}-${{ runner.arch }}-cli-${{ inputs.tauri-cli-version }}
 
-    - name: Restore the Tauri bundler tool cache read-only (pull_request)
-      if: runner.os != 'macOS' && github.event_name == 'pull_request'
+    - name: Restore the Tauri bundler tool cache read-only (pull_request or non-mainline)
+      if: runner.os != 'macOS' && (github.event_name == 'pull_request' || (inputs.cache-mainline-only == 'true' && github.ref != 'refs/heads/main'))
       uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
       with:
         path: ${{ runner.os == 'Windows' && '~/AppData/Local/tauri' || '~/.cache/tauri' }}

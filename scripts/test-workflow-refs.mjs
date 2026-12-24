@@ -127,8 +127,8 @@ test("all workflow and composite-action caches keep pull_request runs read-only"
         const stepBlock = extractStepBlock(lines, i);
         assert.match(
           stepBlock,
-          /save-if:\s*\$\{\{\s*github\.event_name\s*!=\s*'pull_request'\s*\}\}/,
-          `${rel}:${i + 1} Swatinem/rust-cache must set save-if to keep pull_request runs read-only`,
+          /save-if:\s*\$\{\{\s*github\.event_name\s*!=\s*'pull_request'(?:\s*&&\s*(?:\(\s*inputs\.cache-mainline-only\s*!=\s*'true'\s*\|\|\s*)?github\.ref\s*==\s*'refs\/heads\/main'\s*\)?)?\s*\}\}/,
+          `${rel}:${i + 1} Swatinem/rust-cache must set save-if to keep pull_request runs read-only (or mainline-only)`,
         );
       } else if (/uses:\s*actions\/cache(?:\/save)?@/.test(line) && !line.includes("actions/cache/restore@")) {
         cacheSaveStepCount += 1;

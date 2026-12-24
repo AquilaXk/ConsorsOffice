@@ -425,6 +425,7 @@ jobs:
           expected-sha: ${{ github.sha }}
 
       - name: Assert the WebView2 runtime is present and log its version
+        timeout-minutes: 2
         shell: pwsh
         run: ./scripts/check-windows-webview2.ps1
 
@@ -432,6 +433,7 @@ jobs:
         uses: ./.github/actions/prepare-desktop-build
         with:
           cache-key: windows-x64-release
+          cache-mainline-only: "true"
 
       # Prebuilt Tauri CLI (major 2) installed from scripts/tauri-cli/package-lock.json; it builds crates/consorsoffice-desktop in release mode
       # with the WebUI embedded and packages it with NSIS. The release version overrides the
@@ -448,6 +450,7 @@ jobs:
           node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- node "$GITHUB_WORKSPACE/scripts/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --ci --bundles "$BUNDLES" --config "{\"version\":\"${VERSION}\",\"bundle\":{\"createUpdaterArtifacts\":true}}" -- --locked
 
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
+        timeout-minutes: 4
         shell: pwsh
         run: |
           $proc = Start-Process -FilePath "target/release/ConsorsOffice.exe" -ArgumentList @("--smoke") -PassThru

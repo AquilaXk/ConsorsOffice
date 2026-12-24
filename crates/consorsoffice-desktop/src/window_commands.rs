@@ -386,7 +386,10 @@ fn shell_token_script(app: &AppHandle, label: &str) -> Result<String, String> {
     app.state::<shell_caller::ShellTokens>()
         .issue(label)
         .map(|token| shell_caller::init_script(&token))
-        .map_err(|err| format!("새 창의 호출 토큰을 만들지 못했습니다: {err}"))
+        .map_err(|err| {
+            eprintln!("window: command token issue failed: {err}");
+            "새 창을 만들지 못했습니다.".to_string()
+        })
 }
 
 /// Creates a window that has already been registered under `label`.
@@ -972,17 +975,24 @@ pub async fn open_file_in_new_window(
         });
     let picked = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
         .await
-        .map_err(|err| WindowError::new(format!("열기 대화상자를 열지 못했습니다: {err}")))?;
+        .map_err(|err| {
+            eprintln!("open: dialog task failed: {err}");
+            WindowError::new("열기 대화상자를 열지 못했습니다.")
+        })?;
     let Some(picked) = picked else {
         return Ok(OpenOutcome::CANCELLED);
     };
-    let path = picked
-        .into_path()
-        .map_err(|err| WindowError::new(format!("선택한 파일을 확인할 수 없습니다: {err}")))?;
+    let path = picked.into_path().map_err(|err| {
+        eprintln!("open: chosen path failed: {err}");
+        WindowError::new("선택한 파일을 확인할 수 없습니다.")
+    })?;
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || open_path(&handle, &path))
         .await
-        .map_err(|err| WindowError::new(format!("파일을 열지 못했습니다: {err}")))?
+        .map_err(|err| {
+            eprintln!("open: open task failed: {err}");
+            WindowError::new("파일을 열지 못했습니다.")
+        })?
         .map_err(WindowError::new)
 }
 
@@ -1116,7 +1126,10 @@ pub async fn open_recent_document(
     let handle = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || open_path(&handle, &path))
         .await
-        .map_err(|err| WindowError::new(format!("파일을 열지 못했습니다: {err}")))?;
+        .map_err(|err| {
+            eprintln!("open: recent open task failed: {err}");
+            WindowError::new("파일을 열지 못했습니다.")
+        })?;
     result.map_err(WindowError::new)
 }
 

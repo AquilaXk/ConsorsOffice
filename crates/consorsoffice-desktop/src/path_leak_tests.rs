@@ -113,7 +113,17 @@ fn error_constructors_never_take_a_path() {
         let code = production_code(&source);
         for marker in ["IpcError::new(", "WindowError::new("] {
             for args in call_arguments(&code, marker) {
-                for banned in ["display()", "to_string_lossy", "Path", "path"] {
+                for banned in [
+                    "display()",
+                    "to_string_lossy",
+                    "Path",
+                    "path",
+                    "{err}",
+                    "{error}",
+                    "{e}",
+                    "호출 토큰",
+                    "Fail-Closed",
+                ] {
                     assert!(
                         !args.contains(banned),
                         "{name}: {marker}{args}) has {banned}"
@@ -122,6 +132,27 @@ fn error_constructors_never_take_a_path() {
             }
         }
     }
+}
+
+#[test]
+fn page_facing_sources_keep_internal_gate_terms_out_of_answers() {
+    for (name, source) in sources() {
+        let code = without_logging(&production_code(&source));
+        for term in ["호출 토큰", "Fail-Closed"] {
+            assert!(
+                !code.contains(term),
+                "{name} mentions the internal term {term} outside the log"
+            );
+        }
+    }
+}
+
+#[test]
+fn internal_error_details_stay_in_the_log() {
+    let leaky = "Err(IpcError::new(format!(\"failed: {err}\")))";
+    assert!(call_arguments(leaky, "IpcError::new(")[0].contains("{err}"));
+    let logged = "eprintln!(\"task failed: {err}\"); Err(IpcError::new(\"failed.\"))";
+    assert!(!call_arguments(logged, "IpcError::new(")[0].contains("{err}"));
 }
 
 #[test]

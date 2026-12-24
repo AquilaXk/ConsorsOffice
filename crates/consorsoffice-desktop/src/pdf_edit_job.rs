@@ -281,7 +281,8 @@ pub enum SplitMergeMode {
 }
 
 fn worker_failed(err: tauri::Error) -> IpcError {
-    IpcError::new(format!("PDF 편집을 실행하지 못했습니다: {err}"))
+    eprintln!("pdf edit: worker task failed: {err}");
+    IpcError::new("PDF 편집을 실행하지 못했습니다.")
 }
 
 /// Gives the shell the PDF the window opened, once, so that later edits work on its objects. A file
@@ -505,7 +506,10 @@ async fn merge_flow(
         });
     let picked = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
         .await
-        .map_err(|err| IpcError::new(format!("열기 대화상자를 열지 못했습니다: {err}")))?;
+        .map_err(|err| {
+            eprintln!("pdf edit: open dialog task failed: {err}");
+            IpcError::new("열기 대화상자를 열지 못했습니다.")
+        })?;
     let Some(picked) = picked else {
         return Ok(None);
     };
@@ -591,7 +595,10 @@ async fn split_flow(
         });
     let picked = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
         .await
-        .map_err(|err| IpcError::new(format!("폴더 대화상자를 열지 못했습니다: {err}")))?;
+        .map_err(|err| {
+            eprintln!("pdf edit: folder dialog task failed: {err}");
+            IpcError::new("폴더 대화상자를 열지 못했습니다.")
+        })?;
     let Some(picked) = picked else {
         return Ok(None);
     };

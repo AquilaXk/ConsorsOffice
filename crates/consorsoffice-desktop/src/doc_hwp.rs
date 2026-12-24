@@ -23,7 +23,10 @@ pub fn hwpx_to_hwp(hwpx: &[u8]) -> Result<Vec<u8>, String> {
             .name("doc-hwp-write".into())
             .stack_size(WORKER_STACK_BYTES)
             .spawn_scoped(scope, || write_and_check(hwpx))
-            .map_err(|err| format!("HWP 작업을 시작하지 못했습니다: {err}"))?
+            .map_err(|err| {
+                eprintln!("doc hwp: worker start failed: {err}");
+                "HWP 작업을 시작하지 못했습니다.".to_string()
+            })?
             .join()
             .map_err(|_| "문서를 HWP로 쓰는 중 오류가 났습니다.".to_string())?
     })
@@ -31,12 +34,20 @@ pub fn hwpx_to_hwp(hwpx: &[u8]) -> Result<Vec<u8>, String> {
 
 fn write_and_check(hwpx: &[u8]) -> Result<Vec<u8>, String> {
     let hwp = DocumentCore::from_bytes(hwpx)
-        .map_err(|err| format!("문서를 읽지 못했습니다: {err}"))?
+        .map_err(|err| {
+            eprintln!("doc hwp: read failed: {err}");
+            "문서를 읽지 못했습니다.".to_string()
+        })?
         .export_hwp_with_adapter_snapshot()
-        .map_err(|err| format!("HWP를 쓰지 못했습니다: {err}"))?;
+        .map_err(|err| {
+            eprintln!("doc hwp: write failed: {err}");
+            "HWP를 쓰지 못했습니다.".to_string()
+        })?;
     // The next open must accept what is written (the save check of the reference app).
-    let reread = DocumentCore::from_bytes(&hwp)
-        .map_err(|err| format!("쓴 HWP를 다시 열지 못했습니다: {err}"))?;
+    let reread = DocumentCore::from_bytes(&hwp).map_err(|err| {
+        eprintln!("doc hwp: reread failed: {err}");
+        "쓴 HWP를 다시 열지 못했습니다.".to_string()
+    })?;
     if reread.page_count() == 0 {
         return Err("쓴 HWP에 쪽이 없습니다.".to_string());
     }

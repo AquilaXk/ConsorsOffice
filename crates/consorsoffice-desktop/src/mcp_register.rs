@@ -165,12 +165,17 @@ fn reject_symlink_if_exists(path: &Path) -> Result<(), String> {
             if !meta.is_file() {
                 return Err("대상 경로가 일반 파일이 아닙니다.".to_string());
             }
-            ensure_safe_symlink_target(path)
-                .map_err(|err| format!("설정 파일 경로 검증에 실패했습니다: {err}"))?;
+            ensure_safe_symlink_target(path).map_err(|err| {
+                eprintln!("mcp register: config path check failed: {err}");
+                "설정 파일 경로를 확인할 수 없습니다.".to_string()
+            })?;
             Ok(())
         }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(err) => Err(format!("설정 파일 상태를 확인할 수 없습니다: {err}")),
+        Err(err) => {
+            eprintln!("mcp register: config metadata failed: {err}");
+            Err("설정 파일 상태를 확인할 수 없습니다.".to_string())
+        }
     }
 }
 
@@ -179,11 +184,15 @@ pub(crate) fn read_existing_config(path: &Path) -> Result<Option<Value>, String>
     let file = match fs::File::open(path) {
         Ok(f) => f,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(format!("설정 파일을 열 수 없습니다: {err}")),
+        Err(err) => {
+            eprintln!("mcp register: config open failed: {err}");
+            return Err("설정 파일을 열 수 없습니다.".to_string());
+        }
     };
-    let meta = file
-        .metadata()
-        .map_err(|err| format!("설정 파일 메타데이터를 읽을 수 없습니다: {err}"))?;
+    let meta = file.metadata().map_err(|err| {
+        eprintln!("mcp register: config metadata failed: {err}");
+        "설정 파일 정보를 읽을 수 없습니다.".to_string()
+    })?;
     if !meta.is_file() {
         return Err("대상 경로가 일반 파일이 아닙니다.".to_string());
     }
@@ -196,7 +205,10 @@ pub(crate) fn read_existing_config(path: &Path) -> Result<Option<Value>, String>
     let mut raw = Vec::with_capacity(meta.len() as usize);
     file.take((MAX_MCP_CONFIG_BYTES + 1) as u64)
         .read_to_end(&mut raw)
-        .map_err(|err| format!("설정 파일을 읽지 못했습니다: {err}"))?;
+        .map_err(|err| {
+            eprintln!("mcp register: config read failed: {err}");
+            "설정 파일을 읽지 못했습니다.".to_string()
+        })?;
     if raw.len() > MAX_MCP_CONFIG_BYTES {
         return Err(format!(
             "기존 MCP 설정 파일이 허용 상한({} KiB)을 초과했습니다.",
@@ -206,8 +218,10 @@ pub(crate) fn read_existing_config(path: &Path) -> Result<Option<Value>, String>
     if raw.iter().all(u8::is_ascii_whitespace) {
         return Ok(Some(json!({})));
     }
-    let parsed: Value = serde_json::from_slice(&raw)
-        .map_err(|err| format!("기존 MCP 설정 JSON 형식이 올바르지 않습니다: {err}"))?;
+    let parsed: Value = serde_json::from_slice(&raw).map_err(|err| {
+        eprintln!("mcp register: config JSON parse failed: {err}");
+        "기존 MCP 설정 JSON 형식이 올바르지 않습니다.".to_string()
+    })?;
     if !parsed.is_object() {
         return Err("기존 MCP 설정 최상위는 JSON 객체여야 합니다.".to_string());
     }
@@ -262,19 +276,25 @@ pub fn apply_registration_at_path(
     }
 
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|err| format!("MCP 설정 디렉터리를 만들지 못했습니다: {err}"))?;
+        fs::create_dir_all(parent).map_err(|err| {
+            eprintln!("mcp register: config directory create failed: {err}");
+            "MCP 설정 폴더를 만들지 못했습니다.".to_string()
+        })?;
         #[expect(
             clippy::disallowed_methods,
             reason = "internal ancestor symlink boundary audit via ensure_safe_symlink_target"
         )]
-        let canon_parent = fs::canonicalize(parent)
-            .map_err(|err| format!("MCP 설정 디렉터리 경로를 확인할 수 없습니다: {err}"))?;
+        let canon_parent = fs::canonicalize(parent).map_err(|err| {
+            eprintln!("mcp register: config directory path failed: {err}");
+            "MCP 설정 폴더를 확인할 수 없습니다.".to_string()
+        })?;
         let file_name = path
             .file_name()
             .ok_or_else(|| "MCP 설정 파일 이름이 비어 있습니다.".to_string())?;
-        ensure_safe_symlink_target(&canon_parent.join(file_name))
-            .map_err(|err| format!("MCP 설정 경로 검증에 실패했습니다: {err}"))?;
+        ensure_safe_symlink_target(&canon_parent.join(file_name)).map_err(|err| {
+            eprintln!("mcp register: config path check failed: {err}");
+            "MCP 설정 경로를 확인할 수 없습니다.".to_string()
+        })?;
     }
 
     let mut root_val = existing.unwrap_or_else(|| json!({}));
@@ -301,8 +321,10 @@ pub fn apply_registration_at_path(
         servers.remove(MCP_SERVER_KEY);
     }
 
-    let serialized = serde_json::to_vec_pretty(&root_val)
-        .map_err(|err| format!("MCP 설정 JSON 직렬화에 실패했습니다: {err}"))?;
+    let serialized = serde_json::to_vec_pretty(&root_val).map_err(|err| {
+        eprintln!("mcp register: config JSON write failed: {err}");
+        "MCP 설정을 저장하지 못했습니다.".to_string()
+    })?;
     if serialized.len() > MAX_MCP_CONFIG_BYTES {
         return Err("MCP 설정 파일 크기가 허용 상한을 초과했습니다.".to_string());
     }

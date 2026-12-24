@@ -206,7 +206,10 @@ async fn ipc_dispatch(
         )
     })
     .await
-    .map_err(|err| IpcError::new(format!("엔진 작업을 실행하지 못했습니다: {err}")))?
+    .map_err(|err| {
+        eprintln!("ipc: {probe_command} task failed: {err}");
+        IpcError::new("요청을 처리하지 못했습니다. 다시 시도해 주세요.")
+    })?
     .map_err(|err| IpcError::new(err.to_string()));
     if let Some(probe) = app.try_state::<SmokeProbe>() {
         probe.observe(
@@ -258,7 +261,10 @@ async fn save_document_file(
         })
     })
     .await
-    .map_err(|err| IpcError::new(format!("문서를 확인하지 못했습니다: {err}")))?
+    .map_err(|err| {
+        eprintln!("save: document check task failed: {err}");
+        IpcError::new("문서를 확인하지 못했습니다.")
+    })?
     .map_err(IpcError::new)?;
     let tracked = if mode == save_file::SaveMode::InPlace {
         window_commands::tracked_file(&app, window.label())
@@ -302,13 +308,17 @@ pub(crate) async fn pick_save_path(
         });
     let picked = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
         .await
-        .map_err(|err| IpcError::new(format!("저장 대화상자를 열지 못했습니다: {err}")))?;
+        .map_err(|err| {
+            eprintln!("save: dialog task failed: {err}");
+            IpcError::new("저장 대화상자를 열지 못했습니다.")
+        })?;
     let Some(picked) = picked else {
         return Ok(None);
     };
-    let path = picked
-        .into_path()
-        .map_err(|err| IpcError::new(format!("저장 위치를 확인할 수 없습니다: {err}")))?;
+    let path = picked.into_path().map_err(|err| {
+        eprintln!("save: chosen path failed: {err}");
+        IpcError::new("저장 위치를 확인할 수 없습니다.")
+    })?;
     // The dialog lets the user retype the name: a document is not silently written under an
     // extension of another format.
     if !tracked_files::path_has_extension(&path, extension)
@@ -351,7 +361,10 @@ async fn confirm_other_extension(
             .blocking_show()
     })
     .await
-    .map_err(|err| IpcError::new(format!("확인 대화상자를 열지 못했습니다: {err}")))
+    .map_err(|err| {
+        eprintln!("save: extension dialog task failed: {err}");
+        IpcError::new("확인 대화상자를 열지 못했습니다.")
+    })
 }
 
 /// Asks where to save with the native dialog and writes the request there.
@@ -377,7 +390,10 @@ async fn save_via_dialog(
         write_document_bytes(&path, request.bytes()).map(|written| (path, written))
     })
     .await
-    .map_err(|err| IpcError::new(format!("파일을 쓰지 못했습니다: {err}")))?
+    .map_err(|err| {
+        eprintln!("save: write task failed: {err}");
+        IpcError::new("파일을 쓰지 못했습니다.")
+    })?
     .map_err(|err| report_save_failure(app, window, &err))?;
     let (path, written) = written;
     if track_saved {
@@ -467,7 +483,10 @@ async fn save_tracked(
         )
     })
     .await
-    .map_err(|err| IpcError::new(format!("파일을 쓰지 못했습니다: {err}")))?
+    .map_err(|err| {
+        eprintln!("save: tracked write task failed: {err}");
+        IpcError::new("파일을 쓰지 못했습니다.")
+    })?
     .map_err(|err| report_save_failure(app, window, &err))?;
     match result {
         InPlaceConflictResult::Declined => Ok(SaveOutcome::cancelled()),

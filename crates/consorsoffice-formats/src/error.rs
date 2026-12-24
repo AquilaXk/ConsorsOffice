@@ -38,7 +38,7 @@ impl fmt::Display for ConsorsOfficeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EmptyPayload => {
-                write!(f, "파일 데이터가 비어 있어 열 수 없습니다 (Fail-Closed).")
+                write!(f, "파일 데이터가 비어 있어 열 수 없습니다.")
             }
             Self::PayloadTooLarge { actual, max } => write!(
                 f,
@@ -52,17 +52,20 @@ impl fmt::Display for ConsorsOfficeError {
             ),
             Self::InvalidUtf8(detail) => write!(f, "유효하지 않은 UTF-8 텍스트입니다: {detail}"),
             Self::CorruptedContainer(detail) => {
-                write!(f, "컨테이너 무결성 검증 실패 (Fail-Closed): {detail}")
+                write!(f, "컨테이너 무결성 검증에 실패했습니다: {detail}")
             }
             Self::SecurityViolation(detail) => {
-                write!(f, "보안 정책 위반 감지 (Fail-Closed): {detail}")
+                write!(
+                    f,
+                    "보안 정책 위반이 감지되어 파일을 열 수 없습니다: {detail}"
+                )
             }
             Self::DecompressionBombDetected { ratio, max_ratio } => write!(
                 f,
                 "압축 해제 비율({ratio:.1}x)이 허용 상한({max_ratio:.1}x)을 초과하여 차단했습니다."
             ),
             Self::ResourceBudgetExceeded(detail) => {
-                write!(f, "리소스 예산 한도 초과 (Fail-Closed): {detail}")
+                write!(f, "리소스 한도를 초과해 파일을 열 수 없습니다: {detail}")
             }
             Self::EncryptedDocumentUnsupported(fmt_kind) => write!(
                 f,
@@ -85,3 +88,41 @@ impl fmt::Display for ConsorsOfficeError {
 }
 
 impl std::error::Error for ConsorsOfficeError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_messages_never_show_internal_gate_terms() {
+        let samples = [
+            ConsorsOfficeError::EmptyPayload,
+            ConsorsOfficeError::PayloadTooLarge { actual: 2, max: 1 },
+            ConsorsOfficeError::UnsupportedExtension("exe".to_string()),
+            ConsorsOfficeError::SignatureMismatch {
+                expected: ContainerFamily::ZipOoxml,
+                detail: "header".to_string(),
+            },
+            ConsorsOfficeError::InvalidUtf8("bytes".to_string()),
+            ConsorsOfficeError::CorruptedContainer("stream".to_string()),
+            ConsorsOfficeError::SecurityViolation("entry".to_string()),
+            ConsorsOfficeError::DecompressionBombDetected {
+                ratio: 120.0,
+                max_ratio: 100.0,
+            },
+            ConsorsOfficeError::ResourceBudgetExceeded("limit".to_string()),
+            ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwpx),
+            ConsorsOfficeError::EncryptedOoxmlUnknownKind,
+            ConsorsOfficeError::WrongPassword,
+            ConsorsOfficeError::XxeOrExternalEntityDetected,
+            ConsorsOfficeError::FormulaError("ref".to_string()),
+            ConsorsOfficeError::InvalidArgument("field".to_string()),
+        ];
+        for error in samples {
+            let text = error.to_string();
+            assert!(!text.is_empty());
+            assert!(!text.contains("Fail-Closed"), "{text}");
+            assert!(!text.contains("한도 초과 (Fail"), "{text}");
+        }
+    }
+}

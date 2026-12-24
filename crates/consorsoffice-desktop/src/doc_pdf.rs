@@ -52,7 +52,10 @@ pub fn hwpx_to_pdf(
             .name("doc-pdf-layout".into())
             .stack_size(WORKER_STACK_BYTES)
             .spawn_scoped(scope, move || draw_pages(hwpx, options, &send))
-            .map_err(|err| format!("PDF 작업을 시작하지 못했습니다: {err}"))?;
+            .map_err(|err| {
+                eprintln!("doc pdf: worker start failed: {err}");
+                "PDF 작업을 시작하지 못했습니다.".to_string()
+            })?;
         // A page conversion that panics is an error too: the caller has the engine's PDF to fall
         // back on, a panic would only fail the request.
         let converted = catch_unwind(AssertUnwindSafe(|| {
@@ -95,8 +98,10 @@ fn try_draw_pages(
     options: &PdfWriteOptions,
     send: &SyncSender<Batch>,
 ) -> Result<(), String> {
-    let core = DocumentCore::from_bytes(hwpx)
-        .map_err(|err| format!("문서를 배치하지 못했습니다: {err}"))?;
+    let core = DocumentCore::from_bytes(hwpx).map_err(|err| {
+        eprintln!("doc pdf: layout read failed: {err}");
+        "문서를 배치하지 못했습니다.".to_string()
+    })?;
     let pages = core.page_count() as usize;
     if pages == 0 || pages > MAX_PAGES {
         return Err(format!(
@@ -105,9 +110,10 @@ fn try_draw_pages(
     }
     let mut batch = Vec::with_capacity(BATCH_PAGES);
     for page in 0..pages {
-        let mut svg = core
-            .render_page_svg_native(page as u32)
-            .map_err(|err| format!("{}쪽을 그리지 못했습니다: {err}", page + 1))?;
+        let mut svg = core.render_page_svg_native(page as u32).map_err(|err| {
+            eprintln!("doc pdf: page {} draw failed: {err}", page + 1);
+            format!("{}쪽을 그리지 못했습니다.", page + 1)
+        })?;
         mark_page(&mut svg, page, options)?;
         batch.push(svg);
         if batch.len() == BATCH_PAGES || page + 1 == pages {

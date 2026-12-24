@@ -118,7 +118,10 @@ pub async fn confirm_dialog(
             .blocking_show()
     })
     .await
-    .map_err(|err| IpcError::new(format!("확인 창을 열지 못했습니다: {err}")))
+    .map_err(|err| {
+        eprintln!("confirm: dialog task failed: {err}");
+        IpcError::new("확인 창을 열지 못했습니다.")
+    })
 }
 
 /// The user's answer to the save prompt of a window with unsaved changes. The page gets one of
@@ -186,7 +189,10 @@ pub async fn confirm_close(
         )
     })
     .await
-    .map_err(|err| IpcError::new(format!("저장 확인 창을 열지 못했습니다: {err}")))
+    .map_err(|err| {
+        eprintln!("confirm: close dialog task failed: {err}");
+        IpcError::new("저장 확인 창을 열지 못했습니다.")
+    })
 }
 
 #[cfg(test)]

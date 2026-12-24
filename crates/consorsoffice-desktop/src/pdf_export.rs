@@ -265,8 +265,10 @@ fn convert_page(
 ) -> Result<PageChunk, String> {
     let svg = crate::pdf_font_fallbacks::add_font_fallbacks(svg);
     let (page_options, pictures) = options.page();
-    let (tree, styled) = crate::pdf_synthetic::parse_page(&svg, &page_options)
-        .map_err(|err| format!("{}쪽 SVG를 읽지 못했습니다: {err}", index + 1))?;
+    let (tree, styled) = crate::pdf_synthetic::parse_page(&svg, &page_options).map_err(|err| {
+        eprintln!("PDF export: page {} SVG parse failed: {err}", index + 1);
+        format!("{}쪽 SVG를 읽지 못했습니다.", index + 1)
+    })?;
     if styled.unsupported > 0 {
         eprintln!(
             "PDF export: page {} has {} bold or italic text(s) that mix faces or paints and are not synthesised",
@@ -281,7 +283,10 @@ fn convert_page(
         };
         svg2pdf::to_chunk(&tree, conversion)
     })
-    .map_err(|err| format!("{}쪽을 PDF로 바꾸지 못했습니다: {err:?}", index + 1))?;
+    .map_err(|err| {
+        eprintln!("PDF export: page {} conversion failed: {err:?}", index + 1);
+        format!("{}쪽을 PDF로 바꾸지 못했습니다.", index + 1)
+    })?;
     Ok(PageChunk {
         chunk,
         xobject,

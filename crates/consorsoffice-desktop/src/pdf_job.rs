@@ -367,7 +367,8 @@ pub fn pdf_font_dirs(app: &AppHandle) -> Vec<PathBuf> {
 }
 
 fn worker_failed(err: tauri::Error) -> IpcError {
-    IpcError::new(format!("PDF 내보내기를 실행하지 못했습니다: {err}"))
+    eprintln!("pdf export: worker task failed: {err}");
+    IpcError::new("PDF 내보내기를 실행하지 못했습니다.")
 }
 
 /// Asks where to save (nothing is rendered yet) and opens the window's export job. In the smoke

@@ -1,6 +1,6 @@
 # 개발 문서
 
-사용자 안내(내려받기, 설치 유의사항)는 [README](../README.md)에 있습니다. 이 문서는 개발 환경, 빌드·검증 명령, 오픈소스 이식 규칙, 플랫폼별 동작을 모읍니다. 구조는 [architecture.md](architecture.md), 포맷별 범위와 상한은 [format-support.md](format-support.md), 측정값은 [performance.md](performance.md), 환경 변수는 [environment-variables.md](environment-variables.md), 결정 이력은 [policy-decisions.md](policy-decisions.md), 단축키는 [keyboard-shortcuts.md](keyboard-shortcuts.md), 로그·진단 채널과 민감 정보 경계는 [logging.md](logging.md)에 있습니다.
+사용자 안내(내려받기, 설치 유의사항)는 [README](../README.md)에 있습니다. 이 문서는 개발 환경, 빌드·검증 명령, 오픈소스 이식 규칙, 플랫폼별 동작을 모읍니다. 구조는 [architecture.md](architecture.md), 포맷별 범위와 상한은 [format-support.md](format-support.md), 오류 처리 계약은 [error-handling.md](error-handling.md), 측정값은 [performance.md](performance.md), 환경 변수는 [environment-variables.md](environment-variables.md), 결정 이력은 [policy-decisions.md](policy-decisions.md), 단축키는 [keyboard-shortcuts.md](keyboard-shortcuts.md), 로그·진단 채널과 민감 정보 경계는 [logging.md](logging.md)에 있습니다.
 
 ---
 

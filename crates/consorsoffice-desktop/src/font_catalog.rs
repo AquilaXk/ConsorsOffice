@@ -462,7 +462,8 @@ fn new_revision() -> Result<String, String> {
 }
 
 fn worker_failed(err: tauri::Error) -> IpcError {
-    IpcError::new(format!("글꼴을 불러오지 못했습니다: {err}"))
+    eprintln!("fonts: worker task failed: {err}");
+    IpcError::new("글꼴을 불러오지 못했습니다.")
 }
 
 /// The window's font list: names, styles and numbers, no paths. The first call scans the font

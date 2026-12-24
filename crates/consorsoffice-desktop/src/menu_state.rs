@@ -127,9 +127,10 @@ pub fn refresh(app: &AppHandle) -> Result<(), String> {
         .map(|window| app.state::<MenuStates>().get(window.label()));
     let state = reported.unwrap_or_default();
     let kind = reported.map_or_else(|| kinds.shown(), |state| state.kind);
-    let menu = kinds
-        .show(app, kind)
-        .map_err(|err| format!("메뉴 막대를 바꾸지 못했습니다: {err}"))?;
+    let menu = kinds.show(app, kind).map_err(|err| {
+        eprintln!("[menu] show failed: {err}");
+        "메뉴 막대를 바꾸지 못했습니다.".to_string()
+    })?;
     let update_check = app
         .try_state::<Arc<UpdateService>>()
         .map(|service| service.view())
@@ -143,9 +144,10 @@ pub fn refresh(app: &AppHandle) -> Result<(), String> {
         sheet_formula_bar: state.sheet_formula_bar,
         sheet_headings: state.sheet_headings,
     };
-    kinds
-        .sync(kind, &menu, &view)
-        .map_err(|err| format!("메뉴를 갱신하지 못했습니다: {err}"))
+    kinds.sync(kind, &menu, &view).map_err(|err| {
+        eprintln!("[menu] sync failed: {err}");
+        "메뉴를 갱신하지 못했습니다.".to_string()
+    })
 }
 
 /// Shows the focused window's state on the bar; a failure is only logged (the bar is a convenience

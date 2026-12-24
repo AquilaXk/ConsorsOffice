@@ -258,7 +258,10 @@ pub async fn list_font_styles(
         styles_of(&pdf_export::shared_font_db(&dirs), &name)
     })
     .await
-    .map_err(|err| IpcError::new(format!("글꼴 스타일을 불러오지 못했습니다: {err}")))
+    .map_err(|err| {
+        eprintln!("fonts: style worker task failed: {err}");
+        IpcError::new("글꼴 스타일을 불러오지 못했습니다.")
+    })
 }
 
 #[cfg(test)]

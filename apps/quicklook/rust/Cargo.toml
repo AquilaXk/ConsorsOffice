@@ -34,6 +34,9 @@ imagesize = "0.13"
 # Same svg2pdf source as the desktop shell (PD-101).
 [patch.crates-io]
 svg2pdf = { path = "../../../vendor/svg2pdf" }
+# PD-762: same vendored subsetter copy as the root workspace; turns off the variable-fonts default
+# feature that neither svg2pdf copy uses.
+subsetter = { path = "../../../vendor/subsetter" }
 # PD-682: rhwp 0.9.3 leaves `ureq` behind the optional `native-webfont-download` feature; Quick Look
 # depends on rhwp without default features, so no HTTP client or TLS crate is in the lock file.
 

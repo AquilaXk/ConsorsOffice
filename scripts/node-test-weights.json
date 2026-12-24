@@ -12,6 +12,7 @@
   "test-board-engine-pd260.mjs": 23,
   "test-cargo-audit-report.mjs": 1,
   "test-cargo-cache-key.mjs": 1,
+  "test-cargo-lock-dedup-pd762.mjs": 1,
   "test-check-linux-glibc.mjs": 1,
   "test-check-prepush.mjs": 1,
   "test-check-security-local.mjs": 1,

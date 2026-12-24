@@ -112,6 +112,10 @@ verbose_file_reads = "warn"
 # svg2pdf (the engine crates do not).
 [patch.crates-io]
 svg2pdf = { path = "vendor/svg2pdf" }
+# PD-762: both svg2pdf copies use subsetter 0.2 only for `subset()` (no variation coordinates) and
+# `GlyphRemapper`; the vendored copy keeps the code but turns off the optional variable-fonts
+# default feature so skrifa/write-fonts and their read-fonts chain stay out of the lock files.
+subsetter = { path = "vendor/subsetter" }
 # PD-682: rhwp 0.9.3 leaves `ureq` behind the optional `native-webfont-download` feature; the desktop shell
 # depends on rhwp without default features, so no HTTP client or TLS crate is in the lock file (PD-403 stand-in
 # removed).

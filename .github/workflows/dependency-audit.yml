@@ -7,6 +7,7 @@ on:
       - "**/package.json"
       - "**/Cargo.lock"
       - "**/Cargo.toml"
+      - .cargo/audit-allowlist.json
       - .github/workflows/dependency-audit.yml
       - scripts/cargo-audit-report.mjs
       - scripts/workflow-command.mjs
@@ -18,18 +19,13 @@ on:
       - "**/package.json"
       - "**/Cargo.lock"
       - "**/Cargo.toml"
+      - .cargo/audit-allowlist.json
       - .github/workflows/dependency-audit.yml
       - scripts/cargo-audit-report.mjs
       - scripts/workflow-command.mjs
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
-    inputs:
-      strict_cargo:
-        description: "Fail the Cargo audit job if any RustSec vulnerability advisory is present"
-        type: boolean
-        required: false
-        default: false
 
 concurrency:
   group: audit-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -110,19 +106,30 @@ jobs:
         run: |
           set -euo pipefail
           AUDIT="$HOME/.cargo-audit-bin/bin/cargo-audit"
-          "$AUDIT" audit --json --file Cargo.lock > "$RUNNER_TEMP/audit-workspace.json" || true
-          "$AUDIT" audit --json --no-fetch --file apps/quicklook/rust/Cargo.lock > "$RUNNER_TEMP/audit-quicklook.json" || true
+          run_audit() {
+            local lockfile="$1"
+            local output="$2"
+            shift 2
+            set +e
+            "$AUDIT" audit --json "$@" --file "$lockfile" > "$output"
+            local code=$?
+            set -e
+            if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then
+              echo "::error::cargo-audit exited $code for $lockfile"
+              exit "$code"
+            fi
+            if [ ! -s "$output" ]; then
+              echo "::error::cargo-audit wrote no report for $lockfile (exit $code)"
+              exit 1
+            fi
+          }
+          run_audit Cargo.lock "$RUNNER_TEMP/audit-workspace.json"
+          run_audit apps/quicklook/rust/Cargo.lock "$RUNNER_TEMP/audit-quicklook.json" --no-fetch
 
       - name: Evaluate Cargo audit reports
-        env:
-          STRICT_CARGO: ${{ inputs.strict_cargo }}
         run: |
           set -euo pipefail
-          EXTRA_ARGS=()
-          if [ "${STRICT_CARGO:-false}" = "true" ]; then
-            EXTRA_ARGS+=(--strict)
-          fi
           node scripts/cargo-audit-report.mjs \
             --report "workspace=$RUNNER_TEMP/audit-workspace.json" \
             --report "quicklook=$RUNNER_TEMP/audit-quicklook.json" \
-            "${EXTRA_ARGS[@]}"
+            --allowlist .cargo/audit-allowlist.json

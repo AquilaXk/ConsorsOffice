@@ -320,34 +320,6 @@ test("rejects manifest signature targeting wrong version, wrong URL, or mismatch
   );
 });
 
-test("rejects manifest version regression, missing or extra platform key, or malformed signature", () => {
-  assert.throws(
-    () => validateManifestPayload(makeManifestText("0.2.2"), "0.2.3"),
-    /latest\.json version is '0\.2\.2', expected '0\.2\.3'/,
-  );
-
-  const missingPlatform = JSON.parse(makeManifestText("0.2.3"));
-  delete missingPlatform.platforms["darwin-aarch64-app"];
-  assert.throws(
-    () => validateManifestPayload(JSON.stringify(missingPlatform), "0.2.3"),
-    /platform keys mismatch \(missing keys: darwin-aarch64-app\)/,
-  );
-
-  const extraPlatform = JSON.parse(makeManifestText("0.2.3"));
-  extraPlatform.platforms["windows-x86_64-msi"] = { ...extraPlatform.platforms["windows-x86_64"] };
-  assert.throws(
-    () => validateManifestPayload(JSON.stringify(extraPlatform), "0.2.3"),
-    /platform keys mismatch \(unexpected keys: windows-x86_64-msi\)/,
-  );
-
-  const malformed = JSON.parse(makeManifestText("0.2.3"));
-  malformed.platforms["linux-x86_64-deb"].signature = "not base64!";
-  assert.throws(
-    () => validateManifestPayload(JSON.stringify(malformed), "0.2.3"),
-    /platform 'linux-x86_64-deb' has malformed base64 signature/,
-  );
-});
-
 test("rejects corrupted, missing, or duplicate SHA256SUMS entries", () => {
   const manifestText = makeManifestText("0.2.3");
   assert.throws(() => validateChecksumsPayload(""), /empty/);
@@ -993,6 +965,227 @@ test("verifyReleaseRecord compares signatures and spot checks only for what it i
   const base = { release: served.release, manifestText: served.manifest, sumsText: served.sums, expectedDraft: false, expectedVersion: "0.2.3", latestRelease: { tag_name: "v0.2.3" } };
   assert.equal(verifyReleaseRecord(base).signatureCount, 0);
   assert.throws(() => verifyReleaseRecord({ ...base, signatureTexts: new Map() }), /was not downloaded or is empty/);
+});
+
+test("rejects extra or duplicate release assets and a release tag mismatch", () => {
+  const manifestText = makeManifestText("0.2.3");
+  const sumsText = makeChecksumsText(manifestText);
+  const record = (release) =>
+    verifyReleaseRecord({
+      release,
+      manifestText,
+      sumsText,
+      latestRelease: { tag_name: "v0.2.3" },
+      expectedDraft: false,
+      expectedVersion: "0.2.3",
+    });
+
+  const extra = [...expectedReleaseAssetNames(), "ConsorsOffice-stale.exe"];
+  assert.throws(() => record(makeRelease({ overrideAssets: extra })), /unexpected: ConsorsOffice-stale\.exe/);
+
+  const duplicate = [...expectedReleaseAssetNames(), "ConsorsOffice-linux-x64.deb"];
+  assert.throws(() => record(makeRelease({ overrideAssets: duplicate })), /duplicate asset 'ConsorsOffice-linux-x64\.deb'/);
+
+  assert.throws(() => record(makeRelease({ tag: "v0.2.2" })), /release tag is 'v0\.2\.2', expected 'v0\.2\.3'/);
+});
+
+test("rejects malformed manifest payloads and missing, extra, or invalid platform entries", () => {
+  const valid = JSON.parse(makeManifestText("0.2.3"));
+  const clone = () => JSON.parse(JSON.stringify(valid));
+
+  assert.throws(() => validateManifestPayload("", "0.2.3"), /latest\.json is empty/);
+  assert.throws(() => validateManifestPayload("{not json", "0.2.3"), /latest\.json is invalid JSON/);
+  assert.throws(() => validateManifestPayload("[]", "0.2.3"), /latest\.json must be a JSON object/);
+
+  const wrongVersion = clone();
+  wrongVersion.version = "0.2.2";
+  assert.throws(() => validateManifestPayload(JSON.stringify(wrongVersion), "0.2.3"), /version is '0\.2\.2', expected '0\.2\.3'/);
+
+  const badDate = clone();
+  badDate.pub_date = "not-a-date";
+  assert.throws(() => validateManifestPayload(JSON.stringify(badDate), "0.2.3"), /invalid pub_date/);
+
+  const noPlatforms = clone();
+  delete noPlatforms.platforms;
+  assert.throws(() => validateManifestPayload(JSON.stringify(noPlatforms), "0.2.3"), /missing platforms map/);
+
+  const missingKey = clone();
+  delete missingKey.platforms["windows-x86_64"];
+  assert.throws(() => validateManifestPayload(JSON.stringify(missingKey), "0.2.3"), /missing keys: windows-x86_64/);
+
+  const extraKey = clone();
+  extraKey.platforms["windows-aarch64"] = { ...valid.platforms["windows-x86_64"] };
+  assert.throws(() => validateManifestPayload(JSON.stringify(extraKey), "0.2.3"), /unexpected keys: windows-aarch64/);
+
+  const nullEntry = clone();
+  nullEntry.platforms["windows-x86_64"] = null;
+  assert.throws(() => validateManifestPayload(JSON.stringify(nullEntry), "0.2.3"), /platform 'windows-x86_64' entry is invalid/);
+
+  const badSignature = clone();
+  badSignature.platforms["linux-x86_64-rpm"].signature = "not base64!";
+  assert.throws(() => validateManifestPayload(JSON.stringify(badSignature), "0.2.3"), /platform 'linux-x86_64-rpm' has malformed base64 signature/);
+});
+
+test("rejects extra, malformed, or unsafe SHA256SUMS entries", () => {
+  const manifestText = makeManifestText("0.2.3");
+  const base = makeChecksumsText(manifestText);
+  assert.throws(
+    () => validateChecksumsPayload(`${base}${"c".repeat(64)}  extra.exe\n`),
+    /unexpected: extra\.exe/,
+  );
+  assert.throws(
+    () => validateChecksumsPayload(`${base}${"c".repeat(64)}  ../escape.exe\n`),
+    /invalid asset filename '\.\.\/escape\.exe'/,
+  );
+  assert.throws(
+    () => validateChecksumsPayload(`${base}${"c".repeat(64)}  dir\\file.exe\n`),
+    /invalid asset filename/,
+  );
+  assert.throws(() => validateChecksumsPayload(`${base}malformed line\n`), /malformed checksum line/);
+});
+
+test("asset, signature, checksum, and manifest mismatches fail hard without retrying", async () => {
+  const base = makeServedRelease();
+  const sigName = signatureAssetNames()[0];
+  const packageNames = selectSpotCheckAssets(new Map(base.release.assets.map((a) => [a.name, a])));
+  const packageSize = base.release.assets.find((a) => a.name === packageNames[1]).size;
+  const cases = [
+    {
+      label: "missing asset",
+      served: {
+        ...base,
+        release: {
+          ...base.release,
+          assets: base.release.assets.filter((a) => a.name !== "ConsorsOffice-macos-arm64.dmg"),
+        },
+      },
+      pattern: /missing: ConsorsOffice-macos-arm64\.dmg/,
+    },
+    {
+      label: "signature mismatch",
+      served: withBody(base, sigName, `${makeSig("0.2.2")}\n`, { updateSums: true }),
+      pattern: /signature does not match .*\.sig of /,
+    },
+    {
+      label: "checksum mismatch",
+      served: withBody(base, packageNames[1], Buffer.alloc(packageSize, 9), { updateSums: false }),
+      pattern: new RegExp(`digest for ${packageNames[1].replace(/\./g, "\\.")}`),
+    },
+    {
+      label: "manifest mismatch",
+      served: withBody(
+        base,
+        MANIFEST_FILE,
+        base.manifest.replace('"version":"0.2.3"', '"version":"0.2.2"'),
+        { updateSums: true },
+      ),
+      pattern: /version is '0\.2\.2', expected '0\.2\.3'/,
+    },
+  ];
+
+  for (const { label, served, pattern } of cases) {
+    const { release } = served;
+    let releaseCalls = 0;
+    const assetUrls = [];
+    await assert.rejects(
+      () =>
+        verifyReleaseOnGitHub({
+          repo: "AquilaXk/ConsorsOffice",
+          tag: release.tag_name,
+          expectedDraft: false,
+          token: "tok",
+          summaryPath: "",
+          retryDelayMs: 0,
+          fetchImpl: async (url) => {
+            if (url.endsWith(`/releases/tags/${release.tag_name}`)) {
+              releaseCalls += 1;
+              return new Response(JSON.stringify(release), { status: 200 });
+            }
+            if (url.endsWith("/releases/latest")) {
+              return new Response(JSON.stringify(release), { status: 200 });
+            }
+            if (url.includes("/releases/assets/")) {
+              assetUrls.push(url);
+              const body = served.bodyOf(assetNameOf(release, url));
+              return new Response(body, { status: 200, headers: { "content-length": String(Buffer.byteLength(body)) } });
+            }
+            return new Response("unexpected", { status: 404 });
+          },
+        }),
+      pattern,
+      label,
+    );
+    assert.equal(releaseCalls, 1, `${label} must not retry the release lookup`);
+    assert.equal(new Set(assetUrls).size, assetUrls.length, `${label} must not retry asset downloads`);
+  }
+});
+
+test("repeated verification of the same release is read-only and succeeds with a second summary", async () => {
+  const served = makeServedRelease();
+  const { release } = served;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "post-release-repeat-"));
+  const summaryFile = path.join(tmpDir, "summary.md");
+  const methods = [];
+  try {
+    const fetchImpl = async (url, init = {}) => {
+      methods.push(init.method ?? "GET");
+      if (url.endsWith(`/releases/tags/${release.tag_name}`)) return new Response(JSON.stringify(release), { status: 200 });
+      if (url.endsWith("/releases/latest")) return new Response(JSON.stringify(release), { status: 200 });
+      if (url.includes("/releases/assets/")) {
+        const body = served.bodyOf(assetNameOf(release, url));
+        return new Response(body, { status: 200, headers: { "content-length": String(Buffer.byteLength(body)) } });
+      }
+      return new Response("unexpected", { status: 404 });
+    };
+    const options = {
+      repo: "AquilaXk/ConsorsOffice",
+      tag: release.tag_name,
+      expectedDraft: false,
+      token: "tok",
+      summaryPath: summaryFile,
+      retryDelayMs: 0,
+      fetchImpl,
+    };
+    const first = await verifyReleaseOnGitHub(options);
+    const second = await verifyReleaseOnGitHub(options);
+    assert.deepEqual(second.result, first.result);
+    assert.ok(methods.length > 0 && methods.every((method) => method === "GET"), "verification only issues GET requests");
+    const summary = fs.readFileSync(summaryFile, "utf8");
+    assert.equal((summary.match(/### Release Asset Verification \(v0\.2\.3, public\)/g) ?? []).length, 2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("release.yml runs post-release-check after the release write as an unskippable hard gate", () => {
+  const workflow = fs
+    .readFileSync(fileURLToPath(new URL("../.github/workflows/release.yml", import.meta.url)), "utf8")
+    .replaceAll("\r\n", "\n");
+  const start = workflow.indexOf("\n  publish-release:\n");
+  assert.ok(start >= 0, "publish-release job exists");
+  const next = workflow.slice(start + 1).search(/\n {2}[a-z][\w-]*:\n/);
+  const publish = next < 0 ? workflow.slice(start) : workflow.slice(start, start + 1 + next);
+
+  const writeAt = publish.indexOf("      - name: Create or update the GitHub Release\n");
+  const checkAt = publish.indexOf("      - name: Verify uploaded release assets, manifest and public pointer\n");
+  assert.ok(writeAt > 0 && checkAt > writeAt, "the check step comes after the release write step");
+  const writeStep = publish.slice(writeAt, checkAt);
+  const checkStep = publish.slice(checkAt);
+  assert.ok(writeStep.includes('gh_logged release create "$TAG"'), "the create path uploads before the check");
+  assert.ok(writeStep.includes('gh release upload "$TAG"'), "the draft update path uploads before the check");
+
+  assert.match(
+    checkStep,
+    /        env:\n {10}GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}\n {10}TAG: \$\{\{ needs\.prepare\.outputs\.tag \}\}\n {10}DRAFT: \$\{\{ needs\.prepare\.outputs\.draft \}\}\n/,
+  );
+  assert.match(
+    checkStep,
+    /        run: node scripts\/post-release-check\.mjs --repo "\$GITHUB_REPOSITORY" --tag "\$TAG" --draft "\$DRAFT"\n/,
+  );
+  assert.equal(checkStep.match(/^ {6}- name:/gm)?.length, 1, "post-release-check stays the last step of the publish job");
+  assert.doesNotMatch(checkStep, /\n {8}if:/, "a failed release write skips the check");
+  assert.doesNotMatch(checkStep, /continue-on-error|\|\|\s*true/, "verification failures fail the job");
+  assert.doesNotMatch(publish, /continue-on-error:\s*true/);
 });
 
 test("post-release-check CLI escapes %, CR, and LF in ::error:: output", () => {

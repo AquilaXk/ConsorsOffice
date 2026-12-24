@@ -12730,3 +12730,18 @@
 - **Alternatives rejected** 이미 동작하는 검증 스크립트를 다시 작성하거나 새 시험 파일 추가(`scripts/node-test-weights.json` 가중치와 기존 파일 중복), 검증 실패를 재시도로 덮기(하드 실패 계약 위반), 실패 문구만 맞추고 예외 종류·재시도 횟수는 확인하지 않기.
 - **Verified by** `node --test scripts/test-latest-guard.mjs scripts/test-post-release-check.mjs scripts/test-release-assets.mjs`(76 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 전체 SHA>`. 상세 표와 검증 시점 부하는 보고서에 적는다.
 - **Revisit when** `latest.json` 생성·검증 경로(플랫폼 표, 플랫폼 키, URL 접두사, 서명 신뢰 주석 버전 검사)가 바뀌거나, `latest-guard`의 비일시·일시 오류 구분 또는 `/releases/latest` 판정 규칙이 바뀔 때.
+
+## PD-791: 발행 후 공개 자산 점검 단계의 하드 실패·순서·재실행 계약 시험 보강
+
+- **Status** Verified (QA 요청 2026-12-24; 기준 `origin/main` `88f86678092173cac2481d99570de88d00b1a5a8`). 소스 변경 없음. 시험: `scripts/test-post-release-check.mjs`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-post-release-check-contract.md`. 상태: 워크플로 동작·시각 변경 없음(main push·PR·태그·workflow_dispatch 안 함). PD 번호는 통합 재번호로 PD-791을 부여했다.
+- **Context** `.github/workflows/release.yml`의 `publish-release` 잡은 릴리스 생성·갱신 뒤 `scripts/post-release-check.mjs`로 업로드 자산 집합, `latest.json`, `SHA256SUMS.txt`, 서명 파일, 표본 패키지 해시, 공개 최신 포인터를 읽기 전용으로 점검한다. 기존 시험은 누락 자산·서명 불일치·체크섬 불일치·매니페스트 불일치의 개별 거부와 공개 릴리스 재실행 거부를 이미 고정했지만, (1) 추가·중복 자산과 태그 불일치, (2) 매니페스트 구조·플랫폼 키·서명 형식 오류, (3) `SHA256SUMS.txt`의 추가·비정상 경로 항목, (4) 하드 실패 시 재시도·재다운로드 없음과 반복 실행의 읽기 전용성, (5) 점검 단계가 릴리스 쓰기 뒤 마지막에 붙고 실패를 우회하지 않는 워크플로 순서는 직접 고정되지 않았다.
+- **Decision (`PD-791`)**
+  1. **추가 제품 구현 없음**: 점검 스크립트와 워크플로는 요구 동작을 이미 구현한다. 공개 자산 누락, 서명·체크섬 불일치, 매니페스트 불일치는 `verifyReleaseMetadata`·`validateManifestPayload`·`validateChecksumsPayload`·`verifyManifestSignatures`·`verifySpotChecks`에서 예외로 멈추고 CLI는 종료 코드 1을 낸다. 중복 구현 없이 계약 시험만 보강한다.
+  2. **점검 계약 시험 5건 추가**: `scripts/test-post-release-check.mjs`에 추가·중복 자산 및 태그 불일치 거부, 매니페스트 JSON·버전·시각·플랫폼 키·서명 형식 거부, 체크섬 추가 항목·경로 조작 문자·형식 오류 거부, 자산 누락·서명·체크섬·매니페스트 불일치의 무재시도 하드 실패와 자산 URL 중복 다운로드 부재, 같은 릴리스 반복 점검의 GET 전용·두 번째 요약 추가 성공을 고정하는 시험을 더했다.
+  3. **발행 뒤 순서 계약 시험 1건 추가**: 같은 파일에서 `publish-release` 잡의 점검 단계가 "Create or update the GitHub Release" 뒤 마지막 단계인지, 생성·드래프트 갱신 두 쓰기 경로 다음에 오는지, `GH_TOKEN`·`TAG`·`DRAFT`가 prepare 출력과 맞는지, 단계 조건·`continue-on-error`·`|| true` 우회가 없는지 고정했다.
+  4. **전/후 수치**: `scripts/test-post-release-check.mjs` 시험은 27건에서 33건이 됐고 0 실패·0 건너뜀이다. 관련 시험 2파일 합계는 65건에서 71건이 됐다. `.github/workflows/release.yml`·`scripts/post-release-check.mjs`·`scripts/release-assets.mjs` 동작 변경은 0줄이다.
+- **Why** 기존 점검은 동작이 맞지만 계약 시험이 비어 있으면 자산 집합 비교가 추가 자산을 놓치거나, 점검이 릴리스 쓰기보다 앞으로 옮겨지거나, `|| true`로 실패가 묻히거나, 일시 오류가 아닌 서명·체크섬 불일치를 재시도로 덮는 회귀를 통과시킬 수 있다. 점검 자체가 릴리스를 쓰지 않는 읽기 전용이며 반복 실행해도 같은 결과를 내는지도 시험으로 고정했다.
+- **Trade-offs** 실제 호스팅 러너에서 공개 릴리스 생성·CDN 리다이렉트·실패 시 잡 중단을 실행하지는 않았고, 스크립트 단위 모의 응답과 워크플로 정적 계약으로만 확인했다. 워크플로 문구·단계 순서를 바꾸면 정적 정규식 시험도 함께 고쳐야 한다.
+- **Alternatives rejected** 기존 점검 스크립트를 다시 작성하거나 점검 항목을 추가(이미 구현된 검증의 중복), 거부 기준을 완화하거나 재시도를 늘려 일시 실패를 숨김(하드 실패 계약 위반), 실제 공개 릴리스에 변조 자산을 올려 실패 경로 재현(공개 자산 오염·복구 불가), 새 시험 파일 추가(`scripts/node-test-weights.json` 등록과 중복 파일 증가).
+- **Verified by** 아래 보고서의 검증 표 참고: `node --test scripts/test-post-release-check.mjs scripts/test-release-assets.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 SHA>`. 실제 호스팅 러너 실행과 공개 릴리스 다운로드는 이 워크트리에서 미확인이다.
+- **Revisit when** 발행 잡의 점검 단계 위치·조건이 바뀌거나, 공개 릴리스 점검 항목·체크섬·서명 검증 범위가 바뀌거나, 호스팅 러너에서 점검이 실패해 우회·재실행 규칙을 조정할 때.

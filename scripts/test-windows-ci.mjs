@@ -184,18 +184,106 @@ test("the Windows installer lifecycle stays off the push gate and refuses a miss
   assert.match(releaseListing, /command -v 7z/);
   assert.match(releaseListing, /7z failed to list the NSIS installer/);
 });
+const WINDOWS_SIGNING_STATUSES = ["NotSigned", "Valid"];
+const WINDOWS_CONFIG_SIGNING_KEYS = [
+  "certificateThumbprint",
+  "certificateFile",
+  "certificatePassword",
+  "digestAlgorithm",
+  "signCommand",
+  "timestampUrl",
+];
+const WINDOWS_WORKFLOW_SIGNING_RE =
+  /Set-AuthenticodeSignature|signtool(?:\.exe)?|osslsigncode|certificateThumbprint|signCommand|WINDOWS_(?:CODE_)?SIGN(?:ING)?|WINDOWS_CERTIFICATE/i;
+
+function expectedWindowsSigningStatus(script) {
+  const matches = [...script.matchAll(/^\$ExpectedStatus = "([^"]+)"$/gm)];
+  assert.equal(matches.length, 1, "scripts/verify-windows-signing.ps1 declares one expected signing status");
+  return matches[0][1];
+}
 
 test("the Authenticode gate has a one-line expectation and reports every checked file", () => {
   assert.match(signing, /^\$ErrorActionPreference = "Stop"$/m);
-  assert.match(signing, /^\$ExpectedStatus = "NotSigned"$/m);
+  const expectedStatus = expectedWindowsSigningStatus(signing);
+  assert.ok(WINDOWS_SIGNING_STATUSES.includes(expectedStatus), `unexpected expected signing status '${expectedStatus}'`);
   assert.match(signing, /Get-AuthenticodeSignature/);
   assert.match(signing, /Expected Authenticode status/);
   assert.match(signing, /Write-Host "Checking Authenticode signing state \(expected \$ExpectedStatus\) for \$\(\$Paths\.Count\) file\(s\)"/);
-  assert.match(signing, /Write-Host "Authenticode: \$path -> \$status, signer \$signer/);
-  assert.match(signing, /return \$true/);
-  assert.match(signing, /return \$false/);
+  assert.match(signing, /Write-Host "Authenticode: \$path -> \$status, signer \$signer, timestamp \$timeStamper \(expected \$ExpectedStatus\)"/);
+  assert.equal((signing.match(/return \$true/g) ?? []).length, 1, "the only success return is the final boolean");
+  assert.equal((signing.match(/return \$false/g) ?? []).length, 1, "the catch block is the only failure return");
   assert.doesNotMatch(signing, /\bexit\s+\d/);
   assert.doesNotMatch(signing, /Write-Output/, "the script returns only its boolean result");
+});
+
+test("the Authenticode gate fails closed on missing tools, empty paths and mismatched signature states", () => {
+  assert.match(signing, /^\s*\$null = Get-Command -Name Get-AuthenticodeSignature -ErrorAction Stop$/m, "the signing cmdlet must exist");
+  assert.match(signing, /if \(\$null -eq \$Paths -or \$Paths\.Count -eq 0\) \{\s*throw "Signing check: at least one file path is required"/);
+  assert.match(signing, /if \(\[string\]::IsNullOrWhiteSpace\(\$path\)\) \{\s*throw "Signing check: empty file path"/);
+  assert.match(signing, /if \(-not \(Test-Path -LiteralPath \$path -PathType Leaf\)\) \{\s*throw "Signing check: file not found: \$path"/);
+  assert.match(signing, /\$signature = Get-AuthenticodeSignature -LiteralPath \$path -ErrorAction Stop/);
+  assert.match(signing, /if \(\$null -eq \$signature\) \{\s*throw "Signing check: Get-AuthenticodeSignature returned no result for \$path"/);
+  assert.match(signing, /if \(\$status -ne \$ExpectedStatus\) \{\s*throw "Expected Authenticode status/);
+  assert.doesNotMatch(signing, /SilentlyContinue|ErrorAction\s+Ignore/i, "the gate must not swallow tool or signature errors");
+  const trueReturn = signing.indexOf("return $true");
+  for (const guard of [
+    "if ($null -eq $Paths -or $Paths.Count -eq 0)",
+    "$null = Get-Command -Name Get-AuthenticodeSignature -ErrorAction Stop",
+    "if ([string]::IsNullOrWhiteSpace($path))",
+    "if (-not (Test-Path -LiteralPath $path -PathType Leaf))",
+    "if ($null -eq $signature)",
+    "if ($status -ne $ExpectedStatus)",
+    'if ($ExpectedStatus -eq "Valid")',
+  ]) {
+    const guardIndex = signing.indexOf(guard);
+    assert.ok(guardIndex > 0, `guard exists: ${guard}`);
+    assert.ok(guardIndex < trueReturn, `guard runs before success: ${guard}`);
+  }
+  const catchBlock = signing.slice(signing.indexOf("} catch {"));
+  assert.match(catchBlock, /Write-Host "::error::Windows Authenticode signing check failed: \$\(\$_\.Exception\.Message\)"/);
+  assert.match(catchBlock, /return \$false/);
+  assert.doesNotMatch(catchBlock, /return \$true/);
+});
+
+test("the Authenticode gate requires Valid signatures with a signer and timestamp certificate", () => {
+  assert.match(
+    signing,
+    /if \(\$ExpectedStatus -eq "Valid"\) \{\s*if \(\$null -eq \$signature\.SignerCertificate\) \{\s*throw "Expected a valid Authenticode signature with a signer certificate for \$path"\s*\}\s*if \(\$null -eq \$signature\.TimeStamperCertificate\) \{\s*throw "Expected a timestamped Authenticode signature with a time stamper certificate for \$path"/,
+  );
+  assert.match(signing, /\$timeStamper = if \(\$null -eq \$signature\.TimeStamperCertificate\) \{ "\(none\)" \} else \{ \$signature\.TimeStamperCertificate\.Subject \}/);
+});
+
+test("the Authenticode gate rejects unsigned artifacts that still carry signature or timestamp metadata", () => {
+  assert.match(
+    signing,
+    /\} else \{\s*if \(\$null -ne \$signature\.SignerCertificate -or \$null -ne \$signature\.TimeStamperCertificate\) \{\s*throw "Expected an unsigned artifact for \$path but found signer or timestamp certificate metadata"/,
+  );
+});
+
+test("Windows signing configuration forces the gate to the Valid and timestamp contract", () => {
+  const config = JSON.parse(read("crates/consorsoffice-desktop/tauri.conf.json"));
+  const windowsConfig = config.bundle?.windows ?? {};
+  const indicators = WINDOWS_CONFIG_SIGNING_KEYS
+    .filter((key) => windowsConfig[key] !== undefined)
+    .map((key) => `tauri.conf.json bundle.windows.${key}`);
+  for (const [label, job] of [
+    ["ci verify-windows", jobNamed(ci, "verify-windows")],
+    ["release build-windows-release", jobNamed(release, "build-windows-release")],
+  ]) {
+    const match = job.match(WINDOWS_WORKFLOW_SIGNING_RE);
+    if (match) indicators.push(`${label}: ${match[0]}`);
+  }
+  const expectedStatus = expectedWindowsSigningStatus(signing);
+  if (indicators.length > 0) {
+    assert.equal(
+      expectedStatus,
+      "Valid",
+      `Windows signing is configured (${indicators.join(", ")}); switch $ExpectedStatus to Valid so the signer and timestamp are required`,
+    );
+  } else {
+    assert.equal(expectedStatus, "NotSigned", "Windows builds are unsigned today; the gate must assert NotSigned");
+  }
+  assert.match(signing, /if \(\$null -eq \$signature\.TimeStamperCertificate\)/, "Valid mode always requires a timestamp certificate");
 });
 
 test("the Windows signing and lifecycle steps report failures and use explicit returned status", () => {
@@ -210,8 +298,12 @@ test("the Windows signing and lifecycle steps report failures and use explicit r
     assert.match(signingStep, /Write-Host "NSIS installer count: \$\(\$installer\.Count\)"/, `${label} logs the installer count`);
     assert.match(signingStep, /Write-Host "Checking Authenticode status of: \$path \(exists: \$exists\)"/, `${label} logs every path`);
     assert.match(signingStep, /\$verified = & \.\/scripts\/verify-windows-signing\.ps1 -Paths \$paths/, `${label} captures the script result`);
-    assert.match(signingStep, /if \(-not \$verified\)[\s\S]*?Write-Host "::error::/);
+    assert.match(signingStep, /if \(-not \$verified\)[\s\S]*?Write-Host "::error::[\s\S]*?exit 1/, `${label} fails the step when the gate returns false`);
     assert.doesNotMatch(signingStep, /\$LASTEXITCODE/, `${label} does not trust stale LASTEXITCODE`);
+    assert.doesNotMatch(signingStep, /continue-on-error/i, `${label} signing gate is not allowed to fail softly`);
+    assert.doesNotMatch(signingStep, /\|\|\s*(?:true|exit|:)/i, `${label} signing gate does not mask failure with a fallback command`);
+    assert.doesNotMatch(signingStep, /^\s*if:/m, `${label} signing gate runs unconditionally`);
+    assert.doesNotMatch(job, /^\s*continue-on-error:/m, `${label} job contains no continue-on-error`);
 
     const smokeStep = stepContaining(job, "Smoke test the NSIS installer lifecycle");
     assert.match(smokeStep, /\$smokeOk = & \.\/scripts\/smoke-windows-installer\.ps1 -Installer \$installer\[0\]\.FullName -ConfigPath "crates\/consorsoffice-desktop\/tauri\.conf\.json"/);
@@ -224,6 +316,21 @@ test("the Windows signing and lifecycle steps report failures and use explicit r
   assert.doesNotMatch(lifecycle, /Write-Output/, "the lifecycle script returns only its boolean result");
 });
 
+test("the Authenticode gate runs after the release build and before staging or upload", () => {
+  for (const [label, job, laterMarker] of [
+    ["ci verify-windows", jobNamed(ci, "verify-windows"), "Upload NSIS installer for review"],
+    ["release build-windows-release", jobNamed(release, "build-windows-release"), "Stage the Windows installer and its signature"],
+  ]) {
+    const gateIndex = job.indexOf("Assert the expected Authenticode signing state");
+    const laterIndex = job.indexOf(laterMarker);
+    assert.ok(gateIndex > 0, `${label} has the signing gate`);
+    assert.ok(laterIndex > gateIndex, `${label} signs and verifies before ${laterMarker}`);
+  }
+  const releaseJob = jobNamed(release, "build-windows-release");
+  assert.ok(releaseJob.indexOf("Assert the expected Authenticode signing state") < releaseJob.indexOf("Upload Windows x64 release artifacts"));
+  assert.ok(jobNamed(ci, "verify-windows").indexOf("Assert the expected Authenticode signing state") < jobNamed(ci, "verify-windows").indexOf("Smoke test the NSIS installer lifecycle"));
+});
+
 test("the Windows signing step uses the artifact names from the desktop bundle configuration", () => {
   const config = JSON.parse(read("crates/consorsoffice-desktop/tauri.conf.json"));
   assert.equal(config.productName, "ConsorsOffice");
@@ -233,6 +340,7 @@ test("the Windows signing step uses the artifact names from the desktop bundle c
     assert.match(signingStep, /target\/release\/bundle\/nsis/);
     assert.match(signingStep, new RegExp(`\\$appExe = "target/release/${config.mainBinaryName}\\.exe"`));
     assert.match(signingStep, new RegExp(`-Filter "${config.productName}_\\*_x64-setup\\.exe"`));
+    assert.match(signingStep, /\$paths = @\(\$appExe, \$installer\[0\]\.FullName\)/);
   }
 });
 

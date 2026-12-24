@@ -269,6 +269,54 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
   );
 });
 
+test("CI gate tiers keep push lightweight, full nightly/release, and HWP dedicated jobs (PD-536, PD-771)", () => {
+  const triggerBlock = (text) => text.slice(text.indexOf("\non:") + 1, text.indexOf("\njobs:\n"));
+
+  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const ciTrigger = triggerBlock(ci);
+  assert.match(ciTrigger, /^\s{2}push:\n\s{4}branches:\n\s{6}- main\s*$/m, "ci.yml push gate runs on main pushes");
+  assert.match(ciTrigger, /^\s{2}pull_request:\s*$/m, "ci.yml runs on pull requests");
+  assert.match(ciTrigger, /^\s{2}workflow_dispatch:\s*$/m, "ci.yml supports manual dispatch");
+  assert.doesNotMatch(ciTrigger, /^\s{2}(?:schedule|workflow_call):/m, "ci.yml stays the fast push/PR tier without schedule or release calls");
+
+  const ciFull = readText(path.join(REPO, ".github/workflows/ci-full.yml"));
+  const ciFullTrigger = triggerBlock(ciFull);
+  assert.match(ciFullTrigger, /^\s{2}schedule:\n(?:\s+#.*\n)*\s{4}- cron:\s*"0 18 \* \* \*"\s*$/m, "ci-full.yml runs nightly");
+  assert.match(ciFullTrigger, /^\s{2}workflow_dispatch:\s*$/m, "ci-full.yml supports manual dispatch");
+  assert.match(ciFullTrigger, /^\s{2}workflow_call:\s*$/m, "ci-full.yml is called before releases");
+  assert.doesNotMatch(ciFullTrigger, /^\s{2}(?:push|pull_request):/m, "ci-full.yml stays off push/PR triggers");
+
+  const splitJobs = (text) =>
+    text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const jobOf = (text, name) => splitJobs(text).find((job) => job.startsWith(`  ${name}:`));
+  const artifacts = (job) => [...job.matchAll(/^\s+name:\s*(hwp-studio-bundle|rhwp-samples|consorsoffice-app-debug-linux)\s*$/gm)].map((m) => m[1]);
+  const uploads = (job) => [...job.matchAll(/actions\/upload-artifact@[\s\S]*?^\s+name:\s*(\S+)\s*$/gm)].map((m) => m[1]);
+  const downloads = (job) => [...job.matchAll(/actions\/download-artifact@[\s\S]*?^\s+name:\s*(\S+)\s*$/gm)].map((m) => m[1]);
+  const shared = ["hwp-studio-bundle", "rhwp-samples", "consorsoffice-app-debug-linux"];
+
+  // HWP-dedicated jobs in the push tier: one artifact producer and one full HWP WebKit job gated on HWP inputs.
+  const ciHwpBundle = jobOf(ci, "hwp-bundle");
+  assert.match(ciHwpBundle, /^\s{4}if:.*hwp_changed == 'true'.*$/m, "push hwp-bundle runs when HWP inputs change");
+  assert.deepEqual(uploads(ciHwpBundle), shared, "push hwp-bundle publishes the shared HWP artifacts once");
+  const ciHwpDom = jobOf(ci, "webkit-dom-hwp");
+  assert.match(ciHwpDom, /^\s{4}if:\s*needs\.changes\.outputs\.hwp_changed == 'true'\s*$/m, "push webkit-dom-hwp is gated on hwp_changed");
+  assert.match(ciHwpDom, /^\s{4}needs:\s*\[changes,\s*hwp-bundle\]\s*$/m, "push webkit-dom-hwp reuses hwp-bundle");
+  assert.match(ciHwpDom, /^\s+EO_ONLY:\s*hwp\s*$/m, "push webkit-dom-hwp runs the HWP-only WebKit suite");
+  assert.deepEqual(downloads(ciHwpDom), shared, "push webkit-dom-hwp downloads only prebuilt HWP artifacts");
+
+  // Full tier uses the same dedicated producer and feeds all WebKit browser jobs from it.
+  const fullHwpBundle = jobOf(ciFull, "hwp-bundle");
+  assert.doesNotMatch(fullHwpBundle, /^\s{4}needs:/m, "full hwp-bundle starts independently");
+  assert.deepEqual(uploads(fullHwpBundle), shared, "full hwp-bundle publishes the shared HWP artifacts once");
+  for (const name of ["webkit-dom", "webkit-dom-linux"]) {
+    const job = jobOf(ciFull, name);
+    assert.match(job, /^\s{4}needs:\s*\[hwp-bundle\]\s*$/m, `full ${name} waits for hwp-bundle`);
+    assert.ok(downloads(job).includes("hwp-studio-bundle"), `full ${name} reuses the prebuilt WASM bundle`);
+    assert.ok(downloads(job).includes("consorsoffice-app-debug-linux"), `full ${name} reuses the prebuilt engine binary`);
+    assert.doesNotMatch(job, /node scripts\/build-hwp-studio\.mjs/, `full ${name} never rebuilds WASM`);
+  }
+});
+
 test("all literal repo paths, working directories, --prefix dirs, and hashFiles lockfiles exist", () => {
   for (const rel of allCiYaml) {
     const text = readText(path.join(REPO, rel));

@@ -174,7 +174,29 @@ async function assertGalleryControls(page) {
     }));
     const menuTrigger = root.querySelector("#gallery-menu-trigger");
     const menu = root.querySelector("#gallery-menu");
-    return { combos, colors, steppers, menu: {
+    const tokenHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-height-sm"));
+    const rounded = (value) => Math.round(value * 10) / 10;
+    const comboHeights = [...root.querySelectorAll(".custom-select")].map((box) => ({
+      root: rounded(box.getBoundingClientRect().height),
+      trigger: rounded(box.querySelector(".custom-select-trigger").getBoundingClientRect().height),
+    }));
+    const unitBoxes = [...root.querySelectorAll(".eo-stepper")].map((box) => {
+      const frame = box.getBoundingClientRect();
+      const input = box.querySelector(':scope > input[type="number"]').getBoundingClientRect();
+      const unit = box.querySelector(":scope > .dialog-unit")?.getBoundingClientRect() ?? null;
+      const buttons = box.querySelector(":scope > .eo-stepper-buttons").getBoundingClientRect();
+      return {
+        height: rounded(frame.height),
+        unitInside: Boolean(unit) && unit.left >= frame.left - 0.5 && unit.right <= frame.right + 0.5 && unit.top >= frame.top - 0.5 && unit.bottom <= frame.bottom + 0.5,
+        unitAfterValue: Boolean(unit) && unit.left >= input.right - 1,
+        buttonsBeside: buttons.left >= frame.left + input.width + (unit ? unit.width : 0) - 1 && buttons.right <= frame.right + 0.5,
+      };
+    });
+    const outsideUnits = [...root.querySelectorAll(".dialog-unit")].filter((unit) => {
+      if (unit.parentElement?.classList.contains("eo-stepper")) return false;
+      return !unit.closest(".sb-size-group");
+    }).length;
+    return { combos, colors, steppers, comboHeights, unitBoxes, outsideUnits, tokenHeight, menu: {
       haspopup: menuTrigger.getAttribute("aria-haspopup"),
       expanded: menuTrigger.getAttribute("aria-expanded"),
       label: menuTrigger.getAttribute("aria-label") || "",
@@ -204,6 +226,20 @@ async function assertGalleryControls(page) {
     assert.ok(stepper.buttons.every((label) => label.length > 0));
   }
   assert.deepEqual(state.menu, { haspopup: "menu", expanded: "true", label: "보기 메뉴", role: "menu", items: 4 });
+  assert.equal(state.tokenHeight, 24, "gallery reads the shared control height token");
+  assert.equal(state.comboHeights.length, 3);
+  for (const combo of state.comboHeights) {
+    assert.equal(combo.root, state.tokenHeight, "every combo root uses the control height token");
+    assert.equal(combo.trigger, state.tokenHeight, "every combo trigger, including the open 보통 combo, uses the control height token");
+  }
+  assert.equal(state.outsideUnits, 0, "no unit label renders outside a control box");
+  assert.equal(state.unitBoxes.length, 2);
+  for (const box of state.unitBoxes) {
+    assert.equal(box.height, state.tokenHeight, "every stepper uses the control height token");
+    assert.equal(box.unitInside, true, "the unit sits inside its stepper box");
+    assert.equal(box.unitAfterValue, true, "the unit follows the value inside the box");
+    assert.equal(box.buttonsBeside, true, "the stepper buttons sit after the value and unit");
+  }
 }
 
 async function checkSnapshot(page, theme, captureDir) {

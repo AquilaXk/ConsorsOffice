@@ -211,10 +211,12 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
   const shell = rulesIn("crates/consorsoffice-app/ui/shell.css");
   const unitRules = shell.filter((rule) => rule.selector.includes("dialog-unit"));
   const selectorParts = unitRules.reduce((sum, rule) => sum + rule.selector.split(",").length, 0);
-  assert.equal(selectorParts, 10, "dialog-unit rules converged to common rules plus the two review pane overrides");
+  assert.equal(selectorParts, 11, "dialog-unit rules converged to common rules plus the two review pane overrides and the hidden guard");
   const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit)");
   assert.ok(common, "the shared unit-in-box stepper rule exists");
   assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "grid-template-columns"), "minmax(0, 1fr) auto var(--stepper-width)");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "var(--control-unit-width)");
+  assert.equal(declaration(shell, ".dialog-unit[hidden]", "display"), "none !important");
   assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons", "grid-area"), "1 / 3");
   assert.equal(declaration(shell, ".eo-stepper.eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input", "padding-inline"), "var(--space-2)");
   assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .dialog-unit", "grid-area"), "1 / 2");

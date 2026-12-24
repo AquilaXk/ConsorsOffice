@@ -49,9 +49,10 @@ test("style edit dialog has 속성/서식 sections, unit-inside steppers, previe
   assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-footer .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인"]);
   for (const id of ["doc-st-size", "doc-st-left", "doc-st-first", "doc-st-before", "doc-st-after", "doc-st-line"]) {
     const input = byId(h, id);
-    assert.equal(input.getAttribute("data-unit-inside"), "true", id);
     const stepper = input.closest(".eo-stepper");
-    assert.ok(stepper?.querySelector(".dialog-unit") && stepper.querySelector(".eo-stepper-buttons"), `${id} unit and stepper share the box`);
+    const unit = Array.from(stepper?.children ?? []).find((el) => el.classList.contains("dialog-unit"));
+    assert.ok(unit && stepper.querySelector(".eo-stepper-buttons"), `${id} unit and stepper share the box`);
+    assert.equal(Array.from(stepper.children).indexOf(unit), Array.from(stepper.children).indexOf(input) + 1, `${id} unit sits right after the value`);
   }
   byId(h, "doc-st-bold").checked = true;
   fire(byId(h, "doc-st-bold"));

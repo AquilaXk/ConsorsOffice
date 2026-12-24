@@ -42,7 +42,7 @@ export const CONTROL_GALLERY_HTML = `<div id="${CONTROL_GALLERY_ID}" class="tool
             <input id="gallery-stepper" class="dialog-input" type="number" min="1" max="200" step="0.5" value="11" aria-label="글자 크기" />
             <span class="dialog-unit">pt</span>
             <label class="dialog-label" for="gallery-stepper-unit">너비</label>
-            <input id="gallery-stepper-unit" class="dialog-input" type="number" min="0" max="500" step="1" value="120" aria-label="너비" data-unit-inside="true" />
+            <input id="gallery-stepper-unit" class="dialog-input" type="number" min="0" max="500" step="1" value="120" aria-label="너비" />
             <span class="dialog-unit">mm</span>
           </div>
         </div>
@@ -120,21 +120,14 @@ export function layoutControlGallery(target) {
     button.style.cssText = "height:32px;min-width:88px;padding:2px 12px;gap:2px;";
   }
   for (const frame of root.querySelectorAll(".eo-stepper")) {
-    frame.style.width = "104px";
-    if (!frame.querySelector(":scope > .dialog-unit")) continue;
-    frame.style.gridTemplateColumns = "minmax(0, 1fr) auto var(--stepper-width)";
-    frame.querySelector(":scope > .eo-stepper-buttons").style.gridArea = "1 / 3";
-    const unit = frame.querySelector(":scope > .dialog-unit");
-    unit.style.cssText = "grid-area:1 / 2;display:inline-flex;align-items:center;align-self:stretch;padding:0 var(--space-2);font-size:var(--font-size-xs);color:var(--ui-text-secondary);white-space:nowrap;pointer-events:none;";
+    frame.style.width = "var(--control-unit-width)";
   }
+  const comboSection = root.querySelector('[data-gallery-section="combo"]');
+  if (comboSection) comboSection.style.paddingBottom = "calc(var(--control-height-sm) * 4)";
   const menu = document.getElementById("gallery-menu");
   if (menu) menu.style.cssText = "position:static;width:220px;min-width:0;box-shadow:var(--shadow-light);";
   const openSelect = document.getElementById("gallery-combo-open");
   globalThis.__CONSORSOFFICE_CUSTOM_SELECT__?.openCustomSelect?.(openSelect);
-  const openRoot = openSelect?.parentElement;
-  const openMenu = openRoot?.querySelector?.(".custom-select-menu");
-  if (openRoot) openRoot.style.cssText = "display:inline-flex;flex-direction:column;align-items:stretch;height:auto;vertical-align:top;";
-  if (openMenu) openMenu.style.cssText = "position:static;min-width:0;width:100%;margin-top:2px;box-shadow:var(--shadow-light);";
   return root;
 }
 

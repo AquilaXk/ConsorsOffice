@@ -3,6 +3,8 @@
 // control classes and text-glyph arrows out. Rules that the tree already breaks are listed in design-guard-known.mjs and the
 // lists may only shrink.
 
+import { readTokenMap, resolveToken, tokenSizes } from "./design-tokens.mjs";
+
 const SIZE_PROPS = /^(height|min-height|font-size|line-height|gap|row-gap|column-gap|font|padding(-top|-right|-bottom|-left|-inline|-block)?(-start|-end)?)$/;
 const LITERAL_PX = /(?<![\w.-])(?:\d+\.?\d*|\.\d+)px\b/g;
 const SKIPPED_AT_RULES = /^@(?:-webkit-)?(?:keyframes|font-face|page)\b/;
@@ -340,6 +342,151 @@ export function triangleMaskViolations(css) {
 const CARET_SELECTOR = /(?:eo-chevron|eo-ribbon-caret|eo-ribbon-btn-caret|eo-home-inline-caret|eo-home-strip-btn|md-arrow|md-caret|eo-copilot-caret|eo-copilot-steps-caret|sheet-grid td\.filter-head::before|sheet-grid td\.totals-cell\.selected-cell::before)/;
 const OFFSET_PROPS = new Set(["right", "bottom", "left", "top", "margin-left", "margin-top", "margin-right", "margin-bottom", "inset", "inset-inline-start", "inset-inline-end"]);
 const NEGATIVE_OFFSET = /(^|\s)-(?:\d|\.\d)|calc\(\s*-/;
+
+const UNIT_TEXT = /^(?:mm|cm|pt|%|°|초|분|개|회|페이지)$/;
+const UNIT_CLASSES = new Set(["dialog-unit", "pages-insp-unit", "hwp-zoom-unit", "sb-size-unit"]);
+
+/**
+ * Unit suffixes rendered outside their input box in HTML source. The shared number stepper absorbs an adjacent
+ * `.dialog-unit` into `.eo-stepper` at runtime, so that pattern is allowed. A unit span with any other unit class
+ * outside its own box (the shared `.sb-size-group` or `.hwp-zoom-box`) is a violation, as is a `.dialog-unit` that
+ * is not next to a number field. `pages-insp-unit` must also carry the shared `dialog-unit` class.
+ */
+export function unitOutsideBoxViolations(html) {
+  const out = [];
+  const makeKey = (text, index) => `${text}@${html.slice(0, index).split("\n").length}`;
+  for (const match of html.matchAll(/<span\b([^>]*)>([^<]*)<\/span>/g)) {
+    const classes = (/\bclass="([^"]*)"/.exec(match[1])?.[1] ?? "").split(/\s+/).filter(Boolean);
+    if (!classes.some((name) => UNIT_CLASSES.has(name))) continue;
+    const text = match[2].trim();
+    if (!UNIT_TEXT.test(text)) continue;
+    const key = makeKey(text, match.index);
+    if (classes.includes("pages-insp-unit") && !classes.includes("dialog-unit")) {
+      out.push({ reason: "shared unit class missing", key });
+      continue;
+    }
+    if (classes.includes("hwp-zoom-unit")) {
+      const before = html.slice(0, match.index);
+      if (!/<div\b[^>]*\bclass="[^"]*\bhwp-zoom-box\b[^"]*"[^>]*>\s*<input\b[^>]*>\s*$/.test(before)) {
+        out.push({ reason: "outside hwp-zoom-box", key });
+      }
+      continue;
+    }
+    const before = html.slice(0, match.index).replace(/\s+$/, "");
+    if (classes.includes("sb-size-unit")) {
+      let group = -1;
+      for (const groupMatch of before.matchAll(/<([a-z][\w-]*)\b[^>]*\bclass="[^"]*\bsb-size-group\b[^"]*"[^>]*>/g)) group = groupMatch;
+      const closed = group >= 0 && before.slice(group.index + group[0].length).includes(`</${group[1]}>`);
+      if (group < 0 || closed) out.push({ reason: "outside sb-size-group", key });
+      continue;
+    }
+    const inputMatch = /<input\b[^>]*\btype="number"[^>]*>$/.exec(before);
+    if (!inputMatch) {
+      out.push({ reason: "not adjacent to a number input", key });
+      continue;
+    }
+    if (classes.includes("dialog-unit") && !classes.includes("pages-insp-unit")) {
+      // A unit span may still sit inside .sb-size-group only by mistake; keep the number-input adjacency rule.
+      continue;
+    }
+  }
+  for (const match of html.matchAll(/(<input\b[^>]*\btype="number"[^>]*>)\s*(<span\b[^>]*class="([^"]*)"[^>]*>([^<]*)<\/span>)/g)) {
+    const classes = (match[3] ?? "").split(/\s+/).filter(Boolean);
+    const text = (match[4] ?? "").trim();
+    if (!UNIT_TEXT.test(text)) continue;
+    if (classes.some((name) => UNIT_CLASSES.has(name)) && classes.includes("dialog-unit")) continue;
+    out.push({ reason: "unit span after number input is not the shared dialog-unit", key: makeKey(text, match.index) });
+  }
+  return out;
+}
+
+const CONTROL_HEIGHT_CLASSES = new Set([
+  "dialog-input", "dialog-select", "custom-select", "custom-select-trigger",
+  "sb-select", "sb-combo", "sb-ls-select", "sb-size-group", "sb-ls-group",
+  "sb-size-input", "sb-spacing-input", "eo-stepper", "eo-stepper-input",
+  "pages-insp-size", "pages-insp-num", "hwp-tc-input", "hwp-rc-count", "hwp-zoom-input",
+  "hwp-nn-input", "hwp-zoom-box", "hwp-zoom-field", "hwp-stepper",
+]);
+const NON_BOX_INPUT_TYPE = /\btype="(?:file|checkbox|radio|color|hidden|range)"/;
+
+function isControlHeightSelector(selector) {
+  return selector.split(",").some((part) => {
+    const compound = selectorTargetCompound(part);
+    if (!compound || compound.includes("::")) return false;
+    if (NON_BOX_INPUT_TYPE.test(compound)) return false;
+    const tag = /^([a-zA-Z][\w-]*)/.exec(compound)?.[1]?.toLowerCase();
+    if (tag === "select") return true;
+    return [...compound.matchAll(/\.([a-zA-Z_][\w-]*)/g)].some((m) => CONTROL_HEIGHT_CLASSES.has(m[1]));
+  });
+}
+
+/** Resolves a CSS value through token var() references, returning the remaining text or undefined. */
+function resolveValue(tokens, raw) {
+  const clean = raw.replace(/\s*!important\s*$/i, "").trim();
+  if (!clean.includes("var(")) return clean;
+  let unresolved = false;
+  const expanded = clean.replaceAll(/var\(\s*(--[a-z0-9-]+)\s*\)/g, (_, name) => {
+    const value = resolveToken(tokens, name);
+    if (value === undefined) unresolved = true;
+    return value ?? `var(${name})`;
+  });
+  return unresolved ? undefined : expanded;
+}
+
+/**
+ * Height declarations of combo, select, stepper and unit-box roots outside the control height tokens
+ * (sm/md/lg, 24/28/32px). A `100%` fill of such a box is allowed; `auto` and any other px value is a violation.
+ * `tokensCss` is the text of tokens.css.
+ */
+export function controlHeightViolations(css, tokensCss) {
+  const tokens = readTokenMap(tokensCss);
+  const allowed = new Set(tokenSizes("control-height-", tokensCss));
+  const out = [];
+  for (const { selector, declarations } of styleRules(css)) {
+    if (!isControlHeightSelector(selector)) continue;
+    for (const [name, raw] of declarations) {
+      if (name !== "height") continue;
+      const value = resolveValue(tokens, raw);
+      const pxMatch = /^(-?[\d.]+)px$/.exec(value ?? "");
+      if (pxMatch) {
+        if (!allowed.has(Number(pxMatch[1]))) out.push({ selector: selectorKey(selector), value: value.trim(), px: Number(pxMatch[1]) });
+        continue;
+      }
+      if (value === "100%" || value === "inherit" || value === "initial" || value === "unset") continue;
+      out.push({ selector: selectorKey(selector), value: raw.trim(), px: undefined });
+    }
+  }
+  return out;
+}
+
+const INLINE_CONTROL_TARGET = /^(?:frame|unit|menu|openRoot|openMenu|select|combo|trigger|stepper|input|box)s?\b/i;
+
+/** Inline style heights in gallery/component mockups that bypass the shared component height tokens. */
+export function inlineControlHeightViolations(js, tokensCss) {
+  const tokens = readTokenMap(tokensCss);
+  const allowed = new Set(tokenSizes("control-height-", tokensCss));
+  const out = [];
+  for (const match of js.matchAll(/([A-Za-z_$][\w$]*)\.style\.(cssText|height)\s*=\s*("|')([^"']*)\3/g)) {
+    const [, target, property, , style] = match;
+    if (!INLINE_CONTROL_TARGET.test(target)) continue;
+    const declarations = property === "height" ? [`height:${style}`] : style.split(";");
+    for (const declaration of declarations) {
+      const colon = declaration.indexOf(":");
+      if (colon < 0) continue;
+      if (declaration.slice(0, colon).trim().toLowerCase() !== "height") continue;
+      const raw = declaration.slice(colon + 1).trim();
+      const value = resolveValue(tokens, raw);
+      const pxMatch = /^(-?[\d.]+)px$/.exec(value ?? "");
+      if (pxMatch) {
+        if (!allowed.has(Number(pxMatch[1]))) out.push({ target, value: raw });
+        continue;
+      }
+      if (value === "100%" || value === "inherit" || value === "initial" || value === "unset") continue;
+      out.push({ target, value: raw });
+    }
+  }
+  return out;
+}
 
 /** Caret rules with a negative offset or a scale shrink (the standard keeps the caret inside its cell). */
 export function caretOffsetViolations(css) {

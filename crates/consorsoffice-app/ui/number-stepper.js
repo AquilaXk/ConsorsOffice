@@ -102,8 +102,7 @@
     if (ENHANCED.has(input) || input.closest?.(".eo-stepper") || input.dataset?.nativeNumber === "true") return;
     ENHANCED.add(input);
 
-    const unitInside = input.getAttribute?.("data-unit-inside") === "true" || input.dataset?.unitInside === "true";
-    const after = unitInside ? nextElement(input) : null;
+    const after = nextElement(input);
     const unit = after?.classList?.contains("dialog-unit") ? after : null;
     const frame = makeNode(document, "span", `eo-stepper ${input.className}`.trim());
     input.parentNode.insertBefore(frame, input);

@@ -287,7 +287,6 @@
       w.setAttribute("min", String(MIN_WIDTH_MM));
       w.setAttribute("max", String(MAX_WIDTH_MM));
       w.setAttribute("step", "0.5");
-      w.setAttribute("data-unit-inside", "true");
       w.setAttribute("aria-label", i + "열 너비");
       const wUnit = doc.createElement("span");
       wUnit.className = "dialog-unit";
@@ -305,7 +304,6 @@
       g.setAttribute("min", String(DIM_MIN_SPACING_MM));
       g.setAttribute("max", String(DIM_MAX_SPACING_MM));
       g.setAttribute("step", "0.1");
-      g.setAttribute("data-unit-inside", "true");
       g.setAttribute("aria-label", i + "열 간격");
       const gUnit = doc.createElement("span");
       gUnit.className = "dialog-unit";

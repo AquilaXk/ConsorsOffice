@@ -10,6 +10,21 @@ const open = () => createWorkspaceHarness({ search: "?module=DOC&win=w-number-st
 const byId = (h, id) => h.document.getElementById(id);
 const buttons = (input) => [...input.parentNode.querySelectorAll(".eo-stepper-button")];
 const [UP, DOWN] = [0, 1];
+const UNIT_TEXT = /^(?:mm|cm|pt|%|°|초|분|개|회|페이지)$/;
+
+function unitOutsideBoxes(doc) {
+  return [...doc.querySelectorAll("span")].filter((span) => {
+    const classes = span.classList;
+    if (!classes.contains("dialog-unit") && !classes.contains("pages-insp-unit") && !classes.contains("sb-size-unit") && !classes.contains("hwp-zoom-unit")) return false;
+    if (!UNIT_TEXT.test((span.textContent || "").trim())) return false;
+    if (span.closest?.(".hwp-zoom-box") || span.closest?.(".sb-size-group")) return false;
+    const frame = span.parentNode;
+    const children = Array.from(frame?.children ?? []);
+    const input = children[0];
+    const isNumberInput = input?.tagName === "INPUT" && input.getAttribute("type") === "number";
+    return !(frame?.classList?.contains("eo-stepper") && isNumberInput && children.indexOf(span) === 1);
+  });
+}
 
 function watch(input) {
   const seen = [];
@@ -113,6 +128,19 @@ test("the stepper exposes the same step as a function, and a field that is alrea
   api.enhanceNumberFields(h.document);
   assert.equal(size.parentNode, box, "a second pass adds no second box");
   assert.equal(box.querySelectorAll(".eo-stepper-button").length, 2);
+});
+
+test("every unit suffix stays inside its input box, and the check catches a unit left outside", async () => {
+  const h = await open();
+  h.host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateAll?.(h.document);
+  const inBox = [...h.document.querySelectorAll(".eo-stepper > .dialog-unit")];
+  assert.ok(inBox.length >= 100, `the app keeps its unit fields inside stepper boxes (${inBox.length})`);
+  assert.deepEqual(unitOutsideBoxes(h.document).map((el) => el.textContent.trim()), []);
+  const holder = h.document.createElement("div");
+  holder.innerHTML = '<input class="dialog-input" type="number" /><span class="dialog-unit">mm</span>';
+  h.document.body.appendChild(holder);
+  assert.equal(unitOutsideBoxes(h.document).length, 1, "a unit left outside is detected");
+  holder.remove();
 });
 
 test("a unit-inside stepper keeps the unit in its frame, labels buttons from the field label and refuses read-only input", async () => {

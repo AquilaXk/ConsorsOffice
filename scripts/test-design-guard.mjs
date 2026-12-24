@@ -4,9 +4,10 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import {
-  CENTER_BOX_EXCEPTIONS, SANCTIONED_CARETS, boxCenterViolations, caretOffsetViolations, dialogClasses, glyphArrows,
-  hasLiteralPx, kitClasses, kitRows, sanctionedCaretCounts, scriptSizeViolations, selectorKey, sizeViolations,
-  styleRules, triangleMaskViolations, unregisteredWidgets,
+  CENTER_BOX_EXCEPTIONS, SANCTIONED_CARETS, boxCenterViolations, caretOffsetViolations, controlHeightViolations,
+  dialogClasses, glyphArrows, hasLiteralPx, inlineControlHeightViolations, kitClasses, kitRows, sanctionedCaretCounts,
+  scriptSizeViolations, selectorKey, sizeViolations, styleRules, triangleMaskViolations, unitOutsideBoxViolations,
+  unregisteredWidgets,
 } from "./design-guard.mjs";
 import {
   KNOWN_CARET_OFFSETS, KNOWN_CENTERED_BOXES, KNOWN_GLYPH_ARROWS, KNOWN_SCRIPT_SIZE_VIOLATIONS, KNOWN_SIZE_VIOLATIONS,
@@ -57,6 +58,56 @@ test("CSS written inside scripts has no literal px sizes either", () => {
     const actual = scriptSizeViolations(ui(name)).map((v) => `${v.selector} {${v.properties.join(",")}}`);
     sameList(actual, KNOWN_SCRIPT_SIZE_VIOLATIONS[name] ?? [], name);
   }
+});
+
+test("unit suffixes are inside the input box; an outside unit or shared class missing is caught", () => {
+  const html = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/index.html", import.meta.url)));
+  const hwpHtml = readText(fileURLToPath(new URL("../apps/hwp-studio/index.html", import.meta.url)));
+  const good = '<div class="dialog-row"><input class="dialog-input" type="number" /><span class="dialog-unit">pt</span></div>'
+    + '<span class="sb-size-group"><input class="sb-size-input" type="text" /><span class="sb-size-unit">pt</span></span>'
+    + '<div class="pages-insp-row"><input class="pages-insp-num" type="number" /><span class="pages-insp-unit dialog-unit">cm</span></div>';
+  assert.deepEqual(unitOutsideBoxViolations(good), []);
+  assert.deepEqual(unitOutsideBoxViolations(html), [], "the app has no unit outside its input box");
+  assert.deepEqual(unitOutsideBoxViolations(hwpHtml), [], "HWP keeps its unit in the shared size box");
+  const badCases = [
+    '<input type="number" /><span class="sb-size-unit">pt</span>',
+    '<input type="number" /><span class="pages-insp-unit">mm</span>',
+    '<div class="sb-spacing-group"><input type="number" /><span class="sb-size-unit">pt</span></div>',
+    '<div class="dialog-row"><label>크기</label><span class="dialog-unit">pt</span></div>',
+    '<div class="dialog-row"><input type="number" /><span class="hwp-zoom-unit">%</span></div>',
+  ];
+  for (const bad of badCases) assert.ok(unitOutsideBoxViolations(bad).length > 0, `negative unit case: ${bad}`);
+});
+
+test("combo, select, stepper and unit boxes use only the control height tokens; a wrong height is caught", () => {
+  const good = `
+    .custom-select { height: var(--control-height-sm); }
+    .custom-select-trigger { height: 100%; }
+    .sb-size-input { height: 100%; }
+    .eo-stepper { height: var(--control-height-md); }
+    .dialog-input { height: 32px; }
+  `;
+  assert.deepEqual(controlHeightViolations(good, TOKENS), []);
+  const bad = controlHeightViolations(`
+    .custom-select { height: 22px; }
+    .eo-stepper { height: auto; }
+    #style-bar .custom-select { height: 27px; }
+    .dialog-input { height: 26px; }
+    .custom-select-trigger { height: 100%; }
+  `, TOKENS);
+  assert.deepEqual(bad.map((v) => [v.selector, v.value]), [
+    [".custom-select", "22px"],
+    [".eo-stepper", "auto"],
+    ["#style-bar .custom-select", "27px"],
+    [".dialog-input", "26px"],
+  ]);
+  for (const name of uiFiles(".css").filter((file) => file !== "tokens.css")) {
+    assert.deepEqual(controlHeightViolations(ui(name), TOKENS), [], `${name}: control height token deviation`);
+  }
+  const gallerySource = readText(fileURLToPath(new URL("./test-support/control-gallery.mjs", import.meta.url)));
+  assert.deepEqual(inlineControlHeightViolations(gallerySource, TOKENS), [], "gallery mockup uses the token height");
+  assert.deepEqual(inlineControlHeightViolations('openRoot.style.cssText = "display:flex;height:auto;";', TOKENS).length, 1);
+  assert.deepEqual(inlineControlHeightViolations('openRoot.style.height = "22px";', TOKENS).length, 1);
 });
 
 test("size rules are read per rule: px, zero, tokens, at-rules and keyframes", () => {

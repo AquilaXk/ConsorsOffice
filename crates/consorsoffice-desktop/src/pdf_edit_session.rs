@@ -5,7 +5,9 @@
 //! watermark. Rotating, merging and choosing a range change the plan only; the new PDF is written
 //! from the plan when it is saved (`pdf_edit_build.rs`), so nothing is lost by editing twice.
 
-use crate::pdf_edit_budget::{MAX_PAGES, MAX_SESSION_BYTES, MAX_SOURCES, MAX_SPLIT_FILES};
+use crate::pdf_edit_budget::{
+    Deadline, MAX_PAGES, MAX_SESSION_BYTES, MAX_SOURCES, MAX_SPLIT_FILES,
+};
 use crate::pdf_edit_engine::PdfEngine;
 use crate::pdf_edit_overlay::{parse_form, parse_form_fields, parse_markup, Overlay};
 use crate::pdf_edit_wire::{Built, PagePlan, WireFormField};
@@ -228,6 +230,25 @@ impl EditSession {
             None => &self.pages[..],
         };
         engine.build(&self.sources, pages, &self.overlay)
+    }
+
+    /// Writes one PDF for each of `ranges`, handing each build result to `on_built` as it arrives.
+    pub fn render_batch(
+        &self,
+        ranges: &[Range<usize>],
+        engine: &dyn PdfEngine,
+        deadline: &Deadline,
+        on_built: &mut dyn FnMut(Built) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut jobs = Vec::with_capacity(ranges.len());
+        for range in ranges {
+            let pages = self
+                .pages
+                .get(range.clone())
+                .ok_or("없는 페이지 범위입니다.")?;
+            jobs.push(pages.to_vec());
+        }
+        engine.build_batch(&self.sources, &jobs, &self.overlay, deadline, on_built)
     }
 }
 

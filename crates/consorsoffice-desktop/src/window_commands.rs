@@ -987,8 +987,9 @@ pub async fn open_file_in_new_window(
 }
 
 /// The bytes and display name queued for this window, once; `null` when nothing is pending.
+/// The queue handoff and the Base64 encoding of the document run off the command thread.
 #[tauri::command]
-pub fn take_pending_open(
+pub async fn take_pending_open(
     _caller: ShellCaller,
     app: AppHandle,
     window: WebviewWindow,
@@ -996,9 +997,17 @@ pub fn take_pending_open(
     if !is_window_label(window.label()) {
         return None;
     }
-    let state = app.state::<AppWindows>();
-    let taken = locked(&state.pending).take(window.label());
-    taken.map(|open| PendingOpenView::from_pending(&open))
+    let label = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppWindows>();
+        let taken = locked(&state.pending).take(&label);
+        taken.map(|open| PendingOpenView::from_pending(&open))
+    })
+    .await
+    .unwrap_or_else(|err| {
+        eprintln!("open: pending open task failed: {err}");
+        None
+    })
 }
 
 /// The page could not show the file this window was opened for (too large for its kind, damaged,
@@ -1070,11 +1079,19 @@ fn hand_over_shutdown_block(app: &AppHandle, label: &str) {
 }
 
 #[tauri::command]
-pub fn list_recent_documents(
+pub async fn list_recent_documents(
     _caller: ShellCaller,
     app: AppHandle,
 ) -> Vec<crate::recent::RecentView> {
-    locked(&app.state::<AppWindows>().recents).views()
+    tauri::async_runtime::spawn_blocking(move || {
+        let recent = locked(&app.state::<AppWindows>().recents).clone();
+        recent.views()
+    })
+    .await
+    .unwrap_or_else(|err| {
+        eprintln!("recent: list task failed: {err}");
+        Vec::new()
+    })
 }
 
 #[tauri::command]

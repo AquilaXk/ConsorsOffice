@@ -30,6 +30,10 @@ pub const REQ_RENDER: u8 = 4;
 /// is the font length (`u32` LE), page index (`u32` LE, 0-based), longest side limit (`u32` LE),
 /// the font bytes, and the PDF.
 pub const REQ_RENDER_PAGE: u8 = 14;
+/// Several builds of the same sources in one worker process (a split): the payload is a
+/// [`BatchHead`], followed by the [`SOURCE`] frames. Each result comes as a [`BATCH_ITEM`] frame
+/// and the worker ends with [`RES_OK`] (empty) or [`RES_ERR`].
+pub const REQ_BUILD_BATCH: u8 = 15;
 
 /// The largest font file the shell hands the worker (bytes).
 pub const MAX_RENDER_FONT_BYTES: usize = 16 * 1_048_576;
@@ -72,6 +76,8 @@ pub const RES_OK: u8 = 10;
 pub const RES_ERR: u8 = 11;
 pub const NEED_OVERLAY: u8 = 12;
 pub const WARNING: u8 = 13;
+/// One finished build of a [`REQ_BUILD_BATCH`] request, preceded by its [`WARNING`] frames.
+pub const BATCH_ITEM: u8 = 16;
 
 /// Most warnings a build reports; a worker that sends more is not trusted.
 pub const MAX_WARNINGS: usize = 16;
@@ -221,10 +227,13 @@ pub fn from_worker_cap(tag: u8) -> usize {
         NEED_OVERLAY => 13,
         WARNING => MAX_WARNING_BYTES,
         RES_ERR => 4096,
-        RES_OK => MAX_FRAME_BYTES,
+        RES_OK | BATCH_ITEM => MAX_FRAME_BYTES,
         _ => 0,
     }
 }
+
+/// Largest [`BatchHead`] payload: 200 files of 5,000 pages of 12 bytes plus the overlay texts.
+pub const MAX_BATCH_HEAD_BYTES: usize = 16 * 1024 * 1024;
 
 /// Largest payload of each tag the worker accepts from the shell.
 pub fn from_shell_cap(tag: u8) -> usize {
@@ -232,6 +241,7 @@ pub fn from_shell_cap(tag: u8) -> usize {
         REQ_INSPECT | REQ_RENDER | REQ_RENDER_PAGE | SOURCE => MAX_FRAME_BYTES,
         // 5,000 pages of 10 bytes, two 100-character texts and the counts.
         REQ_BUILD => 128 * 1024,
+        REQ_BUILD_BATCH => MAX_BATCH_HEAD_BYTES,
         OVERLAY_REPLY => 16 * 1_048_576,
         OVERLAY_FAIL => 4096,
         _ => 0,
@@ -304,6 +314,90 @@ fn put_markup(out: &mut Vec<u8>, markup: &Option<WireMarkup>) {
     }
 }
 
+struct OverlayHead {
+    watermark: Option<String>,
+    stamp: Option<String>,
+    markup: Option<WireMarkup>,
+    form: WireForm,
+    fields: Vec<WireFormField>,
+}
+
+fn put_overlay_head(
+    out: &mut Vec<u8>,
+    watermark: &Option<String>,
+    stamp: &Option<String>,
+    markup: &Option<WireMarkup>,
+    form: &WireForm,
+    fields: &[WireFormField],
+) {
+    put_text(out, watermark);
+    put_text(out, stamp);
+    put_markup(out, markup);
+    put_text(out, &form.applicant);
+    put_text(out, &form.department);
+    out.extend_from_slice(
+        &u32::try_from(fields.len())
+            .unwrap_or(u32::MAX)
+            .to_le_bytes(),
+    );
+    for field in fields {
+        put_text(out, &Some(field.name.clone()));
+        put_text(out, &Some(field.value.clone()));
+    }
+}
+
+fn read_overlay_head(at: &mut Cursor<'_>) -> Option<OverlayHead> {
+    let watermark = at.text()?;
+    let stamp = at.text()?;
+    let markup = at.markup()?;
+    let form = WireForm {
+        applicant: at.text()?,
+        department: at.text()?,
+    };
+    let field_count = at.u32()? as usize;
+    if field_count > MAX_HEAD_FORM_FIELDS {
+        return None;
+    }
+    let mut fields = Vec::with_capacity(field_count);
+    for _ in 0..field_count {
+        let name = at.text()??;
+        let value = at.text()??;
+        fields.push(WireFormField { name, value });
+    }
+    Some(OverlayHead {
+        watermark,
+        stamp,
+        markup,
+        form,
+        fields,
+    })
+}
+
+fn encode_pages(out: &mut Vec<u8>, pages: &[PagePlan]) {
+    for page in pages {
+        out.extend_from_slice(&u32::try_from(page.source).unwrap_or(u32::MAX).to_le_bytes());
+        out.extend_from_slice(&u32::try_from(page.index).unwrap_or(u32::MAX).to_le_bytes());
+        out.extend_from_slice(&page.turn.to_le_bytes());
+    }
+}
+
+fn decode_pages(at: &mut Cursor<'_>, count: usize, sources: usize) -> Option<Vec<PagePlan>> {
+    let mut pages = Vec::with_capacity(count);
+    for _ in 0..count {
+        let (source, index) = (at.u32()? as usize, at.u32()? as usize);
+        let turn = u16::from_le_bytes(at.take(2)?.try_into().ok()?);
+        if source >= sources || turn % 90 != 0 || turn >= 360 {
+            return None;
+        }
+        pages.push(PagePlan {
+            source,
+            index,
+            turn,
+        });
+    }
+    Some(pages)
+}
+
 impl BuildHead {
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(24 + self.pages.len() * 10);
@@ -317,25 +411,15 @@ impl BuildHead {
                 .unwrap_or(u32::MAX)
                 .to_le_bytes(),
         );
-        put_text(&mut out, &self.watermark);
-        put_text(&mut out, &self.stamp);
-        put_markup(&mut out, &self.markup);
-        put_text(&mut out, &self.form.applicant);
-        put_text(&mut out, &self.form.department);
-        out.extend_from_slice(
-            &u32::try_from(self.fields.len())
-                .unwrap_or(u32::MAX)
-                .to_le_bytes(),
+        put_overlay_head(
+            &mut out,
+            &self.watermark,
+            &self.stamp,
+            &self.markup,
+            &self.form,
+            &self.fields,
         );
-        for field in &self.fields {
-            put_text(&mut out, &Some(field.name.clone()));
-            put_text(&mut out, &Some(field.value.clone()));
-        }
-        for page in &self.pages {
-            out.extend_from_slice(&u32::try_from(page.source).unwrap_or(u32::MAX).to_le_bytes());
-            out.extend_from_slice(&u32::try_from(page.index).unwrap_or(u32::MAX).to_le_bytes());
-            out.extend_from_slice(&page.turn.to_le_bytes());
-        }
+        encode_pages(&mut out, &self.pages);
         out
     }
 
@@ -348,44 +432,98 @@ impl BuildHead {
         if sources > max_sources || count > max_pages {
             return None;
         }
-        let watermark = at.text()?;
-        let stamp = at.text()?;
-        let markup = at.markup()?;
-        let form = WireForm {
-            applicant: at.text()?,
-            department: at.text()?,
-        };
-        let field_count = at.u32()? as usize;
-        if field_count > MAX_HEAD_FORM_FIELDS {
-            return None;
-        }
-        let mut fields = Vec::with_capacity(field_count);
-        for _ in 0..field_count {
-            let name = at.text()??;
-            let value = at.text()??;
-            fields.push(WireFormField { name, value });
-        }
-        let mut pages = Vec::with_capacity(count);
-        for _ in 0..count {
-            let (source, index) = (at.u32()? as usize, at.u32()? as usize);
-            let turn = u16::from_le_bytes(at.take(2)?.try_into().ok()?);
-            if source >= sources || turn % 90 != 0 || turn >= 360 {
-                return None;
-            }
-            pages.push(PagePlan {
-                source,
-                index,
-                turn,
-            });
-        }
+        let overlay = read_overlay_head(&mut at)?;
+        let pages = decode_pages(&mut at, count, sources)?;
         (at.at == bytes.len()).then_some(Self {
             sources,
             pages,
-            watermark,
-            stamp,
-            markup,
-            form,
-            fields,
+            watermark: overlay.watermark,
+            stamp: overlay.stamp,
+            markup: overlay.markup,
+            form: overlay.form,
+            fields: overlay.fields,
+        })
+    }
+}
+
+/// The plan of a batch build: several page lists of the same sources and overlay, built one after
+/// another in one worker process.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BatchHead {
+    pub sources: usize,
+    pub jobs: Vec<Vec<PagePlan>>,
+    /// Time the whole batch may take (milliseconds); the worker caps it at the split deadline.
+    pub timeout_ms: u32,
+    pub watermark: Option<String>,
+    pub stamp: Option<String>,
+    pub markup: Option<WireMarkup>,
+    pub form: WireForm,
+    pub fields: Vec<WireFormField>,
+}
+
+impl BatchHead {
+    pub fn encode(&self) -> Vec<u8> {
+        let total_pages: usize = self.jobs.iter().map(Vec::len).sum();
+        let mut out = Vec::with_capacity(40 + self.jobs.len() * 4 + total_pages * 10);
+        out.extend_from_slice(
+            &u32::try_from(self.sources)
+                .unwrap_or(u32::MAX)
+                .to_le_bytes(),
+        );
+        out.extend_from_slice(
+            &u32::try_from(self.jobs.len())
+                .unwrap_or(u32::MAX)
+                .to_le_bytes(),
+        );
+        out.extend_from_slice(&self.timeout_ms.to_le_bytes());
+        put_overlay_head(
+            &mut out,
+            &self.watermark,
+            &self.stamp,
+            &self.markup,
+            &self.form,
+            &self.fields,
+        );
+        for job in &self.jobs {
+            out.extend_from_slice(&u32::try_from(job.len()).unwrap_or(u32::MAX).to_le_bytes());
+            encode_pages(&mut out, job);
+        }
+        out
+    }
+
+    /// Reads a batch head; the source, job and per-job page counts are checked before anything is
+    /// allocated for them. `None` when the bytes are not a batch head.
+    pub fn decode(
+        bytes: &[u8],
+        max_sources: usize,
+        max_jobs: usize,
+        max_pages: usize,
+    ) -> Option<Self> {
+        let mut at = Cursor { bytes, at: 0 };
+        let sources = at.u32()? as usize;
+        let job_count = at.u32()? as usize;
+        let timeout_ms = at.u32()?;
+        if sources > max_sources || job_count > max_jobs {
+            return None;
+        }
+        let overlay = read_overlay_head(&mut at)?;
+        let mut jobs = Vec::with_capacity(job_count);
+        for _ in 0..job_count {
+            let count = at.u32()? as usize;
+            if count > max_pages {
+                return None;
+            }
+            jobs.push(decode_pages(&mut at, count, sources)?);
+        }
+        (at.at == bytes.len()).then_some(Self {
+            sources,
+            jobs,
+            timeout_ms,
+            watermark: overlay.watermark,
+            stamp: overlay.stamp,
+            markup: overlay.markup,
+            form: overlay.form,
+            fields: overlay.fields,
         })
     }
 }
@@ -540,6 +678,10 @@ mod tests {
         assert!(read_frame(&mut &frame(RES_ERR, 4096)[..], from_worker_cap).is_ok());
         assert!(read_frame(&mut &frame(RES_ERR, 4097)[..], from_worker_cap).is_err());
         assert!(read_frame(&mut &frame(RES_OK, 1 << 20)[..], from_worker_cap).is_ok());
+        assert!(read_frame(&mut &frame(BATCH_ITEM, 1 << 20)[..], from_worker_cap).is_ok());
+        let mut over = vec![BATCH_ITEM];
+        over.extend_from_slice(&u32::try_from(MAX_FRAME_BYTES + 1).unwrap().to_le_bytes());
+        assert!(read_frame(&mut &over[..], from_worker_cap).is_err());
         assert!(read_frame(&mut &frame(OVERLAY_REPLY, 1)[..], from_worker_cap).is_err());
         assert!(read_frame(&mut &frame(99, 0)[..], from_worker_cap).is_err());
         // The answer to a render request is a card picture: far less than an edit's result.
@@ -557,6 +699,16 @@ mod tests {
         // The same for what the worker takes from the shell.
         assert!(read_frame(&mut &frame(REQ_BUILD, 128 * 1024)[..], from_shell_cap).is_ok());
         assert!(read_frame(&mut &frame(REQ_BUILD, 128 * 1024 + 1)[..], from_shell_cap).is_err());
+        assert!(read_frame(
+            &mut &frame(REQ_BUILD_BATCH, MAX_BATCH_HEAD_BYTES)[..],
+            from_shell_cap
+        )
+        .is_ok());
+        assert!(read_frame(
+            &mut &frame(REQ_BUILD_BATCH, MAX_BATCH_HEAD_BYTES + 1)[..],
+            from_shell_cap
+        )
+        .is_err());
         assert!(read_frame(&mut &frame(RES_OK, 1)[..], from_shell_cap).is_err());
     }
 
@@ -613,6 +765,48 @@ mod tests {
         assert_eq!(BuildHead::decode(&bad_turn, 64, 5000), None);
         assert_eq!(BuildHead::decode(&[], 64, 5000), None);
         assert_eq!(BuildHead::decode(&[0xff; 64], 64, 5000), None);
+    }
+
+    #[test]
+    fn a_batch_head_round_trips_and_checks_its_limits() {
+        let page = |index| PagePlan {
+            source: 0,
+            index,
+            turn: 0,
+        };
+        let head = BatchHead {
+            sources: 1,
+            jobs: vec![vec![page(0)], vec![page(1), page(2)]],
+            timeout_ms: 60_000,
+            watermark: Some("대외비".into()),
+            stamp: Some("승인".into()),
+            markup: Some(WireMarkup {
+                text: "제1조".into(),
+                underline: false,
+                color: [1, 2, 3],
+            }),
+            form: WireForm {
+                applicant: Some("홍길동".into()),
+                department: None,
+            },
+            fields: vec![WireFormField {
+                name: "A".into(),
+                value: "B".into(),
+            }],
+        };
+        let bytes = head.encode();
+        assert_eq!(BatchHead::decode(&bytes, 64, 200, 5000), Some(head.clone()));
+        assert_eq!(BatchHead::decode(&bytes, 0, 200, 5000), None, "sources");
+        assert_eq!(BatchHead::decode(&bytes, 64, 1, 5000), None, "jobs");
+        assert_eq!(BatchHead::decode(&bytes, 64, 200, 1), None, "pages");
+        assert_eq!(
+            BatchHead::decode(&bytes[..bytes.len() - 1], 64, 200, 5000),
+            None
+        );
+        let mut extra = bytes.clone();
+        extra.push(0);
+        assert_eq!(BatchHead::decode(&extra, 64, 200, 5000), None);
+        assert_eq!(BatchHead::decode(&[], 64, 200, 5000), None);
     }
 
     #[test]

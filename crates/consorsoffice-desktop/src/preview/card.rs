@@ -23,7 +23,7 @@ const FONT: &str = "sans-serif";
 /// Most characters of one paragraph, cell or line that are looked at.
 const MAX_TEXT_CHARS: usize = 400;
 /// Most blocks of a document that are laid out (the page holds about 20 lines).
-const MAX_BLOCKS: usize = 64;
+pub(crate) const MAX_BLOCKS: usize = 64;
 
 /// Width of a character in em: the wide scripts (Hangul, kana, CJK, full-width forms) a full em,
 /// narrow Latin letters and punctuation less.

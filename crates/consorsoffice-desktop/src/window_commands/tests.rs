@@ -261,6 +261,16 @@ fn window_command_signatures_never_carry_a_path() {
     assert_eq!(checked, 12, "every window command is covered");
 }
 
+#[test]
+fn pending_open_and_recent_list_offload_the_encoding_and_metadata_work() {
+    let source = include_str!("../window_commands.rs");
+    for name in ["take_pending_open", "list_recent_documents"] {
+        let block = &source[source.find(&format!("pub async fn {name}")).unwrap()..];
+        let body = &block[..block.find("\n}\n").unwrap()];
+        assert!(body.contains("spawn_blocking(move ||"), "{name}: {body}");
+    }
+}
+
 fn scratch_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "consorsoffice-desktop-launch-{tag}-{}",

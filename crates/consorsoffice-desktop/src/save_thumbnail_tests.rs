@@ -56,6 +56,27 @@ fn pixel(png: &[u8], x: u32, y: u32) -> [u8; 4] {
 }
 
 #[test]
+fn a_document_thumbnail_keeps_only_the_first_page_of_blocks() {
+    let mut document = rich();
+    document.blocks = (0..200)
+        .map(|n| {
+            RichBlock::Paragraph(Box::new(RichParagraph {
+                runs: vec![RichRun::plain(format!("문단 {n}"))],
+                ..RichParagraph::default()
+            }))
+        })
+        .collect();
+    slice_first_page(&mut document);
+    assert_eq!(document.blocks.len(), 64);
+    assert_eq!(document.blocks.len(), card::MAX_BLOCKS);
+    let bytes =
+        UniversalFormatConverter::encode_rich(&document, DocumentFormat::Docx, None).unwrap();
+    let out = with_drawn_first_page("long.docx", &bytes, &fonts()).unwrap();
+    let found = extract_thumbnail(&mut Cursor::new(&out)).unwrap();
+    check_thumbnail_png(&found.bytes).unwrap();
+}
+
+#[test]
 fn a_page_is_drawn_with_its_longer_side_at_the_limit() {
     let png = render_png(A4_SVG, &fonts()).unwrap();
     check_thumbnail_png(&png).unwrap();

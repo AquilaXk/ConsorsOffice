@@ -25,8 +25,6 @@ use usvg::fontdb::Database;
 /// shows the formula text: the formulas read other cells, so the whole workbook is loaded into the
 /// formula engine, which is not worth it for a card.
 const MAX_FORMULA_WORKBOOK_CELLS: usize = 200_000;
-/// Most blocks taken from a document: a page holds far fewer.
-const MAX_BLOCKS: usize = 64;
 /// Most bullets taken from a slide.
 const MAX_BULLETS: usize = 12;
 
@@ -65,7 +63,7 @@ pub(crate) fn content_from(decoded: DecodedDocument) -> Content {
             document
                 .blocks
                 .iter()
-                .take(MAX_BLOCKS)
+                .take(card::MAX_BLOCKS)
                 .filter_map(block)
                 .collect(),
         ),

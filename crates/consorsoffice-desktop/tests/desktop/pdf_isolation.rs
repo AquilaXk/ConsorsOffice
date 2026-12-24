@@ -16,7 +16,7 @@ use crate::pdf_edit_budget;
 use crate::pdf_edit_budget::{Jobs, MSG_BUSY, MSG_MEMORY, MSG_TIMEOUT, MSG_WORKER_DIED};
 use crate::pdf_edit_fixtures::{hand_written_with_xref, hidden_object_stream_bomb, sample_pdf};
 use crate::pdf_edit_supervisor::Supervisor;
-use crate::pdf_edit_wire::{BuildHead, OverlayKind, PagePlan, WireForm};
+use crate::pdf_edit_wire::{BatchHead, BuildHead, OverlayKind, PagePlan, WireForm};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -130,6 +130,89 @@ fn what_the_result_does_not_keep_comes_back_as_warnings_before_the_answer() {
         )
         .expect("built");
     assert!(clean.warnings.is_empty());
+}
+
+#[test]
+fn a_split_batch_builds_each_range_in_one_worker() {
+    let supervisor = normal();
+    let source = Arc::new(sample_pdf(1, 4, &[]));
+    let page = |index| PagePlan {
+        source: 0,
+        index,
+        turn: 0,
+    };
+    let head = BatchHead {
+        sources: 1,
+        jobs: vec![vec![page(0)], vec![page(1)], vec![page(2), page(3)]],
+        timeout_ms: 60_000,
+        watermark: Some("대외비".to_string()),
+        stamp: None,
+        markup: None,
+        form: WireForm::default(),
+        fields: Vec::new(),
+    };
+    let stand_in = sample_pdf(9, 1, &[]);
+    let mut asked = 0usize;
+    let mut overlay = |_: f32, _: f32, _: OverlayKind| {
+        asked += 1;
+        Ok(stand_in.clone())
+    };
+    let mut outputs = Vec::new();
+    supervisor
+        .build_batch(
+            &[Arc::clone(&source)],
+            &head,
+            &mut overlay,
+            Duration::from_secs(60),
+            &mut |built| {
+                outputs.push(built.bytes);
+                Ok(())
+            },
+        )
+        .expect("batch built");
+    assert_eq!(outputs.len(), 3);
+    assert_eq!(asked, 3, "every item asks for its own watermark overlay");
+    assert_eq!(pages_of(&outputs[0]), 1);
+    assert_eq!(pages_of(&outputs[1]), 1);
+    assert_eq!(pages_of(&outputs[2]), 2);
+
+    // A failing range ends the batch with its sentence; what was already built was delivered.
+    let mut bad = head;
+    bad.jobs = vec![vec![page(0)], vec![page(99)]];
+    bad.watermark = None;
+    let mut delivered = 0usize;
+    let err = supervisor
+        .build_batch(
+            &[Arc::clone(&source)],
+            &bad,
+            &mut no_overlay,
+            Duration::from_secs(60),
+            &mut |_| {
+                delivered += 1;
+                Ok(())
+            },
+        )
+        .unwrap_err();
+    assert_eq!(delivered, 1);
+    assert!(err.contains("쪽"), "{err}");
+
+    // A callback that refuses an item stops the worker and gives its place back.
+    bad.jobs = vec![vec![page(0)], vec![page(1)]];
+    let err = supervisor
+        .build_batch(
+            &[Arc::clone(&source)],
+            &bad,
+            &mut no_overlay,
+            Duration::from_secs(60),
+            &mut |_| Err("저장하지 못했습니다.".to_string()),
+        )
+        .unwrap_err();
+    assert_eq!(err, "저장하지 못했습니다.");
+    assert_eq!(
+        supervisor.inspect(&Arc::new(sample_pdf(1, 1, &[]))),
+        Ok(1),
+        "the worker place is back"
+    );
 }
 
 #[test]

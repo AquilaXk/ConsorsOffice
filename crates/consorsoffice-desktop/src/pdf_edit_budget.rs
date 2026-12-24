@@ -149,6 +149,11 @@ impl Deadline {
             Ok(())
         }
     }
+
+    /// Time left before the deadline; zero once it has passed.
+    pub fn remaining(&self) -> Duration {
+        self.0.saturating_duration_since(Instant::now())
+    }
 }
 
 /// The places for workers: [`MAX_ACTIVE_JOBS`] at a time in the process ([`JOBS`]); tests make

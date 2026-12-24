@@ -644,12 +644,15 @@ fn write_split(
     let mut total = 0usize;
     let mut warnings = Warnings::default();
     let outcome = (|| {
-        for (name, range) in names.iter().zip(ranges) {
+        deadline.check()?;
+        let mut index = 0usize;
+        let mut on_built = |built: Built| -> Result<(), String> {
             deadline.check()?;
-            let built = session.render(Some(range.clone()), engine)?;
-            let bytes = built.bytes;
-            built
-                .warnings
+            let Built {
+                bytes,
+                warnings: item_warnings,
+            } = built;
+            item_warnings
                 .into_iter()
                 .for_each(|warning| warnings.push(warning));
             total = total.saturating_add(bytes.len());
@@ -659,6 +662,10 @@ fn write_split(
                     MAX_SPLIT_TOTAL_BYTES / 1_048_576
                 ));
             }
+            let name = names
+                .get(index)
+                .ok_or_else(|| "분할 결과가 요청한 파일 수보다 많습니다.".to_string())?;
+            index += 1;
             let request = SaveRequest::from_bytes(name, bytes)?;
             let target = folder.join(name);
             let mut file = claim_new_file(&target).map_err(|err| match err.kind() {
@@ -668,6 +675,12 @@ fn write_split(
             written.push(target.clone());
             write_claimed_file(&mut file, request.bytes())
                 .map_err(|err| SaveError::from_io(&target, &err).to_string())?;
+            Ok(())
+        };
+        session.render_batch(ranges, engine, deadline, &mut on_built)?;
+        drop(on_built);
+        if index != names.len() {
+            return Err("분할 결과가 요청한 파일 수보다 적습니다.".to_string());
         }
         #[cfg(unix)]
         if let Some(first) = written.first() {

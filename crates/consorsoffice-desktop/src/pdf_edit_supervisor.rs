@@ -17,9 +17,10 @@ use crate::pdf_edit_budget::{
 use crate::pdf_edit_os::{child_resident_bytes, confine};
 use crate::pdf_edit_wire::{
     decode_overlay_need, from_worker_cap, from_worker_render_cap, from_worker_render_page_cap,
-    read_frame, write_frame, BuildHead, Built, OverlayMaker, EXIT_DEADLINE, EXIT_MEMORY,
-    MAX_WARNINGS, NEED_OVERLAY, OVERLAY_FAIL, OVERLAY_REPLY, REQ_BUILD, REQ_INSPECT, REQ_RENDER,
-    REQ_RENDER_PAGE, RES_ERR, RES_OK, SOURCE, WARNING, WORKER_ARG,
+    read_frame, write_frame, BatchHead, BuildHead, Built, OverlayMaker, BATCH_ITEM, EXIT_DEADLINE,
+    EXIT_MEMORY, MAX_WARNINGS, NEED_OVERLAY, OVERLAY_FAIL, OVERLAY_REPLY, REQ_BUILD,
+    REQ_BUILD_BATCH, REQ_INSPECT, REQ_RENDER, REQ_RENDER_PAGE, RES_ERR, RES_OK, SOURCE, WARNING,
+    WORKER_ARG,
 };
 use std::io::{self, BufReader, BufWriter, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -139,6 +140,33 @@ impl Supervisor {
         Ok(Built { bytes, warnings })
     }
 
+    /// Builds each page list of `head` in one worker process, handing every finished PDF to
+    /// `on_item` as it arrives; `total_deadline` limits the whole batch and each item has the
+    /// worker deadline of its own.
+    pub fn build_batch(
+        &self,
+        sources: &[Arc<Vec<u8>>],
+        head: &BatchHead,
+        make_overlay: &mut OverlayMaker<'_>,
+        total_deadline: Duration,
+        on_item: &mut dyn FnMut(Built) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let encoded = head.encode();
+        self.run_inner(
+            &|out| {
+                write_frame(out, REQ_BUILD_BATCH, &[&encoded])?;
+                sources
+                    .iter()
+                    .try_for_each(|source| write_frame(out, SOURCE, &[source.as_slice()]))
+            },
+            from_worker_cap,
+            make_overlay,
+            Some(total_deadline),
+            on_item,
+        )
+        .map(|_| ())
+    }
+
     /// The answer of the worker and the warnings it gave before it.
     fn run(
         &self,
@@ -146,6 +174,20 @@ impl Supervisor {
         cap: fn(u8) -> usize,
         make_overlay: &mut OverlayMaker<'_>,
     ) -> Result<(Vec<u8>, Vec<String>), String> {
+        self.run_inner(request, cap, make_overlay, None, &mut |_| Ok(()))
+    }
+
+    /// Runs one worker request, streaming a batch's items to `on_item` when `total_deadline` is
+    /// given (a single request has no overall limit, only the worker deadline).
+    fn run_inner(
+        &self,
+        request: &(dyn Fn(&mut dyn Write) -> io::Result<()> + Sync),
+        cap: fn(u8) -> usize,
+        make_overlay: &mut OverlayMaker<'_>,
+        total_deadline: Option<Duration>,
+        on_item: &mut dyn FnMut(Built) -> Result<(), String>,
+    ) -> Result<(Vec<u8>, Vec<String>), String> {
+        let batch = total_deadline.is_some();
         let _place = self.jobs.claim().ok_or_else(|| MSG_BUSY.to_string())?;
         let mut command = Command::new(&self.exe);
         command
@@ -184,8 +226,12 @@ impl Supervisor {
                 let mut out = BufReader::new(stdout);
                 loop {
                     let frame = read_frame(&mut out, cap);
-                    let last =
-                        !matches!(&frame, Ok((tag, _)) if matches!(*tag, NEED_OVERLAY | WARNING));
+                    let last = !matches!(
+                        &frame,
+                        Ok((tag, _))
+                            if matches!(*tag, NEED_OVERLAY | WARNING)
+                                || (batch && *tag == BATCH_ITEM)
+                    );
                     if frames.send(frame).is_err() || last {
                         break;
                     }
@@ -204,8 +250,27 @@ impl Supervisor {
             });
             let mut asked = 0usize;
             let mut warnings: Vec<String> = Vec::new();
+            let mut item_started = started;
             let outcome = loop {
                 match frames_in.recv_timeout(MEMORY_POLL) {
+                    Ok(Ok((RES_OK, payload))) if batch => {
+                        if !payload.is_empty() {
+                            break Err(MSG_WORKER_DIED.to_string());
+                        }
+                        break Ok((payload, warnings));
+                    }
+                    Ok(Ok((BATCH_ITEM, payload))) if batch => {
+                        let built = Built {
+                            bytes: payload,
+                            warnings: std::mem::take(&mut warnings),
+                        };
+                        // Each item is a build of its own: its overlay requests get a fresh budget.
+                        asked = 0;
+                        item_started = Instant::now();
+                        if let Err(message) = on_item(built) {
+                            break Err(message);
+                        }
+                    }
                     Ok(Ok((RES_OK, payload))) => break Ok((payload, warnings)),
                     Ok(Ok((WARNING, payload))) => {
                         if warnings.len() >= MAX_WARNINGS {
@@ -240,7 +305,9 @@ impl Supervisor {
                     }
                     Err(RecvTimeoutError::Timeout) => {}
                 }
-                if started.elapsed() > self.deadline {
+                if item_started.elapsed() > self.deadline
+                    || total_deadline.is_some_and(|total| started.elapsed() > total)
+                {
                     break Err(MSG_TIMEOUT.to_string());
                 }
                 if child_resident_bytes(&child).is_some_and(|rss| rss > self.memory) {

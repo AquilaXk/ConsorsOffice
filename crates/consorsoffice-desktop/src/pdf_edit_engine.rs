@@ -6,9 +6,10 @@
 //! watermark forms are made here, in the shell, from SVG with the bundled and system fonts
 //! (`pdf_export.rs`); their text is the user's own and the worker only receives the finished PDF.
 
+use crate::pdf_edit_budget::Deadline;
 use crate::pdf_edit_overlay::Overlay;
 use crate::pdf_edit_supervisor::Supervisor;
-use crate::pdf_edit_wire::{BuildHead, Built, OverlayKind, PagePlan};
+use crate::pdf_edit_wire::{BatchHead, BuildHead, Built, OverlayKind, PagePlan};
 use crate::pdf_export::{shared_font_db, PdfAssembler};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -26,6 +27,24 @@ pub trait PdfEngine {
         pages: &[PagePlan],
         overlay: &Overlay,
     ) -> Result<Built, String>;
+
+    /// Builds one PDF for each page list of `jobs`, handing each to `on_item` as it is built
+    /// (a split does many builds of the same sources). In-process engines build one by one.
+    fn build_batch(
+        &self,
+        sources: &[Arc<Vec<u8>>],
+        jobs: &[Vec<PagePlan>],
+        overlay: &Overlay,
+        deadline: &Deadline,
+        on_item: &mut dyn FnMut(Built) -> Result<(), String>,
+    ) -> Result<(), String> {
+        for pages in jobs {
+            deadline.check()?;
+            let built = self.build(sources, pages, overlay)?;
+            on_item(built)?;
+        }
+        Ok(())
+    }
 }
 
 /// The one-page PDF of an overlay or widget appearance of `width` x `height` points.
@@ -89,6 +108,34 @@ impl PdfEngine for ChildEngine {
             .build(sources, &head, &mut |width, height, kind| {
                 overlay_pdf(&self.font_dirs, overlay, width, height, kind)
             })
+    }
+
+    fn build_batch(
+        &self,
+        sources: &[Arc<Vec<u8>>],
+        jobs: &[Vec<PagePlan>],
+        overlay: &Overlay,
+        deadline: &Deadline,
+        on_item: &mut dyn FnMut(Built) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let total = deadline.remaining();
+        let head = BatchHead {
+            sources: sources.len(),
+            jobs: jobs.to_vec(),
+            timeout_ms: u32::try_from(total.as_millis()).unwrap_or(u32::MAX),
+            watermark: overlay.watermark.clone(),
+            stamp: overlay.stamp.clone(),
+            markup: overlay.markup.clone(),
+            form: overlay.form.clone(),
+            fields: overlay.fields.clone(),
+        };
+        self.supervisor.build_batch(
+            sources,
+            &head,
+            &mut |width, height, kind| overlay_pdf(&self.font_dirs, overlay, width, height, kind),
+            total,
+            on_item,
+        )
     }
 }
 

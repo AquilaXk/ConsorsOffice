@@ -13,8 +13,8 @@ use crate::preview::{card, card_source, extract_thumbnail, zip as preview_zip};
 use crate::raster_budget::RasterBudget;
 use crate::save_verify::verify_document_bytes;
 use consorsoffice_formats::{
-    embed_thumbnail, DecodedContent, DocumentFormat, UniversalFormatConverter, XmlSanitizer,
-    MAX_EMBED_DOCUMENT_BYTES, MAX_THUMBNAIL_SIDE_PX,
+    embed_thumbnail, DecodedContent, DocumentFormat, RichDocument, UniversalFormatConverter,
+    XmlSanitizer, MAX_EMBED_DOCUMENT_BYTES, MAX_THUMBNAIL_SIDE_PX,
 };
 use rhwp::DocumentCore;
 use std::io::Cursor;
@@ -131,6 +131,12 @@ pub fn render_hwpx_first_page_png(hwpx: &[u8], fonts: &Arc<Database>) -> Result<
     render_png(&svg, fonts)
 }
 
+/// Keeps only the blocks a first page can show (`card::MAX_BLOCKS`): `rhwp` lays out the whole
+/// document it is given, so a long document is cut before it is converted for the first page.
+fn slice_first_page(rich: &mut RichDocument) {
+    rich.blocks.truncate(card::MAX_BLOCKS);
+}
+
 fn draw_document_png(
     format: DocumentFormat,
     extension: &str,
@@ -149,9 +155,10 @@ fn draw_document_png(
     {
         return Err("패키지 압축 풀림 크기가 미리보기 한도를 넘습니다.".to_string());
     }
-    let decoded = UniversalFormatConverter::decode_rich(document, Some(extension))
+    let mut decoded = UniversalFormatConverter::decode_rich(document, Some(extension))
         .map_err(|err| format!("문서를 읽지 못했습니다: {err}"))?;
-    if let DecodedContent::Document(ref rich) = decoded.content {
+    if let DecodedContent::Document(rich) = &mut decoded.content {
+        slice_first_page(rich);
         if let Ok(hwpx) = UniversalFormatConverter::encode_rich(rich, DocumentFormat::Hwpx, None) {
             if let Ok(png) = render_hwpx_first_page_png(&hwpx, fonts) {
                 return Ok(png);

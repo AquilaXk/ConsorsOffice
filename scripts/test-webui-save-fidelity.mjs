@@ -186,6 +186,15 @@ test("save payload helpers sanitize file names and mirror server table formulas"
   assert.equal(values[2][1], "1");
   assert.equal(values[3][0], null);
   assert.equal(values[3][1], "5");
+
+  // The operand budget mirrors the file engine: later formulas past 4,000,000 reads stay as text.
+  const budgeted = Array.from({ length: 2830 }, () => ["=COUNT(ABOVE)"]);
+  budgeted[0][0] = "7";
+  const budgetValues = helpers.evaluateDocTableFormulas(budgeted);
+  assert.equal(budgetValues[1][0], "1");
+  assert.equal(budgetValues[2827][0], "2827");
+  assert.equal(budgetValues[2828][0], null);
+  assert.equal(budgetValues[2829][0], null);
 });
 
 async function loadHelpers() {

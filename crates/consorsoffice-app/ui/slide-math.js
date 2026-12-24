@@ -62,16 +62,41 @@
   }
 
   function hydrate(res, slides) {
-    const wanted = (res?.slides || []).some((s) => (s?.elements || []).some((e) => typeof e?.math?.imageRef === "string"));
-    if (!wanted) return slides;
-    const ext = host.__CONSORSOFFICE_SLIDE_EXT__, codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
-    const pictures = ext.registerPictures(res.images, codec.parseImageHeader, MAX_PICTURE_BYTES);
-    (res.slides || []).forEach((raw, i) => {
+    const rawSlides = Array.isArray(res?.slides) ? res.slides : [];
+    const wantedRefs = new Set();
+    for (const raw of rawSlides) {
       for (const rawEl of raw?.elements || []) {
-        const pic = typeof rawEl?.math?.imageRef === "string" ? pictures.get(rawEl.math.imageRef) : null;
-        const el = pic ? (slides[i]?.elements || []).find((x) => x.id === String(rawEl.id).trim().slice(0, 64)) : null;
-        if (el?.math) el.math.imageId = pic.imageId;
+        const ref = rawEl?.math?.imageRef;
+        if (typeof ref === "string") wantedRefs.add(ref);
       }
+    }
+    const ext = host.__CONSORSOFFICE_SLIDE_EXT__, codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+    const pictures = wantedRefs.size > 0
+      ? ext.registerPictures(
+          (Array.isArray(res?.images) ? res.images : []).filter((e) => wantedRefs.has(e?.id)),
+          codec.parseImageHeader,
+          MAX_PICTURE_BYTES,
+        )
+      : new Map();
+    rawSlides.forEach((raw, i) => {
+      const opened = Array.isArray(slides?.[i]?.elements) ? slides[i].elements : [];
+      const queues = new Map();
+      for (const el of opened) {
+        const id = String(el?.id ?? "");
+        if (!queues.has(id)) queues.set(id, []);
+        queues.get(id).push(el);
+      }
+      const rawEls = Array.isArray(raw?.elements) ? raw.elements : [];
+      rawEls.forEach((rawEl, j) => {
+        const fallbackId = "el-" + (j + 1);
+        const id = String(rawEl?.id || fallbackId).trim().slice(0, 64) || fallbackId;
+        const el = queues.get(id)?.shift();
+        if (!el?.math) return;
+        delete el.math.imageId;
+        const ref = rawEl?.math?.imageRef;
+        const pic = typeof ref === "string" ? pictures.get(ref) : null;
+        if (pic) el.math.imageId = pic.imageId;
+      });
     });
     return slides;
   }

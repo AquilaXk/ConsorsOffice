@@ -7,6 +7,8 @@
   const TABLE_DIRS = new Set(["ABOVE", "BELOW", "LEFT", "RIGHT"]);
   const TWIPS_PER_PX = 15; // 1 px = 3/4 pt = 15 twips
   const MAX_TABLE_COLUMNS = 1024; // the readers' padded-column cap (PD-117)
+  // Cells one table's formulas may read in total, the same operand budget as the file engine (PD-262).
+  const MAX_TABLE_FORMULA_OPERANDS = 4_000_000;
   const TABLE_NUM_RE = /^[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
   const TABLE_FORMULA_RE = /^=\s*([A-Za-z]+)\s*\(\s*([A-Za-z]+)\s*\)\s*$/;
   const CELL_TAG_RE = /^(TD|TH)$/i;
@@ -37,15 +39,21 @@
   }
 
   // Mirrors consorsoffice_formats::evaluate_table_formulas: row-major, so a later formula sees the
-  // computed value of an earlier one. Returns a same-shaped grid of computed values (null = none).
+  // computed value of an earlier one; formulas past the operand budget stay as text. Returns a
+  // same-shaped grid of computed values (null = none).
   function evaluateDocTableFormulas(textRows) {
     const { aggregateNumbers } = host.__CONSORSOFFICE_SHEET_UTILS__;
     const rows = textRows.map((r) => r.slice());
     const values = textRows.map((r) => r.map(() => null));
+    let budget = MAX_TABLE_FORMULA_OPERANDS;
     rows.forEach((row, r) => {
       row.forEach((cell, c) => {
         const f = parseTableFormula(cell);
         if (!f) return;
+        const operandCount =
+          f.dir === "ABOVE" ? r : f.dir === "BELOW" ? rows.length - r - 1 : f.dir === "LEFT" ? c : row.length - c - 1;
+        if (operandCount > budget) return;
+        budget -= operandCount;
         let operands = [];
         if (f.dir === "ABOVE") operands = rows.slice(0, r).map((rr) => rr[c]);
         else if (f.dir === "BELOW") operands = rows.slice(r + 1).map((rr) => rr[c]);
@@ -341,5 +349,6 @@
     evaluateDocTableFormulas,
     buildTableBlock,
     cleanAltText,
+    MAX_TABLE_FORMULA_OPERANDS,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -445,6 +445,32 @@ test("글자 바꾸기 changes the characters in place: footnote, equation, hype
   doc.free();
 });
 
+test("an equation keeps its script, size and colour through HWP and HWPX save and reopen", async () => {
+  const engine = await loadEngine();
+  const doc = blank(engine, "앞뒤");
+  const inserted = JSON.parse(doc.insertEquation(0, 0, 1, "x over y", 1000, 7));
+  assert.equal(inserted.ok, true);
+  const controls = JSON.parse(doc.getControls()).filter((c) => c.ctrlId === "eqed");
+  assert.equal(controls.length, 1);
+  const propsOf = (d, controlIndex) => JSON.parse(d.getEquationProperties(0, 0, controlIndex, -1, -1));
+  const before = propsOf(doc, inserted.controlIdx);
+  assert.equal(before.script, "x over y");
+  assert.equal(before.fontSize, 1000);
+  assert.equal(before.color, 7);
+  for (const [name, bytes] of formats(doc)) {
+    const reopened = new engine.HwpDocument(bytes);
+    const eqControls = JSON.parse(reopened.getControls()).filter((c) => c.ctrlId === "eqed");
+    assert.equal(eqControls.length, 1, name);
+    const after = propsOf(reopened, eqControls[0].controlIndex);
+    assert.equal(after.script, before.script, name);
+    assert.equal(after.fontSize, before.fontSize, name);
+    assert.equal(after.color, before.color, name);
+    assert.equal(reopened.getTextRange(0, 0, 0, 20), "앞뒤", name);
+    reopened.free();
+  }
+  doc.free();
+});
+
 test("글자 바꾸기 in a table cell and a text box: the cell's field, tab and character shapes stay, in the HWP and HWPX save too", async () => {
   const engine = await loadEngine();
   const cell = tableDocument(engine, ["가", ""], 2);

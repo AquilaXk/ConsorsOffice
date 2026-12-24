@@ -153,6 +153,20 @@ test("hostile formulas are refused: too long, too deep, too many parts, and an i
   assert.ok(api.parse("SUM(A1:A3,{1,2;3,4},Table1[Col],Sheet2!B2)+'My Sheet'!A1%").root, "ranges, arrays, tables and prefixed cells read");
 });
 
+test("수식 계산 reads every engine error literal and shows an error result as an error", async () => {
+  const h = await open();
+  const api = S(h);
+  for (const code of ["#CONNECT!", "#BLOCKED!", "#SPILL!", "#CALC!", "#CYCLE!"]) {
+    assert.ok(api.parse("IFERROR(1," + code + ")").root, code);
+    assert.equal(api.literalOf(code), code);
+  }
+  const ev = fakeEvaluation(h, "IFERROR(1,#BLOCKED!)", {}, { answer: () => "#BLOCKED!" });
+  ev.start();
+  const { lines } = await run(ev);
+  assert.equal(lines.at(-1), "#BLOCKED![]");
+  assert.equal(api.parse("#BLOCKED!").root.k, "lit");
+});
+
 test("an evaluation stops at the step limit and when the engine cannot answer", async () => {
   const h = await open();
   const api = S(h);

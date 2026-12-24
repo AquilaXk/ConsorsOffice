@@ -17,7 +17,7 @@
 
   const MARK_OPEN = "\u0001";
   const MARK_CLOSE = "\u0002";
-  const ERROR_RE = /^#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!|GETTING_DATA)$/;
+  const ERROR_RE = /^#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!|CONNECT!|BLOCKED!|CYCLE!|GETTING_DATA)$/;
   const NUMBER_RE = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
   const PREC = { "=": 1, "<>": 1, "<": 1, ">": 1, "<=": 1, ">=": 1, "&": 2, "+": 3, "-": 3, "*": 4, "/": 4, "^": 5 };
   const UNARY_PREC = 7; // a sign binds tighter than `^`, as in the spreadsheet program
@@ -27,7 +27,7 @@
   // ---- the tokens ---------------------------------------------------------------------------------------------
 
   const LEXEMES = [
-    ["err", /#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!)/uy],
+    ["err", /#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!|CONNECT!|BLOCKED!|CYCLE!)/uy],
     ["num", /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/uy],
     ["call", /[\p{L}_\\][\p{L}\p{N}_.]*(?=\()/uy],
     ["name", /[\p{L}_\\][\p{L}\p{N}_.]*/uy],
@@ -56,7 +56,7 @@
         at += 1;
         continue;
       }
-      if (tokens.length > MAX_TOKENS) throw new Unsupported("long");
+      if (tokens.length >= MAX_TOKENS) throw new Unsupported("long");
       if (text[at] === "{") {
         const end = arrayEnd(text, at);
         if (end < 0) throw new Unsupported("array");

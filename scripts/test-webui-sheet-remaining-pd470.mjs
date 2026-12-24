@@ -166,6 +166,8 @@ test("수식 삽입: inserts OMML equation shape, renders MathML, rejects oversi
   assert.equal(bad1.ok, false);
   const bad2 = await eqApi.insertEquationOmml("<m:oMath>" + "a".repeat(33000) + "</m:oMath>", "huge");
   assert.equal(bad2.ok, false);
+  const bad3 = await eqApi.insertEquationOmml("<m:oMath><m:r></m:f></m:oMath>", "mismatched");
+  assert.equal(bad3.ok, false);
   assert.equal(layoutApi.shapesOf("Sheet1").length, 0);
 
   // Insert valid OMML equation

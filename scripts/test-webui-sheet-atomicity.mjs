@@ -942,6 +942,37 @@ test("JSON-only real-backend IPC syncs state, toggles per-cell inline styles ind
   assert.ok(evalLog.length >= 2);
 });
 
+test("offline evaluator accepts every engine error literal and propagates error cells", async () => {
+  const { sandbox } = await createWorkspaceHarness();
+  const offlineRpc = makeStandaloneOfflineRpc(sandbox);
+  const res = offlineRpc.evaluate_sheet(
+    JSON.stringify({
+      sheet: "Sheet1",
+      targets: [{ cell: "A1" }, { cell: "A2" }, { cell: "A3" }, { cell: "A4" }, { cell: "A5" }, { cell: "A6" }],
+      cells: [
+        { sheet: "Sheet1", cell: "A1", value: "=#SPILL!" },
+        { sheet: "Sheet1", cell: "A2", value: "=#CALC!" },
+        { sheet: "Sheet1", cell: "A3", value: "=#CONNECT!" },
+        { sheet: "Sheet1", cell: "A4", value: "=#BLOCKED!" },
+        { sheet: "Sheet1", cell: "A5", value: "#BLOCKED!" },
+        { sheet: "Sheet1", cell: "A6", value: "=SUM(A4:A5)" },
+      ],
+    })
+  );
+  assert.deepEqual(res.targetValues, ["#SPILL!", "#CALC!", "#CONNECT!", "#BLOCKED!", "#BLOCKED!", "#BLOCKED!"]);
+  const recover = offlineRpc.evaluate_sheet(
+    JSON.stringify({
+      sheet: "Sheet1",
+      targets: [{ cell: "A1" }, { cell: "B1" }],
+      cells: [
+        { sheet: "Sheet1", cell: "A1", value: "=#BLOCKED!" },
+        { sheet: "Sheet1", cell: "B1", value: "=IFERROR(A1, 7)" },
+      ],
+    })
+  );
+  assert.deepEqual(recover.targetValues, ["#BLOCKED!", "7"]);
+});
+
 test("issue #107: offline evaluator mirrors #NUM! circular flag, no demo seed, and sparse wide-range aggregates", async () => {
   const { sandbox } = await createWorkspaceHarness();
   const offlineRpc = makeStandaloneOfflineRpc(sandbox);

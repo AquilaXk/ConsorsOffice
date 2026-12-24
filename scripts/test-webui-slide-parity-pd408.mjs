@@ -96,9 +96,45 @@ test("a WordArt text effect goes through the element normalizer, and an equation
   assert.equal(fx.normalize(raw, "textbox").math.imageId, "img-9");
   assert.equal(fx.normalize(raw, "shape").math, undefined);
   assert.equal(fx.normalize(raw, "image").wordArt, undefined);
-  for (const bad of ["<x:evil/>", "", `<m:oMath>${"<m:e>".repeat(40)}${"</m:e>".repeat(40)}</m:oMath>`, FRACTION.repeat(2000)]) {
+  for (const bad of ["<x:evil/>", "", "<m:oMath><m:r></m:f></m:oMath>", `<m:oMath>${"<m:e>".repeat(40)}${"</m:e>".repeat(40)}</m:oMath>`, FRACTION.repeat(2000)]) {
     assert.equal(fx.normalize({ math: { omml: bad } }, "textbox").math, undefined, bad.slice(0, 30));
   }
+});
+
+test("an opened slide equation resolves its fallback picture only from the deck image table and drops raw ids", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-slide-math-restore" });
+  await flushAsyncTurns(8);
+  const win = h.document.defaultView;
+  const utils = win.__CONSORSOFFICE_SHEET_UTILS__;
+  const codec = win.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const existing = utils.registerDocImage(png, "png");
+  const omml = "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>";
+  const slides = codec.hydrateDecodedDeck({
+    aspect: "16:9",
+    images: [{ id: "mfb-1", mime: "image/png", dataBase64: png }],
+    slides: [{
+      title: "수식", bullets: [],
+      elements: [
+        { id: "raw-id", kind: "textbox", x: 10, y: 10, w: 100, h: 40, text: "x", math: { omml, imageId: existing } },
+        { id: "ref-id", kind: "textbox", x: 10, y: 60, w: 100, h: 40, text: "y", math: { omml, imageRef: "mfb-1" } },
+        { kind: "textbox", x: 10, y: 110, w: 100, h: 40, text: "z", math: { omml, imageRef: "mfb-1" } },
+        { id: "bad-ref", kind: "textbox", x: 10, y: 160, w: 100, h: 40, text: "q", math: { omml, imageId: existing, imageRef: "missing" } },
+      ],
+    }],
+  }, () => ({}));
+  const [raw, ref, noId, bad] = slides[0].elements;
+  assert.equal(raw.math.imageId, undefined, "a raw imageId cannot bind another registered picture");
+  assert.equal(bad.math.imageId, undefined, "a missing imageRef does not keep a raw imageId");
+  assert.ok(ref.math.imageId && ref.math.imageId !== existing, "the referenced fallback picture is registered for the equation");
+  assert.equal(noId.math.imageId, ref.math.imageId, "an element without an id still gets its referenced picture");
+  const wire = codec.serializeDeckPayload(slides, h.document, null);
+  const [wireRaw, wireRef, wireNoId, wireBad] = wire.slides[0].elements;
+  assert.deepEqual(wireRaw.math, { omml });
+  assert.deepEqual(wireBad.math, { omml });
+  assert.equal(wireRef.math.imageRef, wireNoId.math.imageRef);
+  assert.match(wireRef.math.imageRef, /^mfb-/);
+  assert.equal(wire.images.filter((image) => image.id.startsWith("mfb-")).length, 1);
 });
 
 test("a motion path is kept in the canonical text the engine keeps, and a hostile one is not kept", () => {

@@ -180,25 +180,34 @@
     return Array.from(omml.matchAll(/<m:t>([^<]*)<\/m:t>/g), (m) => unescapeXml(m[1])).join("");
   }
 
-  // Whether an OMML string is within the bounds the engine keeps equations to: its size, its number of elements and its depth.
+  // Whether an OMML string is within the bounds the engine keeps equations to: one `m:oMath`/`m:oMathPara` root,
+  // matched elements, its size, its number of elements and its depth.
   function withinBounds(omml) {
     if (typeof omml !== "string" || omml.length > MAX_OMML_CHARS) return false;
+    const stack = [];
     let nodes = 0;
-    let depth = 0;
-    for (const m of omml.matchAll(/<(\/?)m:[A-Za-z]+[^>]*?(\/?)>/g)) {
+    let roots = 0;
+    let last = 0;
+    for (const m of omml.matchAll(/<(\/?)m:([A-Za-z]+)([^<>]*?)(\/?)>/g)) {
+      if (omml.slice(last, m.index).includes("<")) return false;
+      last = m.index + m[0].length;
       if (m[1] === "/") {
-        depth -= 1;
-        if (depth < 0) return false;
-      } else {
-        nodes += 1;
-        if (nodes > MAX_NODES) return false;
-        if (m[2] !== "/") {
-          depth += 1;
-          if (depth > MAX_DEPTH) return false;
-        }
+        if (stack.pop() !== m[2]) return false;
+        continue;
+      }
+      if (stack.length === 0) {
+        roots += 1;
+        if (roots > 1 || (m[2] !== "oMath" && m[2] !== "oMathPara")) return false;
+      }
+      nodes += 1;
+      if (nodes > MAX_NODES) return false;
+      if (m[4] !== "/") {
+        stack.push(m[2]);
+        if (stack.length > MAX_DEPTH) return false;
       }
     }
-    return depth === 0;
+    if (omml.slice(last).includes("<")) return false;
+    return stack.length === 0 && roots === 1;
   }
 
   // `{ omml, text, changed }` for the MathML of an equation (with or without its `math` element), or null when it is no MathML, is

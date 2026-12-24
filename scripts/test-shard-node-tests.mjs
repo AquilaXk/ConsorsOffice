@@ -145,6 +145,8 @@ test("the repository weights cover every test file and split ten shards evenly",
   const weights = loadWeights();
   assert.ok(names.length > 10);
   for (const name of names) assert.ok(weights.has(name), `missing weight for ${name}`);
+  const nameSet = new Set(names);
+  assert.deepEqual([...weights.keys()].filter((name) => !nameSet.has(name)), [], "weight manifest must not name missing test files");
   const plan = planShards(names, weights, 10);
   assert.equal(plan.length, 10);
   for (const files of plan) assert.ok(files.length > 0);

@@ -373,5 +373,9 @@ test("a page with a hundred tab characters in a paragraph wraps no more than the
   const conv = h.host.__CONSORSOFFICE_DOC_MATH_CONVERT__;
   assert.equal(conv.withinBounds("<m:oMath><m:r><m:t>x</m:t></m:r>"), false);
   assert.equal(conv.withinBounds("</m:oMath><m:oMath/>"), false);
+  assert.equal(conv.withinBounds("<m:oMath><m:r></m:f></m:oMath>"), false, "mismatched close tag");
+  assert.equal(conv.withinBounds("<m:oMath><m:r><m:t></m:r></m:t></m:oMath>"), false, "nested elements out of order");
+  assert.equal(conv.withinBounds("<m:oMath/><m:oMath/>"), false, "one root only");
+  assert.equal(conv.withinBounds("<m:oMath><x:evil/></m:oMath>"), false, "foreign markup");
   assert.equal(conv.withinBounds('<m:oMath><m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:rad></m:oMath>'), true);
 });

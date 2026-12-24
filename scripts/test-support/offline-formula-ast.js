@@ -18,6 +18,10 @@
     "#REF!",
     "#NUM!",
     "#N/A",
+    "#SPILL!",
+    "#CALC!",
+    "#CONNECT!",
+    "#BLOCKED!",
   ];
 
   function asciiUpperJs(str) {

@@ -106,7 +106,7 @@
     if (explicitTag === "b") return valBool(!/^false$/i.test(raw.trim()) && raw.trim() !== "0");
     const trimmed = raw.trim();
     if (!trimmed) return valEmpty();
-    if (/^#(?:NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A|SPILL!|CALC!|GETTING_DATA|ERROR!)$/.test(trimmed)) {
+    if (/^#(?:NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A|SPILL!|CALC!|CONNECT!|BLOCKED!|GETTING_DATA|ERROR!)$/.test(trimmed)) {
       return valErr(trimmed);
     }
     const cleanedNum = normalizeFormattedNumericCell(trimmed);

@@ -546,5 +546,6 @@
   "test-webui-design-w3-ribbon.mjs": 1,
   "test-workflow-runner-contract-pd808.mjs": 1,
   "test-package-manifest-contract.mjs": 1,
-  "test-clippy-config-contract.mjs": 1
+  "test-clippy-config-contract.mjs": 1,
+  "test-fixtures-contract.mjs": 1
 }

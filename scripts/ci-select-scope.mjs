@@ -55,6 +55,7 @@ export const GUARD_TESTS = [
   "test-docs-meta-contract.mjs",
   "test-drop-suppressed-sarif.mjs",
   "test-file-size-limits.mjs",
+  "test-fixtures-contract.mjs",
   "test-gitignore-contract.mjs",
   "test-gitmodules-contract.mjs",
   "test-html-sink-rule.mjs",

@@ -327,7 +327,7 @@
       loadFields(anchor.code);
       note("sheet-numfmt-status", "");
       void refreshSample();
-      look?.open(pane);
+      look?.open(pane, { sample: false });
       openDialog("sheet-numfmt-dialog");
       look?.refreshFontSample?.();
       if (pane === "numfmt") $("sheet-numfmt-code")?.focus?.();
@@ -342,7 +342,7 @@
       loadFields(anchor.code);
       note("sheet-numfmt-status", "");
       void refreshSample();
-      look?.openForStyle?.(base, pane);
+      look?.openForStyle?.(base, pane, { sample: false });
       openDialog("sheet-numfmt-dialog");
       look?.refreshFontSample?.();
       if (pane === "numfmt") $("sheet-numfmt-code")?.focus?.();

@@ -63,7 +63,7 @@
     const tabs = () => [...document.querySelectorAll("#sheet-numfmt-dialog [data-fmt-tab]")];
     const panes = () => [...document.querySelectorAll("#sheet-numfmt-dialog [data-fmt-pane]")];
 
-    function showPane(name) {
+    function showPane(name, { sample = true } = {}) {
       const shown = name === "fill" ? "border" : name;
       for (const tab of tabs()) {
         const on = tab.dataset.fmtTab === shown;
@@ -75,7 +75,7 @@
         const paneName = pane.dataset.fmtPane;
         pane.hidden = shown === "border" ? paneName !== "border" && paneName !== "fill" : paneName !== shown;
       }
-      if (name === "font") updateFontSample();
+      if (sample && name === "font") updateFontSample();
     }
 
     function setOptions(id, pairs, value) {
@@ -357,8 +357,9 @@
       if (key === "fill") drawPreview();
     }
 
-    // `open(pane)`: loads the panes from the selection and shows `pane`.
-    function open(pane) {
+    // `open(pane)`: loads the panes from the selection and shows `pane`. `{ sample: false }` skips the
+    // font sample fit check so the caller can run it once after opening the dialog.
+    function open(pane, { sample = true } = {}) {
       ensureControls();
       const ranges = typeof getRanges === "function" ? getRanges() : [getRange()];
       const state = ops.states(ranges);
@@ -367,12 +368,12 @@
       loadFont(ranges, state, { sample: false });
       loadBorder(ranges);
       loadProtect(ranges);
-      showPane(pane);
-      if (pane !== "font") updateFontSample();
+      showPane(pane, { sample });
+      if (sample && pane !== "font") updateFontSample();
     }
 
     // Loads all panes directly from a style object without reading or mutating any sheet cell (PD-476).
-    function openForStyle(styleObj, pane = "numfmt") {
+    function openForStyle(styleObj, pane = "numfmt", { sample = true } = {}) {
       ensureControls();
       const st = styleObj || {};
       loadedColors = { fill: st.fill || "", fontColor: st.fontColor || "" };
@@ -430,7 +431,6 @@
       if (sizePt && !FONT_SIZES.includes(sizePt)) sizePairs.push([sizePt, sizePt]);
       setOptions("sheet-font-size-select", sizePairs, sizePt);
       suppressSample = false;
-      updateFontSample();
 
       const b = st.border || {};
       initial = { t: b.t || "", b: b.b || "", l: b.l || "", r: b.r || "", h: "", v: "" };
@@ -456,7 +456,8 @@
         box.checked = state === "1";
         box.disabled = false;
       }
-      showPane(pane);
+      showPane(pane, { sample });
+      if (sample && pane !== "font") updateFontSample();
     }
 
     // Produces an updated style object from the dialog controls without touching sheet cells or undo (PD-476).

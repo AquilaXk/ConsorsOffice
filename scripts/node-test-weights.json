@@ -400,6 +400,7 @@
   "test-webui-sheet-link-follow.mjs": 37,
   "test-webui-sheet-link.mjs": 262,
   "test-webui-sheet-look.mjs": 166,
+  "test-webui-sheet-look-sync-p1-01.mjs": 1,
   "test-webui-sheet-manual-new-formulas.mjs": 21,
   "test-webui-sheet-media-notes-pd256.mjs": 76,
   "test-webui-sheet-names.mjs": 86,

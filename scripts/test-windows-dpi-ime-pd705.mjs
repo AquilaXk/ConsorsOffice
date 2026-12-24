@@ -108,6 +108,7 @@ test("no new Windows runner or workflow was added and the push gate has no Windo
     "ci-full.yml:rust-windows",
     "ci-full.yml:verify-windows",
     "release-artifact-smoke.yml:windows-artifact-smoke",
+    "release-artifact-smoke.yml:windows-updater-verify",
     "release.yml:build-windows-release",
     "size-probe.yml:probe-windows",
   ]);

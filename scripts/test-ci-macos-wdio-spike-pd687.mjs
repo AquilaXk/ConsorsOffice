@@ -84,6 +84,7 @@ test("no macOS GUI e2e workflow or macOS runner job was added for the spike", ()
   assert.deepEqual(macJobs.sort(byCodeUnits), [
     "ci-full.yml:verify",
     "ci-full.yml:verify-quicklook",
+    "release-artifact-smoke.yml:macos-updater-verify",
     "release.yml:release-macos",
     "release.yml:smoke-macos-intel",
   ]);

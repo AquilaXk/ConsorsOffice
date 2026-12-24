@@ -120,6 +120,7 @@ test("Windows jobs stay on windows-latest with no ARM64 runner and keep hard fai
     "ci-full.yml:rust-windows",
     "ci-full.yml:verify-windows",
     "release-artifact-smoke.yml:windows-artifact-smoke",
+    "release-artifact-smoke.yml:windows-updater-verify",
     "release.yml:build-windows-release",
     "size-probe.yml:probe-windows",
   ]);
@@ -128,7 +129,7 @@ test("Windows jobs stay on windows-latest with no ARM64 runner and keep hard fai
   for (const job of jobsOf(pushGate)) {
     assert.match(job.block, /^\s{4}runs-on:\s*ubuntu-/m, `ci.yml:${job.name} stays on an Ubuntu hosted runner`);
   }
-  assert.equal(windowsJobText.size, 5, "the Windows job set is pinned");
+  assert.equal(windowsJobText.size, 6, "the Windows job set is pinned");
 });
 
 test("release assets, bundle config and the release job expose only the Windows x64 NSIS build", () => {

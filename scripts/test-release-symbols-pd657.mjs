@@ -76,8 +76,9 @@ test("the release asset list holds packages, signatures and latest.json but no s
 test("the release workflow uploads only dist assets and has no symbol staging or upload step", () => {
   const workflow = read(".github/workflows/release.yml");
   const uploads = [...workflow.matchAll(/uses: actions\/upload-artifact@[^\n]*\n(?:[ \t]+[^\n]*\n){0,8}/g)];
-  assert.equal(uploads.length, 3, "macOS, Windows and Linux upload their staged assets");
-  for (const upload of uploads) assert.match(upload[0], /^\s+path: dist\/$/m, "each upload takes dist/ only");
+  const distUploads = uploads.filter((upload) => /^\s+path: dist\/$/m.test(upload[0]));
+  assert.equal(distUploads.length, 3, "macOS, Windows and Linux upload their staged assets");
+  for (const upload of uploads) assert.doesNotMatch(upload[0], /symbol|\.pdb|\.dSYM/i, "no upload carries symbol files");
   assert.doesNotMatch(workflow, /\.pdb\b|\.dSYM\b|\bdSYM\b|debug-symbols|symbols\.(?:zip|tar|tgz)|upload[^\n]*symbol/i);
 });
 

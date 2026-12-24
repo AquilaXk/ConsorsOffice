@@ -27,9 +27,11 @@ import {
 } from "./desktop-file-associations.mjs";
 
 const confUrl = new URL("../crates/consorsoffice-desktop/tauri.conf.json", import.meta.url);
+const desktopDir = new URL("../crates/consorsoffice-desktop/", import.meta.url);
 const load = () => JSON.parse(fs.readFileSync(confUrl, "utf8"));
 const repoFile = (rel) => new URL(`../${rel}`, import.meta.url);
 const readRepo = (rel) => fs.readFileSync(repoFile(rel), "utf8");
+const byCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The plist tauri-utils 2.10.2 writes for `bundle.fileAssociations` and the minimum macOS version. */
 function bundledPlist(conf) {
@@ -413,4 +415,108 @@ test("the macOS Info.plist check reports wrong extensions, roles, ranks, UTIs, e
   const duplicateName = structuredClone(base);
   duplicateName.CFBundleDocumentTypes[1].CFBundleTypeName = duplicateName.CFBundleDocumentTypes[0].CFBundleTypeName;
   assert.match(checkMacInfoPlist(duplicateName, conf).join("\n"), /missing or duplicate CFBundleTypeName/);
+});
+
+test("the desktop config and capability files are valid JSON with matching schema references, identifiers and window patterns (PD-814)", () => {
+  const conf = load();
+  assert.equal(conf.$schema, "https://schema.tauri.app/config/2");
+  assert.equal(conf.identifier, LINUX_METAINFO_ID);
+  const appInfo = readRepo("crates/consorsoffice-desktop/Info.plist");
+  assert.match(appInfo, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+  assert.match(appInfo, /<plist version="1\.0">[\s\S]*<\/plist>\s*$/);
+
+  const windowsSource = readRepo("crates/consorsoffice-desktop/src/windows.rs");
+  const primaryLabel = /pub const PRIMARY_LABEL: &str = "([^"]+)";/.exec(windowsSource)?.[1];
+  const labelPrefix = /pub const LABEL_PREFIX: &str = "([^"]+)";/.exec(windowsSource)?.[1];
+  assert.ok(primaryLabel && labelPrefix, "windows.rs declares the primary label and dynamic window prefix");
+
+  const capDir = new URL("capabilities/", desktopDir);
+  const capFiles = fs.readdirSync(capDir).filter((name) => name.endsWith(".json")).sort(byCodeUnits);
+  assert.deepEqual(capFiles, ["main-window.json"]);
+  const identifiers = [];
+  for (const name of capFiles) {
+    const cap = JSON.parse(fs.readFileSync(new URL(name, capDir), "utf8"));
+    assert.equal(cap.$schema, "../gen/schemas/desktop-schema.json", `${name}: Tauri build writes its schema there`);
+    assert.equal(
+      new URL(cap.$schema, new URL(name, capDir)).pathname,
+      new URL("gen/schemas/desktop-schema.json", desktopDir).pathname,
+      `${name}: $schema resolves to the crate's generated schema`,
+    );
+    assert.equal(cap.identifier, name.replace(/\.json$/, ""), `${name}: identifier matches the file name`);
+    assert.equal(cap.local, true, name);
+    assert.equal(cap.remote, undefined, `${name}: no remote origin may call commands`);
+    assert.equal(cap.webviews, undefined, name);
+    assert.deepEqual(cap.windows, [primaryLabel, `${labelPrefix}*`], `${name}: windows cover every label windows.rs creates`);
+    assert.ok(Array.isArray(cap.permissions), name);
+    assert.equal(new Set(cap.permissions).size, cap.permissions.length, `${name}: no duplicate permission`);
+    for (const id of cap.permissions) assert.equal(typeof id, "string", `${name}: permission ${JSON.stringify(id)}`);
+    identifiers.push(cap.identifier);
+  }
+  assert.deepEqual(conf.app.security.capabilities, identifiers, "tauri.conf attaches exactly the committed capabilities");
+});
+
+test("every committed path referenced by the desktop config exists next to the crate (PD-814)", () => {
+  const conf = load();
+  const fileAt = (rel, label = rel) => {
+    const target = new URL(rel, desktopDir);
+    assert.ok(fs.statSync(target).isFile(), `${label} must be an existing file`);
+    return target;
+  };
+
+  assert.ok(fs.statSync(new URL(conf.build.frontendDist, desktopDir)).isDirectory(), "frontendDist must be an existing directory");
+  assert.ok(conf.bundle.icon.length > 0);
+  for (const icon of conf.bundle.icon) fileAt(icon, `bundle.icon ${icon}`);
+  assert.ok(Object.keys(conf.bundle.resources).length > 0);
+  for (const source of Object.keys(conf.bundle.resources)) fileAt(source, `bundle.resources source ${source}`);
+  for (const kind of ["deb", "rpm"]) {
+    fileAt(conf.bundle.linux[kind].desktopTemplate, `bundle.linux.${kind}.desktopTemplate`);
+  }
+  for (const kind of ["deb", "rpm", "appimage"]) {
+    for (const source of Object.values(conf.bundle.linux[kind].files ?? {})) {
+      fileAt(source, `bundle.linux.${kind}.files source ${source}`);
+    }
+  }
+
+  const manifest = readRepo("crates/consorsoffice-desktop/Cargo.toml");
+  const declaredBinary = /^\[\[bin\]\]\s*\nname = "([^"]+)"\s*\npath = "([^"]+)"/m.exec(manifest);
+  assert.ok(declaredBinary, "Cargo.toml declares the desktop binary");
+  assert.equal(declaredBinary[1], conf.mainBinaryName);
+  fileAt(declaredBinary[2], "desktop binary source");
+
+  // bundle.macOS.files copies the Quick Look staging output built before bundling, not a tracked input;
+  // test-quicklook-config.mjs locks the exact extension names, destinations and build order.
+  for (const [destination, source] of Object.entries(conf.bundle.macOS.files ?? {})) {
+    assert.match(destination, /^PlugIns\/ConsorsOfficeQuickLook(?:Preview|Thumbnail)\.appex$/);
+    assert.match(source, /^\.\.\/\.\.\/target\/quicklook\/PlugIns\/ConsorsOfficeQuickLook(?:Preview|Thumbnail)\.appex$/);
+  }
+});
+
+test("the capability grants exactly the commands build.rs declares deny-by-default (PD-814)", () => {
+  const cap = JSON.parse(readRepo("crates/consorsoffice-desktop/capabilities/main-window.json"));
+  const commandsSource = readRepo("crates/consorsoffice-desktop/src/app_commands.rs");
+  const list = /pub const APP_COMMANDS: &\[&str\] = &\[([\s\S]*?)\];/.exec(commandsSource)?.[1];
+  assert.ok(list, "app_commands.rs declares APP_COMMANDS");
+  const commands = [...list.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]);
+  assert.equal(new Set(commands).size, commands.length, "APP_COMMANDS has no duplicates");
+  const expected = commands.map((command) => `allow-${command.replaceAll("_", "-")}`).sort(byCodeUnits);
+  assert.deepEqual([...cap.permissions].sort(byCodeUnits), expected);
+  for (const id of cap.permissions) {
+    assert.match(id, /^allow-[a-z0-9-]+$/, `${id} must be a command permission with no core, plugin or scope prefix`);
+  }
+
+  const build = readRepo("crates/consorsoffice-desktop/build.rs");
+  assert.match(build, /include!\("src\/app_commands\.rs"\)/);
+  assert.match(build, /tauri_build::Attributes::new\(\)\s*\.app_manifest\(tauri_build::AppManifest::new\(\)\.commands\(APP_COMMANDS\)\)/);
+});
+
+test("the bundle identifier prefixes the exported UTIs and the desktop credential service (PD-814)", () => {
+  const conf = load();
+  const exported = conf.bundle.fileAssociations.flatMap((assoc) => (assoc?.exportedType ? [assoc.exportedType.identifier] : []));
+  assert.ok(exported.length > 0, "the app exports its HWP document types");
+  for (const identifier of exported) {
+    assert.ok(identifier.startsWith(`${conf.identifier}.`), `${identifier} must start with ${conf.identifier}.`);
+  }
+  const keychain = readRepo("crates/consorsoffice-desktop/src/copilot_keychain.rs");
+  const service = /pub const KEYCHAIN_SERVICE: &str = "([^"]+)";/.exec(keychain)?.[1];
+  assert.equal(service, `${conf.identifier}.copilot`);
 });

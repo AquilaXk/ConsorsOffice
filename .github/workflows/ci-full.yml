@@ -1148,6 +1148,20 @@ jobs:
       - name: Assert the Linux binary requires no GLIBC version above 2.35
         run: node scripts/check-linux-glibc.mjs target/release/ConsorsOffice
 
+      - name: Install the deb and rpm in clean containers and verify install, desktop registration and uninstall
+        id: linux-pkg-install
+        timeout-minutes: 20
+        run: node scripts/verify-linux-pkg-install.mjs
+
+      - name: Upload the Linux package install logs on failure
+        if: failure() && steps.linux-pkg-install.outcome == 'failure'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-linux-pkg-install-logs
+          path: linux-pkg-install-logs
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
         run: |
           set +e

@@ -126,6 +126,7 @@
   "test-v030-install-version-pd662.mjs": 2,
   "test-verify-licenses.mjs": 1,
   "test-verify-linux-bundles.mjs": 1,
+  "test-verify-linux-pkg-install.mjs": 1,
   "test-webkit-dom-shard.mjs": 1,
   "test-webui-a11y-check-pd463.mjs": 50,
   "test-webui-a11y-remaining-pd472.mjs": 24,

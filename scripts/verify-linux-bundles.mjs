@@ -44,10 +44,10 @@ import {
 } from "./desktop-file-associations.mjs";
 import { locateBundles, workspaceVersion } from "./release-assets.mjs";
 
-const MAIN_BINARY = "usr/bin/ConsorsOffice";
-const DESKTOP_FILE = "usr/share/applications/ConsorsOffice.desktop";
+export const MAIN_BINARY = "usr/bin/ConsorsOffice";
+export const DESKTOP_FILE = "usr/share/applications/ConsorsOffice.desktop";
 const METAINFO_FILE = LINUX_METAINFO_DESTINATION.replace(/^\//, "");
-const ICON_PATH = new RegExp(`^usr/share/icons/hicolor/\\d+x\\d+(?:@2)?/apps/${LINUX_ICON_NAME}\\.png$`);
+export const ICON_PATH = new RegExp(`^usr/share/icons/hicolor/\\d+x\\d+(?:@2)?/apps/${LINUX_ICON_NAME}\\.png$`);
 const SHA256_HEX_LENGTH = 64;
 const FILE_FIELD_CODE = /%[fFuU](\s|$)/;
 const VERSION_LINE = /^ConsorsOffice (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;

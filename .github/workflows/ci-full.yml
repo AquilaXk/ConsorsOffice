@@ -1275,6 +1275,16 @@ jobs:
           cargo test -p consorsoffice-app --features embed-hwp-studio
           cargo run -p consorsoffice-app --features embed-hwp-studio -- --self-test
 
+      - name: Assert the feature-built CLI embeds the editor bundle
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          test -f target/debug/consorsoffice-app.exe
+          grep -aqF "asset-manifest.json" target/debug/consorsoffice-app.exe || {
+            echo "embed-hwp-studio CLI binary is missing the embedded editor bundle" >&2
+            exit 1
+          }
+
       - name: Smoke test Windows x64 --serve loopback WebUI and CSP header
         shell: pwsh
         run: |

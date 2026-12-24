@@ -743,6 +743,117 @@ test("the Windows GUI smoke writes failure diagnostics for preflight, launcher a
   }
 });
 
+test("the Windows full-gate feature wiring pins embed-hwp-studio arguments and the embedded CLI artifact", () => {
+  const appManifest = read("crates/consorsoffice-app/Cargo.toml");
+  const features = appManifest.slice(appManifest.indexOf("[features]"), appManifest.indexOf("[dependencies]"));
+  assert.match(features, /^default = \["embed-webui", "bench"\]$/m);
+  assert.match(features, /^embed-webui = \[\]$/m);
+  assert.match(features, /^embed-hwp-studio = \["embed-webui"\]$/m);
+  assert.match(features, /^bench = \["consorsoffice-formats\/bench", "consorsoffice-sheet\/bench"\]$/m);
+
+  const desktopManifest = read("crates/consorsoffice-desktop/Cargo.toml");
+  assert.match(
+    desktopManifest,
+    /^consorsoffice-app = \{ path = "\.\.\/consorsoffice-app", default-features = false \}$/m,
+    "the desktop shell keeps the app feature flags off",
+  );
+  const buildRs = read("crates/consorsoffice-app/build.rs");
+  assert.match(buildRs, /CARGO_FEATURE_EMBED_HWP_STUDIO/);
+  assert.match(buildRs, /feature `embed-hwp-studio` needs the generated editor bundle/);
+
+  const verifyWindows = jobNamed(ci, "verify-windows");
+  const bundleName = "Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)";
+  const featureName = "Engine self-test and bundle serving with the editor embedded in the CLI binary";
+  const artifactName = "Assert the feature-built CLI embeds the editor bundle";
+  const serveName = "Smoke test Windows x64 --serve loopback WebUI and CSP header";
+  assert.ok(verifyWindows.indexOf(bundleName) > 0, "verify-windows builds the editor bundle");
+  assert.ok(verifyWindows.indexOf(bundleName) < verifyWindows.indexOf(featureName), "the bundle is built before the feature build");
+
+  const defaultSelfTest = stepContaining(verifyWindows, "Run Rust engine self-test (Windows)");
+  assert.match(defaultSelfTest, /^\s{8}run: cargo run -p consorsoffice-app -- --self-test$/m);
+  assert.doesNotMatch(defaultSelfTest, /--features/, "the default self-test stays feature-free");
+
+  const featureStep = stepContaining(verifyWindows, featureName);
+  assert.match(
+    featureStep,
+    /^\s{8}run: \|\n\s{10}cargo test -p consorsoffice-app --features embed-hwp-studio\n\s{10}cargo run -p consorsoffice-app --features embed-hwp-studio -- --self-test$/m,
+  );
+  assert.doesNotMatch(featureStep, /continue-on-error|\|\|\s*true|^\s*if:/m);
+
+  const artifactStep = stepContaining(verifyWindows, artifactName);
+  assert.match(artifactStep, /^\s{8}timeout-minutes: 2$/m);
+  assert.match(artifactStep, /^\s{8}shell: bash$/m);
+  assert.match(artifactStep, /test -f target\/debug\/consorsoffice-app\.exe/);
+  assert.match(artifactStep, /grep -aqF "asset-manifest\.json" target\/debug\/consorsoffice-app\.exe/);
+  assert.match(artifactStep, /exit 1/);
+  assert.doesNotMatch(artifactStep, /continue-on-error|\|\|\s*true/);
+  assert.ok(verifyWindows.indexOf(artifactName) > verifyWindows.indexOf(featureName), "the CLI artifact is asserted after the feature build");
+  assert.ok(verifyWindows.indexOf(serveName) > verifyWindows.indexOf(artifactName), "the artifact assert runs before the --serve smoke");
+  const serveStep = stepContaining(verifyWindows, serveName);
+  assert.match(serveStep, /Start-Process -FilePath "target\/debug\/consorsoffice-app\.exe" -ArgumentList @\("--serve", "18787"\)/);
+
+  const hwpBundle = read("crates/consorsoffice-app/src/hwp_bundle.rs");
+  const integrityAt = hwpBundle.indexOf("pub fn embedded_integrity_error() -> Option<String>");
+  assert.ok(integrityAt > 0);
+  const cfgAt = hwpBundle.lastIndexOf('#[cfg(feature = "embed-hwp-studio")]', integrityAt);
+  assert.ok(cfgAt > 0 && cfgAt < integrityAt);
+  const gatedBlock = hwpBundle.slice(cfgAt, hwpBundle.indexOf('#[cfg(not(feature = "embed-hwp-studio"))]', cfgAt));
+  assert.match(gatedBlock, /"asset-manifest\.json"/, "the artifact marker is compiled only when embed-hwp-studio is enabled");
+});
+
+test("the Windows workflow matrix keeps feature builds on the full and release jobs", () => {
+  const rustWindows = jobNamed(ci, "rust-windows");
+  assert.ok(rustWindows.indexOf("Build the hwp-studio editor bundle") > 0);
+  assert.ok(
+    rustWindows.indexOf("Build the hwp-studio editor bundle") < rustWindows.indexOf("cargo check --workspace --all-targets"),
+    "rust-windows builds the bundle before the workspace check",
+  );
+  assert.ok(
+    rustWindows.indexOf("Build the hwp-studio editor bundle") < rustWindows.indexOf("cargo test --workspace"),
+    "rust-windows builds the bundle before the workspace tests",
+  );
+  assert.doesNotMatch(rustWindows, /--features embed-hwp-studio/, "the full-gate Windows feature build runs in verify-windows");
+
+  const verifyWindows = jobNamed(ci, "verify-windows");
+  assert.match(verifyWindows, /--features embed-hwp-studio/);
+
+  const releaseJob = jobNamed(release, "build-windows-release");
+  const prepareStep = stepContaining(releaseJob, "Run the shared release gates and prepare the editor bundle");
+  assert.match(prepareStep, /uses: \.\/\.github\/actions\/prepare-desktop-build/);
+  const prepareAction = read(".github/actions/prepare-desktop-build/action.yml");
+  const bundleIndex = prepareAction.indexOf("node scripts/build-hwp-studio.mjs");
+  assert.ok(bundleIndex > 0);
+  assert.ok(bundleIndex < prepareAction.indexOf("cargo test --workspace --locked"));
+  assert.ok(bundleIndex < prepareAction.indexOf("cargo run --locked -p consorsoffice-app -- --self-test"));
+  assert.doesNotMatch(releaseJob, /--features embed-hwp-studio/);
+  assert.doesNotMatch(prepareAction, /--features embed-hwp-studio/);
+  const buildStep = stepContaining(releaseJob, "Build ConsorsOffice desktop shell and the signed NSIS installer");
+  assert.doesNotMatch(buildStep, /--features embed-hwp-studio/, "the Windows desktop build uses the default-features = false app dependency");
+  const embedIndex = releaseJob.indexOf("Verify the executable embeds the PDF export face (NotoSansKR-Regular.woff2)");
+  assert.ok(releaseJob.indexOf("Build ConsorsOffice desktop shell") < embedIndex);
+  assert.ok(embedIndex < releaseJob.indexOf("Upload Windows x64 release artifacts"));
+  const embedStep = stepContaining(releaseJob, "Verify the executable embeds the PDF export face (NotoSansKR-Regular.woff2)");
+  assert.match(embedStep, /grep -aqF "\/hwp-studio\/fonts\/NotoSansKR-Regular\.woff2" target\/release\/ConsorsOffice\.exe/);
+  assert.match(embedStep, /exit 1/);
+  assert.doesNotMatch(embedStep, /continue-on-error|\|\|\s*true/);
+
+  const probeWindows = jobNamed(sizeProbe, "probe-windows");
+  assert.ok(
+    probeWindows.indexOf("Build the hwp-studio editor bundle") < probeWindows.indexOf("cargo build --release --locked -p consorsoffice-desktop"),
+    "the Windows size probe builds the bundle before the desktop shell",
+  );
+  assert.doesNotMatch(probeWindows, /--features embed-hwp-studio/);
+
+  for (const jobName of ["windows-artifact-smoke", "windows-updater-verify"]) {
+    const publishedJob = jobNamed(artifactSmoke, jobName);
+    assert.doesNotMatch(
+      publishedJob,
+      /\bcargo\b|build-hwp-studio\.mjs|--features/,
+      `${jobName} consumes published release artifacts only`,
+    );
+  }
+});
+
 test("PD-706 records the Windows GUI smoke decision and embedded WebDriver skip", () => {
   const policy = read("docs/policy-decisions.md");
   assert.equal([...policy.matchAll(/^## PD-706:/gm)].length, 1, "PD-706 exists once");

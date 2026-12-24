@@ -416,6 +416,7 @@ jobs:
         with:
           name: release-${{ matrix.platform }}
           path: dist/
+          retention-days: 7
           if-no-files-found: error
 
   build-windows-release:
@@ -577,6 +578,7 @@ jobs:
         with:
           name: release-windows-x64
           path: dist/
+          retention-days: 7
           if-no-files-found: error
 
   # x64 builds the AppImage, deb and rpm; arm64 builds the deb only. Both build on Ubuntu 22.04, which
@@ -656,6 +658,7 @@ jobs:
         with:
           name: release-${{ matrix.platform }}
           path: dist/
+          retention-days: 7
           if-no-files-found: error
 
   # PD-689: the native Intel runner runs only the x64 smoke test on the artifact built on the arm64

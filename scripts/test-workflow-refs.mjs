@@ -683,6 +683,297 @@ test("webkit-dom shares prebuilt hwp-bundle artifacts across balanced shards in 
   }
 });
 
+const SENSITIVE_ARTIFACT_PATH_RE =
+  /(?:^|\/)(?:\.env(?:\.[^/]*)?|\.npmrc|\.netrc|\.git|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|credentials|keychain|secrets?)(?:\/|$)|\.(?:pem|key|p12|pfx|jks|keystore|mobileprovision|provisionprofile)$/i;
+
+function parseArtifactWithBlock(stepBlock) {
+  const lines = stepBlock.split("\n");
+  const withIndex = lines.findIndex((line) => /^\s+with:\s*$/.test(line));
+  assert.ok(withIndex >= 0, "artifact action step declares with:");
+  const withBase = lines[withIndex].search(/\S/);
+  const fields = {};
+  let keyIndent = null;
+  let current = null;
+  for (let i = withIndex + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.trim() === "") continue;
+    const indent = line.search(/\S/);
+    if (indent <= withBase) break;
+    if (keyIndent === null) keyIndent = indent;
+    if (indent === keyIndent) {
+      const match = line.match(/^\s*([A-Za-z0-9_-]+):\s*(.*)$/);
+      assert.ok(match, `artifact action with entry parses: ${line}`);
+      current = match[1];
+      fields[current] = match[2].trim();
+    } else {
+      assert.ok(current, `indented value follows a with key: ${line}`);
+      fields[current] += `\n${line.trim()}`;
+    }
+  }
+  return fields;
+}
+
+function extractWorkflowArtifactSteps(rel) {
+  const lines = readText(path.join(REPO, rel)).split("\n");
+  const uploads = [];
+  const downloads = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!/uses:\s*actions\/(upload|download)-artifact@/.test(lines[i])) continue;
+    const kind = lines[i].includes("upload-artifact") ? "uploads" : "downloads";
+    const stepBlock = extractStepBlock(lines, i);
+    const fields = parseArtifactWithBlock(stepBlock);
+    let jobLine = i;
+    while (jobLine > 0 && !/^ {2}[a-z][\w-]*:\s*(?:#.*)?$/.test(lines[jobLine])) jobLine -= 1;
+    const job = lines[jobLine].match(/^ {2}([a-z][\w-]*):/)?.[1] ?? "";
+    let jobEnd = lines.length;
+    for (let j = jobLine + 1; j < lines.length; j += 1) {
+      if (/^ {2}[a-z][\w-]*:\s*(?:#.*)?$/.test(lines[j])) {
+        jobEnd = j;
+        break;
+      }
+    }
+    const jobText = lines.slice(jobLine, jobEnd).join("\n");
+    const rawPath = fields.path ?? "";
+    const paths = /^[|>]/.test(rawPath)
+      ? rawPath.split("\n").slice(1).map((line) => line.trim()).filter(Boolean)
+      : [rawPath.trim()];
+    const entry = { rel, line: i + 1, job, fields, paths, block: stepBlock, jobText };
+    if (kind === "uploads") uploads.push(entry);
+    else downloads.push(entry);
+  }
+  return { uploads, downloads, text: lines.join("\n") };
+}
+
+function matrixValuesInJob(jobText, name) {
+  const strategyIndex = jobText.indexOf("    strategy:");
+  if (strategyIndex < 0) return null;
+  const stepsIndex = jobText.indexOf("\n    steps:");
+  const block = jobText.slice(strategyIndex, stepsIndex < 0 ? undefined : stepsIndex);
+  const inline = block.match(new RegExp(`^\\s+${name}:\\s*\\[([^\\]]+)\\]\\s*$`, "m"));
+  if (inline) return inline[1].split(",").map((value) => value.trim().replace(/^['"]|['"]$/g, ""));
+  const values = [];
+  for (const match of block.matchAll(new RegExp(`^\\s+(?:-\\s+)?${name}:\\s*([^\\n#]+?)\\s*$`, "gm"))) {
+    const value = match[1].trim().replace(/^['"]|['"]$/g, "");
+    if (!value.startsWith("${{")) values.push(value);
+  }
+  return values.length > 0 ? [...new Set(values)] : null;
+}
+
+function expandArtifactName(name, entry) {
+  const expressions = [...name.matchAll(/\$\{\{\s*matrix\.(\w+)\s*\}\}/g)].map((match) => match[1]);
+  if (expressions.length === 0) {
+    assert.ok(!/\$\{\{/.test(name), `${entry.rel}:${entry.line} artifact name uses only resolvable matrix expressions: ${name}`);
+    return [name];
+  }
+  let names = [name];
+  for (const variable of [...new Set(expressions)]) {
+    const values = matrixValuesInJob(entry.jobText, variable);
+    assert.ok(values && values.length > 0, `${entry.rel}:${entry.line} resolves matrix.${variable} for artifact '${name}'`);
+    const pattern = new RegExp(`\\$\\{\\{\\s*matrix\\.${variable}\\s*\\}\\}`, "g");
+    names = names.flatMap((current) => values.map((value) => current.replace(pattern, value)));
+  }
+  return names;
+}
+
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function globMatchesArtifact(pattern, value) {
+  return new RegExp(`^${pattern.split("*").map(escapeRegExp).join(".*")}$`).test(value);
+}
+
+test("workflow artifact uploads declare bounded retention, unique names, no overwrite and no sensitive paths (PD-803)", () => {
+  const allUploads = [];
+  for (const rel of workflows) {
+    const { uploads } = extractWorkflowArtifactSteps(rel);
+    const expanded = new Map();
+    for (const upload of uploads) {
+      const name = upload.fields.name ?? "";
+      assert.ok(name.length > 0, `${rel}:${upload.line} upload names its artifact`);
+      assert.ok(upload.paths.length > 0 && upload.paths.every(Boolean), `${rel}:${upload.line} upload declares a path`);
+      const retention = upload.fields["retention-days"] ?? "";
+      assert.match(retention, /^\d+$/, `${rel}:${upload.line} upload declares numeric retention-days`);
+      const days = Number(retention);
+      assert.ok(days >= 1 && days <= 30, `${rel}:${upload.line} retention-days ${days} stays within 1..30 days`);
+      if (upload.fields.overwrite !== undefined) {
+        assert.equal(upload.fields.overwrite, "false", `${rel}:${upload.line} upload must not overwrite an existing artifact`);
+      }
+      assert.ok(
+        ["error", "warn", "ignore"].includes(upload.fields["if-no-files-found"] ?? ""),
+        `${rel}:${upload.line} declares if-no-files-found`,
+      );
+      assert.doesNotMatch(upload.block, /\bsecrets\.[A-Za-z0-9_]+/, `${rel}:${upload.line} upload step must not read secrets`);
+      for (const artifactPath of upload.paths) {
+        assert.doesNotMatch(
+          artifactPath,
+          SENSITIVE_ARTIFACT_PATH_RE,
+          `${rel}:${upload.line} upload path must not expose sensitive files: ${artifactPath}`,
+        );
+        assert.doesNotMatch(
+          artifactPath,
+          /^\s*\$\{\{\s*(?:github\.workspace|runner\.temp)\s*\}\}\/?\s*$/,
+          `${rel}:${upload.line} upload must not archive the whole workspace or temp root`,
+        );
+        assert.ok(
+          !["", ".", "/", "~"].includes(artifactPath),
+          `${rel}:${upload.line} upload path stays a bounded file or directory`,
+        );
+      }
+      const concreteNames = expandArtifactName(name, upload);
+      for (const concrete of concreteNames) {
+        assert.ok(
+          !expanded.has(concrete),
+          `${rel} artifact name '${concrete}' collides at lines ${expanded.get(concrete)} and ${upload.line}`,
+        );
+        expanded.set(concrete, upload.line);
+      }
+      allUploads.push({ ...upload, concreteNames });
+    }
+  }
+  assert.ok(allUploads.length >= 35, `expected the full workflow artifact inventory, found ${allUploads.length}`);
+
+  const releaseUploads = allUploads.filter((upload) => upload.rel === ".github/workflows/release.yml");
+  const ciFullNames = new Set(
+    allUploads
+      .filter((upload) => upload.rel === ".github/workflows/ci-full.yml")
+      .flatMap((upload) => upload.concreteNames),
+  );
+  const releaseNames = releaseUploads.flatMap((upload) => upload.concreteNames);
+  for (const name of releaseNames) {
+    assert.ok(!ciFullNames.has(name), `release.yml and called ci-full.yml keep artifact '${name}' unique in one run`);
+  }
+
+  const distUploads = releaseUploads.filter((upload) => upload.paths.length === 1 && upload.paths[0] === "dist/");
+  assert.equal(distUploads.length, 3, "release builds upload only their staged dist/ directory");
+  assert.deepEqual(
+    distUploads.flatMap((upload) => upload.concreteNames).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    [
+      "release-linux-arm64",
+      "release-linux-x64",
+      "release-macos-arm64",
+      "release-macos-x64",
+      "release-windows-x64",
+    ],
+    "release builds publish the five per-platform staging artifacts",
+  );
+  for (const upload of distUploads) {
+    assert.equal(upload.fields["retention-days"], "7", `${upload.rel}:${upload.line} release staging artifact keeps explicit 7-day retention`);
+    assert.equal(upload.fields["if-no-files-found"], "error", `${upload.rel}:${upload.line} missing release staging files fail the job`);
+    assert.match(upload.jobText, /scripts\/release-assets\.mjs stage [^\n]*\bdist\b/, `${upload.rel}:${upload.line} uploads the staged release directory`);
+  }
+  const logUploads = releaseUploads.filter((upload) => !distUploads.includes(upload));
+  assert.equal(logUploads.length, 2, "release.yml uploads only failure logs besides staged release artifacts");
+  for (const upload of logUploads) {
+    assert.match(upload.block, /^\s+if:\s*failure\(\)/m, `${upload.rel}:${upload.line} non-release upload is failure-only diagnostics`);
+  }
+});
+
+test("workflow artifact downloads resolve to workflow uploads and keep aligned paths (PD-803)", () => {
+  const byWorkflow = new Map();
+  for (const rel of workflows) byWorkflow.set(rel, extractWorkflowArtifactSteps(rel));
+
+  for (const rel of workflows) {
+    const { uploads, downloads } = byWorkflow.get(rel);
+    if (downloads.length === 0) continue;
+    const uploadNames = uploads.flatMap((upload) => expandArtifactName(upload.fields.name, upload));
+    for (const download of downloads) {
+      const name = download.fields.name ?? "";
+      const pattern = download.fields.pattern ?? "";
+      assert.ok((name.length > 0) !== (pattern.length > 0), `${rel}:${download.line} download declares either name or pattern`);
+      if (name) {
+        assert.ok(uploadNames.includes(name), `${rel}:${download.line} download '${name}' names an uploaded artifact`);
+      } else {
+        const matched = uploadNames.filter((candidate) => globMatchesArtifact(pattern, candidate));
+        assert.ok(matched.length > 0, `${rel}:${download.line} pattern '${pattern}' matches uploaded artifacts`);
+        assert.equal(download.fields["merge-multiple"], "true", `${rel}:${download.line} patterned download merges into one flat directory`);
+      }
+      assert.ok(download.paths.length > 0 && download.paths.every(Boolean), `${rel}:${download.line} download declares a target path`);
+    }
+  }
+
+  const sharedHandoffs = {
+    "hwp-studio-bundle": {
+      upload: "crates/consorsoffice-app/ui/hwp-studio",
+      download: "crates/consorsoffice-app/ui/hwp-studio",
+    },
+    "rhwp-samples": {
+      upload: "third_party/rhwp/rhwp-studio/public/samples",
+      download: "third_party/rhwp/rhwp-studio/public/samples",
+    },
+    "consorsoffice-app-debug-linux": {
+      upload: "target/debug/consorsoffice-app",
+      download: "target/debug",
+    },
+  };
+  for (const rel of [".github/workflows/ci.yml", ".github/workflows/ci-full.yml"]) {
+    const { uploads, downloads } = byWorkflow.get(rel);
+    for (const [artifact, paths] of Object.entries(sharedHandoffs)) {
+      const upload = uploads.find((entry) => entry.fields.name === artifact);
+      assert.ok(upload, `${rel} uploads ${artifact}`);
+      assert.equal(upload.paths[0], paths.upload, `${rel} uploads ${artifact} from its build path`);
+      assert.equal(upload.fields["retention-days"], "1", `${rel} ${artifact} handoff artifact expires after one day`);
+      const matchedDownloads = downloads.filter((entry) => entry.fields.name === artifact);
+      assert.ok(matchedDownloads.length > 0, `${rel} downloads ${artifact}`);
+      for (const download of matchedDownloads) {
+        assert.equal(download.paths[0], paths.download, `${rel}:${download.line} ${artifact} downloads into the job's input path`);
+      }
+    }
+  }
+
+  const ciFull = byWorkflow.get(".github/workflows/ci-full.yml");
+  const coverageUpload = ciFull.uploads.find((entry) => entry.fields.name === "js-coverage-lcov-${{ matrix.shard }}");
+  assert.ok(coverageUpload, "ci-full uploads one coverage artifact per Node shard");
+  assert.equal(coverageUpload.paths[0], "coverage/js-${{ matrix.shard }}.lcov", "coverage upload keeps the shard file name");
+  const coverageDownload = ciFull.downloads.find((entry) => entry.fields.pattern === "js-coverage-lcov-*");
+  assert.ok(coverageDownload, "sonar downloads the coverage shard artifacts by pattern");
+  assert.equal(coverageDownload.paths[0], "coverage", "coverage shards merge into coverage/");
+  for (let shard = 1; shard <= 10; shard += 1) {
+    assert.match(coverageDownload.jobText, new RegExp(`coverage/js-${shard}\\.lcov\\b`), `sonar merges coverage/js-${shard}.lcov`);
+  }
+
+  const release = byWorkflow.get(".github/workflows/release.yml");
+  const intelDownload = release.downloads.find((entry) => entry.fields.name === "release-macos-x64");
+  assert.ok(intelDownload, "smoke-macos-intel downloads release-macos-x64");
+  assert.equal(intelDownload.paths[0], "dist", "smoke-macos-intel extracts the release artifact into dist/");
+  assert.match(intelDownload.jobText, /test -f dist\/ConsorsOffice-macos-x64\.dmg/, "smoke-macos-intel reads the extracted dmg from dist/");
+  const publishDownload = release.downloads.find((entry) => entry.fields.pattern === "release-*");
+  assert.ok(publishDownload, "publish-release downloads all per-platform release artifacts");
+  assert.equal(publishDownload.paths[0], "release-assets", "release staging artifacts merge into release-assets/");
+  for (const command of [
+    "scripts/release-assets.mjs manifest release-assets",
+    "scripts/release-assets.mjs verify release-assets",
+    "scripts/release-assets.mjs checksums release-assets",
+  ]) {
+    assert.ok(publishDownload.jobText.includes(command), `publish-release runs '${command}' on release-assets/`);
+  }
+  assert.doesNotMatch(publishDownload.jobText, /actions\/upload-artifact@/, "publish-release never uploads raw staging artifacts");
+
+  const upstream = byWorkflow.get(".github/workflows/rhwp-upstream-check.yml");
+  const upstreamDownload = (artifact) => upstream.downloads.find((entry) => entry.fields.name === artifact);
+  const candidateEngine = upstreamDownload("rhwp-candidate-engine");
+  assert.ok(candidateEngine, "candidate verification downloads the engine binary");
+  assert.equal(candidateEngine.paths[0], "${{ runner.temp }}/candidate-run", "candidate engine downloads into candidate-run/");
+  assert.match(candidateEngine.jobText, /chmod \+x "\$RUNNER_TEMP\/candidate-run\/consorsoffice-app"/, "candidate engine is made executable at the downloaded path");
+  assert.match(
+    candidateEngine.jobText,
+    /EO_APP:\s*\$\{\{\s*runner\.temp\s*\}\}\/candidate-run\/consorsoffice-app/,
+    "candidate WebKit suite points EO_APP at the downloaded engine",
+  );
+  const candidateBundle = upstreamDownload("rhwp-candidate-bundle");
+  assert.ok(candidateBundle, "candidate verification downloads the hwp-studio bundle");
+  assert.equal(candidateBundle.paths[0], "${{ runner.temp }}/candidate-run/ui/hwp-studio", "candidate bundle sits at ui/hwp-studio next to the engine");
+  const candidateSamples = upstreamDownload("rhwp-candidate-samples");
+  assert.ok(candidateSamples, "candidate verification downloads the HWP sample fixtures");
+  assert.equal(candidateSamples.paths[0], "third_party/rhwp/rhwp-studio/public/samples", "candidate samples land at the WebKit sample path");
+  const probeReport = upstreamDownload("rhwp-bump-probe-report");
+  assert.ok(probeReport, "candidate verification downloads the probe result");
+  assert.equal(probeReport.paths[0], "${{ runner.temp }}/probe-report", "probe report extracts into probe-report/");
+  assert.match(
+    probeReport.jobText,
+    /--result-json "\$RUNNER_TEMP\/probe-report\/rhwp-probe-result\.json"/,
+    "candidate report reads the probe result from its downloaded path",
+  );
+});
+
 test("hwp-bundle runs the pinned-upstream and built-bundle hwp-studio Node suites in both gates", () => {
   const splitJobs = (text) =>
     text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);

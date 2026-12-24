@@ -12808,3 +12808,17 @@
 - **Alternatives rejected** `strict_cargo` 수동 입력을 기본 참으로 바꾸기만 하기(우회 입력이 남음), `cargo-audit --ignore`나 `settings.ignore`로 예외 처리(만료·근거 검증 불가), `|| true` 유지와 빈 보고서에만 의존(종료 코드 2 실패를 늦게 감지), 경고 요약으로 기본값 유지(취약점 발견 시 통과).
 - **Verified by** 아래 보고서의 검증 표 참고: `node --test scripts/test-cargo-audit-report.mjs scripts/test-workflow-refs.mjs scripts/test-rust-toolchain-pin.mjs scripts/test-ci-macos-deep-policy-pd691.mjs scripts/test-workflow-command.mjs`(42 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 전체 SHA>`. 전체 Node 시험·전체 빌드는 검증 시점 1분 부하 평균이 30 아래였으나 범위 밖이라 돌리지 않았다.
 - **Revisit when** `Cargo.lock` 권고가 모두 해소되어 허용 목록이 비게 될 때, 허용 목록 형식이나 만료 기준 날짜를 바꿀 때, `cargo-audit` 고정 버전의 JSON 스키마나 종료 코드가 바뀔 때.
+
+## PD-796: 워크플로 최소권한 기본값과 위험 트리거 계약 시험
+
+- **Status** Verified (QA 요청 2026-12-24; 기준 `origin/main` `88f86678092173cac2481d99570de88d00b1a5a8`). 대상: `.github/workflows/*.yml` 12개 파일의 `permissions` 선언과 트리거·체크아웃 설정. 시험: `scripts/test-workflow-refs.mjs`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-workflow-permissions-contract.md`. 상태: 워크플로 파일 변경 없음, 시각 변경 없음, main push·PR·태그·워크플로 실행 안 함. PD 번호는 통합 재번호로 PD-796을 부여했다.
+- **Context** 워크플로 12개는 모두 최상위 `permissions: contents: read`로 선언돼 있고, 쓰기 권한은 필요한 5개 잡(`ci-full.yml`의 `notify-failure`는 `issues: write`, `deploy-docs.yml`의 `deploy`는 `pages: write`·`id-token: write`, `release.yml`의 `full-gate`는 `issues: write`, `build-windows-release`는 `id-token: write`·`attestations: write`, `publish-release`는 `contents: write`·`pull-requests: read`)에만 한정돼 있다. `actions/checkout` 44개는 모두 같은 스텝에 `persist-credentials: false`를 두고 있고, `pull_request_target`·`workflow_run`·`issue_comment`·`repository_dispatch` 트리거는 없다. 기존 시험은 최상위 `permissions:` 선언 존재와 체크아웃 자격증명 미잔류만 고정해, 기본값의 실제 내용·쓰기 권한 잡 허용 목록·위험 트리거 부재를 잡지 못했다.
+- **Decision (`PD-796`)**
+  1. **워크플로 수정 없음**: 기준 워크플로에서 최소권한 위반이나 위험 패턴이 없어 `.github/workflows/*.yml`은 바꾸지 않았다.
+  2. **최소권한 계약 시험 2건 추가**: `scripts/test-workflow-refs.mjs`에 (a) 최상위 권한이 정확히 `contents: read`이고 인라인 `write-all`류를 금지하며 잡별 권한 블록은 허용 목록과 정확히 일치해야 하는 시험, (b) 위험 트리거 4종이 어디에도 없어야 하는 시험을 더했다. 기존 체크아웃 자격증명 시험은 그대로 둔다.
+  3. **전/후 수치**: `scripts/test-workflow-refs.mjs`는 19건 통과에서 21건 통과(실패 0·건너뜀 0)가 됐다. 워크플로 파일과 제품 코드 변경은 0건이다.
+- **Why** 선언 존재만 보는 시험으로는 최상위 권한에 쓰기 범위가 추가되거나, 허용하지 않은 잡에 쓰기 권한이 붙거나, `pull_request_target`이 들어와도 통과한다. 현재 최소권한 상태를 정확한 허용 목록과 트리거 금지로 고정하면 같은 회귀를 바로 잡는다.
+- **Trade-offs** 시험은 YAML 파서 없이 텍스트 계약으로 검사하므로 워크플로의 권한 블록 구조가 크게 바뀌면 함께 갱신해야 한다. 호스팅 러너에서 실제 토큰 권한이 어떻게 적용되는지는 이 워크트리에서 확인하지 않았다.
+- **Alternatives rejected** 결함이 없는 워크플로에 `permissions: {}`를 일괄 추가하기(불필요한 동작·문서 diff), 새 시험 파일 추가(가중치 표와 중복 파일 증가), 기존 체크아웃 시험을 지우고 새 시험에 합치기(기존 계약 약화), 실제 권한을 확인하지 않은 채 쓰기 잡 허용 목록을 생략하기.
+- **Verified by** `node --test scripts/test-workflow-refs.mjs`(21 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 SHA>`(보고서에 결과 기록). 검증 시점 1분 부하 평균은 30 아래였고 전체 Node 시험·전체 빌드는 범위 밖이라 돌리지 않았다.
+- **Revisit when** 워크플로의 최상위·잡별 권한이 바뀌거나 새 워크플로·트리거가 추가될 때, 또는 호스팅 러너에서 토큰 권한 적용을 직접 확인할 때.

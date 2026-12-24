@@ -83,6 +83,83 @@ test("every workflow declares top-level permissions and job timeouts", () => {
   }
 });
 
+function parsePermissionEntries(lines, startIndex, indent, context) {
+  const entries = {};
+  const prefix = " ".repeat(indent);
+  for (let i = startIndex; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.trim() === "") continue;
+    if (!line.startsWith(prefix) || line[indent] === " ") break;
+    const match = line.slice(indent).match(/^([a-z][a-z-]*):\s*(\S+)\s*$/);
+    assert.ok(match, `${context}: malformed permissions line '${line}'`);
+    entries[match[1]] = match[2];
+  }
+  return entries;
+}
+
+test("workflow defaults are read-only and write scopes stay pinned to the jobs that need them", () => {
+  const splitJobs = (text) =>
+    text.slice(text.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const expectedJobPermissions = {
+    ".github/workflows/ci-full.yml": {
+      "notify-failure": { contents: "read", issues: "write" },
+    },
+    ".github/workflows/deploy-docs.yml": {
+      build: { contents: "read" },
+      deploy: { pages: "write", "id-token": "write" },
+    },
+    ".github/workflows/release.yml": {
+      "full-gate": { contents: "read", issues: "write" },
+      "build-windows-release": { contents: "read", "id-token": "write", attestations: "write" },
+      "publish-release": { contents: "write", "pull-requests": "read" },
+      "release-timings": { contents: "read", actions: "read" },
+    },
+  };
+
+  for (const rel of workflows) {
+    const text = readText(path.join(REPO, rel));
+    const lines = text.split("\n");
+    const topIndex = lines.findIndex((line) => /^permissions:/.test(line));
+    assert.ok(topIndex >= 0, `${rel} must declare top-level permissions`);
+    assert.equal(lines[topIndex], "permissions:", `${rel} must use block permissions instead of inline write-all/read-all`);
+    assert.deepEqual(
+      parsePermissionEntries(lines, topIndex + 1, 2, `${rel}:permissions`),
+      { contents: "read" },
+      `${rel} must keep top-level permissions read-only`,
+    );
+
+    for (const job of splitJobs(text)) {
+      const jobName = job.match(/^ {2}([\w-]+):/)[1];
+      const key = `${rel}:${jobName}`;
+      const jobLines = job.split("\n");
+      const permissionIndex = jobLines.findIndex((line) => /^ {4}permissions:/.test(line));
+      let actual;
+      if (permissionIndex >= 0) {
+        assert.equal(
+          jobLines[permissionIndex],
+          "    permissions:",
+          `${key} must declare block permissions instead of inline write-all/read-all`,
+        );
+        actual = parsePermissionEntries(jobLines, permissionIndex + 1, 6, key);
+      }
+      assert.deepEqual(
+        actual,
+        expectedJobPermissions[rel]?.[jobName],
+        `${key} has an unexpected job-level permission block`,
+      );
+    }
+  }
+});
+
+test("workflows never use privileged untrusted triggers such as pull_request_target or workflow_run", () => {
+  for (const rel of allCiYaml) {
+    const text = readText(path.join(REPO, rel));
+    for (const trigger of ["pull_request_target", "workflow_run", "issue_comment", "repository_dispatch"]) {
+      assert.doesNotMatch(text, new RegExp(`^ {0,2}${trigger}:`, "m"), `${rel} must not trigger on ${trigger}`);
+    }
+  }
+});
+
 function extractStepBlock(lines, lineIndex) {
   let start = lineIndex;
   while (start > 0 && !/^\s*-\s+/.test(lines[start])) {

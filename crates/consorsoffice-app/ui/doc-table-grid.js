@@ -38,6 +38,43 @@
     return rows;
   }
 
+  // Repeated header rows are the first `data-eo-header-rows` rows: keep the count inside the real rows
+  // (page spacer and repeated header artifacts are not rows) after rows are added or removed.
+  function headerRowCount(table) {
+    const raw = Number(table.dataset?.eoHeaderRows);
+    return Number.isInteger(raw) && raw > 0 ? raw : 0;
+  }
+
+  function setHeaderRowCount(table, count) {
+    if (Number.isInteger(count) && count > 0) table.dataset.eoHeaderRows = String(count);
+    else delete table.dataset.eoHeaderRows;
+  }
+
+  function clampHeaderRows(table) {
+    const header = headerRowCount(table);
+    if (header === 0) {
+      delete table.dataset?.eoHeaderRows;
+      return;
+    }
+    setHeaderRowCount(table, Math.min(header, rowsOf(table).length));
+  }
+
+  function adjustHeaderRowsOnInsert(table, oldRowCount, line) {
+    const header = headerRowCount(table);
+    if (header === 0) return;
+    const kept = Math.min(header, oldRowCount);
+    setHeaderRowCount(table, Math.min(line < kept ? header + 1 : header, oldRowCount + 1));
+  }
+
+  function adjustHeaderRowsOnDelete(table, oldRowCount, top, bottom) {
+    const header = headerRowCount(table);
+    if (header === 0) return;
+    const kept = Math.min(header, oldRowCount);
+    const headerEnd = Math.min(bottom, kept - 1);
+    const removed = headerEnd >= top ? headerEnd - top + 1 : 0;
+    setHeaderRowCount(table, Math.min(Math.max(0, kept - removed), oldRowCount - (bottom - top + 1)));
+  }
+
   // `{ trs, slots, at, width }`: `slots[r][c]` is the cell that covers the slot, `at.get(cell)` is
   // `{ row, col, rowSpan, colSpan }`. A span stops at the last row and at slots another cell already covers.
   function layoutOf(table) {
@@ -128,6 +165,7 @@
     const anchor = layout.trs[line] ?? null;
     const parent = (anchor ?? layout.trs.at(-1)).parentNode;
     parent.insertBefore(tr, anchor);
+    adjustHeaderRowsOnInsert(table, layout.trs.length, line);
     return { changed: true, cell: tr.firstChild ?? cell };
   }
 
@@ -255,6 +293,7 @@
       if (pos.row < top && end >= top) cell.rowSpan = pos.rowSpan - (Math.min(bottom, end) - top + 1);
     }
     for (let row = top; row <= bottom; row += 1) layout.trs[row].remove();
+    adjustHeaderRowsOnDelete(table, layout.trs.length, top, bottom);
     const keep = layout.trs[bottom + 1] ?? layout.trs[top - 1];
     return { changed: true, cell: Array.from(keep.children).find(isCell) };
   }
@@ -462,6 +501,6 @@
 
   host.__CONSORSOFFICE_DOC_TABLE_GRID__ = {
     layoutOf, rowStartsAfterColumnZero, rectOf, insertRow, insertColumn, deleteRows, deleteColumns, mergeCells, splitCell, blockSum, cellIn, tableAt,
-    findColgroup, colsOf, syncTableWidthFromCols, measureDefaultColTwips, ensureColgroup, equalizeColumns,
+    findColgroup, colsOf, syncTableWidthFromCols, measureDefaultColTwips, ensureColgroup, equalizeColumns, clampHeaderRows,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

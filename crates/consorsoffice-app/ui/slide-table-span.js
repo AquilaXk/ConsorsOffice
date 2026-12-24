@@ -141,14 +141,20 @@
   }
 
   // Adjust merge coordinates when a row or column is inserted (`delta = 1`) or removed (`delta = -1`).
+  // A merge whose span shrinks to a single cell (or below one) is no longer a merge and is dropped.
   function shiftMerges(merges, axis, index, delta) {
+    if (!Array.isArray(merges)) return [];
     const [start, span] = axis === "row" ? ["row", "rowSpan"] : ["col", "colSpan"];
-    return merges.map((m) => {
+    const out = [];
+    for (const m of merges) {
+      if (!m) continue;
       const next = { ...m };
       if (m[start] >= index + (delta < 0 ? 1 : 0)) next[start] = m[start] + delta;
       else if (m[start] + m[span] > index) next[span] = m[span] + delta;
-      return next;
-    });
+      if (!(next.rowSpan >= 1 && next.colSpan >= 1 && (next.rowSpan > 1 || next.colSpan > 1))) continue;
+      out.push(next);
+    }
+    return out;
   }
 
   host.__CONSORSOFFICE_SLIDE_TABLE_SPAN__ = Object.freeze({ MAX_ROWS, MAX_COLS, normalizeMerges, coverMap, growRange, mergeRange, splitAt, splitUnmerged, shiftMerges });

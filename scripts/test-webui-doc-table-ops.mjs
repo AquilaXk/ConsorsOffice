@@ -184,3 +184,38 @@ test("the table-only items are grayed out unless the caret is in a table", async
   assert.deepEqual(new Set(grayed()), new Set(["true"]));
   assert.equal(studioItem(t.document, "insert-table").getAttribute("aria-disabled"), "false");
 });
+
+test("sorting a table keeps its repeated header rows above the sorted data", async () => {
+  const t = await openWithTable([["2", "머리"], ["3", "다"], ["1", "가"]]);
+  t.table.dataset.eoHeaderRows = "1";
+  t.caretIn(1, 0);
+  await t.run("data-sort");
+  const rows = textsOf(t.table);
+  assert.equal(rows[0], "2|머리", "the repeated header row stays at the top");
+  assert.ok(
+    JSON.stringify(rows.slice(1)) === JSON.stringify(["3|다", "1|가"]) || JSON.stringify(rows.slice(1)) === JSON.stringify(["1|가", "3|다"]),
+    `the data rows sort below the header, got ${JSON.stringify(rows)}`,
+  );
+});
+
+test("repeated header row count follows row deletion and splitting", async () => {
+  const t = await openWithTable([["h0", "a"], ["h1", "b"], ["d1", "c"], ["d2", "d"]]);
+  t.table.dataset.eoHeaderRows = "2";
+  t.caretIn(1, 0);
+  await t.run("table-row-delete");
+  assert.equal(t.table.dataset.eoHeaderRows, "1", "deleting a header row reduces the repeated count");
+  assert.deepEqual(textsOf(t.table), ["h0|a", "d1|c", "d2|d"]);
+
+  const split = await openWithTable([["h0", "0"], ["h1", "1"], ["h2", "2"], ["d", "3"]]);
+  split.table.dataset.eoHeaderRows = "3";
+  split.caretIn(2, 0);
+  const item = split.document.querySelector('.md-item[data-hwp-web-cmd="hwp-table-split"]');
+  assert.ok(item, "the table split menu item exists");
+  item.dispatchEvent({ type: "click" });
+  await flushAsyncTurns(10);
+  const tables = split.editor.querySelectorAll("table");
+  assert.equal(tables.length, 2);
+  assert.equal(tables[0].dataset.eoHeaderRows, "2", "the upper table clamps its header count to its remaining rows");
+  assert.equal(tables[1].dataset.eoHeaderRows, undefined, "the lower table does not inherit the repeated header");
+  assert.deepEqual(textsOf(tables[1]), ["h2|2", "d|3"]);
+});

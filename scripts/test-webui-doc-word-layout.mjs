@@ -146,6 +146,48 @@ test("머리글 행 반복 marks the rows from the top through the caret's row, 
   assert.equal(h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "table").headerRows, undefined);
 });
 
+test("머리글 행 반복 and 표를 텍스트로 변환 count and read only the outer table's own rows", async () => {
+  const h = await createRunHarness([p("앞")]);
+  const doc = h.document;
+  const table = doc.createElement("table");
+  table.className = "eo-table";
+  const body = doc.createElement("tbody");
+  table.appendChild(body);
+  const cell = (text) => {
+    const td = doc.createElement("td");
+    td.textContent = text;
+    return td;
+  };
+  const row = (...cells) => {
+    const tr = doc.createElement("tr");
+    for (const item of cells) tr.appendChild(typeof item === "string" ? cell(item) : item);
+    return tr;
+  };
+  const nested = doc.createElement("table");
+  const nestedBody = doc.createElement("tbody");
+  const nestedRow = doc.createElement("tr");
+  const nestedCell = doc.createElement("td");
+  nestedCell.textContent = "안";
+  nestedRow.appendChild(nestedCell);
+  nestedBody.appendChild(nestedRow);
+  nested.appendChild(nestedBody);
+  const holder = doc.createElement("td");
+  holder.appendChild(nested);
+  for (const tr of [row("머리", "글"), row("값", holder), row("끝", "끝2")]) body.appendChild(tr);
+  h.editor.appendChild(table);
+
+  const target = body.children[2].children[0].firstChild;
+  await select(h, rangeOf(target, 0, target, 0));
+  await run(h, "table-header-repeat");
+  assert.equal(table.dataset.eoHeaderRows, "3", "nested rows are not counted in the outer table's repeated header count");
+
+  await run(h, "table-to-text");
+  click(h, "btn-doc-tc-ok");
+  await flushAsyncTurns(6);
+  const texts = Array.from(h.editor.querySelectorAll(":scope > p"), (el) => el.textContent);
+  assert.deepEqual(texts, ["앞", "머리\t글", "값\t안", "끝\t끝2"], "nested rows are not converted into extra paragraphs or cells");
+});
+
 test("텍스트를 표로 변환 turns the selected paragraphs into a table by paragraph, comma or tab", async () => {
   const h = await createRunHarness([p("가,나,다"), p("라,마"), p("바")]);
   const first = h.blocks[0].firstChild;

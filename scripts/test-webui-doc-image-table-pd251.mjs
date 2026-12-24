@@ -482,6 +482,13 @@ test("adversarial inputs, 원래 크기로, column border drag, all-column equal
   assert.equal(colsDragged.length, 3);
   assert.equal(colsDragged[0], 360);
 
+  // Dragging far past the dialog's 500mm cap clamps the column width at the same bound.
+  td00.dispatchEvent({ type: "pointerdown", target: td00, button: 0, clientX: 638, clientY: 10 });
+  document.dispatchEvent({ type: "pointermove", clientX: 999999, clientY: 10 });
+  document.dispatchEvent({ type: "pointerup", clientX: 999999, clientY: 10 });
+  const colsCapped = [...table.querySelectorAll("colgroup col")].map((c) => Number(c.dataset.eoColTwips));
+  assert.equal(colsCapped[0], Math.round(500 * (1440 / 25.4)), "column drag stops at 500mm");
+
   // Single-column selection (c1 === c2) 셀 너비를 같게 equalizes ALL 3 columns of the table!
   selection.addRange(rangeOf(td00, 0, td00, 0));
   document.querySelector('.menu-item[data-menu="table"]').dispatchEvent({ type: "mouseenter" });

@@ -68,6 +68,23 @@ test("a row or column inserted through a merge grows it and one before it moves 
   assert.deepEqual(span.shiftMerges(m, "row", 2, -1), [{ row: 1, col: 1, rowSpan: 1, colSpan: 2 }]);
 });
 
+test("deleting a row or column through a single-axis merge drops it instead of keeping an invalid span", async () => {
+  const h = await openSlide();
+  const span = h.host.__CONSORSOFFICE_SLIDE_TABLE_SPAN__;
+  const horizontal = [{ row: 0, col: 0, rowSpan: 1, colSpan: 2 }];
+  const vertical = [{ row: 0, col: 0, rowSpan: 2, colSpan: 1 }];
+  assert.deepEqual(span.shiftMerges(horizontal, "row", 0, -1), [], "deleting the only row of a horizontal merge drops it");
+  assert.deepEqual(span.shiftMerges(horizontal, "col", 0, -1), [], "deleting one of its two columns leaves one cell, not a merge");
+  assert.deepEqual(span.shiftMerges(vertical, "col", 0, -1), [], "deleting the only column of a vertical merge drops it");
+  assert.deepEqual(span.shiftMerges(vertical, "row", 0, -1), []);
+  assert.deepEqual(span.shiftMerges(horizontal, "row", 1, -1), horizontal, "deleting another row keeps the merge");
+  assert.deepEqual(span.shiftMerges(horizontal, "col", 3, 1), horizontal, "inserting after the merge keeps it");
+  assert.deepEqual(span.shiftMerges("hostile", "row", 0, 1), []);
+  const { edit } = h.host.__CONSORSOFFICE_SLIDE_TABLE_MATH__;
+  const rows = [["a", "b"], ["c", "d"]];
+  assert.deepEqual(edit(rows, { row: 0, col: 0 }, "row-delete", horizontal).merges, []);
+});
+
 test("a range that lies outside the table (after an undo shrank it) merges nothing and throws nothing", async () => {
   const h = await openSlide();
   const { mergeRange } = h.host.__CONSORSOFFICE_SLIDE_TABLE_SPAN__;

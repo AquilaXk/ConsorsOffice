@@ -14,6 +14,8 @@
   const DEFAULT_COL_TWIPS = 2160;
   const MIN_PROPS_MM = 2.5;
   const MAX_PROPS_MM = 500;
+  const MIN_COL_TWIPS = Math.max(TWIPS_PER_PX, MIN_DRAG_PX * TWIPS_PER_PX);
+  const MAX_COL_TWIPS = Math.round(MAX_PROPS_MM * TWIPS_PER_MM);
   const BORDER_HIT_PX = 5;
   const HEX6_RE = /^#?([0-9a-fA-F]{6})$/;
   const DOC_STYLE_IDS = ["single", "dot", "dashSmall", "dashed", "dashDot", "dashDotDot", "double", "triple", "thickThin", "thinThick", "thinThickThin", "thickMedium", "mediumThick", "tripleThick", "mediumThin", "thinMedium", "thinMediumThin", "wave", "thickWave", "diagonal", "heavy", "heavyAlt", "doubleThin", "doubleThinAlt", "dotDash"];
@@ -773,13 +775,15 @@
       const existedBefore = Boolean(grid.findColgroup(hit.table));
       const targetCol = grid.ensureColgroup(hit.table, hit.layout)[hit.col];
       if (!targetCol) return;
-      const startTwips = Number(targetCol.dataset.eoColTwips) || DEFAULT_COL_TWIPS;
+      const storedTwips = Number(targetCol.dataset.eoColTwips) || DEFAULT_COL_TWIPS;
+      const startTwips = Math.min(MAX_COL_TWIPS, Math.max(MIN_COL_TWIPS, storedTwips));
       const startPx = Math.max(MIN_DRAG_PX, Math.round(startTwips / TWIPS_PER_PX));
       const startX = Number(ev.clientX) || 0;
       let nextTwips = startTwips;
 
       const onMove = (moveEv) => {
-        nextTwips = Math.max(MIN_DRAG_PX, Math.round(startPx + layoutPx((Number(moveEv.clientX) || 0) - startX))) * TWIPS_PER_PX;
+        const moved = Math.round(startPx + layoutPx((Number(moveEv.clientX) || 0) - startX)) * TWIPS_PER_PX;
+        nextTwips = Math.min(MAX_COL_TWIPS, Math.max(MIN_COL_TWIPS, moved));
         targetCol.dataset.eoColTwips = String(nextTwips);
         grid.syncTableWidthFromCols(hit.table);
       };

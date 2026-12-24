@@ -336,8 +336,10 @@
       const tbody = table.tBodies?.[0] || table.querySelector("tbody") || table;
       const allRows = Array.from(tbody.children || []).filter((r) => r.tagName === "TR" && r.dataset?.eoPgArtifact === undefined);
       const rowCells = (r) => Array.from(r.children || []).filter((c) => c.tagName === "TD" || c.tagName === "TH");
-      let start = 0;
-      if (!table.tHead && tbody.tagName !== "THEAD") {
+      const rawHeader = Number(table.dataset?.eoHeaderRows);
+      const headRows = table.tHead ? Array.from(table.tHead.children || []).filter((r) => r.tagName === "TR") : [];
+      let start = Math.min(allRows.length, Math.max(0, (Number.isInteger(rawHeader) && rawHeader > 0 ? rawHeader : 0) - headRows.length));
+      if (!table.tHead) {
         while (start < allRows.length) {
           const cells = rowCells(allRows[start]);
           if (cells.length > 0 && cells.every((c) => c.tagName === "TH")) start += 1;
@@ -474,6 +476,7 @@
         const afterNode = table.nextSibling ?? null;
         parent.insertBefore(sep, afterNode);
         parent.insertBefore(lower, afterNode);
+        grid.clampHeaderRows(table);
         const target = lower.querySelector("td, th");
         if (target) placeCaret(target);
         return { changed: true, table: lower, target };

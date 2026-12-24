@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { switchModule, studioItem } from "./test-support/modules.mjs";
 import { build, createSelection, p, rangeOf, textNodeOf } from "./test-support/doc-run-harness.mjs";
@@ -218,4 +221,29 @@ test("R2-P0-03: doc-table selectionchange/input avoid review card rebuilds and p
   assert.equal(reviewList.children.length, 0);
   editor.dispatchEvent({ type: "input" });
   assert.ok(reviewList.children.length > 0, "renderReviewPane self-heals externally cleared review list");
+});
+
+test("table parity rows reference existing source, test, policy and format evidence", () => {
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const policy = fs.readFileSync(path.join(repo, "docs/policy-decisions.md"), "utf8");
+  const policies = new Set(Array.from(policy.matchAll(/PD-(\d+)/g), (m) => Number(m[1])));
+  const refRe = /(?:ui\/[A-Za-z0-9_.-]+\.js|scripts\/test-[A-Za-z0-9_.-]+\.mjs|crates\/[A-Za-z0-9_./-]+\.rs|apps\/[A-Za-z0-9_./-]+)/g;
+  for (const app of ["doc", "sheet", "slide", "hwp", "pages"]) {
+    const rel = `docs/parity/${app}.md`;
+    const lines = fs.readFileSync(path.join(repo, rel), "utf8").split(/\r?\n/);
+    lines.forEach((line, index) => {
+      if (!line.trim().startsWith("|") || !/표|table/i.test(line)) return;
+      for (const match of line.matchAll(refRe)) {
+        const ref = match[0];
+        const target = ref.startsWith("ui/") ? path.join(repo, "crates/consorsoffice-app", ref) : path.join(repo, ref);
+        assert.ok(fs.existsSync(target), `${rel}:${index + 1} references missing ${ref}`);
+      }
+      for (const match of line.matchAll(/PD-(\d+)/g)) {
+        assert.ok(policies.has(Number(match[1])), `${rel}:${index + 1} references missing PD-${match[1]}`);
+      }
+    });
+  }
+  const sheetParity = fs.readFileSync(path.join(repo, "docs/parity/sheet.md"), "utf8");
+  assert.match(sheetParity, /ui\/sheet-table-style\.js/);
+  assert.match(sheetParity, /ui\/sheet-table-gallery\.js/);
 });

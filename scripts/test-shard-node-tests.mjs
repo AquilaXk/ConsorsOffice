@@ -159,6 +159,12 @@ test("the repository weights cover every test file and split ten shards evenly",
   assert.ok(Math.max(...loads) <= mean * 1.05, `shard loads ${loads.join(",")} are not balanced`);
 });
 
+test("the repository weights name only test files that exist", () => {
+  const names = new Set(listTestFiles());
+  const weights = loadWeights();
+  for (const name of weights.keys()) assert.ok(names.has(name), `orphan weight for missing file ${name}`);
+});
+
 test("the CLI prints one scripts/ path per line and exits non-zero on a bad spec", () => {
   const names = listTestFiles();
   const weights = loadWeights();

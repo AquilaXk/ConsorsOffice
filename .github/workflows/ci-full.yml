@@ -522,6 +522,8 @@ jobs:
 
       - name: Verify Quick Look extensions register and render fixtures
         if: steps.paths.outputs.run == 'true'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
         run: |
           node scripts/verify-quicklook-runtime.mjs target/release/bundle/macos/ConsorsOffice.app \
             third_party/rhwp/rhwp-studio/public/samples/field-01.hwp \
@@ -703,6 +705,8 @@ jobs:
 
       - name: Verify Quick Look runtime hard gate (appex, codesign, pluginkit, qlmanage thumbnail)
         if: steps.paths.outputs.run == 'true'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
         run: |
           set -euo pipefail
           node scripts/verify-quicklook-runtime.mjs --plug-ins-dir target/quicklook/PlugIns \

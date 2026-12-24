@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { COMMAND_TIMEOUTS, PLUG_INS_DIR_FLAG, RUNTIME_FLAG, capture, checkAppexes, checkFixtures, evaluateGate, failureOf, parseRuntimeArgs, plugInsDirectoryOf } from "./verify-quicklook-runtime.mjs";
+import {
+  COMMAND_TIMEOUTS, LSREGISTER, PLUG_INS_DIR_FLAG, RUNTIME_FLAG, buildContainerInfo, capture, checkAppexes, checkFixtures,
+  evaluateGate, failureOf, parseRuntimeArgs, plistXml, plugInsDirectoryOf, readDesktopConf, runRuntimeCheck, stageContainerApp,
+} from "./verify-quicklook-runtime.mjs";
 import { EXTENSIONS, MIN_MACOS, byCodeUnits, entitlements } from "./quicklook-config.mjs";
-import { MACOS_MIN_SYSTEM_VERSION } from "./desktop-file-associations.mjs";
+import { MACOS_MIN_SYSTEM_VERSION, REQUIRED_UTIS, checkMacInfoPlist } from "./desktop-file-associations.mjs";
 import {
   checkApp,
   checkAppInfo,
@@ -216,7 +219,10 @@ test("the release bundle check reads the app's minimum system version from Info.
 
 test("the Quick Look runtime check uses qlmanage thumbnails, never the hanging preview mode", () => {
   const script = read("scripts/verify-quicklook-runtime.mjs");
-  assert.match(script, /qlArgs = \["-t", "-s", "256", "-o", outdir/);
+  assert.match(script, /qlArgs = \["-t", "-x", "-s", "256", "-o", outdir/);
+  assert.match(script, /temporary container app/);
+  assert.match(script, /buildContainerInfo/);
+  assert.match(script, /checkMacInfoPlist\(info, conf\)/);
   assert.doesNotMatch(script, /"qlmanage"[^\n]*"-p"|qlArgs[^\n]*-p/);
   assert.doesNotMatch(script, /commandExists|timeoutCommand|\["timeout", "gtimeout"\]/, "command bounds live inside Node, not external timeout tools");
   assert.match(script, /timeout: timeoutMs/);
@@ -225,6 +231,9 @@ test("the Quick Look runtime check uses qlmanage thumbnails, never the hanging p
   assert.match(script, /"pluginkit", \["-a", appex\], COMMAND_TIMEOUTS\.pluginkit/);
   assert.match(script, /"pluginkit", \["-m", "-v"\], COMMAND_TIMEOUTS\.pluginkit/);
   assert.match(script, /run\("codesign", \["--verify", "--deep", "--strict", appex\], COMMAND_TIMEOUTS\.codesign\)/);
+  assert.match(script, /"codesign", \["--force", "--sign", identity, \.\.\.timestamp, app\]/);
+  assert.match(script, /"pluginkit", \["-r", appex\], COMMAND_TIMEOUTS\.pluginkit/);
+  assert.match(script, /LSREGISTER, \["-u", app\]/);
   assert.match(script, /run\("qlmanage", qlArgs, COMMAND_TIMEOUTS\.qlmanage\)/);
   assert.match(script, /--allow-runtime-unavailable/);
   for (const [name, ms] of Object.entries(COMMAND_TIMEOUTS)) {
@@ -526,6 +535,128 @@ test("runtime arguments support an app bundle and a staged PlugIns directory", (
   assert.equal(plugInsDirectoryOf({ app: null, plugInsDir: "target/quicklook/PlugIns" }), resolve("target/quicklook/PlugIns"));
 });
 
+test("the staged container app mirrors the desktop bundle's document types and exported UTIs", () => {
+  const conf = readDesktopConf();
+  const info = buildContainerInfo(conf, "1.2.3");
+  assert.deepEqual(checkMacInfoPlist(info, conf), []);
+  assert.equal(info.CFBundleIdentifier, conf.identifier);
+  assert.equal(info.CFBundleExecutable, conf.mainBinaryName);
+  assert.equal(info.LSMinimumSystemVersion, conf.bundle.macOS.minimumSystemVersion);
+  assert.equal(info.CFBundleShortVersionString, "1.2.3");
+  assert.equal(info.CFBundleVersion, "1.2.3");
+  const exported = info.UTExportedTypeDeclarations.map((type) => type.UTTypeIdentifier).sort(byCodeUnits);
+  const own = [...REQUIRED_UTIS.values()].map((uti) => uti.exported).sort(byCodeUnits);
+  assert.deepEqual(exported, own);
+  const declared = info.CFBundleDocumentTypes.flatMap((doc) => doc.LSItemContentTypes);
+  for (const uti of REQUIRED_UTIS.values()) {
+    assert.ok(declared.includes(uti.exported), `container app opens ${uti.exported}`);
+    assert.ok(declared.includes(uti.external), `container app opens ${uti.external}`);
+  }
+  const hwp = info.UTExportedTypeDeclarations.find((type) => type.UTTypeIdentifier === REQUIRED_UTIS.get("hwp").exported);
+  assert.deepEqual(hwp.UTTypeTagSpecification["public.filename-extension"], ["hwp"]);
+  assert.equal(hwp.UTTypeTagSpecification["public.mime-type"], "application/x-hwp");
+  const xml = plistXml(info);
+  assert.match(xml, /<key>UTExportedTypeDeclarations<\/key>/);
+  assert.match(xml, /<key>CFBundleIdentifier<\/key>\n\s*<string>com\.aquilaxk\.consorsoffice<\/string>/);
+});
+
+test("--plug-ins-dir stages a temporary container app and removes its registration", (t) => {
+  const source = stagedPlugInsDir();
+  const executableSource = join(source, "stub");
+  writeFileSync(executableSource, "#!/bin/sh\nexit 0\n");
+  t.after(() => rmSync(source, { recursive: true, force: true }));
+  const calls = [];
+  const run = (command, args) => {
+    calls.push([command, ...args]);
+    return commandResult();
+  };
+  const staged = stageContainerApp(source, { version: "1.2.3", executableSource, run });
+  try {
+    assert.deepEqual(staged.runtimeProblems, []);
+    assert.ok(existsSync(join(staged.app, "Contents/Info.plist")));
+    assert.ok(existsSync(join(staged.app, "Contents/MacOS/ConsorsOffice")));
+    for (const ext of EXTENSIONS) assert.ok(existsSync(join(staged.plugInsDir, ext.appexName)));
+    const sign = calls.find((call) => call[0] === "codesign" && call[1] === "--force");
+    assert.ok(sign, "the container app is signed");
+    assert.ok(sign.includes(staged.app));
+    assert.equal(sign.includes("--deep"), false, "signing the wrapper does not strip the extension entitlements");
+    assert.ok(sign.includes("--timestamp=none"));
+    const root = staged.root;
+    assert.deepEqual(staged.cleanup().runtimeProblems, []);
+    assert.equal(existsSync(root), false);
+    assert.equal(calls.filter((call) => call[0] === "pluginkit" && call[1] === "-r").length, EXTENSIONS.length);
+    assert.ok(calls.some((call) => call[0] === LSREGISTER && call[1] === "-u" && call[2] === staged.app));
+  } finally {
+    rmSync(staged.root, { recursive: true, force: true });
+  }
+});
+
+test("the runtime check stages a container app, renders with qlmanage -x and cleans up even on failure", (t) => {
+  const source = stagedPlugInsDir();
+  const work = mkdtempSync(join(tmpdir(), "quicklook-fixture-"));
+  const executableSource = join(work, "stub");
+  writeFileSync(executableSource, "#!/bin/sh\nexit 0\n");
+  const fixture = join(work, "sample.hwp");
+  writeFileSync(fixture, "sample");
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from([0x00, 0x01])]);
+  t.after(() => {
+    rmSync(source, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  });
+  const makeRunner = (writePng) => {
+    const calls = [];
+    const run = (command, args) => {
+      calls.push([command, ...args]);
+      if (command === "codesign") return commandResult();
+      if (command === "pluginkit" && args[0] === "-a") return commandResult();
+      if (command === "pluginkit" && args[0] === "-m") {
+        return commandResult({ stdout: EXTENSIONS.map((ext) => ext.bundleId).join("\n") });
+      }
+      if (command === "pluginkit" && args[0] === "-r") return commandResult();
+      if (command === LSREGISTER) return commandResult();
+      if (command === "pkill") return commandResult({ status: 1, stderr: "no process" });
+      if (command === "qlmanage") {
+        if (writePng) writeFileSync(join(args[args.indexOf("-o") + 1], "sample.hwp.png"), png);
+        return commandResult();
+      }
+      throw new Error(`unexpected command ${command} ${args.join(" ")}`);
+    };
+    return { run, calls };
+  };
+  const quiet = { log() {}, warn() {}, error() {} };
+  const stage = { version: "1.2.3", executableSource };
+
+  const success = makeRunner(true);
+  const code = runRuntimeCheck([PLUG_INS_DIR_FLAG, source, fixture], { platform: "darwin", run: success.run, stage, settleMs: 0, ...quiet });
+  assert.equal(code, 0);
+  const qlmanage = success.calls.find((call) => call[0] === "qlmanage");
+  assert.ok(qlmanage, "qlmanage ran");
+  assert.deepEqual(qlmanage.slice(1, 4), ["-t", "-x", "-s"], "the quicklookd path is used");
+  assert.equal(qlmanage.includes("-p"), false);
+  const sign = success.calls.find((call) => call[0] === "codesign" && call[1] === "--force");
+  const containerApp = sign.at(-1);
+  assert.ok(success.calls.some((call) => call[0] === LSREGISTER && call[1] === "-f" && call[2] === containerApp));
+  const added = success.calls.filter((call) => call[0] === "pluginkit" && call[1] === "-a");
+  assert.equal(added.length, EXTENSIONS.length);
+  for (const call of added) assert.ok(call[2].startsWith(join(containerApp, "Contents/PlugIns")));
+  assert.ok(success.calls.some((call) => call[0] === "pkill"));
+  assert.equal(existsSync(containerApp), false, "the temporary container app is removed");
+  assert.equal(success.calls.filter((call) => call[0] === "pluginkit" && call[1] === "-r").length, EXTENSIONS.length);
+  assert.ok(success.calls.some((call) => call[0] === LSREGISTER && call[1] === "-u" && call[2] === containerApp));
+
+  const failure = makeRunner(false);
+  const errors = [];
+  const failed = runRuntimeCheck([PLUG_INS_DIR_FLAG, source, fixture], {
+    platform: "darwin", run: failure.run, stage, settleMs: 0, ...quiet, error: (line) => errors.push(line),
+  });
+  assert.equal(failed, 1, "a missing PNG fails the hard gate");
+  assert.ok(errors.some((line) => /produced no non-empty PNG/.test(line)));
+  const failedSign = failure.calls.find((call) => call[0] === "codesign" && call[1] === "--force");
+  const failedApp = failedSign.at(-1);
+  assert.equal(existsSync(failedApp), false, "a failing run still removes the temporary container app");
+  assert.ok(failure.calls.some((call) => call[0] === LSREGISTER && call[1] === "-u" && call[2] === failedApp));
+});
+
 test("the hard gate fails on a missing extension directory or a codesign failure", () => {
   const partial = stagedPlugInsDir([EXTENSIONS[1].appexName]);
   try {
@@ -586,7 +717,7 @@ test("the hard gate fails when qlmanage renders no valid PNG or times out", () =
     const run = (command, args) => {
       calls.push([command, ...args]);
       assert.equal(command, "qlmanage");
-      assert.equal(args[0], "-t");
+      assert.deepEqual(args.slice(0, 3), ["-t", "-x", "-s"]);
       assert.equal(args.includes("-p"), false, "preview mode is forbidden");
       if (writeFile) writeFile(join(args[args.indexOf("-o") + 1], "sample.hwp.png"));
       return commandResult();
@@ -741,4 +872,29 @@ test("the verify-quicklook runtime hard gate decision is recorded (PD-683)", () 
     assert.ok(section.includes(token), `PD-683 names ${token}`);
   }
   assert.match(read("docs/DEVELOPMENT.md"), /verify-quicklook-runtime\.mjs --plug-ins-dir target\/quicklook\/PlugIns/);
+});
+
+test("the Quick Look runtime container staging decision is recorded (PD-792)", () => {
+  const policy = read("docs/policy-decisions.md");
+  const at = policy.indexOf("## PD-792:");
+  assert.ok(at > 0, "PD-792 is recorded in the policy decisions");
+  assert.equal(policy.indexOf("## PD-792:"), policy.lastIndexOf("## PD-792:"), "PD-792 is unique");
+  const section = policy.slice(at);
+  for (const token of [
+    "verify-quicklook-runtime.mjs",
+    "--plug-ins-dir",
+    "buildContainerInfo",
+    "checkMacInfoPlist",
+    "qlmanage -t -x",
+    "pluginkit -r",
+    "lsregister -u",
+    "미확인",
+  ]) {
+    assert.ok(section.includes(token), `PD-792 names ${token}`);
+  }
+  const development = read("docs/DEVELOPMENT.md");
+  assert.match(development, /qlmanage -t -x/);
+  const ciFull = read(".github/workflows/ci-full.yml");
+  const step = ciFull.slice(ciFull.indexOf("Verify Quick Look runtime hard gate"));
+  assert.match(step.slice(0, step.indexOf("- name:")), /APPLE_SIGNING_IDENTITY: \$\{\{ secrets\.APPLE_SIGNING_IDENTITY \|\| '-' \}\}/);
 });

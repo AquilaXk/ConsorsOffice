@@ -666,6 +666,7 @@
         structure.refreshSheetChrome();
         input.afterSheetSwitch(target);
         rulesUi?.syncArrow();
+        rulesUi?.onSheetSwitch?.();
         rulesUi?.syncClearMenu();
       },
     });

@@ -35,13 +35,20 @@
   }
 
   const isValidColor = (c) => /^#[0-9a-f]{6}$/i.test(c || "");
+  const stringOr = (value, fallback) => (typeof value === "string" ? value : fallback);
 
+  // A malformed rule still has to leave the list and the gallery drawable: unknown or broken parts fall back to nothing
+  // or to the default colours instead of throwing while the rule list is rendered.
   function previewOf(rule, iconSets) {
-    switch (rule?.t) {
-      case "bar":
-        return { kind: "bar", neg: rule.neg ?? "#ff0000", pos: rule.pos || "#638ec6", gradient: rule.grad !== false };
+    if (!rule || typeof rule !== "object") return null;
+    switch (rule.t) {
+      case "bar": {
+        const pos = isValidColor(rule.pos) ? rule.pos : "#638ec6";
+        const neg = rule.neg === "" ? "" : isValidColor(rule.neg) ? rule.neg : "#ff0000";
+        return { kind: "bar", neg, pos, gradient: rule.grad !== false };
+      }
       case "scale": {
-        const stops = (rule.stops || []).map((s) => s.c).filter(isValidColor);
+        const stops = (Array.isArray(rule.stops) ? rule.stops : []).map((s) => s?.c).filter(isValidColor);
         if (stops.length === 0) return null;
         const colors = new Array(SAMPLES);
         for (let i = 0; i < SAMPLES; i += 1) {
@@ -50,13 +57,20 @@
         return { kind: "scale", colors };
       }
       case "icons": {
-        const icons = iconSets[rule.set];
-        return icons ? { kind: "icons", icons: icons.slice().reverse() } : null;
+        const icons = rule.set !== undefined && iconSets && Object.hasOwn(iconSets, rule.set) ? iconSets[rule.set] : null;
+        return Array.isArray(icons) ? { kind: "icons", icons: icons.slice().reverse() } : null;
       }
       case undefined:
         return null;
       default:
-        return { kind: "style", text: SAMPLE_TEXT, bg: rule.bg || "", fg: rule.fg || "", flags: rule.fl || 0, ...(rule.bd ? { bd: rule.bd } : {}) };
+        return {
+          kind: "style",
+          text: SAMPLE_TEXT,
+          bg: stringOr(rule.bg, ""),
+          fg: stringOr(rule.fg, ""),
+          flags: Number.isFinite(rule.fl) ? rule.fl : 0,
+          ...(rule.bd && typeof rule.bd === "object" ? { bd: rule.bd } : {}),
+        };
     }
   }
 

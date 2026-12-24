@@ -33,22 +33,26 @@
 
   function fillBarForm(kit, rule) {
     const { setVal, setChecked, setSelect } = kit;
-    const pos = (rule.pos || "#638ec6").toLowerCase();
-    const neg = (rule.neg || "#ff0000").toLowerCase();
-    setSelect("sheet-cf-bar-min-kind", rule.min.k);
-    setVal("sheet-cf-bar-min-val", rule.min.v);
-    setSelect("sheet-cf-bar-max-kind", rule.max.k);
-    setVal("sheet-cf-bar-max-val", rule.max.v);
+    const r = rule && typeof rule === "object" ? rule : {};
+    const text = (value, fallback) => (typeof value === "string" && value ? value.toLowerCase() : fallback);
+    const pos = text(r.pos, "#638ec6");
+    const neg = text(r.neg, "#ff0000");
+    const min = r.min && typeof r.min === "object" ? r.min : {};
+    const max = r.max && typeof r.max === "object" ? r.max : {};
+    setSelect("sheet-cf-bar-min-kind", text(min.k, "min"));
+    setVal("sheet-cf-bar-min-val", min.v ?? "");
+    setSelect("sheet-cf-bar-max-kind", text(max.k, "max"));
+    setVal("sheet-cf-bar-max-val", max.v ?? "");
     setVal("sheet-cf-bar-pos", pos);
     setVal("sheet-cf-bar-neg", neg);
-    setChecked("sheet-cf-bar-grad", rule.grad !== false);
-    setChecked("sheet-cf-show", rule.show !== false);
-    setSelect("sheet-cf-bar-dir", BAR_DIRS.includes(rule.dir) ? rule.dir : "context");
-    setSelect("sheet-cf-bar-border", rule.bdOn ? "solid" : "none");
-    setVal("sheet-cf-bar-bpos", (rule.bpos || pos).toLowerCase());
-    setVal("sheet-cf-bar-bneg", (rule.bneg || neg).toLowerCase());
-    setSelect("sheet-cf-bar-axis", BAR_AXES.includes(rule.axis) ? rule.axis : "automatic");
-    setVal("sheet-cf-bar-axis-color", (rule.axisColor || "#000000").toLowerCase());
+    setChecked("sheet-cf-bar-grad", r.grad !== false);
+    setChecked("sheet-cf-show", r.show !== false);
+    setSelect("sheet-cf-bar-dir", BAR_DIRS.includes(r.dir) ? r.dir : "context");
+    setSelect("sheet-cf-bar-border", r.bdOn ? "solid" : "none");
+    setVal("sheet-cf-bar-bpos", text(r.bpos, pos));
+    setVal("sheet-cf-bar-bneg", text(r.bneg, neg));
+    setSelect("sheet-cf-bar-axis", BAR_AXES.includes(r.axis) ? r.axis : "automatic");
+    setVal("sheet-cf-bar-axis-color", text(r.axisColor, "#000000"));
   }
 
   function readBarForm(kit, colorOf) {

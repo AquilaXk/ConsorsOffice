@@ -26,7 +26,7 @@
     lead,
     fields,
     check: needs(...fields),
-    build: (v) => ({ t: "cellIs", op, a: v.a.trim(), b: (v.b ?? "").trim() }),
+    build: (v) => ({ t: "cellIs", op, a: String(v.a ?? "").trim(), b: String(v.b ?? "").trim() }),
   });
   const rank = (title, lead, bottom, percent) => ({
     title,
@@ -51,14 +51,14 @@
       lead: "다음 텍스트를 포함하는 셀",
       fields: ["text"],
       check: needs("text"),
-      build: (v) => ({ t: "text", op: "contains", text: v.text }),
+      build: (v) => ({ t: "text", op: "contains", text: String(v.text ?? "") }),
     },
     date: {
       title: "발생 날짜",
       lead: "다음 날짜에 발생한 셀",
       fields: ["period"],
       check: needs("period"),
-      build: (v) => ({ t: "period", period: v.period }),
+      build: (v) => ({ t: "period", period: String(v.period ?? "") }),
     },
     dup: {
       title: "중복 값",
@@ -80,12 +80,13 @@
   // The rule a quick dialog makes, or the message of what is missing. `format` is an entry of FORMATS (a custom format is made
   // in the rule manager, the rule starts with the first format's colors).
   function quickRule(kind, values, format, range) {
-    const spec = QUICK[kind];
+    const spec = Object.hasOwn(QUICK, kind) ? QUICK[kind] : null;
     if (!spec) return { error: "알 수 없는 규칙입니다." };
-    const error = spec.check(values);
+    const input = values && typeof values === "object" ? values : {};
+    const error = spec.check(input);
     if (error) return { error };
     const style = format && format.id !== CUSTOM_FORMAT.id ? format : FORMATS[0];
-    const rule = { r: range, ...spec.build(values), stop: false, fl: 0 };
+    const rule = { r: range, ...spec.build(input), stop: false, fl: 0 };
     if (style.bg) rule.bg = style.bg;
     if (style.fg) rule.fg = style.fg;
     if (style.bd) rule.bd = { ...style.bd };
@@ -199,7 +200,8 @@
   // The rules of `cf` shown for a scope: all of them, or those whose range meets `selection` (boxes).
   function rulesInScope(cf, scope, selection, parseRanges) {
     const shown = [];
-    cf.forEach((rule, index) => {
+    (Array.isArray(cf) ? cf : []).forEach((rule, index) => {
+      if (!rule || typeof rule !== "object") return;
       if (scope === "sheet" || (parseRanges(rule.r) || []).some((box) => selection.some((cut) => meets(box, cut)))) shown.push(index);
     });
     return shown;
@@ -208,7 +210,8 @@
   // The rules after the cells of `cuts` are cleared from them: a rule keeps what lies outside, one with nothing left is dropped.
   function clearRange(cf, cuts, parseRanges, formatRanges) {
     const out = [];
-    for (const rule of cf) {
+    for (const rule of Array.isArray(cf) ? cf : []) {
+      if (!rule || typeof rule !== "object") continue;
       const boxes = parseRanges(rule.r) || [];
       if (!boxes.some((box) => cuts.some((cut) => meets(box, cut)))) {
         out.push(rule);

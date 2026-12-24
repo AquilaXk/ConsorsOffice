@@ -150,7 +150,9 @@
     const out = [];
     for (const part of String(text || "").split(/\s+/)) {
       if (!part) continue;
-      const [a, b = a] = part.split(":");
+      const ends = part.split(":");
+      if (ends.length > 2) return null;
+      const [a, b = a] = ends;
       const p = parseCell(a);
       const q = parseCell(b);
       if (!p || !q) return null;
@@ -211,8 +213,13 @@
   function decodePacked(packed) {
     const out = [];
     if (!packed || typeof packed.w !== "string") return out;
-    const bytes = host.__CONSORSOFFICE_SHEET_UTILS__.base64ToBytes(packed.w, host.atob);
-    const view = new DataView(bytes.buffer);
+    let bytes;
+    try {
+      bytes = host.__CONSORSOFFICE_SHEET_UTILS__.base64ToBytes(packed.w, host.atob);
+    } catch {
+      return out;
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const words = Math.floor(bytes.length / 4);
     const pal = Array.isArray(packed.pal) ? packed.pal : [];
     const borders = Array.isArray(packed.bd) ? packed.bd : [];
@@ -374,9 +381,16 @@
     let hasBoxes = false;
 
     const blank = () => ({ cf: [], dv: [] });
-    const isEmpty = (r) => !r || ((r.cf || []).length === 0 && (r.dv || []).length === 0);
+    const isRuleObject = (rule) => rule !== null && typeof rule === "object" && !Array.isArray(rule);
+    // File and snapshot input can carry a missing or malformed list: keep only the rule objects, never crash a paint or payload.
+    const normalizeSet = (r) => ({
+      cf: Array.isArray(r?.cf) ? r.cf.filter(isRuleObject) : [],
+      dv: Array.isArray(r?.dv) ? r.dv.filter(isRuleObject) : [],
+    });
+    const isEmpty = (r) => !isRuleObject(r) || (normalizeSet(r).cf.length === 0 && normalizeSet(r).dv.length === 0);
 
     function boxesOf(rule) {
+      if (!isRuleObject(rule)) return [];
       let boxes = boxCache.get(rule);
       if (boxes === undefined) {
         boxes = parseRanges(rule.r) || [];
@@ -437,7 +451,7 @@
       rules.clear();
       clearFx();
       for (const [sheet, r] of Object.entries(bySheet || {})) {
-        if (!isEmpty(r)) rules.set(sheet, { cf: r.cf || [], dv: r.dv || [] });
+        if (!isEmpty(r)) rules.set(sheet, normalizeSet(r));
       }
       const boxes = refreshBoxes();
       version += 1;
@@ -454,7 +468,7 @@
 
     function set(sheet, next) {
       if (isEmpty(next)) rules.delete(sheet);
-      else rules.set(sheet, { cf: next.cf || [], dv: next.dv || [] });
+      else rules.set(sheet, normalizeSet(next));
       clearFx(sheet);
       const boxes = refreshBoxes();
       version += 1;

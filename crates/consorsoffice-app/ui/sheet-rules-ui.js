@@ -194,15 +194,17 @@
     }
 
     function describe(rule) {
-      const kind = TYPE_LABELS[rule.t] || rule.t;
+      if (!rule || typeof rule !== "object") return "";
+      const label = (table, key) => (Object.hasOwn(table, key) ? table[key] : key);
+      const kind = label(TYPE_LABELS, rule.t);
       let detail = "";
-      if (rule.t === "cellIs") detail = " " + (CMP_LABELS[rule.op] || rule.op) + " " + rule.a + (rule.b ? "~" + rule.b : "");
+      if (rule.t === "cellIs") detail = " " + label(CMP_LABELS, rule.op) + " " + rule.a + (rule.b ? "~" + rule.b : "");
       else if (rule.t === "text") detail = " " + rule.op + " " + rule.text;
       else if (rule.t === "top") detail = (rule.bottom ? " 하위 " : " 상위 ") + rule.n + (rule.percent ? "%" : "");
       else if (rule.t === "expr") detail = " " + rule.formula;
-      else if (rule.t === "period") detail = " " + (PERIOD_LABELS[rule.period] || rule.period);
-      else if (rule.t === "icons") detail = " " + (rules.ICON_SET_LABELS[rule.set] || rule.set);
-      return kind + detail;
+      else if (rule.t === "period") detail = " " + label(PERIOD_LABELS, rule.period);
+      else if (rule.t === "icons") detail = " " + label(rules.ICON_SET_LABELS, rule.set);
+      return String(kind) + detail;
     }
 
     function refreshKindRows(dialogId, type, styleTypes) {
@@ -256,8 +258,9 @@
           opt.textContent = text;
           kind.appendChild(opt);
         }
-        const preset = thresholds?.[i] || { k: "percent", v: String(Math.round((100 * i) / n)) };
-        kind.value = preset.k;
+        const given = Array.isArray(thresholds) ? thresholds[i] : null;
+        const preset = given && typeof given === "object" ? given : { k: "percent", v: String(Math.round((100 * i) / n)) };
+        kind.value = typeof preset.k === "string" ? preset.k : "percent";
         input.value = preset.v ?? "";
         for (const part of [label, kind, input]) row.appendChild(part);
         box.appendChild(row);
@@ -369,6 +372,8 @@
       list.replaceChildren();
       const all = rules.get(getActiveSheetName()).cf;
       for (const index of shownIndexes()) {
+        const rule = all[index];
+        if (!rule || typeof rule !== "object") continue;
         const li = document.createElement("li");
         li.dataset.index = String(index);
         li.setAttribute("role", "option");
@@ -377,20 +382,20 @@
         ruleCell.className = "sheet-cf-rule-cell";
         const text = document.createElement("span");
         text.className = "cf-row-text";
-        text.textContent = index + 1 + ". " + describe(all[index]);
+        text.textContent = index + 1 + ". " + describe(rule);
         const preview = document.createElement("span");
         preview.className = "cfp";
-        previews.paint(preview, all[index], rules.ICON_SETS, rules.iconMask);
+        previews.paint(preview, rule, rules.ICON_SETS, rules.iconMask);
         ruleCell.appendChild(text);
         ruleCell.appendChild(preview);
         const rangeCell = document.createElement("span");
         rangeCell.className = "sheet-cf-range-cell";
-        rangeCell.textContent = all[index].r;
+        rangeCell.textContent = typeof rule.r === "string" ? rule.r : "";
         const stopCell = document.createElement("label");
         stopCell.className = "sheet-cf-stop-cell";
         const stop = document.createElement("input");
         stop.type = "checkbox";
-        stop.checked = Boolean(all[index].stop);
+        stop.checked = Boolean(rule.stop);
         stop.dataset.cfStop = String(index);
         stop.setAttribute("aria-label", "True일 경우 중지");
         stopCell.appendChild(stop);
@@ -478,77 +483,79 @@
     }
 
     function fillCfForm(rule) {
+      const r = rule && typeof rule === "object" ? rule : {};
       defaultCfForm();
-      setVal("sheet-cf-range", rule.r);
-      setSelect("sheet-cf-type-select", rule.t);
-      setChecked("sheet-cf-stop-if-true", rule.stop);
-      switch (rule.t) {
+      setVal("sheet-cf-range", typeof r.r === "string" ? r.r : "");
+      if (typeof r.t === "string" && r.t) setSelect("sheet-cf-type-select", r.t);
+      setChecked("sheet-cf-stop-if-true", Boolean(r.stop));
+      switch (r.t) {
         case "cellIs":
-          setSelect("sheet-cf-cmp-select", rule.op);
-          setVal("sheet-cf-a", rule.a);
-          setVal("sheet-cf-b", rule.b);
+          if (typeof r.op === "string" && r.op) setSelect("sheet-cf-cmp-select", r.op);
+          setVal("sheet-cf-a", r.a ?? "");
+          setVal("sheet-cf-b", r.b ?? "");
           break;
         case "text":
-          setSelect("sheet-cf-textop-select", rule.op);
-          setVal("sheet-cf-text", rule.text);
+          if (typeof r.op === "string" && r.op) setSelect("sheet-cf-textop-select", r.op);
+          setVal("sheet-cf-text", r.text ?? "");
           break;
         case "top":
-          setSelect("sheet-cf-top-select", rule.bottom ? "bottom" : "top");
-          setVal("sheet-cf-n", String(rule.n));
-          setChecked("sheet-cf-percent", rule.percent);
+          setSelect("sheet-cf-top-select", r.bottom ? "bottom" : "top");
+          setVal("sheet-cf-n", r.n === undefined || r.n === null ? "" : String(r.n));
+          setChecked("sheet-cf-percent", Boolean(r.percent));
           break;
         case "average":
           setSelect(
             "sheet-cf-avg-select",
-            (rule.above ? "above" : "below") + (rule.equal ? "Equal" : "")
+            (r.above ? "above" : "below") + (r.equal ? "Equal" : "")
           );
-          setVal("sheet-cf-std", String(rule.std || 0));
+          setVal("sheet-cf-std", String(r.std || 0));
           break;
         case "dup":
-          setSelect("sheet-cf-dup-select", rule.unique ? "unique" : "dup");
+          setSelect("sheet-cf-dup-select", r.unique ? "unique" : "dup");
           break;
         case "blanks":
         case "errors":
-          setChecked("sheet-cf-not", rule.not);
+          setChecked("sheet-cf-not", Boolean(r.not));
           break;
         case "expr":
-          setVal("sheet-cf-formula", rule.formula);
+          setVal("sheet-cf-formula", r.formula ?? "");
           break;
         case "period":
-          setSelect("sheet-cf-period-select", rule.period);
+          if (typeof r.period === "string" && r.period) setSelect("sheet-cf-period-select", r.period);
           break;
         case "scale": {
-          const stops = rule.stops.length === 2 ? [rule.stops[0], null, rule.stops[1]] : rule.stops;
+          const input = Array.isArray(r.stops) ? r.stops : [];
+          const stops = input.length === 2 ? [input[0], null, input[1]] : input;
           setChecked("sheet-cf-mid", Boolean(stops[1]));
           stops.forEach((stop, i) => {
-            if (!stop) return;
-            setSelect("sheet-cf-stop" + i + "-kind", stop.k);
-            setVal("sheet-cf-stop" + i + "-val", stop.v);
-            setVal("sheet-cf-stop" + i + "-color", stop.c);
+            if (!stop || typeof stop !== "object") return;
+            if (typeof stop.k === "string" && stop.k) setSelect("sheet-cf-stop" + i + "-kind", stop.k);
+            setVal("sheet-cf-stop" + i + "-val", stop.v ?? "");
+            if (typeof stop.c === "string" && stop.c) setVal("sheet-cf-stop" + i + "-color", stop.c);
           });
           break;
         }
         case "bar":
-          barUi?.fillBarForm(kit, rule);
+          barUi?.fillBarForm(kit, r);
           break;
         case "icons":
-          setSelect("sheet-cf-icon-set-select", rule.set);
-          setChecked("sheet-cf-icon-rev", rule.rev);
-          setChecked("sheet-cf-show", rule.show !== false);
-          buildThresholdRows(rule.th);
+          if (typeof r.set === "string" && r.set) setSelect("sheet-cf-icon-set-select", r.set);
+          setChecked("sheet-cf-icon-rev", Boolean(r.rev));
+          setChecked("sheet-cf-show", r.show !== false);
+          buildThresholdRows(Array.isArray(r.th) ? r.th : []);
           break;
         default:
       }
-      setChecked("sheet-cf-bg-on", Boolean(rule.bg));
-      if (rule.bg) setVal("sheet-cf-bg", rule.bg.toLowerCase());
-      setChecked("sheet-cf-fg-on", Boolean(rule.fg));
-      if (rule.fg) setVal("sheet-cf-fg", rule.fg.toLowerCase());
-      const flags = rule.fl || 0;
+      setChecked("sheet-cf-bg-on", Boolean(r.bg));
+      if (typeof r.bg === "string" && r.bg) setVal("sheet-cf-bg", r.bg.toLowerCase());
+      setChecked("sheet-cf-fg-on", Boolean(r.fg));
+      if (typeof r.fg === "string" && r.fg) setVal("sheet-cf-fg", r.fg.toLowerCase());
+      const flags = Number.isInteger(r.fl) ? r.fl : 0;
       setChecked("sheet-cf-bold", flags & 1);
       setChecked("sheet-cf-italic", flags & 2);
       setChecked("sheet-cf-underline", flags & 4);
       setChecked("sheet-cf-strike", flags & 8);
-      fillBorderRow(rule.bd);
+      fillBorderRow(r.bd && typeof r.bd === "object" ? r.bd : null);
     }
 
     function selectCf(index) {
@@ -582,10 +589,12 @@
           if (!rule.text) return { error: "찾을 텍스트를 입력하세요." };
           break;
         case "top": {
-          rule.n = Math.floor(Number(val("sheet-cf-n")));
-          if (!(rule.n >= 1 && rule.n <= 1000000)) return { error: "개수는 1 이상의 정수입니다." };
+          const n = Number(val("sheet-cf-n"));
+          const percent = checked("sheet-cf-percent");
+          if (!Number.isInteger(n) || n < 1 || n > (percent ? 100 : 1000000)) return { error: "개수는 1 이상의 정수입니다." };
+          rule.n = n;
           rule.bottom = val("sheet-cf-top-select") === "bottom";
-          rule.percent = checked("sheet-cf-percent");
+          rule.percent = percent;
           break;
         }
         case "average": {
@@ -693,6 +702,17 @@
 
     // The two dialogs change formats of the cells, so a protected sheet opens neither without 셀 서식 (PD-216).
     const rulesBlocked = () => host.__CONSORSOFFICE_SHEET_PROTECT__?.guardAction(getActiveSheetName(), "formatCells") === false;
+
+    // A sheet switch closes a dialog that edits the sheet's rules: the selected index, scope and form belong to the sheet
+    // they were opened on and must not carry over to another sheet's rules.
+    function onSheetSwitch() {
+      const dlg = $("sheet-cf-dialog");
+      if (dlg?.open) closeDialog("sheet-cf-dialog");
+      cf.selected = -1;
+      cf.scope = "selection";
+      if (cf.ready) setCfMode(false, "조건부 서식 규칙 관리자");
+      quickUi.onSheetSwitch?.();
+    }
 
     // Opens the manager on its rules for the selection. `draft` is a rule the form starts with (the quick dialogs' custom format
     // and `기타 규칙…`); it is a new rule until 적용.
@@ -1061,6 +1081,7 @@
       hideArrow: widgets.hide,
       pivotCells: pivotUi.pivotCells,
       syncClearMenu,
+      onSheetSwitch,
     };
   }
 

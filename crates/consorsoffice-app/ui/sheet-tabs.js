@@ -332,17 +332,23 @@
 
     function collectRuleSites(rulesObj, mentionsAny, pushSite) {
       for (const r of rulesObj?.cf || []) {
+        if (!r || typeof r !== "object") continue;
         if (r.t === "expr" && mentionsAny(r.formula)) pushSite(r.formula, (v) => { r.formula = v; });
         if (r.t === "cellIs") {
-          for (const k of ["a", "b"]) if (r[k]?.startsWith("=") && mentionsAny(r[k])) pushSite(r[k], (v) => { r[k] = v; });
+          for (const k of ["a", "b"]) if (typeof r[k] === "string" && r[k].startsWith("=") && mentionsAny(r[k])) pushSite(r[k], (v) => { r[k] = v; });
         }
-        for (const sv of [...(r.stops || []), r.min, r.max, ...(r.thresholds || [])]) {
-          if (sv?.k === "formula" && mentionsAny(sv.v)) pushSite(sv.v, (v) => { sv.v = v; });
+        const stops = Array.isArray(r.stops) ? r.stops : [];
+        const thresholds = Array.isArray(r.th) ? r.th : Array.isArray(r.thresholds) ? r.thresholds : [];
+        for (const sv of [...stops, r.min, r.max, ...thresholds]) {
+          if (sv && typeof sv === "object" && sv.k === "formula" && typeof sv.v === "string" && mentionsAny(sv.v)) {
+            pushSite(sv.v, (v) => { sv.v = v; });
+          }
         }
       }
       for (const r of rulesObj?.dv || []) {
-        if (r.t === "checkbox" || ((r.t === "list" || r.t === "listMultiple") && !r.a?.startsWith("="))) continue;
-        for (const k of ["a", "b"]) if (r[k] && mentionsAny(r[k])) pushSite(r[k], (v) => { r[k] = v; });
+        if (!r || typeof r !== "object") continue;
+        if (r.t === "checkbox" || ((r.t === "list" || r.t === "listMultiple") && !String(r.a || "").startsWith("="))) continue;
+        for (const k of ["a", "b"]) if (typeof r[k] === "string" && r[k] && mentionsAny(r[k])) pushSite(r[k], (v) => { r[k] = v; });
       }
     }
 

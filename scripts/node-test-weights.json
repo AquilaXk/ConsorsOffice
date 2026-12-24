@@ -412,6 +412,7 @@
   "test-webui-sheet-cell-info.mjs": 6,
   "test-webui-sheet-cell-styles-pd404.mjs": 26,
   "test-webui-sheet-cell-types.mjs": 15,
+  "test-webui-sheet-cf-contract.mjs": 35,
   "test-webui-sheet-cf-quick.mjs": 124,
   "test-webui-sheet-cf-real-chrome.mjs": 1,
   "test-webui-sheet-chart-format-pd419.mjs": 22,

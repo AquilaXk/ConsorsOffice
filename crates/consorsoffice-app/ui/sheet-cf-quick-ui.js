@@ -345,6 +345,12 @@
       });
     }
 
+    // A sheet switch cancels a quick dialog that is previewing rules on the sheet it was opened for.
+    function onSheetSwitch() {
+      dialog.session?.cancel();
+      revertHover();
+    }
+
     // Runs the menu item `action` (`data-sheet-cf`).
     async function run(action) {
       revertHover();
@@ -419,7 +425,7 @@
       }
     }
 
-    return { bind, run };
+    return { bind, run, onSheetSwitch };
   }
 
   host.__CONSORSOFFICE_CREATE_SHEET_CF_QUICK_UI__ = createSheetCfQuickUi;

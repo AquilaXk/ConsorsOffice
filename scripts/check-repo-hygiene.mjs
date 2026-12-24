@@ -16,6 +16,7 @@ import { ossNameHits } from "./oss-names.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { readConfig, resolveGitExecutable, verifyUpstream } from "./verify-rhwp-upstream.mjs";
 import { checkRhwpPatchDirCoverage, checkRhwpPatchRecord, loadRhwpPatches } from "./rhwp-local-patches.mjs";
+import { checkSvg2pdfPatchRecord, loadLocalPatches } from "./rhwp-svg2pdf.mjs";
 import { verifyOverrides } from "./hwp-studio-overrides.mjs";
 import { checkFonts } from "./verify-fonts.mjs";
 import { checkUiVendor, VENDOR_DIR_REL } from "./verify-ui-vendor.mjs";
@@ -345,6 +346,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "sonar-project.properties",
   "config/rhwp-upstream.json",
   "config/rhwp-local-patches.json",
+  "config/svg2pdf-local-patches.json",
+  "config/rhwp-studio-ko-overrides.json",
   "scripts/verify-rhwp-upstream.mjs",
   "scripts/rhwp-local-patches.mjs",
   "scripts/checkout-rhwp.mjs",
@@ -620,6 +623,14 @@ try {
   }
 } catch (err) {
   errors.push(`rhwp local patches: ${err.message}`);
+}
+try {
+  const svg2pdfPatches = loadLocalPatches(ROOT);
+  for (const patchError of checkSvg2pdfPatchRecord(ROOT, svg2pdfPatches)) {
+    errors.push(`svg2pdf local patches: ${patchError}`);
+  }
+} catch (err) {
+  errors.push(`svg2pdf local patches: ${err.message}`);
 }
 
 // PD-081: hwp-studio overlay inputs. The override manifest and the bundled fonts are checked here

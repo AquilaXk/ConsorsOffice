@@ -103,7 +103,7 @@ export function parseUnifiedDiff(text) {
     if (line === "" && i === lines.length - 1) break;
     const header = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
     if (!header) {
-      fail("expected a 'diff --git a/<path> b/<path>' header");
+      fail("patch is not a unified diff: expected a 'diff --git a/<path> b/<path>' header");
       break;
     }
     const oldPath = header[1];
@@ -113,10 +113,14 @@ export function parseUnifiedDiff(text) {
       i += 1;
       continue;
     }
-    const file = { path: oldPath, hunks: 0 };
+    const file = { path: oldPath, hunks: 0, index: null, hunkStarts: [] };
     files.push(file);
     i += 1;
-    while (i < lines.length && /^(?:index |old mode |new mode |similarity index |dissimilarity index )/.test(lines[i])) i += 1;
+    while (i < lines.length && /^(?:index |old mode |new mode |similarity index |dissimilarity index )/.test(lines[i])) {
+      const indexMatch = /^index ([0-9a-f]+)\.\.([0-9a-f]+)(?: \d+)?$/.exec(lines[i]);
+      if (indexMatch && file.index === null) file.index = { base: indexMatch[1], patched: indexMatch[2] };
+      i += 1;
+    }
     const oldHeader = /^--- (\/dev\/null|a\/.+)$/.exec(lines[i] ?? "");
     if (!oldHeader) {
       fail(`missing '--- a/<path>' header for ${file.path}`);
@@ -143,6 +147,14 @@ export function parseUnifiedDiff(text) {
         fail(`malformed hunk header '${lines[i].slice(0, 40)}'`);
         break;
       }
+      const oldStart = Number(hunk[1]);
+      const newStart = Number(hunk[3]);
+      const previous = file.hunkStarts[file.hunkStarts.length - 1];
+      if (previous && (oldStart <= previous.oldStart || newStart <= previous.newStart)) {
+        fail(`hunks in '${file.path}' are out of order`);
+        break;
+      }
+      file.hunkStarts.push({ oldStart, newStart });
       let oldRemaining = hunk[2] === undefined ? 1 : Number(hunk[2]);
       let newRemaining = hunk[4] === undefined ? 1 : Number(hunk[4]);
       file.hunks += 1;
@@ -186,18 +198,37 @@ export function parseUnifiedDiff(text) {
   return { files, errors };
 }
 
-/** Structural problems of the record (unsafe paths, bad ids, missing diffs, malformed or mistargeted patches). */
+/** Structural problems of the record (schema, unsafe paths, bad ids, diff targets, hunk order, index chain, missing diffs). */
 export function checkRhwpPatchRecord(root, patches) {
   const errors = [];
+  const recordFile = path.join(root, RHWP_PATCHES_REL);
+  if (fs.existsSync(recordFile)) {
+    try {
+      const document = JSON.parse(fs.readFileSync(recordFile, "utf8"));
+      if (document?.schemaVersion !== 1) errors.push(`${RHWP_PATCHES_REL}: schemaVersion must be 1`);
+      if (!document?.files || typeof document.files !== "object" || Array.isArray(document.files)) {
+        errors.push(`${RHWP_PATCHES_REL}: files must be an object`);
+      }
+    } catch (err) {
+      errors.push(`${RHWP_PATCHES_REL} cannot be parsed: ${err.message}`);
+    }
+  }
+  const recordedFiles = new Set(patches.keys());
   const targetsByPatch = new Map();
   for (const [rel, record] of patches) {
-    if (!SAFE_REL.test(rel) || rel.includes("..")) errors.push(`${RHWP_PATCHES_REL}: unsafe path '${rel}'`);
+    if (!SAFE_REL.test(rel) || rel.includes("..") || rel.startsWith("/")) errors.push(`${RHWP_PATCHES_REL}: unsafe path '${rel}'`);
     if (!OID.test(String(record?.base)) || !OID.test(String(record?.patched)) || record.base === record.patched) {
       errors.push(`${RHWP_PATCHES_REL}: ${rel} needs two different 40-digit blob ids (base, patched)`);
     }
     if (!Array.isArray(record?.patches) || record.patches.length === 0) errors.push(`${RHWP_PATCHES_REL}: ${rel} lists no patch`);
+    const seen = new Set();
     for (const patch of record?.patches ?? []) {
-      if (!SAFE_REL.test(String(patch?.file)) || String(patch.file).includes("..") || !patch.file.startsWith("patches/rhwp/")) {
+      const patchRel = String(patch?.file);
+      if (typeof patch?.file === "string" && seen.has(patch.file)) {
+        errors.push(`${RHWP_PATCHES_REL}: ${rel} lists patch '${patch.file}' more than once`);
+      }
+      if (typeof patch?.file === "string") seen.add(patch.file);
+      if (!SAFE_REL.test(patchRel) || patchRel.includes("..") || !patchRel.startsWith("patches/rhwp/")) {
         errors.push(`${RHWP_PATCHES_REL}: ${rel} patch '${patch?.file}' must be a file under patches/rhwp/`);
       } else if (!fs.existsSync(path.join(root, patch.file))) {
         errors.push(`${RHWP_PATCHES_REL}: ${rel} patch '${patch.file}' is missing`);
@@ -210,18 +241,63 @@ export function checkRhwpPatchRecord(root, patches) {
       }
     }
   }
+  const parsedByPatch = new Map();
   for (const [patchFile, targets] of targetsByPatch) {
     const parsed = parseUnifiedDiff(fs.readFileSync(path.join(root, patchFile), "utf8"));
+    parsedByPatch.set(patchFile, parsed);
     for (const message of parsed.errors) errors.push(`${patchFile}: ${message}`);
     if (parsed.errors.length > 0) continue;
     const changed = new Set(parsed.files.map((file) => file.path));
     for (const changedPath of changed) {
+      if (!SAFE_REL.test(changedPath) || changedPath.includes("..") || changedPath.startsWith("/")) {
+        errors.push(`${patchFile}: unsafe patch target '${changedPath}'`);
+      }
       if (!targets.has(changedPath)) {
         errors.push(`${patchFile}: changes '${changedPath}' but ${RHWP_PATCHES_REL} registers it for ${[...targets].join(", ")}`);
+        if (!recordedFiles.has(changedPath)) {
+          errors.push(`${patchFile}: touches '${changedPath}' which has no record`);
+        }
       }
     }
     for (const target of targets) {
-      if (!changed.has(target)) errors.push(`${patchFile}: recorded target '${target}' is not changed by the diff`);
+      if (!changed.has(target)) {
+        errors.push(`${patchFile}: recorded target '${target}' is not changed by the diff`);
+        errors.push(`${patchFile}: patch does not apply to ${target}`);
+      }
+    }
+  }
+  const comparesIndexPrefix = (prefix, oid) => prefix.length > 0 && oid.startsWith(prefix);
+  for (const [rel, record] of patches) {
+    let previousIndex = null;
+    for (const patch of record?.patches ?? []) {
+      const patchFile = String(patch?.file);
+      const parsed = parsedByPatch.get(patchFile);
+      if (!parsed || parsed.errors.length > 0) continue;
+      const section = parsed.files.find((file) => file.path === rel);
+      if (!section || !section.index) continue;
+      const index = section.index;
+      const expected = previousIndex === null ? String(record?.base ?? "") : previousIndex.patched;
+      if (
+        (previousIndex === null ? OID.test(expected) : expected.length > 0)
+        && !comparesIndexPrefix(index.base, expected)
+        && !(previousIndex !== null && index.base.startsWith(previousIndex.patched))
+      ) {
+        errors.push(
+          `${patchFile}: ${rel} patch '${patch.file}' index ${index.base}..${index.patched} `
+            + `differs from the recorded base/patched ${String(record?.base).slice(0, 10)}..${String(record?.patched).slice(0, 10)}`,
+        );
+      }
+      previousIndex = index;
+    }
+    if (
+      previousIndex !== null
+      && OID.test(String(record?.patched))
+      && !comparesIndexPrefix(previousIndex.patched, String(record?.patched))
+    ) {
+      errors.push(
+        `${RHWP_PATCHES_REL}: ${rel} index head ${previousIndex.patched} differs from the recorded base/patched `
+          + `${String(record?.base).slice(0, 10)}..${String(record?.patched).slice(0, 10)}`,
+      );
     }
   }
   return errors;

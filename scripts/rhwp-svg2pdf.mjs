@@ -16,6 +16,8 @@ export const SVG2PDF_DIR = "vendor/svg2pdf";
 /** Records the files of `vendor/svg2pdf` that carry an consorsoffice patch on top of rhwp's copy. */
 export const LOCAL_PATCHES_FILE = "config/svg2pdf-local-patches.json";
 const OID_SHORT = 10;
+const OID = /^[0-9a-f]{40}$/;
+const SAFE_REL = /^[A-Za-z0-9_./-]+$/;
 
 /** Git blob object id of `data`. */
 export function blobOid(data) {
@@ -68,6 +70,43 @@ export function loadLocalPatches(root) {
   const file = path.join(root, LOCAL_PATCHES_FILE);
   if (!fs.existsSync(file)) return new Map();
   return new Map(Object.entries(JSON.parse(fs.readFileSync(file, "utf8")).files ?? {}));
+}
+
+/** Structural problems of the record (schema, unsafe paths, ids, and vendored files that are missing or stale). */
+export function checkSvg2pdfPatchRecord(root, patches) {
+  const errors = [];
+  const recordFile = path.join(root, LOCAL_PATCHES_FILE);
+  if (!fs.existsSync(recordFile)) {
+    errors.push(`${LOCAL_PATCHES_FILE} is missing`);
+  } else {
+    try {
+      const document = JSON.parse(fs.readFileSync(recordFile, "utf8"));
+      if (document?.schemaVersion !== 1) errors.push(`${LOCAL_PATCHES_FILE}: schemaVersion must be 1`);
+      if (!document?.files || typeof document.files !== "object" || Array.isArray(document.files)) {
+        errors.push(`${LOCAL_PATCHES_FILE}: files must be an object`);
+      }
+    } catch (err) {
+      errors.push(`${LOCAL_PATCHES_FILE} cannot be parsed: ${err.message}`);
+    }
+  }
+  for (const [rel, record] of patches) {
+    const safe = SAFE_REL.test(rel) && !rel.includes("..") && !rel.startsWith("/");
+    if (!safe) errors.push(`${LOCAL_PATCHES_FILE}: unsafe path '${rel}'`);
+    if (!OID.test(String(record?.base)) || !OID.test(String(record?.patched)) || record.base === record.patched) {
+      errors.push(`${LOCAL_PATCHES_FILE}: ${rel} needs two different 40-digit blob ids (base, patched)`);
+    }
+    if (typeof record?.id !== "string" || record.id.trim() === "" || typeof record?.summary !== "string" || record.summary.trim() === "") {
+      errors.push(`${LOCAL_PATCHES_FILE}: ${rel} needs an id and a summary`);
+    }
+    if (!safe) continue;
+    const file = path.join(root, SVG2PDF_DIR, rel);
+    if (!fs.existsSync(file)) {
+      errors.push(`${LOCAL_PATCHES_FILE}: ${SVG2PDF_DIR}/${rel} is missing`);
+    } else if (OID.test(String(record?.patched)) && blobOid(fs.readFileSync(file)) !== record.patched) {
+      errors.push(`${LOCAL_PATCHES_FILE}: ${SVG2PDF_DIR}/${rel} differs from the recorded patched blob`);
+    }
+  }
+  return errors;
 }
 
 const short = (oid) => oid.slice(0, OID_SHORT);

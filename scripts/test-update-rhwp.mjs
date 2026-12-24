@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizedSha256Text } from "./hwp-studio-overrides.mjs";
-import { applyLocalPatches, blobOid, loadLocalPatches, localTree, patchEntry } from "./rhwp-svg2pdf.mjs";
+import { applyLocalPatches, blobOid, checkSvg2pdfPatchRecord, loadLocalPatches, localTree, patchEntry } from "./rhwp-svg2pdf.mjs";
 import { commitFromLsRemote, parseArgs, runUpdate } from "./update-rhwp.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -376,7 +376,7 @@ const PATCHED_LIB = "pub fn patched() {}\n";
 function makePatchedRoot(record = {}) {
   const root = makeRoot();
   fs.writeFileSync(path.join(root, LIB_REL), PATCHED_LIB);
-  const patch = { id: "PD-163", base: blobOid(Buffer.from(SVG2PDF[LIB_REL])), patched: blobOid(Buffer.from(PATCHED_LIB)), ...record };
+  const patch = { id: "PD-163", base: blobOid(Buffer.from(SVG2PDF[LIB_REL])), patched: blobOid(Buffer.from(PATCHED_LIB)), summary: "local lib patch", ...record };
   fs.writeFileSync(path.join(root, "config/svg2pdf-local-patches.json"), stringify({ schemaVersion: 1, files: { "src/lib.rs": patch } }));
   return root;
 }
@@ -404,9 +404,34 @@ test("svg2pdf: a file edited without updating its record is still drift", () => 
   assert.throws(() => runUpdate(["v0.9.0"], env), /changed src\/lib\.rs/);
 });
 
+test("svg2pdf: the patch record structure and vendored blob check reject missing, unsafe and stale entries", () => {
+  const root = makePatchedRoot();
+  const recordPath = path.join(root, "config/svg2pdf-local-patches.json");
+  const original = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+  const check = (mutate) => {
+    const document = structuredClone(original);
+    mutate(document);
+    fs.writeFileSync(recordPath, stringify(document));
+    return checkSvg2pdfPatchRecord(root, loadLocalPatches(root));
+  };
+  assert.deepEqual(checkSvg2pdfPatchRecord(root, loadLocalPatches(root)), []);
+  assert.ok(check((d) => { d.schemaVersion = 2; }).some((e) => e.includes("schemaVersion must be 1")));
+  assert.ok(check((d) => { d.files["../escape"] = d.files["src/lib.rs"]; }).some((e) => e.includes("unsafe path")));
+  assert.ok(check((d) => { d.files["src/missing.rs"] = { id: "PD-1", base: "a".repeat(40), patched: "b".repeat(40), summary: "missing" }; }).some((e) => e.includes("is missing")));
+  assert.ok(check((d) => { d.files["src/lib.rs"].id = " "; }).some((e) => e.includes("needs an id and a summary")));
+  assert.ok(check((d) => { d.files["src/lib.rs"].patched = "0".repeat(40); }).some((e) => e.includes("differs from the recorded patched blob")));
+  fs.writeFileSync(recordPath, stringify(original));
+  assert.deepEqual(checkSvg2pdfPatchRecord(root, loadLocalPatches(root)), []);
+  fs.rmSync(recordPath);
+  assert.ok(checkSvg2pdfPatchRecord(root, loadLocalPatches(root)).some((e) => e.includes("is missing")));
+});
+
 test("svg2pdf: the recorded patches of this repository match the vendored files", () => {
   const patches = loadLocalPatches(REPO);
   assert.ok(patches.size > 0);
+  assert.deepEqual(checkSvg2pdfPatchRecord(REPO, patches), []);
+  const raw = JSON.parse(fs.readFileSync(path.join(REPO, "config/svg2pdf-local-patches.json"), "utf8"));
+  assert.equal(raw.schemaVersion, 1);
   const local = localTree(REPO);
   for (const [rel, patch] of patches) {
     assert.equal(local.get(rel), patch.patched, `${rel}: update ${patch.id}'s record in config/svg2pdf-local-patches.json after editing the file`);

@@ -12,6 +12,7 @@ import {
   applyRhwpPatches,
   blobOid,
   checkPatchedTree,
+  checkRhwpPatchDirCoverage,
   checkRhwpPatchRecord,
   loadRhwpPatches,
   planRhwpPatches,
@@ -76,6 +77,118 @@ test("the record is read and its structure is checked", () => {
   assert.ok(checkRhwpPatchRecord(root, same).some((e) => e.includes("two different")));
   const missing = new Map([[FILE, { ...patches.get(FILE), patches: [{ id: "x", file: "patches/rhwp/none.patch", summary: "s" }] }]]);
   assert.ok(checkRhwpPatchRecord(root, missing).some((e) => e.includes("is missing")));
+});
+
+test("the record rejects schema, duplicate entries, wrong targets, stale index hashes and out-of-order hunks", () => {
+  const { root } = makeSetup();
+  const patches = loadRhwpPatches(root);
+  const record = patches.get(FILE);
+  const recordPath = path.join(root, RHWP_PATCHES_REL);
+  const original = fs.readFileSync(recordPath, "utf8");
+
+  fs.writeFileSync(recordPath, JSON.stringify({ schemaVersion: 2, files: Object.fromEntries(patches) }));
+  assert.ok(checkRhwpPatchRecord(root, loadRhwpPatches(root)).some((e) => e.includes("schemaVersion must be 1")));
+  fs.writeFileSync(recordPath, original);
+
+  const duplicated = new Map([[FILE, { ...record, patches: [record.patches[0], record.patches[0]] }]]);
+  assert.ok(checkRhwpPatchRecord(root, duplicated).some((e) => e.includes("more than once")));
+
+  const patchFile = path.join(root, "patches/rhwp/b.patch");
+  const validDiff = fs.readFileSync(patchFile, "utf8");
+  const indexLine = /^index ([0-9a-f]+)\.\.([0-9a-f]+)(.*)$/m.exec(validDiff);
+  assert.ok(indexLine, "the generated diff has an index line");
+  const oldIndex = `${indexLine[1]}..${indexLine[2]}`;
+  fs.writeFileSync(patchFile, validDiff.replace(indexLine[0], `index ${"0".repeat(indexLine[1].length)}..${indexLine[2]}${indexLine[3]}`));
+  assert.ok(checkRhwpPatchRecord(root, patches).some((e) => e.includes("differs from the recorded base/patched")));
+
+  fs.writeFileSync(
+    patchFile,
+    [
+      `diff --git a/src/other.rs b/src/other.rs`,
+      `index ${oldIndex} 100644`,
+      `--- a/src/other.rs`,
+      `+++ b/src/other.rs`,
+      `@@ -1 +1 @@`,
+      `-a`,
+      `+b`,
+      "",
+    ].join("\n"),
+  );
+  const wrongTarget = checkRhwpPatchRecord(root, patches);
+  assert.ok(wrongTarget.some((e) => e.includes("does not apply to")));
+  assert.ok(wrongTarget.some((e) => e.includes("touches 'src/other.rs' which has no record")));
+
+  fs.writeFileSync(
+    patchFile,
+    [
+      `diff --git a/${FILE} b/${FILE}`,
+      `index ${oldIndex} 100644`,
+      `--- a/${FILE}`,
+      `+++ b/${FILE}`,
+      `@@ -20 +20 @@`,
+      `-a`,
+      `+b`,
+      `@@ -10 +10 @@`,
+      `-c`,
+      `+d`,
+      "",
+    ].join("\n"),
+  );
+  assert.ok(checkRhwpPatchRecord(root, patches).some((e) => e.includes("hunks in 'src/renderer/svg.rs' are out of order")));
+
+  fs.writeFileSync(patchFile, "not a unified diff\n");
+  assert.ok(checkRhwpPatchRecord(root, patches).some((e) => e.includes("is not a unified diff")));
+  fs.writeFileSync(patchFile, validDiff);
+  assert.deepEqual(checkRhwpPatchRecord(root, patches), []);
+});
+
+test("patch directory coverage fails closed when the directory is missing or a file is unregistered", () => {
+  const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), "eo-no-patch-dir-"));
+  dirs.push(emptyRoot);
+  assert.ok(checkRhwpPatchDirCoverage(emptyRoot, new Map([["x", {}]])).some((e) => e.includes("directory is missing")));
+  const { root } = makeSetup();
+  fs.writeFileSync(path.join(root, "patches/rhwp/orphan.patch"), "diff --git a/x b/x\n");
+  assert.ok(checkRhwpPatchDirCoverage(root, loadRhwpPatches(root)).some((e) => e.includes("orphan.patch")));
+});
+
+test("patches listed on one file are applied in record order, and reversing the order is refused", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "eo-rhwp-order-"));
+  dirs.push(root);
+  const dir = path.join(root, "third_party/rhwp");
+  fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+  git(dir, "init", "-q");
+  const base = "fn a() {}\nfn b() {}\nfn c() {}\n";
+  const middle = "fn a() {}\nfn b() { 1; }\nfn c() {}\n";
+  const final = "fn a() {}\nfn b() { 2; }\nfn c() {}\n";
+  fs.writeFileSync(path.join(dir, "src/x.rs"), base);
+  git(dir, "add", "src/x.rs");
+  git(dir, "commit", "-q", "-m", "base");
+  const baseCommit = git(dir, "rev-parse", "HEAD").trim();
+  fs.writeFileSync(path.join(dir, "src/x.rs"), middle);
+  git(dir, "add", "src/x.rs");
+  git(dir, "commit", "-q", "-m", "middle");
+  const first = git(dir, "diff", `${baseCommit}`, "HEAD", "--", "src/x.rs");
+  fs.writeFileSync(path.join(dir, "src/x.rs"), final);
+  const second = git(dir, "diff", "--", "src/x.rs");
+  git(dir, "reset", "-q", "--hard", baseCommit);
+  fs.mkdirSync(path.join(root, "patches/rhwp"), { recursive: true });
+  const firstRel = "patches/rhwp/1-first.patch";
+  const secondRel = "patches/rhwp/2-second.patch";
+  fs.writeFileSync(path.join(root, firstRel), first);
+  fs.writeFileSync(path.join(root, secondRel), second);
+  const patchEntries = [
+    { id: "PD-1", file: firstRel, summary: "first step" },
+    { id: "PD-2", file: secondRel, summary: "second step" },
+  ];
+  const record = (entries) => new Map([["src/x.rs", { base: blobOid(Buffer.from(base)), patched: blobOid(Buffer.from(final)), patches: entries }]]);
+  const patches = record(patchEntries);
+  fs.mkdirSync(path.join(root, "config"), { recursive: true });
+  fs.writeFileSync(path.join(root, RHWP_PATCHES_REL), JSON.stringify({ schemaVersion: 1, files: Object.fromEntries(patches) }));
+  assert.deepEqual(checkRhwpPatchRecord(root, patches), []);
+  applyRhwpPatches(root, dir, patches);
+  assert.equal(fs.readFileSync(path.join(dir, "src/x.rs"), "utf8"), final);
+  git(dir, "reset", "-q", "--hard", baseCommit);
+  assert.throws(() => applyRhwpPatches(root, dir, record([patchEntries[1], patchEntries[0]])), /git apply|patch failed|error:/i);
 });
 
 test("a diff whose line ends became CRLF (Windows checkout) still applies to the recorded result", () => {

@@ -178,6 +178,51 @@ test("the real override manifest is consistent with the overlay", () => {
   assert.deepEqual(verifyOverrides(REPO, CONFIG), []);
 });
 
+test("the hwp-studio build entry points reference existing scripts, configs and overlay files", () => {
+  const scripts = [
+    "scripts/build-hwp-studio.mjs",
+    "scripts/verify-rhwp-upstream.mjs",
+    "scripts/verify-rhwp-core.mjs",
+    "scripts/verify-fonts.mjs",
+    "scripts/hwp-studio-overrides.mjs",
+    "scripts/hwp-studio-ko-overrides.mjs",
+    "scripts/check-hwp-studio-bundle.mjs",
+    "scripts/rhwp-local-patches.mjs",
+    "scripts/rhwp-svg2pdf.mjs",
+    "scripts/checkout-rhwp.mjs",
+    "scripts/update-rhwp.mjs",
+    "scripts/rhwp-bump-check.mjs",
+    "scripts/rhwp-bump-report.mjs",
+    "scripts/vendor-rhwp-core.mjs",
+    "apps/hwp-studio/vite.config.ts",
+    "apps/hwp-studio/vite.candidate.config.ts",
+  ];
+  for (const rel of scripts) {
+    const full = path.join(REPO, rel);
+    assert.ok(fs.existsSync(full), `${rel} exists`);
+    const text = readText(full);
+    for (const match of text.matchAll(/(?:from\s+|import\s*\(\s*)["'](\.[^"']+)["']/g)) {
+      assert.ok(fs.existsSync(path.resolve(path.dirname(full), match[1])), `${rel} relative import '${match[1]}' exists`);
+    }
+  }
+  for (const rel of [
+    "config/rhwp-upstream.json",
+    "config/rhwp-local-patches.json",
+    "config/svg2pdf-local-patches.json",
+    "config/rhwp-studio-overrides.json",
+    "config/rhwp-studio-ko-overrides.json",
+    "apps/hwp-studio/index.html",
+    "apps/hwp-studio/package.json",
+    "apps/hwp-studio/static/print.html",
+    "apps/hwp-studio/static/storage-shim.js",
+    "vendor/rhwp-core/rhwp.js",
+    "vendor/rhwp-core/rhwp_bg.wasm",
+    "assets/fonts/fonts.json",
+  ]) {
+    assert.ok(fs.existsSync(path.join(REPO, rel)), `${rel} exists`);
+  }
+});
+
 test("manifest structure: unlisted overlay files, missing files and bad entries fail", () => {
   const { dir, manifest } = makeOverlay();
   try {
@@ -370,6 +415,26 @@ test("hygiene scans overlay TypeScript for prohibited references", () => {
     write(dir, "apps/hwp-studio/src/note.ts", `// ${BANNED} notes\n`);
     const res = runHygiene(dir);
     assert.match(res.stderr, /apps\/hwp-studio\/src\/note\.ts/);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("hygiene fails on a stale svg2pdf local patch record", () => {
+  const dir = makeGitRepo();
+  try {
+    write(
+      dir,
+      "config/svg2pdf-local-patches.json",
+      JSON.stringify({
+        schemaVersion: 1,
+        files: { "src/lib.rs": { id: "PD-163", base: "a".repeat(40), patched: "b".repeat(40), summary: "stale" } },
+      }),
+    );
+    write(dir, "vendor/svg2pdf/src/lib.rs", "pub fn local() {}\n");
+    const res = runHygiene(dir);
+    assert.notEqual(res.status, 0);
+    assert.match(res.stderr, /svg2pdf local patches: .*differs from the recorded patched blob/);
   } finally {
     cleanup(dir);
   }

@@ -2759,3 +2759,229 @@ test("release tag triggers, release events and docs deployment align with versio
   assert.equal(triggerEventNames(smoke).includes("push"), false, "artifact smoke is not driven by tag pushes");
   assert.match(smoke, /tag:\n\s+description:[^\n]+\n\s+required: false\n\s+default: ""/, "artifact smoke tag input defaults to the latest published release");
 });
+
+const NODE_PIN_ACTION = ".github/actions/setup-node-ci/action.yml";
+const NODE_DOC_FILES = ["README.md", "docs/DEVELOPMENT.md"];
+
+function nodePinContractErrors({ nvmrcText, yamlTexts, docs }) {
+  const errors = [];
+  const nvmrcLines = nvmrcText.replace(/\r\n/g, "\n").split("\n");
+  const nvmrc = (nvmrcLines[0] ?? "").trim();
+  if (!/^\d+$/.test(nvmrc)) errors.push(`.nvmrc: expected a Node major, found ${JSON.stringify(nvmrcLines[0] ?? "")}`);
+  if (nvmrcLines.length > 2 || (nvmrcLines.length === 2 && nvmrcLines[1] !== "")) {
+    errors.push(".nvmrc: expected a single version line");
+  }
+
+  let literalPinCount = 0;
+  for (const [rel, text] of Object.entries(yamlTexts)) {
+    const sourceLines = text.replace(/\r\n/g, "\n").split("\n");
+    let sawInputDeclaration = false;
+    for (let i = 0; i < sourceLines.length; i += 1) {
+      const match = sourceLines[i].match(/^(\s*)node-version:\s*(.*?)\s*$/);
+      if (!match) continue;
+      const [, indent, value] = match;
+      if (value === "") {
+        if (rel === NODE_PIN_ACTION && indent === "  ") {
+          sawInputDeclaration = true;
+          continue;
+        }
+        errors.push(`${rel}:${i + 1} node-version is empty`);
+        continue;
+      }
+      if (value.startsWith("${{")) {
+        if (rel !== NODE_PIN_ACTION || !/^\$\{\{\s*inputs\.node-version\s*\}\}$/.test(value)) {
+          errors.push(`${rel}:${i + 1} node-version must be a literal pin or the setup-node-ci input pass-through`);
+        }
+        continue;
+      }
+      const quoted = value.match(/^(["'])(\d+(?:\.\d+){0,2})\1$/);
+      if (!quoted) {
+        errors.push(`${rel}:${i + 1} node-version ${value} must be a quoted version string`);
+        continue;
+      }
+      literalPinCount += 1;
+      if (quoted[2] !== nvmrc) errors.push(`${rel}:${i + 1} node-version ${quoted[2]} does not match .nvmrc ${nvmrc}`);
+    }
+
+    if (rel === NODE_PIN_ACTION) {
+      if (!sawInputDeclaration) errors.push(`${rel}: missing node-version input declaration`);
+      const inputIndex = sourceLines.findIndex((line) => /^ {2}node-version:\s*$/.test(line));
+      let defaultLine = null;
+      if (inputIndex >= 0) {
+        for (let i = inputIndex + 1; i < sourceLines.length; i += 1) {
+          if (sourceLines[i].trim() !== "" && sourceLines[i].search(/\S/) <= 2) break;
+          const def = sourceLines[i].match(/^ {4}default:\s*(.+?)\s*$/);
+          if (def) {
+            defaultLine = def[1];
+            break;
+          }
+        }
+      }
+      const defaultMatch = defaultLine?.match(/^(["'])(\d+(?:\.\d+){0,2})\1$/);
+      if (!defaultMatch) errors.push(`${rel}: node-version input needs a quoted default`);
+      else if (defaultMatch[2] !== nvmrc) errors.push(`${rel}: node-version default ${defaultMatch[2]} does not match .nvmrc ${nvmrc}`);
+      if (!/^\s+node-version:\s*\$\{\{\s*inputs\.node-version\s*\}\}\s*$/m.test(text)) {
+        errors.push(`${rel}: actions/setup-node must receive inputs.node-version`);
+      }
+    }
+  }
+  if (literalPinCount === 0) errors.push("no literal node-version pin found in workflows or actions");
+
+  for (const rel of NODE_DOC_FILES) {
+    const text = docs[rel];
+    if (typeof text !== "string") {
+      errors.push(`${rel}: missing Node version guidance`);
+      continue;
+    }
+    if (!text.includes(".nvmrc")) errors.push(`${rel}: missing .nvmrc reference`);
+    const refs = [...text.matchAll(/`?\.nvmrc`?\s*(?:의\s*)?`(\d+(?:\.\d+){0,2})`/g)].map((match) => match[1]);
+    if (refs.length === 0) errors.push(`${rel}: missing backticked Node version next to .nvmrc`);
+    for (const ref of refs) if (ref !== nvmrc) errors.push(`${rel}: documented Node version ${ref} does not match .nvmrc ${nvmrc}`);
+  }
+  return errors;
+}
+
+test("Node version pins in workflows, composite actions and docs match .nvmrc (PD-824)", () => {
+  const nvmrcText = readText(path.join(REPO, ".nvmrc"));
+  const yamlTexts = Object.fromEntries(allCiYaml.map((rel) => [rel, readText(path.join(REPO, rel))]));
+  const docs = Object.fromEntries(NODE_DOC_FILES.map((rel) => [rel, readText(path.join(REPO, rel))]));
+  assert.deepEqual(nodePinContractErrors({ nvmrcText, yamlTexts, docs }), []);
+  for (const rel of [".github/workflows/deploy-docs.yml", ".github/actions/prepare-desktop-build/action.yml", NODE_PIN_ACTION]) {
+    assert.ok(rel in yamlTexts, `${rel} is part of the Node pin contract`);
+  }
+});
+
+test("Node version pin validation rejects unquoted, mismatched and undocumented pins", () => {
+  const baseYaml = {
+    ".github/workflows/sample.yml": [
+      "jobs:",
+      "  build:",
+      "    steps:",
+      "      - uses: ./.github/actions/setup-node-ci",
+      "        with:",
+      '          node-version: "22"',
+      "      - run: node scripts/check.mjs",
+      "",
+    ].join("\n"),
+    [NODE_PIN_ACTION]: [
+      "inputs:",
+      "  node-version:",
+      "    description: Node version.",
+      "    required: false",
+      '    default: "22"',
+      "runs:",
+      "  using: composite",
+      "  steps:",
+      "    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0",
+      "      with:",
+      "        node-version: ${{ inputs.node-version }}",
+      "",
+    ].join("\n"),
+  };
+  const baseDocs = { "README.md": "Node.js는 `.nvmrc`의 `22`를 씁니다.", "docs/DEVELOPMENT.md": "Node.js는 `.nvmrc`의 `22`를 씁니다." };
+  const check = (overrides) =>
+    nodePinContractErrors({
+      nvmrcText: "22\n",
+      yamlTexts: overrides.yamlTexts ?? baseYaml,
+      docs: overrides.docs ?? baseDocs,
+    });
+
+  assert.deepEqual(check({}), []);
+  assert.ok(check({ yamlTexts: { ...baseYaml, ".github/workflows/sample.yml": baseYaml[".github/workflows/sample.yml"].replace('node-version: "22"', "node-version: 22") } }).some((error) => error.includes("quoted")));
+  assert.ok(check({ yamlTexts: { ...baseYaml, ".github/workflows/sample.yml": baseYaml[".github/workflows/sample.yml"].replace('node-version: "22"', 'node-version: "24"') } }).some((error) => error.includes("does not match .nvmrc")));
+  assert.ok(check({ yamlTexts: { ...baseYaml, [NODE_PIN_ACTION]: baseYaml[NODE_PIN_ACTION].replace('default: "22"', 'default: "24"') } }).some((error) => error.includes("default 24")));
+  assert.ok(
+    check({
+      yamlTexts: {
+        ...baseYaml,
+        [NODE_PIN_ACTION]: baseYaml[NODE_PIN_ACTION].replace("        node-version: ${{ inputs.node-version }}", '        node-version: "22"'),
+      },
+    }).some((error) => error.includes("must receive inputs.node-version")),
+  );
+  assert.ok(check({ docs: { ...baseDocs, "README.md": "Node.js는 `.nvmrc`의 `24`를 씁니다." } }).some((error) => error.includes("documented Node version 24")));
+  assert.ok(check({ docs: { ...baseDocs, "docs/DEVELOPMENT.md": "Node.js를 씁니다." } }).some((error) => error.includes("missing .nvmrc")));
+});
+
+function nodeCommandLines(lines) {
+  const commands = [];
+  let inRunBlock = false;
+  let runIndent = -1;
+  const usesNode = (text) => /(?:^|[\s"'`])(?:node|npm|npx)(?:\s|$)/.test(text);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (inRunBlock) {
+      if (trimmed === "") continue;
+      if (line.search(/\S/) <= runIndent) inRunBlock = false;
+      else {
+        if (!trimmed.startsWith("#") && usesNode(line)) commands.push({ line, index: i });
+        continue;
+      }
+    }
+    const runMatch = line.match(/^(\s*)(?:-\s+)?run:\s*(.*)$/);
+    if (!runMatch) continue;
+    const rest = runMatch[2].trim();
+    if (/^[|>]-?$/.test(rest)) {
+      inRunBlock = true;
+      runIndent = line.search(/\S/);
+    } else if (!rest.startsWith("#") && usesNode(rest)) {
+      commands.push({ line, index: i });
+    }
+  }
+  return commands;
+}
+
+function nodeJobSetupErrors(workflowTexts) {
+  const errors = [];
+  let nodeJobCount = 0;
+  for (const [rel, text] of Object.entries(workflowTexts)) {
+    const body = text.slice(text.indexOf("\njobs:\n") + 1);
+    const jobs = body.split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+    for (const job of jobs) {
+      const name = job.match(/^ {2}([\w-]+):/)[1];
+      const lines = job.split("\n");
+      const nodeCommands = nodeCommandLines(lines);
+      if (nodeCommands.length === 0) continue;
+      nodeJobCount += 1;
+      const setupMatch = lines
+        .map((line, index) => ({ line, index }))
+        .find(({ line }) => /uses:\s*\.\/\.github\/actions\/(?:setup-node-ci|prepare-desktop-build)\b/.test(line));
+      const astroMatch = lines.findIndex((line) => /uses:\s*withastro\/action@/.test(line));
+      if (!setupMatch) {
+        if (astroMatch < 0) {
+          errors.push(`${rel}:${name} runs Node without ./.github/actions/setup-node-ci`);
+        }
+        continue;
+      }
+      const firstNode = nodeCommands[0].index;
+      if (setupMatch.index > firstNode) {
+        errors.push(`${rel}:${name} runs Node before setting up the pinned version`);
+      }
+    }
+  }
+  if (nodeJobCount === 0) errors.push("no Node workflow jobs found");
+  return { errors, nodeJobCount };
+}
+
+test("every workflow job that runs Node sets up the pinned Node version first", () => {
+  const workflowTexts = Object.fromEntries(workflows.map((rel) => [rel, readText(path.join(REPO, rel))]));
+  const result = nodeJobSetupErrors(workflowTexts);
+  assert.deepEqual(result.errors, []);
+  assert.ok(result.nodeJobCount >= 20, `expected Node workflow jobs, found ${result.nodeJobCount}`);
+
+  const withoutSetup = nodeJobSetupErrors({
+    ".github/workflows/sample.yml": "jobs:\n  build:\n    steps:\n      - run: node scripts/check.mjs\n",
+  });
+  assert.ok(withoutSetup.errors.some((error) => error.includes("runs Node without")));
+  const wrongOrder = nodeJobSetupErrors({
+    ".github/workflows/sample.yml": [
+      "jobs:",
+      "  build:",
+      "    steps:",
+      "      - run: node scripts/check.mjs",
+      "      - uses: ./.github/actions/setup-node-ci",
+      "",
+    ].join("\n"),
+  });
+  assert.ok(wrongOrder.errors.some((error) => error.includes("before setting up")));
+});

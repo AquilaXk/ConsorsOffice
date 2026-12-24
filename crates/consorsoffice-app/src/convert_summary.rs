@@ -1,5 +1,5 @@
 //! Summary of a conversion response derived from the source content instead of decoding the
-//! bytes just written (PD-730). The fields (`title`, `paragraphCount`, `tableCount`) are what
+//! bytes just written (PD-734). The fields (`title`, `paragraphCount`, `tableCount`) are what
 //! `UniversalFormatConverter::decode` reports for the target format.
 
 use consorsoffice_formats::{

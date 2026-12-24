@@ -3,7 +3,7 @@
 use crate::rtf_xml_helpers::{
     extract_attr_from_fragment, extract_balanced_elements, extract_tag_bodies,
 };
-use crate::xml_stream::{local_name, raw_attr, XmlEvent, XmlReader};
+use crate::xml_stream::{XmlEvent, XmlReader};
 use crate::XmlSanitizer;
 
 /// First `dc:title` text of a core-properties part, entities resolved as the reader returns them.
@@ -38,7 +38,6 @@ pub(crate) fn first_dc_title(xml: &str) -> Option<String> {
     }
     None
 }
-
 
 fn shape_paragraph_texts(sp_body: &str) -> Vec<String> {
     extract_tag_bodies(sp_body, "a:p")

@@ -182,6 +182,12 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     return h;
   }
 
+  // FNV-1a step over one UTF-16 code followed by `text`, without building a prefixed string.
+  function fnvStepCode(h, code, text) {
+    h = Math.imul(h ^ code, 0x01000193);
+    return fnvStep(h, text);
+  }
+
   const isBlankText = (v) => v === undefined || v === null || v === "" || v === false;
 
   // The hash of a style's canonical text. A frozen style object is shared by many cells and never
@@ -205,18 +211,34 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
   function cellDigest(ref, entry, seed) {
     if (!entry || typeof entry !== "object") return 0;
     const { value, formula, style } = entry;
-    const plain = Object.keys(entry).length <= 3 && entry.link === undefined && (value === undefined || typeof value === "string") &&
+    let keyCount = 0;
+    const proto = Object.getPrototypeOf(entry);
+    if (proto === Object.prototype || proto === null) {
+      for (const key in entry) {
+        keyCount += 1;
+        if (keyCount > 3) break;
+      }
+    } else {
+      for (const key in entry) {
+        if (Object.hasOwn(entry, key)) {
+          keyCount += 1;
+          if (keyCount > 3) break;
+        }
+      }
+    }
+    const plain = keyCount <= 3 && entry.link === undefined && (value === undefined || typeof value === "string") &&
       (formula === undefined || typeof formula === "string") && (style === undefined || (style && typeof style === "object"));
     let h = fnvStep(seed, ref);
     if (plain) {
       const styleHash = styleDigest(style);
       if (isBlankText(value) && isBlankText(formula) && styleHash === NULL_STYLE_HASH) return 0;
-      h = fnvStep(fnvStep(h, "\u0000" + (value ?? "")), "\u0001" + (formula ?? ""));
+      h = fnvStepCode(h, 0, value ?? "");
+      h = fnvStepCode(h, 1, formula ?? "");
       h = Math.imul(h ^ styleHash, 0x01000193);
     } else {
       const canonical = canonicalizeContent(entry, ref);
       if (canonical === undefined) return 0;
-      h = fnvStep(h, "\u0003" + JSON.stringify(canonical));
+      h = fnvStepCode(h, 3, JSON.stringify(canonical));
     }
     return h >>> 0;
   }

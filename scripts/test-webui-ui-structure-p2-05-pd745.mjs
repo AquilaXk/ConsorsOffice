@@ -292,3 +292,14 @@ test("the workspace fingerprint gives the exact canonical string for canonical a
   empty.docTabs = {}; empty.sheets = {}; empty.slides = []; empty.baseState = null; empty.boardState = null; empty.pdfStudio = null; empty.pdfRotationDeg = 0;
   assert.equal(contentFingerprint(empty, null), referenceContentFingerprint(empty, null));
 });
+
+test("the sheet cell digest avoids per-cell key arrays and prefix string allocations", () => {
+  const source = uiSource("workspace-session.js");
+  const body = source.match(/function cellDigest\(ref, entry, seed\) \{[\s\S]*?\n  \}/);
+  assert.ok(body, "cellDigest definition exists");
+  assert.doesNotMatch(body[0], /Object\.keys\(/);
+  assert.doesNotMatch(body[0], /"\u0000"\s*\+|"\u0001"\s*\+|"\u0003"\s*\+/);
+  assert.match(body[0], /fnvStepCode\(h, 0, value \?\? ""\)/);
+  assert.match(body[0], /fnvStepCode\(h, 1, formula \?\? ""\)/);
+  assert.match(body[0], /fnvStepCode\(h, 3, JSON\.stringify\(canonical\)\)/);
+});

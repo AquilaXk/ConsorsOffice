@@ -1,8 +1,10 @@
-// ConsorsOffice: WASM entry guard. Embed RPC handlers are queued so two document operations
-// never interleave across awaits, and a WASM trap poisons the wasm-bindgen handle into a state
-// where every later call fails with "recursive use of an object detected". When that happens the
-// document handle is replaced and the last opened bytes are loaded again, while the failing
-// request still rejects and the event is recorded so no test can pass over a recovery.
+// ConsorsOffice: WASM entry guard. Embed RPC handlers are queued per guard instance so two
+// document operations never interleave across awaits, and a WASM trap poisons the wasm-bindgen
+// handle into a state where every later call fails with "recursive use of an object detected".
+// When that happens the document handle is replaced and the last opened bytes are loaded again,
+// while the failing request still rejects and the event is recorded so no test can pass over a
+// recovery. The retained copy is capped: larger documents are re-requested on recovery instead
+// of keeping a second full copy for the lifetime of the guard.
 import type { EmbedRpcHandlers } from './rpc-router.ts';
 import type { WasmBridge } from '@/core/wasm-bridge';
 import { dropTrappedDocument } from '../core/wasm-bridge-recovery.ts';
@@ -15,9 +17,26 @@ export interface WasmRecoveryEvent {
   restored: 'bytes' | 'blank' | 'failed';
 }
 
+/** Largest opened document whose bytes are retained for trap recovery (8 MiB). */
+export const MAX_RETAINED_DOCUMENT_BYTES = 8 * 1024 * 1024;
+
+export interface WasmDocumentBytes {
+  bytes: Uint8Array;
+  fileName: string;
+}
+
 export interface WasmGuardOptions {
   wasm: WasmBridge;
   refreshDocument: () => Promise<void> | void;
+  /**
+   * Asks the document source for the bytes again when a trap recovery needs a document larger
+   * than MAX_RETAINED_DOCUMENT_BYTES. Returning null falls back to a blank document.
+   */
+  requestDocument?: (fileName: string) =>
+    | Promise<Uint8Array | WasmDocumentBytes | null>
+    | Uint8Array
+    | WasmDocumentBytes
+    | null;
 }
 
 interface RecoveryWindow extends Window {
@@ -49,20 +68,32 @@ function releaseQuietly(wasm: WasmBridge): void {
   dropTrappedDocument(wasm);
 }
 
-let queueTail: Promise<unknown> = Promise.resolve();
-
-function serialize<T>(operation: () => Promise<T> | T): Promise<T> {
-  const run = () => Promise.resolve().then(operation);
-  const next = queueTail.then(run, run);
-  queueTail = next.then(() => undefined, () => undefined);
-  return next;
+function asDocumentBytes(
+  value: Uint8Array | WasmDocumentBytes | null | undefined,
+  fallbackFileName: string,
+): WasmDocumentBytes | null {
+  if (value instanceof Uint8Array) return { bytes: value, fileName: fallbackFileName };
+  if (value && value.bytes instanceof Uint8Array) {
+    return {
+      bytes: value.bytes,
+      fileName: typeof value.fileName === 'string' && value.fileName ? value.fileName : fallbackFileName,
+    };
+  }
+  return null;
 }
 
 export function guardEmbedRpcHandlers(
   handlers: EmbedRpcHandlers,
   options: WasmGuardOptions,
 ): EmbedRpcHandlers {
-  let lastDocument: { bytes: Uint8Array; fileName: string } | null = null;
+  let queueTail: Promise<unknown> = Promise.resolve();
+  const serialize = <T>(operation: () => Promise<T> | T): Promise<T> => {
+    const run = () => Promise.resolve().then(operation);
+    const next = queueTail.then(run, run);
+    queueTail = next.then(() => undefined, () => undefined);
+    return next;
+  };
+  let lastDocument: { bytes: Uint8Array | null; fileName: string } | null = null;
   let recovering = false;
 
   const recover = async (method: string, error: unknown): Promise<void> => {
@@ -87,8 +118,20 @@ export function guardEmbedRpcHandlers(
       // leaving the poisoned handle parked for every later call.
       releaseQuietly(options.wasm);
       try {
+        let document: WasmDocumentBytes | null = null;
         if (lastDocument) {
-          options.wasm.loadDocument(lastDocument.bytes.slice(), lastDocument.fileName);
+          if (lastDocument.bytes) {
+            document = { bytes: lastDocument.bytes, fileName: lastDocument.fileName };
+          } else if (options.requestDocument) {
+            try {
+              document = asDocumentBytes(await options.requestDocument(lastDocument.fileName), lastDocument.fileName);
+            } catch (requestError) {
+              console.error('[hwp-wasm-recovery] re-requesting the last document failed', requestError);
+            }
+          }
+        }
+        if (document) {
+          options.wasm.loadDocument(document.bytes.slice(), document.fileName);
           event.restored = 'bytes';
         } else {
           options.wasm.createNewDocument();
@@ -137,7 +180,13 @@ export function guardEmbedRpcHandlers(
         try {
           const result = await (value as (...input: unknown[]) => unknown)(...args);
           if (method === 'loadFile' && args[0] instanceof Uint8Array && typeof args[1] === 'string') {
-            lastDocument = { bytes: args[0].slice(), fileName: args[1] };
+            const keepSnapshot = args[0].byteLength <= MAX_RETAINED_DOCUMENT_BYTES;
+            lastDocument = {
+              // The transferred input is borrowed above the cap when no re-request source exists:
+              // recovery still works without keeping a second full copy of the document.
+              bytes: keepSnapshot ? args[0].slice() : options.requestDocument ? null : args[0],
+              fileName: args[1],
+            };
           } else if (method === 'createBlankDocument') {
             lastDocument = null;
           }

@@ -1209,6 +1209,103 @@ test("wasm guard: RPC entry points are serialised, hostFontsReply still answers 
   assert.deepEqual(order, ["page:start", "fonts", "page:end", "ready"]);
 });
 
+test("wasm guard: serialisation queues belong to each guard instance", async () => {
+  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+  const order = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const firstGuard = guardEmbedRpcHandlers({
+    pageCount: async () => { order.push("first:start"); await gate; order.push("first:end"); return 1; },
+  }, { wasm: {}, refreshDocument: () => {} });
+  const secondGuard = guardEmbedRpcHandlers({
+    pageCount: async () => { order.push("second:run"); return 2; },
+  }, { wasm: {}, refreshDocument: () => {} });
+  const first = firstGuard.pageCount();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(await secondGuard.pageCount(), 2, "another guard's RPC must not wait behind this queue");
+  assert.deepEqual(order, ["first:start", "second:run"]);
+  release();
+  assert.equal(await first, 1);
+  assert.deepEqual(order, ["first:start", "second:run", "first:end"]);
+});
+
+test("wasm guard: documents above the retained-byte cap are re-requested on recovery", async () => {
+  const { guardEmbedRpcHandlers, MAX_RETAINED_DOCUMENT_BYTES } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+  const previousWindow = globalThis.window;
+  const previousError = console.error;
+  globalThis.window = { dispatchEvent: () => true };
+  console.error = () => {};
+  try {
+    assert.equal(MAX_RETAINED_DOCUMENT_BYTES, 8 * 1024 * 1024);
+    const calls = [];
+    const requested = [];
+    const wasm = {
+      releaseDocument: () => calls.push("release"),
+      loadDocument: (bytes, fileName) => calls.push(["load", [...bytes], fileName]),
+      createNewDocument: () => calls.push("blank"),
+    };
+    const guarded = guardEmbedRpcHandlers({
+      loadFile: async () => ({ pageCount: 1 }),
+      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
+    }, {
+      wasm,
+      refreshDocument: () => {},
+      requestDocument: (fileName) => {
+        requested.push(fileName);
+        return Promise.resolve(new Uint8Array([7, 8]));
+      },
+    });
+    const large = new Uint8Array(MAX_RETAINED_DOCUMENT_BYTES + 1);
+    large[0] = 1;
+    large[large.length - 1] = 2;
+    await guarded.loadFile(large, "large.hwp");
+    await assert.rejects(guarded.pageCount(), /RuntimeError: unreachable/);
+    assert.deepEqual(requested, ["large.hwp"], "large documents are requested again instead of duplicated");
+    assert.deepEqual(calls, ["release", ["load", [7, 8], "large.hwp"]]);
+    assert.equal(globalThis.window.__eoWasmRecoveries.at(-1).restored, "bytes");
+
+    const fallbackCalls = [];
+    const fallback = guardEmbedRpcHandlers({
+      loadFile: async () => ({ pageCount: 1 }),
+      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
+    }, {
+      wasm: {
+        releaseDocument: () => fallbackCalls.push("release"),
+        loadDocument: () => fallbackCalls.push("load"),
+        createNewDocument: () => fallbackCalls.push("blank"),
+      },
+      refreshDocument: () => {},
+      requestDocument: () => null,
+    });
+    await fallback.loadFile(new Uint8Array(MAX_RETAINED_DOCUMENT_BYTES + 1), "large.hwp");
+    await assert.rejects(fallback.pageCount(), /RuntimeError: unreachable/);
+    assert.deepEqual(fallbackCalls, ["release", "blank"], "an unavailable re-request falls back to a blank document");
+    assert.equal(globalThis.window.__eoWasmRecoveries.at(-1).restored, "blank");
+
+    const borrowedCalls = [];
+    const borrowed = guardEmbedRpcHandlers({
+      loadFile: async () => ({ pageCount: 1 }),
+      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
+    }, {
+      wasm: {
+        releaseDocument: () => borrowedCalls.push("release"),
+        loadDocument: (bytes, fileName) => borrowedCalls.push(["load", bytes.byteLength, fileName]),
+        createNewDocument: () => borrowedCalls.push("blank"),
+      },
+      refreshDocument: () => {},
+    });
+    await borrowed.loadFile(new Uint8Array(MAX_RETAINED_DOCUMENT_BYTES + 1), "large.hwp");
+    await assert.rejects(borrowed.pageCount(), /RuntimeError: unreachable/);
+    assert.deepEqual(borrowedCalls, ["release", ["load", MAX_RETAINED_DOCUMENT_BYTES + 1, "large.hwp"]], "without a re-request source the borrowed input still restores");
+    assert.equal(globalThis.window.__eoWasmRecoveries.at(-1).restored, "bytes");
+  } finally {
+    console.error = previousError;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
 test("wasm guard: a trap restores the last opened document and still rejects the request", async () => {
   const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
   const calls = [];

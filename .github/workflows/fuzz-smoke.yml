@@ -80,11 +80,11 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           SEED_DIRS: ${{ matrix.seeds }}
-          SECONDS: ${{ inputs.seconds_per_target || '60' }}
+          FUZZ_SECONDS: ${{ inputs.seconds_per_target || '60' }}
         run: |
           set -euo pipefail
-          if ! [[ "$SECONDS" =~ ^[1-9][0-9]*$ ]]; then
-            echo "seconds_per_target must be a positive integer, got: $SECONDS" >&2
+          if ! [[ "$FUZZ_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+            echo "seconds_per_target must be a positive integer, got: $FUZZ_SECONDS" >&2
             exit 1
           fi
           CORPUS_DIR="$RUNNER_TEMP/fuzz-corpus-$TARGET"
@@ -93,7 +93,7 @@ jobs:
             cp -f "$dir"/* "$CORPUS_DIR/"
           done
           cargo +nightly fuzz run "$TARGET" "$CORPUS_DIR" -- \
-            -max_total_time="$SECONDS" \
+            -max_total_time="$FUZZ_SECONDS" \
             -timeout=15 \
             -rss_limit_mb=2048
 

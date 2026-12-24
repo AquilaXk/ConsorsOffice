@@ -2419,4 +2419,350 @@ test("GITHUB_ENV and GITHUB_OUTPUT writer lines stay single-line and never inter
   const edgeDriver = readText(path.join(REPO, "scripts/install-msedgedriver.ps1"));
   assert.match(edgeDriver, /if \(\$runtimeVersion -notmatch '\^\\d\+\\\.\\d\+\\\.\\d\+\\\.\\d\+\$'\)/);
   assert.match(edgeDriver, /Add-Content -LiteralPath \$env:GITHUB_ENV -Value "EO_WEBVIEW2_VERSION=\$runtimeVersion"/);
+  });
+
+function workflowTriggerBlock(text) {
+  const match = text.match(/\non:\n/);
+  assert.ok(match, "workflow declares a top-level on: trigger block");
+  const lines = text.slice(match.index + 1).split("\n");
+  const collected = [lines[0]];
+  for (let i = 1; i < lines.length; i += 1) {
+    if (/^[A-Za-z_][\w-]*:/.test(lines[i])) break;
+    collected.push(lines[i]);
+  }
+  return collected.join("\n");
+}
+
+function triggerEventNames(text) {
+  const names = [];
+  for (const line of workflowTriggerBlock(text).split("\n")) {
+    const match = line.match(/^ {2}([a-z_]+):(.*)$/);
+    if (match) names.push(match[1]);
+  }
+  return names;
+}
+
+function triggerEventBlock(text, event) {
+  const lines = workflowTriggerBlock(text).split("\n");
+  const start = lines.findIndex((line) => line.startsWith(`  ${event}:`));
+  assert.ok(start >= 0, `trigger event '${event}' exists`);
+  const collected = [lines[start]];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.trim() !== "" && line.search(/\S/) <= 2) break;
+    collected.push(line);
+  }
+  return collected.join("\n");
+}
+
+function triggerListBlock(text, event, key) {
+  const lines = triggerEventBlock(text, event).split("\n");
+  const start = lines.findIndex((line) => new RegExp(`^ {4}${key}:`).test(line));
+  if (start < 0) return null;
+  const inline = lines[start].match(new RegExp(`^ {4}${key}:\\s*\\[(.*)\\]\\s*$`));
+  if (inline) return inline[1].split(",").map((value) => value.trim().replace(/^["']|["']$/g, ""));
+  const items = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const match = lines[i].match(/^ {6}-\s+(.+?)\s*$/);
+    if (!match) break;
+    items.push(match[1].replace(/^["']|["']$/g, ""));
+  }
+  return items;
+}
+
+function parseTriggerInputs(text, event) {
+  const lines = triggerEventBlock(text, event).split("\n");
+  const inputsAt = lines.findIndex((line) => /^ {4}inputs:\s*$/.test(line));
+  if (inputsAt < 0) return {};
+  const inputs = {};
+  let current = null;
+  for (let i = inputsAt + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.trim() === "" || line.trim().startsWith("#")) continue;
+    const indent = line.search(/\S/);
+    if (indent < 6) break;
+    if (indent === 6) {
+      const match = line.match(/^ {6}([\w-]+):\s*$/);
+      assert.ok(match, `input declaration is well formed: ${line}`);
+      current = { type: "string", required: false, default: undefined };
+      inputs[match[1]] = current;
+    } else if (current && indent === 8) {
+      const field = line.match(/^ {8}([\w-]+):\s*(.*)$/);
+      assert.ok(field, `input field is well formed: ${line}`);
+      const [, key, rawValue] = field;
+      if (key === "type") current.type = rawValue.trim();
+      else if (key === "required") current.required = rawValue.trim() === "true";
+      else if (key === "default") current.default = rawValue.trim();
+    }
+  }
+  return inputs;
+}
+
+function inlineInputReferencesInRunScripts(text) {
+  const lines = text.split("\n");
+  const offenders = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = lines[i].match(/^(\s*)(?:-\s+)?run:\s*(.*)$/);
+    if (!match) continue;
+    const indent = match[1].length;
+    const rest = match[2].trim();
+    const script = [];
+    if (rest.startsWith("|") || rest.startsWith(">")) {
+      for (let j = i + 1; j < lines.length; j += 1) {
+        if (lines[j].trim() === "") continue;
+        if (lines[j].search(/\S/) <= indent) break;
+        script.push(lines[j]);
+      }
+    } else {
+      script.push(rest);
+    }
+    const joined = script.join("\n");
+    if (/\$\{\{[^}]*(?:\binputs\.|github\.event\.inputs\.)/.test(joined)) {
+      offenders.push(`${i + 1}: ${joined.split("\n").find((line) => /inputs\./.test(line)).trim()}`);
+    }
+  }
+  return offenders;
+}
+
+function githubGlobRegExp(pattern) {
+  let source = "^";
+  for (const ch of pattern) {
+    if (ch === "*") source += "[^/]*";
+    else if (ch === "?") source += "[^/]";
+    else source += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`${source}$`);
+}
+
+test("workflow triggers stay on the explicit event allowlist without pull_request_target, paths-ignore or write defaults (PD-809)", () => {
+  const expectedEvents = {
+    ".github/workflows/ci-full.yml": ["schedule", "workflow_dispatch", "workflow_call"],
+    ".github/workflows/ci.yml": ["push", "pull_request", "workflow_dispatch"],
+    ".github/workflows/dependency-audit.yml": ["pull_request", "push", "schedule", "workflow_dispatch"],
+    ".github/workflows/deploy-docs.yml": ["push", "workflow_dispatch"],
+    ".github/workflows/fuzz-smoke.yml": ["schedule", "workflow_dispatch"],
+    ".github/workflows/latest-guard.yml": ["release", "schedule", "workflow_dispatch"],
+    ".github/workflows/linux-gui-smoke.yml": ["schedule", "workflow_dispatch"],
+    ".github/workflows/release-artifact-smoke.yml": ["release", "schedule", "workflow_dispatch"],
+    ".github/workflows/release.yml": ["push", "workflow_dispatch"],
+    ".github/workflows/rhwp-upstream-check.yml": ["schedule", "workflow_dispatch"],
+    ".github/workflows/security.yml": ["push", "pull_request", "workflow_dispatch"],
+    ".github/workflows/size-probe.yml": ["workflow_dispatch"],
+  };
+  assert.deepEqual(workflows, Object.keys(expectedEvents), "every workflow is covered by the trigger inventory");
+  for (const rel of allCiYaml) {
+    const text = readText(path.join(REPO, rel));
+    assert.doesNotMatch(text, /\bpull_request_target\b/, `${rel} must never use pull_request_target`);
+    assert.doesNotMatch(text, /^\s*paths-ignore:/m, `${rel} must not use paths-ignore on any trigger`);
+  }
+  for (const rel of workflows) {
+    const text = readText(path.join(REPO, rel));
+    assert.deepEqual(triggerEventNames(text), expectedEvents[rel], `${rel} trigger events stay on the allowlist`);
+    assert.match(
+      text,
+      /^permissions:\n {2}contents: read\n/m,
+      `${rel} keeps top-level permissions at contents: read`,
+    );
+    const topLevel = text.slice(text.indexOf("\npermissions:\n") + 1).split("\n");
+    const permissions = [topLevel[0]];
+    for (let i = 1; i < topLevel.length; i += 1) {
+      if (topLevel[i].trim() === "" || !/^\s/.test(topLevel[i])) break;
+      permissions.push(topLevel[i]);
+    }
+    assert.doesNotMatch(permissions.join("\n"), /\bwrite\b|\ball\b/, `${rel} top-level permissions stay read-only`);
+    if (triggerEventNames(text).includes("push")) {
+      const push = triggerEventBlock(text, "push");
+      assert.doesNotMatch(push, /^\s*paths-ignore:/m, `${rel} push trigger has no paths-ignore`);
+      if (rel === ".github/workflows/release.yml") {
+        assert.deepEqual(triggerListBlock(text, "push", "tags"), ["v*.*.*"], "release.yml pushes trigger only on release version tags");
+        assert.equal(triggerListBlock(text, "push", "branches"), null, "release.yml tag trigger has no branch filter");
+        assert.equal(triggerListBlock(text, "push", "paths"), null, "release.yml tag trigger has no path filter");
+      } else {
+        assert.deepEqual(triggerListBlock(text, "push", "branches"), ["main"], `${rel} push trigger runs on main only`);
+        assert.equal(triggerListBlock(text, "push", "tags"), null, `${rel} push trigger is branch based`);
+        if (rel === ".github/workflows/ci.yml" || rel === ".github/workflows/security.yml") {
+          assert.equal(triggerListBlock(text, "push", "paths"), null, `${rel} push gate runs regardless of changed paths`);
+          assert.equal(triggerListBlock(text, "push", "paths-ignore"), null, `${rel} push gate has no path exclusion`);
+        }
+      }
+    }
+    if (triggerEventNames(text).includes("pull_request")) {
+      assert.equal(triggerListBlock(text, "pull_request", "paths-ignore"), null, `${rel} pull request gate has no path exclusion`);
+      assert.equal(triggerListBlock(text, "pull_request", "tags"), null, `${rel} pull request gate is not tag based`);
+      if (rel === ".github/workflows/ci.yml" || rel === ".github/workflows/security.yml") {
+        assert.deepEqual(
+          triggerListBlock(text, "pull_request", "types"),
+          ["opened", "synchronize", "reopened", "ready_for_review"],
+          `${rel} pull request runs on every reviewable PR update`,
+        );
+        assert.equal(triggerListBlock(text, "pull_request", "paths"), null, `${rel} pull request gate runs regardless of changed paths`);
+        assert.equal(triggerListBlock(text, "pull_request", "branches"), null, `${rel} pull request gate covers every target branch`);
+        assert.doesNotMatch(text, /\$\{\{\s*secrets\./, `${rel} pull request workflow uses no secrets`);
+      }
+    }
+  }
+
+  const audit = readText(path.join(REPO, ".github/workflows/dependency-audit.yml"));
+  const auditPrPaths = triggerListBlock(audit, "pull_request", "paths");
+  assert.deepEqual(triggerListBlock(audit, "push", "paths"), auditPrPaths, "dependency audit push and pull request path filters stay identical");
+  assert.deepEqual(
+    auditPrPaths,
+    [
+      "**/package-lock.json",
+      "**/package.json",
+      "**/Cargo.lock",
+      "**/Cargo.toml",
+      ".github/workflows/dependency-audit.yml",
+      "scripts/cargo-audit-report.mjs",
+      "scripts/workflow-command.mjs",
+    ],
+    "dependency audit watches every manifest, both lockfiles and its own scripts",
+  );
+
+  const docs = readText(path.join(REPO, ".github/workflows/deploy-docs.yml"));
+  assert.deepEqual(triggerListBlock(docs, "push", "branches"), ["main"], "docs deploy push runs on main");
+  assert.deepEqual(
+    triggerListBlock(docs, "push", "paths"),
+    ["docs-site/**", ".github/workflows/deploy-docs.yml"],
+    "docs deploy only runs for docs site changes",
+  );
+  assert.doesNotMatch(docs, /^\s{2}pull_request:/m, "docs deploy never runs from pull requests");
+  assert.match(docs, /\{ test "\$GITHUB_EVENT_NAME" = push \|\| test "\$GITHUB_EVENT_NAME" = workflow_dispatch; \} && test "\$GITHUB_REF" = refs\/heads\/main/, "docs deploy refuses non-main refs");
+  assert.match(docs, /ref:\s*\$\{\{\s*github\.sha\s*\}\}/, "docs deploy checks out the trigger commit explicitly");
+  assert.match(docs, /persist-credentials:\s*false/, "docs deploy does not persist credentials");
+});
+
+test("workflow_dispatch and workflow_call inputs are typed, env-passed and validated before use (PD-809)", () => {
+  const expectedInputs = {
+    ".github/workflows/ci-full.yml": { workflow_dispatch: {}, workflow_call: { expected_sha: "string" } },
+    ".github/workflows/ci.yml": { workflow_dispatch: {} },
+    ".github/workflows/dependency-audit.yml": { workflow_dispatch: { strict_cargo: "boolean" } },
+    ".github/workflows/deploy-docs.yml": { workflow_dispatch: {} },
+    ".github/workflows/fuzz-smoke.yml": { workflow_dispatch: { seconds_per_target: "string" } },
+    ".github/workflows/latest-guard.yml": { workflow_dispatch: {} },
+    ".github/workflows/linux-gui-smoke.yml": { workflow_dispatch: {} },
+    ".github/workflows/release-artifact-smoke.yml": { workflow_dispatch: { tag: "string" } },
+    ".github/workflows/release.yml": {
+      workflow_dispatch: { version: "string", publish: "boolean", release_draft: "boolean" },
+    },
+    ".github/workflows/rhwp-upstream-check.yml": {
+      workflow_dispatch: { target_ref: "string", allow_same_commit: "boolean" },
+    },
+    ".github/workflows/security.yml": { workflow_dispatch: {} },
+    ".github/workflows/size-probe.yml": { workflow_dispatch: {} },
+  };
+  for (const rel of workflows) {
+    const text = readText(path.join(REPO, rel));
+    const declared = {};
+    for (const event of ["workflow_dispatch", "workflow_call"]) {
+      if (!triggerEventNames(text).includes(event)) continue;
+      const inputs = parseTriggerInputs(text, event);
+      declared[event] = Object.fromEntries(Object.entries(inputs).map(([name, spec]) => [name, spec.type]));
+    }
+    assert.deepEqual(declared, expectedInputs[rel], `${rel} declares the expected typed manual/call inputs`);
+
+    const declaredNames = new Set(
+      Object.values(declared).flatMap((inputs) => Object.keys(inputs)),
+    );
+    const referenced = new Set();
+    for (const match of text.matchAll(/\binputs\.([A-Za-z0-9_]+)/g)) referenced.add(match[1]);
+    for (const match of text.matchAll(/github\.event\.inputs\.([A-Za-z0-9_]+)/g)) referenced.add(match[1]);
+    const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+    assert.deepEqual([...referenced].sort(byCodeUnit), [...declaredNames].sort(byCodeUnit), `${rel} references exactly the inputs it declares`);
+    assert.deepEqual(inlineInputReferencesInRunScripts(text), [], `${rel} never interpolates inputs directly into run scripts`);
+  }
+
+  const fuzz = readText(path.join(REPO, ".github/workflows/fuzz-smoke.yml"));
+  assert.match(fuzz, /^\s+FUZZ_SECONDS:\s*\$\{\{\s*inputs\.seconds_per_target \|\| '60'\s*\}\}\s*$/m, "fuzz duration input passes through an env variable that is not a Bash special variable");
+  assert.doesNotMatch(fuzz, /^\s+SECONDS:/m, "fuzz duration must not overwrite Bash SECONDS special variable");
+  assert.doesNotMatch(fuzz, /"\$SECONDS"/, "fuzz duration must not read Bash SECONDS special variable");
+  assert.match(fuzz, /if ! \[\[ "\$FUZZ_SECONDS" =~ \^\[1-9\]\[0-9\]\*\$/m, "fuzz duration rejects zero, negatives and non-numbers");
+  assert.match(fuzz, /-max_total_time="\$FUZZ_SECONDS"/, "libFuzzer uses the validated fuzz duration");
+  assert.match(fuzz, /exit 1\n\s+fi\n\s+CORPUS_DIR=/, "fuzz duration validation runs before the corpus copy");
+
+  const audit = readText(path.join(REPO, ".github/workflows/dependency-audit.yml"));
+  assert.match(audit, /^\s+STRICT_CARGO:\s*\$\{\{\s*inputs\.strict_cargo\s*\}\}\s*$/m, "strict_cargo passes through env");
+  assert.match(audit, /if \[ "\$\{STRICT_CARGO:-false\}" = "true" \]; then/, "strict_cargo turns on --strict only for boolean true");
+  assert.match(audit, /EXTRA_ARGS\+=\(--strict\)/, "strict_cargo maps to the strict audit flag");
+  assert.match(audit, /strict_cargo:\n(?:\s+.*\n)*?\s+type: boolean/, "strict_cargo is a boolean input");
+
+  const release = readText(path.join(REPO, ".github/workflows/release.yml"));
+  for (const field of ["version", "publish", "release_draft"]) {
+    assert.match(
+      release,
+      new RegExp(`^\\s+INPUT_${field === "version" ? "VERSION" : field === "publish" ? "PUBLISH" : "DRAFT"}:\\s*\\$\\{\\{\\s*inputs\\.${field}\\s*\\}\\}\\s*$`, "m"),
+      `release.yml ${field} passes only through env`,
+    );
+  }
+  assert.match(release, /version:\n(?:\s+.*\n)*?\s+required: true/, "manual release version is required");
+  assert.match(release, /publish:\n(?:\s+.*\n)*?\s+type: boolean/, "publish is a boolean input");
+  assert.match(release, /release_draft:\n(?:\s+.*\n)*?\s+type: boolean/, "release_draft is a boolean input");
+  assert.match(release, /if \[\[ ! "\$VERSION" =~ \^\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\(-\)?/, "manual version is validated before any build uses it");
+  assert.match(release, /if \[ "\$GITHUB_EVENT_NAME" = workflow_dispatch \] && \[ "\$INPUT_DRAFT" = false \]; then/, "only an explicit dispatch release_draft=false clears the draft default");
+  assert.match(release, /if \[ "\$DRAFT" = false \] && \[ "\$INPUT_PUBLISH" = true \] && \[ "\$GITHUB_REF" != refs\/heads\/main \]; then/, "public manual releases are refused outside main");
+
+  const smoke = readText(path.join(REPO, ".github/workflows/release-artifact-smoke.yml"));
+  assert.match(smoke, /^\s+INPUT_TAG:\s*\$\{\{\s*github\.event\.inputs\.tag\s*\}\}\s*$/m, "artifact smoke tag input passes through env");
+  assert.match(smoke, /--input-tag "\$INPUT_TAG"/, "artifact smoke hands the tag input to the resolver");
+  const smokeScript = readText(path.join(REPO, "scripts/release-artifact-smoke.mjs"));
+  assert.match(smokeScript, /const explicit = \(eventTag \|\| inputTag \|\| ""\)\.trim\(\);[\s\S]*?parseReleaseTag\(explicit\)/, "resolver validates an explicit tag before the API call");
+
+  const rhwp = readText(path.join(REPO, ".github/workflows/rhwp-upstream-check.yml"));
+  assert.match(rhwp, /^\s+TARGET_REF:\s*\$\{\{\s*inputs\.target_ref \|\| 'auto'\s*\}\}\s*$/m, "rhwp target_ref passes through env");
+  assert.match(rhwp, /^\s+ALLOW_SAME_COMMIT:\s*\$\{\{\s*inputs\.allow_same_commit\s*\}\}\s*$/m, "rhwp allow_same_commit passes through env");
+  assert.match(rhwp, /if \[ "\$\{ALLOW_SAME_COMMIT:-false\}" = "true" \]; then/, "rhwp boolean input is compared literally");
+  assert.match(rhwp, /--target "\$TARGET_REF"/, "rhwp target_ref is quoted from env");
+  assert.match(rhwp, /node scripts\/rhwp-bump-check\.mjs --verify-workflow-local/, "rhwp workflow verifies its own input contract");
+  const rhwpScript = readText(path.join(REPO, "scripts/rhwp-bump-check.mjs"));
+  assert.match(rhwpScript, /else if \(arg === "--target"\) opts\.target = validateTarget\(take\(i\+\+, arg\)\);/, "rhwp target_ref is validated by the CLI");
+  assert.match(rhwpScript, /if \(raw === "auto" \|\| raw === "main" \|\| TAG_RE\.test\(raw\) \|\| SHA_RE\.test\(raw\)\) return raw;/, "rhwp target_ref accepts only auto, main, version tags and 40-hex SHAs");
+});
+
+test("release tag triggers, release events and docs deployment align with version validation (PD-809)", () => {
+  const release = readText(path.join(REPO, ".github/workflows/release.yml"));
+  assert.deepEqual(triggerEventNames(release), ["push", "workflow_dispatch"], "release.yml runs from version tags and manual dispatch only");
+  const tagPatterns = triggerListBlock(release, "push", "tags");
+  assert.deepEqual(tagPatterns, ["v*.*.*"], "release.yml tag trigger stays the single version tag glob");
+  const tagGlob = githubGlobRegExp(tagPatterns[0]);
+  const prepare = release.slice(release.indexOf("\n  prepare:\n"), release.indexOf("\n  full-gate:\n"));
+  const versionMatch = prepare.match(/if \[\[ ! "\$VERSION" =~ (\^[^\s]+) \]\]/);
+  assert.ok(versionMatch, "prepare validates the release version with an anchored regex");
+  const versionRegex = new RegExp(versionMatch[1]);
+  const releaseAssets = readText(path.join(REPO, "scripts/release-assets.mjs"));
+  const assetVersionRegex = releaseAssets.match(/const VERSION_PATTERN = \/(.+)\/;/);
+  assert.ok(assetVersionRegex, "release-assets defines VERSION_PATTERN");
+  assert.equal(
+    versionRegex.source.replace(/\[0-9\]/g, "\\d"),
+    assetVersionRegex[1],
+    "prepare and release-assets validate the same version shape",
+  );
+
+  for (const version of ["0.1.0", "1.2.3", "10.20.30", "1.2.3-rc.1", "2.0.0-beta.2"]) {
+    assert.ok(tagGlob.test(`v${version}`), `tag glob triggers for v${version}`);
+    assert.ok(versionRegex.test(version), `version validation accepts ${version}`);
+  }
+  for (const tag of ["1.2.3", "release-1.2.3", "v1.2", "v1.2.3/extra"]) {
+    assert.equal(tagGlob.test(tag), false, `tag glob ignores ${tag}`);
+  }
+  for (const bad of ["1.2", "1.2.3.4", "v1.2.3", "1.2.3/extra", "1.2.3-", "latest"]) {
+    assert.equal(versionRegex.test(bad), false, `version validation rejects ${bad}`);
+  }
+  assert.match(prepare, /if \[ "\$GITHUB_REF_TYPE" = tag \]; then\s+VERSION="\$\{GITHUB_REF_NAME#v\}"/, "tag pushes derive the version from the tag name");
+  assert.match(prepare, /else\s+VERSION="\$\{INPUT_VERSION#v\}"/, "manual runs derive the version from the validated input");
+  assert.match(prepare, /if: github\.ref_type == 'tag'/, "tag pushes compare the tag with the workspace version");
+  assert.match(prepare, /TAG_VERSION: \$\{\{ steps\.meta\.outputs\.version \}\}/, "tag version check reads the prepared version");
+  assert.match(prepare, /CARGO_VERSION="\$\(awk[^\n]*Cargo\.toml\)"/, "tag version check reads the workspace package version");
+  assert.match(prepare, /if \[ "\$TAG_VERSION" != "\$CARGO_VERSION" \]; then\s+echo "::error::Tag v\$TAG_VERSION does not match Cargo workspace version \$CARGO_VERSION"\s+exit 1/, "mismatched tags fail before any release build");
+  assert.match(prepare, /DRAFT=true\s+if \[ "\$GITHUB_EVENT_NAME" = workflow_dispatch \] && \[ "\$INPUT_DRAFT" = false \]; then\s+DRAFT=false/, "tag pushes and default manual runs always create drafts");
+  assert.match(release, /if \[\[ "\$VERSION" == \*-\* \]\]; then\s+FLAGS\+=\(--prerelease\)/, "prerelease versions are flagged as prereleases");
+  assert.match(release, /if: needs\.prepare\.outputs\.skip != 'true' && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.publish\)/, "publish-release requires publish=true on manual runs and always runs for tag pushes");
+
+  const latest = readText(path.join(REPO, ".github/workflows/latest-guard.yml"));
+  assert.deepEqual(triggerListBlock(latest, "release", "types"), ["published", "edited", "released"], "latest guard reacts to published, edited and released releases");
+  assert.equal(triggerEventNames(latest).includes("push"), false, "latest guard is not driven by tag pushes");
+
+  const smoke = readText(path.join(REPO, ".github/workflows/release-artifact-smoke.yml"));
+  assert.deepEqual(triggerListBlock(smoke, "release", "types"), ["published"], "artifact smoke runs only on published releases");
+  assert.equal(triggerEventNames(smoke).includes("push"), false, "artifact smoke is not driven by tag pushes");
+  assert.match(smoke, /tag:\n\s+description:[^\n]+\n\s+required: false\n\s+default: ""/, "artifact smoke tag input defaults to the latest published release");
 });

@@ -325,7 +325,7 @@
 
     // The first number of the deck (슬라이드 크기 ▸ 시작 번호): every slide carries the deck's value, as it does the aspect ratio.
     function setDeckNumberStart(value, options = {}) {
-      const n = Math.trunc(Number(value));
+      const n = Number(value);
       if (!Number.isInteger(n) || n < 1 || n > 9999) return false;
       const current = Number.isInteger(deck[0]?.numberStart) && deck[0].numberStart >= 1 ? deck[0].numberStart : 1;
       if (n === current) return true;

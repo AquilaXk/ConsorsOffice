@@ -167,11 +167,13 @@
 
   // The page of every heading from the page layout of the editor (`doc-pages.js`), measured now; `null` when the
   // layout is off (the manuscript grid) or has no pages, so an entry then shows no number.
-  function pageMap() {
+  function pageMap(root) {
     const api = host.__CONSORSOFFICE_DOC_PAGES__;
     if (!api?.isActive?.()) return null;
     api.layoutNow();
-    return api.pageCount() < 1 ? null : new Map(api.headingPages().map((h) => [h.el, h.page]));
+    if (api.pageCount() < 1) return null;
+    const pageStart = host.__CONSORSOFFICE_SAVE_DOC_META__?.pageStartOf?.(root) ?? 1;
+    return new Map(api.headingPages().map((h) => [h.el, h.page + pageStart - 1]));
   }
 
   function setEntryPage(p, page, dots) {
@@ -186,10 +188,10 @@
 
   // The block itself can push headings to a later page, so the numbers are measured again with the block in
   // place until they stop changing (at most MAX_PAGE_PASSES times).
-  function settlePages(toc, headings, dots) {
+  function settlePages(toc, headings, dots, root) {
     const entries = Array.from(toc.querySelectorAll("p[data-eo-toc]")).slice(1);
     for (let pass = 0; pass < MAX_PAGE_PASSES; pass += 1) {
-      const pages = pageMap();
+      const pages = pageMap(root);
       if (!pages) return;
       let changed = false;
       headings.forEach((h, i) => {
@@ -287,7 +289,7 @@
     const title = old ? titleOf(old) : (options.scope === "section" ? "섹션 목차" : DEFAULT_TITLE);
     const toc = buildToc(root.ownerDocument, collected.headings, title, shown, {
       ...options,
-      pageMap: options.pages ? pageMap() : null,
+      pageMap: options.pages ? pageMap(root) : null,
     });
     if (old && old.parentNode) {
       old.parentNode.insertBefore(toc, old);
@@ -295,7 +297,7 @@
     } else {
       root.insertBefore(toc, insertionPoint(root, range));
     }
-    if (options.pages) settlePages(toc, collected.headings, options.dots);
+    if (options.pages) settlePages(toc, collected.headings, options.dots, root);
     return { changed: true, count: collected.headings.length, toc };
   }
 
@@ -315,7 +317,7 @@
     const blockOptions = optionsOf(toc);
     if (!blockOptions.pages) return { changed: false, count: entries.length };
     const dots = blockOptions.dots;
-    const pages = pageMap();
+    const pages = pageMap(root);
     if (!pages) return { changed: false, count: entries.length };
     let changed = 0;
     for (const entry of entries) {

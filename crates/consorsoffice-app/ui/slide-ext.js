@@ -457,7 +457,7 @@
     const out = {};
     if (res?.showLoop === true) out.showLoop = true;
     if (res?.manualAdvance === true) out.manualAdvance = true;
-    const numberStart = Math.trunc(Number(res?.numberStart));
+    const numberStart = res?.numberStart;
     if (Number.isInteger(numberStart) && numberStart >= 1 && numberStart <= 9999 && numberStart !== 1) out.numberStart = numberStart;
     const scheme = normalizeScheme(res?.colorScheme);
     if (scheme) out.colorScheme = scheme;

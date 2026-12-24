@@ -259,13 +259,16 @@
 
   // What a `PAGEREF` or `REF \p` field shows: the page of the start of its bookmark, read from the page layout (null while there
   // is none: the field keeps its result), or 위 or 아래 for where the bookmark is from the field.
-  function placeResult(field, { order, starts }) {
+  function placeResult(field, { order, starts }, root = null) {
     const code = field.dataset.eoFieldCode;
     const start = starts.get(targetOf(code));
     if (!start) return MSG_MISSING_BOOKMARK;
     if (verbOf(code) === "REF") return order.get(start) < order.get(field) ? POSITION_TEXT.above : POSITION_TEXT.below;
     const pages = host.__CONSORSOFFICE_DOC_PAGES__;
-    return pages && pages.pageCount() >= 1 ? String(pages.pageOf(start)) : null;
+    if (!pages || pages.pageCount() < 1) return null;
+    const editor = root ?? field.closest?.("#doc-editor") ?? field.ownerDocument?.getElementById?.("doc-editor") ?? null;
+    const pageStart = host.__CONSORSOFFICE_SAVE_DOC_META__?.pageStartOf?.(editor) ?? 1;
+    return String(pages.pageOf(start) + pageStart - 1);
   }
 
   // The result a field shows now: the date or time as its picture says, the next number of a `SEQ` label (`counters`).
@@ -303,7 +306,7 @@
     }
     if (places.length > 0 || nums.length > 0) {
       const index = placeIndex(root);
-      for (const field of places) show(field, placeResult(field, index));
+      for (const field of places) show(field, placeResult(field, index, root));
       if (nums.length > 0) {
         const { byEl } = computeNumberedItems(root);
         for (const field of nums) show(field, numberResult(field, index.starts, byEl));
@@ -638,7 +641,7 @@
     const link = kit.checked("doc-xref-link") ? " \\h" : "";
     if (place) {
       const code = label === KIND_PAGE ? `PAGEREF ${name}${link}` : `REF ${name} \\p${link}`;
-      const field = insertField(env, code, (made) => placeResult(made, placeIndex(env.editor)) ?? MSG_NO_PAGES);
+      const field = insertField(env, code, (made) => placeResult(made, placeIndex(env.editor), env.editor) ?? MSG_NO_PAGES);
       return field ? "" : "삽입할 위치를 먼저 선택하세요";
     }
     if (paraNum) {

@@ -62,16 +62,54 @@ export interface PageNumberSetting {
 const engineOf = (wasm: WasmBridge): PageNumberEngine =>
   (wasm as unknown as { doc: PageNumberEngine | null }).doc as PageNumberEngine;
 
+export function isPageNumberPosition(value: unknown): value is PageNumberPosition {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 10;
+}
+
+export function isPageNumberFormat(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 16;
+}
+
+export function isValidPageNumberSetting(setting: PageNumberSetting): boolean {
+  return isPageNumberPosition(setting.position) && isPageNumberFormat(setting.format) && typeof setting.dash === 'boolean';
+}
+
+/** A starting number (`1..START_NUMBER_MAX`) from a dialog field, or null for a damaged value (decimal, exponent, empty). */
+export function parsePageNumberStart(raw: string | number): number | null {
+  const text = String(raw ?? '').trim();
+  if (!/^[0-9]+$/.test(text)) return null;
+  const value = Number(text);
+  return Number.isInteger(value) && value >= 1 && value <= START_NUMBER_MAX ? value : null;
+}
+
 /** What the section has now; the dialog's defaults when it has no page number control. */
 export function readPageNumber(wasm: WasmBridge, section: number): PageNumberSetting {
-  const read = JSON.parse(engineOf(wasm).getPageNumberPosition(section)) as {
-    exists?: boolean; position?: number; format?: number; dash?: boolean;
-  };
-  if (!read.exists || !read.position) return { position: DEFAULT_POSITION, format: DEFAULT_FORMAT, dash: false };
-  return { position: read.position as PageNumberPosition, format: read.format ?? DEFAULT_FORMAT, dash: read.dash === true };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(engineOf(wasm).getPageNumberPosition(section));
+  } catch {
+    throw new Error('쪽 번호 설정을 읽지 못했습니다.');
+  }
+  if (!parsed || typeof parsed !== 'object') throw new Error('쪽 번호 설정을 읽지 못했습니다.');
+  const read = parsed as { ok?: boolean; exists?: boolean; position?: unknown; format?: unknown; dash?: unknown };
+  if (read.ok === false) throw new Error('쪽 번호 설정을 읽지 못했습니다.');
+  if (!read.exists) return { position: DEFAULT_POSITION, format: DEFAULT_FORMAT, dash: false };
+  if (!isPageNumberPosition(read.position)) throw new Error('쪽 번호 설정이 올바르지 않습니다.');
+  const format = read.format === undefined ? DEFAULT_FORMAT : read.format;
+  if (!isPageNumberFormat(format)) throw new Error('쪽 번호 설정이 올바르지 않습니다.');
+  if (read.dash !== undefined && typeof read.dash !== 'boolean') throw new Error('쪽 번호 설정이 올바르지 않습니다.');
+  return { position: read.position, format, dash: read.dash === true };
 }
 
 export function writePageNumber(wasm: WasmBridge, section: number, setting: PageNumberSetting): void {
-  const result = JSON.parse(engineOf(wasm).setPageNumberPosition(section, setting.position, setting.format, setting.dash)) as { ok?: boolean };
-  if (result.ok !== true) throw new Error('쪽 번호 매기기를 적용하지 못했습니다.');
+  if (!Number.isInteger(section) || section < 0 || !isValidPageNumberSetting(setting)) {
+    throw new Error('쪽 번호 매기기를 적용하지 못했습니다.');
+  }
+  let result: { ok?: boolean };
+  try {
+    result = JSON.parse(engineOf(wasm).setPageNumberPosition(section, setting.position, setting.format, setting.dash)) as { ok?: boolean };
+  } catch {
+    throw new Error('쪽 번호 매기기를 적용하지 못했습니다.');
+  }
+  if (!result || result.ok !== true) throw new Error('쪽 번호 매기기를 적용하지 못했습니다.');
 }

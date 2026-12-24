@@ -54,7 +54,10 @@
   // off (the manuscript grid) or has no pages, so an entry then shows no number.
   function pageOf(el) {
     const api = host.__CONSORSOFFICE_DOC_PAGES__;
-    return api?.isActive?.() && api.pageCount() >= 1 ? api.pageOf(el) : undefined;
+    if (!api?.isActive?.() || api.pageCount() < 1) return undefined;
+    const root = el?.closest?.("#doc-editor") ?? el?.ownerDocument?.getElementById?.("doc-editor") ?? null;
+    const pageStart = host.__CONSORSOFFICE_SAVE_DOC_META__?.pageStartOf?.(root) ?? 1;
+    return api.pageOf(el) + pageStart - 1;
   }
 
   const measure = () => host.__CONSORSOFFICE_DOC_PAGES__?.layoutNow?.();

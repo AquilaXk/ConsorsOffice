@@ -13,6 +13,8 @@ import {
   NUMBER_FORMATS,
   ODD_EVEN_POSITIONS,
   START_NUMBER_MAX,
+  isPageNumberFormat,
+  parsePageNumberStart,
   readPageNumber,
   writePageNumber,
   type PageNumberPosition,
@@ -43,7 +45,7 @@ export class PageNumberDialog extends ModalDialog {
     const body = el('div');
     const current = readPageNumber(this.wasm, this.section);
     const def = this.wasm.getSectionDef(this.section);
-    this.startBefore = def.pageNum > 0 ? def.pageNum : 1;
+    this.startBefore = parsePageNumberStart(def.pageNum) ?? 1;
 
     const position = el('div', 'dialog-section');
     position.appendChild(el('div', 'dialog-section-title', '번호 위치'));
@@ -110,9 +112,10 @@ export class PageNumberDialog extends ModalDialog {
 
   protected onConfirm(): boolean {
     const chosen = [...this.radios].find(([, radio]) => radio.checked)?.[0];
-    const start = Math.trunc(Number(this.startInput.value));
-    if (chosen === undefined || !Number.isFinite(start) || start < 1 || start > START_NUMBER_MAX) return false;
-    const setting: PageNumberSetting = { position: chosen, format: Number(this.formatSelect.value), dash: this.dashCheck.checked };
+    const start = parsePageNumberStart(this.startInput.value);
+    const format = Number(this.formatSelect.value);
+    if (chosen === undefined || start === null || !isPageNumberFormat(format)) return false;
+    const setting: PageNumberSetting = { position: chosen, format, dash: this.dashCheck.checked };
     const apply = () => {
       writePageNumber(this.wasm, this.section, setting);
       if (start !== this.startBefore) {

@@ -34,11 +34,12 @@
     return hit && editor.contains(hit) ? hit : editor.querySelector("nav.eo-doc-toc:not([data-eo-toc-source])");
   }
 
-  function headingPagesMap() {
+  function headingPagesMap(editor) {
     const api = host.__CONSORSOFFICE_DOC_PAGES__;
     if (!api?.isActive?.()) return new Map();
     const list = api.headingPages?.() || [];
-    return new Map(list.map((h) => [h.el, h.page]));
+    const pageStart = host.__CONSORSOFFICE_SAVE_DOC_META__?.pageStartOf?.(editor) ?? 1;
+    return new Map(list.map((h) => [h.el, h.page + pageStart - 1]));
   }
 
   function jumpToHeading(doc, headingEl) {
@@ -70,7 +71,7 @@
       list.appendChild(empty);
       return;
     }
-    const pages = headingPagesMap();
+    const pages = headingPagesMap(editor);
     for (const item of collected.headings) {
       const btn = doc.createElement("button");
       btn.type = "button";

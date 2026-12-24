@@ -4,6 +4,7 @@
 import { ModalDialog } from '@/ui/dialog';
 import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
+import { parsePageNumberStart } from '@/command/page-number-model';
 import { applyThroughRouter } from '@/ui/dialog-apply';
 
 import { t } from '@/i18n/index.ts';
@@ -101,8 +102,7 @@ export class NewNumberDialog extends ModalDialog {
   }
 
   private bump(sign: number): void {
-    const current = Number.parseInt(this.numInput.value, 10);
-    const base = Number.isFinite(current) ? current : MIN_NUMBER;
+    const base = parsePageNumberStart(this.numInput.value) ?? MIN_NUMBER;
     const next = Math.max(MIN_NUMBER, Math.min(MAX_NUMBER, base + sign));
     this.numInput.value = String(next);
     this.numInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -110,8 +110,8 @@ export class NewNumberDialog extends ModalDialog {
   }
 
   protected onConfirm(): boolean {
-    const num = parseInt(this.numInput.value, 10);
-    if (isNaN(num) || num < MIN_NUMBER || num > MAX_NUMBER) return false;
+    const num = parsePageNumberStart(this.numInput.value);
+    if (num === null) return false;
     // [새 번호 이관] snapshot 으로 라우팅(#2077 동형). services 미주입 시 직접 적용 fallback.
     const apply = () => this.wasm.insertNewNumber(
       this.cursorPos.sec, this.cursorPos.para, this.cursorPos.offset, num,

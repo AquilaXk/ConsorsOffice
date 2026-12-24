@@ -126,6 +126,7 @@
       (editor.ownerDocument?.getElementById?.("app") || document?.getElementById?.("app"))?.dataset?.module === "HWP" ||
       Boolean(editor.closest?.('.app-shell[data-module="HWP"]'));
     const flavor = isHwp ? "hwp" : (editor.dataset?.eoDocFlavor || "");
+    const pageStart = host.__CONSORSOFFICE_SAVE_DOC_META__?.pageStartOf?.(editor) ?? 1;
     for (let k = 0; k < plan.pageCount; k += 1) {
       const page = document.createElement("div");
       page.className = pageClass + " " + paper + " " + PAGE_BOX_CLASS;
@@ -165,7 +166,7 @@
       } else if (!frame?.hasAnyFooter?.()) {
         const number = document.createElement("div");
         number.className = NUMBER_CLASS;
-        number.textContent = "- " + (k + 1) + " -";
+        number.textContent = "- " + (k + pageStart) + " -";
         page.appendChild(number);
       }
       pages.push(page);

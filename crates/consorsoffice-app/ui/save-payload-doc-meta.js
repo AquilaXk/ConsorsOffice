@@ -292,6 +292,12 @@
     return meta;
   }
 
+  // The displayed number of the document's first page (`eoWordMeta.pageStart`, 1 when unset or dirty).
+  function pageStartOf(root) {
+    const n = readWordMeta(root?.dataset?.eoWordMeta).pageStart;
+    return Number.isInteger(n) && n >= 1 && n <= MAX_PAGE_START ? n : 1;
+  }
+
   // The payload keys of the settings: `properties`, `lineNumbers`, `watermark`, `styles` and the look of the columns.
   let cachedWordMetaRaw;
   let cachedWordMetaVal = null;
@@ -453,6 +459,6 @@
   }
 
   host.__CONSORSOFFICE_SAVE_DOC_META__ = {
-    PROPERTY_KEYS, LINE_RESTARTS, packDocDefaults, unpackDocDefaults, collectDocAnnotations, readWordMeta, peekWordMeta, packWordMeta, wordMetaPayload, wordMetaOfOpen, sectionCountOf, sectionIndexOfCaret,
+    PROPERTY_KEYS, LINE_RESTARTS, packDocDefaults, unpackDocDefaults, collectDocAnnotations, readWordMeta, peekWordMeta, packWordMeta, wordMetaPayload, wordMetaOfOpen, pageStartOf, sectionCountOf, sectionIndexOfCaret,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

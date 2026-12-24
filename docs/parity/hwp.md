@@ -85,8 +85,8 @@
 | 쪽 | 편집 용지 | 편집 용지 | 같음 | 편집기 `page:setup` | |
 | 쪽 | 쪽 테두리/배경 | 쪽 테두리/배경 | 같음 | 편집기 `page:page-border` | |
 | 쪽 | 머리말/꼬리말 | 머리말/꼬리말 | 같음 | 편집기 `page:apply-hf-template`, apps/hwp-studio/index.html, vendor/rhwp-core/rhwp.d.ts, scripts/test-hwp-page-number.mjs, PD-396 | 양쪽·홀수·짝수 틀 11종과 쪽 번호·총 쪽수·파일 이름 필드, HWP/HWPX 왕복 |
-| 쪽 | 쪽 번호 매기기 | 쪽 번호 매기기… | 같음 | 편집기 `page:page-number`, PD-403 | Ctrl+N,P |
-| 쪽 | 새 번호로 시작 | 새 번호로 시작 | 같음 | 편집기 `page:new-page-num`, PD-609 | 대화상자는 참조 창 230×202(내용 230×170)의 `번호 종류` 제목·구획선·`쪽 번호` 라디오·`시작 번호:` 라벨·89×24 입력 상자와 옆 20×24 증감 버튼·취소→확인 50×24로 맞췄다 |
+| 쪽 | 쪽 번호 매기기 | 쪽 번호 매기기… | 같음 | 편집기 `page:page-number`, apps/hwp-studio/src/command/page-number.ts, apps/hwp-studio/src/command/page-number-model.ts, scripts/test-hwp-page-number.mjs, scripts/test-page-number-contract.mjs, PD-403, PD-881 | Ctrl+N,P |
+| 쪽 | 새 번호로 시작 | 새 번호로 시작 | 같음 | 편집기 `page:new-page-num`, apps/hwp-studio/src/ui/new-number-dialog.ts, scripts/test-page-number-contract.mjs, PD-609, PD-881 | 대화상자는 참조 창 230×202(내용 230×170)의 `번호 종류` 제목·구획선·`쪽 번호` 라디오·`시작 번호:` 라벨·89×24 입력 상자와 옆 20×24 증감 버튼·취소→확인 50×24로 맞췄다 |
 | 쪽 | 현재 쪽만 감추기 | 현재 쪽만 감추기 | 같음 | 편집기 `page:hide-current` | |
 | 쪽 | 쪽 나누기 | 쪽 나누기 | 같음 | 편집기 `page:break` | |
 | 쪽 | 단 나누기 | 단 나누기 | 같음 | 편집기 `page:column-break` | |

@@ -147,7 +147,7 @@
     return out;
   }
 
-  function createCard(document, number, pageNode, sizeMm, secInfo) {
+  function createCard(document, number, pageNode, sizeMm, secInfo, pageStart = 1) {
     const card = document.createElement("div");
     card.className = "pages-thumb";
     card.dataset.page = String(number);
@@ -155,7 +155,8 @@
     card.setAttribute("draggable", "true");
     card.setAttribute("role", "listitem");
     card.setAttribute("tabindex", "0");
-    card.setAttribute("aria-label", number + "쪽");
+    const shownNumber = number + pageStart - 1;
+    card.setAttribute("aria-label", shownNumber + "쪽");
     const sheet = document.createElement("div");
     sheet.className = "pages-thumb-sheet";
     if (secInfo?.bg) {
@@ -184,7 +185,7 @@
     sheet.appendChild(paper);
     const num = document.createElement("span");
     num.className = "pages-thumb-num";
-    num.textContent = secInfo && secInfo.section > 0 ? number + " · 구역 " + (secInfo.section + 1) : String(number);
+    num.textContent = secInfo && secInfo.section > 0 ? shownNumber + " · 구역 " + (secInfo.section + 1) : String(shownNumber);
     card.appendChild(sheet);
     card.appendChild(num);
     return card;
@@ -257,8 +258,9 @@
       const shown = Math.min(total, MAX_THUMBS);
       firsts = firstBlocks(layout, shown);
       const secInfos = sectionInfoByPage(editor, layout, shown);
+      const pageStart = host.__CONSORSOFFICE_SAVE_DOC_META__?.pageStartOf?.(editor) ?? 1;
       list.replaceChildren(...built.pages.slice(0, shown).map((page, i) =>
-        createCard(document, i + 1, page, built.pageSizesMm[i] ?? built.paperMm, secInfos[i]),
+        createCard(document, i + 1, page, built.pageSizesMm[i] ?? built.paperMm, secInfos[i], pageStart),
       ));
       showNote(total > shown ? "처음 " + shown + "쪽만 표시합니다 (전체 " + total + "쪽)" : "");
       markCurrent(layout.currentPage());

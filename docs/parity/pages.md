@@ -31,7 +31,7 @@
 | 편집 | 변경 내용 추적 | — | 같음 | ui/doc-notes-ui.js | 도구 메뉴의 변경 내용 추적·모두 수락·모두 거부 |
 | 삽입 | 페이지 나누기 | 페이지 나누기 | 같음 | ui/doc-pages.js, PD-399 | ⌘Return |
 | 삽입 | 섹션 나누기 | 섹션 나누기 | 같음 | ui/doc-word-layout.js, PD-453 | 공식 이름 확인(출처 70). 새 섹션은 삽입점 다음 새 페이지 상단에서 시작한다고 설명서가 적어(`모든 섹션이 새로운 페이지 상단에서 시작`) 지금 동작이 맞다(2026-12-05 확인). 문서 창의 구역 나누기(다음 페이지)를 `페이지 나누기` 바로 뒤에 둔다. `.pages` 저장 때 경고 |
-| 삽입 | 페이지 번호 | 페이지 번호 | 같음 | ui/doc-page-frame.js, PD-399 | |
+| 삽입 | 페이지 번호 | 페이지 번호 | 같음 | ui/doc-page-frame.js, ui/doc-page-print.js, ui/pages-thumbs.js, ui/pages-toc-sidebar.js, ui/save-payload-doc-meta.js, scripts/test-page-number-contract.mjs, PD-399, PD-881 | |
 | 삽입 | 페이지 수 | 페이지 수 | 같음 | ui/doc-page-frame.js, PD-399 | |
 | 삽입 | 날짜 및 시간 | 날짜 및 시간… | 같음 | ui/doc-word-fields.js, PD-399 | |
 | 삽입 | 수식 | — | 없음 | PD-399 | QA 지시로 하지 않음 |

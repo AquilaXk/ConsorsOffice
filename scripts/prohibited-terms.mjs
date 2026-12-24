@@ -31,6 +31,7 @@ export const PROHIBITED_CONTENT_B64 = [
   "c3VwcG9ydC5hcHBsZS5jb20=", // external vendor support URL
   "T25lRHJpdmU=", // external cloud sync service
   "U29uYXJDbG91ZA==", // external static analysis service
+  "ZWFzeW9mZmljZQ==", // former internal product name, removed without migration (PD-773)
   "7ZWc6riA6rO87Lu07ZOo7YSw", // external company name (ko); only the required spec notice may carry it, see NOTICE_EXCEPTIONS (keep last)
 ];
 

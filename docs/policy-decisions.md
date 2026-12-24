@@ -11682,7 +11682,7 @@
 ## PD-723: 데스크톱 복구 목록·자동 저장의 스냅샷 메타데이터 검증 경량화
 
 - **Status** Implemented (QA 요청 2026-12-24). 구현: `crates/consorsoffice-desktop/src/recovery.rs`, 시험: `crates/consorsoffice-desktop/src/{recovery.rs,recovery_metadata_tests.rs}`, 문서: `docs/policy-decisions.md`. 상태: 시각 변경 없음(main push·PR·태그·workflow_dispatch 안 함). PD 번호는 기준 `docs/policy-decisions.md` 최대 번호 PD-720 + 1인 PD-723이며 동시 작업 브랜치와 겹칠 수 있다.
-- **Context** TODO.md P0-10 항목의 `easyoffice-desktop` `recovery.rs`는 현재 `consorsoffice-desktop` 크레이트 `crates/consorsoffice-desktop/src/recovery.rs`다. `filter_live_entries`는 저장·목록 조회 때마다 인덱스의 모든 항목에 대해 `is_valid_backing_snapshot`을 호출했고, 이 함수는 스냅샷 파일을 전부 `fs::read`한 뒤 `RecoveryPayload` 역직렬화와 `payload_json`의 `serde_json::Value` DOM 파싱까지 했다. 저장소 상한은 32개·파일당 10 MiB·전체 100 MiB라 자동 저장·목록 조회 한 번에 최대 100 MiB를 읽고 JSON 트리를 만들었다.
+- **Context** TODO.md P0-10 항목의 `recovery.rs`는 현재 `consorsoffice-desktop` 크레이트 `crates/consorsoffice-desktop/src/recovery.rs`다. `filter_live_entries`는 저장·목록 조회 때마다 인덱스의 모든 항목에 대해 `is_valid_backing_snapshot`을 호출했고, 이 함수는 스냅샷 파일을 전부 `fs::read`한 뒤 `RecoveryPayload` 역직렬화와 `payload_json`의 `serde_json::Value` DOM 파싱까지 했다. 저장소 상한은 32개·파일당 10 MiB·전체 100 MiB라 자동 저장·목록 조회 한 번에 최대 100 MiB를 읽고 JSON 트리를 만들었다.
 - **Decision (`PD-723`)**
   1. **메타데이터 검증**: `is_valid_backing_snapshot`을 `is_live_backing_snapshot(path, expected_bytes)`로 바꿔 `fs::symlink_metadata`만으로 심볼릭 링크 제외, 일반 파일, 0 초과·`MAX_RECOVERY_FILE_BYTES` 이하, 인덱스 `bytes`와 파일 길이 일치를 확인한다. `filter_live_entries`는 이 결과와 만료 여부로 항목을 거르므로 저장·목록 조회가 파일 내용을 읽지 않는다.
   2. **복원·신규 저장 검증 유지**: 복원 `load_in_dir_at`의 크기·심볼릭 링크·`RecoveryPayload` 구조·메타 일치·모듈·제목·시각·`payload_json` 객체 검사는 그대로 둔다. 신규 저장 `save_in_dir_with_replace_at`의 비어 있지 않음·10 MiB 상한·JSON 객체 파싱·직렬화 크기 검사와 원자 쓰기는 그대로 둔다. 인덱스 `bytes`와 파일 길이가 다른 손상 파일은 기존처럼 목록에서 걸러 정리한다.
@@ -12440,3 +12440,16 @@
 - **Alternatives rejected** 이미 구현된 배치·토큰 규칙을 다시 작성(중복 구현과 회귀 위험), 새 시험 파일 추가(기존 PD-531 파일과 가중치가 이미 있고 전수 검토 항목도 같은 파일에서 확인 가능), UI 코드에 새 `--panel-*` 토큰군 도입(PD-531 결정 위반), 시각 변경이 없는데 전/후 캡처 생성(대상 없음).
 - **Verified by** `node --test scripts/test-webui-design-consistency-pd531.mjs`(3 통과·0 실패·0 건너뜀), `node --test scripts/test-design-guard.mjs scripts/test-webui-theme.mjs scripts/test-webui-right-dock-pd548.mjs scripts/test-webui-no-explanations.mjs scripts/test-copilot-presence-pd528.mjs scripts/test-webui-pages-parity-pd477.mjs scripts/test-webui-dialog-lazy.mjs scripts/test-webui-shell-chrome.mjs`(101 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 5bd5419d203ff75b9d51e2b352ffbbb29fa628b9 <HEAD>`. 전체 Node 시험·전체 `cargo test --workspace`는 부하 때문에 보류했고 상세는 `.scratch/report-copilot-left-panel.md`에 적는다.
 - **Revisit when** 포맷 패널이 자체 리사이저를 갖거나, 우측 도킹 패널 조합·폭 규칙이 바뀌거나, 새 대화상자·오버레이 창이 `.tool-dialog` 키트나 기존 토큰 밖의 모서리·그림자를 쓰기 시작할 때.
+## PD-773: 옛 제품명 잔재 제거와 재발 방지 가드
+
+- **Status** Implemented (QA 요청 2026-12-24; 기준 `origin/main` `5bd5419d`). 코드: `scripts/prohibited-terms.mjs`; 문서: `docs/policy-decisions.md`. 상태: 시각 변경 없음(main push·PR·태그·workflow_dispatch 안 함). PD 번호는 기준 `docs/policy-decisions.md` 최대 번호 PD-772 + 1인 PD-773이며 통합 시 재배치했다.
+- **Context** 크레이트 5개 이름과 저장 키 등은 이미 ConsorsOffice로 통합돼 있었다. 기준 커밋의 추적 파일 전체를 대소문자 무시로 검색하면 PD-723 문맥에 남은 옛 크레이트 이름 1건만 있었고, 옛 이름과 같은 추적 경로는 없었다. QA 지시로 저장 키 마이그레이션 코드는 두지 않고 옛 제품명 단어를 모두 제거한다.
+- **Decision (`PD-773`)**
+  1. **잔존 제거**: PD-723 문맥의 옛 크레이트 이름을 지우고 현재 크레이트 이름만 남겼다. 코드·저장 키·문자열·시험 픽스처·문서의 다른 잔존은 없었다.
+  2. **공용 금지 목록**: `scripts/prohibited-terms.mjs`의 Base64 금지 토큰 목록에 옛 제품명을 추가해 추적 텍스트 파일 검사(`check-repo-hygiene.mjs`)와 커밋 메시지 검사(`check-commit-messages.mjs`)가 대소문자 구분 없이 차단한다. 목록 파일 자체는 원문을 담지 않도록 Base64로 둔다.
+  3. **전/후 수치**: 기준 `5bd5419d`의 추적 파일 검색은 1건(`docs/policy-decisions.md` 1건, 파일명 0건)이었고 변경 후 0건(파일명 0건)이다. 시각 변경은 없다.
+- **Why** 제품명 전환 뒤 남은 옛 이름은 문서·코드·커밋에서 다시 검색될 수 있다. 저장 키 마이그레이션 없이 이름을 끊기로 확정했으므로 추적 파일과 새 커밋 모두에서 재도입을 막는다.
+- **Trade-offs** 공용 금지 목록은 Base64 문자열 한 줄이 늘고, 옛 이름을 언급하는 과거 기록도 위생 검사와 커밋 검사에서 거부된다. 이전 저장 키 호환은 제공하지 않는다.
+- **Alternatives rejected** 저장 키 마이그레이션 코드 추가(사용자 지시로 폐기), 전용 가드 시험 추가(사용자 확정 지시로 생략), 일회성 검색만 하고 공용 금지 목록 생략(재발 방지 없음), 폴더명 변경(별도 판단 범위).
+- **Verified by** `node --test scripts/test-commit-messages.mjs scripts/test-oss-names.mjs scripts/test-repo-json-guard.mjs scripts/test-ci-select-scope.mjs`, `node scripts/check-repo-hygiene.mjs`(통과, 2,848개 파일 검사), `node scripts/parity-summary-rule.mjs`(통과), `node scripts/check-commit-messages.mjs 5bd5419d <HEAD>`(통과). 전체 Node 스위트·전체 `cargo test --workspace`는 문서·가드 변경이라 실행하지 않았다.
+- **Revisit when** 옛 제품명이 저장 데이터나 외부 연동 형식에 계속 남아 예외가 필요하거나, 폴더명 정리가 별도 항목으로 확정될 때.

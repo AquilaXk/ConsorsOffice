@@ -9,10 +9,11 @@
  */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { prohibitedPatternsIn } from "./prohibited-terms.mjs";
 import { ossNameHits } from "./oss-names.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readConfig, resolveGitExecutable, verifyUpstream } from "./verify-rhwp-upstream.mjs";
 import { checkRhwpPatchDirCoverage, checkRhwpPatchRecord, loadRhwpPatches } from "./rhwp-local-patches.mjs";
 import { verifyOverrides } from "./hwp-studio-overrides.mjs";
@@ -496,10 +497,40 @@ function walkTrackedCandidateFiles(dir, collected = []) {
   return collected;
 }
 
-/** Default sort order (UTF-16 code units) written as an explicit comparator. */
-function compareCodeUnits(a, b) {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
+// One Node process per JavaScript file, capped by CPU count so small runners are not oversubscribed.
+const SYNTAX_CHECK_CONCURRENCY = Math.max(1, Math.min(8, os.availableParallelism()));
+
+function checkJavaScriptSyntax(file) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ["--check", file], {
+      cwd: ROOT,
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    if (child.stderr) {
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+      });
+    }
+    child.on("error", (err) => resolve(String(err)));
+    child.on("close", (code) => resolve(code === 0 ? null : stderr.trim()));
+  });
+}
+
+async function findJavaScriptSyntaxFailures(files) {
+  const failures = new Map();
+  let next = 0;
+  const workerCount = Math.min(SYNTAX_CHECK_CONCURRENCY, files.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (next < files.length) {
+      const file = files[next++];
+      const error = await checkJavaScriptSyntax(file);
+      if (error !== null) failures.set(file, error);
+    }
+  });
+  await Promise.all(workers);
+  return failures;
 }
 
 const errors = [];
@@ -590,7 +621,15 @@ try {
   // not a git work tree
 }
 
-const files = listGitCandidateFiles() ?? walkTrackedCandidateFiles(ROOT);
+// Sort candidates so multi-file diagnostics stay in deterministic code-unit order.
+const files = (listGitCandidateFiles() ?? walkTrackedCandidateFiles(ROOT)).sort((a, b) =>
+  a < b ? -1 : a > b ? 1 : 0
+);
+const jsFiles = files.filter((file) => {
+  const rel = path.relative(ROOT, file).replaceAll("\\", "/");
+  return rel !== "scripts/check-repo-hygiene.mjs" && (rel.endsWith(".js") || rel.endsWith(".mjs"));
+});
+const syntaxFailures = await findJavaScriptSyntaxFailures(jsFiles);
 for (const file of files) {
   const rel = path.relative(ROOT, file).replaceAll("\\", "/");
   if (rel === "scripts/check-repo-hygiene.mjs") continue;
@@ -609,16 +648,8 @@ for (const file of files) {
     }
   }
 
-  if (rel.endsWith(".js") || rel.endsWith(".mjs")) {
-    try {
-      execFileSync(process.execPath, ["--check", file], {
-        cwd: ROOT,
-        stdio: "pipe",
-      });
-    } catch (err) {
-      const stderr = err?.stderr ? err.stderr.toString("utf8").trim() : String(err);
-      errors.push(`JavaScript syntax check failed in ${rel}: ${stderr}`);
-    }
+  if (syntaxFailures.has(file)) {
+    errors.push(`JavaScript syntax check failed in ${rel}: ${syntaxFailures.get(file)}`);
   }
 
   if (rel.endsWith(".json")) {
@@ -639,7 +670,6 @@ const FORBIDDEN_UI_GATE_PHRASES = [
   "내장 함수 카탈로그: 122종",
   "ISO 32000-1 무결성 검증",
   "doc-mod- DropCap",
-  "ConsorsOffice for macOS",
   "ConsorsOffice for macOS",
   "시그니처 라벤더 디자인 시스템과 올인원 문서 워크스페이스",
   "122종 함수 마법사",

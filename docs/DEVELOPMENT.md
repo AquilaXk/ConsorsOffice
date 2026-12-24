@@ -49,7 +49,7 @@ ConsorsOffice/
 ├── crates/consorsoffice-formats/        # 포맷 레지스트리, 코덱, 보안 가드, BASE·BOARD 패키지 (`PD-269` 허용 의존 사용, `PD-411`·`PD-414`·`PD-415` 클린룸)
 ├── crates/consorsoffice-sheet/          # 수식 엔진(314종 내장 함수), 피벗, 증분 재계산 DAG (`PD-409`·`PD-412`·`PD-413` 클린룸)
 ├── crates/consorsoffice-layout/         # 쪽·슬라이드 조판 모델 (직접 외부 의존 0)
-├── crates/consorsoffice-app/            # IPC 라우터, 코파일럿 엔진, `--serve`, `--self-test`, `ui/` 모듈화 WebUI(`PD-375` 디자인 가드, `PD-543` 비차단 줄 수 안내)
+├── crates/consorsoffice-app/            # IPC 라우터, 코파일럿 엔진, `--serve`, `--self-test`, `ui/` 모듈화 WebUI(`PD-375` 디자인 가드)
 ├── crates/consorsoffice-desktop/        # Tauri v2 셸: 창, 저장, PDF 내보내기·편집 워커, 코파일럿 전송, macOS 네이티브 메뉴 (`native_menu/`)
 ├── apps/hwp-studio/                  # 고정된 rhwp 위의 한글 편집기 오버레이
 ├── apps/quicklook/                   # macOS 빠른 보기 확장(별도 워크스페이스)
@@ -100,8 +100,8 @@ cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings
 cargo test -p consorsoffice-desktop
 ```
 
-- 위생 가드는 타 서비스·앱·오픈소스 이름, AI 흔적, 줄 수 상한, 수치 정합성(문서 숫자 동기화), XSS·CSP·셸 권한 계약을 검사합니다.
-- 커밋 메시지는 `node scripts/check-commit-messages.mjs <base> <head>`(전체 SHA)로 검사합니다. 제목은 Conventional Commits 1.0.0 형식의 영어 명령형이고, 전환 기간에는 기존 `[Feat]`·`[Fix]`·`[Test]`·`[Chore]`·`[Docs]` 접두사의 한국어 제목도 허용합니다.
+- 위생 가드는 타 서비스·앱·오픈소스 이름, AI 흔적, 수치 정합성(문서 숫자 동기화), XSS·CSP·셸 권한 계약을 검사합니다.
+- 커밋 메시지는 `node scripts/check-commit-messages.mjs <base> <head>`(전체 SHA)로 검사합니다. `CONTRIBUTING.md`의 Conventional Commits 1.0.0 규칙(`type(scope): subject`, type은 정해진 목록, scope는 선택한 소문자 모듈·영역, subject는 영어 명령형·소문자 시작·마침표 없음·72자 이내)을 따르고, 전환 기간에는 기존 대괄호 한국어 제목도 허용합니다.
 - flake 판정: 같은 시험이 러너 부하로 한 번 실패하고 재실행에서 통과하면 flake로 보고 기록하지 않는다. 같은 시험이 두 번 막히면 재실행하지 말고 바로 원인을 고친다. 시험에는 벽시계(ms) 단언을 쓰지 않고 훑은 글자 수·호출 횟수·예산 소비 같은 결정적 지표로 단언하며, 성능 측정은 `scripts/bench-*.mjs`와 [performance.md](performance.md)에 남긴다.
 - 실제 WebKit DOM 시험(CI `webkit-dom`, PD-281·PD-469)은 `cargo build -p consorsoffice-app` 뒤 `mkdir -p .scratch/pw && npm install --prefix .scratch/pw --ignore-scripts playwright-core@1.56.1 && node .scratch/pw/node_modules/playwright-core/cli.js install webkit`으로 한 번 준비하고 `EO_PW_DIR=$PWD/.scratch/pw node scripts/webkit-dom/run.mjs`로 돌립니다(브라우저 위치는 `PLAYWRIGHT_BROWSERS_PATH`, 엔진 위치는 `EO_APP`, 분할 실행은 `EO_SHARD=1/4`처럼 지정). 일반 `node --test`에는 들어가지 않으며 브라우저가 없으면 실패합니다.
 - 컨트롤 갤러리 스크린샷 회귀는 같은 준비로 `EO_ONLY=gallery node scripts/webkit-dom/run.mjs <captureDir>`를 실행합니다. 기준 이미지 갱신은 의도한 컨트롤 모양 변경에서만 `EO_UPDATE_CONTROL_GALLERY=1 EO_ONLY=gallery ...`로 다시 만들고 두 테마 캡처를 확대해서 확인한 뒤 커밋합니다(`docs/design-system.md` 6-2).

@@ -22,10 +22,11 @@ import { PROHIBITED_PATTERNS } from "./prohibited-terms.mjs";
 
 const RECORD_SEPARATOR = "\u001e";
 const SHA = /^[0-9a-f]{7,40}$/;
-const TYPES = new Set(["feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert"]);
+export const TYPES = new Set(["feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert"]);
+export const LEGACY_TYPES = ["Feat", "Fix", "Test", "Chore", "Docs", "Refactor", "Perf", "Data"];
 const SCOPE = /^[a-z0-9][a-z0-9._/-]*$/;
 const HEADER = /^([A-Za-z]+)(?:\(([^()]*)\))?(!)?: (\S.*)$/;
-const LEGACY = /^\[(?:Feat|Fix|Test|Chore|Docs|Refactor|Perf|Data)\] \S/;
+const LEGACY = new RegExp(`^\\[(?:${LEGACY_TYPES.join("|")})\\] \\S`);
 const MERGE = /^Merge /;
 
 /** Problems in one labelled text: one entry per prohibited pattern found. */

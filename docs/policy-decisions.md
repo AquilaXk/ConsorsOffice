@@ -13365,3 +13365,18 @@
 - **Alternatives rejected** `real-corpus` 해시·왕복 시험을 Node로 다시 옮기기(기존 Rust 계약 중복), 손상 표본 16개를 정상 파일로 교체하기(상류 고정 원본·라이선스 기록 변경), 최상위 검사 없이 개별 시험만 두기(새 고아 파일·빈 파일 감지 불가).
 - **Verified by** 아래 보고서의 검증 표 참고: `node --test scripts/test-fixtures-contract.mjs`(5 통과·0 실패·0 건너뜀), 관련 Node 9파일(65 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`(2,855개 파일·328개 계약 통과), `node scripts/parity-summary-rule.mjs` 통과, `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a <커밋 SHA>` 결과는 보고서에 적는다. 검증 시점 1분 부하 평균은 4.51이었다.
 - **Revisit when** `fixtures/`에 새 표본 묶음이나 공유 목록을 추가하거나, 매니페스트 형식·손상 표본 정책이 바뀌거나, 코드에서 참조하는 픽스처 경로 규칙이 바뀔 때.
+
+## PD-831: 에이전트 문서 계약과 커밋 규칙 문서 정합 확인·계약 시험 보강
+
+- **Status** Verified (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 문서: `CONTRIBUTING.md`, `docs/DEVELOPMENT.md`, `docs/policy-decisions.md`; 시험·가드: `scripts/check-commit-messages.mjs`, `scripts/test-agent-docs-contract.mjs`, `scripts/ci-select-scope.mjs`, `scripts/node-test-weights.json`; 보고서: `.scratch/report-agent-docs-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·워크플로 실행 안 함). PD 번호는 통합 재번호로 PD-831을 부여했다.
+- **Context** 루트 계약 문서와 로컬 전용 에이전트 문서·디렉터리의 존재, 상호 참조 경로, 안내 명령 경로, 빌드·시험·금지 규칙 표기를 전수 대조했다. `CONTRIBUTING.md`는 Conventional Commits 1.0.0과 이슈 운영 규칙이 커밋 가드·접수 규칙과 맞았고 상대 링크 `SECURITY.md`도 실존했다. 반면 `docs/DEVELOPMENT.md`의 커밋 메시지 안내는 `[Feat]`·`[Fix]` 한국어 한 줄 제목을 지시해 `CONTRIBUTING.md`와 `check-commit-messages.mjs`에 어긋났고, 위생 가드 설명과 아키텍처 설명에는 PD-778에서 지운 줄 수 상한·안내 경고가 남아 있었다. 로컬 전용 에이전트 문서는 기준 트리에서 추적하지 않았으며 위생 가드가 금지 경로로 막고 있었다.
+- **Decision (`PD-831`)**
+  1. **커밋 규칙 정합**: `docs/DEVELOPMENT.md`의 커밋 메시지 안내를 `CONTRIBUTING.md`의 Conventional Commits 1.0.0 규칙과 `check-commit-messages.mjs` 검사로 맞추고, 지운 줄 수 상한·비차단 줄 수 안내 표기를 걷어냈다. `CONTRIBUTING.md`의 이슈·보안 안내와 커밋 규칙은 그대로 두었다.
+  2. **로컬 전용 경로 계약 시험**: 새 `scripts/test-agent-docs-contract.mjs`가 위생 가드의 금지 경로 목록(Base64 해독)에 루트 에이전트 문서 5종·에이전트 디렉터리 5종·로컬 할 일 파일이 모두 있는지, 현재 추적 트리에 그 경로가 없는지, 임시 저장소에서 그 경로를 추적하면 위생 가드가 실패하는지 확인한다. `CONTRIBUTING.md`는 금지 목록에 들지 않고 추적 계약으로 남는다.
+  3. **문서·가드 동기 시험**: Commit type 목록·전환 기간 대괄호 접두사 목록·72자 제한을 `CONTRIBUTING.md`에서 읽어 `check-commit-messages.mjs`의 export 목록과 실제 판정으로 대조한다. `docs/DEVELOPMENT.md`의 커밋 안내가 `CONTRIBUTING.md`의 Conventional Commits를 가리키고 옛 한국어 제목 지시나 줄 수 상한 표기를 다시 넣지 않는지, `CONTRIBUTING.md`의 로컬 링크와 두 문서의 `node scripts/...` 안내 경로가 실존하는지 고정한다.
+  4. **가드 배선**: 새 시험을 `scripts/ci-select-scope.mjs`의 항상 실행 가드 목록과 `scripts/node-test-weights.json`에 등록해 문서 전용 변경에서도 돌게 했다. `scripts/check-commit-messages.mjs`는 기존 동작을 바꾸지 않고 목록 상수를 export하며 전환 정규식을 같은 목록에서 만든다.
+- **Why** 루트 문서가 서로 다른 커밋 규칙을 안내하면 기여자와 에이전트가 옛 제목 형식을 쓰게 되고, 로컬 전용 문서가 실수로 추적되면 공개 저장소 계약이 깨진다. 문서 문구와 가드 상수를 시험으로 연결해 한쪽만 바꿀 때 바로 실패하게 만든다.
+- **Trade-offs** 로컬 전용 에이전트 문서는 추적하지 않으므로 호스팅 CI는 그 내용을 검사하지 못하고 존재·추적 금지 계약만 검사한다. 기본 체크아웃의 로컬 문서는 이 커밋에 들어가지 않는다. PR·이슈 메타데이터와 전체 문서 상대 링크 검사는 별도 계약 범위로 두고 중복 구현하지 않았다.
+- **Alternatives rejected** 추적 파일에 금지된 로컬 문서 이름을 그대로 적기(위생 가드가 막는 토큰), 새 가드 스크립트 추가 대신 기존 위생 가드 재구현(중복), 로컬 전용 문서를 저장소에 커밋(추적 금지 계약 위반), 문서 문구만 고치고 가드 상수·경로 실존 시험 생략(재발 감지 불가).
+- **Verified by** `node --test scripts/test-agent-docs-contract.mjs`(7 통과·0 실패·0 건너뜀), 관련 Node 5파일 `node --test scripts/test-agent-docs-contract.mjs scripts/test-commit-messages.mjs scripts/test-intake-rules.mjs scripts/test-ci-select-scope.mjs scripts/test-shard-node-tests.mjs`(42 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`(2,855개 파일·328개 계약·로컬 전용 0), `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a <HEAD 전체 SHA>`. 전체 Node 스위트·전체 빌드는 검증 시점 1분 부하 평균이 30 아래일 때만 돌리고 결과는 보고서에 적는다.
+- **Revisit when** 루트 계약 문서나 커밋 type·전환 접두사 목록이 바뀌거나, 로컬 전용 문서 금지 경로가 바뀌거나, 추적 문서의 로컬 경로·스크립트 안내가 새로 생길 때.

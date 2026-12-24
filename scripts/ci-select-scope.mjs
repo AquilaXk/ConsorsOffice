@@ -39,6 +39,7 @@ function compareCodeUnits(a, b) {
 /** Fast structural guards that always run on every push, even for documentation-only changes. */
 export const GUARD_TESTS = [
   "test-about-notice.mjs",
+  "test-agent-docs-contract.mjs",
   "test-audit-windows-pe-imports.mjs",
   "test-cargo-audit-report.mjs",
   "test-cargo-cache-key.mjs",

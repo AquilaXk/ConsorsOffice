@@ -12822,3 +12822,17 @@
 - **Alternatives rejected** 결함이 없는 워크플로에 `permissions: {}`를 일괄 추가하기(불필요한 동작·문서 diff), 새 시험 파일 추가(가중치 표와 중복 파일 증가), 기존 체크아웃 시험을 지우고 새 시험에 합치기(기존 계약 약화), 실제 권한을 확인하지 않은 채 쓰기 잡 허용 목록을 생략하기.
 - **Verified by** `node --test scripts/test-workflow-refs.mjs`(21 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <커밋 SHA>`(보고서에 결과 기록). 검증 시점 1분 부하 평균은 30 아래였고 전체 Node 시험·전체 빌드는 범위 밖이라 돌리지 않았다.
 - **Revisit when** 워크플로의 최상위·잡별 권한이 바뀌거나 새 워크플로·트리거가 추가될 때, 또는 호스팅 러너에서 토큰 권한 적용을 직접 확인할 때.
+
+## PD-797: npm 의존성 감사 게이트 계약 시험 보강
+
+- **Status** Implemented (QA 요청 2026-12-24; 기준 `origin/main` `88f86678092173cac2481d99570de88d00b1a5a8`). 코드 변경 없음(제품 코드·워크플로 변경 없음). 시험: `scripts/test-check-security-local.mjs`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-npm-audit-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·워크플로 실행 안 함). PD 번호는 통합 재번호로 PD-797을 부여했다.
+- **Context** npm 의존성 감사 게이트는 `.github/workflows/dependency-audit.yml`의 `audit-npm` 잡이 `apps/hwp-studio`와 `scripts/tauri-cli`에서 `npm audit --audit-level=high`를 실행하고, 로컬 `scripts/check-security-local.mjs`가 같은 디렉터리·레벨을 검사하는 구조로 이미 구현돼 있었다. 기존 계약 시험은 디렉터리·레벨 동기화만 확인해 잠금 파일 변경 트리거, 실패 삼킴 금지, 허용 목록·예외 부재, 네트워크·시그널 실패의 Fail-Closed 처리를 고정하지 않았다. `npm audit`은 실제로 high 이상 취약점에서 종료 코드 1, 레지스트리 연결 실패에서도 종료 코드 1을 내는 것을 확인했다.
+- **Decision (`PD-797`)**
+  1. **워크플로 계약 시험 추가**: `pull_request`·`push` 경로에 `**/package-lock.json`·`**/package.json`이 있고 `push`는 `main`을 대상으로 하며 `schedule`·`workflow_dispatch`가 유지되는지 확인한다. `audit-npm` 잡에서 `continue-on-error`·`|| true`·`set +e`·조건부 `if:`가 없고 모든 `run`이 정확히 `npm audit --audit-level=high`인지 고정한다. 감사 대상 디렉터리의 `package-lock.json` 존재와 `.npmrc`의 `audit=false` 금지도 확인한다.
+  2. **로컬 스크립트 Fail-Closed 시험 보강**: `runNpmAudits`가 종료 코드 `null`(오류 없음)·시그널 종료·네트워크 시작 오류에서 실패하고, 첫 디렉터리 실패 시 뒤 디렉터리를 통과로 넘기지 않고 중단하는지 추가로 확인한다.
+  3. **허용 목록·예외**: npm 감사에는 허용 목록이나 만료·근거 검증 장치가 없고, 취약점이 있으면 예외 없이 실패한다. 이 상태를 시험으로 고정하며 새 예외 장치는 만들지 않았다.
+- **Why** 게이트 동작은 이미 충족돼 있으므로 중복 구현 대신 트리거·하드 실패·예외 부재·네트워크 Fail-Closed 계약을 시험으로 고정하면 이후 워크플로 완화나 실패 삼킴 회귀를 바로 잡을 수 있다.
+- **Trade-offs** `docs-site/package-lock.json`은 npm 감사 대상 디렉터리가 아니며 현재 high 취약점 2건(중간 5건 포함)이 보고됐다. 이 브랜치에서는 범위를 넓히지 않고 기존 보안 스캔 워크플로의 파일시스템 취약점 검사에 맡긴다. 호스팅 러너의 실제 `npm audit` 네트워크 동작과 저장소 보호 규칙은 이 환경에서 확인하지 못했다.
+- **Alternatives rejected** `docs-site`를 npm 감사 잡에 추가하고 의존성 대폭 업그레이드(범위 밖 제품·사이트 의존 변경과 기준 실패 유발), `npm audit` 결과를 JSON으로 파싱하는 새 래퍼 작성(현재 하드 실패 계약이 이미 충족, 중복 구현), 허용 목록·만료 검증 장치 신설(현재 예외가 없어 불필요한 복잡도).
+- **Verified by** 아래 보고서 검증 표 참고: `node --test scripts/test-check-security-local.mjs`(13 통과·0 실패·0 건너뜀), 관련 Node 시험 5파일(37 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`(2,849 파일·330 계약 통과), `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs 88f86678092173cac2481d99570de88d00b1a5a8 <HEAD 전체 SHA>`. 검증 시점 1분 부하 평균은 13.7로 30 아래였다. Rust 소스 변경이 없어 Rust 시험은 돌리지 않았다.
+- **Revisit when** npm 감사 대상 디렉터리나 취약점 기준 레벨이 바뀌거나, 허용 목록·예외를 도입할 때, `docs-site` 의존성을 npm 감사 범위에 넣을 때.

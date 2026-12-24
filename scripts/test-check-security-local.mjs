@@ -56,6 +56,51 @@ test("check-security-local stays in sync with dependency-audit.yml npm lockfile 
   }
 });
 
+test("dependency-audit npm gate runs on lockfile changes and fails closed without exceptions", () => {
+  const workflow = readRepoText(".github/workflows/dependency-audit.yml");
+  const jobsStart = workflow.indexOf("\njobs:\n");
+  assert.ok(jobsStart > 0);
+  const triggers = workflow.slice(0, jobsStart);
+  const pullRequestStart = triggers.indexOf("  pull_request:");
+  const pushStart = triggers.indexOf("  push:");
+  const scheduleStart = triggers.indexOf("  schedule:");
+  assert.ok(pullRequestStart > 0 && pushStart > pullRequestStart && scheduleStart > pushStart);
+  const pullRequest = triggers.slice(pullRequestStart, pushStart);
+  const push = triggers.slice(pushStart, scheduleStart);
+  for (const [event, block] of [
+    ["pull_request", pullRequest],
+    ["push", push],
+  ]) {
+    assert.match(block, /^\s+-\s+"?\*\*\/package-lock\.json"?\s*$/m, `${event} triggers on package-lock.json changes`);
+    assert.match(block, /^\s+-\s+"?\*\*\/package\.json"?\s*$/m, `${event} triggers on package.json changes`);
+  }
+  assert.match(push, /^\s{4}branches:\s*\n\s{6}-\s+main\s*$/m, "push audit covers main");
+  assert.match(triggers, /^\s{2}schedule:\s*\n\s{4}-\s+cron:/m, "scheduled audit stays enabled");
+  assert.match(triggers, /^\s{2}workflow_dispatch:\s*$/m, "manual audit stays enabled");
+
+  const npmJob = workflow.slice(workflow.indexOf("  audit-npm:"), workflow.indexOf("  audit-cargo:"));
+  assert.doesNotMatch(npmJob, /continue-on-error/, "npm audit steps must not ignore failures");
+  assert.doesNotMatch(npmJob, /\|\|\s*true\b/, "npm audit steps must not swallow failures");
+  assert.doesNotMatch(npmJob, /\bset\s+\+e\b/, "npm audit shell must keep errexit");
+  assert.doesNotMatch(npmJob, /^\s+if:\s*/m, "npm audit steps must not be conditionally skipped");
+  const auditRuns = [...npmJob.matchAll(/^\s+run:\s*(.+?)\s*$/gm)].map((m) => m[1]);
+  assert.deepEqual(
+    auditRuns,
+    NPM_AUDIT_DIRS.map(() => "npm audit --audit-level=high"),
+    "every npm audit step must run the bare high-level gate command",
+  );
+  for (const relDir of NPM_AUDIT_DIRS) {
+    assert.ok(
+      fs.existsSync(path.join(REPO, relDir, "package-lock.json")),
+      `${relDir}/package-lock.json must exist for npm audit`,
+    );
+  }
+  for (const rel of [".npmrc", ...NPM_AUDIT_DIRS.map((dir) => `${dir}/.npmrc`)]) {
+    if (!fs.existsSync(path.join(REPO, rel))) continue;
+    assert.doesNotMatch(readRepoText(rel), /^\s*audit\s*=\s*false\b/m, `${rel} must not disable npm audit`);
+  }
+});
+
 test("check-security-local stays in sync with security.yml Semgrep configuration", () => {
   const workflow = readRepoText(".github/workflows/security.yml");
   const semgrepIdx = workflow.indexOf("  semgrep:");
@@ -158,6 +203,44 @@ test("runNpmAudits fails closed on missing lockfile, missing npm binary, or non-
     });
     assert.equal(failed.ok, false);
     assert.match(failed.error, /exited with code 1/);
+
+    const nullStatus = runNpmAudits({
+      repoRoot: dir,
+      dirs: ["apps/hwp-studio"],
+      spawn: () => ({ status: null, error: null }),
+    });
+    assert.equal(nullStatus.ok, false);
+    assert.match(nullStatus.error, /exited with code null/);
+
+    const signaled = runNpmAudits({
+      repoRoot: dir,
+      dirs: ["apps/hwp-studio"],
+      spawn: () => ({ status: null, signal: "SIGTERM", error: null }),
+    });
+    assert.equal(signaled.ok, false);
+    assert.match(signaled.error, /terminated by signal SIGTERM/);
+
+    const networkError = runNpmAudits({
+      repoRoot: dir,
+      dirs: ["apps/hwp-studio"],
+      spawn: () => ({ status: null, error: Object.assign(new Error("ETIMEDOUT"), { code: "ETIMEDOUT" }) }),
+    });
+    assert.equal(networkError.ok, false);
+    assert.match(networkError.error, /failed to start: ETIMEDOUT/);
+
+    fs.mkdirSync(path.join(dir, "scripts/tauri-cli"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "scripts/tauri-cli/package-lock.json"), "{}");
+    const failedCalls = [];
+    const firstFails = runNpmAudits({
+      repoRoot: dir,
+      dirs: ["apps/hwp-studio", "scripts/tauri-cli"],
+      spawn: () => {
+        failedCalls.push(true);
+        return { status: 1, error: null };
+      },
+    });
+    assert.equal(firstFails.ok, false);
+    assert.equal(failedCalls.length, 1, "a failing lockfile audit stops the run without passing later dirs");
 
     const calls = [];
     const passed = runNpmAudits({

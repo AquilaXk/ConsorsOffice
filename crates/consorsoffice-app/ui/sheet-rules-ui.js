@@ -950,7 +950,8 @@
     }
 
     // Judges an entry that is about to be committed. Resolves true to commit, false to take the
-    // old value back. A cell without a rule, an empty entry and a formula entry pass at once.
+    // old value back. A cell without a rule, a formula entry and an empty entry under a rule that
+    // ignores blanks pass at once.
     async function checkEntry(sheet, ref, text) {
       const verdict = await sheetStoreHelpers.validateEntry(sheet, ref, text);
       if (!verdict || verdict.ok) return true;
@@ -973,7 +974,8 @@
       const text = readTdValue(td);
       const changed = Boolean(st.userEdited) || text !== st.initialText;
       const ref = td.dataset.cell;
-      if (!changed || !text.trim() || isFormulaStr(text) || !rules.validationAt(sheet, ref)) return null;
+      const rule = changed && !isFormulaStr(text) ? rules.validationAt(sheet, ref) : null;
+      if (!rule || (!text.trim() && rule.blank !== false)) return null;
       return checkEntry(sheet, ref, text);
     }
 

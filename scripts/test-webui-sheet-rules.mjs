@@ -515,12 +515,38 @@ test("a refused entry takes the old value back and an accepted warning commits",
 
   assert.equal(await ask("quiet"), true, "a rule without an error alert accepts silently");
   td.textContent = "";
-  assert.equal(rulesUi.gateEntry(td, st), null, "clearing a cell needs no check");
+  assert.equal(rulesUi.gateEntry(td, st), null, "clearing a cell needs no check when blanks are ignored");
   td.textContent = "=A1";
   assert.equal(rulesUi.gateEntry(td, st), null, "a formula entry needs no check");
   td.dataset.cell = "C9";
   td.textContent = "stop";
   assert.equal(rulesUi.gateEntry(td, st), null, "a cell outside every rule needs no check");
+  rules.replaceAll({});
+});
+
+test("a rule that does not ignore blanks checks a cleared cell and stores the blank setting", async () => {
+  const { rulesUi, rules, document, userClick } = await dialogHarness();
+  rulesUi.openDataValidationDialog();
+  field(document, "sheet-dv-range", "B2");
+  field(document, "sheet-dv-type-select", "list");
+  field(document, "sheet-dv-list", "가, 나");
+  field(document, "sheet-dv-blank", false);
+  userClick(document.getElementById("btn-sheet-dv-apply"));
+  await flushAsyncTurns();
+  const [dv] = rules.get("Sheet1").dv;
+  assert.equal(dv.blank, false, "공백 무시 off is stored as blank false");
+  const td = document.createElement("td");
+  td.dataset.cell = "B2";
+  const st = { sheetName: "Sheet1", userEdited: true, initialText: "가" };
+  td.textContent = "";
+  const pending = rulesUi.gateEntry(td, st);
+  assert.ok(pending instanceof Promise, "clearing a required cell waits for the engine's verdict");
+  assert.equal(await pending, true);
+  td.textContent = "=A1";
+  assert.equal(rulesUi.gateEntry(td, st), null, "a formula entry needs no check");
+  rules.set("Sheet1", { cf: [], dv: [{ ...dv, blank: true }] });
+  td.textContent = "";
+  assert.equal(rulesUi.gateEntry(td, st), null, "clearing a cell needs no check when blanks are ignored again");
   rules.replaceAll({});
 });
 

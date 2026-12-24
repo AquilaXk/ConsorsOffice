@@ -36,24 +36,24 @@ pub enum RichFormControl {
 }
 
 impl RichFormControl {
-    /// Validates control bounds fail-closed; rejects control chars in names and oversized lists.
+    /// Validates control bounds fail-closed; rejects control chars in every text field and oversized lists.
     pub fn checked(self) -> Option<Self> {
-        let valid_name =
+        let valid_text =
             |s: &str| s.len() <= MAX_FORM_FIELD_BYTES && !s.chars().any(char::is_control);
         match &self {
             Self::CheckBox { name, label, .. } => {
-                (valid_name(name) && label.len() <= MAX_FORM_FIELD_BYTES).then_some(self)
+                (valid_text(name) && valid_text(label)).then_some(self)
             }
             Self::DropDown {
                 name,
                 options,
                 selected,
             } => {
-                if !valid_name(name)
+                if !valid_text(name)
                     || options.is_empty()
                     || options.len() > MAX_FORM_DROPDOWN_OPTIONS
                     || *selected >= options.len()
-                    || options.iter().any(|o| o.len() > MAX_FORM_FIELD_BYTES)
+                    || options.iter().any(|o| !valid_text(o))
                 {
                     return None;
                 }
@@ -63,10 +63,9 @@ impl RichFormControl {
                 name,
                 value,
                 default_text,
-            } => (valid_name(name)
-                && value.len() <= MAX_FORM_FIELD_BYTES
-                && default_text.len() <= MAX_FORM_FIELD_BYTES)
-                .then_some(self),
+            } => {
+                (valid_text(name) && valid_text(value) && valid_text(default_text)).then_some(self)
+            }
         }
     }
 

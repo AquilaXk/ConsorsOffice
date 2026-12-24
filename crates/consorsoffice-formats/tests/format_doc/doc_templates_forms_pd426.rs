@@ -111,4 +111,32 @@ fn hostile_form_control_bounds_fail_closed() {
         label: "ok".to_string(),
     };
     assert!(bad_name.checked().is_none());
+
+    let bad_label = RichFormControl::CheckBox {
+        name: "Agree".to_string(),
+        checked: false,
+        label: "동의\n".to_string(),
+    };
+    assert!(bad_label.checked().is_none());
+
+    let bad_option = RichFormControl::DropDown {
+        name: "State".to_string(),
+        options: vec!["승인".to_string(), "보\u{0000}류".to_string()],
+        selected: 0,
+    };
+    assert!(bad_option.checked().is_none());
+
+    let bad_value = RichFormControl::TextInput {
+        name: "Name".to_string(),
+        value: "홍길동\u{0000}".to_string(),
+        default_text: String::new(),
+    };
+    assert!(bad_value.checked().is_none());
+
+    let bad_default = RichFormControl::TextInput {
+        name: "Name".to_string(),
+        value: String::new(),
+        default_text: "성명\u{0007}".to_string(),
+    };
+    assert!(bad_default.checked().is_none());
 }

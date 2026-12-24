@@ -14171,3 +14171,17 @@
 - **Alternatives rejected** 번호 모양·형식 모델을 새로 만들어 엔진과 이중 구현하기(이미 엔진이 17종을 렌더·저장), 손상 값을 조용히 잘라 기본값으로 받기(계약 위반), Pages 썸네일 `data-page`까지 표시 번호로 바꾸기(끌어 옮기기·이동 좌표 파손), 전체 UI 대규모 변경이나 시각 변경(금지 범위).
 - **Verified by** `node --test scripts/test-page-number-contract.mjs`(7 통과·0 실패·0 건너뜀), 관련 Node 시험(쪽 번호·페이지 인쇄·머리글/바닥글·Pages 썸네일·목차·슬라이드 정합·시트 페이지 설정 등), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a <커밋 SHA>`. Rust 소스는 바꾸지 않았다. 전체 Node 스위트는 검증 시점 1분 부하 평균을 확인해 30 초과 시 보류하고 보고서에 적는다.
 - **Revisit when** 문서 모델에 구역별 시작 번호·번호 모양이 생기거나, SLIDE 유인물 쪽 번호 시작값 계약을 엔진과 함께 정의하거나, TOC/상호 참조 쪽 번호 필드가 `w:pgNumType/@w:fmt` 같은 번호 모양을 지원할 때.
+
+
+## PD-882: 데이터 유효성 검사 공백 무시 해제 규칙의 빈 값 거부
+
+- **Status** Implemented (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 코드: `crates/consorsoffice-sheet/src/rules/validate.rs`, `crates/consorsoffice-app/ui/sheet-rules-ui.js`, `crates/consorsoffice-formats/src/rich_form_controls.rs`; 시험: `crates/consorsoffice-sheet/src/rules/tests.rs`, `crates/consorsoffice-formats/tests/format_doc/doc_templates_forms_pd426.rs`, `crates/consorsoffice-app/tests/app_doc/doc_templates_forms_ipc_pd426.rs`, `scripts/test-webui-sheet-rules.mjs`; 문서: `docs/parity/sheet.md`, `docs/parity/doc.md`, `docs/policy-decisions.md`; 보고서: `.scratch/report-form-field-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·workflow 실행 안 함). PD 번호는 기준 `docs/policy-decisions.md` 최대 PD-779 다음 번호인 PD-882이며 동시 작업 브랜치와 겹칠 수 있다.
+- **Context** 데이터 유효성 검사 모델과 대화상자·XLSX·ODS·JSON 왕복은 `allow_blank`(대화상자 `공백 무시`)을 저장했지만, 엔진 `validate_within`이 빈 입력을 규칙을 보지 않고 항상 허용했고 화면 `gateEntry`도 빈 입력이면 엔진에 묻지 않고 통과시켰다. 그래서 `공백 무시`를 끈 필수 항목 규칙이 빈 셀 입력을 막지 못했다. 같은 계열의 양식 입력 검증으로 `RichFormControl::checked`는 이름의 제어 문자만 거부하고 라벨·목록 항목·텍스트 값·기본값의 제어 문자는 XML 이스케이프에서 조용히 지워져 손상 입력을 받아들였다.
+- **Decision (`PD-882`)**
+  1. **엔진 거부 규칙**: `validate_within`은 빈 입력에서 `rule.allow_blank`가 참일 때만 허용하고 거짓이면 규칙의 경고 종류·제목·메시지·표시 여부로 거부한다. 수식 입력은 기존대로 판정하지 않는다. 거부 결과 생성을 `rejection` 하나로 모아 일반 검증 실패와 같은 문구를 쓴다.
+  2. **화면 게이트 정합**: `gateEntry`는 빈 입력이어도 `rule.blank === false`이면 엔진 `validateEntry`에 묻고, `blank`가 참이거나 없는 기존 규칙만 검사 없이 통과시킨다.
+  3. **양식 컨트롤 손상 입력 거부**: `RichFormControl::checked`가 체크박스 라벨, 드롭다운 항목, 텍스트 값·기본값의 제어 문자를 바이트 상한과 함께 거부한다.
+  4. **계약 시험**: 엔진 필수 빈 값 거부·범위 밖·수식·공백 무시 기본값 시험, 대화상자 `공백 무시` 해제 저장과 빈 값 게이트 시험, 체크박스·드롭다운·텍스트·IPC 제어 문자 거부 시험을 추가했다.
+- **Why** 모델에 이미 저장·왕복하던 `allow_blank`를 검증 경로와 화면 게이트가 함께 읽어야 필수 항목 규칙이 파일·세션·화면에서 같은 판정을 낸다.
+- **Trade-offs** 수식 입력은 기존 시험대로 검증하지 않고, 공백만 있는 입력도 빈 입력이 아니라 입력 내용으로 검증한다. 이 워크트리에는 `third_party/rhwp` 체크아웃이 없어 기본 Cargo 명령은 패치 단계에서 멈추므로, 임시 외부 스텁 패치로 `consorsoffice-sheet`·`consorsoffice-formats`·`consorsoffice-app` 대상 Rust 시험을 돌렸고(실행 뒤 `Cargo.lock` 원복) Node 시험·정적 가드는 통과했다.
+- **Alternatives rejected** 엔진만 고치고 화면 게이트가 빈 입력을 먼저 통과시키기(화면에서는 여전히 필수 규칙이 동작하지 않음), 화면만 고치고 엔진은 두기(읽기 전용 조회·세션 경로가 다른 판정), 라벨·항목의 제어 문자를 이스케이프로 제거하기(손상 입력을 조용히 바꿔 저장).

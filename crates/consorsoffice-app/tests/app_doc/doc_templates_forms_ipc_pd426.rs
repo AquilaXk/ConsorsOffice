@@ -42,7 +42,9 @@ fn dotx_and_form_controls_roundtrip_through_ipc_and_reject_hostile_inputs() {
     assert!(decoded.contains(r#""kind":"text""#), "{decoded}");
     assert!(decoded.contains(r#""value":"홍길동""#), "{decoded}");
 
-    // Hostile unknown formControl kind fails closed
+    // Hostile unknown formControl kind and control chars in a label fail closed
     let hostile = payload.replace(r#""kind": "checkbox""#, r#""kind": "script""#);
     assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &hostile).is_err());
+    let hostile_label = payload.replace(r#""label": "동의""#, r#""label": "동의\u0000""#);
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &hostile_label).is_err());
 }

@@ -272,8 +272,16 @@ pub(crate) fn validate_within(
     }) else {
         return (Verdict::Valid, memo);
     };
-    if input.is_empty() || input.trim_start().starts_with('=') {
+    if input.trim_start().starts_with('=') {
         return (Verdict::Valid, memo);
+    }
+    if input.is_empty() {
+        let verdict = if rule.allow_blank {
+            Verdict::Valid
+        } else {
+            rejection(rule)
+        };
+        return (verdict, memo);
     }
 
     let is_custom = rule.kind == DvKind::Custom;
@@ -304,12 +312,17 @@ pub(crate) fn validate_within(
     let verdict = if accepted {
         Verdict::Valid
     } else {
-        Verdict::Invalid {
-            alert: rule.alert,
-            title: rule.error_title.clone(),
-            message: rule.error.clone(),
-            show: rule.show_error,
-        }
+        rejection(rule)
     };
     (verdict, returned_memo)
+}
+
+/// Rejects an entry with the rule's alert, title, message and silent setting.
+fn rejection(rule: &DataValidation) -> Verdict {
+    Verdict::Invalid {
+        alert: rule.alert,
+        title: rule.error_title.clone(),
+        message: rule.error.clone(),
+        show: rule.show_error,
+    }
 }

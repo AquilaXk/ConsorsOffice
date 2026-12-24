@@ -737,6 +737,35 @@ fn empty_input_and_formulas_are_not_judged() {
 }
 
 #[test]
+fn a_rule_that_disallows_blank_rejects_an_empty_entry() {
+    let mut required = dv(DvKind::List, Cmp::Between, "red,green", "");
+    required.allow_blank = false;
+    required.alert = DvAlert::Warning;
+    required.error_title = "필수 항목".into();
+    required.error = "값을 입력하세요".into();
+    let wb = workbook(&[]);
+    let memo = crate::MemoTable::new(wb.sheets()[0].resolved_sheet_id());
+    let (verdict, _) = validate_input(&wb, 0, &[required.clone()], coord("B2"), "", memo);
+    assert_eq!(
+        verdict,
+        Verdict::Invalid {
+            alert: DvAlert::Warning,
+            title: "필수 항목".into(),
+            message: "값을 입력하세요".into(),
+            show: true,
+        }
+    );
+    assert!(check(&[required.clone()], "C2", ""), "outside the range");
+    assert!(
+        check(&[required], "B2", "=A1*100"),
+        "a formula is not judged"
+    );
+    let mut blank_ignored = dv(DvKind::List, Cmp::Between, "red,green", "");
+    blank_ignored.allow_blank = true;
+    assert!(check(&[blank_ignored], "B2", ""));
+}
+
+#[test]
 fn list_literal_and_range() {
     let literal = [dv(DvKind::List, Cmp::Between, "red, green ,blue", "")];
     assert!(check(&literal, "B2", "green"));

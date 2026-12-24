@@ -24,13 +24,14 @@
   const MAX_POS = 65535;
   const BLANK_LABEL = "(빈 셀)";
   const STRICT_NUM_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+  const KO_COLLATOR = new Intl.Collator("ko");
 
   function compareItems(a, b) {
     if (a.hasData !== b.hasData) return a.hasData ? -1 : 1;
     if (a.num !== null && b.num !== null) return a.num - b.num;
     if (a.num !== null) return -1;
     if (b.num !== null) return 1;
-    return a.key.localeCompare(b.key, "ko");
+    return KO_COLLATOR.compare(a.key, b.key);
   }
 
   function createSheetSlicerUi(deps) {

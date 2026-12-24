@@ -103,6 +103,7 @@
   const FORMULA_RE = /^=/;
   const MAX_SORT_PARAGRAPHS = 10_000;
   const SORT_BLOCK_RE = /^(P|H[1-6])$/;
+  const KO_COLLATOR = new Intl.Collator("ko");
 
   const cellText = (cell) => String(cell.textContent || "").replaceAll(/\s+/g, " ").trim();
   const parseSortNum = (s) => (/^[-+]?\d[\d,]*(?:\.\d+)?$/.test(s) ? Number(s.replaceAll(",", "")) : NaN);
@@ -110,7 +111,7 @@
     const na = parseSortNum(sa);
     const nb = parseSortNum(sb);
     if (Number.isFinite(na) && Number.isFinite(nb)) return asc ? na - nb : nb - na;
-    return asc ? sa.localeCompare(sb, "ko") : sb.localeCompare(sa, "ko");
+    return asc ? KO_COLLATOR.compare(sa, sb) : KO_COLLATOR.compare(sb, sa);
   }
 
   function isExcludedSortAncestor(root, node) {
@@ -315,7 +316,9 @@
       const { parent, items } = found;
       const exec = () => {
         const after = items[items.length - 1].nextSibling ?? null;
-        const sorted = [...items].sort((a, b) => compareSortText(cellText(a), cellText(b), asc));
+        const keyed = items.map((el) => ({ el, text: cellText(el) }));
+        keyed.sort((a, b) => compareSortText(a.text, b.text, asc));
+        const sorted = keyed.map((item) => item.el);
         for (const el of sorted) parent.insertBefore(el, after);
         if (sorted[0]) placeCaret(sorted[0]);
         return { changed: true };
@@ -354,16 +357,16 @@
         return { changed: false, error };
       }
       const exec = () => {
-        const sorted = [...dataRows].sort((a, b) => {
-          const ca = rowCells(a);
-          const cb = rowCells(b);
-          return compareSortText(cellText(ca[colIdx] || ca[0] || a), cellText(cb[colIdx] || cb[0] || b), asc);
+        const keyed = dataRows.map((row) => {
+          const cells = rowCells(row);
+          return { row, cells, text: cellText(cells[colIdx] || cells[0] || row) };
         });
-        for (const row of sorted) {
+        keyed.sort((a, b) => compareSortText(a.text, b.text, asc));
+        for (const { row } of keyed) {
           if (sumRow) sumRow.before(row);
           else tbody.appendChild(row);
         }
-        const firstCells = sorted[0] ? rowCells(sorted[0]) : [];
+        const firstCells = keyed[0]?.cells ?? [];
         const firstTarget = firstCells[colIdx] || firstCells[0];
         if (firstTarget) placeCaret(firstTarget);
         return { changed: true };

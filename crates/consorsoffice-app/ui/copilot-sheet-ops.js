@@ -10,6 +10,7 @@
   const MAX_READ_TOOL_CELLS = 512;
   const escapeFilterWildcard = (text) => text.replace(/[~*?]/g, "~$&");
   const MAX_FIND_MATCHES = 64;
+  const KO_COLLATOR = new Intl.Collator("ko");
   const FORMULA_ERROR_CODES = new Set([
     "#REF!", "#NAME?", "#VALUE!", "#CYCLE!", "#DIV/0!", "#N/A", "#NUM!", "#NULL!", "#SPILL!",
   ]);
@@ -433,7 +434,7 @@
       if (a.isBlank) return a.origRow - b.origRow;
       if (a.isNum && b.isNum) return (a.num - b.num) * dir || (a.origRow - b.origRow);
       if (a.isNum !== b.isNum) return (a.isNum ? -1 : 1) * dir;
-      return a.text.localeCompare(b.text, "ko") * dir || (a.origRow - b.origRow);
+      return KO_COLLATOR.compare(a.text, b.text) * dir || (a.origRow - b.origRow);
     });
     for (let idx = 0; idx < rows.length; idx += 1) {
       const dstR = dataStart + idx;

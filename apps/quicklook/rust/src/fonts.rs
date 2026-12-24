@@ -28,39 +28,35 @@ pub fn shared() -> Arc<Database> {
 
 fn build() -> Database {
     let mut db = Database::new();
-    if let Some(dir) = bundled_dir() {
+    let bundled = bundled_dir();
+    if let Some(dir) = &bundled {
         db.load_fonts_dir(dir);
     }
     db.load_system_fonts();
     db.set_serif_family(BUNDLED_FAMILY);
     db.set_sans_serif_family(BUNDLED_FAMILY);
     db.set_monospace_family(BUNDLED_FAMILY);
-    with_mapped_faces(db)
+    with_mapped_faces(db, bundled.as_deref())
 }
 
 /// Whether a font path resides in an immutable system or app bundle directory.
 /// Fonts in user-writable directories (~/Library/Fonts etc.) are excluded from mmap to prevent SIGBUS.
-fn is_immutable_font_path(path: &std::path::Path) -> bool {
+fn is_immutable_font_path(path: &std::path::Path, bundled: Option<&std::path::Path>) -> bool {
     if path.starts_with("/System/") || path.starts_with("/Library/Fonts") {
         return true;
     }
-    if let Some(bundled) = bundled_dir() {
-        if path.starts_with(&bundled) {
-            return true;
-        }
-    }
-    false
+    bundled.is_some_and(|dir| path.starts_with(dir))
 }
 
 /// `db` with immutable system/app file faces mapped once for the life of the process. A face loaded from a file is
 /// otherwise opened, mapped and unmapped on every access, and text layout accesses it per text run
 /// (the PD-114 export fix; here it was 63% of a first page PNG and 35% of a preview PDF).
-fn with_mapped_faces(mut db: Database) -> Database {
+fn with_mapped_faces(mut db: Database, bundled: Option<&std::path::Path>) -> Database {
     let ids: Vec<_> = db
         .faces()
         .filter_map(|face| match &face.source {
             usvg::fontdb::Source::File(path) | usvg::fontdb::Source::SharedFile(path, _) => {
-                is_immutable_font_path(path).then_some(face.id)
+                is_immutable_font_path(path, bundled).then_some(face.id)
             }
             usvg::fontdb::Source::Binary(_) => None,
         })

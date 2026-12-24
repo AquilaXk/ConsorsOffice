@@ -2,6 +2,7 @@
   "use strict";
 
   const MAX_DOC_COLUMNS = 3;
+  const KO_COLLATOR = new Intl.Collator("ko");
 
   // Per-page-load client id so the backend keeps ribbon state/undo stacks per browser window.
   function createRibbonSessionId() {
@@ -487,7 +488,7 @@
         .split("·")
         .map((s) => s.trim())
         .filter(Boolean);
-      parts.sort((a, b) => (asc ? a.localeCompare(b, "ko") : b.localeCompare(a, "ko")));
+      parts.sort((a, b) => (asc ? KO_COLLATOR.compare(a, b) : KO_COLLATOR.compare(b, a)));
       curSlide.lower = parts.join(" · ");
       getWorkspacePanels().renderSlideDeck(curIdx);
     }

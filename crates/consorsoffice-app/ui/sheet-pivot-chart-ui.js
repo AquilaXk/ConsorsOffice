@@ -21,6 +21,7 @@
     ["top", "위쪽"],
     ["none", "없음"],
   ]);
+  const KO_COLLATOR = new Intl.Collator("ko");
 
   function createSheetPivotChartUi(deps) {
     const {
@@ -324,7 +325,7 @@
         }
       }
       const hasBlank = nonEmptyTargetRows.size < usedDataRows.size;
-      const values = Array.from(seen).sort((a, b) => a.localeCompare(b, "ko"));
+      const values = Array.from(seen).sort((a, b) => KO_COLLATOR.compare(a, b));
       return { values, hasBlank, truncated };
     }
 

@@ -7,6 +7,7 @@
   const MAX_VALUES = 500;
   const MAX_WALK = 10000;
   const MENU_MARGIN = 2;
+  const KO_COLLATOR = new Intl.Collator("ko");
 
   function createSheetPickList(deps) {
     const { document, grid, sheetDataStore, getActiveSheetName, getSelection, commitIfEditing, snapshotDomSheetCells, applyCellEdits, focusAnchor, say } = deps;
@@ -37,7 +38,7 @@
           if (!read(r)) break;
         }
       }
-      return [...seen].sort((a, b) => a.localeCompare(b, "ko")).slice(0, MAX_VALUES);
+      return [...seen].sort((a, b) => KO_COLLATOR.compare(a, b)).slice(0, MAX_VALUES);
     }
 
     function pick(text) {

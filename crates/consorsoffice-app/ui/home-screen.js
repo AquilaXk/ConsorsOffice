@@ -18,6 +18,7 @@
   const MAX_AHEAD_IDS = 16;
   const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
   const USER_TPL_ID_RE = /^[0-9a-f]{16}$/;
+  const KO_COLLATOR = new Intl.Collator("ko");
 
   const NEW_DOCUMENTS = Object.freeze([
     { kind: "DOC", railIcon: "home-rail-doc", fileIcon: "home-file-doc", shortLabel: "DOCX", title: "문서" },
@@ -497,11 +498,11 @@
       base.sort((a, b) => {
         let cmp = 0;
         if (sortKey === "name") {
-          cmp = String(a.entry.name || "").localeCompare(String(b.entry.name || ""), "ko");
+          cmp = KO_COLLATOR.compare(String(a.entry.name || ""), String(b.entry.name || ""));
         } else if (sortKey === "kind") {
           const ka = KIND_LABELS[a.entry.kind] || String(a.entry.kind || "");
           const kb = KIND_LABELS[b.entry.kind] || String(b.entry.kind || "");
-          cmp = ka.localeCompare(kb, "ko") || String(a.entry.name || "").localeCompare(String(b.entry.name || ""), "ko");
+          cmp = KO_COLLATOR.compare(ka, kb) || KO_COLLATOR.compare(String(a.entry.name || ""), String(b.entry.name || ""));
         } else {
           const ta = typeof a.entry.modifiedAt === "number" && Number.isFinite(a.entry.modifiedAt) ? a.entry.modifiedAt : -1;
           const tb = typeof b.entry.modifiedAt === "number" && Number.isFinite(b.entry.modifiedAt) ? b.entry.modifiedAt : -1;

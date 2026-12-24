@@ -14,6 +14,7 @@
   const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
   const ALLOWED_MODULES = new Set(["DOC", "PAGES", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "CONV"]);
   const STORAGE_ITEM_PREFIX = AUTOSAVE_STORAGE_KEY + ".";
+  const COLLATOR = new Intl.Collator();
 
   function safeKeyForId(id) {
     return SAFE_ID_RE.test(String(id || "")) ? STORAGE_ITEM_PREFIX + id : "";
@@ -111,7 +112,7 @@
   function pruneEntries(storage, candidates, nowMs, validateSnapshot, maxCount = MAX_BROWSER_RECOVERIES) {
     const seen = new Set();
     const kept = [];
-    const sorted = [...candidates].sort((a, b) => (b.savedAt - a.savedAt) || a.id.localeCompare(b.id));
+    const sorted = [...candidates].sort((a, b) => (b.savedAt - a.savedAt) || COLLATOR.compare(a.id, b.id));
     for (const meta of sorted) {
       if (seen.has(meta.id)) continue;
       const itemKey = safeKeyForId(meta.id);
@@ -155,7 +156,7 @@
     if (cleanReplaceId) {
       try { removeManagedItem(storage, safeKeyForId(cleanReplaceId)); } catch {}
     }
-    const next = [meta, ...kept].sort((a, b) => (b.savedAt - a.savedAt) || a.id.localeCompare(b.id));
+    const next = [meta, ...kept].sort((a, b) => (b.savedAt - a.savedAt) || COLLATOR.compare(a.id, b.id));
     writeIndexArray(storage, next);
     return true;
   }

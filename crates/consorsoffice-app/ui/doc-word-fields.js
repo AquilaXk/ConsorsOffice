@@ -12,6 +12,7 @@
   const MAX_FIELDS = 5000;
   const MAX_SEQ_LABELS = 64;
   const MAX_REF_TEXT = 4096;
+  const COLLATOR = new Intl.Collator();
   const MSG_MISSING_BOOKMARK = "오류! 책갈피가 정의되어 있지 않습니다.";
   const MSG_NO_PAGES = "오류! 페이지 번호를 알 수 없습니다.";
   const POSITION_TEXT = { above: "위", below: "아래" };
@@ -490,7 +491,7 @@
     const refresh = () => {
       const byName = sortKey() !== "position";
       const bookmarks = kit.checked("doc-bm-hidden") ? allBookmarks(env.editor) : visibleBookmarks(env.editor);
-      const items = bookmarks.sort((a, b) => (byName ? a.name.localeCompare(b.name) : a.position - b.position));
+      const items = bookmarks.sort((a, b) => (byName ? COLLATOR.compare(a.name, b.name) : a.position - b.position));
       paintList(env, "doc-bm-list", items.map((b) => ({ label: b.name, value: b.name })), picked, (value) => {
         picked = value;
         name.value = value;

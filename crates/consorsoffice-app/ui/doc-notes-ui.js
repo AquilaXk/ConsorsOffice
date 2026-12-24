@@ -18,6 +18,7 @@
   const REVIEW_STORAGE_KEY = "consorsoffice.doc-review";
   const REVIEW_MARKUP_MODES = new Set(["all", "simple", "none", "original"]);
   const REVIEW_ORIENTS = new Set(["vertical", "horizontal"]);
+  const KO_COLLATOR = new Intl.Collator("ko");
 
   function cleanReviewerName(value) {
     return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 128);
@@ -204,7 +205,7 @@
     function syncReviewerOptions(comments, revisions) {
       const select = document.getElementById("doc-reviewer-filter");
       if (!select) return;
-      const authors = [...new Set([...comments, ...revisions].map(authorOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
+      const authors = [...new Set([...comments, ...revisions].map(authorOf).filter(Boolean))].sort((a, b) => KO_COLLATOR.compare(a, b));
       const signature = authors.join("\u001f");
       if (select.dataset.eoReviewerSignature !== signature) {
         select.replaceChildren();

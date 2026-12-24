@@ -26,7 +26,7 @@
   // `Sheet1!$A$1:$B$2` or `'My Data'!A1` as `{ sheet, r1, c1, r2, c2 }` (1-based), null for anything that is not one
   // plain range on one sheet (a constant, a formula, several ranges).
   function parseRange(refersTo) {
-    const text = String(refersTo ?? "").trim().replace(/^=/, "");
+    const text = String(refersTo ?? "").trim().replace(/^=/, "").trim();
     let sheet;
     let rest;
     if (text.startsWith("'")) {
@@ -52,6 +52,7 @@
       sheet = text.slice(0, bang);
       rest = text.slice(bang + 1);
     }
+    if (!sheet) return null;
     const [a, b = a, extra] = rest.replaceAll("$", "").split(":");
     const p = refs().parseRef(a);
     const q = refs().parseRef(b);
@@ -159,12 +160,25 @@
     if (rangeIndex && rangeIndexVersion === version) return rangeIndex;
     rangeIndex = new Map();
     rangeIndexVersion = version;
+    // A sheet's own names hide a workbook name of the same name on that sheet, hidden names included.
+    const ownBySheet = new Map();
     for (const def of list) {
-      if (def.hidden) continue;
-      const at = parseRange(def.refersTo);
-      if (!at || (def.scope && !sameScope(def.scope, at.sheet))) continue;
-      const key = fold(at.sheet) + "|" + at.r1 + "," + at.c1 + "," + at.r2 + "," + at.c2;
-      if (!rangeIndex.has(key)) rangeIndex.set(key, def.name);
+      if (!def.scope) continue;
+      const sheet = fold(def.scope);
+      let own = ownBySheet.get(sheet);
+      if (!own) ownBySheet.set(sheet, (own = new Set()));
+      own.add(fold(def.name));
+    }
+    // A sheet-scoped name is more specific than a workbook name for the same range on its sheet.
+    for (const localOnly of [true, false]) {
+      for (const def of list) {
+        if (Boolean(def.scope) !== localOnly || def.hidden) continue;
+        const at = parseRange(def.refersTo);
+        if (!at || (def.scope && !sameScope(def.scope, at.sheet))) continue;
+        if (!def.scope && ownBySheet.get(fold(at.sheet))?.has(fold(def.name))) continue;
+        const key = fold(at.sheet) + "|" + at.r1 + "," + at.c1 + "," + at.r2 + "," + at.c2;
+        if (!rangeIndex.has(key)) rangeIndex.set(key, def.name);
+      }
     }
     return rangeIndex;
   }
@@ -229,11 +243,14 @@
 
   // The limits that need no engine. `null` when the fields fit; else the problem's code.
   function limitProblem(def) {
-    if (!def.name) return "empty";
-    if ([...def.name].length > MAX_NAME_CHARS) return "tooLong";
-    if ([...(def.comment || "")].length > MAX_COMMENT_CHARS) return "comment";
-    if (!String(def.refersTo ?? "").trim()) return "refersEmpty";
-    if ([...String(def.refersTo)].length > MAX_REFERS_TO_CHARS) return "formula";
+    const name = String(def?.name ?? "");
+    const comment = String(def?.comment ?? "");
+    const refersTo = String(def?.refersTo ?? "");
+    if (!name) return "empty";
+    if ([...name].length > MAX_NAME_CHARS) return "tooLong";
+    if ([...comment].length > MAX_COMMENT_CHARS) return "comment";
+    if (!refersTo.trim()) return "refersEmpty";
+    if ([...refersTo].length > MAX_REFERS_TO_CHARS) return "formula";
     return null;
   }
 

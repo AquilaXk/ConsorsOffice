@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { switchModule, studioItem } from "./test-support/modules.mjs";
@@ -22,7 +23,10 @@ async function open(options = {}) {
           const seen = new Set(body.names.map((n) => n.name.toLowerCase()));
           return { problems: body.candidates.map((c) => { const k = c.name.toLowerCase(); if (!/^[^\d\s][\w가-힣]*$/.test(c.name) || /^[A-Za-z]{1,3}\d+$/.test(c.name)) return "name"; if (seen.has(k)) return "duplicate"; seen.add(k); return null; }) };
         }
-        if (body.sessionAction === "nameValues") return { session: "s1", values: body.names ? [] : (options.values ?? []) };
+        if (body.sessionAction === "nameValues") {
+          if (typeof options.values === "function") return { session: "s1", values: body.names ? [] : options.values(body) };
+          return { session: "s1", values: body.names ? [] : (options.values ?? []) };
+        }
         if (body.sessionAction === "nameCheck") {
           const { candidate, names, replace } = body;
           const same = (a, b) => a.name.toLowerCase() === b.name.toLowerCase() && (a.scope ?? "") === (b.scope ?? "");
@@ -63,7 +67,8 @@ async function open(options = {}) {
     await flushAsyncTurns(20);
   };
   const cell = (ref) => document.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
-  return { ...harness, calls, names, act, box, typeInBox, field, undo, cell, say: () => document.getElementById("status-command-feedback").textContent };
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  return { ...harness, calls, names, layout, act, box, typeInBox, field, undo, cell, say: () => document.getElementById("status-command-feedback").textContent };
 }
 
 const select = (t, ref) => t.cell(ref).focus();
@@ -376,6 +381,173 @@ test("the core reads the ranges a name can refer to and writes them back absolut
   assert.equal(n.parseAddress("SUM"), null, "a lone word is a name, not a column");
   assert.equal(n.limitProblem({ name: "a".repeat(256), refersTo: "1" }), "tooLong");
   assert.equal(n.limitProblem({ name: "a", refersTo: "1", comment: "c".repeat(256) }), "comment");
+});
+
+test("the name core trims formula blanks, refuses damaged input and keeps sheet-scope precedence", async () => {
+  const t = await open();
+  const n = t.names;
+  assert.deepEqual(n.parseRange("= Sheet1!$A$1"), { sheet: "Sheet1", r1: 1, c1: 1, r2: 1, c2: 1 });
+  assert.deepEqual(n.parseRange("  'My ''Data'''!$C$3:$D$4  "), { sheet: "My 'Data'", r1: 3, c1: 3, r2: 4, c2: 4 });
+  assert.equal(n.parseRange("''!A1"), null, "an empty quoted sheet is not a range");
+  assert.equal(n.parseRange("'!A1"), null);
+  assert.equal(n.limitProblem(null), "empty");
+  assert.equal(n.limitProblem({ name: 123 }), "refersEmpty");
+  assert.equal(n.limitProblem({ name: "Fresh", refersTo: null }), "refersEmpty");
+  assert.equal(n.limitProblem({ name: ["Fresh"], refersTo: "1" }), null);
+  n.replaceAll([
+    { name: "Pick", refersTo: "Sheet1!$A$1" },
+    { name: "Pick", scope: "Data", refersTo: "Data!$A$2" },
+    { name: "Local", scope: "Sheet1", refersTo: "Sheet1!$C$3" },
+  ], true);
+  assert.equal(n.find("pick", "Data").refersTo, "Data!$A$2");
+  assert.equal(n.find("PICK", "Sheet1").refersTo, "Sheet1!$A$1");
+  assert.deepEqual(n.visibleFor("Sheet1").map((d) => [d.name, d.refersTo]), [["Pick", "Sheet1!$A$1"], ["Local", "Sheet1!$C$3"]]);
+  assert.deepEqual(n.visibleFor("Data").map((d) => [d.name, d.refersTo]), [["Pick", "Data!$A$2"]]);
+  n.replaceAll([
+    { name: "Global", refersTo: "Sheet1!$A$1" },
+    { name: "Local", scope: "Sheet1", refersTo: "Sheet1!$A$1" },
+  ], true);
+  const A1 = { r1: 1, c1: 1, r2: 1, c2: 1 };
+  assert.equal(n.nameOfRange("Sheet1", A1), "Local", "a sheet-scoped name wins over a workbook name on its sheet");
+  n.replaceAll([
+    { name: "Mask", scope: "Sheet1", refersTo: "Sheet1!$A$1", hidden: true },
+    { name: "Mask", refersTo: "Sheet1!$A$1" },
+  ], true);
+  assert.deepEqual(n.visibleFor("Sheet1"), []);
+  assert.equal(n.nameOfRange("Sheet1", A1), "", "a hidden sheet-scoped name still hides the workbook name");
+  n.replaceAll([{ name: "Away", scope: "Sheet1", refersTo: "Sheet2!$A$1" }], true);
+  assert.equal(n.nameOfRange("Sheet2", A1), "", "a name scoped to another sheet is not shown for that sheet");
+});
+
+test("이름 관리 reloads engine values after a change and clears stale values on reopen", async () => {
+  let values = ["10", "20"];
+  let failValues = false;
+  const t = await open({
+    values: () => {
+      if (failValues) throw new Error("nameValues failed");
+      return values;
+    },
+  });
+  t.names.replaceAll([{ name: "A_", refersTo: "Sheet1!$A$1" }, { name: "B_", refersTo: "Sheet1!$B$1" }], true);
+  await t.act("name-manage");
+  await flushAsyncTurns(30);
+  const rows = () => [...t.document.querySelectorAll("#sheet-names-list li")].map((li) => [...li.querySelectorAll("span")].map((s) => s.textContent));
+  assert.deepEqual(rows().map((r) => [r[0], r[1]]), [["A_", "10"], ["B_", "20"]]);
+  const valueCalls = () => t.calls.filter((c) => c.sessionAction === "nameValues").length;
+  const before = valueCalls();
+  t.userClick(t.document.querySelector('#sheet-names-list li[data-index="0"]'));
+  t.document.getElementById("btn-sheet-names-delete").click();
+  await flushAsyncTurns(20);
+  values = ["20"];
+  t.document.getElementById("btn-sheet-name-delete-ok").click();
+  await flushAsyncTurns(40);
+  assert.deepEqual(rows().map((r) => [r[0], r[1]]), [["B_", "20"]], "values follow the remaining name in the engine order");
+  assert.ok(valueCalls() > before, "the manager asks the engine for values again after the list changes");
+  t.document.getElementById("sheet-names-dialog").close();
+  await flushAsyncTurns(10);
+  failValues = true;
+  await t.act("name-manage");
+  await flushAsyncTurns(30);
+  assert.deepEqual(rows().map((r) => [r[0], r[1]]), [["B_", ""]], "no value from the previous open stays on screen");
+});
+
+test("editing a name without changes adds no undo step", async () => {
+  const t = await open();
+  select(t, "B2");
+  await t.typeInBox("Solo_");
+  assert.deepEqual(t.names.getAll(), [{ name: "Solo_", refersTo: "Sheet1!$B$2" }]);
+  await t.act("name-manage");
+  await flushAsyncTurns(20);
+  t.userClick(t.document.querySelector('#sheet-names-list li[data-index="0"]'));
+  t.document.getElementById("btn-sheet-names-edit").click();
+  await flushAsyncTurns(10);
+  t.document.getElementById("btn-sheet-name-edit-apply").click();
+  await flushAsyncTurns(30);
+  assert.equal(t.say(), "이름 편집: Solo_");
+  t.document.getElementById("sheet-names-dialog").close();
+  await flushAsyncTurns(10);
+  await t.undo();
+  assert.deepEqual(t.names.getAll(), [], "the undefined edit left no step in front of the definition");
+});
+
+test("the name box list closes on module switch and names stay with the workbook across module and sheet switches", async () => {
+  const t = await open();
+  t.names.replaceAll([
+    { name: "Global_", refersTo: "Sheet1!$B$2" },
+    { name: "SheetOnly", scope: "Sheet1", refersTo: "Sheet1!$C$3" },
+  ], true);
+  const list = t.document.getElementById("sheet-name-box-list");
+  const arrow = t.document.getElementById("btn-name-box-list");
+  arrow.dispatchEvent({ type: "mousedown", target: arrow });
+  assert.equal(list.hidden, false);
+  switchModule(t.document, "DOC");
+  await flushAsyncTurns(10);
+  assert.equal(list.hidden, true);
+  assert.equal(t.box.getAttribute("aria-expanded"), "false");
+  assert.deepEqual(t.names.getAll().map((d) => d.name), ["Global_", "SheetOnly"]);
+  switchModule(t.document, "SHEET");
+  await flushAsyncTurns(10);
+  assert.deepEqual(t.names.getAll().map((d) => d.name), ["Global_", "SheetOnly"]);
+  t.userClick(t.document.getElementById("btn-add-sheet-tab"));
+  await flushAsyncTurns(30);
+  const active = () => t.document.querySelector("#sheet-tab-bar .sheet-tab-btn.active")?.dataset.sheetTab;
+  assert.notEqual(active(), "Sheet1");
+  assert.deepEqual(t.names.visibleFor(active()).map((d) => d.name), ["Global_"], "a sheet-scoped name is not listed on another sheet");
+  await t.typeInBox("Global_");
+  assert.equal(active(), "Sheet1");
+  assert.equal(t.box.textContent, "Global_", "the name selects its range on the sheet it belongs to");
+  assert.deepEqual(t.names.getAll().map((d) => d.name), ["Global_", "SheetOnly"]);
+});
+
+test("names that point to a hidden sheet do not activate it", async () => {
+  const t = await open();
+  t.userClick(t.document.getElementById("btn-add-sheet-tab"));
+  await flushAsyncTurns(30);
+  const active = () => t.document.querySelector("#sheet-tab-bar .sheet-tab-btn.active")?.dataset.sheetTab;
+  const added = active();
+  assert.notEqual(added, "Sheet1");
+  t.userClick(t.document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]'));
+  await flushAsyncTurns(30);
+  assert.equal(active(), "Sheet1");
+  t.layout.setHiddenSheet(added, true);
+  t.names.replaceAll([{ name: "HiddenTarget", refersTo: `${added}!$A$1` }], true);
+  await t.typeInBox("HiddenTarget");
+  assert.equal(active(), "Sheet1", "the hidden sheet stays inactive");
+  assert.equal(t.say(), t.host.__CONSORSOFFICE_SHEET_NAMES_MESSAGES__.hiddenSheet);
+  assert.notEqual(t.box.textContent, "HiddenTarget");
+});
+
+test("a workspace snapshot keeps the fields of sheet-scoped, hidden and commented names", async () => {
+  const t = await open();
+  const defs = [
+    { name: "Local_", scope: "Sheet1", refersTo: "Sheet1!$A$1", comment: "메모", hidden: true },
+    { name: "Global_", refersTo: "Sheet1!$B$2" },
+  ];
+  t.names.replaceAll(defs, true);
+  const snap = t.host.__CONSORSOFFICE_CAPTURE_SNAPSHOT__(false);
+  assert.deepEqual(snap.definedNames, defs);
+  t.names.replaceAll([], true);
+  await t.host.__CONSORSOFFICE_RESTORE_SNAPSHOT__(structuredClone(snap), null);
+  assert.deepEqual(t.names.getAll(), defs);
+});
+
+test("the parity rows and policy decisions cross-reference the name modules and notices", () => {
+  const read = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
+  const parity = read("docs/parity/sheet.md");
+  for (const command of ["이름 관리자", "이름 정의", "수식에서 사용", "선택 영역에서 만들기"]) {
+    const row = parity.split(/\r?\n/).find((line) => line.startsWith(`| 수식 ▸ 정의된 이름 | ${command} |`));
+    assert.ok(row, command);
+    assert.match(row, /\| 같음 \| ui\/sheet-names-ui\.js \|/, command);
+  }
+  const policy = read("docs/policy-decisions.md");
+  assert.match(policy, /^## PD-214\. /m);
+  const at = policy.lastIndexOf("\n## PD-901:");
+  assert.ok(at >= 0, "PD-901 is appended at the end");
+  const pd780 = policy.slice(at);
+  assert.match(pd780, /PD-214/);
+  assert.match(pd780, /PD-414/);
+  assert.match(pd780, /THIRD_PARTY_NOTICES\.md/);
+  assert.match(pd780, /sheet_names_json\.rs/);
 });
 
 test("이름 관리 shows the values the engine answers, in the order of the list", async () => {

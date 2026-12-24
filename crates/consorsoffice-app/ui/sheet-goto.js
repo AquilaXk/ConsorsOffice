@@ -11,6 +11,7 @@
     ranges: "선택할 수 있는 범위는 64개까지입니다",
     scope: "범위가 너무 커서 찾을 수 없습니다",
     sheets: "한 번에 한 시트의 범위만 선택할 수 있습니다",
+    hidden: "숨긴 시트는 선택할 수 없음",
   };
 
   function createSheetGoto(deps) {
@@ -72,12 +73,15 @@
         ranges.push({ r1: at.r1, c1: at.c1, r2: at.r2, c2: at.c2 });
       }
       if (ranges.length > special.MAX_RANGES) return { error: "ranges" };
+      const targetKey = Object.keys(sheetDataStore).find((name) => names.fold(name) === names.fold(target));
+      if (targetKey && layoutApi?.hiddenOf?.(targetKey) === true) return { error: "hidden" };
       return { sheet: target, ranges };
     }
 
     async function select(sheet, ranges) {
       const key = Object.keys(sheetDataStore).find((name) => names.fold(name) === names.fold(sheet));
       if (!key) return false;
+      if (layoutApi?.hiddenOf?.(key) === true) return false;
       if (key !== getActiveSheetName()) await switchSheet(key);
       if (ranges.length === 1) selectRange(ranges[0]);
       else selectRanges(ranges);

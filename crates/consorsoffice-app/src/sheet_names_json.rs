@@ -42,9 +42,10 @@ pub(crate) fn parse_name(v: &StrictJsonValue) -> Result<DefinedName, ConsorsOffi
         comment: text(f, "comment", MAX_NAME_COMMENT_CHARS)?
             .unwrap_or("")
             .to_string(),
-        hidden: StrictJsonValue::get_field(f, "hidden")
-            .and_then(StrictJsonValue::as_bool)
-            .unwrap_or(false),
+        hidden: match StrictJsonValue::get_field(f, "hidden") {
+            None | Some(StrictJsonValue::Null) => false,
+            Some(v) => v.as_bool().ok_or_else(|| bad("hidden"))?,
+        },
     })
 }
 
@@ -214,6 +215,24 @@ mod tests {
             issues_json(&[(0, NameIssue::BadName), (3, NameIssue::Cycle)]),
             r#"[{"index":0,"problem":"name"},{"index":3,"problem":"cycle"}]"#
         );
+    }
+
+    #[test]
+    fn a_hidden_flag_must_be_a_boolean_or_null() {
+        assert_eq!(
+            parse("[{\"name\":\"a\",\"refersTo\":\"1\",\"hidden\":null}]")
+                .unwrap()
+                .pop()
+                .unwrap()
+                .hidden,
+            false
+        );
+        assert!(parse("[{\"name\":\"a\",\"refersTo\":\"1\",\"hidden\":\"yes\"}]").is_err());
+        assert!(parse("[{\"name\":\"a\",\"refersTo\":\"1\",\"hidden\":1}]").is_err());
+        let value =
+            StrictJsonValue::parse("[{\"name\":\"a\",\"refersTo\":\"1\",\"hidden\":\"true\"}]")
+                .unwrap();
+        assert!(parse_names_for_save(&value).is_err());
     }
 
     #[test]

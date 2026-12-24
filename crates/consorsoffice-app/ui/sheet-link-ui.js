@@ -47,6 +47,7 @@
     async function jump(at, fallbackSheet) {
       const sheet = sheetKeys().find((key) => sameSheet(key, at.sheet ?? fallbackSheet));
       if (!sheet) return false;
+      if (host.__CONSORSOFFICE_SHEET_LAYOUT__?.hiddenOf?.(sheet) === true) return false;
       if (sheet !== getActiveSheetName()) await switchSheet(sheet);
       selectRange(at);
       return true;

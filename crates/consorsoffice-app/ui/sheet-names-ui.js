@@ -22,6 +22,7 @@
     size: "너무 길거나 깊게 이어진 이름",
     notRange: "참조 영역이 아닌 이름",
     unknownSheet: "참조할 시트가 없음",
+    hiddenSheet: "숨긴 시트는 선택할 수 없음",
     limit: "이름은 10,000개까지",
     nothing: "만들 이름이 없음",
     unchecked: "이름을 확인하지 못함",
@@ -72,12 +73,18 @@
       return enqueueWorkspaceHistoryOp(async () => {
         await drainInFlightSheetWork();
         commitIfEditing();
-        const record = sheetHistory.begin({ parts: ["definedNames"] });
-        names.replaceAll(change(names.getAll()));
-        sheetHistory.commit(record);
+        const before = names.getAll();
+        const next = change(before);
+        const changed = JSON.stringify(next) !== JSON.stringify(before);
+        if (changed) {
+          const record = sheetHistory.begin({ parts: ["definedNames"] });
+          names.replaceAll(next);
+          sheetHistory.commit(record);
+        }
         refreshNameBox();
         renderManager();
         refreshUseMenu();
+        if (changed && byId("sheet-names-dialog")?.open) await loadValues();
         say(text);
         return true;
       });
@@ -151,6 +158,10 @@
       const sheet = sheetKeys().find((key) => names.fold(key) === names.fold(at.sheet));
       if (!sheet) {
         say(MESSAGES.unknownSheet);
+        return false;
+      }
+      if (host.__CONSORSOFFICE_SHEET_LAYOUT__?.hiddenOf?.(sheet) === true) {
+        say(MESSAGES.hiddenSheet);
         return false;
       }
       if (sheet !== getActiveSheetName()) await switchSheet(sheet);
@@ -260,6 +271,7 @@
         ev.preventDefault?.();
         ev.stopPropagation?.();
       }, true);
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, closeList);
       names.on("changed", () => {
         refreshUseMenu();
         deps.onNamesChanged?.();
@@ -308,6 +320,8 @@
 
     function openManager() {
       state.picked = -1;
+      state.editing = null;
+      state.values = [];
       kit.note("sheet-names-status", "");
       renderManager();
       kit.openDialog("sheet-names-dialog");

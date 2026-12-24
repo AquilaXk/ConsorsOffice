@@ -113,6 +113,7 @@
       if (!item) return;
       const key = sheetKey(item.sheet);
       if (!key) return;
+      if (host.__CONSORSOFFICE_SHEET_LAYOUT__?.hiddenOf?.(key) === true) return;
       if (key !== getActiveSheetName()) await switchSheet(key);
       selectRange({ r1: item.row, c1: item.col, r2: item.row, c2: item.col });
     }

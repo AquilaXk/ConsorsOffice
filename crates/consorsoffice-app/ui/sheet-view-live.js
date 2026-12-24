@@ -78,6 +78,8 @@
     }
 
     async function switchTo(target) {
+      // A hidden sheet has no tab and cannot become active (PD-209 6항).
+      if (layoutApi?.hiddenOf?.(target) === true) return false;
       await flushFocusedSheetCellBeforeSwitch(target);
       if (!sheetDataStore.Sheet1 && getActiveSheetName() === "Sheet1") {
         sheetDataStore.Sheet1 = snapshotDomSheetCells();

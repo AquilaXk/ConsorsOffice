@@ -203,9 +203,19 @@
           if (status) status.textContent = "필드 코드를 입력하세요";
           return;
         }
-        if (!FIELD_VERBS.has(verbOf(code))) {
+        const verb = verbOf(code);
+        const model = host.__CONSORSOFFICE_DOC_WORD_MODEL__;
+        if (!FIELD_VERBS.has(verb) || (model && !model.isFieldCode(code))) {
           if (status) status.textContent = "지원하지 않는 필드 코드입니다";
           return;
+        }
+        if (verb === "REF" || verb === "PAGEREF") {
+          const target = code.split(/\s+/)[1] ?? "";
+          const known = fieldsApi().allBookmarks(ctx.env.editor).some((b) => b.name === target);
+          if (!target || (model && !model.isBookmarkName(target)) || !known) {
+            if (status) status.textContent = "책갈피를 먼저 선택하세요";
+            return;
+          }
         }
         const field = fieldsApi().insertField(ctx.env, code, (made) => {
           fieldsApi().updateFields(ctx.env.editor);

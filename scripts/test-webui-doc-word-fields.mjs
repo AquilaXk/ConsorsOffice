@@ -276,6 +276,124 @@ test("a caption number inside a bookmark is part of what a reference to it shows
   assert.equal(ref.textContent, "그림 1");
 });
 
+test("a caption label with spaces numbers on its own and stays a cross-reference target", async () => {
+  const h = await createRunHarness([p("그림 대상")]);
+  const text = h.blocks[0].firstChild;
+  await caretAt(h, text, 1);
+  await run(h, "insert-caption");
+  click(h, "btn-doc-cap-new-label");
+  byId(h, "doc-cap-new-label").value = "도 표";
+  click(h, "btn-doc-cap-label-ok");
+  await flushAsyncTurns(4);
+  assert.equal(byId(h, "doc-cap-label").value, "도 표");
+  assert.equal(byId(h, "doc-cap-text").value, "도 표 1");
+  click(h, "btn-doc-cap-ok");
+  await flushAsyncTurns(6);
+  const field = h.editor.querySelector('[data-eo-field-code^="SEQ"]');
+  assert.equal(field.dataset.eoFieldCode, "SEQ 도 표 \\* ARABIC");
+  assert.equal(field.textContent, "1");
+  const fields = api(h);
+  assert.deepEqual(fields.xrefTypes(h.editor).map((t) => t.value), ["bookmark", "heading", "caption:도 표"]);
+  assert.deepEqual(fields.xrefItems(h.editor, "caption:도 표").map((item) => item.label), ["도 표 1"]);
+  const extra = h.document.createElement("p");
+  extra.dataset.eoCaption = "1";
+  const seq = h.document.createElement("span");
+  seq.dataset.eoFieldCode = "SEQ 도 \\* ARABIC";
+  seq.textContent = "9";
+  extra.appendChild(seq);
+  h.editor.appendChild(extra);
+  assert.equal(fields.updateFields(h.editor) > 0, true);
+  assert.deepEqual(Array.from(h.editor.querySelectorAll('[data-eo-field-code^="SEQ"]'), (f) => f.textContent), ["1", "1"]);
+});
+
+test("a bookmark without its end marker is broken, not partial text", async () => {
+  const h = await createRunHarness([p("가나다")]);
+  const para = h.editor.firstChild;
+  const start = marker(h, "start", "열림");
+  para.insertBefore(start, para.firstChild);
+  const ref = refField(h, "열림");
+  para.appendChild(ref);
+  assert.equal(api(h).bookmarkText(h.editor, "열림"), null);
+  api(h).updateFields(h.editor);
+  assert.equal(ref.textContent, "오류! 책갈피가 정의되어 있지 않습니다.");
+  para.appendChild(marker(h, "end", "열림"));
+  api(h).updateFields(h.editor);
+  assert.equal(api(h).bookmarkText(h.editor, "열림"), "가나다");
+  assert.equal(ref.textContent, "가나다");
+});
+
+test("repeated references to one caption reuse its hidden bookmark", async () => {
+  const h = await createRunHarness([p("그림 제목"), p("참조 "), p("참조 둘")]);
+  const doc = h.document;
+  const cap = doc.createElement("p");
+  cap.className = "eo-caption";
+  cap.dataset.eoCaption = "1";
+  cap.appendChild(doc.createTextNode("그림 "));
+  const seq = doc.createElement("span");
+  seq.className = "eo-field-code";
+  seq.dataset.eoFieldCode = "SEQ 그림 \\* ARABIC";
+  seq.textContent = "1";
+  cap.appendChild(seq);
+  cap.appendChild(doc.createTextNode(". 설명"));
+  h.editor.insertBefore(cap, h.editor.children[1]);
+  const insert = async (para) => {
+    await caretAt(h, para.firstChild, 0);
+    await run(h, "insert-xref");
+    change(h, "doc-xref-type", "caption:그림");
+    const item = byId(h, "doc-xref-list").querySelector("li");
+    item.dispatchEvent({ type: "click", target: item, bubbles: true });
+    click(h, "btn-doc-xref-insert");
+    await flushAsyncTurns(6);
+  };
+  await insert(h.editor.children[2]);
+  await insert(h.editor.children[3]);
+  const fields = Array.from(h.editor.querySelectorAll('[data-eo-field-code^="REF"]'));
+  assert.equal(fields.length, 2);
+  assert.equal(fields[0].dataset.eoFieldCode, fields[1].dataset.eoFieldCode);
+  assert.match(fields[0].dataset.eoFieldCode, /^REF _Ref\d+ \\h$/);
+  assert.deepEqual(fields.map((f) => f.textContent), ["그림 1", "그림 1"]);
+  assert.equal(cap.querySelectorAll('[data-eo-bookmark-start^="_Ref"]').length, 1);
+  assert.equal(cap.querySelectorAll('[data-eo-bookmark-end^="_Ref"]').length, 1);
+});
+
+test("the page refuses malformed field codes the engine would drop", async () => {
+  const h = await createRunHarness([p("가")]);
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
+  for (const good of ['DATE \\@ "yyyy-MM-dd"', "seq 그림 \\* ARABIC", "REF _Ref1 \\h", "PAGEREF _Ref1 \\h", "CITATION tag-1 \\l 1042"]) {
+    assert.equal(model.isFieldCode(good), true, good);
+  }
+  for (const bad of ["DATE\u0007", "DATE가", "REFX _Ref1", "PAGEREF _Toc1 \\h", "PAGEREF 1abc \\h", "CITATION a/b", ""]) {
+    assert.equal(model.isFieldCode(bad), false, JSON.stringify(bad));
+  }
+});
+
+test("그림 목차 without label and number strips letter-numbered and label-less captions", async () => {
+  const h = await createRunHarness([p("본문")]);
+  const doc = h.document;
+  const add = (label, code, shown, rest) => {
+    const para = doc.createElement("p");
+    para.dataset.eoCaption = "1";
+    if (label) para.appendChild(doc.createTextNode(label));
+    const seq = doc.createElement("span");
+    seq.dataset.eoFieldCode = code;
+    seq.textContent = shown;
+    para.appendChild(seq);
+    if (rest) para.appendChild(doc.createTextNode(rest));
+    h.editor.insertBefore(para, h.editor.lastChild);
+  };
+  add("그림 ", "SEQ 그림 \\* alphabetic", "a", ". 첫 그림");
+  add(null, "SEQ 그림 \\* ARABIC", "2", ". 라벨 없는 캡션");
+  const figures = h.host.__CONSORSOFFICE_DOC_FIGURES__;
+  const result = figures.applyList(
+    h.editor,
+    "그림",
+    { pages: false, rightAlign: true, includeLabel: false, format: "template", leader: "dot", dots: true },
+    { range: rangeOf(h.editor.lastChild.firstChild, 0, h.editor.lastChild.firstChild, 0) }
+  );
+  assert.equal(result.count, 2);
+  assert.deepEqual(Array.from(result.nav.querySelectorAll("a"), (a) => a.textContent), ["첫 그림", "라벨 없는 캡션"]);
+});
+
 test("many references are resolved from one pass over the document", async () => {
   const h = await createRunHarness([p("본문")]);
   const para = h.editor.firstChild;

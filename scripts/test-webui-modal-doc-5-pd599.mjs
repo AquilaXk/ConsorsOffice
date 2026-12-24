@@ -124,6 +124,28 @@ test("TOC insertion dialog and reference 목차 업데이트 option dialog (page
   assert.deepEqual(allEntries.slice(1).map((entry) => entry.dataset.eoTocPage), ["1", "2", "3"]);
 });
 
+test("field dialog refuses a reference without a bookmark and a host-invalid field code", async () => {
+  const h = await createRunHarness([p("가나다")]);
+  const doc = h.document;
+  h.selection.addRange(rangeOf(h.blocks[0].firstChild, 2, h.blocks[0].firstChild, 2));
+  doc.dispatchEvent(new Event("selectionchange"));
+  await flushAsyncTurns(8);
+  await run(h, "insert-field");
+  const dlg = byId(h, "doc-field-dialog");
+  byId(h, "doc-fld-category").querySelectorAll("li")[2].click();
+  assert.equal(byId(h, "doc-fld-bookmark").value, "");
+  assert.equal(byId(h, "doc-fld-code").value, "REF \\h");
+  click(h, "btn-doc-fld-ok");
+  assert.equal(dlg.open, true);
+  assert.match(byId(h, "doc-fld-status").textContent, /책갈피/);
+  assert.equal(h.editor.querySelector("[data-eo-field-code]"), null);
+  byId(h, "doc-fld-code").value = "PAGEREF _Toc1 \\h";
+  click(h, "btn-doc-fld-ok");
+  assert.equal(dlg.open, true);
+  assert.match(byId(h, "doc-fld-status").textContent, /지원하지 않는 필드/);
+  assert.equal(h.editor.querySelector("[data-eo-field-code]"), null);
+});
+
 test("field dialog lists categories and names, exposes field properties and inserts the chosen field", async () => {
   const h = await createRunHarness([p("가나다라")]);
   const doc = h.document;

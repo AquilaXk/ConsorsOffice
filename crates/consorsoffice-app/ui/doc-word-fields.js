@@ -75,7 +75,17 @@
     }
   }
 
-  const seqFormatOf = (code) => /\\\*\s*([A-Za-z]+)/.exec(String(code))?.[1] ?? "ARABIC";
+  // A `SEQ <label> \* <format>` instruction; the label may contain spaces, so the format switch ends it.
+  function parseSeqCode(code) {
+    const text = String(code ?? "").trim();
+    const head = /^SEQ(?:\s+|$)/i.exec(text);
+    if (!head) return { label: "", format: "ARABIC" };
+    const rest = text.slice(head[0].length);
+    const sw = /\\\*\s*([A-Za-z]+)/.exec(rest);
+    return sw ? { label: rest.slice(0, sw.index).trim(), format: sw[1] } : { label: rest.trim(), format: "ARABIC" };
+  }
+  const seqLabelOf = (code) => parseSeqCode(code).label;
+  const seqFormatOf = (code) => parseSeqCode(code).format;
   const captionFormatField = (value) => CAPTION_NUMBER_FORMATS.find((f) => f.value === value)?.field ?? "ARABIC";
 
   // ---- the date and time pictures
@@ -125,6 +135,7 @@
 
   const fieldsOf = (root) => Array.from(root.querySelectorAll("[data-eo-field-code]")).slice(0, MAX_FIELDS);
   const markers = (root) => Array.from(root.querySelectorAll("[data-eo-bookmark-start], [data-eo-bookmark-end]"));
+  const isBookmarkMarker = (node) => node?.nodeType === 1 && (node.dataset?.eoBookmarkStart !== undefined || node.dataset?.eoBookmarkEnd !== undefined);
 
   const targetOf = (code) => String(code).trim().split(/\s+/)[1] ?? "";
   const isRefField = (node) => typeof node.dataset?.eoFieldCode === "string" && ["REF", "PAGEREF"].includes(verbOf(node.dataset.eoFieldCode));
@@ -137,6 +148,7 @@
     const texts = new Map();
     const open = new Set();
     const filling = new Set();
+    const closed = new Set();
     let remaining = wanted.size;
     const stack = [root];
     while (stack.length > 0 && remaining > 0) {
@@ -162,11 +174,14 @@
       }
       if (end !== undefined && open.delete(end)) {
         filling.delete(end);
+        closed.add(end);
         remaining -= 1;
       }
       const kids = node.childNodes || [];
       for (let i = kids.length - 1; i >= 0; i -= 1) stack.push(kids[i]);
     }
+    // A start marker without its end is not a bookmark: the reference is broken like a missing one.
+    for (const name of Array.from(texts.keys())) if (!closed.has(name)) texts.delete(name);
     return texts;
   }
 
@@ -257,7 +272,7 @@
   function fieldResult(code, counters, now) {
     const verb = verbOf(code);
     if (verb === "DATE" || verb === "TIME") return formatPicture(pictureOf(code) ?? DEFAULT_PICTURE[verb], now);
-    const target = targetOf(code);
+    const target = verb === "SEQ" ? seqLabelOf(code) : targetOf(code);
     if (!counters.has(target) && counters.size >= MAX_SEQ_LABELS) return null;
     counters.set(target, (counters.get(target) ?? 0) + 1);
     return verb === "SEQ" ? formatSeqNumber(counters.get(target), seqFormatOf(code)) : String(counters.get(target));
@@ -504,9 +519,13 @@
   // ---- 상호 참조
 
   const headings = (root) => Array.from(root.querySelectorAll("h1, h2, h3, h4, h5, h6")).filter((h) => inBody(h) && String(h.textContent).trim());
-  const captions = (root) => Array.from(root.querySelectorAll("[data-eo-caption]")).map((p) => ({ p, field: p.querySelector('[data-eo-field-code^="SEQ"]') })).filter((c) => c.field);
-  const labelOfSeq = (field) => String(field.dataset.eoFieldCode).trim().split(/\s+/)[1] ?? "";
-  const captionLabels = (root) => [...new Set(captions(root).map((c) => labelOfSeq(c.field)))];
+  const captions = (root) =>
+    Array.from(root.querySelectorAll("[data-eo-caption]"))
+      .filter((p) => inBody(p))
+      .map((p) => ({ p, field: p.querySelector('[data-eo-field-code^="SEQ"]') }))
+      .filter((c) => c.field && seqLabelOf(c.field.dataset.eoFieldCode));
+  const labelOfSeq = (field) => seqLabelOf(field.dataset.eoFieldCode);
+  const captionLabels = (root) => [...new Set(captions(root).map((c) => labelOfSeq(c.field)).filter(Boolean))];
   const customCaptionLabels = (root) => {
     try {
       const raw = JSON.parse(root?.dataset?.eoCaptionLabels || "[]");
@@ -554,19 +573,33 @@
           ? [KIND_PARA_NUM, "단락 텍스트", KIND_PAGE, KIND_POSITION]
           : ["레이블 및 번호 전체", "전체 캡션", KIND_PAGE, KIND_POSITION];
 
-  // A hidden bookmark (`_Ref<number>`) over `first` to `last` of `parent`'s children, which the reference points at; one made before is reused.
+  // A hidden bookmark (`_Ref<number>`) over the content nodes of `parent`, which the reference points at; one covering
+  // the same nodes is reused instead of adding another pair of markers.
   let refCounter = 0;
-  function hiddenBookmark(env, parent, firstIndex, lastIndex) {
+  function freshRefName(used) {
+    for (;;) {
+      refCounter += 1;
+      const name = "_Ref" + String((Date.now() % 1e6) * 1000 + (refCounter % 1000)).padStart(9, "0");
+      if (!used.has(name)) return name;
+    }
+  }
+  function hiddenBookmark(env, parent, content) {
     const nodes = Array.from(parent.childNodes);
-    const before = nodes[firstIndex - 1];
-    const after = nodes[lastIndex + 1];
-    const existing = before?.dataset?.eoBookmarkStart;
-    if (existing?.startsWith("_Ref") && after?.dataset?.eoBookmarkEnd === existing) return existing;
-    refCounter += 1;
-    const name = "_Ref" + String((Date.now() % 1e8) * 10 + (refCounter % 10)).padStart(9, "0");
-    const last = nodes[lastIndex];
+    for (const node of nodes) {
+      const name = node.dataset?.eoBookmarkStart;
+      if (!name?.startsWith("_Ref")) continue;
+      const start = nodes.indexOf(node);
+      const end = nodes.findIndex((n, i) => i > start && n.dataset?.eoBookmarkEnd === name);
+      if (end < 0) continue;
+      const covered = nodes.slice(start + 1, end).filter((n) => !isBookmarkMarker(n));
+      if (covered.length === content.length && covered.every((n, i) => n === content[i])) return name;
+    }
+    const used = new Set(nodes.map((n) => n.dataset?.eoBookmarkStart).filter(Boolean));
+    const name = freshRefName(used);
+    const first = content[0];
+    const last = content[content.length - 1];
     parent.insertBefore(marker(env.document, "end", name), last.nextSibling);
-    parent.insertBefore(marker(env.document, "start", name), nodes[firstIndex]);
+    parent.insertBefore(marker(env.document, "start", name), first);
     return name;
   }
 
@@ -579,15 +612,20 @@
         : type === "numbered"
           ? computeNumberedItems(env.editor).items[Number(value)]?.li
           : captions(env.editor).filter((c) => labelOfSeq(c.field) === type.slice(8))[Number(value)]?.p;
-    if (!owner || owner.childNodes.length === 0) return null;
-    const children = Array.from(owner.childNodes);
-    let last = children.length - 1;
+    if (!owner) return null;
+    const children = Array.from(owner.childNodes).filter((n) => !isBookmarkMarker(n));
+    if (children.length === 0) return null;
+    let picked = children;
     if (type === "numbered") {
-      while (last >= 0 && children[last].nodeType === 1 && (children[last].tagName === "OL" || children[last].tagName === "UL")) last -= 1;
+      let last = picked.length - 1;
+      while (last >= 0 && picked[last].nodeType === 1 && (picked[last].tagName === "OL" || picked[last].tagName === "UL")) last -= 1;
+      picked = picked.slice(0, last + 1);
     } else if (kind === 0 && type !== "heading") {
-      last = children.findIndex((n) => n.nodeType === 1 && n.dataset?.eoFieldCode?.startsWith("SEQ"));
+      const last = picked.findIndex((n) => n.nodeType === 1 && n.dataset?.eoFieldCode?.startsWith("SEQ"));
+      if (last < 0) return null;
+      picked = picked.slice(0, last + 1);
     }
-    return last < 0 ? null : hiddenBookmark(env, owner, 0, last);
+    return picked.length === 0 ? null : hiddenBookmark(env, owner, picked);
   }
 
   function insertReference(env, kit, type, value, kind) {
@@ -623,7 +661,7 @@
     const node = range?.startContainer;
     const element = node?.nodeType === 1 ? node : node?.parentNode;
     const table = element?.closest?.("table");
-    if (table) return { block: table, label: "표" };
+    if (table && inBody(table)) return { block: table, label: "표" };
     const child = node?.nodeType === 1 ? node.childNodes?.[range.startOffset] : null;
     const image = element?.closest?.("img.doc-inline-image") ?? (child?.tagName === "IMG" ? child : null) ?? element?.querySelector?.("img.doc-inline-image");
     const block = image ? image.parentNode : element?.closest?.("p, h1, h2, h3, h4, h5, h6, li");

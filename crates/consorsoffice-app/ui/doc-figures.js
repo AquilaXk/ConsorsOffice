@@ -21,15 +21,28 @@
   const MSG_TOO_MANY = "캡션 수 초과";
   const MSG_TEXT_LONG = "캡션 길이 초과";
   const MSG_NO_LIST = "그림 목차 없음";
-  const SEQ_SELECTOR = '[data-eo-field-code^="SEQ"]';
+  const SEQ_VERB_RE = /^SEQ(?:\s+|$)/i;
 
   const textOf = (el) => String(el.textContent || "").replaceAll(/\s+/g, " ").trim();
   const inBody = (el) => !el.closest("[data-eo-notes], [data-eo-comments], [data-eo-hf]");
-  const labelOf = (p) => String(p.querySelector(SEQ_SELECTOR)?.dataset.eoFieldCode ?? "").trim().split(/\s+/)[1] ?? "";
+  const seqField = (p) =>
+    Array.from(p.querySelectorAll("[data-eo-field-code]")).find((f) => SEQ_VERB_RE.test(String(f.dataset.eoFieldCode ?? "").trim())) ?? null;
+  // The label of a `SEQ <label> \* <format>` field; a label may contain spaces.
+  const labelOf = (p) => {
+    const code = String(seqField(p)?.dataset.eoFieldCode ?? "").trim();
+    const head = SEQ_VERB_RE.exec(code);
+    if (!head) return "";
+    const rest = code.slice(head[0].length);
+    const sw = /\\\*\s*[A-Za-z]+/.exec(rest);
+    return (sw ? rest.slice(0, sw.index) : rest).trim();
+  };
 
   // The caption paragraphs of the body, in document order, as `{ p, label }`.
   const captionParagraphs = (root) =>
-    Array.from(root.querySelectorAll("p[data-eo-caption]")).filter((p) => inBody(p) && p.querySelector(SEQ_SELECTOR)).map((p) => ({ p, label: labelOf(p) }));
+    Array.from(root.querySelectorAll("p[data-eo-caption]"))
+      .filter((p) => inBody(p))
+      .map((p) => ({ p, label: labelOf(p) }))
+      .filter((c) => c.label);
 
   // The captions of `label` as `{ p, text }`, or `{ error }` (fail-closed: a document over a bound keeps its lists as they were).
   function collectCaptions(root, label) {
@@ -85,11 +98,18 @@
     }
   }
 
-  function formatCaptionText(text, label, includeLabel) {
+  // The caption text without its label and number (레이블과 번호 제외): the number can be digits, letters,
+  // Roman letters, Hangul syllables or jamo, so the shown `SEQ` result is removed instead of a digits-only pattern.
+  function formatCaptionText(text, label, includeLabel, numberText = "") {
     if (includeLabel !== false) return text;
-    if (!label || !text.startsWith(label)) return text;
-    const stripped = text.slice(label.length).replace(/^\s*\d+[.:\-]?\s*/, "").trim();
-    return stripped || text;
+    let rest = text.trim();
+    if (label && rest.startsWith(label)) rest = rest.slice(label.length).trimStart();
+    const number = String(numberText ?? "").trim();
+    if (number && rest.startsWith(number)) {
+      const after = rest.slice(number.length);
+      if (!after || !/[\p{L}\p{N}]/u.test(after.charAt(0))) rest = after.replace(/^\s*[.:\-]?\s*/, "");
+    }
+    return rest.trim() || text;
   }
 
   function buildList(document, label, captions, options, old) {
@@ -109,7 +129,7 @@
       p.dataset.eoToc = "1";
       const a = document.createElement("a");
       a.setAttribute("href", "#" + c.id);
-      const display = formatCaptionText(c.text, label, includeLabel);
+      const display = formatCaptionText(c.text, label, includeLabel, seqField(c.p) ? textOf(seqField(c.p)) : "");
       a.dataset.eoBaseText = display;
       a.textContent = display;
       p.appendChild(a);

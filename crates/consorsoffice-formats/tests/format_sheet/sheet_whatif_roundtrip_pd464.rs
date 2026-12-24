@@ -184,3 +184,21 @@ fn a_hostile_sheet_cannot_grow_the_lists_past_the_limits() {
     );
     assert!(first.what_if.rejected >= 11);
 }
+
+#[test]
+fn a_writer_refuses_broken_what_if_bounds() {
+    let mut broken = what_if();
+    broken.scenarios[0].cells[0].row = 1_048_576;
+    let styling = SheetStyling {
+        what_if: broken,
+        ..SheetStyling::default()
+    };
+    assert!(OoxmlCodec::pack_xlsx_multi_styled(&sheets(), &[], &[styling]).is_err());
+    let mut inside = what_if();
+    inside.data_tables[0].col_input = Some("B2".into());
+    let styling = SheetStyling {
+        what_if: inside,
+        ..SheetStyling::default()
+    };
+    assert!(OoxmlCodec::pack_xlsx_multi_styled(&sheets(), &[], &[styling]).is_err());
+}

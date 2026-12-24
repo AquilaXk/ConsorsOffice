@@ -42,6 +42,11 @@ impl OdfCodec {
                     "ODS 스파크라인 개수·참조·위치가 허용 범위를 초과했습니다.",
                 ));
             }
+            if !styling.what_if.within_bounds() {
+                return Err(ods_budget_error(
+                    "ODS 시나리오·데이터 테이블 수·좌표·참조·글자가 허용 범위를 초과했습니다.",
+                ));
+            }
             if !crate::sheet_styling::sheet_table::ods_tables::filter_within_bounds(
                 styling,
                 (Self::MAX_ROWS, Self::MAX_COLS),

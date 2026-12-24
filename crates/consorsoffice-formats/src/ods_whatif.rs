@@ -432,7 +432,7 @@ fn sheet_from_ods_range(raw: &str) -> Option<String> {
 }
 
 fn short(value: &str) -> bool {
-    value.chars().count() <= MAX_WHATIF_TEXT_CHARS
+    value.chars().count() <= MAX_WHATIF_TEXT_CHARS && !value.contains('\0')
 }
 
 /// Parsed `<table:scenario>` metadata paired with its sparse grid cells.
@@ -447,16 +447,14 @@ pub(crate) fn attach_ods_scenarios(
         return;
     }
     for (meta, raw_cells) in scenarios {
-        let host_idx = meta
-            .host_sheet
-            .as_deref()
-            .and_then(|h| {
-                stylings
-                    .iter()
-                    .position(|(name, _)| name.eq_ignore_ascii_case(h))
-            })
-            .or(meta.prev_sheet_idx)
-            .filter(|&i| i < stylings.len());
+        // An explicitly named host that is missing must not fall back to the previous sheet.
+        let host_idx = match meta.host_sheet.as_deref() {
+            Some(h) => stylings
+                .iter()
+                .position(|(name, _)| name.eq_ignore_ascii_case(h)),
+            None => meta.prev_sheet_idx,
+        }
+        .filter(|&i| i < stylings.len());
         let Some(idx) = host_idx else {
             continue;
         };
@@ -504,15 +502,74 @@ pub(crate) struct ParsedMultiOp {
     pub row_input: Option<String>,
 }
 
-fn parse_ods_cell_arg(raw: &str) -> Option<(u32, u32, String)> {
-    let t = raw.trim().trim_start_matches('[').trim_end_matches(']');
-    let addr = match t.rfind('.') {
-        Some(dot) => &t[dot + 1..],
-        None => t,
+fn parse_ods_sheet_prefix(prefix: &str) -> Option<String> {
+    let text = prefix.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let text = text.strip_prefix('$').unwrap_or(text);
+    if text.is_empty() {
+        return None;
+    }
+    if let Some(rest) = text.strip_prefix('\'') {
+        let mut out = String::new();
+        let mut chars = rest.chars().peekable();
+        while let Some(ch) = chars.next() {
+            if ch == '\'' {
+                if chars.peek() == Some(&'\'') {
+                    chars.next();
+                    out.push('\'');
+                    continue;
+                }
+                return chars.peek().is_none().then_some(out);
+            }
+            out.push(ch);
+        }
+        return None;
+    }
+    Some(text.to_string())
+}
+
+fn parse_ods_cell_arg_checked(
+    raw: &str,
+    expected_sheet: Option<&str>,
+) -> Option<(u32, u32, String)> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+        return None;
+    }
+    let inner = if let Some(rest) = trimmed.strip_prefix('[') {
+        rest.strip_suffix(']')?
+    } else {
+        if trimmed.contains('[') || trimmed.contains(']') {
+            return None;
+        }
+        trimmed
     };
+    if inner.contains('[') || inner.contains(']') {
+        return None;
+    }
+    let (prefix, addr) = match inner.rfind('.') {
+        Some(dot) => (&inner[..dot], &inner[dot + 1..]),
+        None => ("", inner),
+    };
+    if let Some(expected) = expected_sheet {
+        if !prefix.is_empty() {
+            let named = parse_ods_sheet_prefix(prefix)?;
+            if !named.eq_ignore_ascii_case(expected) {
+                return None;
+            }
+        }
+    } else if !prefix.is_empty() {
+        parse_ods_sheet_prefix(prefix)?;
+    }
     let clean = addr.replace('$', "");
     let (r, c) = parse_a1_zero_based(&clean)?;
     Some((r, c, clean.to_ascii_uppercase()))
+}
+
+fn parse_ods_cell_arg(raw: &str) -> Option<(u32, u32, String)> {
+    parse_ods_cell_arg_checked(raw, None)
 }
 
 fn split_multiple_operations_args(raw_formula: &str) -> Option<Vec<&str>> {
@@ -551,15 +608,17 @@ pub(crate) fn is_multiple_operations_formula(raw_formula: &str) -> bool {
 /// Parses an ODS `table:formula` if it is a `MULTIPLE.OPERATIONS(...)` data table formula.
 pub(crate) fn parse_multiple_operations(
     raw_formula: &str,
+    sheet_name: &str,
     cell_row: u32,
     cell_col: u32,
 ) -> Option<ParsedMultiOp> {
     let parts = split_multiple_operations_args(raw_formula)?;
+    let cell = |raw: &str| parse_ods_cell_arg_checked(raw, Some(sheet_name));
     match parts.as_slice() {
         [f_ref, in1, rep1] => {
-            let (fr, fc, _) = parse_ods_cell_arg(f_ref)?;
-            let (_, _, in1_a1) = parse_ods_cell_arg(in1)?;
-            let (rr, rc, _) = parse_ods_cell_arg(rep1)?;
+            let (fr, fc, _) = cell(f_ref)?;
+            let (_, _, in1_a1) = cell(in1)?;
+            let (rr, rc, _) = cell(rep1)?;
             // If replacement sits in same row (to the left) -> column input; if same col (above) -> row input.
             let is_col_input = rr == cell_row && rc < cell_col;
             let is_row_input = rc == cell_col && rr < cell_row;
@@ -582,11 +641,11 @@ pub(crate) fn parse_multiple_operations(
             }
         }
         [f_ref, in1, rep1, in2, rep2] => {
-            let (fr, fc, _) = parse_ods_cell_arg(f_ref)?;
-            let (_, _, in1_a1) = parse_ods_cell_arg(in1)?;
-            let (r1, c1, _) = parse_ods_cell_arg(rep1)?;
-            let (_, _, in2_a1) = parse_ods_cell_arg(in2)?;
-            let (r2, c2, _) = parse_ods_cell_arg(rep2)?;
+            let (fr, fc, _) = cell(f_ref)?;
+            let (_, _, in1_a1) = cell(in1)?;
+            let (r1, c1, _) = cell(rep1)?;
+            let (_, _, in2_a1) = cell(in2)?;
+            let (r2, c2, _) = cell(rep2)?;
             let (row_input, col_input) =
                 if r1 == cell_row && c1 < cell_col && c2 == cell_col && r2 < cell_row {
                     (in2_a1, in1_a1)
@@ -681,6 +740,47 @@ mod tests {
             last_col,
             row_input: row_input.map(str::to_string),
             col_input: col_input.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn an_explicit_missing_scenario_host_does_not_fall_back_to_the_previous_sheet() {
+        let meta = OdsScenarioMeta {
+            name: "잃은안".into(),
+            host_sheet: Some("없는시트".into()),
+            prev_sheet_idx: Some(0),
+            locked: false,
+            hidden: false,
+            user: String::new(),
+            comment: String::new(),
+        };
+        let mut stylings = vec![
+            ("Sheet1".to_string(), SheetStyling::default()),
+            ("Sheet2".to_string(), SheetStyling::default()),
+        ];
+        attach_ods_scenarios(vec![(meta, vec![(0, 0, "1".to_string())])], &mut stylings);
+        assert!(stylings[0].1.what_if.is_empty());
+        assert!(stylings[1].1.what_if.is_empty());
+    }
+
+    #[test]
+    fn cross_sheet_and_broken_cell_references_in_multiple_operations_are_refused() {
+        let good = "of:=MULTIPLE.OPERATIONS([.B$1];[.$A$1];[.$A2])";
+        assert!(parse_multiple_operations(good, "Sheet1", 1, 1).is_some());
+        let qualified = "of:=MULTIPLE.OPERATIONS([.B$1];[$Sheet1.$A$1];[.$A2])";
+        assert_eq!(
+            parse_multiple_operations(qualified, "Sheet1", 1, 1).map(|o| o.col_input),
+            Some(Some("A1".to_string()))
+        );
+        for bad in [
+            "of:=MULTIPLE.OPERATIONS([.B$1];[$Sheet2.$A$1];[.$A2])",
+            "of:=MULTIPLE.OPERATIONS([[.B$1]];[.$A$1];[.$A2])",
+            "of:=MULTIPLE.OPERATIONS([.B$1];[.$A$1];[.$A\u{1}2])",
+        ] {
+            assert!(
+                parse_multiple_operations(bad, "Sheet1", 1, 1).is_none(),
+                "{bad}"
+            );
         }
     }
 

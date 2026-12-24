@@ -25,6 +25,7 @@
     mergeFileSize: "파일 크기가 상한(10 MiB)을 초과했습니다",
     mergeFileExt: "XLSX 또는 ODS 파일만 병합할 수 있습니다",
     mergeDecode: "통합 문서를 읽지 못했습니다",
+    failed: "계산하지 못했습니다",
   };
 
   function createSheetScenarioUi(deps) {
@@ -38,6 +39,45 @@
     let draft = null;
     let mergeBook = null;
     let bound = false;
+    let openedSheet = null;
+    let openedModule = "";
+    let opening = false;
+    const moduleOf = () => document.getElementById("app")?.dataset?.module ?? "";
+    const DIALOGS = [
+      "sheet-scenario-dialog",
+      "sheet-scenario-edit-dialog",
+      "sheet-scenario-values-dialog",
+      "sheet-scenario-merge-dialog",
+      "sheet-scenario-summary-dialog",
+    ];
+    const dialogOpen = (id) => {
+      const dlg = $(id);
+      return Boolean(dlg && (dlg.open === true || dlg.hasAttribute?.("open")));
+    };
+    const stale = (sheet = openedSheet) =>
+      openedSheet === null || sheet !== getActiveSheetName() || (openedModule !== "" && moduleOf() !== "" && moduleOf() !== openedModule);
+    const openDialog = (id) => {
+      opening = true;
+      try {
+        return kit.openDialog(id);
+      } finally {
+        opening = false;
+      }
+    };
+    function dismissDialogs() {
+      for (const id of DIALOGS) if (dialogOpen(id)) kit.closeDialog(id);
+      selected = -1;
+      draft = null;
+      mergeBook = null;
+      openedSheet = null;
+      openedModule = "";
+    }
+    function enterContext() {
+      if (openedSheet === null) {
+        openedSheet = getActiveSheetName();
+        openedModule = moduleOf();
+      }
+    }
 
     // 시나리오는 시트의 배치 자료(`whatIf`)에 두어 저장·다시 열기와 시트 복사·이름 바꾸기를 따라간다.
     const scenariosOf = (sheet) => layoutApi.whatIfOf(sheet)?.scenarios ?? [];
@@ -82,13 +122,18 @@
       commitIfEditing();
       bound ||= bind();
       selected = -1;
+      draft = null;
+      mergeBook = null;
+      openedSheet = getActiveSheetName();
+      openedModule = moduleOf();
       paintList();
-      kit.openDialog("sheet-scenario-dialog");
+      openDialog("sheet-scenario-dialog");
       return true;
     }
 
     // ---- 추가·편집 ----
     function openEdit(scenario) {
+      enterContext();
       draft = { edit: scenario ?? null };
       kit.setVal("sheet-scenario-name", scenario?.name ?? "");
       const at = getRange();
@@ -97,10 +142,15 @@
       kit.setChecked("sheet-scenario-locked", scenario ? scenario.locked : true);
       kit.setChecked("sheet-scenario-hidden", scenario?.hidden ?? false);
       note("sheet-scenario-edit-status", "");
-      kit.openDialog("sheet-scenario-edit-dialog");
+      openDialog("sheet-scenario-edit-dialog");
     }
 
     function toValues() {
+      if (!draft || stale()) {
+        kit.closeDialog("sheet-scenario-edit-dialog");
+        draft = null;
+        return false;
+      }
       const sheet = getActiveSheetName();
       const name = kit.val("sheet-scenario-name").trim();
       if (!name) return note("sheet-scenario-edit-status", MESSAGES.name);
@@ -133,11 +183,16 @@
         row.appendChild(input);
         box.appendChild(row);
       });
-      kit.openDialog("sheet-scenario-values-dialog");
+      openDialog("sheet-scenario-values-dialog");
       return true;
     }
 
     function saveScenario() {
+      if (!draft || !Array.isArray(draft.refs) || !draft.fields || stale()) {
+        kit.closeDialog("sheet-scenario-values-dialog");
+        draft = null;
+        return false;
+      }
       const sheet = getActiveSheetName();
       const cells = draft.refs.map((ref, i) => ({ ref, value: kit.val("sheet-scenario-value-" + i) }));
       const scenario = { ...draft.fields, cells };
@@ -147,14 +202,19 @@
       else list.push(scenario);
       storeScenarios(sheet, list);
       kit.closeDialog("sheet-scenario-values-dialog");
+      draft = null;
       selected = at >= 0 ? at : list.length - 1;
       paintList();
-      kit.openDialog("sheet-scenario-dialog");
+      openDialog("sheet-scenario-dialog");
       return true;
     }
 
     // ---- 삭제·표시 ----
     function remove() {
+      if (stale()) {
+        dismissDialogs();
+        return false;
+      }
       const sheet = getActiveSheetName();
       const scenario = scenariosOf(sheet)[selected];
       if (!scenario) return say(MESSAGES.pick);
@@ -166,9 +226,15 @@
     }
 
     async function show() {
-      const scenario = scenariosOf(getActiveSheetName())[selected];
+      if (stale()) {
+        dismissDialogs();
+        return false;
+      }
+      const sheet = getActiveSheetName();
+      const scenario = scenariosOf(sheet)[selected];
       if (!scenario) return say(MESSAGES.pick);
       const done = await applyCellEdits(scenario.cells.map((c) => (c.value.startsWith("=") ? { ref: c.ref, value: "", formula: c.value } : { ref: c.ref, value: c.value, formula: "" })), "시나리오 표시");
+      if (sheet !== getActiveSheetName()) return false;
       say(done ? "시나리오 표시: " + scenario.name : MESSAGES.protectedCell);
       return done;
     }
@@ -211,10 +277,15 @@
     }
 
     function openMerge() {
+      if (stale()) {
+        dismissDialogs();
+        return false;
+      }
+      enterContext();
       mergeBook = null;
       populateMergeSheets();
       kit.closeDialog("sheet-scenario-dialog");
-      kit.openDialog("sheet-scenario-merge-dialog");
+      openDialog("sheet-scenario-merge-dialog");
       return true;
     }
 
@@ -244,10 +315,12 @@
         if (!reply || reply.status !== "OK" || reply.module !== "SHEET") {
           return note("sheet-scenario-merge-status", reply?.error || MESSAGES.mergeDecode);
         }
+        if (stale()) return false;
         const sheets = new Map();
         for (const sh of Array.isArray(reply.sheets) ? reply.sheets : []) {
-          const list = Array.isArray(sh?.whatIf?.scenarios) ? sh.whatIf.scenarios : [];
-          sheets.set(String(sh?.name || ""), list);
+          if (!sh || typeof sh !== "object" || typeof sh.name !== "string" || sh.name === "") continue;
+          const list = Array.isArray(sh.whatIf?.scenarios) ? sh.whatIf.scenarios : [];
+          sheets.set(sh.name, list);
         }
         mergeBook = { name: file.name, sheets };
         populateMergeSheets();
@@ -280,7 +353,39 @@
       return fit(" " + Date.now());
     }
 
+    function mergeableScenario(raw, srcSheet, target) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      const nameText = raw.name ?? "시나리오";
+      if (typeof nameText !== "string") return null;
+      if (raw.user !== undefined && raw.user !== null && typeof raw.user !== "string") return null;
+      if (raw.comment !== undefined && raw.comment !== null && typeof raw.comment !== "string") return null;
+      if (raw.locked !== undefined && raw.locked !== null && typeof raw.locked !== "boolean") return null;
+      if (raw.hidden !== undefined && raw.hidden !== null && typeof raw.hidden !== "boolean") return null;
+      const rawCells = raw.cells;
+      if (!Array.isArray(rawCells) || rawCells.length === 0 || rawCells.length > MAX_CHANGING_CELLS) return null;
+      const cells = [];
+      for (const c of rawCells) {
+        if (!c || typeof c !== "object" || Array.isArray(c) || typeof c.ref !== "string") return null;
+        if (c.value !== undefined && c.value !== null && typeof c.value !== "string") return null;
+        const at = names.parseAddress(c.ref);
+        if (!at || at.r1 !== at.r2 || at.c1 !== at.c2) return null;
+        cells.push({ ref: refsApi.refOf(at.r1, at.c1), value: clampText(c.value ?? "") });
+      }
+      return {
+        name: uniqueScenarioName(target, nameText.trim() || "시나리오", srcSheet),
+        user: clampText(raw.user ?? ""),
+        comment: clampText(raw.comment ?? ""),
+        locked: raw.locked === true,
+        hidden: raw.hidden === true,
+        cells,
+      };
+    }
+
     function confirmMerge() {
+      if (stale()) {
+        dismissDialogs();
+        return false;
+      }
       const srcSheet = kit.val("sheet-scenario-merge-sheet");
       if (!srcSheet) return note("sheet-scenario-merge-status", MESSAGES.mergeNoSheet);
       const source = mergeBook ? (mergeBook.sheets.get(srcSheet) ?? []) : scenariosOf(srcSheet);
@@ -292,36 +397,18 @@
       }
       let added = 0;
       for (const raw of source) {
-        const rawCells = Array.isArray(raw?.cells) ? raw.cells : [];
-        if (rawCells.length === 0 || rawCells.length > MAX_CHANGING_CELLS) continue;
-        const cells = [];
-        let ok = true;
-        for (const c of rawCells) {
-          const at = names.parseAddress(String(c?.ref || ""));
-          if (!at || at.r1 !== at.r2 || at.c1 !== at.c2) {
-            ok = false;
-            break;
-          }
-          cells.push({ ref: refsApi.refOf(at.r1, at.c1), value: clampText(c?.value ?? "") });
-        }
-        if (!ok) continue;
-        const name = uniqueScenarioName(target, String(raw?.name || "시나리오").trim() || "시나리오", srcSheet);
-        target.push({
-          name,
-          user: clampText(raw?.user ?? ""),
-          comment: clampText(raw?.comment ?? ""),
-          locked: Boolean(raw?.locked),
-          hidden: Boolean(raw?.hidden),
-          cells,
-        });
+        const scenario = mergeableScenario(raw, srcSheet, target);
+        if (!scenario) continue;
+        target.push(scenario);
         added += 1;
       }
       if (added === 0) return note("sheet-scenario-merge-status", MESSAGES.mergeEmpty);
       storeScenarios(targetSheet, target);
       kit.closeDialog("sheet-scenario-merge-dialog");
+      mergeBook = null;
       selected = target.length - 1;
       paintList();
-      kit.openDialog("sheet-scenario-dialog");
+      openDialog("sheet-scenario-dialog");
       say("시나리오 병합: " + added + "개");
       return true;
     }
@@ -338,17 +425,36 @@
     }
 
     function openSummary() {
+      if (stale()) {
+        dismissDialogs();
+        return false;
+      }
       if (scenariosOf(getActiveSheetName()).length === 0) return say(MESSAGES.pick);
+      enterContext();
       const at = getRange();
       kit.setChecked("sheet-scenario-type-summary", true);
       kit.setChecked("sheet-scenario-type-pivot", false);
       kit.setVal("sheet-scenario-results", refsApi.refOf(at.r1, at.c1));
       note("sheet-scenario-summary-status", "");
-      kit.openDialog("sheet-scenario-summary-dialog");
+      openDialog("sheet-scenario-summary-dialog");
       return true;
     }
 
+    function validSummaryAnswer(answer, resultsCount, scenariosCount) {
+      if (!answer || typeof answer !== "object" || Array.isArray(answer)) return false;
+      if (!Array.isArray(answer.current) || answer.current.length !== resultsCount) return false;
+      if (!Array.isArray(answer.scenarios) || answer.scenarios.length !== scenariosCount) return false;
+      if (!answer.current.every((v) => typeof v === "string")) return false;
+      return answer.scenarios.every(
+        (row) => Array.isArray(row) && row.length === resultsCount && row.every((v) => typeof v === "string")
+      );
+    }
+
     async function summarize() {
+      if (stale()) {
+        dismissDialogs();
+        return false;
+      }
       const sheet = getActiveSheetName();
       const scenarios = scenariosOf(sheet);
       const parsed = parseCells(kit.val("sheet-scenario-results"));
@@ -368,8 +474,15 @@
       } catch (err) {
         return note("sheet-scenario-summary-status", String(err.message || err));
       }
-      // 계산하는 동안 대화상자를 닫았거나 시트가 바뀌었으면 요약 시트를 만들지 않는다.
+      // 계산하는 동안 대화상자를 닫았거나 시트·모듈이 바뀌었으면 요약 시트를 만들지 않는다.
       if (answer === null) return note("sheet-scenario-summary-status", MESSAGES.dropped);
+      if (stale(sheet)) {
+        dismissDialogs();
+        return false;
+      }
+      if (!validSummaryAnswer(answer, parsed.refs.length, scenarios.length)) {
+        return note("sheet-scenario-summary-status", MESSAGES.failed);
+      }
       const map = snapshotDomSheetCells();
       const changing = [...new Set(scenarios.flatMap((s) => s.cells.map((c) => c.ref)))];
       const edits = isPivot
@@ -377,6 +490,8 @@
         : summaryEdits(scenarios, changing, parsed.refs, answer, map);
       kit.closeDialog("sheet-scenario-summary-dialog");
       kit.closeDialog("sheet-scenario-dialog");
+      openedSheet = null;
+      openedModule = "";
       const tabs = getTabs();
       const targetName = nextUniqueSheetName(tabs, isPivot ? PIVOT_SHEET : SUMMARY_SHEET);
       if (!(await tabs.insert())) return false;
@@ -476,6 +591,10 @@
       $("btn-sheet-scenario-edit-ok")?.addEventListener("click", toValues);
       $("btn-sheet-scenario-values-ok")?.addEventListener("click", saveScenario);
       $("btn-sheet-scenario-summary-ok")?.addEventListener("click", () => void summarize());
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+        if (opening) return;
+        if (DIALOGS.some(dialogOpen)) dismissDialogs();
+      });
       return true;
     }
 

@@ -27,6 +27,7 @@
     constraint: "제한 조건이 올바르지 않습니다",
     tooMany: "제한 조건은 " + MAX_CONSTRAINTS + "줄까지입니다",
     pick: "제한 조건을 고르세요",
+    engine: "계산하지 못했습니다",
     protectedCell: "보호된 칸은 바꿀 수 없습니다",
     optPrecision: "제한 조건 정밀도는 1e-12~1 사이 숫자여야 합니다",
     optConvergence: "수렴 값은 1e-12~1 사이 숫자여야 합니다",
@@ -49,6 +50,35 @@
     let job = null;
     let selected = -1;
     let bound = false;
+    let openedSheet = null;
+    let openedModule = "";
+    let opening = false;
+    const moduleOf = () => document.getElementById("app")?.dataset?.module ?? "";
+    const DIALOGS = ["sheet-solver-result-dialog", "sheet-solver-options-dialog", "sheet-solver-dialog"];
+    const dialogOpen = (id) => {
+      const dlg = $(id);
+      return Boolean(dlg && (dlg.open === true || dlg.hasAttribute?.("open")));
+    };
+    const stale = (sheet = openedSheet) =>
+      openedSheet === null || sheet !== getActiveSheetName() || (openedModule !== "" && moduleOf() !== "" && moduleOf() !== openedModule);
+    const openDialog = (id) => {
+      opening = true;
+      try {
+        return kit.openDialog(id);
+      } finally {
+        opening = false;
+      }
+    };
+    function dismissDialogs() {
+      for (const id of DIALOGS) if (dialogOpen(id)) kit.closeDialog(id);
+      if (job) void engine?.cancel?.(job);
+      job = null;
+      pending = null;
+      model = null;
+      selected = -1;
+      openedSheet = null;
+      openedModule = "";
+    }
 
     // ---- 설정 <-> 이름 ----
     // 우리가 읽고 쓰는 이름만 내 것이다(PD-476: solver_pre/cvg/itr/tol/scl 포함).
@@ -65,27 +95,34 @@
         const v = Number(byName.get(key));
         return Number.isFinite(v) && v >= min && v <= max ? v : fallback;
       };
-      const count = Math.min(code("solver_num"), MAX_CONSTRAINTS);
+      const intCode = (key) => {
+        const n = Number(byName.get(key) ?? 0);
+        return Number.isSafeInteger(n) && n >= 0 ? n : 0;
+      };
+      const rawCount = Number(byName.get("solver_num") ?? 0);
+      const count = Number.isSafeInteger(rawCount) && rawCount >= 0 && rawCount <= MAX_CONSTRAINTS ? rawCount : 0;
       const constraints = [];
       for (let i = 1; i <= count; i += 1) {
-        const rel = RELATIONS.find((r) => r[1] === code("solver_rel" + i));
+        const rel = RELATIONS.find((r) => r[1] === intCode("solver_rel" + i));
         if (rel && byName.has("solver_lhs" + i)) constraints.push({ lhs: byName.get("solver_lhs" + i), rel: rel[0], rhs: byName.get("solver_rhs" + i) ?? "" });
       }
+      const itr = Number(byName.get("solver_itr") ?? DEFAULT_OPTIONS.maxIterations);
+      const maxIterations = Number.isSafeInteger(itr) && itr >= 1 && itr <= MAX_ITERATIONS ? itr : DEFAULT_OPTIONS.maxIterations;
       return {
         ...fresh,
         objective: byName.get("solver_opt") ?? "",
-        goal: { 1: "max", 2: "min", 3: "value" }[code("solver_typ")] ?? "max",
+        goal: { 1: "max", 2: "min", 3: "value" }[intCode("solver_typ")] ?? "max",
         goalValue: byName.get("solver_val") ?? "",
         vars: byName.get("solver_adj") ?? "",
         constraints,
-        method: METHODS.find((m) => m[1] === code("solver_eng"))?.[0] ?? "grg",
-        nonNegative: code("solver_neg") !== 0,
+        method: METHODS.find((m) => m[1] === intCode("solver_eng"))?.[0] ?? "grg",
+        nonNegative: byName.has("solver_neg") ? intCode("solver_neg") !== 0 : true,
         options: {
           precision: optNum("solver_pre", DEFAULT_OPTIONS.precision, 1e-12, 1),
           convergence: optNum("solver_cvg", DEFAULT_OPTIONS.convergence, 1e-12, 1),
-          maxIterations: Math.round(optNum("solver_itr", DEFAULT_OPTIONS.maxIterations, 1, MAX_ITERATIONS)),
+          maxIterations,
           integerTolerance: optNum("solver_tol", DEFAULT_OPTIONS.integerTolerance, 0, 1),
-          autoScaling: byName.has("solver_scl") ? code("solver_scl") !== 0 : DEFAULT_OPTIONS.autoScaling,
+          autoScaling: byName.has("solver_scl") ? intCode("solver_scl") !== 0 : DEFAULT_OPTIONS.autoScaling,
         },
       };
     }
@@ -149,7 +186,11 @@
     function open() {
       commitIfEditing();
       bound ||= bind();
-      model = loadModel(getActiveSheetName());
+      openedSheet = getActiveSheetName();
+      openedModule = moduleOf();
+      pending = null;
+      job = null;
+      model = loadModel(openedSheet);
       const at = getRange();
       kit.fillOptions("sheet-solver-c-rel", RELATIONS.map((r) => [r[0], r[2]]));
       kit.fillOptions("sheet-solver-method", METHODS.map((m) => [m[0], m[2]]));
@@ -165,7 +206,7 @@
       paintList();
       note("sheet-solver-status", "");
       $("btn-sheet-solver-stop").hidden = true;
-      kit.openDialog("sheet-solver-dialog");
+      openDialog("sheet-solver-dialog");
       return true;
     }
 
@@ -179,6 +220,10 @@
     }
 
     function editConstraint(mode) {
+      if (!model || stale()) {
+        dismissDialogs();
+        return false;
+      }
       readFields();
       if (mode === "delete") {
         if (selected < 0) return note("sheet-solver-status", MESSAGES.pick);
@@ -199,7 +244,10 @@
 
     // ---- 옵션 ----
     function openOptions() {
-      if (!model) model = loadModel(getActiveSheetName());
+      if (!model || stale()) {
+        dismissDialogs();
+        return false;
+      }
       const opts = model.options ?? DEFAULT_OPTIONS;
       kit.setVal("sheet-solver-opt-precision", String(opts.precision));
       kit.setChecked("sheet-solver-opt-autoscale", Boolean(opts.autoScaling));
@@ -207,11 +255,15 @@
       kit.setVal("sheet-solver-opt-int-tol", String(Math.round(opts.integerTolerance * 10000) / 100));
       kit.setVal("sheet-solver-opt-convergence", String(opts.convergence));
       note("sheet-solver-options-status", "");
-      kit.openDialog("sheet-solver-options-dialog");
+      openDialog("sheet-solver-options-dialog");
       return true;
     }
 
     function applyOptions() {
+      if (!model || stale()) {
+        kit.closeDialog("sheet-solver-options-dialog");
+        return false;
+      }
       const precision = Number(kit.val("sheet-solver-opt-precision").trim());
       if (!Number.isFinite(precision) || precision < 1e-12 || precision > 1) return note("sheet-solver-options-status", MESSAGES.optPrecision);
       const convergence = Number(kit.val("sheet-solver-opt-convergence").trim());
@@ -234,6 +286,8 @@
 
     // ---- 해결 ----
     function request() {
+      if (!METHODS.some((m) => m[0] === model.method)) return { error: "engine" };
+      if (!Array.isArray(model.constraints) || model.constraints.length > MAX_CONSTRAINTS) return { error: "tooMany" };
       const target = names.parseAddress(model.objective);
       if (!target || target.r1 !== target.r2 || target.c1 !== target.c2) return { error: "objective" };
       if (model.goal === "value" && (model.goalValue === "" || !Number.isFinite(Number(model.goalValue.replaceAll(",", ""))))) return { error: "goal" };
@@ -256,14 +310,28 @@
       };
     }
 
+    function validSolveAnswer(answer) {
+      if (!answer || typeof answer !== "object" || Array.isArray(answer)) return false;
+      if (typeof answer.status !== "string" || !Object.prototype.hasOwnProperty.call(OUTCOMES, answer.status)) return false;
+      if (!Array.isArray(answer.cells) || !Array.isArray(answer.values)) return false;
+      if (answer.cells.length !== answer.values.length) return false;
+      if (!answer.cells.every((cell) => typeof cell === "string")) return false;
+      if (!answer.values.every((v) => v === null || typeof v === "number")) return false;
+      return true;
+    }
+
     async function solve() {
+      if (!model || stale()) {
+        dismissDialogs();
+        return false;
+      }
       readFields();
       const built = request();
       if (built.error) return note("sheet-solver-status", MESSAGES[built.error]);
       note("sheet-solver-status", "계산 중…");
       $("btn-sheet-solver-ok").disabled = true;
       $("btn-sheet-solver-stop").hidden = false;
-      // 요청 때의 시트에만 쓴다. 계산하는 동안 대화상자가 닫히거나 시트가 바뀌면 답을 버린다(`null`).
+      // 요청 때의 시트에만 쓴다. 계산하는 동안 대화상자가 닫히거나 시트·모듈이 바뀌면 답을 버린다(`null`).
       const sheet = getActiveSheetName();
       let answer;
       try {
@@ -274,10 +342,15 @@
         job = null;
       }
       if (answer === null) return finish(OUTCOMES.cancelled);
+      if (stale(sheet)) {
+        dismissDialogs();
+        return false;
+      }
+      if (!validSolveAnswer(answer)) return finish(MESSAGES.engine);
       finish("");
       saveModel(sheet, model);
       if (!["optimal", "converged", "limit"].includes(answer.status)) return note("sheet-solver-status", OUTCOMES[answer.status] ?? "");
-      pending = { sheet, cells: answer.cells, values: answer.values, report: answer.report ?? null };
+      pending = { sheet, module: openedModule, cells: answer.cells, values: answer.values, report: answer.report ?? null };
       $("sheet-solver-result-text").textContent = OUTCOMES[answer.status];
       kit.setChecked("sheet-solver-keep", true);
       kit.setChecked("sheet-solver-restore", false);
@@ -285,7 +358,7 @@
       kit.setChecked("sheet-solver-rep-sensitivity", false);
       kit.setChecked("sheet-solver-rep-limits", false);
       kit.closeDialog("sheet-solver-dialog");
-      kit.openDialog("sheet-solver-result-dialog");
+      openDialog("sheet-solver-result-dialog");
       return true;
     }
 
@@ -303,19 +376,21 @@
         const text = String(v ?? "");
         if (text !== "") edits.push({ ref: refsApi.refOf(r, c), value: text, formula: "" });
       };
+      const listOf = (value) => (Array.isArray(value) ? value.filter((v) => v && typeof v === "object") : []);
+      const cellName = (value) => (typeof value === "string" && value ? absolute(value) : "");
       if (kind === "answer") {
         put(1, 2, "목표 셀");
         put(2, 2, "셀"); put(2, 3, "초기 값"); put(2, 4, "최종 값");
-        put(3, 2, absolute(report.objectiveCell));
+        put(3, 2, cellName(report.objectiveCell));
         put(3, 3, fmtNum(report.initialObjective));
         put(3, 4, fmtNum(report.finalObjective));
         let row = 5;
         put(row, 2, "변수 셀");
         row += 1;
         put(row, 2, "셀"); put(row, 3, "초기 값"); put(row, 4, "최종 값"); put(row, 5, "정수");
-        for (const v of report.variables ?? []) {
+        for (const v of listOf(report.variables)) {
           row += 1;
-          put(row, 2, absolute(v.cell));
+          put(row, 2, cellName(v.cell));
           put(row, 3, fmtNum(v.initial));
           put(row, 4, fmtNum(v.final));
           put(row, 5, v.integer ? "정수" : "연속");
@@ -324,11 +399,12 @@
         put(row, 2, "제한 조건");
         row += 1;
         put(row, 2, "셀"); put(row, 3, "셀 값"); put(row, 4, "수식"); put(row, 5, "상태"); put(row, 6, "여유분");
-        for (const c of report.constraints ?? []) {
+        for (const c of listOf(report.constraints)) {
           row += 1;
-          put(row, 2, absolute(c.cell));
+          const name = cellName(c.cell);
+          put(row, 2, name);
           put(row, 3, fmtNum(c.value));
-          put(row, 4, absolute(c.cell) + " " + c.rel + " " + fmtNum(c.rhs));
+          put(row, 4, name ? name + " " + String(c.rel ?? "") + " " + fmtNum(c.rhs) : "");
           put(row, 5, c.binding ? "바인딩" : "바인딩되지 않음");
           put(row, 6, fmtNum(c.slack));
         }
@@ -336,9 +412,9 @@
         put(1, 2, "변수 셀");
         put(2, 2, "셀"); put(2, 3, "최종 값"); put(2, 4, "축소 비용"); put(2, 5, "목적 계수");
         let row = 2;
-        for (const v of report.variables ?? []) {
+        for (const v of listOf(report.variables)) {
           row += 1;
-          put(row, 2, absolute(v.cell));
+          put(row, 2, cellName(v.cell));
           put(row, 3, fmtNum(v.final));
           put(row, 4, fmtNum(v.reducedCost));
           put(row, 5, fmtNum(v.objCoef));
@@ -347,9 +423,9 @@
         put(row, 2, "제한 조건");
         row += 1;
         put(row, 2, "셀"); put(row, 3, "최종 값"); put(row, 4, "잠재 가격"); put(row, 5, "제한 조건 R.H. 변");
-        for (const c of report.constraints ?? []) {
+        for (const c of listOf(report.constraints)) {
           row += 1;
-          put(row, 2, absolute(c.cell));
+          put(row, 2, cellName(c.cell));
           put(row, 3, fmtNum(c.value));
           put(row, 4, fmtNum(c.shadowPrice));
           put(row, 5, fmtNum(c.rhs));
@@ -357,14 +433,14 @@
       } else if (kind === "limits") {
         put(1, 2, "목표");
         put(2, 2, "셀"); put(2, 3, "값");
-        put(3, 2, absolute(report.objectiveCell));
+        put(3, 2, cellName(report.objectiveCell));
         put(3, 3, fmtNum(report.finalObjective));
         put(5, 2, "변수");
         put(6, 2, "셀"); put(6, 3, "값"); put(6, 4, "하한"); put(6, 5, "목표 결과"); put(6, 6, "상한"); put(6, 7, "목표 결과");
         let row = 6;
-        for (const v of report.variables ?? []) {
+        for (const v of listOf(report.variables)) {
           row += 1;
-          put(row, 2, absolute(v.cell));
+          put(row, 2, cellName(v.cell));
           put(row, 3, fmtNum(v.final));
           put(row, 4, fmtNum(v.lowerLimit));
           put(row, 5, fmtNum(v.lowerObj));
@@ -412,12 +488,20 @@
         kit.checked("sheet-solver-rep-limits") ? "limits" : null,
       ].filter(Boolean);
       kit.closeDialog("sheet-solver-result-dialog");
-      if (!answer || answer.sheet !== getActiveSheetName()) return say("해 찾기: 원래 값을 유지했습니다");
+      if (
+        !answer ||
+        answer.sheet !== getActiveSheetName() ||
+        (answer.module !== "" && moduleOf() !== "" && answer.module !== moduleOf())
+      ) {
+        return say("해 찾기: 원래 값을 유지했습니다");
+      }
       let done = true;
       if (keep) {
-        const edits = answer.cells.flatMap((ref, i) => (
-          Number.isFinite(answer.values?.[i]) ? [{ ref, value: String(answer.values[i]), formula: "" }] : []
-        ));
+        const edits = answer.cells.flatMap((ref, i) => {
+          const at = typeof ref === "string" ? names.parseAddress(ref) : null;
+          if (!at || at.r1 !== at.r2 || at.c1 !== at.c2) return [];
+          return Number.isFinite(answer.values?.[i]) ? [{ ref: refsApi.refOf(at.r1, at.c1), value: String(answer.values[i]), formula: "" }] : [];
+        });
         done = edits.length > 0 ? await applyCellEdits(edits, "해 찾기") : true;
       }
       const made = done ? await writeReports(answer.report, picked) : 0;
@@ -443,6 +527,10 @@
       $("btn-sheet-solver-result-ok")?.addEventListener("click", () => void accept());
       $("sheet-solver-result-dialog")?.addEventListener("close", () => {
         pending = null;
+      });
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+        if (opening) return;
+        if (DIALOGS.some(dialogOpen)) dismissDialogs();
       });
       return true;
     }

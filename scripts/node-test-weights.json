@@ -516,6 +516,7 @@
   "test-webui-sheet-undo.mjs": 231,
   "test-webui-sheet-view-state.mjs": 99,
   "test-webui-sheet-view.mjs": 46,
+  "test-webui-sheet-whatif-contract.mjs": 20,
   "test-webui-sheet-whatif-pd464.mjs": 53,
   "test-webui-sheet-wording-pd406.mjs": 1,
   "test-webui-sheet-wording-pd440.mjs": 1,

@@ -124,3 +124,43 @@ fn hostile_requests_are_refused_and_a_lost_session_answers_expired() {
     .unwrap();
     assert_eq!(gone, r#"{"expired":true}"#);
 }
+
+#[test]
+fn hostile_counts_and_wrong_types_are_refused_before_work() {
+    let id = open(&cell("A1", "1"));
+    let results = (0..=256).map(|_| "\"A1\"").collect::<Vec<_>>().join(",");
+    let body = format!(
+        r#""op":"scenarioSummary","job":"s2","sheet":"S","results":[{results}],"scenarios":[]"#
+    );
+    assert!(what_if(&id, &body).is_err());
+    let changes = (0..=32)
+        .map(|i| format!(r#"{{"cell":"A{}","value":"1"}}"#, i + 1))
+        .collect::<Vec<_>>()
+        .join(",");
+    let body = format!(
+        r#""op":"scenarioSummary","job":"s3","sheet":"S","results":["A1"],"scenarios":[{{"name":"x","changes":[{changes}]}}]"#
+    );
+    assert!(what_if(&id, &body).is_err());
+    let body = r#""op":"scenarioSummary","job":"s4","sheet":"S","results":["A1"],"scenarios":[{"name":5,"changes":[]}]"#;
+    assert!(what_if(&id, body).is_err());
+    let body = r#""op":"solve","sheet":"S","job":"t3","objective":"A1","goal":"max","variables":["A1"],"method":"lp","nonNegative":"yes","constraints":[]"#;
+    assert!(what_if(&id, body).is_err());
+    let variables = (0..=200).map(|_| "\"A1\"").collect::<Vec<_>>().join(",");
+    let body = format!(
+        r#""op":"solve","sheet":"S","job":"t4","objective":"A1","goal":"max","variables":[{variables}],"method":"lp","constraints":[]"#
+    );
+    assert!(what_if(&id, &body).is_err());
+    let examples = (0..=100)
+        .map(|_| r#"{"inputs":["a"],"output":"a"}"#)
+        .collect::<Vec<_>>()
+        .join(",");
+    assert!(call(&format!(
+        r#"{{"sessionAction":"whatIf","op":"flashFill","examples":[{examples}],"rows":[]}}"#
+    ))
+    .is_err());
+    let rows = (0..=10_000).map(|_| "[]").collect::<Vec<_>>().join(",");
+    assert!(call(&format!(
+        r#"{{"sessionAction":"whatIf","op":"flashFill","examples":[{{"inputs":["a"],"output":"a"}}],"rows":[{rows}]}}"#
+    ))
+    .is_err());
+}

@@ -702,6 +702,104 @@
     return out;
   }
 
+  // `whatIf` JSON (`{ scenarios, dataTables }`, PD-464): damaged types, out-of-grid or non-integer
+  // positions, broken input cells, text over the limit and excess counts are dropped fail-closed.
+  const MAX_WHATIF_SCENARIOS = 256;
+  const MAX_WHATIF_CELLS = 32;
+  const MAX_WHATIF_TABLES = 256;
+  const MAX_WHATIF_TABLE_CELLS = 20000;
+  const MAX_WHATIF_TEXT_CHARS = 1024;
+  const WHATIF_MAX_ROWS = 1048576;
+  const WHATIF_MAX_COLS = 16384;
+
+  function whatIfCell(text) {
+    if (typeof text !== "string") return null;
+    const clean = text.trim().replaceAll("$", "");
+    if (!clean || clean.includes("!")) return null;
+    const match = /^([A-Za-z]{1,3})([1-9]\d{0,6})$/.exec(clean);
+    if (!match) return null;
+    let col = 0;
+    for (const ch of match[1].toUpperCase()) col = col * 26 + ch.charCodeAt(0) - 64;
+    const row = Number(match[2]);
+    if (col < 1 || col > WHATIF_MAX_COLS || row < 1 || row > WHATIF_MAX_ROWS) return null;
+    return { row, col, ref: match[1].toUpperCase() + row };
+  }
+
+  function whatIfText(value, { empty = "" } = {}) {
+    if (value === undefined || value === null) return empty;
+    if (typeof value !== "string" || value.includes("\0") || [...value].length > MAX_WHATIF_TEXT_CHARS) return null;
+    return value;
+  }
+
+  function whatIfFromJson(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    let rawScenarios = [];
+    if (raw.scenarios !== undefined && raw.scenarios !== null) {
+      if (!Array.isArray(raw.scenarios)) return null;
+      rawScenarios = raw.scenarios;
+    }
+    let rawTables = [];
+    if (raw.dataTables !== undefined && raw.dataTables !== null) {
+      if (!Array.isArray(raw.dataTables)) return null;
+      rawTables = raw.dataTables;
+    }
+    const scenarios = [];
+    for (const item of rawScenarios) {
+      if (scenarios.length >= MAX_WHATIF_SCENARIOS) break;
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const name = whatIfText(item.name);
+      if (!name) continue;
+      const user = whatIfText(item.user);
+      const comment = whatIfText(item.comment);
+      if (user === null || comment === null) continue;
+      const flagOf = (value) => (value === undefined || value === null ? false : typeof value === "boolean" ? value : null);
+      const locked = flagOf(item.locked);
+      const hidden = flagOf(item.hidden);
+      if (locked === null || hidden === null) continue;
+      const rawCells = item.cells === undefined || item.cells === null ? [] : item.cells;
+      if (!Array.isArray(rawCells) || rawCells.length > MAX_WHATIF_CELLS) continue;
+      const cells = [];
+      let ok = true;
+      for (const rawCell of rawCells) {
+        if (!rawCell || typeof rawCell !== "object" || Array.isArray(rawCell)) {
+          ok = false;
+          break;
+        }
+        const at = whatIfCell(rawCell.ref);
+        const value = whatIfText(rawCell.value);
+        if (!at || value === null) {
+          ok = false;
+          break;
+        }
+        cells.push({ ref: at.ref, value });
+      }
+      if (!ok) continue;
+      scenarios.push({ name, locked, hidden, user, comment, cells });
+    }
+    const dataTables = [];
+    let sheetCells = 0;
+    for (const item of rawTables) {
+      if (dataTables.length >= MAX_WHATIF_TABLES) break;
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const { top, left, bottom, right } = item;
+      if (![top, left, bottom, right].every((v) => Number.isInteger(v) && v >= 0)) continue;
+      if (bottom <= top || right <= left || bottom >= WHATIF_MAX_ROWS || right >= WHATIF_MAX_COLS) continue;
+      const cells = (bottom - top) * (right - left);
+      if (!Number.isSafeInteger(cells) || cells <= 0 || cells > MAX_WHATIF_TABLE_CELLS || sheetCells + cells > MAX_WHATIF_TABLE_CELLS) continue;
+      const rowText = item.rowInput === undefined || item.rowInput === null ? "" : item.rowInput;
+      const colText = item.colInput === undefined || item.colInput === null ? "" : item.colInput;
+      if (typeof rowText !== "string" || typeof colText !== "string") continue;
+      const rowCell = rowText.trim() === "" ? { ref: "" } : whatIfCell(rowText);
+      const colCell = colText.trim() === "" ? { ref: "" } : whatIfCell(colText);
+      if (!rowCell || !colCell || (!rowCell.ref && !colCell.ref)) continue;
+      const inside = (cell) => cell.ref && cell.row > top + 1 && cell.row <= bottom + 1 && cell.col > left + 1 && cell.col <= right + 1;
+      if (inside(rowCell) || inside(colCell)) continue;
+      sheetCells += cells;
+      dataTables.push({ top, left, bottom, right, rowInput: rowCell.ref, colInput: colCell.ref });
+    }
+    return scenarios.length > 0 || dataTables.length > 0 ? { scenarios, dataTables } : null;
+  }
+
   function refOf(r, c) {
     return host.__CONSORSOFFICE_SHEET_GRID_UTILS__.refOf(r, c);
   }
@@ -772,7 +870,7 @@
     layout.objectArrange = objectArrangeFromJson(json?.objectArrange);
     layout.notes = notesFromJson(json?.notes);
     layout.sparklines = Array.isArray(json?.sparklines?.groups) && json.sparklines.groups.length > 0 ? structuredClone(json.sparklines) : null; // PD-406
-    layout.whatIf = json?.whatIf?.scenarios?.length || json?.whatIf?.dataTables?.length ? structuredClone(json.whatIf) : null; // PD-464
+    layout.whatIf = whatIfFromJson(json?.whatIf); // PD-464
     layout.background = backgroundFromJson(json?.background); // PD-470
     layout.ignoredErrors = ignoredErrorsFromJson(json?.ignoredErrors); // PD-489
     return layout;
@@ -1224,7 +1322,7 @@
 
   // The scenarios and data tables of a sheet (`{ scenarios: [...], dataTables: [...] }`), null for none (PD-464).
   const whatIfOf = (name) => bySheet[name]?.whatIf || null;
-  const setWhatIf = (name, value) => setView(name, "whatIf", value?.scenarios?.length || value?.dataTables?.length ? value : null);
+  const setWhatIf = (name, value) => setView(name, "whatIf", whatIfFromJson(value));
   // The worksheet page background picture (`{ mime, imageId, widthPx, heightPx }`), null for none (PD-470).
   const backgroundOf = (name) => bySheet[name]?.background || null;
   const setBackground = (name, value) => setView(name, "background", value ? backgroundFromJson(value) : null);

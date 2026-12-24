@@ -343,6 +343,26 @@ pub fn fill(
             "빠른 채우기는 {MAX_ROWS}줄까지 채웁니다."
         )));
     }
+    if let Some(first) = examples.first() {
+        let columns = first.inputs.len();
+        if columns == 0
+            || columns > MAX_INPUT_COLUMNS
+            || examples.iter().any(|e| e.inputs.len() != columns)
+            || rows.iter().any(|r| r.len() != columns)
+        {
+            return Err(WhatIfError::Invalid(
+                "빠른 채우기: 입력 열은 1~8개이고 모든 예시와 채울 줄이 같아야 합니다.".to_string(),
+            ));
+        }
+        if rows
+            .iter()
+            .any(|r| r.iter().any(|s| s.chars().count() > MAX_CELL_CHARS))
+        {
+            return Err(WhatIfError::Limit(format!(
+                "빠른 채우기: 셀 글자는 {MAX_CELL_CHARS}자까지입니다."
+            )));
+        }
+    }
     let Some(program) = learn(examples)? else {
         return Ok(vec![None; rows.len()]);
     };

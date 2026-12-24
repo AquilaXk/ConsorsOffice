@@ -24,19 +24,27 @@
   function createWhatIfEngine(deps) {
     const { document, sheetDataStore, getActiveSheetName, snapshotDomSheetCells, sheetStoreHelpers } = deps;
     let jobs = 0;
+    let stampFailures = 0;
 
-    // 시트 이름과 그 시트의 칸(값·수식)에서 센 변경 번호. 칸이 하나라도 바뀌거나 다른 시트로 가면 달라진다.
+    // 시트 이름·모듈과 그 시트의 칸(값·수식)에서 센 변경 번호. 칸이 하나라도 바뀌거나 다른 시트·모듈로 가면 달라진다.
+    // 스냅숏을 읽지 못하면 매번 다른 표지를 돌려주어 답을 쓰지 않는다(fail-closed).
     function stamp() {
-      const cells = snapshotDomSheetCells();
-      let hash = FNV_OFFSET;
-      let count = 0;
-      for (const ref of Object.keys(cells)) {
-        const entry = cells[ref];
-        if (!entry || (!entry.value && !entry.formula)) continue;
-        hash = fold(fold(fold(hash, ref), String(entry.value ?? "")), String(entry.formula ?? ""));
-        count += 1;
+      try {
+        const cells = snapshotDomSheetCells();
+        let hash = FNV_OFFSET;
+        let count = 0;
+        for (const ref of Object.keys(cells)) {
+          const entry = cells[ref];
+          if (!entry || (!entry.value && !entry.formula)) continue;
+          hash = fold(fold(fold(hash, ref), String(entry.value ?? "")), String(entry.formula ?? ""));
+          count += 1;
+        }
+        const module = document?.getElementById?.("app")?.dataset?.module ?? "";
+        return module + "|" + getActiveSheetName() + "|" + count + "|" + hash;
+      } catch {
+        stampFailures += 1;
+        return "stamp-error|" + stampFailures;
       }
-      return getActiveSheetName() + "|" + count + "|" + hash;
     }
 
     const direct = (request) => sheetStoreHelpers.callSheetAction({ sessionAction: "whatIf", ...request });
@@ -46,11 +54,17 @@
     // `request`는 `op`와 그 인수. 답을 돌려준다. 대화상자가 닫혔거나(엔진이 취소로 답함) 시트가 바뀌었으면 `null`.
     // 실패하면 화면에 보일 문구로 `Error`를 던진다. `dialogId`의 대화상자가 닫히면 취소를 보낸다.
     async function run(request, { dialogId = null } = {}) {
-      const sheet = getActiveSheetName();
-      const before = stamp();
+      let sheet;
+      let before;
+      try {
+        sheet = getActiveSheetName();
+        before = stamp();
+      } catch {
+        throw new Error(FAILURES.error);
+      }
       const job = request.job ?? newJob();
       const dialog = dialogId ? document.getElementById(dialogId) : null;
-      // 닫힌 대화상자의 답은 엔진이 취소로 답했든 끝까지 계산해 답했든 버린다.
+      // 닫힌 대화상자의 답은 엔진이 취소로 답했든 끝까지 계산해 답했든, 오류로 끝났든 버린다.
       let closed = false;
       const onClose = () => {
         closed = true;
@@ -59,10 +73,19 @@
       dialog?.addEventListener("close", onClose);
       try {
         const map = { ...sheetDataStore, [sheet]: snapshotDomSheetCells() };
-        const result = await sheetStoreHelpers.runWhatIf(map, { ...request, job, sheet });
+        let result;
+        try {
+          result = await sheetStoreHelpers.runWhatIf(map, { ...request, job, sheet });
+        } catch (err) {
+          if (closed) return null;
+          throw err;
+        }
+        if (closed) return null;
+        if (!result || typeof result !== "object") throw new Error(FAILURES.error);
         if (!result.ok) throw new Error(result.message || FAILURES[result.reason] || FAILURES.error);
         const answer = result.answer;
-        if (closed || answer?.cancelled === true || answer?.status === "cancelled") return null;
+        if (!answer || typeof answer !== "object") throw new Error(FAILURES.error);
+        if (answer.cancelled === true || answer.status === "cancelled") return null;
         return stamp() === before ? answer : null;
       } finally {
         dialog?.removeEventListener?.("close", onClose);

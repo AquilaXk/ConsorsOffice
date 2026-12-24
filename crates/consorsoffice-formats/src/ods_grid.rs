@@ -544,7 +544,7 @@ impl GridTextSink {
                             self.cur_multi_op_overflow = true;
                         } else if let Some(parsed) =
                             crate::sheet_styling::ods_whatif::parse_multiple_operations(
-                                raw_mo, r, c,
+                                raw_mo, &self.name, r, c,
                             )
                         {
                             self.cur_multi_ops.push((r, c, parsed));

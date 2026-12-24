@@ -81,8 +81,29 @@
 
     let bound = false;
     let running = false;
+    let openedSheet = null;
+    let openedModule = "";
+    let opening = false;
+    const moduleOf = () => document.getElementById("app")?.dataset?.module ?? "";
+    const dialogOpen = (id) => {
+      const dlg = $(id);
+      return Boolean(dlg && (dlg.open === true || dlg.hasAttribute?.("open")));
+    };
+    const stale = (sheet = openedSheet) =>
+      openedSheet === null || sheet !== getActiveSheetName() || (openedModule !== "" && moduleOf() !== "" && moduleOf() !== openedModule);
+    const openDialog = (id) => {
+      opening = true;
+      try {
+        return kit.openDialog(id);
+      } finally {
+        opening = false;
+      }
+    };
 
     const toolMeta = (id) => TOOLS.find((t) => t.id === id) || TOOLS[0];
+    const findTool = (id) => (typeof id === "string" ? TOOLS.find((t) => t.id === id) : null);
+    const optString = (value, fallback = "") => (value === undefined || value === null ? fallback : typeof value === "string" ? value : null);
+    const optBool = (value, fallback = false) => (value === undefined || value === null ? fallback : typeof value === "boolean" ? value : null);
 
     function nextSheetName(base) {
       const names = Object.keys(sheetDataStore);
@@ -154,6 +175,7 @@
             else if (typeof raw.n === "number" && Number.isFinite(raw.n)) entry = { value: String(raw.n) };
             else continue;
           } else {
+            if (typeof raw === "number" && !Number.isFinite(raw)) continue;
             entry = { value: String(raw) };
             if (r === 0) entry.style = { bold: true };
           }
@@ -209,19 +231,36 @@
       }
       if (typeof raw !== "string") return null;
       const text = raw.trim();
-      if (!text) return null;
+      if (!text || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null;
       const v = Number(text);
       if (!Number.isFinite(v)) return null;
-      if (integer && !Number.isInteger(v)) return null;
+      if (integer && !Number.isSafeInteger(v)) return null;
       return v;
     }
 
     async function runAnalysis(spec) {
       if (!engine) return { ok: false, error: "분석 엔진을 사용할 수 없습니다." };
-      const meta = toolMeta(spec.tool);
-      const inputRange = String(spec.inputRange || "").trim();
-      const inputRange2 = String(spec.inputRange2 || "").trim();
-      const randDist = String(spec.randDist || "uniform").trim();
+      if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
+        return { ok: false, error: "분석을 실행하지 못했습니다." };
+      }
+      const meta = findTool(spec.tool);
+      if (!meta) return { ok: false, error: "분석을 실행하지 못했습니다." };
+      const inputRangeRaw = optString(spec.inputRange, "");
+      const inputRange2Raw = optString(spec.inputRange2, "");
+      const randDistRaw = optString(spec.randDist, "uniform");
+      const groupedBy = optString(spec.groupedBy, "columns");
+      const labels = optBool(spec.labels, false);
+      const chartOutput = optBool(spec.chartOutput, false);
+      if (inputRangeRaw === null || inputRange2Raw === null || randDistRaw === null || groupedBy === null || labels === null || chartOutput === null) {
+        return { ok: false, error: "분석을 실행하지 못했습니다." };
+      }
+      if (groupedBy !== "columns" && groupedBy !== "rows") return { ok: false, error: "분석을 실행하지 못했습니다." };
+      const inputRange = inputRangeRaw.trim();
+      const inputRange2 = inputRange2Raw.trim();
+      const randDist = randDistRaw.trim();
+      if (meta.hasRand && !RAND_DIST_OPTIONS.some(([id]) => id === randDist)) {
+        return { ok: false, error: "지원하지 않는 난수 분포입니다: '" + randDist + "'" };
+      }
       const needsInput1 = !meta.hasRand || randDist === "discrete";
       if (needsInput1 && !inputRange) return { ok: false, error: "입력 범위가 비어 있습니다." };
       if (meta.needs2 && meta.id !== "histogram" && !inputRange2) {
@@ -231,29 +270,35 @@
         op: "dataAnalysis",
         tool: meta.id,
         inputRange,
-        byRows: spec.groupedBy === "rows",
-        labels: Boolean(spec.labels),
-        chartOutput: Boolean(spec.chartOutput && meta.hasChart),
+        byRows: groupedBy === "rows",
+        labels,
+        chartOutput: chartOutput && meta.hasChart,
       };
       if (meta.needs2 && inputRange2) req.inputRange2 = inputRange2;
       if (meta.hasAlpha) {
         const alpha = parseFiniteParam(spec.alpha);
-        if (alpha === null) return { ok: false, error: "유의 수준(알파)에 올바른 숫자를 입력하세요." };
+        if (alpha === null || alpha <= 0 || alpha >= 1) return { ok: false, error: "유의 수준(알파)에 올바른 숫자를 입력하세요." };
         req.alpha = alpha;
       }
       if (meta.hasConf) {
         const confidence = parseFiniteParam(spec.confidence);
-        if (confidence === null) return { ok: false, error: "신뢰 수준에 올바른 숫자를 입력하세요." };
+        if (confidence === null || confidence <= 0 || confidence >= 100) return { ok: false, error: "신뢰 수준에 올바른 숫자를 입력하세요." };
         req.confidencePct = confidence;
       }
-      if (meta.hasInterval || (meta.hasSampling && (spec.sampleMethod || "periodic") === "periodic")) {
+      if (meta.hasSampling) {
+        const methodRaw = optString(spec.sampleMethod, "periodic");
+        if (methodRaw === null) return { ok: false, error: "분석을 실행하지 못했습니다." };
+        req.sampleMethod = methodRaw.trim() === "random" ? "random" : methodRaw.trim() === "periodic" ? "periodic" : "";
+        if (!req.sampleMethod) return { ok: false, error: "분석을 실행하지 못했습니다." };
+      }
+      if (meta.hasInterval || (meta.hasSampling && (req.sampleMethod || "periodic") === "periodic")) {
         const interval = parseFiniteParam(spec.interval, { integer: true });
-        if (interval === null) return { ok: false, error: "간격에 올바른 정수를 입력하세요." };
+        if (interval === null || interval < 1 || interval > 50000) return { ok: false, error: "간격에 올바른 정수를 입력하세요." };
         req.interval = interval;
       }
       if (meta.hasDamp) {
         const damping = parseFiniteParam(spec.damping);
-        if (damping === null) return { ok: false, error: "감쇠 계수에 올바른 숫자를 입력하세요." };
+        if (damping === null || damping < 0 || damping > 1) return { ok: false, error: "감쇠 계수에 올바른 숫자를 입력하세요." };
         req.damping = damping;
       }
       if (meta.hasMeanDiff) {
@@ -263,10 +308,14 @@
       }
       if (meta.hasRowsPerSample) {
         const rps = parseFiniteParam(spec.rowsPerSample, { integer: true });
-        if (rps === null || rps < 2) return { ok: false, error: "행당 표본 수는 2 이상의 정수여야 합니다." };
+        if (rps === null || rps < 2 || rps > 10000) return { ok: false, error: "행당 표본 수는 2 이상의 정수여야 합니다." };
         req.rowsPerSample = rps;
       }
-      if (meta.hasInverse) req.inverse = Boolean(spec.inverse);
+      if (meta.hasInverse) {
+        const inverse = optBool(spec.inverse, false);
+        if (inverse === null) return { ok: false, error: "분석을 실행하지 못했습니다." };
+        req.inverse = inverse;
+      }
       if (meta.hasZVar) {
         const v1 = parseFiniteParam(spec.variance1);
         const v2 = parseFiniteParam(spec.variance2);
@@ -277,18 +326,18 @@
         req.variance2 = v2;
       }
       if (meta.hasSampling) {
-        req.sampleMethod = spec.sampleMethod === "random" ? "random" : "periodic";
+        if (!req.sampleMethod) req.sampleMethod = "periodic";
         if (req.sampleMethod === "random") {
           const sc = parseFiniteParam(spec.sampleCount, { integer: true });
-          if (sc === null || sc < 1) return { ok: false, error: "표본 수는 1 이상의 정수여야 합니다." };
+          if (sc === null || sc < 1 || sc > 10000) return { ok: false, error: "표본 수는 1 이상의 정수여야 합니다." };
           req.sampleCount = sc;
         }
       }
       if (meta.hasRand) {
         const rv = parseFiniteParam(spec.randVars, { integer: true });
         const rc = parseFiniteParam(spec.randCount, { integer: true });
-        if (rv === null || rv < 1) return { ok: false, error: "변수 개수는 1 이상의 정수여야 합니다." };
-        if (rc === null || rc < 1) return { ok: false, error: "난수 개수는 1 이상의 정수여야 합니다." };
+        if (rv === null || rv < 1 || rv > 64) return { ok: false, error: "변수 개수는 1 이상의 정수여야 합니다." };
+        if (rc === null || rc < 1 || rc > 10000) return { ok: false, error: "난수 개수는 1 이상의 정수여야 합니다." };
         req.randVars = rv;
         req.randCount = rc;
         req.randDist = randDist;
@@ -308,19 +357,30 @@
           }
         }
       }
-      if ((meta.hasRand || (meta.hasSampling && req.sampleMethod === "random")) && String(spec.randSeed ?? "").trim() !== "") {
-        const seed = parseFiniteParam(spec.randSeed, { integer: true });
-        if (seed === null || seed < 0) return { ok: false, error: "난수 시드는 0 이상의 정수여야 합니다." };
+      const seedRaw = spec.randSeed;
+      if (seedRaw !== undefined && seedRaw !== null && typeof seedRaw !== "string" && typeof seedRaw !== "number") {
+        return { ok: false, error: "분석을 실행하지 못했습니다." };
+      }
+      if ((meta.hasRand || (meta.hasSampling && req.sampleMethod === "random")) && String(seedRaw ?? "").trim() !== "") {
+        const seed = parseFiniteParam(seedRaw, { integer: true });
+        if (seed === null || seed < 0 || !Number.isSafeInteger(seed)) return { ok: false, error: "난수 시드는 0 이상의 정수여야 합니다." };
         req.randSeed = seed;
       }
 
-      let targetMode = spec.outputMode === "range" ? "range" : "newSheet";
+      const outputModeRaw = optString(spec.outputMode, "newSheet");
+      if (outputModeRaw === null || (outputModeRaw !== "newSheet" && outputModeRaw !== "range")) {
+        return { ok: false, error: "분석을 실행하지 못했습니다." };
+      }
+      let targetMode = outputModeRaw === "range" ? "range" : "newSheet";
       let startRow = 1;
       let startCol = 1;
       const activeSheet = getActiveSheetName();
+      const startModule = moduleOf();
       let targetRangeSheet = activeSheet;
       if (targetMode === "range") {
-        const rawOut = String(spec.outputRange || "").trim();
+        const outRaw = optString(spec.outputRange, "");
+        if (outRaw === null) return { ok: false, error: "출력 범위가 올바르지 않습니다." };
+        const rawOut = outRaw.trim();
         const box = chartData()?.parseSheetRangeRef?.(rawOut, activeSheet);
         if (box) {
           if (!Object.prototype.hasOwnProperty.call(sheetDataStore, box.sheet)) {
@@ -337,10 +397,21 @@
         }
       }
 
-      const answer = await engine.run(req, { dialogId: DIALOG });
+      let answer;
+      try {
+        answer = await engine.run(req, { dialogId: DIALOG });
+      } catch (err) {
+        return { ok: false, error: String(err?.message || err || "분석을 실행하지 못했습니다.") };
+      }
       if (!answer) return { ok: false, cancelled: true };
-      if (!Array.isArray(answer.rows) || answer.rows.length === 0) {
+      if (!Array.isArray(answer.rows) || answer.rows.length === 0 || answer.rows.length > 10000) {
         return { ok: false, error: "분석 결과를 생성하지 못했습니다." };
+      }
+      if (answer.title !== undefined && answer.title !== null && typeof answer.title !== "string") {
+        return { ok: false, error: "분석 결과를 생성하지 못했습니다." };
+      }
+      if (activeSheet !== getActiveSheetName() || (startModule !== "" && moduleOf() !== "" && moduleOf() !== startModule)) {
+        return { ok: false, cancelled: true };
       }
 
       const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
@@ -364,6 +435,10 @@
           }
           if (Object.keys(sheetDataStore).length >= maxSheets) {
             newSheetError = `시트는 ${maxSheets}개까지 만들 수 있습니다.`;
+            return;
+          }
+          if (activeSheet !== getActiveSheetName() || (startModule !== "" && moduleOf() !== "" && moduleOf() !== startModule)) {
+            newSheetError = "";
             return;
           }
           targetSheet = nextSheetName(answer.title || meta.label || "분석 결과");
@@ -394,6 +469,10 @@
         snapshotDomSheetCells?.();
         if (!Object.prototype.hasOwnProperty.call(sheetDataStore, targetRangeSheet)) {
           blockedError = `출력 시트 '${targetRangeSheet}'을(를) 찾을 수 없습니다.`;
+          return;
+        }
+        if (activeSheet !== getActiveSheetName() || (startModule !== "" && moduleOf() !== "" && moduleOf() !== startModule)) {
+          blockedError = "계산하는 동안 시트가 바뀌어 결과를 쓰지 않았습니다.";
           return;
         }
         if (guard?.isOn(targetRangeSheet)) {
@@ -485,13 +564,19 @@
       kit.setVal("sheet-analysis-output-range", refs.refOf(1, Math.min(grid.MAX_COLS, c2 + 2)));
       kit.note("sheet-analysis-status", "");
       syncFields();
-      if (!kit.openDialog(DIALOG)) return false;
+      openedSheet = getActiveSheetName();
+      openedModule = moduleOf();
+      if (!openDialog(DIALOG)) return false;
       $("btn-sheet-analysis-ok")?.focus?.();
       return true;
     }
 
     async function handleOk() {
       if (running) return;
+      if (stale()) {
+        kit.closeDialog(DIALOG);
+        return;
+      }
       running = true;
       const okBtn = $("btn-sheet-analysis-ok");
       if (okBtn) okBtn.disabled = true;
@@ -530,7 +615,13 @@
           kit.note("sheet-analysis-status", res.error || "분석을 실행하지 못했습니다.");
           return;
         }
+        if (stale()) {
+          kit.closeDialog(DIALOG);
+          return;
+        }
         kit.closeDialog(DIALOG);
+        openedSheet = null;
+        openedModule = "";
         focusAnchor?.();
       } catch (err) {
         kit.note("sheet-analysis-status", err?.message || "분석을 실행하지 못했습니다.");
@@ -543,6 +634,14 @@
     function ensureBound() {
       if (bound) return;
       bound = true;
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+        if (opening) return;
+        if (dialogOpen(DIALOG)) {
+          kit.closeDialog(DIALOG);
+          openedSheet = null;
+          openedModule = "";
+        }
+      });
       const bindDialog = () => {
         $("sheet-analysis-tool")?.addEventListener("change", syncFields);
         $("sheet-analysis-output-mode")?.addEventListener("change", syncFields);

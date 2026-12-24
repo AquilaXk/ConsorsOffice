@@ -17,6 +17,7 @@
     same: "수식 셀과 값을 바꿀 셀이 같습니다",
     text: "값을 바꿀 셀의 값이 숫자가 아닙니다",
     engine: "계산하지 못했습니다",
+    changed: "계산하는 동안 시트가 바뀌어 결과를 쓰지 않았습니다",
     protectedCell: "보호된 칸은 바꿀 수 없습니다",
   };
 
@@ -36,13 +37,34 @@
    * Evaluates at most `maxIterations + 1` points (`<= 2 * maxIterations + 1`).
    * Aborts fail-closed (`found: false, value: null`) on any non-finite or `null` sample.
    */
-  async function seek({ evaluate, start, goal, tolerance = TOLERANCE, maxIterations = MAX_ITERATIONS, maxStep = Infinity }) {
+  async function seek(opts) {
+    const started = (x, iterations = 0) => ({ found: false, x: Number.isFinite(x) ? x : null, value: null, iterations });
+    if (!opts || typeof opts !== "object" || Array.isArray(opts)) return started(null);
+    const { evaluate, start, goal, tolerance = TOLERANCE, maxIterations = MAX_ITERATIONS, maxStep = Infinity } = opts;
     const validMaxStep = maxStep === Infinity || (Number.isFinite(maxStep) && maxStep > 0);
-    if (!Number.isFinite(start) || !Number.isFinite(goal) || !Number.isFinite(tolerance) || tolerance < 0 || !Number.isInteger(maxIterations) || maxIterations < 0 || !validMaxStep) {
-      return { found: false, x: start, value: null, iterations: 0 };
+    if (
+      typeof evaluate !== "function" ||
+      !Number.isFinite(start) ||
+      !Number.isFinite(goal) ||
+      !Number.isFinite(tolerance) ||
+      tolerance < 0 ||
+      !Number.isInteger(maxIterations) ||
+      maxIterations < 0 ||
+      !validMaxStep
+    ) {
+      return started(start, 0);
     }
-    const f0 = await evaluate(start);
-    if (f0 === null || !Number.isFinite(f0)) return { found: false, x: start, value: null, iterations: 0 };
+    // 평가 함수가 예외를 던지거나 숫자가 아닌 값을 내면 계산을 멈추고 해 없음으로 닫는다(fail-closed).
+    const sample = async (x) => {
+      try {
+        const value = await evaluate(x);
+        return typeof value === "number" && Number.isFinite(value) ? value : null;
+      } catch {
+        return null;
+      }
+    };
+    const f0 = await sample(start);
+    if (f0 === null) return started(start, 0);
     const y0 = f0 - goal;
     if (Math.abs(y0) <= tolerance) return { found: true, x: start, value: f0, iterations: 0 };
     if (maxIterations === 0) return { found: false, x: start, value: f0, iterations: 0 };
@@ -58,8 +80,8 @@
 
     let xCurr = clampStep(xPrev, xPrev + initDelta, maxStep);
     if (xCurr === xPrev) xCurr = clampStep(xPrev, xPrev - initDelta, maxStep);
-    let fCurr = await evaluate(xCurr);
-    if (fCurr === null || !Number.isFinite(fCurr)) return { found: false, x: bestX, value: null, iterations: 1 };
+    let fCurr = await sample(xCurr);
+    if (fCurr === null) return { found: false, x: bestX, value: null, iterations: 1 };
     let yCurr = fCurr - goal;
     if (Math.abs(yCurr) <= tolerance) return { found: true, x: xCurr, value: fCurr, iterations: 1 };
     if (Math.abs(yCurr) < bestAbsY) {
@@ -136,8 +158,8 @@
       }
 
       if (!Number.isFinite(nextX)) return { found: false, x: bestX, value: null, iterations: iter };
-      const fNext = await evaluate(nextX);
-      if (fNext === null || !Number.isFinite(fNext)) return { found: false, x: bestX, value: null, iterations: iter + 1 };
+      const fNext = await sample(nextX);
+      if (fNext === null) return { found: false, x: bestX, value: null, iterations: iter + 1 };
       const yNext = fNext - goal;
       if (Math.abs(yNext) <= tolerance) return { found: true, x: nextX, value: fNext, iterations: iter + 1 };
 
@@ -176,12 +198,39 @@
   }
 
   function createSheetGoalSeek(deps) {
-    const { document, kit, say, sheetDataStore, getActiveSheetName, getRange, snapshotDomSheetCells, commitIfEditing, applyCellEdits, sheetStoreHelpers } = deps;
+    const { document, kit, say, sheetDataStore, getActiveSheetName, getRange, snapshotDomSheetCells, commitIfEditing, applyCellEdits, sheetStoreHelpers, engine } = deps;
     const names = host.__CONSORSOFFICE_SHEET_NAMES__;
     const refsApi = host.__CONSORSOFFICE_SHEET_REFS__;
     const $ = (id) => document.getElementById(id);
+    const moduleOf = () => document.getElementById("app")?.dataset?.module ?? "";
+    const dialogOpen = (id) => {
+      const dlg = $(id);
+      return Boolean(dlg && (dlg.open === true || dlg.hasAttribute?.("open")));
+    };
     let bound = false;
     let pending = null;
+    let openedSheet = null;
+    let openedModule = "";
+    let opening = false;
+    let seekToken = 0;
+    const stale = (sheet = openedSheet) =>
+      sheet !== getActiveSheetName() || (openedModule !== "" && moduleOf() !== "" && moduleOf() !== openedModule);
+    const openDialog = (id) => {
+      opening = true;
+      try {
+        return kit.openDialog(id);
+      } finally {
+        opening = false;
+      }
+    };
+    function dismissDialogs() {
+      for (const id of ["sheet-goalseek-result-dialog", "sheet-goalseek-dialog"]) {
+        if (dialogOpen(id)) kit.closeDialog(id);
+      }
+      pending = null;
+      openedSheet = null;
+      openedModule = "";
+    }
 
     function cellOf(text) {
       const raw = String(text ?? "").trim();
@@ -216,11 +265,14 @@
       commitIfEditing();
       bound ||= bind();
       const at = getRange();
+      pending = null;
+      openedSheet = getActiveSheetName();
+      openedModule = moduleOf();
       kit.setVal("sheet-goalseek-formula", refsApi.refOf(at.r1, at.c1));
       kit.setVal("sheet-goalseek-goal", "");
       kit.setVal("sheet-goalseek-changing", "");
       kit.note("sheet-goalseek-status", "");
-      kit.openDialog("sheet-goalseek-dialog");
+      openDialog("sheet-goalseek-dialog");
       return true;
     }
 
@@ -230,10 +282,21 @@
       $("sheet-goalseek-result-dialog")?.addEventListener("close", () => {
         pending = null;
       });
+      $("sheet-goalseek-dialog")?.addEventListener("close", () => {
+        seekToken += 1;
+      });
+      host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+        if (opening) return;
+        if (dialogOpen("sheet-goalseek-dialog") || dialogOpen("sheet-goalseek-result-dialog")) dismissDialogs();
+      });
       return true;
     }
 
     async function run() {
+      if (stale()) {
+        dismissDialogs();
+        return false;
+      }
       const formula = cellOf(kit.val("sheet-goalseek-formula"));
       if (!formula) return fail("formula");
       const changing = cellOf(kit.val("sheet-goalseek-changing"));
@@ -242,6 +305,9 @@
       const goal = Number(goalText.replaceAll(",", ""));
       if (goalText === "" || !Number.isFinite(goal)) return fail("goal");
       if (formula.ref === changing.ref) return fail("same");
+      const sheet = getActiveSheetName();
+      const moduleName = moduleOf();
+      const before = engine?.stamp ? engine.stamp() : null;
       const map = snapshotDomSheetCells();
       if (!map[formula.ref]?.formula) return fail("noFormula");
       if (map[changing.ref]?.formula) return fail("hasFormula");
@@ -249,24 +315,46 @@
       const start = startText === "" ? 0 : Number(startText.replaceAll(",", ""));
       if (!Number.isFinite(start)) return fail("text");
       kit.note("sheet-goalseek-status", "계산 중…");
+      const token = ++seekToken;
       const answer = await seek({ evaluate: evaluator(map, formula.ref, changing.ref), start, goal });
+      if (token !== seekToken || !dialogOpen("sheet-goalseek-dialog")) return false;
+      const changed =
+        stale(sheet) ||
+        sheet !== getActiveSheetName() ||
+        (moduleName !== "" && moduleOf() !== "" && moduleOf() !== moduleName) ||
+        (before !== null && engine?.stamp?.() !== before);
+      if (changed) {
+        kit.note("sheet-goalseek-status", MESSAGES.changed);
+        return false;
+      }
       if (answer.value === null) return fail("engine");
       kit.closeDialog("sheet-goalseek-dialog");
-      pending = { changing: changing.ref, x: answer.x, found: answer.found };
+      pending = { sheet, module: moduleName, stamp: before, changing: changing.ref, x: answer.x, found: answer.found };
       $("sheet-goalseek-result-text").textContent = answer.found
         ? "셀 " + formula.ref + " 값 찾기에서 해답을 찾았습니다."
         : "셀 " + formula.ref + " 값 찾기에서 해답을 찾지 못했을 수 있습니다.";
       $("sheet-goalseek-result-goal").textContent = "목표값: " + goalText;
       $("sheet-goalseek-result-value").textContent = "현재값: " + String(answer.value);
       $("btn-sheet-goalseek-accept").disabled = false;
-      kit.openDialog("sheet-goalseek-result-dialog");
+      openDialog("sheet-goalseek-result-dialog");
       return true;
     }
 
     async function accept() {
       const answer = pending;
+      pending = null;
       kit.closeDialog("sheet-goalseek-result-dialog");
       if (!answer) return false;
+      const moduleName = moduleOf();
+      const currentStamp = answer.stamp !== null && engine?.stamp ? engine.stamp() : answer.stamp;
+      if (
+        answer.sheet !== getActiveSheetName() ||
+        (answer.module !== "" && moduleName !== "" && answer.module !== moduleName) ||
+        (answer.stamp !== null && currentStamp !== answer.stamp)
+      ) {
+        say(MESSAGES.changed);
+        return false;
+      }
       const done = await applyCellEdits([{ ref: answer.changing, value: String(answer.x), formula: "" }], "목표값 찾기");
       say(done ? "목표값 찾기: " + answer.changing + " = " + answer.x : MESSAGES.protectedCell);
       return done;

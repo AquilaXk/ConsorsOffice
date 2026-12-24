@@ -507,3 +507,21 @@ fn ods_xml_entity_and_utf8_sheet_names_preserve_scenario_and_protection_roundtri
     assert_eq!(got.credential.verify("pw&'26"), PasswordCheck::Accepted);
     assert_eq!(got.credential.verify("wrong"), PasswordCheck::Rejected);
 }
+
+#[test]
+fn ods_writer_refuses_broken_what_if_bounds() {
+    let mut st = SheetStyling::default();
+    st.what_if.data_tables.push(SheetDataTable {
+        first_row: 1,
+        first_col: 1,
+        last_row: 2,
+        last_col: 1,
+        row_input: None,
+        col_input: Some("B2".to_string()),
+    });
+    assert!(OdfCodec::pack_ods_multi_styled(
+        &[("Sheet1".to_string(), vec![(0, 0, "1".to_string())])],
+        &[st],
+    )
+    .is_err());
+}

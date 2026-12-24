@@ -12,6 +12,7 @@
     noRule: "빠른 채우기: 예시에서 규칙을 찾지 못했습니다",
     nothing: "빠른 채우기: 채울 빈 칸이 없습니다",
     changed: "빠른 채우기: 계산하는 동안 시트가 바뀌어 쓰지 않았습니다",
+    failed: "빠른 채우기: 계산하지 못했습니다",
     protectedCell: "보호된 칸은 바꿀 수 없습니다",
   };
 
@@ -75,8 +76,17 @@
       } catch (err) {
         return say(String(err.message || err));
       }
-      // 계산하는 동안 시트가 바뀌었으면 쓰지 않는다.
+      // 계산하는 동안 시트·모듈이 바뀌었으면 쓰지 않는다.
       if (engine.stamp() !== before) return say(MESSAGES.changed);
+      if (
+        !answer ||
+        typeof answer !== "object" ||
+        !Array.isArray(answer.values) ||
+        answer.values.length !== targets.length ||
+        !answer.values.every((value) => value === null || typeof value === "string")
+      ) {
+        return say(MESSAGES.failed);
+      }
       const edits = [];
       answer.values.forEach((value, i) => {
         if (value !== null) edits.push({ ref: refsApi.refOf(targets[i].row, col), value, formula: "" });

@@ -49,6 +49,9 @@ fn index(obj: &Entries, key: &str) -> Result<u32, ConsorsOfficeError> {
 }
 
 fn cell(a1: &str) -> Result<(u32, u32), ConsorsOfficeError> {
+    if a1.chars().any(char::is_control) {
+        return Err(bad("ref"));
+    }
     let at = PackedCellCoordinate::parse_a1(a1.trim()).map_err(|_| bad("ref"))?;
     Ok((at.row(), at.col()))
 }
@@ -126,6 +129,12 @@ fn parse_data_table(item: &StrictJsonValue) -> Result<SheetDataTable, ConsorsOff
     {
         return Err(bad("dataTables"));
     }
+    for input in [&table.row_input, &table.col_input].into_iter().flatten() {
+        let (row, col) = cell(input)?;
+        if row > top && row <= bottom && col > left && col <= right {
+            return Err(bad("dataTables"));
+        }
+    }
     Ok(table)
 }
 
@@ -135,7 +144,7 @@ pub(crate) fn parse_what_if(
     styling: &mut SheetStyling,
 ) -> Result<(), ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("whatIf"))?;
-    styling.what_if = SheetWhatIf {
+    let what_if = SheetWhatIf {
         scenarios: array(obj, "scenarios", MAX_SCENARIOS)?
             .iter()
             .map(parse_scenario)
@@ -147,15 +156,11 @@ pub(crate) fn parse_what_if(
         rejected: 0,
     };
     // One F9 computes every table of the sheet, so the sheet has one total, as a file does.
-    let total: u64 = styling
-        .what_if
-        .data_tables
-        .iter()
-        .map(SheetDataTable::cells)
-        .sum();
+    let total: u64 = what_if.data_tables.iter().map(SheetDataTable::cells).sum();
     if total > MAX_SHEET_DATA_TABLE_CELLS {
         return Err(bad("dataTables"));
     }
+    styling.what_if = what_if;
     Ok(())
 }
 
@@ -568,5 +573,25 @@ mod tests {
             "{{\"scenarios\":[{{\"name\":\"a\",\"cells\":[{cells}]}}]}}"
         ))
         .is_err());
+    }
+
+    #[test]
+    fn an_input_inside_the_result_box_null_text_and_a_failed_parse_leave_no_partial_state() {
+        assert!(parse(
+            r#"{"dataTables":[{"top":0,"left":0,"bottom":2,"right":1,"colInput":"B2"}]}"#
+        )
+        .is_err());
+        assert!(parse(r#"{"scenarios":[{"name":"a\u0000b","cells":[]}]}"#).is_err());
+        assert!(parse(r#"{"scenarios":[{"name":"a","cell":[]}]}"#).is_ok());
+        let v = StrictJsonValue::parse(
+            r#"{"scenarios":[{"name":"ok","cells":[]}],"dataTables":[{"top":0,"left":0,"bottom":900000,"right":9000,"colInput":"A1"}]}"#,
+        )
+        .unwrap();
+        let mut styling = SheetStyling::default();
+        assert!(parse_what_if(&v, &mut styling).is_err());
+        assert!(
+            styling.what_if.is_empty(),
+            "a failed parse does not leave the first half behind"
+        );
     }
 }

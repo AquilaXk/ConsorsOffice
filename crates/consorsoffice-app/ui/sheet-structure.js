@@ -133,13 +133,14 @@
     const subtotalUi = host.__CONSORSOFFICE_CREATE_SHEET_SUBTOTAL_UI__?.({ ...deps, kit, say, editAxis: (...args) => editAxis(...args) }) ?? null;
     // 서식복사: the brush, 서식 > 서식복사 and 서식 붙여넣기, Ctrl+Shift+C and Ctrl+Shift+V (PD-400).
     const painter = host.__CONSORSOFFICE_CREATE_SHEET_FORMAT_PAINTER__?.({ ...deps, say }) ?? null;
+    // 가상 분석 요청의 시트·모듈 변경 표지(PD-464).
+    const whatIfEngine = host.__CONSORSOFFICE_CREATE_SHEET_WHATIF_ENGINE__?.(deps) ?? null;
     // 데이터 > 고급 필터 and 데이터 > 가상 분석 > 목표값 찾기 (PD-400).
     const advFilter = host.__CONSORSOFFICE_CREATE_SHEET_ADV_FILTER__?.({ ...deps, kit, say, getFilter: () => filter }) ?? null;
-    const goalSeek = host.__CONSORSOFFICE_CREATE_SHEET_GOAL_SEEK__?.({ ...deps, kit, say }) ?? null;
+    const goalSeek = host.__CONSORSOFFICE_CREATE_SHEET_GOAL_SEEK__?.({ ...deps, kit, say, engine: whatIfEngine }) ?? null;
     // 데이터 > 통합 (PD-406).
     const consolidateUi = host.__CONSORSOFFICE_CREATE_SHEET_CONSOLIDATE_UI__?.({ ...deps, kit, say }) ?? null;
     // 데이터 > 예측 > 가상 분석(데이터 테이블·시나리오 관리자), 데이터 > 분석 > 해 찾기, 데이터 > 데이터 도구 > 빠른 채우기 (PD-464).
-    const whatIfEngine = host.__CONSORSOFFICE_CREATE_SHEET_WHATIF_ENGINE__?.(deps) ?? null;
     const whatIfDeps = { ...deps, kit, say, engine: whatIfEngine, getTabs: () => tabs };
     const dataTableUi = whatIfEngine ? host.__CONSORSOFFICE_CREATE_SHEET_DATA_TABLE_UI__?.(whatIfDeps) ?? null : null;
     const scenarioUi = whatIfEngine ? host.__CONSORSOFFICE_CREATE_SHEET_SCENARIO_UI__?.(whatIfDeps) ?? null : null;

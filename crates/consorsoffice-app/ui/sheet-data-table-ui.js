@@ -8,6 +8,9 @@
   const MESSAGES = {
     range: "머리글과 결과 칸을 담을 범위(2행 2열 이상)를 먼저 선택하세요",
     input: "행 입력 셀이나 열 입력 셀을 입력하세요",
+    badInput: "입력 셀이 올바르지 않습니다",
+    inside: "데이터 테이블: 입력 셀이 결과 칸 안에 있습니다.",
+    failed: "계산하지 못했습니다",
     protectedCell: "보호된 칸은 바꿀 수 없습니다",
     total: "한 시트의 데이터 테이블 결과 칸은 모두 2만 개까지입니다",
     dropped: "계산하는 동안 시트가 바뀌어 결과를 쓰지 않았습니다",
@@ -49,7 +52,59 @@
     const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     let bound = false;
     let busy = false;
+    let openedSheet = null;
+    let openedModule = "";
+    let opening = false;
     activeSheetLookup = getActiveSheetName;
+    const moduleOf = () => document.getElementById("app")?.dataset?.module ?? "";
+    const dialogOpen = (id) => {
+      const dlg = document.getElementById(id);
+      return Boolean(dlg && (dlg.open === true || dlg.hasAttribute?.("open")));
+    };
+    const stale = (sheet = openedSheet) =>
+      openedSheet === null || sheet !== getActiveSheetName() || (openedModule !== "" && moduleOf() !== "" && moduleOf() !== openedModule);
+    const openDialog = (id) => {
+      opening = true;
+      try {
+        return kit.openDialog(id);
+      } finally {
+        opening = false;
+      }
+    };
+    function dismissDialog() {
+      if (dialogOpen("sheet-datatable-dialog")) kit.closeDialog("sheet-datatable-dialog");
+      openedSheet = null;
+      openedModule = "";
+    }
+    function inputCell(text, def) {
+      const raw = String(text ?? "").trim();
+      if (!raw) return { empty: true };
+      if (raw.includes("!") || raw.includes(":")) return { error: MESSAGES.badInput };
+      const at = refsApi.parseRef(raw.replaceAll("$", ""));
+      if (!at) return { error: MESSAGES.badInput };
+      const row = at.row - 1;
+      const col = at.col - 1;
+      if (row > def.top && row <= def.bottom && col > def.left && col <= def.right) return { error: MESSAGES.inside };
+      return { value: refsApi.refOf(at.row, at.col) };
+    }
+    // 엔진 답이 요청한 표 모양과 맞는지 먼저 본다(잘못된 좌표·행/열·값은 쓰지 않는다).
+    function tableAnswer(def, answer) {
+      if (!answer || typeof answer !== "object" || Array.isArray(answer)) return null;
+      const rows = def.bottom - def.top;
+      const cols = def.right - def.left;
+      if (
+        answer.top !== def.top + 1 ||
+        answer.left !== def.left + 1 ||
+        answer.rows !== rows ||
+        answer.cols !== cols ||
+        !Array.isArray(answer.values) ||
+        answer.values.length !== rows * cols ||
+        !answer.values.every((v) => typeof v === "string")
+      ) {
+        return null;
+      }
+      return answer;
+    }
 
     // 만든 표는 시트의 배치 자료(`whatIf`)에 두어 저장·다시 열기를 따라간다(파일에는 `<f t="dataTable">`로 간다).
     const tablesOf = (sheet) => layoutApi.whatIfOf(sheet)?.dataTables ?? [];
@@ -65,13 +120,15 @@
 
     // 결과 칸의 값. 대화상자가 닫혔거나 시트가 바뀌어 답을 버렸으면 `null`.
     async function compute(def, options) {
-      const answer = await engine.run({ op: "dataTable", ...def }, options);
-      if (answer === null) return null;
+      const raw = await engine.run({ op: "dataTable", ...def }, options);
+      if (raw === null) return null;
+      const answer = tableAnswer(def, raw);
+      if (!answer) throw new Error(MESSAGES.failed);
       const edits = [];
       let at = 0;
       for (let r = 0; r < answer.rows; r += 1) {
         for (let c = 0; c < answer.cols; c += 1) {
-          edits.push({ ref: refsApi.refOf(answer.top + r + 1, answer.left + c + 1), value: String(answer.values[at]), formula: "" });
+          edits.push({ ref: refsApi.refOf(answer.top + r + 1, answer.left + c + 1), value: answer.values[at], formula: "" });
           at += 1;
         }
       }
@@ -79,6 +136,10 @@
     }
 
     async function run() {
+      if (stale()) {
+        dismissDialog();
+        return false;
+      }
       const at = getRange();
       const def = {
         top: at.r1 - 1,
@@ -90,6 +151,12 @@
       };
       if (def.bottom <= def.top || def.right <= def.left) return kit.note("sheet-datatable-status", MESSAGES.range);
       if (!def.rowInput && !def.colInput) return kit.note("sheet-datatable-status", MESSAGES.input);
+      const rowInput = inputCell(def.rowInput, def);
+      if (rowInput.error) return kit.note("sheet-datatable-status", rowInput.error);
+      const colInput = inputCell(def.colInput, def);
+      if (colInput.error) return kit.note("sheet-datatable-status", colInput.error);
+      def.rowInput = rowInput.value ?? "";
+      def.colInput = colInput.value ?? "";
       const sheet = getActiveSheetName();
       const kept = tablesOf(sheet).filter((t) => !overlaps(t, def));
       if (kept.reduce((sum, t) => sum + cellsOf(t), cellsOf(def)) > MAX_SHEET_CELLS) return kit.note("sheet-datatable-status", MESSAGES.total);
@@ -100,9 +167,15 @@
       } catch (err) {
         return kit.note("sheet-datatable-status", String(err.message || err));
       }
-      // 계산하는 동안 대화상자를 닫았거나 시트가 바뀌었으면 아무것도 쓰지 않는다.
-      if (edits === null) return kit.note("sheet-datatable-status", MESSAGES.dropped);
+      // 계산하는 동안 대화상자를 닫았거나 시트·모듈이 바뀌었으면 아무것도 쓰지 않는다.
+      if (edits === null || stale(sheet)) {
+        if (edits === null) return kit.note("sheet-datatable-status", MESSAGES.dropped);
+        dismissDialog();
+        return false;
+      }
       kit.closeDialog("sheet-datatable-dialog");
+      openedSheet = null;
+      openedModule = "";
       const done = await applyCellEdits(edits, "데이터 테이블");
       if (!done) return say(MESSAGES.protectedCell);
       storeTables(sheet, [...kept, def]);
@@ -138,8 +211,14 @@
       try {
         const sheet = getActiveSheetName();
         const before = engine.stamp();
-        const res = await computeLiveEdits(sheet);
-        if (!res || res.edits.length === 0 || engine.stamp() !== before) return false;
+        let res;
+        try {
+          res = await computeLiveEdits(sheet);
+        } catch (err) {
+          say(String(err?.message || MESSAGES.failed));
+          return false;
+        }
+        if (!res || res.edits.length === 0 || engine.stamp() !== before || sheet !== getActiveSheetName()) return false;
         return await applyCellEdits(res.edits, "데이터 테이블 다시 계산");
       } finally {
         busy = false;
@@ -158,8 +237,13 @@
       busy = true;
       try {
         const before = engine.stamp();
-        const res = await computeLiveEdits(sheet);
-        if (!res || res.edits.length === 0 || engine.stamp() !== before) return false;
+        let res;
+        try {
+          res = await computeLiveEdits(sheet);
+        } catch {
+          return false;
+        }
+        if (!res || res.edits.length === 0 || engine.stamp() !== before || sheet !== getActiveSheetName()) return false;
         const map = sheetDataStore?.[sheet] ?? (sheetDataStore ? (sheetDataStore[sheet] = {}) : null);
         if (!map) return false;
         let changed = false;
@@ -191,12 +275,18 @@
       commitIfEditing();
       if (!bound) {
         $("btn-sheet-datatable-ok")?.addEventListener("click", () => void run());
+        host.__CONSORSOFFICE_ON_MENUS_CLOSED__?.(document, () => {
+          if (opening) return;
+          if (dialogOpen("sheet-datatable-dialog")) dismissDialog();
+        });
         bound = true;
       }
+      openedSheet = getActiveSheetName();
+      openedModule = moduleOf();
       kit.setVal("sheet-datatable-row", "");
       kit.setVal("sheet-datatable-col", "");
       kit.note("sheet-datatable-status", "");
-      kit.openDialog("sheet-datatable-dialog");
+      openDialog("sheet-datatable-dialog");
       return true;
     }
 

@@ -13,13 +13,17 @@
 
 use crate::sheet_session::{registry, session_id, EXPIRED};
 use crate::ConsorsOfficeIpcRouter;
-use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue, MAX_WHATIF_TEXT_CHARS};
 use consorsoffice_sheet::whatif::analysis::{
     self, AnalysisCell, AnalysisRequest, AnalysisTool, SheetRect,
 };
 use consorsoffice_sheet::whatif::data_table::{self, DataTableSpec};
-use consorsoffice_sheet::whatif::flash_fill::{self, Example};
-use consorsoffice_sheet::whatif::scenario::{self, ScenarioInput};
+use consorsoffice_sheet::whatif::flash_fill::{
+    self, Example, MAX_EXAMPLES as MAX_FLASH_EXAMPLES, MAX_ROWS as MAX_FLASH_ROWS,
+};
+use consorsoffice_sheet::whatif::scenario::{
+    self, ScenarioInput, MAX_CHANGING_CELLS, MAX_RESULT_CELLS, MAX_SCENARIOS,
+};
 use consorsoffice_sheet::whatif::solver::{
     self, Constraint, Goal, Method, Relation, Rhs, SolveStatus, SolverOptions, SolverProblem,
     SolverReport,
@@ -91,6 +95,18 @@ fn str_field<'a>(entries: &'a Entries, key: &str) -> Result<&'a str, ConsorsOffi
     StrictJsonValue::get_field(entries, key)
         .and_then(StrictJsonValue::as_str)
         .ok_or_else(|| bad(key))
+}
+
+fn strict_bool_or(entries: &Entries, key: &str, default: bool) -> Result<bool, ConsorsOfficeError> {
+    match StrictJsonValue::get_field(entries, key) {
+        None | Some(StrictJsonValue::Null) => Ok(default),
+        Some(StrictJsonValue::Bool(b)) => Ok(*b),
+        Some(_) => Err(bad(key)),
+    }
+}
+
+fn limit(what: impl Into<String>) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(what.into())
 }
 
 fn num(value: &StrictJsonValue, what: &str) -> Result<f64, ConsorsOfficeError> {
@@ -277,30 +293,51 @@ fn scenario_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, Consors
             .and_then(StrictJsonValue::as_array)
             .ok_or_else(|| bad(key))
     };
-    let results = list("results")?
+    let result_items = list("results")?;
+    if result_items.len() > MAX_RESULT_CELLS {
+        return Err(limit(format!(
+            "시나리오 요약은 결과 셀 {MAX_RESULT_CELLS}개까지 계산합니다."
+        )));
+    }
+    let results = result_items
         .iter()
         .map(|v| one_cell(v.as_str().ok_or_else(|| bad("results"))?, sheet))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut scenarios = Vec::new();
-    for item in list("scenarios")? {
+    let scenario_items = list("scenarios")?;
+    if scenario_items.len() > MAX_SCENARIOS {
+        return Err(limit(format!(
+            "시나리오 요약은 시나리오 {MAX_SCENARIOS}개까지 계산합니다."
+        )));
+    }
+    let mut scenarios = Vec::with_capacity(scenario_items.len());
+    for item in scenario_items {
         let obj = item.as_object().ok_or_else(|| bad("scenarios"))?;
-        let mut changes = Vec::new();
-        for change in StrictJsonValue::get_field(obj, "changes")
+        let changes_items = StrictJsonValue::get_field(obj, "changes")
             .and_then(StrictJsonValue::as_array)
-            .ok_or_else(|| bad("changes"))?
-        {
+            .ok_or_else(|| bad("changes"))?;
+        if changes_items.len() > MAX_CHANGING_CELLS {
+            return Err(limit(format!(
+                "시나리오 하나의 변경 셀은 {MAX_CHANGING_CELLS}개까지입니다."
+            )));
+        }
+        let name = match StrictJsonValue::get_field(obj, "name") {
+            None | Some(StrictJsonValue::Null) => String::new(),
+            Some(StrictJsonValue::Str(s))
+                if s.chars().count() <= MAX_WHATIF_TEXT_CHARS && !s.contains('\0') =>
+            {
+                s.clone()
+            }
+            Some(_) => return Err(bad("name")),
+        };
+        let mut changes = Vec::with_capacity(changes_items.len());
+        for change in changes_items {
             let c = change.as_object().ok_or_else(|| bad("changes"))?;
             changes.push((
                 one_cell(str_field(c, "cell")?, sheet)?,
                 str_field(c, "value")?.to_string(),
             ));
         }
-        scenarios.push(ScenarioInput {
-            name: StrictJsonValue::get_str(obj, "name")
-                .unwrap_or("")
-                .to_string(),
-            changes,
-        });
+        scenarios.push(ScenarioInput { name, changes });
     }
     let (_guard, cancel) = JobGuard::start(str_field(entries, "job")?)?;
     let values = match scenario::summarize(wb, &scenarios, &results, &cancel) {
@@ -475,23 +512,28 @@ fn solve_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, ConsorsOff
         .and_then(StrictJsonValue::as_array)
         .ok_or_else(|| bad("variables"))?
     {
-        let room = solver::MAX_VARIABLES + 1 - variables.len().min(solver::MAX_VARIABLES);
+        let room = solver::MAX_VARIABLES.saturating_sub(variables.len());
         variables.extend(cells_of(
             item.as_str().ok_or_else(|| bad("variables"))?,
             sheet,
             room,
         )?);
     }
-    let constraints = StrictJsonValue::get_field(entries, "constraints")
+    let constraint_items = StrictJsonValue::get_field(entries, "constraints")
         .and_then(StrictJsonValue::as_array)
-        .ok_or_else(|| bad("constraints"))?
+        .ok_or_else(|| bad("constraints"))?;
+    if constraint_items.len() > solver::MAX_CONSTRAINT_ENTRIES {
+        return Err(limit(format!(
+            "해 찾기: 제한 조건은 {}줄까지입니다.",
+            solver::MAX_CONSTRAINT_ENTRIES
+        )));
+    }
+    let constraints = constraint_items
         .iter()
         .map(|item| parse_constraint(item, sheet))
         .collect::<Result<Vec<_>, _>>()?;
     let options = parse_solver_options(entries)?;
-    let include_report = StrictJsonValue::get_field(entries, "includeReport")
-        .and_then(StrictJsonValue::as_bool)
-        .unwrap_or(false);
+    let include_report = strict_bool_or(entries, "includeReport", false)?;
     let problem = SolverProblem {
         objective: one_cell(str_field(entries, "objective")?, sheet)?,
         goal: parse_goal(entries)?,
@@ -503,9 +545,7 @@ fn solve_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, ConsorsOff
             "evolutionary" => Method::Evolutionary,
             _ => return Err(bad("method")),
         },
-        assume_non_negative: StrictJsonValue::get_field(entries, "nonNegative")
-            .and_then(StrictJsonValue::as_bool)
-            .unwrap_or(false),
+        assume_non_negative: strict_bool_or(entries, "nonNegative", false)?,
         options,
         include_report,
     };
@@ -553,23 +593,31 @@ fn flash_fill_op(entries: &Entries) -> Result<String, ConsorsOfficeError> {
             .map(|t| t.as_str().map(str::to_string).ok_or_else(|| bad("inputs")))
             .collect()
     };
-    let mut examples = Vec::new();
-    for item in StrictJsonValue::get_field(entries, "examples")
+    let example_items = StrictJsonValue::get_field(entries, "examples")
         .and_then(StrictJsonValue::as_array)
-        .ok_or_else(|| bad("examples"))?
-    {
+        .ok_or_else(|| bad("examples"))?;
+    if example_items.len() > MAX_FLASH_EXAMPLES {
+        return Err(limit(format!(
+            "빠른 채우기: 예시는 {MAX_FLASH_EXAMPLES}줄까지 읽습니다."
+        )));
+    }
+    let row_items = StrictJsonValue::get_field(entries, "rows")
+        .and_then(StrictJsonValue::as_array)
+        .ok_or_else(|| bad("rows"))?;
+    if row_items.len() > MAX_FLASH_ROWS {
+        return Err(limit(format!(
+            "빠른 채우기는 {MAX_FLASH_ROWS}줄까지 채웁니다."
+        )));
+    }
+    let mut examples = Vec::with_capacity(example_items.len());
+    for item in example_items {
         let obj = item.as_object().ok_or_else(|| bad("examples"))?;
         examples.push(Example {
             inputs: texts(StrictJsonValue::get_field(obj, "inputs").ok_or_else(|| bad("inputs"))?)?,
             output: str_field(obj, "output")?.to_string(),
         });
     }
-    let rows = StrictJsonValue::get_field(entries, "rows")
-        .and_then(StrictJsonValue::as_array)
-        .ok_or_else(|| bad("rows"))?
-        .iter()
-        .map(texts)
-        .collect::<Result<Vec<_>, _>>()?;
+    let rows = row_items.iter().map(texts).collect::<Result<Vec<_>, _>>()?;
     let values = flash_fill::fill(&examples, &rows).map_err(from_engine)?;
     let mut out = String::from("{\"values\":[");
     for (i, v) in values.iter().enumerate() {

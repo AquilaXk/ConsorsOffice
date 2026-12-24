@@ -269,7 +269,6 @@
         baseIssues = storeLintBaseline(slideCache, "SLIDE", slideBaseKey, lintApi, await collectSlideLintIssues(ctx, lintApi, slidePayload));
       }
       const savedDeck = JSON.parse(JSON.stringify(ctx.slideDeckState));
-      const originalSlideCount = savedDeck.length;
       try {
         for (const op of operations) {
           const kind = String(op?.op || op?.type || op?.kind || "").trim();
@@ -278,13 +277,22 @@
           }
         }
         const afterIssues = await collectSlideLintIssues(ctx, lintApi);
-        // A newly added slide may legitimately hold only a title; do not reject it for an empty body.
-        const newSlideEmptyBody = (issue) => {
+        // An empty body alone must not block a layout/transition/element change or a
+        // newly added title-only slide; only reject it when an operation clears body text.
+        const clearsBody = operations.some((op) => {
+          const kind = String(op?.op || op?.type || op?.kind || "").trim();
+          return kind === "slide.update"
+            && (op.body === "" || op.lower === "" || (Array.isArray(op.bullets) && op.bullets.length === 0));
+        });
+        const emptyBodyOnly = (issue) => {
           const text = typeof issue === "string" ? issue : String(issue?.message || "");
-          const match = /^슬라이드 (\d+)의? 본문(?: 영역)?이 비어 있습니다\.$/.exec(text.trim());
-          return Boolean(match && Number(match[1]) > originalSlideCount);
+          const trimmed = text.trim();
+          // Element overlap is a design judgement for the preview, not a safety block.
+          if (/^슬라이드 \d+ 개체 '.+'(?:와 '.+')?가 .+겹쳤습니다\.$/.test(trimmed)) return true;
+          if (clearsBody) return false;
+          return /^슬라이드 \d+의? 본문(?: 영역)?이 비어 있습니다\.$/.test(trimmed);
         };
-        newIssues.push(...diffNewLintIssues(baseIssues, afterIssues).filter((issue) => !newSlideEmptyBody(issue)));
+        newIssues.push(...diffNewLintIssues(baseIssues, afterIssues).filter((issue) => !emptyBodyOnly(issue)));
       } catch (err) {
         newIssues.push(String(err?.message || err));
       } finally {

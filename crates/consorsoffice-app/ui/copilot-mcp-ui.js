@@ -21,7 +21,7 @@
       { name: "find_sheet_cells", description: "시트에서 검색어가 들어 있는 셀을 찾는다." },
       { name: "search_pdf_pages", description: "PDF 전체 쪽에서 검색어가 있는 쪽과 발췌문을 찾는다." },
       { name: "read_base_records", description: "현재 베이스 테이블의 레코드를 오프셋과 검색어로 추가 조회한다." },
-      { name: "read_slides", description: "지정한 번호부터 슬라이드의 제목·항목·노트·개체를 모두 읽는다." },
+      { name: "read_slides", description: "지정한 번호부터 슬라이드의 제목·항목·노트·개체를 모두 읽는다. 문맥에는 활성 슬라이드만 자세히 있다." },
     ],
   });
 

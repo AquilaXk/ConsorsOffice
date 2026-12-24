@@ -535,6 +535,9 @@ fn main() {
     {
         std::process::exit(pdf_edit_worker::run());
     }
+    if let Some(code) = mcp_register::run_mcp_cli_if_requested() {
+        std::process::exit(code);
+    }
     let context = tauri::generate_context!();
     register_bundled_pdf_face(&context);
     if let Some(code) = page_screenshot::maybe_run_cli() {

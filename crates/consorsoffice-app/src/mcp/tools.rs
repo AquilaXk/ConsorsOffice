@@ -640,3 +640,61 @@ pub fn call_mcp_tool(
         ))),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_mirrors_shared_copilot_registry_with_strict_path_schema() {
+        let catalog = build_mcp_tool_catalog();
+        let shared = shared_read_tool_registry();
+        assert_eq!(catalog.len(), shared.len() + 1);
+        assert_eq!(catalog[0].name, "inspect_document");
+        assert_eq!(catalog[0].module, "ALL");
+        for (entry, spec) in catalog[1..].iter().zip(shared) {
+            assert_eq!(entry.name, spec.name);
+            assert_eq!(entry.description, spec.description);
+            assert_eq!(
+                entry.module,
+                format!("{:?}", spec.module).to_ascii_uppercase()
+            );
+            let expected: Value = serde_json::from_str(spec.parameters_json).unwrap();
+            let mut expected_props = expected
+                .get("properties")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            expected_props.as_object_mut().unwrap().insert(
+                "path".to_string(),
+                entry.input_schema["properties"]["path"].clone(),
+            );
+            assert_eq!(entry.input_schema["properties"], expected_props);
+            assert_eq!(entry.input_schema["additionalProperties"], json!(false));
+            for key in ["type", "required"] {
+                if let Some(value) = expected.get(key) {
+                    assert_eq!(&entry.input_schema[key], value);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn registry_info_json_exposes_exact_catalog_for_one_click_config() {
+        let info: Value = serde_json::from_str(&mcp_registry_info_json()).unwrap();
+        let catalog = build_mcp_tool_catalog();
+        assert_eq!(info["status"], "ok");
+        assert_eq!(info["serverName"], "consorsoffice");
+        assert_eq!(info["protocolVersion"], crate::mcp::MCP_PROTOCOL_VERSION);
+        assert_eq!(info["command"], "consorsoffice-app");
+        assert_eq!(info["args"], json!(["--mcp"]));
+        assert_eq!(info["toolCount"], json!(catalog.len()));
+        let tools = info["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), catalog.len());
+        for (tool, entry) in tools.iter().zip(&catalog) {
+            assert_eq!(tool["name"], entry.name);
+            assert_eq!(tool["description"], entry.description);
+            assert_eq!(tool["module"], entry.module);
+            assert_eq!(tool["inputSchema"], entry.input_schema);
+        }
+    }
+}

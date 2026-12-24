@@ -80,23 +80,65 @@ pub struct McpRegistrationSnapshot {
     pub targets: Vec<McpTargetStatus>,
 }
 
+fn select_mcp_command(current_exe: Option<&Path>, sibling_exists: bool, exe_name: &str) -> String {
+    if let Some(cur) = current_exe {
+        if sibling_exists {
+            if let Some(dir) = cur.parent() {
+                if let Some(sibling) = dir.join(exe_name).to_str() {
+                    return sibling.to_string();
+                }
+            }
+        }
+        if let Some(current) = cur.to_str() {
+            return current.to_string();
+        }
+    }
+    exe_name.to_string()
+}
+
 fn resolve_mcp_command() -> String {
     let exe_name = if cfg!(target_os = "windows") {
         "consorsoffice-app.exe"
     } else {
         "consorsoffice-app"
     };
-    if let Ok(cur) = std::env::current_exe() {
-        if let Some(dir) = cur.parent() {
-            let sibling = dir.join(exe_name);
-            if sibling.is_file() {
-                if let Some(s) = sibling.to_str() {
-                    return s.to_string();
+    let current_exe = std::env::current_exe().ok();
+    let sibling_exists = current_exe
+        .as_deref()
+        .and_then(Path::parent)
+        .is_some_and(|dir| dir.join(exe_name).is_file());
+    select_mcp_command(current_exe.as_deref(), sibling_exists, exe_name)
+}
+
+/// Runs the embedded MCP stdio server in-process when the shell binary is launched with `--mcp`.
+///
+/// Installer builds ship only the desktop executable, so one-click registration falls back to this
+/// binary; handling `--mcp` here keeps the registered command runnable without a separate CLI.
+pub fn run_mcp_cli_if_requested() -> Option<i32> {
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    if args.first().map(String::as_str) != Some("--mcp") {
+        return None;
+    }
+    let code = match consorsoffice_app::cli_args::parse_cli_args(&args) {
+        Ok(consorsoffice_app::cli_args::CliCommand::Mcp(ref mcp_args)) => {
+            match consorsoffice_app::mcp::run_mcp_stdio(mcp_args) {
+                Ok(()) => 0,
+                Err(err) => {
+                    eprintln!("MCP server error: {err}");
+                    1
                 }
             }
         }
-    }
-    exe_name.to_string()
+        Ok(_) => 2,
+        Err(err) => {
+            eprintln!("error: {err}");
+            2
+        }
+    };
+    Some(code)
 }
 
 pub(crate) fn resolve_target_path(
@@ -413,6 +455,24 @@ mod tests {
         assert!(!nested_parent.exists());
         assert!(!cfg.exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mcp_command_prefers_cli_sibling_and_falls_back_to_current_binary() {
+        let current = Path::new("/opt/app").join("ConsorsOffice");
+        let sibling = Path::new("/opt/app").join("consorsoffice-app");
+        assert_eq!(
+            select_mcp_command(Some(&current), true, "consorsoffice-app"),
+            sibling.to_string_lossy().into_owned()
+        );
+        assert_eq!(
+            select_mcp_command(Some(&current), false, "consorsoffice-app"),
+            current.to_string_lossy().into_owned()
+        );
+        assert_eq!(
+            select_mcp_command(None, false, "consorsoffice-app"),
+            "consorsoffice-app"
+        );
     }
 
     #[cfg(unix)]

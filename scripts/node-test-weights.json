@@ -512,5 +512,6 @@
   "test-linux-appimage-smoke-pd695.mjs": 1,
   "test-ci-macos-intel-cross-pd689.mjs": 1,
   "test-ci-linux-skip-judgment-pd698.mjs": 1,
-  "test-ci-windows-arm64-skip-pd707.mjs": 1
+  "test-ci-windows-arm64-skip-pd707.mjs": 1,
+  "test-copilot-mcp-contract-pd709.mjs": 1
 }

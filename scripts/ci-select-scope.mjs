@@ -129,7 +129,7 @@ export const DESKTOP_TESTS = [
   "test-webui-native-menu.mjs",
   "test-webui-security-ipc.mjs",
   "test-windows-ci.mjs",
-  "test-copilot-mcp-contract-pd691.mjs",
+  "test-copilot-mcp-contract-pd709.mjs",
 ];
 
 export const QUICKLOOK_TESTS = [

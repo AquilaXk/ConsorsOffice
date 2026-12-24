@@ -506,6 +506,41 @@ mod tests {
         assert!(embedded::FILES.windows(2).all(|pair| pair[0].0 < pair[1].0));
     }
 
+    #[cfg(feature = "embed-hwp-studio")]
+    #[test]
+    fn embedded_bundle_serves_every_manifest_file_with_matching_etag() {
+        assert!(is_embedded());
+        assert_eq!(embedded_integrity_error(), None);
+        let manifest = lookup("asset-manifest.json").expect("asset-manifest.json is embedded");
+        assert!(matches!(&manifest.bytes, Cow::Borrowed(_)));
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&manifest.bytes).expect("embedded manifest JSON");
+        let files = manifest["files"]
+            .as_array()
+            .expect("embedded manifest has a files array");
+        assert!(!files.is_empty());
+        let mut listed = std::collections::BTreeSet::new();
+        for entry in files {
+            let rel = entry["path"].as_str().expect("manifest path");
+            let file = lookup(rel).unwrap_or_else(|| panic!("{rel} is not embedded"));
+            assert!(matches!(&file.bytes, Cow::Borrowed(_)), "{rel}");
+            assert_eq!(file.bytes.len() as u64, entry["bytes"].as_u64().unwrap());
+            assert_eq!(file.etag, crate::asset_etag::sha256_hex(&file.bytes));
+            assert_eq!(file.etag, entry["sha256"].as_str().unwrap());
+            listed.insert(rel);
+        }
+        let embedded_names: Vec<&str> = embedded::FILES.iter().map(|(name, ..)| *name).collect();
+        for name in &embedded_names {
+            if *name != "asset-manifest.json" {
+                assert!(
+                    listed.contains(name),
+                    "{name} is missing from asset-manifest.json"
+                );
+            }
+        }
+        assert_eq!(embedded_names.len(), listed.len() + 1);
+    }
+
     #[test]
     fn disk_reads_stay_inside_the_root() {
         let base = std::env::temp_dir().join(format!("eo-bundle-test-{}", std::process::id()));

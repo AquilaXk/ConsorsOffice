@@ -845,7 +845,7 @@ impl LegacyOle2Codec {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ole2_codec::encode_utf16le;
+    use crate::ole2_codec::encode_utf16le_swar;
     use crate::{FormatDetector, Hwp5Codec, Hwp5DocumentPayload, Hwp5ParagraphRecord};
 
     #[test]
@@ -906,7 +906,7 @@ mod tests {
         const HWP5_CTRL_INLINE_TAB: u16 = 0x0009;
         const HWP5_CTRL_HYPHEN: u16 = 0x0018;
         let mut payload = Vec::new();
-        payload.extend_from_slice(&encode_utf16le("문단앞"));
+        payload.extend_from_slice(&encode_utf16le_swar("문단앞"));
         payload.extend_from_slice(&HWP5_CTRL_SECTION_COL.to_le_bytes());
         for i in 0..6u16 {
             payload.extend_from_slice(&(0xAC00 + i).to_le_bytes());
@@ -921,9 +921,9 @@ mod tests {
         payload.extend_from_slice(&[0u8; 12]);
         payload.extend_from_slice(&HWP5_CTRL_INLINE_TAB.to_le_bytes());
         payload.extend_from_slice(&HWP5_CTRL_HYPHEN.to_le_bytes());
-        payload.extend_from_slice(&encode_utf16le("문단뒤"));
+        payload.extend_from_slice(&encode_utf16le_swar("문단뒤"));
         payload.extend_from_slice(&0x000Au16.to_le_bytes());
-        payload.extend_from_slice(&encode_utf16le("둘째줄"));
+        payload.extend_from_slice(&encode_utf16le_swar("둘째줄"));
         payload.extend_from_slice(&0x000Du16.to_le_bytes());
 
         let decoded = Hwp5Codec::decode_hwp5_para_text(&payload).unwrap();

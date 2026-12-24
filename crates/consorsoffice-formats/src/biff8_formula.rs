@@ -119,8 +119,9 @@ pub(crate) fn formula_records(
     cached: Option<&XlsxCachedValue>,
 ) -> Vec<u8> {
     let text = match cached {
-        Some(XlsxCachedValue::Text(text)) if string_record_len(text).is_some() => {
-            Some(text.as_str())
+        Some(XlsxCachedValue::Text(text)) => {
+            let (units, wide) = string_record_meta(text);
+            string_record_len(units, wide).map(|body| (text.as_str(), units, wide, body))
         }
         _ => None,
     };
@@ -143,33 +144,43 @@ pub(crate) fn formula_records(
     out.extend(0u32.to_le_bytes());
     out.extend((rgce.len() as u16).to_le_bytes());
     out.extend(rgce);
-    if let Some(text) = text {
-        string_record(&mut out, text);
+    if let Some((text, units, wide, body)) = text {
+        string_record(&mut out, text, units, wide, body);
     }
     out
 }
 
+/// UTF-16 unit count and byte width of one STRING record in one pass over `text`.
+fn string_record_meta(text: &str) -> (usize, bool) {
+    let mut units = 0usize;
+    let mut wide = false;
+    for unit in text.encode_utf16() {
+        units += 1;
+        wide |= unit > 0xFF;
+    }
+    (units, wide)
+}
+
 /// Bytes of the STRING record body for `text` (MS-XLS 2.4.269), or `None` when the text does not fit
 /// one record; the cell then keeps no cached text and holds the recomputed result on load.
-fn string_record_len(text: &str) -> Option<usize> {
-    let units = text.encode_utf16().count();
-    let wide = text.encode_utf16().any(|u| u > 0xFF);
+fn string_record_len(units: usize, wide: bool) -> Option<usize> {
     let body = 3 + if wide { units * 2 } else { units };
     (body <= MAX_BIFF8_RECORD_DATA_LEN).then_some(body)
 }
 
-fn string_record(out: &mut Vec<u8>, text: &str) {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let wide = units.iter().any(|u| *u > 0xFF);
-    let body = string_record_len(text).unwrap_or(3);
+fn string_record(out: &mut Vec<u8>, text: &str, units: usize, wide: bool, body: usize) {
     out.extend(BIFF8_STRING.to_le_bytes());
     out.extend((body as u16).to_le_bytes());
-    out.extend((units.len() as u16).to_le_bytes());
+    out.extend((units as u16).to_le_bytes());
     out.push(u8::from(wide));
     if wide {
-        out.extend(units.iter().flat_map(|u| u.to_le_bytes()));
+        for unit in text.encode_utf16() {
+            out.extend(unit.to_le_bytes());
+        }
     } else {
-        out.extend(units.iter().map(|u| *u as u8));
+        for unit in text.encode_utf16() {
+            out.push(unit as u8);
+        }
     }
 }
 
@@ -777,25 +788,40 @@ fn call_text(stack: &mut Vec<(String, usize)>, name: &str, count: usize) -> Opti
 
 fn cell_text(row: u16, col_field: u16) -> String {
     let mut col = u32::from(col_field & COL_MASK) + 1;
-    let mut letters = Vec::new();
+    let mut letters = [0u8; 8];
+    let mut start = letters.len();
     while col > 0 {
         col -= 1;
-        letters.push(b'A' + (col % 26) as u8);
+        start -= 1;
+        letters[start] = b'A' + (col % 26) as u8;
         col /= 26;
     }
-    letters.reverse();
-    let letters = String::from_utf8_lossy(&letters).into_owned();
-    let col_mark = if col_field & COL_RELATIVE == 0 {
-        "$"
-    } else {
-        ""
-    };
-    let row_mark = if col_field & ROW_RELATIVE == 0 {
-        "$"
-    } else {
-        ""
-    };
-    format!("{col_mark}{letters}{row_mark}{}", u32::from(row) + 1)
+    let col_letters = &letters[start..];
+    let mut out = String::with_capacity(2 + col_letters.len() + 5);
+    if col_field & COL_RELATIVE == 0 {
+        out.push('$');
+    }
+    for &letter in col_letters {
+        out.push(char::from(letter));
+    }
+    if col_field & ROW_RELATIVE == 0 {
+        out.push('$');
+    }
+    let mut row_number = u32::from(row) + 1;
+    let mut digits = [0u8; 5];
+    let mut at = digits.len();
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (row_number % 10) as u8;
+        row_number /= 10;
+        if row_number == 0 {
+            break;
+        }
+    }
+    for &digit in &digits[at..] {
+        out.push(char::from(digit));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -902,5 +928,49 @@ mod tests {
         // Oversized source formula string fails closed before building token buffer.
         let huge_expr = "1+".repeat(40_000) + "1";
         assert!(encode_rgce(&huge_expr).is_err());
+    }
+
+    #[test]
+    fn cached_string_record_keeps_narrow_wide_and_oversized_forms() {
+        let narrow = formula_records(
+            0,
+            0,
+            &[PTG_INT, 1, 0],
+            Some(&XlsxCachedValue::Text("AB".into())),
+        );
+        assert_eq!(
+            &narrow[narrow.len() - 9..],
+            [0x07, 0x02, 0x05, 0x00, 0x02, 0x00, 0x00, b'A', b'B']
+        );
+        let wide = formula_records(
+            0,
+            0,
+            &[PTG_INT, 1, 0],
+            Some(&XlsxCachedValue::Text("가".into())),
+        );
+        assert_eq!(
+            &wide[wide.len() - 9..],
+            [0x07, 0x02, 0x05, 0x00, 0x01, 0x00, 0x01, 0x00, 0xAC]
+        );
+        let oversized = "A".repeat(MAX_BIFF8_RECORD_DATA_LEN);
+        let refused = formula_records(
+            0,
+            0,
+            &[PTG_INT, 1, 0],
+            Some(&XlsxCachedValue::Text(oversized)),
+        );
+        assert_eq!(refused.len(), 4 + FORMULA_FIXED_LEN + 3);
+    }
+
+    #[test]
+    fn cell_text_formats_flags_and_maximum_coordinates() {
+        assert_eq!(cell_text(0, 0), "$A$1");
+        assert_eq!(cell_text(0, COL_RELATIVE | ROW_RELATIVE), "A1");
+        assert_eq!(cell_text(0, COL_RELATIVE), "A$1");
+        assert_eq!(cell_text(0, ROW_RELATIVE), "$A1");
+        assert_eq!(
+            cell_text(u16::MAX, COL_MASK | COL_RELATIVE | ROW_RELATIVE),
+            "XFD65536"
+        );
     }
 }

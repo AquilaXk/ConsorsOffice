@@ -1,7 +1,8 @@
 use crate::decode_budget::DecodeBudget;
 use crate::ole2_codec::{
-    append_len_prefixed_utf16le, decode_utf16le, encode_utf16le, read_len_prefixed_utf16le,
-    read_u16_le, read_u32_le, write_u32_le, Ole2ContainerCodec, Ole2StreamEntry,
+    append_len_prefixed_utf16le, decode_utf16le, encode_utf16le_swar_into,
+    read_len_prefixed_utf16le, read_u16_le, read_u32_le, write_u32_le, Ole2ContainerCodec,
+    Ole2StreamEntry,
 };
 use crate::{ConsorsOfficeError, Ole2SecurityGuard};
 
@@ -46,9 +47,14 @@ impl Hwp5Codec {
     pub const MAX_TOTAL_HWP5_TABLE_CELLS: usize = 65_536;
 
     pub fn encode_record_header(tag_id: u16, level: u16, size: usize) -> Vec<u8> {
+        let mut out = Vec::with_capacity(8);
+        Self::append_record_header(&mut out, tag_id, level, size);
+        out
+    }
+
+    fn append_record_header(out: &mut Vec<u8>, tag_id: u16, level: u16, size: usize) {
         let tag_bits = (tag_id as u32) & 0x03FF;
         let level_bits = ((level as u32) & 0x03FF) << 10;
-        let mut out = Vec::with_capacity(8);
         if size < 0x0FFF {
             let word = tag_bits | level_bits | (((size as u32) & 0x0FFF) << 20);
             out.extend_from_slice(&word.to_le_bytes());
@@ -57,7 +63,29 @@ impl Hwp5Codec {
             out.extend_from_slice(&word.to_le_bytes());
             out.extend_from_slice(&(size as u32).to_le_bytes());
         }
-        out
+    }
+
+    fn begin_record(out: &mut Vec<u8>) -> usize {
+        let start = out.len();
+        out.extend_from_slice(&0u32.to_le_bytes());
+        start
+    }
+
+    fn finish_record(out: &mut Vec<u8>, start: usize, tag_id: u16, level: u16) {
+        let body_start = start + 4;
+        let size = out.len() - body_start;
+        let tag_bits = (tag_id as u32) & 0x03FF;
+        let level_bits = ((level as u32) & 0x03FF) << 10;
+        if size < 0x0FFF {
+            let word = tag_bits | level_bits | (((size as u32) & 0x0FFF) << 20);
+            out[start..start + 4].copy_from_slice(&word.to_le_bytes());
+        } else {
+            out.resize(out.len() + 4, 0);
+            out.copy_within(body_start..body_start + size, body_start + 4);
+            let word = tag_bits | level_bits | (0x0FFFu32 << 20);
+            out[start..start + 4].copy_from_slice(&word.to_le_bytes());
+            out[start + 4..start + 8].copy_from_slice(&(size as u32).to_le_bytes());
+        }
     }
 
     pub fn decode_record_header(
@@ -150,29 +178,25 @@ impl Hwp5Codec {
         let mut doc_props = Vec::new();
         append_len_prefixed_utf16le(&mut doc_props, &payload.agency_name);
         append_len_prefixed_utf16le(&mut doc_props, &payload.document_number);
-        let mut doc_info_stream =
-            Self::encode_record_header(Self::HWPTAG_DOCUMENT_PROPERTIES, 0, doc_props.len());
+        let mut doc_info_stream = Vec::new();
+        Self::append_record_header(
+            &mut doc_info_stream,
+            Self::HWPTAG_DOCUMENT_PROPERTIES,
+            0,
+            doc_props.len(),
+        );
         doc_info_stream.extend_from_slice(&doc_props);
 
         let mut section0 = Vec::new();
         for para in &payload.paragraphs {
-            let mut p_header = Vec::new();
-            append_len_prefixed_utf16le(&mut p_header, &para.style_name);
-            p_header.push(if para.is_official_header { 1 } else { 0 });
-            section0.extend_from_slice(&Self::encode_record_header(
-                Self::HWPTAG_PARA_HEADER,
-                0,
-                p_header.len(),
-            ));
-            section0.extend_from_slice(&p_header);
+            let header_start = Self::begin_record(&mut section0);
+            append_len_prefixed_utf16le(&mut section0, &para.style_name);
+            section0.push(if para.is_official_header { 1 } else { 0 });
+            Self::finish_record(&mut section0, header_start, Self::HWPTAG_PARA_HEADER, 0);
 
-            let text_utf16 = encode_utf16le(&para.text);
-            section0.extend_from_slice(&Self::encode_record_header(
-                Self::HWPTAG_PARA_TEXT,
-                1,
-                text_utf16.len(),
-            ));
-            section0.extend_from_slice(&text_utf16);
+            let text_start = Self::begin_record(&mut section0);
+            encode_utf16le_swar_into(&para.text, &mut section0);
+            Self::finish_record(&mut section0, text_start, Self::HWPTAG_PARA_TEXT, 1);
         }
 
         for tbl in std::iter::once(&payload.table_cells).chain(extra_tables.iter()) {
@@ -186,32 +210,24 @@ impl Hwp5Codec {
                 for row in tbl {
                     tbl_hdr.extend_from_slice(&(row.len() as u16).to_le_bytes());
                 }
-                section0.extend_from_slice(&Self::encode_record_header(
-                    Self::HWPTAG_TABLE,
-                    1,
-                    tbl_hdr.len(),
-                ));
+                Self::append_record_header(&mut section0, Self::HWPTAG_TABLE, 1, tbl_hdr.len());
                 section0.extend_from_slice(&tbl_hdr);
                 for (r_idx, row) in tbl.iter().enumerate() {
                     for (c_idx, cell) in row.iter().enumerate() {
-                        let mut list_hdr = Vec::with_capacity(8);
-                        list_hdr.extend_from_slice(&1u16.to_le_bytes());
-                        list_hdr.extend_from_slice(&(c_idx as u16).to_le_bytes());
-                        list_hdr.extend_from_slice(&(r_idx as u16).to_le_bytes());
-                        list_hdr.extend_from_slice(&0u16.to_le_bytes());
-                        section0.extend_from_slice(&Self::encode_record_header(
+                        let list_start = Self::begin_record(&mut section0);
+                        section0.extend_from_slice(&1u16.to_le_bytes());
+                        section0.extend_from_slice(&(c_idx as u16).to_le_bytes());
+                        section0.extend_from_slice(&(r_idx as u16).to_le_bytes());
+                        section0.extend_from_slice(&0u16.to_le_bytes());
+                        Self::finish_record(
+                            &mut section0,
+                            list_start,
                             Self::ALT_HWPTAG_LIST_HEADER,
                             2,
-                            list_hdr.len(),
-                        ));
-                        section0.extend_from_slice(&list_hdr);
-                        let cell_utf16 = encode_utf16le(cell);
-                        section0.extend_from_slice(&Self::encode_record_header(
-                            Self::HWPTAG_PARA_TEXT,
-                            3,
-                            cell_utf16.len(),
-                        ));
-                        section0.extend_from_slice(&cell_utf16);
+                        );
+                        let cell_start = Self::begin_record(&mut section0);
+                        encode_utf16le_swar_into(cell, &mut section0);
+                        Self::finish_record(&mut section0, cell_start, Self::HWPTAG_PARA_TEXT, 3);
                     }
                 }
             }
@@ -234,7 +250,7 @@ impl Hwp5Codec {
     }
 
     pub fn unpack(bytes: &[u8]) -> Result<Hwp5DocumentPayload, ConsorsOfficeError> {
-        Ok(Self::unpack_multi_tables(bytes)?.0)
+        Ok(Self::unpack_internal(bytes, false)?.0)
     }
 
     fn collect_ordered_section_streams(streams: &[Ole2StreamEntry]) -> Vec<&Ole2StreamEntry> {
@@ -283,6 +299,13 @@ impl Hwp5Codec {
 
     pub fn unpack_multi_tables(
         bytes: &[u8],
+    ) -> Result<(Hwp5DocumentPayload, Vec<Hwp5TableGrid>), ConsorsOfficeError> {
+        Self::unpack_internal(bytes, true)
+    }
+
+    fn unpack_internal(
+        bytes: &[u8],
+        collect_all_tables: bool,
     ) -> Result<(Hwp5DocumentPayload, Vec<Hwp5TableGrid>), ConsorsOfficeError> {
         let streams = Ole2ContainerCodec::unpack(bytes)?;
         let file_header = streams
@@ -361,7 +384,7 @@ impl Hwp5Codec {
 
         let mut paragraphs: Vec<Hwp5ParagraphRecord> = Vec::new();
         let mut table_cells: Vec<Vec<String>> = Vec::new();
-        let mut all_tables: Vec<Vec<Vec<String>>> = Vec::new();
+        let mut table_row_counts: Vec<usize> = Vec::new();
 
         for sec_entry in section_entries {
             let section_bytes = Self::stream_bytes(&sec_entry.data, is_compressed, &mut inflated)?;
@@ -372,9 +395,22 @@ impl Hwp5Codec {
                 &mut total_table_cells,
                 &mut paragraphs,
                 &mut table_cells,
-                &mut all_tables,
+                &mut table_row_counts,
             )?;
         }
+
+        let all_tables = if collect_all_tables {
+            let mut tables = Vec::with_capacity(table_row_counts.len());
+            let mut start = 0usize;
+            for count in table_row_counts {
+                let end = start + count;
+                tables.push(table_cells[start..end].to_vec());
+                start = end;
+            }
+            tables
+        } else {
+            Vec::new()
+        };
 
         Ok((
             Hwp5DocumentPayload {
@@ -429,7 +465,7 @@ impl Hwp5Codec {
         total_table_cells: &mut usize,
         paragraphs: &mut Vec<Hwp5ParagraphRecord>,
         table_cells: &mut Vec<Vec<String>>,
-        all_tables: &mut Vec<Vec<Vec<String>>>,
+        table_row_counts: &mut Vec<usize>,
     ) -> Result<(), ConsorsOfficeError> {
         let mut pending_meta: Option<(String, bool)> = None;
         let mut offset = 0usize;
@@ -491,8 +527,8 @@ impl Hwp5Codec {
                         Self::parse_table_record(section_bytes, start, end, total_table_cells)?
                     };
                     if !parsed_rows.is_empty() {
-                        table_cells.extend(parsed_rows.iter().cloned());
-                        all_tables.push(parsed_rows);
+                        table_row_counts.push(parsed_rows.len());
+                        table_cells.extend(parsed_rows);
                     }
                 }
                 crate::hwp_eqedit::HWPTAG_EQEDIT => {
@@ -981,5 +1017,68 @@ impl Hwp5Codec {
         Err(ConsorsOfficeError::CorruptedContainer(
             "HWP 5.0 표 레코드(HWPTAG_TABLE) 구조가 손상되었습니다.".to_string(),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(cells: &[&str]) -> Vec<String> {
+        cells.iter().map(|cell| (*cell).to_string()).collect()
+    }
+
+    #[test]
+    fn record_header_encodes_inline_and_extended_sizes() {
+        assert_eq!(
+            Hwp5Codec::encode_record_header(Hwp5Codec::STD_HWPTAG_TABLE, 2, 0x0FFE),
+            [0x3D, 0x08, 0xE0, 0xFF]
+        );
+        assert_eq!(
+            Hwp5Codec::encode_record_header(Hwp5Codec::STD_HWPTAG_TABLE, 2, 0x0FFF),
+            [0x3D, 0x08, 0xF0, 0xFF, 0xFF, 0x0F, 0x00, 0x00]
+        );
+    }
+
+    #[test]
+    fn multi_table_unpack_keeps_flat_rows_and_table_groups() {
+        let payload = Hwp5DocumentPayload {
+            version: (5, 0, 3, 0),
+            is_template: false,
+            agency_name: "기관".to_string(),
+            document_number: "문서".to_string(),
+            paragraphs: Vec::new(),
+            table_cells: vec![row(&["A", "B"]), row(&["C", "D"])],
+        };
+        let extra = vec![vec![row(&["E"])]];
+        let bytes = Hwp5Codec::pack_multi_tables(&payload, &extra).expect("pack tables");
+        let (unpacked, tables) = Hwp5Codec::unpack_multi_tables(&bytes).expect("unpack tables");
+        assert_eq!(
+            unpacked.table_cells,
+            vec![row(&["A", "B"]), row(&["C", "D"]), row(&["E"])]
+        );
+        assert_eq!(tables, vec![payload.table_cells.clone(), extra[0].clone()]);
+        let single = Hwp5Codec::unpack(&bytes).expect("unpack payload");
+        assert_eq!(single.table_cells, unpacked.table_cells);
+    }
+
+    #[test]
+    fn long_paragraph_roundtrips_with_extended_record_header() {
+        let text = "가".repeat(3_000);
+        let payload = Hwp5DocumentPayload {
+            version: (5, 0, 3, 0),
+            is_template: false,
+            agency_name: "기관".to_string(),
+            document_number: "문서".to_string(),
+            paragraphs: vec![Hwp5ParagraphRecord {
+                text: text.clone(),
+                style_name: "본문".to_string(),
+                is_official_header: false,
+            }],
+            table_cells: Vec::new(),
+        };
+        let bytes = Hwp5Codec::pack(&payload).expect("pack long paragraph");
+        let unpacked = Hwp5Codec::unpack(&bytes).expect("unpack long paragraph");
+        assert_eq!(unpacked.paragraphs[0].text, text);
     }
 }

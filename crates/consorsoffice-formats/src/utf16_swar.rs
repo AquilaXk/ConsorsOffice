@@ -276,11 +276,6 @@ pub fn encode_utf16le_scalar_baseline(text: &str) -> Vec<u8> {
 }
 
 #[inline]
-pub(crate) fn encode_utf16le(text: &str) -> Vec<u8> {
-    encode_utf16le_swar(text)
-}
-
-#[inline]
 pub(crate) fn decode_utf16le(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
     decode_utf16le_swar(bytes)
 }

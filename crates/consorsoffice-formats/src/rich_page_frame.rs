@@ -2,6 +2,7 @@
 //! `w:hdr`/`w:ftr` parts a section points to, the ODT master page's `style:header`/`style:footer`, and
 //! the HWPX `hp:header`/`hp:footer` controls of the first paragraph. The readers live next to each
 //! format's body reader; this module holds what the writers and the readers share.
+use std::fmt::Write;
 
 use crate::rich_defaults::RichDefaults;
 use crate::rich_document::{
@@ -132,10 +133,7 @@ pub(crate) fn docx_cols_xml(
             format!("<w:cols w:num=\"{count}\" w:space=\"{first_gap}\" w:equalWidth=\"0\"{sep}>");
         for spec in specs {
             let w = spec.width_twips.min(MAX_COLUMN_TWIPS);
-            xml.push_str(&format!(
-                "<w:col w:w=\"{w}\" w:space=\"{}\"/>",
-                spec.gap_twips
-            ));
+            let _ = write!(xml, "<w:col w:w=\"{w}\" w:space=\"{}\"/>", spec.gap_twips);
         }
         xml.push_str("</w:cols>");
         return xml;
@@ -162,9 +160,9 @@ pub(crate) fn docx_cols_xml(
             (i == 0) == (narrow == RichNarrowColumn::First) && (i == 0 || i + 1 == count);
         let w = if is_narrow { narrow_w } else { other_w };
         if i + 1 < count {
-            xml.push_str(&format!("<w:col w:w=\"{w}\" w:space=\"{gap}\"/>"));
+            let _ = write!(xml, "<w:col w:w=\"{w}\" w:space=\"{gap}\"/>");
         } else {
-            xml.push_str(&format!("<w:col w:w=\"{w}\"/>"));
+            let _ = write!(xml, "<w:col w:w=\"{w}\"/>");
         }
     }
     xml.push_str("</w:cols>");
@@ -510,15 +508,15 @@ pub(crate) fn docx_frame_parts_and_refs(
         } else {
             ("w:footerReference", "footer", DOCX_FOOTER_CONTENT_TYPE)
         };
-        refs.section
-            .push_str(&format!("<{tag} w:type=\"{ref_type}\" r:id=\"{id}\"/>"));
-        refs.relationships.push_str(&format!(
+        let _ = write!(refs.section, "<{tag} w:type=\"{ref_type}\" r:id=\"{id}\"/>");
+        let _ = write!(refs.relationships,
             "<Relationship Id=\"{id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}\" Target=\"{}\"/>",
             part.trim_start_matches("word/")
-        ));
-        refs.content_types.push_str(&format!(
+        );
+        let _ = write!(
+            refs.content_types,
             "<Override PartName=\"/{part}\" ContentType=\"{content_type}\"/>"
-        ));
+        );
         entries.push((part.to_string(), xml.into_bytes()));
     }
     if frame.first_page_different {

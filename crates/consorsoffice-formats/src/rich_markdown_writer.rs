@@ -1,6 +1,7 @@
 //! Markdown writer for [`RichDocument`], preserving headings, nested bullet/ordered lists with
 //! delimiter punctuation, inline character runs (bold, italic, underline, strike, highlight,
 //! superscript/subscript, hyperlinks), and pipe tables (including cell hyperlinks).
+use std::fmt::Write;
 
 use crate::rich_document::{
     safe_link_target, RichBlock, RichDocument, RichListKind, RichNumberEnclosure, RichParagraph,
@@ -100,7 +101,7 @@ fn render_markdown_runs(p: &RichParagraph) -> String {
             } else {
                 "en"
             };
-            out.push_str(&format!("[^{prefix}{id}]"));
+            let _ = write!(out, "[^{prefix}{id}]");
             continue;
         }
         let safe_url = run

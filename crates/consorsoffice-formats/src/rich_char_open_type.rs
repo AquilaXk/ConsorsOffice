@@ -9,6 +9,7 @@
 //!
 //! Only DOCX carries these. ODT, RTF, HWPX and Pages have no counterpart, so a save to them drops the features (the Pages
 //! write warns, see `pages_write_loss`).
+use std::fmt::Write;
 
 use crate::xml_stream::{attr, Attrs};
 
@@ -151,7 +152,7 @@ impl OpenType {
         if self.style_sets != 0 {
             xml.push_str("<w14:stylisticSets>");
             for id in (1..=MAX_STYLE_SET).filter(|id| self.style_sets >> (id - 1) & 1 == 1) {
-                xml.push_str(&format!("<w14:styleSet w14:id=\"{id}\"/>"));
+                let _ = write!(xml, "<w14:styleSet w14:id=\"{id}\"/>");
             }
             xml.push_str("</w14:stylisticSets>");
         }

@@ -1,3 +1,5 @@
+use std::fmt::Write;
+
 use crate::cell_type::CellValueKind;
 use crate::rtf_xml_helpers::{
     extract_attr, extract_odf_blocks_in_order, extract_odf_inline_text, extract_tag_bodies,
@@ -15,7 +17,9 @@ use crate::sheet_styling::ods_page::title_end;
 use crate::sheet_styling::ods_shapes::{OdsShapeStyles, DRAW_NS, SVG_NS};
 use crate::sheet_styling::ods_styles::OdsStyleTable;
 use crate::sheet_styling::ods_view::{settings_xml, GroupWriter, TabStyles, TABLEOOO_NS};
+use crate::sheet_styling::ods_whatif::OdsDataTableSweep;
 use crate::sheet_styling::sheet_rules::ods_rules::{OdsRuleTable, CALCEXT_NS};
+use crate::sheet_styling::sheet_spill::SpillCover;
 use crate::sheet_styling::{hides_every_sheet, IdMemo, SheetStyling};
 use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec};
 
@@ -639,8 +643,22 @@ impl OdfCodec {
         let matrices: std::collections::HashMap<(u32, u32), crate::SpillRef> = styling
             .map(|st| st.spills.iter().map(|r| ((r.row, r.col), *r)).collect())
             .unwrap_or_default();
+        let mut spill_cover = styling
+            .map(|st| &st.spills)
+            .filter(|spills| !spills.is_empty())
+            .map(|spills| SpillCover::new(spills));
+        let mut data_tables = styling.and_then(|st| {
+            (!st.what_if.data_tables.is_empty())
+                .then(|| OdsDataTableSweep::new(&st.what_if.data_tables))
+        });
         for (row, row_cells) in grid {
             validations.enter_row(row);
+            if let Some(cover) = spill_cover.as_mut() {
+                cover.enter_row(row);
+            }
+            if let Some(sweep) = data_tables.as_mut() {
+                sweep.enter_row(row);
+            }
             if row > expected_row {
                 groups.close_all(content);
                 push_empty_rows(content, row - expected_row, &default_style);
@@ -672,7 +690,7 @@ impl OdfCodec {
                 .map_or(String::new(), |name| {
                     format!(" table:style-name=\"{name}\"")
                 });
-            content.push_str(&format!("<table:table-row{visibility}{height_style}>"));
+            let _ = write!(content, "<table:table-row{visibility}{height_style}>");
             let mut expected_col: u32 = 0;
             for (col, raw) in row_cells {
                 if col > expected_col {
@@ -703,25 +721,21 @@ impl OdfCodec {
                     _ => style_attr,
                 };
                 let filled = raw_kind == CellValueKind::Formula
-                    && styling.is_some_and(|st| {
-                        st.spills.iter().any(|a| a.covers_after_anchor(row, col))
-                    });
+                    && spill_cover
+                        .as_ref()
+                        .is_some_and(|cover| cover.covered_after_anchor(row, col));
                 let kind = if filled {
                     CellValueKind::Text
                 } else {
                     raw_kind
                 };
-                let dt_formula = (raw_kind != CellValueKind::Formula)
-                    .then(|| {
-                        styling.and_then(|st| {
-                            crate::sheet_styling::ods_whatif::ods_data_table_formula(
-                                &st.what_if.data_tables,
-                                row,
-                                col,
-                            )
-                        })
-                    })
-                    .flatten();
+                let dt_formula = if raw_kind == CellValueKind::Formula {
+                    None
+                } else {
+                    data_tables
+                        .as_ref()
+                        .and_then(|sweep| sweep.formula_at(row, col))
+                };
                 let style_attr = if let Some(of_expr) = dt_formula {
                     format!(
                         "{style_attr} table:formula=\"of:={}\"",

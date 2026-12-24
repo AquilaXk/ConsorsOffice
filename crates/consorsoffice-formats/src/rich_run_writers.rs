@@ -1,6 +1,7 @@
 //! Character-run property writers shared by the DOCX, ODT, and RTF rich writers: size (half
 //! points), font family, text color, and highlight color. Every value is validated or escaped for
 //! the target syntax; none is ever parsed as markup.
+use std::fmt::Write;
 
 use crate::rich_defaults::RichDefaults;
 use crate::rich_document::hex_to_highlight_name;
@@ -221,9 +222,10 @@ pub(crate) fn odt_font_face_decls(keys: &[OdtTextKey], defaults: &RichDefaults) 
     let mut xml = String::from("<office:font-face-decls>");
     for font in fonts {
         let f = XmlSanitizer::escape(font);
-        xml.push_str(&format!(
+        let _ = write!(
+            xml,
             "<style:font-face style:name=\"{f}\" svg:font-family=\"{f}\"/>"
-        ));
+        );
     }
     xml.push_str("</office:font-face-decls>");
     xml
@@ -276,11 +278,12 @@ impl RtfRunTables {
             RtfCodec::escape_rtf_text(defaults.font.as_deref().unwrap_or(RTF_FALLBACK_FONT))
         );
         for (i, font) in self.fonts.iter().enumerate() {
-            font_line.push_str(&format!(
+            let _ = write!(
+                font_line,
                 "{{\\f{}\\fnil {};}}",
                 i + 1,
                 RtfCodec::escape_rtf_text(font)
-            ));
+            );
         }
         font_line.push('}');
         lines.push(font_line);
@@ -288,12 +291,13 @@ impl RtfRunTables {
             let mut line = String::from("{\\colortbl;");
             for hex in &self.colors {
                 let n = u32::from_str_radix(hex, 16).unwrap_or(0);
-                line.push_str(&format!(
+                let _ = write!(
+                    line,
                     "\\red{}\\green{}\\blue{};",
                     (n >> 16) & 0xFF,
                     (n >> 8) & 0xFF,
                     n & 0xFF
-                ));
+                );
             }
             line.push('}');
             lines.push(line);

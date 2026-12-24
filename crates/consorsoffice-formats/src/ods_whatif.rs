@@ -9,7 +9,7 @@
 //!   [`MAX_DATA_TABLE_CELLS`], [`MAX_SHEET_DATA_TABLE_CELLS`], and [`MAX_WHATIF_TEXT_CHARS`]
 //!   (Fail-Closed; excess or malformed items increment `SheetWhatIf::rejected`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use crate::rtf_xml_helpers::parse_a1_zero_based;
@@ -50,56 +50,178 @@ fn quote_ods_sheet(name: &str) -> String {
     }
 }
 
-/// Returns the OpenFormula `of:=MULTIPLE.OPERATIONS(...)` expression (without leading `of:=`)
-/// if `(row, col)` lies inside any data table result range of `tables`.
-pub(crate) fn ods_data_table_formula(
-    tables: &[SheetDataTable],
-    row: u32,
-    col: u32,
-) -> Option<String> {
-    for t in tables.iter().take(MAX_DATA_TABLES) {
-        if row < t.first_row
-            || row > t.last_row
-            || col < t.first_col
-            || col > t.last_col
-            || t.first_row == 0
-            || t.first_col == 0
-        {
-            continue;
+/// Builds the OpenFormula `of:=MULTIPLE.OPERATIONS(...)` expression (without leading `of:=`)
+/// for `(row, col)` inside the result range of `t`.
+fn data_table_formula_at(t: &SheetDataTable, row: u32, col: u32) -> Option<String> {
+    if row < t.first_row
+        || row > t.last_row
+        || col < t.first_col
+        || col > t.last_col
+        || t.first_row == 0
+        || t.first_col == 0
+    {
+        return None;
+    }
+    let hdr_row = t.first_row - 1;
+    let hdr_col = t.first_col - 1;
+    let cur_col_str = a1_col(col);
+    let hdr_col_str = a1_col(hdr_col);
+    let cur_row_1 = row + 1;
+    let hdr_row_1 = hdr_row + 1;
+    match (t.row_input.as_deref(), t.col_input.as_deref()) {
+        (Some(ri), Some(ci)) => {
+            // 2-variable: formula at (hdr_row, hdr_col), col_input <- (row, hdr_col), row_input <- (hdr_row, col)
+            Some(format!(
+                "MULTIPLE.OPERATIONS([.${hdr_col_str}${hdr_row_1}];[.{}];[.${hdr_col_str}{cur_row_1}];[.{}];[.{cur_col_str}${hdr_row_1}])",
+                abs_a1(ci),
+                abs_a1(ri),
+            ))
         }
-        let hdr_row = t.first_row - 1;
-        let hdr_col = t.first_col - 1;
-        let cur_col_str = a1_col(col);
-        let hdr_col_str = a1_col(hdr_col);
-        let cur_row_1 = row + 1;
-        let hdr_row_1 = hdr_row + 1;
-        match (t.row_input.as_deref(), t.col_input.as_deref()) {
-            (Some(ri), Some(ci)) => {
-                // 2-variable: formula at (hdr_row, hdr_col), col_input <- (row, hdr_col), row_input <- (hdr_row, col)
-                return Some(format!(
-                    "MULTIPLE.OPERATIONS([.${hdr_col_str}${hdr_row_1}];[.{}];[.${hdr_col_str}{cur_row_1}];[.{}];[.{cur_col_str}${hdr_row_1}])",
-                    abs_a1(ci),
-                    abs_a1(ri),
-                ));
-            }
-            (None, Some(ci)) => {
-                // 1-variable col input: formula at (hdr_row, col), col_input <- (row, hdr_col)
-                return Some(format!(
-                    "MULTIPLE.OPERATIONS([.{cur_col_str}${hdr_row_1}];[.{}];[.${hdr_col_str}{cur_row_1}])",
-                    abs_a1(ci),
-                ));
-            }
-            (Some(ri), None) => {
-                // 1-variable row input: formula at (row, hdr_col), row_input <- (hdr_row, col)
-                return Some(format!(
-                    "MULTIPLE.OPERATIONS([.${hdr_col_str}{cur_row_1}];[.{}];[.{cur_col_str}${hdr_row_1}])",
-                    abs_a1(ri),
-                ));
-            }
-            (None, None) => {}
+        (None, Some(ci)) => {
+            // 1-variable col input: formula at (hdr_row, col), col_input <- (row, hdr_col)
+            Some(format!(
+                "MULTIPLE.OPERATIONS([.{cur_col_str}${hdr_row_1}];[.{}];[.${hdr_col_str}{cur_row_1}])",
+                abs_a1(ci),
+            ))
+        }
+        (Some(ri), None) => {
+            // 1-variable row input: formula at (row, hdr_col), row_input <- (hdr_row, col)
+            Some(format!(
+                "MULTIPLE.OPERATIONS([.${hdr_col_str}{cur_row_1}];[.{}];[.{cur_col_str}${hdr_row_1}])",
+                abs_a1(ri),
+            ))
+        }
+        (None, None) => None,
+    }
+}
+
+/// Finds the first data table formula covering each cell while rows are visited in ascending
+/// order. Each table enters and leaves once and the active column spans are rebuilt only when the
+/// active set changes, so a cell lookup costs O(log tables) instead of scanning every data table.
+pub(crate) struct OdsDataTableSweep<'a> {
+    tables: &'a [SheetDataTable],
+    starts: Vec<usize>,
+    ends: Vec<usize>,
+    next_start: usize,
+    next_end: usize,
+    active: BTreeSet<usize>,
+    segments: Vec<(u32, u32, usize)>,
+    current_row: Option<u32>,
+    dirty: bool,
+}
+
+impl<'a> OdsDataTableSweep<'a> {
+    pub(crate) fn new(tables: &'a [SheetDataTable]) -> Self {
+        let tables = &tables[..tables.len().min(MAX_DATA_TABLES)];
+        let usable: Vec<usize> = (0..tables.len())
+            .filter(|&i| {
+                let t = &tables[i];
+                t.first_row != 0
+                    && t.first_col != 0
+                    && t.first_row <= t.last_row
+                    && t.first_col <= t.last_col
+                    && (t.row_input.is_some() || t.col_input.is_some())
+            })
+            .collect();
+        let mut starts = usable.clone();
+        starts.sort_unstable_by_key(|&i| tables[i].first_row);
+        let mut ends = usable;
+        ends.sort_unstable_by_key(|&i| tables[i].last_row);
+        Self {
+            tables,
+            starts,
+            ends,
+            next_start: 0,
+            next_end: 0,
+            active: BTreeSet::new(),
+            segments: Vec::new(),
+            current_row: None,
+            dirty: false,
         }
     }
-    None
+
+    pub(crate) fn enter_row(&mut self, row: u32) {
+        if self.current_row == Some(row) {
+            return;
+        }
+        debug_assert!(self.current_row.is_none_or(|current| row >= current));
+        self.current_row = Some(row);
+        while self
+            .starts
+            .get(self.next_start)
+            .is_some_and(|&i| self.tables[i].first_row <= row)
+        {
+            let i = self.starts[self.next_start];
+            self.dirty |= self.active.insert(i);
+            self.next_start += 1;
+        }
+        while self
+            .ends
+            .get(self.next_end)
+            .is_some_and(|&i| self.tables[i].last_row < row)
+        {
+            let i = self.ends[self.next_end];
+            self.dirty |= self.active.remove(&i);
+            self.next_end += 1;
+        }
+        if self.dirty {
+            self.rebuild_segments();
+            self.dirty = false;
+        }
+    }
+
+    fn rebuild_segments(&mut self) {
+        self.segments.clear();
+        if self.active.is_empty() {
+            return;
+        }
+        let mut events: Vec<(u64, i8, usize)> = Vec::with_capacity(self.active.len() * 2);
+        for &i in &self.active {
+            let t = &self.tables[i];
+            events.push((u64::from(t.first_col), 1, i));
+            events.push((u64::from(t.last_col) + 1, -1, i));
+        }
+        events.sort_unstable_by_key(|&(col, kind, i)| (col, kind, i));
+        let mut live: BTreeSet<usize> = BTreeSet::new();
+        let mut idx = 0;
+        while idx < events.len() {
+            let col = events[idx].0;
+            while idx < events.len() && events[idx].0 == col {
+                let (_, kind, table) = events[idx];
+                if kind > 0 {
+                    live.insert(table);
+                } else {
+                    live.remove(&table);
+                }
+                idx += 1;
+            }
+            let Some(&first) = live.iter().next() else {
+                continue;
+            };
+            let Some(&(next_col, _, _)) = events.get(idx) else {
+                continue;
+            };
+            let start = u32::try_from(col).unwrap_or(u32::MAX);
+            let end = u32::try_from(next_col - 1).unwrap_or(u32::MAX);
+            if let Some(last) = self.segments.last_mut() {
+                if last.2 == first && last.1.saturating_add(1) == start {
+                    last.1 = end;
+                    continue;
+                }
+            }
+            self.segments.push((start, end, first));
+        }
+    }
+
+    pub(crate) fn formula_at(&self, row: u32, col: u32) -> Option<String> {
+        debug_assert_eq!(self.current_row, Some(row));
+        let at = self.segments.partition_point(|&(start, _, _)| start <= col);
+        let &(start, end, table) = self.segments.get(at.checked_sub(1)?)?;
+        if col < start || col > end {
+            return None;
+        }
+        data_table_formula_at(&self.tables[table], row, col)
+    }
 }
 
 /// Appends ODF 1.3 `<table:table>` elements carrying `<table:scenario>` for each scenario of `sheet_name`.
@@ -537,5 +659,52 @@ pub(crate) fn build_ods_data_tables(ops: &[(u32, u32, ParsedMultiOp)], what_if: 
         }
         sheet_cells += n;
         what_if.data_tables.push(table);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table(
+        first_row: u32,
+        first_col: u32,
+        last_row: u32,
+        last_col: u32,
+        row_input: Option<&str>,
+        col_input: Option<&str>,
+    ) -> SheetDataTable {
+        SheetDataTable {
+            first_row,
+            first_col,
+            last_row,
+            last_col,
+            row_input: row_input.map(str::to_string),
+            col_input: col_input.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn data_table_sweep_matches_the_linear_scan_row_by_row() {
+        let tables = vec![
+            table(0, 1, 2, 1, None, Some("A1")),
+            table(1, 1, 3, 1, Some("D1"), None),
+            table(2, 1, 4, 3, Some("E1"), Some("E2")),
+            table(2, 1, 4, 3, None, None),
+            table(4, 0, 5, 2, None, Some("A1")),
+            table(3, 0, 3, 0, None, Some("A1")),
+            table(3, 2, 3, 4, None, Some("C1")),
+        ];
+        let mut sweep = OdsDataTableSweep::new(&tables);
+        for row in 0..=6 {
+            sweep.enter_row(row);
+            for col in 0..=5 {
+                let expected = tables
+                    .iter()
+                    .take(MAX_DATA_TABLES)
+                    .find_map(|t| data_table_formula_at(t, row, col));
+                assert_eq!(sweep.formula_at(row, col), expected, "({row}, {col})");
+            }
+        }
     }
 }

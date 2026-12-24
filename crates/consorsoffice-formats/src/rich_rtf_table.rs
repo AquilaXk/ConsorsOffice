@@ -1,6 +1,7 @@
 //! RTF 1.9 table rows for [`RichTable`]: `\trowd`, cell right edges (`\cellxN`, twips), merge marks
 //! (`\clmgf`/`\clmrg` across, `\clvmgf`/`\clvmrg` down), `\cell` and `\row`; and the reverse
 //! mapping from the marks a reader saw to validated [`CellMerge`] regions.
+use std::fmt::Write;
 
 use std::collections::HashMap;
 
@@ -76,7 +77,7 @@ pub(crate) fn rtf_table_lines(table: &RichTable, table_idx: usize) -> Vec<String
                 if let Some(spans) = &spans {
                     push_marks(&mut line, spans, r, c);
                 }
-                line.push_str(&format!("\\cellx{}", TABLE_WIDTH_TWIPS * (c + 1) / cols));
+                let _ = write!(line, "\\cellx{}", TABLE_WIDTH_TWIPS * (c + 1) / cols);
             }
             line.push_str(" \\pard\\intbl\\ql\\sa0\\sl240\\slmult1 ");
             for cell in row {

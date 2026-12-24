@@ -2,6 +2,7 @@
 //! (`w:rPr`/`w:pPr`/`w:pStyle` plus `word/styles.xml`), ODT (automatic styles), Markdown
 //! (`**`/`*`/`~~`/`#`), TXT, and PDF (ordered text); RTF lives in `rich_rtf_writer.rs`. User text
 //! is always escaped for the target syntax and never parsed.
+use std::fmt::Write;
 
 use crate::docx_default_xml::{docx_default_fonts, docx_default_paragraph};
 use crate::docx_notes_writer::{
@@ -75,7 +76,7 @@ fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDe
     );
     for level in 1..=6u8 {
         let size = heading_half_points(level);
-        xml.push_str(&format!(
+        let _ = write!(xml,
             concat!(
                 "<w:style w:type=\"paragraph\" w:styleId=\"Heading{l}\"><w:name w:val=\"heading {l}\"/>",
                 "<w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/>",
@@ -85,12 +86,12 @@ fn docx_styles_xml(has_toc: bool, defaults: &RichDefaults, custom: &[RichStyleDe
             l = level,
             o = level - 1,
             s = size
-        ));
+        );
     }
     for (id, name) in [("ListBullet", "List Bullet"), ("ListNumber", "List Number")] {
-        xml.push_str(&format!(
+        let _ = write!(xml,
             "<w:style w:type=\"paragraph\" w:styleId=\"{id}\"><w:name w:val=\"{name}\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:contextualSpacing/></w:pPr></w:style>"
-        ));
+        );
     }
     xml.push_str(DOCX_CAPTION_STYLE_XML);
     xml.push_str(DOCX_LINK_STYLE_XML);

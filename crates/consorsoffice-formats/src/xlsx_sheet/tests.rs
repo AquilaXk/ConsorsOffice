@@ -4,6 +4,7 @@ use crate::rtf_xml_helpers::{
     extract_tags_or_self_closing_with_attrs, extract_tags_with_attrs, strip_tag_blocks,
 };
 use crate::XmlSanitizer;
+use std::fmt::Write;
 
 fn decode_xlsx_escapes_owned(s: String) -> String {
     decode_xlsx_escapes(Cow::Owned(s))
@@ -403,7 +404,7 @@ fn hostile_sheets_stay_linear_and_bounded() {
     // Hundreds of thousands of cells, a huge value, and deep junk nesting need no event limit.
     let mut body = String::new();
     for i in 0..200_000u32 {
-        body.push_str(&format!("<c r=\"A{}\"><v>{i}</v></c>", i + 1));
+        let _ = write!(body, "<c r=\"A{}\"><v>{i}</v></c>", i + 1);
     }
     let cells = new_cells(&sheet(&body), &[]).unwrap();
     assert_eq!(cells.len(), 200_000);
@@ -437,20 +438,22 @@ fn big_sheet() -> (String, Vec<String>) {
     let shared: Vec<String> = (0..500).map(|i| format!("문자열 {i} text")).collect();
     let mut xml = String::from("<worksheet><sheetData>");
     for r in 0..1_000u32 {
-        xml.push_str(&format!("<row r=\"{}\">", r + 1));
+        let _ = write!(xml, "<row r=\"{}\">", r + 1);
         for c in 0..104u32 {
             let a1 = format!("{}{}", crate::rtf_xml_helpers::format_col_letters(c), r + 1);
             match (r + c) % 4 {
-                0 => xml.push_str(&format!(
-                    "<c r=\"{a1}\" t=\"s\"><v>{}</v></c>",
-                    (r * c) % 500
-                )),
-                1 => xml.push_str(&format!("<c r=\"{a1}\"><v>{}.5</v></c>", r * c)),
-                2 => xml.push_str(&format!(
-                    "<c r=\"{a1}\"><f>SUM(A1:B{})</f><v>3</v></c>",
-                    r + 1
-                )),
-                _ => xml.push_str(&format!("<c r=\"{a1}\" s=\"1\"><v>{}</v></c>", r + c)),
+                0 => {
+                    let _ = write!(xml, "<c r=\"{a1}\" t=\"s\"><v>{}</v></c>", (r * c) % 500);
+                }
+                1 => {
+                    let _ = write!(xml, "<c r=\"{a1}\"><v>{}.5</v></c>", r * c);
+                }
+                2 => {
+                    let _ = write!(xml, "<c r=\"{a1}\"><f>SUM(A1:B{})</f><v>3</v></c>", r + 1);
+                }
+                _ => {
+                    let _ = write!(xml, "<c r=\"{a1}\" s=\"1\"><v>{}</v></c>", r + c);
+                }
             }
         }
         xml.push_str("</row>");
@@ -545,9 +548,10 @@ fn hostile_giant_spill_merge_and_excess_spills_do_not_oom() {
     // Excess spills fail closed instead of accumulating unboundedly.
     let mut excess = String::from("<worksheet><sheetData>");
     for r in 1..=4_097u32 {
-        excess.push_str(&format!(
+        let _ = write!(
+            excess,
             r#"<row r="{r}"><c r="A{r}"><f t="array" ref="A{r}:B{r}">SEQUENCE(1,2)</f><v>1</v></c></row>"#
-        ));
+        );
     }
     excess.push_str("</sheetData></worksheet>");
     let err = scan_worksheet(

@@ -1,4 +1,5 @@
 //! Parts of the XLSX package: the content types and the part that marks array formulas as dynamic (PD-217).
+use std::fmt::Write;
 
 use std::collections::HashMap;
 
@@ -58,9 +59,9 @@ pub(crate) fn build_content_types(sheet_count: usize) -> String {
         "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>",
     ));
     for idx in 1..=sheet_count {
-        content_types.push_str(&format!(
+        let _ = write!(content_types,
             "<Override PartName=\"/xl/worksheets/sheet{idx}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
-        ));
+        );
     }
     content_types.push_str(concat!(
         "<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>",

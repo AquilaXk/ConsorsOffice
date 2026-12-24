@@ -12,6 +12,7 @@
 //! 따른다.
 
 use std::collections::HashMap;
+use std::fmt::Write;
 
 use crate::rich_document::{
     RichBlock, RichListKind, RichListNumber, RichNumberEnclosure, RichNumberFormat, RichParagraph,
@@ -160,9 +161,9 @@ pub(crate) fn docx_numbering_xml(plan: &ListPlan) -> String {
         "<w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
     ));
     for (id, def) in plan.defs.iter().enumerate() {
-        xml.push_str(&format!(
+        let _ = write!(xml,
             "<w:abstractNum w:abstractNumId=\"{id}\"><w:multiLevelType w:val=\"hybridMultilevel\"/>"
-        ));
+        );
         for (level, number) in def.levels.iter().enumerate() {
             let (format, text) = match def.kind {
                 RichListKind::Bullet => ("bullet", BULLETS[level % BULLETS.len()].to_string()),
@@ -179,7 +180,7 @@ pub(crate) fn docx_numbering_xml(plan: &ListPlan) -> String {
                 }
             };
             let left = LEVEL_STEP_TWIPS * (level as u32 + 1);
-            xml.push_str(&format!(
+            let _ = write!(xml,
                 concat!(
                     "<w:lvl w:ilvl=\"{level}\"><w:start w:val=\"1\"/><w:numFmt w:val=\"{format}\"/>",
                     "<w:lvlText w:val=\"{text}\"/><w:lvlJc w:val=\"left\"/>",
@@ -190,20 +191,21 @@ pub(crate) fn docx_numbering_xml(plan: &ListPlan) -> String {
                 text = text,
                 left = left,
                 hanging = HANGING_TWIPS
-            ));
+            );
         }
         xml.push_str("</w:abstractNum>");
     }
     for (run, def) in plan.runs.iter().enumerate() {
-        xml.push_str(&format!(
+        let _ = write!(
+            xml,
             "<w:num w:numId=\"{}\"><w:abstractNumId w:val=\"{def}\"/>",
             run + 1
-        ));
+        );
         if plan.defs[*def].kind == RichListKind::Ordered {
             for level in 0..LIST_LEVELS {
-                xml.push_str(&format!(
+                let _ = write!(xml,
                     "<w:lvlOverride w:ilvl=\"{level}\"><w:startOverride w:val=\"1\"/></w:lvlOverride>"
-                ));
+                );
             }
         }
         xml.push_str("</w:num>");
@@ -230,10 +232,11 @@ pub(crate) fn odt_list_style_name(def: usize) -> String {
 pub(crate) fn odt_list_styles_xml(plan: &ListPlan) -> String {
     let mut xml = String::new();
     for (id, def) in plan.defs.iter().enumerate() {
-        xml.push_str(&format!(
+        let _ = write!(
+            xml,
             "<text:list-style style:name=\"{}\">",
             odt_list_style_name(id)
-        ));
+        );
         for (level, number) in def.levels.iter().enumerate() {
             let left = LEVEL_STEP_TWIPS * (level as u32 + 1);
             let position = format!(
@@ -248,14 +251,18 @@ pub(crate) fn odt_list_styles_xml(plan: &ListPlan) -> String {
             );
             let level_number = level + 1;
             match def.kind {
-                RichListKind::Bullet => xml.push_str(&format!(
+                RichListKind::Bullet => {
+                    let _ = write!(xml,
                     "<text:list-level-style-bullet text:level=\"{level_number}\" text:bullet-char=\"{}\">{position}</text:list-level-style-bullet>",
                     BULLETS[level % BULLETS.len()]
-                )),
-                RichListKind::Task => xml.push_str(&format!(
+                );
+                }
+                RichListKind::Task => {
+                    let _ = write!(xml,
                     "<text:list-level-style-bullet text:level=\"{level_number}\" text:bullet-char=\"{}\">{position}</text:list-level-style-bullet>",
                     if def.checked { "\u{2611}" } else { "\u{2610}" }
-                )),
+                );
+                }
                 RichListKind::Ordered => {
                     let (before, after) = enclosure_affixes(number.enclosure);
                     let prefix = if before.is_empty() {
@@ -263,10 +270,10 @@ pub(crate) fn odt_list_styles_xml(plan: &ListPlan) -> String {
                     } else {
                         format!(" style:num-prefix=\"{before}\"")
                     };
-                    xml.push_str(&format!(
+                    let _ = write!(xml,
                         "<text:list-level-style-number text:level=\"{level_number}\"{prefix} style:num-suffix=\"{after}\" style:num-format=\"{}\">{position}</text:list-level-style-number>",
                         odf_format(number.format)
-                    ));
+                    );
                 }
             }
         }
@@ -302,7 +309,7 @@ impl OdtListWriter {
         while self.depth < target {
             if self.depth == 0 {
                 let name = odt_list_style_name(plan.runs[run]);
-                body.push_str(&format!("<text:list text:style-name=\"{name}\">"));
+                let _ = write!(body, "<text:list text:style-name=\"{name}\">");
             } else {
                 body.push_str("<text:list>");
             }

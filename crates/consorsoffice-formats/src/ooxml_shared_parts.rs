@@ -1,4 +1,5 @@
 //! Shared ECMA-376 package parts: core properties, DrawingML theme, and table scaffolding.
+use std::fmt::Write;
 
 use crate::rich_word_features::MAX_PROPERTY_BYTES;
 use crate::xml_stream::{XmlEvent, XmlReader};
@@ -313,12 +314,12 @@ pub(crate) fn push_docx_table_properties_with_widths_for_page(
     out.push_str("<w:tblGrid>");
     if let Some(widths) = custom {
         for &w in widths {
-            out.push_str(&format!("<w:gridCol w:w=\"{w}\"/>"));
+            let _ = write!(out, "<w:gridCol w:w=\"{w}\"/>");
         }
     } else {
         let width = (page_text_width_twips.max(1) / cols).max(1);
         for _ in 0..cols {
-            out.push_str(&format!("<w:gridCol w:w=\"{width}\"/>"));
+            let _ = write!(out, "<w:gridCol w:w=\"{width}\"/>");
         }
     }
     out.push_str("</w:tblGrid>");
@@ -378,9 +379,9 @@ pub(crate) fn drawingml_theme_xml(name: &str) -> String {
     }
     xml.push_str("</a:fillStyleLst><a:lnStyleLst>");
     for w in [6350, 12700, 19050] {
-        xml.push_str(&format!(
+        let _ = write!(xml,
             "<a:ln w=\"{w}\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\">{fill}<a:prstDash val=\"solid\"/><a:miter lim=\"800000\"/></a:ln>"
-        ));
+        );
     }
     xml.push_str("</a:lnStyleLst><a:effectStyleLst>");
     for _ in 0..3 {

@@ -13,6 +13,7 @@
 //! that crosses a line or page break is found; each output line it touches gets its own quad,
 //! placed from the same glyph advances the line breaking uses. Searching is linear in the text
 //! and at most [`MAX_HIGHLIGHT_ANNOTATIONS`] annotations are written.
+use std::fmt::Write;
 
 use crate::pdf_text_wrap::units_before;
 use crate::pdf_writer::{
@@ -233,13 +234,14 @@ fn appearance_content(a: &PageAnnotation) -> String {
         PdfHighlightKind::Highlight => {
             let mut content = format!("/GS gs {color} rg");
             for q in &a.quads {
-                content.push_str(&format!(
+                let _ = write!(
+                    content,
                     "\n{} {} {} {} re f",
                     num(q.x0),
                     num(q.y0),
                     num(q.x1 - q.x0),
                     num(q.y1 - q.y0)
-                ));
+                );
             }
             content
         }
@@ -247,7 +249,7 @@ fn appearance_content(a: &PageAnnotation) -> String {
             let mut content = format!("{color} RG {} w", num(UNDERLINE_WIDTH_PT));
             for q in &a.quads {
                 let y = num(q.y0 + UNDERLINE_OFFSET_PT);
-                content.push_str(&format!("\n{} {y} m {} {y} l S", num(q.x0), num(q.x1)));
+                let _ = write!(content, "\n{} {y} m {} {y} l S", num(q.x0), num(q.x1));
             }
             content
         }

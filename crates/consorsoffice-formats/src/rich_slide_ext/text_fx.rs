@@ -7,6 +7,7 @@
 //! (2) the dependencies already in use cover the XML and the image budget; (3) the warp preset names are the ECMA-376 Part 1
 //! 20.1.10.76 `ST_TextShapeType` values (`presetTextWarpDefinitions.xml`), the path grammar is ECMA-376 Part 1 19.5.80
 //! `p:animMotion` (`M`, `L`, `C`, `Z`, `E`, in fractions of the slide size).
+use std::fmt::Write;
 
 use super::{check_range, validate_extrusion, SlideElementFill, SlideOutline, SlideShadow};
 use crate::rich_document::normalize_hex_color;
@@ -302,7 +303,7 @@ pub fn canonical_motion_path(raw: &str) -> Option<String> {
             }
             let v = (v * 1e6).round() / 1e6;
             out.push(' ');
-            out.push_str(&format!("{}", if v == 0.0 { 0.0 } else { v }));
+            let _ = write!(out, "{}", if v == 0.0 { 0.0 } else { v });
         }
         out.push(' ');
     }

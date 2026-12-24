@@ -8,6 +8,7 @@
 //!
 //! PD-376 adds the rest of the 고급 tab: the OpenType features ([`OpenType`], DOCX only) and the
 //! "문서 눈금이 지정되어 있으면 줄 눈금에 맞춤" switch (DOCX `w:snapToGrid`, on unless the run turns it off).
+use std::fmt::Write;
 
 use crate::rich_char_fx::TextFx;
 use crate::rich_char_open_type::OpenType;
@@ -122,7 +123,7 @@ impl CharAdvanced {
             ("kerningHalfPt", self.kerning_half_pt.map(i64::from)),
         ];
         for (key, value) in pairs.into_iter().filter_map(|(k, v)| v.map(|v| (k, v))) {
-            out.push_str(&format!(",\"{key}\":{value}"));
+            let _ = write!(out, ",\"{key}\":{value}");
         }
         if !self.open_type.is_none() {
             out.push_str(&format!(",\"openType\":{}", self.open_type.pack()));

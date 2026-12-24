@@ -9,6 +9,7 @@
 //! one solid fill per distinct colour, `fonts` carry the font colour (PD-227).
 //! Elements follow the ECMA-376 `CT_Stylesheet` sequence (`numFmts`, `fonts`, `fills`, `borders`,
 //! `cellStyleXfs`, `cellXfs`, `cellStyles`); spreadsheet programs reject any other order.
+use std::fmt::Write;
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -328,11 +329,12 @@ impl XlsxStyleTable {
         }
         let mut xml = format!("<numFmts count=\"{}\">", codes.len());
         for (n, code) in codes.iter().enumerate() {
-            xml.push_str(&format!(
+            let _ = write!(
+                xml,
                 "<numFmt numFmtId=\"{}\" formatCode=\"{}\"/>",
                 usize::from(CUSTOM_BASE) + n,
                 XmlSanitizer::escape(code)
-            ));
+            );
         }
         xml.push_str("</numFmts>");
         xml
@@ -343,9 +345,9 @@ impl XlsxStyleTable {
         xml.push_str("<fill><patternFill patternType=\"none\"/></fill>");
         xml.push_str("<fill><patternFill patternType=\"gray125\"/></fill>");
         for rgb in &self.fills {
-            xml.push_str(&format!(
+            let _ = write!(xml,
                 "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF{rgb:06X}\"/><bgColor indexed=\"64\"/></patternFill></fill>"
-            ));
+            );
         }
         xml.push_str("</fills>");
         xml
@@ -361,7 +363,9 @@ impl XlsxStyleTable {
         ] {
             match edge_xml(tag, edge) {
                 Some(side) => out.push_str(&side),
-                None => out.push_str(&format!("<{tag}/>")),
+                None => {
+                    let _ = write!(out, "<{tag}/>");
+                }
             }
         }
         out.push_str("<diagonal/></border>");
@@ -429,8 +433,12 @@ impl XlsxStyleTable {
             ("applyProtection", PART_PROTECTION, !protection.is_empty()),
         ] {
             match parts {
-                Some(p) => xf.push_str(&format!(" {name}=\"{}\"", u8::from(p & part != 0))),
-                None if present => xf.push_str(&format!(" {name}=\"1\"")),
+                Some(p) => {
+                    let _ = write!(xf, " {name}=\"{}\"", u8::from(p & part != 0));
+                }
+                None if present => {
+                    let _ = write!(xf, " {name}=\"1\"");
+                }
                 None => {}
             }
         }
@@ -521,12 +529,13 @@ pub(crate) fn cols_xml(columns: &BTreeMap<u32, u32>, digit_px: u32) -> String {
     }
     let mut xml = String::from("<cols>");
     for (start, end, px) in runs {
-        xml.push_str(&format!(
+        let _ = write!(
+            xml,
             "<col min=\"{}\" max=\"{}\" width=\"{}\" customWidth=\"1\"/>",
             start + 1,
             end + 1,
             px_to_xlsx_width(px, digit_px)
-        ));
+        );
     }
     xml.push_str("</cols>");
     xml

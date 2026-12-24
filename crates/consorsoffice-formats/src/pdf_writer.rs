@@ -12,6 +12,7 @@
 //! keeps what is the engine's own: which objects a page needs and their numbers, the page
 //! content (line breaking, mixed fonts, watermark and stamp markers) and the `/PageNumber` entry the
 //! engine's reader looks for.
+use std::fmt::Write;
 
 use crate::pdf_fixed::push_fixed2;
 use crate::pdf_highlight::{write_annotation, HighlightPass, PageAnnotation, PdfHighlight};
@@ -118,18 +119,19 @@ pub(crate) fn text_ops(x: f64, y: f64, size: f64, text: &str) -> String {
                         acc.push(c);
                     }
                     ' '..='~' => acc.push(c),
-                    _ => acc.push_str(&format!("\\{:03o}", c as u32)),
+                    _ => {
+                        let _ = write!(acc, "\\{:03o}", c as u32);
+                    }
                 }
                 acc
             });
-            out.push_str(&format!(
-                " /F1 {size:.2} Tf {dx:.2} {dy:.2} Td ({literal}) Tj"
-            ));
+            let _ = write!(out, " /F1 {size:.2} Tf {dx:.2} {dy:.2} Td ({literal}) Tj");
         } else {
-            out.push_str(&format!(
+            let _ = write!(
+                out,
                 " /F2 {size:.2} Tf {dx:.2} {dy:.2} Td <{}> Tj",
                 encode_utf16be_hex_impl(run)
-            ));
+            );
         }
         width_before += f64::from(mixed_units(run)) * size / 1000.0;
         rest = tail;

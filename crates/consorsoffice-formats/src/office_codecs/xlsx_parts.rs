@@ -2,6 +2,7 @@ use crate::odf_hwpx_codecs::OdsUnpacked;
 use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_tags_or_self_closing_with_attrs};
 use crate::sheet_styling::{SheetState, SheetStyling};
 use crate::XmlSanitizer;
+use std::fmt::Write;
 
 pub(super) const XLSX_ROOT_RELS: &str = concat!(
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
@@ -62,13 +63,14 @@ pub(super) fn build_workbook_parts(
         let state = states[i]
             .xlsx()
             .map_or(String::new(), |text| format!(" state=\"{text}\""));
-        workbook_xml.push_str(&format!(
+        let _ = write!(
+            workbook_xml,
             "<sheet name=\"{}\" sheetId=\"{num}\"{state} r:id=\"rId{num}\"/>",
             XmlSanitizer::escape(&clean_name)
-        ));
-        wb_rels_xml.push_str(&format!(
+        );
+        let _ = write!(wb_rels_xml,
             "<Relationship Id=\"rId{num}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{num}.xml\"/>"
-        ));
+        );
     }
     workbook_xml.push_str("</sheets>");
     let names: Vec<String> = active_sheets

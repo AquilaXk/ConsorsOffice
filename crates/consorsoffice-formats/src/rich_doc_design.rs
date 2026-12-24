@@ -4,6 +4,7 @@
 //! for DOC and Pages windows (`PD-471`).
 //!
 //! All untrusted values are bounded and validated Fail-Closed.
+use std::fmt::Write;
 
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{normalize_hex_color, ConsorsOfficeError, XmlSanitizer};
@@ -185,7 +186,7 @@ impl RichDocTheme {
         let mut clr = String::with_capacity(512);
         for (tag, hex) in CLR_SLOT_NAMES.iter().zip(self.colors.iter()) {
             let h = normalize_hex_color(hex).unwrap_or_else(|| "000000".to_string());
-            clr.push_str(&format!("<{tag}><a:srgbClr val=\"{h}\"/></{tag}>"));
+            let _ = write!(clr, "<{tag}><a:srgbClr val=\"{h}\"/></{tag}>");
         }
         let ext_lst = if self.style_set.is_some()
             || self.para_spacing.is_some()

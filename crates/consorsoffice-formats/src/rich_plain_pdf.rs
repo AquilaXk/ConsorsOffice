@@ -1,4 +1,5 @@
 //! Plain-text and fallback PDF serialization of [`RichDocument`] (split from `rich_writers.rs`).
+use std::fmt::Write;
 
 use crate::pdf_highlight::HighlightPass;
 use crate::pdf_image::pdf_image_object;
@@ -23,7 +24,7 @@ fn paragraph_plain_with_notes(
         }
         if let Some(key) = run.note_ref {
             if let Some(&ord) = ordinals.get(&key) {
-                out.push_str(&format!("[{ord}]"));
+                let _ = write!(out, "[{ord}]");
             }
         } else {
             out.push_str(&run.text);

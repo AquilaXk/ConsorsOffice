@@ -4,6 +4,7 @@
 //!
 //! A border edge is one 32-bit word (line kind in bits 24..=26, RGB in the low 24 bits), a cell's
 //! four edges are four words, so a whole look compares, hashes and deduplicates as plain words.
+use std::fmt::Write;
 
 /// Horizontal alignment; `General` follows the value (numbers right, text left).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -365,11 +366,9 @@ pub(crate) fn ods_border_attrs(borders: CellBorders) -> String {
         if edge.is_none() {
             continue;
         }
-        out.push_str(&format!(" fo:border-{side}=\"{}\"", ods_border_value(edge)));
+        let _ = write!(out, " fo:border-{side}=\"{}\"", ods_border_value(edge));
         if edge.line() == BorderLine::Double {
-            out.push_str(&format!(
-                " style:border-line-width-{side}=\"0.5pt 0.5pt 0.5pt\""
-            ));
+            let _ = write!(out, " style:border-line-width-{side}=\"0.5pt 0.5pt 0.5pt\"");
         }
     }
     out

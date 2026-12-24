@@ -336,9 +336,9 @@ fn shape_path(kind: SlideShapeType, x: f64, y: f64, w: f64, h: f64) -> String {
                 let px = cx + angle.cos() * rx * k;
                 let py = cy + angle.sin() * ry * k;
                 if i == 0 {
-                    path.push_str(&format!("{px:.2} {py:.2} m "));
+                    let _ = write!(path, "{px:.2} {py:.2} m ");
                 } else {
-                    path.push_str(&format!("{px:.2} {py:.2} l "));
+                    let _ = write!(path, "{px:.2} {py:.2} l ");
                 }
             }
             path.push('h');

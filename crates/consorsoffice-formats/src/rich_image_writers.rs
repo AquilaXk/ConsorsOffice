@@ -1,6 +1,7 @@
 //! Picture fragments for the container writers: DOCX `w:drawing` inline pictures, ODT
 //! `draw:frame` pictures and HWPX `hp:pic`. Each fragment references the media part by name; the
 //! caller stores the bytes unchanged (so a part is byte-identical to the model's picture).
+use std::fmt::Write;
 
 use std::collections::HashMap;
 
@@ -106,11 +107,12 @@ pub(crate) fn docx_content_type_defaults(media: &MediaParts) -> String {
     let mut out = String::new();
     for format in [RichImageFormat::Png, RichImageFormat::Jpeg] {
         if media.has_format(format) {
-            out.push_str(&format!(
+            let _ = write!(
+                out,
                 "<Default Extension=\"{}\" ContentType=\"{}\"/>",
                 format.extension(),
                 format.mime()
-            ));
+            );
         }
     }
     out

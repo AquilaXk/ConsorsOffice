@@ -15,6 +15,7 @@
 //! listed part that is missing, a picture that is not a sound PNG or JPEG, a newer `formatVersion`,
 //! or a model that is not strict JSON is refused whole. The writer re-reads what it wrote, so a
 //! package that the next open would refuse is never handed out.
+use std::fmt::Write;
 
 use crate::{
     ConsorsOfficeError, RichImage, RichImageFormat, StrictJsonValue, ZipArchiveCodec,
@@ -221,12 +222,13 @@ fn manifest_json(kind: PackageKind, media: &[PackageMedia]) -> String {
         if idx > 0 {
             out.push(',');
         }
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "{{\"path\":\"{}\",\"mediaType\":\"{}\",\"bytes\":{}}}",
             item.path,
             item.media_type(),
             item.bytes.len()
-        ));
+        );
     }
     out.push_str("]}");
     out

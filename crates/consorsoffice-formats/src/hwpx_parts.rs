@@ -4,6 +4,7 @@
 //! default), paragraph shapes (`paraPr`, id 0 is the default), two border fills, and the default
 //! style (`style id="0"`) plus optional heading styles; every paragraph and run in
 //! `section0.xml` refers to these IDs.
+use std::fmt::Write;
 
 use crate::rich_table_style::{CellFill, TableBorderEdge, TableBorderKind, TableCellBorders};
 use crate::{
@@ -75,9 +76,10 @@ fn border_fill(id: u32, line_type: &str) -> String {
         "<hh:borderFill id=\"{id}\" threeD=\"0\" shadow=\"0\" centerLine=\"NONE\" breakCellSeparateLine=\"0\"><hh:slash type=\"NONE\" Crooked=\"0\" isCounter=\"0\"/><hh:backSlash type=\"NONE\" Crooked=\"0\" isCounter=\"0\"/>"
     );
     for side in ["leftBorder", "rightBorder", "topBorder", "bottomBorder"] {
-        xml.push_str(&format!(
+        let _ = write!(
+            xml,
             "<hh:{side} type=\"{line_type}\" width=\"0.12 mm\" color=\"#000000\"/>"
-        ));
+        );
     }
     xml.push_str(
         "<hh:diagonal type=\"SOLID\" width=\"0.1 mm\" color=\"#000000\"/></hh:borderFill>",
@@ -396,18 +398,20 @@ pub(crate) fn header_xml_with_all(
 
     xml.push_str(&format!("<hh:fontfaces itemCnt=\"{}\">", FONT_LANGS.len()));
     for lang in FONT_LANGS {
-        xml.push_str(&format!(
+        let _ = write!(
+            xml,
             "<hh:fontface lang=\"{lang}\" fontCnt=\"{}\">",
             extra_fonts.len() + 1
-        ));
+        );
         for (id, face) in std::iter::once(DEFAULT_FONT_FACE)
             .chain(extra_fonts.iter().map(String::as_str))
             .enumerate()
         {
-            xml.push_str(&format!(
+            let _ = write!(
+                xml,
                 "<hh:font id=\"{id}\" face=\"{}\" type=\"TTF\" isEmbedded=\"0\"/>",
                 XmlSanitizer::escape(face)
-            ));
+            );
         }
         xml.push_str("</hh:fontface>");
     }
@@ -464,14 +468,14 @@ pub(crate) fn header_xml_with_all(
     ));
     xml.push_str("<hh:style id=\"0\" type=\"PARA\" name=\"바탕글\" engName=\"Normal\" paraPrIDRef=\"0\" charPrIDRef=\"0\" nextStyleIDRef=\"0\" langID=\"1042\" lockForm=\"0\"/>");
     for (idx, style) in extra_styles.iter().enumerate() {
-        xml.push_str(&format!(
+        let _ = write!(xml,
             "<hh:style id=\"{}\" type=\"PARA\" name=\"{}\" engName=\"{}\" paraPrIDRef=\"{}\" charPrIDRef=\"{}\" nextStyleIDRef=\"0\" langID=\"1042\" lockForm=\"0\"/>",
             idx + 1,
             XmlSanitizer::escape(&style.name),
             XmlSanitizer::escape(&style.eng_name),
             style.para_pr,
             style.char_pr
-        ));
+        );
     }
     xml.push_str(concat!(
         "</hh:styles></hh:refList>",
@@ -630,14 +634,16 @@ pub(crate) fn manifest_xml(mime: &str, parts: &[&str], media: &[(String, &str)])
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><odf:manifest xmlns:odf=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\"><odf:file-entry odf:full-path=\"/\" odf:media-type=\"{mime}\"/>"
     );
     for part in parts {
-        xml.push_str(&format!(
+        let _ = write!(
+            xml,
             "<odf:file-entry odf:full-path=\"{part}\" odf:media-type=\"application/xml\"/>"
-        ));
+        );
     }
     for (part, media_type) in media {
-        xml.push_str(&format!(
+        let _ = write!(
+            xml,
             "<odf:file-entry odf:full-path=\"{part}\" odf:media-type=\"{media_type}\"/>"
-        ));
+        );
     }
     xml.push_str("</odf:manifest>");
     xml

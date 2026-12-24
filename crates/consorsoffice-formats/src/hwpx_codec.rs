@@ -6,6 +6,7 @@
 //! `hp:secPr` in the first paragraph of `section0.xml`, references shape IDs from every paragraph
 //! and run, and wraps tables as `hp:p > hp:run > hp:tbl` with `hp:tc > hp:subList > hp:p` cells.
 //! Document metadata (template flag, issuing agency, approval lines) lives in OPF `opf:meta`.
+use std::fmt::Write;
 
 use crate::hwpx_parts::{
     header_xml, header_xml_with_all, hwpx_col_ctrl_xml, manifest_xml, section_properties_xml,
@@ -533,9 +534,10 @@ impl SectionWriter {
         for (idx, line) in text.split('\n').enumerate() {
             paras.push_str("<hp:p paraPrIDRef=\"0\"><hp:run charPrIDRef=\"0\">");
             if idx == 0 {
-                paras.push_str(&format!(
+                let _ = write!(
+                    paras,
                     "<hp:ctrl><hp:autoNum numType=\"{num_type}\"/></hp:ctrl>"
-                ));
+                );
             }
             paras.push_str("<hp:t>");
             paras.push_str(&XmlSanitizer::escape(line));
@@ -649,18 +651,18 @@ impl SectionWriter {
                 };
                 let cell_imgs = slice_cell_images(&images, &mut img_cursor, r_idx, c_idx);
                 let is_header = if r_idx < header_count { "1" } else { "0" };
-                self.xml.push_str(&format!(
+                let _ = write!(self.xml,
                     "<hp:tc name=\"\" header=\"{is_header}\" hasMargin=\"0\" protect=\"0\" editable=\"0\" dirty=\"0\" borderFillIDRef=\"{bf_id}\">"
-                ));
+                );
                 self.xml.push_str("<hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"CENTER\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"0\" textHeight=\"0\" hasTextRef=\"0\" hasNumRef=\"0\">");
                 if !cell.is_empty() || !cl.is_empty() || cell_imgs.is_empty() {
                     let mut line_start = 0usize;
                     for line in cell.split('\n') {
                         let line_end = line_start + line.len();
-                        self.xml.push_str(&format!(
+                        let _ = write!(self.xml,
                             "<hp:p id=\"{}\" paraPrIDRef=\"0\" styleIDRef=\"0\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\">",
                             self.next_para_id,
-                        ));
+                        );
                         self.next_para_id += 1;
                         if cl.is_empty() {
                             self.run(0, line);
@@ -678,7 +680,7 @@ impl SectionWriter {
                 }
                 for ci in cell_imgs {
                     let picture = media.add(HWPX_MEDIA_DIR, &ci.image);
-                    self.xml.push_str(&format!(
+                    let _ = write!(self.xml,
                         "<hp:p id=\"{}\" paraPrIDRef=\"0\" styleIDRef=\"0\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\">{}</hp:p>",
                         self.next_para_id,
                         hwpx_picture_run(
@@ -686,7 +688,7 @@ impl SectionWriter {
                             picture.ordinal,
                             &format!("image{}", picture.part)
                         ),
-                    ));
+                    );
                     self.next_para_id += 1;
                 }
                 let cell_w_span = col_widths_hu
@@ -696,9 +698,9 @@ impl SectionWriter {
                         s.iter().copied().fold(0u32, u32::saturating_add)
                     });
                 let cell_h_span = CELL_HEIGHT * row_span;
-                self.xml.push_str(&format!(
+                let _ = write!(self.xml,
                     "</hp:subList><hp:cellAddr colAddr=\"{c_idx}\" rowAddr=\"{r_idx}\"/><hp:cellSpan colSpan=\"{col_span}\" rowSpan=\"{row_span}\"/><hp:cellSz width=\"{cell_w_span}\" height=\"{cell_h_span}\"/><hp:cellMargin left=\"510\" right=\"510\" top=\"141\" bottom=\"141\"/></hp:tc>"
-                ));
+                );
             }
             self.xml.push_str("</hp:tr>");
         }

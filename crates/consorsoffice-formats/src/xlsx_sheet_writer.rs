@@ -9,6 +9,7 @@ use std::fmt::Write;
 
 use crate::rtf_xml_helpers::write_col_letters;
 use crate::sheet_styling::sheet_rules::xlsx_rules::{rules_ext_inner_xml, rules_xml};
+use crate::sheet_styling::sheet_spill::SpillCover;
 use crate::sheet_styling::sheet_table::xlsx_tables::HeaderCells;
 use crate::sheet_styling::sheet_view::{level_at, Outline};
 use crate::sheet_styling::xlsx_filter::autofilter_xml;
@@ -250,106 +251,6 @@ pub(crate) fn summary_rows(styling: &SheetStyling) -> Vec<u32> {
         &outline.open_rows,
         outline.summary_above,
     )
-}
-
-/// Column coverage of the spill areas active at one row. Rows are visited in order, so the
-/// areas enter and leave once and each formula cell checks its column in O(log columns).
-struct SpillCover<'a> {
-    spills: &'a [SpillRef],
-    starts: Vec<usize>,
-    ends: Vec<usize>,
-    next_start: usize,
-    next_end: usize,
-    tree: Vec<i32>,
-    anchor_counts: HashMap<(u32, u32), u32>,
-}
-
-const SPILL_TREE_COLS: usize = 1 << 14;
-
-impl<'a> SpillCover<'a> {
-    fn new(spills: &'a [SpillRef]) -> Self {
-        let usable: Vec<usize> = (0..spills.len())
-            .filter(|&i| spills[i].rows > 0 && spills[i].cols > 0)
-            .collect();
-        let mut starts = usable.clone();
-        starts.sort_unstable_by_key(|&i| spills[i].row);
-        let mut ends = usable.clone();
-        ends.sort_unstable_by_key(|&i| u64::from(spills[i].row) + u64::from(spills[i].rows));
-        let mut anchor_counts = HashMap::new();
-        for &i in &usable {
-            let r = &spills[i];
-            *anchor_counts.entry((r.row, r.col)).or_insert(0u32) += 1;
-        }
-        Self {
-            spills,
-            starts,
-            ends,
-            next_start: 0,
-            next_end: 0,
-            tree: vec![0; SPILL_TREE_COLS + 1],
-            anchor_counts,
-        }
-    }
-
-    fn add_point(&mut self, col: u32, delta: i32) {
-        let mut i = col as usize + 1;
-        while i <= SPILL_TREE_COLS {
-            self.tree[i] += delta;
-            i += i & i.wrapping_neg();
-        }
-    }
-
-    fn add_range(&mut self, col0: u32, col1: u32, delta: i32) {
-        let col0 = col0 as usize;
-        let col1 = (col1 as usize).min(SPILL_TREE_COLS - 1);
-        if col0 > col1 || col0 >= SPILL_TREE_COLS {
-            return;
-        }
-        self.add_point(col0 as u32, delta);
-        if col1 + 1 < SPILL_TREE_COLS {
-            self.add_point((col1 + 1) as u32, -delta);
-        }
-    }
-
-    fn range_of(&self, i: usize) -> (u32, u32) {
-        let r = &self.spills[i];
-        (r.col, r.col.saturating_add(r.cols - 1))
-    }
-
-    fn enter_row(&mut self, row: u32) {
-        while self
-            .starts
-            .get(self.next_start)
-            .is_some_and(|&i| self.spills[i].row <= row)
-        {
-            let i = self.starts[self.next_start];
-            let (c0, c1) = self.range_of(i);
-            self.add_range(c0, c1, 1);
-            self.next_start += 1;
-        }
-        while self.ends.get(self.next_end).is_some_and(|&i| {
-            u64::from(self.spills[i].row) + u64::from(self.spills[i].rows) <= u64::from(row)
-        }) {
-            let i = self.ends[self.next_end];
-            let (c0, c1) = self.range_of(i);
-            self.add_range(c0, c1, -1);
-            self.next_end += 1;
-        }
-    }
-
-    fn covered_after_anchor(&self, row: u32, col: u32) -> bool {
-        if col as usize >= SPILL_TREE_COLS {
-            return false;
-        }
-        let mut count = 0i32;
-        let mut i = col as usize + 1;
-        while i > 0 {
-            count += self.tree[i];
-            i &= i - 1;
-        }
-        let anchors = self.anchor_counts.get(&(row, col)).copied().unwrap_or(0) as i32;
-        count > anchors
-    }
 }
 
 pub(crate) fn build_sheet_xml(

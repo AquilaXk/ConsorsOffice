@@ -3,6 +3,7 @@
 //! 참조 구현 (reference implementation): ODF 1.3 Part 3 §3 (OpenDocument format).
 //! Content, automatic styles, embedded pictures, lists and master page styles
 //! are generated and packed into a standard ODF ZIP container.
+use std::fmt::Write;
 
 use crate::odt_notes_writer::OdtNotesContext;
 use crate::rich_defaults::RichDefaults;
@@ -77,7 +78,7 @@ pub(crate) fn odt_rich_entries(
                 ];
                 for (tag, zone) in region_tags {
                     if let Some(p) = zone {
-                        xml.push_str(&format!("<{tag}>"));
+                        let _ = write!(xml, "<{tag}>");
                         push_odt_paragraph(
                             &mut xml,
                             &frame_paragraph(p),
@@ -85,7 +86,7 @@ pub(crate) fn odt_rich_entries(
                             &mut text_styles,
                             &mut frame_notes_ctx,
                         );
-                        xml.push_str(&format!("</{tag}>"));
+                        let _ = write!(xml, "</{tag}>");
                     }
                 }
             } else {
@@ -138,9 +139,9 @@ pub(crate) fn odt_rich_entries(
                             section_styles.len()
                         }
                     };
-                    body.push_str(&format!(
+                    let _ = write!(body,
                         "<text:section text:style-name=\"Sect{number}\" text:name=\"Section{index}\">"
-                    ));
+                    );
                 }
                 section = wanted;
             }
@@ -278,23 +279,23 @@ pub(crate) fn odt_rich_entries(
         styles.push_str(&odt_toc_styles_xml());
     }
     for (derived, base, n) in &toc_master_styles {
-        styles.push_str(&format!(
+        let _ = write!(styles,
             "<style:style style:name=\"{derived}\" style:family=\"paragraph\" style:parent-style-name=\"{base}\" style:master-page-name=\"Section{n}\"/>"
-        ));
+        );
     }
     for &n in &table_master_styles {
-        styles.push_str(&format!(
+        let _ = write!(styles,
             "<style:style style:name=\"TblSec{n}\" style:family=\"table\" style:master-page-name=\"Section{n}\"/>"
-        ));
+        );
     }
     styles.push_str(&run_styles);
     for (number, cols) in section_styles.iter().enumerate() {
-        styles.push_str(&format!(
+        let _ = write!(styles,
             "<style:style style:name=\"Sect{}\" style:family=\"section\"><style:section-properties><style:columns fo:column-count=\"{}\" fo:column-gap=\"{}\"/></style:section-properties></style:style>",
             number + 1,
             cols.count.min(16),
             odt_pt(u32::from(cols.gap_twips))
-        ));
+        );
     }
     styles.push_str(&table_auto_styles);
     styles.push_str(&odt_list_styles_xml(&lists));

@@ -2,6 +2,7 @@
 //! nine entry levels, and the container a run of consecutive TOC paragraphs sits in (DOCX
 //! `w:sdt` with `docPartGallery` "Table of Contents", ODT `text:table-of-content`). The readers
 //! recover the role from the style name alone, so a file from another word processor reads the same.
+use std::fmt::Write;
 
 use crate::rich_document::{RichBlock, RichParagraph, RichToc, RichTocSource, MAX_TOC_LEVEL};
 
@@ -216,10 +217,10 @@ fn odt_toc_open(shape: &TocShape) -> String {
         "<text:table-of-content text:name=\"Table of Contents1\"><text:table-of-content-source text:outline-level=\"{levels}\">"
     );
     for level in 1..=levels {
-        xml.push_str(&format!(
+        let _ = write!(xml,
             "<text:table-of-content-entry-template text:outline-level=\"{level}\" text:style-name=\"{}\"><text:index-entry-link-start/><text:index-entry-text/>{page}<text:index-entry-link-end/></text:table-of-content-entry-template>",
             odt_toc_style_name(RichToc::Entry(level))
-        ));
+        );
     }
     xml.push_str("</text:table-of-content-source><text:index-body>");
     xml
@@ -283,20 +284,20 @@ pub(crate) fn docx_toc_styles_xml() -> String {
         "<w:style w:type=\"paragraph\" w:styleId=\"TOCHeading\"><w:name w:val=\"TOC Heading\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"240\" w:after=\"120\"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val=\"32\"/><w:szCs w:val=\"32\"/></w:rPr></w:style>",
     );
     for level in entry_levels() {
-        xml.push_str(&format!(
+        let _ = write!(xml,
             "<w:style w:type=\"paragraph\" w:styleId=\"TOC{level}\"><w:name w:val=\"toc {level}\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"60\"/><w:ind w:left=\"{}\"/></w:pPr></w:style>",
             u32::from(level - 1) * TOC_INDENT_TWIPS
-        ));
+        );
     }
     xml.push_str("<w:style w:type=\"paragraph\" w:styleId=\"TableofFigures\"><w:name w:val=\"table of figures\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"60\"/></w:pPr></w:style>");
     // The entries of a bibliography hang: the first line at the margin, the rest indented.
     xml.push_str("<w:style w:type=\"paragraph\" w:styleId=\"Bibliography\"><w:name w:val=\"Bibliography\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"120\"/><w:ind w:left=\"480\" w:hanging=\"480\"/></w:pPr></w:style>");
     xml.push_str("<w:style w:type=\"paragraph\" w:styleId=\"IndexHeading\"><w:name w:val=\"index heading\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"120\" w:after=\"60\"/></w:pPr><w:rPr><w:b/><w:bCs/></w:rPr></w:style>");
     for level in entry_levels() {
-        xml.push_str(&format!(
+        let _ = write!(xml,
             "<w:style w:type=\"paragraph\" w:styleId=\"Index{level}\"><w:name w:val=\"index {level}\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"0\"/><w:ind w:left=\"{}\"/></w:pPr></w:style>",
             u32::from(level - 1) * TOC_INDENT_TWIPS
-        ));
+        );
     }
     xml
 }
@@ -313,10 +314,10 @@ pub(crate) fn odt_toc_styles_xml() -> String {
             ("", "style:leader-style=\"dotted\" style:leader-text=\".\""),
             ("_20_Plain", "style:leader-style=\"none\""),
         ] {
-            xml.push_str(&format!(
+            let _ = write!(xml,
                 "<style:style style:name=\"{}{suffix}\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-left=\"{indent}pt\"><style:tab-stops><style:tab-stop style:position=\"{ODT_TAB_POS_CM}\" style:type=\"right\" {leader}/></style:tab-stops></style:paragraph-properties></style:style>",
                 odt_toc_style_name(RichToc::Entry(level))
-            ));
+            );
         }
     }
     xml

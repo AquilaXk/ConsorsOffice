@@ -8,6 +8,7 @@ use crate::sheet_styling::ods_styles::{parse_automatic_styles, AutomaticStyles};
 use crate::sheet_styling::{CellStyle, SheetStyling, MAX_STYLED_CELLS};
 use crate::{OdsMultiUnpacked, XmlSanitizer};
 use std::collections::BTreeMap;
+use std::fmt::Write;
 
 type ParsedOdsRowCell = (Option<u32>, Option<u32>, u32, Option<String>);
 
@@ -340,7 +341,7 @@ const CELL_ROWS: &[&str] = &[
 fn content(tables: &[(&str, &str)]) -> String {
     let mut xml = String::from("<office:document-content><office:body><office:spreadsheet>");
     for (attrs, rows) in tables {
-        xml.push_str(&format!("<table:table {attrs}>{rows}</table:table>"));
+        let _ = write!(xml, "<table:table {attrs}>{rows}</table:table>");
     }
     xml.push_str("</office:spreadsheet></office:body></office:document-content>");
     xml
@@ -439,16 +440,22 @@ fn big_content() -> String {
         rows.push_str("<table:table-row table:style-name=\"ro1\">");
         for c in 0..104u32 {
             match (r + c) % 3 {
-                0 => rows.push_str(&format!(
+                0 => {
+                    let _ = write!(rows,
                     "<table:table-cell table:style-name=\"ce1\" office:value-type=\"string\" calcext:value-type=\"string\"><text:p>문자열 {r} {c}</text:p></table:table-cell>"
-                )),
-                1 => rows.push_str(&format!(
+                );
+                }
+                1 => {
+                    let _ = write!(rows,
                     "<table:table-cell office:value-type=\"float\" office:value=\"{r}.5\" calcext:value-type=\"float\"><text:p>{r}.5</text:p></table:table-cell>"
-                )),
-                _ => rows.push_str(&format!(
+                );
+                }
+                _ => {
+                    let _ = write!(rows,
                     "<table:table-cell table:formula=\"of:=SUM([.A1:.B{}])\" office:value-type=\"float\" office:value=\"3\"><text:p>3</text:p></table:table-cell>",
                     r + 1
-                )),
+                );
+                }
             }
         }
         rows.push_str("</table:table-row>");

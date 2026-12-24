@@ -335,7 +335,8 @@
       }
       editingElId = null;
       kit.closeDialog("slide-image-dialog");
-      canvas.updateElement(targetId, { x: box.x, y: box.y, w, h, alt: kit.val("slide-image-alt").trim() });
+      const cleanAlt = host.__CONSORSOFFICE_A11Y_CORE__?.cleanAltText || ((v) => String(v || "").trim());
+      canvas.updateElement(targetId, { x: box.x, y: box.y, w, h, alt: cleanAlt(kit.val("slide-image-alt")) });
     }
 
     function deleteFromOpenDialog(dialogId) {
@@ -431,14 +432,39 @@
         bindClosers("slide-image-dialog");
         $("btn-slide-image-ok")?.addEventListener("click", applyImageDialog);
         $("btn-slide-image-delete")?.addEventListener("click", () => deleteFromOpenDialog("slide-image-dialog"));
+        const fitImageSize = (cur, stage) => {
+          const natW = Math.max(1, Number(cur.naturalWidthPx) || cur.w || 24);
+          const natH = Math.max(1, Number(cur.naturalHeightPx) || cur.h || 20);
+          const stageFit = Math.min(1, stage.w / natW, stage.h / natH);
+          const minScale = Math.max(24 / natW, 20 / natH);
+          const maxScale = Math.min(stage.w / natW, stage.h / natH);
+          const scale = Math.min(Math.max(stageFit, minScale), maxScale);
+          return {
+            w: Math.max(24, Math.min(stage.w, Math.round(natW * scale))),
+            h: Math.max(20, Math.min(stage.h, Math.round(natH * scale))),
+          };
+        };
         $("btn-slide-image-reset")?.addEventListener("click", () => {
           const cur = editingElId ? canvas.getElements().find((e) => e.id === editingElId) : null;
           if (!cur) return;
-          const stage = canvas.stageSize();
-          const nw = Math.min(stage.w, Math.max(24, cur.naturalWidthPx || cur.w));
-          const nh = Math.min(stage.h, Math.max(20, cur.naturalHeightPx || cur.h));
-          kit.setVal("slide-image-w", String(Math.round(nw)));
-          kit.setVal("slide-image-h", String(Math.round(nh)));
+          const size = fitImageSize(cur, canvas.stageSize());
+          imageRatio = size.w / size.h;
+          openedImgW = size.w;
+          openedImgH = size.h;
+          kit.setVal("slide-image-w", String(size.w));
+          kit.setVal("slide-image-h", String(size.h));
+        });
+        const wInput = $("slide-image-w");
+        const hInput = $("slide-image-h");
+        wInput?.addEventListener("input", () => {
+          if (!kit.checked("slide-image-lock-ratio")) return;
+          const w = Number(wInput.value);
+          if (Number.isFinite(w) && w > 0) kit.setVal("slide-image-h", String(Math.max(20, Math.round(w / imageRatio))));
+        });
+        hInput?.addEventListener("input", () => {
+          if (!kit.checked("slide-image-lock-ratio")) return;
+          const h = Number(hInput.value);
+          if (Number.isFinite(h) && h > 0) kit.setVal("slide-image-w", String(Math.max(24, Math.round(h * imageRatio))));
         });
       });
 

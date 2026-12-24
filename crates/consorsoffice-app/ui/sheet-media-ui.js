@@ -41,6 +41,10 @@
     const arrangeApi = () => host.__CONSORSOFFICE_SHEET_OBJECT_ARRANGE__;
     const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
     const $ = (id) => document.getElementById(id);
+    const cleanAltText = (raw) => {
+      const s = String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+      return s ? layoutApi.trimUtf8(s, 1024) : "";
+    };
 
     let bound = false;
     let selectedImageId = null;
@@ -201,7 +205,7 @@
       const created = {
         id: "pic-" + seq,
         name: "그림 " + seq,
-        alt: layoutApi.trimUtf8(altFromHint(fileNameOrMime), 1024),
+        alt: cleanAltText(altFromHint(fileNameOrMime)),
         mime: header.format === "jpg" ? "image/jpeg" : "image/png",
         imageId,
         naturalWidthPx: header.widthPx,
@@ -282,7 +286,7 @@
       const prev = current[idx];
       const { gx, gy } = contentRectOf(prev.anchor);
       const nextAnchor = anchorFromContentRect(gx, gy, w, h, prev.anchor.editAs);
-      const alt = layoutApi.trimUtf8(kit.val("sheet-image-alt").trim(), 1024);
+      const alt = cleanAltText(kit.val("sheet-image-alt"));
       const nextImages = current.slice();
       nextImages[idx] = { ...prev, alt, anchor: nextAnchor };
       selectedImageId = prev.id;

@@ -1577,6 +1577,27 @@ test("wasm recovery: a trapped document handle is detached before releaseDocumen
   assert.equal(wasm.doc, null);
 });
 
+const FILE_DROP = (async () => {
+  const source = readText(path.join(REPO, "apps/hwp-studio/src/embed/file-drop.ts"));
+  const stripped = stripTypeScriptTypes(source).replace(/^import .*$/gm, "");
+  const file = path.join(tmp("eo-file-drop-"), "file-drop.mjs");
+  fs.writeFileSync(file, stripped);
+  return import(pathToFileURL(file).href);
+})();
+
+test("dropped pictures keep the document image limits before decoding or inserting them", async () => {
+  const { droppedImageProblem } = await FILE_DROP;
+  assert.match(droppedImageProblem(0, 1, 1), /빈 파일/);
+  assert.equal(droppedImageProblem(10, 1, 1), "");
+  assert.match(droppedImageProblem(32 * 1024 * 1024 + 1, 1, 1), /32 MiB/);
+  assert.match(droppedImageProblem(10, 10000, 10000), /허용 범위/);
+  assert.match(droppedImageProblem(10, 65536, 1), /허용 범위/);
+  assert.match(droppedImageProblem(10, 1, 0), /허용 범위/);
+  const source = readText(path.join(REPO, "apps/hwp-studio/src/embed/file-drop.ts"));
+  assert.ok(source.includes("droppedImageProblem(data.length, width, height)"));
+  assert.ok(source.indexOf("droppedImageProblem(data.length, width, height)") < source.indexOf("insertDroppedImageAtClientPoint("));
+});
+
 test("the editor installs the engine panic hook after the WASM module is initialised", () => {
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
   assert.match(main, /import \{ HwpDocument, init_panic_hook \} from '@wasm\/rhwp\.js';/);

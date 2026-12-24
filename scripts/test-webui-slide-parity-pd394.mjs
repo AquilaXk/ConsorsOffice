@@ -280,3 +280,29 @@ test("a pasted picture still travels inline (clipboard and Copilot payloads)", a
   const norm = codec.normalizeSlideElement({ id: "p", kind: "image", x: 0, y: 0, w: 40, h: 40, mime: "image/png", data: PNG_B64 }, "16:9", "el-1", "landscape");
   assert.ok(norm?.imageId, "inline data is registered as before");
 });
+
+
+test("picture backgrounds and fills reject empty, corrupt and over-pixel inline bytes before registering them", async () => {
+  const { host } = await openSlide();
+  const ext = host.__CONSORSOFFICE_SLIDE_EXT__;
+  const parity = host.__CONSORSOFFICE_SLIDE_PARITY__;
+  const huge = new Uint8Array(33);
+  huge.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(huge.buffer).setUint32(16, 10000);
+  new DataView(huge.buffer).setUint32(20, 10000);
+  const b64 = (u8) => Buffer.from(u8).toString("base64");
+
+  assert.ok(ext.normalize({ background: { kind: "picture", mime: "image/png", data: PNG_B64 } }, new Set()).background?.imageId);
+  for (const data of ["", "not base64!!", b64(new Uint8Array([1, 2, 3, 4])), b64(huge)]) {
+    const out = ext.normalize({ background: { kind: "picture", mime: "image/png", data } }, new Set());
+    assert.equal(out.background, undefined, `background ${data.slice(0, 16)}`);
+  }
+  assert.ok(ext.registerPictureData(PNG_B64)?.imageId);
+  for (const bad of ["", "not base64!!", b64(new Uint8Array([1, 2, 3, 4])), b64(huge)]) {
+    assert.equal(ext.registerPictureData(bad), null, bad.slice(0, 16));
+  }
+  assert.ok(parity.normalizeFillExt({ kind: "picture", mime: "image/png", data: PNG_B64 })?.imageId);
+  for (const data of ["", "not base64!!", b64(new Uint8Array([1, 2, 3, 4])), b64(huge)]) {
+    assert.equal(parity.normalizeFillExt({ kind: "picture", mime: "image/png", data }), null, data.slice(0, 16));
+  }
+});

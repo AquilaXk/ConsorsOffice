@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { studioItem, switchModule } from "./test-support/modules.mjs";
@@ -51,6 +52,38 @@ function rustItems() {
 const rowSpec = (...cells) => ({
   tag: "tr",
   children: cells.map((text) => ({ tag: "td", children: text === "" ? [{ tag: "br" }] : [text] })),
+});
+
+test("image and media parity rows and the image print option point at real source files", () => {
+  const exists = (rel) => fs.existsSync(fileURLToPath(new URL(rel, REPO)));
+  const rows = {
+    doc: read("docs/parity/doc.md").split(/\r?\n/).find((line) => line.startsWith("| 삽입 ▸ 일러스트레이션 | 그림 |")),
+    slide: read("docs/parity/slide.md").split(/\r?\n/).find((line) => line.startsWith("| 삽입 ▸ 이미지 | 그림 |")),
+    sheet: read("docs/parity/sheet.md").split(/\r?\n/).find((line) => line.startsWith("| 삽입 ▸ 일러스트레이션 | 그림 |")),
+    hwp: read("docs/parity/hwp.md").split(/\r?\n/).find((line) => line.startsWith("| 입력 | 그림 | 그림 |")),
+  };
+  assert.match(rows.doc ?? "", /ui\/doc-image\.js/);
+  assert.match(rows.slide ?? "", /ui\/slide-dialogs\.js/);
+  assert.match(rows.sheet ?? "", /ui\/sheet-media-ui\.js/);
+  assert.match(rows.hwp ?? "", /apps\/hwp-studio\/src\/embed\/file-drop\.ts/);
+  assert.match(rows.hwp ?? "", /test-hwp-studio\.mjs/);
+  for (const rel of [
+    "crates/consorsoffice-app/ui/doc-image.js",
+    "crates/consorsoffice-app/ui/sheet-media-ui.js",
+    "crates/consorsoffice-app/ui/slide-dialogs.js",
+    "crates/consorsoffice-app/ui/slide-ext.js",
+    "crates/consorsoffice-app/ui/slide-media.js",
+    "apps/hwp-studio/src/embed/file-drop.ts",
+    "scripts/test-webui-doc-word-image.mjs",
+    "scripts/test-webui-sheet-media-notes-pd256.mjs",
+    "scripts/test-webui-slide-canvas-pd257.mjs",
+    "scripts/test-webui-slide-format-pd443.mjs",
+    "scripts/test-hwp-studio.mjs",
+  ]) {
+    assert.equal(exists(rel), true, rel);
+  }
+  assert.match(read("crates/consorsoffice-app/ui/index.html"), /<span>배경색 및 이미지 인쇄<\/span>/);
+  assert.match(read("docs/parity/doc.md"), /`배경색 및 이미지 인쇄`/);
 });
 
 test("toolbar, menus, native menu and dialogs expose verbatim Hangul terms for 그림 and 표 cell styling", async () => {

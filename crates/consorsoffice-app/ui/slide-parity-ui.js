@@ -98,11 +98,8 @@
         return { kind: "picture", imageId: pic.imageId, mime: pic.mime };
       }
       const b64 = typeof raw.dataBase64 === "string" && raw.dataBase64 ? raw.dataBase64 : (typeof raw.data === "string" ? raw.data : "");
-      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
-      if (b64 && utils?.registerDocImage) {
-        const mime = raw.mime === "image/jpeg" ? "image/jpeg" : "image/png";
-        return { kind: "picture", imageId: utils.registerDocImage(b64, mime === "image/jpeg" ? "jpg" : "png"), mime };
-      }
+      const pic = host.__CONSORSOFFICE_SLIDE_EXT__?.registerPictureData?.(b64);
+      if (pic) return { kind: "picture", ...pic };
     }
     return null;
   }

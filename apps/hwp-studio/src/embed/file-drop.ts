@@ -12,6 +12,28 @@ export interface FileDropDeps {
   getInputHandler: () => InputHandler | null;
 }
 
+const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+const MAX_IMAGE_PIXELS = 50_000_000;
+const MAX_IMAGE_DIMENSION = 65535;
+
+// Shared with the other modules: a dropped picture keeps the same single-file, pixel and side limits as the engine.
+export function droppedImageProblem(byteLength: number, width: number, height: number): string {
+  if (byteLength === 0) return '빈 파일입니다.';
+  if (byteLength > MAX_IMAGE_BYTES) return '최대 32 MiB까지 넣을 수 있습니다.';
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > MAX_IMAGE_DIMENSION ||
+    height > MAX_IMAGE_DIMENSION ||
+    width * height > MAX_IMAGE_PIXELS
+  ) {
+    return '그림 크기가 허용 범위를 벗어났습니다.';
+  }
+  return '';
+}
+
 export function setupFileInput({ wasm, chromeMode, loadFile, getInputHandler }: FileDropDeps): void {
   const fileInput = document.getElementById('file-input') as HTMLInputElement;
 
@@ -72,19 +94,39 @@ export function setupFileInput({ wasm, chromeMode, loadFile, getInputHandler }: 
       if (!await showDropConfirmDialog(file.name)) return;
       const inputHandler = getInputHandler();
       if (!inputHandler || wasm.pageCount === 0) return;
+      const reject = (message: string) => showToast({
+        message: `그림을 삽입할 수 없습니다.\n${message}`,
+        durationMs: 6000,
+      });
+      if (typeof file.size === 'number' && (file.size === 0 || file.size > MAX_IMAGE_BYTES)) {
+        reject(droppedImageProblem(file.size, 1, 1));
+        return;
+      }
+      const data = new Uint8Array(await file.arrayBuffer());
+      const byteProblem = droppedImageProblem(data.length, 1, 1);
+      if (byteProblem) {
+        reject(byteProblem);
+        return;
+      }
       const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
       let url = '';
       try {
-        const data = new Uint8Array(await file.arrayBuffer());
         const img = new Image();
         url = URL.createObjectURL(file);
         img.src = url;
         await img.decode();
+        const width = img.naturalWidth;
+        const height = img.naturalHeight;
+        const imageProblem = droppedImageProblem(data.length, width, height);
+        if (imageProblem) {
+          reject(imageProblem);
+          return;
+        }
         const result = inputHandler.insertDroppedImageAtClientPoint(
           data,
           ext,
-          img.naturalWidth,
-          img.naturalHeight,
+          width,
+          height,
           file.name,
           e.clientX,
           e.clientY,

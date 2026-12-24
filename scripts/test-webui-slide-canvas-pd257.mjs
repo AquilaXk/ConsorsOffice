@@ -570,3 +570,61 @@ test("PD-257: 코파일럿 SLIDE 컨텍스트(레이아웃·개체 요약) 및 �
   assert.equal($(document, "slide-canvas-layer").querySelector('.slide-el[data-kind="shape"]'), null);
 });
 
+
+test("PD-257: 그림 크기 대화상자는 비율 유지 입력과 원래 크기로 복원에서도 비율을 지킨다", async () => {
+  const { document, host, userClick } = await openSlideHarness();
+  const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const layer = $(document, "slide-canvas-layer");
+  const pngOf = (width, height) => {
+    const bytes = new Uint8Array(33);
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(16, width);
+    view.setUint32(20, height);
+    return bytes;
+  };
+  const openImageDialog = (el) => {
+    canvas.selectElement(el.id);
+    const card = layer.querySelector(`.slide-el[data-element-id="${el.id}"]`);
+    assert.ok(card, "image card exists");
+    card.dispatchEvent({ type: "dblclick", target: card });
+    assert.equal($(document, "slide-image-dialog").open, true);
+    return $(document, "slide-image-dialog");
+  };
+
+  // A tiny 2x3 picture: original size is scaled to the minimum frame while keeping 2:3.
+  const small = await canvas.insertPictureFromBytes(VALID_PNG_BYTES, "작은.png");
+  assert.equal(small.ok, true);
+  openImageDialog(small.element);
+  const wInput = $(document, "slide-image-w");
+  const hInput = $(document, "slide-image-h");
+  assert.equal($(document, "slide-image-lock-ratio").checked, true);
+  wInput.value = "240";
+  wInput.dispatchEvent({ type: "input", target: wInput });
+  assert.equal(hInput.value, "360", "editing width with 비율 유지 updates height from the 2:3 picture");
+  userClick($(document, "btn-slide-image-reset"));
+  assert.deepEqual([wInput.value, hInput.value], ["24", "36"], "original size fits the minimum frame without changing 2:3");
+  wInput.value = "48";
+  wInput.dispatchEvent({ type: "input", target: wInput });
+  assert.equal(hInput.value, "72", "ratio still follows after 원래 크기로");
+  $(document, "slide-image-alt").value = "  작은\u0007 그림  ";
+  userClick($(document, "btn-slide-image-ok"));
+  await flushAsyncTurns(4);
+  const afterSmall = canvas.getElements().find((e) => e.id === small.element.id);
+  assert.deepEqual([afterSmall.w, afterSmall.h], [48, 72]);
+  assert.equal(afterSmall.alt, "작은 그림", "control characters are removed from the alternative text");
+
+  // A 2000x1000 natural picture overflows the 960x540 stage; original size scales to 960x480 keeping 2:1.
+  const large = await canvas.insertPictureFromBytes(pngOf(2000, 1000), "넓은.png");
+  assert.equal(large.ok, true);
+  openImageDialog(large.element);
+  userClick($(document, "btn-slide-image-reset"));
+  assert.deepEqual([$(document, "slide-image-w").value, $(document, "slide-image-h").value], ["960", "480"]);
+  $(document, "slide-image-h").value = "240";
+  $(document, "slide-image-h").dispatchEvent({ type: "input", target: $(document, "slide-image-h") });
+  assert.equal($(document, "slide-image-w").value, "480", "editing height updates width with the same ratio");
+  userClick($(document, "btn-slide-image-ok"));
+  await flushAsyncTurns(4);
+  const afterLarge = canvas.getElements().find((e) => e.id === large.element.id);
+  assert.deepEqual([afterLarge.w, afterLarge.h], [480, 240]);
+});

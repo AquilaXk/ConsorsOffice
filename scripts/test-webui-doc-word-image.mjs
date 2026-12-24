@@ -139,3 +139,30 @@ test("an opened picture shows its wrap, crop and turn, and a hostile value reads
   const node = { dataset: { eoImageWrap: "front", eoImageCrop: "1,2,3", eoImageRotation: "-5" } };
   assert.deepEqual(model.imageLayoutOf(node), { wrap: "front", crop: { left: 0, top: 0, right: 0, bottom: 0 }, rotation: 0 });
 });
+
+
+test("the picture context menu 위/아래 wrap applies the registered alias and alt text is cleaned and kept on save", async () => {
+  const h = await pictureHarness();
+  const menu = h.document.getElementById("doc-context-menu");
+  h.img.dispatchEvent({ type: "contextmenu", target: h.img, clientX: 120, clientY: 140, bubbles: true, cancelable: true });
+  const sub = [...menu.querySelectorAll(".md-sub")].find((s) => s.querySelector(":scope > .md-label")?.textContent === "텍스트 줄 바꿈");
+  assert.ok(sub, "the wrap submenu exists");
+  const topBottom = [...sub.querySelectorAll(".md-item")].find((it) => it.querySelector(".md-label")?.textContent === "위/아래");
+  assert.ok(topBottom, "the 위/아래 item exists");
+  h.userClick(topBottom);
+  await flushAsyncTurns(8);
+  assert.equal(saved(h).wrap, "topBottom");
+  assert.match(h.img.className, /eo-wrap-topBottom/);
+
+  h.img.dispatchEvent({ type: "dblclick", target: h.img });
+  const dialog = h.document.getElementById("doc-image-size-dialog");
+  assert.equal(dialog.open, true);
+  const alt = h.document.getElementById("doc-image-alt");
+  alt.value = "  분기\u0007 차트  ";
+  h.userClick(h.document.getElementById("btn-doc-image-size-ok"));
+  await flushAsyncTurns(6);
+  assert.equal(h.img.getAttribute("alt"), "분기 차트");
+  assert.equal(h.img.dataset.eoImageAlt, "분기 차트");
+  assert.equal(saved(h).alt, "분기 차트");
+  assert.equal(saved(h).wrap, "topBottom", "the wrap stays with the saved picture");
+});

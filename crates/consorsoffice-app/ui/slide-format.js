@@ -9,6 +9,7 @@
   const FORMAT_KINDS = new Set(["textbox", "shape", "image"]);
   const TEXT_KINDS = new Set(["textbox", "shape"]);
   const ROTATE_STEP = 90;
+  const MAX_FILL_PICTURE_BYTES = 32 * 1024 * 1024;
 
   function createSlideFormat(deps, canvas) {
     const { document, pushUndoSnapshot, getActiveSlideIndex } = deps;
@@ -314,16 +315,27 @@
         else fn();
       };
       document.getElementById("slide-fmt-fill-pic")?.addEventListener("change", async (ev) => {
-        const file = ev.target?.files?.[0];
+        const input = ev.target;
+        const file = input?.files?.[0];
         if (!file) return;
-        const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const header = codec.parseImageHeader?.(bytes);
-        if (!header || !utils?.registerDocImage) return kit.note("slide-fmt-status", "PNG 또는 JPEG 그림만 선택할 수 있습니다.");
-        pendingFillPicture = { kind: "picture", imageId: utils.registerDocImage(utils.bytesToBase64(bytes), header.format), mime: header.format === "jpg" ? "image/jpeg" : "image/png" };
-        const nameEl = document.getElementById("slide-fmt-fill-pic-name");
-        if (nameEl) nameEl.textContent = file.name;
-        kit.note("slide-fmt-status", "채우기 그림 선택됨: " + file.name);
+        try {
+          if (typeof file.size === "number" && file.size > MAX_FILL_PICTURE_BYTES) return kit.note("slide-fmt-status", "그림은 32 MiB까지 넣을 수 있습니다.");
+          const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          if (bytes.length === 0 || bytes.length > MAX_FILL_PICTURE_BYTES) return kit.note("slide-fmt-status", "그림은 32 MiB까지 넣을 수 있습니다.");
+          const header = codec.parseImageHeader?.(bytes);
+          if (!header || !utils?.registerDocImage) return kit.note("slide-fmt-status", "PNG 또는 JPEG 그림만 선택할 수 있습니다.");
+          const area = utils.imageAreaProblem?.(header) || "";
+          if (area) return kit.note("slide-fmt-status", area);
+          pendingFillPicture = { kind: "picture", imageId: utils.registerDocImage(utils.bytesToBase64(bytes), header.format), mime: header.format === "jpg" ? "image/jpeg" : "image/png" };
+          const nameEl = document.getElementById("slide-fmt-fill-pic-name");
+          if (nameEl) nameEl.textContent = file.name;
+          kit.note("slide-fmt-status", "채우기 그림 선택됨: " + file.name);
+        } catch {
+          kit.note("slide-fmt-status", "그림 파일을 읽지 못했습니다.");
+        } finally {
+          if (input) input.value = "";
+        }
       });
       whenHydrated("slide-fmt-dialog", () => {
         kit.bindColors(["slide-fmt-fill", "slide-fmt-grad-from", "slide-fmt-grad-to", "slide-fmt-line", "slide-fmt-shadow-color", "slide-fmt-glow-color"]);

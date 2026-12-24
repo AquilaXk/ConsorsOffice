@@ -141,6 +141,8 @@
   async function registerAudioFile(file, deck) {
     const ext = extOf(file?.name);
     if (!ext || FORMATS[ext].kind !== "audio") return { error: "소리를 넣지 못했습니다: " + KIND_EXTS.audio.join("·") + " 파일만 넣을 수 있습니다." };
+    const name = [...String(file.name).replace(/\.[^.]+$/, "").replace(/[\u0000-\u001f\u007f-\u009f<>"&/\\]/g, "").trim()].slice(0, 64).join("");
+    if (!name) return { error: "소리를 넣지 못했습니다." };
     const epoch = deckEpoch;
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (epoch !== deckEpoch) return { error: "소리를 넣지 못했습니다." };
@@ -148,8 +150,7 @@
     if (!headerMatches(ext, bytes)) return { error: "소리를 넣지 못했습니다: 손상되었거나 " + ext + " 파일이 아닙니다." };
     if (deckBytes(deck) + bytes.length > MAX_TOTAL_BYTES) return { error: "전체 미디어 용량 한도(" + MAX_TOTAL_BYTES / 1048576 + " MiB)를 초과했습니다." };
     const id = register(bytes, ext);
-    const name = [...String(file.name).replace(/\.[^.]+$/, "").replace(/[\u0000-\u001f\u007f-\u009f<>"&/\\]/g, "").trim()].slice(0, 64).join("");
-    return id && name ? { id, name } : { error: "소리를 넣지 못했습니다." };
+    return id ? { id, name } : { error: "소리를 넣지 못했습니다." };
   }
 
   // Plays the sound of a transition (`{ name, mediaId }`) once and returns its player (`stopSound` ends it), or null. A page that

@@ -400,3 +400,17 @@ test("애니메이션 미리 보기 plays the click steps one after the other wi
   assert.equal(stage().querySelector(".slide-preview-layer"), null, "a click ends it and takes its timers with it");
   assert.equal(canvas.currentSlide().anims.length, 2, "nothing is written to the slide");
 });
+
+
+test("a rejected transition sound name leaves no orphan clip and does not consume the next clip id", async () => {
+  const h = await openSlide();
+  const media = h.host.__CONSORSOFFICE_SLIDE_MEDIA__;
+  const mp3 = Uint8Array.from([0xff, 0xfb, 0x90, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const first = await media.registerAudioFile(file("첫소리.mp3", mp3), []);
+  assert.match(first.id, /^m-\d+$/);
+  const rejected = await media.registerAudioFile(file(".mp3", mp3), []);
+  assert.equal(rejected.id, undefined);
+  assert.match(rejected.error, /소리를 넣지 못했습니다/);
+  const next = await media.registerAudioFile(file("다음소리.mp3", mp3), []);
+  assert.equal(Number(next.id.slice(2)), Number(first.id.slice(2)) + 1, "a rejected name registers no hidden clip");
+});

@@ -776,3 +776,67 @@ test("PD-299: 두 칸 앵커 그림은 행 높이를 따라 크기가 변하고,
   assert.equal(odd.height, "286px");
   assert.equal(layoutApi.imagesOf("Sheet1")[0].anchor.editAs, "twoCell");
 });
+
+
+test("PD-256: 그림 목록 재적재는 손상·과대 화소를 거부하고 대체 텍스트의 제어 문자를 지우며 경계값은 허용한다", async () => {
+  const { document, userClick, host } = await createWorkspaceHarness({
+    search: "?module=SHEET&win=w-sheet-media-validation",
+  });
+  await flushAsyncTurns(8);
+  switchModule(document, "SHEET");
+  await flushAsyncTurns(4);
+
+  const mediaApi = host.__CONSORSOFFICE_SHEET_MEDIA__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const hugePng = (() => {
+    const bytes = new Uint8Array(33);
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(16, 10000);
+    view.setUint32(20, 10000);
+    return bytes;
+  })();
+  const validPng = makeValidPngBytes(24, 16);
+  const b64 = (u8) => Buffer.from(u8).toString("base64");
+
+  // setImages/full-sheet reload path must apply the same pixel budget as direct insertion and background loading.
+  assert.throws(
+    () => layoutApi.setImages("Sheet1", [{ id: "too-many-pixels", mime: "image/png", data: b64(hugePng), alt: "큰 그림" }]),
+    /화소 수/,
+    "over-pixel image in a sheet payload is refused",
+  );
+  assert.throws(
+    () => layoutApi.setImages("Sheet1", [{ id: "corrupt", mime: "image/png", data: b64(new Uint8Array([1, 2, 3, 4])), alt: "손상" }]),
+    /손상/,
+    "corrupt base64 image in a sheet payload is refused",
+  );
+  assert.throws(
+    () => layoutApi.setImages("Sheet1", [{ id: "empty-data", mime: "image/png", data: "", alt: "빈" }]),
+    /비어 있습니다/,
+    "an image entry with neither data nor imageId is refused",
+  );
+  // Exactly 50,000,000 pixels is allowed; 10,000 x 10,000 (100,000,000) above is not.
+  const boundary = new Uint8Array(33);
+  boundary.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(boundary.buffer).setUint32(16, 10000);
+  new DataView(boundary.buffer).setUint32(20, 5000);
+  layoutApi.setImages("Sheet1", [{ id: "boundary", mime: "image/png", data: b64(boundary), alt: "  경계\u0007그림\u0000  " }]);
+  const [stored] = layoutApi.imagesOf("Sheet1");
+  assert.equal(stored.alt, "경계그림", "control characters are stripped and whitespace is trimmed");
+  assert.equal(stored.naturalWidthPx, 10000);
+  assert.equal(stored.naturalHeightPx, 5000);
+  assert.ok(host.__CONSORSOFFICE_SHEET_UTILS__.getDocImage(stored.imageId)?.base64, "accepted picture bytes are registered once");
+
+  // Direct insertion and dialog apply clean the alternative text the same way.
+  selectCell(document, "B2");
+  await flushAsyncTurns(2);
+  const inserted = await mediaApi.insertPictureFromBytes(validPng, "로\u0007고.png");
+  assert.equal(inserted.ok, true);
+  assert.equal(layoutApi.imagesOf("Sheet1").at(-1).alt, "로고");
+  assert.equal(mediaApi.openImageDialog(inserted.image.id), true);
+  const altInput = document.getElementById("sheet-image-alt");
+  altInput.value = "  연간\u0007 보고서\u0000 로고  ";
+  userClick(document.getElementById("btn-sheet-image-apply"));
+  await flushAsyncTurns(6);
+  assert.equal(layoutApi.imagesOf("Sheet1").find((im) => im.id === inserted.image.id).alt, "연간 보고서 로고");
+});

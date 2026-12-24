@@ -192,3 +192,46 @@ test("PD-427: slide master defaults/elements, theme fonts, fills, runs/paras, me
   assert.equal(reSh.fillExt?.kind, "picture");
   assert.ok(reSh.fillExt.imageId);
 });
+
+
+test("슬라이드 그림 채우기 파일 선택은 빈 파일·손상·과대 화소·32 MiB 초과를 거부하고 유효한 그림만 등록한다", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-slide-pd427-fill" });
+  await flushAsyncTurns(10);
+  switchModule(h.document, "SLIDE");
+  await flushAsyncTurns(6);
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const $ = (id) => h.document.getElementById(id);
+  const sh = canvas.addElement({ kind: "shape", x: 60, y: 80, w: 240, h: 100, text: "채우기" });
+  canvas.selectElement(sh.id);
+  h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("format-shape");
+  $("slide-fmt-fill-mode").value = "picture";
+  $("slide-fmt-fill-mode").dispatchEvent({ type: "change", target: $("slide-fmt-fill-mode") });
+  const input = $("slide-fmt-fill-pic");
+  const pick = async (name, bytes, sizeOverride) => {
+    input.files = [{ name, size: sizeOverride ?? bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }];
+    input.dispatchEvent({ type: "change", target: input });
+    await flushAsyncTurns(6);
+  };
+  const huge = new Uint8Array(33);
+  huge.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(huge.buffer).setUint32(16, 10000);
+  new DataView(huge.buffer).setUint32(20, 10000);
+
+  await pick("empty.png", new Uint8Array(0));
+  assert.match($("slide-fmt-status").textContent, /32 MiB/);
+  assert.equal(input.value, "");
+  await pick("huge-size.png", new Uint8Array(0), 32 * 1024 * 1024 + 1);
+  assert.match($("slide-fmt-status").textContent, /32 MiB/);
+  await pick("huge-pixels.png", huge);
+  assert.match($("slide-fmt-status").textContent, /화소 수/);
+  await pick("corrupt.png", new Uint8Array([1, 2, 3, 4]));
+  assert.match($("slide-fmt-status").textContent, /PNG 또는 JPEG/);
+
+  $("slide-fmt-fill-mode").value = "picture";
+  await pick("valid.png", Uint8Array.from(Buffer.from(PNG_1X1, "base64")));
+  assert.match($("slide-fmt-status").textContent, /채우기 그림 선택됨/);
+  h.userClick($("btn-slide-fmt-ok"));
+  await flushAsyncTurns(4);
+  assert.equal(sh.fillExt?.kind, "picture");
+  assert.ok(sh.fillExt.imageId);
+});

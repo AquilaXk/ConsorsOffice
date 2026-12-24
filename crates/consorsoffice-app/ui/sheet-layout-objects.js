@@ -92,6 +92,11 @@
     return out;
   }
 
+  function cleanAltText(raw) {
+    const s = String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+    return s ? trimUtf8(s, 1024) : "";
+  }
+
   // The 22 px row and 72 px column fallbacks of the anchor readers below only stand in for a value a malformed anchor lacks (PD-299, PD-528).
   function normalizeChartAnchor(raw) {
     const a = raw && typeof raw === "object" ? raw : {};
@@ -226,6 +231,8 @@
         if (u8.length === 0 || u8.length > MAX_SINGLE_IMAGE_BYTES) throw new Error("그림 크기가 허용 범위를 벗어났습니다.");
         const hdr = parseImageHeader(u8);
         if (!hdr) throw new Error("손상되었거나 지원하지 않는 그림 데이터입니다.");
+        const areaErr = utils.imageAreaProblem?.(hdr) || "";
+        if (areaErr) throw new Error(areaErr);
         mime = hdr.format === "jpg" ? "image/jpeg" : "image/png";
         imageId = utils.registerDocImage(item.data, hdr.format);
         naturalWidthPx = hdr.widthPx;
@@ -239,7 +246,7 @@
       return {
         id: trimUtf8(item.id || "pic-" + (idx + 1), 128),
         name: trimUtf8(item.name || "그림 " + (idx + 1), 256),
-        alt: trimUtf8(item.alt ?? "", 1024),
+        alt: cleanAltText(item.alt),
         mime,
         imageId,
         naturalWidthPx,

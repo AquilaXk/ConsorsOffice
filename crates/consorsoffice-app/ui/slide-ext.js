@@ -84,13 +84,27 @@
     return v !== null && v !== "" && Number.isFinite(n) ? Math.max(0, Math.min(MAX_ANIM_MS, Math.round(n))) : fallback;
   };
 
-  function registerPicture(raw) {
+  const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
+
+  function registerPictureData(b64) {
     const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
-    const b64 = typeof raw.dataBase64 === "string" && raw.dataBase64 ? raw.dataBase64 : (typeof raw.data === "string" ? raw.data : "");
+    if (typeof b64 !== "string" || !b64 || !utils?.registerDocImage) return null;
+    let bytes = null;
+    try { bytes = utils.base64ToBytes(b64); } catch { bytes = null; }
+    if (!bytes || bytes.length === 0 || bytes.length > MAX_PICTURE_BYTES) return null;
+    const parse = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__?.parseImageHeader
+      || host.__CONSORSOFFICE_SHEET_LAYOUT__?.parseImageHeader
+      || host.__CONSORSOFFICE_DOC_IMAGE_API__?.parseImageHeader;
+    const header = typeof parse === "function" ? parse(bytes) : null;
+    if (!header || utils.imageAreaProblem?.(header)) return null;
+    return { imageId: utils.registerDocImage(b64, header.format), mime: header.format === "jpg" ? "image/jpeg" : "image/png" };
+  }
+
+  function registerPicture(raw) {
     if (raw.imageId) return { kind: "picture", imageId: String(raw.imageId), mime: raw.mime === "image/jpeg" ? "image/jpeg" : "image/png" };
-    if (!b64 || !utils?.registerDocImage) return null;
-    const jpeg = raw.mime === "image/jpeg";
-    return { kind: "picture", imageId: utils.registerDocImage(b64, jpeg ? "jpg" : "png"), mime: jpeg ? "image/jpeg" : "image/png" };
+    const b64 = typeof raw.dataBase64 === "string" && raw.dataBase64 ? raw.dataBase64 : (typeof raw.data === "string" ? raw.data : "");
+    const pic = registerPictureData(b64);
+    return pic ? { kind: "picture", ...pic } : null;
   }
 
   function normalizeBackground(raw) {
@@ -477,6 +491,6 @@
 
   host.__CONSORSOFFICE_SLIDE_EXT__ = {
     deckFields, deckWire, normalizeScheme, normalizeHandoutFooter, normalizeHandoutMaster, normalizeNotesMaster,
-    CLASS_EFFECTS, COLOR_EFFECTS, EFFECT_OPTIONS, defaultOption, optionOf, canonicalPath, clipBytes, normalize, hydrate, wire, pictureTable, registerPictures, resolvePictureRef, resolveBackgroundRef, prune, pruneRefs, paintStage, footerParts, backgroundCss, todayText,
+    CLASS_EFFECTS, COLOR_EFFECTS, EFFECT_OPTIONS, defaultOption, optionOf, canonicalPath, clipBytes, normalize, hydrate, wire, pictureTable, registerPictureData, registerPictures, resolvePictureRef, resolveBackgroundRef, prune, pruneRefs, paintStage, footerParts, backgroundCss, todayText,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

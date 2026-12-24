@@ -46,7 +46,7 @@
 | 보기 | 도구 상자(기본·서식 등) | 기본·서식 | 일부 | 편집기 `view:toolbox-basic` | 이름은 같다(출처 39). 그림·표 등 맥락 도구 상자는 확인하지 못함 |
 | 입력 | 표 | ≠ 표 ▸ 표 만들기 | 같음 | 편집기 `table:create`, PD-613 | 메뉴가 입력이 아니라 표에 있다. 대화상자는 참조 창 242×178(내용 242×146)의 `열 개수(C):`·`행 개수(R):` 입력 66×24와 옆 20×24 증감 버튼·취소→확인 50×24로 맞췄다 |
 | 입력 | 차트 | — | 없음 | | rhwp 엔진에는 기존 차트 조회·데이터 편집(`listCharts`·`getChartData`·`getChartDataByIndex`·`setChartData`·`setChartDataByIndex`)만 있고 차트를 새로 넣는 API가 `vendor/rhwp-core/rhwp.d.ts`에 없다. 빈 문서에서도 `listCharts()`는 `[]`이고 `insertChart`·`createChart`가 없다. 편집기 입력 메뉴(`apps/hwp-studio/index.html`)에 차트 항목과 `insert:chart` 명령이 없으며, `apps/hwp-studio/src/main.ts`의 차트 처리는 기존 차트 데이터 편집(`insert:chart-data-edit`)뿐이다. 문서·시트·슬라이드의 차트는 각 모듈 모델과 렌더러라 HWP 차트 개체로 저장할 수 없어 재사용하지 않는다 |
-| 입력 | 그림 | 그림 | 같음 | 편집기 `insert:image` | |
+| 입력 | 그림 | 그림 | 같음 | 편집기 `insert:image`, `apps/hwp-studio/src/embed/file-drop.ts`, `scripts/test-hwp-studio.mjs` | 끌어 놓은 그림은 빈 파일·32 MiB 초과·5천만 화소 초과·한 변 65535px 초과를 디코딩 전에 거부하고 유효한 그림만 `insertDroppedImageAtClientPoint`로 넣는다 |
 | 입력 | 도형 | 도형 | 같음 | 편집기 `insert:shape` | |
 | 입력 | 글상자 | 글상자 | 같음 | 편집기 `insert:textbox` | |
 | 입력 | 수식 | 수식 | 같음 | 편집기 `insert:equation` | |

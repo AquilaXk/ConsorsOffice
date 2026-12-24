@@ -409,21 +409,18 @@ pub(crate) fn parse_sheet_lock(
             ));
         }
         let mut out = Vec::with_capacity(items.len());
+        let coord = |x: &StrictJsonValue| -> Result<u32, ConsorsOfficeError> {
+            x.as_u64()
+                .filter(|n| (1..=1_048_576).contains(n))
+                .map(|n| n as u32 - 1)
+                .ok_or_else(bad)
+        };
         for item in items {
-            let n: Vec<u32> = item
-                .as_array()
-                .ok_or_else(bad)?
-                .iter()
-                .map(|x| {
-                    x.as_u64()
-                        .filter(|n| (1..=1_048_576).contains(n))
-                        .map(|n| n as u32 - 1)
-                })
-                .collect::<Option<_>>()
-                .ok_or_else(bad)?;
-            let [r, c0, c1] = n[..] else {
+            let triple = item.as_array().ok_or_else(bad)?;
+            let [r, c0, c1] = triple else {
                 return Err(bad());
             };
+            let (r, c0, c1) = (coord(r)?, coord(c0)?, coord(c1)?);
             out.push((r, c0.min(c1), c0.max(c1)));
         }
         out.sort_unstable();
@@ -493,6 +490,34 @@ mod tests {
         // A huge spin or an unknown algorithm is kept (and never checked).
         let kept = read(r#"{"protect":{"on":true,"deny":[],"pwd":{"kind":"agile","alg":"WHIRLPOOL","hash":"A","salt":"B","spin":4294967295}}}"#).unwrap();
         assert!(!kept.protect.unwrap().credential.is_none());
+    }
+
+    #[test]
+    fn sheet_lock_triples_are_parsed_and_invalid_entries_refused() {
+        let json = StrictJsonValue::parse(
+            r#"{"unlocked":[[2,5,3],[1,1,1]],"locked":[[1048576,16384,16384]],"rows":[[2,4]],"cols":[[3,3]]}"#,
+        )
+        .unwrap();
+        let lock = parse_sheet_lock(&json).unwrap();
+        assert_eq!(lock.unlocked_cells, vec![(0, 0, 0), (1, 2, 4)]);
+        assert_eq!(lock.locked_cells, vec![(1_048_575, 16_383, 16_383)]);
+        assert_eq!(lock.unlocked_rows, vec![(1, 3)]);
+        assert_eq!(lock.unlocked_cols, vec![(2, 2)]);
+        for bad in [
+            r#"{"locked":[[1,2]]}"#,
+            r#"{"locked":[[1,2,3,4]]}"#,
+            r#"{"locked":[[0,2,3]]}"#,
+            r#"{"locked":[[1,2,1048577]]}"#,
+            r#"{"locked":[[1,"2",3]]}"#,
+            r##"{"locked":[{"r":1,"c":[2,3]}]}"##,
+            r#"{"unlocked":"nope"}"#,
+        ] {
+            let err = parse_sheet_lock(&StrictJsonValue::parse(bad).unwrap()).unwrap_err();
+            assert!(
+                matches!(err, ConsorsOfficeError::InvalidArgument(_)),
+                "{bad}: {err:?}"
+            );
+        }
     }
 
     #[test]

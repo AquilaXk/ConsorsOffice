@@ -16,7 +16,7 @@ use super::cache::{
 };
 use super::schema::{
     has_emitted_tools, synthesize_completion_from_tools, write_provider_tools_field,
-    NativeToolInvocation,
+    NativeToolArguments, NativeToolInvocation,
 };
 use super::ssrf::EndpointTarget;
 use super::types::{
@@ -530,11 +530,12 @@ fn decode_anthropic_content(
             }
             "tool_use" => {
                 if let Some(name) = StrictJsonValue::get_str(block, "name") {
-                    let arguments_json = StrictJsonValue::get_field(block, "input")
-                        .map_or_else(|| "{}".to_string(), StrictJsonValue::to_json_string);
+                    let input = StrictJsonValue::get_field(block, "input")
+                        .cloned()
+                        .unwrap_or_else(|| StrictJsonValue::Object(Vec::new()));
                     tools_out.push(NativeToolInvocation {
                         name: name.to_string(),
-                        arguments_json,
+                        arguments: NativeToolArguments::Parsed(input),
                     });
                     matched = true;
                 }
@@ -579,11 +580,12 @@ fn decode_gemini_candidates(
             StrictJsonValue::get_field(part, "functionCall").and_then(StrictJsonValue::as_object)
         {
             if let Some(name) = StrictJsonValue::get_str(fc, "name") {
-                let arguments_json = StrictJsonValue::get_field(fc, "args")
-                    .map_or_else(|| "{}".to_string(), StrictJsonValue::to_json_string);
+                let args = StrictJsonValue::get_field(fc, "args")
+                    .cloned()
+                    .unwrap_or_else(|| StrictJsonValue::Object(Vec::new()));
                 tools_out.push(NativeToolInvocation {
                     name: name.to_string(),
-                    arguments_json,
+                    arguments: NativeToolArguments::Parsed(args),
                 });
                 matched = true;
             }
@@ -630,12 +632,12 @@ fn decode_openai_choices(
                 .filter_map(StrictJsonValue::as_object)
             {
                 if let Some(name) = StrictJsonValue::get_str(fn_obj, "name") {
-                    let arguments_json = StrictJsonValue::get_str(fn_obj, "arguments")
+                    let arguments = StrictJsonValue::get_str(fn_obj, "arguments")
                         .unwrap_or("{}")
                         .to_string();
                     tools_out.push(NativeToolInvocation {
                         name: name.to_string(),
-                        arguments_json,
+                        arguments: NativeToolArguments::Json(arguments),
                     });
                     matched = true;
                 }
@@ -870,5 +872,50 @@ pub fn supports_vision(kind: ProviderKind, model: &str) -> bool {
                 || lower.contains("vl-")
         }
         _ => infer_vision_support(model),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inline_provider_tool_arguments_arrive_parsed_and_openai_strings_stay_raw() {
+        let anthropic = r#"{"content":[{"type":"tool_use","name":"doc.append","input":{"kind":"doc.append","text":"가"}}]}"#;
+        let parsed = StrictJsonValue::parse(anthropic).unwrap();
+        let mut text = String::new();
+        let mut thinking = String::new();
+        let mut tools = Vec::new();
+        assert!(decode_anthropic_content(
+            parsed.as_object().unwrap(),
+            &mut text,
+            &mut thinking,
+            &mut tools
+        ));
+        assert!(matches!(tools[0].arguments, NativeToolArguments::Parsed(_)));
+
+        let gemini = r#"{"candidates":[{"content":{"parts":[{"functionCall":{"name":"doc.append","args":{"kind":"doc.append","text":"가"}}}]}}]}"#;
+        let parsed = StrictJsonValue::parse(gemini).unwrap();
+        text.clear();
+        tools.clear();
+        assert!(decode_gemini_candidates(
+            parsed.as_object().unwrap(),
+            &mut text,
+            &mut thinking,
+            &mut tools
+        ));
+        assert!(matches!(tools[0].arguments, NativeToolArguments::Parsed(_)));
+
+        let openai = r#"{"choices":[{"message":{"tool_calls":[{"function":{"name":"doc.append","arguments":"{\"kind\":\"doc.append\",\"text\":\"가\"}"}}]}}]}"#;
+        let parsed = StrictJsonValue::parse(openai).unwrap();
+        text.clear();
+        tools.clear();
+        assert!(decode_openai_choices(
+            parsed.as_object().unwrap(),
+            &mut text,
+            &mut thinking,
+            &mut tools
+        ));
+        assert!(matches!(tools[0].arguments, NativeToolArguments::Json(_)));
     }
 }

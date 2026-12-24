@@ -1,4 +1,5 @@
 use super::*;
+use crate::copilot::stream_reply::extract_emit_reply_prefix;
 
 fn feed_all(kind: ProviderKind, parts: &[&str]) -> (StreamAssembler, Vec<String>) {
     let mut asm = StreamAssembler::new(kind);
@@ -424,6 +425,131 @@ fn edit_mode_schema_and_prompt_prioritize_reply_before_operations_for_early_stre
         third.is_none(),
         "operations JSON must not leak into streamed reply"
     );
+}
+
+#[test]
+fn plain_json_guard_streams_a_long_reply_without_rescanning_the_prefix() {
+    let text = "가나다".repeat(8_000);
+    let json = StrictJsonValue::Object(vec![
+        ("reply".to_string(), StrictJsonValue::Str(text.clone())),
+        ("operations".to_string(), StrictJsonValue::Array(Vec::new())),
+    ])
+    .to_json_string();
+    let mut guard = PlainJsonGuard::default();
+    let mut full = String::new();
+    let mut joined = String::new();
+    for ch in json.chars() {
+        let mut one = [0u8; 4];
+        let delta = ch.encode_utf8(&mut one);
+        full.push_str(delta);
+        let mut added = String::new();
+        guard.advance(&full, delta, &mut added);
+        joined.push_str(&added);
+    }
+    assert_eq!(joined, text);
+    match guard {
+        PlainJsonGuard::JsonReply(scanner) => assert!(
+            scanner.examined() <= json.len() * 2,
+            "{} bytes examined for a reply body of {}",
+            scanner.examined(),
+            json.len()
+        ),
+        other => panic!("unexpected guard state: {other:?}"),
+    }
+}
+
+#[test]
+fn incremental_reply_scanner_handles_split_escapes_fences_and_prose() {
+    let escaped = r#"{"reply":"a\uD83D\uDE00b\"c\nd"}"#;
+    let mut scanner = ReplyPrefixScanner::default();
+    let mut out = String::new();
+    for byte in escaped.as_bytes().chunks(1) {
+        scanner.feed(std::str::from_utf8(byte).unwrap(), &mut out);
+    }
+    assert_eq!(out, "a😀b\"c\nd");
+    assert_eq!(extract_emit_reply_prefix(escaped), out);
+    assert!(scanner.examined() <= escaped.len() * 4);
+
+    let fenced = "```json\n{\"reply\":\"ok\",\"operations\":[]}\n```";
+    let mut guard = PlainJsonGuard::default();
+    let mut full = String::new();
+    let mut shown = String::new();
+    for ch in fenced.chars() {
+        let mut one = [0u8; 4];
+        let delta = ch.encode_utf8(&mut one);
+        full.push_str(delta);
+        let mut added = String::new();
+        guard.advance(&full, delta, &mut added);
+        shown.push_str(&added);
+    }
+    assert_eq!(shown, "ok");
+
+    for prose in ["hello world", "```json\nnot json"] {
+        let mut guard = PlainJsonGuard::default();
+        let mut full = String::new();
+        let mut shown = String::new();
+        for ch in prose.chars() {
+            let mut one = [0u8; 4];
+            let delta = ch.encode_utf8(&mut one);
+            full.push_str(delta);
+            let mut added = String::new();
+            guard.advance(&full, delta, &mut added);
+            shown.push_str(&added);
+        }
+        assert_eq!(shown, prose);
+    }
+}
+
+#[test]
+fn emit_tool_args_stream_reply_without_rescanning_the_prefix() {
+    let reply = "가나다".repeat(4_000);
+    let args = StrictJsonValue::Object(vec![
+        ("reply".to_string(), StrictJsonValue::Str(reply.clone())),
+        ("operations".to_string(), StrictJsonValue::Array(Vec::new())),
+    ])
+    .to_json_string();
+    let mut asm = StreamAssembler::new(ProviderKind::Anthropic);
+    asm.feed(b"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"name\":\"emit_copilot_turn\"}}\n\n");
+    let mut shown = String::new();
+    let chars: Vec<char> = args.chars().collect();
+    for group in chars.chunks(7) {
+        let fragment: String = group.iter().collect();
+        let event = format!(
+            "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{{\"type\":\"input_json_delta\",\"partial_json\":{}}}}}\n\n",
+            StrictJsonValue::Str(fragment).to_json_string()
+        );
+        if let Some(text) = asm.feed(event.as_bytes()) {
+            shown.push_str(&text);
+        }
+    }
+    asm.feed(b"event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n");
+    assert_eq!(shown, reply);
+    assert!(asm.emit_reply_scan.examined() <= args.len() * 2 + 64);
+    let out = asm.finish_outcome("").unwrap();
+    let parsed = StrictJsonValue::parse(&out.content).unwrap();
+    assert_eq!(
+        StrictJsonValue::get_str(parsed.as_object().unwrap(), "reply"),
+        Some(reply.as_str())
+    );
+}
+
+#[test]
+fn inline_function_call_arguments_stay_parsed_until_synthesis() {
+    let body = r#"[{"candidates":[{"content":{"parts":[{"functionCall":{"name":"doc.append","args":{"kind":"doc.append","text":"가"}}}]}}]}]"#;
+    let (asm, _) = feed_all(ProviderKind::Google, &[body]);
+    assert!(
+        asm.tool_slots
+            .iter()
+            .any(|slot| slot.parsed.is_some() && slot.name == "doc.append"),
+        "inline functionCall arguments must stay parsed"
+    );
+    let out = asm.finish_outcome("").unwrap();
+    assert!(
+        out.content.contains(r#""kind":"doc.append""#),
+        "{}",
+        out.content
+    );
+    assert!(out.content.contains("가"), "{}", out.content);
 }
 
 #[test]

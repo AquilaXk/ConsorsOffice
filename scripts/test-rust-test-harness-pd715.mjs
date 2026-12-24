@@ -29,7 +29,7 @@ const HARNESSES = {
   app: {
     app_copilot: { modules: 25, tests: 127 },
     app_doc: { modules: 39, tests: 163 },
-    app_sheet: { modules: 46, tests: 228 },
+    app_sheet: { modules: 46, tests: 229 },
   },
   desktop: {
     desktop: { modules: 3, tests: 34 },
@@ -37,7 +37,7 @@ const HARNESSES = {
 };
 
 const MAX_TARGETS = 16;
-const BASELINE_TESTS = 3526;
+const BASELINE_TESTS = 3527;
 const BASELINE_MODULES = 417;
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 

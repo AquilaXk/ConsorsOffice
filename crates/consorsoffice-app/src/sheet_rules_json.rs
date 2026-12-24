@@ -95,15 +95,15 @@ fn value(v: &StrictJsonValue) -> Result<CfValue, ConsorsOfficeError> {
     Ok(out)
 }
 
-fn values(f: &Fields, key: &str) -> Result<Vec<StrictJsonValue>, ConsorsOfficeError> {
+fn values<'a>(f: &'a Fields, key: &str) -> Result<&'a [StrictJsonValue], ConsorsOfficeError> {
     match StrictJsonValue::get_field(f, key) {
-        None => Ok(Vec::new()),
+        None => Ok(&[]),
         Some(v) => {
             let items = v.as_array().ok_or_else(|| bad(key))?;
             if items.len() > MAX_RULE_STOPS {
                 return Err(bad(key));
             }
-            Ok(items.to_vec())
+            Ok(items)
         }
     }
 }
@@ -160,8 +160,8 @@ fn kind(f: &Fields) -> Result<CfKind, ConsorsOfficeError> {
         "scale" => {
             let mut stops = Vec::new();
             for item in values(f, "stops")? {
-                let o = object(&item, "stop")?;
-                stops.push((value(&item)?, color(o, "c")?.ok_or_else(|| bad("c"))?));
+                let o = object(item, "stop")?;
+                stops.push((value(item)?, color(o, "c")?.ok_or_else(|| bad("c"))?));
             }
             if !(2..=3).contains(&stops.len()) {
                 return Err(bad("stops"));
@@ -615,6 +615,55 @@ mod tests {
                     start.elapsed().as_secs_f64() * 1e3
                 );
             }
+        }
+    }
+
+    #[test]
+    fn stop_and_threshold_lists_borrow_the_parsed_input() {
+        let json = StrictJsonValue::parse(
+            r##"{"cf":[
+              {"r":"A1","t":"scale","stops":[{"k":"min","v":"","c":"#F8696B"},{"k":"max","v":"","c":"#63BE7B"}]},
+              {"r":"A2","t":"icons","set":"3Arrows","th":[{"k":"percent","v":"0"},{"k":"percent","v":"33"},{"k":"percent","v":"67"}]},
+              {"r":"A3","t":"dup"}
+            ]}"##,
+        )
+        .unwrap();
+        let cf = StrictJsonValue::get_field(json.as_object().unwrap(), "cf")
+            .unwrap()
+            .as_array()
+            .unwrap();
+        let scale = cf[0].as_object().unwrap();
+        let stops = StrictJsonValue::get_field(scale, "stops")
+            .unwrap()
+            .as_array()
+            .unwrap();
+        let borrowed = values(scale, "stops").unwrap();
+        assert!(std::ptr::eq(borrowed.as_ptr(), stops.as_ptr()));
+        assert_eq!(borrowed.len(), stops.len());
+        let icons = cf[1].as_object().unwrap();
+        let thresholds = StrictJsonValue::get_field(icons, "th")
+            .unwrap()
+            .as_array()
+            .unwrap();
+        let borrowed = values(icons, "th").unwrap();
+        assert!(std::ptr::eq(borrowed.as_ptr(), thresholds.as_ptr()));
+        assert_eq!(borrowed.len(), thresholds.len());
+        let plain = cf[2].as_object().unwrap();
+        assert!(values(plain, "stops").unwrap().is_empty());
+        let mut over = String::from(r#"{"cf":[{"r":"A1","t":"scale","stops":["#);
+        for i in 0..=MAX_RULE_STOPS {
+            if i > 0 {
+                over.push(',');
+            }
+            over.push_str(r##"{"k":"min","v":"","c":"#FFFFFF"}"##);
+        }
+        over.push_str("]}]}");
+        assert!(parse_rules(&StrictJsonValue::parse(&over).unwrap()).is_err());
+        for bad in [
+            r#"{"cf":[{"r":"A1","t":"scale","stops":"nope"}]}"#,
+            r#"{"cf":[{"r":"A1","t":"icons","set":"3Arrows","th":null}]}"#,
+        ] {
+            assert!(parse_rules(&StrictJsonValue::parse(bad).unwrap()).is_err());
         }
     }
 

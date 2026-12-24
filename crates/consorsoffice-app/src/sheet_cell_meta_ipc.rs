@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Instant;
 
 use consorsoffice_formats::{
-    normalize_runs, resolve_code, ConsorsOfficeError, DocumentFormat, HAlign, StrictJsonValue,
-    CUSTOM_BASE, DEFAULT_COL_PX, MAX_COLUMN_PX, MAX_DIGIT_PX, MIN_COLUMN_PX, STANDARD_DIGIT_PX,
+    normalize_runs, ConsorsOfficeError, DocumentFormat, HAlign, StrictJsonValue, CUSTOM_BASE,
+    DEFAULT_COL_PX, MAX_COLUMN_PX, MAX_DIGIT_PX, MIN_COLUMN_PX, STANDARD_DIGIT_PX,
 };
 use consorsoffice_sheet::{
     CellMap, PackedCellCoordinate, SheetCellMeta, SheetLock, WorkbookEngine, WorkbookMeta,
@@ -206,9 +206,8 @@ fn parse_sheet_cells_meta(
                 .and_then(|n| u16::try_from(n).ok())
                 .ok_or_else(|| bad("nfId"))?;
             if id != 0 {
-                // Verify resolvable if >= CUSTOM_BASE so invalid ids fail closed cleanly.
-                if id >= CUSTOM_BASE && resolve_code(id, &vec![String::new(); custom_len]).is_none()
-                {
+                // Verify the custom-format index is within this sheet's custom formats.
+                if id >= CUSTOM_BASE && usize::from(id - CUSTOM_BASE) >= custom_len {
                     return Err(bad("nfId"));
                 }
                 num_fmts.insert(coord, id);

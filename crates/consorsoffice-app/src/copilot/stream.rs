@@ -7,9 +7,9 @@
 use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 
 use super::providers::{extract_provider_completion_full, CompletionExtract};
-use super::schema::{synthesize_completion_from_tools, NativeToolInvocation};
+use super::schema::{synthesize_completion_from_tools, NativeToolArguments, NativeToolInvocation};
 use super::sse::{SseMessage, SseParser};
-use super::stream_reply::{extract_emit_reply_prefix, PlainJsonGuard};
+use super::stream_reply::{PlainJsonGuard, ReplyPrefixScanner};
 use super::types::{ProviderKind, MAX_LLM_RESPONSE_BYTES, MAX_LLM_TOOL_CALLS};
 use super::usage::TokenUsage;
 use super::wire_error::{mask_secrets, ChunkSinkAction};
@@ -58,9 +58,18 @@ enum StreamAtom {
     Usage(TokenUsage),
     Text(String),
     Thinking(String),
-    ToolStart { slot: usize, name: String },
-    ToolArgs { slot: usize, fragment: String },
-    FullToolCall { name: String, args_json: String },
+    ToolStart {
+        slot: usize,
+        name: String,
+    },
+    ToolArgs {
+        slot: usize,
+        fragment: String,
+    },
+    FullToolCall {
+        name: String,
+        arguments: StrictJsonValue,
+    },
     FinishReason(String),
     Done,
     MessageStop,
@@ -330,11 +339,12 @@ fn parse_gemini_atoms(root: &[(String, StrictJsonValue)], atoms: &mut Vec<Stream
         {
             if call_count < MAX_LLM_TOOL_CALLS {
                 if let Some(name) = StrictJsonValue::get_str(fc, "name") {
-                    let args_json = StrictJsonValue::get_field(fc, "args")
-                        .map_or_else(|| "{}".to_string(), StrictJsonValue::to_json_string);
+                    let arguments = StrictJsonValue::get_field(fc, "args")
+                        .cloned()
+                        .unwrap_or_else(|| StrictJsonValue::Object(Vec::new()));
                     atoms.push(StreamAtom::FullToolCall {
                         name: name.to_string(),
-                        args_json,
+                        arguments,
                     });
                     call_count += 1;
                 }
@@ -552,13 +562,22 @@ enum Wire {
     PlainJson(usize),
 }
 
+struct ToolSlot {
+    slot: usize,
+    name: String,
+    args: String,
+    parsed: Option<StrictJsonValue>,
+}
+
 pub struct StreamAssembler {
     kind: ProviderKind,
     wire: Wire,
     text: String,
+    text_non_ws: bool,
     reasoning: String,
-    tool_slots: Vec<(usize, String, String)>,
-    emit_reply_sent: usize,
+    tool_slots: Vec<ToolSlot>,
+    emit_reply_scan: ReplyPrefixScanner,
+    emit_reply_scanned: usize,
     plain_guard: PlainJsonGuard,
     usage: TokenUsage,
     has_usage: bool,
@@ -578,10 +597,12 @@ impl StreamAssembler {
             kind,
             wire: Wire::Auto(Vec::new()),
             text: String::new(),
+            text_non_ws: false,
             reasoning: String::new(),
             tool_slots: Vec::new(),
-            emit_reply_sent: 0,
-            plain_guard: PlainJsonGuard::Undecided,
+            emit_reply_scan: ReplyPrefixScanner::default(),
+            emit_reply_scanned: 0,
+            plain_guard: PlainJsonGuard::default(),
             usage: TokenUsage::default(),
             has_usage: false,
             tool_bytes: 0,
@@ -597,14 +618,19 @@ impl StreamAssembler {
 
     fn apply_tool_start(&mut self, slot: usize, name: String) -> bool {
         let is_emit = name == "emit_copilot_turn";
-        if let Some(existing) = self.tool_slots.iter_mut().find(|(s, _, _)| *s == slot) {
-            if existing.1.is_empty() {
-                existing.1 = name;
+        if let Some(existing) = self.tool_slots.iter_mut().find(|s| s.slot == slot) {
+            if existing.name.is_empty() {
+                existing.name = name;
             }
-            return existing.1 == "emit_copilot_turn";
+            return existing.name == "emit_copilot_turn";
         }
         if self.tool_slots.len() < MAX_LLM_TOOL_CALLS * 2 {
-            self.tool_slots.push((slot, name, String::new()));
+            self.tool_slots.push(ToolSlot {
+                slot,
+                name,
+                args: String::new(),
+                parsed: None,
+            });
             return is_emit;
         }
         false
@@ -612,12 +638,17 @@ impl StreamAssembler {
 
     fn apply_tool_args(&mut self, slot: usize, fragment: String) -> bool {
         self.tool_bytes = self.tool_bytes.saturating_add(fragment.len());
-        if let Some(existing) = self.tool_slots.iter_mut().find(|(s, _, _)| *s == slot) {
-            existing.2.push_str(&fragment);
-            return existing.1 == "emit_copilot_turn";
+        if let Some(existing) = self.tool_slots.iter_mut().find(|s| s.slot == slot) {
+            existing.args.push_str(&fragment);
+            return existing.name == "emit_copilot_turn";
         }
         if self.tool_slots.len() < MAX_LLM_TOOL_CALLS * 2 {
-            self.tool_slots.push((slot, String::new(), fragment));
+            self.tool_slots.push(ToolSlot {
+                slot,
+                name: String::new(),
+                args: fragment,
+                parsed: None,
+            });
         }
         false
     }
@@ -709,6 +740,9 @@ impl StreamAssembler {
                             }
                             StreamAtom::Thinking(t) => self.reasoning.push_str(&t),
                             StreamAtom::Text(t) => {
+                                if !self.text_non_ws && t.chars().any(|c| !c.is_whitespace()) {
+                                    self.text_non_ws = true;
+                                }
                                 self.text.push_str(&t);
                                 self.plain_guard.advance(&self.text, &t, &mut added);
                             }
@@ -718,11 +752,18 @@ impl StreamAssembler {
                             StreamAtom::ToolArgs { slot, fragment } => {
                                 touched_emit |= self.apply_tool_args(slot, fragment);
                             }
-                            StreamAtom::FullToolCall { name, args_json } => {
-                                self.tool_bytes = self.tool_bytes.saturating_add(args_json.len());
+                            StreamAtom::FullToolCall { name, arguments } => {
+                                self.tool_bytes = self
+                                    .tool_bytes
+                                    .saturating_add(arguments.to_json_string().len());
                                 if self.tool_slots.len() < MAX_LLM_TOOL_CALLS * 2 {
                                     touched_emit |= name == "emit_copilot_turn";
-                                    self.tool_slots.push((usize::MAX, name, args_json));
+                                    self.tool_slots.push(ToolSlot {
+                                        slot: usize::MAX,
+                                        name,
+                                        args: String::new(),
+                                        parsed: Some(arguments),
+                                    });
                                 }
                             }
                         }
@@ -731,18 +772,16 @@ impl StreamAssembler {
             }
             Err(message) => self.failure = Some(message),
         }
-        if touched_emit && self.text.trim().is_empty() && self.refusal.is_none() {
-            if let Some((_, _, args)) = self
+        if touched_emit && !self.text_non_ws && self.refusal.is_none() {
+            if let Some(emit) = self
                 .tool_slots
                 .iter()
-                .find(|(_, name, _)| name == "emit_copilot_turn")
+                .find(|s| s.name == "emit_copilot_turn")
             {
-                let prefix = extract_emit_reply_prefix(args);
-                if let Some(new_slice) = prefix.get(self.emit_reply_sent..) {
-                    if !new_slice.is_empty() {
-                        added.push_str(new_slice);
-                        self.emit_reply_sent = prefix.len();
-                    }
+                if emit.args.len() > self.emit_reply_scanned {
+                    let start = self.emit_reply_scanned;
+                    self.emit_reply_scan.feed(&emit.args[start..], &mut added);
+                    self.emit_reply_scanned = emit.args.len();
                 }
             }
         }
@@ -841,13 +880,15 @@ impl StreamAssembler {
         let invocations: Vec<NativeToolInvocation> = self
             .tool_slots
             .into_iter()
-            .filter(|(_, name, _)| !name.is_empty())
-            .map(|(_, name, args)| NativeToolInvocation {
-                name,
-                arguments_json: if args.trim().is_empty() {
-                    "{}".to_string()
-                } else {
-                    args
+            .filter(|slot| !slot.name.is_empty())
+            .map(|slot| NativeToolInvocation {
+                name: slot.name,
+                arguments: match slot.parsed {
+                    Some(value) => NativeToolArguments::Parsed(value),
+                    None if slot.args.trim().is_empty() => {
+                        NativeToolArguments::Json("{}".to_string())
+                    }
+                    None => NativeToolArguments::Json(slot.args),
                 },
             })
             .collect();

@@ -9,256 +9,401 @@ fn parse_hex4(bytes: &[u8]) -> Option<u16> {
     u16::from_str_radix(s, 16).ok()
 }
 
-pub(super) fn scan_json_str_literal(bytes: &[u8], mut i: usize) -> Option<(String, usize, bool)> {
-    let mut out = String::new();
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b == b'"' {
-            return Some((out, i + 1, true));
-        }
-        if b == b'\\' {
-            if i + 1 >= bytes.len() {
-                return Some((out, i, false));
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StringRole {
+    Key,
+    ReplyValue,
+    Skip,
+}
+
+#[derive(Debug, Default)]
+enum ScanPhase {
+    #[default]
+    Leading,
+    Top,
+    InString(StringRole),
+    Done,
+}
+
+enum EscapeStep {
+    Done(usize),
+    NeedMore,
+    Stop,
+}
+
+/// JSON 객체에서 최상위 `"reply"` 문자열 값을 바이트당 한 번만 훑어 증분 출력한다.
+#[derive(Debug, Default)]
+pub(super) struct ReplyPrefixScanner {
+    phase: ScanPhase,
+    depth: usize,
+    expecting_key: bool,
+    saw_reply_key: bool,
+    key_matches: bool,
+    key_len: usize,
+    pending: Vec<u8>,
+    #[cfg(test)]
+    examined: usize,
+}
+
+impl ReplyPrefixScanner {
+    #[cfg(test)]
+    pub(super) fn examined(&self) -> usize {
+        self.examined
+    }
+
+    fn emit_char(&mut self, role: StringRole, ch: char, out: &mut String) {
+        match role {
+            StringRole::Key => {
+                const REPLY: [char; 5] = ['r', 'e', 'p', 'l', 'y'];
+                if self.key_len >= REPLY.len() || ch != REPLY[self.key_len] {
+                    self.key_matches = false;
+                }
+                self.key_len = self.key_len.saturating_add(1);
             }
-            match bytes[i + 1] {
-                b'"' => {
-                    out.push('"');
-                    i += 2;
-                }
-                b'\\' => {
-                    out.push('\\');
-                    i += 2;
-                }
-                b'/' => {
-                    out.push('/');
-                    i += 2;
-                }
-                b'n' => {
-                    out.push('\n');
-                    i += 2;
-                }
-                b'r' => {
-                    out.push('\r');
-                    i += 2;
-                }
-                b't' => {
-                    out.push('\t');
-                    i += 2;
-                }
-                b'b' => {
-                    out.push('\x08');
-                    i += 2;
-                }
-                b'f' => {
-                    out.push('\x0c');
-                    i += 2;
-                }
-                b'u' => {
-                    let Some(hi) = parse_hex4(&bytes[i + 2..]) else {
-                        return Some((out, i, false));
-                    };
-                    if (0xD800..=0xDBFF).contains(&hi) {
-                        if i + 6 == bytes.len()
-                            || (i + 7 == bytes.len() && bytes[i + 6] == b'\\')
-                            || (i + 12 > bytes.len()
-                                && i + 8 <= bytes.len()
-                                && bytes[i + 6] == b'\\'
-                                && bytes[i + 7] == b'u')
-                        {
-                            return Some((out, i, false));
-                        }
-                        if i + 12 <= bytes.len() && bytes[i + 6] == b'\\' && bytes[i + 7] == b'u' {
-                            if let Some(lo) = parse_hex4(&bytes[i + 8..])
-                                .filter(|lo| (0xDC00..=0xDFFF).contains(lo))
-                            {
-                                let cp = 0x10000
-                                    + ((u32::from(hi) - 0xD800) << 10)
-                                    + (u32::from(lo) - 0xDC00);
-                                out.push(char::from_u32(cp).unwrap_or('\u{FFFD}'));
-                                i += 12;
-                            } else {
-                                out.push('\u{FFFD}');
-                                i += 6;
-                            }
-                        } else {
-                            out.push('\u{FFFD}');
-                            i += 6;
-                        }
+            StringRole::ReplyValue => out.push(ch),
+            StringRole::Skip => {}
+        }
+    }
+
+    fn decode_escape(
+        &mut self,
+        bytes: &[u8],
+        start: usize,
+        role: StringRole,
+        out: &mut String,
+    ) -> EscapeStep {
+        if start + 1 >= bytes.len() {
+            return EscapeStep::NeedMore;
+        }
+        let simple = match bytes[start + 1] {
+            b'"' => Some('"'),
+            b'\\' => Some('\\'),
+            b'/' => Some('/'),
+            b'n' => Some('\n'),
+            b'r' => Some('\r'),
+            b't' => Some('\t'),
+            b'b' => Some('\x08'),
+            b'f' => Some('\x0c'),
+            _ => None,
+        };
+        if let Some(ch) = simple {
+            self.emit_char(role, ch, out);
+            return EscapeStep::Done(start + 2);
+        }
+        let esc = bytes[start + 1];
+        if esc != b'u' {
+            if esc.is_ascii() {
+                self.emit_char(role, char::from(esc), out);
+                return EscapeStep::Done(start + 2);
+            }
+            return EscapeStep::Stop;
+        }
+        if start + 6 > bytes.len() {
+            return EscapeStep::NeedMore;
+        }
+        let Some(hi) = parse_hex4(&bytes[start + 2..start + 6]) else {
+            return EscapeStep::Stop;
+        };
+        if !(0xD800..=0xDBFF).contains(&hi) {
+            self.emit_char(
+                role,
+                char::from_u32(u32::from(hi)).unwrap_or('\u{FFFD}'),
+                out,
+            );
+            return EscapeStep::Done(start + 6);
+        }
+        let len = bytes.len();
+        if start + 6 == len
+            || (start + 7 == len && bytes[start + 6] == b'\\')
+            || (start + 12 > len
+                && start + 8 <= len
+                && bytes[start + 6] == b'\\'
+                && bytes[start + 7] == b'u')
+        {
+            return EscapeStep::NeedMore;
+        }
+        if start + 12 <= len && bytes[start + 6] == b'\\' && bytes[start + 7] == b'u' {
+            if let Some(lo) = parse_hex4(&bytes[start + 8..start + 12])
+                .filter(|lo| (0xDC00..=0xDFFF).contains(lo))
+            {
+                let cp = 0x10000 + ((u32::from(hi) - 0xD800) << 10) + (u32::from(lo) - 0xDC00);
+                self.emit_char(role, char::from_u32(cp).unwrap_or('\u{FFFD}'), out);
+                return EscapeStep::Done(start + 12);
+            }
+        }
+        self.emit_char(role, '\u{FFFD}', out);
+        EscapeStep::Done(start + 6)
+    }
+
+    fn process_bytes(&mut self, bytes: &[u8], out: &mut String) {
+        #[cfg(test)]
+        {
+            self.examined = self.examined.saturating_add(bytes.len());
+        }
+        let mut i = 0usize;
+        while i < bytes.len() {
+            match self.phase {
+                ScanPhase::Done => return,
+                ScanPhase::Leading => {
+                    let b = bytes[i];
+                    if b.is_ascii_whitespace() {
+                        i += 1;
+                        continue;
+                    }
+                    if b == b'{' {
+                        i += 1;
+                        self.phase = ScanPhase::Top;
+                        self.depth = 1;
+                        self.expecting_key = true;
+                        self.saw_reply_key = false;
                     } else {
-                        out.push(char::from_u32(u32::from(hi)).unwrap_or('\u{FFFD}'));
-                        i += 6;
+                        self.phase = ScanPhase::Done;
+                        return;
                     }
                 }
-                other => {
-                    out.push(char::from(other));
-                    i += 2;
+                ScanPhase::Top => {
+                    let b = bytes[i];
+                    if b == b'"' {
+                        i += 1;
+                        if self.depth == 1 {
+                            if self.expecting_key {
+                                self.key_matches = true;
+                                self.key_len = 0;
+                                self.phase = ScanPhase::InString(StringRole::Key);
+                            } else if self.saw_reply_key {
+                                self.phase = ScanPhase::InString(StringRole::ReplyValue);
+                            } else {
+                                self.phase = ScanPhase::InString(StringRole::Skip);
+                            }
+                            continue;
+                        }
+                        self.phase = ScanPhase::InString(StringRole::Skip);
+                        continue;
+                    }
+                    i += 1;
+                    match b {
+                        b'{' | b'[' => {
+                            self.depth += 1;
+                            self.saw_reply_key = false;
+                        }
+                        b'}' | b']' => {
+                            self.depth = self.depth.saturating_sub(1);
+                            if self.depth == 0 {
+                                self.phase = ScanPhase::Done;
+                                return;
+                            }
+                        }
+                        b',' if self.depth == 1 => {
+                            self.expecting_key = true;
+                            self.saw_reply_key = false;
+                        }
+                        _ => {}
+                    }
+                }
+                ScanPhase::InString(role) => {
+                    let b = bytes[i];
+                    if b == b'"' {
+                        i += 1;
+                        if role == StringRole::Key {
+                            self.saw_reply_key = self.key_matches && self.key_len == 5;
+                            self.expecting_key = false;
+                        } else if role == StringRole::ReplyValue {
+                            self.phase = ScanPhase::Done;
+                            return;
+                        }
+                        self.phase = ScanPhase::Top;
+                        continue;
+                    }
+                    if b == b'\\' {
+                        match self.decode_escape(bytes, i, role, out) {
+                            EscapeStep::Done(next) => {
+                                i = next;
+                                continue;
+                            }
+                            EscapeStep::NeedMore => {
+                                self.pending.extend_from_slice(&bytes[i..]);
+                                return;
+                            }
+                            EscapeStep::Stop => {
+                                self.phase = ScanPhase::Done;
+                                return;
+                            }
+                        }
+                    }
+                    let Some(s) = std::str::from_utf8(&bytes[i..]).ok() else {
+                        self.phase = ScanPhase::Done;
+                        return;
+                    };
+                    let Some(ch) = s.chars().next() else {
+                        self.phase = ScanPhase::Done;
+                        return;
+                    };
+                    self.emit_char(role, ch, out);
+                    i += ch.len_utf8();
                 }
             }
-            continue;
         }
-        let s = std::str::from_utf8(&bytes[i..]).ok()?;
-        let ch = s.chars().next()?;
-        out.push(ch);
-        i += ch.len_utf8();
     }
-    Some((out, i, false))
+
+    pub(super) fn feed(&mut self, chunk: &str, out: &mut String) {
+        if matches!(self.phase, ScanPhase::Done) {
+            return;
+        }
+        if self.pending.is_empty() {
+            self.process_bytes(chunk.as_bytes(), out);
+        } else {
+            self.pending.extend_from_slice(chunk.as_bytes());
+            let buffered = std::mem::take(&mut self.pending);
+            self.process_bytes(&buffered, out);
+        }
+    }
 }
 
 /// JSON 객체 버퍼에서 최상위 `"reply":"..."` 완성 접두사를 추출한다.
+#[cfg(test)]
 pub(super) fn extract_emit_reply_prefix(json_buf: &str) -> String {
-    let bytes = json_buf.as_bytes();
-    let mut i = 0usize;
-    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-        i += 1;
-    }
-    if bytes.get(i) != Some(&b'{') {
-        return String::new();
-    }
-    i += 1;
-    let mut depth = 1usize;
-    let mut expecting_key = true;
-    let mut saw_reply_key = false;
-
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b.is_ascii_whitespace() {
-            i += 1;
-            continue;
-        }
-        if depth == 1 && b == b'"' {
-            let Some((lit, next_i, complete)) = scan_json_str_literal(bytes, i + 1) else {
-                return String::new();
-            };
-            if expecting_key {
-                saw_reply_key = complete && lit == "reply";
-                expecting_key = false;
-            } else if saw_reply_key {
-                return lit;
-            }
-            if !complete {
-                return String::new();
-            }
-            i = next_i;
-            continue;
-        }
-        if b == b'"' {
-            let Some((_, next_i, complete)) = scan_json_str_literal(bytes, i + 1) else {
-                return String::new();
-            };
-            if !complete {
-                return String::new();
-            }
-            i = next_i;
-            continue;
-        }
-        match b {
-            b'{' | b'[' => {
-                depth += 1;
-                saw_reply_key = false;
-            }
-            b'}' | b']' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    break;
-                }
-            }
-            b',' if depth == 1 => {
-                expecting_key = true;
-                saw_reply_key = false;
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    String::new()
+    let mut out = String::new();
+    let mut scanner = ReplyPrefixScanner::default();
+    scanner.feed(json_buf, &mut out);
+    out
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum PlainJsonGuard {
+#[derive(Debug, Default)]
+enum UndecidedStage {
     #[default]
-    Undecided,
-    JsonReply {
-        sent: usize,
+    Leading,
+    FenceStart {
+        start: usize,
     },
+    FenceAfter {
+        after_start: usize,
+    },
+    FenceInner {
+        next: usize,
+    },
+}
+
+#[derive(Debug, Default)]
+pub(super) struct UndecidedScan {
+    stage: UndecidedStage,
+}
+
+impl UndecidedScan {
+    fn advance(
+        &mut self,
+        full_text: &str,
+        new_delta: &str,
+        added: &mut String,
+    ) -> Option<PlainJsonGuard> {
+        loop {
+            match &mut self.stage {
+                UndecidedStage::Leading => {
+                    let old_len = full_text.len().saturating_sub(new_delta.len());
+                    let (rel, ch) = new_delta
+                        .char_indices()
+                        .find(|(_, ch)| !ch.is_whitespace())?;
+                    let start = old_len + rel;
+                    match ch {
+                        '{' => {
+                            let mut scanner = ReplyPrefixScanner::default();
+                            scanner.feed(&full_text[start..], added);
+                            return Some(PlainJsonGuard::JsonReply(scanner));
+                        }
+                        '`' => self.stage = UndecidedStage::FenceStart { start },
+                        _ => {
+                            added.push_str(full_text);
+                            return Some(PlainJsonGuard::Prose);
+                        }
+                    }
+                }
+                UndecidedStage::FenceStart { start } => {
+                    let start = *start;
+                    let tail = &full_text[start..];
+                    if tail.len() < 3 {
+                        if "```".starts_with(tail) {
+                            return None;
+                        }
+                        added.push_str(full_text);
+                        return Some(PlainJsonGuard::Prose);
+                    }
+                    if !tail.starts_with("```") {
+                        added.push_str(full_text);
+                        return Some(PlainJsonGuard::Prose);
+                    }
+                    self.stage = UndecidedStage::FenceAfter {
+                        after_start: start + 3,
+                    };
+                }
+                UndecidedStage::FenceAfter { after_start } => {
+                    let after_start = *after_start;
+                    let after = &full_text[after_start..];
+                    let Some(nl) = after.find('\n') else {
+                        if after.len() <= 16 {
+                            return None;
+                        }
+                        added.push_str(full_text);
+                        return Some(PlainJsonGuard::Prose);
+                    };
+                    self.stage = UndecidedStage::FenceInner {
+                        next: after_start + nl + 1,
+                    };
+                }
+                UndecidedStage::FenceInner { next } => {
+                    let mut at = *next;
+                    while at < full_text.len() {
+                        let b = full_text.as_bytes()[at];
+                        if b.is_ascii() && (b as char).is_whitespace() {
+                            at += 1;
+                            continue;
+                        }
+                        let ch = full_text[at..].chars().next().unwrap_or(' ');
+                        if ch.is_whitespace() {
+                            at += ch.len_utf8();
+                            continue;
+                        }
+                        *next = at;
+                        if ch == '{' {
+                            let mut scanner = ReplyPrefixScanner::default();
+                            scanner.feed(&full_text[at..], added);
+                            return Some(PlainJsonGuard::JsonReply(scanner));
+                        }
+                        added.push_str(full_text);
+                        return Some(PlainJsonGuard::Prose);
+                    }
+                    *next = at;
+                    return None;
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) enum PlainJsonGuard {
+    Undecided(UndecidedScan),
+    JsonReply(ReplyPrefixScanner),
     Prose,
 }
 
-fn slice_json_start(full_text: &str) -> Option<&str> {
-    let trimmed = full_text.trim_start();
-    if trimmed.starts_with('{') {
-        return Some(trimmed);
+impl Default for PlainJsonGuard {
+    fn default() -> Self {
+        Self::Undecided(UndecidedScan::default())
     }
-    if let Some(after_open) = trimmed.strip_prefix("```") {
-        if let Some(nl) = after_open.find('\n') {
-            let inner = after_open[nl + 1..].trim_start();
-            if inner.starts_with('{') {
-                return Some(inner);
-            }
-        }
-    }
-    None
 }
 
 impl PlainJsonGuard {
     pub fn advance(&mut self, full_text: &str, new_delta: &str, added: &mut String) {
-        if new_delta.is_empty() && !matches!(self, Self::Undecided) {
-            return;
-        }
-        match *self {
+        match self {
             Self::Prose => added.push_str(new_delta),
-            Self::JsonReply { sent } => {
-                if let Some(json_slice) = slice_json_start(full_text) {
-                    let prefix = extract_emit_reply_prefix(json_slice);
-                    if let Some(tail) = prefix.get(sent..) {
-                        if !tail.is_empty() {
-                            added.push_str(tail);
-                            *self = Self::JsonReply { sent: prefix.len() };
-                        }
-                    }
+            Self::Undecided(scan) => {
+                if let Some(next) = scan.advance(full_text, new_delta, added) {
+                    *self = next;
                 }
             }
-            Self::Undecided => {
-                let trimmed = full_text.trim_start();
-                if trimmed.is_empty() {
-                    return;
+            Self::JsonReply(scanner) => {
+                if !new_delta.is_empty() {
+                    scanner.feed(new_delta, added);
                 }
-                if trimmed.starts_with('{') {
-                    let prefix = extract_emit_reply_prefix(trimmed);
-                    if !prefix.is_empty() {
-                        added.push_str(&prefix);
-                    }
-                    *self = Self::JsonReply { sent: prefix.len() };
-                    return;
-                }
-                if trimmed.starts_with('`') {
-                    if trimmed.len() < 3 && "```".starts_with(trimmed) {
-                        return;
-                    }
-                    if let Some(after_open) = trimmed.strip_prefix("```") {
-                        let Some(nl) = after_open.find('\n') else {
-                            if after_open.len() <= 16 {
-                                return;
-                            }
-                            added.push_str(full_text);
-                            *self = Self::Prose;
-                            return;
-                        };
-                        let inner = after_open[nl + 1..].trim_start();
-                        if inner.is_empty() {
-                            return;
-                        }
-                        if inner.starts_with('{') {
-                            let prefix = extract_emit_reply_prefix(inner);
-                            if !prefix.is_empty() {
-                                added.push_str(&prefix);
-                            }
-                            *self = Self::JsonReply { sent: prefix.len() };
-                            return;
-                        }
-                    }
-                }
-                added.push_str(full_text);
-                *self = Self::Prose;
             }
         }
     }

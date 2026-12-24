@@ -11,9 +11,15 @@ use super::cache::{is_official_anthropic_host, is_openrouter_anthropic_cache, us
 use super::types::{push_json_str, CopilotCommand, CopilotModule, CopilotRunRequest, ProviderKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NativeToolArguments {
+    Json(String),
+    Parsed(StrictJsonValue),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NativeToolInvocation {
     pub name: String,
-    pub arguments_json: String,
+    pub arguments: NativeToolArguments,
 }
 
 /// 코파일럿과 내장 MCP 서버가 함께 공유하는 읽기 도구 명세 (PD-540).
@@ -342,16 +348,23 @@ pub fn synthesize_completion_from_tools(
     let mut read_calls_raw: Vec<String> = Vec::new();
 
     for inv in invocations {
-        let parsed = match StrictJsonValue::parse(&inv.arguments_json) {
-            Ok(v) => v,
-            Err(_) => {
-                let repaired = sanitize_unpaired_surrogate_escapes(&inv.arguments_json);
-                StrictJsonValue::parse(&repaired).map_err(|_| {
-                    ConsorsOfficeError::InvalidArgument(format!(
-                        "도구 호출('{}')의 인자 JSON이 손상되었거나 불완전합니다.",
-                        inv.name
-                    ))
-                })?
+        let parsed_owned;
+        let parsed = match &inv.arguments {
+            NativeToolArguments::Parsed(value) => value,
+            NativeToolArguments::Json(raw) => {
+                parsed_owned = match StrictJsonValue::parse(raw) {
+                    Ok(v) => v,
+                    Err(_) => {
+                        let repaired = sanitize_unpaired_surrogate_escapes(raw);
+                        StrictJsonValue::parse(&repaired).map_err(|_| {
+                            ConsorsOfficeError::InvalidArgument(format!(
+                                "도구 호출('{}')의 인자 JSON이 손상되었거나 불완전합니다.",
+                                inv.name
+                            ))
+                        })?
+                    }
+                };
+                &parsed_owned
             }
         };
         let Some(obj) = parsed.as_object() else {
@@ -525,4 +538,53 @@ fn parse_hex4(slice: &[u8]) -> Option<u16> {
         v = (v << 4) | d;
     }
     Some(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parsed_tool_arguments_skip_json_reparse_and_keep_validation() {
+        let parsed = StrictJsonValue::parse(r#"{"kind":"doc.append","text":"한글"}"#).unwrap();
+        let out = synthesize_completion_from_tools(
+            String::new(),
+            &[NativeToolInvocation {
+                name: "doc.append".to_string(),
+                arguments: NativeToolArguments::Parsed(parsed),
+            }],
+        )
+        .unwrap();
+        assert!(out.contains(r#""kind":"doc.append""#), "{out}");
+        assert!(out.contains("한글"), "{out}");
+
+        let bad = NativeToolInvocation {
+            name: "doc.append".to_string(),
+            arguments: NativeToolArguments::Json(r#"{"kind":"#.to_string()),
+        };
+        let err = synthesize_completion_from_tools(String::new(), &[bad]).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("인자 JSON이 손상되었거나 불완전합니다"),
+            "{err:?}"
+        );
+
+        let not_obj = NativeToolInvocation {
+            name: "doc.append".to_string(),
+            arguments: NativeToolArguments::Parsed(StrictJsonValue::Array(Vec::new())),
+        };
+        let err = synthesize_completion_from_tools(String::new(), &[not_obj]).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("JSON 객체여야 합니다"),
+            "{err:?}"
+        );
+
+        let raw_surrogate = NativeToolInvocation {
+            name: "doc.append".to_string(),
+            arguments: NativeToolArguments::Json(
+                r#"{"kind":"doc.append","text":"\uD800"}"#.to_string(),
+            ),
+        };
+        let out = synthesize_completion_from_tools(String::new(), &[raw_surrogate]).unwrap();
+        assert!(out.contains("\\uFFFD") || out.contains('\u{FFFD}'), "{out}");
+    }
 }

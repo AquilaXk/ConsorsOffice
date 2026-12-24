@@ -143,6 +143,34 @@ fn cell_meta_payload_fails_closed_on_malformed_or_oversized_inputs() {
 }
 
 #[test]
+fn cell_meta_nf_id_checks_custom_format_bounds_per_sheet() {
+    let ok = eval_sheet(
+        r##"{
+        "sheet":"S","sheets":["S"],
+        "cellMeta":{"S":{"numFmts":["0.00%"],"cells":{"A1":{"nfId":164},"A2":{"nfId":0},"A3":{"nfId":1}}}},
+        "cells":[{"sheet":"S","cell":"A1","value":"hi"},{"sheet":"S","cell":"B1","value":"=CELL(\"format\",A1)"}],
+        "targets":[{"sheet":"S","cell":"B1"}]
+    }"##,
+    )
+    .unwrap();
+    assert!(
+        ok.contains(r#""targetValues":["P2"]"#),
+        "unexpected response: {ok}"
+    );
+    for bad in [
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"numFmts":["0.00%"],"cells":{"A1":{"nfId":165}}}},"cells":[]}"#,
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"numFmts":[],"cells":{"A1":{"nfId":164}}}},"cells":[]}"#,
+        r#"{"sheet":"S","sheets":["S"],"cellMeta":{"S":{"cells":{"A1":{"nfId":65535}}}},"cells":[]}"#,
+    ] {
+        let err = eval_sheet(bad).expect_err(bad);
+        assert!(
+            matches!(err, ConsorsOfficeError::InvalidArgument(_)),
+            "{bad}: {err:?}"
+        );
+    }
+}
+
+#[test]
 fn export_workbook_embeds_title_and_styling_for_cell_and_info_formulas() {
     let csv = convert_doc(
         r##"{

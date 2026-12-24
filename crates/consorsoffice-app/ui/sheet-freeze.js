@@ -33,9 +33,12 @@
       return 0;
     }
 
-    function paintRow(tr, r, fr, fc, edge) {
+    function paintRow(tr, r, fr, fc, edge, key, rowHeadWpx) {
       const rowFrozen = r >= 1 && r <= fr;
       const top = rowFrozen ? headH() + rowTop(r) + "px" : "";
+      const rowKey = rowFrozen ? key + "|" + top : key;
+      if (tr._freezeKey === rowKey) return;
+      tr._freezeKey = rowKey;
       for (const el of tr.children) {
         const rowHead = el.tagName === "TH";
         const c = rowHead ? 0 : el._col || -1;
@@ -43,7 +46,7 @@
         if (!rowFrozen && !colFrozen && !el._pinned) continue;
         el._pinned = rowFrozen || colFrozen;
         setStyle(el, "top", top);
-        if (!rowHead) setStyle(el, "left", colFrozen ? rowHeadW() + colLeft(c) + "px" : "");
+        if (!rowHead) setStyle(el, "left", colFrozen ? rowHeadWpx + colLeft(c) + "px" : "");
         el.classList.toggle("frozen-row", rowFrozen);
         el.classList.toggle("frozen-col", colFrozen);
         el.classList.toggle("frozen-edge-row", rowFrozen && r === edge.row);
@@ -51,7 +54,7 @@
       }
     }
 
-    // `rows` are the table rows of the window (`[row number, tr]`), `head` the header row.
+    // `rows` are the table rows of the window (`[row number, tr]`, or the tbody whose rows carry `dataset.row`), `head` the header row.
     function paint(head, rows, view) {
       const { rows: fr, cols: fc } = view.layout ? counts() : { rows: 0, cols: 0 };
       if (!painted && fr === 0 && fc === 0) return;
@@ -61,15 +64,32 @@
         row: lastShown(fr, (i) => Boolean(layoutApi?.rowHidden(name, i))),
         col: lastShown(fc, (i) => Boolean(layoutApi?.colHidden(name, i))),
       };
+      const rowHeadWpx = rowHeadW();
+      let colKey = "";
+      for (let c = 1; c <= fc; c += 1) colKey += colLeft(c) + ",";
+      const key = [
+        name, fr, fc, edge.row, edge.col, headH(), rowHeadWpx,
+        layoutApi?.version?.() ?? "", view.c0 ?? "", view.c1 ?? "", colKey,
+      ].join("|");
       for (let i = 0; i < head.children.length; i += 1) {
         const th = head.children[i];
+        if (th._freezeKey === key) continue;
+        th._freezeKey = key;
         const c = th.dataset?.col ? host.__CONSORSOFFICE_SHEET_REFS__.colIndex(th.dataset.col) : 0;
         const colFrozen = c >= 1 && c <= fc;
         th.classList.toggle("frozen-col", colFrozen);
         th.classList.toggle("frozen-edge-col", colFrozen && c === edge.col);
-        if (c > 0) setStyle(th, "left", colFrozen ? rowHeadW() + colLeft(c) + "px" : "");
+        if (c > 0) setStyle(th, "left", colFrozen ? rowHeadWpx + colLeft(c) + "px" : "");
       }
-      for (const [r, tr] of rows) paintRow(tr, r, fr, fc, edge);
+      if (rows && !Array.isArray(rows) && rows.children) {
+        const list = rows.children;
+        for (let i = 0; i < list.length; i += 1) {
+          const tr = list[i];
+          paintRow(tr, Number(tr.dataset?.row) || 0, fr, fc, edge, key, rowHeadWpx);
+        }
+        return;
+      }
+      for (const [r, tr] of rows) paintRow(tr, r, fr, fc, edge, key, rowHeadWpx);
     }
 
     return { counts, height, width, paint };

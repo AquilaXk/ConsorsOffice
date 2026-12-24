@@ -154,3 +154,177 @@ test("dependents reverse index walks a multi-level chain and still bounds expans
   const big = { ...view, allLevels: true, forEachEntry: (visit) => visit(1, 1, { formula: "=A2:A1048576" }) };
   assert.equal(special.findSpecial(big, { kind: "dependents", active: { row: 2, col: 1 } }).error, "scope");
 });
+
+function fakeClassList(initial = []) {
+  const set = new Set(initial);
+  return {
+    add(...names) { for (const name of names) set.add(name); },
+    remove(...names) { for (const name of names) set.delete(name); },
+    toggle(name, force) {
+      if (force === undefined) {
+        if (set.has(name)) { set.delete(name); return false; }
+        set.add(name);
+        return true;
+      }
+      if (force) set.add(name);
+      else set.delete(name);
+      return Boolean(force);
+    },
+    contains: (name) => set.has(name),
+    values: () => [...set].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+  };
+}
+
+function fakeStyle() {
+  const props = new Map();
+  return {
+    setProperty(name, value) { props.set(name, String(value)); },
+    getPropertyValue(name) { return props.get(name) || ""; },
+    removeProperty(name) { props.delete(name); },
+    entries: () => [...props.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
+  };
+}
+
+test("sheet-rules fxAtCoord reads 1-based coordinates and paintTd prefers them over the ref string", () => {
+  const env = {
+    __CONSORSOFFICE_SHEET_UTILS__: {
+      base64ToBytes: (text) => Uint8Array.from(Buffer.from(text, "base64")),
+      getDate1904: () => false,
+    },
+    atob: (text) => Buffer.from(text, "base64").toString("binary"),
+  };
+  loadUiModule(ui("sheet-rules.js"), env);
+  const rules = env.__CONSORSOFFICE_SHEET_RULES__;
+  const bytes = Buffer.alloc(12);
+  bytes.writeUInt32LE(0, 0);
+  bytes.writeUInt32LE(2 | (1 << 18), 4);
+  bytes.writeUInt32LE(0, 8);
+  rules.applyPacked("Sheet1", { pal: [0xff0000], w: bytes.toString("base64") }, true);
+  assert.equal(rules.fxAtCoord("Sheet1", 1, 3)?.bg, "#ff0000");
+  assert.equal(rules.fxAt("Sheet1", "C1")?.bg, "#ff0000");
+  assert.equal(rules.fxAtCoord("Sheet1", 0, 3), undefined);
+  assert.equal(rules.fxAtCoord("Other", 1, 3), undefined);
+  const makeTd = (row, col, ref) => ({
+    _row: row, _col: col, dataset: { cell: ref }, textContent: "", style: fakeStyle(), classList: fakeClassList(),
+  });
+  const byCoord = makeTd(1, 3, "Z9");
+  rules.paintTd(byCoord, "Sheet1");
+  assert.equal(byCoord.dataset.cf, "1", "the grid's 1-based coordinates pick C1 even with another ref string");
+  const byRef = makeTd(0, 0, "C1");
+  rules.paintTd(byRef, "Sheet1");
+  assert.equal(byRef.dataset.cf, "1", "cells without coordinates still parse the ref string");
+  const empty = makeTd(2, 2, "B2");
+  rules.paintTd(empty, "Sheet1");
+  assert.equal(empty.dataset.cf, undefined);
+  rules.replaceAll({});
+});
+
+test("sheet-freeze paint skips unchanged rows, accepts tbody rows, and clears pins when unfrozen", () => {
+  const env = {};
+  loadUiModule(ui("sheet-refs.js"), env);
+  loadUiModule(ui("sheet-freeze.js"), env);
+  const refs = env.__CONSORSOFFICE_SHEET_REFS__;
+  let freeze = { rows: 1, cols: 1 };
+  const layoutApi = { freezeOf: () => freeze, rowHidden: () => false, colHidden: () => false, version: () => 1 };
+  const makeFreeze = () => env.__CONSORSOFFICE_CREATE_SHEET_FREEZE__({
+    layoutApi, getSheetName: () => "Sheet1", rowTop: (r) => (r - 1) * 22, colLeft: (c) => (c - 1) * 72,
+    headH: () => 19, rowHeadW: () => 28, maxRows: refs.MAX_ROWS, maxCols: refs.MAX_COLS,
+  });
+  const build = () => {
+    const rows = [];
+    for (let r = 1; r <= 3; r += 1) {
+      const tr = { tagName: "TR", dataset: { row: String(r) }, children: [{ tagName: "TH", style: {}, classList: fakeClassList() }] };
+      for (let c = 1; c <= 4; c += 1) tr.children.push({ tagName: "TD", _col: c, style: {}, classList: fakeClassList() });
+      rows.push([r, tr]);
+    }
+    const head = { children: Array.from({ length: 4 }, (_, i) => ({ dataset: { col: refs.colName(i + 1) }, style: {}, classList: fakeClassList() })) };
+    return { rows, head, tbody: { children: rows.map(([, tr]) => tr) } };
+  };
+  const stateOf = (x) => JSON.stringify({
+    head: x.head.children.map((th) => [th.style.left || "", th.classList.values()]),
+    rows: x.rows.map(([r, tr]) => [r, tr.children.map((el) => [el.style.top || "", el.style.left || "", Boolean(el._pinned), el.classList.values()])]),
+  });
+  const pairs = build();
+  const tbody = build();
+  const a = makeFreeze();
+  const b = makeFreeze();
+  const view = { layout: true };
+  a.paint(pairs.head, pairs.rows, view);
+  b.paint(tbody.head, tbody.tbody, view);
+  assert.equal(stateOf(pairs), stateOf(tbody), "pair rows and tbody rows paint the same pins");
+  assert.equal(tbody.rows[0][1].children[1].classList.contains("frozen-row"), true);
+  assert.equal(tbody.rows[1][1].children[1].classList.contains("frozen-col"), true);
+  freeze = { rows: 2, cols: 0 };
+  a.paint(pairs.head, pairs.rows, view);
+  assert.equal(pairs.rows[1][1].children[1].classList.contains("frozen-row"), true);
+  assert.equal(pairs.rows[1][1].children[2].classList.contains("frozen-col"), false);
+  assert.equal(pairs.rows[0][1].children[1].classList.contains("frozen-col"), false);
+  freeze = null;
+  a.paint(pairs.head, pairs.rows, view);
+  assert.equal(pairs.rows[1][1].children[1].classList.contains("frozen-row"), false);
+  assert.equal(pairs.rows[1][1].children[1].style.top, "");
+  assert.equal(pairs.rows[0][1].children[2].classList.contains("frozen-col"), false);
+  assert.equal(pairs.head.children[0].classList.contains("frozen-col"), false);
+});
+
+test("paintSpillArea marks only the spill border, clears it when the selection leaves, and skips unchanged paints", () => {
+  const env = { __CONSORSOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (s) => String(s).trim() } };
+  loadUiModule(ui("sheet-refs.js"), env);
+  loadUiModule(ui("sheet-spill.js"), env);
+  loadUiModule(ui("sheet-selection-chrome.js"), env);
+  const refs = env.__CONSORSOFFICE_SHEET_REFS__;
+  const cells = [];
+  for (let r = 1; r <= 5; r += 1) for (let c = 1; c <= 5; c += 1) cells.push({ _row: r, _col: c, classList: fakeClassList() });
+  const entries = { A1: { value: "1", formula: "=SEQUENCE(2,2)", spillRows: 2, spillCols: 2 } };
+  for (const ref of ["B1", "A2", "B2"]) entries[ref] = { value: "x", formula: "", spillOf: "A1" };
+  const counts = { iter: 0, qsa: 0, qs: 0 };
+  const tbody = {
+    querySelector: (sel) => { counts.qs += 1; return sel.includes("spill-") ? cells.find((td) => td.classList.contains("spill-t")) || null : null; },
+    querySelectorAll: (sel) => { counts.qsa += 1; return sel === "td[data-cell]" ? cells : cells.filter((td) => td.classList.contains("spill-t")); },
+  };
+  const document = {
+    getElementById: () => null,
+    querySelector: (sel) => (sel === "#pane-sheet tbody" ? tbody : null),
+    querySelectorAll: () => [],
+  };
+  const sel = { ar: 5, ac: 5, cr: 5, cc: 5 };
+  const view = { r0: 1, r1: 5, c0: 1, c1: 5, fr: 0, fc: 0, layout: true };
+  let withGridMap = true;
+  const grid = {
+    refOf: refs.refOf,
+    parseRef: refs.parseRef,
+    getView: () => view,
+    paintSelectionRange: () => {},
+  };
+  Object.defineProperty(grid, "forEachMaterializedTd", {
+    get: () => (withGridMap ? (cb) => { counts.iter += 1; for (const td of cells) cb(td); } : undefined),
+  });
+  const chrome = env.__CONSORSOFFICE_CREATE_SHEET_SELECTION_CHROME__({
+    document,
+    api: { getEntry: (ref) => entries[ref], getSheetName: () => "Sheet1", onSelectionChanged: () => {} },
+    grid, sel, protectApi: null, point: { holdsBar: () => false, refresh: () => {} },
+    fill: { sync: () => {} }, getRange: () => ({ r1: sel.ar, r2: sel.cr, c1: sel.ac, c2: sel.cc }),
+    stateOf: () => null, tdAt: () => null,
+  });
+  const marked = () => cells.filter((td) => td.classList.values().length > 0).map((td) => [td._row, td._col]);
+  chrome.paintSelection();
+  assert.deepEqual([counts.iter, counts.qsa, counts.qs], [0, 0, 0], "a sheet without spills touches no cells");
+  sel.ar = 1; sel.ac = 1; sel.cr = 1; sel.cc = 1;
+  chrome.paintSelection();
+  assert.deepEqual(marked(), [[1, 1], [1, 2], [2, 1], [2, 2]]);
+  assert.equal(counts.iter, 1);
+  sel.ar = 2; sel.ac = 2; sel.cr = 2; sel.cc = 2;
+  chrome.paintSelection();
+  assert.equal(counts.iter, 1, "moving inside the same spill area does not repaint the grid");
+  assert.deepEqual(marked(), [[1, 1], [1, 2], [2, 1], [2, 2]]);
+  sel.ar = 5; sel.ac = 5; sel.cr = 5; sel.cc = 5;
+  chrome.paintSelection();
+  assert.deepEqual(marked(), []);
+  assert.equal(counts.iter, 1, "leaving a spill clears the marked cells without scanning");
+  // Without the grid's cell map the same paint falls back to the tbody query.
+  withGridMap = false;
+  sel.ar = 1; sel.ac = 2; sel.cr = 1; sel.cc = 2;
+  chrome.paintSelection();
+  assert.equal(counts.qsa, 1);
+  assert.deepEqual(marked(), [[1, 1], [1, 2], [2, 1], [2, 2]]);
+});

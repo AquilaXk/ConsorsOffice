@@ -146,22 +146,46 @@
 
     // ---- selection painting ----------------------------------------------------------------
     // The border of the area of the array the active cell belongs to, with the token of the selection stroke (PD-217).
+    let spillMarked = [];
+    let spillPaintKey = "";
+    function clearSpillMarks() {
+      for (const td of spillMarked) td.classList.remove("spill-t", "spill-b", "spill-l", "spill-r");
+      spillMarked.length = 0;
+    }
     function paintSpillArea() {
       const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
       if (!spill) return;
       const area = spill.areaOf((ref) => api.getEntry(ref), grid.refOf(sel.ar, sel.ac));
+      if (!area) {
+        if (spillMarked.length === 0) return;
+        clearSpillMarks();
+        spillPaintKey = "";
+        return;
+      }
+      const view = grid.getView?.();
+      const key = [
+        area.r0, area.c0, area.r1, area.c1, api.getSheetName?.() ?? "",
+        view ? [view.r0, view.r1, view.c0, view.c1, view.fr, view.fc].join(",") : "",
+        host.__CONSORSOFFICE_SHEET_LAYOUT__?.version?.() ?? 0,
+      ].join("|");
+      if (key === spillPaintKey && spillMarked.every((td) => td.isConnected !== false)) return;
       const tbody = document.querySelector("#pane-sheet tbody");
       if (!tbody) return;
-      if (!area && !tbody.querySelector("td.spill-t, td.spill-b, td.spill-l, td.spill-r")) return;
-      tbody.querySelectorAll("td[data-cell]").forEach((td) => {
+      clearSpillMarks();
+      const mark = (td) => {
+        if (!td) return;
         const r = td._row;
         const c = td._col;
-        const inside = Boolean(area) && r >= area.r0 && r <= area.r1 && c >= area.c0 && c <= area.c1;
-        td.classList.toggle("spill-t", inside && r === area.r0);
-        td.classList.toggle("spill-b", inside && r === area.r1);
-        td.classList.toggle("spill-l", inside && c === area.c0);
-        td.classList.toggle("spill-r", inside && c === area.c1);
-      });
+        if (!(r >= area.r0 && r <= area.r1 && c >= area.c0 && c <= area.c1)) return;
+        td.classList.toggle("spill-t", r === area.r0);
+        td.classList.toggle("spill-b", r === area.r1);
+        td.classList.toggle("spill-l", c === area.c0);
+        td.classList.toggle("spill-r", c === area.c1);
+        spillMarked.push(td);
+      };
+      if (typeof grid.forEachMaterializedTd === "function") grid.forEachMaterializedTd(mark);
+      else tbody.querySelectorAll("td[data-cell]").forEach(mark);
+      spillPaintKey = key;
     }
 
     function paintSelection() {

@@ -523,8 +523,14 @@
 
     // The appearance the rules give the cell at (row, col), 1-based as the grid counts: `{ bg, fg, flags, hide, border, bar, icon }`
     // as the engine answered, or undefined. The grid reads it through `paintTd`; the print reads it here (PD-289).
+    function fxAtCoord(sheet, row, col) {
+      if (!(row >= 1) || !(col >= 1)) return undefined;
+      const map = fx.get(sheet);
+      return map && map.size > 0 ? map.get((row - 1) * MAX_COLS + (col - 1)) : undefined;
+    }
+
     function lookAt(sheet, row, col) {
-      return row >= 1 && col >= 1 ? fx.get(sheet)?.get((row - 1) * MAX_COLS + (col - 1)) : undefined;
+      return fxAtCoord(sheet, row, col);
     }
 
     // `own`, the border of the cell at (row, col) (1-based), with the edges the rules draw on it and around it laid over (see
@@ -556,10 +562,8 @@
     }
 
     function fxAt(sheet, ref) {
-      const map = fx.get(sheet);
-      if (!map || map.size === 0) return undefined;
       const c = parseCell(ref);
-      return c ? map.get(c.row * MAX_COLS + c.col) : undefined;
+      return c ? fxAtCoord(sheet, c.row + 1, c.col + 1) : undefined;
     }
 
     const CF_CLASSES = [
@@ -610,7 +614,7 @@
     }
 
     function paintFx(td, sheet) {
-      const f = fxAt(sheet, td.dataset.cell);
+      const f = td._row > 0 && td._col > 0 ? fxAtCoord(sheet, td._row, td._col) : fxAt(sheet, td.dataset.cell);
       if (!f) {
         if (td.dataset.cf !== undefined) clearTd(td);
         return;
@@ -689,6 +693,7 @@
       clearFx,
       hasFx,
       fxAt,
+      fxAtCoord,
       borderAt,
       hasBorders,
       lookAt,

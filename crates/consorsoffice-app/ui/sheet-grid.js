@@ -469,10 +469,20 @@
       if (!spacerTop) spacerTop = makeSpacerRow("sheet-spacer-top");
       if (!spacerBottom) spacerBottom = makeSpacerRow("sheet-spacer-bottom");
       // The frozen rows come before the top spacer.
-      const kids = [...tbody.children];
-      const others = kids.filter((tr) => tr !== spacerTop);
-      const first = others.find((tr) => rowOf(tr) > v.fr);
-      if (kids.indexOf(spacerTop) !== (first ? others.indexOf(first) : others.length)) {
+      const kids = tbody.children;
+      let first = null;
+      let want = 0;
+      for (let i = 0; i < kids.length; i += 1) {
+        const tr = kids[i];
+        if (tr === spacerTop) continue;
+        if (rowOf(tr) > v.fr) { first = tr; break; }
+        want += 1;
+      }
+      let topIndex = -1;
+      for (let i = 0; i < kids.length; i += 1) {
+        if (kids[i] === spacerTop) { topIndex = i; break; }
+      }
+      if (topIndex !== want) {
         spacerTop.remove();
         if (first) first.before(spacerTop);
         else tbody.appendChild(spacerTop);
@@ -510,7 +520,9 @@
     // Drops rows outside the window and refreshes the survivors; returns them keyed by row number.
     function reconcileExistingRows(tbody, next, sameCols) {
       const existing = new Map();
-      for (const tr of Array.from(tbody.children)) {
+      const children = tbody.children;
+      for (let idx = 0; idx < children.length; idx += 1) {
+        const tr = children[idx];
         if (tr.className && String(tr.className).includes("sheet-spacer")) continue;
         const r = rowOf(tr);
         if ((r < next.r0 && !(next.layout && r <= next.fr)) || r > next.r1 || r === 0 || rowIsHidden(r)) {
@@ -536,22 +548,21 @@
     }
 
     function insertMissingRows(tbody, existing, next) {
-      // Each new row goes before the next row that is already there, else at the end.
-      const later = [...existing.keys()].sort((a, b) => a - b);
+      // Each new row goes before the next row that is already there, else at the end. `existing` keeps DOM order (ascending rows).
+      const later = [...existing.keys()];
       let at = 0;
-      const wanted = [];
-      for (let r = 1; next.layout && r <= next.fr; r += 1) wanted.push(r);
-      for (let r = next.r0; r <= next.r1; r += 1) wanted.push(r);
-      for (const r of wanted) {
+      const place = (r) => {
         while (at < later.length && later[at] < r) at += 1;
-        if (existing.has(r) || rowIsHidden(r)) continue;
+        if (existing.has(r) || rowIsHidden(r)) return;
         const tr = buildRow(r, next);
         // A frozen row with no frozen row after it goes before the top spacer.
         if (next.layout && r <= next.fr && (at >= later.length || later[at] > next.fr) && spacerTop?.parentElement === tbody) spacerTop.before(tr);
         else if (at < later.length) existing.get(later[at]).before(tr);
         else if (spacerBottom && spacerBottom.parentElement === tbody) spacerBottom.before(tr);
         else tbody.appendChild(tr);
-      }
+      };
+      for (let r = 1; next.layout && r <= next.fr; r += 1) place(r);
+      for (let r = next.r0; r <= next.r1; r += 1) place(r);
     }
 
     // Asks for the display text of formatted cells just beyond the window (PD-193), so the rows a
@@ -597,7 +608,7 @@
       applyRowHeights(tbody);
       syncTableWidth(table, next);
       applyLayoutClasses();
-      freeze?.paint(headRow, Array.from(tbody.children, (tr) => [rowOf(tr), tr]), next);
+      freeze?.paint(headRow, tbody, next);
       if (hooks.afterRender) hooks.afterRender();
       prefetchNumFmt(next);
       return true;

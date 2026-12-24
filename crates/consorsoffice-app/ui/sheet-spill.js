@@ -9,6 +9,11 @@
 
   const MAX_ROW = 1048576;
   const MAX_COL = 16384;
+  const CELL_REF_RE = /^([A-Z]{1,3})([1-9][0-9]*)$/;
+  const LEADING_EQUALS_RE = /^=/;
+  const GETPIVOTDATA_CALL_RE = /GETPIVOTDATA\s*\(/i;
+  const QUOTED_SHEET_RE = /^'(.*)'$/s;
+  const DOUBLED_QUOTE_RE = /''/g;
 
   function colNumber(letters) {
     let n = 0;
@@ -23,7 +28,7 @@
   }
 
   function parseRef(ref) {
-    const m = /^([A-Z]{1,3})([1-9][0-9]*)$/.exec(String(ref || "").toUpperCase());
+    const m = CELL_REF_RE.exec(String(ref || "").toUpperCase());
     if (!m) return null;
     const row = Number(m[2]);
     const col = colNumber(m[1]);
@@ -382,7 +387,7 @@
       seen.add(key);
       const rg = namesApi.parseRange(def.refersTo);
       if (rg) return { sheet: rg.sheet, cell: { row: rg.r1, col: rg.c1 } };
-      const body = String(def.refersTo ?? "").trim().replace(/^=/, "");
+      const body = String(def.refersTo ?? "").trim().replace(LEADING_EQUALS_RE, "");
       const owner = def.scope || curSheet;
       const addr = namesApi.parseAddress(body);
       if (addr) return { sheet: owner, cell: { row: addr.r1, col: addr.c1 } };
@@ -399,11 +404,11 @@
     if (omittedPivots.size === 0 || !entry || String(entry.value).trim() !== "#REF!") return "";
     const formula = String(entry.formula || "");
     const tokens = host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.TOKEN_RE;
-    if (!tokens || !/GETPIVOTDATA\s*\(/i.test(formula)) return "";
+    if (!tokens || !GETPIVOTDATA_CALL_RE.test(formula)) return "";
     // matchAll copies the shared constant regexp and its lastIndex; no per-cell RegExp construction.
     for (const m of formula.matchAll(tokens)) {
       if (!m[2]) continue;
-      const named = m[1] ? m[1].slice(0, -1).replace(/^'(.*)'$/s, "$1").replace(/''/g, "'") : sheet;
+      const named = m[1] ? m[1].slice(0, -1).replace(QUOTED_SHEET_RE, "$1").replace(DOUBLED_QUOTE_RE, "'") : sheet;
       const cell = parseRef(m[2].split(":")[0].replaceAll("$", ""));
       if (hitsOmitted(named, cell)) return PIVOT_OMITTED_NOTE;
     }

@@ -219,11 +219,16 @@
         const rulesApi = host.__CONSORSOFFICE_SHEET_RULES__;
         const filterCore = host.__CONSORSOFFICE_SHEET_FILTER_CORE__;
         if (!rulesApi || !filterCore?.filterByIconSet) return false;
-        const wanted = rulesApi.fxAt(sheet, ref)?.icon ?? null;
+        const wanted = (rulesApi.fxAtCoord ? rulesApi.fxAtCoord(sheet, sel.ar, sel.ac) : rulesApi.fxAt(sheet, ref))?.icon ?? null;
         if (!filter.current() && !(await filter.run("filter-toggle"))) return false;
         const cur = filter.current();
         if (!cur?.range) return false;
-        const hidden = filterCore.filterByIconSet(cur.range, sel.ac, (r, c) => rulesApi.fxAt(sheet, grid.refOf(r, c))?.icon ?? null, wanted);
+        const hidden = filterCore.filterByIconSet(
+          cur.range,
+          sel.ac,
+          (r, c) => (rulesApi.fxAtCoord ? rulesApi.fxAtCoord(sheet, r, c) : rulesApi.fxAt(sheet, grid.refOf(r, c)))?.icon ?? null,
+          wanted
+        );
         return filter.showOnly(cur.range, hidden);
       }
       const text = String(entry?.value ?? "");

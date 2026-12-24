@@ -9,33 +9,19 @@
 
   const MAX_ROW = 1048576;
   const MAX_COL = 16384;
-  const CELL_REF_RE = /^([A-Z]{1,3})([1-9][0-9]*)$/;
   const LEADING_EQUALS_RE = /^=/;
   const GETPIVOTDATA_CALL_RE = /GETPIVOTDATA\s*\(/i;
   const QUOTED_SHEET_RE = /^'(.*)'$/s;
   const DOUBLED_QUOTE_RE = /''/g;
-
-  function colNumber(letters) {
-    let n = 0;
-    for (let i = 0; i < letters.length; i += 1) n = n * 26 + (letters.charCodeAt(i) - 64);
-    return n;
-  }
-
-  function colLetters(n) {
-    let out = "";
-    for (let v = n; v > 0; v = Math.floor((v - 1) / 26)) out = String.fromCharCode(65 + ((v - 1) % 26)) + out;
-    return out;
-  }
+  const refs = () => host.__CONSORSOFFICE_SHEET_REFS__;
 
   function parseRef(ref) {
-    const m = CELL_REF_RE.exec(String(ref || "").toUpperCase());
-    if (!m) return null;
-    const row = Number(m[2]);
-    const col = colNumber(m[1]);
-    return row <= MAX_ROW && col <= MAX_COL ? { row, col } : null;
+    const text = String(ref || "").toUpperCase();
+    if (!/^[A-Z]{1,3}[1-9][0-9]*$/.test(text)) return null;
+    return refs().parseRef(text);
   }
 
-  const refOf = (row, col) => colLetters(col) + row;
+  const refOf = (row, col) => refs().refOf(row, col);
 
   const isChild = (entry) => Boolean(entry && entry.spillOf);
   const isAnchor = (entry) => Boolean(entry && entry.spillRows > 0);

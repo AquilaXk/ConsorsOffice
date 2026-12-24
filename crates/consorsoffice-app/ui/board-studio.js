@@ -330,6 +330,31 @@
       return routeCrossesRect(cached, drag.prevRect) || routeCrossesRect(cached, drag.node);
     }
 
+    function applyConnectorLabel(rec, conn, route) {
+      if (conn.label) {
+        const textW = Math.max(28, conn.label.length * 10 + 10);
+        if (!rec.lblBg) {
+          rec.lblBg = svgEl(doc, "rect", { class: "board-connector-label-bg", height: 20 });
+          rec.g.appendChild(rec.lblBg);
+        }
+        if (!rec.lblText) {
+          rec.lblText = svgEl(doc, "text", { class: "board-connector-label", "text-anchor": "middle" });
+          rec.g.appendChild(rec.lblText);
+        }
+        rec.lblBg.setAttribute("x", String(round2(route.labelPos.x - textW * 0.5)));
+        rec.lblBg.setAttribute("y", String(round2(route.labelPos.y - 10)));
+        rec.lblBg.setAttribute("width", String(textW));
+        rec.lblText.setAttribute("x", String(route.labelPos.x));
+        rec.lblText.setAttribute("y", String(round2(route.labelPos.y + 4)));
+        rec.lblText.textContent = conn.label;
+      } else if (rec.lblBg || rec.lblText) {
+        rec.lblBg?.remove();
+        rec.lblText?.remove();
+        rec.lblBg = null;
+        rec.lblText = null;
+      }
+    }
+
     function renderConnectors(options = {}) {
       if (!connectorLayerEl || !router) return;
       const drag = options.drag || null, byId = nodeMap();
@@ -360,20 +385,19 @@
         routeCache.set(conn.id, route);
         activeIds.add(conn.id);
         const isSel = conn.id === selectedConnectorId;
-        let rec = connectorEls.get(conn.id), g, hit, path, lblBg, lblText;
+        let rec = connectorEls.get(conn.id);
         if (!rec) {
-          g = svgEl(doc, "g", { class: "board-connector", "data-connector-id": conn.id, "data-routing": conn.routing });
-          hit = svgEl(doc, "path", { class: "board-connector-hit", fill: "none" });
-          path = svgEl(doc, "path", { class: "board-connector-path", fill: "none" });
+          const g = svgEl(doc, "g", { class: "board-connector", "data-connector-id": conn.id, "data-routing": conn.routing });
+          const hit = svgEl(doc, "path", { class: "board-connector-hit", fill: "none" });
+          const path = svgEl(doc, "path", { class: "board-connector-path", fill: "none" });
           g.appendChild(hit);
           g.appendChild(path);
           g.addEventListener("mousedown", (ev) => { ev.stopPropagation?.(); selectConnector(conn.id); });
           connectorLayerEl.appendChild(g);
           rec = { g, hit, path, lblBg: null, lblText: null };
           connectorEls.set(conn.id, rec);
-        } else {
-          ({ g, hit, path, lblBg, lblText } = rec);
         }
+        const { g, hit, path } = rec;
         g.setAttribute("class", "board-connector" + (isSel ? " is-selected" : ""));
         g.dataset.routing = conn.routing;
         hit.setAttribute("d", route.pathD);
@@ -381,30 +405,7 @@
         path.setAttribute("marker-end", isSel ? "url(#board-arrow-end-selected)" : "url(#board-arrow-end)");
         path.style.stroke = conn.stroke ? "#" + normalizeHex6(conn.stroke, "335095") : "";
         path.style.strokeWidth = Number.isFinite(Number(conn.strokeWidthPt)) ? String(conn.strokeWidthPt) + "px" : "";
-        if (conn.label) {
-          const textW = Math.max(28, conn.label.length * 10 + 10);
-          if (!lblBg) {
-            lblBg = svgEl(doc, "rect", { class: "board-connector-label-bg", height: 20 });
-            g.appendChild(lblBg);
-            rec.lblBg = lblBg;
-          }
-          if (!lblText) {
-            lblText = svgEl(doc, "text", { class: "board-connector-label", "text-anchor": "middle" });
-            g.appendChild(lblText);
-            rec.lblText = lblText;
-          }
-          lblBg.setAttribute("x", String(round2(route.labelPos.x - textW * 0.5)));
-          lblBg.setAttribute("y", String(round2(route.labelPos.y - 10)));
-          lblBg.setAttribute("width", String(textW));
-          lblText.setAttribute("x", String(route.labelPos.x));
-          lblText.setAttribute("y", String(round2(route.labelPos.y + 4)));
-          lblText.textContent = conn.label;
-        } else if (lblBg || lblText) {
-          lblBg?.remove();
-          lblText?.remove();
-          rec.lblBg = null;
-          rec.lblText = null;
-        }
+        applyConnectorLabel(rec, conn, route);
       }
       for (const [id, rec] of Array.from(connectorEls.entries())) {
         if (activeIds.has(id)) continue;
@@ -412,6 +413,48 @@
         connectorEls.delete(id);
         routeCache.delete(id);
       }
+    }
+
+    function renderNodeStyle(node) {
+      const card = nodeLayerEl && Array.from(nodeLayerEl.children).find((el) => el.dataset?.nodeId === node.id);
+      if (!card) return false;
+      const replaceFirst = (next) => { if (!card.firstChild) return false; card.firstChild.replaceWith(next); return true; };
+      if (node.kind === "shape") {
+        const svg = card.querySelector(".board-shape-svg");
+        if (svg) svg.replaceWith(buildShapeSvg(doc, node));
+        const lbl = card.querySelector(".board-node-label");
+        if (lbl) {
+          lbl.textContent = node.text || "";
+          lbl.style.color = "#" + normalizeHex6(node.color, "1E293B");
+          lbl.style.fontSize = (node.fontSizePt || 10) + "pt";
+        }
+        return Boolean(svg && lbl);
+      }
+      if (node.kind === "text") {
+        const body = card.querySelector(".board-node-text");
+        if (!body) return false;
+        body.textContent = node.text || "";
+        body.style.fontSize = (node.fontSizePt || 9.5) + "pt";
+        body.style.color = node.color ? "#" + normalizeHex6(node.color, "1F2937") : "";
+        body.style.backgroundColor = node.fill ? "#" + normalizeHex6(node.fill, "FFFFFF") : "";
+        return true;
+      }
+      if (node.kind === "image") {
+        const img = card.querySelector(".board-node-image");
+        if (!img) return false;
+        img.setAttribute("alt", node.alt || "");
+        return true;
+      }
+      return replaceFirst(buildBoardChartSvg(doc, node, false));
+    }
+
+    function renderConnectorStyle(conn) {
+      const rec = connectorEls.get(conn.id), route = routeCache.get(conn.id);
+      if (!rec || !route) return false;
+      rec.path.style.stroke = conn.stroke ? "#" + normalizeHex6(conn.stroke, "335095") : "";
+      rec.path.style.strokeWidth = Number.isFinite(Number(conn.strokeWidthPt)) ? String(conn.strokeWidthPt) + "px" : "";
+      applyConnectorLabel(rec, conn, route);
+      return true;
     }
 
     function positionNodeDom(card, node) {
@@ -509,6 +552,15 @@
     }
 
     const renderAll = () => { applyViewportTransform(); renderNodes(); renderConnectors(); styleBar?.sync?.(); deps.onStateChange?.(getState()); };
+
+    // A style-bar edit changes one selected node or connector: update that element only, keeping the other cards and routes.
+    function renderStyle(target = {}) {
+      let patched = true;
+      if (target.node) patched = renderNodeStyle(target.node) && patched;
+      if (target.connector) patched = renderConnectorStyle(target.connector) && patched;
+      if (!patched) return renderAll();
+      styleBar?.sync?.();
+    }
 
     function selectNode(id, opts) {
       const exists = Boolean(id && state.nodes.some((n) => n.id === id));
@@ -983,6 +1035,7 @@
       recordUndo: () => deps.recordUndo?.(),
       noteActivity: () => deps.noteActivity?.(),
       renderAll,
+      renderStyle,
       getSelection: () => ({
         node: selectedNodeId ? state.nodes.find((n) => n.id === selectedNodeId) || null : null,
         nodeIds: Array.from(selectedNodeIds),

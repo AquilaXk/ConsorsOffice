@@ -12,6 +12,9 @@ const COMPILED = new Map();
 const FONT_METRICS_DATA = requireModule.resolve(
   fileURLToPath(new URL("../../crates/consorsoffice-app/ui/font-metrics-data.js", import.meta.url))
 );
+const SHEET_REFS = requireModule.resolve(
+  fileURLToPath(new URL("../../crates/consorsoffice-app/ui/sheet-refs.js", import.meta.url))
+);
 
 function runModule(resolved, env) {
   let entry = COMPILED.get(resolved);
@@ -41,6 +44,9 @@ export function loadUiModule(modulePath, env) {
   const resolved = requireModule.resolve(asPath);
   if (resolved !== FONT_METRICS_DATA && env && typeof env === "object" && !env.__CONSORSOFFICE_FONT_METRICS_DATA__) {
     runModule(FONT_METRICS_DATA, env);
+  }
+  if (resolved !== SHEET_REFS && env && typeof env === "object" && !env.__CONSORSOFFICE_SHEET_REFS__) {
+    runModule(SHEET_REFS, env);
   }
   return runModule(resolved, env);
 }

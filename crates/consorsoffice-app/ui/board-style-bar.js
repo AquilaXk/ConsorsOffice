@@ -13,7 +13,21 @@
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
-  const cloneJson = (obj) => JSON.parse(JSON.stringify(obj));
+
+  // A JSON-compatible copy without the stringify/parse round trip; the board state is plain JSON.
+  function cloneJson(value) {
+    if (typeof value === "number") return Number.isFinite(value) ? (Object.is(value, -0) ? 0 : value) : null;
+    if (typeof value !== "object") return value === undefined || typeof value === "function" || typeof value === "symbol" ? null : value;
+    if (value === null) return null;
+    if (Array.isArray(value)) return value.map(cloneJson);
+    const out = {};
+    for (const key of Object.keys(value)) {
+      const v = value[key];
+      if (v === undefined || typeof v === "function" || typeof v === "symbol") continue;
+      out[key] = cloneJson(v);
+    }
+    return out;
+  }
 
   function normalizeHex6(raw, fallback) {
     const clean = String(raw ?? "").trim().replace(/^#/, "").toUpperCase();
@@ -73,7 +87,8 @@
       state.connectors = curConns;
       state.viewport = curVp;
     }
-    hooks.renderAll?.();
+    if (typeof hooks.renderStyle === "function") hooks.renderStyle({ node, connector: conn });
+    else hooks.renderAll?.();
     hooks.noteActivity?.();
     return true;
   }

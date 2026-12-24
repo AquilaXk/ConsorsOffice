@@ -41,9 +41,7 @@
   function colIndexToLetters(colIdx) {
     const ext = host.__CONSORSOFFICE_SHEET_UTILS__?.colIndexToLetters;
     if (typeof ext === "function") return ext(colIdx);
-    let n = Math.max(0, Number(colIdx) || 0) + 1, out = "";
-    for (; n > 0; n = Math.floor((n - 1) / 26)) out = String.fromCodePoint(65 + ((n - 1) % 26)) + out;
-    return out || "A";
+    return host.__CONSORSOFFICE_SHEET_REFS__.colName(Math.max(0, Number(colIdx) || 0) + 1) || "A";
   }
 
   function hasForbiddenKeysDeep(val, depth) {

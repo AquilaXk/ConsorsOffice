@@ -3,16 +3,8 @@ import test from "node:test";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { REDUCED_MOTION } from "./test-support/copilot-accept.mjs";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
+import { createMemoryStorage } from "./test-support/modules.mjs";
 import { fileURLToPath } from "node:url";
-
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => { map.set(k, String(v)); },
-    removeItem: (k) => { map.delete(k); },
-  };
-}
 
 async function openPanel({ storage } = {}) {
   const seen = [];

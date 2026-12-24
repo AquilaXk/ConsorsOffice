@@ -22,10 +22,7 @@
   const LOCAL_CELL_REF = /(?:((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*))!)?\$?([A-Za-z]{1,3})\$?(\d{1,7})(?::\$?([A-Za-z]{1,3})\$?(\d{1,7}))?(?![\w(])/g;
 
   function colToIndex(letters) {
-    let n = 0;
-    const up = String(letters || "").toUpperCase();
-    for (let i = 0; i < up.length; i += 1) n = n * 26 + (up.charCodeAt(i) - 64);
-    return n;
+    return host.__CONSORSOFFICE_SHEET_REFS__.colIndex(String(letters || "").toUpperCase());
   }
 
   function sameSheetPrefix(prefix, sheetName) {

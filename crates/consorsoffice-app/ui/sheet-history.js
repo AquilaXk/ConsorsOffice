@@ -66,7 +66,50 @@
       return out;
     }
 
-    const bytesOfParts = (parts) => JSON.stringify(parts).length * 2;
+    // Length in UTF-16 code units of JSON.stringify(parts) without building the whole string; the parts are plain JSON values.
+    function jsonStringLength(text) {
+      let extra = 2;
+      for (let i = 0; i < text.length; i += 1) {
+        const c = text.charCodeAt(i);
+        if (c === 34 || c === 92) extra += 1;
+        else if (c < 32) extra += c === 8 || c === 9 || c === 10 || c === 12 || c === 13 ? 1 : 5;
+        else if (c >= 0xd800 && c <= 0xdfff) {
+          const next = text.charCodeAt(i + 1);
+          if (c <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) i += 1;
+          else extra += 5;
+        }
+      }
+      return text.length + extra;
+    }
+
+    function jsonTextLength(value) {
+      if (value === null) return 4;
+      if (typeof value === "string") return jsonStringLength(value);
+      if (typeof value === "number") return Number.isFinite(value) ? String(value).length : 4;
+      if (typeof value === "boolean") return value ? 4 : 5;
+      if (Array.isArray(value)) {
+        let length = Math.max(2, value.length + 1);
+        for (let i = 0; i < value.length; i += 1) {
+          const v = value[i];
+          length += i in value && v !== undefined && typeof v !== "function" && typeof v !== "symbol" ? jsonTextLength(v) : 4;
+        }
+        return length;
+      }
+      if (typeof value === "object") {
+        let length = 2, count = 0;
+        for (const key of Object.keys(value)) {
+          const v = value[key];
+          if (v === undefined || typeof v === "function" || typeof v === "symbol") continue;
+          if (count > 0) length += 1;
+          length += jsonStringLength(key) + 1 + jsonTextLength(v);
+          count += 1;
+        }
+        return length;
+      }
+      return 0;
+    }
+
+    const bytesOfParts = (parts) => jsonTextLength(parts) * 2;
 
     // ---- recording ---------------------------------------------------------------------------------------------
     // Starts a change. `scope` names what it may touch:

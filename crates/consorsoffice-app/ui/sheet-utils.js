@@ -46,6 +46,8 @@
     return raw;
   }
 
+  const refs = () => host.__CONSORSOFFICE_SHEET_REFS__;
+
   function parseStrictA1Coord(rawToken) {
     const str = String(rawToken ?? "").trim();
     const candidateMatch = /^\$?([A-Za-z]{1,3})\$?(\d+)$/.exec(str);
@@ -57,19 +59,15 @@
     if (digits.startsWith("0")) {
       return { ok: false, errorCode: "#REF!" };
     }
-    let col1 = 0;
-    for (let i = 0; i < letters.length; i += 1) {
-      col1 = col1 * 26 + (letters.codePointAt(i) - 64);
-    }
-    const row1 = Number(digits);
-    if (!Number.isSafeInteger(row1) || row1 < 1 || row1 > MAX_ROWS || col1 < 1 || col1 > MAX_COLS) {
+    const parsed = refs().parseRef(letters + digits);
+    if (!parsed) {
       return { ok: false, errorCode: "#REF!" };
     }
     return {
       ok: true,
-      col: col1 - 1,
-      row: row1,
-      normRef: letters + String(row1),
+      col: parsed.col - 1,
+      row: parsed.row,
+      normRef: letters + String(parsed.row),
     };
   }
 
@@ -80,24 +78,13 @@
   }
 
   function colIndexToLetters(colIdx) {
-    let n = Math.max(0, Number(colIdx) || 0) + 1;
-    let out = "";
-    while (n > 0) {
-      const rem = (n - 1) % 26;
-      out = String.fromCodePoint(65 + rem) + out;
-      n = Math.floor((n - 1) / 26);
-    }
-    return out || "A";
+    return refs().colName(Math.max(0, Number(colIdx) || 0) + 1) || "A";
   }
 
   function colLettersToIndex(lettersRaw) {
     const letters = asciiUpperJs(String(lettersRaw ?? "").trim());
     if (!/^[A-Z]{1,3}$/.test(letters)) return 0;
-    let col1 = 0;
-    for (let i = 0; i < letters.length; i += 1) {
-      col1 = col1 * 26 + (letters.codePointAt(i) - 64);
-    }
-    return Math.max(0, col1 - 1);
+    return Math.max(0, refs().colIndex(letters) - 1);
   }
 
   const GROUPED_NUMERIC_RE = /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/;

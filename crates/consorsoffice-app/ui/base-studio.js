@@ -282,7 +282,7 @@
         draftConjunction = tbl?.filterConjunction === "or" ? "or" : "and";
         draftSorts = (tbl?.sorts || []).map((s) => ({ ...s }));
       }
-      render();
+      const table = activeTable(); if (table) syncQueryControls(table); else render();
     }
 
     function populateFieldOpts(sel, fields, curId) {
@@ -327,7 +327,7 @@
           mkBtn("dialog-btn", "필터 추가", () => { draftFilters.push({ fieldId: table.fields[0]?.id || "", op: "contains", value: "" }); renderQueryBar(table); }, "btn-base-filter-add"),
           mkBtn("dialog-btn dialog-btn-primary", "적용", () => setFilters(draftFilters, draftConjunction), "btn-base-filter-apply"),
           mkBtn("dialog-btn", "초기화", () => { draftFilters = []; setFilters([], "and"); }, "btn-base-filter-reset"),
-          mkBtn("dialog-btn", "닫기", () => { queryPanel = ""; render(); }, "btn-base-query-close")
+          mkBtn("dialog-btn", "닫기", () => { queryPanel = ""; syncQueryControls(table); }, "btn-base-query-close")
         );
       } else {
         panel.appendChild(el("div", "base-query-head", "정렬"));
@@ -346,12 +346,19 @@
           mkBtn("dialog-btn", "정렬 추가", () => { draftSorts.push({ fieldId: table.fields[0]?.id || "", dir: "asc" }); renderQueryBar(table); }, "btn-base-sort-add"),
           mkBtn("dialog-btn dialog-btn-primary", "적용", () => setSorts(draftSorts), "btn-base-sort-apply"),
           mkBtn("dialog-btn", "초기화", () => { draftSorts = []; setSorts([]); }, "btn-base-sort-reset"),
-          mkBtn("dialog-btn", "닫기", () => { queryPanel = ""; render(); }, "btn-base-query-close")
+          mkBtn("dialog-btn", "닫기", () => { queryPanel = ""; syncQueryControls(table); }, "btn-base-query-close")
         );
       }
       appendAll(panel, list, actions);
       bar.replaceChildren(panel);
       enhanceSelects(bar);
+    }
+
+    function syncQueryControls(table) {
+      const fCount = (table.filters || []).length, sCount = (table.sorts || []).length;
+      setTbLabel(refs.btnFilter, fCount > 0 ? `필터 (${fCount})` : "필터"); refs.btnFilter.setAttribute("aria-pressed", String(queryPanel === "filter" || fCount > 0));
+      setTbLabel(refs.btnSort, sCount > 0 ? `정렬 (${sCount})` : "정렬"); refs.btnSort.setAttribute("aria-pressed", String(queryPanel === "sort" || sCount > 0));
+      renderQueryBar(table);
     }
 
     // Per render: relation field id -> [[record id, label]] of its target table, built the first time a cell of the field is used.
@@ -724,19 +731,13 @@
         btn.classList.toggle("active", active);
         btn.setAttribute("aria-selected", active ? "true" : "false");
       }
-      const fCount = (table.filters || []).length, sCount = (table.sorts || []).length;
-      setTbLabel(refs.btnFilter, fCount > 0 ? `필터 (${fCount})` : "필터");
-      refs.btnFilter.setAttribute("aria-pressed", String(queryPanel === "filter" || fCount > 0));
-      setTbLabel(refs.btnSort, sCount > 0 ? `정렬 (${sCount})` : "정렬");
-      refs.btnSort.setAttribute("aria-pressed", String(queryPanel === "sort" || sCount > 0));
-
       refs.groupSelect.replaceChildren();
       addOpt(refs.groupSelect, "", "그룹화 기준: 없음");
       for (const f of table.fields) addOpt(refs.groupSelect, f.id, `그룹화 기준: ${f.name}`);
       refs.groupSelect.value = table.groupByFieldId || "";
       syncSelect(refs.groupSelect);
 
-      renderQueryBar(table);
+      syncQueryControls(table);
       cellSel.beforeRender();
       gridWin?.dispose();
       gridWin = null; gridLive = null;

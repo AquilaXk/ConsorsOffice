@@ -20,7 +20,7 @@
   }
 
   function colName(idx) {
-    if (idx >= 1 && idx <= 256) return COL_NAMES[idx];
+    if (Number.isInteger(idx) && idx >= 1 && idx <= 256) return COL_NAMES[idx];
     let n = idx;
     let out = "";
     while (n > 0) {

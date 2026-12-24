@@ -160,12 +160,8 @@
   function parseA1Ref(ref) {
     const m = /^([A-Za-z]{1,3})([1-9][0-9]*)$/.exec(String(ref || "").trim());
     if (!m) return null;
-    let col = 0;
-    const letters = m[1].toUpperCase();
-    for (let i = 0; i < letters.length; i += 1) col = col * 26 + (letters.charCodeAt(i) - 64);
-    const row = Number.parseInt(m[2], 10);
-    if (!Number.isSafeInteger(row) || col < 1 || col > 16384 || row > 1048576) return null;
-    return { col: col - 1, row };
+    const parsed = host.__CONSORSOFFICE_SHEET_REFS__.parseRef(m[1] + m[2]);
+    return parsed ? { col: parsed.col - 1, row: parsed.row } : null;
   }
 
   function cellText(cell) {

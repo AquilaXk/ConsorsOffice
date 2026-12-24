@@ -133,20 +133,16 @@
   }
 
   const hex = (n) => "#" + (n >>> 0).toString(16).padStart(6, "0");
-
-  function colAt(letters) {
-    let n = 0;
-    for (let i = 0; i < letters.length; i += 1) n = n * 26 + letters.charCodeAt(i) - 64;
-    return n - 1;
-  }
+  const refs = () => host.__CONSORSOFFICE_SHEET_REFS__;
 
   // "A1" / "$B$2" -> { row, col } zero-based, or null.
   function parseCell(ref) {
     const m = /^\$?([A-Za-z]{1,3})\$?(\d{1,7})$/.exec(String(ref || "").trim());
     if (!m) return null;
     const row = Number(m[2]) - 1;
-    const col = colAt(m[1].toUpperCase());
-    return row >= 0 && row < 1048576 && col < MAX_COLS ? { row, col } : null;
+    if (row < 0 || row >= 1048576) return null;
+    const col1 = refs().colIndex(m[1].toUpperCase());
+    return col1 >= 1 && col1 <= MAX_COLS ? { row, col: col1 - 1 } : null;
   }
 
   // "A1:B9 C3" -> [{ row0, col0, row1, col1 }]
@@ -168,13 +164,7 @@
     return out.length > 0 ? out : null;
   }
 
-  function colLetters(col) {
-    let s = "";
-    for (let c = col + 1; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + ((c - 1) % 26)) + s;
-    return s;
-  }
-
-  const refOf = (row, col) => colLetters(col) + (row + 1);
+  const refOf = (row, col) => refs().colName(col + 1) + (row + 1);
 
   function formatRanges(boxes) {
     return boxes

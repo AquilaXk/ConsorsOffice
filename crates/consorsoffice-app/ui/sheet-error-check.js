@@ -74,36 +74,10 @@
     return sessionRules;
   }
 
-  function parseRefFast(ref, fallback) {
-    const n = ref.length;
-    if (n < 2 || n > 10) return fallback(ref);
-    let i = 0;
-    let col = 0;
-    while (i < n && i < 3) {
-      const c = ref.charCodeAt(i);
-      if (c >= 65 && c <= 90) col = col * 26 + (c - 64);
-      else if (c >= 97 && c <= 122) col = col * 26 + (c - 96);
-      else break;
-      i += 1;
-    }
-    if (i === 0 || i === n || col > 16384) return fallback(ref);
-    const firstDigit = ref.charCodeAt(i);
-    if (firstDigit < 49 || firstDigit > 57) return fallback(ref);
-    let row = firstDigit - 48;
-    i += 1;
-    while (i < n) {
-      const d = ref.charCodeAt(i);
-      if (d < 48 || d > 57) return fallback(ref);
-      row = row * 10 + (d - 48);
-      i += 1;
-    }
-    return row <= 1048576 ? { row, col } : fallback(ref);
-  }
-
   function toR1C1Token(rawRef, baseRow, baseCol, parseRef) {
     const m = A1_REF_RE.exec(rawRef);
     if (!m) return null;
-    const p = parseRefFast(m[2] + m[4], parseRef);
+    const p = parseRef(m[2] + m[4]);
     if (!p) return null;
     const rPart = m[3] ? "R" + p.row : "R[" + (p.row - baseRow) + "]";
     const cPart = m[1] ? "C" + p.col : "C[" + (p.col - baseCol) + "]";
@@ -371,7 +345,7 @@
       if (!entry) continue;
       const formula = entry.formula;
       if (formula) {
-        const at = parseRefFast(ref, parseRef);
+        const at = parseRef(ref);
         if (!at) continue;
         if (rules.evalError) {
           const rawVal = entry.value;
@@ -399,7 +373,7 @@
       } else if (rules.numberAsText && entry.t === "s") {
         const value = String(entry.value ?? "").trim();
         if (value !== "" && NUM_LITERAL_RE.test(value) && Number.isFinite(Number(value))) {
-          const at = parseRefFast(ref, parseRef);
+          const at = parseRef(ref);
           if (at) pushErr(ref, at.row, at.col, "텍스트로 저장된 숫자", "numberStoredAsText", 2);
         }
       }
@@ -423,7 +397,7 @@
         const ref = refs[idx];
         const entry = map[ref];
         if (!isNumericCell(entry)) continue;
-        const at = parseRefFast(ref, parseRef);
+        const at = parseRef(ref);
         if (!at) continue;
         let rowCols = numericByRow.get(at.row);
         if (!rowCols) {

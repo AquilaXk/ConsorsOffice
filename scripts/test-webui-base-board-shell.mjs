@@ -1,17 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { createMemoryStorage } from "./test-support/modules.mjs";
 
 const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
-
-function createMemoryStorage(initial = {}) {
-  const store = new Map(Object.entries(initial));
-  return {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
-    setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k),
-  };
-}
 
 function spyOnConvertIpc(host) {
   const requests = [];

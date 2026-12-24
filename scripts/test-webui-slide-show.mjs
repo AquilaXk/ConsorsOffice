@@ -2,26 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, createWebUiDom, flushAsyncTurns } from "./webui-dom-harness.mjs";
-import { switchModule, studioItem } from "./test-support/modules.mjs";
+import { switchModule, studioItem, createMemoryStorage } from "./test-support/modules.mjs";
 import { openDemoDeck } from "./test-support/demo-fixtures.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const STYLES_CSS = readText(fileURLToPath(new URL("styles.css", UI_DIR)));
 const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
-
-function createMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => {
-      map.set(k, String(v));
-    },
-    removeItem: (k) => {
-      map.delete(k);
-    },
-  };
-}
 
 async function openSlideModule(options = {}) {
   const h = await createWorkspaceHarness(options);

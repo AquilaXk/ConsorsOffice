@@ -511,31 +511,39 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       return Promise.resolve(true);
     }
 
-    function persistRecord(snap, options = {}) {
-      if (discarded) return Promise.resolve(false);
-      const docId = docIdOf();
-      const desktopRec = desktopRecovery();
-      const recHelper = recoveryMod();
-      if (!dirty) return clearExistingRecovery();
+    // The one serialized recovery record both autosave and 새 창 read back.
+    function serializedRecoveryRecord(snap, savedAt, dirtyFlag) {
       const record = {
         version: AUTOSAVE_SCHEMA_VERSION,
-        savedAt: Date.now(),
-        dirty,
+        savedAt,
+        dirty: dirtyFlag,
         baseline: baselineHash,
         titles: typeof deps.getTitles === "function" ? deps.getTitles() : undefined,
         snapshot: snap,
         // The workbook's protection is no part of a snapshot (an undo cannot lift it): the record keeps it beside.
         workbookProtect: workbookProtectOf(),
       };
-      const serialized = JSON.stringify(record);
-      const modName = typeof deps.getRecoveryModule === "function" ? deps.getRecoveryModule() : getActiveModule();
-      const title = typeof deps.getDocumentTitle === "function" ? deps.getDocumentTitle() : "제목 없음";
+      return {
+        savedAt,
+        serialized: JSON.stringify(record),
+        modName: typeof deps.getRecoveryModule === "function" ? deps.getRecoveryModule() : getActiveModule(),
+        title: typeof deps.getDocumentTitle === "function" ? deps.getDocumentTitle() : "제목 없음",
+      };
+    }
+
+    function persistRecord(snap, options = {}) {
+      if (discarded) return Promise.resolve(false);
+      const docId = docIdOf();
+      const desktopRec = desktopRecovery();
+      const recHelper = recoveryMod();
+      if (!dirty) return clearExistingRecovery();
+      const { savedAt, serialized, modName, title } = serializedRecoveryRecord(snap, Date.now(), dirty);
       const saveBrowserFallback = () => {
         const storage = resolveStorage();
         if (!storage) return false;
         try {
           if (docId && recHelper) {
-            return recHelper.pruneAndStoreBrowserRecord(storage, { id: docId, module: modName, title, savedAt: record.savedAt }, serialized, record.savedAt, options.replaceId || "");
+            return recHelper.pruneAndStoreBrowserRecord(storage, { id: docId, module: modName, title, savedAt }, serialized, savedAt, options.replaceId || "");
           }
           storage.setItem(storageKey(), serialized);
           return true;
@@ -545,7 +553,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
         }
       };
       if (desktopRec && docId) {
-        const req = { id: docId, module: modName, title, savedAt: record.savedAt, payloadJson: serialized };
+        const req = { id: docId, module: modName, title, savedAt, payloadJson: serialized };
         if (options.replaceId && options.replaceId !== docId) req.replaceId = options.replaceId;
         return desktopRec.save(req).then(
           () => true,
@@ -617,19 +625,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       const desktopRec = desktopRecovery();
       const recHelper = recoveryMod();
       const snap = captureWorkspaceSnapshot(false);
-      const savedAt = Date.now();
-      const record = {
-        version: AUTOSAVE_SCHEMA_VERSION,
-        savedAt,
-        dirty: hasUnsavedChanges(),
-        baseline: baselineHash,
-        titles: typeof deps.getTitles === "function" ? deps.getTitles() : undefined,
-        snapshot: snap,
-        workbookProtect: workbookProtectOf(),
-      };
-      const serialized = JSON.stringify(record);
-      const modName = typeof deps.getRecoveryModule === "function" ? deps.getRecoveryModule() : getActiveModule();
-      const title = typeof deps.getDocumentTitle === "function" ? deps.getDocumentTitle() : "제목 없음";
+      const { savedAt, serialized, modName, title } = serializedRecoveryRecord(snap, Date.now(), hasUnsavedChanges());
       if (desktopRec) {
         return desktopRec.save({ id, module: modName, title, savedAt, payloadJson: serialized }).then(() => true, () => false);
       }

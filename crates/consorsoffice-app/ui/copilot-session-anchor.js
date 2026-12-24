@@ -67,12 +67,8 @@
 
   function parseCellCoordJs(coord) {
     const clean = String(coord || "").trim().toUpperCase().replace(/^\$/, "");
-    const m = clean.match(/^([A-Z]+)\$?(\d+)$/);
-    if (!m) return null;
-    let col = 0;
-    for (let i = 0; i < m[1].length; i += 1) col = col * 26 + (m[1].charCodeAt(i) - 64);
-    const row = Number.parseInt(m[2], 10);
-    return row >= 1 && col >= 1 ? { row, col } : null;
+    if (!/^([A-Z]+)\$?(\d+)$/.test(clean)) return null;
+    return host.__CONSORSOFFICE_SHEET_REFS__.parseRef(clean);
   }
 
   function parseRangeBoundsJs(rangeStr) {

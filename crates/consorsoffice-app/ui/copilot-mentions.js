@@ -84,14 +84,7 @@
 
   function parseCellRef(coord) {
     const clean = String(coord || "").trim().toUpperCase().replace(/\$/g, "");
-    const shared = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
-    if (typeof shared === "function") return shared(clean);
-    const m = /^([A-Z]+)(\d+)$/.exec(clean);
-    if (!m) return null;
-    let col = 0;
-    for (let i = 0; i < m[1].length; i += 1) col = col * 26 + (m[1].charCodeAt(i) - 64);
-    const row = Number.parseInt(m[2], 10);
-    return row >= 1 && col >= 1 ? { row, col } : null;
+    return host.__CONSORSOFFICE_SHEET_REFS__.parseRef(clean);
   }
 
   function parseRangeBounds(rangeStr) {

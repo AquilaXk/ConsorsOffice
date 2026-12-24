@@ -1,0 +1,294 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { styleRules } from "./design-guard.mjs";
+import { readText } from "./test-support/read-text.mjs";
+
+// Box alignment standard (QA 2026-12-24): select/combobox/color values are left-aligned, numeric
+// inputs are right-aligned with tabular digits, and an in-box unit sits right of the value with
+// the stepper column at the far right. The only centered box selectors are the symbol code label
+// and the slide layout thumbnail option; color swatch chips have no text and no center rule.
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel) => readText(path.join(ROOT, rel));
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+const CSS_FILES = [
+  "crates/consorsoffice-app/ui/styles.css",
+  "crates/consorsoffice-app/ui/shell.css",
+  "crates/consorsoffice-app/ui/toolbar.css",
+  "crates/consorsoffice-app/ui/base.css",
+  "crates/consorsoffice-app/ui/board.css",
+  "crates/consorsoffice-app/ui/content.css",
+  "apps/hwp-studio/src/styles/custom-select.css",
+  "apps/hwp-studio/src/eo-overrides.css",
+  "apps/hwp-studio/src/styles/modal-dialogs.css",
+];
+
+const BOX_TAGS = new Set(["input", "select", "textarea", "option"]);
+const BOX_CLASSES = new Set([
+  "dialog-input",
+  "dialog-text-input",
+  "dialog-select",
+  "dialog-swatch-chip",
+  "dialog-swatch-text",
+  "custom-select-trigger",
+  "custom-select-value",
+  "custom-select-option",
+  "sb-combo",
+  "sb-select",
+  "sb-size-input",
+  "sb-ls-select",
+  "sb-spacing-input",
+  "pages-insp-size",
+  "pages-insp-num",
+  "eo-ribbon-time-input",
+  "eo-ribbon-popup-input",
+  "eo-stepper-input",
+  "sheet-fmt-format-list",
+  "cell-ref",
+  "symbol-code-label",
+  "hwp-tc-input",
+  "hwp-rc-count",
+  "hwp-zoom-input",
+  "hwp-nn-input",
+]);
+const BOX_IDS = new Set(["sheet-tc-other-char"]);
+const NUMERIC_CLASSES = new Set([
+  "sb-size-input",
+  "sb-ls-select",
+  "sb-spacing-input",
+  "pages-insp-size",
+  "pages-insp-num",
+  "eo-ribbon-time-input",
+  "eo-ribbon-popup-input",
+  "eo-stepper-input",
+  "hwp-tc-input",
+  "hwp-rc-count",
+  "hwp-zoom-input",
+  "hwp-nn-input",
+]);
+const SELECT_VALUE_CLASSES = new Set([
+  "custom-select-trigger",
+  "custom-select-value",
+  "custom-select-option",
+  "dialog-select",
+  "sb-combo",
+  "sb-select",
+  "dialog-swatch-text",
+  "sheet-fmt-format-list",
+  "cell-ref",
+]);
+
+// The exact centered box selectors allowed by the standard.
+const CENTER_BOX_EXCEPTIONS = [
+  "#symbol-picker-dialog .symbol-code-label",
+  ".slide-layout-grid-menu .custom-select-option",
+];
+
+function targetCompound(selector) {
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selector.length; i += 1) {
+    const ch = selector[i];
+    if (ch === "(" || ch === "[") depth += 1;
+    else if (ch === ")" || ch === "]") depth -= 1;
+    else if (depth === 0 && (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~")) start = i + 1;
+  }
+  return selector.slice(start).trim();
+}
+
+function classesOf(compound) {
+  return [...compound.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
+}
+
+function isBoxSelector(selector) {
+  return selector.split(",").some((part) => {
+    const compound = targetCompound(part);
+    if (compound.includes("::")) return false;
+    const tag = /^([a-zA-Z][\w-]*)/.exec(compound)?.[1]?.toLowerCase();
+    if (tag && BOX_TAGS.has(tag)) return true;
+    if (classesOf(compound).some((name) => BOX_CLASSES.has(name))) return true;
+    return [...BOX_IDS].some((id) => compound.includes(`#${id}`));
+  });
+}
+
+function isNumericSelector(selector) {
+  return selector.split(",").some((part) => {
+    const compound = targetCompound(part);
+    if (compound.includes("::")) return false;
+    return classesOf(compound).some((name) => NUMERIC_CLASSES.has(name));
+  });
+}
+
+function isSelectValueSelector(selector) {
+  return selector.split(",").some((part) => {
+    const compound = targetCompound(part);
+    if (compound.includes("::")) return false;
+    return classesOf(compound).some((name) => SELECT_VALUE_CLASSES.has(name));
+  });
+}
+
+const allRules = CSS_FILES.map((file) => ({ file, rules: styleRules(read(file)) }));
+const rulesIn = (file) => allRules.find((entry) => entry.file === file).rules;
+
+const declaration = (rules, selectorPart, property) => {
+  for (const rule of rules) {
+    const parts = rule.selector.split(",").map((part) => part.trim());
+    if (!parts.includes(selectorPart)) continue;
+    const found = rule.declarations.find(([name]) => name === property);
+    if (found) return found[1];
+  }
+  return undefined;
+};
+
+test("box selectors with text-align center match the exception list exactly", () => {
+  const centered = [];
+  for (const { file, rules } of allRules) {
+    for (const rule of rules) {
+      if (!isBoxSelector(rule.selector)) continue;
+      const center = rule.declarations.find(([name, value]) => name === "text-align" && value === "center");
+      if (center) centered.push({ file, selector: rule.selector.trim() });
+    }
+  }
+  assert.deepEqual(
+    centered.map((entry) => entry.selector).sort(byCodeUnit),
+    [...CENTER_BOX_EXCEPTIONS].sort(byCodeUnit),
+    `centered box selectors changed: ${centered.map((entry) => `${entry.file}: ${entry.selector}`).join(" | ")}`,
+  );
+});
+
+test("select, combobox and color values stay left-aligned", () => {
+  const bad = [];
+  for (const { file, rules } of allRules) {
+    for (const rule of rules) {
+      if (!isSelectValueSelector(rule.selector)) continue;
+      const align = rule.declarations.find(([name]) => name === "text-align");
+      if (!align) continue;
+      if (align[1] === "left" || align[1] === "start") continue;
+      if (CENTER_BOX_EXCEPTIONS.includes(rule.selector.trim()) && align[1] === "center") continue;
+      bad.push(`${file}: ${rule.selector} text-align: ${align[1]}`);
+    }
+  }
+  assert.deepEqual(bad, [], "select/combobox/color values must be left-aligned");
+});
+
+test("numeric inputs are right-aligned with tabular-nums", () => {
+  const bad = [];
+  for (const { file, rules } of allRules) {
+    for (const rule of rules) {
+      const align = rule.declarations.find(([name]) => name === "text-align");
+      if (!align || !isNumericSelector(rule.selector)) continue;
+      const numeric = rule.declarations.some(([name, value]) => name === "font-variant-numeric" && value.includes("tabular-nums"));
+      if (align[1] !== "right" || !numeric) bad.push(`${file}: ${rule.selector} (text-align: ${align[1]}, tabular: ${numeric})`);
+    }
+  }
+  const required = [
+    ["crates/consorsoffice-app/ui/styles.css", ".sb-size-input"],
+    ["crates/consorsoffice-app/ui/shell.css", ".tool-dialog .dialog-input"],
+    ["crates/consorsoffice-app/ui/shell.css", '.eo-stepper > input[type="number"].eo-stepper-input.eo-stepper-input'],
+    ["crates/consorsoffice-app/ui/shell.css", ".pages-insp-size"],
+    ["crates/consorsoffice-app/ui/shell.css", ".pages-insp-num"],
+    ["crates/consorsoffice-app/ui/shell.css", ".eo-ribbon-time-input"],
+    ["crates/consorsoffice-app/ui/shell.css", ".eo-ribbon-popup-input"],
+    ["crates/consorsoffice-app/ui/toolbar.css", "input.sb-ls-select"],
+    ["crates/consorsoffice-app/ui/toolbar.css", ".sb-spacing-input"],
+  ];
+  for (const [file, selector] of required) {
+    const rules = rulesIn(file);
+    assert.equal(declaration(rules, selector, "text-align"), "right", `${file} ${selector} text-align`);
+    assert.match(declaration(rules, selector, "font-variant-numeric") ?? "", /tabular-nums/, `${file} ${selector} tabular-nums`);
+  }
+  const hwp = rulesIn("apps/hwp-studio/src/eo-overrides.css");
+  assert.equal(declaration(hwp, 'input[type="number"].dialog-input', "text-align"), "right");
+  assert.match(declaration(hwp, 'input[type="number"].dialog-input', "font-variant-numeric") ?? "", /tabular-nums/);
+  assert.deepEqual(bad, [], "numeric inputs must be right-aligned with tabular-nums");
+});
+
+test("the unit stepper layout is shared, and screen rules set width only", () => {
+  const shell = rulesIn("crates/consorsoffice-app/ui/shell.css");
+  const unitRules = shell.filter((rule) => rule.selector.includes("dialog-unit"));
+  const selectorParts = unitRules.reduce((sum, rule) => sum + rule.selector.split(",").length, 0);
+  assert.equal(selectorParts, 10, "dialog-unit rules converged to common rules plus the two review pane overrides");
+  const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit)");
+  assert.ok(common, "the shared unit-in-box stepper rule exists");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "grid-template-columns"), "minmax(0, 1fr) auto var(--stepper-width)");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons", "grid-area"), "1 / 3");
+  assert.equal(declaration(shell, ".eo-stepper.eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input", "padding-inline"), "var(--space-2)");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .dialog-unit", "grid-area"), "1 / 2");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit):focus-within", "border-color"), "var(--color-focus-border)");
+  const screenSpecific = unitRules.filter((rule) =>
+    rule.selector.includes(":has(> .dialog-unit)") && rule.selector.split(",").some((part) => part.trim().startsWith("#")));
+  for (const rule of screenSpecific) {
+    assert.deepEqual(rule.declarations.map(([name]) => name), ["width"], `screen rule repeats shared unit layout: ${rule.selector}`);
+  }
+  assert.equal(
+    declaration(shell, "#slide-cols-dialog .eo-stepper:has(> .dialog-unit)", "width"),
+    "var(--modal-cols-spacing-width)",
+  );
+});
+
+const SELECT_EXCEPTIONS = [
+  { id: "doc-pc-mode", className: "", reason: "hidden state holder for the page color tabs" },
+  { id: "sheet-link-sheet", className: "", reason: "hidden state holder for the current-document sheet list" },
+  { id: "sheet-paste-kind-select", className: "", reason: "hidden state holder for the paste-kind radios" },
+  { id: "sheet-numfmt-kind-select", className: "", reason: "hidden state holder for the number-format category list" },
+  { id: "sheet-numfmt-list-select", className: "sheet-fmt-format-list", reason: "visible multi-row native listbox (size >= 4) for format codes" },
+  { id: "pdf-splitmerge-mode", className: "", reason: "hidden state holder for the PDF split/merge tabs" },
+  { id: "doc-form-kind", className: "visually-hidden", reason: "visually hidden state holder for the form-kind tabs" },
+  { id: "slide-footer-date-kind", className: "", reason: "hidden state holder for the footer date radios" },
+  { id: "slide-hf-date-kind", className: "", reason: "hidden state holder for the handout date radios" },
+  { id: "doc-tab-list", className: "sb-combo dialog-select", reason: "native multi-row listbox (size=5, data-native-select=true)" },
+];
+const DYNAMIC_SELECT_EXCEPTIONS = ["apps/hwp-studio/src/command/column-settings.ts"];
+
+test("selects without the shared custom-select layer are only the registered exceptions", () => {
+  const html = read("crates/consorsoffice-app/ui/index.html");
+  const selects = [...html.matchAll(/<select\b[\s\S]*?>/g)].map((match) => {
+    const tag = match[0];
+    return {
+      id: /\bid="([^"]*)"/.exec(tag)?.[1] ?? "",
+      className: /\bclass="([^"]*)"/.exec(tag)?.[1] ?? "",
+      native: /\bdata-native-select="true"/.test(tag),
+    };
+  });
+  const common = /\b(?:sb-combo|sb-ls-select|dialog-select|formula-select|fse-select)\b/;
+  const unapplied = selects
+    .filter((select) => !common.test(select.className) || select.native)
+    .map((select) => ({ id: select.id, className: select.className }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  assert.deepEqual(
+    unapplied,
+    SELECT_EXCEPTIONS.map(({ id, className }) => ({ id, className })).sort((a, b) => a.id.localeCompare(b.id)),
+    "an unapplied select must use the common classes or be registered with a reason in SELECT_EXCEPTIONS",
+  );
+  for (const exception of SELECT_EXCEPTIONS) assert.ok(exception.reason.length > 0, `${exception.id} has no reason`);
+
+  const hwpIndex = read("apps/hwp-studio/index.html");
+  const hwpBad = [...hwpIndex.matchAll(/<select\b[\s\S]*?>/g)].filter((match) => !common.test(/\bclass="([^"]*)"/.exec(match[0])?.[1] ?? ""));
+  assert.deepEqual(hwpBad.map((match) => match[0].slice(0, 60)), [], "HWP index selects use custom-select classes");
+
+  const dynamicSources = [
+    ...fs.readdirSync(path.join(ROOT, "crates/consorsoffice-app/ui"))
+      .filter((name) => name.endsWith(".js"))
+      .map((name) => `crates/consorsoffice-app/ui/${name}`),
+  ];
+  const walkTs = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+    const rel = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) return walkTs(rel);
+    return entry.name.endsWith(".ts") ? [rel] : [];
+  });
+  dynamicSources.push(...walkTs("apps/hwp-studio/src"));
+  const dynamicExceptions = [];
+  for (const rel of dynamicSources) {
+    const lines = read(rel).split("\n");
+    for (let i = 0; i < lines.length; i += 1) {
+      if (!/createElement\(\s*["']select["']\s*\)|\bel\(\s*["']select["']/.test(lines[i])) continue;
+      const snippet = lines.slice(i, i + 5).join("\n");
+      if (!common.test(snippet)) dynamicExceptions.push(rel);
+    }
+  }
+  assert.deepEqual([...new Set(dynamicExceptions)].sort(byCodeUnit), [...DYNAMIC_SELECT_EXCEPTIONS].sort(byCodeUnit), "dynamic selects must carry the common classes or be registered");
+});

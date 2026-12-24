@@ -308,7 +308,7 @@
 .tool-dialog .dialog-row:last-child { margin-bottom: 0; }
 .tool-dialog .dialog-label { min-width: 40px; flex-shrink: 0; text-align: right; font-size: var(--font-size-sm); color: var(--color-text); white-space: nowrap; }
 .tool-dialog .dialog-input, .tool-dialog .dialog-text-input, .sheet-filter-panel .dialog-text-input, .sheet-tab-edit { height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); caret-color: var(--caret-color); color-scheme: inherit; padding: 0 var(--control-padding-x); font-size: var(--control-font-size); line-height: normal; outline: none; box-sizing: border-box; }
-.tool-dialog .dialog-input { width: 72px; flex-shrink: 0; text-align: right; }
+.tool-dialog .dialog-input { width: 72px; flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .tool-dialog .dialog-text-input { width: 120px; }
 .tool-dialog .dialog-input:focus, .tool-dialog .dialog-text-input:focus, .sheet-filter-panel .dialog-text-input:focus, .sheet-tab-edit:focus { border-color: var(--color-focus-border); box-shadow: 0 0 0 2px var(--ui-focus-soft); }
 /* Combo boxes in dialogs size to their content, like the reference's `.dialog-select` (no width, `custom-select.css`: inline-flex, the trigger fills the root). */
@@ -535,9 +535,6 @@
 #doc-dc-options > #doc-dc-font { box-sizing: border-box; width: 100%; }
 #doc-dc-options > .eo-stepper { width: 100%; }
 #doc-dropcap-dialog .dialog-status-row:has(> :empty) { display: none; }
-#doc-linenumbers-dialog .eo-stepper:has(> .dialog-unit), #doc-dropcap-dialog .eo-stepper:has(> .dialog-unit) { grid-template-columns: minmax(0, 1fr) auto var(--stepper-width); }
-#doc-linenumbers-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons, #doc-dropcap-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
-#doc-linenumbers-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit, #doc-dropcap-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit { grid-area: 1 / 2; display: inline-flex; align-items: center; align-self: stretch; margin-inline-start: var(--space-1); padding: 0 var(--space-1) 0 0; color: var(--ui-text-secondary); font-size: var(--control-font-size); white-space: nowrap; pointer-events: none; }
 /* Hyperlink dialog (doc-link.js): the address and label fields fill their rows; the status line has the find dialog's metrics. */
 #doc-link-dialog { width: min(420px, calc(100vw - 32px)); }
 #doc-link-dialog .dialog-label { min-width: 64px; }
@@ -595,11 +592,6 @@
 #doc-table-props-dialog .doc-tp-row .dialog-label { min-width: 0; text-align: left; }
 #doc-tp-pane-table .doc-tp-row .dialog-checkbox, #doc-tp-pane-cell .doc-tp-row .dialog-checkbox { min-width: var(--modal-tp-check-col); }
 #doc-tp-pane-rows .doc-tp-row .dialog-checkbox { min-width: var(--modal-tp-rows-check-col); }
-#doc-table-props-dialog .eo-stepper:has(> .dialog-unit) { grid-template-columns: minmax(0, 1fr) auto var(--stepper-width); border-color: var(--color-border-input); }
-#doc-table-props-dialog .eo-stepper:has(> .dialog-unit):focus-within { border-color: var(--color-focus-border); }
-#doc-table-props-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
-#doc-table-props-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-input { padding-inline: var(--space-2); font-variant-numeric: tabular-nums; }
-#doc-table-props-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit { grid-area: 1 / 2; display: inline-flex; align-items: center; align-self: stretch; margin-inline-start: var(--space-2); padding: 0 var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--ui-text-secondary); white-space: nowrap; pointer-events: none; }
 #doc-table-props-dialog .eo-stepper:has(#doc-tp-table-width), #doc-table-props-dialog .eo-stepper:has(#doc-tp-row-height), #doc-table-props-dialog .eo-stepper:has(#doc-table-col-width), #doc-table-props-dialog .eo-stepper:has(#doc-tp-cell-width) { width: var(--modal-tp-input-width); }
 #doc-table-props-dialog .eo-stepper:has(#doc-tp-indent) { width: var(--modal-tp-indent-width); }
 #doc-table-props-dialog .eo-stepper:has(#doc-tp-margin-top), #doc-table-props-dialog .eo-stepper:has(#doc-tp-margin-left), #doc-table-props-dialog .eo-stepper:has(#doc-tp-margin-bottom), #doc-table-props-dialog .eo-stepper:has(#doc-tp-margin-right), #doc-table-props-dialog .eo-stepper:has(#doc-tp-cell-margin-top), #doc-table-props-dialog .eo-stepper:has(#doc-tp-cell-margin-left), #doc-table-props-dialog .eo-stepper:has(#doc-tp-cell-margin-bottom), #doc-table-props-dialog .eo-stepper:has(#doc-tp-cell-margin-right) { width: var(--modal-tp-margin-width); }
@@ -649,30 +641,6 @@
 #doc-col-dims-table td.doc-col-dim-index { width: 24px; padding-right: var(--space-2); color: var(--ui-text-secondary); text-align: right; }
 .doc-col-dim-cell { display: flex; align-items: center; gap: var(--space-1); }
 #doc-col-dims-table .doc-col-dim-cell > .eo-stepper { width: 84px; }
-/* Width and gap boxes of the 단 dialog put mm inside the box and keep the stepper column beside it, like the font size box. */
-#doc-columns-dialog .eo-stepper:has(> .dialog-unit) {
-  grid-template-columns: minmax(0, 1fr) auto var(--stepper-width);
-  width: 84px;
-  border-color: var(--color-border-input);
-}
-#doc-columns-dialog .eo-stepper:has(> .dialog-unit):focus-within { border-color: var(--color-focus-border); }
-#doc-columns-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
-#doc-columns-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-input {
-  padding-inline: var(--space-2);
-  font-variant-numeric: tabular-nums;
-}
-#doc-columns-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit {
-  grid-area: 1 / 2;
-  display: inline-flex;
-  align-items: center;
-  align-self: stretch;
-  margin-inline-start: var(--space-2);
-  padding: 0 var(--space-2) 0 0;
-  font-size: var(--control-font-size);
-  color: var(--ui-text-secondary);
-  white-space: nowrap;
-  pointer-events: none;
-}
 /* 모달 전수 매칭 14배치(PD-599): 스타일 편집·목차(삽입/업데이트)·필드 삽입 대화상자. */
 #doc-style-edit-dialog { width: min(var(--modal-style-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #doc-style-edit-dialog .dialog-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--modal-style-padding-top) var(--modal-style-padding-x) var(--space-4); }
@@ -684,11 +652,6 @@
 #doc-style-edit-dialog .dialog-row .dialog-text-input { width: 100%; min-width: 0; }
 #doc-style-edit-dialog .dialog-row .custom-select { justify-self: stretch; min-width: 0; }
 #doc-style-edit-dialog .dialog-row .eo-stepper { width: var(--modal-style-control-col); max-width: 100%; }
-#doc-style-edit-dialog .eo-stepper:has(> .dialog-unit) { grid-template-columns: minmax(0, 1fr) auto var(--stepper-width); border-color: var(--color-border-input); }
-#doc-style-edit-dialog .eo-stepper:has(> .dialog-unit):focus-within { border-color: var(--color-focus-border); }
-#doc-style-edit-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
-#doc-style-edit-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-input { padding-inline: var(--space-2); font-variant-numeric: tabular-nums; }
-#doc-style-edit-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit { grid-area: 1 / 2; display: inline-flex; align-items: center; align-self: stretch; margin-inline-start: var(--space-2); padding: 0 var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--ui-text-secondary); white-space: nowrap; pointer-events: none; }
 #doc-style-edit-dialog .doc-st-effects { display: flex; align-items: center; gap: var(--space-6); }
 #doc-style-edit-dialog .doc-st-effects .dialog-checkbox { min-width: 0; }
 #doc-style-edit-dialog .doc-st-preview-row { grid-template-columns: var(--modal-style-label-col) minmax(0, 1fr); }
@@ -1889,10 +1852,7 @@
 #slide-cols-dialog .slide-cols-row { margin: 0; gap: var(--space-4); }
 #slide-cols-dialog .slide-cols-row .dialog-label { width: var(--modal-cols-label-width); min-width: var(--modal-cols-label-width); text-align: left; }
 #slide-cols-dialog .eo-stepper { width: var(--modal-cols-number-width); border-color: var(--color-border-input); }
-#slide-cols-dialog .eo-stepper > .eo-stepper-input { padding-inline: var(--space-2); text-align: right; font-variant-numeric: tabular-nums; }
-#slide-cols-dialog .eo-stepper:has(> .dialog-unit) { width: var(--modal-cols-spacing-width); grid-template-columns: minmax(0, 1fr) auto var(--stepper-width); }
-#slide-cols-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
-#slide-cols-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit { grid-area: 1 / 2; display: inline-flex; align-items: center; align-self: stretch; margin-inline-start: var(--space-2); padding: 0 var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--ui-text-secondary); white-space: nowrap; pointer-events: none; }
+#slide-cols-dialog .eo-stepper:has(> .dialog-unit) { width: var(--modal-cols-spacing-width); }
 #slide-cols-dialog #slide-cols-status { min-height: var(--modal-cols-status-height); font-size: var(--font-size-xs); line-height: var(--modal-cols-status-height); }
 #slide-cols-dialog .dialog-footer { flex: 0 0 auto; justify-content: flex-end; gap: var(--space-4); padding: 0 var(--modal-cols-padding-x) var(--space-6); }
 #slide-cols-dialog .dialog-footer .dialog-btn { width: var(--modal-cols-button-width); min-width: var(--modal-cols-button-width); padding: 0; }
@@ -2207,7 +2167,7 @@ body:has(> #app[data-eo-ribbon-chrome="true"]:not([data-eo-ribbon-collapsed="tru
 #sheet-cellstyle-dialog { width: min(560px, calc(100vw - 32px)); }
 #sheet-cellstyle-dialog .dialog-footer .dialog-btn { white-space: nowrap; }
 .sheet-tc-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-#sheet-tc-other-char { width: 38px; text-align: center; }
+#sheet-tc-other-char { width: 38px; text-align: left; }
 .sheet-tc-preview-row { align-items: flex-start; }
 .sheet-tc-preview { flex: 1 1 auto; min-width: 0; max-height: 160px; overflow: auto; border: 1px solid var(--color-border-light); background: var(--color-surface); }
 .sheet-tc-preview-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-xs); }
@@ -2251,7 +2211,7 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 #pages-document-sidebar .pages-insp-row:has(> .pages-insp-sublabel:nth-child(1) + :not(.pages-insp-sublabel) + .pages-insp-sublabel:nth-child(3) + :last-child) { grid-template-columns: 36px minmax(0, 1fr) 36px minmax(0, 1fr); }
 .pages-insp-row:has(> .pages-insp-sublabel:nth-child(1) + :not(.pages-insp-sublabel) + .pages-insp-sublabel:nth-child(3) + :last-child) > .pages-insp-sublabel:nth-child(3) { margin-inline-start: var(--space-2); }
 .pages-insp-row:has(> .pages-insp-sublabel:nth-child(1) + :not(.pages-insp-sublabel) + .pages-insp-sublabel:nth-child(3) + :last-child) .pages-insp-num { width: 100%; min-width: 0; }
-.pages-insp-size { box-sizing: border-box; width: 74px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: right; }
+.pages-insp-size { box-sizing: border-box; width: 74px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: right; font-variant-numeric: tabular-nums; }
 .pages-insp-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
 .pages-insp-seg .eo-glyph-btn { width: 100%; height: var(--control-height-sm); border: var(--control-border-width) solid var(--ui-border-light); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); cursor: pointer; }
 .pages-insp-seg .eo-glyph-btn:hover:not(.active) { background: var(--ui-hover); border-color: var(--ui-border); }
@@ -2265,7 +2225,7 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 .pages-insp-seg-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pages-insp-sublabel { font-size: var(--font-size-sm); color: var(--ui-text-secondary); white-space: nowrap; }
 .pages-insp-unit { min-width: 18px; font-size: var(--font-size-xs); color: var(--ui-text-muted); text-align: left; }
-.pages-insp-num { box-sizing: border-box; width: 74px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: right; }
+.pages-insp-num { box-sizing: border-box; width: 74px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: right; font-variant-numeric: tabular-nums; }
 .pages-insp-color { box-sizing: border-box; width: 36px; height: var(--control-height-sm); padding: 0; border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); }
 .pages-insp-seg .eo-glyph-btn [data-icon], .pages-insp-seg .eo-glyph-btn svg { width: 16px; height: 16px; }
 @media (max-width: 1024px) {
@@ -2340,6 +2300,27 @@ table[data-eo-header-rows] thead { display: table-header-group; }
   font-variant-numeric: tabular-nums;
   -webkit-appearance: textfield;
   appearance: textfield;
+}
+/* Unit (mm/pt/%/cm) inside the numeric box: the value sits right-aligned in the first track, the unit
+   follows it, and the stepper column stays at the far right. Screens set the width only. */
+.eo-stepper:has(> .dialog-unit) {
+  grid-template-columns: minmax(0, 1fr) auto var(--stepper-width);
+  border-color: var(--color-border-input);
+}
+.eo-stepper:has(> .dialog-unit):focus-within { border-color: var(--color-focus-border); }
+.eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
+.eo-stepper.eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input { padding-inline: var(--space-2); }
+.eo-stepper:has(> .dialog-unit) > .dialog-unit {
+  grid-area: 1 / 2;
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-2) 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--ui-text-secondary);
+  white-space: nowrap;
+  pointer-events: none;
 }
 .eo-stepper-input::-webkit-inner-spin-button,
 .eo-stepper-input::-webkit-outer-spin-button {
@@ -3001,6 +2982,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   color: var(--ui-text);
   font-size: var(--control-font-size);
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .eo-ribbon-text-btn {
   display: inline-flex;
@@ -3059,7 +3041,6 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   min-width: 0;
   padding: 0;
   font-size: var(--control-font-size);
-  text-align: center;
 }
 .eo-home-doc-font .sb-size-group::after,
 #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-style-bar .sb-size-group::after {
@@ -3592,8 +3573,8 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .sheet-fmt-kind-item:hover { background: var(--ui-hover); }
 .sheet-fmt-kind-item.selected { background: var(--ui-selected); color: var(--color-text); }
 .sheet-fmt-view-box { height: 232px; overflow: auto; border: var(--control-border-width) solid var(--ui-border, var(--color-border)); border-radius: var(--control-radius); background: var(--ui-surface); padding: var(--space-2); display: flex; }
-.sheet-fmt-format-list { width: 100%; height: 100%; border: 0; background: transparent; color: var(--ui-text); font-size: var(--font-size-sm); outline: none; }
-.sheet-fmt-format-list option { padding: var(--space-1) var(--space-2); }
+.sheet-fmt-format-list { width: 100%; height: 100%; border: 0; background: transparent; color: var(--ui-text); font-size: var(--font-size-sm); text-align: left; outline: none; }
+.sheet-fmt-format-list option { padding: var(--space-1) var(--space-2); text-align: left; }
 #sheet-numfmt-sample { flex: 1 1 auto; width: 100%; height: auto; border: 0; background: transparent; padding: var(--space-1); display: flex; align-items: center; }
 #sheet-numfmt-sample[hidden],
 #sheet-numfmt-list-select[hidden] { display: none; }
@@ -3800,7 +3781,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .eo-ribbon-popup-item .eo-ribbon-btn-icon { width: var(--ribbon-home-doc-icon-size); height: var(--ribbon-home-doc-icon-size); display: inline-flex; align-items: center; justify-content: center; }
 .eo-ribbon-popup-form { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-4); }
 .eo-ribbon-popup-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--control-font-size); }
-.eo-ribbon-popup-input { width: var(--ribbon-home-doc-popup-input-width); height: var(--control-height-sm); padding: 0 var(--space-2); border: 1px solid var(--ui-border-strong); border-radius: var(--radius-sm); background: var(--ui-surface); color: var(--ui-text); text-align: right; }
+.eo-ribbon-popup-input { width: var(--ribbon-home-doc-popup-input-width); height: var(--control-height-sm); padding: 0 var(--space-2); border: 1px solid var(--ui-border-strong); border-radius: var(--radius-sm); background: var(--ui-surface); color: var(--ui-text); text-align: right; font-variant-numeric: tabular-nums; }
 .eo-style-gallery-wrap {
   display: flex;
   align-items: stretch;
@@ -4539,10 +4520,6 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-before) { position: absolute; left: 114px; top: 228px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
 #doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-after) { position: absolute; left: 298px; top: 228px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
 #doc-paragraph-dialog #doc-paragraph-linevalue { position: absolute; left: 298px; top: 256px; box-sizing: border-box; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
-#doc-paragraph-dialog .eo-stepper:has(> .dialog-unit) { grid-template-columns: minmax(0, 1fr) auto var(--stepper-width); }
-#doc-paragraph-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
-#doc-paragraph-dialog .eo-stepper:has(> .dialog-unit) > .eo-stepper-input { padding-inline: var(--space-2); font-variant-numeric: tabular-nums; }
-#doc-paragraph-dialog .eo-stepper:has(> .dialog-unit) > .dialog-unit { grid-area: 1 / 2; display: inline-flex; align-items: center; align-self: stretch; padding: 0 var(--space-1) 0 0; color: var(--ui-text-secondary); font-size: var(--font-size-xs); line-height: 1; white-space: nowrap; pointer-events: none; }
 #doc-paragraph-dialog .doc-para-asian { position: absolute; left: 35px; min-width: 0; padding: 0; gap: var(--checkbox-label-gap); font-size: var(--control-font-size); line-height: 1; }
 #doc-paragraph-dialog .doc-para-asian[for="doc-paragraph-asian-rule"] { top: 320px; }
 #doc-paragraph-dialog .doc-para-asian[for="doc-paragraph-asian-latin"] { top: 346px; }

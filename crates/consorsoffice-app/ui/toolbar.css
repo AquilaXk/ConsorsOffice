@@ -606,7 +606,8 @@ input.sb-ls-select {
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
-  text-align: center;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .custom-select-value {
@@ -1101,7 +1102,7 @@ input.sb-ls-select {
 .doc-image-handle[data-resize-dir="s"] { left: calc(50% - 4px); bottom: -5px; cursor: ns-resize; }
 .sb-spacing-group { display: inline-flex; align-items: center; gap: var(--space-2); }
 .sb-spacing-label { font-size: var(--font-size-xs); color: var(--ui-text-secondary); white-space: nowrap; }
-.sb-spacing-input { box-sizing: border-box; width: 52px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border-light); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: right; }
+.sb-spacing-input { box-sizing: border-box; width: 52px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border-light); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: right; font-variant-numeric: tabular-nums; }
 .sb-spacing-input:focus { outline: none; border-color: var(--focus-ring); }
 .slide-presenter-notes-input { width: 100%; min-height: 58px; resize: vertical; font: inherit; line-height: 1.45; }
 .slide-context-menu.context-menu[data-mode="canvas"] > #slide-ctx-thumb-group { display: none; }

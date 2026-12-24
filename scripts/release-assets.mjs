@@ -433,18 +433,18 @@ export function writeChecksums(dir) {
 }
 
 function main(argv) {
-  const [command, first, second] = argv;
+  const [command, first, second, third] = argv;
   if (command === "bundles" && first) {
     console.log(bundleArguments(first));
   } else if (command === "stage" && first && second) {
     for (const name of stageAssets(first, process.cwd(), second)) console.log(`staged ${name}`);
-  } else if (command === "verify-platform" && first && second && argv[2]) {
-    for (const entry of verifyStagedPlatform(first, second, argv[2])) {
+  } else if (command === "verify-platform" && first && second && third) {
+    for (const entry of verifyStagedPlatform(first, second, third)) {
       console.log(`verified ${entry.asset} for ${entry.keys.join(", ")}`);
     }
-  } else if (command === "manifest" && first && second && argv[2]) {
+  } else if (command === "manifest" && first && second && third) {
     const version = second;
-    const tag = argv[2];
+    const tag = third;
     const appVersion = workspaceVersion("Cargo.toml");
     verifyReleaseVersions({
       version,
@@ -454,8 +454,8 @@ function main(argv) {
     });
     const manifest = writeManifest(first, version, undefined, { tag });
     console.log(`wrote ${MANIFEST_FILE} for ${manifest.version} (${tag}): ${Object.keys(manifest.platforms).join(", ")}`);
-  } else if (command === "verify" && first && second && argv[2]) {
-    const manifest = verifyManifest(first, second, argv[2]);
+  } else if (command === "verify" && first && second && third) {
+    const manifest = verifyManifest(first, second, third);
     console.log(
       `verified ${MANIFEST_FILE} for ${manifest.version}: ${Object.keys(manifest.platforms).length} updater keys`,
     );

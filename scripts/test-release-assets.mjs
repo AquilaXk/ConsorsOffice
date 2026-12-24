@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   allAssetNames,
   buildManifest,
@@ -26,6 +28,9 @@ import {
 import { readText } from "./test-support/read-text.mjs";
 
 const read = (rel) => readText(new URL(`../${rel}`, import.meta.url));
+const SCRIPT_PATH = fileURLToPath(new URL("./release-assets.mjs", import.meta.url));
+const runCli = (args, { cwd, env } = {}) =>
+  spawnSync(process.execPath, [SCRIPT_PATH, ...args], { encoding: "utf8", cwd, env: { ...process.env, ...env } });
 
 const TEST_KEYS = crypto.generateKeyPairSync("ed25519");
 const TEST_KEY_ID = Buffer.from("0102030405060708", "hex");
@@ -180,6 +185,14 @@ test("staging fails when a signed bundle has no signature or an empty one", () =
   fs.writeFileSync(path.join(dir, "ConsorsOffice_0.1.0_x.exe.sig"), "");
   assert.throws(() => stageAssets("windows-x64", empty, path.join(empty, "dist")), /has no signature/);
   assert.equal(fs.existsSync(path.join(empty, "dist")), false, "nothing is staged from a release that is not fully signed");
+  const partial = tempDir();
+  fakeBundles(partial, "linux-x64", {}, { signedFor: "0.1.0" });
+  fs.rmSync(path.join(partial, PLATFORMS["linux-x64"].bundleRoot, "rpm", "ConsorsOffice_0.1.0_x.rpm.sig"));
+  assert.throws(
+    () => stageAssets("linux-x64", partial, path.join(partial, "dist")),
+    /ConsorsOffice-linux-x64\.rpm has no signature/,
+  );
+  assert.equal(fs.existsSync(path.join(partial, "dist")), false, "one missing signature stages none of the platform's files");
 });
 
 test("staging fails when a bundle is missing or ambiguous", () => {
@@ -213,6 +226,11 @@ test("checksums refuse a release with a missing or unexpected file", () => {
     () => writeChecksums(dir),
     (err) => /missing: ConsorsOffice-linux-arm64\.deb/.test(err.message) && /unexpected: ConsorsOffice-macos-universal\.dmg/.test(err.message)
   );
+  const noSignature = tempDir();
+  for (const name of releaseFileNames()) {
+    if (name !== "ConsorsOffice-linux-x64.rpm.sig") fs.writeFileSync(path.join(noSignature, name), "x");
+  }
+  assert.throws(() => writeChecksums(noSignature), /missing: ConsorsOffice-linux-x64\.rpm\.sig/);
 });
 
 test("the README links every asset through releases/latest/download", () => {
@@ -618,6 +636,17 @@ test("the written manifest gate rejects wrong version, tag, platform keys, URLs 
       }),
     /signature verification failed/,
   );
+
+  const missingSignature = fresh();
+  fs.rmSync(path.join(missingSignature, "ConsorsOffice-linux-x64.rpm.sig"));
+  assert.throws(
+    () =>
+      verifyManifest(missingSignature, "1.2.3", "v1.2.3", {
+        publicKey: TEST_PUBLIC_KEY,
+        platformIds: ["linux-x64"],
+      }),
+    /the signature of ConsorsOffice-linux-x64\.rpm is missing/,
+  );
 });
 
 test("the written manifest gate asserts the Windows NSIS entries and their installer signature", () => {
@@ -705,7 +734,71 @@ test("a signature with a trailing newline is stored without it", () => {
   assert.equal(buildManifest(dir, "1.2.3", undefined, manifestOptions).platforms["linux-x86_64-deb"].signature.includes("\n"), false);
 });
 
+test("the CLI exits non-zero on a missing signature, a signature mismatch or an incomplete checksum set", () => {
+  const unsigned = tempDir();
+  fakeBundles(unsigned, "windows-x64");
+  const stage = runCli(["stage", "windows-x64", path.join(unsigned, "dist")], { cwd: unsigned });
+  assert.equal(stage.status, 1);
+  assert.match(stage.stderr, /^::error::ConsorsOffice-windows-x64-setup\.exe has no signature/m);
+  assert.equal(fs.existsSync(path.join(unsigned, "dist")), false);
+
+  const staged = tempDir();
+  const out = path.join(staged, "dist");
+  fakeBundles(staged, "linux-x64", {}, { signedFor: "1.2.3" });
+  stageAssets("linux-x64", staged, out);
+  fs.rmSync(path.join(out, "ConsorsOffice-linux-x64.AppImage.sig"));
+  const missingSignature = runCli(["verify-platform", "linux-x64", out, "1.2.3"]);
+  assert.equal(missingSignature.status, 1);
+  assert.match(missingSignature.stderr, /^::error::the signature of ConsorsOffice-linux-x64\.AppImage is missing/m);
+
+  const tampered = tempDir();
+  fakeBundles(tampered, "windows-x64", { nsis: ["ConsorsOffice_1.2.3_x64-setup.exe"] }, { signedFor: "1.2.3" });
+  stageAssets("windows-x64", tampered, path.join(tampered, "dist"));
+  fs.appendFileSync(path.join(tampered, "dist", "ConsorsOffice-windows-x64-setup.exe"), "tampered");
+  const mismatch = runCli(["verify-platform", "windows-x64", path.join(tampered, "dist"), "1.2.3"]);
+  assert.equal(mismatch.status, 1);
+  assert.match(mismatch.stderr, /^::error::.*(?:signature verification failed|does not match updater public key)/m);
+
+  const empty = tempDir();
+  const manifest = runCli(["manifest", empty, "1.2.3", "v1.2.3"], { env: { GITHUB_EVENT_NAME: "workflow_dispatch" } });
+  assert.equal(manifest.status, 1);
+  assert.match(manifest.stderr, /^::error::the signature of .* is missing/m);
+
+  const verifyMissing = runCli(["verify", empty, "1.2.3", "v1.2.3"]);
+  assert.equal(verifyMissing.status, 1);
+  assert.match(verifyMissing.stderr, /^::error::latest\.json is missing/m);
+
+  const written = stagedRelease("1.2.3");
+  writeManifest(written, "1.2.3", new Date("2026-12-24T00:00:00.000Z"), manifestOptions);
+  const manifestFile = path.join(written, MANIFEST_FILE);
+  const edited = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+  edited.platforms["darwin-aarch64-app"].signature = "not base64!";
+  fs.writeFileSync(manifestFile, `${JSON.stringify(edited, null, 2)}\n`);
+  const malformed = runCli(["verify", written, "1.2.3", "v1.2.3"]);
+  assert.equal(malformed.status, 1);
+  assert.match(malformed.stderr, /^::error::latest\.json platform 'darwin-aarch64-app' has malformed base64 signature/m);
+
+  const incomplete = tempDir();
+  for (const name of releaseFileNames()) {
+    if (name !== "ConsorsOffice-windows-x64-setup.exe.sig") fs.writeFileSync(path.join(incomplete, name), "x");
+  }
+  const checksums = runCli(["checksums", incomplete]);
+  assert.equal(checksums.status, 1);
+  assert.match(
+    checksums.stderr,
+    /^::error::release assets in .* are not the expected set \(missing: ConsorsOffice-windows-x64-setup\.exe\.sig\)/m,
+  );
+});
+
 const workflow = read(".github/workflows/release.yml");
+
+function workflowJob(name) {
+  const start = workflow.indexOf(`\n  ${name}:\n`);
+  assert.ok(start >= 0, `job ${name} exists`);
+  const rest = workflow.slice(start + 1);
+  const next = rest.slice(1).search(/\n  [a-z][\w-]*:\n/);
+  return next < 0 ? rest : rest.slice(0, next + 1);
+}
 
 test("every build job signs: the updater artifacts are switched on with the release version and the keys come from secrets", () => {
   const builds = workflow.split(/\n(?=  [a-z-]+:\n)/).filter((job) => job.includes("@tauri-apps/cli"));
@@ -837,19 +930,12 @@ test("the publish job writes latest.json before the checksums and uploads everyt
 });
 
 test("every release build verifies its staged updater signature and manifest entry before upload", () => {
-  const jobText = (name) => {
-    const start = workflow.indexOf(`\n  ${name}:\n`);
-    assert.ok(start >= 0, `job ${name} exists`);
-    const rest = workflow.slice(start + 1);
-    const next = rest.slice(1).search(/\n  [a-z][\w-]*:\n/);
-    return next < 0 ? rest : rest.slice(0, next + 1);
-  };
   for (const [jobName, platform] of [
     ["release-macos", '"$PLATFORM"'],
     ["build-windows-release", "windows-x64"],
     ["build-linux-release", '"$PLATFORM"'],
   ]) {
-    const job = jobText(jobName);
+    const job = workflowJob(jobName);
     const stage = job.indexOf("release-assets.mjs stage");
     const verifyStep = `release-assets.mjs verify-platform ${platform} dist "$VERSION"`;
     const verify = job.indexOf(verifyStep);
@@ -867,6 +953,74 @@ test("every release build verifies its staged updater signature and manifest ent
   assert.match(windowsVerifyStep, /VERSION: \$\{\{ needs\.prepare\.outputs\.version \}\}/);
   assert.match(windowsVerifyStep, /run: node scripts\/release-assets\.mjs verify-platform windows-x64 dist "\$VERSION"/);
   assert.doesNotMatch(windowsVerifyStep, /continue-on-error|\|\|\s*true/, "the Windows staging signature gate fails hard");
+});
+
+test("the release workflow hard-fails signature and checksum gates and uploads only after them", () => {
+  assert.doesNotMatch(workflow, /continue-on-error/, "no release step ignores a failure");
+  const guarded = (label, text) => {
+    assert.doesNotMatch(text, /continue-on-error/, `${label} is not continue-on-error`);
+    assert.doesNotMatch(text, /\|\|\s*(?:true|:)/, `${label} never swallows a failure`);
+    assert.doesNotMatch(text, /(?:^|\n)\s+if:\s/, `${label} is unconditional`);
+  };
+  const stepBlock = (job, marker) => {
+    const at = job.indexOf(marker);
+    assert.ok(at >= 0, `step marker "${marker}" exists`);
+    const start = job.lastIndexOf("- name:", at);
+    const rest = job.slice(start);
+    const next = rest.slice(1).search(/\n\s{6}- name:/);
+    return next < 0 ? rest : rest.slice(0, next + 1);
+  };
+  const uploadBlocks = (job) => [...job.matchAll(/uses: actions\/upload-artifact@[^\n]*\n(?:[ \t]+[^\n]*\n){0,8}/g)];
+
+  for (const [jobName, marker] of [
+    ["release-macos", 'release-assets.mjs verify-platform "$PLATFORM" dist "$VERSION"'],
+    ["build-windows-release", 'release-assets.mjs verify-platform windows-x64 dist "$VERSION"'],
+    ["build-linux-release", 'release-assets.mjs verify-platform "$PLATFORM" dist "$VERSION"'],
+  ]) {
+    const job = workflowJob(jobName);
+    const stage = job.indexOf("release-assets.mjs stage");
+    const verify = job.indexOf(marker);
+    assert.ok(stage > 0 && verify > stage, `${jobName} stages then verifies its signed packages`);
+    guarded(`${jobName} stage step`, stepBlock(job, "release-assets.mjs stage"));
+    guarded(`${jobName} verify-platform step`, stepBlock(job, marker));
+    const distUploads = uploadBlocks(job).filter((match) => /^\s+path: dist\/$/m.test(match[0]));
+    assert.equal(distUploads.length, 1, `${jobName} uploads its staged dist once`);
+    assert.ok(distUploads[0].index > verify, `${jobName} uploads dist only after verify-platform`);
+  }
+
+  const publish = workflowJob("publish-release");
+  const markers = [
+    "release-assets.mjs manifest release-assets",
+    "release-assets.mjs verify release-assets",
+    "release-assets.mjs checksums release-assets",
+    "FILES=(release-assets/*)",
+    "node scripts/post-release-check.mjs",
+  ];
+  const indices = markers.map((marker) => publish.indexOf(marker));
+  assert.ok(
+    indices.every((index, i) => index > 0 && (i === 0 || index > indices[i - 1])),
+    "manifest, manifest verification, checksums, upload and post-release verification run in order",
+  );
+  for (const marker of [...markers.slice(0, 3), markers[4]]) {
+    guarded(`publish step "${marker}"`, stepBlock(publish, marker));
+  }
+  assert.match(
+    stepBlock(publish, markers[0]),
+    /run: node scripts\/release-assets\.mjs manifest release-assets "\$VERSION" "\$TAG"/,
+  );
+  assert.match(
+    stepBlock(publish, markers[1]),
+    /run: node scripts\/release-assets\.mjs verify release-assets "\$VERSION" "\$TAG"/,
+  );
+  assert.match(stepBlock(publish, markers[2]), /run: node scripts\/release-assets\.mjs checksums release-assets/);
+  assert.match(
+    stepBlock(publish, markers[4]),
+    /node scripts\/post-release-check\.mjs --repo "\$GITHUB_REPOSITORY" --tag "\$TAG" --draft "\$DRAFT"/,
+  );
+  const uploadStep = stepBlock(publish, markers[3]);
+  assert.doesNotMatch(uploadStep, /continue-on-error|(?:^|\n)\s+if:\s/, "the publish write step runs unconditionally");
+  assert.match(uploadStep, /set -euo pipefail/);
+  assert.doesNotMatch(uploadStep, /gh release (?:create|upload|edit)[^\n]*\|\|/, "publish write failures are not swallowed");
 });
 
 test("the tag, the app version and latest.json agree, so an updated app finds nothing newer", () => {

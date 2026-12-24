@@ -49,7 +49,7 @@ function stepContaining(job, marker) {
 
 function policySection(id) {
   const policy = read("docs/policy-decisions.md");
-  assert.equal([...policy.matchAll(new RegExp(`^## ${id}:`, "gm"))].length, 1, `${id} exists once`);
+  assert.equal(policy.split(`## ${id}:`).length - 1, 1, `${id} exists once`);
   const start = policy.indexOf(`## ${id}:`);
   const rest = policy.slice(start + 1);
   const next = rest.search(/\n## /);

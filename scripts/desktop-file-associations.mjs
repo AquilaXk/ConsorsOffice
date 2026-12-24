@@ -453,8 +453,17 @@ function checkLinuxIdentity(conf) {
   return problems;
 }
 
+const XML_TAG_PATTERNS = {
+  id: /<id(?:\s[^>]*)?>([^<]*)<\/id>/,
+  name: /<name(?:\s[^>]*)?>([^<]*)<\/name>/,
+  metadata_license: /<metadata_license(?:\s[^>]*)?>([^<]*)<\/metadata_license>/,
+  project_license: /<project_license(?:\s[^>]*)?>([^<]*)<\/project_license>/,
+  summary: /<summary(?:\s[^>]*)?>([^<]*)<\/summary>/,
+};
+
 function xmlTagText(xml, tag) {
-  const match = new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`).exec(xml);
+  const pattern = XML_TAG_PATTERNS[tag];
+  const match = pattern ? pattern.exec(xml) : null;
   return match ? match[1].trim() : undefined;
 }
 

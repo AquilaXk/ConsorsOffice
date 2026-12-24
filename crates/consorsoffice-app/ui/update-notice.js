@@ -74,6 +74,9 @@
     let dismissedKey = null;
     let pending = false;
     let watching = false;
+    // An action failure (release page or start install) belongs to the state it happened in; a shell
+    // state change clears it so an old sentence never sits on the next card.
+    let actionError = null;
 
     const noticeKey = () => (DISMISSIBLE.includes(view.status) ? view.status + ":" + view.version : null);
 
@@ -93,14 +96,13 @@
     }
 
     function showError(err) {
-      error.textContent = err?.message || String(err);
-      error.hidden = false;
+      actionError = err?.message || String(err);
     }
 
     async function openReleasePage() {
       if (pending) return;
       pending = true;
-      error.hidden = true;
+      actionError = null;
       render();
       try {
         await bridge.openReleasePage();
@@ -115,7 +117,7 @@
     async function installUpdate() {
       if (pending) return;
       pending = true;
-      error.hidden = true;
+      actionError = null;
       render();
       try {
         setView(await bridge.installUpdate());
@@ -171,6 +173,7 @@
       }
       root.hidden = false;
       root.dataset.state = view.status;
+      setText(error, actionError || "");
       const releaseButton = () => button("릴리스 페이지", false, () => void openReleasePage());
       const laterButton = (label) => button(label, false, dismiss);
       if (view.status === "available") {
@@ -204,9 +207,12 @@
 
     function setView(next) {
       const count = (value) => (Number.isFinite(value) && value >= 0 ? value : null);
+      const status = STATUSES.includes(next?.status) && typeof next?.version === "string" ? next.status : "idle";
+      const version = typeof next?.version === "string" ? next.version : null;
+      if (status !== view.status || version !== view.version) actionError = null;
       view = {
-        status: STATUSES.includes(next?.status) && typeof next?.version === "string" ? next.status : "idle",
-        version: typeof next?.version === "string" ? next.version : null,
+        status,
+        version,
         enabled: next?.enabled !== false,
         supported: next?.supported === true,
         downloadedBytes: count(next?.downloadedBytes),

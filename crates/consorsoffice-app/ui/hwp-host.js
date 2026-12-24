@@ -184,7 +184,10 @@
     }
 
     function notify(msg) {
-      if (typeof deps.setFeedback === "function") deps.setFeedback(msg);
+      if (typeof deps.setFeedback === "function") {
+        deps.setFeedback(msg);
+        return;
+      }
       const fb = document.getElementById("status-command-feedback");
       if (fb) fb.textContent = msg;
     }

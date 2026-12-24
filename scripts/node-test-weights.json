@@ -125,6 +125,7 @@
   "test-linux-gui-smoke.mjs": 1,
   "test-mime-filetype-contract.mjs": 1,
   "test-merge-lcov.mjs": 1,
+  "test-notification-contract.mjs": 1,
   "test-oss-names.mjs": 1,
   "test-pages-mask-original-size-parity.mjs": 1,
   "test-pages-native-bar-pd646.mjs": 1,

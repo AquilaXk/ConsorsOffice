@@ -489,7 +489,7 @@
   }
 
   // 붙여넣기 옵션: DOC·SHEET 편집 메뉴에 이미 있는 하위 항목을 화면 아래 팝업으로 펼친다. 메뉴가 없는
-  // 명령(SLIDE 붙여넣기, 복사, 서식복사)에는 ▾를 달지 않는다(참조 목록은 보고서에 적는다).
+  // 명령(SLIDE 붙여넣기, 복사, 서식복사)에는 chevron 캐럿을 달지 않는다(참조 목록은 보고서에 적는다).
   function pasteOptionItems(module) {
     const isPages = module === "PAGES" || (module === "DOC" && document.getElementById("app")?.dataset?.docFlavor === "pages");
     if (isPages) {

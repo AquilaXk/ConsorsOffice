@@ -316,11 +316,6 @@
   --ribbon-group-gap: var(--space-2);
   --ribbon-tab-body-padding-x: var(--space-4);
   --ribbon-tab-body-gap: var(--space-2);
-  --ribbon-caret-size: var(--space-4);
-  --ribbon-caret-small-width: 5px;
-  --ribbon-caret-small-height: 3px;
-  --ribbon-caret-large-width: 7px;
-  --ribbon-caret-large-height: 4px;
   /* 홈 탭 서식 리본(2단계 C05·C07): 참조 보고서 1-1·C05 실측. 글꼴 157×24, 크기 70×24(값+pt+20px 스테퍼), SHEET 크기 콤보 48×24, 표시 형식 114×24. */
   --ribbon-home-control-height: var(--control-height-sm);
   --ribbon-home-font-width: 157px;
@@ -341,7 +336,6 @@
   --ribbon-home-doc-arrow-width: 12px;
   --ribbon-home-doc-arrow-height: 14px;
   --ribbon-home-doc-split-arrow-width: 10px;
-  --ribbon-home-doc-caret-size: 9px;
   --ribbon-home-doc-clipboard-padding-x: 14px;
   --ribbon-home-doc-clipboard-row-height: 20px;
   --ribbon-home-doc-strip-width: 30px;

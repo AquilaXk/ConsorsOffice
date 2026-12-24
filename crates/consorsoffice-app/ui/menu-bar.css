@@ -221,13 +221,9 @@
   color: var(--color-text-secondary);
 }
 
-.md-sub > .md-shortcut + .md-arrow {
-  margin-left: 8px;
-}
-
 .md-arrow .eo-icon {
-  width: 12px;
-  height: 12px;
+  width: var(--chevron-glyph-md);
+  height: var(--chevron-glyph-md);
 }
 
 .md-sub-panel {

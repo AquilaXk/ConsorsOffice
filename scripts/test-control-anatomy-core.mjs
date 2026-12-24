@@ -85,6 +85,7 @@ test("① no filled triangle mask remains in the box CSS", () => {
 test("② the chevron glyph has one linear path family across icons and CSS masks", () => {
   assertLinearChevron(toolbar, "chevron-down-mask", DOWN);
   assertLinearChevron(toolbar, "chevron-up-mask", UP);
+  assertLinearChevron(toolbar, "chevron-right-mask", RIGHT);
   assertLinearChevron(hwpOverrides, "chevron-down-mask", DOWN);
   assertLinearChevron(hwpOverrides, "chevron-up-mask", UP);
   assertLinearChevron(hwpOverrides, "chevron-right-mask", RIGHT);

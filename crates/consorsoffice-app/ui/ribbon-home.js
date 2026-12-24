@@ -586,7 +586,9 @@
     };
     stripButton("btn-doc-home-proof", "맞춤법 및 문법 검사", "spell-check", () => host.__CONSORSOFFICE_COMMAND_REGISTRY__?.run?.("doc.spell-check"));
     const translateBtn = stripButton("btn-doc-home-translate", "번역", "translate", () => host.__CONSORSOFFICE_COMMAND_REGISTRY__?.run?.("doc.translate"));
-    translateBtn.appendChild(el("span", "eo-home-strip-arrow"));
+    const translateArrow = el("span", "eo-chevron eo-chevron-right");
+    translateArrow.setAttribute("aria-hidden", "true");
+    translateBtn.appendChild(translateArrow);
     stripButton("btn-doc-home-ribbon-collapse", "리본 접기", "ribbon-collapse", () => {
       host.__CONSORSOFFICE_COMMAND_REGISTRY__?.run?.("doc.view-ribbon");
     });

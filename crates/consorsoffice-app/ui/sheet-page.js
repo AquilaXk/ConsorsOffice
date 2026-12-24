@@ -83,18 +83,52 @@
   const marginsOf = (page) => ({ ...NORMAL_MARGINS, ...(page?.margins ?? {}) });
 
   const HF_SIDES = ["left", "center", "right"];
+  const HF_PRESETS = new Set(["none", "page", "pageTotal", "date", "time", "fileName", "sheetName", "custom"]);
+  const MAX_HF_CHARS = 255;
+  const HF_CONTROL_RE = /[\u0000-\u001f\u007f]/g;
+  const MSG_HF = "머리글/바닥글은 " + MAX_HF_CHARS + "자 이하여야 합니다.";
   const hfSide = (value) => ({
     left: String(value?.left ?? ""),
     center: String(value?.center ?? ""),
     right: String(value?.right ?? ""),
   });
   const hfHasText = (side) => HF_SIDES.some((key) => side[key] !== "");
+  const hfObject = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+  const hfFromPage = (page) => {
+    const raw = hfObject(page?.headerFooter);
+    const legacyHeader = hfObject(page?.header);
+    const legacyFooter = hfObject(page?.footer);
+    const header = hfSide(raw.header && hfHasText(hfSide(raw.header)) ? raw.header : legacyHeader);
+    const footer = hfSide(raw.footer && hfHasText(hfSide(raw.footer)) ? raw.footer : legacyFooter);
+    const presetOf = (name, side) => {
+      const saved = raw[name + "Preset"];
+      if (typeof saved === "string" && HF_PRESETS.has(saved) && saved !== "none") return saved;
+      return hfHasText(side) ? "custom" : "none";
+    };
+    return {
+      firstPageDifferent: raw.firstPageDifferent === true,
+      oddEvenDifferent: raw.oddEvenDifferent === true,
+      headerPreset: presetOf("header", header),
+      footerPreset: presetOf("footer", footer),
+      header,
+      footer,
+    };
+  };
+  const readHfSide = (value) => {
+    const out = {};
+    for (const key of HF_SIDES) {
+      const text = String(value?.[key] ?? "").replace(HF_CONTROL_RE, "");
+      if (text.length > MAX_HF_CHARS) return null;
+      out[key] = text;
+    }
+    return out;
+  };
 
   // The fields of a setup as the dialog shows them (millimetres, text).
   function toFields(page) {
     const m = marginsOf(page);
     const scale = page?.scale ?? { percent: 100 };
-    const hf = page?.headerFooter ?? {};
+    const hf = hfFromPage(page);
     return {
       paper: page?.paper === undefined ? DEFAULT_PAPER : page.paper,
       landscape: page?.landscape === true,
@@ -117,10 +151,10 @@
       pageOrder: page?.pageOrder === "overThenDown" ? "overThenDown" : "downThenOver",
       hfFirst: hf.firstPageDifferent === true,
       hfOddEven: hf.oddEvenDifferent === true,
-      headerPreset: hf.headerPreset || "none",
-      footerPreset: hf.footerPreset || "none",
-      header: hfSide(hf.header),
-      footer: hfSide(hf.footer),
+      headerPreset: hf.headerPreset,
+      footerPreset: hf.footerPreset,
+      header: hf.header,
+      footer: hf.footer,
     };
   }
 
@@ -165,18 +199,21 @@
     if (fields.memo && fields.memo !== "none") page.memo = fields.memo;
     if (fields.cellError && fields.cellError !== "none") page.cellError = fields.cellError;
     if (fields.pageOrder === "overThenDown") page.pageOrder = "overThenDown";
-    const header = hfSide(fields.header);
-    const footer = hfSide(fields.footer);
+    const header = readHfSide(fields.header);
+    const footer = readHfSide(fields.footer);
+    if (!header || !footer) return { error: MSG_HF };
     const hf = {};
-    if (fields.hfFirst) hf.firstPageDifferent = true;
-    if (fields.hfOddEven) hf.oddEvenDifferent = true;
-    const headerPreset = fields.headerPreset || "none";
-    const footerPreset = fields.footerPreset || "none";
+    if (fields.hfFirst === true) hf.firstPageDifferent = true;
+    if (fields.hfOddEven === true) hf.oddEvenDifferent = true;
+    const headerPreset = HF_PRESETS.has(fields.headerPreset) ? fields.headerPreset : "none";
+    const footerPreset = HF_PRESETS.has(fields.footerPreset) ? fields.footerPreset : "none";
     if (headerPreset !== "none") hf.headerPreset = headerPreset;
     if (footerPreset !== "none") hf.footerPreset = footerPreset;
-    if (hfHasText(header)) hf.header = header;
-    if (hfHasText(footer)) hf.footer = footer;
+    if (headerPreset === "custom" && hfHasText(header)) hf.header = header;
+    if (footerPreset === "custom" && hfHasText(footer)) hf.footer = footer;
     if (Object.keys(hf).length > 0) page.headerFooter = hf;
+    if (hf.header) page.header = { ...hf.header };
+    if (hf.footer) page.footer = { ...hf.footer };
     // The manual breaks are not in the dialog; its 확인 keeps them.
     for (const key of ["rowBreaks", "colBreaks"]) if (original?.[key]?.length > 0) page[key] = [...original[key]];
     return { page };
@@ -585,6 +622,6 @@
     return { actions, open, apply, bind, setPrintArea, clearPrintArea, setScale };
   }
 
-  host.__CONSORSOFFICE_SHEET_PAGE_CORE__ = { PAPERS, NORMAL_MARGINS, MARGIN_KEYS, milsToMm, mmToMils, parseRanges, parseLines, linesText, toFields, fromFields, areaBoxes, paperMm, MAX_FIT_PAGES, MAX_PERCENT, MIN_PERCENT };
+  host.__CONSORSOFFICE_SHEET_PAGE_CORE__ = { PAPERS, NORMAL_MARGINS, MARGIN_KEYS, milsToMm, mmToMils, parseRanges, parseLines, linesText, toFields, fromFields, hfFromPage, areaBoxes, paperMm, MAX_HF_CHARS, MAX_FIT_PAGES, MAX_PERCENT, MIN_PERCENT };
   host.__CONSORSOFFICE_CREATE_SHEET_PAGE__ = createSheetPage;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -352,7 +352,7 @@
           field.setAttribute("contenteditable", "false");
           hfDirty = true;
         }
-        if (editing && field.dataset.eoField === "filename" && field.dataset.eoName !== fileName()) {
+        if (field.dataset.eoField === "filename" && field.dataset.eoName !== fileName()) {
           field.dataset.eoName = fileName();
           hfDirty = true;
         }
@@ -463,6 +463,19 @@
       }
     }
 
+    function removeVariantSlots(variant) {
+      let changed = false;
+      for (const kind of ALL_KINDS) {
+        if (variantOf(kind) !== variant) continue;
+        const section = sectionOf(kind);
+        if (!section) continue;
+        section.remove();
+        changed = true;
+      }
+      if (changed) hfDirty = true;
+      return changed;
+    }
+
     function openSlot(kind, undoable = true) {
       if (!editor || !ALL_KINDS.includes(kind)) return false;
       if (host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, editor)) return false;
@@ -538,6 +551,7 @@
           }
         } else {
           delete editor.dataset.eoFirstPage;
+          removeVariantSlots("first");
         }
         return { changed: true };
       };
@@ -545,7 +559,13 @@
       else run();
       if (editing) {
         if (nextOn) return openSlot(slotOf(curBand, "first"), false);
-        if (variantOf(editing) === "first") return openSlot(curBand, false);
+        if (variantOf(editing) === "first") {
+          if (sectionOf(curBand)) return openSlot(curBand, false);
+          setEditState(null);
+          sync();
+          deps.setFeedback?.("첫 페이지를 다르게 지정");
+          return true;
+        }
       }
       sync();
       deps.setFeedback?.("첫 페이지를 다르게 지정");
@@ -564,6 +584,7 @@
           }
         } else {
           delete editor.dataset.eoEvenOdd;
+          removeVariantSlots("even");
         }
         return { changed: true };
       };
@@ -571,7 +592,13 @@
       else run();
       if (editing) {
         if (nextOn) return openSlot(slotOf(curBand, "even"), false);
-        if (variantOf(editing) === "even") return openSlot(curBand, false);
+        if (variantOf(editing) === "even") {
+          if (sectionOf(curBand)) return openSlot(curBand, false);
+          setEditState(null);
+          sync();
+          deps.setFeedback?.("짝수와 홀수 페이지를 다르게 지정");
+          return true;
+        }
       }
       sync();
       deps.setFeedback?.("짝수와 홀수 페이지를 다르게 지정");
@@ -815,6 +842,7 @@
       navigateSlot, switchBand, toggleFirstPage, toggleEvenOdd, toggleZones, focusZone, activeSlots,
       isEditing: () => editing,
       has: (kind) => hasNodeContent(sectionOf(kind)),
+      hasAnyFooter: () => ALL_KINDS.some((kind) => bandOf(kind) === "footer" && hasNodeContent(sectionOf(kind))),
       margins: () => marginsOf() ?? (ALL_KINDS.some((kind) => hasNodeContent(sectionOf(kind))) ? { ...defaultMargins() } : null),
     };
     host.__CONSORSOFFICE_DOC_PAGE_FRAME__ = api;

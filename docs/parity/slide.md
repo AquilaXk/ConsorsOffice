@@ -74,9 +74,9 @@
 | 삽입 ▸ 링크 | 실행(동작) ▸ 프로그램 실행·매크로 실행·개체 실행·소리 재생·다른 프레젠테이션·다른 파일 | — | 없음 | ui/slide-actions.js, PD-455, PD-569 | 공식 도움말(출처 70)의 나머지 동작과 하이퍼링크 대상은 보안상 넣지 않았고 파일에서 읽은 그 밖의 action 문자열은 받지 않는다 |
 | 삽입 ▸ 메모 | 새 메모 | 새 메모 | 같음 | ui/slide-studio.js | 문서 도움말의 `검토 ▸ 새 메모`와 같다(출처 12). 도구 메뉴 |
 | 삽입 ▸ 텍스트 | 텍스트 상자 | 텍스트 상자 | 같음 | ui/slide-dialogs.js | |
-| 삽입 ▸ 텍스트 | 머리글 및 바닥글 | 머리글 및 바닥글… | 같음 | ui/slide-page.js, PD-394 | 마스터에서 위치를 바꾸는 기능은 없음 |
+| 삽입 ▸ 텍스트 | 머리글 및 바닥글 | 머리글 및 바닥글… | 같음 | ui/slide-page.js, ui/slide-ext.js, scripts/test-webui-slide-parity-pd394.mjs, PD-394 | 슬라이드별 날짜·번호·바닥글과 메모/유인물 머리글·바닥글. 마스터에서 위치를 바꾸는 기능은 없음 |
 | 삽입 ▸ 텍스트 | WordArt | WordArt… | 같음 | ui/slide-wordart.js, ui/slide-textwarp.js, PD-408, PD-473, PD-635 | 스타일 15종, 변환 40종. 다중 경계 변환은 글자별 2차원 아핀 윤곽 변형으로 그리고 PPTX `a:prstTxWarp`·ODP `<draw:enhanced-geometry draw:text-path="true">`로 왕복한다. 변환 40종(`아치: 위로` 등)·스타일 15종 이름은 공식 한국어 근거 없음(PD-635): 리포 추적 파일의 공식 도움말에 WordArt·텍스트 효과 항목 이름이 없다(출처 73). 현재 표기 유지, 계약 시험 `test-webui-slide-wording-pd635.mjs` |
-| 삽입 ▸ 텍스트 | 날짜 및 시간·슬라이드 번호 | 머리글 및 바닥글… 안 | 같음 | ui/slide-page.js | 대화상자 항목으로만 |
+| 삽입 ▸ 텍스트 | 날짜 및 시간·슬라이드 번호 | 머리글 및 바닥글… 안 | 같음 | ui/slide-page.js, ui/slide-ext.js, scripts/test-webui-slide-parity-pd394.mjs, PD-394 | 대화상자 항목으로만 |
 | 삽입 ▸ 텍스트 | 개체(OLE) | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |
 | 삽입 ▸ 기호 | 수식 | 수식… | 같음 | ui/slide-math.js, PD-408 | ODP·HWPX 수식은 없음 |
 | 삽입 ▸ 기호 | 기호 | 기호 | 같음 | ui/doc-symbol-dialog.js | |

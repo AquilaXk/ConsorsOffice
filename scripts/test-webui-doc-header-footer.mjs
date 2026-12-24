@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createWebUiDom, createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { switchModule, studioItem } from "./test-support/modules.mjs";
+import { readText } from "./test-support/read-text.mjs";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // The 머리말 and 꼬리말 commands (PD-211): each enters the page's header or footer for editing in place (made on the
 // first use, one undo step), like the reference editor. The header and footer are sections of the editor that are
@@ -411,4 +417,171 @@ test("PD-249: opening a decoded document with sparse 2-zone [center, right] head
   assert.equal(saved.header.length, 2, "blank left compartment omitted from saved paragraphs");
   assert.equal(saved.header[0].align, "center");
   assert.equal(saved.header[1].align, "right");
+});
+
+test("turning first-page and even/odd off removes their slots so the save payload no longer re-enables them", async () => {
+  const { document, editor, host, userClick } = await openDoc("w-hf-toggle-off");
+  const frame = host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
+  const payload = host.__CONSORSOFFICE_SAVE_PAYLOAD__;
+  userClick(toolbarButton(document, "mod-header"));
+  await flushAsyncTurns();
+  section(editor, "header").querySelector("p").textContent = "기본 머리";
+  document.querySelector('#icon-toolbar [data-hf-action="toggle-first"]').click();
+  await flushAsyncTurns();
+  section(editor, "firstHeader").querySelector("p").textContent = "첫 머리";
+  document.querySelector('#icon-toolbar [data-hf-action="toggle-even-odd"]').click();
+  await flushAsyncTurns();
+  section(editor, "evenHeader").querySelector("p").textContent = "짝수 머리";
+
+  // Turning first-page off while another slot is edited drops both first-page slots (one undo step).
+  document.querySelector('#icon-toolbar [data-hf-action="toggle-first"]').click();
+  await flushAsyncTurns();
+  assert.equal(section(editor, "firstHeader"), null, "firstHeader removed");
+  assert.equal(section(editor, "firstFooter"), null, "firstFooter removed");
+  assert.equal(editor.dataset.eoFirstPage, undefined);
+  assert.equal(frame.isEditing(), "evenHeader");
+  let saved = payload.collectPageFrame(editor);
+  assert.equal("firstHeader" in saved, false);
+  assert.equal(saved.firstPageDifferent, undefined, "an explicit off is not turned back on by a leftover variant");
+  assert.equal(saved.evenOddDifferent, true);
+
+  // Turning even/odd off removes the even slots and returns to the base header without stale flags.
+  document.querySelector('#icon-toolbar [data-hf-action="toggle-even-odd"]').click();
+  await flushAsyncTurns();
+  assert.equal(section(editor, "evenHeader"), null, "evenHeader removed");
+  assert.equal(section(editor, "evenFooter"), null, "evenFooter removed");
+  assert.equal(editor.dataset.eoEvenOdd, undefined);
+  assert.equal(frame.isEditing(), "header");
+  saved = payload.collectPageFrame(editor);
+  assert.equal("evenHeader" in saved, false);
+  assert.equal(saved.evenOddDifferent, undefined, "no orphan even flag in the save payload");
+  assert.equal(saved.header[0].runs[0].text, "기본 머리", "the base header stays");
+  frame.endEdit();
+});
+
+test("the document inspector removes every header/footer variant, its flags, and any open edit state", async () => {
+  const { document, editor, host } = await openDoc("w-hf-inspector");
+  const frame = host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
+  editor.innerHTML =
+    '<p>본문</p>' +
+    '<section class="eo-page-frame" data-eo-hf="header"><p>기본</p></section>' +
+    '<section class="eo-page-frame" data-eo-hf="firstHeader"><p>첫</p></section>' +
+    '<section class="eo-page-frame" data-eo-hf="evenFooter"><p>짝수 꼬리</p></section>';
+  editor.dataset.eoFirstPage = "true";
+  editor.dataset.eoEvenOdd = "true";
+  frame.sync();
+  assert.equal(frame.openSlot("firstHeader"), true);
+  const lint = host.__CONSORSOFFICE_LAYOUT_LINT_ENGINE__;
+  assert.equal(lint.inspectDocPrivacy(editor).find((x) => x.key === "hfWatermark").count, 3);
+  assert.equal(host.__CONSORSOFFICE_LAYOUT_LINT__.removeDocPrivacy("hfWatermark", editor), true);
+  await flushAsyncTurns(2);
+  assert.equal(editor.querySelectorAll("section[data-eo-hf]").length, 0);
+  assert.equal(editor.dataset.eoFirstPage, undefined, "first-page flag cleared with the sections");
+  assert.equal(editor.dataset.eoEvenOdd, undefined, "even/odd flag cleared with the sections");
+  assert.equal(frame.isEditing(), null, "editing closed with the removed section");
+  assert.equal(editor.getAttribute("contenteditable"), "true");
+  assert.deepEqual(host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectPageFrame(editor), {});
+});
+
+test("the Pages inspector checkbox sees variant slots and disabling it removes the whole band and its flag", async () => {
+  const { document, editor, host } = await openDoc("w-hf-pages-inspector");
+  editor.dataset.eoDocFlavor = "pages";
+  const sec = document.createElement("section");
+  sec.className = "eo-page-frame";
+  sec.dataset.eoHf = "firstHeader";
+  sec.innerHTML = "<p>표지 머리말</p>";
+  editor.appendChild(sec);
+  editor.dataset.eoFirstPage = "true";
+  host.__CONSORSOFFICE_PAGES_UI__.syncInspectorValues();
+  await flushAsyncTurns(2);
+  const hdrChk = document.getElementById("pages-doc-header-chk");
+  assert.equal(hdrChk.checked, true, "a variant-only header is shown as enabled");
+  hdrChk.checked = false;
+  hdrChk.dispatchEvent({ type: "change", target: hdrChk, bubbles: true });
+  await flushAsyncTurns(2);
+  assert.equal(editor.querySelector('section[data-eo-hf="firstHeader"]'), null);
+  assert.equal(editor.dataset.eoFirstPage, undefined, "no flag points at a missing header");
+  assert.equal(document.getElementById("pages-doc-footer-chk").checked, false);
+});
+
+test("the section header/footer toggles drop variant slots when cleared from the Pages sidebar", async () => {
+  const { document, editor, host } = await openDoc("w-hf-pages-section");
+  editor.dataset.eoDocFlavor = "pages";
+  for (const kind of ["firstHeader", "firstFooter", "evenHeader", "evenFooter"]) {
+    const sec = document.createElement("section");
+    sec.className = "eo-page-frame";
+    sec.dataset.eoHf = kind;
+    sec.innerHTML = "<p>" + kind + "</p>";
+    editor.appendChild(sec);
+  }
+  editor.dataset.eoFirstPage = "true";
+  editor.dataset.eoEvenOdd = "true";
+  host.__CONSORSOFFICE_PAGES_UI__.syncInspectorValues();
+  const diffFirst = document.getElementById("pages-doc-sec-diff-first");
+  const evenOdd = document.getElementById("pages-doc-sec-even-odd");
+  assert.equal(diffFirst.checked, true);
+  assert.equal(evenOdd.checked, true);
+  diffFirst.checked = false;
+  diffFirst.dispatchEvent({ type: "change", target: diffFirst, bubbles: true });
+  await flushAsyncTurns(2);
+  assert.equal(editor.querySelector('[data-eo-hf="firstHeader"], [data-eo-hf="firstFooter"]'), null);
+  assert.equal(editor.dataset.eoFirstPage, undefined);
+  assert.ok(editor.querySelector('[data-eo-hf="evenHeader"]'), "even slots are untouched");
+  evenOdd.checked = false;
+  evenOdd.dispatchEvent({ type: "change", target: evenOdd, bubbles: true });
+  await flushAsyncTurns(2);
+  assert.equal(editor.querySelector('[data-eo-hf="evenHeader"], [data-eo-hf="evenFooter"]'), null);
+  assert.equal(editor.dataset.eoEvenOdd, undefined);
+});
+
+test("header/footer contract docs, parity rows, source files and PD citations cross-reference existing items", () => {
+  const parity = Object.fromEntries(["doc", "sheet", "slide", "hwp", "pages"].map((name) => [name, readText(path.join(REPO, "docs/parity/" + name + ".md")).split(/\r?\n/)]));
+  const expectRows = [
+    ["doc", "| 삽입 ▸ 머리글/바닥글 | 머리글 |"],
+    ["doc", "| 삽입 ▸ 머리글/바닥글 | 바닥글 |"],
+    ["doc", "| 삽입 ▸ 머리글/바닥글 | 페이지 번호 |"],
+    ["sheet", "| 삽입 ▸ 텍스트 | 머리글/바닥글 |"],
+    ["slide", "| 삽입 ▸ 텍스트 | 머리글 및 바닥글 |"],
+    ["slide", "| 삽입 ▸ 텍스트 | 날짜 및 시간·슬라이드 번호 |"],
+    ["hwp", "| 쪽 | 머리말/꼬리말 |"],
+    ["pages", "| 삽입 | 머리말·꼬리말 |"],
+  ];
+  const decisions = readText(path.join(REPO, "docs/policy-decisions.md"));
+  const roots = ["", "crates/consorsoffice-app/", "crates/consorsoffice-app/ui/", "crates/consorsoffice-formats/src/", "crates/consorsoffice-desktop/src/", "apps/hwp-studio/"];
+  const exists = (token) => {
+    if (fs.existsSync(path.join(REPO, token))) return true;
+    const bare = token.replace(/^ui\//, "");
+    return roots.some((root) => fs.existsSync(path.join(REPO, root + token)) || fs.existsSync(path.join(REPO, root + bare)));
+  };
+  for (const [docName, prefix] of expectRows) {
+    const row = parity[docName].find((line) => line.startsWith(prefix));
+    assert.ok(row, `${docName}: missing header/footer parity row ${prefix}`);
+    const cells = row.split("|").map((cell) => cell.trim());
+    const evidence = cells[5];
+    assert.ok(evidence.length > 0, `${docName}: missing evidence for ${prefix}`);
+    const paths = evidence.match(/[A-Za-z0-9_./-]+\.(?:js|mjs|rs|ts|html|d\.ts)/g) || [];
+    assert.ok(paths.length > 0, `${docName}: no source reference in ${prefix}`);
+    for (const token of paths) assert.ok(exists(token), `${docName}: missing referenced file ${token}`);
+    for (const match of evidence.matchAll(/PD-(\d+)/g)) assert.ok(decisions.includes("PD-" + match[1]), `${docName}: missing PD-${match[1]}`);
+  }
+  const spec = readText(path.join(REPO, "docs/product-spec.md"));
+  for (const needle of ["6슬롯/3열 머리글·바닥글", "첫 쪽(`<w:titlePg/>`)·짝수/홀수 쪽(`<w:evenAndOddHeaders/>`)", "3구역 및 첫 쪽/짝수 쪽 머리글·바닥글"]) {
+    assert.ok(spec.includes(needle), `product spec keeps: ${needle}`);
+  }
+  const formats = readText(path.join(REPO, "docs/format-support.md"));
+  assert.ok(formats.includes("구역마다 다른 머리말은 첫 구역 것만 가져옴 (`PD-264`)"));
+  assert.ok(formats.includes("머리글·바닥글"));
+});
+
+test("switching from DOC to the HWP tab while editing a header closes the edit instead of carrying it over", async () => {
+  const { document, editor, host, userClick } = await openDoc("w-hf-tab-switch");
+  userClick(toolbarButton(document, "mod-header"));
+  await flushAsyncTurns();
+  assert.equal(editor.dataset.eoHfEdit, "header");
+  assert.equal(editor.getAttribute("contenteditable"), "false");
+  await host.__CONSORSOFFICE_ACTIVATE_MODULE__("HWP");
+  await flushAsyncTurns(6);
+  assert.equal(editor.dataset.eoHfEdit, undefined, "the other tab does not start in header edit state");
+  assert.equal(host.__CONSORSOFFICE_DOC_PAGE_FRAME__.isEditing(), null);
+  assert.equal(editor.getAttribute("contenteditable"), "true");
 });

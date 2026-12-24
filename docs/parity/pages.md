@@ -39,7 +39,7 @@
 | 삽입 | 북마크 | 북마크… | 같음 | ui/doc-word-fields.js, native_menu/layout/pages.rs, native_menu/items_pages.rs, ui/index.html, ui/ribbon-catalog.js, scripts/test-pages-native-bar-pd646.mjs, PD-399, PD-646 | ⌥⌘B. 네이티브 막대 순서·가속기와 웹 바인딩을 소스 계약 시험으로 고정했고 macOS 실기기 화면은 미확인 |
 | 삽입 | 각주·미주 | 각주·미주 | 같음 | ui/doc-notes-ui.js | |
 | 삽입 | 목차 | ≠ 목차 ▸ 문서·섹션·다음 항목으로 이동 (목차 업데이트 병행) | 같음 | ui/doc-toc.js, ui/pages-toc-sidebar.js, native_menu/layout/pages.rs, PD-478, PD-492 | 공식 설명서의 `삽입 ▸ 목차 ▸ 문서·섹션·다음 항목으로 이동`, 왼쪽 사이드바 `목차` 탭(`편집`·`목차 삽입`), 포맷 사이드바 `목차` 탭(범위·제목 수준·페이지 번호)과 `목차 업데이트`를 제공한다(출처 73). 중복 `보기 ▸ 문서 개요…`·`삽입 ▸ 자동 목차 생성`은 Pages 메뉴에서 제거했다 |
-| 삽입 | 머리말·꼬리말 | 머리말·꼬리말 | 같음 | ui/doc-page-frame.js | |
+| 삽입 | 머리말·꼬리말 | 머리말·꼬리말 | 같음 | ui/doc-page-frame.js, ui/pages-commands.js, ui/pages-inspector-extras.js, scripts/test-webui-doc-header-footer.mjs, PD-399 | 머리말·꼬리말 편집 줄과 문서 사이드바 토글, 쪽 번호·페이지 수 필드, 첫 페이지·홀짝 구분 |
 | 삽입 | 표 | 표 삽입 | 같음 | ui/doc-table-grid.js, PD-399 | 공식 설명서는 도구 막대의 `표 삽입` 단추에서 `표`를 고른다고 적는다(출처 74). 단추 이름이 같다 |
 | 삽입 | 차트 | 차트 | 같음 | ui/doc-dialogs-ext.js | |
 | 삽입 | 도형 | 도형 | 같음 | ui/doc-dialogs-ext.js | |

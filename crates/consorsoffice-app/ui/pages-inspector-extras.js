@@ -52,11 +52,11 @@
       const editor = byId("doc-editor");
       const hdrChk = byId("pages-doc-header-chk");
       if (hdrChk && editor && doc.activeElement !== hdrChk) {
-        hdrChk.checked = Boolean(Array.from(editor.children || []).find((el) => el.tagName === "SECTION" && el.dataset?.eoHf === "header"));
+        hdrChk.checked = bandSections(editor, "header").length > 0;
       }
       const ftrChk = byId("pages-doc-footer-chk");
       if (ftrChk && editor && doc.activeElement !== ftrChk) {
-        ftrChk.checked = Boolean(Array.from(editor.children || []).find((el) => el.tagName === "SECTION" && el.dataset?.eoHf === "footer"));
+        ftrChk.checked = bandSections(editor, "footer").length > 0;
       }
       const metaApi = host.__CONSORSOFFICE_SAVE_DOC_META__;
       const meta = editor && (metaApi?.peekWordMeta || metaApi?.readWordMeta) ? (metaApi.peekWordMeta || metaApi.readWordMeta)(editor.dataset.eoWordMeta) : {};
@@ -147,6 +147,19 @@
       return true;
     }
 
+    function bandSections(editor, band) {
+      const kinds = band === "header" ? ["header", "firstHeader", "evenHeader"] : ["footer", "firstFooter", "evenFooter"];
+      return Array.from(editor?.children || []).filter((el) => el.tagName === "SECTION" && kinds.includes(el.dataset?.eoHf));
+    }
+
+    function clearUnusedVariantFlags(editor) {
+      if (!editor) return;
+      if (bandSections(editor, "header").length + bandSections(editor, "footer").length === 0) {
+        delete editor.dataset.eoFirstPage;
+        delete editor.dataset.eoEvenOdd;
+      }
+    }
+
     function setHeaderFooterEnabled(kind, enabled) {
       const editor = byId("doc-editor");
       const runs = deps.getDocRuns?.();
@@ -155,12 +168,13 @@
         syncMarginSummary();
         return;
       }
-      const existing = Array.from(editor.children || []).find((el) => el.tagName === "SECTION" && el.dataset?.eoHf === kind);
+      const existing = bandSections(editor, kind);
       if (enabled) {
-        if (!existing) triggerCmd(kind === "header" ? "mod-header" : "mod-footer");
-      } else if (existing) {
+        if (existing.length === 0) triggerCmd(kind === "header" ? "mod-header" : "mod-footer");
+      } else if (existing.length > 0) {
         const remove = () => {
-          existing.remove();
+          for (const sec of existing) sec.remove();
+          clearUnusedVariantFlags(editor);
           return { changed: true };
         };
         if (runs?.withUndo) runs.withUndo(remove);
@@ -607,7 +621,12 @@
         const on = Boolean(ev.target.checked);
         const run = () => {
           if (on) editor.dataset.eoFirstPage = "true";
-          else delete editor.dataset.eoFirstPage;
+          else {
+            delete editor.dataset.eoFirstPage;
+            for (const el of Array.from(editor.children || [])) {
+              if (el.tagName === "SECTION" && (el.dataset?.eoHf === "firstHeader" || el.dataset?.eoHf === "firstFooter")) el.remove();
+            }
+          }
           return { changed: true };
         };
         if (runs?.withUndo) runs.withUndo(run);
@@ -626,7 +645,12 @@
         const on = Boolean(ev.target.checked);
         const run = () => {
           if (on) editor.dataset.eoEvenOdd = "true";
-          else delete editor.dataset.eoEvenOdd;
+          else {
+            delete editor.dataset.eoEvenOdd;
+            for (const el of Array.from(editor.children || [])) {
+              if (el.tagName === "SECTION" && (el.dataset?.eoHf === "evenHeader" || el.dataset?.eoHf === "evenFooter")) el.remove();
+            }
+          }
           return { changed: true };
         };
         if (runs?.withUndo) runs.withUndo(run);

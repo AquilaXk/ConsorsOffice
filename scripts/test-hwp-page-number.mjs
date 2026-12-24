@@ -143,3 +143,71 @@ test("the editor wires both commands into its menu, the registry and the native 
   assert.match(section, /id: SECTION_BREAK_COMMAND_ID/);
   assert.match(section, /splitSection\(pos\.sectionIndex, pos\.paragraphIndex, pos\.charOffset\)/);
 });
+
+const renderText = (doc, page = 0) => (doc.renderPageSvg(page).match(/<text[^>]*>[^<]*<\/text>/g) ?? []).map((node) => node.replace(/<[^>]*>/g, "")).join("");
+
+test("header/footer templates cover both, odd and even slots around a page-number field and survive HWP and HWPX", async () => {
+  const engine = await loadEngine();
+  const doc = sampleDocument(engine);
+  doc.setFileName("보고서.hwp");
+  assert.equal(JSON.parse(doc.applyHfTemplate(0, true, 0, 1)).ok, true, "both-pages header, left page number");
+  assert.equal(JSON.parse(doc.applyHfTemplate(0, true, 2, 4)).ok, true, "odd-pages header, page number + file name");
+  assert.equal(JSON.parse(doc.applyHfTemplate(0, false, 1, 3)).ok, true, "even-pages footer, right page number");
+  const list = JSON.parse(doc.getHeaderFooterList(0, true, 0)).items;
+  assert.deepEqual(list.map((i) => [i.isHeader, i.applyTo, i.label]), [
+    [true, 0, "머리말(양 쪽)"],
+    [true, 2, "머리말(홀수 쪽)"],
+    [false, 1, "꼬리말(짝수 쪽)"],
+  ]);
+  assert.match(renderText(doc, 0), /보고서\.hwp/);
+  assert.match(renderText(doc, 0), /1/);
+  for (const [name, bytes] of [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]]) {
+    const reopened = new engine.HwpDocument(bytes);
+    const items = JSON.parse(reopened.getHeaderFooterList(0, true, 0)).items;
+    assert.deepEqual(items.map((i) => [i.isHeader, i.applyTo]), [[true, 0], [true, 2], [false, 1]], name);
+    assert.match(renderText(reopened, 0), /보고서\.hwp/, `${name}: file-name field text`);
+    assert.match(renderText(reopened, 0), /1/, `${name}: page-number field text`);
+    reopened.free();
+  }
+  doc.free();
+});
+
+test("page-number, total-page and file-name fields in a header/footer survive HWP and HWPX and invalid input is refused", async () => {
+  const engine = await loadEngine();
+  const doc = sampleDocument(engine);
+  doc.setFileName("보고서.hwp");
+  doc.insertPageBreak(0, 0, 5);
+  assert.equal(doc.pageCount(), 2);
+  assert.equal(JSON.parse(doc.createHeaderFooter(0, false, 0)).ok, true);
+  assert.equal(JSON.parse(doc.insertFieldInHf(0, false, 0, 0, 0, 1)).ok, true, "page-number field");
+  assert.equal(JSON.parse(doc.insertFieldInHf(0, false, 0, 0, 0, 2)).ok, true, "total-page field");
+  assert.match(renderText(doc, 0), /21$/, "total 2 then page 1");
+  assert.match(renderText(doc, 1), /22$/, "total 2 then page 2");
+  for (const [name, bytes] of [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]]) {
+    const reopened = new engine.HwpDocument(bytes);
+    assert.equal(reopened.pageCount(), 2, name);
+    assert.match(renderText(reopened, 0), /21$/, `${name} page 1`);
+    assert.match(renderText(reopened, 1), /22$/, `${name} page 2`);
+    reopened.free();
+  }
+  const file = sampleDocument(engine);
+  file.setFileName("보고서.hwp");
+  file.createHeaderFooter(0, true, 0);
+  assert.equal(JSON.parse(file.insertFieldInHf(0, true, 0, 0, 0, 3)).ok, true);
+  for (const [name, bytes] of [["hwp", file.exportHwp()], ["hwpx", file.exportHwpx()]]) {
+    const reopened = new engine.HwpDocument(bytes);
+    assert.match(renderText(reopened), /보고서\.hwp/, `${name} file name`);
+    reopened.free();
+  }
+  const bad = sampleDocument(engine);
+  assert.throws(() => bad.applyHfTemplate(0, true, 0, 11), /템플릿 ID/);
+  assert.throws(() => bad.applyHfTemplate(3, true, 0, 1), /구역 인덱스/);
+  bad.createHeaderFooter(0, true, 0);
+  assert.throws(() => bad.insertFieldInHf(0, true, 0, 0, 0, 4), /필드 타입/);
+  assert.equal(JSON.parse(bad.getHeaderFooterList(0, true, 0)).items.length, 1, "a refused field leaves the header as it was");
+  assert.throws(() => new engine.HwpDocument(new Uint8Array()), /빈 파일|EMPTY_FILE/);
+  assert.throws(() => new engine.HwpDocument(new Uint8Array([1, 2, 3])), /지원하지 않는|알 수 없는/);
+  bad.free();
+  file.free();
+  doc.free();
+});

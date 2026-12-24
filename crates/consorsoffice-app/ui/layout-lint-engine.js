@@ -672,6 +672,14 @@
           sec.remove();
           changed = true;
         }
+        if (editor.dataset?.eoFirstPage) {
+          delete editor.dataset.eoFirstPage;
+          changed = true;
+        }
+        if (editor.dataset?.eoEvenOdd) {
+          delete editor.dataset.eoEvenOdd;
+          changed = true;
+        }
         if (meta) {
           const settings = meta.readWordMeta(editor.dataset.eoWordMeta);
           if (settings.watermark) {
@@ -691,7 +699,10 @@
     };
     if (typeof runs?.withUndo === "function") runs.withUndo(mutate);
     else mutate();
-    if (changed) host.__CONSORSOFFICE_DOC_PAGES__?.schedule?.();
+    if (changed) {
+      if (doc?.getElementById?.("doc-editor") === editor) host.__CONSORSOFFICE_DOC_PAGE_FRAME__?.sync?.();
+      host.__CONSORSOFFICE_DOC_PAGES__?.schedule?.();
+    }
     return changed;
   }
 

@@ -722,6 +722,7 @@
       if (!saved) return;
       const editor = document.getElementById("doc-editor");
       if (editor) {
+        if (editor.dataset?.eoHfEdit) host.__CONSORSOFFICE_DOC_PAGE_FRAME__?.endEdit?.();
         restoreDomChildren(editor, saved.editorNodes || [], document);
         releaseDocImageUrls(editor);
         applyDocLayoutStyle(editor, saved.layoutStyle);

@@ -227,10 +227,13 @@
         return;
       }
       const footer = chosenFooter();
+      const cleanFooter = footer
+        ? host.__CONSORSOFFICE_SLIDE_EXT__?.normalize?.({ footer }, new Set())?.footer ?? footer
+        : null;
       const skipTitle = kit.checked("slide-footer-skip-title");
       const targets = everySlide ? allIndexes() : [getActiveSlideIndex()];
       change(targets, (slide) => {
-        slide.footer = skipTitle && slide.layout === "titleSlide" ? null : footer && structuredClone(footer);
+        slide.footer = skipTitle && slide.layout === "titleSlide" ? null : cleanFooter && structuredClone(cleanFooter);
       });
     }
 

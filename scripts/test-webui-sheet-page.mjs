@@ -291,3 +291,81 @@ test("the sheet print options, page order and header/footer setup are stored in 
   await flushAsyncTurns(20);
   assert.equal(t.layout.pageOf("Sheet1"), null);
 });
+
+test("the sheet header/footer core validates 255-character text, strips control characters and drops stale preset text", async () => {
+  const t = await open();
+  const { core } = t;
+  const base = core.toFields(null);
+  const long = "가".repeat(256);
+  for (const [which, value] of [["header", { left: "", center: long, right: "" }], ["footer", { left: long, center: "", right: "" }]]) {
+    const res = core.fromFields({ ...base, headerPreset: "custom", footerPreset: "custom", [which]: value }, null);
+    assert.equal(res.error, "머리글/바닥글은 255자 이하여야 합니다.", which);
+  }
+  const cleaned = core.fromFields({
+    ...base,
+    headerPreset: "custom",
+    header: { left: "a\u0000b", center: "", right: "" },
+    footerPreset: "none",
+    footer: { left: "stale", center: "", right: "" },
+  }, null).page;
+  assert.equal(cleaned.headerFooter.header.left, "ab");
+  assert.equal(cleaned.header.left, "ab", "the inline page-layout view shares the custom header");
+  assert.equal("footer" in cleaned.headerFooter, false, "stale footer text is not kept for the none preset");
+  assert.equal("footerPreset" in cleaned.headerFooter, false);
+  assert.equal("footer" in cleaned, false);
+  const preset = core.fromFields({ ...base, headerPreset: "page", header: { left: "stale", center: "", right: "" }, footerPreset: "evil", footer: base.footer }, null).page;
+  assert.deepEqual(preset.headerFooter, { headerPreset: "page" }, "a non-custom preset keeps the preset and drops side text; an unknown preset falls back to none");
+  const legacyFields = core.toFields({ header: { left: "A", center: "", right: "" }, footer: { left: "", center: "", right: "B" } });
+  assert.equal(legacyFields.headerPreset, "custom", "legacy header text reads as custom");
+  assert.equal(legacyFields.footerPreset, "custom", "legacy footer text reads as custom");
+  const all = core.fromFields(legacyFields, null).page;
+  assert.equal(all.headerFooter.headerPreset, "custom");
+  assert.equal(all.headerFooter.footerPreset, "custom");
+  assert.equal(all.headerFooter.header.left, "A");
+  assert.equal(all.headerFooter.footer.right, "B");
+});
+
+test("the page setup dialog and the page layout inline editor share one header/footer setup in both directions", async () => {
+  const t = await open();
+  await t.act("page-setup");
+  t.document.querySelector('#sheet-page-dialog [data-sp-tab="headerfooter"]').click();
+  t.field("header-preset").value = "custom";
+  t.fire(t.field("header-preset"));
+  const input = (id, value) => {
+    const el = t.field(id);
+    el.value = value;
+    el.dispatchEvent({ type: "input", target: el, bubbles: true });
+  };
+  input("header-center", "분기 보고서");
+  t.field("hf-first-page").checked = true;
+  t.fire(t.field("hf-first-page"));
+  await t.apply();
+  assert.equal(t.layout.pageOf("Sheet1").header.center, "분기 보고서", "the legacy view key is kept");
+  assert.equal(t.layout.pageOf("Sheet1").headerFooter.header.center, "분기 보고서", "the dialog key carries the same header");
+  await t.act("view-page-layout");
+  await flushAsyncTurns(4);
+  assert.equal(t.document.getElementById("sheet-pl-hdr-center").value, "분기 보고서", "the inline strip reads the dialog header");
+  const footerRight = t.document.getElementById("sheet-pl-ftr-right");
+  footerRight.value = "&P / &N";
+  footerRight.dispatchEvent({ type: "change", target: footerRight, bubbles: true });
+  await flushAsyncTurns(4);
+  assert.equal(t.layout.pageOf("Sheet1").headerFooter.footer.right, "&P / &N");
+  assert.equal(t.layout.pageOf("Sheet1").headerFooter.footerPreset, "custom");
+  assert.equal(t.layout.pageOf("Sheet1").headerFooter.firstPageDifferent, true, "an inline edit keeps the other header/footer settings");
+  await t.act("page-setup");
+  assert.equal(t.field("footer-preset").value, "custom");
+  assert.equal(t.field("footer-right").value, "&P / &N");
+  assert.equal(t.field("hf-first-page").checked, true);
+  t.dialog.close();
+});
+
+test("each sheet keeps its own header/footer setup", async () => {
+  const t = await open();
+  const { core, layout } = t;
+  const base = core.toFields(null);
+  const page = (left) => core.fromFields({ ...base, headerPreset: "custom", header: { left, center: "", right: "" } }, null).page;
+  layout.setPage("Sheet1", page("첫 시트"));
+  layout.setPage("Sheet2", page("둘째 시트"));
+  assert.equal(layout.pageOf("Sheet1").headerFooter.header.left, "첫 시트");
+  assert.equal(layout.pageOf("Sheet2").headerFooter.header.left, "둘째 시트");
+});

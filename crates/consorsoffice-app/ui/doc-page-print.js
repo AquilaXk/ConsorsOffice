@@ -162,7 +162,7 @@
       if (header) page.appendChild(header);
       if (footer) {
         page.appendChild(footer);
-      } else {
+      } else if (!frame?.hasAnyFooter?.()) {
         const number = document.createElement("div");
         number.className = NUMBER_CLASS;
         number.textContent = "- " + (k + 1) + " -";

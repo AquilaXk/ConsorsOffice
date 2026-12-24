@@ -93,6 +93,16 @@
       const nextPage = { ...curPage };
       if (hasAny) nextPage[section] = nextSection;
       else delete nextPage[section];
+      const nextHf = { ...(curPage.headerFooter && typeof curPage.headerFooter === "object" && !Array.isArray(curPage.headerFooter) ? curPage.headerFooter : {}) };
+      if (hasAny) {
+        nextHf[section] = nextSection;
+        nextHf[section + "Preset"] = "custom";
+      } else {
+        delete nextHf[section];
+        delete nextHf[section + "Preset"];
+      }
+      if (Object.keys(nextHf).length > 0) nextPage.headerFooter = nextHf;
+      else delete nextPage.headerFooter;
       const step = sheetHistory?.begin?.({ parts: ["sheetLayout"] });
       layoutApi?.setPage?.(sheet, nextPage);
       if (step) sheetHistory.commit(step);
@@ -146,8 +156,13 @@
       const m = page.margins;
       const mm = (mil) => Math.round(mil * 0.0254 * 10) / 10;
       const marginText = m ? `여백 ${mm(m.top)}/${mm(m.bottom)}/${mm(m.left)}/${mm(m.right)} mm` : "여백 기본";
-      const header = page.header?.center || page.header?.left || page.header?.right || "";
-      const footer = page.footer?.center || page.footer?.left || page.footer?.right || "";
+      const hf = page.headerFooter && typeof page.headerFooter === "object" && !Array.isArray(page.headerFooter) ? page.headerFooter : {};
+      const hfSideText = (section) => {
+        const side = hf[section] && typeof hf[section] === "object" ? hf[section] : page[section];
+        return side?.center || side?.left || side?.right || "";
+      };
+      const header = hfSideText("header");
+      const footer = hfSideText("footer");
       const info = document.getElementById("sheet-page-layout-info");
       if (info) {
         const parts = [`${paper} · ${orient}`, marginText];
@@ -158,7 +173,8 @@
       for (const [id, section, slot] of PL_HF_FIELDS) {
         const input = document.getElementById(id);
         if (input && document.activeElement !== input) {
-          input.value = page[section]?.[slot] || "";
+          const side = hf[section] && typeof hf[section] === "object" ? hf[section] : page[section];
+          input.value = side?.[slot] || "";
         }
       }
     }

@@ -131,3 +131,25 @@ test("a document past the page or clone limit is refused instead of built", asyn
   assert.throws(() => build({ plan: wide }), /너무 커서/);
   assert.equal(build({ plan: null }), null, "without a layout the caller prints the flow");
 });
+
+test("a first page that hides its footer does not get the fallback - n - number, while a document with no footer keeps it", async () => {
+  const { build, h, editor } = await setup();
+  const footer = h.document.createElement("section");
+  footer.className = "eo-page-frame";
+  footer.dataset.eoHf = "footer";
+  footer.innerHTML = "<p>기본 꼬리말</p>";
+  editor.appendChild(footer);
+  editor.dataset.eoFirstPage = "true";
+  const frame = h.host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
+  frame.sync();
+  const pages = build({ frame });
+  assert.equal(pages[0].querySelector(".doc-page-hf"), null, "the cover page has no footer copy");
+  assert.equal(pages[0].querySelector(".eo-print-pageno"), null, "the hidden footer is not replaced by - 1 -");
+  assert.equal(pages[1].querySelector(".doc-page-hf").textContent, "기본 꼬리말");
+  assert.equal(pages[1].querySelector(".eo-print-pageno"), null);
+  editor.removeChild(footer);
+  delete editor.dataset.eoFirstPage;
+  frame.sync();
+  const plain = build({ frame });
+  assert.ok(plain.every((page) => page.querySelector(".eo-print-pageno")?.textContent.startsWith("- ")), "no footer keeps the default page number line");
+});

@@ -305,4 +305,81 @@ test("picture backgrounds and fills reject empty, corrupt and over-pixel inline 
   for (const data of ["", "not base64!!", b64(new Uint8Array([1, 2, 3, 4])), b64(huge)]) {
     assert.equal(parity.normalizeFillExt({ kind: "picture", mime: "image/png", data }), null, data.slice(0, 16));
   }
+  });
+
+test("the slide footer dialog edits date, number and text fields, skips title slides, clips long text and round-trips the deck fields", async () => {
+  const h = await openSlide();
+  const { document, host, userClick } = h;
+  const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const deck = host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
+  const openFooter = () => {
+    userClick(act(document, "header-footer"));
+    return document.getElementById("slide-footer-dialog");
+  };
+  let dlg = openFooter();
+  assert.equal(dlg.open, true);
+  assert.equal(document.getElementById("slide-footer-date").checked, false, "a new slide has no footer fields");
+  document.getElementById("slide-footer-date").checked = true;
+  document.getElementById("slide-footer-date-kind").value = "fixed";
+  document.getElementById("slide-footer-date-text").value = "2026-12-25";
+  document.getElementById("slide-footer-number").checked = true;
+  document.getElementById("slide-footer-text-on").checked = true;
+  document.getElementById("slide-footer-text").value = "대외비";
+  document.getElementById("btn-slide-footer-ok").click();
+  await flushAsyncTurns(4);
+  assert.deepEqual(deck[0].footer, { date: { kind: "fixed", text: "2026-12-25" }, number: true, text: "대외비" });
+  const stage = document.getElementById("slide-stage-box");
+  assert.deepEqual([...stage.querySelectorAll(".slide-footer-item")].map((el) => el.dataset.slot), ["date", "text", "number"]);
+  dlg = openFooter();
+  assert.equal(document.getElementById("slide-footer-date").checked, true, "reopening shows the saved footer");
+  assert.equal(document.getElementById("slide-footer-date-kind").value, "fixed");
+  assert.equal(document.getElementById("slide-footer-date-text").value, "2026-12-25");
+  assert.equal(document.getElementById("slide-footer-number").checked, true);
+  assert.equal(document.getElementById("slide-footer-text-on").checked, true);
+  assert.equal(document.getElementById("slide-footer-text").value, "대외비");
+  dlg.querySelector("[data-dialog-close]").click();
+  await flushAsyncTurns(2);
+
+  userClick(document.getElementById("btn-add-slide"));
+  await flushAsyncTurns(4);
+  userClick(document.querySelectorAll("#slide-thumb-list .slide-thumb")[1]);
+  await flushAsyncTurns(4);
+  dlg = openFooter();
+  assert.equal(document.getElementById("slide-footer-date").checked, false, "a new slide starts without footer fields");
+  document.getElementById("slide-footer-date").checked = true;
+  document.getElementById("slide-footer-date-kind").value = "fixed";
+  document.getElementById("slide-footer-date-text").value = "2026-12-26";
+  document.getElementById("slide-footer-number").checked = true;
+  document.getElementById("slide-footer-text-on").checked = true;
+  document.getElementById("slide-footer-text").value = "대외비";
+  document.getElementById("slide-footer-skip-title").checked = true;
+  document.getElementById("btn-slide-footer-all").click();
+  await flushAsyncTurns(4);
+  assert.equal(deck[0].layout, "titleSlide");
+  assert.equal(deck[0].footer, null, "the title slide skips the footer");
+  assert.deepEqual(deck[1].footer, { date: { kind: "fixed", text: "2026-12-26" }, number: true, text: "대외비" });
+  assert.equal(canvas.currentSlide(), deck[1]);
+
+  const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+  const wire = codec.serializeDeckPayload(deck, document, null);
+  assert.equal(wire.slides[0].footer, undefined);
+  assert.deepEqual(wire.slides[1].footer, deck[1].footer);
+  const back = codec.hydrateDecodedDeck(JSON.parse(JSON.stringify(wire)), () => ({}));
+  assert.deepEqual(back[1].footer, wire.slides[1].footer);
+
+  dlg = openFooter();
+  document.getElementById("slide-footer-date").checked = false;
+  document.getElementById("slide-footer-number").checked = false;
+  document.getElementById("slide-footer-text-on").checked = true;
+  document.getElementById("slide-footer-text").value = "가".repeat(600);
+  document.getElementById("btn-slide-footer-ok").click();
+  await flushAsyncTurns(4);
+  assert.ok(new TextEncoder().encode(deck[1].footer.text).length <= 1024, "the dialog state uses the same UTF-8 byte limit as the wire");
+  dlg = openFooter();
+  assert.equal(document.getElementById("slide-footer-date").checked, false);
+  assert.equal(document.getElementById("slide-footer-number").checked, false);
+  document.getElementById("slide-footer-text-on").checked = false;
+  document.getElementById("btn-slide-footer-ok").click();
+  await flushAsyncTurns(4);
+  assert.equal(deck[1].footer, null);
 });

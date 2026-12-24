@@ -44,7 +44,7 @@
     const {
       document, sheetDataStore, sheetRowCounts, slideDeckState, getActiveModule,
       getActiveSheetName, getActiveSlideIndex, getSheetController, getWorkspacePanels, getPdfEdit,
-      activatePane, captureWorkspaceSnapshot, restoreWorkspaceSnapshot, commitDeferredUndoSnapshot,
+      activatePane, captureWorkspaceSnapshot, restoreWorkspaceSnapshot, commitDeferredUndoSnapshot, performWorkspaceUndo,
       getHistoryMutationEpoch, beginHistoryGroup, endHistoryGroup, noteActivity,
       extractEditableDocumentText, localScrubPii, onAiEditCommitted, onAiTurnUndone,
     } = deps;
@@ -988,7 +988,13 @@
       const snap = lastUndoEntry.snapshot;
       const currentSnap = captureWorkspaceSnapshot(false);
       lastUndoEntry = null;
-      await restoreWorkspaceSnapshot(snap, undefined, { keepProtections: true, source: "undo" });
+      if (typeof performWorkspaceUndo === "function") {
+        // The accepted turn is one workspace step: step it through the history so the undo stack moves it to redo and a
+        // redo brings the same state back instead of leaving a stale step that repeats the already-restored state.
+        if (!(await performWorkspaceUndo())) return false;
+      } else {
+        await restoreWorkspaceSnapshot(snap, undefined, { keepProtections: true, source: "undo" });
+      }
       onAiTurnUndone?.({ turnId: entryTurnId, beforeSnapshot: currentSnap, afterSnapshot: snap, epochAfter: getHistoryMutationEpoch?.() });
       host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
       host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);

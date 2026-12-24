@@ -184,6 +184,30 @@ test("AI edits without server locations derive them and sheet delta human edits 
   assert.equal(rows[1].id, human.id, "append-only history keeps the overlapped human revision");
 });
 
+test("revision snapshots are weighed by their document, slide and sheet content within the byte cap", () => {
+  const text = "가".repeat(500000);
+  const big = {
+    snap: {
+      activeModule: "DOC",
+      docTabs: { DOC: { editorNodes: [{ t: "text", v: text }] } },
+      sheets: {},
+      slides: [{ title: "s", notes: text }],
+    },
+  };
+  const { store, epochBox } = createStore({ state: big, module: "DOC" });
+  for (let i = 0; i < 40; i += 1) {
+    const before = structuredClone(big.snap);
+    store.recordHumanEdit({
+      module: "DOC",
+      beforeSnapshot: before,
+      afterSnapshot: before,
+      epochAfter: (epochBox.value += 1),
+    });
+  }
+  assert.ok(store.size() < 40, "document content pushes entries past the 64 MiB cap and older ones leave");
+  assert.ok(store.size() >= 1);
+});
+
 test("UI wiring and policy record pin the changed-place list and manual-edit confirmation flow", () => {
   const html = readText(ROOT("../crates/consorsoffice-app/ui/index.html"));
   for (const id of [

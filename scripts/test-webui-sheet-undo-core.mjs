@@ -284,3 +284,23 @@ test("a whole snapshot is weighed by the entries of its sheets", () => {
   history.pushRecord({ sheets: { S: sheet } });
   assert.ok(history.sizes().bytes >= D.bytesOfEntries(1000));
 });
+
+test("a snapshot also counts the document, slide, base and board content it copies", () => {
+  const { history } = stacksOf();
+  const text = "가".repeat(200000);
+  const before = history.sizes().bytes;
+  history.pushRecord({
+    activeModule: "DOC",
+    docTabs: { DOC: { editorNodes: [{ t: "text", v: text }] } },
+    sheets: {},
+    slides: [{ title: "s", notes: text }],
+    baseState: { tables: [{ name: "t", note: text }] },
+    boardState: { nodes: [{ id: "n1", text }], connectors: [] },
+  });
+  const added = history.sizes().bytes - before;
+  assert.ok(added >= text.length * 2 * 4, "document, slide, base and board strings are weighed: " + added);
+  const longCell = "나".repeat(100000);
+  const second = history.sizes().bytes;
+  history.pushRecord({ activeModule: "SHEET", sheets: { S: { A1: { value: longCell, formula: "" } } }, slides: [] });
+  assert.ok(history.sizes().bytes - second >= longCell.length * 2, "a long sheet cell string is weighed too");
+});

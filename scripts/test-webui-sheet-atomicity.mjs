@@ -614,6 +614,27 @@ test("failed ribbon async prep (autosum, smart stats, security audit) preserves 
   assert.equal(a9.textContent, "연락처 010-****-****");
 });
 
+test("dialog-only ribbon commands open their dialog without pushing an orphan engine history step", async () => {
+  const mock = createRibbonBackendMock();
+  const { document, userClick } = await createWorkspaceHarness({
+    transformHtml: demoHtml,
+    tauriInvoke: (command, args) => mock.invoke(command, args),
+  });
+  switchModule(document, "SHEET");
+  await flushAsyncTurns(10);
+  const before = mock.executeRibbonCalls;
+  userClick(commandItem(document, "sheet-insert-table"));
+  await flushAsyncTurns(10);
+  assert.equal(mock.executeRibbonCalls, before, "sheet-insert-table waits for the dialog confirmation step");
+  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close?.());
+  switchModule(document, "SLIDE");
+  await flushAsyncTurns(10);
+  userClick(commandItem(document, "slide-mod-master"));
+  await flushAsyncTurns(10);
+  assert.equal(mock.executeRibbonCalls, before, "slide-mod-master waits for the layout confirmation step");
+  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close?.());
+});
+
 test("workspace snapshot SSOT restores doc layout styles, slide title styles, and canvas-stage view state on Undo and Redo", async () => {
   const { document, sandbox, userClick } = await createWorkspaceHarness({ transformHtml: demoHtml });
 

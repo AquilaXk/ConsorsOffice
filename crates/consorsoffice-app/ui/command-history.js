@@ -36,11 +36,20 @@
       return true;
     }
 
+    function dropRedoAt(idx) {
+      if (idx < 0 || idx >= redoStack.length) return false;
+      const [removed] = redoStack.splice(idx, 1);
+      live -= weigh(removed);
+      return true;
+    }
+
     function applyStepLimits() {
       if (typeof pruneSteps === "function") {
         pruneSteps(undoStack, dropUndoAt);
+        pruneSteps(redoStack, dropRedoAt);
       } else {
         while (undoStack.length > stepLimit) dropUndoAt(0);
+        while (redoStack.length > stepLimit) dropRedoAt(0);
       }
     }
 

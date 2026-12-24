@@ -12,6 +12,53 @@
   // What a snapshot costs besides its sheets: the documents, slides and settings it copies.
   const SNAPSHOT_BASE_BYTES = 16 * 1024;
 
+  // JSON bytes of a plain value (UTF-16 code units × 2), without allocating the serialized text. The snapshots hold plain
+  // cloned state; a reference cycle is counted once on its path so an unexpected object cannot loop forever.
+  function jsonStringBytes(text) {
+    let units = text.length + 2;
+    for (let i = 0; i < text.length; i += 1) {
+      const c = text.charCodeAt(i);
+      if (c === 34 || c === 92) units += 1;
+      else if (c < 32) units += c === 8 || c === 9 || c === 10 || c === 12 || c === 13 ? 1 : 5;
+      else if (c >= 0xd800 && c <= 0xdfff) {
+        const next = text.charCodeAt(i + 1);
+        if (c <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) i += 1;
+        else units += 5;
+      }
+    }
+    return units * 2;
+  }
+
+  function jsonValueBytes(value, seen) {
+    if (value === null || value === undefined) return 8;
+    if (typeof value === "string") return jsonStringBytes(value);
+    if (typeof value === "number") return (Number.isFinite(value) ? String(value).length : 4) * 2;
+    if (typeof value === "boolean") return value ? 8 : 10;
+    if (typeof value !== "object") return 0;
+    if (seen?.has(value)) return 0;
+    const path = seen || new WeakSet();
+    path.add(value);
+    let bytes = 2;
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i += 1) {
+        if (i > 0) bytes += 2;
+        const v = value[i];
+        bytes += v === undefined || typeof v === "function" || typeof v === "symbol" ? 8 : jsonValueBytes(v, path);
+      }
+    } else {
+      let first = true;
+      for (const key of Object.keys(value)) {
+        const v = value[key];
+        if (v === undefined || typeof v === "function" || typeof v === "symbol") continue;
+        if (!first) bytes += 2;
+        first = false;
+        bytes += jsonStringBytes(key) + 2 + jsonValueBytes(v, path);
+      }
+    }
+    path.delete(value);
+    return bytes;
+  }
+
   function createWorkspaceHistory(deps) {
     const {
       document,
@@ -48,11 +95,11 @@
         for (const e of snap.edits || []) {
           bytes += 64 + (typeof e?.value === "string" ? e.value.length * 2 : Array.isArray(e?.value) ? e.value.length * 16 : 0);
         }
-        return bytes;
+        return Math.max(bytes, jsonValueBytes(snap));
       }
       let entries = 0;
       for (const map of Object.values(snap.sheets || {})) entries += Object.keys(map || {}).length;
-      return SNAPSHOT_BASE_BYTES + D.bytesOfEntries(entries);
+      return Math.max(SNAPSHOT_BASE_BYTES + D.bytesOfEntries(entries), jsonValueBytes(snap));
     }
 
     const slideCap = () => host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideMaxUndoSteps?.() ?? MAX_HISTORY_STEPS;
@@ -199,12 +246,13 @@
         await getSheetController().drainInFlightSheetWork();
         if (!(isUndo ? stacks.canUndo() : stacks.canRedo())) {
           say(isUndo ? "실행 취소할 작업이 없습니다" : "다시 실행할 작업이 없습니다");
-          return;
+          return false;
         }
         sheetDataStore[getActiveSheetName()] = getSheetController().snapshotDomSheetCells();
         const apply = (target, commit) => (target.kind === "delta" ? stepSheetRecord(target, isUndo, commit) : target.kind === "base-cells" ? stepBaseCells(target, commit) : stepSnapshot(target, isUndo, commit));
         const done = await (isUndo ? stacks.undo(apply) : stacks.redo(apply));
         if (done) say(isUndo ? "실행 취소" : "다시 실행");
+        return Boolean(done);
       });
     }
 
@@ -229,5 +277,5 @@
   }
 
   host.__CONSORSOFFICE_CREATE_WORKSPACE_HISTORY__ = createWorkspaceHistory;
-  host.__CONSORSOFFICE_HISTORY_LIMITS__ = { MAX_HISTORY_STEPS, MAX_HISTORY_BYTES };
+  host.__CONSORSOFFICE_HISTORY_LIMITS__ = { MAX_HISTORY_STEPS, MAX_HISTORY_BYTES, estimateSnapshotBytes: jsonValueBytes };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

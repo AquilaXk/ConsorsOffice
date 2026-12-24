@@ -640,6 +640,9 @@
     // 대화상자를 여는 명령은 상태 줄을 바꾸지 않는다.
     const SHEET_PAGE_COMMANDS = new Set(["sheet-layout-paper", "sheet-layout-orientation", "sheet-layout-margins"]);
     const DIALOG_COMMANDS = new Set(["sheet-insert-table", "sheet-mod-pivot", "sheet-mod-condfmt", "sheet-insert-link", "sheet-mod-freeze", "sheet-review-comment", "sheet-data-fn-browser", "pdf-mod-highlight", "doc-mod-toc", "document-review-comment", "slide-mod-master"]);
+    // These commands only open a dialog; the dialog's confirmation records its own step. Asking the engine for the
+    // command here would push a backend step with no matching workspace step and shift the engine stack out of sync.
+    const DIALOG_ONLY_COMMANDS = new Set(["sheet-insert-table", "sheet-review-comment", "slide-mod-master"]);
 
     function isDocRestrictedRibbonBlocked(cmdId, mod) {
       if (mod !== "DOC") return false;
@@ -721,10 +724,9 @@
         if (isHwpEmbedCommandBlocked(cmdId, effectiveModule)) return null;
         const preparedEffect = await prepareRibbonAsyncEffect(cmdId, effectiveModule);
         const currentStyle = normalizeRibbonStyleKey(localRibbonState.ribbonStyle);
-        const execRes = await invokeIpc(
-          "execute_ribbon_command",
-          ribbonIpcPayload({ commandId: cmdId })
-        );
+        const execRes = DIALOG_ONLY_COMMANDS.has(cmdId)
+          ? null
+          : await invokeIpc("execute_ribbon_command", ribbonIpcPayload({ commandId: cmdId }));
         const ribbonModule = execRes?.activeModule || effectiveModule;
         if (!sheetStep) preSnapshot.ribbonModule = ribbonModule;
         syncLocalRibbonStateFromBackend(localRibbonState, execRes);

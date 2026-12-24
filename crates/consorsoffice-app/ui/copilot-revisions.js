@@ -31,6 +31,17 @@
     return JSON.parse(JSON.stringify(snap));
   }
 
+  const snapshotBytesOf =
+    host.__CONSORSOFFICE_HISTORY_LIMITS__?.estimateSnapshotBytes ||
+    ((value) => {
+      try {
+        const text = JSON.stringify(value);
+        return typeof text === "string" ? text.length * 2 : 0;
+      } catch {
+        return 0;
+      }
+    });
+
   function estimateSnapshotBytes(snap) {
     if (!snap || typeof snap !== "object") return 0;
     let bytes = BASE_SNAPSHOT_BYTES;
@@ -40,7 +51,7 @@
       }
     }
     if (Array.isArray(snap.slides)) bytes += snap.slides.length * 1024;
-    return bytes;
+    return Math.max(bytes, snapshotBytesOf(snap));
   }
 
   function snapshotKey(value) {
@@ -199,6 +210,7 @@
   function createRevisionStore(deps = {}) {
     const {
       document: hostDoc,
+      docTabStore,
       sheetDataStore,
       captureSnapshot,
       restoreSnapshot,
@@ -260,6 +272,7 @@
           tail.changeCount = Math.max(1, diff.total);
         }
       }
+      enforceCaps();
     }
 
     function finalizeTailSnapshot() {
@@ -447,7 +460,7 @@
         host.__CONSORSOFFICE_SHEET_PROTECT__.alertBlocked?.();
         return { ok: false, reason: "보호된 시트는 복원할 수 없습니다." };
       }
-      if (hostDoc && host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isUndoBlocked?.(hostDoc, clonedTarget)) {
+      if (hostDoc && host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isUndoBlocked?.(hostDoc, clonedTarget, docTabStore)) {
         return { ok: false, reason: "편집 제한이 적용된 문서입니다" };
       }
       await restoreSnapshot(clonedTarget, undefined, { keepProtections: true, source: "undo" });

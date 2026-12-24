@@ -483,6 +483,35 @@ test("retracted sheet delta edits, consecutive sheet deltas, older AI revert, ex
   assert.equal(store.latestRevertibleAiRevision(), null);
 });
 
+test("restoring a protected document from another module passes the document tab store to the undo guard", async () => {
+  const env = {};
+  loadUiModule(REV_FILE, env);
+  let epoch = 1;
+  const docTabStore = { DOC: { layoutStyle: { eoWordMeta: "protected-meta" } }, HWP: null };
+  const seen = [];
+  env.__CONSORSOFFICE_DOC_REVIEW_PANE__ = {
+    isUndoBlocked(document, target, passedStore) {
+      seen.push(passedStore);
+      return passedStore === docTabStore && Boolean(document) && target?.activeModule === "SLIDE";
+    },
+  };
+  const snap = { activeModule: "SLIDE", docTabs: { DOC: { text: "보호 문서" }, HWP: null }, sheets: {}, slides: [] };
+  const store = env.__CONSORSOFFICE_COPILOT_REVISIONS__.createRevisionStore({
+    document: { getElementById: () => null },
+    docTabStore,
+    captureSnapshot: () => structuredClone(snap),
+    restoreSnapshot: async () => {},
+    commitDeferredUndoSnapshot: () => { epoch += 1; },
+    getHistoryMutationEpoch: () => epoch,
+    getActiveModule: () => "SLIDE",
+  });
+  const rev = store.recordHumanEdit({ module: "DOC", beforeSnapshot: snap, afterSnapshot: snap, epochAfter: (epoch += 1) });
+  const res = await store.restoreRevision(rev.id);
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, "편집 제한이 적용된 문서입니다");
+  assert.equal(seen.at(-1), docTabStore, "the active document tab's protection is read with the tab store");
+});
+
 test("reverting an AI edit via revision bar invalidates Pages loss cache and refreshes #copilot-pages-row", async () => {
   const harness = await createWorkspaceHarness({
     search: "?module=DOC&win=w-rev-pages-loss",

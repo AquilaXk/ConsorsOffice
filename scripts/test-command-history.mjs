@@ -85,6 +85,17 @@ test("an undo that makes the stacks heavier takes the furthest redo step first, 
   assert.equal(h.sizes().bytes, 90, "the furthest redo step (r3) left");
 });
 
+test("a lowered step limit trims both the undo and the redo stack", async () => {
+  const h = makeHistory();
+  for (let id = 1; id <= MAX_STEPS; id += 1) h.record(step(id));
+  for (let i = 0; i < MAX_STEPS; i += 1) await h.undo(moveAs(step("r" + i)));
+  assert.deepEqual([h.sizes().undo, h.sizes().redo], [0, MAX_STEPS]);
+  h.setMaxSteps(2);
+  assert.deepEqual([h.sizes().undo, h.sizes().redo], [0, 2], "both stacks obey the new limit");
+  assert.equal(h.sizes().bytes, 2);
+  assert.equal(h.peekRedoTop().id, "r" + (MAX_STEPS - 1), "the newest redo step stays");
+});
+
 test("a redo stays within the bound by dropping the oldest step", async () => {
   const h = makeHistory();
   h.record(step("u1", 50));

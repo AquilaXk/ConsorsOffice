@@ -23,7 +23,7 @@
     const revisionsApi = host.__CONSORSOFFICE_COPILOT_REVISIONS__;
     let revisionsPanel = null;
     const revisionStore = revisionsApi?.createRevisionStore?.({
-      document, sheetDataStore: deps.sheetDataStore, captureSnapshot: deps.captureWorkspaceSnapshot,
+      document, docTabStore: deps.docTabStore, sheetDataStore: deps.sheetDataStore, captureSnapshot: deps.captureWorkspaceSnapshot,
       restoreSnapshot: deps.restoreWorkspaceSnapshot, commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
       getHistoryMutationEpoch: deps.getHistoryMutationEpoch, getActiveModule,
       syncAfterRestore: (mod) => { host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.(); host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document); if (mod === "SHEET" || getActiveModule() === "SHEET") void deps.getSheetController?.()?.recalculateActiveSheetFormulas?.({ updateFocusedDisplay: true }); deps.noteActivity?.(); syncSelectionBadge({ forcePages: true }); },

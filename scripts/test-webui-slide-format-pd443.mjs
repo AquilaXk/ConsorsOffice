@@ -197,6 +197,30 @@ test("strike and spacing travel in the save payload, and hostile values are drop
   assert.deepEqual(runs, [{ text: "a", strike: false, spc: 0 }, { text: "b" }]);
 });
 
+test("slide run and master font sizes keep their numeric bounds and reject coerced values", async () => {
+  const h = await openSlide();
+  const parity = h.host.__CONSORSOFFICE_SLIDE_PARITY__;
+  const runs = parity.normalizeParagraphs([{ runs: [
+    { text: "a", fontSizePt: null }, { text: "b", fontSizePt: "" }, { text: "c", fontSizePt: true },
+    { text: "d", fontSizePt: [18] }, { text: "e", fontSizePt: "20" },
+    { text: "f", fontSizePt: 2 }, { text: "g", fontSizePt: 200 }, { text: "h", fontSizePt: 24.126 },
+  ] }])[0].runs;
+  assert.deepEqual(runs.map((r) => [r.text, r.fontSizePt]), [
+    ["a", undefined], ["b", undefined], ["c", undefined], ["d", undefined], ["e", undefined],
+    ["f", 6], ["g", 144], ["h", 24.13],
+  ]);
+  assert.equal(parity.normalizeMasterDefaults({ titleSizePt: null, bodySizePt: "" }), null, "wrong types leave the master defaults alone");
+  assert.deepEqual(parity.normalizeMasterDefaults({ titleSizePt: 200, bodySizePt: 2 }), { titleSizePt: 144, bodySizePt: 6 });
+  assert.deepEqual(
+    parity.applyRunPatchToElement({ text: "가나다", fontSizePt: 18 }, { fontSizePt: 500 }, 0, 1).paragraphs[0].runs,
+    [{ text: "가", fontSizePt: 144 }, { text: "나다" }],
+  );
+  assert.deepEqual(
+    parity.applyRunPatchToElement({ text: "가나다", fontSizePt: 18 }, { fontSizePt: 2 }, 0, 1).paragraphs[0].runs,
+    [{ text: "가", fontSizePt: 6 }, { text: "나다" }],
+  );
+});
+
 test("화면 전환 takes 기간 in seconds (blank is the show's own) and refuses one past 60 seconds", async () => {
   const h = await openSlide();
   const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;

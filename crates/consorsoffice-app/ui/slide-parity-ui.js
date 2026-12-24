@@ -60,8 +60,9 @@
 
   function normalizeMasterDefaults(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const ts = Number.isFinite(Number(raw.titleSizePt)) ? clamp(Number(raw.titleSizePt), 6, 144) : 44;
-    const bs = Number.isFinite(Number(raw.bodySizePt)) ? clamp(Number(raw.bodySizePt), 6, 144) : 28;
+    const sizeOr = (value, fallback) => (typeof value === "number" && Number.isFinite(value) ? clamp(value, 6, 144) : fallback);
+    const ts = sizeOr(raw.titleSizePt, 44);
+    const bs = sizeOr(raw.bodySizePt, 28);
     const tc = raw.titleColor ? hex6(raw.titleColor, "") : "";
     const bc = raw.bodyColor ? hex6(raw.bodyColor, "") : "";
     if (Math.abs(ts - 44) < 0.01 && Math.abs(bs - 28) < 0.01 && !tc && !bc) return null;
@@ -143,7 +144,7 @@
         if (typeof r.italic === "boolean") run.italic = r.italic;
         if (typeof r.underline === "boolean") run.underline = r.underline;
         if (r.color) { const c = hex6(r.color, ""); if (c) run.color = c; }
-        if (Number.isFinite(Number(r.fontSizePt))) run.fontSizePt = round2(clamp(Number(r.fontSizePt), 6, 144));
+        if (typeof r.fontSizePt === "number" && Number.isFinite(r.fontSizePt)) run.fontSizePt = round2(clamp(r.fontSizePt, 6, 144));
         if (r.font) { const f = cleanFace(r.font); if (f) run.font = f; }
         if (r.eastFont) { const f = cleanFace(r.eastFont); if (f) run.eastFont = f; }
         // Strikethrough and spacing (hundredths of a point) of a run, kept even when off or zero: they say the run has none
@@ -232,7 +233,7 @@
         if ("color" in patch && patch.color) mid.color = hex6(patch.color, "1F2937");
         // A size patch is a number, or a function of the size the run has now (the box's size when it has none): 글꼴 크기 크게.
         const size = typeof patch.fontSizePt === "function" ? patch.fontSizePt(mid.fontSizePt ?? el.fontSizePt ?? 18) : patch.fontSizePt;
-        if ("fontSizePt" in patch && Number.isFinite(size)) mid.fontSizePt = size;
+        if ("fontSizePt" in patch && typeof size === "number" && Number.isFinite(size)) mid.fontSizePt = round2(clamp(size, 6, 144));
         if ("strike" in patch) mid.strike = patch.strike === true;
         if ("spc" in patch && Number.isInteger(patch.spc) && Math.abs(patch.spc) <= MAX_SPACING_CPT) mid.spc = patch.spc;
         if ("font" in patch) mid.font = patch.font || undefined;

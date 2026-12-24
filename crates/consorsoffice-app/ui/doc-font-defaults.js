@@ -32,9 +32,11 @@
     if (Number.isInteger(sizeHalfPt)) next.sizeHalfPoints = sizeHalfPt;
     const packed = pack?.packDocDefaults?.(next);
     if (!packed) return false;
+    const stored = JSON.parse(packed);
+    if (font && (!stored.font || !stored.eastAsianFont)) return false;
     root.dataset.eoDefaults = packed;
-    root.style.fontFamily = [next.font, next.eastAsianFont].filter((f, i, all) => f && all.indexOf(f) === i).map((f) => `"${f}"`).join(", ");
-    root.style.fontSize = `${next.sizeHalfPoints / 2}pt`;
+    root.style.fontFamily = [stored.font, stored.eastAsianFont].filter((f, i, all) => f && all.indexOf(f) === i).map((f) => `"${f}"`).join(", ");
+    root.style.fontSize = `${stored.sizeHalfPoints / 2}pt`;
     host.__CONSORSOFFICE_DOC_LINE_SPACING__?.syncMetricVar?.(root);
     const EventCtor = host.Event;
     if (typeof EventCtor === "function") root.dispatchEvent(new EventCtor("eo-doc-mutated", { bubbles: true }));

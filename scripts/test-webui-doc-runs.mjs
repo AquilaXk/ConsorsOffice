@@ -180,6 +180,46 @@ test("each formatting action is one undo step and redo restores the runs", async
   assert.equal(run.style.fontSize, "14pt", "run style is restored from the snapshot");
 });
 
+test("run formats reject coerced values and conflicting script flags", async () => {
+  const h = await createRunHarness([p("가나다")]);
+  const R = h.runs;
+  for (const bad of [
+    { sizeHalfPt: [28] }, { sizeHalfPt: " " }, { sizeHalfPt: true }, { sizeHalfPt: 1.5 },
+    { letterSpacingTwips: [60] }, { letterSpacingTwips: true }, { letterSpacingTwips: 31681 },
+    { color: ["FF0000"] }, { font: ["Arial"] }, { fontFace: ["Arial"] },
+  ]) {
+    assert.deepEqual(R.fromModelRun(bad), {}, JSON.stringify(bad));
+  }
+  assert.deepEqual(
+    R.fromModelRun({ sizeHalfPt: 1638, letterSpacingTwips: 31680, color: "#ff0000", font: "Arial", fontFace: "Arial" }),
+    { size: 1638, font: "Arial", face: "Arial", color: "FF0000", spacing: 31680 },
+    "the largest values pass",
+  );
+  assert.deepEqual(R.fromModelRun({ superscript: true, subscript: true }), {}, "both scripts are not one format");
+  assert.deepEqual(R.fromModelRun({ superscript: true, script: "subscript" }), {});
+
+  const [para] = h.blocks;
+  const range = rangeOf(textNodeOf(para), 0, textNodeOf(para), 3);
+  for (const bad of [{ size: [28] }, { spacing: [60] }, { color: ["#ff0000"] }, { font: ["Arial"] }, { superscript: true, subscript: true }]) {
+    assert.equal(R.applyFormat(h.editor, range, bad).changed, false, JSON.stringify(bad));
+  }
+  assert.equal(para.querySelectorAll(".eo-run").length, 0);
+
+  const tampered = R.createRun(h.document, { bold: true, superscript: true, subscript: true });
+  assert.deepEqual(R.readRunFormat(tampered), { bold: true }, "a run that claims both scripts keeps neither");
+});
+
+test("the document size box clamps a typed size to the run schema's 819 pt ceiling", async () => {
+  const h = await createRunHarness([p("큰 글자")]);
+  const [para] = h.blocks;
+  h.selection.addRange(rangeOf(textNodeOf(para), 0, textNodeOf(para), 2));
+  fireChange(h.document, "doc-font-size-input", "2000");
+  await flushAsyncTurns(10);
+  const saved = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).flatMap((b) => b.runs || []);
+  assert.equal(saved[0].sizeHalfPt, 1638, "819 pt is 1638 half-points");
+  assert.equal(h.document.getElementById("doc-font-size-input").value, "819.0");
+});
+
 test("the size box shows a blank mixed state across several sizes and the value otherwise", async () => {
   const h = await createRunHarness([p("가나다라마바")]);
   const [para] = h.blocks;

@@ -69,6 +69,28 @@ test("취소선 and 이중 취소선, 작은 대문자 and 모두 대문자 excl
   assert.equal(run.strike, undefined);
 });
 
+test("위 첨자 and 아래 첨자 exclude each other in the dialog and the engine", async () => {
+  const h = await createRunHarness([p("가나다")]);
+  await openDialog(h);
+  check(h, "doc-font-sup");
+  assert.equal(byId(h, "btn-doc-font-sup-toggle").getAttribute("aria-pressed"), "true");
+  check(h, "doc-font-sub");
+  assert.equal(byId(h, "doc-font-sup").checked, false, "checking 아래 첨자 unchecks 위 첨자");
+  assert.equal(byId(h, "btn-doc-font-sup-toggle").getAttribute("aria-pressed"), "false");
+  assert.equal(byId(h, "btn-doc-font-sub-toggle").getAttribute("aria-pressed"), "true");
+  apply(h);
+  assert.equal(savedRuns(h)[0].script, "subscript");
+  assert.equal(savedRuns(h)[0].superscript, undefined);
+
+  await openDialog(h, { whole: true });
+  check(h, "doc-font-sup");
+  assert.equal(byId(h, "doc-font-sub").checked, false, "checking 위 첨자 unchecks 아래 첨자");
+  apply(h);
+  assert.equal(savedRuns(h)[0].script, "superscript");
+
+  assert.deepEqual(h.runs.fromModelRun({ superscript: true, subscript: true }), {}, "a decoded run with both scripts keeps neither");
+});
+
 test("the underline style and color are the run's and the editor draws them", async () => {
   const h = await createRunHarness([p("가나다")]);
   await openDialog(h);

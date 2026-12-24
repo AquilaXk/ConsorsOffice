@@ -15,7 +15,7 @@
     subscript: "btn-stylebar-sub",
   };
   const MIN_PT = 1;
-  const MAX_PT = 4096;
+  const MAX_PT = 819; // the run schema keeps 2..1638 half-points (PD-077)
   const DEFAULT_COLORS = { color: "FF0000", highlight: "FFFF00" };
   const DOC_DEFAULT_FONT = "맑은 고딕";
   const HWP_DEFAULT_FONT = "함초롬바탕";

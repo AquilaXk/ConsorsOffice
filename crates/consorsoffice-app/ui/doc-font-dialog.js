@@ -8,8 +8,10 @@
 
   const TWIPS_PER_PT = 20;
   const HALF_PT_PER_PT = 2;
-  const MIN_SPACING_PT = 0.1;
+  // A run spacing is kept in twips, so 0.05 pt (one twip) is the smallest value an opened file can hold; the box step stays 0.1 pt.
+  const MIN_SPACING_PT = 0.05;
   const MAX_SPACING_PT = 1584;
+  const MAX_RUN_SIZE_PT = 819; // the run schema keeps 2..1638 half-points (PD-077)
   const DEFAULT_SPACING_PT = 1;
   const MIN_SCALE = 1;
   const MAX_SCALE = 600;
@@ -481,9 +483,9 @@
         host.__CONSORSOFFICE_COLOR_PICKER__?.setupColorPicker(els.dialog.querySelector(COLOR_HOST[key]), (picked) => current.setColor(key, picked), { clear: true, clearLabel: "자동" });
       }
       // The text effects: a check box, the underline style or the emphasis mark marks its part as the user's. A line through
-      // the text is single or double, and the capitals are small or all, never both.
-      const EXCLUSIVE = { strike: "dstrike", dstrike: "strike", smallcaps: "allcaps", allcaps: "smallcaps" };
-      for (const [key, el] of [["ulstyle", els.ulStyle], ["emphasis", els.emphasis], ["dstrike", els.dstrike], ["smallcaps", els.smallcaps], ["allcaps", els.allcaps], ["hidden", els.hidden], ["strike", els.strike]]) {
+      // the text is single or double, the capitals are small or all, and the script is raised or lowered, never both.
+      const EXCLUSIVE = { strike: "dstrike", dstrike: "strike", smallcaps: "allcaps", allcaps: "smallcaps", sup: "sub", sub: "sup" };
+      for (const [key, el] of [["ulstyle", els.ulStyle], ["emphasis", els.emphasis], ["dstrike", els.dstrike], ["smallcaps", els.smallcaps], ["allcaps", els.allcaps], ["hidden", els.hidden], ["strike", els.strike], ["sup", els.sup], ["sub", els.sub]]) {
         el.addEventListener("change", () => {
           if (key !== "strike") current.touched.add(key);
           const other = EXCLUSIVE[key] && current.els[EXCLUSIVE[key]];
@@ -592,8 +594,8 @@
       patch.bold = style.bold ? true : null;
       patch.italic = style.italic ? true : null;
     }
-    const pt = Number.parseFloat(els.size.value);
-    if (Number.isFinite(pt) && String(pt) !== initial.size) patch.size = current.R.ptToHalfPt(Math.max(1, Math.min(1638, pt)));
+    const pt = numberOf(els.size.value);
+    if (Number.isFinite(pt) && String(pt) !== initial.size) patch.size = current.R.ptToHalfPt(Math.max(1, Math.min(MAX_RUN_SIZE_PT, pt)));
     if (els.strike.checked !== initial.strike) patch.strike = els.strike.checked ? true : null;
     if (els.sup.checked !== initial.sup) patch.superscript = els.sup.checked ? true : null;
     if (els.sub.checked !== initial.sub) patch.subscript = els.sub.checked ? true : null;

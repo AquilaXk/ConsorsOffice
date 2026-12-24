@@ -56,7 +56,8 @@
   // ---------------------------------------------------------------- value validation
 
   function normalizeColor(value) {
-    const raw = String(value ?? "").trim();
+    if (typeof value !== "string") return null;
+    const raw = value.trim();
     const full = HEX_RE.exec(raw);
     if (full) return full[1].toUpperCase();
     const short = SHORT_HEX_RE.exec(raw);
@@ -69,7 +70,8 @@
   }
 
   function normalizeFont(value) {
-    const first = String(value ?? "").split(",")[0].trim().replace(/^["']|["']$/g, "").trim();
+    if (typeof value !== "string") return null;
+    const first = value.split(",")[0].trim().replace(/^["']|["']$/g, "").trim();
     return FONT_RE.test(first) ? first : null;
   }
 
@@ -111,10 +113,12 @@
     if (value === null || value === false || value === "") return null;
     if (BOOL_PROP_SET.has(prop)) return value === true ? true : undefined;
     if (prop === "size") {
+      if (typeof value !== "number" && (typeof value !== "string" || value.trim() === "")) return undefined;
       const n = Number(value);
       return Number.isInteger(n) && n >= MIN_HALF_PT && n <= MAX_HALF_PT ? n : undefined;
     }
     if (prop === "spacing") {
+      if (typeof value !== "number" && (typeof value !== "string" || value.trim() === "")) return undefined;
       const n = Number(value);
       if (n === 0) return null;
       return Number.isInteger(n) && Math.abs(n) <= MAX_SPACING_TWIPS ? n : undefined;
@@ -122,7 +126,7 @@
     if (BIT_PROPS.has(prop) && value && typeof value === "object") return bitsValue(prop, value);
     if (ADVANCED_RANGE[prop]) return advancedValue(prop, value);
     if (prop === "font" || prop === "eastfont") return normalizeFont(value) ?? undefined;
-    if (prop === "face") return FACE_RE.test(String(value)) ? String(value) : undefined;
+    if (prop === "face") return typeof value === "string" && FACE_RE.test(value) ? value : undefined;
     if (prop === "color" || prop === "highlight" || prop === "ucolor" || prop === "tfill" || prop === "toutline" || prop === "tglow") return normalizeColor(value) ?? undefined;
     return undefined;
   }
@@ -141,8 +145,15 @@
     // `keepEast`: only the Latin font changes, so each run keeps the East Asian face it has (see `mergePatch`).
     if (patch?.keepEast === true && Object.hasOwn(out, "font") && !Object.hasOwn(out, "eastfont")) out.keepEast = true;
     else if (Object.hasOwn(out, "font") && !Object.hasOwn(out, "eastfont")) out.eastfont = null;
-    if (out.superscript === true && !Object.hasOwn(out, "subscript")) out.subscript = null;
-    if (out.subscript === true && !Object.hasOwn(out, "superscript")) out.superscript = null;
+    // Superscript and subscript are one script position: setting one clears the other, and a patch that asks for both is not
+    // a format the engine keeps, so both are dropped.
+    if (out.superscript === true && out.subscript === true) {
+      delete out.superscript;
+      delete out.subscript;
+    } else {
+      if (out.superscript === true && !Object.hasOwn(out, "subscript")) out.subscript = null;
+      if (out.subscript === true && !Object.hasOwn(out, "superscript")) out.superscript = null;
+    }
     return any ? out : null;
   }
 
@@ -157,6 +168,10 @@
     BOOL_PROPS.forEach((p) => {
       if (el.dataset[DATA_KEY[p]] === "true") fmt[p] = true;
     });
+    if (fmt.superscript && fmt.subscript) {
+      delete fmt.superscript;
+      delete fmt.subscript;
+    }
     const size = Number(el.dataset[DATA_KEY.size]);
     if (Number.isInteger(size) && size >= MIN_HALF_PT && size <= MAX_HALF_PT) fmt.size = size;
     const spacing = Number(el.dataset[DATA_KEY.spacing]);

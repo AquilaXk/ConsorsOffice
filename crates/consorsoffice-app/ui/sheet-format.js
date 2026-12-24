@@ -143,7 +143,7 @@
     FLAG_KINDS.forEach((kind) => {
       if (payload[kind] === true) writeFlag(style, kind, true);
     });
-    if (Number.isFinite(payload.sizePt) && payload.sizePt > 0) {
+    if (Number.isFinite(payload.sizePt) && payload.sizePt >= MIN_SIZE_PT && payload.sizePt <= MAX_SIZE_PT) {
       style.fontSize = Math.round((payload.sizePt / PT_PER_PX) * 100) / 100 + "px";
     }
     if (look.H_ALIGNS.includes(payload.ha)) style.textAlign = payload.ha;

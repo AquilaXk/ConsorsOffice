@@ -75,6 +75,35 @@ test("a defaults object of the wrong shape is dropped on the way in, unknown key
   assert.equal(sent.sizeHalfPoints, 22);
 });
 
+test("defaults outside the engine bounds or with control characters are refused per key", async () => {
+  const t = await open("plain.docx", {});
+  const meta = t.host.__CONSORSOFFICE_SAVE_DOC_META__;
+  const full = { ...DEFAULTS };
+  assert.deepEqual(JSON.parse(meta.packDocDefaults(full)), full);
+  const max = { ...full, sizeHalfPoints: 3276, spaceBeforeTwips: 8000, spaceAfterTwips: 8000, line240ths: 2400, tabStopTwips: 31680 };
+  assert.deepEqual(JSON.parse(meta.packDocDefaults(max)), max, "the largest values pass");
+  const min = { ...full, sizeHalfPoints: 1, spaceBeforeTwips: 0, spaceAfterTwips: 0, line240ths: 1, tabStopTwips: 1 };
+  assert.deepEqual(JSON.parse(meta.packDocDefaults(min)), min, "the smallest values pass");
+  for (const [key, value] of [
+    ["sizeHalfPoints", 0], ["sizeHalfPoints", 3277],
+    ["spaceBeforeTwips", -1], ["spaceAfterTwips", 8001],
+    ["line240ths", 0], ["line240ths", 2401],
+    ["tabStopTwips", 0], ["tabStopTwips", 31681],
+  ]) {
+    assert.equal(meta.packDocDefaults({ ...full, [key]: value }), "", `${key}=${value}`);
+  }
+  const badAlign = JSON.parse(meta.packDocDefaults({ ...full, alignment: "wavy" }));
+  assert.equal(Object.hasOwn(badAlign, "alignment"), false, "an alignment the engine cannot parse is left out");
+  assert.equal(badAlign.sizeHalfPoints, 22);
+  const badFonts = JSON.parse(meta.packDocDefaults({ ...full, font: "Arial\u0007", eastAsianFont: "   " }));
+  assert.equal(Object.hasOwn(badFonts, "font"), false, "a control character is refused");
+  assert.equal(Object.hasOwn(badFonts, "eastAsianFont"), false, "a blank name is refused");
+  assert.equal(badFonts.sizeHalfPoints, 22);
+
+  const hostile = await open("range.docx", { docDefaults: { ...DEFAULTS, sizeHalfPoints: 99999 } });
+  assert.equal(Object.hasOwn(await hostile.save(), "docDefaults"), false, "an out-of-range size is not sent back");
+});
+
 test("the defaults stay with the document when the tab is saved and restored", async () => {
   const t = await open("keep.docx", { docDefaults: DEFAULTS });
   const editor = t.document.getElementById("doc-editor");

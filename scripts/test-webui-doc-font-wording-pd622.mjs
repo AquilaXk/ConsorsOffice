@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { flushAsyncTurns } from "./webui-dom-harness.mjs";
@@ -71,6 +72,36 @@ test("documented access keys match the official Korean screen reader help, and A
   assert.equal(byId(h, "doc-font-pane-font").hidden, false, "Alt+N opens the 글꼴 tab");
   assert.equal(byId(h, "doc-font-pane-advanced").hidden, true);
   assert.equal(h.document.activeElement, byId(h, "doc-font-tab-font"));
+});
+
+test("font rows cite existing evidence files and policy decisions, and default font size bounds agree", () => {
+  const policy = readText(path.join(REPO, "docs/policy-decisions.md"));
+  const pds = new Set([...policy.matchAll(/^## PD-(\d+)\b/gm)].map((match) => match[1]));
+  for (const app of ["doc", "sheet", "slide", "hwp", "pages"]) {
+    const lines = readText(path.join(REPO, `docs/parity/${app}.md`)).split(/\r?\n/);
+    for (const line of lines) {
+      if (!line.startsWith("|") || !/(글꼴|서체|문자 간격|취소선|밑줄|첨자)/.test(line)) continue;
+      const cells = line.split("|").map((cell) => cell.trim());
+      if (cells.length < 7) continue;
+      const evidence = cells[5];
+      for (const [, pd] of evidence.matchAll(/PD-(\d+)/g)) assert.ok(pds.has(pd), `${app}: PD-${pd} is missing`);
+      for (const [, ref] of evidence.matchAll(/(?:^|[\s,`])((?:ui|scripts|crates|native_menu)\/[A-Za-z0-9_./-]+\.(?:js|mjs|rs|css|html))/g)) {
+        const candidates = [ref, path.join("crates/consorsoffice-app", ref), path.join("crates/consorsoffice-desktop/src", ref)];
+        assert.ok(candidates.some((candidate) => fs.existsSync(path.join(REPO, candidate))), `${app}: ${ref} is missing`);
+      }
+    }
+  }
+  const html = readText(path.join(REPO, "crates/consorsoffice-app/ui/index.html"));
+  const optionLine = html.split(/\r?\n/).find((line) => line.includes('id="sheet-opt-font-size"'));
+  assert.match(optionLine, /min="1" max="409"/s);
+  assert.match(readText(path.join(REPO, "crates/consorsoffice-app/ui/office-options.js")), /inRangeInt\(src\.defaultFontSizePt,\s*1,\s*409/);
+  assert.match(readText(path.join(REPO, "crates/consorsoffice-app/ui/sheet-default-font.js")), /MIN_SIZE_PT = 1,\s*MAX_SIZE_PT = 409/);
+  assert.match(readText(path.join(REPO, "crates/consorsoffice-formats/src/sheet_default_font.rs")), /MAX_FONT_SIZE_PT: f64 = 409\.0/);
+  assert.match(readText(path.join(REPO, "docs/parity/sheet.md")), /\| 파일 \| 옵션 \| 옵션… \|[^\n]*기본 글꼴 크기/);
+  const weights = JSON.parse(readText(path.join(REPO, "scripts/node-test-weights.json")));
+  for (const name of Object.keys(weights)) {
+    assert.ok(fs.existsSync(path.join(REPO, "scripts", name)), `orphan test weight for missing file ${name}`);
+  }
 });
 
 test("the parity row records the wording verdict and the summary still adds up", () => {

@@ -10,12 +10,28 @@
   const TWIPS_PER_MM = 1440 / 25.4;
 
   // The document defaults of an opened DOCX, ODT or RTF (PD-363) ride on the editor root as one JSON string (`eoDefaults`)
-  // from open to save. Both ends keep only the known keys: integers, and names of at most 256 characters.
-  const DEFAULT_INTEGERS = ["sizeHalfPoints", "spaceBeforeTwips", "spaceAfterTwips", "line240ths", "tabStopTwips"];
+  // from open to save. Both ends keep only the known keys inside the engine's bounds: integers, and names of at most 256
+  // characters without control characters. A value out of bounds is not a default the engine accepts.
+  const DEFAULT_INTEGER_RANGES = {
+    sizeHalfPoints: [1, 3276], spaceBeforeTwips: [0, 8000], spaceAfterTwips: [0, 8000], line240ths: [1, 2400], tabStopTwips: [1, 31680],
+  };
+  const DEFAULT_INTEGERS = Object.keys(DEFAULT_INTEGER_RANGES);
+  const DEFAULT_ALIGNMENTS = new Set(["left", "start", "center", "centre", "right", "end", "justify", "both", "distribute"]);
+  const cleanDefaultName = (value) => {
+    if (typeof value !== "string") return null;
+    const name = value.trim();
+    return [...name].length > 0 && [...name].length <= 256 && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name : null;
+  };
   function packDocDefaults(raw) {
-    if (!raw || typeof raw !== "object" || !DEFAULT_INTEGERS.every((k) => Number.isSafeInteger(raw[k]))) return "";
+    if (!raw || typeof raw !== "object") return "";
+    if (!DEFAULT_INTEGERS.every((k) => Number.isSafeInteger(raw[k]) && raw[k] >= DEFAULT_INTEGER_RANGES[k][0] && raw[k] <= DEFAULT_INTEGER_RANGES[k][1])) return "";
     const out = Object.fromEntries(DEFAULT_INTEGERS.map((k) => [k, raw[k]]));
-    for (const k of ["font", "eastAsianFont", "alignment"]) if (typeof raw[k] === "string" && raw[k].length <= 256) out[k] = raw[k];
+    for (const k of ["font", "eastAsianFont"]) {
+      const name = cleanDefaultName(raw[k]);
+      if (name) out[k] = name;
+    }
+    const alignment = typeof raw.alignment === "string" ? raw.alignment.trim().toLowerCase() : "";
+    if (DEFAULT_ALIGNMENTS.has(alignment)) out.alignment = alignment;
     return JSON.stringify(out);
   }
   function unpackDocDefaults(text) {

@@ -122,6 +122,17 @@ test("opening a SHEET preserves per-cell fontFamily across DOM sync, CSSOM quote
   }
 });
 
+test("styleFromPayload holds a cell font size to the engine's 1..409 pt range", async () => {
+  const { host } = await createWebUiDom();
+  const codec = host.__CONSORSOFFICE_SHEET_STYLE_CODEC__;
+  for (const bad of [0.99, 0, -1, 409.01, 500, Number.NaN, Number.POSITIVE_INFINITY, "14"]) {
+    assert.equal(codec.styleFromPayload({ sizePt: bad }, [], []), null, String(bad));
+  }
+  assert.equal(codec.styleFromPayload({ sizePt: 1 }, [], []).fontSize, "1.33px");
+  assert.equal(codec.styleFromPayload({ sizePt: 409 }, [], []).fontSize, "545.33px");
+  assert.deepEqual(codec.styleToPayload(codec.styleFromPayload({ sizePt: 409 }, [], [])), { sizePt: 409 });
+});
+
 test("setFontFamily applies to selection, rejects invalid names, and undoes/redoes cleanly", async () => {
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-pd244-undo" });
   await flushAsyncTurns(6);

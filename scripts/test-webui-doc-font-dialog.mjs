@@ -86,6 +86,47 @@ test("a spacing value out of range keeps the dialog open on the 고급 tab with 
   assert.deepEqual(spacingRuns(h).map((r) => r.letterSpacingTwips), [31680], "1584 pt is the largest value");
 });
 
+test("one twip of letter spacing round-trips through the dialog without a range error", async () => {
+  const h = await createRunHarness([p("가나다")]);
+  const [para] = h.blocks;
+  const node = para.childNodes[0];
+  h.runs.applyFormat(h.editor, { startContainer: node, startOffset: 0, endContainer: node, endOffset: 3 }, { spacing: 1 });
+  await openDialog(h, para);
+  assert.equal(byId(h, "doc-font-spacing-kind").value, "expanded");
+  assert.equal(byId(h, "doc-font-spacing-value").value, "0.05");
+  h.userClick(byId(h, "btn-doc-font-apply"));
+  assert.equal(byId(h, "doc-font-dialog").open, false, "the dialog does not refuse the file's own spacing");
+  assert.deepEqual(spacingRuns(h).map((r) => r.letterSpacingTwips), [1]);
+});
+
+test("확인 clamps a run size to the run schema's 819 pt ceiling", async () => {
+  const h = await createRunHarness([p("가나다")]);
+  await openDialog(h, h.blocks[0]);
+  const size = byId(h, "doc-font-size");
+  size.value = "1000";
+  fire(size, "input");
+  h.userClick(byId(h, "btn-doc-font-apply"));
+  const run = saved(h).flatMap((b) => b.runs || []).find((r) => r.sizeHalfPt);
+  assert.equal(run.sizeHalfPt, 1638, "1000 pt is held to 819 pt");
+  await openDialog(h, h.blocks[0], { whole: true });
+  assert.equal(byId(h, "doc-font-size").value, "819");
+});
+
+test("기본값으로 설정 refuses a hostile font or size without changing the document", async () => {
+  const h = await createRunHarness([p("가나다")]);
+  const defaults = h.host.__CONSORSOFFICE_DOC_FONT_DEFAULTS__;
+  assert.equal(defaults.setDefaults(h.editor, { font: "Bad\u0007Font", eastFont: "Bad\u0007Font", sizeHalfPt: 24 }), false);
+  assert.equal(h.editor.dataset.eoDefaults, undefined);
+  assert.equal(defaults.setDefaults(h.editor, { font: "Arial", eastFont: "Arial", sizeHalfPt: 99999 }), false);
+  assert.equal(h.editor.dataset.eoDefaults, undefined);
+  assert.equal(defaults.setDefaults(h.editor, { font: "Arial", eastFont: "바탕", sizeHalfPt: 24 }), true);
+  assert.deepEqual(JSON.parse(h.editor.dataset.eoDefaults), {
+    font: "Arial", eastAsianFont: "바탕", sizeHalfPoints: 24, alignment: "justify",
+    spaceBeforeTwips: 0, spaceAfterTwips: 160, line240ths: 259, tabStopTwips: 800,
+  });
+  assert.equal(h.editor.style.fontFamily, '"Arial", "바탕"');
+});
+
 test("확인 applies only what changed on the 글꼴 tab", async () => {
   const h = await createRunHarness([p("가나다")]);
   const [a] = h.blocks;

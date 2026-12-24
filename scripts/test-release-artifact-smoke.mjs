@@ -703,3 +703,124 @@ test("the release artifact smoke decision is recorded as PD-680 with its test we
     Number.isInteger(weights["test-release-artifact-smoke.mjs"]) && weights["test-release-artifact-smoke.mjs"] >= 1,
   );
 });
+
+test("the scheduled Linux updater job verifies published minisign signatures and manifest entries", () => {
+  const workflow = read(".github/workflows/release-artifact-smoke.yml");
+  const start = workflow.indexOf("  linux-updater-verify:");
+  assert.ok(start >= 0, "release-artifact-smoke.yml has the Linux updater job");
+  const job = workflow.slice(start, workflow.indexOf("  windows-updater-verify:"));
+  assert.match(job, /needs: resolve/);
+  assert.match(job, /runs-on: ubuntu-22\.04/);
+  assert.match(job, /timeout-minutes: 20/);
+  for (const pattern of [
+    "ConsorsOffice-linux-x64.AppImage",
+    "ConsorsOffice-linux-x64.AppImage.sig",
+    "ConsorsOffice-linux-x64.deb",
+    "ConsorsOffice-linux-x64.deb.sig",
+    "ConsorsOffice-linux-x64.rpm",
+    "ConsorsOffice-linux-x64.rpm.sig",
+    "ConsorsOffice-linux-arm64.deb",
+    "ConsorsOffice-linux-arm64.deb.sig",
+    "SHA256SUMS.txt",
+    "latest.json",
+  ]) {
+    assert.ok(job.includes(`--pattern "${pattern}"`), `downloads ${pattern}`);
+  }
+  assert.match(job, /release-artifact-smoke\.mjs verify-updater --dir release-artifacts/);
+  assert.match(job, /--version "\$VERSION" --tag "\$TAG"/);
+  assert.match(job, /--platform linux-x64 --platform linux-arm64/);
+  assert.doesNotMatch(job, /continue-on-error/, "a signature or manifest failure fails the job");
+  assert.doesNotMatch(job, /\|\|\s*true/, "a signature or manifest failure is never swallowed");
+});
+
+test("published Linux updater verification checks every Linux package signature and rejects tampering", async () => {
+  const { dir } = writeUpdaterFixture();
+  const linuxAssets = [
+    "ConsorsOffice-linux-x64.AppImage",
+    "ConsorsOffice-linux-x64.deb",
+    "ConsorsOffice-linux-x64.rpm",
+    "ConsorsOffice-linux-arm64.deb",
+  ];
+  try {
+    const results = await verifyPublishedUpdaterArtifacts({
+      dir,
+      version: "0.3.0",
+      tag: "v0.3.0",
+      platformIds: ["linux-x64", "linux-arm64"],
+      publicKey: TEST_PUBLIC_KEY,
+    });
+    const sorted = (values) => [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    assert.deepEqual(
+      sorted(results.map((entry) => entry.name)),
+      sorted([...linuxAssets.flatMap((name) => [name, `${name}.sig`]), MANIFEST_FILE]),
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const tampered = writeUpdaterFixture();
+  try {
+    const appimage = path.join(tampered.dir, linuxAssets[0]);
+    fs.appendFileSync(appimage, "tampered");
+    const sumsPath = path.join(tampered.dir, SUMS_FILE);
+    const sums = fs
+      .readFileSync(sumsPath, "utf8")
+      .replace(
+        `${sha256(`${linuxAssets[0]}-bytes`)}  ${linuxAssets[0]}`,
+        `${sha256(fs.readFileSync(appimage))}  ${linuxAssets[0]}`,
+      );
+    fs.writeFileSync(sumsPath, sums);
+    await assert.rejects(
+      () =>
+        verifyPublishedUpdaterArtifacts({
+          dir: tampered.dir,
+          version: "0.3.0",
+          tag: "v0.3.0",
+          platformIds: ["linux-x64", "linux-arm64"],
+          publicKey: TEST_PUBLIC_KEY,
+        }),
+      /signature verification failed/,
+    );
+  } finally {
+    fs.rmSync(tampered.dir, { recursive: true, force: true });
+  }
+
+  const missingSignature = writeUpdaterFixture();
+  try {
+    fs.rmSync(path.join(missingSignature.dir, `${linuxAssets[3]}.sig`));
+    await assert.rejects(
+      () =>
+        verifyPublishedUpdaterArtifacts({
+          dir: missingSignature.dir,
+          version: "0.3.0",
+          tag: "v0.3.0",
+          platformIds: ["linux-x64", "linux-arm64"],
+          publicKey: TEST_PUBLIC_KEY,
+        }),
+      /downloaded artifact is missing/,
+    );
+  } finally {
+    fs.rmSync(missingSignature.dir, { recursive: true, force: true });
+  }
+
+  const wrongUrl = writeUpdaterFixture({
+    manifestEdit: (manifest) => {
+      manifest.platforms["linux-x86_64-appimage"].url = `${RELEASE_DOWNLOAD_BASE_URL}/v0.3.0/${linuxAssets[1]}`;
+    },
+  });
+  try {
+    await assert.rejects(
+      () =>
+        verifyPublishedUpdaterArtifacts({
+          dir: wrongUrl.dir,
+          version: "0.3.0",
+          tag: "v0.3.0",
+          platformIds: ["linux-x64", "linux-arm64"],
+          publicKey: TEST_PUBLIC_KEY,
+        }),
+      /platform 'linux-x86_64-appimage' url is .*ConsorsOffice-linux-x64\.deb.*expected .*ConsorsOffice-linux-x64\.AppImage/,
+    );
+  } finally {
+    fs.rmSync(wrongUrl.dir, { recursive: true, force: true });
+  }
+});

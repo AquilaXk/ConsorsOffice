@@ -643,3 +643,61 @@ test("Linux CI and release jobs hard-fail artifact verification without swallowe
     assert.doesNotMatch(job, /verify-linux-bundles\.mjs[^\n]*\|\|\s*true/, `${label} must not ignore verifier exit status`);
   }
 });
+
+test("signed bundle verification requires a non-empty .sig next to every package before release staging", () => {
+  const root = fakeLinuxBundleRoot();
+  try {
+    const { tools } = fakeLinuxTools();
+    const bundles = [
+      "target/release/bundle/appimage/ConsorsOffice_0.3.0_amd64.AppImage",
+      "target/release/bundle/deb/ConsorsOffice_0.3.0_amd64.deb",
+      "target/release/bundle/rpm/ConsorsOffice-0.3.0-1.x86_64.rpm",
+    ];
+    const unsigned = verifyBundles("linux-x64", root, { signed: true, expectedVersion: TEST_LINUX_VERSION, tools });
+    assert.equal(unsigned.length, bundles.length);
+    for (const relative of bundles) {
+      const file = path.join(root, relative);
+      assert.ok(
+        unsigned.some((problem) => problem.startsWith(`${path.basename(file)}: ${path.basename(file)}.sig is missing or empty`)),
+        path.basename(file),
+      );
+      fs.writeFileSync(`${file}.sig`, "c2ln");
+    }
+    assert.deepEqual(verifyBundles("linux-x64", root, { signed: true, expectedVersion: TEST_LINUX_VERSION, tools }), []);
+
+    const deb = path.join(root, bundles[1]);
+    fs.writeFileSync(`${deb}.sig`, "");
+    const empty = verifyBundles("linux-x64", root, { signed: true, expectedVersion: TEST_LINUX_VERSION, tools });
+    assert.equal(empty.length, 1);
+    assert.match(empty[0], /ConsorsOffice_0\.3\.0_amd64\.deb\.sig is missing or empty/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("release Linux verifies signed packages before staging and CI verify-linux stays on an unsigned build", () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, new URL("../", import.meta.url)), "utf8");
+  const jobNamed = (workflow, name) => {
+    const start = workflow.indexOf(`\n  ${name}:\n`);
+    assert.ok(start >= 0, `job ${name} exists`);
+    const rest = workflow.slice(start + 1);
+    const next = rest.slice(1).search(/\n  [a-z][\w-]*:\n/);
+    return next < 0 ? rest : rest.slice(0, next + 1);
+  };
+  const releaseLinux = jobNamed(read(".github/workflows/release.yml"), "build-linux-release");
+  const verifyLinux = jobNamed(read(".github/workflows/ci-full.yml"), "verify-linux");
+  assert.match(releaseLinux, /TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY \}\}/);
+  const order = [
+    'tauri.js" build --ci --bundles "$BUNDLES" --config',
+    'verify-linux-bundles.mjs "$PLATFORM" --signed --version "$VERSION"',
+    'release-assets.mjs stage "$PLATFORM" dist',
+    'release-assets.mjs verify-platform "$PLATFORM" dist "$VERSION"',
+    "name: release-${{ matrix.platform }}",
+  ].map((needle) => releaseLinux.indexOf(needle));
+  for (const [index, position] of order.entries()) {
+    assert.ok(position >= 0, `release Linux step ${index} is present`);
+    if (index > 0) assert.ok(position > order[index - 1], `release Linux step ${index} follows step ${index - 1}`);
+  }
+  assert.doesNotMatch(verifyLinux, /--signed/, "CI build has no signing key and stays on unsigned verification");
+  assert.doesNotMatch(verifyLinux, /TAURI_SIGNING_PRIVATE_KEY/);
+});

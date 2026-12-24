@@ -110,3 +110,19 @@ test("a hostile text stays text in an entry", () => {
     assert.ok(plain(F.entry(hostile, style, 1)).includes("<script>1</script>"));
   }
 });
+
+
+test("the list trims names and the numeric order keeps an uncited source last", () => {
+  const list = M.clean({
+    style: "APA",
+    sources: [{
+      tag: "Smi20", type: "Book", authors: [{ last: " Smith ", first: " John ", middle: " " }],
+      fields: { Title: " Deep Work ", Year: " 2020 " },
+    }],
+  });
+  assert.deepEqual(list.sources[0].authors, [person("Smith", "John")]);
+  assert.deepEqual(list.sources[0].fields, { Title: "Deep Work", Year: "2020" });
+  const corporate = M.clean({ style: "APA", sources: [{ tag: "Org20", type: "Book", corporate: " Org ", fields: { Title: "T" } }] });
+  assert.equal(corporate.sources[0].corporate, "Org");
+  assert.deepEqual(F.order([book, article, korean], "IEEE", ["Smi20"]).map((s) => s.tag), ["Smi20", "Doe19", "김철수20"]);
+});

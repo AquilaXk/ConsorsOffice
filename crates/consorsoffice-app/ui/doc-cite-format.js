@@ -383,8 +383,9 @@
   // others by author (Korean collation), then year, then title.
   function order(sources, style, cited) {
     if (NUMERIC_STYLES.has(style)) {
-      const place = new Map(cited.map((tag, i) => [tag, i]));
-      return [...sources].sort((a, b) => place.get(a.tag) - place.get(b.tag));
+      const place = new Map((cited ?? []).map((tag, i) => [tag, i]));
+      const rank = (tag) => place.get(tag) ?? Number.MAX_SAFE_INTEGER;
+      return [...sources].sort((a, b) => rank(a.tag) - rank(b.tag));
     }
     const collator = new Intl.Collator("ko");
     const key = (s) => (s.corporate || bare(s).join(" ") || f(s, "Title")).toLowerCase();

@@ -47,7 +47,7 @@
   // ---- the citations and the bibliography of the editor
 
   const tagOf = (field) => String(field.dataset.eoFieldCode).trim().split(/\s+/)[1] ?? "";
-  const citationFields = (root) => Array.from(root.querySelectorAll(CITATION_SELECTOR)).slice(0, MAX_CITATIONS).filter(inBody);
+  const citationFields = (root) => Array.from(root.querySelectorAll(CITATION_SELECTOR)).filter(inBody).slice(0, MAX_CITATIONS);
 
   // The tags the citations name, each once, in the order of their first citation.
   const citedTags = (fields) => [...new Set(fields.map(tagOf))];
@@ -64,9 +64,10 @@
   // The block of the entries of the cited sources, in the order of the style (`old` is the block it replaces).
   function buildBibliography(document, list, cited, bySource, old) {
     const nav = G().createBlock(document, G().BIBLIOGRAPHY_SOURCE, old);
-    const number = new Map(cited.map((tag, i) => [tag, i + 1]));
-    const sources = cited.map((tag) => bySource.get(tag)).filter(Boolean);
-    for (const source of FMT().order(sources, list.style, cited)) {
+    const present = [...new Set(cited)].filter((tag) => bySource.has(tag));
+    const number = new Map(present.map((tag, i) => [tag, i + 1]));
+    const sources = present.map((tag) => bySource.get(tag));
+    for (const source of FMT().order(sources, list.style, present)) {
       const p = document.createElement("p");
       p.dataset.eoToc = "1";
       for (const node of entryNodes(document, FMT().entry(source, list.style, number.get(source.tag)))) p.appendChild(node);
@@ -83,13 +84,14 @@
     const bySource = new Map(list.sources.map((s) => [s.tag, s]));
     const fields = citationFields(root);
     const cited = citedTags(fields);
-    const number = new Map(cited.map((tag, i) => [tag, i + 1]));
+    const present = cited.filter((tag) => bySource.has(tag));
+    const number = new Map(present.map((tag, i) => [tag, i + 1]));
     for (const field of fields) {
       const source = bySource.get(tagOf(field));
       const text = source ? FMT().citation(source, list.style, number.get(source.tag), editOf(field)) : MSG_NO_SOURCE;
       if (field.textContent !== text) field.textContent = text;
     }
-    const blocks = Array.from(root.querySelectorAll(BIBLIOGRAPHY_SELECTOR));
+    const blocks = Array.from(root.querySelectorAll(BIBLIOGRAPHY_SELECTOR)).filter(inBody);
     for (const old of blocks) G().place(root, buildBibliography(root.ownerDocument, list, cited, bySource, old), old, null);
     return { citations: fields.length, blocks: blocks.length };
   }

@@ -21,6 +21,8 @@
   const MSG_TAG_TAKEN = "이미 있는 태그 이름입니다";
   const MSG_EMPTY = "저자나 제목을 입력하세요";
   const MSG_LONG = "항목은 512자 이하여야 합니다";
+  const MSG_NAME_LONG = "이름은 128자 이하여야 합니다";
+  const MSG_AUTHORS = "저자는 20명까지 넣을 수 있습니다";
   const MSG_FULL = "원본은 500개까지 넣을 수 있습니다";
   const MSG_NAME = "자리 표시자 이름은 글자·숫자·밑줄·하이픈 40자 이하여야 합니다";
   const MSG_NAME_EMPTY = "자리 표시자 이름을 입력하세요";
@@ -248,19 +250,31 @@
           .map(([name, value]) => [name, String(value ?? "").replaceAll(/\s+/g, " ").trim()])
           .filter(([, value]) => value)
       );
-      const authors = M().authorsFromText(typed("doc-src-authors"));
+      const authorText = typed("doc-src-authors");
+      const authorEntries = authorText.split(/[;；]/).map((entry) => entry.trim()).filter(Boolean);
+      if (authorEntries.length > M().MAX_AUTHORS) return { error: MSG_AUTHORS };
+      const authors = M().authorsFromText(authorText);
       if (!fields.Title && authors.length === 0) return { error: MSG_EMPTY };
       if (Object.values(fields).some((v) => Array.from(v).length > M().MAX_FIELD_CHARS)) return { error: MSG_LONG };
+      if (authors.length > 0) {
+        for (const entry of authorEntries) {
+          const person = M().personFromText(entry);
+          if ([person.last, person.first, person.middle].some((part) => Array.from(part).length > M().MAX_NAME_CHARS || /\p{Cc}/u.test(part))) {
+            return { error: MSG_NAME_LONG };
+          }
+        }
+      }
       const editingTag = state.editing?.tag ?? null;
       const others = new Set([...current.sources, ...master].filter((s) => s.tag !== editingTag).map((s) => s.tag));
       const draft = { tag: "", type: kit.val("doc-src-type"), authors, fields };
-      if (authors.length === 0 && typed("doc-src-authors")) draft.corporate = typed("doc-src-authors");
+      if (authors.length === 0 && authorText) draft.corporate = authorText;
       draft.tag = typed("doc-src-tag") || M().makeTag(draft, others);
       if (!M().isTag(draft.tag)) return { error: MSG_TAG };
       if (others.has(draft.tag)) return { error: MSG_TAG_TAKEN };
       if (!state.editing && (current.sources.length >= M().MAX_SOURCES || master.length >= M().MAX_SOURCES)) return { error: MSG_FULL };
       const source = M().cleanSource(draft);
-      return source ? { source } : { error: MSG_LONG };
+      if (!source || (draft.corporate && source.corporate !== draft.corporate)) return { error: MSG_LONG };
+      return { source };
     }
 
     function saveForm() {
@@ -275,7 +289,7 @@
       const nextCurrent = !editing
         ? [...list.sources, source]
         : editsCurrent ? replaceOrAdd(list.sources, from, source) : list.sources;
-      const nextMaster = replaceOrAdd(master, from, source);
+      const nextMaster = !editing || master.some((s) => s.tag === from) ? replaceOrAdd(master, from, source) : master;
       const rename = editing && editsCurrent && from !== source.tag ? { from, to: source.tag } : null;
       storeMaster(nextMaster);
       // 편집 from 마스터 목록 while 현재 목록 has the same tag: both lists follow it.

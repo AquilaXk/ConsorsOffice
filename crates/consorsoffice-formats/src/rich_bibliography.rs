@@ -87,11 +87,17 @@ pub const FIELD_NAMES: [&str; 25] = [
 ];
 
 /// The styles of the list as `(name, SelectedStyle path of the DOCX part)`.
-const STYLES: [(&str, &str); 4] = [
+const STYLES: [(&str, &str); 10] = [
     ("APA", "\\APA.XSL"),
     ("MLA", "\\MLA.XSL"),
     ("Chicago", "\\Chicago.XSL"),
     ("IEEE", "\\IEEE2006OfficeOnline.xsl"),
+    ("GOST", "\\GOST.XSL"),
+    ("ISO690", "\\ISO690.XSL"),
+    ("GB7714", "\\GB7714.XSL"),
+    ("Harvard", "\\Harvard.XSL"),
+    ("SIST02", "\\SIST02.XSL"),
+    ("Turabian", "\\Turabian.XSL"),
 ];
 
 /// One person of the authors of a source.
@@ -171,21 +177,28 @@ impl RichBibliography {
         let sources_ok = self.sources.len() <= MAX_SOURCES
             && self.sources.iter().all(|s| {
                 let mut names = std::collections::HashSet::new();
+                let corporate_ok = s.corporate.as_deref().is_none_or(|c| {
+                    s.authors.is_empty()
+                        && !c.trim().is_empty()
+                        && c.trim() == c
+                        && safe_text(c, MAX_FIELD_CHARS).is_some()
+                });
                 safe_tag(&s.tag).is_some()
                     && tags.insert(s.tag.as_str())
                     && SOURCE_TYPES.contains(&s.source_type.as_str())
                     && s.authors.len() <= MAX_AUTHORS
                     && s.authors.iter().all(|p| {
-                        [&p.last, &p.first, &p.middle]
-                            .iter()
-                            .all(|n| safe_text(n, MAX_NAME_CHARS).is_some())
+                        (!p.last.is_empty() || !p.first.is_empty())
+                            && [&p.last, &p.first, &p.middle].iter().all(|n| {
+                                n.trim() == n.as_str() && safe_text(n, MAX_NAME_CHARS).is_some()
+                            })
                     })
-                    && s.corporate
-                        .as_deref()
-                        .is_none_or(|c| safe_text(c, MAX_FIELD_CHARS).is_some())
+                    && corporate_ok
                     && s.fields.iter().all(|(key, value)| {
                         FIELD_NAMES.contains(&key.as_str())
                             && names.insert(key.as_str())
+                            && !value.trim().is_empty()
+                            && value.trim() == value
                             && safe_text(value, MAX_FIELD_CHARS).is_some()
                     })
             });
@@ -195,6 +208,7 @@ impl RichBibliography {
     /// The list of a `b:Sources` part. `None` when the root is not `Sources`.
     pub(crate) fn parse(xml: &str) -> Result<Option<ParsedBibliography>, ConsorsOfficeError> {
         let mut state = Parse::default();
+        let mut saw_root = false;
         for (index, event) in XmlReader::new(xml).enumerate() {
             if index >= MAX_PART_EVENTS {
                 state.truncated = true;
@@ -204,6 +218,7 @@ impl RichBibliography {
                 XmlEvent::Start { name, attrs } => {
                     let name = local_name(name);
                     if state.path.is_empty() {
+                        saw_root = true;
                         if name != "Sources" {
                             return Ok(None);
                         }
@@ -214,6 +229,11 @@ impl RichBibliography {
                 XmlEvent::End(_) => state.end(),
                 XmlEvent::Text(text) => state.text(&text),
             }
+        }
+        if !saw_root {
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "인용 원본 XML에 루트 요소가 없습니다.".to_string(),
+            ));
         }
         Ok(state.finish())
     }
@@ -595,6 +615,67 @@ mod tests {
         assert_eq!(parsed.bibliography.sources[0].corporate, None);
         assert_eq!(parsed.dropped_fields, 1);
         assert_eq!(parsed.bibliography.sources[1].authors[0].first, "철수");
+    }
+
+    #[test]
+    fn every_style_of_the_editor_round_trips_through_the_part() {
+        for style in [
+            "APA", "MLA", "Chicago", "IEEE", "GOST", "ISO690", "GB7714", "Harvard", "SIST02",
+            "Turabian",
+        ] {
+            let original = RichBibliography {
+                style: style.to_string(),
+                sources: vec![book()],
+            };
+            let checked = original
+                .clone()
+                .checked()
+                .unwrap_or_else(|| panic!("{style}"));
+            let xml = checked.to_xml();
+            let parsed = RichBibliography::parse(&xml).unwrap().unwrap();
+            assert_eq!(parsed.bibliography.style, style);
+            assert_eq!(parsed.bibliography.sources, vec![book()]);
+        }
+        let unknown = RichBibliography {
+            style: "Nope".to_string(),
+            sources: vec![],
+        };
+        assert!(unknown.checked().is_none());
+    }
+
+    #[test]
+    fn the_editor_list_refuses_what_it_would_lose() {
+        let mut with_corporate_and_author = book();
+        with_corporate_and_author.corporate = Some("Org".to_string());
+        let mut empty_author = book();
+        empty_author.authors = vec![RichPerson::default()];
+        let mut middle_only = book();
+        middle_only.authors = vec![RichPerson {
+            middle: "M".to_string(),
+            ..RichPerson::default()
+        }];
+        let mut empty_field = book();
+        empty_field
+            .fields
+            .push(("Comments".to_string(), String::new()));
+        let mut padded = book();
+        padded.fields[0].1 = " Title ".to_string();
+        let mut empty_corporate = book();
+        empty_corporate.authors.clear();
+        empty_corporate.corporate = Some(String::new());
+        for bad in [
+            with_corporate_and_author,
+            empty_author,
+            middle_only,
+            empty_field,
+            padded,
+            empty_corporate,
+        ] {
+            assert!(list(vec![bad]).checked().is_none());
+        }
+        for empty in ["", "   ", "<!-- only a comment -->"] {
+            assert!(RichBibliography::parse(empty).is_err(), "{empty:?}");
+        }
     }
 
     #[test]

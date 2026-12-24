@@ -160,6 +160,20 @@ mod tests {
     }
 
     #[test]
+    fn every_style_of_the_editor_is_accepted() {
+        for style in [
+            "APA", "MLA", "Chicago", "IEEE", "GOST", "ISO690", "GB7714", "Harvard", "SIST02",
+            "Turabian",
+        ] {
+            let json = format!(
+                r#"{{"bibliography":{{"style":"{style}","sources":[{{"tag":"Kim20","type":"Book"}}]}}}}"#
+            );
+            let list = parse(&json).unwrap().unwrap();
+            assert_eq!(list.style, style);
+        }
+    }
+
+    #[test]
     fn a_broken_list_rejects_the_save() {
         for json in [
             r#"{"bibliography":{"style":"X","sources":[]}}"#,
@@ -167,6 +181,9 @@ mod tests {
             r#"{"bibliography":{"style":"APA","sources":[{"tag":"a","type":"Nope"}]}}"#,
             r#"{"bibliography":{"style":"APA","sources":[{"tag":"a","type":"Book","fields":{"Evil":"x"}}]}}"#,
             r#"{"bibliography":{"style":"APA","sources":[{"tag":"a","type":"Book"},{"tag":"a","type":"Book"}]}}"#,
+            r#"{"bibliography":{"style":"APA","sources":[{"tag":"a","type":"Book","authors":[{"last":"","first":"","middle":""}]}]}}"#,
+            r#"{"bibliography":{"style":"APA","sources":[{"tag":"a","type":"Book","fields":{"Title":""}}]}}"#,
+            r#"{"bibliography":{"style":"APA","sources":[{"tag":"a","type":"Book","authors":[{"last":"A","first":"","middle":""}],"corporate":"Org"}]}}"#,
         ] {
             assert!(parse(json).is_err(), "{json}");
         }

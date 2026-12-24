@@ -91,6 +91,57 @@ test("the form keeps its dialog open with the reason when the source is not vali
   assert.equal(fields(h).length, 0);
 });
 
+test("a missing source or a placeholder takes no bibliography number and no entry", async () => {
+  const h = await createRunHarness([p("본문")]);
+  const sources = [
+    { tag: "Smi20", type: "Book", authors: [{ last: "Smith", first: "J", middle: "" }], fields: { Title: "Deep Work", Year: "2020" } },
+    { tag: "Doe19", type: "JournalArticle", authors: [{ last: "Doe", first: "J", middle: "" }], fields: { Title: "On Sorting", JournalName: "J", Year: "2019" } },
+  ];
+  h.editor.dataset.eoWordMeta = h.host.__CONSORSOFFICE_SAVE_DOC_META__.packWordMeta({ bibliography: { style: "IEEE", sources } });
+  const field = (tag) => {
+    const span = h.document.createElement("span");
+    span.dataset.eoFieldCode = "CITATION " + tag + " \\l 1042";
+    return span;
+  };
+  h.blocks[0].replaceChildren(field("Ghost"), field("Smi20"), field("Doe19"));
+  const nav = h.document.createElement("nav");
+  nav.className = "eo-doc-toc";
+  nav.dataset.eoTocSource = "bibliography";
+  h.editor.appendChild(nav);
+  const result = h.host.__CONSORSOFFICE_DOC_CITE__.refresh(h.editor);
+  assert.equal(result.citations, 3);
+  assert.equal(result.blocks, 1);
+  assert.deepEqual(fields(h).map((f) => f.textContent), ["오류! 원본을 찾을 수 없습니다.", "[1]", "[2]"]);
+  const entries = Array.from(h.editor.querySelectorAll('nav[data-eo-toc-source="bibliography"] p'), (el) => el.textContent);
+  assert.deepEqual(entries.map((text) => text.slice(0, 4)), ["[1] ", "[2] "]);
+  const direct = h.host.__CONSORSOFFICE_DOC_CITE__.buildBibliography(
+    h.document, { style: "IEEE", sources }, ["Ghost", "Smi20", "Smi20", "Doe19"], new Map(sources.map((s) => [s.tag, s])), null
+  );
+  assert.deepEqual(Array.from(direct.querySelectorAll("p"), (el) => el.textContent.slice(0, 4)), ["[1] ", "[2] "]);
+});
+
+test("the form refuses an author name past the bound, over 20 authors, and a long organization", async () => {
+  const h = await createRunHarness([p("본문")]);
+  await caretAt(h, h.blocks[0].firstChild, 1);
+  await run(h, "insert-citation");
+  await click(h, "btn-doc-cite-new");
+  byId(h, "doc-src-f-Title").value = "제목";
+  byId(h, "doc-src-authors").value = "A".repeat(129) + ", John";
+  await click(h, "btn-doc-src-ok");
+  assert.equal(byId(h, "doc-source-dialog").open, true);
+  assert.equal(byId(h, "doc-src-status").textContent, "이름은 128자 이하여야 합니다");
+  byId(h, "doc-src-authors").value = Array.from({ length: 21 }, (_, i) => "A" + i).join(";");
+  await click(h, "btn-doc-src-ok");
+  assert.equal(byId(h, "doc-source-dialog").open, true);
+  assert.equal(byId(h, "doc-src-status").textContent, "저자는 20명까지 넣을 수 있습니다");
+  byId(h, "doc-src-authors").value = "B".repeat(513);
+  await click(h, "btn-doc-src-ok");
+  assert.equal(byId(h, "doc-source-dialog").open, true);
+  assert.equal(byId(h, "doc-src-status").textContent, "항목은 512자 이하여야 합니다");
+  assert.equal(annotations(h).bibliography, undefined);
+  assert.equal(fields(h).length, 0);
+});
+
 test("참고 문헌 삽입 lists the cited sources, and a style change writes citations and the block again", async () => {
   const h = await createRunHarness([p("가나다"), p("라마바")]);
   await caretAt(h, h.blocks[0].firstChild, 1);

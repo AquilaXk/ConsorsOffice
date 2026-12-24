@@ -430,6 +430,26 @@ test("원본 관리자: 마스터 목록·현재 목록, 복사, 검색, 정렬 
   assert.ok(annotations(h).bibliography.sources.some((s) => s.tag === "Bro"), "the source copied to the document stays");
 });
 
+test("원본 관리자: editing a current-only source does not add it to the 마스터 목록", async () => {
+  const master = source("Mas20", "Master", "2020", "Master Work");
+  const current = source("Cur20", "Cur", "2021", "Current Work");
+  const storage = memoryStorage({ "consorsoffice.doc-cite.master-list.v1": JSON.stringify({ sources: [master] }) });
+  const h = await createRunHarness([p("본문입니다")], { localStorage: storage });
+  h.editor.dataset.eoWordMeta = docWith([current]);
+  await caretAt(h, h.blocks[0].firstChild, 2);
+  await run(h, "cite-manage");
+  const list = byId(h, "doc-sources-list");
+  list.children[0].dispatchEvent({ type: "click", target: list.children[0], bubbles: true });
+  await click(h, "btn-doc-sources-edit");
+  byId(h, "doc-src-f-Title").value = "Current Revised";
+  await click(h, "btn-doc-src-ok");
+  const stored = JSON.parse(storage.getItem("consorsoffice.doc-cite.master-list.v1"));
+  assert.deepEqual(stored.sources.map((s) => s.tag), ["Mas20"], "the master list keeps its own sources");
+  assert.equal(annotations(h).bibliography.sources[0].fields.Title, "Current Revised");
+  await click(h, "doc-sources-tab-master");
+  assert.deepEqual(Array.from(byId(h, "doc-sources-list").children, (li) => li.textContent), ["Master, J, 2020, Master Work"]);
+});
+
 const pressKey = async (h, el, key) => {
   el.dispatchEvent({ type: "keydown", key, target: el, bubbles: true, cancelable: true });
   await flushAsyncTurns(8);

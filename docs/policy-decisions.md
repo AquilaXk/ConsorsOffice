@@ -14124,3 +14124,19 @@
 - **Trade-offs** 공백이 든 레이블은 엔진 `safe_field_code`가 공백을 하나로 접으므로 연속 공백은 한 칸으로 저장된다. `PAGEREF`/`REF \p`/`REF \r`의 시작 표지 판정은 기존 계약 시험(`test-webui-doc-parity-pd405.mjs`의 쪽 배치 없음 시 결과 보존)을 유지하려고 그대로 두고, 글 참조의 끊긴 책갈피만 오류로 바꿨다. 사용자 지정 캡션 레이블 목록은 PD-593대로 편집기 데이터에 둔다.
 - **Alternatives rejected** 레이블 공백을 거부하게 막기(그림 목차·엔진은 이미 40자 레이블에 공백을 허용), 그림 목차 번호 제외를 숫자만 처리하기(비숫자 서식 회귀), 끊긴 책갈피를 부분 글로 표시하기(깨진 참조 은폐), 참조마다 숨은 책갈피 새로 만들기(문서 책갈피 수·저장 한도 소모), 필드 대화상자의 형식 검사를 느슨하게 두기(저장 시 필드 유실).
 - **Revisit when** `PAGEREF`·`REF \p`·`REF \r`도 끝 표지 없는 책갈피를 오류로 바꾸면서 기존 쪽 배치 없음 시험을 조정할 때, ODT·HWPX 필드 왕복에서 공백 레이블과 번호 서식을 보존할 때, 사용자 지정 레이블 목록을 문서 파일에 저장할 때.
+
+## PD-879: 문서 인용 스타일 저장·참고 문헌 번호·원본 관리 목록 경계
+
+- **Status** Implemented (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 코드: `crates/consorsoffice-formats/src/rich_bibliography.rs`, `crates/consorsoffice-app/ui/{doc-cite-model.js,doc-cite.js,doc-cite-format.js,doc-cite-ui.js}`, 시험: `crates/consorsoffice-formats/tests/format_doc/doc_bibliography_pd457.rs`, `crates/consorsoffice-app/src/convert_structured_bibliography.rs`, `scripts/{test-doc-cite-format-pd457.mjs,test-webui-doc-cite-pd457.mjs,test-doc-cite-edits-pd560.mjs}`. 상태: 시각 변경 없음.
+- **Context** PD-553에서 편집기에 10종 인용 스타일을 더했는데 엔진 `STYLES`는 4종만 남아 GOST·ISO690·GB7714·Harvard·SIST02·Turabian 문서 저장이 거부되고 열 때 APA로 바뀌었다. 참조하나 원본이 없는 인용 태그가 수치 스타일 번호를 먼저 차지해 실제 참고 문헌이 `[2]`부터 시작했다. 현재 목록에만 있는 원본을 편집하면 마스터 목록에 없어도 새로 들어갔다. 빈 `customXml` 원본 파트는 빈 목록으로 읽혔고, 편집기가 보낸 목록 검사는 빈 이름·빈 항목·회사와 개인 이름 동시 지정처럼 쓰면서 잃어버릴 값을 거부하지 않았다.
+- **Decision (`PD-879`)**
+  1. **스타일 목록 일치**: `rich_bibliography.rs` `STYLES`를 편집기와 같은 10종으로 늘리고 `SelectedStyle` 경로를 더했다. 파일 읽기와 `checked()`가 같은 목록을 쓴다.
+  2. **참고 문헌 번호와 순서**: 인용 표시와 참고 문헌은 문서에 원본이 있는 태그만 중복 없이 번호와 순서에 넣는다. 없는 원본 인용은 오류 문구만 남기고, 수치 스타일 `order()`는 인용 순서에 없는 원본을 뒤로 보낸다.
+  3. **목록 편집 경계**: 현재 목록에만 있는 원본을 편집해도 마스터 목록에 새로 넣지 않는다. 같은 태그가 마스터 목록에 있을 때만 함께 바꾼다. 새 원본은 계속 두 목록에 들어간다.
+  4. **손상 입력 거부**: 빈 `b:Sources` XML 파트는 루트가 없으므로 읽지 못한 원본으로 경고한다. 엔진 목록 검사는 회사와 개인 이름 동시 지정, 빈 회사·빈 이름·빈 항목 값, 앞뒤 공백이 있는 값처럼 저장 왕복에서 사라질 값을 거부한다. 편집기 `clean`은 이름과 회사 앞뒤 공백을 다듬고, 원본 만들기 폼은 이름 128자·저자 20명·회사 512자 초과를 저장 전에 막는다.
+  5. **본문 범위**: 인용 필드는 본문만 고른 뒤 5,000개 상한을 적용하고, 참고 문헌 블록 갱신도 본문 블록만 다룬다.
+- **Why** 편집기가 허용한 스타일과 원본이 엔진 저장에서 거부되거나 바뀌면 저장 왕복 계약이 깨진다. 넘침·고아 인용이 번호를 차지하면 본문 인용 번호와 참고 문헌 항목 번호가 어긋난다.
+- **Trade-offs** 엔진 목록 검사는 앞뒤 공백 값을 거부하므로 호출자가 값을 다듬어 보내야 한다. 이름 길이 초과는 128자, 저자 수 초과는 20명 문구로 따로 안내한다.
+- **Alternatives rejected** 편집기 스타일을 4종으로 줄이기(PD-553 기능 축소), 원본 없는 인용에 빈 번호 카드 넣기(참고 문헌에 없는 항목), 엔진 검사에서 조용히 잘라내기(저장 왕복 손실), 빈 XML 파트를 빈 APA 목록으로 읽기(없는 루트를 목록으로 인정).
+- **Verified by** `node --test scripts/test-doc-cite-format-pd457.mjs scripts/test-doc-cite-edits-pd560.mjs scripts/test-webui-doc-cite-pd457.mjs`, 관련 Rust 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a HEAD`.
+- **Revisit when** 엔진 DOCX 스타일 규칙에 다른 `SelectedStyle` 경로가 필요할 때, 또는 원본 목록 상한·이름 길이를 바꿀 때.

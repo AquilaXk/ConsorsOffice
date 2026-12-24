@@ -54,9 +54,10 @@
   const typeOf = (id) => TYPES.find((t) => t.id === id) ?? TYPES[TYPES.length - 1];
 
   const text = (value, max) => (typeof value === "string" && value.length > 0 && Array.from(value).length <= max && !CONTROL_RE.test(value) ? value : "");
+  const trimmed = (value, max) => text(typeof value === "string" ? value.trim() : value, max);
 
   function cleanPerson(raw) {
-    const person = { last: text(raw?.last, MAX_NAME_CHARS), first: text(raw?.first, MAX_NAME_CHARS), middle: text(raw?.middle, MAX_NAME_CHARS) };
+    const person = { last: trimmed(raw?.last, MAX_NAME_CHARS), first: trimmed(raw?.first, MAX_NAME_CHARS), middle: trimmed(raw?.middle, MAX_NAME_CHARS) };
     return person.last || person.first ? person : null;
   }
 
@@ -71,7 +72,7 @@
         if (clean) source.authors.push(clean);
       }
     }
-    const corporate = text(raw.corporate, MAX_FIELD_CHARS);
+    const corporate = trimmed(raw.corporate, MAX_FIELD_CHARS);
     if (corporate && source.authors.length === 0) source.corporate = corporate;
     for (const name of Object.keys(FIELD_LABELS)) {
       const value = text(raw.fields?.[name]?.trim?.(), MAX_FIELD_CHARS);
@@ -228,7 +229,7 @@
   host.__CONSORSOFFICE_DOC_CITE_MODEL__ = {
     MAX_SOURCES, MAX_AUTHORS, MAX_FIELD_CHARS, MAX_NAME_CHARS, MAX_TAG_CHARS, STYLES, DEFAULT_STYLE, TYPES, FIELD_LABELS,
     SORT_KEYS, LANGUAGE_SWITCH, CITATION_SWITCHES,
-    typeOf, clean, cleanSource, authorsFromText, authorsToText, makeTag, isHangul, isTag: (tag) => TAG_RE.test(String(tag)),
+    typeOf, clean, cleanSource, personFromText, authorsFromText, authorsToText, makeTag, isHangul, isTag: (tag) => TAG_RE.test(String(tag)),
     parseCitationCode, formatCitationCode, cleanPage, isPage: (value) => PAGE_RE.test(String(value ?? "").trim()),
     labelOf, matchesQuery, sortSources, listSources,
   };

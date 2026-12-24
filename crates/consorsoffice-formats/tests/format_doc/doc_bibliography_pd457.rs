@@ -217,6 +217,7 @@ fn a_list_that_cannot_be_read_opens_the_document_without_it_and_says_so() {
     let good = part(&bytes, "customXml/item1.xml");
     let truncated = good[..good.len() / 2].to_string();
     for broken in [
+        String::new(),
         "<b:Sources xmlns:b=\"x\"><b:Source><b:Tag>a</b:Tag></b:Sourc".to_string(),
         "<b:Sources StyleName=\"APA><b:Source/></b:Sources>".to_string(),
         truncated,
@@ -335,6 +336,23 @@ fn a_hostile_citation_instruction_is_not_a_field() {
         panic!("paragraph expected");
     };
     assert!(first.runs.iter().all(|r| r.field_code.is_none()));
+}
+
+#[test]
+fn every_style_comes_back_from_the_custom_part() {
+    for style in [
+        "APA", "MLA", "Chicago", "IEEE", "GOST", "ISO690", "GB7714", "Harvard", "SIST02",
+        "Turabian",
+    ] {
+        let mut doc = citation_doc();
+        doc.bibliography.as_mut().unwrap().style = style.to_string();
+        let bytes = encode(&doc);
+        let item = part(&bytes, "customXml/item1.xml");
+        assert!(item.contains(&format!("StyleName=\"{style}\"")), "{item}");
+        let (back, warnings) = decode_with_warnings(&bytes);
+        assert_eq!(back.bibliography, doc.bibliography, "{style}");
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
 }
 
 #[test]

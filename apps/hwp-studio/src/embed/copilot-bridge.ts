@@ -17,8 +17,6 @@ export const COPILOT_MAX_TABLES_PER_PARAGRAPH = 8;
 export const COPILOT_MAX_TABLES_READ = 32;
 export const SHELL_COPILOT_TOGGLE_REASON = 'shell_copilot_toggle' as const;
 
-const utf8Encoder = new TextEncoder();
-
 export interface CopilotCursorPosition {
   sectionIndex: number;
   paragraphIndex: number;
@@ -108,6 +106,7 @@ export interface CopilotWasmSource {
   getTextRange(sec: number, para: number, offset: number, count: number): string;
   getControlTextPositions(sec: number, para: number): number[];
   getFieldInfoAt?(pos: CopilotCursorPosition): { inField: boolean };
+  getFieldList?(): string | unknown[];
   replaceText(
     sec: number,
     para: number,
@@ -337,7 +336,11 @@ interface FlatParagraphCoord {
   index: number;
   section: number;
   paragraph: number;
-  length: number;
+}
+
+interface FlatParagraphTable {
+  sectionOffsets: number[];
+  total: number;
 }
 
 function compareDesc(a: { index: number }, b: { index: number }): number {
@@ -378,18 +381,60 @@ function cleanPlainText(raw: string): string {
   return out;
 }
 
-function clipUtf8(raw: string, maxBytes: number): { text: string; truncated: boolean } {
-  const bytes = utf8Encoder.encode(raw);
-  if (bytes.byteLength <= maxBytes) return { text: raw, truncated: false };
+// UTF-8 byte length without TextEncoder allocations; a lone surrogate counts as U+FFFD (3 bytes).
+function utf8ByteLength(str: string): number {
+  let bytes = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    const code = str.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+function clipUtf8(raw: string, maxBytes: number): { text: string; truncated: boolean; byteLength: number } {
+  const byteLength = utf8ByteLength(raw);
+  if (byteLength <= maxBytes) return { text: raw, truncated: false, byteLength };
   let acc = 0;
   let end = 0;
-  for (const ch of raw) {
-    const len = utf8Encoder.encode(ch).byteLength;
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    let len: number;
+    let step = 1;
+    if (code < 0x80) {
+      len = 1;
+    } else if (code < 0x800) {
+      len = 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < raw.length) {
+      const next = raw.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        len = 4;
+        step = 2;
+      } else {
+        len = 3;
+      }
+    } else {
+      len = 3;
+    }
     if (acc + len > maxBytes) break;
     acc += len;
-    end += ch.length;
+    end += step;
+    i += step - 1;
   }
-  return { text: raw.slice(0, end), truncated: true };
+  return { text: raw.slice(0, end), truncated: true, byteLength: acc };
 }
 
 // ---- Rich text and table helpers for the embedded HWP editor -----------------------------------
@@ -839,6 +884,54 @@ function fieldInfoOf(wasm: CopilotWasmSource, pos: CopilotCursorPosition): { inF
   return { inField: Boolean((raw as { inField?: unknown } | null)?.inField) };
 }
 
+interface FieldCheckCache {
+  index?: Set<string> | null;
+}
+
+// One getFieldList call replaces per-character field probing. A paragraph key is `section:paragraph`;
+// `*:paragraph` matches an entry whose location omits the section index. `null` falls back to getFieldInfoAt.
+function parseFieldParagraphIndex(wasm: CopilotWasmSource): Set<string> | null {
+  if (typeof wasm.getFieldList !== 'function') return null;
+  let raw: unknown;
+  try {
+    raw = wasm.getFieldList();
+  } catch {
+    return null;
+  }
+  let list: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(list)) return null;
+  const paragraphs = new Set<string>();
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object') return null;
+    const field = entry as Record<string, unknown>;
+    if (field.cellField === true) continue;
+    const location = field.location;
+    let sectionIndex: unknown;
+    let paraIndex: unknown;
+    if (location && typeof location === 'object' && !Array.isArray(location)) {
+      const loc = location as Record<string, unknown>;
+      sectionIndex = loc.sectionIndex;
+      paraIndex = loc.paraIndex ?? loc.paragraphIndex;
+    } else {
+      sectionIndex = field.sectionIndex;
+      paraIndex = field.paraIndex ?? field.paragraphIndex;
+    }
+    if (typeof paraIndex !== 'number' || !Number.isSafeInteger(paraIndex) || paraIndex < 0) return null;
+    if (sectionIndex !== undefined && (typeof sectionIndex !== 'number' || !Number.isSafeInteger(sectionIndex) || sectionIndex < 0)) {
+      return null;
+    }
+    paragraphs.add(`${sectionIndex === undefined ? '*' : sectionIndex}:${paraIndex}`);
+  }
+  return paragraphs;
+}
+
 function replaceOk(result: unknown): boolean {
   if (typeof result === 'string') {
     try {
@@ -867,26 +960,34 @@ function asOkResult(value: unknown, label: string): void {
   }
 }
 
-function buildFlatParagraphTable(wasm: CopilotWasmSource): {
-  coords: FlatParagraphCoord[];
-  sectionOffsets: number[];
-} {
-  const coords: FlatParagraphCoord[] = [];
+// Section counts only: resolving an index stays O(log sections) instead of reading every paragraph length.
+function buildFlatParagraphTable(wasm: CopilotWasmSource): FlatParagraphTable {
   const sectionOffsets: number[] = [];
+  let total = 0;
   const secCount = wasm.getSectionCount();
   for (let sec = 0; sec < secCount; sec += 1) {
-    sectionOffsets.push(coords.length);
-    const paraCount = wasm.getParagraphCount(sec);
-    for (let para = 0; para < paraCount; para += 1) {
-      coords.push({
-        index: coords.length,
-        section: sec,
-        paragraph: para,
-        length: wasm.getParagraphLength(sec, para),
-      });
-    }
+    sectionOffsets.push(total);
+    total += wasm.getParagraphCount(sec);
   }
-  return { coords, sectionOffsets };
+  return { sectionOffsets, total };
+}
+
+function coordAt(table: FlatParagraphTable, index: number): FlatParagraphCoord | undefined {
+  if (!Number.isSafeInteger(index) || index < 0 || index >= table.total) return undefined;
+  let lo = 0;
+  let hi = table.sectionOffsets.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (table.sectionOffsets[mid] <= index) lo = mid;
+    else hi = mid - 1;
+  }
+  return { index, section: lo, paragraph: index - table.sectionOffsets[lo] };
+}
+
+function requireParagraphCoord(wasm: CopilotWasmSource, index: number): FlatParagraphCoord {
+  const coord = coordAt(buildFlatParagraphTable(wasm), index);
+  if (!coord) throw new Error(`문단 번호(${index + 1})가 문서 범위를 벗어났습니다.`);
+  return coord;
 }
 
 function globalIndexOfPos(
@@ -904,13 +1005,12 @@ function globalIndexOfPos(
 function readSelectionSnapshot(
   wasm: CopilotWasmSource,
   input: CopilotInputBridge | null,
-  coords: FlatParagraphCoord[],
-  sectionOffsets: number[],
+  table: FlatParagraphTable,
 ): HwpSelectionSnapshot {
-  if (!input || coords.length === 0) {
+  if (!input || table.total === 0) {
     return { hasSelection: false, text: '', startParagraphIndex: 0, endParagraphIndex: 0 };
   }
-  const cursorIdx = globalIndexOfPos(input.getCursorPosition(), sectionOffsets, coords.length);
+  const cursorIdx = globalIndexOfPos(input.getCursorPosition(), table.sectionOffsets, table.total);
   const sel = input.getSelection();
   if (!sel) {
     return { hasSelection: false, text: '', startParagraphIndex: cursorIdx, endParagraphIndex: cursorIdx };
@@ -921,8 +1021,8 @@ function readSelectionSnapshot(
   }
   let a = sel.start;
   let b = sel.end;
-  const idxA = globalIndexOfPos(a, sectionOffsets, coords.length);
-  const idxB = globalIndexOfPos(b, sectionOffsets, coords.length);
+  const idxA = globalIndexOfPos(a, table.sectionOffsets, table.total);
+  const idxB = globalIndexOfPos(b, table.sectionOffsets, table.total);
   if (idxA > idxB || (idxA === idxB && a.charOffset > b.charOffset)) {
     const tmp = a;
     a = b;
@@ -936,16 +1036,18 @@ function readSelectionSnapshot(
   const pieces: string[] = [];
   let usedBytes = 0;
   for (let i = startIdx; i <= endIdx; i += 1) {
-    const c = coords[i];
-    const from = i === startIdx ? Math.min(c.length, Math.max(0, a.charOffset)) : 0;
-    const to = i === endIdx ? Math.min(c.length, Math.max(from, b.charOffset)) : c.length;
+    const c = coordAt(table, i);
+    if (!c) break;
+    const length = wasm.getParagraphLength(c.section, c.paragraph);
+    const from = i === startIdx ? Math.min(length, Math.max(0, a.charOffset)) : 0;
+    const to = i === endIdx ? Math.min(length, Math.max(from, b.charOffset)) : length;
     const count = Math.min(COPILOT_MAX_PARAGRAPH_CHARS, Math.max(0, to - from));
     const chunk = count > 0 ? cleanPlainText(wasm.getTextRange(c.section, c.paragraph, from, count)) : '';
     const remain = COPILOT_MAX_SELECTION_BYTES - usedBytes;
     if (remain <= 0) break;
     const clipped = clipUtf8(chunk, remain);
     pieces.push(clipped.text);
-    usedBytes += utf8Encoder.encode(clipped.text).byteLength + 1;
+    usedBytes += clipped.byteLength + 1;
     if (clipped.truncated) break;
   }
   const text = pieces.join('\n');
@@ -976,18 +1078,18 @@ function clampInt(value: number, min: number, max: number): number {
 
 function clampPositionToDocument(
   wasm: CopilotWasmSource,
-  coords: FlatParagraphCoord[],
-  sectionOffsets: number[],
+  table: FlatParagraphTable,
   pos: CopilotCursorPosition,
 ): HwpSelectionStart {
-  if (coords.length === 0 || sectionOffsets.length === 0) {
+  if (table.total === 0 || table.sectionOffsets.length === 0) {
     return { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
   }
-  const sectionIndex = clampInt(pos.sectionIndex, 0, sectionOffsets.length - 1);
+  const sectionIndex = clampInt(pos.sectionIndex, 0, table.sectionOffsets.length - 1);
   const paragraphCount = wasm.getParagraphCount(sectionIndex);
   if (paragraphCount <= 0) {
-    const idx = Math.min(coords.length - 1, sectionOffsets[sectionIndex] ?? 0);
-    const anchor = coords[idx];
+    const idx = Math.min(table.total - 1, table.sectionOffsets[sectionIndex] ?? 0);
+    const anchor = coordAt(table, idx);
+    if (!anchor) return { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
     return { sectionIndex: anchor.section, paragraphIndex: anchor.paragraph, charOffset: 0 };
   }
   const paragraphIndex = clampInt(pos.parentParaIndex ?? pos.paragraphIndex, 0, paragraphCount - 1);
@@ -1009,17 +1111,17 @@ export function readSelectionStart(
   wasm: CopilotWasmSource,
   input: CopilotInputBridge | null,
 ): HwpSelectionStart {
-  const { coords, sectionOffsets } = buildFlatParagraphTable(wasm);
+  const table = buildFlatParagraphTable(wasm);
   if (!input) {
-    return clampPositionToDocument(wasm, coords, sectionOffsets, { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 });
+    return clampPositionToDocument(wasm, table, { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 });
   }
   const cursor = input.getCursorPosition();
   const sel = input.getSelection();
   if (!sel || sel.start.parentParaIndex !== undefined || sel.end.parentParaIndex !== undefined) {
-    return clampPositionToDocument(wasm, coords, sectionOffsets, cursor);
+    return clampPositionToDocument(wasm, table, cursor);
   }
   const earliest = compareCursorPositions(sel.start, sel.end) <= 0 ? sel.start : sel.end;
-  return clampPositionToDocument(wasm, coords, sectionOffsets, earliest);
+  return clampPositionToDocument(wasm, table, earliest);
 }
 
 function applyCharFormatProps(wasm: CopilotWasmSource, sec: number, para: number, startOffset: number, endOffset: number, format: CopilotCharFormat): void {
@@ -1186,7 +1288,7 @@ function readTablesForParagraph(
         }
         const cleaned = cleanPlainText(raw);
         const clipped = clipUtf8(cleaned, Math.min(2000, Math.max(0, readBudget.remaining)));
-        readBudget.remaining -= utf8Encoder.encode(clipped.text).byteLength + 1;
+        readBudget.remaining -= clipped.byteLength + 1;
         pieces.push(clipped.text);
       }
       const text = pieces.join('\n');
@@ -1213,8 +1315,8 @@ export function readParagraphRange(
   input: CopilotInputBridge | null,
   params: ReadParagraphRangeParams,
 ): ReadParagraphRangeResult {
-  const { coords, sectionOffsets } = buildFlatParagraphTable(wasm);
-  const totalParagraphs = coords.length;
+  const table = buildFlatParagraphTable(wasm);
+  const totalParagraphs = table.total;
   const endExclusive = Math.min(totalParagraphs, params.startIndex + params.count);
   const paragraphs: HwpParagraphEntry[] = [];
   let usedBytes = 0;
@@ -1222,8 +1324,10 @@ export function readParagraphRange(
   const tableReadBudget = { remaining: 8 * 1024, total: 0 };
 
   for (let idx = params.startIndex; idx < endExclusive; idx += 1) {
-    const c = coords[idx];
-    const readLen = Math.min(c.length, COPILOT_MAX_PARAGRAPH_CHARS);
+    const c = coordAt(table, idx);
+    if (!c) break;
+    const cLength = wasm.getParagraphLength(c.section, c.paragraph);
+    const readLen = Math.min(cLength, COPILOT_MAX_PARAGRAPH_CHARS);
     const rawText = readLen > 0 ? wasm.getTextRange(c.section, c.paragraph, 0, readLen) : '';
     const cleaned = cleanPlainText(rawText);
     const controlPositions = controlPositionsOf(wasm, c.section, c.paragraph);
@@ -1235,7 +1339,7 @@ export function readParagraphRange(
       break;
     }
     const clipped = clipUtf8(cleaned, remain);
-    usedBytes += utf8Encoder.encode(clipped.text).byteLength;
+    usedBytes += clipped.byteLength;
     const tables = hasControls
       ? readTablesForParagraph(wasm, c.section, c.paragraph, controlCount, tableReadBudget)
       : undefined;
@@ -1259,7 +1363,7 @@ export function readParagraphRange(
     totalParagraphs,
     truncatedByBytes,
     paragraphs,
-    selection: readSelectionSnapshot(wasm, input, coords, sectionOffsets),
+    selection: readSelectionSnapshot(wasm, input, table),
   };
 }
 
@@ -1416,7 +1520,7 @@ export function parseApplyCopilotEditsParams(raw: Record<string, unknown>): Appl
   }
   let totalBytes = 0;
   const chargeText = (t: string): void => {
-    totalBytes += utf8Encoder.encode(t).byteLength;
+    totalBytes += utf8ByteLength(t);
     if (totalBytes > COPILOT_MAX_BATCH_WRITE_BYTES) {
       throw new Error(`batch write text exceeds ${COPILOT_MAX_BATCH_WRITE_BYTES} bytes`);
     }
@@ -1676,16 +1780,33 @@ export function parseApplyCopilotEditsParams(raw: Record<string, unknown>): Appl
   return { expectedDocumentGeneration, steps };
 }
 
-function assertEditableParagraph(wasm: CopilotWasmSource, sec: number, para: number, len: number): void {
+function assertEditableParagraph(
+  wasm: CopilotWasmSource,
+  sec: number,
+  para: number,
+  len: number,
+  fieldCache?: FieldCheckCache,
+): void {
   if (paragraphHasInlineControls(wasm, sec, para)) {
     throw new Error('컨트롤 또는 표·그림이 포함된 문단은 코파일럿으로 덮어쓸 수 없습니다.');
   }
-  if (typeof wasm.getFieldInfoAt === 'function') {
-    const checkCount = Math.min(len, COPILOT_MAX_PARAGRAPH_CHARS);
-    for (let offset = 0; offset <= checkCount; offset += 1) {
-      if (fieldInfoOf(wasm, { sectionIndex: sec, paragraphIndex: para, charOffset: offset }).inField) {
-        throw new Error('누름틀·필드가 포함된 문단은 코파일럿으로 덮어쓸 수 없습니다.');
-      }
+  if (typeof wasm.getFieldInfoAt !== 'function' && typeof wasm.getFieldList !== 'function') return;
+  let index = fieldCache ? fieldCache.index : undefined;
+  if (index === undefined) {
+    index = parseFieldParagraphIndex(wasm);
+    if (fieldCache) fieldCache.index = index;
+  }
+  if (index !== null) {
+    if (index.has(`${sec}:${para}`) || index.has(`*:${para}`)) {
+      throw new Error('누름틀·필드가 포함된 문단은 코파일럿으로 덮어쓸 수 없습니다.');
+    }
+    return;
+  }
+  if (typeof wasm.getFieldInfoAt !== 'function') return;
+  const checkCount = Math.min(len, COPILOT_MAX_PARAGRAPH_CHARS);
+  for (let offset = 0; offset <= checkCount; offset += 1) {
+    if (fieldInfoOf(wasm, { sectionIndex: sec, paragraphIndex: para, charOffset: offset }).inField) {
+      throw new Error('누름틀·필드가 포함된 문단은 코파일럿으로 덮어쓸 수 없습니다.');
     }
   }
 }
@@ -1695,11 +1816,12 @@ function replaceSingleParagraphWithLines(
   sec: number,
   para: number,
   rawText: string,
+  fieldCache?: FieldCheckCache,
 ): { paragraph: number; charOffset: number } {
   const markupPresent = isRichMarkup(rawText);
   const { lines } = parseRichText(rawText, '문단 텍스트');
   const curLen = wasm.getParagraphLength(sec, para);
-  assertEditableParagraph(wasm, sec, para, curLen);
+  assertEditableParagraph(wasm, sec, para, curLen, fieldCache);
   const firstLine = lines[0] ?? { text: '', runs: [] };
   const replaced = wasm.replaceText(sec, para, 0, curLen, firstLine.text);
   if (!replaceOk(replaced)) {
@@ -1741,13 +1863,14 @@ function applyRangeReplaceStep(
   startIndex: number,
   endIndex: number,
   rawTexts: string[],
+  fieldCache?: FieldCheckCache,
 ): CopilotCursorPosition {
-  const { coords } = buildFlatParagraphTable(wasm);
-  if (startIndex >= coords.length || endIndex >= coords.length) {
+  const table = buildFlatParagraphTable(wasm);
+  const first = coordAt(table, startIndex);
+  const last = coordAt(table, endIndex);
+  if (!first || !last) {
     throw new Error('교체할 문단 범위가 문서 범위를 벗어났습니다.');
   }
-  const first = coords[startIndex];
-  const last = coords[endIndex];
   if (first.section !== last.section) {
     throw new Error('구역 경계를 넘는 문단 범위는 한 번에 교체할 수 없습니다.');
   }
@@ -1756,7 +1879,7 @@ function applyRangeReplaceStep(
   const oldCount = endIndex - startIndex + 1;
   for (let k = 0; k < oldCount; k += 1) {
     const pLen = wasm.getParagraphLength(sec, p0 + k);
-    assertEditableParagraph(wasm, sec, p0 + k, pLen);
+    assertEditableParagraph(wasm, sec, p0 + k, pLen, fieldCache);
   }
 
   const lines = splitTextLines(rawTexts, '교체 문단 줄 수가 허용 상한을 초과했습니다.');
@@ -1814,13 +1937,14 @@ function paragraphEndOffset(wasm: CopilotWasmSource, sec: number, para: number):
 
 // 아래에 삽입: 문단 `index`의 글과 서식은 그대로 두고, 그 바로 아래에 줄마다 새 문단을 넣는다.
 function applyInsertAfterStep(wasm: CopilotWasmSource, index: number, rawTexts: string[]): CopilotCursorPosition {
-  const { coords } = buildFlatParagraphTable(wasm);
-  if (index >= coords.length) {
+  const table = buildFlatParagraphTable(wasm);
+  const target = coordAt(table, index);
+  if (!target) {
     throw new Error(`문단 번호(${index + 1})가 문서 범위를 벗어났습니다.`);
   }
   const lines = splitTextLines(rawTexts, '삽입 문단 줄 수가 허용 상한을 초과했습니다.');
-  const sec = coords[index].section;
-  let curPara = coords[index].paragraph;
+  const sec = target.section;
+  let curPara = target.paragraph;
   for (const line of lines) {
     wasm.splitParagraph(sec, curPara, paragraphEndOffset(wasm, sec, curPara));
     curPara += 1;
@@ -2072,21 +2196,13 @@ function createTableAt(
 }
 
 function createTableStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'table_create' }>): CopilotCursorPosition {
-  const { coords } = buildFlatParagraphTable(wasm);
-  if (step.index >= coords.length) {
-    throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
-  }
-  const target = coords[step.index];
+  const target = requireParagraphCoord(wasm, step.index);
   createTableAt(wasm, target.section, target.paragraph, step.rows, step.cols, step.cells, Boolean(step.headerRow), Boolean(step.inline));
   return { sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: 0 };
 }
 
 function applyFormatSpanStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'format_span' }>): CopilotCursorPosition {
-  const { coords } = buildFlatParagraphTable(wasm);
-  if (step.index >= coords.length) {
-    throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
-  }
-  const target = coords[step.index];
+  const target = requireParagraphCoord(wasm, step.index);
   const paraLen = wasm.getParagraphLength(target.section, target.paragraph);
   let start: number;
   let end: number;
@@ -2115,28 +2231,20 @@ function applyFormatSpanStep(wasm: CopilotWasmSource, step: Extract<CopilotEditS
 }
 
 function applyFormatParagraphStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'format_paragraph' }>): CopilotCursorPosition {
-  const { coords } = buildFlatParagraphTable(wasm);
-  if (step.index >= coords.length) {
-    throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
-  }
-  const target = coords[step.index];
+  const target = requireParagraphCoord(wasm, step.index);
   applyParaFormatProps(wasm, target.section, target.paragraph, step.format);
   return { sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: wasm.getParagraphLength(target.section, target.paragraph) };
 }
 
 function applyTableReplaceCellStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'table_replace_cell' }>): CopilotCursorPosition {
-  const { coords } = buildFlatParagraphTable(wasm);
-  if (step.index >= coords.length) throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
-  const target = coords[step.index];
+  const target = requireParagraphCoord(wasm, step.index);
   const cell = resolveTableCellIndex(wasm, target.section, target.paragraph, step.controlIndex, step);
   writeCellParagraphs(wasm, target.section, target.paragraph, step.controlIndex, cell, step.paragraphs ?? [], step.paragraphFormat);
   return { sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: 0 };
 }
 
 function applyTableFormatCellStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'table_format_cell' }>): CopilotCursorPosition {
-  const { coords } = buildFlatParagraphTable(wasm);
-  if (step.index >= coords.length) throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
-  const target = coords[step.index];
+  const target = requireParagraphCoord(wasm, step.index);
   const cell = resolveTableCellIndex(wasm, target.section, target.paragraph, step.controlIndex, step);
   requireTableCellRead(wasm, '표 셀 서식');
   const count = Number(wasm.getCellParagraphCount!(target.section, target.paragraph, step.controlIndex, cell));
@@ -2155,9 +2263,7 @@ function applyTableFormatCellStep(wasm: CopilotWasmSource, step: Extract<Copilot
 }
 
 function applyTableStructureStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'table_structure' }>): CopilotCursorPosition {
-  const { coords } = buildFlatParagraphTable(wasm);
-  if (step.index >= coords.length) throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
-  const target = coords[step.index];
+  const target = requireParagraphCoord(wasm, step.index);
   const sec = target.section;
   const parent = target.paragraph;
   const control = step.controlIndex;
@@ -2243,20 +2349,26 @@ function blockLines(block: CopilotBlockSpec): RichLine[] {
   return [];
 }
 
-function applyBlocksStep(wasm: CopilotWasmSource, step: Extract<CopilotEditStep, { kind: 'replace_blocks' | 'append_blocks' }>): CopilotCursorPosition {
+function applyBlocksStep(
+  wasm: CopilotWasmSource,
+  step: Extract<CopilotEditStep, { kind: 'replace_blocks' | 'append_blocks' }>,
+  fieldCache?: FieldCheckCache,
+): CopilotCursorPosition {
   let sec: number;
   let curPara: number;
   let curLen: number;
   if (step.kind === 'replace_blocks') {
-    const { coords } = buildFlatParagraphTable(wasm);
-    if (step.startIndex >= coords.length || step.endIndex >= coords.length) {
+    const table = buildFlatParagraphTable(wasm);
+    const firstTarget = coordAt(table, step.startIndex);
+    const lastTarget = coordAt(table, step.endIndex);
+    if (!firstTarget || !lastTarget) {
       throw new Error('교체할 문단 범위가 문서 범위를 벗어났습니다.');
     }
-    if (coords[step.startIndex].section !== coords[step.endIndex].section) {
+    if (firstTarget.section !== lastTarget.section) {
       throw new Error('구역 경계를 넘는 문단 범위는 한 번에 교체할 수 없습니다.');
     }
-    applyRangeReplaceStep(wasm, step.startIndex, step.endIndex, ['']);
-    const first = buildFlatParagraphTable(wasm).coords[step.startIndex];
+    applyRangeReplaceStep(wasm, step.startIndex, step.endIndex, [''], fieldCache);
+    const first = requireParagraphCoord(wasm, step.startIndex);
     sec = first.section;
     curPara = first.paragraph;
     if (wasm.getParagraphLength(sec, curPara) !== 0) {
@@ -2343,30 +2455,28 @@ export function applyCopilotEdits(
       }
       try {
         let pos: CopilotCursorPosition = input.getCursorPosition();
+        const fieldCache: FieldCheckCache = {};
         for (const step of params.steps) {
           if (step.kind === 'replace_paragraphs') {
-            const { coords } = buildFlatParagraphTable(targetWasm);
+            const table = buildFlatParagraphTable(targetWasm);
             const ordered = step.replacements.slice().sort(compareDesc);
             for (const item of ordered) {
-              if (item.index >= coords.length) {
+              const target = coordAt(table, item.index);
+              if (!target) {
                 throw new Error(`문단 번호(${item.index + 1})가 문서 범위를 벗어났습니다.`);
               }
-              const target = coords[item.index];
               const res = replaceSingleParagraphWithLines(
                 targetWasm,
                 target.section,
                 target.paragraph,
                 item.text,
+                fieldCache,
               );
               pos = { sectionIndex: target.section, paragraphIndex: res.paragraph, charOffset: res.charOffset };
             }
           } else if (step.kind === 'replace_span') {
-            const { coords } = buildFlatParagraphTable(targetWasm);
-            if (step.index >= coords.length) {
-              throw new Error(`문단 번호(${step.index + 1})가 문서 범위를 벗어났습니다.`);
-            }
-            const target = coords[step.index];
-            const curLen = target.length;
+            const target = requireParagraphCoord(targetWasm, step.index);
+            const curLen = targetWasm.getParagraphLength(target.section, target.paragraph);
             const curText = curLen > 0
               ? cleanPlainText(targetWasm.getTextRange(target.section, target.paragraph, 0, curLen))
               : '';
@@ -2381,7 +2491,7 @@ export function applyCopilotEdits(
             const replaceLines = parsedReplace.lines;
             const replacement = replaceLines[0]?.text ?? '';
             if (replaceLines.length > 1) {
-              assertEditableParagraph(targetWasm, target.section, target.paragraph, curLen);
+              assertEditableParagraph(targetWasm, target.section, target.paragraph, curLen, fieldCache);
               const charStart = codePointIndexOfUtf16(curText, firstAt);
               const charCount = codePointLength(step.search);
               const markupPresent = isRichMarkup(step.replace);
@@ -2430,7 +2540,7 @@ export function applyCopilotEdits(
                 throw new Error(`치환 후 문단 길이가 ${COPILOT_MAX_PARAGRAPH_CHARS}자를 초과했습니다.`);
               }
               if (typeof targetWasm.applyCharFormat === 'function') {
-                assertEditableParagraph(targetWasm, target.section, target.paragraph, curLen);
+                assertEditableParagraph(targetWasm, target.section, target.paragraph, curLen, fieldCache);
                 const charStart = codePointIndexOfUtf16(curText, firstAt);
                 const charCount = codePointLength(step.search);
                 const res = targetWasm.replaceText(target.section, target.paragraph, charStart, charCount, replacement);
@@ -2450,12 +2560,12 @@ export function applyCopilotEdits(
                   charOffset: charStart + codePointLength(replacement),
                 };
               } else {
-                const res = replaceSingleParagraphWithLines(targetWasm, target.section, target.paragraph, nextText);
+                const res = replaceSingleParagraphWithLines(targetWasm, target.section, target.paragraph, nextText, fieldCache);
                 pos = { sectionIndex: target.section, paragraphIndex: res.paragraph, charOffset: res.charOffset };
               }
             }
           } else if (step.kind === 'replace_range') {
-            pos = applyRangeReplaceStep(targetWasm, step.startIndex, step.endIndex, step.texts);
+            pos = applyRangeReplaceStep(targetWasm, step.startIndex, step.endIndex, step.texts, fieldCache);
           } else if (step.kind === 'insert_after') {
             pos = applyInsertAfterStep(targetWasm, step.index, step.texts);
           } else if (step.kind === 'append') {
@@ -2473,8 +2583,10 @@ export function applyCopilotEdits(
           } else if (step.kind === 'table_structure') {
             pos = applyTableStructureStep(targetWasm, step);
           } else if (step.kind === 'replace_blocks' || step.kind === 'append_blocks') {
-            pos = applyBlocksStep(targetWasm, step);
+            pos = applyBlocksStep(targetWasm, step, fieldCache);
           }
+          // Edits can shift paragraph indexes or fields, so the next step reads the field list again.
+          fieldCache.index = undefined;
         }
         if (deferred && typeof targetWasm.flushDeferredPagination === 'function') {
           targetWasm.flushDeferredPagination();
@@ -2492,13 +2604,12 @@ export function applyCopilotEdits(
   });
 
   const afterTable = buildFlatParagraphTable(wasm);
-  const globalIndex = globalIndexOfPos(finalPos, afterTable.sectionOffsets, afterTable.coords.length);
-  const coord = afterTable.coords[globalIndex] ?? {
-    index: 0,
-    section: 0,
-    paragraph: 0,
-    length: wasm.getSectionCount() > 0 && wasm.getParagraphCount(0) > 0 ? wasm.getParagraphLength(0, 0) : 0,
-  };
+  const globalIndex = globalIndexOfPos(finalPos, afterTable.sectionOffsets, afterTable.total);
+  const located = coordAt(afterTable, globalIndex);
+  const coord = located ?? { index: 0, section: 0, paragraph: 0 };
+  const coordLength = located
+    ? wasm.getParagraphLength(coord.section, coord.paragraph)
+    : (wasm.getSectionCount() > 0 && wasm.getParagraphCount(0) > 0 ? wasm.getParagraphLength(0, 0) : 0);
 
   // Clear any pre-existing selection (e.g. from focusTarget before apply) and collapse caret onto finalPos,
   // falling back to the clamped valid paragraph start if finalPos became invalid after range deletion.
@@ -2511,13 +2622,13 @@ export function applyCopilotEdits(
     documentGeneration: wasm.documentGeneration,
     pageCountBefore,
     pageCountAfter: wasm.pageCount,
-    totalParagraphsAfter: afterTable.coords.length,
+    totalParagraphsAfter: afterTable.total,
     focusTarget: {
       kind: 'body_paragraph',
       section: coord.section,
       paragraph: coord.paragraph,
       charOffset: 0,
-      length: coord.length,
+      length: coordLength,
       globalIndex: coord.index,
     },
   };
@@ -2598,17 +2709,14 @@ export function previewCopilotText(
   ) {
     throw new Error('문서가 변경되어 미리보기를 적용할 수 없습니다.');
   }
-  const { coords } = buildFlatParagraphTable(wasm);
-  if (params.index >= coords.length) {
-    throw new Error(`문단 번호(${params.index + 1})가 문서 범위를 벗어났습니다.`);
-  }
-  const c = coords[params.index];
-  assertEditableParagraph(wasm, c.section, c.paragraph, c.length);
-  if (params.charOffset > c.length || params.charOffset + params.deleteCount > c.length) {
+  const c = requireParagraphCoord(wasm, params.index);
+  const cLength = wasm.getParagraphLength(c.section, c.paragraph);
+  assertEditableParagraph(wasm, c.section, c.paragraph, cLength);
+  if (params.charOffset > cLength || params.charOffset + params.deleteCount > cLength) {
     throw new Error('미리보기 문자 오프셋이 문단 범위를 벗어났습니다.');
   }
   const insertedChars = codePointLength(params.text);
-  const nextLength = c.length - params.deleteCount + insertedChars;
+  const nextLength = cLength - params.deleteCount + insertedChars;
   if (nextLength > COPILOT_MAX_PARAGRAPH_CHARS) {
     throw new Error(`미리보기 후 문단 길이가 ${COPILOT_MAX_PARAGRAPH_CHARS}자를 초과했습니다.`);
   }

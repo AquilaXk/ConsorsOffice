@@ -108,6 +108,7 @@ export const NOTICE_TESTS = [
 /** Cross-cutting suites outside test-hwp-* that directly import apps/hwp-studio/src/** modules. */
 export const HWP_STUDIO_EXTRA_TESTS = [
   "test-copilot-bridge-controls.mjs",
+  "test-copilot-bridge-p0-11.mjs",
   "test-copilot-edit-mode-pd386.mjs",
   "test-pretendard-variable-pd298.mjs",
   "test-webui-copilot-overhaul.mjs",

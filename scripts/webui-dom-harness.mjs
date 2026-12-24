@@ -28,15 +28,39 @@ function runCachedModule(resolvedPath) {
   entry.fn(modObj.exports, entry.req, modObj, resolvedPath, entry.dir);
   return modObj.exports;
 }
-const PROD_PRE_SCRIPTS = [
-  "../crates/consorsoffice-app/ui/theme.js",
-  "../crates/consorsoffice-app/ui/zoom-range.js",
-  "../crates/consorsoffice-app/ui/icons.js",
-  "../crates/consorsoffice-app/ui/dialog-lazy.js",
-  "../crates/consorsoffice-app/ui/pii-local-scan.js",
-  "../crates/consorsoffice-app/ui/font-metrics-data.js",
-  "../crates/consorsoffice-app/ui/sheet-utils.js",
-  "../crates/consorsoffice-app/ui/solid-island.js",
+// The page loads its classic scripts in the order of its <script src> tags. Parse that order here so the
+// harness runs the same modules in the same order, including scripts added to index.html later. Module
+// scripts (type="module", e.g. solid-boot.js) are loaded by the shell's ESM runtime; the harness supplies
+// the same Solid runtime through `loadSolidRuntime` before running the classic scripts.
+const INDEX_SCRIPTS = (() => {
+  const scripts = [];
+  const tagRe = /<script\b([^>]*)>/gi;
+  const srcRe = /\bsrc\s*=\s*"\.\/([^"]+)"/i;
+  const moduleRe = /\btype\s*=\s*"module"/i;
+  let match;
+  while ((match = tagRe.exec(INDEX_HTML_RAW)) !== null) {
+    const attrs = match[1];
+    const src = srcRe.exec(attrs);
+    if (!src || moduleRe.test(attrs)) continue;
+    const resolvedPath = cjsRequire.resolve(path.resolve(path.dirname(INDEX_HTML_PATH), src[1]));
+    scripts.push({ name: src[1], resolvedPath });
+  }
+  return scripts;
+})();
+
+/** Relative UI script names in the order index.html lists them (classic scripts only). */
+export function listWorkspaceScriptNames() {
+  return INDEX_SCRIPTS.map((script) => script.name);
+}
+
+// Test-only formula, sort and offline IPC support is spliced in right after `sheet-utils.js`: its offline
+// RPC reads `__CONSORSOFFICE_SHEET_UTILS__`, and no page module before that point depends on it.
+const TEST_SUPPORT_AFTER = "sheet-utils.js";
+const TEST_SUPPORT_MODULES = [
+  "./test-support/offline-formula-ast.js",
+  "./test-support/offline-formula-eval.js",
+  "./test-support/offline-sort.js",
+  "./test-support/offline-rpc.js",
 ].map((relPath) => ({
   relPath,
   resolvedPath: cjsRequire.resolve(relPath),
@@ -49,473 +73,6 @@ function loadSolidRuntime() {
   }
   return cachedSolidRuntimePromise;
 }
-
-const TEST_SUPPORT_MODULES = [
-  "./test-support/offline-formula-ast.js",
-  "./test-support/offline-formula-eval.js",
-  "./test-support/offline-sort.js",
-  "./test-support/offline-rpc.js",
-].map((relPath) => ({
-  relPath,
-  resolvedPath: cjsRequire.resolve(relPath),
-}));
-
-const PROD_APP_SCRIPTS = [
-  "../crates/consorsoffice-app/ui/home-templates.js",
-  "../crates/consorsoffice-app/ui/home-screen.js",
-  "../crates/consorsoffice-app/ui/recent-documents-dialog.js",
-  "../crates/consorsoffice-app/ui/update-notice.js",
-  "../crates/consorsoffice-app/ui/pii-dom-scrubber.js",
-  "../crates/consorsoffice-app/ui/sheet-rules.js",
-  "../crates/consorsoffice-app/ui/sheet-names.js",
-  "../crates/consorsoffice-app/ui/sheet-link.js",
-  "../crates/consorsoffice-app/ui/sheet-spill.js",
-  "../crates/consorsoffice-app/ui/sheet-calc-options.js",
-  "../crates/consorsoffice-app/ui/sheet-store-scrub.js",
-  "../crates/consorsoffice-app/ui/sheet-store.js",
-  "../crates/consorsoffice-app/ui/ribbon-catalog.js",
-  "../crates/consorsoffice-app/ui/command-registry.js",
-  "../crates/consorsoffice-app/ui/save-payload-doc-meta.js",
-  "../crates/consorsoffice-app/ui/save-payload-table.js",
-  "../crates/consorsoffice-app/ui/save-payload.js",
-  "../crates/consorsoffice-app/ui/doc-open-type.js",
-  "../crates/consorsoffice-app/ui/doc-text-fx.js",
-  "../crates/consorsoffice-app/ui/doc-text-picture.js",
-  "../crates/consorsoffice-app/ui/doc-runs.js",
-  "../crates/consorsoffice-app/ui/doc-ime.js",
-  "../crates/consorsoffice-app/ui/doc-paste-sanitize.js",
-  "../crates/consorsoffice-app/ui/doc-clipboard-images.js",
-  "../crates/consorsoffice-app/ui/doc-rtf.js",
-  "../crates/consorsoffice-app/ui/doc-paste-model.js",
-  "../crates/consorsoffice-app/ui/doc-paste-dom.js",
-  "../crates/consorsoffice-app/ui/doc-paste.js",
-  "../crates/consorsoffice-app/ui/doc-paste-special.js",
-  "../crates/consorsoffice-app/ui/doc-line-spacing.js",
-  "../crates/consorsoffice-app/ui/doc-paragraph-dialog.js",
-  "../crates/consorsoffice-app/ui/doc-font-defaults.js",
-  "../crates/consorsoffice-app/ui/doc-font-dialog.js",
-  "../crates/consorsoffice-app/ui/doc-font-styles.js",
-  "../crates/consorsoffice-app/ui/doc-runs-para.js",
-  "../crates/consorsoffice-app/ui/doc-runs-ui.js",
-  "../crates/consorsoffice-app/ui/doc-link.js",
-  "../crates/consorsoffice-app/ui/doc-toc.js",
-  "../crates/consorsoffice-app/ui/doc-table-grid.js",
-  "../crates/consorsoffice-app/ui/doc-image.js",
-  "../crates/consorsoffice-app/ui/doc-symbol-dialog.js",
-  "../crates/consorsoffice-app/ui/doc-status-text.js",
-  "../crates/consorsoffice-app/ui/doc-word-count.js",
-  "../crates/consorsoffice-app/ui/doc-word-commands.js",
-  "../crates/consorsoffice-app/ui/doc-format-tools.js",
-  "../crates/consorsoffice-app/ui/text-case-core.js",
-  "../crates/consorsoffice-app/ui/doc-text-case.js",
-  "../crates/consorsoffice-app/ui/doc-word-model.js",
-  "../crates/consorsoffice-app/ui/doc-word-fields.js",
-  "../crates/consorsoffice-app/ui/doc-field-dialog.js",
-  "../crates/consorsoffice-app/ui/doc-gen-list.js",
-  "../crates/consorsoffice-app/ui/doc-figures.js",
-  "../crates/consorsoffice-app/ui/doc-index.js",
-  "../crates/consorsoffice-app/ui/doc-cite-model.js",
-  "../crates/consorsoffice-app/ui/doc-cite-format.js",
-  "../crates/consorsoffice-app/ui/doc-cite.js",
-  "../crates/consorsoffice-app/ui/doc-cite-ui.js",
-  "../crates/consorsoffice-app/ui/doc-word-layout.js",
-  "../crates/consorsoffice-app/ui/doc-page-look.js",
-  "../crates/consorsoffice-app/ui/doc-options.js",
-  "../crates/consorsoffice-app/ui/office-options.js",
-  "../crates/consorsoffice-app/ui/doc-object-layer.js",
-  "../crates/consorsoffice-app/ui/doc-design-ui.js",
-  "../crates/consorsoffice-app/ui/doc-review-pane-ui.js",
-  "../crates/consorsoffice-app/ui/doc-mailings-ui.js",
-  "../crates/consorsoffice-app/ui/doc-hyphenation.js",
-  "../crates/consorsoffice-app/ui/doc-word-image.js",
-  "../crates/consorsoffice-app/ui/doc-context-menu.js",
-  "../crates/consorsoffice-app/ui/doc-word-blocks.js",
-  "../crates/consorsoffice-app/ui/doc-word-columns.js",
-  "../crates/consorsoffice-app/ui/doc-word-tabs.js",
-  "../crates/consorsoffice-app/ui/doc-para-border.js",
-  "../crates/consorsoffice-app/ui/doc-drop-cap.js",
-  "../crates/consorsoffice-app/ui/doc-text-box.js",
-  "../crates/consorsoffice-app/ui/doc-text-box-format.js",
-  "../crates/consorsoffice-app/ui/doc-wordart.js",
-  "../crates/consorsoffice-app/ui/doc-word-math.js",
-  "../crates/consorsoffice-app/ui/doc-math-convert.js",
-  "../crates/consorsoffice-app/ui/doc-math-edit.js",
-  "../crates/consorsoffice-app/ui/doc-styles.js",
-  "../crates/consorsoffice-app/ui/doc-multilevel-list.js",
-  "../crates/consorsoffice-app/ui/doc-view-pages.js",
-  "../crates/consorsoffice-app/ui/doc-reading-mode.js",
-  "../crates/consorsoffice-app/ui/pages-commands.js",
-  "../crates/consorsoffice-app/ui/doc-templates.js",
-  "../crates/consorsoffice-app/ui/pages-templates.js",
-  "../crates/consorsoffice-app/ui/pages-thumbs.js",
-  "../crates/consorsoffice-app/ui/pages-toc-sidebar.js",
-  "../crates/consorsoffice-app/ui/doc-form-controls.js",
-  "../crates/consorsoffice-app/ui/doc-mailmerge-data.js",
-  "../crates/consorsoffice-app/ui/doc-dialogs-ext.js",
-  "../crates/consorsoffice-app/ui/split-compare.js",
-  "../crates/consorsoffice-app/ui/doc-notes.js",
-  "../crates/consorsoffice-app/ui/doc-review-nav.js",
-  "../crates/consorsoffice-app/ui/doc-nav-pane.js",
-  "../crates/consorsoffice-app/ui/doc-notes-ui.js",
-  "../crates/consorsoffice-app/ui/border-styles.js",
-  "../crates/consorsoffice-app/ui/doc-table-style.js",
-  "../crates/consorsoffice-app/ui/doc-table-runs.js",
-  "../crates/consorsoffice-app/ui/doc-table-tab.js",
-  "../crates/consorsoffice-app/ui/doc-table.js",
-  "../crates/consorsoffice-app/ui/doc-pages-core.js",
-  "../crates/consorsoffice-app/ui/doc-pages.js",
-  "../crates/consorsoffice-app/ui/doc-page-frame.js",
-  "../crates/consorsoffice-app/ui/doc-page-setup.js",
-  "../crates/consorsoffice-app/ui/doc-page-overlays.js",
-  "../crates/consorsoffice-app/ui/doc-page-print.js",
-  "../crates/consorsoffice-app/ui/desktop-bridge.js",
-  "../crates/consorsoffice-app/ui/window-bridge.js",
-  "../crates/consorsoffice-app/ui/ipc-transport.js",
-  "../crates/consorsoffice-app/ui/menu-keyboard.js",
-  "../crates/consorsoffice-app/ui/menu-kinds.js",
-  "../crates/consorsoffice-app/ui/custom-select.js",
-  "../crates/consorsoffice-app/ui/number-stepper.js",
-  "../crates/consorsoffice-app/ui/color-picker.js",
-  "../crates/consorsoffice-app/ui/workspace-scrub.js",
-  "../crates/consorsoffice-app/ui/find-core.js",
-  "../crates/consorsoffice-app/ui/find-doc.js",
-  "../crates/consorsoffice-app/ui/find-sheet.js",
-  "../crates/consorsoffice-app/ui/find-base.js",
-  "../crates/consorsoffice-app/ui/module-search.js",
-  "../crates/consorsoffice-app/ui/find-replace.js",
-  "../crates/consorsoffice-app/ui/slide-svg.js",
-  "../crates/consorsoffice-app/ui/slide-snap.js",
-  "../crates/consorsoffice-app/ui/slide-fx.js",
-  "../crates/consorsoffice-app/ui/slide-ext.js",
-  "../crates/consorsoffice-app/ui/slide-group.js",
-  "../crates/consorsoffice-app/ui/slide-stage-size.js",
-  "../crates/consorsoffice-app/ui/slide-table-span.js",
-  "../crates/consorsoffice-app/ui/slide-canvas.js",
-  "../crates/consorsoffice-app/ui/slide-canvas-controller.js",
-  "../crates/consorsoffice-app/ui/slide-clipboard.js",
-  "../crates/consorsoffice-app/ui/slide-context-menu.js",
-  "../crates/consorsoffice-app/ui/slide-dialogs.js",
-  "../crates/consorsoffice-app/ui/slide-format.js",
-  "../crates/consorsoffice-app/ui/slide-page.js",
-  "../crates/consorsoffice-app/ui/slide-master-views.js",
-  "../crates/consorsoffice-app/ui/slide-anim.js",
-  "../crates/consorsoffice-app/ui/slide-painter.js",
-  "../crates/consorsoffice-app/ui/slide-font-steps.js",
-  "../crates/consorsoffice-app/ui/slide-font.js",
-  "../crates/consorsoffice-app/ui/slide-overview.js",
-  "../crates/consorsoffice-app/ui/slide-show-setup.js",
-  "../crates/consorsoffice-app/ui/slide-show-timing.js",
-  "../crates/consorsoffice-app/ui/slide-colors.js",
-  "../crates/consorsoffice-app/ui/slide-quick-styles.js",
-  "../crates/consorsoffice-app/ui/slide-themes.js",
-  "../crates/consorsoffice-app/ui/slide-compare-merge.js",
-  "../crates/consorsoffice-app/ui/slide-compare.js",
-  "../crates/consorsoffice-app/ui/slide-size.js",
-  "../crates/consorsoffice-app/ui/slide-crop.js",
-  "../crates/consorsoffice-app/ui/slide-guides.js",
-  "../crates/consorsoffice-app/ui/slide-media.js",
-  "../crates/consorsoffice-app/ui/slide-parity-ui.js",
-  "../crates/consorsoffice-app/ui/slide-textwarp-data.js",
-  "../crates/consorsoffice-app/ui/slide-textwarp.js",
-  "../crates/consorsoffice-app/ui/slide-wordart.js",
-  "../crates/consorsoffice-app/ui/slide-math.js",
-  "../crates/consorsoffice-app/ui/slide-anim-path.js",
-  "../crates/consorsoffice-app/ui/slide-outline.js",
-  "../crates/consorsoffice-app/ui/slide-rehearse.js",
-  "../crates/consorsoffice-app/ui/slide-handout.js",
-  "../crates/consorsoffice-app/ui/slide-table.js",
-  "../crates/consorsoffice-app/ui/slide-show-anim.js",
-  "../crates/consorsoffice-app/ui/slide-preview.js",
-  "../crates/consorsoffice-app/ui/slide-text-case.js",
-  "../crates/consorsoffice-app/ui/slide-reset.js",
-  "../crates/consorsoffice-app/ui/slide-reading-view.js",
-  "../crates/consorsoffice-app/ui/slide-select-objects.js",
-  "../crates/consorsoffice-app/ui/slide-select-pane.js",
-  "../crates/consorsoffice-app/ui/slide-anim-copy.js",
-  "../crates/consorsoffice-app/ui/slide-deck-lists.js",
-  "../crates/consorsoffice-app/ui/slide-shows.js",
-  "../crates/consorsoffice-app/ui/slide-section.js",
-  "../crates/consorsoffice-app/ui/slide-comments.js",
-  "../crates/consorsoffice-app/ui/slide-actions.js",
-  "../crates/consorsoffice-app/ui/slide-show-effects.js",
-  "../crates/consorsoffice-app/ui/slide-text-body.js",
-  "../crates/consorsoffice-app/ui/slide-text-cols.js",
-  "../crates/consorsoffice-app/ui/slide-view-color.js",
-  "../crates/consorsoffice-app/ui/office-props.js",
-  "../crates/consorsoffice-app/ui/office-password.js",
-  "../crates/consorsoffice-app/ui/doc-compare.js",
-  "../crates/consorsoffice-app/ui/doc-window-actions.js",
-  "../crates/consorsoffice-app/ui/workspace-tools-chrome.js",
-  "../crates/consorsoffice-app/ui/workspace-tools.js",
-  "../crates/consorsoffice-app/ui/workspace-panels.js",
-  "../crates/consorsoffice-app/ui/sheet-numfmt.js",
-  "../crates/consorsoffice-app/ui/sheet-numfmt-display.js",
-  "../crates/consorsoffice-app/ui/sheet-pivot-model.js",
-  "../crates/consorsoffice-app/ui/sheet-row-height.js",
-  "../crates/consorsoffice-app/ui/sheet-default-font.js",
-  "../crates/consorsoffice-app/ui/sheet-layout-objects.js",
-  "../crates/consorsoffice-app/ui/sheet-layout.js",
-  "../crates/consorsoffice-app/ui/sheet-table-presets.js",
-  "../crates/consorsoffice-app/ui/sheet-table-style.js",
-  "../crates/consorsoffice-app/ui/sheet-table-ops.js",
-  "../crates/consorsoffice-app/ui/sheet-table-gallery.js",
-  "../crates/consorsoffice-app/ui/sheet-hidden-rows.js",
-  "../crates/consorsoffice-app/ui/sheet-table-bake.js",
-  "../crates/consorsoffice-app/ui/sheet-table-totals.js",
-  "../crates/consorsoffice-app/ui/sheet-table-style-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-table-dedupe.js",
-  "../crates/consorsoffice-app/ui/sheet-slicer.js",
-  "../crates/consorsoffice-app/ui/sheet-table-grow.js",
-  "../crates/consorsoffice-app/ui/sheet-table-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-view-state.js",
-  "../crates/consorsoffice-app/ui/sheet-protect.js",
-  "../crates/consorsoffice-app/ui/sheet-tab-names.js",
-  "../crates/consorsoffice-app/ui/sheet-tab-strip.js",
-  "../crates/consorsoffice-app/ui/sheet-outline.js",
-  "../crates/consorsoffice-app/ui/sheet-refs.js",
-  "../crates/consorsoffice-app/ui/sheet-ref-tokens.js",
-  "../crates/consorsoffice-app/ui/sheet-look.js",
-  "../crates/consorsoffice-app/ui/sheet-row-fit.js",
-  "../crates/consorsoffice-app/ui/sheet-freeze.js",
-  "../crates/consorsoffice-app/ui/sheet-grid-text.js",
-  "../crates/consorsoffice-app/ui/sheet-grid-selection.js",
-  "../crates/consorsoffice-app/ui/sheet-grid-layout-paint.js",
-  "../crates/consorsoffice-app/ui/sheet-grid.js",
-  "../crates/consorsoffice-app/ui/sheet-paste-core.js",
-  "../crates/consorsoffice-app/ui/sheet-fill-core.js",
-  "../crates/consorsoffice-app/ui/sheet-clip-html.js",
-  "../crates/consorsoffice-app/ui/sheet-clipboard.js",
-  "../crates/consorsoffice-app/ui/sheet-col-fit.js",
-  "../crates/consorsoffice-app/ui/sheet-fill-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-fill-series.js",
-  "../crates/consorsoffice-app/ui/sheet-fill-menu.js",
-  "../crates/consorsoffice-app/ui/sheet-paste-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-formula-point.js",
-  "../crates/consorsoffice-app/ui/sheet-point-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-nav.js",
-  "../crates/consorsoffice-app/ui/sheet-multi-range.js",
-  "../crates/consorsoffice-app/ui/sheet-shortcuts.js",
-  "../crates/consorsoffice-app/ui/sheet-edit-box.js",
-  "../crates/consorsoffice-app/ui/sheet-selection-chrome.js",
-  "../crates/consorsoffice-app/ui/sheet-mouse.js",
-  "../crates/consorsoffice-app/ui/sheet-input.js",
-  "../crates/consorsoffice-app/ui/sheet-sort.js",
-  "../crates/consorsoffice-app/ui/sheet-ops.js",
-  "../crates/consorsoffice-app/ui/sheet-dialog-kit.js",
-  "../crates/consorsoffice-app/ui/sheet-pivot-ops.js",
-  "../crates/consorsoffice-app/ui/sheet-pivot-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-dv-widgets.js",
-  "../crates/consorsoffice-app/ui/sheet-cf-presets.js",
-  "../crates/consorsoffice-app/ui/sheet-cf-preview.js",
-  "../crates/consorsoffice-app/ui/sheet-cf-quick-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-cf-bar-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-rules-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-format.js",
-  "../crates/consorsoffice-app/ui/sheet-numfmt-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-look-ops.js",
-  "../crates/consorsoffice-app/ui/sheet-color-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-look-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-filter.js",
-  "../crates/consorsoffice-app/ui/sheet-filter-ui.js",
-  "../crates/consorsoffice-app/ui/chart-kind-doughnut.js",
-  "../crates/consorsoffice-app/ui/chart-kind-radar.js",
-  "../crates/consorsoffice-app/ui/chart-kind-bubble.js",
-  "../crates/consorsoffice-app/ui/chart-kind-stock.js",
-  "../crates/consorsoffice-app/ui/chart-kind-combo.js",
-  "../crates/consorsoffice-app/ui/sheet-chart-format.js",
-  "../crates/consorsoffice-app/ui/sheet-chart-data.js",
-  "../crates/consorsoffice-app/ui/sheet-chart-svg.js",
-  "../crates/consorsoffice-app/ui/sheet-chart-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-sort-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-view-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-view-options.js",
-  "../crates/consorsoffice-app/ui/sheet-zoom-selection.js",
-  "../crates/consorsoffice-app/ui/sheet-trace.js",
-  "../crates/consorsoffice-app/ui/sheet-trace-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-formula-steps.js",
-  "../crates/consorsoffice-app/ui/sheet-formula-eval-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-error-check.js",
-  "../crates/consorsoffice-app/ui/a11y-check-core.js",
-  "../crates/consorsoffice-app/ui/sheet-a11y.js",
-  "../crates/consorsoffice-app/ui/sheet-watch.js",
-  "../crates/consorsoffice-app/ui/sheet-page.js",
-  "../crates/consorsoffice-app/ui/sheet-page-print.js",
-  "../crates/consorsoffice-app/ui/sheet-names-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-link-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-protect-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-protect-ranges.js",
-  "../crates/consorsoffice-app/ui/sheet-outline-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-tabs.js",
-  "../crates/consorsoffice-app/ui/sheet-tab-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-tab-menu.js",
-  "../crates/consorsoffice-app/ui/sheet-media-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-shape-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-select-pane.js",
-  "../crates/consorsoffice-app/ui/sheet-object-arrange.js",
-  "../crates/consorsoffice-app/ui/sheet-note-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-row-resize.js",
-  "../crates/consorsoffice-app/ui/sheet-size-dialogs.js",
-  "../crates/consorsoffice-app/ui/sheet-context-menu.js",
-  "../crates/consorsoffice-app/ui/sheet-text-columns.js",
-  "../crates/consorsoffice-app/ui/sheet-special-cells.js",
-  "../crates/consorsoffice-app/ui/sheet-goto.js",
-  "../crates/consorsoffice-app/ui/sheet-pick-list.js",
-  "../crates/consorsoffice-app/ui/sheet-subtotal.js",
-  "../crates/consorsoffice-app/ui/sheet-subtotal-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-consolidate.js",
-  "../crates/consorsoffice-app/ui/sheet-consolidate-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-spark-svg.js",
-  "../crates/consorsoffice-app/ui/sheet-spark-store.js",
-  "../crates/consorsoffice-app/ui/sheet-spark-paint.js",
-  "../crates/consorsoffice-app/ui/sheet-spark-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-clear-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-format-painter.js",
-  "../crates/consorsoffice-app/ui/sheet-adv-filter.js",
-  "../crates/consorsoffice-app/ui/sheet-goal-seek.js",
-  "../crates/consorsoffice-app/ui/sheet-whatif-engine.js",
-  "../crates/consorsoffice-app/ui/sheet-data-table-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-scenario-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-solver-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-flash-fill.js",
-  "../crates/consorsoffice-app/ui/sheet-bg-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-equation-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-theme-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-pivot-chart-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-forecast-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-analysis-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-remaining-ui.js",
-  "../crates/consorsoffice-app/ui/sheet-cell-style-list.js",
-  "../crates/consorsoffice-app/ui/sheet-cell-styles.js",
-  "../crates/consorsoffice-app/ui/sheet-structure.js",
-  "../crates/consorsoffice-app/ui/sheet-cell-write.js",
-  "../crates/consorsoffice-app/ui/sheet-view-live.js",
-  "../crates/consorsoffice-app/ui/sheet-cell-edit.js",
-  "../crates/consorsoffice-app/ui/sheet-formula-bar.js",
-  "../crates/consorsoffice-app/ui/sheet-controller.js",
-  "../crates/consorsoffice-app/ui/sheet-delta.js",
-  "../crates/consorsoffice-app/ui/sheet-history.js",
-  "../crates/consorsoffice-app/ui/command-history.js",
-  "../crates/consorsoffice-app/ui/workspace-history.js",
-  "../crates/consorsoffice-app/ui/ribbon-doc-effects.js",
-  "../crates/consorsoffice-app/ui/ribbon-history.js",
-  "../crates/consorsoffice-app/ui/workspace-session-edit.js",
-  "../crates/consorsoffice-app/ui/workspace-recovery.js",
-  "../crates/consorsoffice-app/ui/workspace-session.js",
-  "../crates/consorsoffice-app/ui/file-open-doc.js",
-  "../crates/consorsoffice-app/ui/file-open.js",
-  "../crates/consorsoffice-app/ui/pdf-edit.js",
-  "../crates/consorsoffice-app/ui/slide-style-bar.js",
-  "../crates/consorsoffice-app/ui/slide-thumb-view.js",
-  "../crates/consorsoffice-app/ui/slide-studio.js",
-  "../crates/consorsoffice-app/ui/hwp-host.js",
-  "../crates/consorsoffice-app/ui/hwp-print.js",
-  "../crates/consorsoffice-app/ui/office-print.js",
-  "../crates/consorsoffice-app/ui/hwp-session.js",
-  "../crates/consorsoffice-app/ui/native-menu-hwp.js",
-  "../crates/consorsoffice-app/ui/native-menu-doc.js",
-  "../crates/consorsoffice-app/ui/native-menu-sheet.js",
-  "../crates/consorsoffice-app/ui/native-menu-slide.js",
-  "../crates/consorsoffice-app/ui/shell-chrome.js",
-  "../crates/consorsoffice-app/ui/copilot-catalog.js",
-  "../crates/consorsoffice-app/ui/copilot-text.js",
-  "../crates/consorsoffice-app/ui/copilot-diff.js",
-  "../crates/consorsoffice-app/ui/copilot-markdown.js",
-  "../crates/consorsoffice-app/ui/copilot-doc-html.js",
-  "../crates/consorsoffice-app/ui/copilot-edit-mode.js",
-  "../crates/consorsoffice-app/ui/copilot-vision.js",
-  "../crates/consorsoffice-app/ui/copilot-sheet-ops.js",
-  "../crates/consorsoffice-app/ui/copilot-slide-read.js",
-  "../crates/consorsoffice-app/ui/copilot-ext-ops.js",
-  "../crates/consorsoffice-app/ui/copilot-presence.js",
-  "../crates/consorsoffice-app/ui/copilot-tool-registry.js",
-  "../crates/consorsoffice-app/ui/copilot-spatial.js",
-  "../crates/consorsoffice-app/ui/copilot-typing.js",
-  "../crates/consorsoffice-app/ui/copilot-cursor.js",
-  "../crates/consorsoffice-app/ui/copilot-timeline.js",
-  "../crates/consorsoffice-app/ui/copilot-stream.js",
-  "../crates/consorsoffice-app/ui/copilot-pdf-ops.js",
-  "../crates/consorsoffice-app/ui/copilot-preview.js",
-  "../crates/consorsoffice-app/ui/copilot-perform-slide.js",
-  "../crates/consorsoffice-app/ui/copilot-perform-sheet.js",
-  "../crates/consorsoffice-app/ui/copilot-perform-ext.js",
-  "../crates/consorsoffice-app/ui/copilot-perform-hwp.js",
-  "../crates/consorsoffice-app/ui/copilot-perform-cite.js",
-  "../crates/consorsoffice-app/ui/copilot-perform.js",
-  "../crates/consorsoffice-app/ui/copilot-actuator.js",
-  "../crates/consorsoffice-app/ui/copilot-real.js",
-  "../crates/consorsoffice-app/ui/copilot-real-doc.js",
-  "../crates/consorsoffice-app/ui/copilot-real-ext.js",
-  "../crates/consorsoffice-app/ui/copilot-real-sheet.js",
-  "../crates/consorsoffice-app/ui/copilot-real-slide.js",
-  "../crates/consorsoffice-app/ui/copilot-real-turn.js",
-  "../crates/consorsoffice-app/ui/copilot-actions.js",
-  "../crates/consorsoffice-app/ui/copilot-context-compact.js",
-  "../crates/consorsoffice-app/ui/copilot-session-anchor.js",
-  "../crates/consorsoffice-app/ui/copilot-agent-loop.js",
-  "../crates/consorsoffice-app/ui/copilot-ghost.js",
-  "../crates/consorsoffice-app/ui/copilot-instructions.js",
-  "../crates/consorsoffice-app/ui/copilot-prefs.js",
-  "../crates/consorsoffice-app/ui/copilot-keychain-ui.js",
-  "../crates/consorsoffice-app/ui/copilot-model-ui.js",
-  "../crates/consorsoffice-app/ui/copilot-composer-input.js",
-  "../crates/consorsoffice-app/ui/copilot-feedback.js",
-  "../crates/consorsoffice-app/ui/copilot-plus-menu.js",
-  "../crates/consorsoffice-app/ui/copilot-popup-menu.js",
-  "../crates/consorsoffice-app/ui/copilot-step-labels.js",
-  "../crates/consorsoffice-app/ui/copilot-thread-view.js",
-  "../crates/consorsoffice-app/ui/copilot-threads.js",
-  "../crates/consorsoffice-app/ui/copilot-queue.js",
-  "../crates/consorsoffice-app/ui/copilot-turn-rail.js",
-  "../crates/consorsoffice-app/ui/copilot-suggestions.js",
-  "../crates/consorsoffice-app/ui/copilot-mentions.js",
-  "../crates/consorsoffice-app/ui/copilot-inline.js",
-  "../crates/consorsoffice-app/ui/copilot-revisions.js",
-  "../crates/consorsoffice-app/ui/copilot-mcp-ui.js",
-  "../crates/consorsoffice-app/ui/copilot-ui.js",
-  "../crates/consorsoffice-app/ui/base-model.js",
-  "../crates/consorsoffice-app/ui/base-query-cache.js",
-  "../crates/consorsoffice-app/ui/base-virtual.js",
-  "../crates/consorsoffice-app/ui/base-grid-window.js",
-  "../crates/consorsoffice-app/ui/base-cell-nav.js",
-  "../crates/consorsoffice-app/ui/base-clipboard.js",
-  "../crates/consorsoffice-app/ui/base-cell-select.js",
-  "../crates/consorsoffice-app/ui/base-grid-size.js",
-  "../crates/consorsoffice-app/ui/base-import.js",
-  "../crates/consorsoffice-app/ui/base-studio.js",
-  "../crates/consorsoffice-app/ui/board-router.js",
-  "../crates/consorsoffice-app/ui/board-chart-editor.js",
-  "../crates/consorsoffice-app/ui/board-style-bar.js",
-  "../crates/consorsoffice-app/ui/board-studio.js",
-  "../crates/consorsoffice-app/ui/base-board-host.js",
-  "../crates/consorsoffice-app/ui/export-dialog.js",
-  "../crates/consorsoffice-app/ui/toolbar-scroll.js",
-  "../crates/consorsoffice-app/ui/doc-clipart.js",
-  "../crates/consorsoffice-app/ui/doc-ribbon-identical.js",
-  "../crates/consorsoffice-app/ui/doc-pen.js",
-  "../crates/consorsoffice-app/ui/sheet-ribbon-identical.js",
-  "../crates/consorsoffice-app/ui/sheet-pen.js",
-  "../crates/consorsoffice-app/ui/ribbon-chrome.js",
-  "../crates/consorsoffice-app/ui/ribbon-home-extras.js",
-  "../crates/consorsoffice-app/ui/ribbon-home-sheet.js",
-  "../crates/consorsoffice-app/ui/ribbon-home.js",
-  "../crates/consorsoffice-app/ui/ribbon-tabs.js",
-  "../crates/consorsoffice-app/ui/file-backstage.js",
-  "../crates/consorsoffice-app/ui/sheet-fn-dialog.js",
-  "../crates/consorsoffice-app/ui/pages-inspector-extras.js",
-  "../crates/consorsoffice-app/ui/pages-object-tabs.js",
-  "../crates/consorsoffice-app/ui/pages-ui.js",
-  "../crates/consorsoffice-app/ui/app-palette.js",
-  "../crates/consorsoffice-app/ui/app.js",
-  "../crates/consorsoffice-app/ui/print-preview.js",
-  "../crates/consorsoffice-app/ui/layout-lint-engine.js",
-  "../crates/consorsoffice-app/ui/layout-lint-ui.js",
-  "../crates/consorsoffice-app/ui/a11y-check-doc.js",
-  "../crates/consorsoffice-app/ui/a11y-check-slide.js",
-  "../crates/consorsoffice-app/ui/a11y-check-ui.js",
-].map((relPath) => ({
-  relPath,
-  resolvedPath: cjsRequire.resolve(relPath),
-}));
 
 const VOID_TAGS = new Set(["meta", "link", "input", "br", "hr", "img", "col"]);
 
@@ -1592,18 +1149,73 @@ function parseHtmlFragment(html, ownerDocument) {
   return root.childNodes;
 }
 
+// The initial page markup is parsed once into a descriptor tree; each later harness builds its own node
+// tree from that snapshot instead of scanning and decoding the HTML again.
+let cachedInitialDocumentTemplate = null;
+
+function snapshotDomNode(node) {
+  if (node.nodeType === 3) {
+    return { nodeType: 3, text: node._text };
+  }
+  const snapshot = {
+    nodeType: 1,
+    tagName: node.tagName,
+    attrs: Array.from(node._attrs.entries()),
+    explicitValue: node._explicitValue,
+    children: node.childNodes.map(snapshotDomNode),
+  };
+  if (node.tagName === "TEMPLATE" && node.content) {
+    snapshot.content = node.content.childNodes.map(snapshotDomNode);
+  }
+  return snapshot;
+}
+
+function buildDomNode(snapshot, ownerDocument) {
+  if (snapshot.nodeType === 3) {
+    return new MiniTextNode(snapshot.text, ownerDocument);
+  }
+  const el = new MiniElement(snapshot.tagName, ownerDocument);
+  for (const [name, value] of snapshot.attrs) el._attrs.set(name, value);
+  el._explicitValue = snapshot.explicitValue;
+  const children = snapshot.children.map((child) => buildDomNode(child, ownerDocument));
+  for (const child of children) child._parent = el;
+  el.childNodes = children;
+  if (snapshot.content) {
+    const contentChildren = snapshot.content.map((child) => buildDomNode(child, ownerDocument));
+    for (const child of contentChildren) child._parent = el.content;
+    el.content.childNodes = contentChildren;
+  }
+  return el;
+}
+
+function createInitialDocument(options) {
+  if (options.transformHtml) {
+    return new MiniDocument(options.transformHtml(INDEX_HTML_RAW));
+  }
+  if (!cachedInitialDocumentTemplate) {
+    const document = new MiniDocument(INDEX_HTML_RAW);
+    cachedInitialDocumentTemplate = snapshotDomNode(document.documentElement);
+    return document;
+  }
+  return new MiniDocument(null, cachedInitialDocumentTemplate);
+}
+
 class MiniDocument {
   activeElement = null;
 
-  constructor(htmlSource) {
+  constructor(htmlSource, templateSnapshot = null) {
     this._listeners = new Map();
     this._byId = new ByIdCache(this);
     this._attrStructEpochs = new Map();
     this.documentElement = null;
-    const nodes = parseHtmlFragment(htmlSource, this);
-    this.documentElement =
-      nodes.find((n) => n.nodeType === 1 && n.tagName === "HTML") ||
-      new MiniElement("html", this);
+    if (templateSnapshot) {
+      this.documentElement = buildDomNode(templateSnapshot, this);
+    } else {
+      const nodes = parseHtmlFragment(htmlSource, this);
+      this.documentElement =
+        nodes.find((n) => n.nodeType === 1 && n.tagName === "HTML") ||
+        new MiniElement("html", this);
+    }
     syncConnectedSubtree(this, this.documentElement, true, false);
     this.body =
       this.documentElement.querySelector("body") || new MiniElement("body", this);
@@ -1721,7 +1333,7 @@ function resolveShellInternals(options) {
 }
 
 export async function createWorkspaceHarness(options = {}) {
-  const document = new MiniDocument(options.transformHtml ? options.transformHtml(INDEX_HTML_RAW) : INDEX_HTML_RAW);
+  const document = createInitialDocument(options);
   const windowListeners = new Map();
   const downloads = [];
   const revokedUrls = [];
@@ -1837,11 +1449,18 @@ export async function createWorkspaceHarness(options = {}) {
     return el;
   };
 
-  const modulesToLoad = [...PROD_PRE_SCRIPTS];
-  if (!options.disconnectedHost) {
+  const modulesToLoad = [];
+  let supportAdded = false;
+  for (const script of INDEX_SCRIPTS) {
+    modulesToLoad.push(script);
+    if (!supportAdded && !options.disconnectedHost && script.name === TEST_SUPPORT_AFTER) {
+      modulesToLoad.push(...TEST_SUPPORT_MODULES);
+      supportAdded = true;
+    }
+  }
+  if (!supportAdded && !options.disconnectedHost) {
     modulesToLoad.push(...TEST_SUPPORT_MODULES);
   }
-  modulesToLoad.push(...PROD_APP_SCRIPTS);
 
   if (!options.disconnectedHost && !options.tauriInvoke && !options.tauriInternals && !options.httpFetch) {
     hostEnv.__CONSORSOFFICE_TEST_IPC__ =

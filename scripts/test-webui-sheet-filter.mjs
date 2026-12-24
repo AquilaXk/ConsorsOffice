@@ -79,9 +79,10 @@ test("a filter range is the region around a cell, the rows below a row or the se
   assert.deepEqual(core.rangeOfAxisSelection({ axis: "row", ar: 4, cr: 4 }, { rows: 7, cols: 5 }), { r1: 4, c1: 1, r2: 4, c2: 5 });
 });
 
-async function layoutApi() {
-  const { host } = await createWorkspaceHarness();
-  return host.__CONSORSOFFICE_SHEET_LAYOUT__;
+let layoutApiPromise = null;
+function layoutApi() {
+  layoutApiPromise ??= createWorkspaceHarness().then(({ host }) => host.__CONSORSOFFICE_SHEET_LAYOUT__);
+  return layoutApiPromise;
 }
 
 // The rows hidden by `user` and `filter` runs, one by one.
@@ -181,8 +182,9 @@ async function createHarness(override = () => undefined, model = MODEL) {
     requests.push(body);
     return override(body) ?? fake(body);
   };
-  const cat = (await createWorkspaceHarness()).sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
-  const offline = (await createWorkspaceHarness()).sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
+  const harness = await createWorkspaceHarness();
+  const cat = harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = harness.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -190,13 +192,13 @@ async function createHarness(override = () => undefined, model = MODEL) {
     moduleSpecs: cat.MODULE_SPECS,
     localRibbonState: cat.createDefaultRibbonState(),
   });
-  const harness = await createWorkspaceHarness({
-    testIpc: async (command, payload) => {
-      const body = typeof payload === "string" && payload.startsWith("{") ? JSON.parse(payload) : null;
-      if (body?.sessionAction === "filter") return engine(body);
-      return offline[command](payload);
-    },
-  });
+  // The transport reads `__CONSORSOFFICE_TEST_IPC__` per call, so the harness boot can use its own
+  // offline RPC and the filter engine takes over before the test drives the sheet.
+  harness.host.__CONSORSOFFICE_TEST_IPC__ = async (command, payload) => {
+    const body = typeof payload === "string" && payload.startsWith("{") ? JSON.parse(payload) : null;
+    if (body?.sessionAction === "filter") return engine(body);
+    return offline[command](payload);
+  };
   switchModule(harness.document, "SHEET");
   await flushAsyncTurns();
   await pickFile(harness.document, makeFixtureFile("필터.xlsx", model));

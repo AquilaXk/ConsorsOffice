@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { readText } from "./test-support/read-text.mjs";
 
 test("PD-538: solid-island lifecycle, idempotent update, signal bridge, CSP guard, and unmount cleanup", async () => {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd538-island" });
@@ -405,4 +408,66 @@ test("PD-538: command palette pilot mounts reactively, reuses DOM nodes, and kee
   const hwpLabels = [...list.querySelectorAll(".cp-item-label")].map((el) => el.textContent);
   assert.ok(hwpLabels.includes("되돌리기"), "switching module while palette stays open refreshes catalog");
   modal.close();
+});
+
+test("PD-538 boundary contract: every editing core stays direct-control and the palette keeps the PD-531 shell classes", async () => {
+  const uiDir = fileURLToPath(new URL("../crates/consorsoffice-app/ui/", import.meta.url));
+  const readUi = (name) => readText(`${uiDir}${name}`);
+
+  // Source boundary: only the pilot mounts an island; every editing core script stays free of reactive runtime hooks.
+  const islandUsers = [];
+  for (const file of fs.readdirSync(uiDir).filter((name) => name.endsWith(".js"))) {
+    if (file === "solid-island.js" || file === "solid-boot.js") continue;
+    if (/__CONSORSOFFICE_SOLID|\.mountIsland\s*\(/.test(readUi(file))) islandUsers.push(file);
+  }
+  assert.deepEqual(islandUsers, ["app-palette.js"], "only the command palette may mount a shell island");
+
+  // Script order: module boot, adapter, pilot before app.js.
+  const html = readUi("index.html");
+  const bootPos = html.indexOf('<script type="module" src="./solid-boot.js"></script>');
+  const islandPos = html.indexOf('<script src="./solid-island.js"></script>');
+  const palettePos = html.indexOf('<script src="./app-palette.js"></script>');
+  const appPos = html.indexOf('<script src="./app.js"></script>');
+  assert.ok(bootPos > 0 && islandPos > bootPos && palettePos > islandPos && appPos > palettePos, "solid scripts must load boot, adapter, palette before app.js");
+
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd538-boundary" });
+  await flushAsyncTurns(8);
+  const doc = h.document;
+
+  // All editing cores exist in the workspace DOM and never carry an island marker.
+  const coreIds = ["doc-editor", "sheet-grid", "slide-stage-box", "pane-base", "pane-board", "pane-pdf", "pane-hwp"];
+  const cores = coreIds.map((id) => {
+    const core = doc.getElementById(id);
+    assert.ok(core, `editing core #${id} must exist in the workspace DOM`);
+    assert.equal(core.dataset?.eoSolidIsland, undefined, `#${id} must stay direct-control`);
+    return core;
+  });
+
+  // Opening the palette is the only island mount; rendered nodes keep PD-531 shell classes and no inline styles.
+  doc.getElementById("btn-command-palette").click();
+  const list = doc.getElementById("cmd-palette-list");
+  assert.equal(list.dataset.eoSolidIsland, "command-palette");
+  const islands = doc.querySelectorAll("[data-eo-solid-island]");
+  assert.equal(islands.length, 1, "only the command palette container may carry an island");
+  assert.equal(islands[0], list);
+  assert.ok(list.children.length >= 10);
+
+  for (const row of list.children) {
+    assert.ok(row.className === "cp-item" || row.className === "cp-item cp-item--selected", `unexpected palette row class: ${row.className}`);
+    assert.equal(row.hasAttribute("style"), false, "palette rows must not carry inline styles");
+    const labels = row.querySelectorAll(".cp-item-label");
+    assert.equal(labels.length, 1, "palette row keeps the PD-531 .cp-item-label span");
+    for (const child of [row, ...row.querySelectorAll("*")]) {
+      assert.equal(child.hasAttribute("style"), false, "palette island must not write inline styles");
+    }
+  }
+  const selectedRows = list.children.filter((row) => row.className === "cp-item cp-item--selected");
+  assert.equal(selectedRows.length, 1, "exactly one palette row is selected");
+  assert.equal(selectedRows[0].getAttribute("aria-selected"), "true");
+  assert.ok(list.children.some((row) => row.querySelector(".cp-item-shortcut")), "palette rows keep the PD-531 .cp-item-shortcut span");
+
+  for (const core of cores) {
+    assert.equal(core.dataset?.eoSolidIsland, undefined, `#${core.id} must stay direct-control after mounting the palette`);
+  }
+  doc.getElementById("cmd-palette-modal").close();
 });

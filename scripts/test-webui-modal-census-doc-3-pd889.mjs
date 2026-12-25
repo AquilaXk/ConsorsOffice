@@ -109,10 +109,11 @@ test("날짜 및 시간 and 각주 및 미주 dialogs carry the reference window
   assert.match(shellCss, /#doc-datetime-dialog\s*\{\s*width:\s*min\(var\(--modal-dt-dialog-width\)/);
   assert.match(shellCss, /#doc-note-dialog\s*\{\s*width:\s*min\(var\(--modal-nt-dialog-width\)/);
   assert.match(shellCss, /#doc-note-dialog \.eo-stepper\.doc-nt-start\s*\{[^}]*width:\s*var\(--modal-nt-control-width\)[^}]*height:\s*var\(--modal-nt-control-height\)/);
-  assert.match(shellCss, /\.eo-stepper\.eo-stepper\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) var\(--stepper-gap\) var\(--stepper-width\)/);
+  assert.match(shellCss, /\.eo-stepper\.eo-stepper\s*\{[^}]*grid-template-columns:\s*auto auto minmax\(0, 1fr\) var\(--stepper-width\)/);
   assert.match(shellCss, /\.tool-dialog \.doc-nt-choice > \.custom-select-trigger\s*\{[^}]*column-gap:\s*var\(--picker-text-gap\)[^}]*padding:\s*0 var\(--space-2\) 0 var\(--control-padding-x\)/);
-  assert.match(shellCss, /#doc-note-dialog \.doc-nt-start > \.eo-stepper-input\.eo-stepper-input\s*\{[^}]*padding:\s*0 var\(--control-padding-x\)[^}]*text-align:\s*left[^}]*font-variant-numeric:\s*tabular-nums/);
-  assert.match(shellCss, /\.eo-stepper-buttons\s*\{[^}]*border-radius:\s*var\(--stepper-radius\)[^}]*background:\s*var\(--stepper-fill-bg\)/);
+  assert.match(shellCss, /\.eo-stepper > input\[type="number"\]\.eo-stepper-input\.eo-stepper-input\s*\{[^}]*text-align:\s*left[^}]*font-variant-numeric:\s*tabular-nums/);
+  assert.match(shellCss, /\.eo-stepper-buttons\s*\{[^}]*border-radius:\s*0[^}]*background:\s*transparent/);
+  assert.doesNotMatch(shellCss, /\.eo-stepper-buttons::after\s*\{/);
   assert.match(shellCss, /#doc-datetime-dialog \.doc-dt-default\s*\{[^}]*height:\s*var\(--modal-dt-default-height\)/);
 });
 
@@ -219,7 +220,7 @@ test("각주 및 미주 has the reference radio group, three fields, number form
   const startWrapper = byId(h, "doc-note-start").closest(".eo-stepper");
   assert.ok(startWrapper, "시작 번호 input is wrapped by the stepper");
   assert.equal(byId(h, "doc-note-start").parentElement, startWrapper);
-  assert.equal(startWrapper.querySelector(":scope > .eo-stepper-buttons")?.children.length, 2, "stepper column is beside the input box inside the wrapper");
+  assert.equal(startWrapper.querySelector(":scope > .eo-stepper-buttons")?.children.length, 2, "stepper chevrons are inside the right end of the field box");
   assert.equal(byId(h, "doc-note-start").classList.contains("eo-stepper-input"), true);
   const endnote = byId(h, "doc-note-kind-endnote");
   endnote.checked = true;

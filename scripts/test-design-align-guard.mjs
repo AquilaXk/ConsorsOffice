@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 import { styleRules } from "./design-guard.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// Box alignment standard (QA 2026-12-24): select/combobox/color values are left-aligned, numeric
-// inputs are right-aligned with tabular digits, and an in-box unit sits right of the value with
-// the stepper column at the far right. The only centered box selectors are the symbol code label
-// and the slide layout thumbnail option; color swatch chips have no text and no center rule.
+// Box alignment standard (QA 2026-12-24, revised PD-946): select/combobox/color values are left-aligned,
+// and the unit/stepper form puts the numeric value and its attached unit together at the left of the box
+// with tabular digits; the up/down chevrons sit inside the box's right end. The only centered box selectors
+// are the symbol code label and the slide layout thumbnail option; color swatch chips have no text and no center rule.
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(ROOT, rel));
@@ -175,21 +175,14 @@ test("select, combobox and color values stay left-aligned", () => {
   assert.deepEqual(bad, [], "select/combobox/color values must be left-aligned");
 });
 
-test("numeric inputs are right-aligned with tabular-nums, except the PD-953 doc screens' left-aligned unit form", () => {
+test("numeric inputs of the unit/stepper form are left-aligned with tabular-nums", () => {
   const bad = [];
-  const leftExceptions = new Set(["#doc-note-dialog .doc-nt-start > .eo-stepper-input.eo-stepper-input"]);
-  const pd953Screen = (selector) => {
-    const parts = selector.split(",").map((part) => part.trim()).filter(Boolean);
-    return parts.length > 0 && parts.every((part) => /^#doc-(?:font|paragraph|tabs)-dialog(?:[\s.>:]|$)/.test(part));
-  };
   for (const { file, rules } of allRules) {
     for (const rule of rules) {
       const align = rule.declarations.find(([name]) => name === "text-align");
       if (!align || !isNumericSelector(rule.selector)) continue;
       const numeric = rule.declarations.some(([name, value]) => name === "font-variant-numeric" && value.includes("tabular-nums"));
-      if (leftExceptions.has(rule.selector.trim()) && align[1] === "left") { if (!numeric) bad.push(`${file}: ${rule.selector} (left exception without tabular-nums)`); continue; }
-      if (pd953Screen(rule.selector) && (align[1] === "left" || align[1] === "start")) { if (!numeric) bad.push(`${file}: ${rule.selector} (PD-953 left form without tabular-nums)`); continue; }
-      if (align[1] !== "right" || !numeric) bad.push(`${file}: ${rule.selector} (text-align: ${align[1]}, tabular: ${numeric})`);
+      if ((align[1] !== "left" && align[1] !== "start") || !numeric) bad.push(`${file}: ${rule.selector} (text-align: ${align[1]}, tabular: ${numeric})`);
     }
   }
   const required = [
@@ -205,29 +198,45 @@ test("numeric inputs are right-aligned with tabular-nums, except the PD-953 doc 
   ];
   for (const [file, selector] of required) {
     const rules = rulesIn(file);
-    assert.equal(declaration(rules, selector, "text-align"), "right", `${file} ${selector} text-align`);
+    assert.equal(declaration(rules, selector, "text-align"), "left", `${file} ${selector} text-align`);
     assert.match(declaration(rules, selector, "font-variant-numeric") ?? "", /tabular-nums/, `${file} ${selector} tabular-nums`);
   }
   const hwp = rulesIn("apps/hwp-studio/src/eo-overrides.css");
-  assert.equal(declaration(hwp, 'input[type="number"].dialog-input', "text-align"), "right");
+  assert.equal(declaration(hwp, 'input[type="number"].dialog-input', "text-align"), "left");
   assert.match(declaration(hwp, 'input[type="number"].dialog-input', "font-variant-numeric") ?? "", /tabular-nums/);
-  assert.deepEqual(bad, [], "numeric inputs must be right-aligned with tabular-nums");
+  const hwpModal = rulesIn("apps/hwp-studio/src/styles/modal-dialogs.css");
+  for (const selector of [".hwp-tc-input", ".hwp-rc-count", ".hwp-zoom-box input.dialog-input", ".hwp-nn-field input.dialog-input"]) {
+    assert.equal(declaration(hwpModal, selector, "text-align"), "left", `${selector} text-align`);
+    assert.match(declaration(hwpModal, selector, "font-variant-numeric") ?? "", /tabular-nums/, `${selector} tabular-nums`);
+  }
+  assert.deepEqual(bad, [], "numeric inputs of the unit/stepper form must be left-aligned with tabular-nums");
 });
 
 test("the unit stepper layout is shared, and screen rules set width only", () => {
   const shell = rulesIn("crates/consorsoffice-app/ui/shell.css");
   const unitRules = shell.filter((rule) => rule.selector.includes("dialog-unit"));
   const selectorParts = unitRules.reduce((sum, rule) => sum + rule.selector.split(",").length, 0);
-  assert.equal(selectorParts, 24, "dialog-unit rules keep the common stepper, focus/hover/disabled and review-pane rules plus the PD-953 doc screen unit and disabled resets and the hidden guard");
+  assert.equal(selectorParts, 7, "dialog-unit rules converged to the common stepper, review-pane rules and hidden guard; the font advanced pane keeps its units inside the boxes");
   const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit)");
-  assert.ok(common, "the shared unit-in-box stepper rule exists");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "grid-template-columns"), "minmax(0, 1fr) auto var(--stepper-gap) var(--stepper-width)");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "calc(var(--control-unit-width) + var(--stepper-gap) + var(--stepper-width))");
+  assert.ok(common, "the shared unit minimum-width rule exists");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "var(--control-unit-width)");
+  assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "grid-template-columns"), "auto auto minmax(0, 1fr) var(--stepper-width)");
+  assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "padding"), "0 0 0 var(--space-2)");
+  assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "border"), "var(--control-border-width) solid var(--color-border-input)");
+  assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "background"), "var(--color-surface)");
   assert.equal(declaration(shell, ".dialog-unit[hidden]", "display"), "none !important");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons", "grid-area"), "1 / 4");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input", "padding-inline"), "var(--space-2)");
-  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .dialog-unit", "grid-area"), "1 / 2");
-  assert.equal(declaration(shell, ".eo-stepper.eo-stepper:focus-within > .eo-stepper-input.eo-stepper-input", "border-color"), "var(--color-focus-border)");
+  assert.equal(declaration(shell, ".eo-stepper > .eo-stepper-buttons", "grid-area"), "1 / 4");
+  assert.equal(declaration(shell, ".eo-stepper > .dialog-unit", "grid-area"), "1 / 2");
+  assert.equal(declaration(shell, ".eo-stepper > .dialog-unit", "border"), "0");
+  assert.equal(declaration(shell, ".eo-stepper > .dialog-unit", "padding"), "0");
+  assert.equal(declaration(shell, ".eo-stepper > .dialog-unit", "background"), "transparent");
+  assert.equal(declaration(shell, ".eo-stepper > .dialog-unit", "font-size"), "inherit");
+  assert.equal(declaration(shell, ".eo-stepper > .dialog-unit", "color"), "inherit");
+  assert.equal(declaration(shell, ".eo-stepper.eo-stepper:focus-within", "border-color"), "var(--color-focus-border)");
+  assert.equal(declaration(shell, ".eo-stepper-buttons", "background"), "transparent");
+  assert.equal(declaration(shell, ".eo-stepper-buttons", "border-radius"), "0");
+  assert.equal(declaration(shell, ".eo-stepper-buttons::after", "content"), undefined, "no separate divider rule");
+  assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input", "border-inline-end"), undefined, "the old split input border is gone");
   const screenSpecific = unitRules.filter((rule) =>
     rule.selector.includes(":has(> .dialog-unit)") && rule.selector.split(",").some((part) => part.trim().startsWith("#")));
   for (const rule of screenSpecific) {

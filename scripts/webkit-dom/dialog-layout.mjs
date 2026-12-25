@@ -18,6 +18,7 @@ import { kitClasses, unregisteredWidgets } from "../design-guard.mjs";
 import { KNOWN_WIDGET_CLASSES } from "../design-guard-known.mjs";
 import { readTokenMap, tokenPx, tokenSizes } from "../design-tokens.mjs";
 import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
+import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 
 /** Row containers whose controls must line up. */
 export const ROW_SELECTOR = ".dialog-row, .dialog-footer, .dialog-btn-group, .find-buttons";
@@ -128,11 +129,12 @@ const labelGapTokens = () => ({
 
 /** Collects one open dialog of `page`, including its label-to-control gaps (PD-912). */
 export async function measureDialog(page, dialogId) {
-  const [dialog, labelGaps] = await Promise.all([
+  const [dialog, labelGaps, unitSteppers] = await Promise.all([
     page.evaluate(collectDialog, [dialogId, ROW_SELECTOR, CONTROL_SELECTOR, NON_BOX_TAGS]),
     page.evaluate(collectLabelGaps, [dialogId, CONTROL_SELECTOR]),
+    page.evaluate(collectUnitSteppers, [dialogId]),
   ]);
-  return { ...dialog, labelGaps };
+  return { ...dialog, labelGaps, unitSteppers };
 }
 
 const near = (a, b) => Math.abs(a - b) <= TOLERANCE_PX;
@@ -195,6 +197,9 @@ export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height
     for (const v of analyzeLabelGaps(dialogId, raw.labelGaps ?? [], tokens.labelGap)) {
       out.push({ key: v.key, message: v.message });
     }
+  }
+  for (const v of analyzeUnitSteppers(dialogId, raw.unitSteppers ?? [], tokens.unitStepper ?? {})) {
+    out.push({ key: v.key, message: v.message });
   }
   return out;
 }

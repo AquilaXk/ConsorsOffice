@@ -144,12 +144,9 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
     ["--chevron-glyph-sm", "12px"],
     ["--chevron-glyph-md", "16px"],
     ["--chevron-slot", "16px"],
-    ["--stepper-width", "20px"],
-    ["--stepper-gap", "8px"],
-    ["--stepper-radius", "6px"],
-    ["--stepper-glyph-width", "12px"],
-    ["--stepper-glyph-height", "7px"],
-    ["--stepper-divider-width", "1px"],
+    ["--stepper-width", "16px"],
+    ["--stepper-glyph-width", "6px"],
+    ["--stepper-glyph-height", "3.5px"],
   ];
   for (const [name, value] of expectedTokens) {
     // nosemgrep: detect-non-literal-regexp name은 시험이 넘기는 CSS 변수 이름 리터럴이다
@@ -183,13 +180,27 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
   assert.equal(declared(hwpSelect, ".dialog-wrap .custom-select", "height"), "var(--control-height-sm)");
   assert.equal(declared(hwpSelect, ".dialog-wrap .custom-select-trigger", "padding-left"), "var(--control-padding-x)");
 
-  assert.equal(declared(shell, ".eo-stepper.eo-stepper", "grid-template-columns"), "minmax(0, 1fr) var(--stepper-gap) var(--stepper-width)");
+  assert.equal(declared(shell, ".eo-stepper.eo-stepper", "grid-template-columns"), "auto auto minmax(0, 1fr) var(--stepper-width)");
+  assert.equal(declared(shell, ".eo-stepper.eo-stepper", "padding"), "0 0 0 var(--space-2)");
+  assert.equal(declared(shell, ".eo-stepper.eo-stepper", "border"), "var(--control-border-width) solid var(--color-border-input)");
+  assert.equal(declared(shell, ".eo-stepper.eo-stepper", "background"), "var(--color-surface)");
+  assert.equal(declared(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "var(--control-unit-width)");
+  assert.equal(declared(shell, ".eo-stepper > .eo-stepper-buttons", "grid-area"), "1 / 4");
+  assert.equal(declared(shell, ".eo-stepper > .dialog-unit", "grid-area"), "1 / 2");
+  assert.equal(declared(shell, ".eo-stepper > .dialog-unit", "border"), "0");
+  assert.equal(declared(shell, ".eo-stepper > .dialog-unit", "background"), "transparent");
+  assert.equal(declared(shell, ".eo-stepper > .dialog-unit", "font-size"), "inherit");
+  assert.equal(declared(shell, ".eo-stepper > .dialog-unit", "color"), "inherit");
   assert.equal(declared(shell, ".eo-stepper-buttons", "inline-size"), "var(--stepper-width)");
-  assert.equal(declared(shell, ".eo-stepper-buttons", "border-radius"), "var(--stepper-radius)");
-  assert.equal(declared(shell, ".eo-stepper-buttons", "background"), "var(--stepper-fill-bg)");
+  assert.equal(declared(shell, ".eo-stepper-buttons", "border-radius"), "0");
+  assert.equal(declared(shell, ".eo-stepper-buttons", "background"), "transparent");
   assert.equal(declared(shell, ".eo-stepper-buttons", "border"), "0");
-  assert.equal(declared(shell, ".eo-stepper-buttons::after", "height"), "var(--stepper-divider-width)");
-  assert.equal(declared(shell, ".eo-stepper-buttons::after", "background"), "var(--stepper-divider-color)");
+  assert.equal(declared(shell, ".eo-stepper-buttons::after", "content"), undefined, "the separate stepper divider is gone");
+  assert.equal(declared(shell, ".eo-stepper::after", "content"), undefined, "no pseudo divider on the field");
+  const stepperInputStart = shell.indexOf(".eo-stepper > input[type=\"number\"].eo-stepper-input.eo-stepper-input");
+  const stepperInputRule = shell.slice(stepperInputStart, shell.indexOf(".eo-stepper:has(> .dialog-unit)", stepperInputStart));
+  assert.match(stepperInputRule, /text-align:\s*left/);
+  assert.match(stepperInputRule, /field-sizing:\s*content/);
   for (const selector of [".eo-stepper-button .eo-chevron", ".sb-step-btn .eo-chevron"]) {
     assert.equal(declared(shell, selector, "inline-size"), "var(--stepper-glyph-width)", `${selector}: chevron glyph box width`);
     assert.equal(declared(shell, selector, "block-size"), "var(--stepper-glyph-height)", `${selector}: chevron glyph box height`);
@@ -211,7 +222,12 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
   assert.equal(declared(hwpModal, ".hwp-step::before", "mask"), "var(--stepper-down-mask) center / contain no-repeat", "HWP stepper down chevron");
   assert.equal(declared(hwpModal, ".hwp-step-up::before", "mask-image"), "var(--stepper-up-mask)", "HWP stepper up chevron");
   assert.doesNotMatch(declared(hwpModal, ".hwp-step-up::before", "transform") ?? "", /rotate\(/, "HWP stepper up uses its own chevron without rotation");
+  assert.equal(declared(hwpModal, ".hwp-stepper", "background"), "transparent", "HWP stepper column is transparent");
+  assert.equal(declared(hwpModal, ".hwp-stepper", "border"), "0", "HWP stepper column has no box border");
+  assert.equal(declared(hwpModal, ".hwp-stepper::after", "content"), undefined, "HWP separate stepper divider is gone");
+  assert.equal(declared(hwpModal, ".hwp-zoom-field", "border"), "var(--control-border-width) solid var(--color-border-input)", "HWP zoom field is one bordered box");
+  assert.equal(declared(hwpModal, ".hwp-zoom-unit", "position"), "static", "HWP zoom unit sits beside the value, not on the right edge");
   const stepperInput = bodyOf(shell, ".eo-stepper > input[type=\"number\"].eo-stepper-input.eo-stepper-input");
-  assert.match(stepperInput, /text-align: right/, "numeric stepper value aligns right");
+  assert.match(stepperInput, /text-align: left/, "numeric stepper value aligns left with its unit");
   assert.match(stepperInput, /font-variant-numeric: tabular-nums/, "numeric stepper value uses tabular digits");
 });

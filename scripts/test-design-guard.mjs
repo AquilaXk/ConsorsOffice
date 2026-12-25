@@ -313,10 +313,14 @@ test("stepper glyphs use the dedicated reference chevron masks and never the sha
   assert.ok(stepperGlyphViolations(copied, "negative.css").some((v) => /shared/.test(v.reason)), "a copied inline stepper chevron is refused");
 });
 
-test("stepper box, divider and glyph geometry tokens and shared rules match the reference measurements", () => {
+function toolbarWithMask(css, maskPattern, path) {
+  return css.replace(maskPattern, `$1data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='black' stroke-width='1.66' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='${path}'/%3E%3C/svg%3E`);
+}
+
+test("stepper unit form: one box with unit at left and chevrons inside the right end, old box rejected", () => {
   const tokens = ui("tokens.css");
   const combined = [ui("shell.css"), ui("toolbar.css"), readText(fileURLToPath(new URL("../apps/hwp-studio/src/styles/modal-dialogs.css", import.meta.url)))].join("\n");
-  assert.deepEqual(stepperGeometryViolations(combined, "common", tokens), [], "the shared stepper geometry matches the reference rule");
+  assert.deepEqual(stepperGeometryViolations(combined, "common", tokens), [], "the shared unit/stepper form matches the reference rule");
   const hwpOverrides = readText(fileURLToPath(new URL("../apps/hwp-studio/src/eo-overrides.css", import.meta.url)));
   assert.deepEqual(stepperGeometryViolations(hwpOverrides, "HWP eo-overrides.css", "", { requireRules: false }), [], "HWP masks match the reference chevrons");
   const cssScan = [];
@@ -324,27 +328,33 @@ test("stepper box, divider and glyph geometry tokens and shared rules match the 
     for (const name of fs.readdirSync(dir)) if (name.endsWith(".css")) cssScan.push([path.join(dir, name), fs.readFileSync(path.join(dir, name), "utf8")]);
   }
   for (const [file, css] of cssScan) {
-    assert.deepEqual(stepperGeometryViolations(css, path.basename(file), "", { requireRules: false }), [], `${path.basename(file)}: stepper mask or screen override deviation`);
+    assert.deepEqual(stepperGeometryViolations(css, path.basename(file), "", { requireRules: false }), [], `${path.basename(file)}: stepper mask, legacy token or screen override deviation`);
   }
-  const wrongRadius = tokens.replace("--stepper-radius: 6px;", "--stepper-radius: 2px;");
-  assert.ok(stepperGeometryViolations(combined, "negative.css", wrongRadius).some((v) => v.property === "--stepper-radius" && /6px/.test(v.reason)), "a wrong stepper radius token is refused");
-  const wrongDivider = combined.replace("height: var(--stepper-divider-width);", "height: 2px;");
-  assert.ok(stepperGeometryViolations(wrongDivider, "negative.css", tokens).some((v) => v.selector === ".eo-stepper-buttons::after" && v.property === "height"), "a wrong divider thickness is refused");
+  assert.equal(tokens.includes("--stepper-gap:"), false, "the old gap token is removed");
+  assert.equal(tokens.includes("--stepper-fill-bg:"), false, "the old fill token is removed");
+  const wrongWidth = tokens.replace("--stepper-width: 16px;", "--stepper-width: 20px;");
+  assert.ok(stepperGeometryViolations(combined, "negative.css", wrongWidth).some((v) => v.property === "--stepper-width" && /16px/.test(v.reason)), "a wrong chevron column token is refused");
+  const legacyGap = tokens.replace("  --stepper-width: 16px;", "  --stepper-width: 16px;\n  --stepper-gap: 8px;");
+  assert.ok(stepperGeometryViolations(combined, "negative.css", legacyGap).some((v) => v.property === "--stepper-gap" && /removed/.test(v.reason)), "the old separate-box gap token is refused");
+  const legacyCss = combined + "\n.eo-stepper-buttons::after { content: \"\"; height: 1px; background: var(--ui-border); }";
+  assert.ok(stepperGeometryViolations(legacyCss, "negative.css", tokens).some((v) => v.selector === ".eo-stepper-buttons::after" && /divider/.test(v.reason)), "a restored stepper divider is refused");
+  const legacyFill = combined + "\n.eo-stepper-buttons { background: #ebebeb; }";
+  assert.ok(stepperGeometryViolations(legacyFill, "negative.css", tokens).some((v) => v.selector === ".eo-stepper-buttons" && v.property === "background"), "a restored separate stepper fill is refused");
+  const rightUnit = combined + "\n.eo-stepper > .dialog-unit { border-inline-end: 1px solid var(--color-border); }";
+  assert.ok(stepperGeometryViolations(rightUnit, "negative.css", tokens).some((v) => v.selector === ".eo-stepper > .dialog-unit" && v.property === "border-inline-end"), "a unit styled against a right border is refused");
   const wrongGlyph = combined.replace("inline-size: var(--stepper-glyph-width);", "inline-size: 12px;");
   assert.ok(stepperGeometryViolations(wrongGlyph, "negative.css", tokens).some((v) => /eo-stepper-button \.eo-chevron/.test(v.selector) && v.property === "inline-size"), "a literal glyph width is refused");
   const wrongMask = toolbarWithMask(ui("toolbar.css"), /(--stepper-up-mask\s*:\s*url\(")[^"]+/, "M1.08 0.83L6 6.17L10.92 0.83");
   assert.ok(stepperGeometryViolations(wrongMask, "negative.css", "", { requireRules: false }).some((v) => v.property === "--stepper-up-mask"), "a swapped stepper mask definition is refused");
-  const darkToken = tokens.replace("  --stepper-fill-bg: #434343;", "  --stepper-fill-bg: #2f343c;");
-  assert.ok(stepperGeometryViolations(combined, "negative.css", darkToken).some((v) => /dark stepper token/.test(v.reason) && v.property === "--stepper-fill-bg"), "a wrong dark stepper fill is refused");
+  const wrongDarkGlyph = tokens.replace("  --stepper-glyph-color: #aaaaaa;", "  --stepper-glyph-color: #2f343c;");
+  assert.ok(stepperGeometryViolations(combined, "negative.css", wrongDarkGlyph).some((v) => /dark stepper token/.test(v.reason) && v.property === "--stepper-glyph-color"), "a wrong dark glyph token is refused");
   const screenOverride = combined + "\n#doc-note-dialog .eo-stepper-buttons { background: var(--ui-surface); border-radius: var(--control-radius); }";
   assert.ok(stepperGeometryViolations(screenOverride, "negative.css", tokens).some((v) => /screen-specific/.test(v.reason)), "a per-screen stepper override is refused");
-  const noRule = combined.replace(/\.eo-stepper-buttons::after\s*\{[^}]*\}/, "");
-  assert.ok(stepperGeometryViolations(noRule, "negative.css", tokens).some((v) => v.selector === ".eo-stepper-buttons::after" && /missing/.test(v.reason)), "a missing shared divider rule is refused");
+  const noRule = combined.replace(/^\.eo-stepper-buttons \{[^}]*\}/m, "");
+  assert.ok(stepperGeometryViolations(noRule, "negative.css", tokens).some((v) => v.selector === ".eo-stepper-buttons" && /missing/.test(v.reason)), "a missing shared button column rule is refused");
+  const missingUnitRule = combined.replace(/\.eo-stepper > \.dialog-unit\s*\{[^}]*\}/, "");
+  assert.ok(stepperGeometryViolations(missingUnitRule, "negative.css", tokens).some((v) => v.selector === ".eo-stepper > .dialog-unit" && /missing/.test(v.reason)), "a missing shared unit rule is refused");
 });
-
-function toolbarWithMask(css, maskPattern, path) {
-  return css.replace(maskPattern, `$1data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='black' stroke-width='1.66' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='${path}'/%3E%3C/svg%3E`);
-}
 
 test("arrow triangle masks, border triangles and triangle glyphs are refused", () => {
   const filled = ':root { --chevron-down-mask: url("data:image/svg+xml,%3Csvg viewBox=\'0 0 10 6\'%3E%3Cpath d=\'M0 0H10L5 6Z\' fill=\'black\'/%3E%3C/svg%3E"); }';

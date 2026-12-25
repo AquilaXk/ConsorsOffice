@@ -309,7 +309,7 @@
 .tool-dialog .dialog-row:last-child { margin-bottom: 0; }
 .tool-dialog .dialog-label { min-width: 40px; flex-shrink: 0; text-align: right; font-size: var(--font-size-sm); color: var(--color-text); white-space: nowrap; }
 .tool-dialog .dialog-input, .tool-dialog .dialog-text-input, .sheet-filter-panel .dialog-text-input, .sheet-tab-edit { height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); caret-color: var(--caret-color); color-scheme: inherit; padding: 0 var(--control-padding-x); font-size: var(--control-font-size); line-height: normal; outline: none; box-sizing: border-box; }
-.tool-dialog .dialog-input { width: 72px; flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.tool-dialog .dialog-input { width: 72px; flex-shrink: 0; text-align: left; font-variant-numeric: tabular-nums; }
 .tool-dialog .dialog-text-input { width: 120px; }
 .tool-dialog .dialog-input:focus, .tool-dialog .dialog-text-input:focus, .sheet-filter-panel .dialog-text-input:focus, .sheet-tab-edit:focus { border-color: var(--color-focus-border); box-shadow: 0 0 0 2px var(--ui-focus-soft); }
 /* Combo boxes in dialogs size to their content, like the reference's `.dialog-select` (no width, `custom-select.css`: inline-flex, the trigger fills the root). */
@@ -920,7 +920,6 @@
 #sheet-size-dialog .dialog-row { gap: var(--space-3); margin-bottom: 0; }
 #sheet-size-dialog .dialog-label { width: var(--sheet-size-label-width); min-width: var(--sheet-size-label-width); text-align: right; }
 #sheet-size-dialog .dialog-row > .dialog-input { flex: 1 1 auto; width: var(--sheet-size-input-width); min-width: 0; }
-#sheet-size-dialog .eo-stepper-input { width: 100%; min-width: 0; }
 #sheet-size-dialog #sheet-size-status { margin-top: var(--space-1); }
 #sheet-size-dialog #sheet-size-status:empty { display: none; }
 #sheet-size-dialog .dialog-footer { flex: none; gap: 0; padding: 0 var(--space-6) var(--space-3); }
@@ -995,9 +994,6 @@
 #doc-note-dialog .custom-select[data-select-id="doc-note-numbering"] { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-numbering-y); width: var(--modal-nt-control-width); height: var(--modal-nt-control-height); }
 .tool-dialog .doc-nt-choice > .custom-select-trigger { column-gap: var(--picker-text-gap); padding: 0 var(--space-2) 0 var(--control-padding-x); }
 #doc-note-dialog .eo-stepper.doc-nt-start { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-start-y); box-sizing: border-box; width: var(--modal-nt-control-width); height: var(--modal-nt-control-height); margin: 0; }
-#doc-note-dialog .doc-nt-start > .eo-stepper-input.eo-stepper-input { padding: 0 var(--control-padding-x); border-color: var(--color-border); color: var(--color-text); font-size: var(--control-font-size); line-height: normal; text-align: left; font-variant-numeric: tabular-nums; }
-#doc-note-dialog .doc-nt-start:has(.eo-stepper-input:focus-visible) { outline: none; }
-#doc-note-dialog .doc-nt-start > .eo-stepper-input:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-width); }
 #doc-note-dialog .dialog-footer.doc-nt-footer { position: absolute; left: var(--modal-nt-footer-x); top: var(--modal-nt-footer-y); display: flex; justify-content: flex-start; gap: var(--modal-nt-footer-gap); box-sizing: border-box; width: var(--modal-nt-footer-width); margin: 0; padding: 0; }
 #doc-note-dialog .doc-nt-footer .dialog-btn { box-sizing: border-box; min-width: 0; width: var(--modal-nt-button-width); height: var(--modal-nt-button-height); padding: 0 var(--space-1); }
 .sheet-line-item { height: 18px; padding: 2px 4px; display: flex; align-items: center; border: 1px solid transparent; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
@@ -1588,7 +1584,6 @@
 #sheet-page-dialog .sheet-page-zoom, #sheet-page-dialog .sheet-page-fit { gap: var(--space-4); margin-bottom: var(--space-3); }
 #sheet-page-dialog .sheet-page-zoom .dialog-checkbox { min-width: 110px; }
 #sheet-page-dialog .sheet-page-fit .dialog-checkbox { min-width: 110px; }
-#sheet-page-dialog .eo-stepper .eo-stepper-input.dialog-input { width: 100%; flex: none; }
 #sheet-page-dialog .sheet-page-zoom .eo-stepper.dialog-input { width: var(--control-unit-width); flex: none; }
 #sheet-page-dialog .sheet-page-fit .eo-stepper.dialog-input { width: calc(var(--control-unit-width) + var(--space-12)); flex: none; }
 #sheet-page-dialog .sheet-page-margin-row .eo-stepper.dialog-input { width: var(--control-unit-width); flex: none; }
@@ -2262,7 +2257,7 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 #pages-document-sidebar .pages-insp-row:has(> .pages-insp-sublabel:nth-child(1) + :not(.pages-insp-sublabel) + .pages-insp-sublabel:nth-child(3) + :last-child) { grid-template-columns: 36px minmax(0, 1fr) 36px minmax(0, 1fr); }
 .pages-insp-row:has(> .pages-insp-sublabel:nth-child(1) + :not(.pages-insp-sublabel) + .pages-insp-sublabel:nth-child(3) + :last-child) > .pages-insp-sublabel:nth-child(3) { margin-inline-start: var(--space-2); }
 .pages-insp-row:has(> .pages-insp-sublabel:nth-child(1) + :not(.pages-insp-sublabel) + .pages-insp-sublabel:nth-child(3) + :last-child) .pages-insp-num { width: 100%; min-width: 0; }
-.pages-insp-size { box-sizing: border-box; width: 74px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: right; font-variant-numeric: tabular-nums; }
+.pages-insp-size { box-sizing: border-box; width: 74px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: left; font-variant-numeric: tabular-nums; }
 .pages-insp-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
 .pages-insp-seg .eo-glyph-btn { width: 100%; height: var(--control-height-sm); border: var(--control-border-width) solid var(--ui-border-light); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); cursor: pointer; }
 .pages-insp-seg .eo-glyph-btn:hover:not(.active) { background: var(--ui-hover); border-color: var(--ui-border); }
@@ -2276,7 +2271,7 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 .pages-insp-seg-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pages-insp-sublabel { font-size: var(--font-size-sm); color: var(--ui-text-secondary); white-space: nowrap; }
 .pages-insp-unit { min-width: 18px; font-size: var(--font-size-xs); color: var(--ui-text-muted); text-align: left; }
-.pages-insp-num { box-sizing: border-box; width: 74px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: right; font-variant-numeric: tabular-nums; }
+.pages-insp-num { box-sizing: border-box; width: 74px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: left; font-variant-numeric: tabular-nums; }
 .pages-insp-color { box-sizing: border-box; width: 36px; height: var(--control-height-sm); padding: 0; border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); }
 .pages-insp-seg .eo-glyph-btn [data-icon], .pages-insp-seg .eo-glyph-btn svg { width: 16px; height: 16px; }
 @media (max-width: 1024px) {
@@ -2321,69 +2316,64 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 .slide-layout-thumb[data-thumb="twoColumn"] .slt-b { right: 6px; width: 24px; top: 12px; bottom: 5px; }
 .slide-layout-thumb[data-thumb="blank"] .slt-a,
 .slide-layout-thumb[data-thumb="blank"] .slt-b { display: none; }
-/* ConsorsOffice reference-matched number stepper (PD-377, PD-477, PD-779): the numeric input is its own
-   rounded field box and the 20x24 stepper is a separate rounded filled box 8px to its right, with a 1px
-   horizontal divider between two 12px halves and 12x7 chevron masks centered at (10,6)/(10,18). The wrapper
-   carries no border or background; value and unit share one border, and the buttons share the stepper box. */
+/* ConsorsOffice reference-matched unit/stepper field (PD-377, PD-475, PD-779, PD-946): one bordered field box
+   holds the value and unit together at the left (for example "0자", "0줄") and stacks the up/down chevrons at
+   the right end. There is no separate stepper box, divider or gap; the chevron column is inside the box. */
 .eo-stepper.eo-stepper {
+  position: relative;
   display: inline-grid;
-  grid-template-columns: minmax(0, 1fr) var(--stepper-gap) var(--stepper-width);
+  grid-template-columns: auto auto minmax(0, 1fr) var(--stepper-width);
   grid-template-rows: minmax(0, 1fr);
-  align-items: stretch;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 0 0 var(--space-2);
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
   overflow: visible;
+  text-align: left;
 }
 .eo-stepper > input[type="number"].eo-stepper-input.eo-stepper-input {
   grid-area: 1 / 1;
   box-sizing: border-box;
-  inline-size: 100%;
-  max-inline-size: 100%;
-  min-inline-size: 0;
+  /* The field box owns the outer width; screen rules on .dialog-input must not stretch the inner text control. */
+  inline-size: auto !important;
+  max-inline-size: 100% !important;
+  min-inline-size: 1ch !important;
   block-size: 100%;
   margin: 0;
-  padding: 0 var(--control-padding-x);
-  border: var(--control-border-width) solid var(--color-border-input);
-  border-radius: var(--control-radius);
-  background: var(--color-surface);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
   outline: none;
   color: inherit;
   font: inherit;
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
+  field-sizing: content;
   -webkit-appearance: textfield;
   appearance: textfield;
 }
-/* Unit (mm/pt/%/cm) inside the numeric box: the value and unit share one border, the stepper box stays 8px to the right. */
-.eo-stepper:has(> .dialog-unit) {
-  grid-template-columns: minmax(0, 1fr) auto var(--stepper-gap) var(--stepper-width);
-  min-width: calc(var(--control-unit-width) + var(--stepper-gap) + var(--stepper-width));
-}
-.eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input {
-  padding-inline: var(--space-2);
-  border-inline-end: 0;
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-.eo-stepper > .eo-stepper-buttons { grid-area: 1 / 3; }
-.eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 4; }
+/* Unit (mm/pt/%/cm/자/줄) sits inside the same bordered box immediately after the value at the left. */
+.eo-stepper:has(> .dialog-unit) { min-width: var(--control-unit-width); }
+.eo-stepper > .eo-stepper-buttons { grid-area: 1 / 4; }
 .dialog-unit[hidden] { display: none !important; }
-.eo-stepper:has(> .dialog-unit) > .dialog-unit {
+.eo-stepper > .dialog-unit {
   grid-area: 1 / 2;
   display: inline-flex;
   align-items: center;
   align-self: stretch;
-  margin-inline-start: 0;
-  padding: 0 var(--space-2) 0 0;
-  border: var(--control-border-width) solid var(--color-border-input);
-  border-inline-start: 0;
-  border-radius: 0 var(--control-radius) var(--control-radius) 0;
-  background: var(--color-surface);
-  font-size: var(--font-size-xs);
-  color: var(--ui-text-secondary);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  min-width: 0;
+  font-size: inherit;
+  color: inherit;
+  text-align: left;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -2404,44 +2394,30 @@ table[data-eo-header-rows] thead { display: table-header-group; }
   margin: 0;
   padding: 0;
 }
-.eo-stepper.eo-stepper:hover:not(.disabled) > .eo-stepper-input.eo-stepper-input,
-.eo-stepper.eo-stepper:hover:not(.disabled) > .dialog-unit { border-color: var(--color-border); }
-.eo-stepper:focus-within { box-shadow: none; }
-.eo-stepper.eo-stepper:focus-within > .eo-stepper-input.eo-stepper-input,
-.eo-stepper.eo-stepper:focus-within > .dialog-unit { border-color: var(--color-focus-border); }
+.eo-stepper.eo-stepper:hover:not(.disabled) { border-color: var(--color-border); }
+.eo-stepper.eo-stepper:focus-within { border-color: var(--color-focus-border); box-shadow: none; }
 .eo-stepper:has(.eo-stepper-input:focus-visible) {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-width);
   border-radius: var(--control-radius);
 }
-.eo-stepper.disabled { color: var(--color-text-disabled); }
-.eo-stepper.disabled > .eo-stepper-input.eo-stepper-input,
-.eo-stepper.disabled > .dialog-unit {
+.eo-stepper.disabled {
   background: var(--ui-surface-muted);
   border-color: var(--color-border-lighter);
   color: var(--color-text-disabled);
 }
+.eo-stepper.disabled > .eo-stepper-input.eo-stepper-input { color: var(--color-text-disabled); }
 .eo-stepper-buttons {
-  position: relative;
   display: grid;
   grid-template-rows: repeat(2, minmax(0, 1fr));
   box-sizing: border-box;
   inline-size: var(--stepper-width);
   block-size: 100%;
+  min-block-size: 0;
   border: 0;
-  border-radius: var(--stepper-radius);
-  background: var(--stepper-fill-bg);
-  overflow: hidden;
-}
-.eo-stepper-buttons::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  top: 50%;
-  height: var(--stepper-divider-width);
-  transform: translateY(-50%);
-  background: var(--stepper-divider-color);
-  pointer-events: none;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
 }
 .eo-stepper-button {
   display: grid;
@@ -2464,7 +2440,7 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 .sb-step-btn .eo-chevron {
   inline-size: var(--stepper-glyph-width);
   block-size: var(--stepper-glyph-height);
-  transform: translate(var(--stepper-glyph-offset-x), var(--stepper-glyph-offset-y));
+  transform: none;
   -webkit-mask-image: var(--stepper-down-mask);
   mask-image: var(--stepper-down-mask);
 }
@@ -2474,9 +2450,9 @@ table[data-eo-header-rows] thead { display: table-header-group; }
   -webkit-mask-image: var(--stepper-up-mask);
   mask-image: var(--stepper-up-mask);
 }
-.eo-stepper-button:hover:not(:disabled) { background: var(--stepper-fill-bg-hover); color: var(--stepper-glyph-color); }
-.eo-stepper-button:active:not(:disabled) { background: var(--stepper-fill-bg-hover); }
-.eo-stepper-button:disabled { color: var(--ui-text-disabled); background: var(--stepper-fill-bg-disabled); cursor: not-allowed; }
+.eo-stepper-button:hover:not(:disabled) { background: transparent; color: var(--ui-text); }
+.eo-stepper-button:active:not(:disabled) { background: transparent; color: var(--ui-text); }
+.eo-stepper-button:disabled { color: var(--ui-text-disabled); background: transparent; cursor: not-allowed; }
 /* ConsorsOffice compact checkboxes and radio buttons (PD-378, PD-477): 12px indicator box, 2px border, 2px checkbox
    radius (circular radio), centered 4px radio dot via accent ring thickness, and ConsorsOffice SVG check/dash masks. */
 :root {
@@ -3074,7 +3050,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   background: var(--ui-surface);
   color: var(--ui-text);
   font-size: var(--control-font-size);
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 .eo-ribbon-text-btn {
@@ -3128,27 +3104,13 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 }
 .eo-home-doc-font .sb-size-group .sb-size-input,
 #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-style-bar .sb-size-group .sb-size-input {
-  field-sizing: fixed;
-  flex: 1 1 auto;
-  width: var(--ribbon-home-size-input-width);
-  min-width: 0;
+  flex: 0 0 auto;
+  inline-size: auto;
+  min-inline-size: 1ch;
   padding: 0;
+  border: 0;
+  background: transparent;
   font-size: var(--control-font-size);
-}
-.eo-home-doc-font .sb-size-group::after,
-#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-style-bar .sb-size-group::after {
-  content: "";
-  position: absolute;
-  right: calc(var(--stepper-width) - var(--space-4));
-  top: 50%;
-  width: var(--chevron-glyph-sm);
-  height: var(--chevron-glyph-sm);
-  transform: translateY(-50%);
-  background-color: var(--ui-text-muted);
-  -webkit-mask: var(--chevron-down-mask) center / contain no-repeat;
-  mask: var(--chevron-down-mask) center / contain no-repeat;
-  pointer-events: none;
-  display: none;
 }
 /* 홈 공통 클립보드 그룹(참조 앱 C05·C07): 큰 붙여넣기 + 오른쪽 두 줄 작은 명령. */
 #icon-toolbar .eo-home-clipboard,
@@ -3866,7 +3828,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .eo-ribbon-popup-item .eo-ribbon-btn-icon { width: var(--ribbon-home-doc-icon-size); height: var(--ribbon-home-doc-icon-size); display: inline-flex; align-items: center; justify-content: center; }
 .eo-ribbon-popup-form { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-4); }
 .eo-ribbon-popup-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--control-font-size); }
-.eo-ribbon-popup-input { width: var(--ribbon-home-doc-popup-input-width); height: var(--control-height-sm); padding: 0 var(--space-2); border: 1px solid var(--ui-border-strong); border-radius: var(--radius-sm); background: var(--ui-surface); color: var(--ui-text); text-align: right; font-variant-numeric: tabular-nums; }
+.eo-ribbon-popup-input { width: var(--ribbon-home-doc-popup-input-width); height: var(--control-height-sm); padding: 0 var(--space-2); border: 1px solid var(--ui-border-strong); border-radius: var(--radius-sm); background: var(--ui-surface); color: var(--ui-text); text-align: left; font-variant-numeric: tabular-nums; }
 .eo-style-gallery-wrap {
   display: flex;
   align-items: stretch;
@@ -4618,16 +4580,13 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-paragraph-dialog .custom-select[data-select-id="doc-paragraph-firstkind"] { position: absolute; left: 114px; top: 168px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
 #doc-paragraph-dialog .custom-select[data-select-id="doc-paragraph-linekind"] { position: absolute; left: 114px; top: 256px; width: var(--modal-doc-para-field-width); height: var(--control-height-sm); }
 #doc-paragraph-dialog .eo-stepper { position: absolute; width: var(--modal-doc-para-field-width); min-width: 0; height: var(--control-height-sm); font-size: var(--modal-doc-font-size); }
-#doc-font-dialog .has-unit > input.eo-stepper-input,
-#doc-paragraph-dialog .has-unit > input.eo-stepper-input { padding-inline: var(--space-2); border-inline-end: 0; border-start-end-radius: 0; border-end-end-radius: 0; }
-#doc-paragraph-dialog .has-unit > input.eo-stepper-input { padding-inline: var(--space-1); }
 #doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-left) { left: 114px; top: 140px; }
 #doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-right) { left: 298px; top: 140px; }
 #doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-firstvalue) { left: 298px; top: 168px; }
 #doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-before) { left: 114px; top: 228px; }
 #doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-after) { left: 298px; top: 228px; }
 #doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-linevalue) { left: 298px; top: 256px; }
-#doc-paragraph-dialog #doc-paragraph-linevalue.eo-stepper-input { grid-area: 1 / 1; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0 var(--space-2); border: var(--control-border-width) solid var(--color-border-input); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--modal-doc-font-size); text-align: right; font-variant-numeric: tabular-nums; }
+#doc-paragraph-dialog #doc-paragraph-linevalue.eo-stepper-input { grid-area: 1 / 1; box-sizing: border-box; inline-size: auto !important; max-inline-size: 100% !important; min-inline-size: 1ch !important; block-size: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; color: inherit; font: inherit; text-align: left; font-variant-numeric: tabular-nums; field-sizing: content; -webkit-appearance: textfield; appearance: textfield; }
 #doc-paragraph-dialog .eo-stepper.has-unit > span:not(.eo-stepper-buttons) { font-size: var(--modal-doc-font-size); }
 #doc-paragraph-dialog .doc-para-asian { position: absolute; left: 35px; min-width: 0; height: var(--modal-doc-para-line-height); padding: 0; gap: var(--space-3); font-size: var(--modal-doc-font-size); line-height: var(--modal-doc-para-line-height); }
 #doc-paragraph-dialog .doc-para-asian[for="doc-paragraph-asian-rule"] { width: var(--modal-doc-para-check-w); }
@@ -4649,7 +4608,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-tabs-dialog .dialog-label[for="doc-tab-default"] { left: 176px; top: calc(var(--modal-doc-title-height) + 20px); }
 #doc-tabs-dialog .dialog-label[for="doc-tab-align-select"] { left: 19px; top: calc(var(--modal-doc-title-height) + 179px); }
 #doc-tabs-dialog .dialog-label[for="doc-tab-leader-select"] { left: 176px; top: calc(var(--modal-doc-title-height) + 179px); }
-#doc-tabs-dialog #doc-tab-pos { position: absolute; left: 20px; top: calc(var(--modal-doc-title-height) + 42px); box-sizing: border-box; width: var(--modal-doc-tabs-position-width); height: var(--control-height-sm); padding: 0 var(--space-2); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--modal-doc-font-size); text-align: right; font-variant-numeric: tabular-nums; }
+#doc-tabs-dialog #doc-tab-pos { position: absolute; left: 20px; top: calc(var(--modal-doc-title-height) + 42px); box-sizing: border-box; width: var(--modal-doc-tabs-position-width); height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--modal-doc-font-size); text-align: left; font-variant-numeric: tabular-nums; }
 #doc-tabs-dialog .eo-stepper:has(#doc-tab-default) { position: absolute; left: 178px; top: calc(var(--modal-doc-title-height) + 42px); width: var(--modal-doc-tabs-default-width); height: var(--control-height-sm); font-size: var(--modal-doc-font-size); }
 #doc-tabs-dialog #doc-tab-list { position: absolute; left: 20px; top: calc(var(--modal-doc-title-height) + 73px); box-sizing: border-box; width: var(--modal-doc-tabs-list-width); height: var(--modal-doc-tabs-list-height); margin: 0; padding: 0; border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--modal-doc-font-size); }
 #doc-tabs-dialog #doc-tab-list option { padding: var(--space-1) var(--space-2); }
@@ -4670,129 +4629,6 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-tabs-dialog #doc-tab-pos { -webkit-appearance: textfield; appearance: textfield; }
 #doc-tabs-dialog #doc-tab-pos::-webkit-inner-spin-button,
 #doc-tabs-dialog #doc-tab-pos::-webkit-outer-spin-button { display: none; -webkit-appearance: none; margin: 0; }
-
-/* PD-953: modal-doc-12 unit/stepper fields adopt the 946 one-box form ahead of its merge. The value and
-   unit sit together at the left inset (shared --control-padding-x until 952 lands) and the stacked up/down
-   chevrons sit inside the right end of the same bordered box, with no separate stepper box, divider or gap.
-   When 946 joins, delete this block and reuse the shared .eo-stepper rules and --stepper-* tokens. */
-#doc-font-dialog .eo-stepper.eo-stepper,
-#doc-paragraph-dialog .eo-stepper.eo-stepper,
-#doc-tabs-dialog .eo-stepper.eo-stepper {
-  display: inline-grid;
-  grid-template-columns: auto auto minmax(0, 1fr) var(--modal-doc-stepper-width);
-  grid-template-rows: minmax(0, 1fr);
-  align-items: center;
-  box-sizing: border-box;
-  padding: 0 0 0 var(--modal-doc-field-inset);
-  border: var(--control-border-width) solid var(--color-border-input);
-  border-radius: var(--control-radius);
-  background: var(--color-surface);
-  overflow: visible;
-  text-align: left;
-}
-#doc-font-dialog .eo-stepper > input.eo-stepper-input.eo-stepper-input,
-#doc-paragraph-dialog .eo-stepper > input.eo-stepper-input.eo-stepper-input,
-#doc-tabs-dialog .eo-stepper > input.eo-stepper-input.eo-stepper-input,
-#doc-paragraph-dialog #doc-paragraph-linevalue.eo-stepper-input.eo-stepper-input {
-  grid-area: 1 / 1;
-  box-sizing: border-box;
-  inline-size: auto !important;
-  max-inline-size: 100% !important;
-  min-inline-size: 1ch !important;
-  block-size: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  outline: none;
-  color: inherit;
-  font: inherit;
-  font-size: inherit;
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-  field-sizing: content;
-  -webkit-appearance: textfield;
-  appearance: textfield;
-}
-#doc-font-dialog .eo-stepper > .dialog-unit,
-#doc-paragraph-dialog .eo-stepper > .dialog-unit,
-#doc-tabs-dialog .eo-stepper > .dialog-unit {
-  grid-area: 1 / 2;
-  display: inline-flex;
-  align-items: center;
-  align-self: stretch;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  min-width: 0;
-  font-size: inherit;
-  color: inherit;
-  text-align: left;
-  white-space: nowrap;
-  pointer-events: none;
-}
-#doc-font-dialog .eo-stepper > .eo-stepper-buttons,
-#doc-paragraph-dialog .eo-stepper > .eo-stepper-buttons,
-#doc-tabs-dialog .eo-stepper > .eo-stepper-buttons {
-  grid-area: 1 / 4;
-  display: grid;
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  box-sizing: border-box;
-  inline-size: var(--modal-doc-stepper-width);
-  block-size: 100%;
-  min-block-size: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  overflow: visible;
-}
-#doc-font-dialog .eo-stepper > .eo-stepper-buttons::after,
-#doc-paragraph-dialog .eo-stepper > .eo-stepper-buttons::after,
-#doc-tabs-dialog .eo-stepper > .eo-stepper-buttons::after { content: none; }
-#doc-font-dialog .eo-stepper-button .eo-chevron,
-#doc-paragraph-dialog .eo-stepper-button .eo-chevron,
-#doc-tabs-dialog .eo-stepper-button .eo-chevron {
-  inline-size: var(--modal-doc-stepper-glyph-width);
-  block-size: var(--modal-doc-stepper-glyph-height);
-  transform: none;
-}
-#doc-font-dialog .eo-stepper-button:hover:not(:disabled),
-#doc-font-dialog .eo-stepper-button:active:not(:disabled),
-#doc-paragraph-dialog .eo-stepper-button:hover:not(:disabled),
-#doc-paragraph-dialog .eo-stepper-button:active:not(:disabled),
-#doc-tabs-dialog .eo-stepper-button:hover:not(:disabled),
-#doc-tabs-dialog .eo-stepper-button:active:not(:disabled) { background: transparent; color: var(--ui-text); }
-#doc-font-dialog .eo-stepper-button:disabled,
-#doc-paragraph-dialog .eo-stepper-button:disabled,
-#doc-tabs-dialog .eo-stepper-button:disabled { background: transparent; color: var(--ui-text-disabled); }
-#doc-font-dialog .eo-stepper.eo-stepper:hover:not(.disabled),
-#doc-paragraph-dialog .eo-stepper.eo-stepper:hover:not(.disabled),
-#doc-tabs-dialog .eo-stepper.eo-stepper:hover:not(.disabled) { border-color: var(--color-border); }
-#doc-font-dialog .eo-stepper.eo-stepper:focus-within,
-#doc-paragraph-dialog .eo-stepper.eo-stepper:focus-within,
-#doc-tabs-dialog .eo-stepper.eo-stepper:focus-within { border-color: var(--color-focus-border); box-shadow: none; }
-#doc-font-dialog .eo-stepper.disabled,
-#doc-paragraph-dialog .eo-stepper.disabled,
-#doc-tabs-dialog .eo-stepper.disabled {
-  background: var(--ui-surface-muted);
-  border-color: var(--color-border-lighter);
-  color: var(--color-text-disabled);
-}
-#doc-font-dialog .eo-stepper.disabled > .eo-stepper-input.eo-stepper-input,
-#doc-font-dialog .eo-stepper.disabled > .dialog-unit,
-#doc-paragraph-dialog .eo-stepper.disabled > .eo-stepper-input.eo-stepper-input,
-#doc-paragraph-dialog .eo-stepper.disabled > .dialog-unit,
-#doc-tabs-dialog .eo-stepper.disabled > .eo-stepper-input.eo-stepper-input,
-#doc-tabs-dialog .eo-stepper.disabled > .dialog-unit {
-  background: transparent;
-  border-color: transparent;
-  color: var(--color-text-disabled);
-}
-#doc-tabs-dialog #doc-tab-pos { padding: 0 var(--modal-doc-field-inset); text-align: left; }
 
 /* 모달 전수 매칭 배치 20(PD-607): 양식 컨트롤·번역·편지 병합 대화상자. */
 /* 양식 컨트롤: 종류 탭(확인란·드롭다운 목록·텍스트 입력), 라벨 열·입력 열, 취소→확인. */

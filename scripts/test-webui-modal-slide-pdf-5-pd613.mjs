@@ -56,9 +56,10 @@ test("표 만들기 follows the 242×178 reference window with column/row boxes,
   assert.match(CSS, /\.hwp-tc-dialog \{\s*width: 242px;\s*height: 178px;\s*\}/);
   assert.match(CSS, /\.hwp-tc-label-cols \{\s*top: 28px;\s*\}/);
   assert.match(CSS, /\.hwp-tc-label-rows \{\s*top: 58px;\s*\}/);
-  assert.match(CSS, /\.hwp-tc-input \{[^}]*left: 128px;[^}]*width: 66px !important;[^}]*height: 24px !important;/);
-  assert.match(CSS, /\.hwp-tc-col-stepper \{[^}]*left: 202px;[^}]*top: 24px;/);
-  assert.match(CSS, /\.hwp-tc-row-stepper \{[^}]*left: 202px;[^}]*top: 54px;/);
+  assert.match(CSS, /\.hwp-tc-input \{[^}]*left: 128px;[^}]*width: 94px !important;[^}]*height: 24px !important;/);
+  assert.match(CSS, /\.hwp-tc-input \{[^}]*text-align: left;/);
+  assert.match(CSS, /\.hwp-tc-col-stepper \{[^}]*left: calc\(128px \+ 94px - var\(--stepper-width\) - var\(--control-border-width\)\);[^}]*top: 24px;/);
+  assert.match(CSS, /\.hwp-tc-row-stepper \{[^}]*top: 54px;/);
   assert.match(CSS, /\.hwp-tc-dialog \.dialog-footer,\s*\.hwp-rc-dialog \.dialog-footer,\s*\.hwp-rd-dialog \.dialog-footer \{[^}]*bottom: 16px;[^}]*gap: 14px;[^}]*padding: 0 20px;/);
   assert.match(CSS, /\.hwp-tc-dialog \.dialog-btn,\s*\.hwp-rc-dialog \.dialog-btn,\s*\.hwp-rd-dialog \.dialog-btn \{[^}]*width: 50px;[^}]*height: 24px;/);
 });
@@ -72,8 +73,9 @@ test("줄/칸 추가하기 follows the 289×399 reference window with four direc
   assert.match(src, /const MAX_INSERT_COUNT = 63;/);
   assert.match(CSS, /\.hwp-rc-dialog \{\s*width: 289px;\s*height: 399px;\s*\}/);
   assert.match(CSS, /\.hwp-rc-count-label \{[^}]*left: 18px;[^}]*top: 270px;[^}]*width: 50px;/);
-  assert.match(CSS, /\.hwp-rc-count-field \{[^}]*left: 74px;[^}]*top: 266px;[^}]*gap: 10px;/);
-  assert.match(CSS, /\.hwp-rc-count \{[^}]*width: 69px !important;[^}]*height: 24px !important;/);
+  assert.match(CSS, /\.hwp-rc-count-field \{[^}]*left: 74px;[^}]*top: 266px;[^}]*gap: 0;/);
+  assert.match(CSS, /\.hwp-rc-count-field \{[^}]*width: 99px;[^}]*height: 24px;[^}]*border: var\(--control-border-width\) solid var\(--color-border-input\);/);
+  assert.match(CSS, /\.hwp-rc-count \{[^}]*width: 100% !important;[^}]*height: 100% !important;[^}]*text-align: left;/);
   assert.match(CSS, /\.hwp-rc-choice \{\s*width: 52px;\s*height: 52px;\s*\}/);
   assert.match(CSS, /\.hwp-rc-top \{\s*left: 118\.5px;\s*top: 46px;\s*\}/);
   assert.match(CSS, /\.hwp-rc-bottom \{\s*left: 118\.5px;\s*top: 178px;\s*\}/);

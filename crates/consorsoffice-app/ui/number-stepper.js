@@ -1,10 +1,11 @@
 (function (host) {
   "use strict";
 
-  // Clean-room numeric spin-button field wrapper (PD-377, PD-475, PD-953 screen form until 946 joins):
-  // wraps `<input type="number">` inside `.eo-stepper` with a stacked up/down button column
-  // (`.eo-stepper-buttons`), replacing inconsistent browser spin controls while keeping native arrow keys,
-  // `min`/`max` clamping, decimal-safe stepping, disabled synchronization, and `input`/`change` events.
+  // Clean-room numeric spin-button field wrapper (PD-377, PD-475, PD-946): wraps `<input type="number">`
+  // inside one bordered `.eo-stepper` field box. The value and adjacent unit sit together at the left and
+  // the two up/down chevron buttons are stacked inside the box's right end (no separate box or divider),
+  // while native arrow keys, `min`/`max` clamping, decimal-safe stepping, disabled synchronization and
+  // `input`/`change` events stay intact.
 
   const ENHANCED = new WeakSet();
   const STEP_BUTTONS = Object.freeze([
@@ -104,9 +105,8 @@
     return index >= 0 ? siblings[index + 1] ?? null : null;
   }
 
-  // PD-953 (replace with the shared 946 helper when it merges): WebKit sizes the numeric text with CSS
-  // `field-sizing: content`; older engines fall back to a canvas-measured inline width that follows every value
-  // assignment, so the unit stays glued to the value at the left of the box.
+  // PD-946: WebKit sizes the numeric text with CSS `field-sizing: content`; older engines fall back to a
+  // canvas-measured inline width that follows every value assignment, so the unit stays glued to the value.
   function makeWidthSync(document) {
     const view = document.defaultView;
     if (view?.CSS?.supports?.("field-sizing", "content")) return null;

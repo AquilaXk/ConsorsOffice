@@ -8,7 +8,7 @@ export const POLICY_REL = "docs/policy-decisions.md";
 // A new gap outside this list means a heading was dropped or misnumbered.
 export const KNOWN_VACANT_PD_NUMBERS = new Set([
   295, 497, 578, 580, 583, 584, 585, 587, 588, 598, 600, 603, 604, 605, 606, 610, 675, 678,
-  906, 907, 908, 909, 910, 911, 913, 932, 933, 934, 935, 936, 937, 938, 939, 946,
+  906, 907, 908, 909, 910, 911, 913, 932, 933, 934, 935, 936, 937, 938, 939,
   948, 949, 950, 951, 952,
 ]);
 

@@ -63,9 +63,9 @@ test("화면 확대/축소 follows the 230×152 reference window with percent in
   assert.match(src, /const MAX_PERCENT = 400;/);
   assert.match(CSS, /\.hwp-zoom-dialog \{\s*width: 230px;\s*height: 152px;\s*\}/);
   assert.match(CSS, /\.hwp-zoom-label \{[^}]*left: 18px;[^}]*top: 28px;/);
-  assert.match(CSS, /\.hwp-zoom-field \{[^}]*left: 93px;[^}]*top: 24px;[^}]*gap: 8px;/);
-  assert.match(CSS, /\.hwp-zoom-box \{[^}]*width: 89px;[^}]*height: 24px;/);
-  assert.match(CSS, /\.hwp-zoom-unit \{[^}]*position: absolute;[^}]*right: 5px;/);
+  assert.match(CSS, /\.hwp-zoom-field \{[^}]*left: 93px;[^}]*top: 24px;[^}]*gap: 0;/);
+  assert.match(CSS, /\.hwp-zoom-field \{[^}]*width: 117px;[^}]*height: 24px;/);
+  assert.match(CSS, /\.hwp-zoom-unit \{[^}]*position: static;/);
   assert.match(CSS, /\.hwp-zoom-dialog \.dialog-footer,\s*\.hwp-new-number-dialog \.dialog-footer \{[^}]*bottom: 16px;[^}]*gap: 14px;[^}]*padding: 0 20px;/);
   assert.match(CSS, /\.hwp-zoom-dialog \.dialog-btn,\s*\.hwp-new-number-dialog \.dialog-btn \{[^}]*width: 50px;[^}]*height: 24px;/);
 });
@@ -81,11 +81,12 @@ test("새 번호로 시작 follows the 230×202 reference window with 번호 종
   assert.match(CSS, /\.hwp-nn-rule \{[^}]*left: 79px;[^}]*top: 33px;[^}]*width: 131px;/);
   assert.match(CSS, /\.hwp-nn-kind \{[^}]*left: 36px;[^}]*top: 54px;/);
   assert.match(CSS, /\.hwp-nn-label \{[^}]*left: 28px;[^}]*top: 82px;/);
-  assert.match(CSS, /\.hwp-nn-field \{[^}]*left: 91px;[^}]*top: 78px;[^}]*gap: 10px;/);
-  assert.match(CSS, /\.hwp-nn-field input\.dialog-input \{[^}]*width: 89px !important;[^}]*height: 24px !important;/);
+  assert.match(CSS, /\.hwp-nn-field \{[^}]*left: 91px;[^}]*top: 78px;[^}]*gap: 0;/);
+  assert.match(CSS, /\.hwp-nn-field \{[^}]*width: 119px;[^}]*height: 24px;/);
+  assert.match(CSS, /\.hwp-nn-field input\.dialog-input \{[^}]*width: 100% !important;[^}]*height: 100% !important;/);
 });
 
-test("열 dialog puts cm inside the spacing box, keeps the stepper beside it and orders 취소→확인", () => {
+test("열 dialog puts cm beside the value inside the box and the chevrons inside its right end, and orders 취소→확인", () => {
   const markup = slideColsMarkup();
   assert.match(markup, /숫자\(<span class="dialog-key">N<\/span>\):/);
   assert.match(markup, /간격\(<span class="dialog-key">S<\/span>\):/);
@@ -97,21 +98,24 @@ test("열 dialog puts cm inside the spacing box, keeps the stepper beside it and
   assert.match(SLIDE_TOKENS, /--modal-cols-dialog-width: 236px;/);
   assert.match(SLIDE_TOKENS, /--modal-cols-dialog-height: 150px;/);
   assert.match(SLIDE_TOKENS, /--modal-cols-spacing-width: 96px;/);
-  assert.match(SLIDE_CSS, /\.eo-stepper:has\(> \.dialog-unit\) \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto var\(--stepper-gap\) var\(--stepper-width\);/);
-  assert.match(SLIDE_CSS, /\.eo-stepper:has\(> \.dialog-unit\) > \.eo-stepper-buttons \{ grid-area: 1 \/ 4; \}/);
-  assert.match(SLIDE_CSS, /\.eo-stepper:has\(> \.dialog-unit\) > \.dialog-unit \{\s*grid-area: 1 \/ 2;/);
+  assert.match(SLIDE_CSS, /\.eo-stepper\.eo-stepper \{[^}]*grid-template-columns: auto auto minmax\(0, 1fr\) var\(--stepper-width\);/);
+  assert.match(SLIDE_CSS, /\.eo-stepper > \.eo-stepper-buttons \{ grid-area: 1 \/ 4; \}/);
+  assert.match(SLIDE_CSS, /\.eo-stepper > \.dialog-unit \{[^}]*grid-area: 1 \/ 2;/);
   assert.match(SLIDE_CSS, /#slide-cols-dialog \.eo-stepper:has\(> \.dialog-unit\) \{ width: var\(--modal-cols-spacing-width\); \}/);
   assert.match(SLIDE_CSS, /#slide-cols-dialog \.dialog-footer \{[^}]*justify-content: flex-end;[^}]*gap: var\(--space-4\);/);
 });
 
-test("the unit sits inside the numeric box and the stepper sits beside the box", () => {
+test("the unit sits beside the value inside the one field box and the chevrons sit inside its right end", () => {
   const zoom = UI("zoom-dialog.ts");
   assert.match(zoom, /box\.append\(this\.percentInput, el\('span', 'hwp-zoom-unit', '%'\)\);/);
   assert.match(zoom, /field\.appendChild\(box\);/);
   assert.match(zoom, /field\.appendChild\(stepper\);/);
-  assert.match(CSS, /\.hwp-zoom-unit \{[^}]*position: absolute;[^}]*right: 5px;[^}]*pointer-events: none;/);
-  assert.match(CSS, /\.hwp-zoom-box input\.dialog-input \{[^}]*padding: 0 16px 0 6px !important;/);
-  assert.match(CSS, /\.hwp-zoom-field \{[^}]*display: flex;[^}]*gap: 8px;/);
+  assert.match(CSS, /\.hwp-zoom-field \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--stepper-width\);[^}]*width: 117px;/);
+  assert.match(CSS, /\.hwp-zoom-field\s*\{[^}]*border: var\(--control-border-width\) solid var\(--color-border-input\)/);
+  assert.match(CSS, /\.hwp-zoom-unit \{[^}]*position: static;[^}]*pointer-events: none;/);
+  assert.match(CSS, /\.hwp-zoom-box input\.dialog-input \{[^}]*border: 0 !important;[^}]*text-align: left;/);
+  assert.match(CSS, /\.hwp-zoom-box input\.dialog-input \{[^}]*field-sizing: content;/);
+  assert.match(CSS, /\.hwp-zoom-field \.hwp-stepper \{[^}]*grid-area: 1 \/ 2;/);
   const markup = slideColsMarkup();
   assert.match(markup, /id="slide-cols-spacing"[^>]*\/>\s*<span class="dialog-unit">cm<\/span>/);
   assert.doesNotMatch(markup, /data-unit-inside/);

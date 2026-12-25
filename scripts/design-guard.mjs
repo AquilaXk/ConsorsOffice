@@ -289,7 +289,7 @@ const TRIANGLE_SELECTOR = /(?:arrow|caret|chevron)/i;
 const BORDER_TRIANGLE_PROP = /^border(?:-(?:top|right|bottom|left))?(?:-width|-color|-style)?$/;
 const NONZERO_LENGTH = /(?:\d*\.)?\d+px|(?:\d*\.)?\d+[a-z%]+/i;
 
-/** The two stepper chevron masks of the reference stepper (PD-779, QA decision 2026-12-25). */
+/** The two stepper chevron masks (PD-779, PD-946: 12x7 viewBox glyph rendered at the reference 6x3.5px inside the box). */
 export const STEPPER_MASKS = Object.freeze({
   "--stepper-up-mask": "M1.08 6.17L6 0.83L10.92 6.17",
   "--stepper-down-mask": "M1.08 0.83L6 6.17L10.92 0.83",
@@ -461,40 +461,102 @@ export function stepperGlyphViolations(css, file = "") {
 }
 
 const STEPPER_GEOMETRY_RULES = [
-  [".eo-stepper.eo-stepper", [["grid-template-columns", /var\(--stepper-gap\)/], ["grid-template-columns", /var\(--stepper-width\)/]]],
-  [".eo-stepper-buttons", [["inline-size", /^var\(--stepper-width\)$/], ["block-size", /^100%$/], ["border", /^0$/], ["border-radius", /^var\(--stepper-radius\)$/], ["background", /^var\(--stepper-fill-bg\)$/]]],
-  [".eo-stepper-buttons::after", [["top", /^50%$/], ["height", /^var\(--stepper-divider-width\)$/], ["background", /^var\(--stepper-divider-color\)$/]]],
-  [".eo-stepper-button .eo-chevron", [["inline-size", /^var\(--stepper-glyph-width\)$/], ["block-size", /^var\(--stepper-glyph-height\)$/], ["-webkit-mask-image", /^var\(--stepper-down-mask\)$/], ["mask-image", /^var\(--stepper-down-mask\)$/]]],
-  [".sb-step-btn .eo-chevron", [["inline-size", /^var\(--stepper-glyph-width\)$/], ["block-size", /^var\(--stepper-glyph-height\)$/], ["-webkit-mask-image", /^var\(--stepper-down-mask\)$/], ["mask-image", /^var\(--stepper-down-mask\)$/]]],
+  [".eo-stepper.eo-stepper", [
+    ["grid-template-columns", /^auto auto minmax\(0, 1fr\) var\(--stepper-width\)$/],
+    ["padding", /^0 0 0 var\(--space-2\)$/],
+    ["border", /^var\(--control-border-width\) solid var\(--color-border-input\)$/],
+    ["background", /^var\(--color-surface\)$/],
+  ]],
+  ['.eo-stepper > input[type="number"].eo-stepper-input.eo-stepper-input', [
+    ["inline-size", /^auto(?: !important)?$/],
+    ["text-align", /^left$/],
+    ["border", /^0$/],
+    ["padding", /^0$/],
+    ["background", /^transparent$/],
+    ["field-sizing", /^content$/],
+  ]],
+  [".eo-stepper > .dialog-unit", [
+    ["grid-area", /^1 \/ 2$/],
+    ["border", /^0$/],
+    ["padding", /^0$/],
+    ["background", /^transparent$/],
+    ["font-size", /^inherit$/],
+    ["color", /^inherit$/],
+  ]],
+  [".eo-stepper-buttons", [
+    ["inline-size", /^var\(--stepper-width\)$/],
+    ["block-size", /^100%$/],
+    ["border", /^0$/],
+    ["border-radius", /^0$/],
+    ["background", /^transparent$/],
+  ]],
+  [".eo-stepper-button .eo-chevron", [
+    ["inline-size", /^var\(--stepper-glyph-width\)$/],
+    ["block-size", /^var\(--stepper-glyph-height\)$/],
+    ["-webkit-mask-image", /^var\(--stepper-down-mask\)$/],
+    ["mask-image", /^var\(--stepper-down-mask\)$/],
+  ]],
+  [".sb-step-btn .eo-chevron", [
+    ["inline-size", /^var\(--stepper-glyph-width\)$/],
+    ["block-size", /^var\(--stepper-glyph-height\)$/],
+    ["-webkit-mask-image", /^var\(--stepper-down-mask\)$/],
+    ["mask-image", /^var\(--stepper-down-mask\)$/],
+  ]],
   [".eo-stepper-button .eo-chevron-up", [["-webkit-mask-image", /^var\(--stepper-up-mask\)$/], ["mask-image", /^var\(--stepper-up-mask\)$/]]],
   [".sb-step-btn .eo-chevron-up", [["-webkit-mask-image", /^var\(--stepper-up-mask\)$/], ["mask-image", /^var\(--stepper-up-mask\)$/]]],
-  [".sb-stepper-col", [["inline-size", /^var\(--stepper-width\)$/], ["margin-inline-start", /^var\(--stepper-gap\)$/], ["border", /^0$/], ["border-radius", /^var\(--stepper-radius\)$/], ["background", /^var\(--stepper-fill-bg\)$/]]],
-  [".sb-stepper-col::after", [["top", /^50%$/], ["height", /^var\(--stepper-divider-width\)$/], ["background", /^var\(--stepper-divider-color\)$/]]],
-  [".hwp-stepper", [["width", /^var\(--stepper-width\)$/], ["height", /^var\(--control-height-sm\)$/], ["border", /^0$/], ["border-radius", /^var\(--stepper-radius\)$/], ["background", /^var\(--stepper-fill-bg\)$/]]],
-  [".hwp-stepper::after", [["top", /^50%$/], ["height", /^var\(--stepper-divider-width\)$/], ["background", /^var\(--stepper-divider-color\)$/]]],
+  [".sb-size-group", [
+    ["grid-template-columns", /^auto auto minmax\(0, 1fr\) var\(--stepper-width\)$/],
+    ["padding", /^0 0 0 var\(--space-2\)$/],
+    ["border", /^var\(--control-border-width\) solid var\(--color-border-input\)$/],
+    ["background", /^var\(--color-surface\)$/],
+  ]],
+  [".sb-size-group .sb-size-input", [
+    ["text-align", /^left$/],
+    ["border", /^0$/],
+    ["padding", /^0$/],
+    ["field-sizing", /^content$/],
+  ]],
+  [".sb-size-group .sb-size-unit:not([hidden])", [
+    ["border", /^0$/],
+    ["padding", /^0$/],
+    ["background", /^transparent$/],
+    ["color", /^var\(--ui-text\)$/],
+  ]],
+  [".sb-stepper-col", [
+    ["inline-size", /^var\(--stepper-width\)$/],
+    ["border", /^0$/],
+    ["border-radius", /^0$/],
+    ["background", /^transparent$/],
+  ]],
+  [".hwp-stepper", [
+    ["width", /^var\(--stepper-width\)$/],
+    ["height", /^var\(--control-height-sm\)$/],
+    ["border", /^0$/],
+    ["border-radius", /^0$/],
+    ["background", /^transparent$/],
+  ]],
   [".hwp-step::before", [["width", /^var\(--stepper-glyph-width\)$/], ["height", /^var\(--stepper-glyph-height\)$/], ["mask", /^var\(--stepper-down-mask\) center \/ contain no-repeat$/]]],
   [".hwp-step-up::before", [["mask-image", /^var\(--stepper-up-mask\)$/]]],
 ];
 
 const STEPPER_TOKEN_EXPECT = Object.freeze({
-  "--stepper-width": "20px",
-  "--stepper-gap": "8px",
-  "--stepper-radius": "6px",
-  "--stepper-glyph-width": "12px",
-  "--stepper-glyph-height": "7px",
-  "--stepper-glyph-offset-x": "0.2px",
-  "--stepper-glyph-offset-y": "0.15px",
-  "--stepper-divider-width": "1px",
-  "--stepper-fill-bg": "#ebebeb",
-  "--stepper-divider-color": "#cbcbcb",
+  "--stepper-width": "16px",
+  "--stepper-glyph-width": "6px",
+  "--stepper-glyph-height": "3.5px",
   "--stepper-glyph-color": "#767676",
 });
 
 const STEPPER_DARK_EXPECT = Object.freeze({
-  "--stepper-fill-bg": "#434343",
-  "--stepper-divider-color": "#636363",
   "--stepper-glyph-color": "#aaaaaa",
 });
+
+const LEGACY_STEPPER_TOKENS = [
+  "--stepper-gap", "--stepper-radius", "--stepper-glyph-offset-x", "--stepper-glyph-offset-y",
+  "--stepper-divider-width", "--stepper-divider-color", "--stepper-fill-bg",
+  "--stepper-fill-bg-hover", "--stepper-fill-bg-disabled",
+];
+
+const LEGACY_STEPPER_DIVIDERS = [".eo-stepper-buttons::after", ".sb-stepper-col::after", ".hwp-stepper::after"];
 
 const STEPPER_MASK_EXPECT = Object.freeze({
   "--stepper-up-mask": { path: "M1.08 6.17L6 0.83L10.92 6.17" },
@@ -504,17 +566,20 @@ const STEPPER_MASK_EXPECT = Object.freeze({
 function normalizeCssValue(value) { return String(value).replace(/\s+/g, " ").trim().toLowerCase(); }
 
 /**
- * Stepper geometry rule (PD-779, QA decision 2026-12-25): tokens, common box/divider/glyph dimensions and masks
- * match the reference measurements, and no screen-specific selector overrides the stepper box appearance.
+ * Unit/stepper form rule (PD-779, PD-946): one bordered field box holds the value and unit together at the left
+ * and the tiny up/down chevrons inside its right end. The old separate stepper box, divider, gap and right-edge
+ * unit arrangement are rejected. Tokens, common box geometry, masks and the absence of per-screen appearance
+ * overrides are checked here; the WebKit audit measures the rendered DOM against the same rules.
  */
 export function stepperGeometryViolations(css, file = "", tokensCss = "", { requireRules = true } = {}) {
   const out = [];
   const note = (selector, property, reason) => out.push({ file, selector: selectorKey(selector.trim()), property, reason });
   const rules = styleRules(css);
   if (requireRules) for (const [wanted, checks] of STEPPER_GEOMETRY_RULES) {
-    const rule = rules.find((r) => r.selector.split(",").map((p) => p.trim()).includes(wanted));
-    if (!rule) { note(wanted, "selector", "required shared stepper rule is missing"); continue; }
-    const map = new Map(rule.declarations);
+    const matches = rules.filter((r) => r.selector.split(",").map((p) => p.trim()).includes(wanted));
+    if (matches.length === 0) { note(wanted, "selector", "required shared stepper rule is missing"); continue; }
+    const map = new Map();
+    for (const match of matches) for (const [name, value] of match.declarations) map.set(name, value);
     for (const [prop, pattern] of checks) {
       const got = map.get(prop);
       if (got === undefined) note(wanted, prop, `stepper geometry requires ${prop}`);
@@ -536,21 +601,26 @@ export function stepperGeometryViolations(css, file = "", tokensCss = "", { requ
           && [...payloads[0].matchAll(/<path\b[^>]*\bd\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]).join("|") === spec.path;
         if (!ok) note(selector, name, `stepper mask must be the exact 12x7 reference chevron (${spec.path})`);
       }
+      for (const legacy of LEGACY_STEPPER_TOKENS) {
+        if (name === legacy || value.includes(`var(${legacy})`)) note(selector, name, `legacy separate stepper token ${legacy} must be removed`);
+      }
+      if (selector.includes("::after") && LEGACY_STEPPER_DIVIDERS.includes(selector.trim()) && name === "content") {
+        note(selector, name, "legacy stepper divider pseudo-element must be removed");
+      }
+      if (/\.eo-stepper\s*>\s*\.dialog-unit/.test(selector) && /^border(?:-|$)/.test(name) && !/^(?:0|none)$/.test(normalizeCssValue(value))) {
+        note(selector, name, "the unit inside the box must not carry a border against a right edge");
+      }
     }
   }
-  // Screen-specific selectors must not redraw the stepper box, divider or glyphs. PD-953 temporarily lets the
-  // modal-doc-12 dialogs carry the 946 one-box form ahead of its merge; remove this scope with that block.
-  const PD953_SCREEN = /^#doc-(?:font|paragraph|tabs)-dialog(?:[\s.>:]|$)/;
-  const isPD953Screen = (selector) => {
-    const parts = selector.split(",").map((part) => part.trim()).filter(Boolean);
-    return parts.length > 0 && parts.every((part) => PD953_SCREEN.test(part));
-  };
+  for (const divider of LEGACY_STEPPER_DIVIDERS) {
+    if (rules.some((r) => r.selector.split(",").map((p) => p.trim()).includes(divider))) note(divider, "selector", "legacy stepper divider rule must be removed");
+  }
+  // Screen-specific selectors must not redraw the stepper box, divider or glyphs.
   const OVERRIDE_PROPS = /^(?:border(?:-.+)?|border-radius|background(?:-.+)?|box-shadow|mask(?:-.+)?|-webkit-mask(?:-.+)?|margin-inline-start)$/;
   for (const { selector, declarations } of rules) {
     if (!/^#/.test(selector.trim())) continue;
-    if (isPD953Screen(selector.trim())) continue;
     if (!/\.(?:eo-stepper(?:-buttons|-button)?|sb-stepper-col|sb-step-btn|hwp-stepper|hwp-step(?:-up|-down)?)(?![\w-])/.test(selector)) continue;
-    if (/\.eo-stepper-input(?![-\w])/.test(selector) && !/\.eo-stepper(?:-buttons|-button)?(?![-\w])|::/.test(selector)) continue;
+    if (/\.eo-stepper-input(?<![-\w])/.test(selector) && !/\.eo-stepper(?:-buttons|-button)?(?![\w-])|::/.test(selector)) continue;
     for (const [name] of declarations) if (OVERRIDE_PROPS.test(name)) note(selector, name, "screen-specific stepper appearance override");
   }
   if (tokensCss) {
@@ -567,6 +637,9 @@ export function stepperGeometryViolations(css, file = "", tokensCss = "", { requ
     for (const [name, expected] of Object.entries(STEPPER_DARK_EXPECT)) {
       const got = dark.get(name);
       if (normalizeCssValue(got ?? "") !== expected) note(':root[data-theme-effective="dark"]', name, `dark stepper token must be ${expected}`);
+    }
+    for (const legacy of LEGACY_STEPPER_TOKENS) {
+      if (light.has(legacy) || dark.has(legacy)) note(":root", legacy, `legacy stepper token ${legacy} must be removed`);
     }
   }
   return out;

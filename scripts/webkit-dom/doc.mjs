@@ -179,7 +179,7 @@ export const docSteps = [
     await page.fill("#doc-font-spacing-value", "");
     await page.keyboard.type("2pt");
     assert.equal(await page.inputValue("#doc-font-spacing-value"), "2", "a number field takes the digits; the unit is the label beside it");
-    assert.equal(await page.textContent(".eo-stepper:has(#doc-font-spacing-value) + .dialog-unit"), "pt");
+    assert.equal(await page.textContent(".eo-stepper:has(#doc-font-spacing-value) > .dialog-unit"), "pt");
     await page.selectOption("#doc-font-num-spacing", "2");
     await page.selectOption("#doc-font-num-form", "1");
     await page.selectOption("#doc-font-style-set", "3");
@@ -255,8 +255,8 @@ export const docSteps = [
     assert.ok(edges.labelEnds.every((gap) => gap >= 8), `every label ends at least 8px before the boxes: ${edges.labelEnds}`);
   }],
 
-  // PD-377, PD-477: the number field is the compact CSS Grid stepper (a press steps and clamps in the real engine, the cell is as high as the field and holds two
-  // stacked bordered fills) and the chevrons are drawn and centered, also in the combo box.
+  // PD-377, PD-477, PD-946: the number field is one compact bordered box: the value and its unit sit together at
+  // the left and the stacked up/down chevrons sit inside the box's right end (no separate box or divider).
   ["숫자 칸의 위·아래 단추가 값을 바꾸고 단추 열과 쉐브론이 칸과 선택 화살표 칸의 가운데에 맞는다", async (page) => {
     await typeFirstParagraph(page, "가나다라");
     await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="font-dialog"]').click());
@@ -278,6 +278,7 @@ export const docSteps = [
     const geometry = await page.evaluate(() => {
       const input = document.querySelector("#doc-font-size");
       const box = input.parentNode;
+      const unit = box.querySelector(":scope > .dialog-unit");
       const cell = box.querySelector(".eo-stepper-buttons");
       const [up, down] = [...cell.querySelectorAll(".eo-stepper-button")];
       const rect = (el) => el.getBoundingClientRect();
@@ -290,25 +291,29 @@ export const docSteps = [
       return {
         box: rect(box).height, cell: rect(cell).height, cellWidth: rect(cell).width, cellRight: rect(cell).right, boxRight: rect(box).right,
         native: getComputedStyle(input).appearance,
-        // Stacked stepper fills: bordered fills on the muted surface tone, touching (both gaps are 0), the cell's left border is the line in front of
-        // them and the lower fill's top border the one line between them (the upper fill has no bottom border); the border color is the field's.
-        fills: {
-          inCell: [inside(rect(up), rect(cell)), inside(rect(down), rect(cell))],
-          halves: [rect(up).height, rect(down).height], gap: rect(down).top - rect(up).bottom,
-          cellLeft: style(cell, "borderLeftWidth"), upBorders: [style(up, "borderTopWidth"), style(up, "borderBottomWidth")], downTop: style(down, "borderTopWidth"),
-          shadows: [style(up, "boxShadow"), style(down, "boxShadow")],
-          colors: [style(cell, "borderLeftColor") === style(box, "borderLeftColor"), style(down, "borderTopColor") === style(box, "borderLeftColor")],
-          background: [style(up, "backgroundColor"), style(down, "backgroundColor"), style(box, "backgroundColor")],
-          chevron: [style(up.querySelector(".eo-chevron"), "width"), style(down.querySelector(".eo-chevron"), "width")],
-        },
+        inputAlign: style(input, "textAlign"),
+        unitInside: unit ? inside(rect(unit), rect(box)) : null,
+        unitAfterValue: unit ? rect(unit).left >= rect(input).right - 1 && rect(unit).left - rect(input).right <= 2 : null,
+        boxBorder: style(box, "borderTopWidth"),
+        boxBackground: style(box, "backgroundColor"),
+        cellInside: inside(rect(cell), rect(box)),
+        cellBefore: getComputedStyle(cell, "::after").content,
+        cellBackground: style(cell, "backgroundColor"),
+        cellBorder: style(cell, "borderTopWidth"),
+        glyphs: [up.querySelector(".eo-chevron"), down.querySelector(".eo-chevron")].map((g) => [style(g, "width"), style(g, "height")]),
         styleBar: (() => {
-          // The style bar's size stepper has the same fills: its two buttons are exactly its column, with the line in front and between them.
+          const group = document.querySelector("#btn-size-up").closest(".sb-size-group");
           const col = document.querySelector("#btn-size-up").parentNode;
           const [high, low] = [document.querySelector("#btn-size-up"), document.querySelector("#btn-size-down")];
+          const unitEl = group.querySelector(".sb-size-unit");
+          const inputEl = group.querySelector(".sb-size-input");
+          const boxRect = rect(group);
           return {
             column: rect(col).width, spans: [rect(high).left - rect(col).left, rect(low).left - rect(col).left, rect(col).right - rect(high).right, rect(col).right - rect(low).right],
-            high: rect(high).height, low: rect(low).height, gap: rect(low).top - rect(high).bottom, colLeft: style(col, "borderLeftWidth"), lowTop: style(low, "borderTopWidth"),
-            background: style(col, "backgroundColor"),
+            high: rect(high).height, low: rect(low).height, gap: rect(low).top - rect(high).top - rect(high).height,
+            colBackground: style(col, "backgroundColor"), groupBorder: style(group, "borderTopWidth"),
+            inside: inside(rect(col), boxRect), unitAdjacent: Math.abs(rect(unitEl).left - rect(inputEl).right) <= 2,
+            colBefore: getComputedStyle(col, "::after").content,
           };
         })(),
         chevrons,
@@ -316,29 +321,30 @@ export const docSteps = [
         arrowCenter: (() => { const a = rect(arrow); return a.left + a.width / 2; })(),
       };
     });
-    assert.ok(Math.abs(geometry.box - geometry.cell - 2) <= 1, `the cell is as high as the field inside its frame: ${geometry.box} ${geometry.cell}`);
-    assert.equal(geometry.cellWidth, 20, "the cell has the token width (--stepper-width)");
-    assert.ok(Math.abs(geometry.boxRight - geometry.cellRight - 1) <= 1, "the cell is at the end of the field");
-    const { fills } = geometry;
-    assert.deepEqual(fills.inCell, [true, true], "each fill is inside the cell");
-    assert.equal(fills.halves[0], fills.halves[1], "the two fills are equally high");
-    assert.equal(fills.gap, 0, "the fills touch: the gap between them is in-field-button-stacked-inner-edge-to-fill, 0px");
-    assert.deepEqual([fills.cellLeft, fills.upBorders, fills.downTop], ["1px", ["0px", "0px"], "1px"], "the line in front is the cell's left border; the upper fill has no top or bottom border of its own (the field's top line is its edge), the lower fill's top border is the one line between");
-    assert.deepEqual(fills.shadows, ["none", "none"], "no drawn divider: the lines are borders");
-    assert.deepEqual(fills.colors, [true, true], "the lines have the field's border color");
-    assert.equal(fills.background[0], fills.background[1], "both fills have the fill tone");
-    assert.notEqual(fills.background[0], fills.background[2], "the fill tone differs from the field's");
-    assert.deepEqual(fills.chevron, ["6px", "6px"], "the S stepper chevron is chevron-icon-size-50");
-    assert.equal(geometry.styleBar.column, 20, "the style bar's stepper column has the token width");
-    assert.deepEqual(geometry.styleBar.spans, [1, 1, 0, 0], "the style bar's buttons are exactly its column inside the 1px line in front of it");
-    assert.equal(geometry.styleBar.high, geometry.styleBar.low, "the style bar's two buttons are equally high");
-    assert.equal(geometry.styleBar.gap, 0, "the style bar's buttons touch");
-    assert.deepEqual([geometry.styleBar.colLeft, geometry.styleBar.lowTop], ["1px", "1px"], "the style bar's line in front of the column and the one between its buttons");
-    assert.equal(geometry.styleBar.background, fills.background[0], "the style bar's column has the same fill tone");
+    assert.equal(geometry.box, 24, "the field box uses the 24px control height");
+    assert.equal(geometry.cellWidth, 16, "the chevron column has the token width (--stepper-width)");
+    assert.ok(geometry.cellInside, "the chevron column is inside the field box");
+    assert.ok(Math.abs(geometry.boxRight - geometry.cellRight - 1) <= 1, "the chevron column sits inside the field box's right border");
+    assert.equal(geometry.cellBefore, "none", "the separate stepper divider is gone");
+    assert.equal(geometry.cellBackground, "rgba(0, 0, 0, 0)", "the chevron column has no separate fill");
+    assert.equal(geometry.cellBorder, "0px", "the chevron column has no border");
+    assert.equal(geometry.boxBorder, "1px", "one bordered field box carries the value and unit");
+    assert.notEqual(geometry.boxBackground, "rgba(0, 0, 0, 0)", "the field box owns the surface fill");
+    assert.equal(geometry.inputAlign, "left", "the value aligns left with its unit");
+    if (geometry.unitInside !== null) assert.equal(geometry.unitInside, true, "the unit sits inside the field box");
+    if (geometry.unitAfterValue !== null) assert.equal(geometry.unitAfterValue, true, "the unit sits immediately after the value");
+    assert.deepEqual(geometry.glyphs, [["6px", "3.5px"], ["6px", "3.5px"]], "the stepper chevrons use the reference 6x3.5px glyph box");
+    assert.equal(geometry.styleBar.column, 16, "the style bar's chevron column has the token width");
+    assert.deepEqual(geometry.styleBar.spans, [0, 0, 0, 0], "the style bar's buttons fill its column");
+    assert.ok(geometry.styleBar.inside, "the style bar's chevron column is inside the size box");
+    assert.equal(geometry.styleBar.groupBorder, "1px", "the style bar's size box is one bordered field");
+    assert.equal(geometry.styleBar.colBackground, "rgba(0, 0, 0, 0)", "the style bar's chevron column has no separate fill");
+    assert.equal(geometry.styleBar.colBefore, "none", "the style bar's stepper has no divider");
+    assert.equal(geometry.styleBar.unitAdjacent, true, "the style bar unit sits beside the value");
     assert.equal(geometry.native, "textfield", "the browser's own spin button is gone");
     for (const { button, chevron } of geometry.chevrons) assert.ok(Math.abs(button[0] - chevron[0]) <= 1 && Math.abs(button[1] - chevron[1]) <= 1, `a chevron is centered in its button: ${button} ${chevron}`);
     assert.equal(geometry.arrowLeft, "0px", "no divider in front of the combo box's chevron");
-    assert.deepEqual(geometry.arrowChevron.slice(0, 2), ["10px", "10px"]);
+    assert.deepEqual(geometry.arrowChevron.slice(0, 2), ["12px", "12px"]);
     assert.match(geometry.arrowChevron[2], /svg/, "the chevron is an image mask");
   }],
 

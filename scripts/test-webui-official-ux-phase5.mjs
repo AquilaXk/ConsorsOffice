@@ -51,7 +51,7 @@ test("phase5 tokens: status bar 23px, backstage 215px, dialogs 570/560 and 550/6
     ["--page-setup-dialog-width", "550px"],
     ["--page-setup-dialog-height", "640px"],
     ["--control-height-sm", "24px"],
-    ["--stepper-width", "20px"],
+    ["--stepper-width", "16px"],
     ["--checkbox-size", "12px"],
     ["--radio-dot-size", "4px"],
   ]) {

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { REPO } from "./support.mjs";
+import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 import {
   CONTROL_GALLERY_ID, CONTROL_GALLERY_HTML, caretGapViolations, layoutControlGallery, menuArrowGeometryViolations,
 } from "../test-support/control-gallery.mjs";
@@ -208,19 +209,24 @@ async function assertGalleryControls(page) {
       const buttons = buttonsEl.getBoundingClientRect();
       const bs = getComputedStyle(buttonsEl);
       const after = getComputedStyle(buttonsEl, "::after");
+      const boxStyle = getComputedStyle(box);
       return {
         height: rounded(frame.height),
         unitInside: Boolean(unit) && unit.left >= frame.left - 0.5 && unit.right <= frame.right + 0.5 && unit.top >= frame.top - 0.5 && unit.bottom <= frame.bottom + 0.5,
-        unitAfterValue: Boolean(unit) && unit.left >= input.right - 1,
-        buttonsBeside: buttons.left >= frame.left + input.width + (unit ? unit.width : 0) - 1 && buttons.right <= frame.right + 0.5,
+        unitAfterValue: Boolean(unit) && unit.left >= input.right - 1 && unit.left - input.right <= 2,
+        valueLeft: rounded(input.left - frame.left),
+        buttonsInside: buttons.left >= frame.left - 0.5 && buttons.right <= frame.right + 0.5 && buttons.top >= frame.top - 0.5 && buttons.bottom <= frame.bottom + 0.5,
+        buttonsRightInset: rounded(frame.right - buttons.right),
         gap: rounded(buttons.left - Math.max(input.right, unit ? unit.right : input.right)),
         width: rounded(buttons.width),
         radius: bs.borderRadius,
         background: bs.backgroundColor,
         border: bs.borderTopWidth,
         dividerHeight: after.height,
-        dividerTop: after.top,
+        dividerContent: after.content,
         dividerColor: after.backgroundColor,
+        frameBorder: boxStyle.borderTopWidth,
+        inputAlign: getComputedStyle(box.querySelector(':scope > input[type="number"]')).textAlign,
       };
     });
     const outsideUnits = [...root.querySelectorAll(".dialog-unit")].filter((unit) => {
@@ -270,8 +276,8 @@ async function assertGalleryControls(page) {
   assert.deepEqual(state.stepperGlyphs.map((glyph) => glyph.up), [true, false, true, false], "stepper buttons keep up then down order");
   for (const glyph of state.stepperGlyphs) {
     const expectedPath = glyph.up ? "M1.08 6.17L6 0.83L10.92 6.17" : "M1.08 0.83L6 6.17L10.92 0.83";
-    assert.equal(glyph.width, "12px", `${glyph.id}: stepper chevron glyph box width`);
-    assert.equal(glyph.height, "7px", `${glyph.id}: stepper chevron glyph box height`);
+    assert.equal(glyph.width, "6px", `${glyph.id}: stepper chevron glyph box width`);
+    assert.equal(glyph.height, "3.5px", `${glyph.id}: stepper chevron glyph box height`);
     assert.ok(glyph.mask.includes(expectedPath), `${glyph.id}: stepper glyph is the reference chevron`);
     assert.ok(glyph.mask.includes("viewBox='0 0 12 7'") && glyph.mask.includes("fill='none'") && glyph.mask.includes("stroke='black'") && glyph.mask.includes("stroke-width='1.66'"), `${glyph.id}: stepper chevron mask geometry`);
     assert.equal(glyph.mask.includes("M5.5 9L12 15.5L18.5 9") || glyph.mask.includes("M5.5 15L12 8.5L18.5 15"), false, `${glyph.id}: stepper glyph is not the shared combo chevron`);
@@ -308,19 +314,24 @@ async function assertGalleryControls(page) {
   }
   assert.equal(state.outsideUnits, 0, "no unit label renders outside a control box");
   assert.equal(state.unitBoxes.length, 2);
+  const measuredUnitBoxes = await page.evaluate(collectUnitSteppers, ["#eo-control-gallery"]);
+  assert.equal(measuredUnitBoxes.length, 2, "the gallery exposes both unit/stepper fields to the runtime guard");
+  assert.deepEqual(analyzeUnitSteppers("gallery", measuredUnitBoxes), [], "gallery unit/stepper form violations");
   for (const box of state.unitBoxes) {
     assert.equal(box.height, state.tokenHeight, "every stepper uses the control height token");
-    assert.equal(box.unitInside, true, "the unit sits inside its stepper box");
-    assert.equal(box.unitAfterValue, true, "the unit follows the value inside the box");
-    assert.equal(box.buttonsBeside, true, "the stepper buttons sit after the value and unit");
-    assert.equal(box.gap, 8, "the stepper box sits 8px to the right of the input box");
-    assert.equal(box.width, 20, "the stepper box is 20px wide");
-    assert.equal(box.radius, "6px", "the stepper box corner radius is 6px");
-    assert.equal(box.border, "0px", "the stepper box has no border");
-    assert.equal(box.background, "rgb(235, 235, 235)", "the stepper box uses the reference light fill");
-    assert.equal(box.dividerHeight, "1px", "the stepper divider is 1px thick");
-    assert.equal(box.dividerTop, "12px", "the divider top is set at the half boundary and translated by -50%");
-    assert.equal(box.dividerColor, "rgb(203, 203, 203)", "the stepper divider uses the reference light color");
+    assert.equal(box.frameBorder, "1px", "one bordered field box holds the value and unit");
+    assert.equal(box.inputAlign, "left", "the value aligns left with its unit");
+    assert.equal(box.unitInside, true, "the unit sits inside the field box");
+    assert.equal(box.unitAfterValue, true, "the unit sits immediately after the value");
+    assert.ok(box.valueLeft <= 8, `the value starts at the left of the box (${box.valueLeft}px)`);
+    assert.equal(box.buttonsInside, true, "the chevron buttons sit inside the field box");
+    assert.ok(box.buttonsRightInset <= 2, `the chevron buttons sit inside the box's right end (${box.buttonsRightInset}px)`);
+    assert.equal(box.gap > 0, true, "the value+unit are clear of the chevron column");
+    assert.equal(box.width, 16, "the chevron column is 16px wide");
+    assert.equal(box.radius, "0px", "the chevron column has no separate box radius");
+    assert.equal(box.border, "0px", "the chevron column has no border");
+    assert.equal(box.background, "rgba(0, 0, 0, 0)", "the chevron column has no separate fill");
+    assert.equal(box.dividerContent, "none", "there is no stepper divider pseudo-element");
   }
 }
 

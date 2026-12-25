@@ -29,22 +29,31 @@ function visibleUnit(group) {
   return children.find((el) => el.classList?.contains("sb-size-unit") && !el.hidden) ?? null;
 }
 
-test("DOC and SLIDE size controls put the value and unit in one box without a divider between them", () => {
+test("DOC and SLIDE size controls put the value and unit in one bordered box with the chevrons inside its right end", () => {
   const group = declarationsOf(toolbarCss, ".sb-size-group");
-  assert.equal(group.get("border"), "0");
-  assert.equal(group.get("background"), "transparent");
+  assert.equal(group.get("grid-template-columns"), "auto auto minmax(0, 1fr) var(--stepper-width)");
+  assert.equal(group.get("border"), "var(--control-border-width) solid var(--color-border-input)");
+  assert.equal(group.get("background"), "var(--color-surface)");
   assert.equal(group.get("overflow"), "visible");
 
   const input = declarationsOf(toolbarCss, ".sb-size-group .sb-size-input");
-  assert.equal(input.get("border"), "var(--control-border-width) solid var(--color-border-input)");
-  assert.equal(input.get("border-inline-end"), "0", "the value box joins the unit box without a divider");
-  assert.equal(input.get("background"), "var(--color-surface)");
+  assert.equal(input.get("border"), "0", "the group owns the border; the input has no separate box");
+  assert.equal(input.get("background"), "transparent");
+  assert.equal(input.get("text-align"), "left");
+  assert.equal(input.get("field-sizing"), "content");
 
   const unit = declarationsOf(toolbarCss, ".sb-size-group .sb-size-unit:not([hidden])");
   assert.equal(unit.get("display"), "inline-flex");
-  assert.equal(unit.get("border-inline-start"), "0", "the unit shares the value box without a left divider");
-  assert.equal(unit.get("margin-inline-start"), "0");
-  assert.equal(unit.get("background"), "var(--color-surface)");
+  assert.equal(unit.get("border"), "0");
+  assert.equal(unit.get("margin"), "0");
+  assert.equal(unit.get("background"), "transparent");
+  assert.equal(unit.get("color"), "var(--ui-text)");
+
+  const stepper = declarationsOf(toolbarCss, ".sb-stepper-col");
+  assert.equal(stepper.get("background"), "transparent");
+  assert.equal(stepper.get("border"), "0");
+  assert.equal(stepper.get("border-radius"), "0");
+  assert.equal(styleRules(toolbarCss).some((rule) => rule.selector === ".sb-stepper-col::after"), false, "no separate stepper divider");
 
   const baseInput = declarationsOf(stylesCss, ".sb-size-input");
   assert.equal(baseInput.get("border-width"), "0");

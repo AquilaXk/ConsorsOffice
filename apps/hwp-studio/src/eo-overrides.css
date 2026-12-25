@@ -25,18 +25,10 @@
   --chevron-glyph-sm: 12px;
   --chevron-glyph-md: 16px;
   --chevron-slot: 16px;
-  --stepper-width: 20px;
-  --stepper-gap: 8px;
-  --stepper-radius: 6px;
-  --stepper-glyph-width: 12px;
-  --stepper-glyph-height: 7px;
-  --stepper-glyph-offset-x: 0.2px;
-  --stepper-glyph-offset-y: 0.15px;
-  --stepper-divider-width: 1px;
-  --stepper-fill-bg: #ebebeb;
-  --stepper-fill-bg-hover: #e0e0e0;
-  --stepper-fill-bg-disabled: #ebebeb;
-  --stepper-divider-color: #cbcbcb;
+  /* PD-946: main tokens.css와 같은 단위·스테퍼 양식 토큰(값·단위 왼쪽, 쉐브론은 박스 안 오른쪽 끝). */
+  --stepper-width: 16px;
+  --stepper-glyph-width: 6px;
+  --stepper-glyph-height: 3.5px;
   --stepper-glyph-color: #767676;
   --chevron-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9L12 15.5L18.5 9'/%3E%3C/svg%3E");
   --chevron-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 15L12 8.5L18.5 15'/%3E%3C/svg%3E");
@@ -58,7 +50,7 @@
 }
 
 /* 콤보·드롭다운·하위 메뉴는 같은 선형 쉐브론 마스크를 쓰고, 스테퍼 위·아래 단추는
-   참조 스테퍼의 둥근 상자 안 두꺼운 위·아래 쉐브론 마스크를 쓴다. 글자 글리프는 보이지 않게 접고 마스크가 같은 자리를 차지한다. */
+   입력 박스 오른쪽 끝 안의 작은 위·아래 쉐브론 마스크를 쓴다(PD-946). 글자 글리프는 보이지 않게 접고 마스크가 같은 자리를 차지한다. */
 .sb-dd,
 .tb-arrow-icon {
   display: inline-flex;
@@ -490,9 +482,9 @@ body,
 /* Keep numeric dialog inputs clear of native spin buttons and wide enough for values across all HWP dialogs. */
 .dialog-wrap input[type="number"],
 input[type="number"].dialog-input {
-  padding-inline-start: 6px !important;
-  padding-inline-end: 4px !important;
-  text-align: right;
+  padding-inline-start: var(--space-2) !important;
+  padding-inline-end: var(--space-2) !important;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 

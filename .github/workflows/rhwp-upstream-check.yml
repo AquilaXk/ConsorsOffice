@@ -120,7 +120,7 @@ jobs:
       - name: Restore pinned wasm-pack binary
         id: wasm-pack-cache
         if: steps.probe.outputs.all_patches_clean == 'true'
-        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.wasm-pack-bin
           key: wasm-pack-${{ steps.probe.outputs.wasm_pack_version }}-${{ runner.os }}-${{ runner.arch }}
@@ -290,7 +290,7 @@ jobs:
 
       - name: Restore cached Playwright driver and WebKit browser
         id: webkit-cache
-        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ runner.temp }}/pw

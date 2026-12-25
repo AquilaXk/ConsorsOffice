@@ -20,6 +20,7 @@
   const MAX_STYLES = 64;
   const MAX_STYLE_NAME = 64;
   const MAX_TEXT_BOX_PARAGRAPHS = 64;
+  const BUILT_IN_STYLES = Object.freeze(["표준", "제목 1", "제목 2", "제목 3", "제목 4", "제목 5", "제목 6"]);
   const MAX_TEXT_BOX_EMU = 20116800;
   const MIN_TEXT_BOX_EMU = 36000;
   const HEX6 = /^[0-9A-F]{6}$/;
@@ -38,6 +39,12 @@
 
   const int = (v) => Number.isInteger(v);
   const hex = (v) => (typeof v === "string" && HEX6.test(v.toUpperCase()) ? v.toUpperCase() : "");
+  const STYLE_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/;
+  const asciiLower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+  const exactStyleName = (raw) => {
+    if (typeof raw !== "string") return "";
+    return raw && Array.from(raw).length <= MAX_STYLE_NAME && !STYLE_CONTROL_RE.test(raw) ? raw : "";
+  };
 
   // ---- tab stops: "pos:align:leader;..."
 
@@ -188,7 +195,8 @@
     }
     if (block.columnBreak === true) spec.data.eoColBreak = "1";
     if (block.suppressLineNumbers === true) spec.data.eoSuppressLn = "1";
-    if (typeof block.styleName === "string" && block.styleName && block.styleName.length <= MAX_STYLE_NAME) spec.data.eoStyle = block.styleName;
+    const styleName = exactStyleName(block.styleName);
+    if (styleName) spec.data.eoStyle = styleName;
     if (typeof block.sourceXml === "string" && block.sourceXml && typeof block.sourceFp === "string" && /^[0-9a-f]{16}$/i.test(block.sourceFp)) {
       spec.data.eoSrcXml = block.sourceXml;
       spec.data.eoSrcFp = block.sourceFp.toLowerCase();
@@ -261,7 +269,8 @@
     if (d.eoColBreak === "1") out.columnBreak = true;
     if (d.eoSuppressLn === "1") out.suppressLineNumbers = true;
     if (typeof d.eoOutline === "string" && /^[1-9]$/.test(d.eoOutline)) out.outline = Number(d.eoOutline);
-    if (d.eoStyle && d.eoStyle.length <= MAX_STYLE_NAME) out.styleName = d.eoStyle;
+    const styleName = exactStyleName(d.eoStyle);
+    if (styleName) out.styleName = styleName;
     if (typeof d.eoSrcXml === "string" && d.eoSrcXml && typeof d.eoSrcFp === "string" && /^[0-9a-f]{16}$/i.test(d.eoSrcFp)) {
       out.sourceXml = d.eoSrcXml;
       out.sourceFp = d.eoSrcFp.toLowerCase();
@@ -282,7 +291,6 @@
   // the names compare without regard to ASCII case, a heading is `Title` or `heading`, `outline`, `제목`, `개요` and a number up
   // to 255 with white space, `_` or `-` between and around them, and `TOC` starts the table-of-contents styles.
   const RESERVED = new Set(["표준", "본문", "normal", "caption", "hyperlink", "list bullet", "list number", "table normal", "header", "footer", "default paragraph font"]);
-  const asciiLower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
   const SEPARATORS = /^[\s_-]+|[\s_-]+$/g;
   function isHeadingName(name) {
     const s = String(name).replace(SEPARATORS, "");
@@ -292,44 +300,78 @@
   }
   const isReservedStyleName = (name) => RESERVED.has(asciiLower(String(name))) || isHeadingName(name) || asciiLower(String(name)).startsWith("toc");
 
-  const RUN_KEYS = ["font", "color", "align"];
   const LINE_KINDS = ["atLeast", "exact", "between"];
   const STYLE_TYPES = ["paragraph", "character", "linked"];
   function cleanStyleRef(raw) {
-    const v = String(raw ?? "").trim();
-    if (!v || Array.from(v).length > MAX_STYLE_NAME || /[\u0000-\u001f\u007f-\u009f]/.test(v)) return "";
+    if (typeof raw !== "string") return "";
+    const v = raw.trim();
+    if (!v || Array.from(v).length > MAX_STYLE_NAME || STYLE_CONTROL_RE.test(v)) return "";
     return v;
   }
   function cleanStyles(raw) {
-    const out = [];
+    const candidates = [];
     const seenNames = new Set();
     for (const s of Array.isArray(raw) ? raw : []) {
-      const name = String(s?.name ?? "").trim();
-      if (!name || Array.from(name).length > MAX_STYLE_NAME || /[\u0000-\u001f\u007f-\u009f]/.test(name) || isReservedStyleName(name) || seenNames.has(name)) continue;
-      seenNames.add(name);
-      const style = { name };
+      if (!s || typeof s !== "object" || typeof s.name !== "string") continue;
+      const name = s.name.trim();
+      if (!name || Array.from(name).length > MAX_STYLE_NAME || STYLE_CONTROL_RE.test(name) || isReservedStyleName(name)) continue;
+      const nameKey = asciiLower(name);
+      if (seenNames.has(nameKey)) continue;
+      seenNames.add(nameKey);
+      candidates.push({ raw: s, style: { name } });
+      if (candidates.length >= MAX_STYLES) break;
+    }
+    const names = new Set(candidates.map((c) => c.style.name));
+    const knownRef = (ref, own) => Boolean(ref) && ref !== own && (names.has(ref) || BUILT_IN_STYLES.includes(ref));
+    for (const { raw: s, style } of candidates) {
       if (STYLE_TYPES.includes(s.styleType) && s.styleType !== "paragraph") style.styleType = s.styleType;
       const basedOn = cleanStyleRef(s.basedOn);
-      if (basedOn && basedOn !== name) style.basedOn = basedOn;
+      if (knownRef(basedOn, style.name)) style.basedOn = basedOn;
       const nextStyle = cleanStyleRef(s.nextStyle);
-      if (nextStyle) style.nextStyle = nextStyle;
-      for (const key of RUN_KEYS) if (typeof s[key] === "string" && s[key]) style[key] = s[key].slice(0, 64);
-      if (style.color && !hex(style.color)) delete style.color;
-      if (!["left", "center", "right", "justify", "distribute"].includes(style.align)) delete style.align;
-      for (const [key, lo, hi] of [["sizeHalfPt", 2, 1638], ["leftIndentTwips", 0, 288000], ["firstLineIndentTwips", -288000, 288000], ["spaceBeforeTwips", 0, 8000], ["spaceAfterTwips", 0, 8000], ["lineSpacingPercent", 1, 1000]]) {
+      if (nextStyle && (names.has(nextStyle) || BUILT_IN_STYLES.includes(nextStyle))) style.nextStyle = nextStyle;
+      if (typeof s.font === "string") {
+        const font = s.font.trim();
+        if (font && Array.from(font).length <= MAX_STYLE_NAME && !STYLE_CONTROL_RE.test(font)) style.font = font;
+      }
+      if (typeof s.color === "string" && s.color) {
+        const color = hex(s.color);
+        if (color) style.color = color;
+      }
+      if (["left", "center", "right", "justify", "distribute"].includes(s.align)) style.align = s.align;
+      for (const [key, lo, hi] of [["sizeHalfPt", 2, 1638], ["leftIndentTwips", 0, 288000], ["firstLineIndentTwips", -288000, 288000], ["spaceBeforeTwips", 0, 8000], ["spaceAfterTwips", 0, 8000]]) {
         if (int(s[key]) && s[key] >= lo && s[key] <= hi) style[key] = s[key];
       }
       // The other line spacing rules (at least, exactly, between lines) name their kind and give twips; a multiple has no kind.
-      if (LINE_KINDS.includes(s.lineSpacingKind) && int(s.lineSpacingTwips) && s.lineSpacingTwips >= 1 && s.lineSpacingTwips <= 31680) {
-        delete style.lineSpacingPercent;
-        style.lineSpacingKind = s.lineSpacingKind;
-        style.lineSpacingTwips = s.lineSpacingTwips;
+      // A broken kind/twips pair drops both forms instead of falling back to a stale multiple.
+      const hasKindForm = Object.hasOwn(s, "lineSpacingKind") || Object.hasOwn(s, "lineSpacingTwips");
+      if (hasKindForm) {
+        if (LINE_KINDS.includes(s.lineSpacingKind) && int(s.lineSpacingTwips) && s.lineSpacingTwips >= 1 && s.lineSpacingTwips <= 31680) {
+          style.lineSpacingKind = s.lineSpacingKind;
+          style.lineSpacingTwips = s.lineSpacingTwips;
+        }
+      } else if (int(s.lineSpacingPercent) && s.lineSpacingPercent >= 1 && s.lineSpacingPercent <= 1000) {
+        style.lineSpacingPercent = s.lineSpacingPercent;
       }
       for (const key of ["bold", "italic", "underline"]) if (s[key] === true) style[key] = true;
-      out.push(style);
-      if (out.length >= MAX_STYLES) break;
     }
-    return out;
+    // A cycle in a stored `basedOn` chain breaks the chain instead of looping or silently resolving part of it.
+    const byName = new Map(candidates.map((c) => [c.style.name, c.style]));
+    for (const candidate of candidates) {
+      if (!candidate.style.basedOn) continue;
+      const path = [];
+      const visited = new Set();
+      let cur = candidate.style;
+      while (cur?.basedOn) {
+        if (visited.has(cur.name)) {
+          for (const item of path) delete item.basedOn;
+          break;
+        }
+        visited.add(cur.name);
+        path.push(cur);
+        cur = byName.get(cur.basedOn);
+      }
+    }
+    return candidates.map((c) => c.style);
   }
 
   function cleanColumns(raw) {
@@ -351,7 +393,7 @@
   }
 
   host.__CONSORSOFFICE_DOC_WORD_BLOCKS__ = {
-    TAB_ALIGNS, TAB_LEADERS, BORDER_STYLES, BORDER_SIDES, decodeTabs, encodeTabs, decodeBorders, encodeBorders, borderCss, showLook,
+    TAB_ALIGNS, TAB_LEADERS, BORDER_STYLES, BORDER_SIDES, BUILT_IN_STYLES, decodeTabs, encodeTabs, decodeBorders, encodeBorders, borderCss, showLook,
     paragraph, mathSpec, mathRun, textBoxEntry, boxLook, boxData, boxStyle, paragraphKeys, cleanStyles, cleanColumns, isReservedStyleName,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

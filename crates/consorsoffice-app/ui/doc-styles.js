@@ -11,7 +11,7 @@
 
   const TWIPS_PER_MM = 1440 / 25.4;
   const TWIPS_PER_PX = 15;
-  const BUILT_IN = ["표준", "제목 1", "제목 2", "제목 3", "제목 4", "제목 5", "제목 6"];
+  const BUILT_IN = host.__CONSORSOFFICE_DOC_WORD_BLOCKS__.BUILT_IN_STYLES;
   const BUILT_IN_PREVIEW = Object.freeze({
     표준: { sizeHalfPt: 22 },
     "제목 1": { sizeHalfPt: 36, bold: true, color: "2F5496" },
@@ -23,6 +23,7 @@
   });
   const MAX_STYLES = 64;
   const MAX_STYLE_CHAIN = 16;
+  const styleNameKey = (value) => String(value).replace(/[A-Z]/g, (c) => c.toLowerCase());
   const meta = () => host.__CONSORSOFFICE_SAVE_DOC_META__;
   const feedback = (env, text) => {
     const el = env.document.getElementById("status-command-feedback");
@@ -119,6 +120,7 @@
     if (BUILT_IN.includes(name)) return env.runs.setStyle(name).changed;
     if (!rawDef) return false;
     const def = resolveStyleDef(all, rawDef);
+    if (!def) return false;
     if (def.styleType === "character") {
       const patch = {};
       if (def.font) patch.font = def.font;
@@ -145,20 +147,25 @@
   ];
 
   // The form's values as a style, or the sentence that says what is wrong.
-  function readForm(kit) {
+  function readForm(kit, allowedNames, siblings = []) {
     const num = (id) => (kit.val(id).trim() === "" ? undefined : Number(kit.val(id)));
     const style = { name: kit.val("doc-st-name").trim() };
     if (!style.name) return { problem: "스타일 이름을 입력하세요" };
     if (host.__CONSORSOFFICE_DOC_WORD_BLOCKS__.isReservedStyleName(style.name)) return { problem: "기본 스타일과 같은 이름은 쓸 수 없습니다" };
     const styleType = kit.val("doc-st-type");
+    if (styleType && !["paragraph", "character", "linked"].includes(styleType)) return { problem: "스타일 값이 범위를 벗어났습니다" };
     if (styleType === "character" || styleType === "linked") style.styleType = styleType;
     const basedOn = kit.val("doc-st-based-on").trim();
     if (basedOn) {
       if (basedOn === style.name) return { problem: "자기 자신을 기준 스타일로 지정할 수 없습니다" };
+      if (allowedNames && !allowedNames.includes(basedOn)) return { problem: "기준 스타일을 찾을 수 없습니다" };
       style.basedOn = basedOn;
     }
     const nextStyle = kit.val("doc-st-next").trim();
-    if (nextStyle) style.nextStyle = nextStyle;
+    if (nextStyle) {
+      if (allowedNames && !allowedNames.includes(nextStyle)) return { problem: "다음 단락 스타일을 찾을 수 없습니다" };
+      style.nextStyle = nextStyle;
+    }
     const font = kit.val("doc-st-font").trim();
     if (font) style.font = font;
     const size = num("doc-st-size");
@@ -179,7 +186,8 @@
     if (before !== undefined) style.spaceBeforeTwips = Math.round(before * 20);
     if (after !== undefined) style.spaceAfterTwips = Math.round(after * 20);
     if (line !== undefined) style.lineSpacingPercent = Math.round(line);
-    const clean = meta().readWordMeta(JSON.stringify({ styles: [style] })).styles?.[0];
+    const context = siblings.filter((s) => s && styleNameKey(s.name) !== styleNameKey(style.name)).map((s) => ({ name: s.name }));
+    const clean = meta().readWordMeta(JSON.stringify({ styles: [...context, style] })).styles?.find((s) => s.name === style.name);
     // A value the check dropped (out of range, a color that is none) is a mistake of the form.
     if (!clean || !Object.keys(style).every((k) => clean[k] === style[k])) return { problem: "스타일 값이 범위를 벗어났습니다" };
     return { style: clean };
@@ -345,8 +353,8 @@
           return option;
         }),
       );
-      const picked = chosen || listNames[0] || "표준";
-      if (picked) kit.setSelect("doc-styles-list", picked);
+      const picked = listNames.includes(chosen) ? chosen : (listNames[0] || "표준");
+      kit.setSelect("doc-styles-list", picked);
       renderGallery(picked);
     };
     const selected = () => kit.val("doc-styles-list");
@@ -402,10 +410,11 @@
       kit.note("doc-styles-status", "");
     });
     byId("btn-doc-st-ok")?.addEventListener("click", () => {
-      const { style, problem } = readForm(kit);
+      const { style, problem } = readForm(kit, names(), stylesOf(env.editor));
       if (problem) return kit.note("doc-st-status", problem);
+      if (editing && style.name !== editing.name) return kit.note("doc-st-status", "스타일 이름은 바꿀 수 없습니다");
       const all = stylesOf(env.editor);
-      if (!editing && all.some((s) => s.name === style.name)) return kit.note("doc-st-status", "같은 이름의 스타일이 있습니다");
+      if (!editing && all.some((s) => styleNameKey(s.name) === styleNameKey(style.name))) return kit.note("doc-st-status", "같은 이름의 스타일이 있습니다");
       const nextAll = editing ? all.map((s) => (s.name === style.name ? style : s)) : [...all, style];
       // Cycle check on basedOn chain across the full style map.
       if (style.basedOn) {

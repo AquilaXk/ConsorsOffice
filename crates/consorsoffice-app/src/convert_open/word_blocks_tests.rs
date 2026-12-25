@@ -130,6 +130,38 @@ fn an_equation_that_closes_the_paragraph_or_the_body_rejects_the_save() {
 }
 
 #[test]
+fn hostile_style_references_types_and_names_reject_the_save() {
+    let payload_for = |styles: &str, paragraph_extra: &str| {
+        format!(
+            "{{\"targetFormat\":\"docx\",\"styles\":{styles},\"blocks\":[{{\"type\":\"paragraph\"{paragraph_extra},\"runs\":[{{\"text\":\"x\"}}]}}]}}"
+        )
+    };
+    assert!(save(&payload_for(
+        "[{\"name\":\"부모\",\"bold\":true},{\"name\":\"자식\",\"basedOn\":\"부모\",\"nextStyle\":\"표준\"}]",
+        "",
+    ))
+    .is_ok());
+    for bad in [
+        payload_for("[{\"name\":\"자식\",\"basedOn\":\"없음\"}]", ""),
+        payload_for("[{\"name\":\"자식\",\"nextStyle\":\"없음\"}]", ""),
+        payload_for(
+            "[{\"name\":\"A\",\"basedOn\":\"B\"},{\"name\":\"B\",\"basedOn\":\"A\"}]",
+            "",
+        ),
+        payload_for("[{\"name\":\"A\",\"basedOn\":\"A\"}]", ""),
+        payload_for("[{\"name\":\"A\",\"styleType\":\"table\"}]", ""),
+        payload_for("[{\"name\":\"A\",\"styleType\":7}]", ""),
+        payload_for("[{\"name\":\"통제\\u0001\"}]", ""),
+        payload_for("[{\"name\":\"Alpha\"},{\"name\":\"alpha\"}]", ""),
+        payload_for("[{\"name\":\"좋음\",\"leftIndentTwips\":288001}]", ""),
+        payload_for("[]", ",\"styleName\":\"없는스타일\""),
+        payload_for("[]", ",\"styleName\":\"나쁨\\u0001\""),
+    ] {
+        assert!(save(&bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn a_style_name_is_taken_without_the_white_space_around_it_and_a_reserved_one_rejects_the_save() {
     let styles = |name: &str| {
         format!(

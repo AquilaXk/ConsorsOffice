@@ -421,14 +421,36 @@ pub struct RichStyleDef {
 }
 
 impl RichStyleDef {
-    /// The style within bounds: a name of 1 to [`MAX_STYLE_NAME_CHARS`] characters without control characters.
+    /// The style within bounds: a name of 1 to [`MAX_STYLE_NAME_CHARS`] characters without control characters,
+    /// a font name of the same limits, and paragraph look values within the model's bounds.
     pub fn checked(self) -> Option<Self> {
         let name = self.name.trim();
+        let font_ok = self.font.as_deref().is_none_or(|f| {
+            let font = f.trim();
+            !font.is_empty()
+                && font.chars().count() <= MAX_STYLE_NAME_CHARS
+                && !font.chars().any(char::is_control)
+        });
+        let spacing_ok = self.line_spacing.is_none_or(|spacing| match spacing {
+            RichLineSpacing::Multiple(percent) => (1..=1000).contains(&percent),
+            RichLineSpacing::AtLeast(twips) | RichLineSpacing::Exact(twips) => {
+                (1..=31_680).contains(&twips)
+            }
+            RichLineSpacing::Between(twips) => twips <= 31_680,
+        });
         let ok = !name.is_empty()
             && name.chars().count() <= MAX_STYLE_NAME_CHARS
             && !name.chars().any(char::is_control)
             && name == self.name
+            && font_ok
             && self.size_half_pt.is_none_or(|s| (1..=3276).contains(&s))
+            && self.left_indent_twips.is_none_or(|v| v <= 288_000)
+            && self
+                .first_line_indent_twips
+                .is_none_or(|v| (-288_000..=288_000).contains(&v))
+            && self.space_before_twips.is_none_or(|v| v <= 8000)
+            && self.space_after_twips.is_none_or(|v| v <= 8000)
+            && spacing_ok
             && self
                 .color
                 .as_deref()

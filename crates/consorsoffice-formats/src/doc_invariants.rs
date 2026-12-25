@@ -108,8 +108,24 @@ fn check_paragraph_invariants(
     run_total: &mut usize,
     preserved_xml_bytes: &mut usize,
     note_ids: &HashSet<(crate::rich_notes::RichNoteKind, u32)>,
+    style_names: &HashSet<String>,
     advisories: &mut Vec<String>,
 ) -> Result<(), ConsorsOfficeError> {
+    if let Some(name) = p.word.style_name.as_deref() {
+        if name.is_empty()
+            || name.chars().count() > crate::rich_word_blocks::MAX_STYLE_NAME_CHARS
+            || name.chars().any(char::is_control)
+        {
+            return Err(invariant_err(
+                "문단 스타일 이름이 비어 있거나 허용 범위를 벗어났습니다.",
+            ));
+        }
+        if !style_names.contains(name) {
+            return Err(invariant_err(format!(
+                "문단이 정의되지 않은 스타일 '{name}'을 참조합니다."
+            )));
+        }
+    }
     if p.heading_level > 6 {
         return Err(invariant_err(format!(
             "제목 수준({})이 0..=6 범위를 벗어났습니다.",
@@ -189,6 +205,7 @@ fn check_paragraph_invariants(
                 run_total,
                 preserved_xml_bytes,
                 note_ids,
+                style_names,
                 advisories,
             )?;
         }
@@ -320,6 +337,31 @@ fn check_rich_document_invariants_inner(
     check_document_images(doc)?;
     check_document_external_images(doc)?;
     crate::rich_form_controls::check_document_form_controls(doc)?;
+    if doc.styles.len() > crate::rich_word_blocks::MAX_CUSTOM_STYLES {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "사용자 스타일 수({})가 허용 상한({})을 초과했습니다.",
+            doc.styles.len(),
+            crate::rich_word_blocks::MAX_CUSTOM_STYLES
+        )));
+    }
+    let mut style_names: HashSet<String> = HashSet::with_capacity(doc.styles.len());
+    let mut style_keys: HashSet<String> = HashSet::with_capacity(doc.styles.len());
+    for style in &doc.styles {
+        let Some(checked) = style.clone().checked() else {
+            return Err(invariant_err(
+                "사용자 스타일 값이 허용 범위를 벗어났습니다.",
+            ));
+        };
+        if crate::rich_word_blocks::is_reserved_style_name(&checked.name) {
+            return Err(invariant_err(
+                "사용자 스타일이 기본 스타일 이름을 사용합니다.",
+            ));
+        }
+        if !style_keys.insert(checked.name.to_ascii_lowercase()) {
+            return Err(invariant_err("사용자 스타일 이름이 겹칩니다."));
+        }
+        style_names.insert(checked.name);
+    }
 
     let note_ids: HashSet<(crate::rich_notes::RichNoteKind, u32)> =
         doc.notes.iter().map(|n| (n.kind, n.id)).collect();
@@ -338,6 +380,7 @@ fn check_rich_document_invariants_inner(
                     &mut report.runs_checked,
                     &mut preserved_xml_bytes,
                     &note_ids,
+                    &style_names,
                     &mut report.advisories,
                 )?;
             }
@@ -375,6 +418,7 @@ fn check_rich_document_invariants_inner(
                 &mut report.runs_checked,
                 &mut preserved_xml_bytes,
                 &note_ids,
+                &style_names,
                 &mut report.advisories,
             )?;
         }
@@ -522,6 +566,53 @@ mod tests {
         let report = check_rich_document_invariants(&ok).unwrap();
         assert_eq!(report.blocks_checked, 1);
         assert_eq!(report.runs_checked, 1);
+    }
+
+    #[test]
+    fn rejects_invalid_styles_and_dead_style_references() {
+        use crate::rich_word_blocks::RichStyleDef;
+        let with_style = |name: &str| RichDocument {
+            styles: vec![RichStyleDef {
+                name: name.to_string(),
+                ..RichStyleDef::default()
+            }],
+            ..RichDocument::default()
+        };
+        assert!(check_rich_document_invariants(&with_style("강조")).is_ok());
+        assert!(check_rich_document_invariants(&with_style("Title")).is_err());
+        assert!(check_rich_document_invariants(&with_style("강조\u{0001}")).is_err());
+        let mut wide = with_style("강조");
+        wide.styles[0].left_indent_twips = Some(288_001);
+        assert!(check_rich_document_invariants(&wide).is_err());
+
+        let mut duplicate = with_style("Alpha");
+        duplicate.styles.push(RichStyleDef {
+            name: "alpha".to_string(),
+            ..RichStyleDef::default()
+        });
+        assert!(check_rich_document_invariants(&duplicate).is_err());
+
+        let dead = RichDocument {
+            blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
+                runs: vec![RichRun::plain("본문")],
+                ..RichParagraph::default()
+            }))],
+            ..RichDocument::default()
+        };
+        let mut p = dead.clone();
+        if let RichBlock::Paragraph(paragraph) = &mut p.blocks[0] {
+            paragraph.word.style_name = Some("없는스타일".to_string());
+        }
+        assert!(check_rich_document_invariants(&p).is_err());
+        let mut linked = with_style("강조");
+        if let Some(RichBlock::Paragraph(paragraph)) = dead.blocks.first() {
+            let mut paragraph = (**paragraph).clone();
+            paragraph.word.style_name = Some("강조".to_string());
+            linked
+                .blocks
+                .push(RichBlock::Paragraph(Box::new(paragraph)));
+        }
+        assert!(check_rich_document_invariants(&linked).is_ok());
     }
 
     #[test]

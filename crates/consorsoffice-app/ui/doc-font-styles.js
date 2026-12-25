@@ -13,11 +13,13 @@
 
   // One variant of the shell's answer, or null when a field is not what the shell sends (the answer is data, not code).
   function cleanStyle(raw, runs) {
-    const text = (v) => (typeof v === "string" && v.trim() !== "" && v.length <= MAX_TEXT && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : null);
+    const text = (v) => (typeof v === "string" && v.trim() !== "" && v.length <= MAX_TEXT && !/[\u0000-\u001f\u007f-\u009f]/.test(v) ? v.trim() : null);
     const face = typeof raw?.face === "string" ? runs.normalizeProp("face", raw.face) : null;
     const style = text(raw?.style);
-    const fullName = typeof raw?.fullName === "string" && raw.fullName.length <= MAX_FULL_NAME_CHARS ? runs.normalizeFont(raw.fullName) : null;
-    if (!face || !style || !fullName || !Number.isInteger(raw.weight) || !Number.isInteger(raw.width)) return null;
+    const fullName = typeof raw?.fullName === "string" && raw.fullName.length <= MAX_FULL_NAME_CHARS && !/[\u0000-\u001f\u007f-\u009f]/.test(raw.fullName) ? runs.normalizeFont(raw.fullName) : null;
+    const weightOk = Number.isInteger(raw?.weight) && raw.weight >= 1 && raw.weight <= 1000;
+    const widthOk = Number.isInteger(raw?.width) && raw.width >= 50 && raw.width <= 200;
+    if (!face || !style || !fullName || !weightOk || !widthOk) return null;
     return { face, fullName, style, weight: raw.weight, width: raw.width, italic: raw.italic === true };
   }
 

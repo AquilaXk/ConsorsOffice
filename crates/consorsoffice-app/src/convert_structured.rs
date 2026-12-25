@@ -319,6 +319,7 @@ pub(crate) fn parse_structured_content(
             protection: convert_structured_design::parse_doc_protection(entries)?.map(Box::new),
         };
         check_document_images(&doc)?;
+        convert_structured_blocks::check_document_style_refs(&doc)?;
         budget.finish_bookmarks()?;
         let content = StructuredContent::Document(doc, parse_pdf_options(entries)?);
         return Ok(Some((content, warnings)));

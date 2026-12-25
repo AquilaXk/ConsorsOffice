@@ -71,6 +71,15 @@
 
   const metaApi = () => host.__CONSORSOFFICE_SAVE_DOC_META__;
   const byIdIn = (list, id) => list.find((item) => item.id === id) || list[0];
+  const checkedTheme = (raw) => {
+    const read = metaApi()?.readWordMeta;
+    if (typeof read !== "function" || !raw || typeof raw !== "object") return null;
+    try {
+      return read(JSON.stringify({ docTheme: raw })).docTheme || null;
+    } catch {
+      return null;
+    }
+  };
 
   const feedback = (document, text) => {
     const el = document?.getElementById?.("status-command-feedback");
@@ -78,16 +87,17 @@
   };
 
   function applyThemeVisualToEditor(editor, docTheme) {
-    if (!editor || !docTheme) return;
-    const spacing = byIdIn(PARA_SPACINGS, docTheme.paraSpacing || "open");
-    const styleSet = byIdIn(STYLE_SETS, docTheme.styleSet || "default");
-    const accent1 = "#" + (docTheme.colors?.[4] || "4472C4");
-    const accent2 = "#" + (docTheme.colors?.[5] || "ED7D31");
-    editor.dataset.eoThemeName = docTheme.name;
-    editor.dataset.eoThemeEffect = docTheme.effect || "office";
-    editor.style.fontFamily = docTheme.minorFont;
+    const theme = checkedTheme(docTheme);
+    if (!editor || !theme) return false;
+    const spacing = byIdIn(PARA_SPACINGS, theme.paraSpacing || "open");
+    const styleSet = byIdIn(STYLE_SETS, theme.styleSet || "default");
+    const accent1 = "#" + (theme.colors?.[4] || "4472C4");
+    const accent2 = "#" + (theme.colors?.[5] || "ED7D31");
+    editor.dataset.eoThemeName = theme.name;
+    editor.dataset.eoThemeEffect = theme.effect || "office";
+    editor.style.fontFamily = theme.minorFont;
     for (const h of editor.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
-      h.style.fontFamily = docTheme.majorFont;
+      h.style.fontFamily = theme.majorFont;
       h.style.color = h.tagName === "H1" ? accent1 : accent2;
       if (h.tagName === "H1") h.style.fontSize = styleSet.h1Pt + "pt";
       if (h.tagName === "H2") h.style.fontSize = styleSet.h2Pt + "pt";
@@ -101,78 +111,47 @@
       if (helper?.writeSpacingPt) helper.writeSpacingPt(p, "after", spacing.afterPt);
       else p.style.marginBottom = spacing.afterPt + "pt";
     }
+    return true;
   }
 
   function applyTheme(env, docTheme, statusMsg) {
     const editor = env.editor;
-    if (!editor) return false;
+    const theme = checkedTheme(docTheme);
+    if (!editor || !theme) return false;
     const M = metaApi();
     env.runs.withUndo(() => {
       const cur = M.readWordMeta(editor.dataset.eoWordMeta);
-      cur.docTheme = docTheme;
+      cur.docTheme = theme;
       const packed = M.packWordMeta(cur);
       if (packed) editor.dataset.eoWordMeta = packed;
-      applyThemeVisualToEditor(editor, docTheme);
+      applyThemeVisualToEditor(editor, theme);
       return { changed: true };
     });
-    feedback(env.document, statusMsg || "테마 적용: " + docTheme.name);
+    feedback(env.document, statusMsg || "테마 적용: " + theme.name);
     return true;
   }
 
   let sessionDefaultTheme = null;
-
-  function cleanThemeText(raw, maxLen, fallback) {
-    if (raw === undefined || raw === null) return fallback;
-    if (typeof raw !== "string") return null;
-    const text = raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
-    if (!text) return fallback;
-    return [...text].length > maxLen ? null : text;
-  }
-
-  function sanitizeStoredTheme(raw) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-    if (!Array.isArray(raw.colors) || raw.colors.length !== 12) return null;
-    const colors = [];
-    for (const color of raw.colors) {
-      if (typeof color !== "string") return null;
-      const hex = color.trim().replace(/^#/, "").toUpperCase();
-      if (!/^[0-9A-F]{6}$/.test(hex)) return null;
-      colors.push(hex);
-    }
-    const name = cleanThemeText(raw.name, 128, "사용자 지정 테마");
-    const majorFont = cleanThemeText(raw.majorFont, 128, "맑은 고딕");
-    const minorFont = cleanThemeText(raw.minorFont, 128, majorFont || "맑은 고딕");
-    if (name === null || majorFont === null || minorFont === null) return null;
-    return {
-      name,
-      colors,
-      majorFont,
-      minorFont,
-      styleSet: STYLE_SETS.some((item) => item.id === raw.styleSet) ? raw.styleSet : "default",
-      paraSpacing: PARA_SPACINGS.some((item) => item.id === raw.paraSpacing) ? raw.paraSpacing : "open",
-      effect: EFFECTS.some((item) => item.id === raw.effect) ? raw.effect : "office",
-    };
-  }
 
   function loadDefaultTheme() {
     try {
       const storage = host.localStorage;
       const stored = storage?.getItem(STORAGE_KEY);
       const raw = JSON.parse(stored ?? "null");
-      const theme = sanitizeStoredTheme(raw);
+      const theme = checkedTheme(raw);
       if (theme) return theme;
     } catch {
       // Blocked storage falls back to session memory.
     }
-    return sessionDefaultTheme;
+    return sessionDefaultTheme && checkedTheme(sessionDefaultTheme) ? sessionDefaultTheme : null;
   }
 
   function saveDefaultTheme(docTheme) {
-    const clean = sanitizeStoredTheme(docTheme);
-    if (!clean) return false;
-    sessionDefaultTheme = clean;
+    const theme = checkedTheme(docTheme);
+    if (!theme) return false;
+    sessionDefaultTheme = theme;
     try {
-      host.localStorage?.setItem(STORAGE_KEY, JSON.stringify(clean));
+      host.localStorage?.setItem(STORAGE_KEY, JSON.stringify(theme));
       return true;
     } catch {
       return false;
@@ -295,13 +274,13 @@
 
     document.getElementById("btn-doc-design-default")?.addEventListener("click", () => {
       const built = buildFromForm();
-      saveDefaultTheme(built);
+      if (!saveDefaultTheme(built)) return;
       kit.note("doc-design-status", "기본값으로 설정 완료: " + built.name);
     });
 
     document.getElementById("btn-doc-design-ok")?.addEventListener("click", () => {
       const built = buildFromForm();
-      applyTheme(env, built, "디자인 적용: " + built.name);
+      if (!applyTheme(env, built, "디자인 적용: " + built.name)) return;
       kit.closeDialog("doc-design-dialog");
     });
 
@@ -388,14 +367,15 @@
     const doc = latestEnv?.document || host.document;
     const editor = latestEnv?.editor || doc?.getElementById?.("doc-editor");
     const env = latestEnv || { document: doc, editor, runs: host.__CONSORSOFFICE_DOC_RUNS__ };
+    const choiceOr = (list, value, fallback) => (list.some((item) => item.id === value) ? value : fallback);
     const docTheme = {
       name: parsed.name,
       colors: parsed.colors.map((h) => h.toUpperCase()),
       majorFont: parsed.majorFont,
       minorFont: parsed.minorFont,
-      styleSet: latestKit?.val?.("doc-design-style-set") || "default",
-      paraSpacing: latestKit?.val?.("doc-design-spacing") || "open",
-      effect: latestKit?.val?.("doc-design-effect") || "office",
+      styleSet: choiceOr(STYLE_SETS, latestKit?.val?.("doc-design-style-set"), "default"),
+      paraSpacing: choiceOr(PARA_SPACINGS, latestKit?.val?.("doc-design-spacing"), "open"),
+      effect: choiceOr(EFFECTS, latestKit?.val?.("doc-design-effect"), "office"),
     };
     const ok = applyTheme(env, docTheme, "테마 적용: " + docTheme.name);
     latestKit?.closeDialog?.("doc-design-dialog");

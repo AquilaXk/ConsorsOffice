@@ -161,21 +161,30 @@
     return idx;
   }
   function cleanDocTheme(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const name = noControls(raw.name, false).trim().slice(0, 128);
-    const majorFont = noControls(raw.majorFont, false).trim().slice(0, 128);
-    const minorFont = noControls(raw.minorFont, false).trim().slice(0, 128);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const label = (value, max) => {
+      if (typeof value !== "string") return "";
+      const text = value.trim();
+      if (!text || Array.from(text).length > max || /[\u0000-\u001f\u007f-\u009f]/.test(text)) return "";
+      return text;
+    };
+    const name = label(raw.name, 128);
+    const majorFont = label(raw.majorFont, 128);
+    const minorFont = label(raw.minorFont, 128);
     if (!name || !majorFont || !minorFont || !Array.isArray(raw.colors) || raw.colors.length !== 12) return null;
     const colors = [];
     for (const c of raw.colors) {
-      const hex = cleanPageColor(String(c ?? "").replace(/^#/, ""));
+      if (typeof c !== "string") return null;
+      const hex = cleanPageColor(c.replace(/^#/, ""));
       if (!hex) return null;
       colors.push(hex);
     }
     const out = { name, colors, majorFont, minorFont };
-    if (STYLE_SETS.includes(raw.styleSet)) out.styleSet = raw.styleSet;
-    if (PARA_SPACINGS.includes(raw.paraSpacing)) out.paraSpacing = raw.paraSpacing;
-    if (THEME_EFFECTS.includes(raw.effect)) out.effect = raw.effect;
+    for (const [key, allowed] of [["styleSet", STYLE_SETS], ["paraSpacing", PARA_SPACINGS], ["effect", THEME_EFFECTS]]) {
+      if (!Object.hasOwn(raw, key) || raw[key] === undefined || raw[key] === null || raw[key] === "") continue;
+      if (typeof raw[key] !== "string" || !allowed.includes(raw[key])) return null;
+      out[key] = raw[key];
+    }
     return out;
   }
   function cleanDocProtection(raw) {

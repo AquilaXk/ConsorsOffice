@@ -268,7 +268,11 @@ impl Resolver<'_> {
                     .is_some_and(|id| self.is_caption_style(id)),
             ..RichParagraph::default()
         };
-        if let Some(def) = custom.filter(|_| heading == 0 && toc.is_none()) {
+        if let Some(def) = custom.filter(|def| {
+            heading == 0
+                && toc.is_none()
+                && !crate::rich_word_blocks::is_reserved_style_name(&def.name)
+        }) {
             super::word_blocks::apply_style_def(&mut paragraph, def);
         }
         paragraph

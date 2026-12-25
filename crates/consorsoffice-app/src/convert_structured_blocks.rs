@@ -19,8 +19,8 @@ use consorsoffice_formats::rich_word_blocks::{
     MAX_TEXT_BOXES, MAX_TEXT_BOX_EMU, MAX_TEXT_BOX_PARAGRAPHS,
 };
 use consorsoffice_formats::{
-    ConsorsOfficeError, RichAlignment, RichDocument, RichImageWrap, RichParagraph, RichRun,
-    StrictJsonValue,
+    ConsorsOfficeError, RichAlignment, RichBlock, RichDocument, RichImageWrap, RichParagraph,
+    RichRun, StrictJsonValue,
 };
 
 use super::{
@@ -346,10 +346,15 @@ pub(crate) fn parse_paragraph_blocks(
     let style_name = opt_str(obj, "styleName")?
         .filter(|n| !n.is_empty())
         .map(str::to_string);
-    if style_name.as_deref().is_some_and(|n| {
-        n.chars().count() > consorsoffice_formats::rich_word_blocks::MAX_STYLE_NAME_CHARS
-    }) {
-        return Err(invalid("구조화 저장: 'styleName'이 너무 깁니다."));
+    if let Some(name) = style_name.as_deref() {
+        if name.chars().count() > consorsoffice_formats::rich_word_blocks::MAX_STYLE_NAME_CHARS {
+            return Err(invalid("구조화 저장: 'styleName'이 너무 깁니다."));
+        }
+        if name.chars().any(char::is_control) {
+            return Err(invalid(
+                "구조화 저장: 'styleName'에 제어 문자를 쓸 수 없습니다.",
+            ));
+        }
     }
     let outline_level = match field(obj, "outline") {
         None => 0,
@@ -438,8 +443,26 @@ pub(crate) fn parse_external_image(
     Ok(ext)
 }
 
-/// `"styles"`: the styles of the user, each checked; a name the word processor owns, a repeated name and more than
-/// [`MAX_CUSTOM_STYLES`] reject the save.
+fn opt_style_ref(obj: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
+    let Some(raw) = opt_str(obj, key)? else {
+        return Ok(None);
+    };
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    if value.chars().count() > consorsoffice_formats::rich_word_blocks::MAX_STYLE_NAME_CHARS
+        || value.chars().any(char::is_control)
+    {
+        return Err(invalid(format!(
+            "구조화 저장: '{key}' 스타일 참조가 허용 범위를 벗어났습니다."
+        )));
+    }
+    Ok(Some(value.to_string()))
+}
+
+/// `"styles"`: the styles of the user, each checked; a name the word processor owns, a repeated name, a dead or
+/// cyclic style reference and more than [`MAX_CUSTOM_STYLES`] reject the save.
 pub(crate) fn parse_doc_styles(
     entries: &JsonObject,
 ) -> Result<Vec<RichStyleDef>, ConsorsOfficeError> {
@@ -450,9 +473,20 @@ pub(crate) fn parse_doc_styles(
     if items.len() > MAX_CUSTOM_STYLES {
         return Err(invalid("구조화 저장: 스타일이 문서당 한도를 넘었습니다."));
     }
-    let mut styles: Vec<RichStyleDef> = Vec::with_capacity(items.len());
+    let mut pending: Vec<(RichStyleDef, Option<String>, Option<String>)> =
+        Vec::with_capacity(items.len());
+    let mut names: Vec<String> = Vec::with_capacity(items.len());
     for item in items {
         let obj = as_object(item, "styles")?;
+        if let Some(style_type) = opt_str(obj, "styleType")? {
+            if !["paragraph", "character", "linked"].contains(&style_type) {
+                return Err(invalid(format!(
+                    "구조화 저장: 알 수 없는 스타일 종류 '{style_type}'"
+                )));
+            }
+        }
+        let based_on = opt_style_ref(obj, "basedOn")?;
+        let next_style = opt_style_ref(obj, "nextStyle")?;
         let def = RichStyleDef {
             // White space around the name is not part of it (the page takes the name the same way).
             name: opt_str(obj, "name")?.unwrap_or_default().trim().to_string(),
@@ -471,13 +505,95 @@ pub(crate) fn parse_doc_styles(
             line_spacing: parse_line_spacing(obj)?,
         };
         let name = def.name.clone();
+        if based_on.as_deref() == Some(name.as_str()) {
+            return Err(invalid(
+                "구조화 저장: 스타일이 자기 자신을 기준 스타일로 지정할 수 없습니다.",
+            ));
+        }
         let def = def
             .checked()
-            .filter(|_| !is_reserved_style_name(&name) && !styles.iter().any(|s| s.name == name))
+            .filter(|_| {
+                !is_reserved_style_name(&name)
+                    && !names.iter().any(|n| n.eq_ignore_ascii_case(&name))
+            })
             .ok_or_else(|| invalid(format!("구조화 저장: 사용할 수 없는 스타일 이름 '{name}'")))?;
-        styles.push(def);
+        names.push(name);
+        pending.push((def, based_on, next_style));
     }
-    Ok(styles)
+    let known_ref = |reference: &str| {
+        names.iter().any(|name| name == reference) || is_reserved_style_name(reference)
+    };
+    for (_, based_on, next_style) in &pending {
+        if let Some(reference) = based_on.as_deref().filter(|r| !known_ref(r)) {
+            return Err(invalid(format!(
+                "구조화 저장: 기준 스타일 '{reference}'을 찾을 수 없습니다."
+            )));
+        }
+        if let Some(reference) = next_style.as_deref().filter(|r| !known_ref(r)) {
+            return Err(invalid(format!(
+                "구조화 저장: 다음 단락 스타일 '{reference}'을 찾을 수 없습니다."
+            )));
+        }
+    }
+    for (start, _, _) in &pending {
+        let mut seen: Vec<&str> = Vec::new();
+        let mut current: Option<&str> = Some(start.name.as_str());
+        while let Some(name) = current {
+            if seen.contains(&name) {
+                return Err(invalid("구조화 저장: 기준 스타일이 순환 참조됩니다."));
+            }
+            if seen.len() > pending.len() {
+                return Err(invalid("구조화 저장: 기준 스타일이 순환 참조됩니다."));
+            }
+            seen.push(name);
+            current = pending
+                .iter()
+                .find(|(def, _, _)| def.name == name)
+                .and_then(|(_, based_on, _)| based_on.as_deref());
+        }
+    }
+    Ok(pending.into_iter().map(|(def, _, _)| def).collect())
+}
+
+/// Every paragraph style name in the structured save must name a style of the same document, fail-closed.
+pub(crate) fn check_document_style_refs(doc: &RichDocument) -> Result<(), ConsorsOfficeError> {
+    let names: Vec<&str> = doc.styles.iter().map(|s| s.name.as_str()).collect();
+    fn check_paragraph(
+        paragraph: &RichParagraph,
+        names: &[&str],
+    ) -> Result<(), ConsorsOfficeError> {
+        if let Some(name) = paragraph.word.style_name.as_deref() {
+            if !names.contains(&name) {
+                return Err(invalid(format!(
+                    "구조화 저장: 문단이 참조하는 스타일 '{name}'이 없습니다."
+                )));
+            }
+        }
+        for tb in &paragraph.word.text_boxes {
+            for nested in &tb.paragraphs {
+                check_paragraph(nested, names)?;
+            }
+        }
+        Ok(())
+    }
+    for block in &doc.blocks {
+        if let RichBlock::Paragraph(p) = block {
+            check_paragraph(p, &names)?;
+        }
+    }
+    for paragraphs in [
+        &doc.page_frame.header,
+        &doc.page_frame.footer,
+        &doc.page_frame.first_header,
+        &doc.page_frame.first_footer,
+        &doc.page_frame.even_header,
+        &doc.page_frame.even_footer,
+    ] {
+        for paragraph in paragraphs {
+            check_paragraph(paragraph, &names)?;
+        }
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------- open JSON

@@ -887,7 +887,10 @@ impl StyleBuilder {
         // White space around the name is not part of it.
         def.name = def.name.trim().to_string();
         RichStyleDef {
-            font: f.font,
+            font: f
+                .font
+                .map(|font| font.trim().to_string())
+                .filter(|font| !font.is_empty()),
             size_half_pt: f.size_half_pt,
             bold: f.bold,
             italic: f.italic,
@@ -933,7 +936,7 @@ pub(super) fn custom_styles(styles: &HashMap<String, DocxStyle>) -> Vec<RichStyl
     let mut out: Vec<RichStyleDef> = Vec::new();
     for (_, def) in found {
         let fresh = !crate::rich_word_blocks::is_reserved_style_name(&def.name)
-            && !out.iter().any(|d| d.name == def.name);
+            && !out.iter().any(|d| d.name.eq_ignore_ascii_case(&def.name));
         if fresh && out.len() < crate::rich_word_blocks::MAX_CUSTOM_STYLES {
             out.push(def.clone());
         }

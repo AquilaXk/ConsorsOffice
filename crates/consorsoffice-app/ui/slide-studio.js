@@ -14,6 +14,7 @@
   const DIR_CODE = Object.freeze({ left: "l", right: "r", top: "u", bottom: "d" });
   const NEXT_KEYS = new Set(["ArrowRight", "ArrowDown", " ", "PageDown", "Enter", "n", "N"]);
   const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp", "Backspace"]);
+  const MAX_SHOW_SLIDES = 2000;
   const MENU_ACTIONS = {
     cut: "cut",
     copy: "copy",
@@ -44,6 +45,19 @@
     const mm = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
     const ss = String(totalSeconds % 60).padStart(2, "0");
     return mm + ":" + ss;
+  }
+
+  // The slide places a custom show plays, or null for a damaged list (wrong type, non-integer, dead reference, empty or
+  // past the custom-show limit). The same slide may appear more than once on purpose.
+  function normalizeShowSequence(sequence, count) {
+    if (!Array.isArray(sequence) || sequence.length === 0 || sequence.length > MAX_SHOW_SLIDES) return null;
+    const out = [];
+    for (let i = 0; i < sequence.length; i += 1) {
+      const place = sequence[i];
+      if (!Number.isInteger(place) || place < 0 || place >= count) return null;
+      out.push(place);
+    }
+    return out;
   }
 
   function thumbIndexFromEvent(ev) {
@@ -135,7 +149,7 @@
     // The tools of PD-398 (format painter, font, table, overview, show setup, size, colors) hang off one list: each has
     // `run(act)` for its menu items, `bind()` and `closeAll()`. `ops` is what they take from the studio.
     const ops = {
-      endShow: () => endShow(), stepShow: (forward) => (forward ? advance() : retreat()), showPlace: () => ({ index: showIdx, count: deck.length, atFirst: prevShown(showIdx - 1) < 0, atLast: nextShown(showIdx + 1) >= deck.length }),
+      endShow: () => endShow(), stepShow: (forward) => (forward ? advance() : retreat()), showPlace: () => ({ index: showIdx, count: deck.length, atFirst: prevShown(showIdx - 1) < 0, atLast: nextIndexOfShow() >= deck.length }),
       goToSlide: (idx) => goTo(idx), moveSlide: (from, to) => moveSlide(from, to), applyDeckChange: (change) => applyDeckChange(change), setDeckSize: (...a) => setDeckSize(...a), setDeckNumberStart: (...a) => setDeckNumberStart(...a), startShow: (...a) => startShow(...a),
       renderThumbs: () => renderThumbs(getActiveSlideIndex()),
       buildFrame: (slide, idx) => buildSlideFrame(slide, idx), paintTransition: (frame, slide, options) => paintTransition(frame, slide, options), deckAspect: () => deckAspect(), deckOrientation: () => deckOrientation(),
@@ -692,7 +706,11 @@
     function paintShowSlide() {
       const slide = deck[showIdx];
       const viewport = byId("slide-show-viewport");
-      if (!slide || !viewport) return;
+      if (!slide) {
+        endShow();
+        return;
+      }
+      if (!viewport) return;
       pageSize.applyStageSize(viewport, deckAspect(), deckOrientation());
       const frame = buildSlideFrame(slide, showIdx);
       frame.id = "slide-show-frame";
@@ -751,7 +769,9 @@
 
     function paintShowChrome() {
       const slide = deck[showIdx];
-      const next = showSeq ? deck[showSeq[showPos + 1]] : deck[showIdx + 1];
+      const loop = deck[0]?.showLoop === true;
+      const nextSeq = showSeq ? (showPos + 1 < showSeq.length ? showSeq[showPos + 1] : loop ? showSeq[0] : -1) : -1;
+      const next = showSeq ? (nextSeq >= 0 ? deck[nextSeq] : null) : deck[nextIndexOfShow()] || null;
       byId("slide-show-counter").textContent = (showSeq ? showPos + 1 : showIdx + 1) + " / " + (showSeq ? showSeq.length : deck.length);
       byId("slide-show-notes").textContent = String(slide?.notes || "").trim() || "(노트 없음)";
       byId("slide-show-next").textContent = next ? slideLabel(next) : "(마지막 슬라이드)";
@@ -786,27 +806,35 @@
 
     function startShow(fromCurrent, options = {}) {
       if (showing || getActiveModule() !== "SLIDE" || deck.length === 0) return;
+      if (options === null || typeof options !== "object" || Array.isArray(options)) return;
+      const hasSequence = Object.hasOwn(options, "sequence") && options.sequence !== undefined;
+      const sequence = hasSequence ? normalizeShowSequence(options.sequence, deck.length) : null;
+      if (hasSequence && !sequence) return;
+      const overlay = byId("slide-show-overlay");
+      if (!overlay || !byId("slide-show-viewport")) return;
       getPanels().syncActiveSlideDomStylesToDeck();
       closeMenu();
       // A custom show names the slides it plays (`options.sequence`, places in the deck), hidden ones included.
-      showSeq = Array.isArray(options.sequence) ? options.sequence.filter((i) => deck[i]) : null;
-      if (showSeq?.length === 0) showSeq = null;
+      showSeq = sequence;
       showPos = 0;
-      showIdx = showSeq ? showSeq[0] : fromCurrent ? Math.min(getActiveSlideIndex(), deck.length - 1) : Math.min(nextShown(0), deck.length - 1);
+      const activeIndex = Math.trunc(Number(getActiveSlideIndex()));
+      showIdx = showSeq ? showSeq[0] : fromCurrent ? Math.min(Number.isInteger(activeIndex) && activeIndex >= 0 ? activeIndex : 0, deck.length - 1) : Math.min(nextShown(0), deck.length - 1);
       showStartIdx = showIdx;
       showing = true;
       elapsedSeconds = 0;
-      options.onStart?.();
+      if (typeof options.onStart === "function") options.onStart();
+      if (!showing) return;
       returnFocusEl = document.activeElement;
-      const overlay = byId("slide-show-overlay");
       delete overlay.dataset.screen;
       inWindow = options.inWindow === true;
       if (inWindow) overlay.dataset.view = "reading";
-      byId("slide-show-presenter").hidden = !options.presenter;
+      const presenter = byId("slide-show-presenter");
+      if (presenter) presenter.hidden = options.presenter !== true;
       overlay.hidden = false;
       document.activeElement?.blur?.();
       overlay.focus?.();
       paintShowSlide();
+      if (!showing) return;
       tickClock();
       if (!inWindow) enterFullscreen();
     }
@@ -816,30 +844,55 @@
       showing = false;
       showAnim?.stopPreview?.();
       timing?.cancel();
+      showAnim?.stopPreview?.();
       fullscreenEntered = false;
       if (clockTimer !== null) host.clearTimeout?.(clockTimer);
       clockTimer = null;
-      byId("slide-show-overlay").hidden = true;
-      delete byId("slide-show-overlay").dataset.view;
+      const overlay = byId("slide-show-overlay");
+      if (overlay) {
+        overlay.hidden = true;
+        delete overlay.dataset.view;
+        delete overlay.dataset.screen;
+      }
       inWindow = false;
-      byId("slide-show-viewport").replaceChildren();
+      byId("slide-show-viewport")?.replaceChildren();
       if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
         Promise.resolve(document.exitFullscreen()).catch(() => {});
       }
       if (!showSeq && showIdx !== showStartIdx && deck[showIdx]) getPanels().switchToSlideIndex(showIdx);
       showSeq = null;
+      showPos = 0;
+      showIdx = 0;
+      showStartIdx = 0;
+      arrivedBack = false;
+      elapsedSeconds = 0;
+      const presenter = byId("slide-show-presenter");
+      if (presenter) presenter.hidden = true;
+      for (const [id, text] of [["slide-show-counter", "1 / 1"], ["slide-show-notes", ""], ["slide-show-next", ""], ["slide-show-timer", "00:00"]]) {
+        const el = byId(id);
+        if (el) el.textContent = text;
+      }
       returnFocusEl?.focus?.();
       returnFocusEl = null;
       extraTools.forEach((m) => m?.onShow?.("end"));
     }
 
     function goTo(idx, pos) {
+      if (!showing || !Number.isInteger(idx) || idx < 0) return false;
       if (idx >= deck.length) return finishOrBlackSlide();
-      showIdx = Math.max(0, idx);
-      // A jump of an action to a slide outside the custom show leaves the place in the show where it was.
-      if (showSeq) showPos = pos ?? (showSeq.includes(showIdx) ? showSeq.indexOf(showIdx) : showPos);
-      delete byId("slide-show-overlay").dataset.screen;
+      if (showSeq) {
+        if (pos !== undefined) {
+          if (!Number.isInteger(pos) || pos < 0 || pos >= showSeq.length || showSeq[pos] !== idx) return false;
+          showPos = pos;
+        } else if (showSeq.includes(idx)) {
+          showPos = showSeq.indexOf(idx);
+        }
+      }
+      showIdx = idx;
+      const overlay = byId("slide-show-overlay");
+      if (overlay) delete overlay.dataset.screen;
       paintShowSlide();
+      return true;
     }
 
     // Hidden slides are skipped when moving through the show.
@@ -857,12 +910,14 @@
 
     // The next click of the slide's animations, or the next slide once they have all played.
     function advance() {
+      if (!showing) return;
       if (showAnim?.next()) return;
       goNext();
     }
 
     // The last played click taken back, or the previous slide shown as it ends.
     function retreat() {
+      if (!showing) return;
       const overlay = byId("slide-show-overlay");
       if (overlay?.dataset?.screen === "end-black") {
         delete overlay.dataset.screen;
@@ -877,14 +932,15 @@
     }
 
     function toggleScreen(color) {
+      if (!showing) return;
       const overlay = byId("slide-show-overlay");
       if (overlay.dataset.screen === color) delete overlay.dataset.screen;
       else overlay.dataset.screen = color;
     }
 
     function handleShowKey(e) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const k = e.key;
+      if (!showing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = typeof e.key === "string" ? e.key : "";
       const lower = k.length === 1 ? k.toLowerCase() : k;
       // A button of the reading controls in the status bar keeps its own Enter and Space.
       if (inWindow && k !== "Escape" && e.target?.closest?.("#status-reading-view, #status-reading-menu")) return;
@@ -988,6 +1044,7 @@
       scheduleThumbRefresh,
       handleKeydown,
       startShow,
+      endShow,
       addSlide,
       duplicateSlide,
       removeSlide,
@@ -1004,5 +1061,6 @@
     };
   }
 
+  host.__CONSORSOFFICE_SLIDE_SHOW_RULES__ = { MAX_SHOW_SLIDES, normalizeShowSequence };
   host.__CONSORSOFFICE_CREATE_SLIDE_STUDIO__ = createSlideStudio;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

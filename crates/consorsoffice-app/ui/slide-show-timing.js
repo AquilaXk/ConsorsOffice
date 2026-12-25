@@ -11,10 +11,9 @@
   // Bounded auto-advance delay for `slide`, or `0` when disabled (manual mode, unset timing, or end without loop).
   function waitFor(slide, { manual, loop, isLast }) {
     const raw = slide?.advanceAfterMs;
-    const ms = Number(raw);
-    if (manual || raw === null || raw === "" || raw === undefined || !Number.isFinite(ms) || ms < 0) return 0;
+    if (manual || typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) return 0;
     if (isLast && !loop) return 0;
-    return Math.max(MIN_WAIT_MS, Math.min(ms, MAX_WAIT_MS));
+    return Math.max(MIN_WAIT_MS, Math.min(raw, MAX_WAIT_MS));
   }
 
   // Next visible slide index after `idx`, wrapping to the first visible slide when `loop` is enabled, or `-1`.

@@ -73,8 +73,8 @@
   }
   const normalizeTransitionMs = (raw) => (Number.isInteger(raw) && raw >= 0 && raw <= MAX_TRANSITION_MS ? raw : undefined);
   function normalizeAdvanceAfterMs(raw) {
-    const wait = raw === null || raw === undefined || raw === "" ? NaN : Number(raw);
-    return Number.isFinite(wait) && wait >= 0 ? Math.min(MAX_ADVANCE_MS, Math.round(wait)) : undefined;
+    if (typeof raw !== "number") return undefined;
+    return Number.isFinite(raw) && raw >= 0 ? Math.min(MAX_ADVANCE_MS, Math.round(raw)) : undefined;
   }
   const DEFAULT_ANIM_MS = 500;
   const MAX_FOOTER_BYTES = 1024; // the file engine's limit, counted in UTF-8 bytes
@@ -277,8 +277,7 @@
       if (dir) out.transitionDir = dir;
     } else if (DIRECTIONS.has(raw?.transitionDir)) out.transitionDir = raw.transitionDir;
     const wait = normalizeAdvanceAfterMs(raw?.advanceAfterMs);
-    if (wait !== undefined) out.advanceAfterMs = wait;
-    if (raw?.noClickAdvance === true) out.noClickAdvance = true;
+    if (wait !== undefined) out.advanceAfterMs = wait;    if (raw?.noClickAdvance === true) out.noClickAdvance = true;
     // How long the transition runs (`p14:dur`) and the sound that starts with it (`p:sndAc`), PD-443. The sound is a clip of the
     // media registry (`slide-media.js`), named by `mediaId`; the wire form (`mediaRef`) is made and read there.
     const ms = normalizeTransitionMs(raw?.transitionMs);

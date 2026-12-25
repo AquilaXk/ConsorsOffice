@@ -14680,3 +14680,18 @@
 - **Alternatives rejected** 없는 양식 보기·필드 배치 화면을 새로 만들기(기능 없음, 범위 밖), 잘못된 정의를 기본값으로 고쳐 열기(손상 은폐), `updateField`에서 기존 레코드를 조용히 지우기(데이터 손실), 기존 멀티 선택 태그 보존 계약 깨기.
 - **Verified by** 아래 보고서 검증 표 참고: `node --test scripts/test-base-form-contract.mjs`(4 통과·0 실패·0 건너뜀), 관련 BASE Node 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a <HEAD 전체 SHA>`.
 - **Revisit when** BASE에 별도 양식 보기·필드 배치·제출 화면이 생기거나, 저장 JSON의 유효성 검사·레코드 값 타입 정책을 거부에서 보정으로 바꿀 때.
+## PD-924: 슬라이드 발표자 보기·쇼 전환 계약 강화 — 숨김·반복 다음 슬라이드, 종료 상태 초기화, 손상 시퀀스 거부
+
+- **Status** Implemented (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 코드: `crates/consorsoffice-app/ui/{slide-studio.js,ribbon-history.js,slide-ext.js,slide-show-timing.js}`, 시험: `scripts/test-webui-slide-presenter-contract.mjs`, 가중치: `scripts/node-test-weights.json`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-slide-presenter-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·배포 안 함). PD 번호는 기준 최대(PD-779)+1인 PD-924이며 통합 시 배치한다.
+- **Context** 발표자 보기의 다음 슬라이드 제목은 숨김 슬라이드를 건너뛰지 않고 `showLoop` 반복·사용자 지정 쇼 끝 구간을 보여 주지 않았으며, 읽기용 보기의 `atLast`도 반복 설정을 무시했다. 쇼 종료 시 검은·흰 화면 `data-screen`, 발표자 패널, 노트·다음 슬라이드·타이머 문구와 실행 중 애니메이션이 남았고, 모듈 전환을 건너뛰는 스냅샷 복원(문서 열기·실행 취소·모듈 전환)에서는 쇼와 읽기용 보기 상태가 그대로 남았다. 사용자 지정 쇼 시퀀스는 비정수·죽은 인덱스를 조용히 걸러내고 빈 결과면 전체 덱을 실행했으며, `goTo`는 NaN·소수·범위 밖 값을 받아 빈 오버레이를 남길 수 있었다. 자동 넘김 시간 `advanceAfterMs`는 JavaScript 정규화와 타이머가 문자열·불리언을 숫자로 강제 변환해 손상 타입이 1ms 등으로 저장·예약됐다. 발표자 패널은 PD-080 계약대로 경과 시간·다음 슬라이드·노트만 두고 현재 슬라이드 전용 제목 요소는 없다(카운터와 쇼 프레임이 현재 슬라이드를 보여 줌).
+- **Decision (`PD-924`)**
+  1. **발표자 보기 다음 슬라이드**: 표준 쇼는 `nextIndexOfShow`로 숨김 슬라이드와 반복 경계를 계산하고, 사용자 지정 쇼는 다음 항목이 없을 때 `showLoop`일 때만 첫 항목을 가리킨다. 읽기용 보기 `showPlace.atLast`도 같은 다음 인덱스 계산을 쓴다.
+  2. **쇼 종료 초기화**: `endShow`가 오버레이의 `data-screen`·`data-view`, 발표자 패널, 쇼 프레임, 카운터·노트·다음 슬라이드·타이머 문구, 종료 후 쇼 인덱스·경과 시간·애니메이션을 초기화하고 타이머를 멈춘다. `goTo`·전진·후퇴·화면 가리기·키 처리는 쇼 중이고 유효한 정수 인덱스일 때만 동작하며, 사용자 지정 쇼의 `pos`가 해당 인덱스와 다르면 거부한다. 프레임을 그릴 슬라이드가 없으면 쇼를 닫는다.
+  3. **시퀀스·전환 fail-closed**: `options`가 객체가 아니면 쇼를 시작하지 않고, `sequence`는 배열·정수·0 이상·덱 범위 안·1~2000개 조건을 만족할 때만 통과한다(같은 슬라이드 반복은 허용). 손상된 시퀀스는 전체 덱으로 대체하지 않고 쇼를 시작하지 않는다. `options.presenter`는 `true`일 때만 열고 `onStart`는 함수일 때만 호출한다.
+  4. **모듈·문서 전환**: `activatePaneInternal`은 `skipTabBufferSync`와 무관하게 SLIDE를 떠날 때 캔버스 정리 훅을 실행하고, `restoreWorkspaceSnapshot`은 슬라이드 스토어를 바꾸기 전에 슬라이드 쇼를 끝낸다. DOC 읽기 모드 종료와 같은 위치에서 읽기용 보기·발표자 패널·타이머가 함께 초기화된다.
+  5. **JSON·IPC wire 타입**: `slide-ext.js` 정규화와 `slide-show-timing.js`의 `waitFor`가 숫자가 아닌 `advanceAfterMs`(문자열·불리언·배열·NaN·Infinity·음수)를 거부한다. 숫자 상한 절단(86,400,000ms)은 기존 PD-398 계약을 유지한다. Rust `slide_list_json.rs`·`slide_ext_json.rs`의 fail-closed 검증은 이미 요구를 만족해 변경하지 않았다.
+  6. **계약 시험**: 새 `scripts/test-webui-slide-presenter-contract.mjs` 5건이 숨김·반복 다음 슬라이드, 종료 초기화, 모듈 전환·스냅샷 복원·다른 프레젠테이션 열기 시 쇼 종료, 손상 시퀀스·타이머 타입 거부와 중복 슬라이드 허용, 쇼 설정·노트·사용자 지정 쇼 wire·역직렬화의 죽은 참조·손상 타입 정리를 고정한다.
+- **Why** 쇼 상태는 오버레이·발표자 패널·타이머·읽기용 보기·모듈 전환 훅에 나뉘어 있어 한 곳만 닫으면 다른 상태가 남는다. 종료와 스냅샷 복원에서 한 번에 초기화하고 손상 입력을 시작·이동 경계에서 거부하면 이전 문서의 슬라이드·노트·타이머가 다음 상태에 섞이지 않는다.
+- **Trade-offs** 현재 슬라이드 전용 패널 제목은 없다(PD-080 구조 유지). 사용자 지정 쇼의 파일·목록 읽기에서 죽은 슬라이드 참조를 떨어뜨리는 기존 계약은 유지하고, 이미 정규화된 실행 시퀀스만 엄격히 거부한다. 전체 Node 시험 결과와 검증 시점 부하는 보고서에 남긴다.
+- **Alternatives rejected** 손상된 사용자 지정 쇼 시퀀스를 빈 목록으로 보고 전체 덱 재생(잘못된 상태 표시), 종료 시 오버레이만 숨기고 패널·타이머 문구 유지(이전 문서 상태 잔존), 모듈 전환 훅에서만 쇼 종료(스냅샷 복원 경로 누락), `advanceAfterMs` 문자열·불리언 강제 변환 유지(손상 값이 1ms 자동 넘김으로 저장), 새 발표자 패널 UI 요소 추가(기능·시각 변경 범위 밖).
+- **Revisit when** 발표자 보기에 현재 슬라이드 미리보기·별도 창을 추가하거나, 쇼 종료·스냅샷 복원 경로 또는 사용자 지정 쇼 시퀀스 한도가 바뀔 때.

@@ -204,8 +204,8 @@
         await sheetController.flushFocusedSheetCellBeforeSwitch();
         sheetController.saveActiveSheetCellsToWorkbook();
       }
-      if (!skipTabBufferSync && curMod === "SLIDE" && mod !== "SLIDE") {
-        workspacePanels.syncActiveSlideDomStylesToDeck();
+      if (curMod === "SLIDE" && mod !== "SLIDE") {
+        if (!skipTabBufferSync) workspacePanels.syncActiveSlideDomStylesToDeck();
         host.__CONSORSOFFICE_SLIDE_CANVAS__?.onLeaveModule?.();
       }
       if (!skipTabBufferSync && (curMod === "DOC" || curMod === "HWP") && mod !== curMod) workspacePanels.saveActiveDocTabState();
@@ -354,6 +354,7 @@
       snapshotSourceOf(source);
       if (!snap) return;
       host.__CONSORSOFFICE_DOC_READING_MODE__?.close?.(true);
+      getSlideStudio?.()?.endShow?.();
       const sheetController = getSheetController();
       const workspacePanels = getWorkspacePanels();
       sheetController.bumpSnapshotEpoch();

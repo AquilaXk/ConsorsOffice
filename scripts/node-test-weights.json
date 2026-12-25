@@ -554,6 +554,7 @@
   "test-webui-slide-parity-pd427.mjs": 9,
   "test-webui-slide-parity-pd473.mjs": 17,
   "test-webui-slide-pd467.mjs": 62,
+  "test-webui-slide-presenter-contract.mjs": 16,
   "test-webui-slide-reading-pd465.mjs": 36,
   "test-webui-slide-select-pd465.mjs": 35,
   "test-webui-slide-show.mjs": 47,

@@ -4,7 +4,7 @@
 import { ModalDialog } from '@/ui/dialog';
 import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
-import { parsePageNumberStart } from '@/command/page-number-model';
+import { parsePageNumberStart } from '../command/page-number-model.ts';
 import { applyThroughRouter } from '@/ui/dialog-apply';
 
 import { t } from '@/i18n/index.ts';

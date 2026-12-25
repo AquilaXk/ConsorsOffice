@@ -203,17 +203,24 @@
 
     function resolveScrubSpans(origText, res) {
       if (Array.isArray(res?.spans) && res.spans.length > 0) {
-        const valid = res.spans.filter(
-          (sp) =>
-            sp &&
-            Number.isInteger(sp.start) &&
-            Number.isInteger(sp.end) &&
-            sp.start >= 0 &&
-            sp.end > sp.start &&
-            sp.end <= origText.length &&
-            typeof sp.replacement === "string"
-        );
-        if (valid.length > 0) return valid;
+        let prevEnd = 0;
+        const valid = res.spans.every((sp) => {
+          if (
+            !sp ||
+            !Number.isInteger(sp.start) ||
+            !Number.isInteger(sp.end) ||
+            sp.start < prevEnd ||
+            sp.end <= sp.start ||
+            sp.end > origText.length ||
+            typeof sp.replacement !== "string"
+          ) {
+            return false;
+          }
+          prevEnd = sp.end;
+          return true;
+        });
+        if (valid) return res.spans;
+        return deriveSingleDiffSpan(origText, res.scrubbedText);
       }
       if (typeof localScrubPii === "function") {
         const localRes = localScrubPii(origText);
@@ -348,6 +355,10 @@
         if (cardText) pdfParts.push(cardText);
         ["pdf-watermark-input", "pdf-form-applicant", "pdf-form-dept", "pdf-highlight-input"].forEach((id) => {
           const val = (document.getElementById(id)?.value || "").trim();
+          if (val) pdfParts.push(val);
+        });
+        ["pdf-watermark-layer", "pdf-stamp-badge"].forEach((id) => {
+          const val = (document.getElementById(id)?.textContent || "").trim();
           if (val) pdfParts.push(val);
         });
         document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]").forEach((input) => {

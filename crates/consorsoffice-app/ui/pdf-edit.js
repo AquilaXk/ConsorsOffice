@@ -23,6 +23,8 @@
     let sentMarkup = false;
     let sentForm = false;
     let formBaselines = new Map();
+    let openToken = 0;
+    let openChain = Promise.resolve();
 
     const shell = () => (desktopBridge?.isAvailable?.() ? desktopBridge.pdfEdit : null);
     const reason = (err) => err?.message || String(err);
@@ -31,12 +33,25 @@
       return active;
     }
 
-    // Called after a PDF was decoded into the studio. Returns the text to add to the status line:
-    // empty outside the shell, otherwise whether the original's objects are being edited.
-    async function open(fileName, bytes, options) {
+    function dropSessionState() {
       active = false;
       sentMarkup = false;
       sentForm = false;
+      formBaselines = new Map();
+    }
+
+    // Leaving the module or restoring another document drops the local session so a later save never
+    // sends this window's edits to a PDF file that is no longer the open one.
+    function reset() {
+      openToken += 1;
+      dropSessionState();
+    }
+
+    // Called after a PDF was decoded into the studio. Returns the text to add to the status line:
+    // empty outside the shell, otherwise whether the original's objects are being edited.
+    async function open(fileName, bytes, options) {
+      const token = ++openToken;
+      dropSessionState();
       formBaselines = new Map(
         Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")).map((input) => [
           input.dataset.pdfFormField,
@@ -53,10 +68,15 @@
           : rawB64 && Math.abs(Math.floor((rawB64.length * 3) / 4) - bytes.length) <= 4
             ? rawB64
             : host.__CONSORSOFFICE_SHEET_UTILS__.bytesToBase64(bytes, (bin) => host.btoa(bin));
-        const state = await bridge.open(fileName, b64);
+        // Shell opens run in call order so the shell's session always matches the last file opened.
+        const run = openChain.then(() => bridge.open(fileName, b64));
+        openChain = run.then(() => {}, () => {});
+        const state = await run;
+        if (token !== openToken) return "";
         active = true;
         return " · 원본 PDF 편집 사용 (" + state.pages + "페이지 · 그림·글꼴·배치 보존)";
       } catch (err) {
+        if (token !== openToken) return "";
         return " · 원본 PDF 편집 불가: " + reason(err) + " (읽어 온 텍스트만 편집합니다)";
       }
     }
@@ -273,7 +293,7 @@
       }
     }
 
-    return Object.freeze({ isActive, open, syncFromUi, noteApplied, save, splitMerge });
+    return Object.freeze({ isActive, open, reset, syncFromUi, noteApplied, save, splitMerge });
   }
 
   host.__CONSORSOFFICE_CREATE_PDF_EDIT__ = createPdfEdit;

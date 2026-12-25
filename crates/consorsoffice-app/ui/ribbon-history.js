@@ -190,6 +190,7 @@
         host.__CONSORSOFFICE_DOCKED_PANELS__?.closeAllDocked?.(null, document);
         host.__CONSORSOFFICE_CLOSE_MENUS__?.(document);
       }
+      if (curMod === "PDF" && mod !== "PDF") getPdfEdit?.()?.reset?.();
       if (curMod === "DOC" && mod !== "DOC") host.__CONSORSOFFICE_DOC_READING_MODE__?.close?.(true);
       if (curMod === "SHEET" && mod !== "SHEET") {
         host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__?.onLeaveModule?.();

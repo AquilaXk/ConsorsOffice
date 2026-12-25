@@ -360,6 +360,27 @@
       return next;
     }
 
+    // PDF page texts and outline titles are kept for search/outline views and snapshots beside the card.
+    // Replacing them with new entries keeps the pre-scrub undo snapshot's objects untouched.
+    function pdfIndexScrubFields() {
+      const fields = [];
+      pdfPages.forEach((page, idx) => {
+        if (typeof page?.text !== "string" || !page.text.trim()) return;
+        fields.push({
+          read: () => String(pdfPages[idx]?.text ?? ""),
+          write: (v) => { pdfPages = pdfPages.map((item, i) => (i === idx ? { ...item, text: v } : item)); },
+        });
+      });
+      pdfOutlines.forEach((node, idx) => {
+        if (typeof node?.title !== "string" || !node.title.trim()) return;
+        fields.push({
+          read: () => String(pdfOutlines[idx]?.title ?? ""),
+          write: (v) => { pdfOutlines = pdfOutlines.map((item, i) => (i === idx ? { ...item, title: v } : item)); },
+        });
+      });
+      return fields;
+    }
+
     function normalizePdfExtractedFields(fields) {
       if (!Array.isArray(fields)) return [];
       return fields
@@ -754,6 +775,7 @@
       syncActiveSlideDomStylesToDeck,
       renderSlideDeck,
       applyPdfStudioFormState,
+      pdfIndexScrubFields,
       renderModuleOutline,
     });
     host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ = {

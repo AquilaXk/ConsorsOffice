@@ -26,6 +26,21 @@
     return count;
   }
 
+  // The stamp shown on the card is the overlay text sent to the PDF; its select only lists presets.
+  function stampScrubField(stampBadge, stampSelect) {
+    if (!stampBadge || !(stampBadge.textContent || "").trim()) return null;
+    return {
+      read: () => stampBadge.textContent,
+      write: (v) => {
+        stampBadge.textContent = v;
+        if (stampSelect) {
+          const options = Array.from(stampSelect.options || []);
+          stampSelect.value = options.some((opt) => opt.value === v) ? v : "";
+        }
+      },
+    };
+  }
+
   function createWorkspaceScrub(deps, panelHooks, shared) {
     const {
       document,
@@ -41,6 +56,7 @@
       getActiveSheetName,
       getActiveSheetCellRef,
       getActiveSlideIndex,
+      getPdfEdit,
       enqueueWorkspaceHistoryOp,
       captureWorkspaceSnapshot,
       commitDeferredUndoSnapshot,
@@ -53,21 +69,33 @@
       syncActiveSlideDomStylesToDeck,
       renderSlideDeck,
       applyPdfStudioFormState,
+      pdfIndexScrubFields,
     } = panelHooks;
     const { resolveSourceScopeKind, computeSmartStats, describePdfHighlight } = shared;
 
 
+    function rejectScrubResult() {
+      const msg = "개인정보 마스킹 응답 검증에 실패했습니다.";
+      const line = "[요청 거부] " + msg;
+      const fb = document.getElementById("status-command-feedback");
+      if (fb) fb.textContent = line;
+      const out = document.getElementById("pii-result-text");
+      if (out) out.textContent = line;
+      const error = new Error(msg);
+      error.reported = true;
+      throw error;
+    }
+
     function assertValidScrubResult(origText, res) {
-      if (
-        !res ||
-        typeof res.scrubbedText !== "string" ||
-        (origText.length > 0 && res.scrubbedText.length === 0)
-      ) {
-        const msg = "개인정보 마스킹 응답 검증에 실패했습니다.";
-        const fb = document.getElementById("status-command-feedback");
-        if (fb) fb.textContent = "[요청 거부] " + msg;
-        throw new Error(msg);
-      }
+      const count = res && typeof res.totalMasked === "number" ? res.totalMasked : Number(res?.totalMasked);
+      const valid = Boolean(res)
+        && typeof res.scrubbedText === "string"
+        && !(origText.length > 0 && res.scrubbedText.length === 0)
+        && Number.isInteger(count)
+        && count >= 0
+        && count <= origText.length
+        && (count > 0 ? res.scrubbedText !== origText : res.scrubbedText === origText);
+      if (!valid) rejectScrubResult();
     }
 
     function countPendingGroupMasks(activeGroups, results) {
@@ -101,36 +129,60 @@
       const wmInput = document.getElementById("pdf-watermark-input");
       const wmLayer = document.getElementById("pdf-watermark-layer");
       const prevWmInputVal = wmInput ? wmInput.value : "";
+      const stampBadge = document.getElementById("pdf-stamp-badge");
       const fields = [
         inputScrubField(wmInput),
         layerScrubField(wmLayer, wmInput, prevWmInputVal),
         inputScrubField(document.getElementById("pdf-form-applicant")),
         inputScrubField(document.getElementById("pdf-form-dept")),
         inputScrubField(document.getElementById("pdf-highlight-input")),
+        stampScrubField(stampBadge, document.getElementById("pdf-stamp-select")),
         ...Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")).map(inputScrubField),
       ];
-      const fieldPromises = fields.map(requestFieldScrub);
+      const storedFields = typeof pdfIndexScrubFields === "function" ? pdfIndexScrubFields() : [];
+      const allFields = [...fields, ...storedFields];
+      const fieldPromises = allFields.map(requestFieldScrub);
       const [groupResults, ...fieldResults] = await Promise.all([
         Promise.all(nodeGroups.map((g) => invokeIpc("scrub_pii", g.origText))),
         ...fieldPromises,
       ]);
 
-      const pendingTotal = countPendingGroupMasks(nodeGroups, groupResults) + sumFieldMasks(fields, fieldResults);
+      const nodeMasked = countPendingGroupMasks(nodeGroups, groupResults);
+      const pendingTotal = nodeMasked + sumFieldMasks(allFields, fieldResults);
       if (pendingTotal === 0) return 0;
+      const storedMasked = storedFields.reduce(
+        (sum, field, idx) => sum + Number(fieldResults[fields.length + idx]?.totalMasked || 0),
+        0
+      );
+      // The original file is written from its own objects: title, body and bookmark/page index text
+      // cannot be masked there, so a request that would change them is refused whole.
+      if (nodeMasked + storedMasked > 0 && getPdfEdit?.()?.isActive?.()) {
+        const msg = "원본 PDF 편집 중에는 본문 개인정보를 마스킹할 수 없습니다.";
+        const line = "[요청 거부] " + msg;
+        const out = document.getElementById("pii-result-text");
+        if (out) out.textContent = line;
+        const fb = document.getElementById("status-command-feedback");
+        if (fb) fb.textContent = line;
+        const error = new Error(msg);
+        error.reported = true;
+        throw error;
+      }
 
       commitDeferredUndoSnapshot(preSnapshot);
       let totalMasked = applyScrubResultsToGroups(nodeGroups, groupResults);
       totalMasked += applyFieldScrub(fields[0], fieldResults[0]);
       if (wmLayer && wmInput && wmLayer.textContent === prevWmInputVal) wmLayer.textContent = wmInput.value;
       totalMasked += applyFieldScrub(fields[1], fieldResults[1]);
-      for (let i = 2; i < fields.length; i += 1) totalMasked += applyFieldScrub(fields[i], fieldResults[i]);
+      for (let i = 2; i < allFields.length; i += 1) totalMasked += applyFieldScrub(allFields[i], fieldResults[i]);
       // The card badge shows the highlight phrase, so it follows the masked state.
       const badge = document.querySelector("#pdf-page-card .pdf-highlight-badge");
       const phrase = document.getElementById("pdf-highlight-input")?.value || "";
       if (badge && phrase) badge.textContent = describePdfHighlight(phrase, document.getElementById("pdf-highlight-kind")?.value);
+      const stampAfterScrub = stampBadge ? stampBadge.textContent : "";
       const formStatus = document.getElementById("pdf-form-status");
       if (formStatus && (formStatus.textContent || "").startsWith("양식 반영 완료")) {
         applyPdfStudioFormState();
+        if (stampBadge && stampAfterScrub.trim()) stampBadge.textContent = stampAfterScrub;
       }
       return totalMasked;
     }

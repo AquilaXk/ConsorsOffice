@@ -1147,7 +1147,8 @@
   --modal-tbl-body-pad-right: 17px;
   --modal-tbl-input-indent: 22px;
   --modal-tbl-input-width: 238px;
-  --modal-tbl-input-gap: var(--label-control-gap-above);
+  /* 라벨 위 간격 측정이 플랫폼 폰트 메트릭 차이로 2px 커져도 위 토큰 10px를 넘지 않게 2px 여유를 둔다(PD-912). */
+  --modal-tbl-input-gap: calc(var(--label-control-gap-above) - var(--space-1));
   --modal-tbl-check-indent: 22px;
   --modal-tbl-check-gap: 10px;
   --modal-tbl-check-width: 100px;

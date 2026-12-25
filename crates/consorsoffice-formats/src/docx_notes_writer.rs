@@ -313,7 +313,11 @@ pub(crate) fn push_docx_paragraph_runs(out: &mut String, p: &RichParagraph, link
             if let Some(url) = want_link {
                 match url.strip_prefix('#') {
                     Some(anchor) => {
-                        let _ = write!(out, "<w:hyperlink w:anchor=\"{anchor}\" w:history=\"1\">");
+                        let _ = write!(
+                            out,
+                            "<w:hyperlink w:anchor=\"{}\" w:history=\"1\">",
+                            XmlSanitizer::escape(anchor)
+                        );
                     }
                     None => {
                         let _ = write!(

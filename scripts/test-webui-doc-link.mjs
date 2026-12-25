@@ -50,6 +50,17 @@ test("the address policy counts characters as Unicode code points and refuses Un
   assert.equal(normalizeEmail("me@example.com\u2028x"), null);
   assert.equal(normalizeEmail("javascript:alert(1)"), null);
 });
+test("the in-document anchor policy accepts bookmarks and heading ids only and keeps the TOC names canonical", async () => {
+  const h = await createRunHarness([p("x")]);
+  const { normalizeAnchor, normalizeTarget } = links(h);
+  for (const ok of ["#책갈피_1", "#eo-link-12", "#top", "#_Toc12", "#_Toc4294967295"]) {
+    assert.equal(normalizeAnchor(ok), ok, ok);
+    assert.equal(normalizeTarget(ok), ok, ok);
+  }
+  for (const bad of ["#", "#1abc", "#a b", "#_Toc", "#_Toc0", "#_Toc012", "#_Toc4294967296", "#_toc1", "#a\u0007", "#" + "a".repeat(65)]) {
+    assert.equal(normalizeAnchor(bad), null, JSON.stringify(bad));
+  }
+});
 
 test("adding a link to part of a paragraph wraps only those characters and keeps the run formatting inside", async () => {
   const h = await createRunHarness([p("앞 ", { tag: "span", children: ["굵은 글"] }, " 뒤")]);
@@ -163,6 +174,45 @@ test("the save payload carries the link of a run and drops an unsafe one", async
   const blocks = payload.collectDocBlocks(h.editor);
   const runs = blocks[0].runs;
   assert.deepEqual(runs.map((r) => [r.text, r.link]), [["앞 ", undefined], ["링크", URL], ["위험", undefined]]);
+});
+
+test("the save payload carries an anchor link and drops a malformed anchor", async () => {
+  const h = await createRunHarness([p("앞 ")]);
+  const [first] = h.blocks;
+  const add = (href, label) => {
+    const a = h.document.createElement("a");
+    a.setAttribute("href", href);
+    a.dataset.eoLink = "1";
+    a.appendChild(h.document.createTextNode(label));
+    first.appendChild(a);
+  };
+  add("#표지", "표지로");
+  add("#1나쁨", "위험");
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  assert.deepEqual(blocks[0].runs.map((r) => [r.text, r.link]), [["앞 ", undefined], ["표지로", "#표지"], ["위험", undefined]]);
+});
+
+test("a link to a bookmark chosen in the current-document tab saves as an anchor", async () => {
+  const h = await createRunHarness([p("표지 본문")]);
+  const [first] = h.blocks;
+  const start = h.document.createElement("span");
+  start.dataset.eoBookmarkStart = "표지";
+  const end = h.document.createElement("span");
+  end.dataset.eoBookmarkEnd = "표지";
+  first.insertBefore(end, first.lastChild);
+  first.insertBefore(start, first.firstChild);
+  h.selection.addRange(rangeOf(textNodeOf(first), 0, textNodeOf(first), 2));
+  h.userClick(h.document.querySelector('[data-studio-cmd="insert-link"]'));
+  await flushAsyncTurns(30);
+  byId(h, "doc-link-tab-current").click();
+  const item = Array.from(byId(h, "doc-link-current-list").querySelectorAll("li")).find((li) => li.dataset.docLinkTarget === "#표지");
+  assert.ok(item, "the bookmark is listed");
+  item.dispatchEvent({ type: "click", target: item, bubbles: true });
+  byId(h, "btn-doc-link-apply").click();
+  const [a] = linkElements(h);
+  assert.equal(a.getAttribute("href"), "#표지");
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  assert.ok(blocks[0].runs.some((r) => r.text === "표지" && r.link === "#표지"));
 });
 
 test("a file opened with link runs shows them as links, an unsafe address as plain text, and saving keeps them", async () => {
@@ -328,6 +378,27 @@ test("hyperlink parity rows name existing UI modules and policy decisions", () =
     }
   }
   for (const number of ["192", "218", "582", "440", "492", "608"]) assert.equal(decisions.has(number), true, `PD-${number}`);
+});
+test("an opened document renders and re-saves an internal anchor link in body text and a table cell", async () => {
+  const h = await createWorkspaceHarness();
+  await flushAsyncTurns(10);
+  const model = {
+    blocks: [
+      { type: "paragraph", runs: [{ text: "링크", link: "#표지" }, { text: "위험", link: "#1나쁨" }] },
+      { type: "table", rows: [[{ text: "셀링크" }]], links: [{ row: 0, col: 0, start: 0, end: 9, url: "#표지" }] },
+    ],
+  };
+  await pickFile(h.document, makeFixtureFile("앵커.docx", model));
+  const editor = byId(h, "doc-editor");
+  const anchors = editor.querySelectorAll("a[data-eo-link]");
+  assert.equal(anchors.length, 2);
+  assert.equal(anchors[0].getAttribute("href"), "#표지");
+  assert.equal(anchors[1].getAttribute("href"), "#표지");
+  assert.equal(anchors[1].textContent, "셀링크");
+  assert.match(editor.textContent, /위험/);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  assert.equal(blocks[0].runs.find((r) => r.text === "링크")?.link, "#표지");
+  assert.equal(blocks[1].links?.[0]?.url, "#표지");
 });
 
 test("Ctrl+K and Cmd+K open the link dialog on the selected text of the document window; Ctrl+/ stays the command search", async () => {

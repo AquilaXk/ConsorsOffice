@@ -195,6 +195,11 @@ test("field dialog lists categories and names, exposes field properties and inse
   assert.equal(dlg.open, true);
   assert.match(byId(h, "doc-fld-status").textContent, /지원하지 않는 필드/);
 
+  byId(h, "doc-fld-code").value = "REF 1나쁨";
+  click(h, "btn-doc-fld-ok");
+  assert.equal(dlg.open, true);
+  assert.match(byId(h, "doc-fld-status").textContent, /지원하지 않는 필드/);
+
   byId(h, "doc-fld-category").querySelectorAll("li")[0].click();
   byId(h, "doc-fld-names").querySelectorAll("li")[0].click();
   click(h, "btn-doc-fld-ok");

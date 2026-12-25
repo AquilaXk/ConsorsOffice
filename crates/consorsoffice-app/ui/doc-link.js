@@ -19,6 +19,7 @@
   const MSG_NO_POSITION = "삽입 위치 없음";
   const MSG_NO_LOCATION = "선택한 위치 없음";
   const ANCHOR_RE = /^#[\p{Alphabetic}_][\p{Alphabetic}\p{N}_-]{0,63}$/u;
+  const TOC_ANCHOR_RE = /^_Toc([1-9]\d{0,9})$/;
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   // The engine counts address characters as Unicode scalar values, not UTF-16 code units; stop at the bound.
@@ -41,11 +42,18 @@
     return (scheme === "mailto" ? MAIL_TARGET_RE : WEB_TARGET_RE).test(text) ? text : null;
   }
 
-  // A place inside the open document (`#bookmark` or `#heading-id`), or `#`-prefixed text the document may keep.
+  // A place inside the open document (`#bookmark` or `#heading-id`); `_Toc` names are only the canonical TOC bookmarks.
   function normalizeAnchor(raw) {
     if (typeof raw !== "string") return null;
     const text = raw.trim();
-    return ANCHOR_RE.test(text) ? text : null;
+    if (!ANCHOR_RE.test(text)) return null;
+    const name = text.slice(1);
+    if (name.slice(0, 4).toLowerCase() === "_toc") {
+      const match = TOC_ANCHOR_RE.exec(name);
+      const number = match ? Number(match[1]) : 0;
+      return number >= 1 && number <= 4294967295 ? text : null;
+    }
+    return text;
   }
 
   // A web or mail address, or an internal document anchor; null when the policy refuses it.
@@ -381,8 +389,10 @@
         ui().status.textContent = result.error;
         return;
       }
+      const root = target?.root;
+      target = null;
       ui().dialog.close();
-      target.root?.focus?.();
+      root?.focus?.();
     }
 
     function apply() {
@@ -437,7 +447,10 @@
         const els = ui();
         if (!els.dialog) return;
         els.apply.addEventListener("click", apply);
-        els.remove.addEventListener("click", () => run(() => removeLink(target.root, target.link)));
+        els.remove.addEventListener("click", () => {
+          if (!target || target.mode !== "doc" || !target.link) return;
+          run(() => removeLink(target.root, target.link));
+        });
         for (const button of els.dialog.querySelectorAll("[data-doc-link-tab]")) {
           button.addEventListener("click", () => {
             els.status.textContent = "";

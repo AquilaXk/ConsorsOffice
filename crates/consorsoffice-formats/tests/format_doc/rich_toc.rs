@@ -235,28 +235,36 @@ fn hwpx_leaves_a_bookmark_link_as_plain_text() {
 }
 
 #[test]
-fn only_a_canonical_toc_bookmark_is_an_in_document_target() {
+fn an_in_document_target_is_an_anchor_and_toc_bookmarks_are_canonical() {
     use consorsoffice_formats::safe_link_target;
-    assert_eq!(safe_link_target("#_Toc12"), Some("#_Toc12"));
-    assert_eq!(safe_link_target("#_Toc4294967295"), Some("#_Toc4294967295"));
+    let longest = format!("#{}", "가".repeat(64));
+    for ok in [
+        "#_Toc12",
+        "#_Toc4294967295",
+        "#top",
+        "#eo-link-12",
+        "#책갈피_1",
+        longest.as_str(),
+    ] {
+        assert_eq!(safe_link_target(ok), Some(ok), "{ok}");
+    }
+    let overlong = format!("#{}", "a".repeat(65));
     for bad in [
         "#",
-        "#top",
+        "#1top",
+        "#a b",
         "#_Toc",
         "#_Toc0",
         "#_Toc012",
         "#_Toc4294967296",
-        "#_Toc1 ",
         "#_Toc-1",
         "#_toc1",
         "#_Toc1#x",
         "_Toc1",
+        overlong.as_str(),
+        "#a\nb",
     ] {
-        assert_eq!(
-            safe_link_target(bad.trim_end()).filter(|_| bad != "#_Toc1 "),
-            None,
-            "{bad}"
-        );
+        assert_eq!(safe_link_target(bad), None, "{bad:?}");
     }
 }
 

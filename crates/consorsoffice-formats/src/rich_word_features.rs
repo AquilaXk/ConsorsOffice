@@ -178,7 +178,7 @@ const FIELD_VERBS: [&str; 7] = ["DATE", "TIME", "REF", "SEQ", "PAGEREF", "XE", "
 
 /// The instruction text of a field the document keeps: the verb (`DATE`, `TIME`, `REF`, `SEQ`, `PAGEREF`) and its switches with
 /// the white space collapsed. `None` for any other instruction, an over-long one, one with a control character and a
-/// `PAGEREF` whose target is not a bookmark name of ours (the `_Toc` ones of a table of contents are the reader's own).
+/// `REF`/`PAGEREF` whose target is not a bookmark name of ours (the `_Toc` ones of a table of contents are the reader's own).
 pub fn safe_field_code(instruction: &str) -> Option<String> {
     let collapsed = instruction.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut words = collapsed.split(' ');
@@ -186,7 +186,7 @@ pub fn safe_field_code(instruction: &str) -> Option<String> {
     if collapsed.len() > MAX_FIELD_CODE_BYTES
         || !FIELD_VERBS.iter().any(|v| verb.eq_ignore_ascii_case(v))
         || collapsed.chars().any(char::is_control)
-        || (verb.eq_ignore_ascii_case("PAGEREF")
+        || ((verb.eq_ignore_ascii_case("REF") || verb.eq_ignore_ascii_case("PAGEREF"))
             && words.next().and_then(safe_bookmark_name).is_none())
         || (verb.eq_ignore_ascii_case("CITATION")
             && words
@@ -448,15 +448,15 @@ mod tests {
             safe_field_code("REF _Ref123 \\p \\h").as_deref(),
             Some("REF _Ref123 \\p \\h")
         );
-        // The entries of a table of contents point at `_Toc` bookmarks the reader splits off by itself; a page reference with
+        // The entries of a table of contents point at `_Toc` bookmarks the reader splits off by itself; a REF/PAGEREF with
         // no target or a target Word would refuse reads as the result text only.
-        assert_eq!(safe_field_code("PAGEREF _Toc123 \\h"), None);
-        assert_eq!(safe_field_code("PAGEREF"), None);
-        assert_eq!(safe_field_code("PAGEREF 1abc"), None);
-        assert_eq!(
-            safe_field_code(&format!("PAGEREF {}", "a".repeat(41))),
-            None
-        );
+        for verb in ["PAGEREF", "REF"] {
+            assert_eq!(safe_field_code(&format!("{verb} _Toc123 \\h")), None);
+            assert_eq!(safe_field_code(verb), None);
+            assert_eq!(safe_field_code(&format!("{verb} 1abc")), None);
+            assert_eq!(safe_field_code(&format!("{verb} {}", "a".repeat(41))), None);
+        }
+        assert_eq!(safe_field_code("REF _Ref123\u{7} \\h"), None);
     }
 
     #[test]

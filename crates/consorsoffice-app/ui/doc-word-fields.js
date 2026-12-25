@@ -160,8 +160,8 @@
   function bookmarkTexts(root, wanted) {
     const texts = new Map();
     const open = new Set();
-    const filling = new Set();
     const closed = new Set();
+    const filling = new Set();
     let remaining = wanted.size;
     const stack = [root];
     while (stack.length > 0 && remaining > 0) {
@@ -193,9 +193,10 @@
       const kids = node.childNodes || [];
       for (let i = kids.length - 1; i >= 0; i -= 1) stack.push(kids[i]);
     }
-    // A start marker without its end is not a bookmark: the reference is broken like a missing one.
-    for (const name of Array.from(texts.keys())) if (!closed.has(name)) texts.delete(name);
-    return texts;
+    // A start marker without its end is not a bookmark (the reference shows the missing-bookmark error).
+    const result = new Map();
+    for (const name of closed) result.set(name, texts.get(name) ?? "");
+    return result;
   }
 
   // The text between a bookmark's markers, in document order; null when the bookmark is not there.
@@ -688,12 +689,16 @@
   // The bookmark a reference to `target` needs and the part of the target it covers.
   function referenceTarget(env, type, value, kind) {
     if (type === "bookmark") return value;
+    if (typeof value !== "string" || !/^(0|[1-9]\d*)$/.test(value)) return null;
+    const index = Number(value);
+    const captionType = type.startsWith("caption:") ? type : null;
+    if (!captionType && type !== "heading" && type !== "numbered") return null;
     const owner =
       type === "heading"
-        ? headings(env.editor)[Number(value)]
+        ? headings(env.editor)[index]
         : type === "numbered"
-          ? computeNumberedItems(env.editor).items[Number(value)]?.li
-          : captions(env.editor).filter((c) => labelOfSeq(c.field) === type.slice(8))[Number(value)]?.p;
+          ? computeNumberedItems(env.editor).items[index]?.li
+          : captions(env.editor).filter((c) => labelOfSeq(c.field) === captionType.slice(8))[index]?.p;
     if (!owner) return null;
     const children = Array.from(owner.childNodes).filter((n) => !isBookmarkMarker(n));
     if (children.length === 0) return null;
@@ -711,7 +716,11 @@
   }
 
   function insertReference(env, kit, type, value, kind) {
-    const label = xrefKinds(type)[kind];
+    if (!xrefTypes(env.editor).some((entry) => entry.value === type)) return "참조할 항목을 선택하세요";
+    const kinds = xrefKinds(type);
+    if (!Number.isInteger(kind) || kind < 0 || kind >= kinds.length) return "참조할 항목을 선택하세요";
+    if (!xrefItems(env.editor, type).some((item) => item.value === value)) return "참조할 항목을 선택하세요";
+    const label = kinds[kind];
     const place = label === KIND_PAGE || label === KIND_POSITION;
     const paraNum = label === KIND_PARA_NUM;
     // A page or a position needs only the place of the target: a caption is marked whole.
@@ -838,7 +847,8 @@
       paintXref();
     });
     byId("doc-xref-kind")?.addEventListener("change", () => {
-      xref.kind = Number(kit.val("doc-xref-kind")) || 0;
+      const index = Number(kit.val("doc-xref-kind"));
+      if (Number.isInteger(index) && index >= 0 && index < xrefKinds(xref.type).length) xref.kind = index;
     });
     byId("btn-doc-xref-insert")?.addEventListener("click", () => {
       const problem = insertReference(env, kit, xref.type, xref.value, xref.kind);
@@ -956,9 +966,14 @@
       env = e;
       const types = xrefTypes(e.editor);
       byId("doc-xref-type").replaceChildren(...types.map((t) => Object.assign(document.createElement("option"), { value: t.value, textContent: t.label })));
-      kit.setSelect("doc-xref-type", "bookmark");
+      const first = types[0]?.value ?? "bookmark";
+      xref = { type: first, value: "", kind: 0 };
+      const kinds = xrefKinds(first);
+      byId("doc-xref-kind").replaceChildren(...kinds.map((label, i) => Object.assign(document.createElement("option"), { value: String(i), textContent: label })));
+      kit.setSelect("doc-xref-type", first);
       kit.setChecked("doc-xref-link", true);
       kit.note("doc-xref-status", "");
+      paintXref();
       kit.openDialog("doc-xref-dialog");
     });
     commands.register("insert-caption", (e) => {

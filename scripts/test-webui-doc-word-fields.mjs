@@ -264,6 +264,75 @@ test("the page accepts the bookmark names the engine accepts, combining marks an
   for (const name of ["1장", "가".repeat(41), "_Toc1", "_GoBack", "a b", ""]) assert.equal(model.isBookmarkName(name), false, name);
 });
 
+test("an unclosed bookmark is not a reference target and a damaged REF field stays plain text", async () => {
+  const h = await createRunHarness([p("본문")]);
+  const para = h.editor.firstChild;
+  para.insertBefore(marker(h, "start", "열림"), para.firstChild);
+  const ref = refField(h, "열림");
+  para.appendChild(ref);
+  assert.equal(api(h).bookmarkText(h.editor, "열림"), null);
+  assert.deepEqual(api(h).visibleBookmarks(h.editor), []);
+  api(h).updateFields(h.editor);
+  assert.equal(ref.textContent, "오류! 책갈피가 정의되어 있지 않습니다.");
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
+  const base = (runs) => runs.map((r) => ({ t: "text", v: r.text }));
+  for (const code of ["REF", "REF 1나쁨", "REF 없는책갈피\u0007", "DATE\u0007"]) {
+    const specs = model.runSpecs([{ text: "x", fieldCode: code }], {}, base);
+    assert.deepEqual(specs.map((s) => s.v), ["x"], JSON.stringify(code));
+  }
+});
+
+test("the cross-reference dialog resets on reopen and refuses a dead or invalid target", async () => {
+  const h = await createRunHarness([p("가나다"), p("끝")]);
+  const target = h.blocks[0].firstChild;
+  await select(h, rangeOf(target, 0, target, 2));
+  await run(h, "insert-bookmark");
+  byId(h, "doc-bm-name").value = "표지";
+  click(h, "btn-doc-bm-add");
+  await flushAsyncTurns(6);
+  const heading = h.document.createElement("h2");
+  heading.textContent = "제목";
+  h.editor.insertBefore(heading, h.blocks[1]);
+  const tail = h.blocks[1].firstChild;
+  await caretAt(h, tail, 1);
+  await run(h, "insert-xref");
+  change(h, "doc-xref-type", "heading");
+  const headingItem = byId(h, "doc-xref-list").querySelector("li");
+  headingItem.dispatchEvent({ type: "click", target: headingItem, bubbles: true });
+  byId(h, "doc-xref-kind").value = "2";
+  byId(h, "doc-xref-kind").dispatchEvent({ type: "change", target: byId(h, "doc-xref-kind"), bubbles: true });
+  byId(h, "doc-xref-dialog").close();
+  // The target disappears before the dialog opens again (for example after a document switch).
+  api(h).removeBookmark(h.editor, "표지");
+  await run(h, "insert-xref");
+  assert.equal(byId(h, "doc-xref-dialog").open, true);
+  assert.equal(byId(h, "doc-xref-type").value, "bookmark");
+  assert.deepEqual(Array.from(byId(h, "doc-xref-kind").querySelectorAll("option"), (o) => o.textContent), ["책갈피 텍스트", "페이지 번호", "위/아래"]);
+  assert.equal(byId(h, "doc-xref-kind").value, "0");
+  assert.deepEqual(Array.from(byId(h, "doc-xref-list").querySelectorAll("li"), (li) => li.textContent), []);
+  click(h, "btn-doc-xref-insert");
+  assert.equal(byId(h, "doc-xref-status").textContent, "참조할 항목을 선택하세요");
+  assert.equal(byId(h, "doc-xref-dialog").open, true);
+  assert.equal(h.editor.querySelector("[data-eo-field-code]"), null);
+
+  const env = { editor: h.editor, document: h.document, runs: { currentRange: () => rangeOf(tail, 1, tail, 1), withUndo: (fn) => fn() } };
+  const kit = { checked: () => true };
+  for (const call of [
+    ["bookmark", "없음", 0],
+    ["heading", "", 0],
+    ["heading", "-1", 0],
+    ["heading", "0.5", 0],
+    ["heading", "99", 0],
+    ["heading", "0", 9],
+    ["heading", "0", Infinity],
+    ["heading", "0", NaN],
+    ["caption:없음", "0", 0],
+  ]) {
+    assert.equal(api(h).insertReference(env, kit, ...call), "참조할 항목을 선택하세요", JSON.stringify(call));
+  }
+  assert.equal(h.editor.querySelector("[data-eo-field-code]"), null);
+});
+
 test("a caption number inside a bookmark is part of what a reference to it shows", async () => {
   const h = await createRunHarness([p("그림 ")]);
   const para = h.editor.firstChild;

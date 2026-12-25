@@ -257,7 +257,7 @@
         if (idx > 0) pushPiece(out, elSpec("br"), cid, rev);
         if (!line) return;
         const styled = formatSpec(textSpec(line), run);
-        const href = host.__CONSORSOFFICE_DOC_LINK__?.normalizeUrl(run.link);
+        const href = host.__CONSORSOFFICE_DOC_LINK__?.normalizeTarget(run.link);
         pushPiece(out, href ? { ...elSpec("a", [styled], {}, { href }), data: { eoLink: "1" } } : styled, cid, rev);
       });
     });
@@ -313,7 +313,7 @@
     for (const link of cellLinks) {
       const s = Number(link.start);
       const e = Number(link.end);
-      const href = host.__CONSORSOFFICE_DOC_LINK__?.normalizeUrl(link.url);
+      const href = host.__CONSORSOFFICE_DOC_LINK__?.normalizeTarget(link.url);
       if (!href || !Number.isInteger(s) || !Number.isInteger(e) || s < pos || e <= s || e > bytes.length) continue;
       if (pos < s) pushCellLines(out, utf8Decoder.decode(bytes.subarray(pos, s)));
       const piece = utf8Decoder.decode(bytes.subarray(s, e));
@@ -453,7 +453,9 @@
           nodes.push(openToc);
         }
         openList = null;
-        openToc.children.push(gen.entrySpec(block, runSpecs(block.runs), elSpec));
+        // The block's entry owns the link to its heading; a run's stored target (for example #_TocN) is not a second link.
+        const entryRuns = (block.runs || []).map((run) => (run?.link ? { ...run, link: undefined } : run));
+        openToc.children.push(gen.entrySpec(block, runSpecs(entryRuns), elSpec));
         return;
       }
       openToc = null;

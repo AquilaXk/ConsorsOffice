@@ -52,6 +52,7 @@ fn the_word_features_survive_a_docx_save_and_the_open_json() {
 fn a_value_the_formats_do_not_keep_rejects_the_save() {
     for (from, to) in [
         ("SEQ 그림", "INCLUDETEXT x"),
+        ("SEQ 그림", "REF 1나쁨"),
         ("\"표지\",\"bookmarkEnd\"", "\"1 나쁨\",\"bookmarkEnd\""),
         ("oddPage", "sideways"),
         ("\"countBy\":5", "\"countBy\":0"),
@@ -89,6 +90,100 @@ fn a_pictures_wrap_crop_and_rotation_survive_a_docx_save_and_a_bad_one_rejects_t
             "{to} must be refused"
         );
     }
+}
+
+#[test]
+fn anchor_links_survive_docx_and_odt_roundtrip_and_hostile_targets_reject_the_save() {
+    for target in ["docx", "odt"] {
+        let payload = format!(
+            concat!(
+                "{{\"targetFormat\":\"{target}\",\"title\":\"앵커\",\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[",
+                "{{\"text\":\"제목\",\"bookmarkStart\":\"표지\",\"bookmarkEnd\":\"표지\"}},",
+                "{{\"text\":\"링크\",\"link\":\"#표지\"}},",
+                "{{\"text\":\"제목링크\",\"link\":\"#eo-link-1\"}}]}}]}}"
+            ),
+            target = target
+        );
+        let bytes = save(&payload).unwrap();
+        let json = ConsorsOfficeIpcRouter::dispatch(
+            "convert_document_format",
+            &request(Some("decode"), &format!("anchor.{target}"), &bytes, ""),
+        )
+        .unwrap();
+        assert!(
+            json.contains("\"text\":\"링크\",\"link\":\"#표지\""),
+            "{target}: {json}"
+        );
+        assert!(
+            json.contains("\"text\":\"제목링크\",\"link\":\"#eo-link-1\""),
+            "{target}: {json}"
+        );
+    }
+    let too_long_anchor = format!("#{}", "a".repeat(65));
+    for bad in [
+        "#",
+        "#1abc",
+        "#a b",
+        "#a\\u0007b",
+        "#_Toc0",
+        "#_toc1",
+        too_long_anchor.as_str(),
+    ] {
+        let payload = format!(
+            "{{\"targetFormat\":\"docx\",\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{{\"text\":\"x\",\"link\":\"{bad}\"}}]}}]}}"
+        );
+        assert!(
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            "{bad} must be refused"
+        );
+    }
+    for payload in [
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"x\",\"link\":5}]}]}",
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"x\",\"fieldCode\":\"REF 1bad\"}]}]}",
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"x\",\"fieldCode\":\"REF\"}]}]}",
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"x\",\"fieldCode\":\"DATE\\u0007\"}]}]}",
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"x\",\"bookmarkStart\":5}]}]}",
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"bookmark\":1e999,\"runs\":[{\"text\":\"x\"}]}]}",
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"bookmark\":\"1\",\"runs\":[{\"text\":\"x\"}]}]}",
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"toc\":NaN,\"runs\":[{\"text\":\"x\"}]}]}",
+    ] {
+        assert!(
+            save(payload).is_err(),
+            "hostile field or link must be refused: {payload}"
+        );
+    }
+}
+
+#[test]
+fn duplicate_unpaired_and_excess_bookmarks_reject_the_save() {
+    for payload in [
+        concat!(
+            "{\"targetFormat\":\"docx\",\"blocks\":[",
+            "{\"type\":\"paragraph\",\"runs\":[{\"text\":\"a\",\"bookmarkStart\":\"같음\"},{\"text\":\"b\",\"bookmarkEnd\":\"같음\"}]},",
+            "{\"type\":\"paragraph\",\"runs\":[{\"text\":\"c\",\"bookmarkStart\":\"같음\"},{\"text\":\"d\",\"bookmarkEnd\":\"같음\"}]}]}"
+        ),
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"a\",\"bookmarkStart\":\"열림\"}]}]}",
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"a\",\"bookmarkEnd\":\"닫힘\"}]}]}",
+        "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"a\",\"bookmarkStart\":\"같음\",\"bookmarkEnd\":\"다름\"}]}]}",
+    ] {
+        assert!(
+            save(payload).is_err(),
+            "duplicate or unpaired bookmark must be refused: {payload}"
+        );
+    }
+    let too_many = (0..1001)
+        .map(|i| {
+            format!("{{\"text\":\"\",\"bookmarkStart\":\"bm_{i}\",\"bookmarkEnd\":\"bm_{i}\"}}")
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let payload = format!(
+        "{{\"targetFormat\":\"docx\",\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{too_many}]}}]}}"
+    );
+    assert!(
+        save(&payload).is_err(),
+        "more than the document bookmark cap must be refused"
+    );
 }
 
 #[test]

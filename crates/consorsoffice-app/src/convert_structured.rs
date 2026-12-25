@@ -13,9 +13,11 @@
 //!
 //! Every string is literal content; nothing in it is parsed as markup.
 
+use std::collections::HashSet;
+
 use consorsoffice_formats::{
     char_kerning, char_position, char_scale, check_document_images, font_face, frame_paragraph,
-    letter_spacing, normalize_hex_color, safe_link_target, CharAdvanced, ConsorsOfficeError,
+    letter_spacing, normalize_hex_color, rich_word_features::MAX_BOOKMARKS, safe_link_target, CharAdvanced, ConsorsOfficeError,
     ImageBudget, OdsUnpacked, OpenType, PdfWriteOptions, RichAlignment, RichBlock, RichColumns,
     RichDocument, RichField, RichListKind, RichListNumber, RichPageFrame, RichParagraph, RichRun,
     RichScript, RichSlideDeck, RichToc, RichTocSource, SheetStyling, SlidePdfOptions,
@@ -134,8 +136,8 @@ fn opt_size_half_pt(obj: &JsonObject) -> Result<Option<u16>, ConsorsOfficeError>
         .transpose()
 }
 
-/// Hyperlink address of a run: an `http`, `https` or `mailto` target or a `#_Toc<number>` bookmark (`safe_link_target`); anything else
-/// rejects the save instead of being written.
+/// Hyperlink address of a run: an `http`, `https` or `mailto` target or an in-document `#anchor` bookmark/heading
+/// target (`safe_link_target`); anything else rejects the save instead of being written.
 fn opt_link(obj: &JsonObject) -> Result<Option<String>, ConsorsOfficeError> {
     match opt_str(obj, "link")?.filter(|l| !l.is_empty()) {
         None => Ok(None),
@@ -195,6 +197,10 @@ pub(crate) struct Budget {
     pub(super) preserved_xml_bytes: usize,
     pub(super) external_images: usize,
     in_text_box: bool,
+    /// Bookmark definitions so far, all names seen and the open ranges (PD-395: unique names, paired, max 1,000).
+    bookmarks: usize,
+    bookmark_names: HashSet<String>,
+    open_bookmarks: HashSet<String>,
 }
 
 impl Budget {
@@ -206,6 +212,39 @@ impl Budget {
             )));
         }
         Ok(())
+    }
+
+    pub(crate) fn bookmark_start(&mut self, name: &str) -> Result<(), ConsorsOfficeError> {
+        if self.bookmarks >= MAX_BOOKMARKS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "구조화 저장: 책갈피가 문서당 한도({MAX_BOOKMARKS})를 초과했습니다."
+            )));
+        }
+        if !self.bookmark_names.insert(name.to_string()) {
+            return Err(invalid(format!(
+                "구조화 저장: 책갈피 이름 '{name}'이 중복되었습니다."
+            )));
+        }
+        self.bookmarks += 1;
+        self.open_bookmarks.insert(name.to_string());
+        Ok(())
+    }
+
+    pub(crate) fn bookmark_end(&mut self, name: &str) -> Result<(), ConsorsOfficeError> {
+        if !self.open_bookmarks.remove(name) {
+            return Err(invalid(format!(
+                "구조화 저장: 시작이 없거나 이미 끝난 책갈피 '{name}'입니다."
+            )));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish_bookmarks(&self) -> Result<(), ConsorsOfficeError> {
+        if self.open_bookmarks.is_empty() {
+            Ok(())
+        } else {
+            Err(invalid("구조화 저장: 끝나지 않은 책갈피가 있습니다."))
+        }
     }
 }
 
@@ -280,6 +319,7 @@ pub(crate) fn parse_structured_content(
             protection: convert_structured_design::parse_doc_protection(entries)?.map(Box::new),
         };
         check_document_images(&doc)?;
+        budget.finish_bookmarks()?;
         let content = StructuredContent::Document(doc, parse_pdf_options(entries)?);
         return Ok(Some((content, warnings)));
     }
@@ -431,6 +471,12 @@ pub(crate) fn parse_runs(
             let (note_ref, comment_id, revision) =
                 convert_structured_notes::parse_run_annotations(run, budget)?;
             let word = convert_structured_word::parse_run_word(run)?;
+            if let Some(name) = word.bookmark_start.as_deref() {
+                budget.bookmark_start(name)?;
+            }
+            if let Some(name) = word.bookmark_end.as_deref() {
+                budget.bookmark_end(name)?;
+            }
             runs.push(RichRun {
                 field_code: word.field_code,
                 bookmark_start: word.bookmark_start,
@@ -498,6 +544,17 @@ fn parse_paragraph(
             as u8,
     };
     let (toc, toc_source) = convert_structured_word::parse_toc(obj)?;
+    if toc.is_some() {
+        for link in runs.iter().filter_map(|run| run.link.as_deref()) {
+            if let Some(name) = link.strip_prefix('#') {
+                if consorsoffice_formats::rich_document::toc_bookmark_number(name).is_none() {
+                    return Err(invalid(
+                        "구조화 저장: 목차 문단의 안쪽 링크는 '#_TocN' 책갈피여야 합니다.",
+                    ));
+                }
+            }
+        }
+    }
     let bookmark = match field(obj, "bookmark") {
         None => None,
         Some(v) => Some(

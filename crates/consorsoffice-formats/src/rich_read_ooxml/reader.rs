@@ -3,7 +3,7 @@ use super::{
     DRAWING_ELEMENT, UNSUPPORTED_OBJECT_NOTE,
 };
 use crate::office_codecs::{checked_part, checked_zip_xml_entries};
-use crate::rich_document::{toc_bookmark_number, RichLineSpacing, MAX_PARA_SPACING_TWIPS};
+use crate::rich_document::{safe_link_target, RichLineSpacing, MAX_PARA_SPACING_TWIPS};
 use crate::rich_notes::RichNoteKind;
 use crate::rich_read_images::{DocxMedia, DocxRelationships};
 use crate::rich_read_numbering::{read_numbering, Numbering};
@@ -16,9 +16,10 @@ use crate::{
 /// `w:spacing/@w:line` of single line spacing (240ths of a line).
 const DOCX_SINGLE_LINE_240THS: i64 = 240;
 
-/// The in-document link (`#_Toc12`) to a table-of-contents bookmark name.
-pub(super) fn toc_bookmark_link(name: &str) -> Option<String> {
-    toc_bookmark_number(name).map(|_| format!("#{name}"))
+/// The in-document link (`#name`) of a `w:hyperlink/@w:anchor`: a heading id, bookmark or TOC bookmark name
+/// (`safe_link_target`).
+pub(super) fn bookmark_anchor_link(name: &str) -> Option<String> {
+    safe_link_target(&format!("#{name}")).map(str::to_string)
 }
 
 /// `w:spacing/@w:line` by `w:lineRule`: `auto` is a multiple in 240ths of a line, `atLeast` and

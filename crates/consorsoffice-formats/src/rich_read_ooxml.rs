@@ -48,7 +48,7 @@ mod word;
 mod word_blocks;
 use frame::parse_docx_cols;
 pub(crate) use reader::read_docx;
-use reader::{apply_para_layout, run_keeps_paragraph, toc_bookmark_link, walk_part};
+use reader::{apply_para_layout, bookmark_anchor_link, run_keeps_paragraph, walk_part};
 use styles::*;
 use table::{grid_span, DocxTableState, VMerge};
 pub(crate) use word_blocks::{checked_omml, read_math};
@@ -293,7 +293,7 @@ impl DocxWalker {
             "w:hyperlink" => {
                 self.link = attr(attrs, "r:id")
                     .and_then(|id| self.links.get(id.as_ref()).cloned())
-                    .or_else(|| attr(attrs, "w:anchor").and_then(|a| toc_bookmark_link(&a)));
+                    .or_else(|| attr(attrs, "w:anchor").and_then(|a| bookmark_anchor_link(&a)));
             }
             "w:bookmarkStart" => {
                 let number = attr(attrs, "w:name").and_then(|n| toc_bookmark_number(&n));

@@ -95,6 +95,54 @@ fn hwpx_keeps_links() {
 }
 
 #[test]
+fn docx_and_odt_round_trip_in_document_anchor_links() {
+    let anchored = doc(vec![
+        run("앞 ", None, false),
+        run("제목으로", Some("#eo-link-1"), false),
+        run(" 책갈피로", Some("#책갈피_1"), false),
+        run(" toc", Some("#_Toc12"), false),
+    ]);
+    let expected = vec![
+        ("앞 ".to_string(), None),
+        ("제목으로".to_string(), Some("#eo-link-1".to_string())),
+        (" 책갈피로".to_string(), Some("#책갈피_1".to_string())),
+        (" toc".to_string(), Some("#_Toc12".to_string())),
+    ];
+    for (format, name) in [
+        (DocumentFormat::Docx, "anchor.docx"),
+        (DocumentFormat::Odt, "anchor.odt"),
+    ] {
+        assert_eq!(round_trip(&anchored, format, name), expected, "{name}");
+    }
+    let docx =
+        UniversalFormatConverter::encode_rich(&anchored, DocumentFormat::Docx, None).unwrap();
+    let entries = ZipArchiveCodec::unpack(&docx, &ZipSecurityPolicy::default()).unwrap();
+    let part = |path: &str| {
+        String::from_utf8(
+            entries
+                .iter()
+                .find(|e| e.path == path)
+                .unwrap()
+                .data
+                .clone(),
+        )
+        .unwrap()
+    };
+    assert_eq!(part("word/document.xml").matches("w:anchor=").count(), 3);
+    let rels = part("word/_rels/document.xml.rels");
+    assert!(!rels.contains("TargetMode=\"External\""), "{rels}");
+    let odt = UniversalFormatConverter::encode_rich(&anchored, DocumentFormat::Odt, None).unwrap();
+    let content = ZipArchiveCodec::unpack(&odt, &ZipSecurityPolicy::default())
+        .unwrap()
+        .into_iter()
+        .find(|e| e.path == "content.xml")
+        .map(|e| String::from_utf8(e.data).unwrap())
+        .unwrap();
+    assert!(content.contains("xlink:href=\"#eo-link-1\""), "{content}");
+    assert!(content.contains("xlink:href=\"#책갈피_1\""), "{content}");
+}
+
+#[test]
 fn docx_writes_one_external_relationship_per_address() {
     let bytes =
         UniversalFormatConverter::encode_rich(&sample(), DocumentFormat::Docx, None).unwrap();
@@ -143,10 +191,14 @@ fn the_address_policy_accepts_web_and_mail_targets_only() {
         "HTTPS://a.b/x?y#z",
         "mailto:me@x.y",
         "  https://a.b  ",
+        "#eo-link-1",
+        "#책갈피",
+        "#_Toc12",
     ] {
         assert!(safe_link_target(ok).is_some(), "{ok}");
     }
     let too_long = format!("https://a.b/{}", "x".repeat(2048));
+    let long_anchor = format!("#{}", "a".repeat(65));
     for bad in [
         "",
         "javascript:alert(1)",
@@ -166,6 +218,12 @@ fn the_address_policy_accepts_web_and_mail_targets_only() {
         "mailto:?subject=x",
         "a.b",
         "//a.b",
+        "#",
+        "#1abc",
+        "#a b",
+        "#a\u{7}",
+        "#_toc1",
+        long_anchor.as_str(),
         too_long.as_str(),
     ] {
         assert_eq!(safe_link_target(bad), None, "{bad:?}");

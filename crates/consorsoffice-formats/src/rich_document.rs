@@ -366,6 +366,8 @@ pub fn frame_paragraph(p: &RichParagraph) -> RichParagraph {
 
 /// Longest hyperlink address a document keeps, in characters.
 pub const MAX_LINK_CHARS: usize = 2048;
+/// Longest in-document anchor name (the editor's `doc-link.js` anchor rule).
+pub const MAX_ANCHOR_CHARS: usize = 64;
 
 /// Prefix of a table-of-contents bookmark name (`_Toc` and a number, as word processors write them).
 pub const TOC_BOOKMARK_PREFIX: &str = "_Toc";
@@ -378,9 +380,31 @@ pub fn toc_bookmark_number(name: &str) -> Option<u32> {
     (number.to_string() == digits).then_some(number)
 }
 
+/// An in-document anchor name (`doc-link.js` `normalizeAnchor`): 1 to [`MAX_ANCHOR_CHARS`] letters, numbers,
+/// underscores or hyphens starting with a letter or underscore. `_Toc` names stay the canonical table-of-contents
+/// bookmarks (`_Toc<number>`).
+fn safe_anchor_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if name.chars().count() > MAX_ANCHOR_CHARS {
+        return false;
+    }
+    if name
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("_toc"))
+    {
+        return toc_bookmark_number(name).is_some();
+    }
+    (first.is_alphabetic() || first == '_')
+        && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+}
+
 /// The hyperlink address when it is a plain web or mail target (`http`, `https`, `mailto`), else `None`
 /// (fail-closed: `javascript:`, `file:`, `data:` and every other scheme are refused, as are whitespace,
-/// control characters and addresses over [`MAX_LINK_CHARS`]) apart from the in-document `#_Toc<number>` bookmark target. The editor's `doc-link.js` applies the same rule.
+/// control characters and addresses over [`MAX_LINK_CHARS`]) apart from an in-document `#anchor` bookmark or
+/// heading target (`safe_anchor_name`). The editor's `doc-link.js` applies the same rule.
 pub fn safe_link_target(raw: &str) -> Option<&str> {
     let url = raw.trim();
     let unsafe_char = |c: char| c.is_whitespace() || c.is_control();
@@ -388,8 +412,7 @@ pub fn safe_link_target(raw: &str) -> Option<&str> {
         return None;
     }
     if let Some(name) = url.strip_prefix('#') {
-        // The one in-document target: a table-of-contents bookmark (`#_Toc12`).
-        return toc_bookmark_number(name).map(|_| url);
+        return safe_anchor_name(name).then_some(url);
     }
     let (scheme, rest) = url.split_once(':')?;
     let has_target = match scheme.to_ascii_lowercase().as_str() {

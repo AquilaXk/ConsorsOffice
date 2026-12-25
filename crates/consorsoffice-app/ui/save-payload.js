@@ -71,7 +71,7 @@
       const number = bookmarkNumber(String(el.getAttribute("href") || "").slice(1));
       return number === undefined ? undefined : "#_Toc" + number;
     }
-    return links && el.dataset?.eoLink ? links.normalizeUrl(el.getAttribute("href")) ?? undefined : undefined;
+    return links && el.dataset?.eoLink ? links.normalizeTarget(el.getAttribute("href")) ?? undefined : undefined;
   }
 
   function styleFormat(el, fmt) {

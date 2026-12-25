@@ -34,7 +34,7 @@
     const words = code.trim().split(/\s+/);
     const verb = String(words[0] ?? "").toUpperCase();
     if (!FIELD_VERBS.has(verb)) return false;
-    if (verb === "PAGEREF" && !isBookmarkName(words[1])) return false;
+    if ((verb === "PAGEREF" || verb === "REF") && !isBookmarkName(words[1])) return false;
     if (verb === "CITATION" && !CITATION_TAG_RE.test(words[1] ?? "")) return false;
     return true;
   };

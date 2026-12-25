@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // 각주 및 미주 대화상자 (PD-587): reference `PONoteNumberFormatSettingWindowController` geometry,
+  // 각주 및 미주 대화상자 (PD-816): reference `PONoteNumberFormatSettingWindowController` geometry,
   // 각주·미주 radio, 번호 서식 10종, 시작 번호, 번호 매기기 3종, 취소·삽입·적용 buttons.
   function createDocNoteDialog(deps) {
     const { document, N, getEditor, activeRange, runMutation, insertNote, guard, setFeedback } = deps;

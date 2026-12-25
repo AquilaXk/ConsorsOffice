@@ -175,6 +175,21 @@ async function assertGalleryControls(page) {
       label: input.getAttribute("aria-label") || "",
       buttons: [...input.parentElement.querySelectorAll(".eo-stepper-button")].map((button) => button.getAttribute("aria-label") || ""),
     }));
+    const stepperGlyphs = [...root.querySelectorAll(".eo-stepper-button")].map((button) => {
+      const glyph = button.querySelector(".eo-chevron");
+      const style = getComputedStyle(glyph);
+      return {
+        id: button.getAttribute("aria-label") || "",
+        up: glyph.classList.contains("eo-chevron-up"),
+        width: style.width,
+        height: style.height,
+        mask: style.webkitMaskImage || style.maskImage,
+      };
+    });
+    const comboMasks = [...root.querySelectorAll(".custom-select-arrow")].map((arrow) => {
+      const style = getComputedStyle(arrow, "::before");
+      return { width: style.width, height: style.height, mask: style.webkitMaskImage || style.maskImage };
+    });
     const menuTrigger = root.querySelector("#gallery-menu-trigger");
     const menu = root.querySelector("#gallery-menu");
     const tokenHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-height-sm"));
@@ -208,7 +223,7 @@ async function assertGalleryControls(page) {
         checked: item.getAttribute("aria-checked"),
       })),
     }));
-    return { combos, colors, steppers, comboHeights, unitBoxes, outsideUnits, tokenHeight, submenus, menu: {
+    return { combos, colors, steppers, stepperGlyphs, comboMasks, comboHeights, unitBoxes, outsideUnits, tokenHeight, submenus, menu: {
       haspopup: menuTrigger.getAttribute("aria-haspopup"),
       expanded: menuTrigger.getAttribute("aria-expanded"),
       label: menuTrigger.getAttribute("aria-label") || "",
@@ -237,6 +252,25 @@ async function assertGalleryControls(page) {
     assert.ok(stepper.label.length > 0);
     assert.equal(stepper.buttons.length, 2);
     assert.ok(stepper.buttons.every((label) => label.length > 0));
+  }
+  assert.equal(state.stepperGlyphs.length, 4, "two steppers expose an up and a down glyph button");
+  assert.deepEqual(state.stepperGlyphs.map((glyph) => glyph.up), [true, false, true, false], "stepper buttons keep up then down order");
+  for (const glyph of state.stepperGlyphs) {
+    const expectedPath = glyph.up ? "M12 8.25L18 15.75H6Z" : "M12 15.75L18 8.25H6Z";
+    assert.equal(glyph.width, "12px", `${glyph.id}: stepper triangle glyph box width`);
+    assert.equal(glyph.height, "12px", `${glyph.id}: stepper triangle glyph box height`);
+    assert.ok(glyph.mask.includes(expectedPath), `${glyph.id}: stepper glyph is the small filled triangle`);
+    assert.ok(glyph.mask.includes("fill='black'") && !glyph.mask.includes("stroke="), `${glyph.id}: stepper triangle mask is filled without stroke`);
+    assert.equal(glyph.mask.includes("M5.5 9L12 15.5L18.5 9"), false, `${glyph.id}: stepper glyph is not the linear chevron-down`);
+  }
+  assert.equal(state.comboMasks.length, 3, "gallery exposes the three combo carets");
+  for (const combo of state.comboMasks) {
+    assert.equal(combo.width, "12px", "combo caret keeps the 12px chevron-down box");
+    assert.equal(combo.height, "12px", "combo caret keeps the 12px chevron-down box");
+    assert.ok(combo.mask.includes("M5.5 9L12 15.5L18.5 9"), "combo caret is the single linear chevron-down");
+    assert.ok(combo.mask.includes("fill='none'") && combo.mask.includes("stroke='black'"), "combo caret stays an unfilled outline chevron");
+    assert.equal(combo.mask.includes("M12 8.25L18 15.75H6Z") || combo.mask.includes("M12 15.75L18 8.25H6Z"), false, "combo caret never uses the stepper triangle glyph");
+    assert.equal([...combo.mask.matchAll(/<path\\b/g)].length, 1, "combo caret has one path, never a stacked chevron pair");
   }
   assert.equal(state.menu.haspopup, "menu");
   assert.equal(state.menu.expanded, "true");

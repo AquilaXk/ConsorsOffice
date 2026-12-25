@@ -66,7 +66,7 @@
     const mkTbSvg = (iconName, label, onClick, id) => appendAll(mkBtn("tb-btn", "", onClick, id, label), setAttr(setAttr(el("span", "tb-icon-svg"), "data-icon", iconName), "aria-hidden", "true"), el("span", "tb-label", label));
     const setTbLabel = (btn, text) => { btn.querySelector(".tb-label").textContent = text; };
     const mkSel = (cls, aria, id) => { const s = el("select", cls.includes("sb-combo") ? cls : "sb-combo " + cls); if (id) s.id = id; if (aria) s.setAttribute("aria-label", aria); return s; };
-    const enhanceSelects = (scope) => host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(doc, scope);
+    const enhanceSelects = (scope) => { host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(doc, scope); host.__CONSORSOFFICE_NUMBER_STEPPER__?.enhanceNumberFields?.(doc, scope); };
     const syncSelect = (sel) => host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel);
     const mkInput = (id, type, cls, aria, ph) => { const inp = el("input", cls); inp.type = type; if (id) inp.id = id; inp.setAttribute("aria-label", aria); if (ph) inp.placeholder = ph; return inp; };
     const addOpt = (sel, value, text) => { const o = el("option", "", text); o.value = value; sel.appendChild(o); return o; };

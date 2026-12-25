@@ -181,6 +181,7 @@
 
   function enhance(root) {
     host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(document, root);
+    host.__CONSORSOFFICE_NUMBER_STEPPER__?.enhanceNumberFields?.(document, root);
     host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, root);
   }
 

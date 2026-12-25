@@ -622,14 +622,16 @@ input.sb-ls-select {
   display: none;
 }
 
-/* Drop-down and stepper indicators: one linear 24 viewBox chevron following `currentColor` in both themes.
-   The glyph is drawn at `--chevron-glyph-sm` (12px) inside a `--chevron-slot` (16px) box cell; no filled triangles.
-   Combo boxes use the same single chevron-down glyph via `--chevron-down-mask`; stacked up/down chevron pairs are forbidden (PD-779).
-   Steppers keep their separate up/down buttons beside the value box. */
+/* Drop-down indicators use one linear 24 viewBox chevron following `currentColor` in both themes at
+   `--chevron-glyph-sm` (12px) inside a `--chevron-slot` (16px) box cell. Combo boxes use the single
+   chevron-down glyph via `--chevron-down-mask`; stacked up/down chevron pairs are forbidden (PD-779).
+   Stepper up/down buttons draw small filled triangles from their own masks instead of linear chevrons. */
 :root {
   --chevron-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9L12 15.5L18.5 9'/%3E%3C/svg%3E");
   --chevron-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 15L12 8.5L18.5 15'/%3E%3C/svg%3E");
   --chevron-right-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5.5L15.5 12L9 18.5'/%3E%3C/svg%3E");
+  --stepper-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M12 8.25L18 15.75H6Z'/%3E%3C/svg%3E");
+  --stepper-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M12 15.75L18 8.25H6Z'/%3E%3C/svg%3E");
 }
 
 .eo-chevron {

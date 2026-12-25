@@ -289,6 +289,38 @@ const TRIANGLE_SELECTOR = /(?:arrow|caret|chevron)/i;
 const BORDER_TRIANGLE_PROP = /^border(?:-(?:top|right|bottom|left))?(?:-width|-color|-style)?$/;
 const NONZERO_LENGTH = /(?:\d*\.)?\d+px|(?:\d*\.)?\d+[a-z%]+/i;
 
+/** The only filled triangles the standard allows: the small stepper up/down masks (PD-779, QA decision 2026-12-25). */
+export const STEPPER_MASKS = Object.freeze({
+  "--stepper-up-mask": "M12 8.25L18 15.75H6Z",
+  "--stepper-down-mask": "M12 15.75L18 8.25H6Z",
+});
+
+function maskSvgPayload(value) {
+  const payloads = [];
+  for (const match of value.matchAll(/url\(\s*([^)]*)\)/gi)) {
+    let payload = match[1].trim();
+    if (payload.startsWith('"') || payload.startsWith("'")) payload = payload.slice(1, -1);
+    if (!/^data:image\/svg\+xml,/i.test(payload)) continue;
+    let svg = payload.slice(payload.indexOf(",") + 1);
+    try { svg = decodeURIComponent(svg); } catch { /* keep the raw payload */ }
+    payloads.push(svg);
+  }
+  return payloads;
+}
+
+function approvedStepperTriangle(selector, name, value) {
+  const path = STEPPER_MASKS[name];
+  if (!path || selector.trim() !== ":root") return false;
+  for (const svg of maskSvgPayload(value)) {
+    const paths = [...svg.matchAll(/<path\b[^>]*\bd\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
+    if (paths.length === 1 && paths[0] === path
+      && /viewBox\s*=\s*["']0 0 24 24["']/i.test(svg)
+      && /fill\s*=\s*["']black["']/i.test(svg)
+      && !/stroke\s*=/i.test(svg)) return true;
+  }
+  return false;
+}
+
 function svgTriangleMask(value) {
   for (const match of value.matchAll(/url\(\s*([^)]*)\)/gi)) {
     let payload = match[1].trim();
@@ -321,7 +353,8 @@ function borderTriangle(selector, declarations) {
 
 /**
  * Rules that draw an arrow with a filled triangle mask, a three-point polygon or the zero-box border trick. The
- * outline chevrons (`fill='none'`, no closed polygon) pass. Entries are `{ selector, key, properties }`.
+ * outline chevrons (`fill='none'`, no closed polygon) pass, as do the two exact stepper triangle tokens of PD-779.
+ * Entries are `{ selector, key, properties }`.
  */
 export function triangleMaskViolations(css) {
   const found = new Map();
@@ -330,7 +363,7 @@ export function triangleMaskViolations(css) {
     if (borderTriangle(selector, declarations)) note(selector, "border");
     for (const [name, value] of declarations) {
       if (/mask/i.test(name) && svgTriangleMask(value)) {
-        note(selector, name);
+        if (!approvedStepperTriangle(selector, name, value)) note(selector, name);
       } else if ((name === "clip-path" || name === "-webkit-clip-path" || name === "mask" || name === "mask-image") && trianglePolygon(value)) {
         note(selector, name);
       }
@@ -393,6 +426,45 @@ export function comboCaretViolations(css, file = "") {
       if (/^--/.test(name) && /caret|combo/i.test(name) && /mask/i.test(name)) {
         const paths = svgMaskPaths(value);
         if (paths.length !== 1) note(selector, name, `caret mask has ${paths.length} chevron paths; one chevron-down only`);
+      }
+    }
+  }
+  return out;
+}
+
+const STEPPER_GLYPH_SELECTOR = /(?:\.eo-stepper-button|\.sb-step-btn)(?![\w-])[^{}]*\.eo-chevron(?:-up)?(?![\w-])|\.hwp-step(?:-up)?::before(?![\w-])/;
+const STEPPER_BUTTON_SELECTOR = /\.(?:eo-stepper-button|sb-step-btn|hwp-step(?:-up|-down)?)(?![\w-])/;
+
+/**
+ * Stepper glyph rule (PD-779, QA decision 2026-12-25): the up/down buttons draw small filled triangles through
+ * `--stepper-up-mask`/`--stepper-down-mask`, never the shared linear chevron masks. A stepper selector that keeps a
+ * chevron mask, swaps up/down, rotates a chevron or copies an inline SVG triangle is a violation.
+ */
+export function stepperGlyphViolations(css, file = "") {
+  const out = [];
+  const note = (selector, property, reason) => out.push({ file, selector: selectorKey(selector.trim()), property, reason });
+  for (const { selector, declarations } of styleRules(css)) {
+    if (!STEPPER_BUTTON_SELECTOR.test(selector)) continue;
+    const glyphRule = STEPPER_GLYPH_SELECTOR.test(selector);
+    const expected = glyphRule
+      ? (/(?:\.eo-chevron-up|\.hwp-step-up)(?![\w-])/.test(selector) ? "var(--stepper-up-mask)" : "var(--stepper-down-mask)")
+      : null;
+    for (const [name, value] of declarations) {
+      const maskLike = /^(?:-(?:webkit-)?)?mask(?:-image)?$/.test(name) || name === "background-image";
+      if (maskLike) {
+        const usesChevron = /var\(--chevron-(?:up|down|right)-mask\)|\bM5\.5\s+9L12\s+15\.5|\bstroke\s*=\s*["']black/i.test(value);
+        if (usesChevron) {
+          note(selector, name, "stepper glyph must use the filled triangle masks, not a linear chevron");
+          continue;
+        }
+        if (expected) {
+          if (!value.includes(expected)) note(selector, name, `stepper glyph must use ${expected}`);
+          const opposite = expected === "var(--stepper-up-mask)" ? "--stepper-down-mask" : "--stepper-up-mask";
+          if (value.includes(opposite)) note(selector, name, `stepper glyph must use ${expected}`);
+          if (/data:image\/svg\+xml/i.test(value)) note(selector, name, `stepper glyph must use the shared ${expected} token`);
+        }
+      } else if (name === "transform" && /rotate\(/.test(value) && glyphRule && /::?before|::?after|\.eo-chevron/.test(selector)) {
+        note(selector, name, "stepper triangle is drawn without rotating a glyph");
       }
     }
   }

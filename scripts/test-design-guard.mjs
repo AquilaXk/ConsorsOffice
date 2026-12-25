@@ -4,10 +4,10 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import {
-  CENTER_BOX_EXCEPTIONS, SANCTIONED_CARETS, boxCenterViolations, caretOffsetViolations, comboCaretViolations, controlHeightViolations,
+  CENTER_BOX_EXCEPTIONS, SANCTIONED_CARETS, STEPPER_MASKS, boxCenterViolations, caretOffsetViolations, comboCaretViolations, controlHeightViolations,
   dialogClasses, glyphArrows, hasLiteralPx, inlineControlHeightViolations, kitClasses, kitRows,
   menuArrowSlotViolations, menuSubArrowBuilderViolations, menuSubArrowViolations, ribbonCaretGapViolations,
-  ribbonMultilineFitViolations, sanctionedCaretCounts, scriptSizeViolations, selectorKey, sizeViolations, styleRules,
+  ribbonMultilineFitViolations, sanctionedCaretCounts, scriptSizeViolations, selectorKey, sizeViolations, stepperGlyphViolations, styleRules,
   triangleMaskViolations, unitOutsideBoxViolations, unregisteredWidgets,
 } from "./design-guard.mjs";
 import {
@@ -265,11 +265,58 @@ test("combo carets are one linear chevron-down in the shared rule; stacked chevr
   assert.ok(comboCaretViolations(wrongSize, "negative.css").some((v) => v.property === "width"), "a non-token combo caret box is refused");
 });
 
+test("stepper glyphs use the small filled triangle masks and never a linear chevron", () => {
+  const toolbar = ui("toolbar.css");
+  const hwpOverrides = readText(fileURLToPath(new URL("../apps/hwp-studio/src/eo-overrides.css", import.meta.url)));
+  const hwpModal = readText(fileURLToPath(new URL("../apps/hwp-studio/src/styles/modal-dialogs.css", import.meta.url)));
+  for (const [label, css] of [["toolbar.css", toolbar], ["HWP eo-overrides.css", hwpOverrides]]) {
+    for (const [name, path] of Object.entries(STEPPER_MASKS)) {
+      const defs = [...css.matchAll(new RegExp(`${name}\\s*:\\s*url\\("([^"]+)"\\)`, "g"))].map((m) => decodeURIComponent(m[1]));
+      assert.equal(defs.length, 1, `${label}: one ${name} definition`);
+      assert.match(defs[0], /viewBox='0 0 24 24'/, `${label}: ${name} 24 viewBox`);
+      assert.match(defs[0], /fill='black'/, `${label}: ${name} filled mask`);
+      assert.doesNotMatch(defs[0], /\bstroke=[^']/, `${label}: ${name} has no stroke`);
+    }
+  }
+  const valid = `
+    .eo-stepper-button .eo-chevron,
+    .sb-step-btn .eo-chevron { mask-image: var(--stepper-down-mask); }
+    .eo-stepper-button .eo-chevron-up,
+    .sb-step-btn .eo-chevron-up { mask-image: var(--stepper-up-mask); }
+    .hwp-step::before { mask: var(--stepper-down-mask) center / contain no-repeat; }
+    .hwp-step-up::before { mask-image: var(--stepper-up-mask); }
+  `;
+  assert.deepEqual(stepperGlyphViolations(valid, "valid.css"), []);
+  for (const [name, css] of [
+    ["toolbar.css", toolbar],
+    ["shell.css", ui("shell.css")],
+    ["styles.css", ui("styles.css")],
+    ["HWP eo-overrides.css", hwpOverrides],
+    ["HWP modal-dialogs.css", hwpModal],
+  ]) {
+    assert.deepEqual(stepperGlyphViolations(css, name), [], `${name}: stepper glyph deviations`);
+  }
+  const linear = '.eo-stepper-button .eo-chevron { mask-image: var(--chevron-down-mask); }';
+  assert.ok(stepperGlyphViolations(linear, "negative.css").some((v) => /linear chevron/.test(v.reason)), "linear chevron stepper mask is refused");
+  const inlineLinear = '.hwp-step::before { background-image: url("data:image/svg+xml,%3Csvg%3E%3Cpath d=\'M5.5 9L12 15.5L18.5 9\' stroke=\'black\'/%3E%3C/svg%3E"); }';
+  assert.ok(stepperGlyphViolations(inlineLinear, "negative.css").some((v) => /linear chevron/.test(v.reason)), "inline linear chevron stepper is refused");
+  const swapped = '.eo-stepper-button .eo-chevron-up { mask-image: var(--stepper-down-mask); }';
+  assert.ok(stepperGlyphViolations(swapped, "negative.css").some((v) => /--stepper-up-mask/.test(v.reason)), "swapped up/down triangle mask is refused");
+  const rotated = ".hwp-step-up::before { transform: translate(-50%, -50%) rotate(180deg); }";
+  assert.ok(stepperGlyphViolations(rotated, "negative.css").some((v) => /without rotating/.test(v.reason)), "a rotated triangle chevron is refused");
+  const copied = '.hwp-step::before { mask: url("data:image/svg+xml,%3Csvg%3E%3Cpath d=\'M12 15.75L18 8.25H6Z\'/%3E%3C/svg%3E") center / contain no-repeat; }';
+  assert.ok(stepperGlyphViolations(copied, "negative.css").some((v) => /shared/.test(v.reason)), "a copied inline stepper triangle is refused");
+});
+
 test("arrow triangle masks, border triangles and triangle glyphs are refused", () => {
   const filled = ':root { --chevron-down-mask: url("data:image/svg+xml,%3Csvg viewBox=\'0 0 10 6\'%3E%3Cpath d=\'M0 0H10L5 6Z\' fill=\'black\'/%3E%3C/svg%3E"); }';
   const linear = ':root { --chevron-down-mask: url("data:image/svg+xml,%3Csvg viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\'%3E%3Cpath d=\'M5.5 9L12 15.5L18.5 9\'/%3E%3C/svg%3E"); }';
   assert.deepEqual(triangleMaskViolations(filled).map((v) => [v.key, v.properties]), [[":root", ["--chevron-down-mask"]]]);
   assert.deepEqual(triangleMaskViolations(linear), []);
+  const approved = ':root { --stepper-up-mask: url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'black\'%3E%3Cpath d=\'M12 8.25L18 15.75H6Z\'/%3E%3C/svg%3E"); --stepper-down-mask: url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'black\'%3E%3Cpath d=\'M12 15.75L18 8.25H6Z\'/%3E%3C/svg%3E"); }';
+  assert.deepEqual(triangleMaskViolations(approved), [], "the two exact stepper triangles are the only allowed filled masks");
+  const wrongStepper = ':root { --stepper-down-mask: url("data:image/svg+xml,%3Csvg viewBox=\'0 0 24 24\' fill=\'black\'%3E%3Cpath d=\'M0 0H10L5 6Z\'/%3E%3C/svg%3E"); }';
+  assert.deepEqual(triangleMaskViolations(wrongStepper).map((v) => v.key), [":root"], "a different filled stepper triangle is refused");
   assert.deepEqual(triangleMaskViolations(".eo-home-strip-arrow { width: 0; height: 0; border-top: 4px solid transparent; border-left: 5px solid currentColor; }").map((v) => v.key), [".eo-home-strip-arrow"]);
   assert.deepEqual(triangleMaskViolations(".caret { clip-path: polygon(50% 0, 100% 100%, 0 100%); }").map((v) => v.key), [".caret"]);
   assert.deepEqual(triangleMaskViolations(".triangle-shape { clip-path: polygon(50% 0, 100% 100%, 0 100%); }").map((v) => v.key), [".triangle-shape"]);

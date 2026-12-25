@@ -952,7 +952,7 @@
 .tool-dialog .dialog-btn-group button:last-child { border-radius: 0 var(--control-radius) var(--control-radius) 0; }
 .tool-dialog .dialog-btn-group button:hover { background: var(--color-accent-bg); }
 .dialog-radio-group.sheet-line-choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-border); background: var(--color-surface); }
-/* Word modal dialogs matched to the reference window and content-view frames (PD-587, rework): 날짜 및 시간, 각주 및 미주. */
+/* Word modal dialogs matched to the reference window and content-view frames (PD-816, rework): 날짜 및 시간, 각주 및 미주. */
 #doc-datetime-dialog { width: min(var(--modal-dt-dialog-width), calc(100vw - 32px)); }
 #doc-datetime-dialog .doc-dt-wrap { height: var(--modal-dt-dialog-height); border: 0; box-shadow: inset 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
 #doc-datetime-dialog .doc-dt-wrap > .dialog-title { height: var(--modal-dt-title-height); min-height: var(--modal-dt-title-height); }
@@ -2319,10 +2319,11 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 .slide-layout-thumb[data-thumb="twoColumn"] .slt-b { right: 6px; width: 24px; top: 12px; bottom: 5px; }
 .slide-layout-thumb[data-thumb="blank"] .slt-a,
 .slide-layout-thumb[data-thumb="blank"] .slt-b { display: none; }
-/* ConsorsOffice compact number stepper (PD-377, PD-477): CSS Grid two-track layout pairing the numeric input with a
-   20px stacked increment/decrement column (`number-stepper.js`). Placed after generic field rules so equal-weight
+/* ConsorsOffice compact number stepper (PD-377, PD-477, PD-779): CSS Grid two-track layout pairing the numeric input
+   with a 20px stacked increment/decrement column (`number-stepper.js`). Placed after generic field rules so equal-weight
    selectors resolve here. Border colors inherit from the outer frame so hover and focus states recolor the column
-   divider together with the field frame; focus outline uses `--focus-ring-width` without box shadow. */
+   divider together with the field frame; focus outline uses `--focus-ring-width` without box shadow. Stepper buttons
+   draw the small filled up/down triangle masks rather than the shared linear chevrons (2026-12-25 QA decision). */
 .eo-stepper.eo-stepper {
   display: inline-grid;
   grid-template-columns: minmax(0, 1fr) var(--stepper-width);
@@ -2433,10 +2434,19 @@ table[data-eo-header-rows] thead { display: table-header-group; }
   border-block-start: var(--stepper-fill-border-width) solid;
   border-color: inherit;
 }
+.sb-step-btn { grid-template-rows: minmax(0, 1fr); }
 .eo-stepper-button .eo-chevron,
 .sb-step-btn .eo-chevron {
-  inline-size: var(--chevron-glyph-sm);
-  block-size: var(--chevron-glyph-sm);
+  inline-size: var(--stepper-glyph-size);
+  block-size: var(--stepper-glyph-size);
+  -webkit-mask-image: var(--stepper-down-mask);
+  mask-image: var(--stepper-down-mask);
+}
+.sb-step-btn .eo-chevron { grid-area: 1 / 1; }
+.eo-stepper-button .eo-chevron-up,
+.sb-step-btn .eo-chevron-up {
+  -webkit-mask-image: var(--stepper-up-mask);
+  mask-image: var(--stepper-up-mask);
 }
 .eo-stepper-button:hover:not(:disabled) { background: var(--stepper-fill-bg-hover); color: var(--color-text); }
 .eo-stepper-button:active:not(:disabled) { background: var(--stepper-fill-bg-hover); }

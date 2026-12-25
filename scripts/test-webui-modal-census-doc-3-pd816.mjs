@@ -6,7 +6,7 @@ import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// 모달 전수 매칭 배치 7(PD-587): 날짜 및 시간·각주 및 미주 대화상자를 참조 대화상자의 구조·치수·동작에 맞춘다.
+// 모달 전수 매칭 배치 7(PD-816): 날짜 및 시간·각주 및 미주 대화상자를 참조 대화상자의 구조·치수·동작에 맞춘다.
 // 상호 참조는 참조 앱 번들에 대응 창( nib·문자열·클래스 )이 없어 손대지 않는다.
 
 const byId = (h, id) => h.document.getElementById(id);

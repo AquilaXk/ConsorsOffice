@@ -47,6 +47,16 @@ test("every number field of the page is wrapped in the stepper, with the field's
   }
 });
 
+test("the two stepper buttons keep up then down glyph hooks for the filled triangle masks", async () => {
+  const h = await open();
+  const size = byId(h, "doc-font-size");
+  const [up, down] = buttons(size);
+  assert.deepEqual([...up.querySelectorAll(".eo-chevron")].map((glyph) => glyph.className), ["eo-chevron eo-chevron-up"]);
+  assert.deepEqual([...down.querySelectorAll(".eo-chevron")].map((glyph) => glyph.className), ["eo-chevron eo-chevron-down"]);
+  assert.ok(up.querySelector(".eo-chevron[aria-hidden='true']"));
+  assert.ok(down.querySelector(".eo-chevron[aria-hidden='true']"));
+});
+
 test("a press steps by the field's step and tells the page with input and change", async () => {
   const h = await open();
   const size = byId(h, "doc-font-size");

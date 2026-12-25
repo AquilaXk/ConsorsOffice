@@ -538,6 +538,7 @@
   --picker-text-gap: 5px;
   --control-unit-width: 88px;
   --stepper-width: 20px;
+  --stepper-glyph-size: 12px;
   --stepper-fill-border-width: 1px;
   --stepper-fill-bg: var(--ui-surface-muted);
   --stepper-fill-bg-hover: var(--ui-hover);
@@ -674,7 +675,7 @@
   --modal-fld-props-height: 148px;
   --modal-fld-list-height: 118px;
 
-  /* 모달 전수 매칭 배치 7 재작업(PD-587): 날짜 및 시간·각주 및 미주 대화상자 치수(참조 대화상자 창·내용 뷰 프레임 실측) */
+  /* 모달 전수 매칭 배치 7 재작업(PD-816): 날짜 및 시간·각주 및 미주 대화상자 치수(참조 대화상자 창·내용 뷰 프레임 실측) */
   --modal-dt-dialog-width: 480px;
   --modal-dt-dialog-height: 422px;
   --modal-dt-title-height: 32px;

@@ -6,7 +6,7 @@ import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, p } from "./test-support/doc-run-harness.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// 모달 전수 매칭 배치 28(PD-616): DOC·Pages 잔여 워터마크·페이지 설정·선택 창 대화상자를 참조 창의 구조·치수·동작에 맞춘다.
+// 모달 전수 매칭 배치 28(PD-937): DOC·Pages 잔여 워터마크·페이지 설정·선택 창 대화상자를 참조 창의 구조·치수·동작에 맞춘다.
 
 const byId = (h, id) => h.document.getElementById(id);
 const click = (h, id) => h.userClick(byId(h, id));
@@ -29,7 +29,7 @@ async function openDoc(win, html = "<p>첫 문단</p><p>둘째 문단</p>") {
   return h;
 }
 
-test("PD-616: 워터마크·페이지 설정·선택 창은 참조 치수 토큰과 DOC 전용 배치 규칙을 쓴다", () => {
+test("PD-937: 워터마크·페이지 설정·선택 창은 참조 치수 토큰과 DOC 전용 배치 규칙을 쓴다", () => {
   for (const [token, value] of [
     ["--modal-wm-dialog-width", "396px"],
     ["--modal-wm-dialog-height", "427px"],
@@ -60,7 +60,7 @@ test("PD-616: 워터마크·페이지 설정·선택 창은 참조 치수 토큰
   assert.doesNotMatch(indexHtml, /data-unit-inside/, "units are absorbed into the stepper without a flag");
 });
 
-test("PD-616: 워터마크 has the reference modes, labels, three buttons and saves text options; choosing 없음 clears it", async () => {
+test("PD-937: 워터마크 has the reference modes, labels, three buttons and saves text options; choosing 없음 clears it", async () => {
   const h = await createRunHarness([p("본문")]);
   await run(h, "layout-watermark");
   assert.equal(byId(h, "doc-watermark-dialog").open, true);
@@ -117,7 +117,7 @@ test("PD-616: 워터마크 has the reference modes, labels, three buttons and sa
   assert.equal(h.editor.dataset.eoWatermarkKind, undefined);
 });
 
-test("PD-616: 페이지 설정 uses the two reference tabs and stages, applies layout options and keeps the footer order", async () => {
+test("PD-937: 페이지 설정 uses the two reference tabs and stages, applies layout options and keeps the footer order", async () => {
   const h = await openDoc("w-modal-doc-9-ps");
   const by = (id) => byId(h, id);
   h.userClick(studioItem(h.document, "layout-paper"));
@@ -173,7 +173,7 @@ test("PD-616: 페이지 설정 uses the two reference tabs and stages, applies l
   by("doc-page-setup-dialog").close();
 });
 
-test("PD-616: 선택 창 uses the reference toolbar labels, arrow controls, list height and keeps show/hide actions", async () => {
+test("PD-937: 선택 창 uses the reference toolbar labels, arrow controls, list height and keeps show/hide actions", async () => {
   const h = await createRunHarness([p("본문")]);
   const shapes = [];
   for (const shape of ["rect", "ellipse"]) {

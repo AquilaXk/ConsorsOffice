@@ -12,6 +12,9 @@
  *    an unshipped `dev` build dependency in npm).
  *  - Fails closed on missing, empty, unknown, or malformed license metadata.
  *
+ * Usage: node scripts/verify-licenses.mjs [--no-cargo]
+ *   --no-cargo  skip Cargo metadata verification (npm lockfiles and vendored files only)
+ *
  * Uses Node.js built-in modules only.
  */
 

@@ -6,7 +6,7 @@
  *   cd third_party/rhwp   (sparse checkout from scripts/checkout-rhwp.mjs)
  *   RUSTUP_TOOLCHAIN=<1.93.1 host toolchain> CARGO_TARGET_DIR=<outside the submodule> \
  *     <abs>/wasm-pack build --target web --out-dir <abs outDir> --release
- *   node scripts/vendor-rhwp-core.mjs <outDir> --wasm-pack <abs>/wasm-pack [--host "<description>"]
+ *   node scripts/vendor-rhwp-core.mjs <outDir> --wasm-pack <abs>/wasm-pack --wasm-opt <abs>/wasm-opt --rustflags "<RUSTFLAGS text>" [--host "<description>"]
  *
  * The wasm-pack path is only used to read `--version` and must be an absolute path.
  */

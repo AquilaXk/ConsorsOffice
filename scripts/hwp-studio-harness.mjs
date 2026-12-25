@@ -372,7 +372,16 @@ const STORAGE_PROBE = `(() => {
   return out;
 })()`;
 
-export async function runHarness({ log = console.log } = {}) {
+export function parseHarnessArgs(argv) {
+  const opts = { keepProfile: false };
+  for (const arg of argv) {
+    if (arg === "--keep-profile") opts.keepProfile = true;
+    else throw new Error(`unknown option: ${arg}`);
+  }
+  return opts;
+}
+
+export async function runHarness({ log = console.log, keepProfile = false } = {}) {
   if (!fs.existsSync(path.join(BUNDLE, "index.html"))) {
     throw new Error("hwp-studio bundle is missing; run node scripts/build-hwp-studio.mjs first");
   }
@@ -542,19 +551,29 @@ export async function runHarness({ log = console.log } = {}) {
     started?.chrome.child.kill();
     server.close();
     await sleep(300);
-    if (started) removeProfile(started.profile, log);
+    if (started) {
+      if (keepProfile) log(`temporary profile kept: ${started.profile}`);
+      else removeProfile(started.profile, log);
+    }
   }
   return problems;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  let options;
+  try {
+    options = parseHarnessArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`${err instanceof Error ? err.message : String(err)}\nusage: node scripts/hwp-studio-harness.mjs [--keep-profile]`);
+    process.exit(2);
+  }
   const watchdog = setTimeout(() => {
     console.error('hwp-studio harness timed out');
     process.exit(1);
   }, 180000);
   watchdog.unref();
   try {
-    const problems = await runHarness();
+    const problems = await runHarness({ keepProfile: options.keepProfile });
     if (problems.length > 0) {
       console.error("hwp-studio harness failed:");
       for (const p of problems) console.error(`  - ${p}`);

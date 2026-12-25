@@ -2,7 +2,7 @@
 // against the real modules: the subtotal plan, the reference test of the subtotal command and the 이동 옵션
 // search (`sheet-subtotal.js`, `sheet-special-cells.js`).
 //
-//   node scripts/bench-ui-paths.mjs [--rows 50000] [--runs 7] [--base <git ref>] [--json out.json]
+//   node scripts/bench-ui-paths.mjs [--rows 50000] [--runs 7] [--region-rows 10000] [--base <git ref>] [--json out.json]
 //
 // Each case runs `runs` times after one warm-up, and the working-tree module is timed next to the module of
 // `--base` (a git ref, default none) in turns inside one process, so a busy machine slows both alike. The

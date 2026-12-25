@@ -309,6 +309,7 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-docs-meta-contract.mjs",
   "scripts/docs-site-contract.mjs",
   "scripts/test-docs-site-contract.mjs",
+  "scripts/test-cli-help-contract.mjs",
   "scripts/ci-select-scope.mjs",
   "scripts/test-ci-select-scope.mjs",
   "scripts/test-scripts-contract.mjs",

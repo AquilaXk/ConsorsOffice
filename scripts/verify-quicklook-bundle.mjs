@@ -181,12 +181,17 @@ export function runCli(argv, options = {}) {
   }
   const gateOptions = { requireDeveloperId, teamId };
   const at = argv.indexOf("--archs");
-  const archs = at >= 0 && argv[at + 1] ? argv[at + 1].split(",") : [process.arch === "arm64" ? "arm64" : "x86_64"];
+  const archsValue = at >= 0 ? argv[at + 1] : undefined;
+  if (at >= 0 && (!archsValue || archsValue.startsWith("--"))) {
+    error("usage: verify-quicklook-bundle.mjs <ConsorsOffice.app> [--archs arm64,x86_64] [--require-developer-id --team-id <id>]");
+    return 2;
+  }
+  const archs = archsValue ? archsValue.split(",") : [process.arch === "arm64" ? "arm64" : "x86_64"];
   let problems;
   let label;
   if (plugInsAt >= 0) {
     const plugInsDir = argv[plugInsAt + 1];
-    if (!plugInsDir) {
+    if (!plugInsDir || plugInsDir.startsWith("--")) {
       error("usage: verify-quicklook-bundle.mjs --plug-ins <PlugIns dir> [--archs arm64,x86_64]");
       return 2;
     }

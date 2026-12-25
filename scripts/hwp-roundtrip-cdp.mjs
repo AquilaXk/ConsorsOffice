@@ -378,7 +378,7 @@ async function autosaveReload(cdp, mod, bytes, name) {
 }
 
 async function main() {
-  if (!APP || !CHROME) throw new Error("usage: --app <consorsoffice-app.exe> --chrome <chrome.exe>");
+  if (!APP || !CHROME) throw new Error("usage: node scripts/hwp-roundtrip-cdp.mjs --app <consorsoffice-app.exe> --chrome <chrome.exe> [--port 8861] [--out <dir>]");
   const mod = await loadWasm();
   const doc = buildFixtureDoc(mod);
   const hwp = doc.exportHwp();

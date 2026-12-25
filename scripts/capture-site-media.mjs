@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Rebuilds the screenshots and clips of the site and the README from the real app (QA 2026-12-04):
-// `node scripts/capture-site-media.mjs [--only shots|clips] [--ids doc,sheet,copilot] [--include-copilot] [--out dir]` (--ids redoes only the named shots or clips).
+// `node scripts/capture-site-media.mjs [--only shots|clips] [--ids doc,sheet,copilot] [--scheme light|dark] [--include-copilot] [--no-dotenv] [--out dir]` (--ids redoes only the named shots or clips).
 // The app is the debug build of `consorsoffice-app --serve` driven in a real WebKit (the harness of scripts/webkit-dom), so what needs preparing is the
 // same: EO_APP or a build in target-193 / target, EO_PW_DIR with playwright-core, PLAYWRIGHT_BROWSERS_PATH, and the editor bundle
 // (node scripts/build-hwp-studio.mjs) and the rhwp checkout (node scripts/checkout-rhwp.mjs). The encoders are ffmpeg, cwebp and ImageMagick (see site-media/encode.mjs).

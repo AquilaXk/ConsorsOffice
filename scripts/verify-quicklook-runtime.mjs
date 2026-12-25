@@ -2,7 +2,7 @@
 // Registers the Quick Look extensions inside a built app or a staged PlugIns directory, checks the
 // static requirements and renders fixtures through the thumbnail path:
 //   node scripts/verify-quicklook-runtime.mjs <ConsorsOffice.app> <fixture>... [--allow-runtime-unavailable]
-//   node scripts/verify-quicklook-runtime.mjs --plug-ins-dir <PlugIns dir> <fixture>...
+//   node scripts/verify-quicklook-runtime.mjs --plug-ins-dir <PlugIns dir> <fixture>... [--allow-runtime-unavailable]
 // A `--plug-ins-dir` run wraps the staged `.appex` bundles in a temporary container app whose Info.plist
 // mirrors the desktop bundle's document types and exported UTIs: macOS PlugInKit rejects extensions outside
 // a containing app with a SIP error, and LaunchServices needs the container's UTI declarations to pick the
@@ -106,6 +106,8 @@ export function parseRuntimeArgs(argv) {
       if (arg === PLUG_INS_DIR_FLAG) i += 1;
       if (!value || value.startsWith("--")) throw new Error(`${PLUG_INS_DIR_FLAG} needs a directory`);
       plugInsDir = value;
+    } else if (arg.startsWith("--")) {
+      throw new Error(`unknown option '${arg}'`);
     } else {
       positional.push(arg);
     }
@@ -430,7 +432,7 @@ export function runRuntimeCheck(argv, options = {}) {
   }
   if (!parsed.app && !parsed.plugInsDir) {
     error(`usage: verify-quicklook-runtime.mjs <ConsorsOffice.app> <fixture>... [${RUNTIME_FLAG}]`);
-    error(`       verify-quicklook-runtime.mjs ${PLUG_INS_DIR_FLAG} <PlugIns dir> <fixture>...`);
+    error(`       verify-quicklook-runtime.mjs ${PLUG_INS_DIR_FLAG} <PlugIns dir> <fixture>... [${RUNTIME_FLAG}]`);
     return 2;
   }
   log(

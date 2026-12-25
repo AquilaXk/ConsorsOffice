@@ -242,7 +242,7 @@ export function runCli(argv, options = {}) {
   const requireDeveloperId = argv.includes("--require-developer-id");
   const teamAt = argv.indexOf("--team-id");
   const teamId = teamAt >= 0 ? argv[teamAt + 1] : undefined;
-  if (!app || !arch || (dmgAt >= 0 && (!dmg || dmg.startsWith("--")))
+  if (!app || !arch || arch.startsWith("--") || (dmgAt >= 0 && (!dmg || dmg.startsWith("--")))
     || (teamAt >= 0 && (!teamId || teamId.startsWith("--")))
     || (requireDeveloperId && !teamId)) {
     error("usage: verify-macos-bundle.mjs <ConsorsOffice.app> --arch <arch> [--dmg <file.dmg>] [--require-developer-id --team-id <id>]");

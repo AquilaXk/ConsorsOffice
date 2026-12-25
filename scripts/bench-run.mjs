@@ -42,20 +42,34 @@ const HWP_INPUTS = [
   { label: "그림 많음 2", file: path.join(SAMPLES, "number-bullet.hwp") },
 ];
 
+const SUITES = new Set(["hwp", "synthetic", "engine", "docpdf", "quicklook", "all"]);
+
 function parseArgs(argv) {
-  const opts = { runs: 5, suite: "all", work: path.join(os.tmpdir(), "consorsoffice-bench"), json: null, only: null, docs: [], refBin: null, refSkiaBin: null };
+  const opts = { runs: 5, suite: "all", work: path.join(os.tmpdir(), "consorsoffice-bench"), json: null, only: null, docs: [], refBin: null, refSkiaBin: null, appBin: null };
   for (let i = 0; i < argv.length; i++) {
-    const next = () => argv[++i];
-    if (argv[i] === "--runs") opts.runs = Number(next());
-    else if (argv[i] === "--suite") opts.suite = next();
-    else if (argv[i] === "--work") opts.work = next();
-    else if (argv[i] === "--json") opts.json = next();
-    else if (argv[i] === "--only") opts.only = next();
-    else if (argv[i] === "--docs") opts.docs = next().split(",").filter(Boolean).map((file) => path.resolve(file));
-    else if (argv[i] === "--ref-bin") opts.refBin = next();
-    else if (argv[i] === "--ref-skia-bin") opts.refSkiaBin = next();
-    else if (argv[i] === "--app-bin") opts.appBin = path.resolve(next());
-    else throw new Error(`unknown argument ${argv[i]}`);
+    const arg = argv[i];
+    const next = () => {
+      const value = argv[++i];
+      if (value === undefined || value.startsWith("--")) throw new Error(`${arg} requires a value`);
+      return value;
+    };
+    if (arg === "--runs") {
+      const raw = next();
+      const runs = Number(raw);
+      if (!Number.isInteger(runs) || runs < 1) throw new Error(`--runs must be a positive integer, got '${raw}'`);
+      opts.runs = runs;
+    } else if (arg === "--suite") {
+      const suite = next();
+      if (!SUITES.has(suite)) throw new Error(`--suite must be one of ${[...SUITES].join("|")}, got '${suite}'`);
+      opts.suite = suite;
+    } else if (arg === "--work") opts.work = next();
+    else if (arg === "--json") opts.json = next();
+    else if (arg === "--only") opts.only = next();
+    else if (arg === "--docs") opts.docs = next().split(",").filter(Boolean).map((file) => path.resolve(file));
+    else if (arg === "--ref-bin") opts.refBin = next();
+    else if (arg === "--ref-skia-bin") opts.refSkiaBin = next();
+    else if (arg === "--app-bin") opts.appBin = path.resolve(next());
+    else throw new Error(`unknown argument ${arg}`);
   }
   return opts;
 }

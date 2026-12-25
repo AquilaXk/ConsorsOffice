@@ -343,11 +343,15 @@ function parseCliArgs(argv) {
   const opts = { root: process.cwd(), logDir: "" };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === "--root") opts.root = argv[++index] ?? "";
-    else if (arg === "--log-dir") opts.logDir = argv[++index] ?? "";
+    const takeDirectory = () => {
+      const value = argv[++index];
+      if (!value || value.startsWith("--")) throw new Error(`${arg} requires a directory`);
+      return value;
+    };
+    if (arg === "--root") opts.root = takeDirectory();
+    else if (arg === "--log-dir") opts.logDir = takeDirectory();
     else throw new Error(`unknown option '${arg}'`);
   }
-  if (!opts.root) throw new Error("--root requires a directory");
   return { root: path.resolve(opts.root), logDir: opts.logDir ? path.resolve(opts.logDir) : path.join(path.resolve(opts.root), LOG_DIR) };
 }
 

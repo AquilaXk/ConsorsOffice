@@ -9,7 +9,9 @@
  * Usage:
  *   node scripts/release-assets.mjs bundles <platform>            bundle types to pass to `tauri build --bundles`
  *   node scripts/release-assets.mjs stage <platform> <out-dir>    copy the built bundles and their signatures to <out-dir> under their fixed names
+ *   node scripts/release-assets.mjs verify-platform <platform> <dir> <version>  verify a staged platform directory
  *   node scripts/release-assets.mjs manifest <dir> <version> <tag>  verify every .sig, write <dir>/latest.json
+ *   node scripts/release-assets.mjs verify <dir> <version> <tag>    verify latest.json against its staged artifacts
  *   node scripts/release-assets.mjs checksums <dir>               check <dir> holds exactly the release files, write SHA256SUMS.txt
  * `stage` reads the bundles from the current directory (the repository root, where Cargo's `target/` is).
  *

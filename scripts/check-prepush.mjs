@@ -10,7 +10,7 @@
  * Each step reuses the existing repository guard instead of carrying a second copy of its logic.
  *
  * Usage:
- *   node scripts/check-prepush.mjs [--skip-hygiene] [--skip-node] [--skip-quicklook] [--skip-rust] [--skip-semgrep] [--skip-webkit]
+ *   node scripts/check-prepush.mjs [-h|--help] [--skip-hygiene] [--skip-node] [--skip-quicklook] [--skip-rust] [--skip-semgrep] [--skip-webkit]
  *
  * Optional one-time hook activation:
  *   git config core.hooksPath .githooks
@@ -87,10 +87,20 @@ export function parseArgs(argv) {
   return opts;
 }
 
+const USAGE = "Usage: node scripts/check-prepush.mjs [-h|--help] [--skip-hygiene] [--skip-node] [--skip-quicklook] [--skip-rust] [--skip-semgrep] [--skip-webkit]";
+
 function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  let opts;
+  try {
+    opts = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`pre-push: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(USAGE);
+    process.exitCode = 2;
+    return;
+  }
   if (opts.help) {
-    console.log("Usage: node scripts/check-prepush.mjs [--skip-hygiene] [--skip-node] [--skip-quicklook] [--skip-rust] [--skip-semgrep] [--skip-webkit]");
+    console.log(USAGE);
     return;
   }
   const steps = buildSteps(opts);

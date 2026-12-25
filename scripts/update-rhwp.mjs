@@ -261,7 +261,7 @@ function nextSteps(plan) {
   return [
     "The vendored WASM was NOT rebuilt. Next:",
     `  1. cd third_party/rhwp && RUSTUP_TOOLCHAIN=${plan.rustToolchain} CARGO_TARGET_DIR=<outside the submodule> wasm-pack build --target web --out-dir <abs outDir> --release (wasm-pack ${plan.wasmPackVersion})`,
-    "  2. node scripts/vendor-rhwp-core.mjs <outDir> --wasm-pack <abs path to wasm-pack>   (rewrites vendor/rhwp-core/PROVENANCE.json)",
+    "  2. node scripts/vendor-rhwp-core.mjs <outDir> --wasm-pack <abs path to wasm-pack> --wasm-opt <abs path to wasm-opt> --rustflags <RUSTFLAGS text>   (rewrites vendor/rhwp-core/PROVENANCE.json)",
     "  3. node scripts/verify-rhwp-upstream.mjs && node scripts/check-repo-hygiene.mjs",
     "     then `cargo check -p consorsoffice-desktop` and commit Cargo.lock if cargo changed more than the rhwp version",
     "  4. Re-check THIRD_PARTY_NOTICES.md and run the hwp-studio build and tests.",

@@ -53,6 +53,7 @@ export const GUARD_TESTS = [
   "test-ci-select-scope.mjs",
   "test-commit-messages.mjs",
   "test-config-dir-contract.mjs",
+  "test-contributing-security-contract.mjs",
   "test-crates-contract.mjs",
   "test-design-guard.mjs",
   "test-desktop-file-associations.mjs",

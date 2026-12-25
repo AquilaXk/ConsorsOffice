@@ -4,7 +4,7 @@ import test from "node:test";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
 // `read_slides(start, count)`: the reader of a deck, and its place in the agent loop (the same cache receipt and compaction as the
-// other read tools). The engine side is `crates/consorsoffice-app/tests/app_doc/copilot_read_slides_pd390.rs`.
+// other read tools). The engine side is `crates/consorsoffice-app/tests/app_copilot/copilot_read_slides_pd390.rs`.
 
 const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 

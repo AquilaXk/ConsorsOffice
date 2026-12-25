@@ -11,7 +11,7 @@
 
 ## 0. 요약 (결론 먼저)
 
-1. **rhwp는 HWP/HWPX/HWP3/HML 전용**이다. DOCX·ODT·DOC 문서 본문을 읽거나 쓰는 코드가 없다(`src/`에서 `wordprocessingml`·`.docx`·`odt` 0건). `crates/rhwp-ooxml-chart`는 HWPX 안에 든 차트 XML만 처리한다. 따라서 **HWP 모듈만 rhwp로 바꾸고, DOC 모듈은 ConsorsOffice 엔진을 유지**하되 문자 런(run) 모델을 보강한다(§2.6, 작업 항목 7).
+1. **rhwp는 HWP/HWPX/HWP3/HML 전용**이다. DOCX·ODT·DOC 문서 본문을 읽거나 쓰는 코드가 없다(`src/`에서 `wordprocessingml`·`.docx`·`odt` 0건). `third_party/rhwp/crates/rhwp-ooxml-chart`는 HWPX 안에 든 차트 XML만 처리한다. 따라서 **HWP 모듈만 rhwp로 바꾸고, DOC 모듈은 ConsorsOffice 엔진을 유지**하되 문자 런(run) 모델을 보강한다(§2.6, 작업 항목 7).
 2. **임베딩 방식: 샌드박스 `<iframe>` 격리 + MessagePort RPC**를 권장한다(PD-083 개정: 처음의 같은 출처 iframe은 셸의 Tauri IPC를 물려받는 것이 실측돼 `allow-same-origin` 없는 불투명 출처로 바꿨다. PD-083 5항). rhwp-studio에 이미 있는 임베드 프로토콜(`rhwp-studio/src/embed/{protocol,runtime,rpc-router}.ts`: `loadFile`, `exportHwp`, `exportHwpx`, `notifySaved`, `getDocumentState`, `automation.execute`, `chrome.set`, `document-change-events-v1`)을 그대로 쓴다. iframe 안의 편집기에는 **Tauri IPC 권한을 주지 않는다**. 파일 I/O는 모두 기존 부모 셸(`desktop-bridge.js` → `save_document_file`, #111 `openDocumentFromBytes`)이 맡는다.
 3. **참조 앱에서 가져올 것은 "패턴"이다**: 서브모듈 고정·검증(`config/rhwp-upstream.json`, `scripts/verify-rhwp-upstream.mjs`), Vite alias 오버레이(`apps/studio-host/vite.config.ts`, `참조 앱-overrides.ts`), 미리 빌드한 WASM 벤더링과 출처 증명(`vendor/rhwp-core/PROVENANCE.json`), 단계식 원자적 저장(`state.rs` `atomic_write`, `commit_staged_hwp_save`), 단일 인스턴스와 파일 열기 이벤트(`pending_open.rs`), 글꼴 카탈로그 정책(`assets/fonts/FONTS.md`, `font-catalog.ts`).
    - 참조 앱의 권한 모델(`fs:allow-write`·`fs:allow-remove`를 WebView에 주고 경로를 JS가 다루는 방식)은 ConsorsOffice PD-074의 fail-closed 경계와 맞지 않으므로 **가져오지 않는다**.
@@ -253,7 +253,7 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 | 엔진 크레이트 4종 | MSRV 1.85(`rust-version.workspace = true`), CI는 러너 기본 stable | 변경 없음 |
 | `consorsoffice-desktop` | `rust-version = "1.90"` | 변경 없음(1~5단계) |
 | rhwp WASM | **1.93.1** + `wasm32-unknown-unknown` + wasm-pack 0.14.0 | `third_party/rhwp/rust-toolchain.toml` |
-| (선택) `crates/consorsoffice-rhwp-adapter` | `rust-version = "1.93"`, `default-members` 제외 | 6단계 이후. 이 크레이트에 의존하는 순간 desktop도 1.93 이상이 됨 |
+| (선택) `consorsoffice-rhwp-adapter` | `rust-version = "1.93"`, `default-members` 제외 | 6단계 이후. 이 크레이트에 의존하는 순간 desktop도 1.93 이상이 됨 |
 
 - **WASM은 커밋된 벤더 산출물을 쓴다(참조 앱 방식).** CI는 `vendor/rhwp-core/*` 크기와 SHA-256을 `PROVENANCE.json`과 대조할 뿐 다시 빌드하지 않는다. 이유는 다음과 같다:
   1. 매 CI에 1.93.1 + wasm-pack + rhwp 릴리스 빌드(의존성에 암호 크레이트 다수, `wasm_api.rs` 9천 줄)를 추가하면 Windows 작업 시간이 크게 는다(§3.5).
@@ -587,7 +587,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   - `open_document_file`(Rust 대화상자)
   - 제자리 저장: 세션 ID ↔ 경로 매핑은 Rust에만 둔다. `source_fingerprint` 외부 변경 감지, 원자적 쓰기
   - NSIS `fileAssociations`(`hwp`, `hwpx`)와 위생 가드의 파일 연결 금지 조건(#111) 해제
-  - 선택(6b): `crates/consorsoffice-rhwp-adapter`(1.93.1)로 저장 전 네이티브 재파싱 검증 + 검색 가능 PDF 내보내기(`svgs_to_pdf_with_options`, `[patch.crates-io] svg2pdf`)
+  - 선택(6b): `consorsoffice-rhwp-adapter`(1.93.1)로 저장 전 네이티브 재파싱 검증 + 검색 가능 PDF 내보내기(`svgs_to_pdf_with_options`, `[patch.crates-io] svg2pdf`)
 - **의존**: 4
 - **위험**
   - 명령 수 증가에 따른 권한 표면 → 허용 목록 1:1 테스트.

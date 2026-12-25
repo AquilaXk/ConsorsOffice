@@ -548,8 +548,9 @@
   "test-webui-r2-collator-p2-04.mjs": 1,
   "test-copilot-action-tools-pd767.mjs": 3,
   "test-webui-design-w3-ribbon.mjs": 1,
-  "test-workflow-runner-contract-pd808.mjs": 1,
-  "test-package-manifest-contract.mjs": 1,
   "test-clippy-config-contract.mjs": 1,
+  "test-crates-contract.mjs": 1
   "test-fixtures-contract.mjs": 1
+  "test-package-manifest-contract.mjs": 1,
+  "test-workflow-runner-contract-pd808.mjs": 1,
 }

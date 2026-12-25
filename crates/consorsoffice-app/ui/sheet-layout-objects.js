@@ -355,7 +355,7 @@
       throw new Error("수식 OMML 크기가 허용 상한을 초과했거나 형식이 올바르지 않습니다.");
     }
     const conv = host.__CONSORSOFFICE_DOC_MATH_CONVERT__;
-    if (conv && !conv.withinBounds(trimmed)) {
+    if (!conv || typeof conv.withinBounds !== "function" || !conv.withinBounds(trimmed)) {
       throw new Error("수식 OMML 구조가 허용 상한을 초과했습니다.");
     }
     return trimmed;

@@ -72,7 +72,7 @@
     waiting.done(result);
   };
 
-  const dialogState = { env: null, target: null, point: null, kit: null, sink: null, mode: "dialog", font: "katex", openSeq: 0 };
+  const dialogState = { env: null, target: null, point: null, kit: null, sink: null, mode: "dialog", font: "katex", openSeq: 0, modalOpen: false };
   const layoutPx = (px) => host.__CONSORSOFFICE_ZOOM__?.toLayout(px) ?? px;
   const screenRect = (el) => host.__CONSORSOFFICE_ZOOM__?.screenRect(el) ?? el?.getBoundingClientRect?.() ?? null;
   const isEditBlocked = (env) => Boolean(host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(env?.document, env?.editor));
@@ -87,7 +87,7 @@
       void applyEquation(dialogState.kit);
     } else if (data?.type === "cancel") {
       if (dialogState.mode === "inline") closeInline(dialogState.env?.document);
-      else dialogState.kit?.closeDialog?.("doc-math-dialog");
+      else cancelModal(dialogState.env?.document || host.document);
     }
   }
 
@@ -217,7 +217,40 @@
     if (dialogState.mode === "inline") {
       dialogState.target = null;
       dialogState.point = null;
+      dialogState.sink = null;
+      dialogState.modalOpen = false;
     }
+  }
+
+  function resetModalSession() {
+    dialogState.openSeq += 1;
+    dialogState.sink = null;
+    dialogState.target = null;
+    dialogState.point = null;
+    dialogState.modalOpen = false;
+  }
+
+  function cancelModal(document) {
+    resetModalSession();
+    dialogState.kit?.closeDialog?.("doc-math-dialog");
+  }
+
+  function closeAll(document = host.document) {
+    const dialog = document?.getElementById?.("doc-math-dialog");
+    const inkDialog = document?.getElementById?.("doc-math-ink-dialog");
+    resetModalSession();
+    closeInline(document);
+    dialogState.sink = null;
+    if (dialog?.open) dialogState.kit?.closeDialog?.("doc-math-dialog");
+    inkState.sink = null;
+    inkState.env = null;
+    inkState.point = null;
+    inkState.doc = null;
+    inkState.strokes = [];
+    inkState.drawing = false;
+    inkState.cur = null;
+    if (inkDialog?.open) dialogState.kit?.closeDialog?.("doc-math-ink-dialog");
+    for (const id of Array.from(line.pending.keys())) settle(id, null);
   }
 
   function anchorInlinePanel(document, editor, target, range) {
@@ -269,15 +302,25 @@
   async function openFor(document, latex, sink) {
     ensureInstalled({ document });
     closeInline(document);
+    const seq = (dialogState.openSeq += 1);
     const kit = (dialogState.kit ??= host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document));
     let port;
     try {
       port = await connect(document, "doc-math-host");
     } catch {
-      return feedback(document, MSG_NO_LIBRARY);
+      if (dialogState.openSeq === seq) feedback(document, MSG_NO_LIBRARY);
+      return false;
     }
+    if (dialogState.openSeq !== seq) return false;
     port.postMessage({ type: "set", latex, font: "katex" });
-    Object.assign(dialogState, { env: { document }, target: null, point: null, sink, mode: "dialog", font: "katex" });
+    Object.assign(dialogState, { env: { document }, target: null, point: null, sink, mode: "dialog", font: "katex", modalOpen: true });
+    const modal = document.getElementById("doc-math-dialog");
+    if (modal && !modal._eoMathCloseBound) {
+      modal._eoMathCloseBound = true;
+      modal.addEventListener("close", () => {
+        if (dialogState.modalOpen) resetModalSession();
+      });
+    }
     kit.note("doc-math-status", "");
     const ok = document.getElementById("btn-doc-math-ok");
     if (ok) ok.textContent = latex ? "확인" : "삽입(I)";
@@ -337,6 +380,7 @@
       point: range ? { container: range.endContainer, offset: range.endOffset } : null,
       mode: useInline ? "inline" : "dialog",
       font: activeFont,
+      modalOpen: !useInline,
     });
     if (useInline) {
       target?.classList?.add("eo-math-editing");
@@ -385,17 +429,19 @@
 
   async function applyEquation(kit) {
     const { env, target, point, mode, font, openSeq: seq } = dialogState;
+    if (mode === "dialog" && !dialogState.modalOpen) return;
     const stId = statusId();
     if (!line.port) return kit.note(stId, MSG_NO_LIBRARY);
     const answered = await ask(line.port);
-    if (dialogState.openSeq !== seq) return;
+    if (dialogState.openSeq !== seq || dialogState.mode !== mode) return;
+    if (mode === "dialog" && !dialogState.modalOpen) return;
     if (!answered) return kit.note(stId, MSG_REFUSED);
     if (!answered.latex.trim()) return kit.note(stId, MSG_EMPTY);
     const made = host.__CONSORSOFFICE_DOC_MATH_CONVERT__.mathmlToOmml(answered.mathml);
     if (!made) return kit.note(stId, MSG_REFUSED);
     if (dialogState.sink) {
       const sink = dialogState.sink;
-      dialogState.sink = null;
+      resetModalSession();
       kit.closeDialog("doc-math-dialog");
       sink(made);
       return;
@@ -403,14 +449,17 @@
     const err = commitEquationResult(env, made, target, point, font);
     if (err) return kit.note(stId, err);
     if (mode === "inline") closeInline(env.document);
-    else kit.closeDialog("doc-math-dialog");
+    else {
+      resetModalSession();
+      kit.closeDialog("doc-math-dialog");
+    }
   }
 
   // ---- Equation gallery presets
 
   function insertPreset(env, presetId) {
     if (isEditBlocked(env)) return false;
-    const preset = EQUATION_PRESETS[presetId];
+    const preset = typeof presetId === "string" && Object.hasOwn(EQUATION_PRESETS, presetId) ? EQUATION_PRESETS[presetId] : null;
     if (!preset) return false;
     const range = env.runs.currentRange();
     if (!bodyBlock(env, range)) {
@@ -433,7 +482,22 @@
 
   // ---- Ink Equation (`#doc-math-ink-dialog`): bounded offline stroke recognizer + editable LaTeX
 
-  const inkState = { env: null, point: null, mode: "write", strokes: [], drawing: false, cur: null };
+  const inkState = { env: null, point: null, mode: "write", strokes: [], drawing: false, cur: null, sink: null, doc: null };
+
+  function bindInkClose(document) {
+    const dialog = document?.getElementById?.("doc-math-ink-dialog");
+    if (!dialog || dialog._eoInkCloseBound) return;
+    dialog._eoInkCloseBound = true;
+    dialog.addEventListener("close", () => {
+      inkState.sink = null;
+      inkState.env = null;
+      inkState.point = null;
+      inkState.doc = null;
+      inkState.strokes = [];
+      inkState.drawing = false;
+      inkState.cur = null;
+    });
+  }
 
   function strokeBounds(pts) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -447,8 +511,10 @@
   }
 
   function recognizeInkStrokes(strokes) {
-    if (!Array.isArray(strokes) || strokes.length === 0) return "";
-    const boxes = strokes.filter((s) => Array.isArray(s) && s.length >= 2).map(strokeBounds);
+    if (!Array.isArray(strokes) || strokes.length === 0 || strokes.length > MAX_INK_STROKES) return "";
+    const validPoint = (p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+    if (!strokes.every((s) => Array.isArray(s) && s.length >= 1 && s.length <= MAX_INK_POINTS && s.every(validPoint))) return "";
+    const boxes = strokes.filter((s) => s.length >= 2).map(strokeBounds);
     if (boxes.length === 0) return "";
     const isFlat = (b) => b.w >= 36 && b.h <= Math.max(18, b.w * 0.25);
     const barIdx = boxes.findIndex((b) => isFlat(b) && boxes.some((o) => o !== b && o.cy < b.minY - 4) && boxes.some((o) => o !== b && o.cy > b.maxY + 4));
@@ -506,7 +572,8 @@
   const MAX_LATEX_DEPTH = 24;
 
   function simpleLatexToMathMl(raw) {
-    const src = String(raw || "").trim();
+    if (typeof raw !== "string" || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(raw)) return null;
+    const src = raw.trim();
     if (!src || src.length > 1024) return null;
     let overflow = false;
     let invalid = false;
@@ -653,6 +720,7 @@
     env.document.getElementById("btn-doc-ink-erase")?.setAttribute("aria-pressed", "false");
     kit.note("doc-math-ink-status", "");
     redrawInk(env.document);
+    bindInkClose(env.document);
     kit.openDialog("doc-math-ink-dialog");
     input?.focus?.();
     return true;
@@ -673,6 +741,7 @@
     document.getElementById("btn-doc-ink-erase")?.setAttribute("aria-pressed", "false");
     kit.note("doc-math-ink-status", "");
     redrawInk(document);
+    bindInkClose(document);
     kit.openDialog("doc-math-ink-dialog");
     input?.focus?.();
     return true;
@@ -688,6 +757,7 @@
     const made = mathml && host.__CONSORSOFFICE_DOC_MATH_CONVERT__?.mathmlToOmml(mathml);
     if (!made) return kit.note("doc-math-ink-status", MSG_REFUSED);
     if (sink) {
+      inkState.sink = null;
       kit.closeDialog("doc-math-ink-dialog");
       sink(made);
       return;
@@ -907,6 +977,7 @@
     openFor,
     applyEquation,
     closeInline,
+    closeAll,
     insertPreset,
     openInkDialog,
     openInkFor,

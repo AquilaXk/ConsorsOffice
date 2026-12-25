@@ -110,7 +110,7 @@
         return false;
       }
       edit.openFor(document, "", (made) => {
-        if (!made?.omml) return;
+        if (!made?.omml || getActiveSheetName() !== sheet) return;
         void insertEquationOmml(made.omml, made.text);
       });
       return true;
@@ -161,7 +161,7 @@
         return false;
       }
       edit.openInkFor(document, (made) => {
-        if (!made?.omml) return;
+        if (!made?.omml || getActiveSheetName() !== sheet) return;
         void insertEquationOmml(made.omml, made.text);
       });
       return true;

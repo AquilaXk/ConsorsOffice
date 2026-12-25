@@ -14,6 +14,7 @@
   const MAX_OMML_CHARS = 32768;
   const MAX_ID_CHARS = 64;
   const MAX_PICTURE_BYTES = 16 * 1048576;
+  const INVALID_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
   const BOX = Object.freeze({ w: 320, h: 80, fontSizePt: 28 });
   const MSG_NO_EDIT = "이 수식은 편집할 수 없습니다";
   const MSG_NO_TOOL = "수식 입력 도구를 불러오지 못했습니다";
@@ -27,7 +28,8 @@
     // Without the converter the bounds cannot be checked, so nothing is kept.
     if (!convert()?.withinBounds(omml)) return null;
     const out = { omml };
-    if (typeof raw.imageId === "string" && raw.imageId !== "" && raw.imageId.length <= MAX_ID_CHARS) out.imageId = raw.imageId;
+    const imageId = raw.imageId;
+    if (typeof imageId === "string" && imageId !== "" && imageId.length <= MAX_ID_CHARS && !INVALID_CONTROL.test(imageId)) out.imageId = imageId;
     return out;
   }
 
@@ -44,11 +46,13 @@
   function wirePayload(payload) {
     const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
     const table = new Map();
-    for (const slide of payload.slides) {
-      for (const el of slide.elements) {
-        const id = el.math?.imageId;
+    const slides = Array.isArray(payload?.slides) ? payload.slides : [];
+    for (const slide of slides) {
+      for (const el of Array.isArray(slide?.elements) ? slide.elements : []) {
+        if (!el?.math || typeof el.math !== "object") continue;
+        const id = el.math.imageId;
         if (id === undefined) continue;
-        const data = utils?.getDocImage?.(id)?.base64;
+        const data = typeof id === "string" ? utils?.getDocImage?.(id)?.base64 : null;
         if (!data) {
           delete el.math.imageId;
           continue;
@@ -57,7 +61,7 @@
         el.math = { omml: el.math.omml, imageRef: table.get(id).id };
       }
     }
-    if (table.size > 0) payload.images = [...(payload.images || []), ...table.values()];
+    if (table.size > 0) payload.images = [...(Array.isArray(payload.images) ? payload.images : []), ...table.values()];
     return payload;
   }
 
@@ -65,7 +69,7 @@
     const rawSlides = Array.isArray(res?.slides) ? res.slides : [];
     const wantedRefs = new Set();
     for (const raw of rawSlides) {
-      for (const rawEl of raw?.elements || []) {
+      for (const rawEl of Array.isArray(raw?.elements) ? raw.elements : []) {
         const ref = rawEl?.math?.imageRef;
         if (typeof ref === "string") wantedRefs.add(ref);
       }
@@ -119,10 +123,12 @@
     function insert() {
       const edit = editor();
       if (!edit?.openFor) return say(MSG_NO_TOOL);
+      const slide = canvas.currentSlide?.() ?? null;
       return edit.openFor(document, "", (made) => {
+        if (!made?.omml || (canvas.currentSlide?.() ?? null) !== slide) return;
         const stagger = (canvas.getElements().length % 4) * 18;
-        canvas.addElement({ kind: "textbox", x: 100 + stagger, y: 130 + stagger, ...BOX, text: made.text, math: { omml: made.omml } });
-        say("수식 삽입 완료");
+        const added = canvas.addElement({ kind: "textbox", x: 100 + stagger, y: 130 + stagger, ...BOX, text: made.text, math: { omml: made.omml } });
+        if (added) say("수식 삽입 완료");
       });
     }
 
@@ -131,9 +137,11 @@
       const edit = editor(), latex = el?.math ? convert()?.ommlToLatex(el.math.omml) : null;
       if (!edit?.openFor) return say(MSG_NO_TOOL);
       if (latex === null || latex === undefined) return say(MSG_NO_EDIT);
+      const slide = canvas.currentSlide?.() ?? null;
       return edit.openFor(document, latex, (made) => {
-        canvas.updateElement(el.id, { text: made.text, math: { omml: made.omml, imageId: undefined } });
-        say("수식 변경 완료");
+        if (!made?.omml || (canvas.currentSlide?.() ?? null) !== slide) return;
+        const updated = canvas.updateElement(el.id, { text: made.text, math: { omml: made.omml, imageId: undefined } });
+        if (updated) say("수식 변경 완료");
       });
     }
 
@@ -143,7 +151,7 @@
       return true;
     }
 
-    return { bind() {}, run, change, closeAll() {} };
+    return { bind() {}, run, change, closeAll() { host.__CONSORSOFFICE_DOC_MATH_EDIT__?.closeAll?.(document); } };
   }
 
   host.__CONSORSOFFICE_SLIDE_MATH__ = { normalize, paint, wirePayload, hydrate, change: null };

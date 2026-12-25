@@ -49,6 +49,18 @@
 
     function runNode(run) {
       if (run.br) return document.createElement("br");
+      if (run.math) {
+        const conv = host.__CONSORSOFFICE_DOC_MATH_CONVERT__;
+        if (!conv?.withinBounds?.(run.math)) return document.createTextNode(String(run.text ?? ""));
+        const span = document.createElement("span");
+        span.className = "eo-math";
+        span.setAttribute("contenteditable", "false");
+        span.dataset.eoOmml = run.math;
+        span.dataset.eoMathText = String(run.text ?? "");
+        const math = host.__CONSORSOFFICE_DOC_WORD_MATH__?.toMathML?.(document, run.math);
+        if (math) span.appendChild(math);
+        return span;
+      }
       const text = document.createTextNode(run.text);
       if (!run.fmt || Object.keys(run.fmt).length === 0) return text;
       const span = R().createRun(document, run.fmt);

@@ -213,6 +213,8 @@
   function mathRun(node) {
     const omml = node.dataset?.eoOmml;
     if (typeof omml !== "string" || !omml.startsWith("<m:oMath")) return null;
+    const conv = host.__CONSORSOFFICE_DOC_MATH_CONVERT__;
+    if (conv?.withinBounds && !conv.withinBounds(omml)) return null;
     return { text: String(node.dataset.eoMathText ?? ""), math: omml, _keepEmpty: true };
   }
 

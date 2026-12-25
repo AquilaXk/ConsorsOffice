@@ -445,7 +445,7 @@ test("글자 바꾸기 changes the characters in place: footnote, equation, hype
   doc.free();
 });
 
-test("an equation keeps its script, size and colour through HWP and HWPX save and reopen", async () => {
+test("an equation keeps its script, size and colour through HWP and HWPX save, edit and deletion", async () => {
   const engine = await loadEngine();
   const doc = blank(engine, "앞뒤");
   const inserted = JSON.parse(doc.insertEquation(0, 0, 1, "x over y", 1000, 7));
@@ -467,6 +467,19 @@ test("an equation keeps its script, size and colour through HWP and HWPX save an
     assert.equal(after.color, before.color, name);
     assert.equal(reopened.getTextRange(0, 0, 0, 20), "앞뒤", name);
     reopened.free();
+  }
+  const controlIndex = inserted.controlIdx;
+  assert.equal(JSON.parse(doc.setEquationProperties(0, 0, controlIndex, -1, -1, JSON.stringify({ script: "a over b", fontSize: 1200, color: 3 }))).ok, true);
+  const edited = propsOf(doc, controlIndex);
+  assert.deepEqual([edited.script, edited.fontSize, edited.color], ["a over b", 1200, 3]);
+  {
+    const first = new engine.HwpDocument(formats(doc)[0][1]);
+    const eqControls = JSON.parse(first.getControls()).filter((c) => c.ctrlId === "eqed");
+    assert.equal(eqControls.length, 1);
+    assert.equal(JSON.parse(first.deleteEquationControl(0, 0, eqControls[0].controlIndex)).ok, true);
+    assert.equal(JSON.parse(first.getControls()).filter((c) => c.ctrlId === "eqed").length, 0);
+    assert.equal(first.getTextRange(0, 0, 0, 20), "앞뒤");
+    first.free();
   }
   doc.free();
 });

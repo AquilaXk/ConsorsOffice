@@ -9,6 +9,7 @@
   const MAX_NODES = 2000;
   const MAX_DEPTH = 24;
   const MAX_INPUT_CHARS = 262144;
+  const INVALID_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
   const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&apos;": "'" };
   const TOKENS = new Set(["mi", "mn", "mo", "mtext", "ms"]);
   // The invisible operators the field library puts between a function and its argument, and between factors.
@@ -37,7 +38,7 @@
   const TAG = /<(\/?)([A-Za-z][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*"[^"]*")*)\s*(\/?)>|<!--[\s\S]*?-->|([^<]+)/g;
 
   function parseMathML(text) {
-    if (typeof text !== "string" || text.length > MAX_INPUT_CHARS) return null;
+    if (typeof text !== "string" || text.length > MAX_INPUT_CHARS || INVALID_CONTROL.test(text)) return null;
     const root = { name: "", attrs: {}, text: "", children: [] };
     const stack = [root];
     let nodes = 0;
@@ -142,6 +143,11 @@
 
   function structure(n, ctx) {
     const c = n.children;
+    const need = (count) => {
+      if (c.length === count) return true;
+      ctx.invalid = true;
+      return false;
+    };
     switch (n.name) {
       case "mrow": {
         const f = fence(c);
@@ -149,15 +155,16 @@
         const pr = el("dPr", el("begChr", "", f.open) + el("endChr", "", f.close));
         return el("d", pr + el("e", list(f.inner, ctx)));
       }
-      case "mfrac": return el("f", el("num", arg(c[0], ctx)) + el("den", arg(c[1], ctx)));
+      case "mfrac": return need(2) ? el("f", el("num", arg(c[0], ctx)) + el("den", arg(c[1], ctx))) : "";
       case "msqrt": return el("rad", el("radPr", el("degHide", "", "1")) + el("deg") + el("e", list(c, ctx)));
-      case "mroot": return el("rad", el("deg", arg(c[1], ctx)) + el("e", arg(c[0], ctx)));
-      case "msup": return el("sSup", el("e", arg(c[0], ctx)) + el("sup", arg(c[1], ctx)));
-      case "msub": return el("sSub", el("e", arg(c[0], ctx)) + el("sub", arg(c[1], ctx)));
-      case "msubsup": return el("sSubSup", el("e", arg(c[0], ctx)) + el("sub", arg(c[1], ctx)) + el("sup", arg(c[2], ctx)));
-      case "munder": return el("limLow", el("e", arg(c[0], ctx)) + el("lim", arg(c[1], ctx)));
-      case "munderover": return el("limUpp", el("e", el("limLow", el("e", arg(c[0], ctx)) + el("lim", arg(c[1], ctx)))) + el("lim", arg(c[2], ctx)));
+      case "mroot": return need(2) ? el("rad", el("deg", arg(c[1], ctx)) + el("e", arg(c[0], ctx))) : "";
+      case "msup": return need(2) ? el("sSup", el("e", arg(c[0], ctx)) + el("sup", arg(c[1], ctx))) : "";
+      case "msub": return need(2) ? el("sSub", el("e", arg(c[0], ctx)) + el("sub", arg(c[1], ctx))) : "";
+      case "msubsup": return need(3) ? el("sSubSup", el("e", arg(c[0], ctx)) + el("sub", arg(c[1], ctx)) + el("sup", arg(c[2], ctx))) : "";
+      case "munder": return need(2) ? el("limLow", el("e", arg(c[0], ctx)) + el("lim", arg(c[1], ctx))) : "";
+      case "munderover": return need(3) ? el("limUpp", el("e", el("limLow", el("e", arg(c[0], ctx)) + el("lim", arg(c[1], ctx)))) + el("lim", arg(c[2], ctx))) : "";
       case "mover": {
+        if (!need(2)) return "";
         const mark = c[1]?.name === "mo" ? c[1].text.trim() : "";
         if (n.attrs.accent === "true" && mark) return el("acc", el("accPr", el("chr", "", ACCENT_OMML[mark] ?? mark)) + el("e", arg(c[0], ctx)));
         return el("limUpp", el("e", arg(c[0], ctx)) + el("lim", arg(c[1], ctx)));
@@ -177,24 +184,28 @@
 
   // The `m:t` text of an OMML string, in order (the linear text of the equation).
   function linearText(omml) {
+    if (typeof omml !== "string") return "";
     return Array.from(omml.matchAll(/<m:t>([^<]*)<\/m:t>/g), (m) => unescapeXml(m[1])).join("");
   }
 
   // Whether an OMML string is within the bounds the engine keeps equations to: one `m:oMath`/`m:oMathPara` root,
-  // matched elements, its size, its number of elements and its depth.
+  // matched elements and attributes, its size, its number of elements and its depth.
   function withinBounds(omml) {
-    if (typeof omml !== "string" || omml.length > MAX_OMML_CHARS) return false;
+    if (typeof omml !== "string" || omml.length > MAX_OMML_CHARS || INVALID_CONTROL.test(omml)) return false;
     const stack = [];
     let nodes = 0;
     let roots = 0;
     let last = 0;
-    for (const m of omml.matchAll(/<(\/?)m:([A-Za-z]+)([^<>]*?)(\/?)>/g)) {
-      if (omml.slice(last, m.index).includes("<")) return false;
+    for (const m of omml.matchAll(/<(\/?)m:([A-Za-z][A-Za-z0-9]*)([^<>]*?)(\/?)>/g)) {
+      const gap = omml.slice(last, m.index);
+      if (gap.includes("<") || (stack[stack.length - 1] !== "t" && gap.trim() !== "")) return false;
       last = m.index + m[0].length;
+      const attrs = m[3];
       if (m[1] === "/") {
-        if (stack.pop() !== m[2]) return false;
+        if (m[4] === "/" || attrs.trim() !== "" || stack.pop() !== m[2]) return false;
         continue;
       }
+      if (attrs !== "" && !/^\s+m:val="[^"]*"\s*$/.test(attrs)) return false;
       if (stack.length === 0) {
         roots += 1;
         if (roots > 1 || (m[2] !== "oMath" && m[2] !== "oMathPara")) return false;
@@ -206,7 +217,8 @@
         if (stack.length > MAX_DEPTH) return false;
       }
     }
-    if (omml.slice(last).includes("<")) return false;
+    const tail = omml.slice(last);
+    if (tail.includes("<") || tail.trim() !== "") return false;
     return stack.length === 0 && roots === 1;
   }
 
@@ -215,9 +227,9 @@
   function mathmlToOmml(mathml) {
     const tree = parseMathML(mathml);
     if (!tree) return null;
-    const ctx = { changed: false };
+    const ctx = { changed: false, invalid: false };
     const body = list(tree.children, ctx);
-    if (!body) return null;
+    if (!body || ctx.invalid) return null;
     const omml = el("oMath", body);
     return withinBounds(omml) ? { omml, text: linearText(omml), changed: ctx.changed } : null;
   }
@@ -233,6 +245,7 @@
 
   // The LaTeX of an OMML equation, or null when it has an element that has no LaTeX here (the equation is then not edited).
   function ommlToLatex(omml) {
+    if (typeof omml !== "string" || !withinBounds(omml)) return null;
     const parse = host.__CONSORSOFFICE_DOC_WORD_MATH__?.parseOmml;
     const tree = parse ? parse(omml) : null;
     const top = tree?.children[0];

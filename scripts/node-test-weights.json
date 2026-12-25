@@ -307,6 +307,7 @@
   "test-webui-docx-lossless-extimg-conflict-pd529.mjs": 18,
   "test-webui-dom-harness-r2-p0.mjs": 4,
   "test-webui-dom-query-cache.mjs": 62,
+  "test-webui-equation-contract-pd929.mjs": 6,
   "test-webui-export-pd355.mjs": 30,
   "test-webui-family-look-pd361.mjs": 56,
   "test-webui-file-open.mjs": 336,

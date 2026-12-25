@@ -47,7 +47,11 @@
   // The specs of `runs`: the runs that are fields or open or close a bookmark are made one at a time and wrapped; the others go
   // to `base` together, as before (revision and comment wrappers span runs).
   function runSpecs(runs, noteSeq, base) {
-    const isMath = (run) => typeof run?.math === "string" && run.math.startsWith("<m:oMath");
+    const isMath = (run) => {
+      if (typeof run?.math !== "string" || !run.math.startsWith("<m:oMath")) return false;
+      const conv = host.__CONSORSOFFICE_DOC_MATH_CONVERT__;
+      return conv?.withinBounds ? conv.withinBounds(run.math) : true;
+    };
     const isForm = (run) => Boolean(run?.formControl && typeof run.formControl === "object");
     const special = (run) => isFieldCode(run?.fieldCode) || isBookmarkName(run?.bookmarkStart) || isBookmarkName(run?.bookmarkEnd) || isMath(run) || isForm(run);
     if (!Array.isArray(runs) || !runs.some(special)) return base(runs, noteSeq);

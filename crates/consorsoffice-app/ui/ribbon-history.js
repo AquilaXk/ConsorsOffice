@@ -187,6 +187,7 @@
       const workspacePanels = getWorkspacePanels();
       const curMod = getActiveModule();
       if (curMod !== mod) {
+        host.__CONSORSOFFICE_DOC_MATH_EDIT__?.closeAll?.(document);
         host.__CONSORSOFFICE_DOCKED_PANELS__?.closeAllDocked?.(null, document);
         host.__CONSORSOFFICE_CLOSE_MENUS__?.(document);
       }

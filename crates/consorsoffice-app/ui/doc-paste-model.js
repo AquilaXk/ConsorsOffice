@@ -157,7 +157,7 @@
     function addRun(block, run) {
       over("runs", LIMITS.MAX_RUNS);
       const last = block.runs.at(-1);
-      if (run.text !== undefined && last?.text !== undefined && last.href === run.href && sameFormat(last.fmt, run.fmt)) last.text += run.text;
+      if (run.text !== undefined && last?.text !== undefined && !run.math && !last.math && last.href === run.href && sameFormat(last.fmt, run.fmt)) last.text += run.text;
       else block.runs.push(run);
     }
 
@@ -407,6 +407,14 @@
         ctx.href = links.normalizeUrl(el.getAttribute?.("href")) ?? keepHref;
         visitChildren(el, ctx, depth);
         ctx.href = keepHref;
+      } else if (tag === "span" && (el.classList?.contains?.("eo-math") || el.getAttribute?.("data-eo-omml") !== null)) {
+        const omml = el.getAttribute?.("data-eo-omml") ?? el.dataset?.eoOmml;
+        const conv = host.__CONSORSOFFICE_DOC_MATH_CONVERT__;
+        if (typeof omml === "string" && conv?.withinBounds?.(omml)) {
+          const text = String(el.getAttribute?.("data-eo-math-text") ?? el.textContent ?? "").replace(CONTROL_CHARS, "");
+          over("chars", LIMITS.MAX_TEXT_CHARS, text.length);
+          addRun(ensureBlock(ctx), { text, math: omml, fmt: {}, href: ctx.href });
+        }
       } else {
         visitChildren(el, ctx, depth);
       }

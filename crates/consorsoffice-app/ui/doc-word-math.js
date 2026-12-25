@@ -11,6 +11,7 @@
   const MAX_NODES = 2000;
   // The engine's bound on one equation, in bytes of its OMML (an equation in characters is never longer than in bytes).
   const MAX_OMML_CHARS = 32768;
+  const INVALID_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
   const TOKEN = /<(\/?)m:([A-Za-z]+)(?:\s+m:val="([^"]*)")?\s*(\/?)>|([^<]+)/g;
   const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'" };
   function unescapeXml(s) {
@@ -24,6 +25,7 @@
 
   // The elements of an OMML string in the engine's form: `{ name, val, text, children }`, or null when it is not that form.
   function parseOmml(omml) {
+    if (typeof omml !== "string" || omml.length > MAX_OMML_CHARS || INVALID_CONTROL.test(omml)) return null;
     const root = { name: "", val: null, text: "", children: [] };
     const stack = [root];
     let nodes = 0;
@@ -155,7 +157,7 @@
     if (typeof omml !== "string" || omml.length > MAX_OMML_CHARS || !omml.startsWith("<m:oMath")) return null;
     const tree = parseOmml(omml);
     const top = tree?.children[0];
-    if (!top || tree.children.length !== 1) return null;
+    if (!top || tree.children.length !== 1 || (top.name !== "oMath" && top.name !== "oMathPara")) return null;
     const display = top.name === "oMathPara";
     const roots = [];
     if (display) {

@@ -648,11 +648,17 @@
               if (box) box.textContent = "변환 취소: 암호 없이 저장하지 않았습니다";
               return;
             }
-            if (!res || res.status !== "OK" || !res.convertedBase64) {
+            if (!res || res.status !== "OK") {
+              throw new Error(res?.message || res?.error || "변환 결과가 비어 있습니다");
+            }
+            const limitedWithoutBytes = res.compatibility === "limited" && !res.convertedBase64;
+            if (!res.convertedBase64 && !limitedWithoutBytes) {
               throw new Error(res?.message || res?.error || "변환 결과가 비어 있습니다");
             }
             const delivery = await workspacePanels.deliverSavedFile(res.convertedBase64, convTitle, dst, { inPlace: false, exportOnly: true });
-            if (!delivery?.ok && !delivery?.cancelled) throw new Error(delivery?.error || "파일 다운로드를 시작하지 못했습니다");
+            if (!delivery?.ok && !delivery?.cancelled && !limitedWithoutBytes) {
+              throw new Error(delivery?.error || "파일 다운로드를 시작하지 못했습니다");
+            }
             if (box) {
               const srcTxt = `${res.sourceFormat.toUpperCase()} (${res.sourceBytes}B)`;
               const dstTxt = `${res.targetFormat.toUpperCase()} (${res.outputBytes}B)`;

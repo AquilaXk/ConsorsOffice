@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 질문·사용법은 Discussions에 / Ask questions in Discussions
-    url: https://github.com/AquilaXk/ConsorsOffice/discussions/categories/q-a
-    about: 질문과 사용법은 이슈 대신 GitHub Discussions의 Q&A에 올려 주세요. / Please ask questions and usage help in the Q&A category of GitHub Discussions instead of opening an issue.
-  - name: 보안 문제 신고 / Report a security vulnerability
+  - name: 질문·기능 제안은 Discussions에 / Questions & Feature Ideas
+    url: https://github.com/AquilaXk/ConsorsOffice/discussions
+    about: 질문, 사용법, 기능 제안은 이슈 대신 GitHub Discussions에 올려 주세요 (이슈는 버그 신고 전용입니다). / Use GitHub Discussions for questions and feature ideas (Issues are reserved for bug reports).
+  - name: 보안 문제 비공개 신고 / Report a Security Vulnerability
     url: https://github.com/AquilaXk/ConsorsOffice/security/advisories/new
     about: 보안 문제는 이슈로 올리지 말고 GitHub Security Advisories로 비공개 신고해 주세요. / Report vulnerabilities privately through GitHub Security Advisories, not as a public issue.
+  - name: 문서 및 다운로드 / Documentation & Downloads
+    url: https://github.com/AquilaXk/ConsorsOffice#readme
+    about: 지원 포맷, 설치 방법, 주요 기능 안내를 확인하세요. / Quick start, supported formats, and installation guide.

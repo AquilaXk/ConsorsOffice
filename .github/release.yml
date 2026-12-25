@@ -6,6 +6,8 @@ changelog:
       - wontfix
       - chore
       - ci
+    authors:
+      - dependabot
   categories:
     - title: "✨ 주요 기능 (Features)"
       labels:

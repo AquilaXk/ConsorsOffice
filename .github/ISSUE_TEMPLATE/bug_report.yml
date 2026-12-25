@@ -1,12 +1,14 @@
 name: 버그 신고 / Bug report
-description: 앱에서 생긴 문제를 알려 주세요. / Report a problem in the app.
+description: 앱에서 생긴 재현 가능한 버그를 알려 주세요. / Report a reproducible bug in the app.
+title: "[Bug]: "
+labels: ["bug", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        이슈는 버그 신고와 기능 요청으로만 받습니다. 기능 요청은 별도 양식을 이용해 주세요. PR은 받지 않습니다. 보안 문제는 이슈로 올리지 말고 [SECURITY.md](https://github.com/AquilaXk/ConsorsOffice/blob/main/SECURITY.md)의 비공개 신고를 이용해 주세요.
+        **이슈는 재현 가능한 버그 신고 전용입니다.** 확인된 버그는 회귀 테스트와 함께 수정해 반영합니다. 질문·기능 제안은 GitHub Discussions를 이용해 주세요. 보안 문제는 이슈로 올리지 말고 [SECURITY.md](https://github.com/AquilaXk/ConsorsOffice/blob/main/SECURITY.md)의 비공개 신고를 이용해 주세요.
 
-        Issues are accepted only as bug reports and feature requests; use the separate form for feature requests. Pull requests are not accepted. Do not file security problems here; use the private report described in [SECURITY.md](https://github.com/AquilaXk/ConsorsOffice/blob/main/SECURITY.md).
+        **GitHub Issues are strictly for reproducible bug reports and tracking their fixes.** Please use GitHub Discussions for questions or feature ideas. Do not file security problems here; use the private report described in [SECURITY.md](https://github.com/AquilaXk/ConsorsOffice/blob/main/SECURITY.md).
 
         한글(HWP/HWPX) 문서 문제는 먼저 한글 엔진 원본 데모에서 같은 파일과 순서로 확인해 주세요. 거기서도 같은 문제가 나면 원본 엔진 저장소에 신고해 주세요.
 

@@ -13,9 +13,13 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8").replaceAll("
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
 function cargoSection(text, name) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(`^\\[${escaped}\\]\\n([\\s\\S]*?)(?=^\\[|(?![\\s\\S]))`, "m").exec(text);
-  return match?.[1] ?? "";
+  const lines = text.split("\n");
+  const header = `[${name}]`;
+  const start = lines.findIndex((line) => line === header);
+  if (start < 0) return "";
+  let end = start + 1;
+  while (end < lines.length && !lines[end].startsWith("[")) end += 1;
+  return lines.slice(start + 1, end).join("\n");
 }
 
 function workspaceLicense(cargoText) {
@@ -39,10 +43,6 @@ function projectPackageFiles(dir = ROOT, rel = "", out = []) {
     }
   }
   return out;
-}
-
-function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 test("the root LICENSE is the full Apache-2.0 text and NOTICE carries the same copyright line and references existing files", () => {
@@ -121,17 +121,12 @@ test("THIRD_PARTY_NOTICES names every vendored directory and every referenced ve
     .map((entry) => entry.name)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   assert.ok(vendorDirs.length >= 3);
-  for (const name of vendorDirs) {
-    assert.match(
-      notices,
-      new RegExp(`(?:^|[\`\\s])vendor/${escapeRegExp(name)}(?=[/\`\\s.,;)]|$)`),
-      `THIRD_PARTY_NOTICES.md must name the vendored directory vendor/${name}`,
-    );
-  }
-
   const referenced = new Set();
   for (const match of notices.matchAll(/(?:^|[`\s])vendor\/([A-Za-z0-9._-]+)(?=[/`\s.,;)]|$)/gm)) {
     referenced.add(match[1]);
+  }
+  for (const name of vendorDirs) {
+    assert.ok(referenced.has(name), `THIRD_PARTY_NOTICES.md must name the vendored directory vendor/${name}`);
   }
   for (const name of referenced) {
     assert.ok(exists(`vendor/${name}`), `THIRD_PARTY_NOTICES.md references missing vendor/${name}`);

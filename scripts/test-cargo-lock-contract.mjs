@@ -161,6 +161,24 @@ function isBalanced(text) {
   return depth === 0;
 }
 
+function defineOwn(target, key, value) {
+  Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+function ownValue(target, key) {
+  return Object.getOwnPropertyDescriptor(target, key)?.value;
+}
+
+function ensureObjectChild(target, key) {
+  const current = ownValue(target, key);
+  if (!current || typeof current !== "object" || Array.isArray(current)) {
+    const created = {};
+    defineOwn(target, key, created);
+    return created;
+  }
+  return current;
+}
+
 function parseValue(raw) {
   const text = raw.trim();
   if (text.startsWith('"') && text.endsWith('"')) return JSON.parse(text);
@@ -178,10 +196,9 @@ function parseValue(raw) {
       const keys = splitKey(entry.slice(0, equals));
       let target = table;
       for (const key of keys.slice(0, -1)) {
-        target[key] ??= {};
-        target = target[key];
+        target = ensureObjectChild(target, key);
       }
-      target[keys[keys.length - 1]] = parseValue(entry.slice(equals + 1));
+      defineOwn(target, keys[keys.length - 1], parseValue(entry.slice(equals + 1)));
     }
     return table;
   }
@@ -209,8 +226,7 @@ function parseManifest(text, label = "Cargo.toml") {
       arrayTable = false;
       current = root;
       for (const key of splitKey(line.slice(1, -1))) {
-        if (!current[key] || typeof current[key] !== "object" || Array.isArray(current[key])) current[key] = {};
-        current = current[key];
+        current = ensureObjectChild(current, key);
       }
       continue;
     }
@@ -226,10 +242,9 @@ function parseManifest(text, label = "Cargo.toml") {
     }
     let target = current;
     for (const key of keys.slice(0, -1)) {
-      if (!target[key] || typeof target[key] !== "object") target[key] = {};
-      target = target[key];
+      target = ensureObjectChild(target, key);
     }
-    target[keys[keys.length - 1]] = parseValue(valueText);
+    defineOwn(target, keys[keys.length - 1], parseValue(valueText));
   }
   return root;
 }

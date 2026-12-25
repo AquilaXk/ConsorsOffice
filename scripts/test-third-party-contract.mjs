@@ -169,12 +169,29 @@ function collectThirdPartyReferences(sources) {
   return refs;
 }
 
-function patternRegex(pattern) {
-  const escaped = (value) => value.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
-  if (pattern.endsWith("/")) {
-    return new RegExp(`^${pattern.slice(1, -1).split("*").map(escaped).join("[^/]*")}(?:/|$)`);
+function globMatches(pattern, value) {
+  let p = 0;
+  let v = 0;
+  let star = -1;
+  let resume = 0;
+  while (v < value.length) {
+    if (p < pattern.length && pattern[p] === value[v]) {
+      p += 1;
+      v += 1;
+    } else if (p < pattern.length && pattern[p] === "*") {
+      star = p;
+      resume = v;
+      p += 1;
+    } else if (star >= 0 && value[v] !== "/") {
+      p = star + 1;
+      resume += 1;
+      v = resume;
+    } else {
+      return false;
+    }
   }
-  return new RegExp(`^${pattern.slice(1).split("*").map(escaped).join("[^/]*")}$`);
+  while (p < pattern.length && pattern[p] === "*") p += 1;
+  return p === pattern.length;
 }
 
 function sparsePatternProblems(patterns) {
@@ -197,7 +214,15 @@ function sparsePatternProblems(patterns) {
 }
 
 function sparseMatches(pattern, rel) {
-  return patternRegex(pattern).test(rel);
+  if (pattern.endsWith("/")) {
+    const prefix = pattern.slice(1, -1);
+    if (globMatches(prefix, rel)) return true;
+    for (let index = 0; index < rel.length; index += 1) {
+      if (rel[index] === "/" && globMatches(prefix, rel.slice(0, index))) return true;
+    }
+    return false;
+  }
+  return globMatches(pattern.slice(1), rel);
 }
 
 function sparseTreeProblems(patterns, treeFiles) {

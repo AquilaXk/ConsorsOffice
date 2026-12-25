@@ -43,13 +43,21 @@ function headingSlug(rawHeading) {
   return text.replace(/ /g, "-");
 }
 
+function isClosingFence(line, fence) {
+  const lead = line.length - line.trimStart().length;
+  if (lead > 3) return false;
+  const rest = line.slice(lead);
+  let count = 0;
+  while (rest[count] === fence.marker) count += 1;
+  return count >= fence.length && /^\s*$/.test(rest.slice(count));
+}
+
 function markdownBodyLines(markdown) {
   const lines = [];
   let fence = null;
   for (const line of markdown.split(/\r?\n/)) {
     if (fence) {
-      const close = new RegExp(`^\\s{0,3}${fence.marker === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
-      if (close.test(line)) fence = null;
+      if (isClosingFence(line, fence)) fence = null;
       continue;
     }
     const open = line.match(FENCE_OPEN);
@@ -153,8 +161,24 @@ function wildcardMatches(root, token) {
   const pattern = token.slice(slash + 1);
   const dirFull = path.join(root, dirRel);
   if (!fs.existsSync(dirFull)) return false;
-  const regex = new RegExp(`^${pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
-  return fs.readdirSync(dirFull).some((name) => regex.test(name));
+  return fs.readdirSync(dirFull).some((name) => globMatches(pattern, name));
+}
+
+function globMatches(pattern, name) {
+  const parts = pattern.split("*");
+  if (parts.length === 1) return name === pattern;
+  if (!name.startsWith(parts[0])) return false;
+  let position = parts[0].length;
+  for (let index = 1; index < parts.length; index += 1) {
+    const part = parts[index];
+    if (index === parts.length - 1) {
+      return name.length >= position + part.length && name.endsWith(part);
+    }
+    const found = name.indexOf(part, position);
+    if (found < 0) return false;
+    position = found + part.length;
+  }
+  return true;
 }
 
 function checkPathToken(root, rel, rawToken, problems) {
@@ -177,8 +201,7 @@ function codeFragments(markdown) {
   let block = [];
   for (const line of lines) {
     if (fence) {
-      const close = new RegExp(`^\\s{0,3}${fence.marker === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
-      if (close.test(line)) {
+      if (isClosingFence(line, fence)) {
         fragments.push(block.join("\n"));
         block = [];
         fence = null;
@@ -218,9 +241,18 @@ function workspaceVersion(root) {
 }
 
 function stringListFromSource(source, declaration) {
-  const match = source.match(new RegExp(`${declaration}\\s*=\\s*(?:new Set\\()?\\[([^\\]]*)\\]`));
-  if (!match) return null;
-  return [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+  const start = source.indexOf(declaration);
+  if (start < 0) return null;
+  const equals = source.indexOf("=", start + declaration.length);
+  if (equals < 0) return null;
+  let index = equals + 1;
+  while (/\s/.test(source[index])) index += 1;
+  if (source.startsWith("new Set(", index)) index += "new Set(".length;
+  while (/\s/.test(source[index])) index += 1;
+  if (source[index] !== "[") return null;
+  const end = source.indexOf("]", index + 1);
+  if (end < 0) return null;
+  return [...source.slice(index + 1, end).matchAll(/"([^"]+)"/g)].map((item) => item[1]);
 }
 
 function prefixListFromSource(source) {

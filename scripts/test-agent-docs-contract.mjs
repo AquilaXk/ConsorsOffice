@@ -11,6 +11,7 @@ import { resolveGitExecutable } from "./verify-rhwp-upstream.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HYGIENE = path.join(REPO, "scripts/check-repo-hygiene.mjs");
+const IGNORE_CONTRACT = path.join(REPO, "scripts/ignore-contract.mjs");
 
 // Built at runtime so this tracked test does not contain the local-only file names it guards.
 const AGENT_DOCS = ["AGENTS", "CLAUDE", "GEMINI", "CURSOR", "COPILOT"].map((stem) => `${stem}.md`);
@@ -18,9 +19,11 @@ const AGENT_DIRS = [".agents/", ".claude/", ".codex/", ".gemini/", "docs/agent/"
 const LOCAL_ONLY_PATHS = [...AGENT_DOCS, ...AGENT_DIRS, "TODO.md"];
 
 function forbiddenPathsFromHygiene() {
-  const source = readText(HYGIENE);
+  const source = readText(IGNORE_CONTRACT);
   const block = /const FORBIDDEN_GIT_PATH_B64 = \[([\s\S]*?)\];/.exec(source);
-  assert.ok(block, "hygiene defines FORBIDDEN_GIT_PATH_B64");
+  assert.ok(block, "ignore contract defines FORBIDDEN_GIT_PATH_B64");
+  const hygiene = readText(HYGIENE);
+  assert.match(hygiene, /import \{ checkIgnoreContract, FORBIDDEN_GIT_PATHS \} from "\.\/ignore-contract\.mjs"/, "hygiene consumes the ignore contract");
   return [...block[1].matchAll(/"([^"]+)"/g)].map((match) => Buffer.from(match[1], "base64").toString("utf8"));
 }
 

@@ -247,7 +247,7 @@ test("the only Cargo config is the Windows x64 static CRT target flag with no al
     .readdirSync(repo(".cargo"), { withFileTypes: true })
     .map((entry) => entry.name)
     .sort(compareCodeUnits);
-  assert.deepEqual(entries, ["config.toml"], ".cargo holds only config.toml (no legacy config or credentials file)");
+  assert.deepEqual(entries, ["audit-allowlist.json", "config.toml"], ".cargo holds only config.toml and the audit allowlist (no legacy config or credentials file)");
   assert.ok(!fs.existsSync(repo(".cargo/config")), "a legacy .cargo/config is not allowed next to config.toml");
   const text = readText(repo(".cargo/config.toml"));
   const parsed = parseCargoToml(text, ".cargo/config.toml");

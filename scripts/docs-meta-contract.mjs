@@ -8,7 +8,7 @@ const PATH_PREFIX = /(?:^|[\s`'"(])(((?:scripts|docs|docs-site|crates|apps|confi
 const BARE_SCRIPT = /^[A-Za-z0-9_-]+\.mjs$/;
 const HEADING = /^\s{0,3}(#{1,6})[ \t]+(.*?)[ \t]*$/;
 const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
-const TYPES_LINE = /^const TYPES = new Set\(\[([^\]]*)\]\);/m;
+const TYPES_LINE = /^(?:export )?const TYPES = new Set\(\[([^\]]*)\]\);/m;
 
 function compareCodeUnits(a, b) {
   if (a < b) return -1;
@@ -371,12 +371,17 @@ function checkCommitConvention(root, docs, problems) {
       problems.push(`CONTRIBUTING.md: commit types (${docTypes.join(", ")}) must match guard types (${guardTypes.join(", ")})`);
     }
   }
-  const legacyLine = guard.split(/\r?\n/).find((line) => line.startsWith("const LEGACY ="));
-  const legacyMatch = legacyLine?.match(/\(\?:([^)]+)\)/);
-  if (legacyMatch) {
-    for (const prefix of legacyMatch[1].split("|")) {
-      if (!contributing.includes(`[${prefix}]`)) problems.push(`CONTRIBUTING.md: missing legacy commit prefix [${prefix}] allowed by guard`);
-    }
+  let legacyPrefixes = [];
+  const exportedLegacy = guard.match(/^export const LEGACY_TYPES = \[([^\]]*)\];/m);
+  if (exportedLegacy) {
+    legacyPrefixes = [...exportedLegacy[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  } else {
+    const legacyLine = guard.split(/\r?\n/).find((line) => line.startsWith("const LEGACY ="));
+    const legacyMatch = legacyLine?.match(/\(\?:([^)]+)\)/);
+    if (legacyMatch) legacyPrefixes = legacyMatch[1].split("|");
+  }
+  for (const prefix of legacyPrefixes) {
+    if (!contributing.includes(`[${prefix}]`)) problems.push(`CONTRIBUTING.md: missing legacy commit prefix [${prefix}] allowed by guard`);
   }
 }
 

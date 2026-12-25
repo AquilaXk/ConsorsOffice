@@ -637,8 +637,7 @@
         for (const row of items) {
           const recId = row.record.id, card = setAttr(el("article", "base-kanban-card"), "draggable", "true");
           card.dataset.recordId = recId;
-          card.addEventListener("dragstart", (e) => { dragged = { recId, fromKey: col.key }; e.dataTransfer?.setData?.("text/plain", recId); });
-          card.addEventListener("dragend", () => { dragged = null; });
+          card.addEventListener("dragstart", (e) => { dragged = { recId, fromKey: col.key }; e.dataTransfer?.setData?.("text/plain", recId); }); card.addEventListener("dragend", () => { dragged = null; });
           const titleTxt = (primaryField ? row.displays[primaryField.id] : "") || "(제목 없음)";
           card.appendChild(el("div", "base-kanban-card-title", titleTxt));
           const badges = el("div", "base-kanban-badges");

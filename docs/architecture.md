@@ -58,7 +58,10 @@ ConsorsOffice/
 │   ├── architecture.md                            # 시스템 아키텍처 문서
 │   ├── DEVELOPMENT.md                             # 개발 환경·검증·이식 규칙
 │   ├── environment-variables.md                    # 환경 변수 계약과 비밀 이름 예시
+│   ├── error-handling.md                          # 오류 처리 계약과 사용자 문구
 │   ├── format-support.md                          # 포맷별 지원 범위·상한
+│   ├── logging.md                                 # 로깅·진단 채널과 민감 정보 경계
+│   ├── spellcheck.md                              # 맞춤법·교정 경계
 │   ├── performance.md                             # 측정값과 병목
 │   ├── keyboard-shortcuts.md                      # 키보드 단축키
 │   ├── office-parity.md                           # 앱별 공식 메뉴 대조 요약

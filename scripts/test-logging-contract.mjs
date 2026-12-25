@@ -397,7 +397,7 @@ test("logging contract: Rust production call sites stay stderr-only except CLI o
   );
 
   const emittingFiles = [...new Set(sites.map((site) => site.file))].sort(compareCodeUnits);
-  assert.equal(emittingFiles.length, 27, `unexpected Rust emitting file count: ${emittingFiles.join(", ")}`);
+  assert.equal(emittingFiles.length, 32, `unexpected Rust emitting file count: ${emittingFiles.join(", ")}`);
   const doc = read("docs/logging.md");
   const rustSection = docBetween(doc, "### Rust 실행 파일", ["### 한글 편집기", "### macOS Quick Look", "## "]);
   assert.deepEqual(tablePaths(rustSection), emittingFiles, "docs/logging.md Rust inventory drifted from source");

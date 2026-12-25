@@ -95,7 +95,10 @@ const CLIENT_DIALOG_BY_COMMAND = {
   "hwp-data-fn-browser": "doc-fn-dialog",
   "hwp-review-comment": "doc-comment-dialog",
   "sheet-insert-shape": "sheet-shape-dialog",
+  "sheet-insert-table": "sheet-table-dialog",
+  "sheet-review-comment": "sheet-note-dialog",
   "slide-insert-table": "slide-table-dialog",
+  "slide-mod-master": "slide-layout-dialog",
   "slide-insert-chart": "slide-chart-dialog",
   "slide-insert-shape": "slide-shape-dialog",
   "slide-insert-link": "doc-link-dialog",
@@ -140,11 +143,7 @@ for (const mod of MODULES) {
         continue;
       }
       const expectedDlgId = CLIENT_DIALOG_BY_COMMAND[id];
-      if (expectedDlgId) {
-        const dlg = document.getElementById(expectedDlgId);
-        openedDialogs.set(id, Boolean(dlg?.open));
-        dlg?.close?.();
-      }
+      if (expectedDlgId) openedDialogs.set(id, expectedDlgId);
     }
     // The highlight command asks for its phrase first; the dialog's 확인 runs it.
     if (mod === "PDF") {
@@ -158,8 +157,10 @@ for (const mod of MODULES) {
       document.getElementById("btn-doc-toc-apply").click();
     }
     await flushAsyncTurns(4 * clicked.size);
-    for (const [id, isOpen] of openedDialogs.entries()) {
-      assert.equal(isOpen, true, `${id} opens its real modal dialog`);
+    for (const [id, dlgId] of openedDialogs.entries()) {
+      const dlg = document.getElementById(dlgId);
+      assert.equal(Boolean(dlg?.open), true, `${id} opens its real modal dialog`);
+      dlg?.close?.();
     }
     // `view-theme` runs the theme toggle itself; interactive dialog commands apply via user confirmation.
     const expected = menuIdsOf(catalog, mod).filter((id) => !id.endsWith("-view-theme") && !Object.hasOwn(CLIENT_DIALOG_BY_COMMAND, id));

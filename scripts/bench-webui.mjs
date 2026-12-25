@@ -2,7 +2,7 @@
 // (docs/performance.md, "WebUI"). Not part of the fast CI.
 //
 //   node scripts/bench-webui.mjs --app <consorsoffice-app> --chrome <browser> [--ui <ui dir>] [--only sheet,doc,slide,common]
-//        [--rows 100000 --cols 20] [--paras 10000] [--slides 300] [--port 18461] [--profile <n>] [--json out.json]
+//        [--rows 100000 --cols 20] [--paras 10000] [--slides 300] [--port 18461] [--profile [count]] [--json out.json]
 //   --only numfmt: a 5,000 x 20 sheet whose cells all carry a number format (bench-webui-numfmt.mjs).
 //
 // Each row is one user action: wall time (`wall`), the browser's main-thread busy time (`busy`), then its own

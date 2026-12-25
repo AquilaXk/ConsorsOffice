@@ -29,7 +29,7 @@ function leadingComment(source) {
 
 function quotedFlags(source) {
   const flags = new Set();
-  for (const match of source.matchAll(/argv\[i\]\s*===\s*["']--([a-z][a-z0-9-]*)["']/g)) flags.add(`--${match[1]}`);
+  for (const match of source.matchAll(/(?:argv\[i\]|arg)\s*===\s*["']--([a-z][a-z0-9-]*)["']/g)) flags.add(`--${match[1]}`);
   for (const match of source.matchAll(/args\.([a-z][a-z0-9_]*)(?![a-z0-9_])(?!\s*\()/g)) flags.add(`--${match[1]}`);
   for (const match of source.matchAll(/args\[["']([^"']+)["']\]/g)) flags.add(`--${match[1]}`);
   for (const match of source.matchAll(/flag\(["']([^"']+)["']/g)) flags.add(`--${match[1]}`);

@@ -30,7 +30,7 @@ test("autosave periods, limits, and conditions stay aligned with options and doc
   assert.match(ws, /mod === "SHEET"[\s\S]{0,120}sheetAutoRecoverMinutes/);
   assert.match(ws, /mod === "SLIDE"[\s\S]{0,120}slideAutoRecoverMinutes/);
   assert.match(ws, /__CONSORSOFFICE_DOC_OPTIONS__\?\.autoRecoverMinutes\?\.\(\)/);
-  assert.match(ws, /function scheduleAutoRecover\(\)/);
+  assert.match(ws, /function scheduleAutoRecover\([^)]*\)/);
   assert.match(ws, /eo-doc-options-change/);
   assert.match(ws, /pagehide/);
   assert.match(ws, /beforeunload/);

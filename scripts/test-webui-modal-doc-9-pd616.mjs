@@ -18,6 +18,7 @@ const run = async (h, cmd) => {
 const payload = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
 const tokens = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/tokens.css", import.meta.url)));
 const shellCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url)));
+const indexHtml = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/index.html", import.meta.url)));
 
 async function openDoc(win, html = "<p>첫 문단</p><p>둘째 문단</p>") {
   const h = await createWorkspaceHarness({ search: `?module=DOC&win=${win}` });
@@ -36,7 +37,6 @@ test("PD-616: 워터마크·페이지 설정·선택 창은 참조 치수 토큰
     ["--modal-sel-dialog-width", "384px"],
     ["--modal-sel-dialog-height", "467px"],
     ["--modal-sel-list-height", "403px"],
-    ["--modal-wm-color-height", "23px"],
     ["--page-setup-dialog-width", "540px"],
     ["--page-setup-dialog-height", "640px"],
     ["--page-setup-tabs-top", "10.5px"],
@@ -52,8 +52,12 @@ test("PD-616: 워터마크·페이지 설정·선택 창은 참조 치수 토큰
   assert.match(shellCss, /#doc-select-dialog \.dialog-title, #doc-select-dialog \.dialog-footer, #doc-select-dialog \.dialog-status-row\s*\{\s*display:\s*none;/);
   assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\]\s*\{[^}]*var\(--page-setup-dialog-width\)/);
   assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] \.dialog-body\s*\{[^}]*--page-setup-stage-height/);
-  assert.doesNotMatch(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] \.eo-stepper > input\.eo-stepper-input/);
-  assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] \.dialog-unit\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(shellCss, /#doc-page-setup-dialog\[data-ps-flavor="doc"\] \.eo-stepper\s*\{[^}]*position:\s*absolute;[^}]*width:\s*var\(--control-width-md\);[^}]*height:\s*var\(--control-height-sm\)/);
+  assert.match(shellCss, /#doc-watermark-dialog \.doc-wm-color-host\s*\{[^}]*height:\s*var\(--control-height-sm\)/);
+  assert.doesNotMatch(shellCss, /#doc-page-setup-dialog[^{}]*\.dialog-unit[^{}]*\{/, "page setup uses the shared unit stepper grid");
+  assert.doesNotMatch(shellCss, /#doc-select-dialog #btn-doc-select-(?:front|back) \.eo-chevron/, "selection arrows use the shared linear chevron");
+  assert.doesNotMatch(shellCss, /mask-size:\s*8px 5px/);
+  assert.doesNotMatch(indexHtml, /data-unit-inside/, "units are absorbed into the stepper without a flag");
 });
 
 test("PD-616: 워터마크 has the reference modes, labels, three buttons and saves text options; choosing 없음 clears it", async () => {

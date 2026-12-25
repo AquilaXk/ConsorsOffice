@@ -216,7 +216,7 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
   const shell = rulesIn("crates/consorsoffice-app/ui/shell.css");
   const unitRules = shell.filter((rule) => rule.selector.includes("dialog-unit"));
   const selectorParts = unitRules.reduce((sum, rule) => sum + rule.selector.split(",").length, 0);
-  assert.equal(selectorParts, 8, "dialog-unit rules keep the common stepper, review-pane rules, hidden guard and DOC page setup layout hide; the font advanced pane keeps its units inside the boxes");
+  assert.equal(selectorParts, 7, "dialog-unit rules keep the common stepper, review-pane rules and hidden guard; the font advanced pane keeps its units inside the boxes");
   const common = shell.find((rule) => rule.selector === ".eo-stepper:has(> .dialog-unit)");
   assert.ok(common, "the shared unit minimum-width rule exists");
   assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "var(--control-unit-width)");

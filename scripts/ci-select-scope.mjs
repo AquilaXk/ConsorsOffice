@@ -57,6 +57,7 @@ export const GUARD_TESTS = [
   "test-desktop-file-associations.mjs",
   "test-docs-link-contract.mjs",
   "test-docs-meta-contract.mjs",
+  "test-docs-site-contract.mjs",
   "test-drop-suppressed-sarif.mjs",
   "test-file-size-limits.mjs",
   "test-fixtures-contract.mjs",

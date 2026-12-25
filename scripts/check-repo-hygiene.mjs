@@ -29,6 +29,7 @@ import { checkParitySummary } from "./parity-summary-rule.mjs";
 import { checkDocsLinks } from "./docs-link-contract.mjs";
 import { checkIgnoreContract, FORBIDDEN_GIT_PATHS } from "./ignore-contract.mjs";
 import { checkDocsMeta } from "./docs-meta-contract.mjs";
+import { checkDocsSiteContract } from "./docs-site-contract.mjs";
 import {
   checkDesktopBundleConfig,
   checkLinuxDesktopMetadata,
@@ -299,6 +300,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/docs-meta-contract.mjs",
   "scripts/test-docs-link-contract.mjs",
   "scripts/test-docs-meta-contract.mjs",
+  "scripts/docs-site-contract.mjs",
+  "scripts/test-docs-site-contract.mjs",
   "scripts/ci-select-scope.mjs",
   "scripts/test-ci-select-scope.mjs",
   "scripts/test-scripts-contract.mjs",
@@ -583,6 +586,10 @@ for (const ignoreProblem of checkIgnoreContract(ROOT)) {
 
 for (const metaProblem of checkDocsMeta(ROOT)) {
   errors.push(`Root meta docs contract: ${metaProblem}`);
+}
+
+for (const siteProblem of checkDocsSiteContract(ROOT)) {
+  errors.push(siteProblem);
 }
 
 // Verify git tracked files never include local-only files
@@ -1024,5 +1031,5 @@ if (errors.length > 0) {
   console.error(["Repository hygiene check failed:", ...errors.map((err) => `  - ${err}`)].join("\n"));
   process.exitCode = 1;
 } else {
-  console.log(`Repository hygiene check passed (${files.length} repository files inspected, ${REQUIRED_TRACKED_CONTRACTS.length} required contracts verified, 0 local-only files tracked, WebUI CSP/XSS, markdown docs link & numeric doc-sync guards verified).`);
+  console.log(`Repository hygiene check passed (${files.length} repository files inspected, ${REQUIRED_TRACKED_CONTRACTS.length} required contracts verified, 0 local-only files tracked, WebUI CSP/XSS, markdown docs link, docs-site & numeric doc-sync guards verified).`);
 }

@@ -59,6 +59,7 @@ test("docs-only changes skip rust and webkit and run only lightweight guards", (
   assert.ok(plan.selectedTests.includes("test-design-guard.mjs"));
   assert.ok(plan.selectedTests.includes("test-docs-link-contract.mjs"));
   assert.ok(plan.selectedTests.includes("test-docs-meta-contract.mjs"));
+  assert.ok(plan.selectedTests.includes("test-docs-site-contract.mjs"));
   assert.ok(plan.selectedTests.includes("test-workflow-refs.mjs"));
   assert.ok(plan.nodeTestCount < allTests.length / 5, "docs-only should run far fewer suites than full Node");
 });

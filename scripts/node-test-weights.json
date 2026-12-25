@@ -63,6 +63,7 @@
   "test-doc-rtf-font-parity.mjs": 1,
   "test-docs-link-contract.mjs": 1,
   "test-docs-meta-contract.mjs": 1,
+  "test-docs-site-contract.mjs": 1,
   "test-drop-suppressed-sarif.mjs": 1,
   "test-file-size-limits.mjs": 1,
   "test-font-metrics-pd544.mjs": 1,

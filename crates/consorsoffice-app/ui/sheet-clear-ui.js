@@ -13,6 +13,7 @@
   const MESSAGES = {
     nothing: "지울 내용이 없습니다",
     large: "선택 범위가 너무 큼",
+    spill: "배열의 일부분을 변경할 수 없음",
   };
   const MAX_RANGES = 1000;
 
@@ -35,6 +36,19 @@
 
     // The unchanged cell of an edit that changes one thing: its text and its type tag ride along.
     const keep = (ref, entry) => ({ ref, value: entry.value ?? "", formula: entry.formula ?? "", ...(entry.t ? { t: entry.t } : {}) });
+
+    // Whether any edited cell is a result of an array whose anchor is not edited with it.
+    function cutsArray(edits, clearAnchor) {
+      const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
+      if (!spill) return false;
+      const map = snapshotDomSheetCells() || {};
+      const cleared = new Set(clearAnchor ? edits.map((edit) => String(edit.ref).toUpperCase()) : []);
+      return edits.some((edit) => {
+        const entry = map[edit.ref];
+        if (!spill.isChild(entry)) return false;
+        return !clearAnchor || typeof entry.spillOf !== "string" || !cleared.has(entry.spillOf.toUpperCase());
+      });
+    }
 
     function selection() {
       const ranges = getRanges().slice(0, MAX_RANGES + 1);
@@ -60,6 +74,10 @@
       const ranges = selection();
       if (!ranges) return false;
       const edits = entriesIn(ranges, (entry) => Boolean(entry.style)).map(([ref, entry]) => ({ ...keep(ref, entry), style: null }));
+      if (cutsArray(edits, false)) {
+        say(MESSAGES.spill);
+        return false;
+      }
       const done = edits.length > 0 || hasMerge(ranges) ? await applyCellEdits(edits, "서식 지우기", undefined, mergesOf(ranges)) : false;
       await clearRules();
       if (!done) say(MESSAGES.nothing);
@@ -72,6 +90,10 @@
       const edits = entriesIn(ranges, (entry) => Boolean(entry.link)).map(([ref, entry]) => ({ ...keep(ref, entry), link: null }));
       if (edits.length === 0) {
         say(MESSAGES.nothing);
+        return false;
+      }
+      if (cutsArray(edits, false)) {
+        say(MESSAGES.spill);
         return false;
       }
       return applyCellEdits(edits, "하이퍼링크 지우기");
@@ -89,6 +111,10 @@
       const ranges = selection();
       if (!ranges) return false;
       const edits = entriesIn(ranges, () => true).map(([ref]) => ({ ref, value: "", formula: "", style: null, link: null }));
+      if (cutsArray(edits, true)) {
+        say(MESSAGES.spill);
+        return false;
+      }
       let done = edits.length > 0 || hasMerge(ranges) ? await applyCellEdits(edits, "모두 지우기", undefined, mergesOf(ranges)) : false;
       if ((await getNoteUi()?.deleteNotesIn(ranges)) === true) done = true;
       await clearRules();

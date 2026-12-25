@@ -420,6 +420,15 @@ pub(crate) fn parse_spills(v: &StrictJsonValue) -> Result<Vec<SpillRef>, Consors
             "스필 영역이 한도를 넘었습니다.".to_string(),
         ));
     }
+    if refs.iter().enumerate().any(|(i, &a)| {
+        refs[..i]
+            .iter()
+            .any(|&b| consorsoffice_formats::spills_overlap(a, b))
+    }) {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "레이아웃 JSON이 올바르지 않습니다: spills".to_string(),
+        ));
+    }
     Ok(kept)
 }
 

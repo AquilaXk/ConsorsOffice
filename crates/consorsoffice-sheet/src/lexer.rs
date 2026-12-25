@@ -221,6 +221,9 @@ fn lex_other<'a>(
 ) -> Result<usize, FormulaError> {
     let ch = src[start..].chars().next().ok_or(FormulaError::Value)?;
     if ch.is_whitespace() {
+        if ch.is_control() {
+            return Err(FormulaError::Value);
+        }
         return Ok(start + ch.len_utf8());
     }
     if !ch.is_alphabetic() {
@@ -286,8 +289,14 @@ pub(crate) fn tokenize_formula<'a>(src: &'a str) -> Result<Vec<Token<'a>>, Formu
             return Err(FormulaError::Value);
         }
         if bytes[i].is_ascii_whitespace() {
+            if bytes[i].is_ascii_control() && !matches!(bytes[i], b'\t' | b'\r' | b'\n') {
+                return Err(FormulaError::Value);
+            }
             i += 1;
             continue;
+        }
+        if bytes[i].is_ascii_control() {
+            return Err(FormulaError::Value);
         }
         let b = bytes[i];
         if b == b'[' {

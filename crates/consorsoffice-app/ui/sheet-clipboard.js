@@ -261,10 +261,30 @@
       return edits;
     }
 
+    // Whether clearing `edits` would erase only part of an array (a result cell whose anchor is not cleared too).
+    function cutsArrayEdits(edits) {
+      const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
+      if (!spill) return false;
+      const cleared = new Set(edits.map((edit) => String(edit.ref).toUpperCase()));
+      for (const edit of edits) {
+        const entry = api.getEntry(edit.ref);
+        if (!spill.isChild(entry)) continue;
+        if (typeof entry.spillOf !== "string" || !cleared.has(entry.spillOf.toUpperCase())) return true;
+      }
+      return false;
+    }
+
+    function refuseArrayCut(edits) {
+      if (!cutsArrayEdits(edits)) return false;
+      say("배열의 일부분을 변경할 수 없음");
+      return true;
+    }
+
     function clearRange(range, dropLinks = false) {
       const area = (range.r2 - range.r1 + 1) * (range.c2 - range.c1 + 1);
-      if (area > 200000) return api.applyCellEdits(api.clearExisting(range, dropLinks), "범위 지우기");
-      return api.applyCellEdits(clearEdits(range, dropLinks), "범위 지우기");
+      const edits = area > 200000 ? api.clearExisting(range, dropLinks) : clearEdits(range, dropLinks);
+      if (refuseArrayCut(edits)) return Promise.resolve(false);
+      return api.applyCellEdits(edits, "범위 지우기");
     }
 
     // Cutting moves a merged range with its cells: the source loses the merge in the same step as its values.
@@ -299,6 +319,7 @@
           return Promise.resolve(false);
         }
       }
+      if (refuseArrayCut(edits)) return Promise.resolve(false);
       return api.applyCellEdits(edits, "범위 지우기");
     }
 
@@ -377,7 +398,7 @@
         return Promise.resolve(null);
       }
       const writesContent = mode !== "formats" && mode !== "widths";
-      if (snap.rows === null && writesContent && cutsArray(target, pasteRows, pasteCols)) {
+      if (writesContent && cutsArray(target, pasteRows, pasteCols)) {
         say("배열의 일부분을 변경할 수 없음");
         return Promise.resolve(null);
       }

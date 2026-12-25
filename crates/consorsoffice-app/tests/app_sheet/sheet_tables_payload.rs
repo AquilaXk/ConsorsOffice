@@ -462,3 +462,25 @@ fn pd237_hidden_buttons_calculated_columns_partial_structure_and_batch_rename_wo
     )
     .is_err());
 }
+
+#[test]
+fn duplicate_or_control_character_tables_are_refused() {
+    let duplicate = concat!(
+        r#"[{"name":"T","range":"A1:A3","columns":["a"]},"#,
+        r#"{"name":"t","range":"C1:C3","columns":["b"]}]"#
+    );
+    let control = concat!(
+        r#"[{"name":"T","range":"A1:A3","columns":["a\u0001b"]},"#,
+        r#" {"name":"U","range":"C1:C3","columns":["c"]}]"#
+    );
+    for tables in [duplicate, control] {
+        let sheet = sheet_with_tables(tables);
+        let payload = format!(
+            r#"{{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"표","sheets":[{sheet}]}}"#
+        );
+        assert!(
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            "accepted damaged tables {tables}"
+        );
+    }
+}

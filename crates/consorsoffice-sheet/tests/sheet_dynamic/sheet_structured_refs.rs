@@ -361,3 +361,21 @@ fn bracketed_colons_cross_sheet_ranges_and_malformed_indirect_fail_closed() {
     m._set("G1", &huge);
     assert_eq!(text(&mut m, "=INDIRECT(G1)"), "#REF!");
 }
+
+#[test]
+fn empty_and_control_character_columns_are_refused() {
+    let mut m = model();
+    for (cell, formula) in [
+        ("F1", "=SUM(Table1[[]])"),
+        ("F2", "=SUM(Table1[[#Data],[]])"),
+        ("F3", "=SUM(Table1[Q1\u{1}])"),
+        ("F4", "=SUM(Table1[[Q1]:[]])"),
+    ] {
+        m._set(cell, formula);
+    }
+    m.evaluate();
+    for cell in ["F1", "F2", "F3", "F4"] {
+        assert_eq!(m._get_text(cell), "#VALUE!", "{cell}");
+    }
+    assert_eq!(text(&mut m, "=SUM(Table1[Q1])"), "6");
+}

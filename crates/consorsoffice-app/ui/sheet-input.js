@@ -456,8 +456,13 @@
       editBox.fit(td);
     }
 
-    // A locked cell of a protected sheet is not typed into: the status line says why.
+    // A cell an array fills is not editable on its own, and a locked cell of a protected sheet is not typed into.
     function editBlocked(td) {
+      const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
+      if (spill?.isChild(api.getEntry(td.dataset.cell))) {
+        feedback("배열 수식 결과 셀은 바꿀 수 없습니다.");
+        return true;
+      }
       if (!protectApi || protectApi.cellEditable(api.getSheetName(), td._row, td._col, td._st)) return false;
       // A cell of an allowed range with a password asks it first (범위 잠금 해제).
       const range = protectApi.lockedRangeAt(api.getSheetName(), td._row, td._col);
@@ -877,7 +882,7 @@
       if (!target) return;
       ev.preventDefault();
       target.focus({ preventScroll: true });
-      startEdit(target, "enter", true);
+      if (!startEdit(target, "enter", true)) return;
       target.textContent = ev.key;
       onInput(target);
       placeCaret(target);
@@ -890,7 +895,7 @@
       const st = stateOf(td);
       if (isEditing(st)) return;
       if (ev.inputType === "insertText" || ev.inputType === "insertCompositionText") {
-        startEdit(td, "enter", true);
+        if (!startEdit(td, "enter", true)) ev.preventDefault?.();
       }
     }
 
@@ -898,7 +903,7 @@
       let td = gridTdOf(ev.target);
       if (!td) return;
       td = mergeAnchorTd(td) || td;
-      if (!isEditing(stateOf(td))) startEdit(td, "enter", true);
+      if (!isEditing(stateOf(td)) && !startEdit(td, "enter", true)) ev.preventDefault?.();
     }
 
     const mouse = host.__CONSORSOFFICE_CREATE_SHEET_MOUSE__({

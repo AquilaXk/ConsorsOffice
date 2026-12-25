@@ -37,7 +37,7 @@ impl SpillRef {
     pub fn a1(&self) -> String {
         let end = |row: u32, col: u32| {
             let mut text = String::new();
-            let mut n = col + 1;
+            let mut n = u64::from(col) + 1;
             let mut letters = Vec::new();
             while n > 0 {
                 letters.push(b'A' + ((n - 1) % 26) as u8);
@@ -45,14 +45,12 @@ impl SpillRef {
             }
             letters.reverse();
             text.push_str(std::str::from_utf8(&letters).unwrap_or(""));
-            text.push_str(&(row + 1).to_string());
+            text.push_str(&(u64::from(row) + 1).to_string());
             text
         };
-        format!(
-            "{}:{}",
-            end(self.row, self.col),
-            end(self.row + self.rows - 1, self.col + self.cols - 1)
-        )
+        let last_row = self.row.saturating_add(self.rows.saturating_sub(1));
+        let last_col = self.col.saturating_add(self.cols.saturating_sub(1));
+        format!("{}:{}", end(self.row, self.col), end(last_row, last_col))
     }
 }
 
@@ -159,6 +157,43 @@ impl<'a> SpillCover<'a> {
 /// Whether `(row, col)` lies strictly after the anchor inside any of `spills`.
 pub fn is_covered_by_spills(spills: &[SpillRef], row: u32, col: u32) -> bool {
     spills.iter().any(|r| r.covers_after_anchor(row, col))
+}
+
+/// Whether two spill areas share any cell (including their anchor cells).
+pub fn spills_overlap(a: SpillRef, b: SpillRef) -> bool {
+    if a.rows == 0 || a.cols == 0 || b.rows == 0 || b.cols == 0 {
+        return true;
+    }
+    let a_r1 = a.row.saturating_add(a.rows - 1);
+    let a_c1 = a.col.saturating_add(a.cols - 1);
+    let b_r1 = b.row.saturating_add(b.rows - 1);
+    let b_c1 = b.col.saturating_add(b.cols - 1);
+    a.row <= b_r1 && b.row <= a_r1 && a.col <= b_c1 && b.col <= a_c1
+}
+
+/// Whether a sheet's spill list is a valid, bounded, non-overlapping list of areas.
+pub fn spills_within_bounds(refs: &[SpillRef], max_rows: u32, max_cols: u32) -> bool {
+    if refs.len() > MAX_SPILL_REFS {
+        return false;
+    }
+    let mut covered = 0u64;
+    let max_cells = MAX_SPILL_REF_CELLS as u64;
+    for (i, r) in refs.iter().enumerate() {
+        let area = r.area();
+        let fits = r.rows >= 1
+            && r.cols >= 1
+            && area > 1
+            && r.row.checked_add(r.rows).is_some_and(|end| end <= max_rows)
+            && r.col.checked_add(r.cols).is_some_and(|end| end <= max_cols);
+        if !fits || covered.saturating_add(area) > max_cells {
+            return false;
+        }
+        covered += area;
+        if refs[..i].iter().any(|&other| spills_overlap(other, *r)) {
+            return false;
+        }
+    }
+    true
 }
 
 /// The refs that fit the bounds of a sheet and the budget, one per anchor, by position.

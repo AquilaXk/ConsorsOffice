@@ -9,6 +9,7 @@
 
   const MAX_ROW = 1048576;
   const MAX_COL = 16384;
+  const MAX_SPILL_CELLS = 2097152;
   const LEADING_EQUALS_RE = /^=/;
   const GETPIVOTDATA_CALL_RE = /GETPIVOTDATA\s*\(/i;
   const QUOTED_SHEET_RE = /^'(.*)'$/s;
@@ -24,26 +25,34 @@
   const refOf = (row, col) => refs().refOf(row, col);
 
   const isChild = (entry) => Boolean(entry && entry.spillOf);
-  const isAnchor = (entry) => Boolean(entry && entry.spillRows > 0);
+  const isSpan = (value, max) => Number.isSafeInteger(value) && value >= 1 && value <= max;
+  const isDims = (rows, cols) =>
+    isSpan(rows, MAX_ROW) &&
+    isSpan(cols, MAX_COL) &&
+    Number.isSafeInteger(rows * cols) &&
+    rows * cols <= MAX_SPILL_CELLS;
+  const gridA1 = (at, rows, cols) => at && at.row + rows - 1 <= MAX_ROW && at.col + cols - 1 <= MAX_COL;
+  const isAnchor = (entry) => Boolean(entry && isDims(entry.spillRows, entry.spillCols));
 
   // The area a cell belongs to: `{ anchor, r0, c0, r1, c1 }` (1-based, inclusive), `null` for a cell that is no part of one.
-  // `source` is a sheet model or a function that gives the entry of a ref.
+  // `source` is a sheet model or a function that gives the entry of a ref. A damaged anchor (size outside the sheet or
+  // not a positive integer pair) is no area at all.
   function areaOf(source, ref) {
     const get = typeof source === "function" ? source : (r) => source?.[r];
     const entry = get(ref);
     const anchorRef = isChild(entry) ? entry.spillOf : isAnchor(entry) ? ref : null;
     const anchor = anchorRef ? get(anchorRef) : null;
     const at = anchorRef ? parseRef(anchorRef) : null;
-    if (!at || !isAnchor(anchor)) return null;
+    if (!at || !isAnchor(anchor) || !gridA1(at, anchor.spillRows, anchor.spillCols)) return null;
     return { anchor: anchorRef, r0: at.row, c0: at.col, r1: at.row + anchor.spillRows - 1, c1: at.col + anchor.spillCols - 1 };
   }
 
   function forEachChild(anchorRef, rows, cols, visit) {
     const at = parseRef(anchorRef);
-    if (!at) return;
+    if (!at || !isDims(rows, cols) || !gridA1(at, rows, cols)) return;
     for (let r = 0; r < rows; r += 1) {
       for (let c = 0; c < cols; c += 1) {
-        if (r + c > 0 && at.row + r <= MAX_ROW && at.col + c <= MAX_COL) visit(refOf(at.row + r, at.col + c));
+        if (r + c > 0) visit(refOf(at.row + r, at.col + c));
       }
     }
   }
@@ -64,6 +73,10 @@
   function clearArea(map, anchorRef) {
     const anchor = map[anchorRef];
     if (!isAnchor(anchor)) {
+      if (anchor && typeof anchor === "object") {
+        delete anchor.spillRows;
+        delete anchor.spillCols;
+      }
       // The formula was edited or removed, so its entry no longer says how big the area was: look for its cells.
       for (const ref of Object.keys(map)) if (map[ref]?.spillOf === anchorRef) release(map, ref);
       return;
@@ -79,13 +92,14 @@
   // hyperlink) is an empty cell: the array fills it and the cell keeps its format, so a cell unlocked on a protected sheet
   // is still unlocked with a value in it (PD-222).
   function fillArea(map, anchorRef, rows, cols, valueOf, linkOf) {
-    const anchor = map[anchorRef];
-    if (!anchor) return;
+    const at = parseRef(anchorRef);
+    const anchor = map?.[anchorRef];
+    if (!at || !anchor || !isDims(rows, cols) || !gridA1(at, rows, cols)) return false;
     anchor.spillRows = rows;
     anchor.spillCols = cols;
     forEachChild(anchorRef, rows, cols, (ref) => {
       const held = map[ref];
-      if (held && !held.spillOf && (held.value || held.formula)) return;
+      if (held && (held.spillOf ? held.spillOf !== anchorRef : held.value || held.formula)) return;
       const value = valueOf(ref);
       const child = { value: value === undefined || value === null ? "" : String(value), formula: "", spillOf: anchorRef };
       if (linkOf && linkOf(ref) === true) child.formulaLink = true;
@@ -93,13 +107,22 @@
       if (held?.link) child.link = held.link;
       map[ref] = child;
     });
+    return true;
   }
 
   // One entry of the engine's `spills` list: `{ cell, rows, cols, blocked }` (`rows` 0: the formula no longer
-  // spills). `valueOf(ref)` gives the value of a cell the array filled.
+  // spills). `valueOf(ref)` gives the value of a cell the array filled. A damaged entry is refused without touching the model.
   function applyInfo(map, info, valueOf, linkOf) {
-    clearArea(map, info.cell);
-    if (info.rows > 0 && info.blocked !== true) fillArea(map, info.cell, info.rows, info.cols, valueOf, linkOf);
+    if (!map || typeof map !== "object" || !info || typeof info !== "object") return false;
+    const cell = typeof info.cell === "string" ? info.cell : "";
+    if (!parseRef(cell)) return false;
+    if (!Number.isSafeInteger(info.rows) || !Number.isSafeInteger(info.cols)) return false;
+    if (info.blocked !== undefined && typeof info.blocked !== "boolean") return false;
+    if (info.rows < 0 || info.cols < 0 || (info.rows === 0) !== (info.cols === 0)) return false;
+    if (info.rows > 0 && (!isDims(info.rows, info.cols) || !gridA1(parseRef(cell), info.rows, info.cols))) return false;
+    clearArea(map, cell);
+    if (info.rows > 0 && info.blocked !== true) fillArea(map, cell, info.rows, info.cols, valueOf, linkOf);
+    return true;
   }
 
   // The new value (and `HYPERLINK` flag, PD-236) of a cell an array filled; false when the cell is not one.
@@ -169,7 +192,7 @@
         const entry = map[ref];
         if (isChild(entry)) release(map, ref);
         else {
-          if (isAnchor(entry)) {
+          if (entry && typeof entry === "object" && ("spillRows" in entry || "spillCols" in entry)) {
             delete entry.spillRows;
             delete entry.spillCols;
           }
@@ -179,21 +202,34 @@
         }
       }
     }
+    const claimed = new Map();
     for (const spill of Array.isArray(spills) ? spills : []) {
-      const map = sheets?.[spill.sheet];
-      if (!map || spill.blocked === true || !(spill.rows > 0)) continue;
-      const at = parseRef(spill.cell);
-      if (!at) continue;
+      if (!spill || typeof spill !== "object") continue;
+      const map = typeof spill.sheet === "string" && Object.hasOwn(sheets || {}, spill.sheet) ? sheets[spill.sheet] : null;
+      if (!map || typeof map !== "object") continue;
+      if (spill.blocked !== undefined && typeof spill.blocked !== "boolean") continue;
+      if (spill.blocked === true) continue;
+      const cell = typeof spill.cell === "string" ? spill.cell : "";
+      const at = parseRef(cell);
+      if (!at || !isDims(spill.rows, spill.cols) || !gridA1(at, spill.rows, spill.cols)) continue;
+      const total = spill.rows * spill.cols;
+      if (!Array.isArray(spill.values) || spill.values.length !== total) continue;
+      if (spill.links !== undefined && (!Array.isArray(spill.links) || spill.links.length !== total)) continue;
+      const r2 = at.row + spill.rows - 1, c2 = at.col + spill.cols - 1;
+      const areas = claimed.get(spill.sheet) || [];
+      if (areas.some(([r1, c1, ar2, ac2]) => at.row <= ar2 && r1 <= r2 && at.col <= ac2 && c1 <= c2)) continue;
+      areas.push([at.row, at.col, r2, c2]);
+      claimed.set(spill.sheet, areas);
       const hasLinks = Array.isArray(spill.links);
-      if (hasLinks && map[spill.cell]) writeAnchorFormulaLink(map[spill.cell], Boolean(spill.links[0]));
+      if (hasLinks && map[cell]) writeAnchorFormulaLink(map[cell], Boolean(spill.links[0]));
       fillArea(
         map,
-        spill.cell,
+        cell,
         spill.rows,
         spill.cols,
         (ref) => {
           const p = parseRef(ref);
-          return spill.values?.[(p.row - at.row) * spill.cols + (p.col - at.col)];
+          return spill.values[(p.row - at.row) * spill.cols + (p.col - at.col)];
         },
         hasLinks || linkSet
           ? (ref) => {
@@ -214,7 +250,7 @@
     for (const ref of Object.keys(map || {})) {
       const entry = map[ref];
       const at = isAnchor(entry) ? parseRef(ref) : null;
-      if (at && entry.spillRows * entry.spillCols > 1) {
+      if (at && gridA1(at, entry.spillRows, entry.spillCols) && entry.spillRows * entry.spillCols > 1) {
         out.push(ref + ":" + refOf(at.row + entry.spillRows - 1, at.col + entry.spillCols - 1));
       }
     }
@@ -232,11 +268,11 @@
     const locked = [];
     for (const ref of Object.keys(map || {})) {
       const style = map[ref]?.style;
-      const isUnlocked = style?.unlocked === true && !closedFlag(style?.locked);
-      const isLocked = !isUnlocked && closedFlag(style?.locked);
-      if (!isUnlocked && !isLocked) continue;
-      const at = parseRef(ref);
-      if (at) (isUnlocked ? unlocked : locked).push([at.row, at.col, at.col]);
+        const isUnlocked = style?.unlocked === true && !closedFlag(style?.locked);
+        const isLocked = !isUnlocked && closedFlag(style?.locked);
+        if (!isUnlocked && !isLocked) continue;
+        const at = parseRef(ref);
+        if (at && unlocked.length + locked.length < MAX_LOCK_CELLS) (isUnlocked ? unlocked : locked).push([at.row, at.col, at.col]);
     }
     // The ranges open now (without a password, or opened by one in this window) are open to everyone in it.
     const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;

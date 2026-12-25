@@ -106,3 +106,24 @@ fn a_filled_cell_whose_text_starts_with_an_equals_sign_stays_text() {
         }
     }
 }
+
+#[test]
+fn damaged_spill_lists_in_a_save_request_are_refused() {
+    for spills in [
+        r#"["C1:C3","C2:C4"]"#.to_string(),
+        r#"["C1:C3","C1:C3"]"#.to_string(),
+        r#"["C1:C1"]"#.to_string(),
+        format!("[{}]", vec![r#""A1:A2""#; 4_097].join(",")),
+    ] {
+        let sheet = format!(
+            r#"{{"name":"S","cells":[{{"ref":"C1","raw":"=SEQUENCE(3)"}}],"spills":{spills}}}"#
+        );
+        let payload = format!(
+            r#"{{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"t","sheets":[{sheet}]}}"#
+        );
+        assert!(
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            "accepted damaged spills {spills}"
+        );
+    }
+}

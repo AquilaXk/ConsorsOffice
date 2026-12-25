@@ -563,18 +563,50 @@ impl GridTextSink {
                     if let (true, (Some(rows), Some(cols)), true) =
                         (self.want_spills, cell.matrix, text.starts_with('='))
                     {
+                        if rows == 0 || cols == 0 {
+                            return Err(ods_budget_error(
+                                "ODS 배열 수식 매트릭스 범위가 올바르지 않습니다.",
+                            ));
+                        }
                         if rows > 1 || cols > 1 {
                             if self.spills.len() >= MAX_SPILLS_PER_SHEET {
                                 return Err(ods_budget_error(
                                     "ODS 시트당 배열 수식 스필 개수가 허용 상한을 초과했습니다.",
                                 ));
                             }
-                            self.spills.push(crate::SpillRef {
+                            let spill = crate::SpillRef {
                                 row: r,
                                 col: c,
                                 rows,
                                 cols,
-                            });
+                            };
+                            let fits = r
+                                .checked_add(rows)
+                                .is_some_and(|end| end <= OdfCodec::MAX_ROWS + 1)
+                                && c.checked_add(cols)
+                                    .is_some_and(|end| end <= OdfCodec::MAX_COLS + 1);
+                            if !fits {
+                                return Err(ods_budget_error(
+                                    "ODS 배열 수식 매트릭스 범위가 허용 범위를 초과했습니다.",
+                                ));
+                            }
+                            if self.spills.iter().any(|&s| crate::spills_overlap(s, spill)) {
+                                return Err(ods_budget_error(
+                                    "ODS 배열 수식 스필 영역이 겹칩니다.",
+                                ));
+                            }
+                            let total: u64 = self
+                                .spills
+                                .iter()
+                                .map(crate::SpillRef::area)
+                                .sum::<u64>()
+                                .saturating_add(spill.area());
+                            if total > crate::MAX_SPILL_REF_CELLS as u64 {
+                                return Err(ods_budget_error(
+                                    "ODS 배열 수식 스필 영역이 허용 상한을 초과했습니다.",
+                                ));
+                            }
+                            self.spills.push(spill);
                         }
                     }
                     self.cells.push((r, c, text.clone()));

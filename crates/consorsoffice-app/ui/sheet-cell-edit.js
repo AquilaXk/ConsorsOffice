@@ -172,6 +172,25 @@
       const editSheet = st.sheetName, rawDom = grid.readTdValue(td), editBaseline = st.editBaseline;
       const edited = Boolean(st.userEdited) || (editBaseline !== null ? rawDom !== editBaseline : rawDom !== st.initialText);
       const wasEditing = Boolean(st.mode) || edited;
+      const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
+      if (edited && spill?.isChild(sheetDataStore[editSheet]?.[td.dataset.cell])) {
+        const r = st.restore || {
+          text: st.initialText,
+          formula: !st.initialCt && isFormulaStr(st.initialRaw) ? st.initialRaw : "",
+          ct: st.initialCt || "",
+        };
+        td._ct = r.ct || "";
+        grid.setDisplayValue(td, r.text);
+        if (r.formula) td.dataset.formula = r.formula;
+        else delete td.dataset.formula;
+        st.userEdited = false;
+        retractCellUndoSnapshot(st);
+        getInput().endEdit(td);
+        releaseCellFocus(td, keepFocus);
+        const feedback = document.getElementById("status-command-feedback");
+        if (feedback) feedback.textContent = "배열 수식 결과 셀은 바꿀 수 없습니다.";
+        return Promise.resolve(false);
+      }
       getInput().endEdit(td);
       let nextValue = st.initialText;
       if (edited) {

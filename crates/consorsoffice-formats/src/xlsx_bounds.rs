@@ -26,6 +26,15 @@ impl OoxmlCodec {
             ));
         }
         for styling in stylings {
+            if !crate::spills_within_bounds(
+                &styling.spills,
+                Self::MAX_XLSX_ROWS,
+                Self::MAX_XLSX_COLS,
+            ) {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                    "XLSX 배열 수식 스필 영역이 허용 범위를 초과했거나 겹칩니다.".to_string(),
+                ));
+            }
             let cell = styling
                 .cells
                 .keys()

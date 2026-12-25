@@ -179,3 +179,74 @@ fn functions_that_came_after_the_first_file_format_are_written_with_the_future_p
     let (read, _) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
     assert_eq!(read[0].1, cells);
 }
+
+#[test]
+fn damaged_or_overlapping_spill_lists_are_refused_by_xlsx_and_ods_writers() {
+    let sheets = vec![(
+        "Sheet1".to_string(),
+        vec![(0, 0, "=SEQUENCE(2)".to_string())],
+    )];
+    let cases = [
+        vec![SpillRef {
+            row: 0,
+            col: 0,
+            rows: 0,
+            cols: 1,
+        }],
+        vec![
+            SpillRef {
+                row: 0,
+                col: 0,
+                rows: 2,
+                cols: 1,
+            };
+            2
+        ],
+        vec![
+            SpillRef {
+                row: 0,
+                col: 0,
+                rows: 3,
+                cols: 1,
+            },
+            SpillRef {
+                row: 1,
+                col: 0,
+                rows: 3,
+                cols: 1,
+            },
+        ],
+        vec![SpillRef {
+            row: 1_048_575,
+            col: 0,
+            rows: 2,
+            cols: 1,
+        }],
+    ];
+    for spills in cases {
+        let styling = vec![SheetStyling {
+            spills,
+            ..Default::default()
+        }];
+        assert!(
+            OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &styling).is_err(),
+            "xlsx accepted damaged spills"
+        );
+        assert!(
+            OdfCodec::pack_ods_multi_styled(&sheets, &styling).is_err(),
+            "ods accepted damaged spills"
+        );
+    }
+    // The valid area still writes and reads back.
+    let valid = vec![SheetStyling {
+        spills: vec![SpillRef {
+            row: 0,
+            col: 0,
+            rows: 2,
+            cols: 1,
+        }],
+        ..Default::default()
+    }];
+    assert!(OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &valid).is_ok());
+    assert!(OdfCodec::pack_ods_multi_styled(&sheets, &valid).is_ok());
+}

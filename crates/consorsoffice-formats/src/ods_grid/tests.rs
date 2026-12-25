@@ -521,3 +521,12 @@ fn giant_spill_covers_without_hashset_expansion() {
         .iter()
         .any(|&(r, c, ref v)| (r, c) == (500, 2001) && v == "outside_col"));
 }
+
+#[test]
+fn overlapping_ods_matrix_formulas_fail_closed() {
+    let xml = content(&[(
+        "table:name=\"Sheet1\"",
+        r#"<table:table-row><table:table-cell table:formula="of:=SEQUENCE(3)" table:number-matrix-rows-spanned="3" table:number-matrix-columns-spanned="1"><text:p>1</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell table:formula="of:=SEQUENCE(2)" table:number-matrix-rows-spanned="2" table:number-matrix-columns-spanned="1"><text:p>1</text:p></table:table-cell></table:table-row>"#,
+    )]);
+    assert!(crate::sheet_styling::ods_grid::read_ods_sheets_with_styling(&xml).is_err());
+}

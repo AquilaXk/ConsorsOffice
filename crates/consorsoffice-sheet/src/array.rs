@@ -25,21 +25,38 @@ pub(crate) struct Grid {
     pub(crate) links: Option<Vec<u32>>,
 }
 
+/// Array cells carry finite numbers only, as cell results do: a value that overflowed becomes `#NUM!`.
+fn sanitize_cells(data: &mut [EvaluatedCellValue]) {
+    for cell in data {
+        if let EvaluatedCellValue::Number(n) = cell {
+            if !n.is_finite() {
+                *cell = EvaluatedCellValue::Error(FormulaError::Num);
+            } else if *n == 0.0 {
+                *n = 0.0;
+            }
+        }
+    }
+}
+
 impl Grid {
     pub(crate) fn scalar(value: EvaluatedCellValue) -> Self {
+        let mut data = vec![value];
+        sanitize_cells(&mut data);
         Self {
             rows: 1,
             cols: 1,
-            data: vec![value],
+            data,
             links: None,
         }
     }
 
     pub(crate) fn scalar_with_link(value: EvaluatedCellValue, link_id: u32) -> Self {
+        let mut data = vec![value];
+        sanitize_cells(&mut data);
         Self {
             rows: 1,
             cols: 1,
-            data: vec![value],
+            data,
             links: (link_id != 0).then(|| vec![link_id]),
         }
     }
@@ -48,8 +65,9 @@ impl Grid {
         Self::scalar(EvaluatedCellValue::Error(e))
     }
 
-    pub(crate) fn from_rows(rows: usize, cols: usize, data: Vec<EvaluatedCellValue>) -> Self {
+    pub(crate) fn from_rows(rows: usize, cols: usize, mut data: Vec<EvaluatedCellValue>) -> Self {
         debug_assert_eq!(rows * cols, data.len());
+        sanitize_cells(&mut data);
         Self {
             rows,
             cols,
@@ -61,10 +79,11 @@ impl Grid {
     pub(crate) fn from_rows_with_links(
         rows: usize,
         cols: usize,
-        data: Vec<EvaluatedCellValue>,
+        mut data: Vec<EvaluatedCellValue>,
         links: Option<Vec<u32>>,
     ) -> Self {
         debug_assert_eq!(rows * cols, data.len());
+        sanitize_cells(&mut data);
         Self {
             rows,
             cols,
@@ -141,7 +160,8 @@ impl Grid {
         let mut idx = 0usize;
         for r in 0..rows {
             for c in 0..cols {
-                let (cell, link_id) = f(r, c);
+                let (mut cell, link_id) = f(r, c);
+                sanitize_cells(std::slice::from_mut(&mut cell));
                 let hb = cell.heap_bytes();
                 if hb > 0 {
                     ctx.charge_array_extra_bytes(hb)?;

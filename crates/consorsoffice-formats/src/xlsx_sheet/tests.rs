@@ -602,3 +602,40 @@ fn hostile_repeated_collapsed_columns_stay_bounded_and_deduplicated() {
         started.elapsed()
     );
 }
+
+#[test]
+fn legacy_cse_with_zero_cell_metadata_keeps_its_subordinate_values() {
+    let table = SharedStrings::from_strings(&[]);
+    let xml = r#"<worksheet><sheetData><row r="1"><c r="A1" cm="0"><f t="array" ref="A1:A2">1+2</f><v>3</v></c></row><row r="2"><c r="A2"><v>4</v></c></row></sheetData></worksheet>"#;
+    let scan = scan_worksheet(
+        xml,
+        &table,
+        &XfStyles::default(),
+        true,
+        &mut DecodeBudget::new(),
+    )
+    .unwrap();
+    assert!(scan.styling.spills.is_empty());
+    assert!(scan
+        .cells
+        .iter()
+        .any(|&(r, c, ref v)| (r, c) == (1, 0) && v == "4"));
+}
+
+#[test]
+fn malformed_or_misplaced_array_refs_are_refused() {
+    let table = SharedStrings::from_strings(&[]);
+    for xml in [
+        r#"<worksheet><sheetData><row r="1"><c r="A1"><f t="array" ref="B1:B2">SEQUENCE(2)</f><v>1</v></c></row></sheetData></worksheet>"#,
+        r#"<worksheet><sheetData><row r="1"><c r="A1"><f t="array" ref="A1:B2:C3">SEQUENCE(2)</f><v>1</v></c></row></sheetData></worksheet>"#,
+    ] {
+        assert!(scan_worksheet(
+            xml,
+            &table,
+            &XfStyles::default(),
+            true,
+            &mut DecodeBudget::new(),
+        )
+        .is_err());
+    }
+}

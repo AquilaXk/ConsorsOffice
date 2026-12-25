@@ -45,12 +45,20 @@
     // The formula bar writes its text into the active cell, so a locked cell of a protected sheet refuses it
     // (PD-216) and the bar shows the cell again.
     function formulaBarBlocked() {
-      const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
+      const ref = getActiveSheetCellRef() || "A1";
       const sheet = getActiveSheetName();
-      const at = gridUtils.parseRef(getActiveSheetCellRef() || "A1");
-      if (!guard || !at || guard.cellEditable(sheet, at.row, at.col, sheetDataStore[sheet]?.[getActiveSheetCellRef()]?.style)) return false;
+      const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
+      if (spill?.isChild(sheetDataStore[sheet]?.[ref])) {
+        const fb = document.getElementById("status-command-feedback");
+        if (fb) fb.textContent = "배열 수식 결과 셀은 바꿀 수 없습니다.";
+        updateSheetSelectionAndAggregates(ref);
+        return true;
+      }
+      const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
+      const at = gridUtils.parseRef(ref);
+      if (!guard || !at || guard.cellEditable(sheet, at.row, at.col, sheetDataStore[sheet]?.[ref]?.style)) return false;
       guard.alertBlocked();
-      updateSheetSelectionAndAggregates(getActiveSheetCellRef() || "A1");
+      updateSheetSelectionAndAggregates(ref);
       return true;
     }
 

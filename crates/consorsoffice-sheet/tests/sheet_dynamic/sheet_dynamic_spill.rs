@@ -370,3 +370,27 @@ fn a_protected_sheet_does_not_let_an_array_spill_over_locked_cells() {
     m.evaluate();
     assert_eq!(m._get_text("B3"), "6");
 }
+
+#[test]
+fn overflowing_array_values_fail_closed_instead_of_storing_non_finite_numbers() {
+    let mut m = new_empty_model();
+    m._set("A1", "=SEQUENCE(3,1,1E308,1E308)");
+    m._set("B1", "=RANDARRAY(2,1,-1E308,1E308)");
+    m._set("C1", "=MMULT({1E308,0;0,1E308},{1E308,0;0,1E308})");
+    m._set("E1", "=SEQUENCE(2,1,1E308,-1E308)");
+    m._set("F1", "={1,\u{000b}2}");
+    m._set("F2", "={1,\u{0001}2}");
+    m.evaluate();
+    assert_eq!(m._get_text("A1"), "#NUM!");
+    assert_eq!(m._get_text("A2"), "");
+    assert_eq!(m._get_text("B1"), "#NUM!");
+    assert_eq!(m._get_text("B2"), "");
+    assert_eq!(m._get_text("C1"), "#NUM!");
+    assert_eq!(m._get_text("D1"), "0");
+    assert_eq!(m._get_text("C2"), "0");
+    assert_eq!(m._get_text("D2"), "#NUM!");
+    assert_eq!(m._get_text("E1"), "1E+308");
+    assert_eq!(m._get_text("E2"), "0");
+    assert_eq!(m._get_text("F1"), "#VALUE!");
+    assert_eq!(m._get_text("F2"), "#VALUE!");
+}

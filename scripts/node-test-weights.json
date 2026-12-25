@@ -415,6 +415,7 @@
   "test-webui-security-ipc.mjs": 39,
   "test-webui-session-context.mjs": 104,
   "test-webui-sheet-arrange-pd468.mjs": 30,
+  "test-webui-sheet-array-formula-contract.mjs": 2,
   "test-webui-sheet-atomicity.mjs": 93,
   "test-webui-sheet-autofill-contract.mjs": 20,
   "test-webui-sheet-batch2-pd454.mjs": 80,

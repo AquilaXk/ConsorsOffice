@@ -230,7 +230,11 @@ impl<'s> WorksheetBuilder<'s> {
                 "s" => {
                     style.get_or_insert_with(|| unescape_cow(value));
                 }
-                "cm" => has_cm = true,
+                "cm" => {
+                    if value.trim().parse::<u32>().is_ok_and(|index| index > 0) {
+                        has_cm = true;
+                    }
+                }
                 _ => {}
             }
         }
@@ -673,10 +677,19 @@ impl<'s> WorksheetBuilder<'s> {
             return Ok(());
         }
         let Some(area) = crate::sheet_styling::xlsx_layout::parse_merge(reference) else {
-            return Ok(());
+            let single = crate::CellBox::parse(reference)
+                .is_some_and(|b| b.row0 == row && b.col0 == col && b.row1 == row && b.col1 == col);
+            if single {
+                return Ok(());
+            }
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "XLSX 배열 수식 범위가 올바르지 않습니다.".to_string(),
+            ));
         };
         if (area.row0, area.col0) != (row, col) {
-            return Ok(());
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "XLSX 배열 수식 범위가 수식 셀과 일치하지 않습니다.".to_string(),
+            ));
         }
         let (Some(rows), Some(cols)) = (
             area.row1
@@ -686,21 +699,44 @@ impl<'s> WorksheetBuilder<'s> {
                 .checked_sub(area.col0)
                 .and_then(|d| d.checked_add(1)),
         ) else {
-            return Ok(());
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "XLSX 배열 수식 범위를 읽을 수 없습니다.".to_string(),
+            ));
         };
-        if rows > 1 || cols > 1 {
-            if self.styling.spills.len() >= crate::MAX_SPILL_REFS {
-                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-                    "XLSX 시트당 배열 수식 스필 개수가 허용 상한을 초과했습니다.".to_string(),
-                ));
-            }
-            self.styling.spills.push(crate::SpillRef {
-                row,
-                col,
-                rows,
-                cols,
-            });
+        let spill = crate::SpillRef {
+            row,
+            col,
+            rows,
+            cols,
+        };
+        if self.styling.spills.len() >= crate::MAX_SPILL_REFS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "XLSX 시트당 배열 수식 스필 개수가 허용 상한을 초과했습니다.".to_string(),
+            ));
         }
+        if self
+            .styling
+            .spills
+            .iter()
+            .any(|&s| crate::spills_overlap(s, spill))
+        {
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "XLSX 배열 수식 스필 영역이 겹칩니다.".to_string(),
+            ));
+        }
+        let total: u64 = self
+            .styling
+            .spills
+            .iter()
+            .map(crate::SpillRef::area)
+            .sum::<u64>()
+            .saturating_add(spill.area());
+        if total > crate::MAX_SPILL_REF_CELLS as u64 {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "XLSX 배열 수식 스필 영역이 허용 상한을 초과했습니다.".to_string(),
+            ));
+        }
+        self.styling.spills.push(spill);
         Ok(())
     }
 

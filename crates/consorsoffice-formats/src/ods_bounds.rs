@@ -30,6 +30,12 @@ impl OdfCodec {
         }
         crate::sheet_styling::sheet_cell_styles::check_style_refs(stylings)?;
         for styling in stylings {
+            if !crate::spills_within_bounds(&styling.spills, Self::MAX_ROWS + 1, Self::MAX_COLS + 1)
+            {
+                return Err(ods_budget_error(
+                    "ODS 배열 수식 스필 영역이 허용 범위를 초과했거나 겹칩니다.",
+                ));
+            }
             let bad_cell = styling
                 .cells
                 .keys()

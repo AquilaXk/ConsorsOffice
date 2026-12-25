@@ -426,12 +426,12 @@
 
   function columnElement(cur) {
     const first = readCurGroup(cur);
-    if (first === null || hasBareBracket(first)) return null;
+    if (first === null || first === "" || hasBareBracket(first)) return null;
     skipSpaces(cur);
     if (cur.text[cur.at] !== ":") return { kind: "one", a: unescapeCol(first) };
     cur.at += 1;
     const second = readCurGroup(cur);
-    if (second === null || hasBareBracket(second)) return null;
+    if (second === null || second === "" || hasBareBracket(second)) return null;
     return { kind: "span", a: unescapeCol(first), b: unescapeCol(second) };
   }
 
@@ -478,7 +478,7 @@
   }
 
   function parseStructuredGroup(group) {
-    if (group.length < 2 || groupEnd(group, 0) !== group.length) return null;
+    if (group.length < 2 || groupEnd(group, 0) !== group.length || /[\u0000-\u001f\u007f-\u009f]/.test(group)) return null;
     const inner = group.slice(1, -1);
     const s = inner.trimStart();
     if (s === "") return { items: 0, columns: { kind: "all" } };

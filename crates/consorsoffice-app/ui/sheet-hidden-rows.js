@@ -53,7 +53,7 @@
         const isLocked = !isUnlocked && closedFlag(style?.locked);
         if (!isUnlocked && !isLocked) continue;
         const at = parseRef(ref);
-        if (at) (isUnlocked ? unlocked : locked).push([at.row, at.col, at.col]);
+        if (at && unlocked.length + locked.length < MAX_LOCK_CELLS) (isUnlocked ? unlocked : locked).push([at.row, at.col, at.col]);
       }
       const p = layout?.protectOf?.(name);
       if (p?.on === true) {

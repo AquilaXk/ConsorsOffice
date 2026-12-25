@@ -14,6 +14,9 @@
   const MAX_DEPTH = 64; // the nesting of parentheses, calls and unary signs
   const MAX_STEPS = 256; // the calculations of one evaluation, nested cells included
   const MAX_FRAMES = 8; // the cells stepped into, one inside the other
+  const MAX_ARRAY_CELLS = 2097152;
+  const MAX_SHEET_ROWS = 1048576;
+  const MAX_SHEET_COLS = 16384;
 
   const MARK_OPEN = "\u0001";
   const MARK_CLOSE = "\u0002";
@@ -52,6 +55,8 @@
     const tokens = [];
     let at = 0;
     scan: while (at < text.length) {
+      const code = text.charCodeAt(at);
+      if ((code < 0x20 || (code >= 0x7f && code <= 0x9f)) && !"\t\r\n".includes(text[at])) throw new Unsupported("control");
       if (/\s/u.test(text[at])) {
         at += 1;
         continue;
@@ -247,18 +252,25 @@
   }
 
   const MAX_ARRAY_PREVIEW = 8;
+  // The text of a rows by cols array (`values` row by row), previewed to eight elements or whole for a step; a shape
+  // that is not a positive safe integer pair inside the engine's array budget, or a value list that does not match it, is refused (`null`).
   function formatArraySummary(rows, cols, values, keepAll = false) {
-    const rCount = Math.max(1, Math.trunc(Number(rows) || 1));
-    const cCount = Math.max(1, Math.trunc(Number(cols) || 1));
-    const vals = Array.isArray(values) ? values : [];
-    const total = Math.max(rCount * cCount, vals.length);
+    if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols) || rows < 1 || cols < 1) return null;
+    if (rows > MAX_SHEET_ROWS || cols > MAX_SHEET_COLS) return null;
+    const total = rows * cols;
+    if (!Number.isSafeInteger(total) || total > MAX_ARRAY_CELLS) return null;
+    if (!Array.isArray(values) || values.length !== total) return null;
     const limit = keepAll ? total : MAX_ARRAY_PREVIEW;
     const rowParts = [];
     let count = 0;
-    for (let r = 0; r < rCount && count < limit; r += 1) {
+    let chars = 2;
+    for (let r = 0; r < rows && count < limit; r += 1) {
       const colParts = [];
-      for (let c = 0; c < cCount && count < limit; c += 1) {
-        colParts.push(literalOf(vals[r * cCount + c] ?? ""));
+      for (let c = 0; c < cols && count < limit; c += 1) {
+        const literal = literalOf(values[r * cols + c] ?? "");
+        chars += literal.length + 1;
+        if (keepAll && chars > MAX_FORMULA_CHARS) return null;
+        colParts.push(literal);
         count += 1;
       }
       if (colParts.length > 0) rowParts.push(colParts.join(","));
@@ -338,8 +350,11 @@
       }
       if (raw === null || raw === undefined) return { failed: true };
       if (raw && typeof raw === "object" && raw.kind === "array") {
-        part.done = formatArraySummary(raw.rows, raw.cols, raw.values, false);
-        part.evalDone = formatArraySummary(raw.rows, raw.cols, raw.values, true);
+        const done = formatArraySummary(raw.rows, raw.cols, raw.values, false);
+        const full = formatArraySummary(raw.rows, raw.cols, raw.values, true);
+        if (done === null || full === null) return { error: "unsupported" };
+        part.done = done;
+        part.evalDone = full;
       } else {
         // A blank cell stays a reference: the call that reads it knows what a blank is.
         part.done = part.k === "ref" && raw === "" ? part.s : literalOf(raw);

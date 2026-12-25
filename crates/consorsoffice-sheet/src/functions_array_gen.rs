@@ -109,7 +109,11 @@ impl SheetEngine {
         let total = rows.checked_mul(cols).ok_or(FormulaError::Spill)?;
         let mut data = Vec::with_capacity(total);
         for idx in 0..total {
-            data.push(V::Number(start + (idx as f64) * step));
+            let value = start + (idx as f64) * step;
+            if !value.is_finite() {
+                return Err(FormulaError::Num);
+            }
+            data.push(V::Number(value));
             if (idx & 4095) == 4095 {
                 ctx.charge_steps(1)?;
                 ctx.poll_deadline();
@@ -164,8 +168,15 @@ impl SheetEngine {
             }
         } else {
             let span = max - min;
+            if !span.is_finite() {
+                return Err(FormulaError::Num);
+            }
             for idx in 0..total {
-                data.push(V::Number(min + rng.next_unit_f64() * span));
+                let value = min + rng.next_unit_f64() * span;
+                if !value.is_finite() {
+                    return Err(FormulaError::Num);
+                }
+                data.push(V::Number(value));
                 if (idx & 4095) == 4095 {
                     ctx.charge_steps(1)?;
                     ctx.poll_deadline();

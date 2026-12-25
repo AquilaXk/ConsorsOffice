@@ -237,7 +237,7 @@ impl<'a> Cursor<'a> {
 /// A column element: `[a]` or `[a]:[b]` at the cursor.
 fn column_element(cur: &mut Cursor<'_>) -> Option<Columns> {
     let first = cur.group()?;
-    if has_bare_bracket(first) {
+    if first.is_empty() || has_bare_bracket(first) {
         return None;
     }
     cur.skip_spaces();
@@ -246,7 +246,7 @@ fn column_element(cur: &mut Cursor<'_>) -> Option<Columns> {
     }
     cur.at += 1;
     let second = cur.group()?;
-    if has_bare_bracket(second) {
+    if second.is_empty() || has_bare_bracket(second) {
         return None;
     }
     Some(Columns::Span(unescape(first), unescape(second)))
@@ -309,7 +309,8 @@ fn at_form(rest: &str) -> Option<StructuredRef> {
 /// Parses the bracket group `group` (`[Q1]`, `[[#This Row],[Q1]]`, `[@Q1]`, ...); `None` when it is not
 /// one the syntax allows.
 pub fn parse_group(group: &str) -> Option<StructuredRef> {
-    if group.len() < 2 || group_end(group, 0)? != group.len() {
+    if group.len() < 2 || group_end(group, 0)? != group.len() || group.chars().any(char::is_control)
+    {
         return None;
     }
     let inner = &group[1..group.len() - 1];

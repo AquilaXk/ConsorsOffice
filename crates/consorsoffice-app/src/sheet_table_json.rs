@@ -268,6 +268,13 @@ pub(crate) fn parse_tables(v: &StrictJsonValue) -> Result<Vec<SheetTable>, Conso
     if !tables_within_bounds(&tables) {
         return Err(over());
     }
+    if tables.iter().enumerate().any(|(i, t)| {
+        tables[..i]
+            .iter()
+            .any(|other| consorsoffice_formats::same_name(&other.name, &t.name))
+    }) {
+        return Err(bad("tables"));
+    }
     Ok(tables)
 }
 

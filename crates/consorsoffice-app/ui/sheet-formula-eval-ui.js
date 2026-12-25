@@ -22,6 +22,7 @@
     const stepsApi = host.__CONSORSOFFICE_SHEET_FORMULA_STEPS__;
     const $ = (id) => document.getElementById(id);
     let evaluation = null;
+    let dialogSheet = null;
     let bound = false;
     let busy = false;
 
@@ -95,9 +96,21 @@
       $("btn-sheet-evalformula-step").disabled = busy;
     }
 
+    // Closes the dialog and forgets its evaluation: a sheet or module switch must not carry the old formula to another sheet.
+    function dismiss() {
+      const dialog = $("sheet-evalformula-dialog");
+      if (dialog && (dialog.open === true || dialog.hasAttribute?.("open"))) kit.closeDialog("sheet-evalformula-dialog");
+      evaluation = null;
+      dialogSheet = null;
+    }
+
     // Runs one request of a button; a refusal of the engine or of a limit is shown under the formula.
     async function request(work) {
-      if (busy || !evaluation) return false;
+      if (!evaluation || dialogSheet !== getActiveSheetName()) {
+        if (evaluation) dismiss();
+        return false;
+      }
+      if (busy) return false;
       busy = true;
       render();
       kit.note("sheet-evalformula-status", "");
@@ -115,6 +128,10 @@
     }
 
     function restart() {
+      if (!evaluation || dialogSheet !== getActiveSheetName()) {
+        if (evaluation) dismiss();
+        return;
+      }
       const answer = evaluation.start();
       if (answer.error) kit.note("sheet-evalformula-status", MESSAGES[answer.error]);
       render();
@@ -129,6 +146,7 @@
       $("btn-sheet-evalformula-out")?.addEventListener("click", () => void request(() => evaluation.stepOut()));
       $("sheet-evalformula-dialog")?.addEventListener("close", () => {
         evaluation = null;
+        dialogSheet = null;
       });
       return true;
     }
@@ -151,13 +169,14 @@
         return false;
       }
       evaluation = next;
+      dialogSheet = sheet;
       kit.note("sheet-evalformula-status", "");
       render();
       kit.openDialog("sheet-evalformula-dialog");
       return true;
     }
 
-    return { open, actions: { "formula-eval": () => Promise.resolve(open()) } };
+    return { open, onSheetSwitch: dismiss, onLeaveModule: dismiss, actions: { "formula-eval": () => Promise.resolve(open()) } };
   }
 
   host.__CONSORSOFFICE_CREATE_SHEET_FORMULA_EVAL_UI__ = createSheetFormulaEvalUi;

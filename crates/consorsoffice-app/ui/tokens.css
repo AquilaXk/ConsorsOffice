@@ -270,10 +270,11 @@
   --sheet-range-edit-label-height: 16px;
   /* 라벨-컨트롤 위 간격은 PD-912 공통 토큰(10px)을 쓰고, 렌더링 글자 경계 기준 초과 0을 유지한다(PD-951). */
   --sheet-range-edit-label-gap: var(--label-control-gap-above);
+  /* 제목·셀 참조·암호는 긴 텍스트 필드라 내용 전체 너비(창 290 - 좌 20 - 우 20 = 250) 토큰을 쓴다(PD-965).
+     공통 너비 토큰 합류 시 이 화면 토큰을 내용 종류별 공통 토큰으로 바꾼다. */
   --sheet-range-edit-input-width: 250px;
   --sheet-range-edit-input-height: 24px;
   --sheet-range-edit-input-offset: 2px;
-  --sheet-range-edit-input-padding-x: 4px;
   --sheet-range-edit-row-gap: 20px;
   --sheet-range-edit-footer-gap-top: 33px;
   --sheet-range-edit-padding-right: 10px;
@@ -291,10 +292,10 @@
   --sheet-password-label-width: 244px;
   --sheet-password-label-height: 16px;
   --sheet-password-label-gap: var(--label-control-gap-above);
+  /* 암호 필드는 긴 텍스트 필드라 내용 전체 너비(창 280 - 좌 20 - 우 20 = 240) 토큰을 쓴다(PD-965). */
   --sheet-password-input-width: 240px;
   --sheet-password-input-height: 24px;
   --sheet-password-input-offset: 2px;
-  --sheet-password-input-padding-x: 4px;
   --sheet-password-footer-gap-top: 20px;
   --sheet-password-footer-padding-left: 60px;
   --sheet-password-footer-padding-right: 10px;

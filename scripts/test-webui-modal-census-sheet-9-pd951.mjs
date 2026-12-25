@@ -82,7 +82,6 @@ test("PD-951 targets keep the reference window, title, content and control frame
     ["--sheet-range-edit-input-width", "250px"],
     ["--sheet-range-edit-input-height", "24px"],
     ["--sheet-range-edit-input-offset", "2px"],
-    ["--sheet-range-edit-input-padding-x", "4px"],
     ["--sheet-range-edit-row-gap", "20px"],
     ["--sheet-range-edit-footer-gap-top", "33px"],
     ["--sheet-range-edit-padding-right", "10px"],
@@ -102,7 +101,6 @@ test("PD-951 targets keep the reference window, title, content and control frame
     ["--sheet-password-input-width", "240px"],
     ["--sheet-password-input-height", "24px"],
     ["--sheet-password-input-offset", "2px"],
-    ["--sheet-password-input-padding-x", "4px"],
     ["--sheet-password-footer-gap-top", "20px"],
     ["--sheet-password-footer-padding-left", "60px"],
     ["--sheet-password-footer-padding-right", "10px"],
@@ -114,6 +112,7 @@ test("PD-951 targets keep the reference window, title, content and control frame
     assert.match(TOKENS, new RegExp(`${token}:\\s*${value.replace(/[.]/g, "\\.")};`), token);
   }
   assert.match(TOKENS, /--sheet-label-text-top-inset:\s*1px;/);
+  assert.doesNotMatch(TOKENS, /--sheet-range-edit-input-padding-x|--sheet-password-input-padding-x/);
   assert.match(TOKENS, /--sheet-range-edit-label-gap:\s*var\(--label-control-gap-above\);/);
   assert.match(TOKENS, /--sheet-password-label-gap:\s*var\(--label-control-gap-above\);/);
   assert.match(SHELL_CSS, /#sheet-range-edit-dialog \.sheet-range-edit-row \.dialog-label \{[^}]*padding:\s*var\(--sheet-label-text-top-inset\) 0 0;/);

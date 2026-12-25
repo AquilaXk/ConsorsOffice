@@ -174,7 +174,9 @@ test("PD-991 policy, PD-779 rule, weights and vacant numbers are registered", ()
   assert.match(DESIGN_SYSTEM, /PD-991/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-truncation-pd991.mjs"]) && WEIGHTS["test-webui-truncation-pd991.mjs"] >= 1);
   for (let n = 961; n <= 990; n += 1) {
-    assert.ok(KNOWN_VACANT_PD_NUMBERS.has(n), `PD-${n} remains reserved vacant`);
+    const used = new RegExp(`^## PD-${n}:`, "m").test(POLICY);
+    assert.ok(KNOWN_VACANT_PD_NUMBERS.has(n) !== used, `PD-${n} is either vacant or used by a policy section`);
   }
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(965), false, "PD-965 is used, not vacant");
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(991), false, "PD-991 is used, not vacant");
 });

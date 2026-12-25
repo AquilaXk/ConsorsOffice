@@ -200,12 +200,11 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `RUNNER_OS` | CI | 러너 제공 | 아니오 | 설치 도구 캐시 키의 운영체제. | `.github/actions/install-nextest/action.yml` |
 | `RUNNER_TEMP` | CI | 러너 제공 | 아니오 | 임시 작업 폴더의 상위 경로. | `scripts/verify-linux-bundles.mjs` |
 | `RUSTUP_TOOLCHAIN` | CI | 고정 버전 | 아니오 | setup-rust가 뒤 단계에 넘기는 툴체인 버전. | `.github/actions/setup-rust/action.yml` |
-| `SECONDS` | CI | `60` | 아니오 | fuzz 대상별 libFuzzer 제한 시간(초). | `.github/workflows/fuzz-smoke.yml` |
+| `FUZZ_SECONDS` | CI | `60` | 아니오 | 검증한 fuzz 대상별 libFuzzer 제한 시간(초). | `.github/workflows/fuzz-smoke.yml` |
 | `SEED_DIRS` | CI | 행렬 값 | 아니오 | fuzz 대상에 복사할 시드 폴더 목록. | `.github/workflows/fuzz-smoke.yml` |
 | `SEMGREP_VERSION` | CI | `1.187.0` | 아니오 | 정적 분석 도구 고정 버전. | `.github/workflows/security.yml` |
 | `SHARD_SPEC` | CI | 샤드 행렬 값 | 아니오 | 영향 범위 샤드 실행에 넘기는 `i/N` 값. | `.github/workflows/ci.yml`, `scripts/ci-select-scope.mjs` |
 | `SMOKE_APP` | CI | 추출 경로 | 아니오 | macOS Intel 릴리스 스모크가 실행할 앱 경로. | `.github/workflows/release.yml` |
-| `STRICT_CARGO` | CI | `false` | 아니오 | Cargo 감사에서 취약점 발견 시 실패를 강제한다. | `.github/workflows/dependency-audit.yml` |
 | `TAG` | CI | 해석 결과 | 아니오 | 릴리스·자산 스모크가 다룰 태그. | `.github/workflows/release-artifact-smoke.yml`, `.github/workflows/release.yml` |
 | `TAG_VERSION` | CI | 메타 출력 | 아니오 | 릴리스 태그를 만든 버전. | `.github/workflows/release.yml` |
 | `TARGET` | CI | 행렬 값 | 아니오 | 빌드 대상·fuzz 대상 이름. | `.github/workflows/release.yml`, `.github/workflows/fuzz-smoke.yml` |

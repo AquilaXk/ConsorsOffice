@@ -118,7 +118,7 @@ test("relative module imports in scripts resolve to tracked files", () => {
   for (const rel of trackedScripts().filter((file) => /\.(?:mjs|js)$/.test(file))) {
     const text = fs.readFileSync(path.join(REPO, rel), "utf8");
     const specs = new Set();
-    for (const match of text.matchAll(/^\s*(?:import|export)\b[\s\S]*?\bfrom\s*["'](\.[^"']+)["']/gm)) specs.add(match[1]);
+    for (const match of text.matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s*["'](\.[^"']+)["']/gm)) specs.add(match[1]);
     for (const match of text.matchAll(/^\s*import\s*["'](\.[^"']+)["']/gm)) specs.add(match[1]);
     for (const match of text.matchAll(/\bimport\s*\(\s*["'](\.[^"']+)["']\s*\)/g)) specs.add(match[1]);
     for (const spec of specs) {

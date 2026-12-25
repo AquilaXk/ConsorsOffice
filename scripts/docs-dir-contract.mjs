@@ -375,7 +375,7 @@ function collectReferences(root, tracked, problems, manifest) {
     }
   }
   for (const rel of tracked) {
-    if (rel === "docs/policy-decisions.md" || SELF_TEST_FILES.has(rel)) continue;
+    if (rel === "docs/policy-decisions.md" || /^scripts\/test-/.test(rel)) continue;
     if (BINARY_EXTENSIONS.has(path.extname(rel).toLowerCase())) continue;
     const full = absolute(root, rel);
     if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;

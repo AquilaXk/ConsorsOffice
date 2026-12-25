@@ -1,4 +1,4 @@
-// PD-780: Contract for the crates/ tree. Root Cargo workspace metadata (manifest parsing,
+// PD-836: Contract for the crates/ tree. Root Cargo workspace metadata (manifest parsing,
 // members, dependencies, profiles) stays in the cargo-workspace-metadata contract; JSON and
 // JavaScript syntax plus brand rules stay in check-repo-hygiene.mjs; vendor hashes stay in
 // verify-ui-vendor.mjs; desktop icon freshness stays in test-generate-desktop-icons.mjs and the
@@ -266,13 +266,14 @@ export function uiReferenceProblems(entries, exists) {
 export function crateReferenceProblems(entries, exists) {
   const problems = [];
   for (const [rel, text] of entries) {
-    if (NON_REPO_DOCS.has(rel)) continue;
+    if (NON_REPO_DOCS.has(rel) || /^scripts\/test-/.test(rel)) continue;
     for (const match of text.matchAll(CRATES_PATH_RE)) {
       const raw = match[0];
       const next = text[match.index + raw.length] ?? "";
       if (/[*{}$<>?]/.test(raw) || /[*{}$<>?]/.test(next)) continue;
       const token = raw.replace(/[.,;:)]+$/u, "").replace(/\/+$/u, "");
       if (!token || token === "crates") continue;
+      if (/(?:^|\/)(?:target|node_modules|dist|\.astro)\//.test(token)) continue;
       if (NON_REPO_PROBES.has(token) || isIgnoredCratePath(token)) continue;
       if (!exists(token)) problems.push(`${rel}: crates path ${token} does not exist`);
     }

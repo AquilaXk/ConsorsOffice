@@ -1,4 +1,4 @@
-// PD-780: Contract for the apps/ tree. Per-file overlay, font and Quick Look rules stay in
+// PD-834: Contract for the apps/ tree. Per-file overlay, font and Quick Look rules stay in
 // test-hwp-studio.mjs and test-quicklook-config.mjs; package manifests and desktop config stay in
 // their own contracts. This suite pins the directory boundary and the gaps between them:
 // tracked/disk inventory, empty or damaged files, syntax of the app configs and plist resources,

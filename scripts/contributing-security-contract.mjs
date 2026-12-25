@@ -224,6 +224,8 @@ function stringListFromSource(source, declaration) {
 }
 
 function prefixListFromSource(source) {
+  const listed = stringListFromSource(source, "const LEGACY_TYPES");
+  if (listed) return listed.map((part) => `[${part}]`);
   const match = source.match(/const LEGACY = \/\^\\\[\(\?:([^)]+)\)\\\] \\S\/;/);
   return match ? match[1].split("|").map((part) => `[${part}]`) : null;
 }

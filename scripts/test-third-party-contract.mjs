@@ -32,6 +32,7 @@ const SYNTHETIC_REFERENCES = new Map([
   [`${PREFIX}/.git`, new Set(["scripts/test-hwp-studio.mjs"])],
   [`${PREFIX}/note.md`, new Set(["scripts/test-rhwp-upstream.mjs"])],
   [`${PREFIX}/rhwp-studio/src/a.ts`, new Set(["scripts/test-sort-comparator-rule.mjs"])],
+  [`${PREFIX}/file.bin`, new Set(["scripts/test-crates-contract.mjs"])],
 ]);
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 

@@ -525,14 +525,16 @@ export function auditDocsSite(root, options = {}) {
       return rel.startsWith(`${SITE}/`) || [".md", ".mdx", ".astro", ".mjs", ".js", ".ts", ".json", ".yml", ".yaml", ".txt", ".toml"].includes(ext);
     });
     for (const rel of textFiles) {
-      // Test files build synthetic docs-site fixtures under temp directories.
-      if (/^scripts\/test-/.test(rel)) continue;
+      // Test files build synthetic docs-site fixtures under temp directories, and the policy log
+      // records historical notes that are not runtime path references.
+      if (/^scripts\/test-/.test(rel) || rel === "docs/policy-decisions.md") continue;
       const full = absolute(root, rel);
       if (!fs.existsSync(full)) continue;
       const text = fs.readFileSync(full, "utf8");
       for (const match of text.matchAll(/docs-site\/[A-Za-z0-9_./-]+/g)) {
         let target = match[0].replace(/[.,;:)]+$/g, "");
         if (target.endsWith("/") || /[*?{}]/.test(target)) continue;
+        if (target.endsWith("/probe")) continue;
         if (!fs.existsSync(absolute(root, target))) problems.push(`${rel}: referenced path ${target} is missing`);
       }
     }

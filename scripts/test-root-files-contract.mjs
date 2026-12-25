@@ -16,6 +16,7 @@ const GIT = resolveGitExecutable();
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 const REQUIRED_ROOT_FILES = [
+  ".env.example",
   ".gitattributes",
   ".gitignore",
   ".gitmodules",

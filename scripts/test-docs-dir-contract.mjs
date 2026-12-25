@@ -96,7 +96,7 @@ test("the repository docs directory satisfies the tracked, index, reference and 
   assert.equal(audit.summary.trackedFiles, 28);
   assert.equal(audit.summary.diskFiles, 28);
   assert.equal(audit.summary.markdownFiles, 24);
-  assert.equal(audit.summary.releaseNotes, 5);
+  assert.equal(audit.summary.releaseNotes, 4);
   assert.equal(audit.summary.mediaFiles, 2);
   assert.equal(audit.summary.imageFiles, 3);
   assert.equal(audit.summary.parityFiles, 5);

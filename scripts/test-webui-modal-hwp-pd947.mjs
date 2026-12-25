@@ -6,7 +6,14 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
-import { checkManifestStructure, checkUpstreamBaseline, normalizedSha256, readManifest } from "./hwp-studio-overrides.mjs";
+import {
+  checkManifestStructure,
+  checkUpstreamBaseline,
+  hasUpstreamCheckout,
+  normalizedSha256,
+  readManifest,
+  UPSTREAM_CHECKOUT_SKIP_REASON,
+} from "./hwp-studio-overrides.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UI = (name) => readText(path.join(REPO, "apps/hwp-studio/src/ui", name));
@@ -21,13 +28,19 @@ test("PD-947 dialog overrides are pinned to the upstream files and loaded last",
   assert.deepEqual(checkUpstreamBaseline(REPO, manifest, CONFIG), []);
   for (const id of ["ui/page-setup-dialog", "ui/section-settings-dialog", "ui/formula-dialog"]) {
     assert.ok(manifest.overrides.some((o) => o.id === id && o.strategy === "fork" && o.reason.length > 0), id);
+  }
+  assert.match(STYLE, /@import "\.\/eo-overrides\.css";\s*(?:@import "\.\/styles\/modal-dialogs\.css";\s*)?@import "\.\/styles\/align-dialogs\.css";/);
+});
+
+test("PD-947 upstream counterpart hashes match the sparse checkout", { skip: !hasUpstreamCheckout(REPO, CONFIG) && UPSTREAM_CHECKOUT_SKIP_REASON }, () => {
+  const manifest = readManifest(REPO);
+  for (const id of ["ui/page-setup-dialog", "ui/section-settings-dialog", "ui/formula-dialog"]) {
     assert.equal(
       manifest.upstream.counterparts[id],
       normalizedSha256(path.join(REPO, `third_party/rhwp/rhwp-studio/src/${id}.ts`)),
       id,
     );
   }
-  assert.match(STYLE, /@import "\.\/eo-overrides\.css";\s*(?:@import "\.\/styles\/modal-dialogs\.css";\s*)?@import "\.\/styles\/align-dialogs\.css";/);
 });
 
 test("편집 용지 follows the 540×640 reference window with tabs, mm at the left of inline-stepper boxes and 취소→확인", () => {

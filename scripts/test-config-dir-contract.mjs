@@ -214,7 +214,7 @@ test("every config document keeps its schema notation and per-file validators pa
   assert.deepEqual(readKoOverrides(REPO), readJson("config/rhwp-studio-ko-overrides.json"));
 
   const link = git(["ls-files", "-s", "--", upstream.path]).stdout.trim();
-  assert.match(link, new RegExp(`^160000 ${upstream.commit} `), `${upstream.path} must be the gitlink pinned by config/rhwp-upstream.json`);
+  assert.ok(link.startsWith(`160000 ${upstream.commit} `), `${upstream.path} must be the gitlink pinned by config/rhwp-upstream.json`);
 });
 
 test("every config path referenced by code or scripts exists and every config file is referenced", () => {

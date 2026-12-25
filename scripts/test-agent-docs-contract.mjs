@@ -68,7 +68,7 @@ test("hygiene rejects a repository that tracks local-only agent documents", () =
     const res = spawnSync(process.execPath, [HYGIENE], { cwd: dir, encoding: "utf8" });
     assert.notEqual(res.status, 0);
     for (const rel of tracked.slice(0, -1)) {
-      assert.match(res.stderr, new RegExp(`Forbidden local-only file is tracked by Git: ${rel.replaceAll(".", "\\.")}`));
+      assert.ok(res.stderr.includes(`Forbidden local-only file is tracked by Git: ${rel}`));
     }
     assert.doesNotMatch(res.stderr, /Forbidden local-only file is tracked by Git: CONTRIBUTING\.md/);
   } finally {

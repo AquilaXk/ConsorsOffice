@@ -125,8 +125,13 @@ function parseTomlValue(raw, where) {
 /** Parses the strict TOML subset used by Cargo config files (tables, keys, strings, arrays, bools, ints). */
 function parseCargoToml(text, label) {
   const root = {};
+  const tables = new Map([["", root]]);
   let current = root;
   const sections = new Set();
+  const unsafeKeys = new Set(["__proto__", "constructor", "prototype"]);
+  const defineEntry = (target, key, value) => {
+    Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+  };
   const lines = text.split("\n");
   for (let index = 0; index < lines.length; index += 1) {
     const line = stripTomlComment(lines[index]).trim();
@@ -137,19 +142,29 @@ function parseCargoToml(text, label) {
       assert.ok(header, `${where}: malformed TOML table header`);
       assert.ok(!sections.has(header[1]), `${where}: duplicate TOML table [${header[1]}]`);
       sections.add(header[1]);
-      let node = root;
+      let parent = root;
+      let pathKey = "";
       for (const part of header[1].split(".")) {
-        if (!Object.hasOwn(node, part)) node[part] = {};
-        assert.ok(node[part] && typeof node[part] === "object" && !Array.isArray(node[part]), `${where}: table conflicts with a value`);
-        node = node[part];
+        assert.ok(!unsafeKeys.has(part), `${where}: unsafe TOML table segment ${part}`);
+        pathKey = pathKey ? `${pathKey}.${part}` : part;
+        let node = tables.get(pathKey);
+        if (!node) {
+          assert.ok(!Object.hasOwn(parent, part), `${where}: table conflicts with a value`);
+          node = {};
+          defineEntry(parent, part, node);
+          tables.set(pathKey, node);
+        }
+        assert.ok(node && typeof node === "object" && !Array.isArray(node), `${where}: table conflicts with a value`);
+        parent = node;
       }
-      current = node;
+      current = parent;
       continue;
     }
     const pair = /^([A-Za-z0-9_-]+)\s*=\s*(.+)$/.exec(line);
     assert.ok(pair, `${where}: malformed TOML key/value`);
+    assert.ok(!unsafeKeys.has(pair[1]), `${where}: unsafe TOML key ${pair[1]}`);
     assert.ok(!Object.hasOwn(current, pair[1]), `${where}: duplicate TOML key ${pair[1]}`);
-    current[pair[1]] = parseTomlValue(pair[2], where);
+    defineEntry(current, pair[1], parseTomlValue(pair[2], where));
   }
   return root;
 }

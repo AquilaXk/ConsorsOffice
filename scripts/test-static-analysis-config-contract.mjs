@@ -255,10 +255,10 @@ function jobOf(text, name) {
 
 function stepBlocks(job, indent = 6) {
   const lines = job.split("\n");
-  const marker = new RegExp(`^ {${indent}}- `);
+  const marker = `${" ".repeat(indent)}- `;
   const starts = [];
   for (let index = 0; index < lines.length; index += 1) {
-    if (marker.test(lines[index])) starts.push(index);
+    if (lines[index].startsWith(marker)) starts.push(index);
   }
   return starts.map((start, index) => {
     const end = index + 1 < starts.length ? starts[index + 1] : lines.length;

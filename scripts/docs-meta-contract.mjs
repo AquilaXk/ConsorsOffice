@@ -41,13 +41,24 @@ function headingSlug(rawHeading) {
   return text;
 }
 
+function closesFence(line, fence) {
+  const indentMatch = /^\s{0,3}/.exec(line);
+  const indent = indentMatch ? indentMatch[0].length : 0;
+  if (indent > 3) return false;
+  const rest = line.slice(indent);
+  let count = 0;
+  while (rest[count] === fence.marker) count += 1;
+  if (count < fence.length) return false;
+  return /^\s*$/.test(rest.slice(count));
+}
+
 function markdownHeadingSlugs(markdown) {
   const slugs = new Set();
   const counts = new Map();
   let fence = null;
   for (const line of markdown.split(/\r?\n/)) {
     if (fence) {
-      if (new RegExp(`^\\s{0,3}${fence.marker === "`" ? "`" : "~"}{${fence.length},}\\s*$`).test(line)) fence = null;
+      if (closesFence(line, fence)) fence = null;
       continue;
     }
     const open = line.match(FENCE_OPEN);
@@ -71,7 +82,7 @@ function markdownLines(text) {
   let fence = null;
   for (const [index, line] of text.split(/\r?\n/).entries()) {
     if (fence) {
-      if (new RegExp(`^\\s{0,3}${fence.marker === "`" ? "`" : "~"}{${fence.length},}\\s*$`).test(line)) fence = null;
+      if (closesFence(line, fence)) fence = null;
       continue;
     }
     const open = line.match(FENCE_OPEN);
@@ -200,9 +211,8 @@ function checkPathTokens(root, rel, text, problems) {
         } catch {
           return;
         }
-        const pattern = new RegExp(`^${rest[depth].split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
         for (const entry of entries) {
-          if (!pattern.test(entry.name)) continue;
+          if (!wildcardNameMatches(rest[depth], entry.name)) continue;
           if (depth === rest.length - 1) matches += 1;
           else if (entry.isDirectory()) walk(path.join(current, entry.name), depth + 1);
         }
@@ -253,13 +263,37 @@ function checkCommands(root, rel, text, problems, packages) {
   }
 }
 
+function wildcardNameMatches(pattern, name) {
+  if (!pattern.includes("*")) return pattern === name;
+  const parts = pattern.split("*");
+  if (!name.startsWith(parts[0])) return false;
+  const last = parts[parts.length - 1];
+  if (last && !name.endsWith(last)) return false;
+  const limit = name.length - last.length;
+  let index = parts[0].length;
+  for (let i = 1; i < parts.length - 1; i += 1) {
+    const part = parts[i];
+    const found = name.indexOf(part, index);
+    if (found < 0 || found + part.length > limit) return false;
+    index = found + part.length;
+  }
+  return index <= limit;
+}
+
 function readSectionValue(toml, section, key) {
-  const start = toml.search(new RegExp(`^\\[${section.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]\\s*$`, "m"));
+  const lines = toml.split(/\r?\n/);
+  const header = `[${section}]`;
+  const start = lines.findIndex((line) => line.trim() === header);
   if (start < 0) return null;
-  const rest = toml.slice(start).split(/\r?\n/);
-  for (let index = 1; index < rest.length; index += 1) {
-    if (/^\s*\[/.test(rest[index])) break;
-    const match = rest[index].match(new RegExp(`^\\s*${key}\\s*=\\s*"([^"]+)"`));
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (/^\s*\[/.test(line)) break;
+    const trimmed = line.trimStart();
+    if (!trimmed.startsWith(key)) continue;
+    const rest = trimmed.slice(key.length).trimStart();
+    if (!rest.startsWith("=")) continue;
+    const value = rest.slice(1).trimStart();
+    const match = /^"([^"]+)"/.exec(value);
     if (match) return match[1];
   }
   return null;

@@ -83,9 +83,25 @@ function sectionBody(text, name) {
 }
 
 function stringArray(text, key) {
-  const match = new RegExp(`^${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, "m").exec(text);
-  assert.ok(match, `missing ${key} array`);
-  return [...match[1].matchAll(/"([^"]+)"/g)].map((entry) => entry[1]);
+  const lines = text.split("\n");
+  for (let index = 0; index < lines.length; index += 1) {
+    const trimmed = lines[index].trimStart();
+    if (!trimmed.startsWith(key)) continue;
+    const rest = trimmed.slice(key.length).trimStart();
+    if (!rest.startsWith("=")) continue;
+    const value = rest.slice(1).trimStart();
+    if (!value.startsWith("[")) continue;
+    let body = value.slice(1);
+    let cursor = index;
+    while (!body.includes("]")) {
+      cursor += 1;
+      assert.ok(cursor < lines.length, `missing ${key} array`);
+      body += `\n${lines[cursor]}`;
+    }
+    const inner = body.slice(0, body.indexOf("]"));
+    return [...inner.matchAll(/"([^"]+)"/g)].map((entry) => entry[1]);
+  }
+  assert.fail(`missing ${key} array`);
 }
 
 function parseClippyToml(text) {

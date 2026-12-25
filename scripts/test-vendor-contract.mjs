@@ -393,7 +393,7 @@ test("vendor manifests, provenance record, patch notes, and notices agree", () =
     assert.ok(notices.includes(rel), `THIRD_PARTY_NOTICES.md must mention ${rel}`);
     assert.ok(notices.includes(spec.license), `THIRD_PARTY_NOTICES.md must include license '${spec.license}' for ${rel}`);
     if (rel !== "vendor/rhwp-core") {
-      assert.ok(new RegExp(`\\b${spec.name}\\b`).test(notices), `THIRD_PARTY_NOTICES.md must name ${spec.name}`);
+      assert.ok(notices.split(/\b/).includes(spec.name), `THIRD_PARTY_NOTICES.md must name ${spec.name}`);
     }
   }
 });

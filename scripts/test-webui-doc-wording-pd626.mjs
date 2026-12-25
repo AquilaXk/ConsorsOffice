@@ -62,7 +62,7 @@ test("날짜 및 시간 keeps 자동으로 업데이트 and inserts a field only
   await open(h, "insert-datetime");
   assert.equal(byId(h, "doc-datetime-title").textContent, "날짜 및 시간");
   const update = byId(h, "doc-dt-update");
-  assert.equal(update.parentElement.textContent.trim(), "자동으로 업데이트(U)");
+  assert.equal(update.parentElement.textContent.trim(), "자동으로 업데이트");
   update.checked = true;
   h.userClick(byId(h, "btn-doc-dt-ok"));
   await flushAsyncTurns(8);
@@ -114,19 +114,19 @@ test("the evidence rows, source and PD decision are recorded and the parity summ
   const parity = readText(path.join(REPO, "docs/parity/doc.md"));
   const rows = parity.split(/\r?\n/);
   const rowOf = (prefix) => rows.find((line) => line.startsWith(prefix));
-  for (const [prefix, needle] of [
-    ["| 삽입 ▸ 머리글/바닥글 | 페이지 번호 |", "페이지 수"],
-    ["| 삽입 ▸ 텍스트 | 날짜 및 시간 |", "자동으로 업데이트"],
-    ["| 삽입 ▸ 기호 | 기호 ▸ 다른 기호 |", "특수 문자"],
-    ["| 레이아웃 ▸ 페이지 설정 | 여백 |", "보통"],
-    ["| 레이아웃 ▸ 페이지 설정 | 용지 방향 |", "적용 대상"],
-    ["| 레이아웃 ▸ 페이지 설정 | 크기 |", "용지 크기"],
-    ["| 검토 ▸ 언어 교정 | 단어 수 |", "문자(공백 제외)"],
+  for (const [prefix, needle, decision] of [
+    ["| 삽입 ▸ 머리글/바닥글 | 페이지 번호 |", "페이지 수", "PD-626"],
+    ["| 삽입 ▸ 텍스트 | 날짜 및 시간 |", "자동으로 업데이트", "PD-889"],
+    ["| 삽입 ▸ 기호 | 기호 ▸ 다른 기호 |", "특수 문자", "PD-626"],
+    ["| 레이아웃 ▸ 페이지 설정 | 여백 |", "보통", "PD-626"],
+    ["| 레이아웃 ▸ 페이지 설정 | 용지 방향 |", "적용 대상", "PD-626"],
+    ["| 레이아웃 ▸ 페이지 설정 | 크기 |", "용지 크기", "PD-626"],
+    ["| 검토 ▸ 언어 교정 | 단어 수 |", "문자(공백 제외)", "PD-626"],
   ]) {
     const row = rowOf(prefix);
     assert.ok(row, `missing parity row: ${prefix}`);
     assert.ok(row.includes(needle), `${prefix} records ${needle}`);
-    assert.ok(row.includes("PD-626"), `${prefix} cites PD-626`);
+    assert.ok(row.includes(decision), `${prefix} cites ${decision}`);
   }
   assert.match(parity, /^- 공식 도움말 97\(2026-12-24, PD-626\):/m);
   assert.deepEqual(checkParitySummary(REPO), []);

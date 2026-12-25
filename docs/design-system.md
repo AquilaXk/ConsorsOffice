@@ -183,7 +183,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 
 - **모달 전수 매칭 24배치(PD-612)**: 시트 표 만들기(`#sheet-table-dialog`, 298×151·238px 입력·100px 단추), 이동 옵션(`#sheet-special-dialog`, 522×323·두 열 옵션·66px 단추), 사용자 지정 자동 필터(`#sheet-filter-dialog`, 420px·내용 폭 조건 콤보)는 `tokens.css`의 `--modal-tbl-*`·`--modal-sp-*`·`--modal-flt-*` 치수 토큰과 기존 부품 키트 클래스만 쓴다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
 
-- **모달 전수 매칭 15배치(PD-601)**: 문서의 단(`#doc-columns-dialog`, 478×412 내용), 문서 보호(`#office-password-dialog`, 380×208 내용), 열기 암호(`#office-open-password-dialog`, 380×120 내용)는 `tokens.css`의 `--modal-col-*`·`--modal-pwd-*`·`--modal-openpwd-*` 치수 토큰과 기존 부품 키트 클래스(아이콘 라디오 카드·스텝퍼·칸·단추)만 쓴다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
+- **모달 전수 매칭 15배치(PD-601, PD-934 재작업)**: 문서의 단(`#doc-columns-dialog`, 478×444 창·478×412 내용), 문서 보호(`#office-password-dialog`, 380×240 창·380×208 내용), 열기 암호(`#office-open-password-dialog`, 380×152 창·380×120 내용)는 `tokens.css`의 `--modal-doc-title-height`(32px 제목 줄)·`--modal-col-*`·`--modal-pwd-*`·`--modal-openpwd-*` 치수 토큰과 기존 부품 키트 클래스(아이콘 라디오 카드·스텝퍼·칸·단추)만 쓴다. 단 프리셋 아이콘은 참조 32×42 자산을 실측한 자체 SVG를 쓰고, 적용 대상 콤보 캐럿은 화면별 덮개 없이 공통 `--chevron-down-mask` 단일 12px chevron-down이며 단 개수 입력 93×24와 공통 `.eo-stepper` 20×24는 8px 간격으로 나란히 둔다. 라벨-컨트롤 간격은 공통 `--label-control-gap`(옆 8px)·`--label-control-gap-above`(위 10px) 토큰 안에 들고 라벨은 오른쪽 정렬한다. 색·글꼴·24px 컨트롤·12px 글자는 4-2·4-3 규격을 유지한다.
 
 
 ## 4-8. 컨트롤 해부학 공통 규칙

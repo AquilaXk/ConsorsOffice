@@ -6,7 +6,7 @@ import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, p } from "./test-support/doc-run-harness.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// 모달 전수 매칭 배치 15(PD-601): 단·문서 보호·열기 암호 대화상자를 참조 대화상자의 구조·치수·동작에 맞춘다.
+// 모달 전수 매칭 배치 15(PD-601, PD-934 재작업): 단·문서 보호·열기 암호 대화상자를 참조 대화상자의 구조·치수·동작에 맞춘다.
 
 const byId = (h, id) => h.document.getElementById(id);
 const fire = (el, type = "change") => el.dispatchEvent(new Event(type, { bubbles: true }));
@@ -17,21 +17,36 @@ const run = async (h, cmd) => {
 const visibleFooter = (h, id) => Array.from(h.document.querySelectorAll(`#${id} .dialog-footer .dialog-btn`), (el) => el.textContent.trim());
 const tokens = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/tokens.css", import.meta.url)));
 const shellCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url)));
+const toolbarCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/toolbar.css", import.meta.url)));
 
 test("단·문서 보호·열기 암호 dialogs carry the reference width and coordinate tokens", () => {
   for (const [token, value] of [
+    ["--modal-doc-title-height", "32px"],
     ["--modal-col-dialog-width", "478px"],
+    ["--modal-col-dialog-height", "444px"],
     ["--modal-col-content-height", "412px"],
     ["--modal-col-preset-size", "46px"],
+    ["--modal-col-preset-icon-width", "32px"],
+    ["--modal-col-preset-icon-height", "42px"],
+    ["--modal-col-count-input-width", "93px"],
+    ["--modal-col-count-field-width", "121px"],
+    ["--modal-col-count-label-width", "99px"],
+    ["--label-control-gap", "var\\(--dialog-gap\\)"],
+    ["--modal-col-sep-left", "341px"],
+    ["--modal-col-orient-row-left", "37px"],
     ["--modal-col-preview-size", "150px"],
-    ["--modal-col-apply-field-width", "169px"],
-    ["--modal-col-cancel-width", "70px"],
-    ["--modal-col-ok-width", "64px"],
+    ["--modal-col-apply-field-width", "162px"],
+    ["--modal-col-cancel-width", "60px"],
+    ["--modal-col-ok-width", "50px"],
     ["--modal-pwd-dialog-width", "380px"],
+    ["--modal-pwd-dialog-height", "240px"],
     ["--modal-pwd-content-height", "208px"],
+    ["--modal-pwd-label-width", "115px"],
+    ["--modal-pwd-label-gap", "var\\(--label-control-gap\\)"],
     ["--modal-pwd-field-width", "227px"],
     ["--modal-pwd-button-width", "98px"],
     ["--modal-openpwd-dialog-width", "380px"],
+    ["--modal-openpwd-dialog-height", "152px"],
     ["--modal-openpwd-content-height", "120px"],
     ["--modal-openpwd-field-width", "340px"],
     ["--modal-openpwd-button-width", "98px"],
@@ -41,6 +56,39 @@ test("단·문서 보호·열기 암호 dialogs carry the reference width and co
   assert.match(shellCss, /#doc-columns-dialog\s*\{\s*width:\s*min\(var\(--modal-col-dialog-width\)/);
   assert.match(shellCss, /#office-password-dialog\s*\{\s*width:\s*min\(var\(--modal-pwd-dialog-width\)/);
   assert.match(shellCss, /#office-open-password-dialog\s*\{\s*width:\s*min\(var\(--modal-openpwd-dialog-width\)/);
+  assert.match(shellCss, /#doc-col-count-row \.eo-stepper\s*\{[^}]*width:\s*var\(--control-width-sm\);[^}]*height:\s*var\(--control-height-sm\)/);
+  for (const id of ["#doc-columns-dialog", "#office-password-dialog", "#office-open-password-dialog"]) {
+    assert.match(shellCss, new RegExp(`${id} \\.dialog-title\\s*\\{[^}]*height:\\s*var\\(--modal-doc-title-height\\)`));
+  }
+  // 공통 층(PD-779·PD-912): 콤보 캐럿과 스테퍼 상자는 화면별 덮개 없이 공통 셀렉터를 그대로 쓴다.
+  assert.match(toolbarCss, /\.custom-select-arrow::before\s*\{[^}]*width:\s*var\(--chevron-glyph-sm\);[^}]*mask:\s*var\(--chevron-down-mask\)/);
+  assert.doesNotMatch(shellCss, /#doc-columns-dialog \.custom-select-arrow::before/);
+  assert.match(shellCss, /\.eo-stepper\.eo-stepper\s*\{[^}]*grid-template-columns:\s*auto auto minmax\(0, 1fr\) var\(--stepper-width\)/);
+  assert.match(shellCss, /\.eo-stepper-buttons\s*\{[^}]*background:\s*transparent/);
+  assert.doesNotMatch(shellCss, /\.eo-stepper-buttons::after/);
+  assert.doesNotMatch(shellCss, /#doc-col-count-row \.eo-stepper > \.eo-stepper-buttons/);
+  assert.match(shellCss, /#office-open-password-dialog \.open-pwd-footer\s*\{[^}]*height:\s*var\(--modal-openpwd-footer-height\)/);
+});
+
+test("단 combo keeps one chevron-down and the count stepper stays beside the 93px input with units inside their boxes", async () => {
+  const h = await createRunHarness([p("가")]);
+  await run(h, "layout-columns");
+  const count = byId(h, "doc-col-count");
+  const frame = count.closest(".eo-stepper");
+  assert.ok(frame, "the count input is wrapped in the stepper box");
+  assert.equal(frame.querySelectorAll(".eo-stepper-button").length, 2);
+  assert.equal(frame.querySelectorAll(".eo-stepper-button .eo-chevron").length, 2);
+  const combo = byId(h, "doc-col-apply-to").closest(".custom-select");
+  assert.ok(combo?.querySelector(".custom-select-arrow"), "the apply-to combo keeps its arrow cell");
+  for (const id of ["doc-col-gap", "doc-col-w1", "doc-col-w2"]) {
+    const input = byId(h, id);
+    const box = input.closest(".eo-stepper");
+    assert.ok(box, `${id} is wrapped in the stepper box`);
+    const children = Array.from(box.children);
+    assert.equal(children[0], input, `${id}: input is the first child`);
+    assert.equal(children[1]?.classList.contains("dialog-unit"), true, `${id}: unit stays inside the box`);
+    assert.equal(children[1].textContent.trim(), "mm");
+  }
 });
 
 test("단 has the five preset cards, columns stepper, line-between check, orientation radios, apply-to combo, preview and cancel/confirm footer", async () => {
@@ -117,7 +165,7 @@ test("문서 보호 has the reference labels, notice, field order and cancel/con
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "office-pwd-title").textContent, "문서 보호");
   assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-label"), (el) => el.textContent.trim()), ["암호 입력:", "암호 확인:"]);
-  assert.match(byId(h, "office-pwd-notice").textContent, /^주의:암호를 잊으면 복구할 수 없습니다\.암호는 대\/소문자를 구분하며, 1024바이트까지 입력 가능합니다\.$/);
+  assert.match(byId(h, "office-pwd-notice").textContent, /^주의:암호를 잊으면 복구할 수 없습니다\.암호는 대\/소문자를 구분하며, 1024자까지 입력 가능합니다\.$/);
   assert.equal(byId(h, "office-pwd-input-row").contains(byId(h, "office-pwd-input")), true);
   assert.equal(byId(h, "office-pwd-confirm-row").contains(byId(h, "office-pwd-confirm")), true);
   assert.equal(byId(h, "btn-office-pwd-clear").hidden, true);

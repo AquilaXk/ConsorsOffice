@@ -309,7 +309,7 @@ test("desktop notice fallback and update commands are wired and documented toget
   const architecture = read("docs/architecture.md");
   assert.match(architecture, /shell-chrome\.js[\s\S]*토스트/);
   assert.match(architecture, /update-notice\.js/);
-  assert.match(architecture, /PD-893/);
-  assert.ok(read("docs/policy-decisions.md").includes("## PD-893:"));
+  assert.match(architecture, /PD-892/);
+  assert.ok(read("docs/policy-decisions.md").includes("## PD-892:"));
   assert.match(read("docs/product-spec.md"), /업데이트 알림\(`PD-103`\)/);
 });

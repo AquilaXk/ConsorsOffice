@@ -62,7 +62,7 @@
   const TRANSITION_NO_DIRECTION = new Set(["none", "fade", "zoom", "clock", "wedge", "shape", "dissolve", "newsflash", "ripple", "honeycomb", "flash"]);
   const TRANSITION_KINDS = new Set([...TRANSITION_SIDE, ...TRANSITION_AXIS, ...TRANSITION_LR_ONLY, ...TRANSITION_NO_DIRECTION]);
   const transitionKind = (raw) => (TRANSITION_KINDS.has(raw) ? raw : "none");
-  // The side a transition keeps (PD-897): none for an effect without a side, left/right for flip and gallery, the axis
+  // The side a transition keeps (PD-896): none for an effect without a side, left/right for flip and gallery, the axis
   // left/top for split, bars, doors and window (right/bottom are the same axis), and the four sides otherwise.
   function transitionDirFor(effect, raw) {
     const kind = transitionKind(effect);
@@ -264,7 +264,7 @@
     if (groups.length > 0) out.groups = groups;
     if (anims.length > 0) out.anims = anims;
     // Transition side and show timing (PD-398): the side the effect moves toward, the wait before the show moves on by itself,
-    // and a click that does not move it on. A side is kept only when the slide's transition takes it (PD-897).
+    // and a click that does not move it on. A side is kept only when the slide's transition takes it (PD-896).
     if (raw && typeof raw === "object" && Object.hasOwn(raw, "transition")) {
       const dir = transitionDirFor(raw.transition, raw.transitionDir);
       if (dir) out.transitionDir = dir;

@@ -6,7 +6,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { switchModule } from "./test-support/modules.mjs";
 import { demoHtml } from "./test-support/demo-fixtures.mjs";
 
-// Row and column outline contract (PD-208, PD-229, PD-903): malformed targets and stored outlines fail
+// Row and column outline contract (PD-208, PD-229, PD-901): malformed targets and stored outlines fail
 // closed, folds stay apart from hidden rows, structure answers move the groups, and a sheet or module
 // switch closes the group dialog without applying it to the new sheet.
 

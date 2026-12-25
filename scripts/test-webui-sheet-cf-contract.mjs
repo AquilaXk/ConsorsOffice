@@ -493,5 +493,5 @@ test("conditional formatting docs point at live UI files, policy entries and the
     assert.match(body, /PD-414/, `PD-${num} points at the clean-room rewrite`);
     assert.doesNotMatch(body, /THIRD_PARTY_NOTICES\.md/, `PD-${num} has no stale notice reference`);
   }
-  assert.match(policy, /^## PD-898:/m);
+  assert.match(policy, /^## PD-897:/m);
 });

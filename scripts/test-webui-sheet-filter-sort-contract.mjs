@@ -8,7 +8,7 @@ import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 import { switchModule, studioItem } from "./test-support/modules.mjs";
 import { fakeFilterEngine } from "./test-support/fake-filter-engine.mjs";
 
-// SHEET filter/sort contract (PD-899): condition boundaries, damaged input, hidden rows, header state,
+// SHEET filter/sort contract (PD-898): condition boundaries, damaged input, hidden rows, header state,
 // save/restore, sheet and module switch isolation, and documentation/notice cross references.
 
 const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
@@ -399,5 +399,5 @@ test("parity rows, policy decisions and third-party notices cross-reference exis
   assert.equal(fs.existsSync(ROOT("crates/consorsoffice-app/ui/sheet-adv-filter.js")), true);
   assert.equal(fs.existsSync(ROOT("crates/consorsoffice-sheet/src/filter")), true);
   assert.match(policy, /^## PD-400[ :]/m);
-  assert.match(policy, /^## PD-899[ :]/m);
+  assert.match(policy, /^## PD-898[ :]/m);
 });

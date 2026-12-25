@@ -541,8 +541,8 @@ test("the parity rows and policy decisions cross-reference the name modules and 
   }
   const policy = read("docs/policy-decisions.md");
   assert.match(policy, /^## PD-214\. /m);
-  const at = policy.lastIndexOf("\n## PD-901:");
-  assert.ok(at >= 0, "PD-901 is appended at the end");
+  const at = policy.lastIndexOf("\n## PD-900:");
+  assert.ok(at >= 0, "PD-900 is appended at the end");
   const pd780 = policy.slice(at);
   assert.match(pd780, /PD-214/);
   assert.match(pd780, /PD-414/);

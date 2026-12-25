@@ -7,7 +7,7 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 import { switchModule, studioItem } from "./test-support/modules.mjs";
 
-// SHEET autofill and series contract (PD-907): damaged input, sheet bounds, built-in fill lists,
+// SHEET autofill and series contract (PD-905): damaged input, sheet bounds, built-in fill lists,
 // hidden rows, dialog and drag state isolation, and save/restore of filled cells.
 
 const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
@@ -329,5 +329,5 @@ test("parity rows, policy decisions and third-party notices cross-reference the 
   assert.match(notices, /`sheet-fill-menu\.js`/);
   assert.match(policy, /^## PD-444[ :]/m);
   assert.match(policy, /^## PD-608[ :]/m);
-  assert.match(policy, /^## PD-907[ :]/m);
+  assert.match(policy, /^## PD-905[ :]/m);
 });

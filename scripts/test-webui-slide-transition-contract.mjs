@@ -6,7 +6,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { switchModule, studioItem } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// PD-897: the SLIDE transition contract: effect kinds and sides, run times, single/all scope, save/open
+// PD-896: the SLIDE transition contract: effect kinds and sides, run times, single/all scope, save/open
 // round trips, module-switch state isolation and the docs/notices cross references.
 
 const ROOT = new URL("../", import.meta.url);

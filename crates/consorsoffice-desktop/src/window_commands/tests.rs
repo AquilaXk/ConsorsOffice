@@ -444,21 +444,18 @@ fn an_abandoned_open_removes_its_orphan_recent_entry_but_a_shown_one_keeps_it() 
     }
     state.abandon_open("doc-1-a");
     assert_eq!(
-        locked(&state.recents)
-            .path_for(&crate::recent::recent_id(&canonical_for_test(&failed))),
+        locked(&state.recents).path_for(&crate::recent::recent_id(&canonical_for_test(&failed))),
         None,
         "a failed open leaves no orphan entry in the recent list"
     );
     assert_eq!(
-        locked(&state.recents)
-            .path_for(&crate::recent::recent_id(&canonical_for_test(&shown))),
+        locked(&state.recents).path_for(&crate::recent::recent_id(&canonical_for_test(&shown))),
         Some(canonical_for_test(&shown)),
         "the shown document keeps its entry"
     );
     assert!(!state.abandon_open_keeping_recent("doc-2-b", true));
     assert_eq!(
-        locked(&state.recents)
-            .path_for(&crate::recent::recent_id(&canonical_for_test(&shown))),
+        locked(&state.recents).path_for(&crate::recent::recent_id(&canonical_for_test(&shown))),
         Some(canonical_for_test(&shown)),
         "a shown template copy or text-only open keeps its recent entry"
     );

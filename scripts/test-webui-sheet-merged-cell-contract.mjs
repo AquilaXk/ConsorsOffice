@@ -6,7 +6,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 import { switchModule, studioItem } from "./test-support/modules.mjs";
 
-// Sheet merged-cell contract (PD-194, PD-454, PD-906): merge/unmerge, selection and editing inside a
+// Sheet merged-cell contract (PD-194, PD-454, PD-904): merge/unmerge, selection and editing inside a
 // merged range, delete, copy/cut, save/restore and damaged JSON or file input all fail closed, and a
 // sheet or module switch never applies a merge to another sheet.
 

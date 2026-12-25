@@ -7,7 +7,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { studioItem, switchModule } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// PD-900: SLIDE object animation contract: effect kinds, direction/time/delay bounds and corrupt input,
+// PD-899: SLIDE object animation contract: effect kinds, direction/time/delay bounds and corrupt input,
 // start conditions, order/copy/delete state, save/restore round trips, slide/module switch separation,
 // and docs/notice cross references.
 
@@ -569,7 +569,7 @@ test("animation docs, parity rows, weights and notices cross-reference each othe
   ]) {
     const row = parity.split("\n").find((line) => line.startsWith(prefix));
     assert.ok(row, `parity row exists: ${prefix}`);
-    assert.ok(row.includes("PD-900"), `${prefix} records PD-900`);
+    assert.ok(row.includes("PD-899"), `${prefix} records PD-899`);
     assert.ok(row.includes("test-webui-slide-animation-contract.mjs"), `${prefix} names the contract test`);
   }
   const policy = read("docs/policy-decisions.md");
@@ -595,15 +595,18 @@ test("animation docs, parity rows, weights and notices cross-reference each othe
       assert.ok(read("crates/consorsoffice-app/ui/" + file[1]).length > 100, `${prefix} source ui/${file[1]} exists`);
     }
   }
-  const start = policy.lastIndexOf("\n## PD-");
-  const section = policy.slice(start + 1);
-  assert.ok(section.startsWith("## PD-900:"), "PD-900 is the last policy decision");
+  const start = policy.indexOf("\n## PD-899:");
+  assert.ok(start >= 0, "PD-899 policy decision exists");
+  const rest = policy.slice(start + 1);
+  const next = rest.indexOf("\n## PD-", 1);
+  const section = next >= 0 ? rest.slice(0, next) : rest;
+  assert.ok(section.startsWith("## PD-899:"), "PD-899 policy decision section");
   for (const token of [
     "slide-ext.js", "slide-show-effects.js", "slide-show-anim.js", "slide-anim.js", "slide-anim-copy.js",
     "slide-anim-path.js", "slide-clipboard.js", "slide-studio.js", "pptx_ext_write.rs", "odp_ext_write.rs",
     "test-webui-slide-animation-contract.mjs", "시각 변경 없음",
   ]) {
-    assert.ok(section.includes(token), `PD-900 names ${token}`);
+    assert.ok(section.includes(token), `PD-899 names ${token}`);
   }
   const support = read("docs/format-support.md");
   assert.match(support, /애니메이션\(`p:timing`, 이동 경로 `p:animMotion`, 트리거 `interactiveSeq`\)/);

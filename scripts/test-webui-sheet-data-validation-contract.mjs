@@ -524,19 +524,19 @@ test("data validation kinds, alert names and docs cross references match the eng
   assert.ok(xlsSource.includes("데이터 유효성 규칙 {dv_rules}개는 XLS에 저장하지 않았습니다."));
 
   const policy = read("docs/policy-decisions.md");
-  for (const heading of ["## PD-171.", "## PD-204.", "## PD-382 ", "## PD-594:", "## PD-896:"]) {
+  for (const heading of ["## PD-171.", "## PD-204.", "## PD-382 ", "## PD-594:", "## PD-895:"]) {
     assert.equal(policy.split(heading).length - 1, 1, heading);
   }
   const pd204 = policy.split(/\r?\n(?=## PD-)/).find((block) => block.startsWith("## PD-204."));
   assert.match(pd204, /두 값이 같으면 대화상자가 거부합니다/);
-  const pd780 = policy.slice(policy.lastIndexOf("## PD-896:"));
+  const pd780 = policy.slice(policy.lastIndexOf("## PD-895:"));
   for (const token of [
     "ui/sheet-dv-widgets.js", "ui/sheet-rules-ui.js", "ui/ribbon-history.js", "ui/sheet-controller.js",
     "ui/sheet-tabs.js", "scripts/test-webui-sheet-data-validation-contract.mjs",
   ]) {
     assert.ok(pd780.includes(token), token);
   }
-  const pd780Section = policy.slice(policy.lastIndexOf("## PD-896:"));
+  const pd780Section = policy.slice(policy.lastIndexOf("## PD-895:"));
   for (const file of [
     "crates/consorsoffice-app/ui/sheet-dv-widgets.js",
     "crates/consorsoffice-app/ui/sheet-rules-ui.js",

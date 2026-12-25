@@ -1,4 +1,4 @@
-// Window state contract (PD-099, PD-138, PD-666, PD-895): one fixed 18-byte record, logical
+// Window state contract (PD-099, PD-138, PD-666, PD-894): one fixed 18-byte record, logical
 // placement checks, fail-closed scale conversion, smoke isolation, and geometry writes on session
 // end and updater restart. Documentation and notices stay cross-referenced with the sources.
 import test from "node:test";
@@ -96,15 +96,18 @@ test("window state documentation and notices point at the same sources", () => {
     "## PD-138. 단축키·끌어 놓기 강조·CSS 값·macOS 메뉴 순서·창 기본값을 참조 앱에 맞춤",
     "## PD-666: v0.3.0 창 크기·위치 복원 점검 — 배율 논리 좌표·단일 레코드 계약 고정",
     "## PD-670: v0.3.0 업데이트 설치·재시작 계약 고정 — 저장 안 된 창 차단, 플랫폼별 설치, 창 상태 저장·복원",
-    "## PD-895: 창 상태 계약 점검",
+    "## PD-894: 창 상태 계약 점검",
   ]) {
     assert.ok(policy.includes(heading), `policy-decisions.md carries ${heading}`);
   }
-  const last = policy.lastIndexOf("\n## PD-");
-  assert.ok(policy.slice(last).startsWith("\n## PD-895:"), "PD-895 is appended at the end of the file");
-  const pd895 = policy.slice(last);
+  const start = policy.indexOf("\n## PD-894:");
+  assert.ok(start >= 0, "PD-894 policy decision exists");
+  const rest = policy.slice(start + 1);
+  const next = rest.indexOf("\n## PD-", 1);
+  const pd894 = next >= 0 ? rest.slice(0, next) : rest;
+  assert.ok(pd894.startsWith("## PD-894:"), "PD-894 policy decision section");
   for (const token of ["PD-099", "PD-138", "PD-666", "PD-670", "window_state.rs", "window_commands.rs"]) {
-    assert.ok(pd895.includes(token), `PD-895 cross-references ${token}`);
+    assert.ok(pd894.includes(token), `PD-894 cross-references ${token}`);
   }
 
   const desktopCargo = read("crates/consorsoffice-desktop/Cargo.toml");

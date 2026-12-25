@@ -291,6 +291,7 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
 test("DOC default theme rejects corrupt or oversized values and normalizes valid stored fields", () => {
   const loadDesign = (storage) => {
     const env = { localStorage: storage };
+    loadUi("save-payload-doc-meta.js", env);
     loadUi("doc-design-ui.js", env);
     return env.__CONSORSOFFICE_DOC_DESIGN__;
   };
@@ -321,15 +322,7 @@ test("DOC default theme rejects corrupt or oversized values and normalizes valid
   const unknownEnums = loadDesign(createMemoryStorage({
     [DOC_THEME_KEY]: JSON.stringify({ colors: palette, styleSet: "evil", paraSpacing: "huge", effect: "loud" }),
   }));
-  assert.deepEqual(unknownEnums.loadDefaultTheme(), {
-    name: "사용자 지정 테마",
-    colors: ["000000", "FFFFFF", "2C3C43", "EBEBEB", "90C226", "54A021", "E6B91E", "E76618", "C42F1A", "918655", "99CA3C", "B9D181"],
-    majorFont: "맑은 고딕",
-    minorFont: "맑은 고딕",
-    styleSet: "default",
-    paraSpacing: "open",
-    effect: "office",
-  });
+  assert.equal(unknownEnums.loadDefaultTheme(), null, "a stored theme with unknown style fields is rejected as a whole");
 
   const corruptCases = [
     "{bad",

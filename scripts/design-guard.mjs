@@ -1014,3 +1014,48 @@ export function menuArrowSlotViolations(css, options = {}) {
   check(glyphSelector, requiredGlyph);
   return out;
 }
+
+/** Dialog row selectors whose horizontal gap is the label-to-control gap token (PD-912). */
+const LABEL_GAP_SELECTOR = /\.(?:dialog-row|dialog-label|dialog-grid|dialog-inline-row|dialog-inline-cell|find-row)(?![a-z])/;
+
+/** The horizontal (column) gap value of a `gap` or `column-gap` declaration. */
+function horizontalGapValue(property, value) {
+  if (property === "column-gap") return value.trim();
+  const parts = splitTop(value.trim(), " ").map((part) => part.trim()).filter(Boolean);
+  if (parts.length <= 1) return value.trim();
+  return parts[1];
+}
+
+/** Largest px length inside a gap value, or undefined when it holds no px/token length. */
+function gapPx(value, tokens) {
+  let largest;
+  for (const match of value.matchAll(/var\(\s*(--[a-z0-9-]+)\s*\)|(-?[\d.]+)px\b/g)) {
+    const px = match[2] !== undefined ? Number(match[2]) : tokenPx(tokens, match[1]);
+    if (px !== undefined && (largest === undefined || px > largest)) largest = px;
+  }
+  return largest;
+}
+
+/**
+ * Dialog rows, grids and labels whose horizontal gap goes past `--label-control-gap` (tokens.css, PD-912).
+ * A larger literal px or a token that resolves past the limit is a violation; the per-screen overrides of the
+ * kit rows must use the shared token instead of widening a label column.
+ */
+export function labelGapViolations(css, tokensCss) {
+  const tokens = readTokenMap(tokensCss);
+  const limit = tokenPx(tokens, "--label-control-gap");
+  if (limit === undefined) return [{ selector: ":root", property: "--label-control-gap", value: "missing", px: null }];
+  const out = [];
+  for (const { selector, declarations } of styleRules(css)) {
+    if (!LABEL_GAP_SELECTOR.test(selector)) continue;
+    for (const [property, value] of declarations) {
+      if (property !== "gap" && property !== "column-gap") continue;
+      const column = horizontalGapValue(property, value);
+      const px = gapPx(column, tokens);
+      if (px !== undefined && px > limit + 0.5) {
+        out.push({ selector, property, value: column, px });
+      }
+    }
+  }
+  return out;
+}

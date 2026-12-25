@@ -17,6 +17,9 @@
   --control-height-md: 28px;
   --control-height-lg: 32px;
   --control-padding-x: 9px;
+  /* 라벨-컨트롤 간격 (PD-912): main tokens.css와 같은 값. 라벨 글자 끝에서 컨트롤 상자 시작까지. */
+  --label-control-gap: 8px;
+  --label-control-gap-above: 10px;
   --picker-padding-end: 5.5px;
   --picker-text-gap: 5px;
   --chevron-glyph-sm: 12px;

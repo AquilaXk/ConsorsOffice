@@ -234,7 +234,7 @@ const DATA_VALIDATION = async (page) => {
   await click('[data-studio-menu-cmd="data-validation"]')(page);
   await page.waitForSelector("#sheet-dv-dialog[open]");
 };
-const SHEET_DIALOGS = [
+export const SHEET_DIALOGS = [
   ["셀 서식 표시 형식", "sheet-numfmt-dialog", [CELL_FORMAT]],
   ["셀 서식 맞춤", "sheet-numfmt-dialog", [CELL_FORMAT, click('[data-fmt-tab="align"]')]],
   ["셀 서식 글꼴", "sheet-numfmt-dialog", [CELL_FORMAT, click('[data-fmt-tab="font"]')]],
@@ -416,7 +416,7 @@ async function openCitationEdit(page) {
   await page.click("#doc-cite-edit-fab");
 }
 
-const DOC_DIALOGS = [
+export const DOC_DIALOGS = [
   ["글꼴 글꼴 탭", "doc-font-dialog", [selectDocText, FONT_DIALOG]],
   ["글꼴 고급 탭", "doc-font-dialog", [selectDocText, FONT_DIALOG, click("#doc-font-tab-advanced")]],
   ["용지 설정", "doc-page-setup-dialog", [click('[data-studio-menu-cmd="layout-paper"]')]],
@@ -547,7 +547,7 @@ const slideAct = (act, { withElement = false, before = [] } = {}) => (page) => p
   window.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
 }, [act, withElement, before]);
 
-const SLIDE_DIALOGS = [
+export const SLIDE_DIALOGS = [
   ["도형 서식", "slide-fmt-dialog", [slideAct("format-shape", { withElement: true })]],
   ["단락", "slide-para-dialog", [slideAct("format-para", { withElement: true })]],
   ["배경 서식", "slide-bg-dialog", [slideAct("format-background")]],
@@ -593,7 +593,7 @@ const SLIDE_DIALOGS = [
   ["슬라이드 옵션 고급", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="advanced"]')]],
 ];
 
-const PDF_DIALOGS = [
+export const PDF_DIALOGS = [
   ["형광펜·밑줄 주석", "pdf-highlight-dialog", [click('[data-studio-menu-cmd="pdf-mod-highlight"]')]],
   ["페이지 분할·병합", "pdf-splitmerge-dialog", [(page) => page.evaluate(() => document.getElementById("pdf-splitmerge-dialog").showModal())]],
   ["문서 구조", "outline-dialog", [click('[data-studio-menu-cmd="view-outline"]')]],
@@ -602,13 +602,13 @@ const PDF_DIALOGS = [
   ["제품 정보", "about-dialog", [click('[data-about-open="true"]')]],
 ];
 
-const BASE_DIALOGS = [
+export const BASE_DIALOGS = [
   ["필드 추가", "base-field-dialog", [press("#btn-base-add-field")]],
   ["필드 설정", "base-field-dialog", [press(".base-field-edit-btn")]],
   ["표 데이터 가져오기", "base-import-dialog", [press("#btn-base-import")]],
 ];
 
-const BOARD_DIALOGS = [
+export const BOARD_DIALOGS = [
   ["요소 분석", "board-analysis-dialog", [press("#btn-board-analyze")]],
   ["차트 데이터 편집", "board-chart-dialog", [press("#btn-board-add-chart"), wait(".board-node--chart"), (page) => page.evaluate(() => {
     document.querySelector(".board-node--chart").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));

@@ -16,7 +16,8 @@ import path from "node:path";
 import { REPO } from "./support.mjs";
 import { kitClasses, unregisteredWidgets } from "../design-guard.mjs";
 import { KNOWN_WIDGET_CLASSES } from "../design-guard-known.mjs";
-import { tokenSizes } from "../design-tokens.mjs";
+import { readTokenMap, tokenPx, tokenSizes } from "../design-tokens.mjs";
+import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
 
 /** Row containers whose controls must line up. */
 export const ROW_SELECTOR = ".dialog-row, .dialog-footer, .dialog-btn-group, .find-buttons";
@@ -119,8 +120,20 @@ export function collectDialog([dialogId, rowSelector, controlSelector, nonBoxTag
   return { dialogId, controls, units, clipped, classes, labels };
 }
 
-/** Collects one open dialog of `page`. */
-export const measureDialog = (page, dialogId) => page.evaluate(collectDialog, [dialogId, ROW_SELECTOR, CONTROL_SELECTOR, NON_BOX_TAGS]);
+const DIALOG_TOKENS = readTokenMap(fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/ui/tokens.css"), "utf8"));
+const labelGapTokens = () => ({
+  beside: tokenPx(DIALOG_TOKENS, "--label-control-gap"),
+  above: tokenPx(DIALOG_TOKENS, "--label-control-gap-above"),
+});
+
+/** Collects one open dialog of `page`, including its label-to-control gaps (PD-912). */
+export async function measureDialog(page, dialogId) {
+  const [dialog, labelGaps] = await Promise.all([
+    page.evaluate(collectDialog, [dialogId, ROW_SELECTOR, CONTROL_SELECTOR, NON_BOX_TAGS]),
+    page.evaluate(collectLabelGaps, [dialogId, CONTROL_SELECTOR]),
+  ]);
+  return { ...dialog, labelGaps };
+}
 
 const near = (a, b) => Math.abs(a - b) <= TOLERANCE_PX;
 const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -134,7 +147,7 @@ export function widgetRegistry() {
  * Violations of one collected dialog as `{ key, message }`. `key` (`dialog rule element`) is what the known-violation list holds;
  * `message` carries the measured values.
  */
-export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height-"), font: tokenSizes("control-font-size") }, registry = widgetRegistry()) {
+export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height-"), font: tokenSizes("control-font-size"), labelGap: labelGapTokens() }, registry = widgetRegistry()) {
   const out = [];
   const { dialogId, controls, clipped } = raw;
   const add = (rule, element, message) => out.push({ key: `${dialogId} ${rule} ${element}`, message: `#${dialogId} ${rule} ${element}: ${message}` });
@@ -178,5 +191,10 @@ export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height
   }
   for (const el of clipped) add("clip", el.name, `content ${el.scrollWidth}x${el.scrollHeight} in a ${el.clientWidth}x${el.clientHeight} box`);
   for (const name of unregisteredWidgets(raw.classes ?? [], registry.kit, registry.legacy)) add("class", name, "a control class that is not in the kit list of docs/design-system.md 4-2");
+  if (tokens.labelGap) {
+    for (const v of analyzeLabelGaps(dialogId, raw.labelGaps ?? [], tokens.labelGap)) {
+      out.push({ key: v.key, message: v.message });
+    }
+  }
   return out;
 }

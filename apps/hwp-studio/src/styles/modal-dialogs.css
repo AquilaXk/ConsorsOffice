@@ -120,8 +120,10 @@
 .hwp-tc-label {
   position: absolute;
   left: 18px;
+  width: calc(128px - 18px - var(--label-control-gap));
   font-size: var(--font-size-base);
   line-height: 16px;
+  text-align: right;
   color: var(--color-text);
   white-space: nowrap;
 }
@@ -190,7 +192,7 @@
   width: 50px;
   font-size: var(--font-size-base);
   line-height: 16px;
-  text-align: center;
+  text-align: right;
   color: var(--color-text);
   white-space: nowrap;
 }
@@ -423,8 +425,10 @@
   position: absolute;
   left: 18px;
   top: 28px;
+  width: calc(93px - 18px - var(--label-control-gap));
   font-size: var(--font-size-base);
   line-height: 16px;
+  text-align: right;
   color: var(--color-text);
   white-space: nowrap;
 }
@@ -536,8 +540,10 @@
   position: absolute;
   left: 28px;
   top: 82px;
+  width: calc(91px - 28px - var(--label-control-gap));
   font-size: var(--font-size-base);
   line-height: 16px;
+  text-align: right;
   color: var(--color-text);
   white-space: nowrap;
 }

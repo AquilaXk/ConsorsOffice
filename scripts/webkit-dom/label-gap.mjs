@@ -1,0 +1,126 @@
+// Label-to-control gap measurement (PD-912): every `.dialog-label` in an open dialog is paired with the
+// control beside it (label text right edge to control left edge) or above it (label text bottom to control
+// top), using the rendered text bounds rather than the label box, so trailing space in a wide label column
+// cannot hide a gap. `collectLabelGaps` runs in the page; `analyzeLabelGaps` judges in Node with the
+// `--label-control-gap` and `--label-control-gap-above` tokens of tokens.css.
+
+export const LABEL_GAP_TOLERANCE_PX = 0.5;
+
+/** Runs in the page: `[dialogId, controlSelector]` in, one `{ relation, gap, ... }` entry per label/control pair out. */
+export function collectLabelGaps([dialogId, controlSelector]) {
+  const dialog = document.getElementById(dialogId);
+  if (!dialog) return [];
+  const shown = (el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden]") && !el.closest(".visually-hidden");
+  };
+  const name = (el) => {
+    const cls = [...el.classList].slice(0, 2).map((c) => `.${c}`).join("");
+    return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${cls}`;
+  };
+  const textBounds = (el) => {
+    const rect = el.getBoundingClientRect();
+    let left = rect.left;
+    let top = rect.top;
+    let right = rect.right;
+    let bottom = rect.bottom;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let found = false;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const line of range.getClientRects()) {
+        if (line.width <= 1 || line.height <= 1) continue;
+        if (!found) {
+          left = line.left;
+          top = line.top;
+          right = line.right;
+          bottom = line.bottom;
+          found = true;
+        } else {
+          left = Math.min(left, line.left);
+          top = Math.min(top, line.top);
+          right = Math.max(right, line.right);
+          bottom = Math.max(bottom, line.bottom);
+        }
+      }
+    }
+    return { left, top, right, bottom, width: right - left, height: bottom - top, elementRight: rect.right, found };
+  };
+  const labels = [...dialog.querySelectorAll(".dialog-label")].filter(shown);
+  const labelBounds = labels.map((el) => ({ el, bounds: textBounds(el) })).filter((item) => item.bounds.found);
+  const controls = [...dialog.querySelectorAll(controlSelector)]
+    .filter((el) => shown(el) && !el.matches("button") && !el.parentElement.closest(controlSelector))
+    .map((el) => {
+      const rect = el.getBoundingClientRect();
+      return { el, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height, name: name(el) };
+    });
+  const round = (n) => Math.round(n * 100) / 100;
+  const pairs = [];
+  for (const { el: label, bounds: t } of labelBounds) {
+    const labelCenter = (t.top + t.bottom) / 2;
+    let beside = null;
+    let above = null;
+    for (const c of controls) {
+      const controlCenter = (c.top + c.bottom) / 2;
+      const sameLine = Math.abs(labelCenter - controlCenter) <= Math.max(8, Math.min(t.height, c.height) / 2);
+      if (sameLine && c.left >= t.right - 3) {
+        const gap = c.left - t.right;
+        const crossed = labelBounds.some((other) => other.el !== label && Math.abs((other.bounds.top + other.bounds.bottom) / 2 - labelCenter) <= 8 && other.bounds.left >= t.right - 1 && other.bounds.right <= c.left + 1 && other.bounds.right > t.right);
+        if (!crossed && gap <= 240 && (!beside || Math.abs(gap) < Math.abs(beside.gap))) {
+          beside = { relation: "beside", gap, elementGap: c.left - t.elementRight, control: c };
+        }
+      }
+      const verticalGap = c.top - t.bottom;
+      const horizontalOverlap = Math.min(c.right, t.right) - Math.max(c.left, t.left);
+      if (c.el.parentElement === label.parentElement && verticalGap >= -3 && verticalGap <= 20 && (horizontalOverlap >= -12 || (Math.abs(c.left - t.left) <= 12))) {
+        if (!above || verticalGap < above.gap) {
+          above = { relation: "above", gap: verticalGap, elementGap: verticalGap, control: c };
+        }
+      }
+    }
+    const best = beside ?? above;
+    if (!best) continue;
+    pairs.push({
+      label: name(label),
+      labelText: label.textContent.replace(/\s+/g, " ").trim(),
+      control: best.control.name,
+      relation: best.relation,
+      gap: round(best.gap),
+      elementGap: round(best.elementGap),
+      labelLeft: round(t.left),
+      labelRight: round(t.right),
+      controlLeft: round(best.control.left),
+      controlTop: round(best.control.top),
+    });
+  }
+  return pairs;
+}
+
+/** Violations of a dialog's measured pairs: `{ key, message }`, keyed by dialog, rule and named elements. */
+export function analyzeLabelGaps(dialogId, pairs, tokens) {
+  const out = [];
+  const near = (a, b) => Math.abs(a - b) <= LABEL_GAP_TOLERANCE_PX;
+  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+  for (const p of pairs ?? []) {
+    const max = p.relation === "above" ? tokens.above : tokens.beside;
+    if (!Number.isFinite(max)) continue;
+    if (p.gap <= max + LABEL_GAP_TOLERANCE_PX) continue;
+    if (p.relation === "above") {
+      if (near(p.gap, max)) continue;
+      const rule = "label-gap-above";
+      out.push({
+        key: `${dialogId} ${rule} ${p.label} -> ${p.control}`,
+        message: `#${dialogId} ${rule} ${p.label} -> ${p.control}: ${fmt(p.gap)}px above the control ("${p.labelText}", at most ${fmt(max)}px)`,
+      });
+    } else {
+      const rule = "label-gap";
+      out.push({
+        key: `${dialogId} ${rule} ${p.label} -> ${p.control}`,
+        message: `#${dialogId} ${rule} ${p.label} -> ${p.control}: ${fmt(p.gap)}px from the label text to the control ("${p.labelText}", at most ${fmt(max)}px)`,
+      });
+    }
+  }
+  return out;
+}

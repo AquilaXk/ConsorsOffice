@@ -617,4 +617,6 @@
   "test-settings-preferences-contract.mjs": 1,
   "test-telemetry-privacy-contract.mjs": 1,
   "test-theme-appearance-contract.mjs": 1,
-  "test-autocorrect-contract.mjs": 5}
+  "test-autocorrect-contract.mjs": 5,
+  "test-label-gap-token-contract-pd912.mjs": 1
+}

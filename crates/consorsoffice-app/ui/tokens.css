@@ -559,6 +559,9 @@
   --dialog-group-gap: var(--space-4);
   --label-top-to-text: 4px;
   --label-bottom-to-text: 5px;
+  /* 라벨-컨트롤 간격 (PD-912): 라벨 글자 끝에서 컨트롤 상자 시작까지. 옆 배치 8px, 위 배치 10px. */
+  --label-control-gap: var(--dialog-gap);
+  --label-control-gap-above: var(--space-5);
   --dialog-row-gap: var(--space-6);
   --dialog-title-padding: 0 var(--space-6);
   --dialog-title-height: var(--control-height-sm);
@@ -991,8 +994,8 @@
   --modal-col-count-row-left: 34px;
   --modal-col-count-row-top: 133px;
   --modal-col-count-row-width: 224px;
-  --modal-col-count-label-width: 88px;
-  --modal-col-count-gap: 19px;
+  --modal-col-count-label-width: 99px;
+  --modal-col-count-gap: var(--label-control-gap);
   --modal-col-count-field-width: 117px;
   --modal-col-sep-left: 332px;
   --modal-col-sep-top: 135px;
@@ -1144,7 +1147,7 @@
   --modal-tbl-body-pad-right: 17px;
   --modal-tbl-input-indent: 22px;
   --modal-tbl-input-width: 238px;
-  --modal-tbl-input-gap: 13px;
+  --modal-tbl-input-gap: var(--label-control-gap-above);
   --modal-tbl-check-indent: 22px;
   --modal-tbl-check-gap: 10px;
   --modal-tbl-check-width: 100px;

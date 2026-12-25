@@ -127,7 +127,9 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | 단추 모서리 | `--button-radius` | 2px | 앱 크롬 2px 모서리 | 2px |
 | 단추 사이 간격 | `--dialog-button-gap` | 12px | 바닥 단추 줄 간격 | 12px |
 | 라벨 글자 위 / 아래 | `--label-top-to-text` `--label-bottom-to-text` | 4px / 5px | 칸 위 라벨 수직 패딩 | 4px / 5px |
-| 라벨 옆 간격 | `--dialog-gap` | 8px | 열 간격 | 8px |
+| 라벨-컨트롤 간격(옆) | `--label-control-gap` | 8px | 라벨 글자 오른쪽 끝에서 컨트롤 왼쪽 끝까지, 공통 `.dialog-row`·`.dialog-grid`·`.find-row` 간격 | 8px |
+| 라벨-컨트롤 간격(위) | `--label-control-gap-above` | 10px | 라벨 글자 아래에서 컨트롤 위까지, 칸 위 라벨 배치 | 10px |
+| 라벨 옆 간격 | `--dialog-gap` | 8px | 열 간격(라벨-컨트롤 토큰의 바탕 값) | 8px |
 | 줄 간격 | `--dialog-row-gap` | 12px | 행 간격 | 12px |
 | 묶음 사이 | `--dialog-group-gap` | 8px | 필드셋 간격 | 8px |
 | 탭 | `--dialog-tab-height` `--dialog-tab-padding-x` | 높이 24px, 시작 12px, 글자 12px | 촘촘한 도구 대화상자 탭 | 24px / 12px / 12px |
@@ -188,6 +190,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 
 - 드롭다운·리본·메뉴 글리프는 24 viewBox 선형 chevron 하나만 씁니다. 펼침은 path `M5.5 9L12 15.5L18.5 9`, 오른쪽은 `M9 5.5L15.5 12L9 18.5`이며 stroke 1.75, round cap/join입니다. 콤보 상자(`.custom-select-arrow::before`)도 공통 `--chevron-down-mask`의 단일 선형 chevron-down을 `--chevron-glyph-sm`(12px)로 그리며 위·아래 쌍 쉐브론(`--combo-caret-mask`·`--combo-caret-size`)은 쓰지 않습니다(PD-779, QA 결정 2026-12-25). HWP 오버레이 번들의 콤보 CSS도 같은 12px 단일 선형 쉐브론을 씁니다.
 - 스테퍼는 참조 실측과 같은 별도 20×24 둥근 회색 상자입니다. 입력 상자 오른쪽 8px(`--stepper-gap`) 뒤에 `--stepper-width` 20px 상자를 두고, 상자 바탕은 라이트 #ebebeb·다크 #434343(`--stepper-fill-bg`), 테두리는 없고 모서리 반경 6px(`--stepper-radius`), 두 12px 단추 칸 가운데 y12에 1px 가로 구분선(`--stepper-divider-width`, `--stepper-divider-color` 라이트 #cbcbcb·다크 #636363)을 둡니다. 위·아래 단추 글리프(`.eo-stepper-button .eo-chevron`, `.sb-step-btn .eo-chevron`, HWP `.hwp-step::before`)는 `--stepper-up-mask` `M1.08 6.17L6 0.83L10.92 6.17`·`--stepper-down-mask` `M1.08 0.83L6 6.17L10.92 0.83`, viewBox `0 0 12 7`, `fill='none'`, `stroke='black'`, `stroke-width='1.66'`, round cap/join인 12×7px 쉐브론입니다(`--stepper-glyph-width`·`--stepper-glyph-height`, `--stepper-glyph-offset-x`·`--stepper-glyph-offset-y`로 서브픽셀 정렬). 두 마스크 토큰은 `toolbar.css`와 HWP `eo-overrides.css`에 각 1번씩 정의하고, 글리프 색은 `--stepper-glyph-color`(라이트 #767676·다크 #aaaaaa)이며 화면별 덮개로 다시 그리지 않습니다. 입력 상자 높이 24px와 스테퍼 상자 높이 24px는 같은 줄에서 위·아래가 맞고, 콤보 캐럿(`--chevron-down-mask` 단일 선형 chevron-down)과 스테퍼 쉐브론은 서로 다른 마스크 토큰입니다(PD-779, QA 결정 2026-12-25). 이 두 토큰 밖의 채운 삼각형 마스크·테두리 삼각형·세 점 폴리곤은 쓰지 않습니다.
+- 라벨과 컨트롤 사이는 공통 간격 토큰 하나만 씁니다(PD-912). 옆 배치에서는 라벨 글자 오른쪽 끝에서 컨트롤 상자 왼쪽 끝까지 `--label-control-gap` 8px, 위 배치에서는 라벨 글자 아래에서 컨트롤 위까지 `--label-control-gap-above` 10px이며, 라벨 글자 끝은 상자 폭이 아니라 실제 글자 경계로 잽니다. 공통 `.dialog-row`·`.dialog-grid`·`.find-row`와 라벨 열이 이 토큰을 쓰고, 화면별로 `left`·`margin`·`gap`을 덧대어 간격을 넓히지 않습니다. HWP 오버레이의 `apps/hwp-studio/src/eo-overrides.css`도 같은 두 토큰을 정의하고 `.hwp-tc-label`·`.hwp-zoom-label`·`.hwp-nn-label`·`.hwp-rc-count-label`이 같은 간격을 씁니다. `scripts/webkit-dom/label-gap.mjs`의 `collectLabelGaps`가 열린 대화상자의 모든 라벨-컨트롤 쌍을 옆·위로 나눠 재고 `scripts/webkit-dom/dialog-layout.mjs`의 레이아웃 가드가 토큰을 넘는 쌍을 실패로 처리하며, `scripts/audit-label-gap.mjs`가 전 모달을 감사합니다.
 - 크기 토큰은 쉐브론 글리프 sm 12px(`--chevron-glyph-sm`), md 16px(`--chevron-glyph-md`), 쉐브론 칸 16px(`--chevron-slot`), 스텝퍼 상자 20px(`--stepper-width`)·간격 8px(`--stepper-gap`)·모서리 6px(`--stepper-radius`)·글리프 12×7px(`--stepper-glyph-width`·`--stepper-glyph-height`)·구분선 1px(`--stepper-divider-width`), 컨트롤 높이 sm 24px(`--control-height-sm`)·md 28px(`--control-height-md`)·lg 32px(`--control-height-lg`)입니다.
 - 콤보 상자는 CSS Grid `minmax(0, 1fr) var(--chevron-slot)`, 세로 가운데 맞춤, 왼쪽 안쪽 `--control-padding-x` 9px, 오른쪽 안쪽 `--picker-padding-end` 5.5px, 글자와 쉐브론 사이 `--picker-text-gap` 5px이며 값은 왼쪽 정렬과 말줄임을 씁니다.
 - 숫자 칸 값은 오른쪽 정렬과 `tabular-nums`를 씁니다.

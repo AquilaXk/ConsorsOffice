@@ -9,6 +9,7 @@
   "test-benchmark-config-contract.mjs": 1,
   "test-base-csv-injection-pd263.mjs": 1,
   "test-base-engine-pd259.mjs": 5,
+  "test-base-form-contract.mjs": 1,
   "test-base-hostile-model-pd265.mjs": 1,
   "test-base-query-cache-pd317.mjs": 30,
   "test-base-query-contract.mjs": 5,

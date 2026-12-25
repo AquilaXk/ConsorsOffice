@@ -109,6 +109,7 @@ const OVERLAY_NON_OVERRIDE = new Set([
   "src/styles/color-picker.css",
   "src/styles/font-set-dialog.css",
   "src/styles/modal-dialogs.css",
+  "src/styles/align-dialogs.css",
 ]);
 
 /** SHA-256 of upstream text with CRLF normalised to LF (the baseline the manifest pins). */

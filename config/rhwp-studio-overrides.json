@@ -15,7 +15,10 @@
       "ui/zoom-dialog": "1d5c739d963f7de25266a4d1331a54319caaae21c829f4c71e6b9ef78b2d1a5a",
       "ui/new-number-dialog": "3124f2c75ce5c0421b63d73c5ca99b5462694e5c8a01efa17e597b01e5e69c2e",
       "ui/table-create-dialog": "4323e99cabbbd1ecebbe11ccef6271fc6e43b7d639793cf1a9fca7e5f8fa903c",
-      "ui/table-row-column-dialog": "ec668f46f9ee5faa6a5b81fb7131e900afe54bc702110b0d7afbbed886fc2479"
+      "ui/table-row-column-dialog": "ec668f46f9ee5faa6a5b81fb7131e900afe54bc702110b0d7afbbed886fc2479",
+      "ui/page-setup-dialog": "b010a7e4f0fbf05f1bdcc44c7ea380bd71f7f90cddac15c0a8bd09018cfd0b29",
+      "ui/section-settings-dialog": "c79b60c28cbca88646ee1732b2dbf9de0468e4df38d0c7351ce9a8d46d5e70df",
+      "ui/formula-dialog": "3f2273ae7f662af8fc8ec72ed11a3a02305320919444c6babb0768463c481c8c"
     },
     "assets": {
       "index.html": "adf13d9e323cffacb384c7349fe45ecdb1ff0efc199ae1f9b4a0b2ec718ab8b2",
@@ -86,6 +89,21 @@
       "id": "ui/table-row-column-dialog",
       "strategy": "fork",
       "reason": "Reference-aligned 줄/칸 추가하기 (289×399) and 줄/칸 지우기 (186×214) dialogs (PD-613): four and two directional icon tiles with captions, count box and stepper for insert, and 취소→확인 50×24 footers."
+    },
+    {
+      "id": "ui/page-setup-dialog",
+      "strategy": "fork",
+      "reason": "Reference-aligned dialog geometry and controls (PD-947): window dimensions, labels, tabs, measured control heights, 13px text, label-control gap tokens, value+unit at the left of one box with inline right-edge chevrons, and 취소→확인 footer."
+    },
+    {
+      "id": "ui/section-settings-dialog",
+      "strategy": "fork",
+      "reason": "Reference-aligned dialog geometry and controls (PD-947): window dimensions, labels, tabs, measured control heights, 13px text, label-control gap tokens, value+unit at the left of one box with inline right-edge chevrons, and 취소→확인 footer."
+    },
+    {
+      "id": "ui/formula-dialog",
+      "strategy": "fork",
+      "reason": "Reference-aligned dialog geometry and controls (PD-947): window dimensions, labels, tabs, measured control heights, 13px text, label-control gap tokens, value+unit at the left of one box with inline right-edge chevrons, and 취소→확인 footer."
     }
   ],
   "assetOverrides": [

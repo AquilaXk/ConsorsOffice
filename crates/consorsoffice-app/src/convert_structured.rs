@@ -17,13 +17,13 @@ use std::collections::HashSet;
 
 use consorsoffice_formats::{
     char_kerning, char_position, char_scale, check_document_images, font_face, frame_paragraph,
-    letter_spacing, normalize_hex_color, rich_word_features::MAX_BOOKMARKS, safe_link_target, CharAdvanced, ConsorsOfficeError,
-    ImageBudget, OdsUnpacked, OpenType, PdfWriteOptions, RichAlignment, RichBlock, RichColumns,
-    RichDocument, RichField, RichListKind, RichListNumber, RichPageFrame, RichParagraph, RichRun,
-    RichScript, RichSlideDeck, RichToc, RichTocSource, SheetStyling, SlidePdfOptions,
-    StrictJsonValue, TextFx, MAX_KERNING_HALF_PT, MAX_LETTER_SPACING_TWIPS, MAX_PACKED_FX,
-    MAX_PACKED_OPEN_TYPE, MAX_PAGE_FRAME_PARAGRAPHS, MAX_PARA_SPACING_TWIPS, MAX_POSITION_HALF_PT,
-    MAX_SCALE_PERCENT, MAX_TOC_PAGE,
+    letter_spacing, normalize_hex_color, rich_word_features::MAX_BOOKMARKS, safe_link_target,
+    CharAdvanced, ConsorsOfficeError, ImageBudget, OdsUnpacked, OpenType, PdfWriteOptions,
+    RichAlignment, RichBlock, RichColumns, RichDocument, RichField, RichListKind, RichListNumber,
+    RichPageFrame, RichParagraph, RichRun, RichScript, RichSlideDeck, RichToc, RichTocSource,
+    SheetStyling, SlidePdfOptions, StrictJsonValue, TextFx, MAX_KERNING_HALF_PT,
+    MAX_LETTER_SPACING_TWIPS, MAX_PACKED_FX, MAX_PACKED_OPEN_TYPE, MAX_PAGE_FRAME_PARAGRAPHS,
+    MAX_PARA_SPACING_TWIPS, MAX_POSITION_HALF_PT, MAX_SCALE_PERCENT, MAX_TOC_PAGE,
 };
 
 #[path = "convert_structured_bibliography.rs"]

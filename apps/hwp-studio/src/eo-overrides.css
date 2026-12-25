@@ -365,14 +365,28 @@ body,
 
 /* PD-992: with --control-border-width restored (10px sm inset), give the style-bar language combo track
    --control-width-sm (88px) so "외국어" does not clip inside the upstream 64px track. */
-#style-bar .sb-field-ribbon-group {
-  flex-basis: 505px;
-  width: min(505px, 100%);
-  min-width: 0;
+@media (min-width: 460px) and (max-width: 807px) {
+  #style-bar .sb-field-grid {
+    grid-template-columns:
+      minmax(68px, var(--control-width-sm))
+      minmax(72px, var(--control-width-sm))
+      var(--control-width-md)
+      minmax(72px, 86px)
+      minmax(72px, 86px);
+    width: min(500px, 100%);
+  }
 }
 
-#style-bar .sb-field-grid {
-  grid-template-columns: var(--control-width-sm) var(--control-width-sm) var(--control-width-md) 86px 86px;
+@media (min-width: 808px) {
+  #style-bar .sb-field-ribbon-group {
+    flex-basis: 505px;
+    width: min(505px, 100%);
+    min-width: 0;
+  }
+
+  #style-bar .sb-field-grid {
+    grid-template-columns: var(--control-width-sm) var(--control-width-sm) var(--control-width-md) 86px 86px;
+  }
 }
 
 /* Keep custom-select triggers legible in compact HWP modal flex rows (e.g. endnote-shape). */

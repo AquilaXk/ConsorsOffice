@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { stripTypeScriptTypes } from "node:module";
 import { readText } from "./test-support/read-text.mjs";
 import { boxInsetViolations, boxWidthViolations, labelGapViolations, stepperGeometryViolations } from "./design-guard.mjs";
 import { designDocViolations } from "./design-tokens.mjs";
@@ -61,6 +63,9 @@ test("PD-992 wires HWP CharShapeDialog unit-stepper enhancement, SortDialog clas
   assert.match(HWP_STEPPER, /data-cs-width|dataset\.csWidth/);
   assert.match(HWP_SORT, /classList\.add\('hwp-sort-dialog'\)/);
   assert.match(HWP_MODAL, /\.hwp-unit-field\s*\{[^}]*width:\s*var\(--control-width-sm\);[^}]*height:\s*var\(--control-height-sm\);/s);
+  assert.match(HWP_MODAL, /\.hwp-unit-box\s*\{[^}]*overflow:\s*hidden;/s);
+  assert.match(HWP_MODAL, /\.cs-dialog \.dialog-row > \.dialog-label:first-child\s*\{[^}]*width:\s*auto;\s*min-width:\s*68px;/s);
+  assert.match(HWP_MODAL, /\.cs-dialog \.dialog-row > \.dialog-label:nth-of-type\(2\)\s*\{[^}]*width:\s*auto;\s*min-width:\s*56px;/s);
   assert.match(HWP_MODAL, /\.hwp-sort-dialog \.dialog-input\s*\{[^}]*width:\s*var\(--control-width-sm\);[^}]*height:\s*var\(--control-height-sm\);/s);
   assert.match(HWP_MODAL, /\.cs-dialog \.custom-select\[data-cs-width="sm"\]\s*\{\s*width:\s*var\(--control-width-sm\);\s*\}/);
   assert.match(HWP_MODAL, /\.cs-dialog \.custom-select\[data-cs-width="full"\]\s*\{[^}]*width:\s*var\(--control-width-full\);/);
@@ -146,6 +151,14 @@ test("PD-992 wires audit-truncation.mjs and hwp-menu.mjs for all 3 HWP modals an
   assert.match(hwpMenu, /PD-992: HWP 3 modals/);
   assert.match(unitStepper, /\.hwp-unit-field/);
   assert.match(unitStepper, /\.hwp-nn-field/);
+  for (const rel of [
+    "scripts/webkit-dom/box-width.mjs",
+    "scripts/webkit-dom/box-inset.mjs",
+    "scripts/webkit-dom/unit-stepper.mjs",
+    "scripts/webkit-dom/label-gap.mjs",
+  ]) {
+    assert.match(readText(path.join(REPO, rel)), /__visible_hwp_dialog__/, `${rel} resolves topmost visible HWP dialog`);
+  }
 
   assert.match(POLICY, /^## PD-992: /m);
   assert.match(POLICY, /- \*\*Decision \(`PD-992`\)\*\*/);
@@ -155,4 +168,91 @@ test("PD-992 wires audit-truncation.mjs and hwp-menu.mjs for all 3 HWP modals an
   assert.match(DESIGN_SYSTEM, /PD-992/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-hwp-truncation-pd992.mjs"]) && WEIGHTS["test-webui-hwp-truncation-pd992.mjs"] >= 1);
   assert.ok(fs.existsSync(path.join(REPO, "apps/hwp-studio/src/ui/number-stepper.ts")));
+});
+
+test("PD-992 number-stepper.ts stepField and locale-independent classifyCharShapeCombos execute cleanly", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-hwp-stepper-pd992-"));
+  let mod;
+  try {
+    const out = path.join(dir, "number-stepper.mjs");
+    fs.writeFileSync(out, stripTypeScriptTypes(HWP_STEPPER));
+    mod = await import(pathToFileURL(out).href);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const makeInput = ({ value, min = "", max = "", step = "1", disabled = false, readOnly = false }) => {
+    const attrs = new Map([["min", String(min)], ["max", String(max)], ["step", String(step)]]);
+    const events = [];
+    return {
+      value: String(value),
+      disabled,
+      readOnly,
+      events,
+      getAttribute: (k) => (attrs.get(k) === "" ? null : attrs.get(k) ?? null),
+      dispatchEvent: (ev) => { events.push(ev.type); return true; },
+    };
+  };
+
+  // Decimal stepping (기준 크기 0.5pt) + clamping
+  const size = makeInput({ value: "10.0", min: "1", max: "4096", step: "0.5" });
+  assert.equal(mod.stepField(size, 1), true);
+  assert.equal(size.value, "10.5");
+  assert.deepEqual(size.events, ["input", "change"]);
+  assert.equal(mod.stepField(size, 1), true);
+  assert.equal(size.value, "11");
+  assert.equal(mod.stepField(size, -1), true);
+  assert.equal(size.value, "10.5");
+
+  // Negative stepping & lower bound clamp (자간 -50..50)
+  const spacing = makeInput({ value: "0", min: "-50", max: "50", step: "1" });
+  assert.equal(mod.stepField(spacing, -1), true);
+  assert.equal(spacing.value, "-1");
+  spacing.value = "-50";
+  spacing.events.length = 0;
+  assert.equal(mod.stepField(spacing, -1), false);
+  assert.equal(spacing.value, "-50");
+  assert.deepEqual(spacing.events, []);
+
+  // Disabled / readOnly / empty input
+  const off = makeInput({ value: "10", min: "1", max: "100", step: "1", disabled: true });
+  assert.equal(mod.stepField(off, 1), false);
+  assert.equal(off.value, "10");
+  const ro = makeInput({ value: "10", min: "1", max: "100", step: "1", readOnly: true });
+  assert.equal(mod.stepField(ro, 1), false);
+  const empty = makeInput({ value: "", min: "1", max: "4096", step: "0.5" });
+  assert.equal(mod.stepField(empty, 1), true);
+  assert.equal(empty.value, "1");
+
+  // Locale-independent combo classification: works identically with English labels (no Korean regex).
+  const makeSelect = ({ tab, optionValues = [], hasOptgroup = false }) => {
+    const wrapper = { dataset: {} };
+    const panel = { dataset: { tab }, _selects: [] };
+    const sel = {
+      options: optionValues.map((v) => ({ value: v })),
+      closest: (s) => (s === ".custom-select" ? wrapper : s === ".dialog-tab-panel" ? panel : null),
+      querySelector: (s) => {
+        if (s === "optgroup") return hasOptgroup ? {} : null;
+        const m = /^option\[value="([^"]+)"\]$/.exec(s);
+        return m && optionValues.includes(m[1]) ? {} : null;
+      },
+      _wrapper: wrapper,
+      _panel: panel,
+    };
+    return sel;
+  };
+  const langEn = makeSelect({ tab: "basic", optionValues: ["0", "1", "2", "3", "4", "5", "6", "7"] });
+  const fontEn = makeSelect({ tab: "basic", optionValues: ["Noto Sans"], hasOptgroup: true });
+  const ulPosEn = makeSelect({ tab: "extended", optionValues: ["None", "Bottom", "Center", "Top"] });
+  const ulShapeEn = makeSelect({ tab: "extended", optionValues: ["0", "1", "2"] });
+  const borderTypeEn = makeSelect({ tab: "borderFill", optionValues: ["0", "1", "2"] });
+  const mockDialog = {
+    querySelectorAll: (sel) => (sel === "select.dialog-select" ? [langEn, fontEn, ulPosEn, ulShapeEn, borderTypeEn] : []),
+  };
+  mod.classifyCharShapeCombos(mockDialog);
+  assert.equal(langEn._wrapper.dataset.csWidth, "sm", "basic langSelect tagged sm regardless of locale");
+  assert.equal(fontEn._wrapper.dataset.csWidth, "full", "basic fontSelect tagged full regardless of locale");
+  assert.equal(ulPosEn._wrapper.dataset.csWidth, "sm", "extended ulPosSelect tagged sm regardless of locale");
+  assert.equal(ulShapeEn._wrapper.dataset.csWidth, undefined, "extended ulShapeSelect stays default md");
+  assert.equal(borderTypeEn._wrapper.dataset.csWidth, undefined, "borderFill selects stay default md");
 });

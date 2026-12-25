@@ -141,12 +141,11 @@ const measureScope = async (target, scope, extra, includeOtherGuards = true) => 
   let unitViolations = [];
   let labelViolations = [];
   if (includeOtherGuards) {
-    const guardScope = scope === "__visible_hwp_dialog__" ? ".modal-overlay .dialog-wrap" : scope;
     const [boxItems, gaps, unitItems, widthItems] = await Promise.all([
-      target.evaluate(collectBoxInsets, [guardScope]),
-      target.evaluate(collectLabelGaps, [guardScope, CONTROL_SELECTOR]),
-      target.evaluate(collectUnitSteppers, [guardScope]),
-      target.evaluate(collectBoxWidths, [guardScope, CONTROL_SELECTOR]),
+      target.evaluate(collectBoxInsets, [scope]),
+      target.evaluate(collectLabelGaps, [scope, CONTROL_SELECTOR]),
+      target.evaluate(collectUnitSteppers, [scope]),
+      target.evaluate(collectBoxWidths, [scope, CONTROL_SELECTOR]),
     ]);
     insetViolations = analyzeBoxInsets(scope, boxItems, insetTokens);
     unitViolations = analyzeUnitSteppers(scope, unitItems, unitTokens);

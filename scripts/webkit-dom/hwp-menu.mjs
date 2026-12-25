@@ -798,43 +798,86 @@ export const hwpMenuSteps = [
       await page.keyboard.press("Escape");
       await hwpFrame.waitForFunction(() => document.querySelectorAll(".modal-overlay .dialog-wrap").length === 0);
     };
-    const assertClean = async (scopeLabel) => {
-      const [truncItems, widthItems, insetItems, unitItems, labelPairs] = await Promise.all([
-        hwpFrame.evaluate(collectBoxTruncations, ["__visible_hwp_dialog__", { probeExpanded: true }]),
-        hwpFrame.evaluate(collectBoxWidths, [".modal-overlay .dialog-wrap", CONTROL_SELECTOR]),
-        hwpFrame.evaluate(collectBoxInsets, [".modal-overlay .dialog-wrap"]),
-        hwpFrame.evaluate(collectUnitSteppers, [".modal-overlay .dialog-wrap"]),
-        hwpFrame.evaluate(collectLabelGaps, [".modal-overlay .dialog-wrap", CONTROL_SELECTOR]),
+    const assertClean = async (scopeLabel, { expectSteppers = false } = {}) => {
+      const truncItems = await hwpFrame.evaluate(collectBoxTruncations, ["__visible_hwp_dialog__", { probeExpanded: true }]);
+      const [widthItems, insetItems, unitItems, labelPairs] = await Promise.all([
+        hwpFrame.evaluate(collectBoxWidths, ["__visible_hwp_dialog__", CONTROL_SELECTOR]),
+        hwpFrame.evaluate(collectBoxInsets, ["__visible_hwp_dialog__"]),
+        hwpFrame.evaluate(collectUnitSteppers, ["__visible_hwp_dialog__"]),
+        hwpFrame.evaluate(collectLabelGaps, ["__visible_hwp_dialog__", CONTROL_SELECTOR]),
       ]);
       assert.ok(truncItems.length >= 1, `${scopeLabel}: measured at least one box control`);
+      assert.ok(widthItems.length >= 1, `${scopeLabel}: measured at least one width item`);
+      assert.ok(insetItems.length >= 1, `${scopeLabel}: measured at least one inset item`);
+      if (expectSteppers) assert.ok(unitItems.length >= 1, `${scopeLabel}: measured at least one unit/stepper field`);
       assert.deepEqual(analyzeBoxTruncations(scopeLabel, truncItems), [], `${scopeLabel}: zero truncation`);
       assert.deepEqual(analyzeBoxWidths(scopeLabel, widthItems, widthTokens), [], `${scopeLabel}: zero box-width violations`);
       assert.deepEqual(analyzeBoxInsets(scopeLabel, insetItems, insetTokens), [], `${scopeLabel}: zero box-inset violations`);
       assert.deepEqual(analyzeUnitSteppers(scopeLabel, unitItems, unitTokens), [], `${scopeLabel}: zero unit-stepper violations`);
       assert.deepEqual(analyzeLabelGaps(scopeLabel, labelPairs, labelTokens), [], `${scopeLabel}: zero label-gap violations`);
+      for (const pair of labelPairs) {
+        if (pair.relation === "beside") {
+          assert.ok(pair.gap >= labelTokens.beside - 1, `${scopeLabel}: beside label "${pair.labelText}" must not overflow into the ${labelTokens.beside}px gap (got ${pair.gap}px)`);
+        }
+      }
     };
 
-    // 1. format:char-shape (all 3 tabs)
+    // 1. format:char-shape (all 3 tabs + stepper interaction + re-open idempotency)
     await selectBlock();
     void editorCall(page, "automation.execute", { id: "format:char-shape", allowDialog: true }).catch(() => {});
     await waitDialog();
-    for (const tab of ["basic", "extended", "borderFill"]) {
+    for (const [tab, expectSteppers] of [["basic", true], ["extended", true], ["borderFill", false]]) {
       await hwpFrame.locator(`.cs-dialog .dialog-tab[data-tab="${tab}"]`).click();
-      await assertClean(`hwp:format:char-shape:${tab}`);
+      await assertClean(`hwp:format:char-shape:${tab}`, { expectSteppers });
     }
+    await hwpFrame.locator('.cs-dialog .dialog-tab[data-tab="basic"]').click();
+    const stepProbe = await hwpFrame.evaluate(() => {
+      const dlg = document.querySelector(".cs-dialog");
+      const fields = [...dlg.querySelectorAll('.dialog-tab-panel[data-tab="basic"] .hwp-unit-field')];
+      const baseField = fields[0];
+      const baseInput = baseField.querySelector("input");
+      const before = baseInput.value;
+      baseField.querySelector(".hwp-step-up").click();
+      const afterUp = baseInput.value;
+      baseField.querySelector(".hwp-step-down").click();
+      const afterDown = baseInput.value;
+      const spacingField = fields[4];
+      const spacingInput = spacingField.querySelector("input");
+      spacingField.querySelector(".hwp-step-down").click();
+      const spacingDown = spacingInput.value;
+      spacingField.querySelector(".hwp-step-up").click();
+      return { count: fields.length, before, afterUp, afterDown, spacingDown };
+    });
+    assert.equal(stepProbe.count, 5, "char-shape basic tab wraps all 5 numeric fields once");
+    assert.equal(Number(stepProbe.afterUp), Number(stepProbe.before) + 0.5, "base size stepper increments by 0.5pt");
+    assert.equal(Number(stepProbe.afterDown), Number(stepProbe.before), "base size stepper decrements back");
+    assert.equal(Number(stepProbe.spacingDown), -1, "spacing stepper steps into negative values");
+    await closeDialog();
+    // Re-open char-shape and confirm no duplicate .hwp-unit-field or .hwp-stepper wrappers appear.
+    await selectBlock();
+    void editorCall(page, "automation.execute", { id: "format:char-shape", allowDialog: true }).catch(() => {});
+    await waitDialog();
+    const reopenCount = await hwpFrame.evaluate(() => ({
+      fields: document.querySelectorAll('.cs-dialog .dialog-tab-panel[data-tab="basic"] .hwp-unit-field').length,
+      nested: document.querySelectorAll(".cs-dialog .hwp-unit-field .hwp-unit-field").length,
+    }));
+    assert.equal(reopenCount.fields, 5, "char-shape re-open keeps exactly 5 basic unit fields");
+    assert.equal(reopenCount.nested, 0, "char-shape re-open never double-wraps unit fields");
     await closeDialog();
 
     // 2. page:new-page-num (native menu alias: page:new-number)
     void editorCall(page, "automation.execute", { id: "page:new-page-num", allowDialog: true }).catch(() => {});
     await waitDialog();
-    await assertClean("hwp:page:new-page-num");
+    await assertClean("hwp:page:new-page-num", { expectSteppers: true });
     await closeDialog();
 
-    // 3. tool:sort
+    // 3. tool:sort (default + symbol delimiter enabled)
     await selectBlock();
     void editorCall(page, "automation.execute", { id: "tool:sort", allowDialog: true }).catch(() => {});
     await waitDialog();
     await assertClean("hwp:tool:sort");
+    await hwpFrame.locator('.hwp-sort-dialog input[type="radio"][value="symbol"]').click();
+    await assertClean("hwp:tool:sort:symbol");
     await closeDialog();
   }],
 ];

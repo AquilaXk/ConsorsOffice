@@ -13,7 +13,12 @@ export function collectBoxWidths([rootSelector, controlSelector]) {
   const GRID_SELECTOR = ".base-grid-table, #board-chart-data, .sheet-grid";
   const root = !rootSelector || rootSelector === "body" || rootSelector === "document"
     ? document
-    : (document.getElementById(rootSelector) || document.querySelector(rootSelector));
+    : rootSelector === "__visible_hwp_dialog__"
+      ? ([...document.querySelectorAll(".modal-overlay .dialog-wrap, .dialog-overlay .dialog-wrap, .find-dialog")].reverse().find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden]");
+        }) || null)
+      : (document.getElementById(rootSelector) || document.querySelector(rootSelector));
   if (!root) return [];
   const shown = (el) => {
     if (!el) return false;
@@ -149,7 +154,7 @@ export function collectBoxWidths([rootSelector, controlSelector]) {
     record(el, "color-chip", null);
   }
   // Labels: associate each visible dialog label with its nearest control to the right or below it.
-  const labels = [...root.querySelectorAll(".dialog-label")].filter(shown).map((el) => {
+  const labels = [...root.querySelectorAll(".dialog-label, .hwp-nn-label")].filter(shown).map((el) => {
     const bounds = textRect(el);
     if (!bounds) return null;
     const center = (bounds.top + bounds.bottom) / 2;

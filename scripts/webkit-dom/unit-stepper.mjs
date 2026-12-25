@@ -9,7 +9,12 @@ export const UNIT_STEPPER_TOLERANCE_PX = 0.5;
 export function collectUnitSteppers([rootSelector]) {
   const root = !rootSelector || rootSelector === "body" || rootSelector === "document"
     ? document
-    : (document.getElementById(rootSelector) || document.querySelector(rootSelector));
+    : rootSelector === "__visible_hwp_dialog__"
+      ? ([...document.querySelectorAll(".modal-overlay .dialog-wrap, .dialog-overlay .dialog-wrap, .find-dialog")].reverse().find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden]");
+        }) || null)
+      : (document.getElementById(rootSelector) || document.querySelector(rootSelector));
   if (!root) return [];
   const shown = (el) => {
     if (!el) return false;

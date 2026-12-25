@@ -8,7 +8,12 @@ export const LABEL_GAP_TOLERANCE_PX = 0.5;
 
 /** Runs in the page: `[dialogId, controlSelector]` in, one `{ relation, gap, ... }` entry per label/control pair out. */
 export function collectLabelGaps([dialogId, controlSelector]) {
-  const dialog = document.getElementById(dialogId) || document.querySelector(dialogId);
+  const dialog = dialogId === "__visible_hwp_dialog__"
+    ? ([...document.querySelectorAll(".modal-overlay .dialog-wrap, .dialog-overlay .dialog-wrap, .find-dialog")].reverse().find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden]");
+      }) || null)
+    : (document.getElementById(dialogId) || document.querySelector(dialogId));
   if (!dialog) return [];
   const shown = (el) => {
     const rect = el.getBoundingClientRect();

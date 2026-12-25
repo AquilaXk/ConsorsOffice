@@ -328,7 +328,7 @@
   --ribbon-home-size-input-width: 28px;
   --ribbon-home-size-select-width: var(--control-width-md);
   --ribbon-home-format-width: var(--control-width-md);
-  --ribbon-home-spacing-width: 64px;
+  --ribbon-home-spacing-width: var(--control-width-sm);
   --ribbon-home-gallery-tile-width: 65px;
   --ribbon-home-gallery-tile-height: 62px;
   --ribbon-home-doc-row-height: 28px;

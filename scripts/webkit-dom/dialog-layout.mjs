@@ -21,6 +21,7 @@ import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
 import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
+import { analyzeBoxTruncations, collectBoxTruncations } from "./box-truncation.mjs";
 
 /** Row containers whose controls must line up. */
 export const ROW_SELECTOR = ".dialog-row, .dialog-footer, .dialog-btn-group, .find-buttons";
@@ -141,14 +142,15 @@ const boxWidthTokens = () => ({
 
 /** Collects one open dialog of `page`, including its label-to-control gaps (PD-912). */
 export async function measureDialog(page, dialogId) {
-  const [dialog, labelGaps, unitSteppers, boxInsets, boxWidths] = await Promise.all([
+  const [dialog, labelGaps, unitSteppers, boxInsets, boxWidths, boxTruncations] = await Promise.all([
     page.evaluate(collectDialog, [dialogId, ROW_SELECTOR, CONTROL_SELECTOR, NON_BOX_TAGS]),
     page.evaluate(collectLabelGaps, [dialogId, CONTROL_SELECTOR]),
     page.evaluate(collectUnitSteppers, [dialogId]),
     page.evaluate(collectBoxInsets, [dialogId]),
     page.evaluate(collectBoxWidths, [dialogId, CONTROL_SELECTOR]),
+    page.evaluate(collectBoxTruncations, [dialogId, { probeExpanded: true }]),
   ]);
-  return { ...dialog, labelGaps, unitSteppers, boxInsets, boxWidths };
+  return { ...dialog, labelGaps, unitSteppers, boxInsets, boxWidths, boxTruncations };
 }
 
 const near = (a, b) => Math.abs(a - b) <= TOLERANCE_PX;
@@ -219,6 +221,9 @@ export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height
     out.push({ key: v.key, message: v.message });
   }
   for (const v of analyzeBoxWidths(dialogId, raw.boxWidths ?? [], tokens.boxWidth ?? boxWidthTokens())) {
+    out.push({ key: v.key, message: v.message });
+  }
+  for (const v of analyzeBoxTruncations(dialogId, raw.boxTruncations ?? [], { allowUnresolvable: true })) {
     out.push({ key: v.key, message: v.message });
   }
   return out;

@@ -126,8 +126,8 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | 라벨-컨트롤 간격(옆) | `--label-control-gap` | 8px | 라벨 글자 오른쪽 끝에서 컨트롤 왼쪽 끝까지, 공통 `.dialog-row`·`.dialog-grid`·`.find-row` 간격 | 8px |
 | 라벨-컨트롤 간격(위) | `--label-control-gap-above` | 10px | 라벨 글자 아래에서 컨트롤 위까지, 칸 위 라벨 배치 | 10px |
 | 박스 너비 토큰(짧은) | `--control-width-sm` | 88px | 숫자·단위·스테퍼 필드, 숫자만 있는 열. `--control-unit-width`가 이 토큰을 가리킨다 | 88px |
-| 박스 너비 토큰(중간) | `--control-width-md` | 136px | 콤보 기본값(참조 캡처 2x 환산 136px). 긴 선택지 콤보는 `--control-width-full` | 136px |
-| 박스 너비 토큰(전체) | `--control-width-full` | 100% | 이름·긴 텍스트 필드와 긴 선택지 콤보가 행/컨테이너 너비를 채운다 | 100% |
+| 박스 너비 토큰(중간) | `--control-width-md` | 136px | 콤보 기본값(참조 캡처 2x 환산 136px). 긴 선택지 콤보는 `--control-width-full`(PD-960·PD-991) | 136px |
+| 박스 너비 토큰(전체) | `--control-width-full` | 100% | 이름·긴 텍스트 필드와 긴 선택지 콤보가 행/컨테이너 너비를 채운다. 과도하게 긴 박스(399~618px)를 만드는 넓은 대화상자·고정폭 창·도구줄은 임의로 늘리지 않고 PD-991 미해소 목록에 둔다 | 100% |
 | 라벨 열 너비(상자 시작까지) | `--dialog-label-column` `--label-control-gap` | 125px | 라벨 열 125px + 간격 8px = 133px(참조 캡처 2x 환산 실측), 같은 모달의 라벨 오른쪽 끝과 박스 시작선을 맞춘다 | 125px |
 | 색 칩 너비 | `--dialog-swatch-width` | 58px | 색 선택 단추 예외 폭(안쪽 9px×2 + 칩 22px + 간격 4px + 쉐브론 12px + 테두리 1px×2) | 58px |
 | 라벨 옆 간격 | `--dialog-gap` | 8px | 열 간격(라벨-컨트롤 토큰의 바탕 값) | 8px |

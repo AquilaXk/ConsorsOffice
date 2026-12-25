@@ -6,6 +6,7 @@ import { REPO } from "./support.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
 import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
+import { analyzeBoxTruncations, collectBoxTruncations } from "./box-truncation.mjs";
 import { readTokenMap, tokenPx } from "../design-tokens.mjs";
 import {
   CONTROL_GALLERY_ID, CONTROL_GALLERY_HTML, caretGapViolations, layoutControlGallery, menuArrowGeometryViolations,
@@ -337,6 +338,9 @@ async function assertGalleryControls(page) {
   const measuredBoxWidths = await page.evaluate(collectBoxWidths, ["#eo-control-gallery"]);
   assert.ok(measuredBoxWidths.length >= 5, "the gallery exposes its box controls to the width guard");
   assert.deepEqual(analyzeBoxWidths("gallery", measuredBoxWidths, widthTokens), [], "gallery box-control width violations");
+  const measuredBoxTruncations = await page.evaluate(collectBoxTruncations, ["#eo-control-gallery", { probeExpanded: true }]);
+  assert.ok(measuredBoxTruncations.length >= 5, "the gallery exposes its box controls to the truncation guard");
+  assert.deepEqual(analyzeBoxTruncations("gallery", measuredBoxTruncations), [], "gallery box-control truncation violations");
   for (const box of state.unitBoxes) {
     assert.equal(box.height, state.tokenHeight, "every stepper uses the control height token");
     assert.equal(box.frameBorder, "1px", "one bordered field box holds the value and unit");

@@ -454,7 +454,10 @@
     const noteDialog = () => (noteDialogUi ??= host.__CONSORSOFFICE_CREATE_DOC_NOTE_DIALOG__?.({
       document, N, getEditor: editor, activeRange, runMutation, insertNote, guard: commentEditBlocked, setFeedback,
     }) || null);
-    const openNoteDialog = (kind) => noteDialog()?.open(kind) ?? { changed: false };
+    const openNoteDialog = (kind) => {
+      if (!isDocOnly() || editor()?.dataset?.eoDocFlavor === "pages") return insertNote(kind);
+      return noteDialog()?.open(kind) ?? { changed: false };
+    };
 
     function openNewCommentDialog() {
       if (!isCommentDocSurface() && getActiveModule?.() !== "SLIDE") return false;

@@ -64,6 +64,7 @@ const ERROR_USAGE_ONLY = new Set(["cargo-audit-report.mjs", "post-release-check.
 
 // CLI contract inventory: every direct entry point under scripts/, its documented options and subcommands.
 const CLI_CONTRACT = {
+  "audit-label-gap.mjs": {},
   "audit-windows-pe-imports.mjs": { options: ["--config"] },
   "bench-ab.mjs": {},
   "bench-profile.mjs": {

@@ -106,6 +106,7 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `EO_CHROMIUM` | 테스트 | 패키지 빌드 | 아니오 | `EO_BROWSER=chromium`일 때 쓸 실행 파일 경로. | `scripts/webkit-dom/run.mjs`, `scripts/bench-ui-dom.mjs` |
 | `EO_ONLY` | 테스트 | 없음 | 아니오 | WebKit DOM 단계 일부만 실행한다. 허용 값은 `zoom`·`hwp`·`hwp-sort`·`cursorp2`·`gallery`·`pd489`·`pd490`·`pd492`·`pd493`·`pd494`·`pd495`·`pd498`·`pd560`·`ribbonhome2`·`phase3`·`phase4`·`phase5`·`phase6`·`prepush`다. | `scripts/webkit-dom/run.mjs` |
 | `EO_SHARD` | 테스트 | 없음 | 아니오 | WebKit DOM 단계를 `i/N` 샤드로 나눈다. 1 이상 N 이하, N은 64 이하다. | `scripts/webkit-dom/run.mjs` |
+| `EO_AUDIT_ONLY` | 테스트 | 없음 | 아니오 | 쉼표로 구분한 대화상자 ID 목록이 있으면 라벨-컨트롤 간격 감사를 그 대화상자만 실행한다. | `scripts/audit-label-gap.mjs` |
 | `EO_UPDATE_CONTROL_GALLERY` | 테스트 | 없음 | 아니오 | 값이 `1`이면 컨트롤 갤러리 기준 PNG를 다시 만든다. | `scripts/webkit-dom/control-gallery.mjs` |
 | `EO_SHOTS` | 테스트 | 없음 | 아니오 | 실제 브라우저 시험에서 화면 캡처를 저장할 폴더. | `scripts/test-webui-sheet-cf-real-chrome.mjs` |
 | `EO_UI_DIR` | 테스트 | 저장소 UI 폴더 | 아니오 | 실제 브라우저 시험이 다른 UI 사본을 서빙하게 한다. | `scripts/test-webui-sheet-cf-real-chrome.mjs` |

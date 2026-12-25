@@ -48,7 +48,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 # `hayro` read and draw pages in the shell's PDF worker process only (they decode streams without
 # an output limit, so the engine's in-process readers do not use them, see PD-269 item 11). One
 # version each, so the lock file holds one copy of every PDF crate the workspace names.
-pdf-writer = "0.12"
+pdf-writer = "0.16"
 hayro-syntax = { version = "0.9", default-features = false, features = ["std"] }
 hayro = "0.9"
 serde = { version = "1", features = ["derive"] }

@@ -575,6 +575,7 @@
   "test-webui-slide-wording-pd635.mjs": 5,
   "test-webui-slide-wording-pd643.mjs": 4,
   "test-webui-table-merges.mjs": 73,
+  "test-webui-text-box-contract.mjs": 1,
   "test-webui-theme.mjs": 27,
   "test-webui-tool-dialogs.mjs": 22,
   "test-webui-ui-structure-p2-05-pd745.mjs": 3,

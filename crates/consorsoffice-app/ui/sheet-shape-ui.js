@@ -101,6 +101,9 @@
     let bound = false;
     let selectedShapeId = null;
     let editingShapeId = null;
+    let editingSheet = null;
+    let dialogSheet = null;
+    let activeSheet = null;
     let activeDrag = null;
 
     function say(text) {
@@ -230,25 +233,27 @@
         created.mathOmml = spec.mathOmml.trim();
         if (spec?.name) created.name = layoutApi.trimUtf8(spec.name, 256);
       }
-      selectedShapeId = created.id;
       await commitShapesMutation(sheet, [...current, created]);
-      arrangeApi()?.setSelectedIds([created.id]);
+      if (getActiveSheetName() === sheet) {
+        selectedShapeId = created.id;
+        arrangeApi()?.setSelectedIds([created.id]);
+      }
       say(created.mathOmml ? "수식 삽입" : isTb ? "텍스트 상자 삽입" : "도형 삽입");
       return { ok: true, shape: created };
     }
 
-    async function deleteShapeById(shapeId) {
-      const sheet = getActiveSheetName();
+    async function deleteShapeById(shapeId, sheetName = getActiveSheetName()) {
+      const sheet = sheetName;
       if (isProtected(sheet, true)) return false;
       const current = layoutApi.shapesOf(sheet);
       const next = current.filter((s) => s.id !== shapeId);
       if (next.length === current.length) return false;
-      if (selectedShapeId === shapeId) selectedShapeId = null;
+      if (getActiveSheetName() === sheet && selectedShapeId === shapeId) selectedShapeId = null;
       const arr = arrangeApi();
       const nextArrange = arr ? arr.pruneArrangeWithout(sheet, shapeId) : undefined;
       const synced = arr && nextArrange !== undefined ? arr.syncShapeGroupIds(next, nextArrange) : next;
       await commitShapesMutation(sheet, synced, nextArrange);
-      focusAnchor?.();
+      if (getActiveSheetName() === sheet) focusAnchor?.();
       say("도형 삭제");
       return true;
     }
@@ -258,7 +263,10 @@
       const sheet = getActiveSheetName();
       if (isProtected(sheet, true)) return false;
       const existing = shapeId ? layoutApi.shapesOf(sheet).find((s) => s.id === shapeId) : null;
+      if (shapeId && !existing) return false;
       editingShapeId = existing ? existing.id : null;
+      editingSheet = existing ? sheet : null;
+      dialogSheet = sheet;
       if (existing) selectedShapeId = existing.id;
       const titleEl = $("sheet-shape-dialog-title");
       if (titleEl) titleEl.textContent = existing ? "도형 서식" : presetKind === "textBox" ? "텍스트 상자" : "도형 삽입";
@@ -296,6 +304,13 @@
     }
 
     async function applyShapeDialog() {
+      if (getActiveModule() !== "SHEET") {
+        editingShapeId = null;
+        editingSheet = null;
+        dialogSheet = null;
+        kit.closeDialog("sheet-shape-dialog");
+        return;
+      }
       const sheet = getActiveSheetName();
       if (isProtected(sheet, true)) return;
       const kind = SHAPE_LABELS[kit.val("sheet-shape-kind")] ? kit.val("sheet-shape-kind") : "rect";
@@ -329,14 +344,31 @@
         return;
       }
       if (!editingShapeId) {
+        if (dialogSheet !== null && dialogSheet !== sheet) {
+          dialogSheet = null;
+          kit.closeDialog("sheet-shape-dialog");
+          return;
+        }
         const res = await insertShape({ kind, text, alt, fill, gradient, stroke, strokeWidthPt, textColor, fontSizePt, bold, italic, rot, flipH, flipV, widthPx: w, heightPx: h });
-        if (res.ok) kit.closeDialog("sheet-shape-dialog");
-        else setDialogStatus(res.error || "");
+        if (res.ok) {
+          dialogSheet = null;
+          kit.closeDialog("sheet-shape-dialog");
+        } else setDialogStatus(res.error || "");
+        return;
+      }
+      if (editingSheet !== sheet) {
+        editingShapeId = null;
+        editingSheet = null;
+        dialogSheet = null;
+        kit.closeDialog("sheet-shape-dialog");
         return;
       }
       const current = layoutApi.shapesOf(sheet);
       const idx = current.findIndex((s) => s.id === editingShapeId);
       if (idx < 0) {
+        editingShapeId = null;
+        editingSheet = null;
+        dialogSheet = null;
         kit.closeDialog("sheet-shape-dialog");
         return;
       }
@@ -372,6 +404,9 @@
         ? arr.syncArrangeTransform(layoutApi.objectArrangeOf(sheet), updated.id, rot, flipH, flipV)
         : undefined;
       await commitShapesMutation(sheet, next, nextArrange);
+      editingShapeId = null;
+      editingSheet = null;
+      dialogSheet = null;
       kit.closeDialog("sheet-shape-dialog");
       say("도형 서식 변경");
     }
@@ -621,20 +656,41 @@
       const layer = $("sheet-shape-layer");
       if (!layer) return;
       if (getActiveModule() !== "SHEET") {
+        selectedShapeId = null;
+        editingShapeId = null;
+        editingSheet = null;
+        dialogSheet = null;
+        activeSheet = null;
+        activeDrag = null;
+        kit.closeDialog("sheet-shape-dialog");
         layer.hidden = true;
         return;
       }
       const sheet = getActiveSheetName();
+      const sheetChanged = activeSheet !== sheet;
+      if (sheetChanged) {
+        activeSheet = sheet;
+        selectedShapeId = null;
+        activeDrag = null;
+        if (!kit.$("sheet-shape-dialog")?.open) {
+          editingShapeId = null;
+          editingSheet = null;
+        }
+      }
       const arr = arrangeApi();
       const shapes = layoutApi.shapesOf(sheet).filter((s) => !(arr ? arr.isHidden(sheet, s.id) : s.hidden));
       if (shapes.length === 0) {
         layer.textContent = "";
         selectedShapeId = null;
+        if (!kit.$("sheet-shape-dialog")?.open) {
+          editingShapeId = null;
+          editingSheet = null;
+        }
         layer.hidden = true;
         return;
       }
       if (selectedShapeId && !shapes.some((s) => s.id === selectedShapeId)) selectedShapeId = null;
-      if (patch && !patch.all && patch.topics?.length === 1 && patch.topics[0] === "shapes") {
+      if (!sheetChanged && patch && !patch.all && patch.topics?.length === 1 && patch.topics[0] === "shapes") {
         const byId = new Map();
         for (const card of Array.from(layer.children)) {
           const id = card.dataset?.shapeId;
@@ -688,11 +744,20 @@
         $("btn-sheet-shape-apply")?.addEventListener("click", () => void applyShapeDialog());
         $("btn-sheet-shape-delete")?.addEventListener("click", () => {
           const target = editingShapeId;
+          const targetSheet = editingSheet;
+          editingShapeId = null;
+          editingSheet = null;
+          dialogSheet = null;
           kit.closeDialog("sheet-shape-dialog");
-          if (target) void deleteShapeById(target);
+          if (target && targetSheet && getActiveSheetName() === targetSheet) void deleteShapeById(target, targetSheet);
         });
         $("sheet-shape-dialog")?.querySelectorAll("[data-dialog-close]")?.forEach((btn) =>
-          btn.addEventListener("click", () => kit.closeDialog("sheet-shape-dialog"))
+          btn.addEventListener("click", () => {
+            editingShapeId = null;
+            editingSheet = null;
+            dialogSheet = null;
+            kit.closeDialog("sheet-shape-dialog");
+          })
         );
       };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;

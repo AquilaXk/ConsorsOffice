@@ -597,7 +597,7 @@
       Array.from(parent.childNodes).slice(idx + 1).forEach((c) => tail.appendChild(c));
       const after = parent.nextSibling ?? null;
       if (after) after.before(node);
-      else grand.append(node);
+      else grand.appendChild(node);
       if (tail.childNodes.length > 0) grand.insertBefore(tail, node.nextSibling ?? null);
       if (parent.childNodes.length === 0) parent.remove();
     }
@@ -981,6 +981,6 @@
     normalizeColor, normalizeFont, normalizeProp, normalizePatch, ptToHalfPt, halfPtToCss,
     isRunElement, readRunFormat, readLegacyFormat, createRun, fromModelRun, buildRunSpec, formatOfText, sameFormat, applyFormat, isolateRangeText, queryFormat, wordRangeAt,
     insertFormattedText, blocksInRange, blockOf, containerOf, collectTextNodes, textOffsetOf,
-    pointAtTextOffset, normalizeContainer, comparePoints, cssSizeToHalfPt,
+    pointAtTextOffset, normalizeContainer, comparePoints, cssSizeToHalfPt, liftOut,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

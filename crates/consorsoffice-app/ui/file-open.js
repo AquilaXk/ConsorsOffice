@@ -317,6 +317,7 @@
         next.activeSheetCellRef = active ? host.__CONSORSOFFICE_SHEET_GRID_UTILS__.refOf(active[0], active[1]) : "A1";
         if (typeof replaceColumnWidths === "function") replaceColumnWidths(columnWidths);
       } else if (mod === "SLIDE") {
+        host.__CONSORSOFFICE_SLIDE_CLIPBOARD__?.clearClipboard?.();
         next.slides = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__.hydrateDecodedDeck(res, createEmptySlideStyleFields);
         next.activeSlideIndex = 0;
       } else if (mod === "BASE" || mod === "BOARD") {

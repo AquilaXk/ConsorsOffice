@@ -338,9 +338,10 @@
       if (!els.dialog) return false;
       if (getActiveModule?.() === "SLIDE") {
         syncDialogFlavor(false, false);
-        const selEl = host.__CONSORSOFFICE_SLIDE_CANVAS__?.getSelectedElement?.();
+        const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
+        const selEl = canvas?.getSelectedElement?.();
         const isTextEl = Boolean(selEl && (selEl.kind === "textbox" || selEl.kind === "shape"));
-        target = { mode: "slide", elementId: isTextEl ? selEl.id : null };
+        target = { mode: "slide", elementId: isTextEl ? selEl.id : null, slide: canvas?.currentSlide?.() ?? null };
         state.current = "";
         showTab("web");
         for (const label of labelInputs()) label.value = isTextEl ? String(selEl.text || "") : "";
@@ -400,6 +401,15 @@
       const els = ui();
       const text = String(activeLabel()?.value ?? "").trim();
       if (target.mode === "slide") {
+        const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
+        if (!canvas || (target.slide && canvas.currentSlide?.() !== target.slide)) {
+          els.status.textContent = MSG_NO_LOCATION;
+          return;
+        }
+        if (target.elementId && !canvas.getElements?.().some((e) => e.id === target.elementId)) {
+          els.status.textContent = MSG_NO_LOCATION;
+          return;
+        }
         let url = "";
         if (state.tab === "current") {
           els.status.textContent = MSG_NO_LOCATION;
@@ -439,6 +449,10 @@
         }
       }
       const { root, range, link } = target;
+      if (!root || !range || !root.contains?.(range.startContainer) || !root.contains?.(range.endContainer) || (link && !root.contains(link))) {
+        els.status.textContent = MSG_NO_LOCATION;
+        return;
+      }
       run(() => (link ? updateLink(root, link, address, text) : addLink(root, range, address, text)));
     }
 
@@ -449,6 +463,10 @@
         els.apply.addEventListener("click", apply);
         els.remove.addEventListener("click", () => {
           if (!target || target.mode !== "doc" || !target.link) return;
+          if (!target.root || !target.root.contains?.(target.link)) {
+            els.status.textContent = MSG_NO_LOCATION;
+            return;
+          }
           run(() => removeLink(target.root, target.link));
         });
         for (const button of els.dialog.querySelectorAll("[data-doc-link-tab]")) {

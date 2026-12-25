@@ -19,6 +19,7 @@
   const WRAPS = ["square", "topBottom", "behind", "front"];
   const MAX_STYLES = 64;
   const MAX_STYLE_NAME = 64;
+  const MAX_TEXT_BOX_PARAGRAPHS = 64;
   const MAX_TEXT_BOX_EMU = 20116800;
   const MIN_TEXT_BOX_EMU = 36000;
   const HEX6 = /^[0-9A-F]{6}$/;
@@ -151,7 +152,7 @@
     const h = box.heightEmu;
     const wrap = WRAPS.includes(box.wrap) ? box.wrap : "square";
     if (!int(w) || !int(h) || w < MIN_TEXT_BOX_EMU || h < MIN_TEXT_BOX_EMU || w > MAX_TEXT_BOX_EMU || h > MAX_TEXT_BOX_EMU) return null;
-    const children = buildNodes(Array.isArray(box.paragraphs) ? box.paragraphs : []);
+    const children = buildNodes(Array.isArray(box.paragraphs) ? box.paragraphs.slice(0, MAX_TEXT_BOX_PARAGRAPHS) : []);
     if (children.length === 0) children.push(el("p", {}, {}, [el("br")]));
     const look = boxLook(box);
     const style = { width: Math.round(w * PX_PER_EMU) + "px", minHeight: "", height: Math.round(h * PX_PER_EMU) + "px", ...boxStyle(look, box.border === true) };
@@ -236,7 +237,7 @@
     if (altOut) entry.alt = altOut;
     entry.paragraphs = collect(box)
       .filter((b) => b.type === "paragraph")
-      .slice(0, 64)
+      .slice(0, MAX_TEXT_BOX_PARAGRAPHS)
       .map(({ textBoxes: _boxes, columns: _columns, ...rest }) => rest);
     return entry;
   }

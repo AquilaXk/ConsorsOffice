@@ -77,6 +77,15 @@
   }
 
   function applyDialog(env, kit, box) {
+    const dialog = kit.$(DIALOG);
+    const moduleName = host.document?.getElementById?.("app")?.dataset?.module;
+    if (!box || !env?.editor?.contains?.(box) || box.isConnected === false || (moduleName && moduleName !== "DOC")) {
+      box = null;
+      if (dialog) delete dialog.dataset.eoOwner;
+      kit.closeDialog(DIALOG);
+      feedback(env?.document || host.document, MSG_NO_BOX);
+      return;
+    }
     const mode = kit.val("slide-fmt-line-mode");
     const width = Number(kit.val("slide-fmt-line-w"));
     if (mode !== "none" && !(width >= 0.25 && width <= 12)) return kit.note("slide-fmt-status", "선 너비는 0.25에서 12pt 사이여야 합니다");
@@ -97,6 +106,8 @@
   // ---- the size the box is dragged to
 
   const sizeOf = (box) => ({ w: Number(box.dataset.eoTbW), h: Number(box.dataset.eoTbH) });
+  const validSize = (w, h) =>
+    Number.isInteger(w) && Number.isInteger(h) && w >= MIN_EMU && w <= MAX_EMU && h >= MIN_EMU && h <= MAX_EMU;
 
   // After a pointer release: a box whose style size is not the size it keeps was resized by the grip. The box goes back to its
   // size and the new one is applied in one undo step; a size past the bounds of the file is cut to them.
@@ -104,8 +115,13 @@
     const blocked = Boolean(host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(editor));
     for (const box of editor.querySelectorAll(".eo-textbox")) {
       const kept = sizeOf(box);
+      if (!validSize(kept.w, kept.h)) continue;
       const now = { w: Number.parseFloat(box.style.width) * EMU_PER_PX, h: Number.parseFloat(box.style.height) * EMU_PER_PX };
-      if (!Number.isFinite(now.w) || !Number.isFinite(now.h)) continue;
+      if (!Number.isFinite(now.w) || !Number.isFinite(now.h)) {
+        box.style.width = Math.round(kept.w * PX_PER_EMU) + "px";
+        box.style.height = Math.round(kept.h * PX_PER_EMU) + "px";
+        continue;
+      }
       const next = { w: Math.min(MAX_EMU, Math.max(MIN_EMU, Math.round(now.w))), h: Math.min(MAX_EMU, Math.max(MIN_EMU, Math.round(now.h))) };
       if (Math.abs(next.w - kept.w) < EMU_PER_PX && Math.abs(next.h - kept.h) < EMU_PER_PX) continue;
       box.style.width = Math.round(kept.w * PX_PER_EMU) + "px";
@@ -127,6 +143,13 @@
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(env0.document);
     let env = env0;
     let box = null;
+    kit.$(DIALOG)?.addEventListener?.("close", () => {
+      const dialog = kit.$(DIALOG);
+      if (dialog?.dataset?.eoOwner === "doc") {
+        box = null;
+        delete dialog.dataset.eoOwner;
+      }
+    });
     kit.$("btn-slide-fmt-ok")?.addEventListener("click", () => {
       if (kit.$(DIALOG)?.dataset.eoOwner === "doc" && box) applyDialog(env, kit, box);
     });
@@ -172,6 +195,8 @@
       if (ev.button !== undefined && ev.button !== 0) return;
       const box = ev.target?.closest?.(".eo-textbox");
       if (!box || !editor.contains(box)) return;
+      const kept = sizeOf(box);
+      if (!validSize(kept.w, kept.h)) return;
       const rect = box.getBoundingClientRect?.();
       if (!rect || !(rect.width > 0) || !(rect.height > 0)) return;
       const x = Number(ev.clientX) || 0;

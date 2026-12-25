@@ -13,10 +13,12 @@
   const EMU_PER_PX = 9525;
   const DEFAULT_WIDTH_EMU = 225 * EMU_PER_PX;
   const DEFAULT_HEIGHT_EMU = 75 * EMU_PER_PX;
+  const MIN_BOX_EMU = 36000;
+  const MAX_BOX_EMU = 20116800;
   const MAX_BOXES = 256;
   const WRAP_LABELS = { square: "정사각형", topBottom: "위/아래", behind: "텍스트 뒤", front: "텍스트 앞" };
   const feedback = (env, text) => {
-    const el = env.document.getElementById("status-command-feedback");
+    const el = env?.document?.getElementById?.("status-command-feedback");
     if (el) el.textContent = text;
   };
 
@@ -30,9 +32,23 @@
   // the text in the box's first paragraph inside the same undo step, and `range`, the place to insert at when a dialog came between
   // the command and the insertion (a closed dialog can leave the caret elsewhere).
   function insertBox(env, options = {}) {
+    if (!env?.editor || !options || typeof options !== "object" || Array.isArray(options)) {
+      feedback(env, "텍스트 상자 옵션이 올바르지 않습니다");
+      return false;
+    }
     const { widthEmu = DEFAULT_WIDTH_EMU, heightEmu = DEFAULT_HEIGHT_EMU, border = true, fill = null, range: savedRange = null } = options;
-    const range = savedRange ?? env.runs.currentRange();
-    const block = range && host.__CONSORSOFFICE_DOC_RUNS__.blocksInRange(env.editor, range)[0];
+    const validSide = (v) => Number.isInteger(v) && v >= MIN_BOX_EMU && v <= MAX_BOX_EMU;
+    if (!validSide(widthEmu) || !validSide(heightEmu) || typeof border !== "boolean" || (fill !== null && fill !== undefined && typeof fill !== "function")) {
+      feedback(env, "텍스트 상자 옵션이 올바르지 않습니다");
+      return false;
+    }
+    if (savedRange !== null && (typeof savedRange !== "object" || !savedRange.startContainer || !savedRange.endContainer)) {
+      feedback(env, "삽입 위치 없음");
+      return false;
+    }
+    const range = savedRange ?? env.runs?.currentRange();
+    const runs = host.__CONSORSOFFICE_DOC_RUNS__;
+    const block = range && runs?.blocksInRange(env.editor, range)[0];
     if (!block || !/^(P|H[1-6])$/.test(block.tagName) || block.parentNode !== env.editor) return feedback(env, "텍스트 상자를 넣을 문단 안에 커서를 놓으세요");
     if (env.editor.querySelectorAll(".eo-textbox").length >= MAX_BOXES) return feedback(env, "텍스트 상자는 문서에 " + MAX_BOXES + "개까지 넣을 수 있습니다");
     const doc = env.document;
@@ -51,6 +67,8 @@
       const { startContainer: at, startOffset: offset } = range;
       if (at.nodeType === 3) at.parentNode.insertBefore(box, offset > 0 ? at.splitText(offset) : at);
       else at.insertBefore(box, at.childNodes[offset] ?? null);
+      // The box is a block of the paragraph: lift it out of any inline run around the caret so it stays a child of the paragraph.
+      runs?.liftOut?.(box, block);
       fill?.(inner);
       return { changed: true };
     });
@@ -79,5 +97,5 @@
       feedback(env, "텍스트 줄 바꿈: " + WRAP_LABELS[wrap]);
     });
   }
-  host.__CONSORSOFFICE_DOC_TEXT_BOX__ = { boxAtCaret, insertBox, DEFAULT_WIDTH_EMU, DEFAULT_HEIGHT_EMU, EMU_PER_PX };
+  host.__CONSORSOFFICE_DOC_TEXT_BOX__ = { boxAtCaret, insertBox, DEFAULT_WIDTH_EMU, DEFAULT_HEIGHT_EMU, EMU_PER_PX, MIN_BOX_EMU, MAX_BOX_EMU };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

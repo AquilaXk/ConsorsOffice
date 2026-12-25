@@ -14830,3 +14830,17 @@
 - **Trade-offs** 손상된 좌표가 있던 구형 파일은 해당 요소를 건너뛰고 열린다. ODP의 비표준 레이아웃 이름은 이제 일부를 추측하지 않고 `제목 및 내용`으로 떨어뜨린다. 시각·문구는 바꾸지 않았다.
 - **Alternatives rejected** 그림·차트·표 자리표시자 역할을 새 모델로 추가(기존 모델과 파일 형식에 없는 기능), 중복 개체 ID를 자동 번호로 바꾸기(참조 대상이 모호해진 채 저장됨), 슬라이드 전환 시마다 요소 선택을 무조건 지우기(같은 슬라이드 실행 취소 선택이 사라져 기존 동작 회귀).
 - **Revisit when** 그림·차트·표 자리표시자를 실제 개체 역할로 도입하거나, 슬라이드 선택·클립보드 정책이 바뀌거나, ODP 레이아웃 이름 매핑에 새 표준 이름이 추가될 때.
+
+## PD-942: 텍스트 상자 삽입·편집·저장 계약 정리와 손상 입력·전환 상태 차단
+
+- **Status** Implemented (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 코드: `crates/consorsoffice-app/ui/{doc-text-box.js,doc-text-box-format.js,doc-runs.js,doc-word-blocks.js,doc-link.js,sheet-layout-objects.js,sheet-layout.js,sheet-shape-ui.js,slide-canvas.js,slide-canvas-controller.js,slide-studio.js,file-open.js}`, `crates/consorsoffice-app/src/{sheet_shapes_json.rs,sheet_media_notes_json.rs}`, `crates/consorsoffice-formats/src/{rich_slide.rs,sheet_shapes.rs}`; 시험: `scripts/test-webui-text-box-contract.mjs`; 가중치: `scripts/node-test-weights.json`(1); 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-text-box-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·workflow_dispatch 안 함).
+- **Context** 문서 텍스트 상자는 문단의 직접 자식만 저장하므로 인라인 서식 안에서 삽입하면 상자가 저장에서 빠졌고, 옵션·저장 크기의 손상 값은 NaNpx 또는 잘못된 상자로 남을 수 있었다. 시트 도형·개체 정렬은 손상 값과 중복 id, 없는 개체 참조를 통과시키고 `setFloatingObjects`는 중간 실패 때 일부만 바꿨으며, 시트를 바꿔도 도형 선택·대화상자 대상이 남았다. 슬라이드는 중복 개체 id와 알 수 없는 자리표시자 역할을 받았고, 슬라이드를 바꿔도 같은 id 선택이 새 슬라이드에 이어졌으며, 늦게 확인한 링크 대화상자가 다른 슬라이드나 문서에 적용될 수 있었다.
+- **Decision (`PD-942`)**
+  1. **문서 텍스트 상자**: `insertBox`는 크기·테두리·fill·range 타입과 파일 한도를 먼저 검사해 거부하고, 기존 `doc-runs.js`의 `liftOut`을 공유해 인라인 런 안의 상자를 문단 직접 자식으로 올린다. 저장 쪽 문단 수 상한 64를 열기와 맞추고, 서식 대화상자는 상자가 사라졌거나 모듈이 바뀌면 닫기만 하며, 크기 반영은 저장 크기가 정수가 아니거나 한도 밖이면 건드리지 않고 잘못된 CSS 크기는 저장 크기로 되돌린다.
+  2. **시트 도형·개체 정렬**: `shapesFromJson`이 도형 종류·색·글꼴 크기·선 두께·회전·불리언·텍스트 OMML·id·길이·중복을 IPC와 같은 규칙으로 fail-closed 처리한다. 차트 두 개가 같은 id를 쓰는 기존 동작은 유지하고 그림·도형 중복 id는 거부한다. `objectArrange`는 없는 개체·그룹을 가리키는 순서·숨김·변형·그룹 구성원과 개체 id와 겹치는 그룹 id를 거부하고, 도형·차트·그림 목록을 바꾸면 없어진 참조를 정리한다. `setFloatingObjects`는 먼저 모두 검증한 뒤 한 번에 반영한다. 도형 대화상자는 연 시트를 기억하고 다른 시트에서 적용·삭제하지 않으며, 시트를 바꾸면 선택을 비운다. 커밋 뒤 Rust 파서의 도형·그림 중복 id와 슬라이드 개체 중복 id도 거부한다.
+  3. **슬라이드·링크·클립보드**: 슬라이드 정규화는 `title`·`subtitle`·`body`만 역할로 남기고, 열 때 중복 개체 id는 첫 항목만 남기며 추가 중복 id는 거부한다. 활성 슬라이드가 바뀌면 선택·편집 세션·진행 드래그를 비우고, 새 파일을 열면 슬라이드 개체 클립보드를 비운다. 링크 대화상자는 슬라이드·개체·문서 range가 사라졌으면 쓰지 않고, 같은 슬라이드의 다른 위치로 대상을 바꾸지 않는다.
+  4. **검증**: `scripts/test-webui-text-box-contract.mjs` 9건과 관련 문서·시트·슬라이드·HWP 시험을 통과했다. 위생 검사·패리티 요약 검사·커밋 가드를 통과했고, 검증 시점 1분 부하 평균이 76.49로 30을 넘어 전체 Node 시트는 돌리지 않았다.
+- **Why** 텍스트 상자와 시트 도형은 손상 값과 없는 참조를 조용히 버리거나 새 대상에 남기면 저장 왕복에서 사라지거나 다른 개체를 고친다. 입력 경계에서 거부하고 전환 때 대상을 확인하면 문서·시트·슬라이드 사이의 상태 누출과 되돌릴 수 없는 손실을 막는다.
+- **Trade-offs** 시트 도형 색·크기·회전의 JS 정규화가 기존의 값 보정에서 거부로 바뀌어, 손상 파일을 느슨하게 고쳐 열던 경로는 열기를 거부한다. 차트 id 중복은 기존 계약 시험을 지키려 거부하지 않는다. 자동 맞춤·여백·연결(링크) 상자 모델과 PDF 텍스트 상자는 기존 구현이 없어 새로 만들지 않았다.
+- **Alternatives rejected** 인라인 런 안에 상자를 둔 채 저장 시 모든 자손 상자를 모으기(문단 밖 상자까지 섞임), 시트 손상 값을 계속 기본값으로 보정하기(저장 때 다른 값으로 바뀜), 차트 중복 id까지 거부하기(기존 자기 참조 시험 위반), 전체 Node 스위트를 부하 30 이상에서 강행하기.
+- **Revisit when** 텍스트 상자 자동 맞춤·여백·세로 맞춤·연결 모델이 생기거나, 시트 차트 중복 id 지원이 바뀌거나, 문서 텍스트 상자에 위치·회전 저장이 더해질 때.

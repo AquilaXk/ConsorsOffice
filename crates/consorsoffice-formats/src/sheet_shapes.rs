@@ -217,10 +217,17 @@ pub fn validate_workbook_sheet_shapes(stylings: &[SheetStyling]) -> Result<(), C
                 "통합 문서 전체 도형 수({total})가 허용 상한({MAX_WORKBOOK_SHAPES})을 초과했습니다."
             )));
         }
+        let mut seen_ids = std::collections::HashSet::with_capacity(st.shapes.len());
         for shape in &st.shapes {
             if !shape.within_bounds() {
                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "시트 도형 '{}'의 크기 또는 속성 예산이 허용 상한을 초과했습니다.",
+                    shape.id
+                )));
+            }
+            if !seen_ids.insert(shape.id.as_str()) {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "중복된 도형 id입니다: {}",
                     shape.id
                 )));
             }

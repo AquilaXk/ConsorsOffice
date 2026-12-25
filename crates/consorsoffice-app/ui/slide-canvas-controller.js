@@ -34,6 +34,7 @@
     let selectedId = null, selectedIds = new Set(), snapEnabled = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideSnapToGuides?.() ?? true, activeDrag = null, editingSessionKey = "", onElementDblClick = null;
     let snapNodes = null;
     let lastRenderedSlideKey = null;
+    let activeSlide = null;
 
     const say = (msg) => { const fb = $("status-command-feedback"); if (fb) fb.textContent = msg; };
     const currentAspect = () => (isKnownAspect(deck[0]?.aspect) ? deck[0].aspect : "16:9");
@@ -194,6 +195,12 @@
       const layer = $("slide-canvas-layer");
       if (!layer) return;
       const curSlide = currentSlide();
+      if (activeSlide !== null && activeSlide !== curSlide) {
+        activeDrag = null;
+        hideSnapGuides();
+        editingSessionKey = "";
+      }
+      activeSlide = curSlide;
       const els = ensureElements(curSlide);
       const slideKey = curSlide ? (typeof curSlide.uid === "string" && curSlide.uid ? "u:" + curSlide.uid : curSlide) : null;
       if (lastRenderedSlideKey !== null && slideKey !== lastRenderedSlideKey) {
@@ -605,7 +612,7 @@
       setSlideLayout, currentAspect, currentOrientation, stageSize: () => stageSizeOf(currentAspect(), currentOrientation()), handleKeydown,
       setDoubleClickHandler: (fn) => { onElementDblClick = fn; },
       startPresenterShow: () => hooks.startShow?.(true, { presenter: true }),
-      onLeaveModule: () => { activeDrag = null; hideSnapGuides(); clearSelection(); const m = $("slide-context-menu"); if (m) { m.hidden = true; delete m.dataset.mode; } hooks.onLeave?.(); },
+      onLeaveModule: () => { activeDrag = null; activeSlide = null; editingSessionKey = ""; hideSnapGuides(); clearSelection(); const m = $("slide-context-menu"); if (m) { m.hidden = true; delete m.dataset.mode; } hooks.onLeave?.(); },
     };
   }
 

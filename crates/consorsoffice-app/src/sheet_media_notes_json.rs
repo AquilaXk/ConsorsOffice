@@ -233,11 +233,15 @@ pub(crate) fn parse_images(
     }
     let max_b64_len = (MAX_IMAGE_BYTES / 3 + 2) * 4;
     let mut out = Vec::with_capacity(items.len());
+    let mut seen_ids = std::collections::HashSet::with_capacity(items.len());
     for (idx, item) in items.iter().enumerate() {
         let Some(obj) = item.as_object() else {
             return Err(invalid("그림 항목이 객체여야 합니다."));
         };
         let (id, name, alt) = parse_id_and_name(obj, idx)?;
+        if !seen_ids.insert(id.clone()) {
+            return Err(invalid(&format!("중복된 그림 id입니다: {id}")));
+        }
         let expected_fmt = validate_mime(opt_str(obj, "mime", "그림 MIME")?)?;
         let data_b64 = opt_str(obj, "data", "그림 데이터")?
             .ok_or_else(|| invalid("그림 data 필드가 비어 있습니다."))?;

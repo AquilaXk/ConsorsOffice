@@ -379,14 +379,16 @@
 
     function appendLink(url, label, elementId) {
       const linkText = label ? label + " (" + url + ")" : url;
-      if (elementId && slideCanvas) {
-        const cur = slideCanvas.getElements().find((e) => e.id === elementId);
-        if (cur) {
-          const prev = String(cur.text || "").trim();
-          slideCanvas.updateElement(elementId, { text: prev ? prev + " " + linkText : linkText });
-          setFeedback("하이퍼링크 적용: " + url);
+      if (elementId) {
+        const cur = slideCanvas?.getElements().find((e) => e.id === elementId);
+        if (!cur) {
+          setFeedback("개체를 먼저 선택하세요");
           return;
         }
+        const prev = String(cur.text || "").trim();
+        slideCanvas.updateElement(elementId, { text: prev ? prev + " " + linkText : linkText });
+        setFeedback("하이퍼링크 적용: " + url);
+        return;
       }
       const curSlide = deck[getActiveSlideIndex()];
       if (!curSlide) return;

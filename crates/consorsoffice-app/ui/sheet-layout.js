@@ -909,6 +909,50 @@
     return out;
   }
 
+
+  function pruneObjectArrangeRefs(arrange, shapes, charts, images) {
+    if (!arrange) return { arrange: null, changed: false };
+    const objectIds = new Set([
+      ...(shapes || []).map((s) => s.id),
+      ...(charts || []).map((c) => c.id),
+      ...(images || []).map((i) => i.id),
+    ]);
+    let live = (arrange.groups || []).map((g) => ({ ...g, members: [...(g.members || [])] }));
+    for (let changedLoop = true; changedLoop;) {
+      changedLoop = false;
+      const known = new Set([...objectIds, ...live.map((g) => g.id)]);
+      for (const g of live) {
+        const members = [...new Set(g.members.filter((m) => known.has(m) && m !== g.id))];
+        if (members.length !== g.members.length) {
+          g.members = members;
+          changedLoop = true;
+        }
+      }
+      const dead = live.find((g) => g.members.length < 2);
+      if (dead) {
+        const heir = dead.members[0] || "";
+        live = live.filter((g) => g !== dead);
+        for (const g of live) g.members = [...new Set(g.members.map((m) => (m === dead.id ? heir : m)).filter(Boolean))];
+        changedLoop = true;
+      }
+    }
+    const groupIds = new Set(live.map((g) => g.id));
+    const known = new Set([...objectIds, ...groupIds]);
+    const order = (arrange.order || []).filter((id) => known.has(id));
+    const hiddenIds = (arrange.hiddenIds || []).filter((id) => known.has(id));
+    const transforms = Object.create(null);
+    for (const id of Object.keys(arrange.transforms || {})) {
+      if (objectIds.has(id)) transforms[id] = arrange.transforms[id];
+    }
+    const out = {};
+    if (order.length) out.order = order;
+    if (hiddenIds.length) out.hiddenIds = hiddenIds;
+    if (Object.keys(transforms).length) out.transforms = transforms;
+    if (live.length) out.groups = live;
+    const next = Object.keys(out).length ? out : null;
+    return { arrange: next, changed: JSON.stringify(next) !== JSON.stringify(arrange) };
+  }
+
   function replaceAll(all) {
     const nextMap = Object.create(null);
     for (const name of Object.keys(all || {})) {
@@ -970,10 +1014,14 @@
     const next = chartsFromJson(charts);
     const layout = entry(name);
     const before = layout.charts;
-    validateObjectReferences({ ...layout, charts: next });
+    const beforeArrange = layout.objectArrange;
+    const pruned = pruneObjectArrangeRefs(beforeArrange, layout.shapes, next, layout.images);
     layout.charts = next;
+    if (pruned.changed) layout.objectArrange = pruned.arrange;
+    validateObjectReferences(layout);
     if (isEmpty(layout)) delete bySheet[name];
-    touch("charts", { sheet: name, before, after: next });
+    if (pruned.changed) touch(["charts", "objectArrange"], { sheet: name, changes: [{ sheet: name, topic: "charts", before, after: next }, { sheet: name, topic: "objectArrange", before: beforeArrange, after: pruned.arrange }] });
+    else touch("charts", { sheet: name, before, after: next });
   }
 
   const imagesOf = (name) => bySheet[name]?.images || [];
@@ -981,10 +1029,14 @@
     const next = imagesFromJson(images);
     const layout = entry(name);
     const before = layout.images;
-    validateObjectReferences({ ...layout, images: next });
+    const beforeArrange = layout.objectArrange;
+    const pruned = pruneObjectArrangeRefs(beforeArrange, layout.shapes, layout.charts, next);
     layout.images = next;
+    if (pruned.changed) layout.objectArrange = pruned.arrange;
+    validateObjectReferences(layout);
     if (isEmpty(layout)) delete bySheet[name];
-    touch("images", { sheet: name, before, after: next });
+    if (pruned.changed) touch(["images", "objectArrange"], { sheet: name, changes: [{ sheet: name, topic: "images", before, after: next }, { sheet: name, topic: "objectArrange", before: beforeArrange, after: pruned.arrange }] });
+    else touch("images", { sheet: name, before, after: next });
   }
 
   const shapesOf = (name) => bySheet[name]?.shapes || [];
@@ -992,10 +1044,14 @@
     const next = shapesFromJson(shapes);
     const layout = entry(name);
     const before = layout.shapes;
-    validateObjectReferences({ ...layout, shapes: next });
+    const beforeArrange = layout.objectArrange;
+    const pruned = pruneObjectArrangeRefs(beforeArrange, next, layout.charts, layout.images);
     layout.shapes = next;
+    if (pruned.changed) layout.objectArrange = pruned.arrange;
+    validateObjectReferences(layout);
     if (isEmpty(layout)) delete bySheet[name];
-    touch("shapes", { sheet: name, before, after: next });
+    if (pruned.changed) touch(["shapes", "objectArrange"], { sheet: name, changes: [{ sheet: name, topic: "shapes", before, after: next }, { sheet: name, topic: "objectArrange", before: beforeArrange, after: pruned.arrange }] });
+    else touch("shapes", { sheet: name, before, after: next });
   }
 
   const objectArrangeOf = (name) => bySheet[name]?.objectArrange || null;
@@ -1011,6 +1067,12 @@
 
   function setFloatingObjects(name, patch) {
     const layout = entry(name);
+    const next = {
+      charts: patch.charts !== undefined ? chartsFromJson(patch.charts) : layout.charts,
+      images: patch.images !== undefined ? imagesFromJson(patch.images) : layout.images,
+      shapes: patch.shapes !== undefined ? shapesFromJson(patch.shapes) : layout.shapes,
+      objectArrange: patch.objectArrange !== undefined ? objectArrangeFromJson(patch.objectArrange) : layout.objectArrange,
+    };
     const changes = [];
     const change = (topic, before, after) => changes.push({ sheet: name, topic, before, after });
     const nextCharts = patch.charts !== undefined ? chartsFromJson(patch.charts) : layout.charts;

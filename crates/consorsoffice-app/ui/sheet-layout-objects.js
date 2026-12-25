@@ -120,7 +120,7 @@
       throw new Error("시트당 차트 수 한도(" + MAX_CHARTS_PER_SHEET + "개)를 초과했습니다.");
     }
     return rawList.map((item, idx) => {
-      if (!item || typeof item !== "object") throw new Error("차트 항목이 올바르지 않습니다.");
+      if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("차트 항목이 올바르지 않습니다.");
       const chartType = String(item.chartType || "");
       if (!CHART_TYPE_SET.has(chartType)) {
         throw new Error("지원하지 않는 차트 종류입니다: " + chartType);
@@ -141,8 +141,10 @@
           return out;
         });
       }
+      const chartId = trimUtf8(item.id || "chart-" + (idx + 1), 128);
+      if (!chartId.trim()) throw new Error("차트 id가 비어 있습니다.");
       const out = {
-        id: trimUtf8(item.id || "chart-" + (idx + 1), 128),
+        id: chartId,
         chartType,
         title: trimUtf8(item.title ?? "", 512),
         dataRange: trimUtf8(String(item.dataRange ?? "").trim(), 512),
@@ -214,8 +216,9 @@
     if (!Array.isArray(rawList)) throw new Error("그림 목록 형식이 올바르지 않습니다.");
     if (rawList.length > MAX_IMAGES_PER_SHEET) throw new Error("시트당 그림 수 한도(" + MAX_IMAGES_PER_SHEET + "개)를 초과했습니다.");
     const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+    const seenImageIds = new Set();
     return rawList.map((item, idx) => {
-      if (!item || typeof item !== "object") throw new Error("그림 항목이 올바르지 않습니다.");
+      if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("그림 항목이 올바르지 않습니다.");
       let mime = item.mime === "image/jpeg" || item.mime === "image/jpg" ? "image/jpeg" : item.mime === "image/png" || (!item.mime && item.imageId) ? "image/png" : null;
       if (!mime) throw new Error("지원하지 않는 그림 형식입니다: " + String(item.mime || ""));
       let imageId = typeof item.imageId === "string" && item.imageId ? item.imageId : "";
@@ -239,8 +242,12 @@
         if (!Number(item.naturalHeightPx)) naturalHeightPx = Math.max(1, Math.round(Number(item.anchor?.heightPx) || 160));
       }
       const alt = typeof item.alt === "string" ? trimUtf8(item.alt.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim(), 1024) : "";
+      const imageCardId = trimUtf8(item.id || "pic-" + (idx + 1), 128);
+      if (!imageCardId.trim()) throw new Error("그림 id가 비어 있습니다.");
+      if (seenImageIds.has(imageCardId)) throw new Error("중복된 그림 id입니다: " + imageCardId);
+      seenImageIds.add(imageCardId);
       return {
-        id: trimUtf8(item.id || "pic-" + (idx + 1), 128),
+        id: imageCardId,
         name: trimUtf8(item.name || "그림 " + (idx + 1), 256),
         alt,
         mime,

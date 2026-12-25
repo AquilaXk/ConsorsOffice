@@ -58,6 +58,7 @@ export const GUARD_TESTS = [
   "test-macos-verification.mjs",
   "test-merge-lcov.mjs",
   "test-oss-names.mjs",
+  "test-package-manifest-contract.mjs",
   "test-post-release-check.mjs",
   "test-quicklook-config.mjs",
   "test-release-assets.mjs",

@@ -1,11 +1,354 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { RUST_TARGETS } from "./quicklook-config.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const repo = (path) => new URL(`../${path}`, import.meta.url);
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SETUP = "./.github/actions/setup-rust";
-const version = readText(repo(".github/rust-toolchain-version")).trim();
+const rawVersion = readText(repo(".github/rust-toolchain-version"));
+const version = rawVersion.trim();
+
+function listYamlFiles(dirRel) {
+  const full = path.join(ROOT, dirRel);
+  if (!fs.existsSync(full)) return [];
+  const results = [];
+  for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
+    const rel = path.posix.join(dirRel, entry.name);
+    if (entry.isDirectory()) {
+      const actionFile = path.posix.join(rel, "action.yml");
+      if (fs.existsSync(path.join(ROOT, actionFile))) results.push(actionFile);
+    } else if (entry.isFile() && (entry.name.endsWith(".yml") || entry.name.endsWith(".yaml"))) {
+      results.push(rel);
+    }
+  }
+  return results.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+const workflows = listYamlFiles(".github/workflows");
+const actions = listYamlFiles(".github/actions");
+const allYaml = [...workflows, ...actions];
+
+/** Splits a workflow into its jobs: [name, text]. */
+function jobsOf(text) {
+  const body = text.slice(text.indexOf("\njobs:\n") + 1);
+  return body.split(/\n(?=  [a-z][\w-]*:\n)/).slice(1).map((job) => [job.match(/^ {2}([\w-]+):/)[1], job]);
+}
+
+function jobNamed(text, name) {
+  const found = jobsOf(text).find(([jobName]) => jobName === name);
+  assert.ok(found, `job ${name} is missing`);
+  return found[1];
+}
+
+const rustJobs = (text) =>
+  jobsOf(text).filter(([, job]) => /\bcargo\b|build-quicklook-macos|prepare-desktop-build/.test(job));
+
+const PINNED_RUST_WORKFLOWS = [
+  ".github/workflows/ci.yml",
+  ".github/workflows/ci-full.yml",
+  ".github/workflows/release.yml",
+  ".github/workflows/dependency-audit.yml",
+  ".github/workflows/linux-gui-smoke.yml",
+  ".github/workflows/rhwp-upstream-check.yml",
+  ".github/workflows/size-probe.yml",
+];
+
+function findRustToolchainFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const found = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (
+      entry.name === ".git" ||
+      entry.name === ".scratch" ||
+      entry.name === "coverage" ||
+      entry.name === "dist" ||
+      entry.name === "node_modules" ||
+      entry.name === "target" ||
+      entry.name === "third_party" ||
+      entry.name === "vendor"
+    ) {
+      continue;
+    }
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...findRustToolchainFiles(full));
+    else if (/^rust-toolchain(?:\.toml)?$/.test(entry.name)) found.push(full);
+  }
+  return found;
+}
+
+function rustCacheSteps(text) {
+  const lines = text.split("\n");
+  const blocks = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!lines[i].includes("Swatinem/rust-cache@")) continue;
+    const indent = lines[i].search(/\S/);
+    let block = lines[i];
+    for (let j = i + 1; j < lines.length; j += 1) {
+      if (lines[j].trim() === "") {
+        block += "\n";
+        continue;
+      }
+      if (lines[j].search(/\S/) < indent) break;
+      block += `\n${lines[j]}`;
+    }
+    blocks.push(block);
+  }
+  return blocks;
+}
+
+function tomlSection(text, header) {
+  const start = text.indexOf(`[${header}]`);
+  if (start < 0) return "";
+  const rest = text.slice(start + header.length + 2);
+  const next = rest.search(/^\[/m);
+  return next < 0 ? rest : rest.slice(0, next);
+}
+
+const semverParts = (value) => value.split(".").map(Number);
+
+function semverAtLeast(actual, floor) {
+  const a = semverParts(actual);
+  const b = semverParts(floor);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff > 0;
+  }
+  return true;
+}
+
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+test("the pinned version is one exact x.y.z line", () => {
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.equal(rawVersion, `${version}\n`, "the version file is one line with no extra content");
+});
+
+test("the version is written in one file only", () => {
+  const readers = [];
+  for (const file of allYaml) {
+    const text = readText(repo(file));
+    assert.ok(!text.includes(version), `${file} must read the version file, not repeat it`);
+    if (text.includes(".github/rust-toolchain-version")) readers.push(file);
+  }
+  assert.deepEqual(readers, [".github/actions/setup-rust/action.yml"], "only the setup action reads the version file");
+  for (const rel of ["", "crates", "apps", "fuzz", ".github", ".cargo"]) {
+    const files = findRustToolchainFiles(path.join(ROOT, rel));
+    assert.deepEqual(
+      files.map((file) => path.relative(ROOT, file).replaceAll("\\", "/")),
+      [],
+      "no nested rust-toolchain file overrides the local or CI toolchain (PD-147)",
+    );
+  }
+});
+
+test("the setup action installs the pinned toolchain and exports it to later steps", () => {
+  const action = readText(repo(".github/actions/setup-rust/action.yml"));
+  const lines = action.split("\n").map((line) => line.trim());
+  assert.ok(lines.includes("VERSION=\"$(tr -d '[:space:]' < .github/rust-toolchain-version)\""));
+  assert.ok(lines.includes('test -n "$VERSION"'), "an empty version file fails closed");
+  assert.ok(
+    lines.includes('rustup toolchain install "$VERSION" --profile minimal --component clippy,rustfmt'),
+    "the pinned install uses the exact profile and components the workflows need",
+  );
+  assert.ok(lines.includes('rustup default "$VERSION"'));
+  assert.ok(lines.includes('echo "RUSTUP_TOOLCHAIN=$VERSION" >> "$GITHUB_ENV"'));
+  assert.ok(lines.includes("if [ -n \"$TARGETS\" ]; then"));
+  assert.ok(lines.includes('rustup target add --toolchain "$VERSION" $TARGETS'));
+  assert.ok(lines.includes('echo "version=$VERSION" >> "$GITHUB_OUTPUT"'));
+  assert.match(action, /^\s+id:\s+pin\s*$/m);
+  assert.match(action, /value:\s*\$\{\{\s*steps\.pin\.outputs\.version\s*\}\}/);
+});
+
+for (const file of PINNED_RUST_WORKFLOWS) {
+  test(`every Rust job in ${file} sets up the pinned toolchain before running cargo`, () => {
+    const jobs = rustJobs(readText(repo(file)));
+    assert.ok(jobs.length >= 1);
+    for (const [name, job] of jobs) {
+      const setup = Math.max(job.indexOf(SETUP), job.indexOf("./.github/actions/prepare-desktop-build"));
+      assert.ok(setup >= 0, `${file} job ${name} does not set up the pinned Rust toolchain`);
+      if (job.includes("steps.rust.outputs.version")) {
+        assert.match(
+          job,
+          /^\s+id:\s*rust\s*\n(?:\s+[a-zA-Z0-9_-]+:[^\n]*\n)*?\s+uses:\s*\.\/\.github\/actions\/setup-rust\s*$/m,
+          `${file} job ${name} keys its cache from steps.rust but does not give the setup step id: rust`,
+        );
+      }
+      const firstUse = job.search(/run:.*\bcargo\b|^\s+cargo\b|build-quicklook-macos/m);
+      if (firstUse >= 0) assert.ok(setup < firstUse, `${file} job ${name} runs cargo before the toolchain setup`);
+    }
+  });
+}
+
+test("only the nightly fuzz workflow runs Rust outside the pinned setup", () => {
+  const fuzz = readText(repo(".github/workflows/fuzz-smoke.yml"));
+  assert.match(fuzz, /rustup toolchain install nightly --profile minimal/);
+  assert.match(fuzz, /rustup default nightly/);
+  assert.doesNotMatch(fuzz, /setup-rust|prepare-desktop-build/);
+  for (const file of workflows) {
+    if (file === ".github/workflows/fuzz-smoke.yml" || PINNED_RUST_WORKFLOWS.includes(file)) continue;
+    for (const [name, job] of jobsOf(readText(repo(file)))) {
+      assert.doesNotMatch(
+        job,
+        /\bcargo\b|rustup|setup-rust|prepare-desktop-build|build-quicklook-macos/,
+        `${file} job ${name} runs Rust without the pinned toolchain contract`,
+      );
+    }
+  }
+});
+
+test("the shared release action sets up the pinned toolchain before its cargo steps", () => {
+  const action = readText(repo(".github/actions/prepare-desktop-build/action.yml"));
+  assert.ok(action.indexOf(SETUP) >= 0);
+  assert.ok(action.indexOf(SETUP) < action.indexOf("cargo test"));
+  assert.match(action, /^\s+id:\s*rust\s*\n(?:\s+[a-zA-Z0-9_-]+:[^\n]*\n)*?\s+uses:\s*\.\/\.github\/actions\/setup-rust\s*$/m);
+});
+
+test("no step installs or switches a Rust toolchain on its own", () => {
+  for (const file of allYaml) {
+    const text = readText(repo(file));
+    assert.doesNotMatch(text, /dtolnay\/rust-toolchain/, file);
+    const hits = text
+      .split("\n")
+      .filter((line) => /rustup\s+(?:toolchain|default|update|target|override|set)\b/.test(line))
+      .map((line) => line.trim());
+    if (file === ".github/actions/setup-rust/action.yml") {
+      assert.deepEqual(hits, [
+        'rustup toolchain install "$VERSION" --profile minimal --component clippy,rustfmt',
+        'rustup default "$VERSION"',
+        'rustup target add --toolchain "$VERSION" $TARGETS',
+      ]);
+    } else if (file === ".github/workflows/fuzz-smoke.yml") {
+      assert.deepEqual(hits, ["rustup toolchain install nightly --profile minimal", "rustup default nightly"]);
+    } else if (file === ".github/workflows/rhwp-upstream-check.yml") {
+      assert.deepEqual(hits, [
+        'rustup toolchain install "$CANDIDATE_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown',
+      ]);
+    } else {
+      assert.deepEqual(hits, [], `${file} must not install or switch a Rust toolchain on its own`);
+    }
+  }
+  const rhwp = readText(repo(".github/workflows/rhwp-upstream-check.yml"));
+  assert.ok(
+    rhwp.includes(String.raw`if [[ ! "$CANDIDATE_TOOLCHAIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then`),
+    "the candidate rhwp toolchain must be an exact x.y.z",
+  );
+  assert.ok(
+    rhwp.includes(String.raw`if [ "$CANDIDATE_TOOLCHAIN" != "$PINNED_TOOLCHAIN" ]; then`),
+    "rhwp-upstream-check installs a candidate toolchain only when it differs from the pinned one",
+  );
+});
+
+test("workflows install exactly the extra targets their Rust builds cross-compile to", () => {
+  const ciFull = readText(repo(".github/workflows/ci-full.yml"));
+
+  const verify = jobNamed(ciFull, "verify");
+  assert.match(verify, /^\s{4}runs-on:\s*macos-15\s*$/m);
+  assert.ok(verify.includes(`targets: ${RUST_TARGETS.arm64}`), "verify installs the host arm64 target before building Quick Look");
+  assert.match(verify, /build-quicklook-macos\.mjs --arch arm64/);
+
+  const verifyQuicklook = jobNamed(ciFull, "verify-quicklook");
+  assert.ok(verifyQuicklook.includes(RUST_TARGETS.arm64));
+  assert.ok(verifyQuicklook.includes(RUST_TARGETS.x86_64));
+  assert.match(verifyQuicklook, new RegExp(`targets:\\s*${escapeRegExp(RUST_TARGETS.arm64)}\\s+${escapeRegExp(RUST_TARGETS.x86_64)}`));
+  assert.match(verifyQuicklook, /build-quicklook-macos\.mjs --universal/);
+
+  const releaseMacos = jobNamed(readText(repo(".github/workflows/release.yml")), "release-macos");
+  for (const [arch, target] of [["arm64", RUST_TARGETS.arm64], ["x86_64", RUST_TARGETS.x86_64]]) {
+    assert.match(
+      releaseMacos,
+      new RegExp(`target:\\s*${escapeRegExp(target)}\\s*\\n\\s*archs:\\s*${escapeRegExp(arch)}\\s*\\n`),
+      `release-macos pairs ${arch} with ${target}`,
+    );
+  }
+  assert.match(releaseMacos, /rust-targets:\s*\$\{\{\s*matrix\.target\s*\}\}/);
+  assert.match(releaseMacos, /build-quicklook-macos\.mjs --arch "\$ARCHS"/);
+  assert.match(releaseMacos, /--target "\$TARGET"/);
+
+  const rhwp = jobNamed(readText(repo(".github/workflows/rhwp-upstream-check.yml")), "probe-and-build");
+  assert.match(rhwp, /uses:\s*\.\/\.github\/actions\/setup-rust[\s\S]{0,160}?targets:\s*wasm32-unknown-unknown/);
+  assert.ok(rhwp.includes("--target wasm32-unknown-unknown"));
+});
+
+test("every pinned Rust cache is keyed by the pinned version", () => {
+  let pinnedCaches = 0;
+  for (const file of allYaml) {
+    const steps = rustCacheSteps(readText(repo(file)));
+    for (const step of steps) {
+      if (file === ".github/workflows/fuzz-smoke.yml") {
+        assert.match(step, /key:\s*fuzz-nightly-\$\{\{\s*matrix\.target\s*\}\}/);
+        continue;
+      }
+      const key = /^\s+key:\s*(.+?)\s*$/m.exec(step)?.[1] ?? "";
+      assert.ok(
+        key.includes("steps.rust.outputs.version"),
+        `${file}: Rust cache key '${key}' must include the pinned toolchain version`,
+      );
+      pinnedCaches += 1;
+    }
+    const text = readText(repo(file));
+    for (const match of text.matchAll(/^\s+key:\s*(\S*rust-fallback\S*)\s*$/gm)) {
+      assert.ok(
+        match[1].includes("steps.rust.outputs.version"),
+        `${file}: Rust fallback cache key '${match[1]}' must include the pinned toolchain version`,
+      );
+    }
+  }
+  assert.ok(pinnedCaches >= 12, `expected >= 12 pinned Rust caches, found ${pinnedCaches}`);
+});
+
+test("documented toolchain requirements and MSRV match the manifests and pinned version", () => {
+  const rootToml = readText(repo("Cargo.toml"));
+  const workspaceMsrv = /^rust-version\s*=\s*"([^"]+)"/m.exec(tomlSection(rootToml, "workspace.package"))?.[1];
+  assert.match(workspaceMsrv ?? "", /^\d+\.\d+$/, "Cargo.toml [workspace.package] declares the workspace MSRV");
+  const desktopToml = readText(repo("crates/consorsoffice-desktop/Cargo.toml"));
+  const desktopFloor = /^rust-version\s*=\s*"([^"]+)"/m.exec(desktopToml)?.[1];
+  assert.match(desktopFloor ?? "", /^\d+\.\d+$/, "the desktop shell declares its own rust-version");
+  const quicklookToml = readText(repo("apps/quicklook/rust/Cargo.toml"));
+  const quicklookFloor = /^rust-version\s*=\s*"([^"]+)"/m.exec(quicklookToml)?.[1];
+  assert.match(quicklookFloor ?? "", /^\d+\.\d+$/, "the Quick Look crate declares its own rust-version");
+
+  assert.ok(semverAtLeast(version, workspaceMsrv), `pinned ${version} must satisfy workspace MSRV ${workspaceMsrv}`);
+  assert.ok(semverAtLeast(version, desktopFloor), `pinned ${version} must satisfy desktop floor ${desktopFloor}`);
+  assert.ok(semverAtLeast(version, quicklookFloor), `pinned ${version} must satisfy Quick Look floor ${quicklookFloor}`);
+  assert.ok(semverAtLeast(desktopFloor, workspaceMsrv), "the desktop floor must not go below the workspace MSRV");
+  assert.ok(semverAtLeast(quicklookFloor, workspaceMsrv), "the Quick Look floor must not go below the workspace MSRV");
+
+  const readme = readText(repo("README.md"));
+  const readmeVersion = /Rust는 `\.github\/rust-toolchain-version`의 `([^`]+)`/.exec(readme)?.[1];
+  assert.equal(readmeVersion, version, "README names the pinned version from the version file");
+
+  const development = readText(repo("docs/DEVELOPMENT.md"));
+  assert.ok(development.includes(`Rust ${workspaceMsrv}+(워크스페이스 MSRV`), "DEVELOPMENT documents the workspace MSRV");
+  assert.ok(development.includes(`데스크톱 셸 크레이트는 ${desktopFloor}이 필요`), "DEVELOPMENT documents the desktop floor");
+  assert.ok(
+    development.includes(`CI는 ${version}로 고정합니다(\`.github/rust-toolchain-version\`)`),
+    "DEVELOPMENT names the pinned CI version from the version file",
+  );
+  assert.ok(development.includes(`정확한 버전(지금 ${version})`), "DEVELOPMENT explains the exact pinned version");
+  const documentedPlus = [...development.matchAll(/Rust (\d+\.\d+)\+/g)].map((match) => match[1]);
+  assert.ok(documentedPlus.includes(workspaceMsrv), "DEVELOPMENT's Rust X.Y+ requirements include the workspace MSRV");
+  for (const floor of documentedPlus) {
+    if (floor !== workspaceMsrv) assert.equal(floor, desktopFloor, `DEVELOPMENT's Rust ${floor}+ must match a manifest floor`);
+  }
+  const action = readText(repo(".github/actions/setup-rust/action.yml"));
+  const components = /--profile minimal --component (\S+)/.exec(action)?.[1];
+  assert.ok(components, "the setup action names the installed components");
+  assert.ok(
+    development.includes(`--profile minimal --component ${components}`),
+    "DEVELOPMENT's local setup command installs the same components as the setup action",
+  );
+
+  const performance = readText(repo("docs/performance.md"));
+  assert.ok(
+    performance.includes(`| Rust | ${version} (\`.github/rust-toolchain-version\`, CI와 같은 버전) |`),
+    "performance.md names the pinned version from the version file",
+  );
+});
+
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Every file under .github as a repo-relative POSIX path. */
@@ -20,50 +363,6 @@ function githubFiles(prefix = ".github") {
   };
   walk(new URL(`../${prefix}/`, import.meta.url), prefix);
   return out.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-}
-
-const rustWorkflowFiles = githubFiles()
-  .filter((file) => file.startsWith(".github/workflows/") && /\.ya?ml$/.test(file))
-  .filter((file) => !file.endsWith("/fuzz-smoke.yml"))
-  .filter((file) => /\bcargo\b|rustup/.test(readText(repo(file))));
-
-const semver = (text) => text.split(".").map((part) => Number(part));
-const gte = (a, b) => {
-  const left = semver(a);
-  const right = semver(b);
-  for (let i = 0; i < 3; i += 1) {
-    const l = left[i] ?? 0;
-    const r = right[i] ?? 0;
-    if (l !== r) return l > r;
-  }
-  return true;
-};
-
-
-/** Splits a workflow into its jobs: [name, text]. */
-function jobsOf(text) {
-  const body = text.slice(text.indexOf("\njobs:\n") + 1);
-  return body.split(/\n(?=  [a-z][\w-]*:\n)/).slice(1).map((job) => [job.match(/^ {2}([\w-]+):/)[1], job]);
-}
-
-const rustJobs = (text) =>
-  jobsOf(text).filter(([, job]) => /\bcargo\b|build-quicklook-macos|prepare-desktop-build/.test(job));
-
-/** Lists YAML files under a repository directory, recursively, in code-unit order. */
-function listYamlFiles(relDir) {
-  const files = [];
-  const walk = (rel) => {
-    const entries = fs
-      .readdirSync(repo(rel), { withFileTypes: true })
-      .sort((a, b) => compareCodeUnits(a.name, b.name));
-    for (const entry of entries) {
-      const child = `${rel}/${entry.name}`;
-      if (entry.isDirectory()) walk(child);
-      else if (/\.ya?ml$/.test(entry.name)) files.push(child);
-    }
-  };
-  walk(relDir);
-  return files;
 }
 
 function stripTomlComment(line) {
@@ -237,26 +536,6 @@ function manifestRustVersion(rel) {
 
 const packages = workspacePackages();
 
-test("the pinned version is an exact x.y.z", () => {
-  assert.match(version, /^\d+\.\d+\.\d+$/);
-});
-
-test("the version is written in one file only", () => {
-  for (const file of githubFiles()) {
-    if (file === ".github/rust-toolchain-version") continue;
-    assert.ok(!readText(repo(file)).includes(version), `${file} must read the version file, not repeat it`);
-  }
-  assert.ok(readText(repo(".github/actions/setup-rust/action.yml")).includes(".github/rust-toolchain-version"));
-  for (const rel of [
-    "rust-toolchain",
-    "rust-toolchain.toml",
-    "apps/quicklook/rust/rust-toolchain",
-    "apps/quicklook/rust/rust-toolchain.toml",
-  ]) {
-    assert.ok(!fs.existsSync(repo(rel)), `${rel} must not pin a local toolchain (local development stays free)`);
-  }
-});
-
 test("the only Cargo config is the Windows x64 static CRT target flag with no alias, build override or source replacement", () => {
   const entries = fs
     .readdirSync(repo(".cargo"), { withFileTypes: true })
@@ -302,54 +581,6 @@ test("the pinned toolchain satisfies every manifest MSRV and the pinned rhwp too
   const provenance = JSON.parse(readText(repo("vendor/rhwp-core/PROVENANCE.json")));
   assert.equal(upstream.rustToolchain, version, "config/rhwp-upstream.json rustToolchain matches the CI pin");
   assert.equal(provenance.rustToolchain, version, "vendor/rhwp-core/PROVENANCE.json rustToolchain matches the CI pin");
-});
-
-test("the setup action installs the pinned toolchain and exports it to later steps", () => {
-  const action = readText(repo(".github/actions/setup-rust/action.yml"));
-  assert.match(action, /rustup toolchain install "\$VERSION" --profile minimal --component clippy,rustfmt/);
-  assert.match(action, /rustup default "\$VERSION"/);
-  assert.match(action, /RUSTUP_TOOLCHAIN=\$VERSION" >> "\$GITHUB_ENV"/);
-});
-
-for (const file of rustWorkflowFiles) {
-  test(`every Rust job in ${file} sets up the pinned toolchain before running cargo`, () => {
-    const jobs = rustJobs(readText(repo(file)));
-    assert.ok(jobs.length >= 1);
-    for (const [name, job] of jobs) {
-      const setup = Math.max(job.indexOf(SETUP), job.indexOf("./.github/actions/prepare-desktop-build"));
-      assert.ok(setup >= 0, `${file} job ${name} does not set up the pinned Rust toolchain`);
-      const firstUse = job.search(/run:.*\bcargo\b|^\s+cargo\b|build-quicklook-macos|rustup toolchain install/m);
-      if (firstUse >= 0) assert.ok(setup < firstUse, `${file} job ${name} runs cargo before the toolchain setup`);
-    }
-  });
-}
-
-test("the shared release action sets up the pinned toolchain before its cargo steps", () => {
-  const action = readText(repo(".github/actions/prepare-desktop-build/action.yml"));
-  assert.ok(action.indexOf(SETUP) >= 0);
-  assert.ok(action.indexOf(SETUP) < action.indexOf("cargo test"));
-});
-
-test("no step installs or switches a Rust toolchain on its own", () => {
-  const files = rustWorkflowFiles.filter((file) => !file.endsWith("/rhwp-upstream-check.yml"));
-  files.push(".github/actions/prepare-desktop-build/action.yml");
-  for (const file of files) {
-    assert.doesNotMatch(readText(repo(file)), /rustup (toolchain|default|update|target)|dtolnay\/rust-toolchain/, file);
-  }
-  for (const file of [...listYamlFiles(".github/workflows"), ...listYamlFiles(".github/actions")]) {
-    if (
-      file === ".github/workflows/fuzz-smoke.yml" ||
-      file === ".github/workflows/rhwp-upstream-check.yml" ||
-      file === ".github/actions/setup-rust/action.yml"
-    ) {
-      continue;
-    }
-    assert.doesNotMatch(
-      readText(repo(file)),
-      /rustup (toolchain|default|update|target)|dtolnay\/rust-toolchain/,
-      `${file} must not install or switch a Rust toolchain on its own`,
-    );
-  }
 });
 
 test("the rhwp candidate check installs only the validated candidate toolchain after the pin", () => {
@@ -515,9 +746,3 @@ test("the fuzz smoke matrix names cargo-fuzz targets and seed directories that e
   }
 });
 
-test("CI Rust caches are keyed by the pinned version", () => {
-  const combined = `${readText(repo(".github/workflows/ci.yml"))}\n${readText(repo(".github/workflows/ci-full.yml"))}`;
-  const caches = combined.match(/Swatinem\/rust-cache@[^\n]*\n(?: {8}with:\n(?: {10}[^\n]*\n)+)?/g) ?? [];
-  assert.ok(caches.length >= 4);
-  for (const cache of caches) assert.match(cache, /key: rust-\$\{\{ steps\.rust\.outputs\.version \}\}/);
-});

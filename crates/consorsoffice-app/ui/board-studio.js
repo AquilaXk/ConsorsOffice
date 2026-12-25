@@ -11,6 +11,9 @@
   const ZOOM_STEPS = [25, 33, 50, 67, 75, 90, 100, 125, 150, 200, 300, 400];
   const RESIZE_DIRS = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   const PORT_DIRS = [["top", "위쪽 연결점"], ["right", "오른쪽 연결점"], ["bottom", "아래쪽 연결점"], ["left", "왼쪽 연결점"]];
+  const VALID_PORTS = new Set(["auto", "top", "right", "bottom", "left"]);
+  const CTRL_CHAR_RE = /[\u0000-\u001f\u007f-\u009f]/, TEXT_CTRL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
+  const isPlainObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
   const SHAPE_LABELS = Object.freeze({
     rect: "직사각형", roundRect: "모서리가 둥근 직사각형", ellipse: "타원",
     diamond: "마름모", rightArrow: "오른쪽 화살표", callout: "설명선",
@@ -87,54 +90,97 @@
     return null;
   }
 
+  function chartText(raw, label, max) {
+    if (raw === undefined || raw === null) return "";
+    if (typeof raw !== "string" || raw.length > max || TEXT_CTRL_RE.test(raw)) throw new Error(label + " 값이 올바르지 않습니다.");
+    return raw;
+  }
+
   function sanitizeChart(rawCategories, rawSeries) {
-    const categories = Array.isArray(rawCategories) && rawCategories.length > 0
-      ? rawCategories.slice(0, 128).map((c) => String(c ?? "").slice(0, 128))
-      : ["1분기", "2분기", "3분기"];
-    const srcSeries = Array.isArray(rawSeries) && rawSeries.length > 0
-      ? rawSeries.slice(0, 16)
-      : [{ name: "실적", values: [120, 165, 210] }];
-    const series = srcSeries.map((s, idx) => {
-      const vals = Array.isArray(s?.values) ? s.values.slice(0, 128) : [];
-      return { name: String(s?.name || "계열 " + (idx + 1)).slice(0, 128), values: categories.map((_, i) => (Number.isFinite(Number(vals[i])) ? Number(vals[i]) : 0)) };
-    });
+    let categories = ["1분기", "2분기", "3분기"];
+    if (rawCategories !== undefined && rawCategories !== null) {
+      if (!Array.isArray(rawCategories) || rawCategories.length === 0 || rawCategories.length > 128) throw new Error("차트 항목이 올바르지 않습니다.");
+      categories = rawCategories.map((c) => chartText(c, "차트 항목", 128));
+    }
+    let series = [{ name: "실적", values: [120, 165, 210] }];
+    if (rawSeries !== undefined && rawSeries !== null) {
+      if (!Array.isArray(rawSeries) || rawSeries.length === 0 || rawSeries.length > 16) throw new Error("차트 계열이 올바르지 않습니다.");
+      series = rawSeries.map((s, idx) => {
+        if (!isPlainObj(s) || (s.values !== undefined && (!Array.isArray(s.values) || s.values.length > 128))) throw new Error("차트 계열이 올바르지 않습니다.");
+        const vals = s.values || [];
+        if (vals.some((v) => typeof v !== "number" || !Number.isFinite(v))) throw new Error("차트 값이 올바르지 않습니다.");
+        const name = s.name === undefined || s.name === null || s.name === "" ? "계열 " + (idx + 1) : chartText(s.name, "차트 계열 이름", 128);
+        return { name, values: categories.map((_, i) => (i < vals.length ? vals[i] : 0)) };
+      });
+    }
     return { categories, series };
   }
 
   const createInitialBoardState = () => ({ nodes: [], connectors: [], viewport: { panX: 0, panY: 0, zoom: 100 } });
 
   function validateCoord(val, label) {
-    const n = Number(val);
-    if (!Number.isFinite(n) || n < MIN_COORD || n > MAX_COORD) throw new Error(label + " 좌표가 허용 범위(-100,000..100,000)를 벗어났습니다.");
-    return round2(n);
+    if (typeof val !== "number" || !Number.isFinite(val) || val < MIN_COORD || val > MAX_COORD) throw new Error(label + " 좌표가 허용 범위(-100,000..100,000)를 벗어났습니다.");
+    return round2(val);
+  }
+
+  function validateSize(val, def, min, max, label) {
+    if (val === undefined) return def;
+    if (typeof val !== "number" || !Number.isFinite(val) || val < min || val > max) throw new Error(label + " 크기가 허용 범위(" + min + ".." + max + ")를 벗어났습니다.");
+    return round2(val);
+  }
+
+  function validateNum(val, def, min, max, label) {
+    if (val === undefined) return def;
+    if (typeof val !== "number" || !Number.isFinite(val) || val < min || val > max) throw new Error(label + " 값이 허용 범위(" + min + ".." + max + ")를 벗어났습니다.");
+    return val;
+  }
+
+  function validateHex(val, fallback, label) {
+    if (val === undefined || val === null || val === "") return fallback;
+    if (typeof val !== "string" || !/^#?(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(val.trim())) throw new Error(label + " 색상 값이 올바르지 않습니다.");
+    return normalizeHex6(val, fallback);
+  }
+
+  function validateText(val, def, max, label) {
+    if (val === undefined || val === null) return def;
+    if (typeof val !== "string" || val.length > max || TEXT_CTRL_RE.test(val)) throw new Error(label + " 값이 올바르지 않습니다.");
+    return val;
   }
 
   function normalizeBoardNode(raw, fallbackId) {
-    if (!raw || typeof raw !== "object") throw new Error("잘못된 보드 요소 입력입니다.");
+    if (!isPlainObj(raw)) throw new Error("잘못된 보드 요소 입력입니다.");
+    if (raw.kind !== undefined && typeof raw.kind !== "string") throw new Error("지원하지 않는 보드 요소 종류입니다: " + String(raw.kind));
     const rawKind = String(raw.kind || "").trim(), kind = rawKind === "textbox" ? "text" : rawKind;
     if (!NODE_KINDS.has(kind)) throw new Error("지원하지 않는 보드 요소 종류입니다: " + rawKind);
     const defW = kind === "chart" ? 340 : kind === "image" ? 220 : kind === "text" ? 200 : 150;
     const defH = kind === "chart" ? 210 : kind === "image" ? 160 : kind === "text" ? 72 : 84;
     const x = raw.x === undefined ? 120 : validateCoord(raw.x, "X"), y = raw.y === undefined ? 120 : validateCoord(raw.y, "Y");
-    const w = round2(clamp(Number.isFinite(Number(raw.w)) ? Number(raw.w) : defW, MIN_NODE_W, MAX_NODE_SIZE));
-    const h = round2(clamp(Number.isFinite(Number(raw.h)) ? Number(raw.h) : defH, MIN_NODE_H, MAX_NODE_SIZE));
-    const id = String(raw.id || fallbackId).trim().slice(0, 64) || fallbackId;
+    const w = validateSize(raw.w, defW, MIN_NODE_W, MAX_NODE_SIZE, "요소 너비"), h = validateSize(raw.h, defH, MIN_NODE_H, MAX_NODE_SIZE, "요소 높이");
+    if (raw.id !== undefined && (typeof raw.id !== "string" || !raw.id.trim() || raw.id.length > 64 || CTRL_CHAR_RE.test(raw.id))) throw new Error("요소 ID가 올바르지 않습니다.");
+    const id = String(raw.id || fallbackId).trim() || fallbackId;
     if (kind === "shape") {
-      const shapeType = Object.hasOwn(SHAPE_LABELS, raw.shapeType) ? raw.shapeType : "rect";
+      if (raw.shapeType !== undefined && (typeof raw.shapeType !== "string" || !Object.hasOwn(SHAPE_LABELS, raw.shapeType))) throw new Error("지원하지 않는 도형 종류입니다.");
+      const shapeType = raw.shapeType || "rect";
       return {
-        id, kind, x, y, w, h, shapeType, text: String(raw.text ?? SHAPE_LABELS[shapeType]).slice(0, MAX_TEXT_CHARS),
-        fill: normalizeHex6(raw.fill, "EFF6FF"), stroke: normalizeHex6(raw.stroke, "2563EB"),
-        strokeWidthPt: clamp(Number(raw.strokeWidthPt ?? 1.5), 0, 24), color: normalizeHex6(raw.color, "1E293B"), fontSizePt: clamp(Number(raw.fontSizePt) || 10, 8, 96),
+        id, kind, x, y, w, h, shapeType, text: validateText(raw.text, SHAPE_LABELS[shapeType], MAX_TEXT_CHARS, "요소 글"),
+        fill: validateHex(raw.fill, "EFF6FF", "채우기"), stroke: validateHex(raw.stroke, "2563EB", "선"), strokeWidthPt: validateNum(raw.strokeWidthPt, 1.5, 0, 24, "선 두께"),
+        color: validateHex(raw.color, "1E293B", "글자"), fontSizePt: validateNum(raw.fontSizePt, 10, 8, 96, "글자 크기"),
       };
     }
     if (kind === "text") {
-      return { id, kind, x, y, w, h, text: String(raw.text ?? "텍스트").slice(0, MAX_TEXT_CHARS), fontSizePt: clamp(Number(raw.fontSizePt) || 9.5, 8, 96), color: raw.color ? normalizeHex6(raw.color, "") : "", fill: raw.fill ? normalizeHex6(raw.fill, "") : "" };
+      return { id, kind, x, y, w, h, text: validateText(raw.text, "텍스트", MAX_TEXT_CHARS, "요소 글"), fontSizePt: validateNum(raw.fontSizePt, 9.5, 8, 96, "글자 크기"),
+        color: validateHex(raw.color, "", "글자"), fill: validateHex(raw.fill, "", "채우기") };
     }
     if (kind === "image") {
       const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
-      let imageId = raw.imageId ? String(raw.imageId) : "", mime = raw.mime === "image/jpeg" ? "image/jpeg" : "image/png";
-      let naturalWidthPx = Number(raw.naturalWidthPx) || 0, naturalHeightPx = Number(raw.naturalHeightPx) || 0;
+      if (raw.imageId !== undefined && (typeof raw.imageId !== "string" || !raw.imageId.trim() || raw.imageId.length > 128 || CTRL_CHAR_RE.test(raw.imageId))) throw new Error("그림 핸들(imageId)이 올바르지 않습니다.");
+      if (raw.mime !== undefined && raw.mime !== "image/png" && raw.mime !== "image/jpeg") throw new Error("그림 형식이 올바르지 않습니다.");
+      let imageId = raw.imageId ? raw.imageId : "", mime = raw.mime === "image/jpeg" ? "image/jpeg" : "image/png";
+      let naturalWidthPx = raw.naturalWidthPx === undefined ? 0 : validateNum(raw.naturalWidthPx, 0, 1, MAX_DIMENSION_PX, "그림 너비");
+      let naturalHeightPx = raw.naturalHeightPx === undefined ? 0 : validateNum(raw.naturalHeightPx, 0, 1, MAX_DIMENSION_PX, "그림 높이");
       const rawB64 = typeof raw.data === "string" ? raw.data : (typeof raw.dataBase64 === "string" ? raw.dataBase64 : "");
+      if (raw.data !== undefined && typeof raw.data !== "string") throw new Error("그림 데이터가 올바르지 않습니다.");
+      if (raw.dataBase64 !== undefined && typeof raw.dataBase64 !== "string") throw new Error("그림 데이터가 올바르지 않습니다.");
       if (!imageId && rawB64.length > 0 && utils) {
         let bytes = null;
         try { bytes = utils.base64ToBytes(rawB64); } catch { bytes = null; }
@@ -148,18 +194,27 @@
         naturalHeightPx = header.heightPx;
       }
       if (!imageId) throw new Error("그림 핸들(imageId)이 필요합니다.");
-      return { id, kind, x, y, w, h, mime, imageId, alt: String(raw.alt ?? "").slice(0, 512), naturalWidthPx: naturalWidthPx || Math.round(w), naturalHeightPx: naturalHeightPx || Math.round(h) };
+      return { id, kind, x, y, w, h, mime, imageId, alt: validateText(raw.alt, "", 512, "그림 대체 글"), naturalWidthPx: naturalWidthPx || Math.round(w), naturalHeightPx: naturalHeightPx || Math.round(h) };
     }
-    return { id, kind: "chart", x, y, w, h, chartType: Object.hasOwn(CHART_LABELS, raw.chartType) ? raw.chartType : "column", title: String(raw.title ?? "차트").slice(0, 160), legend: ["right", "bottom", "top", "left", "none"].includes(raw.legend) ? raw.legend : "right", ...sanitizeChart(raw.categories, raw.series) };
+    if (raw.chartType !== undefined && (typeof raw.chartType !== "string" || !Object.hasOwn(CHART_LABELS, raw.chartType))) throw new Error("지원하지 않는 차트 종류입니다.");
+    if (raw.legend !== undefined && !["right", "bottom", "top", "left", "none"].includes(raw.legend)) throw new Error("차트 범례 위치가 올바르지 않습니다.");
+    return { id, kind: "chart", x, y, w, h, chartType: raw.chartType || "column", title: validateText(raw.title, "차트", 160, "차트 제목"), legend: raw.legend || "right", ...sanitizeChart(raw.categories, raw.series) };
   }
 
   // The nodes and connectors of a board model, checked one by one. `strict` (a file being opened) refuses the whole
   // model at the first node or connector that is not valid, so nothing is silently lost; otherwise (a restored
   // snapshot) such an entry is left out and counted, and every other node still comes back.
   function normalizeBoardState(next, strict) {
-    const rawNodes = Array.isArray(next?.nodes) ? next.nodes : [], rawConns = Array.isArray(next?.connectors) ? next.connectors : [];
+    if (!isPlainObj(next)) {
+      if (strict) throw new Error("보드 모델 형식이 올바르지 않습니다.");
+      next = {};
+    }
+    if (strict && next.nodes !== undefined && !Array.isArray(next.nodes)) throw new Error("보드 요소 목록이 올바르지 않습니다.");
+    if (strict && next.connectors !== undefined && !Array.isArray(next.connectors)) throw new Error("보드 연결선 목록이 올바르지 않습니다.");
+    if (strict && next.viewport !== undefined && !isPlainObj(next.viewport)) throw new Error("보드 보기 영역이 올바르지 않습니다.");
+    const rawNodes = Array.isArray(next.nodes) ? next.nodes : [], rawConns = Array.isArray(next.connectors) ? next.connectors : [];
     if (strict && (rawNodes.length > MAX_NODES || rawConns.length > MAX_CONNECTORS)) throw new Error("보드 요소 또는 연결선 수가 한도를 넘었습니다.");
-    const nodes = [], ids = new Set(), conns = [];
+    const nodes = [], ids = new Set(), conns = [], connIds = new Set();
     let dropped = Math.max(0, rawNodes.length - MAX_NODES) + Math.max(0, rawConns.length - MAX_CONNECTORS);
     const keep = (make) => { try { return make(); } catch (err) { if (strict) throw err; dropped += 1; return null; } };
     rawNodes.slice(0, MAX_NODES).forEach((raw, i) => {
@@ -172,17 +227,40 @@
     });
     rawConns.slice(0, MAX_CONNECTORS).forEach((c, i) => {
       const conn = keep(() => {
-        if (!c || !ids.has(String(c.fromId)) || !ids.has(String(c.toId)) || c.fromId === c.toId) throw new Error("연결선이 없는 요소를 가리킵니다.");
-        const conn = { id: String(c.id || "bc-" + (i + 1)).slice(0, 64), fromId: String(c.fromId), toId: String(c.toId), fromPort: c.fromPort || "auto", toPort: c.toPort || "auto", routing: c.routing === "curved" ? "curved" : "orthogonal", label: String(c.label ?? "").slice(0, 128) };
+        if (!isPlainObj(c)) throw new Error("연결선 항목이 올바르지 않습니다.");
+        if (typeof c.fromId !== "string" || typeof c.toId !== "string" || !ids.has(c.fromId) || !ids.has(c.toId) || c.fromId === c.toId) throw new Error("연결선이 없는 요소를 가리킵니다.");
+        if (c.id !== undefined && (typeof c.id !== "string" || !c.id.trim() || c.id.length > 64 || CTRL_CHAR_RE.test(c.id))) throw new Error("연결선 ID가 올바르지 않습니다.");
+        const id = String(c.id || "bc-" + (i + 1));
+        if (connIds.has(id)) throw new Error("연결선 ID가 중복되었습니다: " + id);
+        if (c.fromPort !== undefined && !VALID_PORTS.has(c.fromPort)) throw new Error("연결선 포트가 올바르지 않습니다.");
+        if (c.toPort !== undefined && !VALID_PORTS.has(c.toPort)) throw new Error("연결선 포트가 올바르지 않습니다.");
+        if (c.routing !== undefined && c.routing !== "orthogonal" && c.routing !== "curved") throw new Error("연결선 방식이 올바르지 않습니다.");
+        if (c.stroke !== undefined && c.stroke !== null && c.stroke !== "") validateHex(c.stroke, "", "연결선");
+        const conn = { id, fromId: c.fromId, toId: c.toId, fromPort: c.fromPort || "auto", toPort: c.toPort || "auto", routing: c.routing === "curved" ? "curved" : "orthogonal", label: validateText(c.label, "", 128, "연결선 이름표") };
         if (c.stroke) conn.stroke = normalizeHex6(c.stroke, "");
-        if (Number.isFinite(Number(c.strokeWidthPt))) conn.strokeWidthPt = clamp(Number(c.strokeWidthPt), 0.5, 24);
+        if (c.strokeWidthPt !== undefined) conn.strokeWidthPt = validateNum(c.strokeWidthPt, 0.5, 0.5, 24, "연결선 두께");
+        connIds.add(id);
         return conn;
       });
       if (conn) conns.push(conn);
     });
-    const vp = next?.viewport || {};
-    const viewport = { panX: round2(clamp(Number(vp.panX) || 0, MIN_COORD, MAX_COORD)), panY: round2(clamp(Number(vp.panY) || 0, MIN_COORD, MAX_COORD)), zoom: clamp(Math.round(Number(vp.zoom) || 100), MIN_ZOOM, MAX_ZOOM) };
-    return { nodes, connectors: conns, viewport, dropped };
+    const vp = next.viewport === undefined ? {} : next.viewport;
+    let panX = 0, panY = 0, zoom = 100;
+    if (strict) {
+      if (vp.panX !== undefined) panX = validateNum(vp.panX, 0, MIN_COORD, MAX_COORD, "보기 영역 X");
+      if (vp.panY !== undefined) panY = validateNum(vp.panY, 0, MIN_COORD, MAX_COORD, "보기 영역 Y");
+      if (vp.zoom !== undefined) zoom = Math.round(validateNum(vp.zoom, 100, MIN_ZOOM, MAX_ZOOM, "배율"));
+    } else {
+      panX = round2(clamp(validNumOr(vp.panX, 0), MIN_COORD, MAX_COORD));
+      panY = round2(clamp(validNumOr(vp.panY, 0), MIN_COORD, MAX_COORD));
+      zoom = clamp(Math.round(validNumOr(vp.zoom, 100)), MIN_ZOOM, MAX_ZOOM);
+    }
+    return { nodes, connectors: conns, viewport: { panX, panY, zoom }, dropped };
+  }
+
+  function validNumOr(v, fallback) {
+    const n = Number(v);
+    return typeof v === "number" && Number.isFinite(n) ? n : fallback;
   }
 
   function buildShapeSvg(doc, node) {
@@ -648,14 +726,19 @@
     }
 
     function addConnector(spec) {
-      if (!spec || typeof spec !== "object") return null;
+      if (!isPlainObj(spec)) return null;
       if (state.connectors.length >= MAX_CONNECTORS) throw new Error("연결선 수 한도(1,024개)를 초과했습니다.");
-      const fromId = String(spec.fromId || ""), toId = String(spec.toId || "");
+      if (typeof spec.fromId !== "string" || typeof spec.toId !== "string") return null;
+      const fromId = spec.fromId, toId = spec.toId;
       if (!fromId || !toId || fromId === toId || !state.nodes.some((n) => n.id === fromId) || !state.nodes.some((n) => n.id === toId)) return null;
+      if (spec.id !== undefined && (typeof spec.id !== "string" || !spec.id.trim() || spec.id.length > 64 || CTRL_CHAR_RE.test(spec.id) || state.connectors.some((c) => c.id === spec.id))) return null;
+      if (spec.fromPort !== undefined && !VALID_PORTS.has(spec.fromPort) || spec.toPort !== undefined && !VALID_PORTS.has(spec.toPort)) return null;
+      if (spec.routing !== undefined && spec.routing !== "orthogonal" && spec.routing !== "curved") return null;
+      if (spec.label !== undefined && spec.label !== null && (typeof spec.label !== "string" || spec.label.length > 128 || CTRL_CHAR_RE.test(spec.label))) return null;
       const conn = {
-        id: String(spec.id || nextId("bc", state.connectors)).slice(0, 64), fromId, toId,
+        id: String(spec.id || nextId("bc", state.connectors)), fromId, toId,
         fromPort: spec.fromPort || "auto", toPort: spec.toPort || "auto",
-        routing: spec.routing === "curved" ? "curved" : "orthogonal", label: String(spec.label ?? "").slice(0, 128),
+        routing: spec.routing === "curved" ? "curved" : "orthogonal", label: String(spec.label ?? ""),
       };
       deps.recordUndo?.();
       state.connectors.push(conn);
@@ -952,7 +1035,7 @@
         host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(doc, dlg);
         host.__CONSORSOFFICE_BOARD_CHART_EDITOR__?.mount?.(doc, dlg);
         $("btn-board-chart-ok").addEventListener("click", applyChartDialog);
-        const closeFn = () => { editingChartId = null; kit ? kit.closeDialog("board-chart-dialog") : dlg.close?.(); };
+        const closeFn = () => closeChartDialog();
         $("btn-board-chart-cancel").addEventListener("click", closeFn);
         xBtn.addEventListener("click", closeFn);
       }
@@ -1036,6 +1119,17 @@
       return true;
     }
 
+    function closeChartDialog() { editingChartId = null; kit ? kit.closeDialog("board-chart-dialog") : $("board-chart-dialog")?.close?.(); }
+    function clearBoardTransient(commitDrag) {
+      if (activeDrag) { if (commitDrag) onDocMouseUp(); else activeDrag = null; }
+      closeChartDialog();
+      activeDrag = null; pendingConnect = null; spacePressed = false; mode = "select";
+      for (const [id, m] of [["btn-board-select", "select"], ["btn-board-connect-ortho", "connect-ortho"], ["btn-board-connect-curved", "connect-curved"]]) {
+        const btn = $(id); if (btn) { btn.setAttribute("aria-pressed", String(mode === m)); btn.classList.toggle("active", mode === m); }
+      }
+      selectedNodeIds.clear(); selectedNodeId = null; selectedConnectorId = null;
+    }
+    function leaveModule() { clearBoardTransient(true); renderAll(); }
     const styleHooks = {
       getMutableState: () => state,
       getViewportEl: () => viewportEl,
@@ -1079,7 +1173,7 @@
     function replaceState(nextState) {
       const next = normalizeBoardState(nextState, false);
       state.nodes = next.nodes; state.connectors = next.connectors; state.viewport = next.viewport;
-      selectedNodeIds.clear(); selectedNodeId = null; selectedConnectorId = null; pendingConnect = null;
+      clearBoardTransient(false);
       renderAll();
       if (next.dropped > 0) notify("복원하지 못한 항목 " + next.dropped + "개를 건너뛰었습니다.");
       return { dropped: next.dropped };
@@ -1089,7 +1183,7 @@
 
     if (root) mount(root);
     const api = {
-      mount, getState, replaceState, addNode, addConnector, selectNode, selectConnector, deleteSelected,
+      mount, getState, replaceState, leaveModule, addNode, addConnector, selectNode, selectConnector, deleteSelected,
       bringToFront: () => reorderSelected(true), sendToBack: () => reorderSelected(false),
       insertPictureFromBytes, setZoom, stepZoom, fitAll, setMode, centerOnItem: (k, id) => host.__CONSORSOFFICE_BOARD_STYLE_BAR__?.centerOnItem?.(styleHooks, k, id),
       analyze: () => router?.analyzeBoard(state), openAnalysisDialog, openChartDialog, getConnectorRoute,

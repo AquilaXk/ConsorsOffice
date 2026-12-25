@@ -15,6 +15,7 @@
   "test-base-record-seq.mjs": 1,
   "test-base-virtual-pd290.mjs": 1,
   "test-base64-bytes.mjs": 1,
+  "test-board-card-contract.mjs": 5,
   "test-board-engine-pd260.mjs": 23,
   "test-cargo-audit-report.mjs": 1,
   "test-cargo-cache-key.mjs": 1,

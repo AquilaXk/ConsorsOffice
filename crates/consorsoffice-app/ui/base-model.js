@@ -1,28 +1,18 @@
 // ConsorsOffice BASE 관계형 데이터시트 모델 (테이블·필드·관계·수식·뷰 스키마).
-
 (function (host) {
   "use strict";
-
   const MAX_TABLES = 32, MAX_FIELDS_PER_TABLE = 64, MAX_RECORDS_PER_TABLE = 10000;
   const MAX_CELL_CHARS = 8192, MAX_FORMULA_DEPTH = 32, MAX_FORMULA_CHARS = 4096;
   const MAX_JSON_BYTES = 64 * 1024 * 1024, MAX_FILTERS = 64, MAX_SORTS = 16, MAX_OPTIONS = 256;
   const MAX_FORMULA_CACHE = 1024, MS_PER_DAY = 86400000, MAX_RELATION_EVALS = 100000, MAX_RELATION_DEPTH = 32;
   const MIN_COL_PX = 64, MAX_COL_PX = 1200, MIN_ROW_PX = 20, MAX_ROW_PX = 400, DEFAULT_ROW_PX = 24;
   const validDimPx = (v, min, max) => (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? Math.round(v) : null);
-
   const VIEW_MODES = new Set(["grid", "kanban", "calendar"]);
   const FIELD_TYPES = Object.freeze(["text", "number", "select", "multiSelect", "date", "checkbox", "url", "relation", "formula"]);
   const FIELD_TYPE_SET = new Set(FIELD_TYPES);
-  const FIELD_TYPE_LABELS = Object.freeze({
-    text: "텍스트", number: "숫자", select: "단일 선택", multiSelect: "다중 선택",
-    date: "날짜", checkbox: "확인란", url: "웹 주소", relation: "관계", formula: "수식",
-  });
-  const FILTER_OPS = Object.freeze(["contains", "eq", "neq", "gt", "gte", "lt", "lte", "empty", "notEmpty"]);
-  const FILTER_OP_SET = new Set(FILTER_OPS);
-  const FILTER_OP_LABELS = Object.freeze({
-    contains: "포함", eq: "일치", neq: "일치하지 않음", gt: ">", gte: ">=", lt: "<", lte: "<=", empty: "비어 있음", notEmpty: "비어 있지 않음",
-  });
-
+  const FIELD_TYPE_LABELS = Object.freeze({ text: "텍스트", number: "숫자", select: "단일 선택", multiSelect: "다중 선택", date: "날짜", checkbox: "확인란", url: "웹 주소", relation: "관계", formula: "수식" });
+  const FILTER_OPS = Object.freeze(["contains", "eq", "neq", "gt", "gte", "lt", "lte", "empty", "notEmpty"]), FILTER_OP_SET = new Set(FILTER_OPS);
+  const FILTER_OP_LABELS = Object.freeze({ contains: "포함", eq: "일치", neq: "일치하지 않음", gt: ">", gte: ">=", lt: "<", lte: "<=", empty: "비어 있음", notEmpty: "비어 있지 않음" });
   const FORMULA_ERRORS = new Set(["#CYCLE!", "#DIV/0!", "#ERROR!"]);
   const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
   const GROUPED_NUM_RE = /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
@@ -32,19 +22,15 @@
   const isPlainObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v), validSeq = (v) => Number.isSafeInteger(v) && v >= 1, seqOr = (v, fb) => { const n = Number(v); return validSeq(n) ? n : fb; };
   const FORMULA_CACHE = new Map();
   const seqAfterIds = (re, tables, itemsOf) => 1 + tables.reduce((top, t) => itemsOf(t).reduce((m, item) => Math.max(m, Number(re.exec(item.id)?.[1] ?? 0)), top), 0);
-
   const fail = (error) => ({ ok: false, error });
   const cmpCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const isEmpty = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
   const fieldOptionSets = new WeakMap(), NO_OPTIONS = [];
   const optionSetOf = (options) => { const key = options || NO_OPTIONS; if (!Array.isArray(key)) return new Set(key); let set = fieldOptionSets.get(key); if (!set) { set = new Set(key); fieldOptionSets.set(key, set); } return set; };
-
   function colIndexToLetters(colIdx) {
     const ext = host.__CONSORSOFFICE_SHEET_UTILS__?.colIndexToLetters;
-    if (typeof ext === "function") return ext(colIdx);
-    return host.__CONSORSOFFICE_SHEET_REFS__.colName(Math.max(0, Number(colIdx) || 0) + 1) || "A";
+    return typeof ext === "function" ? ext(colIdx) : host.__CONSORSOFFICE_SHEET_REFS__.colName(Math.max(0, Number(colIdx) || 0) + 1) || "A";
   }
-
   function hasForbiddenKeysDeep(val, depth) {
     if (depth > MAX_FORMULA_DEPTH) return true;
     if (!val || typeof val !== "object") return false;
@@ -52,28 +38,22 @@
       ? val.some((x) => hasForbiddenKeysDeep(x, depth + 1))
       : Object.getOwnPropertyNames(val).some((k) => FORBIDDEN_KEYS.has(k) || hasForbiddenKeysDeep(val[k], depth + 1));
   }
-
   function parseIsoDateUtcMs(raw) {
     const m = ISO_DATE_RE.exec(String(raw ?? "").trim());
     if (!m) return null;
     const year = Number(m[1]), month = Number(m[2]), day = Number(m[3]);
     if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-    const d = new Date(Date.UTC(year, month - 1, day));
-    d.setUTCFullYear(year);
+    const d = new Date(Date.UTC(year, month - 1, day)); d.setUTCFullYear(year);
     return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day ? d.getTime() : null;
   }
-
   function parseStrictNumber(raw) {
     if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
     if (typeof raw === "boolean") return null;
-    const s = String(raw ?? "").trim();
-    if (!s) return null;
-    const norm = PLAIN_NUM_RE.test(s) ? s : GROUPED_NUM_RE.test(s) ? s.replaceAll(",", "") : null;
+    const s = String(raw ?? "").trim(), norm = !s ? null : PLAIN_NUM_RE.test(s) ? s : GROUPED_NUM_RE.test(s) ? s.replaceAll(",", "") : null;
     if (norm === null) return null;
     const n = Number(norm);
     return Number.isFinite(n) ? n : null;
   }
-
   function normalizeUrlValue(raw) {
     const s = String(raw ?? "").trim();
     if (!s) return { ok: true, value: "" };
@@ -86,17 +66,11 @@
     if (proto === "mailto:") return (parsed.pathname || "").includes("@") ? { ok: true, value: s } : fail("유효한 전자우편 주소가 아닙니다.");
     return fail("허용되지 않는 URL 스킴입니다(http, https, mailto만 허용).");
   }
-
   function normalizeOptions(rawOptions) {
-    const arr = Array.isArray(rawOptions) ? rawOptions : String(rawOptions ?? "").split(",").map((s) => s.trim());
-    const out = [], seen = new Set();
-    for (let i = 0; i < arr.length && out.length < MAX_OPTIONS; i += 1) {
-      const item = String(arr[i] ?? "").trim();
-      if (item && !seen.has(item)) { seen.add(item); out.push(item.slice(0, 256)); }
-    }
+    const arr = Array.isArray(rawOptions) ? rawOptions : String(rawOptions ?? "").split(",").map((s) => s.trim()), out = [], seen = new Set();
+    for (let i = 0; i < arr.length && out.length < MAX_OPTIONS; i += 1) { const item = String(arr[i] ?? "").trim(); if (item && !seen.has(item)) { seen.add(item); out.push(item.slice(0, 256)); } }
     return out;
   }
-
   function sanitizeValidation(rawVal) {
     if (!rawVal || typeof rawVal !== "object") return {};
     const out = {};
@@ -106,24 +80,15 @@
     if (Number.isFinite(ml) && ml >= 1) out.maxLength = Math.min(ml, MAX_CELL_CHARS);
     return out;
   }
-
   function defaultFields() {
-    return [
-      { id: "fld-1", name: "제목", type: "text", validation: {} },
-      { id: "fld-2", name: "상태", type: "select", options: ["대기", "진행 중", "완료"], validation: {} },
-      { id: "fld-3", name: "마감일", type: "date", validation: {} },
-      { id: "fld-4", name: "금액", type: "number", validation: {} },
-    ];
+    return [{ id: "fld-1", name: "제목", type: "text", validation: {} }, { id: "fld-2", name: "상태", type: "select", options: ["대기", "진행 중", "완료"], validation: {} },
+      { id: "fld-3", name: "마감일", type: "date", validation: {} }, { id: "fld-4", name: "금액", type: "number", validation: {} }];
   }
-
   const createInitialBaseState = () => ({
     version: 1, activeTableId: "tbl-1", nextTableSeq: 2, nextFieldSeq: 5, nextRecordSeq: 1,
-    tables: [{
-      id: "tbl-1", name: "테이블 1", view: "grid", kanbanFieldId: "fld-2", calendarFieldId: "fld-3", calendarMonth: "2026-11",
-      filters: [], filterConjunction: "and", sorts: [], groupByFieldId: "", collapsedGroups: [], fields: defaultFields(), records: [],
-    }],
+    tables: [{ id: "tbl-1", name: "테이블 1", view: "grid", kanbanFieldId: "fld-2", calendarFieldId: "fld-3", calendarMonth: "2026-11",
+      filters: [], filterConjunction: "and", sorts: [], groupByFieldId: "", collapsedGroups: [], fields: defaultFields(), records: [] }],
   });
-
   function buildStateIndex(state) {
     const tablesById = new Map(), recordMapsByTableId = new Map(), fieldsByTableId = new Map();
     for (const tbl of state?.tables || []) {
@@ -140,9 +105,7 @@
     }
     return { tablesById, recordMapsByTableId, fieldsByTableId };
   }
-
   const getTable = (state, tableId) => (state?.tables || []).find((t) => t.id === (tableId || state?.activeTableId)) || state?.tables?.[0] || null;
-
   const CELL_VALIDATORS = {
     text(field, raw, v) {
       const str = raw == null ? "" : String(raw);
@@ -209,14 +172,14 @@
       return v.required && deduped.length === 0 ? fail(`'${field.name}' 관계 항목을 선택해 주세요.`) : { ok: true, value: isArr ? deduped : (deduped[0] || "") };
     },
   };
-
   function validateCellValue(field, rawValue, state, indexOpt) {
     if (!field || !FIELD_TYPE_SET.has(field.type)) return fail("알 수 없는 필드 유형입니다.");
     if (field.type === "formula") return fail("수식 필드는 직접 편집할 수 없습니다.");
+    if (typeof rawValue === "number" && !Number.isFinite(rawValue)) return fail("셀 값에 NaN이나 무한대를 넣을 수 없습니다.");
+    if (rawValue && typeof rawValue === "object" && !((field.type === "multiSelect" || field.type === "relation") && Array.isArray(rawValue))) return fail("셀 값 형식이 올바르지 않습니다.");
     if (typeof rawValue === "string" && (rawValue.length > MAX_CELL_CHARS || CELL_CTRL_RE.test(rawValue))) return fail(rawValue.length > MAX_CELL_CHARS ? `셀 값은 최대 ${MAX_CELL_CHARS}자까지 허용됩니다.` : "셀 값에 허용되지 않는 제어 문자가 있습니다.");
     return CELL_VALIDATORS[field.type](field, rawValue, field.validation || {}, state, indexOpt);
   }
-
   // ---- Deterministic Formula Tokenizer, Parser & Evaluator ----
 
   function tokenizeFormula(src) {
@@ -670,24 +633,28 @@
   function addTable(state, spec = {}) {
     if (!state || !Array.isArray(state.tables)) return fail("유효하지 않은 데이터베이스 상태입니다.");
     if (state.tables.length >= MAX_TABLES) return fail(`테이블 수 상한(${MAX_TABLES}개)을 초과했습니다.`);
+    if (!isPlainObj(spec) || (spec.id !== undefined && (typeof spec.id !== "string" || !spec.id.trim() || spec.id.length > 128 || CTRL_CHAR_RE.test(spec.id)))) return fail("테이블 형식이 올바르지 않습니다.");
+    if (!Array.isArray(spec.fields) && spec.fields !== undefined) return fail("필드 목록이 올바르지 않습니다.");
     const rawFields = Array.isArray(spec.fields) && spec.fields.length ? spec.fields : defaultFields().map(({ name, type, options }) => ({ name, type, options }));
     if (rawFields.length > MAX_FIELDS_PER_TABLE) return fail(`필드 수 상한(${MAX_FIELDS_PER_TABLE}개)을 초과했습니다.`);
-    const seq = state.nextTableSeq || state.tables.length + 1; state.nextTableSeq = seq + 1;
+    const explicitIds = rawFields.map((f) => f?.id).filter((id) => id !== undefined && id !== null && id !== "");
+    if (explicitIds.some((id) => typeof id !== "string" || !id.trim() || id.length > 128 || CTRL_CHAR_RE.test(id)) || explicitIds.length !== new Set(explicitIds).size) return fail("필드 ID가 올바르지 않거나 중복되었습니다.");
+    if (spec.view !== undefined && !VIEW_MODES.has(spec.view)) return fail("알 수 없는 보기 모드입니다: " + String(spec.view));
+    if (spec.calendarMonth !== undefined && (typeof spec.calendarMonth !== "string" || !MONTH_RE.test(spec.calendarMonth))) return fail("달력 월이 올바르지 않습니다.");
+    const seq = validSeq(state.nextTableSeq) ? state.nextTableSeq : state.tables.length + 1; state.nextTableSeq = seq + 1;
     const fields = rawFields.map((fSpec = {}) => {
-      const type = FIELD_TYPE_SET.has(fSpec.type) ? fSpec.type : "text", fSeq = state.nextFieldSeq || 1; state.nextFieldSeq = fSeq + 1;
-      const fld = { id: String(fSpec.id || `fld-${fSeq}`), name: String(fSpec.name || `필드 ${fSeq}`).trim().slice(0, 128) || `필드 ${fSeq}`, type, validation: sanitizeValidation(fSpec.validation) };
+      const type = FIELD_TYPE_SET.has(fSpec?.type) ? fSpec.type : "text", fSeq = validSeq(state.nextFieldSeq) ? state.nextFieldSeq : 1; state.nextFieldSeq = fSeq + 1;
+      const fld = { id: String(fSpec?.id || `fld-${fSeq}`), name: String(fSpec?.name || `필드 ${fSeq}`).trim().slice(0, 128) || `필드 ${fSeq}`, type, validation: sanitizeValidation(fSpec?.validation) };
       if (type === "select" || type === "multiSelect") fld.options = normalizeOptions(fSpec.options);
       else if (type === "relation") fld.relationTableId = String(fSpec.relationTableId || "");
       else if (type === "formula") fld.formula = String(fSpec.formula ?? "");
       return fld;
     });
-    const table = {
-      id: String(spec.id || `tbl-${seq}`), name: String(spec.name || `테이블 ${seq}`).trim().slice(0, 128) || `테이블 ${seq}`,
-      view: VIEW_MODES.has(spec.view) ? spec.view : "grid", kanbanFieldId: String(spec.kanbanFieldId || fields.find((f) => f.type === "select")?.id || ""),
-      calendarFieldId: String(spec.calendarFieldId || fields.find((f) => f.type === "date")?.id || ""),
-      calendarMonth: MONTH_RE.test(String(spec.calendarMonth || "")) ? String(spec.calendarMonth) : "2026-11",
-      filters: [], filterConjunction: "and", sorts: [], groupByFieldId: "", collapsedGroups: [], fields, records: [],
-    };
+    const pickViewField = (rawId, types) => rawId === undefined || rawId === null || rawId === "" ? (fields.find((f) => types.has(f.type))?.id || "") : (typeof rawId === "string" && rawId.length <= 128 && !CTRL_CHAR_RE.test(rawId) && fields.some((f) => f.id === rawId && types.has(f.type)) ? rawId : null);
+    const kanbanFieldId = pickViewField(spec.kanbanFieldId, new Set(["select", "multiSelect"])), calendarFieldId = pickViewField(spec.calendarFieldId, new Set(["date"]));
+    if (kanbanFieldId === null || calendarFieldId === null) return fail("보기 기준 필드가 올바르지 않습니다.");
+    const table = { id: String(spec.id || `tbl-${seq}`), name: String(spec.name || `테이블 ${seq}`).trim().slice(0, 128) || `테이블 ${seq}`, view: spec.view || "grid", kanbanFieldId, calendarFieldId, calendarMonth: spec.calendarMonth || "2026-11",
+      filters: [], filterConjunction: "and", sorts: [], groupByFieldId: "", collapsedGroups: [], fields, records: [] };
     state.tables.push(table); if (spec.activate !== false) state.activeTableId = table.id;
     return { ok: true, table };
   }
@@ -696,31 +663,58 @@
     const table = getTable(state, tableId);
     if (!table) return fail("대상 테이블을 찾을 수 없습니다.");
     if (table.fields.length >= MAX_FIELDS_PER_TABLE) return fail(`테이블당 최대 필드 수(${MAX_FIELDS_PER_TABLE}개)를 초과했습니다.`);
+    if (!isPlainObj(spec)) return fail("필드 형식이 올바르지 않습니다.");
     const type = String(spec.type || "text"), name = String(spec.name ?? "").trim().slice(0, 128);
     if (!FIELD_TYPE_SET.has(type)) return fail(`지원하지 않는 필드 유형입니다: ${type}`);
     if (!name) return fail("필드 이름을 입력해 주세요.");
+    if (spec.id !== undefined && spec.id !== null && (typeof spec.id !== "string" || !spec.id.trim() || spec.id.length > 128 || CTRL_CHAR_RE.test(spec.id))) return fail("필드 ID가 올바르지 않습니다.");
+    if (spec.id && table.fields.some((f) => f.id === spec.id)) return fail("필드 ID가 중복되었습니다: " + spec.id);
     const cfg = normalizeFieldConfig(state, type, spec);
     if (!cfg.ok) return cfg;
-    const fSeq = state.nextFieldSeq || table.fields.length + 1; state.nextFieldSeq = fSeq + 1;
+    const fSeq = validSeq(state.nextFieldSeq) ? state.nextFieldSeq : table.fields.length + 1; state.nextFieldSeq = fSeq + 1;
     const field = { id: String(spec.id || `fld-${fSeq}`), name, type, validation: sanitizeValidation(spec.validation), ...cfg.extra };
     table.fields.push(field);
-    if (type === "select" && !table.kanbanFieldId) table.kanbanFieldId = field.id;
+    if ((type === "select" || type === "multiSelect") && !table.kanbanFieldId) table.kanbanFieldId = field.id;
     if (type === "date" && !table.calendarFieldId) table.calendarFieldId = field.id;
     return { ok: true, field };
   }
 
   function updateField(state, tableId, fieldId, patch = {}) {
-    const field = getTable(state, tableId)?.fields.find((f) => f.id === fieldId);
+    const table = getTable(state, tableId), field = table?.fields.find((f) => f.id === fieldId);
     if (!field) return fail("대상 필드를 찾을 수 없습니다.");
+    if (!isPlainObj(patch)) return fail("필드 변경 형식이 올바르지 않습니다.");
     const nextType = patch.type !== undefined ? String(patch.type) : field.type;
     const nextName = patch.name !== undefined ? String(patch.name).trim().slice(0, 128) : field.name;
     if (!FIELD_TYPE_SET.has(nextType)) return fail(`지원하지 않는 필드 유형입니다: ${nextType}`);
     if (!nextName) return fail("필드 이름을 입력해 주세요.");
     const cfg = normalizeFieldConfig(state, nextType, patch, field);
     if (!cfg.ok) return cfg;
+    const nextValidation = patch.validation !== undefined ? sanitizeValidation(patch.validation) : field.validation, conversions = [];
+    if (nextType !== field.type) {
+      const cand = { id: field.id, name: nextName, type: nextType, validation: nextValidation, ...cfg.extra };
+      for (const rec of table.records) {
+        if (nextType === "formula") { conversions.push({ rec, value: undefined }); continue; }
+        const def = nextType === "checkbox" ? false : nextType === "multiSelect" ? [] : "", raw = Object.hasOwn(rec.values || {}, fieldId) ? rec.values[fieldId] : def;
+        const res = validateCellValue(cand, raw, state);
+        if (!res.ok) return res;
+        conversions.push({ rec, value: res.value });
+      }
+    } else if (nextType === "relation" && cfg.extra.relationTableId !== field.relationTableId) {
+      const target = state.tables.find((t) => t.id === cfg.extra.relationTableId), ids = new Set((target?.records || []).map((r) => r.id));
+      for (const rec of table.records) {
+        const raw = rec.values?.[fieldId], list = Array.isArray(raw) ? raw : raw ? [String(raw).trim()] : [];
+        if (list.some((id) => !ids.has(id))) return fail("관계 대상 테이블에 없는 레코드를 참조하고 있습니다.");
+      }
+    }
     delete field.relationTableId; delete field.formula; delete field.options;
     Object.assign(field, { name: nextName, type: nextType }, cfg.extra);
-    if (patch.validation !== undefined) field.validation = sanitizeValidation(patch.validation);
+    field.validation = nextValidation;
+    for (const { rec, value } of conversions) { if (value === undefined) delete rec.values[fieldId]; else rec.values[fieldId] = value; }
+    const kanbanOk = nextType === "select" || nextType === "multiSelect";
+    if (table.kanbanFieldId === fieldId && !kanbanOk) table.kanbanFieldId = table.fields.find((f) => f.type === "select" || f.type === "multiSelect")?.id || "";
+    else if (!table.kanbanFieldId && kanbanOk) table.kanbanFieldId = fieldId;
+    if (table.calendarFieldId === fieldId && nextType !== "date") table.calendarFieldId = table.fields.find((f) => f.type === "date")?.id || "";
+    else if (!table.calendarFieldId && nextType === "date") table.calendarFieldId = fieldId;
     return { ok: true, field };
   }
 
@@ -732,10 +726,9 @@
     if (idx < 0) return fail("대상 필드를 찾을 수 없습니다.");
     table.fields.splice(idx, 1);
     for (const rec of table.records) delete rec.values[fieldId];
-    table.filters = (table.filters || []).filter((f) => f.fieldId !== fieldId);
-    table.sorts = (table.sorts || []).filter((s) => s.fieldId !== fieldId);
+    table.filters = (table.filters || []).filter((f) => f.fieldId !== fieldId); table.sorts = (table.sorts || []).filter((s) => s.fieldId !== fieldId);
     if (table.groupByFieldId === fieldId) table.groupByFieldId = "";
-    if (table.kanbanFieldId === fieldId) table.kanbanFieldId = table.fields.find((f) => f.type === "select")?.id || "";
+    if (table.kanbanFieldId === fieldId) table.kanbanFieldId = table.fields.find((f) => f.type === "select" || f.type === "multiSelect")?.id || "";
     if (table.calendarFieldId === fieldId) table.calendarFieldId = table.fields.find((f) => f.type === "date")?.id || "";
     return { ok: true };
   }
@@ -754,6 +747,7 @@
   function addRecord(state, tableId, rawValues = {}, indexOpt) {
     const table = getTable(state, tableId);
     if (!table) return fail("대상 테이블을 찾을 수 없습니다.");
+    if (!isPlainObj(rawValues)) return fail("레코드 값 형식이 올바르지 않습니다.");
     if (table.records.length >= MAX_RECORDS_PER_TABLE) return fail(`테이블당 최대 레코드 수(${MAX_RECORDS_PER_TABLE}건)를 초과했습니다.`);
     const vRes = validateRecordValues(table.fields, rawValues, state, indexOpt || buildStateIndex(state));
     if (!vRes.ok) return vRes;
@@ -795,7 +789,15 @@
     const table = getTable(state, tableId), idx = table ? table.records.findIndex((r) => r.id === recordId) : -1;
     if (idx < 0) return fail("삭제할 레코드를 찾을 수 없습니다.");
     table.records.splice(idx, 1);
-    return { ok: true };
+    const cleaned = [];
+    for (const tbl of state.tables || []) for (const fld of tbl.fields || []) {
+      if (fld.type !== "relation" || fld.relationTableId !== table.id) continue;
+      for (const rec of tbl.records || []) {
+        const cur = rec.values?.[fld.id], changed = Array.isArray(cur) && cur.includes(recordId) ? cur.filter((id) => id !== recordId) : cur === recordId ? "" : null;
+        if (changed !== null) { rec.values[fld.id] = changed; cleaned.push({ tableId: tbl.id, recordId: rec.id, fieldId: fld.id }); }
+      }
+    }
+    return { ok: true, cleaned };
   }
 
   function setFieldWidth(state, tableId, fieldId, widthPx) {
@@ -870,19 +872,6 @@
 
   const sanitizeFilters = (raw) => (Array.isArray(raw) ? raw.slice(0, MAX_FILTERS).map((x) => ({ fieldId: String(x?.fieldId || ""), op: FILTER_OP_SET.has(x?.op) ? x.op : "contains", value: String(x?.value ?? "").slice(0, MAX_CELL_CHARS) })) : []);
   const sanitizeSorts = (raw) => (Array.isArray(raw) ? raw.slice(0, MAX_SORTS).map((x) => ({ fieldId: String(x?.fieldId || ""), dir: x?.dir === "desc" ? "desc" : "asc" })) : []);
-  function validateTableView(rt, fieldIds) {
-    const filters = rt.filters, sorts = rt.sorts, groups = rt.collapsedGroups;
-    if (filters !== undefined && (!Array.isArray(filters) || filters.length > MAX_FILTERS)) return "필터 조건 목록이 올바르지 않습니다.";
-    for (const r of filters || []) if (!isPlainObj(r) || typeof r.fieldId !== "string" || !fieldIds.has(r.fieldId) || !FILTER_OP_SET.has(r.op) || (r.value !== undefined && (typeof r.value !== "string" || r.value.length > MAX_CELL_CHARS || CTRL_CHAR_RE.test(r.value)))) return "필터 조건이 올바르지 않습니다.";
-    if (sorts !== undefined && (!Array.isArray(sorts) || sorts.length > MAX_SORTS)) return "정렬 기준 목록이 올바르지 않습니다.";
-    for (const s of sorts || []) if (!isPlainObj(s) || typeof s.fieldId !== "string" || !fieldIds.has(s.fieldId) || (s.dir !== "asc" && s.dir !== "desc")) return "정렬 기준이 올바르지 않습니다.";
-    if (rt.filterConjunction !== undefined && rt.filterConjunction !== "and" && rt.filterConjunction !== "or") return "필터 결합 조건이 올바르지 않습니다.";
-    if (rt.groupByFieldId !== undefined && rt.groupByFieldId !== null && (typeof rt.groupByFieldId !== "string" || (rt.groupByFieldId && !fieldIds.has(rt.groupByFieldId)))) return "그룹화 필드가 올바르지 않습니다.";
-    for (const k of ["kanbanFieldId", "calendarFieldId"]) if (rt[k] !== undefined && rt[k] !== null && (typeof rt[k] !== "string" || (rt[k] && !fieldIds.has(rt[k])))) return "보기 기준 필드가 올바르지 않습니다.";
-    if (rt.calendarMonth !== undefined && rt.calendarMonth !== null && (typeof rt.calendarMonth !== "string" || !MONTH_RE.test(rt.calendarMonth))) return "달력 월이 올바르지 않습니다.";
-    if (groups !== undefined && (!Array.isArray(groups) || groups.length > MAX_RECORDS_PER_TABLE + 1 || groups.some((g) => typeof g !== "string" || g.length > MAX_CELL_CHARS || g.includes("\u0000")))) return "접힌 그룹 목록이 올바르지 않습니다.";
-    return "";
-  }
   function cloneField(f, normalizeOpts) {
     const out = { id: String(f.id), name: String(f.name || "").trim().slice(0, 128), type: f.type, validation: sanitizeValidation(f.validation) };
     if (f.type === "select" || f.type === "multiSelect") out.options = normalizeOpts ? normalizeOptions(f.options || []) : [...(f.options || [])];
@@ -909,21 +898,37 @@
         (t.records || []).map((r) => ({ id: String(r.id), values: Object.fromEntries(Object.entries(r.values || {}).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v])) })))),
     };
   }
-  // What a state read from a file must hold on top of its shape: unique ids (they key the relation index, the views and the records' values), and relations that point at a table of the file.
+
+  // What a state read from a file must hold on top of its shape: unique ids and relations that point at a table of the file.
   function checkStateLinks(tables) {
     const dup = (items) => { const seen = new Set(); return items.find((item) => seen.size === seen.add(item.id).size)?.id; };
-    const tableIds = new Set(tables.map((t) => t.id)), problems = [
-      [dup(tables), "테이블 ID가 중복되었습니다"],
-      ...tables.flatMap((t) => [[dup(t.fields), "필드 ID가 중복되었습니다"], [dup(t.records), "레코드 ID가 중복되었습니다"], [t.fields.find((f) => f.type === "relation" && !tableIds.has(f.relationTableId))?.name, "관계 필드가 없는 테이블을 가리킵니다"]]),
-    ], hit = problems.find(([found]) => found !== undefined);
+    const tableIds = new Set(tables.map((t) => t.id)), problems = [[dup(tables), "테이블 ID가 중복되었습니다"],
+      ...tables.flatMap((t) => [[dup(t.fields), "필드 ID가 중복되었습니다"], [dup(t.records), "레코드 ID가 중복되었습니다"],
+        [t.fields.find((f) => f.type === "relation" && !tableIds.has(f.relationTableId))?.name, "관계 필드가 없는 테이블을 가리킵니다"]])];
+    const hit = problems.find(([found]) => found !== undefined);
     return hit ? fail(`${hit[1]}: ${hit[0]}`) : { ok: true };
   }
+
+  function validateTableView(rt, fields) {
+    const ids = new Set(fields.map((f) => f.id)), byId = new Map(fields.map((f) => [f.id, f]));
+    const viewRef = (rawId, okType) => rawId === undefined || rawId === null || (typeof rawId === "string" && (rawId === "" || (byId.has(rawId) && okType(byId.get(rawId)))));
+    if (!viewRef(rt.kanbanFieldId, (f) => f.type === "select" || f.type === "multiSelect")) return "보드 기준 필드가 올바르지 않습니다.";
+    if (!viewRef(rt.calendarFieldId, (f) => f.type === "date")) return "일정 날짜 필드가 올바르지 않습니다.";
+    if (rt.filters !== undefined && (!Array.isArray(rt.filters) || rt.filters.length > MAX_FILTERS)) return "필터 조건 목록이 올바르지 않습니다.";
+    for (const r of rt.filters || []) if (!isPlainObj(r) || typeof r.fieldId !== "string" || !ids.has(r.fieldId) || !FILTER_OP_SET.has(r.op) || (r.value !== undefined && (typeof r.value !== "string" || r.value.length > MAX_CELL_CHARS || CELL_CTRL_RE.test(r.value)))) return "필터 조건이 올바르지 않습니다.";
+    if (rt.sorts !== undefined && (!Array.isArray(rt.sorts) || rt.sorts.length > MAX_SORTS)) return "정렬 기준 목록이 올바르지 않습니다.";
+    for (const s of rt.sorts || []) if (!isPlainObj(s) || typeof s.fieldId !== "string" || !ids.has(s.fieldId) || (s.dir !== "asc" && s.dir !== "desc")) return "정렬 기준이 올바르지 않습니다.";
+    if (rt.filterConjunction !== undefined && rt.filterConjunction !== "and" && rt.filterConjunction !== "or") return "필터 결합 조건이 올바르지 않습니다.";
+    if (rt.groupByFieldId !== undefined && rt.groupByFieldId !== null && (typeof rt.groupByFieldId !== "string" || (rt.groupByFieldId && !ids.has(rt.groupByFieldId)))) return "그룹화 필드가 올바르지 않습니다.";
+    if (rt.view !== undefined && !VIEW_MODES.has(rt.view)) return "알 수 없는 보기 모드입니다: " + rt.view;
+    if (rt.calendarMonth !== undefined && rt.calendarMonth !== null && (typeof rt.calendarMonth !== "string" || !MONTH_RE.test(rt.calendarMonth))) return "달력 월이 올바르지 않습니다.";
+    if (rt.collapsedGroups !== undefined && (!Array.isArray(rt.collapsedGroups) || rt.collapsedGroups.length > MAX_RECORDS_PER_TABLE + 1 || rt.collapsedGroups.some((g) => typeof g !== "string" || g.length > MAX_CELL_CHARS || CELL_CTRL_RE.test(g)))) return "접힌 그룹 목록이 올바르지 않습니다.";
+    return "";
+  }
+
   function hydrateBaseState(raw) {
     let parsed = raw;
-    if (typeof raw === "string") {
-      if (raw.length > MAX_JSON_BYTES) return fail("상태 JSON 크기가 상한을 초과했습니다.");
-      try { parsed = JSON.parse(raw); } catch { return fail("유효한 JSON 형식이 아닙니다."); }
-    }
+    if (typeof raw === "string") { if (raw.length > MAX_JSON_BYTES) return fail("상태 JSON 크기가 상한을 초과했습니다."); try { parsed = JSON.parse(raw); } catch { return fail("유효한 JSON 형식이 아닙니다."); } }
     if (!isPlainObj(parsed) || hasForbiddenKeysDeep(parsed, 0)) return fail("허용되지 않는 상태 형식입니다.");
     if (parsed.version !== undefined && parsed.version !== 1) return fail("지원하지 않는 상태 버전입니다.");
     for (const k of ["nextTableSeq", "nextFieldSeq", "nextRecordSeq"]) if (parsed[k] !== undefined && !validSeq(parsed[k])) return fail("다음 번호가 올바르지 않습니다.");
@@ -936,7 +941,6 @@
       if (rt.name !== undefined && rt.name !== null && badText(rt.name, 128)) return fail("테이블 이름이 올바르지 않습니다.");
       if (!Array.isArray(rt.fields) || !rt.fields.length || rt.fields.length > MAX_FIELDS_PER_TABLE) return fail(`필드 수는 1~${MAX_FIELDS_PER_TABLE}개 범위여야 합니다.`);
       if (!Array.isArray(rt.records) || rt.records.length > MAX_RECORDS_PER_TABLE) return fail(`레코드 수는 최대 ${MAX_RECORDS_PER_TABLE}건까지 허용됩니다.`);
-      if (rt.view !== undefined && !VIEW_MODES.has(rt.view)) return fail(`알 수 없는 보기 모드입니다: ${rt.view}`);
       const rowHeight = rt.rowHeight === undefined || rt.rowHeight === null ? undefined : validDimPx(rt.rowHeight, MIN_ROW_PX, MAX_ROW_PX);
       if (rt.rowHeight !== undefined && rt.rowHeight !== null && rowHeight === null) return fail(`행 높이는 ${MIN_ROW_PX}~${MAX_ROW_PX}px 범위의 숫자여야 합니다.`);
       const fields = [];
@@ -950,7 +954,7 @@
         if (fld.type === "formula") { const c = compileFormula(fld.formula); if (!c.ok && c.depthExceeded) return fail(c.error); }
         fields.push(fld);
       }
-      const fieldIds = new Set(fields.map((f) => f.id)), viewError = validateTableView(rt, fieldIds);
+      const fieldIds = new Set(fields.map((f) => f.id)), viewError = validateTableView(rt, fields);
       if (viewError) return fail(viewError);
       for (const rec of rt.records) {
         if (!isPlainObj(rec) || (rec.id !== undefined && (badText(rec.id, 128) || !rec.id)) || (rec.values !== undefined && !isPlainObj(rec.values))) return fail("레코드 항목이 올바르지 않습니다.");

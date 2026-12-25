@@ -1,8 +1,6 @@
 // ConsorsOffice BASE 데이터베이스 스튜디오 UI (크롬·시트 탭·대화상자 프레임 공용 토큰 사용).
-
 (function (host) {
   "use strict";
-
   const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const WEEKDAYS_KO = ["일", "월", "화", "수", "목", "금", "토"];
   const VIEW_TABS = Object.freeze([
@@ -18,13 +16,11 @@
     const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(raw || ""));
     return m ? { year: Number(m[1]), month: Number(m[2]) } : { year: 2026, month: 11 };
   }
-
   function stepMonthStr(raw, delta) {
     const { year, month } = parseMonthStr(raw);
     const d = new Date(Date.UTC(year, month - 1 + delta, 1));
     return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1);
   }
-
   function currentMonthStr() {
     const now = new Date();
     return now.getFullYear() + "-" + pad2(now.getMonth() + 1);
@@ -594,7 +590,7 @@
       const candidates = query.fields.filter((f) => f.type === "select" || f.type === "multiSelect");
       for (const f of candidates) addOpt(sel, f.id, f.name);
       const chosen = candidates.find((f) => f.id === table.kanbanFieldId) || candidates[0] || null;
-      if (chosen) { table.kanbanFieldId = chosen.id; sel.value = chosen.id; }
+      if (chosen) sel.value = chosen.id;
       sel.addEventListener("change", () => setViewSetting((t) => { t.kanbanFieldId = sel.value; }));
       wrap.appendChild(appendAll(el("div", "base-subview-bar"), lbl, sel));
       if (!chosen) { wrap.appendChild(el("p", "base-empty-hint", "선택 유형 필드 없음")); return wrap; }
@@ -610,15 +606,14 @@
       // A card moves from its column to another one of the field's options (or to 미분류); the same column, or a value
       // outside the options, writes nothing, and a multi-select card keeps the tags of its other columns.
       const moveCard = (recId, fromKey, toKey) => {
-        if (toKey === fromKey || (toKey !== "" && !options.includes(toKey))) return;
+        if (toKey === fromKey || (toKey !== "" && !options.includes(toKey))) return null;
         const rec = activeTable()?.records.find((r) => r.id === recId);
-        if (!rec) return;
-        if (!multi) { updateCell(recId, chosen.id, toKey); return; }
+        if (!rec) return null;
+        if (!multi) return updateCell(recId, chosen.id, toKey);
         // The tags outside the field's options stay: only the column the card leaves is taken off.
-        const held = Array.isArray(rec.values[chosen.id]) ? rec.values[chosen.id] : [];
-        const next = held.filter((k) => k !== fromKey);
+        const held = Array.isArray(rec.values[chosen.id]) ? rec.values[chosen.id] : [], next = held.filter((k) => k !== fromKey);
         if (toKey !== "") next.push(toKey);
-        updateCell(recId, chosen.id, next);
+        return updateCell(recId, chosen.id, next);
       };
       let dragged = null;
       const colsEl = el("div", "base-kanban-columns"), primaryField = query.fields[0];
@@ -652,7 +647,7 @@
           const moveSel = mkSel("sb-select base-kanban-move-select", `상태 변경: ${titleTxt}`);
           for (const optCol of columns) addOpt(moveSel, optCol.key, optCol.label);
           moveSel.value = col.key;
-          moveSel.addEventListener("change", () => moveCard(recId, col.key, moveSel.value));
+          moveSel.addEventListener("change", () => { const res = moveCard(recId, col.key, moveSel.value); if (!res?.ok) moveSel.value = col.key; });
           card.appendChild(moveSel); cardsEl.appendChild(card);
         }
         const fresh = multi ? (col.key ? [col.key] : []) : col.key;
@@ -669,7 +664,7 @@
       const dateFields = query.fields.filter((f) => f.type === "date");
       for (const f of dateFields) addOpt(fSel, f.id, f.name);
       const chosen = dateFields.find((f) => f.id === table.calendarFieldId) || dateFields[0] || null;
-      if (chosen) { table.calendarFieldId = chosen.id; fSel.value = chosen.id; }
+      if (chosen) fSel.value = chosen.id;
       fSel.addEventListener("change", () => setViewSetting((t) => { t.calendarFieldId = fSel.value; }));
 
       const { year, month } = parseMonthStr(table.calendarMonth);
@@ -820,7 +815,11 @@
     const setRowHeight = (heightPx) => withActive((t) => M.setRowHeight(state, t.id, heightPx));
     const fitFieldWidth = (fieldId) => withActive((t) => { const px = gridSize?.fitField(queryOf(t.id), fieldId); return px ? M.setFieldWidth(state, t.id, fieldId, px) : { ok: false, error: "대상 필드를 찾을 수 없습니다." }; });
     const addRecord = (values = {}) => withActive((t) => { const r = M.addRecord(state, t.id, values, qCache?.index(state)); if (r.ok) qCache?.noteAdd(state, t.id, r.record); return r; }, true);
-    const deleteRecord = (recordId) => withActive((t) => { const r = M.deleteRecord(state, t.id, recordId); if (r.ok) qCache?.noteDelete(state, t.id, recordId); return r; }, true);
+    const deleteRecord = (recordId) => withActive((t) => {
+      const r = M.deleteRecord(state, t.id, recordId);
+      if (r.ok) { qCache?.noteDelete(state, t.id, recordId); for (const c of r.cleaned || []) qCache?.noteUpdate(state, c.tableId, [c.recordId]); }
+      return r;
+    }, true);
 
     function updateCell(recordId, fieldId, value) {
       const tbl = activeTable(), idx = tbl ? qCache?.index(state) : null;
@@ -874,7 +873,7 @@
     function setView(viewMode) {
       const tbl = activeTable();
       if (!tbl || !M.VIEW_MODES.has(viewMode)) return { ok: false, error: "유효하지 않은 보기 모드입니다." };
-      if (tbl.view !== viewMode) setViewSetting((t) => { t.view = viewMode; if (viewMode === "grid") gridSize?.invalidateTable(t.id, gridWidths); });
+      if (tbl.view !== viewMode) { invalidCell = null; editingFieldId = null; closeDialog(refs?.fieldDlg); setViewSetting((t) => { t.view = viewMode; if (viewMode === "grid") gridSize?.invalidateTable(t.id, gridWidths); }); }
       return { ok: true, view: viewMode };
     }
 

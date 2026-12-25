@@ -198,7 +198,9 @@
         host.__CONSORSOFFICE_SHEET_PAGE_UI__?.onSheetSwitch?.();
         sheetController?.onLeaveSheetModule?.();
       }
-      if (curMod === "BASE" && mod !== "BASE") host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBaseStudio?.()?.leaveModule?.();      if (!skipTabBufferSync && curMod === "SHEET" && mod !== "SHEET") {
+      if (curMod === "BASE" && mod !== "BASE") host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBaseStudio?.()?.leaveModule?.();
+      if (curMod === "BOARD" && mod !== "BOARD") host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.()?.leaveModule?.();
+      if (!skipTabBufferSync && curMod === "SHEET" && mod !== "SHEET") {
         await sheetController.flushFocusedSheetCellBeforeSwitch();
         sheetController.saveActiveSheetCellsToWorkbook();
       }

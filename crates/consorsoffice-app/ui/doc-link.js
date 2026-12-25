@@ -33,7 +33,8 @@
 
   // The address as it is stored, or null when the policy refuses it.
   function normalizeUrl(raw) {
-    const text = String(raw ?? "").trim();
+    if (typeof raw !== "string") return null;
+    const text = raw.trim();
     if (text === "" || overMaxChars(text) || UNSAFE_CHARS_RE.test(text)) return null;
     const scheme = SCHEME_RE.exec(text)?.[1].toLowerCase();
     if (!ALLOWED_SCHEMES.includes(scheme)) return null;
@@ -42,19 +43,22 @@
 
   // A place inside the open document (`#bookmark` or `#heading-id`), or `#`-prefixed text the document may keep.
   function normalizeAnchor(raw) {
-    const text = String(raw ?? "").trim();
+    if (typeof raw !== "string") return null;
+    const text = raw.trim();
     return ANCHOR_RE.test(text) ? text : null;
   }
 
   // A web or mail address, or an internal document anchor; null when the policy refuses it.
   function normalizeTarget(raw) {
-    const text = String(raw ?? "").trim();
+    if (typeof raw !== "string") return null;
+    const text = raw.trim();
     return text.startsWith("#") ? normalizeAnchor(text) : normalizeUrl(text);
   }
 
   // A mail address from the 전자 메일 field, with `mailto:` added when the user typed only the address.
   function normalizeEmail(raw) {
-    const text = String(raw ?? "").trim();
+    if (typeof raw !== "string") return null;
+    const text = raw.trim();
     if (text === "" || overMaxChars(text) || UNSAFE_CHARS_RE.test(text)) return null;
     const candidate = /^mailto:/i.test(text) ? text : EMAIL_RE.test(text) ? "mailto:" + text : text;
     const url = normalizeUrl(candidate);

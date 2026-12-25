@@ -39,10 +39,14 @@
   });
 
   function inRangeInt(val, min, max, fallback) {
-    if ((typeof val !== "number" && typeof val !== "string") || (typeof val === "string" && !val.trim())) return fallback;
-    const raw = typeof val === "string" ? val.trim() : val;
+    if (typeof val === "number") {
+      return Number.isInteger(val) && val >= min && val <= max ? val : fallback;
+    }
+    if (typeof val !== "string") return fallback;
+    const raw = val.trim();
+    if (!/^[0-9]+$/.test(raw)) return fallback;
     const n = Number(raw);
-    return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+    return Number.isSafeInteger(n) && n >= min && n <= max ? n : fallback;
   }
 
   function cleanText(raw, maxLen) {
@@ -345,7 +349,8 @@
   }
 
   function setSheetShowZeros(shown, document = host.document) {
-    const next = normalizeSheetOptions({ ...getSheetOptions(), showZeros: Boolean(shown) });
+    if (typeof shown !== "boolean") return getSheetOptions().showZeros;
+    const next = normalizeSheetOptions({ ...getSheetOptions(), showZeros: shown });
     sheetCached = next;
     persistJson(SHEET_STORAGE_KEY, next);
     runtime.getSheetController?.()?.refreshDisplayOptions?.();
@@ -354,7 +359,8 @@
   }
 
   function setSlideSkipTransitionOnBack(skip, document = host.document) {
-    const next = normalizeSlideOptions({ ...getSlideOptions(), skipTransitionOnBack: Boolean(skip) });
+    if (typeof skip !== "boolean") return getSlideOptions().skipTransitionOnBack;
+    const next = normalizeSlideOptions({ ...getSlideOptions(), skipTransitionOnBack: skip });
     slideCached = next;
     persistJson(SLIDE_STORAGE_KEY, next);
     emitChange(document);

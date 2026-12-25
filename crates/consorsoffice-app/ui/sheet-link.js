@@ -17,7 +17,8 @@
   // The address as it is kept, or null when the policy refuses it: a plain web or mail address (the document
   // editor's rule, `doc-link.js`), or `#` and an in-workbook location of at most 255 characters.
   function normalizeTarget(raw) {
-    const text = String(raw ?? "").trim();
+    if (typeof raw !== "string") return null;
+    const text = raw.trim();
     if (text.startsWith("#")) {
       const location = text.slice(1);
       const bad = location === "" || Array.from(location).length > MAX_LOCATION_CHARS || /[\u0000-\u001f\u007f-\u009f]/.test(location);
@@ -26,7 +27,8 @@
     return host.__CONSORSOFFICE_DOC_LINK__?.normalizeUrl(text) ?? null;
   }
 
-  const tipOf = (raw) => Array.from(String(raw ?? "").replace(TIP_CONTROL_RE, "")).slice(0, MAX_TIP_CHARS).join("");
+  const tipOf = (raw) =>
+    typeof raw === "string" ? Array.from(raw.replace(TIP_CONTROL_RE, "")).slice(0, MAX_TIP_CHARS).join("") : "";
 
   // A frozen link for `target` and `tip`, or null when the policy refuses the address.
   function make(target, tip) {
@@ -212,8 +214,9 @@
     return false;
   }
   function autoTarget(text) {
-    const typed = String(text ?? "").trim();
-    if (overMaxChars(typed) || AUTO_WHITESPACE_RE.test(typed)) return null;
+    if (typeof text !== "string") return null;
+    const typed = text.trim();
+    if (Array.from(typed).length > MAX_ADDRESS_CHARS || AUTO_WHITESPACE_RE.test(typed)) return null;
     const scheme = AUTO_SCHEME_RE.exec(typed);
     if (scheme) return typed.length > scheme[0].length ? normalizeTarget(typed) : null;
     if (typed.slice(0, 4).toLowerCase() === "www.") {
@@ -258,15 +261,19 @@
   // Puts the links of a file on the entries of `map`; a link of a cell with nothing in it makes an empty entry.
   // The first valid link of a cell wins, as in the engine's reader (`LinkCollector`).
   function attach(map, links) {
+    if (!map || typeof map !== "object" || Array.isArray(map)) return 0;
     let count = 0;
     for (const item of Array.isArray(links) ? links : []) {
-      const link = CELL_REF_RE.test(item?.ref) ? make(item.target, item.tip) : null;
-      if (!link || count >= MAX_LINKS_PER_SHEET) continue;
-      const entry = map[item.ref] ||= { value: "", formula: "" };
+      if (count >= MAX_LINKS_PER_SHEET) break;
+      const ref = typeof item?.ref === "string" ? item.ref : "";
+      const link = CELL_REF_RE.test(ref) ? make(item.target, item.tip) : null;
+      if (!link) continue;
+      const entry = map[ref] ||= { value: "", formula: "" };
       if (entry.link) continue;
       entry.link = link;
       count += 1;
     }
+    return count;
   }
 
   // The in-workbook targets of every sheet, `{ sheet: [target, ...] }`, each once; null when no link jumps inside.

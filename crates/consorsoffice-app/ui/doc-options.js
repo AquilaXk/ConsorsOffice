@@ -41,11 +41,14 @@
   let options = { ...DEFAULTS };
 
   function clampInt(v, lo, hi, fallback) {
-    if ((typeof v !== "number" && typeof v !== "string") || (typeof v === "string" && !v.trim())) {
-      return fallback;
+    if (typeof v === "number") {
+      return Number.isInteger(v) && v >= lo && v <= hi ? v : fallback;
     }
-    const n = Number(typeof v === "string" ? v.trim() : v);
-    return Number.isInteger(n) && n >= lo && n <= hi ? n : fallback;
+    if (typeof v !== "string") return fallback;
+    const trimmed = v.trim();
+    if (!/^[0-9]+$/.test(trimmed)) return fallback;
+    const n = Number(trimmed);
+    return Number.isSafeInteger(n) && n >= lo && n <= hi ? n : fallback;
   }
 
   function cleanStr(v, maxLen, fallback) {
@@ -111,10 +114,18 @@
     }
   }
 
+  const FRACTION_GLOBAL_RULES = [
+    [/(?<![0-9/])1\/2(?![0-9/])/g, "\u00BD"],
+    [/(?<![0-9/])1\/4(?![0-9/])/g, "\u00BC"],
+    [/(?<![0-9/])3\/4(?![0-9/])/g, "\u00BE"],
+  ];
+
   function autoCorrectText(text) {
-    let out = String(text ?? "");
+    if (typeof text !== "string") return "";
+    let out = text;
     if (options.autoCorrectArrows) {
-      out = out.replace(/-->/g, "\u2192").replace(/<--/g, "\u2190").replace(/1\/2/g, "\u00BD").replace(/1\/4/g, "\u00BC").replace(/3\/4/g, "\u00BE");
+      out = out.replace(/-->/g, "\u2192").replace(/<--/g, "\u2190");
+      for (const [re, replacement] of FRACTION_GLOBAL_RULES) out = out.replace(re, replacement);
     }
     if (options.autoCorrectQuotes) {
       out = out
@@ -122,16 +133,18 @@
         .replace(/(^|[\s(])'([^\s'\n][^'\n]*)'/g, "$1\u2018$2\u2019");
     }
     if (options.autoCorrectCap) {
-      out = out.replace(/(^|[.!?]\s+)([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
+      out = out.replace(/(^|[.!?]\s+|\n\s*)([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
     }
     return out;
   }
 
   function autoCorrectAtCaret(prefix, atNodeStart = true) {
-    let out = String(prefix ?? "");
+    if (typeof prefix !== "string") return "";
+    let out = prefix;
     if (options.autoCorrectArrows) {
-      out = out.replace(/(?:-->|<--|1\/2|1\/4|3\/4)$/, (tok) =>
-        tok === "-->" ? "\u2192" : tok === "<--" ? "\u2190" : tok === "1/2" ? "\u00BD" : tok === "1/4" ? "\u00BC" : "\u00BE"
+      out = out.replace(/(?:-->|<--)$/, (tok) => (tok === "-->" ? "\u2192" : "\u2190"));
+      out = out.replace(/(?<![0-9/])(?:1\/2|1\/4|3\/4)$/, (tok) =>
+        tok === "1/2" ? "\u00BD" : tok === "1/4" ? "\u00BC" : "\u00BE"
       );
     }
     if (options.autoCorrectQuotes) {
@@ -140,7 +153,7 @@
       out = out.replace(dqRe, "$1\u201C$2\u201D").replace(sqRe, "$1\u2018$2\u2019");
     }
     if (options.autoCorrectCap) {
-      const capRe = atNodeStart ? /(^|[.!?]\s+)([a-z])$/ : /([.!?]\s+)([a-z])$/;
+      const capRe = atNodeStart ? /(^|[.!?]\s+|\n\s*)([a-z])$/ : /([.!?]\s+|\n\s*)([a-z])$/;
       out = out.replace(capRe, (_, pre, ch) => pre + ch.toUpperCase());
     }
     return out;
@@ -216,7 +229,8 @@
   applyDomOptions();
 
   function setTabMarks(shown) {
-    options = { ...options, tabMarks: Boolean(shown) };
+    if (typeof shown !== "boolean") return options.tabMarks;
+    options = { ...options, tabMarks: shown };
     save();
     applyDomOptions();
     return options.tabMarks;

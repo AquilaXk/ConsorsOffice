@@ -526,18 +526,20 @@
     function applyLiveAutoCorrect(root) {
       const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
       const correctFn = opts?.autoCorrectAtCaret || opts?.autoCorrectText;
-      if (!correctFn || !root) return;
+      if (typeof correctFn !== "function" || !root) return;
       const cfg = opts.getAll?.() || {};
       if (!cfg.autoCorrectQuotes && !cfg.autoCorrectArrows && !cfg.autoCorrectCap) return;
       const range = currentRange();
       const node = range?.collapsed ? range.startContainer : null;
-      if (!node || node.nodeType !== 3 || !root.contains(node) || isNonEditableNode(node, root)) return;
+      if (!node || node.nodeType !== 3 || !root.contains(node) || !isRootEditable(root) || isNonEditableNode(node, root)) return;
       const curData = String(node.data ?? "");
-      const offset = Math.max(0, Math.min(curData.length, Number(range.startOffset) || 0));
+      const rawOffset = Number(range.startOffset);
+      if (!Number.isInteger(rawOffset) || rawOffset < 0 || rawOffset > curData.length) return;
+      const offset = rawOffset;
       const tailStart = Math.max(0, offset - MAX_AUTO_CORRECT_TAIL);
       const tail = curData.slice(tailStart, offset);
       const next = correctFn(tail, tailStart === 0);
-      if (!next || next === tail) return;
+      if (typeof next !== "string" || !next || next === tail) return;
       node.data = curData.slice(0, tailStart) + next + curData.slice(offset);
       const nextCaret = tailStart + next.length;
       setSelection({
@@ -553,6 +555,7 @@
 
     function handleInput(ev) {
       if (!isDocModule()) return;
+      if (getActiveModule() !== "DOC" || docRestricted()) return;
       if (ev?.inputType === "insertParagraph") {
         const blk = para.paragraphTargets()[0];
         if (blk && paraMod.isItemOf(blk, "task") && blk.dataset.eoChecked === "true" && !(blk.textContent || "").trim()) {
@@ -560,7 +563,6 @@
         }
         return;
       }
-      if (getActiveModule() !== "DOC" || docRestricted()) return;
       if (ev?.isComposing || isComposing?.() || String(ev?.inputType || "").startsWith("insertComposition")) return;
       if (ev?.inputType && ev.inputType !== "insertText" && ev.inputType !== "insertReplacementText") return;
       applyLiveAutoCorrect(editor());

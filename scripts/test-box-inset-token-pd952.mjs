@@ -172,6 +172,7 @@ test("PD-952 policy, PD-779 rule, weights and vacant numbers are registered", ()
   assert.match(section952, /오른쪽 정렬/);
   assert.match(section952, /앞 아이콘|leading icon/);
   assert.ok(Number.isFinite(WEIGHTS["test-box-inset-token-pd952.mjs"]) && WEIGHTS["test-box-inset-token-pd952.mjs"] >= 1);
-  for (const reserved of [948, 949, 950, 951]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  for (const reserved of [948, 949, 950]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(951), false, "PD-951 is used, not vacant");
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(952), false, "PD-952 is used, not vacant");
 });

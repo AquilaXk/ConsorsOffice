@@ -875,9 +875,53 @@
 /* One label column (the find dialog's 70px, right-aligned: `find-dialog.css` 36-38), and every value control fills the rest of the row like the reference's `.formula-input` and `.formula-select` (`dialogs.css` 1049-1052, `flex: 1`); the decimal field keeps `.dialog-input`'s 72px. */
 #sheet-numfmt-dialog .dialog-label, #sheet-paste-dialog .dialog-label { width: 70px; min-width: 70px; flex-shrink: 0; }
 /* The protection dialogs (PD-216) are the same frame at the paste dialog's width and label column; the allowed-actions heading takes its own row, the list of ranges is the names list with two columns. */
-#sheet-protect-dialog .dialog-label, #sheet-wb-protect-dialog .dialog-label, #sheet-password-dialog .dialog-label, #sheet-range-edit-dialog .dialog-label { width: 70px; min-width: 70px; flex-shrink: 0; }
-#sheet-protect-dialog, #sheet-wb-protect-dialog, #sheet-password-dialog, #sheet-range-edit-dialog { width: min(360px, calc(100vw - 32px)); }
-#sheet-ranges-dialog { width: min(440px, calc(100vw - 32px)); }
+#sheet-protect-dialog .dialog-label, #sheet-wb-protect-dialog .dialog-label { width: 70px; min-width: 70px; flex-shrink: 0; }
+#sheet-protect-dialog, #sheet-wb-protect-dialog { width: min(360px, calc(100vw - 32px)); }
+/* 모달 전수 매칭 배치30 재작업(PD-951): 참조 nib의 창·내용 뷰 프레임 실측에 맞춘 세 창.
+   제목 바는 참조 창의 32px를 쓰고, 테두리는 inset 그림자로 그려 내용 좌표를 밀지 않는다. 좌표 토큰은 내용 뷰 기준이다. */
+#sheet-ranges-dialog .dialog-wrap, #sheet-range-edit-dialog .dialog-wrap, #sheet-password-dialog .dialog-wrap { border: 0; box-shadow: inset 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
+#sheet-ranges-dialog .dialog-title, #sheet-range-edit-dialog .dialog-title, #sheet-password-dialog .dialog-title { flex: none; }
+#sheet-ranges-dialog { width: min(var(--sheet-ranges-dialog-width), calc(100vw - 32px)); }
+#sheet-ranges-dialog .dialog-wrap { position: relative; height: var(--sheet-ranges-dialog-height); }
+#sheet-ranges-dialog .dialog-title { height: var(--sheet-ranges-title-height); min-height: var(--sheet-ranges-title-height); }
+#sheet-ranges-dialog .sheet-ranges-body { position: absolute; left: 0; top: var(--sheet-ranges-title-height); width: 100%; height: var(--sheet-ranges-content-height); padding: 0; }
+#sheet-ranges-dialog .sheet-ranges-label { position: absolute; left: var(--sheet-ranges-label-left); top: var(--sheet-ranges-label-top); display: block; width: var(--sheet-ranges-label-width); height: var(--sheet-ranges-label-height); min-width: 0; line-height: var(--sheet-ranges-label-height); text-align: left; flex: none; }
+#sheet-ranges-dialog .sheet-ranges-scroll { position: absolute; left: var(--sheet-ranges-scroll-left); top: var(--sheet-ranges-scroll-top); box-sizing: border-box; width: var(--sheet-ranges-scroll-width); height: var(--sheet-ranges-scroll-height); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border); background: var(--color-surface); }
+#sheet-ranges-dialog .sheet-ranges-scroll .sheet-names-head { box-sizing: border-box; flex: 0 0 var(--sheet-ranges-head-height); height: var(--sheet-ranges-head-height); align-items: center; padding: 0 var(--space-4); border: 0; border-bottom: 1px solid var(--color-border); background: var(--color-surface); gap: var(--sheet-ranges-col-gap); grid-template-columns: var(--sheet-ranges-col-title) minmax(0, 1fr); }
+#sheet-ranges-dialog #sheet-ranges-list { box-sizing: border-box; flex: 0 0 var(--sheet-ranges-list-height); min-height: 0; height: var(--sheet-ranges-list-height); max-height: none; margin: 0; border: 0; }
+#sheet-ranges-dialog #sheet-ranges-list li { box-sizing: border-box; height: var(--sheet-ranges-row-height); padding: 0 var(--space-4); line-height: var(--sheet-ranges-row-height); gap: var(--sheet-ranges-col-gap); grid-template-columns: var(--sheet-ranges-col-title) minmax(0, 1fr); }
+#sheet-ranges-dialog #sheet-ranges-list:empty::before { padding: 0 var(--space-4); line-height: var(--sheet-ranges-row-height); }
+#sheet-ranges-dialog .sheet-ranges-actions { position: absolute; left: var(--sheet-ranges-actions-left); top: var(--sheet-ranges-actions-top); width: var(--sheet-ranges-actions-width); display: flex; flex-direction: column; }
+#sheet-ranges-dialog .sheet-ranges-actions .dialog-btn { box-sizing: border-box; width: 100%; min-width: 0; height: var(--sheet-ranges-button-height); padding: 0; }
+#sheet-ranges-dialog #btn-sheet-ranges-edit { margin-top: var(--sheet-ranges-action-gap); }
+#sheet-ranges-dialog .sheet-ranges-rule { position: absolute; left: var(--sheet-ranges-rule-left); top: var(--sheet-ranges-rule-top); width: var(--sheet-ranges-rule-width); height: var(--sheet-ranges-rule-height); background: transparent; pointer-events: none; }
+#sheet-ranges-dialog .sheet-ranges-rule::before { content: ""; position: absolute; left: 0; top: var(--sheet-ranges-rule-line-top); width: 100%; height: var(--sheet-ranges-rule-line-height); background: var(--color-border); }
+#sheet-ranges-dialog .sheet-ranges-footer { position: absolute; left: 0; right: 0; top: var(--sheet-ranges-footer-top); box-sizing: border-box; gap: var(--sheet-ranges-button-gap); margin: 0; padding: 0 var(--sheet-ranges-footer-padding-right) 0 0; }
+#sheet-ranges-dialog .sheet-ranges-footer .dialog-btn { box-sizing: border-box; min-width: 0; padding: 0; height: var(--sheet-ranges-button-height); }
+#sheet-ranges-dialog .sheet-ranges-footer > .dialog-btn:first-child { width: var(--sheet-ranges-cancel-width); }
+#sheet-ranges-dialog #btn-sheet-ranges-ok { width: var(--sheet-ranges-ok-width); }
+#sheet-range-edit-dialog { width: min(var(--sheet-range-edit-dialog-width), calc(100vw - 32px)); }
+#sheet-range-edit-dialog .dialog-wrap { min-height: var(--sheet-range-edit-extended-height); display: flex; flex-direction: column; }
+#sheet-range-edit-dialog .dialog-title { height: var(--sheet-range-edit-title-height); min-height: var(--sheet-range-edit-title-height); }
+#sheet-range-edit-dialog .sheet-range-edit-body { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; padding: var(--sheet-range-edit-padding-top) var(--sheet-range-edit-padding-right) 0 var(--sheet-range-edit-padding-left); }
+#sheet-range-edit-dialog .sheet-range-edit-row { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: var(--control-width-full); margin: 0 0 var(--sheet-range-edit-row-gap); }
+#sheet-range-edit-dialog .sheet-range-edit-row:last-of-type { margin-bottom: 0; }
+#sheet-range-edit-dialog .sheet-range-edit-row .dialog-label { display: block; box-sizing: border-box; width: var(--sheet-range-edit-label-width); min-width: 0; height: var(--sheet-range-edit-label-height); padding: var(--sheet-label-text-top-inset) 0 0; line-height: var(--sheet-range-edit-label-height); text-align: left; margin: 0 0 var(--sheet-range-edit-label-gap); flex: none; }
+#sheet-range-edit-dialog .sheet-range-edit-row .dialog-text-input { flex: none; display: block; box-sizing: border-box; width: calc(var(--control-width-full) - var(--sheet-range-edit-input-offset)); min-width: 0; height: var(--sheet-range-edit-input-height); margin-left: var(--sheet-range-edit-input-offset); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); }
+#sheet-range-edit-dialog #sheet-range-edit-status { margin: var(--space-2) 0 0 var(--sheet-range-edit-input-offset); }
+#sheet-range-edit-dialog #sheet-range-edit-status:empty { display: none; }
+#sheet-range-edit-dialog .sheet-range-edit-footer { flex: 0 0 auto; box-sizing: border-box; width: 100%; justify-content: flex-start; gap: var(--sheet-range-edit-button-gap); margin: var(--sheet-range-edit-footer-gap-top) 0 0; padding: 0 var(--sheet-range-edit-padding-right) var(--sheet-range-edit-padding-bottom) var(--sheet-range-edit-footer-padding-left); }
+#sheet-range-edit-dialog .sheet-range-edit-footer .dialog-btn { box-sizing: border-box; width: var(--sheet-range-edit-button-width); min-width: var(--sheet-range-edit-button-width); height: var(--sheet-range-edit-button-height); padding: 0; }
+#sheet-password-dialog { width: min(var(--sheet-password-dialog-width), calc(100vw - 32px)); }
+#sheet-password-dialog .dialog-wrap { min-height: var(--sheet-password-dialog-height); display: flex; flex-direction: column; }
+#sheet-password-dialog .dialog-title { height: var(--sheet-password-title-height); min-height: var(--sheet-password-title-height); }
+#sheet-password-dialog .sheet-password-body { flex: 0 0 auto; padding: var(--sheet-password-padding-top) var(--sheet-password-footer-padding-right) 0 var(--sheet-password-padding-left); }
+#sheet-password-dialog .sheet-password-body .dialog-label { display: block; box-sizing: border-box; width: var(--sheet-password-label-width); min-width: 0; height: var(--sheet-password-label-height); padding: var(--sheet-label-text-top-inset) 0 0; line-height: var(--sheet-password-label-height); text-align: left; margin: 0 0 var(--sheet-password-label-gap); flex: none; }
+#sheet-password-dialog #sheet-password-input { display: block; box-sizing: border-box; width: calc(var(--control-width-full) - var(--sheet-password-input-offset)); min-width: 0; height: var(--sheet-password-input-height); margin-left: var(--sheet-password-input-offset); padding: 0 calc(var(--control-inset-sm) - var(--control-border-width)); }
+#sheet-password-dialog #sheet-password-status { margin: var(--space-2) 0 0 var(--sheet-password-input-offset); }
+#sheet-password-dialog #sheet-password-status:empty { display: none; }
+#sheet-password-dialog .sheet-password-footer { flex: 0 0 auto; box-sizing: border-box; width: 100%; justify-content: flex-start; gap: var(--sheet-password-button-gap); margin: var(--sheet-password-footer-gap-top) 0 0; padding: 0 var(--sheet-password-footer-padding-right) var(--sheet-password-footer-padding-bottom) var(--sheet-password-footer-padding-left); }
+#sheet-password-dialog .sheet-password-footer .dialog-btn { box-sizing: border-box; width: var(--sheet-password-button-width); min-width: var(--sheet-password-button-width); height: var(--sheet-password-button-height); padding: 0; }
 /* The message of a refused edit is the confirmation dialog's frame with one button (the same 360px and padded body as the validation alert). */
 #sheet-protect-alert-dialog { width: min(360px, calc(100vw - 32px)); }
 #sheet-protect-alert-dialog .dialog-body { padding: var(--space-8) var(--space-10); line-height: 1.6; }

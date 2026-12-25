@@ -195,7 +195,7 @@
       const name = getActiveSheetName();
       const p = layoutApi.protectOf(name);
       if (!p || p.on !== true) return openProtect(name);
-      if (p.pwd && !(await askPassword("암호", (password) => checkPassword(p.pwd, password)))) return false;
+      if (p.pwd && !(await askPassword(T_SHEET_OFF, (password) => checkPassword(p.pwd, password)))) return false;
       return liftProtect();
     }
 

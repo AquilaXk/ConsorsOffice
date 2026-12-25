@@ -68,6 +68,8 @@
     function openEdit(index) {
       const range = index >= 0 ? rangesOf()[index] : null;
       state.editing = index;
+      const heading = byId("sheet-range-edit-dialog-title");
+      if (heading) heading.textContent = index >= 0 ? "범위 변경" : "새 범위";
       kit.setVal("sheet-range-edit-title", range ? range.name : "범위" + (rangesOf().length + 1));
       kit.setVal("sheet-range-edit-cells", range ? (range.sqref || []).join(", ") : "");
       kit.setVal("sheet-range-edit-password", "");

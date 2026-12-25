@@ -220,6 +220,89 @@
   --sheet-tab-unhide-button-width: 70px;
   --sheet-tab-unhide-button-gap: 10px;
 
+  /* 모달 전수 매칭 배치30 재작업(PD-951): 참조 nib 창·내용 뷰 프레임 실측.
+     범위 편집 허용 창 425×227(제목 32+내용 425×195), 새 범위·범위 변경 창 290×239(제목 32+내용 290×207),
+     시트 보호 해제 암호 창 280×156(제목 32+내용 280×124). 좌표는 내용 뷰 좌상단 기준 값이다. */
+  /* 위 라벨 12px 글자 line box가 16px 상자에서 아래 1px을 비워, 글자 아래 끝을 상자 아래 끝에 맞추는 보정(PD-951). */
+  --sheet-label-text-top-inset: 1px;
+  --sheet-ranges-dialog-width: 425px;
+  --sheet-ranges-dialog-height: 227px;
+  --sheet-ranges-title-height: 32px;
+  --sheet-ranges-content-height: 195px;
+  --sheet-ranges-label-left: 18px;
+  --sheet-ranges-label-top: 22px;
+  --sheet-ranges-label-width: 389px;
+  --sheet-ranges-label-height: 17px;
+  --sheet-ranges-scroll-left: 20px;
+  --sheet-ranges-scroll-top: 47px;
+  --sheet-ranges-scroll-width: 237px;
+  --sheet-ranges-scroll-height: 84px;
+  --sheet-ranges-head-height: 28px;
+  --sheet-ranges-list-height: 54px;
+  --sheet-ranges-col-title: 116px;
+  --sheet-ranges-col-gap: 3px;
+  --sheet-ranges-row-height: 17px;
+  --sheet-ranges-actions-left: 265px;
+  --sheet-ranges-actions-top: 47px;
+  --sheet-ranges-actions-width: 140px;
+  --sheet-ranges-action-gap: 12px;
+  --sheet-ranges-rule-left: 12px;
+  --sheet-ranges-rule-top: 137px;
+  --sheet-ranges-rule-width: 401px;
+  --sheet-ranges-rule-height: 5px;
+  --sheet-ranges-rule-line-top: 1.5px;
+  --sheet-ranges-rule-line-height: 1px;
+  --sheet-ranges-footer-top: 151px;
+  --sheet-ranges-footer-padding-right: 20px;
+  --sheet-ranges-button-gap: 12px;
+  --sheet-ranges-button-height: 24px;
+  --sheet-ranges-cancel-width: 69px;
+  --sheet-ranges-ok-width: 68px;
+  --sheet-range-edit-dialog-width: 290px;
+  --sheet-range-edit-dialog-height: 239px;
+  --sheet-range-edit-title-height: 32px;
+  --sheet-range-edit-content-height: 207px;
+  --sheet-range-edit-extended-content-height: 347px;
+  --sheet-range-edit-extended-height: 379px;
+  --sheet-range-edit-padding-top: 20px;
+  --sheet-range-edit-padding-left: 18px;
+  --sheet-range-edit-label-width: 254px;
+  --sheet-range-edit-label-height: 16px;
+  /* 라벨-컨트롤 위 간격은 PD-912 공통 토큰(10px)을 쓰고, 렌더링 글자 경계 기준 초과 0을 유지한다(PD-951). */
+  --sheet-range-edit-label-gap: var(--label-control-gap-above);
+  --sheet-range-edit-input-width: 250px;
+  --sheet-range-edit-input-height: 24px;
+  --sheet-range-edit-input-offset: 2px;
+  --sheet-range-edit-input-padding-x: 4px;
+  --sheet-range-edit-row-gap: 20px;
+  --sheet-range-edit-footer-gap-top: 33px;
+  --sheet-range-edit-padding-right: 10px;
+  --sheet-range-edit-padding-bottom: 10px;
+  --sheet-range-edit-footer-padding-left: 70px;
+  --sheet-range-edit-button-gap: 10px;
+  --sheet-range-edit-button-width: 100px;
+  --sheet-range-edit-button-height: 24px;
+  --sheet-password-dialog-width: 280px;
+  --sheet-password-dialog-height: 156px;
+  --sheet-password-title-height: 32px;
+  --sheet-password-content-height: 124px;
+  --sheet-password-padding-top: 20px;
+  --sheet-password-padding-left: 18px;
+  --sheet-password-label-width: 244px;
+  --sheet-password-label-height: 16px;
+  --sheet-password-label-gap: var(--label-control-gap-above);
+  --sheet-password-input-width: 240px;
+  --sheet-password-input-height: 24px;
+  --sheet-password-input-offset: 2px;
+  --sheet-password-input-padding-x: 4px;
+  --sheet-password-footer-gap-top: 20px;
+  --sheet-password-footer-padding-left: 60px;
+  --sheet-password-footer-padding-right: 10px;
+  --sheet-password-footer-padding-bottom: 10px;
+  --sheet-password-button-gap: 10px;
+  --sheet-password-button-width: 100px;
+  --sheet-password-button-height: 24px;
+
   /* 모달 전수 매칭 배치 5(PD-582): PDF 분할·병합(창 2종 480×270), 슬라이드 크기(380×322), 표 삽입(236×146). */
   --modal-pdf-dialog-width: 480px;
   --modal-pdf-dialog-height: 270px;

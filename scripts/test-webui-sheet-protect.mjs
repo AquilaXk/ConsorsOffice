@@ -164,10 +164,10 @@ test("the password must be typed twice alike and is kept only as the digest the 
   const kept = JSON.stringify([t.layout.getAll(), t.host.__CONSORSOFFICE_SHEET_PROTECT__.getWorkbook()]);
   assert.equal(kept.includes(SECRET), false);
   assert.equal(t.status().includes(SECRET), false);
-  // Lifting asks the password in a 암호 dialog and the engine checks it.
+  // Lifting asks the password in the 시트 보호 해제 dialog and the engine checks it.
   await t.act("sheet-protect");
   assert.equal(t.byId("sheet-password-dialog").open, true);
-  assert.equal(t.byId("sheet-password-dialog-title").textContent, "암호");
+  assert.equal(t.byId("sheet-password-dialog-title").textContent, "시트 보호 해제");
   assert.equal(t.byId("sheet-password-input").getAttribute("type"), "password");
   t.byId("sheet-password-input").value = "틀린 암호";
   await t.click("btn-sheet-password-apply");

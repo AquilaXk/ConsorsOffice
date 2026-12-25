@@ -6940,14 +6940,15 @@
 
     <dialog id="sheet-password-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-password-dialog-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="sheet-password-dialog-title">암호</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="sheet-password-input">암호</label><input id="sheet-password-input" type="password" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" /></div>
+        <div class="dialog-title"><span id="sheet-password-dialog-title">시트 보호 해제</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body sheet-password-body">
+          <label id="sheet-password-label" class="dialog-label" for="sheet-password-input">암호(P):</label>
+          <input id="sheet-password-input" type="password" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" />
           <p id="sheet-password-status" class="dialog-pdf-note" role="status"></p>
         </div>
-        <div class="dialog-footer">
-          <button id="btn-sheet-password-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        <div class="dialog-footer sheet-password-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-password-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -6955,32 +6956,39 @@
     <dialog id="sheet-ranges-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-ranges-dialog-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-ranges-dialog-title">범위 편집 허용</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="sheet-names-head" aria-hidden="true"><span>제목</span><span>셀 범위</span></div>
-          <ul id="sheet-ranges-list" class="dialog-list" role="listbox" aria-label="범위 목록"></ul>
-        </div>
-        <div class="dialog-footer">
-          <button id="btn-sheet-ranges-new" type="button" class="dialog-btn dialog-btn-primary">새로 만들기</button>
-          <button id="btn-sheet-ranges-edit" type="button" class="dialog-btn">수정</button>
-          <button id="btn-sheet-ranges-delete" type="button" class="dialog-btn">삭제</button>
-          <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
+        <div class="dialog-body sheet-ranges-body">
+          <span id="sheet-ranges-label" class="dialog-label sheet-ranges-label">시트가 보호되어 있을 때 잠금을 해제한 범위:</span>
+          <div class="sheet-ranges-scroll">
+            <div class="sheet-names-head" aria-hidden="true"><span>제목</span><span>셀 참조</span></div>
+            <ul id="sheet-ranges-list" class="dialog-list" role="listbox" aria-labelledby="sheet-ranges-label" tabindex="0"></ul>
+          </div>
+          <div class="sheet-ranges-actions">
+            <button id="btn-sheet-ranges-new" type="button" class="dialog-btn">새로 만들기&#46;&#46;&#46;</button>
+            <button id="btn-sheet-ranges-edit" type="button" class="dialog-btn">수정&#46;&#46;&#46;</button>
+            <button id="btn-sheet-ranges-delete" type="button" class="dialog-btn">삭제</button>
+          </div>
+          <div class="sheet-ranges-rule" role="separator" aria-hidden="true"></div>
+          <div class="dialog-footer sheet-ranges-footer">
+            <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+            <button id="btn-sheet-ranges-ok" type="button" class="dialog-btn dialog-btn-primary" data-dialog-close>확인</button>
+          </div>
         </div>
       </div>
     </template></dialog>
 
     <dialog id="sheet-range-edit-dialog" class="tool-dialog sheet-rule-dialog" aria-labelledby="sheet-range-edit-dialog-title"><template>
       <div class="dialog-wrap">
-        <div class="dialog-title"><span id="sheet-range-edit-dialog-title">범위 편집 허용</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="sheet-range-edit-title">제목</label><input id="sheet-range-edit-title" type="text" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-range-edit-cells">셀 범위</label><input id="sheet-range-edit-cells" type="text" class="dialog-text-input" maxlength="1024" autocomplete="off" spellcheck="false" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-range-edit-password">범위 암호</label><input id="sheet-range-edit-password" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" /></div>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-range-edit-confirm">암호 확인</label><input id="sheet-range-edit-confirm" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" /></div>
+        <div class="dialog-title"><span id="sheet-range-edit-dialog-title">새 범위</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body sheet-range-edit-body">
+          <div class="dialog-row sheet-range-edit-row"><label class="dialog-label" for="sheet-range-edit-title">제목:</label><input id="sheet-range-edit-title" type="text" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" /></div>
+          <div class="dialog-row sheet-range-edit-row"><label class="dialog-label" for="sheet-range-edit-cells">셀 참조:</label><input id="sheet-range-edit-cells" type="text" class="dialog-text-input" maxlength="1024" autocomplete="off" spellcheck="false" /></div>
+          <div class="dialog-row sheet-range-edit-row"><label class="dialog-label" for="sheet-range-edit-password">범위 암호:</label><input id="sheet-range-edit-password" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" /></div>
+          <div class="dialog-row sheet-range-edit-row"><label class="dialog-label" for="sheet-range-edit-confirm">암호 확인:</label><input id="sheet-range-edit-confirm" type="password" class="dialog-text-input" maxlength="255" autocomplete="new-password" spellcheck="false" /></div>
           <p id="sheet-range-edit-status" class="dialog-pdf-note" role="status"></p>
         </div>
-        <div class="dialog-footer">
-          <button id="btn-sheet-range-edit-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        <div class="dialog-footer sheet-range-edit-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-range-edit-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

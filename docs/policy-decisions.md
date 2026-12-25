@@ -2070,7 +2070,16 @@
 - **Alternatives rejected** 네이티브 확인 대화상자를 거치는 것(참조 앱에 없음), `alert` 사용.
 - **Verified by** `cargo test -p consorsoffice-desktop`(`recent::clearing_empties_the_list_and_the_stored_file`, 구조 테스트), `node --test scripts/test-webui-windows.mjs`.
 - **Revisit when** 참조 앱의 비우기 동작이나 Dock 항목 처리가 바뀔 때.
-- **후속 (`PD-127`)** 최근 목록 저장은 문서 저장과 같은 임시 파일·`sync_all`·rename으로 쓰고(`save_file::write_document_bytes` 재사용), 저장이 실패하면 메모리 목록을 이전 상태로 되돌립니다. 목록이 바뀌면(추가·비우기) 셸이 열린 모든 창에서 인수 없는 전역 함수 `__CONSORSOFFICE_RECENTS_CHANGED__`를 실행하고, 페이지는 기존 `refreshRecents`로 셸에서 다시 받습니다(페이지에 이벤트 권한을 주지 않음, PD-102).
+
+## PD-127. 최근 목록 저장의 원자성과 목록 변경 시 열린 모든 창 갱신
+
+- **Status** Implemented
+- **Decision (`PD-127`)** 최근 목록 저장은 문서 저장과 같은 임시 파일·`sync_all`·rename으로 쓰고(`save_file::write_document_bytes` 재사용), 저장이 실패하면 메모리 목록을 이전 상태로 되돌립니다. 목록이 바뀌면(추가·비우기) 셸이 열린 모든 창에서 인수 없는 전역 함수 `__CONSORSOFFICE_RECENTS_CHANGED__`를 실행하고, 페이지는 기존 `refreshRecents`로 셸에서 다시 받습니다(페이지에 이벤트 권한을 주지 않음, PD-102).
+- **Why** 최근 목록 저장이 중간에 끊겨도 이전 목록이나 새 목록 하나만 남아야 하고, 목록이 바뀌면 열린 모든 창이 같은 목록을 보여야 합니다.
+- **Trade-offs** 임시 파일·`sync_all`·rename 경로를 거치므로 저장 비용이 늘고, 목록 변경 때마다 열린 모든 창에 전역 함수 호출이 갑니다.
+- **Alternatives rejected** 기존처럼 `fs::write`로 직접 덮어쓰기(크래시 시 잘린 파일이 남을 수 있음), 다른 창에 변경을 알리지 않기(열린 창의 오래된 목록 표시).
+- **Verified by** `cargo test -p consorsoffice-desktop`(`recent::saving_replaces_the_file_atomically_and_leaves_no_temp_file`, `recent::a_failed_save_puts_the_list_back`), `node --test scripts/test-webui-windows.mjs`
+- **Revisit when** 최근 목록 저장 형식이나 창 간 갱신 경로가 바뀔 때.
 
 ## PD-128. 설치된 글꼴로 문서가 지정한 글꼴을 그림
 
@@ -9100,6 +9109,28 @@
 - **Verified by** `scripts/measure-rendering-fidelity.mjs --strict`(46/46 통과), `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-design-guard.mjs`, 전체 Node 시험(3,837/3,838, 사전 존재 구형 `hwp-studio` 번들 1건 제외 전부 통과), 실 WebKit DOM 4샤드(비-HWP 474/474 통과), `.scratch/shots/{before,after}-*.png` 전/후 캡처.
 - **Revisit when** DOC 폰트 메트릭(WinAscent/WinDescent) 기반 자동 줄 높이 엔진, 편집 스테이지 슬라이드 `cqw` 비례 글꼴 통일, 또는 빈 시트 기본 밀도(PD-502)와 엔진 기본값(`22px`/`72px`) 정책 통일을 다룰 때.
 
+## PD-529. HWP WASM 트랩 핸들 분리 복구와 엔진 panic 기록
+
+- **Status** Implemented
+- **Context** WASM 트랩이 남긴 wasm-bindgen 문서 핸들은 `WasmRefCell` 대여 상태로 남아 이후 호출이 `recursive use of an object detected`로 실패하고, `releaseDocument`가 글꼴 자원을 풀다가 그 핸들을 만지면 문서 참조를 비우기 전에 던져 오염된 핸들이 브리지에 남았습니다.
+- **Decision (`PD-529`)** `apps/hwp-studio/src/core/wasm-bridge-recovery.ts`에 `dropTrappedDocument(wasm)`를 두어 문서 핸들을 먼저 떼어 내고 `free()`를 시도한 뒤 `wasm.releaseDocument()`를 호출하며, 해제 중 오류는 기록하고 계속합니다. 열기 파이프라인·WASM 복구 가드·진입점이 이 경로를 쓰고, `scripts/hwp-studio-overrides.mjs`가 이 모듈을 오버레이 전용으로 등록합니다. 엔진 panic은 복구 로그에 남깁니다.
+- **Why** 오염된 핸들이 남은 채 복구를 계속하면 문서 핸들이 해제되지 않아 복구가 반복 실패하고 화면이 빈 문서로 남습니다. 해제 전에 참조를 떼어 두면 업스트림 정리가 실패해도 다음 문서를 열 수 있습니다.
+- **Trade-offs** 트랩 핸들의 `free()`는 실패할 수 있으며, 그때는 참조 폐기만으로 정리합니다. 업스트림이 자체적으로 같은 복구를 넣으면 이 전용 모듈이 중복이 됩니다.
+- **Alternatives rejected** `releaseDocument()`를 먼저 호출하고 실패를 무시하기(오염된 핸들이 브리지에 남음), 트랩 뒤 복구를 건너뛰기(문서를 다시 열 수 없음).
+- **Verified by** `node --test scripts/test-hwp-studio.mjs`, `node scripts/check-repo-hygiene.mjs`
+- **Revisit when** 업스트림 WASM 브리지가 트랩 핸들 복구를 자체 처리하거나 복구 모듈 경계가 바뀔 때.
+
+## PD-530. 캔버스 측정 티켓 보존과 복구 상태 유지
+
+- **Status** Superseded (PD-682에서 업스트림 0.9.3이 같은 수정을 흡수해 패치 제거)
+- **Context** rhwp의 캔버스 측정 요청 번호가 문서·글꼴 세션을 교체할 때 0부터 다시 시작했고, 이전 요청의 응답이 새 요청과 섞일 수 있었습니다. WASM 경계를 넘는 번호는 JavaScript 안전 정수 범위 안이어야 합니다. 또 복구 뒤 `refreshDocument` 실패가 문서 복구 실패로 덮여 기록될 수 있었습니다.
+- **Decision (`PD-530`)** `canvas-metric-ticket.patch`가 마지막 티켓 번호를 `load_bytes`와 새 문서 초기화에도 보존하고 `MAX_SAFE_TICKET = 2^53 - 1`을 넘으면 `LimitExceeded`로 거부하도록 바꿉니다. `height-measurer-frame-bounds.patch`도 함께 조정하고, `apps/hwp-studio/src/embed/wasm-guard.ts`는 `null reference` 트랩을 인식하며 복구 결과가 성공이면 보기 갱신 실패를 복구 실패와 분리해 기록합니다.
+- **Why** 세션이 바뀌어도 요청 식별자가 겹치지 않으면 늦게 도착한 이전 측정 응답을 새 요청이 잘못 받지 않고, 보기 갱신만 실패한 복구 성공을 문서 손실로 오인하지 않습니다.
+- **Trade-offs** 로컬 패치 두 벌과 벤더 WASM 재빌드가 필요합니다. 업스트림 0.9.3은 이 수정을 흡수했으므로 PD-682에서 패치를 제거했습니다.
+- **Alternatives rejected** 세션마다 티켓 번호를 다시 0부터 세기(이전 응답과 번호 충돌), `refreshDocument` 실패를 그대로 복구 실패로 덮기(성공한 복구 결과 은폐).
+- **Verified by** `node --test scripts/test-hwp-studio.mjs`, `node --test scripts/test-rhwp-bump-check.mjs`
+- **Revisit when** 업스트림 rhwp의 캔버스 측정 티켓·복구 상태 처리가 바뀔 때.
+
 ## PD-531: 코파일럿·포맷 패널 공존 배치 개선과 최근 창 디자인 토큰 통일
 
 - **Status** Accepted (2026-12-20). UI: `crates/consorsoffice-app/ui/{sheet-dialog-kit.js,copilot-thread-view.js,tokens.css,copilot.css,shell.css,content.css,styles.css,home.css}`, 시험: `scripts/{test-webui-design-consistency-pd531.mjs,node-test-weights.json,webkit-dom/p1-pd493.mjs}`, 문서: `docs/policy-decisions.md`.
@@ -9806,21 +9837,7 @@
 - **Alternatives rejected** 참조에 없는 탭·그룹·아이콘을 추측해 추가(근거 없는 UI), 목록 행을 `tabindex` 순회에 넣기(행이 많아질수록 Tab 정지점 증가), 전역 Enter 처리에 listbox 예외 추가(다른 대화상자 영향).
 - **Verified by** `node --test scripts/test-doc-cite-edits-pd560.mjs`, `node --test scripts/test-webui-doc-cite-pd457.mjs scripts/test-doc-cite-format-pd457.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `.scratch/report-doc-citation-1to1.md`.
 - **Revisit when** 참조 앱에서 인용·참고 문헌 대화상자 화면을 확인할 수 있을 때, 또는 목록에서 첫 행 선택·차단 동작이 필요할 때.
-## PD-591: 패리티 잔여 4차 — 문서 글 그림 붙여넣기, 슬라이드 오디오 녹음, Pages 도구 막대, 한글 정렬 확인
 
-- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{doc-text-picture.js,doc-paste.js,doc-paste-special.js,doc-clipboard-images.js,slide-media.js,pages-ui.js,index.html,native-menu-slide.js}`, 데스크톱: `crates/consorsoffice-desktop/src/native_menu/{layout/slide.rs,items_slide.rs}`, 시험: `scripts/{test-webui-parity-remainder4-pd557.mjs,test-webui-doc-paste-options-pd446.mjs,webui-dom-harness.mjs,node-test-weights.json}`, 문서: `docs/{parity/doc.md,parity/slide.md,parity/pages.md,parity/hwp.md,office-parity.md,policy-decisions.md}`.
-- **Context** `docs/parity/*.md`의 남은 `일부` 행 가운데 1차(`f6de642d`)·2차(`3f9a7503`)·3차(`e4e6ea52`)가 건드리지 않은 행 중 기존 구현과 차이가 작은 것을 골랐다. 문서 `그림` 붙여넣기는 그림이 없으면 거절했고, 슬라이드 오디오는 PC 파일만 넣었고, Pages 도구줄에는 포맷·문서만 있었고, 한글 정렬은 구현이 끝난 뒤에도 표가 `일부`로 남아 있었다.
-- **Decision (`PD-591`)**
-  1. **문서 `붙여넣기 옵션 ▸ 그림`**: `doc-text-picture.js`가 클립보드의 글(또는 살균한 HTML을 `doc-paste-model.js`로 읽은 글·표)을 쪽 폭 720px SVG의 글 줄로 그리고, `doc-clipboard-images.js`의 `rasterizeToPngBytes`로 PNG로 바꿔 기존 그림 붙여넣기 경로로 넣는다. 굵게·기울임·밑줄·취소선·색·크기·맞춤·목록·표 글자를 보존하고, 그림 파일·HTML의 그림이 있으면 기존 경로를 먼저 쓴다. HTML이 크기 한도를 넘으면 다른 옵션과 같이 전체를 거절하고 글자 대체본도 그리지 않는다. `선택하여 붙여넣기`의 형식 목록에도 `그림`을 같은 조건으로 보인다.
-  2. **슬라이드 `삽입 ▸ 미디어 ▸ 오디오 녹음…`**: 웹 메뉴와 macOS 네이티브 `오디오` 하위 메뉴에 항목을 더한다. 대화상자에서 마이크를 `MediaRecorder`로 녹음하고, 녹음 컨테이너가 `m4a`가 아니면 재생 가능한 PCM을 꺼내 16비트 모노 WAV로 바꾼 뒤(`encodeWavBytes`) 기존 `insertFile("audio")` 상한(8 MiB·덱 10 MiB)과 헤더 검사로 넣는다. 한 녹음은 60초까지이며 취소·Esc·닫기에서 스트림 트랙을 멈춘다.
-  3. **Pages `도구 막대`**: PAGES 도구줄에 `보기`·`확대/축소`·`삽입` 단추를 `포맷`·`문서` 앞에 두고 공식 순서 `보기·확대/축소·삽입·포맷·문서`를 맞췄다. 앞 셋은 페이지 창의 기존 보기·확대·삽입 명령을 모은 팝업 메뉴를 열고(`pages-ui.js`), `포맷`·`문서`는 기존 사이드바 전환을 유지한다.
-  4. **한글 `도구 ▸ 정렬`**: `sort-model.ts`·`sort.ts`가 공식 도움말에 문서화된 `글자(가나다)`·`코드` 두 형식, 위치·형식 기준 3개, 필드 구분, 정렬 설정과 HWP/HWPX 왕복을 구현하고 `test-hwp-batch-pd447.mjs`가 확인한다. 코드는 바꾸지 않고 표 상태만 `같음`으로 올렸다.
-  5. **표 갱신**: 문서 같음 119 → 120·일부 31 → 30, 슬라이드 같음 96 → 97·일부 14 → 13, 한글 같음 86 → 87·일부 14 → 13, Pages 같음 75 → 76·일부 4 → 3. 합계 같음 496 → 500(85.3%), 일부 71 → 67, 구성 차이 102 → 101이다.
-- **Why** 그림 옵션이 그림 없는 클립보드에서 거절되던 동작과 오디오 녹음·Pages 도구줄·한글 정렬 표의 남은 빈칸을 기존 엔진·명령·상한 안에서 채워 공식 메뉴와 1:1로 맞춘다.
-- **Trade-offs** 글 그림은 브라우저 캔버스의 SVG 래스터화를 쓰므로 글꼴은 시스템 산세리프로 그려지고 한 그림은 600줄까지다. 녹음은 60초·8 MiB 상한에 맞춰 길면 WAV를 만들지 않고 안내한다. macOS·Linux·Windows에서 마이크 권한은 호스트 브라우저가 묻는다. Pages `보기`·`확대/축소`·`삽입` 팝업 항목은 페이지 창의 기존 메뉴 명령만 모은다.
-- **Alternatives rejected** 글 그림을 글자 붙여넣기로 남기기(공식 `그림` 옵션과 불일치), 녹음 파일을 WebM으로 그대로 넣기(허용 오디오 형식 밖), Pages 단추를 새 명령으로 만들기(기존 메뉴와 중복).
-- **Verified by** `node --test scripts/test-webui-parity-remainder4-pd557.mjs scripts/test-webui-doc-paste-options-pd446.mjs scripts/test-webui-doc-paste.mjs scripts/test-webui-doc-paste-hostile.mjs scripts/test-webui-slide-media-pd404.mjs scripts/test-webui-pages-official-pd399.mjs scripts/test-webui-pages-terms.mjs scripts/test-webui-pages-sidebar-pd430.mjs scripts/test-webui-menu-kinds.mjs scripts/test-webui-native-menu.mjs scripts/test-hwp-batch-pd447.mjs`, `cargo test -p consorsoffice-desktop native_menu`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 68942223 HEAD`, 전체 Node 시험. 전체 WebKit DOM은 엔진 바이너리가 없어 미실행했다.
-- **Revisit when** 문서 글 그림에 글꼴 파일/페이지 조판을 반영할 때, 오디오 녹음을 편집·자르기·재생 미리 보기까지 넓힐 때, Pages 도구줄 `보기`·`삽입` 팝업 구성이 바뀔 때, 한글 정렬에 공식 문서 외 형식을 더할 때.
 ## PD-577: 패리티 잔여 4차 개선 — 비슷한 서식 선택, 읽기용 보기 자동 넘김, 슬라이드 애니메이션·경로와 한글 겹치기 확인
 
 - **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{index.html,doc-paste.js,doc-runs.js,native-menu-doc.js,slide-studio.js,slide-reading-view.js}`, 데스크톱: `crates/consorsoffice-desktop/src/native_menu/{items_doc.rs,layout/doc.rs}`, 시험: `scripts/{test-webui-parity-remainder4-improve-pd577.mjs,test-webui-slide-reading-pd465.mjs,node-test-weights.json}`, 문서: `docs/{parity/doc.md,parity/slide.md,parity/hwp.md,office-parity.md,policy-decisions.md}`.
@@ -10166,11 +10183,11 @@
 - **Verified by** `node --test scripts/test-webui-copilot-doc-controls-pd617.mjs`, 관련 copilot 시험, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node scripts/parity-summary-rule.mjs`.
 - **Revisit when** DOC 컨트롤 문단의 제자리 교체 중 컨트롤을 보존하는 편집 연산이 생기거나, 표 블록 아래에 삽입까지 허용할지 결정할 때.
 
-## PD-619: 문서 붙여넣기 그림의 글 그림 변환과 선택하여 붙여넣기 RTF 구현 확인
+## PD-618: 문서 붙여넣기 그림의 글 그림 변환과 선택하여 붙여넣기 RTF 구현 확인
 
 - **Status** Implemented (기존 구현 확인, QA 요청 2026-12-24). 시험: `scripts/{test-webui-doc-paste-options-pd446.mjs,test-webui-doc-rtf-pd563.mjs}`. 상태: 소스·화면 변경 없음(main push·PR 안 함).
 - **Context** `TODO.md`의 문서 창 붙여넣기 그림(글을 그림으로 바꾸기)과 선택하여 붙여넣기 RTF 항목을 소스에서 확인했다. `doc-text-picture.js`·`doc-paste.js`의 그림 경로는 PD-557이, `doc-rtf.js`·`doc-paste-special.js`의 RTF 항목은 PD-563이 이미 구현했고 `docs/parity/doc.md`의 두 행도 `같음`이다. 같은 기능을 다시 만들지 않고 시험으로 현재 동작을 고정한다.
-- **Decision (`PD-619`)**
+- **Decision (`PD-618`)**
   1. **구현 유지**: `paste-picture`는 클립보드 그림이나 HTML의 그림이 없을 때 평문·HTML 글을 `doc-paste-model.js`의 모델에서 SVG로 그려 PNG로 넣는다(`pastePicture`, `doc-text-picture.js`). `선택하여 붙여넣기`는 `text/rtf`를 HTML로 바꿔 같은 정리·파서 경로로 붙인다(`doc-rtf.js`, `doc-paste-special.js`). 새 경로와 대체물을 더하지 않는다.
   2. **시험 보강**: 그림 SVG가 제목·목록 표식(글머리·번호·체크)·표 글자·밑줄·취소선·형광펜·크기·색을 담고 마크업을 텍스트로만 이스케이프하는지, `text/plain` 없는 RTF 단독 클립보드도 RTF로 붙는지, RTF의 위/아래 첨자·오른쪽 정렬·`\ulnone`·그룹 깊이 상한을 시험으로 고정한다.
 - **Why** 이미 완성된 경로를 다시 만들면 정리·상한·모델 경로가 둘로 갈라지고 패리티 표와 실제 동작이 어긋난다. 빠진 경계를 회귀 시험으로 남기면 이후 변경이 같은 동작을 깨지 않는다.
@@ -11026,9 +11043,12 @@
 - **Alternatives rejected** 기준 스크린샷 픽셀 diff 게이트 추가(플랫폼·폰트·안티에일리어싱 차이로 flaky, 기준 이미지 유지 비용), 유료 대형 러너나 자체 호스팅 러너 선제 도입(현재 취소 근거 없음), 비주얼 회귀를 막으려 픽셀 표본 단언 삭제(기존 대체 커버리지 상실), 실패가 아닌 모든 실행의 캡처 업로드(아티팩트·비용 증가).
 - **Verified by** `node --test scripts/test-ci-visual-diff-skip-pd681.mjs`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 48d0e1a5 HEAD`, `node scripts/parity-summary-rule.mjs`. 실제 CI 워크플로 실행과 러너 취소 빈도는 미확인이다.
 - **Revisit when** 렌더링 회귀가 단계별 단언을 빠져나가 반복되거나 기준 이미지 비교를 운영할 고정 렌더링 환경이 생길 때, 또는 P0 이후 실제 CI 기록에서 러너 배정 취소·시간 초과·인프라 취소가 반복되거나 게이트 지연이 커져 유료 러너 비용을 정당화할 때.
+
+## PD-682: rhwp를 0.9.3으로 올리고 흡수된 패치를 빼고 나머지 로컬 패치를 그대로 옮긴다
+
 - **Status** Implemented (QA 요청 2026-12-24). 설정: `config/{rhwp-upstream.json,rhwp-studio-overrides.json,rhwp-local-patches.json}`, 패치: `patches/rhwp/*.patch`, 벤더: `vendor/rhwp-core/*`, 셸·Quick Look: `Cargo.toml`, `Cargo.lock`, `apps/quicklook/rust/{Cargo.toml,Cargo.lock}`, `crates/consorsoffice-desktop/Cargo.toml`, 고지: `THIRD_PARTY_NOTICES.md`, 시험: `scripts/{test-rhwp-bump-check.mjs,test-rhwp-upstream.mjs}`. 상태: 시각 변경 없음(main push·PR 안 함).
 - **Context** 고정 버전은 0.9.1(`981ce66b4183b13c1a3b5907e04a8969c8c42034`)이었다. 업스트림 태그 목록에는 `v0.9.3`이 가장 새 것이고 `refs/tags/v0.9.3`은 `d29161a12171a8dab4982089752b25414fd2bd4f`를 가리킨다(경량 태그, peeled 커밋 없음). `v0.9.1..v0.9.3` 사이 커밋은 3,443개이고, 로컬 패치 10건이 건드리는 13개 파일과 오버라이드 기준선 9개 파일이 모두 업스트림에서 바뀌어 `scripts/update-rhwp.mjs v0.9.3 --dry-run`이 거부했다.
-- **Decision (`PD-684`)**
+- **Decision (`PD-682`)**
   1. **고정 갱신**: `scripts/update-rhwp.mjs v0.9.3 --accept-overrides`로 `config/rhwp-upstream.json`(0.9.3, `d29161a12171a8dab4982089752b25414fd2bd4f`, Rust 1.93.1), 셸 `rhwp` 의존 버전(0.9.3), `Cargo.lock`의 rhwp 버전, gitlink, sparse 체크아웃을 맞췄다. `config/rhwp-studio-overrides.json`은 바뀐 9개 업스트림 파일(`main`, `core/font-loader`, `command/print-pages`, `command/shortcut-map`, `embed/protocol`, `embed/rpc-router`, `ui/toolbar`, `ui/new-number-dialog`, `index.html`)을 검토한 뒤 기준선 해시만 갱신했다. 데스크톱 셸 전송·뷰포트 문서 세션·메모 표식·호스트 암호 저장 계약·스타일 선택 목록·표 셀 새 번호·메모 인쇄 스타일·`loadedPageFontBytes`·`password-save-v1`은 내장 프로필에 없는 화면이거나 기존 로컬 경로가 맡으므로 덮어쓰지 않고 각 오버라이드 이유에 적었다.
   2. **패치 9건 유지**: v0.9.3 위에서 다시 만든 9개 패치(`svg-font-family-once-per-page`, `block-sort-permute`, `date-field-insert-and-refresh`, `outline-section-def-rebuild-styles`, `wasm-api-date-field-block-sort`, `char-overlap-size-steps`, `char-overlap-size-bounds`, `column-def-break`, `height-measurer-frame-bounds`)를 `patches/rhwp/`와 `config/rhwp-local-patches.json`의 새 base/patched blob id로 기록했다. `char-overlap-size-steps`는 업스트림이 더한 저장값 허용(`stored == Some(inner_size)`)과 로컬 범위 `-8..=5`를 함께 두었고, `outline-section-def-rebuild-styles`는 업스트림 `renumber_objects_for_section_def` 호출과 로컬 `rebuild_resolved_styles`를 함께 두었고, `svg-font-family-once-per-page`는 업스트림 `implicit_symbol_svg`와 로컬 호이스트 함수를 함께 두었고, `wasm-api-date-field-block-sort`는 업스트림 `insertColumnBreakByPath`와 로컬 내보내기를 함께 두었다. 동작이 바뀌는 패치 수정은 없다.
   3. **흡수 패치 제거**: `patches/rhwp/canvas-metric-ticket.patch`(PD-530)는 뺐다. v0.9.3이 업스트림 커밋 `92bb90636c1e1ebb26def11f453f7fd00b31f237`(이전 캔버스 측정 응답이 새 요청에 섞이는 문제 수정, `tests/cases/issue_9694_canvas_metric_ticket.rs` 포함)에서 같은 코드(문서의 `last_canvas_metric_ticket`, `MAX_SAFE_TICKET`, session 카운터 제거, `load_bytes` 승계)를 이미 넣었다. `scripts/test-rhwp-bump-check.mjs`의 실제 패치 수 기대값만 10에서 9로 맞췄다. 0.9.3이 공개 WASM API에 더한 `setNumbering`과 화면 캐시 revision 메서드 두 개는 개요 번호 사용자 정의·변경 내용 추적의 없음 행을 뒤집지 않으므로(정의 삭제·번호 형식과 글자 모양 되읽기 API와 추적 API는 여전히 없다), 두 패리티 시험의 API 목록과 근거 문장을 실제 표면에 맞추고 행은 없음으로 둔다.
@@ -11040,11 +11060,11 @@
 - **Verified by** `node scripts/update-rhwp.mjs v0.9.3 --accept-overrides`, `node scripts/verify-rhwp-upstream.mjs`, `node --test scripts/test-rhwp-bump-check.mjs scripts/test-rhwp-local-patches.mjs scripts/test-rhwp-upstream.mjs scripts/test-update-rhwp.mjs scripts/test-hwp-studio.mjs scripts/test-hwp-studio-ko-overrides.mjs scripts/test-hwp-studio-storage-shim.mjs scripts/test-about-notice.mjs`(165건 중 163 통과, 2 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `cargo metadata --locked --offline`(루트·Quick Look), 전체 `node --test scripts/test-*.mjs`(4,317건 중 4,279 통과, 기준선 실패 2건 `test-webui-number-stepper.mjs`·`test-webui-p1-pd492.mjs`, 36 건너뜀), `node scripts/build-hwp-studio.mjs`(빌드 성공, 번들 예산 초과로 실패).
 - **Revisit when** 업스트림이 남은 패치 가운데 하나를 같은 방식으로 흡수하거나, 내장 프로필이 0.9.3의 오버라이드 변경(호스트 암호 저장 계약, 표 셀 새 번호 등)을 필요로 할 때.
 
-## PD-682: rhwp 0.9.3 WASM을 크기 최적화 `z`로 다시 빌드해 hwp-studio 번들 예산 안에 넣는다
+## PD-619: rhwp 0.9.3 WASM을 크기 최적화 `z`로 다시 빌드해 hwp-studio 번들 예산 안에 넣는다
 
 - **Status** Implemented (QA 요청 2026-12-24). 설정: `scripts/vendor-rhwp-core.mjs`, 워크플로: `.github/workflows/rhwp-upstream-check.yml`, 벤더: `vendor/rhwp-core/{PROVENANCE.json,rhwp_bg.wasm,rhwp.d.ts,rhwp_bg.wasm.d.ts}`, 문서: `docs/{policy-decisions.md,rhwp-integration-design.md}`. 상태: 시각 변경 없음(main push·PR 안 함).
-- **Context** rhwp 0.9.3 채택 뒤 글꼴 제외 hwp-studio 번들은 21,412,816바이트로 예산 20,971,520바이트(20 MiB)를 441,296바이트 넘었다(PD-684). 0.9.1 실측 19,157,484바이트(18.27 MiB)와 견주면 2,255,332바이트 늘었고, 그 가운데 1,979,982바이트는 WASM(15,723,020 → 17,703,002)이 차지했으며 나머지 자산은 275,350바이트 늘었다. QA 지시로 예산을 올리지 않고 WASM을 줄인다.
-- **Decision (`PD-682`)**
+- **Context** rhwp 0.9.3 채택 뒤 글꼴 제외 hwp-studio 번들은 21,412,816바이트로 예산 20,971,520바이트(20 MiB)를 441,296바이트 넘었다(PD-682). 0.9.1 실측 19,157,484바이트(18.27 MiB)와 견주면 2,255,332바이트 늘었고, 그 가운데 1,979,982바이트는 WASM(15,723,020 → 17,703,002)이 차지했으며 나머지 자산은 275,350바이트 늘었다. QA 지시로 예산을 올리지 않고 WASM을 줄인다.
+- **Decision (`PD-619`)**
   1. **크기 최적화 전환**: 고정 0.9.3 체크아웃에 로컬 패치 9건을 그대로 둔 채 Rust 1.93.1, wasm-pack 0.14.0, wasm-opt 117로 `CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_PANIC=abort RUSTFLAGS=--remap-path-prefix=...`와 `--no-default-features --features console_error_panic_hook,wasm-api`를 써서 다시 빌드했다. 기능 집합·소스 패치·RUSTFLAGS 경로 치환은 바꾸지 않았고 `scripts/vendor-rhwp-core.mjs`의 `buildCommand`와 재현 워크플로에 이 값을 기록했다.
   2. **결과**: `vendor/rhwp-core/rhwp_bg.wasm`은 17,703,002바이트에서 15,509,805바이트가 되었다(-2,193,197바이트, -12.39%). 글꼴 제외 번들은 21,412,816바이트에서 19,219,619바이트(18.33 MiB)가 되어 예산 아래 1,751,901바이트(1.67 MiB)가 남는다. JS 2,501,200바이트·CSS 165,559바이트·고정 자산 크기는 그대로다. `rhwp.d.ts`와 `rhwp_bg.wasm.d.ts`는 export 한 줄 순서만 바뀌었고 공개 API 집합은 같다.
   3. **추가 후보 보류**: 같은 중간 모듈에 `wasm-opt -Oz`를 따로 돌리면 15,376,480바이트(-2,326,522바이트, `-O`보다 133,325바이트 더 작음)가 나오지만, 기본 wasm-pack 경로(`-O`)로도 예산을 1.67 MiB 남기고 통과하므로 추가 후처리 단계를 두지 않았다.
@@ -12522,7 +12542,7 @@
 
 - **Status** Implemented (QA 요청 2026-12-24). 가드·도구: `scripts/{design-guard.mjs,design-guard-known.mjs,design-tokens.mjs,test-design-guard.mjs,check-repo-hygiene.mjs,ci-select-scope.mjs}`, 시험: `scripts/{test-webui-custom-select.mjs,test-webui-number-stepper.mjs,test-webui-color-picker.mjs,test-webui-a11y.mjs,test-webkit-dom-shard.mjs}`, 스크린샷 하네스·기준: `scripts/test-support/control-gallery.mjs`, `scripts/webkit-dom/{control-gallery.mjs,run.mjs,support.mjs,dialog-layout.mjs}`, `fixtures/design-controls/{control-gallery-light.png,control-gallery-dark.png}`, 가중치: `scripts/node-test-weights.json`, 문서: `docs/{design-system.md,DEVELOPMENT.md,policy-decisions.md}`, 보고서: `.scratch/report-design-w4-guards.md`. 상태: 시각 변경 없음(main push·PR·태그·workflow_dispatch 안 함).
 - **Context** 가드가 디자인 결함 검사와 무관한 파일 줄 수 안내 경고(`scripts/line-count-advisory.mjs`, PD-543)를 남기고 있었고, 정적 디자인 가드는 토큰 밖 크기·글리프 화살표만 보고 박스 정렬·삼각형 마스크·음수 캐럿 오프셋은 보지 않았으며, 컨트롤 모양의 스크린샷 회귀 기준과 문서 수치·토큰 일치 검사도 없었다. 줄 수 제한류 규칙은 두지 않고 다섯 기준 방식(컴포넌트 단위 시험, 스크린샷 회귀, 스타일 린트, 접근성, 디자인 문서 린트)으로 정리할 필요가 있었다.
-- **Decision (`PD-777`)**
+- **Decision (`PD-778`)**
   1. **줄 수 안내 경고 제거**: `scripts/line-count-advisory.mjs`와 `scripts/test-line-count-advisory.mjs`를 지우고 `check-repo-hygiene.mjs`의 줄 수 집계·경고 출력, `ci-select-scope.mjs`의 가드 시험·범위 분류, `node-test-weights.json`의 항목을 함께 지웠다. 위생 검사는 HTML 싱크·CSP·금지 용어·문서 수치 동기화 같은 실제 결함만 Fail-Closed로 본다.
   2. **컴포넌트 단위 시험**: `test-webui-custom-select.mjs`를 더해 콤보의 렌더·열림/닫힘·키보드·비활성·값 동기화를 고정했고, `test-webui-number-stepper.mjs`에 단위 내장·버튼 이름·읽기 전용 거부를, `test-webui-color-picker.mjs`에 비활성 토글·`aria-haspopup`·`aria-controls`·팔레트 이름을 보강했다.
   3. **스크린샷 회귀**: `test-support/control-gallery.mjs`가 콤보(닫힘·비활성·열림)·스테퍼와 단위·색상·리본 캐럿·메뉴를 한 갤러리로 만들고, `webkit-dom/control-gallery.mjs`가 `EO_ONLY=gallery` 단계로 라이트·다크 900×540 기준 PNG와 픽셀 비교하며 실패 시 캡처를 남긴다. 기준 갱신 절차와 비교 허용치(채널 차이 3 이하, 불일치 0.05% 이하)는 `docs/design-system.md` 6-2와 `docs/DEVELOPMENT.md`에 적었다.
@@ -12538,10 +12558,10 @@
 
 - **Status** Implemented (QA 요청 2026-12-24; 기준 `origin/main` `e480420c057468e29991bbd07ea4f421f103f7ab`). 병합: `design-unified`에 `design-w1-core` `91aa52e24148829ab5f35236f44eb6f69996bdf8`·`design-w2-align` `b76a12681477eb35998882dacd938b54473333ff`·`design-w3-ribbon` `a3be498ecfd5cb6a5aa1f207987b9769b09527d1`·`design-w4-guards` `9afc2a46c594e31dfd0b7d684b9e772361d95efb` 순서. 병합 커밋 `9e73c3da092c5b7798d8e96eb3a3a4952d38832d`. 코드·가드: `crates/consorsoffice-app/ui/{tokens.css,toolbar.css,shell.css,styles.css,menu-bar.css,copilot.css,custom-select.css}`, `apps/hwp-studio/src/eo-overrides.css`, `scripts/{design-guard.mjs,design-guard-known.mjs,design-tokens.mjs,test-design-guard.mjs,test-support/control-gallery.mjs}`, `scripts/webkit-dom/control-gallery.mjs`, 기준 이미지 `fixtures/design-controls/control-gallery-{light,dark}.png`, 문서: `docs/{design-system.md,DEVELOPMENT.md,policy-decisions.md}`, 보고서: `.scratch/report-design-final.md`. 상태: main push·PR·태그·워크플로 실행 안 함, QA 승인 전 시각 push 보류.
 - **Context** W1~W3가 컨트롤 해부학을 한 벌로 맞추면서 W4가 기준 트리에 남겨 둔 가드 예외 14줄을 이미 없앴다. W4는 디자인 가드를 컴포넌트 시험·스크린샷 회귀·스타일 린트·접근성·디자인 문서 린트 다섯 방식으로 정리하고 줄 수 안내 경고를 지웠다. 두 갈래를 병합하면 가드 규칙은 W4, UI 해부학은 W1~W3를 유지하되, 비어 버린 예외 목록과 W1~W3 이전 UI로 만든 갤러리 기준 이미지를 함께 맞춰야 했다.
-- **Decision (`PD-778`)**
+- **Decision (`PD-779`)**
   1. **충돌 없는 병합과 기준 정렬**: `design-w4-guards` 병합에서 텍스트 충돌은 없었다. 병합 뒤 `scripts/design-guard-known.mjs`의 7개 목록을 모두 0줄로 맞췄다. 이름 있는 4개 목록(`KNOWN_SIZE_VIOLATIONS`·`KNOWN_SCRIPT_SIZE_VIOLATIONS`·`KNOWN_GLYPH_ARROWS`·`KNOWN_WIDGET_CLASSES`)은 이미 비었고, W4가 적은 14줄(박스 가운데 정렬 5, 삼각형 마스크·테두리 삼각형 3, 음수 캐럿 오프셋·축소 6)을 W1~W3가 고쳤으므로 세 목록(`KNOWN_CENTERED_BOXES`·`KNOWN_TRIANGLE_MASKS`·`KNOWN_CARET_OFFSETS`)도 빈 객체로 둔다. `scripts/test-design-guard.mjs`에 `CENTERED_BOX_COUNT` 0·`TRIANGLE_MASK_COUNT` 0·`CARET_OFFSET_COUNT` 0 잠금을 더해, 새 위반이 생기면 목록을 늘리지 않고 바로 실패한다.
   2. **컨트롤 해부학 공통 규칙**: 드롭다운·증감 글리프는 24 viewBox 선형 chevron 하나다. 아래 `M5.5 9L12 15.5L18.5 9`, 위 `M5.5 15L12 8.5L18.5 15`, 오른쪽 `M9 5.5L15.5 12L9 18.5`, stroke 1.75와 둥근 끝·이음. 채운 삼각형 마스크·테두리 삼각형·세 점 폴리곤을 쓰지 않는다. 크기 토큰은 `--chevron-glyph-sm` 12px, `--chevron-glyph-md` 16px, `--chevron-slot` 16px, `--control-height-sm/md/lg` 24/28/32px이며 각각 `tokens.css`에 1번씩 정의한다. 콤보는 CSS Grid `minmax(0, 1fr) var(--chevron-slot)`, 왼쪽 안쪽 `--control-padding-x` 9px, 오른쪽 안쪽 `--picker-padding-end` 7px, 글자와 쉐브론 사이 `--picker-text-gap` 5px, 값은 왼쪽 정렬과 말줄임이다. 숫자 칸 값은 오른쪽 정렬과 `tabular-nums`를 쓴다. 스테퍼는 오른쪽 `--stepper-width` 20px 열에 단추 두 개를 쌓고 12px 글리프를 단추 가운데에 둔다. 공통 마스크 `--chevron-down-mask`·`--chevron-up-mask`·`--chevron-right-mask`는 `toolbar.css`와 `apps/hwp-studio/src/eo-overrides.css`에 각 1번씩 정의하고 모두 24 viewBox 선형 경로다. `shell.css`의 자체 마스크 정의와 옛 `--chevron-linear-*`·리본 캐럿 토큰 6종·`--stepper-chevron-size`는 0개다. 리본 분할 캐럿은 글자·아이콘 하단에서 `--ribbon-caret-gap`(2px) 아래 가운데에 두고(`.eo-ribbon-btn`·`.eo-home-btn`은 안쪽 flex `gap: 0`과 라벨 위 `--ribbon-btn-gap`), 메뉴 하위 화살표는 16px 선형 `chevron-right`를 `--chevron-slot` 16px 고정 슬롯 오른쪽 끝에 `margin-left: auto`와 세로 가운데로 두며, 시트 필터 셀은 18×18 단추(`right: 3px; bottom: 2px`) 가운데 12px 선형 chevron이다.
-  3. **가드 다섯 방식 유지**: PD-777의 다섯 방식을 그대로 둔다. 컴포넌트 단위 시험(`test-webui-custom-select`·`test-webui-number-stepper`·`test-webui-color-picker`), 스크린샷 회귀(컨트롤 갤러리 900×540 라이트·다크, 채널 차이 3 이하·불일치 0.05% 이하), 스타일 린트(리터럴 px, 박스 가운데 정렬 예외 2개 밖 검출, 삼각형·글리프·음수 캐럿 검출), 접근성(`test-webui-a11y`와 WebKit 갤러리 ARIA 확인), 디자인 문서 린트(`designDocViolations`). 줄 수 안내 경고와 그 시험은 없다.
+  3. **가드 다섯 방식 유지**: PD-778의 다섯 방식을 그대로 둔다. 컴포넌트 단위 시험(`test-webui-custom-select`·`test-webui-number-stepper`·`test-webui-color-picker`), 스크린샷 회귀(컨트롤 갤러리 900×540 라이트·다크, 채널 차이 3 이하·불일치 0.05% 이하), 스타일 린트(리터럴 px, 박스 가운데 정렬 예외 2개 밖 검출, 삼각형·글리프·음수 캐럿 검출), 접근성(`test-webui-a11y`와 WebKit 갤러리 ARIA 확인), 디자인 문서 린트(`designDocViolations`). 줄 수 안내 경고와 그 시험은 없다.
   4. **병합 UI 기준 이미지 갱신**: W1~W3 UI를 담은 엔진 바이너리로 `EO_ONLY=gallery EO_UPDATE_CONTROL_GALLERY=1 node scripts/webkit-dom/run.mjs .scratch/gallery-capture`를 실행해 기준 PNG 두 장을 900×540 RGBA로 다시 만들었다. 라이트 35,650→35,834바이트, 다크 39,250→39,468바이트이며 이전 기준의 채운 삼각형이 선형 chevron으로 바뀌었다. 갱신 없이 다시 실행한 갤러리 2단계는 통과했고 두 테마 모두 불일치 0/486,000픽셀(0.000%)이다. 1800×1080 확대 캡처 `.scratch/shots-final/gallery-{light,dark}-2x.png`를 직접 열어 콤보 닫힘·비활성·열림, 스테퍼 `11 pt`·`120 mm`, 색상 칩, 리본 캐럿, 메뉴 항목의 겹침·잘림·테두리 넘침이 없고 채운 삼각형이 사라진 것을 확인했다.
   5. **재감사 수치**: 채운 삼각형 마스크 경로 0, `fill='black'` 닫힌 마스크 0, 테두리 삼각형 `eo-home-strip-arrow` 0, UI 글리프 문자 `▼▲▾▽△`·유니코드 이스케이프 0(기호표와 단축키 `⌃` 27줄은 제외), 박스 `text-align: center` 예외 2줄(`#symbol-picker-dialog .symbol-code-label`, `.slide-layout-grid-menu .custom-select-option`)만 남음, 음수 캐럿 오프셋 0, 캐럿 `scale()` 0, chevron 크기 토큰 위반 0, 공통 마스크 3종 각 1정의, `tokens.css` 토큰 정의 `--chevron-glyph-sm`·`--chevron-glyph-md`·`--chevron-slot`·`--control-height-sm`·`--control-height-md`·`--control-height-lg` 각 1. `test-design-guard.mjs` 18건 통과, 예외 목록 7개 모두 0줄.
   6. **보완 (QA 요청 2026-12-24): 단위 박스 안 자동 흡수와 높이 토큰 통일**: 숫자 칸 바로 뒤의 모든 `.dialog-unit`을 `number-stepper.js`가 `data-unit-inside` 플래그 없이 `.eo-stepper` 안으로 넣는다. 실제 앱 전수에서 바깥 단위 0건(정적 HTML 113개 입력 단위 + 페이지 인스펙터 19개 + 문단 간격 도구줄 2개 → 0건)이 되도록 HTML·동적 생성 코드·공통 CSS를 고치고, 단위 포함 칸 최소 폭 토큰 `--control-unit-width` 88px을 `tokens.css`와 4-3 표에 더한다. 페이지 설정 여백 격자는 4열(라벨·단위 칸·라벨·단위 칸)로 바꾼다. 콤보 '보통'이 낮았던 원인은 실제 콤보가 아니라 갤러리 목업 `layoutControlGallery`가 열린 콤보 루트에 `height:auto`를 인라인으로 덮은 것이었고, 목업은 실제 `.custom-select` 높이 토큰과 공통 스테퍼 CSS를 그대로 쓰게 고치고 `height:auto`를 없앴다. 주 앱 콤보·셀렉트·스테퍼·단위 입력 박스 높이 토큰 이탈은 0건이다(HWP 참조 서식 도구줄 `.custom-select` 27px 2규칙은 `test-hwp-stylebar-combo-height`가 참조 앱 기하로 고정하는 별도 예외). `design-guard.mjs`에 `unitOutsideBoxViolations`·`controlHeightViolations`·`inlineControlHeightViolations`를 더하고, `test-design-guard.mjs`에 실제 트리 0건 잠금·위반을 넣으면 실패하는 음성 시험·갤러리 인라인 높이 음성 시험을 추가했다. `test-webui-number-stepper.mjs`는 앱 전수 단위가 상자 안인지 확인하고 밖에 둔 단위를 일부러 넣으면 검출되는 음성 시험을 더했다. WebKit 갤러리 단계는 모든 콤보 루트·트리거·스테퍼 높이가 `--control-height-sm` 24px인지, 단위가 스테퍼 상자 안에서 값 다음·단추 앞에 있는지 계산값으로 검사한다.
@@ -13324,6 +13344,7 @@
 
 - **Status** Implemented (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 가드: `scripts/rhwp-local-patches.mjs`, `scripts/rhwp-svg2pdf.mjs`, `scripts/check-repo-hygiene.mjs`; 시험: `scripts/test-rhwp-local-patches.mjs`, `scripts/test-update-rhwp.mjs`, `scripts/test-hwp-studio.mjs`, `scripts/test-hwp-studio-ko-overrides.mjs`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-patches-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·워크플로 실행 안 함). PD 번호는 통합 재번호로 PD-828을 부여했다.
 - **Context** `patches/rhwp/`의 패치 9개와 `config/{rhwp-local-patches.json,svg2pdf-local-patches.json,rhwp-studio-overrides.json,rhwp-studio-ko-overrides.json,rhwp-upstream.json}`은 모두 존재하고 JSON 구문·참조 경로·blob id·적용 대상·적용 순서가 현재 실제 파일과 일치했다. 기존 시험은 패치 파일 실존·등록 누락·blob 일치·적용 결과를 확인했지만, 기록의 `schemaVersion`과 패치 diff 헤더 대상, `index` 해시의 패치 순서 연결, 헝크 순서, 중복 등록을 정적으로 보지 않았고, `config/svg2pdf-local-patches.json`은 JSON 구문 외 구조·대상 파일 blob 검증이 위생 가드에 없었다. 빌드 진입 스크립트와 설정·스크립트 상대 import와 참조 파일 실존을 한 시험에서 확인하는 계약도 없었다.
+- **Decision (`PD-828`)**
   1. **`rhwp-local-patches.mjs` 구조 검증 확장**: `checkRhwpPatchRecord`가 `schemaVersion: 1`과 `files` 객체를 확인하고, 같은 파일 기록에 같은 패치가 중복으로 들어간 경우를 막는다. 각 패치 diff에서 `diff --git a/... b/...` 대상이 기록 파일과 같고 다른 대상이 기록 없는 파일을 건드리지 않는지, rename 표기·안전하지 않은 경로·헝크 없는 변경을 거부한다. 헝크의 `@@ -old +new` 시작 값이 파일 안에서 증가 순서를 지키는지 보고, `index <old>..<new>`가 첫 패치는 기록 `base`에서 시작하고 다음 패치는 앞 패치의 새 해시에서 이어지며 마지막 패치는 기록 `patched`로 끝나는지 확인한다.
   2. **`svg2pdf-local-patches.mjs` 기록 검증 추가**: `checkSvg2pdfPatchRecord`가 `config/svg2pdf-local-patches.json` 존재·`schemaVersion: 1`·`files` 객체·안전한 상대 경로·`id`/`summary`·서로 다른 40자 blob id와 `vendor/svg2pdf/<path>` 실존 및 현재 blob이 기록 `patched`와 같은지 검사한다.
   3. **위생 가드 연결**: `check-repo-hygiene.mjs`가 `svg2pdf` 로컬 패치 기록 검증을 매번 수행하고, `config/rhwp-local-patches.json`·`config/svg2pdf-local-patches.json`·`config/rhwp-studio-ko-overrides.json`을 필수 저장소 계약 파일에 넣었다(필수 계약 328→331).
@@ -13568,3 +13589,35 @@
 - **Alternatives rejected** `SECURITY.md`를 고치지 않고 시험에서 `1.0.x`를 허용하기(실제 표기 불일치를 덮음), 기존 `test-intake-rules.mjs`·`test-release-assets.mjs`·`test-site-media.mjs`에 안내 문서 전체 검사를 밀어 넣기(시험 책임이 흐려짐), 다른 워크트리의 루트·템플릿·보안 워크플로 계약과 같은 검사를 복제하기(중복 계약), 외부 링크 응답까지 시험하기(네트워크 의존).
 - **Verified by** `node --test scripts/test-contributing-security-contract.mjs scripts/test-intake-rules.mjs scripts/test-ci-select-scope.mjs scripts/test-shard-node-tests.mjs scripts/test-repo-json-guard.mjs scripts/test-rust-toolchain-pin.mjs scripts/test-release-assets.mjs scripts/test-v030-install-version-pd662.mjs scripts/test-site-media.mjs scripts/test-commit-messages.mjs`(102 통과·0 실패·0 건너뜀), `node scripts/check-repo-hygiene.mjs`, `node scripts/parity-summary-rule.mjs`, `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a <커밋 SHA>`(결과와 부하는 보고서에 기록).
 - **Revisit when** `CONTRIBUTING.md`·`SECURITY.md`·`README.md`에 새 링크·스크립트·경로가 생기거나, 워크스페이스 버전·도구 고정·커밋 규약·이슈/토론/보안 신고 링크가 바뀌거나, 안내 문장의 형식이 바뀔 때.
+
+## PD-844: 패리티 잔여 4차 — 문서 글 그림 붙여넣기, 슬라이드 오디오 녹음, Pages 도구 막대, 한글 정렬 확인
+
+- **Status** Implemented (QA 요청 2026-12-23). UI: `crates/consorsoffice-app/ui/{doc-text-picture.js,doc-paste.js,doc-paste-special.js,doc-clipboard-images.js,slide-media.js,pages-ui.js,index.html,native-menu-slide.js}`, 데스크톱: `crates/consorsoffice-desktop/src/native_menu/{layout/slide.rs,items_slide.rs}`, 시험: `scripts/{test-webui-parity-remainder4-pd557.mjs,test-webui-doc-paste-options-pd446.mjs,webui-dom-harness.mjs,node-test-weights.json}`, 문서: `docs/{parity/doc.md,parity/slide.md,parity/pages.md,parity/hwp.md,office-parity.md,policy-decisions.md}`.
+- **Context** `docs/parity/*.md`의 남은 `일부` 행 가운데 1차(`f6de642d`)·2차(`3f9a7503`)·3차(`e4e6ea52`)가 건드리지 않은 행 중 기존 구현과 차이가 작은 것을 골랐다. 문서 `그림` 붙여넣기는 그림이 없으면 거절했고, 슬라이드 오디오는 PC 파일만 넣었고, Pages 도구줄에는 포맷·문서만 있었고, 한글 정렬은 구현이 끝난 뒤에도 표가 `일부`로 남아 있었다.
+- **Decision (`PD-844`)**
+  1. **문서 `붙여넣기 옵션 ▸ 그림`**: `doc-text-picture.js`가 클립보드의 글(또는 살균한 HTML을 `doc-paste-model.js`로 읽은 글·표)을 쪽 폭 720px SVG의 글 줄로 그리고, `doc-clipboard-images.js`의 `rasterizeToPngBytes`로 PNG로 바꿔 기존 그림 붙여넣기 경로로 넣는다. 굵게·기울임·밑줄·취소선·색·크기·맞춤·목록·표 글자를 보존하고, 그림 파일·HTML의 그림이 있으면 기존 경로를 먼저 쓴다. HTML이 크기 한도를 넘으면 다른 옵션과 같이 전체를 거절하고 글자 대체본도 그리지 않는다. `선택하여 붙여넣기`의 형식 목록에도 `그림`을 같은 조건으로 보인다.
+  2. **슬라이드 `삽입 ▸ 미디어 ▸ 오디오 녹음…`**: 웹 메뉴와 macOS 네이티브 `오디오` 하위 메뉴에 항목을 더한다. 대화상자에서 마이크를 `MediaRecorder`로 녹음하고, 녹음 컨테이너가 `m4a`가 아니면 재생 가능한 PCM을 꺼내 16비트 모노 WAV로 바꾼 뒤(`encodeWavBytes`) 기존 `insertFile("audio")` 상한(8 MiB·덱 10 MiB)과 헤더 검사로 넣는다. 한 녹음은 60초까지이며 취소·Esc·닫기에서 스트림 트랙을 멈춘다.
+  3. **Pages `도구 막대`**: PAGES 도구줄에 `보기`·`확대/축소`·`삽입` 단추를 `포맷`·`문서` 앞에 두고 공식 순서 `보기·확대/축소·삽입·포맷·문서`를 맞췄다. 앞 셋은 페이지 창의 기존 보기·확대·삽입 명령을 모은 팝업 메뉴를 열고(`pages-ui.js`), `포맷`·`문서`는 기존 사이드바 전환을 유지한다.
+  4. **한글 `도구 ▸ 정렬`**: `sort-model.ts`·`sort.ts`가 공식 도움말에 문서화된 `글자(가나다)`·`코드` 두 형식, 위치·형식 기준 3개, 필드 구분, 정렬 설정과 HWP/HWPX 왕복을 구현하고 `test-hwp-batch-pd447.mjs`가 확인한다. 코드는 바꾸지 않고 표 상태만 `같음`으로 올렸다.
+  5. **표 갱신**: 문서 같음 119 → 120·일부 31 → 30, 슬라이드 같음 96 → 97·일부 14 → 13, 한글 같음 86 → 87·일부 14 → 13, Pages 같음 75 → 76·일부 4 → 3. 합계 같음 496 → 500(85.3%), 일부 71 → 67, 구성 차이 102 → 101이다.
+- **Why** 그림 옵션이 그림 없는 클립보드에서 거절되던 동작과 오디오 녹음·Pages 도구줄·한글 정렬 표의 남은 빈칸을 기존 엔진·명령·상한 안에서 채워 공식 메뉴와 1:1로 맞춘다.
+- **Trade-offs** 글 그림은 브라우저 캔버스의 SVG 래스터화를 쓰므로 글꼴은 시스템 산세리프로 그려지고 한 그림은 600줄까지다. 녹음은 60초·8 MiB 상한에 맞춰 길면 WAV를 만들지 않고 안내한다. macOS·Linux·Windows에서 마이크 권한은 호스트 브라우저가 묻는다. Pages `보기`·`확대/축소`·`삽입` 팝업 항목은 페이지 창의 기존 메뉴 명령만 모은다.
+- **Alternatives rejected** 글 그림을 글자 붙여넣기로 남기기(공식 `그림` 옵션과 불일치), 녹음 파일을 WebM으로 그대로 넣기(허용 오디오 형식 밖), Pages 단추를 새 명령으로 만들기(기존 메뉴와 중복).
+- **Verified by** `node --test scripts/test-webui-parity-remainder4-pd557.mjs scripts/test-webui-doc-paste-options-pd446.mjs scripts/test-webui-doc-paste.mjs scripts/test-webui-doc-paste-hostile.mjs scripts/test-webui-slide-media-pd404.mjs scripts/test-webui-pages-official-pd399.mjs scripts/test-webui-pages-terms.mjs scripts/test-webui-pages-sidebar-pd430.mjs scripts/test-webui-menu-kinds.mjs scripts/test-webui-native-menu.mjs scripts/test-hwp-batch-pd447.mjs`, `cargo test -p consorsoffice-desktop native_menu`, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 68942223 HEAD`, 전체 Node 시험. 전체 WebKit DOM은 엔진 바이너리가 없어 미실행했다.
+- **Revisit when** 문서 글 그림에 글꼴 파일/페이지 조판을 반영할 때, 오디오 녹음을 편집·자르기·재생 미리 보기까지 넓힐 때, Pages 도구줄 `보기`·`삽입` 팝업 구성이 바뀔 때, 한글 정렬에 공식 문서 외 형식을 더할 때.
+
+## PD-845: 정책 결정 문서 PD 번호·제목·참조 계약 정비
+
+- **Status** Implemented (QA 요청 2026-12-25; 기준 `origin/main` `c352709579ab738741bdcbaffab02ef7a94b3f7a`). 코드·가드: `scripts/{policy-decisions-contract.mjs,test-policy-decisions-contract.mjs,check-repo-hygiene.mjs,ci-select-scope.mjs,node-test-weights.json}`; 문서: `docs/policy-decisions.md`; 보고서: `.scratch/report-pd-duplicate-contract.md`. 상태: 시각 변경 없음(main push·PR·태그·배포 안 함). PD 번호는 통합 재번호로 중복 항목 재배치에 PD-844를, 이 항목에 PD-845를 부여했다.
+- **Context** 기준 문서에는 같은 번호의 제목이 두 번씩 있는 곳이 둘(PD-591, PD-619) 있었다. PD-591은 먼저 들어온 패리티 잔여 4차(`8287784a`)와 뒤에 들어온 테두리 재작업(`9b9a1054`)이 겹쳤고, PD-619는 원래 PD-618로 들어온 붙여넣기 그림 확인 항목(`57658ef8`)이 `3b0cf300`에서 PD-619로 바뀌며 rhwp WASM 크기 최적화 항목(`0cca19a3`)과 겹쳤다. rhwp 0.9.3 채택 항목은 제목 없이 PD-681 항목 안에 붙어 결정 표식도 PD-684를 가리켰고, PD-778·PD-779는 결정 표식이 각각 PD-777·PD-778로 남아 있었다. PD-682·PD-618·PD-529·PD-530·PD-127 참조는 맞는 제목이 없었다. 번호 사이에는 동시 브랜치 병합 때 비워진 자리 18개가 남아 있었다.
+- **Decision (`PD-845`)**
+  1. **중복 정리**: PD-591 중복은 역사상 먼저 부여된 패리티 잔여 4차 항목을 PD-844으로 재배치해 문서 끝에 두고, 현재 저장소 참조(테두리 파일 주석·`docs/design-system.md`·`test-webui-border-dialogs-pd591.mjs`)가 모두 가리키는 테두리 재작업 항목을 PD-591로 남겼다. PD-619 중복은 붙여넣기 그림 확인 항목을 원래 번호 PD-618로 되돌려 해소했고, rhwp WASM 크기 최적화 항목은 `docs/rhwp-integration-design.md`가 참조하는 PD-619로 남겼다.
+  2. **제목·참조 복구**: PD-681 안에 붙어 있던 rhwp 0.9.3 채택 항목을 원래 제목의 별도 `## PD-682` 절로 분리하고 결정 표식과 PD-619 문맥의 참조를 PD-682로 맞췄다. PD-778·PD-779의 결정 표식과 PD-779가 가리키는 다섯 방식 PD 번호를 PD-778로 고쳤다. 참조만 있고 제목이 없던 PD-127은 후속 한 줄을 제목 있는 항목으로 승격했고, PD-529·PD-530은 각 커밋(`10ad26d5`, `60cc61e3`)의 결정을 항목으로 복구했다(PD-530은 PD-682가 대체).
+  3. **번호 연속성**: 기준에 없던 PD-127·529·530·618·682를 복구·추가하고, 재배치한 PD-844과 새 기록 PD-845을 더해 제목 697개·최대 번호 PD-845이 됐다. 참조가 없는 빈 번호 18개(295·497·578·580·583~585·587~588·598·600·603~606·610·675·678)는 다른 브랜치 병합 때 재번호로 비워진 자리로 보고 계약 모듈의 명시 목록에 고정했다.
+  4. **계약 모듈과 빠진 시험**: `scripts/policy-decisions-contract.mjs`가 정책 문서의 UTF-8·줄바꿈·BOM·NUL·빈 파일, 제목 구문과 3자리 번호, 제목 번호·제목 문구 중복, 결정 표식과 제목 번호 일치, 결정 필드 존재, 본문과 추적 파일의 PD 참조 실존, 명시된 빈 번호 밖의 번호 누락, 최대 번호 절이 마지막인지, 정책 문서가 다른 추적 파일에서 참조되는지를 검사한다. `scripts/test-policy-decisions-contract.mjs`가 실제 저장소 통과와 최소 픽스처 정상, 중복·표식 불일치·참조 누락·번호 누락·파일 손상·추적 참조 누락 음성을 고정하고, `check-repo-hygiene.mjs`의 필수 계약 목록과 실행, `ci-select-scope.mjs`의 `GUARD_TESTS`, `node-test-weights.json`의 가중치 1에 등록했다.
+  5. **중복 범위 제외**: 루트 파일 계약의 루트 PD 참조 검사, 문서 디렉터리·링크·메타 계약, 패리티 요약 계약은 이미 다른 시험이 맡고 있어 다시 만들지 않았다. 이번 시험은 정책 문서 고유의 번호·제목·참조 무결성만 본다.
+- **Why** PD 번호는 정책 항목의 유일한 식별자인데 중복·누락·표식 불일치가 있으면 코드·시험이 근거로 적은 번호가 다른 결정을 가리키거나 없는 결정을 가리킨다. 문서 구문과 참조 실존을 한 계약 시험으로 고정하면 다음 병합에서 생기는 번호 충돌을 바로 드러낼 수 있다.
+- **Trade-offs** 기존 외부 PD 참조의 의미까지 대조하지는 않으므로 시각 범위 파일의 PD-618 참조처럼 다른 브랜치가 같은 번호를 먼저 쓰던 참조는 통합 시 다시 배치해야 한다. 빈 번호 목록에 새로 비워진 번호가 생기면 계약 모듈의 목록을 갱신해야 하고, 테스트 전용 식별자(901·902)는 해당 시험 파일에 한해서만 예외로 둔다.
+- **Alternatives rejected** 중복 번호를 새 번호로만 바꾸고 참조를 확인하지 않기(원래 번호와 다른 결정을 연결), 빈 번호를 모두 채우려고 새 결정을 지어내기(근거 없는 기록), 전체 역사 항목에 7필드를 일괄 강제하기(기존 이력 형식 위반), 다른 계약 시험이 이미 검사하는 루트·문서 링크·패리티 규칙을 다시 구현하기(중복 계약).
+- **Verified by** 테스트 35파일 `node --test` 384 통과·0 실패·0 건너뜀(신규 `scripts/test-policy-decisions-contract.mjs` 9건 포함, `test-ci-select-scope`·`test-shard-node-tests`·`test-repo-json-guard`·`test-repo-hygiene-syntax-pd716`·`test-ci-macos-deep-policy-pd691`·`test-ci-visual-diff-skip-pd681`·`test-doc-odt-page-border-pd668`·`test-doc-rtf-font-parity`·`test-conflict-recovery-doc-pd711`·`test-copilot-edit-revision-pd708`·`test-doc-pdf-page-border-pd620`·`test-rhwp-bump-check`·`test-rhwp-upstream`·`test-webui-windows`·`test-webui-file-open`·`test-commit-messages`·`test-check-prepush`·`test-webui-border-dialogs-pd591`와 CI·릴리스·문서 계약 17파일), `node scripts/check-repo-hygiene.mjs`(2,856개 파일·330개 필수 계약 통과), `node scripts/parity-summary-rule.mjs` 통과, `node scripts/check-commit-messages.mjs c352709579ab738741bdcbaffab02ef7a94b3f7a <커밋 SHA>` 통과. 검증 시점 1분 부하 평균은 3.57~5.62로 30 이하였으나 전체 Node 스위트·Rust 빌드는 돌리지 않았다.
+- **Revisit when** `docs/policy-decisions.md`의 제목 형식·결정 표식 규칙이 바뀌거나, 빈 번호가 새로 생기거나 채워지거나, 다른 추적 파일이 정책 문서를 참조하는 경로 규칙이 바뀔 때.

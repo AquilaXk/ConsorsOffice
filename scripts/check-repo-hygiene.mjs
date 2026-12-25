@@ -31,6 +31,7 @@ import { checkIgnoreContract, FORBIDDEN_GIT_PATHS } from "./ignore-contract.mjs"
 import { checkDocsMeta } from "./docs-meta-contract.mjs";
 import { checkDocsSiteContract } from "./docs-site-contract.mjs";
 import { checkDocsDir } from "./docs-dir-contract.mjs";
+import { checkPolicyDecisions } from "./policy-decisions-contract.mjs";
 import {
   checkDesktopBundleConfig,
   checkLinuxDesktopMetadata,
@@ -259,6 +260,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "fixtures/sheet-coercion-parity.json",
   "fixtures/sheet-name-rules.json",
   "docs/policy-decisions.md",
+  "scripts/policy-decisions-contract.mjs",
+  "scripts/test-policy-decisions-contract.mjs",
   "docs/design-system.md",
   "docs/product-spec.md",
   "docs/architecture.md",
@@ -596,6 +599,9 @@ for (const siteProblem of checkDocsSiteContract(ROOT)) {
 }
 for (const docsDirProblem of checkDocsDir(ROOT)) {
   errors.push(`Docs directory guard: ${docsDirProblem}`);
+}
+for (const policyProblem of checkPolicyDecisions(ROOT)) {
+  errors.push(`Policy decisions guard: ${policyProblem}`);
 }
 
 // Verify git tracked files never include local-only files

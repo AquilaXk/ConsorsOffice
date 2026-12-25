@@ -114,6 +114,7 @@
   "test-pages-native-bar-pd646.mjs": 1,
   "test-pages-password-parity.mjs": 1,
   "test-pages-wording-pd645.mjs": 1,
+  "test-policy-decisions-contract.mjs": 1,
   "test-post-release-check.mjs": 1,
   "test-pretendard-variable-pd298.mjs": 1,
   "test-quicklook-config.mjs": 1,
@@ -556,8 +557,8 @@
   "test-copilot-action-tools-pd767.mjs": 3,
   "test-webui-design-w3-ribbon.mjs": 1,
   "test-clippy-config-contract.mjs": 1,
-  "test-crates-contract.mjs": 1
-  "test-fixtures-contract.mjs": 1
+  "test-crates-contract.mjs": 1,
+  "test-fixtures-contract.mjs": 1,
   "test-package-manifest-contract.mjs": 1,
-  "test-workflow-runner-contract-pd808.mjs": 1,
+  "test-workflow-runner-contract-pd808.mjs": 1
 }

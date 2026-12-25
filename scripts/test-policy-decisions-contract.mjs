@@ -1,0 +1,208 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  KNOWN_VACANT_PD_NUMBERS,
+  POLICY_REL,
+  checkPolicyDecisions,
+  parsePolicyDecisions,
+  policyDecisionStats,
+} from "./policy-decisions-contract.mjs";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function withFixture(files, run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-policy-contract-"));
+  try {
+    for (const [rel, content] of Object.entries(files)) {
+      const full = path.join(dir, ...rel.split("/"));
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, content);
+    }
+    return run(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const validPolicy = `# Policy Decisions
+
+## 기록 형식 (Entry Format)
+
+## 초기 기록 (PD-067 이전, Swift 시기)
+
+### 1. 초기 예시
+
+- **Decision**: 초기 항목입니다.
+
+## PD-067. 예시 하나
+
+- **Decision (\`PD-067\`)** 첫 결정입니다.
+
+## PD-068. 예시 둘
+
+- **Decision (\`PD-068\`)** 둘째 결정입니다.
+`;
+
+function fixtureProblems(policy, extraFiles = { "README.md": "See docs/policy-decisions.md and PD-067.\n" }) {
+  const files = {
+    [POLICY_REL]: policy,
+    ...extraFiles,
+  };
+  return withFixture(files, (dir) =>
+    checkPolicyDecisions(dir, { trackedFiles: Object.keys(files) })
+  );
+}
+
+test("the repository policy decisions pass the contract and keep the repaired numbering", () => {
+  assert.deepEqual(checkPolicyDecisions(REPO), []);
+  const stats = policyDecisionStats(REPO);
+  assert.equal(stats.duplicates, 0);
+  assert.equal(stats.max, 845);
+  assert.ok(stats.sections >= 697);
+  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
+
+  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
+  const { sections, legacyIds } = parsePolicyDecisions(policy);
+  const byNumber = new Map(sections.map((section) => [section.number, section]));
+  assert.match(byNumber.get(591).title, /^테두리 및 음영 대화상자/);
+  assert.match(byNumber.get(618).title, /^문서 붙여넣기 그림/);
+  assert.match(byNumber.get(619).title, /^rhwp 0\.9\.3 WASM/);
+  assert.match(byNumber.get(682).title, /^rhwp를 0\.9\.3으로/);
+  assert.match(byNumber.get(844).title, /^패리티 잔여 4차/);
+  assert.match(byNumber.get(845).title, /^정책 결정 문서 PD 번호/);
+  assert.ok(legacyIds.has(53));
+});
+
+test("a clean minimal policy fixture passes including legacy references", () => {
+  const policy = `# Policy Decisions
+
+## 초기 기록 (PD-067 이전, Swift 시기)
+
+### 21. PD-030 ~ PD-034: 초기 범위
+
+- **Decision**: PD-030과 PD-032를 따릅니다.
+
+## PD-067. 예시 하나
+
+- **Decision (\`PD-067\`)** PD-030과 PD-067을 참조합니다.
+
+## PD-068. 예시 둘
+
+- **Decision (\`PD-068\`)** 둘째 결정입니다.
+`;
+  assert.deepEqual(fixtureProblems(policy), []);
+});
+
+test("duplicate numbers and duplicate titles are rejected", () => {
+  const duplicateNumber = `${validPolicy}\n## PD-068. 다른 제목\n\n- **Decision (\`PD-068\`)** 중복입니다.\n`;
+  const numberProblems = fixtureProblems(duplicateNumber);
+  assert.ok(numberProblems.some((problem) => problem.includes("PD-068 has duplicate headings")));
+
+  const duplicateTitle = `${validPolicy}\n## PD-069. 예시 하나\n\n- **Decision (\`PD-069\`)** 같은 제목입니다.\n`;
+  const titleProblems = fixtureProblems(duplicateTitle);
+  assert.ok(titleProblems.some((problem) => problem.includes('Duplicate PD title "예시 하나"')));
+});
+
+test("mismatched Decision labels, missing Decision fields, and malformed headings are rejected", () => {
+  const policy = `# Policy Decisions
+
+## 기록 형식 (Entry Format)
+
+## 초기 기록 (PD-067 이전, Swift 시기)
+
+### 1. 초기 예시
+
+- **Decision**: 초기 항목입니다.
+
+## PD-067. 예시 하나
+
+- **Decision (\`PD-068\`)** 라벨이 다릅니다.
+
+## PD-068. 예시 둘
+
+- **Status** Implemented
+
+## PD-069-099. 잘못된 제목
+
+- **Decision (\`PD-069\`)** 형식 오류입니다.
+`;
+  const problems = fixtureProblems(policy);
+  assert.ok(problems.some((problem) => problem.includes("PD-067 Decision label names PD-068")));
+  assert.ok(problems.some((problem) => problem.includes("PD-068 has no Decision field")));
+  assert.ok(problems.some((problem) => problem.includes("malformed PD heading")));
+});
+
+test("missing in-document and external references are rejected while fixture IDs stay scoped", () => {
+  const policy = validPolicy.replace(
+    "- **Decision (`PD-068`)** 둘째 결정입니다.",
+    "- **Decision (`PD-068`)** PD-099와 PD-030을 참조합니다."
+  );
+  const problems = fixtureProblems(policy, {
+    "README.md": "See docs/policy-decisions.md and PD-067.\n",
+    "scripts/example.mjs": "// PD-088 reference\n",
+    "scripts/test-rhwp-bump-check.mjs": '// fixture PD-901 and PD-902\n',
+  });
+  assert.ok(problems.some((problem) => problem.includes("references missing PD-099")));
+  assert.ok(problems.some((problem) => problem.includes("scripts/example.mjs:1 references missing PD-088")));
+  assert.ok(!problems.some((problem) => problem.includes("PD-901") || problem.includes("PD-902")));
+});
+
+test("unexpected number gaps and a highest number outside the last section are rejected", () => {
+  const gapPolicy = validPolicy.replace(
+    "## PD-068. 예시 둘\n\n- **Decision (`PD-068`)** 둘째 결정입니다.\n",
+    "## PD-070. 예시 둘\n\n- **Decision (`PD-070`)** 둘째 결정입니다.\n"
+  );
+  const gapProblems = fixtureProblems(gapPolicy);
+  assert.ok(gapProblems.some((problem) => problem.includes("Unexpected missing PD number PD-069")));
+
+  const outOfOrder = `# Policy Decisions
+
+## 초기 기록 (PD-067 이전, Swift 시기)
+
+### 1. 초기 예시
+
+- **Decision**: 초기 항목입니다.
+
+## PD-068. 예시 둘
+
+- **Decision (\`PD-068\`)** 둘째 결정입니다.
+
+## PD-067. 예시 하나
+
+- **Decision (\`PD-067\`)** 첫 결정입니다.
+`;
+  const orderProblems = fixtureProblems(outOfOrder);
+  assert.ok(orderProblems.some((problem) => problem.includes("is not the last PD section")));
+});
+
+test("empty, BOM, CRLF, invalid UTF-8, and non-newline-terminated files are rejected", () => {
+  assert.ok(fixtureProblems("").some((problem) => problem.includes("is empty")));
+  assert.ok(fixtureProblems(`\uFEFF${validPolicy}`).some((problem) => problem.includes("UTF-8 BOM")));
+  assert.ok(fixtureProblems(validPolicy.replaceAll("\n", "\r\n")).some((problem) => problem.includes("CR line endings")));
+  assert.ok(fixtureProblems(`${validPolicy}\u0000`).some((problem) => problem.includes("NUL bytes")));
+  assert.ok(fixtureProblems(validPolicy.trimEnd()).some((problem) => problem.includes("does not end with a newline")));
+  withFixture({ [POLICY_REL]: Buffer.from([0xff, 0xfe, 0xfd]) , "README.md": "docs/policy-decisions.md\n" }, (dir) => {
+    const problems = checkPolicyDecisions(dir, { trackedFiles: [POLICY_REL, "README.md"] });
+    assert.ok(problems.some((problem) => problem.includes("not valid UTF-8")));
+  });
+});
+
+test("an unreferenced policy file is reported as an orphan", () => {
+  const problems = fixtureProblems(validPolicy, { "README.md": "No policy link here.\n" });
+  assert.ok(problems.some((problem) => problem.includes("is not referenced by any other tracked file")));
+});
+
+test("the contract is registered in the guard list, shard weights, and repository hygiene", () => {
+  const selector = fs.readFileSync(path.join(REPO, "scripts/ci-select-scope.mjs"), "utf8");
+  assert.match(selector, /"test-policy-decisions-contract\.mjs"/);
+  const weights = JSON.parse(fs.readFileSync(path.join(REPO, "scripts/node-test-weights.json"), "utf8"));
+  assert.ok(Number.isInteger(weights["test-policy-decisions-contract.mjs"]) && weights["test-policy-decisions-contract.mjs"] >= 1);
+  const hygiene = fs.readFileSync(path.join(REPO, "scripts/check-repo-hygiene.mjs"), "utf8");
+  assert.match(hygiene, /"scripts\/policy-decisions-contract\.mjs"/);
+  assert.match(hygiene, /"scripts\/test-policy-decisions-contract\.mjs"/);
+  assert.match(hygiene, /checkPolicyDecisions\(ROOT\)/);
+});

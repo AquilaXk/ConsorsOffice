@@ -1,7 +1,7 @@
 use consorsoffice_formats::{
-    pack_dotx_rich, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichFormControl,
-    RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
-    MAX_FORM_DROPDOWN_OPTIONS,
+    pack_dotx_rich, ConsorsOfficeError, DecodedContent, DocumentFormat, RichBlock, RichDocument,
+    RichFormControl, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
+    ZipSecurityPolicy, MAX_FORM_CONTROLS_PER_DOC, MAX_FORM_DROPDOWN_OPTIONS, MAX_FORM_FIELD_BYTES,
 };
 
 #[test]
@@ -139,4 +139,205 @@ fn hostile_form_control_bounds_fail_closed() {
         default_text: "성명\u{0007}".to_string(),
     };
     assert!(bad_default.checked().is_none());
+}
+
+fn document_with_controls(controls: Vec<RichFormControl>) -> RichDocument {
+    RichDocument {
+        title: "양식 계약".to_string(),
+        blocks: vec![RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: controls
+                .into_iter()
+                .map(|ctrl| RichRun {
+                    text: ctrl.display_text(),
+                    form_control: Some(Box::new(ctrl)),
+                    ..RichRun::default()
+                })
+                .collect(),
+            ..RichParagraph::default()
+        }))],
+        ..RichDocument::default()
+    }
+}
+
+fn rewrite_docx_document_xml(
+    docx: &[u8],
+    edit: impl Fn(&str) -> String,
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let mut entries = ZipArchiveCodec::unpack(docx, &ZipSecurityPolicy::default())?;
+    for entry in &mut entries {
+        if entry.path == "word/document.xml" {
+            let xml = String::from_utf8_lossy(&entry.data);
+            entry.data = edit(&xml).into_bytes();
+        }
+    }
+    ZipArchiveCodec::pack_compressed(&entries)
+}
+
+#[test]
+fn hostile_form_control_values_and_write_bounds_fail_closed() {
+    assert!(!RichFormControl::DropDown {
+        name: "Dup".to_string(),
+        options: vec!["A".to_string(), "A".to_string()],
+        selected: 0,
+    }
+    .is_valid());
+    assert!(!RichFormControl::DropDown {
+        name: "Empty".to_string(),
+        options: vec!["".to_string()],
+        selected: 0,
+    }
+    .is_valid());
+    assert!(!RichFormControl::DropDown {
+        name: "Range".to_string(),
+        options: vec!["A".to_string(), "B".to_string()],
+        selected: 2,
+    }
+    .is_valid());
+
+    let overlong = "a".repeat(MAX_FORM_FIELD_BYTES + 1);
+    for ctrl in [
+        RichFormControl::CheckBox {
+            name: "ok".to_string(),
+            checked: false,
+            label: "bad\u{0007}".to_string(),
+        },
+        RichFormControl::CheckBox {
+            name: "ok".to_string(),
+            checked: false,
+            label: overlong.clone(),
+        },
+        RichFormControl::TextInput {
+            name: "ok".to_string(),
+            value: "bad\nvalue".to_string(),
+            default_text: String::new(),
+        },
+        RichFormControl::DropDown {
+            name: "ok".to_string(),
+            options: vec!["ok".to_string(), "bad\u{0001}".to_string()],
+            selected: 0,
+        },
+    ] {
+        assert!(!ctrl.is_valid(), "control must fail closed: {ctrl:?}");
+    }
+
+    let bad_selected = document_with_controls(vec![RichFormControl::DropDown {
+        name: "Pick".to_string(),
+        options: vec!["A".to_string(), "B".to_string()],
+        selected: 2,
+    }]);
+    assert!(
+        UniversalFormatConverter::encode_rich(&bad_selected, DocumentFormat::Docx, None).is_err()
+    );
+
+    let mut many = Vec::with_capacity(MAX_FORM_CONTROLS_PER_DOC + 1);
+    for i in 0..=MAX_FORM_CONTROLS_PER_DOC {
+        many.push(RichFormControl::CheckBox {
+            name: format!("Check{i}"),
+            checked: false,
+            label: String::new(),
+        });
+    }
+    let too_many = document_with_controls(many);
+    assert!(matches!(
+        UniversalFormatConverter::encode_rich(&too_many, DocumentFormat::Docx, None),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+}
+
+#[test]
+fn text_default_and_label_whitespace_survive_roundtrip() {
+    let controls = vec![
+        RichFormControl::TextInput {
+            name: "Name".to_string(),
+            value: String::new(),
+            default_text: "성명".to_string(),
+        },
+        RichFormControl::CheckBox {
+            name: "Agree".to_string(),
+            checked: false,
+            label: "  앞 공백".to_string(),
+        },
+    ];
+    let doc = document_with_controls(controls.clone());
+    let docx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode docx");
+    let decoded = UniversalFormatConverter::decode_rich(&docx, Some("form.docx")).expect("decode");
+    let DecodedContent::Document(out) = decoded.content else {
+        panic!("expected document");
+    };
+    let RichBlock::Paragraph(p) = &out.blocks[0] else {
+        panic!("expected paragraph");
+    };
+    let back: Vec<RichFormControl> = p
+        .runs
+        .iter()
+        .filter_map(|r| r.form_control.as_deref().cloned())
+        .collect();
+    assert_eq!(back, controls);
+}
+
+#[test]
+fn hostile_docx_form_control_xml_fails_closed() {
+    let dropdown = document_with_controls(vec![RichFormControl::DropDown {
+        name: "Pick".to_string(),
+        options: vec!["A".to_string(), "B".to_string()],
+        selected: 1,
+    }]);
+    let docx = UniversalFormatConverter::encode_rich(&dropdown, DocumentFormat::Docx, None)
+        .expect("encode dropdown");
+    type HostileXmlCase = (&'static str, fn(&str) -> String);
+    let cases: [HostileXmlCase; 9] = [
+        ("range", |xml| {
+            xml.replace("<w:result w:val=\"1\"/>", "<w:result w:val=\"9\"/>")
+        }),
+        ("negative", |xml| {
+            xml.replace("<w:result w:val=\"1\"/>", "<w:result w:val=\"-1\"/>")
+        }),
+        ("fraction", |xml| {
+            xml.replace("<w:result w:val=\"1\"/>", "<w:result w:val=\"1.5\"/>")
+        }),
+        ("missing-result-val", |xml| {
+            xml.replace("<w:result w:val=\"1\"/>", "<w:result/>")
+        }),
+        ("exponent", |xml| {
+            xml.replace("<w:result w:val=\"1\"/>", "<w:result w:val=\"1e0\"/>")
+        }),
+        ("duplicate-option", |xml| {
+            xml.replace(
+                "<w:listEntry w:val=\"A\"/>",
+                "<w:listEntry w:val=\"A\"/><w:listEntry w:val=\"A\"/>",
+            )
+        }),
+        ("missing-option-val", |xml| {
+            xml.replace("<w:listEntry w:val=\"B\"/>", "<w:listEntry/>")
+        }),
+        ("missing-kind", |xml| {
+            xml.replace("<w:ddList>", "<w:x>")
+                .replace("</w:ddList>", "</w:x>")
+        }),
+        ("conflicting-kind", |xml| {
+            xml.replace("<w:ddList>", "<w:textInput><w:ddList>")
+                .replace("</w:ddList>", "</w:ddList></w:textInput>")
+        }),
+    ];
+    for (label, hostile) in cases {
+        let broken = rewrite_docx_document_xml(&docx, hostile).expect("rewrite");
+        assert!(
+            UniversalFormatConverter::decode_rich(&broken, Some("form.docx")).is_err(),
+            "malformed form control DOCX ({label}) must fail closed"
+        );
+    }
+
+    let checkbox = document_with_controls(vec![RichFormControl::CheckBox {
+        name: "Agree".to_string(),
+        checked: true,
+        label: "ok".to_string(),
+    }]);
+    let docx = UniversalFormatConverter::encode_rich(&checkbox, DocumentFormat::Docx, None)
+        .expect("encode checkbox");
+    let broken = rewrite_docx_document_xml(&docx, |xml| {
+        xml.replace("<w:checked w:val=\"1\"/>", "<w:checked w:val=\"bogus\"/>")
+    })
+    .expect("rewrite checkbox");
+    assert!(UniversalFormatConverter::decode_rich(&broken, Some("form.docx")).is_err());
 }

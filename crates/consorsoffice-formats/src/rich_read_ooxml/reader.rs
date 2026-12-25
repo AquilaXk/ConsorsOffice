@@ -122,7 +122,7 @@ pub(super) fn walk_part(
             }
             XmlEvent::Start { name, .. } if name == "w:ffData" && !walker.frame_mode => {
                 let evs = reader.collect_subtree(event)?;
-                walker.on_form_data(&evs);
+                walker.on_form_data(&evs)?;
             }
             XmlEvent::Start { name, ref attrs } => {
                 let raw_p_start = if name == "w:p"

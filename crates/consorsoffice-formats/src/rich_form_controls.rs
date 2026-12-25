@@ -35,38 +35,49 @@ pub enum RichFormControl {
     },
 }
 
+fn valid_field_text(s: &str) -> bool {
+    s.len() <= MAX_FORM_FIELD_BYTES && !s.chars().any(char::is_control)
+}
+
+fn corrupt_form_control(detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(format!("DOCX 양식 컨트롤 오류: {detail}"))
+}
+
 impl RichFormControl {
-    /// Validates control bounds fail-closed; rejects control chars in every text field and oversized lists.
-    pub fn checked(self) -> Option<Self> {
-        let valid_text =
-            |s: &str| s.len() <= MAX_FORM_FIELD_BYTES && !s.chars().any(char::is_control);
-        match &self {
-            Self::CheckBox { name, label, .. } => {
-                (valid_text(name) && valid_text(label)).then_some(self)
-            }
+    /// Validates control bounds fail-closed; rejects control chars, empty or duplicate list entries,
+    /// out-of-range selection and oversized fields.
+    pub fn is_valid(&self) -> bool {
+        match self {
+            Self::CheckBox { name, label, .. } => valid_field_text(name) && valid_field_text(label),
             Self::DropDown {
                 name,
                 options,
                 selected,
             } => {
-                if !valid_text(name)
-                    || options.is_empty()
-                    || options.len() > MAX_FORM_DROPDOWN_OPTIONS
-                    || *selected >= options.len()
-                    || options.iter().any(|o| !valid_text(o))
-                {
-                    return None;
-                }
-                Some(self)
+                valid_field_text(name)
+                    && !options.is_empty()
+                    && options.len() <= MAX_FORM_DROPDOWN_OPTIONS
+                    && *selected < options.len()
+                    && options.iter().all(|o| {
+                        !o.is_empty()
+                            && valid_field_text(o)
+                            && options.iter().filter(|other| *other == o).count() == 1
+                    })
             }
             Self::TextInput {
                 name,
                 value,
                 default_text,
             } => {
-                (valid_text(name) && valid_text(value) && valid_text(default_text)).then_some(self)
+                valid_field_text(name) && valid_field_text(value) && valid_field_text(default_text)
             }
         }
+    }
+
+    /// Validates control bounds fail-closed; rejects control chars, empty or duplicate list entries,
+    /// out-of-range selection and oversized fields.
+    pub fn checked(self) -> Option<Self> {
+        self.is_valid().then_some(self)
     }
 
     /// Plain-text representation for PDF / plain / non-DOCX fallbacks.
@@ -161,11 +172,7 @@ pub(crate) fn push_docx_form_control(out: &mut String, ctrl: &RichFormControl) {
         } => {
             let nm = XmlSanitizer::escape(if name.is_empty() { "Text1" } else { name });
             let def = XmlSanitizer::escape(default_text);
-            let val = XmlSanitizer::escape(if value.is_empty() {
-                default_text
-            } else {
-                value
-            });
+            let val = XmlSanitizer::escape(value);
             let _ = write!(
                 out,
                 "<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:name w:val=\"{nm}\"/><w:enabled/>\
@@ -180,7 +187,9 @@ pub(crate) fn push_docx_form_control(out: &mut String, ctrl: &RichFormControl) {
 }
 
 /// Parses a `<w:ffData>...</w:ffData>` subtree into a validated [`RichFormControl`].
-pub(crate) fn parse_docx_ff_data(events: &[XmlEvent<'_>]) -> Option<RichFormControl> {
+pub(crate) fn parse_docx_ff_data(
+    events: &[XmlEvent<'_>],
+) -> Result<RichFormControl, ConsorsOfficeError> {
     let mut name = String::new();
     let mut kind: u8 = 0; // 1 = checkbox, 2 = dropdown, 3 = textInput
     let mut cb_default = false;
@@ -200,26 +209,33 @@ pub(crate) fn parse_docx_ff_data(events: &[XmlEvent<'_>]) -> Option<RichFormCont
                     name = v.into_owned();
                 }
             }
-            "w:checkBox" => kind = 1,
-            "w:ddList" => kind = 2,
-            "w:textInput" => kind = 3,
+            "w:checkBox" => {
+                if kind != 0 && kind != 1 {
+                    return Err(corrupt_form_control("양식 컨트롤 종류가 겹칩니다."));
+                }
+                kind = 1;
+            }
+            "w:ddList" => {
+                if kind != 0 && kind != 2 {
+                    return Err(corrupt_form_control("양식 컨트롤 종류가 겹칩니다."));
+                }
+                kind = 2;
+            }
+            "w:textInput" => {
+                if kind != 0 && kind != 3 {
+                    return Err(corrupt_form_control("양식 컨트롤 종류가 겹칩니다."));
+                }
+                kind = 3;
+            }
             "w:checked" if kind == 1 => {
-                cb_checked = Some(
-                    attr(attrs, "w:val")
-                        .as_deref()
-                        .is_none_or(|v| v != "0" && !v.eq_ignore_ascii_case("false")),
-                );
+                cb_checked = Some(parse_docx_bool(attr(attrs, "w:val").as_deref(), true)?);
             }
             "w:default" => match kind {
                 1 => {
-                    cb_default = attr(attrs, "w:val")
-                        .as_deref()
-                        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+                    cb_default = parse_docx_bool(attr(attrs, "w:val").as_deref(), false)?;
                 }
                 2 => {
-                    dd_default = attr(attrs, "w:val")
-                        .and_then(|v| v.parse::<usize>().ok())
-                        .unwrap_or(0);
+                    dd_default = parse_docx_index(attr(attrs, "w:val").as_deref())?;
                 }
                 3 => {
                     if let Some(v) = attr(attrs, "w:val") {
@@ -229,18 +245,24 @@ pub(crate) fn parse_docx_ff_data(events: &[XmlEvent<'_>]) -> Option<RichFormCont
                 _ => {}
             },
             "w:result" if kind == 2 => {
-                dd_result = attr(attrs, "w:val").and_then(|v| v.parse::<usize>().ok());
+                dd_result = Some(parse_docx_index(attr(attrs, "w:val").as_deref())?);
             }
-            "w:listEntry" if kind == 2 && dd_options.len() < MAX_FORM_DROPDOWN_OPTIONS => {
-                if let Some(v) = attr(attrs, "w:val") {
-                    dd_options.push(v.into_owned());
+            "w:listEntry" if kind == 2 => {
+                if dd_options.len() >= MAX_FORM_DROPDOWN_OPTIONS {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                        "DOCX 드롭다운 항목 수가 한도({MAX_FORM_DROPDOWN_OPTIONS})를 초과했습니다."
+                    )));
                 }
+                let v = attr(attrs, "w:val")
+                    .ok_or_else(|| corrupt_form_control("드롭다운 항목에 값이 없습니다."))?;
+                dd_options.push(v.into_owned());
             }
             _ => {}
         }
     }
 
     let ctrl = match kind {
+        0 => return Err(corrupt_form_control("양식 컨트롤 종류가 없습니다.")),
         1 => RichFormControl::CheckBox {
             name,
             checked: cb_checked.unwrap_or(cb_default),
@@ -248,11 +270,14 @@ pub(crate) fn parse_docx_ff_data(events: &[XmlEvent<'_>]) -> Option<RichFormCont
         },
         2 => {
             if dd_options.is_empty() {
-                return None;
+                return Err(corrupt_form_control("드롭다운 항목 목록이 비어 있습니다."));
             }
-            let selected = dd_result
-                .unwrap_or(dd_default)
-                .min(dd_options.len().saturating_sub(1));
+            let selected = dd_result.unwrap_or(dd_default);
+            if selected >= dd_options.len() {
+                return Err(corrupt_form_control(
+                    "드롭다운 선택 위치가 항목 수를 벗어났습니다.",
+                ));
+            }
             RichFormControl::DropDown {
                 name,
                 options: dd_options,
@@ -264,9 +289,42 @@ pub(crate) fn parse_docx_ff_data(events: &[XmlEvent<'_>]) -> Option<RichFormCont
             value: String::new(),
             default_text: text_default,
         },
-        _ => return None,
+        _ => return Err(corrupt_form_control("알 수 없는 양식 컨트롤입니다.")),
     };
-    ctrl.checked()
+    if !ctrl.is_valid() {
+        return Err(corrupt_form_control(
+            "양식 컨트롤 속성이 형식·길이·제어 문자 제약을 벗어났습니다.",
+        ));
+    }
+    Ok(ctrl)
+}
+
+fn parse_docx_bool(raw: Option<&str>, missing: bool) -> Result<bool, ConsorsOfficeError> {
+    match raw {
+        None => Ok(missing),
+        Some(v) if v.eq_ignore_ascii_case("true") || v == "1" || v.eq_ignore_ascii_case("on") => {
+            Ok(true)
+        }
+        Some(v) if v.eq_ignore_ascii_case("false") || v == "0" || v.eq_ignore_ascii_case("off") => {
+            Ok(false)
+        }
+        Some(_) => Err(corrupt_form_control(
+            "양식 컨트롤 불리언 값이 올바르지 않습니다.",
+        )),
+    }
+}
+
+fn parse_docx_index(raw: Option<&str>) -> Result<usize, ConsorsOfficeError> {
+    let Some(raw) = raw else {
+        return Err(corrupt_form_control("양식 컨트롤 선택 위치 값이 없습니다."));
+    };
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(corrupt_form_control(
+            "양식 컨트롤 선택 위치가 음수가 아닌 정수가 아닙니다.",
+        ));
+    }
+    raw.parse::<usize>()
+        .map_err(|_| corrupt_form_control("양식 컨트롤 선택 위치가 허용 범위를 벗어났습니다."))
 }
 
 /// Incremental state held by `DocxWalker` while reading a `<w:fldChar><w:ffData>` field.
@@ -275,19 +333,30 @@ pub(crate) struct DocxFormReaderState {
     pending: Option<RichFormControl>,
     pub(crate) in_result: bool,
     result_text: String,
+    result_overflow: bool,
     pub(crate) count: usize,
 }
 
 impl DocxFormReaderState {
-    pub(crate) fn on_ff_data(&mut self, events: &[XmlEvent<'_>]) {
+    pub(crate) fn on_field_begin(&mut self) {
+        self.pending = None;
+        self.in_result = false;
+        self.result_text.clear();
+        self.result_overflow = false;
+    }
+
+    pub(crate) fn on_ff_data(&mut self, events: &[XmlEvent<'_>]) -> Result<(), ConsorsOfficeError> {
         if self.count >= MAX_FORM_CONTROLS_PER_DOC {
-            return;
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "DOCX 양식 컨트롤 수가 한도({MAX_FORM_CONTROLS_PER_DOC})를 초과했습니다."
+            )));
         }
-        if let Some(ctrl) = parse_docx_ff_data(events) {
-            self.pending = Some(ctrl);
-            self.in_result = false;
-            self.result_text.clear();
-        }
+        let ctrl = parse_docx_ff_data(events)?;
+        self.pending = Some(ctrl);
+        self.in_result = false;
+        self.result_text.clear();
+        self.result_overflow = false;
+        Ok(())
     }
 
     #[inline]
@@ -296,32 +365,132 @@ impl DocxFormReaderState {
     }
 
     pub(crate) fn push_result_text(&mut self, text: &str) {
-        if self.result_text.len().saturating_add(text.len()) <= MAX_FORM_FIELD_BYTES {
-            self.result_text.push_str(text);
+        if self.result_overflow {
+            return;
         }
+        if self.result_text.len().saturating_add(text.len()) > MAX_FORM_FIELD_BYTES {
+            self.result_overflow = true;
+            return;
+        }
+        self.result_text.push_str(text);
     }
 
-    pub(crate) fn finish(&mut self) -> Option<RichFormControl> {
+    pub(crate) fn finish(&mut self) -> Result<Option<RichFormControl>, ConsorsOfficeError> {
         self.in_result = false;
-        let mut ctrl = self.pending.take()?;
+        let Some(mut ctrl) = self.pending.take() else {
+            self.result_text.clear();
+            self.result_overflow = false;
+            return Ok(None);
+        };
+        if self.result_overflow {
+            self.result_text.clear();
+            self.result_overflow = false;
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "DOCX 양식 컨트롤 결과 길이가 한도({MAX_FORM_FIELD_BYTES}바이트)를 초과했습니다."
+            )));
+        }
         let res = std::mem::take(&mut self.result_text);
         match &mut ctrl {
             RichFormControl::CheckBox { label, .. } => {
-                let cleaned = res.trim_start_matches(['\u{2610}', '\u{2611}', '\u{2612}', ' ']);
-                if !cleaned.is_empty() && cleaned.len() <= MAX_FORM_FIELD_BYTES {
+                let without_mark = res.trim_start_matches(['\u{2610}', '\u{2611}', '\u{2612}']);
+                let cleaned = if without_mark.len() == res.len() {
+                    without_mark
+                } else {
+                    without_mark.trim_start_matches(' ')
+                };
+                if !cleaned.is_empty() {
                     *label = cleaned.to_string();
                 }
             }
             RichFormControl::TextInput { value, .. } => {
-                if !res.is_empty() && res.len() <= MAX_FORM_FIELD_BYTES {
+                if !res.is_empty() {
                     *value = res;
                 }
             }
             RichFormControl::DropDown { .. } => {}
         }
         self.count += 1;
-        ctrl.checked()
+        if self.count > MAX_FORM_CONTROLS_PER_DOC {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "DOCX 양식 컨트롤 수가 한도({MAX_FORM_CONTROLS_PER_DOC})를 초과했습니다."
+            )));
+        }
+        if !ctrl.is_valid() {
+            return Err(corrupt_form_control(
+                "양식 컨트롤 속성이 형식·길이·제어 문자 제약을 벗어났습니다.",
+            ));
+        }
+        Ok(Some(ctrl))
     }
+}
+
+/// Validates every form control of a document (including tables, text boxes and page frames) before writing.
+pub(crate) fn check_document_form_controls(doc: &RichDocument) -> Result<(), ConsorsOfficeError> {
+    let mut count = 0usize;
+    for block in &doc.blocks {
+        match block {
+            crate::RichBlock::Paragraph(p) => check_paragraph_controls(p, &mut count)?,
+            crate::RichBlock::Table(table) => {
+                for cp in &table.cell_paragraphs {
+                    for p in &cp.paragraphs {
+                        check_runs_controls(&p.runs, &mut count)?;
+                    }
+                }
+            }
+            crate::RichBlock::Image(_)
+            | crate::RichBlock::ExternalImage(_)
+            | crate::RichBlock::Chart(_) => {}
+        }
+    }
+    for paras in [
+        &doc.page_frame.header,
+        &doc.page_frame.footer,
+        &doc.page_frame.first_header,
+        &doc.page_frame.first_footer,
+        &doc.page_frame.even_header,
+        &doc.page_frame.even_footer,
+    ] {
+        for p in paras {
+            check_paragraph_controls(p, &mut count)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_runs_controls(
+    runs: &[crate::RichRun],
+    count: &mut usize,
+) -> Result<(), ConsorsOfficeError> {
+    for run in runs {
+        let Some(fc) = run.form_control.as_deref() else {
+            continue;
+        };
+        *count += 1;
+        if *count > MAX_FORM_CONTROLS_PER_DOC {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "문서의 양식 컨트롤이 한도({MAX_FORM_CONTROLS_PER_DOC}개)를 넘었습니다."
+            )));
+        }
+        if !fc.is_valid() {
+            return Err(corrupt_form_control(
+                "양식 컨트롤 속성이 형식·길이·제어 문자 제약을 벗어났습니다.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_paragraph_controls(
+    p: &crate::RichParagraph,
+    count: &mut usize,
+) -> Result<(), ConsorsOfficeError> {
+    check_runs_controls(&p.runs, count)?;
+    for tb in &p.word.text_boxes {
+        for nested in &tb.paragraphs {
+            check_paragraph_controls(nested, count)?;
+        }
+    }
+    Ok(())
 }
 
 /// Converts an already-packed DOCX archive into a `.dotx` WordprocessingML template archive.

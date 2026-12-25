@@ -942,13 +942,17 @@ pub(super) fn custom_styles(styles: &HashMap<String, DocxStyle>) -> Vec<RichStyl
 }
 
 impl DocxWalker {
-    pub(super) fn on_form_data(&mut self, events: &[XmlEvent<'_>]) {
-        self.form_state.on_ff_data(events);
+    pub(super) fn on_form_data(
+        &mut self,
+        events: &[XmlEvent<'_>],
+    ) -> Result<(), ConsorsOfficeError> {
+        self.form_state.on_ff_data(events)
     }
 
     pub(super) fn on_fld_char(&mut self, kind: Option<&str>) -> Result<(), ConsorsOfficeError> {
         match kind {
             Some("begin") => {
+                self.form_state.on_field_begin();
                 self.generated_field_begins();
                 self.field_instruction = Some(String::new());
             }
@@ -976,7 +980,7 @@ impl DocxWalker {
                 self.generated_field_ends()?;
                 self.field_instruction = None;
                 self.result_field = None;
-                if let Some(ctrl) = self.form_state.finish() {
+                if let Some(ctrl) = self.form_state.finish()? {
                     let display = ctrl.display_text();
                     self.text_budget
                         .charge_run(display.len(), "DOCX 양식 컨트롤")?;

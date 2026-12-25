@@ -47,12 +47,34 @@ pub(crate) fn parse_run_math(
         .ok_or_else(|| invalid("구조화 저장: 'math'는 크기·깊이 한도 안의 OMML 수식이어야 합니다."))
 }
 
+fn form_opt_str<'a>(obj: &'a JsonObject, key: &str) -> Result<Option<&'a str>, ConsorsOfficeError> {
+    match StrictJsonValue::get_field(obj, key) {
+        None => Ok(None),
+        Some(v) => v.as_str().map(Some).ok_or_else(|| {
+            invalid(format!(
+                "구조화 저장: formControl '{key}'는 문자열이어야 합니다."
+            ))
+        }),
+    }
+}
+
+fn form_opt_bool(obj: &JsonObject, key: &str) -> Result<bool, ConsorsOfficeError> {
+    match StrictJsonValue::get_field(obj, key) {
+        None => Ok(false),
+        Some(v) => v.as_bool().ok_or_else(|| {
+            invalid(format!(
+                "구조화 저장: formControl '{key}'는 true/false여야 합니다."
+            ))
+        }),
+    }
+}
+
 /// Parses `"formControl"` of a run (`checkbox` | `dropdown` | `text`) fail-closed (`PD-426`).
 pub(crate) fn parse_run_form_control(
     run: &JsonObject,
     budget: &mut Budget,
 ) -> Result<Option<Box<consorsoffice_formats::RichFormControl>>, ConsorsOfficeError> {
-    let Some(val) = field(run, "formControl") else {
+    let Some(val) = StrictJsonValue::get_field(run, "formControl") else {
         return Ok(None);
     };
     let obj = val
@@ -65,17 +87,17 @@ pub(crate) fn parse_run_form_control(
             consorsoffice_formats::MAX_FORM_CONTROLS_PER_DOC
         )));
     }
-    let kind = opt_str(obj, "kind")?
+    let kind = form_opt_str(obj, "kind")?
         .ok_or_else(|| invalid("구조화 저장: formControl.kind가 필요합니다."))?;
-    let name = opt_str(obj, "name")?.unwrap_or("").to_string();
+    let name = form_opt_str(obj, "name")?.unwrap_or("").to_string();
     let ctrl = match kind {
         "checkbox" => consorsoffice_formats::RichFormControl::CheckBox {
             name,
-            checked: opt_bool(obj, "checked")?,
-            label: opt_str(obj, "label")?.unwrap_or("").to_string(),
+            checked: form_opt_bool(obj, "checked")?,
+            label: form_opt_str(obj, "label")?.unwrap_or("").to_string(),
         },
         "dropdown" => {
-            let items = field(obj, "options")
+            let items = StrictJsonValue::get_field(obj, "options")
                 .and_then(StrictJsonValue::as_array)
                 .ok_or_else(|| invalid("구조화 저장: dropdown options 배열이 필요합니다."))?;
             if items.is_empty() || items.len() > consorsoffice_formats::MAX_FORM_DROPDOWN_OPTIONS {
@@ -90,19 +112,29 @@ pub(crate) fn parse_run_form_control(
                     .ok_or_else(|| invalid("구조화 저장: dropdown 항목은 문자열이어야 합니다."))?;
                 options.push(s.to_string());
             }
-            let selected = field(obj, "selected")
-                .and_then(StrictJsonValue::as_u64)
-                .unwrap_or(0) as usize;
+            let selected = match StrictJsonValue::get_field(obj, "selected") {
+                None => 0,
+                Some(StrictJsonValue::Number(text)) => text
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| *n < items.len())
+                    .ok_or_else(|| {
+                        invalid("구조화 저장: dropdown selected가 정수 항목 범위를 벗어났습니다.")
+                    })?,
+                Some(_) => {
+                    return Err(invalid("구조화 저장: dropdown selected는 정수여야 합니다."));
+                }
+            };
             consorsoffice_formats::RichFormControl::DropDown {
                 name,
                 options,
-                selected: selected.min(items.len().saturating_sub(1)),
+                selected,
             }
         }
         "text" => consorsoffice_formats::RichFormControl::TextInput {
             name,
-            value: opt_str(obj, "value")?.unwrap_or("").to_string(),
-            default_text: opt_str(obj, "defaultText")?.unwrap_or("").to_string(),
+            value: form_opt_str(obj, "value")?.unwrap_or("").to_string(),
+            default_text: form_opt_str(obj, "defaultText")?.unwrap_or("").to_string(),
         },
         other => {
             return Err(invalid(format!(

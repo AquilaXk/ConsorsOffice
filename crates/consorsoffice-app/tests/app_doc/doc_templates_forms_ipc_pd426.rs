@@ -48,3 +48,67 @@ fn dotx_and_form_controls_roundtrip_through_ipc_and_reject_hostile_inputs() {
     let hostile_label = payload.replace(r#""label": "동의""#, r#""label": "동의\u0000""#);
     assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &hostile_label).is_err());
 }
+
+#[test]
+fn hostile_form_control_json_fields_fail_closed() {
+    let dropdown = |selected: &str, options: &str, name: &str| {
+        format!(
+            r#"{{
+                "sourceFormat": "docx",
+                "targetFormat": "docx",
+                "forSave": true,
+                "blocks": [{{
+                    "type": "paragraph",
+                    "runs": [{{
+                        "text": "선택",
+                        "formControl": {{"kind": "dropdown", "name": "{name}", "options": {options}, "selected": {selected}}}
+                    }}]
+                }}]
+            }}"#
+        )
+    };
+    for hostile in [
+        dropdown("9", r#"["A", "B"]"#, "Pick"),
+        dropdown("-1", r#"["A", "B"]"#, "Pick"),
+        dropdown("1.5", r#"["A", "B"]"#, "Pick"),
+        dropdown("\"1\"", r#"["A", "B"]"#, "Pick"),
+        dropdown("true", r#"["A", "B"]"#, "Pick"),
+        dropdown("null", r#"["A", "B"]"#, "Pick"),
+        dropdown("0", r#"["A", "A"]"#, "Pick"),
+        dropdown("0", r#"[""]"#, "Pick"),
+        dropdown("0", r#"["A"]"#, r#"bad\u0000name"#),
+    ] {
+        assert!(
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &hostile).is_err(),
+            "hostile formControl must be rejected: {hostile}"
+        );
+    }
+
+    let checkbox = r#"{
+        "sourceFormat": "docx",
+        "targetFormat": "docx",
+        "forSave": true,
+        "blocks": [{
+            "type": "paragraph",
+            "runs": [{
+                "text": "☐",
+                "formControl": {"kind": "checkbox", "name": "Agree", "checked": false, "label": "bad\u0007label"}
+            }]
+        }]
+    }"#;
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", checkbox).is_err());
+
+    let text = r#"{
+        "sourceFormat": "docx",
+        "targetFormat": "docx",
+        "forSave": true,
+        "blocks": [{
+            "type": "paragraph",
+            "runs": [{
+                "text": "값",
+                "formControl": {"kind": "text", "name": "Name", "value": "ok", "defaultText": 7}
+            }]
+        }]
+    }"#;
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", text).is_err());
+}

@@ -540,6 +540,7 @@ pub(crate) fn docx_rich_entries(
 ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
     check_document_images(doc)?;
     check_document_external_images(doc)?;
+    crate::rich_form_controls::check_document_form_controls(doc)?;
     crate::rich_word_blocks::check_document_text_boxes(doc)?;
     check_document_charts(doc)?;
     let rels = concat!(

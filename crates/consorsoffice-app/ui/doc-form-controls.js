@@ -5,16 +5,63 @@
   const MAX_OPTIONS = 64;
   const MAX_FIELD_LEN = 1024;
   const KINDS = new Set(["checkbox", "dropdown", "text"]);
+  const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
+  const utf8Bytes = (text) => (UTF8_ENCODER ? UTF8_ENCODER.encode(text).length : String(text).length * 3);
 
   const elSpec = (tag, attrs, data, children) => ({ t: "el", tag, attrs: attrs || {}, data: data || {}, style: {}, children: children || [] });
   const textSpec = (text) => ({ t: "text", v: String(text ?? "") });
 
+  function validFieldText(value, allowEmpty = true) {
+    return typeof value === "string" && (allowEmpty || value.length > 0) && utf8Bytes(value) <= MAX_FIELD_LEN && !CONTROL_CHARS.test(value);
+  }
+
+  // Rejects corrupted control data fail-closed: wrong types, control chars, duplicate/empty options,
+  // out-of-range selection, oversized fields and too many options.
+  function normalizeControl(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || !KINDS.has(raw.kind)) return null;
+    const kind = raw.kind;
+    const rawName = raw.name === undefined || raw.name === null ? "" : raw.name;
+    if (!validFieldText(rawName)) return null;
+    if (kind === "checkbox") {
+      if (raw.checked !== undefined && typeof raw.checked !== "boolean") return null;
+      const label = raw.label === undefined || raw.label === null ? "" : raw.label;
+      if (!validFieldText(label)) return null;
+      return { kind, name: rawName, checked: raw.checked === true, label };
+    }
+    if (kind === "dropdown") {
+      if (!Array.isArray(raw.options) || raw.options.length === 0 || raw.options.length > MAX_OPTIONS) return null;
+      const options = [];
+      const seen = new Set();
+      for (const option of raw.options) {
+        if (!validFieldText(option, false) || seen.has(option)) return null;
+        seen.add(option);
+        options.push(option);
+      }
+      const selected = raw.selected === undefined ? 0 : raw.selected;
+      if (typeof selected !== "number" || !Number.isInteger(selected) || selected < 0 || selected >= options.length) return null;
+      return { kind, name: rawName, options, selected };
+    }
+    const value = raw.value === undefined || raw.value === null ? "" : raw.value;
+    const defaultText = raw.defaultText === undefined || raw.defaultText === null ? "" : raw.defaultText;
+    if (!validFieldText(value) || !validFieldText(defaultText)) return null;
+    return { kind, name: rawName, value, defaultText };
+  }
+
   function cleanOptions(raw) {
-    return String(raw || "")
+    const items = String(raw || "")
       .split(/[\n,|]/)
       .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, MAX_OPTIONS);
+      .filter(Boolean);
+    if (items.length === 0 || items.length > MAX_OPTIONS) return null;
+    const options = [];
+    const seen = new Set();
+    for (const item of items) {
+      if (!validFieldText(item, false) || seen.has(item)) return null;
+      seen.add(item);
+      options.push(item);
+    }
+    return options;
   }
 
   function renderTextForControl(ctrl) {
@@ -24,27 +71,24 @@
     }
     if (ctrl.kind === "dropdown") {
       const opts = Array.isArray(ctrl.options) ? ctrl.options : [];
-      const idx = Math.max(0, Math.min(opts.length - 1, Number(ctrl.selected) || 0));
-      return opts[idx] || "선택";
+      return opts[ctrl.selected] || "선택";
     }
     return ctrl.value || ctrl.defaultText || "입력";
   }
 
   function formControlSpec(run) {
-    const fc = run?.formControl;
-    if (!fc || !KINDS.has(fc.kind)) return null;
-    const data = { eoForm: fc.kind, eoFormName: String(fc.name || "").slice(0, MAX_FIELD_LEN) };
+    const fc = normalizeControl(run?.formControl);
+    if (!fc) return null;
+    const data = { eoForm: fc.kind, eoFormName: fc.name };
     const attrs = { class: "eo-form-ctrl", contenteditable: fc.kind === "text" ? "true" : "false" };
     if (fc.kind === "checkbox") {
       data.eoFormChecked = fc.checked ? "true" : "false";
-      data.eoFormLabel = String(fc.label || "").slice(0, MAX_FIELD_LEN);
+      data.eoFormLabel = fc.label;
     } else if (fc.kind === "dropdown") {
-      const opts = Array.isArray(fc.options) ? fc.options.slice(0, MAX_OPTIONS) : ["항목 1"];
-      const sel = Math.max(0, Math.min(opts.length - 1, Number(fc.selected) || 0));
-      data.eoFormOptions = opts.join("\u001f");
-      data.eoFormSelected = String(sel);
+      data.eoFormOptions = fc.options.join("\u001f");
+      data.eoFormSelected = String(fc.selected);
     } else {
-      data.eoFormDefault = String(fc.defaultText || "").slice(0, MAX_FIELD_LEN);
+      data.eoFormDefault = fc.defaultText;
     }
     return elSpec("span", attrs, data, [textSpec(renderTextForControl(fc))]);
   }
@@ -53,22 +97,24 @@
     const ds = node?.dataset;
     if (!ds || !KINDS.has(ds.eoForm)) return null;
     const kind = ds.eoForm;
-    const name = String(ds.eoFormName || "").slice(0, MAX_FIELD_LEN);
+    const rawName = ds.eoFormName === undefined ? "" : ds.eoFormName;
     if (kind === "checkbox") {
-      return { kind, name, checked: ds.eoFormChecked === "true", label: String(ds.eoFormLabel || "").slice(0, MAX_FIELD_LEN) };
+      const rawChecked = ds.eoFormChecked;
+      if (rawChecked !== undefined && rawChecked !== "true" && rawChecked !== "false") return null;
+      const rawLabel = ds.eoFormLabel === undefined ? "" : ds.eoFormLabel;
+      return normalizeControl({ kind, name: rawName, checked: rawChecked === "true", label: rawLabel });
     }
     if (kind === "dropdown") {
-      const options = String(ds.eoFormOptions || "")
-        .split("\u001f")
-        .filter(Boolean)
-        .slice(0, MAX_OPTIONS);
-      if (options.length === 0) options.push("항목 1");
-      const selected = Math.max(0, Math.min(options.length - 1, Number(ds.eoFormSelected) || 0));
-      return { kind, name, options, selected };
+      const rawOptions = ds.eoFormOptions;
+      if (typeof rawOptions !== "string" || rawOptions === "") return null;
+      const rawSelected = ds.eoFormSelected;
+      if (rawSelected !== undefined && (typeof rawSelected !== "string" || !/^(?:0|[1-9]\d*)$/.test(rawSelected))) return null;
+      const selected = rawSelected === undefined ? 0 : Number(rawSelected);
+      return normalizeControl({ kind, name: rawName, options: rawOptions.split("\u001f"), selected });
     }
-    const defaultText = String(ds.eoFormDefault || "").slice(0, MAX_FIELD_LEN);
-    const value = String(node.textContent || "").slice(0, MAX_FIELD_LEN);
-    return { kind, name, value, defaultText };
+    const rawDefault = ds.eoFormDefault === undefined ? "" : ds.eoFormDefault;
+    const value = String(node.textContent ?? "");
+    return normalizeControl({ kind, name: rawName, value, defaultText: rawDefault });
   }
 
   function formControlRun(node) {
@@ -78,27 +124,28 @@
   }
 
   function applyControlToElement(el, ctrl) {
+    const fc = normalizeControl(ctrl);
+    if (!fc || !el?.dataset) return false;
     el.className = "eo-form-ctrl";
-    el.dataset.eoForm = ctrl.kind;
-    el.dataset.eoFormName = String(ctrl.name || "").slice(0, MAX_FIELD_LEN);
-    el.setAttribute("contenteditable", ctrl.kind === "text" ? "true" : "false");
+    el.dataset.eoForm = fc.kind;
+    el.dataset.eoFormName = fc.name;
+    el.setAttribute("contenteditable", fc.kind === "text" ? "true" : "false");
     delete el.dataset.eoFormChecked;
     delete el.dataset.eoFormLabel;
     delete el.dataset.eoFormOptions;
     delete el.dataset.eoFormSelected;
     delete el.dataset.eoFormDefault;
-    if (ctrl.kind === "checkbox") {
-      el.dataset.eoFormChecked = ctrl.checked ? "true" : "false";
-      el.dataset.eoFormLabel = String(ctrl.label || "").slice(0, MAX_FIELD_LEN);
-    } else if (ctrl.kind === "dropdown") {
-      const opts = Array.isArray(ctrl.options) && ctrl.options.length > 0 ? ctrl.options.slice(0, MAX_OPTIONS) : ["항목 1"];
-      const sel = Math.max(0, Math.min(opts.length - 1, Number(ctrl.selected) || 0));
-      el.dataset.eoFormOptions = opts.join("\u001f");
-      el.dataset.eoFormSelected = String(sel);
+    if (fc.kind === "checkbox") {
+      el.dataset.eoFormChecked = fc.checked ? "true" : "false";
+      el.dataset.eoFormLabel = fc.label;
+    } else if (fc.kind === "dropdown") {
+      el.dataset.eoFormOptions = fc.options.join("\u001f");
+      el.dataset.eoFormSelected = String(fc.selected);
     } else {
-      el.dataset.eoFormDefault = String(ctrl.defaultText || "").slice(0, MAX_FIELD_LEN);
+      el.dataset.eoFormDefault = fc.defaultText;
     }
-    el.textContent = renderTextForControl(ctrl);
+    el.textContent = renderTextForControl(fc);
+    return true;
   }
 
   let boundDialog = false;
@@ -174,8 +221,7 @@
         } else if (ctrl.kind === "dropdown") {
           ctrl.selected = (ctrl.selected + 1) % ctrl.options.length;
         }
-        applyControlToElement(span, ctrl);
-        return { changed: true };
+        return { changed: applyControlToElement(span, ctrl) };
       };
       if (typeof env?.runs?.withUndo === "function") env.runs.withUndo(mutate);
       else mutate();
@@ -216,6 +262,7 @@
       const kind = doc.getElementById("doc-form-kind")?.value || "checkbox";
       const name = String(doc.getElementById("doc-form-name")?.value || "").trim().slice(0, MAX_FIELD_LEN);
       let ctrl;
+      const existing = editingNode ? readControlFromNode(editingNode) : null;
       if (kind === "checkbox") {
         ctrl = {
           kind,
@@ -225,23 +272,25 @@
         };
       } else if (kind === "dropdown") {
         const options = cleanOptions(doc.getElementById("doc-form-options")?.value);
-        if (options.length === 0) {
-          kit.note("doc-form-status", "목록 항목을 한 개 이상 입력하세요.");
+        if (options === null) {
+          if (!String(doc.getElementById("doc-form-options")?.value || "").trim()) kit.note("doc-form-status", "목록 항목을 한 개 이상 입력하세요.");
           return;
         }
         ctrl = { kind, name: name || "Dropdown1", options, selected: 0 };
       } else {
         const defaultText = String(doc.getElementById("doc-form-default")?.value || "").trim() || "입력";
-        ctrl = { kind: "text", name: name || "Text1", value: defaultText, defaultText };
+        const keptDefault = existing?.kind === "text" ? existing.defaultText : defaultText;
+        ctrl = { kind: "text", name: name || "Text1", value: defaultText, defaultText: keptDefault };
       }
+      const normalized = normalizeControl(ctrl);
+      if (!normalized) return;
       const mutate = () => {
         if (editingNode && editingNode.parentNode) {
-          applyControlToElement(editingNode, ctrl);
-        } else {
-          const span = doc.createElement("span");
-          applyControlToElement(span, ctrl);
-          insertNodeAtEditor(doc, activeEnv, span);
+          return { changed: applyControlToElement(editingNode, normalized) };
         }
+        const span = doc.createElement("span");
+        if (!applyControlToElement(span, normalized)) return { changed: false };
+        insertNodeAtEditor(doc, activeEnv, span);
         return { changed: true };
       };
       if (typeof activeEnv?.runs?.withUndo === "function") activeEnv.runs.withUndo(mutate);
@@ -308,6 +357,7 @@
     formControlRun,
     readControlFromNode,
     applyControlToElement,
+    normalizeControl,
     bindEditorInteractions,
     openDialog,
   };

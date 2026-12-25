@@ -319,6 +319,7 @@ fn check_rich_document_invariants_inner(
     }
     check_document_images(doc)?;
     check_document_external_images(doc)?;
+    crate::rich_form_controls::check_document_form_controls(doc)?;
 
     let note_ids: HashSet<(crate::rich_notes::RichNoteKind, u32)> =
         doc.notes.iter().map(|n| (n.kind, n.id)).collect();

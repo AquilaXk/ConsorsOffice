@@ -600,8 +600,8 @@ test("PD-493-rev-3 & 10: slide font-size Enter->blur avoids double undo snapshot
   canvas.updateElement(el.id, {
     para: { align: "center" },
     paragraphs: [
-      { runs: [{ text: "가" }], para: { bullet: true } },
-      { runs: [{ text: "나" }], para: { bullet: true, indentPt: 18 } },
+      { runs: [{ text: "가" }], para: { bullet: { kind: "char", char: "•" } } },
+      { runs: [{ text: "나" }], para: { bullet: { kind: "char", char: "•" }, spaceAfterPt: 6 } },
     ],
   });
   await flushAsyncTurns(4);
@@ -610,7 +610,7 @@ test("PD-493-rev-3 & 10: slide font-size Enter->blur avoids double undo snapshot
   await flushAsyncTurns(4);
   const updated = canvas.getSelectedElement();
   assert.equal("para" in updated.paragraphs[0], false, "empty paragraph `para` deleted when bullet toggled off");
-  assert.deepEqual(updated.paragraphs[1].para, { indentPt: 18 }, "non-empty paragraph properties kept without bullet");
+  assert.deepEqual(updated.paragraphs[1].para, { spaceAfterPt: 6 }, "non-empty paragraph properties kept without bullet");
 });
 
 test("PD-493-rev-4: commandHistory redo applies stepLimit & module tab switch preserves DOC 25 and SLIDE 120 undo stacks", async () => {

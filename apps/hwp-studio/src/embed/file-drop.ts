@@ -102,15 +102,15 @@ export function setupFileInput({ wasm, chromeMode, loadFile, getInputHandler }: 
         reject(droppedImageProblem(file.size, 1, 1));
         return;
       }
-      const data = new Uint8Array(await file.arrayBuffer());
-      const byteProblem = droppedImageProblem(data.length, 1, 1);
-      if (byteProblem) {
-        reject(byteProblem);
-        return;
-      }
       const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
       let url = '';
       try {
+        const data = new Uint8Array(await file.arrayBuffer());
+        const byteProblem = droppedImageProblem(data.length, 1, 1);
+        if (byteProblem) {
+          reject(byteProblem);
+          return;
+        }
         const img = new Image();
         url = URL.createObjectURL(file);
         img.src = url;

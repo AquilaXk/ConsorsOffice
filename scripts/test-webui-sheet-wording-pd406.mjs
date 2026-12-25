@@ -23,7 +23,7 @@ test("the sheet window keeps the sparkline and consolidation labels without an u
   assert.match(html, /<input type="checkbox" data-spark-opt="first" \/> 첫째 점<\/label>/);
   assert.match(html, /data-spark-act="marker-colors">표식 색<\/button>/);
   assert.match(html, /id="sheet-spark-markers-title">표식 색<\/span>/);
-  assert.match(html, /<label class="dialog-label">첫째 점<\/label><div id="sheet-spark-mc-first-host"/);
+  assert.match(html, /<span class="dialog-label">첫째 점<\/span><div id="sheet-spark-mc-first-host"/);
   assert.match(html, /id="sheet-spark-mc-first"[^>]*aria-label="첫째 점"/);
   assert.match(html, /id="sheet-consolidate-list-label" class="dialog-label">모든 참조<\/span>/);
   assert.equal(html.includes("모든 참조 영역"), false, "the unverified longer name is not introduced");

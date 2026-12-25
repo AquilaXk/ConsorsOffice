@@ -810,10 +810,12 @@ fn xlsx_relationship_is_worksheet(target: &str, kind: Option<&str>) -> bool {
     .any(|segment| target.contains(segment))
 }
 
+type XlsxSheetSpecs = (Vec<(String, String, SheetState)>, Vec<String>);
+
 fn read_xlsx_sheet_specs(
     wb_xml: &str,
     xml_by_path: &std::collections::HashMap<&str, &str>,
-) -> Result<(Vec<(String, String, SheetState)>, Vec<String>), ConsorsOfficeError> {
+) -> Result<XlsxSheetSpecs, ConsorsOfficeError> {
     let mut rel_targets: std::collections::HashMap<String, (String, Option<String>)> =
         std::collections::HashMap::new();
     if let Some(&rels_xml) = xml_by_path.get("xl/_rels/workbook.xml.rels") {

@@ -437,7 +437,10 @@ fn docx_document_has_no_title_attribute_and_tables_have_properties_and_grid() {
 
     let core = part(&entries, "docProps/core.xml");
     assert!(core.contains("<dc:title>규격검증 문서</dc:title>"));
-    assert!(!core.contains("dc:creator"), "a plain document with no author must not invent a creator");
+    assert!(
+        !core.contains("dc:creator"),
+        "a plain document with no author must not invent a creator"
+    );
     let content_types = part(&entries, "[Content_Types].xml");
     assert_content_type_override(content_types, "/docProps/core.xml");
     let rels = part(&entries, "_rels/.rels");

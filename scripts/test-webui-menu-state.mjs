@@ -235,7 +235,7 @@ test("the check items are the three themes, toolbar labels and the update switch
 test("in the Hangul editor window the zoom and cell items are enabled, and the editor-only ones are grayed out elsewhere", async () => {
   const { document, reports } = await shellPage();
   const page = document.defaultView;
-  const { EMBED_EDITOR_COMMANDS } = page.__CONSORSOFFICE_NATIVE_MENU_TABLE__;
+  const { EMBED_EDITOR_COMMANDS, EMBED_UNAVAILABLE_EDITOR_IDS } = page.__CONSORSOFFICE_NATIVE_MENU_TABLE__;
   await switchModule(document, "DOC");
   await flushAsyncTurns(10);
   assert.ok(reports.at(-1).disabled.includes("table:cell-select") && reports.at(-1).disabled.includes("table:cell-split"));
@@ -253,7 +253,10 @@ test("in the Hangul editor window the zoom and cell items are enabled, and the e
   shellChrome.applyStoredTheme();
   shellChrome.pushMenuState("HWP_EMBED");
   const last = sent.at(-1);
-  for (const id of Object.keys(EMBED_EDITOR_COMMANDS)) assert.ok(!last.disabled.includes(id), `${id} is enabled in the editor window`);
+  for (const id of Object.keys(EMBED_EDITOR_COMMANDS)) {
+    if (EMBED_UNAVAILABLE_EDITOR_IDS.has(id)) assert.ok(last.disabled.includes(id), `${id} is disabled in the editor window`);
+    else assert.ok(!last.disabled.includes(id), `${id} is enabled in the editor window`);
+  }
   for (const id of ["file:export-pdf", "file:print", "file:print-preview"]) assert.ok(!last.disabled.includes(id), `${id} is enabled in the editor window`);
 
   shellChrome.pushMenuState("START");

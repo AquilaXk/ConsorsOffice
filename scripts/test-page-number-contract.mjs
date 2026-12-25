@@ -198,7 +198,7 @@ test("DOC/Pages: pageStart reaches printed fallback numbers, copy fields, PAGERE
   const tocHarness = await createRunHarness([{ tag: "h1", children: ["개요"] }, { tag: "h2", children: ["배경"] }]);
   tocHarness.editor.dataset.eoWordMeta = meta.packWordMeta({ pageStart: 4 });
   const headings = [...tocHarness.editor.querySelectorAll("h1, h2")];
-  tocHarness.host.__CONSORSOFFICE_DOC_TOC__.applyToc(tocHarness.editor, 3);
+  tocHarness.host.__CONSORSOFFICE_DOC_TOC__.applyToc(tocHarness.editor, 3, null, { pages: true });
   tocHarness.host.__CONSORSOFFICE_DOC_PAGES__ = {
     isActive: () => true,
     layoutNow: () => {},

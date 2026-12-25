@@ -163,6 +163,26 @@ fn test_missing_sheet_reference_is_ref_without_demo_seed() {
 }
 
 #[test]
+fn external_workbook_references_are_ref_errors_not_this_workbooks_sheets() {
+    for expr in [
+        "=[Book2]Sheet1!A1",
+        "=[Book2.xlsx]Sheet1!A1",
+        "='[Book2.xlsx]Sheet1'!A1",
+        "=SUM([Book2.xlsx]Sheet1:Sheet2!A1)",
+        "=[Book2]!MyName",
+    ] {
+        let payload = format!(
+            r#"{{"sheet":"Sheet1","sheets":["Sheet1","Book2Sheet1","Book2"],"expr":"{expr}","cells":[{{"sheet":"Sheet1","cell":"A1","value":5}},{{"sheet":"Book2Sheet1","cell":"A1","value":42}},{{"sheet":"Book2","cell":"A1","value":99}}]}}"#
+        );
+        let res = ConsorsOfficeIpcRouter::dispatch("evaluate_workbook_formula", &payload).unwrap();
+        assert!(res.contains("\"value\":\"#REF!\""), "expr={expr} res={res}");
+    }
+    let payload = r#"{"sheet":"Sheet1","sheets":["Sheet1","Book2"],"expr":"=Book2!A1","cells":[{"sheet":"Book2","cell":"A1","value":99}]}"#;
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_workbook_formula", payload).unwrap();
+    assert!(res.contains("\"value\":\"99\""), "{res}");
+}
+
+#[test]
 fn test_circular_reference_reports_standard_error_and_flag() {
     let res = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",

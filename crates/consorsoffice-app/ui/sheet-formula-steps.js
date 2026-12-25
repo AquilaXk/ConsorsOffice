@@ -70,7 +70,7 @@
         const s = ref[0];
         const last = tokens[tokens.length - 1];
         if (s.startsWith('"')) tokens.push({ kind: "str", s });
-        else if (s.startsWith("[")) {
+        else if (ref[2] === undefined) {
           // `Table1[Col]` is one name; a lone `[@Col]` is an atom.
           if (last?.kind === "atom" && last.end === at) {
             last.s += s;

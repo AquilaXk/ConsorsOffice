@@ -274,6 +274,13 @@ pub(crate) fn normalize_open_formula_body(stripped: &str) -> std::borrow::Cow<'_
             continue;
         }
         if !in_double_quote && !in_single_quote && ch == '[' {
+            if let Some(end) = consorsoffice_formats::external_workbook_prefix_end(stripped, idx) {
+                out.push_str(&stripped[idx..end]);
+                while chars.peek().is_some_and(|&(i, _)| i < end) {
+                    chars.next();
+                }
+                continue;
+            }
             let start_inner = idx + ch.len_utf8();
             if let Some(end_inner) = find_bracket_close(&mut chars) {
                 let inner = &stripped[start_inner..end_inner];
@@ -403,6 +410,48 @@ impl<'a> Parser<'a> {
         if let Some(specs) = &mut self.ref_specs {
             specs.push(spec);
         }
+    }
+
+    /// Consumes the sheet prefix after an unquoted external workbook group (`[Book2.xlsx]Sheet2!A1`,
+    /// `[Book2.xlsx]Sheet2:Sheet6!A1`, `[Book2.xlsx]!MyName`) and the first endpoint. External links are
+    /// blocked (PD-271), so such a reference evaluates to `#REF!` rather than a structured table reference.
+    fn consume_external_sheet_reference(&mut self) -> bool {
+        let start = self.pos;
+        let prefix_len = match (
+            self.tokens.get(self.pos),
+            self.tokens.get(self.pos + 1),
+            self.tokens.get(self.pos + 2),
+            self.tokens.get(self.pos + 3),
+        ) {
+            (Some(Token::Bang), _, _, _) => 1usize,
+            (Some(Token::Ident(_)), Some(Token::Bang), _, _) => 2,
+            (
+                Some(Token::Ident(_)),
+                Some(Token::Colon),
+                Some(Token::Ident(_)),
+                Some(Token::Bang),
+            ) => 4,
+            _ => return false,
+        };
+        if !matches!(
+            self.tokens.get(start + prefix_len),
+            Some(Token::Ident(_) | Token::Number(_) | Token::ErrorLiteral(_))
+        ) {
+            return false;
+        }
+        self.pos = start + prefix_len + 1;
+        let _ = self.take_hash();
+        true
+    }
+
+    /// After a quoted external sheet prefix (`'[Book2.xlsx]Sheet2'!`), consumes the first endpoint and
+    /// answers `#REF!`; a following `:range` is joined by the range parser and keeps the error.
+    fn parse_external_sheet_reference(&mut self) -> Result<Expr, FormulaError> {
+        let Some(_) = self.next_range_endpoint_string() else {
+            return Err(FormulaError::Ref);
+        };
+        let _ = self.take_hash();
+        Ok(Expr::ErrorLiteral(FormulaError::Ref))
     }
 
     /// A structured reference: `table` is the name in front of the group (none for `[@Q1]`).
@@ -643,7 +692,13 @@ impl<'a> Parser<'a> {
                 Ok(inner)
             }
             Some(Token::Ident(name)) => self.parse_ident_primary(name, depth),
-            Some(Token::Structured(group)) => self.structured_reference(None, &group),
+            Some(Token::Structured(group)) => {
+                if self.consume_external_sheet_reference() {
+                    Ok(Expr::ErrorLiteral(FormulaError::Ref))
+                } else {
+                    self.structured_reference(None, &group)
+                }
+            }
             Some(Token::LBrace) => self.parse_array_literal(),
             _ => Err(FormulaError::Value),
         }
@@ -699,6 +754,9 @@ impl<'a> Parser<'a> {
     ) -> Result<Expr, FormulaError> {
         if matches!(self.peek(), Some(Token::Bang)) {
             self.next();
+            if name.starts_with('[') {
+                return self.parse_external_sheet_reference();
+            }
             return self.parse_sheet_reference(name.into_owned());
         }
         if matches!(self.peek(), Some(Token::Colon))

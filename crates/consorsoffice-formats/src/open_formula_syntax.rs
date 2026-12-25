@@ -23,6 +23,25 @@ pub(crate) fn to_open_formula_syntax_impl(formula_without_eq: &str) -> String {
             continue;
         }
         if bytes[i] == b'[' {
+            if let Some(bracket_end) =
+                crate::structured_ref::external_workbook_prefix_end(formula_without_eq, i)
+            {
+                if formula_without_eq[bracket_end..].starts_with('!') {
+                    out.push_str(&formula_without_eq[i..bracket_end]);
+                    i = bracket_end;
+                    continue;
+                }
+                if let Some(prefix_len) =
+                    crate::structured_ref::sheet_prefix_end(&formula_without_eq[bracket_end..])
+                {
+                    let tail_start = bracket_end + prefix_len;
+                    let tail_len = scan_external_ref_tail(&formula_without_eq[tail_start..]);
+                    let end = tail_start + tail_len;
+                    out.push_str(&formula_without_eq[i..end]);
+                    i = end;
+                    continue;
+                }
+            }
             let mut j = i + 1;
             let mut in_sq = false;
             while j < bytes.len() {
@@ -59,6 +78,33 @@ pub(crate) fn to_open_formula_syntax_impl(formula_without_eq: &str) -> String {
         i += ch.len_utf8();
     }
     out
+}
+
+/// The length of the cell or range immediately after an external workbook's sheet prefix
+/// (`A1`, `A1:B2`, `A1#`), or 0 when none is there.
+fn scan_external_ref_tail(s: &str) -> usize {
+    let bytes = s.as_bytes();
+    let Some((first_len, _)) = scan_single_a1_coord(bytes) else {
+        return 0;
+    };
+    let mut end = first_len;
+    if bytes.get(end) == Some(&b':') {
+        let rest = &s[end + 1..];
+        let (_, rhs_pos) = scan_optional_sheet_prefix(rest);
+        if let Some((second_len, _)) = scan_single_a1_coord(&rest.as_bytes()[rhs_pos..]) {
+            let after = rhs_pos + second_len;
+            if after >= rest.len()
+                || (!rest.as_bytes()[after].is_ascii_alphanumeric()
+                    && rest.as_bytes()[after] != b'_')
+            {
+                end += 1 + after;
+            }
+        }
+    }
+    if bytes.get(end) == Some(&b'#') {
+        end += 1;
+    }
+    end
 }
 
 /// Scans an optional sheet prefix: `'Sheet 1'!` or `Sheet1!`.

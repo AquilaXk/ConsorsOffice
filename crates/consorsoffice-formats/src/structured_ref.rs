@@ -113,6 +113,60 @@ fn unescape(raw: &str) -> String {
     out
 }
 
+/// Byte length of a sheet prefix (`Sheet1!`, `'My Sheet'!`, `Sheet1:Sheet3!`) at the start of `text`.
+fn sheet_atom_end(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    if bytes.first() == Some(&b'\'') {
+        let mut i = 1usize;
+        while i < bytes.len() {
+            if bytes[i] == b'\'' {
+                if bytes.get(i + 1) == Some(&b'\'') {
+                    i += 2;
+                    continue;
+                }
+                return (i > 1).then_some(i + 1);
+            }
+            i += 1;
+        }
+        return None;
+    }
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let ch = text[i..].chars().next()?;
+        if ch.is_alphanumeric() || ch == '_' || ch == '.' {
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    (i > 0).then_some(i)
+}
+
+/// Byte length of a sheet prefix ending in `!` at the start of `text`.
+pub fn sheet_prefix_end(text: &str) -> Option<usize> {
+    let first = sheet_atom_end(text)?;
+    let rest = &text[first..];
+    if rest.starts_with('!') {
+        return Some(first + 1);
+    }
+    let after_colon = rest.strip_prefix(':')?;
+    let second = sheet_atom_end(after_colon)?;
+    after_colon[second..]
+        .starts_with('!')
+        .then_some(first + 1 + second + 1)
+}
+
+/// End (just past `]`) of the workbook prefix `[Book.xlsx]` at `open` when it is followed by a sheet prefix
+/// and `!` (`[Book.xlsx]Sheet2!A1`, `[1]'My Sheet'!A1`), not a structured reference.
+pub fn external_workbook_prefix_end(text: &str, open: usize) -> Option<usize> {
+    if text.as_bytes().get(open) != Some(&b'[') {
+        return None;
+    }
+    let end = group_end(text, open)?;
+    let after = &text[end..];
+    (after.starts_with('!') || sheet_prefix_end(after).is_some()).then_some(end)
+}
+
 /// Whether `raw` holds a `[` or `]` no `'` escapes.
 fn has_bare_bracket(raw: &str) -> bool {
     let bytes = raw.as_bytes();
@@ -538,6 +592,12 @@ pub fn rewrite_refs(
             continue;
         }
         let qualified = i > 0 && is_name_byte(bytes[i - 1]);
+        if !qualified {
+            if let Some(end) = external_workbook_prefix_end(text, i) {
+                i = end;
+                continue;
+            }
+        }
         let next = text[i + 1..]
             .trim_start_matches(' ')
             .as_bytes()
@@ -907,6 +967,40 @@ mod tests {
             Some("T[[a]:[q]]")
         );
         assert_eq!(rename_column_refs("T[#All]", None, "T", "a", "z"), None);
+    }
+
+    #[test]
+    fn external_workbook_references_are_not_structured_references() {
+        for (formula, preserved) in [
+            ("[Book2.xlsx]Sheet2!A1", "[Book2.xlsx]Sheet2!A1"),
+            ("[1]Sheet2!A1", "[1]Sheet2!A1"),
+            ("[@Book]Sheet2!A1", "[@Book]Sheet2!A1"),
+            ("[#Book]Sheet2!A1", "[#Book]Sheet2!A1"),
+            (
+                "[Book]Sheet1:Sheet3!A1+SUM(T[a])",
+                "[Book]Sheet1:Sheet3!A1+SUM($B$4:$B$9)",
+            ),
+        ] {
+            let t = table();
+            let find = |name: &str| same_name(name, "t").then_some(("Sheet 1", &t));
+            let lookup = TableLookup {
+                find: &find,
+                own: Some(("Sheet 1", &t)),
+            };
+            let ranged = to_range_refs(formula, "Sheet 1", 0, &lookup)
+                .unwrap_or_else(|| formula.to_string());
+            assert_eq!(ranged, preserved, "{formula}");
+            let file = to_file_refs(formula, Some("T")).unwrap_or_else(|| formula.to_string());
+            assert_eq!(file, preserved.replace("$B$4:$B$9", "T[a]"), "{formula}");
+        }
+        assert_eq!(external_workbook_prefix_end("[Book]Sheet1!A1", 0), Some(6));
+        assert_eq!(external_workbook_prefix_end("[Book]!MyName", 0), Some(6));
+        assert_eq!(external_workbook_prefix_end("[Book]Table1[Q1]", 0), None);
+        assert_eq!(sheet_prefix_end("'My Sheet'!A1"), Some(11));
+        assert_eq!(sheet_prefix_end("Sheet1:Sheet3!A1"), Some(14));
+        assert_eq!(sheet_prefix_end("Sheet1!A1"), Some(7));
+        assert_eq!(sheet_prefix_end("Sheet1:A1"), None);
+        assert_eq!(sheet_prefix_end("!A1"), None);
     }
 
     #[test]

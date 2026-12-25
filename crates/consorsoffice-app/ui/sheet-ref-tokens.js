@@ -17,13 +17,24 @@
   // paste leaves it as written (PD-225). The group nests up to the depth the engine reads (`'` escapes the next character).
   const SHEET_NAME = String.raw`(?:'(?:[^']|'')+'|[\p{L}\p{N}_.]+)`;
   const GROUP_RE = String.raw`\[(?:[^\[\]']|'.|\[(?:[^\[\]']|'.|\[(?:[^\[\]']|'.|\[(?:[^\[\]']|'.)*\])*\])*\])*\]`;
+  // An unquoted external workbook prefix (`[Book.xlsx]Sheet2!`) is part of the sheet prefix, so its cell
+  // reference is not read as a reference to this workbook's sheet of the same name. External references
+  // themselves stay unsupported (PD-271, PD-338).
+  const SHEET_BODY = String.raw`(?:${SHEET_NAME}(?::${SHEET_NAME})?|${GROUP_RE}${SHEET_NAME}(?::${SHEET_NAME})?)`;
   const TOKEN_SOURCE =
-    String.raw`"(?:[^"]|"")*"|` + GROUP_RE + String.raw`|(?<![\p{L}\p{N}_.$!])((?:${SHEET_NAME}(?::${SHEET_NAME})?)!)?` +
+    String.raw`"(?:[^"]|"")*"|(?<![\p{L}\p{N}_.$!])((?:${SHEET_BODY})!)?` +
     `(${CELL}(?::${CELL})?|${COL_RANGE}|${ROW_RANGE})` +
-    String.raw`(?![\p{L}\p{N}_(!])`;
+    String.raw`(?![\p{L}\p{N}_(!])|` + GROUP_RE;
   const TOKEN_RE = new RegExp(TOKEN_SOURCE, "gu");
   // The same pattern that reads one token at `lastIndex` (the step-by-step formula calculation, PD-454).
   const TOKEN_AT_RE = new RegExp(TOKEN_SOURCE, "uy");
 
-  host.__CONSORSOFFICE_SHEET_REF_TOKENS__ = { TOKEN_RE, TOKEN_AT_RE };
+  function isExternalSheetPrefix(sheet) {
+    if (typeof sheet !== "string" || sheet === "") return false;
+    const body = sheet.endsWith("!") ? sheet.slice(0, -1) : sheet;
+    if (body.startsWith("'") && body.endsWith("'")) return body.slice(1, -1).startsWith("[");
+    return body.startsWith("[");
+  }
+
+  host.__CONSORSOFFICE_SHEET_REF_TOKENS__ = { TOKEN_RE, TOKEN_AT_RE, isExternalSheetPrefix };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

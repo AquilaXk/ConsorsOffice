@@ -4,7 +4,7 @@
 (function (host) {
   "use strict";
 
-  const { TOKEN_RE } = host.__CONSORSOFFICE_SHEET_REF_TOKENS__;
+  const { TOKEN_RE, isExternalSheetPrefix } = host.__CONSORSOFFICE_SHEET_REF_TOKENS__;
   const refsApi = () => host.__CONSORSOFFICE_SHEET_REFS__;
   const totalsApi = () => host.__CONSORSOFFICE_SHEET_TABLE_TOTALS__;
   // The characters of a table's name in front of its bracket group (`structured_ref.rs`).
@@ -52,6 +52,7 @@
     const open = openQuoteAt(text);
     for (const m of text.matchAll(TOKEN_RE)) {
       if (m[2] === undefined || (open >= 0 && m.index > open)) continue;
+      if (isExternalSheetPrefix(m[1])) continue;
       spans.push({ start: m.index, end: m.index + m[0].length, token: m[0], sheet: m[1] || "", ref: m[2] });
     }
     return spans;
@@ -651,6 +652,7 @@
     }
     if (bang <= 0) return null;
     const prefix = body.slice(0, bang + 1);
+    if (isExternalSheetPrefix(prefix)) return null;
     const rest = body.slice(bang + 1).trim();
     if (!rest || rest.split(":").length > 2) return null;
     const range = rangeOf(rest);

@@ -6,6 +6,7 @@
 use consorsoffice_sheet::axis::{
     rewrite_formula_refs, rewrite_sheet_names, Axis, AxisEdit, EditKind, SheetChange,
 };
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, WorkbookEngine};
 
 const TABS: [&str; 7] = [
     "Sheet1", "Sheet2", "Sheet3", "Sheet4", "Sheet5", "Sheet6", "Sheet7",
@@ -97,11 +98,74 @@ fn a_move_leaves_the_references_into_another_workbook() {
 fn a_row_edit_leaves_the_references_into_another_workbook() {
     let edit = AxisEdit::new(Axis::Row, EditKind::Insert, 0, 1).unwrap();
     for outside in ["[Book2.xlsx]Sheet1!A5", "'[Book2.xlsx]Sheet1'!A5"] {
-        let both = format!("={outside}+Sheet1!A5");
+        let both = format!("={outside}+Sheet2!A5");
         assert_eq!(
-            rewrite_formula_refs(&both, "Sheet1", "Sheet1", &edit, false).as_deref(),
-            Some(format!("={outside}+Sheet1!A6").as_str()),
+            rewrite_formula_refs(&both, "Sheet1", "Sheet2", &edit, false).as_deref(),
+            Some(format!("={outside}+Sheet2!A6").as_str()),
             "{both}"
         );
     }
+}
+
+#[test]
+fn a_column_edit_leaves_the_references_into_another_workbook() {
+    let edit = AxisEdit::new(Axis::Col, EditKind::Insert, 0, 1).unwrap();
+    for outside in [
+        "[Book2.xlsx]Sheet1!B2",
+        "'[Book2.xlsx]Sheet1'!B2",
+        "[Book2.xlsx]Sheet1:Sheet3!B2",
+        "'[Book2.xlsx]Sheet1:Sheet3'!B2",
+    ] {
+        let both = format!("={outside}+Sheet2!B2");
+        assert_eq!(
+            rewrite_formula_refs(&both, "Sheet1", "Sheet2", &edit, false).as_deref(),
+            Some(format!("={outside}+Sheet2!C2").as_str()),
+            "{both}"
+        );
+    }
+}
+
+#[test]
+fn an_external_reference_never_reads_a_sheet_of_this_workbook() {
+    let mut wb = WorkbookEngine::new();
+    wb.add_sheet("Sheet1");
+    wb.add_sheet("Book2Sheet2").set_cell("A1", "42").unwrap();
+    wb.add_sheet("Book2").set_cell("A1", "7").unwrap();
+    wb.add_sheet("[Book2]Sheet2").set_cell("A1", "99").unwrap();
+    wb.add_sheet("Sheet2").set_cell("A1", "5").unwrap();
+    let formulas = [
+        "=[Book2]Sheet2!A1",
+        "=[Book2]Sheet2!A1+1",
+        "=SUM([Book2]Sheet2!A1:B2)",
+        "=SUM([Book2.xlsx]Sheet2!A1)",
+        "=SUM([Book2.xlsx]Sheet2!A1#)",
+        "=SUM([Book2.xlsx]Sheet2:Sheet6!A1)",
+        "='[Book2]Sheet2'!A1",
+        "='[Book2.xlsx]Sheet2'!A1",
+        "=SUM('[Book2]Sheet2:Sheet6'!A1)",
+        "=SUM('[Book2.xlsx]Sheet2:Sheet6'!A1)",
+        "=[Book2]Sheet1!A1",
+        "=[Book2]!MyName",
+        "=LET(x,1,[Book2]Sheet2!A1+x)",
+    ];
+    for (i, formula) in formulas.iter().enumerate() {
+        let cell = format!("A{}", i + 1);
+        wb.set_cell("Sheet1", &cell, *formula).unwrap();
+        assert_eq!(
+            wb.evaluate_cell("Sheet1", &cell),
+            EvaluatedCellValue::Error(FormulaError::Ref),
+            "{formula}"
+        );
+    }
+    // References inside this workbook still read the sheet they name.
+    wb.set_cell("Sheet1", "B1", "=Book2!A1").unwrap();
+    wb.set_cell("Sheet1", "B2", "=Sheet2!A1").unwrap();
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "B1"),
+        EvaluatedCellValue::Number(7.0)
+    );
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "B2"),
+        EvaluatedCellValue::Number(5.0)
+    );
 }

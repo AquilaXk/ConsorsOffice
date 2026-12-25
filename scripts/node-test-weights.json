@@ -443,6 +443,7 @@
   "test-webui-sheet-edit-box.mjs": 42,
   "test-webui-sheet-editing.mjs": 152,
   "test-webui-sheet-extensions-pd428.mjs": 17,
+  "test-webui-sheet-external-link-contract.mjs": 1,
   "test-webui-sheet-fill-core.mjs": 1,
   "test-webui-sheet-fill-menu-pd444.mjs": 125,
   "test-webui-sheet-fill-series-pd444.mjs": 1,

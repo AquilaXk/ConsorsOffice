@@ -500,6 +500,7 @@
     const editedLower = String(editedSheet || "").toLowerCase();
     return formula.replace(tokenRe, (match, sheetPrefix, refToken) => {
       if (!refToken) return match;
+      if (host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.isExternalSheetPrefix?.(sheetPrefix)) return match;
       const targetSheet = sheetPrefix ? unquoteSheetPrefix(sheetPrefix) : formulaSheet;
       if (!targetSheet || targetSheet.toLowerCase() !== editedLower) return match;
       if (!refToken.includes(":")) {

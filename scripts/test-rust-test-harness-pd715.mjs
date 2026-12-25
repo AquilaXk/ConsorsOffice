@@ -15,7 +15,7 @@ const HARNESSES = {
     format_doc: { modules: 57, tests: 451 },
     format_hwp: { modules: 9, tests: 75 },
     format_pages: { modules: 22, tests: 173 },
-    format_sheet: { modules: 71, tests: 506 },
+    format_sheet: { modules: 72, tests: 509 },
     format_slide: { modules: 22, tests: 165 },
     format_zip: { modules: 2, tests: 3 },
   },
@@ -23,7 +23,7 @@ const HARNESSES = {
     sheet_analysis: { modules: 13, tests: 81 },
     sheet_core: { modules: 6, tests: 38 },
     sheet_dynamic: { modules: 20, tests: 132 },
-    sheet_formula: { modules: 29, tests: 218 },
+    sheet_formula: { modules: 29, tests: 220 },
     sheet_openformula_conformance: { modules: 16, tests: 873 },
   },
   app: {
@@ -37,8 +37,8 @@ const HARNESSES = {
 };
 
 const MAX_TARGETS = 16;
-const BASELINE_TESTS = 3527;
-const BASELINE_MODULES = 417;
+const BASELINE_TESTS = 3532;
+const BASELINE_MODULES = 418;
 const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function crateTestsDir(crate) {

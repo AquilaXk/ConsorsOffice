@@ -486,6 +486,42 @@ fn a_moved_span_end_survives_a_save_and_a_reopen_in_the_new_tab_order() {
 }
 
 #[test]
+fn external_references_stay_unchanged_and_survive_save_and_reopen() {
+    let id = open_with(
+        &["Sheet2", "T"],
+        &[
+            ("T!A1", "=[Book2.xlsx]Sheet2!A1"),
+            ("T!A2", "='[Book2.xlsx]Sheet2'!A1"),
+            ("T!A3", "=Sheet2!A1"),
+        ],
+    );
+    let renamed = call(&refs(
+        &id,
+        "\"op\":\"rename\",\"sheet\":\"Sheet2\",\"newName\":\"Renamed\"",
+    ));
+    assert_eq!(
+        texts(&renamed),
+        vec![("T!A3".to_string(), "=Renamed!A1".to_string())]
+    );
+    let deleted = call(&refs(&id, "\"op\":\"delete\",\"sheet\":\"Sheet2\""));
+    assert_eq!(
+        texts(&deleted),
+        vec![("T!A3".to_string(), "=#REF!".to_string())]
+    );
+    let sheets = r#"[{"name":"Sheet2","cells":[{"ref":"A1","raw":"5"}]},{"name":"T","cells":[{"ref":"A1","raw":"=[Book2.xlsx]Sheet2!A1"},{"ref":"A2","raw":"='[Book2.xlsx]Sheet2'!A1"},{"ref":"A3","raw":"=Sheet2!A1"}]}]"#;
+    for fmt in ["xlsx", "ods"] {
+        let reopened = saved_and_reopened(fmt, sheets);
+        for raw in [
+            r#""raw":"=[Book2.xlsx]Sheet2!A1""#,
+            r#""raw":"='[Book2.xlsx]Sheet2'!A1""#,
+            r#""raw":"=Sheet2!A1""#,
+        ] {
+            assert!(reopened.contains(raw), "{fmt}: {reopened}");
+        }
+    }
+}
+
+#[test]
 fn hostile_move_requests_change_nothing() {
     let id = open_with(&["S", "T"], &[("T!A1", "=SUM(S:T!A1)")]);
     let long: Vec<String> = (0..64).map(|i| format!("\"S{i}\"")).collect();

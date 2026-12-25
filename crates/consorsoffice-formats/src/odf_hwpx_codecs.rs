@@ -197,7 +197,15 @@ impl OdfCodec {
                     }
                 }
                 if let Some(end) = close_idx {
-                    out.push_str(&Self::convert_openformula_bracket_inner(&body[start..end]));
+                    if body[end + 1..].starts_with('!')
+                        || crate::structured_ref::sheet_prefix_end(&body[end + 1..]).is_some()
+                    {
+                        out.push('[');
+                        out.push_str(&body[start..end]);
+                        out.push(']');
+                    } else {
+                        out.push_str(&Self::convert_openformula_bracket_inner(&body[start..end]));
+                    }
                 } else {
                     out.push('[');
                     out.push_str(&body[start..]);

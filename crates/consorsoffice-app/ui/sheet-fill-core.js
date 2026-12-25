@@ -374,6 +374,7 @@
       if (!qualified && (next === undefined || !"@#[".includes(next))) continue;
       const end = groupEnd(formula, i);
       if (end < 0) continue;
+      if (!qualified && /^\s*(?:'(?:[^']|'')+'|[\p{L}\p{N}_.]+(?::[\p{L}\p{N}_.]+)?)!/u.test(formula.slice(end))) continue;
       const start = qualified ? nameStart : i;
       const open = i;
       const table = tableFor(qualified ? formula.slice(start, i) : null);

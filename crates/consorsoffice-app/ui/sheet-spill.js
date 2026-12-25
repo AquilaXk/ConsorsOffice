@@ -404,6 +404,7 @@
     // matchAll copies the shared constant regexp and its lastIndex; no per-cell RegExp construction.
     for (const m of formula.matchAll(tokens)) {
       if (!m[2]) continue;
+      if (host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.isExternalSheetPrefix?.(m[1])) continue;
       const named = m[1] ? m[1].slice(0, -1).replace(QUOTED_SHEET_RE, "$1").replace(DOUBLED_QUOTE_RE, "'") : sheet;
       const cell = parseRef(m[2].split(":")[0].replaceAll("$", ""));
       if (hitsOmitted(named, cell)) return PIVOT_OMITTED_NOTE;

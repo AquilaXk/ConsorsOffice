@@ -66,7 +66,7 @@ fn plain_range(refers_to: &str) -> Option<(String, CellBox)> {
         .strip_prefix('\'')
         .map_or(sheet, |s| s.strip_suffix('\'').unwrap_or(s))
         .replace("''", "'");
-    Some((sheet, CellBox::parse(range)?)).filter(|(s, _)| !s.is_empty())
+    Some((sheet, CellBox::parse(range)?)).filter(|(s, _)| !s.is_empty() && !s.starts_with('['))
 }
 
 fn absolute(cell: (u32, u32)) -> String {

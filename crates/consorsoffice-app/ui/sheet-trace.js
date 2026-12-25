@@ -13,6 +13,7 @@
   const ERROR_RE = /^#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!|BLOCKED!|CONNECT!)$/;
 
   const unquote = (name) => (name.startsWith("'") ? name.slice(1, -1).replace(/''/g, "'") : name);
+  const isExternalSheetPrefix = (prefix) => host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.isExternalSheetPrefix?.(prefix) === true;
   const isErrorValue = (v) => ERROR_RE.test(String(v ?? "").trim());
 
   function refBox(ref, grid, extent) {
@@ -44,6 +45,7 @@
       const [, prefix, ref] = m;
       if (ref === undefined) continue;
       if (prefix) {
+        if (isExternalSheetPrefix(prefix)) continue;
         const name = unquote(prefix.slice(0, -1));
         if (name.includes(":") && !prefix.startsWith("'")) continue;
         if (name.toLowerCase() !== mine) continue;
@@ -62,7 +64,7 @@
     const out = [];
     for (const m of String(formula).matchAll(tokens)) {
       const [, prefix, ref] = m;
-      if (ref === undefined || !prefix) continue;
+      if (ref === undefined || !prefix || isExternalSheetPrefix(prefix)) continue;
       const name = unquote(prefix.slice(0, -1));
       if (!name || name.toLowerCase() === mine) continue;
       const box = refBox(ref, grid, extent);

@@ -227,6 +227,11 @@ fn tokenize(text: &str) -> Vec<Tok<'_>> {
     while i < bytes.len() {
         let b = bytes[i];
         if b == b'[' {
+            if let Some(end) = crate::structured_ref::external_workbook_prefix_end(text, i) {
+                out.push(Tok::Quoted(&text[i..end]));
+                i = end;
+                continue;
+            }
             let named = i > 0 && text[..i].chars().last().is_some_and(is_word_char);
             let opens = bytes[i + 1..]
                 .iter()
@@ -462,6 +467,19 @@ fn anchor_calls<'a>(tokens: Vec<Tok<'a>>) -> Vec<Tok<'a>> {
             let mut start = out.len() - 1;
             if start >= 2 && out[start - 1] == Tok::Punct('!') {
                 start -= 2;
+                while start >= 2
+                    && out[start - 1] == Tok::Punct(':')
+                    && matches!(&out[start - 2], Tok::Word(_) | Tok::Quoted(_))
+                {
+                    start -= 2;
+                }
+                if start > 0 {
+                    if let Some(Tok::Quoted(prefix)) = out.get(start - 1) {
+                        if prefix.starts_with('[') && prefix.ends_with(']') {
+                            start -= 1;
+                        }
+                    }
+                }
             }
             let reference: Vec<Tok> = out.split_off(start);
             out.push(Tok::Word(Cow::Borrowed("_xlfn.ANCHORARRAY")));
@@ -697,6 +715,29 @@ mod tests {
         assert_eq!(
             to_file_formula("STDEV.S(A1:A3)+IFNA(B1, 0)"),
             "_xlfn.STDEV.S(A1:A3)+_xlfn.IFNA(B1, 0)"
+        );
+    }
+
+    #[test]
+    fn external_workbook_references_keep_their_spelling() {
+        for text in [
+            "[Book2.xlsx]Sheet2!A1",
+            "'[Book2.xlsx]Sheet 2'!A1",
+            "SUM([Book2.xlsx]Sheet2:Sheet6!A1)",
+            "SUM('[Book2.xlsx]Sheet2:Sheet6'!A1)",
+            "SUM([Book2.xlsx]Sheet2!A1#)",
+            "SUM('[Book2.xlsx]Sheet2'!A1#)",
+            "SUM([1]Sheet2!A1#)",
+            "[Book2.xlsx]!MyName",
+            "LET(x,1,[x]Sheet2!A1+x)",
+            "SUM(Sheet1:Sheet3!A1#)",
+        ] {
+            let file = to_file_formula(text);
+            assert_eq!(from_file_formula(&file), text, "{text} -> {file}");
+        }
+        assert_eq!(
+            to_file_formula("SUM([Book2.xlsx]Sheet2!A1#)"),
+            "SUM(_xlfn.ANCHORARRAY([Book2.xlsx]Sheet2!A1))"
         );
     }
 

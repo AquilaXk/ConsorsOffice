@@ -25,6 +25,7 @@ mod sheet_default_col_width_pd303;
 mod sheet_default_row_height;
 mod sheet_defaults_formats_pd308;
 mod sheet_extensions_pd428;
+mod sheet_external_links;
 mod sheet_filter_roundtrip;
 mod sheet_gridlines_pd444;
 mod sheet_korean_defaults_pd306;

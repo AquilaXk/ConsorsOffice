@@ -15,10 +15,10 @@
     "astro": "astro"
   },
   "devDependencies": {
-    "@astrojs/markdown-remark": "^7.3.0",
-    "@astrojs/starlight": "^0.41.7",
-    "@fontsource-variable/geist": "^5.3.0",
-    "@fontsource-variable/geist-mono": "5.3.0",
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@astrojs/starlight": "^0.43.4",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "astro": "^7.3.3",
     "esbuild": "^0.28.1",
     "wanted-sans": "1.0.3"

@@ -13,7 +13,7 @@ use crate::rich_image::MAX_ALT_TEXT_BYTES;
 use crate::sheet_styling::sheet_chart::ChartAnchor;
 use crate::sheet_styling::sheet_equation_omml::validate_sheet_omml;
 use crate::sheet_styling::sheet_media_notes::image_anchor_within_bounds;
-use crate::sheet_styling::sheet_object_arrange::SheetShapeGradient;
+use crate::sheet_styling::sheet_object_arrange::{SheetShapeGradient, MAX_OBJECT_ID_BYTES};
 use crate::{ConsorsOfficeError, SheetStyling};
 
 pub const MAX_SHEET_SHAPES_PER_SHEET: usize = 64;
@@ -192,7 +192,7 @@ impl SheetFloatingShape {
             && self
                 .group_id
                 .as_deref()
-                .is_none_or(|g| !g.trim().is_empty() && g.len() <= MAX_SHAPE_ID_BYTES)
+                .is_none_or(|g| !g.trim().is_empty() && g.len() <= MAX_OBJECT_ID_BYTES)
             && self
                 .math_omml
                 .as_deref()

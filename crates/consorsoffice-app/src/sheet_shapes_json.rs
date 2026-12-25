@@ -1,7 +1,7 @@
 //! JSON wire serialization and `structure` row/column shifting for worksheet
 //! floating shapes and text boxes (`shapes`, `PD-425`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 
 use consorsoffice_formats::{
@@ -71,6 +71,13 @@ fn json_num(v: &StrictJsonValue) -> Option<f64> {
         StrictJsonValue::Number(raw) => raw.parse::<f64>().ok().filter(|n| n.is_finite()),
         _ => None,
     }
+}
+
+fn first_duplicate(ids: &[String]) -> Option<&str> {
+    let mut seen = HashSet::with_capacity(ids.len());
+    ids.iter()
+        .find(|id| !seen.insert(id.as_str()))
+        .map(String::as_str)
 }
 
 fn parse_stroke_centipt(
@@ -162,6 +169,7 @@ fn parse_opt_group_id(
     match opt_str(entries, "groupId", "도형 groupId")? {
         None => Ok(None),
         Some(s) if s.trim().is_empty() => Ok(None),
+        Some(s) if s.trim() != s => Err(invalid("도형 groupId 앞뒤에 공백이 있습니다.")),
         Some(s) if s.len() > MAX_OBJECT_ID_BYTES => {
             Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "도형 groupId 길이가 허용 상한을 초과했습니다.".to_string(),
@@ -185,6 +193,7 @@ pub(crate) fn parse_shapes(
         )));
     }
     let mut out = Vec::with_capacity(items.len());
+    let mut seen_ids = HashSet::with_capacity(items.len());
     for (idx, item) in items.iter().enumerate() {
         let Some(obj) = item.as_object() else {
             return Err(invalid("도형 항목이 객체여야 합니다."));
@@ -192,6 +201,9 @@ pub(crate) fn parse_shapes(
         let id = match opt_str(obj, "id", "도형 id")? {
             None => format!("shape-{}", idx + 1),
             Some(s) if s.trim().is_empty() => return Err(invalid("도형 id가 비어 있습니다.")),
+            Some(s) if s.trim() != s => {
+                return Err(invalid("도형 id 앞뒤에 공백이 있습니다."));
+            }
             Some(s) if s.len() > MAX_SHAPE_ID_BYTES => {
                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "도형 id 길이가 허용 상한을 초과했습니다.".to_string(),
@@ -199,6 +211,9 @@ pub(crate) fn parse_shapes(
             }
             Some(s) => s.to_string(),
         };
+        if !seen_ids.insert(id.clone()) {
+            return Err(invalid(&format!("중복된 도형 id입니다: {id}")));
+        }
         let kind_str = opt_str(obj, "kind", "도형 종류")?.unwrap_or("rect");
         let kind = SheetShapeKind::parse_json(kind_str)
             .ok_or_else(|| invalid(&format!("지원하지 않는 도형 종류입니다: {kind_str}")))?;
@@ -392,6 +407,9 @@ fn parse_id_list(
         if s.trim().is_empty() {
             return Err(invalid(&format!("{label} 항목이 비어 있습니다.")));
         }
+        if s.trim() != s {
+            return Err(invalid(&format!("{label} 항목 앞뒤에 공백이 있습니다.")));
+        }
         if s.len() > MAX_OBJECT_ID_BYTES {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "{label} 항목 길이가 허용 상한({MAX_OBJECT_ID_BYTES}바이트)을 초과했습니다."
@@ -414,12 +432,22 @@ pub(crate) fn parse_object_arrange(
         StrictJsonValue::get_field(obj, "order").filter(|x| !matches!(x, StrictJsonValue::Null))
     {
         arrange.order = parse_id_list(raw, "objectArrange.order", MAX_OBJECT_ARRANGE_ENTRIES)?;
+        if let Some(duplicate) = first_duplicate(&arrange.order) {
+            return Err(invalid(&format!(
+                "objectArrange.order 항목이 중복되었습니다: {duplicate}"
+            )));
+        }
     }
     if let Some(raw) =
         StrictJsonValue::get_field(obj, "hiddenIds").filter(|x| !matches!(x, StrictJsonValue::Null))
     {
         arrange.hidden_ids =
             parse_id_list(raw, "objectArrange.hiddenIds", MAX_OBJECT_ARRANGE_ENTRIES)?;
+        if let Some(duplicate) = first_duplicate(&arrange.hidden_ids) {
+            return Err(invalid(&format!(
+                "objectArrange.hiddenIds 항목이 중복되었습니다: {duplicate}"
+            )));
+        }
     }
     if let Some(raw) = StrictJsonValue::get_field(obj, "transforms")
         .filter(|x| !matches!(x, StrictJsonValue::Null))
@@ -437,6 +465,9 @@ pub(crate) fn parse_object_arrange(
         for (id, tf_val) in entries {
             if id.trim().is_empty() {
                 return Err(invalid("개체 변형 id가 비어 있습니다."));
+            }
+            if id.trim() != id.as_str() {
+                return Err(invalid("개체 변형 id 앞뒤에 공백이 있습니다."));
             }
             if id.len() > MAX_OBJECT_ID_BYTES {
                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
@@ -482,6 +513,9 @@ pub(crate) fn parse_object_arrange(
                 .filter(|s| !s.trim().is_empty())
                 .ok_or_else(|| invalid("그룹 id가 비어 있습니다."))?
                 .to_string();
+            if id.trim() != id {
+                return Err(invalid("그룹 id 앞뒤에 공백이 있습니다."));
+            }
             let members_val = StrictJsonValue::get_field(g_obj, "members")
                 .ok_or_else(|| invalid("그룹 members가 필요합니다."))?;
             let members = parse_id_list(members_val, "그룹 members", MAX_OBJECT_GROUP_MEMBERS)?;

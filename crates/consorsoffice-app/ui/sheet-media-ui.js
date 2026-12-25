@@ -123,13 +123,16 @@
       return n;
     }
 
-    function commitImagesMutation(sheet, nextImages, nextArrange) {
+    function commitImagesMutation(sheet, nextImages, nextArrange, nextShapes) {
       return enqueueWorkspaceHistoryOp(async () => {
         await drainInFlightSheetWork();
         commitIfEditing?.();
         const step = sheetHistory.begin({ parts: ["sheetLayout"] });
-        if (nextArrange !== undefined) {
-          layoutApi.setFloatingObjects(sheet, { images: nextImages, objectArrange: nextArrange });
+        if (nextArrange !== undefined || nextShapes !== undefined) {
+          const patch = { images: nextImages };
+          if (nextArrange !== undefined) patch.objectArrange = nextArrange;
+          if (nextShapes !== undefined) patch.shapes = nextShapes;
+          layoutApi.setFloatingObjects(sheet, patch);
         } else {
           layoutApi.setImages(sheet, nextImages);
         }
@@ -229,7 +232,10 @@
       if (selectedImageId === imageId) selectedImageId = null;
       const arr = arrangeApi();
       const nextArrange = arr ? arr.pruneArrangeWithout(sheet, imageId) : undefined;
-      await commitImagesMutation(sheet, next, nextArrange);
+      const baseShapes = layoutApi.shapesOf(sheet);
+      const synced = arr && nextArrange !== undefined ? arr.syncShapeGroupIds(baseShapes, nextArrange) : baseShapes;
+      const nextShapes = synced !== baseShapes ? synced : undefined;
+      await commitImagesMutation(sheet, next, nextArrange, nextShapes);
       focusAnchor?.();
       say("그림 삭제");
       return true;

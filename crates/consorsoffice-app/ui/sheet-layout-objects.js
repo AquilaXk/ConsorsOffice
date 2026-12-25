@@ -196,8 +196,8 @@
     const fromRow = Math.max(0, Math.min(1048575, Number.isFinite(Number(a.fromRow)) ? Math.trunc(Number(a.fromRow)) : 0));
     const colOffEmu = Math.max(0, Math.min(0x7fffffff, Math.round(Number(a.colOffEmu) || 0)));
     const rowOffEmu = Math.max(0, Math.min(0x7fffffff, Math.round(Number(a.rowOffEmu) || 0)));
-    const widthPx = Math.max(1, Math.min(4096, Math.round(Number(a.widthPx ?? a.width) || fallbackW || 240)));
-    const heightPx = Math.max(1, Math.min(4096, Math.round(Number(a.heightPx ?? a.height) || fallbackH || 160)));
+    const widthPx = Math.max(1, Math.min(8192, Math.round(Number(a.widthPx ?? a.width) || fallbackW || 240)));
+    const heightPx = Math.max(1, Math.min(8192, Math.round(Number(a.heightPx ?? a.height) || fallbackH || 160)));
     const leftRaw = a.leftPx !== undefined ? Number(a.leftPx) : Number(a.left);
     const topRaw = a.topPx !== undefined ? Number(a.topPx) : Number(a.top);
     const leftPx = Math.max(0, Math.min(50000000, Math.round(Number.isFinite(leftRaw) ? leftRaw : fromCol * DEFAULT_COL_PX + Math.round(colOffEmu / EMU_PER_PX))));
@@ -271,6 +271,14 @@
     return [...byRef.values()];
   }
 
+  const HEX6_RE = /^#?[0-9a-f]{6}$/i;
+  const SHAPE_ANCHOR_LIMITS = Object.freeze({
+    fromCol: [0, 16383], fromRow: [0, 1048575], toCol: [0, 16383], toRow: [0, 1048575],
+    colOffEmu: [0, 0x7fffffff], rowOffEmu: [0, 0x7fffffff], toColOffEmu: [0, 0x7fffffff], toRowOffEmu: [0, 0x7fffffff],
+    leftPx: [0, 50000000], topPx: [0, 50000000], left: [0, 50000000], top: [0, 50000000],
+    widthPx: [1, 8192], heightPx: [1, 8192], width: [1, 8192], height: [1, 8192],
+  });
+
   function normalizeShapeColor(val, fallback) {
     if (val === "none" || val === null) return "none";
     const s = String(val ?? "").trim();
@@ -294,50 +302,133 @@
     return { from, to, angleDeg: normalizeDeg360(raw.angleDeg) };
   }
 
+  function parseHexColor(raw, label, fallback) {
+    if (raw === undefined) return fallback;
+    if (raw === null) return "none";
+    if (typeof raw !== "string") throw new Error(label + " 값이 문자열이어야 합니다.");
+    const s = raw.trim();
+    if (!s || s.toLowerCase() === "none") return "none";
+    if (!HEX6_RE.test(s)) throw new Error(label + " 색상 형식이 올바르지 않습니다.");
+    return "#" + s.replace(/^#/, "").toUpperCase();
+  }
+
+  function parseShapeNumber(v, label) {
+    if (typeof v !== "number" || !Number.isFinite(v)) throw new Error(label + " 값이 유한한 숫자여야 합니다.");
+    return v;
+  }
+
+  function parseShapeDegrees(raw, label) {
+    if (raw === undefined || raw === null) return 0;
+    const n = Math.round(parseShapeNumber(raw, label));
+    if (n < 0 || n >= 360) throw new Error(label + " 값이 허용 범위(0..360)를 벗어났습니다.");
+    return n;
+  }
+
+  function parseShapeBool(raw, label) {
+    if (raw === undefined || raw === null) return false;
+    if (typeof raw !== "boolean") throw new Error(label + " 값이 불리언이어야 합니다.");
+    return raw;
+  }
+
+  function parseShapeGradient(raw) {
+    if (raw === undefined || raw === null) return null;
+    if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("도형 그라데이션 값이 객체여야 합니다.");
+    const from = parseHexColor(raw.from, "도형 그라데이션 시작 색", "none");
+    const to = parseHexColor(raw.to, "도형 그라데이션 끝 색", "none");
+    if (from === "none" || to === "none") throw new Error("도형 그라데이션 색이 필요합니다.");
+    return { from, to, angleDeg: parseShapeDegrees(raw.angleDeg, "도형 그라데이션 각도") };
+  }
+
+  function validateShapeAnchor(raw) {
+    if (raw === undefined || raw === null) return;
+    if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("도형 anchor 형식이 올바르지 않습니다.");
+    for (const [key, [lo, hi]] of Object.entries(SHAPE_ANCHOR_LIMITS)) {
+      const v = raw[key];
+      if (v === undefined || v === null) continue;
+      if (typeof v !== "number" || !Number.isFinite(v) || !Number.isInteger(v) || v < lo || v > hi) {
+        throw new Error("도형 anchor." + key + " 값이 유효하지 않습니다.");
+      }
+    }
+  }
+
   function shapesFromJson(rawList) {
     if (rawList === undefined || rawList === null) return [];
     if (!Array.isArray(rawList)) throw new Error("도형 목록 형식이 올바르지 않습니다.");
     if (rawList.length > MAX_SHAPES_PER_SHEET) {
       throw new Error("시트당 도형 수 한도(" + MAX_SHAPES_PER_SHEET + "개)를 초과했습니다.");
     }
+    const seen = new Set();
     return rawList.map((item, idx) => {
-      if (!item || typeof item !== "object") throw new Error("도형 항목이 올바르지 않습니다.");
-      const kind = SHAPE_KIND_SET.has(item.kind) ? item.kind : "rect";
+      if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("도형 항목이 올바르지 않습니다.");
+      const idRaw = item.id === undefined || item.id === null ? "" : item.id;
+      if (typeof idRaw !== "string") throw new Error("도형 id가 문자열이어야 합니다.");
+      const id = idRaw === "" ? "shape-" + (idx + 1) : idRaw.trim();
+      if (!id) throw new Error("도형 id가 비어 있습니다.");
+      if (id !== idRaw && idRaw !== "") throw new Error("도형 id 앞뒤에 공백이 있습니다.");
+      if (utf8ByteLength(id) > 128) throw new Error("도형 id 길이가 허용 상한을 초과했습니다.");
+      if (seen.has(id)) throw new Error("중복된 도형 id입니다: " + id);
+      seen.add(id);
+      const kindRaw = item.kind === undefined || item.kind === null ? "rect" : item.kind;
+      if (typeof kindRaw !== "string" || !SHAPE_KIND_SET.has(kindRaw)) {
+        throw new Error("지원하지 않는 도형 종류입니다: " + String(kindRaw));
+      }
+      const kind = kindRaw;
       const isTb = kind === "textBox";
-      const fill = normalizeShapeColor(item.fill, isTb ? "#FFFFFF" : "#D9E1F2");
-      const gradient = normalizeGradient(item.gradient);
-      const stroke = normalizeShapeColor(item.stroke, "#4472C4");
-      const swNum = Number(item.strokeWidthPt);
-      const strokeWidthPt = Number.isFinite(swNum) && swNum >= 0 ? Math.min(100, Math.round(swNum * 100) / 100) : stroke === "none" ? 0 : 1.25;
-      const textColor = normalizeShapeColor(item.textColor, "#1F2937");
-      const fsNum = Number(item.fontSizePt);
-      const fontSizePt = Number.isFinite(fsNum) ? Math.max(6, Math.min(144, Math.round(fsNum))) : 11;
+      const nameRaw = item.name === undefined || item.name === null ? "" : item.name;
+      if (typeof nameRaw !== "string") throw new Error("도형 이름이 문자열이어야 합니다.");
+      if (utf8ByteLength(nameRaw) > 256) throw new Error("도형 이름 길이가 허용 상한을 초과했습니다.");
+      const name = nameRaw || (isTb ? "텍스트 상자 " : "도형 ") + (idx + 1);
+      const textRaw = item.text === undefined || item.text === null ? "" : item.text;
+      if (typeof textRaw !== "string") throw new Error("도형 텍스트가 문자열이어야 합니다.");
+      if (utf8ByteLength(textRaw) > MAX_SHAPE_TEXT_BYTES) throw new Error("도형 텍스트 길이가 허용 상한을 초과했습니다.");
+      const fill = parseHexColor(item.fill, "도형 fill", isTb ? "#FFFFFF" : "#D9E1F2");
+      const gradient = parseShapeGradient(item.gradient);
+      const stroke = parseHexColor(item.stroke, "도형 stroke", "#4472C4");
+      const swRaw = item.strokeWidthPt === undefined || item.strokeWidthPt === null
+        ? (stroke === "none" ? 0 : 1.25)
+        : parseShapeNumber(item.strokeWidthPt, "도형 선 두께");
+      if (swRaw < 0) throw new Error("도형 선 두께가 0 이상의 숫자여야 합니다.");
+      const strokeWidthPt = Math.round(swRaw * 100) / 100;
+      if (strokeWidthPt > 100) throw new Error("도형 선 두께가 허용 상한(100pt)을 초과했습니다.");
+      const textColorParsed = parseHexColor(item.textColor, "도형 텍스트 색", "#1F2937");
+      const textColor = textColorParsed === "none" ? "#1F2937" : textColorParsed;
+      const fsRaw = item.fontSizePt === undefined || item.fontSizePt === null ? 11 : parseShapeNumber(item.fontSizePt, "도형 글꼴 크기");
+      const fontSizePt = Math.round(fsRaw);
+      if (fontSizePt < 6 || fontSizePt > 144) throw new Error("도형 글꼴 크기가 허용 범위(6..144pt)를 벗어났습니다.");
+      validateShapeAnchor(item.anchor);
       const out = {
-        id: trimUtf8(item.id || "shape-" + (idx + 1), 128),
-        name: trimUtf8(item.name || (isTb ? "텍스트 상자 " : "도형 ") + (idx + 1), 256),
+        id,
+        name,
         kind,
-        text: trimUtf8(item.text ?? "", MAX_SHAPE_TEXT_BYTES),
+        text: textRaw,
         fill,
         stroke,
         strokeWidthPt,
-        textColor: textColor === "none" ? "#1F2937" : textColor,
+        textColor,
         fontSizePt,
-        bold: item.bold === true,
-        italic: item.italic === true,
+        bold: parseShapeBool(item.bold, "도형 bold"),
+        italic: parseShapeBool(item.italic, "도형 italic"),
         anchor: normalizeImageAnchor(item.anchor, isTb ? 200 : 180, isTb ? 76 : 96),
       };
-      if (typeof item.alt === "string" && item.alt.trim()) {
+      if (item.alt !== undefined && item.alt !== null) {
+        if (typeof item.alt !== "string") throw new Error("도형 대체 텍스트가 문자열이어야 합니다.");
+        if (utf8ByteLength(item.alt) > 1024) throw new Error("도형 대체 텍스트 길이가 허용 상한(1024바이트)을 초과했습니다.");
         const clean = item.alt.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
-        if (clean) out.alt = trimUtf8(clean, 1024);
+        if (clean) out.alt = clean;
       }
       if (gradient) out.gradient = gradient;
-      const rot = normalizeDeg360(item.rot);
+      const rot = parseShapeDegrees(item.rot, "도형 회전 각도");
       if (rot !== 0) out.rot = rot;
-      if (item.flipH === true) out.flipH = true;
-      if (item.flipV === true) out.flipV = true;
-      if (item.hidden === true) out.hidden = true;
-      if (typeof item.groupId === "string" && item.groupId.trim()) {
-        out.groupId = trimUtf8(item.groupId.trim(), MAX_OBJECT_ID_BYTES);
+      if (parseShapeBool(item.flipH, "도형 flipH")) out.flipH = true;
+      if (parseShapeBool(item.flipV, "도형 flipV")) out.flipV = true;
+      if (parseShapeBool(item.hidden, "도형 hidden")) out.hidden = true;
+      if (item.groupId !== undefined && item.groupId !== null) {
+        if (typeof item.groupId !== "string") throw new Error("도형 groupId가 문자열이어야 합니다.");
+        const gid = item.groupId.trim();
+        if (gid) {
+          if (utf8ByteLength(gid) > MAX_OBJECT_ID_BYTES) throw new Error("도형 groupId 길이가 허용 상한을 초과했습니다.");
+          out.groupId = gid;
+        }
       }
       if (item.mathOmml !== undefined && item.mathOmml !== null && item.mathOmml !== "") {
         const omml = validateMathOmml(item.mathOmml);
@@ -391,6 +482,20 @@
     return { mime, imageId, widthPx: widthPx || 1, heightPx: heightPx || 1 };
   }
 
+  function parseArrangeDegrees(raw, label) {
+    if (raw === undefined || raw === null) return 0;
+    if (typeof raw !== "number" || !Number.isFinite(raw)) throw new Error(label + " 값이 유한한 숫자여야 합니다.");
+    const n = Math.round(raw);
+    if (n < 0 || n >= 360) throw new Error(label + " 값이 허용 범위(0..360)를 벗어났습니다.");
+    return n;
+  }
+
+  function parseArrangeBool(raw, label) {
+    if (raw === undefined || raw === null) return false;
+    if (typeof raw !== "boolean") throw new Error(label + " 값이 불리언이어야 합니다.");
+    return raw;
+  }
+
   function objectArrangeFromJson(raw) {
     if (raw === undefined || raw === null) return null;
     if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("개체 정렬 메타데이터 형식이 올바르지 않습니다.");
@@ -401,12 +506,14 @@
       const seen = new Set();
       const out = [];
       for (const item of list) {
-        if (typeof item !== "string" || !item.trim()) throw new Error(label + " 항목이 비어 있습니다.");
-        const id = trimUtf8(item.trim(), MAX_OBJECT_ID_BYTES);
-        if (!seen.has(id)) {
-          seen.add(id);
-          out.push(id);
-        }
+        if (typeof item !== "string") throw new Error(label + " 항목이 문자열이어야 합니다.");
+        const id = item.trim();
+        if (!id) throw new Error(label + " 항목이 비어 있습니다.");
+        if (id !== item) throw new Error(label + " 항목 앞뒤에 공백이 있습니다.");
+        if (utf8ByteLength(id) > MAX_OBJECT_ID_BYTES) throw new Error(label + " 항목 길이가 허용 상한(" + MAX_OBJECT_ID_BYTES + "바이트)을 초과했습니다.");
+        if (seen.has(id)) throw new Error(label + " 항목이 중복되었습니다: " + id);
+        seen.add(id);
+        out.push(id);
       }
       return out;
     };
@@ -421,16 +528,21 @@
       if (keys.length > MAX_OBJECT_ARRANGE_ENTRIES) {
         throw new Error("개체 변형 수가 허용 상한(" + MAX_OBJECT_ARRANGE_ENTRIES + ")을 초과했습니다.");
       }
+      const seenKeys = new Set();
       for (const k of keys) {
         const trimmedKey = k.trim();
         if (!trimmedKey) throw new Error("개체 변형 id가 비어 있습니다.");
+        if (trimmedKey !== k) throw new Error("개체 변형 id 앞뒤에 공백이 있습니다.");
+        if (utf8ByteLength(trimmedKey) > MAX_OBJECT_ID_BYTES) throw new Error("개체 변형 id 길이가 허용 상한(" + MAX_OBJECT_ID_BYTES + "바이트)을 초과했습니다.");
+        if (seenKeys.has(trimmedKey)) throw new Error("개체 변형 id가 중복되었습니다: " + trimmedKey);
+        seenKeys.add(trimmedKey);
         const tf = Object.prototype.hasOwnProperty.call(raw.transforms, k) ? raw.transforms[k] : null;
-        if (!tf || typeof tf !== "object") throw new Error("개체 변형 항목이 올바르지 않습니다.");
-        const rot = normalizeDeg360(tf.rot);
-        const flipH = tf.flipH === true;
-        const flipV = tf.flipV === true;
+        if (!tf || typeof tf !== "object" || Array.isArray(tf)) throw new Error("개체 변형 항목이 올바르지 않습니다.");
+        const rot = parseArrangeDegrees(tf.rot, "개체 회전 각도");
+        const flipH = parseArrangeBool(tf.flipH, "개체 flipH");
+        const flipV = parseArrangeBool(tf.flipV, "개체 flipV");
         if (rot !== 0 || flipH || flipV) {
-          transforms[trimUtf8(trimmedKey, MAX_OBJECT_ID_BYTES)] = { rot, flipH, flipV };
+          transforms[trimmedKey] = { rot, flipH, flipV };
         }
       }
     }
@@ -441,13 +553,20 @@
         throw new Error("개체 그룹 수가 허용 상한(" + MAX_OBJECT_GROUPS_PER_SHEET + ")을 초과했습니다.");
       }
       const byId = new Map();
+      const owner = new Map();
       for (const g of raw.groups) {
-        if (!g || typeof g !== "object" || typeof g.id !== "string" || !g.id.trim()) {
+        if (!g || typeof g !== "object" || Array.isArray(g) || typeof g.id !== "string" || !g.id.trim()) {
           throw new Error("개체 그룹 항목이 올바르지 않습니다.");
         }
-        const id = trimUtf8(g.id.trim(), MAX_OBJECT_ID_BYTES);
+        if (g.id.trim() !== g.id) throw new Error("개체 그룹 id 앞뒤에 공백이 있습니다.");
+        const id = g.id.trim();
+        if (utf8ByteLength(id) > MAX_OBJECT_ID_BYTES) throw new Error("개체 그룹 id 길이가 허용 상한(" + MAX_OBJECT_ID_BYTES + "바이트)을 초과했습니다.");
         if (byId.has(id)) throw new Error("중복된 개체 그룹 id입니다: " + id);
         const members = normIds(g.members, "개체 그룹 구성원", MAX_OBJECT_GROUP_MEMBERS);
+        for (const m of members) {
+          if (owner.has(m)) throw new Error("개체 '" + m + "'이 둘 이상의 그룹에 중복 소속되어 있습니다.");
+          owner.set(m, id);
+        }
         byId.set(id, members);
         groups.push({ id, members });
       }
@@ -471,6 +590,57 @@
     return out;
   }
 
+  /// Checks that object ids do not collide across kinds and that the arrangement metadata only names live objects and groups.
+  /// Charts may share an id (a sheet keeps them by position), so chart ids are only checked against other kinds.
+  function validateObjectReferences(layout) {
+    const chartIds = new Set();
+    for (const item of Array.isArray(layout?.charts) ? layout.charts : []) {
+      const id = item?.id;
+      if (typeof id !== "string" || !id) throw new Error("chart id가 비어 있습니다.");
+      chartIds.add(id);
+    }
+    const objects = new Set(chartIds);
+    for (const [kind, list] of [["image", layout?.images], ["shape", layout?.shapes]]) {
+      const seen = new Set();
+      for (const item of Array.isArray(list) ? list : []) {
+        const id = item?.id;
+        if (typeof id !== "string" || !id) throw new Error(kind + " id가 비어 있습니다.");
+        if (objects.has(id) || seen.has(id)) throw new Error("중복된 개체 id입니다: " + id);
+        seen.add(id);
+        objects.add(id);
+      }
+    }
+    const arrange = layout?.objectArrange || null;
+    const groups = Array.isArray(arrange?.groups) ? arrange.groups : [];
+    const groupIds = new Set();
+    for (const g of groups) {
+      if (objects.has(g.id)) throw new Error("개체 그룹 id가 개체 id와 겹칩니다: " + g.id);
+      if (groupIds.has(g.id)) throw new Error("중복된 개체 그룹 id입니다: " + g.id);
+      groupIds.add(g.id);
+    }
+    const known = new Set([...objects, ...groupIds]);
+    for (const [label, list] of [["개체 순서", arrange?.order], ["숨김 개체", arrange?.hiddenIds]]) {
+      for (const id of Array.isArray(list) ? list : []) {
+        if (!known.has(id)) throw new Error(label + "가 없는 개체를 참조합니다: " + id);
+      }
+    }
+    for (const id of Object.keys(arrange?.transforms || {})) {
+      if (!known.has(id)) throw new Error("개체 변형이 없는 개체를 참조합니다: " + id);
+    }
+    for (const g of groups) {
+      for (const m of g.members || []) {
+        if (!known.has(m)) throw new Error("개체 그룹 '" + g.id + "'이 없는 구성원 '" + m + "'을 참조합니다.");
+      }
+    }
+    for (const sh of Array.isArray(layout?.shapes) ? layout.shapes : []) {
+      if (!sh.groupId) continue;
+      if (!groupIds.has(sh.groupId)) throw new Error("도형 '" + sh.id + "'이 없는 그룹 '" + sh.groupId + "'을 참조합니다.");
+      const group = groups.find((g) => g.id === sh.groupId);
+      if (!group || !group.members.includes(sh.id)) throw new Error("도형 '" + sh.id + "'이 그룹 '" + sh.groupId + "'의 구성원이 아닙니다.");
+    }
+    return layout;
+  }
+
   host.__CONSORSOFFICE_SHEET_LAYOUT_OBJECTS__ = {
     MAX_CHARTS_PER_SHEET, MAX_CHART_SERIES, MAX_IMAGES_PER_SHEET, MAX_IMAGES_WORKBOOK,
     MAX_SHAPES_PER_SHEET, MAX_SHAPES_WORKBOOK, MAX_SHAPE_TEXT_BYTES, MAX_SHAPE_OMML_BYTES, SHAPE_KINDS,
@@ -478,6 +648,6 @@
     MAX_SINGLE_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES, MAX_NOTES_PER_SHEET, MAX_NOTES_WORKBOOK,
     MAX_NOTE_AUTHOR_BYTES, MAX_NOTE_TEXT_BYTES, EMU_PER_PX, DEFAULT_COL_PX,
     CHART_TYPES, CHART_LEGENDS, editAsOf, emuOffsets, trimUtf8, parseRef1, normalizeDeg360, normalizeGradient,
-    normalizeChartAnchor, chartsFromJson, parseImageHeader, normalizeImageAnchor, imagesFromJson, shapesFromJson, validateMathOmml, backgroundFromJson, objectArrangeFromJson, notesFromJson,
+    normalizeChartAnchor, chartsFromJson, parseImageHeader, normalizeImageAnchor, imagesFromJson, shapesFromJson, validateMathOmml, backgroundFromJson, objectArrangeFromJson, validateObjectReferences, notesFromJson,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -747,13 +747,19 @@ impl RichSlideDeck {
                     "덱 전체 개체 수({total_elements})가 상한({MAX_ELEMENTS_PER_DECK})을 초과했습니다."
                 )));
             }
+            let mut ids: HashSet<&str> = HashSet::with_capacity(slide.elements.len());
             for el in &slide.elements {
                 el.validate()?;
+                if !ids.insert(el.id()) {
+                    return Err(ConsorsOfficeError::InvalidArgument(format!(
+                        "슬라이드 개체 id가 중복되었습니다: '{}'",
+                        el.id()
+                    )));
+                }
                 if let SlideElement::Image { image, .. } = el {
                     total_image_bytes = total_image_bytes.saturating_add(image.bytes().len());
                 }
             }
-            let ids: HashSet<&str> = slide.elements.iter().map(SlideElement::id).collect();
             slide.ext.validate(&ids)?;
             crate::rich_slide_ext::check_actions(&slide.ext.fx, self.slides.len())?;
             total_comments += slide.ext.comments.len();

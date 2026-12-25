@@ -39,7 +39,7 @@
   const tbApi = () => host.__CONSORSOFFICE_DOC_TEXT_BOX__;
 
   let selectedSet = new Set();
-  let lastGroupMembers = [];
+  let lastDissolvedGroups = [];
   let objIdSeq = 1;
   const boundEditors = new WeakSet();
 
@@ -295,7 +295,7 @@
       for (const el of targets) el.dataset.eoObjGroup = String(gid);
       return { changed: true };
     });
-    lastGroupMembers = targets.slice();
+    lastDissolvedGroups = [];
     feedback(env.document, `그룹 ${gid} 생성 (${targets.length}개)`);
   }
 
@@ -304,7 +304,13 @@
     const targets = activeObjects(env).filter((el) => el.dataset?.eoObjGroup);
     if (targets.length === 0) return feedback(env.document, "그룹화된 개체가 없습니다");
     if (hasLocked(targets)) return feedback(env.document, "잠긴 개체는 그룹 해제할 수 없습니다");
-    lastGroupMembers = targets.slice();
+    const byGroup = new Map();
+    for (const el of targets) {
+      const gid = el.dataset.eoObjGroup;
+      if (!byGroup.has(gid)) byGroup.set(gid, []);
+      byGroup.get(gid).push(el);
+    }
+    lastDissolvedGroups = [...byGroup.values()].filter((members) => members.length >= 2).map((members) => members.slice());
     env.runs.withUndo(() => {
       for (const el of targets) delete el.dataset.eoObjGroup;
       return { changed: true };
@@ -314,10 +320,32 @@
 
   function regroupObjects(env) {
     if (guardEdit(env)) return false;
-    const live = lastGroupMembers.filter((el) => env.editor?.contains?.(el));
-    if (live.length < 2) return feedback(env.document, "다시 그룹화할 개체가 없습니다");
-    setMultiSelection(live, env.editor);
-    groupObjects(env);
+    const live = activeObjects(env);
+    const selected = new Set(live);
+    const pending = lastDissolvedGroups
+      .map((members) => members.filter((el) => env.editor?.contains?.(el)))
+      .filter((members) => members.length >= 2 && members.some((el) => selected.has(el)));
+    if (pending.length === 0) return feedback(env.document, "다시 그룹화할 개체가 없습니다");
+    const all = pending.flat();
+    if (hasLocked(all)) return feedback(env.document, "잠긴 개체는 그룹화할 수 없습니다");
+    const made = [];
+    const gids = [];
+    env.runs.withUndo(() => {
+      let changed = false;
+      for (const members of pending) {
+        const gid = nextGroupId(env.editor);
+        if (!gid) break;
+        for (const el of members) el.dataset.eoObjGroup = String(gid);
+        made.push(...members);
+        gids.push(gid);
+        changed = true;
+      }
+      return changed ? { changed: true } : false;
+    });
+    if (made.length === 0) return feedback(env.document, "그룹 한도(256개)를 초과했습니다");
+    lastDissolvedGroups = [];
+    setMultiSelection(made, env.editor);
+    feedback(env.document, `그룹 ${gids.at(-1)} 생성 (${made.length}개)`);
   }
 
   function toggleLockObjects(env) {

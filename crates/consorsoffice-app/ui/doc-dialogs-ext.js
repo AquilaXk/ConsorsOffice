@@ -510,15 +510,33 @@
         return;
       }
       const kindRaw = $("doc-shape-type")?.value || "roundRect";
+      const colorOf = (id, fallback) => {
+        const raw = String($(id)?.value || "").trim();
+        if (!raw) return fallback;
+        return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw) ? raw : null;
+      };
+      const numberOf = (id, fallback, lo, hi) => {
+        const raw = String($(id)?.value ?? "").trim();
+        if (!raw) return fallback;
+        const n = Number(raw);
+        return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
+      };
+      const fillHex = colorOf("doc-shape-fill", "#dbeafe");
+      const strokeHex = colorOf("doc-shape-stroke", "#2563eb");
+      const textColor = colorOf("doc-shape-text-color", "#1f2937");
+      const strokeW = numberOf("doc-shape-stroke-w", 2, 0.25, 12);
+      const wMm = numberOf("doc-shape-w", 64, 24, 180);
+      const hMm = numberOf("doc-shape-h", 28, 12, 120);
+      if (fillHex === null || strokeHex === null || textColor === null || strokeW === null || wMm === null || hMm === null) return;
       const spec = {
         kind: SHAPE_KINDS.has(kindRaw) ? kindRaw : "roundRect",
         text: String($("doc-shape-text")?.value || "").trim() || "도형",
-        fillHex: $("doc-shape-fill")?.value || "#dbeafe",
-        strokeHex: $("doc-shape-stroke")?.value || "#2563eb",
-        strokeW: Number($("doc-shape-stroke-w")?.value) || 2,
-        textColor: $("doc-shape-text-color")?.value || "#1f2937",
-        wMm: Number($("doc-shape-w")?.value) || 64,
-        hMm: Number($("doc-shape-h")?.value) || 28,
+        fillHex,
+        strokeHex,
+        strokeW,
+        textColor,
+        wMm,
+        hMm,
         alt: String($("doc-shape-alt")?.value || "").trim().slice(0, 1024),
       };
       const target = editingShapeFig;

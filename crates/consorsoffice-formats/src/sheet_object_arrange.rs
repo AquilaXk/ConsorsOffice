@@ -133,6 +133,18 @@ impl SheetObjectArrange {
         {
             check_object_id(id)?;
         }
+        let mut seen = HashSet::with_capacity(self.order.len());
+        if let Some(duplicate) = self.order.iter().find(|id| !seen.insert(id.as_str())) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "시트 개체 순서에 중복된 id '{duplicate}'가 있습니다."
+            )));
+        }
+        seen.clear();
+        if let Some(duplicate) = self.hidden_ids.iter().find(|id| !seen.insert(id.as_str())) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "시트 숨김 개체에 중복된 id '{duplicate}'가 있습니다."
+            )));
+        }
         for (&_, &tf) in &self.transforms {
             if !tf.within_bounds() {
                 return Err(ConsorsOfficeError::InvalidArgument(
@@ -189,6 +201,11 @@ fn check_object_id(id: &str) -> Result<(), ConsorsOfficeError> {
             "시트 개체 id가 비어 있습니다.".to_string(),
         ));
     }
+    if id.trim() != id {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "시트 개체 id 앞뒤에 공백이 있습니다: '{id}'"
+        )));
+    }
     if id.len() > MAX_OBJECT_ID_BYTES {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 개체 id 길이가 허용 상한({MAX_OBJECT_ID_BYTES}바이트)을 초과했습니다."
@@ -225,12 +242,98 @@ fn check_group_depth<'a>(
     Ok(())
 }
 
+/// Validates that object ids are unique across charts, pictures, and shapes and that every reference in
+/// the sheet's arrangement metadata names a live object or group.
+pub fn validate_styling_object_references(st: &SheetStyling) -> Result<(), ConsorsOfficeError> {
+    let mut objects: HashSet<&str> = HashSet::new();
+    for chart in &st.charts {
+        if chart.id.is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "시트 차트 id가 비어 있습니다.".to_string(),
+            ));
+        }
+        objects.insert(chart.id.as_str());
+    }
+    let mut other_objects: HashSet<&str> = HashSet::new();
+    for id in st
+        .images
+        .iter()
+        .map(|i| i.id.as_str())
+        .chain(st.shapes.iter().map(|s| s.id.as_str()))
+    {
+        if objects.contains(id) || !other_objects.insert(id) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "시트 개체 id가 중복되었습니다: '{id}'"
+            )));
+        }
+        objects.insert(id);
+    }
+    let mut groups: HashSet<&str> = HashSet::new();
+    for g in &st.object_arrange.groups {
+        if objects.contains(g.id.as_str()) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "시트 개체 그룹 id가 개체 id와 겹칩니다: '{}'",
+                g.id
+            )));
+        }
+        if !groups.insert(g.id.as_str()) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "중복된 시트 개체 그룹 id '{}'입니다.",
+                g.id
+            )));
+        }
+    }
+    let known: HashSet<&str> = objects.iter().chain(groups.iter()).copied().collect();
+    for id in st
+        .object_arrange
+        .order
+        .iter()
+        .chain(st.object_arrange.hidden_ids.iter())
+        .chain(st.object_arrange.transforms.keys())
+    {
+        if !known.contains(id.as_str()) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "시트 개체 정렬이 없는 개체 '{id}'를 참조합니다."
+            )));
+        }
+    }
+    for g in &st.object_arrange.groups {
+        for m in &g.members {
+            if !known.contains(m.as_str()) {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "시트 개체 그룹 '{}'이 없는 구성원 '{}'을 참조합니다.",
+                    g.id, m
+                )));
+            }
+        }
+    }
+    for sh in &st.shapes {
+        let Some(gid) = sh.group_id.as_deref() else {
+            continue;
+        };
+        let Some(group) = st.object_arrange.groups.iter().find(|g| g.id == gid) else {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "시트 도형 '{}'이 없는 그룹 '{gid}'을 참조합니다.",
+                sh.id
+            )));
+        };
+        if !group.members.iter().any(|m| m == &sh.id) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "시트 도형 '{}'이 그룹 '{gid}'의 구성원이 아닙니다.",
+                sh.id
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Validates workbook-wide arrangement metadata fail-closed.
 pub fn validate_workbook_object_arrange(
     stylings: &[SheetStyling],
 ) -> Result<(), ConsorsOfficeError> {
     for st in stylings {
         st.object_arrange.validate()?;
+        validate_styling_object_references(st)?;
     }
     Ok(())
 }

@@ -92,6 +92,60 @@
     return compactArrange({ order, hiddenIds, transforms, groups });
   }
 
+  // Shapes carry their parent group id as well as the arrangement's group list; keep the two in sync after a
+  // group loses a member or dissolves so no shape keeps a dangling group reference.
+  function syncShapeGroupIds(shapes, arrange) {
+    const source = Array.isArray(shapes) ? shapes : [];
+    const parentOf = new Map();
+    for (const g of Array.isArray(arrange?.groups) ? arrange.groups : []) {
+      for (const m of Array.isArray(g.members) ? g.members : []) parentOf.set(m, g.id);
+    }
+    let changed = false;
+    const out = source.map((sh) => {
+      const gid = parentOf.get(sh.id);
+      if (sh.groupId === gid) return sh;
+      changed = true;
+      const next = { ...sh };
+      if (gid) next.groupId = gid;
+      else delete next.groupId;
+      return next;
+    });
+    return changed ? out : source;
+  }
+
+  // Shifts a unit (one object or a whole group) by the same delta, keeping it inside the sheet content bounds
+  // without changing the relative positions of its members.
+  function shiftElementsBy(els, dxRaw, dyRaw) {
+    if (!Array.isArray(els) || els.length === 0) return false;
+    const dx = Math.round(Number(dxRaw) || 0);
+    const dy = Math.round(Number(dyRaw) || 0);
+    const minX = Math.min(...els.map((e) => e.x));
+    const maxX = Math.max(...els.map((e) => e.x));
+    const minY = Math.min(...els.map((e) => e.y));
+    const maxY = Math.max(...els.map((e) => e.y));
+    const adx = dx > 0 ? Math.min(dx, Math.max(0, MAX_POS_PX - maxX)) : Math.max(dx, -minX);
+    const ady = dy > 0 ? Math.min(dy, Math.max(0, MAX_POS_PX - maxY)) : Math.max(dy, -minY);
+    if (adx === 0 && ady === 0) return false;
+    for (const el of els) {
+      el.x = Math.round(el.x + adx);
+      el.y = Math.round(el.y + ady);
+    }
+    return true;
+  }
+
+  function clampElementsTogether(els) {
+    if (!Array.isArray(els) || els.length === 0) return;
+    const minX = Math.min(...els.map((e) => e.x)), maxX = Math.max(...els.map((e) => e.x));
+    const minY = Math.min(...els.map((e) => e.y)), maxY = Math.max(...els.map((e) => e.y));
+    const dx = minX < 0 ? -minX : maxX > MAX_POS_PX ? MAX_POS_PX - maxX : 0;
+    const dy = minY < 0 ? -minY : maxY > MAX_POS_PX ? MAX_POS_PX - maxY : 0;
+    if (dx === 0 && dy === 0) return;
+    for (const el of els) {
+      el.x = Math.round(el.x + dx);
+      el.y = Math.round(el.y + dy);
+    }
+  }
+
   function createSheetObjectArrange(deps) {
     const {
       document,
@@ -417,11 +471,8 @@
       const res = await commitMutation(sheet, (snap) => {
         const ids = targetIds.filter((id) => snap.byId.has(id));
         if (ids.length === 0) return false;
-        for (const id of ids) {
-          const el = snap.byId.get(id);
-          el.x = clamp(Math.round(el.x + dx), 0, MAX_POS_PX);
-          el.y = clamp(Math.round(el.y + dy), 0, MAX_POS_PX);
-        }
+        const els = ids.map((id) => snap.byId.get(id));
+        shiftElementsBy(els, dx, dy);
         return { ok: true };
       });
       if (!res.ok) return false;
@@ -496,10 +547,7 @@
             const u = sorted[i];
             const dx = horiz ? Math.round(cursor - u.box.x) : 0;
             const dy = horiz ? 0 : Math.round(cursor - u.box.y);
-            for (const el of u.els) {
-              el.x = clamp(Math.round(el.x + dx), 0, MAX_POS_PX);
-              el.y = clamp(Math.round(el.y + dy), 0, MAX_POS_PX);
-            }
+            shiftElementsBy(u.els, dx, dy);
             cursor += (horiz ? u.box.w : u.box.h) + gap;
           }
         } else {
@@ -518,10 +566,7 @@
             else if (kind === "top") dy = minY - u.box.y;
             else if (kind === "bottom") dy = maxY - (u.box.y + u.box.h);
             else if (kind === "middle") dy = midY - (u.box.y + u.box.h / 2);
-            for (const el of u.els) {
-              el.x = clamp(Math.round(el.x + dx), 0, MAX_POS_PX);
-              el.y = clamp(Math.round(el.y + dy), 0, MAX_POS_PX);
-            }
+            shiftElementsBy(u.els, dx, dy);
           }
         }
         return { ok: true, note: "개체 맞춤을 적용했습니다." };
@@ -635,10 +680,7 @@
           return { ok: false, note: "차트는 회전하거나 대칭할 수 없습니다." };
         }
         grpApi.transform(els, change);
-        for (const el of els) {
-          el.x = clamp(Math.round(el.x), 0, MAX_POS_PX);
-          el.y = clamp(Math.round(el.y), 0, MAX_POS_PX);
-        }
+        clampElementsTogether(els);
         return { ok: true, note: "개체를 회전했습니다." };
       });
       if (res.note) say(res.note);
@@ -831,6 +873,7 @@
       setSelectObjectsMode,
       isSelectObjectsMode: modeOn,
       syncArrangeTransform,
+      syncShapeGroupIds,
       pruneArrangeWithout: (sheet, removedId) => {
         const remaining = [
           ...layoutApi.chartsOf(sheet).map((c) => c.id),

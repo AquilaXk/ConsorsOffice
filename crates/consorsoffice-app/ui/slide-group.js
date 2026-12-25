@@ -6,10 +6,15 @@
   // coordinates and a group has no frame of its own: it moves, turns and flips its members. All
   // functions work on slide objects, so they run the same in the editor and in tests.
   const MAX_NESTING = 8;
+  const MAX_GROUPS = 64;
+  const MAX_MEMBERS = 256;
   const round2 = (v) => Math.round(v * 100) / 100;
   // Selector of the card of an element; ids come from files, so they are escaped.
   const cardSelector = (id) => `[data-element-id="${typeof host.CSS?.escape === "function" ? host.CSS.escape(String(id)) : String(id).replace(/["\\]/g, "\\$&")}"]`;
-  const norm360 = (deg) => round2(((deg % 360) + 360) % 360) % 360;
+  const norm360 = (deg) => {
+    const n = Number(deg);
+    return Number.isFinite(n) ? round2(((n % 360) + 360) % 360) % 360 : 0;
+  };
   const groupsOf = (slide) => (Array.isArray(slide?.groups) ? slide.groups : []);
   const groupById = (slide, id) => groupsOf(slide).find((g) => g.id === id) || null;
   const parentOf = (slide, id) => groupsOf(slide).find((g) => g.members.includes(id)) || null;
@@ -52,15 +57,44 @@
     return "grp-" + n;
   }
 
+  const existsInSlide = (slide, id) =>
+    typeof id === "string" && id !== "" &&
+    ((slide?.elements || []).some((e) => e.id === id) || groupById(slide, id) !== null);
+
+  // Deepest group-in-group chain under an id (0 for an element or a flat group); a corrupt cycle stops at the limit.
+  function innerDepth(slide, id, depth = 0, seen = new Set()) {
+    const g = groupById(slide, id);
+    if (!g || depth > MAX_NESTING || seen.has(id)) return 0;
+    seen.add(id);
+    let deepest = 0;
+    for (const m of g.members) {
+      if (groupById(slide, m)) deepest = Math.max(deepest, 1 + innerDepth(slide, m, depth + 1, seen));
+    }
+    seen.delete(id);
+    return deepest;
+  }
+
+  function addedDepth(slide, units) {
+    let deepest = 0;
+    for (const id of units) {
+      if (groupById(slide, id)) deepest = Math.max(deepest, 1 + innerDepth(slide, id));
+    }
+    return deepest;
+  }
+
   // Ties the outermost groups or elements of `ids` into one group and gathers its elements in the draw
   // order at the place of the topmost one. Returns the new group id, or null when fewer than two remain.
   function group(slide, ids) {
+    if (!Array.isArray(ids) || !ids.every((id) => existsInSlide(slide, id))) return null;
     const units = [...new Set(ids.map((id) => topOf(slide, id)))];
-    if (units.length < 2) return null;
+    if (units.length < 2 || units.length > MAX_MEMBERS) return null;
+    const groups = groupsOf(slide);
+    if (groups.length >= MAX_GROUPS) return null;
+    if (addedDepth(slide, units) > MAX_NESTING) return null;
     const gid = nextGroupId(slide);
-    slide.groups = [...groupsOf(slide), { id: gid, members: units }];
+    slide.groups = [...groups, { id: gid, members: units }];
     const leaves = new Set(units.flatMap((u) => leavesOf(slide, u)));
-    const els = slide.elements;
+    const els = Array.isArray(slide.elements) ? slide.elements : [];
     const last = els.reduce((at, e, i) => (leaves.has(e.id) ? i : at), -1);
     const picked = els.filter((e) => leaves.has(e.id));
     slide.elements = els.flatMap((e, i) => (i === last ? picked : leaves.has(e.id) ? [] : [e]));
@@ -69,6 +103,7 @@
 
   // Dissolves the outermost group of each id; returns the ids of the elements that were in them.
   function ungroup(slide, ids) {
+    if (!Array.isArray(ids)) return [];
     const freed = new Set();
     for (const id of ids) {
       const top = topOf(slide, id);
@@ -81,6 +116,7 @@
 
   // What `ungroup(slide, ids)` would dissolve, as the member lists of the outermost groups (each once), for `regroup`.
   function dissolvable(slide, ids) {
+    if (!Array.isArray(ids)) return [];
     const tops = new Set(ids.map((id) => topOf(slide, id)));
     return [...tops].map((top) => groupById(slide, top)).filter(Boolean).map((g) => [...g.members]);
   }
@@ -89,13 +125,14 @@
   // exist and stand on their own (a unit that went into another group since is not tied again); returns the new group id,
   // or null when they no longer do.
   function regroup(slide, units) {
-    const exists = (id) => (slide.elements || []).some((e) => e.id === id) || groupById(slide, id) !== null;
-    if (units.length < 2 || !units.every((u) => exists(u) && topOf(slide, u) === u)) return null;
+    if (!Array.isArray(units) || units.length < 2) return null;
+    if (!units.every((u) => existsInSlide(slide, u) && topOf(slide, u) === u)) return null;
     return group(slide, units);
   }
 
   function rotatedBounds(el) {
-    const rad = ((el.rot || 0) * Math.PI) / 180;
+    const rot = Number.isFinite(Number(el.rot)) ? Number(el.rot) : 0;
+    const rad = (rot * Math.PI) / 180;
     const s = Math.abs(Math.sin(rad)), c = Math.abs(Math.cos(rad));
     const w = el.w * c + el.h * s, h = el.w * s + el.h * c;
     return { x: el.x + (el.w - w) / 2, y: el.y + (el.h - h) / 2, w, h };
@@ -113,12 +150,17 @@
   };
 
   // The state a turn or flip starts from, kept so a drag can be recomputed from the same start.
-  const snapshot = (els) => els.map((el) => ({ el, cx: el.x + el.w / 2, cy: el.y + el.h / 2, rot: el.rot || 0, flipH: Boolean(el.flipH), flipV: Boolean(el.flipV) }));
+  const snapshot = (els) => els.map((el) => {
+    const rot = Number.isFinite(Number(el.rot)) ? Number(el.rot) : 0;
+    return { el, cx: el.x + el.w / 2, cy: el.y + el.h / 2, rot, flipH: Boolean(el.flipH), flipV: Boolean(el.flipV) };
+  });
 
   // Turns the snapshot's elements by `angle` degrees clockwise about `center`, after an optional mirror
   // across the vertical (`flipH`) or horizontal (`flipV`) axis through it. A mirror negates the
   // element's own rotation and toggles its flip flag; a half turn needs no such change.
   function transformAbout(snaps, center, { angle = 0, flipH = false, flipV = false } = {}) {
+    if (!Number.isFinite(Number(angle)) || !Number.isFinite(center?.x) || !Number.isFinite(center?.y)) return;
+    angle = Number(angle);
     const rad = (angle * Math.PI) / 180;
     const sin = Math.sin(rad), cos = Math.cos(rad);
     for (const s of snaps) {
@@ -138,8 +180,10 @@
 
   // One-shot turn or flip of `els` about their common center.
   function transform(els, change) {
-    if (els.length === 0) return;
-    transformAbout(snapshot(els), centerOf(els), change);
+    if (!Array.isArray(els) || els.length === 0) return;
+    const center = centerOf(els);
+    if (!Number.isFinite(center.x) || !Number.isFinite(center.y)) return;
+    transformAbout(snapshot(els), center, change);
   }
 
   host.__CONSORSOFFICE_SLIDE_GROUP__ = {

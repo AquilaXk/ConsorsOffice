@@ -246,7 +246,8 @@
       if (selectedShapeId === shapeId) selectedShapeId = null;
       const arr = arrangeApi();
       const nextArrange = arr ? arr.pruneArrangeWithout(sheet, shapeId) : undefined;
-      await commitShapesMutation(sheet, next, nextArrange);
+      const synced = arr && nextArrange !== undefined ? arr.syncShapeGroupIds(next, nextArrange) : next;
+      await commitShapesMutation(sheet, synced, nextArrange);
       focusAnchor?.();
       say("도형 삭제");
       return true;

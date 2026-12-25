@@ -27,6 +27,7 @@
   function createSlideClipboard(deps) {
     const { document, getActiveModule, getCanvas, setFeedback } = deps;
     let clipItems = [];
+    let clipGroups = [];
     let pasteSeq = 0;
 
     function cloneElement(el) {
@@ -44,6 +45,22 @@
       return one ? [one] : [];
     }
 
+    // Groups whose whole leaf set is part of the copied objects, so paste ties the copies back together.
+    function selectedGroups(canvas, items) {
+      const slide = canvas?.currentSlide?.();
+      const groups = Array.isArray(slide?.groups) ? slide.groups : [];
+      if (groups.length === 0) return [];
+      const leaves = (id, depth = 0) => {
+        const g = depth <= 8 ? groups.find((x) => x.id === id) : null;
+        return g ? g.members.flatMap((m) => leaves(m, depth + 1)) : [id];
+      };
+      const chosen = new Set(items.map((e) => e.id));
+      return groups.filter((g) => {
+        const ids = leaves(g.id);
+        return ids.length > 0 && ids.every((id) => chosen.has(id));
+      }).map((g) => ({ ...g, members: Array.isArray(g.members) ? [...g.members] : [] }));
+    }
+
     function copySelected() {
       const canvas = getCanvas?.();
       if (!canvas) return false;
@@ -53,6 +70,7 @@
         return false;
       }
       clipItems = items.map(cloneElement);
+      clipGroups = selectedGroups(canvas, items);
       pasteSeq = 0;
       setFeedback?.("슬라이드 개체 " + clipItems.length + "개 복사");
       return true;
@@ -68,6 +86,7 @@
       }
       const cutIds = new Set(items.map((e) => e.id));
       clipItems = items.map(cloneElement);
+      clipGroups = selectedGroups(canvas, items);
       pasteSeq = 0;
       const cut = canvas.mutateWithUndo?.((els) => {
         for (let i = els.length - 1; i >= 0; i -= 1) {
@@ -82,7 +101,53 @@
       return true;
     }
 
-    function insertOffsetBatch(items, stepCount, label) {
+    function appendRemappedGroups(canvas, els, groups, elemMap) {
+      if (!Array.isArray(groups) || groups.length === 0) return;
+      const slide = canvas.currentSlide?.();
+      if (!slide) return;
+      const existing = Array.isArray(slide.groups) ? slide.groups : [];
+      const used = new Set([...els.map((e) => String(e.id || "")), ...existing.map((g) => String(g.id || ""))]);
+      let seq = existing.length + 1;
+      const nextId = () => {
+        while (used.has("grp-" + seq)) seq += 1;
+        const id = "grp-" + seq;
+        used.add(id);
+        return id;
+      };
+      const groupMap = new Map();
+      for (const g of groups) groupMap.set(g.id, nextId());
+      const mappedGroupIds = new Set(groupMap.values());
+      let pending = groups.map((g) => {
+        const members = [];
+        for (const m of g.members) {
+          const mapped = elemMap.get(m) || groupMap.get(m);
+          if (mapped && !members.includes(mapped)) members.push(mapped);
+        }
+        return { id: groupMap.get(g.id), old: g, members };
+      }).filter((g) => g.members.length >= 2);
+      for (let changed = true; changed;) {
+        changed = false;
+        const live = new Set(pending.map((g) => g.id));
+        const next = [];
+        for (const g of pending) {
+          const members = g.members.filter((m) => !mappedGroupIds.has(m) || live.has(m));
+          if (members.length !== g.members.length) { g.members = members; changed = true; }
+          if (g.members.length >= 2) next.push(g);
+          else changed = true;
+        }
+        pending = next;
+      }
+      if (pending.length === 0) return;
+      const added = pending.map((g) => {
+        const out = { id: g.id, members: g.members };
+        if (g.old.name) out.name = g.old.name;
+        if (g.old.hidden === true) out.hidden = true;
+        return out;
+      });
+      slide.groups = [...existing, ...added];
+    }
+
+    function insertOffsetBatch(items, stepCount, label, groups = []) {
       const canvas = getCanvas?.();
       if (!canvas || !Array.isArray(items) || items.length === 0) return false;
       const stage = canvas.stageSize?.() || { w: 960, h: 540 };
@@ -104,6 +169,7 @@
           return id;
         };
         addedIds = [];
+        const elemMap = new Map();
         for (const src of items) {
           const copy = cloneElement(src);
           const id = freshId();
@@ -120,8 +186,10 @@
           if (norm) {
             els.push(norm);
             addedIds.push(norm.id);
+            elemMap.set(src.id, norm.id);
           }
         }
+        if (addedIds.length > 0) appendRemappedGroups(canvas, els, groups, elemMap);
         return addedIds.length > 0;
       });
       if (blocked) {
@@ -142,7 +210,7 @@
         return false;
       }
       pasteSeq += 1;
-      return insertOffsetBatch(clipItems, pasteSeq, "붙여넣기");
+      return insertOffsetBatch(clipItems, pasteSeq, "붙여넣기", clipGroups);
     }
 
     function pasteTextOnly() {
@@ -179,7 +247,7 @@
         setFeedback?.("복제할 슬라이드 개체를 먼저 선택하세요.");
         return false;
       }
-      return insertOffsetBatch(items.map(cloneElement), 1, "복제");
+      return insertOffsetBatch(items.map(cloneElement), 1, "복제", selectedGroups(canvas, items));
     }
 
     function canHandleKey(ev) {
@@ -254,7 +322,7 @@
       runMenuClipboard,
       handleKeydown,
       hasClipboard: () => clipItems.length > 0,
-      clearClipboard: () => { clipItems = []; pasteSeq = 0; },
+      clearClipboard: () => { clipItems = []; clipGroups = []; pasteSeq = 0; },
     };
   }
 

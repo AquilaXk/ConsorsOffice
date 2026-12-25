@@ -109,12 +109,15 @@
       return refs.refOf(sel.r1, sel.c1) + ":" + refs.refOf(Math.min(grid.MAX_ROWS, sel.r1 + 4), Math.min(grid.MAX_COLS, sel.c1 + 2));
     }
 
-    function commitChartsMutation(sheet, nextCharts, nextArrange) {
+    function commitChartsMutation(sheet, nextCharts, nextArrange, nextShapes) {
       return enqueueWorkspaceHistoryOp(async () => {
         await drainInFlightSheetWork();
         const step = sheetHistory.begin({ parts: ["sheetLayout"] });
-        if (nextArrange !== undefined) {
-          layoutApi.setFloatingObjects(sheet, { charts: nextCharts, objectArrange: nextArrange });
+        if (nextArrange !== undefined || nextShapes !== undefined) {
+          const patch = { charts: nextCharts };
+          if (nextArrange !== undefined) patch.objectArrange = nextArrange;
+          if (nextShapes !== undefined) patch.shapes = nextShapes;
+          layoutApi.setFloatingObjects(sheet, patch);
         } else {
           layoutApi.setCharts(sheet, nextCharts);
         }
@@ -314,7 +317,10 @@
       if (selectedChartId === chartId) selectedChartId = null;
       const arr = arrangeApi();
       const nextArrange = arr ? arr.pruneArrangeWithout(sheet, chartId) : undefined;
-      await commitChartsMutation(sheet, next, nextArrange);
+      const baseShapes = layoutApi.shapesOf(sheet);
+      const synced = arr && nextArrange !== undefined ? arr.syncShapeGroupIds(baseShapes, nextArrange) : baseShapes;
+      const nextShapes = synced !== baseShapes ? synced : undefined;
+      await commitChartsMutation(sheet, next, nextArrange, nextShapes);
       focusAnchor?.();
       return true;
     }

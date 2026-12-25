@@ -356,7 +356,9 @@ pub(crate) fn parse_layout(
     crate::sheet_page_json::parse_page(obj, styling)?;
     crate::sheet_protect_json::parse_sheet_protect(obj, styling)?;
     crate::sheet_meta_json::parse_ignored_errors(obj, styling)?;
-    parse_floating_objects(obj, styling)
+    parse_floating_objects(obj, styling)?;
+    consorsoffice_formats::validate_styling_object_references(styling)?;
+    Ok(())
 }
 
 /// Reads `charts` and `images`, which sit on the rows of the sheet (heights, default height, hidden rows, folded groups,

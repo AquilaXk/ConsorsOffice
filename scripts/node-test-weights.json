@@ -159,6 +159,7 @@
   "test-rust-test-harness-pd715.mjs": 1,
   "test-rust-toolchain-pin.mjs": 1,
   "test-scripts-contract.mjs": 1,
+  "test-shape-geometry-contract.mjs": 15,
   "test-shard-node-tests.mjs": 1,
   "test-sheet-errors-pd318.mjs": 1,
   "test-sheet-formula-point.mjs": 1,

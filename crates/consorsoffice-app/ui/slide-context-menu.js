@@ -50,34 +50,74 @@
       return one ? [one] : [];
     }
 
+    function selectionUnits(canvas) {
+      const els = canvas?.getElements?.() || [];
+      const ids = canvas?.getSelectedIds?.() || [];
+      const chosen = ids.length > 0
+        ? els.filter((e) => ids.includes(e.id))
+        : (canvas?.getSelectedElement?.() ? [canvas.getSelectedElement()] : []);
+      if (chosen.length === 0) return [];
+      const slide = canvas.currentSlide?.();
+      const api = host.__CONSORSOFFICE_SLIDE_GROUP__;
+      if (!slide || typeof api?.topOf !== "function" || typeof api?.leavesOf !== "function" || typeof api?.unionBounds !== "function") {
+        return chosen.map((el) => ({ els: [el], box: { x: el.x, y: el.y, w: el.w, h: el.h } }));
+      }
+      const byId = new Map(els.map((e) => [e.id, e]));
+      const seen = new Set();
+      const units = [];
+      for (const el of chosen) {
+        const top = api.topOf(slide, el.id);
+        if (seen.has(top)) continue;
+        seen.add(top);
+        const leaves = api.leavesOf(slide, top).map((id) => byId.get(id)).filter(Boolean);
+        if (leaves.length === 0) continue;
+        units.push({ els: leaves, box: api.unionBounds(leaves) });
+      }
+      return units;
+    }
+
+    function shiftUnit(unit, dxRaw, dyRaw, stage) {
+      const minX = Math.min(...unit.els.map((e) => e.x));
+      const maxX = Math.max(...unit.els.map((e) => e.x + e.w));
+      const minY = Math.min(...unit.els.map((e) => e.y));
+      const maxY = Math.max(...unit.els.map((e) => e.y + e.h));
+      const dx = dxRaw > 0 ? Math.min(dxRaw, Math.max(0, stage.w - maxX)) : Math.max(dxRaw, -minX);
+      const dy = dyRaw > 0 ? Math.min(dyRaw, Math.max(0, stage.h - maxY)) : Math.max(dyRaw, -minY);
+      if (dx === 0 && dy === 0) return false;
+      for (const el of unit.els) {
+        el.x = round2(el.x + dx);
+        el.y = round2(el.y + dy);
+      }
+      return true;
+    }
+
     function alignElements(mode) {
       const canvas = getCanvas?.();
       if (!canvas || !Object.hasOwn(ALIGN_LABELS, mode)) return false;
-      const targets = selectedList(canvas);
+      const units = selectionUnits(canvas);
       if (mode === "distribute-h" || mode === "distribute-v") {
-        if (targets.length < 3) {
+        if (units.length < 3) {
           setFeedback?.("간격을 동일하게 맞추려면 개체를 3개 이상 선택하세요.");
           return false;
         }
         const horiz = mode === "distribute-h";
+        const stage = canvas.stageSize?.() || { w: 960, h: 540 };
         let changed = false;
         canvas.mutateWithUndo?.(() => {
-          const sorted = targets.slice().sort((a, b) => (horiz ? a.x - b.x : a.y - b.y));
-          const first = sorted[0];
-          const last = sorted[sorted.length - 1];
-          const start = horiz ? first.x : first.y;
-          const end = horiz ? last.x + last.w : last.y + last.h;
-          const totalSize = sorted.reduce((acc, el) => acc + (horiz ? el.w : el.h), 0);
-          const gap = (end - start - totalSize) / (sorted.length - 1);
-          let cursor = start;
-          for (let i = 0; i < sorted.length; i += 1) {
-            const el = sorted[i];
-            if (i > 0 && i < sorted.length - 1) {
-              const nextCoord = round2(cursor);
-              if (horiz && el.x !== nextCoord) { el.x = nextCoord; changed = true; }
-              if (!horiz && el.y !== nextCoord) { el.y = nextCoord; changed = true; }
-            }
-            cursor += (horiz ? el.w : el.h) + gap;
+          changed = false;
+          const sorted = units.slice().sort((a, b) => (horiz ? a.box.x - b.box.x : a.box.y - b.box.y));
+          const first = sorted[0].box;
+          const last = sorted[sorted.length - 1].box;
+          const totalSpan = horiz ? last.x + last.w - first.x : last.y + last.h - first.y;
+          const totalSize = sorted.reduce((acc, unit) => acc + (horiz ? unit.box.w : unit.box.h), 0);
+          const gap = (totalSpan - totalSize) / (sorted.length - 1);
+          let cursor = horiz ? first.x + first.w + gap : first.y + first.h + gap;
+          for (let i = 1; i < sorted.length - 1; i += 1) {
+            const unit = sorted[i];
+            const dx = horiz ? round2(cursor - unit.box.x) : 0;
+            const dy = horiz ? 0 : round2(cursor - unit.box.y);
+            if (shiftUnit(unit, dx, dy, stage)) changed = true;
+            cursor += (horiz ? unit.box.w : unit.box.h) + gap;
           }
           return changed;
         });
@@ -85,39 +125,34 @@
         return changed;
       }
 
-      if (targets.length === 0) {
+      if (units.length === 0) {
         setFeedback?.("맞춤할 슬라이드 개체를 먼저 선택하세요.");
         return false;
       }
       const stage = canvas.stageSize?.() || { w: 960, h: 540 };
-      const box = targets.length === 1
+      const box = units.length === 1
         ? { minX: 0, maxX: stage.w, minY: 0, maxY: stage.h }
         : {
-            minX: Math.min(...targets.map((e) => e.x)),
-            maxX: Math.max(...targets.map((e) => e.x + e.w)),
-            minY: Math.min(...targets.map((e) => e.y)),
-            maxY: Math.max(...targets.map((e) => e.y + e.h)),
+            minX: Math.min(...units.map((u) => u.box.x)),
+            maxX: Math.max(...units.map((u) => u.box.x + u.box.w)),
+            minY: Math.min(...units.map((u) => u.box.y)),
+            maxY: Math.max(...units.map((u) => u.box.y + u.box.h)),
           };
       const midX = (box.minX + box.maxX) / 2;
       const midY = (box.minY + box.maxY) / 2;
       let changed = false;
       canvas.mutateWithUndo?.(() => {
-        for (const el of targets) {
-          let nx = el.x;
-          let ny = el.y;
-          if (mode === "align-left") nx = round2(box.minX);
-          else if (mode === "align-center") nx = round2(midX - el.w / 2);
-          else if (mode === "align-right") nx = round2(box.maxX - el.w);
-          else if (mode === "align-top") ny = round2(box.minY);
-          else if (mode === "align-middle") ny = round2(midY - el.h / 2);
-          else if (mode === "align-bottom") ny = round2(box.maxY - el.h);
-          nx = Math.max(0, Math.min(Math.max(0, stage.w - el.w), nx));
-          ny = Math.max(0, Math.min(Math.max(0, stage.h - el.h), ny));
-          if (nx !== el.x || ny !== el.y) {
-            el.x = nx;
-            el.y = ny;
-            changed = true;
-          }
+        changed = false;
+        for (const unit of units) {
+          let dx = 0;
+          let dy = 0;
+          if (mode === "align-left") dx = box.minX - unit.box.x;
+          else if (mode === "align-center") dx = midX - (unit.box.x + unit.box.w / 2);
+          else if (mode === "align-right") dx = box.maxX - (unit.box.x + unit.box.w);
+          else if (mode === "align-top") dy = box.minY - unit.box.y;
+          else if (mode === "align-middle") dy = midY - (unit.box.y + unit.box.h / 2);
+          else if (mode === "align-bottom") dy = box.maxY - (unit.box.y + unit.box.h);
+          if (shiftUnit(unit, round2(dx), round2(dy), stage)) changed = true;
         }
         return changed;
       });

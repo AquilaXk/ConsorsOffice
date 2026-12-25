@@ -200,9 +200,11 @@
 
   function normalizeGroups(raw) {
     const cleanName = host.__CONSORSOFFICE_SLIDE_FX__?.cleanObjectName;
+    const seen = new Set();
     return (Array.isArray(raw) ? raw : []).slice(0, 64).flatMap((g) => {
-      const members = Array.isArray(g?.members) ? g.members.filter((m) => typeof m === "string") : [];
-      if (typeof g?.id !== "string" || g.id === "" || members.length < 2) return [];
+      const members = Array.isArray(g?.members) ? g.members.filter((m) => typeof m === "string" && m !== "") : [];
+      if (typeof g?.id !== "string" || g.id === "" || seen.has(g.id) || members.length < 2) return [];
+      seen.add(g.id);
       const out = { id: g.id, members };
       const name = typeof g.name === "string" ? (cleanName ? cleanName(g.name) : g.name.trim().slice(0, 64)) : "";
       if (name && name !== g.id) out.name = name;
@@ -221,9 +223,16 @@
   // Groups past the count or nesting limit (or in a cycle) are opened into their members, as the file
   // readers do, so a slide from a file or a payload never keeps a chain the walkers would not stop on.
   function flattenExcess(groups) {
-    let live = groups;
+    const unique = [];
+    const seen = new Set();
+    for (const g of groups) {
+      if (!g || typeof g.id !== "string" || g.id === "" || seen.has(g.id)) continue;
+      seen.add(g.id);
+      unique.push(g);
+    }
+    let live = unique;
     while (live.length > MAX_GROUPS) live = dissolve(live, live.at(-1).id);
-    for (let pass = 0; pass <= groups.length; pass += 1) {
+    for (let pass = 0; pass <= unique.length; pass += 1) {
       const parent = new Map(live.flatMap((g) => g.members.map((m) => [m, g.id])));
       let offender = null;
       for (const g of live) {
@@ -238,14 +247,28 @@
   }
 
   // Groups and animations that point at elements or groups the slide no longer has: a group that falls
-  // below two members dissolves, and what pointed at it points at its remaining member.
+  // below two members dissolves, and what pointed at it points at its remaining member. A member can
+  // belong to one group only, and a group id does not shadow an element id.
   function pruneRefs(groups, anims, elementIds) {
-    let live = flattenExcess(groups.map((g) => ({ ...g, members: [...g.members] })));
+    const ids = elementIds instanceof Set ? elementIds : new Set(elementIds || []);
+    const liveAnims = (Array.isArray(anims) ? anims : []).map((a) => ({ ...a }));
+    let live = flattenExcess(
+      (Array.isArray(groups) ? groups : [])
+        .filter((g) => g && typeof g.id === "string" && !ids.has(g.id))
+        .map((g) => ({ ...g, members: Array.isArray(g.members) ? [...g.members] : [] })),
+    );
     for (let changed = true; changed;) {
       changed = false;
-      const known = new Set([...elementIds, ...live.map((g) => g.id)]);
+      const known = new Set([...ids, ...live.map((g) => g.id)]);
+      const claimed = new Set();
       for (const g of live) {
-        const members = [...new Set(g.members.filter((m) => known.has(m) && m !== g.id))];
+        const members = [];
+        for (const m of g.members) {
+          if (known.has(m) && m !== g.id && !claimed.has(m)) {
+            claimed.add(m);
+            if (!members.includes(m)) members.push(m);
+          }
+        }
         if (members.length !== g.members.length) { g.members = members; changed = true; }
       }
       const dead = live.find((g) => g.members.length < 2);
@@ -253,13 +276,13 @@
         const heir = dead.members[0] || "";
         live = live.filter((g) => g !== dead);
         for (const g of live) g.members = g.members.map((m) => (m === dead.id ? heir : m)).filter(Boolean);
-        for (const a of anims) if (a.target === dead.id) a.target = heir;
+        for (const a of liveAnims) if (a.target === dead.id) a.target = heir;
         changed = true;
       }
     }
-    const known = new Set([...elementIds, ...live.map((g) => g.id)]);
+    const known = new Set([...ids, ...live.map((g) => g.id)]);
     // An effect whose trigger shape is gone goes with it.
-    return { groups: live, anims: anims.filter((a) => known.has(a.target) && (!a.trigger || known.has(a.trigger))) };
+    return { groups: live, anims: liveAnims.filter((a) => known.has(a.target) && (!a.trigger || known.has(a.trigger))) };
   }
 
   function normalize(raw, elementIds) {

@@ -812,6 +812,7 @@
   const imagesFromJson = (rawList) => (objApi() ? objApi().imagesFromJson(rawList) : Array.isArray(rawList) ? structuredClone(rawList) : []);
   const shapesFromJson = (rawList) => (objApi() ? objApi().shapesFromJson(rawList) : Array.isArray(rawList) ? structuredClone(rawList) : []);
   const objectArrangeFromJson = (raw) => (objApi() ? objApi().objectArrangeFromJson(raw) : raw && typeof raw === "object" ? structuredClone(raw) : null);
+  const validateObjectReferences = (layout) => (objApi()?.validateObjectReferences ? objApi().validateObjectReferences(layout) : layout);
   const notesFromJson = (rawList) => (objApi() ? objApi().notesFromJson(rawList) : Array.isArray(rawList) ? structuredClone(rawList) : []);
   const backgroundFromJson = (raw) => (objApi() ? objApi().backgroundFromJson(raw) : raw && typeof raw === "object" ? { ...raw } : null);
 
@@ -895,6 +896,7 @@
     layout.whatIf = whatIfFromJson(json?.whatIf); // PD-464
     layout.background = backgroundFromJson(json?.background); // PD-470
     layout.ignoredErrors = ignoredErrorsFromJson(json?.ignoredErrors); // PD-489
+    validateObjectReferences(layout);
     return layout;
   }
 
@@ -968,6 +970,7 @@
     const next = chartsFromJson(charts);
     const layout = entry(name);
     const before = layout.charts;
+    validateObjectReferences({ ...layout, charts: next });
     layout.charts = next;
     if (isEmpty(layout)) delete bySheet[name];
     touch("charts", { sheet: name, before, after: next });
@@ -978,6 +981,7 @@
     const next = imagesFromJson(images);
     const layout = entry(name);
     const before = layout.images;
+    validateObjectReferences({ ...layout, images: next });
     layout.images = next;
     if (isEmpty(layout)) delete bySheet[name];
     touch("images", { sheet: name, before, after: next });
@@ -988,6 +992,7 @@
     const next = shapesFromJson(shapes);
     const layout = entry(name);
     const before = layout.shapes;
+    validateObjectReferences({ ...layout, shapes: next });
     layout.shapes = next;
     if (isEmpty(layout)) delete bySheet[name];
     touch("shapes", { sheet: name, before, after: next });
@@ -998,6 +1003,7 @@
     const next = objectArrangeFromJson(arrange);
     const layout = entry(name);
     const before = layout.objectArrange;
+    validateObjectReferences({ ...layout, objectArrange: next });
     layout.objectArrange = next;
     if (isEmpty(layout)) delete bySheet[name];
     touch("objectArrange", { sheet: name, before, after: next });
@@ -1007,24 +1013,29 @@
     const layout = entry(name);
     const changes = [];
     const change = (topic, before, after) => changes.push({ sheet: name, topic, before, after });
+    const nextCharts = patch.charts !== undefined ? chartsFromJson(patch.charts) : layout.charts;
+    const nextImages = patch.images !== undefined ? imagesFromJson(patch.images) : layout.images;
+    const nextShapes = patch.shapes !== undefined ? shapesFromJson(patch.shapes) : layout.shapes;
+    const nextArrange = patch.objectArrange !== undefined ? objectArrangeFromJson(patch.objectArrange) : layout.objectArrange;
+    validateObjectReferences({ ...layout, charts: nextCharts, images: nextImages, shapes: nextShapes, objectArrange: nextArrange });
     if (patch.charts !== undefined) {
       const before = layout.charts;
-      layout.charts = chartsFromJson(patch.charts);
+      layout.charts = nextCharts;
       change("charts", before, layout.charts);
     }
     if (patch.images !== undefined) {
       const before = layout.images;
-      layout.images = imagesFromJson(patch.images);
+      layout.images = nextImages;
       change("images", before, layout.images);
     }
     if (patch.shapes !== undefined) {
       const before = layout.shapes;
-      layout.shapes = shapesFromJson(patch.shapes);
+      layout.shapes = nextShapes;
       change("shapes", before, layout.shapes);
     }
     if (patch.objectArrange !== undefined) {
       const before = layout.objectArrange;
-      layout.objectArrange = objectArrangeFromJson(patch.objectArrange);
+      layout.objectArrange = nextArrange;
       change("objectArrange", before, layout.objectArrange);
     }
     if (isEmpty(layout)) delete bySheet[name];

@@ -372,9 +372,7 @@
     }
 
     function deleteElement(id, options = {}) {
-      const result = removeElements(id, options);
-      if (result) slideExt.prune(currentSlide());
-      return result;
+      return removeElements(id, options);
     }
 
     function removeElements(id, options) {
@@ -385,6 +383,7 @@
       for (let i = els.length - 1; i >= 0; i -= 1) if (targets.has(els[i].id)) { els.splice(i, 1); removed += 1; }
       targets.forEach((t) => selectedIds.delete(t));
       if (selectedId && targets.has(selectedId)) selectedId = Array.from(selectedIds).at(-1) || null;
+      slideExt.prune(currentSlide());
       render();
       if (!selectedId) $("slide-stage-box")?.focus?.();
       noteActivity?.();
@@ -392,15 +391,35 @@
       return true;
     }
 
-    function moveOrder(id, targetFn, label) {
-      const els = ensureElements(), idx = els.findIndex((e) => e.id === id);
-      const target = idx >= 0 ? targetFn(idx, els.length) : -1;
-      if (idx < 0 || target < 0 || target >= els.length || target === idx) return false;
+    // Moves the selected objects (or a whole group an object belongs to) as one block, keeping their
+    // relative order, so a group never splits across the draw order.
+    function moveOrder(id, mode, label) {
+      const els = ensureElements(), slide = currentSlide();
+      if (!id) return false;
+      const base = selectedIds.has(id) && selectedIds.size > 0 ? Array.from(selectedIds) : [id];
+      const targetIds = new Set(base.flatMap((item) => groups.expand(slide, item)).filter((item) => els.some((e) => e.id === item)));
+      const picked = els.filter((e) => targetIds.has(e.id));
+      if (picked.length === 0) return false;
+      const rest = els.filter((e) => !targetIds.has(e.id));
+      let next;
+      if (mode === "front") next = [...rest, ...picked];
+      else if (mode === "back") next = [...picked, ...rest];
+      else if (mode === "forward") {
+        next = els.slice();
+        for (let i = next.length - 2; i >= 0; i -= 1) {
+          if (targetIds.has(next[i].id) && !targetIds.has(next[i + 1].id)) [next[i], next[i + 1]] = [next[i + 1], next[i]];
+        }
+      } else if (mode === "backward") {
+        next = els.slice();
+        for (let i = 1; i < next.length; i += 1) {
+          if (targetIds.has(next[i].id) && !targetIds.has(next[i - 1].id)) [next[i - 1], next[i]] = [next[i], next[i - 1]];
+        }
+      } else return false;
+      if (next.every((e, i) => e.id === els[i].id)) return false;
       pushUndoSnapshot(false);
-      const [picked] = els.splice(idx, 1);
-      els.splice(target, 0, picked);
-      selectedId = picked.id;
-      selectedIds = new Set([picked.id]);
+      els.splice(0, els.length, ...next);
+      selectedId = id;
+      selectedIds = new Set(targetIds);
       render();
       noteActivity?.();
       say(label);
@@ -411,6 +430,7 @@
       const els = ensureElements();
       const preSnap = captureWorkspaceSnapshot(false);
       if (fn(els) === false) return false;
+      slideExt.prune?.(currentSlide());
       pushRawUndoSnapshot(preSnap);
       render();
       noteActivity?.();
@@ -524,7 +544,25 @@
       if (!el) return false;
       e.preventDefault();
       const stage = stageSizeOf(currentAspect(), currentOrientation());
-      updateElement(el.id, { x: clamp(el.x + dx, 0, Math.max(0, stage.w - el.w)), y: clamp(el.y + dy, 0, Math.max(0, stage.h - el.h)) });
+      const slide = currentSlide(), els = ensureElements();
+      const ids = new Set((selectedIds.size > 0 && selectedIds.has(el.id) ? Array.from(selectedIds) : [el.id])
+        .flatMap((id) => groups.expand(slide, id)));
+      const targets = els.filter((item) => ids.has(item.id));
+      if (targets.length === 0) return false;
+      const minX = Math.min(...targets.map((item) => item.x));
+      const maxX = Math.max(...targets.map((item) => item.x + item.w));
+      const minY = Math.min(...targets.map((item) => item.y));
+      const maxY = Math.max(...targets.map((item) => item.y + item.h));
+      const dxClamped = dx > 0 ? Math.min(dx, Math.max(0, stage.w - maxX)) : Math.max(dx, -minX);
+      const dyClamped = dy > 0 ? Math.min(dy, Math.max(0, stage.h - maxY)) : Math.max(dy, -minY);
+      if (dxClamped === 0 && dyClamped === 0) return true;
+      mutateWithUndo(() => {
+        for (const item of targets) {
+          item.x = round2(item.x + dxClamped);
+          item.y = round2(item.y + dyClamped);
+        }
+        return true;
+      });
       $("slide-canvas-layer")?.querySelector?.(`.slide-el${groups.cardSelector(el.id)}`)?.focus?.();
       return true;
     }
@@ -550,10 +588,10 @@
     return {
       bind, render, getElements: () => ensureElements(), getSelectedElement, getSelectedIds, setSelectedIds, selectElement, clearSelection,
       addElement, updateElement, deleteElement, mutateWithUndo, currentSlide, beginGesture,
-      bringToFront: (id = selectedId) => moveOrder(id, (_i, len) => len - 1, "맨 앞으로 가져오기"),
-      sendToBack: (id = selectedId) => moveOrder(id, () => 0, "맨 뒤로 보내기"),
-      bringForward: (id = selectedId) => moveOrder(id, (i) => i + 1, "앞으로 가져오기"),
-      sendBackward: (id = selectedId) => moveOrder(id, (i) => i - 1, "뒤로 보내기"),
+      bringToFront: (id = selectedId) => moveOrder(id, "front", "맨 앞으로 가져오기"),
+      sendToBack: (id = selectedId) => moveOrder(id, "back", "맨 뒤로 보내기"),
+      bringForward: (id = selectedId) => moveOrder(id, "forward", "앞으로 가져오기"),
+      sendBackward: (id = selectedId) => moveOrder(id, "backward", "뒤로 보내기"),
       insertPictureFromBytes, applyFormatting, toggleSnap, setSnapEnabled: (on) => { snapEnabled = Boolean(on); if (!snapEnabled) hideSnapGuides(); return snapEnabled; }, isSnapEnabled: () => snapEnabled,
       setSlideLayout, currentAspect, currentOrientation, stageSize: () => stageSizeOf(currentAspect(), currentOrientation()), handleKeydown,
       setDoubleClickHandler: (fn) => { onElementDblClick = fn; },

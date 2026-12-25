@@ -326,9 +326,13 @@
       const orientation = s?.orientation === "portrait" ? "portrait" : deckOrientation;
       const rawEls = Array.isArray(s?.elements) ? s.elements.slice(0, MAX_ELEMENTS_PER_SLIDE) : [];
       const elements = [];
+      const seenIds = new Set();
       for (let i = 0; i < rawEls.length; i += 1) {
         const norm = normalizeSlideElement(slideExt.resolvePictureRef(rawEls[i], pictures), aspect, "el-" + (i + 1), orientation);
-        if (norm) elements.push(norm);
+        if (norm && !seenIds.has(norm.id)) {
+          seenIds.add(norm.id);
+          elements.push(norm);
+        }
       }
       const transition = normalizeTransition(s?.transition);
       return {

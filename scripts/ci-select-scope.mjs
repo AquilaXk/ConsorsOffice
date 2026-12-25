@@ -82,6 +82,7 @@ export const GUARD_TESTS = [
   "test-retry-on-download-failure.mjs",
   "test-root-config-contract.mjs",
   "test-rhwp-bump-check.mjs",
+  "test-root-files-contract.mjs",
   "test-rust-toolchain-pin.mjs",
   "test-scripts-contract.mjs",
   "test-shard-node-tests.mjs",

@@ -67,6 +67,7 @@ export const GUARD_TESTS = [
   "test-gitignore-contract.mjs",
   "test-gitmodules-contract.mjs",
   "test-html-sink-rule.mjs",
+  "test-i18n-locale-contract.mjs",
   "test-intake-rules.mjs",
   "test-latest-guard.mjs",
   "test-license-notice-contract.mjs",

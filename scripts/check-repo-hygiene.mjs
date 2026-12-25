@@ -32,6 +32,7 @@ import { checkDocsMeta } from "./docs-meta-contract.mjs";
 import { checkDocsSiteContract } from "./docs-site-contract.mjs";
 import { checkDocsDir } from "./docs-dir-contract.mjs";
 import { checkPolicyDecisions } from "./policy-decisions-contract.mjs";
+import { checkI18nLocaleContract } from "./i18n-locale-contract.mjs";
 import {
   checkDesktopBundleConfig,
   checkLinuxDesktopMetadata,
@@ -411,6 +412,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/test-webui-sheet-styles.mjs",
   "scripts/verify-licenses.mjs",
   "scripts/test-verify-licenses.mjs",
+  "scripts/i18n-locale-contract.mjs",
+  "scripts/test-i18n-locale-contract.mjs",
 ];
 
 const IGNORED_DIRS = new Set([
@@ -602,6 +605,9 @@ for (const docsDirProblem of checkDocsDir(ROOT)) {
 }
 for (const policyProblem of checkPolicyDecisions(ROOT)) {
   errors.push(`Policy decisions guard: ${policyProblem}`);
+}
+for (const localeProblem of checkI18nLocaleContract(ROOT)) {
+  errors.push(`i18n locale contract: ${localeProblem}`);
 }
 
 // Verify git tracked files never include local-only files

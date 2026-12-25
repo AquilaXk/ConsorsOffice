@@ -15,6 +15,7 @@
   "test-board-engine-pd260.mjs": 23,
   "test-cargo-audit-report.mjs": 1,
   "test-cargo-cache-key.mjs": 1,
+  "test-cargo-lock-contract.mjs": 1,
   "test-cargo-lock-dedup-pd762.mjs": 1,
   "test-cargo-workspace-metadata.mjs": 1,
   "test-check-linux-glibc.mjs": 1,

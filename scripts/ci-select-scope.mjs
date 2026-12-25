@@ -45,6 +45,7 @@ export const GUARD_TESTS = [
   "test-audit-windows-pe-imports.mjs",
   "test-cargo-audit-report.mjs",
   "test-cargo-cache-key.mjs",
+  "test-cargo-lock-contract.mjs",
   "test-check-linux-glibc.mjs",
   "test-check-prepush.mjs",
   "test-check-security-local.mjs",

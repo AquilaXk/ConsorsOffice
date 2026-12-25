@@ -68,8 +68,8 @@ const FIXTURE_FILES = {
   ".github/ISSUE_TEMPLATE/config.yml": [
     "blank_issues_enabled: false",
     "contact_links:",
-    "  - name: Q&A",
-    "    url: https://example.invalid/o/r/discussions/categories/q-a",
+    "  - name: Discussions",
+    "    url: https://example.invalid/o/r/discussions",
     "  - name: Security",
     "    url: https://example.invalid/o/r/security/advisories/new",
     "",
@@ -194,6 +194,18 @@ test("supported version, typed error and reporting guidance stay aligned", () =>
 
   withFixture(replaceIn("CONTRIBUTING.md", "[Discussions](https://example.invalid/o/r/discussions)", "[Discussions](https://example.invalid/o/r/discussions/)"), (root) => {
     assert.ok(checkContributingSecurity(root).includes("CONTRIBUTING.md and README.md: discussions link must match the issue config"));
+  });
+
+  withFixture(replaceIn(".github/ISSUE_TEMPLATE/config.yml", "/discussions", "/discussions/categories/q-a"), (root) => {
+    assert.deepEqual(checkContributingSecurity(root), []);
+  });
+
+  withFixture(replaceIn(".github/ISSUE_TEMPLATE/config.yml", "/discussions", "/discussions/categories/---"), (root) => {
+    assert.ok(checkContributingSecurity(root).includes(".github/ISSUE_TEMPLATE/config.yml: discussions link is missing"));
+  });
+
+  withFixture(replaceIn(".github/ISSUE_TEMPLATE/config.yml", "https://example.invalid/o/r/discussions", "https://example.invalid/o/r#readme"), (root) => {
+    assert.ok(checkContributingSecurity(root).includes(".github/ISSUE_TEMPLATE/config.yml: discussions link is missing"));
   });
 
   withFixture(replaceIn("README.md", "[SECURITY.md](SECURITY.md)", "SECURITY.md"), (root) => {

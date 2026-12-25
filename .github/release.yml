@@ -6,6 +6,7 @@ changelog:
       - wontfix
       - chore
       - ci
+      - triage
     authors:
       - dependabot
   categories:

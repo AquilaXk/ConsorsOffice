@@ -377,7 +377,9 @@ export function checkContributingSecurity(root) {
   const config = readIfFile(root, ".github/ISSUE_TEMPLATE/config.yml") ?? "";
   const configUrls = [...config.matchAll(/^\s*url:\s*(\S+)\s*$/gm)].map((match) => match[1]);
   const advisoriesUrl = configUrls.find((url) => url.endsWith("/security/advisories/new"));
-  const discussionCategoryUrl = configUrls.find((url) => url.endsWith("/discussions/categories/q-a"));
+  const discussionsConfigUrl = configUrls.find(
+    (url) => url.endsWith("/discussions") || /\/discussions\/categories\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url),
+  );
   const securityUrls = documentUrls(security);
   const contributingUrls = documentUrls(contributing);
   const readmeUrls = documentUrls(readme);
@@ -386,10 +388,10 @@ export function checkContributingSecurity(root) {
   } else if (!securityUrls.has(advisoriesUrl)) {
     problems.push("SECURITY.md: private reporting link must match the issue config");
   }
-  if (!discussionCategoryUrl) {
-    problems.push(".github/ISSUE_TEMPLATE/config.yml: discussion category link is missing");
+  if (!discussionsConfigUrl) {
+    problems.push(".github/ISSUE_TEMPLATE/config.yml: discussions link is missing");
   } else {
-    const discussionsUrl = discussionCategoryUrl.replace(/\/categories\/q-a$/, "");
+    const discussionsUrl = discussionsConfigUrl.replace(/\/categories\/[a-z0-9]+(?:-[a-z0-9]+)*$/, "");
     const issueChooserUrl = discussionsUrl.replace(/\/discussions$/, "/issues/new/choose");
     if (!contributingUrls.has(discussionsUrl) || !readmeUrls.has(discussionsUrl)) {
       problems.push("CONTRIBUTING.md and README.md: discussions link must match the issue config");

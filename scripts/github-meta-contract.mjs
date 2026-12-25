@@ -11,7 +11,6 @@ const META_FILES = {
   release: ".github/release.yml",
   issueConfig: ".github/ISSUE_TEMPLATE/config.yml",
   bugReport: ".github/ISSUE_TEMPLATE/bug_report.yml",
-  featureRequest: ".github/ISSUE_TEMPLATE/feature_request.yml",
   discussionQa: ".github/DISCUSSION_TEMPLATE/q-a.yml",
 };
 
@@ -540,12 +539,36 @@ export function validateReleaseConfig(document, label = "release config") {
     if (!isMapping(changelog.exclude)) {
       problems.push(`${label}: changelog.exclude must be a mapping`);
     } else {
-      problemsForUnknownKeys(changelog.exclude, new Set(["labels"]), `${label}: changelog.exclude`, problems);
-      if (changelog.exclude.labels !== undefined) {
-        if (!Array.isArray(changelog.exclude.labels)) {
-          problems.push(`${label}: changelog.exclude.labels must be a list`);
+      problemsForUnknownKeys(changelog.exclude, new Set(["labels", "authors"]), `${label}: changelog.exclude`, problems);
+      if (!("labels" in changelog.exclude) && !("authors" in changelog.exclude)) {
+        problems.push(`${label}: changelog.exclude must declare labels or authors`);
+      }
+      if ("labels" in changelog.exclude) {
+        if (!Array.isArray(changelog.exclude.labels) || changelog.exclude.labels.length === 0) {
+          problems.push(`${label}: changelog.exclude.labels must be a non-empty list`);
         } else {
           changelog.exclude.labels.forEach((item, index) => addLabel(item, `${label}: exclude.labels[${index}]`));
+        }
+      }
+      if ("authors" in changelog.exclude) {
+        if (!Array.isArray(changelog.exclude.authors) || changelog.exclude.authors.length === 0) {
+          problems.push(`${label}: changelog.exclude.authors must be a non-empty list`);
+        } else {
+          const seenAuthors = new Map();
+          changelog.exclude.authors.forEach((raw, index) => {
+            const where = `${label}: exclude.authors[${index}]`;
+            if (!isNonEmptyString(raw)) {
+              problems.push(`${where}: author must be a non-empty string`);
+              return;
+            }
+            if (raw !== raw.trim()) problems.push(`${where}: author '${raw}' has outer whitespace`);
+            if (!/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}(?:\[bot\])?$/.test(raw)) {
+              problems.push(`${where}: author '${raw}' is not a valid GitHub handle`);
+            }
+            const key = raw.toLowerCase();
+            if (seenAuthors.has(key)) problems.push(`${where}: author '${raw}' duplicates '${seenAuthors.get(key)}'`);
+            else seenAuthors.set(key, raw);
+          });
         }
       }
     }
@@ -754,7 +777,7 @@ export function checkGithubMeta(root) {
     } else if (rel === META_FILES.discussionQa) {
       addProblems(rel, validateDiscussionForm(document, rel));
       docs.set(rel, document);
-    } else if (rel === META_FILES.bugReport || rel === META_FILES.featureRequest) {
+    } else if (rel === META_FILES.bugReport) {
       addProblems(rel, validateIssueForm(document, rel));
       docs.set(rel, document);
     } else if (rel.startsWith(".github/workflows/")) {
@@ -774,7 +797,11 @@ export function checkGithubMeta(root) {
 
   const releaseDoc = docs.get(META_FILES.release);
   const knownLabels = releaseLabelsOf(releaseDoc);
-  for (const rel of [META_FILES.bugReport, META_FILES.featureRequest, META_FILES.discussionQa]) {
+  for (const rel of docs.keys()) {
+    const isForm =
+      (rel.startsWith(".github/ISSUE_TEMPLATE/") && rel !== META_FILES.issueConfig) ||
+      rel.startsWith(".github/DISCUSSION_TEMPLATE/");
+    if (!isForm) continue;
     const document = docs.get(rel);
     if (!isMapping(document) || !("labels" in document)) continue;
     const labels = Array.isArray(document.labels)
@@ -792,27 +819,47 @@ export function checkGithubMeta(root) {
   const configDoc = docs.get(META_FILES.issueConfig);
   let ownerSlug = null;
   let repoSlug = null;
-  if (isMapping(configDoc) && Array.isArray(configDoc.contact_links)) {
-    let qaLink = null;
-    let securityLink = null;
-    for (const link of configDoc.contact_links) {
-      if (!isMapping(link) || typeof link.url !== "string") continue;
-      if (link.url.endsWith("/discussions/categories/q-a")) qaLink = link.url;
-      if (link.url.endsWith("/security/advisories/new")) securityLink = link.url;
-      const match = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:discussions\/categories\/q-a|security\/advisories\/new)$/.exec(link.url);
-      if (!match) {
-        problems.push(`${META_FILES.issueConfig}: contact link '${link.url}' must point to this repository's Q&A category or security advisories`);
-        continue;
+  if (isMapping(configDoc)) {
+    if (!Array.isArray(configDoc.contact_links)) {
+      if (!("contact_links" in configDoc)) {
+        problems.push(`${META_FILES.issueConfig}: contact_links must include the Discussions link`);
+        problems.push(`${META_FILES.issueConfig}: contact_links must include the private security advisory link`);
       }
-      if (ownerSlug === null) {
-        ownerSlug = match[1];
-        repoSlug = match[2];
-      } else if (ownerSlug !== match[1] || repoSlug !== match[2]) {
-        problems.push(`${META_FILES.issueConfig}: contact link '${link.url}' points to another repository`);
+    } else {
+      let discussionsLink = null;
+      let securityLink = null;
+      for (const link of configDoc.contact_links) {
+        if (!isMapping(link) || typeof link.url !== "string") continue;
+        const match =
+          /^https:\/\/github\.com\/([^/#?]+)\/([^/#?]+)(?:\/(discussions(?:\/categories\/([a-z0-9]+(?:-[a-z0-9]+)*))?|security\/advisories\/new)|(#readme))$/.exec(
+            link.url,
+          );
+        if (!match) {
+          problems.push(
+            `${META_FILES.issueConfig}: contact link '${link.url}' must point to this repository's Discussions, security advisories or #readme`,
+          );
+          continue;
+        }
+        if (ownerSlug === null) {
+          ownerSlug = match[1];
+          repoSlug = match[2];
+        } else if (ownerSlug !== match[1] || repoSlug !== match[2]) {
+          problems.push(`${META_FILES.issueConfig}: contact link '${link.url}' points to another repository`);
+        }
+        if (match[3] === "discussions" || match[3]?.startsWith("discussions/categories/")) {
+          discussionsLink = link.url;
+          if (match[4] && !fs.existsSync(path.join(root, `.github/DISCUSSION_TEMPLATE/${match[4]}.yml`))) {
+            problems.push(`${META_FILES.issueConfig}: discussion category '${match[4]}' has no template file`);
+          }
+        } else if (match[3] === "security/advisories/new") {
+          securityLink = link.url;
+        } else if (match[5] === "#readme" && !fs.existsSync(path.join(root, "README.md"))) {
+          problems.push(`${META_FILES.issueConfig}: contact link '${link.url}' requires README.md`);
+        }
       }
+      if (!discussionsLink) problems.push(`${META_FILES.issueConfig}: contact_links must include the Discussions link`);
+      if (!securityLink) problems.push(`${META_FILES.issueConfig}: contact_links must include the private security advisory link`);
     }
-    if (!qaLink) problems.push(`${META_FILES.issueConfig}: contact_links must include the Q&A category link`);
-    if (!securityLink) problems.push(`${META_FILES.issueConfig}: contact_links must include the private security advisory link`);
   }
 
   const fundingDoc = docs.get(META_FILES.funding);

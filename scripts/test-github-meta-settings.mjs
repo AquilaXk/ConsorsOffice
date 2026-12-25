@@ -270,9 +270,39 @@ function validateReleaseConfig(document, label = "release.yml") {
     const exclude = changelog.exclude;
     if (!isMapping(exclude)) problems.push(`${label}: changelog.exclude must be a mapping`);
     else {
-      for (const key of Object.keys(exclude)) if (key !== "labels") problems.push(`${label}: unknown exclude key '${key}'`);
-      if (!Array.isArray(exclude.labels)) problems.push(`${label}: changelog.exclude.labels must be a list`);
-      else exclude.labels.forEach((item, i) => addLabel(item, `${label}: exclude.labels[${i}]`));
+      for (const key of Object.keys(exclude)) {
+        if (key !== "labels" && key !== "authors") problems.push(`${label}: unknown exclude key '${key}'`);
+      }
+      if (!("labels" in exclude) && !("authors" in exclude)) {
+        problems.push(`${label}: changelog.exclude must declare labels or authors`);
+      }
+      if ("labels" in exclude) {
+        if (!Array.isArray(exclude.labels) || exclude.labels.length === 0) {
+          problems.push(`${label}: changelog.exclude.labels must be a non-empty list`);
+        } else {
+          exclude.labels.forEach((item, i) => addLabel(item, `${label}: exclude.labels[${i}]`));
+        }
+      }
+      if ("authors" in exclude) {
+        if (!Array.isArray(exclude.authors) || exclude.authors.length === 0) {
+          problems.push(`${label}: changelog.exclude.authors must be a non-empty list`);
+        } else {
+          const seenAuthors = new Map();
+          exclude.authors.forEach((item, i) => {
+            const where = `${label}: exclude.authors[${i}]`;
+            if (!isText(item)) {
+              problems.push(`${where}: author must be a non-empty string`);
+              return;
+            }
+            if (item !== item.trim() || !/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}(?:\[bot\])?$/.test(item)) {
+              problems.push(`${where}: invalid author '${item}'`);
+            }
+            const key = item.toLowerCase();
+            if (seenAuthors.has(key)) problems.push(`${where}: author '${item}' duplicates ${seenAuthors.get(key)}`);
+            else seenAuthors.set(key, where);
+          });
+        }
+      }
     }
   }
   const categories = changelog.categories;
@@ -424,7 +454,7 @@ test("the release-notes settings parse and define unique labels with one final w
   assert.deepEqual(validateReleaseConfig(releaseConfig), []);
   const labels = new Set(releaseConfig.changelog.categories.flatMap((category) => category.labels));
   for (const label of releaseConfig.changelog.exclude?.labels ?? []) labels.add(label);
-  for (const rel of [".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml", ".github/DISCUSSION_TEMPLATE/q-a.yml"]) {
+  for (const rel of [".github/ISSUE_TEMPLATE/bug_report.yml", ".github/DISCUSSION_TEMPLATE/q-a.yml"]) {
     const form = parseYaml(read(rel), rel);
     const formLabels = Array.isArray(form.labels) ? form.labels : typeof form.labels === "string" ? form.labels.split(",").map((item) => item.trim()) : [];
     for (const label of formLabels) assert.ok(labels.has(label), `${rel}: label '${label}' is not covered by release.yml`);
@@ -444,18 +474,25 @@ test("the Q&A discussion form parses and its category and repository links resol
   assert.deepEqual(validateDiscussionForm(discussionConfig), []);
   const qaIds = discussionConfig.body.filter((element) => element.id).map((element) => element.id);
   assert.deepEqual(qaIds, ["module", "os", "version", "question"]);
-  const categoryLinks = JSON.stringify(issueConfig).match(/discussions\/categories\/([a-z0-9-]+)/g) ?? [];
-  assert.ok(categoryLinks.length >= 1, "issue config links to the Q&A category");
+  const issueLinks = githubLinksIn(issueConfig);
+  assert.ok(
+    issueLinks.some((url) =>
+      /^https:\/\/github\.com\/[^/#?]+\/[^/#?]+\/discussions(?:\/categories\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(url),
+    ),
+    "issue config links to Discussions",
+  );
+  const categoryLinks = JSON.stringify(issueConfig).match(/discussions\/categories\/([a-z0-9]+(?:-[a-z0-9]+)*)/g) ?? [];
   for (const match of categoryLinks) {
     const slug = match.slice("discussions/categories/".length);
     assert.ok(fs.existsSync(path.join(REPO, `.github/DISCUSSION_TEMPLATE/${slug}.yml`)), `discussion template for '${slug}' exists`);
   }
-  const links = [...githubLinksIn(discussionConfig), ...githubLinksIn(issueConfig)];
-  const slugs = new Set(links.map((url) => /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(url)?.[1]).filter(Boolean));
+  const links = [...githubLinksIn(discussionConfig), ...issueLinks];
+  const slugs = new Set(links.map((url) => /^https:\/\/github\.com\/([^/#?]+\/[^/#?]+)(?:\/|#|$)/.exec(url)?.[1]).filter(Boolean));
   assert.equal(slugs.size, 1, `repository links agree on one owner/repo: ${[...slugs].join(", ")}`);
   for (const url of links) {
     const repoPath = /^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/main\/([^#?]+)/.exec(url)?.[1];
     if (repoPath) assert.ok(fs.existsSync(path.join(REPO, repoPath)), `linked repository path '${repoPath}' exists`);
+    if (/#readme$/.test(url)) assert.ok(fs.existsSync(path.join(REPO, "README.md")), "linked #readme target README.md exists");
   }
   assert.ok(links.some((url) => url.endsWith("/issues/new/choose")), "discussion form points at the issue forms");
   assert.ok(links.some((url) => url.endsWith("/security/advisories/new")), "issue config points at private vulnerability reports");
@@ -472,10 +509,17 @@ test("the metadata YAML parser and validators reject malformed syntax and schema
     { a: { b: ["one", "two words"], c: "line 1\n\nline 2\n" } },
   );
 
-  assert.ok(validateReleaseConfig({ changelog: { categories: [{ title: "Other", labels: ["*"] }] } }).length === 0);
+  assert.ok(
+    validateReleaseConfig({
+      changelog: {
+        exclude: { authors: ["dependabot", "github-actions[bot]"] },
+        categories: [{ title: "Other", labels: ["*"] }],
+      },
+    }).length === 0,
+  );
   const badRelease = validateReleaseConfig({
     changelog: {
-      exclude: { labels: ["bug"] },
+      exclude: { labels: ["bug"], authors: ["-bad", "bad--author", "bad-", "dependabot", "Dependabot"], teams: ["ops"] },
       categories: [
         { title: "Wildcard first", labels: ["*", "bug"] },
         { title: "Duplicate", labels: ["BUG"] },
@@ -485,6 +529,26 @@ test("the metadata YAML parser and validators reject malformed syntax and schema
   assert.ok(badRelease.some((problem) => /must be alone/.test(problem)));
   assert.ok(badRelease.some((problem) => /must be last/.test(problem)));
   assert.ok(badRelease.some((problem) => /duplicates/.test(problem)));
+  assert.ok(badRelease.some((problem) => /invalid author '-bad'/.test(problem)));
+  assert.ok(badRelease.some((problem) => /invalid author 'bad--author'/.test(problem)));
+  assert.ok(badRelease.some((problem) => /invalid author 'bad-'/.test(problem)));
+  assert.ok(badRelease.some((problem) => /author 'Dependabot' duplicates/.test(problem)));
+  assert.ok(badRelease.some((problem) => /unknown exclude key 'teams'/.test(problem)));
+  assert.ok(
+    validateReleaseConfig({ changelog: { exclude: {}, categories: [{ title: "Other", labels: ["*"] }] } }).some((problem) =>
+      /must declare labels or authors/.test(problem),
+    ),
+  );
+  assert.ok(
+    validateReleaseConfig({ changelog: { exclude: { labels: [] }, categories: [{ title: "Other", labels: ["*"] }] } }).some((problem) =>
+      /exclude\.labels must be a non-empty list/.test(problem),
+    ),
+  );
+  assert.ok(
+    validateReleaseConfig({ changelog: { exclude: { authors: [] }, categories: [{ title: "Other", labels: ["*"] }] } }).some((problem) =>
+      /exclude\.authors must be a non-empty list/.test(problem),
+    ),
+  );
 
   assert.ok(validateFundingConfig({ github: ["owner"] }).length === 0);
   assert.ok(validateFundingConfig({ github: ["-bad"], unknown: "x" }).some((problem) => /unknown funding platform/.test(problem)));

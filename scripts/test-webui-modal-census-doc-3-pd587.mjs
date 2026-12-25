@@ -60,8 +60,8 @@ test("날짜 및 시간 and 각주 및 미주 dialogs carry the reference window
     ["--modal-dt-cancel-x", "226px"],
     ["--modal-dt-ok-x", "308px"],
     ["--modal-dt-default-x", "390px"],
-    ["--modal-dt-default-y", "349px"],
-    ["--modal-dt-default-height", "21px"],
+    ["--modal-dt-default-y", "346px"],
+    ["--modal-dt-default-height", "24px"],
     ["--modal-dt-footer-y", "346px"],
     ["--modal-dt-button-gap", "12px"],
     ["--modal-nt-dialog-width", "315px"],
@@ -110,6 +110,10 @@ test("날짜 및 시간 and 각주 및 미주 dialogs carry the reference window
   assert.match(shellCss, /#doc-note-dialog\s*\{\s*width:\s*min\(var\(--modal-nt-dialog-width\)/);
   assert.match(shellCss, /#doc-note-dialog \.eo-stepper\.doc-nt-start\s*\{[^}]*grid-template-columns:\s*var\(--modal-nt-start-input-width\)\s+var\(--modal-nt-start-step-width\)/);
   assert.match(shellCss, /#doc-note-dialog \.doc-nt-start > \.eo-stepper-buttons\s*\{[^}]*width:\s*var\(--modal-nt-start-step-width\)/);
+  assert.match(shellCss, /\.tool-dialog \.doc-nt-choice > \.custom-select-trigger\s*\{[^}]*column-gap:\s*var\(--picker-text-gap\)[^}]*padding:\s*0 var\(--space-2\) 0 var\(--control-padding-x\)/);
+  assert.match(shellCss, /#doc-note-dialog \.doc-nt-start > \.eo-stepper-input\.eo-stepper-input\s*\{[^}]*padding:\s*0 var\(--control-padding-x\)[^}]*text-align:\s*left/);
+  assert.match(shellCss, /#doc-note-dialog \.doc-nt-start > \.eo-stepper-buttons > \.eo-stepper-button \+ \.eo-stepper-button\s*\{[^}]*border-top:\s*0[^}]*box-shadow:\s*inset 0 var\(--stepper-fill-border-width\)/);
+  assert.match(shellCss, /#doc-datetime-dialog \.doc-dt-default\s*\{[^}]*height:\s*var\(--modal-dt-default-height\)/);
 });
 
 test("날짜 및 시간 has the reference format list, language, calendar, auto-update checkbox and footer buttons", async () => {

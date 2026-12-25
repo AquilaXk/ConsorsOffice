@@ -6,9 +6,11 @@
 
   const MAX_NAV_MATCHES = 500;
   const MAX_NAV_QUERY_CHARS = 256;
+  const MAX_OUTLINE_ITEMS = 5000;
   const SNIPPET_RADIUS = 24;
   const NAV_SEARCH_DEBOUNCE_MS = 120;
   const OUTLINE_KEY_STEP = { ArrowDown: 1, ArrowUp: -1 };
+  const OUTLINE_CANDIDATE_SELECTOR = "#doc-editor h1, #doc-editor h2, #doc-editor h3, #doc-editor h4, #doc-editor h5, #doc-editor h6, #doc-editor [data-eo-outline]";
 
   // Non-modal docked navigation pane (PD-493): keeps the outline/results pane docked open on jump.
   function activateOutlineItem(listEl, li, item) {
@@ -40,6 +42,7 @@
   }
 
   function renderListbox(document, listEl, items) {
+    const rows = (Array.isArray(items) ? items : []).filter((item) => item && typeof item === "object");
     listEl.replaceChildren();
     listEl.setAttribute("role", "listbox");
     if (!listEl.getAttribute("aria-label") && !listEl.getAttribute("aria-labelledby")) {
@@ -50,11 +53,11 @@
       listEl.dataset.keysBound = "true";
       listEl.addEventListener("keydown", (event) => onOutlineKeydown(event, listEl));
     }
-    const tabStop = Math.max(0, items.findIndex((item) => item.active));
-    for (const [index, item] of items.entries()) {
+    const tabStop = Math.max(0, rows.findIndex((item) => item.active));
+    for (const [index, item] of rows.entries()) {
       const li = document.createElement("li");
       li.className = "outline-item" + (item.active ? " active" : "");
-      li.textContent = item.label;
+      li.textContent = typeof item.label === "string" ? item.label : String(item.label ?? "");
       if (item.level) li.dataset.eoLevel = String(item.level);
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", item.active ? "true" : "false");
@@ -216,19 +219,36 @@
       isExcludedDocNode,
     } = deps;
 
+    let activeDocHeading = null;
+
     function docOutlineItems() {
-      const headings = document.querySelectorAll("#doc-editor h1, #doc-editor h2, #doc-editor h3, #doc-editor h4, #doc-editor h5, #doc-editor h6");
+      const editor = document.getElementById("doc-editor");
+      if (!editor) return [];
+      const model = host.__CONSORSOFFICE_DOC_WORD_MODEL__;
       const items = [];
-      for (const h of headings) {
+      let activeIndex = -1;
+      for (const h of document.querySelectorAll(OUTLINE_CANDIDATE_SELECTOR)) {
+        if (model?.isOutlineExcludedNode?.(h, editor, isExcludedDocNode)) continue;
+        const level = model?.outlineLevelOf?.(h) || 0;
+        if (level < 1) continue;
         const text = (h.textContent || "").trim();
         if (!text) continue;
-        const level = Number(String(h.tagName || "H1")[1]) || 1;
+        if (h === activeDocHeading) activeIndex = items.length;
         items.push({
           label: text,
           level,
-          action: () => h.scrollIntoView?.({ behavior: "smooth", block: "nearest" }),
-          active: items.length === 0,
+          action: () => {
+            activeDocHeading = h;
+            h.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+          },
+          active: false,
         });
+        if (items.length >= MAX_OUTLINE_ITEMS) break;
+      }
+      if (activeIndex >= 0) items[activeIndex].active = true;
+      else {
+        activeDocHeading = null;
+        if (items.length > 0) items[0].active = true;
       }
       return items;
     }
@@ -243,27 +263,38 @@
       for (const btn of document.querySelectorAll("#sheet-tab-bar .sheet-tab-btn[data-sheet-tab]")) {
         tabLabels.set(btn.dataset.sheetTab, (btn.textContent || "").trim());
       }
-      const allKeys = Object.keys(sheetDataStore);
-      const visibleKeys = host.__CONSORSOFFICE_SHEET_TAB_STRIP__?.visibleOf?.(allKeys) || allKeys;
+      const allKeys = Object.keys(sheetDataStore || {});
+      const visibleRaw = host.__CONSORSOFFICE_SHEET_TAB_STRIP__?.visibleOf?.(allKeys);
+      const visibleKeys = Array.isArray(visibleRaw) ? visibleRaw : allKeys;
       const items = visibleKeys.map((sName, idx) => ({
         label: idx + 1 + ". " + (tabLabels.get(sName) || sName),
         action: () => switchSheetTabQuietly(sName),
         active: curSheet === sName,
       }));
-      const names = host.__CONSORSOFFICE_SHEET_NAMES__?.getAll?.() || [];
+      const namesRaw = host.__CONSORSOFFICE_SHEET_NAMES__?.getAll?.();
+      const names = Array.isArray(namesRaw) ? namesRaw : [];
       names.forEach((def) => {
-        if (!def?.name || !def?.refersTo) return;
+        if (!def || typeof def.name !== "string" || typeof def.refersTo !== "string") return;
+        const name = def.name.trim();
+        const refersTo = def.refersTo.trim();
+        if (!name || !refersTo) return;
         items.push({
-          label: "이름: " + def.name + " (" + def.refersTo + ")",
-          action: () => sheetController.updateSheetSelectionAndAggregates(String(def.refersTo).replace(/^=?([^!]+!)?/, "") || "A1"),
+          label: "이름: " + name + " (" + refersTo + ")",
+          action: () => sheetController.updateSheetSelectionAndAggregates(refersTo.replace(/^=?([^!]+!)?/, "") || "A1"),
           active: false,
         });
       });
       const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
       visibleKeys.forEach((sName) => {
-        (layoutApi?.tablesOf?.(sName) || []).forEach((tbl) => {
+        const tables = layoutApi?.tablesOf?.(sName);
+        if (!Array.isArray(tables)) return;
+        tables.forEach((tbl) => {
+          if (!tbl || typeof tbl !== "object") return;
+          const name = (typeof tbl.name === "string" && tbl.name.trim())
+            || (typeof tbl.ref === "string" && tbl.ref.trim())
+            || sName;
           items.push({
-            label: "표: " + (tbl.name || tbl.ref || sName),
+            label: "표: " + name,
             action: () => switchSheetTabQuietly(sName),
             active: false,
           });
@@ -274,8 +305,9 @@
 
     function slideOutlineItems() {
       const curSlideIdx = getActiveSlideIndex();
-      return slideDeckState.map((s, idx) => ({
-        label: idx + 1 + ". " + s.title,
+      const deck = Array.isArray(slideDeckState) ? slideDeckState : [];
+      return deck.map((s, idx) => ({
+        label: idx + 1 + ". " + (typeof s?.title === "string" ? s.title : ""),
         action: () => switchToSlideIndex(idx),
         active: idx === curSlideIdx,
       }));
@@ -283,21 +315,30 @@
 
     function buildOutlineItems(mod) {
       const ext = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.outlineItems?.(mod);
-      if (ext) return ext;
+      if (Array.isArray(ext)) return ext;
       if (mod === "DOC" || mod === "HWP") return docOutlineItems();
       if (mod === "SHEET") return sheetOutlineItems();
       if (mod === "SLIDE") return slideOutlineItems();
       if (mod === "PDF") {
-        return (getPdfOutlines?.() || []).map((node, idx) => ({
-          label: "  ".repeat(Math.max(0, Number(node.level || 1) - 1)) + String(node.title || ""),
-          action: () => document.getElementById("pdf-page-card")?.focus?.(),
-          active: idx === 0,
-        }));
+        const outlines = getPdfOutlines?.();
+        const nodes = Array.isArray(outlines) ? outlines : [];
+        return nodes.map((node, idx) => {
+          const rawLevel = typeof node?.level === "number" && Number.isFinite(node.level) ? Math.trunc(node.level) : 1;
+          const level = Math.max(1, Math.min(16, rawLevel));
+          const title = typeof node?.title === "string" ? node.title : "";
+          return {
+            label: "  ".repeat(level - 1) + title,
+            action: () => document.getElementById("pdf-page-card")?.focus?.(),
+            active: idx === 0,
+          };
+        });
       }
       return [];
     }
 
-    function selectNavTab(tabName) {
+    let activeNavTab = "headings";
+
+    function applyNavTab(tabName, focus) {
       const tabHeadings = document.getElementById("doc-nav-tab-headings");
       const tabResults = document.getElementById("doc-nav-tab-results");
       const paneHeadings = document.getElementById("doc-nav-pane-headings");
@@ -314,8 +355,14 @@
       paneResults.hidden = !isResults;
       if (isResults) {
         runDocSearch();
-        document.getElementById("doc-nav-search-input")?.focus?.();
+        if (focus) document.getElementById("doc-nav-search-input")?.focus?.();
       }
+    }
+
+    function selectNavTab(tabName) {
+      const next = tabName === "results" ? "results" : "headings";
+      activeNavTab = next;
+      applyNavTab(next, next === "results");
     }
 
     let searchTimer = null;
@@ -353,6 +400,24 @@
         searchTimer = null;
       }
       searchTrailing = false;
+    }
+
+    function resetDocSearchState() {
+      cancelSearchTimer();
+      lastSearchQuery = null;
+      const input = document.getElementById("doc-nav-search-input");
+      if (input) input.value = "";
+      const countEl = document.getElementById("doc-nav-search-count");
+      if (countEl) countEl.textContent = "";
+      document.getElementById("doc-nav-search-list")?.replaceChildren();
+    }
+
+    function resetOutlineState() {
+      activeDocHeading = null;
+      activeNavTab = "headings";
+      outlineModule = null;
+      outlineWordDoc = null;
+      resetDocSearchState();
     }
 
     function runDocSearch() {
@@ -414,6 +479,8 @@
 
     let pendingOutlineMod = null;
     let outlineHydrateHooked = false;
+    let outlineModule = null;
+    let outlineWordDoc = null;
 
     function renderModuleOutline(mod) {
       pendingOutlineMod = mod;
@@ -434,14 +501,21 @@
       const isWordDoc = mod === "DOC" && editor?.dataset?.eoDocFlavor !== "pages";
       const tabs = document.getElementById("doc-nav-tabs");
       const title = document.getElementById("outline-dialog-title");
+      if (outlineModule !== mod || outlineWordDoc !== isWordDoc) {
+        outlineModule = mod;
+        outlineWordDoc = isWordDoc;
+        activeDocHeading = null;
+        resetDocSearchState();
+        activeNavTab = "headings";
+      }
       document.getElementById("outline-dialog")?.classList.toggle("doc-outline", isWordDoc);
       if (tabs) tabs.hidden = !isWordDoc;
       if (title) title.textContent = isWordDoc ? "탐색" : "문서 개요";
-      selectNavTab("headings");
+      applyNavTab(isWordDoc ? activeNavTab : "headings", false);
       renderListbox(document, outlineList, buildOutlineItems(mod));
     }
 
-    return { renderModuleOutline, runDocSearch, selectNavTab };
+    return { renderModuleOutline, runDocSearch, selectNavTab, resetOutlineState };
   }
 
   host.__CONSORSOFFICE_DOC_NAV_PANE__ = {
@@ -449,5 +523,6 @@
     searchDocMatches,
     MAX_NAV_MATCHES,
     MAX_NAV_QUERY_CHARS,
+    MAX_OUTLINE_ITEMS,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

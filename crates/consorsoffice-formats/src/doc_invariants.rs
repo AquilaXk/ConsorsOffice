@@ -116,6 +116,12 @@ fn check_paragraph_invariants(
             p.heading_level
         )));
     }
+    if p.word.outline_level > 9 {
+        return Err(invariant_err(format!(
+            "개요 수준({})이 0..=9 범위를 벗어났습니다.",
+            p.word.outline_level
+        )));
+    }
     if p.list_level > 8 {
         return Err(invariant_err(format!(
             "목록 중첩 수준({})이 0..=8 범위를 벗어났습니다.",

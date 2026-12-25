@@ -267,6 +267,7 @@ fn push_docx_paragraph(
         || p.keep_lines
         || p.widow_control
         || p.word.suppress_line_numbers
+        || (1..=9).contains(&p.word.outline_level)
         || sect_pr.is_some()
     {
         out.push_str("<w:pPr>");
@@ -297,6 +298,12 @@ fn push_docx_paragraph(
         out.push_str(&layout);
         if let Some(j) = jc {
             out.push_str(&format!("<w:jc w:val=\"{j}\"/>"));
+        }
+        if (1..=9).contains(&p.word.outline_level) {
+            out.push_str(&format!(
+                "<w:outlineLvl w:val=\"{}\"/>",
+                p.word.outline_level - 1
+            ));
         }
         if let Some(sp) = sect_pr {
             out.push_str(sp);
@@ -822,6 +829,13 @@ pub(crate) fn push_odt_paragraph_with_master(
     text_styles: &mut StyleTable<OdtTextKey>,
     notes_ctx: &mut OdtNotesContext,
 ) {
+    let outline_level = if (1..=9).contains(&p.word.outline_level) {
+        p.word.outline_level
+    } else if (1..=6).contains(&p.heading_level) {
+        p.heading_level
+    } else {
+        0
+    };
     let level = if (1..=6).contains(&p.heading_level) {
         p.heading_level
     } else {
@@ -861,9 +875,9 @@ pub(crate) fn push_odt_paragraph_with_master(
     } else {
         format!(" text:style-name=\"P{}\"", para_styles.intern(&key))
     };
-    if level > 0 {
+    if outline_level > 0 {
         body.push_str(&format!(
-            "<text:h text:outline-level=\"{level}\"{style_attr}>"
+            "<text:h text:outline-level=\"{outline_level}\"{style_attr}>"
         ));
     } else {
         body.push_str(&format!("<text:p{style_attr}>"));

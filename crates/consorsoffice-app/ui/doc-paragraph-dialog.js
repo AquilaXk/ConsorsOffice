@@ -57,8 +57,8 @@
     const named = currentLine.kind === "multiple"
       ? Object.keys(NAMED_MULTIPLES).find((k) => NAMED_MULTIPLES[k] === currentLine.value)
       : null;
-    const heading = /^H([1-6])$/.exec(blk?.tagName || "");
-    const outline = /^(?:text|[1-9])$/.test(blk?.dataset?.eoOutline || "") ? blk.dataset.eoOutline : (heading ? heading[1] : "text");
+    const outlineLevel = host.__CONSORSOFFICE_DOC_WORD_MODEL__?.outlineLevelOf?.(blk) || 0;
+    const outline = outlineLevel > 0 ? String(outlineLevel) : "text";
     return {
       align,
       outline,

@@ -561,7 +561,7 @@
         align: (node.dataset?.eoAlign === "distribute" ? "distribute" : normalizeAlign(node.style?.textAlign)) || normalizeAlign(node.dataset?.eoZone) || ctx.align,
         heading: headingMatch ? Number(headingMatch[1]) : ctx.heading,
         toc,
-        bookmark: headingMatch || node.dataset?.eoCaption === "1" ? bookmarkNumber(node.id) : undefined,
+        bookmark: headingMatch || /^[1-9]$/.test(node.dataset?.eoOutline || "") || node.dataset?.eoCaption === "1" ? bookmarkNumber(node.id) : undefined,
         tocSource,
         tocPage: generatedPages ? undefined : tocPage(node),
         tocDots: node.dataset?.eoTocDots === "true",

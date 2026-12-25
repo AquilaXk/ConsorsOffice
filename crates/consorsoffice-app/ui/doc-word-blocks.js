@@ -194,6 +194,9 @@
     }
     const look = block.columnLook;
     if (look && (look.separator === true || look.narrow === "first" || look.narrow === "last")) spec.data.eoColLook = (look.separator === true ? 1 : 0) + "," + (look.narrow ?? "none");
+    if (typeof block.outline === "number" && Number.isInteger(block.outline) && block.outline >= 1 && block.outline <= 9) {
+      spec.data.eoOutline = String(block.outline);
+    }
     for (const box of Array.isArray(block.textBoxes) ? block.textBoxes.slice(0, 256) : []) {
       const boxSpec = buildNodes ? textBoxSpec(box, buildNodes) : null;
       if (boxSpec) spec.children.push(boxSpec);
@@ -254,6 +257,7 @@
     }
     if (d.eoColBreak === "1") out.columnBreak = true;
     if (d.eoSuppressLn === "1") out.suppressLineNumbers = true;
+    if (typeof d.eoOutline === "string" && /^[1-9]$/.test(d.eoOutline)) out.outline = Number(d.eoOutline);
     if (d.eoStyle && d.eoStyle.length <= MAX_STYLE_NAME) out.styleName = d.eoStyle;
     if (typeof d.eoSrcXml === "string" && d.eoSrcXml && typeof d.eoSrcFp === "string" && /^[0-9a-f]{16}$/i.test(d.eoSrcFp)) {
       out.sourceXml = d.eoSrcXml;

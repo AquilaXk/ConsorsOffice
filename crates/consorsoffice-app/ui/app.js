@@ -207,7 +207,7 @@
     onOpenRequest: () => windowBridge.requestOpenFile(),
     routeFile: (file) => windowBridge.routeFile(file),
     enqueueOp: enqueueWorkspaceHistoryOp, runExclusive: chainWorkspaceQueue,
-    onOpenedClean: () => { copilotUi?.onDocumentOpened?.(); return windowBridge.isManaged() ? workspaceSession.markSaved() : undefined; },
+    onOpenedClean: () => { copilotUi?.onDocumentOpened?.(); workspacePanels?.resetOutlineState?.(); workspacePanels?.renderModuleOutline?.(activeModule); return windowBridge.isManaged() ? workspaceSession.markSaved() : undefined; },
     captureWorkspaceSnapshot: ribbonHistory.captureWorkspaceSnapshot,
     pushRawUndoSnapshot: ribbonHistory.pushRawUndoSnapshot,
     restoreWorkspaceSnapshot: ribbonHistory.restoreWorkspaceSnapshot,

@@ -479,12 +479,14 @@
       }
       const style = block.align === "distribute" ? { textAlign: "justify", textAlignLast: "justify" } : block.align ? { textAlign: block.align } : {};
       const inline = host.__CONSORSOFFICE_DOC_WORD_MODEL__.runSpecs(block.runs, noteSeq, runSpecs);
+      const withBookmark = (spec) => {
+        if (Number.isInteger(block.bookmark) && block.bookmark > 0) spec.attrs.id = "eo-h-" + block.bookmark;
+        return spec;
+      };
       const heading = Number(block.heading) || 0;
       if (heading >= 1 && heading <= 6) {
         openList = null;
-        const h = applyParagraphLayout(elSpec("h" + heading, inline, style), block);
-        if (Number.isInteger(block.bookmark) && block.bookmark > 0) h.attrs.id = "eo-h-" + block.bookmark;
-        nodes.push(h);
+        nodes.push(withBookmark(applyParagraphLayout(elSpec("h" + heading, inline, style), block)));
       } else if (block.list === "bullet" || block.list === "ordered" || block.list === "task") {
         const tag = block.list === "ordered" ? "ol" : "ul";
         const isTask = block.list === "task";
@@ -494,12 +496,12 @@
             : elSpec(tag);
           nodes.push(openList);
         }
-        const li = applyParagraphLayout(elSpec("li", inline, style), block);
+        const li = withBookmark(applyParagraphLayout(elSpec("li", inline, style), block));
         if (isTask) li.data.eoChecked = block.checked === true ? "true" : "false";
         openList.children.push(li);
       } else {
         openList = null;
-        nodes.push(applyParagraphLayout(elSpec("p", inline, style), block));
+        nodes.push(withBookmark(applyParagraphLayout(elSpec("p", inline, style), block)));
       }
     });
     return nodes;

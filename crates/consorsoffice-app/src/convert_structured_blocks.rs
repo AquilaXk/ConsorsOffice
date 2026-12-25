@@ -319,6 +319,14 @@ pub(crate) fn parse_paragraph_blocks(
     }) {
         return Err(invalid("구조화 저장: 'styleName'이 너무 깁니다."));
     }
+    let outline_level = match field(obj, "outline") {
+        None => 0,
+        Some(v) => v
+            .as_u64()
+            .filter(|n| (1..=9).contains(n))
+            .ok_or_else(|| invalid("구조화 저장: 'outline'은 1~9 정수여야 합니다."))?
+            as u8,
+    };
     let mut source_xml = consorsoffice_formats::docx_lossless::PreservedParagraphXmlSlot::default();
     if let (Some(raw_xml), Some(fp_hex)) = (opt_str(obj, "sourceXml")?, opt_str(obj, "sourceFp")?) {
         if !raw_xml.is_empty() {
@@ -358,6 +366,7 @@ pub(crate) fn parse_paragraph_blocks(
         column_specs: None,
         text_boxes,
         style_name,
+        outline_level,
         source_xml,
     })
 }
@@ -570,6 +579,9 @@ pub(crate) fn write_paragraph_blocks(
     }
     if w.suppress_line_numbers {
         out.push_str(",\"suppressLineNumbers\":true");
+    }
+    if (1..=9).contains(&w.outline_level) {
+        let _ = write!(out, ",\"outline\":{}", w.outline_level);
     }
     if let Some(look) = w.column_look {
         let _ = write!(

@@ -356,9 +356,38 @@
     };
   }
 
+  // ---- paragraph outline level (`개요 수준`, PD-920): 0 is body text, 1-9 an outline level.
+  const OUTLINE_LEVEL_RE = /^[1-9]$/;
+  const HEADING_TAG_RE = /^H([1-6])$/;
+  const OUTLINE_CHROME_CLASSES = [
+    "doc-table-toolbar", "eo-note-ref", "eo-doc-note-num", "eo-doc-toc", "eo-doc-notes",
+    "eo-doc-footnote", "eo-process-flow", "eo-criteria-panel",
+  ];
+
+  function outlineLevelOf(node) {
+    if (!node || node.nodeType !== 1) return 0;
+    const raw = node.dataset?.eoOutline;
+    if (typeof raw === "string" && OUTLINE_LEVEL_RE.test(raw)) return Number(raw);
+    const match = HEADING_TAG_RE.exec(String(node.tagName || "").toUpperCase());
+    return match ? Number(match[1]) : 0;
+  }
+
+  function isOutlineExcludedNode(node, root, isExcluded) {
+    for (let cur = node; cur && cur !== root; cur = cur.parentElement) {
+      if (cur.nodeType !== 1) continue;
+      if (typeof isExcluded === "function" && isExcluded(cur)) return true;
+      const tag = String(cur.tagName || "").toUpperCase();
+      if (tag === "FOOTER" || cur.id === "hwp-manuscript-preview") return true;
+      if (OUTLINE_CHROME_CLASSES.some((name) => cur.classList?.contains?.(name))) return true;
+      const data = cur.dataset;
+      if (data && (data.eoComments !== undefined || data.eoNotes !== undefined || data.eoHf !== undefined)) return true;
+    }
+    return false;
+  }
+
   host.__CONSORSOFFICE_DOC_WORD_MODEL__ = {
     FIELD_CLASS, SECTION_BREAKS, IMAGE_WRAPS, MASK_SHAPES, MASK_CLIP_PATHS, MAX_CROP_SIDE, MAX_POS_EMU, MAX_Z_INDEX, MAX_GROUP_ID,
     isBookmarkName, isFieldCode, runSpecs, paragraph, table, carry, sameMarks, applyMarks, bookmarkRun, paragraphFlags, tableFlags,
-    imageLayoutOf, imageFlags, imageVisual, imageData, image, chartSpec,
+    imageLayoutOf, imageFlags, imageVisual, imageData, image, chartSpec, outlineLevelOf, isOutlineExcludedNode,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

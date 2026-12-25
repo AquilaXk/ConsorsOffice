@@ -479,6 +479,8 @@ pub struct RichParagraphWord {
     pub text_boxes: Vec<RichTextBox>,
     /// The name of the style of the user the paragraph has ([`crate::RichDocument::styles`]).
     pub style_name: Option<String>,
+    /// Explicit outline level (`개요 수준`, 1-9); 0 is body text or the level of the heading style.
+    pub outline_level: u8,
     /// Cached verbatim `<w:p>...</w:p>` bytes and semantic fingerprint from an opened DOCX
     /// package for lossless re-serialization of untouched paragraphs (PD-541).
     pub source_xml: crate::docx_lossless::PreservedParagraphXmlSlot,

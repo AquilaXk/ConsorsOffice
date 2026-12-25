@@ -10,6 +10,7 @@
   const GENERATED_SELECTOR = "nav." + TOC_CLASS + "[data-eo-toc-source]";
   const LINK_TARGET_RE = /^#(eo-h-\d{1,10})$/;
   const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6";
+  const OUTLINE_CANDIDATE_SELECTOR = HEADING_SELECTOR + ", [data-eo-outline]";
   const HEADING_ID_PREFIX = "eo-h-";
   const HEADING_ID_RE = /^eo-h-\d+$/;
   const DISPLAY_LEVELS = [1, 2, 3];
@@ -47,10 +48,13 @@
     return set;
   }
 
-  const levelOf = (heading) => Number(String(heading.tagName).slice(1));
+  const outlineModel = () => host.__CONSORSOFFICE_DOC_WORD_MODEL__;
+  const levelOf = (heading) => outlineModel()?.outlineLevelOf?.(heading) || 0;
+  const isExcludedOutline = (el, root) => Boolean(outlineModel()?.isOutlineExcludedNode?.(el, root));
   const insideToc = (el) => Boolean(el.closest?.(TOC_SELECTOR));
   const outsideBody = (el) => Boolean(el.closest?.("[data-eo-notes], [data-eo-comments], [data-eo-hf], nav.eo-doc-toc"));
-  const entryTitle = (el) => String(el.textContent || "").replaceAll(/\s+/g, " ").trim();
+  const entryTitle = (el) => String(el?.textContent || "").replaceAll(/\s+/g, " ").trim();
+  const outlineCandidates = (root) => Array.from(root?.querySelectorAll?.(OUTLINE_CANDIDATE_SELECTOR) || []);
 
   function topBlockOf(root, node) {
     let cur = node;
@@ -98,15 +102,19 @@
     const allowed = normalizeLevelSet(levelSet ? Array.from(levelSet) : null, maxLevel);
     const kind = normalizeScope(scope);
     const candidates = kind === "document"
-      ? Array.from(root.querySelectorAll(HEADING_SELECTOR))
+      ? outlineCandidates(root)
       : scopedBlocks(root, kind, anchor).flatMap((blk) => {
-          if (!blk || insideToc(blk) || outsideBody(blk)) return [];
-          const matched = /^H[1-6]$/.test(String(blk.tagName || "")) ? [blk] : [];
-          const nested = typeof blk.querySelectorAll === "function" ? Array.from(blk.querySelectorAll(HEADING_SELECTOR)) : [];
+          if (!blk || insideToc(blk) || outsideBody(blk) || isExcludedOutline(blk, root)) return [];
+          const matched = /^H[1-6]$/.test(String(blk.tagName || "")) || (blk.dataset?.eoOutline !== undefined && levelOf(blk) > 0) ? [blk] : [];
+          const nested = typeof blk.querySelectorAll === "function" ? Array.from(blk.querySelectorAll(OUTLINE_CANDIDATE_SELECTOR)) : [];
           return matched.concat(nested);
         });
     const found = [];
+    const seen = new Set();
     for (const el of candidates) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      if (insideToc(el) || isExcludedOutline(el, root)) continue;
       const level = levelOf(el);
       const text = entryTitle(el);
       if (!allowed.has(level) || text === "" || outsideBody(el)) continue;
@@ -121,8 +129,9 @@
   // partial-scope TOCs (`section` / `next`) preserve existing anchors of other sections so multiple
   // section TOCs never clobber each other's `#eo-h-*` links.
   function assignHeadingIds(root, headings, scope = "document") {
+    const targets = outlineCandidates(root).filter((el) => levelOf(el) > 0 && !isExcludedOutline(el, root));
     if (scope === "document") {
-      root.querySelectorAll(HEADING_SELECTOR).forEach((el) => {
+      targets.forEach((el) => {
         if (HEADING_ID_RE.test(el.id)) el.removeAttribute("id");
       });
       headings.forEach((h, index) => {
@@ -133,7 +142,7 @@
     }
     const used = new Set();
     let maxNum = 0;
-    root.querySelectorAll(HEADING_SELECTOR).forEach((el) => {
+    targets.forEach((el) => {
       if (HEADING_ID_RE.test(el.id)) {
         used.add(el.id);
         const n = Number(el.id.slice(HEADING_ID_PREFIX.length));
@@ -334,19 +343,22 @@
   // The heading an entry points at: by the link's id, else (an entry read from a file) the heading of the
   // same level and text that comes as often before it as the entry's twins do.
   function headingFor(root, entry) {
-    if (!root || !entry) return null;
-    const id = String(entry.querySelector("a")?.getAttribute("href") || "").slice(1);
-    const all = Array.from(root.querySelectorAll(HEADING_SELECTOR));
+    if (!root || !entry || typeof root.querySelectorAll !== "function") return null;
+    const id = String(entry.querySelector?.("a")?.getAttribute("href") || "").slice(1);
+    const all = outlineCandidates(root).filter((el) => levelOf(el) > 0 && !isExcludedOutline(el, root));
     if (id) {
       const byId = all.find((h) => h.id === id);
       if (byId) return byId;
     }
-    const level = Number(entry.dataset.eoToc);
+    const level = Number(entry.dataset?.eoToc);
+    if (!Number.isInteger(level) || level < 1 || level > 9) return null;
     const text = entryTitle(entry);
+    if (!text) return null;
     let ordinal = 0;
-    for (const p of entry.parentNode?.querySelectorAll?.("p[data-eo-toc]") || []) {
+    const peers = entry.parentNode?.querySelectorAll?.("p[data-eo-toc]") || [];
+    for (const p of peers) {
       if (p === entry) break;
-      if (Number(p.dataset.eoToc) === level && entryTitle(p) === text) ordinal += 1;
+      if (Number(p.dataset?.eoToc) === level && entryTitle(p) === text) ordinal += 1;
     }
     let seen = 0;
     for (const h of all) {
@@ -478,7 +490,7 @@
     // An entry of a table of figures: the caption its link names (`eo-h-<number>`).
     function goToCaption(entry) {
       const editor = byId("doc-editor");
-      const id = LINK_TARGET_RE.exec(String(entry.querySelector("a")?.getAttribute("href") || ""))?.[1];
+      const id = LINK_TARGET_RE.exec(String(entry?.querySelector?.("a")?.getAttribute?.("href") || ""))?.[1];
       const target = id && editor ? Array.from(editor.querySelectorAll("[id^='eo-h-']")).find((el) => el.id === id) : null;
       target?.scrollIntoView?.({ block: "start" });
       return Boolean(target);

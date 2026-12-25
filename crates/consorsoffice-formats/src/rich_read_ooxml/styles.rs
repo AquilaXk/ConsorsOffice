@@ -170,12 +170,15 @@ impl Resolver<'_> {
             .style_id
             .as_deref()
             .map_or((0, None), |id| self.resolve_style_chain(id));
+        let outline_level = if toc.is_none() {
+            p.outline
+                .filter(|l| *l < 9)
+                .map_or(0, |level| level.saturating_add(1))
+        } else {
+            0
+        };
         if toc.is_some() {
             heading = 0;
-        } else if heading == 0 {
-            if let Some(level) = p.outline.filter(|l| *l < 9) {
-                heading = (level + 1).min(6);
-            }
         }
         let level = p.ilvl.unwrap_or(0).min(LIST_LEVELS - 1);
         let numbered = p
@@ -232,7 +235,8 @@ impl Resolver<'_> {
             .and_then(|id| self.styles.get(id))
             .and_then(|st| st.custom.as_ref())
             .map(|(_, def)| def);
-        let word = super::word_blocks::finish_word(std::mem::take(&mut p.word), toc.is_some());
+        let mut word = super::word_blocks::finish_word(std::mem::take(&mut p.word), toc.is_some());
+        word.outline_level = outline_level;
         let mut paragraph = RichParagraph {
             word,
             list_level,

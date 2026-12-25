@@ -742,6 +742,10 @@
       navPane.renderModuleOutline(mod);
     }
 
+    function resetOutlineState() {
+      navPane.resetOutlineState?.();
+    }
+
     const tools = host.__CONSORSOFFICE_CREATE_WORKSPACE_TOOLS__(deps, {
       saveActiveDocTabState,
       ensureDefaultDocTabStore,
@@ -980,6 +984,7 @@
       captureWorkspaceViewState,
       restoreWorkspaceViewState,
       renderModuleOutline,
+      resetOutlineState,
       ...tools,
     };
   }

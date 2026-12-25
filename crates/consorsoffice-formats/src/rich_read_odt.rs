@@ -49,7 +49,7 @@ struct Para {
 }
 
 const MAX_REPEATED_SPACES: usize = 1024;
-const MAX_OUTLINE_LEVEL: u8 = 6;
+const MAX_OUTLINE_LEVEL: u8 = 9;
 const UNSUPPORTED_OBJECT_NOTE: &str = "그림·도형·OLE 개체는 가져오지 않았습니다.";
 
 /// A positive count attribute; unreadable values are 1 and huge ones saturate.
@@ -501,6 +501,13 @@ impl<'a> OdtWalker<'a> {
                 || r.revision.is_some()
         });
         let images = p.images;
+        let (heading_level, outline_level) = if p.toc.is_some() || p.outline == 0 {
+            (0, 0)
+        } else if p.outline <= 6 {
+            (p.outline, 0)
+        } else {
+            (0, p.outline)
+        };
         if self.tbl_depth > 0 {
             let extra = p.runs.iter().fold(0usize, |acc, r| {
                 acc.saturating_add(run_extra_metadata_bytes(r))
@@ -509,7 +516,12 @@ impl<'a> OdtWalker<'a> {
             self.cell_paras.push(RichParagraph {
                 runs: p.runs,
                 alignment: p.style.align,
+                heading_level,
                 line_spacing: p.style.line_spacing,
+                word: crate::rich_word_blocks::RichParagraphWord {
+                    outline_level,
+                    ..Default::default()
+                },
                 ..RichParagraph::default()
             });
         } else if text.trim().is_empty() && !has_special_run {
@@ -554,7 +566,11 @@ impl<'a> OdtWalker<'a> {
                     task_checked,
                     runs: p.runs,
                     alignment: p.style.align,
-                    heading_level: p.outline,
+                    heading_level,
+                    word: crate::rich_word_blocks::RichParagraphWord {
+                        outline_level,
+                        ..Default::default()
+                    },
                     list,
                     left_indent_twips: p.style.left_twips,
                     right_indent_twips: p.style.right_twips,

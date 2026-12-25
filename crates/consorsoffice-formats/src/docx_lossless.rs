@@ -655,6 +655,7 @@ pub fn docx_paragraph_fingerprint(p: &RichParagraph) -> u64 {
     }
     h.bool(p.word.column_break_before);
     h.bool(p.word.suppress_line_numbers);
+    h.u8(p.word.outline_level);
     match p.word.column_look {
         None => h.tag(0),
         Some(look) => {

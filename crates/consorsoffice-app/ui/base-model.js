@@ -30,8 +30,7 @@
     if (raw !== undefined && raw !== null && typeof raw !== "string") return fail(`${label} 이름이 올바르지 않습니다.`);
     const name = typeof raw === "string" ? raw.trim() : "";
     if (!name) return fallback !== undefined ? { ok: true, value: fallback } : fail(`${label} 이름을 입력해 주세요.`);
-    return name.length > 128 || CTRL_CHAR_RE.test(name) ? fail(`${label} 이름이 올바르지 않습니다.`) : { ok: true, value: name };
-  };
+    return name.length > 128 || CTRL_CHAR_RE.test(name) ? fail(`${label} 이름이 올바르지 않습니다.`) : { ok: true, value: name }; };
   const fail = (error) => ({ ok: false, error });
   const cmpCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const isEmpty = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
@@ -102,17 +101,14 @@
       const ml = strict ? (typeof mlRaw === "number" ? mlRaw : null) : (typeof mlRaw === "string" && /^[0-9]+$/.test(mlRaw.trim()) ? Number(mlRaw.trim()) : mlRaw);
       if (!Number.isSafeInteger(ml) || ml < 1 || ml > MAX_CELL_CHARS) return fail(`최대 글자 수는 1~${MAX_CELL_CHARS} 사이의 정수여야 합니다.`); out.maxLength = ml;
     }
-
     return { ok: true, validation: out };
   }
   const sanitizeValidation = (rawVal, strict = false) => parseValidation(rawVal, strict).validation || {};
   const storedValueOk = (field, value) => !field || field.type === "formula" || (field.type === "number" ? value === null || typeof value === "number" : field.type === "checkbox" ? typeof value === "boolean"
       : field.type === "multiSelect" ? Array.isArray(value) && value.every((x) => typeof x === "string") : field.type === "relation" ? typeof value === "string" || (Array.isArray(value) && value.every((x) => typeof x === "string")) : typeof value === "string");
   const defaultFields = () => [
-    { id: "fld-1", name: "제목", type: "text", validation: {} },
-    { id: "fld-2", name: "상태", type: "select", options: ["대기", "진행 중", "완료"], validation: {} },
-    { id: "fld-3", name: "마감일", type: "date", validation: {} },
-    { id: "fld-4", name: "금액", type: "number", validation: {} },
+    { id: "fld-1", name: "제목", type: "text", validation: {} }, { id: "fld-2", name: "상태", type: "select", options: ["대기", "진행 중", "완료"], validation: {} },
+    { id: "fld-3", name: "마감일", type: "date", validation: {} }, { id: "fld-4", name: "금액", type: "number", validation: {} },
   ];
   const createInitialBaseState = () => ({
     version: 1, activeTableId: "tbl-1", nextTableSeq: 2, nextFieldSeq: 5, nextRecordSeq: 1,
@@ -869,7 +865,6 @@
     for (const rowData of rows) lines.push(fields.map((fld) => { const sc = cellExportScalar(fld, rowData); return escapeCsvField(sc.raw, delim, sc.t !== "s"); }).join(delim));
     return "\uFEFF" + lines.join("\r\n");
   }
-
   const sanitizeFilters = (raw) => (Array.isArray(raw) ? raw.slice(0, MAX_FILTERS).map((x) => ({ fieldId: String(x?.fieldId || ""), op: FILTER_OP_SET.has(x?.op) ? x.op : "contains", value: String(x?.value ?? "").slice(0, MAX_CELL_CHARS) })) : []);
   const sanitizeSorts = (raw) => (Array.isArray(raw) ? raw.slice(0, MAX_SORTS).map((x) => ({ fieldId: String(x?.fieldId || ""), dir: x?.dir === "desc" ? "desc" : "asc" })) : []);
   function cloneField(f, normalizeOpts) {
@@ -884,8 +879,7 @@
     const out = {
       id: String(t.id), name: String(t.name || fallbackName).trim().slice(0, 128) || fallbackName, view: VIEW_MODES.has(t.view) ? t.view : "grid",
       kanbanFieldId: String(t.kanbanFieldId || ""), calendarFieldId: String(t.calendarFieldId || ""), calendarMonth: MONTH_RE.test(String(t.calendarMonth || "")) ? String(t.calendarMonth) : "2026-11",
-      filters: sanitizeFilters(t.filters), filterConjunction: t.filterConjunction === "or" ? "or" : "and", sorts: sanitizeSorts(t.sorts), groupByFieldId: String(t.groupByFieldId || ""),
-      collapsedGroups: Array.isArray(t.collapsedGroups) ? t.collapsedGroups.map(String) : [], fields, records,
+      filters: sanitizeFilters(t.filters), filterConjunction: t.filterConjunction === "or" ? "or" : "and", sorts: sanitizeSorts(t.sorts), groupByFieldId: String(t.groupByFieldId || ""), collapsedGroups: Array.isArray(t.collapsedGroups) ? t.collapsedGroups.map(String) : [], fields, records,
     };
     if (t.rowHeight !== undefined) out.rowHeight = t.rowHeight;
     return out;
@@ -894,11 +888,9 @@
     if (!state || typeof state !== "object") return createInitialBaseState();
     return {
       version: 1, activeTableId: String(state.activeTableId || state.tables?.[0]?.id || "tbl-1"), nextTableSeq: seqOr(state.nextTableSeq, 2), nextFieldSeq: seqOr(state.nextFieldSeq, 1), nextRecordSeq: seqOr(state.nextRecordSeq, 1),
-      tables: (state.tables || []).map((t, i) => cloneTableProps(t, `테이블 ${i + 1}`, (t.fields || []).map((f) => cloneField(f, false)),
-        (t.records || []).map((r) => ({ id: String(r.id), values: Object.fromEntries(Object.entries(r.values || {}).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v])) })))),
+      tables: (state.tables || []).map((t, i) => cloneTableProps(t, `테이블 ${i + 1}`, (t.fields || []).map((f) => cloneField(f, false)), (t.records || []).map((r) => ({ id: String(r.id), values: Object.fromEntries(Object.entries(r.values || {}).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v])) })))),
     };
   }
-
   function validateTableView(rt, fields) {
     const ids = new Set(fields.map((f) => f.id)), byId = new Map(fields.map((f) => [f.id, f]));
     const viewRef = (rawId, okType) => rawId === undefined || rawId === null || (typeof rawId === "string" && (rawId === "" || (byId.has(rawId) && okType(byId.get(rawId)))));
@@ -915,7 +907,6 @@
     if (rt.collapsedGroups !== undefined && (!Array.isArray(rt.collapsedGroups) || rt.collapsedGroups.length > MAX_RECORDS_PER_TABLE + 1 || rt.collapsedGroups.some((g) => typeof g !== "string" || g.length > MAX_CELL_CHARS || CELL_CTRL_RE.test(g)))) return "접힌 그룹 목록이 올바르지 않습니다.";
     return "";
   }
-
   // What a state read from a file must hold on top of its shape: unique ids and relations that point at a table of the file.
   function checkStateLinks(tables) {
     const dup = (items) => { const seen = new Set(); return items.find((item) => seen.size === seen.add(item.id).size)?.id; };

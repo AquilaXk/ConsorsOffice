@@ -62,6 +62,7 @@
       activePivot = null;
       activePivotSheet = "";
       activeSheet = "";
+      if (host.__CONSORSOFFICE_DIALOG_LAZY__?.isPending?.("sheet-slicer-dialog", document)) return;
       if ($("sheet-slicer-dialog")?.open) closeDialog("sheet-slicer-dialog");
       $("sheet-slicer-columns")?.replaceChildren();
       note("sheet-slicer-status", "");

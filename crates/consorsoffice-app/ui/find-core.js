@@ -87,9 +87,9 @@
     return plan;
   }
 
-  function matchesOf(text, matcher, limit = MAX_MATCHES) {
+  function matchesOf(text, matcher, limit = MAX_MATCHES, allowProbe = false) {
     if (typeof text !== "string") throw new TypeError("invalid find text");
-    if (!Number.isInteger(limit) || limit < 0 || limit > MAX_MATCHES) throw new RangeError("invalid find limit");
+    if (!Number.isInteger(limit) || limit < 0 || limit > (allowProbe ? MAX_MATCHES + 1 : MAX_MATCHES)) throw new RangeError("invalid find limit");
     if (!matcher || typeof matcher !== "object") throw new TypeError("invalid find matcher");
     const out = [];
     if (matcher.empty === true || text === "" || limit === 0) return out;
@@ -267,7 +267,7 @@
             continue;
           }
           const remaining = Math.max(0, MAX_MATCHES - totalMatches);
-          const found = matchesOf(texts[i], matcher, remaining + 1);
+          const found = matchesOf(texts[i], matcher, remaining + 1, true);
           if (found.length > remaining) {
             matches[i] = found.slice(0, remaining);
             capped[i] = true;

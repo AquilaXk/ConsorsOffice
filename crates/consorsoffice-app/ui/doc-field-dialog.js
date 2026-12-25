@@ -205,6 +205,13 @@
         }
         const verb = verbOf(code);
         const model = host.__CONSORSOFFICE_DOC_WORD_MODEL__;
+        if (verb === "REF" || verb === "PAGEREF") {
+          const picked = code.split(/\s+/)[1] ?? "";
+          if (!picked || picked.startsWith("\\")) {
+            if (status) status.textContent = "책갈피를 먼저 선택하세요";
+            return;
+          }
+        }
         if (!FIELD_VERBS.has(verb) || (model && !model.isFieldCode(code))) {
           if (status) status.textContent = "지원하지 않는 필드 코드입니다";
           return;

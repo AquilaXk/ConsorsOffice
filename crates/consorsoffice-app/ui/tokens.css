@@ -520,6 +520,10 @@
   --control-height-lg: 32px;
   --control-font-size: 12px;
   --control-padding-x: 9px;
+  /* PD-964: box-control text-start inset by control size token (from the box outer left edge). */
+  --control-inset-sm: 10px;
+  --control-inset-md: 12px;
+  --control-inset-lg: 16px;
   --control-border-width: 1px;
   --control-radius: 2px;
   --button-padding-x: 12px;
@@ -1119,7 +1123,6 @@
   --modal-series-field-top: 165px;
   --modal-series-field-width: 80px;
   --modal-series-field-height: 24px;
-  --modal-series-input-padding-x: 3px;
   --modal-series-button-left: 203px;
   --modal-series-button-top: 203px;
   --modal-series-button-width: 100px;
@@ -1149,11 +1152,9 @@
   --modal-slink-icon-left: 312px;
   --modal-slink-icon-size: 16px;
   --modal-slink-icon-gap: 9px;
-  --modal-slink-field-padding-x: 3px;
   --modal-slink-head-height: 16px;
-  --modal-slink-list-left: 17px;
+  --modal-slink-list-left: 16px;
   --modal-slink-list-top: 136px;
-  --modal-slink-list-width: 335px;
   --modal-slink-list-height: 108px;
   --modal-slink-row-height: 17px;
   --modal-slink-button-top: 310px;
@@ -1175,18 +1176,16 @@
   --modal-goto-list-width: 371px;
   --modal-goto-list-height: 200px;
   --modal-goto-row-height: 17px;
-  --modal-goto-list-label-left: 8px;
+  --modal-goto-list-label-left: 10px;
   --modal-goto-list-label-top: 10px;
   --modal-goto-list-label-width: 43.5px;
-  --modal-goto-ref-label-left: 8px;
+  --modal-goto-ref-label-left: 10px;
   --modal-goto-ref-label-top: 241px;
   --modal-goto-ref-label-width: 69.5px;
   --modal-goto-label-height: 16px;
   --modal-goto-ref-left: 10px;
   --modal-goto-ref-top: 262px;
-  --modal-goto-ref-width: 371px;
   --modal-goto-field-height: 24px;
-  --modal-goto-field-padding-x: 3px;
   --modal-goto-status-left: 10px;
   --modal-goto-status-top: 287px;
   --modal-goto-status-width: 371px;

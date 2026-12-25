@@ -1244,3 +1244,65 @@ export function boxInsetViolations(css, file = "", tokensCss = "", { requireRule
   }
   return out;
 }
+
+const BOX_WIDTH_SELECTOR = /\.dialog-input(?![\w-])|\.dialog-text-input(?![\w-])|\.dialog-select(?![\w-])|\.custom-select(?![\w-])|\.eo-stepper(?![\w-])|\.sb-size-group(?![\w-])|\.sb-ls-group(?![\w-])|\.sb-select(?![\w-])|\.sb-spacing-input(?![\w-])|\.pages-insp-size(?![\w-])|\.pages-insp-num(?![\w-])|\.eo-ribbon-time-input(?![\w-])|\.eo-ribbon-popup-input(?![\w-])|\.hwp-tc-input(?![\w-])|\.hwp-rc-count-field(?![\w-])|\.hwp-zoom-field(?![\w-])|\.hwp-nn-field(?![\w-])/;
+const BOX_WIDTH_SKIP_SELECTOR = /svg|::before|::after|\.custom-select-(?:menu|option|value|sizer|arrow|group|trigger)|\.eo-stepper-(?:button|buttons|input)|\.eo-stepper\s*>|native-select-hidden|::-webkit|dialog-swatch|color-host|chip|sample|preview|\.hwp-zoom-box input|\.hwp-nn-field input|\.hwp-rc-count(?!-field)|\.sb-size-input|\.dialog-checkbox/;
+const SHARED_WIDTH_TOKENS = ["--control-width-sm", "--control-width-md", "--control-width-full"];
+
+/**
+ * Box-control width token guard (PD-960). The three width tokens are defined once in tokens.css and mirrored
+ * in the HWP bundle; shared rules use them; no box-control rule keeps a literal px width or a per-screen width
+ * token. A token whose resolved value matches the shared value (for example --control-unit-width aliasing
+ * --control-width-sm) is accepted. Returns `[{ file, selector, property, reason }]`.
+ */
+export function boxWidthViolations(css, file = "", tokensCss = "") {
+  const out = [];
+  const note = (selector, property, reason) => out.push({ file, selector: selectorKey(selector.trim()), property, reason });
+  if (file === "tokens.css") {
+    const tokens = readTokenMap(css);
+    const expected = { "--control-width-sm": 88, "--control-width-md": 136, "--dialog-label-column": 125, "--dialog-swatch-width": 58 };
+    for (const [name, value] of Object.entries(expected)) {
+      const count = [...css.replaceAll(/\/\*[\s\S]*?\*\//g, "").matchAll(new RegExp(`${name}\\s*:`, "g"))].length;
+      if (count !== 1) note(`:root`, name, `${name} must be defined once (found ${count})`);
+      if (tokenPx(tokens, name) !== value) note(`:root`, name, `${name} must resolve to ${value}px`);
+    }
+    if (resolveToken(tokens, "--control-width-full") !== "100%") note(":root", "--control-width-full", "--control-width-full must be 100%");
+    if (tokenPx(tokens, "--control-unit-width") !== tokenPx(tokens, "--control-width-sm")) note(":root", "--control-unit-width", "--control-unit-width must alias --control-width-sm");
+    return out;
+  }
+  const tokenMap = tokensCss ? readTokenMap(tokensCss) : new Map();
+  const sharedValues = new Set(SHARED_WIDTH_TOKENS.map((name) => resolveToken(tokenMap, name)).filter(Boolean));
+  const sharedPx = new Set([...sharedValues].filter((v) => /^-?[\d.]+px$/.test(v)).map((v) => Number.parseFloat(v)));
+  const valueAllowed = (value) => {
+    const v = value.trim().replace(/\s*!important$/, "");
+    if (/^var\(--control-width-(?:sm|md|full)\)$/.test(v)) return true;
+    if (/^calc\(var\(--control-width-full\)/.test(v)) return true;
+    if (/^var\(--([a-z0-9-]+)\)$/.test(v)) {
+      const resolved = resolveToken(tokenMap, `--${/^var\(--([a-z0-9-]+)\)$/.exec(v)[1]}`);
+      if (resolved && sharedValues.has(resolved)) return true;
+      if (["--dialog-label-column", "--dialog-swatch-width", "--ribbon-home-size-width"].includes(/^var\(--([a-z0-9-]+)\)$/.exec(v)[1])) return true;
+      if (resolved && sharedPx.has(Number.parseFloat(resolved)) && /px$/.test(resolved)) return true;
+    }
+    if (/^(?:auto|0|100%|none)$/.test(v)) return true;
+    if (/^(?:inherit|initial|unset)$/.test(v)) return true;
+    return false;
+  };
+  for (const { selector, declarations } of styleRules(css)) {
+    if (!BOX_WIDTH_SELECTOR.test(selector) || BOX_WIDTH_SKIP_SELECTOR.test(selector)) continue;
+    for (const [name, value] of declarations) {
+      if (name === "width" && !valueAllowed(value)) note(selector, "width", `box width must use a --control-width-* token (found ${value})`);
+      if (name === "flex" || name === "flex-basis") {
+        if (/\d+px/.test(value) || /var\(--[^)]*(?:width|col)[^)]*\)/.test(value)) {
+          const tokenRefs = [...value.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]);
+          const allShared = tokenRefs.length > 0 && tokenRefs.every((token) => {
+            if (/^--control-width-(?:sm|md|full)$/.test(token)) return true;
+            const resolved = resolveToken(tokenMap, token);
+            return resolved !== undefined && [...sharedValues, "125px", "58px"].includes(resolved);
+          });
+          if (!allShared) note(selector, name, `box flex basis must use a --control-width-* token (found ${value})`);
+        }
+      }
+    }
+  }
+  return out;
+}

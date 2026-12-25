@@ -61,7 +61,7 @@ test("the series 단계 값 and 종료 값 rows keep the reference label column 
     /\.sheet-series-step-row, \.sheet-series-stop-row \{[^}]*display: flex; align-items: center; gap: var\(--label-control-gap\);[^}]*width: 172px;/,
   );
   assert.match(SHELL, /\.sheet-series-step-row \.dialog-label, \.sheet-series-stop-row \.dialog-label \{ flex: 1 1 auto; min-width: 0; \}/);
-  assert.match(SHELL, /\.sheet-series-step-row \.dialog-input, \.sheet-series-stop-row \.dialog-input \{ flex: 0 0 var\(--modal-series-field-width\);/);
+  assert.match(SHELL, /\.sheet-series-step-row \.dialog-input, \.sheet-series-stop-row \.dialog-input \{ flex: 0 0 var\(--control-width-sm\);/);
   assert.doesNotMatch(SHELL, /\.sheet-series-(?:step|stop)-row \.dialog-input[^}]*left:\s*92px/);
   assert.doesNotMatch(SHELL, /\.sheet-series-(?:step|stop)-row \.dialog-label[^}]*text-align:\s*left/);
 });

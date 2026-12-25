@@ -108,7 +108,7 @@ test("날짜 및 시간 and 각주 및 미주 dialogs carry the reference window
   }
   assert.match(shellCss, /#doc-datetime-dialog\s*\{\s*width:\s*min\(var\(--modal-dt-dialog-width\)/);
   assert.match(shellCss, /#doc-note-dialog\s*\{\s*width:\s*min\(var\(--modal-nt-dialog-width\)/);
-  assert.match(shellCss, /#doc-note-dialog \.eo-stepper\.doc-nt-start\s*\{[^}]*width:\s*var\(--modal-nt-control-width\)[^}]*height:\s*var\(--modal-nt-control-height\)/);
+  assert.match(shellCss, /#doc-note-dialog \.eo-stepper\.doc-nt-start\s*\{[^}]*width:\s*var\(--control-width-md\)[^}]*height:\s*var\(--modal-nt-control-height\)/);
   assert.match(shellCss, /\.eo-stepper\.eo-stepper\s*\{[^}]*grid-template-columns:\s*auto auto minmax\(0, 1fr\) var\(--stepper-width\)/);
   assert.match(shellCss, /\.tool-dialog \.doc-nt-choice > \.custom-select-trigger\s*\{[^}]*column-gap:\s*var\(--picker-text-gap\)[^}]*padding:\s*0 var\(--space-2\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\)/);
   assert.match(shellCss, /\.eo-stepper > input\[type="number"\]\.eo-stepper-input\.eo-stepper-input\s*\{[^}]*text-align:\s*left[^}]*font-variant-numeric:\s*tabular-nums/);

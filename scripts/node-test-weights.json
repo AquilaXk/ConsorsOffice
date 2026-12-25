@@ -627,5 +627,6 @@
   "test-box-inset-token-pd952.mjs": 1,
   "test-label-gap-token-contract-pd912.mjs": 1,
   "test-webui-modal-doc-12-unit-stepper-pd953.mjs": 1,
-  "test-unit-stepper-form-pd946.mjs": 1
+  "test-unit-stepper-form-pd946.mjs": 1,
+  "test-webui-box-width-token-pd960.mjs": 1
 }

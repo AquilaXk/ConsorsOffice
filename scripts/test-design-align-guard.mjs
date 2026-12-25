@@ -244,7 +244,7 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
   }
   assert.equal(
     declaration(shell, "#slide-cols-dialog .eo-stepper:has(> .dialog-unit)", "width"),
-    "var(--modal-cols-spacing-width)",
+    "var(--control-width-sm)",
   );
 });
 

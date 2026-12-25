@@ -323,11 +323,11 @@
   --ribbon-tab-body-gap: var(--space-2);
   /* 홈 탭 서식 리본(2단계 C05·C07): 참조 보고서 1-1·C05 실측. 글꼴 157×24, 크기 70×24(값+pt+20px 스테퍼), SHEET 크기 콤보 48×24, 표시 형식 114×24. */
   --ribbon-home-control-height: var(--control-height-sm);
-  --ribbon-home-font-width: 157px;
-  --ribbon-home-size-width: 70px;
+  --ribbon-home-font-width: var(--control-width-md);
+  --ribbon-home-size-width: var(--control-width-sm);
   --ribbon-home-size-input-width: 28px;
-  --ribbon-home-size-select-width: 48px;
-  --ribbon-home-format-width: 114px;
+  --ribbon-home-size-select-width: var(--control-width-md);
+  --ribbon-home-format-width: var(--control-width-md);
   --ribbon-home-spacing-width: 64px;
   --ribbon-home-gallery-tile-width: 65px;
   --ribbon-home-gallery-tile-height: 62px;
@@ -346,7 +346,7 @@
   --ribbon-home-doc-strip-width: 30px;
   --ribbon-home-doc-popup-min-width: 168px;
   --ribbon-home-doc-popup-max-width: 320px;
-  --ribbon-home-doc-popup-input-width: var(--ribbon-home-spacing-width);
+  --ribbon-home-doc-popup-input-width: var(--control-width-sm);
   --ribbon-home-shape-tile-width: 24px;
   --ribbon-home-shape-tile-height: 22px;
   --ribbon-home-shape-gallery-height: 66px;
@@ -388,8 +388,8 @@
   --theme-card-padding-bottom: 3px;
   --theme-card-padding-x: 3px;
   --theme-popup-edge: 8px;
-  --ribbon-time-input-width: 62px;
-  --ribbon-select-width: 108px;
+  --ribbon-time-input-width: var(--control-width-sm);
+  --ribbon-select-width: var(--control-width-md);
   --ribbon-check-column-width: 156px;
   --ribbon-check-row-height: 20px;
   --slide-ruler-h-height: 20px;
@@ -541,7 +541,12 @@
   --chevron-slot: 16px;
   --picker-padding-end: 5.5px;
   --picker-text-gap: 5px;
-  --control-unit-width: 88px;
+  /* PD-960: 박스 컨트롤 너비 규격(참조 캡처 2x 환산 136px과 숫자·단위 공통 88px 기준).
+     숫자·단위 필드는 sm, 콤보는 md, 이름·긴 텍스트 필드는 full을 쓴다. */
+  --control-width-sm: 88px;
+  --control-width-md: 136px;
+  --control-width-full: 100%;
+  --control-unit-width: var(--control-width-sm);
   /* PD-946: 단위·스테퍼 양식은 참조 캡처 실측(2x 환산)을 따른다. 값·단위는 박스 왼쪽에 붙고,
      위·아래 쉐브론은 별도 박스·구분선 없이 입력 박스 오른쪽 끝 16px 칸 안에 놓인다. */
   --stepper-width: 16px;
@@ -567,6 +572,9 @@
   --dialog-tab-padding-x: 12px;
   --dialog-label-min-width: 40px;
   --dialog-label-width: 70px;
+  /* PD-960: 라벨 열과 박스 시작 정렬선을 맞추는 공통 라벨 열(참조 캡처 실측 133 CSS px = 열 125 + 간격 8). */
+  --dialog-label-column: 125px;
+  --dialog-swatch-width: 58px;
   --dialog-status-height: 18px;
   /* 모달 전수 매칭 1배치(PD-581): 책갈피·줄 번호·단락의 첫 문자 장식 대화상자 치수(참조 대화상자 내용 뷰 기준) */
   --modal-bm-dialog-width: 333px;
@@ -645,7 +653,7 @@
   --modal-tp-alt-width: 412px;
   --modal-tp-border-width: 147px;
   --modal-tp-margin-indent: 16px;
-  --modal-tp-margin-col: 200px;
+  --modal-tp-margin-col: 194px;
   --modal-tp-margin-gap: 5px;
   --modal-tp-label-indent: 16px;
   --modal-tp-row-indent: 16px;

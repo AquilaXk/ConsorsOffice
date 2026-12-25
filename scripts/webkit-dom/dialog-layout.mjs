@@ -20,6 +20,7 @@ import { readTokenMap, tokenPx, tokenSizes } from "../design-tokens.mjs";
 import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
+import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
 
 /** Row containers whose controls must line up. */
 export const ROW_SELECTOR = ".dialog-row, .dialog-footer, .dialog-btn-group, .find-buttons";
@@ -132,16 +133,22 @@ const boxInsetTokens = () => ({
   md: tokenPx(DIALOG_TOKENS, "--control-inset-md"),
   lg: tokenPx(DIALOG_TOKENS, "--control-inset-lg"),
 });
+const boxWidthTokens = () => ({
+  sm: tokenPx(DIALOG_TOKENS, "--control-width-sm"),
+  md: tokenPx(DIALOG_TOKENS, "--control-width-md"),
+  full: String(DIALOG_TOKENS.get("--control-width-full") ?? "100%"),
+});
 
 /** Collects one open dialog of `page`, including its label-to-control gaps (PD-912). */
 export async function measureDialog(page, dialogId) {
-  const [dialog, labelGaps, unitSteppers, boxInsets] = await Promise.all([
+  const [dialog, labelGaps, unitSteppers, boxInsets, boxWidths] = await Promise.all([
     page.evaluate(collectDialog, [dialogId, ROW_SELECTOR, CONTROL_SELECTOR, NON_BOX_TAGS]),
     page.evaluate(collectLabelGaps, [dialogId, CONTROL_SELECTOR]),
     page.evaluate(collectUnitSteppers, [dialogId]),
     page.evaluate(collectBoxInsets, [dialogId]),
+    page.evaluate(collectBoxWidths, [dialogId, CONTROL_SELECTOR]),
   ]);
-  return { ...dialog, labelGaps, unitSteppers, boxInsets };
+  return { ...dialog, labelGaps, unitSteppers, boxInsets, boxWidths };
 }
 
 const near = (a, b) => Math.abs(a - b) <= TOLERANCE_PX;
@@ -156,7 +163,7 @@ export function widgetRegistry() {
  * Violations of one collected dialog as `{ key, message }`. `key` (`dialog rule element`) is what the known-violation list holds;
  * `message` carries the measured values.
  */
-export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height-"), font: tokenSizes("control-font-size"), labelGap: labelGapTokens(), boxInset: boxInsetTokens() }, registry = widgetRegistry()) {
+export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height-"), font: tokenSizes("control-font-size"), labelGap: labelGapTokens(), boxInset: boxInsetTokens(), boxWidth: boxWidthTokens() }, registry = widgetRegistry()) {
   const out = [];
   const { dialogId, controls, clipped } = raw;
   const add = (rule, element, message) => out.push({ key: `${dialogId} ${rule} ${element}`, message: `#${dialogId} ${rule} ${element}: ${message}` });
@@ -209,6 +216,9 @@ export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height
     out.push({ key: v.key, message: v.message });
   }
   for (const v of analyzeBoxInsets(dialogId, raw.boxInsets ?? [], tokens.boxInset ?? boxInsetTokens())) {
+    out.push({ key: v.key, message: v.message });
+  }
+  for (const v of analyzeBoxWidths(dialogId, raw.boxWidths ?? [], tokens.boxWidth ?? boxWidthTokens())) {
     out.push({ key: v.key, message: v.message });
   }
   return out;

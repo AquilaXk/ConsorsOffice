@@ -83,11 +83,11 @@ test("the shared CSS has one box with value+unit at left and chevrons inside the
   }
   assert.match(HWP_MODAL, /\.hwp-zoom-field \{[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--stepper-width\);/);
   assert.match(HWP_MODAL, /\.hwp-zoom-unit \{[^}]*position: static;/);
-  assert.match(HWP_MODAL, /\.hwp-tc-input \{[^}]*width: 94px !important;[^}]*text-align: left;/);
+  assert.match(HWP_MODAL, /\.hwp-tc-input \{[^}]*width: var\(--control-width-sm\) !important;[^}]*text-align: left;/);
   assert.match(HWP_MODAL, /\.hwp-rc-count-field \{[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--stepper-width\);/);
   assert.match(HWP_MODAL, /\.hwp-nn-field \{[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--stepper-width\);/);
   assert.match(TOOLBAR, /\.sb-size-group \{[^}]*grid-template-columns: auto auto minmax\(0, 1fr\) var\(--stepper-width\);/);
-  assert.match(TOOLBAR, /\.sb-ls-group \{[^}]*grid-template-columns: auto auto var\(--stepper-width\);/);
+  assert.match(TOOLBAR, /\.sb-ls-group \{[^}]*grid-template-columns: auto minmax\(0, 1fr\) var\(--stepper-width\);/);
   assert.match(HWP_OVERRIDES, /--stepper-up-mask:/);
   assert.match(TOOLBAR, /--stepper-up-mask:/);
   assert.match(ui("number-stepper.js"), /field-sizing/);

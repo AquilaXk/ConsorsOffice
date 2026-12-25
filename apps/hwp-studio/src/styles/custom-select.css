@@ -15,6 +15,7 @@
   position: relative;
   display: inline-flex;
   align-items: stretch;
+  width: var(--control-width-md);
   min-width: 0;
   height: var(--control-height-sm);
   vertical-align: middle;

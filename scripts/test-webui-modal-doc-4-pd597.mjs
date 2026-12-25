@@ -66,7 +66,7 @@ test("the three DOC dialogs carry the measured reference dimensions and geometry
   assert.equal(shell.includes("#doc-font-pane-advanced .dialog-unit { display: none; }"), false, "font advanced pt units stay inside the value boxes");
   assert.equal(/id="doc-paragraph-left"[^>]*data-unit-inside/.test(html), false, "no per-screen unit-inside flag on paragraph fields");
   assert.match(shell, /#doc-paragraph-dialog \.dialog-label\[for="doc-paragraph-align"\] \{ left: 34px; top: 54px; width: calc\(266px - 34px - var\(--label-control-gap\)\); \}/, "paragraph align label right-aligns to the icon group with the shared gap token");
-  assert.match(shell, /#doc-paragraph-dialog \.dialog-label\[for="doc-paragraph-outline"\] \{ left: 34px; top: 82px; width: calc\(266px - 34px - var\(--label-control-gap\)\); \}/, "paragraph outline label right-aligns to the combo with the shared gap token");
+  assert.match(shell, /#doc-paragraph-dialog \.dialog-label\[for="doc-paragraph-outline"\] \{ left: 34px; top: 82px; width: calc\(298px - 34px - var\(--label-control-gap\)\); \}/, "paragraph outline label right-aligns to the combo with the shared gap token");
   assert.match(shell, /#doc-paragraph-dialog \.dialog-label\[for="doc-paragraph-left"\] \{ left: 33px; top: 144px; width: calc\(114px - 33px - var\(--label-control-gap\)\); \}/, "paragraph field labels right-align to their controls with the shared gap token");
   assert.match(shell, /#doc-paragraph-dialog #doc-para-pane-spacing > \.dialog-label \{[^}]*text-align: right;/);
   assert.match(shell, /\.eo-stepper\.eo-stepper \{[^}]*border: var\(--control-border-width\) solid var\(--color-border-input\);/, "PD-953 doc stepper fields use one shared bordered box");

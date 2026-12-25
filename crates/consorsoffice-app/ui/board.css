@@ -302,11 +302,15 @@
   text-align: left;
   white-space: nowrap;
 }
-.board-dialog .dialog-row .dialog-text-input,
-.board-dialog .dialog-row .custom-select.dialog-select {
+.board-dialog .dialog-row .dialog-text-input {
   flex: 1 1 auto;
   min-width: 0;
-  width: auto;
+  width: var(--control-width-full);
+}
+.board-dialog .dialog-row .custom-select.dialog-select {
+  flex: none;
+  min-width: 0;
+  width: var(--control-width-md);
 }
 /* 모달 전수 매칭 배치 10: BOARD 차트 데이터 편집(PD-595). 참조 창 651×518, 표 611×399, 단추 50×24. */
 #board-chart-dialog { width: min(var(--modal-chart-dialog-width), calc(100vw - 32px)); overflow: visible; }
@@ -315,8 +319,8 @@
 #board-chart-dialog .board-chart-top { flex: 0 0 var(--modal-chart-top-height); display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: 0; }
 .board-chart-caption { flex: 0 0 auto; white-space: nowrap; color: var(--color-text); font-size: var(--font-size-sm); }
 #board-chart-dialog #board-chart-type,
-#board-chart-dialog [data-select-id="board-chart-type"] { flex: 0 0 auto; width: auto; min-width: 0; }
-#board-chart-dialog #board-chart-title { flex: 1 1 auto; width: auto; min-width: 0; }
+#board-chart-dialog [data-select-id="board-chart-type"] { flex: 0 0 auto; width: var(--control-width-md); min-width: 0; }
+#board-chart-dialog #board-chart-title { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
 #board-chart-dialog .board-chart-top .dialog-btn { flex: 0 0 auto; min-width: 0; padding: 0 var(--space-3); }
 #board-chart-dialog .board-chart-compat[hidden] { display: none; }
 #board-chart-data { flex: 0 0 var(--modal-chart-data-height); width: 100%; height: var(--modal-chart-data-height); box-sizing: border-box; overflow: auto; border: 1px solid var(--ui-border-light); background: var(--ui-surface); --board-chart-series-count: 1; }

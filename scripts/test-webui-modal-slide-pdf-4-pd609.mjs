@@ -64,7 +64,7 @@ test("화면 확대/축소 follows the 230×152 reference window with percent in
   assert.match(CSS, /\.hwp-zoom-dialog \{\s*width: 230px;\s*height: 152px;\s*\}/);
   assert.match(CSS, /\.hwp-zoom-label \{[^}]*left: 18px;[^}]*top: 28px;/);
   assert.match(CSS, /\.hwp-zoom-field \{[^}]*left: 93px;[^}]*top: 24px;[^}]*gap: 0;/);
-  assert.match(CSS, /\.hwp-zoom-field \{[^}]*width: 117px;[^}]*height: 24px;/);
+  assert.match(CSS, /\.hwp-zoom-field \{[^}]*width: var\(--control-width-sm\);[^}]*height: 24px;/);
   assert.match(CSS, /\.hwp-zoom-unit \{[^}]*position: static;/);
   assert.match(CSS, /\.hwp-zoom-dialog \.dialog-footer,\s*\.hwp-new-number-dialog \.dialog-footer \{[^}]*bottom: 16px;[^}]*gap: 14px;[^}]*padding: 0 20px;/);
   assert.match(CSS, /\.hwp-zoom-dialog \.dialog-btn,\s*\.hwp-new-number-dialog \.dialog-btn \{[^}]*width: 50px;[^}]*height: 24px;/);
@@ -82,7 +82,7 @@ test("새 번호로 시작 follows the 230×202 reference window with 번호 종
   assert.match(CSS, /\.hwp-nn-kind \{[^}]*left: 36px;[^}]*top: 54px;/);
   assert.match(CSS, /\.hwp-nn-label \{[^}]*left: 28px;[^}]*top: 82px;/);
   assert.match(CSS, /\.hwp-nn-field \{[^}]*left: 91px;[^}]*top: 78px;[^}]*gap: 0;/);
-  assert.match(CSS, /\.hwp-nn-field \{[^}]*width: 119px;[^}]*height: 24px;/);
+  assert.match(CSS, /\.hwp-nn-field \{[^}]*width: var\(--control-width-sm\);[^}]*height: 24px;/);
   assert.match(CSS, /\.hwp-nn-field input\.dialog-input \{[^}]*width: 100% !important;[^}]*height: 100% !important;/);
 });
 
@@ -101,7 +101,7 @@ test("열 dialog puts cm beside the value inside the box and the chevrons inside
   assert.match(SLIDE_CSS, /\.eo-stepper\.eo-stepper \{[^}]*grid-template-columns: auto auto minmax\(0, 1fr\) var\(--stepper-width\);/);
   assert.match(SLIDE_CSS, /\.eo-stepper > \.eo-stepper-buttons \{ grid-area: 1 \/ 4; \}/);
   assert.match(SLIDE_CSS, /\.eo-stepper > \.dialog-unit \{[^}]*grid-area: 1 \/ 2;/);
-  assert.match(SLIDE_CSS, /#slide-cols-dialog \.eo-stepper:has\(> \.dialog-unit\) \{ width: var\(--modal-cols-spacing-width\); \}/);
+  assert.match(SLIDE_CSS, /#slide-cols-dialog \.eo-stepper:has\(> \.dialog-unit\) \{ width: var\(--control-width-sm\); \}/);
   assert.match(SLIDE_CSS, /#slide-cols-dialog \.dialog-footer \{[^}]*justify-content: flex-end;[^}]*gap: var\(--space-4\);/);
 });
 
@@ -110,7 +110,7 @@ test("the unit sits beside the value inside the one field box and the chevrons s
   assert.match(zoom, /box\.append\(this\.percentInput, el\('span', 'hwp-zoom-unit', '%'\)\);/);
   assert.match(zoom, /field\.appendChild\(box\);/);
   assert.match(zoom, /field\.appendChild\(stepper\);/);
-  assert.match(CSS, /\.hwp-zoom-field \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--stepper-width\);[^}]*width: 117px;/);
+  assert.match(CSS, /\.hwp-zoom-field \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--stepper-width\);[^}]*width: var\(--control-width-sm\);/);
   assert.match(CSS, /\.hwp-zoom-field\s*\{[^}]*border: var\(--control-border-width\) solid var\(--color-border-input\)/);
   assert.match(CSS, /\.hwp-zoom-unit \{[^}]*position: static;[^}]*pointer-events: none;/);
   assert.match(CSS, /\.hwp-zoom-box input\.dialog-input \{[^}]*border: 0 !important;[^}]*text-align: left;/);

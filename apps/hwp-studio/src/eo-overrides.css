@@ -34,6 +34,12 @@
   --stepper-glyph-width: 6px;
   --stepper-glyph-height: 3.5px;
   --stepper-glyph-color: #767676;
+  /* PD-960: main tokens.css와 같은 박스 컨트롤 너비 토큰. */
+  --control-width-sm: 88px;
+  --control-width-md: 136px;
+  --control-width-full: 100%;
+  --dialog-label-column: 125px;
+  --dialog-swatch-width: 58px;
   --chevron-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9L12 15.5L18.5 9'/%3E%3C/svg%3E");
   --chevron-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 15L12 8.5L18.5 15'/%3E%3C/svg%3E");
   --chevron-right-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5.5L15.5 12L9 18.5'/%3E%3C/svg%3E");
@@ -354,7 +360,8 @@ body,
 /* Keep custom-select triggers legible in compact HWP modal flex rows (e.g. endnote-shape). */
 .dialog-wrap .custom-select {
   flex-shrink: 0;
-  min-width: max-content;
+  width: var(--control-width-md);
+  min-width: 0;
 }
 
 .dialog-wrap .custom-select-trigger {

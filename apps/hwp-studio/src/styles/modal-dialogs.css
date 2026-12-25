@@ -133,7 +133,7 @@
 .hwp-tc-input {
   position: absolute;
   left: 128px;
-  width: 94px !important;
+  width: var(--control-width-sm) !important;
   min-width: 0 !important;
   height: 24px !important;
   box-sizing: border-box;
@@ -165,14 +165,14 @@
 
 .hwp-tc-col-stepper {
   position: absolute;
-  left: calc(128px + 94px - var(--stepper-width) - var(--control-border-width));
+  left: calc(128px + var(--control-width-sm) - var(--stepper-width) - var(--control-border-width));
   top: 24px;
   z-index: 1;
 }
 
 .hwp-tc-row-stepper {
   position: absolute;
-  left: calc(128px + 94px - var(--stepper-width) - var(--control-border-width));
+  left: calc(128px + var(--control-width-sm) - var(--stepper-width) - var(--control-border-width));
   top: 54px;
   z-index: 1;
 }
@@ -208,7 +208,7 @@
   align-items: center;
   gap: 0;
   box-sizing: border-box;
-  width: 99px;
+  width: var(--control-width-sm);
   height: 24px;
   padding: 0 0 0 calc(var(--control-inset-sm) - var(--control-border-width));
   border: var(--control-border-width) solid var(--color-border-input);
@@ -469,7 +469,7 @@
   align-items: center;
   gap: 0;
   box-sizing: border-box;
-  width: 117px;
+  width: var(--control-width-sm);
   height: 24px;
   padding: 0 0 0 calc(var(--control-inset-sm) - var(--control-border-width));
   border: var(--control-border-width) solid var(--color-border-input);
@@ -617,7 +617,7 @@
   align-items: center;
   gap: 0;
   box-sizing: border-box;
-  width: 119px;
+  width: var(--control-width-sm);
   height: 24px;
   padding: 0 0 0 calc(var(--control-inset-sm) - var(--control-border-width));
   border: var(--control-border-width) solid var(--color-border-input);

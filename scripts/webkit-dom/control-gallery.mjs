@@ -5,6 +5,7 @@ import zlib from "node:zlib";
 import { REPO } from "./support.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
+import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
 import { readTokenMap, tokenPx } from "../design-tokens.mjs";
 import {
   CONTROL_GALLERY_ID, CONTROL_GALLERY_HTML, caretGapViolations, layoutControlGallery, menuArrowGeometryViolations,
@@ -328,6 +329,14 @@ async function assertGalleryControls(page) {
   const measuredBoxControls = await page.evaluate(collectBoxInsets, ["#eo-control-gallery"]);
   assert.ok(measuredBoxControls.length >= 5, "the gallery exposes its combo and stepper box controls to the inset guard");
   assert.deepEqual(analyzeBoxInsets("gallery", measuredBoxControls, insetTokens), [], "gallery box-control inset violations");
+  const widthTokens = {
+    sm: tokenPx(galleryTokens, "--control-width-sm"),
+    md: tokenPx(galleryTokens, "--control-width-md"),
+    full: String(galleryTokens.get("--control-width-full") ?? "100%"),
+  };
+  const measuredBoxWidths = await page.evaluate(collectBoxWidths, ["#eo-control-gallery"]);
+  assert.ok(measuredBoxWidths.length >= 5, "the gallery exposes its box controls to the width guard");
+  assert.deepEqual(analyzeBoxWidths("gallery", measuredBoxWidths, widthTokens), [], "gallery box-control width violations");
   for (const box of state.unitBoxes) {
     assert.equal(box.height, state.tokenHeight, "every stepper uses the control height token");
     assert.equal(box.frameBorder, "1px", "one bordered field box holds the value and unit");

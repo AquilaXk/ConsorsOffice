@@ -69,7 +69,7 @@ test("shared box rules use the size-token inset and static CSS guard rejects dri
   assert.match(ui("shell.css"), /\.eo-stepper\.eo-stepper \{[^}]*padding: 0 0 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\);/);
   assert.match(ui("toolbar.css"), /\.custom-select-trigger \{[^}]*padding: 0 var\(--picker-padding-end\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\);/);
   assert.match(ui("toolbar.css"), /\.sb-size-group \{[^}]*padding: 0 0 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\);/);
-  assert.match(ui("shell.css"), /\.sheet-filter-panel \.dialog-text-input \{ width: 100%; padding-left: calc\(var\(--control-inset-sm\) \+ var\(--chevron-slot\) \+ var\(--space-2\) - var\(--control-border-width\)\); \}/);
+  assert.match(ui("shell.css"), /\.sheet-filter-panel \.dialog-text-input \{ width: var\(--control-width-full\); padding-left: calc\(var\(--control-inset-sm\) \+ var\(--chevron-slot\) \+ var\(--space-2\) - var\(--control-border-width\)\); \}/);
   assert.match(hwp("styles/modal-dialogs.css"), /\.hwp-tc-input \{[^}]*padding: 0 calc\(var\(--stepper-width\) \+ var\(--space-2\)\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\) !important;/);
   assert.match(HWP_OVERRIDES, /input\[type="number"\]\.dialog-input \{[^}]*padding-inline-start: calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\) !important;/);
   assert.equal(ui("shell.css").includes("var(--space-2);\n  border: var(--control-border-width) solid var(--color-border-input);"), false, "stepper box does not keep the old 4px inset");

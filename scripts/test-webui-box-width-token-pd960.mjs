@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { readText } from "./test-support/read-text.mjs";
+import { boxWidthViolations } from "./design-guard.mjs";
+import { designDocViolations, readTokenMap, tokenPx } from "./design-tokens.mjs";
+import { analyzeBoxWidths, boxWidthException, collectBoxWidths, measuredWidthClass, summarizeBoxWidths } from "./webkit-dom/box-width.mjs";
+import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
+
+// Box-control width token contract (PD-960, extends PD-779): number/unit/stepper fields take the short
+// token, combos the medium token, and names/long text the full token. Box start/end lines and the label
+// column align inside one dialog. Static CSS guard plus WebKit runtime measurement guard.
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const UI_DIR = path.join(REPO, "crates/consorsoffice-app/ui");
+const ui = (name) => readText(path.join(UI_DIR, name));
+const hwp = (rel) => readText(path.join(REPO, "apps/hwp-studio/src", rel));
+const TOKENS = ui("tokens.css");
+const DESIGN_SYSTEM = readText(path.join(REPO, "docs/design-system.md"));
+const POLICY = readText(path.join(REPO, "docs/policy-decisions.md"));
+const WEIGHTS = JSON.parse(readText(path.join(REPO, "scripts/node-test-weights.json")));
+
+const CSS_FILES = [
+  ["shell.css", ui("shell.css")],
+  ["toolbar.css", ui("toolbar.css")],
+  ["styles.css", ui("styles.css")],
+  ["base.css", ui("base.css")],
+  ["board.css", ui("board.css")],
+  ["copilot.css", ui("copilot.css")],
+  ["content.css", ui("content.css")],
+  ["HWP eo-overrides.css", hwp("eo-overrides.css")],
+  ["HWP modal-dialogs.css", hwp("styles/modal-dialogs.css")],
+  ["HWP custom-select.css", hwp("styles/custom-select.css")],
+];
+
+test("PD-960 width tokens are defined once per bundle and documented in PD-779", () => {
+  const tokens = readTokenMap(TOKENS);
+  assert.equal(tokenPx(tokens, "--control-width-sm"), 88);
+  assert.equal(tokenPx(tokens, "--control-width-md"), 136);
+  assert.equal(tokens.get("--control-width-full"), "100%");
+  assert.equal(tokenPx(tokens, "--dialog-label-column"), 125);
+  assert.equal(tokenPx(tokens, "--dialog-label-column") + tokenPx(tokens, "--label-control-gap"), 133, "label column + gap 133 CSS px closes the reference capture measurement");
+  assert.equal(tokenPx(tokens, "--dialog-swatch-width"), 58);
+  assert.equal(tokenPx(tokens, "--control-unit-width"), tokenPx(tokens, "--control-width-sm"));
+  assert.match(TOKENS, /PD-960/);
+  assert.deepEqual(boxWidthViolations(TOKENS, "tokens.css", TOKENS), []);
+  const hwpHref = hwp("eo-overrides.css");
+  for (const [name, value] of [["--control-width-sm", "88px"], ["--control-width-md", "136px"], ["--control-width-full", "100%"], ["--dialog-label-column", "125px"], ["--dialog-swatch-width", "58px"]]) {
+    assert.match(hwpHref, new RegExp(`${name}:\\s*${value};`), `HWP mirrors ${name}`);
+  }
+  assert.match(DESIGN_SYSTEM, /PD-960/);
+  assert.match(DESIGN_SYSTEM, /\| `--control-width-sm` \| 88px \|/);
+  assert.match(DESIGN_SYSTEM, /\| `--control-width-md` \| 136px \|/);
+  assert.match(DESIGN_SYSTEM, /\| `--control-width-full` \| 100% \|/);
+  assert.match(DESIGN_SYSTEM, /\| 라벨 열 너비\(상자 시작까지\) \| `--dialog-label-column` `--label-control-gap` \| 125px \|/);
+  assert.deepEqual(designDocViolations(DESIGN_SYSTEM, TOKENS), []);
+});
+
+test("shared CSS encodes the width tokens; no box-control rule uses a literal or per-screen width", () => {
+  for (const [name, css] of CSS_FILES) {
+    assert.deepEqual(boxWidthViolations(css, name, TOKENS), [], `${name}: box width token deviation`);
+  }
+  const shell = ui("shell.css");
+  assert.match(shell, /\.tool-dialog \.dialog-input \{[^}]*width: var\(--control-width-sm\);/);
+  assert.match(shell, /\.tool-dialog \.dialog-text-input \{[^}]*width: var\(--control-width-full\);/);
+  assert.match(shell, /\.tool-dialog \.custom-select\.dialog-select \{[^}]*width: var\(--control-width-md\);/);
+  assert.match(shell, /\.tool-dialog \.dialog-row > \.dialog-label:first-child \{[^}]*width: var\(--dialog-label-column\);/);
+  assert.match(shell, /\.eo-stepper\.eo-stepper \{[^}]*width: var\(--control-width-sm\);/);
+  assert.match(ui("toolbar.css"), /\.custom-select \{[^}]*width: var\(--control-width-md\);/);
+  assert.match(hwp("styles/modal-dialogs.css"), /\.hwp-tc-input \{[^}]*width: var\(--control-width-sm\) !important;/);
+  assert.match(hwp("styles/modal-dialogs.css"), /\.hwp-zoom-field \{[^}]*width: var\(--control-width-sm\);/);
+  assert.match(hwp("styles/modal-dialogs.css"), /\.hwp-nn-field \{[^}]*width: var\(--control-width-sm\);/);
+  assert.match(hwp("styles/modal-dialogs.css"), /\.hwp-rc-count-field \{[^}]*width: var\(--control-width-sm\);/);
+  // Negative guards: literal px and old per-screen token width are refused.
+  const literal = ".tool-dialog .dialog-input { width: 72px; }";
+  assert.ok(boxWidthViolations(literal, "negative.css", TOKENS).some((v) => v.selector === ".tool-dialog .dialog-input" && v.property === "width"));
+  const screenToken = "#doc-note-dialog .custom-select { width: var(--modal-nt-control-width); }";
+  assert.ok(boxWidthViolations(screenToken, "negative.css", TOKENS).some((v) => v.selector.includes("#doc-note-dialog")));
+  const flexPx = ".tool-dialog .eo-stepper { flex: 0 0 72px; }";
+  assert.ok(boxWidthViolations(flexPx, "negative.css", TOKENS).some((v) => v.property === "flex"));
+  const badTokens = TOKENS.replace("--control-width-md: 136px;", "--control-width-md: 140px;");
+  assert.ok(boxWidthViolations(badTokens, "tokens.css", badTokens).some((v) => v.property === "--control-width-md"));
+});
+
+const box = (overrides = {}) => ({
+  name: "span.eo-stepper#x",
+  kind: "eo-stepper",
+  classes: ["eo-stepper", "dialog-input"],
+  box: { left: 100, right: 188, top: 40, bottom: 64, width: 88, height: 24 },
+  fillGap: 80, leftInset: 0, trailing: false,
+  inGrid: false, iconOnly: false, leadingIcon: null, colorChip: false,
+  label: null,
+  ...overrides,
+});
+
+test("runtime analyzer accepts the token widths, aligned columns and documented exceptions", () => {
+  const tokens = { sm: 88, md: 136, full: "100%" };
+  const combo = box({ name: "button.combo", kind: "custom-select", classes: ["custom-select-trigger"], width: 136, box: { left: 100, right: 236, top: 40, bottom: 64, width: 136, height: 24 }, label: { name: "label", text: "가", relation: "beside", gap: 8, left: 50, right: 92 } });
+  const stepper = box({ name: "span.eo-stepper#y", label: { name: "label2", text: "나", relation: "beside", gap: 8, left: 50, right: 92 } });
+  assert.deepEqual(analyzeBoxWidths("dialog", [combo, stepper], tokens), []);
+  const text = box({ name: "input.text", kind: "input", classes: ["dialog-text-input"], width: 300, box: { left: 100, right: 400, top: 40, bottom: 64, width: 300, height: 24 }, fillGap: 0, leftInset: 0 });
+  assert.deepEqual(analyzeBoxWidths("dialog", [text], tokens), []);
+  assert.equal(measuredWidthClass(stepper, tokens), "sm");
+  assert.equal(measuredWidthClass(combo, tokens), "md");
+  assert.equal(measuredWidthClass(text, tokens), "full");
+  for (const [item, category] of [
+    [box({ inGrid: true, box: { ...box().box, width: 480 }, fillGap: null }), "grid-cell"],
+    [box({ colorChip: true, kind: "color-chip", box: { ...box().box, width: 58 } }), "color-chip"],
+    [box({ leadingIcon: { name: "icon", left: 110, right: 124, inset: 10, width: 14 }, width: 136, box: { ...box().box, width: 136 } }), "leading-icon"],
+    [box({ iconOnly: true, kind: "custom-select", box: { ...box().box, width: 159 } }), "icon-preview"],
+  ]) {
+    assert.equal(boxWidthException(item).category, category);
+    assert.deepEqual(analyzeBoxWidths("dialog", [item], tokens), []);
+  }
+  const summary = summarizeBoxWidths([{ theme: "light", module: "DOC", screen: "s", scope: "d", items: [combo, stepper, text], violations: [] }], tokens);
+  assert.deepEqual(summary.byClass, { sm: 1, md: 1, full: 1, other: 0 });
+  assert.equal(summary.maxStartSpread, 0);
+  assert.equal(summary.maxEndSpread, 0);
+});
+
+test("runtime analyzer names each width and alignment violation", () => {
+  const tokens = { sm: 88, md: 136, full: "100%" };
+  const rules = (items) => analyzeBoxWidths("dlg", items, tokens).map((v) => v.rule);
+  assert.ok(rules([box({ box: { ...box().box, width: 72, right: 172 }, fillGap: 10 })]).includes("token"), "literal width outside tokens is refused");
+  assert.ok(rules([box({ name: "combo", kind: "custom-select", classes: ["custom-select-trigger"], box: { ...box().box, width: 200, right: 300 }, fillGap: 20 })]).includes("token"), "off-token combo width is refused");
+  const a = box({ name: "a", box: { left: 100, right: 188, top: 40, bottom: 64, width: 88, height: 24 } });
+  const b = box({ name: "b", box: { left: 106, right: 194, top: 80, bottom: 104, width: 88, height: 24 } });
+  assert.ok(rules([a, b]).includes("align-start"), "stacked start-line drift is refused");
+  const c = box({ name: "c", box: { left: 106, right: 194, top: 80, bottom: 104, width: 88, height: 24 } });
+  assert.ok(rules([a, c]).includes("align-end"), "same-token end-line drift is refused");
+  const l1 = box({ name: "l1", label: { name: "l", text: "x", relation: "beside", gap: 8, left: 40, right: 92 } });
+  const l2 = box({ name: "l2", box: { left: 100, right: 188, top: 80, bottom: 104, width: 88, height: 24 }, label: { name: "l", text: "y", relation: "beside", gap: 8, left: 40, right: 90 } });
+  assert.ok(rules([l1, l2]).includes("label-column"), "label column right-edge drift is refused");
+  const input = box({ name: "input", kind: "input", classes: ["dialog-text-input"], box: { ...box().box, width: 136, right: 236 }, fillGap: 30, trailing: true });
+  assert.ok(rules([input]).includes("class"), "text input that does not fill its row is refused");
+});
+
+test("dialog layout, gallery and the full audit run the box width analyzer", () => {
+  const layout = readText(path.join(REPO, "scripts/webkit-dom/dialog-layout.mjs"));
+  const gallery = readText(path.join(REPO, "scripts/webkit-dom/control-gallery.mjs"));
+  const audit = readText(path.join(REPO, "scripts/webkit-dom/audit-box-width.mjs"));
+  const boxWidth = readText(path.join(REPO, "scripts/webkit-dom/box-width.mjs"));
+  assert.match(layout, /collectBoxWidths/);
+  assert.match(layout, /analyzeBoxWidths/);
+  assert.match(gallery, /collectBoxWidths/);
+  assert.match(gallery, /analyzeBoxWidths/);
+  assert.match(boxWidth, /PD-960/);
+  assert.match(audit, /collectBoxWidths/);
+  assert.match(audit, /analyzeBoxWidths/);
+  assert.match(audit, /box-width\.mjs/);
+  assert.ok(fs.existsSync(path.join(REPO, "scripts/webkit-dom/audit-box-width.mjs")));
+  assert.ok(typeof collectBoxWidths === "function");
+});
+
+test("PD-960 policy, PD-779 rule, weights and vacant numbers are registered", () => {
+  assert.match(POLICY, /^## PD-960: .*너비/m);
+  assert.match(POLICY, /- \*\*Decision \(`PD-960`\)\*\*/);
+  assert.match(POLICY, /scripts\/test-webui-box-width-token-pd960\.mjs/);
+  assert.match(POLICY, /scripts\/webkit-dom\/audit-box-width\.mjs/);
+  const section779 = POLICY.slice(POLICY.indexOf("## PD-779:"), POLICY.indexOf("## PD-780:"));
+  assert.match(section779, /PD-960/);
+  assert.match(section779, /--control-width-sm/);
+  assert.match(section779, /272×56 raw px/);
+  assert.match(section779, /136×28 CSS px/);
+  assert.match(section779, /125px/);
+  assert.ok(Number.isFinite(WEIGHTS["test-webui-box-width-token-pd960.mjs"]) && WEIGHTS["test-webui-box-width-token-pd960.mjs"] >= 1);
+  for (const reserved of [955, 956, 957, 958, 959]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  for (const used of [953, 954]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(960), false, "PD-960 is used, not vacant");
+});

@@ -70,6 +70,7 @@ export const GUARD_TESTS = [
   "test-intake-rules.mjs",
   "test-latest-guard.mjs",
   "test-license-notice-contract.mjs",
+  "test-lint-format-contract.mjs",
   "test-macos-verification.mjs",
   "test-merge-lcov.mjs",
   "test-npm-lock-contract.mjs",

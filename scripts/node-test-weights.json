@@ -153,6 +153,7 @@
   "test-sort-comparator-rule.mjs": 1,
   "test-static-analysis-config-contract.mjs": 1,
   "test-third-party-contract.mjs": 1,
+  "test-tsconfig-contract.mjs": 1,
   "test-update-cooldown-pd660.mjs": 1,
   "test-update-install-pd670.mjs": 1,
   "test-update-rhwp.mjs": 1,

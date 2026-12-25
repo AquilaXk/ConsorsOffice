@@ -24,7 +24,7 @@ test("slide style bar groups center their controls and the notes master stepper 
   assert.equal(declaration(toolbar, "#slide-style-bar .sb-group", "align-items"), "center");
   assert.equal(declaration(toolbar, "#slide-style-bar .sb-group", "gap"), "var(--space-2)");
   assert.equal(declaration(content, ".slide-master-controls .eo-stepper", "height"), "var(--control-height-sm)");
-  assert.equal(declaration(content, ".slide-master-controls .eo-stepper", "border"), "var(--control-border-width) solid var(--color-border)");
-  assert.equal(declaration(content, ".slide-master-controls .eo-stepper", "border-radius"), "var(--control-radius)");
-  assert.equal(declaration(content, ".slide-master-controls .eo-stepper", "background"), "var(--color-surface)");
+  assert.equal(declaration(content, ".slide-master-controls .eo-stepper", "border"), undefined, "the shared stepper owns the box, not this screen override");
+  assert.equal(declaration(content, ".slide-master-controls .eo-stepper", "border-radius"), undefined);
+  assert.equal(declaration(content, ".slide-master-controls .eo-stepper", "background"), undefined);
 });

@@ -178,17 +178,19 @@ async function assertGalleryControls(page) {
     const stepperGlyphs = [...root.querySelectorAll(".eo-stepper-button")].map((button) => {
       const glyph = button.querySelector(".eo-chevron");
       const style = getComputedStyle(glyph);
+      const rawMask = style.webkitMaskImage || style.maskImage;
       return {
         id: button.getAttribute("aria-label") || "",
         up: glyph.classList.contains("eo-chevron-up"),
         width: style.width,
         height: style.height,
-        mask: style.webkitMaskImage || style.maskImage,
+        mask: rawMask.startsWith("url(") ? decodeURIComponent(rawMask) : rawMask,
       };
     });
     const comboMasks = [...root.querySelectorAll(".custom-select-arrow")].map((arrow) => {
       const style = getComputedStyle(arrow, "::before");
-      return { width: style.width, height: style.height, mask: style.webkitMaskImage || style.maskImage };
+      const rawMask = style.webkitMaskImage || style.maskImage;
+      return { width: style.width, height: style.height, mask: rawMask.startsWith("url(") ? decodeURIComponent(rawMask) : rawMask };
     });
     const menuTrigger = root.querySelector("#gallery-menu-trigger");
     const menu = root.querySelector("#gallery-menu");
@@ -202,12 +204,23 @@ async function assertGalleryControls(page) {
       const frame = box.getBoundingClientRect();
       const input = box.querySelector(':scope > input[type="number"]').getBoundingClientRect();
       const unit = box.querySelector(":scope > .dialog-unit")?.getBoundingClientRect() ?? null;
-      const buttons = box.querySelector(":scope > .eo-stepper-buttons").getBoundingClientRect();
+      const buttonsEl = box.querySelector(":scope > .eo-stepper-buttons");
+      const buttons = buttonsEl.getBoundingClientRect();
+      const bs = getComputedStyle(buttonsEl);
+      const after = getComputedStyle(buttonsEl, "::after");
       return {
         height: rounded(frame.height),
         unitInside: Boolean(unit) && unit.left >= frame.left - 0.5 && unit.right <= frame.right + 0.5 && unit.top >= frame.top - 0.5 && unit.bottom <= frame.bottom + 0.5,
         unitAfterValue: Boolean(unit) && unit.left >= input.right - 1,
         buttonsBeside: buttons.left >= frame.left + input.width + (unit ? unit.width : 0) - 1 && buttons.right <= frame.right + 0.5,
+        gap: rounded(buttons.left - Math.max(input.right, unit ? unit.right : input.right)),
+        width: rounded(buttons.width),
+        radius: bs.borderRadius,
+        background: bs.backgroundColor,
+        border: bs.borderTopWidth,
+        dividerHeight: after.height,
+        dividerTop: after.top,
+        dividerColor: after.backgroundColor,
       };
     });
     const outsideUnits = [...root.querySelectorAll(".dialog-unit")].filter((unit) => {
@@ -256,12 +269,12 @@ async function assertGalleryControls(page) {
   assert.equal(state.stepperGlyphs.length, 4, "two steppers expose an up and a down glyph button");
   assert.deepEqual(state.stepperGlyphs.map((glyph) => glyph.up), [true, false, true, false], "stepper buttons keep up then down order");
   for (const glyph of state.stepperGlyphs) {
-    const expectedPath = glyph.up ? "M12 8.25L18 15.75H6Z" : "M12 15.75L18 8.25H6Z";
-    assert.equal(glyph.width, "12px", `${glyph.id}: stepper triangle glyph box width`);
-    assert.equal(glyph.height, "12px", `${glyph.id}: stepper triangle glyph box height`);
-    assert.ok(glyph.mask.includes(expectedPath), `${glyph.id}: stepper glyph is the small filled triangle`);
-    assert.ok(glyph.mask.includes("fill='black'") && !glyph.mask.includes("stroke="), `${glyph.id}: stepper triangle mask is filled without stroke`);
-    assert.equal(glyph.mask.includes("M5.5 9L12 15.5L18.5 9"), false, `${glyph.id}: stepper glyph is not the linear chevron-down`);
+    const expectedPath = glyph.up ? "M1.08 6.17L6 0.83L10.92 6.17" : "M1.08 0.83L6 6.17L10.92 0.83";
+    assert.equal(glyph.width, "12px", `${glyph.id}: stepper chevron glyph box width`);
+    assert.equal(glyph.height, "7px", `${glyph.id}: stepper chevron glyph box height`);
+    assert.ok(glyph.mask.includes(expectedPath), `${glyph.id}: stepper glyph is the reference chevron`);
+    assert.ok(glyph.mask.includes("viewBox='0 0 12 7'") && glyph.mask.includes("fill='none'") && glyph.mask.includes("stroke='black'") && glyph.mask.includes("stroke-width='1.66'"), `${glyph.id}: stepper chevron mask geometry`);
+    assert.equal(glyph.mask.includes("M5.5 9L12 15.5L18.5 9") || glyph.mask.includes("M5.5 15L12 8.5L18.5 15"), false, `${glyph.id}: stepper glyph is not the shared combo chevron`);
   }
   assert.equal(state.comboMasks.length, 3, "gallery exposes the three combo carets");
   for (const combo of state.comboMasks) {
@@ -269,8 +282,8 @@ async function assertGalleryControls(page) {
     assert.equal(combo.height, "12px", "combo caret keeps the 12px chevron-down box");
     assert.ok(combo.mask.includes("M5.5 9L12 15.5L18.5 9"), "combo caret is the single linear chevron-down");
     assert.ok(combo.mask.includes("fill='none'") && combo.mask.includes("stroke='black'"), "combo caret stays an unfilled outline chevron");
-    assert.equal(combo.mask.includes("M12 8.25L18 15.75H6Z") || combo.mask.includes("M12 15.75L18 8.25H6Z"), false, "combo caret never uses the stepper triangle glyph");
-    assert.equal([...combo.mask.matchAll(/<path\\b/g)].length, 1, "combo caret has one path, never a stacked chevron pair");
+    assert.equal(combo.mask.includes("M1.08 6.17L6 0.83L10.92 6.17") || combo.mask.includes("M1.08 0.83L6 6.17L10.92 0.83"), false, "combo caret never uses the stepper chevron glyph");
+    assert.equal([...combo.mask.matchAll(/<path\b/g)].length, 1, "combo caret has one path, never a stacked chevron pair");
   }
   assert.equal(state.menu.haspopup, "menu");
   assert.equal(state.menu.expanded, "true");
@@ -300,6 +313,14 @@ async function assertGalleryControls(page) {
     assert.equal(box.unitInside, true, "the unit sits inside its stepper box");
     assert.equal(box.unitAfterValue, true, "the unit follows the value inside the box");
     assert.equal(box.buttonsBeside, true, "the stepper buttons sit after the value and unit");
+    assert.equal(box.gap, 8, "the stepper box sits 8px to the right of the input box");
+    assert.equal(box.width, 20, "the stepper box is 20px wide");
+    assert.equal(box.radius, "6px", "the stepper box corner radius is 6px");
+    assert.equal(box.border, "0px", "the stepper box has no border");
+    assert.equal(box.background, "rgb(235, 235, 235)", "the stepper box uses the reference light fill");
+    assert.equal(box.dividerHeight, "1px", "the stepper divider is 1px thick");
+    assert.equal(box.dividerTop, "12px", "the divider top is set at the half boundary and translated by -50%");
+    assert.equal(box.dividerColor, "rgb(203, 203, 203)", "the stepper divider uses the reference light color");
   }
 }
 

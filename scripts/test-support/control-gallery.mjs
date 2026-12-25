@@ -158,7 +158,7 @@ export function layoutControlGallery(target) {
     row.style.cssText = "height:auto;align-items:center;gap:var(--space-2);";
   }
   for (const frame of root.querySelectorAll(".eo-stepper")) {
-    frame.style.width = "var(--control-unit-width)";
+    frame.style.width = "calc(var(--control-unit-width) + var(--stepper-gap) + var(--stepper-width))";
   }
   const comboSection = root.querySelector('[data-gallery-section="combo"]');
   if (comboSection) comboSection.style.paddingBottom = "calc(var(--control-height-sm) * 4)";

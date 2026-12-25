@@ -289,10 +289,10 @@ const TRIANGLE_SELECTOR = /(?:arrow|caret|chevron)/i;
 const BORDER_TRIANGLE_PROP = /^border(?:-(?:top|right|bottom|left))?(?:-width|-color|-style)?$/;
 const NONZERO_LENGTH = /(?:\d*\.)?\d+px|(?:\d*\.)?\d+[a-z%]+/i;
 
-/** The only filled triangles the standard allows: the small stepper up/down masks (PD-779, QA decision 2026-12-25). */
+/** The two stepper chevron masks of the reference stepper (PD-779, QA decision 2026-12-25). */
 export const STEPPER_MASKS = Object.freeze({
-  "--stepper-up-mask": "M12 8.25L18 15.75H6Z",
-  "--stepper-down-mask": "M12 15.75L18 8.25H6Z",
+  "--stepper-up-mask": "M1.08 6.17L6 0.83L10.92 6.17",
+  "--stepper-down-mask": "M1.08 0.83L6 6.17L10.92 0.83",
 });
 
 function maskSvgPayload(value) {
@@ -306,19 +306,6 @@ function maskSvgPayload(value) {
     payloads.push(svg);
   }
   return payloads;
-}
-
-function approvedStepperTriangle(selector, name, value) {
-  const path = STEPPER_MASKS[name];
-  if (!path || selector.trim() !== ":root") return false;
-  for (const svg of maskSvgPayload(value)) {
-    const paths = [...svg.matchAll(/<path\b[^>]*\bd\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
-    if (paths.length === 1 && paths[0] === path
-      && /viewBox\s*=\s*["']0 0 24 24["']/i.test(svg)
-      && /fill\s*=\s*["']black["']/i.test(svg)
-      && !/stroke\s*=/i.test(svg)) return true;
-  }
-  return false;
 }
 
 function svgTriangleMask(value) {
@@ -353,7 +340,7 @@ function borderTriangle(selector, declarations) {
 
 /**
  * Rules that draw an arrow with a filled triangle mask, a three-point polygon or the zero-box border trick. The
- * outline chevrons (`fill='none'`, no closed polygon) pass, as do the two exact stepper triangle tokens of PD-779.
+ * outline chevrons (`fill='none'`, no closed polygon) pass; filled triangles, including the retired stepper triangles, fail.
  * Entries are `{ selector, key, properties }`.
  */
 export function triangleMaskViolations(css) {
@@ -363,7 +350,7 @@ export function triangleMaskViolations(css) {
     if (borderTriangle(selector, declarations)) note(selector, "border");
     for (const [name, value] of declarations) {
       if (/mask/i.test(name) && svgTriangleMask(value)) {
-        if (!approvedStepperTriangle(selector, name, value)) note(selector, name);
+        note(selector, name);
       } else if ((name === "clip-path" || name === "-webkit-clip-path" || name === "mask" || name === "mask-image") && trianglePolygon(value)) {
         note(selector, name);
       }
@@ -435,10 +422,13 @@ export function comboCaretViolations(css, file = "") {
 const STEPPER_GLYPH_SELECTOR = /(?:\.eo-stepper-button|\.sb-step-btn)(?![\w-])[^{}]*\.eo-chevron(?:-up)?(?![\w-])|\.hwp-step(?:-up)?::before(?![\w-])/;
 const STEPPER_BUTTON_SELECTOR = /\.(?:eo-stepper-button|sb-step-btn|hwp-step(?:-up|-down)?)(?![\w-])/;
 
+const STEPPER_SHARED_CHEVRON = /var\(--chevron-(?:up|down)-mask\)|\bM5\.5\s+9L12\s+15\.5|\bM5\.5\s+15L12\s+8\.5/i;
+
 /**
- * Stepper glyph rule (PD-779, QA decision 2026-12-25): the up/down buttons draw small filled triangles through
- * `--stepper-up-mask`/`--stepper-down-mask`, never the shared linear chevron masks. A stepper selector that keeps a
- * chevron mask, swaps up/down, rotates a chevron or copies an inline SVG triangle is a violation.
+ * Stepper glyph rule (PD-779, QA decision 2026-12-25): the up/down buttons draw the reference stepper's 12x7
+ * chevrons through the dedicated `--stepper-up-mask`/`--stepper-down-mask` tokens, never the shared combo
+ * chevron masks. A stepper selector that uses the combo chevron, swaps up/down, rotates or copies an inline SVG
+ * mask is a violation.
  */
 export function stepperGlyphViolations(css, file = "") {
   const out = [];
@@ -452,9 +442,8 @@ export function stepperGlyphViolations(css, file = "") {
     for (const [name, value] of declarations) {
       const maskLike = /^(?:-(?:webkit-)?)?mask(?:-image)?$/.test(name) || name === "background-image";
       if (maskLike) {
-        const usesChevron = /var\(--chevron-(?:up|down|right)-mask\)|\bM5\.5\s+9L12\s+15\.5|\bstroke\s*=\s*["']black/i.test(value);
-        if (usesChevron) {
-          note(selector, name, "stepper glyph must use the filled triangle masks, not a linear chevron");
+        if (STEPPER_SHARED_CHEVRON.test(value)) {
+          note(selector, name, "stepper glyph must use the dedicated stepper chevron masks, not the shared combo chevron");
           continue;
         }
         if (expected) {
@@ -464,8 +453,113 @@ export function stepperGlyphViolations(css, file = "") {
           if (/data:image\/svg\+xml/i.test(value)) note(selector, name, `stepper glyph must use the shared ${expected} token`);
         }
       } else if (name === "transform" && /rotate\(/.test(value) && glyphRule && /::?before|::?after|\.eo-chevron/.test(selector)) {
-        note(selector, name, "stepper triangle is drawn without rotating a glyph");
+        note(selector, name, "stepper chevron is drawn without rotating a glyph");
       }
+    }
+  }
+  return out;
+}
+
+const STEPPER_GEOMETRY_RULES = [
+  [".eo-stepper.eo-stepper", [["grid-template-columns", /var\(--stepper-gap\)/], ["grid-template-columns", /var\(--stepper-width\)/]]],
+  [".eo-stepper-buttons", [["inline-size", /^var\(--stepper-width\)$/], ["block-size", /^100%$/], ["border", /^0$/], ["border-radius", /^var\(--stepper-radius\)$/], ["background", /^var\(--stepper-fill-bg\)$/]]],
+  [".eo-stepper-buttons::after", [["top", /^50%$/], ["height", /^var\(--stepper-divider-width\)$/], ["background", /^var\(--stepper-divider-color\)$/]]],
+  [".eo-stepper-button .eo-chevron", [["inline-size", /^var\(--stepper-glyph-width\)$/], ["block-size", /^var\(--stepper-glyph-height\)$/], ["-webkit-mask-image", /^var\(--stepper-down-mask\)$/], ["mask-image", /^var\(--stepper-down-mask\)$/]]],
+  [".sb-step-btn .eo-chevron", [["inline-size", /^var\(--stepper-glyph-width\)$/], ["block-size", /^var\(--stepper-glyph-height\)$/], ["-webkit-mask-image", /^var\(--stepper-down-mask\)$/], ["mask-image", /^var\(--stepper-down-mask\)$/]]],
+  [".eo-stepper-button .eo-chevron-up", [["-webkit-mask-image", /^var\(--stepper-up-mask\)$/], ["mask-image", /^var\(--stepper-up-mask\)$/]]],
+  [".sb-step-btn .eo-chevron-up", [["-webkit-mask-image", /^var\(--stepper-up-mask\)$/], ["mask-image", /^var\(--stepper-up-mask\)$/]]],
+  [".sb-stepper-col", [["inline-size", /^var\(--stepper-width\)$/], ["margin-inline-start", /^var\(--stepper-gap\)$/], ["border", /^0$/], ["border-radius", /^var\(--stepper-radius\)$/], ["background", /^var\(--stepper-fill-bg\)$/]]],
+  [".sb-stepper-col::after", [["top", /^50%$/], ["height", /^var\(--stepper-divider-width\)$/], ["background", /^var\(--stepper-divider-color\)$/]]],
+  [".hwp-stepper", [["width", /^var\(--stepper-width\)$/], ["height", /^var\(--control-height-sm\)$/], ["border", /^0$/], ["border-radius", /^var\(--stepper-radius\)$/], ["background", /^var\(--stepper-fill-bg\)$/]]],
+  [".hwp-stepper::after", [["top", /^50%$/], ["height", /^var\(--stepper-divider-width\)$/], ["background", /^var\(--stepper-divider-color\)$/]]],
+  [".hwp-step::before", [["width", /^var\(--stepper-glyph-width\)$/], ["height", /^var\(--stepper-glyph-height\)$/], ["mask", /^var\(--stepper-down-mask\) center \/ contain no-repeat$/]]],
+  [".hwp-step-up::before", [["mask-image", /^var\(--stepper-up-mask\)$/]]],
+];
+
+const STEPPER_TOKEN_EXPECT = Object.freeze({
+  "--stepper-width": "20px",
+  "--stepper-gap": "8px",
+  "--stepper-radius": "6px",
+  "--stepper-glyph-width": "12px",
+  "--stepper-glyph-height": "7px",
+  "--stepper-glyph-offset-x": "0.2px",
+  "--stepper-glyph-offset-y": "0.15px",
+  "--stepper-divider-width": "1px",
+  "--stepper-fill-bg": "#ebebeb",
+  "--stepper-divider-color": "#cbcbcb",
+  "--stepper-glyph-color": "#767676",
+});
+
+const STEPPER_DARK_EXPECT = Object.freeze({
+  "--stepper-fill-bg": "#434343",
+  "--stepper-divider-color": "#636363",
+  "--stepper-glyph-color": "#aaaaaa",
+});
+
+const STEPPER_MASK_EXPECT = Object.freeze({
+  "--stepper-up-mask": { path: "M1.08 6.17L6 0.83L10.92 6.17" },
+  "--stepper-down-mask": { path: "M1.08 0.83L6 6.17L10.92 0.83" },
+});
+
+function normalizeCssValue(value) { return String(value).replace(/\s+/g, " ").trim().toLowerCase(); }
+
+/**
+ * Stepper geometry rule (PD-779, QA decision 2026-12-25): tokens, common box/divider/glyph dimensions and masks
+ * match the reference measurements, and no screen-specific selector overrides the stepper box appearance.
+ */
+export function stepperGeometryViolations(css, file = "", tokensCss = "", { requireRules = true } = {}) {
+  const out = [];
+  const note = (selector, property, reason) => out.push({ file, selector: selectorKey(selector.trim()), property, reason });
+  const rules = styleRules(css);
+  if (requireRules) for (const [wanted, checks] of STEPPER_GEOMETRY_RULES) {
+    const rule = rules.find((r) => r.selector.split(",").map((p) => p.trim()).includes(wanted));
+    if (!rule) { note(wanted, "selector", "required shared stepper rule is missing"); continue; }
+    const map = new Map(rule.declarations);
+    for (const [prop, pattern] of checks) {
+      const got = map.get(prop);
+      if (got === undefined) note(wanted, prop, `stepper geometry requires ${prop}`);
+      else if (!pattern.test(normalizeCssValue(got))) note(wanted, prop, `stepper geometry requires ${prop} to match ${pattern}`);
+    }
+  }
+  for (const { selector, declarations } of rules) {
+    for (const [name, value] of declarations) {
+      if (Object.hasOwn(STEPPER_MASK_EXPECT, name)) {
+        const payloads = maskSvgPayload(value);
+        const spec = STEPPER_MASK_EXPECT[name];
+        const ok = payloads.length === 1
+          && /viewBox\s*=\s*["']0 0 12 7["']/i.test(payloads[0])
+          && /fill\s*=\s*["']none["']/i.test(payloads[0])
+          && /stroke\s*=\s*["']black["']/i.test(payloads[0])
+          && /stroke-width\s*=\s*["']1\.66["']/i.test(payloads[0])
+          && /stroke-linecap\s*=\s*["']round["']/i.test(payloads[0])
+          && /stroke-linejoin\s*=\s*["']round["']/i.test(payloads[0])
+          && [...payloads[0].matchAll(/<path\b[^>]*\bd\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]).join("|") === spec.path;
+        if (!ok) note(selector, name, `stepper mask must be the exact 12x7 reference chevron (${spec.path})`);
+      }
+    }
+  }
+  // Screen-specific selectors must not redraw the stepper box, divider or glyphs.
+  const OVERRIDE_PROPS = /^(?:border(?:-.+)?|border-radius|background(?:-.+)?|box-shadow|mask(?:-.+)?|-webkit-mask(?:-.+)?|margin-inline-start)$/;
+  for (const { selector, declarations } of rules) {
+    if (!/^#/.test(selector.trim())) continue;
+    if (!/\.(?:eo-stepper(?:-buttons|-button)?|sb-stepper-col|sb-step-btn|hwp-stepper|hwp-step(?:-up|-down)?)(?![\w-])/.test(selector)) continue;
+    if (/\.eo-stepper-input(?![-\w])/.test(selector) && !/\.eo-stepper(?:-buttons|-button)?(?![-\w])|::/.test(selector)) continue;
+    for (const [name] of declarations) if (OVERRIDE_PROPS.test(name)) note(selector, name, "screen-specific stepper appearance override");
+  }
+  if (tokensCss) {
+    const parseBlock = (blockSelector) => {
+      const block = styleRules(tokensCss).find((r) => r.selector.trim() === blockSelector);
+      return new Map(block ? block.declarations : []);
+    };
+    const light = parseBlock(":root");
+    const dark = parseBlock(':root[data-theme-effective="dark"]');
+    for (const [name, expected] of Object.entries(STEPPER_TOKEN_EXPECT)) {
+      const got = light.get(name);
+      if (normalizeCssValue(got ?? "") !== expected) note(":root", name, `stepper token must be ${expected}`);
+    }
+    for (const [name, expected] of Object.entries(STEPPER_DARK_EXPECT)) {
+      const got = dark.get(name);
+      if (normalizeCssValue(got ?? "") !== expected) note(':root[data-theme-effective="dark"]', name, `dark stepper token must be ${expected}`);
     }
   }
   return out;

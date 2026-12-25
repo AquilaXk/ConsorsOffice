@@ -538,11 +538,18 @@
   --picker-text-gap: 5px;
   --control-unit-width: 88px;
   --stepper-width: 20px;
-  --stepper-glyph-size: 12px;
-  --stepper-fill-border-width: 1px;
-  --stepper-fill-bg: var(--ui-surface-muted);
-  --stepper-fill-bg-hover: var(--ui-hover);
-  --stepper-fill-bg-disabled: var(--ui-surface-muted);
+  --stepper-gap: 8px;
+  --stepper-radius: 6px;
+  --stepper-glyph-width: 12px;
+  --stepper-glyph-height: 7px;
+  --stepper-glyph-offset-x: 0.2px;
+  --stepper-glyph-offset-y: 0.15px;
+  --stepper-divider-width: 1px;
+  --stepper-fill-bg: #ebebeb;
+  --stepper-fill-bg-hover: #e0e0e0;
+  --stepper-fill-bg-disabled: #ebebeb;
+  --stepper-divider-color: #cbcbcb;
+  --stepper-glyph-color: #767676;
   --focus-ring-width: 2px;
 
   /* 대화상자 간격·목록 규격 */
@@ -675,7 +682,7 @@
   --modal-fld-props-height: 148px;
   --modal-fld-list-height: 118px;
 
-  /* 모달 전수 매칭 배치 7 재작업(PD-816): 날짜 및 시간·각주 및 미주 대화상자 치수(참조 대화상자 창·내용 뷰 프레임 실측) */
+  /* 모달 전수 매칭 배치 7 재작업(PD-889): 날짜 및 시간·각주 및 미주 대화상자 치수(참조 대화상자 창·내용 뷰 프레임 실측) */
   --modal-dt-dialog-width: 480px;
   --modal-dt-dialog-height: 422px;
   --modal-dt-title-height: 32px;
@@ -1413,6 +1420,11 @@
 }
 
 :root[data-theme-effective="dark"] {
+  --stepper-fill-bg: #434343;
+  --stepper-fill-bg-hover: #4d4d4d;
+  --stepper-fill-bg-disabled: #434343;
+  --stepper-divider-color: #636363;
+  --stepper-glyph-color: #aaaaaa;
   --ui-bg: #25292f;
   --ui-bg-light: #2b3037;
   --ui-surface: #2f343c;

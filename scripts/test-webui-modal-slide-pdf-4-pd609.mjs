@@ -97,8 +97,8 @@ test("열 dialog puts cm inside the spacing box, keeps the stepper beside it and
   assert.match(SLIDE_TOKENS, /--modal-cols-dialog-width: 236px;/);
   assert.match(SLIDE_TOKENS, /--modal-cols-dialog-height: 150px;/);
   assert.match(SLIDE_TOKENS, /--modal-cols-spacing-width: 96px;/);
-  assert.match(SLIDE_CSS, /\.eo-stepper:has\(> \.dialog-unit\) \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto var\(--stepper-width\);/);
-  assert.match(SLIDE_CSS, /\.eo-stepper:has\(> \.dialog-unit\) > \.eo-stepper-buttons \{ grid-area: 1 \/ 3; \}/);
+  assert.match(SLIDE_CSS, /\.eo-stepper:has\(> \.dialog-unit\) \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto var\(--stepper-gap\) var\(--stepper-width\);/);
+  assert.match(SLIDE_CSS, /\.eo-stepper:has\(> \.dialog-unit\) > \.eo-stepper-buttons \{ grid-area: 1 \/ 4; \}/);
   assert.match(SLIDE_CSS, /\.eo-stepper:has\(> \.dialog-unit\) > \.dialog-unit \{\s*grid-area: 1 \/ 2;/);
   assert.match(SLIDE_CSS, /#slide-cols-dialog \.eo-stepper:has\(> \.dialog-unit\) \{ width: var\(--modal-cols-spacing-width\); \}/);
   assert.match(SLIDE_CSS, /#slide-cols-dialog \.dialog-footer \{[^}]*justify-content: flex-end;[^}]*gap: var\(--space-4\);/);

@@ -47,7 +47,7 @@ test("every number field of the page is wrapped in the stepper, with the field's
   }
 });
 
-test("the two stepper buttons keep up then down glyph hooks for the filled triangle masks", async () => {
+test("the two stepper buttons keep up then down glyph hooks for the reference chevron masks", async () => {
   const h = await open();
   const size = byId(h, "doc-font-size");
   const [up, down] = buttons(size);

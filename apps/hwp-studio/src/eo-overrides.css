@@ -23,12 +23,23 @@
   --chevron-glyph-md: 16px;
   --chevron-slot: 16px;
   --stepper-width: 20px;
-  --stepper-glyph-size: 12px;
+  --stepper-gap: 8px;
+  --stepper-radius: 6px;
+  --stepper-glyph-width: 12px;
+  --stepper-glyph-height: 7px;
+  --stepper-glyph-offset-x: 0.2px;
+  --stepper-glyph-offset-y: 0.15px;
+  --stepper-divider-width: 1px;
+  --stepper-fill-bg: #ebebeb;
+  --stepper-fill-bg-hover: #e0e0e0;
+  --stepper-fill-bg-disabled: #ebebeb;
+  --stepper-divider-color: #cbcbcb;
+  --stepper-glyph-color: #767676;
   --chevron-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9L12 15.5L18.5 9'/%3E%3C/svg%3E");
   --chevron-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 15L12 8.5L18.5 15'/%3E%3C/svg%3E");
   --chevron-right-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5.5L15.5 12L9 18.5'/%3E%3C/svg%3E");
-  --stepper-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M12 8.25L18 15.75H6Z'/%3E%3C/svg%3E");
-  --stepper-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M12 15.75L18 8.25H6Z'/%3E%3C/svg%3E");
+  --stepper-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='black' stroke-width='1.66' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.08 6.17L6 0.83L10.92 6.17'/%3E%3C/svg%3E");
+  --stepper-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='black' stroke-width='1.66' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.08 0.83L6 6.17L10.92 0.83'/%3E%3C/svg%3E");
 }
 
 /* 눈금자 단위 표시: 캔버스 눈금자 왼쪽 위 칸에 잘리지 않게 가운데 정렬한다. */
@@ -44,7 +55,7 @@
 }
 
 /* 콤보·드롭다운·하위 메뉴는 같은 선형 쉐브론 마스크를 쓰고, 스테퍼 위·아래 단추는
-   작은 채운 삼각형 마스크를 쓴다. 글자 글리프는 보이지 않게 접고 마스크가 같은 자리를 차지한다. */
+   참조 스테퍼의 둥근 상자 안 두꺼운 위·아래 쉐브론 마스크를 쓴다. 글자 글리프는 보이지 않게 접고 마스크가 같은 자리를 차지한다. */
 .sb-dd,
 .tb-arrow-icon {
   display: inline-flex;

@@ -6,7 +6,7 @@ import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// 모달 전수 매칭 배치 7(PD-816): 날짜 및 시간·각주 및 미주 대화상자를 참조 대화상자의 구조·치수·동작에 맞춘다.
+// 모달 전수 매칭 배치 7(PD-889): 날짜 및 시간·각주 및 미주 대화상자를 참조 대화상자의 구조·치수·동작에 맞춘다.
 // 상호 참조는 참조 앱 번들에 대응 창( nib·문자열·클래스 )이 없어 손대지 않는다.
 
 const byId = (h, id) => h.document.getElementById(id);
@@ -108,11 +108,11 @@ test("날짜 및 시간 and 각주 및 미주 dialogs carry the reference window
   }
   assert.match(shellCss, /#doc-datetime-dialog\s*\{\s*width:\s*min\(var\(--modal-dt-dialog-width\)/);
   assert.match(shellCss, /#doc-note-dialog\s*\{\s*width:\s*min\(var\(--modal-nt-dialog-width\)/);
-  assert.match(shellCss, /#doc-note-dialog \.eo-stepper\.doc-nt-start\s*\{[^}]*grid-template-columns:\s*var\(--modal-nt-start-input-width\)\s+var\(--modal-nt-start-step-width\)/);
-  assert.match(shellCss, /#doc-note-dialog \.doc-nt-start > \.eo-stepper-buttons\s*\{[^}]*width:\s*var\(--modal-nt-start-step-width\)/);
+  assert.match(shellCss, /#doc-note-dialog \.eo-stepper\.doc-nt-start\s*\{[^}]*width:\s*var\(--modal-nt-control-width\)[^}]*height:\s*var\(--modal-nt-control-height\)/);
+  assert.match(shellCss, /\.eo-stepper\.eo-stepper\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) var\(--stepper-gap\) var\(--stepper-width\)/);
   assert.match(shellCss, /\.tool-dialog \.doc-nt-choice > \.custom-select-trigger\s*\{[^}]*column-gap:\s*var\(--picker-text-gap\)[^}]*padding:\s*0 var\(--space-2\) 0 var\(--control-padding-x\)/);
-  assert.match(shellCss, /#doc-note-dialog \.doc-nt-start > \.eo-stepper-input\.eo-stepper-input\s*\{[^}]*padding:\s*0 var\(--control-padding-x\)[^}]*text-align:\s*left/);
-  assert.match(shellCss, /#doc-note-dialog \.doc-nt-start > \.eo-stepper-buttons > \.eo-stepper-button \+ \.eo-stepper-button\s*\{[^}]*border-top:\s*0[^}]*box-shadow:\s*inset 0 var\(--stepper-fill-border-width\)/);
+  assert.match(shellCss, /#doc-note-dialog \.doc-nt-start > \.eo-stepper-input\.eo-stepper-input\s*\{[^}]*padding:\s*0 var\(--control-padding-x\)[^}]*text-align:\s*left[^}]*font-variant-numeric:\s*tabular-nums/);
+  assert.match(shellCss, /\.eo-stepper-buttons\s*\{[^}]*border-radius:\s*var\(--stepper-radius\)[^}]*background:\s*var\(--stepper-fill-bg\)/);
   assert.match(shellCss, /#doc-datetime-dialog \.doc-dt-default\s*\{[^}]*height:\s*var\(--modal-dt-default-height\)/);
 });
 

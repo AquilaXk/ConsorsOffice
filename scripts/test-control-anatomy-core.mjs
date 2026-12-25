@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import { styleRules } from "./design-guard.mjs";
 
-// W1 control anatomy core: one linear chevron glyph for drop-downs, small filled triangles for steppers, one size tuple
+// W1 control anatomy core: one linear chevron glyph for drop-downs, reference chevron steppers, one size tuple
 // of tokens. The shared combo, stepper and the bundled HWP overlay CSS all follow the same rules (docs/design-system.md 4-8).
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,8 +27,8 @@ const numberStepper = read("crates/consorsoffice-app/ui/number-stepper.js");
 const DOWN = "M5.5 9L12 15.5L18.5 9";
 const UP = "M5.5 15L12 8.5L18.5 15";
 const RIGHT = "M9 5.5L15.5 12L9 18.5";
-const STEPPER_UP = "M12 8.25L18 15.75H6Z";
-const STEPPER_DOWN = "M12 15.75L18 8.25H6Z";
+const STEPPER_UP = "M1.08 6.17L6 0.83L10.92 6.17";
+const STEPPER_DOWN = "M1.08 0.83L6 6.17L10.92 0.83";
 
 const NO_SPACE = (value) => value.replace(/\s+/g, " ").trim();
 const rulesOf = (css, selector) => styleRules(css)
@@ -59,16 +59,19 @@ const assertLinearChevron = (css, name, expectedPath) => {
   assert.deepEqual(paths, [expectedPath], `${name}: one chevron path`);
 };
 
-const assertStepperTriangle = (css, name, expectedPath) => {
+const assertStepperChevron = (css, name, expectedPath) => {
   const svg = maskSvg(css, name);
-  assert.match(svg, /viewBox='0 0 24 24'/, `${name}: 24 viewBox`);
-  assert.match(svg, /fill='black'/, `${name}: filled mask ink`);
-  assert.doesNotMatch(svg, /\bstroke=/, `${name}: no stroke`);
+  assert.match(svg, /viewBox='0 0 12 7'/, `${name}: 12x7 viewBox`);
+  assert.match(svg, /fill='none'/, `${name}: unfilled stroke drawing`);
+  assert.match(svg, /stroke='black'/, `${name}: mask ink`);
+  assert.match(svg, /stroke-width='1\.66'/, `${name}: 1.66 stroke`);
+  assert.match(svg, /stroke-linecap='round'/, `${name}: round cap`);
+  assert.match(svg, /stroke-linejoin='round'/, `${name}: round join`);
   const paths = [...svg.matchAll(/<path\b[^>]*\bd='([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(paths, [expectedPath], `${name}: one small filled triangle path`);
+  assert.deepEqual(paths, [expectedPath], `${name}: one reference stepper chevron path`);
 };
 
-test("① only the stepper glyphs use small filled triangle masks; other arrows stay unfilled linear chevrons", () => {
+test("① stepper glyphs use the dedicated unfilled reference chevron masks and other arrows stay linear chevrons", () => {
   const cssFiles = [];
   for (const dir of [UI_DIR, HWP_SRC]) {
     const walk = (current) => {
@@ -92,20 +95,21 @@ test("① only the stepper glyphs use small filled triangle masks; other arrows 
     }
     for (const match of css.matchAll(/--stepper-(?:up|down)-mask\s*:\s*url\("([^"]+)"\)/g)) {
       const svg = decodeURIComponent(match[1]);
-      assert.match(svg, /viewBox='0 0 24 24'/, `${rel}: stepper mask is a 24 viewBox glyph`);
-      assert.match(svg, /fill='black'/, `${rel}: stepper mask is filled`);
-      assert.doesNotMatch(svg, /\bstroke=/, `${rel}: stepper mask has no stroke`);
+      assert.match(svg, /viewBox='0 0 12 7'/, `${rel}: stepper mask is a 12x7 viewBox glyph`);
+      assert.match(svg, /fill='none'/, `${rel}: stepper mask is unfilled`);
+      assert.match(svg, /stroke='black'/, `${rel}: stepper mask has black stroke`);
+      assert.match(svg, /stroke-width='1\.66'/, `${rel}: stepper mask has 1.66 stroke`);
     }
   }
-  assertStepperTriangle(toolbar, "stepper-up-mask", STEPPER_UP);
-  assertStepperTriangle(toolbar, "stepper-down-mask", STEPPER_DOWN);
-  assertStepperTriangle(hwpOverrides, "stepper-up-mask", STEPPER_UP);
-  assertStepperTriangle(hwpOverrides, "stepper-down-mask", STEPPER_DOWN);
+  assertStepperChevron(toolbar, "stepper-up-mask", STEPPER_UP);
+  assertStepperChevron(toolbar, "stepper-down-mask", STEPPER_DOWN);
+  assertStepperChevron(hwpOverrides, "stepper-up-mask", STEPPER_UP);
+  assertStepperChevron(hwpOverrides, "stepper-down-mask", STEPPER_DOWN);
   for (const [label, css] of [["toolbar.css", toolbar], ["HWP eo-overrides.css", hwpOverrides]]) {
     assert.equal([...css.matchAll(/--stepper-up-mask\s*:/g)].length, 1, `${label}: one stepper-up-mask`);
     assert.equal([...css.matchAll(/--stepper-down-mask\s*:/g)].length, 1, `${label}: one stepper-down-mask`);
   }
-  assert.doesNotMatch(toolbar, /--stepper-(?:up|down)-mask[^;]*stroke=/);
+  assert.doesNotMatch(toolbar, /--stepper-(?:up|down)-mask[^;]*fill='black'/);
   assert.doesNotMatch(shell, /--stepper-chevron-size|mask-size:\s*6px 6px|mask-size:\s*var\(--stepper-chevron-size\)/);
 });
 
@@ -141,7 +145,11 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
     ["--chevron-glyph-md", "16px"],
     ["--chevron-slot", "16px"],
     ["--stepper-width", "20px"],
-    ["--stepper-glyph-size", "12px"],
+    ["--stepper-gap", "8px"],
+    ["--stepper-radius", "6px"],
+    ["--stepper-glyph-width", "12px"],
+    ["--stepper-glyph-height", "7px"],
+    ["--stepper-divider-width", "1px"],
   ];
   for (const [name, value] of expectedTokens) {
     // nosemgrep: detect-non-literal-regexp name은 시험이 넘기는 CSS 변수 이름 리터럴이다
@@ -175,17 +183,22 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
   assert.equal(declared(hwpSelect, ".dialog-wrap .custom-select", "height"), "var(--control-height-sm)");
   assert.equal(declared(hwpSelect, ".dialog-wrap .custom-select-trigger", "padding-left"), "var(--control-padding-x)");
 
-  assert.equal(declared(shell, ".eo-stepper.eo-stepper", "grid-template-columns"), "minmax(0, 1fr) var(--stepper-width)");
+  assert.equal(declared(shell, ".eo-stepper.eo-stepper", "grid-template-columns"), "minmax(0, 1fr) var(--stepper-gap) var(--stepper-width)");
   assert.equal(declared(shell, ".eo-stepper-buttons", "inline-size"), "var(--stepper-width)");
+  assert.equal(declared(shell, ".eo-stepper-buttons", "border-radius"), "var(--stepper-radius)");
+  assert.equal(declared(shell, ".eo-stepper-buttons", "background"), "var(--stepper-fill-bg)");
+  assert.equal(declared(shell, ".eo-stepper-buttons", "border"), "0");
+  assert.equal(declared(shell, ".eo-stepper-buttons::after", "height"), "var(--stepper-divider-width)");
+  assert.equal(declared(shell, ".eo-stepper-buttons::after", "background"), "var(--stepper-divider-color)");
   for (const selector of [".eo-stepper-button .eo-chevron", ".sb-step-btn .eo-chevron"]) {
-    assert.equal(declared(shell, selector, "inline-size"), "var(--stepper-glyph-size)", `${selector}: triangle glyph box`);
-    assert.equal(declared(shell, selector, "block-size"), "var(--stepper-glyph-size)", `${selector}: triangle glyph box`);
-    assert.equal(declared(shell, selector, "mask-image"), "var(--stepper-down-mask)", `${selector}: down filled triangle`);
+    assert.equal(declared(shell, selector, "inline-size"), "var(--stepper-glyph-width)", `${selector}: chevron glyph box width`);
+    assert.equal(declared(shell, selector, "block-size"), "var(--stepper-glyph-height)", `${selector}: chevron glyph box height`);
+    assert.equal(declared(shell, selector, "mask-image"), "var(--stepper-down-mask)", `${selector}: down stepper chevron`);
     assert.equal(declared(shell, selector, "mask-size"), undefined, "no squashed stepper mask-size");
     assert.equal(declared(shell, selector, "mask"), undefined, "glyph keeps the shared mask placement");
   }
   for (const selector of [".eo-stepper-button .eo-chevron-up", ".sb-step-btn .eo-chevron-up"]) {
-    assert.equal(declared(shell, selector, "mask-image"), "var(--stepper-up-mask)", `${selector}: up filled triangle`);
+    assert.equal(declared(shell, selector, "mask-image"), "var(--stepper-up-mask)", `${selector}: up stepper chevron`);
   }
   assert.match(numberStepper, /eo-chevron \$\{?chevron\}?|eo-chevron-\$\{chevron\}/u, "number-stepper.js builds up/down glyph directives");
   assert.match(numberStepper, /chevron: "up"[\s\S]*chevron: "down"/, "number-stepper.js keeps the two stacked directions");
@@ -193,11 +206,11 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
     assert.match(read(`crates/consorsoffice-app/ui/${file}`), /__CONSORSOFFICE_NUMBER_STEPPER__\?\.enhanceNumberFields/, `${file}: dynamic number fields route through the shared stepper`);
   }
   assert.match(read("crates/consorsoffice-app/ui/doc-word-columns.js"), /enhanceNumberField\?\.\(doc, [wg]\);[\s\S]*enhanceNumberField\?\.\(doc, [wg]\);/, "doc-word-columns.js: dynamic column fields route through the shared stepper");
-  assert.equal(declared(hwpModal, ".hwp-step::before", "width"), "var(--stepper-glyph-size)", "HWP stepper down glyph box");
-  assert.equal(declared(hwpModal, ".hwp-step::before", "height"), "var(--stepper-glyph-size)", "HWP stepper down glyph box");
-  assert.equal(declared(hwpModal, ".hwp-step::before", "mask"), "var(--stepper-down-mask) center / contain no-repeat", "HWP stepper down filled triangle");
-  assert.equal(declared(hwpModal, ".hwp-step-up::before", "mask-image"), "var(--stepper-up-mask)", "HWP stepper up filled triangle");
-  assert.equal(declared(hwpModal, ".hwp-step-up::before", "transform"), undefined, "HWP stepper up uses its own triangle without rotation");
+  assert.equal(declared(hwpModal, ".hwp-step::before", "width"), "var(--stepper-glyph-width)", "HWP stepper down glyph box width");
+  assert.equal(declared(hwpModal, ".hwp-step::before", "height"), "var(--stepper-glyph-height)", "HWP stepper down glyph box height");
+  assert.equal(declared(hwpModal, ".hwp-step::before", "mask"), "var(--stepper-down-mask) center / contain no-repeat", "HWP stepper down chevron");
+  assert.equal(declared(hwpModal, ".hwp-step-up::before", "mask-image"), "var(--stepper-up-mask)", "HWP stepper up chevron");
+  assert.doesNotMatch(declared(hwpModal, ".hwp-step-up::before", "transform") ?? "", /rotate\(/, "HWP stepper up uses its own chevron without rotation");
   const stepperInput = bodyOf(shell, ".eo-stepper > input[type=\"number\"].eo-stepper-input.eo-stepper-input");
   assert.match(stepperInput, /text-align: right/, "numeric stepper value aligns right");
   assert.match(stepperInput, /font-variant-numeric: tabular-nums/, "numeric stepper value uses tabular digits");

@@ -31,17 +31,24 @@ function visibleUnit(group) {
 
 test("DOC and SLIDE size controls put the value and unit in one box without a divider between them", () => {
   const group = declarationsOf(toolbarCss, ".sb-size-group");
-  assert.equal(group.get("border"), "var(--control-border-width) solid var(--color-border-input)");
-  assert.equal(group.get("border-radius"), "var(--control-radius)");
+  assert.equal(group.get("border"), "0");
+  assert.equal(group.get("background"), "transparent");
+  assert.equal(group.get("overflow"), "visible");
+
+  const input = declarationsOf(toolbarCss, ".sb-size-group .sb-size-input");
+  assert.equal(input.get("border"), "var(--control-border-width) solid var(--color-border-input)");
+  assert.equal(input.get("border-inline-end"), "0", "the value box joins the unit box without a divider");
+  assert.equal(input.get("background"), "var(--color-surface)");
 
   const unit = declarationsOf(toolbarCss, ".sb-size-group .sb-size-unit:not([hidden])");
   assert.equal(unit.get("display"), "inline-flex");
-  assert.equal([...unit].some(isDividerBorder), false, "the unit must not draw its own box or left divider");
-  assert.equal(unit.get("margin-inline-start"), "var(--space-2)");
+  assert.equal(unit.get("border-inline-start"), "0", "the unit shares the value box without a left divider");
+  assert.equal(unit.get("margin-inline-start"), "0");
+  assert.equal(unit.get("background"), "var(--color-surface)");
 
-  const input = declarationsOf(stylesCss, ".sb-size-input");
-  assert.equal(input.get("border-width"), "0");
-  assert.equal(input.get("background"), "transparent");
+  const baseInput = declarationsOf(stylesCss, ".sb-size-input");
+  assert.equal(baseInput.get("border-width"), "0");
+  assert.equal(baseInput.get("background"), "transparent");
   assert.match(stylesCss, /@supports \(field-sizing: content\)\s*\{[^}]*\.sb-size-input\s*\{[^}]*field-sizing:\s*content;[^}]*width:\s*auto;/s);
 
   for (const id of ["doc-font-size-input", "slide-font-size-input"]) {

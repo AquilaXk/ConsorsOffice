@@ -952,7 +952,7 @@
 .tool-dialog .dialog-btn-group button:last-child { border-radius: 0 var(--control-radius) var(--control-radius) 0; }
 .tool-dialog .dialog-btn-group button:hover { background: var(--color-accent-bg); }
 .dialog-radio-group.sheet-line-choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-border); background: var(--color-surface); }
-/* Word modal dialogs matched to the reference window and content-view frames (PD-816, rework): 날짜 및 시간, 각주 및 미주. */
+/* Word modal dialogs matched to the reference window and content-view frames (PD-889, rework): 날짜 및 시간, 각주 및 미주. */
 #doc-datetime-dialog { width: min(var(--modal-dt-dialog-width), calc(100vw - 32px)); }
 #doc-datetime-dialog .doc-dt-wrap { height: var(--modal-dt-dialog-height); border: 0; box-shadow: inset 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
 #doc-datetime-dialog .doc-dt-wrap > .dialog-title { height: var(--modal-dt-title-height); min-height: var(--modal-dt-title-height); }
@@ -992,10 +992,8 @@
 #doc-note-dialog .custom-select[data-select-id="doc-note-format"] { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-format-y); width: var(--modal-nt-control-width); height: var(--modal-nt-control-height); }
 #doc-note-dialog .custom-select[data-select-id="doc-note-numbering"] { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-numbering-y); width: var(--modal-nt-control-width); height: var(--modal-nt-control-height); }
 .tool-dialog .doc-nt-choice > .custom-select-trigger { column-gap: var(--picker-text-gap); padding: 0 var(--space-2) 0 var(--control-padding-x); }
-#doc-note-dialog .eo-stepper.doc-nt-start { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-start-y); display: grid; grid-template-columns: var(--modal-nt-start-input-width) var(--modal-nt-start-step-width); column-gap: var(--modal-nt-start-step-gap); align-items: stretch; box-sizing: border-box; width: var(--modal-nt-control-width); height: var(--modal-nt-control-height); margin: 0; padding: 0; overflow: visible; border: 0; border-radius: 0; background: transparent; }
-#doc-note-dialog .doc-nt-start > .eo-stepper-input.eo-stepper-input { grid-area: 1 / 1; box-sizing: border-box; width: var(--modal-nt-start-input-width); height: var(--modal-nt-control-height); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--control-font-size); line-height: normal; text-align: left; font-variant-numeric: tabular-nums; }
-#doc-note-dialog .doc-nt-start > .eo-stepper-buttons { grid-area: 1 / 2; box-sizing: border-box; width: var(--modal-nt-start-step-width); height: var(--modal-nt-control-height); border: 0; border-radius: var(--control-radius); background: var(--stepper-fill-bg); box-shadow: inset 0 0 0 var(--control-border-width) var(--color-border); overflow: hidden; }
-#doc-note-dialog .doc-nt-start > .eo-stepper-buttons > .eo-stepper-button + .eo-stepper-button { border-top: 0; box-shadow: inset 0 var(--stepper-fill-border-width) 0 0 var(--color-border); }
+#doc-note-dialog .eo-stepper.doc-nt-start { position: absolute; left: var(--modal-nt-control-x); top: var(--modal-nt-start-y); box-sizing: border-box; width: var(--modal-nt-control-width); height: var(--modal-nt-control-height); margin: 0; }
+#doc-note-dialog .doc-nt-start > .eo-stepper-input.eo-stepper-input { padding: 0 var(--control-padding-x); border-color: var(--color-border); color: var(--color-text); font-size: var(--control-font-size); line-height: normal; text-align: left; font-variant-numeric: tabular-nums; }
 #doc-note-dialog .doc-nt-start:has(.eo-stepper-input:focus-visible) { outline: none; }
 #doc-note-dialog .doc-nt-start > .eo-stepper-input:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-width); }
 #doc-note-dialog .dialog-footer.doc-nt-footer { position: absolute; left: var(--modal-nt-footer-x); top: var(--modal-nt-footer-y); display: flex; justify-content: flex-start; gap: var(--modal-nt-footer-gap); box-sizing: border-box; width: var(--modal-nt-footer-width); margin: 0; padding: 0; }
@@ -1900,7 +1898,7 @@
 #slide-cols-dialog .dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--modal-cols-padding-x) 0; }
 #slide-cols-dialog .slide-cols-row { margin: 0; gap: var(--space-4); }
 #slide-cols-dialog .slide-cols-row .dialog-label { width: var(--modal-cols-label-width); min-width: var(--modal-cols-label-width); text-align: left; }
-#slide-cols-dialog .eo-stepper { width: var(--modal-cols-number-width); border-color: var(--color-border-input); }
+#slide-cols-dialog .eo-stepper { width: var(--modal-cols-number-width); }
 #slide-cols-dialog .eo-stepper:has(> .dialog-unit) { width: var(--modal-cols-spacing-width); }
 #slide-cols-dialog #slide-cols-status { min-height: var(--modal-cols-status-height); font-size: var(--font-size-xs); line-height: var(--modal-cols-status-height); }
 #slide-cols-dialog .dialog-footer { flex: 0 0 auto; justify-content: flex-end; gap: var(--space-4); padding: 0 var(--modal-cols-padding-x) var(--space-6); }
@@ -2319,18 +2317,20 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 .slide-layout-thumb[data-thumb="twoColumn"] .slt-b { right: 6px; width: 24px; top: 12px; bottom: 5px; }
 .slide-layout-thumb[data-thumb="blank"] .slt-a,
 .slide-layout-thumb[data-thumb="blank"] .slt-b { display: none; }
-/* ConsorsOffice compact number stepper (PD-377, PD-477, PD-779): CSS Grid two-track layout pairing the numeric input
-   with a 20px stacked increment/decrement column (`number-stepper.js`). Placed after generic field rules so equal-weight
-   selectors resolve here. Border colors inherit from the outer frame so hover and focus states recolor the column
-   divider together with the field frame; focus outline uses `--focus-ring-width` without box shadow. Stepper buttons
-   draw the small filled up/down triangle masks rather than the shared linear chevrons (2026-12-25 QA decision). */
+/* ConsorsOffice reference-matched number stepper (PD-377, PD-477, PD-779): the numeric input is its own
+   rounded field box and the 20x24 stepper is a separate rounded filled box 8px to its right, with a 1px
+   horizontal divider between two 12px halves and 12x7 chevron masks centered at (10,6)/(10,18). The wrapper
+   carries no border or background; value and unit share one border, and the buttons share the stepper box. */
 .eo-stepper.eo-stepper {
   display: inline-grid;
-  grid-template-columns: minmax(0, 1fr) var(--stepper-width);
+  grid-template-columns: minmax(0, 1fr) var(--stepper-gap) var(--stepper-width);
   grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
   padding: 0;
-  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
 }
 .eo-stepper > input[type="number"].eo-stepper-input.eo-stepper-input {
   grid-area: 1 / 1;
@@ -2338,12 +2338,12 @@ table[data-eo-header-rows] thead { display: table-header-group; }
   inline-size: 100%;
   max-inline-size: 100%;
   min-inline-size: 0;
-  block-size: auto;
+  block-size: 100%;
   margin: 0;
   padding: 0 var(--control-padding-x);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
   box-shadow: none;
   outline: none;
   color: inherit;
@@ -2353,24 +2353,31 @@ table[data-eo-header-rows] thead { display: table-header-group; }
   -webkit-appearance: textfield;
   appearance: textfield;
 }
-/* Unit (mm/pt/%/cm) inside the numeric box: the value sits right-aligned in the first track, the unit
-   follows it, and the stepper column stays at the far right. Screens set the width only. */
+/* Unit (mm/pt/%/cm) inside the numeric box: the value and unit share one border, the stepper box stays 8px to the right. */
 .eo-stepper:has(> .dialog-unit) {
-  grid-template-columns: minmax(0, 1fr) auto var(--stepper-width);
-  min-width: var(--control-unit-width);
-  border-color: var(--color-border-input);
+  grid-template-columns: minmax(0, 1fr) auto var(--stepper-gap) var(--stepper-width);
+  min-width: calc(var(--control-unit-width) + var(--stepper-gap) + var(--stepper-width));
 }
+.eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input {
+  padding-inline: var(--space-2);
+  border-inline-end: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.eo-stepper > .eo-stepper-buttons { grid-area: 1 / 3; }
+.eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 4; }
 .dialog-unit[hidden] { display: none !important; }
-.eo-stepper:has(> .dialog-unit):focus-within { border-color: var(--color-focus-border); }
-.eo-stepper:has(> .dialog-unit) > .eo-stepper-buttons { grid-area: 1 / 3; }
-.eo-stepper.eo-stepper:has(> .dialog-unit) > .eo-stepper-input.eo-stepper-input { padding-inline: var(--space-2); }
 .eo-stepper:has(> .dialog-unit) > .dialog-unit {
   grid-area: 1 / 2;
   display: inline-flex;
   align-items: center;
   align-self: stretch;
-  margin-inline-start: var(--space-2);
+  margin-inline-start: 0;
   padding: 0 var(--space-2) 0 0;
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-inline-start: 0;
+  border-radius: 0 var(--control-radius) var(--control-radius) 0;
+  background: var(--color-surface);
   font-size: var(--font-size-xs);
   color: var(--ui-text-secondary);
   white-space: nowrap;
@@ -2393,26 +2400,44 @@ table[data-eo-header-rows] thead { display: table-header-group; }
   margin: 0;
   padding: 0;
 }
-.eo-stepper:hover:not(.disabled) { border-color: var(--color-border); }
-.eo-stepper:focus-within { border-color: var(--color-focus-border); box-shadow: none; }
+.eo-stepper.eo-stepper:hover:not(.disabled) > .eo-stepper-input.eo-stepper-input,
+.eo-stepper.eo-stepper:hover:not(.disabled) > .dialog-unit { border-color: var(--color-border); }
+.eo-stepper:focus-within { box-shadow: none; }
+.eo-stepper.eo-stepper:focus-within > .eo-stepper-input.eo-stepper-input,
+.eo-stepper.eo-stepper:focus-within > .dialog-unit { border-color: var(--color-focus-border); }
 .eo-stepper:has(.eo-stepper-input:focus-visible) {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-width);
+  border-radius: var(--control-radius);
 }
-.eo-stepper.disabled {
+.eo-stepper.disabled { color: var(--color-text-disabled); }
+.eo-stepper.disabled > .eo-stepper-input.eo-stepper-input,
+.eo-stepper.disabled > .dialog-unit {
   background: var(--ui-surface-muted);
   border-color: var(--color-border-lighter);
   color: var(--color-text-disabled);
 }
 .eo-stepper-buttons {
-  grid-area: 1 / 2;
+  position: relative;
   display: grid;
   grid-template-rows: repeat(2, minmax(0, 1fr));
   box-sizing: border-box;
   inline-size: var(--stepper-width);
   block-size: 100%;
-  border-inline-start: var(--control-border-width) solid;
-  border-color: inherit;
+  border: 0;
+  border-radius: var(--stepper-radius);
+  background: var(--stepper-fill-bg);
+  overflow: hidden;
+}
+.eo-stepper-buttons::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: var(--stepper-divider-width);
+  transform: translateY(-50%);
+  background: var(--stepper-divider-color);
+  pointer-events: none;
 }
 .eo-stepper-button {
   display: grid;
@@ -2425,20 +2450,17 @@ table[data-eo-header-rows] thead { display: table-header-group; }
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: var(--stepper-fill-bg);
-  color: var(--color-text-muted);
+  background: transparent;
+  color: var(--stepper-glyph-color);
   cursor: default;
   overflow: visible;
-}
-.eo-stepper-button + .eo-stepper-button {
-  border-block-start: var(--stepper-fill-border-width) solid;
-  border-color: inherit;
 }
 .sb-step-btn { grid-template-rows: minmax(0, 1fr); }
 .eo-stepper-button .eo-chevron,
 .sb-step-btn .eo-chevron {
-  inline-size: var(--stepper-glyph-size);
-  block-size: var(--stepper-glyph-size);
+  inline-size: var(--stepper-glyph-width);
+  block-size: var(--stepper-glyph-height);
+  transform: translate(var(--stepper-glyph-offset-x), var(--stepper-glyph-offset-y));
   -webkit-mask-image: var(--stepper-down-mask);
   mask-image: var(--stepper-down-mask);
 }
@@ -2448,9 +2470,9 @@ table[data-eo-header-rows] thead { display: table-header-group; }
   -webkit-mask-image: var(--stepper-up-mask);
   mask-image: var(--stepper-up-mask);
 }
-.eo-stepper-button:hover:not(:disabled) { background: var(--stepper-fill-bg-hover); color: var(--color-text); }
+.eo-stepper-button:hover:not(:disabled) { background: var(--stepper-fill-bg-hover); color: var(--stepper-glyph-color); }
 .eo-stepper-button:active:not(:disabled) { background: var(--stepper-fill-bg-hover); }
-.eo-stepper-button:disabled { color: var(--ui-text-muted); background: var(--stepper-fill-bg-disabled); cursor: not-allowed; }
+.eo-stepper-button:disabled { color: var(--ui-text-disabled); background: var(--stepper-fill-bg-disabled); cursor: not-allowed; }
 /* ConsorsOffice compact checkboxes and radio buttons (PD-378, PD-477): 12px indicator box, 2px border, 2px checkbox
    radius (circular radio), centered 4px radio dot via accent ring thickness, and ConsorsOffice SVG check/dash masks. */
 :root {

@@ -143,17 +143,27 @@ export function widgetRegistry() {
   return { kit: kitClasses(fs.readFileSync(path.join(REPO, "docs/design-system.md"), "utf8")), legacy: new Set(KNOWN_WIDGET_CLASSES) };
 }
 
+/** Reference nib metrics of the three SHEET dialogs reworked 1:1 in PD-949: 13px text beside the 24px controls. */
+const REFERENCE_DIALOG_SIZES = new Map([
+  ["sheet-series-dialog", { font: [13] }],
+  ["sheet-link-dialog", { font: [13] }],
+  ["sheet-goto-dialog", { font: [13] }],
+]);
+
 /**
  * Violations of one collected dialog as `{ key, message }`. `key` (`dialog rule element`) is what the known-violation list holds;
  * `message` carries the measured values.
  */
 export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height-"), font: tokenSizes("control-font-size"), labelGap: labelGapTokens() }, registry = widgetRegistry()) {
+  const base = { height: tokens.height ?? tokenSizes("control-height-"), font: tokens.font ?? tokenSizes("control-font-size") };
+  const extra = REFERENCE_DIALOG_SIZES.get(raw.dialogId);
+  const allowed = extra ? { height: [...base.height, ...(extra.height ?? [])], font: [...base.font, ...(extra.font ?? [])] } : base;
   const out = [];
   const { dialogId, controls, clipped } = raw;
   const add = (rule, element, message) => out.push({ key: `${dialogId} ${rule} ${element}`, message: `#${dialogId} ${rule} ${element}: ${message}` });
   for (const c of controls) {
-    if (!tokens.height.some((t) => near(t, c.height))) add("height", c.name, `${fmt(c.height)}px is none of the control heights ${tokens.height.join("/")}`);
-    if (!tokens.font.some((t) => near(t, c.fontSize))) add("font", c.name, `font-size ${fmt(c.fontSize)}px is none of the sizes ${tokens.font.join("/")}`);
+    if (!allowed.height.some((t) => near(t, c.height))) add("height", c.name, `${fmt(c.height)}px is none of the control heights ${allowed.height.join("/")}`);
+    if (!allowed.font.some((t) => near(t, c.fontSize))) add("font", c.name, `font-size ${fmt(c.fontSize)}px is none of the sizes ${allowed.font.join("/")}`);
   }
   const rows = new Map();
   // A row laid out as a column (the buttons beside the fields of the sheet hyperlink dialog) stacks its controls on purpose.

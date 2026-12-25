@@ -6,7 +6,8 @@ import { readText } from "./test-support/read-text.mjs";
 import { switchModule } from "./test-support/modules.mjs";
 import { openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 
-// 모달 전수 매칭 배치 21(PD-608): SHEET 연속 데이터(423×237), 하이퍼링크 삽입(415×350), 이동(391×336).
+// 모달 전수 매칭 배치 21 재작업(PD-949): SHEET 연속 데이터(423×269, 내용 423×237), 하이퍼링크 삽입(415×382, 내용 415×350),
+// 이동(391×368, 내용 391×336). 창 높이는 참조 nib 창 프레임(내용 + 32px 제목 줄)이다.
 
 const UI = (name) => readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url)));
 const TOKENS = UI("tokens.css");
@@ -14,6 +15,14 @@ const SHELL_CSS = UI("shell.css");
 const INDEX_HTML = UI("index.html");
 
 const byId = (h, id) => h.document.getElementById(id);
+const cssRule = (selector) => {
+  const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((m) => m[1].split(",").map((part) => part.trim()).includes(selector))
+    .map((m) => m[2]);
+  assert.ok(found.length > 0, `missing CSS rule: ${selector}`);
+  return found.join("\n");
+};
 
 async function openSheet() {
   const { sandbox } = await createWebUiDom();
@@ -40,30 +49,51 @@ const clickMenu = async (h, selector) => {
   await flushAsyncTurns(8);
 };
 
-test("PD-608 dialogs keep the measured reference content sizes in tokens and shell rules", () => {
+test("PD-949 dialogs keep the measured reference window and content sizes in tokens and shell rules", () => {
   for (const [token, value] of [
     ["--modal-series-dialog-width", "423px"],
-    ["--modal-series-dialog-height", "237px"],
+    ["--modal-series-content-height", "237px"],
+    ["--modal-series-title-height", "32px"],
+    ["--modal-series-dialog-height", "269px"],
     ["--modal-series-button-width", "100px"],
     ["--modal-series-field-width", "80px"],
+    ["--modal-series-button-top", "203px"],
+    ["--modal-series-step-input-left", "100px"],
+    ["--modal-series-stop-input-left", "310px"],
     ["--modal-slink-dialog-width", "415px"],
-    ["--modal-slink-dialog-height", "350px"],
+    ["--modal-slink-content-height", "350px"],
+    ["--modal-slink-title-height", "32px"],
+    ["--modal-slink-dialog-height", "382px"],
+    ["--modal-slink-tabs-left", "65px"],
+    ["--modal-slink-tabs-top", "10.5px"],
+    ["--modal-slink-tabs-width", "285.5px"],
+    ["--modal-slink-panel-left", "20px"],
+    ["--modal-slink-panel-top", "25px"],
+    ["--modal-slink-pane-top", "13px"],
     ["--modal-slink-list-height", "108px"],
+    ["--modal-slink-button-top", "310px"],
     ["--modal-slink-remove-width", "73px"],
     ["--modal-slink-action-width", "50px"],
     ["--modal-goto-dialog-width", "391px"],
-    ["--modal-goto-dialog-height", "336px"],
+    ["--modal-goto-content-height", "336px"],
+    ["--modal-goto-title-height", "32px"],
+    ["--modal-goto-dialog-height", "368px"],
+    ["--modal-goto-list-left", "10px"],
+    ["--modal-goto-list-top", "31px"],
+    ["--modal-goto-list-width", "371px"],
     ["--modal-goto-list-height", "200px"],
+    ["--modal-goto-ref-top", "262px"],
+    ["--modal-goto-button-top", "302px"],
     ["--modal-goto-button-width", "68.5px"],
   ]) {
     assert.match(TOKENS, new RegExp(`${token}:\\s*${value};`), token);
   }
   assert.match(SHELL_CSS, /#sheet-series-dialog\s*\{\s*width:\s*min\(var\(--modal-series-dialog-width\)/);
-  assert.match(SHELL_CSS, /#sheet-series-dialog \.sheet-series-wrap\s*\{\s*height:\s*min\(var\(--modal-series-dialog-height\)/);
+  assert.match(SHELL_CSS, /#sheet-series-dialog \.dialog-wrap\s*\{\s*height:\s*min\(var\(--modal-series-dialog-height\)/);
   assert.match(SHELL_CSS, /#sheet-link-dialog\s*\{\s*width:\s*min\(var\(--modal-slink-dialog-width\)/);
-  assert.match(SHELL_CSS, /#sheet-link-dialog \.sheet-link-wrap\s*\{\s*height:\s*min\(var\(--modal-slink-dialog-height\)/);
+  assert.match(SHELL_CSS, /#sheet-link-dialog \.dialog-wrap\s*\{\s*height:\s*min\(var\(--modal-slink-dialog-height\)/);
   assert.match(SHELL_CSS, /#sheet-goto-dialog\s*\{\s*width:\s*min\(var\(--modal-goto-dialog-width\)/);
-  assert.match(SHELL_CSS, /#sheet-goto-dialog \.sheet-goto-wrap\s*\{\s*height:\s*min\(var\(--modal-goto-dialog-height\)/);
+  assert.match(SHELL_CSS, /#sheet-goto-dialog \.dialog-wrap\s*\{\s*height:\s*min\(var\(--modal-goto-dialog-height\)/);
   assert.ok(INDEX_HTML.includes('class="dialog-wrap sheet-series-wrap"'));
   assert.ok(INDEX_HTML.includes('class="dialog-wrap sheet-link-wrap"'));
   assert.ok(INDEX_HTML.includes('class="dialog-wrap sheet-goto-wrap"'));
@@ -102,6 +132,11 @@ test("하이퍼링크 삽입 has the three reference tabs, labels, icons and 링
     "표시할 텍스트(T)", "전자 메일 주소:",
   ]);
   assert.equal(dlg.querySelectorAll(".doc-link-icon").length, 2);
+  assert.deepEqual([...dlg.querySelectorAll(".doc-link-icon svg")].map((svg) => [svg.getAttribute("width"), svg.getAttribute("height"), svg.getAttribute("viewBox")]), [
+    ["16", "16", "0 0 16 16"],
+    ["16", "16", "0 0 16 16"],
+  ]);
+  assert.equal(dlg.querySelectorAll(".doc-link-icon path").length > 0, true, "both 16×16 icons are drawn as inline SVG");
   assert.equal(byId(h, "btn-sheet-link-file-search").disabled, true, "local file targets stay refused");
   assert.deepEqual([...dlg.querySelectorAll(".sheet-link-footer .dialog-btn")].map((n) => n.textContent), ["링크 제거", "취소", "확인"]);
   assert.equal(byId(h, "btn-sheet-link-remove").hidden, true);
@@ -157,4 +192,60 @@ test("이동 follows the reference title, labels, full-width field and 옵션…
   h.userClick(dlg.querySelector(".sheet-goto-cancel"));
   await flushAsyncTurns(2);
   assert.equal(dlg.open, false);
+});
+
+test("PD-949 dialogs have no unit labels or steppers; the reference windows have none", async () => {
+  const h = await openSheet();
+  await clickMenu(h, '.md-item[data-sheet-act="fill-series"]');
+  const series = byId(h, "sheet-series-dialog");
+  assert.equal(series.querySelectorAll(".dialog-unit, .eo-stepper, input[type=number]").length, 0);
+  series.close();
+  await clickMenu(h, '.md-item[data-studio-menu-cmd="insert-link"]');
+  const link = byId(h, "sheet-link-dialog");
+  assert.equal(link.querySelectorAll(".dialog-unit, .eo-stepper, input[type=number]").length, 0);
+  link.close();
+  await clickMenu(h, '.md-item[data-sheet-act="goto"]');
+  const goto = byId(h, "sheet-goto-dialog");
+  assert.equal(goto.querySelectorAll(".dialog-unit, .eo-stepper, input[type=number]").length, 0);
+  goto.close();
+});
+
+test("PD-949 dialogs keep the modal-scope box alignment and do not override shared caret or stepper masks", async () => {
+  const seriesInput = cssRule(".sheet-series-step-row .dialog-input");
+  assert.match(seriesInput, /text-align:\s*right;/);
+  assert.match(seriesInput, /font-variant-numeric:\s*tabular-nums;/);
+  const seriesLabel = cssRule(".sheet-series-step-row .dialog-label");
+  assert.match(seriesLabel, /width:\s*calc\(var\(--modal-series-step-input-left\) - var\(--modal-series-step-label-left\) - var\(--label-control-gap\)\);/);
+  assert.match(seriesLabel, /text-align:\s*right;/);
+  const stopLabel = cssRule(".sheet-series-stop-row .dialog-label");
+  assert.match(stopLabel, /width:\s*calc\(var\(--modal-series-stop-input-left\) - var\(--modal-series-stop-label-left\) - var\(--label-control-gap\)\);/);
+  assert.match(stopLabel, /text-align:\s*right;/);
+  assert.match(cssRule("#sheet-link-dialog .dialog-text-input"), /text-align:\s*left;/);
+  assert.match(cssRule("#sheet-goto-dialog .sheet-goto-ref"), /text-align:\s*left;/);
+
+  const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  const scoped = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /#sheet-(series|link|goto)-dialog|\.sheet-(series|link|goto)-/.test(m[1]));
+  assert.ok(scoped.length > 0, "the three PD-949 dialog rules exist");
+  for (const [, selector, body] of scoped) {
+    assert.doesNotMatch(body, /mask|clip-path|combo-caret|chevron|stepper|dialog-unit/, `screen-level caret/stepper override in ${selector.trim()}`);
+  }
+
+  const h = await openSheet();
+  for (const [open, id, svgs] of [
+    ['.md-item[data-sheet-act="fill-series"]', "sheet-series-dialog", 0],
+    ['.md-item[data-studio-menu-cmd="insert-link"]', "sheet-link-dialog", 2],
+    ['.md-item[data-sheet-act="goto"]', "sheet-goto-dialog", 0],
+  ]) {
+    await clickMenu(h, open);
+    const dlg = byId(h, id);
+    assert.equal(dlg.querySelectorAll(".custom-select, .dialog-unit, .eo-stepper, input[type=number]").length, 0);
+    assert.equal(dlg.querySelectorAll("svg").length, svgs);
+    assert.equal(dlg.querySelectorAll("select:not([hidden])").length, 0);
+    dlg.close();
+  }
+  await clickMenu(h, '.md-item[data-studio-menu-cmd="insert-link"]');
+  const link = byId(h, "sheet-link-dialog");
+  assert.equal(link.querySelectorAll("select").length, 1);
+  assert.equal(byId(h, "sheet-link-sheet").hidden, true, "the compatibility sheet select stays hidden");
+  link.close();
 });

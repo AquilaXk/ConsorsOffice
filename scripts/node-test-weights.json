@@ -560,6 +560,7 @@
   "test-clippy-config-contract.mjs": 1,
   "test-crates-contract.mjs": 1,
   "test-fixtures-contract.mjs": 1,
+  "test-npm-lock-contract.mjs": 1,
   "test-package-manifest-contract.mjs": 1,
   "test-workflow-runner-contract-pd808.mjs": 1
 }

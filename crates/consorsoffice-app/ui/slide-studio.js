@@ -139,6 +139,7 @@
         slideDialogs?.closeAll?.();
         slideTools.forEach((m) => m?.closeAll?.());
         slideClip = null;
+        slideClipboard?.clearClipboard?.();
         endShow();
       },
     });
@@ -171,7 +172,7 @@
     }
 
     const slideClipboard = host.__CONSORSOFFICE_CREATE_SLIDE_CLIPBOARD__?.({
-      document, getActiveModule, getCanvas: () => slideCanvas, setFeedback,
+      document, getActiveModule, getCanvas: () => slideCanvas, setFeedback, slideDeckState: deck,
     });
     if (slideClipboard) host.__CONSORSOFFICE_SLIDE_CLIPBOARD__ = slideClipboard;
     const slideContextMenu = host.__CONSORSOFFICE_CREATE_SLIDE_CONTEXT_MENU__?.({

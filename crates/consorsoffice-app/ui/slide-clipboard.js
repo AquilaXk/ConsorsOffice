@@ -25,10 +25,25 @@
   const cssEsc = (v) => (typeof host.CSS?.escape === "function" ? host.CSS.escape(String(v)) : String(v).replace(/["\\]/g, "\\$&"));
 
   function createSlideClipboard(deps) {
-    const { document, getActiveModule, getCanvas, setFeedback } = deps;
+    const { document, getActiveModule, getCanvas, setFeedback, slideDeckState: deck } = deps;
     let clipItems = [];
     let clipGroups = [];
     let pasteSeq = 0;
+    let clipDeckSlides = new Set();
+
+    function rememberDeck() {
+      clipDeckSlides = new Set(Array.isArray(deck) ? deck : []);
+    }
+
+    function dropStaleClip() {
+      if (clipItems.length === 0 || clipDeckSlides.size === 0) return false;
+      if (Array.isArray(deck) && deck.some((s) => clipDeckSlides.has(s))) return false;
+      clipItems = [];
+      clipGroups = [];
+      pasteSeq = 0;
+      clipDeckSlides = new Set();
+      return true;
+    }
 
     function cloneElement(el) {
       return typeof structuredClone === "function" ? structuredClone(el) : JSON.parse(JSON.stringify(el));
@@ -72,6 +87,7 @@
       clipItems = items.map(cloneElement);
       clipGroups = selectedGroups(canvas, items);
       pasteSeq = 0;
+      rememberDeck();
       setFeedback?.("슬라이드 개체 " + clipItems.length + "개 복사");
       return true;
     }
@@ -88,6 +104,7 @@
       clipItems = items.map(cloneElement);
       clipGroups = selectedGroups(canvas, items);
       pasteSeq = 0;
+      rememberDeck();
       const cut = canvas.mutateWithUndo?.((els) => {
         for (let i = els.length - 1; i >= 0; i -= 1) {
           if (cutIds.has(els[i].id)) els.splice(i, 1);
@@ -205,6 +222,7 @@
     }
 
     function pasteClipboard() {
+      dropStaleClip();
       if (clipItems.length === 0) {
         setFeedback?.("붙여넣을 슬라이드 개체가 없습니다.");
         return false;
@@ -214,6 +232,7 @@
     }
 
     function pasteTextOnly() {
+      dropStaleClip();
       if (clipItems.length === 0) {
         setFeedback?.("붙여넣을 슬라이드 개체가 없습니다.");
         return false;
@@ -321,8 +340,8 @@
       duplicateSelected,
       runMenuClipboard,
       handleKeydown,
-      hasClipboard: () => clipItems.length > 0,
-      clearClipboard: () => { clipItems = []; clipGroups = []; pasteSeq = 0; },
+      hasClipboard: () => { dropStaleClip(); return clipItems.length > 0; },
+      clearClipboard: () => { clipItems = []; clipGroups = []; pasteSeq = 0; clipDeckSlides = new Set(); },
     };
   }
 

@@ -298,6 +298,7 @@
 
     function renderSlideDeck(requestedIdx) {
       const idx = Math.max(0, Math.min(Number(requestedIdx) || 0, slideDeckState.length - 1));
+      host.__CONSORSOFFICE_SLIDE_LISTS__?.ensureUids?.(slideDeckState);
       setActiveSlideIndex(idx);
       const slide = slideDeckState[idx] || slideDeckState[0];
       const titleZone = document.getElementById("slide-title-zone");

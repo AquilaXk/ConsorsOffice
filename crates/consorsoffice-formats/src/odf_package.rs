@@ -480,18 +480,30 @@ pub(crate) fn parse_odp_layout(raw: Option<&str>) -> SlideMasterLayout {
     if let Some(m) = SlideMasterLayout::parse(stripped) {
         return m;
     }
+    if s.len() > 128
+        || !s
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | ',' | '-' | '_'))
+    {
+        return SlideMasterLayout::TitleAndContent;
+    }
     let low = s.to_ascii_lowercase();
-    if low == "al1t0"
-        || low.contains("titleonly")
-        || (low.contains("title") && !low.contains("content") && !low.contains("two"))
+    let compact: String = low.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    if low == "al1t19" || compact.contains("blank") {
+        SlideMasterLayout::Blank
+    } else if compact.contains("titleonly") {
+        SlideMasterLayout::TitleOnly
+    } else if compact.contains("sec") || compact.contains("header") {
+        SlideMasterLayout::SectionHeader
+    } else if compact.contains("two") || compact.contains("2obj") {
+        SlideMasterLayout::TwoColumn
+    } else if low == "al1t0"
+        || (compact.contains("title")
+            && !compact.contains("content")
+            && !compact.contains("two")
+            && !compact.contains("subtitle"))
     {
         SlideMasterLayout::TitleSlide
-    } else if low.contains("sec") || low.contains("header") {
-        SlideMasterLayout::SectionHeader
-    } else if low.contains("two") || low.contains("2obj") {
-        SlideMasterLayout::TwoColumn
-    } else if low == "al1t19" || low.contains("blank") {
-        SlideMasterLayout::Blank
     } else {
         SlideMasterLayout::TitleAndContent
     }

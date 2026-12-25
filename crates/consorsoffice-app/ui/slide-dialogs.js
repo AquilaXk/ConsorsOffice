@@ -138,7 +138,9 @@
     }
 
     function applyLayoutDialog() {
-      const chosen = codec.normalizeLayout(kit.val("slide-layout-dialog-select"));
+      const raw = kit.val("slide-layout-dialog-select");
+      if (typeof raw !== "string" || !Object.hasOwn(codec.LAYOUT_LABELS, raw)) return;
+      const chosen = raw;
       kit.closeDialog("slide-layout-dialog");
       const layoutChanged = canvas.setSlideLayout(chosen, { recordUndo: true });
       syncLayoutMenu(chosen);
@@ -372,9 +374,10 @@
       } else if (act === "delete-element") {
         canvas.deleteElement();
       } else if (act.startsWith("set-layout:")) {
-        const chosen = codec.normalizeLayout(act.slice("set-layout:".length));
-        canvas.setSlideLayout(chosen, { recordUndo: true });
-        syncLayoutMenu(chosen);
+        const raw = act.slice("set-layout:".length);
+        if (!Object.hasOwn(codec.LAYOUT_LABELS, raw)) return;
+        canvas.setSlideLayout(raw, { recordUndo: true });
+        syncLayoutMenu(raw);
       } else if (act.startsWith("align-") || act.startsWith("distribute-")) {
         host.__CONSORSOFFICE_SLIDE_CONTEXT_MENU__?.alignElements?.(act);
       } else {

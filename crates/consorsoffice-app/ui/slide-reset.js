@@ -32,6 +32,13 @@
     contentWithCaption: { title: CAPTION_TITLE, body: [5183188, 987425, 6172200, 4873625] },
     pictureWithCaption: { title: CAPTION_TITLE, body: [839788, 2057400, 3932237, 3811588] },
   });
+  for (const boxes of Object.values(LAYOUT_BOXES)) {
+    for (const box of Object.values(boxes)) Object.freeze(box);
+    Object.freeze(boxes);
+  }
+  Object.freeze(TITLE_AND_CONTENT);
+  Object.freeze(LAYOUT_BOXES);
+  const PLACEHOLDER_ROLES = new Set(["title", "subtitle", "body"]);
   const round2 = (v) => Math.round(v * 100) / 100;
 
   // The size and color a placeholder or master gives the text of `el`.
@@ -62,12 +69,16 @@
     return patch;
   }
 
-  // The place and size of a placeholder of the slide in `layout`, in points on a stage `w` by `h`; null for a role that has none.
+  // The place and size of a placeholder of the slide in `layout`, in points on a stage `w` by `h`; null for a role or layout that has none.
   function placeholderRect(layout, role, nth, stage) {
-    const boxes = LAYOUT_BOXES[layout] || TITLE_AND_CONTENT;
+    if (typeof layout !== "string" || !Object.hasOwn(LAYOUT_BOXES, layout)) return null;
+    if (!PLACEHOLDER_ROLES.has(role) || !Number.isInteger(nth) || nth < 0) return null;
+    const sw = stage?.w, sh = stage?.h;
+    if (typeof sw !== "number" || typeof sh !== "number" || !Number.isFinite(sw) || !Number.isFinite(sh) || sw <= 0 || sh <= 0) return null;
+    const boxes = LAYOUT_BOXES[layout];
     const box = role === "title" ? boxes.title : nth > 0 && boxes.body2 ? boxes.body2 : boxes.body;
     if (!box) return null;
-    return { x: round2((box[0] / REF_W) * stage.w), y: round2((box[1] / REF_H) * stage.h), w: round2((box[2] / REF_W) * stage.w), h: round2((box[3] / REF_H) * stage.h) };
+    return { x: round2((box[0] / REF_W) * sw), y: round2((box[1] / REF_H) * sh), w: round2((box[2] / REF_W) * sw), h: round2((box[3] / REF_H) * sh) };
   }
 
   function createSlideReset(deps, canvas) {

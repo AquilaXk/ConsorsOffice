@@ -46,7 +46,7 @@ test("corrupt master, placeholder, handout/notes and deck fields fail closed wit
       `master size fallback ${String(bad)}`,
     );
   }
-  assert.deepEqual(parity.normalizeMasterDefaults({ titleSizePt: "40", bodySizePt: "24.333" }), { titleSizePt: 40, bodySizePt: 24.33 });
+  assert.equal(parity.normalizeMasterDefaults({ titleSizePt: "40", bodySizePt: "24.333" }), null, "numeric strings are rejected by the unified strict master size contract");
   assert.deepEqual(parity.normalizeMasterDefaults({ titleSizePt: 500, bodySizePt: -5 }), { titleSizePt: 144, bodySizePt: 6 });
   assert.deepEqual(parity.normalizeMasterDefaults({ titleColor: ["123456"], bodyColor: 123456 }), null);
   assert.deepEqual(ext.normalizeMasterPlaceholders({ title: "false", text: false, date: true, footer: 1 }), {

@@ -549,6 +549,7 @@
   "test-webui-slide-format-pd443.mjs": 110,
   "test-webui-slide-guides-pd402.mjs": 32,
   "test-webui-slide-identical.mjs": 5,
+  "test-webui-slide-layout-contract-pd941.mjs": 6,
   "test-webui-slide-layout-pd422.mjs": 12,
   "test-webui-slide-master-contract.mjs": 2,
   "test-webui-slide-media-pd404.mjs": 67,

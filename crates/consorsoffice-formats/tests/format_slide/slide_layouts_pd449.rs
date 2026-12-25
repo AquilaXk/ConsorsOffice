@@ -175,3 +175,45 @@ fn layout_types_the_editor_does_not_offer_are_title_and_content() {
         SlideMasterLayout::TitleSlide
     );
 }
+
+#[test]
+fn odp_title_only_names_map_to_title_only_and_hostile_names_fall_back() {
+    let packed = OdfCodec::pack_odp_rich(&deck_of(SlideMasterLayout::TitleOnly)).expect("pack");
+    let base: Vec<(String, Vec<u8>)> =
+        ZipArchiveCodec::unpack(&packed, &ZipSecurityPolicy::default())
+            .expect("unpack")
+            .into_iter()
+            .map(|e| (e.path, e.data))
+            .collect();
+    for (label, expected) in [
+        ("Title Only", SlideMasterLayout::TitleOnly),
+        ("titleonly", SlideMasterLayout::TitleOnly),
+        ("eo-titleOnly", SlideMasterLayout::TitleOnly),
+        ("Title Slide", SlideMasterLayout::TitleSlide),
+        ("Title, Content", SlideMasterLayout::TitleAndContent),
+        ("TWO CONTENT", SlideMasterLayout::TwoColumn),
+        ("Blank", SlideMasterLayout::Blank),
+        ("titleOnly ; drop", SlideMasterLayout::TitleAndContent),
+        ("", SlideMasterLayout::TitleAndContent),
+    ] {
+        let entries: Vec<(String, Vec<u8>)> = base
+            .iter()
+            .map(|(path, data)| {
+                if path == "content.xml" {
+                    let xml = String::from_utf8(data.clone()).expect("utf8");
+                    let edited = xml.replace(
+                        "presentation:presentation-page-layout-name=\"eo_titleOnly\"",
+                        &format!("presentation:presentation-page-layout-name=\"{label}\""),
+                    );
+                    assert_ne!(edited, xml, "the layout name was rewritten");
+                    (path.clone(), edited.into_bytes())
+                } else {
+                    (path.clone(), data.clone())
+                }
+            })
+            .collect();
+        let bytes = ZipArchiveCodec::pack_compressed(&entries).expect("repack");
+        let back = OdfCodec::unpack_odp_rich(&bytes).expect("unpack edited");
+        assert_eq!(back.slides[0].layout, expected, "layout name {label:?}");
+    }
+}

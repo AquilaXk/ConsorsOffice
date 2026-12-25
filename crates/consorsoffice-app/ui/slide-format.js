@@ -376,7 +376,7 @@
       });
     }
 
-    return { bind, run, groupSelection, ungroupSelection, regroupSelection, transformSelection, openFormatShape, openParagraph, closeAll: () => ["slide-fmt-dialog", "slide-para-dialog"].forEach((id) => kit.closeDialog(id)) };
+    return { bind, run, groupSelection, ungroupSelection, regroupSelection, transformSelection, openFormatShape, openParagraph, closeAll: () => { lastUngrouped = { slideIdx: -1, groups: [] }; pendingFillPicture = null; ["slide-fmt-dialog", "slide-para-dialog"].forEach((id) => kit.closeDialog(id)); } };
   }
 
   host.__CONSORSOFFICE_CREATE_SLIDE_FORMAT__ = createSlideFormat;

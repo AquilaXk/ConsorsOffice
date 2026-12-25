@@ -33,6 +33,7 @@
 
     let selectedId = null, selectedIds = new Set(), snapEnabled = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideSnapToGuides?.() ?? true, activeDrag = null, editingSessionKey = "", onElementDblClick = null;
     let snapNodes = null;
+    let lastRenderedSlideKey = null;
 
     const say = (msg) => { const fb = $("status-command-feedback"); if (fb) fb.textContent = msg; };
     const currentAspect = () => (isKnownAspect(deck[0]?.aspect) ? deck[0].aspect : "16:9");
@@ -194,6 +195,12 @@
       if (!layer) return;
       const curSlide = currentSlide();
       const els = ensureElements(curSlide);
+      const slideKey = curSlide ? (typeof curSlide.uid === "string" && curSlide.uid ? "u:" + curSlide.uid : curSlide) : null;
+      if (lastRenderedSlideKey !== null && slideKey !== lastRenderedSlideKey) {
+        selectedId = null;
+        selectedIds = new Set();
+      }
+      lastRenderedSlideKey = slideKey;
       const validIds = new Set(els.map((e) => e.id));
       selectedIds.forEach((id) => { if (!validIds.has(id)) selectedIds.delete(id); });
       if (selectedId && !validIds.has(selectedId)) selectedId = Array.from(selectedIds).at(-1) || null;
@@ -342,7 +349,7 @@
       const els = ensureElements(slide);
       if (els.length >= MAX_ELEMENTS_PER_SLIDE) { say("슬라이드당 개체 수 한도(256개)를 초과했습니다."); return null; }
       const norm = normalizeSlideElement(spec, currentAspect(), nextElementId(els), currentOrientation());
-      if (!norm) return null;
+      if (!norm || els.some((e) => e.id === norm.id)) return null;
       if (options.recordUndo !== false) pushUndoSnapshot(false);
       if (options.clearStubKind) {
         const stub = $("slide-lower-zone")?.querySelector?.(`[data-slide-object="${options.clearStubKind}"]`);
@@ -383,7 +390,7 @@
       for (let i = els.length - 1; i >= 0; i -= 1) if (targets.has(els[i].id)) { els.splice(i, 1); removed += 1; }
       targets.forEach((t) => selectedIds.delete(t));
       if (selectedId && targets.has(selectedId)) selectedId = Array.from(selectedIds).at(-1) || null;
-      slideExt.prune(currentSlide());
+      if (currentSlide()) slideExt.prune(currentSlide());
       render();
       if (!selectedId) $("slide-stage-box")?.focus?.();
       noteActivity?.();
@@ -430,7 +437,7 @@
       const els = ensureElements();
       const preSnap = captureWorkspaceSnapshot(false);
       if (fn(els) === false) return false;
-      slideExt.prune?.(currentSlide());
+      if (currentSlide()) slideExt.prune?.(currentSlide());
       pushRawUndoSnapshot(preSnap);
       render();
       noteActivity?.();
@@ -502,6 +509,7 @@
     }
 
     function setSlideLayout(layoutKey, options = {}) {
+      if (typeof layoutKey !== "string" || !Object.hasOwn(LAYOUT_LABELS, layoutKey)) return false;
       const slide = currentSlide(), next = normalizeLayout(layoutKey);
       if (!slide || (slide.layout === next && $("slide-stage-box")?.dataset.layout === next)) return false;
       if (options.recordUndo !== false) pushUndoSnapshot(false);
@@ -510,6 +518,7 @@
       if (stageBox) stageBox.dataset.layout = next;
       const sel = $("slide-layout-select");
       if (sel && sel.value !== next) sel.value = next;
+      hooks?.scheduleThumbRefresh?.();
       noteActivity?.();
       say("레이아웃: " + LAYOUT_LABELS[next]);
       return true;

@@ -38,6 +38,7 @@
   });
   const TRANSITIONS = new Set(Object.keys(TRANSITION_LABELS));
   const ELEMENT_KINDS = new Set(["textbox", "shape", "image", "table", "chart"]);
+  const PLACEHOLDER_ROLES = new Set(["title", "subtitle", "body"]);
   const ALIGNMENTS = new Set(["left", "center", "right", "justify"]);
   const CHART_LEGENDS = new Set(["right", "bottom", "top", "left", "none"]);
   const RESIZE_DIRS = Object.freeze(["nw", "n", "ne", "e", "se", "s", "sw", "w"]);
@@ -63,6 +64,7 @@
   const readU32BE = (u8, at) => (((u8[at] << 24) >>> 0) + (u8[at + 1] << 16) + (u8[at + 2] << 8) + u8[at + 3]) >>> 0;
   const normalizeLayout = (raw) => (Object.hasOwn(LAYOUT_LABELS, raw) ? raw : "titleAndContent");
   const normalizeTransition = (raw) => (TRANSITIONS.has(raw) ? raw : "none");
+  const normalizePlaceholderRole = (raw) => (typeof raw === "string" && PLACEHOLDER_ROLES.has(raw) ? raw : null);
 
   function normalizeHex6(raw, fallback) {
     if (raw === null || raw === undefined || raw === "") return fallback;
@@ -157,10 +159,15 @@
     const id = String(raw.id || fallbackId).trim().slice(0, 64) || fallbackId;
     const defW = kind === "chart" ? 380 : kind === "table" ? 360 : kind === "image" ? 240 : kind === "shape" ? 200 : 320;
     const defH = kind === "chart" ? 200 : kind === "table" ? 150 : kind === "image" ? 160 : kind === "shape" ? 100 : 80;
-    const w = round2(clamp(Number.isFinite(Number(raw.w)) ? Number(raw.w) : defW, MIN_EL_W, stage.w));
-    const h = round2(clamp(Number.isFinite(Number(raw.h)) ? Number(raw.h) : defH, MIN_EL_H, stage.h));
-    const x = round2(clamp(Number.isFinite(Number(raw.x)) ? Number(raw.x) : (stage.w - w) / 2, 0, Math.max(0, stage.w - MIN_EL_W)));
-    const y = round2(clamp(Number.isFinite(Number(raw.y)) ? Number(raw.y) : (stage.h - h) / 2, 0, Math.max(0, stage.h - MIN_EL_H)));
+    const readCoord = (v, fallback) => (v === undefined ? fallback : (typeof v === "number" && Number.isFinite(v) ? v : null));
+    const rawW = readCoord(raw.w, defW), rawH = readCoord(raw.h, defH);
+    if (rawW === null || rawH === null || rawW < 0 || rawH < 0) return null;
+    const w = round2(clamp(rawW, MIN_EL_W, stage.w));
+    const h = round2(clamp(rawH, MIN_EL_H, stage.h));
+    const rawX = readCoord(raw.x, (stage.w - w) / 2), rawY = readCoord(raw.y, (stage.h - h) / 2);
+    if (rawX === null || rawY === null) return null;
+    const x = round2(clamp(rawX, 0, Math.max(0, stage.w - MIN_EL_W)));
+    const y = round2(clamp(rawY, 0, Math.max(0, stage.h - MIN_EL_H)));
 
     if (kind === "textbox") {
       return {
@@ -171,7 +178,7 @@
         align: ALIGNMENTS.has(raw.align) ? raw.align : "left",
         color: normalizeHex6(raw.color, "1F2937"),
         fill: raw.fill === null || raw.fill === "" ? "" : normalizeHex6(raw.fill, ""),
-        role: raw.role ? String(raw.role).slice(0, 32) : null,
+        role: normalizePlaceholderRole(raw.role),
         baseline: raw.baseline === "super" || raw.baseline === "sub" ? raw.baseline : "",
       };
     }
@@ -247,7 +254,7 @@
         ...base, text: String(el.text ?? ""), fontSizePt: el.fontSizePt || 18,
         bold: Boolean(el.bold), italic: Boolean(el.italic), underline: Boolean(el.underline),
         align: el.align || "left", color: normalizeHex6(el.color, "1F2937"),
-        fill: el.fill ? normalizeHex6(el.fill, "") : "", role: el.role ?? null,
+        fill: el.fill ? normalizeHex6(el.fill, "") : "", role: normalizePlaceholderRole(el.role),
         ...(el.baseline ? { baseline: el.baseline } : {}),
       };
     }
@@ -530,7 +537,7 @@
 
   host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__ = {
     STAGE_SIZES, LAYOUT_LABELS, SHAPE_LABELS, CHART_LABELS, TRANSITION_LABELS,
-    stageSizeOf, applyStageSize, normalizeLayout, normalizeTransition, normalizeHex6,
+    stageSizeOf, applyStageSize, normalizeLayout, normalizeTransition, normalizePlaceholderRole, normalizeHex6,
     normalizeSlideElement, serializeDeckPayload, hydrateDecodedDeck, renderStaticElementsLayer,
     buildElementDom, positionElementDom, parseImageHeader: parseImageHeaderFallback,
   };

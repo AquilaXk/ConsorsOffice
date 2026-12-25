@@ -43,6 +43,7 @@
     let dragId = null;
     let editing = false;
     let selectedGroupId = null;
+    let lastSlide = null;
     const collapsedGroups = new Set();
 
     const say = (msg) => kit.note("slide-select-status", msg);
@@ -113,9 +114,16 @@
     function render() {
       const list = $("slide-select-list");
       if (!list) return;
-      if (selectedGroupId && !groupById(selectedGroupId)) selectedGroupId = null;
       const all = els();
       const sl = slide();
+      if (sl !== lastSlide) {
+        lastSlide = sl;
+        dragId = null;
+        editing = false;
+        selectedGroupId = null;
+        collapsedGroups.clear();
+      }
+      if (selectedGroupId && !groupById(selectedGroupId)) selectedGroupId = null;
       const gs = groupsOf();
       if (gs.length === 0) {
         list.replaceChildren(...frontFirst(all).map((el) => row(el, 0)));
@@ -430,7 +438,7 @@
       render,
       handleKeydown,
       onRender: () => { if ($(DIALOG)?.open && !editing) render(); },
-      closeAll: () => kit.closeDialog(DIALOG),
+      closeAll: () => { dragId = null; editing = false; selectedGroupId = null; collapsedGroups.clear(); kit.closeDialog(DIALOG); },
     };
   }
 

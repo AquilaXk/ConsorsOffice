@@ -57,24 +57,25 @@
   const MASTER_ELEMENT_KINDS = new Set(["textbox", "textBox", "shape", "image"]);
 
   function normalizeFontScheme(raw) {
-    if (!raw || typeof raw !== "object") return null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (typeof raw.majorLatin !== "string" || typeof raw.minorLatin !== "string") return null;
     const majorLatin = cleanFace(raw.majorLatin);
     const minorLatin = cleanFace(raw.minorLatin);
     if (!majorLatin || !minorLatin) return null;
-    const majorEa = cleanFace(raw.majorEa) || majorLatin;
-    const minorEa = cleanFace(raw.minorEa) || minorLatin;
+    const majorEa = (typeof raw.majorEa === "string" ? cleanFace(raw.majorEa) : "") || majorLatin;
+    const minorEa = (typeof raw.minorEa === "string" ? cleanFace(raw.minorEa) : "") || minorLatin;
     if (majorLatin === "맑은 고딕" && majorEa === "맑은 고딕" && minorLatin === "맑은 고딕" && minorEa === "맑은 고딕") return null;
-    return { name: cleanFace(raw.name) || "ConsorsOffice", majorLatin, majorEa, minorLatin, minorEa };
+    return { name: (typeof raw.name === "string" ? cleanFace(raw.name) : "") || "ConsorsOffice", majorLatin, majorEa, minorLatin, minorEa };
   }
 
   function normalizeMasterDefaults(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-    const rawTs = finiteNumber(raw.titleSizePt);
-    const rawBs = finiteNumber(raw.bodySizePt);
-    const ts = rawTs !== null ? clamp(rawTs, 6, 144) : 44;
-    const bs = rawBs !== null ? clamp(rawBs, 6, 144) : 28;
-    const tc = typeof raw.titleColor === "string" ? hex6(raw.titleColor, "") : "";
-    const bc = typeof raw.bodyColor === "string" ? hex6(raw.bodyColor, "") : "";    if (Math.abs(ts - 44) < 0.01 && Math.abs(bs - 28) < 0.01 && !tc && !bc) return null;
+    const sizeOf = (v, fallback) => (typeof v === "number" && Number.isFinite(v) ? clamp(v, 6, 144) : fallback);
+    const ts = sizeOf(raw.titleSizePt, 44);
+    const bs = sizeOf(raw.bodySizePt, 28);
+    const tc = typeof raw.titleColor === "string" && raw.titleColor ? hex6(raw.titleColor, "") : "";
+    const bc = typeof raw.bodyColor === "string" && raw.bodyColor ? hex6(raw.bodyColor, "") : "";
+    if (Math.abs(ts - 44) < 0.01 && Math.abs(bs - 28) < 0.01 && !tc && !bc) return null;
     const out = { titleSizePt: round2(ts), bodySizePt: round2(bs) };
     if (tc) out.titleColor = tc;
     if (bc) out.bodyColor = bc;
@@ -400,13 +401,13 @@
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
     const $ = (id) => document.getElementById(id);
     const say = (msg) => { const fb = $("status-command-feedback"); if (fb) fb.textContent = msg; };
-    let mediaTargetId = null;
+    let mediaTarget = null;
 
     let selectedMasterIdx = -1;
     let boundFirst = deck[0] || null;
 
     function resetDialogState() {
-      mediaTargetId = null;
+      mediaTarget = null;
       selectedMasterIdx = -1;
       openedMasterFields = null;
       openedMasterPlaceholders = null;
@@ -504,6 +505,7 @@
       kit.setChecked("slide-master-ph-footer", ph.footer);
       openedMasterFields = readMasterDialogFields();
       openedMasterPlaceholders = readMasterPlaceholderChecks();
+      selectedMasterIdx = -1;
       renderMasterList();
     }
 
@@ -567,7 +569,7 @@
     function openMediaOpts(targetEl) {
       const el = targetEl || canvas.getSelectedElement();
       if (!el || el.kind !== "image" || !el.mediaId) return say("미디어 개체를 먼저 선택하세요");
-      mediaTargetId = el.id;
+      mediaTarget = { slide: canvas.currentSlide(), id: el.id };
       const o = el.mediaOpts || { autoPlay: false, loop: false, volumePct: 80, hideDuringShow: false, trimStartMs: 0 };
       kit.note("slide-media-opts-status", "");
       kit.setChecked("slide-media-autoplay", Boolean(o.autoPlay));
@@ -581,17 +583,17 @@
     }
 
     function applyMediaOpts() {
-      const id = mediaTargetId;
-      mediaTargetId = null;
+      const target = mediaTarget;
+      mediaTarget = null;
       const stSec = Math.max(0, Number(kit.val("slide-media-trim-st")) || 0);
       const endRaw = kit.val("slide-media-trim-end").trim();
       const endSec = endRaw === "" ? undefined : Math.max(0, Number(endRaw) || 0);
       if (endSec !== undefined && endSec < stSec) {
-        mediaTargetId = id;
+        mediaTarget = target;
         return kit.note("slide-media-opts-status", "종료 시간은 시작 시간보다 크거나 같아야 합니다.");
       }
       kit.closeDialog("slide-media-opts-dialog");
-      if (!id) return;
+      if (!target || !target.id || canvas.currentSlide() !== target.slide) return;
       const opts = normalizeMediaOpts({
         autoPlay: kit.checked("slide-media-autoplay"),
         loop: kit.checked("slide-media-loop"),
@@ -600,7 +602,7 @@
         trimStartMs: Math.round(stSec * 1000),
         trimEndMs: endSec !== undefined ? Math.round(endSec * 1000) : undefined,
       });
-      canvas.updateElement(id, { mediaOpts: opts || undefined });
+      canvas.updateElement(target.id, { mediaOpts: opts || undefined });
       say("미디어 재생 옵션 적용 완료");
     }
 
@@ -646,7 +648,7 @@
       canvas.applyMasterPlaceholders = applyMasterPlaceholders;
       whenHydrated("slide-media-opts-dialog", () => {
         $("btn-slide-media-opts-ok")?.addEventListener("click", applyMediaOpts);
-        $("slide-media-opts-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog("slide-media-opts-dialog")));
+        $("slide-media-opts-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => { mediaTarget = null; kit.closeDialog("slide-media-opts-dialog"); }));
       });
     }
 

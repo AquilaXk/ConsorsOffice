@@ -81,6 +81,7 @@ export const GUARD_TESTS = [
   "test-root-config-contract.mjs",
   "test-rhwp-bump-check.mjs",
   "test-rust-toolchain-pin.mjs",
+  "test-scripts-contract.mjs",
   "test-shard-node-tests.mjs",
   "test-sort-comparator-rule.mjs",
   "test-static-analysis-config-contract.mjs",

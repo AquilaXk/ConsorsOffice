@@ -15,7 +15,7 @@
     const {
       document, sheetDataStore, sheetRowCounts, sheetStoreHelpers, getActiveModule,
       getActiveSheetName, setActiveSheetName, getActiveSheetCellRef, setActiveSheetCellRef,
-      enqueueWorkspaceHistoryOp, restoreWorkspaceSnapshot, sheetHistory, onSheetSwitchedOutline,
+      enqueueWorkspaceHistoryOp, restoreWorkspaceSnapshot, sheetHistory, onSheetSwitchedOutline, onSheetSwitched,
       onClearMenuStateChanged,
     } = deps;
     const { isFormulaStr, extractEvaluatedTargetValue, computeEvaluatedSheetStore, evaluateLiveFormulaTargets, followCalculation } = sheetStoreHelpers;
@@ -661,6 +661,7 @@
       refreshFocusedSheetCellPendingSnapshot,
       afterSwitch: (target) => {
         if (getActiveModule() === "SHEET" && typeof onSheetSwitchedOutline === "function") onSheetSwitchedOutline();
+        if (typeof onSheetSwitched === "function") onSheetSwitched(target);
         const fb = document.getElementById("status-command-feedback");
         if (fb) fb.textContent = "시트 탭 전환: " + target;
         structure.refreshSheetChrome();

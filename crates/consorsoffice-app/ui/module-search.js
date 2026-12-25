@@ -53,7 +53,7 @@
 
   function createSlideSource(deps) {
     const { document, getSlideDeck, getSlideIndex, switchSlide, getSlideCanvas, withUndo, renderSlideDeck } = deps;
-    const { applyEdits } = host.__CONSORSOFFICE_FIND_CORE__;
+    const { applyEdits, assertPlan } = host.__CONSORSOFFICE_FIND_CORE__;
     let watchCb = null;
 
     function chartText(el) {
@@ -91,44 +91,52 @@
       index.setBlocks(blocks);
     }
 
-    // Writes the edited text of block `id` back to the deck; false when the block is not editable text.
-    function writeBlock(deck, id, edits) {
-      const parts = String(id).split(":");
+    // Resolves block `id` to the editable object and field holding its text; null when the block is not editable text.
+    function blockTarget(deck, id) {
+      if (typeof id !== "string") return null;
+      const parts = id.split(":");
       const s = deck[Number(parts[1])];
       const zone = parts[2];
-      if (!s) return false;
-      const edit = (text) => applyEdits([String(text ?? "")], edits)[0];
+      if (!s) return null;
       if (zone === "title" || zone === "body" || zone === "notes") {
-        s[zone === "body" ? "lower" : zone] = edit(s[zone === "body" ? "lower" : zone]);
-        return true;
+        const field = zone === "body" ? "lower" : zone;
+        return { obj: s, field, text: String(s[field] ?? "") };
       }
       if (zone === "el") {
         const el = (s.elements || []).find((e) => e.id === parts.slice(3).join(":"));
-        if (!el) return false;
+        if (!el || el.kind === "chart") return null;
         const field = el.kind === "image" ? "alt" : "text";
-        el[field] = edit(el[field]);
-        return true;
+        return { obj: el, field, text: String(el[field] ?? "") };
       }
       if (zone === "cell") {
         const el = (s.elements || []).find((e) => e.id === parts.slice(3, -2).join(":"));
-        const row = el?.rows?.[Number(parts.at(-2))];
-        if (!row) return false;
-        row[Number(parts.at(-1))] = edit(row[Number(parts.at(-1))]);
-        return true;
+        const rowIdx = Number(parts.at(-2));
+        const colIdx = Number(parts.at(-1));
+        if (!Number.isInteger(rowIdx) || rowIdx < 0 || !Number.isInteger(colIdx) || colIdx < 0) return null;
+        const row = el?.rows?.[rowIdx];
+        if (!Array.isArray(row) || colIdx >= row.length) return null;
+        return { obj: row, field: colIdx, text: String(row[colIdx] ?? "") };
       }
-      return false;
+      return null;
     }
 
     // `plan` is `[{ id, edits }]`: one undo step for the whole replacement, then the active slide is drawn again.
+    // Every edit is resolved and checked before the deck changes, so a malformed plan leaves the deck untouched.
     function replace(plan) {
+      assertPlan(plan);
       const deck = getSlideDeck?.() || [];
+      const writes = [];
+      let replaced = 0;
+      let skipped = 0;
+      for (const { id, edits } of plan) {
+        const target = blockTarget(deck, id);
+        if (!target) { skipped += edits.length; continue; }
+        writes.push({ target, next: applyEdits([target.text], edits)[0] });
+        replaced += edits.length;
+      }
+      if (writes.length === 0) return { replaced: 0, skipped, skippedLabel: SKIPPED_LABEL, notice: REPLACE_NOTICE };
       const outcome = withUndo(() => {
-        let replaced = 0;
-        let skipped = 0;
-        for (const { id, edits } of plan) {
-          if (writeBlock(deck, id, edits)) replaced += edits.length;
-          else skipped += edits.length;
-        }
+        for (const { target, next } of writes) target.obj[target.field] = next;
         return { replaced, skipped, skippedLabel: SKIPPED_LABEL, notice: REPLACE_NOTICE };
       });
       if (outcome.replaced > 0) renderSlideDeck?.(Number(getSlideIndex?.() || 0));

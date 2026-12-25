@@ -261,3 +261,24 @@ test("BASE replace & replace-all commit in 1 Ctrl+Z undo step, skip formula cell
   typeInput(h, "find-query", "고객나_특별");
   assert.equal(countText(h), "1 / 1", "open find dialog switches source back to BASE cleanly");
 });
+
+test("BASE find source rejects malformed target IDs and duplicate plans without changing state", async () => {
+  const state = make10kState();
+  state.tables[0].records = state.tables[0].records.slice(0, 2);
+  state.tables[0].records[0].values.f1 = "바꿀값";
+  const { h, studio } = await openBase(state);
+  const source = h.host.__CONSORSOFFICE_CREATE_BASE_FIND_SOURCE__({ getBaseStudio: () => studio, setFeedback: () => {} });
+  const blocks = [];
+  source.sync({ setBlocks: (list) => blocks.push(...list), updateBlock() {} });
+  const id = blocks.find((b) => b.text === "바꿀값").id;
+  await assert.rejects(source.replace([
+    { id, edits: [{ start: 0, end: 2, value: "고친" }] },
+    { id, edits: [{ start: 0, end: 2, value: "고친" }] },
+  ]), /duplicate/);
+  assert.equal(studio.getState().tables[0].records[0].values.f1, "바꿀값");
+  const malformedId = id.slice(0, 4) + "X" + id.slice(5);
+  const outcome = await source.replace([{ id: malformedId, edits: [{ start: 0, end: 2, value: "고친" }] }]);
+  assert.equal(outcome.replaced, 0);
+  assert.equal(outcome.skipped, 1);
+  assert.equal(studio.getState().tables[0].records[0].values.f1, "바꿀값", "a malformed encoded ID is skipped, not resolved to a live cell");
+});

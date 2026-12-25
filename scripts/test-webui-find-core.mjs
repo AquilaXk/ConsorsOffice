@@ -156,3 +156,79 @@ test("whole-cell matching keeps only a block whose entire text is the query (cas
   assert.equal(core.matchesOf("abc", whole("a.c")).length, 0);
   assert.notEqual(whole("x").key, core.buildMatcher({ query: "x" }).key, "the option changes the index key");
 });
+
+test("malformed queries, options and limits are refused fail-closed", () => {
+  for (const bad of [null, undefined, [], {}, "x", 1, true]) assert.equal(core.buildMatcher(bad).ok, false, String(bad));
+  for (const bad of [
+    { query: 123 }, { query: ["a"] }, { query: { text: "a" } },
+    { query: "a", matchCase: "false" }, { query: "a", wholeWord: 1 }, { query: "a", ignoreSpace: null }, { query: "a", ignorePunct: [] },
+    { query: "a\u0000b" }, { query: "a\nb" }, { query: "a\u007fb" }, { query: "a\u0085b" },
+  ]) assert.equal(core.buildMatcher(bad).ok, false, JSON.stringify(bad));
+  const m = matcherOf("a");
+  assert.throws(() => core.matchesOf(123, m), TypeError);
+  assert.throws(() => core.matchesOf("a", null), TypeError);
+  assert.throws(() => core.matchesOf("a", { key: "x" }), TypeError);
+  for (const limit of [-1, 0.5, NaN, Infinity, core.MAX_MATCHES + 1]) {
+    assert.throws(() => core.matchesOf("a", m, limit), RangeError, String(limit));
+  }
+  assert.deepEqual(core.matchesOf("a", m, 0), []);
+});
+
+test("malformed edits and plans are refused before any text changes", () => {
+  const segments = ["abc"];
+  const badEdits = [
+    [{ start: 0, end: 1, value: 1 }],
+    [{ start: 0, end: 1 }],
+    [{ start: 0, end: 1, text: "x" }],
+    [{ start: 0, end: 1, replacement: "x" }],
+    [{ start: -1, end: 1, value: "x" }],
+    [{ start: 2, end: 1, value: "x" }],
+    [{ start: 0, end: 4, value: "x" }],
+    [{ start: 0.5, end: 1, value: "x" }],
+    [{ start: NaN, end: 1, value: "x" }],
+    [{ start: 0, end: Infinity, value: "x" }],
+    [{ start: 0, end: 2, value: "a\u0001" }],
+    [{ start: 2, end: 3, value: "x" }, { start: 0, end: 1, value: "y" }],
+    [{ start: 0, end: 2, value: "x" }, { start: 1, end: 3, value: "y" }],
+    [{ start: 0, end: 1, value: "x" }, { start: 0, end: 1, value: "y" }],
+  ];
+  for (const edits of badEdits) assert.throws(() => core.applyEdits(segments, edits), JSON.stringify(edits));
+  assert.throws(() => core.applyEdits("abc", []), TypeError);
+  assert.throws(() => core.applyEdits([1], []), TypeError);
+  assert.throws(() => core.applyEdits([], [{ start: 0, end: 0, value: "x" }]), RangeError);
+  assert.throws(() => core.applyEdits(segments, Array(core.MAX_MATCHES + 1)), RangeError);
+  assert.deepEqual(core.applyEdits(["abc"], [{ start: 0, end: 1, value: "x" }, { start: 1, end: 3, value: "y" }]), ["xy"]);
+  assert.throws(() => core.segmentStarts("abc"), TypeError);
+  assert.throws(() => core.segmentAt([], 0), TypeError);
+  assert.throws(() => core.segmentAt(core.segmentStarts(["abc"]), NaN), RangeError);
+
+  const entry = { id: "a", edits: [{ start: 0, end: 1, value: "x" }] };
+  assert.doesNotThrow(() => core.assertPlan([entry]));
+  assert.throws(() => core.assertPlan("x"), TypeError);
+  assert.throws(() => core.assertPlan([entry, { id: "a", edits: [] }]), RangeError);
+  assert.throws(() => core.assertPlan([{ id: "", edits: [] }]), TypeError);
+  assert.throws(() => core.assertPlan([{ id: 1, edits: [] }]), TypeError);
+  assert.throws(() => core.assertPlan([{ id: "a", edits: [{ start: 0, end: 1, text: "x" }] }]), TypeError);
+  assert.throws(() => core.assertPlan(Array.from({ length: core.MAX_MATCHES + 1 }, (_, i) => ({ id: "b" + i, edits: [] }))), RangeError);
+});
+
+test("the index refuses malformed blocks, dead updates, bad matchers and bad offsets", () => {
+  const index = core.createFindIndex();
+  assert.throws(() => index.setBlocks("x"), TypeError);
+  assert.throws(() => index.setBlocks([{ id: "a", text: 1 }]), TypeError);
+  assert.throws(() => index.setBlocks([{ id: "", text: "x" }]), TypeError);
+  assert.throws(() => index.setBlocks([{ id: "a", text: "x" }, { id: "a", text: "y" }]), RangeError);
+  index.setBlocks([{ id: "a", text: "abc" }]);
+  assert.throws(() => index.updateBlock("missing", "x"), /unknown/);
+  assert.throws(() => index.updateBlock("a", null), TypeError);
+  assert.throws(() => index.search(null), TypeError);
+  assert.throws(() => index.search({ key: "x" }), TypeError);
+  const m = matcherOf("b");
+  assert.throws(() => index.neighbour("a", NaN, true), RangeError);
+  assert.throws(() => index.neighbour("a", -1, true), RangeError);
+  assert.throws(() => index.neighbour("a", Infinity, true), RangeError);
+  assert.equal(index.search(m).total, 1);
+  assert.equal(index.at(NaN), null);
+  assert.equal(index.at(Infinity), null);
+  assert.equal(index.at(0.5), null);
+});

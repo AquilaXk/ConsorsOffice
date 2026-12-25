@@ -3,7 +3,7 @@
 (function (host) {
   "use strict";
 
-  const { applyEdits } = host.__CONSORSOFFICE_FIND_CORE__;
+  const { applyEdits, assertPlan } = host.__CONSORSOFFICE_FIND_CORE__;
   const MSG_STALE = "시트가 바뀌어 바꾸기를 취소했습니다. 다시 시도하세요.";
   const SHEET_SEPARATOR = "!";
 
@@ -87,6 +87,7 @@
     }
 
     async function replace(plan, options = {}) {
+      assertPlan(plan);
       await sheetController.drainInFlightSheetWork();
       const active = getActiveSheetName();
       const epoch = sheetController.getSnapshotEpoch();
@@ -103,7 +104,8 @@
       for (const { id, edits } of plan) {
         const { sheet, ref } = splitId(id, options.workbook, active);
         const entry = candidate[sheet]?.[ref];
-        // A locked cell of a protected sheet is left as it is (PD-216).
+        // A locked cell of a protected sheet is left as it is (PD-216), and a hidden formula is never edited
+        // through its displayed value: the edit offsets belong to the value, not to the hidden formula text.
         const at = gridUtils.parseRef(ref);
         const editable = !at || host.__CONSORSOFFICE_SHEET_PROTECT__?.cellEditable(sheet, at.row, at.col, entry?.style) !== false;
         // A hidden formula is indexed by its shown value: editing the original formula text with those offsets would

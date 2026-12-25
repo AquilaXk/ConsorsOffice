@@ -29,6 +29,7 @@
   const sheetRowCounts = Object.create(null);
   let workspaceSession = null, copilotUi = null;
   let docIme = null, docPaste = null, docRunsUi = null, docLink = null, docToc = null, docTable = null, docPages = null, docPageFrame = null, docPageSetup = null, hwpHost = null, hwpSession = null, windowBridge = null;
+  let findReplace = null;
   const icons = host.__CONSORSOFFICE_ICONS__;
 
   function chainWorkspaceQueue(opFn) {
@@ -93,7 +94,7 @@
     setPdfRotationDeg: (next) => { pdfRotationDeg = next; },
     getPdfEdit: () => pdfEdit,
     enqueueWorkspaceHistoryOp,
-    onModuleApplied: (mod, source = "user") => { docIme?.abandon(); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(source); syncZoomTargetForModule(mod); },
+    onModuleApplied: (mod, source = "user") => { docIme?.abandon(); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(source); syncZoomTargetForModule(mod); findReplace?.onModuleChanged?.(); },
   });
 
   docIme = host.__CONSORSOFFICE_CREATE_DOC_IME__({
@@ -136,6 +137,7 @@
     restoreWorkspaceSnapshot: ribbonHistory.restoreWorkspaceSnapshot,
     sheetHistory: ribbonHistory.sheetHistory,
     onSheetSwitchedOutline: () => workspacePanels.renderModuleOutline("SHEET"),
+    onSheetSwitched: (target) => findReplace?.onSheetSwitched?.(target),
     onClearMenuStateChanged: () => shellChrome?.pushMenuState?.(),
   });
   host.__CONSORSOFFICE_SHEET_CONTROLLER__ = sheetController;
@@ -233,7 +235,7 @@
     document, env: host, desktopBridge, getActiveModule: () => activeModule, slideDeckState, sheetController, notify: (text) => setStatusFeedback(text),
     restoreDomChildren: host.__CONSORSOFFICE_SHEET_UTILS__.restoreDomChildren,
   });
-  const findReplace = host.__CONSORSOFFICE_CREATE_FIND_REPLACE__({
+  findReplace = host.__CONSORSOFFICE_CREATE_FIND_REPLACE__({
     document, env: host, getActiveModule: () => activeModule, setFeedback: (text) => setStatusFeedback(text),
     getBaseStudio: () => host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBaseStudio(),
     sheetDataStore, sheetController, sheetStoreHelpers, getActiveSheetName: () => activeSheetName, getActiveSheetCellRef: () => activeSheetCellRef,

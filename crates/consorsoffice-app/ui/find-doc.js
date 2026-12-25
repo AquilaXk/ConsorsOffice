@@ -7,7 +7,7 @@
   // block's text node (that block is read again), a structure change walks the tree once and keeps
   // the records of unchanged blocks, so the match index behind it never searches twice.
 
-  const { segmentStarts, segmentAt, applyEdits } = host.__CONSORSOFFICE_FIND_CORE__;
+  const { segmentStarts, segmentAt, applyEdits, assertPlan } = host.__CONSORSOFFICE_FIND_CORE__;
   const BLOCK_TAGS = new Set([
     "P", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "TD", "TH", "BLOCKQUOTE", "PRE", "FIGCAPTION", "CAPTION", "DT", "DD", "DIV",
     "UL", "OL", "TABLE", "TR", "SECTION", "ARTICLE", "HEADER", "FOOTER",
@@ -177,23 +177,34 @@
 
     // `plan` is `[{ id, edits }]`; the text nodes are rewritten in place (run formatting stays) as one undo step.
     function replace(plan) {
-      if (host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, root)) {
-        const skipped = plan.reduce((sum, item) => sum + (item?.edits?.length || 0), 0);
-        return { replaced: 0, skipped, skippedLabel: "편집 제한", notice: "편집 제한이 적용된 문서입니다" };
+      assertPlan(plan);
+      const current = records === null ? null : new Set(records);
+      const writes = [];
+      let replaced = 0;
+      let skipped = 0;
+      for (const { id: rec, edits } of plan) {
+        if (!current || !current.has(rec) || rec.nodes.length === 0 || !rec.nodes.every((node) => root.contains(node))) {
+          skipped += edits.length;
+          continue;
+        }
+        const before = rec.nodes.map((node) => node.data);
+        const after = applyEdits(before, edits);
+        writes.push({ rec, before, after });
+        replaced += edits.length;
       }
+      if (host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, root)) {
+        return { replaced: 0, skipped: replaced + skipped, skippedLabel: "편집 제한", notice: "편집 제한이 적용된 문서입니다" };
+      }
+      if (writes.length === 0) return { replaced: 0, skipped };
       return withUndo(() => {
-        let count = 0;
-        for (const { id: rec, edits } of plan) {
-          const before = rec.nodes.map((node) => node.data);
-          const after = applyEdits(before, edits);
+        for (const { rec, before, after } of writes) {
           rec.nodes.forEach((node, i) => {
             if (after[i] === before[i]) return;
             node.data = after[i];
           });
           dirty.add(rec);
-          count += edits.length;
         }
-        return { replaced: count, skipped: 0 };
+        return { replaced, skipped };
       });
     }
 
@@ -204,7 +215,7 @@
       clearHighlight();
     }
 
-    return { kind: "doc", sync, watch, anchor, show, clearHighlight, replace, dispose };
+    return { kind: "doc", sync, watch, invalidate: () => { structureDirty = true; }, anchor, show, clearHighlight, replace, dispose };
   }
 
   host.__CONSORSOFFICE_CREATE_DOC_FIND_SOURCE__ = createDocFindSource;

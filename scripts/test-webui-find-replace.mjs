@@ -477,3 +477,41 @@ test("combo boxes in dialogs have no fixed or stretched width anywhere, so they 
   }
   assert.deepEqual(offenders, []);
 });
+
+test("switching the active sheet re-anchors find so a stale match never edits the new sheet", async () => {
+  const h = await openSheet([
+    { name: "Sheet1", cells: [{ ref: "A1", raw: "사과 하나" }] },
+    { name: "Sheet2", cells: [{ ref: "A1", raw: "배" }, { ref: "A2", raw: "포도" }] },
+  ]);
+  ctrl(h, "h");
+  type(h, "find-query", "사과");
+  assert.equal(count(h), "1 / 1");
+  h.userClick(h.document.querySelector('.sheet-tab-btn[data-sheet-tab="Sheet2"]'));
+  await flushAsyncTurns(20);
+  assert.equal(count(h), "일치하는 항목이 없습니다", "the count follows the active sheet");
+  type(h, "find-replacement", "귤");
+  $(h.document, "btn-find-replace").click();
+  await flushAsyncTurns(14);
+  assert.equal(h.document.querySelector('#pane-sheet td[data-cell="A1"]')?.textContent, "배", "the stale match does not replace a cell on the new sheet");
+  assert.equal(count(h), "일치하는 항목이 없습니다");
+});
+
+test("an option hidden by the module's layout does not leak into that module's search", async () => {
+  const h = await createWorkspaceHarness();
+  await flushAsyncTurns(8);
+  $(h.document, "doc-editor").innerHTML = "<p>Apple apple</p>";
+  ctrl(h, "f");
+  type(h, "find-query", "apple");
+  assert.equal(count(h), "1 / 2");
+  checkbox(h, "find-opt-case");
+  assert.equal(count(h), "1 / 1");
+  $(h.document, "find-dialog").close();
+  switchModule(h.document, "PDF");
+  await flushAsyncTurns(6);
+  $(h.document, "pdf-page-card").innerHTML = "<h3>Apple apple</h3><p>body</p>";
+  ctrl(h, "f");
+  type(h, "find-query", "apple");
+  assert.equal($(h.document, "find-opt-case-row").hidden, true, "PDF hides the case option");
+  assert.equal($(h.document, "find-opt-case").checked, true, "the hidden check box keeps its value");
+  assert.equal(count(h), "1 / 2", "the hidden case option does not narrow the PDF search");
+});

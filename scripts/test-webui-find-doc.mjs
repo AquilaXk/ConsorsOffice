@@ -166,3 +166,28 @@ test("a read-only document refuses replacement with an edit-restriction notice",
   assert.equal(t.root.textContent, "보호 문단", "the text stays unchanged");
   delete t.root.dataset.eoProtection;
 });
+
+test("replace refuses duplicate, malformed and detached targets without changing the document", async () => {
+  const t = await setup("<p>ab</p><p>cd</p>");
+  t.source.sync(t.index);
+  t.index.search(t.matcher("ab"));
+  const [firstId, secondId] = t.index.blockIds();
+  const before = t.root.innerHTML;
+  assert.throws(() => t.source.replace([
+    { id: firstId, edits: [{ start: 0, end: 1, value: "X" }] },
+    { id: firstId, edits: [{ start: 1, end: 2, value: "Y" }] },
+  ]), /duplicate/);
+  assert.equal(t.root.innerHTML, before);
+  assert.throws(() => t.source.replace([{ id: firstId, edits: [{ start: 0, end: 1, text: "X" }] }]), TypeError);
+  assert.equal(t.root.innerHTML, before);
+  assert.throws(() => t.source.replace([
+    { id: firstId, edits: [{ start: 0, end: 1, value: "X" }] },
+    { id: secondId, edits: [{ start: 0, end: 9, value: "Y" }] },
+  ]), RangeError);
+  assert.equal(t.root.innerHTML, before, "a bad edit later in the plan leaves every block untouched");
+
+  t.root.querySelectorAll("p")[1].remove();
+  const outcome = await t.source.replace([{ id: secondId, edits: [{ start: 0, end: 2, value: "Y" }] }]);
+  assert.deepEqual(outcome, { replaced: 0, skipped: 1 });
+  assert.equal(t.root.innerHTML, "<p>ab</p>", "a removed block is not edited as a dead reference");
+});

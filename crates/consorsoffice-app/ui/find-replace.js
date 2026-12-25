@@ -26,8 +26,10 @@
     const byId = (id) => document.getElementById(id);
     const index = createFindIndex();
     let source = null;
+    let sourceModule = null;
     let matcher = { ok: true, empty: true, key: "" };
     let current = null; // the match shown (an index.at() result)
+    let currentOwner = null; // the search key and index revision the current match belongs to
     let origin = null; // where the next search starts: { id, offset }
     let composing = false;
     let countTimer = null;
@@ -123,7 +125,7 @@
       const { query, caseBox, wordBox, spaceBox, punctBox } = ui();
       return buildMatcher({
         query: query.value,
-        matchCase: caseBox.checked,
+        matchCase: Boolean(caseBox.checked && !caseBox.closest("[hidden]")),
         wholeCell: sheetOptions().wholeCell,
         wholeWord: Boolean(wordBox?.checked && !wordBox.closest("[hidden]")),
         ignoreSpace: Boolean(spaceBox?.checked && !spaceBox.closest("[hidden]")),
@@ -145,8 +147,27 @@
       return out;
     }
 
+    function clearCurrent() {
+      current = null;
+      currentOwner = null;
+    }
+
+    function resetSearchState() {
+      clearCurrent();
+      origin = null;
+      lastSearch = null;
+      allHighlighted = false;
+      source?.clearHighlight();
+    }
+
+    function currentStillMatches() {
+      if (!current) return false;
+      return index.matchesInBlock(current.id).some((hit) => hit.start === current.start && hit.end === current.end);
+    }
+
     function goTo(n, result) {
       current = n < 0 ? null : index.at(n);
+      currentOwner = current && lastSearch ? { key: lastSearch.key, revision: lastSearch.revision } : null;
       if (!current) {
         source.clearHighlight();
         allHighlighted = false;
@@ -164,8 +185,9 @@
       const nextMatcher = readMatcher();
       if (!nextMatcher.ok) {
         matcher = nextMatcher;
-        current = null;
+        clearCurrent();
         lastSearch = null;
+        allHighlighted = false;
         source.clearHighlight();
         showStatus(matcher.error);
         return null;
@@ -182,6 +204,10 @@
       matcher = nextMatcher;
       const result = index.search(matcher);
       lastSearch = { key, revision, result };
+      if (current && (!currentOwner || currentOwner.key !== key || currentOwner.revision !== revision)) {
+        if (!currentOwner || currentOwner.key !== key || !currentStillMatches()) clearCurrent();
+        else currentOwner = { key, revision };
+      }
       return result;
     }
 
@@ -190,7 +216,8 @@
       const result = refresh();
       if (!result) return;
       if (matcher.empty) {
-        current = null;
+        clearCurrent();
+        allHighlighted = false;
         source.clearHighlight();
         return showStatus("");
       }
@@ -219,14 +246,14 @@
       if (replacing) return;
       const result = refresh();
       if (!result || matcher.empty) return;
-      if (!current) return step(true);
+      if (!current || !currentStillMatches()) return step(true);
       replacing = true;
       try {
         const value = ui().replacement.value;
         const { id, start, end } = current;
         const outcome = await source.replace([{ id, edits: [{ start, end, value }] }], sheetOptions());
         origin = { id, offset: start + value.length };
-        current = null;
+        clearCurrent();
         const next = refresh();
         goTo(next ? index.neighbour(id, origin.offset, true) : -1, next);
         if (outcome.replaced === 0) showStatus(outcome.notice || "수식 셀의 결과 값은 바꿀 수 없습니다");
@@ -250,9 +277,10 @@
       replacing = true;
       try {
         const outcome = await source.replace(plan, sheetOptions());
-        current = null;
+        clearCurrent();
         origin = null;
         const after = refresh();
+        allHighlighted = false;
         source.clearHighlight();
         showStatus(reportReplaced(outcome) + (after && after.total > 0 ? " · 남은 일치 " + totalLabel(after) : ""));
       } finally {
@@ -360,7 +388,7 @@
         return showStatus(MSG_NO_MATCH);
       }
       allHighlighted = true;
-      const n = current ? current.index : index.neighbour(origin?.id, origin?.offset ?? 0, true);
+      const n = current ? index.neighbour(current.id, current.start, true) : index.neighbour(origin?.id, origin?.offset ?? 0, true);
       goTo(n, result);
       showStatus(MSG_HIGHLIGHT.replace("%d", String(Math.min(result.total, MAX_HIGHLIGHT_ALL))));
     }
@@ -385,9 +413,14 @@
 
     function ensureSource(moduleCode) {
       const kind = KIND_OF[moduleCode];
-      if (source?.kind === kind) return false;
+      if (source?.kind === kind && sourceModule === moduleCode) return false;
+      if (countTimer !== null) {
+        env.clearTimeout?.(countTimer);
+        countTimer = null;
+      }
       source?.dispose();
       source = createSource(moduleCode);
+      sourceModule = moduleCode;
       source.watch(() => {
         if (countTimer !== null || matcher.empty) return;
         countTimer = env.setTimeout(refreshCount, 0);
@@ -400,8 +433,15 @@
       countTimer = null;
       if (!source) return;
       const result = refresh();
-      if (result && current) showStatus("", index.neighbour(current.id, current.start, true) + 1 + " / " + totalLabel(result));
-      else if (result) showStatus(result.total === 0 ? MSG_NO_MATCH : totalLabel(result) + "개 찾음");
+      if (!result || matcher.empty) return;
+      if (result.total === 0) {
+        source.clearHighlight();
+        showStatus(MSG_NO_MATCH);
+      } else if (current && currentStillMatches()) {
+        showStatus("", index.neighbour(current.id, current.start, true) + 1 + " / " + totalLabel(result));
+      } else {
+        showStatus(totalLabel(result) + "개 찾음");
+      }
     }
 
     // Opens the dialog for the active module; false when the module has no find (the caller falls back).
@@ -418,13 +458,15 @@
       const picked = moduleCode === "DOC" ? selectedQuery() : "";
       if (picked) els.query.value = picked;
       if (!els.dialog.open) {
+        resetSearchState();
         origin = source.anchor(sheetOptions());
         els.dialog.show();
         document.addEventListener("keydown", onKeyCapture, true);
       } else if (switched) {
-        current = null;
+        resetSearchState();
         origin = source.anchor(sheetOptions());
       }
+      source.invalidate?.();
       els.query.focus();
       els.query.select();
       search();
@@ -434,10 +476,50 @@
     function close() {
       if (ui().dialog.open) return;
       document.removeEventListener("keydown", onKeyCapture, true);
+      if (countTimer !== null) {
+        env.clearTimeout?.(countTimer);
+        countTimer = null;
+      }
       source?.dispose();
       source = null;
-      current = null;
-      allHighlighted = false;
+      sourceModule = null;
+      resetSearchState();
+      matcher = { ok: true, empty: true, key: "" };
+    }
+
+    // The active module changed while the dialog is open: move the source, layout and search anchor with it.
+    function onModuleChanged() {
+      if (!source || !ui().dialog?.open) return;
+      const moduleCode = getActiveModule();
+      if (sourceModule === moduleCode) return;
+      if (!KIND_OF[moduleCode]) {
+        ui().dialog.close();
+        close();
+        return;
+      }
+      ensureSource(moduleCode);
+      const els = ui();
+      els.dialog.dataset.findLayout = layoutFor(moduleCode);
+      els.dialog.classList.remove("find-sheet-collapsed");
+      setText(els.optionsToggle, "옵션<<<");
+      applyMode(els.dialog.dataset.findReplacing === "true" ? "replace" : "find");
+      resetSearchState();
+      origin = source.anchor(sheetOptions());
+      search();
+    }
+
+    // The active sheet changed while the dialog is open: never keep a match or offset from the previous sheet.
+    // A switch that shows the current workbook match keeps it; the search already navigated there.
+    function onSheetSwitched(target) {
+      if (!source || source.kind !== "sheet" || !ui().dialog?.open) return;
+      if (current && sheetOptions().workbook) {
+        const id = String(current.id);
+        const at = id.lastIndexOf("!");
+        if (at >= 0 && id.slice(0, at) === target) return;
+      }
+      resetSearchState();
+      origin = source.anchor(sheetOptions());
+      search();
     }
 
     function bind() {
@@ -511,7 +593,7 @@
       }
     }
 
-    return { bind, open, close };
+    return { bind, open, close, onModuleChanged, onSheetSwitched };
   }
 
   host.__CONSORSOFFICE_CREATE_FIND_REPLACE__ = createFindReplace;

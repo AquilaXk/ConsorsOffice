@@ -78,6 +78,37 @@ test("find reads text across inline runs of inserted nodes and leaves those node
   assert.equal(deck[0].insertedNodes[0].children[0].children[0].v, "사");
   $(h.document, "find-dialog").close();
 });
+test("a malformed slide replace plan changes nothing and dead targets are skipped", async () => {
+  const h = await openSlide();
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  canvas.addElement({ kind: "textbox", x: 80, y: 80, w: 300, h: 60, text: "사과 하나" });
+  canvas.addElement({ kind: "textbox", x: 80, y: 180, w: 300, h: 60, text: "사과 둘" });
+  const hooks = h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__;
+  const source = h.host.__CONSORSOFFICE_CREATE_MODULE_FIND_SOURCE__("SLIDE", {
+    document: h.document, getSlideDeck: hooks.getSlideDeck, getSlideIndex: hooks.getSlideIndex,
+    switchSlide: hooks.switchSlide, getSlideCanvas: () => h.host.__CONSORSOFFICE_SLIDE_CANVAS__,
+    withUndo: (fn) => fn(), renderSlideDeck: hooks.renderSlideDeck,
+    getPdfPages: hooks.getPdfPages, goToPdfPage: hooks.goToPdfPage,
+    getBoardStudio: () => h.host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.(),
+  });
+  const core = h.host.__CONSORSOFFICE_FIND_CORE__;
+  const index = core.createFindIndex();
+  source.sync(index);
+  index.search(core.buildMatcher({ query: "사과" }));
+  const ids = index.blockIds();
+  assert.equal(ids.length, 2);
+  const before = canvas.getElements().map((e) => e.text);
+  assert.throws(() => source.replace([
+    { id: ids[0], edits: [{ start: 0, end: 2, value: "포도" }] },
+    { id: ids[1], edits: [{ start: 0, end: 2, text: "포도" }] },
+  ]), TypeError);
+  assert.deepEqual(canvas.getElements().map((e) => e.text), before, "no earlier block changed");
+  const outcome = source.replace([{ id: "s:0:el:missing", edits: [{ start: 0, end: 2, value: "포도" }] }]);
+  assert.equal(outcome.replaced, 0);
+  assert.equal(outcome.skipped, 1);
+  assert.match(outcome.notice, /바꿀 수 없습니다/);
+  assert.deepEqual(canvas.getElements().map((e) => e.text), before);
+});
 
 const act = (document, name) => {
   const item = document.querySelector(`#menu-bar [data-slide-act="${name}"]`);

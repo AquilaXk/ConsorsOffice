@@ -4,15 +4,20 @@
 (function (host) {
   "use strict";
 
-  const { applyEdits } = host.__CONSORSOFFICE_FIND_CORE__;
+  const { applyEdits, assertPlan } = host.__CONSORSOFFICE_FIND_CORE__;
 
   // Collision-free block identifier for an arbitrary (recordId, fieldId) pair.
   const encodeId = (recId, fldId) => recId.length + ":" + recId + ":" + fldId;
 
   function decodeId(id) {
+    if (typeof id !== "string") return null;
     const colon = id.indexOf(":");
-    const len = Number(id.slice(0, colon));
+    if (colon <= 0) return null;
+    const lenText = id.slice(0, colon);
+    if (!/^[1-9]\d*$/.test(lenText)) return null;
+    const len = Number(lenText);
     const start = colon + 1;
+    if (!Number.isSafeInteger(len) || id[start + len] !== ":" || start + len + 1 >= id.length) return null;
     return { recordId: id.slice(start, start + len), fieldId: id.slice(start + len + 1) };
   }
 
@@ -61,11 +66,13 @@
       const studio = deps.getBaseStudio?.();
       if (!studio) return;
       if (studio.liveQuery()?.table?.view !== "grid") studio.setView("grid");
-      const { recordId, fieldId } = decodeId(current.id);
-      studio.selectCellById?.(recordId, fieldId);
+      const target = decodeId(current.id);
+      if (!target) return;
+      studio.selectCellById?.(target.recordId, target.fieldId);
     }
 
     async function replace(plan) {
+      assertPlan(plan);
       const studio = deps.getBaseStudio?.(), M = host.__CONSORSOFFICE_BASE_MODEL__, query = studio?.liveQuery?.();
       if (!studio || !M || !query?.table) return { replaced: 0, skipped: 0, rejected: 0 };
       const fieldsById = new Map((query.fields || []).map((f) => [f.id, f]));
@@ -74,7 +81,9 @@
       let replaced = 0, skipped = 0, rejected = 0, firstError = "";
 
       for (const { id, edits } of plan) {
-        const { recordId, fieldId } = decodeId(id);
+        const decoded = decodeId(id);
+        if (!decoded) { skipped += edits.length; continue; }
+        const { recordId, fieldId } = decoded;
         const field = fieldsById.get(fieldId), row = rowsById.get(recordId);
         if (!field || !row || field.type === "formula" || field.type === "checkbox") { skipped += edits.length; continue; }
         const nextText = applyEdits([String(row.displays[field.id] ?? "")], edits)[0];

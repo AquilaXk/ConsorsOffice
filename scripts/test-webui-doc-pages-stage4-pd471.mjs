@@ -522,7 +522,7 @@ test("Regression: restrict editing blocks editable descendants, form/shape/chart
   findSrc.sync({ setBlocks(b) { blocks.push(...b); }, updateBlock() {} });
   const hit = blocks.find((b) => b.text.includes("보호"));
   assert.ok(hit);
-  const repRes = findSrc.replace([{ id: hit.id, edits: [{ start: 0, end: 2, replacement: "변경" }] }]);
+  const repRes = findSrc.replace([{ id: hit.id, edits: [{ start: 0, end: 2, value: "변경" }] }]);
   assert.equal(repRes.replaced, 0, "find-doc replace must be blocked in readOnly");
   assert.ok(h.editor.textContent.includes("보호"), "find-doc text must stay unchanged in readOnly");
   findSrc.dispose();

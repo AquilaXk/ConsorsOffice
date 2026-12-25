@@ -159,7 +159,7 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
   for (const [label, css] of [["toolbar.css", toolbar], ["HWP custom-select.css", hwpSelect]]) {
     assert.equal(declared(css, ".custom-select-trigger", "grid-template-columns"), "minmax(0, 1fr) var(--chevron-slot)", `${label}: chevron slot`);
     assert.equal(declared(css, ".custom-select-trigger", "column-gap"), "var(--picker-text-gap)", `${label}: text gap`);
-    assert.equal(declared(css, ".custom-select-trigger", "padding"), "0 var(--picker-padding-end) 0 var(--control-padding-x)", `${label}: picker padding`);
+    assert.equal(declared(css, ".custom-select-trigger", "padding"), "0 var(--picker-padding-end) 0 calc(var(--control-inset-sm) - var(--control-border-width))", `${label}: picker padding`);
     assert.equal(declared(css, ".custom-select-trigger", "align-items"), "center", `${label}: vertical center`);
     assert.equal(declared(css, ".custom-select-trigger", "text-align"), "left", `${label}: left value`);
   }
@@ -178,10 +178,10 @@ test("③ combo boxes and steppers use only the size tuple tokens", () => {
   assert.equal(declared(toolbar, ".eo-chevron", "mask"), "var(--chevron-down-mask) center / contain no-repeat");
   assert.equal(declared(hwpSelect, ".custom-select", "height"), "var(--control-height-sm)");
   assert.equal(declared(hwpSelect, ".dialog-wrap .custom-select", "height"), "var(--control-height-sm)");
-  assert.equal(declared(hwpSelect, ".dialog-wrap .custom-select-trigger", "padding-left"), "var(--control-padding-x)");
+  assert.equal(declared(hwpSelect, ".dialog-wrap .custom-select-trigger", "padding-left"), "calc(var(--control-inset-sm) - var(--control-border-width))");
 
   assert.equal(declared(shell, ".eo-stepper.eo-stepper", "grid-template-columns"), "auto auto minmax(0, 1fr) var(--stepper-width)");
-  assert.equal(declared(shell, ".eo-stepper.eo-stepper", "padding"), "0 0 0 var(--space-2)");
+  assert.equal(declared(shell, ".eo-stepper.eo-stepper", "padding"), "0 0 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(declared(shell, ".eo-stepper.eo-stepper", "border"), "var(--control-border-width) solid var(--color-border-input)");
   assert.equal(declared(shell, ".eo-stepper.eo-stepper", "background"), "var(--color-surface)");
   assert.equal(declared(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "var(--control-unit-width)");

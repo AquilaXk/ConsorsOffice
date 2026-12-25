@@ -358,7 +358,7 @@ test("PD-361: SHEET font preview caps oversized pt, fits narrow containers, and 
   const toolbarCss = readUi("toolbar.css");
   const hwpCss = readHwp("src/eo-overrides.css");
   assert.match(shellCss, /#sheet-font-sample\s*\{[^}]*justify-content:\s*center/);
-  assert.match(shellCss, /\.pages-insp-size\s*\{[^}]*padding:\s*0 var\(--control-padding-x\);/);
+  assert.match(shellCss, /\.pages-insp-size\s*\{[^}]*padding:\s*0 var\(--control-padding-x\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\);/);
   // PD-377, PD-946: our own number fields have no native spin button; one shared field box holds the value, its unit
   // and the chevrons, so the input itself keeps no border or inner padding.
   assert.match(shellCss, /\.eo-stepper-input::-webkit-inner-spin-button[^{]*\{[^}]*appearance:\s*none/);

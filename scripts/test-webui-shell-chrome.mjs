@@ -206,7 +206,7 @@ test("command palette is an overlay panel and the slash icon cannot overlap the 
   const slash = cssRule(".cp-slash");
   assert.ok(hasDecl(slash, "position", "absolute"));
   const input = cssRule(".cmd-input.cp-input");
-  assert.ok(hasDecl(input, "padding-left", "calc(var(--space-12) + var(--space-8))"), "input left padding (24px + 16px) clears the icon");
+  assert.ok(hasDecl(input, "padding-left", "calc(var(--control-inset-sm) + var(--chevron-slot) + var(--space-4))"), "input left padding (inset token + icon slot + gap) clears the leading icon");
 });
 
 test("toolbar labels share one size and the presenter panel never wraps its labels", () => {

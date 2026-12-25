@@ -463,7 +463,7 @@ export function stepperGlyphViolations(css, file = "") {
 const STEPPER_GEOMETRY_RULES = [
   [".eo-stepper.eo-stepper", [
     ["grid-template-columns", /^auto auto minmax\(0, 1fr\) var\(--stepper-width\)$/],
-    ["padding", /^0 0 0 var\(--space-2\)$/],
+    ["padding", /^0 0 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\)$/],
     ["border", /^var\(--control-border-width\) solid var\(--color-border-input\)$/],
     ["background", /^var\(--color-surface\)$/],
   ]],
@@ -506,7 +506,7 @@ const STEPPER_GEOMETRY_RULES = [
   [".sb-step-btn .eo-chevron-up", [["-webkit-mask-image", /^var\(--stepper-up-mask\)$/], ["mask-image", /^var\(--stepper-up-mask\)$/]]],
   [".sb-size-group", [
     ["grid-template-columns", /^auto auto minmax\(0, 1fr\) var\(--stepper-width\)$/],
-    ["padding", /^0 0 0 var\(--space-2\)$/],
+    ["padding", /^0 0 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\)$/],
     ["border", /^var\(--control-border-width\) solid var\(--color-border-input\)$/],
     ["background", /^var\(--color-surface\)$/],
   ]],
@@ -1134,6 +1134,111 @@ export function labelGapViolations(css, tokensCss) {
       const px = gapPx(column, tokens);
       if (px !== undefined && px > limit + 0.5) {
         out.push({ selector, property, value: column, px });
+      }
+    }
+  }
+  return out;
+}
+
+const BOX_INSET_FORMULA = "calc(var(--control-inset-sm) - var(--control-border-width))";
+const BOX_INSET_LEADING_SELECTORS = new Map([
+  [".sheet-filter-panel .dialog-text-input", [BOX_INSET_FORMULA, "calc(var(--control-inset-sm) + var(--chevron-slot) + var(--space-2) - var(--control-border-width))"]],
+  [".cmd-input.cp-input", ["0", "calc(var(--control-inset-sm) + var(--chevron-slot) + var(--space-4))"]],
+]);
+const BOX_INSET_CLASSES = new Set([
+  "dialog-input", "dialog-text-input", "dialog-select", "custom-select-trigger", "sb-select", "sb-size-input",
+  "sb-ls-select", "pages-insp-size", "pages-insp-num", "eo-ribbon-time-input", "eo-ribbon-popup-input",
+  "sheet-tab-edit", "board-style-select", "board-style-input", "sheet-pl-hf-input", "hwp-tc-input",
+  "hwp-rc-count-field", "hwp-zoom-field", "hwp-nn-field", "hwp-zoom-input", "hwp-nn-input", "cp-input",
+]);
+const BOX_INSET_COMPOSITE = /^(?:\.eo-stepper\.eo-stepper|\.sb-size-group|\.sb-ls-group|\.hwp-rc-count-field|\.hwp-zoom-field|\.hwp-nn-field)$/;
+const BOX_INSET_INNER = /(?:\.eo-stepper\s*>\s*input|\.eo-stepper\s*>\s*\.dialog-unit|\.sb-size-group\s+\.sb-size-input|^\.sb-size-input$|\.sb-ls-group\s+(?:\.custom-select-trigger|input\.sb-ls-select)|^input\.sb-ls-select$|\.custom-select\.(?:dialog-select|sb-ls-select|sb-combo)|\.hwp-rc-count(?![-\w])|\.hwp-zoom-box\s+input|\.hwp-nn-field\s+input|\.hwp-zoom-unit(?![-\w])|\.dialog-unit(?![-\w]))/;
+
+/** Splits a CSS shorthand value at spaces outside parentheses. */
+function splitBoxShorthand(value) {
+  const parts = [];
+  let part = "";
+  let depth = 0;
+  for (const ch of value) {
+    if (ch === "(") depth += 1;
+    else if (ch === ")") depth -= 1;
+    if (/\s/.test(ch) && depth === 0) {
+      if (part) { parts.push(part); part = ""; }
+      continue;
+    }
+    part += ch;
+  }
+  if (part) parts.push(part);
+  return parts;
+}
+
+/** The left-side value of a `padding` shorthand, or undefined for an unknown form. */
+function boxPaddingLeftValue(value) {
+  const parts = splitBoxShorthand(value.replace(/!important/gi, "").trim());
+  if (parts.length === 1) return parts[0];
+  if (parts.length === 2) return parts[1];
+  if (parts.length === 3) return parts[2];
+  if (parts.length === 4) return parts[3];
+  return undefined;
+}
+
+function boxInsetSelectorTargets(selector) {
+  return splitTop(selector, ",").map((part) => part.trim().replaceAll(/\s+/g, " ")).filter(Boolean);
+}
+
+function boxInsetTargetIsBox(part) {
+  const compound = selectorTargetCompound(part);
+  if (compound.includes("::")) return false;
+  if (/\.(?:board-chart-cell|base-cell-input|base-cell-select)(?![\w-])/.test(part)) return false;
+  if (BOX_INSET_COMPOSITE.test(part)) return true;
+  const tag = /^([a-zA-Z][\w-]*)/.exec(compound)?.[1]?.toLowerCase();
+  if (tag === "input" && /\[type\s*=\s*["']?(?:checkbox|radio|color|file|hidden|range|button|submit|reset|image)\b/i.test(compound)) return false;
+  if (tag && tag !== "option" && (BOX_TAGS.has(tag) || tag === "textarea")) return true;
+  const classes = [...compound.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
+  return classes.some((name) => BOX_INSET_CLASSES.has(name));
+}
+
+/**
+ * Box-control text-start inset rule (PD-952, extends PD-779): every box control uses the size-token inset
+ * (`calc(var(--control-inset-sm) - var(--control-border-width))` inside its 1px border) instead of a per-screen
+ * padding, zero padding belongs only to the inner field inside a shared wrapper, and leading-icon boxes use
+ * their documented icon+text formula. Tokens must define sm = border + control padding, plus md and lg.
+ */
+export function boxInsetViolations(css, file = "", tokensCss = "", { requireRules = true } = {}) {
+  const out = [];
+  const note = (selector, property, reason) => out.push({ file, selector: selectorKey(selector.trim()), property, reason });
+  if (requireRules && tokensCss) {
+    const tokens = readTokenMap(tokensCss);
+    const border = tokenPx(tokens, "--control-border-width");
+    const paddingX = tokenPx(tokens, "--control-padding-x");
+    const expected = { "--control-inset-sm": (border ?? 0) + (paddingX ?? 0), "--control-inset-md": 12, "--control-inset-lg": 16 };
+    for (const [name, px] of Object.entries(expected)) {
+      const actual = tokenPx(tokens, name);
+      if (actual !== px) note(":root", name, `${name} must be ${px}px (got ${actual === undefined ? "missing" : `${actual}px`})`);
+    }
+    for (const [name, count] of [["--control-inset-sm", 1], ["--control-inset-md", 1], ["--control-inset-lg", 1]]) {
+      if ([...tokens.keys()].filter((key) => key === name).length !== count) note(":root", name, `${name} is defined once in tokens.css`);
+    }
+  }
+  for (const { selector, declarations } of styleRules(css)) {
+    for (const [property, rawValue] of declarations) {
+      if (property !== "padding" && property !== "padding-left" && property !== "padding-inline-start") continue;
+      if (!["padding", "padding-left", "padding-inline-start"].includes(property)) continue;
+      const value = rawValue.replace(/!important/gi, "").trim().replaceAll(/\s+/g, " ");
+      const left = property === "padding" ? boxPaddingLeftValue(rawValue) : value;
+      if (left === undefined) continue;
+      for (const part of boxInsetSelectorTargets(selector)) {
+        if (!boxInsetTargetIsBox(part)) continue;
+        if (BOX_INSET_INNER.test(part)) {
+          if (left !== "0") note(part, property, `inner field of a shared box keeps zero padding (got ${left})`);
+          continue;
+        }
+        const allowLeading = BOX_INSET_LEADING_SELECTORS.get(part);
+        if (allowLeading) {
+          if (!allowLeading.includes(left)) note(part, property, `leading-icon field must use ${allowLeading.join(" or ")} (got ${left})`);
+          continue;
+        }
+        if (left !== BOX_INSET_FORMULA) note(part, property, `box text inset must use ${BOX_INSET_FORMULA} (got ${left})`);
       }
     }
   }

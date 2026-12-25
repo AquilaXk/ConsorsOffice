@@ -17,6 +17,10 @@
   --control-height-md: 28px;
   --control-height-lg: 32px;
   --control-padding-x: 9px;
+  /* PD-952: main tokens.css와 같은 상자 컨트롤 글자 시작 인셋(테두리 바깥 왼쪽부터). */
+  --control-inset-sm: 10px;
+  --control-inset-md: 12px;
+  --control-inset-lg: 16px;
   /* 라벨-컨트롤 간격 (PD-912): main tokens.css와 같은 값. 라벨 글자 끝에서 컨트롤 상자 시작까지. */
   --label-control-gap: 8px;
   --label-control-gap-above: 10px;
@@ -482,7 +486,7 @@ body,
 /* Keep numeric dialog inputs clear of native spin buttons and wide enough for values across all HWP dialogs. */
 .dialog-wrap input[type="number"],
 input[type="number"].dialog-input {
-  padding-inline-start: var(--space-2) !important;
+  padding-inline-start: calc(var(--control-inset-sm) - var(--control-border-width)) !important;
   padding-inline-end: var(--space-2) !important;
   text-align: left;
   font-variant-numeric: tabular-nums;

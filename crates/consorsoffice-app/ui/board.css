@@ -437,7 +437,7 @@
 
 .board-style-select {
   height: var(--control-height-sm);
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-2) 0 calc(var(--control-inset-sm) - var(--control-border-width));
   border: 1px solid var(--ui-border-light);
   background: var(--ui-surface);
   color: var(--ui-text);
@@ -448,7 +448,7 @@
 .board-style-input {
   width: 120px;
   height: var(--control-height-sm);
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-2) 0 calc(var(--control-inset-sm) - var(--control-border-width));
   border: 1px solid var(--ui-border-light);
   background: var(--ui-surface);
   color: var(--ui-text);

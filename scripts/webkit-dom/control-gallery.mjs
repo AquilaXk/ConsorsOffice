@@ -4,6 +4,8 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { REPO } from "./support.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
+import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
+import { readTokenMap, tokenPx } from "../design-tokens.mjs";
 import {
   CONTROL_GALLERY_ID, CONTROL_GALLERY_HTML, caretGapViolations, layoutControlGallery, menuArrowGeometryViolations,
 } from "../test-support/control-gallery.mjs";
@@ -317,13 +319,22 @@ async function assertGalleryControls(page) {
   const measuredUnitBoxes = await page.evaluate(collectUnitSteppers, ["#eo-control-gallery"]);
   assert.equal(measuredUnitBoxes.length, 2, "the gallery exposes both unit/stepper fields to the runtime guard");
   assert.deepEqual(analyzeUnitSteppers("gallery", measuredUnitBoxes), [], "gallery unit/stepper form violations");
+  const galleryTokens = readTokenMap(fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/ui/tokens.css"), "utf8"));
+  const insetTokens = {
+    sm: tokenPx(galleryTokens, "--control-inset-sm"),
+    md: tokenPx(galleryTokens, "--control-inset-md"),
+    lg: tokenPx(galleryTokens, "--control-inset-lg"),
+  };
+  const measuredBoxControls = await page.evaluate(collectBoxInsets, ["#eo-control-gallery"]);
+  assert.ok(measuredBoxControls.length >= 5, "the gallery exposes its combo and stepper box controls to the inset guard");
+  assert.deepEqual(analyzeBoxInsets("gallery", measuredBoxControls, insetTokens), [], "gallery box-control inset violations");
   for (const box of state.unitBoxes) {
     assert.equal(box.height, state.tokenHeight, "every stepper uses the control height token");
     assert.equal(box.frameBorder, "1px", "one bordered field box holds the value and unit");
     assert.equal(box.inputAlign, "left", "the value aligns left with its unit");
     assert.equal(box.unitInside, true, "the unit sits inside the field box");
     assert.equal(box.unitAfterValue, true, "the unit sits immediately after the value");
-    assert.ok(box.valueLeft <= 8, `the value starts at the left of the box (${box.valueLeft}px)`);
+    assert.equal(box.valueLeft, 10, `the value starts at the size-token inset of the box (${box.valueLeft}px)`);
     assert.equal(box.buttonsInside, true, "the chevron buttons sit inside the field box");
     assert.ok(box.buttonsRightInset <= 2, `the chevron buttons sit inside the box's right end (${box.buttonsRightInset}px)`);
     assert.equal(box.gap > 0, true, "the value+unit are clear of the chevron column");

@@ -60,7 +60,7 @@ test("the shared CSS has one box with value+unit at left and chevrons inside the
   const stepper = styleRules(SHELL).find((r) => r.selector === ".eo-stepper.eo-stepper");
   const decl = new Map(stepper.declarations);
   assert.equal(decl.get("grid-template-columns"), "auto auto minmax(0, 1fr) var(--stepper-width)");
-  assert.equal(decl.get("padding"), "0 0 0 var(--space-2)");
+  assert.equal(decl.get("padding"), "0 0 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(decl.get("border"), "var(--control-border-width) solid var(--color-border-input)");
   assert.equal(decl.get("background"), "var(--color-surface)");
   const input = styleRules(SHELL).find((r) => r.selector === '.eo-stepper > input[type="number"].eo-stepper-input.eo-stepper-input');
@@ -183,7 +183,7 @@ test("PD-946 policy entry, weights and vacant numbers are registered without tak
   assert.match(POLICY, /scripts\/test-unit-stepper-form-pd946\.mjs/);
   assert.match(POLICY, /scripts\/webkit-dom\/audit-unit-stepper\.mjs/);
   assert.ok(Number.isFinite(WEIGHTS["test-unit-stepper-form-pd946.mjs"]) && WEIGHTS["test-unit-stepper-form-pd946.mjs"] >= 1);
-  for (const reserved of [948, 949, 950, 951, 952]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
-  for (const used of [940, 941, 942, 943, 944, 945]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
+  for (const reserved of [948, 949, 950, 951]) assert.ok(KNOWN_VACANT_PD_NUMBERS.has(reserved), `PD-${reserved} remains reserved vacant`);
+  for (const used of [940, 941, 942, 943, 944, 945, 947, 952]) assert.equal(KNOWN_VACANT_PD_NUMBERS.has(used), false, `PD-${used} is used, not vacant`);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(946), false, "PD-946 is used, not vacant");
 });

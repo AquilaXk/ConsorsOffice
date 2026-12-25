@@ -221,7 +221,7 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
   assert.ok(common, "the shared unit minimum-width rule exists");
   assert.equal(declaration(shell, ".eo-stepper:has(> .dialog-unit)", "min-width"), "var(--control-unit-width)");
   assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "grid-template-columns"), "auto auto minmax(0, 1fr) var(--stepper-width)");
-  assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "padding"), "0 0 0 var(--space-2)");
+  assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "padding"), "0 0 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "border"), "var(--control-border-width) solid var(--color-border-input)");
   assert.equal(declaration(shell, ".eo-stepper.eo-stepper", "background"), "var(--color-surface)");
   assert.equal(declaration(shell, ".dialog-unit[hidden]", "display"), "none !important");

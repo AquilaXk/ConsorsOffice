@@ -197,7 +197,7 @@
   --sheet-filter-panel-sep-gap-bottom: 10px;
   --sheet-filter-panel-footer-sep-gap: 8px;
   --sheet-filter-submenu-min-width: 220px;
-  --sheet-filter-search-icon-left: 6px;
+  --sheet-filter-search-icon-left: var(--control-inset-sm);
   --sheet-group-dialog-width: 182px;
   --sheet-group-dialog-height: 136px;
   --sheet-group-row-gap: 11px;
@@ -388,7 +388,7 @@
   --theme-card-padding-bottom: 3px;
   --theme-card-padding-x: 3px;
   --theme-popup-edge: 8px;
-  --ribbon-time-input-width: 54px;
+  --ribbon-time-input-width: 62px;
   --ribbon-select-width: 108px;
   --ribbon-check-column-width: 156px;
   --ribbon-check-row-height: 20px;
@@ -520,6 +520,11 @@
   --control-height-lg: 32px;
   --control-font-size: 12px;
   --control-padding-x: 9px;
+  /* PD-952: box-control text start inset from the box's outer left border, chosen by the control height token.
+     sm 24px = 1px border + --control-padding-x 9px; md/lg follow the outer spacing grid (12px / 16px). */
+  --control-inset-sm: 10px;
+  --control-inset-md: 12px;
+  --control-inset-lg: 16px;
   --control-border-width: 1px;
   --control-radius: 2px;
   --button-padding-x: 12px;
@@ -821,7 +826,6 @@
   --border-options-button-width: 66px;
   --border-line-icon-width: 46px;
   --border-line-icon-height: 12px;
-  --border-line-picker-padding-left: 58px;
 
   /* 모달 전수 매칭 배치 6(PD-586): 단락 397×456, 마스터 레이아웃 295×243, 실행 설정 421×220.
      폭·높이·칸 폭·단추 폭·바닥 여백은 참조 대화상자 실측값을 쓰고, 색·글꼴·컨트롤 높이·간격은 기존 토큰을 쓴다. */

@@ -496,8 +496,8 @@ test("docs/design-system.md rule numbers match the values of tokens.css", () => 
   assert.equal(tokens.get("--dialog-padding"), "var(--space-6)");
   const broken = DESIGN_SYSTEM.replace("| 칸·콤보·단추 높이 | `--control-height-sm` | 24px |", "| 칸·콤보·단추 높이 | `--control-height-sm` | 28px |");
   assert.ok(designDocViolations(broken, TOKENS).some((message) => message.includes("기준값 28px")));
-  const brokenCompact = DESIGN_SYSTEM.replace("| 높이 `--control-height-sm`, 글자 `--control-font-size`, 좌우 안쪽 `--control-padding-x`", "| 높이 `--control-height-sm`, 글자 `--control-font-size`, 좌우 안쪽 `--control-padding-x`")
-    .replace("| 높이 24px, 글자 12px, 글자 시작 9px, 테두리 1px, 모서리 2px |", "| 높이 24px, 글자 13px, 글자 시작 9px, 테두리 1px, 모서리 2px |");
+  const brokenCompact = DESIGN_SYSTEM
+    .replace("| 높이 24px, 글자 12px, 글자 시작 10px, 테두리 1px, 모서리 2px |", "| 높이 24px, 글자 13px, 글자 시작 10px, 테두리 1px, 모서리 2px |");
   assert.ok(designDocViolations(brokenCompact, TOKENS).some((message) => message.includes("콤팩트 규격 13px")));
   const brokenToken = DESIGN_SYSTEM.replace("`--control-height-sm`", "`--missing-height`");
   assert.ok(designDocViolations(brokenToken, TOKENS).some((message) => message.includes("--missing-height")));

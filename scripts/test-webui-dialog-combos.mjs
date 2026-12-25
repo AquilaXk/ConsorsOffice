@@ -28,7 +28,7 @@ test("one rule gives every dialog combo box its text gap, and no dialog repeats 
   const trigger = ruleWithSelector(toolbarCss, ".custom-select-trigger");
   assert.ok(trigger, "the common rule exists");
   const declared = (property) => trigger.body.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${property}:`))?.slice(property.length + 1).trim();
-  assert.equal(declared("padding"), "0 var(--picker-padding-end) 0 var(--control-padding-x)", "the text starts a control padding inside the frame");
+  assert.equal(declared("padding"), "0 var(--picker-padding-end) 0 calc(var(--control-inset-sm) - var(--control-border-width))", "the text starts at the size-token inset inside the frame");
   assert.equal(declared("column-gap"), "var(--picker-text-gap)");
   assert.equal(declared("grid-template-columns"), "minmax(0, 1fr) var(--chevron-slot)", "the chevron cell is the 16px slot, with no divider");
   // nosemgrep: detect-non-literal-regexp name은 시험이 넘기는 CSS 변수 이름 리터럴이다

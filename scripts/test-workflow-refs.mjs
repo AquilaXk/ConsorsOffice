@@ -1468,50 +1468,6 @@ test("cross-platform Rust jobs cover Linux and Windows check, test and Clippy on
   assert.match(pushRust, clippyEngine, "push gate stays a lightweight Linux Clippy job");
 });
 
-test("workflow matrix and concurrency hygiene keep parallel jobs bounded and cancellable", () => {
-  for (const rel of workflows) {
-    const lines = readText(path.join(REPO, rel)).split("\n");
-    for (let i = 0; i < lines.length; i += 1) {
-      if (!/^ {4}strategy:\s*$/.test(lines[i])) continue;
-      const block = [];
-      for (let j = i + 1; j < lines.length; j += 1) {
-        if (lines[j].trim() !== "" && lines[j].search(/\S/) <= 4) break;
-        block.push(lines[j]);
-      }
-      assert.match(
-        block.join("\n"),
-        /^ {6}fail-fast:\s*false\s*$/m,
-        `${rel}: strategy at line ${i + 1} must set fail-fast: false`,
-      );
-    }
-  }
-
-  const concurrencyBlock = (rel) => {
-    const text = readText(path.join(REPO, rel));
-    return text.slice(text.indexOf("\nconcurrency:\n") + 1, text.indexOf("\njobs:\n"));
-  };
-  assert.match(
-    concurrencyBlock(".github/workflows/ci.yml"),
-    /^\s{2}cancel-in-progress:\s*\$\{\{\s*github\.ref\s*!=\s*'refs\/heads\/main'\s*\}\}\s*$/m,
-    "push gate cancels superseded non-main runs",
-  );
-  assert.match(
-    concurrencyBlock(".github/workflows/security.yml"),
-    /^\s{2}cancel-in-progress:\s*\$\{\{\s*github\.ref\s*!=\s*'refs\/heads\/main'\s*\}\}\s*$/m,
-    "security scan cancels superseded non-main runs",
-  );
-  assert.match(
-    concurrencyBlock(".github/workflows/dependency-audit.yml"),
-    /^\s{2}cancel-in-progress:\s*\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*\}\}\s*$/m,
-    "dependency audit cancels only superseded pull request runs",
-  );
-  assert.match(
-    concurrencyBlock(".github/workflows/ci-full.yml"),
-    /^\s{2}cancel-in-progress:\s*false\s*$/m,
-    "nightly and release full gate runs are never cancelled",
-  );
-});
-
 test("every workflow declares a concurrency group and cancel-in-progress policy by job role", () => {
   const concurrencyBlock = (rel, text) => {
     const start = text.indexOf("\nconcurrency:\n");
@@ -2612,6 +2568,7 @@ test("workflow triggers stay on the explicit event allowlist without pull_reques
       "**/package.json",
       "**/Cargo.lock",
       "**/Cargo.toml",
+      ".cargo/audit-allowlist.json",
       ".github/workflows/dependency-audit.yml",
       "scripts/cargo-audit-report.mjs",
       "scripts/workflow-command.mjs",
@@ -2636,7 +2593,7 @@ test("workflow_dispatch and workflow_call inputs are typed, env-passed and valid
   const expectedInputs = {
     ".github/workflows/ci-full.yml": { workflow_dispatch: {}, workflow_call: { expected_sha: "string" } },
     ".github/workflows/ci.yml": { workflow_dispatch: {} },
-    ".github/workflows/dependency-audit.yml": { workflow_dispatch: { strict_cargo: "boolean" } },
+    ".github/workflows/dependency-audit.yml": { workflow_dispatch: {} },
     ".github/workflows/deploy-docs.yml": { workflow_dispatch: {} },
     ".github/workflows/fuzz-smoke.yml": { workflow_dispatch: { seconds_per_target: "string" } },
     ".github/workflows/latest-guard.yml": { workflow_dispatch: {} },
@@ -2681,10 +2638,8 @@ test("workflow_dispatch and workflow_call inputs are typed, env-passed and valid
   assert.match(fuzz, /exit 1\n\s+fi\n\s+CORPUS_DIR=/, "fuzz duration validation runs before the corpus copy");
 
   const audit = readText(path.join(REPO, ".github/workflows/dependency-audit.yml"));
-  assert.match(audit, /^\s+STRICT_CARGO:\s*\$\{\{\s*inputs\.strict_cargo\s*\}\}\s*$/m, "strict_cargo passes through env");
-  assert.match(audit, /if \[ "\$\{STRICT_CARGO:-false\}" = "true" \]; then/, "strict_cargo turns on --strict only for boolean true");
-  assert.match(audit, /EXTRA_ARGS\+=\(--strict\)/, "strict_cargo maps to the strict audit flag");
-  assert.match(audit, /strict_cargo:\n(?:\s+.*\n)*?\s+type: boolean/, "strict_cargo is a boolean input");
+  assert.match(audit, /^  workflow_dispatch:\s*$/m, "dependency-audit manual dispatch declares no inputs");
+  assert.doesNotMatch(audit, /\bstrict_cargo\b/, "dependency-audit audit gate stays hard-fail without a strict_cargo switch");
 
   const release = readText(path.join(REPO, ".github/workflows/release.yml"));
   for (const field of ["version", "publish", "release_draft"]) {

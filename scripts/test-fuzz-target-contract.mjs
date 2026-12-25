@@ -235,13 +235,13 @@ test("fuzz workflow runs bounded nightly libFuzzer over temporary seeds and igno
   assert.match(workflow, /save-if:\s*\$\{\{\s*github\.event_name\s*!=\s*'pull_request'\s*\}\}/);
   assert.match(workflow, /TARGET:\s*\$\{\{\s*matrix\.target\s*\}\}/);
   assert.match(workflow, /SEED_DIRS:\s*\$\{\{\s*matrix\.seeds\s*\}\}/);
-  assert.match(workflow, /SECONDS:\s*\$\{\{\s*inputs\.seconds_per_target \|\| '60'\s*\}\}/);
-  assert.ok(workflow.includes('if ! [[ "$SECONDS" =~ ^[1-9][0-9]*$ ]]; then'), "seconds input rejects non-positive integers");
+  assert.match(workflow, /FUZZ_SECONDS:\s*\$\{\{\s*inputs\.seconds_per_target \|\| '60'\s*\}\}/);
+  assert.ok(workflow.includes('if ! [[ "$FUZZ_SECONDS" =~ ^[1-9][0-9]*$ ]]; then'), "seconds input rejects non-positive integers");
   assert.match(workflow, /CORPUS_DIR="\$RUNNER_TEMP\/fuzz-corpus-\$TARGET"/);
   assert.match(workflow, /for dir in \$SEED_DIRS; do/);
   assert.match(workflow, /cp -f "\$dir"\/\* "\$CORPUS_DIR\/"/);
   assert.match(workflow, /cargo \+nightly fuzz run "\$TARGET" "\$CORPUS_DIR" --/);
-  assert.match(workflow, /-max_total_time="\$SECONDS"/);
+  assert.match(workflow, /-max_total_time="\$FUZZ_SECONDS"/);
   assert.match(workflow, /-timeout=15/);
   assert.match(workflow, /-rss_limit_mb=2048/);
   assert.match(workflow, /if:\s*failure\(\)/);
